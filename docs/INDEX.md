@@ -1,8 +1,19 @@
-# Dragonflight docs 总索引
+# Dragonflight 文档索引
 
-> 本文件是 `Dragonflight/docs/` 整个文档库的入口索引，按功能域分组。
-> 事实源 = 代码（插件根 `Interface/AddOns/Dragonflight`）；写作 / 同步 / 归档约定见 [docs-maintenance.md](docs-maintenance.md)。
-> 行号会漂移，引用以「函数名 + 文件路径」为准。WoW 1.12 = Lua 5.0：取长度用 `table.getn`，缺 retail Texture API。
+[安装、升级和常用命令](../README.md) · [加载清单](../Dragonflight.toc) · [离线测试入口](https://github.com/aymmmmmm/Dragonflight-Fix/blob/main/tests/run_native.py)
+
+## 按使用场景查找
+
+| 想做什么 | 推荐阅读 |
+| --- | --- |
+| 找设置、预览界面或恢复默认值 | [设置与预览](settings-guide.md) · [选项清单](settings-player-index.csv) |
+| 导入配置、迁移旧插件或排查冲突 | [升级与恢复](native-tweaks.md) · [姓名板设置与导入](native-plates.md) · [原生增强验收](native-acceptance.md) |
+| 调整团队框架、查看伤害与仇恨 | [团队框架与兼容性](raid-unification.md) · [战斗统计窗口与数据范围](combat-meter.md) |
+| 检查装备、保存套装或查询库存 | [角色面板与换装](character.md) · [装备信息与观察](iteminfo.md) · [背包、银行与快照](inventory.md) |
+| 查找技能、规划天赋或排查制作条件 | [天赋与法术书](panel-learning-states.md) · [配方与场地判断](panel-recipe-status.md) |
+| 维护界面和字体 | [面板风格](dragonflight-style-design.md) · [字体规则与验收](typography-execution-2026-12-13.md) · [文档维护](docs-maintenance.md) |
+
+下方保留各阶段的设计方案和排障记录。查看旧文档时，请以当前分支的加载清单和实际代码核对功能状态。源码引用优先按文件路径和函数名定位。
 
 ---
 
