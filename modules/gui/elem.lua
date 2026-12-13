@@ -113,7 +113,7 @@ local function raidPresets(card,parent)
         card:PresetStatus()
         local p=DFUI.gui.Samples
         if not p.shown then p:Toggle() end
-        p:Select("Raid",p.docked and p.raidMode or 3)
+        p:Select("Raid")
         S.base:SyncScrollRange(0)
     end
     function card:CommitPreset(values,restore)
@@ -321,7 +321,6 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
         if not p.shown then p:Toggle() end
         p:Select("Raid",mode)
     end
-    card.tabs.preview=action(nav,"展开预览",function() preview(DFUI.gui.Samples.raidMode or 3) end)
     card.tabs.try=action(nav,"试用 DFUI",function() card:Select(common) preview(3) end)
     card.importGrid=action(manage,"NotGrid 迁移",function()
         local plan,reason=N:GridPreview()
@@ -394,7 +393,6 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
             master:Show()
             note:SetPoint("TOPLEFT",nav,"TOPLEFT",17,-40)
             buttons={"more"}
-            if not DFUI.gui.Samples.docked then table.insert(buttons,"preview") end
             if self.managed then table.insert(buttons,"manage") end
         else
             native:Hide()

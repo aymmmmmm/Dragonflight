@@ -271,9 +271,9 @@ function S:ShowPlate()
     if base.wheelHint then base.wheelHint:Hide() end
     local samples=DFUI.gui.Samples
     f.footer:Hide()
-    if samples.shown then samples:Layout() else f:Layout() end
+    samples:Tab(9)
+    if not samples.shown then f:Layout() end
     f:Show()
-    if samples.shown then samples:Select("Plate",samples.kind=="Plate" and samples.mode or 1) end
 end
 function S:LeavePlate()
     local f,base=self.detail,self.base
@@ -288,7 +288,7 @@ function S:LeavePlate()
     base.scrollFrame:Show()
     base.slider:Show()
     local samples=DFUI.gui.Samples
-    if samples.shown and samples.large then samples:Layout() end
+    if base.mainFrame:IsShown() then samples:Tab(9) end
     base:SyncScrollRange(f.previousScroll)
 end
 

@@ -393,8 +393,7 @@ local function selectTopic(page,topic)
         layout(page,topic)
         base.scrollFrame:UpdateScrollChildRect()
         base:SyncScrollRange(anchor and anchor.top+offset or 0)
-        local p=DFUI.gui.Samples
-        if p.pageTabs[page.tab] or (p.shown and page.first[topic]) then p:Tab(page.tab) end
+        DFUI.gui.Samples:Tab(page.tab)
     else
         updateHeader(page,topic)
     end
@@ -443,12 +442,12 @@ function S:ShowTopics(tab)
     page.header:Show()
 end
 
-function S:RevealTopic(r)
+function S:RevealTopic(r,fromPreview)
     local page=self.topicPage
     if page and r.topic and page.tab==r.tab and page.current~="全部" and r.topic~=page.current then
         layout(page,r.topic)
         self.base.scrollFrame:UpdateScrollChildRect()
-        if DFUI.gui.Samples.pageTabs[r.tab] then DFUI.gui.Samples:Tab(r.tab) end
+        if not fromPreview then DFUI.gui.Samples:Tab(r.tab) end
     end
 end
 
@@ -621,10 +620,11 @@ function S:Jump(r)
     self.base:SelectTab(r.tab)
     self:RevealTopic(r)
     if r.raidPage then self.raidCard:Select(r.raidPage,r.k) end
-    self.base:SyncScrollRange((r.top or 0)-100)
+    -- In an unfiltered list the result can switch the preview and reflow its rows.
+    self:Follow(r)
+    self.base:SyncScrollRange((r.top or 0)-math.min(100,self.base.scrollFrame:GetHeight()/3))
     self:Flash(r.widget)
     self.selected=r
-    self:Follow(r)
 end
 
 local function label(parent,x,y,size,color)

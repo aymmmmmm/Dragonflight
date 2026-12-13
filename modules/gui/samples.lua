@@ -86,7 +86,7 @@ function P:FitContent()
     collect(self.textures,self.nt)
     collect(self.texts,self.nf)
     if r<=l or t<=b then return end
-    local zoom=P.large and DFUI.gui.Settings.base.workspace and P.kind~="Plate" and 2 or 1
+    local zoom=P.large and P.kind~="Plate" and 2 or 1
     fit(r-l,t-b,self.requested*zoom)
     local dx,dy=(r+l)/2,(t+b)/2
     local function center(pool,n)
@@ -217,7 +217,7 @@ function P:Cast(mode)
     local direction=target and "left" or d.setFillDirection
     local font=DFUI.env.GetFontPath(d.castFont)
     local size=target and 11 or d.fontSize
-    fit(w+math.max(44,2*h+16),math.max(h+15,target and 0 or 2*math.abs(d.fontY)+size+3,d.showShadow and 3*h+8 or 0),self.large and DFUI.gui.Settings.base.workspace and 2 or 1)
+    fit(w+math.max(44,2*h+16),math.max(h+15,target and 0 or 2*math.abs(d.fontY)+size+3,d.showShadow and 3*h+8 or 0),self.large and 2 or 1)
     if d.showShadow and not target then tile(x,-h/2+5,w,h+9,media.."CastingBarFrameDropShadow.blp","BACKGROUND") end
     if target then box(x,h/2,w,h,.08,.08,.08,1,"BACKGROUND")
     else tint(tile(x,h/2,w,h,media.."CastingBarBackground.blp","BACKGROUND"),d.castColor,d.castDarkMode) end

@@ -14,7 +14,6 @@ P.pages={
     Xprep={tab=15,title="经验与声望",wide=true,options={"常规","悬停","获得经验","声望提升"}},
     Assist={tab=17,title="战斗",options={"进战","脱战","低血量"}},
 }
-P.pageTabs={[8]="Bags",[10]="Chat",[11]="Tooltip",[12]="Micro",[13]="Map",[15]="Xprep",[17]="Assist"}
 local function pct(v) return math.floor(v*100+.5).."%" end
 local function label(s,x,y,w,c,align,size)
     local f=text(s,x,y,w,(size or 13)+5,size or 13,nil,align or "LEFT")

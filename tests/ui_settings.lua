@@ -677,6 +677,25 @@ local function previewTests()
         model:Show()
     end
     local samples={Unit=12,Raid=3,Cast=4,Bars=9,Plate=4}
+    local function chooseMode(i)
+        if P.object:IsShown() then
+            local picker=P.pickers[P.kind]
+            assert(picker:IsShown() and not P.pageDock.buttons[1]:IsShown())
+            picker:StepChoice(i-P.mode)
+        else
+            local b=P.pageDock.buttons[i]
+            assert(b:IsShown())
+            fire(b,"OnClick")
+        end
+        assert(P.mode==i)
+    end
+    local function openSample(kind)
+        base:SelectTab(({Unit=14,Bars=7,Raid=5,Cast=9,Plate=9})[kind])
+        if kind=="Cast" or kind=="Plate" then
+            fire(S.topicPage.buttons[kind=="Cast" and "施法条" or "姓名板"],"OnClick")
+        end
+        assert(P.shown and P.kind==kind and P.toggle:IsShown(),kind)
+    end
     local function checkBounds(where)
         local function check(pool,n)
             for i=1,n do
@@ -739,7 +758,7 @@ local function previewTests()
         log("PASS: additive cast and energy sparks, center pair, interrupted and target casts, pooled blend reset")
     end
     local function geometry()
-        fire(P.buttons.Unit,"OnClick")
+        base:SelectTab(14)
         local db=DFUI.tempDB
         local original=db
         DFUI.tempDB=DFUI.Tweaks.Clone(db)
@@ -824,18 +843,18 @@ local function previewTests()
         assert(P.mode==7 and P.copy.hidden and P.pickers.Unit.popup.hidden)
         fire(P.previous,"OnClick")
         assert(P.mode==6 and S.selected.id=="Mini.totFrameScale")
-        fire(P.buttons.Raid,"OnClick")
+        base:SelectTab(5)
         P:Select("Raid",3)
-        assert(P.docked and P.room==384 and base.scrollFrame:GetHeight()==530)
+        assert(P.docked and P.room==324 and P.limit==384 and base.scrollFrame:GetHeight()==530)
         checkBounds("docked raid")
-        fire(P.buttons.Unit,"OnClick")
+        base:SelectTab(14)
         P:Select("Unit",1)
         local small=P.factor
         fire(P.resize,"OnClick")
         assert(P.large and P.room>200 and P.factor>=small and base.scrollFrame:GetHeight()==205)
         checkBounds("expanded unit")
         fire(P.resize,"OnClick")
-        assert(not P.large and base.scrollFrame:GetHeight()==353)
+        assert(not P.large and P.pageSide and base.scrollFrame:GetHeight()==530)
         -- Exercise the actual configured limits in both directions, including
         -- layouts whose icon and text extents exceed the base frame.
         for _,edge in ipairs({1,2}) do
@@ -846,6 +865,7 @@ local function previewTests()
                 end
             end
             for kind,n in pairs(samples) do
+                openSample(kind)
                 for i=1,n do
                     P:Select(kind,i)
                     if P.canvas:GetScript("OnUpdate") then arg1=1.2 fire(P.canvas,"OnUpdate") end
@@ -857,7 +877,7 @@ local function previewTests()
         for _,spec in ipairs({{"Mini.totFrameScale","Unit",6},{"Focus.focusDebuffSize","Unit",7},
             {"Shield.shieldGlowWidth","Unit",8},{"HealPredict.showParty","Unit",4},{"Player.restingAlpha","Unit",10},
             {"Bars.petbarScale","Bars",6},{"Bars.shapeshiftSpacing","Bars",7},{"ComboPoints.scale","Bars",9},
-            {"TargetCast.showBar","Cast",4},{"Nameplates.renderMode","Plate",1}}) do
+            {"TargetCast.showBar","Cast",4},{"Nameplates.renderMode","Plate",4}}) do
             S:Jump(S.entries[spec[1]])
             assert(P.kind==spec[2] and P.mode==spec[3],spec[1])
         end
@@ -894,6 +914,8 @@ local function previewTests()
         local count=0
         for id,r in pairs(S.entries) do
             if (r.tab==5 or r.tab==7 or r.tab==9 or r.tab==14) and not (r.m=="Shield" and skipped[r.k]) then
+                if base.selectedTab~=r.tab then base:SelectTab(r.tab) end
+                S:RevealTopic(r)
                 local def=DFUI.defaults[r.m][r.k]
                 local orig=db[r.m][r.k]
                 local options
@@ -941,15 +963,13 @@ local function previewTests()
                 local id,name,n,wide=unpack(spec)
                 choose(id)
                 assert(P.shown and P.kind==name and P.pageKind==name and P.pageSide==not wide,id)
-                assert(not P.docked and not P.buttons.Unit:IsShown() and P.pageDock:IsShown(),name)
+                assert(not P.docked and P.resize:IsShown() and P.pageDock:IsShown(),name)
                 if not wide then
                     assert(S.topicPage.child:GetWidth()==470 and base.scrollFrame.x==-414)
                     assert(S.entries[id].widget.parent:GetWidth()<=450)
                 end
                 for i=1,n do
-                    local b=P.pageDock.buttons[i]
-                    assert(b:IsShown())
-                    fire(b,"OnClick")
+                    chooseMode(i)
                     assert(P.mode==i and P.nt>0 and P.nf>0 and not P.canvas:GetScript("OnUpdate"),name)
                     checkBounds(name..i)
                 end
@@ -999,7 +1019,7 @@ local function previewTests()
                 d.showXpOnGain,d.showRepOnGain=timed,timed
                 local always=not hover and not timed
                 for i=1,4 do
-                    fire(P.pageDock.buttons[i],"OnClick")
+                    chooseMode(i)
                     local xp=hasText(i==3 and "39200 / 56000" or "36800 / 56000")
                     local rep=hasText(i==4 and "4820 / 12000" or "4320 / 12000")
                     assert((xp~=nil)==(always or (i==2 and hover) or (i==3 and timed)),"experience conditions")
@@ -1049,8 +1069,10 @@ local function previewTests()
         S:OnEdit("Assist","safeHealth")
         assert(string.find(P.caption:GetText(),"血量报警",1,true))
         choose("Assist.autoSell")
-        assert(not P.shown and not P.pageKind)
+        assert(not P.shown and not P.pageKind and not P.toggle:IsShown())
         fire(P.toggle,"OnClick")
+        assert(not P.shown and base.selectedTab==17)
+        choose("Assist.uiTargetArrow")
         assert(P.shown and P.kind=="Assist" and base.selectedTab==17)
         base.mainFrame:Hide()
         assert(not P.shown and not P.pageKind)
@@ -1058,7 +1080,7 @@ local function previewTests()
         base:SelectTab(17)
         assert(P.shown and P.kind=="Assist")
         base:SelectTab(5)
-        assert(P.docked and P.kind=="Raid" and not P.pageDock:IsShown())
+        assert(P.docked and P.kind=="Raid" and P.pageDock:IsShown())
         base:SelectTab(1)
         assert(not P.shown)
         DFUI.tempDB=original
@@ -1066,22 +1088,106 @@ local function previewTests()
         log("PASS: eight page previews, 21 modes, search, local zoom, topic/raid transitions, fold, bounds, pooling and isolation")
     end
     pageTests()
+    local function unifiedTests()
+        local panel,dock=P.panel,P.pageDock
+        local before,count=DFUI.Tweaks.Clone(DFUI.tempDB),writes
+        local cases={
+            {5,"Raid",3},{7,"Bars",9,true},{8,"Bags",2},
+            {9,"Cast",4,true,"Cast.barWidth"},{9,"Plate",4,false,"Nameplates.renderMode"},
+            {10,"Chat",3},{11,"Tooltip",3,false,"Tooltip.toolTipMouse"},
+            {11,"Loot",2,false,"Loot.scale"},{12,"Micro",2,true},{13,"Map",2,false,"Map.mapSize"},
+            {14,"Unit",12},{15,"Xprep",4,true},{17,"Assist",3,false,"Assist.uiTargetArrow"}
+        }
+        for _,spec in ipairs(cases) do
+            local tab,kind,n,wide,id=unpack(spec)
+            base:SelectTab(tab)
+            if id then S:Jump(S.entries[id]) end
+            assert(P.panel==panel and P.pageDock==dock and P.shown and P.pageKind==kind,kind)
+            assert(P.toggle:IsShown() and P.toggle.text:GetText()=="收起预览" and P.pageSide==not wide,kind)
+            assert(P.resize:IsShown() and P.resize.text:GetText()=="放大")
+            assert((P.previous:IsShown() and true or false)==(n>3))
+            for i=1,n do
+                chooseMode(i)
+                checkBounds(kind..i)
+                local scale=P.factor
+                fire(P.resize,"OnClick")
+                assert(P.large and not P.pageSide and P.resize.text:GetText()=="还原" and P.mode==i,kind)
+                assert(panel:GetWidth()==840 and base.scrollFrame.x==-30 and base.scrollFrame:GetHeight()>=100)
+                assert(P.factor>scale or P.nt==0,kind..i.." did not enlarge "..scale.." -> "..P.factor)
+                checkBounds(kind..i.." enlarged")
+                if i<n then fire(P.resize,"OnClick") end
+            end
+            base:SelectTab(16)
+            assert(not P.toggle:IsShown() and not P.shown and not P.canvas:GetScript("OnUpdate"))
+            P:Toggle()
+            assert(base.selectedTab==16 and not P.shown)
+            base:SelectTab(tab)
+            assert(P.kind==kind and P.shown and P.large and P.mode==n,kind.." lost zoom or scene")
+            fire(P.toggle,"OnClick")
+            assert(not P.shown and P.toggle.text:GetText()=="展开预览" and base.scrollFrame:GetHeight()==530)
+            base:SelectTab(1)
+            base:SelectTab(tab)
+            assert(not P.shown and P.toggle:IsShown(),kind)
+            fire(P.toggle,"OnClick")
+            assert(P.kind==kind and P.large and P.mode==n and P.shown,kind)
+            fire(P.resize,"OnClick")
+            assert(not P.large and P.pageSide==not wide and P.mode==n,kind)
+        end
+        -- Switching owners inside one tab must not copy zoom, fold or sample state.
+        openSample("Cast")
+        chooseMode(2)
+        fire(P.resize,"OnClick")
+        fire(P.toggle,"OnClick")
+        fire(S.topicPage.buttons["姓名板"],"OnClick")
+        assert(P.shown and P.kind=="Plate" and P.pageSide and not P.large)
+        chooseMode(3)
+        fire(S.topicPage.toggle,"OnClick")
+        S:OnEdit("Cast","barWidth")
+        assert(not P.shown and P.toggle.text:GetText()=="展开预览")
+        fire(P.toggle,"OnClick")
+        assert(P.kind=="Cast" and P.large and P.mode==2)
+        fire(P.resize,"OnClick")
+        S:Jump(S.entries["Nameplates.renderMode"])
+        assert(P.kind=="Plate" and P.mode==3 and P.pageSide)
+        fire(S.topicPage.buttons["施法条"],"OnClick")
+        assert(P.kind=="Cast" and P.mode==2 and not P.large)
+        -- In the shortest settings viewport, a found control must remain editable.
+        local target=S.entries["Raid.rangeAlpha"]
+        S:Jump(target)
+        fire(P.resize,"OnClick")
+        S:Jump(target)
+        local function visible()
+            local y=target.top-base.scrollFrame:GetVerticalScroll()
+            assert(P.large and P.shown and y>=0 and y+30<=base.scrollFrame:GetHeight(),target.id)
+        end
+        visible()
+        P:Toggle() P:Toggle()
+        visible()
+        fire(P.resize,"OnClick")
+        fire(dock.buttons[3],"OnClick")
+        for _,tab in ipairs({1,2,3,4,6,16}) do
+            base:SelectTab(tab)
+            assert(not P.toggle:IsShown() and not P.shown and base.scrollFrame.x==-30)
+        end
+        assert(writes==count and DFUI.gui.Workspace.SameSnapshot(before,DFUI.tempDB))
+        log("PASS: unified dock, 13 independent previews, 53 enlarged samples, per-scene memory and hidden controls")
+    end
+    unifiedTests()
     local function visit()
         for kind,n in pairs(samples) do
-            local initial=kind=="Raid" and (P.raidMode or 3) or 1
-            fire(P.buttons[kind],"OnClick")
-            assert(P.shown and P.kind==kind and P.mode==initial)
+            openSample(kind)
+            if n>3 then chooseMode(1) end
             for mode=1,n do
-                if kind=="Raid" then fire(P.raidDock.buttons[mode],"OnClick") end
+                if n<=3 then chooseMode(mode) end
                 assert(P.mode==mode and P.nt>0 and P.factor>0,kind..mode)
                 if (kind=="Cast" and mode~=3) or (kind=="Unit" and (mode==9 or mode==10)) then
                     assert(P.canvas:GetScript("OnUpdate"))
                     arg1=.1 fire(P.canvas,"OnUpdate")
                 else assert(not P.canvas:GetScript("OnUpdate"),kind) end
                 checkBounds(kind..mode)
-                if kind~="Raid" then fire(P.object,"OnClick") end
+                if n>3 then fire(P.object,"OnClick") end
             end
-            assert(P.mode==(kind=="Raid" and n or 1),"mode count: "..kind)
+            assert(P.mode==(n<=3 and n or 1),"mode count: "..kind)
         end
     end
     base.mainFrame:Show()
@@ -1111,8 +1217,9 @@ local function previewTests()
     end
     P:Close()
     S:Jump(bottom)
+    if P.shown then P:Toggle() end
     P:Toggle()
-    assert(bottom.top-base.currentScroll<353,"preview hid search target")
+    assert(P.shown and bottom.top-base.currentScroll<base.scrollFrame:GetHeight(),"preview hid search target")
     base:SelectTab(10)
     assert(P.shown and P.kind=="Chat" and P.pageSide and not P.canvas:GetScript("OnUpdate"))
     base:SelectTab(9)
@@ -1121,7 +1228,7 @@ local function previewTests()
         S:Jump(S.entries["Cast.barWidth"])
     end
     assert(P.kind=="Cast" and P.shown and not S.plateButton:IsShown())
-    fire(P.buttons.Plate,"OnClick")
+    fire(S.topicPage.buttons["姓名板"],"OnClick")
     assert(S.plateButton:IsShown() and S.topicPage.current=="姓名板")
     fire(S.topicPage.buttons["施法条"],"OnClick")
     assert(P.kind=="Cast" and S.topicPage.current=="施法条")
@@ -1129,10 +1236,10 @@ local function previewTests()
     controls["Cast.barWidth"]:SetValue(333)
     assert(string.find(P.caption:GetText(),"333",1,true))
     base.mainFrame:Hide()
-    assert(not P.shown and not P.enabled and not P.canvas:GetScript("OnUpdate"))
+    assert(not P.shown and not P.pageKind and not P.canvas:GetScript("OnUpdate"))
     base.mainFrame:Show()
     base:SelectTab(7)
-    fire(P.toggle,"OnClick")
+    assert(P.shown and P.kind=="Bars")
     for i=1,6 do
         S:Write("Bars","mainBarGrid",i)
         assert(P.kind=="Bars" and P.mode==1)
@@ -1166,11 +1273,7 @@ local function previewTests()
     S:Write("Auras","buffBarPerRow",4)
     assert(P.mode==5 and P.factor<1)
     local function bounds()
-        for i=1,P.nt do
-            local t=P.textures[i]
-            assert((t.x+t.w)*P.factor<=390 and t.x*P.factor>=-390)
-            assert(t.y*P.factor<=53 and (t.y-t.h)*P.factor>=-53)
-        end
+        checkBounds(P.kind.." preview")
     end
     bounds()
     local button=assert(S.plateButton)
@@ -1674,17 +1777,16 @@ local function raidOptionsTests()
     local function checkDock()
         local p=DFUI.gui.Samples
         p:Close()
-        p.raidMode,p.raidFolded=nil,nil
         local before=DFUI:ProfileSnapshot()
         local count=writes
         base:OpenConfig(5)
         local dock=assert(p.raidDock)
-        assert(p.shown and p.docked and p.kind=="Raid" and p.mode==3 and not p.enabled)
-        assert(dock:IsShown() and not p.resize:IsShown() and not p.pickers.Raid:IsShown())
+        assert(p.shown and p.docked and p.kind=="Raid" and p.mode==3)
+        assert(dock:IsShown() and p.resize:IsShown() and not p.previous:IsShown())
         assert(p.panel.parent==base.mainFrame and p.panel.anchor=="TOPRIGHT" and p.panel:GetWidth()==424)
         local panelLeft=base.mainFrame:GetWidth()+p.panel.x-p.panel:GetWidth()
         assert(panelLeft>base.mainFrame:GetWidth()+base.scrollFrame.x+30 and base.scrollFrame:GetHeight()==530)
-        assert(child:GetWidth()==406 and card.presets:GetWidth()==396 and not card.tabs.preview:IsShown())
+        assert(child:GetWidth()==406 and card.presets:GetWidth()==396 and not card.tabs.preview)
         for _,panel in pairs(card.panels) do
             assert(panel.x+panel:GetWidth()<=child:GetWidth() and panel:GetWidth()==396)
         end
@@ -1708,7 +1810,7 @@ local function raidOptionsTests()
         assert(p.raidCalm and not status("离线") and not status("死亡") and not status("+540"))
         toggle(dock.combat)
         assert(status("离线") and not p.canvas:GetScript("OnUpdate"))
-        fire(dock.buttons[2],"OnClick")
+        fire(p.pageDock.buttons[2],"OnClick")
         fire(card.tabs.more,"OnClick")
         base:SyncScrollRange(500)
         assert(p.mode==2 and p.panel.anchor=="TOPRIGHT" and p.panel.y==-70)
@@ -1722,26 +1824,26 @@ local function raidOptionsTests()
         base:OpenConfig()
         assert(p.docked and p.mode==2)
         base:SelectTab(14)
-        assert(not p.shown and not p.enabled and not p.docked and not p.limit and base.scrollFrame.x==-30)
+        assert(p.shown and p.kind=="Unit" and not p.docked and not dock:IsShown() and base.scrollFrame.x==-414)
         base:SelectTab(5)
         fire(p.toggle,"OnClick")
-        assert(p.raidFolded and not p.shown)
+        assert(p.toggle.text:GetText()=="展开预览" and not p.shown)
         base:SelectTab(14)
         base:SelectTab(5)
-        assert(not p.shown and p.raidFolded,"ordinary tab switch should preserve collapse")
+        assert(not p.shown and p.toggle:IsShown(),"ordinary tab switch should preserve collapse")
         base:SelectTab(14)
+        assert(p.shown and p.kind=="Unit")
+        base:SelectTab(5)
         fire(p.toggle,"OnClick")
-        assert(p.shown and p.buttons.Raid:IsShown())
-        fire(p.buttons.Raid,"OnClick")
-        assert(p.shown and p.docked and not p.raidFolded,"explicit raid preview should reopen the dock")
+        assert(p.shown and p.docked and p.toggle.text:GetText()=="收起预览","explicit raid preview should reopen the dock")
         assert(p.mode==2,"explicit raid preview lost party size")
         fire(p.toggle,"OnClick")
         base.mainFrame:Hide()
         fire(p.toggle,"OnClick")
         assert(base.mainFrame:IsShown() and p.shown and p.docked and p.mode==2,"restore folded raid preview from title")
-        log("PASS: folded raid preview, explicit reopen from another preview and minimized window")
+        log("PASS: folded raid preview, explicit reopen after switching tabs and minimized window")
         fire(card.tabs["小队与交互"],"OnClick")
-        fire(dock.buttons[3],"OnClick")
+        fire(p.pageDock.buttons[3],"OnClick")
         assert(writes==count and DFUI.gui.Workspace.SameSnapshot(before,DFUI:ProfileSnapshot()))
         log("PASS: right raid preview, fixed while scrolling, combat toggle, collapse, reopen and tab isolation")
     end
@@ -1767,7 +1869,7 @@ local function raidOptionsTests()
     base:OpenConfig(5)
     assert(card.extra:IsShown() and card.checks[50].disabled)
     assert(card.page=="Shagu" and not card.presets:IsShown() and child:GetHeight()<530)
-    assert(DFUI.gui.Samples.docked and string.find(DFUI.gui.Samples.raidDock.title:GetText(),"模拟"))
+    assert(DFUI.gui.Samples.docked and string.find(DFUI.gui.Samples.pageDock.title:GetText(),"模拟"))
     assert(not card.master:IsShown() and not card.review:IsShown() and not card.reset:IsShown())
     assert(S.entries["Raid.width"].top==top and card.tabs.manage:IsShown() and card.tabs.try:IsShown())
     assert(not card.tabs.Shagu:IsShown() and not card.tabs.more:IsShown())
@@ -1895,7 +1997,7 @@ local function raidOptionsTests()
     assert(controls["Raid.pets"]:IsShown() and not controls["Raid.pets"].isDisabled)
     click("Raid.partyMode",partyMode)
     for mode=1,3 do
-        fire(DFUI.gui.Samples.raidDock.buttons[mode],"OnClick")
+        fire(DFUI.gui.Samples.pageDock.buttons[mode],"OnClick")
         assert(DFUI.gui.Samples.kind=="Raid" and DFUI.gui.Samples.mode==mode)
     end
     DFUI.gui.Samples:Close()
@@ -1957,7 +2059,7 @@ local function raidOptionsTests()
     fire(card.healer,"OnClick")
     assert(card.draft and card.draft.vertical and P.shown and P.kind=="Raid" and P.mode==3)
     assert(card.apply:IsShown() and card.revert:IsShown())
-    fire(P.raidDock.buttons[1],"OnClick")
+    fire(P.pageDock.buttons[1],"OnClick")
     assert(card.draft and card.presets:IsShown() and P.mode==1)
     assert(writes==initial and d.width==77 and string.find(P.caption:GetText(),"预设未应用"))
     fire(card.revert,"OnClick")

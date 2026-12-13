@@ -232,7 +232,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         if tab then self:SelectTab(tab)
         elseif not self.workspace then
             DFUI.gui.Settings:RefreshConflicts(self.selectedTab)
-            if self.selectedTab==5 or DFUI.gui.Samples.pageTabs[self.selectedTab] then DFUI.gui.Samples:Tab(self.selectedTab) end
+            DFUI.gui.Samples:Tab(self.selectedTab)
         elseif self.workspace and self.workspace.reopen then self.workspace:Refresh() end
         if self.workspace then
             self.workspace.reopen=nil

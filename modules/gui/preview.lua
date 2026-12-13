@@ -4,26 +4,33 @@ P.units={"player","target","pet","party","buffBar","tot","focus","overflow","com
 P.bars={"mainBar","multiBarOne","multiBarTwo","multiBarThree","multiBarFour","petbar","shapeshift","orbs","combo"}
 local scenes={
     Raid={tab=5,title="团队",options={"单人","五人队","四十人团"}},
-    Cast={tab=9,title="施法条",options={"普通施法","引导","中断","目标施法"}},
-    Unit={tab=14,title="头像",options={"玩家","目标","宠物","队伍","独立增益栏","目标的目标","焦点","满血护盾","战斗","休息","职业与资源","过量治疗"}},
-    Bars={tab=7,title="动作条",options={"主动作条","左下动作条","右下动作条","左侧动作条","右侧动作条","宠物动作条","姿态条","血球与蓝球","连击点"}},
+    Cast={tab=9,title="施法条",wide=true,options={"普通施法","引导","中断","目标施法"}},
+    Unit={tab=14,title="单位框架",options={"玩家","目标","宠物","队伍","独立增益栏","目标的目标","焦点","满血护盾","战斗","休息","职业与资源","过量治疗"}},
+    Bars={tab=7,title="动作条",wide=true,options={"主动作条","左下动作条","右下动作条","左侧动作条","右侧动作条","宠物动作条","姿态条","血球与蓝球","连击点"}},
     Plate={tab=9,title="姓名板",options={"敌对玩家","友方玩家","未选中","敌对生物"}},
 }
-local tabs={[5]="Raid",[7]="Bars",[9]="Cast",[14]="Unit"}
+-- Session-only preferences, keyed by preview (two tabs contain multiple scenes).
+local state,tabs={},{}
 for kind,info in pairs(P.pages) do scenes[kind]=info end
-local folded,lastMode={},{}
-local interfaceScene="Tooltip"
-local function pageScene(tab)
-    local page=S.topicPage
-    local topic=page and page.tab==tab and page.current
+for kind,info in pairs(scenes) do
+    state[kind]={mode=kind=="Raid" and 3 or 1}
+    tabs[info.tab]=kind
+end
+local combined={[9]="Cast",[11]="Tooltip"}
+local function pageScene(tab,topic)
+    if tab==5 and not S.raidCard then return end
+    if tab==9 then
+        if S.detail or topic=="姓名板" then return "Plate" end
+        return topic=="全部" and combined[9] or "Cast"
+    end
     if tab==11 then
         if topic=="拾取与投骰" then return "Loot" end
         if topic=="提示与装备" then return "Tooltip" end
-        if topic=="全部" then return interfaceScene end
+        if topic=="全部" then return combined[11] end
     elseif tab==17 then
         local L=DFUI.Assist.L
         if topic==L.grpUI or topic==L.grpSafety or topic=="全部" then return "Assist" end
-    elseif tab~=13 or topic~="世界地图" then return P.pageTabs[tab] end
+    elseif tab~=13 or topic~="世界地图" then return tabs[tab] end
 end
 local function prefixIndex(keys,k)
     for i,prefix in ipairs(keys) do if string.sub(k,1,string.len(prefix))==prefix then return i end end
@@ -99,6 +106,7 @@ local function route(m,k)
     if m=="ComboPoints" then return "Bars",9 end
     if m=="Cooldowns" or m=="RangeIndicator" then return "Bars",1 end
     if m=="full" then return "Plate",S:PlateMode(k) end
+    if m=="Nameplates" and k=="classColor" and P.kind=="Plate" and P.mode==4 then return "Plate",1 end
     if m=="Nameplates" or (m=="Ui" and k=="showPlates") then return "Plate" end
 end
 
@@ -125,8 +133,7 @@ local function refresh()
     if P.pages[P.kind] then caption="模拟  ·  "..caption end
     if P.pageKind then
         for i,b in ipairs(P.pageDock.buttons) do P:MarkRaidChoice(b,i==P.mode) end
-    elseif P.docked then
-        P:SyncRaidDock()
+        if P.docked then P:SyncRaidDock() end
     elseif P.kind=="Raid" and not DFUI.Tweaks:Own(50) then caption="DFUI 预览 · "..caption end
     if P.kind=="Raid" and P.mode==2 then
         local raid=DFUI.tempDB.Raid
@@ -146,7 +153,7 @@ local function refresh()
         caption=caption.."  ·  样例使用固定吸收量，实际数值与日志需进游戏验证"
     end
     local suffix=P.factor<P.requested-.001 and "  ·  适配预览区" or ""
-    if (P.kind=="Plate" or S.base.workspace) and P.large and P.nt>0 and suffix=="" then suffix="  ·  2 倍预览" end
+    if P.large and P.nt>0 and suffix=="" then suffix="  ·  2 倍预览" end
     if not P.docked and canCopy() then
         P.copy:Show()
         P.copy.text:SetText(P.source and (P.source==P.mode and "取消复制" or "应用样式") or "复制样式")
@@ -158,7 +165,7 @@ local function refresh()
     end
     P.caption:SetText(DFUI.TruncateToWidth(caption,(P.limit or 786)-DFUI.MeasureWidth(suffix,P.caption),P.caption)..suffix)
     for name,picker in pairs(P.pickers) do
-        if name==P.kind and not P.docked and not P.pageKind then
+        if name==P.kind and (S.base.workspace or table.getn(info.options)>3) then
             picker.selectedValue=info.options[P.mode]
             picker.text:SetText(picker.selectedValue)
             if S.base.workspace then
@@ -168,10 +175,6 @@ local function refresh()
             picker:Show()
         else picker:Hide() end
     end
-    for name,b in pairs(P.buttons) do
-        local selected=P.kind==name
-        b.text:SetTextColor(unpack(selected and DFUI.Typography.selected or DFUI.Typography.white))
-    end
 end
 function P:Select(kind,mode,key)
     if not self.shown or not kind then return end
@@ -180,8 +183,10 @@ function P:Select(kind,mode,key)
     self.editKey=key
     if self.kind~=kind then self.source=nil self.mode=1 end
     self.kind,self.mode=kind,mode or self.mode
-    if self.pages[kind] then lastMode[kind]=self.mode end
-    if self.docked and kind=="Raid" then self.raidMode=self.mode end
+    if kind==self.pageKind then
+        state[kind].mode=self.mode
+        state[kind].topic=S.topicPage and S.topicPage.current
+    end
     if not canCopy() then self.source=nil end
     self.ask:Hide()
     refresh()
@@ -232,7 +237,8 @@ local function jumpObject()
     local r=S.entries[id]
     S.selected=nil
     if r and r.tab==S.base.selectedTab and r.widget then
-        S:RevealTopic(r)
+        S:RevealTopic(r,true)
+        state[P.kind].topic=S.topicPage and S.topicPage.current
         S.base:SyncScrollRange(r.top-70)
         S:Flash(r.widget)
         S.selected=r
@@ -244,37 +250,13 @@ function P:StylePanel(panel)
     panel:SetBackdropColor(.035,.05,.07,.96)
     panel:SetBackdropBorderColor(.55,.45,.22,.9)
 end
--- Reuse the sample canvas and its pools. The dock is a sibling of the scrolling
--- settings, with its own scene controls and no live unit or combat handlers.
+-- Raid-specific controls live below the common grid.
 function P:BuildRaidDock()
-    local dock=CreateFrame("Frame",nil,self.panel)
+    local dock=CreateFrame("Frame",nil,self.pageDock)
     self.raidDock=dock
-    dock:SetAllPoints(self.panel)
-    dock.buttons={}
-    dock.title=T.CreateFont(dock,13,"DFUI 预览",DFUI.Typography.gold)
-    dock.title:SetPoint("TOPLEFT",dock,"TOPLEFT",16,-18)
-    local function line(x,y,w,h,r,g,b,a)
-        local t=dock:CreateTexture(nil,"BACKGROUND")
-        t:SetTexture(r,g,b,a)
-        t:SetPoint("TOPLEFT",dock,"TOPLEFT",x,-y)
-        t:SetWidth(w) t:SetHeight(h)
-        return t
-    end
-    for i=0,16 do
-        local edge=i==0 or i==16
-        line(12+i*25,52,1,401,.82,.69,.36,edge and .35 or .065)
-        line(12,52+i*25,401,1,.82,.69,.36,edge and .35 or .065)
-    end
-    for i,label in ipairs({"单人","5 人","40 人"}) do
-        local mode=i
-        local b=T.CreateButton(dock,label,72,30)
-        dock.buttons[i]=b
-        b:SetPoint("TOPLEFT",dock,"TOPLEFT",184+(i-1)*76,-12)
-        b:SetScript("OnClick",function() P:Select("Raid",mode) end)
-    end
+    dock:SetAllPoints(self.pageDock)
     local combat=T.CreateIndiCheckbox(dock,nil,"模拟战斗")
     dock.combat=combat
-    combat:SetPoint("TOPLEFT",dock,"TOPLEFT",16,-462)
     T.CheckboxArea(combat,0,87,4)
     combat:SetChecked(true)
     combat:SetScript("OnClick",function()
@@ -282,7 +264,6 @@ function P:BuildRaidDock()
         refresh()
     end)
     dock.legend=T.CreateFont(dock,11,"",DFUI.Typography.hint)
-    dock.legend:SetPoint("TOPRIGHT",dock,"TOPRIGHT",-16,-464)
     dock:Hide()
 end
 function P:MarkRaidChoice(b,selected)
@@ -304,32 +285,6 @@ function P:SyncRaidDock()
         if d.prediction and DFUI.tempDB.HealPredict.enabled then legend=legend.."   |cff82ed91治疗预读|r" end
     end
     dock.legend:SetText(legend)
-    dock.title:SetText(DFUI.Tweaks:Own(50) and "DFUI 预览" or "DFUI 模拟预览")
-    for i,b in ipairs(dock.buttons) do self:MarkRaidChoice(b,i==self.mode) end
-end
-function P:SetRaidDock(docked)
-    if not self.raidDock and not docked then return end
-    if not self.raidDock then self:BuildRaidDock() end
-    self.docked=docked
-    self.panel:ClearAllPoints()
-    self.canvas:ClearAllPoints()
-    if docked then
-        self.panel:SetPoint("TOPRIGHT",S.base.mainFrame,"TOPRIGHT",-16,-70)
-        self.panel:SetWidth(424) self.panel:SetHeight(512)
-        self.canvas:SetPoint("CENTER",self.panel,"CENTER",0,4)
-        self.limit,self.room=384,384
-        self.raidDock:Show()
-    else
-        self.raidDock:Hide()
-        self.panel:SetPoint("TOP",S.base.mainFrame,"TOP",0,-55)
-        self.panel:SetWidth(840)
-        self.canvas:SetPoint("CENTER",self.panel,"CENTER",0,-6)
-        self.limit=nil
-    end
-    local function normal(b) if docked then b:Hide() else b:Show() end end
-    for _,b in pairs(self.buttons) do normal(b) end
-    normal(self.previous) normal(self.object) normal(self.resize)
-    S.raidCard:Columns(docked)
 end
 function P:EnsurePicker(key)
     if self.pickers[key] then return self.pickers[key] end
@@ -346,13 +301,10 @@ function P:Build()
     local panel=CreateFrame("Frame",nil,S.base.mainFrame)
     self.panel=panel
     panel:Hide()
-    panel:SetWidth(840) panel:SetHeight(176)
-    panel:SetPoint("TOP",S.base.mainFrame,"TOP",0,-55)
     self:StylePanel(panel)
     local canvas=CreateFrame("Frame",nil,panel)
     self.canvas=canvas
     canvas:SetWidth(1) canvas:SetHeight(1)
-    canvas:SetPoint("CENTER",panel,"CENTER",0,-6)
     canvas:EnableMouse(false)
     self.labels=CreateFrame("Frame",nil,canvas)
     self.labels:SetAllPoints(canvas)
@@ -360,31 +312,11 @@ function P:Build()
     self.labels:EnableMouse(false)
     self.caption=T.CreateFont(panel,11,"",{.8,.85,.9})
     self.caption:SetPoint("BOTTOM",panel,"BOTTOM",0,8)
-    self.buttons,self.pickers={},{}
-    local function button(name,x,w,fn)
+    self.pickers={}
+    local function button(name,w,fn)
         local b=T.CreateButton(panel,name,w,26)
-        b:SetPoint("TOPLEFT",panel,"TOPLEFT",x,-10)
         b:SetScript("OnClick",fn)
         return b
-    end
-    for i,name in ipairs({"Raid","Cast","Unit","Bars","Plate"}) do
-        local key=name
-        local info=scenes[key]
-        local picker=self:EnsurePicker(key)
-        picker:SetPoint("TOPLEFT",panel,"TOPLEFT",528,-10)
-        self.buttons[key]=button(info.title,13+(i-1)*84,81,function()
-            if S.detail and key~="Plate" then S:LeavePlate() end
-            -- Explicit preview requests override a previous collapse. Tab navigation
-            -- alone keeps it, and Tab(5) restores the last raid size.
-            if key=="Raid" and not S.base.workspace then
-                P.raidFolded=false
-                S.base:SelectTab(info.tab)
-                return
-            end
-            if S.base.selectedTab~=scenes[key].tab then S.base:SelectTab(scenes[key].tab) end
-            P:Select(key,1)
-            jumpObject()
-        end)
     end
     local function cycle(step)
         local low,high=1,table.getn(scenes[P.kind].options)
@@ -396,20 +328,18 @@ function P:Build()
         P:Select(P.kind,nextMode)
         jumpObject()
     end
-    self.resize=button("放大",435,60,function()
+    self.resize=button("放大",60,function()
         local base=S.base
         if base.workspace then P.large=not P.large base.workspace:Refresh() return end
-        local r=S.selected
-        local y=r and r.top-base.scrollFrame:GetVerticalScroll()
-        local visible=y and y>=0 and y<base.scrollFrame:GetHeight()
+        T.CloseDropDown()
         P.large=not P.large
+        state[P.pageKind].large=P.large
         P:Layout()
-        if visible and y+30>base.scrollFrame:GetHeight() then base:SyncScrollRange(r.top-70) end
         refresh()
     end)
-    self.previous=button("<",498,27,function() cycle(-1) end)
-    self.object=button(">",663,27,function() cycle(1) end)
-    self.copy=button("",695,131,function()
+    self.previous=button("<",27,function() cycle(-1) end)
+    self.object=button(">",27,function() cycle(1) end)
+    self.copy=button("",110,function()
         if not P.source then P.source=P.mode refresh()
         elseif P.source==P.mode then P.source=nil refresh()
         else
@@ -435,7 +365,7 @@ function P:Build()
     cancel:SetScript("OnClick",function() P.source=nil ask:Hide() refresh() end)
     ask:Hide()
 end
--- Use the same canvas in the fixed right column and the two landscape previews.
+-- One header, grid and sample pool for both orientations.
 function P:PageLayout(kind)
     local panel=self.panel
     if not self.pageDock then
@@ -445,7 +375,7 @@ function P:PageLayout(kind)
         dock.title=T.CreateFont(dock,13,"",DFUI.Typography.gold)
         dock.title:SetPoint("TOPLEFT",dock,"TOPLEFT",15,-17)
         dock.buttons={}
-        for i=1,4 do
+        for i=1,3 do
             local mode=i
             local b=T.CreateButton(dock,"",70,28)
             dock.buttons[i]=b
@@ -459,216 +389,200 @@ function P:PageLayout(kind)
         end
     end
     local dock=self.pageDock
-    local function legacy(w) if kind then w:Hide() else w:Show() end end
-    for _,b in pairs(self.buttons) do legacy(b) end
-    legacy(self.resize) legacy(self.previous) legacy(self.object)
-    panel:ClearAllPoints()
-    self.canvas:ClearAllPoints()
-    self.pageMounted=kind
-    if not kind then
-        dock:Hide()
-        self.pageSide=nil
-        panel:SetWidth(840)
-        panel:SetPoint("TOP",S.base.mainFrame,"TOP",0,-55)
-        self.canvas:SetPoint("CENTER",panel,"CENTER",0,-6)
-        self.limit=nil
-        return
-    end
     local info=scenes[kind]
-    local wide=info.wide or (kind=="Assist" and S.topicPage.current=="全部")
-    local w,h=wide and 840 or 354,wide and (info.wide and 196 or 294) or 512
-    self.pageSide=not wide
+    local raid=kind=="Raid"
+    local side=not self.large and not info.wide and not S.detail
+        and not (kind=="Assist" and S.topicPage.current=="全部")
+    local w=side and (raid and 424 or 354) or 840
+    local h=side and 512 or info.wide and 196 or 294
+    local expanded=(info.wide or kind=="Unit" or kind=="Plate") and 319 or 424
+    if self.large then h=expanded end
+    -- The full plate editor also reserves space for its style manager.
+    if S.detail then h=self.large and 240 or 176 end
+    self.pageSide=side
+    panel:ClearAllPoints()
     panel:SetWidth(w) panel:SetHeight(h)
-    if wide then panel:SetPoint("TOP",S.base.mainFrame,"TOP",0,-58)
-    else panel:SetPoint("TOPRIGHT",S.base.mainFrame,"TOPRIGHT",-16,-70) end
-    self.limit,self.room=w-36,h-86
-    self.canvas:SetPoint("CENTER",panel,"CENTER",0,-8)
+    if side then panel:SetPoint("TOPRIGHT",S.base.mainFrame,"TOPRIGHT",-16,-70)
+    else panel:SetPoint("TOP",S.base.mainFrame,"TOP",0,S.detail and -55 or -58) end
+
     local n=table.getn(info.options)
-    local step=wide and 105 or math.floor((w-112)/n)
+    local second=side and not raid
+    local top=second and 80 or 46
+    local bottom=raid and side and 58 or 30
+    self.limit,self.room=w-(raid and 40 or 36),h-top-bottom-10
+    -- A tall sample must still gain space when moved from the side to the top.
+    if side then self.room=expanded-100 end
+    self.canvas:ClearAllPoints()
+    self.canvas:SetPoint("CENTER",panel,"CENTER",0,(bottom-top)/2)
+    local function at(widget,x,y)
+        widget:ClearAllPoints()
+        widget:SetPoint("TOPLEFT",panel,"TOPLEFT",x,-y)
+    end
     local function fit(fs,value,size,width)
         local path=T.GUIFont()
         fs:SetFont(path,DFUI.Typography.Fit(value,width,path,T.ScaledSize(size),"OUTLINE",10),"OUTLINE")
         fs:SetText(value)
     end
-    fit(dock.title,info.title.."预览",13,w-step*n-34)
-    for i,b in ipairs(dock.buttons) do
-        if i<=n then
-            fit(b.text,info.options[i],12,step-14)
-            b:SetWidth(step-4)
-            b:ClearAllPoints()
-            b:SetPoint("TOPRIGHT",dock,"TOPRIGHT",-12-(n-i)*step,-10)
-            b:Show()
-        else b:Hide() end
+    at(self.resize,w-74,11)
+    at(self.copy,w-190,11)
+    self.copy:SetWidth(110)
+    self.resize.text:SetText(self.large and "还原" or "放大")
+    local title=info.title.."预览"
+    if raid then title=DFUI.Tweaks:Own(50) and "DFUI 预览" or "DFUI 模拟预览" end
+    fit(dock.title,title,13,side and (raid and 125 or 144) or 222)
+    if n>3 then
+        local x,y=math.floor((w-194)/2),second and 46 or 11
+        at(self.previous,x,y)
+        at(self:EnsurePicker(kind),x+31,y)
+        at(self.object,x+167,y)
+        self.previous:Show() self.object:Show()
+    else
+        self.previous:Hide() self.object:Hide()
+    end
+    local step=raid and 66 or side and math.floor((w-28)/n) or 105
+    local start=second and 16 or w-80-n*step
+    for i,button in ipairs(dock.buttons) do
+        if n<=3 and i<=n then
+            local label=raid and ({"单人","5 人","40 人"})[i] or info.options[i]
+            fit(button.text,label,12,step-14)
+            button:SetWidth(step-4)
+            at(button,start+(i-1)*step,second and 45 or 10)
+            button:Show()
+        else button:Hide() end
     end
     for i,line in ipairs(dock.lines) do
-        line:ClearAllPoints()
         local vert=i<=16
         local p=math.mod(i-1,16)/15
         line:SetWidth(vert and 1 or w-24)
-        line:SetHeight(vert and h-74 or 1)
-        line:SetPoint("TOPLEFT",dock,"TOPLEFT",12+(vert and (w-24)*p or 0),-45-(vert and 0 or (h-74)*p))
+        line:SetHeight(vert and h-top-bottom or 1)
+        at(line,12+(vert and (w-24)*p or 0),top+(vert and 0 or (h-top-bottom)*p))
     end
+    if raid then
+        if not self.raidDock then self:BuildRaidDock() end
+        local combat,legend=self.raidDock.combat,self.raidDock.legend
+        combat:ClearAllPoints()
+        legend:ClearAllPoints()
+        if side then
+            combat:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",16,31)
+            legend:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-16,33)
+        else
+            combat:SetPoint("TOPLEFT",panel,"TOPLEFT",176,-14)
+            legend:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-292,-17)
+        end
+        self.raidDock:Show()
+    elseif self.raidDock then self.raidDock:Hide() end
     dock:Show()
 end
 function P:Viewport(show)
     if not show and not self.shown then return end
-    if show==self.shown then
-        if show and not S.base.workspace and (self.pageKind or self.pageMounted
-            or (self.docked or false)~=(S.base.selectedTab==5)) then self:Layout() end
-        return
-    end
     if show and not self.panel then self:Build() end
     self.shown=show
     if show then self.panel:Show()
-    elseif self.panel then
+    else
         self:ReleasePageInputs()
         clear()
         self.panel:Hide()
         self.source=nil
         self.ask:Hide()
+        self.pageKind,self.pageSide,self.limit=nil,nil,nil
+        if self.pageDock then self.pageDock:Hide() end
+        if self.raidDock then self.raidDock:Hide() end
     end
     self:Layout()
 end
--- Reserve editing space when the plate detail page shares the preview.
-local function extraHeight()
-    if not P.large then return 0 end
-    return S.detail and 64 or 148
-end
 function P:ContentTop()
-    if self.pageKind then return self.pageSide and 60 or self.panel:GetHeight()+66 end
-    if not self.shown or self.docked then return 60 end
-    return 237+extraHeight()
+    if not self.shown or self.pageSide then return 60 end
+    return self.panel:GetHeight()+(S.detail and 61 or 66)
 end
 function P:Layout()
     local base=S.base
     if base.workspace then return end
-    local docked=self.shown and base.selectedTab==5
-    if not self.shown then self.pageKind=nil end
-    if not self.pageKind and self.pageMounted then self:PageLayout(nil) end
-    if (self.docked or false)~=docked then self:SetRaidDock(docked) end
-    if self.pageKind then self:PageLayout(self.pageKind)
-    elseif not docked then
-        local extra=extraHeight()
-        self.room=104+extra
-        self.panel:SetHeight(176+extra)
-    end
-    self.resize.text:SetText(self.large and "缩小" or "放大")
     local scroll=base.scrollFrame
+    local r=not S.detail and S.selected
+    local y=r and r.tab==base.selectedTab and r.top and r.top-scroll:GetVerticalScroll()
+    local visible=y and y>=0 and y<scroll:GetHeight()
+    local wasRaid=self.docked
+    self.docked=self.pageKind=="Raid"
+    if self.pageKind then self:PageLayout(self.pageKind) end
+    if self.docked or wasRaid then S.raidCard:Columns(self.docked and self.pageSide) end
     local position=S:PreviewColumns(self.pageSide,scroll:GetVerticalScroll())
+    local inset=self.pageSide and (self.docked and 484 or 414) or 30
     scroll:ClearAllPoints()
     scroll:SetPoint("TOPLEFT",base.mainFrame,"TOPLEFT",10,-self:ContentTop())
-    scroll:SetPoint("BOTTOMRIGHT",base.mainFrame,"BOTTOMRIGHT",docked and -484 or self.pageSide and -414 or -30,10)
+    scroll:SetPoint("BOTTOMRIGHT",base.mainFrame,"BOTTOMRIGHT",-inset,10)
     scroll:UpdateScrollChildRect()
+    if visible and (r.top<position or r.top-position+36>scroll:GetHeight()) then
+        position=r.top-math.min(70,scroll:GetHeight()/3)
+    end
     base:SyncScrollRange(position)
     if S.detail then S.detail:Layout() end
-    self.toggle.text:SetText(self.shown and "收起预览" or "实时预览")
+    self.toggle.text:SetText(self.shown and "收起预览" or "展开预览")
 end
+
 function P:Tab(tab,requested)
-    if self.pageTabs[tab] and S.base and not S.base.workspace and not S.detail then
-        local kind=requested or pageScene(tab)
-        if tab==11 and kind then interfaceScene=kind end
-        self.pageKind=kind and not folded[kind] and kind or nil
-        self:Viewport(self.pageKind~=nil)
-        if self.pageKind then self:Select(kind,lastMode[kind] or 1) end
-        return
-    end
-    local leaving=self.pageKind
-    self.pageKind=nil
-    if tab==5 and not S.base.workspace and S.raidCard then
-        self:Viewport(not self.raidFolded)
-        if self.shown then self:Select("Raid",self.raidMode or 3) end
-        return
-    end
-    if (self.docked or leaving) and not self.enabled then self:Viewport(false) end
-    if not self.enabled then return end
-    local kind=S.detail and "Plate" or tabs[tab]
-    self:Viewport(kind~=nil)
-    if not kind then return end
+    if not self.toggle or not S.base or S.base.workspace then return end
     local page=S.topicPage
-    local first=not S.detail and page and page.first[page.current]
-    if first then
-        local scene,mode=route(first.m,first.k)
-        if first.m=="Shield" then mode=8 elseif first.m=="HealPredict" then mode=12 end
-        self:Select(scene or kind,mode or 1)
-    else self:Select(kind,1) end
+    local topic=page and page.tab==tab and page.current
+    local kind=requested or pageScene(tab,topic)
+    if not kind then
+        self:Close()
+        self.toggle:Hide()
+        return
+    end
+    if combined[tab] and not S.detail then combined[tab]=kind end
+    local pref=state[kind]
+    -- Reopening a tab keeps manual choices. Changing the editing topic follows it.
+    if (kind=="Unit" or kind=="Bars") and topic and pref.topic~=topic then
+        local first=page.first[topic]
+        if first then
+            local _,mode=route(first.m,first.k)
+            if first.m=="Shield" then mode=8 elseif first.m=="HealPredict" then mode=12 end
+            pref.mode=mode or 1
+        end
+        pref.topic=topic
+    end
+    self.toggle:Show()
+    self.large=pref.large or false
+    self.pageKind=not pref.folded and kind or nil
+    self:Viewport(not pref.folded)
+    if self.shown then self:Select(kind,pref.mode)
+    else self.toggle.text:SetText("展开预览") end
 end
 function P:Close()
-    self.enabled=false
-    if self.shown then self:Viewport(false) end
+    self:Viewport(false)
 end
 function P:Toggle()
     local base=S.base
     if base.workspace then base.workspace:ToggleSample() return end
     local tab=base.selectedTab
-    if self.pageTabs[tab] then
-        S:Dismiss()
-        T.CloseDropDown()
-        local kind=pageScene(tab)
-        if not kind then
-            local id=({[11]="Tooltip.toolTipMouse",[13]="Map.mapSize",[17]="Assist.uiTargetArrow"})[tab]
-            local r=S.entries[id]
-            if not r or not r.widget then return end
-            folded[self.pageTabs[tab]]=nil
-            if not base.mainFrame:IsShown() then base:OpenConfig() end
-            S:Jump(r)
-            return
-        end
-        folded[kind]=self.shown and base.mainFrame:IsShown() and true or nil
-        if not base.mainFrame:IsShown() then base:OpenConfig(tab) else self:Tab(tab) end
-        return
-    end
-    if base.selectedTab==5 then
-        if not base.mainFrame:IsShown() and base.OpenConfig then
-            self.raidFolded=false
-            base:OpenConfig(5)
-            return
-        end
-        T.CloseDropDown()
-        self.raidFolded=self.shown and true or false
-        self:Tab(5)
-        return
-    end
-    if self.shown then self:Close() return end
-    if S.detail then
-        S:Dismiss()
-        self.enabled=true
-        self:Viewport(true)
-        self:Select("Plate")
-        return
-    end
-    local selected=S.selected
-    if selected then
-        local y=selected.top-base.scrollFrame:GetVerticalScroll()
-        if y<0 or y>=(base.scrollFrame:GetHeight() or 0) then selected=nil end
-    end
+    local kind=pageScene(tab,S.topicPage and S.topicPage.current)
+    if not kind then return end
+    T.CloseDropDown()
+    local selected=not S.detail and S.selected
     S:Dismiss()
-    if not base.mainFrame:IsShown() and base.OpenConfig then base:OpenConfig() end
-    self.enabled=true
-    if not tabs[base.selectedTab] then base:SelectTab(14) else self:Tab(base.selectedTab) end
-    if selected and selected.tab==base.selectedTab then
-        base:SyncScrollRange(selected.top-100)
-        S:Flash(selected.widget)
-        S.selected=selected
-        S:Follow(selected)
-    end
+    S.selected=selected
+    state[kind].folded=self.shown and base.mainFrame:IsShown() or false
+    if not base.mainFrame:IsShown() then base:OpenConfig(tab) else self:Tab(tab) end
 end
 function P:Init(base)
-    self.toggle=T.CreateButton(base.titleFrame,"实时预览",132,26)
+    self.toggle=T.CreateButton(base.titleFrame,"展开预览",132,26)
     self.toggle:SetPoint("CENTER",base.titleFrame,"CENTER",34,0)
     self.toggle:SetScript("OnClick",function() P:Toggle() end)
+    self:MarkRaidChoice(self.toggle,true)
+    self:Tab(base.selectedTab)
 end
 
--- The full Interface list contains both editors. Remember the selected one
--- independently of whether its preview is currently collapsed.
-local function followInterface(kind)
-    if (kind=="Loot" or kind=="Tooltip") and S.base.selectedTab==11 and not S.base.workspace
-        and S.topicPage and S.topicPage.current=="全部" and interfaceScene~=kind then
-        P:Tab(11,kind)
+-- In an unfiltered list, edits decide which preview owns the shared viewport.
+local function followCombined(kind)
+    local tab=S.base.selectedTab
+    if combined[tab] and scenes[kind] and scenes[kind].tab==tab and not S.base.workspace
+        and S.topicPage and S.topicPage.current=="全部" and combined[tab]~=kind then
+        P:Tab(tab,kind)
     end
 end
 function S:Follow(r)
     local kind,mode=route(r.m,r.k)
-    followInterface(kind)
+    followCombined(kind)
     if P.shown then
         if P.pageKind and P.pageKind~=kind then return end
         if r.m=="Cast" and P.kind=="Cast" and P.mode==4 then mode=1 end
@@ -698,7 +612,7 @@ function S:OnEdit(m,k)
     end
     if not self.base then return end
     local scene,mode=route(m,k)
-    if self.base.mainFrame:IsShown() then followInterface(scene) end
+    if self.base.mainFrame:IsShown() then followCombined(scene) end
     if not P.shown or not scene then return end
     local record=self.entries[m.."."..k]
     if record and record.tab~=self.base.selectedTab and m~="full" then

@@ -220,7 +220,6 @@ function W:Preview()
     end
     local same=sample.shown and self.sceneName==name
     self.sceneName=name
-    sample.enabled=true
     sample:Viewport(true)
     sample:EnsurePicker(scene[1])
     local page=sample.pages[scene[1]]
@@ -239,7 +238,8 @@ function W:Preview()
     local panel=sample.panel
     panel:SetWidth(width) panel:SetHeight(height)
     at(panel,self.body,self.room-width,52)
-    for _,btn in pairs(sample.buttons) do btn:Hide() end
+    sample.previous:Show()
+    sample.object:Show()
     if not self.previewTitle then
         self.previewTitle=at(T.CreateFont(panel,13,"实时预览",white),panel,16,14)
         font(self.previewTitle,13)
