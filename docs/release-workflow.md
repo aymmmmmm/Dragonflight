@@ -7,7 +7,7 @@
 
 Dragonflight 是纯 Lua/XML 客户端插件，由游戏直接加载，**无构建步骤、无 CI/CD**（仓库内无 `.github/`、`.pkgmeta`、任何 `*.yml`/`*.yaml`）。发版完全手工：改版本号 → 提交 → 打语义化 git tag → 推送 → 在 GitHub 建 Release。分发渠道为 GitHub，非 CurseForge。
 
-版本号采用两段式语义化 tag（`v2.0` / `v2.1` …）。当前仓库已有 tag：`v2.0`、`v2.1`；远端 `origin = https://github.com/aymmmmmm/Dragonflight-Fix.git`，分支 `main`（另有 `dev`）。
+版本号采用两段式语义化 tag（`v2.0` / `v2.1` …）。当前仓库已有 tag：`v2.0`、`v2.1`；远端 `origin = https://github.com/aymmmmmm/Dragonflight.git`，分支 `main`（另有 `dev`）。
 
 ## 关键文件
 

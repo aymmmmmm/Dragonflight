@@ -2,7 +2,7 @@
 
 Dragonflight（DFUI）是为 **Turtle WoW 1.18.1+** 制作的中文界面插件。它把巨龙时代风格的角色面板、法术书、动作条和单位框架带到经典旧世客户端，内置团队框架、背包银行、一键换装和战斗统计。可以单独安装，按需启用各个模块。
 
-**[下载当前版 ZIP](https://github.com/aymmmmmm/Dragonflight-Fix/archive/refs/heads/main.zip)** · [设置与预览](docs/settings-guide.md) · [升级与恢复](docs/native-tweaks.md) · [全部文档](docs/INDEX.md) · [反馈问题](https://github.com/aymmmmmm/Dragonflight-Fix/issues)
+**[下载当前版 ZIP](https://github.com/aymmmmmm/Dragonflight/archive/refs/heads/main.zip)** · [设置与预览](docs/settings-guide.md) · [升级与恢复](docs/native-tweaks.md) · [全部文档](docs/INDEX.md) · [反馈问题](https://github.com/aymmmmmm/Dragonflight/issues)
 
 > 本文对应 `main` 分支。当前版和旧版 `v2.1` 都标记为 2.1，安装时请认准压缩包里的 **.toc 文件名**。
 
@@ -10,8 +10,8 @@ Dragonflight（DFUI）是为 **Turtle WoW 1.18.1+** 制作的中文界面插件�
 
 | 下载来源 | 解压后应有的文件 | 插件文件夹名 |
 | --- | --- | --- |
-| [当前开发版 · main](https://github.com/aymmmmmm/Dragonflight-Fix/archive/refs/heads/main.zip) | `Dragonflight.toc` | `Dragonflight` |
-| [旧版 · v2.1](https://github.com/aymmmmmm/Dragonflight-Fix/tree/v2.1) | `Dragonflight-Fix.toc` | `Dragonflight-Fix` |
+| [当前开发版 · main](https://github.com/aymmmmmm/Dragonflight/archive/refs/heads/main.zip) | `Dragonflight.toc` | `Dragonflight` |
+| [旧版 · v2.1](https://github.com/aymmmmmm/Dragonflight/tree/v2.1) | `Dragonflight-Fix.toc` | `Dragonflight-Fix` |
 
 ### 首次安装
 
@@ -98,12 +98,12 @@ DFUI 可独立运行，内置 [61 项原生增强及验收清单](docs/native-ac
 | 法术书缺少未学技能 | 先访问职业训练师。未学列表依赖已采集的记录，达到所需等级后仍需向训练师确认其他条件。 |
 | 战斗统计没有仇恨排名 | 仇恨需要组队、选中战斗中的敌对目标并收到服务器数据。窗口隐藏时可输入 `/dfmeter`。 |
 
-遇到问题时，请在「诊断」中查看首条报错。提交 [Issue](https://github.com/aymmmmmm/Dragonflight-Fix/issues) 时附上客户端版本、插件来源、已启用的相关插件、复现步骤和截图。请遮挡账号信息。
+遇到问题时，请在「诊断」中查看首条报错。提交 [Issue](https://github.com/aymmmmmm/Dragonflight/issues) 时附上客户端版本、插件来源、已启用的相关插件、复现步骤和截图。请遮挡账号信息。
 
 ## 开发与验证
 
 - [加载清单](Dragonflight.toc) 列出模块顺序、可选依赖与账号及角色存档。[文档索引](docs/INDEX.md) 收录各模块的使用说明、设计记录和验收范围。
-- [离线回归](https://github.com/aymmmmmm/Dragonflight-Fix/blob/main/tests/run_native.py) 使用模拟游戏接口，覆盖八种语言环境的专项测试、中英文界面与字号组合。真实团本性能、服务器回包和客户端渲染仍需游戏内验证。
+- [离线回归](https://github.com/aymmmmmm/Dragonflight/blob/main/tests/run_native.py) 使用模拟游戏接口，覆盖八种语言环境的专项测试、中英文界面与字号组合。真实团本性能、服务器回包和客户端渲染仍需游戏内验证。
 
 GitHub 下载的源码 ZIP 不包含 `tests/`。运行测试请用 Git 克隆仓库，准备 Python 3 和 Lua 5.0.3，在仓库根目录执行以下命令。将示例路径换成本机的 Lua 可执行文件路径。
 

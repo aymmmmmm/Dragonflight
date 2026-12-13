@@ -10,7 +10,7 @@
 
 | 仓库 | 作者 | 版本 | 定位 |
 |------|------|------|------|
-| [dragonflight](https://github.com/aymmmmmm/dragonflight-fix) | aymmmmmm | ~~v1.3.3-fix → v2.0.0~~ → **v2.1**（.toc Version: 2.1） | 中文本地化修复版，基于 DragonflightUI-Reforged |
+| [Dragonflight](https://github.com/aymmmmmm/Dragonflight) | aymmmmmm | ~~v1.3.3-fix → v2.0.0~~ → **v2.1**（.toc Version: 2.1） | 中文本地化修复版，基于 DragonflightUI-Reforged |
 | [-DragonflightReloaded](https://github.com/paokkerkir/-DragonflightReloaded) | paokkerkir | v2.3.5 | Reloaded 版本，功能完整 |
 | [-Dragonflight3](https://github.com/Flaxic-LUA/-Dragonflight3) | Guzruul (Flaxic-LUA) | Beta | 全新重写，工业级架构 |
 

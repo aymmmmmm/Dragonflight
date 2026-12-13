@@ -1,6 +1,6 @@
 # Dragonflight 文档索引
 
-[安装、升级和常用命令](../README.md) · [加载清单](../Dragonflight.toc) · [离线测试入口](https://github.com/aymmmmmm/Dragonflight-Fix/blob/main/tests/run_native.py)
+[安装、升级和常用命令](../README.md) · [加载清单](../Dragonflight.toc) · [离线测试入口](https://github.com/aymmmmmm/Dragonflight/blob/main/tests/run_native.py)
 
 ## 按使用场景查找
 
