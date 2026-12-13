@@ -22,13 +22,26 @@ DFUI:NewDefaults("Cast", {
     }, nil, "文字设置", 7, "更改施法条使用的字体", nil, nil},
     showTime = {true, "checkbox", nil, nil, "文字设置", 8, "显示施法时间", nil, nil},
     showSpell = {true, "checkbox", nil, nil, "文字设置", 9, "显示法术名称文字", nil, nil},
-    showIcon = {true, "checkbox", nil, nil, "文字设置", 10, "显示施法法术图标", "需要ShaguTweaks", nil},
+    showIcon = {true, "checkbox", nil, nil, "文字设置", 10, "显示施法法术图标", "从法术书或最近使用的同名动作获取图标", nil},
     fontSize = {12, "slider", {5, 25, 1}, nil, "文字设置", 11, "更改施法条字体大小", nil, nil},
     textAlign = {"LEFT", "dropdown", {"LEFT", "CENTER", "RIGHT"}, nil, "文字设置", 12, "更改法术文字对齐方式", nil, nil},
     spellX = {5, "slider", {-100, 300, 1}, nil, "文字设置", 13, "更改法术名称X偏移", nil, nil},
     timeX = {-5, "slider", {-300, 100, 1}, nil, "文字设置", 14, "更改施法时间X偏移", nil, nil},
     fontY = {-16, "slider", {-40, 40, 1}, nil, "文字设置", 15, "更改施法条字体Y偏移", nil, nil},
 })
+
+function DFUI.CastTextBounds(db,font,last)
+    local w = db.barWidth
+    local reserve = math.ceil(math.max(DFUI.MeasureWidth("888", font),
+        DFUI.MeasureWidth("8.8", font), DFUI.MeasureWidth(last, font))) + 2
+    local right = w + db.timeX
+    -- 偏移相互冲突时保留最小可读宽度，保留用户的原始配置。
+    local minWidth = db.fontSize + 2
+    if db.showSpell then right = math.max(right, reserve + 6 + minWidth) end
+    local stop = db.showTime and math.min(w - 5, right - reserve - 6) or (w - 5)
+    local start = math.min(db.spellX, stop - minWidth)
+    return w,reserve,right,start,stop
+end
 
 DFUI:NewMod("Cast", 1, function()
     local string = string
@@ -51,11 +64,11 @@ DFUI:NewMod("Cast", 1, function()
         config = {
             width            = 200,
             height           = 16,
-            bgTexture        = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\castbar\\CastingBarBackground.blp",
-            barTexture       = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\castbar\\CastingBarStandard3.blp",
-            dropshadow       = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\castbar\\CastingBarFrameDropShadow.blp",
-            flashTex         = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\castbar\\CastingBarFrameFlash.tga",
-            borderframe      = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\castbar\\CastingBarFrame.blp",
+            bgTexture        = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\CastingBarBackground.blp",
+            barTexture       = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\CastingBarStandard3.tga",
+            dropshadow       = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\CastingBarFrameDropShadow.blp",
+            flashTex         = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\CastingBarFrameFlash.tga",
+            borderframe      = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\CastingBarFrame.blp",
             spark            = "Interface\\CastingBar\\UI-CastingBar-Spark",
             barColor         = { r = 1, g = 0.82, b = 0 },
             alphaSpeed       = 3.0,
@@ -160,15 +173,13 @@ DFUI:NewMod("Cast", 1, function()
         -- spellname
         local ts = f:CreateFontString(nil, "OVERLAY")
         ts:SetFont(self.config.font, self.config.fontSizeName, "OUTLINE")
-        ts:SetPoint("LEFT", f, "LEFT", 5, -16)
-        ts:SetPoint("RIGHT", f, "RIGHT", -5, -16)
         ts:SetTextColor(self.config.textColorName.r, self.config.textColorName.g, self.config.textColorName.b)
         self.text = ts
 
         -- time
         local tt = f:CreateFontString(nil, "OVERLAY")
         tt:SetFont(self.config.font, self.config.fontSizeTime, "OUTLINE")
-        tt:SetPoint("RIGHT", f, "RIGHT", -5, -16)
+        tt:SetJustifyH("RIGHT")
         tt:SetTextColor(self.config.textColorTime.r, self.config.textColorTime.g, self.config.textColorTime.b)
         self.timeText = tt
 
@@ -196,6 +207,24 @@ DFUI:NewMod("Cast", 1, function()
         end)
 
         self.frame = f
+    end
+
+    -- 时间栏预留一个完整的倒计时，不随每一帧的数字宽度移动法术名。
+    function Setup:LayoutText()
+        local db = DFUI.tempDB.Cast
+        local w,reserve,right,start,stop=DFUI.CastTextBounds(db,self.timeText,self._lastTimeStr)
+        self.timeText:ClearAllPoints()
+        self.timeText:SetPoint("RIGHT", self.frame, "RIGHT", right - w, db.fontY)
+        self.timeText:SetWidth(reserve)
+        self.text:ClearAllPoints()
+        self.text:SetPoint("LEFT", self.frame, "LEFT", start, db.fontY)
+        self.text:SetWidth(stop - start)
+        self.text:SetText(DFUI.TruncateToWidth(self.label, stop - start - 2, self.text))
+    end
+
+    function Setup:SetLabel(label)
+        self.label = label
+        self:LayoutText()
     end
 
     function Setup:UpdateBarVisual(progress)
@@ -378,6 +407,9 @@ DFUI:NewMod("Cast", 1, function()
             if timeStr ~= self._lastTimeStr then
                 self.timeText:SetText(timeStr)
                 self._lastTimeStr = timeStr
+                if DFUI.MeasureWidth(timeStr, self.timeText) > self.timeText:GetWidth() then
+                    self:LayoutText()
+                end
             end
         end
     end
@@ -388,6 +420,7 @@ DFUI:NewMod("Cast", 1, function()
         local c = self.config
 
         if event == "SPELLCAST_START" then
+            self:UpdateIcon(arg1)
             s.startTime = GetTime()
             s.maxValue = s.startTime + (arg2 / 1000)
             s.currentProgress = 0
@@ -395,7 +428,7 @@ DFUI:NewMod("Cast", 1, function()
             self.barTexture:SetVertexColor(c.barColor.r, c.barColor.g, c.barColor.b)
             self:UpdateBarVisual(0)
 
-            self.text:SetText(arg1)
+            self:SetLabel(arg1)
             s.holdTime = 0
             s.casting = true
             s.channeling = false
@@ -408,6 +441,8 @@ DFUI:NewMod("Cast", 1, function()
             self.frame:Show()
 
         elseif event == "SPELLCAST_STOP" or event == "SPELLCAST_CHANNEL_STOP" then
+            if (s.channeling and event=="SPELLCAST_STOP") or (s.casting and event=="SPELLCAST_CHANNEL_STOP") then return end
+            self:UpdateIcon(nil)
             if self.frame:IsShown() then
             -- complete the bar instantly like blizz
             s.currentProgress = 1
@@ -431,7 +466,9 @@ DFUI:NewMod("Cast", 1, function()
             end
 
         elseif event == "SPELLCAST_FAILED" or event == "SPELLCAST_INTERRUPTED" then
-            if self.frame:IsShown() and not s.channeling then
+            self:UpdateIcon(nil)
+            if self.frame:IsShown() then
+            s.channeling=false
             s.currentProgress = 1
             self:UpdateBarVisual(1)
             self.barTexture:SetVertexColor(1, 0, 0)
@@ -443,9 +480,9 @@ DFUI:NewMod("Cast", 1, function()
             end
 
             if event == "SPELLCAST_FAILED" then
-                self.text:SetText(FAILED)
+                self:SetLabel(FAILED)
             else
-                self.text:SetText(INTERRUPTED)
+                self:SetLabel(INTERRUPTED)
             end
 
             s.casting = false
@@ -462,6 +499,7 @@ DFUI:NewMod("Cast", 1, function()
             end
 
         elseif event == "SPELLCAST_CHANNEL_START" then
+            self:UpdateIcon(arg2)
             s.startTime = GetTime()
             s.duration = arg1 / 1000
             s.endTime = s.startTime + s.duration
@@ -470,7 +508,7 @@ DFUI:NewMod("Cast", 1, function()
             self.barTexture:SetVertexColor(c.barColor.r, c.barColor.g, c.barColor.b)
             self:UpdateBarVisual(1)
 
-            self.text:SetText(arg2)
+            self:SetLabel(arg2)
             s.holdTime = 0
             s.casting = false
             s.channeling = true
@@ -483,6 +521,8 @@ DFUI:NewMod("Cast", 1, function()
 
         elseif event == "SPELLCAST_CHANNEL_UPDATE" then
             if self.frame:IsShown() then
+            if not s.channeling then return end
+            if arg1==0 then self:UpdateIcon(nil) end
             local origDur = s.endTime - s.startTime
             s.endTime = GetTime() + (arg1 / 1000)
             s.startTime = s.endTime - origDur
@@ -491,25 +531,16 @@ DFUI:NewMod("Cast", 1, function()
         end
     end
 
-    local UnitCastingInfo, UnitChannelInfo
-
-    local function InitShaguTweaks()
-        if ShaguTweaks and ShaguTweaks.UnitCastingInfo then
-            UnitCastingInfo = ShaguTweaks.UnitCastingInfo
-            UnitChannelInfo = ShaguTweaks.UnitChannelInfo
-            return true
+    function Setup:UpdateIcon(name)
+        self.spellName=name
+        local texture = name and DFUI_Libs.libcast:PlayerTexture(name)
+        if texture and self.showIcon then
+            self.targetIcon.texture:SetTexture(texture)
+            self.targetIcon:Show()
+        else
+            self.targetIcon:Hide()
         end
-        return false
     end
-
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("ADDON_LOADED")
-    f:SetScript("OnEvent", function()
-        if event == "ADDON_LOADED" and arg1 == "ShaguTweaks" then
-            InitShaguTweaks()
-            f:UnregisterEvent("ADDON_LOADED")
-        end
-    end)
 
     Setup:Castbar()
 
@@ -551,6 +582,7 @@ DFUI:NewMod("Cast", 1, function()
         else
             Setup.timeText:Hide()
         end
+        Setup:LayoutText()
     end
 
     callbacks.showSpell = function(value)
@@ -559,6 +591,7 @@ DFUI:NewMod("Cast", 1, function()
         else
             Setup.text:Hide()
         end
+        Setup:LayoutText()
     end
 
     callbacks.showShadow = function(value)
@@ -574,6 +607,7 @@ DFUI:NewMod("Cast", 1, function()
         Setup.frame:SetWidth(value)
         Setup.dropshadow:SetWidth(value + 1)
         Setup:UpdateBarVisual(Setup.state.currentProgress)
+        Setup:LayoutText()
     end
 
     callbacks.barHeight = function(value)
@@ -592,26 +626,14 @@ DFUI:NewMod("Cast", 1, function()
         local fontPath = GetFontPath(fontValue, Setup.config.font)
         Setup.text:SetFont(fontPath, value, "OUTLINE")
         Setup.timeText:SetFont(fontPath, value, "OUTLINE")
+        Setup:LayoutText()
     end
 
-    callbacks.spellX = function(value)
-        local currentY = DFUI:GetTempDB('Cast', 'fontY')
-        Setup.text:SetPoint('LEFT', Setup.frame, 'LEFT', value, currentY)
-    end
+    callbacks.spellX = function() Setup:LayoutText() end
+    callbacks.timeX = callbacks.spellX
+    callbacks.fontY = callbacks.spellX
 
-    callbacks.timeX = function(value)
-        local currentY = DFUI:GetTempDB('Cast', 'fontY')
-        Setup.timeText:SetPoint('RIGHT', Setup.frame, 'RIGHT', value, currentY)
-    end
-
-    callbacks.fontY = function(value)
-        local spellX = DFUI:GetTempDB('Cast', 'spellX')
-        local timeX = DFUI:GetTempDB('Cast', 'timeX')
-        Setup.text:SetPoint('LEFT', Setup.frame, 'LEFT', spellX, value)
-        Setup.timeText:SetPoint('RIGHT', Setup.frame, 'RIGHT', timeX, value)
-    end
-
-    -- shagu stuff
+    -- Spell icon
     Setup.targetIcon = CreateFrame("Frame", nil, Setup.frame)
     Setup.targetIcon:SetPoint("RIGHT", Setup.frame, "LEFT", -2, 0)
     Setup.targetIcon:SetHeight(20)
@@ -628,34 +650,9 @@ DFUI:NewMod("Cast", 1, function()
     Setup.targetIcon.texture:SetHeight(16)
     Setup.targetIcon:Hide()
 
-    local targetUpdateFrame
-
     callbacks.showIcon = function(value)
-        if value then
-            if not targetUpdateFrame then
-                targetUpdateFrame = CreateFrame("Frame")
-                targetUpdateFrame:SetScript("OnUpdate", function()
-                    if UnitCastingInfo then
-                        local cast, _, _, texture = UnitCastingInfo("player")
-                        if not cast then
-                            cast, _, _, texture = UnitChannelInfo("player")
-                        end
-
-                        if cast and texture and Setup.frame:IsShown() then
-                            Setup.targetIcon.texture:SetTexture(texture)
-                            Setup.targetIcon:Show()
-                        else
-                            Setup.targetIcon:Hide()
-                        end
-                    end
-                end)
-            end
-        else
-            Setup.targetIcon:Hide()
-            if targetUpdateFrame then
-                targetUpdateFrame:SetScript("OnUpdate", nil)
-            end
-        end
+        Setup.showIcon=value
+        Setup:UpdateIcon(Setup.spellName)
     end
 
     callbacks.castFont = function(value)
@@ -663,6 +660,7 @@ DFUI:NewMod("Cast", 1, function()
         Setup.config.font = fontPath
         Setup.text:SetFont(fontPath, DFUI:GetTempDB("Cast", "fontSize"), "OUTLINE")
         Setup.timeText:SetFont(fontPath, DFUI:GetTempDB("Cast", "fontSize"), "OUTLINE")
+        Setup:LayoutText()
     end
 
     callbacks.textAlign = function(value)

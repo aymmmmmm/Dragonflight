@@ -7,6 +7,7 @@ DFUI:NewDefaults("Bank", {
 })
 
 DFUI:NewMod("Bank", 5, function()
+    if DFUI.Inventory:External() and BankFrame:GetName()~="BankFrame" then return end
     local regions = {BankFrame:GetRegions()}
     for i = 1, table.getn(regions) do
         local region = regions[i]
@@ -17,11 +18,11 @@ DFUI:NewMod("Bank", 5, function()
 
     BankCloseButton:Hide()
 
-    local customBg = DFUI.CreatePaperDollFrame("DFUI_BankBg", BankFrame, 370, 435, 1)
+    local customBg = DFUI.CreatePaperDollFrame("DFUI_BankBg", BankFrame, 370, 435, 1, -1)
     customBg:SetPoint("TOPLEFT", BankFrame, "TOPLEFT", 5, 0)
-    customBg:SetFrameLevel(BankFrame:GetFrameLevel() - 1)
     customBg.Bg:SetDrawLayer("BACKGROUND", -1)
 
+    DFUI.SkinActionButtons(BankFramePurchaseButton)
     CenterFrame(BankFrame)
 
     BankPortraitTexture:SetParent(customBg)
@@ -29,8 +30,7 @@ DFUI:NewMod("Bank", 5, function()
     BankPortraitTexture:SetPoint("TOPLEFT", customBg, "TOPLEFT", -5, 7)
     BankPortraitTexture:SetDrawLayer("BORDER", 0)
 
-    BankFrameTitleText:ClearAllPoints()
-    BankFrameTitleText:SetPoint("CENTER", customBg, "TOP", 0, -10)
+    DFUI.StylePanelTitle(customBg, BankFrameTitleText)
 
     local borderTex = TEX .. "actionbars\\border.blp"
     local highlightTex = TEX .. "actionbars\\HDActionBarBtn.tga"

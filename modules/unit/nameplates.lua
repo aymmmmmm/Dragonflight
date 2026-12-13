@@ -1,0 +1,191 @@
+local N,P,U,C=DFUI.Tweaks,DFUI_Libs.libnameplate,DFUI_Libs.libunitscan,DFUI_Libs.libcast
+
+local function restore(d)
+    if d.tint then
+        local r,g,b=d.health:GetStatusBarColor()
+        if r==d.tint[1] and g==d.tint[2] and b==d.tint[3] then d.health:SetStatusBarColor(unpack(d.original)) end
+        d.tint=nil
+    end
+end
+local function basic(p,d,name,guid)
+    -- Scaling the button itself keeps its hit rectangle and decorations together.
+    -- Never reparent a game-owned region, and never multiply an already scaled size.
+    local scale=N:On(6) and UIParent:GetScale() or 1
+    if d.scaled~=scale then p:SetScale(d.scale*scale) d.scaled=scale end
+    local color
+    if N:On(13) then
+        if guid then
+            if UnitIsPlayer(guid) then
+                local _,class=UnitClass(guid)
+                color=DFUI:GetClassColor(class)
+            end
+        else color=U:Color(name) end
+    end
+    if color then
+        local r,g,b=d.health:GetStatusBarColor()
+        if not d.tint or r~=d.tint[1] or g~=d.tint[2] or b~=d.tint[3] then d.original={r,g,b} end
+        if r~=color.r or g~=color.g or b~=color.b then
+            d.health:SetStatusBarColor(color.r,color.g,color.b)
+            d.tint={d.health:GetStatusBarColor()}
+        end
+    else restore(d) end
+    local cast=N:On(14) and C:Get(guid,name) or nil
+    if cast and not d.bar then
+        d.bar=C:Bar(p,math.max(70,d.w-22),12,true)
+        d.bar:SetPoint("TOP",p,"BOTTOM",6,0)
+    end
+    if d.bar then d.bar:Bind(cast) end
+end
+
+local function reset(d)
+    if d.mode=="full" then
+        P:ClearCombat(d)
+        P:Release(d)
+    end
+    restore(d)
+    if d.bar then d.bar:Bind(nil) end
+    if d.scaled then d.parent:SetScale(d.scale) end
+    d.scaled=nil
+    if d.arrowAnchor and d.arrowAnchor.Arrow then d.arrowAnchor.Arrow:Hide() end
+    d.serial=d.serial+1
+    d.mode,d.name,d.guid,d.level,d.unit,d.target,d.class,d.guild,d.elite=nil,nil,nil,nil,nil,nil,nil,nil,nil
+end
+
+local function matches(unit,name,level)
+    if not UnitExists(unit) or UnitName(unit)~=name then return false end
+    local actual=UnitLevel(unit)
+    return not actual or actual<1 or level<1 or actual==level
+end
+-- Bind unit-specific values only when the visible name and level match.
+-- On stock clients a recycled or ambiguous button carries no unit token.
+local function full(p,d,name,guid,level)
+    local unit=guid
+    local target=false
+    if guid then
+        target=UnitExists("target") and UnitIsUnit(guid,"target") or false
+    elseif U:Unique(name) then
+        target=p:GetAlpha()==1 and matches("target",name,level)
+        if target then unit="target"
+        else
+            -- With overlap/offset, the overlay receives mouse events. Stock
+            -- clients may expose only the original plate's highlight.
+            local focus=GetMouseFocus and GetMouseFocus()
+            local hover=focus==p or (d.view and d.view.proxy and focus==d.view)
+                or (d.glow and d.glow:IsShown())
+            if hover and matches("mouseover",name,level) then unit="mouseover" end
+        end
+    end
+    local r,g,b=d.health:GetStatusBarColor()
+    local friend=r<.2 and (b>.9 or g>.9)
+    local neutral=r>.9 and g>.9 and b<.2
+    local player=friend and b>.9
+    d.unit,d.target,d.class,d.guild,d.elite=unit,target,nil,nil,nil
+    if unit then
+        player=UnitIsPlayer(unit)
+        if player then
+            local _,class=UnitClass(unit)
+            d.class=class
+            d.guild=GetGuildInfo and GetGuildInfo(unit)
+        end
+        d.elite=UnitClassification and UnitClassification(unit)
+    elseif U:Unique(name) then
+        local info=U.facts[name]
+        if info and GetTime()-info.time<600 and info.level==level then
+            player,d.guild,d.elite=info.player,info.guild,info.elite
+        end
+        local member=U.players[name]
+        if member and GetTime()-member.time<600 and not U.npcs[name] then
+            d.class,player=member.class,true
+        end
+    end
+    if friend then d.kind=player and "FRIENDLY_PLAYER" or "FRIENDLY_NPC"
+    elseif neutral then d.kind="NEUTRAL_NPC"
+    else d.kind=player and "ENEMY_PLAYER" or "ENEMY_NPC" end
+    local c=DFUI.Plates.active.config
+    c.matchScale=DFUI.tempDB.Nameplates.matchScale
+    c.classColor=DFUI.tempDB.Nameplates.classColor
+    P:Render(d,c)
+    P:UpdateCombat(d,c)
+end
+local function bind(p,d,mode,name)
+    local level=tonumber(d.levelLabel:GetText()) or -1
+    local guid
+    if SUPERWOW_VERSION then
+        local token=p:GetName(1)
+        if token then
+            local id=U:Guid(token)
+            if id and matches(id,name,level) then guid=id end
+        end
+    end
+    if not d.reset then d.reset=function() if d.mode then reset(d) end end end
+    if mode~=d.mode or name~=d.name or guid~=d.guid or level~=d.level then
+        d.reset()
+        d.name,d.guid,d.level,d.mode,d.serial=name,guid,level,mode,d.serial+1
+        d.scale,d.w,d.h=p:GetScale(),p:GetWidth(),p:GetHeight()
+    end
+    if mode=="full" then full(p,d,name,guid,level)
+    else basic(p,d,name,guid) end
+end
+
+function P:Refresh()
+    local mode=self:Mode()
+    if mode=="full" and not DFUI.Plates.active then mode="off" end
+    self:Visibility()
+    if mode=="external" or mode=="off" then
+        if self.active then
+            for _,d in pairs(self.plates) do if d.reset then d.reset() end end
+            U.names={}
+            self.active=nil
+        end
+        return
+    end
+    self.active=mode
+    local plates=self:Scan()
+    for name in pairs(U.names) do U.names[name]=nil end
+    for p,d in pairs(plates) do
+        local name=p:IsVisible() and d.label:GetText()
+        d.currentName=name
+        if name and name~="" then U.names[name]=(U.names[name] or 0)+1 end
+    end
+    for p,d in pairs(plates) do
+        if d.currentName and d.currentName~="" then
+            bind(p,d,mode,d.currentName)
+        elseif d.reset then d.reset() end
+    end
+end
+
+DFUI:NewMod("Nameplates",26,function()
+    N:Login(function()
+        P:WatchVisibility()
+        if P.driver then return end
+        local driver=CreateFrame("Frame")
+        P.driver=driver
+        local nextTick=0
+        for _,e in ipairs({"PLAYER_TARGET_CHANGED","UPDATE_MOUSEOVER_UNIT","PLAYER_ENTERING_WORLD",
+            "PLAYER_COMBO_POINTS","UPDATE_SHAPESHIFT_FORMS","ADDON_LOADED"}) do driver:RegisterEvent(e) end
+        -- Some 1.12 variants also report points through the unit event.
+        pcall(driver.RegisterEvent,driver,"UNIT_COMBO_POINTS")
+        driver:SetScript("OnEvent",function()
+            nextTick=0
+            if event=="PLAYER_TARGET_CHANGED" then
+                for p,d in pairs(P.plates) do
+                    if d.target then
+                        d.target,d.unit=false,nil
+                        if d.arrowAnchor and d.arrowAnchor.Arrow then d.arrowAnchor.Arrow:Hide() end
+                    end
+                end
+            end
+        end)
+        driver:SetScript("OnUpdate",function()
+            if P.active=="full" then
+                for _,d in pairs(P.plates) do
+                    if d.animating then P:Animate(d,arg1 or 0) end
+                end
+            end
+            if GetTime()>=nextTick then
+                nextTick=GetTime()+.08
+                P:Refresh()
+            end
+        end)
+    end)
+end)

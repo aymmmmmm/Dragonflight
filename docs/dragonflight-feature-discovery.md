@@ -1,7 +1,7 @@
 # Dragonflight 三仓库功能深度挖掘报告
 
 > 生成日期：2026-03-25 | 基于完整代码库逐文件分析
-> 状态复核：2026-06-01 — 原标「新发现」的 4 项（cooldowns / itemcompare / colors / combopoints）已落地为 `modules/ui/*.lua`，状态列已更新为 ✅ 已移植。其余「新发现」条目尚未在 Fix 仓核到对应实现，仍为待移植。
+> 状态复核：2026-06-01 — 原标「新发现」的 4 项（cooldowns / itemcompare / colors / combopoints）已落地为 `modules/ui/*.lua`，状态列已更新为 ✅ 已移植。其余「新发现」条目尚未在 DFUI 仓核到对应实现，仍为待移植。
 
 本文档记录从 DragonflightReloaded 和 Dragonflight3 中发现的**所有可借鉴功能**，包括原优化指南已列出的和新发现的「隐藏宝石」。
 
@@ -42,8 +42,8 @@
 | **tweaks.lua** | ~130 | 游戏小技巧：姿态舞蹈（自动切换以施法）、自动下坐骑 | ❌ **新发现** | 极低 |
 | **thirdparty.lua** | ~300 | 第三方兼容层：检测Questie/Atlas/AtlasLoot/CT_RaidAssist等，自动修复帧冲突 | ❌ **新发现** | 低 |
 | editmode.lua | ~495 | 位置编辑模式网格（64x64）、框架拖拽调整 | ✅ Phase 3.4 | 低 |
-| addons.lua | ~200 | 插件管理器 | fix已有 | - |
-| error.lua | ~100 | 错误处理 | fix已有 | - |
+| addons.lua | ~200 | 插件管理器 | DFUI已有 | - |
+| error.lua | ~100 | 错误处理 | DFUI已有 | - |
 | sync.lua | ~400 | 同步系统（需服务器端） | 不推荐 | - |
 | slashscan.lua | ~200 | 斜杠命令扫描（调试工具） | 不推荐 | - |
 
@@ -94,7 +94,7 @@
 | buffs/buffs.lua | ~220 | Buff显示 | 通过Reloaded auras.lua |
 | buffs/buffwatch.lua | ~550 | Buff团队监视 | 不推荐 |
 | minimap/collector.lua | ~220 | 小地图按钮收集器 | ❌ |
-| xprep/xprep.lua | ~670 | 经验/声望条 | fix已有 |
+| xprep/xprep.lua | ~670 | 经验/声望条 | DFUI已有 |
 | gui/performance.lua | ~490 | 性能监控面板（FPS最小/平均/最大、内存、GC） | ❌ **新发现** |
 | trouble/frameinspect.lua | ~250 | 框架检查器（开发工具） | 不推荐 |
 
@@ -104,16 +104,16 @@
 |------|------|------|---------|
 | wow/ui-tools.lua | 72K | UI构建工具集（SlotButton/CreateTabs/CreateStatusBar等） | 高 — 面板美化的基础 |
 | wow/animations.lua | - | 动画框架 | 中 |
-| common/hooks.lua | - | Hook系统 | fix已有等效 |
+| common/hooks.lua | - | Hook系统 | DFUI已有等效 |
 | common/data.lua | - | 数据操作工具 | 低 |
 
 ---
 
 ## 二、DragonflightReloaded 完整模块清单
 
-> Reloaded 使用 DFRL 框架，fix v2.0.0 已迁移至 DFUI。从 Reloaded 复制需做命名空间替换。
+> Reloaded 使用 DFRL 框架，DFUI v2.0.0 已迁移至 DFUI。从 Reloaded 复制需做命名空间替换。
 
-### 2.1 核心差异（Reloaded有而fix没有的）
+### 2.1 核心差异（Reloaded有而DFUI没有的）
 
 | 文件 | 行数 | 功能 | 已列入原计划 |
 |------|------|------|:---:|
@@ -125,11 +125,11 @@
 | **data/tables.lua** | 20K | 完整预设配置表（深色/浅色模式） | ❌ **新发现** |
 | **core/statusbar.lua** | 10K | 增强进度条系统（脉冲/切割/填充动画） | ❌ **新发现** |
 
-### 2.2 模块功能对比（Reloaded vs fix）
+### 2.2 模块功能对比（Reloaded vs DFUI）
 
 两者模块基本一致，主要差异是Reloaded版本更新、功能更完整。以下是值得注意的差异：
 
-| 模块 | Reloaded行数 | fix行数 | 差异说明 |
+| 模块 | Reloaded行数 | DFUI行数 | 差异说明 |
 |------|-------------|---------|---------|
 | bars.lua | 1700+ | 1500+ | Reloaded多了鹰身人装饰翻转选项 |
 | cast.lua | 900+ | 729 | Reloaded可能有更好的channel处理 |
@@ -201,8 +201,8 @@
 
 | 功能 | 来源 | 行数 | 原因 |
 |------|------|------|------|
-| Polyfill (SetSize) | DF3 | 29 | fix的tools.lua已有等效实现 |
-| Raid框架 | DF3 | 1,721 | 过于复杂，fix已有mini.lua满足5人本 |
+| Polyfill (SetSize) | DF3 | 29 | DFUI的tools.lua已有等效实现 |
+| Raid框架 | DF3 | 1,721 | 过于复杂，DFUI已有mini.lua满足5人本 |
 | Intellisense | DF3 | 730 | 对中文输入法兼容性存疑 |
 | Whisper代理 | DF3 | 637 | 价值/复杂度比低 |
 | BuffWatch团队监视 | DF3 | 18,500 | 仅40人团本有用 |

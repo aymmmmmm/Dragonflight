@@ -5,7 +5,7 @@
 
 ## 概览
 
-Dragonflight-Fix 是纯 Lua/XML 客户端插件，由游戏直接加载，**无构建步骤、无 CI/CD**（仓库内无 `.github/`、`.pkgmeta`、任何 `*.yml`/`*.yaml`）。发版完全手工：改版本号 → 提交 → 打语义化 git tag → 推送 → 在 GitHub 建 Release。分发渠道为 GitHub，非 CurseForge。
+Dragonflight 是纯 Lua/XML 客户端插件，由游戏直接加载，**无构建步骤、无 CI/CD**（仓库内无 `.github/`、`.pkgmeta`、任何 `*.yml`/`*.yaml`）。发版完全手工：改版本号 → 提交 → 打语义化 git tag → 推送 → 在 GitHub 建 Release。分发渠道为 GitHub，非 CurseForge。
 
 版本号采用两段式语义化 tag（`v2.0` / `v2.1` …）。当前仓库已有 tag：`v2.0`、`v2.1`；远端 `origin = https://github.com/aymmmmmm/Dragonflight-Fix.git`，分支 `main`（另有 `dev`）。
 
@@ -13,7 +13,7 @@ Dragonflight-Fix 是纯 Lua/XML 客户端插件，由游戏直接加载，**无�
 
 | 文件 | 作用 |
 | --- | --- |
-| `Dragonflight-Fix.toc` | 第 6 行 `## Version: 2.1` —— **发版号唯一权威来源** |
+| `Dragonflight.toc` | 第 6 行 `## Version: 2.1` —— **发版号唯一权威来源** |
 | `core/core.lua` | 第 23 行 `DFUI.DBversion = "2.0"` —— 与发版号解耦的另一标识（见下） |
 | `.gitattributes` | `export-ignore` 规则，把开发资料踢出 release/源码 zip |
 | `.gitignore` | 忽略 `*.bak`/`*.swp`/`*~`/`Thumbs.db`/`.DS_Store` |
@@ -22,7 +22,7 @@ Dragonflight-Fix 是纯 Lua/XML 客户端插件，由游戏直接加载，**无�
 
 ### 发版号唯一来源：`.toc ## Version:`
 
-`Dragonflight-Fix.toc:6` 的 `## Version: 2.1` 是发版号的唯一权威值。运行期通过 `DFUI:GetInfoOrCons("version")`（`core/core.lua:33-34`，内部调 `GetAddOnMetadata(name, "Version")`）读出，显示在 GUI「关于」面板的「插件版本」行（`modules/gui/info.lua:43-44`）。
+`Dragonflight.toc:6` 的 `## Version: 2.1` 是发版号的唯一权威值。运行期通过 `DFUI:GetInfoOrCons("version")`（`core/core.lua:33-34`，内部调 `GetAddOnMetadata(name, "Version")`）读出，显示在 GUI「关于」面板的「插件版本」行（`modules/gui/info.lua:43-44`）。
 
 ### `DFUI.DBversion` 与发版号解耦
 
@@ -48,7 +48,7 @@ art/** export-ignore
 
 无脚本，逐步手工执行：
 
-1. 改 `Dragonflight-Fix.toc:6` 的 `## Version:` 为新版本号。
+1. 改 `Dragonflight.toc:6` 的 `## Version:` 为新版本号。
 2. `git commit`（约定 message 形如 `chore(release): 升级至 vX.Y`）。
 3. `git tag -a vX.Y -m "..."` 打附注 tag。
 4. `git push origin main --follow-tags` 推送提交与 tag。

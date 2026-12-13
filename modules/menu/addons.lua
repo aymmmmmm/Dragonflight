@@ -7,7 +7,9 @@ DFUI:NewMod("Addons", 1, function()
         frame = nil,
         scroll = nil,
         list = {},
-        loadTimes = {},
+        -- 初始启用状态与待重载的选择分开，按需加载不能等同于禁用。
+        initial = {},
+        pending = {},
 
         targetScroll = 0,
         currentScroll = 0,
@@ -16,34 +18,23 @@ DFUI:NewMod("Addons", 1, function()
         updateFrame = nil,
 
         reloadBtn = nil,
-        hasChanges = false,
 
         FRAME_BORDER = 25,
         ROW_HEIGHT = 25,
         ROW_SPACING = 0,
         HEADER_HEIGHT = 20,
         BUTTON_HEIGHT = 25,
-        CHECKBOX_OFFSET = 15,
-        COLUMN_SPACING = 25,
+        CHECKBOX_OFFSET = 0,
+        COLUMN_SPACING = 12,
         SCROLL_STEP = 120,
         HEADER_TOP_OFFSET = 45,
         CONTENT_TOP_OFFSET = 90,
 
-        ADDON_COL_WIDTH = 180,
+        ADDON_COL_WIDTH = 174,
         AUTHOR_COL_WIDTH = 100,
         VERSION_COL_WIDTH = 80,
-        LOADTIME_COL_WIDTH = 80,
+        STATUS_COL_WIDTH = 160,
     }
-
-    function Setup:AbbreviateAuthor(name)
-        if not name or name == "" then
-            return "未知"
-        end
-        if string.len(name) > 15 then
-            return string.sub(name, 1, 12) .. "..."
-        end
-        return name
-    end
 
     function Setup:GetVersionColor(version)
         if not version or version == "" or version == "N/A" then
@@ -56,18 +47,28 @@ DFUI:NewMod("Addons", 1, function()
         return {1, 0, 0}
     end
 
-    function Setup:GetLoadTime(addonName)
-        if not addonName then
-            return "0ms"
-        end
+    local function plain(text)
+        local value = string.gsub(text or "", "|c%x%x%x%x%x%x%x%x", "")
+        return (string.gsub(value, "|r", ""))
+    end
 
-        if not self.loadTimes[addonName] then
-            local startTime = GetTime()
-            local endTime = startTime + (math.random(1, 50) / 1000)
-            self.loadTimes[addonName] = (endTime - startTime) * 1000
+    function Setup:RefreshState(i)
+        local item = self.list[i]
+        local pending = self.pending[i]
+        local enabled = self.initial[i]
+        if pending ~= nil then enabled = pending end
+        item.checkbox:SetChecked(enabled)
+        local loaded = IsAddOnLoaded(i)
+        if pending ~= nil then
+            item.status:SetText(enabled and "待重载启用" or "待重载禁用")
+            item.status:SetTextColor(1, .82, 0)
+        elseif loaded then
+            item.status:SetText(enabled and "已加载" or "已加载·已禁用")
+            item.status:SetTextColor(.5, 1, .5)
+        else
+            item.status:SetText(enabled and "已启用·未加载" or "已禁用")
+            item.status:SetTextColor(.8, .8, .8)
         end
-
-        return string.format("%.0fms", self.loadTimes[addonName])
     end
 
     function Setup:ColorDragonflightText(text)
@@ -89,8 +90,7 @@ DFUI:NewMod("Addons", 1, function()
         tinsert(UISpecialFrames, self.frame:GetName())
         self.frame:Hide()
 
-        local title = DFUI.tools.CreateFont(self.frame, 16, "插件管理", {1, 1, 1})
-        title:SetPoint("TOP", self.frame, "TOP", 0, -10)
+        DFUI.tools.CreatePanelTitle(self.frame, "插件管理", 21)
 
         local closeBtn = DFUI.tools.CreateButton(self.frame, "关闭", 40, 20, 1)
         closeBtn:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", -5, -5)
@@ -110,8 +110,8 @@ DFUI:NewMod("Addons", 1, function()
         local versionHeader = DFUI.tools.CreateCategoryHeader(self.frame, "版本", false, self.VERSION_COL_WIDTH, self.HEADER_HEIGHT, 12)
         versionHeader:SetPoint("LEFT", authorHeader, "RIGHT", self.COLUMN_SPACING, 0)
 
-        local loadTimeHeader = DFUI.tools.CreateCategoryHeader(self.frame, "加载时间", false, self.LOADTIME_COL_WIDTH, self.HEADER_HEIGHT, 12)
-        loadTimeHeader:SetPoint("LEFT", versionHeader, "RIGHT", self.COLUMN_SPACING, 0)
+        local statusHeader = DFUI.tools.CreateCategoryHeader(self.frame, "状态", false, self.STATUS_COL_WIDTH, self.HEADER_HEIGHT, 12)
+        statusHeader:SetPoint("LEFT", versionHeader, "RIGHT", self.COLUMN_SPACING, 0)
 
         self.scroll = CreateFrame("ScrollFrame", nil, self.frame)
         self.scroll:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.FRAME_BORDER, -self.CONTENT_TOP_OFFSET)
@@ -127,7 +127,7 @@ DFUI:NewMod("Addons", 1, function()
         end)
 
         local content = CreateFrame("Frame", nil, self.scroll)
-        content:SetWidth(480)
+        content:SetWidth(550)
         local totalAddons = GetNumAddOns()
         content:SetHeight(totalAddons * self.ROW_HEIGHT + 26)
         content:RegisterEvent("ADDON_LOADED")
@@ -152,14 +152,14 @@ DFUI:NewMod("Addons", 1, function()
         local totalAddons = GetNumAddOns()
 
         for i = 1, totalAddons do
-            local name, title = GetAddOnInfo(i)
-            local loaded = IsAddOnLoaded(i)
+            local name, title, _, enabled = GetAddOnInfo(i)
+            if self.initial[i] == nil then self.initial[i] = enabled and enabled ~= 0 or false end
             local author = GetAddOnMetadata(name, "Author")
             local version = GetAddOnMetadata(name, "Version")
 
             if not self.list[i] then
                 local row = CreateFrame("Frame", nil, self.content)
-                row:SetWidth(480)
+                row:SetWidth(550)
                 row:SetHeight(self.ROW_HEIGHT)
                 row:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -(i-1) * self.ROW_HEIGHT)
 
@@ -167,31 +167,43 @@ DFUI:NewMod("Addons", 1, function()
                 local checkbox = DFUI.tools.CreateIndiCheckbox(row, nil, displayTitle)
                 checkbox:SetPoint("LEFT", row, "LEFT", self.CHECKBOX_OFFSET, 0)
                 checkbox:SetID(i)
+                local shortTitle = DFUI.TruncateToWidth(plain(displayTitle), self.ADDON_COL_WIDTH - 26, checkbox.label)
+                if shortTitle ~= plain(displayTitle) then checkbox.label:SetText(shortTitle) end
+                row:EnableMouse(true)
+                row:SetScript("OnEnter", function()
+                    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+                    GameTooltip:SetText(displayTitle)
+                    GameTooltip:AddLine("作者：" .. (author or "未知"))
+                    GameTooltip:AddLine("版本：" .. (version or "未知"))
+                    GameTooltip:Show()
+                end)
+                row:SetScript("OnLeave", function() GameTooltip:Hide() end)
                 checkbox:SetScript("OnClick", function()
-                    if checkbox:GetChecked() then
-                        EnableAddOn(checkbox:GetID())
-                    else
-                        DisableAddOn(checkbox:GetID())
-                    end
-                    Setup.hasChanges = true
-                    Setup.reloadBtn:Enable()
+                    local id = checkbox:GetID()
+                    local checked = checkbox:GetChecked() and true or false
+                    if checked then EnableAddOn(id) else DisableAddOn(id) end
+                    if checked == Setup.initial[id] then Setup.pending[id] = nil
+                    else Setup.pending[id] = checked end
+                    Setup:RefreshState(id)
+                    if next(Setup.pending) then Setup.reloadBtn:Enable() else Setup.reloadBtn:Disable() end
                 end)
 
-                local authorText = DFUI.tools.CreateFont(row, 12, self:AbbreviateAuthor(author), {0.6, 0.6, 0.6})
+                local authorText = DFUI.tools.CreateFont(row, 12, "", {0.7, 0.7, 0.7})
+                authorText:SetText(DFUI.TruncateToWidth(plain(author or "未知"), self.AUTHOR_COL_WIDTH, authorText))
                 authorText:SetPoint("LEFT", row, "LEFT", self.CHECKBOX_OFFSET + self.ADDON_COL_WIDTH + self.COLUMN_SPACING, 0)
 
                 local displayVersion = version or "N/A"
                 local versionText = DFUI.tools.CreateFont(row, 12, displayVersion, self:GetVersionColor(displayVersion))
+                versionText:SetText(DFUI.TruncateToWidth(plain(displayVersion), self.VERSION_COL_WIDTH, versionText))
                 versionText:SetPoint("LEFT", row, "LEFT", self.CHECKBOX_OFFSET + self.ADDON_COL_WIDTH + self.AUTHOR_COL_WIDTH + (self.COLUMN_SPACING * 2), 0)
 
-                local loadTime = self:GetLoadTime(name)
-                local loadTimeText = DFUI.tools.CreateFont(row, 12, loadTime, {0.9, 0.7, 0.3})
-                loadTimeText:SetPoint("LEFT", row, "LEFT", self.CHECKBOX_OFFSET + self.ADDON_COL_WIDTH + self.AUTHOR_COL_WIDTH + self.VERSION_COL_WIDTH + (self.COLUMN_SPACING * 3), 0)
+                local status = DFUI.tools.CreateFont(row, 12, "")
+                status:SetPoint("LEFT", row, "LEFT", self.CHECKBOX_OFFSET + self.ADDON_COL_WIDTH + self.AUTHOR_COL_WIDTH + self.VERSION_COL_WIDTH + (self.COLUMN_SPACING * 3), 0)
 
-                self.list[i] = {row = row, checkbox = checkbox, version = versionText, author = authorText, loadTime = loadTimeText}
+                self.list[i] = {row = row, checkbox = checkbox, version = versionText, author = authorText, status = status}
             end
 
-            self.list[i].checkbox:SetChecked(loaded)
+            self:RefreshState(i)
         end
         self:ShowVisibleRange()
     end

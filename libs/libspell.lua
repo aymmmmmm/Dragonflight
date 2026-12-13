@@ -112,6 +112,7 @@ end
 
 local resetcache = CreateFrame('Frame')
 resetcache:RegisterEvent('LEARNED_SPELL_IN_TAB')
+resetcache:RegisterEvent('SPELLS_CHANGED')
 resetcache:SetScript('OnEvent', function()
     spellmaxrank, spellindex, spellinfo = {}, {}, {}
 end)

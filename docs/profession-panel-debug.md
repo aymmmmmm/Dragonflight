@@ -1,8 +1,14 @@
 # 专业技能面板调试记录
 
-> 最后更新：2026-06-01（核对当前代码，约 2080 行）
+> 2026-12-13 补充。早期记录中的行号仅供参考。
 
 ## 一、已解决的问题
+
+### 生存标签和场地提示
+
+简中技能线“生存技能”对应法术书“生存”。`PROF_API_TO_SPELL` 统一标签和背景名称，制作校验保留原始接口值。重复点击已选标签不再二次施法。两种名称下的旧收藏仍可读取。
+
+旧版距离未知和明确拒绝都显示红字。现在 `RequirementStatus` 将待确认、附近、已确认和明确缺失分开显示，位置估算不影响能否提交。验收步骤见[专业配方与制作条件](panel-recipe-status.md)。
 
 ### 1.1 调用原生 SetSelection (已删除)
 
@@ -20,7 +26,7 @@
 
 ### 1.3 SetShown 不兼容 (已修复)
 
-WoW 1.12 没有 `frame:SetShown(bool)` API。整个 Dragonflight-Fix 项目只有 tradeskill.lua 误用了 7 处。
+WoW 1.12 没有 `frame:SetShown(bool)` API。整个 Dragonflight 项目只有 tradeskill.lua 误用了 7 处。
 
 **修复**: 全部替换为 `if cond then x:Show() else x:Hide() end`。
 

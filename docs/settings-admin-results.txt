@@ -1,0 +1,59 @@
+DFUI 档案、迁移和诊断专页回归  2026-12-13
+
+Lua 5.0.3 离线模拟客户端。未使用玩家存档，未验证实机渲染、中文输入法和鼠标命中。
+python -B tests/run_native.py ../../../_tmp/dfui-native-tests/lua50.exe
+全量退出码 0，以下为去重节选。另核对 650 个设置 ID、109 个分组与设置目录文档一致。
+
+PASS: 61 ordered checklist entries, evidence and settings panel mappings
+PASS: DFUI only, 8 locales, 61 native owners and toggles, no required addon or external media root
+PASS: 109 individual edits, reload and resets, style isolation, rollback	deDE
+PASS: 109 individual edits, reload and resets, style isolation, rollback	esES
+PASS: 109 individual edits, reload and resets, style isolation, rollback	frFR
+PASS: 109 individual edits, reload and resets, style isolation, rollback	koKR
+PASS: 109 individual edits, reload and resets, style isolation, rollback	ruRU
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhTW
+PASS: profile confirmation, backups, restore, delete, reset, Chinese input and Escape
+PASS: workspace 9 sections, 109 groups, 650 settings, old tab routes, control ownership, no navigation writes
+PASS: workspace preview, 32 scenes, 64pt text, right/top placement, styles, collapse and reopen
+PASS: workspace search back/escape, drag and plate undo, reload baseline, reset guards, colour cancel, dependencies, 20 cycles
+PASS: workspace chat confirmation, 6/64pt edit and anchor, same-object search return, empty results
+PASS: workspace 72 corner and scale cases, combined filters and reset from results
+PASS: workspace group filter and arrows, compact stacking, font minima, zoom and range feedback
+PASS: workspace independent reset and dependency links, SuperWoW reload, scene return and cast targets
+PASS: workspace loot exclusion, list clear guard, palette callback, expandable notes, opacity and profile invalidation
+PASS: workspace exact target and nameplate queries, five loot paths, Shift priority and live target reset
+PASS: admin pages, 10 profiles, share preview, migration conflict, cancellation, 50 errors, detail and clear
+PASS: 50 diagnostics, paging, truncation and full detail
+PASS: profile lifecycle, DFUI1 round-trip, validation, failure rollback, presets and shared timer opt-in
+PASS: 107 changed fields + 13 opacity values, live DB, DFUI1 and restore
+PASS: isolated code and complete DFUI media directory. No game client or real saved variables used.
+
+补充回归含旧版导入串、迁移预览失效、搜索返回、翻页边界、清空取消、字号下限与字效。
+lua50.exe tests/ui_settings.lua <locale> <scale> orbs    24/24
+
+PASS: ui_settings.lua zhTW 0.7 orbs
+PASS: ui_settings.lua zhTW 1.0 orbs
+PASS: ui_settings.lua zhTW 1.5 orbs
+PASS: ui_settings.lua frFR 0.7 orbs
+PASS: ui_settings.lua frFR 1.0 orbs
+PASS: ui_settings.lua frFR 1.5 orbs
+PASS: ui_settings.lua deDE 0.7 orbs
+PASS: ui_settings.lua deDE 1.0 orbs
+PASS: ui_settings.lua deDE 1.5 orbs
+PASS: ui_settings.lua esES 0.7 orbs
+PASS: ui_settings.lua esES 1.0 orbs
+PASS: ui_settings.lua esES 1.5 orbs
+PASS: ui_settings.lua ruRU 0.7 orbs
+PASS: ui_settings.lua ruRU 1.0 orbs
+PASS: ui_settings.lua ruRU 1.5 orbs
+PASS: ui_settings.lua koKR 0.7 orbs
+PASS: ui_settings.lua koKR 1.0 orbs
+PASS: ui_settings.lua koKR 1.5 orbs
+PASS: ui_settings.lua zhCN 0.7 orbs
+PASS: ui_settings.lua zhCN 1.0 orbs
+PASS: ui_settings.lua zhCN 1.5 orbs
+PASS: ui_settings.lua enUS 0.7 orbs
+PASS: ui_settings.lua enUS 1.0 orbs
+PASS: ui_settings.lua enUS 1.5 orbs

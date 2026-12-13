@@ -2,3 +2,4 @@
 # 文件仍保留在仓库中，不影响 clone。
 art/** export-ignore
 *.bak export-ignore
+tests/** export-ignore

@@ -1,0 +1,22 @@
+PASS: 18 social, 20 links, 23 mounts, 27 shortcuts, 34 GUID casts, 47 history, 48 outline, 49 stamps, 54 simultaneous dispels, 55 local aura order, 56 threat, 57 heal/resurrection	original
+ShaguTweaks 7d670218a9b1e0a6a9a9062c0f458508398f2e48 extra working TOC entries: []
+ShaguTweaks-extras e5140e52fb974e29d554a0c8867f317d24c5285d extra working TOC entries: ['mods/debug-buffs.lua', 'mods/raid-buff-indicators.lua']
+8 languages x 2 environments. 58/60 registered modules and both legacy switch states resolved.
+8 upstream products match. Local-only data/raidbuffs.lua verified separately.
+Counter({'主值相符': 42, '组合项': 9, '主值不同': 9, '本地扩展': 1})
+Different primary defaults: [23, 24, 37, 40, 42, 43, 45, 47, 60]
+Composite mappings: [5, 15, 21, 30, 35, 38, 39, 41, 61]
+
+PASS original vs DFUI: 160 health visibility combinations
+PASS: plate render zhCN
+PASS original vs DFUI: 160 health visibility combinations
+PASS: plate render enUS
+PASS original vs DFUI: 156 HP and timer outputs
+PASS original vs DFUI: 15 ordered debuff lists
+PASS: plate combat zhCN
+PASS original vs DFUI: 156 HP and timer outputs
+PASS original vs DFUI: 15 ordered debuff lists
+PASS: plate combat enUS
+
+PASS: runtime reads for 107 imported settings, 2 extensions, 13 alpha channels and 4 main controls
+PASS: local TOCs, 61 titles and diagnostic, stock and local 104 controls + 5 hidden defaults, 8 assets

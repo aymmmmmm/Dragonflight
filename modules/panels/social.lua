@@ -5,7 +5,7 @@ DFUI:NewDefaults("Social", {
 })
 
 -- DF Retail InsetFrame nineslice（复制自 tradeskill.lua:146-211，保持单文件零跨依赖）
-local SOCIAL_PROF_TEX     = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\panels\\df\\professions\\"
+local SOCIAL_PROF_TEX     = "Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\df\\professions\\"
 local UIFRAME_CORNER_TEX  = SOCIAL_PROF_TEX .. "uiframe_corner.blp"
 local UIFRAME_V_TEX       = SOCIAL_PROF_TEX .. "uiframe_v.blp"
 local UIFRAME_H_TEX       = SOCIAL_PROF_TEX .. "uiframe_h.blp"
@@ -68,6 +68,34 @@ local function CreateInsetBackdrop(frame, bgAlpha)
 end
 
 DFUI:NewMod("Social", 5, function()
+    local socialRefresh={}
+    -- Register only the lists actually created by this client.
+    local function refreshSocialColors()
+        for _,refresh in ipairs(socialRefresh) do refresh() end
+    end
+    DFUI:NewCallbacks("Chat",{playerColors=refreshSocialColors})
+    local key="Colors_colorRefresh_changed"
+    DFUI.callbacks[key]=DFUI.callbacks[key] or {}
+    table.insert(DFUI.callbacks[key],refreshSocialColors)
+
+    -- 三页共享本地化职业名；跨语言好友缓存仍需识别中英文名。
+    local classTokens = {
+        ["战士"]="WARRIOR", ["法师"]="MAGE", ["猎人"]="HUNTER", ["盗贼"]="ROGUE",
+        ["牧师"]="PRIEST", ["术士"]="WARLOCK", ["萨满祭司"]="SHAMAN",
+        ["德鲁伊"]="DRUID", ["圣骑士"]="PALADIN",
+        Warrior="WARRIOR", Mage="MAGE", Hunter="HUNTER", Rogue="ROGUE",
+        Priest="PRIEST", Warlock="WARLOCK", Shaman="SHAMAN", Druid="DRUID", Paladin="PALADIN",
+    }
+    for _,names in pairs({LOCALIZED_CLASS_NAMES_MALE, LOCALIZED_CLASS_NAMES_FEMALE}) do
+        for token,name in pairs(names) do classTokens[name]=token end
+    end
+    local function getClassColor(class, friend)
+        local token = classTokens[class] or (DFUI_Libs.class and DFUI_Libs.class[class]) or class
+        local c = DFUI.Tweaks:SocialColor(token)
+        if c then return c.r, c.g, c.b, c end
+        if friend then return 1, 1, 1 end
+        return 0.94, 0.75, 0.38
+    end
     -- 包装 _G.UnitPopup_OnUpdate 加 nil unit 守卫
     -- 根因 1：vanilla UnitPopup_OnUpdate 内部 CheckInteractDistance(unit,...)，unit=nil 时报 Usage 错
     -- 根因 2：setfenv 后 `UnitPopup_OnUpdate = X` 只写到 DFUI.env 不写 _G（metatable 无 __newindex）
@@ -120,8 +148,12 @@ DFUI:NewMod("Social", 5, function()
         end
     end
 
-    local title = customBg:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    title:SetPoint("TOP", customBg, "TOP", 0, -6)
+    if GuildInfoFrame then
+        DFUI.StylePanelTitle(GuildInfoFrame, GuildInfoTitle, nil, {centerY = 21})
+    end
+    if FriendsFrameTitleText then FriendsFrameTitleText:Hide() end
+    local title = customBg:CreateFontString(nil, "OVERLAY")
+    DFUI.StylePanelTitle(customBg, title)
     title:SetText("社交")
 
     local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(FriendsFrame) end)
@@ -186,8 +218,6 @@ DFUI:NewMod("Social", 5, function()
     whoSearch:SetPoint("TOPLEFT",  whoInset, "BOTTOMLEFT",  6, -24)
     whoSearch:SetPoint("TOPRIGHT", whoInset, "BOTTOMRIGHT", -6, -24)
     whoSearch:SetAutoFocus(false)
-    whoSearch:SetFontObject(GameFontHighlightSmall)
-    whoSearch:SetTextColor(1, 1, 1)  -- 输入文字纯白，与列表区(zoneText)文字颜色一致
     whoSearch:SetTextInsets(20, 4, 0, 0)  -- 左缩进 20px 让位图标 + placeholder
 
     local whoSearchBg = CreateFrame("Frame", nil, whoInset)
@@ -204,10 +234,9 @@ DFUI:NewMod("Social", 5, function()
     whoSearchIcon:SetVertexColor(0.98, 0.91, 0.58)
 
     local whoSearchPlaceholder = whoSearchBg:CreateFontString(nil, "OVERLAY")
-    whoSearchPlaceholder:SetFont("Fonts\\FRIZQT__.TTF", 13)
-    whoSearchPlaceholder:SetPoint("LEFT", whoSearchBg, "LEFT", 24, 0)
+    DFUI.Typography.Search(whoSearch, whoSearchPlaceholder, DFUI.Typography.body)
+    whoSearchPlaceholder:SetPoint("LEFT", whoSearch, "LEFT", 20, 0)
     whoSearchPlaceholder:SetText("查找")
-    whoSearchPlaceholder:SetTextColor(1, 1, 1)
 
     local function whoUpdatePlaceholder()
         if whoSearch:GetText() == "" then whoSearchPlaceholder:Show() else whoSearchPlaceholder:Hide() end
@@ -302,7 +331,7 @@ DFUI:NewMod("Social", 5, function()
     --   FriendsFrameToggleTab1(好友/selected) FriendsFrameToggleTab2(屏蔽/unselected) — 好友模式
     --   IgnoreFrameToggleTab1(好友/unselected) IgnoreFrameToggleTab2(屏蔽/selected) — 屏蔽模式
     -- vanilla 自带切换 + 两组互斥显隐，仅做视觉 skin，每组选中态固定
-    local subTabTex = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\interface\\uiframetabs.blp"
+    local subTabTex = "Interface\\AddOns\\Dragonflight\\media\\tex\\interface\\uiframetabs.blp"
     local function skinSubTab(tab, tabWidth, defaultSelected)
         -- 关键：清除 Button 内置状态纹理（NormalTexture/PushedTexture/HighlightTexture/DisabledTexture）
         -- GetRegions 不包含这些，vanilla 它们在 ARTWORK 层会盖住 DF BACKGROUND 纹理（pfUI 同样做法）
@@ -810,46 +839,12 @@ DFUI:NewMod("Social", 5, function()
                 hideVanillaButton(i)
             end
 
-            -- class loc 名 → token 反查（GetFriendInfo 返回 localized class，如 "战士"）
-            -- 优先用 LOCALIZED_CLASS_NAMES_MALE（vanilla 1.12 可能不存在），fallback 硬编码 zhCN/enUS
-            local CLASS_TOKEN_BY_LOC = {
-                -- zhCN（vanilla 1.12）
-                ["战士"]="WARRIOR", ["法师"]="MAGE", ["猎人"]="HUNTER", ["盗贼"]="ROGUE",
-                ["牧师"]="PRIEST", ["术士"]="WARLOCK", ["萨满祭司"]="SHAMAN",
-                ["德鲁伊"]="DRUID", ["圣骑士"]="PALADIN",
-                -- enUS 兜底
-                ["Warrior"]="WARRIOR", ["Mage"]="MAGE", ["Hunter"]="HUNTER", ["Rogue"]="ROGUE",
-                ["Priest"]="PRIEST", ["Warlock"]="WARLOCK", ["Shaman"]="SHAMAN",
-                ["Druid"]="DRUID", ["Paladin"]="PALADIN",
-            }
-            if LOCALIZED_CLASS_NAMES_MALE then
-                for token, locName in pairs(LOCALIZED_CLASS_NAMES_MALE) do
-                    CLASS_TOKEN_BY_LOC[locName] = token
-                end
-            end
-            if LOCALIZED_CLASS_NAMES_FEMALE then
-                for token, locName in pairs(LOCALIZED_CLASS_NAMES_FEMALE) do
-                    CLASS_TOKEN_BY_LOC[locName] = token
-                end
-            end
-            local function getClassColor(class)
-                if not class then return 1, 1, 1 end
-                local token = CLASS_TOKEN_BY_LOC[class] or class
-                local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-                if c then return c.r, c.g, c.b end
-                return 1, 1, 1
-            end
-
             local STATUS_DOT = {
                 online  = {0.20, 0.85, 0.20},
                 offline = {0.45, 0.45, 0.45},
                 afk     = {1.00, 0.82, 0.00},
                 dnd     = {0.85, 0.20, 0.20},
             }
-
-            -- name → class 缓存：vanilla GetFriendInfo 离线时 class 可能为 nil
-            -- 在线时记录，离线时查回 → 离线行仍能显示职业色（与 ShaguTweaks 行为一致）
-            local friendClassCache = {}
 
             -- 我们独立跟踪用户实际点选的好友 ID（不依赖 vanilla selectedFriend）
             -- 根因：vanilla FriendsList_Update 自动设 selectedFriend=1（默认选第一个），
@@ -997,17 +992,19 @@ DFUI:NewMod("Social", 5, function()
                         if name then
                             row.friendID = idx
                             row.name = name
-                            -- 缓存职业（在线时记录，离线 class=nil 时回退缓存）
-                            if class and class ~= "" then
-                                friendClassCache[name] = class
-                            elseif friendClassCache[name] then
-                                class = friendClassCache[name]
-                            end
+                            local seen
+                            class,level,seen=DFUI_Libs.libunitscan:Friend(name,level,class,connected)
                             local lvlStr = level and level ~= 0 and ("Lv"..level) or ""
                             local lcText = lvlStr ~= "" and class and (lvlStr.." "..class) or lvlStr
-                            local cr, cg, cb = getClassColor(class)
+                            local cr, cg, cb, color = getClassColor(class, true)
                             row.title:SetText(name)
-                            row.lc:SetText(DFUI.TruncateToWidth(lcText, 86))  -- lc 框 88 − 2px padding
+                            -- 等级和职业共用一列。先截断纯文本，再只给职业加颜色码。
+                            lcText = DFUI.TruncateToWidth(lcText, 86, row.lc)
+                            if connected and color and string.len(lcText) > string.len(lvlStr) + 1 then
+                                lcText = string.format("%s |cff%02x%02x%02x%s|r", lvlStr,
+                                    cr * 255, cg * 255, cb * 255, string.sub(lcText, string.len(lvlStr) + 2))
+                            end
+                            row.lc:SetText(lcText)
                             if connected then
                                 row.title:SetTextColor(cr, cg, cb)
                                 local lvl = tonumber(level)
@@ -1016,11 +1013,12 @@ DFUI:NewMod("Social", 5, function()
                                 -- 地区左锚 + status 右锚独立：量 status 实宽给地区留右侧空间再截断。
                                 -- 无 status 时地区用满 95px(框97−2)；有 status 留 6px 间隔，整行单行。
                                 local hasStatus = status and status ~= ""
-                                local statusW = hasStatus and (DFUI.MeasureWidth(status) or 0) or 0
+                                local statusW = hasStatus and (DFUI.MeasureWidth(status, row.status) or 0) or 0
                                 local zoneBudget = hasStatus and (97 - statusW - 6) or 95
                                 if zoneBudget < 16 then zoneBudget = 16 end
-                                row.zoneText:SetText(DFUI.TruncateToWidth(zone or "", zoneBudget))
-                                row.zoneText:SetTextColor(1, 1, 1)
+                                row.zoneText:SetText(DFUI.TruncateToWidth(zone or "", zoneBudget, row.zoneText))
+                                local shade=DFUI.Tweaks:On(18) and not DFUI.Tweaks:SocialMatch("zone",zone) and .8 or 1
+                                row.zoneText:SetTextColor(shade,shade,shade)
                                 if hasStatus then
                                     row.status:SetText(status)
                                     row.status:SetTextColor(1.00, 0.82, 0.00)  -- 黄：AFK/DND 标记
@@ -1031,9 +1029,9 @@ DFUI:NewMod("Social", 5, function()
                                 -- 离线：职业色 + alpha 0.5（与 ShaguTweaks 聊天插件风格一致）
                                 row.title:SetTextColor(cr, cg, cb, 0.5)
                                 row.lc:SetTextColor(cr, cg, cb, 0.5)
-                                -- 离线 zoneText 显示 "<离线>" 标签（灰 + alpha，不染职业色）
-                                row.zoneText:SetText(FRIENDS_LIST_OFFLINE or "<离线>")
-                                row.zoneText:SetTextColor(0.5, 0.5, 0.5, 0.5)
+                                -- 离线 zoneText 显示 "<离线>" 标签（与公会离线信息共用次级灰）
+                                row.zoneText:SetText(seen and DFUI.TruncateToWidth("离线 "..seen,95,row.zoneText) or FRIENDS_LIST_OFFLINE or "<离线>")
+                                row.zoneText:SetTextColor(unpack(DFUI.SocialRowColors.next_))
                                 row.status:SetText("")  -- 离线无 status
                             end
                             row:SetSelected(mySelectedFriendID == idx)
@@ -1083,6 +1081,10 @@ DFUI:NewMod("Social", 5, function()
                 end,
             })
 
+            table.insert(socialRefresh,function()
+                lastFriRefreshT=nil
+                if friendsInset:IsVisible() then refreshFriendRows() end
+            end)
             -- hook vanilla FriendsList_Update：FauxScrollFrame 滚动 / 数据变化都会触发
             -- 与 ShaguTweaks 共存（它 hook 同函数改 vanilla button 文字，对已 hide 的 button 无视觉影响）
             if hooksecurefunc then hooksecurefunc("FriendsList_Update", refreshFriendRows) end
@@ -1222,30 +1224,6 @@ DFUI:NewMod("Social", 5, function()
         local sfWho = WhoListScrollFrame
         if sfWho then
             local WHO_ROWS = 24  -- 建足量 frame，实际显示由 floor(sf高/18) 决定，自动填满 inset（解耦 vanilla WHOS_TO_DISPLAY）
-
-            -- class loc 名 → token 反查（GetWhoInfo 返回 localized class，如 "战士"）
-            -- 优先用 LOCALIZED_CLASS_NAMES_MALE（vanilla 1.12 可能不存在），fallback hardcoded zhCN/enUS
-            -- 与聊天窗口职业色（ShaguTweaks RAID_CLASS_COLORS[L["class"][class]]）颜色源一致
-            local WHO_CLASS_TOKEN = {
-                ["战士"]="WARRIOR", ["法师"]="MAGE", ["猎人"]="HUNTER", ["盗贼"]="ROGUE",
-                ["牧师"]="PRIEST", ["术士"]="WARLOCK", ["萨满祭司"]="SHAMAN",
-                ["德鲁伊"]="DRUID", ["圣骑士"]="PALADIN",
-                ["Warrior"]="WARRIOR", ["Mage"]="MAGE", ["Hunter"]="HUNTER", ["Rogue"]="ROGUE",
-                ["Priest"]="PRIEST", ["Warlock"]="WARLOCK", ["Shaman"]="SHAMAN",
-                ["Druid"]="DRUID", ["Paladin"]="PALADIN",
-            }
-            if LOCALIZED_CLASS_NAMES_MALE then
-                for token, locName in pairs(LOCALIZED_CLASS_NAMES_MALE) do
-                    WHO_CLASS_TOKEN[locName] = token
-                end
-            end
-            local function getWhoClassColor(class)
-                if not class then return 0.94, 0.75, 0.38 end
-                local token = WHO_CLASS_TOKEN[class] or class
-                local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-                if c then return c.r, c.g, c.b end
-                return 0.94, 0.75, 0.38
-            end
 
             local function hideVanillaWhoBtn(i)
                 local b = _G["WhoFrameButton"..i]
@@ -1388,7 +1366,7 @@ DFUI:NewMod("Social", 5, function()
                             row.whoIdx = idx
                             row.name = name
                             row.title:SetText(name)
-                            local cr, cg, cb = getWhoClassColor(class)
+                            local cr, cg, cb = getClassColor(class)
                             row.title:SetTextColor(cr, cg, cb)
                             row.lvl:SetText(level or "")
                             local lvl = tonumber(level)
@@ -1398,8 +1376,10 @@ DFUI:NewMod("Social", 5, function()
                             row.class:SetText(class or "")
                             row.class:SetTextColor(cr, cg, cb)
                             local whoVar = (whoSortType == "guild" and guild) or (whoSortType == "race" and race) or zone
-                            row.zoneText:SetText(DFUI.TruncateToWidth(whoVar or "", 84))  -- 84 = zone 框 86 − 2px
-                            row.zoneText:SetTextColor(1, 1, 1)
+                            row.zoneText:SetText(DFUI.TruncateToWidth(whoVar or "", 84, row.zoneText))  -- 84 = zone 框 86 − 2px
+                            local field=whoSortType=="guild" and "guild" or whoSortType=="race" and "race" or "zone"
+                            local same=DFUI.Tweaks:SocialMatch(field,whoVar)
+                            row.zoneText:SetTextColor(same and .5 or 1,1,1)
                             row:SetSelected(mySelectedWhoIdx == idx)
                             row:Show()
                         else
@@ -1454,6 +1434,9 @@ DFUI:NewMod("Social", 5, function()
             end)
 
             -- 治本兜底：whoInset OnShow 时延迟一帧刷新
+            table.insert(socialRefresh,function()
+                if whoInset:IsVisible() then refreshWhoRows() end
+            end)
             HookScript(whoInset, "OnShow", function()
                 deferOneFrame(function() safeRefresh(whoInset, whoInset, refreshWhoRows) end)
             end)
@@ -1638,7 +1621,7 @@ DFUI:NewMod("Social", 5, function()
                         if vc then vc:Hide() end
                         -- 2. 岩石底铺满(压暗，衬白字)
                         local rb = gmd:CreateTexture(nil, "BACKGROUND")
-                        rb:SetTexture("Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\interface\\UI-Background-Rock.blp")
+                        rb:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\interface\\UI-Background-Rock.blp")
                         rb:SetDrawLayer("BACKGROUND")
                         rb:SetAllPoints(gmd)
                         rb:SetVertexColor(0.55, 0.55, 0.55)
@@ -1654,7 +1637,12 @@ DFUI:NewMod("Social", 5, function()
                         cb:SetWidth(20); cb:SetHeight(20)
                         cb:SetFrameLevel(gmd:GetFrameLevel() + 6)
                         -- 5. 文字配色：成员名金、信息白
-                        if GuildMemberDetailName then GuildMemberDetailName:SetTextColor(1, 0.82, 0) end
+                        DFUI.StylePanelTitle(gmd, GuildMemberDetailName, nil, {centerY = 21})
+                        -- 后续信息行以等级为起点，保留原来的左边距。
+                        if GuildMemberDetailLevel then
+                            GuildMemberDetailLevel:ClearAllPoints()
+                            GuildMemberDetailLevel:SetPoint("TOPLEFT", gmd, "TOPLEFT", 17, -32)
+                        end
                         local whiteFS = {"GuildMemberDetailLevel", "GuildMemberDetailRankText", "GuildMemberDetailZoneText", "GuildMemberDetailOnlineText"}
                         for i = 1, table.getn(whiteFS) do
                             local fs = getglobal(whiteFS[i])
@@ -1810,28 +1798,6 @@ DFUI:NewMod("Social", 5, function()
                 return true
             end
 
-            -- class loc → token 反查（与 FriendRow 共用思路，独立小表）
-            local GUILD_CLASS_TOKEN = {
-                ["战士"]="WARRIOR", ["法师"]="MAGE", ["猎人"]="HUNTER", ["盗贼"]="ROGUE",
-                ["牧师"]="PRIEST", ["术士"]="WARLOCK", ["萨满祭司"]="SHAMAN",
-                ["德鲁伊"]="DRUID", ["圣骑士"]="PALADIN",
-                ["Warrior"]="WARRIOR", ["Mage"]="MAGE", ["Hunter"]="HUNTER", ["Rogue"]="ROGUE",
-                ["Priest"]="PRIEST", ["Warlock"]="WARLOCK", ["Shaman"]="SHAMAN",
-                ["Druid"]="DRUID", ["Paladin"]="PALADIN",
-            }
-            if LOCALIZED_CLASS_NAMES_MALE then
-                for token, locName in pairs(LOCALIZED_CLASS_NAMES_MALE) do
-                    GUILD_CLASS_TOKEN[locName] = token
-                end
-            end
-            local function getGuildClassColor(class)
-                if not class then return 0.94, 0.75, 0.38 end
-                local token = GUILD_CLASS_TOKEN[class] or class
-                local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-                if c then return c.r, c.g, c.b end
-                return 0.94, 0.75, 0.38
-            end
-
             -- 公会列表两 mode：玩家状态(职业/区域) ↔ 公会状态(注释/最后上线)
             -- vanilla 用两个互斥子 Frame：GuildPlayerStatusFrame / GuildStatusFrame，后者 IsShown 即公会状态
             local function isGuildStatusMode()
@@ -1934,15 +1900,16 @@ DFUI:NewMod("Social", 5, function()
                         if name then
                             row.guildIdx = idx
                             row.name = name
-                            local cr, cg, cb = getGuildClassColor(class)
+                            local cr, cg, cb = getClassColor(class)
                             if online then
                                 row.title:SetText(name)
                                 row.title:SetTextColor(cr, cg, cb)
                                 if gMode then
                                     -- 公会：col2=官阶 rank / col3=注释 note / col4=在线
-                                    row.lvl:SetText(DFUI.TruncateToWidth(rank or "", 48))   -- 跟随 lvl 列缩到 50
-                                    row.lvl:SetTextColor(0.82, 0.82, 0.82)    -- 官阶灰白
-                                    row.class:SetText(DFUI.TruncateToWidth(note or "", 57)) -- 跟随 class 列加宽到 59
+                                    row.lvl:SetText(DFUI.TruncateToWidth(rank or "", 48, row.lvl))   -- 跟随 lvl 列缩到 50
+                                    if DFUI.Tweaks:SocialMatch("rank",rankIndex) then row.lvl:SetTextColor(.5,1,1)
+                                    else row.lvl:SetTextColor(.82,.82,.82) end
+                                    row.class:SetText(DFUI.TruncateToWidth(note or "", 57, row.class)) -- 跟随 class 列加宽到 59
                                     row.class:SetTextColor(0.82, 0.82, 0.82)  -- 注释灰白
                                     row.zoneText:SetText("在线")
                                     row.zoneText:SetTextColor(0.1, 1, 0.1)    -- 在线绿
@@ -1953,22 +1920,24 @@ DFUI:NewMod("Social", 5, function()
                                     local lc = lvl and GetDifficultyColor and GetDifficultyColor(lvl) or nil
                                     if lc then row.lvl:SetTextColor(lc.r, lc.g, lc.b)
                                     else row.lvl:SetTextColor(1, 1, 1) end
-                                    row.class:SetText(DFUI.TruncateToWidth(class or "", 57))  -- 兜底防超长职业名换行
+                                    row.class:SetText(DFUI.TruncateToWidth(class or "", 57, row.class))  -- 兜底防超长职业名换行
                                     row.class:SetTextColor(cr, cg, cb)
-                                    row.zoneText:SetText(DFUI.TruncateToWidth(zone or "", 66))  -- 78 = zone 框 80 − 2px
-                                    row.zoneText:SetTextColor(1, 1, 1)
+                                    row.zoneText:SetText(DFUI.TruncateToWidth(zone or "", 66, row.zoneText))  -- 78 = zone 框 80 − 2px
+                                    row.zoneText:SetTextColor(DFUI.Tweaks:SocialMatch("zone",zone) and .5 or 1,1,1)
                                 end
                             else
                                 -- 离线：职业色 + alpha 0.5（与 ShaguTweaks 聊天/Guild 染色风格一致）
                                 row.title:SetText(name); row.title:SetTextColor(cr, cg, cb, 0.5)
                                 if gMode then
-                                    row.lvl:SetText(DFUI.TruncateToWidth(rank or "", 48)); row.lvl:SetTextColor(cr, cg, cb, 0.5)
-                                    row.class:SetText(DFUI.TruncateToWidth(note or "", 57)); row.class:SetTextColor(cr, cg, cb, 0.5)
-                                    row.zoneText:SetText(guildLastOnlineText(idx)); row.zoneText:SetTextColor(cr, cg, cb, 0.5)
+                                    row.lvl:SetText(DFUI.TruncateToWidth(rank or "",48, row.lvl))
+                                    if DFUI.Tweaks:SocialMatch("rank",rankIndex) then row.lvl:SetTextColor(.5,1,1,.5)
+                                    else row.lvl:SetTextColor(cr,cg,cb,.5) end
+                                    row.class:SetText(DFUI.TruncateToWidth(note or "", 57, row.class)); row.class:SetTextColor(cr, cg, cb, 0.5)
+                                    row.zoneText:SetText(guildLastOnlineText(idx)); row.zoneText:SetTextColor(unpack(DFUI.SocialRowColors.next_))
                                 else
                                     row.lvl:SetText(level or ""); row.lvl:SetTextColor(cr, cg, cb, 0.5)
-                                    row.class:SetText(DFUI.TruncateToWidth(class or "", 57)); row.class:SetTextColor(cr, cg, cb, 0.5)
-                                    row.zoneText:SetText(DFUI.TruncateToWidth(zone or "", 66)); row.zoneText:SetTextColor(cr, cg, cb, 0.5)
+                                    row.class:SetText(DFUI.TruncateToWidth(class or "", 57, row.class)); row.class:SetTextColor(cr, cg, cb, 0.5)
+                                    row.zoneText:SetText(DFUI.TruncateToWidth(zone or "", 66, row.zoneText)); row.zoneText:SetTextColor(unpack(DFUI.SocialRowColors.next_))
                                 end
                             end
                             row:SetSelected(mySelectedGuildIdx == idx)
@@ -2037,6 +2006,9 @@ DFUI:NewMod("Social", 5, function()
             refreshFrameGuild:SetScript("OnEvent", function() refreshGuildRows() end)
 
             -- 治本兜底：guildInset OnShow 时延迟一帧刷新
+            table.insert(socialRefresh,function()
+                if guildInset:IsVisible() then refreshGuildRows() end
+            end)
             HookScript(guildInset, "OnShow", function()
                 if SetGuildRosterShowOffline then SetGuildRosterShowOffline(1) end  -- 防 vanilla dropdown 改回
                 if GuildRoster then GuildRoster() end  -- 拉取含离线的最新 roster（服务器节流安全）
@@ -2095,8 +2067,6 @@ DFUI:NewMod("Social", 5, function()
                 guildSearch:SetPoint("TOPRIGHT", guildInset, "BOTTOMRIGHT", -6, -12)
             end
             guildSearch:SetAutoFocus(false)
-            guildSearch:SetFontObject(GameFontHighlightSmall)
-            guildSearch:SetTextColor(1, 1, 1)
             guildSearch:SetTextInsets(20, 4, 0, 0)
 
             local guildSearchBg = CreateFrame("Frame", nil, guildInset)
@@ -2113,10 +2083,9 @@ DFUI:NewMod("Social", 5, function()
             guildSearchIcon:SetVertexColor(0.98, 0.91, 0.58)
 
             local guildSearchPlaceholder = guildSearchBg:CreateFontString(nil, "OVERLAY")
-            guildSearchPlaceholder:SetFont("Fonts\\FRIZQT__.TTF", 13)
-            guildSearchPlaceholder:SetPoint("LEFT", guildSearchBg, "LEFT", 24, 0)
+            DFUI.Typography.Search(guildSearch, guildSearchPlaceholder, DFUI.Typography.body)
+            guildSearchPlaceholder:SetPoint("LEFT", guildSearch, "LEFT", 20, 0)
             guildSearchPlaceholder:SetText("搜索成员")
-            guildSearchPlaceholder:SetTextColor(1, 1, 1)
 
             local function guildUpdatePlaceholder()
                 if guildSearch:GetText() == "" then guildSearchPlaceholder:Show() else guildSearchPlaceholder:Hide() end
@@ -2240,6 +2209,13 @@ DFUI:NewMod("Social", 5, function()
         end)
     end
 
+    DFUI.SkinActionButtons(
+        FriendsFrameIgnorePlayerButton, FriendsFrameStopIgnoreButton,
+        GuildMemberRemoveButton, GuildMemberGroupInviteButton,
+        GuildControlPopupFrameCancelButton, GuildControlPopupAcceptButton,
+        GuildInfoSaveButton, GuildInfoCancelButton,
+        RaidFrameConvertToRaidButton, RaidFrameRaidInfoButton
+    )
     CenterFrame(FriendsFrame)
     HookScript(FriendsFrame, "OnShow", function()
         customBg:Show()

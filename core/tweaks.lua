@@ -1,0 +1,199 @@
+-- Native options. Existing modules retain their original flags and callbacks.
+local N = DFUI.Tweaks
+N.options = {}
+local function option(mod, key, value, group, label, kind, spec, parent)
+    local def = {value, kind or "checkbox", spec, parent, group, 30, label}
+    N.options[mod] = N.options[mod] or {}
+    N.options[mod][key] = def
+    DFUI:NewDefaults(mod, {[key] = def})
+end
+
+-- Keep a decoder for older DFUI1 strings, never re-export this section.
+DFUI:NewDefaults("Gui-shag", {shaguSnapshot = {{}}})
+for _, mod in ipairs({"Items", "Nameplates", "TargetCast", "MacroTools", "Raid"}) do
+    DFUI:NewDefaults(mod, {enabled={true}})
+end
+option("Ui", "darkFrames", false, "界面增强", "统一暗化原生窗口边框")
+option("Ui", "darkTint", {.3,.3,.3}, "界面增强", "暗色边框颜色", "colour")
+option("Ui", "turtleAdjustments", true, "界面增强", "乌龟服适配（自动检测客户端）")
+option("Colors", "unitNameClass", false, "单位文字", "按职业着色姓名背景和队友姓名")
+option("Colors", "statusTextMode", "原样", "单位文字", "状态文字配色", "dropdown", {"原样","生命渐变与资源色"})
+option("Nameplates", "matchScale", true, "原生姓名板", "姓名板跟随界面缩放")
+option("Nameplates", "classColor", true, "原生姓名板", "玩家姓名板职业色")
+option("Nameplates", "castbar", true, "原生姓名板", "姓名板施法条")
+option("TargetCast", "showBar", true, "目标施法条", "显示目标施法和引导进度")
+DFUI:NewDefaults("SuperWoW", {castTracking={true}})
+DFUI:NewDefaults("Assist", {autoStance={false}})
+
+option("WorldMap", "coordinates", true, "世界地图", "玩家和光标坐标")
+option("WorldMap", "windowed", true, "世界地图", "窗口模式（拖动标题，Shift 滚轮调透明度）")
+option("WorldMap", "memberColors", true, "世界地图", "地图成员职业色")
+option("WorldMap", "reveal", false, "世界地图", "显示未探索区域")
+option("WorldMap", "markers", true, "世界地图", "未探索区域提示", "checkbox", nil, "reveal")
+DFUI:NewDefaults("WorldMap", {windowScale={.85}, windowAlpha={1}, windowX={0}, windowY={30}})
+
+option("Items", "sellJunkButton", true, "物品与商人", "商人窗口显示手动出售灰色物品按钮")
+option("Items", "vendorPrice", true, "物品与商人", "物品提示框显示商人收购价")
+option("Items", "qualityBorders", true, "物品与商人", "背包、银行和原生观察框品质边框")
+option("Items", "bagRightClick", false, "物品与商人", "右键交易、拍卖搜索或上架（Shift 放行）")
+option("Items", "bagSearch", true, "物品与商人", "背包和银行搜索")
+option("Tooltip", "unitDetails", true, "增强信息", "显示职业、公会、会阶和生命值")
+option("Bars", "macroIcons", true, "动作信息", "识别宏中的技能图标")
+option("Bars", "reagentCount", true, "动作信息", "显示施法材料数量")
+option("MacroTools", "commands", false, "宏增强", "启用 /equip、/use 及宏指令过滤（重载生效）")
+option("Chat", "playerColors", true, "聊天交互", "聊天、好友、公会与查询职业色")
+option("Chat", "richLinks", true, "聊天交互", "解析物品、任务和玩家链接")
+option("Chat", "shortcuts", true, "聊天交互", "滚轮翻页、频道记忆和方向键历史")
+option("Chat", "centerInput", false, "聊天交互", "输入框居中并避让动作条")
+option("Chat", "history", false, "聊天交互", "按角色保存每窗口最近 30 条消息（关闭即清除）")
+option("Chat", "outline", false, "聊天交互", "文字描边")
+option("Chat", "timestampFormat", "时分", "时间戳", "时间戳格式", "dropdown", {"时分","时分秒","十二小时"}, "chatTimestamps")
+option("Chat", "timestampBrackets", "[]", "时间戳", "时间戳括号", "dropdown", {"[]","()","<>","无"}, "chatTimestamps")
+
+DFUI:NewDefaults("Raid",{collapsed={false}})
+option("Raid", "partyMode", false, "小队与交互", "普通小队使用团队框架")
+option("Raid", "hideParty", true, "小队与交互", "团队框架显示时隐藏原小队框")
+option("Raid", "headers", false, "团队布局", "显示小队标题")
+option("Raid", "compact", false, "团队布局", "紧凑模式（隐藏资源条）")
+option("Raid", "width", 64, "团队布局", "成员宽度", "slider", {48,160,1})
+option("Raid", "height", 32, "团队布局", "成员高度（紧凑时固定 12）", "slider", {12,64,1})
+option("Raid", "rows", 10, "团队布局", "每行或每列人数（紧凑时固定 40）", "slider", {5,40,5})
+option("Raid", "scale", 1, "团队布局", "整体缩放", "slider", {.5,2,.05})
+N.raidFlows={"向下，向右换列","向下，向左换列","向上，向右换列","向上，向左换列",
+    "向右，向下换行","向左，向下换行","向右，向上换行","向左，向上换行"}
+option("Raid","flow",N.raidFlows[1],"团队布局","成员排列方向","dropdown",N.raidFlows)
+option("Raid","gap",1,"团队布局","成员间距","slider",{0,10,1})
+option("Raid","vertical",false,"团队布局","生命条从下往上填充")
+option("Raid","hidePower",false,"团队布局","隐藏资源条")
+N.raidPowerSides={"底部","顶部","左侧","右侧"}
+option("Raid","powerSide","底部","团队布局","资源条位置","dropdown",N.raidPowerSides)
+option("Raid","powerSize",4,"团队布局","资源条厚度","slider",{2,6,1})
+option("Raid","smartCenter",false,"团队布局","按满团宽度或高度居中小队")
+option("Raid","nameSize",DFUI.Typography.secondary,"团队布局","成员字号","slider",{8,18,1})
+option("Raid","pets",false,"小队与交互","显示普通小队宠物","checkbox",nil,"partyMode")
+option("Raid","clique",false,"团队交互","使用 Clique 点击施法（需安装 Clique）")
+option("Raid","deficit",0,"团队指示器","生命低于此百分比时显示缺血量（0 关闭）","slider",{0,100,5})
+option("Raid","lowMana",0,"团队指示器","法力低于此百分比时显示蓝色提示（0 关闭）","slider",{0,100,5})
+option("Raid","combat",false,"团队指示器","战斗中显示红色边框")
+option("Raid", "feedback", true, "团队指示器", "战斗反馈数字")
+option("Raid", "dispel", true, "团队指示器", "显示可驱散效果")
+option("Raid", "buffs", true, "团队指示器", "按职业显示重要增益")
+option("Raid", "aggro", true, "团队指示器", "成员被攻击提示")
+option("Raid", "prediction", true, "团队指示器", "治疗和复活预读（需启用治疗预读模块）")
+option("Raid","healDisplay","条和数字","团队指示器","治疗预读显示","dropdown",{"条和数字","仅条","仅数字"},"prediction")
+option("Raid","rangeAlpha",48,"团队指示器","确认超出 40 码时的不透明度（%）","slider",{10,100,1})
+option("Raid","tracking",false,"八向光环","启用八向光环（成员高度至少 32）")
+option("Raid","trackSize",6,"八向光环","光环色块大小","slider",{3,10,1},"tracking")
+for _,def in pairs(N.options.Raid) do
+    if def[5]=="团队指示器" then def[6]=31 end
+    if def[5]=="八向光环" then def[6]=32 end
+end
+-- The eight rows share a single editor, with ordinary profile keys for each field.
+for i,rgb in ipairs({{0,1,0},{1,.5,0},{0,1,1},{1,1,0},{1,0,1},{.6,.6,1},{1,.6,.6},{1,1,1}}) do
+    DFUI:NewDefaults("Raid",{["trackSpell"..i]={""},["trackMissing"..i]={false},["trackTint"..i]={rgb}})
+end
+N.options.WorldMap.windowed[8]="重载生效"
+N.options.Ui.turtleAdjustments[8]="重载生效"
+
+function N:CheckValue(mod, key, value)
+    local plate = DFUI.PlateSettings and DFUI.PlateSettings.keys[key]
+    if plate and plate.mod == mod then return DFUI.PlateSettings:Valid(plate,value) end
+    local def = self.options[mod] and self.options[mod][key]
+    if mod=="Raid" and string.find(key,"^trackSpell[1-8]$") then
+        return type(value)=="string" and string.len(value)<=240 and not string.find(value,"[|%c]")
+    elseif mod=="Raid" and string.find(key,"^trackTint[1-8]$") then
+        def={DFUI.defaults.Raid[key][1],"colour"}
+    end
+    if mod == "WorldMap" and key == "windowScale" then return type(value)=="number" and value>=.5 and value<=1.6 end
+    if mod == "WorldMap" and key == "windowAlpha" then return type(value)=="number" and value>=.25 and value<=1 end
+    if mod=="WorldMap" and (key=="windowX" or key=="windowY") then return type(value)=="number" and math.abs(value)<=10000 end
+    if not def then return true end
+    if type(value) ~= type(def[1]) then return false end
+    if def[2]=="colour" then
+        for i=1,3 do
+            if type(value[i])~="number" or not (value[i]>=0 and value[i]<=1) then return false end
+        end
+    elseif def[2] == "dropdown" then
+        for _, allowed in ipairs(def[3]) do if allowed == value then return true end end
+        return false
+    elseif def[2] == "slider" then
+        local spec = def[3]
+        if not (value >= spec[1] and value <= spec[2]) then return false end
+        local steps = (value - spec[1]) / spec[3]
+        return math.abs(steps - math.floor(steps+.5)) < .0001
+    end
+    return true
+end
+
+function N:Turtle()
+    return TargetHPText and TargetHPPercText and self:On(33)
+end
+
+-- The legacy owner is selected once at login. Never switch hooks in mid-session.
+N.external = {}
+function N:Own(id)
+    return not self.external[id]
+end
+function N:On(id)
+    local row = self.sources[id]
+    local db = DFUI.tempDB[row[3]]
+    return self:Own(id) and db and db.enabled ~= false and db[row[4]]
+end
+
+function N:SocialMatch(field,value)
+    if not self:On(18) or value==nil or value=="" then return false end
+    if field=="zone" then return value==GetRealZoneText() end
+    if field=="race" then return value==UnitRace("player") end
+    local guild,_,rank=GetGuildInfo("player")
+    return (field=="guild" and value==guild) or (field=="rank" and guild and value==rank)
+end
+
+-- External chat hooks only colour native widgets. DFUI owns its social rows.
+function N:SocialColorsEnabled()
+    if not DFUI:GetTempDB("Social","enabled") then return false end
+    local enabled=DFUI:GetTempDB("Chat","playerColors")
+    -- BeforeSync seeds absent legacy switches with false. Keep the existing
+    -- panel colours until migration, without opting the player into chat hooks.
+    local state=self.state
+    if not enabled and state and state.pending and not state.fresh and state.before
+        and state.edits and not state.edits["Chat.playerColors"] then
+        local old=state.before.Chat
+        if not old or (type(old)=="table" and old.playerColors==nil) then
+            return DFUI.defaults.Chat.playerColors[1]
+        end
+    end
+    return enabled
+end
+
+function N:SocialColor(token)
+    if self:SocialColorsEnabled() then return DFUI:GetClassColor(token) end
+end
+
+-- Hooks are installed after other addons have registered their modules.
+function N:Login(fn)
+    local f=CreateFrame("Frame")
+    f:RegisterEvent("PLAYER_LOGIN")
+    f:SetScript("OnEvent",function()
+        f:UnregisterAllEvents()
+        fn()
+    end)
+end
+
+function N:Before(obj,key,fn)
+    local previous=obj[key]
+    if type(previous)~="function" then return end
+    obj[key]=function(...)
+        fn(unpack(arg))
+        return previous(unpack(arg))
+    end
+end
+
+function N:After(obj,key,fn)
+    local previous=obj[key]
+    if type(previous)~="function" then return end
+    local function finish(args,...)
+        fn(unpack(args))
+        return unpack(arg)
+    end
+    obj[key]=function(...) return finish(arg,previous(unpack(arg))) end
+end

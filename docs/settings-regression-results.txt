@@ -1,0 +1,165 @@
+DFUI 配置重构 · 2026-12-13 · Lua 5.0.3
+在 Dragonflight 根目录运行。未连接客户端，没有读取或写入实际角色档案。
+第一阶段和第二阶段按当时的 649 键基线完成，见 settings-implementation-1.md、settings-implementation-2.md。
+第三阶段新增战斗统计开关。最终目录与逐键文档一致，共 650 项、34 个有键对象、109 组，另有概览和专用管理页。
+兼容窗口的初始化失败已修复，以下为实际 TOC 完整回归的输出节选。ui_settings 中的旧页测试验证兼容性，workspace 行覆盖主入口。
+
+python -B tests/run_native.py ../../../_tmp/dfui-native-tests/lua50.exe
+PASS: 61 ordered checklist entries, evidence and settings panel mappings
+PASS: 181 TOC Lua entries, 107 legacy fields, native renderer and local assets
+PASS: runtime reads for 107 imported settings, 2 extensions, 13 alpha channels and 4 main controls
+PASS: DFUI only, 8 locales, 61 native owners and toggles, no required addon or external media root
+PASS: 109 individual edits, reload and resets, style isolation, rollback	deDE
+PASS: 109 individual edits, reload and resets, style isolation, rollback	esES
+PASS: 109 individual edits, reload and resets, style isolation, rollback	frFR
+PASS: 109 individual edits, reload and resets, style isolation, rollback	koKR
+PASS: 109 individual edits, reload and resets, style isolation, rollback	ruRU
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhTW
+[zhCN] ui_settings.lua
+PASS: switches, rendered settings, intentionally hidden settings	64	410	16
+PASS: dependency toggles, export, restore and nested controls	16	32
+PASS: all 55 slider positions
+PASS: module coverage, wheel, drag, dynamic ranges, hidden window and tab restoration
+PASS: above/below, last choice, scale, outside click, tab, Escape and hide
+PASS: 4:3 and 16:9, UI scales 1, .87 and .83, four corners	zhCN
+PASS: localized labels, font control and four separate roll actions at font scale	1.5
+PASS: delayed search, partial page and hover, rows	650
+PASS search, navigation, compact layout and zero writes	525
+PASS: single reset, hidden settings, recent edits, profile isolation, confirmation and export
+PASS: additive cast and energy sparks, center pair, interrupted and target casts, pooled blend reset
+PASS: 32 samples, seven mirrored player borders, aura rows, dropdown, enlarged view, min/max bounds and routing
+PASS: preview drawing or caption changed across settings	289
+PASS: plate editor 12/8/6 rows, zoom, 64pt labels, conditional resets, save, apply and undo
+PASS: inline plate editor, shared preview, resizing, close, search, tabs and scroll return
+PASS: 109 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states
+PASS: preview switching, all modes, 6 grids, isolation, reuse, copy, compact, stop on hide
+PASS: per-frame recommended sizes, slider sync, manual edits and undo
+PASS: workspace 9 sections, 109 groups, 650 settings, old tab routes, control ownership, no navigation writes
+PASS: workspace preview, 32 scenes, 64pt text, right/top placement, styles, collapse and reopen
+PASS: workspace search back/escape, drag and plate undo, reload baseline, reset guards, colour cancel, dependencies, 20 cycles
+PASS: workspace chat confirmation, 6/64pt edit and anchor, same-object search return, empty results
+PASS: workspace 72 corner and scale cases, combined filters and reset from results
+[zhCN] ui_layout.lua
+PASS: player settings and shield-only updates
+PASS 06: all grids, offsets, sizes, scaling order, bonus buttons and background
+PASS: panel title center, size, shadow, color and page ownership
+PASS 07: six slots, scaled icons, native handler, outside drop and reload
+PASS 08: casting, channels, names, timer toggle, offsets, alignment
+PASS 15: map drag, reopen, quick mark corner at scales .87 and 1
+PASS: map opens without closing quests, hiding UI or capturing keys across size changes
+PASS: map blackout on first open, region change, zoom out/in, maximize, reopen and external hide
+PASS 16/30: focus name, hover, level, close and offline text
+PASS: pet, party and target-of-target text callbacks
+[zhCN] ui_typography.lua
+PASS: font coverage, late creation, switching, UTF-8 truncation and font-size cache
+PASS: health, shields, font recovery, search, icon counts, raid status and aura timers
+PASS: native action button states, original scripts, dynamic width, labels and duplicate skinning
+PASS: DF button atlas, bevel, shadow mask, narrow caps, hover, disabled and pressed states
+PASS: assist shortcut during fade, after close, and while minimized
+PASS: module coverage, labels, info and module page heights, guild registrar group toggle
+PASS: 50 diagnostics, paging, truncation and full detail
+PASS: buff inspector target, slot 32, player fallback, isolated from error history
+PASS: pending add-on state survives refresh and load-on-demand is enabled
+PASS: scaled panel and group titles, font switching, addon and migration dialogs
+PASS: migration color swatch and full RGB detail on zhCN Lua 5.0.3
+PASS: read-only conflict detection and no saved delegation
+PASS: one-time unit text migration, partial overrides, history, reload and fresh accounts
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: zhCN optional modules enabled, font scale 0.7
+PASS: zhCN optional modules enabled, font scale 1.0
+PASS: zhCN optional modules enabled, font scale 1.5
+[enUS] ui_settings.lua
+PASS: switches, rendered settings, intentionally hidden settings	64	410	16
+PASS: dependency toggles, export, restore and nested controls	16	32
+PASS: all 55 slider positions
+PASS: module coverage, wheel, drag, dynamic ranges, hidden window and tab restoration
+PASS: above/below, last choice, scale, outside click, tab, Escape and hide
+PASS: 4:3 and 16:9, UI scales 1, .87 and .83, four corners	enUS
+PASS: localized labels, font control and four separate roll actions at font scale	1.5
+PASS: delayed search, partial page and hover, rows	650
+PASS search, navigation, compact layout and zero writes	525
+PASS: single reset, hidden settings, recent edits, profile isolation, confirmation and export
+PASS: additive cast and energy sparks, center pair, interrupted and target casts, pooled blend reset
+PASS: 32 samples, seven mirrored player borders, aura rows, dropdown, enlarged view, min/max bounds and routing
+PASS: preview drawing or caption changed across settings	289
+PASS: plate editor 12/8/6 rows, zoom, 64pt labels, conditional resets, save, apply and undo
+PASS: inline plate editor, shared preview, resizing, close, search, tabs and scroll return
+PASS: 109 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states
+PASS: preview switching, all modes, 6 grids, isolation, reuse, copy, compact, stop on hide
+PASS: per-frame recommended sizes, slider sync, manual edits and undo
+PASS: workspace 9 sections, 109 groups, 650 settings, old tab routes, control ownership, no navigation writes
+PASS: workspace preview, 32 scenes, 64pt text, right/top placement, styles, collapse and reopen
+PASS: workspace search back/escape, drag and plate undo, reload baseline, reset guards, colour cancel, dependencies, 20 cycles
+PASS: workspace chat confirmation, 6/64pt edit and anchor, same-object search return, empty results
+PASS: workspace 72 corner and scale cases, combined filters and reset from results
+[enUS] ui_layout.lua
+PASS: player settings and shield-only updates
+PASS 06: all grids, offsets, sizes, scaling order, bonus buttons and background
+PASS: panel title center, size, shadow, color and page ownership
+PASS 07: six slots, scaled icons, native handler, outside drop and reload
+PASS 08: casting, channels, names, timer toggle, offsets, alignment
+PASS 15: map drag, reopen, quick mark corner at scales .87 and 1
+PASS: map opens without closing quests, hiding UI or capturing keys across size changes
+PASS: map blackout on first open, region change, zoom out/in, maximize, reopen and external hide
+PASS 16/30: focus name, hover, level, close and offline text
+PASS: pet, party and target-of-target text callbacks
+[enUS] ui_typography.lua
+PASS: font coverage, late creation, switching, UTF-8 truncation and font-size cache
+PASS: health, shields, font recovery, search, icon counts, raid status and aura timers
+PASS: native action button states, original scripts, dynamic width, labels and duplicate skinning
+PASS: DF button atlas, bevel, shadow mask, narrow caps, hover, disabled and pressed states
+PASS: assist shortcut during fade, after close, and while minimized
+PASS: module coverage, labels, info and module page heights, guild registrar group toggle
+PASS: 50 diagnostics, paging, truncation and full detail
+PASS: buff inspector target, slot 32, player fallback, isolated from error history
+PASS: pending add-on state survives refresh and load-on-demand is enabled
+PASS: scaled panel and group titles, font switching, addon and migration dialogs
+PASS: migration color swatch and full RGB detail on enUS Lua 5.0.3
+PASS: read-only conflict detection and no saved delegation
+PASS: one-time unit text migration, partial overrides, history, reload and fresh accounts
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: enUS optional modules enabled, font scale 0.7
+PASS: enUS optional modules enabled, font scale 1.0
+PASS: enUS optional modules enabled, font scale 1.5
+PASS: isolated code and complete DFUI media directory. No game client or real saved variables used.
+
+附加语言测试 · lua50.exe tests/ui_settings.lua <locale> <scale> orbs
+覆盖 24 组启动、导航、预览和搜索。新增窗口四角及组合筛选用例由最后一轮 run_native.py 在 zhCN / enUS 重新执行。
+PASS: ui_settings.lua zhTW 0.7 orbs
+PASS: ui_settings.lua zhTW 1.0 orbs
+PASS: ui_settings.lua zhTW 1.5 orbs
+PASS: ui_settings.lua frFR 0.7 orbs
+PASS: ui_settings.lua frFR 1.0 orbs
+PASS: ui_settings.lua frFR 1.5 orbs
+PASS: ui_settings.lua deDE 0.7 orbs
+PASS: ui_settings.lua deDE 1.0 orbs
+PASS: ui_settings.lua deDE 1.5 orbs
+PASS: ui_settings.lua esES 0.7 orbs
+PASS: ui_settings.lua esES 1.0 orbs
+PASS: ui_settings.lua esES 1.5 orbs
+PASS: ui_settings.lua ruRU 0.7 orbs
+PASS: ui_settings.lua ruRU 1.0 orbs
+PASS: ui_settings.lua ruRU 1.5 orbs
+PASS: ui_settings.lua koKR 0.7 orbs
+PASS: ui_settings.lua koKR 1.0 orbs
+PASS: ui_settings.lua koKR 1.5 orbs
+PASS: ui_settings.lua zhCN 0.7 orbs
+PASS: ui_settings.lua zhCN 1.0 orbs
+PASS: ui_settings.lua zhCN 1.5 orbs
+PASS: ui_settings.lua enUS 0.7 orbs
+PASS: ui_settings.lua enUS 1.0 orbs
+PASS: ui_settings.lua enUS 1.5 orbs
+
+原版对照另外执行 tests/audit_tweaks.py、tests/audit_plate_behavior.py、tests/audit_replacement.py。
+详情见 paired-behavior-results.txt 和 replacement-coverage.md。主默认值不同的 9 项为 23、24、37、40、42、43、45、47、60，本轮未修改默认策略。
+离线模拟不能确认真实遮挡、中文输入法、鼠标命中、真实字体和战斗中表现。实机清单见 settings-guide.md。

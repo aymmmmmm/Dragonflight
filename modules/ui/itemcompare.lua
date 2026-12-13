@@ -9,8 +9,6 @@ DFUI:NewDefaults("ItemCompare", {
 })
 
 DFUI:NewMod("ItemCompare", 5, function()
-    local setup = DFUI.tempDB.ItemCompare
-    if not setup.enableItemCompare then return end
 
     -- 为缺失的本地化全局变量补充多语言映射（Wand/Gun/Crossbow/Thrown/Projectile）
     local localeExtras = {
@@ -112,51 +110,40 @@ DFUI:NewMod("ItemCompare", 5, function()
     ShoppingTooltip2:SetClampedToScreen(true)
 
     -- 核心：检测 Shift 并显示对比 Tooltip
-    local function ShowComparison()
-        if not IsShiftKeyDown() then
-            ShoppingTooltip1:Hide()
-            ShoppingTooltip2:Hide()
-            return
-        end
-
-        for i = 1, GameTooltip:NumLines() do
-            local line = getglobal('GameTooltipTextLeft' .. i)
-            if line then
-                local text = line:GetText()
-                if text and slotTable[text] then
-                    local slotID = GetInventorySlotInfo(slotTable[text])
-                    local x = GetCursorPosition()
-                    x = x / UIParent:GetEffectiveScale()
-                    local anchorLeft = x < (GetScreenWidth() / 2)
-                    local anchor = anchorLeft and 'BOTTOMLEFT' or 'BOTTOMRIGHT'
-                    local relative = anchorLeft and 'BOTTOMRIGHT' or 'BOTTOMLEFT'
-
-                    -- 第一个对比框
-                    ShoppingTooltip1:SetOwner(GameTooltip, 'ANCHOR_NONE')
-                    ShoppingTooltip1:ClearAllPoints()
-                    ShoppingTooltip1:SetPoint(anchor, GameTooltip, relative, 0, 0)
-                    ShoppingTooltip1:SetInventoryItem('player', slotID)
-                    ShoppingTooltip1:Show()
-                    AddHeader(ShoppingTooltip1)
-
-                    -- 第二个对比框（戒指/饰品/单手武器的另一个槽位）
-                    if slotTable[text .. '_other'] then
-                        local slotID2 = GetInventorySlotInfo(slotTable[text .. '_other'])
-                        ShoppingTooltip2:SetOwner(GameTooltip, 'ANCHOR_NONE')
-                        ShoppingTooltip2:ClearAllPoints()
-                        ShoppingTooltip2:SetPoint(anchor, ShoppingTooltip1, relative, 0, 0)
-                        ShoppingTooltip2:SetInventoryItem('player', slotID2)
-                        ShoppingTooltip2:Show()
-                        AddHeader(ShoppingTooltip2)
-                    else
-                        ShoppingTooltip2:Hide()
-                    end
-                    return
-                end
+    local function showSlot(tip, source, slot, relativeTo, point, relative)
+        local id = slot and GetInventorySlotInfo(slot)
+        if id then
+            tip:SetOwner(source, 'ANCHOR_NONE')
+            tip:ClearAllPoints()
+            tip:SetPoint(point, relativeTo, relative, 0, 0)
+            if tip:SetInventoryItem('player', id) then
+                tip:Show()
+                AddHeader(tip)
+                return tip
             end
         end
-        ShoppingTooltip1:Hide()
-        ShoppingTooltip2:Hide()
+        tip:Hide()
+        return source
+    end
+
+    local function compare(source)
+        if not source or not source:IsVisible() then return end
+        local name = source:GetName()
+        if not name then return end
+        for i = 1, source:NumLines() do
+            local line = getglobal(name .. 'TextLeft' .. i)
+            local text = line and line:GetText()
+            if text and slotTable[text] then
+                local left = GetCursorPosition() / UIParent:GetEffectiveScale() < GetScreenWidth() / 2
+                local pos, parent = source:GetPoint()
+                if parent == UIParent and pos == 'TOPRIGHT' then left = false end
+                local point = left and 'BOTTOMLEFT' or 'BOTTOMRIGHT'
+                local relative = left and 'BOTTOMRIGHT' or 'BOTTOMLEFT'
+                local first = showSlot(ShoppingTooltip1, source, slotTable[text], source, point, relative)
+                showSlot(ShoppingTooltip2, source, slotTable[text .. '_other'], first, point, relative)
+                return true
+            end
+        end
     end
 
     -- 用 OnUpdate 定时检测（0.1秒间隔）
@@ -166,9 +153,8 @@ DFUI:NewMod("ItemCompare", 5, function()
         this.elapsed = (this.elapsed or 0) + arg1
         if this.elapsed < 0.1 then return end
         this.elapsed = 0
-        if GameTooltip:IsVisible() then
-            ShowComparison()
-        else
+        -- AtlasLoot can load after login and may display its second tooltip alone.
+        if not IsShiftKeyDown() or not (compare(GameTooltip) or compare(AtlasLootTooltip2) or compare(AtlasLootTooltip)) then
             ShoppingTooltip1:Hide()
             ShoppingTooltip2:Hide()
         end
@@ -176,6 +162,14 @@ DFUI:NewMod("ItemCompare", 5, function()
 
     -- 回调
     local callbacks = {}
-    callbacks.enableItemCompare = function() end
+    callbacks.enableItemCompare = function(value)
+        if value then
+            checker:Show()
+        else
+            checker:Hide()
+            ShoppingTooltip1:Hide()
+            ShoppingTooltip2:Hide()
+        end
+    end
     DFUI:NewCallbacks("ItemCompare", callbacks)
 end)

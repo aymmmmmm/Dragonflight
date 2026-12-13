@@ -16,20 +16,7 @@ DFUI:NewMod("Tooltip", 1, function()
     -- callbacks
     local callbacks = {}
 
-    callbacks.toolTipMouse = function(value)
-        if value then
-            GameTooltip:SetScript("OnUpdate", function()
-                if GameTooltip:IsShown() then
-                    local x, y = GetCursorPosition()
-                    local scale = GameTooltip:GetEffectiveScale()
-                    GameTooltip:ClearAllPoints()
-                    GameTooltip:SetPoint("BOTTOMLEFT", "UIParent", "BOTTOMLEFT", (x / scale) + Setup.xOffset, (y / scale) + Setup.yOffset)
-                end
-            end)
-        else
-            GameTooltip:SetScript("OnUpdate", nil)
-        end
-    end
+    callbacks.toolTipMouse = function(value) Setup.follow=value end
 
     callbacks.toolTipX = function(value)
         Setup.xOffset = value
@@ -69,15 +56,88 @@ DFUI:NewMod("Tooltip", 1, function()
         return 'ffffff'
     end
 
-    -- Hook GameTooltip 的 OnTooltipSetUnit 来追加信息
-    local origOnShow = GameTooltip:GetScript('OnShow')
-    GameTooltip:SetScript('OnShow', function()
-        if origOnShow then origOnShow() end
-
-        -- 获取当前 Tooltip 对应的单位
-        -- GetUnit() 在 1.12 中不存在，使用 mouseover 代替
-        local unit = 'mouseover'
-        if not UnitExists(unit) then return end
+    local live
+    local function healthText(unit)
+        local hp,maximum,absolute=DFUI.libhealth:GetUnitHealth(unit)
+        if not hp or not maximum or maximum<=0 then return end
+        local estimate=UnitHealthMax(unit)==100 and maximum>100
+        local value=absolute and ((estimate and "~" or "")..hp.." / "..maximum) or math.ceil(hp*100/maximum).."%"
+        return "生命 "..value
+    end
+    local function release()
+        if live and live.bar then
+            local r,g,b=live.bar:GetStatusBarColor()
+            local own=live.color
+            if r==own[1] and g==own[2] and b==own[3] then live.bar:SetStatusBarColor(unpack(live.saved)) end
+        end
+        live=nil
+    end
+    -- Unit and item tooltips share a frame. Only touch lines we still own.
+    HookScript(GameTooltip,"OnHide",release)
+    HookScript(GameTooltip,"OnUpdate",function()
+        if Setup.follow then
+            local x,y=GetCursorPosition()
+            local scale=GameTooltip:GetEffectiveScale()
+            GameTooltip:ClearAllPoints()
+            GameTooltip:SetPoint("BOTTOMLEFT","UIParent","BOTTOMLEFT",x/scale+Setup.xOffset,y/scale+Setup.yOffset)
+        end
+        if not live or GetTime()<live.next then return end
+        live.next=GetTime()+.15
+        if not DFUI.Tweaks:On(25) or not UnitExists(live.unit) or UnitName(live.unit)~=live.name
+            or GameTooltipTextLeft1:GetText()~=live.heading or live.line:GetText()~=live.text then
+            release()
+            return
+        end
+        local text=healthText(live.unit) or ""
+        if text~=live.text then live.text=text live.line:SetText(text) end
+    end)
+    callbacks.unitDetails=function(value) if not value then release() end end
+    local function append(unit)
+        release()
+        if not unit or not UnitExists(unit) then return end
+        local line=GameTooltipTextLeft1
+        local name=UnitName(unit)
+        if not name or not line or not string.find(line:GetText() or "",name,1,true) then return end
+        local info=DFUI.ItemInfo
+        if not info.externalTips and info:Enabled() and UnitIsPlayer(unit) and GetInventoryItemLink then
+            local snap=info:Scan(unit)
+            if snap.average then
+                GameTooltip:AddDoubleLine("平均装等",snap.average,1,.82,0,1,1,1)
+                if snap.score then GameTooltip:AddDoubleLine("装备评分",snap.score,1,.82,0,1,1,1) end
+            end
+        end
+        if DFUI.Tweaks:On(25) then
+            if UnitIsPlayer(unit) then
+                local class=UnitClass(unit)
+                local guild,rank,rankId=GetGuildInfo(unit)
+                if class then GameTooltip:AddLine("|cff"..GetClassColorHex(unit)..class.."|r") end
+                if guild then GameTooltip:AddLine(guild..(rankId==0 and " *" or "").."  "..(rank or ""),.5,1,.7) end
+            end
+            local text=healthText(unit)
+            if text then
+                GameTooltip:AddLine(text,.5,1,.6)
+                local index=GameTooltip:NumLines()
+                local health=index and _G["GameTooltipTextLeft"..index]
+                if health and health:GetText()==text then
+                    live={unit=unit,name=name,heading=line:GetText(),line=health,text=text,next=0}
+                    local bar=GameTooltipStatusBar
+                    local color
+                    if UnitIsPlayer(unit) then
+                        local _,class=UnitClass(unit)
+                        color=DFUI:GetClassColor(class)
+                    elseif UnitReaction and UnitReactionColor then
+                        color=UnitReactionColor[UnitReaction(unit,"player")]
+                    end
+                    if bar and color and bar.GetStatusBarColor and bar.SetStatusBarColor then
+                        live.saved={bar:GetStatusBarColor()}
+                        if live.saved[1] then
+                            bar:SetStatusBarColor(color.r,color.g,color.b)
+                            live.bar,live.color=bar,{bar:GetStatusBarColor()}
+                        end
+                    end
+                end
+            end
+        end
 
         -- 显示目标的目标
         if setup.showTargetTarget and UnitExists(unit .. 'target') then
@@ -97,7 +157,25 @@ DFUI:NewMod("Tooltip", 1, function()
             end
         end
 
+    end
+    local setting, refreshing
+    local function refresh()
+        -- 让客户端按追加后的行数重排背景和血条，避免 Show 再次触发追加。
+        refreshing=true
         GameTooltip:Show()
+        refreshing=nil
+    end
+    DFUI.Tweaks:Before(GameTooltip,"SetUnit",function(_,unit) release() setting=unit end)
+    DFUI.Tweaks:After(GameTooltip,"SetUnit",function(_,unit)
+        setting=nil
+        append(unit)
+        if GameTooltip:IsShown() then refresh() end
+    end)
+    HookScript(GameTooltip,"OnShow",function()
+        if setting or refreshing then return end
+        local before=GameTooltip:NumLines()
+        append("mouseover")
+        if GameTooltip:NumLines()>before then refresh() end
     end)
 
     callbacks.showTargetTarget = function() end

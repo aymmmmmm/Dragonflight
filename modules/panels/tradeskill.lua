@@ -65,7 +65,8 @@ local LAYOUT = {
     DETAIL_LINE_GAP     = -16,   -- 信息竖链各行间距（cooldown→require→desc）；间距扩大 5px（原 -11）
     DETAIL_DESC_MAXH    = 100,   -- 描述可视高上限(≈5 行)，超长裁掉防侵入材料区
     REAGENT_LABEL_X     = 28,    -- 材料区左边距（与 detailIconBtn 同 x）
-    REAGENT_LABEL_Y     = -250,  -- 材料标签固定 Y（detailFrame 内，不随描述漂移）
+    REAGENT_LABEL_Y     = -250,  -- 常规配方保留正文空间
+    REAGENT_COMPACT_Y   = -166,  -- 无正文且条件不换行
     REAGENT_GRID_GAP_Y  = 8,     -- 材料标签→网格首行间距
     REAGENT_ROW_PITCH   = 58,    -- 材料行距（slot 50 + 间距 8）
     REAGENT_COL_PITCH   = 190,   -- 材料列距（3 列均衡分布；右栏收窄后 222→190 防 3 列溢出 detailFrame 内宽 612）
@@ -75,8 +76,6 @@ local LAYOUT = {
 
 local ATLAS = {
     -- key = {left, right, top, bottom, file, width, height}  (px on retail atlas)
-    ["recipe-active"]          = {1614, 1881,  39,  58, ATLAS_MAIN, 267, 19 },  -- 选中行全宽 overlay (金色, alpha 弱)
-    ["recipe-hover"]           = {1275, 1584,  39,  60, ATLAS_MAIN, 309, 21 },  -- 悬停行全宽 overlay (暖色, alpha 弱)
     -- V23 retail 真 3-slice header 横条 (替代项目自制纯色)
     ["recipe-header-left"]     = { 885,  899,  28,  54, ATLAS_MAIN,  14,  26 },
     ["recipe-header-middle"]   = { 709,  710,  43,  69, ATLAS_MAIN,   1,  26 },
@@ -267,16 +266,17 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
     end
 
-    -- API 专业名 → 法术名 映射（GetTradeSkillLine 返回名与法术名不同时，仅采矿需要）
+    -- 技能线与法术书名称不同。用法术名匹配标签和背景，原始 API 名保留给制作校验。
     local PROF_API_TO_SPELL = {
         ["Mining"] = "Smelting", ["采矿"] = "熔炼",
+        ["生存技能"] = "生存",
     }
 
     -- Craft API 名可信任的专业；生存的 GetCraftName() 乱报（"烹饪"/nil），
     -- craft 模式下报了这表以外的名即视为误报，走 knownProfessions 兜底
     local CRAFT_CAPABLE = {
         ["附魔"]=true, ["Enchanting"]=true,
-        ["训练野兽"]=true, ["宠物训练"]=true, ["Beast Training"]=true, ["Pet Training"]=true,
+        ["训练野兽"]=true, ["宠物训练"]=true, ["野兽训练"]=true, ["宠物技能"]=true, ["Beast Training"]=true, ["Pet Training"]=true,
         ["生存"]=true, ["Survival"]=true,
         -- 珠宝若走 Craft API，GetCraftName() 报的是真名，必须在白名单里，
         -- 否则被判成"误报"→ 兜底强行认成生存（背景图/收藏 key 全错）
@@ -285,31 +285,46 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     -- 法术名 → 显示名（Tab / 标题显示用，仅宠物训练需要）
     local PROF_DISPLAY_NAME = {
-        ["训练野兽"] = "宠物技能",
+        ["训练野兽"] = "宠物技能", ["野兽训练"] = "宠物技能", ["宠物训练"] = "宠物技能",
         ["Pet Training"] = "Beast Training",
     }
 
     -- 收藏机制：持久化到 DFUI_CUR_PROFILE.TradeSkillFavorites[专业名][配方名] = true
-    local function GetFavTable()
+    local function GetFavTable(item, create)
         if not DFUI_CUR_PROFILE then return nil end
         if not DFUI_CUR_PROFILE.TradeSkillFavorites then
             DFUI_CUR_PROFILE.TradeSkillFavorites = {}
         end
-        return DFUI_CUR_PROFILE.TradeSkillFavorites
+        local db = DFUI_CUR_PROFILE.TradeSkillFavorites
+        -- 两种名称下都可能有旧收藏。逐配方沿用原表，保留按等级取消收藏的记录。
+        local fav = db[activeProfName]
+        if activeProfName == "生存" and (not fav or (fav[item.key] == nil and fav[item.name] == nil)) then
+            local old = db["生存技能"]
+            if old and (old[item.key] ~= nil or old[item.name] ~= nil) then return old end
+        end
+        if create and not fav then
+            fav = {}
+            db[activeProfName] = fav
+        end
+        return fav
     end
-    local function IsFavorite(recipeName)
-        if not activeProfName or not recipeName then return false end
-        local t = GetFavTable(); if not t then return false end
-        return t[activeProfName] and t[activeProfName][recipeName] or false
+    -- Legacy name-only favorites remain the default until a specific rank is toggled.
+    local function IsFavorite(item)
+        if not activeProfName or not item then return false end
+        local fav = GetFavTable(item)
+        if not fav then return false end
+        if fav[item.key] ~= nil then return fav[item.key] end
+        return fav[item.name] or false
     end
-    local function ToggleFavorite(recipeName)
-        if not activeProfName or not recipeName then return end
-        local t = GetFavTable(); if not t then return end
-        if not t[activeProfName] then t[activeProfName] = {} end
-        if t[activeProfName][recipeName] then
-            t[activeProfName][recipeName] = nil
+    local function ToggleFavorite(item)
+        if not activeProfName or not item then return end
+        local fav = GetFavTable(item, true)
+        if not fav then return end
+        if IsFavorite(item) then
+            fav[item.key] = nil
+            if fav[item.name] then fav[item.key] = false end
         else
-            t[activeProfName][recipeName] = true
+            fav[item.key] = true
         end
     end
 
@@ -318,18 +333,15 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- ============================================================
     local panel = DFUI.CreatePaperDollFrame("DFUI_ProfessionFrame", UIParent, 964, 658, 1)
     panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 30, -104)
-    -- HIGH：压过背包(Bagshui 默认 MEDIUM)与其他 MEDIUM 面板，防其盖住配方区导致点不了。
-    -- strata 优先级 > frame level，整树压制；子 frame 未显式设 strata 故继承 panel 一起抬到 HIGH，
-    -- 内部相对 level 不变。不用 SetToplevel/Raise：那俩只提升 panel 自身 level、不递归子 frame，
-    -- 反会让 panel 背景盖住固定 level 的配方列表（1.12 SetFrameLevel 不递归坑）。
-    panel:SetFrameStrata("HIGH")
-    panel:SetFrameLevel(25)
+    DFUI.SetWindowLayer(panel)
     panel:EnableMouse(true)
     panel:SetMovable(true)
     panel:RegisterForDrag("LeftButton")
     panel:SetScript("OnDragStart", function() panel:StartMoving() end)
     panel:SetScript("OnDragStop", function() panel:StopMovingOrSizing() end)
     panel:SetScale(LAYOUT.PANEL_SCALE)
+    local style = DFUI.Typography
+    local function panelSize(size) return style.PanelSize(size, LAYOUT.PANEL_SCALE) end
 
     -- ============================================================
     -- 2. 左右分栏容器 + 右侧专业背景画
@@ -384,13 +396,12 @@ DFUI:NewMod("TradeSkill", 5, function()
     profIcon:SetHeight(52)
 
     local title = panel:CreateFontString(nil, "OVERLAY")
-    title:SetFont("Fonts\\FRIZQT__.TTF", 16)  -- 专业名缩小 20% (20→16)
+    local titleLayout = {leftInset=58}
+    DFUI.StylePanelTitle(panel, title, panel:GetScale(), titleLayout)
+    panel.usePanelTabStates = true
     title:SetText("专业技能")
-    title:SetTextColor(1.00, 0.82, 0.00)
-    title:SetPoint("TOP", panel, "TOP", 0, -4)
 
-    local closeBtn = DFUI.CreateRedButton(panel, "close", function() panel:Hide() end)
-    closeBtn:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -1, -2)
+    DFUI.CreateRedButton(panel, "close", function() panel:Hide() end, panel)
 
     -- ============================================================
     -- 4. 熟练度进度条
@@ -419,7 +430,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     rankBar:SetValue(0)
 
     local rankText = rankBar:CreateFontString(nil, "OVERLAY")
-    rankText:SetFont("Fonts\\FRIZQT__.TTF", 14.4)  -- 专业等级缩小 10% (16→14.4)
+    rankText:SetFont(style.face, panelSize(style.dense))
     rankText:SetPoint("CENTER", rankBar, "CENTER", 0, 0)
     rankText:SetTextColor(1, 1, 1)
 
@@ -431,7 +442,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- listFrame 顶移 28px 让出顶部 checkbox 区域 (-10 → -38)
     -- bottom 也调整 (原 72 = checkbox 14px + 下间距 58, 现 checkbox 上移后底部不需要 = 14)
     listFrame:SetPoint("TOPLEFT", leftColumn, "TOPLEFT", 12, -60)  -- V17 -38→-60 下移 22px
-    listFrame:SetPoint("BOTTOMRIGHT", leftColumn, "BOTTOMRIGHT", -28, 42)  -- 右缩 28 让出 DF minimal 滚动条
+    listFrame:SetPoint("BOTTOMRIGHT", leftColumn, "BOTTOMRIGHT", -28, 36)  -- 右缩 28 让出 DF minimal 滚动条
     listFrame:SetFrameLevel(panel:GetFrameLevel() + 3)
 
     local UpdateRecipeList  -- forward decl: 在 L1070+ 定义（拆为 Rebuild+Render+包装）
@@ -442,14 +453,16 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- (箭头/thumb 中段空白)。现复用 DFUI.CreateRetailScrollbar 的整图范式（每部件独立小图、整张拉伸、零切片）。
     -- 复用 DFUI.CreateMinimalScrollbar 工厂(整图皮肤预设，core/tools.lua)；width/arrowH/pad 用默认
     local recipeScrollbar = DFUI.CreateMinimalScrollbar(leftColumn, listFrame, {
-        gap = 10,  -- 箭头与滑块间距 10px
+        slim = true, gap = 10,  -- 箭头与滑块间距 10px
         onScrollDelta = function(d)
             scrollOffset = scrollOffset + d * 3
             RenderRecipeButtons()
         end,
         onScrollAbs = function(r)
             local maxOff = math.max(0, table.getn(recipeCache) - MAX_RECIPE_BUTTONS)
-            scrollOffset = math.floor(r * maxOff + 0.5)
+            local nextOffset = math.floor(r * maxOff + 0.5)
+            if nextOffset == scrollOffset then return end
+            scrollOffset = nextOffset
             RenderRecipeButtons()
         end,
     })
@@ -476,7 +489,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     collapseAllText:SetTextColor(0.98, 0.91, 0.58)
     collapseAllText:SetText("-")
     local collapseAllLabel = collapseAllBtn:CreateFontString(nil, "OVERLAY")
-    collapseAllLabel:SetFont("Fonts\\FRIZQT__.TTF", 17)
+    collapseAllLabel:SetFont(style.face, panelSize(style.section))
     collapseAllLabel:SetPoint("LEFT", collapseAllBtn, "LEFT", 18, 0)
     collapseAllLabel:SetPoint("RIGHT", collapseAllBtn, "RIGHT", -5, 0)
     collapseAllLabel:SetJustifyH("LEFT")
@@ -503,7 +516,6 @@ DFUI:NewMod("TradeSkill", 5, function()
 
         -- V24 Header 3-slice (retail Professions-recipe-header-left/middle/right)
         -- atlas 原像素 BGR(24,26,29) 暗灰, ADD blend 叠加到亮色 marble 背景 → 视觉变亮
-        -- (selectedOverlay / hoverOverlay 已验证 atlas + ADD blend 模式可靠)
         local headerLeft = btn:CreateTexture(nil, "BACKGROUND")
         headerLeft:SetTexture(PROF_TEX .. "hdr_left.tga")  -- recipe-header-left 独立整图(atlas切片1.12不显示,改整图)
         headerLeft:SetBlendMode("ADD")  -- 暗横条 ADD 到暗背景→变亮，深背景上更醒目(vertexColor 不能>1 提亮，故用 ADD)
@@ -528,23 +540,17 @@ DFUI:NewMod("TradeSkill", 5, function()
         headerMid:Hide()
         btn.headerMid = headerMid
 
-        -- 悬停: vanilla UI-QuestLogTitleHighlight 是灰色 alpha mask, SetVertexColor 染金
-        local hoverOverlay = btn:CreateTexture(nil, "HIGHLIGHT")
-        hoverOverlay:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-        hoverOverlay:SetTexCoord(0, 1, 0, 1)
-        hoverOverlay:SetAllPoints(btn)
-        hoverOverlay:SetBlendMode("ADD")
-        hoverOverlay:SetVertexColor(1.00, 0.82, 0.00)
-
-        -- 选中: 同源金色 bar, Show/Hide 由 SetButtonSelected 切换
-        local selectedOverlay = btn:CreateTexture(nil, "BORDER")
-        selectedOverlay:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-        selectedOverlay:SetTexCoord(0, 1, 0, 1)
-        selectedOverlay:SetAllPoints(btn)
-        selectedOverlay:SetBlendMode("ADD")
-        selectedOverlay:SetVertexColor(1.00, 0.82, 0.00)
-        selectedOverlay:Hide()
-        btn.selectedOverlay = selectedOverlay
+        -- 与换装侧栏共用金色选中、淡蓝悬停。难度色仍由文字和技能图标表示。
+        btn.hoverOverlay = btn:CreateTexture(nil, "HIGHLIGHT")
+        btn.selectedOverlay = btn:CreateTexture(nil, "BORDER")
+        btn.hoverOverlay:SetTexture(TEX .. "character\\doll-hover.tga")
+        btn.selectedOverlay:SetTexture(TEX .. "character\\doll-selected.tga")
+        for _, overlay in ipairs({btn.hoverOverlay, btn.selectedOverlay}) do
+            overlay:SetAllPoints(btn)
+            overlay:SetBlendMode("ADD")
+            overlay:SetAlpha(.4)
+        end
+        btn.selectedOverlay:Hide()
 
         -- 配方产物图标
         local recipeIcon = btn:CreateTexture(nil, "ARTWORK")
@@ -571,11 +577,17 @@ DFUI:NewMod("TradeSkill", 5, function()
         btn.collapseIcon = collapseIcon
 
         local nameText = btn:CreateFontString(nil, "OVERLAY")
-        nameText:SetFont("Fonts\\FRIZQT__.TTF", 16)
+        nameText:SetFont(style.face, panelSize(style.body))
         nameText:SetPoint("LEFT", btn, "LEFT", 18, 0)
         nameText:SetPoint("RIGHT", btn, "RIGHT", -5, 0)
         nameText:SetJustifyH("LEFT")
+        nameText:SetHeight(20)
         btn.nameText = nameText
+        local count = btn:CreateFontString(nil, "OVERLAY")
+        count:SetFont(style.face, panelSize(style.dense))
+        count:SetPoint("RIGHT", btn, "RIGHT", -5, 0)
+        count:SetJustifyH("RIGHT")
+        btn.countText = count
 
         btn.recipeIndex = nil
         btn.isHeader = false
@@ -583,7 +595,13 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
 
     local function SetButtonSelected(btn, isSelected)
-        if isSelected then btn.selectedOverlay:Show() else btn.selectedOverlay:Hide() end
+        if isSelected then
+            btn.hoverOverlay:Hide()
+            btn.selectedOverlay:Show()
+        else
+            btn.selectedOverlay:Hide()
+            btn.hoverOverlay:Show()
+        end
     end
 
     for i = 1, MAX_RECIPE_BUTTONS do
@@ -620,12 +638,38 @@ DFUI:NewMod("TradeSkill", 5, function()
     detailIcon:SetAllPoints(detailIconBtn)
     detailIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
-    -- Count 徽章 (retail OutputButton.Count, 多产物配方右下角数量)
-    local detailIconCount = detailIconBtn:CreateFontString(nil, "OVERLAY")
-    detailIconCount:SetFont("Fonts\\FRIZQT__.TTF", 17, "OUTLINE")
-    detailIconCount:SetPoint("BOTTOMRIGHT", detailIconBtn, "BOTTOMRIGHT", -3, 2)
-    detailIconCount:SetTextColor(1, 1, 1)
-    detailIconCount:Hide()
+    -- 数量底片在产物图标上方、品质框下方。单件与无产量信息的配方不显示。
+    do
+        local count = detailIconBtn:CreateFontString(nil, "OVERLAY")
+        local size = panelSize(style.number)
+        count:SetFont(style.face, size, "OUTLINE")
+        count:SetPoint("BOTTOMRIGHT", detailIconBtn, "BOTTOMRIGHT", -3, 2)
+        count:SetJustifyH("RIGHT")
+        count:SetTextColor(1, 1, 1)
+        local shade = detailIconBtn:CreateTexture(nil, "ARTWORK")
+        shade:SetTexture(0, 0, 0, .82)
+        shade:SetPoint("TOPLEFT", count, "TOPLEFT", -2, 0)
+        shade:SetPoint("BOTTOMRIGHT", count, "BOTTOMRIGHT", 2, 0)
+        count:Hide()
+        shade:Hide()
+        function detailIconBtn:ShowOutputCount(low, high)
+            if not low or not high or (low <= 1 and high <= 1) then
+                count:Hide()
+                shade:Hide()
+                return
+            end
+            local text = low == high and tostring(low) or (low .. "-" .. high)
+            local width = self:GetWidth() - 7
+            local fitted = style.Fit(text, width, style.face, size, "OUTLINE", 10)
+            if low ~= high and fitted == 10 and DFUI.MeasureWidth(text, style.face, fitted, "OUTLINE") > width then
+                text = low .. "-\n" .. high
+            end
+            count:SetFont(style.face, fitted, "OUTLINE")
+            count:SetText(text)
+            count:Show()
+            shade:Show()
+        end
+    end
 
     -- 主图标边框 (retail Slot-Frame, 按产物品质动态切换 - 见 UpdateDetail)
     -- TGA 64×64 但实际边框内容在 (12,12)-(50,50)，用 TexCoord 裁掉外围透明 padding
@@ -639,9 +683,10 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- detailName (retail GameFontHighlightMed2 ≈ 14pt, LEFT icon RIGHT +14,+17)
     -- 加 OUTLINE 因为浮在专业背景画上 (无暗底)
     local detailName = detailFrame:CreateFontString(nil, "OVERLAY")
-    detailName:SetFont("Fonts\\FRIZQT__.TTF", 18)
+    detailName:SetFont(style.face, panelSize(style.section))
     detailName:SetPoint("LEFT", detailIconBtn, "RIGHT", 14, 0)  -- LEFT-LEFT 中线对齐图标中点（去手调 +17）
-    detailName:SetWidth(400)
+    detailName:SetWidth(440)
+    detailName:SetHeight(24)
     detailName:SetJustifyH("LEFT")
     detailName:SetTextColor(1.00, 1.00, 1.00)  -- 对齐参考图：配方标题白字（原金 1.0,0.82,0）
 
@@ -656,7 +701,7 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     -- detailSubText (12pt OUTLINE, -5 间距)
     local detailSubText = detailFrame:CreateFontString(nil, "OVERLAY")
-    detailSubText:SetFont("Fonts\\FRIZQT__.TTF", 16)
+    detailSubText:SetFont(style.face, panelSize(style.secondary))
     detailSubText:SetPoint("TOPLEFT", detailName, "BOTTOMLEFT", 0, -8)
     detailSubText:SetWidth(400)
     detailSubText:SetJustifyH("LEFT")
@@ -664,39 +709,50 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     -- detailCooldown / Require / Points: -3 间距统一, OUTLINE 保可读
     local detailCooldown = detailFrame:CreateFontString(nil, "OVERLAY")
-    detailCooldown:SetFont("Fonts\\FRIZQT__.TTF", 16, "OUTLINE")
+    detailCooldown:SetFont(style.face, panelSize(style.dense), "OUTLINE")
     detailCooldown:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", LAYOUT.REAGENT_LABEL_X, LAYOUT.DETAIL_INFO_Y)  -- retail风:下沉图标下方左缘 x=28 对齐材料(锚 detailFrame)
     detailCooldown:SetWidth(400)
     detailCooldown:SetJustifyH("LEFT")  -- 关键:SetWidth(400)后默认 CENTER 会把短文本居中右移,破坏与材料左对齐
     detailCooldown:SetTextColor(1.00, 1.00, 1.00)  -- 默认基底白（CD 中由 L1393 红色覆盖作不可制作警示）
 
     local detailRequire = detailFrame:CreateFontString(nil, "OVERLAY")
-    detailRequire:SetFont("Fonts\\FRIZQT__.TTF", 16, "OUTLINE")
+    detailRequire:SetFont(style.face, panelSize(style.dense), "OUTLINE")
     detailRequire:SetPoint("TOPLEFT", detailCooldown, "BOTTOMLEFT", 0, -6)
     detailRequire:SetWidth(400)
     detailRequire:SetJustifyH("LEFT")  -- 同上:补左对齐,否则"需要:xxx"在 400px 框内居中
     detailRequire:SetTextColor(1.00, 1.00, 1.00)  -- 需要:xxx 白字
 
-    -- detailDesc (12pt OUTLINE, 宽度 460)
+    -- 配方正文与列表文字按同一面板缩放折算。
     local detailDesc = detailFrame:CreateFontString(nil, "OVERLAY")
-    detailDesc:SetFont("Fonts\\FRIZQT__.TTF", 16, "OUTLINE")
+    detailDesc:SetFont(style.face, panelSize(style.body), "")
+    DFUI.Typography.Shadow(detailDesc)
     detailDesc:SetPoint("TOPLEFT", detailRequire, "BOTTOMLEFT", 0, LAYOUT.DETAIL_LINE_GAP)  -- 跳过死字段 points
     detailDesc:SetWidth(LAYOUT.DETAIL_DESC_WIDTH)
     detailDesc:SetHeight(LAYOUT.DETAIL_DESC_MAXH)  -- 限高防长描述侵入固定材料区
     detailDesc:SetJustifyH("LEFT")
     detailDesc:SetJustifyV("TOP")
+    local descHover = CreateFrame("Frame", nil, detailFrame)
+    descHover:SetAllPoints(detailDesc)
+    descHover:EnableMouse(true)
+    descHover:Hide()
     detailDesc:SetTextColor(1.00, 1.00, 1.00)  -- 描述白字
 
     -- reagentLabel (retail Reagents container Label, OUTLINE 保浮在背景画上可读)
     local reagentLabel = detailFrame:CreateFontString(nil, "OVERLAY")
-    reagentLabel:SetFont("Fonts\\FRIZQT__.TTF", 17)
-    reagentLabel:SetText("材料:")
-    reagentLabel:SetTextColor(1.00, 0.82, 0.00)  -- 对齐参考图：「材料:」纯金（原暖金 0.98,0.91,0.58）
+    reagentLabel:SetFont(style.face, panelSize(style.section))
+    reagentLabel:SetText("材料")
+    reagentLabel:SetTextColor(1.00, 0.82, 0.00)
+    local reagentRule = detailFrame:CreateTexture(nil, "BACKGROUND")
+    reagentRule:SetTexture("Interface\\Buttons\\WHITE8X8")
+    reagentRule:SetPoint("LEFT", reagentLabel, "RIGHT", 10, 0)
+    reagentRule:SetHeight(1)
+    reagentRule:SetWidth(LAYOUT.DETAIL_DESC_WIDTH)
+    reagentRule:SetGradientAlpha("HORIZONTAL", .83,.68,.39,.65, .83,.68,.39,0)
 
-    -- 材料格工厂 (retail ProfessionsReagentSlotBaseTemplate: 180×50 容器 + 39×39 按钮)
+    -- 材料格工厂 (retail ProfessionsReagentSlotBaseTemplate: 180×50 容器 + 40×40 按钮)
     local function CreateReagentSlot(parent)
         local slot = CreateFrame("Frame", nil, parent)
-        slot:SetWidth(LAYOUT.REAGENT_SLOT_W)  -- 180→200，材料名留更多横向空间
+        slot:SetWidth(LAYOUT.REAGENT_SLOT_W)
         slot:SetHeight(50)
 
         local iconFrame = CreateFrame("Button", nil, slot)
@@ -709,15 +765,9 @@ DFUI:NewMod("TradeSkill", 5, function()
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         slot.icon = icon
 
-        -- V16: retail 真 reagent slot frame (professions-slot-frame-blue)
-        -- 经验证 atlas_main.tga 中 gray slot-frame 区域无数据 (空), 但 4 品质色 frame 都有真 metallic 边
-        -- 用 blue 与主产物 detailIconBtn slot_blue.tga 同色调统一 (截图风格)
-        -- dict.json: professions-slot-frame-blue px=(773, 28)-(813, 68), 40×40
-        -- P1-D2 v2: 用独立 slot_*.tga 文件而非 atlas_main 切片
-        -- 第九轮续2: 5 张 slot_*.tga 64×64 真实内容仅 (12,12)-(50,50), 需 SetTexCoord 裁外围 padding
-        -- v5: 比 iconFrame 外扩 4px（每边），边框更粗 + 包图标外留间距
+        -- 独立 64×64 贴图中的金属边。初始用中性框，详情刷新时再按品质切换。
         local border = iconFrame:CreateTexture(nil, "OVERLAY")
-        border:SetTexture(PROF_TEX .. "slot_blue.tga")
+        border:SetTexture(PROF_TEX .. "slot_neutral.tga")
         border:SetTexCoord(12/64, 51/64, 12/64, 51/64)
         border:SetPoint("TOPLEFT",     iconFrame, "TOPLEFT",     -4,  4)
         border:SetPoint("BOTTOMRIGHT", iconFrame, "BOTTOMRIGHT",  4, -4)
@@ -725,7 +775,7 @@ DFUI:NewMod("TradeSkill", 5, function()
 
         -- nameText (retail LEFT x=46 from slot LEFT, i.e. iconFrame RIGHT +7, 无 OUTLINE)
         local nameText = slot:CreateFontString(nil, "OVERLAY")
-        nameText:SetFont("Fonts\\FRIZQT__.TTF", 16)
+        nameText:SetFont(style.face, panelSize(style.body))
         nameText:SetPoint("LEFT", iconFrame, "RIGHT", 7, 6)  -- LEFT 锚=文字中线对齐图标中点；+6 给下方 count 让位
         nameText:SetPoint("RIGHT", slot, "RIGHT", -5, 0)
         nameText:SetJustifyH("LEFT")
@@ -733,12 +783,32 @@ DFUI:NewMod("TradeSkill", 5, function()
 
         -- countText (retail BOTTOMRIGHT 小字, 我们用 TOPLEFT 下方 -2 间距)
         local countText = slot:CreateFontString(nil, "OVERLAY")
-        countText:SetFont("Fonts\\FRIZQT__.TTF", 15, "OUTLINE")
+        countText:SetFont(style.face, panelSize(style.number), "OUTLINE")
         countText:SetPoint("TOPLEFT", nameText, "BOTTOMLEFT", 0, -4)
         slot.countText = countText
+        local shortage = slot:CreateFontString(nil, "OVERLAY")
+        shortage:SetFont(style.face, panelSize(style.secondary), "OUTLINE")
+        shortage:SetTextColor(1, .61, .52)
+        local shade = slot:CreateTexture(nil, "ARTWORK")
+        shade:SetTexture(.22, .08, .05, .94)
+        shade:SetPoint("TOPLEFT", shortage, "TOPLEFT", -3, 1)
+        shade:SetPoint("BOTTOMRIGHT", shortage, "BOTTOMRIGHT", 3, -1)
+        shortage:Hide()
+        shade:Hide()
+        slot.shortage, slot.shortageBg = shortage, shade
 
+        -- 高亮与按钮扩展后的范围一致，放在父格底层，避免漂白品质框、数字和缺口。
+        local hover = slot:CreateTexture(nil, "BACKGROUND")
+        hover:SetTexture(TEX .. "character\\doll-hover.tga")
+        hover:SetPoint("LEFT", slot, "LEFT", 0, 0)
+        hover:SetWidth(LAYOUT.REAGENT_SLOT_W)
+        hover:SetHeight(iconFrame:GetHeight())
+        hover:SetBlendMode("ADD")
+        hover:SetAlpha(.4)
+        hover:Hide()
+        iconFrame.materialHover = hover
+        iconFrame:SetHitRectInsets(0, 40 - LAYOUT.REAGENT_SLOT_W, 0, 0)
         slot.iconFrame = iconFrame
-        slot.reagentIndex = nil
         return slot
     end
 
@@ -778,93 +848,29 @@ DFUI:NewMod("TradeSkill", 5, function()
 
 
     -- ============================================================
-    -- 7. 底部操作区 (retail ui-panel-button 9-slice 三段拼接, V4 修补 V3 圆形拉伸变形)
-    -- TGA 128×32: 按钮形状 x=2-76 y=2-22, 9-slice 拆 leftCap 12px + middle 拉伸 + rightCap 12px
-    -- retail emboss 金属红按钮: 中央暗红木纹 + 顶/左暖灰高光 + 底/右黑色阴影 = 凸起金属感
+    -- 7. 底部操作区：复用公共红金按钮，保留各专业的操作和数量逻辑。
     -- ============================================================
-    local BTN_UP_TEX   = PROF_TEX .. "btn_up.tga"
-    local BTN_DOWN_TEX = PROF_TEX .. "btn_down.tga"
-    local BTN_HL_TEX   = PROF_TEX .. "btn_hl.tga"
-    -- 9-slice TexCoord (按钮内容区 atlas 比例)
-    local BTN_TC_L = {2/128,  14/128, 2/32, 22/32}  -- leftCap 12px (含 atlas 左 cap)
-    local BTN_TC_M = {14/128, 64/128, 2/32, 22/32}  -- middle 50px atlas, 拉伸到任意宽度
-    local BTN_TC_R = {64/128, 78/128, 2/32, 22/32}  -- rightCap：右边界 76→78 补全最右边框线（同 CreateActionButton AB_TC_R）
-
-    local function CreateSimpleButton(parent, width, text)
-        local btn = CreateFrame("Button", nil, parent)
-        btn:SetWidth(width)
-        btn:SetHeight(24)
-        btn:SetFrameLevel(parent:GetFrameLevel() + 5)
-
-        -- 9-slice 三段拼接 helper
-        local function makeSlice(layer, tex, blend)
-            local L = btn:CreateTexture(nil, layer)
-            L:SetTexture(tex)
-            L:SetTexCoord(BTN_TC_L[1], BTN_TC_L[2], BTN_TC_L[3], BTN_TC_L[4])
-            L:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, 0)
-            L:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
-            L:SetWidth(12)
-            if blend then L:SetBlendMode(blend) end
-            local R = btn:CreateTexture(nil, layer)
-            R:SetTexture(tex)
-            R:SetTexCoord(BTN_TC_R[1], BTN_TC_R[2], BTN_TC_R[3], BTN_TC_R[4])
-            R:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, 0)
-            R:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
-            R:SetWidth(12)
-            if blend then R:SetBlendMode(blend) end
-            local M = btn:CreateTexture(nil, layer)
-            M:SetTexture(tex)
-            M:SetTexCoord(BTN_TC_M[1], BTN_TC_M[2], BTN_TC_M[3], BTN_TC_M[4])
-            M:SetPoint("TOPLEFT", L, "TOPRIGHT", 0, 0)
-            M:SetPoint("BOTTOMRIGHT", R, "BOTTOMLEFT", 0, 0)
-            if blend then M:SetBlendMode(blend) end
-            return {L, M, R}
-        end
-
-        -- Normal 态 (BACKGROUND 默认显示, btn_up emboss 凸起红)
-        local normal = makeSlice("BACKGROUND", BTN_UP_TEX)
-        -- Pushed 态用 OnMouseDown 切换 (1.12 SetPushedTexture 不支持多 texture nineslice)
-        btn:SetScript("OnMouseDown", function()
-            for _, t in ipairs(normal) do t:SetTexture(BTN_DOWN_TEX) end
-        end)
-        btn:SetScript("OnMouseUp", function()
-            for _, t in ipairs(normal) do t:SetTexture(BTN_UP_TEX) end
-        end)
-        -- Highlight 态 (HIGHLIGHT 层 ADD blend 引擎自动管理)
-        makeSlice("HIGHLIGHT", BTN_HL_TEX, "ADD")
-
-        -- 标签 (金色 + OUTLINE 浮在按钮红底上保可读)
-        local label = btn:CreateFontString(nil, "OVERLAY")
-        label:SetFont("Fonts\\FRIZQT__.TTF", 16, "OUTLINE")
-        label:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        label:SetText(text)
-        label:SetTextColor(1.00, 0.82, 0.00)
-        btn.label = label
-
-        return btn
-    end
-
-    local createBtn = CreateSimpleButton(panel, 160, "制作")
+    local createBtn = DFUI.CreateActionButton(panel, 160, "制作")
     createBtn:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -36, 16)  -- V9 锚 panel 底部固定位置 (不随 rightColumn 上移)
 
-    local cancelBtn = CreateSimpleButton(panel, 70, "取消")
+    local cancelBtn = DFUI.CreateActionButton(panel, 70, "取消")
     cancelBtn:SetPoint("RIGHT", createBtn, "LEFT", -10, 0)
 
     -- 训练点数显示（仅宠物训练模式，在取消按钮左侧）
     local trainingPointsText = panel:CreateFontString(nil, "OVERLAY")
-    trainingPointsText:SetFont("Fonts\\FRIZQT__.TTF", 16)
+    trainingPointsText:SetFont(style.face, panelSize(style.body))
     trainingPointsText:SetPoint("RIGHT", cancelBtn, "LEFT", -12, 0)
     trainingPointsText:SetTextColor(0.98, 0.91, 0.58)
     trainingPointsText:Hide()
 
-    local createAllBtn = CreateSimpleButton(panel, 80, "全部")
+    local createAllBtn = DFUI.CreateActionButton(panel, 80, "全部")
     createAllBtn:SetPoint("RIGHT", cancelBtn, "LEFT", -10, 0)
 
-    local incrementBtn = CreateSimpleButton(panel, 20, "+")
+    local incrementBtn = DFUI.CreateActionButton(panel, 20, "+")
     incrementBtn:SetPoint("RIGHT", createAllBtn, "LEFT", -12, 0)
 
     local inputBoxBg = CreateFrame("Frame", nil, panel)
-    inputBoxBg:SetWidth(36)
+    inputBoxBg:SetWidth(60)
     inputBoxBg:SetHeight(24)
     inputBoxBg:SetPoint("RIGHT", incrementBtn, "LEFT", -3, 0)
     inputBoxBg:SetFrameLevel(panel:GetFrameLevel() + 5)
@@ -884,49 +890,32 @@ DFUI:NewMod("TradeSkill", 5, function()
     inputBox:SetScript("OnEscapePressed", function() inputBox:ClearFocus() end)
     inputBox:SetScript("OnEnterPressed", function() inputBox:ClearFocus() end)
 
-    local decrementBtn = CreateSimpleButton(panel, 20, "-")
+    local decrementBtn = DFUI.CreateActionButton(panel, 20, "-")
     decrementBtn:SetPoint("RIGHT", inputBoxBg, "LEFT", -3, 0)
 
 
     -- 搜索框 (Frame 容器承载 Backdrop + 裸 EditBox)
     local searchBg = CreateFrame("Frame", nil, panel)
-    searchBg:SetWidth(140)  -- V26 缩小让位 "有材料" checkbox
-    searchBg:SetHeight(22)
+    searchBg:SetWidth(156)
+    searchBg:SetHeight(20)
     searchBg:SetPoint("TOPLEFT", leftColumn, "TOPLEFT", 10, -15)  -- V26 搬到顶部跟 checkbox 同行
     searchBg:SetFrameLevel(panel:GetFrameLevel() + 5)
     -- V5 搜索框: 1.12 内置 SetBackdrop nineslice
-    CreateInsetBackdrop(searchBg, 0.85)
-
-    -- 放大镜图标（Blizzard 内置的搜索框图标）
-    local searchIcon = searchBg:CreateTexture(nil, "OVERLAY")
-    searchIcon:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
-    searchIcon:SetWidth(14)
-    searchIcon:SetHeight(14)
-    searchIcon:SetPoint("LEFT", searchBg, "LEFT", 5, 0)
-    searchIcon:SetVertexColor(0.98, 0.91, 0.58)
-
     local searchBox = CreateFrame("EditBox", nil, searchBg)
-    searchBox:SetPoint("TOPLEFT", searchBg, "TOPLEFT", 22, -4)
-    searchBox:SetPoint("BOTTOMRIGHT", searchBg, "BOTTOMRIGHT", -6, 4)
+    searchBox:SetPoint("RIGHT", searchBg, "RIGHT", 0, 0)
+    searchBox:SetWidth(151)  -- 左端盖向外延伸 5，控件总宽 156
+    searchBox:SetHeight(20)
     searchBox:SetAutoFocus(false)
-    searchBox:SetFont("Fonts\\FRIZQT__.TTF", 15)
-    searchBox:SetTextColor(0.95, 0.90, 0.80)
     searchBox:SetFrameLevel(searchBg:GetFrameLevel() + 1)
-    searchBox:SetTextInsets(2, 2, 0, 0)
-
-    local searchPlaceholder = searchBg:CreateFontString(nil, "OVERLAY")
-    searchPlaceholder:SetFont("Fonts\\FRIZQT__.TTF", 15)
-    searchPlaceholder:SetPoint("LEFT", searchBg, "LEFT", 24, 0)
+    local searchPlaceholder = DFUI.StylePanelSearch(searchBox, panelSize(style.body))
     searchPlaceholder:SetText("搜索配方...")
-    searchPlaceholder:SetTextColor(0.55, 0.50, 0.40)
 
     -- 过滤器移到 leftColumn 顶部 (retail 风格, "过滤器" 区在列表上方)
-    local matsCheckbox = CreateCheckbox(panel, "有材料")
-    matsCheckbox:SetPoint("LEFT", searchBg, "RIGHT", 14, 0)  -- V26 跟搜索框同行 + 右移
+    local matsCheckbox = CreateCheckbox(panel, "有材料", panelSize(style.body))
+    matsCheckbox:SetPoint("LEFT", searchBg, "RIGHT", 12, 0)
+    DFUI.tools.CheckboxArea(matsCheckbox,0,54,2)
     matsCheckbox:SetFrameLevel(panel:GetFrameLevel() + 5)
     matsCheckbox:SetChecked(false)
-    -- V26 字体 11 → 15 跟搜索框 / 面板其他文字尺寸协调
-    matsCheckbox.label:SetFont("Fonts\\FRIZQT__.TTF", 15, "OUTLINE")
 
 
     -- ============================================================
@@ -948,8 +937,10 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         -- 标题用显示名（Tab 上的名字），保证一致
         local displayName = activeProfName and (PROF_DISPLAY_NAME[activeProfName] or activeProfName)
-        if displayName then title:SetText(displayName)
-        elseif name then title:SetText(name) end
+        local caption = displayName or name
+        if caption then
+            title:SetText(DFUI.TruncateToWidth(caption, panel:GetWidth() - titleLayout.leftInset - 24, title))
+        end
         rank = rank or 0
         maxRank = maxRank or 0
         rankBar:Show()
@@ -971,152 +962,439 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     local UpdateDetail  -- 前向声明，供 UpdateRecipeList 内部引用
 
-    RebuildRecipeData = function()  -- 数据层：全表扫描→过滤→图标预取→写入 recipeCache。仅数据变化时调用，不在滚动路径
-        if not currentMode then return end
-        local numItems = 0
+    -- 同一配方的材料变化、搜索及列表重排不应重置数量。界面展示和实际下单均校验可制作上限。
+    function inputBox:ClampCount(value)
+        local count = math.floor(tonumber(value or self:GetText()) or 1)
+        count = math.max(1, math.min(count, self.available or 1))
+        if self:GetText() ~= tostring(count) then self:SetText(tostring(count)) end
+        if self.UpdateTotals then self:UpdateTotals() end
+        return count
+    end
+    inputBox:SetScript("OnEditFocusLost", function()
+        if selectedIndex and currentMode == "tradeskill" then inputBox:ClampCount() end
+    end)
+
+    local function enableAction(btn, enabled)
+        if enabled then btn:Enable() else btn:Disable() end
+        btn:SetEnabledDF(enabled)
+    end
+    function inputBox:RefreshRecipe(name, available, blocked)
+        local trade = currentMode == "tradeskill"
+        self.available = math.max(0, tonumber(available) or 0)
+        local ready = name and not blocked and (not trade or self.available > 0)
+        self.ready = ready
+        self.hasTarget = name ~= nil
+        enableAction(createBtn, ready)
+        enableAction(createAllBtn, trade and ready)
+        enableAction(incrementBtn, trade and ready)
+        enableAction(decrementBtn, trade and ready)
+        self:EnableMouse(trade and ready and true or false)
+        if trade and name then
+            self:ClampCount(self.recipe == name and self.profession == activeProfName and self:GetText() or 1)
+            self.recipe, self.profession = name, activeProfName
+        end
+        if not name then
+            if self.UpdateHints then self:UpdateHints() end
+            detailFrame:Hide()
+            trainingPointsText:Hide()
+            self:ClearFocus()
+        end
+    end
+
+    local recipes = {generation=0}
+    -- 行号只在本次快照中有效。两套 API 的副名称位置不同，读列表、详情和提交共用解析。
+    local function ReadRecipe(i)
         if currentMode == "tradeskill" then
-            numItems = GetNumTradeSkills() or 0
+            local ok, name, kind, count, expanded = pcall(GetTradeSkillInfo, i)
+            if ok then return name, kind, count, expanded, "" end
         elseif currentMode == "craft" then
-            numItems = GetNumCrafts() or 0
+            local ok, name, sub, kind, count, expanded = pcall(GetCraftInfo, i)
+            if ok then return name, kind, count, expanded, sub or "" end
         end
+    end
 
-        local searchText = searchBox:GetText() or ""
-        searchText = string.lower(searchText)
-        if searchText == "" then searchText = nil end
-
-        local visibleItems = {}
-        local lastHeaderIndex = nil
-        local lastHeaderConfirmed = false
-
-        for i = 1, numItems do
-            local name, skillType, numAvail, isExpanded, subName
-            -- P0-#7 与 UpdateDetail 防守风格一致：pcall 包装避免 API 未就绪时崩溃
-            if currentMode == "tradeskill" then
-                local ok, n, st, na, ie = pcall(GetTradeSkillInfo, i)
-                if ok then name, skillType, numAvail, isExpanded = n, st, na, ie end
-            elseif currentMode == "craft" then
-                local ok, n, sub, st, na, ie = pcall(GetCraftInfo, i)
-                if ok then
-                    name, skillType, numAvail, isExpanded = n, st, na, ie
-                    subName = sub
-                end
-            end
-
-            if name then
-                local isHeader = (skillType == "header")
-                if isHeader then
-                    -- 连续 header 时，确认上一个 pending 的 header（分组层级应显示）
-                    if lastHeaderIndex and not lastHeaderConfirmed then
-                        local h = visibleItems[lastHeaderIndex]
-                        if h and h.pending then h.pending = nil end
-                    end
-                    lastHeaderIndex = table.getn(visibleItems) + 1
-                    lastHeaderConfirmed = false
-                    -- 折叠状态的 header 直接确认（子项被 API 隐藏，不会出现在循环中）
-                    local isPending = isExpanded and true or false
-                    table.insert(visibleItems, {
-                        index = i, name = name, skillType = skillType,
-                        numAvail = numAvail, isExpanded = isExpanded,
-                        isHeader = true, pending = isPending,
-                    })
-                else
-                    local passSearch = not searchText or string.find(string.lower(name), searchText, 1, true)
-                    local passMats = not filterHasMats or (numAvail and numAvail > 0)
-                    if passSearch and passMats then
-                        if not lastHeaderConfirmed and lastHeaderIndex then
-                            local h = visibleItems[lastHeaderIndex]
-                            if h and h.pending then h.pending = nil end
-                            lastHeaderConfirmed = true
-                        end
-                        table.insert(visibleItems, {
-                            index = i, name = name, skillType = skillType,
-                            numAvail = numAvail, isExpanded = isExpanded,
-                            isHeader = false, subName = subName,
-                        })
+    -- A button may be recycled or a different profession may open between
+    -- mouse down and click. Keep the normal action button's press artwork.
+    function recipes:GuardPress(button, row)
+        local down, click = button:GetScript("OnMouseDown"), button:GetScript("OnClick")
+        local pressed
+        local function target()
+            if row then return button.recipe end
+            return self.target
+        end
+        button:SetScript("OnMouseDown", function()
+            local item = target()
+            pressed = {generation=self.generation, profession=activeProfName,
+                index=item and item.index, name=item and item.name, sub=item and item.subName,
+                header=item and item.isHeader, expanded=item and item.isExpanded}
+            if down then down() end
+        end)
+        button:SetScript("OnClick", function()
+            local old = pressed
+            pressed = nil
+            if old then
+                local item = target()
+                if old.generation ~= self.generation or old.profession ~= activeProfName
+                    or not item or item.index ~= old.index or item.name ~= old.name
+                    or item.subName ~= old.sub or item.isHeader ~= old.header
+                    or (old.header and item.isExpanded ~= old.expanded) then return end
+                if row then
+                    local name, kind, _, expanded, sub = ReadRecipe(old.index)
+                    if name ~= old.name or sub ~= old.sub or (kind == "header") ~= old.header
+                        or (old.header and old.expanded ~= expanded) then
+                        UpdateRecipeList()
+                        return
                     end
                 end
             end
-        end
+            click()
+        end)
+    end
 
-        -- 自审 B3: 回退 P0-#5"末位 header pending 清理"。原代码逻辑正确：
-        --   末位展开 header 若其后子项全被搜索过滤 → pending=true 不被清 → cleanItems 过滤掉空 header (正确 UX)
-        --   第十轮 #1.14 已修"连续 header"场景；末位空 header 应该消失而非保留显示。
-
-        -- 去掉无子项的 header；同时把所有滚动派生量预计算进缓存（渲染阶段直接读，不再跨 C 边界/拼字符串/查表——滚动热点）
-        -- 注意：displayName/skillKey/color/isFav 仅在此刷新；新增"非滚动"刷新点必须走 Rebuild(UpdateRecipeList)，否则缓存陈旧
-        local cleanItems = {}
-        for _, item in ipairs(visibleItems) do
-            if not item.pending then
+    local function ReadRows()
+        local rows, seen = {}, {}
+        local trade = currentMode == "tradeskill"
+        local countFn, iconFn = GetNumCrafts, GetCraftIcon
+        if trade then countFn, iconFn = GetNumTradeSkills, GetTradeSkillIcon end
+        local n = countFn() or 0
+        for i = 1, n do
+            local name, kind, count, expanded, sub = ReadRecipe(i)
+            if name and kind then
+                local item = {index=i, name=name, skillType=kind, numAvail=count, isExpanded=expanded,
+                    subName=sub, isHeader=kind=="header"}
                 if not item.isHeader then
-                    if currentMode == "tradeskill" then
-                        local ok, tex = pcall(GetTradeSkillIcon, item.index)
-                        if ok then item.icon = tex end
-                    elseif currentMode == "craft" then
-                        local ok, tex = pcall(GetCraftIcon, item.index)
-                        if ok then item.icon = tex end
+                    item.key = name .. "\001" .. sub
+                    item.searchName = string.lower(name .. " " .. sub .. " " .. string.gsub(sub, "^Rank ", "等级 "))
+                    if seen[item.key] then
+                        seen[item.key].ambiguous = true
+                        item.ambiguous = true
                     end
-                    -- Layer A: 预计算 displayName（等价旧 Render 的 gsub+拼接）
-                    local displayName = item.name
-                    if item.subName and item.subName ~= "" then
-                        local localSub = string.gsub(item.subName, "^Rank ", "等级 ")
-                        displayName = displayName .. " (" .. localSub .. ")"
+                    seen[item.key] = item
+                    local ok, tex = pcall(iconFn, i)
+                    if ok then item.icon = tex end
+                    if item.icon and not warmDone[item.icon] then
+                        table.insert(warmQueue, item.icon)
+                        warmDone[item.icon] = true
                     end
-                    if item.numAvail and item.numAvail > 0 then
-                        displayName = displayName .. " [" .. item.numAvail .. "]"
-                    end
-                    item.displayName = displayName
+                    if sub ~= "" then item.suffix = " (" .. string.gsub(sub, "^Rank ", "等级 ") .. ")" end
+                    item.countText = item.numAvail and item.numAvail > 0 and ("[" .. item.numAvail .. "]") or ""
                     -- Layer A: 预计算难度 atlas key（仅 tradeskill 模式）
                     if currentMode == "tradeskill" then
                         if item.skillType == "optimal" then item.skillKey = "icon-skill-high"
                         elseif item.skillType == "medium" then item.skillKey = "icon-skill-medium"
-                        elseif item.skillType == "easy" or item.skillType == "trivial" then item.skillKey = "icon-skill-low"
+                        elseif item.skillType == "easy" then item.skillKey = "icon-skill-low"
                         else item.skillKey = nil end
                     else
                         item.skillKey = nil
                     end
                     -- Layer A: 难度色（DIFFICULTY_COLORS 子表引用，零新建表）+ 收藏态
                     item.color = DIFFICULTY_COLORS[item.skillType] or DIFFICULTY_COLORS.default
-                    item.isFav = IsFavorite(item.name)
+                    item.isFav = IsFavorite(item)
                 end
-                table.insert(cleanItems, item)
+                table.insert(rows, item)
             end
         end
+        return rows
+    end
 
-        -- 过滤后检查 selectedIndex 是否仍可见，不可见则自动重选
-        if selectedIndex then
-            local selectionVisible = false
-            for _, item in ipairs(cleanItems) do
-                if not item.isHeader and item.index == selectedIndex then
-                    selectionVisible = true
-                    break
+    -- BAG_UPDATE changes quantities independently of recipe artwork and names.
+    -- Reject the whole snapshot on structural changes; never reuse a stale index.
+    function recipes:RefreshCounts()
+        local rows = self.rows
+        if not rows or not activeProfName then return false end
+        local count, profession = GetNumCrafts, GetCraftName
+        if currentMode == "tradeskill" then count, profession = GetNumTradeSkills, GetTradeSkillLine end
+        if not profession or profession() ~= self.apiName or count() ~= table.getn(rows) then return false end
+        for i, item in ipairs(rows) do
+            local name, kind, qty, expanded, sub = ReadRecipe(i)
+            if not name or not kind or item.ambiguous or item.index ~= i or item.name ~= name
+                or item.subName ~= sub or item.skillType ~= kind or item.isExpanded ~= expanded then
+                return false
+            end
+            if not item.isHeader and qty ~= item.numAvail then
+                item.numAvail = qty
+                item.countText = qty and qty > 0 and ("[" .. qty .. "]") or ""
+                item.shortName = nil
+            end
+        end
+        return true
+    end
+
+    -- 后台刷新若丢失选中配方，禁止切到下一项。用户主动改筛选或首次打开才默认选首项。
+    RebuildRecipeData = function(filterOnly)
+        if not currentMode then return end
+        if not filterOnly or not recipes.rows then recipes.rows = ReadRows() end
+        local query = string.lower(searchBox:GetText() or "")
+        local _, _, material = string.find(query, "^材料:%s*(.*)$")
+        if not material then _, _, material = string.find(query, "^材料：%s*(.*)$") end
+        if not material then _, _, material = string.find(query, "^mat:%s*(.*)$") end
+        if material then query = material end
+        local filtering = query ~= "" or filterHasMats
+        local previous = recipes.target
+        local first, selected, selectedRow, header, anyCollapsed, hasHeaders
+        local matches = 0
+        local visible = {}
+        for _, item in ipairs(recipes.rows) do
+            if item.isHeader then
+                hasHeaders = true
+                header = item
+                if not item.isExpanded then
+                    anyCollapsed = true
+                    if not filtering then table.insert(visible, item) end
+                    header = nil
+                end
+            elseif (not filterHasMats or (item.numAvail or 0) > 0)
+                and (query == "" or string.find(material and recipes:MaterialNames(item) or item.searchName, query, 1, true)) then
+                if header then table.insert(visible, header); header = nil end
+                table.insert(visible, item)
+                matches = matches + 1
+                first = first or item
+                if previous and item.key == previous.key and not item.ambiguous then
+                    selected, selectedRow = item, table.getn(visible)
                 end
             end
-            if not selectionVisible then
-                selectedIndex = nil
-                for _, item in ipairs(cleanItems) do
-                    if not item.isHeader then selectedIndex = item.index; break end
-                end
-                UpdateDetail()
-            end
         end
-
-        recipeCache = cleanItems
-
-        -- Layer C: 把未预热的图标路径入队（warmDone 去重），由 panel:OnUpdate 分帧载入
-        for i = 1, table.getn(cleanItems) do
-            local ic = cleanItems[i].icon
-            if ic and not warmDone[ic] then
-                table.insert(warmQueue, ic)
-                warmDone[ic] = true
-            end
+        local manual = recipes.filterChanged
+        recipes.filterChanged = nil
+        if manual then
+            recipes.needsSelection = nil
+            -- 放宽筛选后保持选中配方可见。后台更新不抢用户的滚动位置。
+            if selectedRow then scrollOffset = math.max(0, selectedRow - MAX_RECIPE_BUTTONS) end
+        elseif previous and not selected then
+            recipes.needsSelection = true
         end
-
-        -- 折叠按钮状态（依赖完整数据集，归数据层）
-        local anyCollapsed = false
-        for _, item in ipairs(cleanItems) do
-            if item.isHeader and not item.isExpanded then anyCollapsed = true; break end
-        end
+        if not selected and not recipes.needsSelection then selected = first end
+        recipes.target = selected
+        selectedIndex = selected and selected.index
+        recipeCache = visible
+        recipes.noMatch = filtering and not first
+        recipes.hasHeaders, recipes.anyCollapsed = hasHeaders, anyCollapsed
+        recipes.matches = filtering and matches or nil
         collapseAllText:SetText(anyCollapsed and "+" or "-")
+    end
+
+    -- Octo 的 BuildColoredListString 按名称、满足标记成对读取。
+    -- 保留中间和末尾的 nil，不能用 table.getn 判断工具个数。
+    -- 旧客户端的场地标记可能恒为 1，不能据此判断距离。
+    local stations = {
+        ["熔炉"]=true, ["Forge"]=true, ["黑熔炉"]=true, ["Black Forge"]=true,
+        ["铁砧"]=true, ["Anvil"]=true, ["黑铁砧"]=true, ["Black Anvil"]=true,
+        ["烹饪用火"]=true, ["Cooking Fire"]=true, ["月亮井"]=true, ["Moonwell"]=true,
+        ["炼金实验室"]=true, ["Alchemy Lab"]=true, ["织布机"]=true, ["Loom"]=true,
+        ["冰怒铁砧"]=true, ["Icebellow Anvil"]=true,
+    }
+    -- pfQuest 的坐标单位是百分比，地图尺寸单位是码。只查当前地图，不切换玩家地图。
+    -- 点位有舍入及缺漏，10 码估算只用于着色，不据此拦截制作。
+    local stationPoints = {}
+    local function NearStation(name)
+        if not (GetPlayerMapPosition and GetRealZoneText
+            and pfMap and pfMap.GetMapID and pfMap.GetMapNameByID and pfMap.minimap_sizes
+            and pfDatabase and pfDatabase.GetIDByName and pfDB and pfDB.objects
+            and pfDB.objects.data and pfDB.objects.loc) then return end
+        local x, y = GetPlayerMapPosition("player")
+        if not x or not y or (x == 0 and y == 0) then return end
+        local zone = pfMap:GetMapID()
+        local size = pfMap.minimap_sizes[zone]
+        if not size or pfMap:GetMapNameByID(zone) ~= GetRealZoneText() then return end
+        local points = stationPoints[name]
+        if not points then
+            points = {}
+            for id in pairs(pfDatabase:GetIDByName(name, "objects")) do
+                local obj = pfDB.objects.data[id]
+                if obj and obj.coords then
+                    for _, pos in ipairs(obj.coords) do
+                        local map = pos[3]
+                        points[map] = points[map] or {}
+                        table.insert(points[map], pos)
+                    end
+                end
+            end
+            stationPoints[name] = points
+        end
+        if not points[zone] then return end
+        for _, pos in ipairs(points[zone]) do
+            local dx, dy = (x - pos[1]/100)*size[1], (y - pos[2]/100)*size[2]
+            if dx*dx + dy*dy <= 10*10 then return true end
+        end
+    end
+
+    local function RequirementStatus(attempt, ok, ...)
+        if not ok then return "|cffff4040制造条件不可用|r", true, nil, "制造条件不可用" end
+        local text, missing, station, blockedHint, pendingHint
+        for i = 1, arg.n, 2 do
+            local name, met = arg[i], arg[i+1]
+            if type(name) == "string" and name ~= "" then
+                name = string.gsub(string.gsub(name, "|c%x%x%x%x%x%x%x%x", ""), "|r", "")
+                name = string.gsub(name, "^%s*(.-)%s*$", "%1")
+                local available = met and met ~= 0 and met ~= "0"
+                local color = "|cff40ff40"
+                local label = name
+                -- 只有客户端明确缺失或本次提交被拒绝才拦截。地图只提供位置估算。
+                if available and stations[name] then
+                    station = name
+                    if attempt and attempt.station == name and attempt.state == "rejected" then
+                        available = false
+                    elseif not (attempt and attempt.station == name and attempt.confirmed) then
+                        color = "|cffffce73"
+                        if NearStation(name) then
+                            label = name .. "（附近）"
+                        else
+                            label = name .. "（待确认）"
+                            pendingHint = pendingHint or ("请在" .. name .. "旁制作")
+                        end
+                    end
+                end
+                if not available then
+                    missing, color = true, "|cffff4040"
+                    blockedHint = blockedHint or ((stations[name] and "请靠近" or "需要") .. name)
+                end
+                text = (text and text .. ", " or "") .. color .. label .. "|r"
+            end
+        end
+        return text, missing, station, blockedHint or pendingHint
+    end
+
+    function recipes:IsTraining()
+        return currentMode == "craft" and (activeProfName == "训练野兽" or activeProfName == "宠物训练"
+            or activeProfName == "宠物技能" or activeProfName == "野兽训练"
+            or activeProfName == "Pet Training" or activeProfName == "Beast Training")
+    end
+
+    function recipes:TrainingStatus(index)
+        if UnitExists and not UnitExists("pet") then return "|cffff4040请先召唤宠物|r", true end
+        local ok, name, _, kind, _, _, cost, level = pcall(GetCraftInfo, index)
+        if not ok or not name or not kind then return "|cffff4040训练条件未就绪|r", true end
+        local needLevel, needPoints
+        if level and level > 0 then needLevel = "宠物等级 "..level end
+        if cost and cost > 0 then needPoints = cost.." 训练点" end
+        local total, spent
+        if GetPetTrainingPoints then total, spent = GetPetTrainingPoints() end
+        local petLevel = UnitLevel and UnitLevel("pet")
+        return RequirementStatus(nil, true, needLevel, petLevel and level and petLevel >= level,
+            needPoints, total and cost and total - (spent or 0) >= cost)
+    end
+
+    function recipes:HasMaterials(index, count)
+        local num, info = GetCraftNumReagents, GetCraftReagentInfo
+        if currentMode == "tradeskill" then num, info = GetTradeSkillNumReagents, GetTradeSkillReagentInfo end
+        local ok, n = pcall(num, index)
+        if not ok or type(n) ~= "number" or n < 0 then return false end
+        for i = 1, n do
+            local valid, name, _, need, have = pcall(info, index, i)
+            if not valid or not name or not need or (have or 0) < need * count then return false end
+        end
+        return true
+    end
+
+    function recipes:ReadRequirements(index)
+        index = index or selectedIndex
+        local api
+        if currentMode == "tradeskill" then api = GetTradeSkillTools
+        elseif currentMode == "craft" then api = GetCraftSpellFocus end
+        local text, missing, station, hint
+        local attempt = self.attempt
+        if attempt and (not self.target or self.target.key ~= attempt.key or index ~= attempt.index) then
+            self.attempt, attempt = nil, nil
+        elseif attempt and attempt.state == "rejected" and attempt.x then
+            local x, y = GetPlayerMapPosition("player")
+            if x ~= attempt.x or y ~= attempt.y then self.attempt, attempt = nil, nil end
+        end
+        if api and index then text, missing, station, hint = RequirementStatus(attempt, pcall(api, index)) end
+        if attempt and station ~= attempt.station then self.attempt = nil end
+        if self:IsTraining() and index then
+            local training, blocked = self:TrainingStatus(index)
+            if training then text = text and text .. ", " .. training or training end
+            missing = missing or blocked
+        end
+        return text, missing, station, hint
+    end
+
+    function recipes:BeginAttempt(station, count)
+        self.attempt = nil
+        if station then
+            self.attempt = {station=station, key=self.target.key, index=selectedIndex,
+                name=self.target.name, deadline=GetTime()+3, state="pending", left=count or 1}
+        end
+    end
+
+    function recipes:StationEvent(ev, message)
+        local a = self.attempt
+        if not a or a.state == "rejected" then return end
+        if not self.target or a.key ~= self.target.key or a.index ~= selectedIndex or GetTime() > a.deadline then
+            self.attempt = nil
+            return
+        end
+        if ev == "UI_ERROR_MESSAGE" and a.state == "pending" and type(message) == "string" then
+            -- Match the localized facility error exactly. Other cast errors do
+            -- not tell us anything about distance.
+            local expected = string.format(SPELL_FAILED_REQUIRES_SPELL_FOCUS or "Requires %s", a.station)
+            if message ~= expected and message ~= ("需要" .. a.station) and message ~= ("Requires " .. a.station) then return end
+            a.state = "rejected"
+            if GetPlayerMapPosition then
+                local x, y = GetPlayerMapPosition("player")
+                if x and y and (x ~= 0 or y ~= 0) then a.x, a.y = x, y end
+            end
+        elseif ev == "SPELLCAST_START" and a.state == "pending" and message == a.name then
+            a.state, a.confirmed = "casting", true
+            a.deadline = GetTime() + (tonumber(arg2) or 0) / 1000 + 1
+        elseif ev == "SPELLCAST_STOP" and a.state == "casting" and a.left > 1 then
+            -- Allow a matching next cast within the submitted batch only.
+            a.state, a.left, a.deadline = "pending", a.left-1, GetTime()+3
+        elseif ev == "SPELLCAST_INTERRUPTED" or (a.state == "casting"
+            and (ev == "SPELLCAST_STOP" or ev == "SPELLCAST_FAILED")) then
+            self.attempt = nil
+            self.progress:Hide()
+        else return end
+        -- 同一批次沿用已确认的场地，批次结束后重新按位置判断。
+        local text, missing = self:ReadRequirements()
+        if text ~= self.requirement or missing ~= self.missing then UpdateDetail() end
+    end
+
+    function recipes:MaterialNames(item)
+        if item.materialNames then return item.materialNames end
+        local num, info = GetCraftNumReagents, GetCraftReagentInfo
+        if currentMode == "tradeskill" then num, info = GetTradeSkillNumReagents, GetTradeSkillReagentInfo end
+        local ok, n = pcall(num, item.index)
+        if not ok or type(n) ~= "number" then return "" end
+        local names = {}
+        for i = 1, n do
+            local valid, name = pcall(info, item.index, i)
+            if valid and name then table.insert(names, name) end
+        end
+        item.materialNames = string.lower(table.concat(names, "\n"))
+        return item.materialNames
+    end
+
+    -- 节流期间列表可能已经重排。执行前和展示详情前都重新核对专业、配方、等级。
+    function recipes:ReadLive()
+        local target = self.target
+        if not target or target.index ~= selectedIndex or target.ambiguous then return end
+        local trade = currentMode == "tradeskill"
+        -- 服务端可能在 SHOW 之后才返回专业名。生存允许稳定的 nil，但不能跨专业沿用。
+        if not activeProfName then return end
+        local api = GetCraftName
+        if trade then api = GetTradeSkillLine end
+        if api or self.apiName then
+            local ok, current = pcall(api)
+            if not ok then return end
+            if current == "" then current = nil end
+            -- 允许服务器稍后确认已经由法术书识别的生存专业。
+            if not trade and not self.apiName and (PROF_API_TO_SPELL[current] or current) == activeProfName then
+                self.apiName = current
+            end
+            if current ~= self.apiName then return end
+        end
+        local name, kind, available, _, sub = ReadRecipe(selectedIndex)
+        if not kind or kind == "header" or name ~= target.name or sub ~= target.subName then return end
+        local cooldownFn = GetCraftCooldown
+        if trade then cooldownFn = GetTradeSkillCooldown end
+        local cooldown
+        if cooldownFn then
+            local ok, cd = pcall(cooldownFn, selectedIndex)
+            if not ok then return end
+            cooldown = cd
+        end
+        return name, kind, available, cooldown
     end
 
     -- Layer B layout mode 枚举：与 (isHeader, 有无产物图标, 有无难度图标) 一一对应；同 mode 锚点字节级相同 → 可跳过重锚
@@ -1135,6 +1413,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         for i = 1, MAX_RECIPE_BUTTONS do
             local btn = recipeButtons[i]
             local item = recipeCache[scrollOffset + i]
+            btn.recipe = item
             if item then
                 btn.recipeIndex = item.index
                 btn.recipeName = item.name
@@ -1154,15 +1433,16 @@ DFUI:NewMod("TradeSkill", 5, function()
                         btn.nameText:SetPoint("RIGHT", btn, "RIGHT", -5, 0)
                         btn._lastLayoutMode = LMODE_HEADER
                     end
-                    btn.nameText:SetText(item.name)
+                    btn.countText:Hide()
                     local hc = DIFFICULTY_COLORS.header
                     btn.nameText:SetTextColor(hc[1], hc[2], hc[3])
                     -- B3 字号仅变化时 SetFont
                     if btn._lastFontSize ~= 17 then
-                        btn.nameText:SetFont("Fonts\\FRIZQT__.TTF", 17)
+                        btn.nameText:SetFont(style.face, panelSize(style.section))
                         btn._lastFontSize = 17
                     end
                     -- V24 3-slice retail header 背景
+                    btn.nameText:SetText(DFUI.TruncateToWidth(item.name, 209, btn.nameText))
                     btn.headerLeft:Show()
                     btn.headerMid:Show()
                     btn.headerRight:Show()
@@ -1226,14 +1506,28 @@ DFUI:NewMod("TradeSkill", 5, function()
                         end
                         btn._lastLayoutMode = lmode
                     end
-                    -- A: 读预计算的 displayName / color / isFav (V10 已删 SkillUps 后缀)
-                    btn.nameText:SetText(item.displayName)
-                    btn.nameText:SetTextColor(item.color[1], item.color[2], item.color[3])
-                    -- B3 字号仅变化时 SetFont
                     if btn._lastFontSize ~= 16 then
-                        btn.nameText:SetFont("Fonts\\FRIZQT__.TTF", 16)
+                        btn.nameText:SetFont(style.face, panelSize(style.body))
                         btn._lastFontSize = 16
                     end
+                    -- 232 wide row. Reserve the count before fitting the name.
+                    if not item.shortName then
+                        local start = skillKey and 39 or 26
+                        local reserve = item.countText ~= "" and DFUI.MeasureWidth(item.countText, btn.countText) + 6 or 0
+                        local available = 232 - start - 5 - reserve
+                        local suffix = item.suffix or ""
+                        local nameWidth = available - DFUI.MeasureWidth(suffix, btn.nameText)
+                        if nameWidth >= 40 then
+                            item.shortName = DFUI.TruncateToWidth(item.name, nameWidth, btn.nameText) .. suffix
+                        else
+                            item.shortName = DFUI.TruncateToWidth(item.name .. suffix, available, btn.nameText)
+                        end
+                    end
+                    btn.nameText:SetText(item.shortName)
+                    btn.countText:SetText(item.countText)
+                    btn.countText:SetTextColor(item.color[1], item.color[2], item.color[3])
+                    btn.countText:Show()
+                    btn.nameText:SetTextColor(item.color[1], item.color[2], item.color[3])
                     -- 收藏星标
                     if item.isFav then btn.favStar:Show() else btn.favStar:Hide() end
                 end
@@ -1260,60 +1554,698 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
 
         -- 同步 DF 滚动条 thumb 位置/高度 + 到顶/底箭头淡出（minimal 整图皮肤）
+        if recipes.hovered and recipes.hovered.isRecipeRow then recipes:RefreshTip() end
         if recipeScrollbar then
             recipeScrollbar.UpdateThumb(scrollOffset, maxOffset, MAX_RECIPE_BUTTONS, table.getn(recipeCache))
         end
     end
 
-    -- 兼容包装：数据真变化的调用点（搜索/过滤/折叠/事件刷新）走这里；滚动只调 RenderRecipeButtons
-    UpdateRecipeList = function()
-        RebuildRecipeData()
+    recipes.notice = DFUI.CreatePanelNotice(rightColumn, LAYOUT.PANEL_SCALE)
+    recipes.notice:SetPoint("CENTER", rightColumn, "CENTER", 0, 12)
+
+    -- 右侧入口只展开。按下后列表若已刷新，不反向折叠，也不清除条件。
+    function recipes:ChangeCategories(expandOnly)
+        if not self.hasHeaders then return end
+        if expandOnly and (not self.noMatch or not self.anyCollapsed) then return end
+        if currentMode == "tradeskill" then
+            if self.anyCollapsed then ExpandTradeSkillSubClass(0) else CollapseTradeSkillSubClass(0) end
+        elseif currentMode == "craft" then
+            if self.anyCollapsed then ExpandCraftSkillLine(0) else CollapseCraftSkillLine(0) end
+        else return end
+        UpdateRecipeList()
+    end
+    recipes.expand = DFUI.CreateActionButton(rightColumn, 104, "展开全部", function()
+        recipes:ChangeCategories(true)
+    end)
+    recipes.expand:SetPoint("TOP", recipes.notice, "BOTTOM", -56, -8)
+    recipes.expand:Hide()
+
+    recipes.reset = DFUI.CreateActionButton(rightColumn, 104, "清除筛选", function()
+        filterHasMats = false
+        matsCheckbox:SetChecked(false)
+        recipes.opening = true
+        searchBox:SetText("")
+        recipes.opening = nil
+        searchBox:ClearFocus()
+        searchPlaceholder:Show()
+        scrollOffset, recipes.filterChanged = 0, true
+        UpdateRecipeList(true)
+    end)
+    recipes.reset:Hide()
+
+    function recipes:ShowNoMatch()
+        self.reset:ClearAllPoints()
+        self.reset:SetPoint("TOP", self.notice, "BOTTOM", self.anyCollapsed and 56 or 0, -8)
+        if self.anyCollapsed then
+            self.notice:Display("已展开的分类中没有匹配配方", "展开全部分类，保留搜索词和筛选条件。")
+            self.expand:Show()
+        else
+            local detail = "清除筛选会清空搜索词。"
+            if filterHasMats then
+                detail = searchBox:GetText() == "" and "清除筛选会取消“有材料”。" or "清除筛选会清空搜索词、取消“有材料”。"
+            end
+            self.notice:Display("没有符合条件的配方", detail)
+        end
+        self.reset:Show()
+    end
+
+    -- 折叠分类的配方不在原生快照内。只在用户点击时展开，避免 UPDATE 递归。
+    function recipes:UpdateCategories()
+        if not self.hasHeaders then collapseAllBtn:Hide(); return end
+        local label = self.anyCollapsed and "展开全部" or "折叠全部"
+        if self.matches then label = label .. "  ·  " .. self.matches .. " 项匹配" end
+        collapseAllLabel:SetText(label)
+        collapseAllBtn:Show()
+    end
+
+    -- 搜索只在快照上过滤，选择未变化时不重复读取详情。
+    UpdateRecipeList = function(filterOnly)
+        local previous = recipes.target
+        RebuildRecipeData(filterOnly)
         RenderRecipeButtons()
+        recipes:UpdateCategories()
+        if filterOnly ~= true or not recipes.target or previous ~= recipes.target then UpdateDetail() end
+    end
+
+    -- A separate scope keeps UpdateDetail under Lua 5.0's 32 upvalue limit.
+    function recipes:LayoutInfo(numReagents)
+        local y = LAYOUT.DETAIL_INFO_Y
+        local function Place(line, height)
+            if not line:IsShown() then return end
+            line:ClearAllPoints()
+            line:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", LAYOUT.REAGENT_LABEL_X, y)
+            line:SetHeight(height)
+            line:SetJustifyV("TOP")
+            y = y - height + LAYOUT.DETAIL_LINE_GAP
+        end
+        Place(detailCooldown, 20)
+        Place(detailRequire, 38)
+        Place(detailDesc, math.min(LAYOUT.DETAIL_DESC_MAXH, y - LAYOUT.REAGENT_LABEL_Y - 8))
+        local text = detailDesc:GetText()
+        if detailDesc:IsShown() and text and
+            (string.find(text, "\n") or DFUI.MeasureWidth(text, detailDesc) > LAYOUT.DETAIL_DESC_WIDTH) then
+            descHover:Show()
+        else
+            descHover:Hide()
+        end
+
+        -- 同一配方不因冷却结束、材料计数或场地确认而收起留白。迟到的正文仍可撑开。
+        local key = self.target.key
+        if self.layoutKey ~= key then
+            self.layoutKey, self.materialY = key, LAYOUT.REAGENT_COMPACT_Y
+        end
+        if self.materialY == LAYOUT.REAGENT_COMPACT_Y then
+            local multiple = detailRequire:IsShown() and detailCooldown:IsShown()
+            local line = detailRequire:IsShown() and detailRequire or detailCooldown
+            if detailDesc:IsShown() or multiple then
+                self.materialY = LAYOUT.REAGENT_LABEL_Y
+            elseif line:IsShown() then
+                local plain = string.gsub(string.gsub(line:GetText(), "|c%x%x%x%x%x%x%x%x", ""), "|r", "")
+                local height = line.GetStringHeight and line:GetStringHeight()
+                local width = DFUI.MeasureWidth(plain, line)
+                if not height or height <= 0 or height > line:GetHeight() or width <= 0
+                    or width > line:GetWidth() or string.find(plain, "[\r\n]") then
+                    self.materialY = LAYOUT.REAGENT_LABEL_Y
+                end
+            end
+        end
+        if numReagents > 0 then
+            reagentLabel:ClearAllPoints()
+            reagentLabel:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", LAYOUT.REAGENT_LABEL_X, self.materialY)
+            reagentLabel:Show()
+            reagentRule:Show()
+        else
+            reagentLabel:Hide()
+            reagentRule:Hide()
+        end
+    end
+
+    -- A detachable list owns a snapshot of the recipe, never its volatile row index.
+    -- Listen to bag changes only while a list is pinned.
+    do
+        local track = DFUI.CreateActionButton(detailFrame, 114, "追踪材料")
+        track:SetPoint("BOTTOMLEFT", rightColumn, "BOTTOMLEFT", 42, 13)
+        local tip = detailFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        tip:SetJustifyH("LEFT")
+        function recipes:UpdateFooter()
+            if not inputBox.hasTarget or self:IsTraining() then tip:Hide(); return end
+            tip:ClearAllPoints()
+            if reagentSlots[1].need then
+                tip:SetPoint("LEFT", track, "RIGHT", 10, 0)
+            else
+                tip:SetPoint("LEFT", rightColumn, "BOTTOMLEFT", 42, 13 + track:GetHeight()/2)
+            end
+            local reason = inputBox:ActionReason()
+            if reason then tip:SetTextColor(1,.68,.53)
+            elseif self.conditionHint then tip:SetTextColor(1,.81,.45)
+            else tip:SetTextColor(1,1,1) end
+            tip:SetText(DFUI.TruncateToWidth(reason or self.conditionHint or "右键配方可收藏", 390, tip))
+            tip:Show()
+        end
+        local tracker
+        local function itemID(link)
+            if not link then return end
+            local _, _, id = string.find(link, "item:(%d+)")
+            return id
+        end
+        local function createTracker()
+            local box = DFUI.CreateRetailInset(UIParent, {})
+            box:ClearAllPoints()
+            box:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -58, -180)
+            box:SetWidth(350)
+            DFUI.SetWindowLayer(box, "RecipeTracker")
+            box:EnableMouse(true)
+            box:SetMovable(true)
+            box:SetClampedToScreen(true)
+            box:RegisterForDrag("LeftButton")
+            box:SetScript("OnDragStart", function() box:StartMoving() end)
+            box:SetScript("OnDragStop", function() box:StopMovingOrSizing() end)
+            box.bg:SetVertexColor(0.22, 0.19, 0.17)
+            box.entries, box.lines, box.buttons = {}, {}, {}
+            box.first, box.offset = 0, 0
+            local visible, capacity = 4, 8
+            local function label(parent, size, x, y, color)
+                local text = parent:CreateFontString(nil, "OVERLAY")
+                text:SetFont(style.face,size,"")
+                style.Shadow(text)
+                text:SetTextColor(unpack(color or style.white))
+                if x then text:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y) end
+                return text
+            end
+            box.title = label(box,style.section,12,12,style.gold)
+            box.status = label(box,style.secondary,12,37,style.hint)
+            local materials = CreateFrame("Frame", nil, box)
+            materials:SetWidth(350)
+            local heading = label(materials,style.section,12,0,style.gold)
+            local rule = materials:CreateTexture(nil,"ARTWORK")
+            rule:SetTexture(.7,.58,.36,.45)
+            rule:SetPoint("TOPLEFT",materials,"TOPLEFT",12,-18)
+            rule:SetWidth(326)
+            rule:SetHeight(1)
+            local function scrollMaterials()
+                box.offset = box.offset - arg1
+                box:Render()
+            end
+            local function showName()
+                DFUI.tools.ShowPanelTip(this,"ANCHOR_RIGHT",this.fullName)
+            end
+            for i = 1, capacity do
+                local line = label(materials,style.body,12,22*i)
+                line.status = label(materials,style.secondary)
+                line.status:SetPoint("RIGHT",materials,"TOPRIGHT",-12,-22*i-7)
+                line.status:SetHeight(17)
+                line.status:SetJustifyH("CENTER")
+                line.statusBg = materials:CreateTexture(nil,"ARTWORK")
+                line.statusBg:SetAllPoints(line.status)
+                line.count = label(materials,style.number)
+                line.count:SetPoint("RIGHT",line.status,"LEFT",-12,0)
+                local hit = CreateFrame("Frame",nil,materials)
+                hit:SetPoint("TOPLEFT",materials,"TOPLEFT",12,-22*i)
+                hit:SetHeight(18)
+                hit:EnableMouse(true)
+                hit:EnableMouseWheel(true)
+                hit:SetScript("OnMouseWheel",scrollMaterials)
+                hit:RegisterForDrag("LeftButton")
+                hit:SetScript("OnDragStart",box:GetScript("OnDragStart"))
+                hit:SetScript("OnDragStop",box:GetScript("OnDragStop"))
+                hit:SetScript("OnEnter",showName)
+                hit:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
+                hit:SetScript("OnHide",DFUI.tools.LeavePanelTip)
+                line.nameHit = hit
+                box.lines[i] = line
+            end
+
+            -- Resolve missing links by name only when there is one known ID.
+            -- A shared stock belongs to one merged row, never to each recipe.
+            function box:Merge()
+                local ids, merged = {}, {}
+                self.items = {}
+                for _, entry in ipairs(self.entries) do
+                    for _, part in ipairs(entry.parts) do
+                        if part.id then
+                            local id = ids[part.name]
+                            if id == nil then ids[part.name] = part.id
+                            elseif id ~= part.id then ids[part.name] = false end
+                        end
+                    end
+                end
+                for _, entry in ipairs(self.entries) do
+                    for _, part in ipairs(entry.parts) do
+                        local id = part.id or ids[part.name]
+                        local key = id and ("id:"..id) or ("name:"..part.name)
+                        local item = merged[key]
+                        if not item then
+                            item = {name=part.name, need=0, have=part.have, id=id}
+                            if id == false then item.unknown = true
+                            elseif self.totals then item.have = self.totals[key] or 0 end
+                            merged[key] = item
+                            table.insert(self.items, item)
+                        end
+                        item.need = item.need + part.need*entry.amount
+                    end
+                end
+            end
+            function box:Render()
+                local n, m = table.getn(self.entries), table.getn(self.items)
+                self.first = math.max(0,math.min(self.first,n-visible))
+                self.offset = math.max(0,math.min(self.offset,m-capacity))
+                local r, h = math.min(n,visible), math.min(m,capacity)
+                self.title:SetText("追踪配方  "..(self.first+1).."-"..(self.first+r).."/"..n..(n>visible and "  滚轮翻阅" or ""))
+                self.status:SetText(self.message or "点击配方定位，Shift 加减 10 次")
+                for i, row in ipairs(self.buttons) do
+                    local entry = self.entries[self.first+i]
+                    local changed = row.entry ~= entry
+                    row.entry = entry
+                    if changed and GameTooltip:IsOwned(row.title) then
+                        if entry then row:ShowTip() else GameTooltip:Hide() end
+                    end
+                    if entry then
+                        row.text:SetText(DFUI.TruncateToWidth(entry.name,196,row.text))
+                        local amount = tostring(entry.amount)
+                        row.count:SetFont(style.face,style.Fit(amount,38,style.face,style.number,"",10),"")
+                        row.count:SetText(amount)
+                        row:Show()
+                    else row:Hide() end
+                end
+                materials:ClearAllPoints()
+                materials:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -64-r*27)
+                materials:SetHeight(22*(h+1))
+                self:SetHeight(97+r*27+h*22)
+                heading:SetText("合计材料  "..(self.offset+1).."-"..(self.offset+h).."/"..m..(m>capacity and "  滚轮翻阅" or ""))
+                -- Size both columns against the whole page before shortening any names.
+                local statusWidth, countWidth = 47, 0
+                for i, line in ipairs(self.lines) do
+                    local item = self.items[self.offset+i]
+                    if item then
+                        local count = (item.unknown and "?" or item.have).."/"..item.need
+                        local status
+                        if item.unknown then
+                            status = "库存待确认"
+                            line.status:SetTextColor(.93,.83,.65)
+                            line.statusBg:SetTexture(.22,.17,.09,.94)
+                        elseif item.need > item.have then
+                            status = "缺 "..(item.need-item.have)
+                            line.status:SetTextColor(1,.61,.52)
+                            line.statusBg:SetTexture(.27,.08,.06,.94)
+                        else
+                            status = "足够"
+                            line.status:SetTextColor(.6,.9,.65)
+                            line.statusBg:SetTexture(.06,.19,.11,.94)
+                        end
+                        line.count:SetText(count)
+                        line.status:SetText(status)
+                        line.statusBg:Show()
+                        statusWidth = math.max(statusWidth,DFUI.MeasureWidth(status,line.status)+8)
+                        countWidth = math.max(countWidth,DFUI.MeasureWidth(count,line.count))
+                    else
+                        line:SetText("")
+                        line.count:SetText("")
+                        line.status:SetText("")
+                        line.statusBg:Hide()
+                    end
+                end
+                local nameWidth = math.min(168,326-statusWidth-countWidth-12-8)
+                for i, line in ipairs(self.lines) do
+                    local item, hit = self.items[self.offset+i], line.nameHit
+                    line.status:SetWidth(statusWidth)
+                    local short = item and DFUI.TruncateToWidth(item.name,nameWidth,line)
+                    if item then line:SetText(short) end
+                    if item and short ~= item.name then
+                        if hit.fullName ~= item.name then
+                            hit.fullName = item.name
+                            if GameTooltip:IsOwned(hit) then DFUI.tools.ShowPanelTip(hit,"ANCHOR_RIGHT",item.name) end
+                        end
+                        hit:SetWidth(math.max(1,nameWidth))
+                        hit:Show()
+                    else
+                        hit.fullName = nil
+                        hit:Hide()
+                    end
+                end
+            end
+            local function recount()
+                box:SetScript("OnUpdate", nil)
+                if not box.entries[1] then return end
+                box.totals = nil
+                if GetContainerNumSlots and GetContainerItemLink and GetContainerItemInfo then
+                    local totals = {}
+                    local function add(key,count) totals[key] = (totals[key] or 0) + (count or 1) end
+                    for bag = 0, 4 do
+                        for slot = 1, (GetContainerNumSlots(bag) or 0) do
+                            local link = GetContainerItemLink(bag, slot)
+                            if link then
+                                local id = itemID(link)
+                                local _, _, name = string.find(link, "%[(.-)%]")
+                                local _, count = GetContainerItemInfo(bag, slot)
+                                if id then add("id:"..id,count) end
+                                if name then add("name:"..name,count) end
+                            end
+                        end
+                    end
+                    box.totals = totals
+                end
+                box:Merge()
+                box:Render()
+            end
+            box:SetScript("OnEvent", function() box:SetScript("OnUpdate", recount) end)
+            local timer = CreateFrame("Frame",nil,box)
+            function box:Notice(message)
+                self.message = message
+                self:Render()
+                if recipes.jump then timer:Show() else timer:Hide() end
+            end
+            timer:Hide()
+            timer:SetScript("OnUpdate",function()
+                if not recipes.jump then timer:Hide()
+                elseif GetTime() > recipes.jump.deadline then
+                    recipes.jump = nil
+                    box:Notice("定位超时，请重新点击配方")
+                end
+            end)
+            function box:Clear()
+                recipes.jump = nil
+                self:UnregisterEvent("BAG_UPDATE")
+                self:SetScript("OnUpdate",nil)
+                self.entries, self.items, self.totals, self.message = {}, nil, nil, nil
+                for _, row in ipairs(self.buttons) do row.entry = nil end
+                self:Hide()
+                recipes:RefreshTrack()
+            end
+            function box:Find()
+                for i, entry in ipairs(self.entries) do
+                    if entry.profession == activeProfName and entry.mode == currentMode
+                        and recipes.target and entry.key == recipes.target.key then return i end
+                end
+            end
+            function box:Pin(entry)
+                local index = self:Find()
+                if index then self.entries[index] = entry
+                else
+                    table.insert(self.entries,entry)
+                    index = table.getn(self.entries)
+                end
+                self.first, self.offset, self.message = index-1, 0, nil
+                recipes.jump = nil
+                recount()
+                self:RegisterEvent("BAG_UPDATE")
+                self:Show()
+            end
+            local function wheel()
+                box.first = box.first - arg1
+                box:Render()
+            end
+            box:EnableMouseWheel(true)
+            box:SetScript("OnMouseWheel",wheel)
+            materials:EnableMouseWheel(true)
+            materials:SetScript("OnMouseWheel",scrollMaterials)
+            local function makeRow(i)
+                local row = CreateFrame("Frame", nil, box)
+                row:SetWidth(326)
+                row:SetHeight(24)
+                row:SetPoint("TOPLEFT", box, "TOPLEFT", 12, -54-(i-1)*27)
+                local title = CreateFrame("Button", nil, row)
+                title:SetWidth(196)
+                title:SetHeight(24)
+                title:SetPoint("LEFT",row,"LEFT",0,0)
+                row.title = title
+                row.text = label(title,style.body,0,5)
+                row.count = label(row,style.number)
+                row.count:SetPoint("CENTER",row,"TOPLEFT",245,-12)
+                function row:ShowTip()
+                    if not row.entry then return end
+                    DFUI.tools.ShowPanelTip(title,"ANCHOR_RIGHT",row.entry.name,row.entry.profession,"点击定位配方")
+                end
+                title:SetScript("OnEnter",function() row:ShowTip() end)
+                title:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
+                title:SetScript("OnHide",DFUI.tools.LeavePanelTip)
+                local function guard(button, action)
+                    local down, held = button:GetScript("OnMouseDown")
+                    button:SetScript("OnMouseDown",function()
+                        held = row.entry
+                        if down then down() end
+                    end)
+                    button:SetScript("OnClick",function()
+                        local old = held
+                        held = nil
+                        if row.entry and (not old or old == row.entry) then action(row.entry) end
+                    end)
+                end
+                guard(title,function(entry) recipes:LocateTracked(entry,box) end)
+                local function control(text,x,delta)
+                    local button = DFUI.CreateActionButton(row,24,text,nil,22)
+                    button:SetPoint("LEFT",row,"LEFT",x,0)
+                    guard(button,function(entry)
+                        if delta then
+                            entry.amount = math.max(1, math.min(math.max(9999,entry.amount),entry.amount + delta*(IsShiftKeyDown() and 10 or 1)))
+                        else
+                            table.remove(box.entries,box.first+i)
+                            recipes.jump = nil
+                            if not box.entries[1] then box:Clear(); return end
+                            recipes:RefreshTrack()
+                        end
+                        box.message = nil
+                        box:Merge()
+                        box:Render()
+                    end)
+                    return button
+                end
+                row.down = control("-",200,-1)
+                row.up = control("+",266,1)
+                row.remove = control("×",302)
+                box.buttons[i] = row
+            end
+            for i = 1, visible do makeRow(i) end
+            local cancel = DFUI.CreateActionButton(box, 96, "取消追踪", function() box:Clear() end)
+            cancel:SetPoint("TOPRIGHT", box, "TOPRIGHT", -12, -7)
+            return box
+        end
+        function recipes:RefreshTrack()
+            if not reagentSlots[1].need then track:Hide(); return end
+            local pinned = tracker and tracker:Find()
+            track:SetLabel(pinned and "更新追踪" or "追踪材料")
+            track:Show()
+        end
+        track:SetScript("OnClick", function()
+            if panel.pendingUpdate then
+                local original = recipes.target
+                recipes:FlushUpdate()
+                if not original or not recipes.target or original.key ~= recipes.target.key then return end
+            end
+            local name = recipes:ReadLive()
+            if not name or not reagentSlots[1].need then return end
+            local items = {}
+            local info, link, num = GetCraftReagentInfo, GetCraftReagentItemLink, GetCraftNumReagents
+            if currentMode == "tradeskill" then
+                info, link, num = GetTradeSkillReagentInfo, GetTradeSkillReagentItemLink, GetTradeSkillNumReagents
+            end
+            local valid, count = pcall(num, selectedIndex)
+            if not valid or type(count) ~= "number" or count < 1 or count > MAX_REAGENTS then
+                UpdateDetail()
+                return
+            end
+            for i = 1, count do
+                local slot = reagentSlots[i]
+                if not slot.need then UpdateDetail(); return end
+                local ok, material, _, need, have = pcall(info, selectedIndex, i)
+                if not ok or not material or material ~= slot.iconFrame.reagentName or not need then
+                    UpdateDetail()
+                    return
+                end
+                local linked, value = pcall(link, selectedIndex, i)
+                table.insert(items, {name=material, id=linked and itemID(value), need=need, have=have or 0})
+            end
+            if not tracker then tracker = createTracker() end
+            tracker:Pin({parts=items, profession=activeProfName, mode=currentMode, key=recipes.target.key,
+                amount=currentMode == "tradeskill" and inputBox:ClampCount() or 1,
+                name=name .. (recipes.target.suffix or "")})
+            recipes:RefreshTrack()
+        end)
+        recipes:GuardPress(track)
+    end
+
+    -- Disabled buttons may not receive mouse events on 1.12. A child frame
+    -- owns the explanation only while its button is disabled.
+    do
+        -- 底部只显示当前数量的首要原因。悬停时沿用同一组条件，附上对应按钮的完整缺口。
+        function inputBox:ActionReason(tooltip, bulk)
+            if not self.hasTarget then
+                if tooltip then tooltip:AddLine("请先选择有效配方。", 1, .82, 0) end
+                return
+            end
+            local reason
+            if not bulk and self.shortages and self.shortages > 0 then
+                reason = "还缺 " .. self.shortages .. " 种材料"
+            end
+            if recipes.cooldownHint then
+                if tooltip then tooltip:AddLine(detailCooldown:GetText(), 1, .6, .3) end
+                reason = reason or recipes.cooldownHint
+            end
+            if recipes.target and recipes.target.skillType == "used" then
+                if tooltip then tooltip:AddLine("已学习此技能", 1, .82, 0) end
+                reason = reason or "已学习此技能"
+            end
+            if recipes.missing then
+                if tooltip then tooltip:AddLine(detailRequire:GetText(), 1, 1, 1, 1) end
+                reason = reason or recipes.conditionHint or "制作条件未满足"
+            end
+            if tooltip then
+                local count = bulk and math.max(1,self.available) or self.previewCount or 1
+                for _, slot in ipairs(reagentSlots) do
+                    if slot.need and slot.have < slot.need*count then
+                        tooltip:AddLine((slot.iconFrame.reagentName or "材料") .. " · 缺 " ..
+                            (slot.need*count-slot.have), 1, .4, .4)
+                        reason = reason or "材料不足"
+                    end
+                end
+            end
+            if not reason and (tooltip or not self.ready) then
+                reason = "当前可制作数量不足或材料数据未就绪。"
+                if tooltip then tooltip:AddLine(reason, 1, .82, 0, 1) end
+            end
+            return reason
+        end
+
+        local function reasonFrame(button, bulk)
+            local frame = CreateFrame("Frame", nil, button)
+            frame:SetAllPoints(button)
+            frame:EnableMouse(true)
+            frame:SetFrameLevel(button:GetFrameLevel()+2)
+            frame:Hide()
+            local function display()
+                GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+                GameTooltip:SetText(bulk and "暂时无法全部制作" or "暂时无法操作")
+                inputBox:ActionReason(GameTooltip, bulk)
+                GameTooltip:Show()
+            end
+            local function leave() if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end end
+            frame:SetScript("OnEnter", display)
+            frame:SetScript("OnHide", leave)
+            frame:SetScript("OnLeave", leave)
+            function frame:Sync()
+                if button.dfDisabled then
+                    self:Show()
+                    if GameTooltip:IsOwned(self) then display() end
+                else self:Hide() end
+            end
+            return frame
+        end
+        local single, bulk = reasonFrame(createBtn, false), reasonFrame(createAllBtn, true)
+        function inputBox:UpdateHints()
+            recipes:UpdateFooter()
+            single:Sync()
+            bulk:Sync()
+            local quantity = self.hasTarget and self.available or 0
+            local size = quantity >= 1000 and 12 or (quantity >= 100 and 14 or 16)
+            createAllBtn.labelSize = size
+            createAllBtn:SetLabel("全部 (" .. quantity .. ")", size)
+        end
+    end
+
+    -- 数量和缺口都保留完整数字。过宽时把缺口放到名称行末尾，避免挤进下一格。
+    local function ShowReagentCount(slot, total)
+        local width = LAYOUT.REAGENT_SLOT_W - 52
+        local count = slot.have .. "/" .. total
+        slot.countText:SetText(count)
+        local nameWidth = width
+        if slot.have < total then
+            local gap = "缺 " .. (total - slot.have)
+            local reserved = DFUI.MeasureWidth(gap, slot.shortage) + 12
+            slot.shortage:ClearAllPoints()
+            if DFUI.MeasureWidth(count, slot.countText) + reserved > width then
+                nameWidth = width - reserved
+                slot.shortage:SetPoint("TOPRIGHT", slot, "TOPRIGHT", -6, -4)
+            else
+                slot.shortage:SetPoint("LEFT", slot.countText, "RIGHT", 8, 0)
+            end
+            slot.shortage:SetText(gap)
+            slot.shortage:Show()
+            slot.shortageBg:Show()
+        else
+            slot.shortage:Hide()
+            slot.shortageBg:Hide()
+        end
+        slot.nameText:SetText(DFUI.TruncateToWidth(slot.iconFrame.reagentName, nameWidth, slot.nameText))
+    end
+
+    function inputBox:UpdateTotals()
+        local amount = 1
+        if currentMode == "tradeskill" then
+            amount = math.max(1, math.min(math.floor(tonumber(self:GetText()) or 1), self.available or 1))
+        end
+        self.previewCount = amount
+        local shortages, enoughAll = 0, true
+        for _, slot in ipairs(reagentSlots) do
+            if slot.need then
+                if slot.have < slot.need * (self.available or 0) then enoughAll = false end
+                local total = slot.need * amount
+                if slot.have < total then shortages = shortages + 1 end
+                ShowReagentCount(slot, total)
+            end
+        end
+        self.shortages = shortages
+        if currentMode == "tradeskill" and self.ready then
+            enableAction(createBtn, shortages == 0)
+            enableAction(createAllBtn, enoughAll)
+        end
+        self:UpdateHints()
+    end
+    inputBox:SetScript("OnTextChanged", function() inputBox:UpdateTotals() end)
+    recipes.progress = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    recipes.progress:SetPoint("RIGHT", decrementBtn, "LEFT", -10, 0)
+    recipes.progress:Hide()
+
+    function recipes:UpdateActions()
+        if currentMode == "tradeskill" then
+            createAllBtn:Show(); inputBoxBg:Show(); decrementBtn:Show(); incrementBtn:Show(); matsCheckbox:Show()
+        else
+            createAllBtn:Hide(); inputBoxBg:Hide(); decrementBtn:Hide(); incrementBtn:Hide(); matsCheckbox:Hide()
+        end
+        local training = self:IsTraining()
+        createBtn:SetLabel(training and "学习" or "制作")
+        if training then cancelBtn:Hide() else cancelBtn:Show() end
     end
 
     UpdateDetail = function()
+        recipes.nextCooldown, recipes.nextRequirement, recipes.requirement = nil, nil, nil
+        recipes:UpdateActions()
+        recipes.notice:Hide()
+        recipes.reset:Hide()
+        recipes.expand:Hide()
         if not selectedIndex or not currentMode then
-            detailFrame:Hide()
+            inputBox:RefreshRecipe(nil)
+            if recipes.hovered and not recipes.hovered.isRecipeRow then recipes:LeaveTip(recipes.hovered) end
+            if recipes.noMatch then
+                recipes:ShowNoMatch()
+            elseif recipes.needsSelection then
+                recipes.notice:Display("原配方已不在列表中", "请从左侧重新选择配方。")
+            end
             return
         end
 
-        local ok, name, skillType, numAvail, texture, numReagents, cooldown, description
-
-        if currentMode == "tradeskill" then
-            ok, name, skillType, numAvail = pcall(GetTradeSkillInfo, selectedIndex)
-            if not ok then detailFrame:Hide(); return end
-            local texOk, tex = pcall(GetTradeSkillIcon, selectedIndex)
-            texture = texOk and tex or nil
-            local nrOk, nr = pcall(GetTradeSkillNumReagents, selectedIndex)
-            numReagents = nrOk and nr or 0
-            local cdOk, cd = pcall(GetTradeSkillCooldown, selectedIndex)
-            cooldown = cdOk and cd or nil
-            if GetTradeSkillDescription then
-                local descOk, desc = pcall(GetTradeSkillDescription, selectedIndex)
-                description = descOk and desc or nil
-            end
-        elseif currentMode == "craft" then
-            local n, sub, st, na
-            ok, n, sub, st, na = pcall(GetCraftInfo, selectedIndex)
-            if not ok then detailFrame:Hide(); return end
-            name, skillType, numAvail = n, st, na
-            local texOk, tex = pcall(GetCraftIcon, selectedIndex)
-            texture = texOk and tex or nil
-            local nrOk, nr = pcall(GetCraftNumReagents, selectedIndex)
-            numReagents = nrOk and nr or 0
-            local cdOk, cd = pcall(GetCraftCooldown, selectedIndex)
-            cooldown = cdOk and cd or nil
-            if GetCraftDescription then
-                local descOk, desc = pcall(GetCraftDescription, selectedIndex)
-                description = descOk and desc or nil
-            end
-        end
-
-        if not name or skillType == "header" then
-            detailFrame:Hide()
+        local name, skillType, numAvail, cooldown = recipes:ReadLive()
+        if not name then
+            inputBox:RefreshRecipe(nil)
+            if recipes.hovered and not recipes.hovered.isRecipeRow then recipes:LeaveTip(recipes.hovered) end
+            recipes.notice:Display(recipes.target and recipes.target.ambiguous
+                and "存在同名同等级配方，无法确认制作目标。" or "配方信息已变化，请重新选择。")
             return
         end
         detailFrame:Show()
+        local texture = recipes.target.icon
+        local reagents, describe = GetCraftNumReagents, GetCraftDescription
+        if currentMode == "tradeskill" then
+            reagents, describe = GetTradeSkillNumReagents, GetTradeSkillDescription
+        end
+        local ok, numReagents = pcall(reagents, selectedIndex)
+        local blocked = skillType == "used" or (cooldown and cooldown > 0)
+        if not ok or type(numReagents) ~= "number" or numReagents < 0 then
+            numReagents, blocked = 0, true
+        end
+        local description
+        if describe then
+            local descOk, desc = pcall(describe, selectedIndex)
+            if descOk then description = desc end
+        end
 
         -- 描述：1.12 无 GetTradeSkillDescription(已实证 nil)，原生取不到时从产物/法术 tooltip 扫描兜底
         -- 内联实现：只用全局 DFUI_Libs(非 upvalue) + 内部 local，避免新增 UpdateDetail upvalue(Lua5.0 limit=32)
@@ -1340,7 +2272,8 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
 
         detailIcon:SetTexture(texture or DEFAULT_ICON)
-        detailName:SetText(name)
+        local subName = recipes.target.subName
+        detailName:SetText(DFUI.TruncateToWidth(subName ~= "" and (name .. " (" .. subName .. ")") or name, 440, detailName))
         detailSubText:SetText(""); detailSubText:Hide()
 
         -- v5: 主产物图标边框按产物品质动态切换（与 reagent slot 同套 QUALITY_TGA）
@@ -1371,8 +2304,8 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
 
         -- ☆ 收藏指示 (跟随 IsFavorite 状态)
-        -- 必须用 GetStringWidth 重锚: detailName SetWidth(400) 让 RIGHT 锚固定在 400px 远而非文本末
-        if name and IsFavorite(name) then
+        -- 收藏星标跟随实际文字末尾。
+        if name and IsFavorite(recipes.target) then
             detailFavStar:ClearAllPoints()
             detailFavStar:SetPoint("LEFT", detailName, "LEFT", (detailName:GetStringWidth() or 0) + 6, 0)
             detailFavStar:Show()
@@ -1386,42 +2319,32 @@ DFUI:NewMod("TradeSkill", 5, function()
             local nmOk, mn, mx = pcall(GetTradeSkillNumMade, selectedIndex)
             if nmOk then minMade, maxMade = mn, mx end
         end
-        if minMade and maxMade and (minMade > 1 or maxMade > 1) then
-            if minMade == maxMade then
-                detailIconCount:SetText(minMade)
-            else
-                detailIconCount:SetText(minMade .. "-" .. maxMade)
-            end
-            detailIconCount:Show()
-        else
-            detailIconCount:Hide()
-        end
+        detailIconBtn:ShowOutputCount(minMade, maxMade)
 
         -- 冷却
         if cooldown and cooldown > 0 then
-            local h = math.floor(cooldown / 3600)
-            local m = math.floor((cooldown - h * 3600) / 60)
-            detailCooldown:SetText(h > 0 and ("冷却: " .. h .. "h " .. m .. "m") or ("冷却: " .. m .. "m"))
+            local seconds = math.ceil(cooldown)
+            local h = math.floor(seconds / 3600)
+            local m = math.floor(math.mod(seconds, 3600) / 60)
+            local text = h > 0 and (h .. "h " .. m .. "m") or (m > 0 and (m .. "m") or (seconds .. "s"))
+            detailCooldown:SetText("冷却: " .. text)
+            recipes.cooldownHint = "冷却中 · " .. (seconds < 60 and (seconds .. " 秒") or text)
+            recipes.nextCooldown = GetTime() + math.min(cooldown, seconds > 60 and 30 or 1)
             detailCooldown:SetTextColor(1, 0.1, 0.1)  -- 仅 CD 中才显示=当前不可制作, 红色
             detailCooldown:Show()
         else
+            recipes.cooldownHint = nil
             detailCooldown:SetText("")
             detailCooldown:Hide()
         end
 
-        -- 所需工具/焦点：TradeSkill 用 GetTradeSkillTools(铁匠锤/铁毡)、Craft 用 GetCraftSpellFocus(附魔台等)
-        -- 复用 vanilla 原生 BuildColoredListString：接收多返回值(工具1,有无1,...)，
-        -- 缺失的工具内嵌红色码、满足的留空(继承下方 SetTextColor 暖色)，与 vanilla TradeSkillFrame 完全一致
-        local toolStr
-        local toolFn = (currentMode == "tradeskill" and GetTradeSkillTools)
-                    or (currentMode == "craft" and GetCraftSpellFocus) or nil
-        if toolFn and BuildColoredListString then
-            local ok, s = pcall(function() return BuildColoredListString(toolFn(selectedIndex)) end)
-            if ok then toolStr = s end
-        end
-        if toolStr and toolStr ~= "" then
+        local toolStr, missing, _, hint = recipes:ReadRequirements()
+        recipes.missing, recipes.conditionHint = missing, hint
+        if missing then blocked = true end
+        if toolStr then
+            recipes.requirement = toolStr
+            recipes.nextRequirement = GetTime() + 0.4
             detailRequire:SetText("需要: " .. toolStr)
-            detailRequire:SetTextColor(1.00, 1.00, 1.00)  -- 基底白字; 缺失工具由 BuildColoredListString 内嵌红码自动覆盖
             detailRequire:Show()
         else
             detailRequire:SetText("")
@@ -1435,50 +2358,24 @@ DFUI:NewMod("TradeSkill", 5, function()
             detailDesc:SetText(""); detailDesc:Hide()
         end
 
-        -- 信息竖链运行时重排（retail 风）：名字留图标右侧；冷却/需要/描述下沉到图标下方左缘(x=28)，
-        -- 与「材料:」同一条竖线对齐。按可见性接力，第一条可见行锚图标底，其余接上一行 → 无空洞
-        local prevLine = nil
-        local function RelinkLine(fs)
-            if fs:IsShown() then
-                fs:ClearAllPoints()
-                if prevLine then
-                    fs:SetPoint("TOPLEFT", prevLine, "BOTTOMLEFT", 0, LAYOUT.DETAIL_LINE_GAP)
-                else
-                    -- 锚 detailFrame(已是 upvalue)而非 detailIconBtn，避免新增 UpdateDetail upvalue(Lua5.0 limit=32)
-                    fs:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", LAYOUT.REAGENT_LABEL_X, LAYOUT.DETAIL_INFO_Y)
-                end
-                prevLine = fs
-            end
-        end
-        RelinkLine(detailCooldown); RelinkLine(detailRequire); RelinkLine(detailDesc)
-
-        -- 材料区固定分区：reagentLabel 钉死到 detailFrame 固定 Y，不随描述长短漂移
-        -- 越界由 detailDesc:SetHeight(DETAIL_DESC_MAXH) 限高防住（长描述被裁，不侵入材料网格）
-        reagentLabel:ClearAllPoints()
-        reagentLabel:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", LAYOUT.REAGENT_LABEL_X, LAYOUT.REAGENT_LABEL_Y)
-
-        numReagents = numReagents or 0
-        if numReagents > 0 then reagentLabel:Show() else reagentLabel:Hide() end
+        recipes:LayoutInfo(numReagents)
 
         for i = 1, MAX_REAGENTS do
             local slot = reagentSlots[i]
+            slot.need, slot.have = nil, nil
+            slot.iconFrame.reagentIndex, slot.iconFrame.reagentName = nil, nil
             if i <= numReagents then
-                local rName, rTex, rCount, pCount
-                if currentMode == "tradeskill" then
-                    rName, rTex, rCount, pCount = GetTradeSkillReagentInfo(selectedIndex, i)
-                elseif currentMode == "craft" then
-                    rName, rTex, rCount, pCount = GetCraftReagentInfo(selectedIndex, i)
-                end
-                if rName then
+                local fn = GetCraftReagentInfo
+                if currentMode == "tradeskill" then fn = GetTradeSkillReagentInfo end
+                local valid, rName, rTex, rCount, pCount = pcall(fn, selectedIndex, i)
+                if valid and rName and rCount then
                     slot.icon:SetTexture(rTex or DEFAULT_ICON)
-                    slot.nameText:SetText(rName)
                     pCount = pCount or 0
-                    slot.countText:SetText("(" .. pCount .. "/" .. rCount .. ")")
+                    slot.need, slot.have = rCount, pCount
                     local enough = pCount >= rCount
-                    local r, g, b = 1.00, 1.00, 1.00               -- 足料白字
-                    if not enough then r, g, b = 0.66, 0.66, 0.66 end  -- 缺料灰色（对齐参考图，实测 ~168,168,168）
-                    slot.nameText:SetTextColor(r, g, b)
-                    slot.countText:SetTextColor(r, g, b)
+                    if not enough then blocked = true end
+                    slot.nameText:SetTextColor(1, .98, .92)
+                    slot.countText:SetTextColor(.91, .89, .84)
                     -- P1-D2 v4: 优先从 itemLink 颜色头解析 rarity（验证 OK：颜色头提取稳定）
                     -- fallback 链：itemLink 颜色头 → GetItemInfo(itemLink) → GetItemInfo(itemName)
                     if slot.border then
@@ -1505,7 +2402,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                             slot.border:SetTexCoord(12/64, 51/64, 12/64, 51/64)
                         end
                     end
-                    slot.reagentIndex = i
+                    slot.iconFrame.reagentIndex, slot.iconFrame.reagentName = i, rName
                     slot:ClearAllPoints()
                     -- retail 网格: 3 列 × 3 行 (适配 detailFrame 612 宽)，列距/行距均衡见 LAYOUT
                     local col = math.mod(i - 1, 3)
@@ -1515,6 +2412,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                         -LAYOUT.REAGENT_GRID_GAP_Y - row * LAYOUT.REAGENT_ROW_PITCH)
                     slot:Show()
                 else
+                    blocked = true
                     slot:Hide()
                 end
             else
@@ -1522,24 +2420,11 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
         end
 
-        -- TradeSkill 专属控件可见性
-        local isTrade = (currentMode == "tradeskill")
-        if isTrade then createAllBtn:Show() else createAllBtn:Hide() end
-        if isTrade then inputBoxBg:Show() else inputBoxBg:Hide() end
-        if isTrade then decrementBtn:Show() else decrementBtn:Hide() end
-        if isTrade then incrementBtn:Show() else incrementBtn:Hide() end
-        if isTrade then inputBox:SetText("1") end
-        -- "有材料"勾选框仅 TradeSkill 有用
-        if isTrade then matsCheckbox:Show() else matsCheckbox:Hide() end
-        -- 按钮文字：宠物训练用"学习"，其他 Craft(附魔) 和 TradeSkill 用"制作"
-        local isPetTraining = (activeProfName == "训练野兽" or activeProfName == "Pet Training" or activeProfName == "Beast Training")
-        if createBtn.label then
-            createBtn.label:SetText(isPetTraining and "学习" or "制作")
-        end
-        -- 宠物训练即刻学习无法取消，隐藏取消按钮
-        if isPetTraining then cancelBtn:Hide() else cancelBtn:Show() end
+        inputBox:RefreshRecipe(name, numAvail, blocked)
+        inputBox:UpdateTotals()
+        recipes:RefreshTrack()
         -- 训练点数文字（仅宠物训练显示在按钮左侧）
-        if isPetTraining and GetPetTrainingPoints then
+        if recipes:IsTraining() and GetPetTrainingPoints then
             local total, spent = GetPetTrainingPoints()
             if total and total > 0 then
                 trainingPointsText:SetText("训练点: " .. (total - (spent or 0)))
@@ -1549,6 +2434,105 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
         else
             trainingPointsText:Hide()
+        end
+        if recipes.hovered and not recipes.hovered.isRecipeRow then recipes:RefreshTip() end
+    end
+
+    function recipes:LeaveTip(widget)
+        if widget.materialHover then widget.materialHover:Hide() end
+        if self.hovered == widget then self.hovered = nil end
+        if GameTooltip:IsOwned(widget) then GameTooltip:Hide() end
+    end
+
+    function recipes:RefreshTip(entering)
+        local widget = self.hovered
+        if not widget then return end
+        local row = widget.isRecipeRow
+        local reagent = widget.reagentIndex
+        local index = row and widget.recipeIndex or selectedIndex
+        if not currentMode or not widget:IsShown()
+            or (row and not widget.recipeIndex)
+            or (not row and (not selectedIndex or not detailFrame:IsShown()))
+            or (not row and widget ~= detailIconBtn and widget ~= descHover and not reagent) then
+            self:LeaveTip(widget)
+            return
+        end
+        if not entering and not GameTooltip:IsOwned(widget) then return end
+        if widget.materialHover then widget.materialHover:Show() end
+        GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
+        if widget == descHover then
+            GameTooltip:SetText(detailName:GetText(), 1, 0.82, 0)
+            GameTooltip:AddLine(detailDesc:GetText(), 1, 1, 1, 1)
+        elseif widget.isHeader then
+            GameTooltip:SetText(widget.recipeName)
+        elseif currentMode == "tradeskill" then
+            if reagent then GameTooltip:SetTradeSkillItem(index, reagent)
+            else GameTooltip:SetTradeSkillItem(index) end
+        elseif reagent then
+            GameTooltip:SetCraftItem(index, reagent)
+        else
+            GameTooltip:SetCraftSpell(index)
+        end
+        if reagent then
+            GameTooltip:AddLine("Shift 点击查找制作此材料的配方，聊天框打开时插入链接。", 1, 0.82, 0, 1)
+        elseif row and widget.recipe and not widget.isHeader and currentMode == "tradeskill" then
+            local difficulty = self.difficultyText[widget.recipe.skillType]
+            if difficulty then GameTooltip:AddLine(difficulty, 1, 0.82, 0, 1) end
+        end
+        GameTooltip:Show()
+    end
+    recipes.difficultyText = {
+        optimal="橙色 · 提升技能的机会最高", medium="黄色 · 有机会提升技能",
+        easy="绿色 · 提升技能的机会较低", trivial="灰色 · 不再提升技能",
+    }
+
+    local function BindTip(widget)
+        widget:SetScript("OnEnter", function()
+            if recipes.hovered and recipes.hovered ~= this then recipes:LeaveTip(recipes.hovered) end
+            recipes.hovered = this
+            recipes:RefreshTip(true)
+        end)
+        local function leave() recipes:LeaveTip(this) end
+        widget:SetScript("OnLeave", leave)
+        widget:SetScript("OnHide", leave)
+    end
+
+    local function ItemShortcut()
+        local preview = IsControlKeyDown()
+        if not preview and not IsShiftKeyDown() then return end
+        local searchMaterial = not preview and not (ChatFrameEditBox and ChatFrameEditBox:IsVisible())
+        if not detailFrame:IsShown() or not recipes:ReadLive() then return end
+        local trade = currentMode == "tradeskill"
+        local reagent = this.reagentIndex
+        local ok, link
+        if this == detailIconBtn then
+            if searchMaterial then return end
+            local output = GetCraftItemLink
+            if trade then output = GetTradeSkillItemLink end
+            if not output then return end
+            ok, link = pcall(output, selectedIndex)
+        elseif reagent then
+            local info, item = GetCraftReagentInfo, GetCraftReagentItemLink
+            if trade then info, item = GetTradeSkillReagentInfo, GetTradeSkillReagentItemLink end
+            if not info then return end
+            local valid, name = pcall(info, selectedIndex, reagent)
+            if not valid or not name or name ~= this.reagentName then return end
+            if searchMaterial then
+                searchBox:SetText(name)
+                searchBox:ClearFocus()
+                return
+            end
+            if not item then return end
+            ok, link = pcall(item, selectedIndex, reagent)
+        end
+        if not ok or type(link) ~= "string" or link == "" then return end
+        if preview then
+            local _, _, id = string.find(link, "item:(%d+)")
+            if not id or not DressUpItemLink then return end
+            local _, _, _, _, _, _, _, equip = GetItemInfo(tonumber(id))
+            if equip and equip ~= "" and equip ~= "INVTYPE_NON_EQUIP" then DressUpItemLink(link) end
+        else
+            ChatFrameEditBox:Insert(link)
         end
     end
 
@@ -1576,134 +2560,126 @@ DFUI:NewMod("TradeSkill", 5, function()
                     UpdateRecipeList()
                 end
             else
+                if not this.recipe then return end
                 if arg1 == "RightButton" then
-                    -- 右键切换收藏
-                    ToggleFavorite(this.recipeName)
-                    UpdateRecipeList()
+                    local current = this.recipe
+                    ToggleFavorite(current)
+                    current.isFav = IsFavorite(current)
+                    RenderRecipeButtons()
+                    if recipes.target == current then UpdateDetail() end
                 else
+                    recipes.target, recipes.needsSelection = this.recipe, nil
                     selectedIndex = this.recipeIndex
+                    for _, row in ipairs(recipeButtons) do
+                        SetButtonSelected(row, row == this)
+                    end
                     UpdateDetail()
-                    UpdateRecipeList()
                 end
             end
         end)
-        btn:SetScript("OnEnter", function()
-            if not this.isHeader and this.recipeIndex then
-                GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-                if currentMode == "tradeskill" then
-                    GameTooltip:SetTradeSkillItem(this.recipeIndex)
-                elseif currentMode == "craft" then
-                    GameTooltip:SetCraftSpell(this.recipeIndex)
-                end
-                GameTooltip:Show()
-            end
-        end)
-        btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        recipes:GuardPress(btn, true)
+        btn.isRecipeRow = true
+        BindTip(btn)
     end
 
-    -- 材料格 tooltip (this = iconFrame, :GetParent() = slot)
     for _, slot in ipairs(reagentSlots) do
-        slot.iconFrame:SetScript("OnEnter", function()
-            local s = this:GetParent()
-            if s.reagentIndex and selectedIndex then
-                GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-                if currentMode == "tradeskill" then
-                    GameTooltip:SetTradeSkillItem(selectedIndex, s.reagentIndex)
-                elseif currentMode == "craft" then
-                    GameTooltip:SetCraftItem(selectedIndex, s.reagentIndex)
-                end
-                GameTooltip:Show()
-            end
-        end)
-        slot.iconFrame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        BindTip(slot.iconFrame)
+        slot.iconFrame:SetScript("OnClick", ItemShortcut)
     end
+    BindTip(descHover)
+    BindTip(detailIconBtn)
+    detailIconBtn:SetScript("OnClick", ItemShortcut)
 
-    -- 详情图标 tooltip
-    detailIconBtn:SetScript("OnEnter", function()
-        if selectedIndex then
-            GameTooltip:SetOwner(detailIconBtn, "ANCHOR_RIGHT")
-            if currentMode == "tradeskill" then
-                GameTooltip:SetTradeSkillItem(selectedIndex)
-            elseif currentMode == "craft" then
-                GameTooltip:SetCraftSpell(selectedIndex)
-            end
-            GameTooltip:Show()
-        end
-    end)
-    detailIconBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-    -- 折叠全部
-    collapseAllBtn:SetScript("OnClick", function()
-        if currentMode == "tradeskill" then
-            -- 判断当前状态
-            local anyCollapsed = false
-            local num = GetNumTradeSkills() or 0
-            for i = 1, num do
-                local _, st, _, ie = GetTradeSkillInfo(i)
-                if st == "header" and not ie then anyCollapsed = true; break end
-            end
-            if anyCollapsed then
-                ExpandTradeSkillSubClass(0)
-            else
-                CollapseTradeSkillSubClass(0)
-            end
-            UpdateRecipeList()
-        elseif currentMode == "craft" then
-            local anyCollapsed = false
-            local num = GetNumCrafts() or 0
-            for i = 1, num do
-                local _, _, st, _, ie = GetCraftInfo(i)
-                if st == "header" and not ie then anyCollapsed = true; break end
-            end
-            if anyCollapsed then
-                ExpandCraftSkillLine(0)
-            else
-                CollapseCraftSkillLine(0)
-            end
-            UpdateRecipeList()
-        end
-    end)
+    -- 按按钮显示的动作展开或折叠，避免列表更新时反向执行。
+    collapseAllBtn:SetScript("OnClick", function() recipes:ChangeCategories(false) end)
 
     -- 操作按钮
-    createBtn:SetScript("OnClick", function()
-        if not selectedIndex then return end
+    local function makeTrade(all)
+        if not selectedIndex or (recipes.switchUntil and GetTime() < recipes.switchUntil) then return end
+        -- 消费已收到的更新后再提交，避免旧快照把刚出现的同名同级条目当成唯一目标。
+        if panel and panel.pendingUpdate then
+            local target = recipes.target
+            recipes:FlushUpdate()
+            local live = recipes.target
+            if not live or not target or live.key ~= target.key or live.index ~= target.index
+                or live.ambiguous or (all and createAllBtn or createBtn).dfDisabled then return end
+        end
+        local name, kind, available, cooldown = recipes:ReadLive()
+        if not name or kind == "used" or (cooldown and cooldown > 0) then
+            UpdateRecipeList()
+            return
+        end
+        -- 离开熔炉后，按钮可能还没收到刷新，提交前再检查一次。
+        local _, missing, station = recipes:ReadRequirements()
+        if missing then UpdateDetail(); return end
         if currentMode == "tradeskill" then
-            local count = tonumber(inputBox:GetText()) or 1
+            if name ~= inputBox.recipe or not available or available <= 0 then
+                UpdateRecipeList()
+                return
+            end
+            inputBox.available = available
+            local count = all and available or inputBox:ClampCount()
+            if not recipes:HasMaterials(selectedIndex, count) then UpdateRecipeList(); return end
+            recipes:BeginAttempt(station, count)
             DoTradeSkill(selectedIndex, count)
         elseif currentMode == "craft" then
+            if not recipes:HasMaterials(selectedIndex, 1) then UpdateRecipeList(); return end
+            recipes:BeginAttempt(station)
             DoCraft(selectedIndex)
         end
+    end
+    createBtn:SetScript("OnClick", function() makeTrade(false) end)
+    cancelBtn:SetScript("OnClick", function()
+        SpellStopCasting()
+        recipes.attempt = nil
+        if recipes.progress then recipes.progress:Hide() end
+        if UpdateDetail then UpdateDetail() end
     end)
-    cancelBtn:SetScript("OnClick", function() SpellStopCasting() end)
     createAllBtn:SetScript("OnClick", function()
         if not selectedIndex or currentMode ~= "tradeskill" then return end
-        local _, _, numAvail = GetTradeSkillInfo(selectedIndex)
-        if numAvail and numAvail > 0 then
-            DoTradeSkill(selectedIndex, numAvail)
-        end
+        makeTrade(true)
     end)
+    recipes:GuardPress(createBtn)
+    recipes:GuardPress(createAllBtn)
     decrementBtn:SetScript("OnClick", function()
         local v = tonumber(inputBox:GetText()) or 1
-        if v > 1 then inputBox:SetText(tostring(v - 1)) end
+        inputBox:ClampCount(v - 1)
     end)
     incrementBtn:SetScript("OnClick", function()
         local v = tonumber(inputBox:GetText()) or 1
-        inputBox:SetText(tostring(v + 1))
+        inputBox:ClampCount(v + 1)
     end)
 
     -- 搜索框
     searchBox:SetScript("OnTextChanged", function()
+        scrollOffset = 0
         local t = searchBox:GetText() or ""
         if t == "" then searchPlaceholder:Show() else searchPlaceholder:Hide() end
-        UpdateRecipeList()
+        if t == "" then searchBox.clearButton:Hide() else searchBox.clearButton:Show() end
+        if not currentMode or recipes.opening then return end
+        recipes.filterChanged = true
+        UpdateRecipeList(true)
     end)
-    searchBox:SetScript("OnEscapePressed", function() searchBox:ClearFocus() end)
+    local function ClearRecipeSearch()
+        searchBox:SetText("")
+        searchBox:ClearFocus()
+    end
+    searchBox:SetScript("OnEscapePressed", ClearRecipeSearch)
+    searchBox.clearButton:SetScript("OnClick", ClearRecipeSearch)
+    searchBox:SetScript("OnEnter", function()
+        DFUI.tools.ShowPanelTip(this, "ANCHOR_RIGHT", "搜索配方或等级",
+            "按材料搜索可输入“材料：秘银矿石”或“mat:Mithril”。")
+    end)
+    searchBox:SetScript("OnLeave", DFUI.tools.LeavePanelTip)
+    searchBox:SetScript("OnHide", DFUI.tools.LeavePanelTip)
 
     -- 有材料过滤
     matsCheckbox:SetScript("OnClick", function()
+        scrollOffset = 0
         filterHasMats = not filterHasMats
         matsCheckbox:SetChecked(filterHasMats)
-        UpdateRecipeList()
+        recipes.filterChanged = true
+        UpdateRecipeList(true)
     end)
 
     -- 滚轮 (上限由 UpdateRecipeList 内部 clamp，此处只管方向)
@@ -1723,7 +2699,6 @@ DFUI:NewMod("TradeSkill", 5, function()
     local tabPool = {}
     local tabPoolSize = 0
     local knownProfessions = {}
-    local pendingTab        -- 用户点击意图打开的 tab（OpenProfession 用它高亮，不依赖 GetCraftName）
     local activeTab         -- 当前已激活的 tab 引用（防重复点击 → 避免对已开专业再施法 = toggle 关闭面板）
 
     local function ReleaseAllTabs()
@@ -1734,7 +2709,6 @@ DFUI:NewMod("TradeSkill", 5, function()
         panel.Tabs = {}
         panel.selectedTab = nil
         tabPoolSize = 0
-        pendingTab = nil
         activeTab = nil
     end
 
@@ -1762,6 +2736,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         local tab = tabPool[tabPoolSize]
         if tab then
             -- SetLabel 会连带重算 tab 宽度与六个边缘纹理宽度；裸 SetText 会留着上一个标签的宽度
+            tab:Enable()
             if tab.SetLabel then tab:SetLabel(text) else tab.Text:SetText(text) end
             tab:ClearAllPoints()
             local n = table.getn(panel.Tabs)
@@ -1782,7 +2757,6 @@ DFUI:NewMod("TradeSkill", 5, function()
         tab.dfOnClick = onClick
         tab:SetScript("OnClick", function()
             PlaySound("igCharacterInfoTab")
-            SelectTabExclusive(this)
             if this.dfOnClick then this.dfOnClick(this) end
         end)
         tab:SetSelected(false)
@@ -1802,34 +2776,38 @@ DFUI:NewMod("TradeSkill", 5, function()
         ["Smelting"] = true, ["熔炼"] = true,
         ["Tailoring"] = true, ["裁缝"] = true,
         ["Beast Training"] = true, ["宠物训练"] = true,
-        ["野兽训练"] = true, ["宠物技能"] = true, ["训练野兽"] = true,
+        ["野兽训练"] = true, ["宠物技能"] = true, ["训练野兽"] = true, ["Pet Training"] = true,
         ["Survival"] = true, ["生存"] = true,
         ["Jewelcrafting"] = true, ["珠宝加工"] = true, ["珠宝"] = true,
     }
 
-    -- 扫描法术书综合 tab（第1页），匹配已知专业名
+    -- Custom profession spells may live outside the General tab.
     local function ScanSpellbookForProfessions()
         knownProfessions = {}
-        local _, _, tabOffset, tabNumSpells = GetSpellTabInfo(1)
-        if not tabOffset or not tabNumSpells then return end
-        for i = 1, tabNumSpells do
-            local si = tabOffset + i
-            local spellName = GetSpellName(si, BOOKTYPE_SPELL)
-            if spellName and PROFESSION_SPELLS[spellName] then
-                table.insert(knownProfessions, {
-                    name = spellName,
-                    spellIndex = si,
-                    texture = GetSpellTexture(si, BOOKTYPE_SPELL),
-                })
+        local seen = {}
+        for tab = 1, (GetNumSpellTabs() or 0) do
+            local _, _, offset, count = GetSpellTabInfo(tab)
+            if offset and count then
+                for si = offset + 1, offset + count do
+                    local name = GetSpellName(si, BOOKTYPE_SPELL)
+                    if name and PROFESSION_SPELLS[name] and not seen[name] then
+                        seen[name] = true
+                        table.insert(knownProfessions, {
+                            name = name, spellIndex = si, texture = GetSpellTexture(si, BOOKTYPE_SPELL),
+                        })
+                    end
+                end
             end
         end
     end
 
+    local RefreshProfessionTabs
     local function CreateProfessionTabs()
         ReleaseAllTabs()
         local currentName
         if currentMode == "tradeskill" then currentName = GetTradeSkillLine()
         elseif currentMode == "craft" then currentName = GetCraftName and GetCraftName() or nil end
+        currentName = PROF_API_TO_SPELL[currentName] or currentName
 
         local matched
         for i, prof in ipairs(knownProfessions) do
@@ -1839,20 +2817,23 @@ DFUI:NewMod("TradeSkill", 5, function()
             -- self = AcquireTab 传进来的 this（被点的那个 tab）。绝不引用外层循环的 tab 局部变量：
             -- Lua 5.0 闭包捕获循环体 local 不可靠（§1.10），串了会所有 tab 点出同一个专业
             tab = AcquireTab(displayName, function(self)
-                -- 防重复：点已激活的 tab 不再施法（对已开专业再施法 = toggle 关闭面板）
-                -- 用 tab 引用判断，不靠 GetCraftName 字符串（生存等自定义专业 API 名会乱报成"烹饪"）
-                if activeTab == self then return end
-                activeTab = self   -- 立即标记（不等 CRAFT_SHOW 回调），防快速双击在事件回调前再次施法→关闭
-                pendingTab = self
-                -- 读 self.spellIndex 字段而非建 tab 时的值：学新法术会让法术书索引整体位移，
-                -- RefreshProfessionTabs 会就地刷新该字段，避免点 tab 施错法术
-                if self.spellIndex then CastSpell(self.spellIndex, BOOKTYPE_SPELL) end
+                -- 只在 SHOW 到达后提交高亮。短时间去重，施法失败也允许重试。
+                if activeTab == self or (recipes.switchUntil and GetTime() < recipes.switchUntil) then return end
+                local index = self.spellIndex
+                if not index or GetSpellName(index, BOOKTYPE_SPELL) ~= self.profName then
+                    RefreshProfessionTabs()
+                    return
+                end
+                if recipes.jump then
+                    local box = recipes.jump.box
+                    recipes.jump = nil
+                    box:Notice(nil)
+                end
+                recipes.switchUntil = GetTime() + 0.5
+                CastSpell(index, BOOKTYPE_SPELL)
             end, nil, (i == 1 and 2 or 4))
-            -- 携带法术书里的真实法术名（tab 池复用，必须每次重设）：
-            -- OpenProfession 用它定专业身份，不依赖会乱报的 GetCraftName()
             tab.profName = captured.name
             tab.spellIndex = captured.spellIndex
-            -- 首建时按当前专业名高亮（外部施法打开的回退；点 tab 打开由 OpenProfession 用 pendingTab 处理）
             if currentName and prof.name == currentName then
                 matched = tab
                 activeTab = tab
@@ -1870,9 +2851,8 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
 
     -- 重扫法术书。专业集合没变 → 只同步位移的 spellIndex（不重建，保住 tab 引用）；
-    -- 变了（学会新专业/遗忘）→ 重建 tab，并按"名字"还原 pending/active/选中
-    -- （ReleaseAllTabs 会把这三个引用清 nil，必须先存名字再找回）
-    local function RefreshProfessionTabs()
+    -- 学会或遗忘专业后重建，按名字恢复选中状态。
+    RefreshProfessionTabs = function()
         local oldKey = ProfListKey()
         local prev = knownProfessions
         ScanSpellbookForProfessions()   -- 内部整表重建，prev 仍持有旧表
@@ -1892,11 +2872,9 @@ DFUI:NewMod("TradeSkill", 5, function()
             return
         end
 
-        local pendName   = pendingTab        and pendingTab.profName
         local activeName = activeTab         and activeTab.profName
         local selName    = panel.selectedTab and panel.selectedTab.profName
         CreateProfessionTabs()   -- 内含 ReleaseAllTabs
-        pendingTab = FindTabByProfName(pendName)
         activeTab  = FindTabByProfName(activeName) or activeTab
         local sel = FindTabByProfName(selName)
         if sel then SelectTabExclusive(sel) end
@@ -1906,11 +2884,139 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- 11. 面板打开/关闭
     -- ============================================================
 
+    local function SyncProfession(mode)
+        -- 记录当前专业名（转换为 Tab 上显示的法术名）
+        local apiName
+        if mode == "tradeskill" then apiName = GetTradeSkillLine()
+        elseif mode == "craft" then apiName = GetCraftName and GetCraftName() or nil end
+        -- 优先相信本次 SHOW 对应的 API，生存的 Craft 名可能误报烹饪或 nil。
+        if apiName == "" then apiName = nil end
+        recipes.apiName = apiName
+        local profName = PROF_API_TO_SPELL[apiName] or apiName
+        if mode == "craft" and not CRAFT_CAPABLE[profName] then
+            -- 外部施法打开 + API 名不在 craft 信任表 = 误报，回退到法术书里已知的生存
+            for _, prof in ipairs(knownProfessions) do
+                if prof.name == "生存" or prof.name == "Survival" then
+                    profName = prof.name
+                    break
+                end
+            end
+        end
+        activeProfName = profName
+
+        -- 切换右侧专业背景画（按需加载：只在 Open 时切一次，OnHide 释放）
+        -- SetTexCoord 重设保险 (1.12 SetTexture 通常不重置 TexCoord, 但保险起见)
+        local bgKey = PROF_BG_KEY[activeProfName] or PROF_BG_KEY[apiName] or "default"
+        detailBg:SetTexture(PROF_TEX .. "bg_" .. bgKey .. ".tga")
+        -- 全部取自 recipe-background 系列(1024² BLP 半缩成 512² TGA)，内容区 676×549→339×275
+        detailBg:SetTexCoord(0, 339/512, 0, 275/512)
+        detailBg:SetVertexColor(1, 1, 1, 1)
+
+        local activeDisplay = activeProfName and (PROF_DISPLAY_NAME[activeProfName] or activeProfName)
+        activeTab = FindTabByProfName(activeProfName)
+        if not activeTab then
+            for _, tab in ipairs(panel.Tabs) do
+                if tab.Text and tab.Text:GetText() == activeDisplay then activeTab = tab; break end
+            end
+        end
+        SelectTabExclusive(activeTab)
+    end
+
+    -- A pin has no live index. Only a matching SHOW can complete a switch.
+    function recipes:FinishJump(opened)
+        local jump = self.jump
+        if not jump then return end
+        local entry, box = jump.entry, jump.box
+        if opened then jump.opened = true end
+        if not jump.opened then return end
+        if GetTime() > jump.deadline or entry.mode ~= currentMode
+            or (activeProfName and entry.profession ~= activeProfName) then
+            self.jump = nil
+            box:Notice("专业未匹配，请重新点击配方")
+            return
+        end
+        if not activeProfName or not self.rows or not self.rows[1] then return end
+        self.jump = nil
+        for _, item in ipairs(self.rows) do
+            if item.key == entry.key and not item.ambiguous then
+                local previous, index = self.target, selectedIndex
+                self.target, selectedIndex = item, item.index
+                if not self:ReadLive() then
+                    self.target, selectedIndex = previous, index
+                    break
+                end
+                self.opening = true
+                searchBox:SetText("")
+                self.opening, self.needsSelection, self.filterChanged = nil, nil, nil
+                filterHasMats = false
+                matsCheckbox:SetChecked(false)
+                RebuildRecipeData(true)
+                for i, row in ipairs(recipeCache) do
+                    if row == item then scrollOffset = i-1; break end
+                end
+                RenderRecipeButtons()
+                self:UpdateCategories()
+                UpdateDetail()
+                box:Notice(nil)
+                return
+            end
+        end
+        box:Notice("无法唯一定位，请展开分类或检查配方")
+    end
+
+    function recipes:LocateTracked(entry, box)
+        if self.switchUntil and GetTime() < self.switchUntil then return end
+        self.jump = nil
+        if panel:IsShown() and currentMode == entry.mode and activeProfName == entry.profession then
+            self.jump = {entry=entry, box=box, deadline=GetTime()+3, opened=true}
+            box:Notice("正在定位配方…")
+            self.bagsOnly = nil
+            self:FlushUpdate()
+            return
+        end
+        RefreshProfessionTabs()
+        for _, prof in ipairs(knownProfessions) do
+            if prof.name == entry.profession and GetSpellName(prof.spellIndex, BOOKTYPE_SPELL) == prof.name then
+                self.jump = {entry=entry, box=box, deadline=GetTime()+3}
+                box:Notice("正在打开专业…")
+                self.switchUntil = GetTime()+0.5
+                CastSpell(prof.spellIndex, BOOKTYPE_SPELL)
+                return
+            end
+        end
+        box:Notice("技能书中找不到该专业")
+    end
+
+    function recipes:FlushUpdate()
+        panel.lastUpdate, panel.pendingUpdate = GetTime(), false
+        local inventory = self.bagsOnly
+        self.bagsOnly = nil
+        if not panel:IsShown() or not currentMode then return end
+        -- 只补全未就绪的身份。已经确认的专业必须等下次 SHOW 才切换。
+        if not activeProfName then SyncProfession(currentMode) end
+        if inventory and self:RefreshCounts() then
+            UpdateRecipeList("inventory")
+        else
+            UpdateRankBar()
+            UpdateRecipeList()
+        end
+        self:FinishJump()
+    end
+
     local function OpenProfession(mode)
+        recipes.layoutKey = nil
+        recipes.generation = recipes.generation + 1
+        recipes.bagsOnly = nil
+        recipes.attempt = nil
         currentMode = mode
         selectedIndex = nil
         scrollOffset = 0
+        panel.pendingUpdate, panel.lastUpdate = nil, nil
+        recipes.rows, recipes.target, recipes.needsSelection = nil, nil, nil
+        recipes.filterChanged, recipes.nextCooldown, recipes.switchUntil = nil, nil, nil
+        recipes.opening = true
         searchBox:SetText("")
+        recipes.opening = nil
         filterHasMats = false
         matsCheckbox:SetChecked(false)
 
@@ -1921,73 +3027,15 @@ DFUI:NewMod("TradeSkill", 5, function()
         -- 每次打开都重扫：新学的专业（如生存）当场出 tab，不必 /reload
         RefreshProfessionTabs()
 
-        -- 记录当前专业名（转换为 Tab 上显示的法术名）
-        local apiName
-        if mode == "tradeskill" then apiName = GetTradeSkillLine()
-        elseif mode == "craft" then apiName = GetCraftName and GetCraftName() or nil end
-        -- 专业身份三级优先：点击的 tab 法术名 > craft 误报兜底 > API 名
-        -- （生存走 Craft API 且 GetCraftName() 乱报"烹饪"/nil，不能拿它当 key）
-        local profName = pendingTab and pendingTab.profName
-        if not profName and mode == "craft" and not CRAFT_CAPABLE[apiName] then
-            -- 外部施法打开 + API 名不在 craft 信任表 = 误报，回退到法术书里已知的生存
-            for _, prof in ipairs(knownProfessions) do
-                if prof.name == "生存" or prof.name == "Survival" then
-                    profName = prof.name
-                    break
-                end
-            end
-        end
-        activeProfName = profName or PROF_API_TO_SPELL[apiName] or apiName
-
-        -- 切换右侧专业背景画（按需加载：只在 Open 时切一次，OnHide 释放）
-        -- SetTexCoord 重设保险 (1.12 SetTexture 通常不重置 TexCoord, 但保险起见)
-        local bgKey = PROF_BG_KEY[activeProfName] or PROF_BG_KEY[apiName] or "default"
-        detailBg:SetTexture(PROF_TEX .. "bg_" .. bgKey .. ".tga")
-        -- 全部取自 recipe-background 系列(1024² BLP 半缩成 512² TGA)，内容区 676×549→339×275
-        detailBg:SetTexCoord(0, 339/512, 0, 275/512)
-        detailBg:SetVertexColor(1, 1, 1, 1)
-
-        -- 左上角图标保持玩家职业图标（不随专业切换）
-
+        SyncProfession(mode)
+        recipes.progress:Hide()
         UpdateRankBar()
-        -- 高亮：优先用"用户点击的 tab"(pendingTab)——不依赖 GetCraftName 字符串，
-        -- 对生存等 API 名乱报的自定义专业也能正确高亮 + 标记激活（防重复点击关闭）
-        -- 一律走 SelectTabExclusive 全量互斥，杜绝孤儿高亮
-        if pendingTab then
-            SelectTabExclusive(pendingTab)
-            activeTab = pendingTab
-            pendingTab = nil
-        else
-            -- 外部施法/首次打开：回退按当前专业名匹配
-            local activeDisplay = activeProfName and (PROF_DISPLAY_NAME[activeProfName] or activeProfName)
-            local matched
-            for _, tab in ipairs(panel.Tabs) do
-                if tab.Text and activeDisplay and tab.Text:GetText() == activeDisplay then
-                    matched = tab
-                    break
-                end
-            end
-            SelectTabExclusive(matched)
-            if matched then activeTab = matched end
+        if recipes.jump and recipes.jump.entry.mode == mode
+            and recipes.jump.deadline >= GetTime() and (not activeProfName or activeProfName == recipes.jump.entry.profession) then
+            recipes.needsSelection = true
         end
-
-        -- 自动选中第一个非 header
-        local numItems = 0
-        if mode == "tradeskill" then numItems = GetNumTradeSkills() or 0
-        elseif mode == "craft" then numItems = GetNumCrafts() or 0 end
-        for i = 1, numItems do
-            local name, skillType
-            if mode == "tradeskill" then name, skillType = GetTradeSkillInfo(i)
-            elseif mode == "craft" then
-                local n, _, st = GetCraftInfo(i)
-                name, skillType = n, st
-            end
-            if name and skillType ~= "header" then selectedIndex = i; break end
-        end
-
-        if mode == "tradeskill" then collapseAllBtn:Show() else collapseAllBtn:Hide() end
-        UpdateDetail()
         UpdateRecipeList()
+        recipes:FinishJump(true)
         panel:Show()
     end
 
@@ -1995,13 +3043,20 @@ DFUI:NewMod("TradeSkill", 5, function()
     panel:SetScript("OnHide", function()
         if isClosing then return end
         isClosing = true
+        if recipes.hovered then recipes:LeaveTip(recipes.hovered) end
+        recipes.progress:Hide()
         PlaySound("igSpellBookClose")
         if currentMode == "tradeskill" then CloseTradeSkill()
         elseif currentMode == "craft" then CloseCraft() end
         currentMode = nil
         activeProfName = nil
+        inputBox.recipe, inputBox.profession = nil, nil
+        recipes.rows, recipes.target, recipes.apiName, recipes.attempt = nil, nil, nil, nil
+        recipes.nextCooldown, recipes.switchUntil = nil, nil
+        recipes.nextRequirement, recipes.requirement = nil, nil
+        panel.pendingUpdate, panel.lastUpdate = nil, nil
+        recipeCache = {}
         activeTab = nil
-        pendingTab = nil
         -- P0-#2 完整复位 UI 状态：避免重开继承前次过滤/选中/滚动位置
         selectedIndex = nil
         scrollOffset = 0
@@ -2024,12 +3079,23 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     -- P0-#3 OnUpdate 兜底：flush 节流期间累积的 pendingUpdate（避免最后一次 update 丢失）
     panel:SetScript("OnUpdate", function()
+        if recipes.switchUntil and GetTime() >= recipes.switchUntil then
+            recipes.switchUntil = nil
+        end
+        if recipes.nextCooldown and GetTime() >= recipes.nextCooldown and not panel.pendingUpdate then
+            UpdateDetail()
+        end
+        -- 移动不一定触发专业事件。仅检查当前有要求的配方，状态不变时不重绘。
+        if recipes.nextRequirement and GetTime() >= recipes.nextRequirement and not panel.pendingUpdate then
+            recipes.nextRequirement = GetTime() + 0.4
+            local a = recipes.attempt
+            -- 无定位时不能等坐标变化来解除拒绝，过了本次提交窗口即可重试。
+            if a and not a.x and GetTime() > a.deadline then recipes.attempt = nil end
+            local text, missing = recipes:ReadRequirements()
+            if text ~= recipes.requirement or missing ~= recipes.missing then UpdateDetail() end
+        end
         if panel.pendingUpdate and panel.lastUpdate and (GetTime() - panel.lastUpdate) >= 0.1 then
-            panel.lastUpdate = GetTime()
-            panel.pendingUpdate = false
-            if panel:IsShown() then
-                UpdateRankBar(); UpdateRecipeList(); UpdateDetail()
-            end
+            recipes:FlushUpdate()
         end
         -- Layer C: 分帧为图标建持久常驻纹理 (每帧最多 6 张)，各保留一个引用防逐出 → 上滚回看也命中常驻
         if table.getn(warmQueue) > 0 then
@@ -2056,6 +3122,15 @@ DFUI:NewMod("TradeSkill", 5, function()
     panel:RegisterEvent("TRADE_SKILL_SHOW")
     panel:RegisterEvent("TRADE_SKILL_CLOSE")
     panel:RegisterEvent("TRADE_SKILL_UPDATE")
+    panel:RegisterEvent("BAG_UPDATE")
+    panel:RegisterEvent("UPDATE_TRADESKILL_RECAST")
+    panel:RegisterEvent("UI_ERROR_MESSAGE")
+    panel:RegisterEvent("SPELLCAST_START")
+    panel:RegisterEvent("SPELLCAST_STOP")
+    panel:RegisterEvent("SPELLCAST_FAILED")
+    panel:RegisterEvent("SPELLCAST_INTERRUPTED")
+    panel:RegisterEvent("UNIT_PET")
+    panel:RegisterEvent("UNIT_LEVEL")
     panel:RegisterEvent("CRAFT_SHOW")
     panel:RegisterEvent("CRAFT_CLOSE")
     panel:RegisterEvent("CRAFT_UPDATE")
@@ -2085,17 +3160,37 @@ DFUI:NewMod("TradeSkill", 5, function()
             local validMode = (event == "TRADE_SKILL_UPDATE" and currentMode == "tradeskill")
                            or (event == "CRAFT_UPDATE"       and currentMode == "craft")
             if validMode and panel:IsShown() then
+                -- 专业刷新不代表玩家已经移动，保留当前位置的场地拒绝。
+                recipes.bagsOnly = nil
                 local now = GetTime()
                 if panel.lastUpdate and (now - panel.lastUpdate) < 0.1 then
                     panel.pendingUpdate = true
                 else
-                    panel.lastUpdate = now
-                    panel.pendingUpdate = false
-                    UpdateRankBar(); UpdateRecipeList(); UpdateDetail()
+                    recipes:FlushUpdate()
                 end
             end
-        elseif event == "UNIT_PET_TRAINING_POINTS" then
-            if currentMode == "craft" and panel:IsShown() then UpdateDetail() end
+        elseif event == "UI_ERROR_MESSAGE" or event == "SPELLCAST_START" or event == "SPELLCAST_STOP"
+            or event == "SPELLCAST_FAILED" or event == "SPELLCAST_INTERRUPTED" then
+            if recipes.attempt and panel:IsShown() then recipes:StationEvent(event, arg1) end
+        elseif event == "UPDATE_TRADESKILL_RECAST" and currentMode == "tradeskill" and GetTradeskillRepeatCount then
+            local remaining = GetTradeskillRepeatCount()
+            if remaining and remaining > 0 then
+                recipes.progress:SetText("剩余 " .. remaining .. " 次")
+                recipes.progress:Show()
+            else
+                recipes.progress:Hide()
+                if recipes.attempt and recipes.attempt.state == "pending" then recipes.attempt = nil end
+            end
+        elseif event == "BAG_UPDATE" then
+            if currentMode and panel:IsShown() then
+                if not panel.pendingUpdate then panel.lastUpdate, recipes.bagsOnly = GetTime(), true end
+                panel.pendingUpdate = true
+            end
+        elseif event == "UNIT_PET_TRAINING_POINTS" or (event == "UNIT_PET" and arg1 == "player")
+            or (event == "UNIT_LEVEL" and arg1 == "pet") then
+            if recipes:IsTraining() and panel:IsShown() then
+                UpdateDetail()
+            end
         elseif event == "LEARNED_SPELL_IN_TAB" then
             if panel:IsShown() then RefreshProfessionTabs() end
         elseif event == "ADDON_LOADED" then

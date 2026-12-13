@@ -1,10 +1,10 @@
-# Dragonflight-Fix 拾取模块设计方案
+# Dragonflight 拾取模块设计方案
 
 ## 1. 背景与目标
 
-Dragonflight-Fix 是一个全面的现代化 UI 美化插件，目前覆盖了动作条、施法条、背包、单位框体、天赋、聊天等模块，但**缺少拾取(Loot)功能**。玩家拾取时仍使用原版 Blizzard 拾取窗口，与整体 Dragonflight 风格不统一。
+Dragonflight 是一个全面的现代化 UI 美化插件，目前覆盖了动作条、施法条、背包、单位框体、天赋、聊天等模块，但**缺少拾取(Loot)功能**。玩家拾取时仍使用原版 Blizzard 拾取窗口，与整体 Dragonflight 风格不统一。
 
-**目标**：为 Dragonflight-Fix 添加拾取模块，替换默认拾取窗口，提供现代化视觉体验和实用增强功能。
+**目标**：为 Dragonflight 添加拾取模块，替换默认拾取窗口，提供现代化视觉体验和实用增强功能。
 
 ---
 
@@ -22,7 +22,7 @@ Dragonflight-Fix 是一个全面的现代化 UI 美化插件，目前覆盖了�
 - 高度可定制的颜色/缩放/布局（25+ 配置项）
 
 **不采纳的部分**：
-- Ace2 框架依赖 — Dragonflight-Fix 不使用 Ace2
+- Ace2 框架依赖 — Dragonflight 不使用 Ace2
 - Tooltip 扫描获取物品信息的陈旧方式
 - 过多的配置项增加维护复杂度
 
@@ -87,7 +87,7 @@ Dragonflight-Fix 是一个全面的现代化 UI 美化插件，目前覆盖了�
 ### 3.4 零依赖
 - 不引入 Ace2 或任何外部库
 - 仅使用 WoW API + DFUI 内部工具
-- 保持与现有 Dragonflight-Fix 模块相同的依赖层级
+- 保持与现有 Dragonflight 模块相同的依赖层级
 
 ---
 
@@ -100,7 +100,7 @@ modules/
     └── roll.lua          -- 投骰框体（替换默认 GroupLootFrame）
 ```
 
-在 `Dragonflight-Fix.toc` 中添加：
+在 `Dragonflight.toc` 中添加：
 ```
 modules\loot\loot.lua
 modules\loot\roll.lua
@@ -112,7 +112,7 @@ modules\loot\roll.lua
 
 ### 5.1 现有机制
 
-Dragonflight-Fix 通过 `modules/frames/frames.lua` 实现统一的框体移动系统：
+Dragonflight 通过 `modules/frames/frames.lua` 实现统一的框体移动系统：
 
 1. **触发方式**：同时按住 `Ctrl + Alt + Shift` 三个修饰键
 2. **视觉反馈**：显示金色 overlay 覆盖层 (`{1, 0.82, 0, 0.5}`) + 全屏网格线

@@ -3,7 +3,7 @@ DFUI:NewDefaults("Micro", {
     microDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", nil, nil},
     microColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改微型菜单颜色", nil, nil},
     switchColor = {true, "checkbox", nil, nil, "微型菜单基础", 3, "在灰色和彩色微型菜单之间切换", nil, nil},
-    microScale = {0.85, "slider", {0.5, 1.5, 0.1}, nil, "微型菜单基础", 4, "调整微型菜单的缩放", nil, nil},
+    microScale = {0.85, "slider", {0.5, 1.5, 0.05}, nil, "微型菜单基础", 4, "调整微型菜单的缩放", nil, nil},
     microAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "微型菜单基础", 5, "调整微型菜单的透明度", nil, nil},
     microSpacing = {3, "slider", {0, 15, 1}, nil, "微型菜单基础", 6, "调整微型菜单按钮间距", nil, nil},
     smallFPS = {false, "checkbox", nil, nil, "功能调整", 7, "显示更小的帧率/延迟监控 (CTRL+R)", nil, nil},
@@ -12,8 +12,8 @@ DFUI:NewDefaults("Micro", {
 DFUI:NewMod("Micro", 1, function()
     -- setup
     local Setup = {
-        texpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\micromenu\\",
-        fontpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\",
+        texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\micromenu\\",
+        fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
 
         buttons = {},
         microMenuContainer = nil,
@@ -76,9 +76,9 @@ DFUI:NewMod("Micro", 1, function()
         self.pvpButton:Show()
         self.pvpButton:Enable()
         self.pvpButton:SetScript("OnClick", function()
-            if BattlefieldFrame:IsVisible() then
+            if BattlefieldFrame and BattlefieldFrame:IsVisible() then
                 ToggleGameMenu()
-            else
+            elseif ShowTWBGQueueMenu then
                 ShowTWBGQueueMenu()
             end
         end)
@@ -101,7 +101,7 @@ DFUI:NewMod("Micro", 1, function()
         self.lftButton:SetHitRectInsets(0, 0, 0, 0)
         self.lftButton:Show()
         self.lftButton:Enable()
-        self.lftButton:SetScript("OnClick", LFT_Toggle)
+        self.lftButton:SetScript("OnClick", function() if LFT_Toggle then LFT_Toggle() end end)
         self.lftButton:SetScript("OnEnter", function()
             GameTooltip:SetOwner(self.lftButton, "ANCHOR_RIGHT")
             GameTooltip:SetText("Looking For Team", 1, 1, 1)
@@ -122,6 +122,7 @@ DFUI:NewMod("Micro", 1, function()
         self.ebcButton:Show()
         self.ebcButton:Enable()
         self.ebcButton:SetScript("OnClick", function()
+            if not EBCMinimapDropdown or not ShowEBCMinimapDropdown then return end
             EBCMinimapDropdown:ClearAllPoints()
             EBCMinimapDropdown:SetPoint("CENTER", self.ebcButton, 0, 65)
             ShowEBCMinimapDropdown()
@@ -431,13 +432,24 @@ DFUI:NewMod("Micro", 1, function()
 
     callbacks.microSpacing = function(value)
         if DFUI.microMenuContainer and Setup.buttons then
-            for i, button in ipairs(Setup.buttons) do
-                button:ClearAllPoints()
-                local xOffset = (i-1) * (Setup.buttonWidth + value)
-                button:SetPoint("TOPLEFT", DFUI.microMenuContainer, "TOPLEFT", xOffset, 0)
+            -- Preserve atlas indices while omitting missing client extensions.
+            local count = 0
+            for _, button in ipairs(Setup.buttons) do
+                local missing = (button == Setup.pvpButton and not ShowTWBGQueueMenu)
+                    or (button == Setup.lftButton and not LFT_Toggle)
+                    or (button == Setup.ebcButton and not (EBCMinimapDropdown and ShowEBCMinimapDropdown))
+                if missing then
+                    button:Hide()
+                else
+                    if button == Setup.pvpButton or button == Setup.lftButton or button == Setup.ebcButton then
+                        button:Show()
+                    end
+                    button:ClearAllPoints()
+                    button:SetPoint("TOPLEFT", DFUI.microMenuContainer, "TOPLEFT", count * (Setup.buttonWidth + value), 0)
+                    count = count + 1
+                end
             end
-
-            DFUI.microMenuContainer:SetWidth((Setup.buttonWidth + value) * table.getn(Setup.buttons))
+            DFUI.microMenuContainer:SetWidth((Setup.buttonWidth + value) * count)
         end
     end
 
@@ -673,4 +685,13 @@ DFUI:NewMod("Micro", 1, function()
 
     -- execute callbacks
     DFUI:NewCallbacks("Micro", callbacks)
+    local optional = CreateFrame("Frame")
+    optional:RegisterEvent("PLAYER_ENTERING_WORLD")
+    optional:RegisterEvent("ADDON_LOADED")
+    optional:SetScript("OnEvent", function()
+        callbacks.microSpacing(DFUI:GetTempDB("Micro", "microSpacing"))
+        if ShowTWBGQueueMenu and LFT_Toggle and EBCMinimapDropdown and ShowEBCMinimapDropdown then
+            optional:UnregisterAllEvents()
+        end
+    end)
 end)

@@ -95,19 +95,15 @@ DFUI:NewMod("Trainer", 5, function()
         -- 2. DF 金属外框（CreatePaperDollFrame frameStyle=1）
         --    锚点对齐 SkinQuestStyleFrame 标准(闲聊/社交等)：TOPLEFT(12,-12) / 右边距 -32，
         --    使训练师框宽与其它 384 宽面板一致(ClassTrainerFrame 同为 vanilla 384)；底距保持 60 不动底部按钮布局。
-        local customBg = DFUI.CreatePaperDollFrame("DFUI_TrainerBg", ClassTrainerFrame, 384, 512, 1)
+        local customBg = DFUI.CreatePaperDollFrame("DFUI_TrainerBg", ClassTrainerFrame, 384, 512, 1, -1)
         customBg:SetPoint("TOPLEFT", ClassTrainerFrame, "TOPLEFT", 12, -12)
         customBg:SetPoint("BOTTOMRIGHT", ClassTrainerFrame, "BOTTOMRIGHT", -32, 60)
-        customBg:SetFrameLevel(ClassTrainerFrame:GetFrameLevel() - 1)
 
         -- 3. NPC 元素（对齐闲聊/接任务 SkinQuestStyleFrame 风格）：头像 reparent 进金属头像孔 + NPC 名居中金色
         DFUI.AttachPortrait(customBg, ClassTrainerFramePortrait)
         if ClassTrainerNameText then
             ClassTrainerNameText:SetParent(customBg)
-            ClassTrainerNameText:SetDrawLayer("OVERLAY", 1)
-            ClassTrainerNameText:ClearAllPoints()
-            ClassTrainerNameText:SetPoint("TOP", customBg, "TOP", 0, -6)
-            if ClassTrainerNameText.SetTextColor then ClassTrainerNameText:SetTextColor(1, 0.82, 0) end
+            DFUI.StylePanelTitle(customBg, ClassTrainerNameText)
         end
         -- 问候语跟随 NPC 名下方居中限宽（去木纹后否则停 vanilla 旧位置会穿进凹陷区）
         if ClassTrainerGreetingText then
@@ -289,6 +285,7 @@ DFUI:NewMod("Trainer", 5, function()
             ClassTrainerSkillName:SetTextColor(DF_GOLD[1], DF_GOLD[2], DF_GOLD[3])
         end
 
+        DFUI.SkinActionButtons(ClassTrainerTrainButton, ClassTrainerCancelButton)
         CenterFrame(ClassTrainerFrame)
         HookScript(ClassTrainerFrame, "OnShow", function()
             customBg:Show()

@@ -66,14 +66,8 @@ function HideFrameTextures(frame)
     end
 end
 
-function AbbreviateName(name)
-    if name and string.len(name) > 5 then
-        return string.sub(name, 1, 8) .. "..."
-    elseif name then
-        return name
-    else
-        return "无目标"
-    end
+function AbbreviateName(name, font)
+    return DFUI.TruncateToWidth(name or "无目标", 60, font)
 end
 
 -- 面板打开时恢复默认位置（由原生 ShowUIPanel 系统处理左侧堆叠）
@@ -169,7 +163,7 @@ function HookUnitData(unit, func)
 end
 
 -- Font name → path lookup table (shared across all modules)
-local FONT_BASE = "Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\"
+local FONT_BASE = "Interface\\AddOns\\Dragonflight\\media\\fnt\\"
 DFUI_FONT_PATHS = {
     ["FRIZQT__.TTF"]         = "Fonts\\FRIZQT__.TTF",
     ["Expressway"]           = FONT_BASE .. "Expressway.ttf",
@@ -185,8 +179,73 @@ DFUI_FONT_PATHS = {
     ["DieDieDie"]            = FONT_BASE .. "DieDieDie.ttf",
 }
 
+-- 汉化配置页即使在英文客户端也包含中文。只过滤显示列表，不改旧档或导入枚举。
+local chineseFonts = {["FRIZQT__.TTF"]=true, Prototype=true, BigNoodleTitling=true}
+local textFonts = {globalFont=true, castFont=true, frameFont=true, topPanelFont=true, hotkeyFont=true, barFont=true}
+local function needsChinese(key)
+    local locale = GetLocale()
+    return key == "globalFont" or locale == "zhCN" or locale == "zhTW"
+end
+
+local function resolvedFont(value, key)
+    if textFonts[key] and needsChinese(key) and not chineseFonts[value] then
+        return "BigNoodleTitling"
+    end
+    return value
+end
+
+-- Two bundled files are byte-identical. Collapse only the menu, not old IDs.
+function DFUI.tools.FontChoice(value, key)
+    if not textFonts[key] then return value end
+    local name = resolvedFont(value, key)
+    return name == "Prototype" and "BigNoodleTitling" or name
+end
+
+function DFUI.tools.FontChoices(items, key)
+    if not textFonts[key] then return items end
+    local result = {}
+    local chinese = needsChinese(key)
+    for _, v in ipairs(items) do
+        if v ~= "Prototype" and (not chinese or chineseFonts[v]) then table.insert(result, v) end
+    end
+    return result
+end
+
+function DFUI.tools.FontNote(value, key)
+    if not textFonts[key] then return end
+    local id = resolvedFont(value, key)
+    return "配置选项  " .. tostring(value) .. "\n生效文件  " .. (DFUI_FONT_PATHS[id] or DFUI_FONT_PATHS["FRIZQT__.TTF"])
+        .. "\n随附的 Prototype 与 BigNoodleTitling 字形相同，合并显示。"
+end
+
 function GetFontPath(fontName, fallback)
+    if needsChinese() and DFUI_FONT_PATHS[fontName] and not chineseFonts[fontName] then
+        return DFUI_FONT_PATHS.BigNoodleTitling
+    end
     return DFUI_FONT_PATHS[fontName] or fallback or "Fonts\\FRIZQT__.TTF"
+end
+
+local guiFonts = setmetatable({}, {__mode="k"})
+function DFUI.tools.GUIFont()
+    local value = DFUI:GetTempDB("GUI-Dragonflight", "globalFont")
+    return GetFontPath(resolvedFont(value, "globalFont"))
+end
+
+function DFUI.tools.TrackFont(fs)
+    guiFonts[fs] = true
+    return fs
+end
+
+function DFUI.tools.UntrackFont(fs)
+    guiFonts[fs] = nil
+end
+
+function DFUI.tools.RefreshFonts()
+    local font = DFUI.tools.GUIFont()
+    for fs in pairs(guiFonts) do
+        local old, size, flags = fs:GetFont()
+        if size and old ~= font then fs:SetFont(font, size, flags or "") end
+    end
 end
 
 -- Shared power type → color mapping (0=Mana, 1=Rage, 2=Focus, 3=Energy)
@@ -254,16 +313,113 @@ DFUI_CLASS_ICON_COORDS = {
     PALADIN = {0, 0.25, 0.5, 0.75},
 }
 
--- Shared checkbox factory (spellbook / tradeskill panels)
-function CreatePanelCheckbox(parent, text)
+-- 仅用于自绘面板的操作说明。技能、物品和天赋详情保留客户端的原生提示。
+function DFUI.tools.ShowPanelTip(owner, anchor, title, body, action, note)
+    GameTooltip:SetOwner(owner, anchor)
+    GameTooltip:SetText(title, 1, .82, 0)
+    if body then GameTooltip:AddLine(body, 1, 1, 1, 1) end
+    if action then GameTooltip:AddLine(action, 1, .91, .62, 1) end
+    if note then GameTooltip:AddLine(note, .78, .74, .65, 1) end
+    GameTooltip:Show()
+end
+
+function DFUI.tools.LeavePanelTip()
+    if GameTooltip and GameTooltip:IsOwned(this) then GameTooltip:Hide() end
+end
+
+-- 只负责显示。页面决定何时显示，以及操作是否可用。
+function DFUI.CreatePanelNotice(parent, scale, parchment)
+    local style = DFUI.Typography
+    local box = CreateFrame("Frame", nil, parent)
+    box:SetWidth(420)
+    box:SetHeight(54)
+    box:Hide()
+    local function text(size, color)
+        local fs = box:CreateFontString(nil, "OVERLAY")
+        fs:SetFont(style.face, style.PanelSize(size, scale), "")
+        fs:SetTextColor(unpack(color))
+        if not parchment then style.Shadow(fs) end
+        return fs
+    end
+    box.heading = text(style.section, parchment and {.28,.15,.06} or style.gold)
+    box.detail = text(style.body, parchment and {.35,.21,.10} or {.94,.90,.81})
+    box.detail:SetPoint("CENTER", box, "CENTER", 0, -16)
+    local rule = CreateFrame("Frame", nil, box)
+    rule:SetWidth(146)
+    rule:SetHeight(5)
+    rule:SetPoint("CENTER", box, "CENTER", 0, 0)
+    local function fade(parent, side, width, height, r, g, b, alpha)
+        local t = parent:CreateTexture(nil, "BACKGROUND")
+        t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        t:SetPoint(side, parent, side, 0, 0)
+        t:SetWidth(width)
+        t:SetHeight(height)
+        t:SetGradientAlpha("HORIZONTAL", r,g,b,side=="LEFT" and 0 or alpha, r,g,b,side=="RIGHT" and 0 or alpha)
+    end
+    local r,g,b = .83,.68,.39
+    if parchment then r,g,b = .45,.27,.12 end
+    for _,side in ipairs({"LEFT","RIGHT"}) do
+        fade(rule, side, 67, 1, r,g,b,.9)
+        if not parchment then fade(box, side, 210, 76, .03,.03,.03,.64) end
+    end
+    local mark = rule:CreateTexture(nil,"ARTWORK")
+    mark:SetTexture(r,g,b,.9)
+    mark:SetPoint("CENTER",rule,"CENTER",0,0)
+    mark:SetWidth(3)
+    mark:SetHeight(3)
+    function box:Display(title, detail)
+        self.heading:SetText(title)
+        self.heading:ClearAllPoints()
+        self.heading:SetPoint("CENTER", self, "CENTER", 0, detail and 16 or 0)
+        self.detail:SetText(detail or "")
+        if detail then rule:Show() else rule:Hide() end
+        self:Show()
+    end
+    return box
+end
+
+-- Shared checkbox factory (spellbook / tradeskill / talents)
+-- Mirror the clickable label with a highlight. Bounds are limited by the owning column.
+function DFUI.tools.CheckboxArea(cb,left,right,vertical)
+    if cb.SetHitRectInsets then cb:SetHitRectInsets(-left,-right,-vertical,-vertical) end
+    local glow=cb:CreateTexture(nil,"HIGHLIGHT")
+    glow:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    glow:SetPoint("LEFT",cb,"LEFT",-left,0)
+    glow:SetWidth(cb:GetWidth()+left+right)
+    glow:SetHeight(cb:GetHeight()+2*vertical)
+    glow:SetBlendMode("ADD")
+    glow:SetAlpha(.38)
+    cb.areaGlow=glow
+end
+
+-- 指定字号时使用面板字体。未指定的背包、统计等入口保留原有样式。
+function CreatePanelCheckbox(parent, text, size)
     local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     cb:SetWidth(20)
     cb:SetHeight(20)
     local label = cb:CreateFontString(nil, "OVERLAY")
-    label:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
+    if size then
+        local style=DFUI.Typography
+        label:SetFont(style.face, size, "")
+        style.Shadow(label)
+        local enable,disable=cb.Enable,cb.Disable
+        function cb:Enable()
+            enable(self)
+            label:SetTextColor(.96,.95,.91)
+            if self.areaGlow then self.areaGlow:SetAlpha(.38) end
+        end
+        function cb:Disable()
+            disable(self)
+            label:SetTextColor(unpack(style.disabled))
+            if self.areaGlow then self.areaGlow:SetAlpha(0) end
+        end
+        label:SetTextColor(.96,.95,.91)
+    else
+        label:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
+        label:SetTextColor(.9,.9,.9)
+    end
     label:SetPoint("LEFT", cb, "RIGHT", 5, 0)
     label:SetText(text)
-    label:SetTextColor(0.9, 0.9, 0.9)
     cb.label = label
     return cb
 end
@@ -294,7 +450,7 @@ end
 -- 返回 borderFrame 挂 .corners={tl,tr,bl,br} / .edges={top,bot,left,right} / .bg
 DFUI.APPLY_INNER_FRAME_ENABLED = true
 
-local IF_TEX = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\"
+local IF_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
 local IF_ATLAS = IF_TEX .. "interface\\uiframe_inner.tga"
 local IF_HORIZ = IF_TEX .. "interface\\uiframe_inner_horizontal.tga"
 local IF_VERT  = IF_TEX .. "interface\\uiframe_inner_vertical.tga"
@@ -523,6 +679,50 @@ end
 --   ⚠ 德鲁伊例外（retail 4 专精）：druid1 上=balance、druid1 下=feralcombat、**druid2 下**=restoration。
 DFUI.DFBG_SRC_W, DFUI.DFBG_SRC_H = 568, 620
 
+local RIT_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
+
+-- 复用 InputBoxVisualTemplate 的三段贴图。输入事件和清空后的业务由各面板负责。
+-- 调用时 EditBox 已设宽度，左端盖在其左侧多占 5 个单位。
+function DFUI.StylePanelSearch(input, size)
+    local function part(parent, layer, name, w, h, point, x, y)
+        local t = parent:CreateTexture(nil, layer)
+        t:SetTexture(RIT_TEX .. "bags\\search-" .. name .. ".tga")
+        t:SetWidth(w)
+        t:SetHeight(h)
+        t:SetPoint(point, parent, point, x, y)
+        return t
+    end
+    input:SetTextInsets(16, 20, 0, 0)
+    input.capLeft = part(input, "BACKGROUND", "left", 8, 20, "LEFT", -5, 0)
+    input.center = part(input, "BACKGROUND", "center", input:GetWidth()-11, 20, "LEFT", 3, 0)
+    input.capRight = part(input, "BACKGROUND", "right", 8, 20, "RIGHT", 0, 0)
+    input.glass = part(input, "OVERLAY", "glass", 10, 10, "LEFT", 1, -1)
+    local hint = input:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    hint:SetPoint("LEFT", input, "LEFT", 16, 0)
+    DFUI.Typography.Search(input, hint, size)
+    local clear = CreateFrame("Button", nil, input)
+    clear:SetWidth(17)
+    clear:SetHeight(17)
+    clear:SetPoint("RIGHT", input, "RIGHT", -3, 0)
+    local cross = part(clear, "ARTWORK", "clear", 10, 10, "TOPLEFT", 3, -3)
+    local function leave()
+        cross:SetAlpha(.5)
+        if GameTooltip and GameTooltip:IsOwned(clear) then GameTooltip:Hide() end
+    end
+    cross:SetAlpha(.5)
+    clear:SetScript("OnEnter", function()
+        cross:SetAlpha(1)
+        GameTooltip:SetOwner(clear, "ANCHOR_RIGHT")
+        GameTooltip:SetText("清空搜索")
+        GameTooltip:Show()
+    end)
+    clear:SetScript("OnLeave", leave)
+    clear:SetScript("OnHide", leave)
+    clear:Hide()
+    input.hint, input.clearButton = hint, clear
+    return hint, clear
+end
+
 -- ============================================================
 -- DFUI.CreateRetailInset — retail-style 9-slice 内嵌凹陷容器
 -- 视觉：marble 大理石底 + 4 边凹陷描线（uiframe_h/v）+ 4 角圆角（generalframeinsetborders）
@@ -543,8 +743,6 @@ DFUI.DFBG_SRC_W, DFUI.DFBG_SRC_H = 568, 620
 --
 -- 返回：inset frame，挂 .bg / .edges = {top,bot,left,right} / .corners = {tl,tr,bl,br}
 -- ============================================================
-local RIT_TEX = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\"
-
 function DFUI.CreateRetailInset(parent, opts)
     opts = opts or {}
     local anchors = opts.anchors or {3, -65, -6, 6}
@@ -677,7 +875,7 @@ end
 --   })
 --   sb.UpdateThumb(scrollOffset, maxOffset, visibleRows, totalRows)  -- 点调用（非 method，无 self）
 -- ============================================================
-local RSB_TEX = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\interface\\buttons\\"
+local RSB_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\interface\\buttons\\"
 -- ui-scrollbar 整图系列：每部件一张独立 TGA，零 UV 切片（根治 atlas 切片显示不全）
 local RSB_UP_UP       = RSB_TEX .. "ui-scrollbar-scrollupbutton-up"
 local RSB_UP_DOWN     = RSB_TEX .. "ui-scrollbar-scrollupbutton-down"
@@ -696,8 +894,9 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
     local scale     = opts.scale or 1
     local width     = (opts.width or 18) * scale  -- sb 宽
     local arrowH    = (opts.arrowH or 16) * scale -- 箭头按钮高
-    local trackW    = 12 * scale                  -- 轨道/滑块宽
-    local inset     = 3 * scale                   -- 轨道左右内缩
+    -- 10.1 小滑块只跟随主窗缩放，箭头和间隔保留各自的控件缩放。
+    local slim      = opts.slim and tex and tex.thumbTop and tex.thumbBot and tex.thumb
+    local trackW    = slim and 8 or 12 * scale
     local gap       = (opts.gap or 2) * scale     -- 箭头与轨道间距（opts.gap 可调；越大滑块越短、离箭头越远）
     local thumbMinH = 30 * scale                  -- 滑块最小高
     local xOff      = opts.xOffset or width        -- 默认贴 listFrame 右外侧
@@ -777,8 +976,10 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
     thumb:SetWidth(trackW)
     thumb:SetHeight(thumbMinH)
     thumb:SetPoint("TOP", track, "TOP", 0, 0)
+    sb.lastMaxOffset = 0
+    local updateThumbArt
     if tex and tex.thumbTop and tex.thumbBot then
-        local capH = (tex.thumbCapH or 7) * scale
+        local capH = slim and 8 or (tex.thumbCapH or 7) * scale
         local tTop = thumb:CreateTexture(nil, "ARTWORK")
         tTop:SetTexture(tex.thumbTop); tTop:SetHeight(capH)
         tTop:SetPoint("TOPLEFT",  thumb, "TOPLEFT",  0, 0)
@@ -791,6 +992,22 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
         tMid:SetTexture(tex.thumb)
         tMid:SetPoint("TOPLEFT",     tTop, "BOTTOMLEFT",  0, 0)
         tMid:SetPoint("BOTTOMRIGHT", tBot, "TOPRIGHT",    0, 0)
+        if slim then
+            -- 技能详情中箭头中心距列表仅 7.2，左侧最多扩到列表右沿。
+            local left = math.max(0, math.min(4, xOff - width/2 - trackW/2))
+            thumb:SetHitRectInsets(-left, -4, 0, 0)
+            local current = ""
+            updateThumbArt = function()
+                local state = thumb.dragging and "-down" or (thumb.hovered and sb.lastMaxOffset > 0 and "-over" or "")
+                if current == state then return end
+                current = state
+                tTop:SetTexture(tex.thumbTop .. state)
+                tMid:SetTexture(tex.thumb .. state)
+                tBot:SetTexture(tex.thumbBot .. state)
+            end
+            thumb:SetScript("OnEnter", function() thumb.hovered = true; updateThumbArt() end)
+            thumb:SetScript("OnLeave", function() thumb.hovered = false; updateThumbArt() end)
+        end
     else
         local thumbTex = thumb:CreateTexture(nil, "ARTWORK")
         thumbTex:SetTexture((tex and tex.thumb) or RSB_KNOB)
@@ -798,36 +1015,48 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
     end
 
     -- 拖动逻辑：OnMouseDown 启动 OnUpdate 跟随鼠标 y, OnMouseUp 停止
-    thumb.dragging = false
-    thumb:SetScript("OnMouseDown", function() thumb.dragging = true  end)
-    thumb:SetScript("OnMouseUp",   function() thumb.dragging = false end)
-    thumb:SetScript("OnUpdate", function()
-        if not thumb.dragging then return end
-        -- 必须用 UIParent scale：GetCursorPosition 的物理坐标对应根缩放，
-        -- 而 thumb:GetEffectiveScale() 含 panel SetScale(0.85)→坐标错位、拖不到底("拉到一半就停")
-        local uiScale = UIParent:GetEffectiveScale()
-        if uiScale <= 0 then return end
-        local _, cy = GetCursorPosition()
-        cy = cy / uiScale                                       -- 物理像素 → UIParent UI 坐标(与 GetTop 同系)
-        local trackTop = track:GetTop()
-        local trackBot = track:GetBottom()
-        if not trackTop or not trackBot then return end
-        local maxY = (trackTop - trackBot) - thumb:GetHeight()  -- 全程 UIParent UI，不再乘 panel scale
-        if maxY <= 0 then return end
-        local ratio = (trackTop - cy) / maxY
-        if ratio < 0 then ratio = 0 elseif ratio > 1 then ratio = 1 end
-        onAbs(ratio)
+    -- Keep the grab point fixed. The track and thumb use local UI units.
+    local function StopDrag()
+        thumb.dragging = false
+        thumb:SetScript("OnUpdate", nil)
+        if updateThumbArt then updateThumbArt() end
+    end
+    local function DragThumb()
+        local _, y = GetCursorPosition()
+        if y == thumb.lastY then return end
+        thumb.lastY = y
+        local ratio = thumb.startRatio + (thumb.startY - y) / thumb.travel
+        onAbs(math.max(0, math.min(1, ratio)))
+    end
+    thumb:SetScript("OnMouseDown", function()
+        if arg1 and arg1 ~= "LeftButton" then return end
+        local top, bottom = track:GetTop(), track:GetBottom()
+        if not top or not bottom or sb.lastMaxOffset <= 0 then return end
+        local travel = (top - bottom - thumb:GetHeight()) * track:GetEffectiveScale()
+        if travel <= 0 then return end
+        local _, y = GetCursorPosition()
+        thumb.startRatio = sb.lastOffset / sb.lastMaxOffset
+        thumb.startY, thumb.lastY, thumb.travel = y, y, travel
+        thumb.dragging = true
+        if updateThumbArt then updateThumbArt() end
+        thumb:SetScript("OnUpdate", DragThumb)
     end)
+    thumb:SetScript("OnMouseUp", StopDrag)
+    thumb:SetScript("OnHide", function() thumb.hovered = false; StopDrag() end)
 
     sb.thumb = thumb
     sb.track = track
-    sb.lastMaxOffset = 0
 
     -- 由滚动逻辑调用：同步 thumb 几何 + 到顶/底禁用对应箭头（disabled 整图）
     sb.UpdateThumb = function(scrollOff, maxOff, visRows, totalRows)
         scrollOff = scrollOff or 0
         maxOff = maxOff or 0
-        sb.lastMaxOffset = maxOff
+        local rangeChanged = sb.lastMaxOffset ~= maxOff
+        sb.lastOffset, sb.lastMaxOffset = scrollOff, maxOff
+        if rangeChanged then
+            if thumb.dragging then StopDrag()
+            elseif updateThumbArt then updateThumbArt() end
+        end
         if tex then
             -- minimal 皮肤无 disabled 整图，到顶/底用 alpha 表示禁用
             upBtn:SetAlpha((scrollOff <= 0) and 0.35 or 1)
@@ -866,6 +1095,7 @@ local MINIMAL_SB_TEXTURES = {
 -- DFUI.CreateMinimalScrollbar — DF minimal 风滚动条(整图皮肤预设)，薄封装 CreateRetailScrollbar
 -- 其他面板复用一行: DFUI.CreateMinimalScrollbar(parent, listFrame, { onScrollDelta=fn, onScrollAbs=fn })
 --   onScrollDelta(±1): 点上/下箭头   onScrollAbs(0..1): 拖 thumb
+--   slim=true 使用 8 宽三态滑块，适用于右侧预留滚动条的面板列表。
 --   可选覆盖: width(默22)/arrowH(默12)/arrowTopPad(默5)/arrowBotPad(默5)/scale
 --   返回 sb；列表刷新末尾点调用 sb.UpdateThumb(scrollOff, maxOff, visRows, totalRows)
 function DFUI.CreateMinimalScrollbar(parent, listFrame, opts)
@@ -1061,6 +1291,10 @@ function DFUI.CreateSocialRow(parent, opts)
             if col.height then element:SetHeight(col.height) end
         else
             element = row:CreateFontString(nil, "OVERLAY", col.font or "GameFontNormalSmall")
+            -- Give names priority over level, class, status and location.
+            local path = element:GetFont()
+            local style = DFUI.Typography
+            element:SetFont(path or style.face, col.name == "title" and style.body or style.secondary, "")
             if col.width then element:SetWidth(col.width) end
             element:SetJustifyH(col.justifyH or (col.anchor == "RIGHT" and "RIGHT" or "LEFT"))
             if element.SetNonSpaceWrap then element:SetNonSpaceWrap(false) end
@@ -1115,18 +1349,104 @@ function DFUI.CreateSocialRow(parent, opts)
 end
 
 -- ============================================================
--- DFUI.CreateActionButton — DF 风格文字操作按钮（红金属 9-slice + 金色 OUTLINE 文字）
--- 抽自 tradeskill.lua CreateSimpleButton，素材复用 professions btn_*.tga（128×32 POT）
--- 增 onClick 参数 + :SetEnabledDF(bool) 禁用态（变暗 + 屏蔽 hover/点击）
--- 用法：local b = DFUI.CreateActionButton(parent, width, "文字", function(btn) ... end)
+-- DFUI.CreateActionButton — DF 风格文字操作按钮（红金属三段式 + 金色 OUTLINE 文字）
+-- 10.1 UIPanelButton 的四态图集，每行 128×32，使用左上 80×22。
 -- ============================================================
-local AB_TEX  = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\panels\\df\\professions\\"
-local AB_UP   = AB_TEX .. "btn_up.tga"
-local AB_DOWN = AB_TEX .. "btn_down.tga"
-local AB_HL   = AB_TEX .. "btn_hl.tga"
-local AB_TC_L = {2/128,  14/128, 2/32, 22/32}
-local AB_TC_M = {14/128, 64/128, 2/32, 22/32}
-local AB_TC_R = {64/128, 78/128, 2/32, 22/32}  -- 右边界 76→78：76/128 卡在像素76左缘会切掉最右边框线，抠到 78 含全右边框
+local AB_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\df\\action_buttons.tga"
+local AB_UP, AB_DOWN, AB_DISABLED, AB_HL = 0, 32, 64, 96
+
+local function setActionFace(parts, row)
+    local top, bottom = row/128, (row + 22)/128
+    parts[1]:SetTexCoord(0, 12/128, top, bottom)
+    parts[2]:SetTexCoord(12/128, 68/128, top, bottom)
+    parts[3]:SetTexCoord(68/128, 80/128, top, bottom)
+end
+
+local function sizeActionCaps(parts, width)
+    -- 默认左右各 12，专业和背包的窄按钮仍给中段保留空间。
+    local cap = math.min(12, math.max(1, math.floor(width * 0.4)))
+    parts[1]:SetWidth(cap)
+    parts[3]:SetWidth(cap)
+end
+
+local function actionTextures(btn)
+    local function make(layer)
+        local t = btn:CreateTexture(nil, layer)
+        t:SetTexture(AB_TEX)
+        return t
+    end
+    local left, middle, right = make("BORDER"), make("BORDER"), make("BORDER")
+    left:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, 0)
+    left:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
+    right:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, 0)
+    right:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
+    middle:SetPoint("TOPLEFT", left, "TOPRIGHT", 0, 0)
+    middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", 0, 0)
+    -- 原版 UIPanelButtonHighlightTexture 是一张铺满的叠加纹理。
+    local hl = make("HIGHLIGHT")
+    hl:SetAllPoints(btn)
+    hl:SetTexCoord(0, 80/128, AB_HL/128, (AB_HL + 22)/128)
+    hl:SetBlendMode("ADD")
+    return {left, middle, right}, hl
+end
+
+-- 原位换肤，保留 FrameXML 的点击、快捷键、动态文案和启禁逻辑。
+local function skinActionButton(btn)
+    if not btn or btn._dfActionSkin then return end
+    local label = btn:GetFontString()
+    if not label then return end
+    btn._dfActionSkin = true
+
+    -- 原生模板会重设贴图，保留对象及脚本，仅将旧图透明化。
+    local function mute(t)
+        if t then t:SetAlpha(0) end
+    end
+    mute(btn:GetNormalTexture())
+    mute(btn:GetPushedTexture())
+    mute(btn:GetHighlightTexture())
+    if btn.GetDisabledTexture then mute(btn:GetDisabledTexture()) end
+    local name = btn:GetName()
+    if name then
+        -- UIPanelButtonTemplate2（帮助、按键绑定）使用独立的三段底图。
+        mute(getglobal(name.."Left"))
+        mute(getglobal(name.."Middle"))
+        mute(getglobal(name.."Right"))
+    end
+
+    -- 原版图集的透明留边已为相邻按钮留出间距。
+    local normal, hl = actionTextures(btn)
+    btn:SetTextColor(unpack(DFUI.Typography.gold))
+    if btn.SetHighlightTextColor then btn:SetHighlightTextColor(1, 1, 1) end
+    if btn.SetDisabledTextColor then btn:SetDisabledTextColor(0.5, 0.5, 0.5) end
+
+    local row, text, width, height
+    local function refresh()
+        local en = btn:IsEnabled()
+        local on = en and en ~= 0 or false
+        local down = on and btn:GetButtonState() == "PUSHED"
+        local state = not on and AB_DISABLED or (down and AB_DOWN or AB_UP)
+        if row ~= state then
+            row = state
+            setActionFace(normal, row)
+            hl:SetAlpha(on and 1 or 0)
+        end
+        -- 邮件的删除/退回共用同一按钮，帮助页会按标题动态调整宽度。
+        local value, w, h = btn:GetText(), btn:GetWidth(), btn:GetHeight()
+        if value ~= text or w ~= width or h ~= height then
+            if w ~= width then sizeActionCaps(normal, w) end
+            text, width, height = value, w, h
+            DFUI.Typography.ActionLabel(label, value, w, h, btn.dfQuietLabel)
+        end
+    end
+    -- 仅在可见时读取状态，变化时才重绘，不接管 Enable/Disable 或 OnClick。
+    HookScript(btn, "OnUpdate", refresh)
+    refresh()
+end
+
+-- 参数是已确认的文字操作按钮，跳过客户端没有提供的控件。
+function DFUI.SkinActionButtons(...)
+    for i = 1, arg.n do skinActionButton(arg[i]) end
+end
 
 function DFUI.CreateActionButton(parent, width, text, onClick, height)
     local btn = CreateFrame("Button", nil, parent)
@@ -1136,41 +1456,31 @@ function DFUI.CreateActionButton(parent, width, text, onClick, height)
     btn:SetFrameLevel(parent:GetFrameLevel() + 5)
     btn:RegisterForClicks("LeftButtonUp")
 
-    local function makeSlice(layer, tex, blend)
-        local L = btn:CreateTexture(nil, layer)
-        L:SetTexture(tex); L:SetTexCoord(AB_TC_L[1], AB_TC_L[2], AB_TC_L[3], AB_TC_L[4])
-        L:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, 0)
-        L:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0); L:SetWidth(12)
-        if blend then L:SetBlendMode(blend) end
-        local R = btn:CreateTexture(nil, layer)
-        R:SetTexture(tex); R:SetTexCoord(AB_TC_R[1], AB_TC_R[2], AB_TC_R[3], AB_TC_R[4])
-        R:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, 0)
-        R:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0); R:SetWidth(12)
-        if blend then R:SetBlendMode(blend) end
-        local M = btn:CreateTexture(nil, layer)
-        M:SetTexture(tex); M:SetTexCoord(AB_TC_M[1], AB_TC_M[2], AB_TC_M[3], AB_TC_M[4])
-        M:SetPoint("TOPLEFT", L, "TOPRIGHT", 0, 0)
-        M:SetPoint("BOTTOMRIGHT", R, "BOTTOMLEFT", 0, 0)
-        if blend then M:SetBlendMode(blend) end
-        return {L, M, R}
-    end
-
-    local normal = makeSlice("BACKGROUND", AB_UP)
-    local hl     = makeSlice("HIGHLIGHT", AB_HL, "ADD")
+    local normal, hl = actionTextures(btn)
+    sizeActionCaps(normal, width)
+    setActionFace(normal, AB_UP)
     btn:SetScript("OnMouseDown", function()
         if btn.dfDisabled then return end
-        for _, t in ipairs(normal) do t:SetTexture(AB_DOWN) end
+        setActionFace(normal, AB_DOWN)
     end)
     btn:SetScript("OnMouseUp", function()
-        for _, t in ipairs(normal) do t:SetTexture(AB_UP) end
+        if btn.dfDisabled then return end
+        setActionFace(normal, AB_UP)
     end)
 
     local label = btn:CreateFontString(nil, "OVERLAY")
-    label:SetFont("Fonts\\FRIZQT__.TTF", math.floor(h / 24 * 16 + 0.5), "OUTLINE")
     label:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    label:SetText(text)
-    label:SetTextColor(1.00, 0.82, 0.00)
+    label:SetTextColor(unpack(DFUI.Typography.gold))
     btn.label = label
+    local lastText, lastSize, lastWidth, lastHeight
+    function btn:SetLabel(value, maxSize)
+        local w, h = self:GetWidth(), self:GetHeight()
+        if value == lastText and maxSize == lastSize and w == lastWidth and h == lastHeight then return end
+        lastText, lastSize, lastWidth, lastHeight = value, maxSize, w, h
+        DFUI.Typography.ActionLabel(label, value, w, h, false, maxSize)
+        label:SetText(value)
+    end
+    btn:SetLabel(text)
 
     if onClick then
         btn:SetScript("OnClick", function()
@@ -1179,14 +1489,22 @@ function DFUI.CreateActionButton(parent, width, text, onClick, height)
         end)
     end
 
-    -- 禁用态：变暗 + 屏蔽 hover 高光/点击（不覆盖 vanilla Enable/Disable，避免冲突）
+    local hovered = false
+    local function updateLabel()
+        if btn.dfDisabled then label:SetTextColor(unpack(DFUI.Typography.disabled))
+        elseif hovered then label:SetTextColor(1, 1, 1)
+        else label:SetTextColor(unpack(DFUI.Typography.gold)) end
+    end
+    btn:SetScript("OnEnter", function() hovered = true; updateLabel() end)
+    btn:SetScript("OnLeave", function() hovered = false; updateLabel() end)
+
     function btn:SetEnabledDF(on)
-        self.dfDisabled = not on
-        local nv = on and 1 or 0.4
-        for _, t in ipairs(normal) do t:SetVertexColor(nv, nv, nv) end
-        for _, t in ipairs(hl) do t:SetAlpha(on and 1 or 0) end
-        if on then self.label:SetTextColor(1.00, 0.82, 0.00)
-        else self.label:SetTextColor(0.55, 0.50, 0.35) end
+        local disabled = not on or on == 0
+        if self.dfDisabled == disabled then return end
+        self.dfDisabled = disabled
+        setActionFace(normal, disabled and AB_DISABLED or AB_UP)
+        hl:SetAlpha(disabled and 0 or 1)
+        updateLabel()
     end
 
     return btn
@@ -1200,25 +1518,38 @@ end
 -- text 渲染宽 ≤ maxW → 原样返回；否则截到「再加一字符就超 maxW−省略号宽」并接 …
 -- 客户端中文为 UTF-8（汉字 3 字节，lead byte 0xE0-0xEF）；font 缺省与 social row 一致。
 local _dfuiMeasureFS = {}   -- 按 font 缓存测量 FontString（不同字体/字号宽度不同）
-local function dfuiGetMeasureFS(font)
+local function dfuiGetMeasureFS(font, size, flags)
+    local path
+    if size then path, font = font, nil end
+    if font and type(font) ~= "string" then
+        path, size, flags = font:GetFont()
+        font = nil
+    end
     font = font or "GameFontNormalSmall"
-    local fs = _dfuiMeasureFS[font]
+    local key = path and size and (path .. ":" .. size .. ":" .. (flags or "")) or font
+    local fs = _dfuiMeasureFS[key]
     if not fs then
         fs = UIParent:CreateFontString(nil, "ARTWORK", font)
         fs:Hide()
-        _dfuiMeasureFS[font] = fs
+        if path and size then fs:SetFont(path, size, flags or "") end
+        _dfuiMeasureFS[key] = fs
     end
-    return fs
+    return fs, key
 end
 
 local truncCache = {}
+local truncCount = 0
 function DFUI.TruncateToWidth(text, maxW, font)
-    if not text or text == "" or not maxW or maxW <= 0 then return text or "" end
+    if not text or text == "" or not maxW then return text or "" end
+    if maxW <= 0 then return "" end
     -- 结果缓存：切 tab / 列表刷新会反复对同文本+同宽截断，命中缓存可跳过整个逐字符测宽循环
-    local key = text.."\1"..maxW.."\1"..(font or "")
+    local fs, fontKey = dfuiGetMeasureFS(font)
+    local key = text.."\1"..maxW.."\1"..fontKey
     local cached = truncCache[key]
     if cached ~= nil then return cached end
-    local fs = dfuiGetMeasureFS(font)
+    -- 单位名、错误消息持续变化，限制缓存大小。
+    if truncCount >= 2048 then truncCache = {}; truncCount = 0 end
+    truncCount = truncCount + 1
     fs:SetText(text)
     if (fs:GetStringWidth() or 0) <= maxW then truncCache[key] = text; return text end
     -- 省略号：优先单字符 …（U+2026），字体缺字形(测宽 0)则退回三点 ...
@@ -1227,7 +1558,10 @@ function DFUI.TruncateToWidth(text, maxW, font)
     local ellW = fs:GetStringWidth() or 0
     if ellW <= 0 then ell = "..."; fs:SetText(ell); ellW = fs:GetStringWidth() or 0 end
     local budget = maxW - ellW
-    if budget <= 0 then truncCache[key] = ell; return ell end
+    if budget <= 0 then
+        truncCache[key] = budget == 0 and ell or ""
+        return truncCache[key]
+    end
     local out, i, n = "", 1, string.len(text)
     while i <= n do
         local b = string.byte(text, i)
@@ -1248,9 +1582,9 @@ end
 
 -- DFUI.MeasureWidth(text, font) — 测文本渲染像素宽（颜色码 |cff..|r 不计宽）。
 -- 复用 TruncateToWidth 的测量 FontString。用于给 status 后缀预留宽度等。
-function DFUI.MeasureWidth(text, font)
+function DFUI.MeasureWidth(text, font, size, flags)
     if not text or text == "" then return 0 end
-    local fs = dfuiGetMeasureFS(font)
+    local fs = dfuiGetMeasureFS(font, size, flags)
     fs:SetText(text)
     return fs:GetStringWidth() or 0
 end

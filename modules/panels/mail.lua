@@ -4,6 +4,139 @@ DFUI:NewDefaults("Mail", {
     enabled = {true},
 })
 
+local function anchor(frame, point, relative, other, x, y)
+    frame:ClearAllPoints()
+    frame:SetPoint(point, relative, other, x, y)
+end
+
+local function setupInbox(bg)
+    local inset = DFUI.CreateRetailInset(bg, {anchors = {4, -58, -6, 4}, followFrame = InboxFrame})
+    local paper = inset:CreateTexture(nil, "BORDER")
+    paper:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\mail_inbox.blp")
+    paper:SetPoint("TOPLEFT", inset, "TOPLEFT", 3, -4)
+    paper:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -3, 3)
+    paper:SetTexCoord(0, 320/512, 0, 356/512)
+
+    -- 1.12 每封至多一件，钱和物品分别领取。倒序扫描，等上一笔实际变化才继续。
+    local worker = CreateFrame("Frame", nil, InboxFrame)
+    worker:RegisterEvent("MAIL_FAILED")
+    worker:RegisterEvent("MAIL_CLOSED")
+    local button, index, pending, nextTime
+    local function stop(reason)
+        if not index then return end
+        index, pending = nil, nil
+        worker:SetScript("OnUpdate", nil)
+        button:SetLabel("全部打开")
+        if reason then DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00DFUI 邮箱：|r"..reason) end
+    end
+    local function step()
+        local now = GetTime()
+        if now < nextTime then return end
+        nextTime = now + 0.3
+        if OpenMailFrame:IsVisible() then return stop("请先关闭读信窗口。") end
+        local count = GetInboxNumItems()
+        if pending then
+            if count < pending.count then
+                index = index - 1
+            else
+                local _, _, _, _, money, _, _, item = GetInboxHeaderInfo(index)
+                if (pending.cash and (money or 0) > 0) or (not pending.cash and item and item ~= 0) then
+                    if now > pending.deadline then stop("领取超时，已停止。请检查背包空间。") end
+                    return
+                end
+            end
+            pending = nil
+        end
+        index = math.min(index, count)
+        while index > 0 do
+            local _, _, _, _, money, cod, _, item, _, _, _, _, gm = GetInboxHeaderInfo(index)
+            local cash = (money or 0) > 0
+            if not gm and (cod or 0) == 0 and (cash or (item and item ~= 0)) then
+                pending = {count = count, cash = cash, deadline = now + 8}
+                if cash then TakeInboxMoney(index) else TakeInboxItem(index) end
+                return
+            end
+            index = index - 1
+        end
+        if InboxFrame.pageNum > 1 then InboxFrame.pageNum = 1; InboxFrame_Update() end
+        stop()
+    end
+    button = DFUI.CreateActionButton(InboxFrame, 120, "全部打开", function()
+        if index then return stop() end
+        index, nextTime = GetInboxNumItems(), 0
+        button:SetLabel("停止领取")
+        worker:SetScript("OnUpdate", step)
+    end, 24)
+    button:SetPoint("CENTER", bg, "BOTTOM", 0, 26)
+    worker:SetScript("OnHide", function() stop() end)
+    worker:SetScript("OnEvent", function()
+        if event == "MAIL_FAILED" then stop("领取失败，已停止。") else stop() end
+    end)
+    return inset
+end
+
+local function setupSend(bg)
+    local inset = DFUI.CreateRetailInset(bg, {anchors = {4, -80, -6, 27}, followFrame = SendMailFrame})
+    local balance = CreateFrame("Frame", nil, inset)
+    balance:SetPoint("BOTTOMLEFT", bg, "BOTTOMLEFT", 7, 6)
+    balance:SetWidth(161)
+    balance:SetHeight(19)
+    balance:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    balance:SetBackdropColor(0.05, 0.04, 0.03, 0.9)
+    balance:SetBackdropBorderColor(0.63, 0.47, 0.23, 1)
+    anchor(SendMailMoneyFrame, "BOTTOMRIGHT", bg, "BOTTOMLEFT", 171, 9)
+
+    -- 保留原生输入框、焦点切换和数值校验，右侧预留硬币宽度。
+    anchor(SendMailMoneyText, "TOPLEFT", bg, "BOTTOMLEFT", 15, 70)
+    anchor(SendMailMoney, "TOPLEFT", bg, "BOTTOMLEFT", 20, 54)
+    anchor(SendMailSendMoneyButton, "TOPLEFT", bg, "BOTTOMLEFT", 216, 66)
+    local function coinBox(box, x, width)
+        anchor(box, "TOPLEFT", SendMailMoney, "TOPLEFT", x, 0)
+        box:SetWidth(width)
+        box:SetTextInsets(0, 18, 0, 0)
+        anchor(getglobal(box:GetName().."Right"), "RIGHT", box, "RIGHT", 0, 0)
+        local regions = {box:GetRegions()}
+        for _, region in ipairs(regions) do
+            if region:GetObjectType() == "Texture" and string.find(region:GetTexture() or "", "UI%-MoneyIcons") then
+                anchor(region, "RIGHT", box, "RIGHT", -4, 0)
+                region:SetDrawLayer("ARTWORK")
+            end
+        end
+    end
+    coinBox(SendMailMoneyGold, 0, 70)
+    coinBox(SendMailMoneySilver, 80, 48)
+    coinBox(SendMailMoneyCopper, 138, 48)
+
+    -- patch-9 的原分隔线右段是匿名纹理，跟随左段；再加一条分隔正文和附件。
+    anchor(SendMailHorizontalBarLeft, "TOPLEFT", bg, "BOTTOMLEFT", 3, 87)
+    local left = SendMailFrame:CreateTexture(nil, "BORDER")
+    local right = SendMailFrame:CreateTexture(nil, "BORDER")
+    for _, t in ipairs({left, right}) do
+        t:SetTexture("Interface\\ClassTrainerFrame\\UI-ClassTrainer-HorizontalBar")
+        t:SetHeight(16)
+    end
+    left:SetWidth(256)
+    left:SetTexCoord(0, 1, 0, 0.25)
+    right:SetWidth(75)
+    right:SetTexCoord(0, 75/256, 0.25, 0.5)
+    right:SetPoint("LEFT", left, "RIGHT", 0, 0)
+    anchor(SendMailScrollFrame, "TOPLEFT", bg, "TOPLEFT", 9, -83)
+    local function layout(rows)
+        local extra = (rows - 1) * 44
+        local height = 198 - extra
+        SendMailScrollFrame:SetHeight(height)
+        SendMailScrollChildFrame:SetHeight(height)
+        for _, paper in ipairs({StationeryBackgroundLeft, StationeryBackgroundRight}) do
+            paper:SetHeight(height)
+            paper:SetTexCoord(0, 1, 0, height/256)
+        end
+        anchor(left, "TOPLEFT", bg, "TOPLEFT", 3, -277 + extra)
+        anchor(SendMailPackageButton, "TOPLEFT", bg, "TOPLEFT", 15, -297 + extra)
+    end
+    DFUI.SetupMailBatch(bg, layout)
+    return inset, balance
+end
+
 DFUI:NewMod("Mail", 5, function()
     local regions = {MailFrame:GetRegions()}
     for i = 1, table.getn(regions) do
@@ -23,6 +156,8 @@ DFUI:NewMod("Mail", 5, function()
     local customBg = DFUI.CreatePaperDollFrame("DFUI_MailBg", MailFrame, 384, 512, 1)
     customBg:SetPoint("TOPLEFT", MailFrame, "TOPLEFT", 12, -12)
     customBg:SetPoint("BOTTOMRIGHT", MailFrame, "BOTTOMRIGHT", -32, 75)
+    DFUI.StylePanelTitle(customBg, InboxTitleText)
+    DFUI.StylePanelTitle(customBg, SendMailTitleText)
     customBg.Bg:SetDrawLayer("BACKGROUND", -1)
 
     -- 邮件图标放入头像框
@@ -56,39 +191,18 @@ DFUI:NewMod("Mail", 5, function()
         MailFrameTab_OnClick(2)
     end, 70)
 
-    -- ========================================================================
-    -- vanilla 残留装饰清理（真值来自 patch-9.mpq 的 Interface\FrameXML\MailFrame.xml，
-    -- Turtle 覆盖过该文件，实际生效的是 patch-9 那版）
-    --
-    -- 上面第 8-17 行的清扫只扫 MailFrame 一层，GetRegions() 不递归子 frame，所以这两组漏网：
-    --   1) SendMailFrame BACKGROUND 层两条 UI-ClassTrainer-HorizontalBar（xml:514/526）
-    --      —— 横贯发信页的分隔条。名字只有 SendMailHorizontalBarLeft，右半段是匿名 Texture，
-    --      所以按贴图名匹配而不是 getglobal。
-    --   2) SendMailScrollFrame ARTWORK 层两条 UI-Character-ScrollBar（xml:574/587，均匿名）
-    --      —— 滚动条凹槽画在 ScrollFrame 上而不是 ScrollBar 上，questskin 的
-    --      keepArrowsHideTrack 只清 ScrollBar 的 Top/Middle/Bottom+thumb，够不着这两条，
-    --      表现就是换了 minimal 滑块但旧凹槽还在。
-    --
-    -- 必须按贴图名精确匹配，不能整帧全清：同在 BACKGROUND 层的
-    -- StationeryBackgroundLeft/Right 是信纸背景（xml 无 file 属性，由 Lua 运行时贴），清了就真没背景了。
-    -- ========================================================================
-    DFUI.HidePanelTextures(SendMailFrame,       {match = "UI%-ClassTrainer"})
     DFUI.HidePanelTextures(SendMailScrollFrame, {match = "UI%-Character%-ScrollBar"})
+    local inboxInset = setupInbox(customBg)
+    local sendInset, balance = setupSend(customBg)
+    local function selectTab(tab)
+        tabInbox:SetSelected(tab == tabInbox)
+        tabSend:SetSelected(tab == tabSend)
+        customBg.selectedTab = tab
+    end
+    HookScript(InboxFrame, "OnShow", function() selectTab(tabInbox) end)
+    HookScript(SendMailFrame, "OnShow", function() selectTab(tabSend) end)
 
-    -- ========================================================================
-    -- 帧层级重排（本次修复核心）
-    -- 病根：customBg / InboxFrame / SendMailFrame 都是 MailFrame 的直接子 frame，
-    -- 原来 customBg 不设 level，三者全落在 MailFrame+1 → 同(strata,level) tie。
-    -- 1.12 同级跨 frame 绘制顺序随 Show/Hide 重排不稳 → 岩石底随机盖住发信页的
-    -- 输入框和按钮，表现为"背景没有 / 发不了邮件"，且时好时坏（social.lua:260 同款坑）。
-    -- 收件箱看不出来，是因为它的内容是 InboxFrameItem1..7 一堆 level 更高的 Button。
-    --
-    -- 目标序列：customBg=L+1（保持原值不动）/ MailFrame 其余子树=L+2 / 自制 tab+关闭=L+5
-    -- 为什么不是把 customBg 沉到 L：MailFrame 自身纹理只按 3 个名字模式隐了一部分，没隐的
-    -- 那些现在靠 customBg 更高一层压着才显示正常。沉下去就要赌父子同层的绘制次序，可能
-    -- 反被没隐掉的 vanilla 图盖住 → 改为抬内容，不动已经正常的背景关系。
-    -- ========================================================================
-
+    -- 岩石底、内嵌背景和原生控件分层，避免换页后同级 frame 的覆盖顺序改变。
     -- 整棵子树按同一 delta 平移。1.12 SetFrameLevel 不递归子 frame，只抬父会让父子撞同层；
     -- 而把子控件统一压平到 base+1 又会毁掉 vanilla 自己的层次（如 SendMailScrollFrame 与其
     -- scrollchild SendMailBodyEditBox 会并成一层）→ 平移才能原样保留 vanilla 相对次序。
@@ -107,6 +221,9 @@ DFUI:NewMod("Mail", 5, function()
     local function ApplyMailLevels()
         local base = MailFrame:GetFrameLevel()
         customBg:SetFrameLevel(base + 1)
+        inboxInset:SetFrameLevel(base + 2)
+        sendInset:SetFrameLevel(base + 2)
+        balance:SetFrameLevel(base + 2)
 
         -- 遍历 MailFrame 全部子 frame 而不是只点名 InboxFrame/SendMailFrame：
         -- "发送/取消"这类按钮挂在谁名下（MailFrame 还是 SendMailFrame）无需假设，
@@ -115,24 +232,23 @@ DFUI:NewMod("Mail", 5, function()
         for i = 1, table.getn(kids) do
             local kid = kids[i]
             if kid and kid ~= customBg and kid.GetFrameLevel then
-                ShiftSubtree(kid, (base + 2) - kid:GetFrameLevel(), 1)
+                ShiftSubtree(kid, (base + 3) - kid:GetFrameLevel(), 1)
             end
         end
 
-        -- customBg 的子(tab/关闭)默认只到 base+2，正好与内容层撞在一起 → 显式抬过
+        -- 标签和关闭按钮高于内嵌背景及正文。
         tabInbox:SetFrameLevel(base + 5)
         tabSend:SetFrameLevel(base + 5)
         closeButton:SetFrameLevel(base + 5)
     end
     ApplyMailLevels()
 
-    -- 发信正文滚动条换 DF minimal（与任务日志/训练师/社交/制造统一）。
-    -- 必须在 ApplyMailLevels 之后：CreateRetailScrollbar 建条时把 parent:GetFrameLevel()+5
-    -- 取成快照，先建条后抬层的话 mini 会停在旧基准上被 SendMailScrollFrame 盖住。
+    -- 滚动条在层级调整完成后创建。
     DFUI.AttachMinimalScrolls(MailFrame, {
         {sf = "SendMailScrollFrame", sb = "SendMailScrollFrameScrollBar"},
     })
 
+    DFUI.SkinActionButtons(SendMailMailButton, SendMailCancelButton, StationeryPopupOkayButton, StationeryPopupCancelButton)
     CenterFrame(MailFrame)
     HookScript(MailFrame, "OnShow", function()
         customBg:Show()

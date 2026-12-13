@@ -99,8 +99,8 @@ DFUI 只做视觉 skin（`skinSubTab` 269-367）+ 重锚到对应 inset 顶（37
 4. **offset 自管**：upvalue `friendOffset/whoOffset/guildOffset`（提到行创建前声明供 `onWheel` 闭包捕获），滚轮翻页 `onWheel` 自调 offset±arg1 + `refresh*Rows()`，删去 `FauxScrollFrame_GetOffset/SetOffset`。
    - **offset 钳位**：每次 refresh 取 `maxOff = max(0, numTotal - visibleRows)`，`off > maxOff` 时回钳（防新查询结果骤减时旧偏移越界）。
 5. **渲染**：`refresh*Rows` 循环 `idx = off + i` 读引擎 API 填行；
-   职业色经本地 `*CLASS_TOKEN` 反查表（localized class → token → `RAID_CLASS_COLORS`，含 zhCN/enUS 硬编码兜底，`LOCALIZED_CLASS_NAMES_MALE/FEMALE` 存在时合并）；
-   等级色用 `GetDifficultyColor`；离线行职业色 + alpha 0.5。
+   三页用同一张职业名表和 `DFUI:GetClassColor` 给姓名、职业着色。在线等级沿用 `GetDifficultyColor`。好友的等级和职业共用一列，先截断纯文本再给职业加颜色码。离线姓名与职业使用半透明职业色，职业未知时保留原色。
+   自制列表独立于聊天插件的接管状态，跟随 `Chat.playerColors` 和 DFUI 配色。旧档案尚未迁移且从未设置过此选项时，面板沿用默认职业色。手动关闭优先。
 6. **滚动条**：4 条 vanilla scrollbar 一律 `hideVanillaSB`（alpha0 + `EnableMouse(false)` 保活，**不 Hide frame**——屏蔽 tab 还要靠它驱动），全部换 `DFUI.CreateMinimalScrollbar`，参数统一 `xOffset=-3 / scale=0.8 / arrowTopPad=arrowBotPad=0 / topInset=botInset=8 / gap=7`。
    - **好友/查找/公会**（自制 row）：`onScrollDelta/onScrollAbs` 直接改自管 `*Offset` + `refresh*Rows()`；每次 refresh 末尾 `sb.UpdateThumb(off, maxOff, visRows, totalRows)`。
      - 好友 `onScrollDelta` 里必须 `lastFriRefreshT = -1` 绕过同帧节流，否则连点箭头会被吞。

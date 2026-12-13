@@ -192,13 +192,15 @@ end
 function libpredict:Ress(sender, target)
     if not sender or not target then return end
     ress[target] = ress[target] or {}
-    ress[target][sender] = true
+    ress[target][sender] = GetTime()+12
+    if self.OnHealAdded then self.OnHealAdded() end
 end
 
 function libpredict:RessStop(sender)
     for target in pairs(ress) do
         if ress[target][sender] then ress[target][sender] = nil end
     end
+    if self.OnHealAdded then self.OnHealAdded() end
 end
 
 -- ═══ 公共查询 API ═══
@@ -229,7 +231,7 @@ function libpredict:UnitHasIncomingResurrection(unit)
     if not ress[name] then return nil end
 
     for _, val in pairs(ress[name]) do
-        if val == true then return true end
+        if val>GetTime() and UnitIsDeadOrGhost(unit) then return true end
     end
     return nil
 end
@@ -238,6 +240,12 @@ end
 -- (pfUI 原版的 events 表只是把时间戳清空, 从不真删 heals 条目, 是无效代码)
 function libpredict:Sweep()
     local now = GetTime()
+    for name, senders in pairs(ress) do
+        for sender,expires in pairs(senders) do
+            if expires<=now then senders[sender]=nil end
+        end
+        if not next(senders) then ress[name]=nil end
+    end
     for name, senders in pairs(heals) do
         local any = false
         for s, rec in pairs(senders) do
@@ -253,7 +261,7 @@ end
 
 -- 还有没有任何预读在途 —— 轮询器靠它决定是否休眠
 function libpredict:HasAny()
-    return next(heals) ~= nil
+    return next(heals) ~= nil or next(ress)~=nil
 end
 
 -- ═══ 治疗量缓存 (实测学习) ═══
@@ -520,3 +528,32 @@ arbiter:SetScript("OnEvent", function()
 end)
 
 DFUI_Libs.libpredict = libpredict
+
+-- Cancel pending resurrections when a member leaves or revives, even without
+-- a stop packet. Timeout remains the fallback for missing roster events.
+local roster=CreateFrame("Frame")
+for _,e in ipairs({"PARTY_MEMBERS_CHANGED","RAID_ROSTER_UPDATE","PLAYER_ENTERING_WORLD","UNIT_HEALTH"}) do
+    roster:RegisterEvent(e)
+end
+roster:SetScript("OnEvent",function()
+    if not next(ress) then return end
+    if event=="UNIT_HEALTH" then
+        if arg1 and UnitExists(arg1) and not UnitIsDeadOrGhost(arg1) then
+            local name=UnitName(arg1)
+            if name then ress[name]=nil end
+        end
+        return
+    end
+    local members={}
+    local function mark(u)
+        local name=UnitName(u)
+        if name then members[name]=true end
+    end
+    mark("player")
+    for i=1,GetNumPartyMembers() do mark("party"..i) end
+    for i=1,GetNumRaidMembers() do mark("raid"..i) end
+    for target,list in pairs(ress) do
+        for who in pairs(list) do if not members[who] then list[who]=nil end end
+        if not members[target] or not next(list) then ress[target]=nil end
+    end
+end)

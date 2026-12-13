@@ -20,10 +20,9 @@ DFUI:NewMod("GuildRegistrar", 5, function()
     if GuildRegistrarFrameCloseButton then GuildRegistrarFrameCloseButton:Hide() end
 
     -- 青铜框：有头像用 frameStyle=1(带孔)，无头像用 2(无孔)，自适应免露岩石
-    local customBg = DFUI.CreatePaperDollFrame("DFUI_GuildRegBg", GuildRegistrarFrame, 384, 512, (portrait and 1) or 2)
+    local customBg = DFUI.CreatePaperDollFrame("DFUI_GuildRegBg", GuildRegistrarFrame, 384, 512, (portrait and 1) or 2, -1)
     customBg:SetPoint("TOPLEFT", GuildRegistrarFrame, "TOPLEFT", 12, -12)
     customBg:SetPoint("BOTTOMRIGHT", GuildRegistrarFrame, "BOTTOMRIGHT", -32, 55)
-    customBg:SetFrameLevel(GuildRegistrarFrame:GetFrameLevel() - 1)
 
     -- 头像（复用工厂，青铜框当圆环）
     DFUI.AttachPortrait(customBg, portrait)
@@ -31,9 +30,7 @@ DFUI:NewMod("GuildRegistrar", 5, function()
     -- NPC 名字（金色居中顶部）
     if GuildRegistrarFrameNpcNameText then
         GuildRegistrarFrameNpcNameText:SetParent(customBg)
-        GuildRegistrarFrameNpcNameText:ClearAllPoints()
-        GuildRegistrarFrameNpcNameText:SetPoint("TOP", customBg, "TOP", 0, -6)
-        GuildRegistrarFrameNpcNameText:SetTextColor(1, 0.82, 0)
+        DFUI.StylePanelTitle(customBg, GuildRegistrarFrameNpcNameText)
     end
 
     -- 红关闭
@@ -43,6 +40,7 @@ DFUI:NewMod("GuildRegistrar", 5, function()
     closeButton:SetHeight(20)
     closeButton:SetFrameLevel(customBg:GetFrameLevel() + 3)
 
+    DFUI.SkinActionButtons(GuildRegistrarFrameGoodbyeButton, GuildRegistrarFrameCancelButton, GuildRegistrarFramePurchaseButton)
     CenterFrame(GuildRegistrarFrame)
     HookScript(GuildRegistrarFrame, "OnShow", function() customBg:Show() end)
 

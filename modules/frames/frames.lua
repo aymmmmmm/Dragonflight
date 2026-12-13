@@ -1,3 +1,24 @@
+-- 在 Frames 关闭时，配置窗口、地图及标记菜单仍需同一套屏幕坐标。
+-- CVar 给出登录后 UIParent 的终态大小，缩放比换算到目标框体自身坐标系。
+local function GetFinalScreenSize()
+    local scale = 1
+    if GetCVar("useUiScale") == "1" then
+        scale = math.max(0.64, math.min(1, tonumber(GetCVar("uiScale")) or 1))
+    end
+    local _, _, rw, rh = string.find(GetCVar("gxResolution") or "", "(%d+)[xX](%d+)")
+    rw, rh = tonumber(rw), tonumber(rh)
+    local aspect = 4 / 3
+    if rw and rw > 0 and rh and rh > 0 then aspect = rw / rh end
+    return 768 * aspect / scale, 768 / scale
+end
+
+function DFUI:GetScreenSizeFor(frame)
+    local w, h = GetFinalScreenSize()
+    if not frame or frame == UIParent then return w, h end
+    local ratio = self:UIParentToFrameScale(frame)
+    return w * ratio, h * ratio
+end
+
 DFUI:NewDefaults("Frames", {
     enabled = {true},
 })
@@ -8,67 +29,51 @@ DFUI:NewMod("Frames", 2, function()
     f:SetScript("OnEvent", function()
         f:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
-        local framesToMakeMovable = {
-            PlayerFrame,
-            TargetFrame,
-            TargetofTargetFrame,
-            PartyMemberFrame1,
-            PartyMemberFrame2,
-            PartyMemberFrame3,
-            PartyMemberFrame4,
-            DFUI.mainBar,
-            MultiBarBottomLeft,
-            MultiBarBottomRight,
-            MultiBarLeft,
-            MultiBarRight,
-            PetFrame,
-            DFUI.newPetBar,
-            DFUI.newShapeshiftBar,
-            DFUI.xpBar,
-            DFUI.repBar,
-            DFUI.castbar,
-            MainMenuBarBackpackButton,
-            DFUI.microMenuContainer,
-            DFUI.netStatsFrame,
-            Minimap,
-            DFUI.topPanel,
-            DFUI.questframe,
-            BuffButton0,
-            BuffButton8,
-            TempEnchant1,
-            BuffButton16,
-            -- BuffButton32 conditionally appended below (Turtle 1.18 only).
-            QuestTimerFrame,
+        -- Lua 5.0 的 table.getn 在首个 nil 停止，禁用任一模块都不能截断后续框体。
+        local framesToMakeMovable = {}
+        local function addFrame(frame)
+            if frame then table.insert(framesToMakeMovable, frame) end
+        end
 
-            -- 3rd party
-            DFUI.PWB_Panel,
-
-            -- loot module
-            DFUI.lootFrame,
-        }
-
-        -- orbs + track button
-        local orbHP = _G["DFUI_HealthOrb"]
-        local orbMP = _G["DFUI_ManaOrb"]
-        local trackBtn = _G["DFUI_TrackBtn"]
-        if orbHP then table.insert(framesToMakeMovable, orbHP) end
-        if orbMP then table.insert(framesToMakeMovable, orbMP) end
-        if trackBtn then table.insert(framesToMakeMovable, trackBtn) end
-        -- BuffButton32 is a Turtle 1.18 extension (扩展 buff 槽); absent on 1.17.
-        if BuffButton32 then table.insert(framesToMakeMovable, BuffButton32) end
-
-        -- 辅助功能·攻击计时条主框（副手/远程相对主框锚定，随主框一起移动）
-        local atkBar = _G["DFUIAssistAttackBar"]
-        if atkBar then table.insert(framesToMakeMovable, atkBar) end
-
-        -- 拾取投骰锚点（在 PLAYER_LOGIN 建，早于本 handler；同攻击条走 _G 条件 insert）
-        local rollAnc = _G["DFUIRollAnchor"]
-        if rollAnc then table.insert(framesToMakeMovable, rollAnc) end
-
-        -- 焦点框体（focus.lua 模块体=ADDON_LOADED 建，早于本 handler）
-        local focusF = _G["DFUIFocusFrame"]
-        if focusF then table.insert(framesToMakeMovable, focusF) end
-
+        addFrame(PlayerFrame)
+        addFrame(TargetFrame)
+        addFrame(TargetofTargetFrame)
+        addFrame(PartyMemberFrame1)
+        addFrame(PartyMemberFrame2)
+        addFrame(PartyMemberFrame3)
+        addFrame(PartyMemberFrame4)
+        addFrame(DFUI.mainBar)
+        addFrame(MultiBarBottomLeft)
+        addFrame(MultiBarBottomRight)
+        addFrame(MultiBarLeft)
+        addFrame(MultiBarRight)
+        addFrame(PetFrame)
+        addFrame(DFUI.newPetBar)
+        addFrame(DFUI.newShapeshiftBar)
+        addFrame(DFUI.xpBar)
+        addFrame(DFUI.repBar)
+        addFrame(DFUI.castbar)
+        addFrame(MainMenuBarBackpackButton)
+        addFrame(DFUI.microMenuContainer)
+        addFrame(DFUI.netStatsFrame)
+        addFrame(Minimap)
+        addFrame(DFUI.topPanel)
+        addFrame(DFUI.questframe)
+        addFrame(BuffButton0)
+        addFrame(BuffButton8)
+        addFrame(TempEnchant1)
+        addFrame(BuffButton16)
+        addFrame(QuestTimerFrame)
+        addFrame(DFUI.PWB_Panel)
+        addFrame(DFUI.lootFrame)
+        addFrame(BuffButton32)  -- Turtle 1.18 扩展，1.17 没有
+        addFrame(_G["DFUI_HealthOrb"])
+        addFrame(_G["DFUI_ManaOrb"])
+        addFrame(_G["DFUI_TrackBtn"])
+        addFrame(_G["DFUIAssistAttackBar"])  -- 副手/远程随主框移动
+        addFrame(_G["DFUIRollAnchor"])
+        addFrame(_G["DFUIFocusFrame"])
+        addFrame(_G["DFUIRaidFrame"])
 
         -- 把 frame 四边从"自身坐标系"换算到 UIParent 坐标系。
         -- frame:GetLeft() 等返回的是 frame 自身坐标系的值（已除以 frame:GetEffectiveScale()），
@@ -120,30 +125,10 @@ DFUI:NewMod("Frames", 2, function()
             return point, ox, oy
         end
 
-        -- 屏幕终态尺寸直接由 CVar 推导（引擎最终要应用的权威值，与引擎当下状态无关）：
-        --   sh = 768/uiScale，sw = 768*(gxResolution 宽高比)/uiScale
-        local function GetFinalScreenSize()
-            local scale = 1
-            if GetCVar("useUiScale") == "1" then
-                scale = tonumber(GetCVar("uiScale")) or 1
-                -- 引擎对 uiScale 的钳制范围
-                if scale < 0.64 then scale = 0.64 elseif scale > 1 then scale = 1 end
-            end
-            local aspect = 4 / 3
-            local res = GetCVar("gxResolution")
-            if res then
-                local _, _, rw, rh = string.find(res, "(%d+)x(%d+)")
-                rw, rh = tonumber(rw), tonumber(rh)
-                if rw and rh and rh > 0 then aspect = rw / rh end
-            end
-            return 768 * aspect / scale, 768 / scale
-        end
-
-        -- 取证日志：只记 TrackBtn 的写入和所有被拒的保存（带调用栈），落在角色级
-        -- DFUI_FRAMEPOS["__poslog"] 随存档持久化，用于事后定位异常写入者
+        -- 角色级取证日志只记 TrackBtn 和被拒的保存，独立于会被复制、分享的布局。
         local function LogPosEvent(tag, name, l, t)
-            local log = DFUI_FRAMEPOS["__poslog"]
-            if not log then log = {}; DFUI_FRAMEPOS["__poslog"] = log end
+            local log = DFUI_CUR_PROFILE.__poslog
+            if type(log) ~= "table" then log = {}; DFUI_CUR_PROFILE.__poslog = log end
             table.insert(log, string.format("%s %s gt=%.1f sw=%.1f sh=%.1f l=%.2f t=%.2f | %s",
                 tag, name, GetTime(), UIParent:GetWidth(), UIParent:GetHeight(),
                 l or -1, t or -1, debugstack(3, 5, 0) or "?"))
@@ -257,9 +242,11 @@ DFUI:NewMod("Frames", 2, function()
         local function RestoreFramePositions()
             if not DFUI_FRAMEPOS then return end
 
-            for name, pos in pairs(DFUI_FRAMEPOS) do
-                -- 跳过光环锚点（由 auras.lua 的滑块控制位置）
-                if string.find(name, "DFUI_AuraAnchor_") then
+            for name, rawPos in pairs(DFUI_FRAMEPOS) do
+                -- 旧版存档没有经过导入校验，跳过无效记录和同名非框体全局。
+                local pos = DFUI:CopyFramePos(rawPos)
+                if not pos or not DFUI:IsFramePositionTarget(name)
+                    or string.find(name, "DFUI_AuraAnchor_") then
                     DFUI_FRAMEPOS[name] = nil
                 else
                     local frame = _G[name]
@@ -425,6 +412,7 @@ DFUI:NewMod("Frames", 2, function()
 
                     -- 焦点框平时无焦点则隐藏，布局模式下显示预览框以便拖动定位
                     if DFUI.ShowFocusPreview then DFUI.ShowFocusPreview() end
+                    if DFUI.ShowRaidPreview then DFUI.ShowRaidPreview() end
 
                     FramerateLabel:Show()
 
@@ -458,6 +446,7 @@ DFUI:NewMod("Frames", 2, function()
 
                         -- 退出布局模式：收回焦点预览框
                         if DFUI.HideFocusPreview then DFUI.HideFocusPreview() end
+                        if DFUI.HideRaidPreview then DFUI.HideRaidPreview() end
 
                         FramerateLabel:Hide()
 

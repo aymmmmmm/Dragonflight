@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DFUI 团队框架 · 三方对照与整合提案</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;color:#182e40;background:#edf1f2;--teal:#086b63;--muted:#516777;--blue:#2a5b9b;--line:#d7e0e4}
+body{margin:0}
+main{margin:auto;max-width:1240px;padding:34px 42px 25px;background:#fcfcfa}
+header,nav,.row,.bar,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid var(--line);padding-bottom:20px}
+.brand{font:700 13px/1.3 'Segoe UI',sans-serif;color:var(--teal);letter-spacing:2px}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px;letter-spacing:.3px;margin-top:6px}
+h2{font-size:22px}h3{font-size:18px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;border-radius:6px;padding:8px 13px;white-space:nowrap}
+button:hover{background:#e9eff0}
+nav{gap:2px;background:#eff2f2;padding:4px;border-radius:9px;font-size:15px}
+nav [aria-pressed=true]{background:#183546;color:white}
+.bar{padding:20px 0 17px}
+p,small,footer{color:var(--muted);line-height:1.65;font-size:14px}
+p{margin-top:5px}
+.select{display:flex;gap:3px;font-size:14px;color:#435a68}
+.select [aria-pressed=true]{background:#d9eee9;color:#085f55;font-weight:bold}
+.tablebox{overflow:auto;border:1px solid #ccdadf;border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:990px;text-align:left;font-size:15px}
+thead{background:#213e50;color:white}
+td,th{padding:11px 14px;vertical-align:middle;line-height:1.45}
+tbody tr{border-bottom:1px solid #e0e6e8}
+tbody tr:last-child{border:0}
+td:nth-child(2){background:#edf6f3;color:#174c46}
+td:last-child{background:#f2f5f7;font-weight:600}
+td:nth-child(3),td:nth-child(4){color:#395163}
+tr.break{border-top:2px solid #c0cfd6}
+tbody tr:hover>*{background:#fff3d8}
+.tag{display:inline-block;text-align:center;min-width:45px;padding:3px 7px;border-radius:5px;margin-right:9px;font-size:13px}
+.keep{background:#d7eee6;color:#086255}.add{background:#ffebc5;color:#844908}.delay{background:#e3e8ed;color:#425267}
+footer{margin-top:17px;font-size:13px}
+a{color:#106757;text-underline-offset:3px}
+.board{display:grid;grid-template-columns: 35% auto;gap:26px}
+.col,.mock,.mapping{border:1px solid #cbd8de;padding:23px;border-radius:12px;background:white}
+.col{background:#f2f4f5}
+.label{font-size:13px;letter-spacing:1px;font-weight:bold;color:#536779;margin-bottom:13px}
+.block{padding:15px;margin:12px 0;border-radius:7px;background:white;border:1px solid #d5dee1}
+.block b{font-size:15px}
+.block .large{font-size:23px;margin-right:9px}
+.block p{font-size:14px}
+.mock{background:#142b39;border-color:#142b39;color:#edf3f6;display:flex;flex-direction:column}
+.mock p,.mock .label{color:#c3d2de}
+.line{padding:15px 0;border-bottom:1px solid #344c59;font-size:15px}
+.mock .status{background:#234c4c;padding:17px 18px;border-radius:7px;line-height:1.7;margin:17px 0 7px;color:#96eee0}
+.mock .warn{background:#58422a;color:#ffd489}
+.mock .line span:last-child{color:#ffda8c}
+.mock .line span:first-child{font-weight:600}
+.footnote{margin-top:auto;padding-top:22px;font-size:14px;color:#b8ceda}
+.flow{display:grid;grid-template-columns:repeat(4,1fr);margin-top:20px;gap:14px}
+.step{padding:16px;border-top:3px solid #227769;background:#edf5f2}
+.step b{display:block;font-size:16px}.step p{font-size:14px}
+.mapping{display:grid;grid-template-columns:1fr 1fr 1fr;gap:26px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0}
+.grid button,.center{display:grid;place-content:center;justify-items:center;background:#edf2f5;height:88px}
+.grid button strong{font-size:24px}
+.grid button[aria-pressed=true]{background:#f9dc97;color:#533a00;outline:2px solid #9b640b}
+.center{background:#d0e4e3;border-radius:5px;color:#185a56}
+.mapnote{background:#163748;border-radius:10px;padding:22px;color:white}
+.mapnote p{color:#d1e0e5}
+#pair{color:#ffd88a;display:block;font-size:30px;margin:24px 0 14px}
+#sequence{margin-top:20px;font-weight:bold;color:#0a625d}
+#sequence span{display:inline-block;margin:2px 5px;padding:5px 10px;background:#e4efed;border-radius:5px}
+#sequence .pick{background:#f9dc97;color:#593f07}
+@media(max-width:970px){main{padding:24px 16px}header,.bar,footer{align-items:flex-start;flex-direction:column}.board,.mapping{grid-template-columns:1fr}.flow{grid-template-columns:1fr 1fr}nav,.select{max-width:100%;overflow:auto}}
+@media(max-width:480px){h1{font-size:24px}.flow{grid-template-columns:1fr}button{padding:8px 9px}.col,.mock,.mapping{padding:15px}}
+@media print{main{max-width:none;padding:0}header,footer{break-inside:avoid}body{print-color-adjust:exact}.select,nav{display:none}table{min-width:0;font-size:12px}}
+</style>
+<main>
+<header><div><div class="brand">DFUI　/　团队框架　　·　　改造前对照　　·　　2026.12.13</div><h1 id="title">三方功能对照</h1></div>
+<nav aria-label="对照图"><button data-view="matrix">功能对照</button><button data-view="design">配置改造</button><button data-view="map">光环映射</button></nav></header>
+<section id="matrix">
+<div class="bar"><div><h2>复用现有成员格，优先改进治疗预读和距离提示</h2><p>三套框架均按本地源码核对。Shagu 列包含本地增益提示扩展，最后一列为建议。</p></div>
+<div class="select" id="filter"><button data-id="all">全部</button><button data-id="keep">保留</button><button data-id="add">补齐</button><button data-id="delay">暂缓</button></div></div>
+<div class="tablebox"><table><thead><tr><th>场景</th><th>DFUI 原生</th><th>ShaguTweaks-extras</th><th>NotGrid 1.132</th><th>整合建议</th></tr></thead><tbody id="body"></tbody></table></div>
+</section>
+<section id="design" hidden>
+<div class="bar"><div><h2>首页只显示当前能用的操作</h2><p>选择右侧场景，查看拟议首页如何随接管状态变化。示意图不会改动游戏设置。</p></div>
+<div class="select" id="provider"><button data-id="native">DFUI</button><button data-id="shagu">Shagu</button><button data-id="ng">NotGrid</button><button data-id="both">外部双开</button></div></div>
+<div class="board">
+<div class="col"><div class="label">改造前　/　分区浏览</div><h3>最多五个分区</h3>
+<div class="block"><b><span class="large">4</span>常用选项 + 预设</b><p>小队、宠物、隐藏原小队框、Clique</p></div>
+<div class="block"><b><span class="large">11</span>布局</b><p>尺寸、排列、资源条、字号等</p></div>
+<div class="block"><b><span class="large">8</span>状态提示</b><p>治疗、驱散、仇恨、战斗等</p></div>
+<div class="block"><b><span class="large">2</span>八向光环</b><p>启用后展开 8 行规则</p></div>
+<div class="block"><b><span class="large">10</span>Shagu 设置</b><p>检测到外部配置时提供独立分区</p></div>
+</div>
+<div class="mock"><div class="label">建议界面　/　按当前框架组织</div><h2 id="who"></h2><div class="status" id="notice"></div><div id="controls"></div><div class="footnote" id="note"></div></div>
+</div>
+<div class="flow"><div class="step"><b>01　确认谁在显示</b><p>按登录时接管状态展示。</p></div><div class="step"><b>02　预览差异</b><p>列出保留、需确认和跳过项。</p></div><div class="step"><b>03　分别确认</b><p>DFUI 备份档案，外部自行保存。</p></div><div class="step"><b>04　重载验证</b><p>检查成员格与原生小队框。</p></div></div>
+</section>
+<section id="map" hidden>
+<div class="bar"><div><h2>按屏幕位置迁移，避免五个提示错位</h2><p>点任意位置，查看另一套框架的对应编号。新版 DFUI 可在「管理框架」中预览迁移并另存新档。</p></div></div>
+<div class="mapping">
+<div><h3>NotGrid　顺时针编号</h3><div class="grid" id="source"></div></div>
+<div><h3>DFUI　逐行编号</h3><div class="grid" id="target"></div></div>
+<div class="mapnote" aria-live="polite"><h3 id="position"></h3><strong id="pair"></strong><p id="move"></p><p>同时保留技能列表、缺失反显和颜色。空规则停用，跨语言名称需核对。</p></div>
+</div>
+<div id="sequence"></div>
+<div class="flow"><div class="step"><b>名称</b><p>按本地技能名匹配，多项用 / 分隔。</p></div><div class="step"><b>反显</b><p>全部未命中时才显示缺失。</p></div><div class="step"><b>位置</b><p>只移动规则，不改变左右方向。</p></div><div class="step"><b>高度</b><p>低于 32 时保留规则，隐藏色块。</p></div></div>
+</section>
+<footer><span>资料范围　DFUI 工作区 · 本地 ShaguTweaks-extras · NotGrid 1.132　｜　源码核对，实机待验</span><a href="raid-comparison.md">查看分期与验收方案 ↗</a></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const rows=[
+['团队与小队','40 人团，小队可选','40 人团，小队可选','团队、小队与单人','keep','维持单人预览'],
+['成员排列','八方向，三种预设','按列排列，可紧凑','八方向 + 四种单排方向','keep','沿用布局计算'],
+['增益与驱散','职业白名单 + 驱散','职业白名单 + 驱散','技能名或驱散类型','keep','复用一次扫描'],
+['仇恨与低蓝','红点与蓝条可同时显示','仇恨提示','按优先级共用边框','keep','维持分区提示'],
+['点击施法','可选 Clique、鼠标指向','常规点击与施法目标','Clique、/ngcast','keep','保留默认点击'],
+['治疗与复活','共用预读开关','预读条 + 状态文字','治疗条与数字可分开','add','分开控制条与数字'],
+['距离淡化','坐标或交互距离，固定值','坐标或交互距离，固定值','多信号、透明度和宽限','add','可调淡化，区分未知'],
+['八向光环','八格，逐行编号','固定位置的提示图标','八格，顺时针编号','add','按位置预览迁移'],
+['资源条位置','底部或隐藏','底部，紧凑时隐藏','四边可选，厚度可调','add','按需开放四边'],
+['姓名与缺血','按阈值切换','姓名 + 状态行','按阈值切换','delay','分行需另行设计'],
+['宠物与重复单位','仅普通小队宠物','未见宠物格','可在团内另显本队及宠物','delay','不重复显示本队'],
+['光环进阶信息','八格仅标识命中','白名单显示图标','八格仅标识命中','delay','层数与时长待实证']
+]
+const labels={keep:'保留',add:'补齐',delay:'暂缓'}
+function choose(id,key){$(id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===key)))}
+function filter(key){
+ choose('filter',key)
+ let last=''
+ $('body').innerHTML=rows.filter(r=>key==='all'||r[4]===key).map(([a,b,c,d,k,e])=>{
+ const sep=last&&last!==k?'break':''
+ last=k
+ return '<tr class="'+sep+'"><th scope="row">'+a+'</th><td>'+b+'</td><td>'+c+'</td><td>'+d+'</td><td><span class="tag '+k+'">'+labels[k]+'</span>'+e+'</td></tr>'
+ }).join('')
+}
+const screens={
+ native:['DFUI 原生团队框架','当前示例为经典布局 · 64 × 32 · 普通小队关闭',
+ [['启用 DFUI 团队框架','已启用'],['布局预设','经典　紧凑　治疗方格'],['普通小队使用团队框架','关闭'],['团队框架显示时隐藏原小队框','开启'],['预览成员格','单人　五人　四十人'],['更多设置','布局 · 状态 · 光环 · 交互'],['管理框架','兼容与迁移']],
+ '仅示意默认值。开启小队模式后再显示宠物选项。未检测到外部框架时隐藏管理入口。'],
+ shagu:['ShaguTweaks-extras','DFUI 成员格已暂停。修改 Shagu 选项后，仍需在原生窗口中确认。',
+ [['团队框架','已启用'],['普通小队与紧凑布局','展开'],['治疗、驱散与其他选项','展开'],['试用 DFUI','只看预览'],['管理框架','查看切换步骤']],
+ '不同时展示两套总开关。保留原有十项，修改后才出现确认与撤销。'],
+ ng:['NotGrid 正在管理团队','当前只显示外部框架。未组队时看不到成员格，仍可能处于接管状态。',
+ [['修改 NotGrid 设置','在游戏中输入 /ng'],['试用 DFUI','只看预览'],['了解差异','布局 · 光环 · 距离'],['管理框架','查看切换步骤']],
+ '保留 NotGrid 配置。切换前备份，在插件列表停用后重载，重新检测。'],
+ both:['请先保留一套团队框架','Shagu 和 NotGrid 均已启用。DFUI 已暂停，仍可能出现两套外部成员格。',
+ [['保留 NotGrid','关闭 Shagu 团队与紧凑开关'],['保留 Shagu','在插件列表停用 NotGrid'],['改用 DFUI','关闭两套外部框架，启用 DFUI'],['完成后','重载并核对当前框架']],
+ '只提供处理路径。DFUI 不自动停用其他插件，也不替外部窗口保存。']
+}
+function showProvider(key){
+ choose('provider',key)
+ const [who,notice,lines,note]=screens[key]
+ $('who').textContent=who
+ $('notice').textContent=notice
+ $('notice').classList.toggle('warn',key==='both')
+ $('controls').innerHTML=lines.map(([a,b])=>'<div class="line"><span>'+a+'</span><span>'+b+'</span></div>').join('')
+ $('note').textContent=note
+}
+const names=['左上','上方','右上','左侧','右侧','左下','下方','右下']
+const src=[1,2,3,8,4,7,6,5]
+for(const id of ['source','target']){
+ names.forEach((name,i)=>{
+ if(i===4)$(id).insertAdjacentHTML('beforeend','<div class="center">成员</div>')
+ const b=document.createElement('button')
+ b.dataset.id=i
+ b.innerHTML='<strong>'+(id==='source'?src[i]:i+1)+'</strong>'+name
+ b.onclick=()=>pair(i)
+ $(id).append(b)
+ })
+}
+function pair(i){
+ choose('source',String(i));choose('target',String(i))
+ $('position').textContent=names[i]+'提示'
+ $('pair').textContent=src[i]+'　→　'+(i+1)
+ $('move').textContent=src[i]===i+1?'编号相同，可按原位迁移。':'直接复制到第 '+src[i]+' 格会误放到'+names[src[i]-1]+'。'
+ $('sequence').innerHTML='NotGrid → DFUI　'+Array.from({length:8},(_,j)=>'<span class="'+(j+1===src[i]?'pick':'')+'">'+(j+1)+' → '+(src.indexOf(j+1)+1)+'</span>').join('')
+}
+function view(){
+ let name=location.hash.slice(1)
+ const titles={matrix:'三方功能对照',design:'团队配置改造提案',map:'八向光环位置对照'}
+ if(!Object.hasOwn(titles,name))name='matrix'
+ $('title').textContent=titles[name]
+ document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==name)
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===name)))
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.view})
+for(const [id,fn] of [['filter',filter],['provider',showProvider]])$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>fn(b.dataset.id))
+window.onhashchange=view
+filter('all');showProvider('native');pair(4);view()
+</script>
+</html>

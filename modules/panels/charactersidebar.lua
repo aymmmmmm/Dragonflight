@@ -1,0 +1,1167 @@
+setfenv(1,DFUI:GetEnv())
+local E=DFUI.Equipment
+local LEFT,WIDTH,HEIGHT=338,202,424
+local slotLabels={"头部","颈部","肩部","衬衫","胸部","腰部","腿部","脚部","手腕","手套",
+    "戒指 1","戒指 2","饰品 1","饰品 2","披风","主手","副手","远程 / 圣物","战袍"}
+
+local function label(parent,size)
+    local text=parent:CreateFontString(nil,"OVERLAY")
+    text:SetFont(DFUI.Typography.face,size,"")
+    DFUI.Typography.Shadow(text)
+    return text
+end
+local function hint(frame,title,body,action)
+    DFUI.tools.ShowPanelTip(frame,"ANCHOR_RIGHT",title,body,action)
+end
+local leave=DFUI.tools.LeavePanelTip
+
+local TEX=DFUI:GetInfoOrCons("tex")
+local DOLL=TEX.."character\\doll-"
+local function sprite(parent,layer,name,w,h,point,relative,x,y)
+    local t=parent:CreateTexture(nil,layer)
+    t:SetTexture(DOLL..name..".tga")
+    t:SetWidth(w)
+    t:SetHeight(h)
+    t:SetPoint(point,parent,relative,x,y)
+    return t
+end
+
+local function classBackground(unit)
+    local _,class=UnitClass(unit)
+    if DFUI_CLASS_ICON_COORDS[class] then
+        return TEX.."character\\classbg-"..string.lower(class)..".tga"
+    end
+end
+
+local function raceScene(art,rim,unit)
+    local _,token=UnitRace(unit)
+    local race=string.gsub(string.lower(token or "human"),"[%s_]","")
+    if race=="highelf" then race="bloodelf" end
+    if race=="undead" then race="scourge" end
+    local shade={human=.7,dwarf=.7,gnome=.7,nightelf=.6,orc=.6,scourge=.3,
+        tauren=.7,troll=.6,goblin=.6,bloodelf=.8}
+    if not shade[race] then race="human" end
+    local light=1-shade[race]
+    art:SetTexture(DOLL.."scene-"..race..".tga")
+    art:SetTexCoord(0,231/256,0,320/512)
+    art:SetVertexColor(light,light,light,1)
+    local file=classBackground(unit)
+    for _,edge in ipairs(rim.trim) do edge:SetTexture(file) end
+end
+
+-- PaperDollInnerBorder uses 7-unit corners and a 1-unit outward edge offset.
+-- Textures on the model follow its visibility without intercepting drags.
+local function modelBorder(model)
+    local function corner(name,point,x,y)
+        return sprite(model,"OVERLAY","inner-"..name,7,7,point,point,x,y)
+    end
+    local tl=corner("tl","TOPLEFT",-2,2)
+    local tr=corner("tr","TOPRIGHT",2,2)
+    local bl=corner("bl","BOTTOMLEFT",-2,-2)
+    local br=corner("br","BOTTOMRIGHT",2,-2)
+    local function edge(name,a,b,p,q,x,y)
+        local t=model:CreateTexture(nil,"OVERLAY")
+        t:SetTexture(DOLL.."inner-"..name..".tga")
+        t:SetPoint(p,a,q,x,y)
+        t:SetPoint(q,b,p,x,y)
+        if x==0 then t:SetHeight(5) else t:SetWidth(5) end
+    end
+    edge("top",tl,tr,"TOPLEFT","TOPRIGHT",0,1)
+    edge("bottom",bl,br,"BOTTOMLEFT","BOTTOMRIGHT",0,-1)
+    edge("left",tl,bl,"TOPLEFT","BOTTOMLEFT",-1,0)
+    edge("right",tr,br,"TOPRIGHT","BOTTOMRIGHT",1,0)
+
+    -- The scrollwork is baked into the 197x355 class background. Fade only
+    -- its outer strips over the scene. Their corners share the same UV scale.
+    local rim=CreateFrame("Frame",nil,model)
+    rim:SetFrameLevel(model:GetFrameLevel()+1)
+    rim:SetPoint("TOPLEFT",model,"TOPLEFT",1,-1)
+    rim:SetPoint("BOTTOMRIGHT",model,"BOTTOMRIGHT",-1,1)
+    local w,h=model:GetWidth()-2,model:GetHeight()-2
+    local u,v=197/256,355/512
+    local dx,dy=19/w,18/h
+    local function strip(point,l,r,t,b,axis,low,high)
+        local tex=rim:CreateTexture(nil,"OVERLAY")
+        tex:SetPoint(point,rim,point,0,0)
+        tex:SetWidth(w*(r-l))
+        tex:SetHeight(h*(b-t))
+        tex:SetTexCoord(l*u,r*u,t*v,b*v)
+        tex:SetBlendMode("ADD")
+        tex:SetGradientAlpha(axis,1,1,1,low,1,1,1,high)
+        return tex
+    end
+    rim.trim={
+        strip("TOP",0,1,0,dy,"VERTICAL",0,1),
+        strip("BOTTOM",0,1,1-dy,1,"VERTICAL",1,0),
+        strip("LEFT",0,dx,0,1,"HORIZONTAL",1,0),
+        strip("RIGHT",1-dx,1,0,1,"HORIZONTAL",0,1),
+    }
+    return rim
+end
+
+-- CommonButtons includes a transparent shadow outside the 22-unit face.
+local function metalButton(b,glyph,size)
+    b:SetWidth(22)
+    b:SetHeight(22)
+    local up=sprite(b,"BACKGROUND","up",32,32,"CENTER","CENTER",0,0)
+    local down=sprite(b,"BACKGROUND","down",32,32,"CENTER","CENTER",0,0)
+    b:SetNormalTexture(up)
+    b:SetPushedTexture(down)
+    -- Bind first, then force both button faces behind the glyph on 1.12.
+    up:SetDrawLayer("BACKGROUND")
+    down:SetDrawLayer("BACKGROUND")
+    b.icon=sprite(b,"OVERLAY",glyph,size,size,"CENTER","CENTER",0,0)
+    b.icon:SetAlpha(.78)
+    local shine=sprite(b,"HIGHLIGHT","up",32,32,"CENTER","CENTER",0,0)
+    shine:SetBlendMode("ADD")
+    shine:SetAlpha(.45)
+    b:SetHighlightTexture(shine)
+end
+
+local function setupModel(left,art,inspect)
+    local model=inspect and InspectModelFrame or CharacterModelFrame
+    local level=inspect and InspectLevelText or CharacterLevelText
+    model:ClearAllPoints()
+    model:SetWidth(231)
+    model:SetHeight(320)
+    model:SetPoint("TOP",left,"TOP",0,-66)
+    model:SetFrameLevel(left:GetFrameLevel()+1)
+    art:SetAllPoints(model)
+    local rim=modelBorder(model)
+    local controlsLevel=rim:GetFrameLevel()+1
+    level:ClearAllPoints()
+    level:SetPoint("CENTER",left,"TOP",0,inspect and -32 or -37)
+
+    local zoom=0
+    local function adjust(direction)
+        zoom=math.max(-3,math.min(6,zoom+direction))
+        model:SetPosition(zoom*.22,0,-zoom*.035)
+    end
+    model:EnableMouseWheel(true)
+    model:SetScript("OnMouseWheel",function() adjust(arg1) end)
+    -- Keep both original button parents and click handlers for Model_OnUpdate.
+    local buttons={CreateFrame("Button",nil,model),CreateFrame("Button",nil,model),
+        inspect and InspectModelFrameRotateLeftButton or CharacterModelFrameRotateLeftButton,
+        inspect and InspectModelFrameRotateRightButton or CharacterModelFrameRotateRightButton,CreateFrame("Button",nil,model)}
+    local function control(b,index,name,glyph)
+        b.tabName=name
+        b:ClearAllPoints()
+        b:SetPoint("CENTER",model,"TOP",(index-3)*24,-22)
+        b:SetFrameLevel(controlsLevel)
+        metalButton(b,glyph,14)
+        local function move(x,y)
+            b.icon:ClearAllPoints()
+            b.icon:SetPoint("CENTER",b,"CENTER",x,y)
+        end
+        b:SetScript("OnMouseDown",function() move(1,-1) end)
+        local function idle() move(0,0) end
+        b:SetScript("OnMouseUp",idle)
+        b:SetScript("OnEnter",function() hint(b,name) end)
+        b:SetScript("OnLeave",function() idle() leave() end)
+        b:SetScript("OnHide",function() idle() leave() end)
+    end
+    control(buttons[1],1,"放大","zoomin")
+    control(buttons[2],2,"缩小","zoomout")
+    control(buttons[3],3,"向左旋转","rotateleft")
+    control(buttons[4],4,"向右旋转","rotateright")
+    control(buttons[5],5,"复位","undo")
+    buttons[1]:SetScript("OnClick",function() adjust(1) end)
+    buttons[2]:SetScript("OnClick",function() adjust(-1) end)
+    local function reset()
+        zoom=0
+        adjust(0)
+        model:SetFacing(0)
+    end
+    buttons[5]:SetScript("OnClick",reset)
+    if inspect then
+        local function showTarget()
+            raceScene(art,rim,InspectFrame.unit or "target")
+            reset()
+        end
+        HookScript(InspectPaperDollFrame,"OnShow",showTarget)
+        if InspectPaperDollFrame:IsVisible() then showTarget() end
+    else
+        raceScene(art,rim,"player")
+    end
+    return controlsLevel
+end
+
+-- The two 10.1 columns use 4 units between slots. Keep Turtle's third weapon and ammo.
+local function layoutSlots(left,prefix)
+    local function place(id,side,anchor,x,y)
+        local slot=_G[prefix..E.slots[id].."Slot"]
+        if not slot then return end
+        slot.dfDollSide=side
+        slot:ClearAllPoints()
+        slot:SetWidth(37)
+        slot:SetHeight(37)
+        slot:SetPoint(anchor,left,anchor,x,y)
+    end
+    for row,id in ipairs({1,2,3,15,5,4,19,9}) do
+        place(id,"left","TOPLEFT",8,-66-(row-1)*41)
+    end
+    for row,id in ipairs({10,6,7,8,11,12,13,14}) do
+        place(id,"right","TOPRIGHT",-8,-66-(row-1)*41)
+    end
+    for id=16,18 do place(id,"bottom","BOTTOM",(id-17)*42,16) end
+end
+
+local function dressSlots(prefix,inspect,level)
+    local slots = E.slots
+
+    for i=1,table.getn(slots)+(inspect and 0 or 1) do
+        local slot=slots[i] or "Ammo"
+        local button = getglobal(prefix .. slot .. "Slot")
+        if button then
+            -- Ammo keeps its native anchor, connector and relic visibility.
+            -- Its XML cooldown, like the other slots', has its own frame level.
+            button:SetFrameLevel(level)
+            local cooldown=getglobal(button:GetName().."Cooldown")
+            if cooldown then cooldown:SetFrameLevel(level+1) end
+            local icon = getglobal(prefix .. slot .. "SlotIconTexture")
+            if icon then
+                if i <= table.getn(slots) then
+                    local side = button.dfDollSide
+                    local rim = button:CreateTexture(nil, "BACKGROUND")
+                    rim:SetTexture(TEX .. "character\\doll-" .. side .. ".tga")
+                    if side == "bottom" then
+                        rim:SetWidth(42)
+                        rim:SetHeight(53)
+                        rim:SetPoint("TOPLEFT", button, "TOPLEFT", -4, 8)
+                    elseif side == "left" then
+                        rim:SetWidth(49)
+                        rim:SetHeight(44)
+                        rim:SetPoint("TOPLEFT", button, "TOPLEFT", -4, 0)
+                    else
+                        rim:SetWidth(50)
+                        rim:SetHeight(44)
+                        rim:SetPoint("TOPRIGHT", button, "TOPRIGHT", 4, 0)
+                    end
+                    icon:SetDrawLayer("BORDER")
+                    icon:ClearAllPoints()
+                    icon:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
+                    icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
+                    local normal = button:GetNormalTexture()
+                    if normal then
+                        normal:SetTexture(TEX .. "character\\doll-trim.tga")
+                        normal:SetTexCoord(0, 1, 0, 1)
+                        normal:SetDrawLayer("ARTWORK")
+                        normal:ClearAllPoints()
+                        normal:SetAllPoints(button)
+                    end
+                else
+                    local backing=button:CreateTexture(nil,"BACKGROUND")
+                    backing:SetTexture(.07,.06,.05,1)
+                    backing:SetAllPoints(button)
+                end
+                button.qualityBorder = CreateFrame("Frame", nil, button)
+                button.qualityBorder:SetAllPoints(icon)
+                button.qualityBorderTex = button.qualityBorder:CreateTexture(nil, "OVERLAY")
+                button.qualityBorderTex:SetTexture(TEX .. "character\\doll-quality.tga")
+                button.qualityBorderTex:SetBlendMode("ADD")
+                button.qualityBorderTex:SetPoint("TOPLEFT", button.qualityBorder, "TOPLEFT", -1, 1)
+                button.qualityBorderTex:SetPoint("BOTTOMRIGHT", button.qualityBorder, "BOTTOMRIGHT", 1, -1)
+                button.qualityBorder:Hide()
+            end
+        end
+    end
+end
+
+-- Both pages retain their native item buttons, tooltips and model callbacks.
+function DFUI.SetupPaperDoll(left,art,inspect)
+    local prefix=inspect and "Inspect" or "Character"
+    local level=setupModel(left,art,inspect)
+    layoutSlots(left,prefix)
+    dressSlots(prefix,inspect,level)
+    DFUI.ItemInfo:Bind(inspect and InspectPaperDollFrame or PaperDollFrame,inspect)
+end
+
+local armorIcon="Interface\\Icons\\INV_Chest_Plate01"
+local function iconTexture(index)
+    return index and GetMacroIconInfo(index) or armorIcon
+end
+
+local function setRows()
+    local result={}
+    local counts=E:Availability()
+    for _,s in ipairs(E.db.sets) do
+        local matched,total,lost=E:Status(s,counts)
+        local status=matched.."/"..total.." 已穿戴"
+        if lost>0 then status="缺少 "..lost.." 件" elseif matched==total then status="已穿戴" end
+        table.insert(result,{label=s.name,set=s,active=matched==total,lost=lost,value=status})
+    end
+    return result
+end
+
+local function showDetail(button)
+    local d=button.data
+    if not d or not d.value then return end
+    if d.item then
+        GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink(d.item)
+        GameTooltip:Show()
+    elseif d.set then
+        hint(button,d.label,"单击选中，双击穿戴，右键编辑。","拖到动作条可创建或复用角色宏。")
+        for id,name in ipairs(slotLabels) do
+            local key=d.set.items[id]
+            if key~=nil then
+                local item=key and (GetItemInfo(key) or key) or "留空"
+                GameTooltip:AddDoubleLine(name,item,.8,.7,.5,1,1,1)
+            end
+        end
+        GameTooltip:Show()
+    else
+        hint(button,d.label.."  "..d.value,d.detail)
+        if d.gear then DFUI.ItemInfo:List(d.gear) end
+    end
+end
+
+local function iconButton(parent,size)
+    local b=CreateFrame("Button",nil,parent)
+    b:SetWidth(size)
+    b:SetHeight(size)
+    b.icon=b:CreateTexture(nil,"ARTWORK")
+    b.icon:SetPoint("TOPLEFT",b,"TOPLEFT",2,-2)
+    b.icon:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-2,2)
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+    b:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+    b:SetBackdropColor(.06,.05,.04,1)
+    function b:SetSelected(active)
+        if active then self:SetBackdropBorderColor(1,.8,.15,1)
+        else self:SetBackdropBorderColor(.4,.34,.26,1) end
+    end
+    b:SetSelected(false)
+    return b
+end
+
+local function createEditor(parent,mask,updateSlots,done)
+    local editor=CreateFrame("Frame",nil,parent)
+    editor:SetPoint("TOPLEFT",parent,"TOPLEFT",0,-20)
+    editor:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",0,0)
+    editor:Hide()
+    local input=CreateFrame("EditBox",nil,editor)
+    input:SetPoint("TOPLEFT",editor,"TOPLEFT",46,-9)
+    input:SetPoint("TOPRIGHT",editor,"TOPRIGHT",-10,-9)
+    input:SetHeight(28)
+    input:SetAutoFocus(false)
+    input:SetMaxLetters(24)
+    input:SetFont(DFUI.Typography.face,DFUI.Typography.section,"")
+    input:SetTextInsets(7,7,0,0)
+    input:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=10})
+    input:SetBackdropColor(.04,.03,.02,.9)
+    input:SetScript("OnEscapePressed",function() done() end)
+    editor:SetScript("OnHide",function() input:ClearFocus() end)
+    local preview=editor:CreateTexture(nil,"ARTWORK")
+    preview:SetPoint("TOPLEFT",editor,"TOPLEFT",11,-9)
+    preview:SetWidth(28)
+    preview:SetHeight(28)
+    local action=DFUI.CreateActionButton
+    local icons,page,index={},1,nil
+    local number=label(editor,DFUI.Typography.number)
+    number:SetPoint("TOP",editor,"TOP",0,-211)
+    local function showPage(n)
+        local count=GetNumMacroIcons()
+        local pages=math.max(1,math.ceil(count/30))
+        page=math.max(1,math.min(n,pages))
+        number:SetText(page.." / "..pages)
+        preview:SetTexture(iconTexture(index))
+        for i,b in ipairs(icons) do
+            b.iconIndex=(page-1)*30+i
+            if b.iconIndex<=count then
+                b.icon:SetTexture(iconTexture(b.iconIndex))
+                b:SetSelected(index==b.iconIndex)
+                b:Show()
+            else b:Hide() end
+        end
+    end
+    for i=1,30 do
+        local b=iconButton(editor,28)
+        b:SetPoint("TOPLEFT",editor,"TOPLEFT",10+math.mod(i-1,6)*30,-44-math.floor((i-1)/6)*32)
+        b:SetScript("OnClick",function() index=this.iconIndex showPage(page) end)
+        icons[i]=b
+    end
+    action(editor,50,"上页",function() showPage(page-1) end,21):SetPoint("TOPLEFT",editor,"TOPLEFT",15,-207)
+    action(editor,50,"下页",function() showPage(page+1) end,21):SetPoint("TOPRIGHT",editor,"TOPRIGHT",-15,-207)
+    editor:EnableMouseWheel(true)
+    editor:SetScript("OnMouseWheel",function() showPage(page-arg1) end)
+    local note=label(editor,DFUI.Typography.dense)
+    note:SetPoint("TOP",editor,"TOP",0,-235)
+    note:SetTextColor(1,.83,.49)
+    local function markAll(include)
+        for id=1,19 do mask[id]=include end
+        updateSlots()
+    end
+    local all=action(editor,83,"全选",function() markAll(true) end,21)
+    local none=action(editor,83,"全不选",function() markAll(false) end,21)
+    all:SetPoint("BOTTOM",editor,"BOTTOM",-47,48)
+    none:SetPoint("BOTTOM",editor,"BOTTOM",47,48)
+    local function save()
+        local saved,err
+        if editor.current then saved,err=E:Modify(editor.current,input:GetText(),index)
+        else saved,err=E:Save(input:GetText(),mask,nil,index) end
+        if saved then done(saved) else note:SetText(err) end
+    end
+    input:SetScript("OnEnterPressed",save)
+    local pending
+    StaticPopupDialogs.DFUI_DELETE_OUTFIT={text="删除套装「%s」？",button1="删除",button2="取消",
+        timeout=0,hideOnEscape=1,whileDead=1,OnAccept=function()
+            if not pending or pending~=editor.current or not editor:IsVisible() or E.job then return end
+            E:Delete(pending)
+            pending=nil
+            done(nil,true)
+        end}
+    local del=action(editor,52,"删除",function()
+        pending=editor.current
+        StaticPopup_Show("DFUI_DELETE_OUTFIT",pending.name)
+    end,23)
+    del:SetPoint("BOTTOMLEFT",editor,"BOTTOMLEFT",12,12)
+    action(editor,54,"取消",function() done() end,23):SetPoint("BOTTOMRIGHT",editor,"BOTTOMRIGHT",-12,12)
+    action(editor,54,"确定",save,23):SetPoint("BOTTOM",editor,"BOTTOM",0,12)
+    function editor:Open(set)
+        pending=nil
+        self.current=set
+        index=set and set.icon or nil
+        showPage(index and math.ceil(index/30) or 1)
+        del:SetEnabledDF(set~=nil)
+        if set then all:Hide() none:Hide() else all:Show() none:Show() end
+        input:SetText(set and set.name or "")
+        note:SetText(set and "仅修改套装名称和图标\n装备内容请用「保存」更新" or
+            "点击装备角标切换保存部位\n勾选的空位会在穿戴时清空")
+        self:Show()
+        input:SetFocus()
+        input:HighlightText()
+    end
+    return editor
+end
+
+-- PaperDollSidebarTabTemplate. Only the unselected tabs have the lower mask.
+local function sidebarTab(parent,name,index,icon)
+    local b=CreateFrame("Button",nil,parent)
+    b:SetWidth(33)
+    b:SetHeight(35)
+    b:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-30-(3-index)*37,0)
+    b.tabName=name
+    b.bg=sprite(b,"BACKGROUND","tab",50,43,"BOTTOMLEFT","BOTTOMLEFT",-9,-2)
+    if icon then
+        b.icon=sprite(b,"ARTWORK",icon,33,35,"BOTTOM","BOTTOM",1,-2)
+    else
+        -- The player model may not be ready when the module loads. Keep the
+        -- class art behind the portrait until the client supplies its texture.
+        b.icon=b:CreateTexture(nil,"ARTWORK")
+        b.icon:SetWidth(29)
+        b.icon:SetHeight(31)
+        b.icon:SetPoint("BOTTOM",b,"BOTTOM",1,0)
+        local _,class=UnitClass("player")
+        local coords=DFUI_CLASS_ICON_COORDS[class]
+        if coords then
+            b.classIcon=b:CreateTexture(nil,"BORDER")
+            b.classIcon:SetAllPoints(b.icon)
+            b.classIcon:SetTexture(TEX.."ui\\UI-Classes-Circles.tga")
+            b.classIcon:SetTexCoord(unpack(coords))
+        end
+        local function portrait()
+            SetPortraitTexture(b.icon,"player")
+            b.icon:SetTexCoord(.109375,.890625,.09375,.90625)
+        end
+        b:SetScript("OnShow",portrait)
+        b:RegisterEvent("PLAYER_ENTERING_WORLD")
+        b:RegisterEvent("UNIT_PORTRAIT_UPDATE")
+        b:SetScript("OnEvent",function()
+            if event=="PLAYER_ENTERING_WORLD" or arg1=="player" then portrait() end
+        end)
+        if b:IsVisible() then portrait() end
+    end
+    b.mask=sprite(b,"OVERLAY","tabmask",34,19,"BOTTOM","BOTTOM",0,0)
+    b.hover=sprite(b,"HIGHLIGHT","tabhover",31,31,"TOPLEFT","TOPLEFT",2,-3)
+    function b:SetSelected(active)
+        self.bg:SetTexture(DOLL..(active and "tabactive" or "tab")..".tga")
+        if active then self.mask:Hide() self.hover:Hide()
+        else self.mask:Show() self.hover:Show() end
+    end
+    b:SetScript("OnEnter",function() hint(b,name,index==3 and "新建、保存和穿戴装备套装" or nil) end)
+    b:SetScript("OnLeave",leave)
+    b:SetScript("OnHide",leave)
+    return b
+end
+
+-- Turtle's TitlesDropDown_Initialize reads this same server list into a private local.
+-- Keep the stock dropdown as a fallback if the addon loaded after the initial reply.
+local function titleRows(message)
+    local result={}
+    if not message or not string.find(message,"^TW_AVAILABLE_TITLES:") then return end
+    for id,status in string.gfind(message,"(%d+):(%d+)") do
+        local name=id=="0" and (GENERIC_NONE or "无称号") or _G["PVP_MEDAL"..id]
+        if name then
+            table.insert(result,{label=name,titleID=id,active=status=="1",value=status=="1" and "当前" or ""})
+        end
+    end
+    return result
+end
+
+local function listShadows(list)
+    -- Above the rows, below tooltips. No mouse input on this overlay.
+    local veil=CreateFrame("Frame",nil,list)
+    veil:SetPoint("TOPLEFT",list,"TOPLEFT",0,0)
+    veil:SetPoint("TOPRIGHT",list,"TOPRIGHT",0,0)
+    veil:SetFrameLevel(list:GetFrameLevel()+3)
+    local function edge(point,low,high)
+        local t=veil:CreateTexture(nil,"OVERLAY")
+        t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        t:SetPoint(point.."LEFT",veil,point.."LEFT",0,0)
+        t:SetPoint(point.."RIGHT",veil,point.."RIGHT",0,0)
+        t:SetHeight(22)
+        t:SetGradientAlpha("VERTICAL",.035,.019,.009,low,.035,.019,.009,high)
+        return t
+    end
+    list.topShadow=edge("TOP",0,.87)
+    list.bottomShadow=edge("BOTTOM",.87,0)
+    return veil
+end
+
+local STATS,TITLES,GEAR=1,2,3
+local STAT_HEIGHT=HEIGHT-64-4-12
+
+local function statHeight(d)
+    return d.value==nil and 40 or 15
+end
+
+function DFUI.CreateCharacterSidebar(bg,sizeBackground)
+    E:Init()
+    -- Match Inspect: keep the race scene above the shell's rock texture and
+    -- below the model. The paper doll owns its visibility, even when collapsed.
+    local left=CreateFrame("Frame",nil,PaperDollFrame)
+    left:SetWidth(LEFT)
+    left:SetPoint("TOPLEFT",bg,"TOPLEFT",0,0)
+    left:SetPoint("BOTTOMLEFT",bg,"BOTTOMLEFT",0,0)
+    left:SetFrameLevel(bg:GetFrameLevel()+1)
+    CharacterAttributesFrame:Hide()
+    CharacterResistanceFrame:Hide()
+    local scene=left:CreateTexture(nil,"BACKGROUND")
+    DFUI.SetupPaperDoll(left,scene,false)
+    local pane=CreateFrame("Frame","DFUI_CharacterSidebar",PaperDollFrame)
+    pane:SetWidth(WIDTH)
+    pane:SetPoint("TOPLEFT",left,"TOPRIGHT",0,-21)
+    pane:SetPoint("BOTTOMLEFT",left,"BOTTOMRIGHT",0,4)
+    pane:SetFrameLevel(bg:GetFrameLevel()+3)
+    pane:EnableMouse(true)
+    local inset=DFUI.CreateRetailInset(pane,{anchors={0,-43,-4,0}})
+    local backdrop=classBackground("player")
+    if backdrop then
+        inset.bg:SetTexture(backdrop)
+        inset.bg:SetTexCoord(0,197/256,0,355/512)
+    end
+    local shade=inset:CreateTexture(nil,"OVERLAY")
+    shade:SetTexture(DOLL.."shadow.tga")
+    shade:SetAllPoints(inset)
+    inset:Show()
+    local strip=CreateFrame("Frame",nil,pane)
+    strip:SetWidth(168)
+    strip:SetHeight(35)
+    strip:SetPoint("BOTTOMRIGHT",inset,"TOPRIGHT",-6,-1)
+    strip:SetFrameLevel(inset:GetFrameLevel()+1)
+    sprite(strip,"ARTWORK","decorleft",28,11,"BOTTOMLEFT","BOTTOMLEFT",0,0)
+    sprite(strip,"ARTWORK","decorright",28,13,"BOTTOMRIGHT","BOTTOMRIGHT",0,0)
+    local tabs={sidebarTab(strip,"属性",STATS),sidebarTab(strip,"称号",TITLES,"titles"),
+        sidebarTab(strip,"装备管理器",GEAR,"gear")}
+    local mode,offsets,rows,data=STATS,{0,0,0},{},{}
+    local selectedSlot,slotButtons=nil,{}
+    local selected,mask,pending=nil,{},nil
+    local title=label(inset,DFUI.Typography.section)
+    title:SetPoint("TOP",inset,"TOP",0,-7)
+    title:SetTextColor(1,.85,.5)
+    local titleArt=inset:CreateTexture(nil,"BORDER")
+    titleArt:SetTexture(DOLL.."title.tga")
+    titleArt:SetWidth(169)
+    titleArt:SetHeight(32)
+    titleArt:SetPoint("CENTER",title,"CENTER",0,0)
+    local titles={}
+    local fallback=CreateFrame("Frame",nil,inset)
+    fallback:SetAllPoints(inset)
+    fallback:Hide()
+    local fallbackText=label(fallback,DFUI.Typography.dense)
+    fallbackText:SetPoint("TOP",fallback,"TOP",0,-38)
+    fallbackText:SetText("暂无可选称号")
+    local dropdown=PaperDollFrameTitlesDropdown
+    if dropdown then
+        dropdown:SetParent(fallback)
+        dropdown:ClearAllPoints()
+        dropdown:SetPoint("TOP",fallback,"TOP",0,-34)
+        HookScript(dropdown,"OnShow",function() fallbackText:Hide() end)
+        HookScript(dropdown,"OnHide",function() fallbackText:Show() end)
+    end
+    local list=CreateFrame("Frame",nil,inset)
+    -- Pooled rows have no anchors until draw has laid out the first page.
+    list:Hide()
+    -- 198 wide inset: 7 left + 169 content + 18 scrollbar (including gap) + 4 right.
+    local width=169
+    list:SetWidth(width)
+    -- 空提示随列表和编辑器切换，不占用一行，也不接管鼠标。
+    local emptyGear=CreateFrame("Frame",nil,list)
+    emptyGear:SetAllPoints(list)
+    emptyGear:Hide()
+    sprite(emptyGear,"ARTWORK","gear",32,32,"CENTER","CENTER",0,23)
+    emptyGear.heading=label(emptyGear,DFUI.Typography.section)
+    emptyGear.heading:SetPoint("CENTER",emptyGear,"CENTER",0,-7)
+    emptyGear.heading:SetTextColor(unpack(DFUI.Typography.gold))
+    emptyGear.detail=label(emptyGear,DFUI.Typography.dense)
+    emptyGear.detail:SetPoint("CENTER",emptyGear,"CENTER",0,-28)
+    emptyGear.detail:SetTextColor(.91,.87,.78)
+    local veil=listShadows(list)
+    local scroll,editor,draw,refresh
+    local note=label(inset,DFUI.Typography.secondary)
+    note:SetTextColor(.94,.8,.52)
+    -- Category headings are taller than values. Fit the last page from the bottom.
+    local function maxOffset()
+        local n=table.getn(data)
+        if mode==TITLES then return math.max(0,n-14) end
+        if mode==GEAR then return math.max(0,n-(selectedSlot and 12 or 6)) end
+        local height=0
+        for i=n,1,-1 do
+            height=height+statHeight(data[i])
+            if height>STAT_HEIGHT then return i end
+        end
+        return 0
+    end
+    local function scrollTo(value)
+        local limit=maxOffset()
+        offsets[mode]=math.min(limit,math.max(0,value))
+        draw(limit)
+    end
+    list:EnableMouseWheel(true)
+    list:SetScript("OnMouseWheel",function() scrollTo(offsets[mode]-arg1*2) end)
+    scroll=DFUI.CreateMinimalScrollbar(inset,list,{
+        slim=true,xOffset=18,scale=.65,topInset=4,botInset=4,arrowTopPad=0,arrowBotPad=0,
+        onScrollDelta=function(n) scrollTo(offsets[mode]+n) end,
+        onScrollAbs=function(ratio)
+            scrollTo(math.floor(ratio*maxOffset()+.5))
+        end})
+    scroll:Hide()
+    local function choose(set)
+        pending=nil
+        selected=set
+        for i=1,19 do
+            if set then mask[i]=set.items[i]~=nil
+            else mask[i]=i~=4 and i~=19 end
+        end
+    end
+    local function changed()
+        if not selected then return false end
+        for i=1,19 do
+            if mask[i]~=(selected.items[i]~=nil) then return true end
+        end
+        return false
+    end
+    local function updateSlots()
+        for _,b in ipairs(slotButtons) do
+            b:Hide()
+            b.mark:Hide()
+            if mode==GEAR then
+                if not editor:IsShown() then b:Show() end
+                if (selected or editor:IsShown()) and not (editor:IsShown() and editor.current) then
+                    b.mark.icon:SetTexture(mask[b.slotID] and "Interface\\Buttons\\UI-CheckBox-Check" or "Interface\\Buttons\\UI-GroupLoot-Pass-Up")
+                    b.mark:SetSelected(mask[b.slotID])
+                    b.mark:Show()
+                end
+            end
+        end
+    end
+    local action=DFUI.CreateActionButton
+    local equip=action(inset,88,"穿戴",function()
+        if selected then E:Wear(selected) end
+    end)
+    equip:SetPoint("BOTTOM",inset,"BOTTOM",-47,12)
+    local save=action(inset,88,"保存",function()
+        if selected and not E.job then
+            pending=selected
+            StaticPopup_Show("DFUI_SAVE_EQUIPMENT_SET",selected.name)
+        end
+    end)
+    save:SetPoint("BOTTOM",inset,"BOTTOM",47,12)
+    equip:Hide()
+    save:Hide()
+    StaticPopupDialogs.DFUI_SAVE_EQUIPMENT_SET={text="用当前装备覆盖「%s」？\n已勾选的空位会在穿戴时清空。",button1="保存",button2="取消",
+        timeout=0,hideOnEscape=1,OnAccept=function()
+            if not pending or pending~=selected or mode~=GEAR or not pane:IsVisible() or editor:IsShown() then return end
+            pending=nil
+            local set,err=E:Save(selected.name,mask,selected)
+            if not set then DFUI.Inventory:Message(err) return end
+            choose(set)
+            refresh(set)
+        end}
+    local newButton
+    local function edit(set)
+        if E.job then return end
+        choose(set)
+        list:Hide()
+        newButton:Hide()
+        note:Hide()
+        equip:Hide()
+        save:Hide()
+        scroll:Hide()
+        title:SetText(set and "编辑套装" or "新建套装")
+        title:Show()
+        editor:Open(set)
+        updateSlots()
+    end
+    editor=createEditor(inset,mask,updateSlots,function(saved,deleted)
+        editor:Hide()
+        if deleted then choose(nil) else choose(saved or selected) end
+        refresh(saved)
+    end)
+    newButton=action(inset,180,"+ 新建套装",function()
+        if selectedSlot then selectedSlot=nil offsets[GEAR]=0 refresh()
+        else edit() end
+    end,25)
+    note:SetPoint("BOTTOM",newButton,"TOP",0,4)
+    newButton:Hide()
+    -- Keep the stock item buttons intact. Ignore markers only edit the draft.
+    for id,name in ipairs(E.slots) do
+        local slot=_G["Character"..name.."Slot"]
+        if slot then
+            local b=CreateFrame("Button",nil,pane)
+            b:SetWidth(16)
+            b:SetHeight(18)
+            local left=slot.dfDollSide=="left"
+            if id>=16 and id<=18 then b:SetPoint("BOTTOM",slot,"TOP",0,1)
+            elseif left then b:SetPoint("LEFT",slot,"RIGHT",1,0)
+            else b:SetPoint("RIGHT",slot,"LEFT",-1,0) end
+            local path="Interface\\Buttons\\UI-SpellbookIcon-"..(left and "Next" or "Prev").."Page-"
+            b:SetNormalTexture(path.."Up")
+            b:SetPushedTexture(path.."Down")
+            b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Round")
+            b.slotID=id
+            b:SetScript("OnEnter",function() hint(this,"更换"..slotLabels[this.slotID],"查看背包内同部位装备") end)
+            b:SetScript("OnLeave",leave)
+            b:SetScript("OnHide",leave)
+            b:SetScript("OnClick",function()
+                if E.job then return end
+                pending=nil
+                if selectedSlot==this.slotID then selectedSlot=nil else selectedSlot=this.slotID end
+                offsets[GEAR]=0
+                refresh()
+            end)
+            b.mark=iconButton(pane,17)
+            b.mark:SetFrameLevel(slot:GetFrameLevel()+2)
+            b.mark:SetPoint("TOPRIGHT",slot,"TOPRIGHT",2,2)
+            b.mark.ignoreID=id
+            b.mark:SetScript("OnEnter",function()
+                hint(this,slotLabels[this.ignoreID],mask[this.ignoreID] and "当前会保存，点击忽略此部位" or "当前已忽略，点击加入套装")
+            end)
+            b.mark:SetScript("OnLeave",leave)
+            b.mark:SetScript("OnHide",leave)
+            b.mark:SetScript("OnClick",function()
+                if E.job then return end
+                pending=nil
+                mask[this.ignoreID]=not mask[this.ignoreID]
+                updateSlots()
+                if not editor:IsShown() then refresh() end
+            end)
+            b.mark:Hide()
+            b:Hide()
+            table.insert(slotButtons,b)
+        end
+    end
+    local function rowClick()
+        local d=this.data
+        if not d or E.job then return end
+        if d.group and arg1=="LeftButton" then
+            E.db.statGroups=E.db.statGroups or {}
+            E.db.statGroups[d.group]=not d.closed or nil
+            refresh()
+        elseif d.titleID then
+            if arg1=="LeftButton" and not d.active and TitlesDropDown_ChangeTitle then
+                TitlesDropDown_ChangeTitle(d.titleID)
+            end
+        elseif d.choice and arg1=="LeftButton" then
+            E:Wear(d.choice)
+        elseif d.set then
+            if arg1=="RightButton" then edit(d.set)
+            else choose(d.set) refresh() end
+        end
+    end
+    local function doubleClick()
+        local d=this.data
+        if d and d.set and arg1=="LeftButton" and not E.job then
+            choose(d.set)
+            E:Wear(d.set)
+        end
+    end
+    local function drag()
+        local d=this.data
+        if d and d.set then E:Pickup(d.set) end
+    end
+    for i=1,math.floor(STAT_HEIGHT/15) do
+        local r=CreateFrame("Button",nil,list)
+        r.nameText=label(r,DFUI.Typography.dense)
+        r.valueText=label(r,DFUI.Typography.dense)
+        r.fold=sprite(r,"ARTWORK","forward",14,14,"RIGHT","RIGHT",-17,0)
+        r.accent=r:CreateTexture(nil,"ARTWORK")
+        r.accent:SetTexture(1,.85,.5,.9)
+        r.accent:SetWidth(2)
+        r.accent:SetPoint("TOPLEFT",r,"TOPLEFT",0,-1)
+        r.accent:SetPoint("BOTTOMLEFT",r,"BOTTOMLEFT",0,1)
+        r.stripe=r:CreateTexture(nil,"BACKGROUND")
+        r.stripe:SetPoint("CENTER",r,"CENTER",0,0)
+        r.selection=r:CreateTexture(nil,"BORDER")
+        r.selection:SetTexture(DOLL.."selected.tga")
+        r.selection:SetAllPoints(r)
+        r.selection:SetBlendMode("ADD")
+        r.selection:SetAlpha(.4)
+        r.icon=r:CreateTexture(nil,"ARTWORK")
+        r.icon:SetWidth(36)
+        r.icon:SetHeight(36)
+        r.icon:SetPoint("LEFT",r,"LEFT",4,0)
+        r.check=r:CreateTexture(nil,"OVERLAY")
+        r.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+        r.check:SetVertexColor(.35,1,.5)
+        r.check:SetWidth(20)
+        r.check:SetHeight(20)
+        if i<=6 then
+            r.edit=iconButton(r,22)
+            r.edit.icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+            r.edit:SetPoint("RIGHT",r,"RIGHT",-4,0)
+            r.edit.row=r
+            r.edit:SetScript("OnEnter",function() hint(this,"编辑套装","修改名称、图标或删除套装") end)
+            r.edit:SetScript("OnLeave",leave)
+            r.edit:SetScript("OnHide",leave)
+            r.edit:SetScript("OnClick",function() edit(this.row.data.set) end)
+        end
+        r.hover=r:CreateTexture(nil,"HIGHLIGHT")
+        r.hover:SetAllPoints(r)
+        r.hover:SetBlendMode("ADD")
+        r:RegisterForClicks("LeftButtonUp","RightButtonUp")
+        r:RegisterForDrag("LeftButton")
+        r:SetScript("OnDragStart",drag)
+        r:SetScript("OnClick",rowClick)
+        r:SetScript("OnDoubleClick",doubleClick)
+        r:SetScript("OnEnter",function()
+            local d=this.data
+            if d and d.titleID and not d.active then
+                this.valueText:SetText("可切换")
+                this.valueText:SetTextColor(.68,.89,1)
+            end
+            showDetail(this)
+        end)
+        r:SetScript("OnLeave",function()
+            if this.data and this.data.titleID and not this.data.active then this.valueText:SetText("") end
+            leave()
+        end)
+        r:SetScript("OnHide",leave)
+        rows[i]=r
+    end
+    draw=function(limit)
+        local off=offsets[mode]
+        local height=mode==STATS and STAT_HEIGHT or (mode==TITLES and 308 or (selectedSlot and 276 or 264))
+        list:ClearAllPoints()
+        list:SetPoint("TOPLEFT",inset,"TOPLEFT",7,mode==STATS and -5 or ((mode==TITLES or selectedSlot) and -31 or -6))
+        list:SetHeight(height)
+        local used,full=0,false
+        if mode==STATS and off>0 then list.topShadow:Show() else list.topShadow:Hide() end
+        if mode==STATS and off<limit then list.bottomShadow:Show() else list.bottomShadow:Hide() end
+        for i,r in ipairs(rows) do
+            local d=data[off+i]
+            local h=d and mode==STATS and statHeight(d) or (mode==TITLES and 22 or (selectedSlot and 23 or 44))
+            if GameTooltip:IsOwned(r) then GameTooltip:Hide() end
+            if full or not d or used+h>height then
+                full=true
+                r.data=nil
+                r:Hide()
+            else
+                r.data=d
+                r:SetWidth(width)
+                r:SetHeight(h)
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT",list,"TOPLEFT",0,-used)
+                used=used+h
+                r.nameText:ClearAllPoints()
+                r.valueText:ClearAllPoints()
+                local style=DFUI.Typography
+                -- Rows are reused for group headings, stats and equipment sets.
+                local heading=d.value==nil
+                r.nameText:SetFont(style.face,heading and style.section or d.set and style.body or style.dense,"")
+                r.valueText:SetFont(style.face,d.set and style.secondary or style.dense,"")
+                if d.group then
+                    if d.closed then r.fold:SetTexCoord(0,1,0,1)
+                    else r.fold:SetTexCoord(0,1,1,1,0,0,1,0) end
+                    r.fold:Show()
+                else r.fold:Hide() end
+                r.icon:Hide()
+                r.check:Hide()
+                if r.edit then r.edit:Hide() end
+                local statLine=mode==STATS and not heading
+                r.stripe:SetWidth(statLine and 157 or width)
+                r.stripe:SetHeight(h)
+                r.hover:SetTexture(DOLL..(mode==STATS and "line" or "hover")..".tga")
+                local chosen=(d.set and selected==d.set) or (d.titleID and d.active)
+                r.hover:SetAlpha((heading or chosen) and 0 or .4)
+                if chosen then
+                    r.selection:Show()
+                    r.accent:Show()
+                    r.nameText:SetTextColor(1,.82,0)
+                else
+                    r.selection:Hide()
+                    r.accent:Hide()
+                    if d.item then r.nameText:SetTextColor(1,.82,0)
+                    else r.nameText:SetTextColor(.91,.87,.78) end
+                end
+                r.valueText:SetTextColor(1,1,1)
+                if d.gear then
+                    if d.gear.count<d.gear.total then r.valueText:SetTextColor(1,.81,.5)
+                    else r.valueText:SetTextColor(1,.94,.75) end
+                elseif d.titleID and d.active then
+                    r.valueText:SetTextColor(.48,1,.5)
+                    r.check:ClearAllPoints()
+                    r.check:SetPoint("RIGHT",r.valueText,"LEFT",0,0)
+                    r.check:Show()
+                elseif statLine and d.value=="—" then r.valueText:SetTextColor(.71,.73,.76) end
+                if d.set then
+                    r.icon:SetTexture(iconTexture(d.set.icon))
+                    r.icon:Show()
+                    r.edit:Show()
+                    r.stripe:SetTexture(DOLL.."card.tga")
+                    r.stripe:SetAlpha(.75)
+                    r.nameText:SetPoint("LEFT",r,"LEFT",46,8)
+                    r.valueText:SetPoint("LEFT",r,"LEFT",46,-9)
+                    r.nameText:SetText(DFUI.TruncateToWidth(d.label,width-74,r.nameText))
+                    r.valueText:SetText(d.value)
+                    if d.lost>0 then r.valueText:SetTextColor(1,.46,.4)
+                    elseif d.active then
+                        r.check:ClearAllPoints()
+                        r.check:SetPoint("BOTTOMRIGHT",r.icon,"BOTTOMRIGHT",3,-3)
+                        r.check:Show()
+                        r.valueText:SetTextColor(.48,1,.5)
+                    end
+                elseif heading then
+                    r.stripe:SetTexture(DOLL.."title.tga")
+                    r.stripe:SetAlpha(1)
+                    r.nameText:SetTextColor(1,.85,.5)
+                    r.nameText:SetText(d.label)
+                    r.nameText:SetPoint("CENTER",r.stripe,"CENTER",0,1)
+                    r.valueText:SetText("")
+                else
+                    r.stripe:SetTexture(DOLL.."line.tga")
+                    if mode==STATS then r.stripe:SetAlpha(d.striped and .3 or 0)
+                    else r.stripe:SetAlpha(math.mod(off+i,2)==0 and .1 or 0) end
+                    r.nameText:SetPoint("LEFT",r,"LEFT",11,0)
+                    r.valueText:SetPoint("RIGHT",r,"RIGHT",-8,0)
+                    r.nameText:SetText(mode==STATS and d.label or DFUI.TruncateToWidth(d.label,d.titleID and 104 or 117,r.nameText))
+                    r.valueText:SetText(d.value)
+                end
+                r:Show()
+            end
+        end
+        -- Keep the bottom fade on the last visible row even when a heading wraps.
+        veil:SetHeight(math.max(1,used))
+        list:Show()
+        if limit>0 then
+            scroll:Show()
+            scroll.UpdateThumb(off,limit,table.getn(data)-limit,table.getn(data))
+        else scroll:Hide() end
+    end
+    refresh=function(saved)
+        if editor:IsShown() then return end
+        updateSlots()
+        emptyGear:Hide()
+        title:Hide()
+        titleArt:Hide()
+        fallback:Hide()
+        equip:Hide()
+        save:Hide()
+        note:Hide()
+        if mode==STATS then
+            data=E:Stats()
+            local n=0
+            for _,d in ipairs(data) do
+                if d.value==nil then n=0
+                else n=n+1 d.striped=math.mod(n,2)==0 end
+            end
+            newButton:Hide()
+        elseif mode==TITLES then
+            title:SetText("称号")
+            title:Show()
+            titleArt:Show()
+            data=titles
+            if table.getn(titles)==0 then
+                fallback:Show()
+                if dropdown and dropdown:IsShown() then fallbackText:Hide() else fallbackText:Show() end
+            end
+            newButton:Hide()
+        else
+            if selectedSlot then title:SetText("更换"..slotLabels[selectedSlot]) title:Show() end
+            data=selectedSlot and E:Choices(selectedSlot) or setRows()
+            newButton:ClearAllPoints()
+            newButton:SetPoint("BOTTOM",inset,"BOTTOM",0,selectedSlot and 12 or 43)
+            newButton:Show()
+            newButton:SetLabel(selectedSlot and "返回套装" or "+ 新建套装")
+            newButton:SetEnabledDF(not E.job)
+            if not selectedSlot then
+                local current
+                for i,d in ipairs(data) do
+                    if d.set==selected then current=d end
+                    if saved and d.set==saved then offsets[GEAR]=i-1 end
+                end
+                equip:Show()
+                save:Show()
+                equip:SetEnabledDF(not E.job and current and not current.active and current.lost==0)
+                save:SetEnabledDF(not E.job and current and (not current.active or changed()))
+                if data[1] then
+                    if selected and changed() then note:SetText("部位已修改，点击保存生效")
+                    elseif current and current.lost>0 then note:SetText("|cffff8579缺少 "..current.lost.." 件，无法穿戴|r")
+                    else note:SetText("双击穿戴  ·  右键编辑") end
+                    note:Show()
+                end
+            end
+            if E.job then
+                note:SetText("正在换装…")
+                note:Show()
+            elseif not data[1] then
+                emptyGear.heading:SetText(selectedSlot and "背包内没有同部位装备" or "尚未保存套装")
+                emptyGear.detail:SetText(selectedSlot and "可切换其他装备部位" or "用当前装备创建第一套")
+                emptyGear:Show()
+            end
+        end
+        scrollTo(offsets[mode])
+    end
+    local function selectPage(page)
+        if selectedSlot then selectedSlot=nil offsets[GEAR]=0 end
+        mode=page
+        choose(nil)
+        editor:Hide()
+        for i,tab in ipairs(tabs) do tab:SetSelected(mode==i) end
+        refresh()
+    end
+    for i,tab in ipairs(tabs) do
+        local page=i
+        tab:SetScript("OnClick",function() selectPage(page) end)
+    end
+
+    -- Reserve room through the 1.12 panel manager, without resizing the stock
+    -- frame (its equipment, pet, skill and reputation anchors share that frame).
+    local info=UIPanelWindows and UIPanelWindows.CharacterFrame
+    local originalWidth=info and info.width
+    local function reserve(active,open)
+        local shell=active and (open and LEFT+WIDTH or LEFT) or nil
+        sizeBackground(shell,HEIGHT)
+        if not info then return end
+        -- Preserve the native horizontal margins around the 338-unit paper doll.
+        local width=originalWidth
+        if active and open then width=(originalWidth or CharacterFrame:GetWidth())+WIDTH end
+        if info.width==width then return end
+        info.width=width
+        if CharacterFrame:IsVisible() and UpdateUIPanelPositions then UpdateUIPanelPositions() end
+    end
+    -- Keep the toggle over the right equipment column in both window widths.
+    local toggle=CreateFrame("Button",nil,PaperDollFrame)
+    metalButton(toggle,"back",13)
+    toggle:SetPoint("CENTER",CharacterHandsSlot,"TOP",0,29)
+    toggle:SetFrameLevel(bg:GetFrameLevel()+4)
+    toggle:SetScript("OnEnter",function() hint(toggle,toggle.tabName) end)
+    toggle:SetScript("OnLeave",leave)
+    toggle:SetScript("OnHide",leave)
+    local function sync()
+        local open=not E.db.collapsed and not (OutfitterFrame and OutfitterFrame:IsVisible())
+        toggle.currentType=open and "minimize" or "maximize"
+        toggle.tabName=open and "收起详情" or "展开属性、称号与换装"
+        toggle.icon:SetTexture(DOLL..(open and "back" or "forward")..".tga")
+        reserve(PaperDollFrame:IsVisible(),open)
+        if open then pane:Show() else pane:Hide() end
+    end
+    toggle:SetScript("OnClick",function()
+        if OutfitterFrame and OutfitterFrame:IsVisible() then
+            E.db.collapsed=false
+            OutfitterFrame:Hide()
+        else E.db.collapsed=not E.db.collapsed end
+        sync()
+    end)
+    if OutfitterFrame then
+        HookScript(OutfitterFrame,"OnShow",sync)
+        HookScript(OutfitterFrame,"OnHide",sync)
+    end
+    HookScript(PaperDollFrame,"OnShow",sync)
+    HookScript(PaperDollFrame,"OnHide",function()
+        reserve(false,false)
+    end)
+    local retries,waited=0,0
+    local function resetBonuses()
+        E.bonuses=nil
+        retries,waited=0,0
+    end
+    local dirty,elapsed=false,0
+    pane:SetScript("OnShow",function()
+        resetBonuses()
+        -- PaperDollFrame's equipment scan can already have queued this refresh.
+        dirty,elapsed=false,0
+        selectPage(mode)
+    end)
+    pane:SetScript("OnHide",function()
+        list:Hide()
+        scroll:Hide()
+        editor:Hide()
+        pending=nil
+    end)
+    E.onLevels=function()
+        if pane:IsVisible() and mode==STATS then dirty=true end
+    end
+    E.onChanged=function()
+        resetBonuses()
+        if pane:IsVisible() then
+            if E.job then
+                equip:SetEnabledDF(false)
+                save:SetEnabledDF(false)
+                newButton:SetEnabledDF(false)
+                if mode==GEAR and not editor:IsShown() then
+                    emptyGear:Hide()
+                    note:SetText("正在换装…")
+                    note:Show()
+                end
+            else
+                dirty=true
+            end
+        end
+    end
+    for _,ev in ipairs({"UNIT_INVENTORY_CHANGED","UNIT_STATS","UNIT_ATTACK","UNIT_ATTACK_POWER",
+        "UNIT_ATTACK_SPEED","UNIT_RANGED_ATTACK_POWER","UNIT_DAMAGE","UNIT_RANGEDDAMAGE","UNIT_RESISTANCES",
+        "UNIT_LEVEL","UNIT_MAXHEALTH","UNIT_MAXMANA","UNIT_DISPLAYPOWER","SKILL_LINES_CHANGED",
+        "PLAYER_AURAS_CHANGED","PLAYER_DAMAGE_DONE_MODS","CHARACTER_POINTS_CHANGED","SPELLS_CHANGED","BAG_UPDATE"}) do
+        pane:RegisterEvent(ev)
+    end
+    pane:RegisterEvent("CHAT_MSG_ADDON")
+    pane:SetScript("OnEvent",function()
+        if event=="CHAT_MSG_ADDON" then
+            if arg1=="TWT_TITLES" then
+                local nextTitles=titleRows(arg2)
+                if nextTitles then
+                    titles=nextTitles
+                    if mode==TITLES and pane:IsVisible() then refresh() end
+                end
+            end
+            return
+        end
+        if not pane:IsVisible() then return end
+        if string.sub(event,1,5)=="UNIT_" and arg1~="player" then return end
+        if event=="BAG_UPDATE" then
+            if mode~=GEAR then return end
+        elseif event=="UNIT_INVENTORY_CHANGED" then resetBonuses()
+        elseif mode~=STATS then return end
+        dirty=true
+    end)
+    pane:SetScript("OnUpdate",function()
+        if E.job then return end
+        if mode==STATS and E.bonuses and E.bonuses.pending and retries<4 then
+            waited=waited+arg1
+            if waited>=.35*2^retries then
+                retries,waited=retries+1,0
+                E.bonuses=nil
+                dirty=true
+            end
+        end
+        if not dirty then return end
+        elapsed=elapsed+arg1
+        if elapsed>=.15 then
+            dirty,elapsed=false,0
+            refresh()
+        end
+    end)
+    sync()
+    if pane:IsVisible() then selectPage(mode) end
+end

@@ -12,9 +12,21 @@
 local L = DFUI.Assist.L
 
 local isAttacking = false
+local pendingUntil = 0
+
+-- 右键姓名板可以独立启用。被动记录普攻事件不受辅助模块开关影响，
+-- 两个入口共用一次请求，防止切目标和普攻确认事件之间重复 toggle。
+local tracker = CreateFrame("Frame")
+tracker:RegisterEvent("PLAYER_ENTER_COMBAT")
+tracker:RegisterEvent("PLAYER_LEAVE_COMBAT")
+tracker:RegisterEvent("PLAYER_LEAVING_WORLD")
+tracker:SetScript("OnEvent", function()
+    isAttacking = event == "PLAYER_ENTER_COMBAT"
+    pendingUntil = 0
+end)
 
 local function ensureAttack()
-    if isAttacking then return end
+    if isAttacking or GetTime() < pendingUntil then return end
     if not UnitAffectingCombat("player") then return end
     if not UnitExists("target") then return end
     if UnitIsDeadOrGhost("target") then return end
@@ -22,8 +34,10 @@ local function ensureAttack()
     -- 骑乘中不自动开打：AttackTarget() 会报 ERR_ATTACK_MOUNTED，
     -- 被 dismount 模块捕获连锁下马（用户要的是手动按键才下马，进战斗不掉马）
     if DFUI.Assist.IsMounted and DFUI.Assist.IsMounted() then return end
+    pendingUntil = GetTime() + .5
     AttackTarget()
 end
+DFUI.Assist.EnsureAttack = ensureAttack
 
 DFUI.Assist:register({
     key = "autoAttack",
@@ -31,8 +45,6 @@ DFUI.Assist:register({
     desc = L["autoAttackDesc"],
     default = false,
     events = {
-        PLAYER_ENTER_COMBAT   = function(self) isAttacking = true end,
-        PLAYER_LEAVE_COMBAT   = function(self) isAttacking = false end,
         PLAYER_TARGET_CHANGED = function(self) ensureAttack() end,
         PLAYER_REGEN_DISABLED = function(self) ensureAttack() end,
     },

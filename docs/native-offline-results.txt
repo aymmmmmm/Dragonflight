@@ -1,0 +1,134 @@
+PASS: 61 ordered checklist entries, evidence and settings panel mappings
+PASS: ShaguTweaks 35 source titles and zhCN aliases
+PASS: ShaguTweaks-extras 26 source titles and zhCN aliases
+PASS: 141 TOC Lua entries, unique paths, Bindings.xml, removed bridges
+PASS: 9 regenerated tables, icons and licenses match the bundled files
+PASS: 61 checklist rows and 72 primary/secondary setting references
+PASS: fresh defaults, passive switches and automation opt-in
+PASS: 61 settings, migration, isolation, roundtrip, restore
+PASS: wrapper return values, combat log, GUID, overlap, timeout
+PASS: overlays, prices, client gates, spell ranks
+PASS: merchant queue, replacement, lock, close, duplicate click, throttling, buyback cancellation and empty bags
+PASS: link parsing, history cap, replay, macro hints and item arguments
+PASS: resurrection-only wakeup, cancel, expiry
+PASS: merchant tab hook cancels pending queue before the next tick
+PASS: native login, grid 40, stale click, rebind, collapse, party, preview, solo
+PASS: legacy string, validation, stale preview, copy, restore, aliases, ownership, dialog
+PASS: map difference, 20 zone cycles, stable pool, scaled marker tooltip, external tooltip ownership
+PASS: price quantity, deduplication, auction guards, Shift, Bagshui, macro context
+PASS: nameplate reuse, expired identity, class color, scale and hide restoration
+PASS: target castbar rebind, late cancellation, channel and disable
+PASS: compact grid, buff, dispel, aggro, resurrection, heal, 20 roster cycles
+PASS: stance deduplication, class color, timestamp, history clear, spellbook, item TTL
+PASS: saved class colors, preset change, tint restore, party names, health and power
+PASS: coordinates, invalid positions, member icon restore, zoom and opacity bounds
+PASS: player bar, class portraits, unknown class, 20 toggles, energy tick disable
+PASS: minimap clock format, shape, sun/moon, hidden zoom controls and wheel
+PASS: mixed URL, quest and player links, copy, delegation and replay
+PASS: chat wheel, sticky whisper, font flags, centered edit box and reset
+PASS: macro icon resolution and fallback, localized reagent text, bag updates and disable
+PASS: error mute, diagnostic count, taxi dismount, stand and legacy ownership
+PASS: health fallback, confidence threshold, tooltip class, guild, rank and health
+PASS: simultaneous bags, keyring, bank, Tab and click clear, original alpha restore
+PASS: bag search restore, border clearing, trade full/free, auction placement and Shift hint
+PASS: enable comparison after login, two slots, AtlasLoot, empty slot, Shift release and disable
+PASS: cooldown enable after login, cancel, GCD and aura exclusion
+PASS: movable frame registration, modifier guard and right bar anchor restore
+PASS: action bar anchor, floating layout and faction decorations
+PASS: backpack, bag slots, keyring and independent micro menu scaling
+PASS: raid combat event damage, heal, miss, fade and clearing
+PASS: zhCN on Lua 5.0.3
+[zhCN] ui_interaction.lua
+PASS: profile confirmation, backups, restore, delete, reset, Chinese input and Escape
+PASS: SuperWoW sizing, Shift policy, loot modifiers, bind opt-in, overflow, cleared slots
+PASS: global hooks, custom and native spell links, macro, cast and drag
+PASS: recipe refresh, empty filter, quantity clamping, recipe switch, no materials
+[zhCN] ui_settings.lua
+PASS: switches, rendered settings, intentionally hidden settings	63	402	16
+PASS: dependency toggles, export, restore and nested controls	16	32
+PASS: all 55 slider positions
+PASS: module coverage, wheel, drag cancels scrolling, tab restoration
+PASS: above/below, last choice, scale, outside click, tab, Escape and hide
+PASS: 4:3 and 16:9, UI scales 1 and .87, four corners	zhCN
+PASS: localized labels, font control and four separate roll actions at font scale	1.5
+[zhCN] ui_layout.lua
+PASS 06: all grids, offsets, sizes, scaling order, bonus buttons and background
+PASS 07: six slots, scaled icons, native handler, outside drop and reload
+PASS 08: casting, channels, names, timer toggle, offsets, alignment
+PASS 15: map drag, reopen, quick mark corner at scales .87 and 1
+PASS 16/30: focus name, hover, level, close and offline text
+[zhCN] ui_typography.lua
+PASS: font coverage, late creation, switching, UTF-8 truncation and font-size cache
+PASS: assist shortcut during fade, after close, and while minimized
+PASS: module coverage, labels, info and module page heights, guild registrar group toggle
+PASS: 50 diagnostics, paging, truncation and full detail
+PASS: pending add-on state survives refresh and load-on-demand is enabled
+PASS: migration color swatch and full RGB detail on zhCN Lua 5.0.3
+PASS: zhCN optional modules enabled, font scale 0.7
+PASS: zhCN optional modules enabled, font scale 1.0
+PASS: zhCN optional modules enabled, font scale 1.5
+PASS: 61 checklist rows and 72 primary/secondary setting references
+PASS: fresh defaults, passive switches and automation opt-in
+PASS: 61 settings, migration, isolation, roundtrip, restore
+PASS: wrapper return values, combat log, GUID, overlap, timeout
+PASS: overlays, prices, client gates, spell ranks
+PASS: merchant queue, replacement, lock, close, duplicate click, throttling, buyback cancellation and empty bags
+PASS: link parsing, history cap, replay, macro hints and item arguments
+PASS: resurrection-only wakeup, cancel, expiry
+PASS: merchant tab hook cancels pending queue before the next tick
+PASS: native login, grid 40, stale click, rebind, collapse, party, preview, solo
+PASS: legacy string, validation, stale preview, copy, restore, aliases, ownership, dialog
+PASS: map difference, 20 zone cycles, stable pool, scaled marker tooltip, external tooltip ownership
+PASS: price quantity, deduplication, auction guards, Shift, Bagshui, macro context
+PASS: nameplate reuse, expired identity, class color, scale and hide restoration
+PASS: target castbar rebind, late cancellation, channel and disable
+PASS: compact grid, buff, dispel, aggro, resurrection, heal, 20 roster cycles
+PASS: stance deduplication, class color, timestamp, history clear, spellbook, item TTL
+PASS: saved class colors, preset change, tint restore, party names, health and power
+PASS: coordinates, invalid positions, member icon restore, zoom and opacity bounds
+PASS: player bar, class portraits, unknown class, 20 toggles, energy tick disable
+PASS: minimap clock format, shape, sun/moon, hidden zoom controls and wheel
+PASS: mixed URL, quest and player links, copy, delegation and replay
+PASS: chat wheel, sticky whisper, font flags, centered edit box and reset
+PASS: macro icon resolution and fallback, localized reagent text, bag updates and disable
+PASS: error mute, diagnostic count, taxi dismount, stand and legacy ownership
+PASS: health fallback, confidence threshold, tooltip class, guild, rank and health
+PASS: simultaneous bags, keyring, bank, Tab and click clear, original alpha restore
+PASS: bag search restore, border clearing, trade full/free, auction placement and Shift hint
+PASS: enable comparison after login, two slots, AtlasLoot, empty slot, Shift release and disable
+PASS: cooldown enable after login, cancel, GCD and aura exclusion
+PASS: movable frame registration, modifier guard and right bar anchor restore
+PASS: action bar anchor, floating layout and faction decorations
+PASS: backpack, bag slots, keyring and independent micro menu scaling
+PASS: raid combat event damage, heal, miss, fade and clearing
+PASS: enUS on Lua 5.0.3
+[enUS] ui_interaction.lua
+PASS: profile confirmation, backups, restore, delete, reset, Chinese input and Escape
+PASS: SuperWoW sizing, Shift policy, loot modifiers, bind opt-in, overflow, cleared slots
+PASS: global hooks, custom and native spell links, macro, cast and drag
+PASS: recipe refresh, empty filter, quantity clamping, recipe switch, no materials
+[enUS] ui_settings.lua
+PASS: switches, rendered settings, intentionally hidden settings	63	402	16
+PASS: dependency toggles, export, restore and nested controls	16	32
+PASS: all 55 slider positions
+PASS: module coverage, wheel, drag cancels scrolling, tab restoration
+PASS: above/below, last choice, scale, outside click, tab, Escape and hide
+PASS: 4:3 and 16:9, UI scales 1 and .87, four corners	enUS
+PASS: localized labels, font control and four separate roll actions at font scale	1.5
+[enUS] ui_layout.lua
+PASS 06: all grids, offsets, sizes, scaling order, bonus buttons and background
+PASS 07: six slots, scaled icons, native handler, outside drop and reload
+PASS 08: casting, channels, names, timer toggle, offsets, alignment
+PASS 15: map drag, reopen, quick mark corner at scales .87 and 1
+PASS 16/30: focus name, hover, level, close and offline text
+[enUS] ui_typography.lua
+PASS: font coverage, late creation, switching, UTF-8 truncation and font-size cache
+PASS: assist shortcut during fade, after close, and while minimized
+PASS: module coverage, labels, info and module page heights, guild registrar group toggle
+PASS: 50 diagnostics, paging, truncation and full detail
+PASS: pending add-on state survives refresh and load-on-demand is enabled
+PASS: migration color swatch and full RGB detail on enUS Lua 5.0.3
+PASS: enUS optional modules enabled, font scale 0.7
+PASS: enUS optional modules enabled, font scale 1.0
+PASS: enUS optional modules enabled, font scale 1.5
+PASS: isolated code and map assets. No game client or real saved variables used.

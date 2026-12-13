@@ -1,5 +1,7 @@
 # 其余模块速览
 
+新版原生模块、团队框架和使用入口见 [原生增强](native-tweaks.md)。以下行号为旧版参考。
+
 > 优先级：**P2**
 > 范围：施法条 / 背包 / 地图小地图 / 微型菜单 / 经验声望条 / 提示框 / 聊天 / 通用框架美化 / 滚动条
 > 事实源：各模块 `.lua` 源码（行号以当前代码为准）
@@ -8,12 +10,12 @@
 
 ## 通用结构约定
 
-这 9 个模块都遵循同一套框架（详见 `dragonflight-fix-execution-plan.md` 的核心架构）：
+这 9 个模块都遵循同一套框架（详见 `dragonflight-execution-plan.md` 的核心架构）：
 
 - `DFUI:NewDefaults("模块名", {...})` 声明配置项与默认值，每项格式为
   `{默认值, 控件类型, 控件参数, 父依赖项, 分组, 排序, 说明, 警告, nil}`。
 - `DFUI:NewMod("模块名", priority, function() ... end)` 注册模块主体。
-- 仅 4 个模块用 `local f = CreateFrame("Frame"); f:RegisterEvent("PLAYER_ENTERING_WORLD")` 延迟到进世界后再初始化：Bags（bags.lua:16）、Map（map.lua:46）、Xprep（xprep.lua:40）、Frames（frames.lua:7）。其余 5 个模块（Cast/Micro/Tooltip/Chat/Scrollbar）不延迟，在 `NewMod` 回调体内直接初始化（详见各节）——Cast 在体内直接 `Setup:Castbar()`（cast.lua:514），其 frame `f`（cast.lua:505）只注册 `ADDON_LOADED` 探测 ShaguTweaks，并非延迟初始化；Micro 在体内直接 `Setup:Run()`（micro.lua:357）。
+- 仅 4 个模块用 `local f = CreateFrame("Frame"); f:RegisterEvent("PLAYER_ENTERING_WORLD")` 延迟到进世界后再初始化：Bags（bags.lua:16）、Map（map.lua:46）、Xprep（xprep.lua:40）、Frames（frames.lua:7）。其余 5 个模块（Cast/Micro/Tooltip/Chat/Scrollbar）不延迟，在 `NewMod` 回调体内直接初始化（详见各节）——Cast 在体内直接 `Setup:Castbar()`（cast.lua:514）；Micro 在体内直接 `Setup:Run()`（micro.lua:357）。
 - 结尾统一 `DFUI:NewCallbacks("模块名", callbacks)` 把配置回调批量注册并执行一次。
 - 配置读取走 `DFUI:GetTempDB("模块名", "键")`，写入走 `DFUI:SetTempDB` / `DFUI:SetTempDBNoCallback`。
 - 长期运行的 OnUpdate 脚本通过 `DFUI.activeScripts["名称"] = true/false` 标记（供性能监控）。
@@ -24,7 +26,7 @@
 
 ### 概览
 
-完全自绘的玩家施法条，**接管并禁用** vanilla `CastingBarFrame`。支持施法/引导两种模式、推条（pushback）回退动画、三种填充方向、火花与完成闪光动画，可选显示法术图标（需 ShaguTweaks 提供 `UnitCastingInfo`）。
+完全自绘的玩家施法条，**接管并禁用** vanilla `CastingBarFrame`。支持施法/引导两种模式、推条（pushback）回退动画、三种填充方向、火花与完成闪光动画，可选显示法术图标（使用本地法术书和内置数据）。
 
 ### 关键文件
 
@@ -38,12 +40,12 @@
 - `Setup:OnUpdate(elapsed)` cast.lua:267 — 平滑插值 currentProgress、处理推条回退、闪光淡出、剩余时间文字格式化。
 - `Setup:HandleEvent(event, arg1, arg2)` cast.lua:385 — 处理 START/STOP/FAILED/INTERRUPTED/DELAYED 及 CHANNEL 系列事件，设置颜色（完成绿、失败红）。
 - 回调集 cast.lua:519-675：`castDarkMode`/`castColor`/`setFillDirection`/`barWidth`/`barHeight`/`fontSize`/`castFont`/`showIcon` 等；字体走 `GetFontPath`。
-- 图标支持 `callbacks.showIcon` cast.lua:633 — 建独立 OnUpdate 帧轮询 `UnitCastingInfo`/`UnitChannelInfo`（来自 ShaguTweaks）。
+- 施法和引导事件调用 Setup:UpdateIcon。libcast 提供玩家图标及目标和姓名板共用的施法记录。
 
 ### 已知坑或限制
 
-- 强依赖 vanilla 的 `SPELLCAST_*` 事件（1.12 本身**无目标施法条事件**），故只能做玩家施法条。
-- `showIcon` 仅在 ShaguTweaks 已加载并暴露 `UnitCastingInfo` 时生效，否则 `UnitCastingInfo` 为 nil，OnUpdate 内部判空跳过（cast.lua:496-512、638）。
+- 普通端使用战斗日志估算目标施法。SuperWoW 在能力检测通过后按真实 GUID 跟踪。
+- 玩家图标关闭再开启时根据当前施法刷新，未知图标隐藏。
 - `UpdateBarVisual` 注释明确：宽度设 0 会让 center 模式出错，故下限钳到 0.1（cast.lua:208）。
 - 推条/插值的视觉平滑度属运行期表现，**待游戏内实证**。
 
@@ -93,21 +95,22 @@
 
 ### 核心实现（函数名 + 文件:行）
 
-- `Setup:HideBlizzard()` map.lua:63 — 重定位 Minimap、隐藏 `MinimapBorder`/`MinimapBorderTop`/`MinimapToggleButton`、`KillFrame(MinimapShopFrame)`。
+- `Setup:HideBlizzard()` 重定位小地图并隐藏原生边框。`Setup:MapToggle()` 将原生收放按钮移到顶部金色箭头处，收起地图后保留地名、时间和追踪按钮。
 - `Setup:Minimap()` map.lua:79 — 自绘边框/阴影纹理，开启滚轮缩放（`MinimapZoomIn:Click()`）。
 - `Setup:TopPanel()` map.lua:96 — 建 `MinimapTopPanel`（暴露 `DFUI.topPanel`），托管 `MinimapZoneText` 与自建时间 FontString，OnUpdate 每 5 秒刷新时间，时间框带 Local/Server tooltip。
 - `Setup:ZoomButtons()` map.lua:156、`Setup:Mail()` map.lua:178、`Setup:Buffs()` map.lua:189、`Setup:Tracker()` map.lua:209、`Setup:Durability()` map.lua:218、`Setup:Questlog()` map.lua:225（暴露 `DFUI.questframe`）、`Setup:LFT()` map.lua:239、`Setup:EBC()` map.lua:254 — 各自重定位/换肤对应原生框体。
 - `Setup:PizzaWorldBuffs()` map.lua:264 / 内部 `PWBInit(color)` map.lua:267 — 建 `DFUI_PWB_Panel`，hook PWB `updateFrames` 重排联盟/部落文字行并可选着色，附带小地图折叠按钮。
 - 回调集 map.lua:513-721：`mapSize`/`mapAlpha`/`mapShadow`/`showZoom`/`mapSquare`/`topPanel*`/`zoneText*`/`time*`/`timeFormat12h`/`showSunMoon`/`textColor` 等；`mapSquare` 切换圆/方遮罩（`SetMaskTexture`）。
-- `/track` 斜杠命令 map.lua:729 — 扫描法术书追踪类技能弹下拉菜单。
-- 独立追踪按钮 `DFUI_TrackBtn` map.lua:786 起 — 右键弹菜单、左键拖动、`ScanTrackBtn`/`UpdateTrackBtnIcon`，监听 `MINIMAP_UPDATE_TRACKING` 等事件刷新图标。
+- `DFUI_TrackBtn` 默认跟随地名栏左侧。未学会追踪技能时隐藏，未开启时显示放大镜，开启后显示技能图标。悬停可查看当前追踪及左键操作。按住 Ctrl + Alt + Shift 拖动可另存位置。
+- 左键按法术书顺序循环切换，只有一种技能时左键开启或取消。右键和 `/track` 共用 `OpenTrackingMenu()`，菜单勾选当前技能，并提供取消追踪选项。
+- `ScanTrackingSpells()` 在进入世界、学会技能或法术书变化时重建列表。追踪或光环变化仅调用 `RefreshTracking()`，无需重扫法术书。
 
 ### 已知坑或限制
 
 - `mapSize` 默认项自带警告：**"Bug: 设置后移动角色(无法修复)"**（map.lua:7）。
 - `textColor`（PizzaWorldBuffs 着色）默认项警告：**"BUG: 斜杠命令尚未实现 - 即将修复"**（map.lua:41）。
 - `Setup:Buffs()` 对 `BuffButton32` 做存在性判断（Turtle 1.18 扩展槽，1.17 无，map.lua:202-206）。
-- PWB / LFT / EBC 整合均带存在性判断，未装则跳过；`/track` 与追踪按钮的实际命中（关键字 + 纹理双重匹配）**待游戏内实证**。
+- PWB / LFT / EBC 未安装时会跳过整合。中英文追踪技能通过名称识别，其他语言另按职业及图标匹配。特殊服务器技能和图标显示仍需实机验证。
 
 ---
 
@@ -211,7 +214,7 @@
 - `Setup:ChatFrame()` chat.lua:20 — `ChatFrame1Tab:SetClampedToScreen(true)`。
 - `ApplyChatButtonColor(r,g,b)` chat.lua:36 / `ColorButtonTextures` chat.lua:27 — 给 5 个聊天窗的 Tab 三段纹理与上/下/到底按钮统一着色。
 - 回调集 chat.lua:54-385：`chatDarkMode`/`chatColor`/`showButtons`/`blizzardButtons`（DF↔vanilla 纹理切换）/`fadeChat`（`SetFadeDuration`+`SetTimeVisible`，遍历 `NUM_CHAT_WINDOWS`）。
-- `RebuildAddMessageHooks()` chat.lua:212 — 备份并覆写每个 ChatFrame 的 `AddMessage`，应用 `chatFilters` 过滤器链。
+- `chat/native.lua` 在原窗口 AddMessage 链中按顺序处理原始历史、链接、职业色、网址、时间戳。回放只显示一次。
 - URL 引擎：`urlPatterns` chat.lua:232（8 条 Lua 5.0 模式）/ `FormatURLLink` chat.lua:243 / `HandleURLs` chat.lua:251；hook `SetItemRef` chat.lua:262 处理 `url:` 链接点击，弹 `DFUI_URLCopyDialog` 复制框。
 - 频道缩写：`AbbreviateChannels()` chat.lua:301 / `RestoreChannels()` chat.lua:331 — 改写 `CHAT_*_GET` 全局格式串为 [G]/[P]/[R] 等。
 - 增强开关回调 chat.lua:341-382：`chatTimestamps`/`chatTimestampColor`/`chatURLDetect`/`chatURLColor`/`chatAbbreviate`。
@@ -256,7 +259,7 @@
 
 ### 概览
 
-全局滚动条 / 箭头 / 下拉框 / 翻页箭头换肤，铸铁青铜色调，匹配 Fix 金属边框风格。提供可复用的 `DFUI.Skin*` 工厂函数，并对一批 vanilla 面板的滚动条按名批量应用（延迟 + ADDON_LOADED 兜底）。
+全局滚动条 / 箭头 / 下拉框 / 翻页箭头换肤，铸铁青铜色调，匹配 DFUI 金属边框风格。提供可复用的 `DFUI.Skin*` 工厂函数，并对一批 vanilla 面板的滚动条按名批量应用（延迟 + ADDON_LOADED 兜底）。
 
 ### 关键文件
 

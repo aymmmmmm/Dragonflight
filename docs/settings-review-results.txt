@@ -1,0 +1,158 @@
+DFUI 配置重构逐项复核 · 2026-12-13 · Lua 5.0.3
+总体测试使用实际 TOC 的隔离副本，未启动游戏或读取真实存档。
+python -B tests/run_native.py ../../../_tmp/dfui-native-tests/lua50.exe
+首次运行在 ui_meter 的匿名复选框测试环境中断，修正 tests/native.lua 对空名称的处理后重跑，退出码 0。
+以下按完整套件的执行顺序保留入口及配置相关输出。其余专项通过各自的断言和退出码核对。
+PASS meter: 14 standalone BGRA textures, dimensions, alpha channel and file sizes
+PASS: 181 TOC Lua entries, 107 legacy fields, native renderer and local assets
+PASS: runtime reads for 107 imported settings, 2 extensions, 13 alpha channels and 4 main controls
+PASS: DFUI only, 8 locales, 61 native owners and toggles, no required addon or external media root
+PASS: 109 individual edits, reload and resets, style isolation, rollback	deDE
+PASS: 109 individual edits, reload and resets, style isolation, rollback	esES
+PASS: 109 individual edits, reload and resets, style isolation, rollback	frFR
+PASS: 109 individual edits, reload and resets, style isolation, rollback	koKR
+PASS: 109 individual edits, reload and resets, style isolation, rollback	ruRU
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhTW
+[zhCN] ui_interaction.lua
+PASS: recipe refresh, empty filter, quantity clamping, recipe switch, no materials
+[zhCN] ui_settings.lua
+PASS: 4:3 and 16:9, UI scales 1, .87 and .83, four corners	zhCN
+PASS: localized labels, font control and four separate roll actions at font scale	1.5
+PASS: delayed search, partial page and hover, rows	650
+PASS search, navigation, compact layout and zero writes	525
+PASS: single reset, hidden settings, recent edits, profile isolation, confirmation and export
+PASS: inline plate editor, shared preview, resizing, close, search, tabs and scroll return
+PASS: 109 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states
+PASS: workspace 9 sections, 109 groups, 650 settings, old tab routes, control ownership, no navigation writes
+PASS: workspace preview, 32 scenes, 64pt text, right/top placement, styles, collapse and reopen
+PASS: workspace search back/escape, drag and plate undo, reload baseline, reset guards, colour cancel, dependencies, 20 cycles
+PASS: workspace chat confirmation, 6/64pt edit and anchor, same-object search return, empty results
+PASS: workspace 72 corner and scale cases, combined filters and reset from results
+PASS: workspace group filter and arrows, compact stacking, font minima, zoom and range feedback
+PASS: workspace independent reset and dependency links, SuperWoW reload, scene return and cast targets
+PASS: workspace loot exclusion, list clear guard, palette callback, expandable notes, opacity and profile invalidation
+PASS: workspace exact target and nameplate queries, five loot paths, Shift priority and live target reset
+PASS meter: restored character settings and round trip between DFUI and meter
+[zhCN] ui_layout.lua
+[zhCN] ui_typography.lua
+PASS: font coverage, late creation, switching, UTF-8 truncation and font-size cache
+PASS: assist shortcut during fade, after close, and while minimized
+[zhCN] ui_mail.lua
+[zhCN] ui_trade.lua
+[zhCN] ui_panels.lua
+PASS: no orphan categories, combined filters, reset and folded category recovery
+PASS: cached inventory filter, three-digit quantities, live reorder and profession priority
+PASS: Dragonflight silver filter button, arrow and reset texture headers and pixel sizes
+PASS: compact filters, multi-select, reset, search cancellation, pet layout and Escape ownership
+[zhCN] ui_layers.lua
+[zhCN] ui_inventory.lua
+PASS inventory: templates, identity, ten columns, filters, grouping, protection, modes, auto-open and Bagshui
+[zhCN] ui_character.lua
+[zhCN] ui_talents.lua
+[zhCN] ui_iteminfo.lua
+[zhCN] ui_meter.lua
+PASS meter: localized damage, pets, enemy, healing, aura, interrupts, removal, death, shield and environment
+PASS meter: timer, compact spell pane, sticky close, edge-aware menus and two-way hover
+PASS meter: three shared windows, detail, filters, target clearing, packet validation, timeout and passive coexistence
+PASS meter: history eviction, current/overall, edit, resize, undo, minimize, pass, hide, pool reuse, reset and corrupt settings
+PASS meter: all four styles at minimum size with largest icons, font and padding
+PASS meter: 40-member raid, 976 hits, ambiguous pets, pinned self, scroll, stable rows, all filters and grip
+[zhCN] plate_settings.lua
+[zhCN] plate_integration.lua
+[zhCN] plate_native.lua
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+[zhCN] plate_render.lua
+[zhCN] plate_combat.lua
+PASS: zhCN optional modules enabled, font scale 0.7
+PASS: zhCN optional modules enabled, font scale 1.0
+PASS: zhCN optional modules enabled, font scale 1.5
+[enUS] ui_interaction.lua
+PASS: recipe refresh, empty filter, quantity clamping, recipe switch, no materials
+[enUS] ui_settings.lua
+PASS: 4:3 and 16:9, UI scales 1, .87 and .83, four corners	enUS
+PASS: localized labels, font control and four separate roll actions at font scale	1.5
+PASS: delayed search, partial page and hover, rows	650
+PASS search, navigation, compact layout and zero writes	525
+PASS: single reset, hidden settings, recent edits, profile isolation, confirmation and export
+PASS: inline plate editor, shared preview, resizing, close, search, tabs and scroll return
+PASS: 109 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states
+PASS: workspace 9 sections, 109 groups, 650 settings, old tab routes, control ownership, no navigation writes
+PASS: workspace preview, 32 scenes, 64pt text, right/top placement, styles, collapse and reopen
+PASS: workspace search back/escape, drag and plate undo, reload baseline, reset guards, colour cancel, dependencies, 20 cycles
+PASS: workspace chat confirmation, 6/64pt edit and anchor, same-object search return, empty results
+PASS: workspace 72 corner and scale cases, combined filters and reset from results
+PASS: workspace group filter and arrows, compact stacking, font minima, zoom and range feedback
+PASS: workspace independent reset and dependency links, SuperWoW reload, scene return and cast targets
+PASS: workspace loot exclusion, list clear guard, palette callback, expandable notes, opacity and profile invalidation
+PASS: workspace exact target and nameplate queries, five loot paths, Shift priority and live target reset
+PASS meter: restored character settings and round trip between DFUI and meter
+[enUS] ui_layout.lua
+[enUS] ui_typography.lua
+PASS: font coverage, late creation, switching, UTF-8 truncation and font-size cache
+PASS: assist shortcut during fade, after close, and while minimized
+[enUS] ui_mail.lua
+[enUS] ui_trade.lua
+[enUS] ui_panels.lua
+PASS: no orphan categories, combined filters, reset and folded category recovery
+PASS: cached inventory filter, three-digit quantities, live reorder and profession priority
+PASS: Dragonflight silver filter button, arrow and reset texture headers and pixel sizes
+PASS: compact filters, multi-select, reset, search cancellation, pet layout and Escape ownership
+[enUS] ui_layers.lua
+[enUS] ui_inventory.lua
+PASS inventory: templates, identity, ten columns, filters, grouping, protection, modes, auto-open and Bagshui
+[enUS] ui_character.lua
+[enUS] ui_talents.lua
+[enUS] ui_iteminfo.lua
+[enUS] ui_meter.lua
+PASS meter: localized damage, pets, enemy, healing, aura, interrupts, removal, death, shield and environment
+PASS meter: timer, compact spell pane, sticky close, edge-aware menus and two-way hover
+PASS meter: three shared windows, detail, filters, target clearing, packet validation, timeout and passive coexistence
+PASS meter: history eviction, current/overall, edit, resize, undo, minimize, pass, hide, pool reuse, reset and corrupt settings
+PASS meter: all four styles at minimum size with largest icons, font and padding
+PASS meter: 40-member raid, 976 hits, ambiguous pets, pinned self, scroll, stable rows, all filters and grip
+[enUS] plate_settings.lua
+[enUS] plate_integration.lua
+[enUS] plate_native.lua
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+[enUS] plate_render.lua
+[enUS] plate_combat.lua
+PASS: enUS optional modules enabled, font scale 0.7
+PASS: enUS optional modules enabled, font scale 1.0
+PASS: enUS optional modules enabled, font scale 1.5
+PASS: isolated code and complete DFUI media directory. No game client or real saved variables used.
+
+附加测试 · lua50.exe tests/ui_settings.lua <locale> <scale> orbs
+PASS: ui_settings.lua zhTW 0.7 orbs
+PASS: ui_settings.lua zhTW 1.0 orbs
+PASS: ui_settings.lua zhTW 1.5 orbs
+PASS: ui_settings.lua frFR 0.7 orbs
+PASS: ui_settings.lua frFR 1.0 orbs
+PASS: ui_settings.lua frFR 1.5 orbs
+PASS: ui_settings.lua deDE 0.7 orbs
+PASS: ui_settings.lua deDE 1.0 orbs
+PASS: ui_settings.lua deDE 1.5 orbs
+PASS: ui_settings.lua esES 0.7 orbs
+PASS: ui_settings.lua esES 1.0 orbs
+PASS: ui_settings.lua esES 1.5 orbs
+PASS: ui_settings.lua ruRU 0.7 orbs
+PASS: ui_settings.lua ruRU 1.0 orbs
+PASS: ui_settings.lua ruRU 1.5 orbs
+PASS: ui_settings.lua koKR 0.7 orbs
+PASS: ui_settings.lua koKR 1.0 orbs
+PASS: ui_settings.lua koKR 1.5 orbs
+PASS: ui_settings.lua zhCN 0.7 orbs
+PASS: ui_settings.lua zhCN 1.0 orbs
+PASS: ui_settings.lua zhCN 1.5 orbs
+PASS: ui_settings.lua enUS 0.7 orbs
+PASS: ui_settings.lua enUS 1.0 orbs
+PASS: ui_settings.lua enUS 1.5 orbs

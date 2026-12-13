@@ -164,7 +164,7 @@
 
 ## 六、补充已完成（计入第一节 20 个）
 
-以下面板继 Phase 1~3 之后陆续完成，已计入第一节面板总数。源码均在 `modules/panels/` 并由 `Dragonflight-Fix.toc` 加载。
+以下面板继 Phase 1~3 之后陆续完成，已计入第一节面板总数。源码均在 `modules/panels/` 并由 `Dragonflight.toc` 加载。
 
 | 面板 | 文件 | 状态 | 说明 |
 |------|------|------|------|
@@ -191,9 +191,9 @@ vanilla 寄生方案（行挂 `WhoListScrollFrame` 这一 FauxScrollFrame）会�
 | 面板 | 复杂度 | 说明 |
 |------|--------|------|
 | WorldMapFrame（世界地图） | 未实施 | Map 模块已有部分实现，详见 `docs/worldmap-panel-design.md` |
-| GameMenu（游戏菜单） | — | Fix 已有 menu.lua |
-| TalentFrame（天赋） | — | Fix 已有实现（含天赋规划） |
-| LootFrame（拾取） | — | Fix 已有实现，详见 `docs/loot-module-progress.md` |
+| GameMenu（游戏菜单） | — | DFUI 已有 menu.lua |
+| TalentFrame（天赋） | — | DFUI 已有实现（含天赋规划） |
+| LootFrame（拾取） | — | DFUI 已有实现，详见 `docs/loot-module-progress.md` |
 | AuctionFrame（拍卖行） | 高 | **TODO**（2026-06-12 用户确认列待办）：大型多 Tab（浏览/竞拍/拍卖）+ 大表格，结构最复杂、工作量最大，后续单独实施 |
 
 ## 八、纹理素材
@@ -222,7 +222,7 @@ panels/
 
 | 文件 | 修改内容 |
 |------|---------|
-| `Dragonflight-Fix.toc` | `modules\panels\*.lua` 共 22 个文件已加入加载顺序（含工厂 paperdoll、全局换肤 scrollbar、任务经验 questlog_xp） |
+| `Dragonflight.toc` | `modules\panels\*.lua` 共 22 个文件已加入加载顺序（含工厂 paperdoll、全局换肤 scrollbar、任务经验 questlog_xp） |
 | `modules/gui/elem.lua` | moduleMapping 添加面板模块（待实证：具体条数以源码为准） |
 | `modules/ui/ui.lua` | 删除旧面板代码 + 暗色模式回调，保留 SpellBook 覆盖 |
 

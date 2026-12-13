@@ -1,0 +1,83 @@
+PASS: 172 TOC Lua entries, 107 legacy fields, native renderer and local assets
+PASS: runtime reads for 107 imported settings, 2 extensions, 13 alpha channels and 4 main controls
+PASS: all 109 source defaults, native import, shared settings and undo	zhCN
+PASS: all 109 source defaults, native import, shared settings and undo	enUS
+PASS: plate locale	deDE	83	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	deDE
+PASS: native full mode, ownership, storage, target, recycling	deDE	stock
+PASS: plate locale	esES	83	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	esES
+PASS: native full mode, ownership, storage, target, recycling	esES	stock
+PASS: plate locale	frFR	77	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	frFR
+PASS: native full mode, ownership, storage, target, recycling	frFR	stock
+PASS: plate locale	koKR	82	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	koKR
+PASS: native full mode, ownership, storage, target, recycling	koKR	stock
+PASS: plate locale	ruRU	80	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	ruRU
+PASS: native full mode, ownership, storage, target, recycling	ruRU	stock
+PASS: plate locale	zhCN	77	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	stock
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	import
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	super
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	turtle
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	pool
+PASS: plate locale	enUS	81	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	stock
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	import
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	super
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	turtle
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	pool
+PASS: plate locale	zhTW	81	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhTW
+PASS: native full mode, ownership, storage, target, recycling	zhTW	stock
+PASS: nameplate reuse, expired identity, class color, scale and hide restoration
+PASS: cooldown enable after login, cancel, GCD, aura exclusion, shared style
+PASS: plate editor 12/8/6 rows, zoom, 64pt labels, conditional resets, save, apply and undo
+PASS: inline plate editor, shared preview, resizing, close, search, tabs and scroll return
+PASS: 109 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states
+[zhCN] plate_settings.lua
+PASS: SP001-107, retired keys, fonts, locale fallbacks and validation
+PASS: NP09 non-destructive preview, explicit false/zero/empty, per-key undo conflicts
+PASS: profile lifecycle, DFUI1 round-trip, validation, failure rollback, presets and shared timer opt-in
+[zhCN] plate_integration.lua
+PASS: pending 61-module migration respects explicit nameplate edits
+PASS: 107 changed fields + 13 opacity values, live DB, DFUI1 and restore
+[zhCN] plate_native.lua
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	stock
+[zhCN] plate_render.lua
+PASS: plate render zhCN
+[zhCN] plate_combat.lua
+PASS: plate combat zhCN
+PASS: nameplate reuse, expired identity, class color, scale and hide restoration
+PASS: cooldown enable after login, cancel, GCD, aura exclusion, shared style
+PASS: plate editor 12/8/6 rows, zoom, 64pt labels, conditional resets, save, apply and undo
+PASS: inline plate editor, shared preview, resizing, close, search, tabs and scroll return
+PASS: 109 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states
+[enUS] plate_settings.lua
+PASS: SP001-107, retired keys, fonts, locale fallbacks and validation
+PASS: NP09 non-destructive preview, explicit false/zero/empty, per-key undo conflicts
+PASS: profile lifecycle, DFUI1 round-trip, validation, failure rollback, presets and shared timer opt-in
+[enUS] plate_integration.lua
+PASS: pending 61-module migration respects explicit nameplate edits
+PASS: 107 changed fields + 13 opacity values, live DB, DFUI1 and restore
+[enUS] plate_native.lua
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	stock
+[enUS] plate_render.lua
+PASS: plate render enUS
+[enUS] plate_combat.lua
+PASS: plate combat enUS
+PASS: isolated code and complete DFUI media directory. No game client or real saved variables used.

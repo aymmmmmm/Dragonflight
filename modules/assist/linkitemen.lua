@@ -35,7 +35,7 @@ end
 
 -- 1.12 GetItemInfo 接受 item 链接字符串，**不接受裸数字 ID**，故先抠出
 -- "item:..." 串再查
-local function insertEnUS(link)
+local function insertEnUS(link, keepCursor)
     if not link then return end
     if not ensureLib() then return end
     local _, _, itemstr = string.find(link, "(item:[%-%d:]+)")
@@ -48,8 +48,10 @@ local function insertEnUS(link)
     local _, _, quality = GetItemInfo(itemstr)
     local q = ITEM_QUALITY_COLORS[quality or 1] or ITEM_QUALITY_COLORS[1]
     ChatFrameEditBox:Insert(string.format("%s|H%s|h[%s]|h|r", q.hex, itemstr, enName))
-    if CursorHasItem() then ClearCursor() end
+    if not keepCursor and CursorHasItem() then ClearCursor() end
+    return true
 end
+DFUI.Assist.InsertEnUS = insertEnUS
 
 DFUI.Assist:register({
     key = "linkItemEnUS",

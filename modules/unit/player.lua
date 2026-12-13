@@ -1,3 +1,28 @@
+DFUI.PortraitCoords = {
+    ["WARRIOR"] = { 0, 0.25, 0, 0.25 },
+    ["MAGE"] = { 0.25, 0.49609375, 0, 0.25 },
+    ["ROGUE"] = { 0.49609375, 0.7421875, 0, 0.25 },
+    ["DRUID"] = { 0.7421875, 0.98828125, 0, 0.25 },
+    ["HUNTER"] = { 0, 0.25, 0.25, 0.5 },
+    ["SHAMAN"] = { 0.25, 0.49609375, 0.25, 0.5 },
+    ["PRIEST"] = { 0.49609375, 0.7421875, 0.25, 0.5 },
+    ["WARLOCK"] = { 0.7421875, 0.98828125, 0.25, 0.5 },
+    ["PALADIN"] = { 0, 0.25, 0.5, 0.75 },
+    ["DEATHKNIGHT"] = { 0.25, .5, 0.5, .75 },
+}
+
+local playerBorders = {
+    ["rare"]="UI-TargetingFrame-Rare.blp",
+    ["elite"]="UI-TargetingFrame-Elite.blp",
+    ["rare-elite"]="UI-TargetingFrame-RareElite.blp",
+    ["boss"]="UI-TargetingFrame-Boss.blp",
+    ["dfui nebula"]="guzruul_nebula_v1.tga",
+    ["dfui evolved"]="guzruul_evolved_v1.tga",
+}
+function DFUI.PlayerBorderFile(value)
+    return playerBorders[value] or "UI-TargetingFrameDF.blp"
+end
+
 DFUI:NewDefaults("Player", {
     enabled = {true},
     playerDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", nil, nil},
@@ -25,10 +50,10 @@ DFUI:NewDefaults("Player", {
         "Continuum",
         "DieDieDie"
     }, nil, "文字", 12, "更改玩家框架使用的字体", nil, nil},
-    healthSize = {15, "slider", {8, 20, 1}, "textShow", "文字", 13, "生命值文字字体大小", nil, nil},
-    manaSize = {9, "slider", {8, 20, 1}, "textShow", "文字", 14, "法力值文字字体大小", nil, nil},
-    nameSize = {9, "slider", {6, 16, 1}, nil, "文字", 15, "名字文字字体大小", nil, nil},
-    levelSize = {9, "slider", {6, 16, 1}, nil, "文字", 16, "等级文字字体大小", nil, nil},
+    healthSize = {DFUI.Typography.unit.healthSize, "slider", {8, 20, 1}, "textShow", "文字", 13, "生命值文字字体大小", nil, nil},
+    manaSize = {DFUI.Typography.unit.manaSize, "slider", {8, 20, 1}, "textShow", "文字", 14, "法力值文字字体大小", nil, nil},
+    nameSize = {DFUI.Typography.unit.nameSize, "slider", {6, 16, 1}, nil, "文字", 15, "名字文字字体大小", nil, nil},
+    levelSize = {DFUI.Typography.unit.levelSize, "slider", {6, 16, 1}, nil, "文字", 16, "等级文字字体大小", nil, nil},
     classColor = {false, "checkbox", nil, nil, "生命值条", 17, "根据职业着色生命值条", nil, nil},
     enablePulse = {true, "checkbox", nil, nil, "生命值条", 18, "启用生命值条脉冲动画", nil, nil},
     pulseColor = {{1, 1, 1}, "colour", nil, "enablePulse", "生命值条", 19, "脉冲动画颜色", nil, nil},
@@ -46,9 +71,9 @@ DFUI:NewDefaults("Player", {
 
 DFUI:NewMod("Player", 1, function()
     local Setup = {
-        texpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\unitframes\\",
-        texpath2 = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\ui\\",
-        fontpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\",
+        texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\",
+        texpath2 = "Interface\\AddOns\\Dragonflight\\media\\tex\\ui\\",
+        fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
 
         hideFrame = nil,
         combatOverlay = nil,
@@ -77,11 +102,11 @@ DFUI:NewMod("Player", 1, function()
             manaPercentShow = true,
             config = {
                 font = "Fonts\\FRIZQT__.TTF",
-                healthFontSize = 12,
-                manaFontSize = 9,
-                nameFontSize = 9,
-                levelFontSize = 9,
-                outline = "NONE",
+                healthFontSize = DFUI.Typography.unit.healthSize,
+                manaFontSize = DFUI.Typography.unit.manaSize,
+                nameFontSize = DFUI.Typography.unit.nameSize,
+                levelFontSize = DFUI.Typography.unit.levelSize,
+                outline = "",
                 nameColor = {1, .82, 0},
                 levelColor = {1, .82, 0},
                 healthColor = {1, 1, 1},
@@ -177,10 +202,10 @@ DFUI:NewMod("Player", 1, function()
         self.texts.manaTextFrame:SetFrameStrata(PlayerFrame:GetFrameStrata())
         self.texts.manaTextFrame:SetFrameLevel(PlayerFrame:GetFrameLevel() + 2)
         self.texts.manaPercent = self.texts.manaTextFrame:CreateFontString(nil)
-        self.texts.manaPercent:SetFont(cfg.font, cfg.manaFontSize, cfg.outline)
+        self.texts.manaPercent:SetFont(cfg.font, cfg.manaFontSize, "OUTLINE")
         self.texts.manaPercent:SetPoint('LEFT', self.manaBar, 'LEFT', 5, 0)
         self.texts.manaValue = self.texts.manaTextFrame:CreateFontString(nil)
-        self.texts.manaValue:SetFont(cfg.font, cfg.manaFontSize, cfg.outline)
+        self.texts.manaValue:SetFont(cfg.font, cfg.manaFontSize, "OUTLINE")
     end
 
     function Setup:FrameTextures()
@@ -317,21 +342,20 @@ DFUI:NewMod("Player", 1, function()
         self.energyTickFrame:RegisterEvent('UNIT_DISPLAYPOWER')
         self.energyTickFrame:RegisterEvent('UNIT_ENERGY')
         self.energyTickFrame:RegisterEvent('UNIT_MANA')
+        function self.energyTickFrame:ResetPower()
+            local power = UnitPowerType('player')
+            self.mode = power == 0 and 'MANA' or power == 3 and 'ENERGY' or nil
+            self.lastMana = UnitMana('player')
+            self.start, self.target, self.badtick, self.max = nil, nil, nil, nil
+            self.spark:Hide()
+            if self.enabled and self.mode then self:Show() else self:Hide() end
+        end
         self.energyTickFrame:SetScript('OnEvent', function()
-            if UnitPowerType('player') == 0 then
-                this.mode = 'MANA'
-                this:Show()
-            elseif UnitPowerType('player') == 3 then
-                this.mode = 'ENERGY'
-                this:Show()
-            else
-                this:Hide()
+            if not this.enabled or (event ~= 'PLAYER_ENTERING_WORLD' and arg1 ~= 'player') then return end
+            if event == 'PLAYER_ENTERING_WORLD' or event == 'UNIT_DISPLAYPOWER' then
+                this:ResetPower()
+                return
             end
-
-            if event == 'PLAYER_ENTERING_WORLD' then
-                this.lastMana = UnitMana('player')
-            end
-
             if (event == 'UNIT_MANA' or event == 'UNIT_ENERGY') and arg1 == 'player' then
                 this.currentMana = UnitMana('player')
                 local diff = 0
@@ -402,34 +426,27 @@ DFUI:NewMod("Player", 1, function()
         callbacks.textShow(DFUI:GetTempDB("Player", "textShow"))
     end
 
+    local function updateHealth()
+        local t = Setup.texts
+        local hp, maxHP = UnitHealth("player"), UnitHealthMax("player")
+        local pct = maxHP > 0 and math.floor(hp / maxHP * 100) or 0
+        local suffix = t.shieldSuffix and t.shieldSuffix() or ""
+        local value = hp .. (t.showMaxValues and "/" .. maxHP or "") .. suffix
+        DFUI.Typography.Bar(t.healthValue, t.healthPercent, value, t.healthPercentShow and pct .. "%" or "",
+            120, 30, t.config.healthFontSize, t.config.font)
+    end
+    Setup.texts.refreshHealth = updateHealth
+
     callbacks.textShow = function(value)
         if value then
-            local health = UnitHealth("player")
-            local maxHealth = UnitHealthMax("player")
-            local healthPercent = maxHealth > 0 and math.floor((health / maxHealth) * 100) or 0
-
-            local mana = UnitMana("player")
-            local maxMana = UnitManaMax("player")
-            local manaPercent = maxMana > 0 and math.floor((mana / maxMana) * 100) or 0
-
-            if Setup.texts.healthPercentShow then
-                Setup.texts.healthPercent:SetText(healthPercent .. "%")
-                Setup.texts.healthPercent:Show()
-            else
-                Setup.texts.healthPercent:SetText("")
-                Setup.texts.healthPercent:Hide()
-            end
-
-            if Setup.texts.manaPercentShow then
-                Setup.texts.manaPercent:SetText(manaPercent .. "%")
-                Setup.texts.manaPercent:Show()
-            else
-                Setup.texts.manaPercent:SetText("")
-                Setup.texts.manaPercent:Hide()
-            end
-
-            Setup.texts.healthValue:SetText(health .. (Setup.texts.showMaxValues and "/" .. maxHealth or ""))
-            Setup.texts.manaValue:SetText(mana .. (Setup.texts.showMaxValues and "/" .. maxMana or ""))
+            updateHealth()
+            local t = Setup.texts
+            local mana, maxMana = UnitMana("player"), UnitManaMax("player")
+            local pct = maxMana > 0 and math.floor(mana / maxMana * 100) or 0
+            DFUI.Typography.Bar(t.manaValue, t.manaPercent, mana .. (t.showMaxValues and "/" .. maxMana or ""),
+                t.manaPercentShow and pct .. "%" or "", 120, 12, t.config.manaFontSize, t.config.font)
+            if t.healthPercentShow then t.healthPercent:Show() else t.healthPercent:Hide() end
+            if t.manaPercentShow then t.manaPercent:Show() else t.manaPercent:Hide() end
             Setup.texts.healthValue:Show()
             Setup.texts.manaValue:Show()
 
@@ -460,10 +477,7 @@ DFUI:NewMod("Player", 1, function()
         local fontPath = GetFontPath(value)
 
         Setup.texts.config.font = fontPath
-        Setup.texts.healthPercent:SetFont(fontPath, Setup.texts.config.healthFontSize, "OUTLINE")
-        Setup.texts.healthValue:SetFont(fontPath, Setup.texts.config.healthFontSize, "OUTLINE")
-        Setup.texts.manaPercent:SetFont(fontPath, Setup.texts.config.manaFontSize, "OUTLINE")
-        Setup.texts.manaValue:SetFont(fontPath, Setup.texts.config.manaFontSize, "OUTLINE")
+        callbacks.textShow(DFUI:GetTempDB("Player", "textShow"))
         Setup:NameText()
         Setup:LevelText()
     end
@@ -485,6 +499,7 @@ DFUI:NewMod("Player", 1, function()
             Setup.texts.healthValue:SetTextColor(hc[1], hc[2], hc[3])
             Setup.texts.healthPercent:SetTextColor(hc[1], hc[2], hc[3])
         end
+        DFUI.Tweaks:TextColors("player",Setup.texts)
     end
 
     callbacks.textColoringResource = function(value)
@@ -497,18 +512,17 @@ DFUI:NewMod("Player", 1, function()
             Setup.texts.manaValue:SetTextColor(mc[1], mc[2], mc[3])
             Setup.texts.manaPercent:SetTextColor(mc[1], mc[2], mc[3])
         end
+        DFUI.Tweaks:TextColors("player",Setup.texts)
     end
 
     callbacks.healthSize = function(value)
         Setup.texts.config.healthFontSize = value
-        Setup.texts.healthPercent:SetFont(Setup.texts.config.font, value, "OUTLINE")
-        Setup.texts.healthValue:SetFont(Setup.texts.config.font, value, "OUTLINE")
+        callbacks.textShow(DFUI:GetTempDB("Player", "textShow"))
     end
 
     callbacks.manaSize = function(value)
         Setup.texts.config.manaFontSize = value
-        Setup.texts.manaPercent:SetFont(Setup.texts.config.font, value, "OUTLINE")
-        Setup.texts.manaValue:SetFont(Setup.texts.config.font, value, "OUTLINE")
+        callbacks.textShow(DFUI:GetTempDB("Player", "textShow"))
     end
 
     callbacks.nameSize = function(value)
@@ -612,41 +626,32 @@ DFUI:NewMod("Player", 1, function()
 
     callbacks.classPortrait = function(value)
         if value then
-            local CLASS_ICON_TCOORDS = {
-                ["WARRIOR"] = { 0, 0.25, 0, 0.25 },
-                ["MAGE"] = { 0.25, 0.49609375, 0, 0.25 },
-                ["ROGUE"] = { 0.49609375, 0.7421875, 0, 0.25 },
-                ["DRUID"] = { 0.7421875, 0.98828125, 0, 0.25 },
-                ["HUNTER"] = { 0, 0.25, 0.25, 0.5 },
-                ["SHAMAN"] = { 0.25, 0.49609375, 0.25, 0.5 },
-                ["PRIEST"] = { 0.49609375, 0.7421875, 0.25, 0.5 },
-                ["WARLOCK"] = { 0.7421875, 0.98828125, 0.25, 0.5 },
-                ["PALADIN"] = { 0, 0.25, 0.5, 0.75 },
-                ["DEATHKNIGHT"] = { 0.25, .5, 0.5, .75 },
-            }
-
+            local CLASS_ICON_TCOORDS = DFUI.PortraitCoords
             DFUI.UpdatePortraits = function(frame)
                 if not frame or not frame.unit then return end
 
                 local _, class = UnitClass(frame.unit)
                 class = UnitIsPlayer(frame.unit) and class or nil
 
-                if class and frame.portrait then
+                if class and CLASS_ICON_TCOORDS[class] and frame.portrait then
                     local iconCoords = CLASS_ICON_TCOORDS[class]
                     frame.portrait:SetTexture(Setup.texpath2 .."UI-Classes-Circles.tga")
                     frame.portrait:SetTexCoord(unpack(iconCoords))
-                elseif not class and frame.portrait then
+                    frame.dfuiClassPortrait = true
+                elseif frame.dfuiClassPortrait and frame.portrait then
+                    frame.dfuiClassPortrait = nil
                     frame.portrait:SetTexCoord(0, 1, 0, 1)
+                    SetPortraitTexture(frame.portrait, frame.unit)
                 end
             end
 
-            -- hook UnitFrame_Update
-            hooksecurefunc("UnitFrame_Update", function()
-                DFUI.UpdatePortraits(this)
-            end, true)
-
-            -- event handler
-            DFUI.portraitEvents = CreateFrame("Frame")
+            if not DFUI.portraitEvents then
+                hooksecurefunc("UnitFrame_Update", function()
+                    DFUI.UpdatePortraits(this)
+                end, true)
+                DFUI.portraitEvents = CreateFrame("Frame")
+                DFUI.totPortraitFrame = CreateFrame("Frame", nil, TargetFrame)
+            end
             DFUI.portraitEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
             DFUI.portraitEvents:RegisterEvent("UNIT_PORTRAIT_UPDATE")
             DFUI.portraitEvents:RegisterEvent("PLAYER_TARGET_CHANGED")
@@ -668,7 +673,6 @@ DFUI:NewMod("Player", 1, function()
             DFUI.UpdatePortraits(PartyMemberFrame4)
 
             -- tot update (throttled to 0.2s)
-            DFUI.totPortraitFrame = CreateFrame("Frame", nil, TargetFrame)
             DFUI.totPortraitFrame.nextUpdate = 0
             DFUI.totPortraitFrame:SetScript("OnUpdate", function()
                 local now = GetTime()
@@ -696,7 +700,8 @@ DFUI:NewMod("Player", 1, function()
 
             -- reset portraits to default
             local function ResetPortrait(frame)
-                if frame and frame.portrait then
+                if frame and frame.portrait and frame.dfuiClassPortrait then
+                    frame.dfuiClassPortrait = nil
                     frame.portrait:SetTexCoord(0, 1, 0, 1)
                     SetPortraitTexture(frame.portrait, frame.unit)
                 end
@@ -847,6 +852,8 @@ DFUI:NewMod("Player", 1, function()
 
     callbacks.energyTick = function(value)
         if not Setup.energyTickFrame then return end
+        Setup.energyTickFrame.enabled = value
+        Setup.energyTickFrame:ResetPower()
 
         if value then
             Setup.energyTickFrame:SetScript('OnUpdate', function()
@@ -864,6 +871,7 @@ DFUI:NewMod("Player", 1, function()
                 end
 
                 local pos = 130 * (this.current / this.max)
+                this.spark:Show()
                 this.spark:SetPoint('LEFT', pos - 8.5, 0)
             end)
         else
@@ -872,22 +880,7 @@ DFUI:NewMod("Player", 1, function()
     end
 
     callbacks.eliteBorder = function(value)
-        local tex
-        if value == "rare" then
-            tex = Setup.texpath .. "UI-TargetingFrame-Rare.blp"
-        elseif value == "elite" then
-            tex = Setup.texpath .. "UI-TargetingFrame-Elite.blp"
-        elseif value == "rare-elite" then
-            tex = Setup.texpath .. "UI-TargetingFrame-RareElite.blp"
-        elseif value == "boss" then
-            tex = Setup.texpath .. "UI-TargetingFrame-Boss.blp"
-        elseif value == "dfui nebula" then
-            tex = Setup.texpath .. "guzruul_nebula_v1.tga"
-        elseif value == "dfui evolved" then
-            tex = Setup.texpath .. "guzruul_evolved_v1.tga"
-        else
-            tex = Setup.texpath .. "UI-TargetingFrameDF.blp"
-        end
+        local tex = Setup.texpath .. DFUI.PlayerBorderFile(value)
         PlayerFrameTexture:SetTexture(tex)
     end
 

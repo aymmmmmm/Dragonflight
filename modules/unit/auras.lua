@@ -502,7 +502,7 @@ DFUI:NewMod("Auras", 2, function()
     end
 
     -- Look up duration by spell name (debuff table first, then buff table)
-    local function LookupDuration(name)
+    local function LookupDuration(name,rank)
         if not name then return nil end
         -- 永久/光环类法术（buffDurations 明确标记为 0）：绝不显示计时器
         if buffDurations[name] ~= nil and buffDurations[name] == 0 then
@@ -513,7 +513,7 @@ DFUI:NewMod("Auras", 2, function()
             return learnedDurations[name]
         end
         if libdebuff then
-            local dur = libdebuff:GetDuration(name, nil)
+            local dur = libdebuff:GetDuration(name, rank)
             if dur and dur > 0 then return dur end
         end
         local dur = buffDurations[name]
@@ -571,48 +571,7 @@ DFUI:NewMod("Auras", 2, function()
         return map
     end
 
-    -- Time formatter: style = "Gold" (solid gold text) or "White + Red" (white number, red suffix)
-    -- Long durations (>= 1h) show only hours (ceil) to fit small icons
-    local function FormatTime(remaining, style, compact)
-        local d = "d"
-        local h = "h"
-        local m = "m"
-        local s = "s"
-        if style and style ~= "Gold" then
-            d = "|cffff0000d|r"
-            h = "|cffff0000h|r"
-            m = "|cffff0000m|r"
-            s = "|cffff0000s|r"
-        end
-
-        if compact then
-            -- 框体小图标：单单位紧凑显示
-            if remaining >= 86400 then
-                return math.floor(remaining / 86400) .. d
-            elseif remaining >= 3600 then
-                return math.ceil(remaining / 3600) .. h
-            elseif remaining >= 60 then
-                return math.ceil(remaining / 60) .. m
-            else
-                return tostring(math.floor(remaining))
-            end
-        end
-
-        -- Buff Bar 大图标：时钟格式
-        if remaining >= 86400 then
-            return math.floor(remaining / 86400) .. d
-        elseif remaining >= 3600 then
-            local hours = math.floor(remaining / 3600)
-            local mins = math.floor((remaining - hours * 3600) / 60)
-            return string.format("%02d:%02d", hours, mins)
-        elseif remaining >= 60 then
-            local mins = math.floor(remaining / 60)
-            local secs = math.floor(remaining - mins * 60)
-            return string.format("%02d:%02d", mins, secs)
-        else
-            return tostring(math.floor(remaining))
-        end
-    end
+    local FormatTime = DFUI.Typography.AuraTime
 
     -- Get timer style setting for a given prefix (player/target/pet/party)
     local function GetTimerStyle(prefix)
@@ -623,14 +582,7 @@ DFUI:NewMod("Auras", 2, function()
         return DFUI:GetTempDB("Auras", prefix .. "TimerFontSize") or 8
     end
 
-    -- Apply timer color based on style
-    local function ApplyTimerColor(fontString, style)
-        if style == "Gold" then
-            fontString:SetTextColor(1.0, 0.82, 0)
-        else
-            fontString:SetTextColor(1, 1, 1)
-        end
-    end
+    local ApplyTimerColor = DFUI.Typography.AuraColor
 
     -------------------------------------------------------------------
     -- Event tracking for buff/debuff durations (UNIT_CASTEVENT + Nampower)
@@ -708,13 +660,7 @@ DFUI:NewMod("Auras", 2, function()
     end
 
     local castTracker = CreateFrame("Frame")
-    castTracker:RegisterEvent("UNIT_CASTEVENT")
-    castTracker:SetScript("OnEvent", function()
-        local casterGuid = arg1
-        local targetGuid = arg2
-        local eventType = arg3
-        local spellId = arg4
-
+    DFUI_Libs.libcast:Listen(function(casterGuid,targetGuid,eventType,spellId)
         -- 自施 buff：排队真值学习（空 targetGuid 视为自身目标）
         if eventType == "CAST" and spellId and casterGuid then
             local _, pg = UnitExists("player")
@@ -728,61 +674,25 @@ DFUI:NewMod("Auras", 2, function()
 
         if eventType == "CAST" and targetGuid and targetGuid ~= "" and spellId then
             local name = CachedGetSpellName(spellId)
-            local dur = LookupDuration(name)
+            local rank
+            if (name=="Moonfire" or name=="月火术") and DFUI.Tweaks:Turtle() then
+                local _,r=SpellInfo(spellId)
+                rank=r
+            end
+            local dur = LookupDuration(name,rank)
             if dur then
                 TrackDuration(targetGuid, spellId, dur)
-            end
-            -- 桥接到 libdebuff（像 pfUI 一样，增强 debuff 计时覆盖）
-            if libdebuff and name and dur then
-                local libguid = DFUI_Libs and DFUI_Libs.libguid
-                if libguid and libguid.guidMap then
-                    local gdata = libguid.guidMap[targetGuid]
-                    if gdata and gdata.name then
-                        libdebuff:AddEffect(gdata.name, gdata.level or 0, name, dur, nil, targetGuid)
-                    end
-                end
             end
         end
     end)
 
-    -- Nampower AURA_CAST events (exact duration in ms)
-    pcall(function()
-        local nampowerTracker = CreateFrame("Frame")
-        nampowerTracker:RegisterEvent("AURA_CAST_ON_SELF")
-        nampowerTracker:RegisterEvent("AURA_CAST_ON_OTHER")
-        nampowerTracker:SetScript("OnEvent", function()
-            local spellId = arg1
-            local casterGuid = arg2
-            local targetGuid = arg3
-            local durationMs = arg8
-
-            if not targetGuid or targetGuid == "" then
-                targetGuid = casterGuid
-            end
-
-            if targetGuid and spellId and durationMs and type(durationMs) == "number" and durationMs > 0 and durationMs < PERMANENT_THRESHOLD * 1000 then
-                local name = CachedGetSpellName(spellId)
-                -- 跳过永久/光环类法术（buffDurations 明确标记为 0）
-                local isPermanent = name and buffDurations[name] ~= nil and buffDurations[name] == 0
-                if not isPermanent then
-                    TrackDuration(targetGuid, spellId, durationMs / 1000)
-                    if name then
-                        learnedDurations[name] = durationMs / 1000
-                        -- 桥接到 libdebuff（精确 ms 数据，比 pfUI 更强）
-                        if libdebuff then
-                            local libguid = DFUI_Libs and DFUI_Libs.libguid
-                            if libguid and libguid.guidMap then
-                                local gdata = libguid.guidMap[targetGuid]
-                                if gdata and gdata.name then
-                                    libdebuff:AddEffect(gdata.name, gdata.level or 0, name, durationMs / 1000, nil, targetGuid)
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end)
-    end)
+    -- Feed exact Nampower durations into both consumers from one registration.
+    libdebuff.onExactAura=function(targetGuid,spellId,duration,name)
+        name=name or CachedGetSpellName(spellId)
+        if duration>=PERMANENT_THRESHOLD or (name and buffDurations[name]==0) then return end
+        TrackDuration(targetGuid,spellId,duration)
+        if name then learnedDurations[name]=duration end
+    end
 
     -- Aura snapshots table (declared early so cleanup can reference it)
     local auraSnapshots = {}  -- [guid] = { [spellId] = true, ... }
@@ -966,7 +876,7 @@ DFUI:NewMod("Auras", 2, function()
                 if tex then texSnap[NormalizeTexture(tex)] = true end
             end
             for i = 1, 16 do
-                local tex = UnitDebuff(unit, i)
+                local tex,_,_,effect = libdebuff:Slot(unit,i)
                 if tex then texSnap[NormalizeTexture(tex)] = true end
             end
             textureSnapshots[unit] = texSnap
@@ -1039,28 +949,18 @@ DFUI:NewMod("Auras", 2, function()
                     end
                 end
             end
-            -- Scan debuffs
+            -- Scan the same rows as the plate and target frame.
             for i = 1, 16 do
-                local tex = UnitDebuff(unit, i)
+                local tex,_,_,effect,record=libdebuff:Slot(unit,i)
                 if not tex then break end
                 local normTex = NormalizeTexture(tex)
                 newTexSnap[normTex] = true
-                if not oldTexSnap[normTex] then
-                    local texKey = "tex:" .. normTex
-                    if not (auraDurations[guid] and auraDurations[guid][texKey]) then
-                        local tipScanner = DFUI_Libs and DFUI_Libs.libtipscan and DFUI_Libs.libtipscan:GetScanner("aura_snap")
-                        if tipScanner then
-                            tipScanner:SetUnitDebuff(unit, i)
-                            local name = tipScanner:GetLine(1)
-                            if name and name ~= "" then
-                                local dur = LookupDuration(name)
-                                if dur and dur > 0 then
-                                    if not auraDurations[guid] then auraDurations[guid] = {} end
-                                    local d = { start = GetTime(), duration = dur }
-                                    auraDurations[guid][texKey] = d
-                                end
-                            end
-                        end
+                local texKey = "tex:" .. normTex
+                if not oldTexSnap[normTex] and not (auraDurations[guid] and auraDurations[guid][texKey]) then
+                    local dur = record and record.duration or LookupDuration(effect)
+                    if dur and dur>0 then
+                        auraDurations[guid]=auraDurations[guid] or {}
+                        auraDurations[guid][texKey]={start=record and record.start or GetTime(),duration=dur}
                     end
                 end
             end
@@ -1201,10 +1101,11 @@ DFUI:NewMod("Auras", 2, function()
     -------------------------------------------------------------------
 
     -- create a high-level container for aura buttons so they render above pet/party frames
+    -- 头像光环放在 LOW，避免法术书等 MEDIUM 窗口层级变化时被图标遮挡。
     local function CreateAuraContainer(parent, name)
         local container = CreateFrame("Frame", name, parent)
         container:SetAllPoints(parent)
-        container:SetFrameStrata("MEDIUM")
+        container:SetFrameStrata("LOW")
         container:SetFrameLevel(10)
         return container
     end
@@ -1214,7 +1115,7 @@ DFUI:NewMod("Auras", 2, function()
         local anchor = CreateFrame("Frame", name, UIParent)
         anchor:SetWidth(16)
         anchor:SetHeight(16)
-        anchor:SetFrameStrata("MEDIUM")
+        anchor:SetFrameStrata("LOW")
         anchor:SetFrameLevel(10)
         anchor:SetPoint(anchorPoint, parent, relPoint, xOffset, yOffset)
         return anchor
@@ -1275,7 +1176,7 @@ DFUI:NewMod("Auras", 2, function()
         btn.cooldown.noCooldownCount = true
         btn.cooldown:Hide()
         btn.timer = btn:CreateFontString(nil, "OVERLAY")
-        btn.timer:SetFont("Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
+        DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, 8)
         btn.timer:SetTextColor(1, 1, 1)
         btn.timer:SetPoint("BOTTOM", btn, "BOTTOM", 0, -2)
         btn.timer:SetJustifyH("CENTER")
@@ -1384,7 +1285,7 @@ DFUI:NewMod("Auras", 2, function()
                 data.buffs[i].icon:SetTexture(texture)
                 data.buffs[i]:SetWidth(iconSize)
                 data.buffs[i]:SetHeight(iconSize)
-                data.buffs[i].timer:SetFont("Fonts\\FRIZQT__.TTF", timerFontSize, "OUTLINE")
+                DFUI.Typography.CombatFont(data.buffs[i].timer, DFUI.Typography.face, timerFontSize)
                 ApplyTimerColor(data.buffs[i].timer, timerStyle)
 
                 -- Buff timer resolution cascade
@@ -1523,7 +1424,7 @@ DFUI:NewMod("Auras", 2, function()
         end
 
         for i = 1, 16 do
-            local texture, stacks, debuffType = UnitDebuff(data.unit, i)
+            local texture, stacks, debuffType, debuffName, observed = libdebuff:Slot(data.unit,i)
             if texture then
                 -- 检测 debuff 变化，清除残留计时器
                 local oldTex = data.debuffs[i].icon:GetTexture()
@@ -1545,7 +1446,7 @@ DFUI:NewMod("Auras", 2, function()
                 else
                     data.debuffs[i].count:Hide()
                 end
-                data.debuffs[i].timer:SetFont("Fonts\\FRIZQT__.TTF", timerFontSize, "OUTLINE")
+                DFUI.Typography.CombatFont(data.debuffs[i].timer, DFUI.Typography.face, timerFontSize)
                 ApplyTimerColor(data.debuffs[i].timer, timerStyle)
                 -- debuff timer: try auraDurations first (GUID-based), fall back to libdebuff
                 if showTimer then
@@ -1581,6 +1482,16 @@ DFUI:NewMod("Auras", 2, function()
                         end
                     end
 
+                    if not timeleft and guid and observed and observed.start then
+                        duration=observed.duration
+                        timeleft=observed.start+duration-GetTime()
+                    end
+
+                    -- Ordinary clients can only estimate a newly observed effect.
+                    if not timeleft and not guid and data.unit=="target" and libdebuff then
+                        local dur,tl=libdebuff:TargetTimer(texture)
+                        if tl then duration,timeleft=dur,tl end
+                    end
                     -- 3) libdebuff name-based tracking (player/pet only)
                     if not timeleft and libdebuff and (data.unit == "player" or data.unit == "pet") then
                         local _, _, _, _, _, dur, tl = libdebuff:UnitDebuff(data.unit, i)
@@ -1590,20 +1501,9 @@ DFUI:NewMod("Auras", 2, function()
                         end
                     end
 
-                    -- 4) Pet fallback: tooltip scan + LookupDuration
-                    if not timeleft and data.unit == "pet" and not data.debuffs[i].timerStart then
-                        local scanner = DFUI_Libs and DFUI_Libs.libtipscan and DFUI_Libs.libtipscan:GetScanner("aura_timer")
-                        if scanner then
-                            scanner:SetUnitDebuff(data.unit, i)
-                            local dname = scanner:GetLine(1)
-                            if dname and dname ~= "" then
-                                local dur = LookupDuration(dname)
-                                if dur and dur > 0 then
-                                    timeleft = dur
-                                    duration = dur
-                                end
-                            end
-                        end
+                    if not timeleft and data.unit=="pet" and not data.debuffs[i].timerStart then
+                        local dur=LookupDuration(debuffName)
+                        if dur and dur>0 then duration,timeleft=dur,dur end
                     end
 
                     if duration and timeleft and timeleft > 0 then
@@ -1726,7 +1626,7 @@ DFUI:NewMod("Auras", 2, function()
         local tSize = GetTimerFontSize("target")
 
         if showBuffs then
-            UpdateBuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, 0, growRight, showBuffTimer, sz, sp, pr, tStyle, tSize)
+            UpdateBuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, -(DFUI.targetCastSpace or 0), growRight, showBuffTimer, sz, sp, pr, tStyle, tSize)
         else
             for i = 1, 16 do unitData.target.buffs[i]:Hide() end
         end
@@ -1734,13 +1634,15 @@ DFUI:NewMod("Auras", 2, function()
         local buffRows = showBuffs and CountVisibleBuffRows(unitData.target, pr) or 0
 
         if showDebuffs then
-            UpdateDebuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, -buffRows * step, growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
+            UpdateDebuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, -(DFUI.targetCastSpace or 0) - buffRows * step, growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
         else
             for i = 1, 16 do unitData.target.debuffs[i]:Hide() end
         end
 
         HideBlizzardTargetAuras()
     end
+
+    DFUI.RefreshTargetAuras = UpdateTargetAuras
 
     local function UpdatePetAuras()
         local showBuffs = DFUI:GetTempDB("Auras", "petBuffs")
@@ -1775,8 +1677,7 @@ DFUI:NewMod("Auras", 2, function()
     end
 
     local function UpdatePartyAuras()
-        -- 团队中不显示小队光环（由团队框架接管）
-        if GetNumRaidMembers() > 0 then
+        if DFUI.raidHidesParty then
             for idx = 1, 4 do
                 for i = 1, 16 do
                     if partyData[idx].buffs[i] then partyData[idx].buffs[i]:Hide() end
@@ -1826,6 +1727,7 @@ DFUI:NewMod("Auras", 2, function()
         HideBlizzardPartyAuras()
     end
 
+    DFUI.RefreshPartyAuras=UpdatePartyAuras
     local function UpdateAllAuras()
         UpdatePlayerAuras()
         UpdateTargetAuras()
@@ -2016,6 +1918,13 @@ DFUI:NewMod("Auras", 2, function()
             UpdatePlayerAuras()
         elseif event == "PLAYER_TARGET_CHANGED" then
             local _, g = UnitExists("target")
+            for i=1,16 do
+                local btn=unitData.target.debuffs[i]
+                if btn then
+                    btn.timerStart,btn.timerDuration=nil,nil
+                    if btn.timer then btn.timer:Hide() end
+                end
+            end
             if g then SeedSnapshot(g, "target") end
             UpdateTargetAuras()
         elseif event == "PLAYER_ENTERING_WORLD" then
@@ -2063,7 +1972,7 @@ DFUI:NewMod("Auras", 2, function()
     buffBar.weaponFrame = nil
     buffBar.active = false
 
-    -- DEBUFF_COLORS_BB removed (merged into DEBUFF_COLORS)
+    local BB_WARNING_TIME = 90 -- 与无限的 BUFF_DURATION_WARNING_TIME 一致（秒）
 
     local function BB_GetSetting(key)
         return DFUI:GetTempDB("Auras", key)
@@ -2101,7 +2010,7 @@ DFUI:NewMod("Auras", 2, function()
         btn.count:SetTextColor(1, 1, 1, 1)
 
         btn.duration = btn:CreateFontString(nil, "OVERLAY")
-        btn.duration:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+        DFUI.Typography.CombatFont(btn.duration, DFUI.Typography.face, 10)
         btn.duration:SetTextColor(1, 1, 1, 1)
 
         return btn
@@ -2114,26 +2023,6 @@ DFUI:NewMod("Auras", 2, function()
             btn.duration:SetPoint("CENTER", btn, "CENTER", 0, 0)
         else
             btn.duration:SetPoint("TOP", btn, "BOTTOM", 0, 0)
-        end
-    end
-
-    local function BB_UpdateIcon(btn)
-        local frame = btn:GetParent()
-        local sortedIndex = frame.sortedIndices and frame.sortedIndices[btn:GetID()] or btn:GetID()
-        local buffIndex = GetPlayerBuff(sortedIndex, btn.buffFilter)
-        btn.buffIndex = buffIndex
-        if buffIndex >= 0 then
-            local texture = GetPlayerBuffTexture(buffIndex)
-            -- 图标变化时更新永久 buff 缓存
-            local oldTex = btn.icon:GetTexture()
-            if oldTex ~= texture then
-                btn.isPermanent = IsPermanentPlayerBuff(buffIndex)
-            end
-            btn.icon:SetTexture(texture)
-            btn:Show()
-        else
-            btn.isPermanent = nil
-            btn:Hide()
         end
     end
 
@@ -2164,7 +2053,7 @@ DFUI:NewMod("Auras", 2, function()
         end
     end
 
-    local function BB_UpdateDuration(btn)
+    local function BB_UpdateDuration(btn, timeLeft)
         if btn.buffIndex and btn.buffIndex >= 0 then
             if btn.isPermanent then
                 btn.duration:Hide()
@@ -2172,11 +2061,10 @@ DFUI:NewMod("Auras", 2, function()
                 btn.cdTotalDur = nil
                 return
             end
-            local timeLeft = GetPlayerBuffTimeLeft(btn.buffIndex)
             if timeLeft and timeLeft > 0 and timeLeft < PERMANENT_THRESHOLD then
                 local style = BB_GetSetting("buffBarTimerStyle") or "White + Red"
                 local fontSize = BB_GetSetting("buffBarTimerFontSize") or 10
-                btn.duration:SetFont("Fonts\\FRIZQT__.TTF", fontSize, "OUTLINE")
+                DFUI.Typography.CombatFont(btn.duration, DFUI.Typography.face, fontSize)
                 ApplyTimerColor(btn.duration, style)
                 btn.duration:SetText(FormatTime(timeLeft, style))
                 btn.duration:Show()
@@ -2211,11 +2099,28 @@ DFUI:NewMod("Auras", 2, function()
         end
     end
 
-    local function BB_UpdateButton(btn)
-        BB_UpdateIcon(btn)
+    local function BB_UpdateButton(btn, aura)
+        if not aura then
+            if btn.buffIndex and GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
+            btn.buffIndex, btn.cdTotalDur = nil, nil
+            btn:Hide()
+            return
+        end
+        local changed = btn.buffIndex ~= aura.index or btn.texture ~= aura.texture
+        btn.buffIndex, btn.texture, btn.isPermanent = aura.index, aura.texture, aura.permanent
+        btn.icon:SetTexture(aura.texture)
+        btn:Show()
+        if changed then
+            btn.cdTotalDur = nil
+            if GameTooltip:IsOwned(btn) then
+                GameTooltip:SetPlayerBuff(btn.buffIndex)
+                GameTooltip:Show()
+                ApplyTooltipTalentFix()
+            end
+        end
         BB_UpdateBorder(btn)
         BB_UpdateCount(btn)
-        BB_UpdateDuration(btn)
+        BB_UpdateDuration(btn, aura.timeLeft)
         BB_UpdateTimerPosition(btn)
     end
 
@@ -2249,7 +2154,7 @@ DFUI:NewMod("Auras", 2, function()
         if timeLeft > 0 then
             local style = BB_GetSetting("buffBarTimerStyle") or "White + Red"
             local fontSize = BB_GetSetting("buffBarTimerFontSize") or 10
-            btn.duration:SetFont("Fonts\\FRIZQT__.TTF", fontSize, "OUTLINE")
+            DFUI.Typography.CombatFont(btn.duration, DFUI.Typography.face, fontSize)
             ApplyTimerColor(btn.duration, style)
             btn.duration:SetText(FormatTime(timeLeft, style))
             btn.duration:Show()
@@ -2259,32 +2164,42 @@ DFUI:NewMod("Auras", 2, function()
         BB_UpdateTimerPosition(btn)
     end
 
-    local function BB_SortButtons(frame)
-        local sortOrder = BB_GetSetting("buffBarSortOrder") or "Default"
-        if sortOrder == "Default" then
-            frame.sortedIndices = nil
-            return
-        end
-        local buffData = {}
-        local idx = 0
-        while true do
-            local buffIndex = GetPlayerBuff(idx, frame.buffFilter)
-            if buffIndex < 0 then break end
-            local timeLeft = GetPlayerBuffTimeLeft(buffIndex) or 0
-            table.insert(buffData, {index = idx, timeLeft = timeLeft})
-            idx = idx + 1
-        end
-        table.sort(buffData, function(a, b)
-            if sortOrder == "Duration ascending" then
-                return a.timeLeft < b.timeLeft
-            else
-                return a.timeLeft > b.timeLeft
+    local function BB_CollectAuras(frame)
+        -- 按原始槽位缓存永久状态，显示列表只存引用。过滤后仍用真实索引查看和取消增益。
+        local visible, count, hideable = frame.visibleAuras, 0, 0
+        for slot = 0, 31 do
+            local index, untilCancelled = GetPlayerBuff(slot, frame.buffFilter)
+            if not index or index < 0 then break end
+            local aura = frame.cache[slot]
+            if not aura then
+                aura = {slot = slot}
+                frame.cache[slot] = aura
             end
-        end)
-        frame.sortedIndices = {}
-        for i = 1, table.getn(buffData) do
-            frame.sortedIndices[i - 1] = buffData[i].index
+            local texture = GetPlayerBuffTexture(index)
+            if aura.index ~= index or aura.texture ~= texture then
+                aura.index, aura.texture = index, texture
+                aura.knownPermanent = IsPermanentPlayerBuff(index)
+            end
+            aura.permanent = untilCancelled == 1 or aura.knownPermanent
+            aura.timeLeft = GetPlayerBuffTimeLeft(index) or 0
+            local long = frame.buffFilter == "HELPFUL" and
+                (aura.permanent or aura.timeLeft <= 0 or aura.timeLeft > BB_WARNING_TIME)
+            if long then hideable = hideable + 1 end
+            if not (long and frame.collapsed) then
+                count = count + 1
+                visible[count] = aura
+            end
         end
+        for i = table.getn(visible), count + 1, -1 do visible[i] = nil end
+        local order = BB_GetSetting("buffBarSortOrder") or "Default"
+        if order ~= "Default" then
+            table.sort(visible, function(a, b)
+                if a.timeLeft == b.timeLeft then return a.slot < b.slot end
+                if order == "Duration ascending" then return a.timeLeft < b.timeLeft end
+                return a.timeLeft > b.timeLeft
+            end)
+        end
+        return count, hideable
     end
 
     local function BB_UpdateLayout(frame, buttons, perRow)
@@ -2311,17 +2226,19 @@ DFUI:NewMod("Auras", 2, function()
         end
 
         frame:SetWidth(cols * size + (cols - 1) * gap)
+        -- 按本次需要的槽位计算高度，已回收的额外按钮不占行。
+        if frame.layoutSlots then rows = math.ceil(frame.layoutSlots / cols) end
         frame:SetHeight(rows * size + (rows - 1) * gap)
+        if frame.toggle then
+            frame.toggle:ClearAllPoints()
+            frame.toggle:SetPoint("LEFT", frame, "TOPRIGHT", 0, -size / 2)
+            frame.toggle:SetHeight(size)
+        end
     end
 
-    local function BB_CreateBuffFrame(name, count, buffFilter, perRow)
-        local frame = CreateFrame("Frame", name, UIParent)
-        frame.buttons = {}
-        frame.buffFilter = buffFilter
-        frame:SetFrameStrata("LOW")
-
-        for i = 1, count do
-            local btn = BB_CreateButton(frame, name .. i, i - 1, buffFilter)
+    local function BB_EnsureButtons(frame, count)
+        for i = table.getn(frame.buttons) + 1, count do
+            local btn = BB_CreateButton(frame, frame:GetName() .. i, i - 1, frame.buffFilter)
             btn:RegisterForClicks("RightButtonUp")
             btn:SetScript("OnClick", function()
                 if this.buffIndex and this.buffIndex >= 0 then
@@ -2339,22 +2256,70 @@ DFUI:NewMod("Auras", 2, function()
             btn:SetScript("OnLeave", function()
                 GameTooltip:Hide()
             end)
-            BB_UpdateButton(btn)
             frame.buttons[i] = btn
         end
+    end
+
+    local function BB_UpdateBuffFrame(frame, perRow)
+        local count, hideable = BB_CollectAuras(frame)
+        local slots = math.max(frame.baseSlots, count)
+        if perRow or slots ~= frame.layoutSlots then
+            BB_EnsureButtons(frame, slots)
+            frame.layoutSlots = slots
+            BB_UpdateLayout(frame, frame.buttons, perRow or BB_GetSetting("buffBarPerRow") or 8)
+        end
+        for i, btn in ipairs(frame.buttons) do BB_UpdateButton(btn, frame.visibleAuras[i]) end
+        if frame.toggle then
+            if hideable > 0 or frame.collapsed then frame.toggle:Show() else frame.toggle:Hide() end
+        end
+    end
+
+    local function BB_CreateToggle(frame)
+        local toggle = CreateFrame("Button", "DFUI_BuffBar_Toggle", frame)
+        frame.toggle = toggle
+        toggle:SetWidth(16)
+        toggle:RegisterForClicks("LeftButtonUp")
+        local arrow = toggle:CreateTexture(nil, "ARTWORK")
+        arrow:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\minimap\\dfui_collector_toggle.tga")
+        arrow:SetWidth(16)
+        arrow:SetHeight(20)
+        arrow:SetPoint("CENTER", toggle, "CENTER", 0, 0)
+        local function updateArrow()
+            if frame.collapsed then arrow:SetTexCoord(0, 1, 0, 1)
+            else arrow:SetTexCoord(1, 0, 0, 1) end
+        end
+        local function tooltip()
+            GameTooltip:SetOwner(toggle, "ANCHOR_BOTTOMLEFT")
+            GameTooltip:SetText(frame.collapsed and "展开全部增益" or "收起长期增益")
+            GameTooltip:AddLine("收起后保留剩余 " .. BB_WARNING_TIME .. " 秒以内的增益和所有减益。", 1, 1, 1)
+            GameTooltip:Show()
+        end
+        toggle:SetScript("OnEnter", function() arrow:SetBlendMode("ADD") tooltip() end)
+        toggle:SetScript("OnLeave", function() arrow:SetBlendMode("BLEND") GameTooltip:Hide() end)
+        toggle:SetScript("OnClick", function()
+            frame.collapsed = not frame.collapsed
+            updateArrow()
+            BB_UpdateBuffFrame(frame)
+            if GameTooltip:IsOwned(toggle) then tooltip() end
+        end)
+        updateArrow()
+    end
+
+    local function BB_CreateBuffFrame(name, count, buffFilter, perRow)
+        local frame = CreateFrame("Frame", name, UIParent)
+        frame.buttons, frame.cache, frame.visibleAuras = {}, {}, {}
+        frame.buffFilter, frame.baseSlots = buffFilter, count
+        frame:SetFrameStrata("LOW")
+        if buffFilter == "HELPFUL" then BB_CreateToggle(frame) end
 
         frame.tick = 0
         frame:SetScript("OnUpdate", function()
             if not frame:IsShown() then return end
             if frame.tick > GetTime() then return else frame.tick = GetTime() + 0.1 end
-            BB_SortButtons(frame)
-            for _, btn in pairs(frame.buttons) do
-                BB_UpdateButton(btn)
-            end
+            BB_UpdateBuffFrame(frame)
         end)
 
-        BB_SortButtons(frame)
-        BB_UpdateLayout(frame, frame.buttons, perRow)
+        BB_UpdateBuffFrame(frame, perRow)
 
         return frame
     end
@@ -2474,12 +2439,10 @@ DFUI:NewMod("Auras", 2, function()
         local perRow = BB_GetSetting("buffBarPerRow") or 8
 
         if buffBar.buffFrame then
-            BB_UpdateLayout(buffBar.buffFrame, buffBar.buffFrame.buttons, perRow)
-            for _, btn in pairs(buffBar.buffFrame.buttons) do BB_UpdateButton(btn) end
+            BB_UpdateBuffFrame(buffBar.buffFrame, perRow)
         end
         if buffBar.debuffFrame then
-            BB_UpdateLayout(buffBar.debuffFrame, buffBar.debuffFrame.buttons, perRow)
-            for _, btn in pairs(buffBar.debuffFrame.buttons) do BB_UpdateButton(btn) end
+            BB_UpdateBuffFrame(buffBar.debuffFrame, perRow)
         end
         if buffBar.weaponFrame then
             BB_UpdateLayout(buffBar.weaponFrame, buffBar.weaponFrame.buttons, 2)

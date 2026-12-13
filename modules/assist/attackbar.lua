@@ -26,11 +26,10 @@ DFUI.Assist.AttackBarState = {
 }
 
 local BAR_WIDTH          = 200
-local BAR_HEIGHT_SINGLE  = 18
-local BAR_HEIGHT_DUAL    = 10
-local BAR_GAP_DUAL       = 1
-local FONT_SIZE_SINGLE   = 11
-local FONT_SIZE_DUAL     = 8
+local BAR_HEIGHT_SINGLE  = 16
+local BAR_HEIGHT_DUAL    = 14
+local BAR_GAP_DUAL       = 2
+local CAST_MEDIA         = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\"
 local SHOT_DEDUP_WINDOW  = 0.4
 local lastCastEndTime    = 0
 
@@ -90,11 +89,33 @@ end
 -- for potions/food etc. We use this to filter non-shot lock changes.
 local isConsumableItem = false
 
-local function SetBarFontSize(fontString, size)
-    local fontPath, _, fontFlags = fontString:GetFont()
-    if fontPath then
-        fontString:SetFont(fontPath, size, fontFlags)
-    end
+-- 与玩家施法条保持相同的图层顺序。亮点直接锚到填充末端，随宽度移动。
+local function CreateBarRow(row, r, g, b)
+    row:SetWidth(BAR_WIDTH)
+    row.bg = row:CreateTexture(nil, "BACKGROUND")
+    row.bg:SetAllPoints(row)
+    row.bg:SetTexture(CAST_MEDIA .. "CastingBarBackground.blp")
+
+    local bar = row:CreateTexture(nil, "BORDER")
+    bar:SetPoint("LEFT", row, "LEFT", 0, 0)
+    bar:SetWidth(0.1)
+    bar:SetTexture(CAST_MEDIA .. "CastingBarStandard3.tga")
+    bar:SetVertexColor(r, g, b)
+
+    row.border = row:CreateTexture(nil, "ARTWORK")
+    row.border:SetAllPoints(row)
+    row.border:SetTexture(CAST_MEDIA .. "CastingBarFrame.blp")
+
+    bar.spark = row:CreateTexture(nil, "OVERLAY")
+    bar.spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
+    bar.spark:SetBlendMode("ADD")
+    bar.spark:SetPoint("CENTER", bar, "RIGHT", 0, 0)
+    bar.spark:Hide()
+
+    local txt = row:CreateFontString(nil, "OVERLAY")
+    txt:SetPoint("CENTER", row, "CENTER", 0, 0)
+    txt:SetTextColor(1, 1, 1)
+    return bar, txt
 end
 
 -- 仅在文本变化时 SetText：避免 OnUpdate 每帧重布局 FontString（仿 cast.lua 的 _lastTimeStr 缓存）。
@@ -115,6 +136,19 @@ local function SetBarFill(tex, progress)
     if w < 0.1 then w = 0.1 end   -- SetWidth(0) 在 1.12 行为异常，保留极小值
     tex:SetWidth(w)
     tex:SetTexCoord(0, progress, 0, 1)
+    if progress > 0 and progress < 1 then tex.spark:Show() else tex.spark:Hide() end
+end
+
+local function StyleRow(row, bar, txt, h, multi, cast)
+    row:SetHeight(h)
+    bar:SetHeight(h)
+    bar.spark:SetWidth(multi and 20 or 25)
+    bar.spark:SetHeight(h + (multi and 8 or 15))
+    local color, light = cast.castColor, 1 - cast.castDarkMode
+    row.bg:SetVertexColor(color[1]*light, color[2]*light, color[3]*light)
+    row.border:SetVertexColor(color[1]*light, color[2]*light, color[3]*light)
+    local size = multi and DFUI.Typography.secondary or DFUI.Typography.number
+    DFUI.Typography.CombatFont(txt, DFUI.env.GetFontPath(cast.castFont), size)
 end
 
 local function ApplyBarLayout(f)
@@ -136,32 +170,26 @@ local function ApplyBarLayout(f)
 
     local isMulti = barCount > 1
     local h  = isMulti and BAR_HEIGHT_DUAL or BAR_HEIGHT_SINGLE
-    local fs = isMulti and FONT_SIZE_DUAL  or FONT_SIZE_SINGLE
-
+    local cast = DFUI.tempDB.Cast
     f:SetHeight(h)
-    if f.bar then f.bar:SetHeight(h) end
-    SetBarFontSize(f.txt, fs)
+    StyleRow(f.mhFrame, f.bar, f.txt, h, isMulti, cast)
+    StyleRow(f.ohFrame, f.ohBar, f.ohTxt, h, isMulti, cast)
+    StyleRow(f.rangedFrame, f.rangedBar, f.rangedTxt, h, isMulti, cast)
 
-    if f.ohFrame then
-        f.ohFrame:SetHeight(h)
-        if f.ohBar then f.ohBar:SetHeight(h) end
-        f.ohFrame:ClearAllPoints()
-        f.ohFrame:SetPoint("TOP", f, "BOTTOM", 0, -BAR_GAP_DUAL)
-        SetBarFontSize(f.ohTxt, fs)
+    local meleeBottom = state.isDualWield and f.ohFrame or f
+    f.rangedFrame:ClearAllPoints()
+    if state.isAttacking then
+        f.rangedFrame:SetPoint("TOP", meleeBottom, "BOTTOM", 0, -BAR_GAP_DUAL)
+    else
+        f.rangedFrame:SetPoint("TOP", f, "TOP", 0, 0)
     end
 
-    if f.rangedFrame then
-        f.rangedFrame:SetHeight(h)
-        if f.rangedBar then f.rangedBar:SetHeight(h) end
-        SetBarFontSize(f.rangedTxt, fs)
-        f.rangedFrame:ClearAllPoints()
-        if not state.isAttacking then
-            f.rangedFrame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-        elseif state.isDualWield then
-            f.rangedFrame:SetPoint("TOP", f.ohFrame, "BOTTOM", 0, -BAR_GAP_DUAL)
-        else
-            f.rangedFrame:SetPoint("TOP", f, "BOTTOM", 0, -BAR_GAP_DUAL)
-        end
+    if not state.isDualWield then f.ohFrame:Hide() end
+    if barCount == 0 then
+        -- 布局模式直接显示外框，不能留下上次战斗的倒计时。
+        f.mhFrame:Show()
+        SetBarFill(f.bar, 0.6)
+        SetTextIfChanged(f.txt, "攻击")
     end
 end
 
@@ -353,8 +381,6 @@ local function HandleRangedSwing(f)
     state.rangedStart   = now
     state.rangedLandsAt = now + speed
 
-    f.rangedBar:SetVertexColor(0.3, 0.7, 0.4)
-
     ApplyBarLayout(f)
     f.rangedFrame:Show()
     f:Show()
@@ -452,57 +478,18 @@ function DFUI.Assist.CreateAttackBar()
     -- 位置/拖动交给 DFUI 统一布局系统（frames.lua 的 MakeFrameMovable + DFUI_FRAMEPOS）：
     -- 主框 DFUIAssistAttackBar 已注册进 framesToMakeMovable，按住 Ctrl+Shift+Alt 进布局模式拖动。
 
-    -- Background
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(f)
-    bg:SetTexture("Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\castbar\\CastingBarBackground.blp")
+    -- 外框同时承载副手和远程，主手的所有图层独立显隐。
+    f.mhFrame = CreateFrame("Frame", nil, f)
+    f.mhFrame:SetPoint("TOP", f, "TOP", 0, 0)
+    f.bar, f.txt = CreateBarRow(f.mhFrame, 1, 0.82, 0)
 
-    -- Main Hand fill texture（普通 Texture，左对齐，宽度/texcoord 由 SetBarFill 推进）
-    local bar = f:CreateTexture(nil, "ARTWORK")
-    bar:SetPoint("LEFT", f, "LEFT", 0, 0)
-    bar:SetHeight(BAR_HEIGHT_SINGLE)
-    bar:SetWidth(0.1)
-    bar:SetTexture("Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\castbar\\CastingBarStandard3.tga")
-    bar:SetVertexColor(0.85, 0.55, 0.2)
-
-    -- 文字 parent 外层 frame（非 bar）：bar 宽度随进度变，文字须固定居中
-    local txt = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    txt:SetPoint("CENTER", f, "CENTER", 0, 0)
-    txt:SetTextColor(1, 1, 1)
-    txt:SetText("攻击")
-
-    f.mhBg = bg
-    f.bar  = bar
-    f.txt  = txt
-
-    -- Off-Hand frame
     local ohFrame = getglobal("DFUIAssistAttackBarOH")
                     or CreateFrame("Frame", "DFUIAssistAttackBarOH", f)
-    ohFrame:SetWidth(BAR_WIDTH)
-    ohFrame:SetHeight(BAR_HEIGHT_DUAL)
     ohFrame:SetPoint("TOP", f, "BOTTOM", 0, -BAR_GAP_DUAL)
-    ohFrame:EnableMouse(true)   -- 仅为 tooltip；拖动随主框（统一布局系统）
-
-    local ohBg = ohFrame:CreateTexture(nil, "BACKGROUND")
-    ohBg:SetAllPoints(ohFrame)
-    ohBg:SetTexture("Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\castbar\\CastingBarBackground.blp")
-
-    local ohBar = ohFrame:CreateTexture(nil, "ARTWORK")
-    ohBar:SetPoint("LEFT", ohFrame, "LEFT", 0, 0)
-    ohBar:SetHeight(BAR_HEIGHT_DUAL)
-    ohBar:SetWidth(0.1)
-    ohBar:SetTexture("Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\castbar\\CastingBarStandard3.tga")
-    ohBar:SetVertexColor(0.3, 0.55, 0.8)
-
-    local ohTxt = ohFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    ohTxt:SetPoint("CENTER", ohFrame, "CENTER", 0, 0)
-    ohTxt:SetTextColor(1, 1, 1)
-    ohTxt:SetText("副手")
-
+    ohFrame:EnableMouse(true)
     ohFrame:Hide()
     f.ohFrame = ohFrame
-    f.ohBar   = ohBar
-    f.ohTxt   = ohTxt
+    f.ohBar, f.ohTxt = CreateBarRow(ohFrame, 0.3, 0.55, 0.8)
 
     ohFrame:SetScript("OnEnter", function()
         GameTooltip:SetOwner(f, "ANCHOR_TOPLEFT")
@@ -518,31 +505,11 @@ function DFUI.Assist.CreateAttackBar()
     ----------------------------------------------------------------
     local rangedFrame = getglobal("DFUIAssistAttackBarRanged")
                         or CreateFrame("Frame", "DFUIAssistAttackBarRanged", f)
-    rangedFrame:SetWidth(BAR_WIDTH)
-    rangedFrame:SetHeight(BAR_HEIGHT_SINGLE)
-    rangedFrame:SetPoint("TOP", f, "BOTTOM", 0, -BAR_GAP_DUAL)
-    rangedFrame:EnableMouse(true)   -- 仅为 tooltip；拖动随主框（统一布局系统）
-
-    local rangedBg = rangedFrame:CreateTexture(nil, "BACKGROUND")
-    rangedBg:SetAllPoints(rangedFrame)
-    rangedBg:SetTexture("Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\castbar\\CastingBarBackground.blp")
-
-    local rangedBar = rangedFrame:CreateTexture(nil, "ARTWORK")
-    rangedBar:SetPoint("LEFT", rangedFrame, "LEFT", 0, 0)
-    rangedBar:SetHeight(BAR_HEIGHT_SINGLE)
-    rangedBar:SetWidth(0.1)
-    rangedBar:SetTexture("Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\castbar\\CastingBarStandard3.tga")
-    rangedBar:SetVertexColor(0.3, 0.7, 0.4)
-
-    local rangedTxt = rangedFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    rangedTxt:SetPoint("CENTER", rangedFrame, "CENTER", 0, 0)
-    rangedTxt:SetTextColor(1, 1, 1)
-    rangedTxt:SetText("射击")
-
+    rangedFrame:EnableMouse(true)
     rangedFrame:Hide()
     f.rangedFrame = rangedFrame
-    f.rangedBar   = rangedBar
-    f.rangedTxt   = rangedTxt
+    f.rangedBar, f.rangedTxt = CreateBarRow(rangedFrame, 0.3, 0.7, 0.4)
+    ApplyBarLayout(f)
 
     rangedFrame:SetScript("OnEnter", function()
         GameTooltip:SetOwner(f, "ANCHOR_TOPLEFT")
@@ -765,18 +732,10 @@ function DFUI.Assist.CreateAttackBar()
                 if state.isDualWield then
                     SetTextIfChanged(f.txt, "主手 就绪")
                 else
-                    SetTextIfChanged(f.txt, "Ready")
+                    SetTextIfChanged(f.txt, "就绪")
                 end
                 mhActive = true
             end
-        end
-
-        if mhActive then
-            f.bar:Show()
-            if f.mhBg then f.mhBg:Show() end
-        else
-            f.bar:Hide()
-            if f.mhBg then f.mhBg:Hide() end
         end
 
         -- Off-hand  (同上，去掉每帧冗余 SetMinMaxValues)
@@ -827,6 +786,7 @@ function DFUI.Assist.CreateAttackBar()
         end
 
         if mhActive or ohActive or rangedActive then
+            if mhActive then f.mhFrame:Show() else f.mhFrame:Hide() end
             f:Show()
         else
             state.isAttacking = false

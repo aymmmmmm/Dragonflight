@@ -1,0 +1,513 @@
+-- Run from the addon root with Lua 5.0.3. All profiles and game calls are simulated.
+local log=print
+local function source(file, first, last)
+    local handle=assert(io.open(file,"r"))
+    local text=handle:read("*a")
+    handle:close()
+    local start=assert(string.find(text,first,1,true),first)
+    local stop=assert(string.find(text,last,start+1,true),last)
+    return string.sub(text,start,stop-1)
+end
+-- Reuse the TOC loader and client API stubs, without running unrelated scenarios.
+assert(loadstring(source("tests/native.lua","local log=print","local N=DFUI.Tweaks")))()
+local frames,create={},CreateFrame
+function CreateFrame(kind,name,parent)
+    local f=create(kind,name)
+    f.kind,f.parent=kind,parent
+    table.insert(frames,f)
+    function f:SetID(id) self.id=id end
+    function f:GetID() return self.id end
+    function f:Show() self.hidden=false end
+    function f:Hide()
+        if self.hidden then return end
+        self.hidden=true
+        local hide=self:GetScript("OnHide")
+        if hide then
+            local previous=this
+            this=self
+            hide()
+            this=previous
+        end
+    end
+    function f:IsShown() return not self.hidden end
+    -- IsShown is local to a widget. IsVisible also requires all ancestors.
+    function f:IsVisible()
+        if not self:IsShown() then return false end
+        if self.parent and self.parent.IsVisible then return self.parent:IsVisible() end
+        return true
+    end
+    function f:Enable() self.disabled=false end
+    function f:Disable() self.disabled=true end
+    function f:SetWidth(w) self.width=w end
+    function f:GetWidth() return self.width or 0 end
+    function f:SetHeight(h) self.height=h end
+    function f:GetHeight() return self.height or 0 end
+    function f:GetFrameLevel() return 1 end
+    function f:SetScale(s) self.scale=s end
+    function f:GetScale() return self.scale or 1 end
+    f.GetEffectiveScale=f.GetScale
+    function f:SetText(s) self.content=s end
+    f.Insert=f.SetText
+    function f:GetText() return self.content or "" end
+    function f:SetValue(v) self.value=v end
+    function f:GetValue() return self.value end
+    function f:GetStringWidth() return 70 end
+    function f:SetPoint(a,b,c,x,y) self.x,self.y=x,y end
+    return f
+end
+UIParent=CreateFrame()
+local function run(name)
+    local fn=DFUI.modules[name].func
+    setfenv(fn,DFUI:GetEnv())
+    fn()
+end
+local function call(f,script,value)
+    this,arg1=f,value
+    f:GetScript(script)()
+end
+local function click(label,name)
+    for i=table.getn(frames),1,-1 do
+        local f=frames[i]
+        if f.text and f.text.content==label and f.profName==name then
+            assert(not f.disabled)
+            call(f,"OnClick")
+            return
+        end
+    end
+    error("unknown button "..label)
+end
+
+DFUI:InitTempDB()
+DFUI.gui.Base={scrollChildren={[3]=CreateFrame(),[6]=CreateFrame()}}
+DFUI.gui.Base.scrollChildren[3]:SetWidth(800)
+DFUI.gui.Base.scrollChildren[6]:SetWidth(800)
+local popup,reloads=nil,0
+function StaticPopup_Show(key,body)
+    assert(StaticPopupDialogs[key].hideOnEscape)
+    popup={body=body,accept=StaticPopupDialogs[key].OnAccept}
+end
+function ReloadUI() reloads=reloads+1 end
+do
+    assert(DFUI:CreateProfile("Alt"))
+    DFUI_PROFILES.Alt.Loot.scale=1.4
+    DFUI.tempDB.Loot.scale=1.2
+    DFUI_FRAMEPOS.PlayerFrame={point="CENTER",ox=42,oy=30}
+    DFUI_TweaksMigration.Default.backup={sentinel=1}
+    DFUI:SaveTempDB()
+    run("Gui-prof")
+    -- A dialog attached to UIParent must not outlive the profile tab.
+    click("导入配置")
+    local share=assert(DFUI_ShareDialog)
+    share.editBox:SetText(DFUI:SerializeProfile("Default"))
+    call(share.importBtn,"OnClick")
+    assert(share.preview,"import preview missing")
+    call(DFUI.gui.Base.scrollChildren[3],"OnHide")
+    assert(share.hidden and not share.preview,"stale import dialog after tab switch")
+    click("导出配置")
+    assert(not share.hidden and share.importBtn.hidden)
+    call(share.editBox,"OnEscapePressed")
+    assert(share.hidden,"export Escape did not close")
+    -- The same confirmation can be cancelled, become stale or fail after replacing tables.
+    click("覆盖当前档","Alt")
+    StaticPopupDialogs.DFUI_PROFILE_ACTION.OnCancel()
+    popup.accept()
+    assert(reloads==0 and not DFUI_CUR_PROFILE.__profileBackup)
+    click("覆盖当前档","Alt")
+    DFUI_PROFILES.Alt.Loot.scale=1.3
+    popup.accept()
+    assert(reloads==0 and DFUI.tempDB.Loot.scale==1.2)
+    DFUI_PROFILES.Alt.Loot.scale=1.4
+    click("覆盖当前档","Alt")
+    local save,db,layout,old=DFUI.SaveTempDB,DFUI.tempDB,DFUI_FRAMEPOS,DFUI_PROFILES.Default
+    DFUI.SaveTempDB=function(self) save(self) return false end
+    popup.accept()
+    DFUI.SaveTempDB=save
+    assert(reloads==0 and DFUI.tempDB==db and DFUI_FRAMEPOS==layout)
+    assert(DFUI_PROFILES.Default==old and not DFUI_CUR_PROFILE.__profileBackup)
+    assert(DFUI_TweaksMigration.Default.backup.sentinel==1)
+    click("覆盖当前档","Alt")
+    assert(strfind(popup.body,"Alt") and strfind(popup.body,"Default"))
+    assert(reloads==0 and not DFUI_CUR_PROFILE.__profileBackup)
+    assert(DFUI.tempDB.Loot.scale==1.2 and DFUI_FRAMEPOS.PlayerFrame.ox==42)
+    popup.accept()
+    popup.accept() -- callbacks delivered twice must not commit twice
+    assert(reloads==1 and DFUI.tempDB.Loot.scale==1.4)
+    assert(DFUI_TweaksMigration.Default.backup.sentinel==1)
+    assert(DFUI_CUR_PROFILE.__profileBackup.data._FramePos.PlayerFrame.ox==42)
+    run("Gui-prof")
+    click("撤销上次档案操作")
+    popup.accept()
+    assert(DFUI.tempDB.Loot.scale==1.2 and DFUI_FRAMEPOS.PlayerFrame.ox==42)
+    assert(not DFUI_CUR_PROFILE.__profileBackup)
+    click("删除","Alt")
+    assert(DFUI_PROFILES.Alt and reloads==2)
+    popup.accept()
+    assert(not DFUI_PROFILES.Alt)
+    run("Gui-prof")
+    click("撤销上次档案操作")
+    popup.accept()
+    assert(DFUI_PROFILES.Alt.Loot.scale==1.4)
+    click("重置为默认")
+    assert(DFUI.tempDB.Loot.scale==1.2)
+    popup.accept()
+    assert(DFUI.tempDB.Loot.scale==1 and DFUI_CUR_PROFILE.__profileBackup.data.Loot.scale==1.2)
+    assert(not DFUI:CreateProfile("一二三四五六七八九十甲"))
+    assert(not DFUI:CreateProfile("bad|text"))
+    click("新建档案")
+    local box
+    for _,f in ipairs(frames) do if f.kind=="EditBox" then box=f end end
+    assert(box and not box.clickCatcher and not box:GetScript("OnChar"))
+    box:SetText("治疗2")
+    call(box,"OnEscapePressed")
+    assert(box.hidden and not DFUI_PROFILES["治疗2"])
+    click("新建档案")
+    box:SetText("治疗2")
+    call(box,"OnEnterPressed")
+    assert(DFUI_PROFILES["治疗2"] and DFUI_CUR_PROFILE.player=="治疗2")
+    assert(DFUI_CUR_PROFILE.__profileBackup.name=="Default")
+    local function relog()
+        DFUI:SaveTempDB()
+        DFUI.tempDB,DFUI_FRAMEPOS={},{}
+        DFUI:InitTempDB()
+        run("Gui-prof")
+    end
+    DFUI.tempDB.Loot.autopickup_bop=true
+    DFUI_CUR_PROFILE.__importBackup={name="治疗2",data={marker=1}}
+    relog()
+    assert(DFUI.tempDB.Loot.autopickup_bop and DFUI_CUR_PROFILE.__profileBackup.name=="Default")
+    click("删除","治疗2")
+    popup.accept()
+    relog()
+    assert(DFUI_CUR_PROFILE.player=="Default" and not DFUI_PROFILES["治疗2"])
+    assert(DFUI_CUR_PROFILE.__profileBackup.name=="治疗2" and not DFUI_CUR_PROFILE.__importBackup)
+    click("撤销上次档案操作")
+    popup.accept()
+    relog()
+    assert(DFUI_PROFILES["治疗2"].Loot.autopickup_bop and not DFUI.tempDB.Loot.autopickup_bop)
+    assert(DFUI_CUR_PROFILE.__importBackup.data.marker==1)
+    log("PASS: profile confirmation, backups, restore, delete, reset, Chinese input and Escape")
+end
+
+local shift,ctrl=false,false
+function IsShiftKeyDown() return shift end
+function IsControlKeyDown() return ctrl end
+local dll
+function SetAutoloot(v) dll=v end
+SUPERWOW_VERSION=1
+run("Gui-superwow")
+local sw=DFUI.gui.SuperWoW
+sw:BuildPanel()
+local panel=DFUI.gui.Base.scrollChildren[6]
+local bottom=0
+for _,f in ipairs(frames) do
+    if f.parent==panel and f.kind=="Frame" and f.y then bottom=math.max(bottom,f.height-f.y) end
+end
+assert(bottom>800 and panel.height>=bottom and panel.height<=bottom+40)
+DFUI.tempDB.SuperWoW.shiftloot=true
+sw:ApplyAutoloot()
+assert(dll==1)
+shift=true
+call(sw.lootFrame,"OnUpdate")
+assert(dll==0 and not DFUI:ShouldAutoLoot(false,1))
+do
+    local n,taken,preview,bound,party=9,0,0,0,0
+    ChatFrameEditBox=CreateFrame()
+    LootFrame=CreateFrame()
+    function LootSlot() taken=taken+1 end
+    function ConfirmLootSlot() bound=bound+1 end
+    function GetNumPartyMembers() return party end
+    function GetNumRaidMembers() return 0 end
+    function DressUpItemLink() preview=preview+1 end
+    function GetNumLootItems() return n end
+    local quality=3
+    function GetLootSlotInfo(i) return "texture","test"..i,1,i==2 and quality or 1 end
+    function GetLootSlotLink(i) return "item:"..i end
+    function GetCursorPosition() return 1020,5 end
+    StaticPopup_Hide,IsFishingLoot,LootSlotIsCoin,GetItemInfo=noop,noop,noop,noop
+    ITEM_QUALITY_COLORS={[1]={r=1,g=1,b=1},[3]={r=0,g=.44,b=1}}
+    DFUI.CreatePaperDollFrame=function(name,parent) return CreateFrame("Frame",name,parent) end
+    local closeReceipt
+    DFUI.CreateRedButton=function(p,kind,fn) closeReceipt=fn return CreateFrame("Button",nil,p) end
+    DFUI.tempDB.Loot.scale=1.5
+    DFUI.tempDB.Loot.autoloot=true
+    run("Loot")
+    event="PLAYER_ENTERING_WORLD"
+    call(frames[table.getn(frames)],"OnEvent")
+    local loot=DFUI.lootFrame
+    function loot.title:SetTextColor(...) self.color=arg end
+    local function fire(e,id) event=e call(loot,"OnEvent",id) end
+    fire("LOOT_OPENED",1)
+    assert(loot.title.color[1]==0 and loot.title.color[2]==.44 and loot.title.color[3]==1)
+    assert(taken==0 and loot.height*1.5<=768 and loot.y>=loot.height)
+    assert(DFUILootSlot1:IsShown() and DFUILootSlot9.hidden)
+    call(DFUILootSlot1,"OnClick")
+    assert(taken==0 and ChatFrameEditBox.content=="item:1")
+    shift,ctrl=false,true
+    call(DFUILootSlot1,"OnClick")
+    assert(taken==0 and preview==1)
+    local link=GetLootSlotLink
+    GetLootSlotLink=function() return nil end
+    call(DFUILootSlot1,"OnClick","LeftButton")
+    ctrl=false
+    shift=true
+    call(DFUILootSlot1,"OnClick","LeftButton")
+    shift=false
+    GetLootSlotLink=link
+    IsAltKeyDown=function() return true end
+    DFUI.tempDB.Assist.masterOn=true
+    DFUI.tempDB.Assist.linkItemEnUS=true
+    local en,inserted=DFUI.Assist.InsertEnUS,0
+    DFUI.Assist.InsertEnUS=function(value,keep) assert(value=="item:1" and keep) inserted=inserted+1 end
+    call(DFUILootSlot1,"OnClick","LeftButton")
+    DFUI.Assist.InsertEnUS=en
+    IsAltKeyDown=noop
+    assert(taken==0 and preview==1 and inserted==1)
+    call(DFUILootSlot1,"OnClick")
+    assert(taken==1)
+    call(DFUILootSlot1,"OnMouseWheel",-20)
+    assert(DFUILootSlot9:IsShown() and DFUILootSlot1.hidden)
+    fire("LOOT_SLOT_CLEARED",1)
+    call(loot,"OnMouseWheel",20)
+    assert(DFUILootSlot1.hidden and DFUILootSlot2:IsShown())
+    call(loot,"OnMouseWheel",-20)
+    assert(DFUILootSlot9:IsShown() and DFUILootSlot9:GetID()==9)
+    fire("LOOT_BIND_CONFIRM",2)
+    assert(bound==0)
+    DFUI.tempDB.Loot.autopickup_bop=true
+    fire("LOOT_BIND_CONFIRM",2)
+    party=1
+    fire("LOOT_BIND_CONFIRM",2)
+    assert(bound==1)
+    call(sw.lootFrame,"OnUpdate")
+    assert(dll==1)
+    n=0 fire("LOOT_OPENED")
+    assert(taken==1)
+    assert(loot.hidden and DFUILootSlot9.hidden,"previous loot still visible on empty open")
+    assert(not DFUILootSlot9.present and not DFUI.lootSelectedSlot,"stale loot identity")
+    assert(loot.scrollbar.hidden and not LootFrame.selectedSlot and LootFrame.numLootItems==0)
+    party=0
+    fire("LOOT_BIND_CONFIRM",2)
+    call(DFUILootSlot9,"OnClick")
+    assert(bound==1 and taken==1,"closed loot still actionable")
+    quality=1
+    n=2 fire("LOOT_OPENED")
+    assert(loot.title.color[1]==1 and loot.title.color[2]==.82 and loot.title.color[3]==0)
+    assert(taken==3)
+    -- Auto-loot can stall on a full bag or a bind confirmation. A slot already
+    -- cleared by the server may still be on the receipt but must not be lootable.
+    fire("LOOT_SLOT_CLEARED",1)
+    assert(DFUILootSlot2:IsShown())
+    call(DFUILootSlot1,"OnClick","LeftButton")
+    assert(taken==3,"cleared auto-loot slot accepted another pickup")
+    fire("LOOT_BIND_CONFIRM",1)
+    assert(bound==1)
+    fire("LOOT_CLOSED")
+    assert(loot:GetScript("OnUpdate"))
+    closeReceipt()
+    assert(loot.hidden and not loot:GetScript("OnUpdate"))
+    shift=true
+    n=1
+    fire("LOOT_OPENED")
+    assert(DFUILootSlot1:IsShown() and not DFUILootSlot1.disabled and DFUILootSlot2.hidden)
+    call(DFUILootSlot1,"OnClick","RightButton")
+    assert(taken==3)
+    local dllFunc=SetAutoloot
+    SetAutoloot=nil
+    DFUI.tempDB.Loot.autoloot=false
+    shift=false
+    assert(not DFUI:ShouldAutoLoot(false,0))
+    assert(DFUI:ShouldAutoLoot(false,1))
+    SetAutoloot=dllFunc
+    log("PASS: SuperWoW sizing, Shift policy, loot modifiers, bind opt-in, overflow, cleared slots")
+end
+
+do
+    local original,nativeCast,cast,pickup,mouseover=0,0,0,0,nil
+    MacroFrame_LoadUI=noop
+    SpellBookFrame={bookType="spell"}
+    function SpellBook_GetSpellID() return 4 end
+    function GetSpellName() return "Fire","Rank 1",99 end
+    function SpellButton_OnClick() nativeCast=nativeCast+1 end
+    function SetItemRef(link) original=link end
+    function CombatText_AddMessage(m) return m end
+    function SetMouseoverUnit(u) mouseover=u end
+    UnitFrame_OnEnter,UnitFrame_OnLeave=noop,noop
+    local before={SetItemRef,SpellButton_OnClick,UnitFrame_OnEnter,UnitFrame_OnLeave,CombatText_AddMessage}
+    sw:InstallHooks()
+    for i,fn in ipairs({SetItemRef,SpellButton_OnClick,UnitFrame_OnEnter,UnitFrame_OnLeave,CombatText_AddMessage}) do
+        assert(fn~=before[i])
+    end
+    SetItemRef("spell:99")
+    assert(original=="enchant:99")
+    this=CreateFrame() this.unit="target"
+    UnitFrame_OnEnter() assert(mouseover=="target")
+    UnitFrame_OnLeave() assert(not mouseover)
+    shift=true
+    SpellButton_OnClick()
+    assert(nativeCast==0 and strfind(ChatFrameEditBox.content,"enchant:99"))
+    local resolve=SpellBook_GetSpellID
+    SpellBook_GetSpellID=function() return nil end
+    SpellButton_OnClick()
+    assert(nativeCast==0,"missing book index fell through to native cast")
+    SpellBook_GetSpellID=nil
+    SpellButton_OnClick()
+    assert(nativeCast==0,"missing lookup helper must not invoke a spell")
+    SpellBook_GetSpellID=resolve
+    SpellButton_OnClick(true)
+    assert(nativeCast==1)
+    local env=setmetatable({iconBtn=CreateFrame(),container={spellIndex=4,bookType="spell",LeaveSpell=noop,IsCurrentEntry=function() return true end},
+        CastSpell=function() cast=cast+1 end,PickupSpell=function() pickup=pickup+1 end,
+        ClearNewSpellMark=noop},{__index=_G})
+    local fn=assert(loadstring(source("modules/panels/spellbook.lua",'iconBtn:SetScript("OnClick"','iconBtn:SetScript("OnEnter"')))
+    setfenv(fn,env) fn()
+    ChatFrameEditBox:SetText("")
+    call(env.iconBtn,"OnClick")
+    assert(cast==0 and strfind(ChatFrameEditBox.content,"enchant:99"))
+    local originalName=GetSpellName
+    GetSpellName=function() return "Fire","Rank 1",nil end
+    call(env.iconBtn,"OnClick")
+    assert(cast==0 and ChatFrameEditBox.content=="Fire")
+    GetSpellName=noop
+    call(env.iconBtn,"OnClick")
+    assert(cast==0)
+    GetSpellName=originalName
+    DFUI.tempDB.SuperWoW.spellLink=false
+    call(env.iconBtn,"OnClick")
+    assert(cast==0 and ChatFrameEditBox.content=="Fire")
+    DFUI.tempDB.SuperWoW.spellLink=true
+    MacroFrameText=CreateFrame()
+    call(env.iconBtn,"OnClick")
+    assert(cast==0 and MacroFrameText.content=="Fire(Rank 1)")
+    shift=false
+    call(env.iconBtn,"OnClick")
+    call(env.iconBtn,"OnDragStart")
+    assert(cast==1 and pickup==1)
+    log("PASS: global hooks, custom and native spell links, macro, cast and drag")
+end
+
+do
+    -- Confirm the actual social-panel registration preserves the four native popup actions.
+    local env = {DFUI=DFUI}
+    local originals = {}
+    for _,name in ipairs({"GuildControlPopupFrameCancelButton", "GuildControlPopupAcceptButton",
+                           "GuildInfoSaveButton", "GuildInfoCancelButton"}) do
+        local b=CreateFrame("Button",name,UIParent)
+        b:SetWidth(78) b:SetHeight(22) b:SetText("取消")
+        b.label=b:CreateFontString()
+        function b:GetFontString() return self.label end
+        function b:IsEnabled() return self.disabled and 0 or 1 end
+        function b:GetButtonState() return "NORMAL" end
+        originals[name]=function() end
+        b:SetScript("OnClick",originals[name])
+        env[name]=b
+    end
+    local apply=assert(loadstring(source("modules/panels/social.lua","DFUI.SkinActionButtons(","CenterFrame(FriendsFrame)")))
+    setfenv(apply,env)
+    apply()
+    for name,fn in pairs(originals) do
+        local b=env[name]
+        assert(b._dfActionSkin and b:GetScript("OnClick")==fn, name)
+        b:Disable()
+        call(b,"OnUpdate")
+        assert(b.disabled)
+    end
+    log("PASS: guild control and information dialogs use the shared skin and keep native actions")
+end
+
+do
+    -- Exercise the recipe filter, quantity control and submit handlers with real action buttons.
+    local available=10
+    local panel={currentMode="tradeskill",activeProfName="Cooking",DIFFICULTY_COLORS={},
+        warmDone={},warmQueue={},IsFavorite=noop,GetTradeSkillIcon=noop,
+        GetTradeSkillNumReagents=function() return 0 end,
+        GetNumTradeSkills=function() return 2 end,
+        GetTradeSkillInfo=function(i) return i==1 and "Fish" or "Pie","easy",available end}
+    setmetatable(panel,{__index=_G})
+    for k in string.gfind("inputBox searchBox detailFrame trainingPointsText collapseAllText matsCheckbox searchPlaceholder","%w+") do
+        panel[k]=CreateFrame()
+    end
+    panel.searchBox.clearButton=CreateFrame("Button",nil,panel.searchBox)
+    panel.MAX_RECIPE_BUTTONS=20
+    local made
+    panel.DoTradeSkill=function(i,count) made=count end
+    local file="modules/panels/tradeskill.lua"
+    local buttons=source(file,"local createBtn =","local function enableAction")
+    for key,width,text in string.gfind(buttons,'local (%w+) = DFUI%.CreateActionButton%(panel, (%d+), "([^"]+)"%)') do
+        panel[key]=DFUI.CreateActionButton(UIParent,tonumber(width),text)
+    end
+    assert(panel.cancelBtn and panel.cancelBtn.label.content=="取消")
+    local function checkActions(disabled)
+        for _,k in ipairs({"createBtn","createAllBtn","incrementBtn","decrementBtn"}) do
+            assert(panel[k].disabled==disabled and panel[k].dfDisabled==disabled,k)
+        end
+        assert(not panel.cancelBtn.disabled and not panel.cancelBtn.dfDisabled)
+    end
+    local fn=assert(loadstring(source(file,"function inputBox:ClampCount","local LMODE_HEADER")
+        ..source(file,"local function makeTrade(all)","listFrame:EnableMouseWheel")))
+    setfenv(fn,panel) fn()
+    panel.UpdateRecipeList=function()
+        panel.RebuildRecipeData()
+        local name=panel.selectedIndex and panel.GetTradeSkillInfo(panel.selectedIndex)
+        panel.inputBox:RefreshRecipe(name,available)
+    end
+    panel.UpdateRecipeList()
+    panel.inputBox:SetText("5")
+    panel.UpdateRecipeList()
+    assert(panel.inputBox.content=="5")
+    panel.searchBox:SetText("Missing")
+    call(panel.searchBox,"OnTextChanged")
+    assert(not panel.selectedIndex)
+    checkActions(true)
+    panel.searchBox:SetText("")
+    call(panel.searchBox,"OnTextChanged")
+    assert(panel.selectedIndex==1)
+    checkActions(false)
+    panel.inputBox:SetText("2")
+    call(panel.incrementBtn,"OnClick")
+    assert(panel.inputBox.content=="3")
+    call(panel.decrementBtn,"OnClick")
+    assert(panel.inputBox.content=="2")
+    panel.inputBox:SetText("5")
+    available=3
+    panel.UpdateRecipeList()
+    assert(panel.inputBox.content=="3")
+    available=2
+    call(panel.createBtn,"OnClick")
+    assert(made==2)
+    panel.searchBox:SetText("pie")
+    call(panel.searchBox,"OnTextChanged")
+    assert(panel.selectedIndex==2 and panel.inputBox.content=="1")
+    available=0
+    panel.UpdateRecipeList()
+    checkActions(true)
+    log("PASS: recipe refresh, empty filter, quantity clamping, recipe switch, no materials")
+end
+
+-- Simulate each AddMessage wrapping order without loading an external addon.
+do
+    local chat=DFUI.Tweaks.Chat
+    chat.ready=true
+    local url="https://example.com/a"
+    local filters={urls=function(s) return (string.gsub(s,"(https://example%.com/a)","|Hurl:%1|h[%1]|h")) end}
+    local output=function(frame,text) return text end
+    event="CHAT_MSG_SAY"
+    SCCN_hyperlinker=1
+    S_AddMessage=function(frame,text)
+        if event and string.find(event,"CHAT_MSG") and SCCN_hyperlinker==1 then
+            return (string.gsub(text,"(https://example%.com/a)","|Href:%1|h[%1]|h"))
+        end
+        return text
+    end
+    local function render(original,text) return chat:Display(original,1,{},filters,text) end
+    local direct=S_AddMessage({},url)
+    assert(render(S_AddMessage,url)==direct,"both URL handlers processed the same message")
+    assert(render(output,direct)==direct)
+    local own=render(output,url)
+    assert(string.find(own,"|Hurl:",1,true))
+    SCCN_hyperlinker=0
+    assert(render(S_AddMessage,url)==own)
+    SCCN_hyperlinker=1
+    event="PLAYER_LOGIN"
+    assert(render(S_AddMessage,url)==own)
+    log("PASS: one URL handler in either wrapping order, disabled handler and non-chat event")
+end

@@ -20,10 +20,9 @@ DFUI:NewMod("Tabard", 5, function()
     if TabardFrameCloseButton then TabardFrameCloseButton:Hide() end
 
     -- 青铜框：有头像用 frameStyle=1(带孔)，无头像用 2(无孔)，自适应免露岩石；衬在模型/颜色器之下
-    local customBg = DFUI.CreatePaperDollFrame("DFUI_TabardBg", TabardFrame, 384, 512, (portrait and 1) or 2)
+    local customBg = DFUI.CreatePaperDollFrame("DFUI_TabardBg", TabardFrame, 384, 512, (portrait and 1) or 2, -1)
     customBg:SetPoint("TOPLEFT", TabardFrame, "TOPLEFT", 12, -12)
     customBg:SetPoint("BOTTOMRIGHT", TabardFrame, "BOTTOMRIGHT", -32, 72)
-    customBg:SetFrameLevel(TabardFrame:GetFrameLevel() - 1)
 
     -- 头像（复用工厂，青铜框当圆环）
     DFUI.AttachPortrait(customBg, portrait)
@@ -31,9 +30,7 @@ DFUI:NewMod("Tabard", 5, function()
     -- NPC 名字（金色居中顶部）
     if TabardFrameNameText then
         TabardFrameNameText:SetParent(customBg)
-        TabardFrameNameText:ClearAllPoints()
-        TabardFrameNameText:SetPoint("TOP", customBg, "TOP", 0, -6)
-        TabardFrameNameText:SetTextColor(1, 0.82, 0)
+        DFUI.StylePanelTitle(customBg, TabardFrameNameText)
     end
 
     -- 红关闭
@@ -43,6 +40,7 @@ DFUI:NewMod("Tabard", 5, function()
     closeButton:SetHeight(20)
     closeButton:SetFrameLevel(customBg:GetFrameLevel() + 3)
 
+    DFUI.SkinActionButtons(TabardFrameAcceptButton, TabardFrameCancelButton)
     CenterFrame(TabardFrame)
     HookScript(TabardFrame, "OnShow", function() customBg:Show() end)
 

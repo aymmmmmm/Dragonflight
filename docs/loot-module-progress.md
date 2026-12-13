@@ -1,9 +1,9 @@
-# Dragonflight-Fix 拾取模块 — 设计、实现与踩坑总结
+# Dragonflight 拾取模块 — 设计、实现与踩坑总结
 
 ## 一、设计思路
 
 ### 1.1 目标
-为 Dragonflight-Fix 添加拾取模块，替换默认 Blizzard 拾取窗口和投骰窗口，视觉风格与现有 Dragonflight 模块统一。
+为 Dragonflight 添加拾取模块，替换默认 Blizzard 拾取窗口和投骰窗口，视觉风格与现有 Dragonflight 模块统一。
 
 ### 1.2 参考分析
 对比了 XLoot（专用拾取插件，~1800行，Ace2依赖）和 pfUI（全套UI拾取模块，~1072行）：

@@ -1,5 +1,7 @@
 # 专业技能面板 UI 重构设计
 
+> 2026-12-13 更新。当前材料区、场地状态及底部提示见[第六阶段实施与验收](panel-recipe-status.md)。下文保留早期设计记录。
+
 > 初稿：2026-04-13 | 现状核对：2026-06-01 | 文件：`modules/panels/tradeskill.lua`（2080 行）
 >
 > 注：本文初稿为预实现设计稿，最终实现已大幅偏离（书本风格→DF retail 专业背景画风格）。
@@ -75,6 +77,7 @@
 │ └─────────────────────────────────┘ │
 └─────────────────────────────────────┘
 
+配方行用淡蓝色表示悬停、金色表示选中。选中时隐藏悬停层，保留原有难度颜色。
 配方行结构 (每行 20px 高, 行间距 -3):
 ┌──────────────────────────────────────┐
 │ [难度icon] [产物图标20x20] 配方名称 [☆收藏] │
@@ -119,10 +122,10 @@ detailFrame 浮于专业背景画上 (内缩 20/18px); 主图标 47x47 at (28,-3
 │       [全部制作]  [制作]  [取消]     │  ← 操作按钮
 └─────────────────────────────────────┘
 
-材料格结构 (slot 180x50, iconFrame 39/40x39/40, 3 列网格 col*200 行 -8-row*65; L805-851、L1564-1568):
+材料格结构 (slot 180×50，iconFrame 40×40，3 列，位置见 LAYOUT)：
 ┌───────────────────────┐
-│ [图标   ]  材料名称    │  ← 足够=白(0.95,0.90,0.78) / 不足=红(1.0,0.3,0.3)
-│ [40x40  ]  (2/4)      │  ← (已有/需要), border 按品质切 slot_*.tga
+│ [图标   ]  材料名称    │  ← 浅色名称。数字过宽时，缺口移至名称行右侧，长名称省略
+│ [40x40  ]  2/4  缺 2  │  ← 已有/所需，补足后隐藏缺口，品质边框按 slot_*.tga 切换
 │ [品质边框]            │
 └───────────────────────┘
 ```
@@ -130,7 +133,7 @@ detailFrame 浮于专业背景画上 (内缩 20/18px); 主图标 47x47 at (28,-3
 ### D. 搜索/过滤 (左栏顶部) + 底部操作区
 
 ```
-搜索框 searchBg 140x22 锚 leftColumn TOPLEFT (10,-15); "有材料" 复选框在其右 (RIGHT +14)
+搜索框 searchBg 156×20 锚 leftColumn TOPLEFT (10,-15)，由 DFUI.StylePanelSearch 装饰。「有材料」复选框在其右 (RIGHT +12)
 （无 "可学" 复选框，原稿该项未实现）
 
 panel 底部右侧操作按钮 (createBtn 锚 panel BOTTOMRIGHT (-36,16)，向左链锚):
@@ -158,7 +161,7 @@ DF retail 三档色值分级（深色专业背景画上, 文字多加 OUTLINE �
 | 冷却 cooldown/材料正文 | `(0.95, 0.90, 0.80)` | 暖象牙 |
 | 描述 detailDesc | `(0.90, 0.86, 0.72)` | 退色暖象牙 |
 | 熟练度条文字 rankText | `(1, 1, 1)` | 白色 |
-| 材料不足 | `(1.00, 0.30, 0.30)` | 红色 |
+| 材料缺口 | `(1.00, 0.61, 0.52)` | 浅红字配深红底 |
 
 ## 五、纹理清单
 
@@ -171,9 +174,9 @@ DF retail 专业素材（`media/tex/panels/df/professions/`，全 retail BLP 解
 | `slot_blue/green/neutral/epic/legendary.tga` | 主图标 + 材料格品质边框 (QUALITY_TGA) |
 | `rankbar_fill_blue.tga` (256×16, retail uiframebars) | 熟练度 StatusBar fill |
 | `uiframe_corner/v/h.tga` (retail InsetFrameTemplate) | CreateInsetBackdrop 凹陷内框 8 元素 |
-| `scroll_thumb_*/track_*.tga`、`uiactionbar_atlas.tga` | CreateMinimalScrollbar 滚动条素材（**当前未实例化**, L560 注释滚动条待重做; 滚轮可用：listFrame:EnableMouseWheel(true) L1763 + OnMouseWheel handler L1764。注：L560 源码注释里写的 "L1727" 是过期行号） |
+| `interface/buttons/minimal-sb-*.tga` | 配方列表的 `CreateMinimalScrollbar` 启用 `slim=true`，8 宽轨道，常态、悬停和按下使用独立整图，保留滚轮、箭头与拖拽 |
 
-注：外层金属框 `CreatePaperDollFrame`(UIFrameMetal2x.blp) + 关闭按钮 `CreateRedButton` 为共享 helper, 不在本面板范围。
+标题、关闭键和页签采用[通用框体](panel-frame-design.md)规则。专业标题按左右留白 58 / 24 居中，过长时只省略显示文本。
 
 ## 六、Tab 系统
 

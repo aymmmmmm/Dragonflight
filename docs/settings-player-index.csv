@@ -1,0 +1,669 @@
+﻿入口,当前分类,当前分组,选项名称,配置键,直接依赖键,首页快捷入口,同名选项,审计前分组
+模块,头像与团队,头像与团队,焦点框架,Focus.enabled,-,-,否,单位框架
+模块,头像与团队,头像与团队,迷你框架,Mini.enabled,-,-,否,单位框架
+模块,头像与团队,头像与团队,玩家框架,Player.enabled,-,-,否,单位框架
+模块,头像与团队,头像与团队,团队框架,Raid.enabled,-,-,否,单位框架
+模块,头像与团队,头像与团队,目标框架,Target.enabled,-,-,否,单位框架
+模块,头像与团队,头像与团队,光环,Auras.enabled,-,-,否,单位框架
+模块,头像与团队,头像与团队,治疗预读,HealPredict.enabled,-,-,否,单位框架
+模块,头像与团队,头像与团队,PvP 图标,PVPIcon.enabled,-,-,否,单位框架
+模块,头像与团队,头像与团队,护盾吸收,Shield.enabled,-,-,否,单位框架
+模块,施法与姓名板,施法与姓名板,施法条,Cast.enabled,-,-,否,常驻UI
+模块,施法与姓名板,施法与姓名板,姓名板,Nameplates.enabled,-,-,否,单位框架
+模块,施法与姓名板,施法与姓名板,目标施法,TargetCast.enabled,-,-,否,单位框架
+模块,动作条与战斗,动作条与战斗,动作条,Bars.enabled,-,-,否,动作条
+模块,动作条与战斗,动作条与战斗,连击点,ComboPoints.enabled,-,-,否,动作条
+模块,动作条与战斗,动作条与战斗,冷却数字,Cooldowns.enabled,-,-,否,动作条
+模块,动作条与战斗,动作条与战斗,血球与蓝球,Orbs.enabled,-,-,否,动作条
+模块,动作条与战斗,动作条与战斗,距离指示,RangeIndicator.enabled,-,-,否,动作条
+模块,动作条与战斗,动作条与战斗,宏增强,MacroTools.enabled,-,-,否,常驻UI
+模块,动作条与战斗,动作条与战斗,战斗统计,Meter.enabled,-,-,否,常驻UI
+模块,背包与拾取,背包与拾取,背包,Bags.enabled,-,-,否,常驻UI
+模块,背包与拾取,背包与拾取,装备对比,ItemCompare.enabled,-,-,否,全局设置
+模块,背包与拾取,背包与拾取,物品增强,Items.enabled,-,-,否,常驻UI
+模块,背包与拾取,背包与拾取,拾取,Loot.enabled,-,-,否,常驻UI
+模块,背包与拾取,背包与拾取,提示框,Tooltip.enabled,-,-,否,常驻UI
+模块,地图与聊天,地图与聊天,聊天,Chat.enabled,-,-,否,常驻UI
+模块,地图与聊天,地图与聊天,按钮收纳,Collector.enabled,-,-,否,常驻UI
+模块,地图与聊天,地图与聊天,小地图,Map.enabled,-,-,否,常驻UI
+模块,地图与聊天,地图与聊天,世界地图,WorldMap.enabled,-,-,否,常驻UI
+模块,地图与聊天,地图与聊天,经验与声望,Xprep.enabled,-,-,否,常驻UI
+模块,地图与聊天,地图与聊天,微型菜单,Micro.enabled,-,-,否,常驻UI
+模块,面板皮肤,面板皮肤,银行,Bank.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,角色,Character.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,邮箱,Mail.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,商人,Merchant.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,天赋,Talents.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,阅读邮件,OpenMail.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,任务日志,QuestLog.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,交易,Trade.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,专业技能,TradeSkill.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,训练师,Trainer.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,试衣间,DressUp.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,对话选项,Gossip.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,帮助,Help.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,任务对话,QuestDialog.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,社交,Social.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,观察,Inspect.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,物品文本,ItemText.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,按键绑定,KeyBinding.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,宏面板,Macros.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,法术书,SpellBook.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,公会注册员,GuildRegistrar.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,签名登记,Petition.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,任务经验,QuestLogXP.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,公会战袍,Tabard.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,飞行路线,Taxi.enabled,-,-,否,面板皮肤
+模块,面板皮肤,面板皮肤,滚动条,Scrollbar.enabled,-,-,否,面板皮肤
+模块,全局设置,全局设置,配色设置,Colors.enabled,-,-,否,全局设置
+模块,全局设置,全局设置,错误提示,Errors.enabled,-,-,否,全局设置
+模块,全局设置,全局设置,框体布局,Frames.enabled,-,-,否,全局设置
+模块,全局设置,全局设置,界面,Ui.enabled,-,-,否,全局设置
+模块,系统,系统,插件管理,Addons.enabled,-,-,否,系统
+模块,系统,系统,游戏菜单,Menu.enabled,-,-,否,系统
+模块,系统,系统,更新提醒,UpdateNotifier.enabled,-,-,否,系统
+模块,辅助功能,辅助功能,辅助功能,Assist.enabled,-,-,否,辅助功能
+团队框架,-,DFUI · 八向光环,启用八向光环（成员高度至少 32）,Raid.tracking,-,-,否,DFUI · 八向光环
+团队框架,-,DFUI · 团队交互,使用 Clique 点击施法（需安装 Clique）,Raid.clique,-,-,否,DFUI · 小队与交互
+团队框架,-,DFUI · 团队布局,成员宽度,Raid.width,-,团队框架大小,否,DFUI · 团队布局
+团队框架,-,DFUI · 团队指示器,治疗和复活预读（需启用治疗预读模块）,Raid.prediction,-,-,否,DFUI · 团队指示器
+团队框架,-,DFUI · 八向光环,光环色块大小,Raid.trackSize,Raid.tracking,-,否,DFUI · 八向光环
+团队框架,-,DFUI · 团队布局,成员高度（紧凑时固定 12）,Raid.height,-,-,否,DFUI · 团队布局
+团队框架,-,DFUI · 团队指示器,治疗预读显示,Raid.healDisplay,Raid.prediction,-,否,审计期间新增
+团队框架,-,DFUI · 团队布局,整体缩放,Raid.scale,-,-,否,DFUI · 团队布局
+团队框架,-,DFUI · 团队指示器,生命低于此百分比时显示缺血量（0 关闭）,Raid.deficit,-,-,否,DFUI · 团队指示器
+团队框架,-,DFUI · 小队与交互,普通小队使用团队框架,Raid.partyMode,-,-,否,DFUI · 小队与交互
+团队框架,-,DFUI · 团队布局,成员间距,Raid.gap,-,-,否,DFUI · 团队布局
+团队框架,-,DFUI · 团队指示器,法力低于此百分比时显示蓝色提示（0 关闭）,Raid.lowMana,-,-,否,DFUI · 团队指示器
+团队框架,-,DFUI · 小队与交互,团队框架显示时隐藏原小队框,Raid.hideParty,-,-,否,DFUI · 小队与交互
+团队框架,-,DFUI · 团队布局,成员排列方向,Raid.flow,-,-,否,DFUI · 团队布局
+团队框架,-,DFUI · 团队指示器,显示可驱散效果,Raid.dispel,-,-,否,DFUI · 团队指示器
+团队框架,-,DFUI · 小队与交互,显示普通小队宠物,Raid.pets,Raid.partyMode,-,否,DFUI · 小队与交互
+团队框架,-,DFUI · 团队布局,每行或每列人数（紧凑时固定 40）,Raid.rows,-,-,否,DFUI · 团队布局
+团队框架,-,DFUI · 团队指示器,按职业显示重要增益,Raid.buffs,-,-,否,DFUI · 团队指示器
+团队框架,-,DFUI · 团队布局,按满团宽度或高度居中小队,Raid.smartCenter,-,-,否,审计期间新增
+团队框架,-,DFUI · 团队指示器,成员被攻击提示,Raid.aggro,-,-,否,DFUI · 团队指示器
+团队框架,-,DFUI · 团队布局,显示小队标题,Raid.headers,-,-,否,DFUI · 团队布局
+团队框架,-,DFUI · 团队指示器,战斗中显示红色边框,Raid.combat,-,-,否,DFUI · 团队指示器
+团队框架,-,DFUI · 团队布局,紧凑模式（隐藏资源条）,Raid.compact,-,-,否,DFUI · 团队布局
+团队框架,-,DFUI · 团队指示器,战斗反馈数字,Raid.feedback,-,-,否,DFUI · 团队指示器
+团队框架,-,DFUI · 团队布局,成员字号,Raid.nameSize,-,-,否,DFUI · 团队布局
+团队框架,-,DFUI · 团队指示器,确认超出 40 码时的不透明度（%）,Raid.rangeAlpha,-,-,否,审计期间新增
+团队框架,-,DFUI · 团队布局,生命条从下往上填充,Raid.vertical,-,-,否,DFUI · 团队布局
+团队框架,-,DFUI · 团队布局,隐藏资源条,Raid.hidePower,-,-,否,DFUI · 团队布局
+团队框架,-,DFUI · 团队布局,资源条位置,Raid.powerSide,-,-,否,审计期间新增
+团队框架,-,DFUI · 团队布局,资源条厚度,Raid.powerSize,-,-,否,审计期间新增
+SuperWoW,-,拾取设置,自动拾取（SuperWoW）,SuperWoW.autoloot,-,-,否,拾取设置
+SuperWoW,-,拾取设置,按住 Shift 时手动拾取,SuperWoW.shiftloot,-,-,否,拾取设置
+SuperWoW,-,拾取设置,点击穿透尸体,SuperWoW.clickthrough,-,-,否,拾取设置
+SuperWoW,-,拾取设置,战利品闪光效果,SuperWoW.lootSparkle,-,-,否,拾取设置
+SuperWoW,-,视觉设置,视野范围（需重载）,SuperWoW.fov,-,-,否,视觉设置
+SuperWoW,-,视觉设置,选择光圈样式,SuperWoW.selectionCircleStyle,-,-,否,视觉设置
+SuperWoW,-,声音设置,背景声音,SuperWoW.backgroundsound,-,-,否,声音设置
+SuperWoW,-,声音设置,无限制声音,SuperWoW.uncapSounds,-,-,否,声音设置
+SuperWoW,-,增强功能,施法追踪,SuperWoW.castTracking,-,-,否,增强功能
+SuperWoW,-,增强功能,扩展宏上限至 511 字符,SuperWoW.macroExtend,-,-,否,增强功能
+SuperWoW,-,增强功能,Shift 点击发送法术链接,SuperWoW.spellLink,-,-,否,增强功能
+SuperWoW,-,增强功能,鼠标悬停施法,SuperWoW.mouseoverCast,-,-,否,增强功能
+SuperWoW,-,增强功能,GUID战斗文本,SuperWoW.guidCombatText,-,-,否,增强功能
+SuperWoW,-,增强功能,转换附魔链接,SuperWoW.enchantLink,-,-,否,增强功能
+SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强功能
+动作条,主动作条,动作条 - 外观,深色模式强度,Bars.barsDarkMode,-,-,是,动作条 - 外观
+动作条,主动作条,动作条 - 外观,动作条颜色,Bars.barsColor,-,-,否,动作条 - 外观
+动作条,主动作条,动作条 - 主动作条,显示主动作条背景,Bars.mainBarBG,-,-,否,动作条 - 主动作条
+动作条,主动作条,动作条 - 主动作条,主动作条缩放,Bars.mainBarScale,-,动作条大小,否,动作条 - 主动作条
+动作条,主动作条,动作条 - 主动作条,主动作条按钮间距,Bars.mainBarSpacing,-,-,否,动作条 - 主动作条
+动作条,主动作条,动作条 - 主动作条,主动作条不透明度,Bars.mainBarAlpha,-,-,否,动作条 - 主动作条
+动作条,主动作条,动作条 - 主动作条,主动作条布局,Bars.mainBarGrid,-,-,否,动作条 - 主动作条
+动作条,主动作条,动作条 - 主动作条,动作按钮高亮颜色,Bars.highlightColor,-,-,否,动作条 - 主动作条
+动作条,下方动作条,左下动作条,显示左下动作条,Bars.multiBarOneShow,-,-,否,动作条 - 多功能条 1
+动作条,下方动作条,左下动作条,左下动作条缩放,Bars.multiBarOneScale,-,-,否,动作条 - 多功能条 1
+动作条,下方动作条,左下动作条,左下动作条按钮间距,Bars.multiBarOneSpacing,-,-,否,动作条 - 多功能条 1
+动作条,下方动作条,左下动作条,左下动作条不透明度,Bars.multiBarOneAlpha,-,-,否,动作条 - 多功能条 1
+动作条,下方动作条,左下动作条,左下动作条布局,Bars.multiBarOneGrid,-,-,否,动作条 - 多功能条 1
+动作条,下方动作条,右下动作条,显示右下动作条,Bars.multiBarTwoShow,-,-,否,动作条 - 多功能条 2
+动作条,下方动作条,右下动作条,右下动作条缩放,Bars.multiBarTwoScale,-,-,否,动作条 - 多功能条 2
+动作条,下方动作条,右下动作条,右下动作条按钮间距,Bars.multiBarTwoSpacing,-,-,否,动作条 - 多功能条 2
+动作条,下方动作条,右下动作条,右下动作条不透明度,Bars.multiBarTwoAlpha,-,-,否,动作条 - 多功能条 2
+动作条,下方动作条,右下动作条,右下动作条布局,Bars.multiBarTwoGrid,-,-,否,动作条 - 多功能条 2
+动作条,侧边动作条,左侧动作条,显示左侧动作条,Bars.multiBarThreeShow,-,-,否,动作条 - 多功能条 3
+动作条,侧边动作条,左侧动作条,左侧动作条缩放,Bars.multiBarThreeScale,-,-,否,动作条 - 多功能条 3
+动作条,侧边动作条,左侧动作条,左侧动作条按钮间距,Bars.multiBarThreeSpacing,-,-,否,动作条 - 多功能条 3
+动作条,侧边动作条,左侧动作条,左侧动作条不透明度,Bars.multiBarThreeAlpha,-,-,否,动作条 - 多功能条 3
+动作条,侧边动作条,左侧动作条,左侧动作条布局,Bars.multiBarThreeGrid,-,-,否,动作条 - 多功能条 3
+动作条,侧边动作条,右侧动作条,显示右侧动作条,Bars.multiBarFourShow,-,-,否,动作条 - 多功能条 4
+动作条,侧边动作条,右侧动作条,右侧动作条缩放,Bars.multiBarFourScale,-,-,否,动作条 - 多功能条 4
+动作条,侧边动作条,右侧动作条,右侧动作条按钮间距,Bars.multiBarFourSpacing,-,-,否,动作条 - 多功能条 4
+动作条,侧边动作条,右侧动作条,右侧动作条不透明度,Bars.multiBarFourAlpha,-,-,否,动作条 - 多功能条 4
+动作条,侧边动作条,右侧动作条,右侧动作条布局,Bars.multiBarFourGrid,-,-,否,动作条 - 多功能条 4
+动作条,快捷键与宏,动作条 - 动作信息,识别宏中的技能图标,Bars.macroIcons,-,-,否,动作条 - 动作信息
+动作条,快捷键与宏,动作条 - 动作信息,显示施法材料数量,Bars.reagentCount,-,-,否,动作条 - 动作信息
+动作条,装饰与翻页,动作条 - 主动作条装饰,显示狮鹫/双足飞龙装饰,Bars.showGryphoon,-,-,否,动作条 - 主动作条装饰
+动作条,装饰与翻页,动作条 - 主动作条装饰,使用备选狮鹫/双足飞龙材质,Bars.altGryphoon,-,-,否,动作条 - 主动作条装饰
+动作条,装饰与翻页,动作条 - 主动作条装饰,翻转狮鹫/双足飞龙材质,Bars.flipGryphoon,-,-,否,动作条 - 主动作条装饰
+动作条,装饰与翻页,动作条 - 主动作条装饰,狮鹫/双足飞龙装饰的大小,Bars.gryphoonScale,-,-,否,动作条 - 主动作条装饰
+动作条,装饰与翻页,动作条 - 主动作条装饰,狮鹫/双足飞龙装饰的水平位置,Bars.gryphoonX,-,-,否,动作条 - 主动作条装饰
+动作条,装饰与翻页,动作条 - 主动作条装饰,狮鹫/双足飞龙装饰的垂直位置,Bars.gryphoonY,-,-,否,动作条 - 主动作条装饰
+动作条,装饰与翻页,动作条 - 主动作条装饰,狮鹫/双足飞龙装饰不透明度,Bars.gryphoonAlpha,-,-,否,动作条 - 主动作条装饰
+动作条,装饰与翻页,动作条 - 主动作条翻页,显示动作条翻页按钮,Bars.pagingShow,-,-,否,动作条 - 主动作条翻页
+动作条,装饰与翻页,动作条 - 主动作条翻页,交换翻页按钮的锚点,Bars.pagingSwap,-,-,否,动作条 - 主动作条翻页
+动作条,装饰与翻页,动作条 - 主动作条翻页,翻页按钮的水平位置,Bars.pagingX,-,-,否,动作条 - 主动作条翻页
+动作条,装饰与翻页,动作条 - 主动作条翻页,翻页按钮缩放,Bars.pagingScale,-,-,否,动作条 - 主动作条翻页
+动作条,快捷键与宏,动作条 - 文字设置,快捷键与宏字体,Bars.hotkeyFont,-,-,否,动作条 - 文字设置
+动作条,快捷键与宏,动作条 - 文字设置,快捷键文字颜色,Bars.hotkeyColour,-,-,否,动作条 - 文字设置
+动作条,快捷键与宏,动作条 - 文字设置,显示快捷键文字,Bars.hotkeyShow,-,-,否,动作条 - 文字设置
+动作条,快捷键与宏,动作条 - 文字设置,快捷键文字缩放,Bars.hotkeyScale,-,-,否,动作条 - 文字设置
+动作条,快捷键与宏,动作条 - 文字设置,快捷键文字的水平位置,Bars.hotkeyX,-,-,否,动作条 - 文字设置
+动作条,快捷键与宏,动作条 - 文字设置,快捷键文字的垂直位置,Bars.hotkeyY,-,-,否,动作条 - 文字设置
+动作条,快捷键与宏,动作条 - 文字设置,宏文字颜色,Bars.macroColour,-,-,否,动作条 - 文字设置
+动作条,快捷键与宏,动作条 - 文字设置,显示宏文字,Bars.macroShow,-,-,否,动作条 - 文字设置
+动作条,快捷键与宏,动作条 - 文字设置,宏文字缩放,Bars.macroScale,-,-,否,动作条 - 文字设置
+动作条,快捷键与宏,动作条 - 文字设置,宏文字的水平位置,Bars.macroX,-,-,否,动作条 - 文字设置
+动作条,快捷键与宏,动作条 - 文字设置,宏文字的垂直位置,Bars.macroY,-,-,否,动作条 - 文字设置
+动作条,宠物与姿态,动作条 - 宠物条,宠物动作条缩放,Bars.petbarScale,-,-,否,动作条 - 宠物条
+动作条,宠物与姿态,动作条 - 宠物条,宠物动作条按钮间距,Bars.petbarSpacing,-,-,否,动作条 - 宠物条
+动作条,宠物与姿态,动作条 - 宠物条,宠物动作条不透明度,Bars.petbarAlpha,-,-,否,动作条 - 宠物条
+动作条,宠物与姿态,姿态条,变形条缩放,Bars.shapeshiftScale,-,-,否,动作条 - 变形条
+动作条,宠物与姿态,姿态条,变形按钮间距,Bars.shapeshiftSpacing,-,-,否,动作条 - 变形条
+动作条,宠物与姿态,姿态条,变形条不透明度,Bars.shapeshiftAlpha,-,-,否,动作条 - 变形条
+动作条,冷却与战斗提示,距离指示器 - 外观,使用暗色替代红色,RangeIndicator.indicatorDark,-,-,否,距离指示器 - 外观
+动作条,冷却与战斗提示,距离指示器 - 外观,启用淡入/淡出动画,RangeIndicator.indicatorFade,-,-,否,距离指示器 - 外观
+动作条,冷却与战斗提示,距离指示器 - 外观,距离指示器不透明度,RangeIndicator.indicatorAlpha,-,-,否,距离指示器 - 外观
+动作条,冷却与战斗提示,距离指示器 - 外观,使用简单X替代纹理,RangeIndicator.indicatorSimple,-,-,否,距离指示器 - 外观
+动作条,冷却与战斗提示,冷却数字 - 通用,显示冷却数字,Cooldowns.showText,-,-,否,冷却数字 - 通用
+动作条,冷却与战斗提示,冷却数字 - 通用,字号,Cooldowns.fontSize,Cooldowns.showText,-,否,冷却数字 - 通用
+动作条,冷却与战斗提示,冷却数字 - 通用,剩余时间低于此值时隐藏（秒）,Cooldowns.minDuration,Cooldowns.showText,-,否,冷却数字 - 通用
+动作条,血球与蓝球,血球/蓝球 - 通用,显示血球/蓝球,Orbs.showOrbs,-,-,否,血球/蓝球 - 通用
+动作条,血球与蓝球,血球/蓝球 - 通用,球体大小,Orbs.orbScale,Orbs.showOrbs,-,否,血球/蓝球 - 通用
+动作条,血球与蓝球,血球/蓝球 - 通用,球体不透明度,Orbs.orbAlpha,Orbs.showOrbs,-,否,血球/蓝球 - 通用
+动作条,血球与蓝球,血球/蓝球 - 位置,水平偏移,Orbs.orbXOffset,Orbs.showOrbs,-,否,血球/蓝球 - 位置
+动作条,血球与蓝球,血球/蓝球 - 位置,垂直偏移,Orbs.orbYOffset,Orbs.showOrbs,-,是,血球/蓝球 - 位置
+动作条,血球与蓝球,血球/蓝球 - 边框,显示球体边框,Orbs.showFrame,Orbs.showOrbs,-,否,血球/蓝球 - 边框
+动作条,血球与蓝球,血球/蓝球 - 边框,边框大小,Orbs.frameScale,Orbs.showFrame,-,否,血球/蓝球 - 边框
+动作条,血球与蓝球,血球/蓝球 - 左边框,左边框水平偏移,Orbs.frameLX,Orbs.showFrame,-,否,血球/蓝球 - 左边框
+动作条,血球与蓝球,血球/蓝球 - 左边框,左边框垂直偏移,Orbs.frameLY,Orbs.showFrame,-,否,血球/蓝球 - 左边框
+动作条,血球与蓝球,血球/蓝球 - 右边框,右边框水平偏移,Orbs.frameRX,Orbs.showFrame,-,否,血球/蓝球 - 右边框
+动作条,血球与蓝球,血球/蓝球 - 右边框,右边框垂直偏移,Orbs.frameRY,Orbs.showFrame,-,否,血球/蓝球 - 右边框
+动作条,血球与蓝球,血球/蓝球 - 外观,显示高光反射,Orbs.showGloss,Orbs.showOrbs,-,否,血球/蓝球 - 外观
+动作条,血球与蓝球,血球/蓝球 - 文字,显示数值,Orbs.showText,Orbs.showOrbs,-,否,血球/蓝球 - 文字
+动作条,血球与蓝球,血球/蓝球 - 文字,数值格式,Orbs.textFormat,Orbs.showText,-,否,血球/蓝球 - 文字
+动作条,血球与蓝球,血球/蓝球 - 文字,文字大小,Orbs.textSize,Orbs.showText,-,否,血球/蓝球 - 文字
+动作条,血球与蓝球,血球/蓝球 - 警告,球体低生命值阈值（%）,Orbs.lowHealthAlert,Orbs.showOrbs,-,否,血球/蓝球 - 警告
+动作条,冷却与战斗提示,连击点,连击点缩放,ComboPoints.scale,-,-,否,连击点
+动作条,冷却与战斗提示,连击点,连击点颜色,ComboPoints.color,-,-,否,连击点
+动作条,冷却与战斗提示,连击点,垂直偏移,ComboPoints.yOffset,-,-,是,连击点
+背包,背包按钮,外观,深色模式强度,Bags.bagDarkMode,Bags.showBags,-,是,外观
+背包,背包按钮,外观,背包颜色,Bags.bagColor,-,-,否,外观
+背包,背包按钮,外观,显示背包按钮栏,Bags.showBags,-,-,否,外观
+背包,背包按钮,背包基础,仅悬停时显示背包按钮,Bags.hoverShow,Bags.showBags,-,否,背包基础
+背包,背包按钮,背包基础,显示附加背包和银行底部包位,Bags.toggleBags,Bags.showBags,-,否,背包基础
+背包,背包按钮,背包基础,显示背包切换按钮,Bags.showToggle,Bags.showBags,-,否,背包基础
+背包,背包按钮,背包基础,背包按钮缩放,Bags.bagScale,Bags.showBags,-,否,背包基础
+背包,背包按钮,背包基础,背包按钮不透明度,Bags.bagAlpha,Bags.showBags,-,否,背包基础
+背包,背包按钮,功能调整,显示剩余格数和总格数,Bags.freeSlots,Bags.showBags,-,否,功能调整
+背包,背包与银行,物品窗口,背包布局（Bagshui 启用时由其接管）,Bags.inventoryMode,-,背包布局,否,物品窗口
+背包,背包与银行,物品窗口,在银行显示合并窗口,Bags.mergeBank,-,-,否,物品窗口
+背包,背包与银行,物品窗口,标记数量增加的物品,Bags.markNew,-,-,否,物品窗口
+背包,背包与银行,物品窗口,保存各角色的背包与银行快照,Bags.rememberStock,-,-,否,物品窗口
+背包,背包与银行,物品窗口,物品窗口缩放,Bags.inventoryScale,-,-,否,物品窗口
+背包,物品与商人,物品与商人,右键交易、拍卖搜索或上架（Shift 放行）,Items.bagRightClick,-,-,否,物品与商人
+背包,物品与商人,物品与商人,启用背包和银行搜索,Items.bagSearch,-,-,否,物品与商人
+背包,物品与商人,物品与商人,背包、银行和原生观察框品质边框,Items.qualityBorders,-,-,否,物品与商人
+背包,物品与商人,物品与商人,商人窗口显示手动出售灰色物品按钮,Items.sellJunkButton,-,-,否,物品与商人
+背包,物品与商人,物品与商人,物品提示框显示商人收购价,Items.vendorPrice,-,-,否,物品与商人
+背包,物品与商人,物品与商人,提示框显示装等、附魔、物品编号和堆叠,Items.itemDetails,-,-,否,物品与商人
+背包,物品与商人,物品与商人,提示框显示各角色背包与银行库存,Items.stockDetails,-,-,否,物品与商人
+背包,物品与商人,物品与商人,提示框显示材料用途和采集需求,Items.professionDetails,-,-,否,物品与商人
+施法与姓名板,施法条,外观,深色模式强度,Cast.castDarkMode,-,-,是,外观
+施法与姓名板,施法条,外观,施法条颜色,Cast.castColor,-,-,否,外观
+施法与姓名板,施法条,施法条基础,施法条填充方向,Cast.setFillDirection,-,-,否,施法条基础
+施法与姓名板,施法条,施法条基础,显示施法条下方的阴影,Cast.showShadow,-,-,否,施法条基础
+施法与姓名板,施法条,施法条基础,施法条宽度,Cast.barWidth,-,-,否,施法条基础
+施法与姓名板,施法条,施法条基础,施法条高度,Cast.barHeight,-,-,是,施法条基础
+施法与姓名板,施法条,文字设置,施法条字体,Cast.castFont,-,-,否,文字设置
+施法与姓名板,施法条,文字设置,显示施法时间,Cast.showTime,-,-,否,文字设置
+施法与姓名板,施法条,文字设置,显示法术名称文字,Cast.showSpell,-,-,否,文字设置
+施法与姓名板,施法条,文字设置,显示施法法术图标,Cast.showIcon,-,-,否,文字设置
+施法与姓名板,施法条,文字设置,施法文字字号,Cast.fontSize,-,-,否,文字设置
+施法与姓名板,施法条,文字设置,法术名对齐方式,Cast.textAlign,-,-,否,文字设置
+施法与姓名板,施法条,文字设置,法术名水平偏移,Cast.spellX,-,-,否,文字设置
+施法与姓名板,施法条,文字设置,施法时间水平偏移,Cast.timeX,-,-,否,文字设置
+施法与姓名板,施法条,文字设置,施法文字垂直偏移,Cast.fontY,-,-,否,文字设置
+施法与姓名板,施法条,目标施法条,显示目标施法和引导进度,TargetCast.showBar,-,-,否,目标施法条
+施法与姓名板,姓名板,姓名板显隐,仅在战斗中显示姓名板,Ui.showPlates,-,-,否,姓名板显隐
+施法与姓名板,姓名板,原生姓名板,基础姓名板施法条,Nameplates.castbar,-,-,否,原生姓名板
+施法与姓名板,姓名板,原生姓名板,玩家姓名板职业色,Nameplates.classColor,-,-,否,原生姓名板
+施法与姓名板,姓名板,原生姓名板,姓名板跟随界面缩放,Nameplates.matchScale,-,-,否,原生姓名板
+施法与姓名板,姓名板,原生姓名板,姓名板模式,Nameplates.renderMode,-,姓名板模式,否,原生姓名板
+聊天,聊天窗口,外观,显示聊天按钮,Chat.showButtons,-,-,否,外观
+聊天,聊天窗口,外观,深色模式强度,Chat.chatDarkMode,Chat.showButtons,-,是,外观
+聊天,聊天窗口,外观,聊天按钮颜色,Chat.chatColor,Chat.showButtons,-,否,外观
+聊天,聊天窗口,聊天增强,识别可点击的网址,Chat.chatURLDetect,-,-,否,聊天增强
+聊天,聊天窗口,聊天增强,网址颜色,Chat.chatURLColor,Chat.chatURLDetect,-,否,聊天增强
+聊天,聊天窗口,聊天增强,频道名缩写(G/P/R等),Chat.chatAbbreviate,-,-,否,聊天增强
+聊天,聊天窗口,聊天基础,使用暴雪原版聊天按钮,Chat.blizzardButtons,Chat.showButtons,-,否,聊天基础
+聊天,聊天窗口,聊天基础,10秒后淡出聊天文字,Chat.fadeChat,-,-,否,聊天基础
+聊天,时间显示,时间戳,显示时间戳,Chat.chatTimestamps,-,-,否,时间戳
+聊天,时间显示,时间戳,时间戳颜色,Chat.chatTimestampColor,Chat.chatTimestamps,-,否,时间戳
+聊天,时间显示,时间戳,时间戳括号,Chat.timestampBrackets,Chat.chatTimestamps,-,否,时间戳
+聊天,时间显示,时间戳,时间戳格式,Chat.timestampFormat,Chat.chatTimestamps,-,否,时间戳
+聊天,输入与交互,聊天交互,输入框居中并避让动作条,Chat.centerInput,-,-,否,聊天交互
+聊天,输入与交互,聊天交互,按角色保存每窗口最近 30 条消息（关闭即清除）,Chat.history,-,-,否,聊天交互
+聊天,输入与交互,聊天交互,文字描边,Chat.outline,-,-,否,聊天交互
+聊天,输入与交互,聊天交互,聊天、好友、公会与查询职业色,Chat.playerColors,-,-,否,聊天交互
+聊天,输入与交互,聊天交互,解析物品、任务和玩家链接,Chat.richLinks,-,-,否,聊天交互
+聊天,输入与交互,聊天交互,滚轮翻页、频道记忆和方向键历史,Chat.shortcuts,-,-,否,聊天交互
+界面,设置窗口,设置窗口外观,配置窗口字体,GUI-Dragonflight.globalFont,-,-,否,主屏幕
+界面,设置窗口,设置窗口外观,缩小配置窗口（85%）,GUI-Dragonflight.smallerFrame,-,-,否,主屏幕
+界面,设置窗口,设置窗口外观,右侧面板背景不透明度,GUI-Dragonflight.sideView,-,-,否,主屏幕
+界面,设置窗口,设置窗口外观,关闭和最小化按钮颜色,GUI-Dragonflight.homeMinMaxColor,-,-,否,主屏幕
+界面,设置窗口,设置窗口外观,首页时钟颜色,GUI-Dragonflight.homeTimeColor,-,-,否,主屏幕
+界面,设置窗口,设置窗口外观,配置文字缩放（需重载）,GUI-Dragonflight.guiFontScale,-,设置字体大小,否,主屏幕
+界面,界面与提醒,游戏错误提示,静默 DFUI 错误提示,Errors.hideErrors,-,-,否,游戏错误提示
+界面,提示与装备,增强信息,显示目标的目标,Tooltip.showTargetTarget,-,-,否,增强信息
+界面,提示与装备,增强信息,显示距离（需 UnitXP）,Tooltip.showDistance,-,-,否,增强信息
+界面,提示与装备,增强信息,显示职业、公会、会阶和生命值,Tooltip.unitDetails,-,-,否,增强信息
+界面,提示与装备,提示框,在光标上方显示提示信息,Tooltip.toolTipMouse,-,-,否,提示框
+界面,提示与装备,提示框,提示框水平偏移,Tooltip.toolTipX,-,-,否,提示框
+界面,提示与装备,提示框,提示框垂直偏移,Tooltip.toolTipY,-,-,否,提示框
+界面,界面与提醒,界面调整,隐藏屏幕顶部的游戏错误消息,Ui.hideErrorMessage,-,-,否,界面调整
+界面,界面与提醒,界面调整,低血量时显示红色边框,Ui.lowHpWarn,-,-,否,界面调整
+界面,界面与提醒,界面调整,红色边框触发阈值（%）,Ui.lowHpThreshold,Ui.lowHpWarn,-,否,界面调整
+界面,界面与提醒,界面调整,扩展最大镜头距离,Ui.cameraDistanceFactor,-,-,否,界面调整
+界面,界面与提醒,界面增强,统一暗化原生窗口边框,Ui.darkFrames,-,-,否,界面增强
+界面,界面与提醒,界面增强,暗色边框颜色,Ui.darkTint,-,-,否,界面增强
+界面,界面与提醒,界面增强,乌龟服适配（自动检测客户端）,Ui.turtleAdjustments,-,-,否,界面增强
+界面,提示与装备,装备对比,Shift悬停物品时显示装备对比,ItemCompare.enableItemCompare,-,-,否,通用
+界面,提示与装备,面板美化,角色与观察显示装备品质边框,Character.showItemRarity,-,-,否,面板美化
+界面,提示与装备,面板美化,角色与观察显示装等、评分和附魔,Character.showItemLevel,-,-,否,面板美化
+界面,拾取与投骰,拾取 - 基础,拾取窗口跟随鼠标光标,Loot.mousecursor,-,-,否,拾取 - 基础
+界面,拾取与投骰,拾取 - 基础,自动拾取（插件）,Loot.autoloot,-,-,否,拾取 - 基础
+界面,拾取与投骰,拾取 - 基础,单人时自动确认拾取绑定,Loot.autopickup_bop,-,-,否,拾取 - 基础
+界面,拾取与投骰,拾取 - 外观,拾取窗口缩放,Loot.scale,-,-,否,拾取 - 外观
+界面,拾取与投骰,拾取 - 外观,物品图标边框显示品质颜色,Loot.quality_border,-,-,否,拾取 - 外观
+界面,拾取与投骰,拾取 - 外观,品质物品背景高亮,Loot.quality_glow,-,-,否,拾取 - 外观
+界面,拾取与投骰,拾取 - 外观,最低高亮品质,Loot.glow_threshold,Loot.quality_glow,-,否,拾取 - 外观
+界面,拾取与投骰,拾取 - 外观,显示物品类型信息,Loot.show_item_type,-,-,否,拾取 - 外观
+界面,拾取与投骰,拾取 - 投骰,投骰计时条颜色匹配物品品质,Loot.roll_rarity_timer,-,-,否,拾取 - 投骰
+界面,界面与提醒,宏增强,启用 /equip、/use 及宏指令过滤（重载生效）,MacroTools.commands,-,-,否,宏增强
+微型菜单,-,外观,深色模式强度,Micro.microDarkMode,-,-,是,外观
+微型菜单,-,外观,微型菜单颜色,Micro.microColor,-,-,否,外观
+微型菜单,-,微型菜单基础,使用彩色微型菜单图标,Micro.switchColor,-,-,否,微型菜单基础
+微型菜单,-,微型菜单基础,微型菜单缩放,Micro.microScale,-,-,否,微型菜单基础
+微型菜单,-,微型菜单基础,微型菜单不透明度,Micro.microAlpha,-,-,否,微型菜单基础
+微型菜单,-,微型菜单基础,微型菜单按钮间距,Micro.microSpacing,-,-,否,微型菜单基础
+微型菜单,-,功能调整,精简帧率和延迟显示,Micro.smallFPS,-,-,否,功能调整
+地图,小地图,按钮收纳外观,按钮收纳 · 调整深色模式强度,Collector.collectDarkMode,-,-,否,按钮收纳外观
+地图,小地图,小地图外观,小地图 · 调整深色模式强度,Map.mapDarkMode,-,-,否,小地图外观
+地图,小地图,小地图外观,小地图颜色,Map.mapColor,-,-,否,小地图外观
+地图,小地图,地图基础,使用方形小地图,Map.mapSquare,-,-,否,地图基础
+地图,小地图,地图基础,显示暴雪的日/月指示器,Map.showSunMoon,-,-,否,地图基础
+地图,小地图,地图基础,小地图尺寸,Map.mapSize,-,-,否,地图基础
+地图,小地图,地图基础,小地图不透明度,Map.mapAlpha,-,-,否,地图基础
+地图,小地图,地图阴影,显示小地图内的阴影,Map.mapShadow,-,-,否,地图阴影
+地图,小地图,地图阴影,小地图阴影不透明度,Map.alphaShadow,-,-,否,地图阴影
+地图,小地图,地图缩放,显示缩放按钮,Map.showZoom,-,-,否,地图缩放
+地图,小地图,地图缩放,缩放按钮的大小,Map.scaleZoom,-,-,否,地图缩放
+地图,小地图,地图缩放,缩放按钮不透明度,Map.alphaZoom,-,-,否,地图缩放
+地图,小地图,地图缩放,缩放按钮的水平位置,Map.zoomX,-,-,否,地图缩放
+地图,小地图,地图缩放,缩放按钮的垂直位置,Map.zoomY,-,-,否,地图缩放
+地图,地区与时间,顶部面板,显示顶部信息面板,Map.showTopPanel,-,-,否,顶部面板
+地图,地区与时间,顶部面板,顶部面板的宽度,Map.topPanelWidth,-,-,否,顶部面板
+地图,地区与时间,顶部面板,顶部面板的高度,Map.topPanelHeight,-,-,否,顶部面板
+地图,地区与时间,小地图文字设置,小地图字体,Map.topPanelFont,-,-,否,小地图文字设置
+地图,地区与时间,顶部面板区域,区域名字号,Map.zoneTextSize,-,-,否,顶部面板区域
+地图,地区与时间,顶部面板区域,区域文字的垂直位置,Map.zoneTextY,-,-,否,顶部面板区域
+地图,地区与时间,顶部面板区域,区域文字的水平位置,Map.zoneTextX,-,-,否,顶部面板区域
+地图,地区与时间,顶部面板时间,显示时间,Map.mapTime,-,-,否,顶部面板时间
+地图,地区与时间,顶部面板时间,时间字号,Map.timeSize,Map.mapTime,-,否,顶部面板时间
+地图,地区与时间,顶部面板时间,时间显示的垂直位置,Map.timeY,Map.mapTime,-,否,顶部面板时间
+地图,地区与时间,顶部面板时间,时间显示的水平位置,Map.timeX,Map.mapTime,-,否,顶部面板时间
+地图,地区与时间,顶部面板时间,使用 12 小时制,Map.timeFormat12h,Map.mapTime,-,否,顶部面板时间
+地图,小地图,扩展 PizzaWorldBuffs,为 PizzaWorldBuffs 阵营文字着色,Map.textColor,-,-,否,扩展 PizzaWorldBuffs
+地图,小地图,小地图追踪,左键循环追踪范围,Map.trackCycle,-,-,否,小地图追踪
+地图,世界地图,世界地图,玩家和光标坐标,WorldMap.coordinates,-,地图坐标,否,世界地图
+地图,世界地图,世界地图,标记未探索区域,WorldMap.markers,WorldMap.reveal,-,否,世界地图
+地图,世界地图,世界地图,地图成员职业色,WorldMap.memberColors,-,-,否,世界地图
+地图,世界地图,世界地图,显示未探索区域,WorldMap.reveal,-,-,否,世界地图
+地图,世界地图,世界地图,窗口模式（拖动标题，Shift 滚轮调透明度）,WorldMap.windowed,-,-,否,世界地图
+单位框架,玩家头像,玩家框架 - 外观,深色模式强度,Player.playerDarkMode,-,-,是,玩家框架 - 外观
+单位框架,玩家头像,玩家框架 - 外观,玩家框架颜色,Player.playerColor,-,-,否,玩家框架 - 外观
+单位框架,玩家头像,玩家框架 - 外观,玩家头像边框样式,Player.eliteBorder,-,-,否,玩家框架 - 外观
+单位框架,玩家头像,玩家框架 - 外观,玩家框架缩放,Player.frameScale,-,头像大小,否,玩家框架 - 外观
+单位框架,玩家头像,玩家框架 - 外观,启用2D职业头像图标,Player.classPortrait,-,-,否,玩家框架 - 外观
+单位框架,玩家头像,玩家框架 - 外观,满血且非战斗时隐藏框架,Player.frameHide,-,-,否,玩家框架 - 外观
+单位框架,玩家光环,玩家光环,显示增益,Auras.playerBuffs,-,-,是,玩家光环
+单位框架,玩家光环,玩家光环,显示减益,Auras.playerDebuffs,-,-,是,玩家光环
+单位框架,玩家光环,玩家光环,显示增益计时器,Auras.playerShowBuffTimer,Auras.playerBuffs,-,是,玩家光环
+单位框架,玩家光环,玩家光环,显示减益计时器,Auras.playerShowDebuffTimer,Auras.playerDebuffs,-,是,玩家光环
+单位框架,玩家光环,玩家光环,显示减益旋转动画,Auras.playerShowSpiral,-,-,是,玩家光环
+单位框架,玩家光环,玩家光环,图标大小,Auras.playerAuraSize,-,-,是,玩家光环
+单位框架,玩家光环,玩家光环,图标间距,Auras.playerAuraSpacing,-,-,是,玩家光环
+单位框架,玩家光环,玩家光环,每行图标数,Auras.playerAurasPerRow,-,-,是,玩家光环
+单位框架,玩家光环,玩家光环,图标向右增长,Auras.playerGrowRight,-,-,是,玩家光环
+单位框架,玩家光环,玩家光环,计时器字号,Auras.playerTimerFontSize,-,-,是,玩家光环
+单位框架,玩家光环,玩家光环,计时器颜色风格,Auras.playerTimerStyle,-,-,是,玩家光环
+单位框架,玩家光环,玩家光环,光环水平偏移,Auras.playerAuraX,-,-,是,玩家光环
+单位框架,玩家光环,玩家光环,光环垂直偏移,Auras.playerAuraY,-,-,是,玩家光环
+单位框架,玩家头像,玩家框架 - 文字,显示生命值和资源值,Player.textShow,-,-,是,玩家框架 - 文字
+单位框架,玩家头像,玩家框架 - 文字,显示最大生命值和资源值,Player.textMaxShow,Player.textShow,-,是,玩家框架 - 文字
+单位框架,玩家头像,玩家框架 - 文字,隐藏百分比,Player.noPercent,Player.textShow,-,是,玩家框架 - 文字
+单位框架,玩家头像,玩家框架 - 文字,按生命值比例着色,Player.textColoringHealth,Player.textShow,-,是,玩家框架 - 文字
+单位框架,玩家头像,玩家框架 - 文字,按资源比例着色,Player.textColoringResource,Player.textShow,-,是,玩家框架 - 文字
+单位框架,玩家头像,玩家框架 - 文字,玩家框架字体,Player.frameFont,-,-,否,玩家框架 - 文字
+单位框架,玩家头像,玩家框架 - 文字,生命值字号,Player.healthSize,Player.textShow,-,是,玩家框架 - 文字
+单位框架,玩家头像,玩家框架 - 文字,资源值字号,Player.manaSize,Player.textShow,-,是,玩家框架 - 文字
+单位框架,玩家头像,玩家框架 - 文字,姓名字号,Player.nameSize,-,-,是,玩家框架 - 文字
+单位框架,玩家头像,玩家框架 - 文字,等级字号,Player.levelSize,-,-,是,玩家框架 - 文字
+单位框架,玩家头像,玩家框架 - 生命值条,根据职业着色生命值条,Player.classColor,-,-,否,玩家框架 - 生命值条
+单位框架,玩家头像,玩家框架 - 生命值条,启用生命值条脉冲动画,Player.enablePulse,-,-,是,玩家框架 - 生命值条
+单位框架,玩家头像,玩家框架 - 生命值条,脉冲动画颜色,Player.pulseColor,Player.enablePulse,-,是,玩家框架 - 生命值条
+单位框架,玩家头像,玩家框架 - 生命值条,启用生命值条切割动画,Player.enableCutout,-,-,是,玩家框架 - 生命值条
+单位框架,玩家头像,玩家框架 - 生命值条,伤害切割效果颜色,Player.cutoutColor,Player.enableCutout,-,是,玩家框架 - 生命值条
+单位框架,玩家头像,玩家框架 - 生命值条,显示能量与法力回复节拍,Player.energyTick,-,-,否,玩家框架 - 生命值条
+单位框架,战斗与休息,玩家框架 - 战斗效果,启用战斗脉冲动画,Player.combatGlow,-,-,否,玩家框架 - 战斗效果
+单位框架,战斗与休息,玩家框架 - 战斗效果,战斗脉冲速度,Player.glowSpeed,Player.combatGlow,-,否,玩家框架 - 战斗效果
+单位框架,战斗与休息,玩家框架 - 战斗效果,战斗脉冲最大不透明度,Player.glowAlpha,Player.combatGlow,-,否,玩家框架 - 战斗效果
+单位框架,战斗与休息,玩家框架 - 休息效果,启用休息发光动画,Player.restingGlow,-,-,否,玩家框架 - 休息效果
+单位框架,战斗与休息,玩家框架 - 休息效果,休息脉冲速度,Player.restingSpeed,Player.restingGlow,-,否,玩家框架 - 休息效果
+单位框架,战斗与休息,玩家框架 - 休息效果,休息脉冲最大不透明度,Player.restingAlpha,Player.restingGlow,-,否,玩家框架 - 休息效果
+单位框架,战斗与休息,玩家框架 - 休息效果,休息发光动画的颜色,Player.restingColor,Player.restingGlow,-,否,玩家框架 - 休息效果
+单位框架,战斗与休息,PvP 图标,使用深色 PvP 图标,PVPIcon.pvpDark,-,-,否,PvP 图标
+单位框架,目标头像,目标框架 - 外观,深色模式强度,Target.targetDarkMode,-,-,是,目标框架 - 外观
+单位框架,目标头像,目标框架 - 外观,目标框架颜色,Target.targetColor,-,-,否,目标框架 - 外观
+单位框架,目标头像,目标框架 - 外观,目标框架缩放,Target.frameScale,-,-,否,目标框架 - 外观
+单位框架,目标头像,目标框架 - 文字,显示生命值和资源值,Target.textShow,-,-,是,目标框架 - 文字
+单位框架,目标头像,目标框架 - 文字,显示最大生命值和资源值,Target.textMaxShow,Target.textShow,-,是,目标框架 - 文字
+单位框架,目标头像,目标框架 - 文字,隐藏百分比,Target.noPercent,Target.textShow,-,是,目标框架 - 文字
+单位框架,目标头像,目标框架 - 文字,按生命值比例着色,Target.textColoringHealth,Target.textShow,-,是,目标框架 - 文字
+单位框架,目标头像,目标框架 - 文字,按资源比例着色,Target.textColoringResource,Target.textShow,-,是,目标框架 - 文字
+单位框架,目标头像,目标框架 - 文字,目标框架字体,Target.frameFont,-,-,否,目标框架 - 文字
+单位框架,目标头像,目标框架 - 文字,生命值字号,Target.healthSize,Target.textShow,-,是,目标框架 - 文字
+单位框架,目标头像,目标框架 - 文字,资源值字号,Target.manaSize,Target.textShow,-,是,目标框架 - 文字
+单位框架,目标头像,目标框架 - 文字,姓名字号,Target.nameSize,-,-,是,目标框架 - 文字
+单位框架,目标头像,目标框架 - 文字,等级字号,Target.levelSize,-,-,是,目标框架 - 文字
+单位框架,目标光环,目标光环,显示增益,Auras.targetBuffs,-,目标增益与减益,是,目标光环
+单位框架,目标光环,目标光环,显示减益,Auras.targetDebuffs,-,-,是,目标光环
+单位框架,目标光环,目标光环,显示增益计时器,Auras.targetShowBuffTimer,Auras.targetBuffs,-,是,目标光环
+单位框架,目标光环,目标光环,显示减益计时器,Auras.targetShowDebuffTimer,Auras.targetDebuffs,-,是,目标光环
+单位框架,目标光环,目标光环,显示减益旋转动画,Auras.targetShowSpiral,-,-,是,目标光环
+单位框架,目标光环,目标光环,图标大小,Auras.targetAuraSize,-,-,是,目标光环
+单位框架,目标光环,目标光环,图标间距,Auras.targetAuraSpacing,-,-,是,目标光环
+单位框架,目标光环,目标光环,每行图标数,Auras.targetAurasPerRow,-,-,是,目标光环
+单位框架,目标光环,目标光环,图标向右增长,Auras.targetGrowRight,-,-,是,目标光环
+单位框架,目标光环,目标光环,计时器字号,Auras.targetTimerFontSize,-,-,是,目标光环
+单位框架,目标光环,目标光环,计时器颜色风格,Auras.targetTimerStyle,-,-,是,目标光环
+单位框架,目标光环,目标光环,光环水平偏移,Auras.targetAuraX,-,-,是,目标光环
+单位框架,目标光环,目标光环,光环垂直偏移,Auras.targetAuraY,-,-,是,目标光环
+单位框架,目标头像,目标框架 - 生命值条,根据目标反应着色生命值条,Target.colorReaction,-,-,否,目标框架 - 生命值条
+单位框架,目标头像,目标框架 - 生命值条,根据目标职业着色生命值条,Target.colorClass,-,-,否,目标框架 - 生命值条
+单位框架,目标头像,目标框架 - 生命值条,启用生命值条脉冲动画,Target.enablePulse,-,-,是,目标框架 - 生命值条
+单位框架,目标头像,目标框架 - 生命值条,脉冲动画颜色,Target.pulseColor,Target.enablePulse,-,是,目标框架 - 生命值条
+单位框架,目标头像,目标框架 - 生命值条,启用生命值条切割动画,Target.enableCutout,-,-,是,目标框架 - 生命值条
+单位框架,目标头像,目标框架 - 生命值条,伤害切割效果颜色,Target.cutoutColor,Target.enableCutout,-,是,目标框架 - 生命值条
+单位框架,队伍与宠物,迷你框架 - 外观,深色模式强度,Mini.miniDarkMode,-,-,是,迷你框架 - 外观
+单位框架,队伍与宠物,迷你框架 - 外观,迷你框架颜色,Mini.miniColor,-,-,否,迷你框架 - 外观
+单位框架,队伍与宠物,迷你框架 - 外观,宠物框架缩放,Mini.petFrameScale,-,-,否,迷你框架 - 外观
+单位框架,队伍与宠物,迷你框架 - 外观,目标的目标框架缩放,Mini.totFrameScale,-,-,否,迷你框架 - 外观
+单位框架,队伍与宠物,迷你框架 - 外观,队伍框架缩放,Mini.partyFrameScale,-,-,否,迷你框架 - 外观
+单位框架,宠物光环,宠物光环,显示增益,Auras.petBuffs,-,-,是,宠物光环
+单位框架,宠物光环,宠物光环,显示减益,Auras.petDebuffs,-,-,是,宠物光环
+单位框架,宠物光环,宠物光环,显示增益计时器,Auras.petShowBuffTimer,Auras.petBuffs,-,是,宠物光环
+单位框架,宠物光环,宠物光环,显示减益计时器,Auras.petShowDebuffTimer,Auras.petDebuffs,-,是,宠物光环
+单位框架,宠物光环,宠物光环,显示减益旋转动画,Auras.petShowSpiral,-,-,是,宠物光环
+单位框架,宠物光环,宠物光环,图标大小,Auras.petAuraSize,-,-,是,宠物光环
+单位框架,宠物光环,宠物光环,图标间距,Auras.petAuraSpacing,-,-,是,宠物光环
+单位框架,宠物光环,宠物光环,每行图标数,Auras.petAurasPerRow,-,-,是,宠物光环
+单位框架,宠物光环,宠物光环,图标向右增长,Auras.petGrowRight,-,-,是,宠物光环
+单位框架,宠物光环,宠物光环,计时器字号,Auras.petTimerFontSize,-,-,是,宠物光环
+单位框架,宠物光环,宠物光环,计时器颜色风格,Auras.petTimerStyle,-,-,是,宠物光环
+单位框架,宠物光环,宠物光环,光环水平偏移,Auras.petAuraX,-,-,是,宠物光环
+单位框架,宠物光环,宠物光环,光环垂直偏移,Auras.petAuraY,-,-,是,宠物光环
+单位框架,队伍与宠物,迷你框架 - 文字,显示宠物/目标的目标/队伍生命值和法力值文字,Mini.miniTextShow,-,-,否,迷你框架 - 文字
+单位框架,队伍与宠物,迷你框架 - 文字,所有迷你框架字体,Mini.frameFont,-,-,否,迷你框架 - 文字
+单位框架,队伍光环,队伍光环,显示增益,Auras.partyBuffs,-,-,是,队伍光环
+单位框架,队伍光环,队伍光环,显示减益,Auras.partyDebuffs,-,-,是,队伍光环
+单位框架,队伍光环,队伍光环,显示增益计时器,Auras.partyShowBuffTimer,Auras.partyBuffs,-,是,队伍光环
+单位框架,队伍光环,队伍光环,显示减益计时器,Auras.partyShowDebuffTimer,Auras.partyDebuffs,-,是,队伍光环
+单位框架,队伍光环,队伍光环,显示减益旋转动画,Auras.partyShowSpiral,-,-,是,队伍光环
+单位框架,队伍光环,队伍光环,图标大小,Auras.partyAuraSize,-,-,是,队伍光环
+单位框架,队伍光环,队伍光环,图标间距,Auras.partyAuraSpacing,-,-,是,队伍光环
+单位框架,队伍光环,队伍光环,每行图标数,Auras.partyAurasPerRow,-,-,是,队伍光环
+单位框架,队伍光环,队伍光环,图标向右增长,Auras.partyGrowRight,-,-,是,队伍光环
+单位框架,队伍光环,队伍光环,计时器字号,Auras.partyTimerFontSize,-,-,是,队伍光环
+单位框架,队伍光环,队伍光环,计时器颜色风格,Auras.partyTimerStyle,-,-,是,队伍光环
+单位框架,队伍光环,队伍光环,光环水平偏移,Auras.partyAuraX,-,-,是,队伍光环
+单位框架,队伍光环,队伍光环,光环垂直偏移,Auras.partyAuraY,-,-,是,队伍光环
+单位框架,队伍与宠物,迷你框架 - 宠物文字,隐藏宠物生命值和法力值百分比文字,Mini.noPetPercent,Mini.miniTextShow,-,否,迷你框架 - 宠物文字
+单位框架,队伍与宠物,迷你框架 - 宠物文字,显示宠物最大生命值和法力值文字,Mini.miniPetTextMaxShow,Mini.miniTextShow,-,否,迷你框架 - 宠物文字
+单位框架,队伍与宠物,迷你框架 - 目标的目标文字,隐藏目标的目标生命值和法力值百分比文字,Mini.noTotPercent,Mini.miniTextShow,-,否,迷你框架 - 目标的目标文字
+单位框架,队伍与宠物,迷你框架 - 目标的目标文字,显示目标的目标最大生命值和法力值文字,Mini.miniTotTextMaxShow,Mini.miniTextShow,-,否,迷你框架 - 目标的目标文字
+单位框架,队伍与宠物,迷你框架 - 队伍文字,隐藏队伍生命值和法力值百分比文字,Mini.noPartyPercent,Mini.miniTextShow,-,否,迷你框架 - 队伍文字
+单位框架,队伍与宠物,迷你框架 - 队伍文字,显示队伍最大生命值和法力值文字,Mini.miniPartyTextMaxShow,Mini.miniTextShow,-,否,迷你框架 - 队伍文字
+单位框架,队伍与宠物,迷你框架 - 生命值条,根据目标的目标反应着色生命值条,Mini.colorReaction,-,-,否,迷你框架 - 生命值条
+单位框架,队伍与宠物,迷你框架 - 生命值条,根据职业着色目标的目标和队伍生命值条,Mini.colorClass,-,-,否,迷你框架 - 生命值条
+单位框架,队伍与宠物,迷你框架 - 生命值条,启用所有迷你框架低血量脉冲动画,Mini.enablePulse,-,-,否,迷你框架 - 生命值条
+单位框架,队伍与宠物,迷你框架 - 生命值条,所有迷你框架脉冲动画颜色,Mini.pulseColor,Mini.enablePulse,-,否,迷你框架 - 生命值条
+单位框架,队伍与宠物,迷你框架 - 生命值条,启用所有迷你框架伤害切割动画,Mini.enableCutout,-,-,否,迷你框架 - 生命值条
+单位框架,队伍与宠物,迷你框架 - 生命值条,所有迷你框架切割动画颜色,Mini.cutoutColor,Mini.enableCutout,-,否,迷你框架 - 生命值条
+单位框架,职业与资源颜色,配色设置 - 能量颜色,法力,Colors.colorMana,-,-,否,配色设置 - 能量颜色
+单位框架,职业与资源颜色,配色设置 - 能量颜色,怒气,Colors.colorRage,-,-,否,配色设置 - 能量颜色
+单位框架,职业与资源颜色,配色设置 - 能量颜色,集中,Colors.colorFocus,-,-,否,配色设置 - 能量颜色
+单位框架,职业与资源颜色,配色设置 - 能量颜色,能量,Colors.colorEnergy,-,-,否,配色设置 - 能量颜色
+单位框架,职业与资源颜色,配色设置 - 配色方案,职业颜色预设,Colors.colorScheme,-,-,否,配色设置 - 配色方案
+单位框架,职业与资源颜色,配色设置 - 职业颜色,战士,Colors.colorWarrior,-,-,否,配色设置 - 职业颜色
+单位框架,职业与资源颜色,配色设置 - 职业颜色,法师,Colors.colorMage,-,-,否,配色设置 - 职业颜色
+单位框架,职业与资源颜色,配色设置 - 职业颜色,盗贼,Colors.colorRogue,-,-,否,配色设置 - 职业颜色
+单位框架,职业与资源颜色,配色设置 - 职业颜色,德鲁伊,Colors.colorDruid,-,-,否,配色设置 - 职业颜色
+单位框架,职业与资源颜色,配色设置 - 职业颜色,猎人,Colors.colorHunter,-,-,否,配色设置 - 职业颜色
+单位框架,职业与资源颜色,配色设置 - 职业颜色,萨满,Colors.colorShaman,-,-,否,配色设置 - 职业颜色
+单位框架,职业与资源颜色,配色设置 - 职业颜色,牧师,Colors.colorPriest,-,-,否,配色设置 - 职业颜色
+单位框架,职业与资源颜色,配色设置 - 职业颜色,术士,Colors.colorWarlock,-,-,否,配色设置 - 职业颜色
+单位框架,职业与资源颜色,配色设置 - 职业颜色,圣骑士,Colors.colorPaladin,-,-,否,配色设置 - 职业颜色
+单位框架,职业与资源颜色,配色设置 - 单位文字,状态文字配色,Colors.statusTextMode,-,-,否,配色设置 - 单位文字
+单位框架,职业与资源颜色,配色设置 - 单位文字,按职业着色姓名背景和队友姓名,Colors.unitNameClass,-,-,否,配色设置 - 单位文字
+单位框架,独立增益栏,光环设置 - 增益栏,玩家增益显示方式,Auras.buffBarMode,-,-,否,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,显示增益,Auras.buffBarShowBuffs,-,-,是,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,显示减益,Auras.buffBarShowDebuffs,-,-,是,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,显示武器附魔,Auras.buffBarShowWeapons,-,-,否,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,图标大小,Auras.buffBarSize,-,-,是,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,每行图标数,Auras.buffBarPerRow,-,-,是,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,图标间距,Auras.buffBarSpacing,-,-,是,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,分区间距,Auras.buffBarFrameSpacing,-,-,否,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,计时器显示在图标内,Auras.buffBarTimerInside,-,-,否,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,计时器字号,Auras.buffBarTimerFontSize,-,-,是,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,计时器颜色风格,Auras.buffBarTimerStyle,-,-,是,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,排序方式,Auras.buffBarSortOrder,-,-,否,光环设置 - 增益栏
+单位框架,独立增益栏,光环设置 - 增益栏,显示减益旋转动画,Auras.buffBarShowSpiral,-,-,是,光环设置 - 增益栏
+单位框架,焦点头像,焦点框架 - 外观,焦点框架缩放,Focus.focusFrameScale,-,-,否,焦点框架 - 外观
+单位框架,焦点头像,焦点框架 - 外观,显示焦点减益图标,Focus.focusShowDebuffs,-,-,否,焦点框架 - 外观
+单位框架,焦点头像,焦点框架 - 外观,减益图标大小,Focus.focusDebuffSize,Focus.focusShowDebuffs,-,否,焦点框架 - 外观
+单位框架,治疗预读,治疗预读 - 显示范围,在玩家框架显示治疗预读,HealPredict.showPlayer,-,-,否,治疗预读 - 显示范围
+单位框架,治疗预读,治疗预读 - 显示范围,在目标框架显示治疗预读,HealPredict.showTarget,-,-,否,治疗预读 - 显示范围
+单位框架,治疗预读,治疗预读 - 显示范围,在小队框架显示治疗预读,HealPredict.showParty,-,-,否,治疗预读 - 显示范围
+单位框架,治疗预读,治疗预读 - 显示范围,在焦点框架显示治疗预读,HealPredict.showFocus,-,-,否,治疗预读 - 显示范围
+单位框架,治疗预读,治疗预读 - 外观,预读条颜色,HealPredict.predictColor,-,-,否,治疗预读 - 外观
+单位框架,治疗预读,治疗预读 - 外观,预读条不透明度,HealPredict.predictAlpha,-,-,否,治疗预读 - 外观
+单位框架,治疗预读,治疗预读 - 外观,允许超出满血线的百分比,HealPredict.predictOverheal,-,-,否,治疗预读 - 外观
+单位框架,护盾吸收,护盾吸收 - 显示,在生命条上显示护盾吸收段,Shield.shieldShowBar,-,-,否,护盾吸收 - 显示
+单位框架,护盾吸收,护盾吸收 - 显示,护盾段叠加斜纹（巨龙时代原版效果）,Shield.shieldOverlay,Shield.shieldShowBar,-,否,护盾吸收 - 显示
+单位框架,护盾吸收,护盾吸收 - 显示,护盾超出生命上限时在生命条右端显示光柱,Shield.shieldGlow,Shield.shieldShowBar,-,否,护盾吸收 - 显示
+单位框架,护盾吸收,护盾吸收 - 显示,溢出光柱宽度,Shield.shieldGlowWidth,Shield.shieldGlow,-,否,护盾吸收 - 显示
+单位框架,护盾吸收,护盾吸收 - 显示,溢出光柱水平偏移,Shield.shieldGlowOffset,Shield.shieldGlow,-,否,护盾吸收 - 显示
+单位框架,护盾吸收,护盾吸收 - 显示,护盾段不透明度,Shield.shieldAlpha,Shield.shieldShowBar,-,否,护盾吸收 - 显示
+单位框架,护盾吸收,护盾吸收 - 显示,护盾颜色,Shield.shieldTint,Shield.shieldShowBar,-,否,护盾吸收 - 显示
+单位框架,护盾吸收,护盾吸收 - 文字,在生命值文字后追加护盾总吸收量,Shield.shieldShowText,-,-,否,护盾吸收 - 文字
+单位框架,护盾吸收,护盾吸收 - 文字,护盾数字的格式,Shield.shieldTextFormat,Shield.shieldShowText,-,否,护盾吸收 - 文字
+单位框架,护盾吸收,护盾吸收 - 文字,护盾数字颜色,Shield.shieldTextColor,Shield.shieldShowText,-,否,护盾吸收 - 文字
+单位框架,护盾吸收,护盾吸收 - 文字,护盾值达到 1 万时缩写,Shield.shieldTextShort,Shield.shieldShowText,-,否,护盾吸收 - 文字
+单位框架,护盾吸收,护盾吸收 - 数值,按天赋等级修正护盾数值,Shield.shieldTalentFix,-,-,否,护盾吸收 - 数值
+单位框架,护盾吸收,护盾吸收 - 数值,按实际吸收量自动校准,Shield.shieldAutoCalibrate,-,-,否,护盾吸收 - 数值
+单位框架,护盾吸收,护盾吸收 - 数值,追踪单属性防护结界（火焰/冰霜/暗影）,Shield.shieldTrackWards,-,-,否,护盾吸收 - 数值
+单位框架,护盾吸收,护盾吸收 - 数值,无法确定扣减量时在数字前加 ~ 标记,Shield.shieldUncertainMark,-,-,否,护盾吸收 - 数值
+单位框架,护盾吸收,护盾吸收 - 行为,有护盾时抑制生命条掉血余晖（原版行为）,Shield.shieldSuppressCutout,-,-,否,护盾吸收 - 行为
+单位框架,护盾吸收,护盾吸收 - 行为,输出护盾调试日志,Shield.shieldDebug,-,-,否,护盾吸收 - 行为
+经验/声望,外观与字体,外观,深色模式强度,Xprep.xprepDarkMode,-,-,是,外观
+经验/声望,外观与字体,外观,经验/声望颜色,Xprep.xprepColor,-,-,否,外观
+经验/声望,外观与字体,外观,经验和声望条的背景不透明度,Xprep.bgAlpha,-,-,否,外观
+经验/声望,经验条,经验条,显示经验条,Xprep.showXpBar,-,-,否,经验条
+经验/声望,经验条,经验条,显示经验文字,Xprep.showXpText,-,-,否,经验条
+经验/声望,经验条,经验条,悬停经验条时显示经验文字,Xprep.hoverXP,Xprep.showXpText,-,否,经验条
+经验/声望,经验条,经验条,获得经验时显示经验文字5秒,Xprep.showXpOnGain,Xprep.showXpText,-,否,经验条
+经验/声望,经验条,经验条,经验条字号,Xprep.xpBarTextSize,Xprep.showXpText,-,否,经验条
+经验/声望,经验条,经验条,经验条的高度,Xprep.xpBarHeight,Xprep.showXpBar,-,否,经验条
+经验/声望,经验条,经验条,经验条的宽度,Xprep.xpBarWidth,Xprep.showXpBar,-,否,经验条
+经验/声望,经验条,经验条,经验条不透明度,Xprep.xpBarAlpha,Xprep.showXpBar,-,否,经验条
+经验/声望,外观与字体,字体,经验和声望条字体,Xprep.barFont,-,-,否,字体
+经验/声望,声望条,声望条,显示声望文字,Xprep.showRepText,-,-,否,声望条
+经验/声望,声望条,声望条,自动追踪获得声望的阵营,Xprep.autoTrack,-,-,否,声望条
+经验/声望,声望条,声望条,悬停声望条时显示声望文字,Xprep.hoverRep,Xprep.showRepText,-,否,声望条
+经验/声望,声望条,声望条,获得声望时显示声望文字5秒,Xprep.showRepOnGain,Xprep.showRepText,-,否,声望条
+经验/声望,声望条,声望条,声望条字号,Xprep.repBarTextSize,Xprep.showRepText,-,否,声望条
+经验/声望,声望条,声望条,声望条的高度,Xprep.repBarHeight,-,-,否,声望条
+经验/声望,声望条,声望条,声望条的宽度,Xprep.repBarWidth,-,-,否,声望条
+经验/声望,声望条,声望条,声望条不透明度,Xprep.repBarAlpha,-,-,否,声望条
+诊断,-,错误记录,只看 DFUI,Errors.bugOnlyDFUI,-,-,否,错误记录
+诊断,-,错误通知,有新错误时弹出通知,Errors.bugAutoToast,-,-,否,错误通知
+辅助功能,所有分类常驻,即时开关,启用已勾选的辅助功能,Assist.masterOn,-,-,否,即时开关
+辅助功能,接交任务,接交任务,自动接受任务,Assist.autoQuestAccept,Assist.masterOn,-,否,自动化
+辅助功能,接交任务,接交任务,自动交还任务,Assist.autoQuestTurnin,Assist.masterOn,-,否,自动化
+辅助功能,背包与商人,背包与商人,自动打开背包,Assist.autoBag,Assist.masterOn,-,否,自动化
+辅助功能,背包与商人,背包与商人,自动开锁（盗贼）,Assist.autoUnlock,Assist.masterOn,-,否,自动化
+辅助功能,背包与商人,背包与商人,自动卖灰,Assist.autoSell,Assist.masterOn,-,否,自动化
+辅助功能,背包与商人,背包与商人,自动修理,Assist.autoRepair,Assist.masterOn,-,否,自动化
+辅助功能,拾取与投骰,拾取与投骰,自动确认拾取绑定（含组队）,Assist.autoBoP,Assist.masterOn,-,否,自动化
+辅助功能,拾取与投骰,拾取与投骰,自动投骰,Assist.autoRoll,Assist.masterOn,-,否,自动化
+辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 蓝,Assist.rollBlue,Assist.autoRoll,-,否,自动化
+辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 史诗及以上,Assist.rollEpic,Assist.autoRoll,-,否,自动化
+辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 灰白,Assist.rollGray,Assist.autoRoll,-,否,自动化
+辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 绿,Assist.rollGreen,Assist.autoRoll,-,否,自动化
+辅助功能,战斗与移动,战斗与移动,自动站立,Assist.autoStand,Assist.masterOn,-,否,自动化
+辅助功能,战斗与移动,战斗与移动,自动攻击（仅战斗中）,Assist.autoAttack,Assist.masterOn,-,否,自动化
+辅助功能,战斗与移动,战斗与移动,死亡后自动释放灵魂,Assist.autoRelease,Assist.masterOn,-,否,自动化
+辅助功能,战斗与移动,战斗与移动,自动下马/解形态,Assist.autoDismount,Assist.masterOn,-,否,自动化
+辅助功能,战斗与移动,战斗与移动,自动切换姿态,Assist.autoStance,Assist.masterOn,-,否,自动化
+辅助功能,战斗与移动,战斗与移动,动作条自动升级,Assist.autoLearnReplace,Assist.masterOn,-,否,自动化
+辅助功能,安全模块,安全模块,血量报警,Assist.safeHealth,Assist.masterOn,-,否,安全模块
+辅助功能,安全模块,安全模块,呼吸/溺水监控,Assist.safeBreath,Assist.masterOn,-,否,安全模块
+辅助功能,安全模块,安全模块,精英目标警告,Assist.safeElite,Assist.masterOn,-,否,安全模块
+辅助功能,安全模块,安全模块,区域危险检查,Assist.safeZone,Assist.masterOn,-,否,安全模块
+辅助功能,界面,界面,攻击计时条,Assist.uiAttackBar,Assist.masterOn,-,否,界面
+辅助功能,界面,界面,快速标记,Assist.uiQuickMark,Assist.masterOn,-,否,界面
+辅助功能,界面,界面,进战/脱战横幅,Assist.uiCombatAlert,Assist.masterOn,-,否,界面
+辅助功能,界面,界面,标记已学配方,Assist.uiMarkKnown,Assist.masterOn,-,否,界面
+辅助功能,界面,界面,目标箭头样式,Assist.targetArrowStyle,Assist.uiTargetArrow,-,否,界面
+辅助功能,界面,界面,目标箭头标记,Assist.uiTargetArrow,Assist.masterOn,-,否,界面
+辅助功能,界面,界面,怪物属性提示,Assist.uiMobInfo,Assist.masterOn,-,否,界面
+辅助功能,链接,链接,Alt+点击物品转英文,Assist.linkItemEnUS,Assist.masterOn,-,否,链接
+辅助功能,链接,链接,Ctrl+点击任务转英文,Assist.linkPfQuest,Assist.masterOn,-,否,链接
+辅助功能,公会播报,公会播报,公会战斗播报,Assist.guildCombatAlert,Assist.masterOn,-,否,公会播报
+辅助功能,公会播报,公会播报,模拟模式（只本地预览）,Assist.guildSimMode,Assist.masterOn,-,否,公会播报
+施法与姓名板 / 姓名板 / 完整姓名板,-,交互,右键短按同时启动自动攻击（需单独开启）,full.dfui.rightAttack,-,-,否,交互
+施法与姓名板 / 姓名板 / 完整姓名板,-,交互,短按阈值,full.nameplates.clickthreshold,-,-,否,交互
+施法与姓名板 / 姓名板 / 完整姓名板,-,交互,鼠标穿透,full.nameplates.clickthrough,-,-,否,交互
+施法与姓名板 / 姓名板 / 完整姓名板,-,交互,重叠,full.nameplates.overlap,-,-,否,交互
+施法与姓名板 / 姓名板 / 完整姓名板,-,交互,右键转镜,full.nameplates.rightclick,-,-,否,交互
+施法与姓名板 / 姓名板 / 完整姓名板,-,交互,整板纵向偏移,full.nameplates.vertical_offset,-,-,否,交互
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,原生冷却文字,full.appearance.cd.blizzard,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,天颜色,full.appearance.cd.daycolor,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,减益倒计时,full.appearance.cd.debuffs,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,按尺寸缩放字号,full.appearance.cd.dynamicsize,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,计时字体,full.appearance.cd.font,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,姓名板计时字号,full.appearance.cd.font_size,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,原生冷却字号,full.appearance.cd.font_size_blizz,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,其他插件冷却字号,full.appearance.cd.font_size_foreign,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,其他插件冷却文字,full.appearance.cd.foreign,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,隐藏外部转圈动画,full.appearance.cd.hideanim,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,小时颜色,full.appearance.cd.hourcolor,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,临期颜色,full.appearance.cd.lowcolor,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,尾段小数,full.appearance.cd.milliseconds,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,分钟颜色,full.appearance.cd.minutecolor,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,秒颜色,full.appearance.cd.normalcolor,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,最短总时长,full.appearance.cd.threshold,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,将姓名板计时样式用于原生和第三方冷却,full.dfui.useSharedTimers,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,标记横移,full.nameplates.raidiconoffx,-,-,否,图标与标记
+施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,标记纵移,full.nameplates.raidiconoffy,-,-,否,图标与标记
+施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,标记锚点,full.nameplates.raidiconpos,-,-,否,图标与标记
+施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,标记尺寸,full.nameplates.raidiconsize,-,-,否,图标与标记
+施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,图腾图标,full.nameplates.totemicons,-,-,否,图标与标记
+施法与姓名板 / 姓名板 / 完整姓名板,-,姓名与字体,单位字体,full.global.font_unit,-,-,否,姓名与字体
+施法与姓名板 / 姓名板 / 完整姓名板,-,姓名与字体,单位字号,full.global.font_unit_size,-,-,否,姓名与字体
+施法与姓名板 / 姓名板 / 完整姓名板,-,姓名与字体,友方玩家姓名职业色,full.nameplates.friendclassnamec,-,-,否,姓名与字体
+施法与姓名板 / 姓名板 / 完整姓名板,-,姓名与字体,字体样式,full.nameplates.name.fontstyle,-,-,否,姓名与字体
+施法与姓名板 / 姓名板 / 完整姓名板,-,姓名与字体,公会名,full.nameplates.showguildname,-,-,否,姓名与字体
+施法与姓名板 / 姓名板 / 完整姓名板,-,姓名与字体,使用单位字体,full.nameplates.use_unitfonts,-,-,否,姓名与字体
+施法与姓名板 / 姓名板 / 完整姓名板,-,姓名与字体,姓名缩写,full.unitframes.abbrevname,-,-,否,姓名与字体
+施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,菜单字体,full.global.font_default,-,-,否,总览与显隐
+施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,菜单字号,full.global.font_size,-,-,否,总览与显隐
+施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,地区兼容字体,full.global.force_region,-,-,否,总览与显隐
+施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,设置语言,full.global.language,-,-,否,总览与显隐
+施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,模式切换时标注重载提示,full.gui.reloadmarker,-,-,否,总览与显隐
+施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,显示不可用项,full.gui.showdisabled,-,-,否,总览与显隐
+施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,友方显隐,full.nameplates.showfriendly,-,-,否,总览与显隐
+施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,敌方显隐,full.nameplates.showhostile,-,-,否,总览与显隐
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,减益间隔,full.nameplates.debuffoffset,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,黑名单,full.nameplates.debuffs.blacklist,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,筛选模式,full.nameplates.debuffs.filter,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,减益方向,full.nameplates.debuffs.position,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,层数,full.nameplates.debuffs.showstacks,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,白名单,full.nameplates.debuffs.whitelist,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,图标大小,full.nameplates.debuffsize,-,-,是,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,离开可观测单位后估时,full.nameplates.guessdebuffs,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,施法条高度,full.nameplates.heightcast,-,-,是,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,仅自己施加,full.nameplates.selfdebuff,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,完整姓名板施法条,full.nameplates.showcastbar,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,减益图标,full.nameplates.showdebuffs,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,法术名,full.nameplates.spellname,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,只显示目标读条,full.nameplates.targetcastbar,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,生命估算,full.global.libhealth,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,所需掉血比例,full.global.libhealth_dmg,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,可信样本阈值,full.global.libhealth_hit,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,战斗色覆盖血条,full.nameplates.barcombatstate,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,施法覆盖,full.nameplates.ccombatcasting,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,正在攻击他人,full.nameplates.ccombatnothreat,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,敌方 NPC 无目标,full.nameplates.ccombatstun,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,正在攻击自己,full.nameplates.ccombatthreat,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,施法状态色,full.nameplates.combatcasting,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,攻击他人颜色,full.nameplates.combatnothreat,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,无目标颜色,full.nameplates.combatstun,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,攻击自己颜色,full.nameplates.combatthreat,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,目标连击点,full.nameplates.cpdisplay,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,生命格式,full.nameplates.hptextformat,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,生命文字对齐,full.nameplates.hptextpos,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,战斗姓名色,full.nameplates.namefightcolor,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,战斗色覆盖边框,full.nameplates.outcombatstate,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,生命文字,full.nameplates.showhp,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,数字缩写,full.unitframes.abbrevnum,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,血条纵向偏移,full.nameplates.health.offset,-,-,否,生命条外观
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,材质,full.nameplates.healthtexture,-,-,否,生命条外观
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,血条高度,full.nameplates.heighthealth,-,-,否,生命条外观
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,竖向生命填充,full.nameplates.verticalhealth,-,-,否,生命条外观
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,姓名板宽度,full.nameplates.width,-,-,否,生命条外观
+施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,光晕色,full.nameplates.glowcolor,-,-,否,目标高亮
+施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,目标边框色,full.nameplates.highlightcolor,-,-,否,目标高亮
+施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,非目标透明度,full.nameplates.notargalpha,-,-,否,目标高亮
+施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,目标发光,full.nameplates.targetglow,-,-,否,目标高亮
+施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,目标边框,full.nameplates.targethighlight,-,-,否,目标高亮
+施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,目标缩放,full.nameplates.targetzoom,-,-,否,目标高亮
+施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,目标放大比例,full.nameplates.targetzoomval,-,-,否,目标高亮
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,背景色,full.appearance.border.background,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,边框色,full.appearance.border.color,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,边框样式,full.appearance.border.force_blizz,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,高分屏边框,full.appearance.border.hidpi,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,边框宽度,full.appearance.border.nameplates,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,像素对齐,full.appearance.border.pixelperfect,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,敌方职业色,full.nameplates.enemyclassc,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,友方职业色,full.nameplates.friendclassc,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,敌方边框,full.nameplates.outenemy,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,友方玩家边框,full.nameplates.outfriendly,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,友方 NPC 边框,full.nameplates.outfriendlynpc,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,边框与颜色,中立边框,full.nameplates.outneutral,-,-,否,边框与颜色
+施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏小动物血条,full.nameplates.critters,-,-,否,过滤
+施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏敌对 NPC 血条,full.nameplates.enemynpc,-,-,否,过滤
+施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏敌方玩家血条,full.nameplates.enemyplayer,-,-,否,过滤
+施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏友方 NPC 血条,full.nameplates.friendlynpc,-,-,否,过滤
+施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏友方玩家血条,full.nameplates.friendlyplayer,-,-,否,过滤
+施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,掉血时保留血条,full.nameplates.fullhealth,-,-,否,过滤
+施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏中立血条,full.nameplates.neutralnpc,-,-,否,过滤
+施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,目标保留血条,full.nameplates.target,-,-,否,过滤
+施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏图腾血条,full.nameplates.totems,-,-,否,过滤

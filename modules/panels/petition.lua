@@ -19,20 +19,14 @@ DFUI:NewMod("Petition", 5, function()
     if PetitionFrameCloseButton then PetitionFrameCloseButton:Hide() end
 
     -- 青铜框：有头像用 frameStyle=1(带孔)，无头像用 2(无孔)，自适应免露岩石
-    local customBg = DFUI.CreatePaperDollFrame("DFUI_PetitionBg", PetitionFrame, 384, 512, (portrait and 1) or 2)
+    local customBg = DFUI.CreatePaperDollFrame("DFUI_PetitionBg", PetitionFrame, 384, 512, (portrait and 1) or 2, -1)
     customBg:SetPoint("TOPLEFT", PetitionFrame, "TOPLEFT", 12, -12)
     customBg:SetPoint("BOTTOMRIGHT", PetitionFrame, "BOTTOMRIGHT", -32, 55)
-    customBg:SetFrameLevel(PetitionFrame:GetFrameLevel() - 1)
 
     -- 头像（复用工厂，青铜框当圆环）
     DFUI.AttachPortrait(customBg, portrait)
 
-    -- NPC 名字框（PetitionNpcNameFrame 是 Frame，整体重锚顶部）
-    if PetitionNpcNameFrame then
-        PetitionNpcNameFrame:SetParent(customBg)
-        PetitionNpcNameFrame:ClearAllPoints()
-        PetitionNpcNameFrame:SetPoint("TOP", customBg, "TOP", 0, -6)
-    end
+    DFUI.StylePanelTitle(customBg, PetitionFrameNpcNameText)
 
     -- 红关闭
     local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(PetitionFrame) end)
@@ -41,6 +35,10 @@ DFUI:NewMod("Petition", 5, function()
     closeButton:SetHeight(20)
     closeButton:SetFrameLevel(customBg:GetFrameLevel() + 3)
 
+    DFUI.SkinActionButtons(
+        PetitionFrameCancelButton, PetitionFrameSignButton,
+        PetitionFrameRequestButton, PetitionFrameRenameButton
+    )
     CenterFrame(PetitionFrame)
     HookScript(PetitionFrame, "OnShow", function() customBg:Show() end)
 

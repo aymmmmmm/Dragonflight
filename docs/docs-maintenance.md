@@ -1,6 +1,6 @@
 # 文档维护规范
 
-本文件定义 `Dragonflight-Fix/docs/` 下文档的写作、同步、归档约定。所有维护者（含 AI）必须遵守。
+本文件定义 `Dragonflight/docs/` 下文档的写作、同步、归档约定。所有维护者（含 AI）必须遵守。
 
 ---
 
@@ -32,7 +32,7 @@
 
 ### 每个 Phase / 大功能完成
 
-- [ ] 更新 `dragonflight-fix-work-plan.md`：把对应任务标 ✅，补「说明」列（落地文件 + 行为）。
+- [ ] 更新 `dragonflight-work-plan.md`：把对应任务标 ✅，补「说明」列（落地文件 + 行为）。
 - [ ] 新增模块 / 文件入 `.toc` 了吗？work-plan 里注明「已入 .toc」或「⚠️ 磁盘存在但未入 .toc（未参与运行）」——两者运行后果不同，必须区分。
 - [ ] 新功能是否需要新建设计 / 进度文档？建后在 work-plan 的「参考文档」段补链接。
 
@@ -51,13 +51,13 @@
 |------|--------------|------|------|
 | **对比** | `-comparison` | 与 DF3 / DFRL / retail 等参照物的差异分析 | `dragonflight-comparison.md`、`dfui-vs-df3-comparison.md`、`spellbook-comparison.md` |
 | **设计** | `-design` | 模块设计方案、架构、纹理 / 布局规范 | `panel-skinning-design.md`、`unit-frames-design.md`、`social-panel-design.md` |
-| **进度** | `-progress`、`work-plan`、`execution-plan` | 任务清单、完成状态、阶段计划 | `dragonflight-fix-work-plan.md`、`panel-skinning-progress.md`、`loot-module-progress.md` |
+| **进度** | `-progress`、`work-plan`、`execution-plan` | 任务清单、完成状态、阶段计划 | `dragonflight-work-plan.md`、`panel-skinning-progress.md`、`loot-module-progress.md` |
 | **调试** | `-debug`、`-problem`、`-issues`、`-analysis` | 具体 bug 排查、根因定位、布局分析、已知问题 | `profession-panel-debug.md`、`spellbook-inner-border-problem.md`、`panel-known-issues.md` |
 | **参考** | `-overview`、`factory-functions`、`*-system` 等 | 工厂函数、配置系统、模块总览等可复用速查 | `modules-overview.md`、`factory-functions.md`、`config-system.md` |
 
 约定：
 - 同一模块允许多类文档并存（如 `spellbook-*` 有 comparison / layout-analysis / inner-border-problem）。
-- 跨模块的总索引 / 计划信息集中在 `dragonflight-fix-work-plan.md`，新文档建好后在其「参考文档」段挂链接。
+- 跨模块的总索引 / 计划信息集中在 `dragonflight-work-plan.md`，新文档建好后在其「参考文档」段挂链接。
 
 ---
 

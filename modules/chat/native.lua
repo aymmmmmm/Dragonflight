@@ -1,0 +1,218 @@
+local N=DFUI.Tweaks
+local C={ready=false}
+N.Chat=C
+
+-- Only transform plain spans. Existing links are atomic even when their
+-- display text contains another URL. Leave already-coloured spans intact.
+function C:Spans(text,fn,onLink)
+    local chunks={}
+    local pos=1
+    while true do
+        local a,b=string.find(text,"|H[^|]-|h.-|h",pos)
+        local x,y=string.find(text,"|c%x%x%x%x%x%x%x%x.-|r",pos)
+        if x and (not a or x<a) then a,b=x,y end
+        if not a then table.insert(chunks,(fn(string.sub(text,pos)))) break end
+        if a>pos then table.insert(chunks,(fn(string.sub(text,pos,a-1)))) end
+        local chunk=string.sub(text,a,b)
+        table.insert(chunks,onLink and onLink(chunk) or chunk)
+        pos=b+1
+    end
+    return table.concat(chunks)
+end
+local function clink(raw)
+    local _,_,kind,hex,fields,title=string.find(raw,"^{CLINK:(%a+):(%x+):([%d:%-]+):([^|{}]+)}$")
+    if not kind then
+        _,_,hex,fields,title=string.find(raw,"^{CLINK:(%x+):([%d:%-]+):([^|{}]+)}$")
+        kind="item"
+    end
+    if not hex or string.len(hex)~=8 then return raw end
+    local count=0
+    for s in string.gfind(fields..":","([^:]*):") do
+        if not string.find(s,"^%-?%d+$") then return raw end
+        count=count+1
+    end
+    if not ((kind=="item" and (count==4 or count==8)) or (kind=="quest" and count==2)
+        or ((kind=="spell" or kind=="enchant") and count==1)) then return raw end
+    return "|c"..hex.."|H"..kind..":"..fields.."|h["..title.."]|h|r"
+end
+
+function C:Transform(text,filters,when,skipURLs)
+    if N:On(20) and string.find(text,"{CLINK:",1,true) then
+        text=self:Spans(text,function(s) return (string.gsub(s,"({CLINK:[^}]+})",clink)) end)
+    end
+    if not Prat and N:On(18) and string.find(text,"|Hplayer:",1,true) then
+        text=self:Spans(text,function(s) return s end,function(link)
+            local _,_,name=string.find(link,"^|Hplayer:([^:|]+)")
+            if not name then return link end
+            local c=DFUI_Libs.libunitscan:Color(name)
+            if c then return string.format("|cff%02x%02x%02x",255*c.r,255*c.g,255*c.b)..link.."|r" end
+            return link
+        end)
+    end
+    if filters.urls and not skipURLs then text=self:Spans(text,filters.urls) end
+    if filters.timestamp then text=filters.timestamp(text,when) end
+    return text
+end
+function C:Stamp(text,when)
+    local db=DFUI.tempDB.Chat
+    local c=db.chatTimestampColor
+    local fmt=db.timestampFormat=="十二小时" and "%I:%M:%S %p" or db.timestampFormat=="时分秒" and "%H:%M:%S" or "%H:%M"
+    local brackets=db.timestampBrackets=="无" and "" or db.timestampBrackets
+    local stamp=when and date(fmt,when) or date(fmt)
+    return string.format("|cff%02x%02x%02x%s%s%s|r ",255*c[1],255*c[2],255*c[3],
+        string.sub(brackets,1,1),stamp,string.sub(brackets,2,2))..text
+end
+
+-- Links and name colours stop at five combat groups. History allows
+-- exactly five. Timestamps apply to all chat windows, including combat.
+local function combatGroups(frame)
+    if frame==CombatLog then return 6 end
+    local groups=frame.messageTypeList
+    if type(groups)~="table" then return frame==ChatFrame2 and 6 or 0 end
+    local count=0
+    for _,msg in pairs(groups) do
+        if type(msg)=="string" and (string.find(msg,"SPELL",1,true) or string.find(msg,"COMBAT",1,true)) then
+            count=count+1
+            if count>5 then break end
+        end
+    end
+    return count
+end
+
+function C:Display(original,i,frame,filters,text,r,g,b,id,hold,when)
+    if type(text)=="string" and self.ready then
+        local groups=combatGroups(frame)
+        if not when and N:On(47) and groups<=5 then
+            local rows=DFUI_ChatHistory[i] or {}
+            DFUI_ChatHistory[i]=rows
+            table.insert(rows,{text=text,r=r,g=g,b=b,when=time()})
+            while table.getn(rows)>30 do table.remove(rows,1) end
+        end
+        if groups>=5 then
+            if filters.timestamp then text=filters.timestamp(text,when) end
+            return original(frame,text,r,g,b,id,hold)
+        end
+        -- ChatMOD scans inside existing links. Defer URLs only when its live
+        -- chat handler is the next receiver. The reverse order is covered by Spans.
+        local chatModURLs = filters.urls and original == _G.S_AddMessage
+            and _G.SCCN_hyperlinker == 1 and type(event) == "string"
+            and string.find(event, "CHAT_MSG", 1, true)
+        text=self:Transform(text,filters,when,chatModURLs)
+    end
+    return original(frame,text,r,g,b,id,hold)
+end
+function C:Click(link,text)
+    if not N:On(20) or not link then return end
+    local _,_,name=string.find(link,"^player:([^:|]+)")
+    if name and IsShiftKeyDown() and ChatFrameEditBox:IsVisible() then
+        local _,_,player=string.find(name,"([^%s%[%]]+)%s*$")
+        if not player then return end
+        ChatFrameEditBox:Insert("|cffffffff|Hplayer:"..player.."|h["..player.."]|h|r")
+        return true
+    end
+    local _,_,id=string.find(link,"^quest:(%d+):")
+    if id and not (pfQuest or Questie or ShaguQuest) then
+        local _,_,title=string.find(text or "","%[(.-)%]")
+        if not title then return end
+        ItemRefTooltip:SetOwner(UIParent,"ANCHOR_PRESERVE")
+        ItemRefTooltip:ClearLines()
+        ItemRefTooltip:AddLine(title,1,.83,0)
+        ItemRefTooltip:AddDoubleLine("任务 ID",id)
+        ItemRefTooltip:Show()
+        return true
+    end
+end
+local function wheel()
+    if arg1>0 then
+        if IsShiftKeyDown() then this:ScrollToTop() else this:ScrollUp() end
+    elseif arg1<0 then
+        if IsShiftKeyDown() then this:ScrollToBottom() else this:ScrollDown() end
+    end
+end
+local function center()
+    if not N:On(46) then return end
+    local top=12
+    for _,f in pairs({MainMenuBar,MultiBarBottomLeft,MultiBarBottomRight,PetActionBarFrame,ShapeshiftBarFrame,BonusActionBarFrame,ActionButton1}) do
+        if f:IsVisible() and f:GetTop() then
+            local y=f:GetTop()*f:GetEffectiveScale()/UIParent:GetEffectiveScale()
+            if y<UIParent:GetHeight()*.6 then top=math.max(top,y+8) end
+        end
+    end
+    ChatFrameEditBox:ClearAllPoints()
+    ChatFrameEditBox:SetWidth(340)
+    ChatFrameEditBox:SetPoint("BOTTOM",UIParent,"BOTTOM",0,top)
+end
+function C:Setup(originals,filters)
+    local edit=ChatFrameEditBox
+    local old={fonts={},buttons={},sticky={},points={},width=edit:GetWidth()}
+    for i=1,edit:GetNumPoints() do table.insert(old.points,{edit:GetPoint(i)}) end
+    old.alt=true
+    if edit.GetAltArrowKeyMode then old.alt=edit:GetAltArrowKeyMode() end
+    local function shortcuts()
+        if not N:Own(27) then return end
+        local enabled=N:On(27)
+        if not enabled and not old.changed then return end
+        for f in pairs(originals) do
+            if enabled and not old.buttons[f] then
+                local prev={script=f:GetScript("OnMouseWheel")}
+                if f.IsMouseWheelEnabled then prev.enabled=f:IsMouseWheelEnabled() end
+                old.buttons[f]=prev
+                f:EnableMouseWheel(true)
+                f:SetScript("OnMouseWheel",wheel)
+            elseif not enabled and old.buttons[f] then
+                if f:GetScript("OnMouseWheel")==wheel then
+                    f:SetScript("OnMouseWheel",old.buttons[f].script)
+                    f:EnableMouseWheel(old.buttons[f].enabled or false)
+                end
+                old.buttons[f]=nil
+            end
+        end
+        for _,key in ipairs({"WHISPER","OFFICER","RAID_WARNING","CHANNEL"}) do
+            local info=ChatTypeInfo[key]
+            if info then
+                if enabled and not old.changed then old.sticky[key]=info.sticky end
+                if enabled then info.sticky=1 else info.sticky=old.sticky[key] end
+            end
+        end
+        if enabled then edit:SetAltArrowKeyMode(false) else edit:SetAltArrowKeyMode(old.alt) end
+        old.changed=enabled
+    end
+    local function outline()
+        for f in pairs(originals) do
+            if N:On(48) then
+                local path,size,flags=f:GetFont()
+                if path then
+                    old.fonts[f]=old.fonts[f] or {path,size,flags}
+                    f:SetFont(path,size,"OUTLINE")
+                end
+            elseif old.fonts[f] then f:SetFont(unpack(old.fonts[f])) old.fonts[f]=nil end
+        end
+    end
+    local function input()
+        if N:On(46) then old.center=true center()
+        elseif old.center then
+            edit:ClearAllPoints() edit:SetWidth(old.width)
+            for _,p in ipairs(old.points) do edit:SetPoint(unpack(p)) end
+            old.center=nil
+        end
+    end
+    DFUI.env.HookScript(edit,"OnShow",center)
+    DFUI:NewCallbacks("Chat",{centerInput=input,shortcuts=shortcuts,outline=outline,history=function()
+        if not N:On(47) or type(DFUI_ChatHistory)~="table" then DFUI_ChatHistory={} end
+    end})
+    self.ready=true
+    if N:On(47) then
+        for i,rows in pairs(DFUI_ChatHistory) do
+            local f=_G["ChatFrame"..i]
+            if f and originals[f] and type(rows)=="table" and combatGroups(f)<=5 then
+                for j=math.max(1,table.getn(rows)-29),table.getn(rows) do
+                    local row=rows[j]
+                    if type(row)=="table" and type(row.text)=="string" and type(row.when)=="number" then
+                        self:Display(originals[f],i,f,filters,row.text,row.r,row.g,row.b,nil,nil,row.when)
+                    end
+                end
+            end
+        end
+    end
+end
+N:Login(function() if not N:On(47) then DFUI_ChatHistory={} end end)

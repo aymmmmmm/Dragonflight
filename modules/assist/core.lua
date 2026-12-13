@@ -115,14 +115,40 @@ end
 
 function DFUI.Assist:SetEnabled(key, val)
     val = (val and true) or false
-    DFUI:SetTempDB("Assist", key, val)
-    if self.db then self.db[key] = val end
+    DFUI.gui.Settings:Write("Assist", key, val)
+end
+
+-- 只清待执行动作，不卸载 UI 或重新执行模块 load。策略变化只影响对应的任务。
+local function CancelPending(key, profileChanged)
+    for _, m in pairs(DFUI.Assist.modules) do
+        if m.cancel and (not key or key == m.key or (m.cancelOn and m.cancelOn[key])) then
+            m:cancel(key, profileChanged)
+        end
+    end
+end
+
+function DFUI.Assist:OnSettingChanged(key, oldValue, value)
+    if oldValue == value then return end
+    self.db = DFUI.tempDB and DFUI.tempDB.Assist
+    if key == "enabled" or key == "masterOn" then
+        if value == false then CancelPending() end
+    else
+        CancelPending(key)
+    end
+    if self.RefreshPanel then self.RefreshPanel(key) end
+end
+
+function DFUI.Assist:OnProfileChanged()
+    CancelPending(nil, true)
+    self.db = DFUI.tempDB and DFUI.tempDB.Assist
+    if self.RefreshPanel then self.RefreshPanel() end
 end
 
 ----------------------------------------------------------------------
 -- 模块注册
 --   mod = { key, title, desc, group, default,
---           events={EVENT=function(self) ... end}, onUpdate=fn, load=fn }
+--           events={EVENT=function(self) ... end}, onUpdate=fn, load=fn,
+--           cancel=fn, cancelOn={关联设置键=true} }
 ----------------------------------------------------------------------
 function DFUI.Assist:register(mod)
     if not mod or not mod.key then return end
@@ -149,7 +175,12 @@ end
 ----------------------------------------------------------------------
 local loaded = false
 dispatch:RegisterEvent("PLAYER_LOGIN")
+dispatch:RegisterEvent("PLAYER_LEAVING_WORLD")
+dispatch:RegisterEvent("PLAYER_ENTERING_WORLD")
 dispatch:SetScript("OnEvent", function()
+    if event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_ENTERING_WORLD" then
+        CancelPending()
+    end
     if event == "PLAYER_LOGIN" and not loaded then
         loaded = true
         -- 模块被禁用则不建持久 UI（避免访问未绑定的 db）
@@ -166,7 +197,11 @@ dispatch:SetScript("OnEvent", function()
     for i = 1, table.getn(list) do
         local m = list[i]
         if DFUI.Assist:IsEnabled(m.key) then
+            if m.cancel then m.wasEnabled = true end
             m.events[event](m)
+        elseif m.cancel and m.wasEnabled then
+            m:cancel()
+            m.wasEnabled = nil
         end
     end
 end)
@@ -196,6 +231,10 @@ dispatch:SetScript("OnUpdate", function()
             local m = onUpdateMods[i]
             if DFUI.Assist:IsEnabled(m.key) then
                 m.onUpdate(m, elapsed)
+            elseif m.cancel and m.wasEnabled then
+                -- 兼容外部直接改表绕过 setter，停用首帧兜底取消一次。
+                m:cancel()
+                m.wasEnabled = nil
             end
         end
     end
@@ -206,19 +245,15 @@ end)
 ----------------------------------------------------------------------
 function DFUI.Assist.OpenConfig()
     local B = DFUI.gui and DFUI.gui.Base
-    if not B then return end
-    if B.mainFrame then B.mainFrame:Show() end
-    if B.titleFrame then B.titleFrame:Show() end
-    if B.SelectTab then B:SelectTab(DFUI.Assist.tabIndex or 17) end
+    if B and B.OpenConfig then B:OpenConfig(DFUI.Assist.tabIndex or 17) end
 end
 
 function DFUI.Assist.ToggleMaster()
     local self = DFUI.Assist
-    if not self.db then return end
-    local cur = self.db.masterOn
-    if cur == false then cur = true else cur = false end
-    DFUI:SetTempDB("Assist", "masterOn", cur)
-    self.db.masterOn = cur
+    local db = DFUI.tempDB and DFUI.tempDB.Assist
+    if not db or db.enabled == false then return end
+    local cur = db.masterOn == false
+    self:SetEnabled("masterOn", cur)
     DFUI.Assist.Alert(cur and "辅助总开关：开（已勾选功能生效）" or "辅助总开关：关（全部暂停）",
         1, 0.82, 0, cur and "warning" or nil)
 end
@@ -270,12 +305,7 @@ DFUI:NewDefaults("Assist", {
     assistMigrated = { false },   -- 一次性重置标志（测试阶段：首次加载强制全关）
 })
 
-DFUI:NewMod("Assist", 20, function()
-    -- 绑定运行时配置表（= 当前档案的 Assist 段）
-    DFUI.Assist.db = DFUI.tempDB["Assist"]
-
-    -- 测试阶段：首次加载把所有辅助功能强制重置为关闭（只跑一次，不影响之后手动勾选）
-    local db = DFUI.Assist.db
+function DFUI.Assist.FirstRun(db)
     if db and not db.assistMigrated then
         local keys = {
             "autoQuestAccept", "autoQuestTurnin", "autoStand", "autoBag", "autoBoP", "autoAttack", "autoRoll", "autoRelease",
@@ -286,4 +316,13 @@ DFUI:NewMod("Assist", 20, function()
         end
         db.assistMigrated = true
     end
+end
+
+DFUI:NewMod("Assist", 20, function()
+    -- 绑定运行时配置表（= 当前档案的 Assist 段）
+    DFUI.Assist.db = DFUI.tempDB["Assist"]
+
+    -- 测试阶段：首次加载把所有辅助功能强制重置为关闭（只跑一次，不影响之后手动勾选）
+    local db = DFUI.Assist.db
+    DFUI.Assist.FirstRun(db)
 end)

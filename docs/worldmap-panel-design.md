@@ -1,9 +1,14 @@
 # 世界地图（WorldMapFrame）面板美化方案 & 实施记录
 
-> 状态：**设计阶段**（首次实施失败已回退，待重新设计）
-> 最后更新：2026-04-17
+## 2026-12-12 当前实现
 
----
+`modules/map/worldmap.lua` 在 PLAYER_LOGIN 接入 `nativemap.lua`。原生窗口、金属外框和面包屑、坐标与覆盖层依次初始化。保留 WorldMapButton 和原地形，窗口仅标题可拖。普通与 Ctrl 滚轮缩放 0.5–1.6，Shift 调整透明度 0.25–1。窗口位置、缩放和透明度保存在 WorldMap。Cartographer 和 MetaMap 接管时让路。
+
+原生覆盖层使用 `data/overlays.lua`。对比实际探索路径后分块绘制，自建池随切区和隐藏清理。中英文离线测试完成 20 次往返，客户端地图图钉、层级、缩放和 ESC 仍待实测。详见 [数据核对](native-data.md)。
+
+## 历史设计记录
+
+以下保留首次尝试的依赖和问题分析，供回溯。
 
 ## 一、Context
 
@@ -140,7 +145,7 @@ WorldMapFrameAreaLabel:SetFont("Fonts\\FRIZQT__.TTF", 32, "OUTLINE")
 
 ### 7.1 加载时序
 
-**问题**：DFUI（Dragonflight-Fix）按字母顺序在 ShaguTweaks 之前加载（D < S）。
+**问题**：DFUI（Dragonflight）按字母顺序在 ShaguTweaks 之前加载（D < S）。
 
 **方案**：延迟初始化
 ```lua
@@ -217,7 +222,7 @@ overlay:SetPoint("BOTTOMRIGHT", WorldMapButton, "BOTTOMRIGHT", 30, -38)
 | `core/tools.lua` | HookScript, AddSubBorder, CenterFrame |
 | `modules/panels/character.lua` | **参考实现** — 同为 overlay 模式（隐藏暴雪纹理+叠加 PaperDollFrame） |
 | `ShaguTweaks/mods/worldmap-window.lua` | 了解 OnShow 行为和缩放逻辑 |
-| `Dragonflight-Fix.toc` | 添加 `modules\panels\worldmap.lua` |
+| `Dragonflight.toc` | 添加 `modules\panels\worldmap.lua` |
 | `modules/gui/elem.lua` | moduleMapping 添加 WorldMap |
 
 ---
@@ -226,7 +231,7 @@ overlay:SetPoint("BOTTOMRIGHT", WorldMapButton, "BOTTOMRIGHT", 30, -38)
 
 ### 已尝试的实现
 - `modules/panels/worldmap.lua` 创建（171 行）
-- `Dragonflight-Fix.toc` 添加加载项
+- `Dragonflight.toc` 添加加载项
 - `modules/gui/elem.lua` moduleMapping 添加 `["WorldMap"] = {11, 25}`
 
 ### 验证通过的部分
@@ -314,7 +319,7 @@ end
 
 - 所有已尝试的代码**已回退**
 - `modules/panels/worldmap.lua` — **不存在**
-- `Dragonflight-Fix.toc` — **无 worldmap 加载项**
+- `Dragonflight.toc` — **无 worldmap 加载项**
 - `modules/gui/elem.lua` — **无 WorldMap 映射**
 - 世界地图回到原生（ShaguTweaks + ShaguPlates + pfQuest）状态
 - 本文档保留作为下次实施的起点
@@ -328,7 +333,7 @@ end
 ### WorldMapFrame 直属 21 个 Texture region —— 全是 chrome，无一是地形底图
 | 数量 | region 名 | 纹理路径 | 层 | 性质 |
 |---|---|---|---|---|
-| 1 | `BlackoutWorld` | Solid Texture (1365×768) | BACKGROUND | 全屏黑蒙版；ShaguTweaks worldmap-window.lua 已 `BlackoutWorld:Hide()`，**保持不动** |
+| 1 | `BlackoutWorld` | Solid Texture (1365×768) | BACKGROUND | DFUI 换肤时将全屏黑色遮罩设为透明，避免原生放大操作重新显示黑底 |
 | 12 | `WorldMapFrameTexture1..12` | `Interface\WorldMap\UI-WorldMap-Top1-4 / Middle1-4 / Bottom1-4` | ARTWORK | 暴雪世界地图**框架背景纸**（满铺 4×3），**要隐藏** |
 | 8 | `WorldMapFrameMinimizedTexture1..8` | `UI-WorldMapMinimized-*`(TopLeft/Left/Top/...) | ARTWORK | 最小化模式 9-slice 边框，最大化下用不到，**要隐藏** |
 
@@ -340,7 +345,7 @@ end
 
 ### 钉死隐藏策略（具名，零误伤）
 - 具名 `SetAlpha(0)`：`WorldMapFrameTexture1..12` + `WorldMapFrameMinimizedTexture1..8`（用 alpha 不用 Hide，防 vanilla 切区域 Show 恢复；需 hook `WorldMapFrame_Update`/OnShow 兜底重压）
-- 保留 `BlackoutWorld`（ShaguTweaks 管）
+- `hideChrome()` 在初始化、打开地图和切换区域时将 `BlackoutWorld` 透明度设为 0，滚轮缩放时保持不变。
 - 地形/揭示/图钉/坐标全在 DetailFrame/Button 子框，不碰、自动保留
 - 隐藏后叠 DFUI 金属外框 + 羊皮纸内底补背景，地形 tile 叠其上
 

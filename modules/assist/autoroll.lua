@@ -13,21 +13,26 @@
 local L = DFUI.Assist.L
 
 local DELAY = 0.3
-local pending = {}   -- { { id = rollID, t = GetTime(), roll = 0/1/2 }, ... }
+local pending = {}   -- rollID -> 仅保留一条待执行请求
+
+function DFUI.Assist:CancelAutoRoll(id)
+    if id then pending[id] = nil else pending = {} end
+end
 
 -- 品质 -> 配置键
 local function qualityKey(q)
-    if q and q >= 4 then return "rollEpic" end
+    if type(q) ~= "number" then return nil end
+    if q >= 4 then return "rollEpic" end
     if q == 3 then return "rollBlue" end
     if q == 2 then return "rollGreen" end
-    return "rollGray"          -- 灰(0)/白(1) 及未知
+    if q == 0 or q == 1 then return "rollGray" end
 end
 
--- 取某品质的模式（缺省贪婪）
+-- 品质未知或配置无效时交给玩家手动处理。
 local function modeForQuality(q)
-    local m = DFUI:GetTempDB("Assist", qualityKey(q))
-    if m == nil then m = 2 end
-    return m
+    local key = qualityKey(q)
+    local m = key and DFUI:GetTempDB("Assist", key)
+    if m == 0 or m == 1 or m == 2 then return m end
 end
 
 DFUI.Assist:register({
@@ -35,27 +40,45 @@ DFUI.Assist:register({
     title = L["autoRoll"],
     desc = L["autoRollDesc"],
     default = false,
+    cancelOn = { rollGray=true, rollGreen=true, rollBlue=true, rollEpic=true },
+    cancel = function(self, key)
+        if key and self.cancelOn[key] then
+            for id, request in pairs(pending) do
+                if qualityKey(request.quality) == key then pending[id] = nil end
+            end
+        else
+            DFUI.Assist:CancelAutoRoll()
+        end
+    end,
     events = {
         START_LOOT_ROLL = function(self)
             local id = arg1
-            if not id then return end
+            local rolls = DFUI.LootRoll
+            if not id or not rolls then return end
+            local round = rolls:Start(id, arg2)
+            if not round or round.autoSeen or not rolls:IsOpen(round) then return end
+            round.autoSeen = true
             local _, _, _, quality = GetLootRollItemInfo(id)
             local m = modeForQuality(quality)
-            if m == 3 then return end     -- 不自动：跳过，留给玩家
-            table.insert(pending, { id = id, t = GetTime(), roll = m })
+            pending[id] = m and { t = GetTime(), round = round, quality = quality, roll = m }
+        end,
+        CANCEL_LOOT_ROLL = function(self)
+            if arg1 and DFUI.LootRoll then DFUI.LootRoll:Cancel(arg1) end
         end,
     },
     onUpdate = function(self, elapsed)
-        if table.getn(pending) == 0 then return end
+        if not next(pending) then return end
         local now = GetTime()
-        local i = 1
-        while i <= table.getn(pending) do
-            local p = pending[i]
+        for id, p in pairs(pending) do
             if now - p.t >= DELAY then
-                pcall(RollOnLoot, p.id, p.roll)
-                table.remove(pending, i)
-            else
-                i = i + 1
+                pending[id] = nil
+                local rolls = DFUI.LootRoll
+                if rolls and rolls:IsOpen(p.round) then
+                    local _, _, _, quality = GetLootRollItemInfo(id)
+                    if quality == p.quality and modeForQuality(quality) == p.roll then
+                        rolls:Submit(p.round, p.roll, true)
+                    end
+                end
             end
         end
     end,

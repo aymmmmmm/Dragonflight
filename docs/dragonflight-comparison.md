@@ -2,7 +2,7 @@
 
 > 初版日期：2026-03-25 | 更新日期：2026-06-01
 > 基于 GitHub 远程仓库克隆 + 本地代码实际分析
-> 本地 dragonflight-fix 数据以当前 .toc（Version 2.1）为准；Reloaded/Dragonflight3 数据为对比时克隆版本，未重新核对
+> 本地 dragonflight 数据以当前 .toc（Version 2.1）为准；Reloaded/Dragonflight3 数据为对比时克隆版本，未重新核对
 
 ## Context
 
@@ -10,7 +10,7 @@
 
 | 仓库 | 作者 | 版本 | 定位 |
 |------|------|------|------|
-| [dragonflight-fix](https://github.com/aymmmmmm/dragonflight-fix) | aymmmmmm | ~~v1.3.3-fix → v2.0.0~~ → **v2.1**（.toc Version: 2.1） | 中文本地化修复版，基于 DragonflightUI-Reforged |
+| [dragonflight](https://github.com/aymmmmmm/dragonflight-fix) | aymmmmmm | ~~v1.3.3-fix → v2.0.0~~ → **v2.1**（.toc Version: 2.1） | 中文本地化修复版，基于 DragonflightUI-Reforged |
 | [-DragonflightReloaded](https://github.com/paokkerkir/-DragonflightReloaded) | paokkerkir | v2.3.5 | Reloaded 版本，功能完整 |
 | [-Dragonflight3](https://github.com/Flaxic-LUA/-Dragonflight3) | Guzruul (Flaxic-LUA) | Beta | 全新重写，工业级架构 |
 
@@ -20,7 +20,7 @@
 
 ### 1.1 项目规模（实测数据）
 
-| 维度 | dragonflight-fix | DragonflightReloaded | Dragonflight3 |
+| 维度 | dragonflight | DragonflightReloaded | Dragonflight3 |
 |------|-----------------|---------------------|---------------|
 | Lua 文件数（实测）| ~~38 → 51~~ → **81**（磁盘总数，含未加载的 LibQuestXP 子库等死代码） | 43 | **124** |
 | Lua 代码行数 | ~~16,623 → 25,112~~（行数/大小待重新统计） | 19,573 | **46,885** |
@@ -28,7 +28,7 @@
 | .toc 加载文件数（实测）| ~~31 → 57~~ → **77**（含 GUI） | 60 | 92+ |
 | 项目总大小 | ~~37 MB → 75 MB~~（待重新统计） | 41 MB | **70 MB** |
 
-**变化**：dragonflight-fix 文件数与加载项较 v2.0.0 再度大幅增长（51→81 Lua 文件、57→77 .toc 加载项），新增了完整面板美化、拾取模块、libhealth 等（见下文）。行数/大小/总体积待重新统计（标"待实证"）。
+**变化**：dragonflight 文件数与加载项较 v2.0.0 再度大幅增长（51→81 Lua 文件、57→77 .toc 加载项），新增了完整面板美化、拾取模块、libhealth 等（见下文）。行数/大小/总体积待重新统计（标"待实证"）。
 
 ### 1.2 核心架构模式
 
@@ -36,7 +36,7 @@
 ┌─────────────────────────────────────────────────────────────────────┐
 │                         架构层级对比                                 │
 ├──────────────────┬──────────────────┬───────────────────────────────┤
-│ dragonflight-fix │ Reloaded         │ Dragonflight3                 │
+│ dragonflight │ Reloaded         │ Dragonflight3                 │
 │ (v2.1 DFUI)     │ (DFRL)           │ (DF)                          │
 ├──────────────────┼──────────────────┼───────────────────────────────┤
 │ core/ (6加载)    │ core/ (6文件)    │ core/ (7文件)                 │
@@ -74,11 +74,11 @@
 ```
 
 ★ = v2.0.0 起新增（部分见下文 v2.1 续增）
-fix 的 SavedVars（.toc 实测）：账号级 4 个 `DFUI_PROFILES / DFUI_DB_SETUP / DFUI_BUGS / DFUI_HealthDB`，角色级 2 个 `DFUI_CUR_PROFILE / DFUI_FRAMEPOS`
+DFUI 的 SavedVars（.toc 实测）：账号级 4 个 `DFUI_PROFILES / DFUI_DB_SETUP / DFUI_BUGS / DFUI_HealthDB`，角色级 2 个 `DFUI_CUR_PROFILE / DFUI_FRAMEPOS`
 
 ### 1.3 关键架构差异
 
-| 特性 | fix (DFUI v2.0.0) | Reloaded (DFRL) | Dragonflight3 (DF) |
+| 特性 | DFUI (DFUI v2.0.0) | Reloaded (DFRL) | Dragonflight3 (DF) |
 |------|-----|----------|---------------|
 | 命名空间 | **DFUI** ★（已从 DFRL 重命名） | DFRL | DF |
 | 模块注册 | `DFUI:NewMod()` | `DFRL:NewMod()` | `DF:NewModule(name, priority, fn)` + 触发条件 |
@@ -97,7 +97,7 @@ fix 的 SavedVars（.toc 实测）：账号级 4 个 `DFUI_PROFILES / DFUI_DB_SE
 
 ### 2.1 功能矩阵
 
-| 功能模块 | fix (v2.1) | Reloaded | Dragonflight3 |
+| 功能模块 | DFUI (v2.1) | Reloaded | Dragonflight3 |
 |---------|-----|----------|---------------|
 | **动作条系统** | ✅ 56 项配置 | ✅ 56+ 项配置 + 距离检测 | ✅ 多条 + 宠物条 + 姿态条 |
 | **施法条** | ✅ 火花/闪光动画 | ✅ 动画完整 | ✅ 通道 + 跳跃释放 |
@@ -167,7 +167,7 @@ fix 的 SavedVars（.toc 实测）：账号级 4 个 `DFUI_PROFILES / DFUI_DB_SE
 
 ### 2.3 各仓库独有功能（更新后）
 
-#### dragonflight-fix 独有
+#### dragonflight 独有
 - **天赋规划/模拟系统** — 20 方案切换 + 前置验证 + 层级解锁 + 滚轮加减点（其他两者均无）
 - **天赋描述数据库** — talents_desc.lua，显示天赋各级效果文字
 - **暗黑血球系统** — orbs.lua，Diablo 风格 HP/MP 球体显示
@@ -178,13 +178,13 @@ fix 的 SavedVars（.toc 实测）：账号级 4 个 `DFUI_PROFILES / DFUI_DB_SE
 
 #### DragonflightReloaded 独有
 - **ShaguTweaks 深度集成** — 完整兼容性管理面板
-- ~~距离检测动作条~~ — fix 现已有 `modules/bars/range.lua`（RangeIndicator），不再为 Reloaded 独有
+- ~~距离检测动作条~~ — DFUI 现已有 `modules/bars/range.lua`（RangeIndicator），不再为 Reloaded 独有
 
 #### Dragonflight3 独有
 - **Polyfill 兼容层** — 为 Vanilla 1.12.1 补全现代 API
 - **Frame 检查器** — `/df inspect` 实时显示框架信息
 - **安全启动模式** — `/df safeboot` 禁用所有模块调试
-- **HealComm/Cast 库** — 团队治疗通信 + 施法追踪（注：怪物血量估算 libhealth fix 现已自带，不再独有）
+- **HealComm/Cast 库** — 团队治疗通信 + 施法追踪（注：怪物血量估算 libhealth DFUI 现已自带，不再独有）
 - **编辑模式网格对齐** — 拖拽调整所有 UI 框架
 - **配置版本迁移系统** — v1→v2→v3 自动迁移
 - **聊天 Intellisense** — 智能补全 + 学习系统
@@ -199,7 +199,7 @@ fix 的 SavedVars（.toc 实测）：账号级 4 个 `DFUI_PROFILES / DFUI_DB_SE
 ```
 DragonflightUI-Reforged (原始项目, 作者: Guzruul)
     │
-    ├──fork──→ dragonflight-fix (v1.3.3-fix → v2.0.0)
+    ├──fork──→ dragonflight (v1.3.3-fix → v2.0.0)
     │           v1.3.3: 中文本地化 + Turtle WoW 兼容性修复
     │           v2.0.0: ★ 命名空间 DFRL→DFUI
     │                   ★ 从 Reloaded 合并 Buff/Debuff 系统
@@ -222,7 +222,7 @@ DragonflightUI-Reforged (原始项目, 作者: Guzruul)
 
 ## 四、优势评估（更新后）
 
-### dragonflight-fix 优势
+### dragonflight 优势
 1. **中文用户最友好** — 唯一在代码中内联完整中文的版本
 2. **单位框架完成度最高** — 玩家/目标/小队全部实现（Reloaded 仍标记"待实现"）
 3. **Buff/Debuff 系统最精细** — 多精度分层计时（玩家精确 → 宠物回退 → 目标仅 GUID）
@@ -249,10 +249,10 @@ DragonflightUI-Reforged (原始项目, 作者: Guzruul)
 
 | 使用场景 | 推荐 | 原因 |
 |---------|------|------|
-| 中文玩家日常使用 | **dragonflight-fix** | 唯一完整中文化 + 功能最综合 |
-| 需要精细 Buff/天赋系统 | **dragonflight-fix** | 多精度计时 + 天赋规划独有 |
+| 中文玩家日常使用 | **dragonflight** | 唯一完整中文化 + 功能最综合 |
+| 需要精细 Buff/天赋系统 | **dragonflight** | 多精度计时 + 天赋规划独有 |
 | 团队副本（治疗预测等） | **Dragonflight3** | HealComm / Raid 框架 / libhealth |
-| 全面 UI 替换 + 面板美化 | **dragonflight-fix** 或 **Dragonflight3** | 两者面板美化均 21+ 子模块；fix 额外含完整中文（fix 覆盖具体控件待游戏内实证） |
+| 全面 UI 替换 + 面板美化 | **dragonflight** 或 **Dragonflight3** | 两者面板美化均 21+ 子模块；DFUI 额外含完整中文（DFUI 覆盖具体控件待游戏内实证） |
 | 二次开发/学习架构 | **Dragonflight3** | 工业级架构，代码质量最高 |
 
 ---
@@ -263,13 +263,13 @@ DragonflightUI-Reforged (原始项目, 作者: Guzruul)
 
 | 优先级 | 来源 | 功能 | 说明 |
 |--------|------|------|------|
-| P1 | Dragonflight3 | 姓名板系统 | 职业着色 + Debuff 显示，fix 仍缺失（.toc 无对应模块） |
-| P1 | Dragonflight3 | HealComm 治疗预测 | 团队副本核心需求，fix 仍缺失 |
-| P2 | Dragonflight3 | libcast 施法追踪 | 目标施法条，fix 仍缺失 |
-| P2 | Dragonflight3 | 挥击计时器 | 近战核心功能，fix 仍缺失（无 swingtimer.lua） |
-| P2 | Dragonflight3 | CC 控制监视 | PvP 实用，fix 仍缺失（无 nocontrol.lua） |
+| P1 | Dragonflight3 | 姓名板系统 | 职业着色 + Debuff 显示，DFUI 仍缺失（.toc 无对应模块） |
+| P1 | Dragonflight3 | HealComm 治疗预测 | 团队副本核心需求，DFUI 仍缺失 |
+| P2 | Dragonflight3 | libcast 施法追踪 | 目标施法条，DFUI 仍缺失 |
+| P2 | Dragonflight3 | 挥击计时器 | 近战核心功能，DFUI 仍缺失（无 swingtimer.lua） |
+| P2 | Dragonflight3 | CC 控制监视 | PvP 实用，DFUI 仍缺失（无 nocontrol.lua） |
 | P3 | Dragonflight3 | 编辑模式网格对齐 | 框架拖拽增强 |
-| P3 | Dragonflight3 | 配置版本迁移 | 升级不丢配置（fix 仍未实现迁移链） |
+| P3 | Dragonflight3 | 配置版本迁移 | 升级不丢配置（DFUI 仍未实现迁移链） |
 
 ---
 
@@ -281,13 +281,13 @@ DragonflightUI-Reforged (原始项目, 作者: Guzruul)
 |---------|---------|--------|------|
 | dragonflight-comparison.md | ✅ | ✅ 已校（本文件） | 原文基于 v1.3.3 → v2.0.0，现已按 .toc（Version 2.1）核对更新 |
 | aura-timer-design.md | ✅ | ⚠️ 已更新 | 补充了 SnapshotAndDetectNewAuras 间接路径说明 |
-| dragonflight-fix-talent-planning.md | ✅ | ⚠️ 已更新 | 变量名 DFRL→DFUI，行数 591→1077，删除过时行号 |
+| dragonflight-talent-planning.md | ✅ | ⚠️ 已更新 | 变量名 DFRL→DFUI，行数 591→1077，删除过时行号 |
 | frame-position-export-design.md | ✅ | ❌ 未实现 → **已标注** | AbsToRel/RelToAbs 设计未实现，标注为设计稿 |
 | profile-export-import-lessons.md | ✅ | ✅ 准确 | 与代码一致 |
 | dragonflight-feature-discovery.md | ❌ 缺失 | ⚠️ 部分过时 | 功能清单基于 v1.3.3，许多"未移植"项已完成 |
-| dragonflight-fix-execution-plan.md | ❌ 缺失 | ⚠️ 大部分已完成 | Phase 0 + Phase 1 大部分已实现 |
-| dragonflight-fix-optimization-guide.md | ❌ 缺失 | ⚠️ 部分过时 | 短板分析中多项已修复 |
-| dragonflight-fix-work-plan.md | ❌ 缺失 | ⚠️ 需更新进度 | "半完成"项已全部激活，Phase 1 大部分已完成 |
+| dragonflight-execution-plan.md | ❌ 缺失 | ⚠️ 大部分已完成 | Phase 0 + Phase 1 大部分已实现 |
+| dragonflight-optimization-guide.md | ❌ 缺失 | ⚠️ 部分过时 | 短板分析中多项已修复 |
+| dragonflight-work-plan.md | ❌ 缺失 | ⚠️ 需更新进度 | "半完成"项已全部激活，Phase 1 大部分已完成 |
 
 ### 执行计划进度跟踪（对比 work-plan / execution-plan）
 

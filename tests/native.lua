@@ -1,0 +1,1234 @@
+-- Run from the addon root with Lua 5.0.3. No access to real WTF files.
+local log=print
+function noop() end
+local frames={}
+local loading
+function CreateFrame(_,name)
+    local f={_scripts={},_name=name,source=loading}
+    table.insert(frames,f)
+    function f:RegisterEvent(k) self[k]=true end
+    function f:SetScript(k,v) self._scripts[k]=v end
+    function f:GetScript(k) return self._scripts[k] end
+    function f:GetName() return self._name end
+    function f:CreateTexture() return CreateFrame() end
+    function f:CreateFontString() return CreateFrame() end
+    if name then _G[name]=f end
+    return setmetatable(f,{__index=function(t,k)
+        if string.find(k,"^[A-Z]") and k~="Arrow" and k~="PWBtoggleButton" and k~="PWB_Panel" then return noop end
+    end})
+end
+UIParent=CreateFrame()
+WorldFrame=CreateFrame()
+DEFAULT_CHAT_FRAME=CreateFrame()
+local locale=(arg and arg[1]) or "zhCN"
+GetLocale=function() return locale end
+UnitName=function(unit) return unit end
+UnitClass=function() return "法师","MAGE" end
+UnitFactionGroup=function() return "Alliance" end
+UnitRace=function() return "人类","Human" end
+GetTime=function() return 10 end
+IsAddOnLoaded=noop
+GetAddOnMetadata=function() return "test" end
+getglobal=function(s) return _G[s] end
+setglobal=function(s,v) _G[s]=v end
+tinsert=table.insert
+tremove=table.remove
+getn=table.getn
+format=string.format
+strfind=string.find
+strlower=string.lower
+floor=math.floor
+mod=math.mod
+SlashCmdList={}
+RAID_CLASS_COLORS={MAGE={r=1,g=1,b=1}}
+StaticPopupDialogs={}
+seterrorhandler=noop
+geterrorhandler=function() return noop end
+GetBuildInfo=function() return "1.12.1","5875" end
+GetRealmName=function() return "test" end
+GetCVar=function() return "1" end
+UnitLevel=function() return 60 end
+UnitExists=noop
+UISpecialFrames={}
+for line in io.lines("Dragonflight.toc") do
+    if string.find(line,"%.lua$") and not string.find(line,"^#") then loading=string.gsub(line,"\\","/") dofile(loading) end
+end
+local N=DFUI.Tweaks
+assert(table.getn(N.sources)==61)
+for id,src in ipairs(N.sources) do
+    assert(DFUI.defaults[src[3]] and DFUI.defaults[src[3]][src[4]],"missing "..id)
+end
+do
+    local n,total=0,0
+    for line in io.lines("docs/native-acceptance.md") do
+        local _,_,id,keys=string.find(line,"^| (%d%d) | %u | `([^`]+)`")
+        if id then
+            n=n+1
+            local src=N.sources[n]
+            assert(tonumber(id)==n and strfind(keys,src[3].."."..src[4],1,true)==1,id)
+            for m,k in string.gfind(keys,"(%w+)%.(%w+)") do
+                local def=DFUI.defaults[m] and DFUI.defaults[m][k]
+                assert(def and def[1]~=nil,m.."."..k)
+                if m=="Assist" then assert(DFUI.Assist.modules[k],k)
+                elseif k~="enabled" and m~="SuperWoW" then
+                    assert(table.getn(def)>1 and def[2] and def[7],m.."."..k)
+                end
+                total=total+1
+            end
+        end
+    end
+    assert(n==61)
+    log("PASS: "..n.." checklist rows and "..total.." primary/secondary setting references")
+end
+DFUI:InitTempDB()
+local defaultOn={[1]=false,[6]=true,[7]=true,[8]=false,[9]=true,[10]=true,[11]=true,[13]=true,[14]=true,[16]=true,[18]=true,[19]=true,[20]=true,[23]=false,[24]=false,[25]=true,[27]=true,[29]=true,[33]=true,[34]=true,[36]=true,[37]=false,[40]=true,[42]=true,[43]=false,[44]=true,[45]=false,[46]=false,[47]=false,[48]=false,[50]=true,[51]=false,[52]=false,[53]=true,[54]=true,[55]=true,[56]=true,[57]=true,[58]=false,[59]=true,[60]=true}
+for id,want in pairs(defaultOn) do
+    local src=N.sources[id]
+    assert(DFUI.tempDB[src[3]][src[4]]==want,src[1])
+end
+-- Keep DFUI defaults for composite features and advanced parameters.
+do
+    local d=DFUI.tempDB
+    for _,id in ipairs({5,15,21,30,35,38,39,41,61}) do
+        assert(N.Translate(id,0)==nil and N.Translate(id,1)==nil,N.sources[id][1])
+    end
+    assert(d.Map.showZoom and not d.Map.showSunMoon and d.Frames.enabled)
+    assert(d.Player.enabled and d.Target.enabled and d.Player.textShow and d.Target.textShow and d.Mini.miniTextShow)
+    assert(d.Bars.enabled and d.Bars.mainBarBG and d.Bars.showGryphoon and not d.Bars.altGryphoon and d.Micro.enabled)
+    local tint,stamp=d.Ui.darkTint,d.Chat.chatTimestampColor
+    assert(tint[1]==.3 and tint[2]==.3 and tint[3]==.3 and not tint[4])
+    assert(stamp[1]==.41 and stamp[2]==.8 and stamp[3]==.94)
+    assert(d.Chat.timestampFormat=="时分" and d.Chat.timestampBrackets=="[]")
+    assert(d.WorldMap.markers and d.Bags.bagScale==1.5 and d.Micro.microScale==.85)
+    assert(d.Raid.width==64 and d.Raid.height==32 and d.Raid.rows==10 and d.Raid.scale==1)
+    assert(d.Cooldowns.minDuration==1.5)
+    log("PASS: DFUI switch defaults, composite mappings and advanced parameters")
+end
+DFUI:SaveTempDB()
+local fresh,err=DFUI:DeserializeProfile(DFUI:SerializeProfile("Default"))
+assert(fresh,err)
+assert(fresh.Raid.enabled and fresh.Raid.buffs and not fresh.Chat.history and not fresh.Assist.autoSell)
+DFUI_PROFILES={} DFUI_TweaksMigration={} DFUI.tempDB={} DFUI_FRAMEPOS={}
+log("PASS: fresh defaults, passive switches and automation opt-in")
+local old={["Gui-shag"]={shaguSnapshot={["Vendor Values"]=0}}, Items={qualityBorders=false}}
+DFUI_PROFILES.Default=old
+DFUI:InitTempDB()
+ShaguTweaks_config={["Vendor Values"]=1,["售卖价格"]=0,["Show Buff Indicators"]=0,["Item Rarity Borders"]=1,
+    ["Auto Stance"]=1,["Sell Junk"]=1,overwrites={["raid.rows"]=11,["raid.width"]=80}}
+ShaguTweaks={mods={["售卖价格"]={enable=noop}},T={["Vendor Values"]="售卖价格"}}
+local plan=N:Preview()
+local r={}
+for _,row in ipairs(plan.rows) do r[row.label]=row end
+assert(r["09 售卖价格"].conflict and not r["09 售卖价格"].chosen and r["09 售卖价格"].value==false)
+assert(not r["24 自动切换姿态"].chosen)
+local data=N:Candidate(plan)
+assert(data.Items.qualityBorders==false and data.Raid.buffs==false)
+assert(data.Raid.rows==10 and data.Raid.width==80 and data.Items.sellJunkButton and not data.Assist.autoSell)
+assert(not N:Candidate(N:Preview({["Gui-shag"]={shaguSnapshot={["Vendor Values"]=0}}})).Items.vendorPrice)
+assert(DFUI_PROFILES.Default==old and ShaguTweaks_config["Vendor Values"]==1)
+assert(N:Commit(plan))
+local export=DFUI:SerializeProfile("Default")
+assert(not strfind(export,"shaguSnapshot"))
+local decoded,err=DFUI:DeserializeProfile(export)
+assert(decoded,err)
+assert(not DFUI:DeserializeProfile(export.."x"))
+N.state=DFUI_TweaksMigration.Default
+assert(N:Restore())
+assert(DFUI_PROFILES.Default["Gui-shag"].shaguSnapshot["Vendor Values"]==0)
+log("PASS: 61 settings, migration, isolation, roundtrip, restore")
+
+local mock={}
+function mock:call(x,y) return x,nil,y end
+local seen
+N:After(mock,"call",function(self,x,y) seen=x+y end)
+local a,b,c=mock:call(2,3)
+assert(a==2 and b==nil and c==3 and seen==5)
+local U,C=DFUI_Libs.libunitscan,DFUI_Libs.libcast
+local fire=locale=="zhCN" and "火球术" or "Fireball"
+C:Compile("%2$s (%1$s).",1,2,"start")
+C:Compile("打断%s的%s。",1,2,"stop")
+C:Log(fire.." (甲).")
+assert(C:Get(nil,"甲").estimated)
+C:Log("打断甲的"..fire.."。")
+assert(not C:Get(nil,"甲"))
+U.names["甲"]=2
+C:Log(fire.." (甲).")
+assert(not C:Get(nil,"甲"))
+SpellInfo=function(id) return "test",nil,"icon" end
+C:Event("guid","CHANNEL",1,2000)
+C:Event("guid","CAST",2,0)
+assert(C:Get("guid","甲").channel)
+C:Event("guid","FAIL",1)
+assert(not C:Get("guid","甲"))
+C:Event("guid","START",1,1000)
+GetTime=function() return 12 end
+assert(not C:Get("guid","甲"))
+log("PASS: wrapper return values, combat log, GUID, overlap, timeout")
+
+local function length(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
+local zones=DFUI_Libs.mapTurtle
+assert(length(zones)==53)
+local rows=0
+for _,assets in pairs(zones) do rows=rows+table.getn(assets) end
+assert(rows==663)
+assert(length(DFUI_Libs.loadVendorTurtle())==17316 and length(DFUI_Libs.loadVendorVanilla())==13803)
+local moon=locale=="zhCN" and "月火术" or "Moonfire"
+TargetHPText,TargetHPPercText=true,true
+DFUI.tempDB.Ui.turtleAdjustments=true
+assert(DFUI_Libs.libdebuff:GetDuration(moon,"等级 1")==9)
+assert(DFUI_Libs.libdebuff:GetDuration(moon,"等级 2")==18)
+TargetHPText=nil
+assert(DFUI_Libs.libdebuff:GetDuration(moon,"等级 2")==12)
+log("PASS: overlays, prices, client gates, spell ranks")
+local driver
+for _,f in ipairs(frames) do
+    if rawget(f,'MERCHANT_SHOW') and rawget(f,'MERCHANT_CLOSED') and f:GetScript("OnUpdate") then driver=f end
+end
+assert(driver)
+local merchantButton
+local realButton=DFUI.CreateActionButton
+DFUI.CreateActionButton=function(parent,width,text,click,height)
+    assert(parent==MerchantFrame and width==105 and text=="出售灰色物品" and height==22)
+    merchantButton=CreateFrame()
+    merchantButton:SetScript("OnClick",click)
+    function merchantButton:SetEnabledDF(on) self.dimmed=not on end
+    function merchantButton:Show() self.visible=true end
+    function merchantButton:Hide() self.visible=false end
+    function merchantButton:Enable() self.enabled=true end
+    function merchantButton:Disable() self.enabled=false end
+    return merchantButton
+end
+MerchantFrame={selectedTab=1,IsVisible=function() return true end}
+MerchantFrame_Update=noop
+CursorHasItem=noop
+local item="|cff9d9d9d|Hitem:25:0:0:0|h[test]|h|r"
+local slot,locked,sold=item,false,0
+function GetContainerItemInfo() return "icon",2,locked,0 end
+function GetContainerItemLink() return slot end
+function GetContainerNumSlots(id) if id==0 then return 1 else return 0 end end
+function UseContainerItem() sold=sold+1 end
+local summary,oldMessage={},DFUI.Inventory.Message
+function DFUI.Inventory:Message(msg) table.insert(summary,msg) end
+DFUI.tempDB.Items.sellJunkButton=true
+DFUI.tempDB.Assist.autoSell=false
+event="MERCHANT_SHOW"
+driver:GetScript("OnEvent")()
+local click=merchantButton:GetScript("OnClick")
+local tick=driver:GetScript("OnUpdate")
+arg1=.2
+tick()
+assert(sold==0)
+click() slot="other" tick()
+slot=item click() locked=true tick()
+locked=false click() event="MERCHANT_CLOSED" driver:GetScript("OnEvent")() tick()
+assert(sold==0)
+event="MERCHANT_SHOW" driver:GetScript("OnEvent")()
+assert(table.getn(summary)==0)
+click() click() arg1=.1 tick() assert(sold==0)
+tick() tick() assert(sold==1)
+assert(table.getn(summary)==1 and string.find(summary[1],"1 组",1,true),"missing vendor summary")
+assert(string.find(summary[1],DFUI.Inventory:VendorMoney(2*DFUI.Inventory:VendorValue(25)),1,true))
+DFUI.Inventory.Message=oldMessage
+arg1=.2
+click()
+MerchantFrame.selectedTab=2
+tick()
+assert(sold==1,"merchant sale continued on buyback tab")
+assert(rawget(driver,"MERCHANT_UPDATE"))
+event="MERCHANT_UPDATE" driver:GetScript("OnEvent")()
+assert(not merchantButton.visible)
+MerchantFrame.selectedTab=1
+slot=nil driver:GetScript("OnEvent")()
+assert(merchantButton.visible and not merchantButton.enabled and merchantButton.dimmed)
+slot=item driver:GetScript("OnEvent")()
+assert(merchantButton.enabled and not merchantButton.dimmed)
+click() assert(not merchantButton.enabled and merchantButton.dimmed)
+MerchantFrame.selectedTab=2 driver:GetScript("OnEvent")()
+MerchantFrame.selectedTab=1 driver:GetScript("OnEvent")()
+tick() assert(sold==1 and merchantButton.enabled)
+do
+    local inv=DFUI.Inventory
+    local ready,owner=inv.ready,inv.owner
+    inv.ready,inv.owner=true,{protected={}}
+    local price=inv.VendorValue
+    inv.VendorValue=function() return nil end
+    click() tick()
+    inv.VendorValue=function() return 0 end
+    click() tick()
+    inv.VendorValue=price
+    click()
+    inv.owner.saleExcluded={[0]=true}
+    tick() click() tick()
+    assert(sold==1,"unknown price, no value, or protected bag entered sale")
+    assert(inv:Protected(item,0) and not inv:Protected(item,1))
+    inv.owner.saleExcluded[0]=nil
+    log("PASS: no sale for unknown value or excluded bag, including after queueing")
+    click()
+    inv.owner.protected["25"]=true
+    tick()
+    click() tick()
+    assert(sold==1,"protection must apply both before and after queueing a sale")
+    -- A fresh login with a different window owner still has the saved protection list.
+    local db,external,bags=DFUI_InventoryDB,Bagshui,DFUI.tempDB.Bags.enabled
+    local assist=DFUI.tempDB.Assist
+    local enabled,master,auto=assist.enabled,assist.masterOn,assist.autoSell
+    assist.enabled,assist.masterOn=true,true
+    DFUI_InventoryDB={[inv:CharacterKey()]=inv.owner}
+    inv.ready,inv.owner=nil,nil
+    for _,thirdParty in ipairs({false,true}) do
+        Bagshui=thirdParty
+        DFUI.tempDB.Bags.enabled=thirdParty
+        for _,automatic in ipairs({false,true}) do
+            event="MERCHANT_CLOSED" driver:GetScript("OnEvent")()
+            assist.autoSell=automatic
+            event="MERCHANT_SHOW" driver:GetScript("OnEvent")()
+            if not automatic then click() end
+            tick()
+            assert(sold==1,"seller ignored a saved protection flag without the DFUI window")
+        end
+    end
+    assert(not inv:Protected("item:26:0:0:0"))
+    DFUI_InventoryDB[inv:CharacterKey()]={saleExcluded={[0]=true}}
+    for _,automatic in ipairs({false,true}) do
+        event="MERCHANT_CLOSED" driver:GetScript("OnEvent")()
+        assist.autoSell=automatic
+        event="MERCHANT_SHOW" driver:GetScript("OnEvent")()
+        if not automatic then click() end
+        tick()
+        assert(sold==1 and inv:Protected(item,0),"inactive DFUI ignored saved bag sale exclusion")
+    end
+    event="MERCHANT_CLOSED" driver:GetScript("OnEvent")()
+    DFUI_InventoryDB,Bagshui,DFUI.tempDB.Bags.enabled=db,external,bags
+    assist.enabled,assist.masterOn,assist.autoSell=enabled,master,auto
+    inv.ready,inv.owner=ready,owner
+    -- The later buyback scenario continues the original open merchant session.
+    event="MERCHANT_SHOW" driver:GetScript("OnEvent")()
+    event="MERCHANT_UPDATE"
+    log("PASS: saved protection for manual and automated sales with Bags disabled or Bagshui active")
+    log("PASS: inventory protection before sale and after queueing")
+end
+log("PASS: merchant queue, replacement, lock, close, duplicate click, throttling, buyback cancellation and empty bags")
+
+N.external={}
+DFUI.tempDB.Chat.richLinks=true
+local raw="{CLINK:ff123456:123:0:0:0:物品}"
+local rich=N.Chat:Transform(raw,{})
+assert(rich=="|cff123456|Hitem:123:0:0:0|h[物品]|h|r",rich)
+assert(N.Chat:Transform(rich,{})==rich)
+assert(N.Chat:Transform("{CLINK:bad}",{})=="{CLINK:bad}")
+local times=0
+function time() return 100 end
+DFUI.tempDB.Chat.history=true
+DFUI_ChatHistory={}
+N.Chat.ready=true
+local function output() times=times+1 end
+for i=1,31 do N.Chat:Display(output,1,{},{},"line"..i) end
+N.Chat:Display(output,1,{},{},"replay",nil,nil,nil,nil,nil,50)
+assert(times==32 and table.getn(DFUI_ChatHistory[1])==30 and DFUI_ChatHistory[1][1].text=="line2")
+assert(N.ParseUse("药剂 42")=="name" and N.ParseUse("2 14")=="bag" and N.ParseUse("13")=="inventory")
+local spell,rank=N.Actions:Parse("/cast 错误\n#showtooltip 火球术(等级 1)")
+assert(spell=="火球术" and rank=="等级 1")
+assert(N.Actions:Parse("/run --showtooltip 闪现术")=="闪现术")
+log("PASS: link parsing, history cap, replay, macro hints and item arguments")
+
+DFUI.CreateActionButton=realButton
+local lib=DFUI_Libs.libpredict
+local wakes=0
+lib.OnHealAdded=function() wakes=wakes+1 end
+function UnitIsDeadOrGhost() return true end
+lib:Ress("healer","raid1")
+assert(lib:HasAny() and lib:UnitHasIncomingResurrection("raid1") and wakes==1)
+lib:RessStop("healer")
+lib:Sweep()
+assert(not lib:HasAny() and wakes==2)
+lib:Ress("healer","raid1")
+GetTime=function() return 26 end
+lib:Sweep()
+assert(not lib:HasAny())
+log("PASS: resurrection-only wakeup, cancel, expiry")
+
+-- Minimal FrameXML surface, exercising the actual grid, callbacks and native
+-- login handlers. Not a substitute for in-client frame geometry or events.
+ShaguTweaks,ShaguTweaks_config=nil,nil
+local previousCreate=CreateFrame
+function CreateFrame(kind,name,parent,template)
+    local f=previousCreate(kind,name)
+    f.shown=true
+    function f:Hide() self.shown=false end
+    function f:Show() self.shown=true end
+    function f:IsShown() return self.shown end
+    function f:IsVisible() return self.shown end
+    function f:SetWidth(w) self.w=w end
+    function f:SetHeight(h) self.h=h end
+    function f:GetHeight() return self.h or 20 end
+    function f:GetWidth() return self.w or 60 end
+    function f:GetFrameLevel() return 1 end
+    function f:GetEffectiveScale() return 1 end
+    function f:GetScale() return 1 end
+    function f:GetAlpha() return 1 end
+    function f:GetNumPoints() return 0 end
+    function f:SetText(s) self.text=s end
+    function f:GetText() return self.text end
+    function f:SetPoint(...) self.point=arg end
+    function f:GetName() return name end
+    if template=="UIPanelButtonTemplate" then
+        f.GetNormalTexture=function() return CreateFrame() end
+        f.GetPushedTexture=f.GetNormalTexture
+        f.GetHighlightTexture=f.GetNormalTexture
+    end
+    if template=="UICheckButtonTemplate" and name then _G[name.."Text"]=CreateFrame() end
+    return f
+end
+UIParent=CreateFrame()
+local names={}
+local size=40
+local party=4
+function GetNumRaidMembers() return size end
+function GetNumPartyMembers() return party end
+function GetRaidRosterInfo(i) return names["raid"..i],nil,math.ceil(i/5) end
+function UnitName(u) return names[u] end
+function UnitExists(u) return names[u]~=nil,names[u] end
+UnitIsPlayer=UnitExists
+UnitIsDeadOrGhost=noop
+UnitIsConnected=UnitExists
+UnitIsUnit=function(a,b) return names[a]==names[b] end
+UnitHealthMax=function() return 1000 end
+UnitHealth=function() return 500 end
+UnitManaMax=UnitHealthMax
+UnitMana=UnitHealth
+UnitPowerType=function() return 0 end
+UnitBuff=noop
+UnitDebuff=noop
+UnitCanAttack=noop
+CheckInteractDistance=noop
+function UnitLevel() return 60 end
+function PartyMemberFrame_UpdateMember(f) f:Show() end
+for i=1,40 do names["raid"..i]="A"..i end
+names.player="player"
+for i=1,4 do names["party"..i]="P"..i _G["PartyMemberFrame"..i]=CreateFrame() end
+GameTooltip=CreateFrame()
+PlayerFrame=CreateFrame()
+TargetFrame=CreateFrame()
+ChatFrameEditBox=CreateFrame()
+ChatTypeInfo={WHISPER={sticky=0}}
+ActionButton1=CreateFrame()
+ActionButton1Icon=CreateFrame()
+function ActionButton1Icon:SetTexture(v) self.icon=v end
+function ActionButton1Icon:GetTexture() return self.icon end
+DFUI.tempDB.Bars.enabled=true
+NUM_CHAT_WINDOWS=1
+ChatFrame1=CreateFrame()
+function ChatFrame1:AddMessage(text) self.output=text return 123 end
+function SetItemRef(link) return link end
+GetNumSpellTabs=function() return 0 end
+GetMacroInfo=noop
+GetUnitPosition=noop
+WorldMapFrame=CreateFrame()
+WorldMapButton=CreateFrame()
+WorldMapDetailFrame=CreateFrame()
+UIPanelWindows={}
+GetMapInfo=function() return "Durotar" end
+GetNumMapOverlays=function() return 0 end
+GetMapOverlayInfo=noop
+ChatFrame1Tab=CreateFrame()
+ChatFrameMenuButton=CreateFrame()
+ChatFrameChannelButton=CreateFrame()
+ChatFrameEditBoxLeft=CreateFrame()
+ChatFrameEditBoxRight=CreateFrame()
+ChatFrameEditBoxMid=CreateFrame()
+local normalClicks,searches,sent=0,0,0
+function ContainerFrameItemButton_OnClick() normalClicks=normalClicks+1 end
+function RunMacro() SendChatMessage("#showtooltip Fireball") end
+function SendChatMessage() sent=sent+1 end
+GameTooltip._name="GameTooltip"
+function GameTooltip:GetName() return self._name end
+GameTooltipTextLeft1=CreateFrame()
+GameTooltipTextLeft1:SetText("test")
+GameTooltip.lines=1
+function GameTooltip:NumLines() return self.lines end
+function GameTooltip:SetBagItem() return 7,nil,9 end
+function GameTooltip:AddDoubleLine(label,text)
+    self.lines=self.lines+1
+    local line=CreateFrame(nil,"GameTooltipTextLeft"..self.lines)
+    line:SetText(label)
+    self.last=text
+end
+DFUI.tempDB.Items.vendorPrice=true
+DFUI.tempDB.Items.bagRightClick=true
+DFUI.tempDB.Nameplates.matchScale=true
+DFUI.tempDB.Nameplates.castbar=true
+local function runModule(key)
+    loading=key
+    local fn=DFUI.modules[key].func
+    setfenv(fn,DFUI:GetEnv())
+    fn()
+end
+DFUI.tempDB.Raid.enabled=true
+DFUI.tempDB.Raid.hideParty=true
+DFUI.tempDB.Raid.prediction=true
+DFUI.tempDB.TargetCast.enabled=true
+DFUI.tempDB.WorldMap.windowed=true
+DFUI.tempDB.WorldMap.reveal=true
+DFUI.tempDB.MacroTools.commands=true
+DFUI.tempDB.Chat.history=false
+DFUI.tempDB.Chat.shortcuts=true
+DFUI.tempDB.Chat.outline=false
+runModule("Raid")
+runModule("TargetCast")
+runModule("HealPredict")
+runModule("Nameplates")
+runModule("Items")
+runModule("MacroTools")
+runModule("Chat")
+event="PLAYER_LOGIN"
+local loginCount=0
+for _,f in ipairs(frames) do
+    local key=f.source
+    if rawget(f,'PLAYER_LOGIN') and key and (DFUI.modules[key] or key=="modules/ui/nativecolors.lua"
+        or key=="modules/bars/actioninfo.lua" or key=="libs/libcast.lua" or key=="modules/bags/prices.lua"
+        or key=="modules/chat/native.lua" or key=="modules/assist/sell.lua" or key=="core/compat.lua") then
+        loading=key
+        f:GetScript("OnEvent")()
+        loginCount=loginCount+1
+    end
+end
+assert(loginCount>=10,loginCount)
+do
+    local before=sold
+    click()
+    MerchantFrame.selectedTab=2
+    MerchantFrame_Update()
+    assert(not merchantButton.visible)
+    MerchantFrame.selectedTab=1
+    MerchantFrame_Update()
+    arg1=.2 tick()
+    assert(merchantButton.visible and sold==before,"quick return from buyback resumed sale")
+    event="MERCHANT_CLOSED" driver:GetScript("OnEvent")()
+    log("PASS: merchant tab hook cancels pending queue before the next tick")
+end
+local R=DFUI.Raid
+R:Layout()
+assert(length(R.units)==40 and R:Valid(R.cells[1]) and DFUI.raidHidesParty)
+assert(not PartyMemberFrame1:IsShown())
+do
+    local old=DFUI.tempDB.Raid
+    local d=N.Clone(old)
+    DFUI.tempDB.Raid=d
+    d.headers,d.width,d.height,d.rows=true,52,52,5
+    local first=R.cells[1]
+    for _,flow in ipairs(N.raidFlows) do
+        d.flow=flow
+        for _,compact in ipairs({true,false}) do
+            d.compact=compact
+            R:Layout()
+            local p=R:Plan(d,R:SampleGroups(40),compact,true)
+            assert(R.cells[1]==first and R.root.w==p.width and R.root.h==p.height)
+            local rects={}
+            local function check(x,y,w,h)
+                assert(x>=0 and y>=0 and x+w<=p.width and y+h<=p.height,flow)
+                for _,r in ipairs(rects) do
+                    assert(x>=r.right or x+w<=r.x or y>=r.bottom or y+h<=r.y,flow)
+                end
+                table.insert(rects,{x=x,y=y,right=x+w,bottom=y+h})
+            end
+            for i,c in ipairs(p.cells) do
+                local b=R.cells[i]
+                assert(c.x==b.point[4] and -c.y==b.point[5] and b.w==p.w and b.h==p.h)
+                check(c.x,c.y,p.w,p.h)
+            end
+            for _,t in pairs(p.titles) do check(t.x,t.y,t.w,t.h) end
+        end
+    end
+    local savedCombat,savedGhost=UnitAffectingCombat,UnitIsGhost
+    for _,flow in ipairs(N.raidFlows) do
+        d.flow,d.smartCenter,d.rows=flow,true,10
+        local small=R:Plan(d,R:SampleGroups(5),false,true)
+        local full=R:Plan(d,R:SampleGroups(40),false,true)
+        if small.across then
+            assert(small.height==full.height and small.dy>0 and small.dx==0)
+        else assert(small.width==full.width and small.dx>0 and small.dy==0) end
+        assert(full.dx==0 and full.dy==0)
+    end
+    d.smartCenter,d.rows,d.hidePower=false,5,false
+    d.tracking,d.trackSize,d.width=true,10,48
+    for _,edge in ipairs(N.raidPowerSides) do
+        for _,height in ipairs({12,31,32,33,52,64}) do
+            for thickness=2,6 do
+                d.powerSide,d.powerSize,d.height=edge,thickness,height
+                local p=R:Plan(d,R:SampleGroups(40),false,true)
+                assert(p.hw*p.hp+p.mw*p.mh==(p.w-2)*(height-2))
+                assert(p.hx+p.hw<=p.mx or p.mx+p.mw<=p.hx or p.hy+p.hp<=p.my or p.my+p.mh<=p.hy)
+                assert(p.hx+p.hw<p.w and p.mx+p.mw<p.w and p.hy+p.hp<height and p.my+p.mh<height)
+                if height<32 then
+                    assert(not p.aura)
+                else
+                    local previous={}
+                    for i=1,8 do
+                        local x,y,s=R:WatchPoint(p.aura,i)
+                        assert(x>=p.hx and x+s<=p.hx+p.hw and y>=p.hy and y+s<=p.hy+p.hp,
+                            "aura overlaps power bar: "..edge.." "..thickness.." slot "..i)
+                        for _,other in ipairs(previous) do
+                            assert(math.abs(x-other.x)>=s or math.abs(y-other.y)>=s,"overlapping aura slots")
+                        end
+                        table.insert(previous,{x=x,y=y})
+                    end
+                end
+                R:Layout()
+                assert(first.mp:IsShown() and first.mp.point[4]==p.mx and first.mp.point[5]==-p.my)
+                assert(first.hp.w==p.hw and first.hp.h==p.hp and first.mp.w==p.mw and first.mp.h==p.mh)
+            end
+        end
+    end
+    d.tracking,d.trackSize,d.width=false,old.trackSize,52
+    d.height=52
+    local sw,pos,dist=SUPERWOW_VERSION,UnitPosition,CheckInteractDistance
+    SUPERWOW_VERSION,CheckInteractDistance="test",noop
+    d.rangeAlpha=28
+    local yards=40
+    UnitPosition=function(u) return u=="player" and 0 or yards,0,0 end
+    assert(R:RangeAlpha("raid1")==1)
+    yards=41
+    local a,state=R:RangeAlpha("raid1")
+    assert(a==.28 and state=="far")
+    R:RangeThreat()
+    assert(first.rangeState=="far")
+    local connected=UnitIsConnected
+    UnitIsConnected=noop
+    R:RangeThreat()
+    assert(not first.rangeState)
+    UnitIsConnected=connected
+    local visible=UnitIsVisible
+    UnitIsVisible=noop
+    a,state=R:RangeAlpha("raid1")
+    assert(a==.88 and state=="unknown")
+    UnitIsVisible=visible
+    UnitPosition=noop
+    a,state=R:RangeAlpha("raid1")
+    assert(a==.88 and state=="unknown")
+    CheckInteractDistance=UnitExists
+    assert(R:RangeAlpha("raid1")==1)
+    SUPERWOW_VERSION=nil
+    R:RangeThreat()
+    assert(first.rangeState=="near")
+    CheckInteractDistance=noop
+    R:RangeThreat()
+    assert(first.rangeState=="unknown")
+    SUPERWOW_VERSION,UnitPosition,CheckInteractDistance=sw,pos,dist
+    log("PASS: centered incomplete raid layouts, 120 power layouts with aura bounds, range transitions and offline recovery")
+    UnitAffectingCombat=UnitExists
+    d.vertical,d.hidePower,d.combat,d.lowMana,d.deficit=true,true,true,55,55
+    R:Layout()
+    local hp=first.hp
+    assert(first.label:GetText()=="-500" and first.combat:IsShown() and first.low:IsShown() and not first.mp:IsShown())
+    hp:EnablePrediction()
+    local predictions={UnitGetIncomingHeals=function() return 210 end,UnitHasIncomingResurrection=function(_,u) return UnitExists(u) end}
+    d.prediction=true
+    for _,mode in ipairs({"条和数字","仅数字","仅条"}) do
+        d.healDisplay=mode
+        R:Predict(predictions,function(bar) bar:EnablePrediction() end)
+        assert(hp.predict:IsShown()==(mode~="仅数字"))
+        assert(first.incoming:GetText()==(mode=="仅条" and "" or "+210"))
+    end
+    hp:SetPrediction(900)
+    assert(hp.fill.h==25 and hp.predict.h==25 and hp.predict.point[5]==25)
+    R:Combat(first,"WOUND",50)
+    UnitIsGhost,UnitIsDeadOrGhost=UnitExists,UnitExists
+    R:Update(first)
+    assert(string.find(first.label:GetText(),"灵魂") and not first.combat:IsShown() and not first.low:IsShown())
+    assert(not hp.predict:IsShown() and not R.feedback[first] and first.flash:GetText()=="")
+    R:Predict(predictions,noop)
+    assert(first.incoming:GetText()=="复活中")
+    log("PASS: raid healing bar/text modes, resurrection and reused cells")
+    UnitIsDeadOrGhost,UnitAffectingCombat,UnitIsGhost=noop,savedCombat,savedGhost
+    d.combat=false
+    local oldTip,visible=DFUI_Libs.libtipscan,UnitIsVisible
+    local tip={SetUnitBuff=noop,SetUnitDebuff=noop}
+    local reads=0
+    function tip:GetLine() reads=reads+1 return "恢复" end
+    DFUI_Libs.libtipscan={GetScanner=function() return tip end}
+    d.tracking,d.trackSpell1,d.trackSpell4,d.trackSpell8=true," 愈合 / 恢复 ","诅咒","回春术"
+    d.trackMissing8=true
+    d.buffs,d.dispel=true,true
+    UnitBuff=function(u,i) if i==1 then return DFUI_Libs.raidBuffs.MAGE[1] end end
+    UnitDebuff=function(u,i) if i==1 then return "icon",1,"Curse" end end
+    R:Layout()
+    R:Auras(first)
+    R:Auras(first)
+    assert(reads==2 and first.dots[1]:IsShown() and first.dots[4]:IsShown() and first.dots[8]:IsShown())
+    assert(first.buffs[1]:IsShown() and first.dispel:IsShown())
+    UnitIsVisible=noop
+    R:Auras(first)
+    assert(not first.dots[8]:IsShown() and not first.dots[1]:IsShown())
+    UnitIsVisible=UnitExists
+    tip.GetLine=noop
+    R:Auras(first)
+    assert(not first.dots[8]:IsShown() and first.dots[4]:IsShown())
+    UnitBuff,UnitDebuff=noop,noop
+    R:Auras(first)
+    assert(first.dots[8]:IsShown() and not first.dots[4]:IsShown())
+    DFUI_Libs.libtipscan,UnitIsVisible=oldTip,visible
+    local prevThis,button,clique,target,spell,cursor=this,arg1,Clique,TargetUnit,SpellIsTargeting,CursorHasItem
+    local called,selected=0
+    SpellIsTargeting,CursorHasItem=noop,noop
+    TargetUnit=function(u) selected=u end
+    Clique={OnClick=function(self,key,u)
+        assert(self==Clique and key=="LeftButton" and u==first.unit)
+        called=called+1
+        return called==1
+    end}
+    size,d.pets,d.partyMode,d.clique=0,true,true,true
+    names.pet,names.partypet3="白虎","灰狼"
+    R:Layout()
+    assert(length(R.units)==7 and R:Valid(R.units.pet) and R:Valid(R.units.partypet3) and not first.dots[8]:IsShown())
+    local pet=R.units.pet
+    names.pet="雪豹"
+    assert(not R:Valid(pet))
+    this,arg1=first,"LeftButton"
+    local action=first:GetScript("OnClick")
+    action() assert(called==1 and not selected)
+    action() assert(called==2 and selected=="player")
+    Clique,selected=nil,nil
+    action() assert(selected=="player")
+    this,arg1,Clique,TargetUnit,SpellIsTargeting,CursorHasItem=prevThis,button,clique,target,spell,cursor
+    names.pet,names.partypet3=nil,nil
+    size,DFUI.tempDB.Raid=40,old
+    R:Layout()
+    assert(not R.watch and not R.units.pet and first.hp.fillDirection=="LEFT_TO_RIGHT")
+    log("PASS: eight raid flows, preview geometry, healing, ghost, aura cache, pets and Clique fallback")
+end
+R:Combat(R.cells[1],"WOUND",50)
+names.raid1="other"
+assert(not R:Valid(R.cells[1]))
+R:Layout()
+assert(not next(R.feedback) and R:Valid(R.cells[1]))
+DFUI.tempDB.Raid.collapsed=true R:Layout()
+assert(not R.active and not DFUI.raidHidesParty and PartyMemberFrame1:IsShown())
+size=0 DFUI.tempDB.Raid.collapsed=false DFUI.tempDB.Raid.partyMode=true R:Layout()
+assert(length(R.units)==5 and R.units.player)
+DFUI.ShowRaidPreview()
+assert(not R:Valid(R.cells[1]) and not DFUI.raidHidesParty)
+party=0 DFUI.HideRaidPreview()
+assert(not R.active and not R.root:IsVisible())
+log("PASS: native login, grid 40, stale click, rebind, collapse, party, preview, solo")
+
+local function encode(body,separator)
+    local total=0
+    for i=1,string.len(body) do total=total+string.byte(body,i) end
+    return "DFUI1#"..math.mod(total,65536)..(separator or "~")..body
+end
+local legacy=DFUI:DeserializeProfile(encode("Items:vendorPrice=F|Raid:width=90","|"))
+assert(legacy and not legacy.Items.vendorPrice and legacy.Raid.width==90)
+assert(not DFUI:DeserializeProfile(encode("Raid:rows=11")))
+assert(not DFUI:DeserializeProfile(encode("Raid:scale=1.013")))
+assert(not DFUI:DeserializeProfile(encode('Chat:timestampFormat="invalid"')))
+local snap=DFUI:DeserializeProfile(encode("Gui-shag:shaguSnapshot={Vendor Values=0;Enable Raid Frames=1}"))
+assert(snap and snap["Gui-shag"].shaguSnapshot["Vendor Values"]==0)
+local migrated=N:Candidate(N:Preview(snap))
+assert(migrated.Raid.enabled and not migrated.Items.vendorPrice and migrated.Raid.buffs)
+assert(not migrated["Gui-shag"])
+local snapshot=DFUI:ProfileSnapshot()
+local invalid=N:Preview()
+invalid.isCurrent=function() return false end
+assert(not N:Commit(invalid))
+assert(DFUI.tempDB.Raid.width==snapshot.Raid.width)
+local backup=N:Preview()
+assert(N:Commit(backup,true))
+assert(DFUI_CUR_PROFILE.player=="DFUI-1" and DFUI_PROFILES.Default and DFUI_PROFILES["DFUI-1"])
+assert(N:Restore())
+local seen={}
+local function legacyOwner()
+    local mods,translations={},{}
+    for i,src in ipairs(N.sources) do
+        assert(not seen[src[1]] and not seen[src[2]])
+        seen[src[1]],seen[src[2]]=true,true
+        local title=locale=="zhCN" and src[2] or src[1]
+        translations[src[1]]=title
+        mods[title]={enable=noop}
+    end
+    return {mods=mods,T=translations}
+end
+local saved=N.state
+local function coexist(before)
+    N.external={}
+    N.state=nil
+    seen={}
+    ShaguTweaks=legacyOwner()
+    if before then N:CheckOwners() end
+    N.state={pending=true}
+    N:CheckOwners()
+    assert(N:Own(20) and not N:Own(50))
+    N.state={native=true}
+    N:CheckOwners()
+    for i,s in ipairs(N.sources) do
+        assert(ShaguTweaks.mods[N:Title(s)].enable==noop,s[1])
+    end
+end
+coexist(true) coexist(false)
+seen={}
+ShaguTweaks=legacyOwner()
+N.state={native=true,legacy={raid=true,world=true}}
+N:CheckOwners()
+for i=50,59 do assert(not N:Own(i)) end
+assert(not N:Own(45) and not N:Own(9) and not N:Own(14))
+do
+    local oldConfig,oldRaid,oldGrid=ShaguTweaks_config,DFUI.tempDB.Raid,NotGrid
+    local names,db={},{}
+    ShaguTweaks_config={}
+    for id=50,59 do
+        names[id]=N:Title(N.sources[id])
+        db[N.sources[id][4]]=true
+    end
+    DFUI.tempDB.Raid=db
+    -- All 512 child combinations with the external master both off and on.
+    for mask=0,1023 do
+        for id=50,59 do
+            ShaguTweaks_config[names[id]]=math.mod(math.floor(mask/2^(id-50)),2)
+        end
+        N:CheckOwners()
+        local native=math.mod(mask,2)==0
+        for id=50,59 do
+            assert(N:Own(id)==native and N:On(id)==native,"raid mask "..mask.." id "..id)
+            assert(ShaguTweaks_config[names[id]]==math.mod(math.floor(mask/2^(id-50)),2))
+        end
+        assert(not N:Own(45) and N:Own(49))
+    end
+    ShaguTweaks_config[names[50]]=0
+    db.prediction=false
+    N:CheckOwners()
+    assert(N:Own(57) and not N:On(57))
+    db.enabled=false
+    assert(not N:On(53))
+    NotGrid={Container={},UnitFrames={}}
+    N:CheckOwners()
+    assert(N:Own(50))
+    NotGrid.UnitFrames.raid1={}
+    function NotGrid:IsActive() return false end
+    N:CheckOwners()
+    assert(N:Own(50))
+    NotGrid.IsActive=nil
+    N:CheckOwners()
+    assert(not N:Own(50) and N:RaidOwner()=="NotGrid")
+    ShaguTweaks_config[names[50]]=1
+    N:CheckOwners()
+    local name,both=N:RaidOwner()
+    assert(both and string.find(name,"NotGrid") and string.find(name,"ShaguTweaks"))
+    ShaguTweaks=nil
+    N:CheckOwners()
+    for id=50,59 do assert(not N:Own(id)) end
+    assert(N:RaidOwner()=="NotGrid" and N:Own(45))
+    ShaguTweaks_config,DFUI.tempDB.Raid,NotGrid=oldConfig,oldRaid,oldGrid
+    log("PASS: 1024 raid switch combinations, local preferences, NotGrid and dual external ownership")
+end
+ShaguTweaks=nil
+N:CheckOwners()
+for i=1,61 do assert(N:Own(i)) end
+assert(SlashCmdList.DFUINATIVE)
+SlashCmdList.DFUINATIVE()
+N.state=saved
+ShaguTweaks=nil
+N:ShowMigration(N:Preview())
+assert(N.dialog.pages>=7)
+N.dialog.page=N.dialog.pages N.dialog:Refresh()
+N.dialog:Hide()
+do
+    local saved,profile,owner=NotGridOptions,DFUI:ProfileSnapshot(),DFUI_CUR_PROFILE.player
+    NotGridOptions=nil
+    assert(not N:GridPreview())
+    local o={unitwidth=36,unitheight=50,unitpadding=-3,unithealthorientation=2,showpowerbar=true,
+        powerposition=3,powersize=5,healththreshhold=91,trackmana=false,showblizzframes=false,
+        showinparty=true,ooralpha=.32,showhealcommbar=false,showhealcommtext=true}
+    NotGridOptions=o
+    local function find(plan,key)
+        for _,row in ipairs(plan.rows) do if row.k==key then return row end end
+        error("missing NotGrid row "..key)
+    end
+    for i,index in ipairs({1,3,4,2,5,7,8,6}) do
+        o.growthdirection=i
+        assert(find(N:GridPreview(),"flow").value==N.raidFlows[index])
+        local key="trackingicon"..i
+        o[key]={"恢复"..i,"回春术"}
+        o[key.."color"]={.2,.3,.4}
+        o[key.."invert"]=i==4
+    end
+    o.growthdirection=9
+    o.showwhilesolo,o.showpartyinraid,o.cliquehook=true,true,true
+    o.powerposition,o.unithealthorientation=5,0
+    local invalid=N:GridPreview()
+    for _,k in ipairs({"showwhilesolo","showpartyinraid","clique","powerSide","vertical"}) do
+        local r=find(invalid,k)
+        assert(not r.selectable and r.group==4 and r.source~="方向换算" and r.detail,"missing skip reason: "..k)
+    end
+    o.powerposition,o.unithealthorientation=3,2
+    local first=N:GridPreview()
+    for _,key in ipairs({"flow","width","gap","deficit"}) do
+        assert(not find(first,key).selectable and find(first,key).group==4)
+    end
+    assert(find(first,"vertical").value==false and find(first,"hidePower").value==false)
+    assert(find(first,"powerSide").value=="左侧" and find(first,"rangeAlpha").value==32)
+    assert(not N:Commit(first,false) and not N:SaveGridCopy(first))
+    find(first,"height").chosen=true
+    o.trackingicon1={string.rep("a",81)}
+    assert(not N:SaveGridCopy(first))
+    assert(not find(N:GridPreview(),"trackSpell1").selectable)
+    o.trackingicon1={"恢复1","回春术"}
+    local src=N.Clone(o)
+    DFUI.tempDB.Raid.width=profile.Raid.width+1
+    assert(not N:SaveGridCopy(first))
+    DFUI.tempDB.Raid.width=profile.Raid.width
+    local plan=N:GridPreview()
+    for _,row in ipairs(plan.rows) do row.chosen=row.selectable end
+    local all=DFUI_PROFILES
+    DFUI_PROFILES={}
+    for i=1,10 do DFUI_PROFILES[i]={} end
+    assert(not N:SaveGridCopy(plan))
+    DFUI_PROFILES=all
+    local result=assert(N:SaveGridCopy(plan))
+    assert(not N:SaveGridCopy(plan))
+    local imported=DFUI_PROFILES[result].Raid
+    assert(imported.width==profile.Raid.width and imported.height==50 and imported.healDisplay=="仅数字")
+    assert(imported.enabled==profile.Raid.enabled and imported.tracking and imported.hideParty and imported.clique==profile.Raid.clique)
+    for i,target in ipairs({1,2,3,5,8,7,6,4}) do
+        assert(imported["trackSpell"..target]=="恢复"..i.."/回春术")
+        assert(imported["trackMissing"..target]==(i==4))
+        assert(imported["trackTint"..target][2]==.3 and imported["trackTint"..target]~=o["trackingicon"..i.."color"])
+    end
+    local copy=assert(DFUI:DeserializeProfile(DFUI:SerializeProfile(result)))
+    assert(copy.Raid.trackSpell5=="恢复4/回春术")
+    assert(DFUI_CUR_PROFILE.player==owner and DFUI.gui.Workspace.SameSnapshot(profile,DFUI:ProfileSnapshot()))
+    assert(DFUI.gui.Workspace.SameSnapshot(o,src))
+    assert(DFUI:DeleteProfile(result))
+    NotGridOptions=saved
+    log("PASS: NotGrid copy only, 8 directions, 8 positions, bounds, stale data, full profiles and round trip")
+end
+log("PASS: legacy string, validation, stale preview, copy, restore, aliases, ownership, dialog")
+local area="Durotar"
+local num=0
+local prefix="Interface\\WorldMap\\Durotar\\"
+function GetMapInfo() return area end
+function GetNumMapOverlays() return num end
+function GetMapOverlayInfo(i) return prefix..DFUI_Libs.mapVanilla.Durotar[i][1] end
+DFUI.tempDB.WorldMap.reveal=true
+local window=N:MapWindow()
+assert(window)
+local begin=table.getn(frames)
+N:MapLayers(CreateFrame(),window)
+local function visible()
+    local n=0
+    for i=begin+1,table.getn(frames) do if frames[i]:IsShown() then n=n+1 end end
+    return n
+end
+local max=visible()
+local built=table.getn(frames)
+local function render() DFUI:TriggerCallback("WorldMap_reveal_changed",true) end
+num=table.getn(DFUI_Libs.mapVanilla.Durotar)
+render()
+local bare=visible()
+assert(max>bare)
+num=0
+for i=1,20 do
+    area="Durotar" render() assert(visible()==max)
+    area="unknown" render() assert(visible()==bare)
+end
+assert(table.getn(frames)==built)
+do
+    local watch
+    for i=begin+1,built do
+        if rawget(frames[i],"WORLD_MAP_UPDATE") then watch=frames[i] end
+    end
+    local clock,previous,position=50,GetTime,GetCursorPosition
+    GetTime=function() clock=clock+.25 return clock end
+    local tip=CreateFrame()
+    WorldMapTooltip=tip
+    tip:Hide()
+    function tip:SetOwner(owner) self.owner=owner end
+    function tip:IsOwned(owner) return self.owner==owner end
+    function tip:AddLine(line) self.line=line end
+    function WorldMapDetailFrame:GetLeft() return 10 end
+    function WorldMapDetailFrame:GetTop() return 800 end
+    function WorldMapDetailFrame:GetEffectiveScale() return .8 end
+    local row=DFUI_Libs.mapVanilla.Durotar[1]
+    GetCursorPosition=function() return (10+row[4]+row[2]/2)*.8,(800-row[5]-row[3]/2)*.8 end
+    area="Durotar"
+    DFUI.tempDB.WorldMap.markers=true
+    render()
+    watch:GetScript("OnUpdate")()
+    assert(tip:IsShown() and strfind(tip.line,row[1],1,true),"missing exploration marker tooltip")
+    num=1 render()
+    assert(not tip:IsShown())
+    num=0 render()
+    tip:SetOwner(UIParent) tip:Show()
+    watch:GetScript("OnUpdate")()
+    area="unknown" render()
+    assert(tip:IsShown() and tip:IsOwned(UIParent),"map stole another tooltip")
+    WorldMapTooltip=nil
+    GetTime,GetCursorPosition=previous,position
+end
+log("PASS: map difference, 20 zone cycles, stable pool, scaled marker tooltip, external tooltip ownership")
+local oldInfo=GetItemInfo
+function GetItemInfo() return "test","item:25",0,55,"Weapon","Sword",1,"INVTYPE_WEAPON" end
+local first,middle,last=GameTooltip:SetBagItem(0,1)
+assert(first==7 and middle==nil and last==9)
+assert(GameTooltip.lines==5 and GameTooltip.last=="0金 0银 14铜",GameTooltip.lines)
+assert(GameTooltipTextLeft2:GetText()=="装备等级" and GameTooltipTextLeft3:GetText()=="物品 ID")
+assert(GameTooltipTextLeft4:GetText()=="商人收购价" and GameTooltipTextLeft5:GetText()=="整组 × 2")
+GameTooltip:SetBagItem(0,1)
+assert(GameTooltip.lines==5)
+GetItemInfo=oldInfo
+do
+    local T=DFUI.ItemInfo
+    local tip=CreateFrame(nil,"DFUITestItemTip")
+    local rows={}
+    function tip:NumLines() return self.lines end
+    function tip:AddDoubleLine(key,value)
+        self.lines=self.lines+1
+        local line=CreateFrame(nil,self:GetName().."TextLeft"..self.lines)
+        line:SetText(key)
+        rows[key]=value
+    end
+    local db=DFUI_InventoryDB
+    local remember=DFUI.tempDB.Bags.rememberStock
+    DFUI.tempDB.Bags.rememberStock=true
+    DFUI_InventoryDB={
+        ["test / Alice"]={bags={slots={{id="765",count=8},{id="765",count=12}}},bank={slots={{id=765,count=5}}}},
+        ["test / Bob"]={bags={slots={{id="765",count=1}}}},
+        ["other / Alice"]={bank={slots={{id="765",count=2},{id="769",count=50}}}},
+    }
+    function GetItemInfo() return "宁神花","item:765",1,1,"Trade Goods","Herb",20,"" end
+    tip.lines=0
+    T:Append(tip,"item:765:0:-1:7")
+    assert(rows["库存合计"]=="28" and rows.Alice=="背包 20  银行 5" and rows.Bob=="背包 1  银行 ?")
+    assert(rows["other / Alice"]=="背包 ?  银行 2" and rows["物品 ID"]=="765" and rows["堆叠上限"]=="20")
+    assert(rows["用途"]=="炼金术" and rows["采集自"]=="草药学" and not rows["装备等级"])
+    local n=tip.lines
+    T:Append(tip,"item:765:0:-1:7")
+    assert(tip.lines==n)
+    DFUI_InventoryDB["test / Alice"].bags={slots={}}
+    tip.lines=0
+    T:Append(tip,"item:765")
+    assert(rows["库存合计"]=="8")
+    DFUI.tempDB.Bags.rememberStock=false
+    tip.lines,rows=0,{}
+    T:Append(tip,"item:765")
+    assert(not rows["库存合计"])
+    T.externalTips=true
+    tip.lines=0
+    T:Append(tip,"item:765")
+    assert(tip.lines==0)
+    T.externalTips=nil
+    local old=GetMouseFocus
+    local oldNum,oldLine,skin=GetNumSkillLines,GetSkillLineInfo,UNIT_SKINNABLE
+    function GetMouseFocus() return WorldFrame end
+    function GetNumSkillLines() return 1 end
+    local skill="采矿"
+    function GetSkillLineInfo() return skill,nil,nil,80 end
+    tip:AddDoubleLine("富瑟银矿","")
+    T:Gather(tip)
+    assert(rows["采集需求"]=="采矿 80 / 275")
+    tip.lines=0
+    skill="草药学"
+    tip:AddDoubleLine("宁神花","")
+    T:Gather(tip)
+    assert(rows["采集需求"]=="草药学 80 / 1")
+    tip.lines=0
+    skill=GetLocale()=="enUS" and "Skinning" or "剥皮"
+    UNIT_SKINNABLE="可剥皮"
+    tip:AddDoubleLine(UNIT_SKINNABLE,"")
+    T:Gather(tip)
+    assert(rows["采集需求"]==skill.." 80 / 300")
+    GetMouseFocus,GetNumSkillLines,GetSkillLineInfo,UNIT_SKINNABLE=old,oldNum,oldLine,skin
+    GetItemInfo=oldInfo
+    DFUI_InventoryDB=db
+    DFUI.tempDB.Bags.rememberStock=remember
+    log("PASS item tips: stock snapshots, realm isolation, skill thresholds, item categories and legacy ownership")
+end
+AuctionFrame=CreateFrame()
+AuctionFrameBrowse=CreateFrame()
+BrowseName=CreateFrame()
+function AuctionFrameBrowse_Search() searches=searches+1 end
+local shifted=false
+function IsShiftKeyDown() return shifted end
+local container=CreateFrame(nil,"ContainerFrame1")
+function container:GetID() return 0 end
+this=CreateFrame()
+function this:GetParent() return container end
+function this:GetID() return 1 end
+ContainerFrameItemButton_OnClick("RightButton")
+assert(searches==1 and normalClicks==0 and BrowseName:GetText()=="test")
+locked=true ContainerFrameItemButton_OnClick("RightButton") locked=false
+assert(searches==1 and normalClicks==0)
+shifted=true ContainerFrameItemButton_OnClick("RightButton") shifted=false
+ContainerFrameItemButton_OnClick("LeftButton")
+Bagshui=true ContainerFrameItemButton_OnClick("RightButton") Bagshui=nil
+assert(searches==1 and normalClicks==3)
+RunMacro()
+SendChatMessage("#showtooltip Fireball")
+assert(sent==1,sent)
+log("PASS: price quantity, deduplication, auction guards, Shift, Bagshui, macro context")
+
+local plate=CreateFrame("Button")
+local border,label,level,hp=CreateFrame(),CreateFrame(),CreateFrame(),CreateFrame()
+function border:GetObjectType() return "Texture" end
+function border:GetTexture() return "Interface\\Tooltips\\Nameplate-Border" end
+function label:GetObjectType() return "FontString" end
+level.GetObjectType=label.GetObjectType
+function hp:GetObjectType() return "StatusBar" end
+function plate:GetObjectType() return "Button" end
+function plate:GetRegions() return border,nil,label,level end
+function plate:GetChildren() return hp end
+function plate:SetScale(x) self.scale=x end
+function WorldFrame:GetNumChildren() return 1 end
+function WorldFrame:GetChildren() return plate end
+function UIParent:GetScale() return .8 end
+local plates=DFUI_Libs.libnameplate
+local plateDriver
+for _,f in ipairs(frames) do if f.source=="Nameplates" and f:GetScript("OnUpdate") then plateDriver=f end end
+assert(plateDriver.PLAYER_COMBO_POINTS and plateDriver.UNIT_COMBO_POINTS)
+local now=30
+GetTime=function() return now end
+local function tickPlate()
+    now=now+.1
+    plateDriver:GetScript("OnUpdate")()
+end
+DFUI.tempDB.Nameplates.classColor=true
+hp.rgb={.75,.25,.25}
+function hp:GetStatusBarColor() return unpack(self.rgb) end
+function hp:SetStatusBarColor(...) self.rgb=arg end
+U:Remember("one","MAGE")
+label:SetText("one")
+C:Set("n:one","heal",3000,"tex",nil,false,true)
+tickPlate()
+local d=plates.plates[plate]
+assert(d and d.bar.cast.name=="heal" and plate.scale==.8 and hp.rgb[1]==1)
+assert(d.bar.spark and d.bar.spark.point[4]>0 and d.bar.spark.point[4]<d.bar:GetWidth())
+label:SetText("two")
+tickPlate()
+assert(not d.bar.cast and plate.scale==.8 and hp.rgb[1]==.75)
+C:Set("n:two","new",3000,"tex",nil,false,true)
+C:Clear("n:one")
+tickPlate()
+assert(d.bar.cast.name=="new")
+plate:GetScript("OnHide")()
+assert(not d.bar.cast and plate.scale==1)
+log("PASS: nameplate reuse, expired identity, class color, scale and hide restoration")
+do
+    local target,handler
+    for _,f in ipairs(frames) do
+        if f.source=="TargetCast" and rawget(f,"Bind") then target=f end
+        if f.source=="TargetCast" and rawget(f,"PLAYER_TARGET_CHANGED") then handler=f end
+    end
+    assert(target and handler)
+    DFUI.tempDB.TargetCast.showBar=true
+    names.target="first"
+    C:Set("first","cast",3000,"tex",1,false)
+    assert(target.cast.name=="cast")
+    assert(target.spark and target.spark.point[4]==0)
+    now=now+.75 target:GetScript("OnUpdate")()
+    assert(target.spark.point[4]==31.5)
+    names.target="second"
+    event="PLAYER_TARGET_CHANGED" handler:GetScript("OnEvent")()
+    assert(not target.cast)
+    C:Set("second","channel",3000,"tex",2,true)
+    C:Clear("first")
+    assert(target.cast.channel and target.spark.point[4]==126)
+    now=now+.75 target:GetScript("OnUpdate")()
+    assert(target.spark.point[4]==94.5)
+    DFUI:SetTempDB("TargetCast","showBar",false)
+    assert(not target.cast)
+    names.target=nil
+    log("PASS: target castbar rebind, late cancellation, channel and disable")
+end
+-- Class-specific indicators and the same grid across repeated roster events.
+local db=DFUI.tempDB.Raid
+size=40
+db.compact=true db.headers=true db.aggro=true db.dispel=true db.buffs=true db.feedback=true db.prediction=true
+R:Layout()
+local cell=R.cells[1]
+assert(cell:GetHeight()==12 and not cell.mp:IsShown() and R.headers[8]:IsShown())
+UnitBuff=function(u,i) if i==1 then return DFUI_Libs.raidBuffs.MAGE[1] end end
+UnitDebuff=function(u,i) if i==1 then return "icon",1,"Curse" end end
+R:Auras(cell)
+assert(cell.buffs[1]:IsShown() and cell.dispel:IsShown())
+UnitBuff=noop UnitDebuff=noop R:Auras(cell)
+assert(not cell.buffs[1]:IsShown() and not cell.dispel:IsShown())
+names.target="enemy" names.targettarget=cell.member
+UnitCanAttack=function(_,u) return u=="target" end
+R:RangeThreat()
+assert(cell.threat:IsShown())
+names.targettarget=nil
+R:RangeThreat()
+assert(not cell.threat:IsShown())
+UnitIsDeadOrGhost=function(u) return u==cell.unit end
+lib:Ress("healer",cell.member)
+R:Predict(lib,noop)
+assert(cell.incoming:GetText()=="复活中")
+lib:RessStop("healer") R:Predict(lib,noop)
+assert(cell.incoming:GetText()=="")
+UnitIsDeadOrGhost=noop
+lib:Heal("healer",cell.member,270,1200)
+R:Predict(lib,function(bar) bar:EnablePrediction() end)
+assert(cell.incoming:GetText()=="+270")
+lib:HealStop("healer")
+local frameCount=table.getn(frames)
+for i=1,20 do size=0 R:Layout() size=40 R:Layout() end
+assert(frameCount==table.getn(frames))
+log("PASS: compact grid, buff, dispel, aggro, resurrection, heal, 20 roster cycles")
+local calls=0
+UnitClass=function() return "战士","WARRIOR" end
+SPELL_FAILED_ONLY_SHAPESHIFT="需要%s。"
+GetNumShapeshiftForms=function() return 2 end
+GetShapeshiftFormInfo=function(i) return "icon",i==1 and "战斗" or "防御",nil,i==2 end
+CastShapeshiftForm=function(i) assert(i==2) calls=calls+1 end
+DFUI.Assist.modules.autoStance=nil
+dofile("modules/assist/stance.lua")
+local react=DFUI.Assist.modules.autoStance.events.UI_ERROR_MESSAGE
+arg1="需要战斗，防御。"
+react() react()
+arg1="其他错误" react()
+assert(calls==1)
+-- Record a user edit so this is distinct from BeforeSync's placeholder false.
+DFUI:SetTempDB("Chat","playerColors",false)
+assert(not N:SocialColor("MAGE"))
+DFUI:SetTempDB("Chat","playerColors",true)
+assert(N:SocialColor("MAGE")==DFUI:GetClassColor("MAGE"))
+assert(not N:SocialColor("UNRECOGNIZED"))
+do
+    local saved,clock,zone,guild=DFUI_CharacterDB,date,GetRealZoneText,GetGuildInfo
+    DFUI_CharacterDB={sets={}}
+    date=function() return "26-12-13" end
+    GetRealZoneText=function() return "Town" end
+    GetGuildInfo=function() return "Group","Officer",0 end
+    assert(N:SocialMatch("zone","Town") and N:SocialMatch("guild","Group") and N:SocialMatch("rank",0))
+    assert(N:SocialMatch("race",UnitRace("player")) and not N:SocialMatch("zone",""))
+    U:Friend("friend",60,"Mage",true)
+    local class,lvl,last=U:Friend("friend",0,nil,false)
+    assert(class=="Mage" and lvl==60 and last=="26-12-13" and DFUI_CharacterDB.sets)
+    DFUI:SetTempDB("Chat","playerColors",false)
+    assert(not U:Friend("friend",0,nil,false) and not N:SocialMatch("zone","Town"))
+    DFUI:SetTempDB("Chat","playerColors",true)
+    DFUI_CharacterDB={}
+    assert(not U:Friend("friend",0,nil,false))
+    DFUI_CharacterDB,date,GetRealZoneText,GetGuildInfo=saved,clock,zone,guild
+end
+log("PASS: social class palette, matching fields, offline friend level/date, disabled and isolated records")
+U:Remember("someone","MAGE")
+local colored=N.Chat:Transform("|Hplayer:someone|h[someone]|h",{})
+assert(strfind(colored,"|cffffffff",1,true))
+assert(N.Chat:Transform(colored,{})==colored)
+DFUI.tempDB.Chat.timestampFormat="时分秒"
+DFUI.tempDB.Chat.timestampBrackets="<>"
+date=function(fmt,stamp) assert(fmt=="%H:%M:%S" and stamp==50) return "01:02:03" end
+assert(strfind(N.Chat:Stamp("x",50),"<01:02:03>",1,true))
+DFUI:SetTempDB("Chat","history",false)
+assert(not next(DFUI_ChatHistory))
+local getSpell=DFUI_Libs.libspell.GetSpellIndex
+DFUI_Libs.libspell.GetSpellIndex=function(self,name) if name=="known" then return 7,"spell" end end
+GetSpellTexture=function(slot,book) assert(slot==7 and book=="spell") return "spellIcon" end
+assert(C:PlayerTexture("known")=="spellIcon")
+C.action,C.icon,C.untilTime="bandage","itemIcon",now+.65
+assert(C:PlayerTexture("bandage")=="itemIcon" and not C:PlayerTexture("unknown"))
+now=now+1
+assert(not C:PlayerTexture("bandage"))
+DFUI_Libs.libspell.GetSpellIndex=getSpell
+log("PASS: stance deduplication, class color, timestamp, history clear, spellbook, item TTL")
+dofile("tests/regression.lua")(frames,runModule,log,locale)
+log("PASS: "..locale.." on ".._VERSION)

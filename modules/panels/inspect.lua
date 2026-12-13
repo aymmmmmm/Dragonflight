@@ -13,6 +13,36 @@ DFUI:NewDefaults("Inspect", {
 DFUI:NewMod("Inspect", 5, function()
     local skinned = false
 
+    -- Temporary /dfarena diagnostics. Only the raw replies persist across reloads.
+    local recording=false
+    local function arenaMessage(cn,en)
+        DFUI.Inventory:Message(GetLocale()=="zhCN" and cn or en)
+    end
+    _G.SLASH_DFUIARENA1="/dfarena"
+    _G.SlashCmdList.DFUIARENA=function(input)
+        local cmd=string.lower(string.gsub(input or "","^%s*(.-)%s*$","%1"))
+        local db=_G.DFUI_CharacterDB
+        local entries=db and db.arenaInspectLog
+        local count=entries and table.getn(entries) or 0
+        if cmd=="on" then
+            recording=true
+            arenaMessage("竞技场记录已开启。选中玩家，打开观察 → 竞技场。","Arena logging on. Target a player and open Inspect > Arena.")
+        elseif cmd=="off" then
+            recording=false
+            arenaMessage("已停止记录，输入 /reload 保存回包。","Logging off. Use /reload to save replies.")
+        elseif cmd=="clear" then
+            recording=false
+            if db then db.arenaInspectLog=nil end
+            arenaMessage("已停止并清空竞技场记录。","Arena logging stopped and replies cleared.")
+        elseif cmd=="show" and count>0 then
+            -- Escape WoW chat markup only for display. Keep the saved bytes intact.
+            DFUI.Inventory:Message((string.gsub(entries[count].raw,"|","||")))
+        else
+            arenaMessage("竞技场记录"..(recording and "开启" or "关闭").."，共 "..count.." 条。/dfarena on / off / show / clear",
+                "Arena logging "..(recording and "on" or "off")..", "..count.." replies. /dfarena on / off / show / clear")
+        end
+    end
+
     -- 通用纹理隐藏：保留图标/头像/高亮/状态条
     -- GetRegions 不递归：只扫直属 region，子 frame（HK/DK 数据条、TWTalentFrame 等）不受影响
     local function HideBlizzardTextures(frame)
@@ -39,61 +69,12 @@ DFUI:NewMod("Inspect", 5, function()
         end
     end
 
-    -- 荣誉页：重贴 4 张 Turtle 原生槽位底图（同 character.lua 玩家荣誉页做法）。
-    -- 底图被 HideBlizzardTextures 连 General 底一起隐藏了；数据 FontString 本就按
-    -- 这套底图的槽位锚定，按 InspectHonorFrame.xml 原生偏移贴回即精确复刻。
-    -- BACKGROUND 层 → 落在数据文本之下、honorInset(marble) 之上。
-    local function RepasteHonorSlots()
-        if not InspectHonorFrame or InspectHonorFrame._dfHonorSlots then return end
-        InspectHonorFrame._dfHonorSlots = true
-        local slots = {
-            {"UI-Character-Honor-TopLeft",     256, 256,  22,  -69},
-            {"UI-Character-Honor-TopRight",    128, 256, 275,  -69},
-            {"UI-Character-Honor-BottomLeft",  256, 128,  22, -325},
-            {"UI-Character-Honor-BottomRight", 128, 128, 275, -325},
-        }
-        for i = 1, table.getn(slots) do
-            local s = slots[i]
-            local t = InspectHonorFrame:CreateTexture(nil, "BACKGROUND")
-            t:SetTexture("Interface\\PaperDollInfoFrame\\" .. s[1])
-            t:SetWidth(s[2]); t:SetHeight(s[3])
-            t:SetPoint("TOPLEFT", InspectHonorFrame, "TOPLEFT", s[4], s[5])
-        end
+    local function matchingTarget()
+        local unit=InspectFrame.unit
+        if not unit or not UnitExists(unit) or not UnitExists("target") then return end
+        if unit=="target" or UnitIsUnit(unit,"target") then return UnitName(unit) end
     end
 
-    -- 竞技场页：队伍按钮 DF 真素材皮肤（照 character.lua ArenaFrameTeam）
-    -- pcall 隔离：万一报错也绝不连累 InspectArenaFrame 显示
-    local function SkinArenaTeams()
-        for i = 1, 3 do
-            local team = getglobal("InspectArenaFrameTeam" .. i)
-            if team and not team._dfSkinned then
-                team._dfSkinned = true
-                local ok, err = pcall(function()
-                    if team.SetBackdrop then team:SetBackdrop(nil) end
-                    local MARBLE = TEX .. "interface\\ui-background-marble.blp"
-                    local UF_H   = TEX .. "panels\\df\\professions\\uiframe_h.blp"
-                    local UF_V   = TEX .. "panels\\df\\professions\\uiframe_v.blp"
-                    local abg = team:CreateTexture(nil, "BACKGROUND")
-                    abg:SetTexture(MARBLE); abg:SetAllPoints(team); abg:SetVertexColor(0.72, 0.72, 0.72)
-                    local atop = team:CreateTexture(nil, "BORDER")
-                    atop:SetTexture(UF_H); atop:SetTexCoord(0.0, 1.0, 0.9063, 0.9297)
-                    atop:SetPoint("TOPLEFT", team, "TOPLEFT", 0, 0); atop:SetPoint("TOPRIGHT", team, "TOPRIGHT", 0, 0); atop:SetHeight(3)
-                    local abot = team:CreateTexture(nil, "BORDER")
-                    abot:SetTexture(UF_H); abot:SetTexCoord(0.0, 1.0, 0.8672, 0.8906)
-                    abot:SetPoint("BOTTOMLEFT", team, "BOTTOMLEFT", 0, 0); abot:SetPoint("BOTTOMRIGHT", team, "BOTTOMRIGHT", 0, 0); abot:SetHeight(3)
-                    local alft = team:CreateTexture(nil, "BORDER")
-                    alft:SetTexture(UF_V); alft:SetTexCoord(0.4844, 0.5313, 0.0, 1.0)
-                    alft:SetPoint("TOPLEFT", team, "TOPLEFT", 0, 0); alft:SetPoint("BOTTOMLEFT", team, "BOTTOMLEFT", 0, 0); alft:SetWidth(2)
-                    local argt = team:CreateTexture(nil, "BORDER")
-                    argt:SetTexture(UF_V); argt:SetTexCoord(0.5313, 0.4844, 0.0, 1.0)
-                    argt:SetPoint("TOPRIGHT", team, "TOPRIGHT", 0, 0); argt:SetPoint("BOTTOMRIGHT", team, "BOTTOMRIGHT", 0, 0); argt:SetWidth(2)
-                end)
-                if not ok then DEFAULT_CHAT_FRAME:AddMessage("|cffff8800[DFUI inspect arena skin] " .. tostring(err)) end
-            end
-        end
-    end
-
-    -- 天赋页：蹿层压制 + 树插画收纳 + 树 Tab 换 DF 子 tab 皮 + minimal 滚动条
     local function SkinTalents(customBg)
         if not InspectTalentsFrame or not TWTalentFrame then return end
 
@@ -113,7 +94,7 @@ DFUI:NewMod("Inspect", 5, function()
         -- 树插画：弃用原生 4 拼重锚缩放（只动得了 TopLeft，其余三块锚链/尺寸对不齐 → 铺不满凹陷）
         -- → 改玩家天赋页(ui\talents.lua)同款：单张预裁 POT 整图 dfbg_<树名> SetAllPoints 铺满凹陷，
         --   素材 media\tex\talents\ 27 张全职业树齐。树名从原生 TopLeft 纹理路径解析
-        --   （TWTalentFrame_Update 换树只 SetTexture → 下方 watcher 轮询跟随；名字缓存防反复 SetTexture）
+        --   在原生更新后同步树名、选中页签和插画。
         local bgPieces = {TWTalentFrameBackgroundTopLeft, TWTalentFrameBackgroundTopRight,
                           TWTalentFrameBackgroundBottomLeft, TWTalentFrameBackgroundBottomRight}
         for i = 1, 4 do
@@ -139,14 +120,13 @@ DFUI:NewMod("Inspect", 5, function()
             local _, _, name = string.find(path or "", "([^\\/]+)%-TopLeft$")
             if name == illustName then return end
             illustName = name
-            if name and illust:SetTexture("Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\talents\\dfbg_" .. string.lower(name)) then
+            if name and illust:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\talents\\dfbg_" .. string.lower(name)) then
                 FitIllust()     -- 换树后重设采样窗口（SetTexture 后一律重设，别赌 texcoord 是否被保留）
                 illust:Show()
             else
                 illust:Hide()   -- 解析失败/无对应 illust 的树 → 只留暗岩石凹陷底
             end
         end
-        UpdateTalentIllust()
         -- inset 建出来时是 Hide 状态，双锚 frame 此时 GetTop 可能为 nil（上面已守卫 → no-op）
         -- → 显示时再算一次兜底。用 HookScript 不用 SetScript：工厂当前没给 inset 设 OnShow，
         --   但 followFrames 逻辑将来若改成挂 inset 自身，SetScript 会把它顶掉。
@@ -154,7 +134,7 @@ DFUI:NewMod("Inspect", 5, function()
 
         -- 树 Tab 贴皮：灭 TabButtonTemplate 原生纹理后套 DF 子 tab 皮。
         -- PanelTemplates 切换会反复 Show 这些纹理，SetTexture(nil) 才恒隐。
-        -- 位置/点击逻辑零改动；选中态文字色走 Button 状态色
+        -- 保留点击逻辑，选中态文字色走 Button 状态色
         -- （PanelTemplates 选中即 Disable → 白，未选中 Enable → 金）
         for i = 1, 3 do
             local tab = getglobal("TWTalentFrameTab" .. i)
@@ -173,27 +153,43 @@ DFUI:NewMod("Inspect", 5, function()
             end
         end
 
-        -- 选中态/宽度看门狗：tab 文字与宽度由 TWTalentFrame_Update 在观察数据
-        -- 到达时异步刷新（PanelTemplates_TabResize），轻量轮询同步（仅面板可见时）
-        local watcher = CreateFrame("Frame")
-        local elapsed = 0
-        watcher:SetScript("OnUpdate", function()
-            elapsed = elapsed + (arg1 or 0)
-            if elapsed < 0.2 then return end
-            elapsed = 0
-            if not InspectTalentsFrame:IsVisible() then return end
-            UpdateTalentIllust()   -- 换树/观察数据到达 → 跟随刷插画（名字没变时零开销）
-            local sel = TWTalentFrame.selectedTab
-            for i = 1, 3 do
-                local tab = getglobal("TWTalentFrameTab" .. i)
+        -- Native TabResize runs again whenever the talent data arrives.
+        InspectTalentsFrame:SetFrameLevel(talentInset:GetFrameLevel()+1)
+        if TWTalentFrameScrollFrame then
+            TWTalentFrameScrollFrame:ClearAllPoints()
+            TWTalentFrameScrollFrame:SetPoint("TOPLEFT",talentInset,"TOPLEFT",6,-5)
+            TWTalentFrameScrollFrame:SetHeight(345)
+        end
+        local function syncTree()
+            UpdateTalentIllust()
+            for i=1,3 do
+                local tab=getglobal("TWTalentFrameTab"..i)
                 if tab and tab.SetSelected then
+                    tab:ClearAllPoints()
+                    tab:SetPoint("TOPLEFT",customBg,"TOPLEFT",50+(i-1)*94,-33)
+                    tab:SetWidth(91)
                     tab:RefreshSubTabWidth()
-                    tab:SetSelected(i == sel)
+                    tab:SetSelected(i==TWTalentFrame.selectedTab)
+                    local text=tab:GetFontString()
+                    if text then text:SetWidth(85) end
                 end
             end
+        end
+        local update=_G.TWTalentFrame_Update
+        if update then
+            _G.TWTalentFrame_Update=function()
+                update()
+                syncTree()
+            end
+        end
+        HookScript(TWTalentFrame,"OnShow",syncTree)
+        HookScript(InspectTalentsFrame,"OnHide",function()
+            TWTalentFrame:Hide()
+            illustName=nil
+            illust:Hide()
         end)
-
-        -- minimal 滚动条（内含灭原生轨道/箭头/thumb + thumb 位置同步）
+        illust:Hide()
+        illustName=nil
         if DFUI.AttachMinimalScrolls then
             DFUI.AttachMinimalScrolls(InspectTalentsFrame, {
                 {sf = "TWTalentFrameScrollFrame", sb = "TWTalentFrameScrollFrameScrollBar"},
@@ -224,12 +220,18 @@ DFUI:NewMod("Inspect", 5, function()
         local customBg = DFUI.CreatePaperDollFrame("DFUI_InspectBg", InspectFrame, 384, 512, 1)
         customBg:SetPoint("TOPLEFT", InspectFrame, "TOPLEFT", 12, -12)
         customBg:SetPoint("BOTTOMRIGHT", InspectFrame, "BOTTOMRIGHT", -32, 75)
+        DFUI.StylePanelTitle(customBg, InspectNameText)
+        InspectNameText:SetWidth(216)
         customBg:SetFrameLevel(InspectFrame:GetFrameLevel() + 1)
         customBg.Bg:SetDrawLayer("BACKGROUND", -1)
 
         -- 头像
         if InspectFramePortrait then
             InspectFramePortrait:SetParent(customBg)
+            InspectFramePortrait:ClearAllPoints()
+            InspectFramePortrait:SetPoint("TOPLEFT",customBg,"TOPLEFT",-5,7)
+            InspectFramePortrait:SetWidth(62)
+            InspectFramePortrait:SetHeight(62)
             InspectFramePortrait:SetDrawLayer("BORDER", 0)
         end
 
@@ -239,100 +241,262 @@ DFUI:NewMod("Inspect", 5, function()
         closeButton:SetHeight(20)
         closeButton:SetFrameLevel(customBg:GetFrameLevel() + 3)
 
-        -- ===== 角色页：暗岩石凹陷 + DF 职业专属背景填充（凹陷画框 + 插画，同天赋页语言）=====
-        -- levelOffset 0：凹陷压到 customBg 同级；装备槽/模型是 InspectPaperDollFrame
-        -- 的子 frame(+2)天然浮在凹陷与插画之上（1.12 SetFrameLevel 不递归，绝不动它们）
-        local paperdollInset = DFUI.CreateRetailInset(customBg, {
-            name         = "DFUI_InspectPaperDollInset",
-            anchors      = {3, -58, -6, 6},
-            levelOffset  = 0,
-            followFrames = {InspectPaperDollFrame},
-        })
-        paperdollInset.bg:SetVertexColor(0.35, 0.32, 0.28)   -- 暗岩石凹陷底（同天赋页）
-
-        -- 职业背景图（素材同玩家角色页 characterBg，但铺满凹陷而非居中留边）：
-        -- 素材复用 media\tex\character\classbg-<token>.tga（256x512 POT，内容 197x355 左上角）。
-        -- 建在 paperdollInset 上（BORDER 层：bg=BACKGROUND 之上、凹陷描线=ARTWORK 之下）
-        -- 随凹陷 followFrames 自动显隐，且不与 InspectPaperDollFrame 同级纹理抢层。
-        -- 职业随被观察目标变化 → OnShow 按 InspectFrame.unit 刷新（token 缓存防反复 SetTexture）
-        local CLASS_BG = {WARRIOR=1,PALADIN=1,HUNTER=1,ROGUE=1,PRIEST=1,SHAMAN=1,MAGE=1,WARLOCK=1,DRUID=1}
-        local inspectCharBg = paperdollInset:CreateTexture(nil, "BORDER")
-        -- 铺满凹陷（同天赋页 illust:SetAllPoints(inset) 做法）：描线 ARTWORK/圆角 OVERLAY 在 BORDER 之上不被盖
-        inspectCharBg:SetAllPoints(paperdollInset)
-        local charBgToken = nil
-        local function UpdateInspectCharBg()
-            local _, classToken = UnitClass(InspectFrame.unit or "target")
-            if classToken == charBgToken then return end
-            charBgToken = classToken
-            if classToken and CLASS_BG[classToken] then
-                inspectCharBg:SetTexture(TEX .. "character\\classbg-" .. string.lower(classToken) .. ".tga")
-                inspectCharBg:SetTexCoord(0, 197/256, 0, 355/512)  -- 裁掉 POT 透明 padding，只显内容区
-                inspectCharBg:SetVertexColor(1, 1, 1, 1)
-            else
-                -- 未知职业（DK/Monk/DH 等 retail 专属，1.12 不存在）→ 隐去，只留暗凹陷底
-                inspectCharBg:SetTexture("Interface\\Buttons\\WHITE8X8")
-                inspectCharBg:SetTexCoord(0, 1, 0, 1)
-                inspectCharBg:SetVertexColor(0, 0, 0, 0.3)
-            end
+        -- Keep the native unit, transmog and slot scripts. The layout follows
+        -- the paper doll only, so the stage cannot cover honor or talents.
+        if InspectPaperDollFrame and InspectModelFrame and InspectLevelText
+            and InspectModelFrameRotateLeftButton and InspectModelFrameRotateRightButton then
+            local left=CreateFrame("Frame",nil,InspectPaperDollFrame)
+            left:SetWidth(338)
+            left:SetHeight(424)
+            left:SetPoint("TOP",customBg,"TOP",0,0)
+            left:SetFrameLevel(customBg:GetFrameLevel()+1)
+            InspectPaperDollFrame.dfLayout=left
+            local scene=left:CreateTexture(nil,"BACKGROUND")
+            DFUI.SetupPaperDoll(left,scene,true)
+        else
+            DFUI.ItemInfo:Bind(InspectPaperDollFrame,true)
         end
-        UpdateInspectCharBg()
 
         -- ===== 荣誉/竞技场页：marble 凹陷（两页共用，同玩家面板 honorInset）=====
-        -- anchors 对齐槽位底图外沿（底图 x22/y-69 → 相对 customBg x10/y-57，凹陷各留 1~2px）
         local honorInset = DFUI.CreateRetailInset(customBg, {
             name         = "DFUI_InspectHonorInset",
-            anchors      = {9, -55, -10, 6},
+            anchors      = {9, -51, -10, 6},
             followFrames = {InspectHonorFrame, InspectArenaFrame},
         })
         -- 抬两页跨过 honorInset：数据 FontString/槽位底图浮在 marble 之上
         if InspectHonorFrame then InspectHonorFrame:SetFrameLevel(honorInset:GetFrameLevel() + 1) end
         if InspectArenaFrame then InspectArenaFrame:SetFrameLevel(honorInset:GetFrameLevel() + 1) end
 
-        RepasteHonorSlots()
-        SkinArenaTeams()
+        DFUI.SkinHonorPage("InspectHonorFrame",honorInset)
+        DFUI.SkinArenaTeams("InspectArenaFrame",honorInset)
         SkinTalents(customBg)
 
-        -- 隐藏所有子框架的辅助函数
-        local function HideAllSubFrames()
-            if InspectPaperDollFrame then InspectPaperDollFrame:Hide() end
-            if InspectHonorFrame then InspectHonorFrame:Hide() end
-            if InspectTalentsFrame then InspectTalentsFrame:Hide() end
-            if InspectArenaFrame then InspectArenaFrame:Hide() end
+        -- Only equipment is keyed by InspectFrame.unit. Turtle's other pages use target.
+        local pages={InspectPaperDollFrame,InspectHonorFrame,InspectArenaFrame,InspectTalentsFrame}
+        local tabs={}
+        local activeName,completedTree,interrupted
+        local status=CreateFrame("Frame",nil,customBg)
+        status:SetAllPoints(customBg)
+        status:SetFrameLevel(customBg:GetFrameLevel()+5)
+        local waiting=status:CreateFontString(nil,"OVERLAY","GameFontNormal")
+        waiting:SetPoint("CENTER",status,"CENTER",0,0)
+        waiting:SetWidth(278)
+        waiting:Hide()
+        local crest=status:CreateTexture(nil,"ARTWORK")
+        crest:SetWidth(42)
+        crest:SetHeight(42)
+        crest:SetPoint("BOTTOM",waiting,"TOP",0,10)
+        crest:Hide()
+        local function pending(cn,en)
+            waiting:SetText(GetLocale()=="zhCN" and cn or en)
+            waiting:Show()
         end
-
-        -- 4 个 Tab（真实 id 见 Blizzard_InspectUI.xml：竞技场=3、天赋=4）
-        customBg:AddTab("角色", function()
-            HideAllSubFrames()
-            if InspectPaperDollFrame then InspectPaperDollFrame:Show() end
-            PanelTemplates_SetTab(InspectFrame, 1)
-        end, 55)
-
-        customBg:AddTab("荣誉", function()
-            HideAllSubFrames()
-            if InspectHonorFrame then InspectHonorFrame:Show() end
-            PanelTemplates_SetTab(InspectFrame, 2)
-        end, 55)
-
-        if InspectTalentsFrame then
-            customBg:AddTab("天赋", function()
-                HideAllSubFrames()
-                InspectTalentsFrame:Show()
-                PanelTemplates_SetTab(InspectFrame, 4)
-            end, 55)
+        local readingTalents
+        local function stopReading()
+            readingTalents=nil
+            status:SetScript("OnUpdate",nil)
+            status:UnregisterEvent("CHAT_MSG_ADDON")
+            waiting:Hide()
+            crest:Hide()
         end
-
+        local function current(page)
+            return activeName and page:IsVisible() and activeName==matchingTarget()
+        end
+        local function showPage(id)
+            local name=id~=1 and matchingTarget()
+            if id~=1 and not name then
+                DFUI.Inventory:Message(GetLocale()=="zhCN" and "请先选中正在观察的玩家，再查看荣誉、天赋或竞技场。"
+                    or "Target the inspected player to view honor, talents or arena teams.")
+                id=1
+            end
+            -- Show() on an already visible page does not run its XML OnShow.
+            if id==4 and current(InspectTalentsFrame) then
+                if not readingTalents and TWTalentFrame and not TWTalentFrame:IsVisible()
+                    and _G.InspectTalentsFrame_OnShow then
+                    _G.InspectTalentsFrame_OnShow()
+                end
+                return
+            end
+            stopReading()
+            activeName=id~=1 and name or nil
+            for i=1,4 do
+                if pages[i] and i~=id then pages[i]:Hide() end
+                if tabs[i] then tabs[i]:SetSelected(i==id) end
+            end
+            customBg.selectedTab=tabs[id]
+            PanelTemplates_SetTab(InspectFrame,id)
+            if id==2 and HasInspectHonorData and not HasInspectHonorData() then
+                InspectHonorFrame:SetAlpha(0)
+                local faction=UnitFactionGroup and UnitFactionGroup("target")
+                if faction=="Alliance" or faction=="Horde" then
+                    crest:SetTexture(TEX.."unitframes\\UI-PVP-"..faction..".blp")
+                    crest:Show()
+                end
+                pending(activeName.." · 荣誉\n正在读取荣誉数据…",activeName.." · Honor\nWaiting for honor data…")
+            end
+            pages[id]:Show()
+        end
+        local function addPage(id,label,width)
+            if pages[id] then tabs[id]=customBg:AddTab(label,function() showPage(id) end,width) end
+        end
+        addPage(1,"角色",60)
+        addPage(2,"荣誉",60)
+        addPage(4,"天赋",60)
+        addPage(3,"竞技场",60)
         if InspectArenaFrame then
-            customBg:AddTab("竞技场", function()
-                HideAllSubFrames()
-                InspectArenaFrame:Show()
-                PanelTemplates_SetTab(InspectFrame, 3)
-            end, 60)
+            HookScript(InspectArenaFrame,"OnEvent",function()
+                if not recording or event~="CHAT_MSG_ADDON" or arg1~="TW_ARENA"
+                    or type(arg2)~="string" or not current(InspectArenaFrame) then return end
+                -- Inspect replies include the target between two field delimiters.
+                -- A player's own S2C_INFO has no such name field.
+                if string.find(arg2,"S2C_INFO;"..activeName..";",1,true)~=1 or UnitIsUnit("target","player") then return end
+                _G.DFUI_CharacterDB=_G.DFUI_CharacterDB or {}
+                local db=_G.DFUI_CharacterDB
+                db.arenaInspectLog=db.arenaInspectLog or {}
+                local entries=db.arenaInspectLog
+                if table.getn(entries)>=20 then table.remove(entries,1) end
+                table.insert(entries,{target=activeName,prefix=arg1,raw=arg2,at=date("%Y-%m-%d %H:%M:%S")})
+                arenaMessage("已记录竞技场回包，输入 /dfarena show 查看。","Arena reply captured. Use /dfarena show to view it.")
+            end)
         end
-
+        local receive=_G.InspectTalentsFrame_HandleMessage
+        if receive and InspectTalentsFrame and TWTalentFrame then
+            HookScript(TWTalentFrame,"OnShow",function()
+                if current(InspectTalentsFrame) then stopReading() end
+            end)
+            HookScript(InspectTalentsFrame,"OnHide",stopReading)
+            -- Some clients use OctoTurtleBridge, others use Turtle_General.
+            -- Count raw events separately from the native handler during this request.
+            local forwarded=_G.OctoTurtleBridgeFrame~=nil
+            local function reply(message,sender)
+                local t=readingTalents
+                if not t or not current(InspectTalentsFrame) then return end
+                if sender~=activeName then
+                    t.mismatch=true
+                    return
+                end
+                if string.find(message,"^INSTalentEND;") then
+                    completedTree,interrupted=sender,nil
+                    t.finished=true
+                    if CanInspect and not CanInspect("target") then t.unavailable=true end
+                elseif string.find(message,"^INSTalentTabInfo;") then t.tabs=t.tabs+1
+                else t.nodes=t.nodes+1 end
+                return receive(message,sender)
+            end
+            local function isReply(message)
+                return type(message)=="string" and (string.find(message,"^INSTalentTabInfo;")
+                    or string.find(message,"^INSTalentInfo;") or string.find(message,"^INSTalentEND;"))
+            end
+            status:SetScript("OnEvent",function()
+                local t=readingTalents
+                if not t or not isReply(arg2) then return end
+                if arg1~="TW_CHAT_MSG_WHISPER" then t.otherPrefix=true return end
+                t.raw=t.raw+1
+                if arg4==activeName and string.find(arg2,"^INSTalentEND;") then t.rawEnd=true end
+                if not forwarded then reply(arg2,arg4) end
+            end)
+            _G.InspectTalentsFrame_HandleMessage=function(message,sender)
+                -- Older Turtle_General also forwards these events, without a named frame.
+                if not forwarded and event=="CHAT_MSG_ADDON" and arg1=="TW_CHAT_MSG_WHISPER" and arg2==message then
+                    forwarded=true
+                end
+                if isReply(message) then return reply(message,sender) end
+                return receive(message,sender)
+            end
+            local function tick()
+                local t=readingTalents
+                if not t or GetTime()-t.started<8 then return end
+                stopReading()
+                if not current(InspectTalentsFrame) then return end
+                local cn,en
+                if t.unavailable then
+                    cn,en="收到结束包时无法观察目标","Target unavailable at end of reply"
+                elseif t.finished then
+                    cn,en="已收到结束包，天赋树未显示","Reply ended but tree did not open"
+                elseif t.rawEnd then
+                    cn,en="收到结束包，未转交解析","End marker did not reach the handler"
+                elseif t.tabs+t.nodes>0 then
+                    cn,en="已收到部分天赋，缺少结束包","Partial reply, no end marker"
+                elseif t.mismatch then
+                    cn,en="天赋回包与目标姓名不符","Reply sender did not match target"
+                elseif t.raw>0 then
+                    cn,en="收到天赋回包，未转交解析","Reply did not reach the handler"
+                elseif t.otherPrefix then
+                    cn,en="天赋消息前缀不匹配","Unexpected talent message prefix"
+                elseif t.sent then
+                    cn,en="已调用发送接口，未收到天赋回包","Request issued, no talent replies"
+                else
+                    cn,en="未检测到天赋请求","No talent request detected"
+                end
+                pending(cn..string.format("\n回包 %d  ·  分系 %d  ·  天赋 %d\n点击「天赋」重试",t.raw,t.tabs,t.nodes),
+                    en..string.format("\nPackets %d  ·  Trees %d  ·  Talents %d\nClick Talents to retry",t.raw,t.tabs,t.nodes))
+            end
+            -- Turtle resets SPEC when it requests B, but keeps loadedFor=A
+            -- until B's END. Reopening A in that gap would render B under A.
+            local openTree=_G.InspectTalentsFrame_OnShow
+            if openTree then
+                _G.InspectTalentsFrame_OnShow=function()
+                    if readingTalents or not current(InspectTalentsFrame) then return end
+                    if completedTree and completedTree~=activeName then interrupted=true end
+                    if interrupted and completedTree==activeName then
+                        pending("上次观察中断。请先完整查看另一名玩家的天赋，再返回查看。",
+                            "Inspection interrupted. Finish inspecting another player's talents first, then return.")
+                        return
+                    end
+                    readingTalents={started=GetTime(),raw=0,tabs=0,nodes=0}
+                    pending("正在读取天赋…","Waiting for talents…")
+                    status:SetScript("OnUpdate",tick)
+                    status:RegisterEvent("CHAT_MSG_ADDON")
+                    -- Observe only the synchronous native request. Never replay it or save its contents.
+                    local send,request=_G.SendAddonMessage,readingTalents
+                    local recipient="TW_CHAT_MSG_WHISPER<"..activeName..">"
+                    DFUI.Tweaks:Before(_G,"SendAddonMessage",function(prefix,msg)
+                        if msg=="INSTalentShow" and prefix==recipient then request.sent=true end
+                    end)
+                    local observed=_G.SendAddonMessage
+                    local ok,err=pcall(openTree)
+                    if _G.SendAddonMessage==observed then _G.SendAddonMessage=send end
+                    if not ok then
+                        stopReading()
+                        pending("原生天赋请求报错，点击「天赋」重试。","Native talent request failed. Click Talents to retry.")
+                        error(err)
+                    end
+                    if not IsAddOnLoaded("Blizzard_TalentUI") then
+                        stopReading()
+                        pending("天赋组件加载失败，点击「天赋」重试。","Talent UI failed to load. Click Talents to retry.")
+                    end
+                end
+            end
+        end
+        local updateHonor=_G.InspectHonorFrame_Update
+        if updateHonor and InspectHonorFrame then
+            _G.InspectHonorFrame_Update=function()
+                if not current(InspectHonorFrame) or (HasInspectHonorData and not HasInspectHonorData()) then return end
+                updateHonor()
+                InspectHonorFrame:SetAlpha(1)
+                waiting:Hide()
+                crest:Hide()
+            end
+        end
+        if _G.InspectFrame_ShowSubFrame then
+            local original=_G.InspectFrame_ShowSubFrame
+            _G.InspectFrame_ShowSubFrame=function(name)
+                for id=1,4 do
+                    if pages[id] and pages[id]:GetName()==name then return showPage(id) end
+                end
+                return original(name)
+            end
+        end
+        HookScript(InspectFrame,"OnHide",function()
+            -- The parent is already hidden, so no native request is made for the cleared unit.
+            showPage(1)
+        end)
+        HookScript(InspectFrame,"OnEvent",function()
+            if activeName and activeName~=matchingTarget() then showPage(1) end
+        end)
         CenterFrame(InspectFrame)
         HookScript(InspectFrame, "OnShow", function()
             customBg:Show()
-            UpdateInspectCharBg()   -- 换观察目标 → 换职业背景
         end)
     end
 

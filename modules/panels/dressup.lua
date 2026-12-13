@@ -18,10 +18,10 @@ DFUI:NewMod("DressUp", 5, function()
 
     DressUpFrameCloseButton:Hide()
 
-    local customBg = DFUI.CreatePaperDollFrame("DFUI_DressUpBg", DressUpFrame, 384, 512, 1)
+    local customBg = DFUI.CreatePaperDollFrame("DFUI_DressUpBg", DressUpFrame, 384, 512, 1, -1)
     customBg:SetPoint("TOPLEFT", DressUpFrame, "TOPLEFT", 12, -12)
     customBg:SetPoint("BOTTOMRIGHT", DressUpFrame, "BOTTOMRIGHT", -32, 75)
-    customBg:SetFrameLevel(DressUpFrame:GetFrameLevel() - 1)
+    DFUI.StylePanelTitle(customBg, DressUpFrameTitleText)
     customBg.Bg:SetDrawLayer("BACKGROUND", -1)
 
     DressUpFramePortrait:SetParent(customBg)
@@ -36,6 +36,7 @@ DFUI:NewMod("DressUp", 5, function()
     closeButton:SetHeight(20)
     closeButton:SetFrameLevel(customBg:GetFrameLevel() + 3)
 
+    DFUI.SkinActionButtons(DressUpFrameResetButton, DressUpFrameCancelButton)
     CenterFrame(DressUpFrame)
     HookScript(DressUpFrame, "OnShow", function()
         customBg:Show()

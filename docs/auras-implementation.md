@@ -24,7 +24,7 @@
 | `libs/libtipscan.lua` | tooltip 扫描器，`DFUI_Libs.libtipscan:GetScanner(tag)`，用于读光环名 |
 | `libs/libguid.lua` | GUID→`{name, level, ...}` 映射，挂 `DFUI_Libs.libguid.guidMap` |
 
-加载顺序（Dragonflight-Fix.toc）：`data\debuffs.lua`(22) → `libtipscan`(27) → `libspell`(28) → `libdebuff`(29) → `libguid`(30) → `libhealth`(32) → `modules\unit\auras.lua`(80)。
+加载顺序（Dragonflight.toc）：`data\debuffs.lua`(22) → `libtipscan`(27) → `libspell`(28) → `libdebuff`(29) → `libguid`(30) → `libhealth`(32) → `modules\unit\auras.lua`(80)。
 
 **libhealth 与本模块无直接耦合**：auras.lua 不引用 libhealth（Grep 零命中）。libhealth 估算只服务于框体血量显示，经 `core/tools.lua:738` 的 `GetUnitRealHealth(unit)`（`max==100` 时调 `DFUI.libhealth:GetUnitHealth`）由 target/mini 模块消费。光环图标只读 `UnitBuff/UnitDebuff` 的贴图与堆叠数，不需要血量。见 [reference_libhealth_estimation]。
 

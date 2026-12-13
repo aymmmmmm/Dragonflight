@@ -22,13 +22,13 @@ DFUI 的配置分三层：
 | `core/first.lua` | 首次登录欢迎页 + 深/浅模式切换 `TempDBForSwitching`（套用 tables.lua 快照） |
 | `modules/gui/prof.lua` | 档案管理 GUI（同账号切换/复制/删除/新建/重置 + 导入导出弹窗），`NewMod("Gui-prof", 4)` |
 | `modules/track/track.lua` | 写 `DFUI_DB_SETUP.lastVersionCheck`（版本检查时间，非档案数据） |
-| `Dragonflight-Fix.toc` | 声明 SavedVariables，决定文件加载顺序 |
+| `Dragonflight.toc` | 声明 SavedVariables，决定文件加载顺序 |
 
 > ⚠️ 仓库内存在 `core/serialize.lua`，但**未在 .toc 中装载**（.toc 只列 core.lua/error.lua/tools.lua/statusbar.lua/compat.lua/first.lua）。当前生效的序列化逻辑是 `core.lua` 内的 `do...end` 块，serialize.lua 是历史遗留文件。
 
 ## SavedVariables 结构
 
-`.toc` 声明（`Dragonflight-Fix.toc:8,10`）：
+`.toc` 声明（`Dragonflight.toc:8,10`）：
 
 ```
 ## SavedVariables: DFUI_PROFILES, DFUI_DB_SETUP, DFUI_BUGS, DFUI_HealthDB, DFUI_TrainerSpells, DFUI_ShieldDB, DFUI_PredictDB
@@ -70,7 +70,7 @@ DFUI 的配置分三层：
 
 ### 加载（登录）
 
-入口在 `core.lua:641` 的 `ADDON_LOADED`（`dragonflight-fix`，`boot` 标志防重入）：依次 `InitTempDB()` → `RunMods()`。
+入口在 `core.lua:641` 的 `ADDON_LOADED`（`dragonflight`，`boot` 标志防重入）：依次 `InitTempDB()` → `RunMods()`。
 
 - `DFUI:InitTempDB()` —— `core.lua:192`。
   1. 先调 `SyncProfiles()` 同步所有档案结构，有变更则在聊天框报「配置已同步」。
@@ -135,21 +135,21 @@ GUI 入口 `modules/gui/prof.lua`（`Gui-prof` 面板）：
 
 UI 侧 `prof.lua` 右区「配置共享」：
 
-- 导出 `ShowExportDialog`（`prof.lua:499`）—— 先抓 ShaguTweaks 快照、`SaveTempDB` 落盘当前档案，再 `SerializeProfile`，结果填进只读弹窗供 Ctrl+C 复制。
-- 导入弹窗「确认导入」（`prof.lua:447`）—— `DeserializeProfile` → 清空并重建 `tempDB`（`_FramePos` 经 `_G.DFUI_FRAMEPOS`）→ **回填默认值** → 回写 ShaguTweaks 开关 → `ReloadUI`。
+- 新导出在 `SerializeProfile` 跳过旧的 `Gui-shag`。不抓取外部插件变量。
+- 导入先由 `DeserializeProfile` 校验，`ImportCandidate` 构建合并或替换的候选副本。含旧快照时可进入原生迁移预览。应用前再核对档案状态，成功后重载。
 
 字段编码与 setfenv 影子变量陷阱见 [profile-export-import-lessons.md](profile-export-import-lessons.md)。
 
 ## 配置界面（ESC 面板）与导出的对应关系
 
-`SerializeProfile` 全量遍历档案、无白名单，所以**判断一个选项能不能共享，只需看它写到哪**：写进 `tempDB` 就一定进串。GUI 主框架 17 个 tab（`gui/base.lua:72-91`）的写入目标：
+`SerializeProfile` 导出档案设置和有效布局。旧快照、迁移备份、角色聊天内容均排除。GUI 主框架 17 个 tab（`gui/base.lua:72-91`）的写入目标：
 
 | tab | 页面 | 控件写入目标 | 可导出 |
 |-----|------|--------------|--------|
 | 1 首页 / 2 信息 | `gui/home.lua` `homeb.lua` `info.lua` | 无配置控件（`GUI-Dragonflight` 的 6 项渲染在 tab11） | — |
 | 3 档案 | `gui/prof.lua` | 导入导出页本体 | — |
 | 4 模块 | `gui/mods.lua:160` | `SetTempDBNoCallback(模块名, "enabled")` | ✅ |
-| 5 ShaguTweaks | `gui/shag.lua` → `gui/tools.lua:467,473` | `ShaguTweaks_config[key]`（外部插件 SV） | ⚠️ 见下 |
+| 5 团队框架 | `gui/elem.lua` | `Raid` | ✅ |
 | 6 SuperWoW | `gui/superwow.lua`（11 处） | `SetTempDB("SuperWoW", …)`，CVar 由回调重放 | ✅ |
 | 7–15 动作条/背包/施法条/聊天/界面/微型菜单/小地图/单位框架/经验声望 | `gui/elem.lua` + `gui/tools.lua` 四个工厂（`CreateCheckbox:439` `CreateSlider:534` `CreateColour:672` `CreateDropDown:745`） | `SetTempDB(模块, key)` | ✅ |
 | 16 诊断 | `gui/bugs.lua` | `SetTempDB("Errors", "bugOnlyDFUI"/"bugAutoToast")` | ✅ |
@@ -157,11 +157,7 @@ UI 侧 `prof.lua` 右区「配置共享」：
 
 **tab16 诊断页**：两个复选框原本存在账号级 `DFUI_BUGS.prefs`，带不走。现改存档案 `Errors.bugAutoToast` / `Errors.bugOnlyDFUI`（`ui/errorHandler.lua`），`DFUI.errors.prefs` 降级为内存镜像，`error.lua` 的 `showToast` 与 `bugs.lua:41` 的过滤读取点不变。迁移与镜像刷新由 `DFUI.errors.SyncPrefs()`（`core/error.lua`）完成，**在 `Errors` 模块（prio 1）的 NewMod 里调用** —— 必须早于 `Gui-bugs`（prio 5）建复选框，否则面板读到的是迁移前的值；`restoreFromSV` 与 `PLAYER_ENTERING_WORLD` 各留一次幂等兜底。
 
-**tab5 ShaguTweaks**：设置真值归 ShaguTweaks 自己的 `ShaguTweaks_config`，DFUI 代管一份快照 `Gui-shag.shaguSnapshot`（`{[英文模块名] = 0/1}`）：
-- 导出时**现抓**（`prof.lua:CaptureShaguSnapshot`，在 `SaveTempDB` 之前）—— 现抓而非勾选时写，才能覆盖用户在 ShaguTweaks 自家面板做的改动
-- 导入时在 `ReloadUI()` **之前**回写（`prof.lua:ApplyShaguSnapshot`）—— 那时 ShaguTweaks 已完整加载，一次重载即全部生效
-- ShaguTweaks 未装：导出跳过（不动档案里已有快照）、导入跳过回写但快照留档，以后装了再导一次即生效
-- 快照 key 是 `core/compat.lua:88-130` 硬编码的英文名，只含字母和空格，不触发 `SerializeValue` 的转义字符集
+**原生迁移**　`core/features.lua` 固定 61 项双语来源和主键，`core/tweaks.lua` 声明新增配置。同步前按档保存原始值，跟踪后来主动修改的键。账号级 `DFUI_TweaksMigration` 保存预览状态、旧值、执行方和回退点。角色级 `DFUI_ChatHistory` 单独保存。旧快照仅供解码，读取旧角色设置时只接受 0 和 1。旧插件启用前选择执行方，重载切换。详见 [升级与恢复](native-tweaks.md)。
 
 ### ⭐ 加新模块的检查清单
 

@@ -106,11 +106,15 @@ DFUI:NewMod("Colors", 1, function()
     local callbacks = {}
 
     -- 配色方案切换：批量更新所有职业颜色
+    -- NewCallbacks immediately replays saved values. Only a preset change
+    -- should replace individual class colours.
+    local appliedScheme = setup.colorScheme
     callbacks.colorScheme = function(value)
         local scheme = colorSchemes[value]
-        if not scheme then return end
+        if not scheme or appliedScheme == value then return end
+        appliedScheme = value
         for key, color in pairs(scheme) do
-            DFUI:SetTempDBNoCallback("Colors", key, color)
+            DFUI:SetTempDBNoCallback("Colors", key, {unpack(color)})
             local className = keyToClass[key]
             if className then
                 DFUI.classColors[className] = {r = color[1], g = color[2], b = color[3]}

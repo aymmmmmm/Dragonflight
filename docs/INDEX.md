@@ -1,19 +1,39 @@
-# Dragonflight-Fix docs 总索引
+# Dragonflight docs 总索引
 
-> 本文件是 `Dragonflight-Fix/docs/` 整个文档库的入口索引，按功能域分组。
-> 事实源 = 代码（插件根 `Interface/AddOns/Dragonflight-Fix`）；写作 / 同步 / 归档约定见 [docs-maintenance.md](docs-maintenance.md)。
+> 本文件是 `Dragonflight/docs/` 整个文档库的入口索引，按功能域分组。
+> 事实源 = 代码（插件根 `Interface/AddOns/Dragonflight`）；写作 / 同步 / 归档约定见 [docs-maintenance.md](docs-maintenance.md)。
 > 行号会漂移，引用以「函数名 + 文件路径」为准。WoW 1.12 = Lua 5.0：取长度用 `table.getn`，缺 retail Texture API。
 
 ---
 
 ## 一、顶层规划与对比
 
-- [dragonflight-fix-work-plan.md](dragonflight-fix-work-plan.md) — DFUI 优化总体工作计划：从 DF3 / Reloaded 借鉴功能分阶段增强（命名空间 DFRL→DFUI 迁移见 `core/core.lua`）
-- [dragonflight-fix-execution-plan.md](dragonflight-fix-execution-plan.md) — 优化执行方案 + 待办状态审计（2026-06-01 按当前 `.toc`/`modules/` 复核）
-- [dragonflight-fix-optimization-guide.md](dragonflight-fix-optimization-guide.md) — 优化参考指南：逐项标注从 Reloaded / DF3 借鉴功能的当前完成状态
+- [团队框架冲突与统一方案](raid-unification.md) · DFUI、ShaguTweaks-extras、NotGrid 的接管规则、布局预设与八向光环
+- [团队框架三方对照与整合提案](raid-comparison.md) · [交互对照图](raid-comparison.html) · 首页简化、功能取舍与迁移映射
+
+- [巨龙时代 10.1 面板风格与验收](dragonflight-style-design.md) · 天赋、角色、专业、法术书与共用搜索框
+- [第二阶段 · 通用框体](panel-frame-design.md) · 四窗标题与关闭键、页签状态、滚动条及内框验收
+- [第三阶段 · 字体与基础控件](panel-controls-design.md) · 法术书重置键、专业追踪窗、复选框与四窗提示验收
+- [第四阶段 · 空白页面与操作提示](panel-feedback-design.md) · 专业展开、法术书无结果、角色空列表和空天赋方案
+- [第五阶段 · 图标、槽位与交互状态](panel-icon-states.md) · 天赋满级、材料悬停、产量、被动技能与装等颜色
+- [第六阶段 · 专业配方与制作条件](panel-recipe-status.md) · 材料布局、场地判断和制作提示
+- [第七、八阶段 · 天赋与法术书](panel-learning-states.md) · 加减点限制、依赖高亮、未学条件、动作条等级与原页定位
+
+- [角色面板与一键换装](character.md) · 《无限》对照、操作、属性来源和兼容边界
+
+- [DFUI 自研背包](inventory.md) · [背包与银行优化方案](inventory-optimization.md) · 三种布局、整理与出售保护、银行及跨角色快照
+
+- [三插件替换方案](shagu-replacement-plan.md) · [逐项源码核对](replacement-coverage.md) · [执行逻辑回归](behavior-regression.md) · [原生姓名板与迁移](native-plates.md) · [姓名板回归记录](native-plates-results.txt)
+- [原生增强升级与恢复](native-tweaks.md) · [61 项验收](native-acceptance.md) · [数据核对](native-data.md)
+
+- [DFUI 界面优化方案与执行记录](ui-optimization-2026-12-12.md) — 29 项代码调整、回归结果与实机复验范围。
+- [界面排查与对齐清单](ui-audit-2026-12-12.md) — 2026-12-12 布局、字体和交互问题，附复现条件与验收建议
+- [dragonflight-work-plan.md](dragonflight-work-plan.md) — DFUI 优化总体工作计划：从 DF3 / Reloaded 借鉴功能分阶段增强（命名空间 DFRL→DFUI 迁移见 `core/core.lua`）
+- [dragonflight-execution-plan.md](dragonflight-execution-plan.md) — 优化执行方案 + 待办状态审计（2026-06-01 按当前 `.toc`/`modules/` 复核）
+- [dragonflight-optimization-guide.md](dragonflight-optimization-guide.md) — 优化参考指南：逐项标注从 Reloaded / DF3 借鉴功能的当前完成状态
 - [dragonflight-feature-discovery.md](dragonflight-feature-discovery.md) — 三仓库功能深度挖掘清单（含「隐藏宝石」，已落地项标 ✅）
-- [dragonflight-comparison.md](dragonflight-comparison.md) — fix / Reloaded / DF3 三仓库代码架构 + 功能覆盖深度对比
-- [dfui-vs-df3-comparison.md](dfui-vs-df3-comparison.md) — Dragonflight-Fix v2.1 vs Dragonflight3 v1.1.5 深度对比报告
+- [dragonflight-comparison.md](dragonflight-comparison.md) — DFUI / Reloaded / DF3 三仓库代码架构 + 功能覆盖深度对比
+- [dfui-vs-df3-comparison.md](dfui-vs-df3-comparison.md) — Dragonflight v2.1 vs Dragonflight3 v1.1.5 深度对比报告
 - [dragonflight-review-reflection.md](dragonflight-review-reflection.md) — v2.0.0 全面回顾与反思（对照 4 份 `_dev/` 参考包，Tier 1/2 缺口现状已补注）
 - [modules-overview.md](modules-overview.md) — 其余 P2 模块速览：施法条/背包/地图小地图/微型菜单/经验声望条/提示框/聊天/通用美化/滚动条
 
@@ -47,10 +67,12 @@
 
 ## 六、天赋（modules/ui/）
 
-- [dragonflight-fix-talent-planning.md](dragonflight-fix-talent-planning.md) — 天赋规划/模拟功能设计（已实现，`modules/ui/talents.lua`，数据存 `DFUI_CUR_PROFILE['TalentPlans']`）
+- [dragonflight-talent-planning.md](dragonflight-talent-planning.md) — 天赋规划/模拟功能设计（已实现，`modules/ui/talents.lua`，数据存 `DFUI_CUR_PROFILE['TalentPlans']`）
 
 ## 七、配置与发版
 
+- [配置窗口重构](settings-redesign.md) · [逐项复核与修复](settings-redesign-review.md) · [逐键归属](settings-redesign-map.md) · [导航](settings-implementation-1.md) · [布局与预览](settings-implementation-2.md) · [搜索与回退](settings-implementation-3.md) · [整体回归](settings-regression-results.txt)
+- [设置查找、恢复与预览](settings-guide.md) · [搜索方案](settings-phase1.md) · [设置管理方案](settings-phase2.md) · [预览方案](settings-phase3.md)
 - [config-system.md](config-system.md) — 配置系统总架构：`DFUI.defaults` / `tempDB` / SavedVariables 三层数据流
 - [profile-export-import-lessons.md](profile-export-import-lessons.md) — 档案导入导出经验：setfenv 影子变量导致 `_FramePos` 不生效根因（`core.lua` RunMods/GetEnv）
 - [frame-position-export-design.md](frame-position-export-design.md) — 框架位置导出设计（**未实现的设计方案**，AbsToRel/RelToAbs 待落地）

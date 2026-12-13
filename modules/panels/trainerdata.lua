@@ -51,16 +51,16 @@ local function IsRightSideTabName(name)
 end
 
 -- =================== 采集 =====================================
-local function CaptureTrainerData()
+local function CaptureTrainerData(force)
     if not trainerDB then return end
     if not GetNumTrainerServices then return end
     -- 每个训练师只「首访扫一次」：不同训练师教的技能不同 → 各自首访扫一次，按 key=法术名|rank
     -- 幂等合并进 trainerDB 累积补全；已扫过的训练师再打开，完全不翻过滤器、不干预，原生窗口
     -- 保持纯净（不再每次显示已学/未学）。以 UnitName("target") 作训练师标识（开窗必选中该 NPC）。
     local who = UnitName and UnitName("target") or nil
-    if who and trainerDB._scanned and trainerDB._scanned[who] then return end
-    local num = GetNumTrainerServices()
-    if not num or num == 0 then return end
+    if not force and who and trainerDB._scanned and trainerDB._scanned[who] then return end
+    local ready, num = pcall(GetNumTrainerServices)
+    if not ready or not num or num == 0 then return end
 
     -- 职业分类集合：天赋树名 + 法术书 tab 名 + 通用 —— 用于判定"是否职业训练师"
     -- 及"哪些 service 表头是有效职业分类"（武器/防御等非职业表头会被排除）
@@ -71,7 +71,7 @@ local function CaptureTrainerData()
             if n then classCats[Trim(n)] = true end
         end
     end
-    for i = 1, GetNumSpellTabs() do
+    for i = 1, (GetNumSpellTabs() or 0) do
         local n = GetSpellTabInfo(i)
         if n then classCats[Trim(n)] = true end
     end
@@ -88,57 +88,35 @@ local function CaptureTrainerData()
     end
     if not isClass then return end
 
-    -- 开全部过滤器，确保灰色（等级/技能不够）未来法术也被列出
-    pcall(function()
+    -- 只在完整读到职业训练师记录后合并。失败时不能破坏同职业角色共享的旧数据。
+    local staged = {}
+    local captured, newCount = 0, 0
+    local ok = pcall(function()
         if SetTrainerServiceTypeFilter then
             SetTrainerServiceTypeFilter("available", 1, 0)
             SetTrainerServiceTypeFilter("unavailable", 1, 0)
             SetTrainerServiceTypeFilter("used", 1, 0)
         end
-    end)
-    num = GetNumTrainerServices()
-
-    local curHeader = GENERAL or "General"
-    local curValid = true
-    local captured = 0   -- 本次该训练师有效条目数
-    local newCount = 0   -- 其中库里原先没有的「新」条目数（用于判断是否值得提示）
-
-    for i = 1, num do
-        local ok, nm, rk = pcall(GetTrainerServiceInfo, i)
-        local name = ok and nm and Trim(nm) or nil
-        local rank = ok and rk and Trim(rk) or ""
-
-        if name and name ~= "" then
-            local icon = ""
-            if GetTrainerServiceIcon then
-                local iok, ic = pcall(GetTrainerServiceIcon, i)
-                if iok then icon = ic or "" end
-            end
-
-            if (not icon) or icon == "" or icon == 0 then
-                -- 分类表头（无图标）：匹配职业分类才有效，否则其下技能跳过（武器/防御/制毒等）
-                curHeader = name
-                curValid = classCats[name] and true or false
-            elseif curValid then
-                local levelReq = 0
-                if GetTrainerServiceLevelReq then
-                    local lok, lv = pcall(GetTrainerServiceLevelReq, i)
-                    if lok then levelReq = lv or 0 end
-                end
+        local category
+        for i = 1, GetNumTrainerServices() do
+            local name, rank = GetTrainerServiceInfo(i)
+            name, rank = Trim(name), Trim(rank) or ""
+            if not name or name == "" then error("incomplete trainer data") end
+            local icon = GetTrainerServiceIcon(i)
+            if not icon or icon == "" or icon == 0 then
+                category = classCats[name] and name or nil
+            elseif category then
                 local key = name .. "|" .. rank
-                if trainerDB[key] == nil then newCount = newCount + 1 end
-                trainerDB[key] = {
-                    name     = name,
-                    rank     = rank,
-                    rankNum  = RankNum(rank),
-                    levelReq = levelReq,
-                    icon     = icon,
-                    category = curHeader,
+                if not trainerDB[key] and not staged[key] then newCount = newCount + 1 end
+                staged[key] = {
+                    name = name, rank = rank, rankNum = RankNum(rank),
+                    levelReq = GetTrainerServiceLevelReq and GetTrainerServiceLevelReq(i) or 0,
+                    icon = icon, category = category,
                 }
                 captured = captured + 1
             end
         end
-    end
+    end)
 
     -- 还原成 vanilla 默认过滤（仅显示"可学"）：消除原生训练师窗口被强制列出"已学/等级不够"的污染。
     -- 关项用 nil/false（WoW C 端 lua_toboolean：0 也算真，必须传 nil 才是关）。
@@ -150,12 +128,12 @@ local function CaptureTrainerData()
         end
     end)
 
-    if captured > 0 then
-        trainerDB._captured = true   -- 标记该职业至少采集过一次（供 UI 判断库里是否已有数据）
-        if who then                  -- 记下该训练师已扫，之后再开它直接早退、不再翻过滤器
-            trainerDB._scanned = trainerDB._scanned or {}
-            trainerDB._scanned[who] = true
-        end
+    if not ok or captured == 0 then return end
+    for key, entry in pairs(staged) do trainerDB[key] = entry end
+    trainerDB._captured = true
+    if who then
+        trainerDB._scanned = trainerDB._scanned or {}
+        trainerDB._scanned[who] = true
     end
     InvalidateCache()
 
@@ -166,6 +144,7 @@ local function CaptureTrainerData()
 
     -- 法术书若开着，立即刷新
     if DFUI.RefreshSpellbookFromTrainer then DFUI.RefreshSpellbookFromTrainer() end
+    return captured
 end
 
 -- =================== 计算未学 / 下一级 =========================
@@ -178,10 +157,10 @@ local function ComputeUnlearned()
     local knownHighest = {}
     local tabByNorm = {}
     local fallbackTab = nil
-    local numTabs = GetNumSpellTabs()
+    local numTabs = GetNumSpellTabs() or 0
     for ti = 1, numTabs do
         local tname, _, offset, num = GetSpellTabInfo(ti)
-        if tname and num then
+        if tname and type(offset) == "number" and type(num) == "number" then
             if not IsRightSideTabName(tname) then
                 tabByNorm[NormName(tname)] = ti
                 if not fallbackTab then fallbackTab = ti end
@@ -274,6 +253,9 @@ local function ComputeUnlearned()
                                 tabIndex    = ti,
                                 isUnlearned = true,
                                 isTalent    = true,
+                                talentTab   = t,
+                                talentIndex = i,
+                                pointsInTree = (tier - 1) * 5,
                                 levelReq    = 10 + (tier - 1) * 5,
                             })
                         end
@@ -309,12 +291,13 @@ local function Msg(s) if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(s
 _G.SLASH_DFTRAINER1 = "/dftrainer"
 _G.SlashCmdList["DFTRAINER"] = function(cmdArg)
     local raw = cmdArg and Trim(cmdArg) or ""
-    -- 强制重扫：清采集标记后立即重采（需训练师窗口开着）
     if string.lower(raw) == "rescan" or string.lower(raw) == "scan" then
-        if trainerDB then for k in pairs(trainerDB) do trainerDB[k] = nil end end  -- 清空该职业脏数据后重扫
-        InvalidateCache()
-        CaptureTrainerData()
-        Msg("|cFF00FF00[DFTRAINER]|r 已清空该职业库并重新扫描（需训练师窗口开着）")
+        local ok, count = pcall(CaptureTrainerData, true)
+        if ok and count then
+            Msg("|cff00ff00[DFTRAINER]|r 已合并 " .. count .. " 条记录，保留其他训练师数据")
+        else
+            Msg("|cffffcc00[DFTRAINER]|r 未取得完整数据，保留原记录。请打开职业训练师窗口后重试。")
+        end
         return
     end
     local filter = raw ~= "" and string.lower(raw) or nil
@@ -329,7 +312,7 @@ _G.SlashCmdList["DFTRAINER"] = function(cmdArg)
         if GetNumTalentTabs then
             for t = 1, GetNumTalentTabs() do local n = GetTalentTabInfo(t); if n then classCats[Trim(n)] = true end end
         end
-        for i = 1, GetNumSpellTabs() do local n = GetSpellTabInfo(i); if n then classCats[Trim(n)] = true end end
+        for i = 1, (GetNumSpellTabs() or 0) do local n = GetSpellTabInfo(i); if n then classCats[Trim(n)] = true end end
         classCats[GENERAL or "General"] = true
         pcall(function()
             if SetTrainerServiceTypeFilter then
@@ -391,7 +374,7 @@ _G.SlashCmdList["DFTRAINER"] = function(cmdArg)
     InvalidateCache()
     local r = ComputeUnlearned()
     Msg("|cFF00FF00[ComputeUnlearned]|r:")
-    for ti = 1, GetNumSpellTabs() do
+    for ti = 1, (GetNumSpellTabs() or 0) do
         local list = r.byTab[ti]
         local tn = GetSpellTabInfo(ti)
         local n = list and table.getn(list) or 0

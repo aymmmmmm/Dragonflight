@@ -39,10 +39,9 @@ DFUI:NewMod("KeyBinding", 5, function()
 
         if KeyBindingFrameCloseButton then KeyBindingFrameCloseButton:Hide() end
 
-        local customBg = DFUI.CreatePaperDollFrame("DFUI_KeyBindingBg", KeyBindingFrame, 384, 512, 2)
+        local customBg = DFUI.CreatePaperDollFrame("DFUI_KeyBindingBg", KeyBindingFrame, 384, 512, 2, -1)
         customBg:SetPoint("TOPLEFT", KeyBindingFrame, "TOPLEFT", 0, -8)
         customBg:SetPoint("BOTTOMRIGHT", KeyBindingFrame, "BOTTOMRIGHT", -32, 10)
-        customBg:SetFrameLevel(KeyBindingFrame:GetFrameLevel() - 1)
         customBg.Bg:SetDrawLayer("BACKGROUND", -5)
 
         local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(KeyBindingFrame) end)
@@ -51,11 +50,7 @@ DFUI:NewMod("KeyBinding", 5, function()
         closeButton:SetHeight(20)
         closeButton:SetFrameLevel(customBg:GetFrameLevel() + 3)
 
-        -- 重定位标题文字到边框内
-        if KeyBindingFrameHeaderText then
-            KeyBindingFrameHeaderText:ClearAllPoints()
-            KeyBindingFrameHeaderText:SetPoint("TOP", customBg, "TOP", 0, -5)
-        end
+        DFUI.StylePanelTitle(customBg, KeyBindingFrameHeaderText)
 
         -- 重定位角色专用按键设置 checkbox，紧跟标题右侧
         if KeyBindingFrameCharacterButton and KeyBindingFrameHeaderText then
@@ -63,6 +58,14 @@ DFUI:NewMod("KeyBinding", 5, function()
             KeyBindingFrameCharacterButton:SetPoint("LEFT", KeyBindingFrameHeaderText, "RIGHT", 15, 0)
         end
 
+        DFUI.SkinActionButtons(
+            KeyBindingFrameDefaultButton, KeyBindingFrameUnbindButton,
+            KeyBindingFrameOkayButton, KeyBindingFrameCancelButton
+        )
+        for i = 1, KEY_BINDINGS_DISPLAYED or 0 do
+            local prefix = "KeyBindingFrameBinding"..i
+            DFUI.SkinActionButtons(getglobal(prefix.."Key1Button"), getglobal(prefix.."Key2Button"))
+        end
         CenterFrame(KeyBindingFrame)
         HookScript(KeyBindingFrame, "OnShow", function()
             customBg:Show()

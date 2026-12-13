@@ -7,7 +7,7 @@
 给 spellbook.lua 的羊皮纸（mainPage + rightStrip）加一圈**细致的内边框**，提升视觉质感、避免边缘"尖锐呆板"。要求：
 - 保持 retail 真实纹理质感（柔边、渐变、不对称）
 - 不能用纯色实心方块（太丑）
-- 不能用 DF-Fix 自己的 UIFrameMetal2x（不合适）
+- 不能用 DFUI 自己的 UIFrameMetal2x（不合适）
 
 ## 尝试过的所有方案
 
@@ -22,7 +22,7 @@
   - `interface/framegeneral/uiframe.blp` (atlas 948, 128×128) → 4 corners
   - `interface/framegeneral/uiframevertical.blp` (atlas 949, 64×256) → left/right tiles
   - `interface/framegeneral/uiframehorizontal.blp` (atlas 950, 256×128) → top/bottom tiles
-- 已解码到 DF-Fix：
+- 已解码到 DFUI：
   - `media/tex/interface/uiframe_inner.tga`
   - `media/tex/interface/uiframe_inner_vertical.tga`
   - `media/tex/interface/uiframe_inner_horizontal.tga`
@@ -30,7 +30,7 @@
 - 显示尺寸：corner 6×6, edge 3px 厚
 - 结果：**完全看不到** — 太小+太暗，被羊皮纸自带深边吞没
 
-### 方案 3：DF-Fix 的 UIFrameMetal2x 缩小复用（"双层金边"思路）
+### 方案 3：DFUI 的 UIFrameMetal2x 缩小复用（"双层金边"思路）
 - 实现：8 元素，TOP_C=38, BOT_C=16, edge_thick=38/16
 - 用同款金属 atlas + 同款 TexCoord，只改尺寸/锚点
 - 结果：**纹理不合适** — 用户否决，金属感不对
@@ -143,7 +143,7 @@ rightStrip:SetWidth(45); rightStrip:SetHeight(571)
 
 ## 相关文件
 
-- 代码：`E:\otco-dev0\Interface\AddOns\Dragonflight-Fix\modules\panels\spellbook.lua`（页面纹理 line 112-124）
+- 代码：`E:\otco-dev0\Interface\AddOns\Dragonflight\modules\panels\spellbook.lua`（页面纹理 line 112-124）
 - 当前实际使用的羊皮纸纹理（仍在仓）：
   - `media/tex/panels/spellbook_retail_page1.tga`（主羊皮纸）
   - `media/tex/panels/spellbook_retail_page2.tga`（右侧条）

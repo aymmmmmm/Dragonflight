@@ -1,12 +1,12 @@
 DFUI:NewDefaults("Chat", {
     enabled = {true},
-    showButtons = {true, "checkbox", nil, nil, "外观", 1, "显示或隐藏聊天按钮", "BUG: 暴雪高亮在错误位置闪烁 - 即将修复", nil},
+    showButtons = {true, "checkbox", nil, nil, "外观", 1, "显示或隐藏聊天按钮", nil, nil},
     chatDarkMode = {0, "slider", {0, 1, 0.1}, "showButtons", "外观", 2, "调整深色模式强度", nil, nil},
     chatColor = {{1, 1, 1}, "colour", nil, "showButtons", "外观", 3, "更改聊天颜色", nil, nil},
     blizzardButtons = {false, "checkbox", nil, "showButtons", "聊天基础", 4, "使用暴雪原版聊天按钮", nil, nil},
     fadeChat = {false, "checkbox", nil, nil, "聊天基础", 5, "10秒后淡出聊天文字", nil, nil},
-    chatTimestamps = {false, "checkbox", nil, nil, "聊天增强", 1, "显示时间戳", nil, nil},
-    chatTimestampColor = {{0.41, 0.8, 0.94}, "colour", nil, "chatTimestamps", "聊天增强", 2, "时间戳颜色", nil, nil},
+    chatTimestamps = {false, "checkbox", nil, nil, "时间戳", 1, "显示时间戳", nil, nil},
+    chatTimestampColor = {{0.41, 0.8, 0.94}, "colour", nil, "chatTimestamps", "时间戳", 2, "时间戳颜色", nil, nil},
     chatURLDetect = {true, "checkbox", nil, nil, "聊天增强", 3, "URL检测(可点击链接)", nil, nil},
     chatURLColor = {{1, 0.3, 0.3}, "colour", nil, "chatURLDetect", "聊天增强", 4, "URL链接颜色", nil, nil},
     chatAbbreviate = {false, "checkbox", nil, nil, "聊天增强", 5, "频道名缩写(G/P/R等)", nil, nil},
@@ -216,45 +216,40 @@ DFUI:NewMod("Chat", 1, function()
                 if not origAddMessages[frame] then
                     origAddMessages[frame] = frame.AddMessage
                 end
+                local index=i
                 frame.AddMessage = function(self, text, r, g, b, id, hold)
-                    if text then
-                        for _, func in pairs(chatFilters) do
-                            text = func(text) or text
-                        end
-                    end
-                    origAddMessages[self](self, text, r, g, b, id, hold)
+                    return DFUI.Tweaks.Chat:Display(origAddMessages[self],index,self,chatFilters,text,r,g,b,id,hold)
                 end
             end
         end
     end
 
     -- URL 检测引擎（移植自 DF3）
+    -- Match whole tokens once, keeping the original spacing and completed links.
     local urlPatterns = {
-        {rx = ' (www%d-)%.([_A-Za-z0-9-]+)%.(%S+)%s?', fm = '%s.%s.%s'},
-        {rx = ' (%a+)://(%S+)%s?', fm = '%s://%s'},
-        {rx = ' ([_A-Za-z0-9-%.:]+)@([_A-Za-z0-9-]+)(%.)([_A-Za-z0-9-]+%.?[_A-Za-z0-9-]*)%s?', fm = '%s@%s%s%s'},
-        {rx = ' (%d%d?%d?)%.(%d%d?%d?)%.(%d%d?%d?)%.(%d%d?%d?):(%d%d?%d?%d?%d?)%s?', fm = '%s.%s.%s.%s:%s'},
-        {rx = ' (%d%d?%d?)%.(%d%d?%d?)%.(%d%d?%d?)%.(%d%d?%d?)%s?', fm = '%s.%s.%s.%s'},
-        {rx = ' (%a+)%.(%a+)/(%S+)%s?', fm = '%s.%s/%s'},
-        {rx = ' ([_A-Za-z0-9-]+)%.([_A-Za-z0-9-]+)%.(%S+)%:([_0-9-]+)%s?', fm = '%s.%s.%s:%s'},
-        {rx = ' ([_A-Za-z0-9-]+)%.([_A-Za-z0-9-]+)%.(%S+)%s?', fm = '%s.%s.%s'},
+        '^www%d-%.[_A-Za-z0-9-]+%.%S+$',
+        '^%a+://%S+$',
+        '^[_A-Za-z0-9-%.:]+@[_A-Za-z0-9-]+%.[_A-Za-z0-9-]+%.?[_A-Za-z0-9-]*$',
+        '^%d%d?%d?%.%d%d?%d?%.%d%d?%d?%.%d%d?%d?:%d%d?%d?%d?%d?$',
+        '^%d%d?%d?%.%d%d?%d?%.%d%d?%d?%.%d%d?%d?$',
+        '^%a+%.%a+/%S+$',
+        '^[_A-Za-z0-9-]+%.[_A-Za-z0-9-]+%.%S+%:[_0-9-]+$',
+        '^[_A-Za-z0-9-]+%.[_A-Za-z0-9-]+%.%S+$',
     }
-
-    local function FormatURLLink(fmt, ...)
-        if not fmt then return end
-        local url = string.format(fmt, unpack(arg))
-        local urlColor = chatSetup.chatURLColor or {1, 0.3, 0.3}
-        local hex = string.format('|cff%02x%02x%02x', urlColor[1] * 255, urlColor[2] * 255, urlColor[3] * 255)
-        return ' ' .. hex .. '|Hurl:' .. url .. '|h[' .. url .. ']|h|r '
+    local function linkToken(token)
+        if not string.find(token, '.', 1, true) and not string.find(token, '://', 1, true) then return token end
+        for _, pattern in ipairs(urlPatterns) do
+            if string.find(token, pattern) then
+                local c = DFUI.tempDB.Chat.chatURLColor or {1, .3, .3}
+                local hex = string.format('|cff%02x%02x%02x', c[1] * 255, c[2] * 255, c[3] * 255)
+                return hex .. '|Hurl:' .. token .. '|h[' .. token .. ']|h|r'
+            end
+        end
+        return token
     end
 
     local function HandleURLs(text)
-        for _, pat in ipairs(urlPatterns) do
-            text = string.gsub(text, pat.rx, function(a1, a2, a3, a4, a5)
-                return FormatURLLink(pat.fm, a1, a2, a3, a4, a5)
-            end)
-        end
-        return text
+        return (string.gsub(text, '[^%s|]+', linkToken))
     end
 
     -- SetItemRef Hook：处理 url: 链接点击
@@ -292,7 +287,8 @@ DFUI:NewMod("Chat", 1, function()
             DFUI_URLCopyDialog:Show()
             return
         end
-        origSetItemRef(link, text, button)
+        if DFUI.Tweaks.Chat:Click(link,text) then return end
+        return origSetItemRef(link, text, button)
     end
 
     -- 频道缩写系统
@@ -335,15 +331,16 @@ DFUI:NewMod("Chat", 1, function()
     end
 
     -- 构建 AddMessage Hook
-    RebuildAddMessageHooks()
+    DFUI.Tweaks:Login(function()
+        RebuildAddMessageHooks()
+        DFUI.Tweaks.Chat:Setup(origAddMessages,chatFilters)
+    end)
 
     -- 时间戳
     callbacks.chatTimestamps = function(value)
         if value then
-            chatFilters['timestamp'] = function(text)
-                local tsColor = chatSetup.chatTimestampColor or {0.41, 0.8, 0.94}
-                local hex = string.format('|cff%02x%02x%02x', tsColor[1] * 255, tsColor[2] * 255, tsColor[3] * 255)
-                return hex .. '[' .. date('%H:%M') .. ']|r ' .. text
+            chatFilters['timestamp'] = function(text,when)
+                return DFUI.Tweaks.Chat:Stamp(text,when)
             end
         else
             chatFilters['timestamp'] = nil

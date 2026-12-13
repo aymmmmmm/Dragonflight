@@ -1,0 +1,143 @@
+local N=DFUI.Tweaks
+function N:StatusColors(hp, power)
+    local r,g=.5+.5*math.min(1,2-2*hp),.5+.5*math.min(1,2*hp)
+    if power then return r,g,.5,(2+power[1])/3,(2+power[2])/3,(2+power[3])/3 end
+    return r,g,.5
+end
+
+function N:TextColors(unit,texts)
+    if self:On(22)~="生命渐变与资源色" then return end
+    local hp=UnitHealth(unit)/math.max(1,UnitHealthMax(unit))
+    local power=DFUI.powerColors and DFUI.powerColors[UnitPowerType(unit)]
+    local r,g,b,mr,mg,mb=self:StatusColors(hp,power)
+    texts.healthValue:SetTextColor(r,g,b)
+    texts.healthPercent:SetTextColor(r,g,b)
+    if mr then
+        texts.manaValue:SetTextColor(mr,mg,mb)
+        texts.manaPercent:SetTextColor(mr,mg,mb)
+    end
+end
+
+local names,originals={},{}
+local function colorName(unit,parent,name,party)
+    if not parent or not name then return end
+    local c
+    if N:On(8) and UnitIsPlayer(unit) then
+        local _,class=UnitClass(unit)
+        c=DFUI:GetClassColor(class)
+    end
+    if party then
+        if c then
+            if not originals[name] then originals[name]={name:GetTextColor()} end
+            name:SetTextColor(c.r,c.g,c.b)
+        elseif originals[name] then name:SetTextColor(unpack(originals[name])) originals[name]=nil end
+    else
+        local bg=names[parent]
+        if c then
+            if not bg then
+                bg=parent:CreateTexture(nil,"BORDER")
+                bg:SetWidth(112) bg:SetHeight(16)
+                bg:SetPoint("CENTER",name,"CENTER",0,0)
+                names[parent]=bg
+            end
+            bg:SetTexture(c.r,c.g,c.b,.48)
+            bg:Show()
+        elseif bg then bg:Hide() end
+    end
+end
+local function refresh()
+    colorName("player",PlayerFrame,PlayerFrame.name or PlayerName)
+    colorName("target",TargetFrame,TargetFrame.name or TargetName)
+    for i=1,4 do
+        local base="PartyMemberFrame"..i
+        colorName("party"..i,_G[base],_G[base.."Name"],true)
+    end
+end
+
+-- Only tint known chrome. Track both the underlying module colour and our last
+-- output so another skin's later change isn't mistaken for our own input.
+local saved={}
+local borders={"PlayerFrameTexture","TargetFrameTexture","PetFrameTexture","MinimapBorder",
+    "MinimapBorderTop","MainMenuBarLeftEndCap","MainMenuBarRightEndCap","CastingBarFrameBorder",
+    "PartyMemberFrame1Texture","PartyMemberFrame2Texture","PartyMemberFrame3Texture","PartyMemberFrame4Texture"}
+for _,panel in ipairs({"CharacterFrame","FriendsFrame","MerchantFrame","BankFrame","QuestLogFrame","TradeFrame",
+    "GossipFrame","AuctionFrame","MailFrame","SpellBookFrame","InspectFrame","ClassTrainerFrame","TradeSkillFrame",
+    "QuestFrame","LootFrame","TalentFrame","CraftFrame","TaxiFrame","PaperDollFrame","DressUpFrame","AuctionDressUpFrame",
+    "InspectPaperDollFrame","InspectHonorFrame","MacroFrame","MacroPopupFrame","ReadyCheckFrame","WorldMapFrame",
+    "TimeManagerClockButton","DropDownList1","DropDownList2","DropDownList3"}) do
+    for _,part in ipairs({"TopLeft","TopRight","BotLeft","BotRight","BottomLeft","BottomRight","MiddleLeft","MiddleRight"}) do
+        table.insert(borders,panel..part)
+        table.insert(borders,panel..part.."Texture")
+    end
+end
+for i=1,12 do
+    for _,side in ipairs({"Top","Middle1","Middle2","Bottom"}) do table.insert(borders,"ContainerFrame"..i.."Background"..side) end
+end
+for _,prefix in ipairs({"Action","BonusAction","MultiBarRight","MultiBarLeft","MultiBarBottomLeft","MultiBarBottomRight","Shapeshift","PetAction"}) do
+    for i=1,12 do table.insert(borders,prefix.."Button"..i.."NormalTexture") end
+end
+for i=1,8 do
+    table.insert(borders,"BrowseButton"..i.."Left")
+    table.insert(borders,"BrowseButton"..i.."Right")
+end
+
+local function restore(t,s)
+    local r,g,b,a=t:GetVertexColor()
+    if r==s.r and g==s.g and b==s.b then t:SetVertexColor(s[1],s[2],s[3],a or 1) end
+    saved[t]=nil
+end
+local function shade(t,color,offset)
+    if not t or not t.GetVertexColor or not t.SetVertexColor then return end
+    local r,g,b,a=t:GetVertexColor()
+    if not r or not g or not b then return end
+    local s=saved[t]
+    if not s or r~=s.r or g~=s.g or b~=s.b then
+        s={r,g,b}
+        saved[t]=s
+    end
+    offset=offset or 0
+    t:SetVertexColor(s[1]*math.min(1,color[1]+offset),s[2]*math.min(1,color[2]+offset),
+        s[3]*math.min(1,color[3]+offset),a or 1)
+    s.r,s.g,s.b=t:GetVertexColor()
+    s.used=true
+end
+
+-- Refresh only known chrome. The same texture may appear under several names.
+local function tint()
+    for _,s in pairs(saved) do s.used=false end
+    if N:On(1) then
+        local color=DFUI.tempDB.Ui.darkTint
+        for _,key in ipairs(borders) do shade(_G[key],color) end
+        for _,button in pairs({MinimapZoomIn,MinimapZoomOut}) do
+            for _,method in ipairs({"GetNormalTexture","GetDisabledTexture","GetPushedTexture"}) do
+                if button[method] then shade(button[method](button),color,.2) end
+            end
+        end
+        for i=1,15 do
+            local button=_G["AuctionFilterButton"..i]
+            if button and button.GetNormalTexture then shade(button:GetNormalTexture(),color) end
+        end
+    end
+    -- A load-on-demand panel may have replaced a texture since the last pass.
+    for t,s in pairs(saved) do if not s.used then restore(t,s) end end
+end
+N:Login(function()
+    local function update()
+        refresh()
+        for _,m in ipairs({"Player","Target"}) do
+            DFUI:TriggerCallback(m.."_textColoringHealth_changed",DFUI.tempDB[m].textColoringHealth)
+            DFUI:TriggerCallback(m.."_textColoringResource_changed",DFUI.tempDB[m].textColoringResource)
+        end
+    end
+    local f=CreateFrame("Frame")
+    for _,e in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PARTY_MEMBERS_CHANGED","UNIT_NAME_UPDATE","ADDON_LOADED","UNIT_DISPLAYPOWER"}) do f:RegisterEvent(e) end
+    f:SetScript("OnEvent",function()
+        if event=="ADDON_LOADED" or event=="PLAYER_ENTERING_WORLD" then tint() end
+        if event=="UNIT_DISPLAYPOWER" then update() else refresh() end
+    end)
+    DFUI:NewCallbacks("Ui",{darkFrames=tint,darkTint=tint})
+    DFUI:NewCallbacks("Colors",{statusTextMode=update,unitNameClass=refresh})
+    local key="Colors_colorRefresh_changed"
+    DFUI.callbacks[key]=DFUI.callbacks[key] or {}
+    table.insert(DFUI.callbacks[key],update)
+end)

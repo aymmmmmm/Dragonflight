@@ -8,24 +8,33 @@ local L = DFUI.Assist.L
 
 local DELAY = 2.0
 local pendingAt = nil
+local function cancelRelease()
+    pendingAt = nil
+end
 
 DFUI.Assist:register({
     key = "autoRelease",
     title = L["autoRelease"],
     desc = L["autoReleaseDesc"],
     default = false,
+    cancel = cancelRelease,
     events = {
         PLAYER_DEAD = function(self)
-            pendingAt = GetTime()
+            pendingAt = pendingAt or GetTime()
         end,
+        -- 收到复活邀请后把本次决定留给玩家，即使仍处于死亡状态。
+        RESURRECT_REQUEST = cancelRelease,
+        PLAYER_ALIVE = cancelRelease,
+        PLAYER_UNGHOST = cancelRelease,
     },
     onUpdate = function(self, elapsed)
         if not pendingAt then return end
-        if GetTime() - pendingAt < DELAY then return end
-        pendingAt = nil
-        -- 死亡且尚未变成鬼魂才回尸；被复活则 UnitIsDeadOrGhost 为 false
-        if UnitIsDeadOrGhost("player") and not UnitIsGhost("player") then
-            RepopMe()
+        if not UnitIsDeadOrGhost("player") or UnitIsGhost("player") then
+            cancelRelease()
+            return
         end
+        if GetTime() - pendingAt < DELAY then return end
+        cancelRelease()
+        RepopMe()
     end,
 })

@@ -85,7 +85,7 @@ DFUI:NewMod("UpdateNotifier", 1, function()
         end
 
         if not self.txt2 then
-            self.txt2 = DFUI.tools.CreateFont(self.frame, 13, "请记得更新 |cFFFFD100巨龙时代:|r Fix。")
+            self.txt2 = DFUI.tools.CreateFont(self.frame, 13, "请记得更新 |cFFFFD100巨龙时代|r。")
             self.txt2:SetPoint("TOP", self.txt1, "BOTTOM", 0, -5)
         end
 

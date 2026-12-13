@@ -11,7 +11,7 @@ local L = DFUI.Assist.L
 
 ----------------------------------------------------------------------
 -- 播报模板（中文段子原汁原味来自 NQT；其余客户端用英文）
---   a20/a10/surv : string.format(t, 玩家名, 区域, 凶手, 血量整数%)
+--   a20/a10/surv : 中文按区域、凶手，英文按凶手、区域，血量整数均在最后
 --   epitaph      : 阵亡墓志铭随机一条
 --   deathHead    : (玩家名, 区域, 墓志铭)
 --   deathStat    : (凶手, 战斗秒数, 最低血量整数%)
@@ -66,15 +66,15 @@ do
                 "[HC] WHOA! %s ran into [%s] in [%s]! HP crashed to %d%%! Thought I had it -- I was wrong.",
             },
             a10 = {
-                "[HC] ...%s is at %d%% HP vs [%s] in [%s]... if I don't make it, please delete the char so nobody sees the gear...",
+                "[HC] ...%s is fighting [%s] in [%s] at %d%% HP... if I don't make it, please delete the char so nobody sees the gear...",
                 "[HC] Farewell... %s's hardcore run may end at the hands of [%s] in [%s]... %d%% HP... it's been an honor.",
-                "[HC] %s's last words: %d%% HP against [%s] in [%s]... all that grind for nothing... gone too soon...",
-                "[HC] Don't wait for me... %s hammered to %d%% by [%s] in [%s]... tell my next char never to come here...",
+                "[HC] %s's last words: against [%s] in [%s] with %d%% HP... all that grind for nothing... gone too soon...",
+                "[HC] Don't wait for me... %s hammered by [%s] in [%s] down to %d%%... tell my next char never to come here...",
                 "[HC] %s is face-down vs [%s] in [%s]... %d%% HP... mom, I want to go home...",
             },
             surv = {
                 "[HC] That's it? %s handled [%s] in [%s] easy! %d%% HP -- this is how hardcore's done!",
-                "[HC] %s returns from [%s]! [%s] was nothing! %d%% HP, ready for 300 more rounds!",
+                "[HC] %s beat [%s] in [%s]! %d%% HP, ready for 300 more rounds!",
                 "[HC] Relax, %s gracefully dealt with [%s] in [%s]! %d%% HP -- textbook hardcore!",
                 "[HC] No big deal! %s met [%s] in [%s]? %d%% HP, didn't flinch -- did a /dance after!",
                 "[HC] %s reminds everyone: [%s] in [%s] is a pushover! %d%% HP, steady as a rock!",
@@ -166,21 +166,28 @@ end
 ----------------------------------------------------------------------
 -- 各类播报生成
 ----------------------------------------------------------------------
+local function FormatAlert(templates, mob)
+    local loc = GetLocale()
+    local first, second = CurZone(), mob
+    if loc ~= "zhCN" and loc ~= "zhTW" then first, second = second, first end
+    return string.format(PickRandom(templates), UnitName("player") or "?", first, second, PlayerPctInt())
+end
+
 local function FireAlert20()
     local mob = GetMob()
     S.combatTargetName = mob
-    Queue(string.format(PickRandom(T.a20), UnitName("player") or "?", CurZone(), mob, PlayerPctInt()))
+    Queue(FormatAlert(T.a20, mob))
 end
 
 local function FireAlert10()
     local mob = GetMob()
     S.combatTargetName = mob
-    Queue(string.format(PickRandom(T.a10), UnitName("player") or "?", CurZone(), mob, PlayerPctInt()))
+    Queue(FormatAlert(T.a10, mob))
 end
 
 local function FireSurvive()
     local mob = (S.combatTargetName ~= "" and S.combatTargetName) or GetMob()
-    Queue(string.format(PickRandom(T.surv), UnitName("player") or "?", CurZone(), mob, PlayerPctInt()))
+    Queue(FormatAlert(T.surv, mob))
 end
 
 local function FireDeath()
@@ -201,6 +208,17 @@ DFUI.Assist:register({
     title = L["guildCombatAlert"],
     desc  = L["guildCombatAlertDesc"],
     default = false,
+    -- 模拟模式的待发消息尤其不能在切回真实公会频道后继续发送。
+    cancelOn = { guildSimMode = true },
+    cancel = function(self, key)
+        S.queue = {}
+        S.queueTimer = 0
+        if key ~= "guildSimMode" then
+            S.combatStartTime, S.combatMinHP = 0, 1
+            S.combatZone, S.combatTargetName = "", ""
+            S.alert20Fired, S.alert10Fired, S.deathProcessed = false, false, false
+        end
+    end,
     events = {
         -- 开战：重置全部一次性标志，记录区域与初始目标
         PLAYER_REGEN_DISABLED = function(self)

@@ -4,7 +4,7 @@ DFUI:NewDefaults("Bags", {
     bagColor = {{1, 1, 1}, "colour", nil, nil, "外观", 3, "更改背包颜色", nil, nil},
     showBags = {true, "checkbox", nil, nil, "外观", 4, "显示或隐藏背包框架", nil, nil},
     hoverShow = {false, "checkbox", nil, "showBags", "背包基础", 5, "鼠标悬停时显示或隐藏背包", nil, nil},
-    toggleBags = {true, "checkbox", nil, "showBags", "背包基础", 6, "显示或隐藏小型背包栏位", nil, nil},
+    toggleBags = {true, "checkbox", nil, "showBags", "背包基础", 6, "显示附加背包和银行底部包位", nil, nil},
     showToggle = {true, "checkbox", nil, "showBags", "背包基础", 7, "显示或隐藏背包切换按钮", nil, nil},
     bagScale = {1.5, "slider", {0.5, 2.5, 0.1}, "showBags", "背包基础", 8, "调整主背包的缩放", nil, nil},
     bagAlpha = {1, "slider", {0.1, 1, 0.1}, "showBags", "背包基础", 9, "调整所有背包的透明度", nil, nil},
@@ -18,8 +18,8 @@ DFUI:NewMod("Bags", 1, function()
         f:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
         local Setup = {
-            texpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\bags\\",
-            fontpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\",
+            texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\bags\\",
+            fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
 
             bagToggleButton = nil,
 
@@ -45,8 +45,12 @@ DFUI:NewMod("Bags", 1, function()
             SetItemButtonTexture(MainMenuBarBackpackButton, texture)
             MainMenuBarBackpackButton:SetHighlightTexture(highlight)
             MainMenuBarBackpackButton:SetPushedTexture(highlight)
+            MainMenuBarBackpackButton:GetHighlightTexture():SetAlpha(.4)
+            MainMenuBarBackpackButton:GetPushedTexture():SetAlpha(.55)
             if MainMenuBarBackpackButton.SetCheckedTexture then
                 MainMenuBarBackpackButton:SetCheckedTexture(highlight)
+                local checked = MainMenuBarBackpackButton:GetCheckedTexture()
+                if checked then checked:SetAlpha(.7) end
             end
 
             MainMenuBarBackpackButtonNormalTexture:Hide()
@@ -89,6 +93,8 @@ DFUI:NewMod("Bags", 1, function()
                 normal:SetDrawLayer("BACKGROUND", 0)
 
                 local highlight = slot:GetHighlightTexture()
+                highlight:SetBlendMode("ADD")
+                highlight:SetAlpha(.4)
                 highlight:SetTexture(bagAtlas)
                 highlight:SetTexCoord(0.699219, 0.818359, 0.0078125, 0.484375)
                 highlight:SetWidth(size)
@@ -98,6 +104,7 @@ DFUI:NewMod("Bags", 1, function()
 
                 local checked = slot:GetCheckedTexture()
                 if checked then
+                    checked:SetAlpha(.7)
                     checked:SetTexture(bagAtlas)
                     checked:SetTexCoord(0.699219, 0.818359, 0.0078125, 0.484375)
                     checked:SetWidth(size)
@@ -211,8 +218,7 @@ DFUI:NewMod("Bags", 1, function()
 
             DFUI.bagToggleButton = bagToggleButton
             bagToggleButton:SetScript("OnClick", function()
-                local currentValue = DFUI:GetTempDB("Bags", "toggleBags")
-                DFUI:SetTempDB("Bags", "toggleBags", not currentValue)
+                DFUI.Inventory:ToggleBagBar()
             end)
         end
 
@@ -246,12 +252,7 @@ DFUI:NewMod("Bags", 1, function()
 
         function Setup:KeyRingHook()
             hooksecurefunc("MainMenuBar_UpdateKeyRing", function()
-                if not KeyRingButton then return end
-                local toggleBags = DFUI:GetTempDB("Bags", "toggleBags")
-                local showBags = DFUI:GetTempDB("Bags", "showBags")
-                if not toggleBags or showBags then
-                    KeyRingButton:Hide()
-                end
+                Setup:UpdateKeyRingButtonVisibility()
             end, true)
         end
 
@@ -328,6 +329,7 @@ DFUI:NewMod("Bags", 1, function()
         end
 
         callbacks.toggleBags = function(value)
+            if DFUI.Inventory:Shown() then DFUI.Inventory.dirty=true end
             -- show/hide only if bags not hidden
             local bagHideValue = DFUI:GetTempDB("Bags", "showBags")
 
@@ -368,6 +370,7 @@ DFUI:NewMod("Bags", 1, function()
         end
 
         callbacks.bagScale = function(value)
+            if DFUI.Inventory:Shown() then DFUI.Inventory.dirty=true end
             MainMenuBarBackpackButton:SetScale(value)
             DFUI.bagToggleButton:SetScale(value / 1.8)
         end
@@ -387,9 +390,10 @@ DFUI:NewMod("Bags", 1, function()
         end
 
         callbacks.showBags = function (value)
+            if DFUI.Inventory:Shown() then DFUI.Inventory.dirty=true end
             if value then
                 MainMenuBarBackpackButton:Show()
-                DFUI.bagToggleButton:Show()
+                callbacks.showToggle(DFUI:GetTempDB("Bags", "showToggle"))
 
                 local toggleBagsValue = DFUI:GetTempDB("Bags", "toggleBags")
                 if toggleBagsValue then
@@ -432,6 +436,7 @@ DFUI:NewMod("Bags", 1, function()
         end
 
         callbacks.freeSlots = function(value)
+            if DFUI.Inventory:Shown() then DFUI.Inventory.dirty=true end
             if value then
                 if not MainMenuBarBackpackButton.FreeSlotsText then
                     local text = MainMenuBarBackpackButton:CreateFontString(nil, "OVERLAY")
@@ -478,7 +483,7 @@ DFUI:NewMod("Bags", 1, function()
         end
 
         callbacks.showToggle = function(value)
-            if value then
+            if value and DFUI:GetTempDB("Bags", "showBags") then
                 DFUI.bagToggleButton:Show()
             else
                 DFUI.bagToggleButton:Hide()
@@ -579,6 +584,14 @@ DFUI:NewMod("Bags", 1, function()
                 callbacks.bagAlpha(DFUI:GetTempDB("Bags", "bagAlpha"))
                 callbacks.toggleBags(DFUI:GetTempDB("Bags", "toggleBags"))
             end
+            -- The fade option replaces both scripts above. Attach after it so
+            -- toggling the option always keeps exactly one set of bag hovers.
+            if not DFUI.Inventory:External() then
+                DFUI.Inventory:HookBagBar(MainMenuBarBackpackButton, 0)
+                for i = 0, 3 do
+                    DFUI.Inventory:HookBagBar(_G["CharacterBag" .. i .. "Slot"], i + 1)
+                end
+            end
         end
 
         local orig = _G.SetItemButtonCount
@@ -601,5 +614,6 @@ DFUI:NewMod("Bags", 1, function()
 
         -- execute callbacks
         DFUI:NewCallbacks("Bags", callbacks)
+        DFUI.Inventory:Init()
     end)
 end)

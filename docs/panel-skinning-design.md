@@ -9,9 +9,9 @@
 
 ## 二、当前状态
 
-✅ **计划已落地**：`modules/panels/` 下共 21 个 `.lua`，其中 18 个面板调用 `DFUI.CreatePaperDollFrame` 工厂换皮（paperdoll.lua 是工厂本体；scrollbar.lua、questlog_xp.lua 不调用工厂）。全部在 `Dragonflight-Fix.toc`（第 47-67 行）注册加载。下文「实现顺序 / 文件结构」描述的面板基本全部完成。
+✅ **计划已落地**：`modules/panels/` 下共 21 个 `.lua`，其中 18 个面板调用 `DFUI.CreatePaperDollFrame` 工厂换皮（paperdoll.lua 是工厂本体；scrollbar.lua、questlog_xp.lua 不调用工厂）。全部在 `Dragonflight.toc`（第 47-67 行）注册加载。下文「实现顺序 / 文件结构」描述的面板基本全部完成。
 
-> 历史原文（设计当时）：Fix 已美化 3 个面板：GameMenu、TalentFrame、LootFrame，其余面板保持暴雪默认外观。此状态已过时。
+> 历史原文（设计当时）：DFUI 已美化 3 个面板：GameMenu、TalentFrame、LootFrame，其余面板保持暴雪默认外观。此状态已过时。
 
 ## 三、美化前后对比
 
@@ -48,11 +48,27 @@
 ### 4.1 函数签名
 
 ```lua
--- modules/panels/paperdoll.lua:82（实际 376 行，非计划中的 ~150 行）
-function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle)
+-- modules/panels/paperdoll.lua
+function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, levelOffset)
 ```
 
-⚠️ 复核补正：实际签名多一个 `frameStyle` 参数（1=带头像金属框，左上角留 54x54 头像槽；2=无头像金属框；3=备用金属纹理 UIFrameMetal2x2）。
+`frameStyle` 取 1 时预留 54×54 头像槽，取 2 时使用无头像金属框，取 3 时使用备用金属纹理。可选的 `levelOffset` 相对父框计算，最低为 0。
+
+#### 面板叠放
+
+熔炼截图中露出的黄边宽约 45 像素，行距 72 像素，与天赋节点的 32∶51 比例和黄边渐变一致。石纹 512×512 个像素的 alpha 都是 255。若节点与专业底框同属 HIGH 且级别相同，节点的 BORDER 和 OVERLAY 就会画在石纹 BACKGROUND 上。左右两栏还要高一级，因而只有中缝能看到节点。
+
+[离线测试](../tests/ui_layers.lua)把 UIParent 设为 17 构造同级冲突。旧代码下节点和石纹都在 HIGH 25。这个数值是模拟条件，截图无法给出运行时级别。下表是修改后用实际构造函数和模拟接口得到的范围，包含隐藏的子控件。
+
+| Strata | 从后到前的窗口及 FrameLevel 范围 |
+|---|---|
+| MEDIUM | 法术书 25–35，天赋 44–52 |
+| HIGH | 合并银行 10–16，背包 20–26，制造 35–43，库存快照 50–56，材料追踪 65–71 |
+| DIALOG | 拾取 10–17，掷骰 20–22，法术筛选 30–33，背包菜单 40–44 |
+
+[窗口层级表](../modules/panels/paperdoll.lua#L107)仅管理 DFUI 独立窗口。原生 UIPanel 保留客户端的互斥、定位和层级管理。地图透明度、交易右栏叠色和拾取淡出仍按原设计生效。
+
+实机复测时分别先开天赋和先开熔炼，拖动两窗让黄边节点跨过分栏、标题和底边。检查缩放、反复开关、背包搜索、配方点击与材料追踪。将光标停在疑似穿插处输入 `/dftex` 可查看框体名、Strata、FrameLevel 和 DrawLayer。命中矩形可能包含被完全遮住的后窗，需结合画面判定。
 
 ### 4.2 创建的元素
 
@@ -73,7 +89,7 @@ PaperDollFrame 结构（实际，对照 paperdoll.lua:82-375）
 
 ### 4.3 工厂函数实际使用的纹理素材
 
-路径前缀均为 `Interface\AddOns\Dragonflight-Fix\media\tex\`（paperdoll.lua 内 `local TEX`）。⚠️ 复核补正：以下为 `CreatePaperDollFrame` / `CreateRedButton` 实际 `SetTexture` 的文件，原计划列出的 btn_border / spellbook_* 等不在工厂函数内（部分由各面板自行加载，见 §5）。
+路径前缀均为 `Interface\AddOns\Dragonflight\media\tex\`（paperdoll.lua 内 `local TEX`）。⚠️ 复核补正：以下为 `CreatePaperDollFrame` / `CreateRedButton` 实际 `SetTexture` 的文件，原计划列出的 btn_border / spellbook_* 等不在工厂函数内（部分由各面板自行加载，见 §5）。
 
 | 素材 | 实际路径 | 用途 |
 |------|---------|------|
@@ -188,15 +204,30 @@ Step 5: 美化物品栏     — 给 ItemButton 加 DF 边框和高亮（如有�
 触发时机：模块加载时
 ```
 
-#### TradeFrame（交易面板）— 71 行
-```
-美化内容：
-- 隐藏暴雪交易纹理
-- 创建左右两个 185x460 PaperDollFrame
-- 重定位双方头像和名字
+#### TradeFrame（交易面板）
 
-触发时机：模块加载时
-```
+[交易模块](../modules/panels/trade.lua) 按 Dragonflight 10.1 的 `FrameXML/TradeFrame.xml` 布局。单框 344×446，两列各有金额、六件物品及附魔三个凹框。右侧金额金边独立于原生金额控件，金额为零时仍然显示。原生物品行、确认高亮、金额输入和交易按钮继续处理交互。第七槽的附魔状态文字由客户端更新。
+
+按钮下方的横向凹框来自 `ButtonFrameTemplate.Inset`。10.1 的 `TradeFrame_OnLoad` 调用 `FrameTemplate_SetAtticHeight(self, 440)`，结合模板下沿偏移 26，实际范围为距面板顶部 420 到 440。1.12 的金额框沿用邮件面板的做法，把原生硬币移至框内，给数字预留右边距。两侧“不会被交易”文字随第七槽定位。
+
+底图复用 `CreatePaperDollFrame` 自带的 512×512 `media/tex/interface/UI-Background-Rock.blp` 和默认纹理坐标。此前单独加载 10.1 的 1024×1024 石纹时，实机在标题下和右栏显示亮绿。离线检查可验证资源路径和格式，实际显示需在客户端确认。
+
+叠色依据 10.1.0.50000 的 `TradeFrame.xml` 和 `TradeFrame_OnLoad`。左栏和底栏保留不透明的大理石。右栏的 `TradeRecipientBG` 在石纹上叠 15% 纯白，物品及附魔区大理石不透明度为 10%，金额区为 0，金额金边为 60%。物品名底图保留原生透明度。1.12 分别用 `BACKGROUND`、`BORDER`、`ARTWORK` 绘制石纹、右栏白色层和顶部阴影，避免同层排序影响亮度。
+
+对方名字默认宽 80，长名可扩至 92，再逐级缩小字号至 10。更换交易对象时重新测量。
+
+`media/tex/panels/df/trade/` 内为 32 位 TGA。下表坐标取自 10.1 图集和模板，括号内为左、上、宽、高，单位为源像素。
+
+| 文件 | 来源 |
+|---|---|
+| portrait | UIFrameMetal2x，头像金属角 (1,153,150,150)，显示为 75×75 |
+| divider | UIFrameVertical，左侧竖边 (1,0,16,256) |
+| corner | UIFrame，左下角 (57,81,14,14) |
+| streaks | UIFrameHorizontal，标题下阴影 (0,1,256,43) |
+| money | Common/MoneyFrame，按 ThinGoldEdgeTemplate 合并 (122,0,5,19)、(0,20,127,19)、(0,0,7,19)，显示宽度分别为 7、147、7 |
+| quality | Common/WhiteIconFrame 整图，按物品品质着色 |
+
+离线测试见 [ui_trade.lua](../tests/ui_trade.lua)。在插件根目录用 Lua 5.0.3 执行 `lua50 tests/ui_trade.lua zhCN ../../../_tools/_tradexml/patch-9__TradeFrame.lua` 可同时验证原生逻辑。新增贴图后需重启客户端。实机检查左右头像、金额输入和高亮层级时，确认后可点取消撤回，无需完成交易。
 
 ### 5.3 第三批：低频面板（7 个，~450 行）
 
@@ -208,7 +239,7 @@ Step 5: 美化物品栏     — 给 ItemButton 加 DF 边框和高亮（如有�
 | KeyBindingFrame | 66 | 按键绑定 |
 | DressUpFrame | 45 | 试穿预览（最简单） |
 | HelpFrame | 47 | 帮助 |
-| WorldMapFrame | 134 | 世界地图（Fix 已有部分实现） |
+| WorldMapFrame | 134 | 世界地图（DFUI 已有部分实现） |
 
 ## 六、文件结构
 
@@ -275,15 +306,15 @@ Phase 4: 第三批（低频，6 个面板）
 
 ## 九、与 D3 的差异
 
-| 项 | D3 | Fix 实现 |
+| 项 | D3 | DFUI 实现 |
 |----|-----|---------|
 | 工厂函数 | `DF.ui.CreatePaperDollFrame` 在 ui-tools.lua | `DFUI.CreatePaperDollFrame` 独立文件 modules/panels/paperdoll.lua |
 | 媒体路径 | `media['tex:interface:name']` 元表 | `local TEX` 前缀 + 相对路径字符串拼接 |
 | 关闭按钮 | `DF.ui.CreateRedButton` | `DFUI.CreateRedButton(parent, buttonType, onClick)`（paperdoll.lua:25，buttonType=close/minimize/maximize） |
 | Tab 系统 | 内嵌在 PaperDollFrame 方法 | 同样内嵌 |
 | 配置 | 全局开关 | **每个面板独立开关** |
-| SpellBookFrame | 全新重写（535 行为 D3 设计期估值） | **已完成**，spellbook.lua 当前 1192 行（660 为 Fix 设计期估值，与现状不符；详见 spellbook-ui-design.md） |
-| TalentFrame | 536 行重写 | Fix 已有自己的实现（+天赋规划） |
+| SpellBookFrame | 全新重写（535 行为 D3 设计期估值） | **已完成**，spellbook.lua 当前 1192 行（660 为 DFUI 设计期估值，与现状不符；详见 spellbook-ui-design.md） |
+| TalentFrame | 536 行重写 | DFUI 已有自己的实现（+天赋规划） |
 
 ## 十、验证
 

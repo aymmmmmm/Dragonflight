@@ -17,7 +17,7 @@ DFUI:NewDefaults("Focus", {
 })
 
 DFUI:NewMod("Focus", 1, function()
-    local path = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\unitframes\\"
+    local path = "Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\"
 
     -- ═══ A. debuff 类型边框色（同 auras.lua）+ zhCN 时长表 ═══
     local DEBUFF_COLORS = {
@@ -150,14 +150,20 @@ DFUI:NewMod("Focus", 1, function()
         focusFrame._dfPortrait = portrait
 
         local nameText = art:CreateFontString(nil, "OVERLAY")
-        nameText:SetFont("Fonts\\FRIZQT__.TTF", 10, "")
-        nameText:SetPoint("CENTER", art, "CENTER", 6, 23)
+        nameText:SetFont(DFUI.Typography.face, DFUI.Typography.mini.name, "")
+        -- 头像止于 x=42；名字、等级和关闭按钮分别占 43–85、87–103、106–126。
+        nameText:SetPoint("LEFT", art, "LEFT", 43, 23)
+        nameText:SetWidth(42)
+        nameText:SetHeight(13)
+        nameText:SetJustifyH("LEFT")
         nameText:SetTextColor(1, 0.82, 0)
         focusFrame._dfName = nameText
 
         local levelText = art:CreateFontString(nil, "OVERLAY")
-        levelText:SetFont("Fonts\\FRIZQT__.TTF", 9, "")
-        levelText:SetPoint("LEFT", nameText, "RIGHT", 3, 0)
+        levelText:SetFont(DFUI.Typography.face, DFUI.Typography.mini.level, "")
+        levelText:SetPoint("RIGHT", art, "RIGHT", -25, 23)
+        levelText:SetWidth(16)
+        levelText:SetJustifyH("RIGHT")
         levelText:SetTextColor(1, 0.82, 0)
         focusFrame._dfLevel = levelText
 
@@ -189,7 +195,7 @@ DFUI:NewMod("Focus", 1, function()
         mpBg:SetAllPoints()
 
         local hpText = hpBar:CreateFontString(nil, "OVERLAY")
-        hpText:SetFont("Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+        hpText:SetFont(DFUI.Typography.face, DFUI.Typography.mini.health, "OUTLINE")
         hpText:SetPoint("CENTER", 0, 0)
         hpText:SetTextColor(1, 1, 1)
         focusFrame._dfHpText = hpText
@@ -207,7 +213,7 @@ DFUI:NewMod("Focus", 1, function()
         offlineText:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
         offlineText:SetPoint("CENTER", art, "CENTER", 15, 5.25)
         offlineText:SetTextColor(0.7, 0.7, 0.7)
-        offlineText:SetText("OFFLINE")
+        offlineText:SetText(FRIENDS_LIST_OFFLINE or (GetLocale() == "zhCN" and "离线" or "Offline"))
         offlineText:Hide()
         focusFrame._dfOfflineText = offlineText
 
@@ -215,7 +221,7 @@ DFUI:NewMod("Focus", 1, function()
         local closeBtn = CreateFrame("Button", nil, focusFrame, "UIPanelCloseButton")
         closeBtn:SetWidth(20)
         closeBtn:SetHeight(20)
-        closeBtn:SetPoint("TOPRIGHT", art, "TOPRIGHT", -10, -1)
+        closeBtn:SetPoint("TOPRIGHT", art, "TOPRIGHT", -2, -1)
         closeBtn:SetFrameLevel(focusFrame:GetFrameLevel() + 5)
         focusFrame._dfCloseBtn = closeBtn
 
@@ -337,6 +343,21 @@ DFUI:NewMod("Focus", 1, function()
         end
     end)
 
+    local function SetFocusName(name)
+        local displayed = DFUI.TruncateToWidth(name, ui.name:GetWidth(), ui.name)
+        ui.name:SetText(displayed)
+        focusFrame.fullName = displayed ~= name and name or nil
+    end
+    focusFrame:SetScript("OnEnter", function()
+        if not focusFrame.fullName then return end
+        GameTooltip:SetOwner(focusFrame, "ANCHOR_RIGHT")
+        GameTooltip:SetText(focusFrame.fullName, 1, 0.82, 0)
+        GameTooltip:Show()
+    end)
+    focusFrame:SetScript("OnLeave", function()
+        if GameTooltip:IsOwned(focusFrame) then GameTooltip:Hide() end
+    end)
+
     -- debuff tooltip
     for i = 1, 8 do
         local btn = ui.debuffs[i]
@@ -353,10 +374,7 @@ DFUI:NewMod("Focus", 1, function()
 
     -- ═══ E. 渲染 ═══
     local function FormatTimer(tl)
-        if tl >= 60 then
-            return math.floor(tl / 60) .. "m"
-        end
-        return math.floor(tl + 0.5)
+        return DFUI.Typography.AuraTime(tl, "White + Red", true)
     end
 
     local function UpdateDebuffRow(unit)
@@ -425,7 +443,7 @@ DFUI:NewMod("Focus", 1, function()
     -- 冷档：名字/等级/职业色/头像（队友冷字段几乎不变，~3s 一刷）
     local function RenderCold(unit)
         local name = UnitName(unit) or state.name or ""
-        ui.name:SetText(name)
+        SetFocusName(name)
         local lvl = UnitLevel(unit)
         ui.level:SetText((lvl and lvl > 0) and lvl or "")
         local _, classEng = UnitClass(unit)
@@ -594,7 +612,7 @@ DFUI:NewMod("Focus", 1, function()
     function DFUI.ShowFocusPreview()
         if state.name then return end  -- 有真焦点本来就显示
         focusFrame._dfPreview = true
-        ui.name:SetText("焦点预览")
+        SetFocusName("焦点预览")
         ui.level:SetText("60")
         ui.hpBar:SetFillColor(0, 1, 0)
         ui.hpBar.max = 1

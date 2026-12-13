@@ -16,39 +16,32 @@ DFUI:NewMod("Talents", 1, function()
     local MAX_TALENT_POINTS = 51 -- 最大天赋点数（Turtle WoW）
     local Update                 -- 前向声明，Update 实际定义在后面
 
-    -- ===== 布局常量（游戏内迭代只改这里；满足 MARGIN_X*2 + TREE_W*3 + TREE_GAP*2 = FRAME_W）=====
-    local FRAME_W       = 888    -- 主框宽（原1020）
-    local FRAME_H       = 582    -- 主框高（原600；顶/底各再压5px，纵向受 8×63 网格锁定）
-    local TREE_W        = 280    -- 单棵树宽（原300，贴合按钮+右侧连线）
-    local TREE_GAP      = 10     -- 树间间隙（原 340-300=40）
-    local MARGIN_X      = 14     -- 左右内边距（原20）
-    local TREE_PITCH    = TREE_W + TREE_GAP  -- 树水平步距 = 296
-    local TREE_TOP      = -37    -- treeFrame 顶部留白Y（原-50，独立可调；勿与按钮/连线的内部 -50 混淆）
-    local TREE_FRAME_H  = 500    -- treeFrame 高（不动，减高会加剧底部按钮溢出凹槽）
-    -- 注：天赋按钮 63px 网格步长与连线/箭头系统耦合，勿改
+    -- 保留外框，三张原画共用一个内容区。节点与前置线只用这一套坐标。
+    local TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
+    local FRAME_W, FRAME_H = 888, 582
+    -- 标题栏高 21，页签上沿含透明阴影。页签底部始终与插画内框相接。
+    local MARGIN_X, TREE_TOP, TREE_BOTTOM = 6, 54, 35
+    local TAB_H, POINTS_H, FOOTER_Y = 24, 34, 19
+    local TREE_W = (FRAME_W - MARGIN_X * 2) / 3
+    local TREE_H = FRAME_H - TREE_TOP - TREE_BOTTOM
+    -- 参考图单栏宽 400，节点中心距 60。按列宽和内容高度分别折算横、纵间距。
+    local NODE_SIZE, STEP_X = 32, 44
+    local FIRST_Y = POINTS_H + 100
+    -- 顶栏收紧后将空间分到各行，七层末行仍位于面板顶部下方 494。
+    local stepY = 51
+    local function NodeCenter(tier, column)
+        return TREE_W / 2 + (column - 2.5) * STEP_X, -FIRST_Y - (tier - 1) * stepY
+    end
 
-    -- 统一字体：全部走 FRIZQT(patch-Z 映射 FZ 中文字体，中英文/数字都渲染)+阴影(对齐 vanilla 观感)，
-    -- 三档字号集中此处一改全改；替换原先 GameFontLarge/Normal/Small + 复选框 BigNoodleTitling 的混用
-    local TALENT_FONT_SIZE = { title = 15, label = 13, rank = 11 }
+    local TALENT_FONT_SIZE = {
+        tree = DFUI.Typography.section, label = DFUI.Typography.dense, secondary = DFUI.Typography.secondary,
+        total = DFUI.Typography.title, rank = 10, node = DFUI.Typography.number, planned = 10,
+    }
     local function SetTalentFont(fs, role)
         if not fs then return end
         fs:SetFont('Fonts\\FRIZQT__.TTF', TALENT_FONT_SIZE[role] or 13)
-        fs:SetShadowColor(0, 0, 0, 1)
-        fs:SetShadowOffset(1, -1)
+        DFUI.Typography.Shadow(fs)
     end
-
-    local TALENT_BRANCH_TEXTURECOORDS = {
-        up = {[1] = {0.12890625, 0.25390625, 0, 0.484375}, [-1] = {0.12890625, 0.25390625, 0.515625, 1.0}},
-        down = {[1] = {0, 0.125, 0, 0.484375}, [-1] = {0, 0.125, 0.515625, 1.0}},
-        left = {[1] = {0.2578125, 0.3828125, 0, 0.5}, [-1] = {0.2578125, 0.3828125, 0.5, 1.0}},
-        right = {[1] = {0.2578125, 0.3828125, 0, 0.5}, [-1] = {0.2578125, 0.3828125, 0.5, 1.0}},
-        topright = {[1] = {0.515625, 0.640625, 0, 0.5}, [-1] = {0.515625, 0.640625, 0.5, 1.0}},
-        topleft = {[1] = {0.640625, 0.515625, 0, 0.5}, [-1] = {0.640625, 0.515625, 0.5, 1.0}},
-        bottomright = {[1] = {0.38671875, 0.51171875, 0, 0.5}, [-1] = {0.38671875, 0.51171875, 0.5, 1.0}},
-        bottomleft = {[1] = {0.51171875, 0.38671875, 0, 0.5}, [-1] = {0.51171875, 0.38671875, 0.5, 1.0}},
-        tdown = {[1] = {0.64453125, 0.76953125, 0, 0.5}, [-1] = {0.64453125, 0.76953125, 0.5, 1.0}},
-        tup = {[1] = {0.7734375, 0.8984375, 0, 0.5}, [-1] = {0.7734375, 0.8984375, 0.5, 1.0}}
-    }
 
     local TALENT_ARROW_TEXTURECOORDS = {
         top = {[1] = {0, 0.5, 0, 0.5}, [-1] = {0, 0.5, 0.5, 1.0}},
@@ -159,86 +152,72 @@ DFUI:NewMod("Talents", 1, function()
         return unpack(prereqs)
     end
 
-    -- 左键加点（规划模式）
-    local function PlanTalent(tab, id)
-        local plan = GetCurrentPlan()
-        if not plan then return end
+    -- 规划的悬停提示、点击和滚轮共用同一套限制，检查过程不写方案。
+    local function AddLimit(plan, tab, id)
         local _, _, tier, _, _, maxRank = GetTalentInfo(tab, id)
-        local plannedRank = plan[tab][id] or 0
-        -- 总点数上限
-        if plan.points >= MAX_TALENT_POINTS then return end
-        -- 已满级
-        if plannedRank >= maxRank then return end
-        -- 层级解锁：该树已分配点数 >= (tier-1)*5
-        if plan[tab].points < (tier - 1) * 5 then return end
-        -- 前置条件检查
-        local prereqs = { GetTalentPrereqs(tab, id) }
+        if (plan[tab][id] or 0) >= maxRank then return "已满级" end
+        if plan.points >= MAX_TALENT_POINTS then
+            return "规划点数已用尽", "右键移除其他天赋的 1 点后再加。"
+        end
+        local need, spent = (tier - 1) * 5, plan[tab].points
+        if spent < need then
+            local name = GetTalentTabInfo(tab) or "本系"
+            return name .. "还差 " .. (need - spent) .. " 点", "本系已投入 " .. spent .. "/" .. need .. " 点。"
+        end
+        local prereqs = {GetTalentPrereqs(tab, id)}
         for i = 1, table.getn(prereqs), 3 do
-            local pTier, pCol = prereqs[i], prereqs[i + 1]
-            if pTier and pCol then
-                local node = branchArrays[tab][pTier][pCol]
-                if node and node.id then
-                    local pRank = plan[tab][node.id] or 0
-                    local _, _, _, _, _, pMaxRank = GetTalentInfo(tab, node.id)
-                    if pRank < pMaxRank then return end -- 前置未满
+            local row = branchArrays[tab][prereqs[i]]
+            local node = row and row[prereqs[i+1]]
+            if node and node.id then
+                local rank = plan[tab][node.id] or 0
+                local name, _, _, _, _, maximum = GetTalentInfo(tab, node.id)
+                if rank < maximum then
+                    return "前置天赋未满", "先将" .. name .. "从 " .. rank .. "/" .. maximum ..
+                        " 加到 " .. maximum .. "/" .. maximum .. "。", node.id
                 end
             end
         end
-        -- 执行加点
-        plan[tab][id] = plannedRank + 1
-        plan[tab].points = plan[tab].points + 1
-        plan.points = plan.points + 1
-        Update()
     end
 
-    -- 右键减点（规划模式）
-    local function UnplanTalent(tab, id)
+    local function RemoveLimit(plan, tab, id)
+        local rank = plan[tab][id] or 0
+        if rank <= 0 then return "尚未投入点数" end
+        local _, _, _, _, _, maximum = GetTalentInfo(tab, id)
+        local newPoints = plan[tab].points - 1
+        local tierReason
+        for other = 1, GetNumTalents(tab) do
+            local used = plan[tab][other] or 0
+            if other ~= id and used > 0 then
+                local name, _, tier = GetTalentInfo(tab, other)
+                if tier and (tier-1)*5 > newPoints then
+                    tierReason = name .. "需要本系至少投入 " .. (tier-1)*5 .. " 点。"
+                end
+                if rank == maximum then
+                    local prereqs = {GetTalentPrereqs(tab, other)}
+                    for i = 1, table.getn(prereqs), 3 do
+                        local row = branchArrays[tab][prereqs[i]]
+                        local node = row and row[prereqs[i+1]]
+                        if node and node.id == id then
+                            return "暂时不能减点", "请先移除" .. name .. "的 " .. used .. " 点。", other
+                        end
+                    end
+                end
+            end
+        end
+        if tierReason then return "暂时不能减点", tierReason end
+    end
+
+    local function ChangePlan(tab, id, delta)
         local plan = GetCurrentPlan()
         if not plan then return end
-        local plannedRank = plan[tab][id] or 0
-        if plannedRank <= 0 then return end
-        local _, _, tier, _, _, maxRank = GetTalentInfo(tab, id)
-        -- 检查：移除此点后，高层天赋是否仍然满足层级解锁
-        local newTabPoints = plan[tab].points - 1
-        for t = 1, 8 do
-            for c = 1, 4 do
-                local node = branchArrays[tab][t][c]
-                if node and node.id and node.id ~= id then
-                    local pRank = plan[tab][node.id] or 0
-                    if pRank > 0 then
-                        local _, _, nodeTier = GetTalentInfo(tab, node.id)
-                        if (nodeTier - 1) * 5 > newTabPoints then
-                            return -- 移除会破坏高层解锁
-                        end
-                    end
-                end
-            end
-        end
-        -- 检查：当前满级时减点是否有其他天赋依赖
-        if plannedRank == maxRank then
-            local numTalents = GetNumTalents(tab)
-            for otherIdx = 1, numTalents do
-                local otherRank = plan[tab][otherIdx] or 0
-                if otherRank > 0 and otherIdx ~= id then
-                    local prereqs = { GetTalentPrereqs(tab, otherIdx) }
-                    for i = 1, table.getn(prereqs), 3 do
-                        local pTier, pCol = prereqs[i], prereqs[i + 1]
-                        if pTier and pCol then
-                            local node = branchArrays[tab][pTier][pCol]
-                            if node and node.id == id then
-                                return -- 有其他天赋依赖此天赋
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        -- 执行减点
-        plan[tab][id] = plannedRank - 1
-        if plan[tab][id] == 0 then plan[tab][id] = nil end
-        plan[tab].points = plan[tab].points - 1
-        plan.points = plan.points - 1
+        local check = delta > 0 and AddLimit or RemoveLimit
+        if check(plan, tab, id) then return end
+        local rank = (plan[tab][id] or 0) + delta
+        plan[tab][id] = rank > 0 and rank or nil
+        plan[tab].points = plan[tab].points + delta
+        plan.points = plan.points + delta
         Update()
+        return true
     end
 
     -- 重置规划（tab 非 nil 重置单树，nil 重置全部；需 Shift 确认）
@@ -271,11 +250,199 @@ DFUI:NewMod("Talents", 1, function()
         Update()
     end
 
+    local function Rectangle(parent, layer, width, height, r, g, b, a)
+        local tex = parent:CreateTexture(nil, layer)
+        tex:SetTexture(r, g, b, a)
+        tex:SetWidth(width)
+        tex:SetHeight(height)
+        return tex
+    end
+
+    -- 暗底、铜边与文字分层。1.12 客户端会忽略同层子序号。
+    local function Counter(parent, width, height, role)
+        local box = CreateFrame("Frame", nil, parent)
+        box:SetWidth(width)
+        box:SetHeight(height)
+        local rim = box:CreateTexture(nil, "BACKGROUND")
+        rim:SetTexture(0.58, 0.43, 0.21, 1)
+        rim:SetAllPoints(box)
+        local fill = box:CreateTexture(nil, "BORDER")
+        fill:SetTexture(0.045, 0.034, 0.025, 1)
+        fill:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -1)
+        fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -1, 1)
+        box.text = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        SetTalentFont(box.text, role)
+        box.text:SetPoint("CENTER", box, "CENTER", 0, 0)
+        return box
+    end
+
+    local function Gradient(parent, layer, w, h, axis, r, g, b, from, to)
+        local t = parent:CreateTexture(nil, layer)
+        t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        t:SetWidth(w)
+        t:SetHeight(h)
+        t:SetGradientAlpha(axis, r, g, b, from, r, g, b, to)
+        return t
+    end
+
+    -- 独立于通用纸娃娃皮肤。256×256 图集来自巨龙时代 UIFrameTabs、
+    -- TalentFrameAtlas、CommonCoinBox、CommonIcons 和 DragonflightCampaign 分隔饰件。
+    local TRIM = TEX .. "talents\\talent_trim.blp"
+    local TRIM_RECT = {
+        tabOn = {4, 4, 168, 42}, tabOff = {4, 50, 168, 36},
+        tick = {178, 44, 32, 32}, box = {178, 4, 48, 34},
+        cornerTop = {4, 102, 63, 55}, cornerBottom = {71, 102, 65, 55},
+        top = {4, 201, 64, 13}, rail = {72, 201, 64, 5}, side = {233, 4, 5, 64},
+        stone = {4, 220, 160, 31}, crest = {140, 86, 110, 111},
+    }
+    local function Trim(parent, layer, key, w, h, mirror)
+        local rect = TRIM_RECT[key]
+        local l, r = rect[1]/256, (rect[1]+rect[3])/256
+        if mirror then l, r = r, l end
+        local tex = parent:CreateTexture(nil, layer)
+        tex:SetTexture(TRIM)
+        tex:SetTexCoord(l, r, rect[2]/256, (rect[2]+rect[4])/256)
+        tex:SetWidth(w)
+        tex:SetHeight(h)
+        return tex
+    end
+
+    -- 细边只包围插画和点数栏，角饰保持独立尺寸，避免沿整个面板拉伸。
+    local function CreateInsetTrim()
+        local inset = CreateFrame("Frame", nil, frame)
+        local width = TREE_W * 3
+        inset:SetWidth(width)
+        inset:SetHeight(TREE_H)
+        inset:SetPoint("TOP", frame, "TOP", 0, -TREE_TOP)
+        inset:SetFrameLevel(frame:GetFrameLevel() + 5)
+        local top = Trim(inset, "BORDER", "top", width, 6)
+        top:SetPoint("TOP", inset, "TOP", 0, 0)
+        top:SetVertexColor(0.46, 0.46, 0.52)
+        local bottom = Trim(inset, "BORDER", "rail", width, 2)
+        bottom:SetPoint("BOTTOM", inset, "BOTTOM", 0, 0)
+        bottom:SetVertexColor(0.47, 0.47, 0.54)
+        for _, side in ipairs({"LEFT", "RIGHT"}) do
+            local flip = side == "RIGHT"
+            local edge = Trim(inset, "BORDER", "side", 2, TREE_H - 4, flip)
+            edge:SetPoint(side, inset, side, 0, 0)
+            edge:SetVertexColor(0.44, 0.44, 0.51)
+            local tl = Trim(inset, "OVERLAY", "cornerTop", 21, 15, flip)
+            tl:SetPoint("TOP"..side, inset, "TOP"..side, 0, 0)
+            tl:SetVertexColor(0.74, 0.72, 0.76)
+            local bl = Trim(inset, "OVERLAY", "cornerBottom", 21, 15, flip)
+            bl:SetPoint("BOTTOM"..side, inset, "BOTTOM"..side, 0, 0)
+            bl:SetVertexColor(0.74, 0.72, 0.76)
+        end
+    end
+
+    -- 点数栏浮在三张原画上方，横线贯穿三栏，竖线从其下方开始。
+    local function CreatePointsBar()
+        local bar = CreateFrame("Frame", nil, frame)
+        bar:SetFrameLevel(frame:GetFrameLevel() + 4)
+        bar:SetWidth(TREE_W * 3)
+        bar:SetHeight(POINTS_H)
+        bar:SetPoint("TOP", frame, "TOP", 0, -TREE_TOP)
+        for i = 0, 5 do
+            local stone = Trim(bar, "BACKGROUND", "stone", TREE_W/2, POINTS_H, math.mod(i, 2) == 1)
+            stone:SetPoint("TOPLEFT", bar, "TOPLEFT", i * TREE_W/2, 0)
+            stone:SetAlpha(0.36)
+        end
+        local shade = Gradient(bar, "BORDER", TREE_W * 3, POINTS_H, "VERTICAL", 0.055, 0.034, 0.015, 0.12, 0.64)
+        shade:SetAllPoints(bar)
+        local glow = Gradient(bar, "ARTWORK", TREE_W * 3, POINTS_H, "VERTICAL", 0.50, 0.31, 0.06, 0.23, 0)
+        glow:SetAllPoints(bar)
+        local shadow = Rectangle(bar, "ARTWORK", TREE_W * 3 - 26, 4, 0, 0, 0, 0.65)
+        shadow:SetPoint("CENTER", bar, "BOTTOM", 0, 0)
+        for _, side in ipairs({"LEFT", "RIGHT"}) do
+            local rule = Trim(bar, "ARTWORK", "rail", TREE_W * 1.5 - 17, 2, side=="RIGHT")
+            rule:SetPoint(side, shadow, side, 0, 0)
+            rule:SetVertexColor(0.76, 0.76, 0.82)
+            local tip = Trim(bar, "OVERLAY", "crest", 23, 23)
+            tip:SetPoint("CENTER", shadow, side, 0, 1.5)
+            tip:SetVertexColor(0.78, 0.59, 0.34)
+        end
+        local crest = Trim(bar, "OVERLAY", "crest", 44, 44)
+        crest:SetPoint("CENTER", shadow, "CENTER", 0, 3)
+        crest:SetVertexColor(0.86, 0.66, 0.39)
+        local total = CreateFrame("Frame", nil, bar)
+        local boxW, boxH = 37, 26
+        total:SetWidth(boxW)
+        total:SetHeight(boxH)
+        total:SetPoint("RIGHT", bar, "RIGHT", -14, 0)
+        local box = Trim(total, "BACKGROUND", "box", boxW, boxH)
+        box:SetAllPoints(total)
+        box:SetVertexColor(0.83, 0.84, 0.88)
+        local bevel = Trim(total, "BORDER", "box", boxW - 4, boxH - 4)
+        bevel:SetPoint("CENTER", total, "CENTER", 0, 0)
+        bevel:SetVertexColor(0.52, 0.55, 0.56)
+        bevel:SetAlpha(0.66)
+        local backing = Trim(total, "ARTWORK", "stone", boxW - 9, boxH - 10)
+        backing:SetPoint("CENTER", total, "CENTER", 0, 0)
+        backing:SetVertexColor(0.31, 0.29, 0.28)
+        total.text = total:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        SetTalentFont(total.text, "total")
+        total.text:SetPoint("CENTER", total, "CENTER", 0, 0)
+        frame.pointsLeft = total.text
+        frame.pointsLabel = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        SetTalentFont(frame.pointsLabel, "secondary")
+        frame.pointsLabel:SetPoint("RIGHT", total, "LEFT", -7, 0)
+        frame.pointsLabel:SetTextColor(0.91, 0.89, 0.82)
+        frame.planSummary = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        SetTalentFont(frame.planSummary, "secondary")
+        frame.planSummary:SetPoint("RIGHT", frame.pointsLabel, "LEFT", -14, 0)
+        frame.planSummary:SetTextColor(0.80, 0.73, 0.59)
+        frame.planSummary:Hide()
+        frame.planHint = bar:CreateFontString(nil, "OVERLAY")
+        SetTalentFont(frame.planHint, "label")
+        frame.planHint:SetPoint("LEFT", bar, "LEFT", 14, 0)
+        frame.planHint:SetTextColor(.93, .83, .63)
+        frame.planHint:SetText("左键加点 · 右键减点 · 滚轮调整")
+        frame.planHint:Hide()
+    end
+
+    -- 原图左右端盖保持像素宽度，仅平铺中央列。选中与未选中图都对齐下沿。
+    local function CreateModeTab(text)
+        local tab = CreateFrame("Button", nil, frame)
+        tab:SetWidth(108)
+        tab:SetHeight(TAB_H)
+        tab.active = Trim(tab, "BACKGROUND", "tabOn", 112, 28)
+        tab.idle = Trim(tab, "BACKGROUND", "tabOff", 112, 26)
+        tab.active:SetPoint("BOTTOM", tab, "BOTTOM", 2, 0)
+        tab.idle:SetPoint("BOTTOM", tab, "BOTTOM", 2, 0)
+        local highlight = Trim(tab, "HIGHLIGHT", "tabOff", 112, 26)
+        highlight:SetPoint("BOTTOM", tab, "BOTTOM", 2, 0)
+        highlight:SetBlendMode("ADD")
+        tab.highlight = highlight
+        tab._label = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        SetTalentFont(tab._label, "label")
+        tab._label:SetText(text)
+        tab.check = Trim(tab, "OVERLAY", "tick", 14, 14)
+        tab.check:SetPoint("LEFT", tab._label, "RIGHT", 2, 0)
+        return tab
+    end
+
+    local function SetModeTab(tab, active)
+        tab.highlight:SetAlpha(active and 0 or .35)
+        tab._label:ClearAllPoints()
+        tab._label:SetPoint("CENTER", tab, "CENTER", active and -8 or 0, -1)
+        if active then
+            tab.active:Show()
+            tab.idle:Hide()
+            tab.check:Show()
+            tab._label:SetTextColor(1, 1, 1)
+        else
+            tab.active:Hide()
+            tab.idle:Show()
+            tab.check:Hide()
+            tab._label:SetTextColor(1, .82, 0)
+        end
+    end
+
     local function CreateMainFrame()
         frame = CreateFrame('Frame', 'BLF_TalentFrame', UIParent)
         frame:SetWidth(FRAME_W)
         frame:SetHeight(FRAME_H)
-        frame:SetFrameStrata('HIGH')
+        DFUI.SetWindowLayer(frame)
         frame:EnableMouse(true)
         frame:SetPoint('CENTER', UIParent, 'CENTER', 0, 0)
         frame:EnableMouse(true)
@@ -285,92 +452,36 @@ DFUI:NewMod("Talents", 1, function()
         frame:SetScript("OnMouseUp", function() this:StopMovingOrSizing() end)
 
         -- DF 金属边框（外层，恢复原样：同时作为唯一背景）
-        local metalBg = DFUI.CreatePaperDollFrame("DFUI_TalentBg", frame, FRAME_W, FRAME_H, 2)
+        local metalBg = DFUI.CreatePaperDollFrame("DFUI_TalentBg", frame, FRAME_W, FRAME_H, 2, -1)
         metalBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
         metalBg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-        metalBg:SetFrameLevel(frame:GetFrameLevel() - 1)
-        -- 亮岩石（同制造面板，不染暗）
-        metalBg.Bg:SetVertexColor(1, 1, 1)
-
-        -- DF 通用九宫格内层装饰边框（uiframedragonflight，缩小，嵌在金属框内、围住内容区）
-        -- 8 块独立小整图，零大-atlas 切片；改大小调 NS_SCALE，改范围调 inner 锚点偏移
-        local ns = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\talents\\"
-        local NS_SCALE = 0.40                              -- 九宫格整体缩放（原角166/边30）
-        local C, E = 166 * NS_SCALE, 30 * NS_SCALE         -- 缩放后角尺寸 / 边厚
-        local CUV, HUV = 0.648438, 0.9375                  -- 角内容UV(166/256) / 边短轴UV(30/32)
-        local TR, TG, TB = 0.45, 0.42, 0.40                -- 对齐外层金属边框色(金属均色norm 0.171/0.160/0.150微暖;九宫格原0.392→染后≈金属);要更亮/暗整体等比缩放
-        local inner = CreateFrame("Frame", "DFUI_TalentInnerFrame", frame)
-        inner:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -21)
-        inner:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 3)
-        inner:SetFrameLevel(frame:GetFrameLevel())         -- 金属框之上、内容(treeFrame)之下
-
-        local function nsTex(file, ur, vb)
-            local t = inner:CreateTexture(nil, "ARTWORK")
-            t:SetTexture(ns .. file)
-            t:SetTexCoord(0, ur, 0, vb)
-            t:SetVertexColor(TR, TG, TB)
-            return t
-        end
-
-        -- 四角（各自图案已含朝向，统一取画布左上内容区）
-        local tl = nsTex("frame_corner_tl", CUV, CUV); tl:SetWidth(C); tl:SetHeight(C)
-        tl:SetPoint("TOPLEFT", inner, "TOPLEFT", 0, 0)
-        local tr = nsTex("frame_corner_tr", CUV, CUV); tr:SetWidth(C); tr:SetHeight(C)
-        tr:SetPoint("TOPRIGHT", inner, "TOPRIGHT", 0, 0)
-        local bl = nsTex("frame_corner_bl", CUV, CUV); bl:SetWidth(C); bl:SetHeight(C)
-        bl:SetPoint("BOTTOMLEFT", inner, "BOTTOMLEFT", 0, 0)
-        local br = nsTex("frame_corner_br", CUV, CUV); br:SetWidth(C); br:SetHeight(C)
-        br:SetPoint("BOTTOMRIGHT", inner, "BOTTOMRIGHT", 0, 0)
-
-        -- 上下边（角间横向拉伸，高 E）
-        local top = nsTex("frame_edge_top", 1, HUV); top:SetHeight(E)
-        top:SetPoint("TOPLEFT", tl, "TOPRIGHT", 0, 0); top:SetPoint("TOPRIGHT", tr, "TOPLEFT", 0, 0)
-        local bot = nsTex("frame_edge_bot", 1, HUV); bot:SetHeight(E)
-        bot:SetPoint("BOTTOMLEFT", bl, "BOTTOMRIGHT", 0, 0); bot:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT", 0, 0)
-
-        -- 左右边（角间纵向拉伸，宽 E）
-        local lft = nsTex("frame_edge_left", HUV, 1); lft:SetWidth(E)
-        lft:SetPoint("TOPLEFT", tl, "BOTTOMLEFT", 0, 0); lft:SetPoint("BOTTOMLEFT", bl, "TOPLEFT", 0, 0)
-        local rgt = nsTex("frame_edge_right", HUV, 1); rgt:SetWidth(E)
-        rgt:SetPoint("TOPRIGHT", tr, "BOTTOMRIGHT", 0, 0); rgt:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT", 0, 0)
+        -- 仅保留纸娃娃外框。调暗底板露出的页签区和底栏，不染色金属边缘。
+        metalBg.Bg:SetVertexColor(0.73, 0.65, 0.58)
 
         local closeButton = DFUI.CreateRedButton(frame, "close", function()
             pcall(PlaySound, "TalentScreenClose")
             frame:Hide()
             UpdateMicroButtons()
-        end)
-        closeButton:SetPoint('TOPRIGHT', metalBg, 'TOPRIGHT', 0, -1)
-        closeButton:SetWidth(20)
-        closeButton:SetHeight(20)
+        end, metalBg)
         closeButton:SetFrameLevel(frame:GetFrameLevel() + 3)
 
-        local headerText = frame:CreateFontString(nil, 'OVERLAY', 'GameFontNormalLarge')
+        local headerText = frame:CreateFontString(nil, 'OVERLAY')
+        DFUI.StylePanelTitle(metalBg, headerText, nil, {leftInset=24})
         headerText:SetText('天赋')
-        headerText:SetPoint('TOP', metalBg, 'TOP', 0, -3)
-        SetTalentFont(headerText, 'title')
 
-        local pointsLeft = frame:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
-        pointsLeft:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -40, 17)
-        SetTalentFont(pointsLeft, 'label')
-        frame.pointsLeft = pointsLeft
-
-        -- 已学/规划模式切换 radio
-        local learnedCB = DFUI.tools.CreateIndiCheckbox(frame, nil, '已学')
-        learnedCB:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', 150, 17)
-        learnedCB:SetChecked(true)
-        SetTalentFont(learnedCB.label, 'label')
-
-        local plannedCB = DFUI.tools.CreateIndiCheckbox(frame, nil, '规划')
-        plannedCB:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', 260, 17)
-        plannedCB:SetChecked(false)
-        SetTalentFont(plannedCB.label, 'label')
-        plannedCB.label:SetTextColor(0, 1, 1)
+        -- 只替换显示控件，两个页签仍是原来的实学和模拟，不切换游戏专精。
+        local learnedTab = CreateModeTab("已学")
+        local plannedTab = CreateModeTab("规划")
+        learnedTab:SetPoint("TOPLEFT", frame, "TOPLEFT", 55, -TREE_TOP + TAB_H)
+        plannedTab:SetPoint("LEFT", learnedTab, "RIGHT", 3, 0)
+        CreatePointsBar()
+        CreateInsetTrim()
 
         -- 方案导航（默认隐藏，规划模式才显示）
         local prevPlanBtn = CreateFrame('Button', nil, frame)
         prevPlanBtn:SetWidth(16)
         prevPlanBtn:SetHeight(16)
-        prevPlanBtn:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', 370, 17)
+        prevPlanBtn:SetPoint('LEFT', frame, 'BOTTOMLEFT', 30, FOOTER_Y)
         prevPlanBtn:SetNormalTexture('Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up')
         prevPlanBtn:SetPushedTexture('Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Down')
         prevPlanBtn:SetHighlightTexture('Interface\\Buttons\\UI-Common-MouseHilight')
@@ -398,21 +509,17 @@ DFUI:NewMod("Talents", 1, function()
         end)
         nextPlanBtn:Hide()
 
-        local resetBtn = CreateFrame('Button', nil, frame, 'UIPanelButtonTemplate')
-        resetBtn:SetWidth(60)
-        resetBtn:SetHeight(22)
-        resetBtn:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -220, 17)
-        resetBtn:SetText('重置')
-        SetTalentFont(resetBtn:GetFontString(), 'label')
-        resetBtn:SetScript('OnClick', function()
+        local resetBtn = DFUI.CreateActionButton(frame, 132, '重置规划', function()
             ResetPlan(nil)
-        end)
+        end, 22)
+        resetBtn:SetPoint('CENTER', frame, 'BOTTOM', 0, FOOTER_Y)
+        SetTalentFont(resetBtn.label, 'label')
         resetBtn:SetScript('OnEnter', function()
-            GameTooltip:SetOwner(this, 'ANCHOR_TOP')
-            GameTooltip:SetText('Shift+点击 重置全部规划点')
-            GameTooltip:Show()
+            DFUI.tools.ShowPanelTip(this, 'ANCHOR_TOP', '重置规划', '清空当前方案的全部规划点。',
+                '按住 Shift 点击即可重置。', '已学天赋和其他方案不受影响。')
         end)
-        resetBtn:SetScript('OnLeave', function() GameTooltip:Hide() end)
+        resetBtn:SetScript('OnLeave', DFUI.tools.LeavePanelTip)
+        resetBtn:SetScript('OnHide', DFUI.tools.LeavePanelTip)
         resetBtn:Hide()
 
         frame.prevPlanBtn = prevPlanBtn
@@ -420,34 +527,26 @@ DFUI:NewMod("Talents", 1, function()
         frame.nextPlanBtn = nextPlanBtn
         frame.resetBtn = resetBtn
 
-        -- 模式切换逻辑
-        local function SetPlanUIVisible(visible)
-            local fn = visible and 'Show' or 'Hide'
+        local function SelectMode(mode)
+            learnMode = mode
+            local planned = mode == "planned"
+            SetModeTab(learnedTab, not planned)
+            SetModeTab(plannedTab, planned)
+            local fn = planned and "Show" or "Hide"
             prevPlanBtn[fn](prevPlanBtn)
             planLabel[fn](planLabel)
             nextPlanBtn[fn](nextPlanBtn)
             resetBtn[fn](resetBtn)
+            Update()
         end
+        learnedTab:SetScript("OnClick", function() SelectMode("learned") end)
+        plannedTab:SetScript("OnClick", function() SelectMode("planned") end)
+        SetModeTab(learnedTab, true)
+        SetModeTab(plannedTab, false)
 
-        learnedCB:SetScript('OnClick', function()
-            learnMode = 'learned'
-            learnedCB:SetChecked(true)
-            plannedCB:SetChecked(false)
-            SetPlanUIVisible(false)
-            Update()
-        end)
-
-        plannedCB:SetScript('OnClick', function()
-            learnMode = 'planned'
-            plannedCB:SetChecked(true)
-            learnedCB:SetChecked(false)
-            SetPlanUIVisible(true)
-            Update()
-        end)
-
-        local scaleCheckbox = DFUI.tools.CreateIndiCheckbox(frame, nil, 'Small')
-        scaleCheckbox:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', 50, 17)
-
+        local scaleCheckbox = CreatePanelCheckbox(frame, '缩小面板', TALENT_FONT_SIZE.label)
+        scaleCheckbox:SetPoint('CENTER', frame, 'BOTTOMRIGHT', -79, FOOTER_Y)
+        DFUI.tools.CheckboxArea(scaleCheckbox,0,57,2)
         if not DFUI_CUR_PROFILE['TalentFrameSmall'] then DFUI_CUR_PROFILE['TalentFrameSmall'] = nil end
         scaleCheckbox:SetChecked(DFUI_CUR_PROFILE['TalentFrameSmall'])
         if DFUI_CUR_PROFILE['TalentFrameSmall'] then
@@ -468,107 +567,92 @@ DFUI:NewMod("Talents", 1, function()
         table.insert(UISpecialFrames, 'BLF_TalentFrame')
     end
 
+    local function Shade(parent, corner, w, h, axis, from, to)
+        local t = Gradient(parent, "ARTWORK", w, h, axis, 0.035, 0.022, 0.014, from, to)
+        t:SetPoint(corner, parent, corner, 0, 0)
+    end
+
+    local function CreateTreeHeader(tree, iconPath)
+        local holder = CreateFrame("Frame", nil, tree)
+        holder:SetAllPoints(tree)
+        holder:SetFrameLevel(tree:GetFrameLevel() + 2)
+        local icon = holder:CreateTexture(nil, "ARTWORK")
+        icon:SetWidth(28)
+        icon:SetHeight(28)
+        local name = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        SetTalentFont(name, "tree")
+        name:SetTextColor(1, 0.97, 0.92)
+        icon:SetPoint("CENTER", holder, "TOP", -48, -POINTS_H - 36)
+        name:SetPoint("LEFT", icon, "RIGHT", 11, 0)
+        local learned = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        SetTalentFont(learned, "secondary")
+        learned:SetPoint("LEFT", name, "RIGHT", 9, 0)
+        learned:SetTextColor(0.80, 0.73, 0.59)
+        learned:Hide()
+        if SetPortraitToTexture then
+            SetPortraitToTexture(icon, iconPath)
+            local ring = DFUI.AddPortraitRing(icon, holder, 36)
+            ring:SetVertexColor(0.79, 0.73, 0.62)
+        else
+            icon:SetTexture(iconPath)
+            local outline = holder:CreateTexture(nil, "OVERLAY")
+            outline:SetTexture(TEX .. "actionbars\\border.blp")
+            outline:SetAllPoints(icon)
+        end
+        local spent = Counter(holder, 18, 14, "rank")
+        spent:SetPoint("CENTER", icon, "BOTTOMRIGHT", -1, 2)
+        -- 标题下的亮线向两侧淡出，保留插画透出的颜色。
+        local half = TREE_W / 2 - 12
+        for side = -1, 1, 2 do
+            local from, to = 0, 1
+            if side == 1 then from, to = 1, 0 end
+            local light = Gradient(holder, "BACKGROUND", half, 5, "HORIZONTAL", 0.93, 0.62, 0.27, from * 0.15, to * 0.15)
+            light:SetPoint("CENTER", holder, "TOP", side * half / 2, -POINTS_H - 69)
+            local line = Gradient(holder, "BORDER", half, 2, "HORIZONTAL", 1, 0.79, 0.52, from * 0.72, to * 0.72)
+            line:SetPoint("CENTER", light, "CENTER", 0, 0)
+        end
+        return name, spent.text, learned
+    end
+
     local function CreateTreeFrames()
         for i = 1, 3 do
-            local treeFrame = CreateFrame('Frame', nil, frame)
+            local treeFrame = CreateFrame("Frame", nil, frame)
             treeFrame:SetWidth(TREE_W)
-            treeFrame:SetHeight(TREE_FRAME_H)
-            treeFrame:SetPoint('TOPLEFT', frame, 'TOPLEFT', MARGIN_X + (i - 1) * TREE_PITCH, TREE_TOP)
-            -- debugframe(treeFrame)
-            local header = treeFrame:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
-            header:SetPoint('TOP', treeFrame, 'TOP', 0, 6)
-            SetTalentFont(header, 'label')
+            treeFrame:SetHeight(TREE_H)
+            treeFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", MARGIN_X + (i-1) * TREE_W, -TREE_TOP)
 
-            -- 标题铭牌底框（DF cypher 框体，金棕，搭岩石；独立小整图整张贴）
-            local headerBg = treeFrame:CreateTexture(nil, 'ARTWORK')
-            headerBg:SetTexture('Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\talents\\title_frame')
-            headerBg:SetTexCoord(0, 0.79296875, 0, 0.84375)  -- 内容 203/256 × 54/64
-            headerBg:SetHeight(32)
-            -- 宽度与锚定在 inset 建好后设置(对齐 inset 外边框)
-
-            local branchFrame = CreateFrame('Frame', nil, treeFrame)
-            branchFrame:SetAllPoints()
-
-            local arrowFrame = CreateFrame('Frame', nil, treeFrame)
-            arrowFrame:SetAllPoints()
-
-            -- DF 凹槽容器：大理石底 + 凹槽描线 + 圆角 + 上下内阴影；插画/连线全部锚进 inset，层层包含不溢出框体
-            local inset = DFUI.CreateRetailInset(treeFrame, {
-                name    = 'DFUI_TalentInset' .. i,
-                anchors = {0, -28, 0, 0},          -- 顶留 28 给 header/pointsText；左右下贴满 treeFrame
-                bg      = "interface\\UI-Background-Rock.blp",  -- 凹陷内底：同外框材质的岩石（用 .blp，512×512 的 .tga 在 1.12 不加载→露纯黑）
-            })
-            inset:Show()
-            inset.bg:SetVertexColor(0.35, 0.32, 0.28)           -- 暗岩石凹陷底；插画走默认 BLEND 在 BORDER 层铺满盖住它，此底只在插画未加载时露出
-            -- 连线/箭头提到 inset 之上，免被岩石底/插画盖住
-            branchFrame:SetFrameLevel(inset:GetFrameLevel() + 2)
-            arrowFrame:SetFrameLevel(inset:GetFrameLevel() + 3)
-
-            -- 每棵树消费点数文字：建在 inset 上(OVERLAY)，渲染于插画(BORDER)之上，免被铺满的插画遮住
-            local pointsText = inset:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
-            pointsText:SetTextColor(1, 1, 1)
-            pointsText:SetPoint('BOTTOM', inset, 'BOTTOM', 0, 5)   -- 紧贴凹槽下边内侧
-            SetTalentFont(pointsText, 'label')
-
-            -- 铭牌宽取一半、水平居中, 底顶着凹槽(inset)上端
-            headerBg:ClearAllPoints()
-            headerBg:SetWidth(150)
-            headerBg:SetPoint('BOTTOM', inset, 'TOP', 0, 0)
-            header:ClearAllPoints()
-            header:SetPoint('CENTER', headerBg, 'CENTER', 0, 0)
-
-            treeFrames[i] = {
-                frame = treeFrame,
-                inset = inset,
-                header = header,
-                pointsText = pointsText,
-                branchFrame = branchFrame,
-                arrowFrame = arrowFrame
-            }
-
-            -- 凹槽背景插画：每职业天赋一张整图(retail 4块合成,内容320×384→POT512²,无黑底)
-            -- ⭐ 层级铁律(2026-07-26 定案，"插画时有时无/大块发黑"的根因)：
-            --    1.12 的 SetDrawLayer 第二参(subLevel) **被静默忽略且不报错**。
-            --    原来写 SetDrawLayer('BACKGROUND', 2) 指望排在 inset.bg 之上 → 实际两者同落
-            --    BACKGROUND 层，同层绘制顺序不稳 → 铺满的暗岩石 inset.bg 随机盖住插画，
-            --    看到的"黑"就是被盖时露出的暗岩石。同形踩坑见 character.lua:182(岩石/羊皮纸)。
-            --    修法：**用不同 draw layer 物理分离**，绝不赌 subLevel。
-            --    层序 inset.bg(BACKGROUND) < 插画(BORDER) < inset.edges(ARTWORK) < corners(OVERLAY)。
-            -- 素材：DF 10.1 职业专精背景 talents-background-<class>-<spec>
-            --   (interface\talentframe\talentsclassbackground<class>1/2.blp，每张 2048² 内含 1~2 块 1612×774)
-            --   原图极宽(比例 2.08)、人物固定在最右端 → 只取右侧人物区。
-            --   ⭐ 2026-08-02 改：取景窗口从 368×620(=0.593，只配本页) 放宽到 **568×620(=0.917)**，
-            --      因为观察面板(panels\inspect.lua)的天赋凹陷是 331×361(=0.917)，共用这套素材时
-            --      整张铺满会横向拉胖 55%。现在按更宽的 0.917 取景、由 DFUI.FitIllustCrop 按各自框的
-            --      真实比例裁采样窗口：观察面板全采不裁；本页横向裁回 u∈[0.3525,1]，
-            --      反算回源图正好是 x=1244，与旧取景 x=1245 几乎重合 → 本页视觉不变，裁掉的只是左侧背景。
-            --      替换而非新增，27 张文件数与单张字节数都不变。
-            --   窗口 x=1044 起 568×620（不取满 774 高：源图下 30% 是 retail 刻意压暗给天赋节点让路的死黑区，
-            --   实测峰值亮度仅 18~31，提亮只会变灰雾没有细节 → 直接不取，人物同时被拉近、更清晰）。
-            --   双线性缩到 POT 512×512 存 BLP2 **DXT5**(0.593 内容压进 1.0 画布，SetAllPoints 到 inset 时拉回，不变形)。
-            --   ⭐ 铁律：**单张贴图 mip0 数据量 > 256KB 必崩客户端**（ERROR #132 ACCESS VIOLATION，一进游戏就崩）。
-            --      本机稳定件全部踩线不过线：bagslots2x 512×128 ARGB=256KB、illust_* 256×256 ARGB=256KB、
-            --      UI-Background-Rock 512×512 DXT5=256KB、questlog_left_bg 256×512 DXT5=128KB。
-            --      256×512 未压缩 ARGB = 512KB → 加不加 mip 都崩（两次实测）。大图一律走 DXT5(1 byte/px)。
-            --   重裁命令与块→树映射见 core\tools.lua 的 DFUI.DFBG_SRC_W 定义处（单一事实源）。
-            --   前缀切换(inspect.lua:134 同步改)：dfbg_ = 512×512 DXT5 mip0=256KB(默认) /
-            --      dfbg256_ = 同取景 256×512 DXT5 mip0=128KB(踩线更保守的保底版) / illust_ = vanilla 老插画。
-            local _, _, _, fileName = GetTalentTabInfo(i)
-            local illustPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\talents\\dfbg_' .. (fileName or 'warriorarms')
-            local illust = inset:CreateTexture(nil, 'BORDER')
+            -- 保留 /dftexfix 使用的全局名和插画字段。背景、插画、渐变分层，三栏无缝相邻。
+            local inset = CreateFrame("Frame", "DFUI_TalentInset" .. i, treeFrame)
+            inset:SetAllPoints(treeFrame)
+            inset.bg = Rectangle(inset, "BACKGROUND", TREE_W, TREE_H, 0.09, 0.065, 0.04, 1)
+            inset.bg:SetAllPoints(inset)
+            local _, iconPath, _, fileName = GetTalentTabInfo(i)
+            local illustPath = TEX .. "talents\\dfbg_" .. (fileName or "warriorarms")
+            local illust = inset:CreateTexture(nil, "BORDER")
             illust:SetTexture(illustPath)
-            illust:SetAllPoints(inset)   -- 跟随 inset 真实尺寸(硬编码必错);SetTexCoord 仅裁采样不影响铺满
-            -- 采样窗口由工厂按 inset 真实比例算（本页 0.593 → 横向裁回、靠右保人物）。
-            -- 此刻 frame 还是 Hide、双锚 inset 的 GetTop 可能为 nil → 工厂内部 no-op，
-            -- 真正生效在下面 ToggleFrame 每次 Show 时的那次调用。
-            DFUI.FitIllustCrop(illust, inset, DFUI.DFBG_SRC_W, DFUI.DFBG_SRC_H)
-            -- alpha 必须 1.0：0.9 等于掺 10% 暗岩石底进画面，暗部发灰、对比度被拉低。
-            -- 提亮/增对比已烘进素材(gamma 0.85 拉暗部 + S 曲线 0.6 找回对比)，运行时不要再靠 alpha 调，
-            -- 也不能靠 SetVertexColor（1.12 只能压暗不能提亮）。
-            illust:SetAlpha(1.0)
-            treeFrames[i].illust = illust
-            inset.illust = illust        -- 导出：inset 有全局名 DFUI_TalentInsetN，/dftexfix 由此可达
-            inset.illustPath = illustPath
+            illust:SetAllPoints(inset)
+            illust:SetVertexColor(0.58, 0.55, 0.52)
+            inset.illust, inset.illustPath = illust, illustPath
+            Shade(inset, "TOP", TREE_W, 174, "VERTICAL", 0, 0.78)
+            Shade(inset, "BOTTOM", TREE_W, 105, "VERTICAL", 0.68, 0)
+            Shade(inset, "LEFT", 60, TREE_H, "HORIZONTAL", 0.70, 0)
+            Shade(inset, "RIGHT", 60, TREE_H, "HORIZONTAL", 0, 0.70)
+            if i > 1 then
+                local seam = Rectangle(inset, "OVERLAY", 2, TREE_H - POINTS_H, 0.01, 0.008, 0.006, 0.78)
+                seam:SetPoint("TOP", inset, "TOPLEFT", 0, -POINTS_H)
+            end
+            local header, pointsText, learned = CreateTreeHeader(treeFrame, iconPath or "Interface\\Icons\\INV_Misc_QuestionMark")
+            local branchFrame = CreateFrame("Frame", nil, treeFrame)
+            branchFrame:SetAllPoints(treeFrame)
+            branchFrame:SetFrameLevel(inset:GetFrameLevel() + 2)
+            local arrowFrame = CreateFrame("Frame", nil, treeFrame)
+            arrowFrame:SetAllPoints(treeFrame)
+            arrowFrame:SetFrameLevel(inset:GetFrameLevel() + 3)
+            treeFrames[i] = {
+                frame = treeFrame, inset = inset, illust = illust,
+                header = header, pointsText = pointsText, learned = learned,
+                branchFrame = branchFrame, arrowFrame = arrowFrame
+            }
 
             branchArrays[i] = {}
             branchTextures[i] = {}
@@ -576,192 +660,287 @@ DFUI:NewMod("Talents", 1, function()
             for tier = 1, 8 do
                 branchArrays[i][tier] = {}
                 for col = 1, 4 do
-                    branchArrays[i][tier][col] = {id=nil, up=0, left=0, right=0, down=0, leftArrow=0, rightArrow=0, topArrow=0}
+                    branchArrays[i][tier][col] = {right=0, down=0, leftArrow=0, rightArrow=0, topArrow=0}
                 end
             end
         end
     end
 
+    -- 巨龙时代图集 4556093 的 talents-node-square-*，按本地 DB2 原尺寸打包。
+    -- 256 x 256 小图内的左上角和边长，四周留白避免采样相邻图块。
+    local NODE_TEX = TEX .. "talents\\node_square.blp"
+    local NODE_ART = {
+        green = {174, 2, 80}, yellow = {174, 86, 80}, locked = {174, 170, 80},
+        gray = {2, 174, 80}, shadow = {86, 174, 78}, greenglow = {2, 2, 168},
+    }
+    local function SetNodeArt(tex, key)
+        local rect = NODE_ART[key]
+        local x, y, w = rect[1], rect[2], rect[3]
+        tex:SetTexCoord(x/256, (x+w)/256, y/256, (y+w)/256)
+    end
+
+    local function NodeLayer(button, layer, size, key)
+        local tex = button:CreateTexture(nil, layer)
+        tex:SetTexture(NODE_TEX)
+        tex:SetWidth(size)
+        tex:SetHeight(size)
+        tex:SetPoint("CENTER", button, "CENTER", 0, 0)
+        if key then SetNodeArt(tex, key) end
+        return tex
+    end
+
+    -- 可加点节点共享一个两秒循环。无可加点节点时移除面板的 OnUpdate。
+    local selectableGlows = {}
+    local pulseTime = 0
+    local function PulseSelectable()
+        pulseTime = math.mod(pulseTime + arg1, 2)
+        local t = pulseTime - 1
+        local alpha = 0.15 * (1 - t*t)
+        for glow in pairs(selectableGlows) do glow:SetAlpha(alpha) end
+    end
+
+    -- 悬停只叠亮同一张状态边框。快速折返时从当前亮度继续，不移动按钮和角标。
+    local function FadeNode()
+        local b = this
+        local v = b.hoverLevel
+        if b.hovered then
+            v = math.min(1, v + arg1 / 0.08)
+        else
+            v = math.max(0, v - arg1 / 0.12)
+        end
+        b.hoverLevel = v
+        b.hoverBorder:SetAlpha(v * b.hoverStrength)
+        if v == (b.hovered and 1 or 0) then
+            if v == 0 then b.hoverBorder:Hide() end
+            b:SetScript("OnUpdate", nil)
+        end
+    end
+
+    local function NodeNumber(button, size)
+        local text = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        text:SetFont("Fonts\\FRIZQT__.TTF", size, "THICKOUTLINE")
+        DFUI.Typography.Shadow(text)
+        return text
+    end
+
+    -- 只给相关节点和现有依赖线着色，不修改解锁状态或鼠标区域。
+    local focus = {segments={}}
+    local function TintSegment(tex, state)
+        if tex.direction then
+            local uv = TALENT_ARROW_TEXTURECOORDS[tex.direction][state]
+            tex:SetTexCoord(uv[1], uv[2], uv[3], uv[4])
+            if state == 1 then tex:SetVertexColor(1, .83, .49)
+            else tex:SetVertexColor(.32, .30, .27) end
+        elseif state == 1 then tex:SetVertexColor(.94, .71, .32)
+        else tex:SetVertexColor(.14, .13, .12) end
+    end
+
+    local function ClearFocus()
+        if focus.related then focus.related:Hide(); focus.related = nil end
+        for tex, state in pairs(focus.segments) do
+            TintSegment(tex, state)
+            focus.segments[tex] = nil
+        end
+    end
+
+    local DrawTalentLines
+    local function ShowRelation(btn, other, removing)
+        local tab = btn.tabIndex
+        local related = talentButtons[tab .. "_" .. other]
+        if not related then return end
+        focus.related = related.relationBorder
+        focus.related:Show()
+        local from, to = related, btn
+        if removing then from, to = btn, related end
+        DrawTalentLines(tab, to.tier, to.column, from.tier, from.column, true, true)
+    end
+
+    local function PlanHint(btn, plan, rank, maximum, delta)
+        local tab, id = btn.tabIndex, btn.talentIndex
+        local reason, detail, other, removing
+        -- 悬停优先解释已投入的依赖。一次操作被拒绝时，只解释该方向的限制。
+        if delta == -1 or (not delta and rank > 0) then
+            reason, detail, other = RemoveLimit(plan, tab, id)
+            removing = reason ~= nil
+        end
+        if not reason and (delta == 1 or (not delta and rank < maximum)) then
+            reason, detail, other = AddLimit(plan, tab, id)
+        end
+        if not reason then return end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(reason, 1, .59, .51, true)
+        if detail then GameTooltip:AddLine(detail, 1, 1, 1, true) end
+        if other and btn.hovered then ShowRelation(btn, other, removing) end
+    end
+
+    local function CanLearn(tab, id)
+        local _, _, tier, _, rank, maximum, _, meets = GetTalentInfo(tab, id)
+        local _, _, spent = GetTalentTabInfo(tab)
+        return meets and (tier-1)*5 <= spent and UnitCharacterPoints("player") > 0 and rank < maximum
+    end
+
     local function CreateTalentButton(tabIndex, talentIndex, tier, column)
         local treeFrame = treeFrames[tabIndex].frame
         local button = CreateFrame('Button', nil, treeFrame)
-        button:SetWidth(32)
-        button:SetHeight(32)
+        button:SetWidth(NODE_SIZE)
+        button:SetHeight(NODE_SIZE)
         button:SetFrameLevel(treeFrames[tabIndex].inset:GetFrameLevel() + 5)
+        local x, y = NodeCenter(tier, column)
+        button:SetPoint("CENTER", treeFrame, "TOPLEFT", x, y)
 
-        -- 63 网格步长与连线/箭头系统耦合，勿改（改了连线全错位）；这里的 -50 是 tree 内坐标，与 TREE_TOP 无关
-        local x = (column - 1) * 63 + 35
-        local y = -(tier - 1) * 63 - 50
-        button:SetPoint('TOPLEFT', treeFrame, 'TOPLEFT', x + 10, y)
+        NodeLayer(button, "BACKGROUND", NODE_SIZE * 78/40, "shadow")
+        button.glow = NodeLayer(button, "BACKGROUND", NODE_SIZE * 84/40, "greenglow")
+        button.glow:SetBlendMode("ADD")
+        button.glow:SetAlpha(0)
+        button.glow:Hide()
+        local icon = button:CreateTexture(nil, "BORDER")
+        icon:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
+        icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
+        icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
+        -- 客户端去色后仍可能保留白色高光。独立遮罩压暗图标，不影响边框和悬停高光。
+        button.lockShade = button:CreateTexture(nil, "ARTWORK")
+        button.lockShade:SetTexture(0, 0, 0, 1)
+        button.lockShade:SetAllPoints(icon)
+        button.border = NodeLayer(button, "OVERLAY", NODE_SIZE)
+        button.hoverBorder = NodeLayer(button, "OVERLAY", NODE_SIZE)
+        button.hoverBorder:SetBlendMode("ADD")
+        button.hoverBorder:SetAlpha(0)
+        button.hoverBorder:Hide()
+        button.hoverLevel, button.hoverStrength = 0, 1
+        button.tier, button.column = tier, column
+        button.relationBorder = NodeLayer(button, "OVERLAY", NODE_SIZE + 4, "yellow")
+        button.relationBorder:SetBlendMode("ADD")
+        button.relationBorder:Hide()
 
-        local icon = button:CreateTexture(nil, 'ARTWORK')
-        icon:SetAllPoints()
-
-        local border = button:CreateTexture(nil, 'OVERLAY')
-        border:SetTexture('Interface\\Buttons\\UI-ActionButton-Border')
-        border:SetBlendMode('ADD')
-        border:SetWidth(64)
-        border:SetHeight(64)
-        border:SetPoint('CENTER', button, 'CENTER', 0, 0)
-
-        local hoverBorder = button:CreateTexture(nil, 'OVERLAY')
-        hoverBorder:SetTexture('Interface\\Buttons\\UI-ActionButton-Border')
-        hoverBorder:SetBlendMode('ADD')
-        hoverBorder:SetWidth(64)
-        hoverBorder:SetHeight(64)
-        hoverBorder:SetPoint('CENTER', button, 'CENTER', 0, 0)
-        hoverBorder:SetVertexColor(1, 0.82, 0)
-        hoverBorder:Hide()
-
-        local rank = button:CreateFontString(nil, 'OVERLAY', 'GameFontNormalSmall')
-        rank:SetPoint('TOP', button, 'BOTTOM', 0, -2)
-        SetTalentFont(rank, 'rank')
-
-        -- 规划点数叠加显示（青色小字，已学模式下有规划点时显示）
-        local plannedRankBg = button:CreateTexture(nil, 'OVERLAY')
-        plannedRankBg:SetTexture(0, 0, 0, 0.6)
-        plannedRankBg:SetWidth(14)
-        plannedRankBg:SetHeight(12)
-        plannedRankBg:SetPoint('TOPLEFT', button, 'TOPLEFT', -4, 4)
-        plannedRankBg:Hide()
-
-        local plannedRank = button:CreateFontString(nil, 'OVERLAY', 'GameFontNormalSmall')
-        plannedRank:SetPoint('CENTER', plannedRankBg, 'CENTER', 0, 0)
-        plannedRank:SetTextColor(0, 1, 1)
-        plannedRank:Hide()
-        SetTalentFont(plannedRank, 'rank')
+        -- 数字用黑色描边贴在图标内侧，完整等级由天赋提示显示。
+        button.rankText = NodeNumber(button, TALENT_FONT_SIZE.node)
+        button.rankText:SetPoint("CENTER", button, "BOTTOMRIGHT", -7, 8)
+        -- 已学页左上显示方案目标，不是待加点数。底片与文字都不接管鼠标。
+        local goal = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        goal:SetFont(DFUI.Typography.face, TALENT_FONT_SIZE.planned, "OUTLINE")
+        goal:SetPoint("TOPLEFT", button, "TOPLEFT", -1, 1)
+        goal:SetTextColor(.60, .95, 1)
+        button.plannedRank = goal
+        button.planBacking = button:CreateTexture(nil, "ARTWORK")
+        button.planBacking:SetTexture(.02, .12, .18, .94)
+        button.planBacking:SetPoint("TOPLEFT", goal, "TOPLEFT", -2, 1)
+        button.planBacking:SetPoint("BOTTOMRIGHT", goal, "BOTTOMRIGHT", 2, -1)
+        goal:Hide()
+        button.planBacking:Hide()
 
         button.icon = icon
-        button.border = border
-        button.hoverBorder = hoverBorder
-        button.rank = rank
-        button.plannedRankBg = plannedRankBg
-        button.plannedRank = plannedRank
         button.tabIndex = tabIndex
         button.talentIndex = talentIndex
 
         button:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
 
-        -- 规划模式 tooltip 构建函数
-        local function ShowTalentTooltip(btn)
-            GameTooltip:SetOwner(btn, 'ANCHOR_RIGHT')
-            if learnMode == 'planned' and DFUI_TalentDescriptions then
-                local tName, _, _, _, rank, maxRank = GetPlannedTalentInfo(btn.tabIndex, btn.talentIndex)
-                if rank >= 1 then
-                    -- 已点：显示当前等级
-                    local spellId = GetTalentSpellForRank(btn.tabIndex, btn.talentIndex, rank)
-                    local data = spellId and DFUI_TalentDescriptions[spellId]
-                    if data then
-                        GameTooltip:SetText(data.name, 1, 1, 1)
-                        GameTooltip:AddLine(data.rank .. '    (' .. rank .. '/' .. maxRank .. ')', 1, 1, 1)
-                        GameTooltip:AddLine(' ')
-                        GameTooltip:AddLine('当前等级:', 0, 1, 0)
-                        GameTooltip:AddLine(data.desc, 1, 0.82, 0, true)
-                        -- 未满级则追加下一等级
-                        if rank < maxRank then
-                            local nextSpellId = GetTalentSpellForRank(btn.tabIndex, btn.talentIndex, rank + 1)
-                            local nextData = nextSpellId and DFUI_TalentDescriptions[nextSpellId]
-                            if nextData then
-                                GameTooltip:AddLine(' ')
-                                GameTooltip:AddLine('下一等级:', 0, 1, 0)
-                                GameTooltip:AddLine(nextData.desc, 1, 0.82, 0, true)
-                            end
-                        end
-                        GameTooltip:Show()
-                        return
-                    end
+        function button:ShowTalentTooltip(delta)
+            ClearFocus()
+            GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+            local tab, id = self.tabIndex, self.talentIndex
+            local plan = GetCurrentPlan()
+            if learnMode == 'planned' and plan then
+                local name, _, _, _, rank, maximum = GetPlannedTalentInfo(tab, id)
+                local data = DFUI_TalentDescriptions
+                local current = data and rank > 0 and data[GetTalentSpellForRank(tab, id, rank)]
+                local following = data and rank < maximum and data[GetTalentSpellForRank(tab, id, rank+1)]
+                if current or following then
+                    GameTooltip:SetText((current or following).name or name, 1, 1, 1)
                 else
-                    -- 未点：只显示下一等级（rank 1）
-                    local nextSpellId = GetTalentSpellForRank(btn.tabIndex, btn.talentIndex, 1)
-                    local nextData = nextSpellId and DFUI_TalentDescriptions[nextSpellId]
-                    if nextData then
-                        GameTooltip:SetText(nextData.name, 1, 1, 1)
-                        GameTooltip:AddLine('(0/' .. maxRank .. ')', 0.5, 0.5, 0.5)
-                        GameTooltip:AddLine(' ')
-                        GameTooltip:AddLine('下一等级:', 0, 1, 0)
-                        GameTooltip:AddLine(nextData.desc, 1, 0.82, 0, true)
-                        GameTooltip:Show()
-                        return
+                    GameTooltip:SetTalent(tab, id)
+                end
+                GameTooltip:AddLine("规划 " .. rank .. "/" .. maximum, .60, .95, 1)
+                if current then
+                    GameTooltip:AddLine("当前等级", 0, 1, 0)
+                    GameTooltip:AddLine(current.desc, 1, .82, 0, true)
+                end
+                if following then
+                    GameTooltip:AddLine("下一等级", 0, 1, 0)
+                    GameTooltip:AddLine(following.desc, 1, .82, 0, true)
+                end
+                PlanHint(self, plan, rank, maximum, delta)
+            else
+                GameTooltip:SetTalent(tab, id)
+                local target = plan and plan[tab][id]
+                if target and target > 0 then
+                    local _, _, _, _, actual, maximum = GetTalentInfo(tab, id)
+                    GameTooltip:AddLine("已学 " .. actual .. "/" .. maximum .. "  →  目标 " .. target .. "/" .. maximum, .60, .95, 1)
+                    local gap = target - actual
+                    if gap > 0 then
+                        GameTooltip:AddLine("距方案目标还差 " .. gap .. " 级", .60, .95, 1)
+                    elseif gap == 0 then
+                        GameTooltip:AddLine("已达到方案目标", .4, 1, .45)
+                    else
+                        GameTooltip:AddLine("已超过方案目标 " .. (-gap) .. " 级", .60, .95, 1)
+                    end
+                    if CanLearn(tab, id) then
+                        GameTooltip:AddLine("左键将实际学习 1 级。", 1, .82, 0)
                     end
                 end
             end
-            -- 回退到原生 tooltip
-            GameTooltip:SetTalent(btn.tabIndex, btn.talentIndex)
+            GameTooltip:Show()
+        end
+
+        local function Adjust(btn, delta)
+            if not ChangePlan(btn.tabIndex, btn.talentIndex, delta) and btn.hovered and GameTooltip:IsOwned(btn) then
+                btn:ShowTalentTooltip(delta)
+            end
         end
 
         button:SetScript('OnClick', function()
             if learnMode == 'planned' then
-                -- 规划模式：左键加点，右键减点
-                if arg1 == 'LeftButton' then
-                    PlanTalent(this.tabIndex, this.talentIndex)
-                elseif arg1 == 'RightButton' then
-                    UnplanTalent(this.tabIndex, this.talentIndex)
-                end
-                ShowTalentTooltip(this)
+                if arg1 == 'LeftButton' then Adjust(this, 1)
+                elseif arg1 == 'RightButton' then Adjust(this, -1) end
             else
                 -- 已学模式：左键学习天赋
-                if arg1 == 'LeftButton' then
-                    local _, _, talentTier, _, talentRank, talentMaxRank, _, talentMeetsPrereq = GetTalentInfo(this.tabIndex, this.talentIndex)
-                    local characterPoints = UnitCharacterPoints('player')
-                    local _, _, tabPointsSpent = GetTalentTabInfo(this.tabIndex)
-                    local talentTierUnlocked = ((talentTier - 1) * 5 <= tabPointsSpent)
-                    if talentMeetsPrereq and talentTierUnlocked and characterPoints > 0 and talentRank < talentMaxRank then
-                        LearnTalent(this.tabIndex, this.talentIndex)
-                    end
+                if arg1 == 'LeftButton' and CanLearn(this.tabIndex, this.talentIndex) then
+                    LearnTalent(this.tabIndex, this.talentIndex)
                 end
             end
         end)
 
         button:SetScript('OnEnter', function()
+            focus.owner = this
+            this.hovered = true
             this.hoverBorder:Show()
-            ShowTalentTooltip(this)
+            this:SetScript("OnUpdate", FadeNode)
+            this:ShowTalentTooltip()
         end)
 
         button:SetScript('OnLeave', function()
+            if focus.owner == this then ClearFocus(); focus.owner = nil end
+            this.hovered = nil
+            this:SetScript("OnUpdate", FadeNode)
+            DFUI.tools.LeavePanelTip()
+        end)
+
+        button:SetScript("OnHide", function()
+            if focus.owner == this then ClearFocus(); focus.owner = nil end
+            DFUI.tools.LeavePanelTip()
+            this.hovered, this.hoverLevel = nil, 0
+            this:SetScript("OnUpdate", nil)
+            this.hoverBorder:SetAlpha(0)
             this.hoverBorder:Hide()
-            GameTooltip:Hide()
         end)
 
         -- 滚轮加减点（仅规划模式）
         button:EnableMouseWheel(true)
         button:SetScript('OnMouseWheel', function()
             if learnMode == 'planned' then
-                if arg1 > 0 then
-                    PlanTalent(this.tabIndex, this.talentIndex)
-                else
-                    UnplanTalent(this.tabIndex, this.talentIndex)
-                end
-                ShowTalentTooltip(this)
+                Adjust(this, arg1 > 0 and 1 or -1)
             end
         end)
 
         return button
     end
 
-    local function CheckPrereqsMaxed(tabIndex, talentIndex)
-        local prereqs
-        if learnMode == 'planned' then
-            prereqs = { GetPlannedPrereqs(tabIndex, talentIndex) }
-        else
-            prereqs = { GetTalentPrereqs(tabIndex, talentIndex) }
-        end
-        for i = 1, table.getn(prereqs), 3 do
-            local prereqTier, prereqColumn, prereqMaxed = prereqs[i], prereqs[i+1], prereqs[i+2]
-            if prereqTier and prereqColumn and not prereqMaxed then
-                return nil
-            end
-        end
-        return 1
-    end
-
     local function ResetBranches(tabIndex)
+        treeFrames[tabIndex].linkCount, treeFrames[tabIndex].arrowCount = 0, 0
         for tier = 1, 8 do
             for col = 1, 4 do
                 local node = branchArrays[tabIndex][tier][col]
                 node.id = nil
-                node.up = 0
                 node.down = 0
-                node.left = 0
                 node.right = 0
                 node.rightArrow = 0
                 node.leftArrow = 0
@@ -770,72 +949,79 @@ DFUI:NewMod("Talents", 1, function()
         end
         for i = 1, table.getn(branchTextures[tabIndex]) do
             branchTextures[tabIndex][i]:Hide()
+            branchTextures[tabIndex][i].shadow:Hide()
         end
         for i = 1, table.getn(arrowTextures[tabIndex]) do
             arrowTextures[tabIndex][i]:Hide()
         end
     end
 
-    local function GetTexture(tabIndex, isBranch)
-        local textures = isBranch and branchTextures[tabIndex] or arrowTextures[tabIndex]
-        for i = 1, table.getn(textures) do
-            if not textures[i]:IsVisible() then
-                textures[i]:Show()
-                return textures[i]
-            end
+    -- 同一条依赖按格绘制，长连线和节点共用中心点。
+    local function DrawLink(tab, x, y, vertical, state)
+        local tree = treeFrames[tab]
+        tree.linkCount = tree.linkCount + 1
+        local link = branchTextures[tab][tree.linkCount]
+        if not link then
+            link = Rectangle(tree.branchFrame, "BORDER", 1, 1, 1, 1, 1, 1)
+            link.shadow = Rectangle(tree.branchFrame, "BACKGROUND", 1, 1, 0.025, 0.018, 0.012, 0.85)
+            link.shadow:SetPoint("CENTER", link, "CENTER", 0, 0)
+            branchTextures[tab][tree.linkCount] = link
         end
-        local parent = isBranch and treeFrames[tabIndex].branchFrame or treeFrames[tabIndex].arrowFrame
-        local layer = isBranch and 'ARTWORK' or 'OVERLAY'
-        local texturePath = isBranch and 'Interface\\TalentFrame\\UI-TalentBranches' or 'Interface\\TalentFrame\\UI-TalentArrows'
-
-        local texture = parent:CreateTexture(nil, layer)
-        texture:SetTexture(texturePath)
-        -- UI-TalentBranches/Arrows 是黑底 atlas+SetTexCoord 切片，1.12/DXVK 下 alpha 不可靠→黑底实显成块；
-        -- ADD 混合让黑色(0,0,0)不贡献=透明、只显亮线，绕开 alpha 问题（根治"很多黑块"）
-        texture:SetBlendMode('ADD')
-        texture:SetWidth(32)
-        texture:SetHeight(32)
-        table.insert(textures, texture)
-        texture:Show()
-        return texture
+        local w, h = vertical and 2 or STEP_X, vertical and stepY or 2
+        link:SetWidth(w)
+        link:SetHeight(h)
+        link.shadow:SetWidth(w + 2)
+        link.shadow:SetHeight(h + 2)
+        link:ClearAllPoints()
+        link:SetPoint("CENTER", tree.branchFrame, "TOPLEFT", x, y)
+        TintSegment(link, state)
+        link.shadow:Show()
+        link:Show()
+        return link
     end
 
-    local function SetBranchTexture(tabIndex, texCoords, xOffset, yOffset)
-        local texture = GetTexture(tabIndex, true)
-        texture:SetTexCoord(texCoords[1], texCoords[2], texCoords[3], texCoords[4])
-        texture:SetPoint('TOPLEFT', treeFrames[tabIndex].branchFrame, 'TOPLEFT', xOffset+8, yOffset)
+    local function DrawArrow(tab, x, y, direction, state)
+        local tree = treeFrames[tab]
+        tree.arrowCount = tree.arrowCount + 1
+        local arrow = arrowTextures[tab][tree.arrowCount]
+        if not arrow then
+            arrow = tree.arrowFrame:CreateTexture(nil, "ARTWORK")
+            arrow:SetTexture("Interface\\TalentFrame\\UI-TalentArrows")
+            arrow:SetBlendMode("ADD") -- 1.12 / DXVK 下原图黑底
+            arrow:SetWidth(15)
+            arrow:SetHeight(15)
+            arrowTextures[tab][tree.arrowCount] = arrow
+        end
+        arrow.direction = direction
+        TintSegment(arrow, state)
+        arrow:ClearAllPoints()
+        arrow:SetPoint("CENTER", tree.arrowFrame, "TOPLEFT", x, y)
+        arrow:Show()
+        return arrow
     end
 
-    local function SetArrowTexture(tabIndex, texCoords, xOffset, yOffset)
-        local texture = GetTexture(tabIndex, false)
-        texture:SetTexCoord(texCoords[1], texCoords[2], texCoords[3], texCoords[4])
-        texture:SetPoint('TOPLEFT', treeFrames[tabIndex].arrowFrame, 'TOPLEFT', xOffset+8, yOffset)
+    local function Segment(node, field, state, highlight)
+        if not highlight then node[field] = state; return end
+        local tex = node[field .. "Art"]
+        if tex and node[field] ~= 0 then
+            focus.segments[tex] = node[field]
+            TintSegment(tex, 1)
+        end
     end
 
-    local function DrawTalentLines(tabIndex, buttonTier, buttonColumn, tier, column, requirementsMet)
-        local reqMet = requirementsMet and 1 or -1
+    DrawTalentLines = function(tabIndex, buttonTier, buttonColumn, tier, column, requirementsMet, highlight)
+        local state = requirementsMet and 1 or -1
+        local grid = branchArrays[tabIndex]
         if buttonColumn == column then
-
             for i = tier, buttonTier - 1 do
-                branchArrays[tabIndex][i][buttonColumn].down = reqMet
-                if (i + 1) <= (buttonTier - 1) then
-                    branchArrays[tabIndex][i + 1][buttonColumn].up = reqMet
-                end
+                Segment(grid[i][column], "down", state, highlight)
             end
-            branchArrays[tabIndex][buttonTier][buttonColumn].topArrow = reqMet
+            Segment(grid[buttonTier][buttonColumn], "topArrow", state, highlight)
         elseif buttonTier == tier then
-
-            local left = math.min(buttonColumn, column)
-            local right = math.max(buttonColumn, column)
-            for i = left, right - 1 do
-                branchArrays[tabIndex][tier][i].right = reqMet
-                branchArrays[tabIndex][tier][i+1].left = reqMet
+            for i = math.min(column, buttonColumn), math.max(column, buttonColumn) - 1 do
+                Segment(grid[tier][i], "right", state, highlight)
             end
-            if buttonColumn < column then
-                branchArrays[tabIndex][buttonTier][buttonColumn].rightArrow = reqMet
-            else
-                branchArrays[tabIndex][buttonTier][buttonColumn].leftArrow = reqMet
-            end
+            Segment(grid[tier][buttonColumn], buttonColumn < column and "rightArrow" or "leftArrow", state, highlight)
         end
     end
 
@@ -862,51 +1048,78 @@ DFUI:NewMod("Talents", 1, function()
     end
 
     local function DrawBranches(tabIndex)
+        local arrowOffset = NODE_SIZE / 2 + 5
         for tier = 1, 8 do
             for col = 1, 4 do
                 local node = branchArrays[tabIndex][tier][col]
-                -- 63 网格步长与按钮系统耦合，勿改；-50 为 tree 内坐标，与 TREE_TOP 无关
-                local xOffset = (col - 1) * 63 + 35 + 2
-                local yOffset = -(tier - 1) * 63 - 50 - 2
-
-                if node.id then
-                    if node.up ~= 0 then
-                        SetBranchTexture(tabIndex, TALENT_BRANCH_TEXTURECOORDS['up'][node.up], xOffset, yOffset + 32)
-                    end
-                    if node.down ~= 0 then
-                        SetBranchTexture(tabIndex, TALENT_BRANCH_TEXTURECOORDS['down'][node.down], xOffset, yOffset - 32 + 1)
-                    end
-                    if node.left ~= 0 then
-                        SetBranchTexture(tabIndex, TALENT_BRANCH_TEXTURECOORDS['left'][node.left], xOffset - 32, yOffset)
-                    end
-                    if node.right ~= 0 then
-                        SetBranchTexture(tabIndex, TALENT_BRANCH_TEXTURECOORDS['right'][node.right], xOffset + 32 + 1, yOffset)
-                    end
-                    if node.rightArrow ~= 0 then
-                        SetArrowTexture(tabIndex, TALENT_ARROW_TEXTURECOORDS['right'][node.rightArrow], xOffset + 16 + 5, yOffset)
-                    end
-                    if node.leftArrow ~= 0 then
-                        SetArrowTexture(tabIndex, TALENT_ARROW_TEXTURECOORDS['left'][node.leftArrow], xOffset - 16 - 5, yOffset)
-                    end
-                    if node.topArrow ~= 0 then
-                        SetArrowTexture(tabIndex, TALENT_ARROW_TEXTURECOORDS['top'][node.topArrow], xOffset, yOffset + 16 + 5)
-                    end
-                else
-                    if node.up ~= 0 and node.down ~= 0 then
-                        SetBranchTexture(tabIndex, TALENT_BRANCH_TEXTURECOORDS['up'][node.up], xOffset, yOffset)
-                        SetBranchTexture(tabIndex, TALENT_BRANCH_TEXTURECOORDS['down'][node.down], xOffset, yOffset - 32)
-                    elseif node.left ~= 0 and node.right ~= 0 then
-                        SetBranchTexture(tabIndex, TALENT_BRANCH_TEXTURECOORDS['right'][node.right], xOffset + 32, yOffset)
-                        SetBranchTexture(tabIndex, TALENT_BRANCH_TEXTURECOORDS['left'][node.left], xOffset + 1, yOffset)
-                    end
-                end
+                local x, y = NodeCenter(tier, col)
+                if node.down ~= 0 then node.downArt = DrawLink(tabIndex, x, y - stepY/2, true, node.down) end
+                if node.right ~= 0 then node.rightArt = DrawLink(tabIndex, x + STEP_X/2, y, false, node.right) end
+                if node.topArrow ~= 0 then node.topArrowArt = DrawArrow(tabIndex, x, y + arrowOffset, "top", node.topArrow) end
+                if node.leftArrow ~= 0 then node.leftArrowArt = DrawArrow(tabIndex, x - arrowOffset, y, "left", node.leftArrow) end
+                if node.rightArrow ~= 0 then node.rightArrowArt = DrawArrow(tabIndex, x + arrowOffset, y, "right", node.rightArrow) end
             end
+        end
+    end
+
+    local function PaintNode(button, rank, maximum, eligible, hasPoints, planned)
+        local selectable = eligible and hasPoints and rank < maximum
+        local dimmed = rank == 0 and not selectable
+        local state
+        if dimmed then
+            state = eligible and "gray" or "locked"
+        elseif selectable then
+            state = "green"
+        elseif rank >= maximum then
+            state = "yellow"
+        else
+            state = "gray"
+        end
+
+        if state ~= button.nodeState then
+            button.nodeState = state
+            SetNodeArt(button.border, state)
+            SetNodeArt(button.hoverBorder, state)
+            if selectable then
+                selectableGlows[button.glow] = true
+                button.glow:Show()
+            else
+                selectableGlows[button.glow] = nil
+                button.glow:Hide()
+            end
+        end
+        -- 未满且无点的彩色节点和零级灰图标共用银框，悬停强度不能只随边框更新。
+        local strength = dimmed and 0.4 or 1
+        if strength ~= button.hoverStrength then
+            button.hoverStrength = strength
+            button.hoverBorder:SetAlpha(button.hoverLevel * strength)
+        end
+        -- 图标在事件刷新时重设纹理，去色也要重新应用。
+        button.icon:SetDesaturated(dimmed and 1 or nil)
+        if dimmed then
+            button.lockShade:SetAlpha(eligible and 0.25 or 0.70)
+            button.lockShade:Show()
+            button.rankText:Hide()
+        else
+            button.lockShade:Hide()
+            button.rankText:SetText(tostring(rank))
+            if planned and rank > 0 then
+                button.rankText:SetTextColor(0, 1, 1)
+            elseif selectable then
+                button.rankText:SetTextColor(0.13, 1, 0.13)
+            elseif state == "gray" then
+                button.rankText:SetTextColor(1, .96, .87)
+            else
+                button.rankText:SetTextColor(1, 0.82, 0.05)
+            end
+            button.rankText:Show()
         end
     end
 
     Update = function()
         if not frame or not frame:IsVisible() then return end
 
+        ClearFocus()
         -- 首次构建天赋 spell 映射缓存
         if not talentSpellCache[1] then
             BuildTalentSpellCache()
@@ -918,13 +1131,17 @@ DFUI:NewMod("Talents", 1, function()
         for tabIndex = 1, 3 do
             local name, _, realPointsSpent = GetTalentTabInfo(tabIndex)
             local pointsSpent = (isPlanned and plan) and plan[tabIndex].points or realPointsSpent
-
+            local tree = treeFrames[tabIndex]
             if name then
-                treeFrames[tabIndex].header:SetText(name)
+                tree.header:SetText(name)
+                tree.pointsText:SetText(tostring(pointsSpent))
                 if isPlanned and plan then
-                    treeFrames[tabIndex].pointsText:SetText('|cff00ffff规划' .. plan[tabIndex].points .. '|r / 已学' .. realPointsSpent .. ' points')
+                    tree.learned:SetText("已学 " .. realPointsSpent)
+                    tree.learned:Show()
+                    tree.pointsText:SetTextColor(0, 1, 1)
                 else
-                    treeFrames[tabIndex].pointsText:SetText(realPointsSpent .. ' points')
+                    tree.learned:Hide()
+                    tree.pointsText:SetTextColor(1, 0.82, 0.15)
                 end
             end
 
@@ -955,31 +1172,14 @@ DFUI:NewMod("Talents", 1, function()
 
                     if talentName then
                         button.icon:SetTexture(iconTexture)
-                        button.rank:SetText(rank .. '/' .. maxRank)
-
-                        -- 规划点数叠加显示
                         local plannedR = (plan and plan[tabIndex][talentIndex]) or 0
-                        if isPlanned then
-                            -- 规划模式：rank 文字用青色
-                            if rank > 0 then
-                                button.rank:SetTextColor(0, 1, 1)
-                            else
-                                button.rank:SetTextColor(1, 0.82, 0)
-                            end
-                            button.plannedRank:Hide()
-                            button.plannedRankBg:Hide()
+                        if not isPlanned and plannedR > 0 then
+                            button.plannedRank:SetText('拟' .. plannedR)
+                            button.planBacking:Show()
+                            button.plannedRank:Show()
                         else
-                            -- 已学模式：恢复默认颜色
-                            button.rank:SetTextColor(1, 0.82, 0)
-                            -- 若当前方案有规划点，用青色小字显示
-                            if plannedR > 0 then
-                                button.plannedRank:SetText('+' .. plannedR)
-                                button.plannedRank:Show()
-                                button.plannedRankBg:Show()
-                            else
-                                button.plannedRank:Hide()
-                                button.plannedRankBg:Hide()
-                            end
+                            button.planBacking:Hide()
+                            button.plannedRank:Hide()
                         end
 
                         -- 条件计算解锁状态
@@ -1007,19 +1207,7 @@ DFUI:NewMod("Talents", 1, function()
                             end
                         end
 
-                        if rank == maxRank then
-                            button.border:SetVertexColor(1.0, 0.82, 0, 1.0)
-                            button.icon:SetDesaturated(nil)
-                        elseif rank > 0 then
-                            button.border:SetVertexColor(1.0, 0.82, 0, .4)
-                            button.icon:SetDesaturated(nil)
-                        elseif prereqsMaxed and tierUnlocked and cp1 > 0 and rank < maxRank then
-                            button.border:SetVertexColor(0.1, 1.0, 0.1, .3)
-                            button.icon:SetDesaturated(nil)
-                        else
-                            button.border:SetVertexColor(0.5, 0.5, 0.5)
-                            button.icon:SetDesaturated(1)
-                        end
+                        PaintNode(button, rank, maxRank, prereqsMaxed and tierUnlocked, cp1 > 0, isPlanned)
 
                         -- 分支线条（复用已缓存的 prereqResults）
                         local forceDesaturated
@@ -1035,17 +1223,26 @@ DFUI:NewMod("Talents", 1, function()
             end
             DrawBranches(tabIndex)
         end
+        frame:SetScript("OnUpdate", next(selectableGlows) and PulseSelectable or nil)
 
-        -- 底部总点文字
+        -- 已学页左键会实际学习，只在空规划中提示模拟操作。
+        if isPlanned and plan and plan.points == 0 then frame.planHint:Show() else frame.planHint:Hide() end
         if isPlanned and plan then
-            local used = plan.points
-            local left = MAX_TALENT_POINTS - used
-            frame.pointsLeft:SetText('|cff00ffff已规划: ' .. used .. '/' .. MAX_TALENT_POINTS .. '  剩余: ' .. left .. '|r')
+            frame.planSummary:SetText("已规划 " .. plan.points .. "/" .. MAX_TALENT_POINTS)
+            frame.planSummary:Show()
+            frame.pointsLabel:SetText("剩余点数")
+            frame.pointsLeft:SetText(tostring(MAX_TALENT_POINTS - plan.points))
+            frame.pointsLeft:SetTextColor(0, 1, 1)
         else
-            local points = UnitCharacterPoints('player')
-            frame.pointsLeft:SetText('可用天赋点：|cFFFFFFFF' .. points .. '|r')
+            frame.planSummary:Hide()
+            frame.pointsLabel:SetText("可用天赋点")
+            frame.pointsLeft:SetText(tostring(UnitCharacterPoints("player")))
+            frame.pointsLeft:SetTextColor(0.35, 1, 0.28)
         end
 
+        if focus.owner and focus.owner.hovered and GameTooltip:IsOwned(focus.owner) then
+            focus.owner:ShowTalentTooltip()
+        end
         -- 更新方案标签文字
         if frame.planLabel and planData then
             frame.planLabel:SetText('方案 ' .. planData.selectedPlan .. '/' .. MAX_PLANS)
@@ -1053,6 +1250,13 @@ DFUI:NewMod("Talents", 1, function()
     end
 
     local function CreateAllTalents()
+        -- 标准数据有七层。自定义第八层出现时三棵树一起压缩行距，避免覆盖底部操作。
+        for tab = 1, 3 do
+            for id = 1, GetNumTalents(tab) do
+                local _, _, tier = GetTalentInfo(tab, id)
+                if tier and tier > 7 then stepY = 46 end
+            end
+        end
         for tabIndex = 1, 3 do
             local numTalents = GetNumTalents(tabIndex)
             for talentIndex = 1, numTalents do

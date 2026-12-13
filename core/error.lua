@@ -102,8 +102,14 @@ local function timestamp()
     return string.format("%.1fs", GetTime())
 end
 
+-- 只控制 DFUI 发出的提示。保留诊断记录，并让运行中的偏好修改立即生效。
+local function hideErrors()
+    local db = DFUI.tempDB and DFUI.tempDB.Errors
+    return db and db.enabled ~= false and db.hideErrors
+end
+
 local function showToast(addon)
-    if not DFUI.errors.prefs.autoToast then return end
+    if not DFUI.errors.prefs.autoToast or hideErrors() then return end
     if not toastFrame then
         toastFrame = CreateFrame("Frame", "DFUIBugToast", UIParent)
         toastFrame:SetWidth(360)
@@ -188,7 +194,7 @@ function DFUI.errors.GetFiltered(onlyDFUI)
     local out = {}
     local list = DFUI.errors.list
     for i = 1, table.getn(list) do
-        if list[i].src == "Dragonflight-Fix" or list[i].src == "DFUI" then
+        if list[i].src == "Dragonflight" or list[i].src == "DFUI" then
             table.insert(out, list[i])
         end
     end
@@ -216,15 +222,11 @@ local function ErrorHandler(msg)
 
     if SOURCE_BLOCKLIST[addon] then return end
 
-    if not error_counts[msg] then
-        error_counts[msg] = 1
-        DEFAULT_CHAT_FRAME:AddMessage(FormatErrorMessage(addon, msg, false))
-    else
-        error_counts[msg] = error_counts[msg] + 1
-        if error_counts[msg] <= max_errors then
-            DEFAULT_CHAT_FRAME:AddMessage(FormatErrorMessage(addon, msg, false))
-        elseif error_counts[msg] == max_errors + 1 then
-            DEFAULT_CHAT_FRAME:AddMessage(FormatErrorMessage(addon, msg, true))
+    if not hideErrors() then
+        local count = (error_counts[msg] or 0) + 1
+        error_counts[msg] = count
+        if count <= max_errors + 1 then
+            DEFAULT_CHAT_FRAME:AddMessage(FormatErrorMessage(addon, msg, count > max_errors))
         end
     end
 
@@ -268,16 +270,12 @@ f:RegisterEvent'PLAYER_ENTERING_WORLD'
 f:RegisterEvent'PLAYER_LOGOUT'
 f:SetScript('OnEvent', function()
     if event == "ADDON_LOADED" then
-        if arg1 and string.lower(arg1) == "dragonflight-fix" then
+        if arg1 and string.lower(arg1) == "dragonflight" then
             restoreFromSV()
         end
-        seterrorhandler(ErrorHandler)
     elseif event == "VARIABLES_LOADED" then
         restoreFromSV()
-        seterrorhandler(ErrorHandler)
     elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
-        -- 在所有插件加载完成后再次抢回错误处理器
-        seterrorhandler(ErrorHandler)
         -- 兜底：restoreFromSV 若跑在 InitTempDB 之前（事件注册顺序变动），此处补同步一次
         syncPrefsFromDB()
     elseif event == "PLAYER_LOGOUT" then
@@ -295,6 +293,7 @@ _G.SlashCmdList["DFBUG"] = function()
         DEFAULT_CHAT_FRAME:AddMessage("|cffff0000DFUI: 主面板尚未初始化|r")
         return
     end
+    if Base.OpenConfig then return Base:OpenConfig(16) end
     if not Base.mainFrame:IsShown() then
         Base.mainFrame:Show()
     end

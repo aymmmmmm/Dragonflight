@@ -1,0 +1,1476 @@
+-- Offline only. Use the real addon manifest, DFUI widgets and a 1.12-style fake inventory.
+local log=print
+local f=assert(io.open("tests/native.lua","r"))
+local src=f:read("*a")
+f:close()
+assert(loadstring(string.sub(src,1,string.find(src,"local N=DFUI.Tweaks",1,true)-1)))()
+DFUI:InitTempDB()
+local I=DFUI.Inventory
+local create=CreateFrame
+local clicks,native,toggles=0,0,0
+function CreateFrame(kind,name,parent,template)
+    local w=create(kind,name)
+    function w:GetParent() return parent end
+    function w:GetFrameLevel() return self.level or 3 end
+    function w:SetDrawLayer(layer) self.layer=layer end
+    function w:SetTexCoord(l,r,t,b) self.uv={l,r,t,b} end
+    function w:SetBlendMode(mode) self.blend=mode end
+    function w:SetAllPoints(anchor) self.allPoints=anchor end
+    function w:SetTexture(r,g,b,a) self.r,self.g,self.b,self.opacity=r,g,b,a end
+    function w:SetPushedTexture(texture) self.testPressed=texture end
+    function w:RegisterForClicks(key) self.testClick=key end
+    function w:SetFrameLevel(v) self.level=v end
+    function w:SetWidth(v) self.width=v end
+    function w:SetHeight(v) self.height=v end
+    function w:GetWidth() return self.width end
+    function w:GetHeight() return self.height end
+    function w:SetID(n) self.id=n end
+    function w:GetID() return self.id end
+    function w:SetChecked(value) self.checked=value end
+    function w:SetScale(n) self.scale=n end
+    function w:GetScale() return self.scale or 1 end
+    function w:SetAlpha(n) self.alpha=n end
+    function w:GetAlpha() return self.alpha or 1 end
+    function w:SetText(t)
+        if t==self.text then return end
+        self.text=t
+        local fn=self:GetScript("OnTextChanged")
+        if fn then fn() end
+    end
+    function w:GetText() return self.text or "" end
+    function w:SetPoint(_,_,_,x,y) self.x,self.y=x,y end
+    function w:Hide()
+        if self.hidden then return end
+        self.hidden=true
+        local hide=self:GetScript("OnHide")
+        if hide then hide() end
+    end
+    function w:Show()
+        if not self.hidden then return end
+        self.hidden=false
+        local fn=self:GetScript("OnShow")
+        if fn then fn() end
+    end
+    function w:IsShown() return not self.hidden end
+    w.IsVisible=w.IsShown
+    if template=="ContainerFrameItemButtonTemplate" or template=="BankItemButtonGenericTemplate" then
+        CreateFrame("Texture",name.."IconTexture",w):SetDrawLayer("BORDER")
+        local count=CreateFrame("FontString",name.."Count",w)
+        count:SetDrawLayer("BORDER")
+        count:Hide()
+        w:SetScript("OnClick",function() clicks=clicks+1 end)
+        w:SetScript("OnDragStart",noop)
+        w:SetScript("OnReceiveDrag",noop)
+        w.template=template
+    end
+    return w
+end
+function UIParent:GetHeight() return 768 end
+function UIParent:GetEffectiveScale() return 1 end
+function UIParent:IsVisible() return true end
+function UIParent:GetWidth() return 1366 end
+function GetMoney() return 159245 end
+function date() return "2026-12-12" end
+function IsBagOpen() return false end
+function ToggleBag() native=native+1 end
+function ToggleBackpack() toggles=toggles+1 end
+OpenBag=ToggleBag CloseBag=ToggleBag OpenAllBags=ToggleBackpack
+CloseAllBags=noop OpenBackpack=ToggleBackpack CloseBackpack=noop
+function SetItemButtonCount(button,n)
+    local count=_G[button:GetName().."Count"]
+    button.count=n
+    if n>1 then count:SetText(n>999 and "*" or n) count:Show() else count:Hide() end
+end
+SetItemButtonTexture=noop SetItemButtonDesaturated=noop
+ContainerFrame_UpdateCooldown=noop IsInventoryItemLocked=noop
+CursorHasSpell=noop SpellIsTargeting=noop IsControlKeyDown=noop IsShiftKeyDown=noop IsAltKeyDown=noop
+function GetItemQualityColor(q)
+    if q==2 then return .12,1,0 end
+    if q==3 then return 0,.44,.87 end
+    if q==4 then return .64,.2,.93 end
+    return 1,1,1
+end
+function ContainerIDToInventoryID(id) return 20+id end
+function GetInventoryItemTexture() return "bag" end
+function GetBagName(i) return "Bag"..i end
+function GetNumBankSlots() return 5 end
+local bagids={[1]=11,[2]=12,[3]=11,[4]=13}
+local function link(id) return "|cff9d9d9d|Hitem:"..id..":0:0:0|h[Item"..id.."]|h|r" end
+function GetInventoryItemLink(_,id) if bagids[id-20] then return link(bagids[id-20]) end end
+function GetAuctionItemSubClasses(n) assert(n==3) return "Bag","Soul Bag" end
+local kinds={"Quest","Consumable","Weapon","Trade Goods","Miscellaneous"}
+function GetItemInfo(item)
+    local id=tonumber(I:ItemId(item))
+    if id==13 then return end
+    if id>=11 then return "Bag",item,1,1,"Container",id==11 and "Bag" or "Soul Bag",1 end
+    return "Item"..id,item,id==5 and 0 or 2,1,kinds[id],"Food",id==3 and 1 or 20
+end
+local sizes={[0]=16,[1]=4,[2]=2,[3]=3,[4]=2,[-1]=24,[5]=5}
+local data,cursor,origin,stall,locked,moves={},nil,nil,false,nil,0
+local function fill()
+    for _,id in ipairs({-1,0,1,2,3,4,5,6,7,8,9,10}) do data[id]={} end
+    data[0]={{5,1},{2,12},{3,1}}
+    data[1]={{1,2},{2,15}}
+    data[2]={{2,1}}
+    data[3]={{4,2}}
+    data[4]={{2,1}}
+    data[-1]={{2,9}}
+    data[5]={{1,1}}
+end
+fill()
+function GetContainerNumSlots(id) return sizes[id] or 0 end
+function GetContainerItemInfo(b,s)
+    local v=data[b][s]
+    if v then return "icon"..v[1],v[2],locked,2 end
+end
+function GetContainerItemLink(b,s) if data[b][s] then return link(data[b][s][1]) end end
+function CursorHasItem() return cursor~=nil end
+function ClearCursor() assert(origin) data[origin[1]][origin[2]]=cursor cursor=nil end
+function SplitContainerItem(b,s,n)
+    assert(not cursor)
+    local v=data[b][s]
+    assert(n>0 and n<v[2])
+    cursor={v[1],n}
+    v[2]=v[2]-n
+    origin={b,s}
+end
+function PickupContainerItem(b,s)
+    local bank=I.job and I.job.bank
+    if bank then
+        assert(I:BankActive() and (b==-1 or (b>=5 and b<=10)) and not locked)
+    else assert(b>=0 and b<=4 and not locked and not I.owner.excluded[b]) end
+    local v=data[b][s]
+    if not cursor then origin={b,s} cursor=v data[b][s]=nil return end
+    moves=moves+1
+    if bank then
+        local ordinary={[-1]=true,[5]=true,[9]=true}
+        assert(b==origin[1] or (ordinary[b] and ordinary[origin[1]]),"special bank bag crossed zones")
+    else
+        assert(b==origin[1] or ((b==0 or b==1 or b==3) and (origin[1]==0 or origin[1]==1 or origin[1]==3)))
+    end
+    if stall then data[origin[1]][origin[2]]=cursor
+    elseif v and cursor[1]==v[1] and v[1]~=3 then
+        v[2]=v[2]+cursor[2]
+        assert(v[2]<=20)
+    else
+        if v then data[origin[1]][origin[2]]=v end
+        data[b][s]=cursor
+    end
+    cursor=nil
+end
+local function run()
+    for i=1,200 do
+        if not I.job then return end
+        I:Step(.2)
+    end
+    error("nonconvergent sort")
+end
+local function click(btn)
+    this,arg1=btn,"RightButton"
+    btn:GetScript("OnClick")()
+end
+local nativeFrames={}
+for i=1,12 do
+    local name="ContainerFrame"..i
+    local frame=CreateFrame("Frame",name,UIParent)
+    frame:Hide()
+    CreateFrame("Button",name.."PortraitButton",frame)
+    nativeFrames[i]=frame
+end
+I:Init()
+assert(I:Combined())
+ToggleBackpack() I:Refresh()
+assert(I:Shown() and not next(I.fresh))
+local w=I.pack
+local first=w.buttons.Bag1Item1
+local function expectCount(btn,n)
+    local count=_G[btn:GetName().."Count"]
+    assert(count.layer=="OVERLAY" and btn.iconDF.layer=="ARTWORK","icon would hide stack count")
+    assert(count.x==-2 and count.y==2)
+    if n then assert(count:IsShown() and count.text==n) else assert(not count:IsShown()) end
+end
+expectCount(first)
+expectCount(w.buttons.Bag1Item2,12)
+expectCount(w.buttons.Bag2Item2,15)
+expectCount(w.buttons.Bag1Item16)
+assert(first:GetParent():GetID()==0 and first:GetID()==1)
+assert(w.buttons.Bag1Item8.y==first.y-42 and w.buttons.Bag1Item7.x==first.x+252)
+w.filter:SetText("ITEM3") I:Refresh()
+assert(first.alpha==.2 and w.buttons.Bag1Item3.alpha==1)
+w.filter:SetText("") I:Command("grouped") I:Refresh()
+assert(DFUI_SettingsHistory and DFUI_SettingsHistory.Default[1]=="Bags.inventoryMode")
+assert(w.buttons.Bag1Item1==first and first.alpha==1 and first.y<w.buttons.Bag2Item1.y)
+click(first) assert(clicks==1)
+IsAltKeyDown=function() return true end
+click(first) IsAltKeyDown=noop
+MerchantFrame=CreateFrame()
+click(first) assert(clicks==1 and I:Protected(link(5)))
+MerchantFrame:Hide()
+data[0][1][2]=2 I:Event("BAG_UPDATE") I:Refresh()
+assert(I.fresh["5"])
+I:Event("BANKFRAME_CLOSED")
+I:Close() assert(not I:Shown() and not next(I.fresh))
+ToggleBag(-2) assert(native==1)
+I:Command("separate") ToggleBag(0) assert(native==2 and toggles==1)
+I:Command("combined") I:Refresh()
+OpenAllBags(true) assert(I:Shown())
+OpenBackpack() CloseBackpack() assert(I:Shown())
+OpenAllBags() assert(not I:Shown())
+OpenBackpack() CloseBackpack() assert(not I:Shown())
+I:Open()
+local auto=DFUI.Assist.modules.autoBag.events
+auto.MAIL_SHOW() auto.MAIL_CLOSED() assert(I:Shown())
+I:Close() auto.TRADE_SHOW() assert(I:Shown()) auto.TRADE_CLOSED() assert(not I:Shown())
+auto.MAIL_SHOW() I:Close() I:Open() auto.MAIL_CLOSED() assert(I:Shown()) I:Close()
+Bagshui=true auto.MAIL_SHOW() auto.MAIL_CLOSED() assert(native==2 and not I:Shown())
+Bagshui=nil
+do
+    local a=DFUI.tempDB.Assist
+    local oldEvent,enabled,master,setting=event,a.enabled,a.masterOn,a.autoBag
+    a.enabled,a.masterOn,a.autoBag=true,true,true
+    for _,first in ipairs({true,false}) do
+        event="MAIL_SHOW"
+        if first then OpenBackpack() auto.MAIL_SHOW() else auto.MAIL_SHOW() OpenBackpack() end
+        event="MAIL_CLOSED" auto.MAIL_CLOSED()
+        assert(not I:Shown(),"mail left an automatically opened bag visible")
+    end
+    I:Open() event="MAIL_SHOW" OpenBackpack() auto.MAIL_SHOW()
+    event="MAIL_CLOSED" auto.MAIL_CLOSED() assert(I:Shown()) I:Close()
+    a.autoBag=false event="MAIL_SHOW" OpenBackpack()
+    assert(not I.autoOpened) I:Close()
+    event,a.enabled,a.masterOn,a.autoBag=oldEvent,enabled,master,setting
+end
+log("PASS inventory: templates, identity, ten columns, filters, grouping, protection, modes, auto-open and Bagshui")
+
+I:Open()
+data[0][6]={3,-7}
+local charged=I:Read(0,6)
+assert(charged.charges==7 and charged.count==1 and charged.limit==1)
+data[0][6]=nil
+I.owner.excluded[3]=true
+I:StartSort(true) run()
+assert(data[0][2][2]==20 and data[1][2][2]==7 and data[0][1][1]==5)
+I:StartSort(false) run()
+assert(data[0][1][1]==1 and data[0][2][1]==3 and data[0][3][2]==20 and data[0][4][2]==7)
+assert(data[2][1][2]==1 and data[3][1][1]==4 and data[4][1][2]==1)
+local n=moves I:StartSort(false) run() assert(n==moves)
+fill()
+I:StartSort(false) data[0][1]={1,1} run() assert(moves==n)
+I:StartSort(false) bagids[1]=12 run() assert(moves==n) bagids[1]=11
+I:StartSort(false) locked=true run() locked=nil assert(moves==n)
+I:StartSort(false) cursor={4,2} run() assert(cursor and moves==n) cursor=nil
+I:StartSort(false) I:Close() assert(not I.job and moves==n)
+I:Open() fill() data[1][2]={2,3} stall=true I:StartSort(true) run() stall=false
+assert(moves==n+1 and not cursor)
+fill() I:StartSort(false) I:Step(.2)
+local issued=moves
+assert(I.job and issued==n+2)
+locked=true
+for i=1,14 do I:Step(.2) end
+locked=nil
+assert(I.job and moves==issued)
+I:Step(.4)
+assert(not I.job and moves==issued,"late unlock issued another move beyond the deadline")
+log("PASS inventory: split, restack, ordering, exclusions, specialty, unknown, swaps, locks, cursor, close and timeout")
+
+-- Vary duplicate stacks, empty slots, full bags and item order, with a fixed seed.
+math.randomseed(137)
+for case=1,50 do
+    for _,bag in ipairs({0,1}) do
+        for slot=1,sizes[bag] do
+            local id=math.random(1,case<=10 and 5 or 7)
+            data[bag][slot]=nil
+            if id<=5 then data[bag][slot]={id,id==3 and 1 or math.random(1,20)} end
+        end
+    end
+    local before=I:Scan({0,1})
+    I:StartSort(false) run()
+    local after=I:Scan({0,1})
+    for id=1,5 do assert(before.counts[tostring(id)]==after.counts[tostring(id)]) end
+    for j=2,table.getn(after) do
+        local a,b=after[j-1],after[j]
+        assert(not I.Less(b,a),"unexpected order in case "..case)
+        if a.item and a.item==b.item then assert(a.count==a.limit) end
+    end
+    local count=moves
+    I:StartSort(false) run()
+    assert(count==moves and not cursor)
+end
+fill()
+log("PASS inventory: 50 seeded inventories preserve item counts, full stacks and stable order")
+
+BankFrame=CreateFrame("Frame","BankFrame")
+BankFrame:SetScale(.85) BankFrame:SetAlpha(.9)
+I:Event("BANKFRAME_OPENED") I:Refresh()
+assert(I.bankState and I.vault:IsShown() and I.vault.buttons.Bag0Item1.template=="BankItemButtonGenericTemplate")
+expectCount(I.vault.buttons.Bag0Item1,9)
+expectCount(I.vault.buttons.Bag6Item1)
+assert(I.vault.buttons.Bag6Item1:GetParent():GetID()==5)
+do
+    NUM_BANKGENERIC_SLOTS=24
+    local saved=I.owner.bank
+    assert(table.getn(saved.slots)==2)
+    sizes[-1]=0
+    I:Event("PLAYERBANKSLOTS_CHANGED") I:Refresh()
+    assert(I.pendingData and I.owner.bank==saved,"partial bank erased a prior snapshot")
+    for i=1,12 do I:Update(.25) end
+    assert(not I.pendingData and I.owner.bank==saved,"retry was unbounded")
+    sizes[-1]=24
+    local read=GetContainerItemInfo
+    GetContainerItemInfo=function(b,s)
+        if b==-1 and s==1 then return nil end
+        return read(b,s)
+    end
+    I:Event("PLAYERBANKSLOTS_CHANGED") I:Refresh()
+    assert(I.pendingData and I.owner.bank==saved,"synthetic count replaced a real stack")
+    GetContainerItemInfo=read
+    I:Update(.25)
+    assert(not I.pendingData and I.owner.bank~=saved and I.owner.bank.slots[1].count==9)
+    cursor={2,1}
+    data[0][1][2]=7
+    I:Event("BAG_UPDATE") I:Refresh()
+    assert(I.cursorPending and I.owner.bags.slots[1].count==1)
+    I:Update(3)
+    cursor=nil
+    I:Update(.25)
+    assert(not I.cursorPending and I.owner.bags.slots[1].count==7,"no retry after cursor cleared")
+    log("PASS inventory: incomplete bank, bounded retry, delayed count and cursor release without a bag event")
+end
+I:NativeBank()
+assert(BankFrame.scale==.85 and BankFrame.alpha==.9)
+I:Event("BANKFRAME_CLOSED") sizes[-1]=0 I:Refresh()
+I:OpenHistory("bank") I:Refresh()
+local record=I.archive.buttons.Record1
+assert(record.record.count==9 and not record:GetScript("OnClick") and not record.template)
+local other="another / character"
+I.repo[other]={bags={slots={},stamp="yesterday"}}
+for i=1,68 do table.insert(I.repo[other].bags.slots,{name="Item"..i,id=tostring(i),count=i}) end
+local r,page,pages=I:HistoryPage(other,"bags","",2)
+assert(table.getn(r)==8 and page==2 and pages==2)
+assert(table.getn(I:HistoryPage(other,"bags","item68",1))==1)
+assert(table.getn(I:HistoryKeys())==2)
+DFUI:SetTempDB("Bags","rememberStock",false)
+assert(not I.owner.bags and not I.owner.bank and not I.archive:IsShown() and I.repo[other].bags)
+log("PASS inventory: bank overlay, native restore, immutable offline controls, character search, pagination and opt-out")
+
+-- Screenshot fixtures. Keep real bag boundaries on either side of the page break.
+DFUI:SetTempDB("Bags","rememberStock",true)
+I:Command("combined")
+sizes={[0]=16,[1]=18,[2]=18,[3]=16,[4]=16,[-1]=24,[5]=16,[6]=16,[7]=16,[8]=16,[9]=16,[10]=14}
+local function populate(ids,occupied)
+    local index=0
+    for _,bag in ipairs(ids) do
+        data[bag]={}
+        for slot=1,sizes[bag] do
+            index=index+1
+            if index<=occupied then data[bag][slot]={2,1} end
+        end
+    end
+end
+populate(I.bags,71)
+populate(I.bank,118)
+data[9][1]={3,1}
+function GetNumBankSlots() return 6 end
+local scans,scan=0,I.Scan
+function I:Scan(ids) scans=scans+1 return scan(self,ids) end
+local function visible(window)
+    local n=0
+    for _,btn in pairs(window.buttons) do
+        if btn:IsShown() then
+            n=n+1
+            assert(btn.width==37 and btn.height==37)
+            assert(btn.x>=0 and btn.x+37<=window.width and -btn.y+37<=window.height)
+        end
+    end
+    return n
+end
+I:Event("BAG_UPDATE") I:Refresh()
+assert(visible(w)==84 and I.packList.free==13 and w.width==430 and w.height==478)
+assert(first.x==260 and first.y==-75 and w.buttons.Bag1Item5.x==8 and w.buttons.Bag1Item5.y==-117)
+assert(w.buttons.Bag5Item16.x==386 and w.buttons.Bag5Item16.y==-411)
+assert(w.money.gold.text==15 and w.money.silver.text==92 and w.money.copper.text==45)
+local e=w.filter
+assert(e:IsVisible() and e.width==330 and e.height==18 and e.level>w:GetFrameLevel())
+assert(e:GetParent()==w and e:GetAlpha()==1 and e.x==62 and e.y==-37)
+I:Command("status")
+local baseline=scans
+for _,key in ipairs({"OnEscapePressed","OnTabPressed","clear"}) do
+    e:SetText("ITEM3") I:Update(0)
+    assert(e.clear:IsShown() and not e.hint:IsShown() and first.alpha==.2)
+    e:GetScript("OnEnterPressed")() assert(e:GetText()=="ITEM3")
+    if key=="clear" then click(e.clear) else e:GetScript(key)() end
+    I:Update(0)
+    assert(e:GetText()=="" and e.hint:IsShown() and not e.clear:IsShown() and first.alpha==1)
+end
+for _,key in ipairs({"enabled","bagSearch"}) do
+    e:SetText("missing")
+    DFUI.tempDB.Items[key]=false I:Update(0)
+    assert(not e:IsShown() and e:GetText()=="" and first.alpha==1)
+    DFUI.tempDB.Items[key]=true I:Update(0)
+    assert(e:IsShown())
+end
+assert(scans==baseline)
+local escape=noop
+GameTooltip=CreateFrame()
+ToggleGameMenu=escape
+do
+    local key,owner=GetBindingKey,GameTooltip.SetOwner
+    local side
+    function GetBindingKey(id) assert(id=="TOGGLEBACKPACK") return "B" end
+    function GameTooltip:SetOwner(btn,at) assert(btn==w.avatar) side=at end
+    local a=w.avatar
+    assert(w.portrait.width==36 and w.portrait.height==36 and w.portrait.x==-4 and w.portrait.y==1)
+    assert(a.width==50 and a.height==40 and a.x==3 and a.y==-3)
+    assert(not a.ring and a.glow.width==36 and a.glow.height==36 and a.glow.x==-3 and a.glow.y==3)
+    assert(a.glow.r==I.art.."bags-atlas.tga" and a.glow.blend=="ADD" and not a.glow:IsShown())
+    local function region(t,l,r,top,bot,h)
+        assert(t.uv[1]*512==l and t.uv[2]*512==r and t.uv[3]*h==top and t.uv[4]*h==bot)
+    end
+    region(w.edges[1],1,151,305,455,512)
+    region(a.glow,209,245,212,248,256)
+    a:GetScript("OnEnter")()
+    assert(side=="ANCHOR_LEFT" and string.find(GameTooltip.text,"(B)",1,true) and a.glow:IsShown())
+    a:GetScript("OnLeave")() assert(not a.glow:IsShown())
+    local title=w.titleButton
+    title:GetScript("OnEnter")() assert(not a.glow:IsShown() and title.height==20)
+    title:GetScript("OnDragStart")() assert(w.moving and not a.glow:IsShown())
+    title:GetScript("OnDragStop")() click(title)
+    assert(not w.moving and not I.menu.cover:IsShown())
+    w.moved=nil
+    title:GetScript("OnMouseDown")() click(title)
+    title:GetScript("OnLeave")()
+    assert(I.menu.owner==w and I.menu.cover:IsShown() and not a.glow:IsShown() and a.menuActive)
+    assert(I.menu.proxy.allPoints==a and I.menu.x==-12 and I.menu.y==0)
+    I.menu.proxy:GetScript("OnEnter")() assert(a.glow:IsShown())
+    I.menu.proxy:GetScript("OnLeave")() assert(not a.glow:IsShown() and a.menuActive)
+    I.menu.proxy:GetScript("OnEnter")()
+    ToggleGameMenu()
+    assert(not a.menuActive and not a.glow:IsShown() and ToggleGameMenu==escape)
+    local oldShift=IsShiftKeyDown
+    IsShiftKeyDown=function() return true end
+    click(a) assert(not I.menu.cover:IsShown())
+    IsShiftKeyDown=oldShift
+    click(a) click(I.menu.proxy) assert(not a.menuActive and not a.glow:IsShown())
+    log("PASS inventory: held bag corner and atlas UVs, pointer-only additive light, menu, shift, escape and drag")
+    GetBindingKey,GameTooltip.SetOwner=key,owner
+end
+click(w.avatar)
+local m=I.menu
+assert(m.cover:IsShown() and ToggleGameMenu~=escape)
+do
+    assert(m.title.text=="背包管理" and m.Bg and m.edges and m.close.currentType=="close")
+    assert(m.handle.height==DFUI.PANEL_TITLE_HEIGHT and m.handle.width+3<m.width-m.close.width-3)
+    assert(m.rows[1]._dfSelState and not m.rows[2]._dfSelState and not m.rows[3]._dfSelState)
+    assert(m.rows[1].y==m.rows[3].y and m.rows[1].x+m.rows[1].width<m.rows[2].x)
+    assert(m.rows[5].icon and m.rows[5].textLabel.text=="整理排除" and m.rows[8].check.checked)
+    assert(m.rows[11].kind=="action" and m.rows[11].y==m.rows[12].y)
+    local function bounds()
+        for i,b in ipairs(m.rows) do
+            assert(b.x>=0 and b.x+b.width<=m.width and -b.y>=m.handle.height and -b.y+b.height<=m.height)
+            for j=1,i-1 do
+                local a=m.rows[j]
+                assert(a.x+a.width<=b.x or a.y-a.height>=b.y)
+            end
+        end
+    end
+    bounds()
+    local starts,stops=0,0
+    local beforeX,beforeY=w.x,w.y
+    local originalScale=w:GetScale()
+    function m:StartMoving() starts=starts+1 end
+    function m:StopMovingOrSizing() stops=stops+1 end
+    function m:GetLeft() return 210 end
+    function m:GetTop() return 640 end
+    m.handle:GetScript("OnDragStart")()
+    assert(m.moving and not w.moving and starts==1)
+    m.handle:GetScript("OnDragStop")()
+    assert(not m.moving and stops==1 and w.x==beforeX and w.y==beforeY)
+    assert(m.x==210 and m.y==640 and w.menuPosition.x==210*originalScale)
+    click(m.rows[6]) bounds()
+    assert(m.title.text=="按类型收纳" and m.rows[1].kind=="back" and m.x==210 and m.y==640)
+    click(m.rows[4]) bounds()
+    assert(m.title.text==I.groups[3].."收纳" and m.x==210 and m.y==640)
+    click(m.rows[1]) click(m.rows[1]) bounds()
+    click(m.close) assert(not m.cover:IsShown() and ToggleGameMenu==escape)
+    w:SetScale(.8) click(w.avatar)
+    assert(m.x*.8==210*originalScale and m.y*.8==640*originalScale)
+    m.handle:GetScript("OnDragStart")()
+    ToggleGameMenu()
+    assert(stops==2 and not m.moving and not m.cover:IsShown())
+    w:SetScale(originalScale) click(w.avatar)
+    click(m.handle)
+    assert(not w.menuPosition and m.x==-12 and m.y==0 and m.cover:IsShown())
+    m.GetLeft,m.GetTop,m.StartMoving,m.StopMovingOrSizing=nil,nil,nil,nil
+    log("PASS inventory: metal management panel, tabs, controls, independent drag, scale, subpages, close and reset")
+end
+ToggleGameMenu()
+assert(not m.cover:IsShown() and I:Shown() and ToggleGameMenu==escape)
+do
+    click(w.avatar)
+    local old,calls=ToggleGameMenu,0
+    local function other() calls=calls+1 old() end
+    ToggleGameMenu=other
+    m.cover:Hide()
+    click(w.avatar) ToggleGameMenu()
+    assert(ToggleGameMenu==other)
+    ToggleGameMenu()
+    assert(calls==1)
+    ToggleGameMenu=escape
+end
+click(w.avatar) click(m.rows[8]) I:Refresh() assert(not e:IsShown() and m.cover:IsShown() and not m.rows[8].check.checked)
+click(m.rows[8]) I:Refresh() assert(e:IsShown() and m.rows[8].check.checked)
+click(m.rows[5])
+assert(m.exclude and m.rows[2].bag==0 and m.rows[6].bag==4)
+m.rows[2]:GetScript("OnEnter")()
+assert(first.zone:IsShown() and not w.buttons.Bag2Item1.zone:IsShown())
+click(m.rows[2]) assert(I.owner.excluded[0])
+click(m.rows[2]) assert(not I.owner.excluded[0])
+click(m.rows[1]) click(m.rows[2]) I:Refresh()
+assert(not first.zone:IsShown() and I:Option("inventoryMode")=="分类")
+click(w.avatar) click(m.rows[1]) I:Refresh()
+click(w.avatar) click(m.rows[4]) assert(I.job and I.job.stackOnly)
+click(w.avatar) click(m.rows[3]) click(m.rows[5])
+assert(I:Combined() and not m.exclude and m.cover:IsShown())
+ToggleGameMenu() click(w.sort) assert(not I.job)
+click(w.sort) assert(I.job and not I.job.stackOnly)
+e:SetText("missing") I:Close()
+assert(not I.job and e:GetText()=="")
+I:Open() I:Refresh()
+click(w.avatar) click(m.rows[11]) I:Refresh()
+assert(I.archive:IsShown() and I.archive.area=="bags")
+I.archive:Hide()
+local oldGui,opened=DFUI.gui,nil
+DFUI.gui={Base={OpenConfig=function(_,index) opened=index end}}
+click(w.avatar) click(m.rows[12]) assert(opened==8)
+DFUI.gui=oldGui
+click(w.avatar) click(m.rows[3]) assert(not I:Combined() and not I:Shown())
+I:Command("combined") I:Refresh()
+log("PASS inventory: 84 slots, 13 free, right alignment, search gates and focus, menu actions, exclusions, stop and Escape")
+
+I:Event("BANKFRAME_OPENED") I:Refresh()
+local v=I.vault
+local last=v.buttons.Bag9Item16
+assert(v.width==514 and v.height==563 and not v.tabs and visible(v)==118)
+assert(v.filter.width==404 and v.filter.x==62 and v.filter.y==-37)
+assert(v.buttons.Bag0Item1.x==8 and v.buttons.Bag0Item1.y==-68)
+assert(last.x==134 and last.y==-362 and last:GetParent():GetID()==8 and last.id==16)
+assert(not v.fold and not w.fold and not v.bagSlots[-1] and v.stripPanel.y==32)
+assert(v.bagSlots[10]:GetParent()==v.stripPanel and v.bagSlots[10].space.text=="")
+assert(v.bagSlots[10].owned and v.sort and v.sort.x==-9 and v.buttons.Bag10Item1)
+local full=I.owner.bank
+assert(table.getn(full.slots)==118 and full.slots[89].bag==9 and full.slots[89].slot==1)
+baseline=scans
+v.filter:SetText("Weapon") I:Update(0)
+assert(v.hits==1 and string.find(v.notice.text,"1") and v.bagSlots[9].space.text==1)
+cursor={2,1} I:ToggleBagBar() assert(I:BarExpanded()) cursor=nil
+StackSplitFrame=CreateFrame() StackSplitFrame:Hide()
+last:GetScript("OnDragStart")() I:ToggleBagBar() assert(I:BarExpanded()) last:GetScript("OnDragStop")()
+local scale=v.scale
+local nextSlot=v.buttons.Bag10Item1
+assert(nextSlot.x==176 and nextSlot.y==-362 and nextSlot.alpha==1 and last:IsShown())
+assert(nextSlot:GetParent():GetID()==9 and nextSlot.id==1 and v.buttons.Bag11Item14.x==386)
+local count=clicks
+click(last) click(nextSlot) assert(clicks==count+2)
+v.filter:SetText("missing") I:Update(0) assert(v.hits==0)
+v.filter:SetText("") I:Update(0)
+click(v.bagSlots[9]) assert(v.selectedBag==9 and last.alpha==.32 and nextSlot.alpha==1)
+assert(v.bagSlots[9].check:IsShown())
+click(v.avatar) assert(m.rows[4].title=="显示包栏" and m.rows[1].y==-28)
+assert(m.title.text=="银行管理" and m.x==12 and not v.menuPosition)
+assert(m.proxy.allPoints==v.avatar and v.avatar.menuActive and not w.avatar.menuActive)
+click(m.rows[4]) I:Update(0) click(m.close)
+assert(not I:BarExpanded() and not v.stripPanel:IsShown() and not w.stripPanel:IsShown())
+assert(v.height==517 and v.buttons.Bag0Item1.y==-68 and not v.selectedBag and last.alpha==1)
+assert(not v.bagSlots[9].check:IsShown())
+click(v.bagSlots[9]) assert(not v.selectedBag and visible(v)==118)
+do
+    local oldScans=scans
+    w.bagSlots[1].title=nil
+    w.summaryList=nil
+    I:Refresh()
+    assert(w.bagSlots[1].title and not w.stripPanel:IsShown() and oldScans==scans)
+end
+click(w.avatar) assert(w.stripPanel:IsShown() and m.rows[1].y==-100 and m.rows[10].title=="显示包栏")
+click(m.rows[10]) I:Update(0) click(m.close)
+assert(I:BarExpanded() and v.stripPanel:IsShown() and not w.stripPanel:IsShown() and v.height==563)
+local function buttonCount()
+    local n=0
+    for _,b in pairs(v.buttons) do n=n+1 end
+    return n
+end
+local total=buttonCount()
+for i=1,20 do
+    I:ToggleBagBar() I:Update(0)
+    I:ToggleBagBar() I:Update(0)
+    I:Event("BAG_UPDATE_COOLDOWN") I:Update(0)
+end
+assert(total==118 and total==buttonCount() and scans==baseline and I.owner.bank==full)
+local function screen(width,height)
+    function UIParent:GetWidth() return width end
+    function UIParent:GetHeight() return height end
+    for _,s in ipairs({.6,1,1.3}) do
+        DFUI:SetTempDB("Bags","inventoryScale",s)
+        I:Refresh()
+        assert(w.scale<=s and v.scale<=s and v.scale*v.height<=height-51.99)
+        assert((v.x+v.width+18)*v.scale<=w.x*w.scale+.01 and (w.x+430)*w.scale<=width)
+        assert((w.y-w.height)*w.scale>=19.99 and v.y*v.scale<=height)
+    end
+end
+screen(1024,768) screen(1366,768) screen(1920,1080)
+assert(v.scale==1.3 and w.scale==1.3)
+do
+    local old=MainMenuBarBackpackButton
+    MainMenuBarBackpackButton=CreateFrame()
+    function MainMenuBarBackpackButton:GetTop() return 72 end
+    function MainMenuBarBackpackButton:GetRight() return 1275 end
+    function MainMenuBarBackpackButton:GetEffectiveScale() return 1.5 end
+    I:Refresh()
+    assert((w.y-w.height)*w.scale>=115.99)
+    MainMenuBarBackpackButton:Hide() I:Refresh()
+    assert(math.abs((w.y-w.height)*w.scale-88)<.01)
+    MainMenuBarBackpackButton=old
+end
+do
+    function v:GetLeft() return 10000 end
+    function v:GetTop() return -100 end
+    function w:GetLeft() return -500 end
+    function w:GetTop() return 2000 end
+    v.moved,w.moved=true,true
+    I:Refresh()
+    assert(v.x>0 and v.y>=v.height and w.x>=0 and w.y*w.scale<=1080)
+    assert((v.x+v.width+18)*v.scale<=w.x*w.scale+.01)
+    w.moved,v.moved=nil,nil
+    w.GetTop,w.GetLeft,v.GetTop,v.GetLeft=nil,nil,nil,nil
+end
+sizes[9],sizes[10]=1,0
+I:Event("PLAYERBANKBAGSLOTS_CHANGED") I:Refresh()
+assert(visible(v)==89 and nextSlot:IsShown() and not v.buttons.Bag11Item14:IsShown())
+sizes[9]=0
+I:Event("PLAYERBANKBAGSLOTS_CHANGED") I:Refresh()
+assert(visible(v)==88 and not nextSlot:IsShown())
+count=clicks click(nextSlot) assert(count==clicks)
+for id=5,8 do sizes[id]=0 end
+function GetNumBankSlots() return 1 end
+I:Event("PLAYERBANKBAGSLOTS_CHANGED") I:Refresh()
+assert(visible(v)==24 and v.height==227 and v.bagSlots[5].owned and not v.bagSlots[6].owned)
+assert(v.bagSlots[5].space.text=="空位" and v.bagSlots[6].space.text=="购买" and v.bagSlots[7].space.text=="未购")
+do
+    local calls,put=0
+    function GetBankSlotCost(n) assert(n==1) return 1000 end
+    StaticPopupDialogs={CONFIRM_BUY_BANK_SLOT={}}
+    function StaticPopup_Show(key) assert(key=="CONFIRM_BUY_BANK_SLOT") calls=calls+1 end
+    click(v.bagSlots[7]) assert(calls==0)
+    click(v.bagSlots[6]) assert(calls==1 and BankFrame.nextSlotCost==1000 and I:BankActive())
+    cursor={11,1} function PutItemInBag(id) put=id end
+    v.bagSlots[6]:GetScript("OnReceiveDrag")() assert(not put and calls==1)
+    v.bagSlots[5]:GetScript("OnReceiveDrag")() assert(put==25)
+    cursor=nil PutItemInBag=nil StaticPopupDialogs=nil StaticPopup_Show=nil GetBankSlotCost=nil
+end
+click(v.avatar) click(m.rows[5]) I:Refresh() assert(I.archive.area=="bank") I.archive:Hide()
+click(v.bagSlots[6]) I:Refresh()
+assert(not I.bankState and BankFrame.scale==.85 and BankFrame.alpha==.9)
+I:Event("BANKFRAME_CLOSED") I:Refresh()
+count=clicks click(v.buttons.Bag0Item1) assert(clicks==count)
+for i=1,5 do
+    I:Event("BANKFRAME_OPENED") I:Refresh() assert(I.bankState and visible(v)==24)
+    I:Event("BANKFRAME_CLOSED") I:Refresh()
+    assert(BankFrame.scale==.85 and BankFrame.alpha==.9 and buttonCount()==total)
+end
+log("PASS inventory: continuous bank 24/88/89/118, folded strips, empty slot, purchase confirmation, restore and scaling")
+local updateVault=I.UpdateVault
+I.UpdateVault=function() error("simulated bank drawing failure") end
+I:Event("BANKFRAME_OPENED") I:Refresh()
+assert(I.managing and not I.bankState and not v:IsShown() and BankFrame.scale==.85 and BankFrame.alpha==.9)
+I.UpdateVault=updateVault
+I:Refresh() assert(not I.bankState)
+I:Event("BANKFRAME_CLOSED") I:Event("BANKFRAME_OPENED") I:Refresh()
+assert(I.bankState and v:IsShown())
+BankFrame:Hide() I:Update(0)
+assert(not I.bankState and not v:IsShown() and BankFrame.scale==.85 and BankFrame.alpha==.9)
+I:Event("BANKFRAME_CLOSED")
+log("PASS inventory: render fault restores native bank, next visit retries, hidden bank releases overlay")
+do
+    local items,N=DFUI.tempDB.Items,DFUI.Tweaks
+    local saved,profiles,migration=N.state,DFUI_PROFILES,DFUI_TweaksMigration
+    DFUI_PROFILES,DFUI_TweaksMigration={Default={Items={}}},{}
+    N:BeforeSync()
+    assert(DFUI_PROFILES.Default.Items.qualityBorders==false and DFUI_PROFILES.Default.Items.bagSearch==false)
+    items.qualityBorders,items.bagSearch=false,false
+    I:Refresh()
+    assert(e:IsShown() and first.qualityDF:IsShown() and first.rim.g==1)
+    assert(not items.qualityBorders and not items.bagSearch)
+    N.state.before.Items.qualityBorders=false
+    I:Refresh() assert(not first.qualityDF:IsShown())
+    N.state.before.Items.qualityBorders=nil
+    click(w.avatar) click(m.rows[9]) I:Refresh()
+    assert(not I:Enhance("qualityBorders") and not first.qualityDF:IsShown())
+    click(m.rows[9]) I:Refresh()
+    assert(I:Enhance("qualityBorders") and first.qualityDF:IsShown())
+    assert(DFUI_SettingsHistory.Default[1]=="Items.qualityBorders")
+    click(m.rows[8]) I:Refresh() click(m.close)
+    assert(not e:IsShown())
+    N.state,DFUI_PROFILES,DFUI_TweaksMigration=saved,profiles,migration
+    items.qualityBorders,items.bagSearch=true,true
+    local s=I.packList[1]
+    for _,q in ipairs({2,3,4,5}) do
+        s.quality=q
+        I:Paint(w,first,s,"")
+        assert(first.trimKey==({[2]="green",[3]="blue",[4]="epic",[5]="legendary"})[q])
+        local r,g,b=GetItemQualityColor(q)
+        assert(first.rim.r==r and first.rim.g==g and first.rim.b==b)
+    end
+    s.quality=1
+    I:Paint(w,first,s,"")
+    assert(first.rim.r==.62 and not first.qualityDF:IsShown() and first.trimKey=="neutral")
+    assert(I:Matches(s,"消耗品") and I:Matches(s,"Food"))
+    local detail
+    ITEM_QUALITY1_DESC="普通"
+    function GameTooltip:IsOwned(b) return b==first end
+    function GameTooltip:AddLine(text) if string.find(text,"Food") then detail=text end end
+    first:GetScript("OnEnter")()
+    assert(detail=="普通  ·  Consumable / Food")
+    data[0][1]={2,37} I:Event("BAG_UPDATE") I:Refresh() expectCount(first,37)
+    data[0][1]={3,-7} I:Event("BAG_UPDATE") I:Refresh() expectCount(first,7) assert(first.count==1)
+    data[0][1]=nil I:Event("BAG_UPDATE") I:Refresh() expectCount(first)
+    assert(not first.qualityDF:IsShown() and first.rim.r==.46)
+end
+log("PASS inventory: native count layering, charges, empty reset, quality rims, type tips, legacy defaults and explicit opt-outs")
+
+-- Use the merchant, quest and loot fixtures without changing actual saved data.
+do
+    I.owner.excluded={}
+    sizes={[0]=16,[1]=4,[2]=2,[3]=3,[4]=2,[-1]=24,[5]=5}
+    fill()
+    I.previous=nil
+    I.fresh={}
+    I:Event("BAG_UPDATE") I:Refresh()
+    assert(not next(I.fresh) and not next(I.glowing))
+    local a,b=w.buttons.Bag1Item2,w.buttons.Bag2Item2
+    assert(w.buttons.Bag2Item1.questFrame:IsShown())
+    function GetNumQuestLogEntries() return 2 end
+    function GetQuestLogTitle(i) return "Quest",10,nil,i==1 end
+    function GetNumQuestLeaderBoards(i) assert(i==2) return 2 end
+    function GetQuestLogLeaderBoard(j,i)
+        assert(i==2)
+        if j==1 then return "Item2： 12 / 20","item" end
+        return "Item3: 0/2","monster"
+    end
+    local base=scans
+    I:Event("QUEST_LOG_UPDATE") I:Refresh()
+    assert(a.questFrame:IsShown() and b.questFrame:IsShown() and not w.buttons.Bag1Item3.questFrame:IsShown())
+    assert(a.record.group==3 and not a.quest:IsShown() and scans==base)
+    function GetNumQuestLogEntries() return 0 end
+    I:Event("QUEST_LOG_UPDATE") I:Refresh()
+    assert(not a.questFrame:IsShown() and not a.quest:IsShown())
+    data[0][2][2]=14
+    I:Event("BAG_UPDATE") I:Refresh()
+    assert(a.newGlow:IsShown() and a.newColor=="green" and a.flash:IsShown() and not b.newGlow:IsShown())
+    expectCount(a,14)
+    base=scans
+    I:Pulse(.5) assert(math.abs(a.newGlow.alpha-.2)<.001)
+    I:Pulse(.5) assert(a.newGlow.alpha==1 and not a.flash:IsShown() and scans==base)
+    I:Event("PLAYER_MONEY") I:Refresh() assert(not a.flash:IsShown())
+    for q=0,7 do
+        a.record.quality=q I:Paint(w,a,a.record,"")
+        assert(a.newColor==({"white","white","green","blue","purple","orange","artifact","heirloom"})[q+1])
+    end
+    DFUI:SetTempDB("Bags","markNew",false) I:Refresh() assert(not a.newGlow:IsShown() and not next(I.glowing))
+    DFUI:SetTempDB("Bags","markNew",true) I:Refresh()
+    I:Close() I:Open() I:Refresh() assert(not next(I.glowing))
+    data[0][2][2]=13 data[0][4]={2,1}
+    I:Event("BAG_UPDATE") I:Refresh() assert(not next(I.fresh))
+    local price=I.VendorValue
+    assert(price(I,"25")>0)
+    I.VendorValue=function(_,id) return id=="5" and 7 end
+    I.owner.protected["5"]=nil
+    MerchantFrame:Show() I:Event("MERCHANT_SHOW") I:Refresh()
+    assert(first.junk:IsShown() and not a.junk:IsShown())
+    I:ToggleProtection(link(5)) I:Refresh()
+    assert(not first.junk:IsShown() and first.guard.text=="保")
+    I:ToggleProtection(link(5)) I.VendorValue=function() return 0 end
+    I:Refresh() assert(not first.junk:IsShown())
+    I.VendorValue=price
+    MerchantFrame:Hide() I:Event("MERCHANT_CLOSED") I:Refresh() assert(not first.junk:IsShown())
+    log("PASS inventory: quest border and indexed goals, per-stack pulse, quality variants, merchant value and protection")
+end
+
+do
+    local function refresh()
+        I:Event("BAG_UPDATE")
+        I:Refresh()
+    end
+    local function finish()
+        for i=1,45 do I:Update(.2) end
+        assert(not I.job and not I.incoming and not cursor)
+    end
+    local owner=I.owner
+    assert(not owner.autoRoute and not next(owner.routes))
+    fill() refresh()
+    click(w.avatar) click(m.rows[6])
+    assert(m.exclude=="routes" and m.rows[9].disabled)
+    click(m.rows[4]) -- consumables
+    assert(m.rows[5].disabled and m.rows[7].disabled and not m.rows[4].disabled)
+    click(m.rows[4]) -- bag 1
+    assert(owner.routes[3]==1)
+    click(m.rows[9]) run() refresh()
+    assert(not data[0][2] and data[1][2][2]==20 and data[1][3][2]==7)
+    assert(data[2][1][2]==1 and data[4][1][2]==1)
+    click(w.avatar) click(m.rows[6]) click(m.rows[8]) click(m.cover)
+    assert(owner.autoRoute)
+    data[0]={{2,5}} data[1]={{2,18}} data[2]={} data[3]={} data[4]={}
+    I.previous=nil refresh() assert(not I.incoming)
+    local prior=moves
+    IsShiftKeyDown=function() return true end
+    data[0][1][2]=8 refresh()
+    data[0][1][2]=10 refresh()
+    assert(I.incoming and moves==prior)
+    LootFrame=CreateFrame() I:Update(.6) assert(not I.job and I.incoming)
+    LootFrame:Hide() I:Update(.6) assert(not I.job and I.incoming)
+    IsShiftKeyDown=noop finish()
+    assert(moves==prior+2 and data[0][1][2]==5 and data[1][1][2]==20 and data[1][2][2]==3)
+    assert(not I.incoming and not I.job)
+    assert(not first.newGlow:IsShown() and w.buttons.Bag2Item1.newGlow:IsShown())
+    I:Close() data[0][2]={2,4} refresh() finish()
+    assert(not data[0][2] and data[1][2][2]==7 and not I:Shown())
+    I:Open() I:Refresh()
+    data[1]={{2,20},{3,1},{3,1},{3,1}}
+    data[0][2]={2,4} refresh() prior=moves finish()
+    assert(moves==prior and data[0][2][2]==4)
+    data[1][4]=nil refresh() finish() assert(moves==prior)
+    owner.excluded[1]=true
+    data[0][3]={2,4} refresh() finish() assert(moves==prior)
+    owner.excluded[1]=nil
+    data[0][4]={2,4} refresh() assert(I.incoming)
+    I:Close() finish() assert(moves==prior)
+    I:Open() I:Refresh()
+    data[0][5]={2,1} refresh() assert(I.incoming)
+    UnitAffectingCombat=function() return true end
+    finish() UnitAffectingCombat=noop assert(moves==prior)
+    data[0][6]={2,2} refresh() assert(I.incoming)
+    MerchantFrame:Show() I:Event("MERCHANT_SHOW") finish()
+    MerchantFrame:Hide() I:Event("MERCHANT_CLOSED") assert(moves==prior)
+    data[0][7]={2,1} refresh()
+    cursor={3,1} I:Update(.6) cursor=nil finish() assert(moves==prior)
+    data[0][8]={2,1} refresh()
+    bagids[1]=12 finish() bagids[1]=11 assert(moves==prior)
+    sizes[3]=4 data[3][4]={2,6} refresh() finish() assert(moves==prior and not next(I.fresh))
+    sizes[3]=3 data[3][4]=nil refresh()
+    data[0][9]={2,1} refresh()
+    data[0][9]={3,1} refresh() finish() assert(moves==prior)
+    I.atBank=true data[0][6]={2,1} refresh() I.atBank=nil finish() assert(moves==prior)
+    Bagshui=true data[0][11]={2,1} refresh() Bagshui=nil finish() assert(moves==prior)
+    I:Open() I:Refresh()
+    owner.autoRoute=nil
+    click(w.avatar) click(m.rows[6]) click(m.rows[4]) click(m.rows[2]) click(m.cover)
+    assert(not next(owner.routes))
+    log("PASS inventory: routing menu, partial gains, burst loot, hidden bags, full, excluded, combat, bank, merchant, cursor, swap and coexistence")
+end
+
+do
+    local owner=I.owner
+    local ids={0,1,3}
+    math.randomseed(317)
+    for case=1,100 do
+        owner.routes={}
+        for g=1,6 do owner.routes[g]=ids[math.random(1,4)] end
+        for _,bag in ipairs(ids) do
+            for slot=1,sizes[bag] do
+                local id=math.random(1,case<=25 and 5 or 7)
+                data[bag][slot]=nil
+                if id<=5 then data[bag][slot]={id,id==3 and 1 or math.random(1,20)} end
+            end
+        end
+        local before=I:Scan(ids)
+        I:StartSort(false) run()
+        local after=I:Scan(ids)
+        local used,assigned={},{}
+        for id=1,5 do assert(before.counts[tostring(id)]==after.counts[tostring(id)]) end
+        for _,s in ipairs(after) do
+            local target=owner.routes[s.group]
+            if target then
+                used[target]=(used[target] or 0)+1
+                if s.bag==target then assigned[target]=(assigned[target] or 0)+1 end
+            end
+        end
+        for id,n in pairs(used) do
+            assert(assigned[id]==math.min(sizes[id],n),"underfilled target "..id.." in case "..case)
+        end
+        local prior=moves
+        I:StartSort(false) run()
+        assert(moves==prior and not cursor,"unstable routing in case "..case)
+    end
+    owner.routes={}
+    log("PASS inventory: 100 seeded type assignments, shared targets, overflow, conservation and stable second sort")
+end
+
+-- The banker's OpenAllBags opens 0..10. Frame number does not equal bag ID.
+do
+    local oldMoves=moves
+    function IsBagOpen(id)
+        for i,frame in ipairs(nativeFrames) do
+            if frame:IsShown() and frame:GetID()==id then return i end
+        end
+    end
+    I.nativeClose=function(id) nativeFrames[IsBagOpen(id)]:Hide() end
+    local function show(i,id)
+        nativeFrames[i]:SetID(id)
+        nativeFrames[i]:Show()
+    end
+    BankFrame:Show()
+    I:Event("BANKFRAME_OPENED") I:Update(0)
+    assert(I.bankState)
+    I:NativeBank()
+    click(w.avatar) click(m.rows[3])
+    for i=1,11 do show(i,11-i) end
+    show(12,-2)
+    I:Update(0)
+    local badge=I.returnButton
+    assert(not I:Combined() and badge:IsShown() and badge:GetParent()==nativeFrames[11])
+    nativeFrames[11]:Hide() I:Update(0)
+    assert(not badge:IsShown() and I.returnButton:GetParent()==nativeFrames[10])
+    show(11,0) I:Update(0)
+    assert(I.returnButton==badge)
+    click(badge) I:Update(0)
+    assert(I:Shown() and I:Combined() and I.bankState and not I.managing and not badge:IsShown())
+    for id=0,10 do assert(not IsBagOpen(id),"left stock bag "..id.." open") end
+    assert(IsBagOpen(-2)==12)
+    I:Command("separate") I:Update(0)
+    assert(not badge:IsShown(),"keyring cannot host the return button")
+    DFUI:SetTempDB("Bags","mergeBank",false)
+    show(2,0) show(4,7) I:Update(0)
+    I:Command("grouped") I:Update(0)
+    assert(I:Shown() and not I.bankState and IsBagOpen(7) and not IsBagOpen(0))
+    DFUI:SetTempDB("Bags","mergeBank",true) I:Update(0)
+    assert(I.bankState and not IsBagOpen(7))
+    I:Event("BANKFRAME_CLOSED") BankFrame:Hide()
+    I:Command("separate") show(4,3) I:Update(0)
+    assert(I.returnButton:IsShown())
+    click(I.returnButton) I:Update(0)
+    assert(I:Shown() and not IsBagOpen(3) and moves==oldMoves)
+    log("PASS inventory: separate return button, reused frames, 0..10 closure, keyring, bank opt-out and no moves")
+end
+
+do
+    local oldMoves=moves
+    sizes={[0]=16,[1]=18,[2]=18,[3]=16,[4]=16,[-1]=24,[5]=5}
+    populate(I.bags,71)
+    data[1][1]={4,8} data[1][3]={4,9} data[2][1]={4,7}
+    I:Event("BAG_UPDATE") I:Refresh()
+    local strip=w.bagSlots
+    assert(not w.stripPanel:IsShown() and w.stripPanel:GetParent()==m and strip[4]:GetParent()==w.stripPanel)
+    click(w.avatar)
+    assert(w.numBags==5 and string.find(w.bagCount.text,"5/5") and strip[4].space.text=="13/16")
+    assert(w.height==478 and first.x==260 and first.y==-75 and w.stripPanel:IsShown())
+    assert(strip[4].x+strip[4].width<=w.stripPanel.width and strip[4].height-strip[4].y<=w.stripPanel.height)
+    click(m.rows[5]) assert(not w.stripPanel:IsShown() and m.rows[1].y==-28)
+    click(m.rows[1]) assert(w.stripPanel:IsShown() and m.rows[1].y==-100)
+    assert(strip[1].summary.materials[1].count==17 and strip[2].summary.materials[1].count==7)
+    local value
+    function GameTooltip:AddDoubleLine(name,count)
+        if name=="Item4" then value=count end
+    end
+    local base=scans
+    do
+        local oldSound,sounds=PlaySound,0
+        function PlaySound(key) assert(key=="BAGMENUBUTTONPRESS") sounds=sounds+1 end
+        local function left(btn)
+            this,arg1=btn,"LeftButton"
+            btn:GetScript("OnClick")()
+        end
+        local press=strip[0].testPressed
+        assert(strip[0].testClick=="LeftButtonUp" and press.opacity==.45 and press.allPoints.width==32)
+        assert(not w.unpin:IsShown() and not strip[0].check:IsShown())
+        strip[0]:GetScript("OnEnter")() assert(sounds==0)
+        left(strip[0])
+        assert(w.selectedBag==0 and strip[0].check:IsShown() and w.unpin:IsShown())
+        assert(w.unpin.caption.text=="已固定主背包")
+        strip[0]:GetScript("OnLeave")()
+        strip[1]:GetScript("OnEnter")() left(strip[1])
+        assert(not strip[0].check:IsShown() and strip[1].check:IsShown() and w.unpin.caption.text=="已固定 1 号包")
+        -- Don't leave the button to clear its preview. The second click must do that.
+        left(strip[1])
+        assert(not w.selectedBag and not w.highlightBag and not strip[1].check:IsShown() and not w.unpin:IsShown())
+        assert(first.alpha==1 and not w.buttons.Bag2Item1.zone:IsShown() and sounds==3)
+        strip[1]:GetScript("OnLeave")()
+        click(m.cover) e:SetText("missing") I:Update(0) click(w.avatar)
+        assert(strip[1].alpha==.48)
+        left(strip[1]) assert(strip[1].alpha==1 and strip[1].check:IsShown())
+        click(m.cover) assert(w.unpin:IsShown() and w.selectedBag==1)
+        left(w.unpin)
+        assert(not w.unpin:IsShown() and not w.selectedBag and e:GetText()=="missing")
+        assert(first.alpha==.2 and strip[1].alpha==.48 and sounds==5)
+        PlaySound=oldSound
+        e:SetText("") I:Update(0) click(w.avatar)
+        assert(scans==base and moves==oldMoves)
+        log("PASS inventory: pressed overlay, pin feedback, immediate unpin and search-preserving footer")
+    end
+    strip[1]:GetScript("OnEnter")()
+    assert(value==17 and w.buttons.Bag2Item1.zone:IsShown() and first.alpha==.32)
+    click(strip[1]) strip[1]:GetScript("OnLeave")()
+    assert(w.selectedBag==1 and strip[1].active:IsShown() and first.alpha==.32)
+    strip[2]:GetScript("OnEnter")()
+    assert(strip[2].hover.alpha==.4 and not strip[2].active:IsShown() and strip[1].active:IsShown())
+    assert(w.highlightBag==2 and w.selectedBag==1)
+    strip[2]:GetScript("OnLeave")()
+    assert(not w.highlightBag and w.selectedBag==1 and strip[1].active:IsShown())
+    e:SetText("材料") I:Update(0)
+    assert(w.bagLegend.text=="命中 / 容量" and strip[1].space.text=="2/18" and strip[2].space.text=="1/18")
+    assert(w.buttons.Bag2Item1.alpha==1 and w.buttons.Bag2Item2.alpha==.2)
+    click(m.cover)
+    local bar=CreateFrame()
+    I:HookBagBar(bar,2)
+    value=nil
+    bar:GetScript("OnEnter")()
+    assert(value==7 and w.buttons.Bag3Item1.alpha==1 and w.buttons.Bag2Item1.alpha==.32)
+    bar:GetScript("OnLeave")()
+    assert(w.buttons.Bag2Item1.alpha==1 and w.buttons.Bag3Item1.alpha==.32)
+    click(w.avatar) click(strip[1]) click(m.cover) e:GetScript("OnEscapePressed")() I:Update(0)
+    assert(not w.selectedBag and first.alpha==1 and scans==base)
+    for _,view in ipairs({w,v,I.archive}) do
+        local box=view.filter
+        assert(box.capLeft.width==8 and box.capLeft.x==-5 and box.capRight.width==8)
+        assert(box.center.width+11==box.width and box.center.height==20 and box.glass.width==10)
+        assert(box.clear.width==17 and box.clear.x==-3)
+    end
+    I:Command("grouped") I:Refresh()
+    assert(w.headers[1].y==-75 and w.bagSlots[1].summary.materials[1].count==17)
+    I:Command("combined") sizes[4]=12 I:Event("BAG_UPDATE") I:Refresh()
+    assert(first.y==-75 and first.x==8 and visible(w)==80)
+    click(w.avatar) click(strip[4]) sizes[4]=0 I:Event("BAG_UPDATE") I:Refresh()
+    assert(not w.selectedBag and strip[4]:IsShown() and strip[4].space.text=="空位" and w.numBags==4)
+    assert(not w.unpin:IsShown() and not strip[4].check:IsShown())
+    local put,taken
+    local oldPickup,oldPut,oldShift=PickupBagFromSlot,PutItemInBag,IsShiftKeyDown
+    function PutItemInBag(id) put=id cursor=nil end
+    function PickupBagFromSlot(id) taken=id cursor={11,1} end
+    cursor={11,1} strip[4]:GetScript("OnReceiveDrag")()
+    assert(put==24 and not m.cover:IsShown() and not cursor)
+    I.dragging=first cursor={11,1} w.avatar:GetScript("OnEnter")()
+    assert(m.cover:IsShown() and w.stripPanel:IsShown())
+    strip[1]:GetScript("OnReceiveDrag")()
+    assert(put==21 and not I.dragging and not m.cover:IsShown())
+    click(w.avatar)
+    IsShiftKeyDown=function() return true end
+    click(strip[1]) assert(taken==21 and cursor and not m.cover:IsShown())
+    IsShiftKeyDown=oldShift cursor=nil
+    click(w.avatar)
+    strip[2]:GetScript("OnDragStart")()
+    assert(taken==22 and cursor and not m.cover:IsShown())
+    cursor=nil PutItemInBag,PickupBagFromSlot=oldPut,oldPickup
+    click(w.avatar)
+    click(strip[0]) assert(w.selectedBag==0)
+    click(m.cover)
+    bar:GetScript("OnEnter")() assert(w.hudBag==bar)
+    I:Close() assert(not w.selectedBag and not w.hudBag and not w.highlightBag and moves==oldMoves)
+    assert(not w.unpin:IsShown() and not strip[0].check:IsShown())
+    log("PASS inventory: search art, bag count, free slots, per-bag materials, hover, pin, query, grouping and resize")
+end
+do
+    local previous,oldMoves=I.hud,moves
+    local hud,original,drag={},0,0
+    I.hud=nil
+    for id=0,4 do
+        local btn=CreateFrame("CheckButton")
+        hud[id]=btn
+        btn:SetHeight(id==0 and 37 or 30)
+        btn:SetScale(id==0 and 1.5 or 1)
+        btn:SetScript("OnClick",function() original=original+1 end)
+        btn:SetScript("OnReceiveDrag",function() drag=drag+1 end)
+        btn:SetScript("OnDragStart",function() drag=drag+1 end)
+        I:HookBagBar(btn,id)
+    end
+    local main=hud[0]
+    main.FreeSlotsText=CreateFrame()
+    local overlay=main.dfBagInfo
+    local function info(id) return hud[id].dfBagInfo end
+    local function left(btn)
+        this,arg1=btn,"LeftButton"
+        btn:GetScript("OnClick")()
+    end
+    -- Re-applying hover preferences must not stack click handlers.
+    local handler=main:GetScript("OnClick")
+    main:SetScript("OnEnter",nil) main:SetScript("OnLeave",nil)
+    I:HookBagBar(main,0) assert(main:GetScript("OnClick")==handler)
+    click(main) assert(original==1 and not overlay:IsShown())
+    I:Open() I:Refresh()
+    local base=scans
+    assert(I:HudExpanded() and w.hudExpanded and main.FreeSlotsText.alpha==0)
+    assert(overlay:IsShown() and overlay.scale==1/1.5 and overlay.height==55.5)
+    assert(info(1).height==overlay.height and info(1):GetScale()==1 and info(4).space.text=="+")
+    assert(overlay.space.text=="0/16" and info(1).space.text=="0/18")
+    click(w.avatar)
+    assert(not w.stripPanel:IsShown() and m.rows[1].y==-28 and m.rows[10].title=="显示包栏")
+    click(m.cover)
+    I.dragging=first cursor={11,1} w.avatar:GetScript("OnEnter")()
+    assert(not m.cover:IsShown())
+    hud[1]:GetScript("OnReceiveDrag")() click(hud[1])
+    cursor=nil I.dragging=nil hud[1]:GetScript("OnDragStart")()
+    left(main) left(hud[1])
+    IsShiftKeyDown=function() return true end
+    click(hud[2]) IsShiftKeyDown=noop
+    assert(original==5 and drag==2 and not w.selectedBag)
+    click(hud[4]) assert(not w.selectedBag and not info(4).check:IsShown())
+    click(main) assert(w.selectedBag==0 and overlay.check:IsShown())
+    hud[1]:GetScript("OnEnter")() click(hud[1])
+    assert(w.selectedBag==1 and not overlay.check:IsShown() and info(1).check:IsShown() and first.alpha==.32)
+    click(hud[1])
+    assert(not w.selectedBag and not info(1).check:IsShown() and first.alpha==1)
+    hud[1]:GetScript("OnLeave")()
+    e:SetText("材料") I:Update(0)
+    assert(info(1).space.text=="2/18" and info(2).space.text=="1/18")
+    click(hud[2]) assert(w.selectedBag==2)
+    I:ToggleBagBar() I:Update(0)
+    assert(not w.hudExpanded and not overlay:IsShown() and main.FreeSlotsText.alpha==1)
+    click(w.avatar)
+    assert(w.stripPanel:IsShown() and m.rows[1].y==-100 and w.bagSlots[2].check:IsShown())
+    click(m.rows[10]) I:Update(0) click(m.close)
+    assert(w.hudExpanded and info(2).check:IsShown() and not w.stripPanel:IsShown())
+    click(w.unpin) assert(not info(2).check:IsShown() and e:GetText()=="材料")
+    e:SetText("") I:Update(0)
+    assert(info(1).space.text=="0/18" and scans==base and moves==oldMoves)
+    DFUI:SetTempDB("Bags","showBags",false) I:Refresh() click(w.avatar)
+    assert(w.stripPanel:IsShown() and not overlay:IsShown())
+    DFUI:SetTempDB("Bags","showBags",true)
+    main:SetScale(.5) I:Refresh()
+    assert(not w.stripPanel:IsShown() and m.rows[1].y==-28)
+    click(m.cover)
+    assert(overlay.height==30 and overlay.scale==2 and overlay:IsShown())
+    I:Close()
+    assert(not overlay:IsShown() and not info(2):IsShown() and main.FreeSlotsText.alpha==1)
+    click(hud[2]) assert(original==6)
+    I.hud=previous
+    log("PASS inventory: one active bag bar, HUD counts, search, pin, collapse, scale and stock click/drag")
+end
+do
+    local function stock() I:Event("BAG_UPDATE") I:Refresh() end
+    local function finish()
+        for i=1,45 do I:Update(.2) end
+        assert(not I.incoming and not cursor and not I.job)
+    end
+    local function reset()
+        for id=0,4 do data[id]={} end
+        data[3][1]={4,8}
+        I.previous=nil I.previousSlots=nil I.fresh={}
+        I.owner.autoRoute=true I.owner.routes={[4]=1,[5]=3}
+        stock() finish()
+    end
+    sizes={[0]=16,[1]=4,[2]=2,[3]=3,[4]=2,[-1]=24,[5]=5}
+    fill()
+    I.owner.excluded={} I.owner.protected={}
+    I:Open() reset()
+    data[0][1]=data[3][1] data[3][1]=nil data[3][2]={4,2}
+    stock()
+    assert(I.incoming["3:2"] and not I.incoming["0:1"] and not first.newGlow:IsShown())
+    finish()
+    assert(data[0][1][2]==8 and not data[3][2] and data[1][1][2]==2)
+    reset()
+    data[0][1]=data[3][1] data[3][1]=nil data[3][2]={4,8}
+    stock() finish()
+    assert(not data[1][1] and data[0][1][2]==8 and data[3][2][2]==8,"ambiguous identical stacks moved")
+    reset()
+    local info=GetItemInfo
+    function GetItemInfo(item) if I:ItemId(item)~="4" then return info(item) end end
+    local prior=I.owner.bags
+    data[0][7]={4,3}
+    stock()
+    assert(I.pendingData and I.owner.bags==prior and I.packList[7].unresolved)
+    I:Update(.6) assert(not I.job and data[0][7][2]==3)
+    GetItemInfo=info
+    I:Update(.3)
+    assert(I:Matches(I.packList[7],"材料") and w.summaries[0].byID["4"].count==3)
+    finish()
+    assert(not data[0][7] and data[1][1][2]==3 and data[3][1][2]==8 and not I.pendingData)
+    assert(w.summaries[1].byID["4"].count==3 and I:Scan(I.bags).counts["4"]==11)
+    local n=moves stock() finish() assert(moves==n)
+    reset()
+    for _,before in ipairs({true,false}) do
+        BankFrame:Show() I:Event("BANKFRAME_OPENED") I:Refresh()
+        data[0][1]={4,3} I:Event("BAG_UPDATE")
+        if before then I:Refresh() end
+        I:Event("BANKFRAME_CLOSED") BankFrame:Hide() finish()
+        assert(data[0][1][2]==3 and not data[1][1])
+        data[0][2]={4,2} stock() finish()
+        assert(not data[0][2] and data[1][1][2]==2)
+        reset()
+    end
+    I.owner.autoRoute=nil I.owner.routes={}
+    log("PASS inventory: move plus loot, ambiguous stacks, delayed metadata, bank timing and next ordinary gain")
+end
+do
+    fill()
+    I:Event("BAG_UPDATE") I:Refresh()
+    e:SetText("材料") I:Update(0)
+    BankFrame:Show() I:Event("BANKFRAME_OPENED") I:Refresh()
+    assert(v.filter:GetText()=="材料")
+    local base=scans
+    v.filter:SetText("Food") I:Update(0)
+    assert(e:GetText()=="Food" and v.hits>0)
+    I.archive.filter:SetText("private") I:Update(0)
+    assert(e:GetText()=="Food" and scans==base)
+    I:Close() assert(v.filter:GetText()=="Food")
+    I:Open() I:Refresh() assert(e:GetText()=="Food")
+    v.filter:GetScript("OnEscapePressed")() assert(e:GetText()=="")
+    e:SetText("Item3") assert(v.filter:GetText()=="Item3")
+    I:Event("BANKFRAME_CLOSED") BankFrame:Hide() I:Refresh()
+    assert(e:GetText()=="Item3")
+    I:Close() assert(e:GetText()=="" and v.filter:GetText()=="")
+    I:Open() I:Refresh()
+    log("PASS inventory: live search sync, independent archive, clear and last-window close")
+end
+do
+    local tip=DFUI_Libs.libtipscan
+    local old=tip.GetScanner
+    local calls=0
+    ITEM_STARTS_QUEST="This Item Begins a Quest"
+    ITEM_UNSELLABLE="No sell price"
+    local scanTip={}
+    function scanTip:SetHyperlink(item) self.id=I:ItemId(item) calls=calls+1 end
+    function scanTip:NumLines() return 3 end
+    function scanTip:FindText(text,exact)
+        assert(exact)
+        if text==ITEM_STARTS_QUEST and self.id=="1" then return 2 end
+        if text==ITEM_UNSELLABLE and self.id=="5" then return 3 end
+    end
+    function tip:GetScanner(name) assert(name=="InventoryHints") return scanTip end
+    local price=I.VendorValue
+    function I:VendorValue() return 10 end
+    MerchantFrame:Show() I:Event("MERCHANT_SHOW") I:Refresh()
+    local q=w.buttons.Bag2Item1
+    assert(q.quest:IsShown() and not q.questFrame:IsShown())
+    assert(not I:CanSellJunk(link(5),0) and not first.junk:IsShown())
+    local before=calls I:Refresh() assert(calls==before)
+    function GetNumQuestLogEntries() return 2 end
+    function GetQuestLogLeaderBoard() return "Item1: 1/2","item" end
+    I:Event("QUEST_LOG_UPDATE") I:Refresh()
+    assert(q.questFrame:IsShown() and not q.quest:IsShown())
+    tip.GetScanner=old ITEM_STARTS_QUEST=nil ITEM_UNSELLABLE=nil I.hints=nil
+    function GetNumQuestLogEntries() return 0 end
+    I:Event("QUEST_LOG_UPDATE") I:Refresh()
+    assert(first.rim.r==.44 and first.rim.g==.44 and first.rim.b==.44 and first.junk:IsShown())
+    click(w.avatar) click(m.rows[7]) assert(m.exclude=="sale")
+    click(m.rows[2]) click(m.cover) I:Refresh()
+    assert(I:BagProtected(0) and not I:BagProtected(1) and not I.owner.excluded[0])
+    assert(first.guard.text=="保" and not first.junk:IsShown())
+    local prev=clicks click(first) assert(clicks==prev)
+    click(w.avatar) click(m.rows[7]) click(m.rows[2]) click(m.cover)
+    I.VendorValue=noop I:Refresh()
+    assert(not first.junk:IsShown() and first.unknownPrice.text=="?" and not I:BagProtected(0))
+    click(first) assert(clicks==prev+1)
+    I.VendorValue=price MerchantFrame:Hide() I:Event("MERCHANT_CLOSED") I:Refresh()
+    log("PASS inventory: starter icon, active border, gray rim, no-value hint, unknown price and bag protection")
+end
+do
+    sizes[-1]=24
+    for b=5,10 do sizes[b]=16 end
+    bagids[5],bagids[6],bagids[7],bagids[8],bagids[9],bagids[10]=11,12,13,12,11,12
+    function BankButtonIDToInvSlotID(id,bag)
+        assert(bag==1 and id>=5 and id<=10)
+        return 20+id
+    end
+    local function open()
+        BankFrame:Show() I:Event("BANKFRAME_OPENED") I:Refresh()
+        assert(I:BankActive() and visible(v)==120)
+    end
+    local function close()
+        I:Event("BANKFRAME_CLOSED") BankFrame:Hide() I:Refresh()
+        assert(not I.job and not cursor)
+    end
+    local function start()
+        click(v.sort) assert(I.job and I.job.bank)
+    end
+    I.owner.routes={[4]=1}
+    local pack=data[0][1]
+    data[-1]={{4,16},{5,1}}
+    data[5]={{3,1}}
+    data[6]={{4,8},{4,6}}
+    data[7]={{4,3}}
+    data[8]={}
+    data[9]={{4,7},{1,1}}
+    data[10]={{2,3},{2,2}}
+    open()
+    local n=moves
+    locked=true click(v.sort) assert(not I.job) locked=nil
+    cursor={1,1} click(v.sort) assert(not I.job) cursor=nil
+    StackSplitFrame:Show() click(v.sort) assert(not I.job) StackSplitFrame:Hide()
+    start() assert(visible(v)==120)
+    click(v.sort) assert(not I.job)
+    start() bagids[5]=12 run() bagids[5]=11
+    start() UnitAffectingCombat=function() return true end run() UnitAffectingCombat=noop
+    start() I:NativeBank() assert(not I.job) close()
+    open() start() close() click(v.sort) assert(not I.job)
+    open() start() BankFrame:Hide() I:Update(.2) close()
+    open() start() I:Step(3.1) assert(not I.job and n==moves)
+    local before=I:Scan(I.bank)
+    start() run() I:Refresh()
+    assert(visible(v)==120 and moves>n and data[0][1]==pack and not cursor)
+    assert(data[-1][1][1]==1 and data[-1][2][1]==3)
+    assert(data[-1][3][2]==20 and data[-1][4][2]==3 and not data[9][1])
+    assert(data[6][1][2]==14 and data[7][1][2]==3 and data[10][1][2]==5)
+    assert(I.owner.bank.slots[1].id=="1")
+    local after=I:Scan(I.bank)
+    for id,count in pairs(before.counts) do assert(after.counts[id]==count) end
+    n=moves start() run() assert(n==moves)
+    close()
+    log("PASS inventory: whole bank sort, separate special bags, stop, timeout, combat, lock, swap and close")
+    math.randomseed(311)
+    open()
+    for trial=1,15 do
+        for _,b in ipairs(I.bank) do
+            for s=1,sizes[b] do
+                local id=math.random(1,7)
+                data[b][s]=nil
+                if id<=5 then data[b][s]={id,id==3 and 1 or math.random(1,20)} end
+            end
+        end
+        local before=I:Scan(I.bank)
+        start() run()
+        local after=I:Scan(I.bank)
+        assert(data[0][1]==pack and not cursor)
+        for id=1,5 do assert(before.counts[tostring(id)]==after.counts[tostring(id)]) end
+        local last={}
+        for _,s in ipairs(after) do
+            local pool=I:BagFamily(s.bag)
+            if last[pool] then assert(not I.Less(s,last[pool])) end
+            last[pool]=s
+        end
+        n=moves start() run() assert(n==moves)
+    end
+    close()
+    log("PASS inventory: 15 seeded 120-slot bank inventories, ordering, quantity conservation and stable second pass")
+
+    -- Same inventory, planner and 60 Hz simulated clock. The baseline only
+    -- changes the scheduler, injecting the former 180ms wait before each step.
+    sizes[10]=14
+    local function timed(mode,carried,latency)
+        latency=latency or .075
+        local ids=carried and I.bags or I.bank
+        local function begin()
+            if carried then click(w.sort) assert(I.job and not I.job.bank) else start() end
+        end
+        math.randomseed(20261213)
+        for _,b in ipairs(ids) do
+            data[b]={}
+            for s=1,sizes[b] do
+                local id=math.random(1,5)
+                data[b][s]={id,id==3 and 1 or math.random(1,20)}
+            end
+        end
+        if carried then
+            I:Open() I:Event("BAG_UPDATE") I:Refresh() assert(visible(w)==84)
+        else
+            BankFrame:Show() I:Event("BANKFRAME_OPENED") I:Refresh()
+            assert(visible(v)==118)
+        end
+        local before=I:Scan(ids)
+        local base=moves
+        begin()
+        local elapsed,delay,release=0,0,0
+        local dt=1/60
+        local read=GetContainerItemInfo
+        local locks,peak={},0
+        if mode=="slot" then
+            function GetContainerItemInfo(b,s)
+                local icon,qty,lock,q=read(b,s)
+                return icon,qty,locks[b..":"..s] or lock,q
+            end
+        end
+        while I.job do
+            elapsed=elapsed+dt
+            delay=delay+dt
+            local prior=moves
+            for key,untilTime in pairs(locks) do
+                if elapsed>=untilTime then
+                    locks[key]=nil
+                    I:Event("ITEM_LOCK_CHANGED")
+                end
+            end
+            if locked and elapsed>=release then
+                locked=nil
+                if mode~="poll" then I:Event("ITEM_LOCK_CHANGED") end
+            end
+            if mode=="fixed" then
+                if delay>=.18 then I:Step(delay) delay=0 end
+            else I:Update(dt) end
+            if moves>prior then
+                assert(moves==prior+1 and not locked and elapsed>=release)
+                if mode=="slot" then
+                    local pending=I.job.pending
+                    local op=pending[table.getn(pending)]
+                    peak=math.max(peak,table.getn(pending))
+                    for _,idx in ipairs({op.from,op.to}) do
+                        local s=I.job.list[idx]
+                        local key=s.bag..":"..s.slot
+                        assert(not locks[key],"reused a locked cell")
+                        locks[key]=elapsed+latency
+                    end
+                else locked=true release=elapsed+latency end
+                if mode~="poll" then I:Event(carried and "BAG_UPDATE" or "PLAYERBANKSLOTS_CHANGED") end
+            end
+            assert(elapsed<60 and not cursor)
+        end
+        GetContainerItemInfo=read
+        if mode=="slot" then assert(peak==(latency==.075 and 5 or 6) and not next(locks)) end
+        local after=I:Scan(ids)
+        for id,count in pairs(before.counts) do assert(after.counts[id]==count) end
+        assert(moves>base and not locked)
+        local done=moves begin() run() assert(moves==done)
+        if carried then I:Close() else close() end
+        return elapsed,moves-base
+    end
+    local fixed,n1=timed("fixed")
+    local wake,n2=timed("wake")
+    local poll,n3=timed("poll")
+    local slot,n4=timed("slot")
+    local slowBank,n5=timed("slot",false,.15)
+    assert(n5==n4 and n4<146 and slot<3.93 and slowBank<7.50)
+    assert(n1==n2 and n2==n3 and wake<fixed and poll<fixed)
+    assert(n4==n2 and slot<wake*.6)
+    log(string.format("PASS inventory: 118 slots, disjoint 75ms locks, 60fps, %.2fs vs serial %.2fs",slot,wake))
+    log(string.format("PASS inventory: 118 slots, %d moves, simulated 75ms lock at 60fps, fixed %.2fs, event %.2fs, polling %.2fs",n1,fixed,wake,poll))
+    sizes[0],sizes[1],sizes[2],sizes[3],sizes[4]=16,16,16,16,20
+    I.owner.excluded={} I.owner.routes={}
+    local serial,ns=timed("wake",true)
+    local parallel,np=timed("slot",true)
+    local slowPack,n6=timed("slot",true,.15)
+    assert(n6==np and np<100 and parallel<2.73 and slowPack<5.13)
+    log(string.format("PASS inventory: disjoint 150ms locks, 60fps, pack %.2fs, bank %.2fs",slowPack,slowBank))
+    assert(ns==np and parallel<serial*.6)
+    log(string.format("PASS inventory: 84 slots, %d moves, disjoint 75ms locks, 60fps, %.2fs vs serial %.2fs",np,parallel,serial))
+    local read=GetContainerItemInfo
+    for _,case in ipairs({"external","swap","timeout","stop","close"}) do
+        for _,id in ipairs(I.bags) do data[id]={} end
+        for s=1,16 do data[0][s]={2,10} end
+        I:Open() I:Event("BAG_UPDATE") I:Refresh()
+        local prior=moves
+        click(w.sort)
+        function GetContainerItemInfo(b,s)
+            local icon,qty,lock,q=read(b,s)
+            if b==0 and I.job and I.job.reserved[s] then lock=true end
+            return icon,qty,lock,q
+        end
+        I:Step(.02) I:Step(.02)
+        assert(I.job and table.getn(I.job.pending)==2 and moves==prior+2)
+        if case=="external" then data[1][1]={3,1}
+        elseif case=="swap" then bagids[1]=12
+        elseif case=="timeout" then I:Step(3.1)
+        elseif case=="stop" then click(w.sort)
+        else I:Close() end
+        I:Step(.02)
+        assert(not I.job and moves==prior+2 and not cursor,case)
+        GetContainerItemInfo=read bagids[1]=11
+    end
+    log("PASS inventory: two in-flight pairs, external change, bag swap, timeout, stop and close")
+    -- A full and partial stack in the wrong slots need one split, not a
+    -- pickup of the entire full stack. A hole can avoid a split altogether.
+    for _,id in ipairs(I.bags) do data[id]={} end
+    I:Open()
+    data[0]={{2,4},{2,20}}
+    local prior=moves
+    click(w.sort) run()
+    assert(moves==prior+1 and data[0][1][2]==20 and data[0][2][2]==4)
+    data[0]={[2]={2,4},[3]={2,20}}
+    click(w.sort) run()
+    assert(moves==prior+2 and data[0][1][2]==20 and data[0][2][2]==4 and not data[0][3])
+    I:Close()
+    log("PASS inventory: partial/full reversal and direct placement into hole, one move each")
+end

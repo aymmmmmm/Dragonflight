@@ -291,8 +291,7 @@ local function QM_Show()
 
     -- Clamp to screen edges
     local half = QM_FRAME_SIZE / 2
-    local screenW = UIParent:GetWidth() or 1024
-    local screenH = UIParent:GetHeight() or 768
+    local screenW, screenH = DFUI:GetScreenSizeFor(UIParent)
     if curX - half < 0 then curX = half end
     if curX + half > screenW then curX = screenW - half end
     if curY - half < 0 then curY = half end
@@ -381,9 +380,10 @@ end
 ----------------------------------------------------------------------
 
 function DFUI.Assist.ToggleQuickMark()
-    if not DFUI.Assist.db then return end
-    DFUI.Assist.db.uiQuickMark = not DFUI.Assist.db.uiQuickMark
-    if DFUI.Assist.db.uiQuickMark and not qmHooked then
+    local db = DFUI.tempDB and DFUI.tempDB.Assist
+    if not db or db.enabled == false then return end
+    DFUI.Assist:SetEnabled("uiQuickMark", not db.uiQuickMark)
+    if db.uiQuickMark and not qmHooked then
         local frame, name = QM_FindTargetFrame()
         QM_HookFrame(frame, name)
     end

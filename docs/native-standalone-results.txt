@@ -1,0 +1,493 @@
+PASS: 61 ordered checklist entries, evidence and settings panel mappings
+PASS: 172 TOC Lua entries, 107 legacy fields, native renderer and local assets
+PASS: runtime reads for 107 imported settings, 2 extensions, 13 alpha channels and 4 main controls
+PASS: 18 social, 20 links, 23 mounts, 27 shortcuts, 34 GUID casts, 47 history, 48 outline, 49 stamps, 54 simultaneous dispels, 55 local aura order, 56 threat, 57 heal/resurrection	standalone
+PASS: 18 social, 20 links, 23 mounts, 27 shortcuts, 34 GUID casts, 47 history, 48 outline, 49 stamps, 54 simultaneous dispels, 55 local aura order, 56 threat, 57 heal/resurrection	standalone
+PASS: 18 social, 20 links, 23 mounts, 27 shortcuts, 34 GUID casts, 47 history, 48 outline, 49 stamps, 54 simultaneous dispels, 55 local aura order, 56 threat, 57 heal/resurrection	standalone
+PASS: 18 social, 20 links, 23 mounts, 27 shortcuts, 34 GUID casts, 47 history, 48 outline, 49 stamps, 54 simultaneous dispels, 55 local aura order, 56 threat, 57 heal/resurrection	standalone
+PASS: 18 social, 20 links, 23 mounts, 27 shortcuts, 34 GUID casts, 47 history, 48 outline, 49 stamps, 54 simultaneous dispels, 55 local aura order, 56 threat, 57 heal/resurrection	standalone
+PASS: 18 social, 20 links, 23 mounts, 27 shortcuts, 34 GUID casts, 47 history, 48 outline, 49 stamps, 54 simultaneous dispels, 55 local aura order, 56 threat, 57 heal/resurrection	standalone
+PASS: 18 social, 20 links, 23 mounts, 27 shortcuts, 34 GUID casts, 47 history, 48 outline, 49 stamps, 54 simultaneous dispels, 55 local aura order, 56 threat, 57 heal/resurrection	standalone
+PASS: 18 social, 20 links, 23 mounts, 27 shortcuts, 34 GUID casts, 47 history, 48 outline, 49 stamps, 54 simultaneous dispels, 55 local aura order, 56 threat, 57 heal/resurrection	standalone
+PASS: DFUI only, 8 locales, 61 native owners and toggles, no required addon or external media root
+PASS: all 109 source defaults, native import, shared settings and undo	zhCN
+PASS: all 109 source defaults, native import, shared settings and undo	enUS
+PASS: plate locale	deDE	83	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	deDE
+PASS: native full mode, ownership, storage, target, recycling	deDE	stock
+PASS: plate locale	esES	83	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	esES
+PASS: native full mode, ownership, storage, target, recycling	esES	stock
+PASS: plate locale	frFR	77	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	frFR
+PASS: native full mode, ownership, storage, target, recycling	frFR	stock
+PASS: plate locale	koKR	82	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	koKR
+PASS: native full mode, ownership, storage, target, recycling	koKR	stock
+PASS: plate locale	ruRU	80	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	ruRU
+PASS: native full mode, ownership, storage, target, recycling	ruRU	stock
+PASS: plate locale	zhCN	77	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	stock
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	import
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	super
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	turtle
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	pool
+PASS: plate locale	enUS	81	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	stock
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	import
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	super
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	turtle
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	pool
+PASS: plate locale	zhTW	81	26	7
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhTW
+PASS: native full mode, ownership, storage, target, recycling	zhTW	stock
+PASS: 61 checklist rows and 72 primary/secondary setting references
+PASS: DFUI switch defaults, composite mappings and advanced parameters
+PASS: fresh defaults, passive switches and automation opt-in
+PASS: 61 settings, migration, isolation, roundtrip, restore
+PASS: wrapper return values, combat log, GUID, overlap, timeout
+PASS: overlays, prices, client gates, spell ranks
+PASS: no sale for unknown value or excluded bag, including after queueing
+PASS: saved protection for manual and automated sales with Bags disabled or Bagshui active
+PASS: inventory protection before sale and after queueing
+PASS: merchant queue, replacement, lock, close, duplicate click, throttling, buyback cancellation and empty bags
+PASS: link parsing, history cap, replay, macro hints and item arguments
+PASS: resurrection-only wakeup, cancel, expiry
+PASS: merchant tab hook cancels pending queue before the next tick
+PASS: native login, grid 40, stale click, rebind, collapse, party, preview, solo
+PASS: legacy string, validation, stale preview, copy, restore, aliases, ownership, dialog
+PASS: map difference, 20 zone cycles, stable pool, scaled marker tooltip, external tooltip ownership
+PASS item tips: stock snapshots, realm isolation, skill thresholds, item categories and legacy ownership
+PASS: price quantity, deduplication, auction guards, Shift, Bagshui, macro context
+PASS: nameplate reuse, expired identity, class color, scale and hide restoration
+PASS: target castbar rebind, late cancellation, channel and disable
+PASS: compact grid, buff, dispel, aggro, resurrection, heal, 20 roster cycles
+PASS: social class palette, matching fields, offline friend level/date, disabled and isolated records
+PASS: stance deduplication, class color, timestamp, history clear, spellbook, item TTL
+PASS: saved class colors, preset change, tint restore, party names, health and power
+PASS: coordinates, invalid positions, member icon restore, zoom and opacity bounds
+PASS: player bar, class portraits, unknown class, 20 toggles, energy tick disable
+PASS: minimap collapse, shortcut sync, arrow hit area and hidden top panel
+PASS: minimap clock format, shape, sun/moon, hidden zoom controls and wheel
+PASS: tracking cycle, cancellation, shared menu, cache, status, class spells and auto-hide
+PASS: mixed URL, quest and player links, copy, delegation and replay
+PASS: chat wheel, sticky whisper, font flags, centered edit box and reset
+PASS: macro icon resolution and fallback, localized reagent text, bag updates and disable
+PASS: error mute, diagnostic count, taxi dismount, stand and legacy ownership
+PASS: health fallback, tooltip class, guild, rank, live HP, existing scripts and reused lines
+PASS: simultaneous bags, keyring, bank, Tab and click clear, original alpha restore
+PASS: bag search restore, border clearing, trade full/free, auction placement and Shift hint
+PASS: enable comparison after login, two slots, AtlasLoot, empty slot, Shift release and disable
+PASS: cooldown enable after login, cancel, GCD, aura exclusion, shared style
+PASS: movable frame registration, modifier guard and right bar anchor restore
+PASS: action bar anchor, floating layout and faction decorations
+PASS: backpack, bag slots, keyring and independent micro menu scaling
+PASS: raid combat event damage, heal, miss, fade and clearing
+PASS: buff collapse, 90s boundary, auto reveal, ordering, cancellation, extra slots and debuffs
+PASS: zhCN on Lua 5.0.3
+[zhCN] ui_interaction.lua
+PASS: profile confirmation, backups, restore, delete, reset, Chinese input and Escape
+PASS: SuperWoW sizing, Shift policy, loot modifiers, bind opt-in, overflow, cleared slots
+PASS: global hooks, custom and native spell links, macro, cast and drag
+PASS: guild control and information dialogs use the shared skin and keep native actions
+PASS: recipe refresh, empty filter, quantity clamping, recipe switch, no materials
+PASS: one URL handler in either wrapping order, disabled handler and non-chat event
+[zhCN] ui_settings.lua
+PASS: switches, rendered settings, intentionally hidden settings	63	410	16
+PASS: dependency toggles, export, restore and nested controls	16	32
+PASS: all 55 slider positions
+PASS: module coverage, wheel, drag, dynamic ranges, hidden window and tab restoration
+PASS: above/below, last choice, scale, outside click, tab, Escape and hide
+PASS: 4:3 and 16:9, UI scales 1 and .87, four corners	zhCN
+PASS: localized labels, font control and four separate roll actions at font scale	1.5
+PASS: delayed search, partial page and hover, rows	649
+PASS search, navigation, compact layout and zero writes	524
+PASS: single reset, hidden settings, recent edits, profile isolation, confirmation and export
+PASS: additive cast and energy sparks, center pair, interrupted and target casts, pooled blend reset
+PASS: 32 samples, seven mirrored player borders, aura rows, dropdown, enlarged view, min/max bounds and routing
+PASS: preview drawing or caption changed across settings	289
+PASS: plate editor 12/8/6 rows, zoom, 64pt labels, conditional resets, save, apply and undo
+PASS: inline plate editor, shared preview, resizing, close, search, tabs and scroll return
+PASS: 109 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states
+PASS: preview switching, all modes, 6 grids, isolation, reuse, copy, compact, stop on hide
+[zhCN] ui_layout.lua
+PASS: player settings and shield-only updates
+PASS 06: all grids, offsets, sizes, scaling order, bonus buttons and background
+PASS: panel title center, size, shadow, color and page ownership
+PASS 07: six slots, scaled icons, native handler, outside drop and reload
+PASS 08: casting, channels, names, timer toggle, offsets, alignment
+PASS 15: map drag, reopen, quick mark corner at scales .87 and 1
+PASS: map opens without closing quests, hiding UI or capturing keys across size changes
+PASS: map blackout on first open, region change, zoom out/in, maximize, reopen and external hide
+PASS 16/30: focus name, hover, level, close and offline text
+PASS: pet, party and target-of-target text callbacks
+[zhCN] ui_typography.lua
+PASS: font coverage, late creation, switching, UTF-8 truncation and font-size cache
+PASS: health, shields, font recovery, search, icon counts, raid status and aura timers
+PASS: native action button states, original scripts, dynamic width, labels and duplicate skinning
+PASS: DF button atlas, bevel, shadow mask, narrow caps, hover, disabled and pressed states
+PASS: assist shortcut during fade, after close, and while minimized
+PASS: module coverage, labels, info and module page heights, guild registrar group toggle
+PASS: 50 diagnostics, paging, truncation and full detail
+PASS: buff inspector target, slot 32, player fallback, isolated from error history
+PASS: pending add-on state survives refresh and load-on-demand is enabled
+PASS: scaled panel and group titles, font switching, addon and migration dialogs
+PASS: migration color swatch and full RGB detail on zhCN Lua 5.0.3
+PASS: read-only conflict detection and no saved delegation
+[zhCN] ui_mail.lua
+PASS: DFUI mail layout, 12 sends, postage, payment guards, failures, cancellation and inbox collection
+[zhCN] ui_trade.lua
+PASS: Trade 344x446, six column insets and footer, 14 slots, native buttons, input, drag and texture assets
+PASS: player and recipient quality, replacement, uncached and cleared items, enchant text
+PASS: trade title expands, fits long names and restores short-name font and center
+[zhCN] ui_panels.lua
+PASS: Quest and Gossip footer, native re-anchoring, scroll clearance and unchanged book layout
+PASS: trainer closed, mid-scan failure, complete merge and forced rescan
+PASS: page 0 spell scans, 10 slots after flush	0	10
+PASS: hidden cooldown 0, pet removal by both events, empty and partial spell data
+PASS: rank, duplicate slot events, ambiguous name, page, stance and native slot resolution
+PASS: 3 scales x 3 grab points, top/middle/bottom, hidden drag, scroll and foreign tooltip
+PASS: 300 rows, selection 1/0, scroll 0/0, three matching keystrokes 0/0
+PASS: live cooldown, expiry, lost selection stays blocked, manual recovery, failed and successful switch
+PASS: Craft reorder inside throttle, rank identity, reagent check, used and ambiguous entries
+PASS: forge, multiple tools, missing focus, range changes, retry, click recheck and no idle list scan
+PASS: delayed profession, throttled duplicate, unknown cost, live bulk quantity and cooldown
+PASS: party pet, merged slot invalidation, cleared binding, text rank, hidden pet and trainer cache
+PASS: Survival fallback, delayed confirmation, identity mismatch and Enchanting recovery
+PASS: passive API and fallback, Shift pickup, tooltip paging, pet controls, reused and crowded tabs
+PASS: Trade/Craft output and reagent shortcuts, stale targets, closed chat, non-equipment, detail bounds
+PASS: long UTF-8 names, rank suffix, long description and independent three-digit count
+PASS: no orphan categories, combined filters, reset and folded category recovery
+PASS: search result reveal across pages, future spells and side tabs without casting
+PASS: cross-tab search, literal text, page restore, direct placement, ranks, slot updates and pet isolation
+PASS: single hover and press, leave while held, drag, reused art, duplicate actions, macros and ranks
+PASS: spell tooltip to either side, narrow fallback, scaled edges, follow-mouse and foreign ownership
+PASS: pet action token exclusion, pet bar refresh and close cleanup
+PASS: pet aliases, level and TP, pet loss, legacy favorites, independent ranks and search
+PASS: simple trade toolbar and explicit cached reagent search
+PASS: live material recheck, batch totals, recast progress and detached tracking across bag events
+PASS: rank and variant marks, stale clicks and drag, press during reorder, cast and dual wheel binding
+PASS: incremental description search, cache reuse and profession discovery outside first tab
+PASS: trainer attribution, live points, named talent prerequisite and recycled tooltip
+METRIC hover rebind: label=F2 tooltip=快捷键 · F2 tooltip redraws=1
+METRIC rank1 placed, ranks folded: shown=Rank 2 keys=nil tooltip=动作条使用其他等级：1 级 · F2
+METRIC rank1 placed, ranks folded, unplaced results=1 first=Cooking
+METRIC bulk 1st=需要: |cff40ff40熔炉|r 2nd=需要: |cff40ff40熔炉|r
+METRIC hold+wheel+release: pressed=Dish1 now=Dish4 nowFav=false
+METRIC 5 bag events recipeInfo=301 icons=0 numReagents=1 reagentInfo=3
+METRIC material query recipeInfo=0 icons=0 numReagents=300 reagentInfo=900
+METRIC same cached query extended recipeInfo=0 icons=0 numReagents=0 reagentInfo=0
+METRIC 5 bag events during query recipeInfo=301 icons=0 numReagents=1 reagentInfo=3
+PASS: cached inventory filter, three-digit quantities, live reorder and profession priority
+METRIC create held while query changes: was=Dish1 submitted=nil
+METRIC bulk button held across profession SHOW: was=Dish2 submitted=nil
+PASS: recipe press ownership across scroll, search and changed profession
+PASS: merged stock, missing links, independent amounts, wheel reuse and safe deferred profession reveal
+PASS: tracked Craft ranks remain distinct after list reorder and individual removal
+PASS: DF column order, tab page memory, reorder, player/pet toggles and exact/name/description priorities
+PASS: Dragonflight silver filter button, arrow and reset texture headers and pixel sizes
+PASS: shared gold spell frames, passive input guard, racial and rank subtitles and fallback
+PASS: compact filters, multi-select, reset, search cancellation, pet layout and Escape ownership
+PASS: mutually exclusive highlights, grey skill indicator, Shift reagent search and explicit category recovery
+PASS: Social search fonts, four tabs and single-line friend rows inside the inset
+PASS: Social class colours with external chat, difficulty, palette changes, offline friends and opt-out
+[zhCN] ui_inventory.lua
+PASS inventory: templates, identity, ten columns, filters, grouping, protection, modes, auto-open and Bagshui
+PASS inventory: split, restack, ordering, exclusions, specialty, unknown, swaps, locks, cursor, close and timeout
+PASS inventory: 50 seeded inventories preserve item counts, full stacks and stable order
+PASS inventory: incomplete bank, bounded retry, delayed count and cursor release without a bag event
+PASS inventory: bank overlay, native restore, immutable offline controls, character search, pagination and opt-out
+PASS inventory: held bag corner and atlas UVs, pointer-only additive light, menu, shift, escape and drag
+PASS inventory: metal management panel, tabs, controls, independent drag, scale, subpages, close and reset
+PASS inventory: 84 slots, 13 free, right alignment, search gates and focus, menu actions, exclusions, stop and Escape
+PASS inventory: continuous bank 24/88/89/118, folded strips, empty slot, purchase confirmation, restore and scaling
+PASS inventory: render fault restores native bank, next visit retries, hidden bank releases overlay
+PASS inventory: native count layering, charges, empty reset, quality rims, type tips, legacy defaults and explicit opt-outs
+PASS inventory: quest border and indexed goals, per-stack pulse, quality variants, merchant value and protection
+PASS inventory: routing menu, partial gains, burst loot, hidden bags, full, excluded, combat, bank, merchant, cursor, swap and coexistence
+PASS inventory: 100 seeded type assignments, shared targets, overflow, conservation and stable second sort
+PASS inventory: separate return button, reused frames, 0..10 closure, keyring, bank opt-out and no moves
+PASS inventory: pressed overlay, pin feedback, immediate unpin and search-preserving footer
+PASS inventory: search art, bag count, free slots, per-bag materials, hover, pin, query, grouping and resize
+PASS inventory: one active bag bar, HUD counts, search, pin, collapse, scale and stock click/drag
+PASS inventory: move plus loot, ambiguous stacks, delayed metadata, bank timing and next ordinary gain
+PASS inventory: live search sync, independent archive, clear and last-window close
+PASS inventory: starter icon, active border, gray rim, no-value hint, unknown price and bag protection
+PASS inventory: whole bank sort, separate special bags, stop, timeout, combat, lock, swap and close
+PASS inventory: 15 seeded 120-slot bank inventories, ordering, quantity conservation and stable second pass
+PASS inventory: 118 slots, disjoint 75ms locks, 60fps, 2.17s vs serial 10.02s
+PASS inventory: 118 slots, 120 moves, simulated 75ms lock at 60fps, fixed 22.18s, event 10.02s, polling 10.02s
+PASS inventory: disjoint 150ms locks, 60fps, pack 2.70s, bank 3.55s
+PASS inventory: 84 slots, 85 moves, disjoint 75ms locks, 60fps, 1.63s vs serial 7.10s
+PASS inventory: two in-flight pairs, external change, bag swap, timeout, stop and close
+PASS inventory: partial/full reversal and direct placement into hole, one move each
+[zhCN] ui_character.lua
+PASS character: snapshots, empty/ignored slots, rings, two-hand transition, missing copies, combat, cursor, locks, timeout
+PASS character: damage, defense, attack tooltip, localized bonus parsing, set exclusion
+PASS character: quality numbers, independent settings, enchant and empty slot replacement
+PASS skills: clicks, active tab art, localized colors, cost, native child, drag, clamp, reset, collapse
+PASS reputation: tab, hotkey, frame levels, header, native progress, recycled row and war marker clicks, detail sizing
+PASS honor, arena, pet: missing and late frame, centered native rank, subtab return, pet dismissal and recall
+PASS character: stats tab fallback, delayed portrait, reopen, player-only updates and score tooltip
+PASS stats: independent level card, persistent group toggle, missing tooltip, recovery and retry bound
+PASS character: full module, Dragonflight dimensions, slot anchors, skills round trip, pet layout and Outfitter fallback
+PASS character: CommonIcons controls, three masked tabs, native titles and acknowledgement, stats and shadows
+PASS character: select, double click, icons, ignored shirt/tabard, metadata, stale confirmation, lost and equip
+PASS character: ancestor visibility, gear paging, action bar macro reuse, closed panel, deletion and legacy sets
+PASS inspect: cached A, interrupted B, suppressed stale A, complete B, fresh A
+PASS inspect arena diagnostics: opt-in, matched page and target, exact raw, bounded storage, off and clear
+PASS inspect: mismatch fallback, honor pending, stale talent replies, incoming requests, reopen
+PASS inspect: full skin, model controls, header clearance, native clicks, slots, honor, talents and arena
+PASS inspect: delayed Nampower, unknown ID, stone effect, target swap, hunter weighting and self isolation
+[zhCN] ui_talents.lua
+PASS: DFUI talent layout, rank badges, planning and learning, tiers	7
+[zhCN] ui_iteminfo.lua
+PASS item info: real tooltip hooks with prices off, inspect alias, external bags, bank close, locks and metadata retry
+[zhCN] plate_settings.lua
+PASS: SP001-107, retired keys, fonts, locale fallbacks and validation
+PASS: NP09 non-destructive preview, explicit false/zero/empty, per-key undo conflicts
+PASS: profile lifecycle, DFUI1 round-trip, validation, failure rollback, presets and shared timer opt-in
+[zhCN] plate_integration.lua
+PASS: pending 61-module migration respects explicit nameplate edits
+PASS: 107 changed fields + 13 opacity values, live DB, DFUI1 and restore
+[zhCN] plate_native.lua
+PASS: 109 individual edits, reload and resets, style isolation, rollback	zhCN
+PASS: native full mode, ownership, storage, target, recycling	zhCN	stock
+[zhCN] plate_render.lua
+PASS: plate render zhCN
+[zhCN] plate_combat.lua
+PASS: plate combat zhCN
+PASS: zhCN optional modules enabled, font scale 0.7
+PASS: zhCN optional modules enabled, font scale 1.0
+PASS: zhCN optional modules enabled, font scale 1.5
+PASS: 61 checklist rows and 72 primary/secondary setting references
+PASS: DFUI switch defaults, composite mappings and advanced parameters
+PASS: fresh defaults, passive switches and automation opt-in
+PASS: 61 settings, migration, isolation, roundtrip, restore
+PASS: wrapper return values, combat log, GUID, overlap, timeout
+PASS: overlays, prices, client gates, spell ranks
+PASS: no sale for unknown value or excluded bag, including after queueing
+PASS: saved protection for manual and automated sales with Bags disabled or Bagshui active
+PASS: inventory protection before sale and after queueing
+PASS: merchant queue, replacement, lock, close, duplicate click, throttling, buyback cancellation and empty bags
+PASS: link parsing, history cap, replay, macro hints and item arguments
+PASS: resurrection-only wakeup, cancel, expiry
+PASS: merchant tab hook cancels pending queue before the next tick
+PASS: native login, grid 40, stale click, rebind, collapse, party, preview, solo
+PASS: legacy string, validation, stale preview, copy, restore, aliases, ownership, dialog
+PASS: map difference, 20 zone cycles, stable pool, scaled marker tooltip, external tooltip ownership
+PASS item tips: stock snapshots, realm isolation, skill thresholds, item categories and legacy ownership
+PASS: price quantity, deduplication, auction guards, Shift, Bagshui, macro context
+PASS: nameplate reuse, expired identity, class color, scale and hide restoration
+PASS: target castbar rebind, late cancellation, channel and disable
+PASS: compact grid, buff, dispel, aggro, resurrection, heal, 20 roster cycles
+PASS: social class palette, matching fields, offline friend level/date, disabled and isolated records
+PASS: stance deduplication, class color, timestamp, history clear, spellbook, item TTL
+PASS: saved class colors, preset change, tint restore, party names, health and power
+PASS: coordinates, invalid positions, member icon restore, zoom and opacity bounds
+PASS: player bar, class portraits, unknown class, 20 toggles, energy tick disable
+PASS: minimap collapse, shortcut sync, arrow hit area and hidden top panel
+PASS: minimap clock format, shape, sun/moon, hidden zoom controls and wheel
+PASS: tracking cycle, cancellation, shared menu, cache, status, class spells and auto-hide
+PASS: mixed URL, quest and player links, copy, delegation and replay
+PASS: chat wheel, sticky whisper, font flags, centered edit box and reset
+PASS: macro icon resolution and fallback, localized reagent text, bag updates and disable
+PASS: error mute, diagnostic count, taxi dismount, stand and legacy ownership
+PASS: health fallback, tooltip class, guild, rank, live HP, existing scripts and reused lines
+PASS: simultaneous bags, keyring, bank, Tab and click clear, original alpha restore
+PASS: bag search restore, border clearing, trade full/free, auction placement and Shift hint
+PASS: enable comparison after login, two slots, AtlasLoot, empty slot, Shift release and disable
+PASS: cooldown enable after login, cancel, GCD, aura exclusion, shared style
+PASS: movable frame registration, modifier guard and right bar anchor restore
+PASS: action bar anchor, floating layout and faction decorations
+PASS: backpack, bag slots, keyring and independent micro menu scaling
+PASS: raid combat event damage, heal, miss, fade and clearing
+PASS: buff collapse, 90s boundary, auto reveal, ordering, cancellation, extra slots and debuffs
+PASS: enUS on Lua 5.0.3
+[enUS] ui_interaction.lua
+PASS: profile confirmation, backups, restore, delete, reset, Chinese input and Escape
+PASS: SuperWoW sizing, Shift policy, loot modifiers, bind opt-in, overflow, cleared slots
+PASS: global hooks, custom and native spell links, macro, cast and drag
+PASS: guild control and information dialogs use the shared skin and keep native actions
+PASS: recipe refresh, empty filter, quantity clamping, recipe switch, no materials
+PASS: one URL handler in either wrapping order, disabled handler and non-chat event
+[enUS] ui_settings.lua
+PASS: switches, rendered settings, intentionally hidden settings	63	410	16
+PASS: dependency toggles, export, restore and nested controls	16	32
+PASS: all 55 slider positions
+PASS: module coverage, wheel, drag, dynamic ranges, hidden window and tab restoration
+PASS: above/below, last choice, scale, outside click, tab, Escape and hide
+PASS: 4:3 and 16:9, UI scales 1 and .87, four corners	enUS
+PASS: localized labels, font control and four separate roll actions at font scale	1.5
+PASS: delayed search, partial page and hover, rows	649
+PASS search, navigation, compact layout and zero writes	524
+PASS: single reset, hidden settings, recent edits, profile isolation, confirmation and export
+PASS: additive cast and energy sparks, center pair, interrupted and target casts, pooled blend reset
+PASS: 32 samples, seven mirrored player borders, aura rows, dropdown, enlarged view, min/max bounds and routing
+PASS: preview drawing or caption changed across settings	289
+PASS: plate editor 12/8/6 rows, zoom, 64pt labels, conditional resets, save, apply and undo
+PASS: inline plate editor, shared preview, resizing, close, search, tabs and scroll return
+PASS: 109 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states
+PASS: preview switching, all modes, 6 grids, isolation, reuse, copy, compact, stop on hide
+[enUS] ui_layout.lua
+PASS: player settings and shield-only updates
+PASS 06: all grids, offsets, sizes, scaling order, bonus buttons and background
+PASS: panel title center, size, shadow, color and page ownership
+PASS 07: six slots, scaled icons, native handler, outside drop and reload
+PASS 08: casting, channels, names, timer toggle, offsets, alignment
+PASS 15: map drag, reopen, quick mark corner at scales .87 and 1
+PASS: map opens without closing quests, hiding UI or capturing keys across size changes
+PASS: map blackout on first open, region change, zoom out/in, maximize, reopen and external hide
+PASS 16/30: focus name, hover, level, close and offline text
+PASS: pet, party and target-of-target text callbacks
+[enUS] ui_typography.lua
+PASS: font coverage, late creation, switching, UTF-8 truncation and font-size cache
+PASS: health, shields, font recovery, search, icon counts, raid status and aura timers
+PASS: native action button states, original scripts, dynamic width, labels and duplicate skinning
+PASS: DF button atlas, bevel, shadow mask, narrow caps, hover, disabled and pressed states
+PASS: assist shortcut during fade, after close, and while minimized
+PASS: module coverage, labels, info and module page heights, guild registrar group toggle
+PASS: 50 diagnostics, paging, truncation and full detail
+PASS: buff inspector target, slot 32, player fallback, isolated from error history
+PASS: pending add-on state survives refresh and load-on-demand is enabled
+PASS: scaled panel and group titles, font switching, addon and migration dialogs
+PASS: migration color swatch and full RGB detail on enUS Lua 5.0.3
+PASS: read-only conflict detection and no saved delegation
+[enUS] ui_mail.lua
+PASS: DFUI mail layout, 12 sends, postage, payment guards, failures, cancellation and inbox collection
+[enUS] ui_trade.lua
+PASS: Trade 344x446, six column insets and footer, 14 slots, native buttons, input, drag and texture assets
+PASS: player and recipient quality, replacement, uncached and cleared items, enchant text
+PASS: trade title expands, fits long names and restores short-name font and center
+[enUS] ui_panels.lua
+PASS: Quest and Gossip footer, native re-anchoring, scroll clearance and unchanged book layout
+PASS: trainer closed, mid-scan failure, complete merge and forced rescan
+PASS: page 0 spell scans, 10 slots after flush	0	10
+PASS: hidden cooldown 0, pet removal by both events, empty and partial spell data
+PASS: rank, duplicate slot events, ambiguous name, page, stance and native slot resolution
+PASS: 3 scales x 3 grab points, top/middle/bottom, hidden drag, scroll and foreign tooltip
+PASS: 300 rows, selection 1/0, scroll 0/0, three matching keystrokes 0/0
+PASS: live cooldown, expiry, lost selection stays blocked, manual recovery, failed and successful switch
+PASS: Craft reorder inside throttle, rank identity, reagent check, used and ambiguous entries
+PASS: forge, multiple tools, missing focus, range changes, retry, click recheck and no idle list scan
+PASS: delayed profession, throttled duplicate, unknown cost, live bulk quantity and cooldown
+PASS: party pet, merged slot invalidation, cleared binding, text rank, hidden pet and trainer cache
+PASS: Survival fallback, delayed confirmation, identity mismatch and Enchanting recovery
+PASS: passive API and fallback, Shift pickup, tooltip paging, pet controls, reused and crowded tabs
+PASS: Trade/Craft output and reagent shortcuts, stale targets, closed chat, non-equipment, detail bounds
+PASS: long UTF-8 names, rank suffix, long description and independent three-digit count
+PASS: no orphan categories, combined filters, reset and folded category recovery
+PASS: search result reveal across pages, future spells and side tabs without casting
+PASS: cross-tab search, literal text, page restore, direct placement, ranks, slot updates and pet isolation
+PASS: single hover and press, leave while held, drag, reused art, duplicate actions, macros and ranks
+PASS: spell tooltip to either side, narrow fallback, scaled edges, follow-mouse and foreign ownership
+PASS: pet action token exclusion, pet bar refresh and close cleanup
+PASS: pet aliases, level and TP, pet loss, legacy favorites, independent ranks and search
+PASS: simple trade toolbar and explicit cached reagent search
+PASS: live material recheck, batch totals, recast progress and detached tracking across bag events
+PASS: rank and variant marks, stale clicks and drag, press during reorder, cast and dual wheel binding
+PASS: incremental description search, cache reuse and profession discovery outside first tab
+PASS: trainer attribution, live points, named talent prerequisite and recycled tooltip
+METRIC hover rebind: label=F2 tooltip=快捷键 · F2 tooltip redraws=1
+METRIC rank1 placed, ranks folded: shown=Rank 2 keys=nil tooltip=动作条使用其他等级：1 级 · F2
+METRIC rank1 placed, ranks folded, unplaced results=1 first=Cooking
+METRIC bulk 1st=需要: |cff40ff40熔炉|r 2nd=需要: |cff40ff40熔炉|r
+METRIC hold+wheel+release: pressed=Dish1 now=Dish4 nowFav=false
+METRIC 5 bag events recipeInfo=301 icons=0 numReagents=1 reagentInfo=3
+METRIC material query recipeInfo=0 icons=0 numReagents=300 reagentInfo=900
+METRIC same cached query extended recipeInfo=0 icons=0 numReagents=0 reagentInfo=0
+METRIC 5 bag events during query recipeInfo=301 icons=0 numReagents=1 reagentInfo=3
+PASS: cached inventory filter, three-digit quantities, live reorder and profession priority
+METRIC create held while query changes: was=Dish1 submitted=nil
+METRIC bulk button held across profession SHOW: was=Dish2 submitted=nil
+PASS: recipe press ownership across scroll, search and changed profession
+PASS: merged stock, missing links, independent amounts, wheel reuse and safe deferred profession reveal
+PASS: tracked Craft ranks remain distinct after list reorder and individual removal
+PASS: DF column order, tab page memory, reorder, player/pet toggles and exact/name/description priorities
+PASS: Dragonflight silver filter button, arrow and reset texture headers and pixel sizes
+PASS: shared gold spell frames, passive input guard, racial and rank subtitles and fallback
+PASS: compact filters, multi-select, reset, search cancellation, pet layout and Escape ownership
+PASS: mutually exclusive highlights, grey skill indicator, Shift reagent search and explicit category recovery
+PASS: Social search fonts, four tabs and single-line friend rows inside the inset
+PASS: Social class colours with external chat, difficulty, palette changes, offline friends and opt-out
+[enUS] ui_inventory.lua
+PASS inventory: templates, identity, ten columns, filters, grouping, protection, modes, auto-open and Bagshui
+PASS inventory: split, restack, ordering, exclusions, specialty, unknown, swaps, locks, cursor, close and timeout
+PASS inventory: 50 seeded inventories preserve item counts, full stacks and stable order
+PASS inventory: incomplete bank, bounded retry, delayed count and cursor release without a bag event
+PASS inventory: bank overlay, native restore, immutable offline controls, character search, pagination and opt-out
+PASS inventory: held bag corner and atlas UVs, pointer-only additive light, menu, shift, escape and drag
+PASS inventory: metal management panel, tabs, controls, independent drag, scale, subpages, close and reset
+PASS inventory: 84 slots, 13 free, right alignment, search gates and focus, menu actions, exclusions, stop and Escape
+PASS inventory: continuous bank 24/88/89/118, folded strips, empty slot, purchase confirmation, restore and scaling
+PASS inventory: render fault restores native bank, next visit retries, hidden bank releases overlay
+PASS inventory: native count layering, charges, empty reset, quality rims, type tips, legacy defaults and explicit opt-outs
+PASS inventory: quest border and indexed goals, per-stack pulse, quality variants, merchant value and protection
+PASS inventory: routing menu, partial gains, burst loot, hidden bags, full, excluded, combat, bank, merchant, cursor, swap and coexistence
+PASS inventory: 100 seeded type assignments, shared targets, overflow, conservation and stable second sort
+PASS inventory: separate return button, reused frames, 0..10 closure, keyring, bank opt-out and no moves
+PASS inventory: pressed overlay, pin feedback, immediate unpin and search-preserving footer
+PASS inventory: search art, bag count, free slots, per-bag materials, hover, pin, query, grouping and resize
+PASS inventory: one active bag bar, HUD counts, search, pin, collapse, scale and stock click/drag
+PASS inventory: move plus loot, ambiguous stacks, delayed metadata, bank timing and next ordinary gain
+PASS inventory: live search sync, independent archive, clear and last-window close
+PASS inventory: starter icon, active border, gray rim, no-value hint, unknown price and bag protection
+PASS inventory: whole bank sort, separate special bags, stop, timeout, combat, lock, swap and close
+PASS inventory: 15 seeded 120-slot bank inventories, ordering, quantity conservation and stable second pass
+PASS inventory: 118 slots, disjoint 75ms locks, 60fps, 2.17s vs serial 10.02s
+PASS inventory: 118 slots, 120 moves, simulated 75ms lock at 60fps, fixed 22.18s, event 10.02s, polling 10.02s
+PASS inventory: disjoint 150ms locks, 60fps, pack 2.70s, bank 3.55s
+PASS inventory: 84 slots, 85 moves, disjoint 75ms locks, 60fps, 1.63s vs serial 7.10s
+PASS inventory: two in-flight pairs, external change, bag swap, timeout, stop and close
+PASS inventory: partial/full reversal and direct placement into hole, one move each
+[enUS] ui_character.lua
+PASS character: snapshots, empty/ignored slots, rings, two-hand transition, missing copies, combat, cursor, locks, timeout
+PASS character: damage, defense, attack tooltip, localized bonus parsing, set exclusion
+PASS character: quality numbers, independent settings, enchant and empty slot replacement
+PASS skills: clicks, active tab art, localized colors, cost, native child, drag, clamp, reset, collapse
+PASS reputation: tab, hotkey, frame levels, header, native progress, recycled row and war marker clicks, detail sizing
+PASS honor, arena, pet: missing and late frame, centered native rank, subtab return, pet dismissal and recall
+PASS character: stats tab fallback, delayed portrait, reopen, player-only updates and score tooltip
+PASS stats: independent level card, persistent group toggle, missing tooltip, recovery and retry bound
+PASS character: full module, Dragonflight dimensions, slot anchors, skills round trip, pet layout and Outfitter fallback
+PASS character: CommonIcons controls, three masked tabs, native titles and acknowledgement, stats and shadows
+PASS character: select, double click, icons, ignored shirt/tabard, metadata, stale confirmation, lost and equip
+PASS character: ancestor visibility, gear paging, action bar macro reuse, closed panel, deletion and legacy sets
+PASS inspect: cached A, interrupted B, suppressed stale A, complete B, fresh A
+PASS inspect arena diagnostics: opt-in, matched page and target, exact raw, bounded storage, off and clear
+PASS inspect: mismatch fallback, honor pending, stale talent replies, incoming requests, reopen
+PASS inspect: full skin, model controls, header clearance, native clicks, slots, honor, talents and arena
+PASS inspect: delayed Nampower, unknown ID, stone effect, target swap, hunter weighting and self isolation
+[enUS] ui_talents.lua
+PASS: DFUI talent layout, rank badges, planning and learning, tiers	7
+[enUS] ui_iteminfo.lua
+PASS item info: real tooltip hooks with prices off, inspect alias, external bags, bank close, locks and metadata retry
+[enUS] plate_settings.lua
+PASS: SP001-107, retired keys, fonts, locale fallbacks and validation
+PASS: NP09 non-destructive preview, explicit false/zero/empty, per-key undo conflicts
+PASS: profile lifecycle, DFUI1 round-trip, validation, failure rollback, presets and shared timer opt-in
+[enUS] plate_integration.lua
+PASS: pending 61-module migration respects explicit nameplate edits
+PASS: 107 changed fields + 13 opacity values, live DB, DFUI1 and restore
+[enUS] plate_native.lua
+PASS: 109 individual edits, reload and resets, style isolation, rollback	enUS
+PASS: native full mode, ownership, storage, target, recycling	enUS	stock
+[enUS] plate_render.lua
+PASS: plate render enUS
+[enUS] plate_combat.lua
+PASS: plate combat enUS
+PASS: enUS optional modules enabled, font scale 0.7
+PASS: enUS optional modules enabled, font scale 1.0
+PASS: enUS optional modules enabled, font scale 1.5
+PASS: isolated code and complete DFUI media directory. No game client or real saved variables used.

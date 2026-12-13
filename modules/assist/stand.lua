@@ -31,7 +31,7 @@ DFUI.Assist:register({
     default = true,
     events = {
         UI_ERROR_MESSAGE = function(self)
-            if needStand(arg1) then
+            if DFUI.Tweaks:Own(23) and needStand(arg1) then
                 if UIErrorsFrame then UIErrorsFrame:Clear() end
                 DoEmote("stand")
             end

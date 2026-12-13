@@ -9,7 +9,7 @@ DFUI:NewMod("ComboPoints", 1, function()
     local setup = DFUI.tempDB.ComboPoints
     if not setup.enabled then return end
 
-    local TEX_PATH = 'Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\generic\\'
+    local TEX_PATH = 'Interface\\AddOns\\Dragonflight\\media\\tex\\generic\\'
     local POINT_SIZE = 30
     local POINT_SPACING = 35
     local frames = {}

@@ -18,6 +18,8 @@ add(SPELL_FAILED_NOT_MOUNTED)
 add(ERR_ATTACK_MOUNTED)
 add(ERR_TAXIPLAYERALREADYMOUNTED)
 add(SPELL_FAILED_NOT_SHAPESHIFT)
+add(SPELL_NOT_SHAPESHIFTED)
+add(SPELL_NOT_SHAPESHIFTED_NOSPACE)
 add(ERR_NOT_WHILE_SHAPESHIFTED)
 add(ERR_TAXIPLAYERSHAPESHIFTED)
 add(ERR_CANT_INTERACT_SHAPESHIFTED)
@@ -29,6 +31,13 @@ add(ERR_MOUNT_SHAPESHIFTED)
 local mountPatterns = {
     "^Increases speed by",
     "^速度提高",
+    "^Erhöht Tempo um (.+)%%",
+    "^Aumenta la velocidad en un (.+)%%",
+    "^Augmente la vitesse de (.+)%%",
+    "^Скорость увеличена на (.+)%%",
+    "^이동 속도 (.+)%%만큼 증가",
+    "Lento y constante...",
+    "Aumenta la velocidad según tu habilidad de Montar.",
     "speed based on",
     "Slow and steady",
     "Riding",
@@ -80,6 +89,14 @@ local function Unshift()
                 return
             end
         end
+        if not DFUI.Tweaks:Turtle() then return end
+        for i=0,31 do
+            local icon=string.lower(GetPlayerBuffTexture(i) or "")
+            if string.find(icon,"ability_druid_treeoflife") or string.find(icon,"ability_druid_stagform") then
+                CancelPlayerBuff(i)
+                return
+            end
+        end
     else
         for i = 0, 31 do
             local tex = GetPlayerBuffTexture(i)
@@ -103,14 +120,14 @@ DFUI.Assist:register({
     default = false,
     events = {
         UI_ERROR_MESSAGE = function(self)
-            if arg1 and triggers[arg1] then
+            if DFUI.Tweaks:Own(23) and arg1 and triggers[arg1] then
                 CancelMount()
                 Unshift()
             end
         end,
         -- 打开飞行点强制下马
         TAXIMAP_OPENED = function(self)
-            CancelMount()
+            if DFUI.Tweaks:Own(23) then CancelMount() end
         end,
     },
 })

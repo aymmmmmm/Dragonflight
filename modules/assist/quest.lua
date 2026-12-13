@@ -62,6 +62,45 @@ local function takeReward()
     end
 end
 
+-- 分发器分别检查两个开关。两者都开时由接任务模块处理共享事件，避免双扫、双击。
+local function handleSharedEvent(self)
+    local accept = DFUI.Assist:IsEnabled("autoQuestAccept")
+    if self.key == "autoQuestTurnin" and accept then return end
+    if event == "QUEST_LOG_UPDATE" then
+        refreshQuestState()
+        return
+    end
+    if alt() then return end
+
+    local turnin = DFUI.Assist:IsEnabled("autoQuestTurnin")
+    local gossip = event == "GOSSIP_SHOW"
+    local prefix = gossip and "GossipTitleButton" or "QuestTitleButton"
+    local ready
+    for i = 1, 32 do
+        local b = getglobal(prefix .. i)
+        if b and b:IsVisible() then
+            -- 保留原先先接后交的优先级，不触碰商店等非任务对话项。
+            if gossip then
+                if accept and b.type == "Available" then
+                    b:Click()
+                    return
+                end
+                if turnin and not ready and b.type == "Active" and completed[stripText(b:GetText())] then
+                    ready = b
+                end
+            else
+                local title = stripText(b:GetText())
+                if accept and not completed[title] and not incomplete[title] then
+                    b:Click()
+                    return
+                end
+                if turnin and not ready and completed[title] then ready = b end
+            end
+        end
+    end
+    if ready then ready:Click() end
+end
+
 ----------------------------------------------------------------------
 -- 接受任务
 ----------------------------------------------------------------------
@@ -71,34 +110,11 @@ DFUI.Assist:register({
     desc = L["autoQuestAcceptDesc"],
     default = false,
     events = {
-        GOSSIP_SHOW = function(self)
-            if alt() then return end
-            for i = 1, 32 do
-                local b = getglobal("GossipTitleButton" .. i)
-                if b and b:IsVisible() and b.type == "Available" then
-                    b:Click()
-                    return
-                end
-            end
-        end,
+        GOSSIP_SHOW = handleSharedEvent,
+        QUEST_GREETING = handleSharedEvent,
+        QUEST_LOG_UPDATE = handleSharedEvent,
         QUEST_DETAIL = function(self)
             if not alt() then AcceptQuest() end
-        end,
-        QUEST_GREETING = function(self)
-            if alt() then return end
-            for i = 1, 32 do
-                local b = getglobal("QuestTitleButton" .. i)
-                if b and b:IsVisible() then
-                    local t = stripText(b:GetText())
-                    if not completed[t] and not incomplete[t] then
-                        b:Click()                 -- 不在日志 = 新任务，接
-                        return
-                    end
-                end
-            end
-        end,
-        QUEST_LOG_UPDATE = function(self)
-            refreshQuestState()
         end,
     },
 })
@@ -112,19 +128,9 @@ DFUI.Assist:register({
     desc = L["autoQuestTurninDesc"],
     default = false,
     events = {
-        GOSSIP_SHOW = function(self)
-            if alt() then return end
-            for i = 1, 32 do
-                local b = getglobal("GossipTitleButton" .. i)
-                if b and b:IsVisible() and b.type == "Active" then
-                    local t = stripText(b:GetText())
-                    if completed[t] then
-                        b:Click()                 -- 可交：点开进度窗
-                        return
-                    end
-                end
-            end
-        end,
+        GOSSIP_SHOW = handleSharedEvent,
+        QUEST_GREETING = handleSharedEvent,
+        QUEST_LOG_UPDATE = handleSharedEvent,
         QUEST_PROGRESS = function(self)
             if not alt() and IsQuestCompletable() then
                 CompleteQuest()
@@ -132,22 +138,6 @@ DFUI.Assist:register({
         end,
         QUEST_COMPLETE = function(self)
             if not alt() then takeReward() end
-        end,
-        QUEST_GREETING = function(self)
-            if alt() then return end
-            for i = 1, 32 do
-                local b = getglobal("QuestTitleButton" .. i)
-                if b and b:IsVisible() then
-                    local t = stripText(b:GetText())
-                    if completed[t] then
-                        b:Click()                 -- 交
-                        return
-                    end
-                end
-            end
-        end,
-        QUEST_LOG_UPDATE = function(self)
-            refreshQuestState()
         end,
     },
 })

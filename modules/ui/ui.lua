@@ -2,9 +2,9 @@ DFUI:NewDefaults("Ui", {
     enabled = {true},
     hideErrorMessage = {false, "checkbox", nil, nil, "界面调整", 1, "隐藏顶部UI错误消息(例如'法术尚未准备好')", nil, nil},
     lowHpWarn = {true, "checkbox", nil, nil, "界面调整", 2, "低血量时显示红色边框", nil, nil},
-    lowHpThreshold = {70, "slider", {5, 95, 5}, nil, "界面调整", 3, "低血量警告的生命值阈值", nil, nil},
+    lowHpThreshold = {70, "slider", {5, 95, 5}, "lowHpWarn", "界面调整", 3, "低血量警告的生命值阈值", nil, nil},
     cameraDistanceFactor = {3, "slider", {1, 5, 1}, nil, "界面调整", 4, "扩展最大镜头距离", nil, nil},
-    showPlates = {false, "checkbox", nil, nil, "界面调整", 5, "仅在战斗中显示姓名板", nil, nil},
+    showPlates = {false, "checkbox", nil, nil, "姓名板显隐", 5, "仅在战斗中显示姓名板", nil, nil},
 })
 
 DFUI:NewMod("Ui", 5, function()
@@ -191,30 +191,8 @@ DFUI:NewMod("Ui", 5, function()
         SetCVar("CameraDistanceMaxFactor", value)
     end
 
-    callbacks.showPlates = function(value)
-        if not DFUI.nameplateFrame then
-            local f = CreateFrame("Frame")
-            f:SetScript("OnEvent", function()
-                if event == "PLAYER_ENTERING_WORLD" then
-                    this:UnregisterEvent("PLAYER_ENTERING_WORLD")
-                    HideNameplates()
-                elseif event == "PLAYER_REGEN_DISABLED" then
-                    ShowNameplates()
-                else
-                    HideNameplates()
-                end
-            end)
-            DFUI.nameplateFrame = f
-        end
-
-        if value then
-            DFUI.nameplateFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
-            DFUI.nameplateFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
-            DFUI.nameplateFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
-            HideNameplates()
-        else
-            DFUI.nameplateFrame:UnregisterAllEvents()
-        end
+    callbacks.showPlates = function()
+        DFUI_Libs.libnameplate:WatchVisibility()
     end
 
     DFUI.activeScripts["LowHpWarnScript"] = false

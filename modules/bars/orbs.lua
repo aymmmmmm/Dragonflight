@@ -19,7 +19,7 @@ DFUI:NewDefaults("Orbs", {
     showText = {true, "checkbox", nil, "showOrbs", "文字", 13, "显示数值", nil, nil},
     textFormat = {"percent", "dropdown", {"percent", "current", "current/max"}, "showText", "文字", 14, "数值格式", nil, nil},
     textSize = {12, "slider", {8, 22, 1}, "showText", "文字", 15, "文字大小", nil, nil},
-    lowHealthAlert = {0.25, "slider", {0.1, 0.5, 0.1}, "showOrbs", "警告", 16, "低血量警告阈值", nil, nil},
+    lowHealthAlert = {0.25, "slider", {0.1, 0.5, 0.05}, "showOrbs", "警告", 16, "低血量警告阈值", nil, nil},
 })
 
 DFUI:NewMod("Orbs", 6, function()
@@ -29,7 +29,7 @@ DFUI:NewMod("Orbs", 6, function()
     for _, key in ipairs(staleKeys) do
         setup[key] = nil
     end
-    local texpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\orbs\\"
+    local texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\orbs\\"
     local ORB_SIZE = 150
     local FILL_TEX = texpath .. "orb_filling21.tga"
 

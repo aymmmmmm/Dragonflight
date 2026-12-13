@@ -71,10 +71,10 @@ _G.DFUI_FRAMEPOS = {}
 辅助局部函数（块内，外部不可见）：`SerializeValue` / `DeserializeValue`（值编解码）、`Checksum`（`math.mod(sum, 65536)`）、`SplitTopLevel(str, sep)`（按分隔符切分但跳过引号内与 `{}` 内的分隔符）。
 
 UI 侧调用链（`modules/gui/prof.lua`）：
-- 导出：`ShowExportDialog`（`prof.lua:499`）先抓 ShaguTweaks 快照、`DFUI:SaveTempDB()` 落盘当前档案，再 `DFUI:SerializeProfile(curProf)`，把结果填进只读弹窗。
-- 导入：弹窗"确认导入"按钮（`prof.lua:447`）→ `DFUI:DeserializeProfile(text)` → 重建 `DFUI.tempDB` + 回填默认值 → 回写 `ShaguTweaks_config` → `ReloadUI()`。
+- 导出由 SerializeProfile 生成原生设置串，排除旧快照。
+- 导入经校验、候选预览和用户确认后写入 DFUI。旧快照只用于迁移。
 
-> `DeserializeValue` 解析嵌套 table 时**不跟踪引号**（只按 `{}` 深度和 `;` 切分），所以 table 类型的配置值里不能放含 `;` `{` `}` 的字符串。当前所有 table 值都安全：`colour` 是 3 元数字数组，`Gui-shag.shaguSnapshot` 的键是 `compat.lua` 硬编码的英文名（只含字母和空格）、值是 0/1。
+> 字符串和表分隔符由 SplitTopLevel 处理，迁移与导出边界见 [配置系统](config-system.md)。
 
 ## 导出/导入字符串格式
 
@@ -139,7 +139,7 @@ DFUI_PROFILES[profile]      绝对像素坐标 {x, y}
 - 当前档案 `DFUI_PROFILES[profileName]` 里所有模块的设置项（即全部经 `NewDefaults` 注册的模块；模块数随版本增长，不固定）
 - `_FramePos`：仅包含用户手动拖拽过的框架位置（Ctrl+Shift+Alt 模式下拖拽）
 - `Errors.bugAutoToast` / `Errors.bugOnlyDFUI`：诊断页（tab16）两个复选框，原存 `DFUI_BUGS.prefs`，已迁进档案
-- `Gui-shag.shaguSnapshot`：ShaguTweaks 各模块开关的代管快照，导出时现抓、导入时在 `ReloadUI` 前回写 `ShaguTweaks_config`
+- `Gui-shag.shaguSnapshot` 仅兼容旧串。当前版本不会导出或回写旧插件。
 - `Generic` 等动态模块（但这类未注册 defaults 的伪模块会被 `SyncProfiles` 在下次登录清掉，见 config-system.md 已知坑 6）
 
 注：导出只序列化 `DFUI_PROFILES[profileName]` 中存在的内容。`SerializeProfile`（`core.lua:554`）按模块名排序遍历该档案，对每个 table 类型字段输出 `模块名:键=值,...`。**没有白名单**——判断一个选项能不能共享，只需看它有没有写进 `tempDB`。

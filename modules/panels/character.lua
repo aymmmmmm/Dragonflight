@@ -2,9 +2,309 @@ setfenv(1, DFUI:GetEnv())
 
 local TEX = DFUI:GetInfoOrCons("tex")
 
+local function stripe(parent,alpha)
+    local t=parent:CreateTexture(nil,"BACKGROUND")
+    t:SetTexture(TEX.."character\\doll-line.tga")
+    t:SetAllPoints(parent)
+    t:SetAlpha(alpha)
+    return t
+end
+
+-- Player and inspect use the same 10.1 art, even with Character disabled.
+function DFUI.SkinHonorPage(prefix,inset)
+    local frame=getglobal(prefix)
+    if not frame or frame.dfHonor then return end
+    -- The right tiles start at x=275 vs 22 on the left (253 pixel stride).
+    -- Crop the overlap and the transparent right/bottom padding, leaving 319 x 363.
+    local function quadrant(name,x,y,width,height)
+        local t=frame:CreateTexture(nil,"BACKGROUND")
+        t:SetTexture(TEX.."character\\honor-"..name..".tga")
+        t:SetTexCoord(0,width/(x==0 and 256 or 128),0,height/(y==0 and 256 or 128))
+        t:SetWidth(width)
+        t:SetHeight(height)
+        t:SetPoint("TOPLEFT",inset,"TOP",x-159.5,-2-y)
+        return t
+    end
+    frame.dfHonor={
+        quadrant("tl",0,0,253,256),quadrant("tr",253,0,66,256),
+        quadrant("bl",0,256,253,107),quadrant("br",253,256,66,107),
+    }
+    local function part(key) return getglobal(prefix..key) end
+    local function anchor(w,point,x,y)
+        if not w then return end
+        w:ClearAllPoints()
+        w:SetPoint(point,inset,"TOP",x,-y)
+    end
+    local bar=part("ProgressBar")
+    if bar then
+        anchor(bar,"TOP",0,6)
+        bar:SetWidth(311)
+        bar:SetHeight(28)
+        bar:SetStatusBarTexture(TEX.."character\\doll-skills-bar.tga")
+    end
+    anchor(part("CurrentHonor"),"RIGHT",143,-13)
+    local function centerRank()
+        local title,rank=part("CurrentPVPTitle"),part("CurrentPVPRank")
+        if not title or not rank then return end
+        local badge=part("PvPIcon")
+        anchor(badge,"CENTER",-130,20)
+        anchor(rank,"RIGHT",143,20)
+        rank:SetTextColor(1,.85,.5)
+        title:SetWidth(0)
+        local reserve=math.max(60,rank:GetStringWidth()+6)
+        title:SetWidth(math.min(math.max(1,title:GetStringWidth()),math.max(1,246-reserve)))
+        anchor(title,"CENTER",math.min(0,(40-reserve)/2),20)
+        for _,suffix in ipairs({"CurrentDKValue","LifeTimeDKValue"}) do
+            local dk=part(suffix)
+            if dk then
+                if tonumber(dk:GetText())==0 then dk:SetTextColor(.85,.82,.78)
+                else dk:SetTextColor(1,.42,.36) end
+            end
+        end
+    end
+    centerRank()
+    local update=getglobal(prefix.."_Update")
+    if update then
+        setglobal(prefix.."_Update",function(all)
+            update(all)
+            centerRank()
+        end)
+    end
+    local groups={
+        {"CurrentSessionTitle","CurrentHK","CurrentDK"},
+        {"YesterdayTitle","YesterdayHK","YesterdayContribution"},
+        {"ThisWeekTitle","ThisWeekHK","ThisWeekContribution"},
+        {"LastWeekTitle","LastWeekHK","LastWeekContribution","LastWeekStanding"},
+        {"LifeTimeTitle","LifeTimeHK","LifeTimeDK","LifeTimeRank"},
+    }
+    -- The partitions are part of the art. Their heights are not uniform.
+    local centers={53,106,161,214,292}
+    for index,group in ipairs(groups) do
+        local y=centers[index]
+        local heading=part(group[1])
+        anchor(heading,"LEFT",-140,y)
+        if heading then heading:SetTextColor(1,.85,.5) end
+        for i=2,table.getn(group) do
+            local row=part(group[i])
+            anchor(row,"CENTER",0,y+(i-1)*(index<4 and 14 or 15))
+            if row then
+                row:SetWidth(278)
+                if math.mod(i,2)==0 then stripe(row,.23) end
+                local label=part(group[i].."Text")
+                if label then label:SetTextColor(.91,.87,.78) end
+                local value=part(group[i].."Value")
+                if value and not string.find(group[i],"[HD]K$") then value:SetTextColor(1,1,1) end
+            end
+        end
+    end
+end
+
+local function winRate(details,period)
+    local games=getglobal(details..period.."Games")
+    local wins=getglobal(details..period.."Wins")
+    local n=games and tonumber(games:GetText())
+    local w=wins and tonumber(wins:GetText())
+    if not n or n<=0 or not w or w<0 or w>n then return "—" end
+    return math.floor(100*w/n+.5).."%"
+end
+
+-- Reflow label anchors only. Native wins, losses and ranks follow their columns.
+local function arenaColumns(details,key,bracket)
+    local week=getglobal(key.."WeekLabel")
+    if week then
+        week:SetWidth(49)
+        if GetLocale()=="zhCN" then week:SetText("本周") end
+    end
+    local games=getglobal(key.."GamesLabel")
+    local wl=getglobal(key.."WinLossLabel")
+    local rank=getglobal(key.."RankLabel")
+    if games and wl and rank then
+        games:SetWidth(42)
+        wl:SetWidth(68)
+        rank:SetWidth(52)
+        rank:ClearAllPoints()
+        rank:SetPoint("LEFT",wl,"RIGHT",50,0)
+        local label=details:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        label:SetTextColor(.84,.8,.74)
+        label:SetText(GetLocale()=="zhCN" and "胜率" or "Win %")
+        label:SetPoint("LEFT",wl,"RIGHT",0,0)
+        label:SetWidth(50)
+        local tint=details:CreateTexture(nil,"BACKGROUND")
+        tint:SetTexture(TEX.."character\\doll-line.tga")
+        tint:SetPoint("TOPLEFT",details,"TOPLEFT",16,-51)
+        tint:SetWidth(268)
+        tint:SetHeight(16)
+        tint:SetAlpha(.25)
+    end
+    local kind=details:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    kind:SetPoint("TOP",details,"TOPLEFT",162,-16)
+    kind:SetText(bracket)
+    local rating=getglobal(key.."Rating")
+    if rating then rating:SetTextColor(1,.95,.76) end
+    local rates={}
+    for _,period in ipairs({"Week","Season"}) do
+        local sep=getglobal(key..period.."Separator")
+        if sep and wl then
+            local rate=details:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+            rate:SetPoint("CENTER",sep,"CENTER",61,0)
+            rates[period]=rate
+        end
+    end
+    return rates
+end
+
+-- Both ArenaFrame.xml and InspectArenaFrame.xml inherit ArenaTeamTemplate.
+-- Keep its UI-Character-PVP-Elements border, crest, roster and click scripts.
+function DFUI.SkinArenaTeams(prefix,inset)
+    local page=getglobal(prefix)
+    if not page or page.dfArenaRows then return end
+    local rows={}
+    page.dfArenaRows=rows
+    local inspecting=prefix=="InspectArenaFrame"
+    if inspecting then
+        -- Inspect has no honor/arena subtabs or personal points above the inset.
+        local title=page:CreateFontString(nil,"OVERLAY","GameFontNormal")
+        title:SetPoint("CENTER",inset,"TOP",0,13)
+        title:SetText(GetLocale()=="zhCN" and "竞技场战队" or "Arena Teams")
+    end
+    local points=getglobal(prefix.."Points")
+    if points then
+        points:ClearAllPoints()
+        points:SetPoint("RIGHT",inset,"TOPRIGHT",-9,13)
+        points:SetWidth(76)
+        points:SetHeight(22)
+    end
+    for i=1,3 do
+        local name=prefix.."Team"..i
+        local team=getglobal(name)
+        if team then
+            team:ClearAllPoints()
+            -- 368 high inset: 12 margin, three 100-high rims, two 22 gaps.
+            team:SetPoint("TOP",inset,"TOP",0,-12-(i-1)*122)
+            for _,edge in ipairs({"Top","Left","Right","Bottom"}) do
+                local t=getglobal(name..edge)
+                if t then t:SetTexture(TEX.."character\\doll-pvp-elements.tga") end
+            end
+            local teamName=getglobal(name.."DetailsName")
+            local teamDetails=getglobal(name.."Details")
+            if teamDetails then
+                local bracket=({"2v2","3v3","5v5"})[i]
+                local key=name.."Details"
+                table.insert(rows,{team=team,details=teamDetails,key=key,bracket=bracket,
+                    empty=getglobal(name.."Text"),weekRank=getglobal(key.."WeekRank"),
+                    rates=arenaColumns(teamDetails,key,bracket)})
+            end
+            if inspecting and teamName and teamDetails then
+                -- InspectArenaFrame fills the name but never sets its anchor.
+                teamName:ClearAllPoints()
+                teamName:SetPoint("TOPLEFT",teamDetails,"TOPLEFT",18,-16)
+                teamName:SetWidth(124)
+            end
+            local bg=getglobal(name.."Background")
+            if bg then
+                bg:SetTexture(TEX.."character\\doll-pvp-elements.tga")
+                bg:SetTexCoord(15/512,350/512,11/512,106/512)
+                bg:SetVertexColor(.72,.72,.72)
+            end
+        end
+    end
+    -- Run after Turtle resets details on inspect and populates them on S2C_INFO.
+    local received=false
+    local function syncTeams()
+        local cn=GetLocale()=="zhCN"
+        for _,row in ipairs(rows) do
+            local occupied=row.details:IsShown()
+            row.team:SetAlpha(occupied and 1 or .4)
+            if occupied then
+                local name=getglobal(row.key.."Name")
+                local disband=getglobal(row.key.."DisbandButton")
+                if name then name:SetWidth(disband and disband:IsShown() and 104 or 124) end
+                for period,label in pairs(row.rates) do
+                    local text=winRate(row.key,period)
+                    label:SetText(text)
+                    if text=="—" then label:SetTextColor(.8,.8,.8)
+                    else label:SetTextColor(.52,.94,.62) end
+                end
+            elseif row.empty then
+                local note=cn and "等待数据" or "Waiting"
+                if received then
+                    if inspecting then note=cn and "暂无战队记录" or "No team record"
+                    else note=cn and "未加入战队" or "No team" end
+                end
+                row.empty:SetText(row.bracket.."  "..note)
+                row.empty:SetTextColor(1,.95,.84)
+            end
+            -- Both native handlers write a literal 0 here. Leave actual ranks alone.
+            if occupied and row.weekRank and tonumber(row.weekRank:GetText())==0 then
+                row.weekRank:SetText("—")
+            end
+        end
+    end
+    HookScript(page,"OnShow",function()
+        received=false
+        syncTeams()
+    end)
+    HookScript(page,"OnEvent",function()
+        if event~="CHAT_MSG_ADDON" or arg1~="TW_ARENA" or type(arg2)~="string" then return end
+        local _,_,who,payload=string.find(arg2,"^S2C_INFO;([^;]+);(.*)$")
+        if inspecting then
+            if who and who==UnitName("target") and payload~="" then received=true end
+        elseif not who and string.find(arg2,"^S2C_INFO;.+") then received=true end
+        if string.sub(arg2,1,9)=="S2C_INFO;" then syncTeams() end
+    end)
+    syncTeams()
+    local details=getglobal(prefix.."DetailsFrame")
+    if details then
+        details:ClearAllPoints()
+        details:SetPoint("TOPLEFT",inset,"TOPRIGHT",12,38)
+        details:SetBackdrop({bgFile=TEX.."interface\\UI-Background-Rock.blp"})
+        DFUI.ApplyDiamondMetalBorder(details,{cornerSize=30})
+        local heading=getglobal(prefix.."DetailsFrameTitle")
+        if heading and not inspecting then
+            local function rosterTitle()
+                local team=page.currentTeam and getglobal(prefix.."Team"..page.currentTeam.."DetailsName")
+                local title=team and team:GetText()
+                local suffix=GetLocale()=="zhCN" and "成员" or "Members"
+                heading:SetText(title and (DFUI.TruncateToWidth(title,108,heading).." · "..suffix) or suffix)
+            end
+            HookScript(details,"OnShow",rosterTitle)
+            local updates={}
+            for i=1,5 do
+                local key=prefix.."DetailsFrameMember"..i
+                local member=getglobal(key)
+                local captain=getglobal(key.."CaptainIcon")
+                local kick=getglobal(key.."KickButton")
+                if member and captain and kick then
+                    local label=member:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+                    local name=getglobal(key.."Name")
+                    label:SetPoint("RIGHT",kick,"LEFT",2,0)
+                    if name then name:SetWidth(85) end
+                    local function role()
+                        if captain:IsShown() then
+                            label:SetText(GetLocale()=="zhCN" and "队长" or "Leader")
+                            label:SetTextColor(1,.85,.5)
+                        elseif kick:IsShown() then
+                            label:SetText(GetLocale()=="zhCN" and "移除" or "Remove")
+                            label:SetTextColor(1,.52,.47)
+                        else label:SetText("") end
+                    end
+                    table.insert(updates,role)
+                end
+            end
+            HookScript(page,"OnEvent",function()
+                if event=="CHAT_MSG_ADDON" and arg1=="TW_ARENA" and type(arg2)=="string"
+                    and string.find(arg2,"^S2C_ROSTER;") then
+                    rosterTitle()
+                    for _,update in ipairs(updates) do update() end
+                end
+            end)
+        end
+    end
+end
+
 DFUI:NewDefaults("Character", {
     enabled = {true},
-    showItemRarity = {true, "checkbox", nil, nil, "面板美化", 1, "显示装备品质边框", nil, nil},
+    showItemRarity = {true, "checkbox", nil, nil, "面板美化", 1, "角色与观察显示装备品质边框", nil, nil},
 })
 
 DFUI:NewMod("Character", 5, function()
@@ -138,81 +438,8 @@ DFUI:NewMod("Character", 5, function()
         end
     end
 
-    -- SkillDetailScrollFrame（技能详情区）：换皮但保留功能
-    -- ⚠ 根因：vanilla 把详情元素(描述/成本/状态条/放弃按钮)挂在 SkillDetailScrollChildFrame 子，
-    -- 裸 Hide ChildFrame 会连带隐藏它们 → 选中技能无描述、专业无放弃按钮。
-    -- 仿 pfUI(character.lua:305-320)：先把功能元素 reparent 到 SkillDetailScrollFrame 再 Hide ChildFrame。
-    if SkillDetailScrollFrame then
-        local regions = {SkillDetailScrollFrame:GetRegions()}
-        for i = 1, table.getn(regions) do
-            local r = regions[i]
-            if r.GetObjectType and r:GetObjectType() == "Texture" then
-                r:SetTexture(nil); r:Hide()
-            end
-        end
-        NukeScrollBar(SkillDetailScrollFrameScrollBar)
-        -- 功能元素移出 ChildFrame（下面 Hide ChildFrame 只去空背景、不伤功能）
-        if SkillDetailCostText then SkillDetailCostText:SetParent(SkillDetailScrollFrame) end
-        if SkillDetailDescriptionText then SkillDetailDescriptionText:SetParent(SkillDetailScrollFrame) end
-        if SkillDetailStatusBar then SkillDetailStatusBar:SetParent(SkillDetailScrollFrame) end
-        -- 放弃按钮保持在状态条(其原父)下，随状态条显隐(未选中→状态条隐藏→按钮跟着隐藏，不残留)
-        if SkillDetailStatusBarUnlearnButton then SkillDetailStatusBarUnlearnButton:SetParent(SkillDetailStatusBar) end
-        if SkillDetailScrollChildFrame then
-            SkillDetailScrollChildFrame:Hide()
-        end
-    end
-
-    -- 声望 tab 对应：清掉 ReputationDetailFrame 装饰（pfUI character.lua:254 实证）
-    if ReputationDetailFrame then
-        local regions = {ReputationDetailFrame:GetRegions()}
-        for i = 1, table.getn(regions) do
-            local r = regions[i]
-            if r.GetObjectType and r:GetObjectType() == "Texture" and not r._dfKeep then
-                r:SetTexture(nil); r:Hide()   -- _dfKeep 跳过下面自建的羊皮纸/岩石(否则重跑时被清掉→羊皮纸消失)
-            end
-        end
-        ReputationDetailFrame:SetBackdrop(nil)   -- 清 vanilla 原生 backdrop / 旧 SetBackdrop 残留（GetRegions 清不到 backdrop，是两层框根因）
-        local rdVClose = getglobal("ReputationDetailCloseButton")
-        if rdVClose then rdVClose:Hide() end     -- 隐藏 vanilla 原生关闭按钮（用自制红关闭替代）
-        if not ReputationDetailFrame._dfSkinned then
-            -- 羊皮纸 + 钻石金属框 + 红关闭（替代自制 SetBackdrop；参考 quest/gossip 风格，边框用 diamond）
-            -- 1. 深色底铺满（承载底部复选框区，截图底部为深色）
-            local rdBg = ReputationDetailFrame:CreateTexture(nil, "BACKGROUND")
-            rdBg:SetTexture("Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\interface\\UI-Background-Rock.blp")
-            rdBg:SetDrawLayer("BACKGROUND")   -- 不用 sublevel 第二参(1.12 不可靠)，靠 layer 分离
-            rdBg:SetAllPoints(ReputationDetailFrame)
-            rdBg:SetVertexColor(0.55, 0.55, 0.55)   -- 岩石底压暗，衬底部复选框文字（可调）
-            rdBg._dfKeep = true                     -- 防被上面清纹理循环清掉
-            -- 2. 羊皮纸盖中上区（标题+描述），降到背景层防盖 vanilla 文字
-            local rdParch = DFUI.CreateParchment(ReputationDetailFrame, {8, -10, -8, 68})   -- 底边向下拉伸2px(70→68)齐凹陷下边，顶复原-10
-            rdParch:SetDrawLayer("BORDER")   -- BORDER 高于岩石 BACKGROUND、低于 vanilla 文字 ARTWORK
-            rdParch._dfKeep = true                  -- 防被上面清纹理循环清掉
-            -- 2b. 羊皮纸凹陷描边（增质感；大理石 bg 隐藏露羊皮纸，同 quest/gossip）
-            local rdInset = DFUI.CreateRetailInset(ReputationDetailFrame, {
-                name        = "DFUI_ReputationDetailInset",
-                anchors     = {6, -8, -6, 68},
-                followFrame = ReputationDetailFrame,
-            })
-            if rdInset and rdInset.bg then rdInset.bg:Hide() end
-            -- 3. 钻石金属边框（不传 showBackground，底已由上面提供）
-            local rdBorder = DFUI.ApplyDiamondMetalBorder(ReputationDetailFrame, {
-                name       = "DFUI_ReputationDetailBorder",
-                cornerSize = 30,
-            })
-            rdBorder:ClearAllPoints()   -- 边框四周外扩 1px
-            rdBorder:SetPoint("TOPLEFT",     ReputationDetailFrame, "TOPLEFT",     -1,  1)
-            rdBorder:SetPoint("BOTTOMRIGHT", ReputationDetailFrame, "BOTTOMRIGHT",  1, -1)
-            -- 4. 红关闭（vanilla detail 无 close 按钮）
-            local rdClose = DFUI.CreateRedButton(ReputationDetailFrame, "close", function() ReputationDetailFrame:Hide() end)
-            rdClose:SetPoint("TOPRIGHT", ReputationDetailFrame, "TOPRIGHT", -2, -2)
-            rdClose:SetWidth(20); rdClose:SetHeight(20)
-            rdClose:SetFrameLevel(ReputationDetailFrame:GetFrameLevel() + 6)
-            -- 5. 文字配色：标题金、描述深褐（羊皮纸上可读）
-            if ReputationDetailFactionName then ReputationDetailFactionName:SetTextColor(1, 0.82, 0) end
-            if ReputationDetailFactionDescription then ReputationDetailFactionDescription:SetTextColor(1, 1, 1) end
-            ReputationDetailFrame._dfSkinned = true
-        end
-    end
+    -- Keep the native ScrollChild and its text, status bar and buttons together.
+    HideBlizzardTextures(SkillDetailScrollFrame)
 
     -- 声望 tab 跟技能 tab 同等处理：清 ReputationListScrollFrame regions/children
     if ReputationListScrollFrame then
@@ -253,98 +480,8 @@ DFUI:NewMod("Character", 5, function()
     PetPaperDollCloseButton:Hide()
     SkillFrameCancelButton:Hide()
 
-    -- 荣誉/竞技场：隐藏暴雪纹理
-    local function StripHonorAndArena()
-        HideBlizzardTextures(HonorFrame)
-        -- 重贴荣誉槽位底图：这四张是 Turtle 自带的原生 1.12 BLP（在 patch.MPQ），
-        -- 被 HideBlizzardTextures 连同 General 底一起隐藏了。数据 FontString/子 Frame
-        -- 本就按这套底图的槽位锚定，故按原生偏移整图贴回即精确复刻（不动任何数据锚点）。
-        -- parent=HonorFrame、BACKGROUND 层 → 落在数据文本之下、honorInset(marble) 之上。
-        if HonorFrame and not HonorFrame._dfHonorSlots then
-            HonorFrame._dfHonorSlots = true
-            local slots = {
-                {"UI-Character-Honor-TopLeft",     256, 256,  22,  -65},
-                {"UI-Character-Honor-TopRight",    128, 256, 275,  -65},
-                {"UI-Character-Honor-BottomLeft",  256, 128,  22, -321},
-                {"UI-Character-Honor-BottomRight", 128, 128, 275, -321},
-            }
-            for i = 1, table.getn(slots) do
-                local s = slots[i]
-                local t = HonorFrame:CreateTexture(nil, "BACKGROUND")
-                t:SetTexture("Interface\\PaperDollInfoFrame\\" .. s[1])
-                t:SetWidth(s[2]); t:SetHeight(s[3])
-                t:SetPoint("TOPLEFT", HonorFrame, "TOPLEFT", s[4], s[5])
-            end
-        end
-        if ArenaFrame then
-            HideBlizzardTextures(ArenaFrame)
-            -- 美化团队按钮
-            for i = 1, 3 do
-                local team = getglobal("ArenaFrameTeam" .. i)
-                if team and not team._dfSkinned then
-                    team._dfSkinned = true   -- 先占位：任何情况下都不反复执行
-                    -- 清掉第一版残留的独立 inset frame（CreateRetailInset 建的，reload 不销毁 frame）
-                    if team._dfInset then team._dfInset:Hide(); team._dfInset = nil end
-                    -- DF 真素材皮肤（纯装饰）：pcall 隔离 —— 万一报错也绝不连累 ArenaFrame 显示/子 Tab 点击
-                    local ok, err = pcall(function()
-                        if team.SetBackdrop then team:SetBackdrop(nil) end
-                        local MARBLE = TEX .. "interface\\ui-background-marble.blp"
-                        local UF_H   = TEX .. "panels\\df\\professions\\uiframe_h.blp"
-                        local UF_V   = TEX .. "panels\\df\\professions\\uiframe_v.blp"
-                        local abg = team:CreateTexture(nil, "BACKGROUND")
-                        abg:SetTexture(MARBLE); abg:SetAllPoints(team); abg:SetVertexColor(0.72, 0.72, 0.72)
-                        local atop = team:CreateTexture(nil, "BORDER")
-                        atop:SetTexture(UF_H); atop:SetTexCoord(0.0, 1.0, 0.9063, 0.9297)
-                        atop:SetPoint("TOPLEFT", team, "TOPLEFT", 0, 0); atop:SetPoint("TOPRIGHT", team, "TOPRIGHT", 0, 0); atop:SetHeight(3)
-                        local abot = team:CreateTexture(nil, "BORDER")
-                        abot:SetTexture(UF_H); abot:SetTexCoord(0.0, 1.0, 0.8672, 0.8906)
-                        abot:SetPoint("BOTTOMLEFT", team, "BOTTOMLEFT", 0, 0); abot:SetPoint("BOTTOMRIGHT", team, "BOTTOMRIGHT", 0, 0); abot:SetHeight(3)
-                        local alft = team:CreateTexture(nil, "BORDER")
-                        alft:SetTexture(UF_V); alft:SetTexCoord(0.4844, 0.5313, 0.0, 1.0)
-                        alft:SetPoint("TOPLEFT", team, "TOPLEFT", 0, 0); alft:SetPoint("BOTTOMLEFT", team, "BOTTOMLEFT", 0, 0); alft:SetWidth(2)
-                        local argt = team:CreateTexture(nil, "BORDER")
-                        argt:SetTexture(UF_V); argt:SetTexCoord(0.5313, 0.4844, 0.0, 1.0)
-                        argt:SetPoint("TOPRIGHT", team, "TOPRIGHT", 0, 0); argt:SetPoint("BOTTOMRIGHT", team, "BOTTOMRIGHT", 0, 0); argt:SetWidth(2)
-                    end)
-                    if not ok then DEFAULT_CHAT_FRAME:AddMessage("|cffff8800[DFUI arena skin] "..tostring(err)) end
-                end
-            end
-        end
-    end
+    HideBlizzardTextures(SkillFrameExpandButtonFrame)
 
-    -- 技能 Tab："全部"区域 — 金属 Tab 风格
-    -- SkillFrameExpandButtonFrame 是容器（含"全部"文字背景），CollapseAllButton 是里面的 +/- 箭头
-    if SkillFrameExpandButtonFrame then
-        SkillFrameExpandButtonFrame:DisableDrawLayer("BACKGROUND")
-
-        local skillTabsPath = TEX .. "interface\\uiframetabs.blp"
-        local anchor = SkillFrameExpandButtonFrame
-        local sw = anchor:GetWidth() / 2
-        local sh = 28
-
-        local sLeft = anchor:CreateTexture(nil, "BACKGROUND")
-        sLeft:SetTexture(skillTabsPath)
-        sLeft:SetWidth(sw)
-        sLeft:SetHeight(sh)
-        sLeft:SetPoint("TOPLEFT", anchor, "TOPLEFT", -3, 4)
-        sLeft:SetTexCoord(0.015625, 0.5625, 0.816406, 0.957031)
-
-        local sRight = anchor:CreateTexture(nil, "BACKGROUND")
-        sRight:SetTexture(skillTabsPath)
-        sRight:SetWidth(sw)
-        sRight:SetHeight(sh)
-        sRight:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", 5, 4)
-        sRight:SetTexCoord(0.015625, 0.59375, 0.667969, 0.808594)
-
-        local sMiddle = anchor:CreateTexture(nil, "BACKGROUND")
-        sMiddle:SetTexture(skillTabsPath)
-        sMiddle:SetHeight(sh)
-        sMiddle:SetPoint("TOPLEFT", sLeft, "TOPRIGHT", 0, 0)
-        sMiddle:SetPoint("TOPRIGHT", sRight, "TOPLEFT", 0, 0)
-        sMiddle:SetTexCoord(0, 0.015625, 0.175781, 0.316406)
-    end
-
-    -- 称号下拉框（Turtle WoW 自定义：PaperDollFrameTitlesDropdown）
     local titlesDropdown = PaperDollFrameTitlesDropdown
     if titlesDropdown then
         -- 只隐藏暴雪背景纹理，不动位置、不动文字
@@ -393,49 +530,376 @@ DFUI:NewMod("Character", 5, function()
         titleBg:SetBackdropBorderColor(0.35, 0.32, 0.28, 0.7)
     end
 
-    _G.PetTab_Update = function() end
 
     local customBg = DFUI.CreatePaperDollFrame("DFUI_CharacterBg", CharacterFrame, 384, 512, 1)
-    customBg:SetPoint("TOPLEFT", CharacterFrame, "TOPLEFT", 12, -12)
-    customBg:SetPoint("BOTTOMRIGHT", CharacterFrame, "BOTTOMRIGHT", -32, 75)
+    -- Only resize the shell. Other pages still use the 1.12 frame dimensions.
+    local _, class = UnitClass("player")
+    local coords = DFUI_CLASS_ICON_COORDS[class]
+    if coords then
+        customBg.portrait:SetTexture(TEX .. "ui\\UI-Classes-Circles.tga")
+        customBg.portrait:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+    end
+    local function sizeBackground(width, height)
+        customBg:ClearAllPoints()
+        customBg:SetPoint("TOPLEFT", CharacterFrame, "TOPLEFT", 12, -12)
+        if coords then
+            if width then customBg.portrait:Show() else customBg.portrait:Hide() end
+            CharacterFramePortrait:SetAlpha(width and 0 or 1)
+        end
+        if width then
+            customBg:SetWidth(width)
+            customBg:SetHeight(height)
+            CharacterNameText:SetTextColor(1, 1, 1)
+        else
+            customBg:SetPoint("BOTTOMRIGHT", CharacterFrame, "BOTTOMRIGHT", -32, 75)
+            local c = DFUI.PANEL_TITLE_COLOR
+            CharacterNameText:SetTextColor(c.r, c.g, c.b)
+        end
+    end
+    sizeBackground()
+    DFUI.StylePanelTitle(customBg, CharacterNameText, nil, {leftInset=58})
+    customBg.usePanelTabStates=true
     customBg:SetFrameLevel(CharacterFrame:GetFrameLevel() + 1)
     customBg.Bg:SetDrawLayer("BACKGROUND", -1)
 
     CharacterFramePortrait:SetParent(customBg)
     CharacterFramePortrait:SetDrawLayer("BORDER", 0)
 
-    -- 模型区背后：DF 职业专属背景（retail UI-Character-Info-<Class>-BG，paperdollinfopart1/2.blp 抠出独立 POT 切片）
-    -- 9 个 vanilla 职业各一张 media\tex\character\classbg-<token>.tga（256x512 POT，内容 197x355 在左上角）
-    local CLASS_BG = {WARRIOR=1,PALADIN=1,HUNTER=1,ROGUE=1,PRIEST=1,SHAMAN=1,MAGE=1,WARLOCK=1,DRUID=1}
-    local characterBg = customBg:CreateTexture(nil, "OVERLAY")
-    local _, playerClassToken = UnitClass("player")
-    if playerClassToken and CLASS_BG[playerClassToken] then
-        characterBg:SetTexture(TEX .. "character\\classbg-" .. string.lower(playerClassToken) .. ".tga")
-        characterBg:SetTexCoord(0, 197/256, 0, 355/512)  -- 裁掉 POT 透明 padding，只显内容区
-        characterBg:SetVertexColor(1, 1, 1, 1)
-    else
-        -- 未知职业（DK/Monk/DH 等 retail 专属，1.12 不存在）→ 退回原暗底兜底
-        characterBg:SetTexture("Interface\\Buttons\\WHITE8X8")
-        characterBg:SetVertexColor(0, 0, 0, 0.3)
-    end
-    characterBg:SetPoint("TOPLEFT", customBg, "TOPLEFT", 55, -60)
-    characterBg:SetPoint("BOTTOMRIGHT", customBg, "BOTTOMRIGHT", -55, 60)
-    characterBg:Hide()
-
-    local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(CharacterFrame) end)
-    closeButton:SetPoint("TOPRIGHT", customBg, "TOPRIGHT", 0, -1)
-    closeButton:SetWidth(20)
-    closeButton:SetHeight(20)
-    closeButton:SetFrameLevel(customBg:GetFrameLevel() + 3)
+    local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(CharacterFrame) end, customBg)
 
     -- 声望 Tab 凹陷容器（retail-style 9-slice + marble 底）
+    local function place(widget,point,parent,relative,x,y,width,height)
+        if not widget then return end
+        widget:ClearAllPoints()
+        widget:SetPoint(point,parent,relative,x,y)
+        if width then widget:SetWidth(width) end
+        if height then widget:SetHeight(height) end
+    end
+
+    local function textHeight(text)
+        if not text or not text:IsShown() then return 0 end
+        return math.max(text.GetStringHeight and text:GetStringHeight() or 0,text:GetHeight() or 0)
+    end
+
+    local petInset=DFUI.CreateRetailInset(customBg,{
+        name="DFUI_PetInset", anchors={5,-60,-5,6}, followFrame=PetPaperDollFrame,
+    })
+    PetPaperDollFrame:SetFrameLevel(petInset:GetFrameLevel()+1)
+    -- ChangeCharacterFrameEra uses the visible metal frame for these offsets.
+    -- PetModelFrame keeps Model_OnUpdate and its original rotation buttons.
+    place(PetNameText,"CENTER",customBg,"TOP",0,-11,216,14)
+    place(PetLevelText,"TOP",customBg,"TOP",0,-27)
+    place(PetLoyaltyText,"TOP",PetLevelText,"BOTTOM",0,-2)
+    place(PetModelFrame,"TOPLEFT",customBg,"TOPLEFT",9,-66,318,224)
+    place(PetModelFrameRotateLeftButton,"TOPLEFT",PetModelFrame,"TOPLEFT",0,0)
+    place(PetModelFrameRotateRightButton,"TOPLEFT",PetModelFrameRotateLeftButton,"TOPRIGHT",0,0)
+    place(PetResistanceFrame,"TOPRIGHT",PetModelFrame,"TOPRIGHT",0,0)
+    -- 87 units between the model and XP. Keep the native stat frames and tooltips.
+    local attributes=PetAttributesFrame
+    place(attributes,"TOP",customBg,"TOP",0,-290,312,86)
+    if attributes then
+        HideBlizzardTextures(attributes)
+        local cn=GetLocale()=="zhCN"
+        local combat={"Attack","AttackPower","Damage","Defense","Armor"}
+        for column,caption in ipairs({cn and "主属性" or "Attributes",cn and "战斗属性" or "Combat"}) do
+            local x=(column-1)*158
+            local art=attributes:CreateTexture(nil,"BACKGROUND")
+            art:SetTexture(TEX.."character\\doll-title.tga")
+            place(art,"TOPLEFT",attributes,"TOPLEFT",x,0,154,20)
+            local title=attributes:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+            title:SetTextColor(1,.85,.5)
+            title:SetText(caption)
+            title:SetPoint("CENTER",art,"CENTER",0,0)
+            for i=1,5 do
+                local key=column==1 and "PetStatFrame"..i or "Pet"..combat[i].."Frame"
+                local stat=getglobal(key)
+                if stat then
+                    place(stat,"TOPLEFT",attributes,"TOPLEFT",x+6,-20-(i-1)*13,142,13)
+                    if math.mod(i,2)==0 then stripe(stat,.27) end
+                    local label=getglobal(key.."Label")
+                    if label then label:SetTextColor(.91,.87,.78) end
+                end
+            end
+        end
+    end
+    local xp=PetPaperDollFrameExpBar
+    if xp then
+        place(xp,"BOTTOM",customBg,"BOTTOM",0,36,312,11)
+        for _,t in ipairs({xp:GetRegions()}) do
+            if t:GetObjectType()=="Texture" and string.find(t:GetTexture() or "","UI%-MainMenuBar%-Dwarf") then
+                t:Hide()
+            end
+        end
+        xp:SetStatusBarTexture(TEX.."character\\fill-white.tga")
+        local edge=xp:CreateTexture(nil,"ARTWORK")
+        edge:SetTexture(TEX.."character\\atlas-professions.tga")
+        edge:SetTexCoord(1364/2048,1806/2048,136/1024,155/1024)
+        edge:SetPoint("TOPLEFT",xp,"TOPLEFT",-1,1)
+        edge:SetPoint("BOTTOMRIGHT",xp,"BOTTOMRIGHT",1,-1)
+    end
+    -- Reuse the ThinGoldEdgeTemplate export used by the trade money frame.
+    local training=PetPaperDollFrame:CreateTexture(nil,"BACKGROUND")
+    training:SetTexture(TEX.."panels\\df\\trade\\money.tga")
+    place(training,"BOTTOM",customBg,"BOTTOM",0,7,312,22)
+    place(PetTrainingPointLabel,"LEFT",training,"LEFT",16,0)
+    place(PetTrainingPointText,"RIGHT",training,"RIGHT",-16,0)
+    if PetTrainingPointText then PetTrainingPointText:SetDrawLayer("OVERLAY") end
+    if PetTrainingPointLabel then PetTrainingPointLabel:SetDrawLayer("OVERLAY") end
+    local petIcon=PetPaperDollFrame:CreateTexture(nil,"OVERLAY")
+    petIcon:SetWidth(18)
+    petIcon:SetHeight(18)
+    petIcon:Hide()
+    local function syncPetXP()
+        local hasPet,gainsXP=HasPetUI()
+        local text=PetPaperDollFrameExpBarText
+        if text and GetPetExperience then
+            if hasPet and gainsXP then
+                local value,maximum=GetPetExperience()
+                if value and maximum and maximum>0 then
+                    text:SetText((XP or "XP").."  "..value.." / "..maximum)
+                    text:Show()
+                    return
+                end
+            end
+            text:Hide()
+        end
+    end
+    local function syncPetFooter()
+        local hasPet,gainsXP=HasPetUI()
+        if hasPet and PetLevelText and SetPortraitTexture and UnitExists and UnitExists("pet") then
+            SetPortraitTexture(petIcon,"pet")
+            petIcon:SetPoint("RIGHT",PetLevelText,"LEFT",-4,0)
+            petIcon:Show()
+        else petIcon:Hide() end
+        if hasPet and gainsXP then training:Show() else training:Hide() end
+        syncPetXP()
+    end
+    if xp then
+        HookScript(xp,"OnEvent",syncPetXP)
+        HookScript(xp,"OnLeave",syncPetXP)
+    end
+    HookScript(PetPaperDollFrame,"OnShow",syncPetFooter)
+    HookScript(PetPaperDollFrame,"OnEvent",syncPetFooter)
+    syncPetFooter()
+
     local reputationInset = DFUI.CreateRetailInset(customBg, {
         name        = "DFUI_ReputationInset",
         anchors     = {3, -65, -6, 6},
         followFrame = ReputationFrame,
     })
 
-    -- 技能 Tab 凹陷容器（留出顶部"全部"金属按钮 + 列标签）
+    ReputationFrame:SetFrameLevel(reputationInset:GetFrameLevel()+1)
+    -- 1.12 leaves existing XML children at their original levels when a
+    -- parent is raised. Keep the native dialog and its controls above the page.
+    local dialog=ReputationDetailFrame
+    if dialog then
+        dialog:SetFrameLevel(ReputationFrame:GetFrameLevel()+1)
+        for _,key in ipairs({"AtWar","Inactive","MainScreen"}) do
+            local box=getglobal("ReputationDetail"..key.."CheckBox")
+            if box then box:SetFrameLevel(dialog:GetFrameLevel()+1) end
+        end
+        dialog:SetBackdrop(nil)
+        for _,t in ipairs({dialog:GetRegions()}) do
+            if t:GetObjectType()=="Texture" then t:Hide() end
+        end
+        -- Anchor the paper above the native controls. The rock backing and
+        -- metal rim follow the entire dialog, including long descriptions.
+        local rock=dialog:CreateTexture(nil,"BACKGROUND")
+        rock:SetTexture(TEX.."interface\\UI-Background-Rock.blp")
+        rock:SetAllPoints(dialog)
+        rock:SetVertexColor(.55,.55,.55)
+        local paper=DFUI.CreateParchment(dialog,{8,-10,-8,68})
+        paper:SetDrawLayer("BORDER")
+        local inset=DFUI.CreateRetailInset(dialog,{
+            name="DFUI_ReputationDetailInset", anchors={6,-8,-6,68},
+        })
+        inset.bg:Hide()
+        inset:Show()
+        local rim=DFUI.ApplyDiamondMetalBorder(dialog,{
+            name="DFUI_ReputationDetailBorder", cornerSize=30,
+        })
+        rim:ClearAllPoints()
+        rim:SetPoint("TOPLEFT",dialog,"TOPLEFT",-1,1)
+        rim:SetPoint("BOTTOMRIGHT",dialog,"BOTTOMRIGHT",1,-1)
+        if ReputationDetailCloseButton then ReputationDetailCloseButton:Hide() end
+        local close=DFUI.CreateRedButton(dialog,"close",function() dialog:Hide() end)
+        place(close,"TOPRIGHT",dialog,"TOPRIGHT",-2,-2,20,20)
+        close:SetFrameLevel(rim:GetFrameLevel()+1)
+        ReputationDetailFactionName:SetTextColor(.28,.15,.06)
+        ReputationDetailFactionDescription:SetTextColor(.21,.12,.05)
+        dialog.dfProgress=dialog:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        dialog.dfProgress:SetTextColor(.34,.18,.06)
+        place(dialog.dfProgress,"TOPLEFT",ReputationDetailFactionName,"BOTTOMLEFT",0,-2,170,14)
+        dialog.dfProgress:SetJustifyH("LEFT")
+        dialog.dfProgress:Hide()
+    end
+    place(ReputationFrameFactionLabel,"TOPLEFT",customBg,"TOPLEFT",70,-42)
+    place(ReputationFrameStandingLabel,"TOPLEFT",customBg,"TOPLEFT",215,-42)
+    -- 10.1 ReputationFrame.xml: a 20-unit row plus 2 units of spacing.
+    -- Turtle uses a separate 26-unit logical scroll step; never change that global.
+    place(ReputationListScrollFrame,"TOPLEFT",reputationInset,"TOPLEFT",4,-4,303,347)
+    local dollTex=TEX.."character\\doll-"
+    -- The native OnEnter temporarily replaces standing with exact values.
+    local function refreshStanding(bar,standing)
+        if not standing or not bar.standingText then return end
+        if bar.dfHovered and bar.tooltip then
+            standing:SetText(bar.tooltip)
+            return
+        end
+        local text=bar.standingText
+        standing:SetText(text)
+        if not bar.dfSelected:IsShown() then return end
+        local low,high=bar:GetMinMaxValues()
+        if high and low and high>low then
+            local percent=math.floor(100*(bar:GetValue()-low)/(high-low))
+            standing:SetText(text.." · "..percent.."%")
+            if standing:GetStringWidth()>98 then standing:SetText(text) end
+        end
+    end
+    -- Keep the native fill and add a soft vertical shadow.
+    local function styleProgress(bar)
+        bar:SetStatusBarTexture(TEX.."character\\barfill-mid.tga")
+        local shade=bar:CreateTexture(nil,"BORDER")
+        shade:SetTexture("Interface\\Buttons\\WHITE8X8")
+        shade:SetAllPoints(bar)
+        shade:SetGradientAlpha("VERTICAL",0,0,0,.14,0,0,0,0)
+    end
+    for i=1,(NUM_FACTIONS_DISPLAYED or 15) do
+        local key="ReputationBar"..i
+        local bar=getglobal(key)
+        local y=-10-(i-1)*22
+        local header=getglobal("ReputationHeader"..i)
+        place(header,"LEFT",ReputationListScrollFrame,"TOPLEFT",2,y,291,20)
+        if header then stripe(header,.48) end
+        local label=getglobal("ReputationHeader"..i.."NormalText")
+        place(label,"LEFT",header,"LEFT",26,0,262,12)
+        if bar then
+            place(bar,"RIGHT",ReputationListScrollFrame,"TOPRIGHT",-12,y,101,13)
+            bar:EnableMouse(true)
+            styleProgress(bar)
+            bar:SetHitRectInsets(-165,-3,-4,-4)
+            -- Standalone 10.1 slices avoid sampling neighboring rows at fractional scale.
+            local function piece(suffix,file,x,width)
+                local tex=getglobal(key..suffix) or bar:CreateTexture(nil,"ARTWORK")
+                tex:SetTexture(dollTex.."rep-"..file..".tga")
+                tex:SetTexCoord(0,1,0,1)
+                place(tex,"LEFT",bar,"LEFT",x,0,width,21)
+                return tex
+            end
+            bar.dfName=piece("ReputationBarLeft","name",-165,165)
+            bar.dfWatch=bar:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+            bar.dfWatch:SetText(GetLocale()=="zhCN" and "追踪" or "Tracked")
+            bar.dfWatch:SetTextColor(.58,.93,.69)
+            bar.dfWatch:Hide()
+            bar.dfSelected=bar:CreateTexture(nil,"OVERLAY")
+            bar.dfSelected:SetTexture(1,.85,.5,1)
+            place(bar.dfSelected,"LEFT",bar,"LEFT",-164,0,2,17)
+            bar.dfSelected:Hide()
+            bar.dfLeft=piece("RimLeft","left",0,62)
+            bar.dfRight=piece("ReputationBarRight","right",62,42)
+            local name=getglobal(key.."FactionName")
+            local standing=getglobal(key.."FactionStanding")
+            if name then
+                place(name,"LEFT",bar,"LEFT",-155,0)
+                name:SetDrawLayer("OVERLAY")
+            end
+            if standing then
+                standing:SetDrawLayer("OVERLAY")
+                HookScript(bar,"OnEnter",function() bar.dfHovered=true end)
+                HookScript(bar,"OnLeave",function()
+                    bar.dfHovered=nil
+                    refreshStanding(bar,standing)
+                end)
+                HookScript(bar,"OnHide",function() bar.dfHovered=nil end)
+            end
+            -- Keep the native hover/selection scripts on these named textures.
+            local h1,h2=getglobal(key.."Highlight1"),getglobal(key.."Highlight2")
+            if h1 and h2 then
+                h1:SetTexture(dollTex.."reputationbar-highlight.tga")
+                h2:SetTexture(dollTex.."reputationbar-highlight.tga")
+                h1:SetTexCoord(0,1,0,28/64)
+                h2:SetTexCoord(0,17/256,28/64,56/64)
+                place(h1,"LEFT",bar,"LEFT",-167,0,255,28)
+                place(h2,"LEFT",h1,"RIGHT",0,0,17,28)
+            end
+            local war=getglobal(key.."AtWarCheck")
+            if war then
+                -- Keep Turtle's tooltip hit region clear of the scrollbar.
+                place(war,"RIGHT",bar,"LEFT",-4,0,14,17)
+                -- The tooltip now lies inside the row. The native handler reads
+                -- this.id, which changes when the list recycles a faction row.
+                if ReputationBar_OnClick and not war:GetScript("OnMouseUp") then
+                    war:SetScript("OnMouseUp",function()
+                        war.id=bar.id
+                        ReputationBar_OnClick()
+                    end)
+                end
+                for _,t in ipairs({war:GetRegions()}) do
+                    if t:GetObjectType()=="Texture" then t:Hide() end
+                end
+                local function tint(x,width,l,r,top,bottom,alpha)
+                    local t=war:CreateTexture(nil,"OVERLAY")
+                    t:SetTexture(dollTex.."reputationbar.tga")
+                    t:SetTexCoord(l/256,r/256,top/64,bottom/64)
+                    place(t,"LEFT",bar,"LEFT",x,0,width,17)
+                    t:SetBlendMode("ADD")
+                    t:SetAlpha(alpha)
+                end
+                tint(-162,159,65,256,24,41,.2)
+                tint(-3,103,0,103,47,64,1)
+            end
+        end
+    end
+    local function resizeReputation()
+        local selected=dialog and dialog:IsShown() and GetSelectedFaction and GetSelectedFaction()
+        local progress
+        if selected and selected>0 and GetFactionInfo then
+            local _,_,_,lo,hi,value,_,_,header=GetFactionInfo(selected)
+            if not header and lo and hi and value and hi>lo then
+                progress=string.format("%d / %d",value-lo,hi-lo)
+            end
+        end
+        -- The client resets name widths and watch marks every time a row is recycled.
+        for i=1,(NUM_FACTIONS_DISPLAYED or 15) do
+            local key="ReputationBar"..i
+            local name,check=getglobal(key.."FactionName"),getglobal(key.."Check")
+            local bar=getglobal(key)
+            if bar and name and check then
+                local war=getglobal(key.."AtWarCheck")
+                local width=war and war:IsShown() and 135 or 152
+                if check:IsShown() then
+                    local tag=bar.dfWatch
+                    tag:Show()
+                    place(tag,"RIGHT",bar,"LEFT",width-155,0)
+                    width=math.max(1,width-17-tag:GetStringWidth())
+                    place(check,"LEFT",name,"LEFT",width,0)
+                else bar.dfWatch:Hide() end
+                name:SetWidth(width)
+                local standing=getglobal(key.."FactionStanding")
+                local chosen=selected and selected>0 and bar.id==selected
+                if chosen then bar.dfSelected:Show() else bar.dfSelected:Hide() end
+                refreshStanding(bar,standing)
+            end
+        end
+        if not dialog or not dialog:IsVisible() then return end
+        if progress then
+            dialog.dfProgress:SetText(progress)
+            dialog.dfProgress:Show()
+        else dialog.dfProgress:Hide() end
+        local offset=progress and 18 or 2
+        place(ReputationDetailFactionDescription,"TOPLEFT",ReputationDetailFactionName,"BOTTOMLEFT",0,-offset)
+        local y=21+offset+math.max(12,textHeight(ReputationDetailFactionName))
+        local h=math.max(203,y+textHeight(ReputationDetailFactionDescription)+79)
+        dialog:SetHeight(h)
+    end
+    if dialog then
+        place(dialog,"TOPLEFT",customBg,"TOPRIGHT",0,-28,212,203)
+        place(ReputationDetailFactionName,"TOPLEFT",dialog,"TOPLEFT",20,-21,160,0)
+        place(ReputationDetailFactionDescription,"TOPLEFT",ReputationDetailFactionName,"BOTTOMLEFT",0,-2,170,0)
+        HookScript(dialog,"OnShow",resizeReputation)
+        HookScript(dialog,"OnHide",resizeReputation)
+    end
+
     local skillInset = DFUI.CreateRetailInset(customBg, {
         name        = "DFUI_SkillInset",
         anchors     = {3, -65, -6, 6},
@@ -448,29 +912,42 @@ DFUI:NewMod("Character", 5, function()
         anchors     = {3, -65, -6, 6},   -- 占位，下面重锚
         followFrame = SkillFrame,
     })
-    -- 详情框取消 marble 填充，只留凹槽边框(凹陷描线+圆角)，透出主面板底
-    if skillDetailInset.bg then skillDetailInset.bg:Hide() end
-    local SKILL_FRAME_GAP = 8   -- 两框间缝(可调)
+    local emptySkill=skillDetailInset:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    emptySkill:SetPoint("CENTER",skillDetailInset,"CENTER",0,0)
+    emptySkill:SetText(GetLocale()=="zhCN" and "选择一项技能查看详情" or "Select a skill to view details")
+    emptySkill:Hide()
+    -- 10.1 has no SkillFrame. Use the Era list dimensions with the 10.1
+    -- UI-Character-Skills textures and retain the native arrow and click scripts.
+    SkillFrame:SetFrameLevel(skillInset:GetFrameLevel()+1)
+    if SkillFrameCollapseAllButton and SkillFrameExpandButtonFrame then
+        local width=math.max(62,SkillFrameExpandButtonFrame:GetWidth())
+        place(SkillFrameExpandButtonFrame,"TOPLEFT",customBg,"TOPLEFT",60,-35,width,24)
+        DFUI.ApplySubTabSkin(SkillFrameExpandButtonFrame,width)
+        SkillFrameExpandButtonFrame:SetSelected(false)
+        place(SkillFrameCollapseAllButton,"TOPLEFT",SkillFrameExpandButtonFrame,"TOPLEFT",0,0,width,24)
+        local text=SkillFrameCollapseAllButton.GetFontString and SkillFrameCollapseAllButton:GetFontString()
+        place(text,"LEFT",SkillFrameCollapseAllButton,"LEFT",22,-1)
+    end
+    place(SkillListScrollFrame,"TOPLEFT",skillInset,"TOPLEFT",4,-4,300,220)
+    place(SkillRankFrame1,"TOPLEFT",skillInset,"TOPLEFT",35,-13)
+    place(SkillTypeLabel1,"LEFT",skillInset,"TOPLEFT",3,-21)
     if SkillListScrollFrame and SkillDetailScrollFrame then
-        -- 上框：顶不变，底收到技能列表底（岩石上移、凹槽缩短）
         skillInset:ClearAllPoints()
-        skillInset:SetPoint("TOPLEFT",  customBg, "TOPLEFT",  3, -65)
-        skillInset:SetPoint("TOPRIGHT", customBg, "TOPRIGHT", -6, -65)
-        skillInset:SetPoint("BOTTOM",   SkillListScrollFrame, "BOTTOM", 0, -4)
-        -- 下框：顶接上框下方留缝，底到 customBg 底
-        skillDetailInset:ClearAllPoints()
-        skillDetailInset:SetPoint("TOPLEFT",     skillInset, "BOTTOMLEFT",  0, -SKILL_FRAME_GAP)
-        skillDetailInset:SetPoint("TOPRIGHT",    skillInset, "BOTTOMRIGHT", 0, -SKILL_FRAME_GAP)
-        skillDetailInset:SetPoint("BOTTOMLEFT",  customBg, "BOTTOMLEFT",  3, 6)
-        skillDetailInset:SetPoint("BOTTOMRIGHT", customBg, "BOTTOMRIGHT", -6, 6)
-        -- 详情内容落进下框（vanilla 默认位置可能在上框内，双锚保证填进下框）
-        SkillDetailScrollFrame:ClearAllPoints()
-        SkillDetailScrollFrame:SetPoint("TOPLEFT",     skillDetailInset, "TOPLEFT",     12, -10)
-        SkillDetailScrollFrame:SetPoint("BOTTOMRIGHT", skillDetailInset, "BOTTOMRIGHT", -12, 10)
+        skillInset:SetPoint("TOPLEFT",customBg,"TOPLEFT",3,-65)
+        skillInset:SetPoint("TOPRIGHT",customBg,"TOPRIGHT",-6,-65)
+        skillInset:SetHeight(230)
+        place(skillDetailInset,"TOPLEFT",skillInset,"BOTTOMLEFT",0,-8)
+        skillDetailInset:SetPoint("BOTTOMRIGHT",customBg,"BOTTOMRIGHT",-6,6)
+        place(SkillDetailScrollFrame,"TOPLEFT",skillDetailInset,"TOPLEFT",4,-6,300,104)
+        place(SkillDetailStatusBar,"TOP",SkillDetailScrollChildFrame,"TOP",-4,-5,211,15)
+        place(SkillDetailCostText,"TOP",SkillDetailScrollChildFrame,"TOP",0,-30,286)
+        if SkillDetailDescriptionText then SkillDetailDescriptionText:SetWidth(286) end
+        if SkillDetailStatusBarBorder then
+            place(SkillDetailStatusBarBorder,"CENTER",SkillDetailStatusBar,"CENTER",0,0,220,32)
+            SkillDetailStatusBarBorder:SetTexture(dollTex.."skills-barborder.tga")
+        end
     end
 
-    -- 荣誉 Tab 凹陷容器（留出子 Tab 区，跟随 HonorFrame 和 ArenaFrame 任一显示）
-    -- 上边界 -55→-85→-73→-63→-53→-51（上移对齐荣誉边框上沿）；左 3→7→9 / 右 -6→-10
     local honorInset = DFUI.CreateRetailInset(customBg, {
         name         = "DFUI_HonorInset",
         anchors      = {9, -51, -10, 6},
@@ -482,493 +959,320 @@ DFUI:NewMod("Character", 5, function()
     if HonorFrame then HonorFrame:SetFrameLevel(honorInset:GetFrameLevel() + 1) end
     if ArenaFrame then ArenaFrame:SetFrameLevel(honorInset:GetFrameLevel() + 1) end
 
-    -- 声望 tab / 技能 tab：隐藏 vanilla 滚动条，下方加 DFUI.CreateMinimalScrollbar 接管视觉
-    -- 鼠标滚轮仍能滚动列表（FauxScrollFrame 自带 OnMouseWheel，vanilla offset 链路保留）
-    if ReputationListScrollFrame and ReputationListScrollFrameScrollBar then
-        KeepArrowsHideTrack("ReputationListScrollFrameScrollBar")
-        -- 持续压住轨道（引擎在 ScrollFrame OnShow 时会重 Show/恢复纹理），函数幂等
-        HookScript(ReputationListScrollFrameScrollBar, "OnShow", function()
-            KeepArrowsHideTrack("ReputationListScrollFrameScrollBar")
-        end)
-    end
-    if SkillListScrollFrame and SkillListScrollFrameScrollBar then
-        KeepArrowsHideTrack("SkillListScrollFrameScrollBar")
-        HookScript(SkillListScrollFrameScrollBar, "OnShow", function()
-            KeepArrowsHideTrack("SkillListScrollFrameScrollBar")
-        end)
-    end
-
-    -- DF minimal 滚动条（参数同社交）。驱动/读取 vanilla offset 全走 scrollbar 的 Slider API
-    -- (GetMinMaxValues/GetValue/SetValue)；thumb 同步用独立节流 OnUpdate，与 vanilla update 链路解耦。
-    -- 注：可对 SkillFrame_UpdateSkills/ReputationFrame_Update 做 post-hook 修进度条填充色（见 :868/:845），
-    -- 但只读色 / 4 参顶 alpha / 幂等重设 fill，**绝不**在 hook 里碰 offset/scrollbar/几何（否则连累滚动条 → 旧教训）。
-    local repSB, skillSB
-    local function setFauxOffset(sbar, newOff, maxOff)
-        if newOff < 0 then newOff = 0 elseif newOff > maxOff then newOff = maxOff end
-        local lo, hi = sbar:GetMinMaxValues()
-        sbar:SetValue((maxOff > 0) and (lo + newOff / maxOff * (hi - lo)) or lo)
-    end
-    local function fauxOffsetOf(sbar, maxOff)  -- 从 scrollbar 像素值反推行 offset(不依赖 FauxScrollFrame_GetOffset)
-        local lo, hi = sbar:GetMinMaxValues()
-        if hi <= lo or maxOff <= 0 then return 0 end
-        local o = math.floor((sbar:GetValue() - lo) / (hi - lo) * maxOff + 0.5)
-        if o < 0 then return 0 elseif o > maxOff then return maxOff end
-        return o
-    end
-    if ReputationListScrollFrame and ReputationListScrollFrameScrollBar then
-        repSB = DFUI.CreateMinimalScrollbar(ReputationListScrollFrame, ReputationListScrollFrameScrollBar, {
-            xOffset = -3, scale = 0.8, arrowTopPad = 0, arrowBotPad = 0, topInset = 8, botInset = 8, gap = 7,
-            onScrollDelta = function(d)
-                local maxOff = math.max(0, GetNumFactions() - (NUM_FACTIONS_DISPLAYED or 15))
-                setFauxOffset(ReputationListScrollFrameScrollBar, fauxOffsetOf(ReputationListScrollFrameScrollBar, maxOff) + d, maxOff)
-            end,
-            onScrollAbs = function(r)
-                local maxOff = math.max(0, GetNumFactions() - (NUM_FACTIONS_DISPLAYED or 15))
-                setFauxOffset(ReputationListScrollFrameScrollBar, math.floor(r * maxOff + 0.5), maxOff)
-            end,
+    -- Rows and headings are siblings of the FauxScrollFrame in Turtle XML.
+    -- The native parent wheel script just returns. Bind all hit regions and
+    -- drive the logical offset even if SetValue produces no OnVerticalScroll.
+    local function bindList(page,list,slider,count,rows,step,updateName,rowName,headingName,extra)
+        if not list or not slider or not count then return function() end end
+        KeepArrowsHideTrack(slider:GetName())
+        -- A faux scroll view is a sibling of its rows. Only the rows should
+        -- receive clicks, even when the list is shown again after a collapse.
+        -- Rebase it first or the rows can tie the mouse-enabled full page.
+        list:SetFrameLevel(page:GetFrameLevel()+1)
+        list:EnableMouse(false)
+        slider:EnableMouse(false)
+        local function move(offset)
+            local limit=math.max(0,count()-rows)
+            local nextRow=math.max(0,math.min(limit,offset))
+            if nextRow==FauxScrollFrame_GetOffset(list) then return end
+            slider:SetValue(nextRow*step)
+            if FauxScrollFrame_GetOffset(list)~=nextRow then
+                FauxScrollFrame_SetOffset(list,nextRow)
+                getglobal(updateName)()
+            end
+        end
+        local function wheel() move((FauxScrollFrame_GetOffset(list) or 0)-arg1) end
+        local function bind(w)
+            if not w then return end
+            w:EnableMouseWheel(true)
+            w:SetScript("OnMouseWheel",wheel)
+        end
+        bind(page)
+        bind(list)
+        for i=1,rows do
+            local row=getglobal(rowName..i)
+            local heading=getglobal(headingName..i)
+            local button=getglobal(rowName..i..extra)
+            if row then row:SetFrameLevel(list:GetFrameLevel()+1) end
+            if heading then heading:SetFrameLevel(list:GetFrameLevel()+1) end
+            if row and button then button:SetFrameLevel(row:GetFrameLevel()+1) end
+            bind(row)
+            bind(button)
+            bind(heading)
+        end
+        local isRep=list==ReputationListScrollFrame
+        local mini=DFUI.CreateMinimalScrollbar(list,list,{
+            slim=true,xOffset=isRep and 22 or 17,scale=.8,topInset=isRep and 2 or 4,botInset=4,gap=7,
+            onScrollDelta=function(d) move((FauxScrollFrame_GetOffset(list) or 0)+d) end,
+            onScrollAbs=function(r) move(math.floor(r*(count()-rows)+.5)) end,
         })
-    end
-    if SkillListScrollFrame and SkillListScrollFrameScrollBar then
-        skillSB = DFUI.CreateMinimalScrollbar(SkillListScrollFrame, SkillListScrollFrameScrollBar, {
-            xOffset = -3, scale = 0.8, arrowTopPad = 0, arrowBotPad = 0, topInset = 8, botInset = 8, gap = 7,
-            onScrollDelta = function(d)
-                local maxOff = math.max(0, GetNumSkillLines() - (SKILLS_TO_DISPLAY or 15))
-                setFauxOffset(SkillListScrollFrameScrollBar, fauxOffsetOf(SkillListScrollFrameScrollBar, maxOff) + d, maxOff)
-            end,
-            onScrollAbs = function(r)
-                local maxOff = math.max(0, GetNumSkillLines() - (SKILLS_TO_DISPLAY or 15))
-                setFauxOffset(SkillListScrollFrameScrollBar, math.floor(r * maxOff + 0.5), maxOff)
-            end,
-        })
-    end
-    if repSB or skillSB then  -- thumb 同步：独立节流 OnUpdate(0.1s)，读 scrollbar 反推 offset；不碰任何 vanilla update
-        local syncT = 0
-        CreateFrame("Frame"):SetScript("OnUpdate", function()
-            syncT = syncT + (arg1 or 0)
-            if syncT < 0.1 then return end
-            syncT = 0
-            if repSB and ReputationFrame and ReputationFrame:IsVisible() then
-                local total = GetNumFactions(); local m = math.max(0, total - (NUM_FACTIONS_DISPLAYED or 15))
-                repSB.UpdateThumb(fauxOffsetOf(ReputationListScrollFrameScrollBar, m), m, (NUM_FACTIONS_DISPLAYED or 15), total)
-            end
-            if skillSB and SkillFrame and SkillFrame:IsVisible() then
-                local total = GetNumSkillLines(); local m = math.max(0, total - (SKILLS_TO_DISPLAY or 15))
-                skillSB.UpdateThumb(fauxOffsetOf(SkillListScrollFrameScrollBar, m), m, (SKILLS_TO_DISPLAY or 15), total)
-            end
-        end)
-    end
-
-    -- 技能/声望条 fill 修复函数前向声明（定义在 :868/:845，但引用点 tab OnClick/OnShow 在其之前，
-    -- Lua 5.0 不前向声明会解析成全局 nil）
-    local FixSkillBarColors, FixRepBarAlpha, EnsureBarTex, FixSkillDetail
-
-    -- 荣誉 Tab 状态 + 子 Tab 前向声明
-    local honorTabActive = false
-    local honorSubTab1, honorSubTab2
-
-    -- 离开荣誉 Tab 时的清理
-    local function LeaveHonorTab()
-        honorTabActive = false
-        if honorSubTab1 then honorSubTab1:Hide() end
-        if honorSubTab2 then honorSubTab2:Hide() end
-        if ArenaFrame then ArenaFrame:Hide() end
-    end
-
-    -- Tabs
-    customBg:AddTab("角色", function()
-        LeaveHonorTab()
-        characterBg:Show()
-        CharacterFrame_ShowSubFrame("PaperDollFrame")
-        PanelTemplates_SetTab(CharacterFrame, 1)
-    end, 70)
-
-    local petTab = customBg:AddTab("宠物", function()
-        LeaveHonorTab()
-        characterBg:Hide()
-        CharacterFrame_ShowSubFrame("PetPaperDollFrame")
-        PanelTemplates_SetTab(CharacterFrame, 2)
-    end, 55)
-
-    customBg:AddTab("声望", function()
-        LeaveHonorTab()
-        characterBg:Hide()
-        CharacterFrame_ShowSubFrame("ReputationFrame")
-        PanelTemplates_SetTab(CharacterFrame, 3)
-        if EnsureBarTex then EnsureBarTex() end       -- 低频重设纹理（防 init 那次未驻留）
-        if FixRepBarAlpha then FixRepBarAlpha() end   -- 显示时兜底染色
-    end, 70)
-
-    function customBg:UpdatePetTab()
-        if HasPetUI() then
-            petTab:Show()
-        else
-            petTab:Hide()
-            if customBg.Tabs[3] then
-                customBg.Tabs[3]:ClearAllPoints()
-                customBg.Tabs[3]:SetPoint("BOTTOMLEFT", customBg.Tabs[1], "BOTTOMRIGHT", 4, 0)
-            end
+        bind(mini)
+        return function()
+            local total=count()
+            local max=math.max(0,total-rows)
+            if max>0 then
+                -- The native 15/26-unit steps differ from the visible row
+                -- pitch. Match the physical scroll range to the slider.
+                local child=list:GetScrollChild()
+                local height=list:GetHeight()+max*step
+                if child and child:GetHeight()~=height then child:SetHeight(height) end
+                mini:Show()
+                mini.UpdateThumb(FauxScrollFrame_GetOffset(list),max,rows,total)
+            else mini:Hide() end
         end
-        if HasPetUI() and customBg.Tabs[3] then
-            customBg.Tabs[3]:ClearAllPoints()
-            customBg.Tabs[3]:SetPoint("BOTTOMLEFT", petTab, "BOTTOMRIGHT", 4, 0)
+    end
+    local syncRep=bindList(ReputationFrame,ReputationListScrollFrame,ReputationListScrollFrameScrollBar,
+        GetNumFactions,NUM_FACTIONS_DISPLAYED,REPUTATIONFRAME_FACTIONHEIGHT,
+        "ReputationFrame_Update","ReputationBar","ReputationHeader","AtWarCheck")
+    local syncSkills=bindList(SkillFrame,SkillListScrollFrame,SkillListScrollFrameScrollBar,
+        GetNumSkillLines,SKILLS_TO_DISPLAY,SKILLFRAME_SKILL_HEIGHT,
+        "SkillFrame_UpdateSkills","SkillRankFrame","SkillTypeLabel","Border")
+    -- SkillFrame populates rows *before* calling FauxScrollFrame_Update. Clamp before reuse.
+    local function clampList(list,slider,count,rows,step)
+        if not list or not slider or not count then return end
+        local max=math.max(0,count()-rows)
+        if FauxScrollFrame_GetOffset(list)>max then
+            FauxScrollFrame_SetOffset(list,max)
+            slider:SetValue(max*step)
         end
     end
 
-    customBg:AddTab("技能", function()
-        LeaveHonorTab()
-        characterBg:Hide()
-        CharacterFrame_ShowSubFrame("SkillFrame")
-        PanelTemplates_SetTab(CharacterFrame, 4)
-        if EnsureBarTex then EnsureBarTex() end             -- 低频重设纹理（防 init 那次未驻留）
-        if FixSkillBarColors then FixSkillBarColors() end   -- 显示时兜底染色
-    end, 55)
+    local FixSkillBarColors, FixSkillDetail
 
-    -- 荣誉 Tab：进入时默认显示荣誉子页
-    customBg:AddTab("荣誉", function()
-        characterBg:Hide()
-        honorTabActive = true
-        CharacterFrame_ShowSubFrame("HonorFrame")
-        PanelTemplates_SetTab(CharacterFrame, 5)
-        -- 默认显示荣誉子页
-        if ArenaFrame then ArenaFrame:Hide() end
-        HonorFrame:Show()
-        if honorSubTab1 then
-            honorSubTab1:SetSelected(true)
-            honorSubTab1:Show()
-        end
-        if honorSubTab2 then
-            honorSubTab2:SetSelected(false)
-            honorSubTab2:Show()
-        end
-    end, 55)
-
-    -- 隐藏暴雪原生子 Tab（HonorFrame + ArenaFrame 各有一组）
-    local blizzTabs = {HonorFrameTab1, HonorFrameTab2, ArenaFrameTab1, ArenaFrameTab2}
-    for _, tab in ipairs(blizzTabs) do
-        if tab then
-            tab:Hide()
-            tab:SetScript("OnShow", function() this:Hide() end)
-        end
-    end
-
-    -- 自定义荣誉/竞技场子 Tab（缩小版金属 Tab，与主 Tab 同风格）
-    -- 工厂已提升为 DFUI.CreateSubTab（paperdoll.lua），行为不变，此处复用
-    local CreateSubTab = DFUI.CreateSubTab
-
-    honorSubTab1 = CreateSubTab(customBg, "荣誉", 50)
-    honorSubTab1:SetPoint("TOPLEFT", customBg, "TOPLEFT", 55, -28)
-    -- 必须高于 HonorFrame/ArenaFrame(均 honorInset+1=customBg+2、setAllPoints+enableMouse 铺满整面板)，
-    -- 否则同层级 + 空间全覆盖 → 子 tab 点击被全屏 HonorFrame 吞掉(竞技场子 tab 点了没反应的根因)
-    honorSubTab1:SetFrameLevel(honorInset:GetFrameLevel() + 2)
-    honorSubTab1:SetSelected(true)
-
-    honorSubTab2 = CreateSubTab(customBg, "竞技场", 55)
-    honorSubTab2:SetPoint("LEFT", honorSubTab1, "RIGHT", 2, 0)
-    honorSubTab2:SetFrameLevel(honorInset:GetFrameLevel() + 2)
-
-    -- 子 Tab 只在荣誉主 Tab 选中时显示
-    honorSubTab1:Hide()
-    honorSubTab2:Hide()
-
-    local function ShowHonorSubTabs()
-        honorSubTab1:Show()
-        honorSubTab2:Show()
-    end
-
-    honorSubTab1:SetScript("OnClick", function()
-        PlaySound("igCharacterInfoTab")
-        if ArenaFrame then ArenaFrame:Hide() end
-        HonorFrame:Show()
-        honorSubTab1:SetSelected(true)
-        honorSubTab2:SetSelected(false)
-        ShowHonorSubTabs()
-    end)
-
-    honorSubTab2:SetScript("OnClick", function()
-        PlaySound("igCharacterInfoTab")
-        HonorFrame:Hide()
-        if ArenaFrame then ArenaFrame:Show() end
-        honorSubTab1:SetSelected(false)
-        honorSubTab2:SetSelected(true)
-        ShowHonorSubTabs()
-    end)
-
-    -- 荣誉纹理清理：首次显示时执行
-    local honorSkinned = false
-    HookScript(HonorFrame, "OnShow", function()
-        if not honorSkinned then
-            StripHonorAndArena()
-            honorSkinned = true
-        end
-        if honorTabActive then
-            ShowHonorSubTabs()
-        end
-    end)
-
-    -- 竞技场首次显示时也清理纹理
-    if ArenaFrame then
-        HookScript(ArenaFrame, "OnShow", function()
-            if not honorSkinned then
-                StripHonorAndArena()
-                honorSkinned = true
-            end
-            if honorTabActive then
-                ShowHonorSubTabs()
-            end
-        end)
-    end
-
-    -- 宠物 Tab 动态
-    customBg:RegisterEvent("PET_UI_UPDATE")
-    customBg:RegisterEvent("PET_BAR_UPDATE")
-    customBg:RegisterEvent("UNIT_PET")
-    customBg:SetScript("OnEvent", function()
-        if event == "PET_UI_UPDATE" or event == "PET_BAR_UPDATE" or (event == "UNIT_PET" and arg1 == "player") then
-            customBg:UpdatePetTab()
-        end
-    end)
-    customBg:UpdatePetTab()
-
-    CenterFrame(CharacterFrame)
-    HookScript(CharacterFrame, "OnShow", function()
-        customBg:Show()
-        -- 兜底：重开面板若记住上次在技能/声望子页（不经 tab OnClick），低频重设纹理 + 染色
-        if EnsureBarTex then EnsureBarTex() end
-        if FixSkillBarColors and SkillFrame and SkillFrame:IsVisible() then FixSkillBarColors() end
-        if FixSkillDetail and SkillFrame and SkillFrame:IsVisible() then FixSkillDetail() end
-        if FixRepBarAlpha and ReputationFrame and ReputationFrame:IsVisible() then FixRepBarAlpha() end
-    end)
-
-    -- ToggleCharacter Hook
-    local originalToggleCharacter = _G.ToggleCharacter
-    _G.ToggleCharacter = function(tab)
-        originalToggleCharacter(tab)
-        if CharacterFrame:IsVisible() and customBg.Tabs then
-            local tabIndex = nil
-            local hasPet = HasPetUI()
-
-            if tab == "PaperDollFrame" then
-                tabIndex = 1
-            elseif tab == "PetPaperDollFrame" and hasPet then
-                tabIndex = 2
-            elseif tab == "ReputationFrame" then
-                tabIndex = 3
-            elseif tab == "SkillFrame" then
-                tabIndex = 4
-            elseif tab == "HonorFrame" then
-                tabIndex = 5
-            end
-
-            local selectedTab = customBg.Tabs[tabIndex]
-            if selectedTab then
-                selectedTab:GetScript("OnClick")()
-            end
-        end
-    end
-
-    -- 装备品质边框
-    local slots = {"Head", "Neck", "Shoulder", "Shirt", "Chest", "Waist", "Legs", "Feet", "Wrist", "Hands", "Finger0", "Finger1", "Trinket0", "Trinket1", "Back", "MainHand", "SecondaryHand", "Ranged", "Tabard", "Ammo"}
-    local slotButtons = {}
-
-    for _, slot in ipairs(slots) do
-        local button = getglobal("Character" .. slot .. "Slot")
-        if button then
-            table.insert(slotButtons, button)
-            local icon = getglobal("Character" .. slot .. "SlotIconTexture")
-            if icon then
-                button.qualityBorder = CreateFrame("Frame", nil, button)
-                button.qualityBorder:SetAllPoints(icon)
-                button.qualityBorderTex = button.qualityBorder:CreateTexture(nil, "OVERLAY")
-                button.qualityBorderTex:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-                button.qualityBorderTex:SetBlendMode("ADD")
-                button.qualityBorderTex:SetPoint("TOPLEFT", button.qualityBorder, "TOPLEFT", -14, 14)
-                button.qualityBorderTex:SetPoint("BOTTOMRIGHT", button.qualityBorder, "BOTTOMRIGHT", 14, -14)
-                button.qualityBorder:Hide()
-            end
-        end
-    end
-
-    local function UpdateQualityBorders(enabled)
-        local colors = {{0.62,0.62,0.62}, {1,1,1}, {0,1,0}, {0,0.44,0.87}, {0.64,0.21,0.93}, {1,0.5,0}}
-        for _, button in pairs(slotButtons) do
-            if button.qualityBorder then
-                if enabled then
-                    local quality = GetInventoryItemQuality("player", button:GetID())
-                    if quality and quality > 1 then
-                        local c = colors[quality + 1] or {1, 1, 1}
-                        button.qualityBorderTex:SetVertexColor(c[1], c[2], c[3], 0.7)
-                        button.qualityBorder:Show()
-                    else
-                        button.qualityBorder:Hide()
-                    end
-                else
-                    button.qualityBorder:Hide()
+    -- Some builds list ArenaFrame even before its addon is available. The
+    -- stock loop calls :Hide() unconditionally on every name in that list.
+    if not ArenaFrame and CHARACTERFRAME_SUBFRAMES then
+        local original=_G.CharacterFrame_ShowSubFrame
+        _G.CharacterFrame_ShowSubFrame=function(name)
+            if ArenaFrame then return original(name) end
+            if name=="ArenaFrame" then name="HonorFrame" end
+            for _,key in ipairs(CHARACTERFRAME_SUBFRAMES) do
+                local page=getglobal(key)
+                if page then
+                    if key==name then page:Show() else page:Hide() end
                 end
             end
         end
     end
 
-    local inventoryFrame = CreateFrame("Frame")
-    inventoryFrame:RegisterEvent("UNIT_INVENTORY_CHANGED")
-    inventoryFrame:SetScript("OnEvent", function()
-        if event == "UNIT_INVENTORY_CHANGED" and arg1 == "player" then
-            if DFUI.tempDB["Character"] and DFUI.tempDB["Character"]["showItemRarity"] then
-                UpdateQualityBorders(true)
-            end
+    HideBlizzardTextures(HonorFrame)
+    DFUI.SkinHonorPage("HonorFrame",honorInset)
+    local honor=DFUI.CreateSubTab(customBg,"荣誉",50)
+    local arena=DFUI.CreateSubTab(customBg,"竞技场",55)
+    place(honor,"TOPLEFT",customBg,"TOPLEFT",55,-28)
+    place(arena,"LEFT",honor,"RIGHT",2,0)
+    -- All pages are mouse-enabled siblings of the metal frame. Keep the
+    -- navigation and close button above both pages and their content.
+    local navLevel=customBg:GetFrameLevel()+6
+    honor:SetFrameLevel(navLevel)
+    arena:SetFrameLevel(navLevel)
+    closeButton:SetFrameLevel(navLevel)
+    local function syncPage(index)
+        local tab=customBg.Tabs[index]
+        if customBg.selectedTab~=tab then
+            if customBg.selectedTab then customBg.selectedTab:SetSelected(false) end
+            customBg.selectedTab=tab
+            tab:SetSelected(true)
         end
+        if index==5 then
+            local inArena=ArenaFrame and ArenaFrame:IsVisible() and not HonorFrame:IsVisible()
+            honor:Show()
+            honor:SetSelected(not inArena)
+            if ArenaFrame then arena:Show() else arena:Hide() end
+            arena:SetSelected(inArena and true or false)
+            honorInset:Show()
+        else
+            honor:Hide()
+            arena:Hide()
+            if ArenaFrame then ArenaFrame:Hide() end
+        end
+    end
+    local function addPage(index,label,page,width)
+        local tab=customBg:AddTab(label,function()
+            CharacterFrame_ShowSubFrame(page)
+            PanelTemplates_SetTab(CharacterFrame,index)
+        end,width)
+        tab:SetFrameLevel(navLevel)
+        -- Native hotkeys already switch pages and play a sound.
+        HookScript(getglobal(page),"OnShow",function()
+            syncPage(index)
+            if index==4 and not SkillFrame_UpdateSkills and FixSkillBarColors then FixSkillBarColors() FixSkillDetail() end
+            if index==3 and not ReputationFrame_Update then syncRep() resizeReputation() end
+        end)
+    end
+    addPage(1,"角色","PaperDollFrame",60)
+    addPage(2,"宠物","PetPaperDollFrame",60)
+    addPage(3,"声望","ReputationFrame",60)
+    addPage(4,"技能","SkillFrame",60)
+    addPage(5,"荣誉","HonorFrame",60)
+    honor:Hide()
+    arena:Hide()
+    honor:SetScript("OnClick",function()
+        PlaySound("igCharacterInfoTab")
+        if ArenaFrame then ArenaFrame:Hide() end
+        HonorFrame:Show()
+        syncPage(5)
+    end)
+    arena:SetScript("OnClick",function()
+        if not ArenaFrame then arena:Hide() return end
+        PlaySound("igCharacterInfoTab")
+        HonorFrame:Hide()
+        ArenaFrame:Show()
+        syncPage(5)
     end)
 
-    -- ============================================================
-    -- Retail 进度条 + 折叠按钮（声望条 / 技能条 / SkillTypeLabel）
-    -- 素材：_html_dict atlas → media/tex/character/（A 方案独立切片 + B 方案 atlas 整图）
-    -- 字典 UV 坐标：uiframebars.png (256×256)
-    -- ============================================================
-    local CHAR_TEX = TEX .. "character\\"
-    -- 半脱钩自建条（2026-06-06，全字典真素材 3-slice）：每条 bar 叠 bg(3-slice)+fill+frame(3-slice)，
-    -- 数据/数值/滚动/折叠白嫖 vanilla(只读 GetValue)。三层 ARTWORK 运行时建→压过 vanilla(其 statusbar 纹理在 BACKGROUND)。
-    -- 素材=字典 ui-frame-bar-*(interface/framegeneral/uiframebars.blp 精确坐标抠,_tools/_ringwork/cut_framebar.js)：
-    --   底 barbg-l/m/r(圆角凹槽) + 中 barfill-l/m/r(barbg 圆角形状染白→可染色圆角填充,make_barfill.js) + (金属框 barframe 暂不用)。
-    local BG_L, BG_M, BG_R = CHAR_TEX.."barbg-left.tga",    CHAR_TEX.."barbg-mid.tga",    CHAR_TEX.."barbg-right.tga"
-    local FR_L, FR_M, FR_R = CHAR_TEX.."barframe-left.tga", CHAR_TEX.."barframe-mid.tga", CHAR_TEX.."barframe-right.tga"
-    local FILL_L, FILL_M, FILL_R = CHAR_TEX.."barfill-left.tga", CHAR_TEX.."barfill-mid.tga", CHAR_TEX.."barfill-right.tga"
-    local BG_CAP, FR_CAP, FILL_CAP = 9, 9, 9   -- 3-slice 端帽渲染宽(可调)；FILL_CAP=BG_CAP 贴合凹槽
-    local DF_SKILL_BLUE = {0.22, 0.48, 0.72}   -- 柔和钢蓝（降饱和：提 R/压 B），游戏内可微调
-    local DF_SKILL_GRAY = {0.62, 0.62, 0.62}   -- 灰组真银灰（复用品质灰 :849），不再纯白满亮
-    -- ⚠ 1.12 GetSkillLineInfo 护甲分组 header 真实文本 "护甲精通"(Armor Proficiencies)，旧名"护甲专精"留作兼容
-    local GRAY_HEADERS = { ["护甲精通"] = true, ["护甲专精"] = true, ["职业技能"] = true, ["语言"] = true }
-
-    -- 3-slice：端帽固定宽锚两端、中段拉伸、全高。返回 {L,M,R}（建表顺序=绘制层序）
-    local function slice3(bar, lt, mt, rt, cap)
-        local L = bar:CreateTexture(nil, "ARTWORK")
-        L:SetTexture(lt); L:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0); L:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0); L:SetWidth(cap)
-        local R = bar:CreateTexture(nil, "ARTWORK")
-        R:SetTexture(rt); R:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0); R:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0); R:SetWidth(cap)
-        local M = bar:CreateTexture(nil, "ARTWORK")
-        M:SetTexture(mt); M:SetPoint("TOPLEFT", L, "TOPRIGHT", -2, 0); M:SetPoint("BOTTOMRIGHT", R, "BOTTOMLEFT", 2, 0)  -- 中段左右各重叠2px防拼缝
-        return {L, M, R}
-    end
-
-    -- 给一条 vanilla bar 挂三层真素材（幂等设一次）；vanilla 文字抬 OVERLAY 不被遮
-    local function EnsureCustomBar(bar)
-        -- 清旧版残留(整图轨道/纯色/旧金属框,挂持久 texture 跨 /reload 不消)——必须在 guard 之前,
-        -- 否则 _dfBg 已存在时直接 return,旧金属左右帽(_dfFrameSlices)清不掉会一直留着。
-        if bar._dfTrack then bar._dfTrack:Hide(); bar._dfTrack = nil end
-        if bar._dfFrame and bar._dfFrame.Hide then bar._dfFrame:Hide(); bar._dfFrame = nil end
-        if bar._dfCustomFill then bar._dfCustomFill:Hide(); bar._dfCustomFill = nil end
-        if bar._dfFrameSlices then for _, t in ipairs(bar._dfFrameSlices) do t:Hide() end; bar._dfFrameSlices = nil end
-        if bar._dfBg then return end
-        bar._dfBg = slice3(bar, BG_L, BG_M, BG_R, BG_CAP)          -- 底：圆角凹槽(全高暗底)
-        if bar._dfFill3 then bar._dfFill3:Hide(); bar._dfFill3 = nil end  -- 清旧单张矩形填充残留
-        -- 中：圆角填充 3-slice(barfill=barbg 圆角形状染白,可染色)；全高,建在 bg 后→压其上
-        local fL = bar:CreateTexture(nil, "ARTWORK")
-        fL:SetTexture(FILL_L); fL:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0); fL:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0); fL:SetWidth(FILL_CAP)
-        local fM = bar:CreateTexture(nil, "ARTWORK")
-        fM:SetTexture(FILL_M); fM:SetPoint("TOPLEFT", fL, "TOPRIGHT", -2, 0); fM:SetPoint("BOTTOMLEFT", fL, "BOTTOMRIGHT", -2, 0); fM:SetWidth(0.1)  -- 左重叠2px防拼缝
-        local fR = bar:CreateTexture(nil, "ARTWORK")
-        fR:SetTexture(FILL_R); fR:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0); fR:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0); fR:SetWidth(FILL_CAP); fR:Hide()
-        bar._dfFill = {fL, fM, fR}
-        -- 金属框(barframe-*) 暂不用：素材为 31px 高条设计,rails 太厚,套 14px 矮条会吃掉中间填充(用户定:去厚框)
-        local regions = {bar:GetRegions()}
-        for i = 1, table.getn(regions) do
-            local r = regions[i]
-            if r.GetObjectType and r:GetObjectType() == "FontString" then r:SetDrawLayer("OVERLAY") end
-        end
-    end
-
-    -- 更新一条 bar 的圆角填充：fL 圆角左帽固定 + fM 拉伸到进度点；满进度补 fR 圆角右帽。颜色 r,g,b
-    local function UpdateCustomFill(bar, r, g, b)
-        EnsureCustomBar(bar)
-        local fills = bar._dfFill
-        if not fills then return end
-        local fL, fM, fR = fills[1], fills[2], fills[3]
-        local val = (bar.GetValue and bar:GetValue()) or 0
-        local mn, mx = 0, 1
-        if bar.GetMinMaxValues then mn, mx = bar:GetMinMaxValues() end
-        local span = (mx or 1) - (mn or 0)
-        local pct = 0
-        if span > 0 then pct = ((val or 0) - (mn or 0)) / span end
-        if pct < 0 then pct = 0 elseif pct > 1 then pct = 1 end
-        if pct <= 0 then fL:Hide(); fM:Hide(); fR:Hide(); return end
-        local bw = bar:GetWidth() or 0
-        if bw > 0 then bar._dfBarW = bw end          -- 缓存有效条宽，防未 reflow GetWidth 返 0
-        bw = bar._dfBarW or 200
-        local progressW = bw * pct
-        fL:SetVertexColor(r or 1, g or 1, b or 1, 1); fL:Show()
-        fM:SetVertexColor(r or 1, g or 1, b or 1, 1)
-        fR:SetVertexColor(r or 1, g or 1, b or 1, 1)
-        if progressW >= bw - 1 then                  -- 满：补圆角右帽,中段铺满两帽之间(两侧各重叠1px)
-            fR:Show()
-            local mw = bw - 2 * FILL_CAP + 4; if mw < 0.1 then mw = 0.1 end
-            fM:SetWidth(mw); fM:Show()
-        else                                          -- 部分：右端直角进度沿(fR 隐),中段到进度点(左重叠2px)
-            fR:Hide()
-            local mw = progressW - FILL_CAP + 2; if mw < 0.1 then mw = 0.1 end
-            fM:SetWidth(mw); fM:Show()
-        end
-    end
-
-    -- init/OnShow/tab 调用点：幂等建三层（保留 EnsureBarTex 名，调用点不改）
-    EnsureBarTex = function()
-        for i = 1, (SKILLS_TO_DISPLAY or 15) do
-            local b = getglobal("SkillRankFrame" .. i)
-            if b and b.CreateTexture then EnsureCustomBar(b) end
-        end
-        for i = 1, (NUM_FACTIONS_DISPLAYED or 15) do
-            local b = getglobal("ReputationBar" .. i)
-            if b and b.CreateTexture then EnsureCustomBar(b) end
-        end
-        if SkillDetailStatusBar and SkillDetailStatusBar.CreateTexture then EnsureCustomBar(SkillDetailStatusBar) end
-    end
-
-    -- 声望进度条（ReputationBar1..N）：建三层；填充由 FixRepBarAlpha 驱动(读 vanilla value + 好感度色)
-    for i = 1, (NUM_FACTIONS_DISPLAYED or 15) do
-        local bar = getglobal("ReputationBar" .. i)
-        if bar and bar.CreateTexture then EnsureCustomBar(bar) end
-    end
-    FixRepBarAlpha = function()
-        for i = 1, (NUM_FACTIONS_DISPLAYED or 15) do
-            local b = getglobal("ReputationBar" .. i)
-            if b and b.GetValue then
-                local r, g, bl = 1, 1, 1
-                if b.GetStatusBarColor then r, g, bl = b:GetStatusBarColor() end  -- vanilla 好感度 RGB
-                -- 降饱和(向感知灰混)+压明度：去掉 vanilla 荧光黄/绿，融 DF 暗调；保留红/橙/黄/绿 standing 区分
-                local sat, dim = 0.70, 0.82   -- sat 越小越灰，dim 越小越暗；两参游戏内可微调
-                local gray = r * 0.3 + g * 0.59 + bl * 0.11
-                r  = (r  * sat + gray * (1 - sat)) * dim
-                g  = (g  * sat + gray * (1 - sat)) * dim
-                bl = (bl * sat + gray * (1 - sat)) * dim
-                UpdateCustomFill(b, r, g, bl)
+    local function bindArena()
+        for _,name in ipairs({"HonorFrameTab1","HonorFrameTab2","ArenaFrameTab1","ArenaFrameTab2"}) do
+            local tab=getglobal(name)
+            if tab and not tab.dfHidden then
+                tab.dfHidden=true
+                tab:Hide()
+                HookScript(tab,"OnShow",function() this:Hide() end)
             end
         end
+        if not ArenaFrame or ArenaFrame.dfBound then return end
+        ArenaFrame.dfBound=true
+        ArenaFrame:SetFrameLevel(honorInset:GetFrameLevel()+1)
+        HideBlizzardTextures(ArenaFrame)
+        DFUI.SkinArenaTeams("ArenaFrame",honorInset)
+        HookScript(ArenaFrame,"OnShow",function() syncPage(5) end)
+        HookScript(ArenaFrame,"OnHide",function()
+            if not HonorFrame:IsVisible() then honorInset:Hide() end
+        end)
+        if HonorFrame:IsVisible() then syncPage(5) end
     end
+    bindArena()
+    function customBg:UpdatePetTab()
+        local pet=self.Tabs[2]
+        if HasPetUI() then pet:Show() else pet:Hide() end
+        place(self.Tabs[3],"BOTTOMLEFT",pet:IsShown() and pet or self.Tabs[1],"BOTTOMRIGHT",4,0)
+    end
+    local updatePet=_G.PetTab_Update
+    _G.PetTab_Update=function()
+        if updatePet then updatePet() end
+        CharacterFrameTab2:Hide()
+        customBg:UpdatePetTab()
+    end
+    for _,ev in ipairs({"PET_UI_UPDATE","PET_BAR_UPDATE","PET_UI_CLOSE","UNIT_PET","ADDON_LOADED"}) do
+        customBg:RegisterEvent(ev)
+    end
+    customBg:SetScript("OnEvent",function()
+        if event=="ADDON_LOADED" then bindArena()
+        elseif event~="UNIT_PET" or arg1=="player" then customBg:UpdatePetTab() end
+    end)
+    customBg:UpdatePetTab()
+    CenterFrame(CharacterFrame)
+    HookScript(CharacterFrame,"OnShow",function()
+        customBg:Show()
+        customBg:UpdatePetTab()
+        bindArena()
+    end)
+
+    local info=DFUI.ItemInfo
+    DFUI.CreateCharacterSidebar(customBg, sizeBackground)
+
+    local GRAY_HEADERS = { ["护甲精通"]=true, ["护甲专精"]=true, ["职业技能"]=true, ["语言"]=true,
+        ["Armor Proficiencies"]=true, ["Class Skills"]=true, ["Languages"]=true }
+
+    -- Let the client's StatusBar crop the native texture. Retain the color
+    -- applied by SkillFrame_SetStatusBar for purchases and temporary ranks.
+    local function paintSkill(bar,silver,useNativeColor,selected,value,maximum,modifier)
+        if not useNativeColor then
+            if silver then bar:SetStatusBarColor(.62,.62,.62)
+            else bar:SetStatusBarColor(.22,.48,.72) end
+        end
+        local rank=getglobal(bar:GetName().."SkillRank")
+        local name=getglobal(bar:GetName().."SkillName")
+        local detailBar=bar==SkillDetailStatusBar
+        local capped=false
+        if rank and not silver and not useNativeColor and value and maximum and maximum>1 then
+            capped=value>=maximum
+            if detailBar and (modifier or 0)==0 then
+                local cn=GetLocale()=="zhCN"
+                rank:SetText(capped and (cn and "已达上限" or "Max")
+                    or string.format(cn and "距上限 %d 点" or "%d to max",maximum-value))
+            end
+            rank:SetTextColor(capped and .66 or 1,1,capped and .71 or 1)
+        end
+        if rank then
+            place(rank,"RIGHT",bar,"RIGHT",-7,0)
+            if capped and not detailBar then
+                if not bar.dfMax then
+                    bar.dfMax=bar:CreateTexture(nil,"OVERLAY")
+                    bar.dfMax:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+                    bar.dfMax:SetVertexColor(.5,1,.6)
+                    place(bar.dfMax,"RIGHT",rank,"LEFT",0,0,16,16)
+                end
+                bar.dfMax:Show()
+            elseif bar.dfMax then bar.dfMax:Hide() end
+            rank:SetJustifyH("RIGHT")
+        end
+        if name then
+            if not useNativeColor then
+                if selected then name:SetTextColor(1,.85,.5)
+                else name:SetTextColor(.91,.87,.78) end
+            end
+            local reserved=rank and rank:GetText()~="" and math.min(128,rank:GetStringWidth()+6) or 0
+            if capped and not detailBar then reserved=reserved+16 end
+            name:SetWidth(math.max(1,bar:GetWidth()-reserved-14))
+            name:SetJustifyH("LEFT")
+        end
+    end
+
     if type(ReputationFrame_Update) == "function" then
         local _origRepUpdate = ReputationFrame_Update
         setglobal("ReputationFrame_Update", function(a1, a2, a3, a4, a5, a6, a7, a8, a9)
+            clampList(ReputationListScrollFrame,ReputationListScrollFrameScrollBar,GetNumFactions,
+                NUM_FACTIONS_DISPLAYED,REPUTATIONFRAME_FACTIONHEIGHT)
             _origRepUpdate(a1, a2, a3, a4, a5, a6, a7, a8, a9)
-            FixRepBarAlpha()  -- POST-HOOK：vanilla 之后驱动自制填充
+            -- Only tint freshly assigned standing colors. Detail resizing also
+            -- runs on its own and must never darken the same row twice.
+            for i=1,(NUM_FACTIONS_DISPLAYED or 15) do
+                local bar=getglobal("ReputationBar"..i)
+                if bar and bar:IsShown() then
+                    local r,g,b=bar:GetStatusBarColor()
+                    local gray=(r*.30+g*.59+b*.11)*.30
+                    bar:SetStatusBarColor((r*.70+gray)*.82,(g*.70+gray)*.82,(b*.70+gray)*.82)
+                end
+            end
+            resizeReputation()
+            syncRep()
         end)
     end
 
-    -- 技能进度条（SkillRankFrame1..N）：建三层 + 隐藏 vanilla Border 框
-    for i = 1, (SKILLS_TO_DISPLAY or 15) do
-        local bar = getglobal("SkillRankFrame" .. i)
-        if bar and bar.CreateTexture then
-            EnsureCustomBar(bar)
-            -- SkillRankFrame{i}Border 在 1.12 vanilla 是 Frame（不是 Texture），无 SetTexture
-            local border = getglobal("SkillRankFrame" .. i .. "Border")
-            if border and border.Hide then border:Hide() end
+    -- SkillBar_OnClick, LockHighlight and UnlockHighlight stay on the native Border.
+    for i=1,(SKILLS_TO_DISPLAY or 12) do
+        local key="SkillRankFrame"..i
+        local bar=getglobal(key)
+        if bar then
+            bar:SetWidth(260)
+            styleProgress(bar)
+            local border=getglobal(key.."Border")
+            if border then
+                border:SetWidth(270)
+                border:SetNormalTexture(dollTex.."skills-barborder.tga")
+                border:SetHighlightTexture(dollTex.."skills-barborderhighlight.tga")
+            end
+        end
+        local header=getglobal("SkillTypeLabel"..i)
+        if header then
+            -- Era's header button owns the red +/- glyph and the collapse script.
+            local function part(file)
+                local t=header:CreateTexture(nil,"BACKGROUND")
+                t:SetTexture(TEX.."panels\\df\\professions\\hdr_"..file..".tga")
+                t:SetBlendMode("ADD")
+                return t
+            end
+            local left,mid,right=part("left"),part("mid"),part("right")
+            place(left,"LEFT",header,"LEFT",0,0,12,18)
+            place(right,"RIGHT",header,"RIGHT",0,0,12,18)
+            mid:SetPoint("TOPLEFT",left,"TOPRIGHT",0,0)
+            mid:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT",0,0)
+            header.dfHeader={left,mid,right}
+            stripe(header,.48)
         end
     end
-    -- 技能详情区状态条：照上面列表条样式(barbg 凹槽全高盖 vanilla + barfill 全高，无金属边框/不绑定/不内缩)
-    if SkillDetailStatusBar and SkillDetailStatusBar.CreateTexture then
-        local SDS = SkillDetailStatusBar
-        -- 清旧自定义残留(金属边框/绑定/内缩)，让 EnsureCustomBar 重建全高(同列表条)
-        if SDS._dfFrame then for k = 1, 3 do if SDS._dfFrame[k] then SDS._dfFrame[k]:Hide() end end; SDS._dfFrame = nil end
-        if SDS._dfBg   then for k = 1, 3 do if SDS._dfBg[k]   then SDS._dfBg[k]:Hide()   end end; SDS._dfBg   = nil end
-        if SDS._dfFill then for k = 1, 3 do if SDS._dfFill[k] then SDS._dfFill[k]:Hide() end end; SDS._dfFill = nil end
-        SDS._dfBarW = nil
-        EnsureCustomBar(SDS)   -- 重建全高 barbg + barfill
-    end
+    if SkillDetailStatusBar then styleProgress(SkillDetailStatusBar) end
     -- 放弃/遗忘按钮（专业可放弃时 vanilla 按 isAbandonable 自动显隐）：轻换 DF 图标，不碰 OnClick(StaticPopup UNLEARN_SKILL)
     if SkillDetailStatusBarUnlearnButton and not SkillDetailStatusBarUnlearnButton._dfSkinned then
         local ub = SkillDetailStatusBarUnlearnButton
@@ -985,83 +1289,106 @@ DFUI:NewMod("Character", 5, function()
         end
         ub._dfSkinned = true
     end
-    -- 详情区动态修正（post-hook 在 vanilla SkillDetailFrame_SetStatusBar 之后跑）：
-    -- vanilla 每次选中会重排状态条/文字锚，故加宽+白字+填充必须在其后覆盖。
-    -- ⚠ 绝不重设 Description/Cost 的相互 SetPoint —— vanilla 自己管(Description 锚 Cost)，
-    --    反向设会循环依赖报错(SkillFrame.lua:367 SkillDetailDescriptionText:SetPoint 踩过)。只改颜色/对齐。
-    function FixSkillDetail()  -- 赋值给前向声明的 local
-        local SDS = SkillDetailStatusBar
-        if SDS and SDS.GetValue then
-            -- 高度照上面列表条(取 SkillRankFrame1 高度)
-            if SkillRankFrame1 and SkillRankFrame1.GetHeight then
-                local h = SkillRankFrame1:GetHeight()
-                if h and h > 5 then SDS:SetHeight(h) end
-            end
-            local sr = {SDS:GetRegions()}   -- 状态条上文字(技能名/等级)转白
-            for i = 1, table.getn(sr) do
-                local r = sr[i]
-                if r.GetObjectType and r:GetObjectType() == "FontString" and r.SetTextColor then r:SetTextColor(1, 1, 1) end
-            end
-            UpdateCustomFill(SDS, DF_SKILL_BLUE[1], DF_SKILL_BLUE[2], DF_SKILL_BLUE[3])   -- 照列表条驱动填充
-            -- 填充高度比凹槽小 1px(顶内缩 1，露 1px barbg 凹槽边；仅详情条)
-            local fl = SDS._dfFill
-            if fl and fl[1] and fl[3] then
-                fl[1]:ClearAllPoints(); fl[1]:SetPoint("TOPLEFT", SDS, "TOPLEFT", 0, -1); fl[1]:SetPoint("BOTTOMLEFT", SDS, "BOTTOMLEFT", 0, 2); fl[1]:SetWidth(9)
-                fl[3]:ClearAllPoints(); fl[3]:SetPoint("TOPRIGHT", SDS, "TOPRIGHT", 0, -1); fl[3]:SetPoint("BOTTOMRIGHT", SDS, "BOTTOMRIGHT", 0, 2); fl[3]:SetWidth(9)
-            end
+    local detail,child=SkillDetailScrollFrame,SkillDetailScrollChildFrame
+    local mini,lastSkill,lastName
+    local function scrollDetail(offset)
+        local view=detail:GetHeight()
+        local range=math.max(0,child:GetHeight()-view)
+        local value=math.max(0,math.min(range,offset))
+        detail:SetVerticalScroll(value)
+        if SkillDetailScrollFrameScrollBar then SkillDetailScrollFrameScrollBar:SetValue(value) end
+        if range>0 then
+            mini:Show()
+            mini.UpdateThumb(value,range,view,view+range)
+        else mini:Hide() end
+    end
+    if detail and child then
+        if SkillDetailScrollFrameScrollBar then
+            KeepArrowsHideTrack("SkillDetailScrollFrameScrollBar")
+            SkillDetailScrollFrameScrollBar:EnableMouse(false)
         end
-        -- 文字：只改颜色/对齐，绝不碰相互 SetPoint(防 vanilla 循环依赖)
-        if SkillDetailDescriptionText then
-            if SkillDetailDescriptionText.SetJustifyH  then SkillDetailDescriptionText:SetJustifyH("LEFT") end
-            if SkillDetailDescriptionText.SetTextColor then SkillDetailDescriptionText:SetTextColor(1, 1, 1) end
-            -- 去描述文字首尾空格(vanilla 带前导空格→第一行缩进、wrap 第二行顶格不齐)
-            -- 含全角空格(中文客户端：GBK \161\161 / UTF8 \227\128\128，%s 匹配不到)，循环去净
-            if SkillDetailDescriptionText.GetText and SkillDetailDescriptionText.SetText then
-                local txt = SkillDetailDescriptionText:GetText()
-                if txt then
-                    local t = txt
-                    t = string.gsub(t, "|[cC]%x%x%x%x%x%x%x%x", "")  -- 去颜色起始码 |cAARRGGBB(byte1=124='|'，码后带前导空格)
-                    t = string.gsub(t, "|[rR]", "")                   -- 去颜色结束码 |r
-                    local go = true
-                    while go do
-                        go = false
-                        local r = string.gsub(t, "^%s+", "");  if r ~= t then t = r; go = true end
-                        r = string.gsub(t, "%s+$", "");         if r ~= t then t = r; go = true end
-                        if string.sub(t, 1, 2) == "\161\161" then t = string.sub(t, 3); go = true end
-                        if string.sub(t, 1, 3) == "\227\128\128" then t = string.sub(t, 4); go = true end
-                        local L = string.len(t)
-                        if L >= 2 and string.sub(t, L-1, L) == "\161\161" then t = string.sub(t, 1, L-2); go = true end
-                        if L >= 3 and string.sub(t, L-2, L) == "\227\128\128" then t = string.sub(t, 1, L-3); go = true end
-                    end
-                    if t ~= txt then SkillDetailDescriptionText:SetText(t) end
+        mini=DFUI.CreateMinimalScrollbar(SkillFrame,detail,{
+            slim=true,scale=.8,xOffset=16,gap=5,
+            onScrollDelta=function(d) scrollDetail((detail:GetVerticalScroll() or 0)+24*d) end,
+            onScrollAbs=function(r) scrollDetail(r*(child:GetHeight()-detail:GetHeight())) end,
+        })
+        mini:Hide()
+        detail:EnableMouseWheel(true)
+        detail:SetScript("OnMouseWheel",function()
+            scrollDetail((detail:GetVerticalScroll() or 0)-arg1*24)
+        end)
+    end
+    local function skillIcon(name)
+        if not (GetNumSpellTabs and GetSpellTabInfo and GetSpellName and GetSpellTexture) then return end
+        for tab=1,(GetNumSpellTabs() or 0) do
+            local _,_,offset,count=GetSpellTabInfo(tab)
+            if offset and count then
+                for i=offset+1,offset+count do
+                    if GetSpellName(i,BOOKTYPE_SPELL)==name then return GetSpellTexture(i,BOOKTYPE_SPELL) end
                 end
             end
         end
-        if SkillDetailCostText then
-            if SkillDetailCostText.SetJustifyH  then SkillDetailCostText:SetJustifyH("LEFT") end
-            if SkillDetailCostText.SetTextColor then SkillDetailCostText:SetTextColor(1, 1, 1) end
-        end
     end
-    -- 技能分组染色（post-hook 在 vanilla SkillFrame_UpdateSkills 之后）：灰组(护甲精通/职业技能/语言)银灰、其他 DF 蓝
+    function FixSkillDetail()
+        if not mini then return end
+        local selected=GetSelectedSkill and GetSelectedSkill()
+        local name,value,temp,modifier,maximum,step,price
+        if selected and selected>0 then
+            local _
+            name,_,_,value,temp,modifier,maximum,_,step,price=GetSkillLineInfo(selected)
+        end
+        local bar=SkillDetailStatusBar
+        local cost=SkillDetailCostText
+        local desc=SkillDetailDescriptionText
+        local height=0
+        if name and name~="" and bar and bar:IsShown() then
+            emptySkill:Hide()
+            local purchase=(cost and cost:IsShown()) or step or price or (temp and temp>0)
+            paintSkill(bar,SkillFrame.dfSilver,purchase,true,value,maximum,modifier)
+            if selected~=lastSkill or name~=lastName then bar.dfIconPath=skillIcon(name) end
+            if bar.dfIconPath and not purchase then
+                if not bar.dfIcon then
+                    bar.dfIcon=bar:CreateTexture(nil,"OVERLAY")
+                    place(bar.dfIcon,"RIGHT",bar,"LEFT",-6,0,20,20)
+                end
+                bar.dfIcon:SetTexture(bar.dfIconPath)
+                bar.dfIcon:Show()
+            elseif bar.dfIcon then bar.dfIcon:Hide() end
+            -- Native description anchors to the cost line. Never reparent it or strip color codes.
+            height=30+textHeight(desc)+6
+            if cost and cost:IsShown() then height=height+textHeight(cost)+10 end
+        else
+            emptySkill:Show()
+            if cost then cost:Hide() end
+        end
+        local old=detail:GetVerticalScroll() or 0
+        if selected~=lastSkill or name~=lastName then old=0 end
+        lastSkill,lastName=selected,name
+        child:SetWidth(detail:GetWidth())
+        child:SetHeight(math.max(detail:GetHeight(),math.ceil(height)))
+        detail:UpdateScrollChildRect()
+        scrollDetail(old)
+    end
+    if detail then HookScript(detail,"OnSizeChanged",FixSkillDetail) end
+
     function FixSkillBarColors()  -- 赋值给前向声明的 local
-        local headerOf, cur = {}, nil
-        local numLines = GetNumSkillLines and GetNumSkillLines() or 0
-        for idx = 1, numLines do
-            local nm, isHeader = GetSkillLineInfo(idx)
-            if isHeader then cur = nm else headerOf[idx] = cur end
-        end
-        local offset = 0
-        if SkillListScrollFrame and FauxScrollFrame_GetOffset then
-            offset = FauxScrollFrame_GetOffset(SkillListScrollFrame)
-        end
-        for i = 1, (SKILLS_TO_DISPLAY or 15) do
-            local b = getglobal("SkillRankFrame" .. i)
-            if b and b.GetValue then
-                local hdr = headerOf[offset + i]
-                if hdr and GRAY_HEADERS[hdr] then
-                    UpdateCustomFill(b, DF_SKILL_GRAY[1], DF_SKILL_GRAY[2], DF_SKILL_GRAY[3])   -- 灰组：真银灰
-                else
-                    UpdateCustomFill(b, DF_SKILL_BLUE[1], DF_SKILL_BLUE[2], DF_SKILL_BLUE[3])  -- 蓝组：DF 蓝
+        syncSkills()
+        local numLines=GetNumSkillLines and GetNumSkillLines() or 0
+        local selected=GetSelectedSkill and GetSelectedSkill()
+        local offset=SkillListScrollFrame and FauxScrollFrame_GetOffset and FauxScrollFrame_GetOffset(SkillListScrollFrame) or 0
+        local silver
+        SkillFrame.dfSilver=nil
+        for idx=1,numLines do
+            local nm,header,_,rank,temp,modifier,maximum,_,step,cost=GetSkillLineInfo(idx)
+            if header then silver=GRAY_HEADERS[nm]
+            else
+                if idx==selected then SkillFrame.dfSilver=silver end
+                local i=idx-offset
+                if i>0 and i<=(SKILLS_TO_DISPLAY or 15) then
+                    local bar=getglobal("SkillRankFrame"..i)
+                    if bar and bar:IsShown() then
+                        paintSkill(bar,silver,step or cost or (temp and temp>0),idx==selected,rank,maximum,modifier)
+                    end
                 end
             end
         end
@@ -1069,38 +1396,28 @@ DFUI:NewMod("Character", 5, function()
     if type(SkillFrame_UpdateSkills) == "function" then
         local _origUpdateSkills = SkillFrame_UpdateSkills
         setglobal("SkillFrame_UpdateSkills", function(a1, a2, a3, a4, a5, a6, a7, a8, a9)
+            clampList(SkillListScrollFrame,SkillListScrollFrameScrollBar,GetNumSkillLines,
+                SKILLS_TO_DISPLAY,SKILLFRAME_SKILL_HEIGHT)
             _origUpdateSkills(a1, a2, a3, a4, a5, a6, a7, a8, a9)
             FixSkillBarColors()
             if FixSkillDetail then FixSkillDetail() end
         end)
     end
 
-    -- SkillTypeLabel 折叠分组 header（清原生纹理 + 加 DF 深色底）
-    for i = 1, (SKILLS_TO_DISPLAY or 15) do
-        local header = getglobal("SkillTypeLabel" .. i)
-        if header and not header._dfSkinned then
-            local hr = {header:GetRegions()}
-            for j = 1, table.getn(hr) do
-                local r = hr[j]
-                if r.GetObjectType and r:GetObjectType() == "Texture" then
-                    local tex = r:GetTexture()
-                    if not (tex and (string.find(tex, "PlusButton") or string.find(tex, "MinusButton"))) then
-                        r:SetTexture(nil); r:Hide()
-                    end
-                end
-            end
-            local bg = header:CreateTexture(nil, "BACKGROUND")
-            bg:SetTexture("Interface\\Buttons\\WHITE8X8")
-            bg:SetVertexColor(0.10, 0.09, 0.07, 0.85)
-            bg:SetPoint("TOPLEFT", header, "TOPLEFT", 0, -1)
-            bg:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 1)
-            header._dfSkinned = true
-        end
-    end
-
     local callbacks = {}
     callbacks.showItemRarity = function(value)
-        UpdateQualityBorders(value)
+        info.borders=value
+        PaperDollFrame.dfEquipment:Update()
+        if InspectPaperDollFrame and InspectPaperDollFrame.dfEquipment then
+            InspectPaperDollFrame.dfEquipment:Update()
+        end
+    end
+    callbacks.showItemLevel = function(value)
+        info.showLevels=value
+        PaperDollFrame.dfEquipment:Update()
+        if InspectPaperDollFrame and InspectPaperDollFrame.dfEquipment then
+            InspectPaperDollFrame.dfEquipment:Update()
+        end
     end
     DFUI:NewCallbacks("Character", callbacks)
 end)

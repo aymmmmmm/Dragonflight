@@ -72,7 +72,7 @@ self.menuframe:SetScript("OnHide", function()
 end)
 
 
-            local drBtn = DFUI.tools.CreateButton(self.menuframe, "|cFFFFD100DFUI:|r Fix", self.btnw, self.btnh)
+            local drBtn = DFUI.tools.CreateButton(self.menuframe, "|cFFFFD100DFUI|r", self.btnw, self.btnh)
             drBtn:SetPoint("TOP", self.menuframe, "TOP", 0, -self.space)
             drBtn:SetScript("OnClick", function()
                 self.menuframe:Hide()

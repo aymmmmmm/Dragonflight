@@ -27,8 +27,8 @@ DFUI:NewMod("Help", 5, function()
     helpBg:SetPoint("BOTTOMRIGHT", customBg, "BOTTOMRIGHT", -3, 3)
     helpBg:SetVertexColor(0, 0, 0, 0.3)
 
-    local title = customBg:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    title:SetPoint("TOP", customBg, "TOP", 0, -6)
+    local title = customBg:CreateFontString(nil, "OVERLAY")
+    DFUI.StylePanelTitle(customBg, title)
     title:SetText("帮助")
 
     local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(HelpFrame) end)
@@ -37,6 +37,14 @@ DFUI:NewMod("Help", 5, function()
     closeButton:SetHeight(20)
     closeButton:SetFrameLevel(customBg:GetFrameLevel() + 3)
 
+    DFUI.SkinActionButtons(
+        HelpFrameHomeIssues, HelpFrameHomeCancel, HelpFrameGMCancel, HelpFrameGMBack,
+        HelpFrameOpenTicketSubmit, HelpFrameOpenTicketCancel,
+        HelpFrameGeneralButton, HelpFrameGeneralButton2, HelpFrameGeneralCancel, HelpFrameGeneralBack,
+        HelpFrameVerbalHarassmentButton, HelpFramePhysicalHarassmentButton,
+        HelpFrameHarassmentCancel, HelpFrameHarassmentBack,
+        HelpFrameStuckStuck, HelpFrameStuckCancel, HelpFrameStuckBack
+    )
     CenterFrame(HelpFrame)
     HookScript(HelpFrame, "OnShow", function()
         customBg:Show()

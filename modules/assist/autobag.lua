@@ -9,6 +9,12 @@ local L = DFUI.Assist.L
 local opened = {}   -- [bagIndex] = true 表示这次是我们打开的
 
 local function openBags()
+    local inv=DFUI.Inventory
+    if inv:External() then return end
+    if inv:Combined() then
+        if not inv:Shown() then inv:Open() inv.autoOpened=true end
+        return
+    end
     for i = 0, 4 do
         if not IsBagOpen(i) then
             ToggleBag(i)
@@ -18,6 +24,12 @@ local function openBags()
 end
 
 local function closeBags()
+    local inv=DFUI.Inventory
+    if inv.autoOpened then
+        if inv:Combined() then inv:Close() end
+        inv.autoOpened=nil
+    end
+    if inv:External() or inv:Combined() then opened={} return end
     for i = 0, 4 do
         if opened[i] and IsBagOpen(i) then
             ToggleBag(i)

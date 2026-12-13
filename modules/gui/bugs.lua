@@ -11,20 +11,22 @@ DFUI:NewMod("Gui-bugs", 5, function()
     if not panel then return end
 
     local SS = DFUI.tools.ScaledSize
-    local fontPath = DFUI:GetInfoOrCons("font") .. "BigNoodleTitling.ttf"
+    local columns = {
+        {key="timeFS", title="时间", x=4, width=106},
+        {key="countFS", title="计数", x=114, width=44},
+        {key="srcFS", title="来源", x=162, width=104},
+        {key="msgFS", title="消息", x=270, width=146},
+    }
 
     local Setup = {
-        font = DFUI:GetInfoOrCons("font"),
-        grid = DFUI.tools.CreateGrid(panel, 33, 25),
-
         toolbarFrame = nil,
         listFrame = nil,
         detailFrame = nil,
 
         rowPool = {},
-        ROW_HEIGHT = 18,
-        MAX_ROWS_VISIBLE = 30,
-        selectedIdx = nil,
+        ROW_HEIGHT = math.max(20, SS(11) + 6),
+        MAX_ROWS_VISIBLE = 15,
+        page = 1,
 
         countText = nil,
         cbOnlyDFUI = nil,
@@ -33,7 +35,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
     }
 
     local function isDFUISrc(src)
-        return src == "Dragonflight-Fix" or src == "DFUI"
+        return src == "Dragonflight" or src == "DFUI"
     end
 
     function Setup:GetVisibleList()
@@ -88,29 +90,12 @@ DFUI:NewMod("Gui-bugs", 5, function()
         hover:SetAllPoints(row)
         hover:SetBlendMode("ADD")
 
-        row.timeFS = row:CreateFontString(nil, "OVERLAY")
-        row.timeFS:SetFont(fontPath, SS(11), "OUTLINE")
-        row.timeFS:SetPoint("LEFT", row, "LEFT", 4, 0)
-        row.timeFS:SetWidth(100)  -- 时间戳带日期(MM-DD HH:MM:SS)后加宽，防 FontString 超宽 word-wrap
-        row.timeFS:SetJustifyH("LEFT")
-
-        row.countFS = row:CreateFontString(nil, "OVERLAY")
-        row.countFS:SetFont(fontPath, SS(11), "OUTLINE")
-        row.countFS:SetPoint("LEFT", row.timeFS, "RIGHT", 4, 0)
-        row.countFS:SetWidth(40)
-        row.countFS:SetJustifyH("LEFT")
-
-        row.srcFS = row:CreateFontString(nil, "OVERLAY")
-        row.srcFS:SetFont(fontPath, SS(11), "OUTLINE")
-        row.srcFS:SetPoint("LEFT", row.countFS, "RIGHT", 4, 0)
-        row.srcFS:SetWidth(120)
-        row.srcFS:SetJustifyH("LEFT")
-
-        row.msgFS = row:CreateFontString(nil, "OVERLAY")
-        row.msgFS:SetFont(fontPath, SS(11), "OUTLINE")
-        row.msgFS:SetPoint("LEFT", row.srcFS, "RIGHT", 4, 0)
-        row.msgFS:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-        row.msgFS:SetJustifyH("LEFT")
+        for _, col in ipairs(columns) do
+            local fs = T.CreateFont(row, 11, "")
+            fs:SetPoint("LEFT", row, "LEFT", col.x, 0)
+            fs:SetJustifyH("LEFT")
+            row[col.key] = fs
+        end
         row.msgFS:SetTextColor(0.7, 0.7, 0.7)
 
         return row
@@ -121,25 +106,34 @@ DFUI:NewMod("Gui-bugs", 5, function()
         local list = self:GetVisibleList()
         local n = table.getn(list)
 
+        local pages = math.max(1, math.ceil(n / self.MAX_ROWS_VISIBLE))
+        self.page = math.min(self.page, pages)
+        self.pageLabel:SetText(self.page .. " / " .. pages)
+        if self.page > 1 then self.prev:Enable() else self.prev:Disable() end
+        if self.page < pages then self.next:Enable() else self.next:Disable() end
         -- 反向显示：最新在最上
         for i = 1, self.MAX_ROWS_VISIBLE do
             local row = self.rowPool[i]
-            local entryIdx = n - i + 1
+            local entryIdx = n - (self.page - 1) * self.MAX_ROWS_VISIBLE - i + 1
             local entry = list[entryIdx]
             if entry then
                 if not row then
                     row = self:CreateRow()
                     row:SetPoint("TOPLEFT", self.listInner, "TOPLEFT", 0, -(i-1) * self.ROW_HEIGHT)
                     row:SetScript("OnClick", function()
-                        Setup.selectedIdx = this.entryIdx
+                        Setup.selected = this.entry
                         Setup:FillDetail(this.entry)
                         Setup:RefreshList()
                     end)
                     self.rowPool[i] = row
                 end
                 row.entry = entry
-                row.entryIdx = entryIdx
-                row.timeFS:SetText(entry.date or "")
+                local values = {timeFS=entry.date or "", countFS="×" .. (entry.n or 1),
+                    srcFS=entry.src or "?", msgFS=string.gsub(entry.msg or "", "[\r\n]", " ")}
+                for _, col in ipairs(columns) do
+                    local fs = row[col.key]
+                    fs:SetText(DFUI.TruncateToWidth(values[col.key], col.width, fs))
+                end
                 if entry.old then
                     row.timeFS:SetTextColor(0.5, 0.5, 0.5)   -- 上次会话遗留：置灰
                     row.countFS:SetTextColor(0.5, 0.5, 0.5)
@@ -147,31 +141,44 @@ DFUI:NewMod("Gui-bugs", 5, function()
                     row.timeFS:SetTextColor(1, 1, 1)
                     row.countFS:SetTextColor(1, 1, 1)
                 end
-                row.countFS:SetText("×" .. (entry.n or 1))
-                row.srcFS:SetText(entry.src or "?")
                 if isDFUISrc(entry.src) then
                     row.srcFS:SetTextColor(1, 0.4, 0.4)
                 else
                     row.srcFS:SetTextColor(0.7, 0.7, 0.7)
                 end
-                local short = entry.msg or ""
-                if string.len(short) > 60 then
-                    short = string.sub(short, 1, 60) .. "..."
-                end
-                short = string.gsub(short, "\n", " ")
-                row.msgFS:SetText(short)
-                if Setup.selectedIdx == entryIdx then
+                if self.selected == entry then
                     row.selected:Show()
                 else
                     row.selected:Hide()
                 end
                 row:Show()
             elseif row then
+                row.entry = nil
                 row:Hide()
             end
         end
 
         self:UpdateCount()
+    end
+
+    -- Local inspection only. Never append unit names or paths to the saved error log.
+    local function buffCheck()
+        local unit=UnitExists("target") and "target" or "player"
+        local rows={UnitName(unit) or unit}
+        local count=0
+        for i=1,32 do
+            local texture=UnitBuff(unit,i)
+            if type(texture)=="string" and texture~="" then
+                count=count+1
+                table.insert(rows,i.."  "..texture.."\n     "..string.lower(texture))
+            end
+        end
+        table.insert(rows,"增益数量  "..count)
+        Setup.selected=nil
+        Setup.detailEdit:SetText(table.concat(rows,"\n"))
+        Setup.detailEdit:SetFocus()
+        Setup.detailEdit:HighlightText(0,-1)
+        DFUIBugDetailScroll:SetVerticalScroll(0)
     end
 
     function Setup:Toolbar()
@@ -181,27 +188,34 @@ DFUI:NewMod("Gui-bugs", 5, function()
         self.toolbarFrame:SetHeight(110)
         self.toolbarFrame:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, -10)
 
-        local title = DFUI.tools.CreateCategoryHeader(nil, "Bug 抓取", nil, 200)
+        local title = DFUI.tools.CreateCategoryHeader(nil, "错误记录", nil, 200)
         title:SetParent(self.toolbarFrame)
         title:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, 0)
 
         local hint = DFUI.tools.CreateFont(self.toolbarFrame, 11,
-            "捕获 Lua 错误，点条目右侧可选中复制 (Ctrl+C)。最近 50 条，跨重载保留。",
+            "点击条目后按 Ctrl+C 复制详情。最近 50 条 Lua 错误跨重载保留。",
             {0.7, 0.7, 0.7}, "LEFT")
         hint:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, -28)
 
         -- ============ 第一行：主要操作 ============
-        local ROW1_Y = -48
+        local ROW1_Y = -50
         local btnClear = DFUI.tools.CreateButton(self.toolbarFrame, "清空记录", 90, 22, true, {1, 0.5, 0.5})
         btnClear:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, ROW1_Y)
-        btnClear:SetScript("OnClick", function()
+        self.clear=btnClear
+        local function clear()
             DFUI.errors.Clear()
-            Setup.selectedIdx = nil
+            Setup.selected = nil
+            Setup.page = 1
             Setup:FillDetail(nil)
             Setup:RefreshList()
+        end
+        btnClear:SetScript("OnClick", function()
+            if Base.workspace then Base.workspace:Ask(nil,"清空全部错误记录？",clear)
+            else clear() end
         end)
 
         local btnCopyAll = DFUI.tools.CreateButton(self.toolbarFrame, "复制全部", 90, 22, true, {0.7, 1, 0.7})
+        self.copy=btnCopyAll
         btnCopyAll:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 100, ROW1_Y)
         btnCopyAll:SetScript("OnClick", function()
             local list = Setup:GetVisibleList()
@@ -229,19 +243,34 @@ DFUI:NewMod("Gui-bugs", 5, function()
         self.cbOnlyDFUI:SetScript("OnClick", function()
             local v = this:GetChecked() and true or false
             -- 真值写档案（随导出串共享），同步内存镜像供 RefreshList / showToast 读
-            DFUI:SetTempDB("Errors", "bugOnlyDFUI", v)
+            DFUI.gui.Settings:Write("Errors", "bugOnlyDFUI", v)
             DFUI.errors.prefs.onlyDFUI = v
+            Setup.page = 1
+            Setup.selected = nil
+            Setup:FillDetail(nil)
             Setup:RefreshList()
         end)
 
-        self.cbAutoToast = DFUI.tools.CreateIndiCheckbox(self.toolbarFrame, "DFUIBugCbAutoToast", "新错误屏幕弹通知")
+        self.cbAutoToast = DFUI.tools.CreateIndiCheckbox(self.toolbarFrame, "DFUIBugCbAutoToast", "有新错误时弹出通知")
         self.cbAutoToast:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 330, ROW1_Y)
         local initAutoToast = DFUI:GetTempDB("Errors", "bugAutoToast") and true or false
         DFUI.errors.prefs.autoToast = initAutoToast
         self.cbAutoToast:SetChecked(initAutoToast)
+        local index=DFUI.gui.Settings
+        index:Add("Errors","bugOnlyDFUI",16,"错误记录","只看 DFUI")
+        index:Bind("Errors","bugOnlyDFUI",self.cbOnlyDFUI,10)
+        index:Add("Errors","bugAutoToast",16,"错误通知","有新错误时弹出通知","静默 DFUI 错误提示时不弹出")
+        index:Bind("Errors","bugAutoToast",self.cbAutoToast,10)
+        index.entries["Errors.bugAutoToast"].sync=function(v) DFUI.errors.prefs.autoToast=v end
+        index.entries["Errors.bugOnlyDFUI"].sync=function(v)
+            DFUI.errors.prefs.onlyDFUI=v
+            Setup.page,Setup.selected=1,nil
+            Setup:FillDetail(nil)
+            Setup:RefreshList()
+        end
         self.cbAutoToast:SetScript("OnClick", function()
             local v = this:GetChecked() and true or false
-            DFUI:SetTempDB("Errors", "bugAutoToast", v)
+            DFUI.gui.Settings:Write("Errors", "bugAutoToast", v)
             DFUI.errors.prefs.autoToast = v
         end)
 
@@ -271,7 +300,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
             end
         end)
 
-        local btnReclaim = DFUI.tools.CreateButton(self.toolbarFrame, "抢回处理器", 100, 22, true, {1, 0.5, 0.5})
+        local btnReclaim = DFUI.tools.CreateButton(self.toolbarFrame, "恢复错误捕获", 100, 22, true, {1, 0.5, 0.5})
         btnReclaim:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 240, ROW2_Y)
         btnReclaim:SetScript("OnClick", function()
             if DFUI.errors.Reclaim then
@@ -280,6 +309,9 @@ DFUI:NewMod("Gui-bugs", 5, function()
             end
         end)
 
+        local buffs=DFUI.tools.CreateButton(self.toolbarFrame,"增益检查",116,22,true,{.7,1,.7})
+        buffs:SetPoint("TOPLEFT",self.toolbarFrame,"TOPLEFT",356,ROW2_Y)
+        buffs:SetScript("OnClick",buffCheck)
         T.GradientLine(self.toolbarFrame, "BOTTOM", -5)
 
         self.toolbar = true
@@ -289,22 +321,42 @@ DFUI:NewMod("Gui-bugs", 5, function()
         if self.listBuilt then return end
         local container = CreateFrame("Frame", nil, panel)
         container:SetWidth(420)
-        container:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE + 30)
+        container:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE + 62)
         container:SetPoint("TOPLEFT", self.toolbarFrame, "BOTTOMLEFT", 0, -10)
 
         local header = DFUI.tools.CreateCategoryHeader(nil, "错误列表", nil, 180)
         header:SetParent(container)
         header:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
 
-        local colHeader = container:CreateFontString(nil, "OVERLAY")
-        colHeader:SetFont(fontPath, SS(11), "OUTLINE")
-        colHeader:SetPoint("TOPLEFT", container, "TOPLEFT", 4, -28)
-        colHeader:SetText("|cffffd100时间                  计数    来源              消息|r")
+        local function turn(delta)
+            Setup.page = math.max(1, Setup.page + delta)
+            Setup.selected = nil
+            Setup:FillDetail(nil)
+            Setup:RefreshList()
+        end
+        container:EnableMouseWheel(true)
+        container:SetScript("OnMouseWheel",function()
+            if arg1>0 and Setup.page>1 then turn(-1)
+            elseif arg1<0 and Setup.page*Setup.MAX_ROWS_VISIBLE<table.getn(Setup:GetVisibleList()) then turn(1) end
+        end)
+        self.prev = T.CreateButton(container, "上一页", 76, 24)
+        self.prev:SetPoint("TOPLEFT", container, "TOPLEFT", 190, 0)
+        self.prev:SetScript("OnClick", function() turn(-1) end)
+        self.next = T.CreateButton(container, "下一页", 76, 24)
+        self.next:SetPoint("TOPRIGHT", container, "TOPRIGHT", 0, 0)
+        self.next:SetScript("OnClick", function() turn(1) end)
+        self.pageLabel = T.CreateFont(container, 12, "")
+        self.pageLabel:SetPoint("TOP", container, "TOPLEFT", 305, -4)
+        for _, col in ipairs(columns) do
+            local title = T.CreateFont(container, 11, col.title, {1, .82, 0})
+            title:SetPoint("TOPLEFT", container, "TOPLEFT", col.x, -32)
+        end
 
         self.listInner = CreateFrame("Frame", nil, container)
         self.listInner:SetWidth(420)
         self.listInner:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE)
-        self.listInner:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -46)
+        self.listInner:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -54)
+        panel:SetHeight(130 + container:GetHeight() + 12)
 
         self.listFrame = container
         self.listBuilt = true
@@ -314,16 +366,16 @@ DFUI:NewMod("Gui-bugs", 5, function()
         if self.detailBuilt then return end
         local container = CreateFrame("Frame", nil, panel)
         container:SetWidth(380)
-        container:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE + 30)
+        container:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE + 62)
         container:SetPoint("TOPLEFT", self.toolbarFrame, "BOTTOMLEFT", 440, -10)
 
-        local header = DFUI.tools.CreateCategoryHeader(nil, "详情 (Ctrl+A 全选 / Ctrl+C 复制)", nil, 280)
+        local header = DFUI.tools.CreateCategoryHeader(nil, "详情 (Ctrl+A 全选 / Ctrl+C 复制)", nil, 380)
         header:SetParent(container)
         header:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
 
         local scroll = CreateFrame("ScrollFrame", "DFUIBugDetailScroll", container)
         scroll:SetWidth(380)
-        scroll:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE - 30)
+        scroll:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE + 26)
         scroll:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -28)
         scroll:EnableMouseWheel(true)
         scroll:SetBackdrop({
@@ -339,8 +391,9 @@ DFUI:NewMod("Gui-bugs", 5, function()
         edit:SetMultiLine(true)
         edit:SetMaxLetters(99999)
         edit:SetWidth(360)
-        edit:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE - 30)
-        edit:SetFontObject(ChatFontNormal)
+        edit:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE + 26)
+        edit:SetFont(T.GUIFont(), SS(12), "")
+        T.TrackFont(edit)
         edit:SetTextColor(1, 1, 1)
         edit:SetAutoFocus(false)
         edit:SetScript("OnEscapePressed", function() this:ClearFocus() end)
@@ -361,6 +414,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
             this:SetVerticalScroll(newPos)
         end)
 
+        self.detailFrame,self.detailScroll=container,scroll
         self.detailEdit = edit
         self.detailBuilt = true
     end
@@ -379,10 +433,49 @@ DFUI:NewMod("Gui-bugs", 5, function()
         end)
     end
 
+    -- The optional workspace has a shorter viewport and a separate errors page.
+    function Setup:UseWorkspace(work)
+        if self.settings then return end
+        local count=10
+        self.page,self.MAX_ROWS_VISIBLE=1,count
+        for i=count+1,table.getn(self.rowPool) do self.rowPool[i]:Hide() end
+        local h=self.ROW_HEIGHT*count
+        self.listInner:SetHeight(h)
+        self.listFrame:SetHeight(h+62)
+        self.detailFrame:SetHeight(h+62)
+        self.detailScroll:SetHeight(h+26)
+        self.detailEdit:SetHeight(h+26)
+        self.toolbarFrame:ClearAllPoints()
+        self.toolbarFrame:SetPoint("TOPLEFT",panel,"TOPLEFT",0,-10)
+        panel:SetWidth(work.listWidth)
+        panel:SetHeight(h+204)
+        work:Skin(self.clear)
+        work:Skin(self.copy)
+        work:Font(self.detailEdit,12)
+        work:Font(self.cbOnlyDFUI.label,12)
+        work:Font(self.cbAutoToast.label,12)
+        self.settings=work:PageButton(self.toolbarFrame,"通知设置",665,43,125,function() work:Open("诊断") end)
+        self:RefreshList()
+    end
+    panel.diagnostics=Setup
     Setup:Run()
+    DFUI.Tweaks:Login(function()
+        if not SlashCmdList or SlashCmdList.DFUIBUFFCHECK then return end
+        local taken={}
+        for k,v in pairs(_G) do
+            if type(k)=="string" and string.find(k,"^SLASH_") and type(v)=="string" then taken[string.lower(v)]=true end
+        end
+        if taken["/dfbuffcheck"] then return end
+        _G.SLASH_DFUIBUFFCHECK1="/dfbuffcheck"
+        if not taken["/buffcheck"] then _G.SLASH_DFUIBUFFCHECK2="/buffcheck" end
+        SlashCmdList.DFUIBUFFCHECK=function()
+            Base:OpenConfig(16)
+            buffCheck()
+        end
+    end)
 
     -- 加载确认（用户在聊天框能看到这行说明 bugs.lua 完整跑完）
     if DEFAULT_CHAT_FRAME then
-        DEFAULT_CHAT_FRAME:AddMessage("|cffffd100DFUI:|r 诊断面板已加载 (Bug 抓取 v2)")
+        DEFAULT_CHAT_FRAME:AddMessage("|cffffd100DFUI:|r 诊断面板已加载 (错误记录 v2)")
     end
 end)

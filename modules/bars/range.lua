@@ -12,7 +12,7 @@ DFUI:NewMod("RangeIndicator", 1, function()
     -- SETUP
     -- =================
     local Setup = {
-        texpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\actionbars\\",
+        texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\actionbars\\",
         rangeIndicatorFrame = nil,
         rangeIndicatorUpdateTimer = 0,
         buttonTypes = {
@@ -35,8 +35,8 @@ DFUI:NewMod("RangeIndicator", 1, function()
 
         if self.useSimple then
             self.indicator = button:CreateFontString(nil, "OVERLAY")
-            self.indicator:SetFont("Fonts\\FRIZQT__.TTF", 20, "OUTLINE")
-            self.indicator:SetText("•")
+            self.indicator:SetFont(DFUI.Typography.face, 12, "OUTLINE")
+            self.indicator:SetText("●")
             if self.useDark then
                 self.indicator:SetTextColor(0, 0, 0)
             else

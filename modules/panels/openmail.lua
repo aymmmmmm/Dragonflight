@@ -19,6 +19,7 @@ DFUI:NewMod("OpenMail", 5, function()
     local customBg = DFUI.CreatePaperDollFrame("DFUI_OpenMailBg", OpenMailFrame, 384, 512, 2)
     customBg:SetPoint("TOPLEFT", OpenMailFrame, "TOPLEFT", 12, -12)
     customBg:SetPoint("BOTTOMRIGHT", OpenMailFrame, "BOTTOMRIGHT", -32, 75)
+    DFUI.StylePanelTitle(customBg, OpenMailTitleText)
     customBg:SetFrameLevel(OpenMailFrame:GetFrameLevel())
     customBg.Bg:SetDrawLayer("BACKGROUND", -1)
 
@@ -40,6 +41,7 @@ DFUI:NewMod("OpenMail", 5, function()
         {sf = "OpenMailScrollFrame", sb = "OpenMailScrollFrameScrollBar"},
     })
 
+    DFUI.SkinActionButtons(OpenMailReplyButton, OpenMailDeleteButton, OpenMailCancelButton)
     CenterFrame(OpenMailFrame)
     HookScript(OpenMailFrame, "OnShow", function()
         customBg:Show()

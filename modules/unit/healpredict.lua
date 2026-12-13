@@ -97,6 +97,7 @@ DFUI:NewMod("HealPredict", 2, function()
             if slotEnabled[slot] then ApplyOne(bars[slot], slot) end
         end
         if slotEnabled.focus then ApplyOne(bars.focus, DFUI.predictFocus) end
+        if DFUI.Raid then DFUI.Raid:Predict(lib,EnsureLayer) end
 
         -- 没有任何预读在途了就睡掉。注意上面这一轮已经把所有条 SetPrediction(0),
         -- 不会留残条。
@@ -126,6 +127,7 @@ DFUI:NewMod("HealPredict", 2, function()
 
     local function ApplyColor()
         local c, a = CurrentColor()
+        if DFUI.Raid then DFUI.Raid:StylePrediction(c,a) end
         for _, bar in pairs(bars) do
             if EnsureLayer(bar) then bar:SetPredictionColor(c[1], c[2], c[3], a) end
         end
@@ -143,6 +145,7 @@ DFUI:NewMod("HealPredict", 2, function()
         predictAlpha = function() ApplyColor() end,
 
         predictOverheal = function(value)
+            if DFUI.Raid then DFUI.Raid:StylePrediction(CurrentColor()) end
             for _, bar in pairs(bars) do
                 if EnsureLayer(bar) then bar:SetPredictionOverheal(value or 20) end
             end

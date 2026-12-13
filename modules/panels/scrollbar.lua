@@ -1,5 +1,5 @@
 -- scrollbar.lua — 全局滚动条 & 箭头换肤
--- 风格：铸铁/青铜色调，匹配 Fix 的金属边框和岩石背景
+-- 风格：铸铁/青铜色调，匹配 DFUI 的金属边框和岩石背景
 
 setfenv(1, DFUI:GetEnv())
 
@@ -13,7 +13,7 @@ DFUI:NewMod("Scrollbar", 6, function()
 
     local WHITE8X8 = "Interface\\Buttons\\WHITE8X8"
 
-    -- 色值体系：与 Fix 金属边框/岩石背景融合
+    -- 色值体系：与 DFUI 金属边框/岩石背景融合
     local BRONZE        = {0.45, 0.38, 0.28}  -- 青铜色（箭头/滑块正常态）
     local BRONZE_LIGHT  = {0.55, 0.47, 0.35}  -- 亮青铜（悬停/按下态）
     local BRONZE_DIM    = {0.25, 0.22, 0.16}  -- 暗青铜（禁用态）
@@ -111,7 +111,7 @@ DFUI:NewMod("Scrollbar", 6, function()
             track:SetPoint("BOTTOM", down, "TOP", 0, 0)
             track:SetPoint("LEFT", scrollbar, "LEFT", 0, 0)
             track:SetPoint("RIGHT", scrollbar, "RIGHT", 0, 0)
-            track:SetFrameLevel(scrollbar:GetFrameLevel() - 1)
+            track:SetFrameLevel(math.max(0, scrollbar:GetFrameLevel() - 1))
             track:SetBackdrop(trackBackdrop)
             track:SetBackdropColor(TRACK_BG[1], TRACK_BG[2], TRACK_BG[3], 0.8)
             track:SetBackdropBorderColor(BORDER_WARM[1], BORDER_WARM[2], BORDER_WARM[3], 0.5)

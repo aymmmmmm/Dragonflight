@@ -13,7 +13,7 @@ DFUI:NewDefaults("GUI-Dragonflight", {
         "BigNoodleTitling",
         "Continuum",
         "DieDieDie"
-    }, nil, "主屏幕", 1, "更改GUI中所有字体", nil, nil},
+    }, nil, "主屏幕", 1, "配置界面字体（预览：巨龙时代 Dragonflight 123）", nil, nil},
     smallerFrame = {true, "checkbox", nil, nil, "主屏幕", 2, "更改主框架的缩放", nil, nil},
     sideView = {.3, "slider", {.1, .8, 0.1}, nil, "主屏幕", 3, "更改侧视图的透明度", "", nil},
     homeMinMaxColor = {{1, .82, 0}, "colour", nil, nil, "主屏幕", 4, "更改关闭和最小化按钮的颜色", nil, nil},
@@ -24,6 +24,10 @@ DFUI:NewDefaults("GUI-Dragonflight", {
 DFUI:NewMod("GUI-Dragonflight", 4, function()
     local Base = DFUI.gui.Base
     local Home = DFUI.gui.Home
+    if not Base or not Base.mainFrame or not Home then
+        DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 主界面依赖未就绪，请检查 Gui-base 和 Gui-home。")
+        return
+    end
     local Setup = {
         frame = nil,
         button = nil,
@@ -42,7 +46,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
             self.frame = CreateFrame("Frame", "DFUI_SupportFrame", Base.scrollChildren[1])
             self.frame:SetWidth(100)
             self.frame:SetHeight(0)
-            self.frame:SetPoint("CENTER", Base.scrollChildren[1], "CENTER", 2, 0)
+            self.frame:SetPoint("CENTER", Base.scrollChildren[1], "BOTTOM", 2, 30)
             self.frame:EnableMouse(true)
             T.GradientLine(self.frame, "BOTTOM", 0)
             self.button = CreateFrame("Button", nil, self.frame)
@@ -52,7 +56,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
             -- self.button:SetScript("OnClick", function() Setup:Donate() end)
 
             self.timeText = DFUI.tools.CreateFont(Base.scrollChildren[1], 24, "")
-            self.timeText:SetPoint("CENTER", Base.scrollChildren[1], "CENTER", 2, 60)
+            self.timeText:SetPoint("CENTER", Base.scrollChildren[1], "BOTTOM", 2, 90)
             self.timeText:SetAlpha(0)
             self.dateText = DFUI.tools.CreateFont(Base.scrollChildren[1], 12, "")
             self.dateText:SetPoint("TOP", self.timeText, "BOTTOM", 0, -10)
@@ -197,45 +201,66 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         -- end
     end
 
+    local function reveal(frame)
+        -- 清掉上次关闭/最小化留在 UIParent 淡出队列里的 Hide 回调。
+        if frame.fadeInfo then
+            frame.fadeInfo.finishedFunc = nil
+            if UIFrameFadeRemoveFrame then UIFrameFadeRemoveFrame(frame) end
+            frame.fadeInfo = nil
+        end
+        frame:SetAlpha(1)
+        frame:Show()
+    end
+
+    local function closing(frame)
+        return frame.fadeInfo and frame.fadeInfo.finishedFunc == frame.Hide
+    end
+
+    local function dismiss(frame)
+        if not frame:IsShown() or closing(frame) then return end
+        if not UIFrameFadeRemoveFrame then frame:Hide(); return end
+        UIFrameFadeOut(frame, 0.3, frame:GetAlpha(), 0)
+        frame.fadeInfo.finishedFunc = frame.Hide
+        frame.fadeInfo.finishedArg1 = frame
+    end
+
+    function Base:OpenConfig(tab)
+        reveal(self.mainFrame)
+        reveal(self.titleFrame)
+        Setup.minBtn.text:SetText("最小化")
+        self:ClampWindow()
+        if tab then self:SelectTab(tab)
+        elseif not self.workspace then
+            DFUI.gui.Settings:RefreshConflicts(self.selectedTab)
+            if self.selectedTab==5 or DFUI.gui.Samples.pageTabs[self.selectedTab] then DFUI.gui.Samples:Tab(self.selectedTab) end
+        elseif self.workspace and self.workspace.reopen then self.workspace:Refresh() end
+        if self.workspace then
+            self.workspace.reopen=nil
+            self.workspace:ArmEscape()
+        end
+    end
+
     function Setup:MinMaxClose()
         local function Toggle()
-            if Base.mainFrame:IsShown() and Base.mainFrame:GetAlpha() > 0 and Base.titleFrame:IsShown() and Base.titleFrame:GetAlpha() > 0 then
-                UIFrameFadeOut(Base.mainFrame, 0.3, 1, 0)
-                UIFrameFadeOut(Base.titleFrame, 0.3, 1, 0)
-                Base.mainFrame.fadeInfo.finishedFunc = Base.mainFrame.Hide
-                Base.mainFrame.fadeInfo.finishedArg1 = Base.mainFrame
-                Base.titleFrame.fadeInfo.finishedFunc = function() Base.titleFrame:Hide() end
-            elseif Base.titleFrame:IsShown() and Base.titleFrame:GetAlpha() > 0 and (not Base.mainFrame:IsShown() or Base.mainFrame:GetAlpha() == 0) then
-                UIFrameFadeOut(Base.titleFrame, 0.3, 1, 0)
-                Base.titleFrame.fadeInfo.finishedFunc = function() Base.titleFrame:Hide() end
+            if Base.titleFrame:IsShown() and Base.titleFrame:GetAlpha() > 0 and not closing(Base.titleFrame) then
+                dismiss(Base.mainFrame)
+                dismiss(Base.titleFrame)
             else
-                Base.mainFrame.fadeInfo = nil
-                Base.titleFrame.fadeInfo = nil
-                Base.mainFrame:SetAlpha(0)
-                Base.titleFrame:SetAlpha(0)
-                Base.mainFrame:Show()
-                Base.titleFrame:Show()
-                -- redFrame(Base.mainFrame)
-                Base.mainFrame:ClearAllPoints()
-                Base.mainFrame:SetPoint("CENTER", UIParent, "CENTER", 40, 50)
-                UIFrameFadeIn(Base.mainFrame, 0.3, 0, 1)
-                UIFrameFadeIn(Base.titleFrame, 0.3, 0, 1)
+                Base:OpenConfig()
             end
         end
 
         local function MinMax()
-            if Base.mainFrame:IsShown() then
-                UIFrameFadeOut(Base.mainFrame, 0.3, 1, 0)
-                Base.mainFrame.fadeInfo.finishedFunc = Base.mainFrame.Hide
-                Base.mainFrame.fadeInfo.finishedArg1 = Base.mainFrame
+            if Base.mainFrame:IsShown() and not closing(Base.mainFrame) and not closing(Base.titleFrame) then
+                dismiss(Base.mainFrame)
+                Setup.minBtn.text:SetText("还原")
             else
-                Base.mainFrame:Show()
-                UIFrameFadeIn(Base.mainFrame, 0.3, 0, 1)
+                Base:OpenConfig()
             end
         end
 
         if not self.closeBtn then
-            self.closeBtn = DFUI.tools.CreateButton(Base.titleFrame, "close", 50, 20, true, {1,0,0})
+            self.closeBtn = DFUI.tools.CreateButton(Base.titleFrame, "关闭", 56, 24, true, {1,0,0})
             self.closeBtn:SetPoint("TOPRIGHT", Base.mainFrame, "TOPRIGHT", -115, 28)
             self.closeBtn:SetScript("OnClick", function()
                 Toggle()
@@ -243,8 +268,8 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         end
 
         if not self.minBtn then
-            self.minBtn = DFUI.tools.CreateButton(Base.titleFrame, "min", 50, 20, true, {1,0,0})
-            self.minBtn:SetPoint("RIGHT", self.closeBtn, "LEFT", 2, 0)
+            self.minBtn = DFUI.tools.CreateButton(Base.titleFrame, "最小化", 72, 24, true, {1,0,0})
+            self.minBtn:SetPoint("RIGHT", self.closeBtn, "LEFT", -4, 0)
             self.minBtn:SetScript("OnClick", function()
                 MinMax()
             end)
@@ -259,18 +284,13 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
     function Setup:GameMenuButton()
         if not self.gamemenuBtn then
             self.gamemenuBtn = CreateFrame("Button", "DFUIGameMenuButton", GameMenuFrame, "GameMenuButtonTemplate")
-            self.gamemenuBtn:SetText("|cFFFFD100Dragonflight:|r Fix")
+            self.gamemenuBtn:SetText("|cFFFFD100Dragonflight|r")
             self.gamemenuBtn:SetPoint("TOP", GameMenuFrame, "TOP", 0, -35)
             self.gamemenuBtn:SetHeight(30)
             self.gamemenuBtn:SetWidth(150)
             self.gamemenuBtn:SetScript("OnClick", function()
                 HideUIPanel(GameMenuFrame)
-                Base.mainFrame:ClearAllPoints()
-                Base.mainFrame:SetPoint("CENTER", UIParent, "CENTER", 40, 50)
-                Base.mainFrame:Show()
-                Base.titleFrame:Show()
-                UIFrameFadeIn(Base.mainFrame, 0.5, 0, 1)
-                UIFrameFadeIn(Base.titleFrame, 0.2, 0, 1)
+                Base:OpenConfig()
             end)
 
             -- GameMenuButtonShop is a Turtle 1.18 addition (商城按钮); absent on 1.17.
@@ -293,27 +313,9 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
     end
 
     Setup:Run()
+    Base.homeControls = Setup
 
     DFUI.activeScripts["GUI TimeScript"] = false
-
-    local function UpdateAllFonts(frame, newFont)
-        local regions = {frame:GetRegions()}
-        for i = 1, table.getn(regions) do
-            local region = regions[i]
-            if region and region.SetFont then
-                local _, size, flags = region:GetFont()
-                region:SetFont(newFont, size, flags)
-            end
-        end
-
-        local children = {frame:GetChildren()}
-        for i = 1, table.getn(children) do
-            local child = children[i]
-            if child then
-                UpdateAllFonts(child, newFont)
-            end
-        end
-    end
 
     -- callbacks
     local callbacks = {}
@@ -331,22 +333,14 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         local x, y = Base.mainFrame:GetLeft(), Base.mainFrame:GetTop()
         local oldScale = Base.mainFrame:GetScale()
 
-        local newScale
-        if value then
-            newScale = 0.85
-            Base.mainFrame:SetScale(newScale)
-            Base.titleFrame:SetScale(newScale)
-        else
-            newScale = 1
-            Base.mainFrame:SetScale(newScale)
-            Base.titleFrame:SetScale(newScale)
+        local newScale = value and 0.85 or 1
+        Base.mainFrame:SetScale(newScale)
+        Base.titleFrame:SetScale(newScale)
+        if x and y then
+            Base.mainFrame:ClearAllPoints()
+            Base.mainFrame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x * oldScale / newScale, y * oldScale / newScale)
         end
-
-        local adjustedX = x * oldScale / newScale
-        local adjustedY = y * oldScale / newScale
-
-        Base.mainFrame:ClearAllPoints()
-        Base.mainFrame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", adjustedX, adjustedY)
+        Base:ClampWindow()
     end
 
     callbacks.sideView = function (value)
@@ -360,39 +354,8 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         DFUI:SaveTempDB()
     end
 
-    callbacks.globalFont = function(value)
-        local fontPath
-        if value == 'Expressway' then
-            fontPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Expressway.ttf'
-        elseif value == 'Homespun' then
-            fontPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Homespun.ttf'
-        elseif value == 'Hooge' then
-            fontPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Hooge.ttf'
-        elseif value == 'Myriad-Pro' then
-            fontPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Myriad-Pro.ttf'
-        elseif value == 'Prototype' then
-            fontPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Prototype.ttf'
-        elseif value == 'PT-Sans-Narrow-Bold' then
-            fontPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\PT-Sans-Narrow-Bold.ttf'
-        elseif value == 'PT-Sans-Narrow-Regular' then
-            fontPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\PT-Sans-Narrow-Regular.ttf'
-        elseif value == 'RobotoMono' then
-            fontPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\RobotoMono.ttf'
-        elseif value == 'BigNoodleTitling' then
-            fontPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\BigNoodleTitling.ttf'
-        elseif value == 'Continuum' then
-            fontPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Continuum.ttf'
-        elseif value == 'DieDieDie' then
-            fontPath = 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\DieDieDie.ttf'
-        else
-            fontPath = 'Fonts\\FRIZQT__.TTF'
-        end
-
-        UpdateAllFonts(Base.mainFrame, fontPath)
-        UpdateAllFonts(Base.titleFrame, fontPath)
-        UpdateAllFonts(Base.subFrame, fontPath)
-        if DFUI.menuframe then UpdateAllFonts(DFUI.menuframe, fontPath) end
-        if DFUI.addonFrame then UpdateAllFonts(DFUI.addonFrame, fontPath) end
+    callbacks.globalFont = function()
+        T.RefreshFonts()
     end
 
     -- execute callbacks

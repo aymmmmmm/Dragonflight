@@ -31,9 +31,6 @@ DFUI:NewMod("Gui-base", 2, function()
             SUB_FRAME_OFFSET = 20,
 
             FADE_DURATION = 0.2,
-            PULSE_UPDATE_INTERVAL = 0.01,
-            PULSE_MIN_ALPHA = 0.1,
-            PULSE_ALPHA_STEP = 0.02,
 
             TITLE_FONT_SIZE = 16,
             TAB_FONT_SIZE = 14,
@@ -63,6 +60,7 @@ DFUI:NewMod("Gui-base", 2, function()
         currentScroll = 0,
         isScrolling = false,
         scrollRange = 0,
+        scrollPositions = {},
 
         fadeTargetAlpha = 0,
         fadeCurrentAlpha = 0,
@@ -74,22 +72,44 @@ DFUI:NewMod("Gui-base", 2, function()
             [2] = "信息",
             [3] = "档案",
             [4] = "模块",
-            [5] = "ShaguTweaks",
+            [5] = "团队框架",
 
             [6] = "SuperWoW",
             [7] = "动作条",
             [8] = "背包",
-            [9] = "施法条",
+            [9] = "施法与姓名板",
             [10] = "聊天",
             [11] = "界面",
             [12] = "微型菜单",
-            [13] = "小地图",
+            [13] = "地图",
             [14] = "单位框架",
             [15] = "经验/声望",
             [16] = "诊断",
             [17] = "辅助功能",
         }
     }
+
+    function Setup:ClampWindow()
+        if self.workspace then return self.workspace:Clamp() end
+        local main, title, c = self.mainFrame, self.titleFrame, self.CONSTANTS
+        local w,h = DFUI:GetScreenSizeFor(UIParent)
+        local preferred = DFUI:GetTempDB("GUI-Dragonflight","smallerFrame") and .85 or 1
+        -- The title is a separate UIParent child, but the navigation and footer
+        -- extend beyond the main frame. Fit all four before clamping a drag.
+        local scale = math.min(preferred, (w-8)/(c.MAIN_FRAME_WIDTH+c.TAB_FRAME_WIDTH),
+            (h-12)/(c.MAIN_FRAME_HEIGHT+c.TITLE_FRAME_HEIGHT+c.SUB_FRAME_HEIGHT))
+        if main:GetScale() ~= scale then main:SetScale(scale) end
+        if title:GetScale() ~= scale then title:SetScale(scale) end
+        local left, bottom = main:GetLeft(), main:GetBottom()
+        if not left or not bottom then return end
+        w,h = w/scale,h/scale
+        local x = math.max(c.TAB_FRAME_WIDTH+4, math.min(w-c.MAIN_FRAME_WIDTH-4, left))
+        local y = math.max(c.SUB_FRAME_HEIGHT+6, math.min(h-c.TITLE_FRAME_HEIGHT-c.MAIN_FRAME_HEIGHT-6, bottom))
+        if x ~= left or y ~= bottom then
+            main:ClearAllPoints()
+            main:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+        end
+    end
 
     function Setup:MainFrame()
         if not self.mainFrame then
@@ -103,11 +123,22 @@ DFUI:NewMod("Gui-base", 2, function()
             self.mainFrame:EnableMouse(true)
             self.mainFrame:SetMovable(true)
             self.mainFrame:SetScript("OnMouseDown", function() this:StartMoving() end)
-            self.mainFrame:SetScript("OnMouseUp", function() this:StopMovingOrSizing() end)
+            self.mainFrame:SetScript("OnMouseUp", function() this:StopMovingOrSizing() self:ClampWindow() end)
+            self.mainFrame:SetScript("OnHide", function()
+                if self.workspace then self.workspace:Closing() end
+                DFUI.gui.Settings:LeavePlate()
+                DFUI.gui.Settings:Dismiss()
+                DFUI.gui.Samples:Close()
+                DFUI.tools.CloseDropDown()
+                self:StopScroll()
+                self.panelFading = false
+                DFUI.activeScripts["GUI PanelFade"] = false
+            end)
 
-            tinsert(UISpecialFrames, self.mainFrame:GetName()) -- shagutweaks buggs this out, disable when debugging
+            tinsert(UISpecialFrames, self.mainFrame:GetName())
 
             local leftTex = self.mainFrame:CreateTexture(nil, "BACKGROUND")
+            self.leftTex = leftTex
             leftTex:SetTexture("Interface\\Buttons\\WHITE8X8")
             leftTex:SetPoint("TOPLEFT", self.mainFrame, "TOPLEFT", 0, 0)
             leftTex:SetWidth(self.mainFrame:GetWidth() / self.CONSTANTS.LEFT_PANEL_RATIO)
@@ -155,56 +186,17 @@ DFUI:NewMod("Gui-base", 2, function()
             tex:SetVertexColor(0, 0, 0, self.CONSTANTS.BACKGROUND_ALPHA)
 
             tinsert(UISpecialFrames, self.titleFrame:GetName())
-
-            self.titleFrame:SetScript("OnHide", function()
-                if not self.mainFrame:IsVisible() and not self.titleFrame:IsVisible() then
-                    self.mainFrame:SetScript("OnUpdate", nil)
-                    DFUI.activeScripts["GUI LogoPulse"] = false
-                end
-            end)
         end
     end
 
     function Setup:TitleText()
         if not self.dragonText then
             self.dragonText = self.titleFrame:CreateFontString(nil, "OVERLAY")
-            self.dragonText:SetFont(self.font.. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.CONSTANTS.TITLE_FONT_SIZE), "OUTLINE")
+            self.dragonText:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(self.CONSTANTS.TITLE_FONT_SIZE), "OUTLINE")
+            DFUI.tools.TrackFont(self.dragonText)
             self.dragonText:SetTextColor(1, .82, 0, 1)
             self.dragonText:SetPoint("LEFT", self.titleFrame, "LEFT", 30, 0)
-            self.dragonText:SetText("巨龙时代:")
-
-            self.reloadedText = self.titleFrame:CreateFontString(nil, "OVERLAY")
-            self.reloadedText:SetFont(self.font.. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.CONSTANTS.TITLE_FONT_SIZE), "OUTLINE")
-            self.reloadedText:SetTextColor(1, 1, 1, 1)
-            self.reloadedText:SetPoint("LEFT", self.dragonText, "RIGHT", 5, 0)
-            self.reloadedText:SetText("Fix")
-
-            local fadeOut = true
-            local updateScript = function()
-                if (this.tick or 0) > GetTime() then return end
-                this.tick = GetTime() + self.CONSTANTS.PULSE_UPDATE_INTERVAL
-                DFUI.activeScripts["GUI LogoPulse"] = true
-
-                local currentAlpha = self.reloadedText:GetAlpha()
-                local newAlpha = fadeOut and currentAlpha - self.CONSTANTS.PULSE_ALPHA_STEP or currentAlpha + self.CONSTANTS.PULSE_ALPHA_STEP
-
-                if newAlpha <= self.CONSTANTS.PULSE_MIN_ALPHA then
-                    newAlpha = self.CONSTANTS.PULSE_MIN_ALPHA
-                    fadeOut = false
-                elseif newAlpha >= 1 then
-                    newAlpha = 1
-                    fadeOut = true
-                end
-
-                self.reloadedText:SetAlpha(newAlpha)
-            end
-
-            self.titleFrame:SetScript("OnUpdate", updateScript)
-
-            self.titleFrame:SetScript("OnShow", function()
-                this:SetScript("OnUpdate", updateScript)
-                DFUI.activeScripts["GUI LogoPulse"] = true
-            end)
+            self.dragonText:SetText("巨龙时代")
         end
     end
 
@@ -221,7 +213,8 @@ DFUI:NewMod("Gui-base", 2, function()
             tex:SetVertexColor(0, 0, 0, self.CONSTANTS.BACKGROUND_ALPHA)
 
             self.profileText = self.subFrame:CreateFontString(nil, "OVERLAY")
-            self.profileText:SetFont(self.font.. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(14), "OUTLINE")
+            self.profileText:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(14), "OUTLINE")
+            DFUI.tools.TrackFont(self.profileText)
             self.profileText:SetTextColor(1, .82, 0, 1)
             self.profileText:SetPoint("LEFT", self.subFrame, "LEFT", 10, 0)
 
@@ -230,7 +223,8 @@ DFUI:NewMod("Gui-base", 2, function()
             self.profileText:SetText("档案:   |cffffffff" .. profileName .. "|r")
 
             self.fpsText = self.subFrame:CreateFontString(nil, "OVERLAY")
-            self.fpsText:SetFont(self.font.. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(14), "OUTLINE")
+            self.fpsText:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(14), "OUTLINE")
+            DFUI.tools.TrackFont(self.fpsText)
             self.fpsText:SetTextColor(1, .82, 0, 1)
             self.fpsText:SetPoint("RIGHT", self.subFrame, "RIGHT", -10, 0)
 
@@ -316,7 +310,10 @@ DFUI:NewMod("Gui-base", 2, function()
                 tab.highlight = highlight
 
                 local text = tab:CreateFontString(nil, "OVERLAY")
-                text:SetFont(self.font.. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.CONSTANTS.TAB_FONT_SIZE), "OUTLINE")
+                local size=DFUI.tools.ScaledSize(self.CONSTANTS.TAB_FONT_SIZE)
+                size=DFUI.Typography.Fit(Setup.tabs[i],self.CONSTANTS.TAB_BUTTON_WIDTH-10,DFUI.tools.GUIFont(),size,"OUTLINE",10)
+                text:SetFont(DFUI.tools.GUIFont(),size,"OUTLINE")
+                DFUI.tools.TrackFont(text)
                 text:SetTextColor(.7, .7, .7, 1)
                 text:SetPoint("CENTER", tab, "CENTER")
                 tab:SetFontString(text)
@@ -328,12 +325,14 @@ DFUI:NewMod("Gui-base", 2, function()
                 end)
 
                 tab:SetScript("OnEnter", function()
+                    DFUI.gui.Settings:TabHint(tabIndex,tab)
                     if tabIndex ~= self.selectedTab then
                         tab.highlight:Show()
                     end
                 end)
 
                 tab:SetScript("OnLeave", function()
+                    if GameTooltip:IsOwned(tab) then GameTooltip:Hide() end
                     if tabIndex ~= self.selectedTab then
                         tab.highlight:Hide()
                     end
@@ -347,26 +346,57 @@ DFUI:NewMod("Gui-base", 2, function()
         end
     end
 
+    function Setup:StopScroll()
+        self.isScrolling = false
+        DFUI.activeScripts["GUI SmoothScroll"] = false
+    end
+
+    function Setup:SetScrollPosition(position)
+        local value = math.max(0, math.min(self.scrollRange, position))
+        self.currentScroll = value
+        self.scrollFrame:SetVerticalScroll(value)
+        self.updatingSlider = true
+        self.slider:SetValue(value)
+        self.updatingSlider = false
+    end
+
+    -- Content may shrink while a smooth wheel scroll is in progress. Snap both
+    -- the thumb and the target to the new range before the next animation tick.
+    function Setup:SyncScrollRange(position)
+        self:StopScroll()
+        self.scrollRange = math.max(0, self.scrollFrame:GetVerticalScrollRange())
+        self.updatingSlider = true
+        self.slider:SetMinMaxValues(0, self.scrollRange)
+        self:SetScrollPosition(position)
+        self.targetScroll = self.currentScroll
+        -- Changing a category or the preview height can add or remove scrolling.
+        local settings=DFUI.gui.Settings
+        if not self.workspace and settings.topicPage then
+            if self.scrollRange>0 then self.slider:Show() else self.slider:Hide() end
+        end
+    end
+
+    function Setup:ScrollByWheel(delta)
+        if self.scrollRange==0 then return end
+        local pos = self.isScrolling and self.targetScroll or self.scrollFrame:GetVerticalScroll()
+        self.targetScroll = math.max(0, math.min(self.scrollRange, pos - delta * self.CONSTANTS.SCROLL_STEP_SIZE))
+        self:SmoothScroll()
+    end
+
     function Setup:SelectTab(tabIndex)
+        if self.workspace then return self.workspace:Tab(tabIndex) end
+        DFUI.gui.Settings:LeavePlate()
+        DFUI.gui.Settings:Dismiss()
+        DFUI.tools.CloseDropDown()
+        self:StopScroll()
+        self.scrollPositions[self.selectedTab] = self.scrollFrame:GetVerticalScroll()
         for i = 1, table.getn(self.tabs) do
             self.tabButtons[i].highlight:Hide()
         end
-
-
         self.tabButtons[tabIndex].highlight:Show()
         self.selectedTab = tabIndex
-
-
-
-        -- instant so it shows up in gui
-        DFUI.activeScripts["GUI SmoothScroll"] = false
-
-        if self.isScrolling then
-            self.isScrolling = false
-            DFUI.activeScripts["GUI SmoothScroll"] = false
-        end
-
-
+        DFUI.gui.Settings:ShowTopics(tabIndex)
+        DFUI.gui.Settings:RefreshConflicts(tabIndex)
         for i = 1, table.getn(self.tabs) do
             if self.scrollChildren[i] then
                 self.scrollChildren[i]:Hide()
@@ -380,47 +410,21 @@ DFUI:NewMod("Gui-base", 2, function()
 
         self.scrollFrame:SetScrollChild(self.scrollChildren[tabIndex])
 
-        self.scrollFrame:SetVerticalScroll(0)
-        self.slider:SetValue(0)
-        self.targetScroll = 0
-        self.currentScroll = 0
         self.scrollFrame:Show()
-        if tabIndex == 1 or tabIndex == 3 then
-            self.slider:Hide()
-        else
-            self.slider:Show()
+        DFUI.gui.Samples:Tab(tabIndex)
+        self:SyncScrollRange(self.scrollPositions[tabIndex] or 0)
+        if not DFUI.gui.Settings.topicPage then
+            if tabIndex==1 or tabIndex==3 then self.slider:Hide() else self.slider:Show() end
         end
-        if tabIndex ~= 1 and tabIndex ~= 4 then
-            self.panelTitle:SetText(self.tabs[tabIndex])
+        if tabIndex ~= 1 then
+            self.panelTitle:SetText(tabIndex == 4 and "模块管理" or self.tabs[tabIndex])
         else
             self.panelTitle:SetText("")
         end
 
-        self.scrollRange = self.scrollFrame:GetVerticalScrollRange()
-        if tabIndex == 5 then
-            if not self.reloadFrame then
-                self.reloadFrame = CreateFrame("Frame", "DFUIReloadFrame", self.mainFrame)
-                self.reloadFrame:SetFrameLevel(self.scrollFrame:GetFrameLevel() + 1)
-                self.reloadFrame:SetPoint("TOP", self.scrollFrame, "TOP", -20, -20)
-                self.reloadFrame:SetWidth(200)
-                self.reloadFrame:SetHeight(80)
-
-                self.reloadFont = DFUI.tools.CreateFont(self.reloadFrame, 14, "更改在重载后生效:", {0.5, 0.5, 0.5}, "CENTER")
-                self.reloadFont:SetPoint("TOP", self.reloadFrame, "TOP", 0, 0)
-
-                self.reloadBtn = DFUI.tools.CreateButton(self.reloadFrame, "重载界面", 140, 30, true, {1, 0.5, 0.5})
-                self.reloadBtn:SetScript("OnClick", function()
-                    ReloadUI()
-                end)
-                self.reloadBtn:SetPoint("TOP", self.reloadFont, "BOTTOM", 0, -5)
-            end
-            self.reloadFrame:Show()
-        else
-            if self.reloadFrame then
-                self.reloadFrame:Hide()
-            end
+        if self.wheelHint then
+            if tabIndex >= 5 and tabIndex <= 15 then self.wheelHint:Show() else self.wheelHint:Hide() end
         end
-
         self.fadeTargetAlpha = self.CONSTANTS.BACKGROUND_ALPHA
         self.fadeCurrentAlpha = self.rightTex:GetAlpha()
         self.fadeStartTime = GetTime()
@@ -438,14 +442,7 @@ DFUI:NewMod("Gui-base", 2, function()
             self.scrollFrame:EnableMouseWheel(true)
 
             self.scrollFrame:SetScript("OnMouseWheel", function()
-                local delta = arg1 * self.CONSTANTS.SCROLL_STEP_SIZE
-                local currentPos = self.scrollFrame:GetVerticalScroll()
-                self.targetScroll = currentPos - delta
-                if self.targetScroll < 0 then self.targetScroll = 0 end
-                if self.targetScroll > self.scrollRange then
-                    self.targetScroll = self.scrollRange
-                end
-                self:SmoothScroll()
+                self:ScrollByWheel(arg1)
             end)
 
             self.slider = CreateFrame("Slider", "DFUISlider", self.mainFrame)
@@ -466,23 +463,26 @@ DFUI:NewMod("Gui-base", 2, function()
             thumb:SetVertexColor(1, .82, 0)
             self.slider:SetThumbTexture(thumb)
 
+            self.slider:SetScript("OnMouseDown", function() self:StopScroll() end)
             self.slider:SetScript("OnValueChanged", function()
-                if not self.isScrolling then
-                    self.scrollFrame:SetVerticalScroll(this:GetValue())
-                end
+                if self.updatingSlider then return end
+                self:StopScroll()
+                self.currentScroll = this:GetValue()
+                self.scrollFrame:SetVerticalScroll(self.currentScroll)
             end)
 
             self.scrollFrame:SetScript("OnScrollRangeChanged", function()
-                self.scrollRange = this:GetVerticalScrollRange()
-                self.slider:SetMinMaxValues(0, self.scrollRange)
-                self.slider:SetValue(this:GetVerticalScroll())
+                self:SyncScrollRange(this:GetVerticalScroll())
             end)
 
             for i = 1, table.getn(self.tabs) do
                 local scrollChild = CreateFrame("Frame", "DFUIScrollChild" .. i, self.scrollFrame)
                 scrollChild:SetWidth(800)
 
-                if i == 5 or i == 2 then
+                if i == 1 then
+                    -- Home is one viewport, inset 60 at the top and 10 at the bottom.
+                    scrollChild:SetHeight(self.CONSTANTS.MAIN_FRAME_HEIGHT-70)
+                elseif i == 2 then
                     scrollChild:SetHeight(1800)
                 elseif i == 6 then
                     scrollChild:SetHeight(3500)
@@ -494,7 +494,7 @@ DFUI:NewMod("Gui-base", 2, function()
 
                 scrollChild:EnableMouse(true)
                 scrollChild:SetScript("OnMouseDown", function() self.mainFrame:StartMoving() end)
-                scrollChild:SetScript("OnMouseUp", function() self.mainFrame:StopMovingOrSizing() end)
+                scrollChild:SetScript("OnMouseUp", function() self.mainFrame:StopMovingOrSizing() self:ClampWindow() end)
 
                 self.scrollChildren[i] = scrollChild
             end
@@ -514,47 +514,10 @@ DFUI:NewMod("Gui-base", 2, function()
 
     function Setup:PanelTitles()
         if not self.panelTitle then
-            self.panelTitle = self.mainFrame:CreateFontString(nil, "OVERLAY")
-            self.panelTitle:SetFont(self.font.. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(18), "OUTLINE")
-            self.panelTitle:SetTextColor(1, .82, 0, 1)
-            self.panelTitle:SetPoint("TOP", self.scrollFrame, "TOP", -20, 25)
-
+            self.panelTitle = DFUI.tools.CreatePanelTitle(self.mainFrame, "", 42)
         end
     end
 
-    function Setup:UpdateShaguTweaksButton()
-        for i = 1, table.getn(Setup.tabs) do
-            if Setup.tabs[i] == "ShaguTweaks" and self.tabButtons[i] then
-                local tab = self.tabButtons[i]
-                local text = tab:GetFontString()
-                if DFUI.addon1 then
-                    text:SetTextColor(.7, .7, .7, 1)
-                    tab:Enable()
-                    tab:SetScript("OnClick", function()
-                        self:SelectTab(i)
-                    end)
-                    tab:SetScript("OnEnter", function()
-                        if i ~= self.selectedTab then
-                            tab.highlight:Show()
-                        end
-                    end)
-                    tab:SetScript("OnLeave", function()
-                        if i ~= self.selectedTab then
-                            tab.highlight:Hide()
-                        end
-                    end)
-                else
-                    text:SetTextColor(.2, .2, .2, 1)
-                    tab:Disable()
-                end
-                break
-            end
-        end
-    end
-
-    --=================
-    -- INIT
-    --=================
     function Setup:InitScrollHandler()
         if not self.fadeFrame then
             self.fadeFrame = CreateFrame("Frame")
@@ -564,14 +527,12 @@ DFUI:NewMod("Gui-base", 2, function()
                     local diff = self.targetScroll - self.currentScroll
                     if diff > -0.5 and diff < 0.5 then
                         self.currentScroll = self.targetScroll
-                        self.scrollFrame:SetVerticalScroll(self.currentScroll)
-                        self.slider:SetValue(self.currentScroll)
+                        self:SetScrollPosition(self.currentScroll)
                         self.isScrolling = false
                         DFUI.activeScripts["GUI SmoothScroll"] = false
                     else
                         self.currentScroll = self.currentScroll + diff * 0.1
-                        self.scrollFrame:SetVerticalScroll(self.currentScroll)
-                        self.slider:SetValue(self.currentScroll)
+                        self:SetScrollPosition(self.currentScroll)
                     end
                 end
 
@@ -602,15 +563,13 @@ DFUI:NewMod("Gui-base", 2, function()
         Setup:TabButtons()
         Setup:Panels()
         Setup:PanelTitles()
+        local hint = DFUI.tools.CreateFont(self.mainFrame, 11,
+            GetLocale() == "zhCN" and "滚轮翻页，Shift + 滚轮调值" or "Scroll page · Shift + wheel adjusts values",
+            {.8,.78,.72}, "RIGHT")
+        hint:SetPoint("TOPRIGHT", self.mainFrame, "TOPRIGHT", -22, -14)
+        self.wheelHint = hint
 
         Setup:InitScrollHandler()
-
-        self.eventFrame = CreateFrame("Frame")
-        self.eventFrame:RegisterEvent("VARIABLES_LOADED")
-        self.eventFrame:SetScript("OnEvent", function()
-            Setup:UpdateShaguTweaksButton()
-            self.eventFrame:UnregisterEvent("VARIABLES_LOADED")
-        end)
 
         Setup:SelectTab(1)
     end
@@ -621,6 +580,8 @@ DFUI:NewMod("Gui-base", 2, function()
     -- EXPOSE
     --=================
     DFUI.gui.Base = Setup
+    DFUI.gui.Settings:Init(Setup)
+    DFUI.gui.Samples:Init(Setup)
     DFUISetup = Setup -- Need to move this to .gui
 
     Setup.mainFrame:Hide()

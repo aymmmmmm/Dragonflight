@@ -5,7 +5,7 @@
 ----------------------------------------------------------------------
 
 local L = DFUI.Assist.L
-local TEX = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\ui\\CombatBG.tga"
+local TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\ui\\CombatBG.tga"
 
 local banner
 

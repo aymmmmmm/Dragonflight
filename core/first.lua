@@ -77,10 +77,10 @@ function Setup:WelcomePage()
     T.GradientLine(self.welcomeFrame, "TOP", -290, nil, 200)
     T.GradientLine(self.welcomeFrame, "BOTTOM", -1, 3)
 
-    local title = DFUI.tools.CreateFont(self.welcomeFrame, 18, "|cFFFFFFFF欢迎使用|r |cFFFFD700巨龙时代|r: |cFFFFF000Fix|r")
+    local title = DFUI.tools.CreateFont(self.welcomeFrame, 18, "|cFFFFFFFF欢迎使用|r |cFFFFD700巨龙时代|r")
     title:SetPoint("TOP", 0, -25)
 
-    local text = DFUI.tools.CreateFont(self.welcomeFrame, 15, "提示:\n按住 CTRL + SHIFT + ALT 移动框架。\n\n\n在报告bug之前:\n|cffff6060请禁用除巨龙时代: Fix以外的|n所有其他插件。|r\n\n90%的bug报告是由与其他插件冲突导致的。\n感谢您帮助我们保持bug报告的准确性。\n\n享受 |cFFFFD700巨龙时代|r 并别忘了更新。")
+    local text = DFUI.tools.CreateFont(self.welcomeFrame, 15, "提示:\n按住 CTRL + SHIFT + ALT 移动框架。\n\n\n在报告bug之前:\n|cffff6060请禁用除巨龙时代以外的|n所有其他插件。|r\n\n90%的bug报告是由与其他插件冲突导致的。\n感谢您帮助我们保持bug报告的准确性。\n\n享受 |cFFFFD700巨龙时代|r 并别忘了更新。")
     text:SetPoint("TOP", title, "BOTTOM", 0, -40)
     text:SetWidth(380)
 

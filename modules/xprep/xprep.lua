@@ -27,9 +27,9 @@ DFUI:NewDefaults("Xprep", {
     }, nil, "字体", 12, "更改经验和声望条使用的字体", nil, nil},
     showRepText = {true, "checkbox", nil, nil, "声望条", 13, "显示或隐藏声望条上的声望文字", nil, nil},
     autoTrack = {true, "checkbox", nil, nil, "声望条", 14, "自动追踪获得声望的阵营", nil, nil},
-    hoverRep = {true, "checkbox", nil, nil, "声望条", 15, "悬停声望条时显示声望文字", nil, nil},
-    showRepOnGain = {true, "checkbox", nil, nil, "声望条", 16, "获得声望时显示声望文字5秒", nil, nil},
-    repBarTextSize = {11, "slider", {8, 20, 1}, nil, "声望条", 17, "调整声望条文字的字体大小", nil, nil},
+    hoverRep = {true, "checkbox", nil, "showRepText", "声望条", 15, "悬停声望条时显示声望文字", nil, nil},
+    showRepOnGain = {true, "checkbox", nil, "showRepText", "声望条", 16, "获得声望时显示声望文字5秒", nil, nil},
+    repBarTextSize = {11, "slider", {8, 20, 1}, "showRepText", "声望条", 17, "调整声望条文字的字体大小", nil, nil},
     repBarHeight = {10, "slider", {5, 20, 1}, nil, "声望条", 18, "调整声望条的高度", nil, nil},
     repBarWidth = {300, "slider", {200, 700, 1}, nil, "声望条", 19, "调整声望条的宽度", nil, nil},
     repBarAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "声望条", 20, "调整声望条的透明度", nil, nil},
@@ -42,16 +42,14 @@ DFUI:NewMod("Xprep", 1, function()
         f2:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
         local Setup = {
-            texpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\xprep\\",
-            fontpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\",
+            texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\xprep\\",
+            fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
 
             xpBar = nil,
             xpBarBg = nil,
             xpBarLeftBorder = nil,
             xpBarRightBorder = nil,
             xpBarText = nil,
-            xpOnGainEnabled = false,
-            xpOnGainTimer = 0,
 
             repBar = nil,
             repBarBg = nil,
@@ -63,10 +61,48 @@ DFUI:NewMod("Xprep", 1, function()
                 dark = { 0.2, 0.2, 0.2 },
                 light = { 1, 1, 1 },
             },
-
-            repShowText = true,
-            repAutoTrack = true,
         }
+
+        -- 悬停和获得后的五秒显示可以重叠。任一状态结束时重新判断，不能直接隐藏。
+        local function BindText(bar, text, driver, master, hover, gain, scriptName)
+            local inside, remaining = false, 0
+            local function display()
+                local hoverOnly = DFUI:GetTempDB("Xprep", hover)
+                local timed = DFUI:GetTempDB("Xprep", gain)
+                if DFUI:GetTempDB("Xprep", master) and
+                    ((not hoverOnly and not timed) or (hoverOnly and inside) or (timed and remaining > 0)) then
+                    text:Show()
+                else
+                    text:Hide()
+                end
+            end
+            local function stop()
+                remaining = 0
+                driver:SetScript("OnUpdate", nil)
+                DFUI.activeScripts[scriptName] = false
+            end
+            local function tick()
+                remaining = remaining - arg1
+                if remaining <= 0 then
+                    stop()
+                    display()
+                end
+            end
+            bar:SetScript("OnEnter", function() inside = true display() end)
+            bar:SetScript("OnLeave", function() inside = false display() end)
+            bar:SetScript("OnHide", function() inside = false stop() display() end)
+            return function(gained, reset)
+                if reset or not bar:IsShown() or not DFUI:GetTempDB("Xprep", master)
+                    or not DFUI:GetTempDB("Xprep", gain) then
+                    stop()
+                elseif gained then
+                    remaining = 5
+                    driver:SetScript("OnUpdate", tick)
+                    DFUI.activeScripts[scriptName] = true
+                end
+                display()
+            end
+        end
 
         function Setup:BlizzardBars()
             KillFrame(MainMenuBarPerformanceBarFrame)
@@ -115,7 +151,7 @@ DFUI:NewMod("Xprep", 1, function()
             local playerLevel = UnitLevel("player")
             local restXP = GetXPExhaustion()
 
-            if playerLevel == 60 or not DFUI:GetTempDB("Xprep", "showXpBar") then
+            if playerLevel >= 60 or not DFUI:GetTempDB("Xprep", "showXpBar") then
                 self.xpBar:Hide()
             else
                 self.xpBar:Show()
@@ -175,8 +211,12 @@ DFUI:NewMod("Xprep", 1, function()
             self.repBarRightBorder:SetTexCoord(1, 0, 0, 1)
         end
 
-        function Setup:UpdateRepBar()
+        function Setup:UpdateRepBar(trackedGain)
             local name, standing, min, max, value = GetWatchedFactionInfo()
+            local changed = name ~= self.watchedFaction
+            local gained = name and (name == trackedGain or
+                (not changed and self.watchedValue and value > self.watchedValue))
+            self.watchedFaction, self.watchedValue = name, value
 
             if name then
                 self.repBar:Show()
@@ -210,29 +250,30 @@ DFUI:NewMod("Xprep", 1, function()
                     self.repBar:SetStatusBarColor(0, 0.8, 0.5)
                 end
 
-                if self.repBarText and self.repShowText then
-                    local standingText = getglobal("FACTION_STANDING_LABEL"..standing)
-                    self.repBarText:SetText(name .. " - " .. standingText .. " - " .. (value-min) .. "/" .. (max-min))
-                    if not DFUI:GetTempDB("Xprep", "hoverRep") then
-                        self.repBarText:Show()
-                    end
-                elseif self.repBarText then
-                    self.repBarText:Hide()
-                end
+                local standingText = getglobal("FACTION_STANDING_LABEL"..standing)
+                self.repBarText:SetText(name .. " - " .. standingText .. " - " .. (value-min) .. "/" .. (max-min))
             else
                 self.repBar:Hide()
-                if self.repBarText then
-                    self.repBarText:Hide()
-                end
             end
+            self.refreshRep(gained, changed and not gained)
         end
 
+        local f = CreateFrame("Frame")
         function Setup:Run()
             Setup:BlizzardBars()
             Setup:XPBar()
             Setup:XpBarText()
             Setup:RepBar()
-            Setup:UpdateRepBar()
+            -- 先创建文字再注册回调，字号、字体和悬停不再依赖 pairs 的顺序。
+            self.repBarText = self.repBar:CreateFontString(nil, "OVERLAY")
+            self.repBarText:SetPoint("CENTER", self.repBar, "CENTER", 0, 1)
+            self.repBarText:SetFont("Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+            self.refreshXP = BindText(self.xpBar, self.xpBarText, f,
+                "showXpText", "hoverXP", "showXpOnGain", "XpGainTimerScript")
+            -- 进入世界的事件已注销，复用该帧作为独立的声望计时器。
+            self.refreshRep = BindText(self.repBar, self.repBarText, f2,
+                "showRepText", "hoverRep", "showRepOnGain", "RepGainTimerScript")
+            self:UpdateRepBar()
         end
 
         Setup:Run()
@@ -244,12 +285,9 @@ DFUI:NewMod("Xprep", 1, function()
         -- callbacks
         local callbacks = {}
 
-        callbacks.showXpBar = function(value)
-            if value then
-                Setup.xpBar:Show()
-            else
-                Setup.xpBar:Hide()
-            end
+        callbacks.showXpBar = function()
+            Setup:UpdateXPBar()
+            Setup.refreshXP()
         end
 
         callbacks.xprepDarkMode = function(value)
@@ -323,53 +361,15 @@ DFUI:NewMod("Xprep", 1, function()
             Setup.xpBar:SetAlpha(value)
         end
 
-        callbacks.hoverXP = function(value)
-            if value then
-                Setup.xpBar:SetScript("OnEnter", function()
-                    Setup.xpBarText:Show()
-                end)
-                Setup.xpBar:SetScript("OnLeave", function()
-                    Setup.xpBarText:Hide()
-                end)
-                Setup.xpBarText:Hide()
-            else
-                Setup.xpBar:SetScript("OnEnter", nil)
-                Setup.xpBar:SetScript("OnLeave", nil)
-                if DFUI:GetTempDB("Xprep", "showXpText") then
-                    Setup.xpBarText:Show()
-                end
-            end
-        end
-
-        callbacks.showXpOnGain = function(value)
-            Setup.xpOnGainEnabled = value
-            if value then
-                Setup.xpBarText:Hide()
-                Setup.xpOnGainTimer = 0
-            else
-                if DFUI:GetTempDB("Xprep", "showXpText") and not DFUI:GetTempDB("Xprep", "hoverXP") then
-                    Setup.xpBarText:Show()
-                end
-            end
-        end
+        callbacks.hoverXP = function() Setup.refreshXP() end
+        callbacks.showXpOnGain = callbacks.hoverXP
+        callbacks.showXpText = callbacks.hoverXP
 
         callbacks.xpBarTextSize = function(value)
             if Setup.xpBarText then
                 local fontValue = DFUI:GetTempDB("Xprep", "barFont")
                 local fontPath = GetFontPath(fontValue)
                 Setup.xpBarText:SetFont(fontPath, value, "OUTLINE")
-            end
-        end
-        callbacks.showXpText = function(value)
-            if value then
-                Setup:UpdateXPBar()
-                if not DFUI:GetTempDB('Xprep', 'hoverXP') and not DFUI:GetTempDB('Xprep', 'showXpOnGain') then
-                    Setup.xpBarText:Show()
-                else
-                    Setup.xpBarText:Hide()
-                end
-            else
-                Setup.xpBarText:Hide()
             end
         end
 
@@ -389,51 +389,9 @@ DFUI:NewMod("Xprep", 1, function()
             Setup.repBar:SetAlpha(value)
         end
 
-        callbacks.showRepText = function(value)
-            if not Setup.repBarText and value then
-                Setup.repBarText = Setup.repBar:CreateFontString(nil, "OVERLAY")
-                Setup.repBarText:SetPoint("CENTER", Setup.repBar, "CENTER", 0, 1)
-                Setup.repBarText:SetFont("Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
-                Setup.repBarText:Hide()
-            end
-
-            Setup.repShowText = value
-
-            if Setup.repBarText then
-                if value then
-                    local name, standing, min, max, val = GetWatchedFactionInfo()
-                    if name then
-                        local standingText = getglobal("FACTION_STANDING_LABEL"..standing)
-                        Setup.repBarText:SetText(name .. " - " .. standingText .. " - " .. (val-min) .. "/" .. (max-min))
-                        if not DFUI:GetTempDB("Xprep", "hoverRep") then
-                            Setup.repBarText:Show()
-                        else
-                            Setup.repBarText:Hide()
-                        end
-                    else
-                        Setup.repBarText:Hide()
-                    end
-                else
-                    Setup.repBarText:Hide()
-                end
-            end
-        end
-
-        callbacks.showRepOnGain = function(value)
-            Setup.repOnGainEnabled = value
-            if value then
-                if Setup.repBarText then
-                    Setup.repBarText:Hide()
-                end
-                Setup.repOnGainTimer = 0
-            else
-                if Setup.repBarText then
-                    if DFUI:GetTempDB("Xprep", "showRepOnGain") then
-                        Setup.repBarText:Show()
-                    end
-                end
-            end
-        end
+        callbacks.showRepText = function() Setup.refreshRep() end
+        callbacks.showRepOnGain = callbacks.showRepText
+        callbacks.hoverRep = callbacks.showRepText
 
         callbacks.repBarTextSize = function(value)
             if Setup.repBarText then
@@ -443,51 +401,30 @@ DFUI:NewMod("Xprep", 1, function()
             end
         end
 
+        -- 仅自动追踪时处理聊天消息。手动追踪的声望增长由 UPDATE_FACTION 判断。
+        local repPattern = FACTION_STANDING_INCREASED
+        if repPattern and repPattern ~= "" then
+            repPattern = string.gsub(repPattern, "([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
+            repPattern = string.gsub(repPattern, "%%d", "%%d+")
+            repPattern = string.gsub(repPattern, "%%s", "(.+)")
+        end
         callbacks.autoTrack = function(value)
-            if not Setup.repBarTrackingFrame then
-                Setup.repBarTrackingFrame = CreateFrame("Frame")
-                Setup.repBarTrackingFrame:RegisterEvent("CHAT_MSG_COMBAT_FACTION_CHANGE")
-                -- 用 WoW 内置本地化模板提取阵营名，兼容任意客户端语言(zhCN/enUS)
-                -- FACTION_STANDING_INCREASED 形如 "Your reputation with %s has increased by %d."
-                -- 1.12=Lua5.0 无 string.match，用 string.find 捕获取第三返回值
-                local repPattern = string.gsub(FACTION_STANDING_INCREASED, "%%d", "%%d+")
-                repPattern = string.gsub(repPattern, "%%s", "(.+)")
-                Setup.repBarTrackingFrame:SetScript("OnEvent", function()
-                    if not Setup.repAutoTrack then return end
-                    local _, _, factionName = string.find(arg1, repPattern)
-                    if factionName then
-                        for i = 1, GetNumFactions() do
-                            local name = GetFactionInfo(i)
-                            if name == factionName then
-                                SetWatchedFactionIndex(i)
-                                Setup:UpdateRepBar()
-                                break
-                            end
-                        end
-                    end
-                end)
+            if value and repPattern and repPattern ~= "" then
+                f:RegisterEvent("CHAT_MSG_COMBAT_FACTION_CHANGE")
+            else
+                f:UnregisterEvent("CHAT_MSG_COMBAT_FACTION_CHANGE")
             end
-
-            -- store
-            Setup.repAutoTrack = value
         end
 
-        callbacks.hoverRep = function(value)
-            if Setup.repBarText then
-                if value then
-                    Setup.repBar:SetScript("OnEnter", function()
-                        Setup.repBarText:Show()
-                    end)
-                    Setup.repBar:SetScript("OnLeave", function()
-                        Setup.repBarText:Hide()
-                    end)
-                    Setup.repBarText:Hide()
-                else
-                    Setup.repBar:SetScript("OnEnter", nil)
-                    Setup.repBar:SetScript("OnLeave", nil)
-                    if DFUI:GetTempDB("Xprep", "showRepText") then
-                        Setup.repBarText:Show()
-                    end
+        local function TrackGain(message)
+            if type(message) ~= "string" then return end
+            local _, _, factionName = string.find(message, repPattern)
+            if not factionName then return end
+            for i = 1, GetNumFactions() do
+                if GetFactionInfo(i) == factionName then
+                    SetWatchedFactionIndex(i)
+                    Setup:UpdateRepBar(factionName)
+                    return
                 end
             end
         end
@@ -501,34 +438,18 @@ DFUI:NewMod("Xprep", 1, function()
             end
         end
 
-        -- event
-        local f = CreateFrame("Frame")
         f:RegisterEvent("PLAYER_XP_UPDATE")
         f:RegisterEvent("PLAYER_LEVEL_UP")
         f:RegisterEvent("UPDATE_FACTION")
         f:RegisterEvent("UPDATE_EXHAUSTION")
         f:SetScript("OnEvent", function()
-            Setup:UpdateXPBar()
-
-            if event == "PLAYER_ENTERING_WORLD" or event == "UPDATE_FACTION" then
+            if event == "UPDATE_FACTION" then
                 Setup:UpdateRepBar()
-            end
-
-            if Setup.xpOnGainEnabled and event == "PLAYER_XP_UPDATE" then
-                if Setup.xpBarText then
-                    Setup.xpBarText:Show()
-                    Setup.xpOnGainTimer = 5
-                    f:SetScript("OnUpdate", function()
-                        Setup.xpOnGainTimer = Setup.xpOnGainTimer - arg1
-                        if Setup.xpOnGainTimer <= 0 then
-                            Setup.xpBarText:Hide()
-                            this:SetScript("OnUpdate", nil)
-                            DFUI.activeScripts["XpGainTimerScript"] = false
-                        else
-                            DFUI.activeScripts["XpGainTimerScript"] = true
-                        end
-                    end)
-                end
+            elseif event == "CHAT_MSG_COMBAT_FACTION_CHANGE" then
+                TrackGain(arg1)
+            else
+                Setup:UpdateXPBar()
+                if event == "PLAYER_XP_UPDATE" then Setup.refreshXP(true) end
             end
         end)
 

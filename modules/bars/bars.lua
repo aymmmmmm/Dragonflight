@@ -1,3 +1,24 @@
+-- 动作条和法术书按同一组原生按钮解析绑定。
+DFUI.ActionBindingCommands = {
+    ["ActionButton"] = "ACTIONBUTTON",
+    ["MultiBarBottomLeftButton"] = "MULTIACTIONBAR1BUTTON",
+    ["MultiBarBottomRightButton"] = "MULTIACTIONBAR2BUTTON",
+    ["MultiBarRightButton"] = "MULTIACTIONBAR3BUTTON",
+    ["MultiBarLeftButton"] = "MULTIACTIONBAR4BUTTON",
+    ["BonusActionButton"] = "ACTIONBUTTON",
+    ["ShapeshiftButton"] = "SHAPESHIFTBUTTON",
+    ["PetActionButton"] = "BONUSACTIONBUTTON"
+}
+
+DFUI.BarLayouts = {
+    [1] = {rows = 1, cols = 12},
+    [2] = {rows = 2, cols = 6},
+    [3] = {rows = 3, cols = 4},
+    [4] = {rows = 4, cols = 3},
+    [5] = {rows = 6, cols = 2},
+    [6] = {rows = 12, cols = 1}
+}
+
 DFUI:NewDefaults("Bars", {
     enabled = {true},
     movable = {true},
@@ -66,8 +87,8 @@ DFUI:NewMod("Bars", 1, function()
         f:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
         local Setup = {
-            texpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\actionbars\\",
-            fontpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\",
+            texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\actionbars\\",
+            fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
 
             mainBar = nil,
             actionBarFrame = nil,
@@ -86,15 +107,7 @@ DFUI:NewMod("Bars", 1, function()
                 "ShapeshiftButton", "PetActionButton"
             },
 
-            layouts = {
-                [1] = {rows = 1, cols = 12},
-                [2] = {rows = 2, cols = 6},
-                [3] = {rows = 3, cols = 4},
-                [4] = {rows = 4, cols = 3},
-                [5] = {rows = 6, cols = 2},
-                [6] = {rows = 12, cols = 1}
-            },
-
+            layouts = DFUI.BarLayouts,
             hightlightColor = {1, 0.82, 0},
 
             texts = {
@@ -171,8 +184,8 @@ DFUI:NewMod("Bars", 1, function()
             BonusActionButton1:SetPoint("BOTTOMLEFT", self.mainBar, "BOTTOMLEFT", 0, 0)
 
             self.actionBarFrame = CreateFrame("Frame", "DFUI_ActionBar", UIParent)
-            self.actionBarFrame:SetPoint("TOPLEFT", ActionButton1, "TOPLEFT", 0, 0)
-            self.actionBarFrame:SetPoint("BOTTOMRIGHT", ActionButton12, "BOTTOMRIGHT", 0, 0)
+            -- 多行时第 1 个在底行，第 12 个在顶行；装饰与后续动作条跟随完整网格。
+            self.actionBarFrame:SetAllPoints(self.mainBar)
             self.actionBarFrame:SetFrameStrata("LOW")
             self.actionBarFrame:SetFrameLevel(2)
         end
@@ -264,9 +277,8 @@ DFUI:NewMod("Bars", 1, function()
 
                 local borderTex = self.actionBarFrame:CreateTexture("DFUI_ActionButtonBorder" .. i, "BORDER")
                 borderTex:SetTexture(borderTexture)
-                borderTex:SetPoint("CENTER", _G["ActionButton" .. i], "CENTER", 0, 0)
-                borderTex:SetWidth(ActionButton1:GetWidth() + 5)
-                borderTex:SetHeight(ActionButton1:GetHeight() + 5)
+                -- 空按钮隐藏时保留底框，显示时与按钮的前景边框对齐。
+                borderTex:SetAllPoints(_G["ActionButton" .. i].DFUI_BorderOverlay)
             end
         end
 
@@ -278,6 +290,17 @@ DFUI:NewMod("Bars", 1, function()
                 for i = 1, 12 do
                     local button = _G[buttonType .. i]
                     if button and not button.DFUI_BorderOverlay then
+                        -- 只取原生 Quickslot 的中心，去掉偏下的灰边。
+                        -- 空槽保留暗底，切换为 Quickslot2 时中心透明。
+                        if buttonType ~= "ShapeshiftButton" and buttonType ~= "PetActionButton" then
+                            local normal = _G[button:GetName() .. "NormalTexture"]
+                            if normal then
+                                normal:ClearAllPoints()
+                                normal:SetAllPoints(button)
+                                normal:SetTexCoord(20/64, 44/64, 20/64, 44/64)
+                            end
+                        end
+
                         local overlayName = button:GetName() .. "DFUI_BorderOverlay"
                         local overlay = button:CreateTexture(overlayName, "OVERLAY")
                         overlay:SetTexture(borderTexture)
@@ -417,16 +440,7 @@ DFUI:NewMod("Bars", 1, function()
         function Setup:HotkeyMacroText()
             local config = self.texts.config
 
-            local commandMap = {
-                ["ActionButton"] = "ACTIONBUTTON",
-                ["MultiBarBottomLeftButton"] = "MULTIACTIONBAR1BUTTON",
-                ["MultiBarBottomRightButton"] = "MULTIACTIONBAR2BUTTON",
-                ["MultiBarRightButton"] = "MULTIACTIONBAR3BUTTON",
-                ["MultiBarLeftButton"] = "MULTIACTIONBAR4BUTTON",
-                ["BonusActionButton"] = "ACTIONBUTTON",
-                ["ShapeshiftButton"] = "SHAPESHIFTBUTTON",
-                ["PetActionButton"] = "BONUSACTIONBUTTON"
-            }
+            local commandMap = DFUI.ActionBindingCommands
 
             local function UpdateHotkeys()
                 for _, buttonType in ipairs(Setup.buttonTypes) do
@@ -547,60 +561,6 @@ DFUI:NewMod("Bars", 1, function()
         -- callbacks
         local callbacks = {}
         local helpers = {
-            getFontPath = function(fontName)
-                if fontName == 'Expressway' then
-                    return 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Expressway.ttf'
-                elseif fontName == 'Homespun' then
-                    return 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Homespun.ttf'
-                elseif fontName == 'Hooge' then
-                    return 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Hooge.ttf'
-                elseif fontName == 'Myriad-Pro' then
-                    return 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Myriad-Pro.ttf'
-                elseif fontName == 'Prototype' then
-                    return 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Prototype.ttf'
-                elseif fontName == 'PT-Sans-Narrow-Bold' then
-                    return 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\PT-Sans-Narrow-Bold.ttf'
-                elseif fontName == 'PT-Sans-Narrow-Regular' then
-                    return 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\PT-Sans-Narrow-Regular.ttf'
-                elseif fontName == 'RobotoMono' then
-                    return 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\RobotoMono.ttf'
-                elseif fontName == 'BigNoodleTitling' then
-                    return 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\BigNoodleTitling.ttf'
-                elseif fontName == 'Continuum' then
-                    return 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\Continuum.ttf'
-                elseif fontName == 'DieDieDie' then
-                    return 'Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\DieDieDie.ttf'
-                else
-                    return 'Fonts\\FRIZQT__.TTF'
-                end
-            end,
-
-            setGridLayout = function(barFrame, buttonPrefix, value, spacingKey)
-                local layoutIndex = math.floor(value + 0.5)
-                if layoutIndex < 1 then layoutIndex = 1 end
-                if layoutIndex > 6 then layoutIndex = 6 end
-                local layout = Setup.layouts[layoutIndex]
-                if not layout then return end
-
-                local spacing = DFUI:GetTempDB('Bars', spacingKey)
-                local buttonSize = _G[buttonPrefix .. '1']:GetWidth()
-                local isReversed = buttonPrefix == 'MultiBarLeftButton' or buttonPrefix == 'MultiBarRightButton'
-
-                for i = (isReversed and 12 or 1), (isReversed and 1 or 12), (isReversed and -1 or 1) do
-                    local button = _G[buttonPrefix .. i]
-                    if button then
-                        button:ClearAllPoints()
-                        local index = isReversed and (13 - i) or i
-                        local row = math.floor((index - 1) / layout.cols)
-                        local col = (index - 1) - (row * layout.cols)
-                        button:SetPoint('BOTTOMLEFT', barFrame, 'BOTTOMLEFT', col * (buttonSize + spacing), row * (buttonSize + spacing))
-                    end
-                end
-
-                barFrame:SetHeight((buttonSize + spacing) * layout.rows - spacing)
-                barFrame:SetWidth((buttonSize + spacing) * layout.cols - spacing)
-            end,
-
             iterateButtons = function(callback)
                 for _, buttonType in ipairs(Setup.buttonTypes) do
                     for i = 1, 12 do
@@ -628,58 +588,52 @@ DFUI:NewMod("Bars", 1, function()
             end
         }
 
-        
-
-
-        callbacks.multiBarOneScale = function(value)
-            MultiBarBottomLeft:SetScale(value)
+        -- 各回调触发时 tempDB 已更新。总是按同一份配置排版，不依赖 pairs 的执行顺序。
+        local function bindGrid(key, frame, prefix, reverse)
+            local isMain = key == "mainBar"
+            local function layoutBar()
+                if not frame or not _G[prefix .. 1] then return end
+                local grid = math.floor(DFUI:GetTempDB("Bars", key .. "Grid") + 0.5)
+                local layout = Setup.layouts[math.max(1, math.min(6, grid))]
+                local scale = DFUI:GetTempDB("Bars", key .. "Scale")
+                local spacing = DFUI:GetTempDB("Bars", key .. "Spacing")
+                local step = _G[prefix .. 1]:GetWidth() + spacing
+                frame:SetScale(scale)
+                frame:SetWidth(step * layout.cols - spacing)
+                frame:SetHeight(step * layout.rows - spacing)
+                if isMain then
+                    DFUI.actionBarFrame:SetScale(scale)
+                    callbacks.mainBarBG(DFUI:GetTempDB("Bars", "mainBarBG"))
+                end
+                local function place(button, x, y)
+                    if not button then return end
+                    -- 主条按钮仍由暴雪框体持有，其他四条按钮继承父框缩放。
+                    if isMain then button:SetScale(scale) end
+                    button:ClearAllPoints()
+                    button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", x, y)
+                end
+                for i = 1, 12 do
+                    local index = reverse and (12 - i) or (i - 1)
+                    local x = math.mod(index, layout.cols) * step
+                    local y = math.floor(index / layout.cols) * step
+                    place(_G[prefix .. i], x, y)
+                    if isMain then place(_G["BonusActionButton" .. i], x, y) end
+                end
+            end
+            callbacks[key .. "Grid"] = layoutBar
+            callbacks[key .. "Scale"] = layoutBar
+            callbacks[key .. "Spacing"] = layoutBar
+            if not isMain then
+                callbacks[key .. "Alpha"] = function(value)
+                    if frame then frame:SetAlpha(value) end
+                end
+            end
         end
-
-        callbacks.multiBarOneSpacing = function(value)
-            helpers.setSpacing('MultiBarBottomLeftButton', value)
-        end
-
-        callbacks.multiBarOneAlpha = function(value)
-            MultiBarBottomLeft:SetAlpha(value)
-        end
-
-        callbacks.multiBarTwoScale = function(value)
-            MultiBarBottomRight:SetScale(value)
-        end
-
-        callbacks.multiBarTwoSpacing = function(value)
-            local gridLayout = DFUI:GetTempDB('Bars', 'multiBarTwoGrid')
-            if math.floor(gridLayout + 0.5) ~= 1 then return end
-            helpers.setSpacing('MultiBarBottomRightButton', value)
-        end
-
-        callbacks.multiBarTwoAlpha = function(value)
-            MultiBarBottomRight:SetAlpha(value)
-        end
-
-        callbacks.multiBarThreeScale = function(value)
-            MultiBarLeft:SetScale(value)
-        end
-
-        callbacks.multiBarThreeSpacing = function(value)
-            helpers.setSpacing('MultiBarLeftButton', value, 'vertical')
-        end
-
-        callbacks.multiBarThreeAlpha = function(value)
-            MultiBarLeft:SetAlpha(value)
-        end
-
-        callbacks.multiBarFourScale = function(value)
-            MultiBarRight:SetScale(value)
-        end
-
-        callbacks.multiBarFourSpacing = function(value)
-            helpers.setSpacing('MultiBarRightButton', value, 'vertical')
-        end
-
-        callbacks.multiBarFourAlpha = function(value)
-            MultiBarRight:SetAlpha(value)
-        end
+        bindGrid("mainBar", DFUI.mainBar, "ActionButton")
+        bindGrid("multiBarOne", MultiBarBottomLeft, "MultiBarBottomLeftButton")
+        bindGrid("multiBarTwo", MultiBarBottomRight, "MultiBarBottomRightButton")
+        bindGrid("multiBarThree", MultiBarLeft, "MultiBarLeftButton", true)
+        bindGrid("multiBarFour", MultiBarRight, "MultiBarRightButton", true)
 
         callbacks.gryphoonScale = function(value)
             local leftGryphon = _G["DFUI_LeftGryphon"]
@@ -866,7 +820,7 @@ DFUI:NewMod("Bars", 1, function()
         end
 
         callbacks.hotkeyScale = function(value)
-            local fontPath = helpers.getFontPath(DFUI:GetTempDB('Bars', 'hotkeyFont'))
+            local fontPath = GetFontPath(DFUI:GetTempDB('Bars', 'hotkeyFont'))
             helpers.iterateButtons(function(button)
                 if button.DFUI_KeybindText then
                     button.DFUI_KeybindText:SetFont(fontPath, 10 * value, 'OUTLINE')
@@ -918,7 +872,7 @@ DFUI:NewMod("Bars", 1, function()
         end
 
         callbacks.macroScale = function(value)
-            local fontPath = helpers.getFontPath(DFUI:GetTempDB('Bars', 'hotkeyFont'))
+            local fontPath = GetFontPath(DFUI:GetTempDB('Bars', 'hotkeyFont'))
             helpers.iterateButtons(function(button)
                 local macroName = _G[button:GetName() .. 'Name']
                 if macroName then
@@ -1054,65 +1008,6 @@ DFUI:NewMod("Bars", 1, function()
             end
         end
 
-        callbacks.multiBarOneGrid = function(value)
-            helpers.setGridLayout(MultiBarBottomLeft, 'MultiBarBottomLeftButton', value, 'multiBarOneSpacing')
-        end
-
-        callbacks.multiBarTwoGrid = function(value)
-            if not MultiBarBottomRight then return end
-            helpers.setGridLayout(MultiBarBottomRight, 'MultiBarBottomRightButton', value, 'multiBarTwoSpacing')
-        end
-
-        callbacks.multiBarThreeGrid = function(value)
-            helpers.setGridLayout(MultiBarLeft, 'MultiBarLeftButton', value, 'multiBarThreeSpacing')
-        end
-
-        callbacks.multiBarFourGrid = function(value)
-            helpers.setGridLayout(MultiBarRight, 'MultiBarRightButton', value, 'multiBarFourSpacing')
-        end
-
-        callbacks.mainBarScale = function(value)
-            DFUI.mainBar:SetScale(value)
-            DFUI.actionBarFrame:SetScale(value)
-
-            for i = 1, 12 do
-                local button = _G["ActionButton"..i]
-                button:SetScale(value)
-
-                local bonusButton = _G["BonusActionButton"..i]
-                bonusButton:SetScale(value)
-
-                if i > 1 then
-                    button:ClearAllPoints()
-                    button:SetPoint("LEFT", _G["ActionButton"..(i-1)], "RIGHT", 6, 0)
-
-                    bonusButton:ClearAllPoints()
-                    bonusButton:SetPoint("LEFT", _G["BonusActionButton"..(i-1)], "RIGHT", 6, 0)
-                end
-            end
-        end
-
-        callbacks.mainBarSpacing = function(value)
-            local gridLayout = DFUI:GetTempDB('Bars', 'mainBarGrid')
-            if math.floor(gridLayout + 0.5) ~= 1 then return end
-            
-            local buttonSize = ActionButton1:GetWidth()
-
-            for i = 2, 12 do
-                local button = _G["ActionButton"..i]
-                button:ClearAllPoints()
-                button:SetPoint("LEFT", _G["ActionButton"..(i-1)], "RIGHT", value, 0)
-
-                local bonusButton = _G["BonusActionButton"..i]
-                bonusButton:ClearAllPoints()
-                bonusButton:SetPoint("LEFT", _G["BonusActionButton"..(i-1)], "RIGHT", value, 0)
-            end
-
-            local totalWidth = (buttonSize * 12) + (value * 11)
-            DFUI.mainBar:SetWidth(totalWidth)
-            DFUI.actionBarFrame:SetWidth(totalWidth)
-        end
-
         callbacks.mainBarAlpha = function(value)
             DFUI.mainBar:SetAlpha(value)
             DFUI.actionBarFrame:SetAlpha(value)
@@ -1149,14 +1044,14 @@ DFUI:NewMod("Bars", 1, function()
         end
 
         callbacks.hotkeyFont = function(value)
-            local fontPath = helpers.getFontPath(value)
+            local fontPath = GetFontPath(value)
             helpers.iterateButtons(function(button, buttonType, i)
                 if button.DFUI_KeybindText then
                     button.DFUI_KeybindText:SetFont(fontPath, 10 * DFUI:GetTempDB('Bars', 'hotkeyScale'), 'OUTLINE')
                 end
                 local macroName = _G[buttonType .. i .. 'Name']
                 if macroName then
-                    macroName:SetFont(fontPath, 10 * DFUI:GetTempDB('Bars', 'macroScale'), 'OUTLINE')
+                    macroName:SetFont(fontPath, 9 * DFUI:GetTempDB('Bars', 'macroScale'), 'OUTLINE')
                 end
             end)
         end
@@ -1213,66 +1108,6 @@ DFUI:NewMod("Bars", 1, function()
                     highlight:SetVertexColor(unpack(value))
                 end
             end)
-        end
-
-        callbacks.mainBarGrid = function(value)
-            if not ActionButton1 or not DFUI.mainBar then return end
-            local layoutIndex = math.floor(value + 0.5)
-            if layoutIndex < 1 then layoutIndex = 1 end
-            if layoutIndex > 6 then layoutIndex = 6 end
-            local layout = Setup.layouts[layoutIndex]
-            if not layout then return end
-
-            local spacing = DFUI:GetTempDB('Bars', 'mainBarSpacing')
-            local buttonSize = ActionButton1:GetWidth()
-
-            for i = 1, 12 do
-                local button = _G['ActionButton' .. i]
-                local bonusButton = _G['BonusActionButton' .. i]
-                if button then
-                    button:ClearAllPoints()
-                    local row = math.floor((i - 1) / layout.cols)
-                    local col = (i - 1) - (row * layout.cols)
-                    button:SetPoint('BOTTOMLEFT', DFUI.mainBar, 'BOTTOMLEFT', col * (buttonSize + spacing), row * (buttonSize + spacing))
-                end
-                if bonusButton then
-                    bonusButton:ClearAllPoints()
-                    local row = math.floor((i - 1) / layout.cols)
-                    local col = (i - 1) - (row * layout.cols)
-                    bonusButton:SetPoint('BOTTOMLEFT', DFUI.mainBar, 'BOTTOMLEFT', col * (buttonSize + spacing), row * (buttonSize + spacing))
-                end
-            end
-
-            local newWidth = (buttonSize + spacing) * layout.cols - spacing
-            local newHeight = (buttonSize + spacing) * layout.rows - spacing
-            DFUI.mainBar:SetWidth(newWidth)
-            DFUI.mainBar:SetHeight(newHeight)
-            DFUI.actionBarFrame:SetWidth(newWidth)
-            DFUI.actionBarFrame:SetHeight(newHeight)
-
-            if layoutIndex == 1 then
-                if DFUI.actionBarBGleft then DFUI.actionBarBGleft:Show() end
-                if DFUI.actionBarBGright then DFUI.actionBarBGright:Show() end
-            else
-                if DFUI.actionBarBGleft then DFUI.actionBarBGleft:Hide() end
-                if DFUI.actionBarBGright then DFUI.actionBarBGright:Hide() end
-            end
-
-            local leftGryphon = _G['DFUI_LeftGryphon']
-            local rightGryphon = _G['DFUI_RightGryphon']
-            local xOffset = DFUI:GetTempDB('Bars', 'gryphoonX')
-            local yOffset = DFUI:GetTempDB('Bars', 'gryphoonY')
-
-            if leftGryphon then
-                leftGryphon:ClearAllPoints()
-                leftGryphon:SetPoint('RIGHT', ActionButton1, 'LEFT', -xOffset, yOffset)
-            end
-
-            if rightGryphon then
-                rightGryphon:ClearAllPoints()
-                local rightCornerButton = _G['ActionButton' .. layout.cols]
-                rightGryphon:SetPoint('LEFT', rightCornerButton, 'RIGHT', xOffset, yOffset)
-            end
         end
 
         DFUI.activeScripts["BarRepositionScript"] = false

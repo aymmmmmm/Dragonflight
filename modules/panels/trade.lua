@@ -1,358 +1,254 @@
 setfenv(1, DFUI:GetEnv())
 
-DFUI:NewDefaults("Trade", {
-    enabled = {true},
-})
+DFUI:NewDefaults("Trade", { enabled = {true} })
 
-DFUI:NewMod("Trade", 5, function()
-    local TEX = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\"
-    local MAX_SLOTS = MAX_TRADE_ITEMS or 7   -- 1.12=7（第7槽=附魔/"不会被交易"槽）
+-- Dragonflight 10.1 FrameXML/TradeFrame.xml，尺寸为未缩放的 UI 单位。
+local TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\df\\trade\\"
+local WIDTH, HEIGHT = 344, 446
+local ENCHANT = 7
 
-    ---------------------------------------------------------------------------
-    -- 1. 隐藏 vanilla 原生边框纹理
-    ---------------------------------------------------------------------------
-    local regions = {TradeFrame:GetRegions()}
-    for i = 1, table.getn(regions) do
-        local region = regions[i]
-        if region:GetObjectType() == "Texture" then
-            local texture = region:GetTexture()
-            if texture and string.find(texture, "UI%-TradeFrame") then
-                region:Hide()
-            end
+local function anchor(region, point, relative, other, x, y)
+    region:ClearAllPoints()
+    region:SetPoint(point, relative, other, x, y)
+end
+
+local function place(region, x, y, w, h)
+    anchor(region, "TOPLEFT", TradeFrame, "TOPLEFT", x, y)
+    if w then region:SetWidth(w) end
+    if h then region:SetHeight(h) end
+end
+
+local function artwork(parent, layer, file)
+    local t = parent:CreateTexture(nil, layer)
+    t:SetTexture(TEX .. file .. ".tga")
+    return t
+end
+
+-- 短名保留原来的中心。长名先用满头像和关闭按钮之间的空间，再按实际字宽缩小。
+local function nameLayout(label, x, width, maxWidth)
+    local path, size, flags = label:GetFont()
+    place(label, x, -4, width, 12)
+    local last
+    return function()
+        local name = label:GetText()
+        if not path or not size or name == last then return end
+        last = name
+        label:SetFont(path, size, flags or "")
+        local length = DFUI.MeasureWidth(name, label)
+        label:SetWidth(length > width - 2 and maxWidth or width)
+        local fitted = size
+        while length > maxWidth - 2 and fitted > 10 do
+            fitted = fitted - 1
+            label:SetFont(path, fitted, flags or "")
+            length = DFUI.MeasureWidth(name, label)
         end
     end
-    TradeFrameCloseButton:Hide()
+end
 
-    ---------------------------------------------------------------------------
-    -- 2. 单框金属外壳（拾取同款 frameStyle=2 纯金属角 + 岩石背景）
-    --    双锚覆盖整个 TradeFrame，FrameLevel-1 垫底；边框纹理锚四角自适应
-    ---------------------------------------------------------------------------
-    local bg = DFUI.CreatePaperDollFrame("DFUI_TradeBg", TradeFrame, 100, 100, 2)
-    bg:ClearAllPoints()
+local function setupFrame()
+    DFUI.HidePanelTextures(TradeFrame, {match = "UI%-TradeFrame"})
+    TradeFrame:SetWidth(WIDTH)
+    TradeFrame:SetHeight(HEIGHT)
+    -- 旧 384×512 模板右侧 35、底部 72 是透明留白，缩框后要恢复鼠标命中。
+    TradeFrame:SetHitRectInsets(0, 0, 0, 0)
+    -- SetLeftFrame 默认贴屏幕左边。给突出的金属头像留边，不改变居中或自定义位置。
+    HookScript(TradeFrame, "OnShow", function()
+        if UIParent.left == TradeFrame and TradeFrame:GetLeft() == 0 then
+            TradeFrame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 12, -104)
+        end
+    end)
+
+    local bg = DFUI.CreatePaperDollFrame("DFUI_TradeBg", TradeFrame, WIDTH, HEIGHT, 2, -1)
     bg:SetPoint("TOPLEFT", TradeFrame, "TOPLEFT", 0, 0)
-    bg:SetPoint("BOTTOMRIGHT", TradeFrame, "BOTTOMRIGHT", 0, 0)
-    bg:SetFrameLevel(TradeFrame:GetFrameLevel() - 1)
-    bg.Bg:SetDrawLayer("BACKGROUND", -1)
+    -- 保留 CreatePaperDollFrame 的共享石纹和默认坐标，避免旧客户端加载独立石纹时显示绿底。
+    -- TradeRecipientBG 只在对方一侧叠 15% 白。1.12 用独立层保证绘制在石纹之上。
+    local recipientBG = bg:CreateTexture(nil, "BORDER")
+    recipientBG:SetTexture("Interface\\Buttons\\WHITE8X8")
+    recipientBG:SetAlpha(.15)
+    recipientBG:SetPoint("TOPLEFT", bg, "TOPRIGHT", -172, -20)
+    recipientBG:SetPoint("BOTTOMRIGHT", bg, "BOTTOMRIGHT", 0, 0)
+    place(artwork(bg, "ARTWORK", "streaks"), 6, -21, WIDTH - 8, 43)
 
-    ---------------------------------------------------------------------------
-    -- 3. 中间竖分隔线（复用拾取边框竖边素材 UIFrameMetalVertical2x）
-    ---------------------------------------------------------------------------
-    local divider = bg:CreateTexture(nil, "ARTWORK")
-    divider:SetTexture(TEX .. "interface\\UIFrameMetalVertical2x.BLP")
-    divider:SetTexCoord(0.00195312, 0.294922, 0.0, 1.0)
+    -- 右栏自带左边和底角。两张头像均沿用原生 SetPortraitTexture 更新。
+    local header = CreateFrame("Frame", nil, TradeFrame)
+    header:SetAllPoints(TradeFrame)
+    header:SetFrameLevel(TradeFrame:GetFrameLevel() + 3)
+    local corner = artwork(header, "ARTWORK", "corner")
+    corner:SetWidth(14)
+    corner:SetHeight(14)
+    corner:SetPoint("BOTTOMLEFT", TradeFrame, "BOTTOMRIGHT", -178, -3)
+    local divider = artwork(header, "ARTWORK", "divider")
     divider:SetWidth(16)
-    divider:SetPoint("TOP", bg, "TOP", 0, -24)
-    divider:SetPoint("BOTTOM", bg, "BOTTOM", 0, 8)
+    divider:SetPoint("TOPLEFT", TradeFrame, "TOPRIGHT", -178, -50)
+    divider:SetPoint("BOTTOMLEFT", corner, "TOPLEFT", 0, 0)
 
-    ---------------------------------------------------------------------------
-    -- 4. 头像：复用 DFUI.AttachPortrait 工厂摆放 + DFUI.AddPortraitRing 金环（section 6b）。
-    --    全插件 NPC 面板统一走 AttachPortrait；交易有玩家+对方两个自由位置头像，各调一次。
-    --    ★reparent 到高层 titleHolder(TradeFrame+5,高于 bg 金属边)→头像不被金属顶边盖；
-    --      环 OVERLAY > 头像 BORDER → 环框住头像方角。缝隙由"环+裁边"收，不再手写岩石底。
-    --    ★尺寸/裁边是头像属性(非摆放)，保留；裁边留最小消黑边量（圆环风固有，实测可调）。
-    ---------------------------------------------------------------------------
-    -- 金环载体（高 FrameLevel 盖头像方角 + 承载头像/环）；提前建以供 AttachPortrait reparent
-    local titleHolder = CreateFrame("Frame", nil, TradeFrame)
-    titleHolder:SetAllPoints(TradeFrame)
-    titleHolder:SetFrameLevel(TradeFrame:GetFrameLevel() + 5)
-
-    local PORTRAIT_SIZE = 58            -- 放大填满金环内孔（环 80，内孔约 60；实测可调）
-    local PORTRAIT_ZOOM = 0.10          -- 裁掉脸贴图四周黑边（圆环风固有，留最小量，实测可调）
-
-    -- 摆放走 DFUI.AttachPortrait 工厂（reparent titleHolder + BORDER 层 + 锚 TOPLEFT+(x,y)）；
-    -- x,y 相对 titleHolder(=TradeFrame)左上，取自原坐标→位置不变（实测可调）
-    local function SetupPortrait(portrait, x, y)
-        if not portrait then return end
-        DFUI.AttachPortrait(titleHolder, portrait, x, y)
-        portrait:SetWidth(PORTRAIT_SIZE)
-        portrait:SetHeight(PORTRAIT_SIZE)
-        portrait:SetTexCoord(PORTRAIT_ZOOM, 1 - PORTRAIT_ZOOM, PORTRAIT_ZOOM, 1 - PORTRAIT_ZOOM)
+    -- 共用同一张 2x 金属角整图，压在原生圆形头像上方。
+    bg.edges[1]:Hide()
+    -- 75×75 金属角里的圆心距左、上边约 38，内径 54。两边共用同一套偏移。
+    local function portrait(face, x)
+        DFUI.AttachPortrait(header, face, x + 11, 5)
+        face:SetWidth(54)
+        face:SetHeight(54)
+        place(artwork(header, "OVERLAY", "portrait"), x, 16, 75, 75)
     end
-    SetupPortrait(TradeFramePlayerPortrait,    14,  -8)
-    SetupPortrait(TradeFrameRecipientPortrait, 183, -8)
-
-    -- vanilla TradeFrame_Update 每次刷新调 SetPortraitTexture，会把 TexCoord 重置回 (0,1,0,1)，
-    -- 裁边随之失效黑边重现 → post-hook(append=true) 在其后重设裁边，保持去黑边持续生效
+    portrait(TradeFramePlayerPortrait, -13)
+    portrait(TradeFrameRecipientPortrait, WIDTH - 186)
+    -- 1.12 没有 MaskTexture，原生刷新会重设 UV。裁掉四周各 5%，圆形边沿落在金环内。
+    local function cropPortraits()
+        TradeFramePlayerPortrait:SetTexCoord(.05, .95, .05, .95)
+        TradeFrameRecipientPortrait:SetTexCoord(.05, .95, .05, .95)
+    end
+    cropPortraits()
+    local playerName = nameLayout(TradeFramePlayerNameText, 65, 100, 100)
+    local recipientName = nameLayout(TradeFrameRecipientNameText, 230, 80, 92)
     hooksecurefunc("TradeFrame_Update", function()
-        TradeFramePlayerPortrait:SetTexCoord(PORTRAIT_ZOOM, 1 - PORTRAIT_ZOOM, PORTRAIT_ZOOM, 1 - PORTRAIT_ZOOM)
-        TradeFrameRecipientPortrait:SetTexCoord(PORTRAIT_ZOOM, 1 - PORTRAIT_ZOOM, PORTRAIT_ZOOM, 1 - PORTRAIT_ZOOM)
+        cropPortraits()
+        playerName()
+        recipientName()
     end, true)
 
-    ---------------------------------------------------------------------------
-    -- 5. 名字：锚各自头像右上（金币在头像正下方，名字在右上）
-    ---------------------------------------------------------------------------
-    TradeFramePlayerNameText:ClearAllPoints()
-    TradeFramePlayerNameText:SetPoint("TOPLEFT", TradeFramePlayerPortrait, "TOPRIGHT", 12, -2)
+    TradeFrameCloseButton:Hide()
+    local close = DFUI.CreateRedButton(header, "close", function() HideUIPanel(TradeFrame) end)
+    close:SetPoint("TOPRIGHT", TradeFrame, "TOPRIGHT", 1, 0)
+    return bg
+end
 
-    TradeFrameRecipientNameText:ClearAllPoints()
-    TradeFrameRecipientNameText:SetPoint("TOPLEFT", TradeFrameRecipientPortrait, "TOPRIGHT", 12, -2)
+-- 只调整大理石底的不透明度，边框、高亮和物品保持原色。
+local function inset(bg, name, left, top, right, bottom, alpha)
+    local box = DFUI.CreateRetailInset(bg, {
+        name = "DFUI_Trade" .. name .. "Inset",
+        anchors = {left, -top, right - WIDTH, HEIGHT - bottom},
+    })
+    box.bg:SetAlpha(alpha)
+    box:Show()
+    return box
+end
 
-    ---------------------------------------------------------------------------
-    -- 5b. 货币：DF 大理石凹框直接画成 money frame 自身 region（根因修复）
-    --     ★旧方案（独立 box + OnUpdate 跟随 money level-1）在 1.12 跨 frame 层级
-    --       是动态竞态 → 框糊住金银铜/闪烁（多轮静态压 level + OnUpdate 全失败）。
-    --     ★根因解法：凹框作 moneyFrame 自身 region —— marble 放 BACKGROUND 最底
-    --       sublevel(-8)，金银铜图标(≥BACKGROUND/0)恒在其上；同 frame draw layer
-    --       绝对确定，物理上绝不遮挡，无需任何 OnUpdate。
-    --     边框(BORDER)只在外扩 pad 的四周，不覆盖中心图标 → 不挡金银铜。
-    --     对方没钱时 SmallMoneyFrame 自隐，右侧凹框随之消失（vanilla 行为，暂不占位）。
-    ---------------------------------------------------------------------------
-    local MARBLE_TEX = TEX .. "interface\\ui-background-marble.blp"
-    local UIH_TEX    = TEX .. "panels\\df\\professions\\uiframe_h.blp"
-    local UIV_TEX    = TEX .. "panels\\df\\professions\\uiframe_v.blp"
-    local CORNER_TEX = TEX .. "interface\\generalframeinsetborders.blp"
-    -- ★列横向对齐基准 pad：货币凹框 + 物品凹框 + 附魔凹框三者共用同一基准，
-    --   marble 横向锚 item1（容器 153=整行宽，左右= item1.left+COL_PAD_L .. item1.right+COL_PAD_R），
-    --   因 item1.right=item6.right=item7.right（同列同宽）→ 三个凹框左右边严格对齐成一竖列（对齐根因修复）。
-    local COL_PAD_L, COL_PAD_R = 3, 3
-    -- 货币凹框纵向：相对 item1 顶的偏移 + 固定高，只覆盖金银铜行（实测微调）
-    local MONEY_TOP_DY, MONEY_H = 26, 24
-    -- 凹框横向锚 item1(对齐 items-inset)，纵向锚 item1 顶+固定高(覆盖币行)；
-    -- marble 仍是 host(money frame)的 texture → draw level 跟 money、金银铜恒在其上(no race)
-    local function DrawMoneyInset(host, item1)
-        local eT, eB, eL, eR, cz = 3, 3, 2, 2, 5
-        local marble = host:CreateTexture(nil, "BACKGROUND")
-        marble:SetDrawLayer("BACKGROUND", -8)        -- 最底：金银铜恒在其上
-        marble:SetTexture(MARBLE_TEX)
-        marble:SetPoint("TOPLEFT",     item1, "TOPLEFT",  COL_PAD_L,  MONEY_TOP_DY)
-        marble:SetPoint("BOTTOMRIGHT", item1, "TOPRIGHT", COL_PAD_R,  MONEY_TOP_DY - MONEY_H)
-        local top = host:CreateTexture(nil, "BORDER")
-        top:SetTexture(UIH_TEX); top:SetTexCoord(0.0, 1.0, 0.9063, 0.9297)
-        top:SetPoint("TOPLEFT",  marble, "TOPLEFT",  0, 0)
-        top:SetPoint("TOPRIGHT", marble, "TOPRIGHT", 0, 0)
-        top:SetHeight(eT)
-        local bot = host:CreateTexture(nil, "BORDER")
-        bot:SetTexture(UIH_TEX); bot:SetTexCoord(0.0, 1.0, 0.8672, 0.8906)
-        bot:SetPoint("BOTTOMLEFT",  marble, "BOTTOMLEFT",  0, 0)
-        bot:SetPoint("BOTTOMRIGHT", marble, "BOTTOMRIGHT", 0, 0)
-        bot:SetHeight(eB)
-        local left = host:CreateTexture(nil, "BORDER")
-        left:SetTexture(UIV_TEX); left:SetTexCoord(0.4844, 0.5313, 0.0, 1.0)
-        left:SetPoint("TOPLEFT",    marble, "TOPLEFT",    0, 0)
-        left:SetPoint("BOTTOMLEFT", marble, "BOTTOMLEFT", 0, 0)
-        left:SetWidth(eL)
-        local right = host:CreateTexture(nil, "BORDER")
-        right:SetTexture(UIV_TEX); right:SetTexCoord(0.5313, 0.4844, 0.0, 1.0)
-        right:SetPoint("TOPRIGHT",    marble, "TOPRIGHT",    0, 0)
-        right:SetPoint("BOTTOMRIGHT", marble, "BOTTOMRIGHT", 0, 0)
-        right:SetWidth(eR)
-        local function corner(point, l, r, t, b)
-            local c = host:CreateTexture(nil, "BORDER")
-            c:SetTexture(CORNER_TEX); c:SetTexCoord(l, r, t, b)
-            c:SetPoint(point, marble, point, 0, 0)
-            c:SetWidth(cz); c:SetHeight(cz)
-        end
-        corner("TOPLEFT",     0.703125, 0.828125, 0.03125, 0.28125)
-        corner("TOPRIGHT",    0.859375, 0.984375, 0.03125, 0.28125)
-        corner("BOTTOMLEFT",  0.328125, 0.453125, 0.6875,  0.9375)
-        corner("BOTTOMRIGHT", 0.515625, 0.640625, 0.6875,  0.9375)
-    end
-
-    -- money frame 重锚头像下方；凹框横向对齐 item 列(=对齐 items-inset)，纵向覆盖币行
-    local function SetupMoney(portrait, moneyFrame, item1)
-        if not moneyFrame or not item1 then return end
-        moneyFrame:ClearAllPoints()
-        moneyFrame:SetPoint("TOPLEFT", portrait, "BOTTOMLEFT", 14, -16)
-        DrawMoneyInset(moneyFrame, item1)
-    end
-    SetupMoney(TradeFramePlayerPortrait,    TradePlayerInputMoneyFrame, TradePlayerItem1)
-    SetupMoney(TradeFrameRecipientPortrait, TradeRecipientMoneyFrame,   TradeRecipientItem1)
-
-    ---------------------------------------------------------------------------
-    -- 6b. 头像金色圆环（DFUI.AddPortraitRing 工厂，df_portrait_ring 整图）
-    --     环挂 titleHolder(高 FrameLevel，section 4 已建)，OVERLAY 盖住头像方角；
-    --     环略大于头像，内孔透出脸部，SetTexture 整张 + 居中（不切片）。
-    ---------------------------------------------------------------------------
-    DFUI.AddPortraitRing(TradeFramePlayerPortrait, titleHolder)
-    DFUI.AddPortraitRing(TradeFrameRecipientPortrait, titleHolder)
-
-    ---------------------------------------------------------------------------
-    -- 7. 关闭按钮（对齐拾取窗口 21x21 红钮）
-    ---------------------------------------------------------------------------
-    local closeButton = DFUI.CreateRedButton(bg, "close", function() HideUIPanel(TradeFrame) end)
-    closeButton:SetPoint("TOPRIGHT", bg, "TOPRIGHT", 0, -1)
-    closeButton:SetWidth(21)
-    closeButton:SetHeight(21)
-    closeButton:SetFrameLevel(bg:GetFrameLevel() + 5)
-
-    ---------------------------------------------------------------------------
-    -- 8. 物品槽位品质边框（仿拾取窗口，按物品品质切 slot_*.tga 纹理）
-    ---------------------------------------------------------------------------
-    local PROF_TEX = TEX .. "panels\\df\\professions\\"
-    local SLOT_TEX_BY_QUALITY = {
-        [0] = PROF_TEX .. "slot_neutral.tga",
-        [1] = PROF_TEX .. "slot_neutral.tga",
-        [2] = PROF_TEX .. "slot_green.tga",
-        [3] = PROF_TEX .. "slot_blue.tga",
-        [4] = PROF_TEX .. "slot_epic.tga",
-        [5] = PROF_TEX .. "slot_legendary.tga",
-    }
-
-    local function GetSlotButton(prefix, i)
-        return getglobal(prefix .. i .. "ItemButton") or getglobal(prefix .. i)
-    end
-
-    local function AttachSlotBorder(btn)
-        if not btn or btn.dfuiBorder then return end
-        -- 清除 vanilla ItemButton 的灰底凹槽 NormalTexture（pfUI 同款处理）
-        -- 保留 IconTexture，让 slot_*.tga 透明中心区干净透出物品图标
-        if btn.SetNormalTexture then btn:SetNormalTexture("") end
-        -- 深色凹槽底（照 loot.lua:141 范式 WHITE8X8+黑，BACKGROUND 层）：
-        -- 空槽透出深凹陷感，有物品时被 Icon/边框盖住；α 半透露一点岩石底（可调）
-        local slotBg = btn:CreateTexture(nil, "BACKGROUND")
-        slotBg:SetTexture("Interface\\Buttons\\WHITE8X8")
-        slotBg:SetAllPoints(btn)
-        slotBg:SetVertexColor(0, 0, 0, 0.55)
-        btn.dfuiBg = slotBg
-        local border = btn:CreateTexture(nil, "OVERLAY")
-        border:SetTexture(PROF_TEX .. "slot_neutral.tga")
-        border:SetTexCoord(12/64, 51/64, 12/64, 51/64)
-        border:SetAllPoints(btn)
-        btn.dfuiBorder = border
-    end
-
-    local function UpdateSlotBorder(btn, quality)
-        if not btn or not btn.dfuiBorder then return end
-        local q = (quality and quality >= 0) and quality or 1
-        btn.dfuiBorder:SetTexture(SLOT_TEX_BY_QUALITY[q] or SLOT_TEX_BY_QUALITY[1])
-    end
-
-    for i = 1, MAX_SLOTS do
-        AttachSlotBorder(GetSlotButton("TradePlayerItem", i))
-        AttachSlotBorder(GetSlotButton("TradeRecipientItem", i))
-    end
-
-    -- 第7槽(附魔/不会被交易)自带 UI-TradeFrame-EnchantIcon 纹理(子 region，
-    -- 不在第1步 TradeFrame:GetRegions() 直属遍历内) → 单独隐藏避免与 DF 风格冲突
-    local function HideEnchantIcon(slotName)
-        local slot = getglobal(slotName)
-        if not slot then return end
-        local rs = {slot:GetRegions()}
-        for i = 1, table.getn(rs) do
-            local r = rs[i]
-            if r.GetObjectType and r:GetObjectType() == "Texture" then
-                local t = r:GetTexture()
-                if t and string.find(t, "UI%-TradeFrame") then r:Hide() end
-            end
+-- 沿用邮件面板的做法，移动原生匿名硬币和右边框，保留 EditBox 脚本及焦点顺序。
+local function coinBox(box, x, width)
+    anchor(box, "TOPLEFT", TradePlayerInputMoneyFrame, "TOPLEFT", x, 0)
+    box:SetWidth(width)
+    box:SetTextInsets(0, 18, 0, 0)
+    anchor(getglobal(box:GetName().."Right"), "RIGHT", box, "RIGHT", 0, 0)
+    for _, region in ipairs({box:GetRegions()}) do
+        if region:GetObjectType() == "Texture" and string.find(string.lower(region:GetTexture() or ""), "ui%-moneyicons") then
+            -- 旧版钱币在 13×13 贴图内还有一圈透明边。
+            region:SetWidth(14)
+            region:SetHeight(14)
+            anchor(region, "RIGHT", box, "RIGHT", -3, 0)
+            region:SetDrawLayer("ARTWORK")
         end
     end
-    HideEnchantIcon("TradePlayerItem7")
-    HideEnchantIcon("TradeRecipientItem7")
+end
 
-    local slotWatcher = CreateFrame("Frame")
-    slotWatcher:RegisterEvent("TRADE_SHOW")
-    slotWatcher:RegisterEvent("TRADE_PLAYER_ITEM_CHANGED")
-    slotWatcher:RegisterEvent("TRADE_TARGET_ITEM_CHANGED")
-    slotWatcher:SetScript("OnEvent", function()
-        if event == "TRADE_SHOW" or event == "TRADE_PLAYER_ITEM_CHANGED" then
-            for i = 1, MAX_SLOTS do
-                local _, _, _, quality = GetTradePlayerItemInfo(i)
-                UpdateSlotBorder(GetSlotButton("TradePlayerItem", i), quality)
-            end
-        end
-        if event == "TRADE_SHOW" or event == "TRADE_TARGET_ITEM_CHANGED" then
-            for i = 1, MAX_SLOTS do
-                local _, _, _, quality = GetTradeTargetItemInfo(i)
-                UpdateSlotBorder(GetSlotButton("TradeRecipientItem", i), quality)
-            end
-        end
-    end)
+local function setupMoney(bg)
+    inset(bg, "PlayerInputMoney", 4, 58, 166, 82, 1)
+    local recipient = inset(bg, "RecipientMoney", 175, 58, 338, 81, 0)
+    -- ThinGoldEdgeTemplate 的三段合为 161×20，零金额时也保留金边。
+    local gold = artwork(recipient, "BORDER", "money")
+    place(gold, 176, -60, 161, 20)
+    gold:SetAlpha(0.6)
+    -- 10.1 银、铜框的可见宽度是 48 - 10。各收 1，连同左伸 5 的边框一起放入凹框。
+    place(TradePlayerInputMoneyFrame, 11, -61, 154, 20)
+    coinBox(TradePlayerInputMoneyFrameGold, 0, 62)
+    coinBox(TradePlayerInputMoneyFrameSilver, 71, 37)
+    coinBox(TradePlayerInputMoneyFrameCopper, 117, 37)
+    anchor(TradeRecipientMoneyFrame, "TOPRIGHT", TradeFrame, "TOPRIGHT", -5, -64)
+end
 
-    ---------------------------------------------------------------------------
-    -- 8b. 物品槽凹陷大理石框（DF retail 结构补全）
-    --     retail：每侧 6 物品槽在独立凹陷框 ItemsInset、第7槽(附魔/"不会被交易")
-    --     在独立小凹框 EnchantInset 内。当前槽边框裸浮岩石底 → 补两组凹框。
-    --     ★复用工厂 DFUI.CreateRetailInset（marble 底+uiframe_h/v 9-slice 边+
-    --       generalframeinsetborders 四角），零自制贴图。
-    --     ★层级：凹框作 bg 子 frame（levelOffset=1 → level=bg+1=TradeFrame），
-    --       物品 ItemButton(TradeFrame+2)恒在其上 → marble 绝不盖图标，无需 OnUpdate。
-    --     ★锚"容器"TradePlayerItem1..7（153×37，含右侧物品名区）→ 整条行宽，
-    --       有物品时物品名落在大理石框内不外溢（用户确认的包裹范围）。
-    --     ★全程只对 inset 自身 ClearAllPoints+SetPoint，绝不碰 Trade*Item* 槽锚点
-    --       （遵循"换皮禁改框体大小/控件位置"铁律）。
-    ---------------------------------------------------------------------------
-    local tradeInsets = {}
+local function setupColumn(bg, side, left, right, firstX, highlightX, alpha)
+    inset(bg, side .. "Items", left, 83, right, 352, alpha)
+    inset(bg, side .. "Enchant", left, 354, right, 418, alpha)
+    local highlight = getglobal("TradeHighlight" .. side)
+    local enchant = getglobal("TradeHighlight" .. side .. "Enchant")
+    place(highlight, highlightX, -85, 150, 266)
+    anchor(enchant, "TOPLEFT", highlight, "BOTTOMLEFT", 0, -4)
+    enchant:SetWidth(150)
+    enchant:SetHeight(61)
 
-    -- pad 量级初值；终值游戏内实测（见铁律：marble 贴合行外缘/不盖图标）。
-    -- 水平 pad 保持小值：item 容器本就 153 全行宽，且避免内侧边触碰中央竖 divider
-    -- （player 右侧 / recipient 左侧贴近面板中线，与 divider 打架须实测收住）。
-    -- 横向 pad 复用货币段定义的 COL_PAD_L/R（三个凹框横向同基准 → 严格对齐成一竖列）
-    local ITEMS_PAD_T, ITEMS_PAD_B = 3, 3
-    local ENCH_GAP, ENCH_PAD_B = 4, 3
-
-    local function MakeItemsInset(name, item1, item6)
-        if not item1 or not item6 then return nil end
-        local ins = DFUI.CreateRetailInset(bg, { name = name })   -- parent=bg → level=TradeFrame
-        ins:ClearAllPoints()
-        ins:SetPoint("TOPLEFT",     item1, "TOPLEFT",      COL_PAD_L,  ITEMS_PAD_T)
-        ins:SetPoint("BOTTOMRIGHT", item6, "BOTTOMRIGHT",  COL_PAD_R, -ITEMS_PAD_B)
-        ins:Show()                                                -- 工厂默认 Hide，手动 Show
-        table.insert(tradeInsets, ins)
-        return ins
-    end
-
-    local function MakeEnchantInset(name, itemsInset, item7)
-        if not item7 then return nil end
-        local en = DFUI.CreateRetailInset(bg, { name = name })
-        en:ClearAllPoints()
-        -- 顶：items-inset 底下方留 GAP（"不会被交易"标签落此带内）；底/右：item7 容器
-        if itemsInset then
-            en:SetPoint("TOPLEFT", itemsInset, "BOTTOMLEFT", 0, -ENCH_GAP)
+    -- 两版行模板相同，保留原生空槽、名字底图、附魔锤和所有物品按钮脚本。
+    local prefix = "Trade" .. side .. "Item"
+    local previous
+    for i = 1, ENCHANT do
+        local row = getglobal(prefix .. i)
+        if previous then
+            anchor(row, "TOPLEFT", previous, "BOTTOMLEFT", 0, i == ENCHANT and -28 or -7)
         else
-            en:SetPoint("TOPLEFT", item7, "TOPLEFT", COL_PAD_L, ITEMS_PAD_T)
+            place(row, firstX, -89)
         end
-        en:SetPoint("BOTTOMRIGHT", item7, "BOTTOMRIGHT", COL_PAD_R, -ENCH_PAD_B)
-        en:Show()
-        table.insert(tradeInsets, en)
-        return en
+        previous = row
+        local button = getglobal(prefix .. i .. "ItemButton")
+        local border = artwork(button, "OVERLAY", "quality")
+        border:SetAllPoints(button)
+        border:Hide()
+        button.dfuiBorder = border
     end
+    -- 标签底边与第七槽的可见上沿（行顶向上约 2）之间留 2 个单位。
+    local label = getglobal("TradeFrame" .. side .. "EnchantText")
+    local path, size, flags = label:GetFont()
+    if path and size then label:SetFont(path, size + 1, flags or "") end
+    anchor(label, "BOTTOMLEFT", previous, "TOPLEFT", 0, 4)
+end
 
-    local playerItemsInset = MakeItemsInset("DFUI_TradePlayerItemsInset",    TradePlayerItem1,    TradePlayerItem6)
-    local recipItemsInset  = MakeItemsInset("DFUI_TradeRecipientItemsInset", TradeRecipientItem1, TradeRecipientItem6)
-    MakeEnchantInset("DFUI_TradePlayerEnchantInset",    playerItemsInset, TradePlayerItem7)
-    MakeEnchantInset("DFUI_TradeRecipientEnchantInset", recipItemsInset,  TradeRecipientItem7)
-
-    ---------------------------------------------------------------------------
-    -- 9. 底部"交易/取消"按钮换皮（DF 金属文字按钮，对齐参考图）
-    --    vanilla 按钮保活转发：alpha0 + Click 转发 + IsEnabled 镜像
-    ---------------------------------------------------------------------------
-    local function ReskinActionButton(vanillaBtn, width, anchorPoint, relTo, relPoint, x, y)
-        if not vanillaBtn or not DFUI.CreateActionButton then return end
-        local skin = DFUI.CreateActionButton(bg, width, vanillaBtn:GetText() or "", function()
-            local en = vanillaBtn:IsEnabled()
-            if en and en ~= 0 then vanillaBtn:Click() end
-        end)
-        skin:ClearAllPoints()
-        skin:SetPoint(anchorPoint, relTo, relPoint, x, y)
-        -- vanilla 按钮保活（隐形）维持安全动作链
-        vanillaBtn:SetAlpha(0)
-        vanillaBtn:EnableMouse(false)
-        -- 启用态镜像（vanilla 在不可交易时禁用 Trade 按钮），仅状态变化时刷新
-        local watcher = CreateFrame("Frame", nil, bg)
-        watcher:SetScript("OnUpdate", function()
-            if not TradeFrame:IsShown() then return end
-            local en = vanillaBtn:IsEnabled()
-            en = (en and en ~= 0) and true or false
-            if en ~= skin._dfEnabled then
-                skin._dfEnabled = en
-                skin:SetEnabledDF(en)
-            end
-        end)
-        return skin
+-- 1.12 己方第四个返回值不可靠。优先读链接颜色，物品缓存尚未就绪时也能显示。
+local function playerQuality(i)
+    local link = GetTradePlayerItemLink(i)
+    if not link then return end
+    local hex = string.lower(string.sub(link, 1, 10))
+    for q, color in pairs(ITEM_QUALITY_COLORS) do
+        if color.hex == hex then return q end
     end
-
-    local cancelSkin = ReskinActionButton(TradeFrameCancelButton, 80, "BOTTOMRIGHT", bg, "BOTTOMRIGHT", -16, 14)
-    if cancelSkin then
-        ReskinActionButton(TradeFrameTradeButton, 80, "RIGHT", cancelSkin, "LEFT", -6, 0)
+    local _, _, item = string.find(link, "(item:[%-%d:]+)")
+    if item then
+        local _, _, q = GetItemInfo(item)
+        return q
     end
+end
 
-    ---------------------------------------------------------------------------
+local function updateQuality(prefix, i, quality)
+    local id = prefix .. i
+    local border = getglobal(id .. "ItemButton").dfuiBorder
+    local color = ITEM_QUALITY_COLORS[quality]
+    if i ~= ENCHANT then
+        local c = color or DFUI.PANEL_TITLE_COLOR
+        getglobal(id .. "Name"):SetTextColor(c.r, c.g, c.b)
+    end
+    if color and quality >= 1 then
+        if quality == 1 then
+            border:SetVertexColor(0.6, 0.6, 0.6)
+        else
+            border:SetVertexColor(color.r, color.g, color.b)
+        end
+        border:Show()
+    else
+        border:Hide()
+    end
+end
+
+DFUI:NewMod("Trade", 5, function()
+    local bg = setupFrame()
+    -- 继承的 ButtonFrameTemplate.Inset 经 SetAtticHeight(440) 后，两条边在 440 和 446-26。
+    -- 在 1.12 中按从上到下的顺序给出范围，保留横跨两栏的按钮槽。
+    inset(bg, "Footer", 4, HEIGHT - 26, WIDTH - 6, 440, 1)
+    setupMoney(bg)
+    setupColumn(bg, "Player", 4, 166, 14, 6, 1)
+    setupColumn(bg, "Recipient", 175, 338, 182, 176, 0.1)
+
+    -- 全量刷新和单槽变更都走原生更新函数，后置处理只更新本槽外观。
+    hooksecurefunc("TradeFrame_UpdatePlayerItem", function(i)
+        updateQuality("TradePlayerItem", i, playerQuality(i))
+    end, true)
+    hooksecurefunc("TradeFrame_UpdateTargetItem", function(i)
+        local name, _, _, quality = GetTradeTargetItemInfo(i)
+        updateQuality("TradeRecipientItem", i, name and quality)
+    end, true)
+
+    anchor(TradeFrameTradeButton, "BOTTOMRIGHT", TradeFrame, "BOTTOMRIGHT", -85, 5)
+    anchor(TradeFrameCancelButton, "TOPLEFT", TradeFrameTradeButton, "TOPRIGHT", 3, 0)
+    -- Keep the 22-high trade buttons legible even after a native label refresh.
+    TradeFrameTradeButton.dfQuietLabel = true
+    TradeFrameCancelButton.dfQuietLabel = true
+    DFUI.SkinActionButtons(TradeFrameTradeButton, TradeFrameCancelButton)
     CenterFrame(TradeFrame)
-    HookScript(TradeFrame, "OnShow", function()
-        bg:Show()
-        for i = 1, table.getn(tradeInsets) do tradeInsets[i]:Show() end
-    end)
-
-    local callbacks = {}
-    DFUI:NewCallbacks("Trade", callbacks)
+    DFUI:NewCallbacks("Trade", {})
 end)

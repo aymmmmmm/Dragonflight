@@ -1,7 +1,7 @@
 -- worldmap.lua — 世界地图(WorldMapFrame) DF 化重构
 -- 目标：金属外框做大 + CreateRetailInset 凹陷承载地图 + 顶部「世界›大陆›区域」面包屑；范围仅地图本体
 -- 策略：overlay 叠加（绝不 reparent WorldMapButton / 绝不 KillFrame WorldMapFrame），
---       延迟 1s 初始化等 ShaguTweaks(字母序 S>D，后加载) 的窗口化/缩放跑完再套皮。
+--       登录后按窗口、外框、交互的顺序初始化。
 --       配方仿 spellbook.lua / talents.lua：金属框(CreatePaperDollFrame 金属+岩石) 比地图大一圈，
 --       凹陷区(CreateRetailInset)框住地图、地图嵌凹陷里，凹陷外顶部栏放面包屑。
 -- 历史：2026-04-17 首次失败回退 + 本轮前 4 版"边框贴地图"皆不对，详见 docs/worldmap-panel-design.md。
@@ -26,6 +26,8 @@ DFUI:NewMod("WorldMap", 6, function()
     --  · 大陆/地区下拉框：SetAlpha(0)+EnableMouse(false) 隐藏但保 API（pfQuest 可能依赖其存在）。
     --  · 缩小/放大镜按钮：Hide。
     local function hideChrome()
+        -- 原生放大会再次 Show 全屏黑底。所有比例下都保持透明，保留金属框内的岩石底。
+        if BlackoutWorld then BlackoutWorld:SetAlpha(0) end
         for i = 1, 12 do
             local t = getglobal("WorldMapFrameTexture" .. i)
             if t then t:SetAlpha(0) end
@@ -52,13 +54,13 @@ DFUI:NewMod("WorldMap", 6, function()
         end
     end
 
-    -- 套皮入口：延迟后执行，确保 ShaguTweaks 已对地图做完窗口化/缩放
     local function ApplyWorldMapSkin()
-        -- 兼容门：存在第三方完整地图替换插件时让路（与 ShaguTweaks 同门）
+        -- 兼容门：存在第三方完整地图替换插件时让路
         if Cartographer or METAMAP_TITLE then return end
         if not WorldMapFrame or not WorldMapButton then return end
         if WorldMapFrame._dfWorldMapSkinned then return end  -- 幂等守卫
         WorldMapFrame._dfWorldMapSkinned = true
+        local window=DFUI.Tweaks:MapWindow()
 
         -- 1) 隐藏暴雪 chrome + 冗余导航控件
         hideChrome()
@@ -93,7 +95,7 @@ DFUI:NewMod("WorldMap", 6, function()
 
         -- 3.5) DF 红关闭按钮（替代已隐藏的原生 WorldMapFrameCloseButton），贴金属框右上角
         local closeBtn = DFUI.CreateRedButton(frame, "close", function()
-            HideUIPanel(WorldMapFrame)
+            if window then WorldMapFrame:Hide() else HideUIPanel(WorldMapFrame) end
         end)
         closeBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -1)
         closeBtn:SetWidth(20)
@@ -127,27 +129,6 @@ DFUI:NewMod("WorldMap", 6, function()
         -- 3.6) 第三方控件整合（带 nil 守卫 + 一次性搬移标记，插件缺席不报错；
         --      创建时序不定，挂 WORLD_MAP_UPDATE 反复尝试直到搬到为止）
         local function restyleTexts()
-            -- ShaguTweaks 坐标文字：原锚地图下方 -21（金属底边带），内移到地图底部内侧
-            if WorldMapButton.coords and WorldMapButton.coords.text then
-                local t = WorldMapButton.coords.text
-                t:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
-                t:SetTextColor(0.90, 0.85, 0.75)
-                if not t._dfMoved then
-                    t._dfMoved = true
-                    t:ClearAllPoints()
-                    t:SetPoint("BOTTOMLEFT", WorldMapButton, "BOTTOMLEFT", 6, 6)
-                end
-            end
-            if WorldMapButton.player and WorldMapButton.player.text then
-                local t = WorldMapButton.player.text
-                t:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
-                t:SetTextColor(0.90, 0.85, 0.75)
-                if not t._dfMoved then
-                    t._dfMoved = true
-                    t:ClearAllPoints()
-                    t:SetPoint("BOTTOMRIGHT", WorldMapButton, "BOTTOMRIGHT", -6, 6)
-                end
-            end
             -- pfQuest 任务过滤下拉：搬出地图、贴顶部岩石条最右（面包屑同行），DF 暗色背景换肤（幂等）
             -- x+14 收掉下拉模板自带 ~16px 透明边距；y+32 让 32px 高的下拉视觉居中对齐面包屑行（待实测微调）
             if pfQuestMapDropdown and DFUI.SkinDropDown then
@@ -158,40 +139,14 @@ DFUI:NewMod("WorldMap", 6, function()
                     pfQuestMapDropdown:SetPoint("TOPRIGHT", WorldMapButton, "TOPRIGHT", 14, 32)
                 end
             end
-            -- ShaguTweaks-extras 揭示勾选框：原在地图左上(与面包屑重叠)。右侧排布优先级：
-            --   有 pfQuest 下拉 → 勾选框让位靠它左边（下拉模板自带~16px 透明边距，+14 收掉空隙）
-            --   无下拉 → 勾选框自己贴最右（顶部栏内）
-            -- 下拉创建时序不定，按目标模式记号，模式变了重新锚（不能一次性 _dfMoved 锁死）
-            local cb = getglobal("shagutweaks_mapreveal_onmap")
-            local cbText = getglobal("shagutweaks_mapreveal_onmapText")
-            if cb and cbText then
-                local mode = pfQuestMapDropdown and "dd" or "bar"
-                if cb._dfMode ~= mode then
-                    cb._dfMode = mode
-                    cb:ClearAllPoints()
-                    if mode == "dd" then
-                        cb:SetPoint("RIGHT", pfQuestMapDropdown, "LEFT", 14, 2)
-                    else
-                        cb:SetPoint("TOPRIGHT", WorldMapButton, "TOPRIGHT", -2, 19)
-                    end
-                    cbText:ClearAllPoints()
-                    cbText:SetPoint("RIGHT", cb, "LEFT", -3, 0)
-                end
-                cbText:SetFont("Fonts\\FRIZQT__.TTF", 11)
-                cbText:SetTextColor(0.90, 0.85, 0.75)
-            end
             if WorldMapFrameAreaLabel then
                 WorldMapFrameAreaLabel:SetFont("Fonts\\FRIZQT__.TTF", 32, "OUTLINE")
             end
         end
         restyleTexts()
 
-        -- 居中大标题"世界地图"：设一次即可（ShaguPlates 已 stub 掉 Maximize，无人再覆盖）。
-        -- 原锚 WorldMapFrame TOP 0,17 偏高顶出金属框，下移 15px(→2) 拉回框内。
-        if WorldMapFrameTitle then
-            WorldMapFrameTitle:ClearAllPoints()
-            WorldMapFrameTitle:SetPoint("TOP", WorldMapFrame, "TOP", 0, 2)
-        end
+        -- 原生放大/缩小会在重新显示前改写标题锚点。
+        DFUI.StylePanelTitle(frame, WorldMapFrameTitle)
 
         -- 4) 顶部面包屑导航（凹陷区上方的金属横梁/岩石条里，不盖地图）
         local CRUMB_PAD = 12
@@ -278,30 +233,10 @@ DFUI:NewMod("WorldMap", 6, function()
         WorldMapFrame:SetScript("OnShow", function()
             if old then old() end
             hideChrome()
+            DFUI.StylePanelTitle(frame, WorldMapFrameTitle)
         end)
 
-        -- 6) 裸滚轮缩放整个地图窗口（连金属框等比放大，不溢出）。
-        --    Ctrl/Shift 让给 ShaguTweaks 的缩放/透明度：HookScript 链式叠加，先跑其逻辑再跑本分支，不覆盖。
-        WorldMapFrame:EnableMouseWheel(1)
-        HookScript(WorldMapFrame, "OnMouseWheel", function()
-            if not IsControlKeyDown() and not IsShiftKeyDown() then
-                local s = WorldMapFrame:GetScale() + arg1 / 10  -- arg1 = 滚动方向(+1/-1)
-                if s < 0.5 then s = 0.5 elseif s > 1.6 then s = 1.6 end  -- 限幅防滚没/糊屏
-                WorldMapFrame:SetScale(s)
-            end
-        end)
+        DFUI.Tweaks:MapLayers(frame,window)
     end
-
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:SetScript("OnEvent", function()
-        f:UnregisterEvent("PLAYER_ENTERING_WORLD")
-        local elapsed = 0
-        f:SetScript("OnUpdate", function()
-            elapsed = elapsed + arg1  -- 1.12 OnUpdate 经全局 arg1 传 elapsed
-            if elapsed < 1.0 then return end
-            f:SetScript("OnUpdate", nil)
-            ApplyWorldMapSkin()
-        end)
-    end)
+    DFUI.Tweaks:Login(ApplyWorldMapSkin)
 end)

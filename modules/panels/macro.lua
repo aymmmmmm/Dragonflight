@@ -48,12 +48,19 @@ DFUI:NewMod("Macros", 5, function()
         if MacroFrameTab1 then MacroFrameTab1:Hide() end
         if MacroFrameTab2 then MacroFrameTab2:Hide() end
 
-        local customBg = DFUI.CreatePaperDollFrame("DFUI_MacroBg", MacroFrame, 384, 512, 2)
+        local customBg = DFUI.CreatePaperDollFrame("DFUI_MacroBg", MacroFrame, 384, 512, 2, -1)
         customBg:SetPoint("TOPLEFT", MacroFrame, "TOPLEFT", 12, -12)
         -- 底部 75px 与 character/mail/dressup 等同插件面板一致：原生底部按钮带（New/Edit/Delete/Exit 在 y=79~101）落入纸面内；DFUI Tab 由 AddTab 默认悬挂在纸面下方 30px（即 y=45）
         customBg:SetPoint("BOTTOMRIGHT", MacroFrame, "BOTTOMRIGHT", -32, 75)
-        customBg:SetFrameLevel(MacroFrame:GetFrameLevel() - 1)
         customBg.Bg:SetDrawLayer("BACKGROUND", -5)
+
+        -- 原生宏标题没有控件名，用客户端本地化文本识别。
+        for _, region in ipairs({MacroFrame:GetRegions()}) do
+            if CREATE_MACROS and region:GetObjectType() == "FontString" and region:GetText() == CREATE_MACROS then
+                DFUI.StylePanelTitle(customBg, region)
+                break
+            end
+        end
 
         if MacroFramePortrait then
             MacroFramePortrait:Hide()
@@ -114,6 +121,7 @@ DFUI:NewMod("Macros", 5, function()
             if btn and btn.SetFrameLevel then btn:SetFrameLevel(boostLvl) end
         end
 
+        DFUI.SkinActionButtons(MacroNewButton, MacroEditButton, MacroDeleteButton, MacroExitButton)
         CenterFrame(MacroFrame)
         HookScript(MacroFrame, "OnShow", function()
             customBg:Show()
@@ -139,16 +147,19 @@ DFUI:NewMod("Macros", 5, function()
         popupSkinned = true
 
         HideBlizzardTextures(MacroPopupFrame)
+        DFUI.SkinActionButtons(MacroPopupOkayButton, MacroPopupCancelButton)
         if MacroPopupFrameCloseButton then MacroPopupFrameCloseButton:Hide() end
         if MacroPopupFramePortrait then MacroPopupFramePortrait:Hide() end
 
-        -- DFUI 风格背景。MacroPopupFrame 297x378，无 portrait 凸出，留白比主面板小
+        -- 顶边向上扩展，给标题留出独立空间，原生名字提示仍位于 y=-21。
         -- 右留白 10（避开 ScrollBar，ScrollBar 约在距右 23~39px 内），底留白 30（容 Okay/Cancel 22 高 + 内边距）
-        local popupBg = DFUI.CreatePaperDollFrame("DFUI_MacroPopupBg", MacroPopupFrame, 290, 340, 2)
-        popupBg:SetPoint("TOPLEFT", MacroPopupFrame, "TOPLEFT", 12, -12)
+        local popupBg = DFUI.CreatePaperDollFrame("DFUI_MacroPopupBg", MacroPopupFrame, 290, 340, 2, -1)
+        popupBg:SetPoint("TOPLEFT", MacroPopupFrame, "TOPLEFT", 12, 5)
         popupBg:SetPoint("BOTTOMRIGHT", MacroPopupFrame, "BOTTOMRIGHT", -10, 30)
-        popupBg:SetFrameLevel(MacroPopupFrame:GetFrameLevel() - 1)
         popupBg.Bg:SetDrawLayer("BACKGROUND", -5)
+        local title = popupBg:CreateFontString(nil, "OVERLAY")
+        DFUI.StylePanelTitle(popupBg, title)
+        title:SetText(GetLocale() == "zhCN" and "编辑宏" or "Edit Macro")
 
         -- 红色关闭按钮
         local closeBtn = DFUI.CreateRedButton(popupBg, "close", function() MacroPopupFrame:Hide() end)

@@ -1,4 +1,4 @@
-# Dragonflight-Fix 拾取模块 — 实现方案
+# Dragonflight 拾取模块 — 实现方案
 
 ## 概述
 
@@ -23,7 +23,7 @@ modules/loot/
 ```
 
 已修改的文件：
-- `Dragonflight-Fix.toc` — 添加两个文件到加载列表（line 73-74）
+- `Dragonflight.toc` — 添加两个文件到加载列表（line 73-74）
 - `modules/frames/frames.lua` — 将 `DFUI.lootFrame` 和 `DFUI.rollAnchor` 加入 `framesToMakeMovable` 列表（line 46-48）
 
 ---
@@ -776,7 +776,7 @@ end
 
 ## 三、已有文件修改
 
-### 3.1 Dragonflight-Fix.toc
+### 3.1 Dragonflight.toc
 
 在模块加载区域末尾（`modules\track\track.lua` 之后，GUI 模块之前）添加：
 

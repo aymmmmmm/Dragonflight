@@ -20,10 +20,10 @@ DFUI:NewMod("Merchant", 5, function()
     MerchantFrameTab2:Hide()
     MerchantFrameCloseButton:Hide()
 
-    local customBg = DFUI.CreatePaperDollFrame("DFUI_MerchantBg", MerchantFrame, 384, 512, 1)
+    local customBg = DFUI.CreatePaperDollFrame("DFUI_MerchantBg", MerchantFrame, 384, 512, 1, -1)
     customBg:SetPoint("TOPLEFT", MerchantFrame, "TOPLEFT", 12, -12)
     customBg:SetPoint("BOTTOMRIGHT", MerchantFrame, "BOTTOMRIGHT", -32, 55)
-    customBg:SetFrameLevel(MerchantFrame:GetFrameLevel() - 1)
+    DFUI.StylePanelTitle(customBg, MerchantNameText)
 
     DFUI.AttachPortrait(customBg, MerchantFramePortrait)
 

@@ -35,10 +35,11 @@ DFUI:NewDefaults("Mini", {
 })
 
 DFUI:NewMod("Mini", 1, function()
+    local mini = DFUI.Typography.mini
     local configCache = {
-        noPetPercent = nil,
+        noPetPercent = DFUI:GetTempDB("Mini", "noPetPercent"),
         miniPetTextMaxShow = nil,
-        noTotPercent = nil,
+        noTotPercent = DFUI:GetTempDB("Mini", "noTotPercent"),
         miniTotTextMaxShow = nil,
         noPartyPercent = nil,
         miniPartyTextMaxShow = nil,
@@ -47,7 +48,7 @@ DFUI:NewMod("Mini", 1, function()
 
     -- setup
     local Setup = {
-        path = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\unitframes\\",
+        path = "Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\",
         healthPercentText = nil,
         healthValueText = nil,
         manaPercentText = nil,
@@ -125,19 +126,19 @@ DFUI:NewMod("Mini", 1, function()
 
     function Setup:PetFrameTexts()
         self.healthPercentText = self.petHealthBar:CreateFontString(nil, "OVERLAY")
-        self.healthPercentText:SetFont("Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
-        self.healthPercentText:SetPoint("LEFT", 5, 0)
+        self.healthPercentText:SetFont(DFUI.Typography.face, mini.health, "OUTLINE")
+        self.healthPercentText:SetPoint("LEFT", 3, 0)
         self.healthPercentText:SetTextColor(1, 1, 1)
         self.healthValueText = self.petHealthBar:CreateFontString(nil, "OVERLAY")
-        self.healthValueText:SetFont("Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+        self.healthValueText:SetFont(DFUI.Typography.face, mini.health, "OUTLINE")
         self.healthValueText:SetPoint("RIGHT", -5, 0)
         self.healthValueText:SetTextColor(1, 1, 1)
         self.manaPercentText = self.petManaBar:CreateFontString(nil, "OVERLAY")
-        self.manaPercentText:SetFont("Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
-        self.manaPercentText:SetPoint("LEFT", 5, 0)
+        self.manaPercentText:SetFont(DFUI.Typography.face, mini.mana, "OUTLINE")
+        self.manaPercentText:SetPoint("LEFT", 3, 0)
         self.manaPercentText:SetTextColor(1, 1, 1)
         self.manaValueText = self.petManaBar:CreateFontString(nil, "OVERLAY")
-        self.manaValueText:SetFont("Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
+        self.manaValueText:SetFont(DFUI.Typography.face, mini.mana, "OUTLINE")
         self.manaValueText:SetPoint("RIGHT", -5, 0)
         self.manaValueText:SetTextColor(1, 1, 1)
     end
@@ -238,6 +239,7 @@ DFUI:NewMod("Mini", 1, function()
                 if status == "none" or maxHealth <= 0 then
                     Setup.totHealthBar:Hide()
                     Setup.totManaBar:Hide()
+                    Setup:UpdateTargetOfTargetTexts()
                     return
                 end
                 Setup.totHealthBar:Show()
@@ -255,8 +257,6 @@ DFUI:NewMod("Mini", 1, function()
 
                 local r, g, b = GetPowerColor(UnitPowerType('targettarget'))
                 Setup.totManaBar:SetFillColor(r, g, b)
-
-                TargetofTargetFrame.name:SetText(AbbreviateName(UnitName("targettarget")))
             end
             Setup:UpdateTargetOfTargetTexts()
         end)
@@ -283,19 +283,19 @@ DFUI:NewMod("Mini", 1, function()
         textFrame:SetAllPoints(TargetofTargetFrame)
 
         self.totHealthPercentText = textFrame:CreateFontString(nil, 'OVERLAY')
-        self.totHealthPercentText:SetFont('Fonts\\FRIZQT__.TTF', 9, 'OUTLINE')
-        self.totHealthPercentText:SetPoint('LEFT', self.totHealthBar, 'LEFT', 5, 0)
+        self.totHealthPercentText:SetFont(DFUI.Typography.face, mini.health, "OUTLINE")
+        self.totHealthPercentText:SetPoint('LEFT', self.totHealthBar, 'LEFT', 3, 0)
         self.totHealthPercentText:SetTextColor(1, 1, 1)
         self.totHealthValueText = textFrame:CreateFontString(nil, 'OVERLAY')
-        self.totHealthValueText:SetFont('Fonts\\FRIZQT__.TTF', 9, 'OUTLINE')
+        self.totHealthValueText:SetFont(DFUI.Typography.face, mini.health, "OUTLINE")
         self.totHealthValueText:SetPoint('RIGHT', self.totHealthBar, 'RIGHT', -5, 0)
         self.totHealthValueText:SetTextColor(1, 1, 1)
         self.totManaPercentText = textFrame:CreateFontString(nil, 'OVERLAY')
-        self.totManaPercentText:SetFont('Fonts\\FRIZQT__.TTF', 8, 'OUTLINE')
-        self.totManaPercentText:SetPoint('LEFT', self.totManaBar, 'LEFT', 5, 0)
+        self.totManaPercentText:SetFont(DFUI.Typography.face, mini.mana, "OUTLINE")
+        self.totManaPercentText:SetPoint('LEFT', self.totManaBar, 'LEFT', 3, 0)
         self.totManaPercentText:SetTextColor(1, 1, 1)
         self.totManaValueText = textFrame:CreateFontString(nil, 'OVERLAY')
-        self.totManaValueText:SetFont('Fonts\\FRIZQT__.TTF', 8, 'OUTLINE')
+        self.totManaValueText:SetFont(DFUI.Typography.face, mini.mana, "OUTLINE")
         self.totManaValueText:SetPoint('RIGHT', self.totManaBar, 'RIGHT', -5, 0)
         self.totManaValueText:SetTextColor(1, 1, 1)
     end
@@ -374,7 +374,7 @@ DFUI:NewMod("Mini", 1, function()
                 manaBg:SetAllPoints()
 
                 local partyHealthText = self.partyHealthBars[i]:CreateFontString(nil, "OVERLAY")
-                partyHealthText:SetFont("Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+                partyHealthText:SetFont(DFUI.Typography.face, mini.health, "OUTLINE")
                 partyHealthText:SetPoint("CENTER", 0, 0)
                 partyHealthText:SetTextColor(1, 1, 1)
                 self.partyHealthPercentTexts[i] = partyHealthText
@@ -393,7 +393,7 @@ DFUI:NewMod("Mini", 1, function()
                 offlineText:SetFont('Fonts\\FRIZQT__.TTF', 10, 'OUTLINE')
                 offlineText:SetPoint('CENTER', frame, 'CENTER', 15, 5.25)
                 offlineText:SetTextColor(0.7, 0.7, 0.7)
-                offlineText:SetText('OFFLINE')
+                offlineText:SetText(FRIENDS_LIST_OFFLINE or (GetLocale() == "zhCN" and "离线" or "Offline"))
                 offlineText:Hide()
                 self.partyOfflineTexts = self.partyOfflineTexts or {}
                 self.partyOfflineTexts[i] = offlineText
@@ -401,129 +401,52 @@ DFUI:NewMod("Mini", 1, function()
         end
     end
 
-    function Setup:UpdateTexts()
-        self.UpdatePetTexts = function()
-            if not UnitExists("pet") then return end
-
-            local health = UnitHealth("pet")
-            local maxHealth = UnitHealthMax("pet")
-            local healthPercent = maxHealth > 0 and math.floor((health / maxHealth) * 100) or 0
-
-            local mana = UnitMana("pet")
-            local maxMana = UnitManaMax("pet")
-            local manaPercent = maxMana > 0 and math.floor((mana / maxMana) * 100) or 0
-
-            local now = GetTime()
-            if configCache.noPetPercent == nil or (now - configCache.lastUpdate > 1) then
-                configCache.noPetPercent = DFUI:GetTempDB("Mini", "noPetPercent")
-                configCache.lastUpdate = now
-            end
-
-            local noPetPercentEnabled = configCache.noPetPercent
-            local isMaxHealthManaEnabled = configCache.miniPetTextMaxShow
-
-            if noPetPercentEnabled then
-                Setup.healthPercentText:SetText("")
-                Setup.healthValueText:SetText(health .. (isMaxHealthManaEnabled and "/" .. maxHealth or ""))
-                Setup.healthValueText:ClearAllPoints()
-                Setup.healthValueText:SetPoint("CENTER", Setup.petHealthBar, "CENTER", 0, 0)
-
-                Setup.manaPercentText:SetText("")
-                if maxMana > 0 then
-                    Setup.manaValueText:SetText(mana .. (isMaxHealthManaEnabled and "/" .. maxMana or ""))
-                    Setup.manaValueText:ClearAllPoints()
-                    Setup.manaValueText:SetPoint("CENTER", Setup.petManaBar, "CENTER", 0, 0)
-                else
-                    Setup.manaValueText:SetText("")
-                end
-            else
-                Setup.healthPercentText:SetText(healthPercent .. "%")
-                Setup.healthValueText:SetText(health .. (isMaxHealthManaEnabled and "/" .. maxHealth or ""))
-                Setup.healthValueText:ClearAllPoints()
-                Setup.healthValueText:SetPoint("RIGHT", Setup.petHealthBar, "RIGHT", -5, 0)
-
-                if maxMana > 0 then
-                    Setup.manaPercentText:SetText(manaPercent .. "%")
-                    Setup.manaValueText:SetText(mana .. (isMaxHealthManaEnabled and "/" .. maxMana or ""))
-                    Setup.manaValueText:ClearAllPoints()
-                    Setup.manaValueText:SetPoint("RIGHT", Setup.petManaBar, "RIGHT", -5, 0)
-                else
-                    Setup.manaPercentText:SetText("")
-                    Setup.manaValueText:SetText("")
-                end
-            end
+    local fontPath = GetFontPath(DFUI:GetTempDB("Mini", "frameFont"))
+    local function miniBar(bar, value, percent, current, maximum, hide, showMax, percentOnly, size, width, height)
+        local pct = maximum > 0 and math.floor(current / maximum * 100) .. "%" or ""
+        local text = maximum > 0 and (current .. (showMax and "/" .. maximum or "")) or ""
+        if percentOnly then text, hide = pct, true end
+        local left = DFUI.Typography.Bar(value, percent, text, hide and "" or pct,
+            width - 6, height, size, fontPath)
+        local centered = left == 0
+        if value.dfCentered ~= centered then
+            value.dfCentered = centered
+            value:ClearAllPoints()
+            if centered then value:SetPoint("CENTER", bar, "CENTER", 0, 0)
+            else value:SetPoint("RIGHT", bar, "RIGHT", -3, 0) end
         end
     end
 
+    function Setup.UpdatePetTexts()
+        if not UnitExists("pet") then return end
+        local hide, showMax = configCache.noPetPercent, configCache.miniPetTextMaxShow
+        miniBar(Setup.petHealthBar, Setup.healthValueText, Setup.healthPercentText,
+            UnitHealth("pet"), UnitHealthMax("pet"), hide, showMax, false, mini.health, 69, 19)
+        miniBar(Setup.petManaBar, Setup.manaValueText, Setup.manaPercentText,
+            UnitMana("pet"), UnitManaMax("pet"), hide, showMax, false, mini.mana, 69, 7)
+    end
+
     function Setup:UpdateTargetOfTargetTexts()
-        if not UnitExists("targettarget") then
-            self.totHealthPercentText:SetText("")
-            self.totHealthValueText:SetText("")
-            self.totManaPercentText:SetText("")
-            self.totManaValueText:SetText("")
-            return
+        local hp, maxHP, status, mana, maxMana = 0, 0, "none", 0, 0
+        if UnitExists("targettarget") and not UnitIsDead("targettarget") and not UnitIsGhost("targettarget") then
+            hp, maxHP, status = GetUnitRealHealth("targettarget")
+            if status == "none" then hp, maxHP = 0, 0
+            else mana, maxMana = UnitMana("targettarget"), UnitManaMax("targettarget") end
         end
-        local health, maxHealth, status = GetUnitRealHealth("targettarget")
-        local healthPercent = maxHealth > 0 and math.floor((health / maxHealth) * 100) or 0
-        local mana = UnitMana("targettarget")
-        local maxMana = UnitManaMax("targettarget")
-        local manaPercent = maxMana > 0 and math.floor((mana / maxMana) * 100) or 0
-        local now = GetTime()
-        local isMaxHealthManaEnabled = configCache.miniTotTextMaxShow
-        if configCache.noTotPercent == nil or (now - configCache.lastUpdate > 0.5) then
-            configCache.noTotPercent = DFUI:GetTempDB("Mini", "noTotPercent")
-            configCache.lastUpdate = now
-        end
-        local noTotPercentEnabled = configCache.noTotPercent
-        local isDead = UnitIsDead("targettarget") or UnitIsGhost("targettarget")
-        if isDead or status == "none" then
-            self.totHealthPercentText:SetText("")
-            self.totHealthValueText:SetText("")
-            self.totManaPercentText:SetText("")
-            self.totManaValueText:SetText("")
-            return
-        end
+        local hide, showMax = configCache.noTotPercent, configCache.miniTotTextMaxShow
+        miniBar(self.totHealthBar, self.totHealthValueText, self.totHealthPercentText,
+            hp, maxHP, hide, showMax, status == "percent", mini.health, 60, 13)
+        miniBar(self.totManaBar, self.totManaValueText, self.totManaPercentText,
+            mana, maxMana, hide, showMax, false, mini.mana, 60, 7)
+    end
 
-        -- 按 status 决定健康文本(同 target.lua 逻辑)
-        local healthTextStr, percentTextStr
-        if status == "percent" then
-            healthTextStr = healthPercent .. "%"
-            percentTextStr = healthPercent .. "%"
-        else
-            healthTextStr = health .. (isMaxHealthManaEnabled and "/" .. maxHealth or "")
-            percentTextStr = healthPercent .. "%"
+    local function partyText(fs, hp, maximum, hide)
+        local text = ""
+        if maximum > 0 then
+            text = hide and (hp .. (configCache.miniPartyTextMaxShow and "/" .. maximum or ""))
+                or math.floor(hp / maximum * 100) .. "%"
         end
-
-        if noTotPercentEnabled then
-            self.totHealthPercentText:SetText("")
-            self.totHealthValueText:SetText(healthTextStr)
-            self.totHealthValueText:ClearAllPoints()
-            self.totHealthValueText:SetPoint("CENTER", self.totHealthBar, "CENTER", 0, 0)
-
-            self.totManaPercentText:SetText("")
-            if maxMana > 0 then
-                self.totManaValueText:SetText(mana .. (isMaxHealthManaEnabled and "/" .. maxMana or ""))
-                self.totManaValueText:ClearAllPoints()
-                self.totManaValueText:SetPoint("CENTER", self.totManaBar, "CENTER", 0, 0)
-            else
-                self.totManaValueText:SetText("")
-            end
-        else
-            self.totHealthPercentText:SetText(percentTextStr)
-            self.totHealthValueText:SetText(healthTextStr)
-            self.totHealthValueText:ClearAllPoints()
-            self.totHealthValueText:SetPoint("RIGHT", self.totHealthBar, "RIGHT", -5, 0)
-
-            if maxMana > 0 then
-                self.totManaPercentText:SetText(manaPercent .. "%")
-                self.totManaValueText:SetText(mana .. (isMaxHealthManaEnabled and "/" .. maxMana or ""))
-                self.totManaValueText:ClearAllPoints()
-                self.totManaValueText:SetPoint("RIGHT", self.totManaBar, "RIGHT", -5, 0)
-            else
-                self.totManaPercentText:SetText("")
-                self.totManaValueText:SetText("")
-            end
-        end
+        DFUI.Typography.Bar(fs, nil, text, "", 63, 18, mini.health, fontPath)
     end
 
     function Setup:StateManagement()
@@ -596,7 +519,11 @@ DFUI:NewMod("Mini", 1, function()
     function Setup:HookEvents()
         hooksecurefunc("TargetofTarget_Update", function()
             Setup.framesState:updateToTColor()
-        end)
+            if UnitExists("targettarget") then
+                local fs = TargetofTargetFrame.name
+                fs:SetText(AbbreviateName(UnitName("targettarget"), fs))
+            end
+        end, true)
     end
 
     function Setup:Run()
@@ -606,7 +533,6 @@ DFUI:NewMod("Mini", 1, function()
         self:TargetOfTargetSetup()
         self:TargetOfTargetTexts()
         self:PartyFramesSetup()
-        self:UpdateTexts()
         self:StateManagement()
         self:HookEvents()
         self.UpdatePetTexts()
@@ -685,7 +611,7 @@ DFUI:NewMod("Mini", 1, function()
     callbacks.miniTotTextMaxShow = function(value)
         configCache.miniTotTextMaxShow = value
         configCache.lastUpdate = GetTime()
-        Setup:UpdateTexts()
+        Setup:UpdateTargetOfTargetTexts()
     end
 
     callbacks.miniPartyTextMaxShow = function(value)
@@ -696,12 +622,7 @@ DFUI:NewMod("Mini", 1, function()
                 local health = UnitHealth('party' .. i)
                 local maxHealth = UnitHealthMax('party' .. i)
                 local noPartyPercentEnabled = DFUI:GetTempDB('Mini', 'noPartyPercent')
-                if noPartyPercentEnabled then
-                    Setup.partyHealthPercentTexts[i]:SetText(health .. (value and '/' .. maxHealth or ''))
-                else
-                    local healthPercent = maxHealth > 0 and math.floor((health / maxHealth) * 100) or 0
-                    Setup.partyHealthPercentTexts[i]:SetText(healthPercent .. '%')
-                end
+                partyText(Setup.partyHealthPercentTexts[i], health, maxHealth, noPartyPercentEnabled)
             end
         end
     end
@@ -719,6 +640,7 @@ DFUI:NewMod("Mini", 1, function()
     end
 
     callbacks.noPartyPercent = function(value)
+        configCache.noPartyPercent = value
         for i = 1, 4 do
             if UnitExists("party" .. i) and Setup.partyHealthBars[i] then
                 local health = UnitHealth("party" .. i)
@@ -726,12 +648,7 @@ DFUI:NewMod("Mini", 1, function()
                 Setup.partyHealthBars[i].max = maxHealth
                 Setup.partyHealthBars[i]:SetValue(health)
 
-                if value then
-                    Setup.partyHealthPercentTexts[i]:SetText(health .. (configCache.miniPartyTextMaxShow and "/" .. maxHealth or ""))
-                else
-                    local healthPercent = maxHealth > 0 and math.floor((health / maxHealth) * 100) or 0
-                    Setup.partyHealthPercentTexts[i]:SetText(healthPercent .. "%")
-                end
+                partyText(Setup.partyHealthPercentTexts[i], health, maxHealth, value)
             end
         end
     end
@@ -747,24 +664,16 @@ DFUI:NewMod("Mini", 1, function()
     end
 
     callbacks.frameFont = function(value)
-        local fontPath = GetFontPath(value)
-        Setup.healthPercentText:SetFont(fontPath, 9, "OUTLINE")
-        Setup.healthValueText:SetFont(fontPath, 9, "OUTLINE")
-        Setup.manaPercentText:SetFont(fontPath, 8, "OUTLINE")
-        Setup.manaValueText:SetFont(fontPath, 8, "OUTLINE")
-        Setup.totHealthPercentText:SetFont(fontPath, 9, "OUTLINE")
-        Setup.totHealthValueText:SetFont(fontPath, 9, "OUTLINE")
-        Setup.totManaPercentText:SetFont(fontPath, 8, "OUTLINE")
-        Setup.totManaValueText:SetFont(fontPath, 8, "OUTLINE")
-        for i = 1, 4 do
-            Setup.partyHealthPercentTexts[i]:SetFont(fontPath, 9, "OUTLINE")
-        end
-        PetName:SetFont(fontPath, 10, "")
-        TargetofTargetName:SetFont(fontPath, 9, "")
+        fontPath = GetFontPath(value)
+        Setup.UpdatePetTexts()
+        Setup:UpdateTargetOfTargetTexts()
+        callbacks.miniPartyTextMaxShow(configCache.miniPartyTextMaxShow)
+        PetName:SetFont(fontPath, mini.name, "")
+        TargetofTargetName:SetFont(fontPath, mini.name, "")
         for i = 1, 4 do
             local partyName = getglobal("PartyMemberFrame" .. i .. "Name")
             if partyName then
-                partyName:SetFont(fontPath, 10, "")
+                partyName:SetFont(fontPath, mini.name, "")
             end
         end
     end
@@ -832,6 +741,7 @@ DFUI:NewMod("Mini", 1, function()
     -- UnitExists("partyN") 可能已 true 而 UnitHealth/UnitHealthMax 仍返回 0,
     -- 只在 PLAYER_ENTERING_WORLD 跑一次且无重试, 会让"满血站桩的队友"血条永久消失。
     local function RefreshParty()
+        if DFUI.raidHidesParty then return end
         local now = GetTime()
         if configCache.noPartyPercent == nil or (now - configCache.lastUpdate > 1) then
             configCache.noPartyPercent = DFUI:GetTempDB("Mini", "noPartyPercent")
@@ -849,7 +759,7 @@ DFUI:NewMod("Mini", 1, function()
                 if not UnitIsConnected("party" .. i) then
                     hpBar:Hide()
                     if mpBar then mpBar:Hide() end
-                    if pctText then pctText:SetText("") end
+                    if pctText then partyText(pctText, 0, 0, value) end
                     if offBg then offBg:Show() end
                     if offText then offText:Show() end
                 else
@@ -879,25 +789,19 @@ DFUI:NewMod("Mini", 1, function()
                             end
                         end
 
-                        if pctText then
-                            if value then
-                                pctText:SetText(health .. (configCache.miniPartyTextMaxShow and "/" .. maxHealth or ""))
-                            else
-                                pctText:SetText(math.floor((health / maxHealth) * 100) .. "%")
-                            end
-                        end
+                        if pctText then partyText(pctText, health, maxHealth, value) end
                     else
                         -- 数据还没到位: 藏条但不清空, 等重试帧或 UNIT_MAXHEALTH 补
                         hpBar:Hide()
                         if mpBar then mpBar:Hide() end
-                        if pctText then pctText:SetText("") end
+                        if pctText then partyText(pctText, 0, 0, value) end
                     end
                 end
             else
                 -- 该槽位没人了: 条也要藏, 否则旧名单的填充会残留
                 if hpBar then hpBar:Hide() end
                 if mpBar then mpBar:Hide() end
-                if pctText then pctText:SetText("") end
+                if pctText then partyText(pctText, 0, 0, value) end
                 if offBg then offBg:Hide() end
                 if offText then offText:Hide() end
             end
@@ -906,6 +810,7 @@ DFUI:NewMod("Mini", 1, function()
 
     -- 名单变更后延后一帧刷职业色 (原实现把 timer 声明在 OnEvent 闭包内,
     -- 每次 PARTY_MEMBERS_CHANGED 必然新建一个 frame → 泄漏)
+    DFUI.RefreshMiniParty=RefreshParty
     local partyColorTimer = CreateFrame("Frame")
     local function DeferredPartyColors()
         this:SetScript("OnUpdate", nil)

@@ -2,6 +2,12 @@
 
 Dragonflight 是一款适用于 Turtle WoW 1.18.1+ 的巨龙时代风格界面插件。
 
+## 原生增强升级
+
+DFUI 已接入 ShaguTweaks 和 ShaguTweaks-extras 的 61 项功能映射，可单独安装。原生实现已做 Lua 5.0.3 离线验证，客户端实测待完成。旧档请用 `/dfui` → 档案 → 迁移与恢复。多角色共享时建议另存一份。输入 `/dfnative` 查看当前执行方。
+
+[升级与恢复指南](docs/native-tweaks.md) · [逐项验收](docs/native-acceptance.md) · [内置数据及来源](docs/native-data.md)
+
 ## 功能一览
 
 | 功能 | 说明 |
@@ -11,7 +17,12 @@ Dragonflight 是一款适用于 Turtle WoW 1.18.1+ 的巨龙时代风格界面�
 | 配置文件 | 明/暗两套主题，账号级存储，角色级布局 |
 | 完整中文支持 | 所有界面文字中文化，中文字体不乱码 |
 | 单位框体 | 玩家/目标/宠物/小队框体，职业着色、战斗发光 |
-| 施法条 | 平滑动画、火花特效、闪光反馈 |
+| 施法条与姓名板 | 玩家技能图标、目标和原生姓名板读条，普通端估算与 SuperWoW 事件分流 |
+| 团队框架 | 40 人网格，支持小队、紧凑布局、驱散、增益、仇恨、战斗反馈、治疗和复活预读 |
+| [战斗统计](docs/combat-meter.md) | `/dfmeter` 显示窗口，`/dfmeter edit` 预览布局。最多三窗，支持伤害、治疗、承伤、行动、明细及 Octo 目标仇恨 |
+| 世界地图 | 窗口移动、坐标、成员色与未探索区域 |
+| 物品增强 | 商人收购价、手动卖灰、品质边框、搜索及可选右键交易 |
+| 聊天与动作条 | 时间格式、链接、可选角色历史、宏图标、材料计数与可选宏命令 |
 | 冷却倒计时 | 技能/物品图标上直接显示剩余时间，颜色随时间变化 |
 | Buff/Debuff 计时 | 玩家/目标/宠物/小队的增益减益倒计时，永久光环自动过滤，增益栏可自定义布局 |
 | 天赋规划 | 规划模式下模拟加点，查看每级天赋描述，最多保存 20 套方案 |
@@ -27,7 +38,7 @@ Dragonflight 是一款适用于 Turtle WoW 1.18.1+ 的巨龙时代风格界面�
 
 1. [下载最新版](https://github.com/aymmmmmm/Dragonflight-Fix/releases/latest) 并解压（在 Assets 里点 Source code (zip)）
 2. 将文件夹放入 WoW 目录的 `Interface\AddOns\`
-3. **文件夹必须命名为 `Dragonflight-Fix`**（解压后的文件夹名形如 `Dragonflight-Fix-2.1`，需重命名）
+3. **文件夹必须命名为 `Dragonflight`**，并确认目录中有 `Dragonflight.toc`
 4. 启动游戏，输入 `/dfui` 打开设置面板
 
 ### 推荐搭配
@@ -72,15 +83,19 @@ Dragonflight 是一款适用于 Turtle WoW 1.18.1+ 的巨龙时代风格界面�
 - 按住 Shift 悬停装备，自动显示已穿戴同部位装备的对比 Tooltip
 - 支持多语言客户端
 
+## 原生姓名板
+
+通过 `/dfui` →「施法与姓名板」→「姓名板 · 完整设置、预览与迁移」选择 `full`。默认使用基础模式。详见[原生姓名板与导入说明](docs/native-plates.md)。
+
 ## 兼容性
 
 | 插件 | 状态 |
 |------|------|
-| ShaguTweaks | 自动禁用冲突模块，互补模块保留 |
-| ShaguTweaks-extras | 自动禁用冲突模块 |
-| ShaguPlates | 安全共存 |
+| ShaguTweaks | 可选旧档来源。迁移后对识别到的冲突模块按组交接 |
+| ShaguTweaks-extras | 可选旧档来源。原生团队框架不需要 Extras |
+| ShaguPlates | 原生姓名板让路，保留第三方箭头适配 |
 | Immersion | 安全共存 |
-| Bagshui | 安全共存 |
+| Bagshui | 略过原生背包格交互，保留独立商人和提示功能 |
 
 ## 已知限制
 

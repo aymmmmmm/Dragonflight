@@ -1,7 +1,7 @@
 -- paperdoll.lua — PaperDollFrame 工厂函数 + RedButton
 -- 移植自 D3 ui-tools.lua，适配 DFUI
 
-local TEX = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\"
+local TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
 
 -- RedButton 纹理坐标
 local BUTTON_TEXCOORDS = {
@@ -22,13 +22,18 @@ local BUTTON_TEXCOORDS = {
 
 local redButtonTex = TEX .. "interface\\redbutton2x.BLP"
 
-function DFUI.CreateRedButton(parent, buttonType, onClick)
+function DFUI.CreateRedButton(parent, buttonType, onClick, closeAnchor)
     local coords = BUTTON_TEXCOORDS[buttonType]
     if not coords then return nil end
 
     local button = CreateFrame("Button", nil, parent)
-    button:SetWidth(21)
-    button:SetHeight(21)
+    local size = closeAnchor and 20 or 21
+    button:SetWidth(size)
+    button:SetHeight(size)
+    if closeAnchor then
+        button:SetPoint("TOPRIGHT", closeAnchor, "TOPRIGHT", 0, -1)
+        button:SetHitRectInsets(-2, -2, -2, -2)
+    end
     button.currentType = buttonType
 
     local normal = button:CreateTexture(nil, "BORDER")
@@ -67,7 +72,7 @@ function DFUI.CreateRedButton(parent, buttonType, onClick)
 
     button:SetScript("OnEnter", function()
         GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Close")
+        GameTooltip:SetText(CLOSE or "关闭")
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function()
@@ -77,10 +82,66 @@ function DFUI.CreateRedButton(parent, buttonType, onClick)
     return button
 end
 
+-- 统一金属标题栏。保留原生标题的父级，收件箱和发件箱可随页签分别显隐。
+DFUI.PANEL_TITLE_HEIGHT = 21
+DFUI.PANEL_TITLE_SIZE = DFUI.Typography.title
+local titleGold = DFUI.Typography.gold
+DFUI.PANEL_TITLE_COLOR = {r = titleGold[1], g = titleGold[2], b = titleGold[3]}
+
+function DFUI.StylePanelTitle(frame, title, fixedScale, layout)
+    if not title then return end
+    -- 仅补偿面板内置的固定缩放，用户主动调整的窗口比例仍作用于标题。
+    local color = DFUI.PANEL_TITLE_COLOR
+    local size = (layout and layout.size) or DFUI.PANEL_TITLE_SIZE / (fixedScale or 1)
+    title:SetFont((layout and layout.font) or "Fonts\\FRIZQT__.TTF", size)
+    title:SetTextColor(color.r, color.g, color.b)
+    DFUI.Typography.Shadow(title)
+    title:SetDrawLayer("OVERLAY", 1)
+    title:SetHeight(math.max(18, size + 2))
+    title:SetJustifyH("CENTER")
+    title:SetJustifyV("MIDDLE")
+    title:ClearAllPoints()
+    local centerY = (layout and layout.centerY) or DFUI.PANEL_TITLE_HEIGHT / 2
+    if layout and layout.leftInset then
+        -- 左右锚跟随角色侧栏伸缩。保留原生标题对象，限制在单行高度内。
+        title:SetPoint("LEFT", frame, "TOPLEFT", layout.leftInset, -centerY)
+        title:SetPoint("RIGHT", frame, "TOPRIGHT", -24, -centerY)
+        if title.SetNonSpaceWrap then title:SetNonSpaceWrap(false) end
+    else
+        title:SetPoint("CENTER", frame, "TOP", 0, -centerY)
+    end
+end
+
+-- 独立窗口先定根层，再创建子控件。1.12 的 Raise/SetFrameLevel 不能保证
+-- 已创建的按钮、滚动条和背景一起移动。原生 UIPanel 仍由客户端安排。
+-- 同一 strata 内为整个窗口留空间（天赋底框 -1，节点 +7，法术书高亮 +10）。
+-- 天赋与专业分属不同 strata，后窗节点不能落在石纹与左右栏之间。
+local windowLayers = {
+    DFUI_SpellBookFrame  = {"MEDIUM", 25},
+    BLF_TalentFrame      = {"MEDIUM", 45},
+    DFUIInventoryVault   = {"HIGH", 10},
+    DFUIInventory        = {"HIGH", 20},
+    DFUI_ProfessionFrame = {"HIGH", 35},
+    DFUIInventoryArchive = {"HIGH", 50},
+    RecipeTracker        = {"HIGH", 65},
+    DFUILootFrame        = {"DIALOG", 10},
+    LootRoll             = {"DIALOG", 20},
+    SpellFilter          = {"DIALOG", 30},
+    InventoryMenu        = {"DIALOG", 40},
+}
+
+function DFUI.SetWindowLayer(frame, role)
+    local layer = windowLayers[role or frame:GetName()]
+    frame:SetFrameStrata(layer[1])
+    frame:SetFrameLevel(layer[2])
+end
+
 -- PaperDollFrame 工厂
 -- frameStyle: 1 = 带头像金属框, 2 = 无头像金属框, 3 = 备用金属纹理
-function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle)
+-- 原生窗口的底框通常低一层。父级为 0 时保留同层 BACKGROUND，避免负层级。
+function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, levelOffset)
     local frame = CreateFrame("Frame", name, parent)
+    if levelOffset then frame:SetFrameLevel(math.max(0, parent:GetFrameLevel() + levelOffset)) end
     frame:SetWidth(width)
     frame:SetHeight(height)
 
@@ -92,12 +153,12 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle)
     local rockPath = TEX .. "interface\\UI-Background-Rock.blp"
     local tabsPath = TEX .. "interface\\uiframetabs.blp"
 
-    -- 背景
+    -- 石纹延伸到金属实边下方，避免缩放取样时半透明内沿透出后窗。
     local bgTexture = frame:CreateTexture(nil, "BACKGROUND")
     bgTexture:SetDrawLayer("BACKGROUND", -2)
     bgTexture:SetTexture(rockPath)
-    bgTexture:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -21)
-    bgTexture:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
+    bgTexture:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -2)
+    bgTexture:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 2)
     frame.Bg = bgTexture
 
     -- 左上角 75x75
@@ -295,9 +356,9 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle)
 
         -- 改文字并重算宽度（tab 池复用场景：只 Text:SetText 会留着上一个标签的宽度）。
         -- 六个边缘纹理宽度必须同步，否则 left/right 拼不拢露缝。
-        function tab:SetLabel(newText)
+        function tab:SetLabel(newText, fixedWidth)
             label:SetText(newText)
-            local w = label:GetStringWidth() + 50
+            local w = fixedWidth or label:GetStringWidth() + 50
             tab:SetWidth(w)
             local ew = w / 2
             left:SetWidth(ew)
@@ -308,7 +369,19 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle)
             hlRight:SetWidth(ew)
         end
 
+        local isSelected, disabled = false, false
+        local function updateState()
+            if disabled then label:SetTextColor(.5, .5, .5)
+            elseif isSelected then label:SetTextColor(1, 1, 1)
+            else label:SetTextColor(1, .82, 0) end
+            if not frame.usePanelTabStates then return end
+            local alpha = (disabled or isSelected) and 0 or .4
+            hlLeft:SetAlpha(alpha)
+            hlMiddle:SetAlpha(alpha)
+            hlRight:SetAlpha(alpha)
+        end
         function tab:SetSelected(selected)
+            isSelected = selected
             if selected then
                 left:Hide()
                 right:Hide()
@@ -319,7 +392,6 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle)
                 hlLeft:SetHeight(selHeight)
                 hlRight:SetHeight(selHeight)
                 hlMiddle:SetHeight(selHeight)
-                label:SetTextColor(1, 1, 1)
             else
                 left:Show()
                 right:Show()
@@ -330,18 +402,19 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle)
                 hlLeft:SetHeight(36)
                 hlRight:SetHeight(36)
                 hlMiddle:SetHeight(36)
-                label:SetTextColor(1, 0.82, 0)
             end
+            updateState()
         end
 
         function tab:Enable()
+            disabled = false
             left:SetVertexColor(1, 1, 1)
             right:SetVertexColor(1, 1, 1)
             middle:SetVertexColor(1, 1, 1)
             leftSel:SetVertexColor(1, 1, 1)
             rightSel:SetVertexColor(1, 1, 1)
             middleSel:SetVertexColor(1, 1, 1)
-            label:SetTextColor(1, 0.82, 0)
+            if frame.usePanelTabStates then updateState() else label:SetTextColor(1, .82, 0) end
             tab:EnableMouse(1)
         end
 
@@ -352,7 +425,12 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle)
             leftSel:SetVertexColor(0.5, 0.5, 0.5)
             rightSel:SetVertexColor(0.5, 0.5, 0.5)
             middleSel:SetVertexColor(0.5, 0.5, 0.5)
-            label:SetTextColor(0.5, 0.5, 0.5)
+            if frame.usePanelTabStates then
+                disabled = true
+                updateState()
+            else
+                label:SetTextColor(.5, .5, .5)
+            end
             tab:EnableMouse(0)
         end
 
@@ -543,6 +621,12 @@ function DFUI.ApplySubTabSkin(tab, tabWidth)
     function tab:SetSelected(selected)
         if self._dfSelState == selected then return end
         self._dfSelState = selected
+        if self.usePanelTabStates then
+            local alpha = selected and 0 or .4
+            hlLeft:SetAlpha(alpha)
+            hlMiddle:SetAlpha(alpha)
+            hlRight:SetAlpha(alpha)
+        end
         if selected then
             left:Hide(); right:Hide(); middle:Hide()
             leftSel:Show(); rightSel:Show(); middleSel:Show()
@@ -580,6 +664,7 @@ function DFUI.CreateSubTab(parent, text, tabWidth)
     label:SetPoint("CENTER", tab, "CENTER", 0, -2)
     label:SetText(text)
     tab._label = label
+    tab.usePanelTabStates = parent.usePanelTabStates
 
     return DFUI.ApplySubTabSkin(tab, tabWidth)
 end

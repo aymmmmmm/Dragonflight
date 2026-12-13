@@ -1,9 +1,9 @@
-# Dragonflight-Fix v2.0.0 全面回顾与反思
+# Dragonflight v2.0.0 全面回顾与反思
 
 > 日期：2026-04-07
-> 对比对象：Fix v2.0.0 vs _dev/ 下 DragonflightUI / Reforged / -Dragonflight3 / DragonUI 四份参考包
+> 对比对象：DFUI v2.0.0 vs _dev/ 下 DragonflightUI / Reforged / -Dragonflight3 / DragonUI 四份参考包
 
-> **现状更新（v2.1，对照当前 .toc / 源码）**：本文是 v2.0.0 时点的规划反思，下文"第三/四章"列出的多数缺口已在 v2.1 落地，**Tier 1 + Tier 2 基本完成**。当前 `Dragonflight-Fix.toc` 已加载下列原"缺失"模块：
+> **现状更新（v2.1，对照当前 .toc / 源码）**：本文是 v2.0.0 时点的规划反思，下文"第三/四章"列出的多数缺口已在 v2.1 落地，**Tier 1 + Tier 2 基本完成**。当前 `Dragonflight.toc` 已加载下列原"缺失"模块：
 > - `modules\panels\scrollbar.lua`（302 行，全局滚动条/箭头换肤）——原"最大痛点"已解决
 > - `modules\panels\spellbook.lua`（1192 行）、`macro.lua`（208 行）、`keybinding.lua`（86 行）、`inspect.lua`（128 行）、`openmail.lua`（38 行）
 > - `modules\ui\talents.lua` 已含 `DFUI.CreatePaperDollFrame` 天赋面板皮肤（talents.lua:266-271；背景偏移为 wontfix，详见记忆 project-talents-bg-wontfix）
@@ -12,30 +12,30 @@
 
 ## Context
 
-Dragonflight-Fix 经过多轮迭代，功能从 v1.3.3 的 38 文件/16K 行增长到 v2.0.0 的 51 文件/25K 行（+51%）。期间重心放在修bug和加新功能（天赋规划、血球、导入导出、面板美化等），但整体 UI 风格进度落后。
+Dragonflight 经过多轮迭代，功能从 v1.3.3 的 38 文件/16K 行增长到 v2.0.0 的 51 文件/25K 行（+51%）。期间重心放在修bug和加新功能（天赋规划、血球、导入导出、面板美化等），但整体 UI 风格进度落后。
 
-本文对比 fix 与 `_dev/` 下四份参考包，从 **功能** 和 **UI 风格** 两个维度做系统性回顾。
+本文对比 DFUI 与 `_dev/` 下四份参考包，从 **功能** 和 **UI 风格** 两个维度做系统性回顾。
 
 ---
 
 ## 一、项目规模对比
 
-| 维度 | DragonflightUI | Reforged | -Dragonflight3 | DragonUI | **Fix v2.0** |
+| 维度 | DragonflightUI | Reforged | -Dragonflight3 | DragonUI | **DFUI v2.0** |
 |------|---------------|----------|----------------|----------|-------------|
 | Lua 文件 | 213 | ~35 | 124 | ~80 | 51 |
 | Lua 代码行 | 159K (6 扩展) | 16K | 47K | 89K | 25K |
 | 面板皮肤数 | mixin 系统 | 0 | **21** | 部分 | **13** |
 | 项目大小 | 72MB | 30MB | 70MB | 54MB | 78MB |
 
-> Reforged 是 Fix 的直系祖先，0 面板皮肤。Fix 已完全超越 Reforged。真正的对标是 D3（面板覆盖）和 DragonUI（系统级功能）。
+> Reforged 是 DFUI 的直系祖先，0 面板皮肤。DFUI 已完全超越 Reforged。真正的对标是 D3（面板覆盖）和 DragonUI（系统级功能）。
 
 ---
 
 ## 二、功能对比矩阵
 
-### 2.1 Fix 领先的独有功能（竞争优势）
+### 2.1 DFUI 领先的独有功能（竞争优势）
 
-| 功能 | Fix 行数 | 其他四包 | 评价 |
+| 功能 | DFUI 行数 | 其他四包 | 评价 |
 |------|---------|---------|------|
 | 天赋规划系统（20方案模拟） | 1,077 | 全部无 | **独一无二** |
 | 暗黑血球系统（Diablo风格） | 388 | 全部无 | **独一无二** |
@@ -47,9 +47,9 @@ Dragonflight-Fix 经过多轮迭代，功能从 v1.3.3 的 38 文件/16K 行增�
 | 拾取系统深度（Roll追踪） | 1,122 | D3: 91 | **最完整** |
 | 完整中文本地化 | 内联 | 无 | **唯一中文版** |
 
-### 2.2 Fix 缺失的功能（对比 D3 + DragonUI）
+### 2.2 DFUI 缺失的功能（对比 D3 + DragonUI）
 
-| 功能 | D3 行数 | DragonUI | Fix | 重要性 |
+| 功能 | D3 行数 | DragonUI | DFUI | 重要性 |
 |------|---------|----------|-----|--------|
 | 姓名板系统 | 1,385 | 无 | ❌ | 高（PvP/Dungeon核心） |
 | 全局暗色主题 | darkui 220 | **1,132（3预设）** | ❌ | 高（UI 风格统一性） |
@@ -65,7 +65,7 @@ Dragonflight-Fix 经过多轮迭代，功能从 v1.3.3 的 38 文件/16K 行增�
 
 ### 2.3 功能小结
 
-**结论：Fix 在功能上并不落后。** 4 项独有功能 + 多项"最精细/最完整"评价。缺失项主要集中在团队副本级功能（HealComm/姓名板）和系统级视觉功能（暗色主题/编辑模式）。
+**结论：DFUI 在功能上并不落后。** 4 项独有功能 + 多项"最精细/最完整"评价。缺失项主要集中在团队副本级功能（HealComm/姓名板）和系统级视觉功能（暗色主题/编辑模式）。
 
 ---
 
@@ -73,10 +73,10 @@ Dragonflight-Fix 经过多轮迭代，功能从 v1.3.3 的 38 文件/16K 行增�
 
 ### 3.1 面板皮肤覆盖对比
 
-| 面板 | D3 | DragonUI | Fix | 状态 |
+| 面板 | D3 | DragonUI | DFUI | 状态 |
 |------|-----|----------|-----|------|
 | 银行 | 87行 | — | 86行 | ✅ 持平 |
-| 角色面板 | 222行 | — | **551行** | ✅ **Fix更好** |
+| 角色面板 | 222行 | — | **551行** | ✅ **DFUI更好** |
 | 商人 | 76行 | — | 55行 | ✅ 持平 |
 | 任务对话 | 66行 | — | 71行 | ✅ 持平 |
 | NPC对话 | 70行 | — | 76行 | ✅ 持平 |
@@ -87,7 +87,7 @@ Dragonflight-Fix 经过多轮迭代，功能从 v1.3.3 的 38 文件/16K 行增�
 | 训练师 | 107行 | — | 110行 | ✅ 持平 |
 | 试穿 | 44行 | — | 45行 | ✅ 持平 |
 | 帮助 | 46行 | — | 46行 | ✅ 持平 |
-| Paperdoll工厂 | — | — | **375行** | ✅ **Fix独有** |
+| Paperdoll工厂 | — | — | **375行** | ✅ **DFUI独有** |
 | **法术书** | **534行** | — | spellbook.lua 1192行 | ✅ **已落地（v2.1）** |
 | **天赋面板皮肤** | **535行** | — | talents.lua 含皮肤 | ✅ **已落地（v2.1，背景偏移 wontfix）** |
 | **宏编辑器** | **98行** | — | macro.lua 208行 | ✅ **已落地（v2.1）** |
@@ -98,12 +98,12 @@ Dragonflight-Fix 经过多轮迭代，功能从 v1.3.3 的 38 文件/16K 行增�
 | **读信面板** | **51行** | — | openmail.lua 38行 | ✅ **已落地（v2.1）** |
 | **Turtle专属面板** | **240行** | — | ❌ | 🟡 仍缺失 |
 
-**面板得分（v2.0.0 时点）：Fix 13/21 = 62%，缺 8 个面板（合计 ~2,035 行）**
+**面板得分（v2.0.0 时点）：DFUI 13/21 = 62%，缺 8 个面板（合计 ~2,035 行）**
 **面板得分（v2.1 现状）：法术书/天赋皮肤/宏/按键绑定/检查/读信 6 项已补齐，仅余 世界地图、Turtle专属面板 2 个面板皮肤未落地（游戏菜单为部分）**
 
 ### 3.2 系统级视觉功能对比
 
-| 功能 | D3 | DragonUI | Fix | 影响 |
+| 功能 | D3 | DragonUI | DFUI | 影响 |
 |------|-----|----------|-----|------|
 | **滚动条/箭头统一** | 有 (ui-tools.lua) | 有 | ✅ scrollbar.lua 302行（v2.1） | 原"最大痛点"已解决（青铜/铸铁调，箭头复用 ChatIcon 纹理） |
 | **全局暗色主题** | darkui.lua 220行 | **darkmode.lua 1,132行+3预设** | ❌ | 全局视觉一致性 |
@@ -120,7 +120,7 @@ Dragonflight-Fix 经过多轮迭代，功能从 v1.3.3 的 38 文件/16K 行增�
 **"UI风格进度落后"（v2.0.0 时点判断）的根本原因不是面板数量不足（已完成62%），而是三个系统级视觉缺陷：**
 
 1. ~~**滚动条/箭头仍为暴雪默认**~~ — ✅ v2.1 已由 scrollbar.lua 全局换肤
-2. **缺少全局暗色主题** — DragonUI 有 1,132 行的完整实现，用户期待但 Fix 仍缺失（v2.1 未落地）
+2. **缺少全局暗色主题** — DragonUI 有 1,132 行的完整实现，用户期待但 DFUI 仍缺失（v2.1 未落地）
 3. ~~**8 个面板未覆盖**~~ — v2.1 已补齐 6 个（含法术书、天赋皮肤），仅余 世界地图、Turtle专属 2 个面板皮肤未落地
 
 ---
@@ -175,7 +175,7 @@ Dragonflight-Fix 经过多轮迭代，功能从 v1.3.3 的 38 文件/16K 行增�
 1. **系统级视觉问题优先于新面板** — 滚动条换肤一次解决所有面板的一致性，比新增任何单个面板都有价值
 2. **控制深度冲动** — 角色面板 551 行 vs D3 的 222 行，投入过多。未来新面板应先达到 D3 同等水平即可
 3. **功能 vs 风格的平衡** — 过去倾向于先做功能（有趣），UI 风格（枯燥但影响大）需要更多时间
-4. **参考 DragonUI 的暗色主题** — Fix 目前只有简单明/暗切换，DragonUI 有 3 种暗色预设 + 1,132 行实现，这是用户体验的大差距
+4. **参考 DragonUI 的暗色主题** — DFUI 目前只有简单明/暗切换，DragonUI 有 3 种暗色预设 + 1,132 行实现，这是用户体验的大差距
 
 ---
 
@@ -188,9 +188,9 @@ Dragonflight-Fix 经过多轮迭代，功能从 v1.3.3 的 38 文件/16K 行增�
 | D3 全局暗化 | `_dev/-Dragonflight3/mods/general/darkui.lua` |
 | DragonUI 暗色主题 | `_dev/DragonUI-main/DragonUI/modules/darkmode.lua` |
 | DragonUI 编辑模式 | `_dev/DragonUI-main/DragonUI/modules/editor_mode.lua` |
-| Fix 面板工厂 | `Interface/AddOns/Dragonflight-Fix/modules/panels/paperdoll.lua` |
-| Fix 已有对比文档 | `Interface/AddOns/Dragonflight-Fix/docs/dragonflight-comparison.md` |
-| Fix 面板进度文档 | `Interface/AddOns/Dragonflight-Fix/docs/panel-skinning-progress.md` |
+| DFUI 面板工厂 | `Interface/AddOns/Dragonflight/modules/panels/paperdoll.lua` |
+| DFUI 已有对比文档 | `Interface/AddOns/Dragonflight/docs/dragonflight-comparison.md` |
+| DFUI 面板进度文档 | `Interface/AddOns/Dragonflight/docs/panel-skinning-progress.md` |
 
 ---
 
@@ -200,4 +200,4 @@ Dragonflight-Fix 经过多轮迭代，功能从 v1.3.3 的 38 文件/16K 行增�
 1. 打开每个已有面板，确认滚动条/箭头已统一为 DF 风格
 2. 打开法术书，确认金属边框 + 木纹背景 + DF Tab
 3. 打开读信/检查面板，确认与其他面板风格一致
-4. 截图对比：Fix vs D3 同面板并排，视觉一致性 ≥ 90%
+4. 截图对比：DFUI vs D3 同面板并排，视觉一致性 ≥ 90%

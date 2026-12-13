@@ -1,0 +1,219 @@
+local I=DFUI.Inventory
+local label=I.Label
+local function action(w,x,width,title,fn)
+    local b=DFUI.CreateActionButton(w,width,title,fn,21)
+    b:SetPoint("TOPLEFT",w,"TOPLEFT",x,-33)
+    return b
+end
+
+local function base(name,width,archive,close)
+    -- Inventory owns a compact portrait. Avoid the equipment panel's large socket.
+    local w=DFUI.CreatePaperDollFrame(name,UIParent,width,220,2)
+    w:Hide()
+    DFUI.SetWindowLayer(w)
+    w:SetClampedToScreen(true)
+    w:EnableMouse(true)
+    w:SetMovable(true)
+    w:RegisterForDrag("LeftButton")
+    w:SetScript("OnDragStart",function() w.moving=true w:StartMoving() end)
+    w:SetScript("OnDragStop",function()
+        w:StopMovingOrSizing()
+        w.moving,w.moved=nil,true
+        I.dirty=true
+    end)
+    w.title=label(w,"TOP",0,-6)
+    DFUI.StylePanelTitle(w,w.title)
+    w.title:SetWidth(archive and 350 or 300)
+    local exit=DFUI.CreateRedButton(w,"close",close or function() w:Hide() end)
+    exit:SetPoint("TOPRIGHT",w,"TOPRIGHT",-3,-2)
+    if close or archive then
+        w.left=label(w,"BOTTOMLEFT",15,13)
+        w.right=label(w,"BOTTOMRIGHT",-15,13)
+    end
+    w.parents,w.buttons,w.headers={},{},{}
+    w:SetScript("OnHide",function()
+        if I.menu and I.menu.owner==w then I.menu.cover:Hide() end
+        if w.hoveredBag then w.hoveredBag=nil GameTooltip:Hide() end
+        I:ClearBagHover(w)
+        w.selectedBag=nil
+        I:HighlightBag(w)
+        I.dragging=nil
+        w.filter:ClearFocus()
+        if w.archive or not (I:Shown() or (I.vault and I.vault:IsShown())) then w.filter:SetText("") end
+        if w==I.pack then
+            I:SyncBagBar()
+            w.hudExpanded=nil
+            I:Stop()
+            I.glowing={}
+            if ContainerFrame1 then ContainerFrame1.backpackWasOpen=nil end
+            I.bankAuto=nil
+            I.autoOpened=nil
+            I.fresh={}
+            I:UpdateChecks(false)
+        end
+        I.dirty=true
+    end)
+    if not close then table.insert(UISpecialFrames,name) end
+    return w
+end
+function I:MakePack()
+    local w=base("DFUIInventory",430)
+    self.pack=w
+    w:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",-20,88)
+    self:Portrait(w,"Interface\\Icons\\INV_Misc_Bag_08")
+    self:Search(w,330,18,"TOPLEFT",62,-37)
+    self:PackControls(w)
+    self:CreateBagStrip(w)
+    return w
+end
+function I:MakeVault()
+    local w=base("DFUIInventoryVault",self.bankColumns*42+10,false,function() CloseBankFrame() end)
+    self.vault=w
+    w:SetPoint("TOPLEFT",UIParent,"TOPLEFT",20,-32)
+    w.title:SetText("银行")
+    self:Portrait(w,"Interface\\Icons\\INV_Box_01")
+    self:Search(w,w:GetWidth()-110,18,"TOPLEFT",62,-37)
+    self:VaultControls(w)
+    return w
+end
+function I:MakeArchive()
+    local w=base("DFUIInventoryArchive",430,true)
+    self.archive=w
+    w.archive=true
+    w:SetPoint("CENTER",UIParent,"CENTER",0,0)
+    self:Search(w,127,20,"TOPLEFT",15,-33)
+    action(w,153,72,"换角色",function()
+        local keys=self:HistoryKeys()
+        for i,key in ipairs(keys) do
+            if key==w.key then w.key=keys[i+1] or keys[1] break end
+        end
+        w.page=1
+        self.dirty=true
+    end)
+    w.areaButton=action(w,231,64,"银行",function()
+        w.area=w.area=="bank" and "bags" or "bank"
+        w.page=1
+        self.dirty=true
+    end)
+    w.prev=action(w,301,54,"上页",function() w.page=w.page-1 self.dirty=true end)
+    w.next=action(w,361,54,"下页",function() w.page=w.page+1 self.dirty=true end)
+    return w
+end
+function I:OpenHistory(area)
+    if not self:Active() or not self:Option("rememberStock") then
+        self:Message("请先启用背包库存快照并关闭其他背包接管")
+        return
+    end
+    local w=self.archive or self:MakeArchive()
+    w.key,w.area,w.page=self.key,area,1
+    w.filter:SetText("")
+    w:Show()
+    self.dirty=true
+end
+
+
+-- Keep both live grids inside the viewport. UIParent dimensions
+-- are already in UI units. Offsets on scaled frames use the child's scale.
+local function fit(w,height)
+    local width,screen=UIParent:GetWidth(),UIParent:GetHeight()
+    local vault=I.bankState and I.vault
+    local dual=vault and I:Shown() and not w.archive
+    local bank=w==I.vault
+    local span=w:GetWidth()
+    if dual then span=vault:GetWidth()+18+430 end
+    local bottom=w==I.pack and 88 or 20
+    local hud=MainMenuBarBackpackButton
+    if w==I.pack and not w.moved and hud and hud:IsVisible() then
+        -- The HUD can be scaled and moved independently of the inventory.
+        local ratio=hud:GetEffectiveScale()/UIParent:GetEffectiveScale()
+        local edge,right=hud:GetTop(),hud:GetRight()
+        if edge and right and edge*ratio<screen/3 and right*ratio>width-20-430*I:Option("inventoryScale") then
+            bottom=math.max(bottom,edge*ratio+8)
+        end
+    end
+    local scale=math.min(I:Option("inventoryScale"),(width-40)/span,(screen-bottom-32)/height)
+    if dual and not bank then scale=math.min(scale,(screen-52)/vault:GetHeight()) end
+    w:SetHeight(height)
+    w:SetScale(scale)
+    if w.archive or w.moving then return end
+    local left,top
+    if w.moved then left,top=w:GetLeft(),w:GetTop() end
+    local right=width/scale-20/scale
+    local maxY=(screen-32)/scale
+    if bank then
+        right=right-w:GetWidth()-(dual and (430+18) or 0)
+        left=math.min(right,math.max(20/scale,left or 20/scale))
+        top=math.min(maxY,math.max(height+20/scale,top or maxY))
+    else
+        right=right-430
+        local minX=20/scale
+        if dual then
+            minX=((vault:GetLeft() or 20/vault:GetScale())+vault:GetWidth()+18)*vault:GetScale()/scale
+        end
+        left=math.min(right,math.max(minX,left or right))
+        top=math.min(maxY,math.max(height+20/scale,top or height+bottom/scale))
+    end
+    w:ClearAllPoints()
+    w:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",left,top)
+end
+
+function I:Render(w,list)
+    local pack=w==self.pack
+    local grouped=pack and self:Option("inventoryMode")=="分类"
+    local query=self:Query(w)
+    local positions,headers,height
+    local x,y=8,pack and 75 or 64
+    if w.archive then
+        local pages,stamp
+        list,w.page,pages,stamp=self:HistoryPage(w.key,w.area,query,w.page)
+        w.title:SetText(w.key.." · "..(w.area=="bank" and "银行" or "背包"))
+        w.areaButton:SetLabel(w.area=="bank" and "背包" or "银行")
+        w.left:SetText(stamp and ("只读 · "..stamp) or "尚无快照")
+        w.right:SetText(w.page.." / "..pages)
+        w.prev:SetEnabledDF(w.page>1)
+        w.next:SetEnabledDF(w.page<pages)
+        query=""
+    else
+        w.left:SetText("空闲  "..list.free.." / "..table.getn(list))
+        if pack then
+            w.title:SetText(grouped and "分类背包" or "组合背包")
+            self:UpdatePack(w)
+        end
+    end
+    if w==self.vault then
+        local view=self:BankLayout(list,query)
+        positions,headers=view.positions,{}
+        y=68
+        height=y+view.height+34+self:UpdateBagStrip(w,list,query)
+        self:UpdateVault(w,view,query)
+    else
+        positions,headers,height=self:Layout(list,grouped,w.archive)
+        if pack then self:UpdateBagStrip(w,list,query) end
+        height=math.max(height,37)+(pack and (75+12+w.money:GetHeight()) or 100)
+    end
+    fit(w,height)
+    for _,h in ipairs(w.headers) do h:Hide() end
+    for i,group in ipairs(headers) do
+        local h=w.headers[i] or label(w,"TOPLEFT",x,-y)
+        w.headers[i]=h
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT",w,"TOPLEFT",x,-y-group.y)
+        h:SetText(group.text)
+        h:Show()
+    end
+    w.generation=(w.generation or 0)+1
+    for i,pos in ipairs(positions) do
+        local btn=self:Slot(w,pos.data,i)
+        btn.generation=w.generation
+        btn:ClearAllPoints()
+        btn:SetPoint("TOPLEFT",w,"TOPLEFT",x+pos.x,-y-pos.y)
+        self:Paint(w,btn,pos.data,query)
+    end
+    for _,btn in pairs(w.buttons) do
+        if btn.generation~=w.generation then
+            self.glowing[btn]=nil
+            btn:Hide()
+            btn.record=nil
+        end
+    end
+end

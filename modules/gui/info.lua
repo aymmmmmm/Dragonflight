@@ -8,6 +8,13 @@ DFUI:NewMod("Gui-info", 5, function()
     --=================
     local Base = DFUI.gui.Base
     local panel = Base.scrollChildren[2]
+    local guiNames = {
+        ["Gui-base"]="配置主窗", ["Gui-superwow"]="SuperWoW", ["Gui-prof"]="档案设置",
+        ["Gui-mods"]="模块管理", ["Gui-assist"]="辅助设置", ["Gui-elem"]="选项控件",
+        ["Gui-home"]="首页动画", ["GUI-Dragonflight"]="主屏幕", ["Gui-bugs"]="诊断",
+        ["Gui-info"]="信息",
+    }
+    local names = DFUI.gui.moduleLabels or {}
     local Setup = {
         font = DFUI:GetInfoOrCons("font"),
         grid = DFUI.tools.CreateGrid(Base.scrollChildren[2], 33, 25),
@@ -77,13 +84,9 @@ DFUI:NewMod("Gui-info", 5, function()
             self.addonsFrame:SetHeight(1)
             self.addonsFrame:SetWidth(300)
             self.grid:AddElement(5, 2, self.addonsFrame)
-            self.grid:AddElement(5, 1, DFUI.tools.CreateCategoryHeader(nil, "支持的插件"))
+            self.grid:AddElement(5, 1, DFUI.tools.CreateCategoryHeader(nil, "可选插件"))
             self.grid:AddElement(4, 3, DFUI.tools.CreateCategoryHeader(nil, "插件", nil, 100))
             self.grid:AddElement(6, 3, DFUI.tools.CreateCategoryHeader(nil, "状态", nil, 100))
-            self.grid:AddElement(4, 5, DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, "ShaguTweaks", nil, "LEFT"))
-            self.grid:AddElement(6, 5, DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, DFUI.addon1 and "已安装" or "未安装", DFUI.addon1 and {0.5, 1, 0.5} or {0.5, 0.5, 0.5}))
-            self.grid:AddElement(4, 6, DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, "ShaguTweaks-extras", nil, "LEFT"))
-            self.grid:AddElement(6, 6, DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, DFUI.addon2 and "已安装" or "未安装", DFUI.addon2 and {0.5, 1, 0.5} or {0.5, 0.5, 0.5}))
             self.grid:AddElement(4, 7, DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, "Bagshui", nil, "LEFT"))
             self.grid:AddElement(6, 7, DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, DFUI.addon3 and "已安装" or "未安装", DFUI.addon3 and {0.5, 1, 0.5} or {0.5, 0.5, 0.5}))
 
@@ -130,7 +133,7 @@ self.grid:AddElement(6, 8,
             local entry = {name = modName, data = perfData}
             totalTime = totalTime + perfData.time
             totalMem = totalMem + perfData.memory
-            if string.upper(string.sub(modName, 1, 3)) == "GUI" then
+            if string.find(string.upper(modName), "^GUI%-") then
                 table.insert(gui, entry)
             else
                 table.insert(other, entry)
@@ -142,7 +145,7 @@ self.grid:AddElement(6, 8,
 
         local line = 20 + self.AREA_LINE
         if not self.perfTexts[1] then
-            self.perfTexts[1] = DFUI.tools.CreateFont(self.perfFrame, self.TEXT_SIZE, "TOTAL:", {1, 0.5, 0.5}, "LEFT")
+            self.perfTexts[1] = DFUI.tools.CreateFont(self.perfFrame, self.TEXT_SIZE, "合计", {1, 0.5, 0.5}, "LEFT")
             self.perfTexts[2] = DFUI.tools.CreateFont(self.perfFrame, self.TEXT_SIZE, "", {0.5, 1, 0.5})
             self.perfTexts[3] = DFUI.tools.CreateFont(self.perfFrame, self.TEXT_SIZE, "", {0.5, 1, 0.5})
             self.grid:AddElement(1, line, self.perfTexts[1])
@@ -165,7 +168,7 @@ self.grid:AddElement(6, 8,
                 self.grid:AddElement(2, line, self.perfTexts[idx+1])
                 self.grid:AddElement(3, line, self.perfTexts[idx+2])
             end
-            self.perfTexts[idx]:SetText(entry.name)
+            self.perfTexts[idx]:SetText(guiNames[entry.name] or names[entry.name] or entry.name)
             self.perfTexts[idx+1]:SetText(string.format("%.2f", entry.data.time * 1000))
             self.perfTexts[idx+2]:SetText(string.format("%.1f", entry.data.memory))
             line = line + 1
@@ -184,12 +187,13 @@ self.grid:AddElement(6, 8,
                 self.grid:AddElement(2, line, self.perfTexts[idx+1])
                 self.grid:AddElement(3, line, self.perfTexts[idx+2])
             end
-            self.perfTexts[idx]:SetText(entry.name)
+            self.perfTexts[idx]:SetText(guiNames[entry.name] or names[entry.name] or entry.name)
             self.perfTexts[idx+1]:SetText(string.format("%.2f", entry.data.time * 1000))
             self.perfTexts[idx+2]:SetText(string.format("%.1f", entry.data.memory))
             line = line + 1
             idx = idx + 3
         end
+        self.performanceLines = line
     end
 
     function Setup:ActiveScripts()
@@ -217,7 +221,7 @@ self.grid:AddElement(6, 8,
 
         local line = 20 + self.AREA_LINE
         if not self.totalText then
-            self.totalText = DFUI.tools.CreateFont(self.scriptsFrame, self.TEXT_SIZE, "TOTAL:", {1, 0.5, 0.5}, "LEFT")
+            self.totalText = DFUI.tools.CreateFont(self.scriptsFrame, self.TEXT_SIZE, "合计", {1, 0.5, 0.5}, "LEFT")
             self.grid:AddElement(4, line, self.totalText)
         end
         if not self.totalCountText then
@@ -264,7 +268,7 @@ self.grid:AddElement(6, 8,
             scriptText:SetText(scriptName)
             scriptText:SetTextColor(1, 1, 1)
 
-            statusText:SetText(DFUI.activeScripts[scriptName] and "ON" or "OFF")
+            statusText:SetText(DFUI.activeScripts[scriptName] and "开启" or "关闭")
             statusText:SetTextColor(DFUI.activeScripts[scriptName] and 0 or 0.5, DFUI.activeScripts[scriptName] and 1 or 0.5, DFUI.activeScripts[scriptName] and 0 or 0.5)
 
             index = index + 1
@@ -294,7 +298,7 @@ self.grid:AddElement(6, 8,
             scriptText:SetText(scriptName)
             scriptText:SetTextColor(1, 1, 1)
 
-            statusText:SetText(DFUI.activeScripts[scriptName] and "ON" or "OFF")
+            statusText:SetText(DFUI.activeScripts[scriptName] and "开启" or "关闭")
             statusText:SetTextColor(DFUI.activeScripts[scriptName] and 0 or 0.5, DFUI.activeScripts[scriptName] and 1 or 0.5, DFUI.activeScripts[scriptName] and 0 or 0.5)
 
             index = index + 1
@@ -339,6 +343,9 @@ self.grid:AddElement(6, 8,
                 Setup:SupportedAddons()
                 perfDone = true
             end
+            local lines = math.max(Setup.performanceLines, 24 + table.getn(Setup.scriptTexts))
+            local height = lines * Setup.grid.LINE_SPACING + 20
+            if panel:GetHeight() ~= height then panel:SetHeight(height) end
             lastUpdate = time
         end
     end)

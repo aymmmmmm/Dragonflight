@@ -1,9 +1,13 @@
--- DF-Fix 临时调试工具：鼠标悬停取素材
+-- DFUI 临时调试工具：鼠标悬停取素材
 -- 用法：把鼠标停在目标 UI 元素上 → 在聊天框输入 /dftex 回车（输入命令不会移动鼠标）
--- 输出：光标下所有可见纹理，按图层从上到下排列： [图层] 纹理路径 @所属框体
+-- 输出光标命中的纹理矩形，按 Strata、FrameLevel、DrawLayer 排序。同层次序与逐像素透明度需实机核对。
 --       含 StatusBar 的填充纹理（标记 STATUSBAR-FILL）
 -- 注意：本文件不使用 setfenv，运行在普通全局环境，方便注册 slash 命令。
 
+local STRATA_RANK = {
+    WORLD = 0, BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5,
+    FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8,
+}
 local LAYER_RANK = {
     BACKGROUND = 1, BORDER = 2, ARTWORK = 3, ["STATUSBAR-FILL"] = 3, OVERLAY = 4, HIGHLIGHT = 5,
 }
@@ -15,9 +19,19 @@ local function inRect(o, x, y)
 end
 
 -- 递归扫描 frame 及其子框体/纹理，把命中光标的纹理收集进 out
-local function scan(frame, rawX, rawY, depth, out)
+local function scan(frame, rawX, rawY, depth, out, ancestor)
     if depth > 14 or not frame then return end
     if not frame.IsVisible or not frame:IsVisible() then return end
+
+    if frame.GetAlpha and frame:GetAlpha() == 0 then return end
+    local owner = frame:GetName() or ancestor
+    local function record(region, layer)
+        if region.GetAlpha and region:GetAlpha() == 0 then return end
+        local label = owner
+        if owner and not frame:GetName() then label = owner .. "/匿名" end
+        table.insert(out, {strata = frame:GetFrameStrata(), level = frame:GetFrameLevel(),
+            layer = layer, tex = region:GetTexture(), owner = label})
+    end
 
     -- 每个框体可能有独立缩放：把原始像素光标换算到该框体的坐标空间
     local s = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
@@ -29,7 +43,7 @@ local function scan(frame, rawX, rawY, depth, out)
        and frame.GetStatusBarTexture and inRect(frame, x, y) then
         local st = frame:GetStatusBarTexture()
         if st and st.GetTexture then
-            table.insert(out, { layer = "STATUSBAR-FILL", tex = st:GetTexture(), owner = frame:GetName() })
+            record(st, "STATUSBAR-FILL")
         end
     end
 
@@ -40,7 +54,7 @@ local function scan(frame, rawX, rawY, depth, out)
             local reg = regs[i]
             if reg and reg.GetObjectType and reg:GetObjectType() == "Texture"
                and reg:IsVisible() and inRect(reg, x, y) then
-                table.insert(out, { layer = reg:GetDrawLayer(), tex = reg:GetTexture(), owner = frame:GetName() })
+                record(reg, reg:GetDrawLayer())
             end
         end
     end
@@ -49,7 +63,7 @@ local function scan(frame, rawX, rawY, depth, out)
     if frame.GetChildren then
         local kids = { frame:GetChildren() }
         for i = 1, table.getn(kids) do
-            scan(kids[i], rawX, rawY, depth + 1, out)
+            scan(kids[i], rawX, rawY, depth + 1, out, owner)
         end
     end
 end
@@ -60,8 +74,10 @@ SlashCmdList["DFTEX"] = function()
     local out = {}
     scan(UIParent, rawX, rawY, 0, out)
 
-    -- 按图层从上到下排序（最上层先打印 = 你肉眼看到的那层）
     table.sort(out, function(a, b)
+        local sa, sb = STRATA_RANK[a.strata] or 0, STRATA_RANK[b.strata] or 0
+        if sa ~= sb then return sa > sb end
+        if a.level ~= b.level then return a.level > b.level end
         return (LAYER_RANK[a.layer] or 0) > (LAYER_RANK[b.layer] or 0)
     end)
 
@@ -72,7 +88,7 @@ SlashCmdList["DFTEX"] = function()
         local e = out[i]
         local tex = e.tex
         if not tex or tex == "" then tex = "|cff888888(纯色/无文件)|r" end
-        DEFAULT_CHAT_FRAME:AddMessage("  |cff66ccff[" .. e.layer .. "]|r " .. tex .. "  |cff888888@" .. (e.owner or "(匿名)") .. "|r")
+        DEFAULT_CHAT_FRAME:AddMessage("  |cff66ccff[" .. e.strata .. " " .. e.level .. " " .. e.layer .. "]|r " .. tex .. "  |cff888888@" .. (e.owner or "(匿名)") .. "|r")
     end
     if n == 0 then
         local f = GetMouseFocus()
@@ -88,8 +104,8 @@ end
 --   3) 写入回读测试：两个真实 DF POT 文件(fill-white 声望 / fill-blue 技能)能否写入并回读一致
 --   4) 滚动/切Tab后再 /dfbar 看 fill 是否被 vanilla 改回（验证 hook 是否压住）
 -- ============================================================
-local FILL_REP   = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\character\\fill-white.tga"
-local FILL_SKILL = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\character\\fill-blue.tga"
+local FILL_REP   = "Interface\\AddOns\\Dragonflight\\media\\tex\\character\\fill-white.tga"
+local FILL_SKILL = "Interface\\AddOns\\Dragonflight\\media\\tex\\character\\fill-blue.tga"
 
 local function dfbar_msg(s) DEFAULT_CHAT_FRAME:AddMessage(s) end
 
@@ -171,7 +187,7 @@ end
 --   Texture region：名字/路径/图层/尺寸/屏幕矩形/显隐/alpha，并列三框直接子框名
 --   目的：区分 chrome(要隐藏的暴雪边框) vs 地图底图(必须保留)，定隐藏策略
 --   用法：打开世界地图、稳定显示后再 /wmdump —— 绝不在登录瞬间跑
---         (ShaguTweaks 缩放/窗口化未应用时屏幕矩形会失真)
+--         (地图缩放/窗口化未应用时屏幕矩形会失真)
 -- ============================================================
 local function wm_msg(s) DEFAULT_CHAT_FRAME:AddMessage(s) end
 
@@ -265,7 +281,7 @@ SlashCmdList["WMSIZE"] = function()
     sz("DFUI_WorldMapBg")
     sz("DFUI_WorldMapInset")
     sz("pfQuestMapDropdown")
-    sz("shagutweaks_mapreveal_onmap")
+    sz("DFUIRevealMap")
 end
 
 -- ============================================================
@@ -276,7 +292,7 @@ end
 -- 根因背景：未压缩 TGA 偶发解码/上传失败且 set-once 粘滞（BLP 从未失败）；
 -- heal 能否救活 = 二期 TGA→BLP2 ARGB 转换的决策实验
 -- ============================================================
-local TFX_TEX = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\"
+local TFX_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
 local TFX_H   = TFX_TEX .. "panels\\df\\professions\\uiframe_h.blp"
 local TFX_V   = TFX_TEX .. "panels\\df\\professions\\uiframe_v.blp"
 local TFX_C   = TFX_TEX .. "interface\\generalframeinsetborders.blp"

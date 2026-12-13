@@ -22,22 +22,22 @@ function DFUI.SkinQuestStyleFrame(frame, opts)
     if vClose then vClose:Hide() end
 
     -- 2. 青铜金属框 + 岩石底（frameStyle=1，同任务日志）
-    local customBg = DFUI.CreatePaperDollFrame(opts.name, frame, opts.width or 384, opts.height or 384, 1)
+    local customBg = DFUI.CreatePaperDollFrame(opts.name, frame, opts.width or 384, opts.height or 384, 1, -1)
     customBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -12)
     customBg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -32, 70)
-    customBg:SetFrameLevel(frame:GetFrameLevel() - 1)
     frame.dfCustomBg = customBg
     HookScript(frame, "OnShow", function() customBg:Show() end)
 
-    -- 3. 羊皮纸（复用工厂，默认裁底部黑边）；taxi 走 skipParchment 露航点地图
+    -- 任务与闲聊按 DF ButtonFrameTemplate 留 26 高的岩石底栏。
+    -- 正文右侧仍留出原生滚动条的宽度，凹槽包住整个内容区。
+    local bar = opts.buttonBar
     if not opts.skipParchment then
-        DFUI.CreateParchment(customBg, {6, -60, -24, 6})
+        DFUI.CreateParchment(customBg, {6, -60, -24, bar and 26 or 6})
     end
 
-    -- 4. 凹陷槽（框住羊皮纸，bg 隐藏露羊皮纸）
     local inset = DFUI.CreateRetailInset(customBg, {
         name        = (opts.name or "DFUI_Quest") .. "Inset",
-        anchors     = {6, -60, -24, 12},       -- 硬编码默认；taxi 的 inset 锚点由 ApplyTaxiTweaks 事后重锚
+        anchors     = bar and {4, -60, -6, 26} or {6, -60, -24, 12},
         levelOffset = opts.insetLevelOffset,   -- nil → CreateRetailInset 内 or 1，与不传等价；taxi 传 8 浮于地图上
         followFrame = frame,
     })
@@ -58,10 +58,7 @@ function DFUI.SkinQuestStyleFrame(frame, opts)
     -- 6. NPC 名字居中顶部（金色）
     if opts.nameText then
         opts.nameText:SetParent(customBg)
-        opts.nameText:SetDrawLayer("OVERLAY", 1)
-        opts.nameText:ClearAllPoints()
-        opts.nameText:SetPoint("TOP", customBg, "TOP", 0, -6)
-        if opts.nameText.SetTextColor then opts.nameText:SetTextColor(1, 0.82, 0) end  -- taxi 的 TaxiMerchant 防御判空（实为 FontString，恒真）
+        DFUI.StylePanelTitle(customBg, opts.nameText)
     end
 
     -- 7. 红关闭

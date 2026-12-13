@@ -148,10 +148,58 @@ end
 -- ═══════════════════════════════════════════════════════════════
 -- 切换目标:先 finalize 上个目标,再重置累计状态
 -- ═══════════════════════════════════════════════════════════════
+-- Plate estimates use improvements to the largest observed drop, not v2 confidence.
+-- Keep the two models independent while sharing paired damage/health events.
+local plateKey
+local function species(unit)
+    return (UnitClassification and UnitClassification(unit) or "").."|"..(UnitCreatureType and UnitCreatureType(unit) or "")
+end
+
+local function recordDrop(drop,damage)
+    if not plateKey or drop<=0 or drop>100 then return end
+    local c=DFUI.Plates and DFUI.Plates.active and DFUI.Plates.active.config or DFUI.tempDB and DFUI.tempDB.Nameplates
+    if not c or not c.enabled or not c.estimateHP or c.renderMode~="full" then return end
+    if DFUI_Libs.libnameplate:Mode()~="full" then return end
+    local db=mobdb._plates
+    if type(db)~="table" or db.version~=1 then
+        db={version=1}
+        mobdb._plates=db
+    end
+    local bucket=db[target] or {}
+    db[target]=bucket
+    local row=bucket[plateKey]
+    if not row or drop>row.drop then
+        bucket[plateKey]={maximum=math.ceil(damage*100/drop),drop=drop,
+            improvements=(row and row.improvements or 0)+1}
+    end
+end
+
+function lib:PlateMaximum(unit,name,level,c)
+    if not name or not level or level<=0 then return end
+    if unit and (UnitIsPlayer(unit) or (UnitPlayerControlled and UnitPlayerControlled(unit))) then return end
+    local key=string.format("%s:%d",name,level)
+    local verified=mobdb[key]
+    if unit and verified and verified[2]==self.BEAST_CONF then return verified[1] end
+    local db=mobdb._plates
+    if not c.estimateHP or type(db)~="table" or db.version~=1 then return end
+    local bucket=db[key]
+    if not bucket then return end
+    local row
+    if unit then row=bucket[species(unit)]
+    else
+        -- Never choose between known variants on a name-only plate.
+        local variant
+        variant,row=next(bucket)
+        if variant and next(bucket,variant) then return end
+    end
+    if row and row.improvements>(c.minImprovements or 4)
+        and row.drop/100>(c.minDamageFraction or .05) then return row.maximum end
+end
+
 local function OnTargetChanged()
     FinalizeCurrentFight()
 
-    target = nil
+    target, plateKey = nil, nil
     recentDmg, accDmg, accPerc = 0, 0, 0
     lastPerc, commitPerc = 100, 100
 
@@ -172,6 +220,7 @@ local function OnTargetChanged()
     end
 
     target = string.format("%s:%d", name, level)
+    if not UnitPlayerControlled("target") then plateKey=species("target") end
     lastPerc = UnitHealth("target") or 100   -- 开局可能 <100%(低血怪),只累加后续掉血,无妨
     commitPerc = lastPerc
 end
@@ -217,6 +266,7 @@ local function OnTargetHealth()
     -- 这样 UNIT_HEALTH 先于 UNIT_COMBAT 到达(1.12 混合乱序)时,晚到的伤害仍与其完整%配对,
     -- 不会像旧版那样把该%丢弃(那会吃掉 accPerc → accDmg/accPerc 被抬高 → solo 高估)。
     if recentDmg > 0 then
+        recordDrop(commitPerc-cur,recentDmg)
         accDmg  = accDmg  + recentDmg
         accPerc = accPerc + (commitPerc - cur)
         recentDmg = 0

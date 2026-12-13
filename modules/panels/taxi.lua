@@ -54,7 +54,7 @@ DFUI:NewMod("Taxi", 5, function()
             hideMatch        = "Taxi",       -- 只隐边框艺术，绝不全隐：保留 TaxiRouteMap/航点/连线
             skipParchment    = true,         -- inset 露航点地图，不要羊皮纸
             insetLevelOffset = 8,            -- 抬高 inset 描边浮于高 level 地图之上、bg 隐藏不挡地图
-            nameText         = TaxiMerchant, -- 飞行管理员名（工厂内 SetTextColor 判空兜底）
+            nameText         = TaxiMerchant, -- 飞行管理员名
             onClose          = function() HideUIPanel(TaxiFrame) end,
         })
         -- 装饰微调每次安全重应用（含 /reload 守护早返回后）——只动自家 frame，不碰地图

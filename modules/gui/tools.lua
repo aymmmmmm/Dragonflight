@@ -1,12 +1,28 @@
 setfenv(1, DFUI:GetEnv())
-local DFUI_GUI_FONT = DFUI._guiFont or (DFUI:GetInfoOrCons("font") .. "BigNoodleTitling.ttf")
-
 function DFUI.tools.ScaledSize(size)
     local scale = DFUI:GetTempDB("GUI-Dragonflight", "guiFontScale") or 1.0
     if scale < 0.5 then scale = 1.0 end
-    return math.floor(size * scale + 0.5)
+    return DFUI.Typography.GuiSize(size, scale)
 end
 local SS = DFUI.tools.ScaledSize
+DFUI.tools.CATEGORY_FONT_SIZE = DFUI.Typography.section
+
+-- 设置窗口保留用户选择的字体和缩放，标题的颜色、阴影、居中规则与游戏面板共用。
+function DFUI.tools.CreatePanelTitle(parent, text, centerY)
+    local title = parent:CreateFontString(nil, "OVERLAY")
+    DFUI.StylePanelTitle(parent, title, nil, {
+        font = DFUI.tools.GUIFont(), size = SS(DFUI.PANEL_TITLE_SIZE), centerY = centerY,
+    })
+    DFUI.tools.TrackFont(title)
+    title:SetText(text or "")
+    return title
+end
+
+function DFUI.tools.CreateGroupTitle(parent, text, inset)
+    local title = DFUI.tools.CreateFont(parent, DFUI.tools.CATEGORY_FONT_SIZE, text, DFUI.Typography.gold)
+    title:SetPoint("TOPLEFT", parent, "TOPLEFT", inset, -10)
+    return title
+end
 
 function DFUI.tools.GradientLine(frame, anchor, yOffset, height, width)
     width = width or frame:GetWidth() - 10
@@ -99,7 +115,8 @@ DFUI.tools.CreateDFUIFrameName = DFUI.tools.CreateDFUIFrame
 
 function DFUI.tools.CreateFont(parent, size, text, colour, align)
     local font = parent:CreateFontString(nil, "OVERLAY")
-    font:SetFont(DFUI_GUI_FONT, SS(size or 14), "OUTLINE")
+    font:SetFont(DFUI.tools.GUIFont(), SS(size or 14), "OUTLINE")
+    DFUI.tools.TrackFont(font)
     colour = colour or {1, 1, 1}
     font:SetTextColor(colour[1], colour[2], colour[3])
     font:SetText(text)
@@ -123,7 +140,8 @@ function DFUI.tools.CreateButton(parent, text, width, height, noBackdrop, textCo
     end
 
     local btnTxt = btn:CreateFontString(nil, "OVERLAY")
-    btnTxt:SetFont(DFUI_GUI_FONT, SS(12), "OUTLINE")
+    btnTxt:SetFont(DFUI.tools.GUIFont(), SS(12), "OUTLINE")
+    DFUI.tools.TrackFont(btnTxt)
     btnTxt:SetPoint("CENTER", btn, "CENTER", 0, 0)
     btnTxt:SetText(text)
 
@@ -167,7 +185,8 @@ function DFUI.tools.CreateIndiCheckbox(parent, name, text)
     checkbox:SetHeight(20)
 
     local label = checkbox:CreateFontString(nil, "BACKGROUND")
-    label:SetFont(DFUI_GUI_FONT, SS(12), "OUTLINE")
+    label:SetFont(DFUI.tools.GUIFont(), SS(12), "OUTLINE")
+    DFUI.tools.TrackFont(label)
     label:SetPoint("LEFT", checkbox, "RIGHT", 5, 0)
     label:SetText(text or "Checkbox")
     label:SetTextColor(.9,.9,.9)
@@ -191,6 +210,25 @@ function DFUI.tools.CreateIndiCheckbox(parent, name, text)
     return checkbox
 end
 
+-- Wheel always navigates unless the user holds Shift over an active value.
+local function sliderWheel(slider, step)
+    slider:EnableMouseWheel(true)
+    slider:SetScript("OnMouseWheel", function()
+        local base = DFUI.gui.Base
+        if this.isDisabled or not IsShiftKeyDown() then
+            if base then base:ScrollByWheel(arg1) end
+            return
+        end
+        local low, high = this:GetMinMaxValues()
+        local delta = arg1 > 0 and step or -step
+        this:SetValue(math.max(low, math.min(high, this:GetValue() + delta)))
+    end)
+end
+
+local function sliderFormat(step)
+    return step >= 1 and "%d" or step < .1 and "%.2f" or "%.1f"
+end
+
 function DFUI.tools.CreateIndiSlider(parent, name, text, minVal, maxVal, step)
     local slider = CreateFrame("Slider", name, parent)
     slider:SetWidth(136)
@@ -210,53 +248,42 @@ function DFUI.tools.CreateIndiSlider(parent, name, text, minVal, maxVal, step)
     local label = slider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     label:SetPoint("BOTTOMLEFT", slider, "TOPLEFT", 0, -0)
     label:SetText(text or "Slider")
-    label:SetFont(DFUI_GUI_FONT, SS(12), "OUTLINE")
+    label:SetFont(DFUI.tools.GUIFont(), SS(12), "OUTLINE")
+    DFUI.tools.TrackFont(label)
     label:SetTextColor(.9,.9,.9)
     slider.label = label
 
     local valueText = slider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     valueText:SetPoint("LEFT", slider, "RIGHT", 1, -0)
     valueText:SetTextColor(1, 1, 1)
-    valueText:SetFont(DFUI_GUI_FONT, SS(12), "OUTLINE")
+    valueText:SetFont(DFUI.tools.GUIFont(), SS(DFUI.Typography.number), "OUTLINE")
+    DFUI.tools.TrackFont(valueText)
     slider.valueText = valueText
 
     slider:SetValue(minVal or 0)
-    valueText:SetText(string.format("%.1f", minVal or 0))
-
-    local function updateValueText()
-        local newValue = slider:GetValue()
-        local roundedValue = math.floor(newValue * 10 + 0.5) / 10
-        valueText:SetText(string.format("%.1f", roundedValue))
+    local fmt = sliderFormat(step or .1)
+    slider.updateValueText = function()
+        valueText:SetText(string.format(fmt, slider:GetValue()))
     end
+    slider.updateValueText()
+    slider:SetScript("OnValueChanged", slider.updateValueText)
+    sliderWheel(slider, step or .1)
 
-    slider.updateValueText = updateValueText
-    slider:SetScript("OnValueChanged", updateValueText)
-
-    slider:EnableMouseWheel(true)
-    slider:SetScript("OnMouseWheel", function()
-        local wheelStep = step or 0.1
-        local value = this:GetValue()
-        local minValue, maxValue = this:GetMinMaxValues()
-
-        if arg1 > 0 then
-            value = math.min(value + wheelStep, maxValue)
-        else
-            value = math.max(value - wheelStep, minValue)
-        end
-        this:SetValue(value)
-    end)
-
-    local origEnable = slider.Enable
-    local origDisable = slider.Disable
+    -- Some clients expose only EnableMouse on sliders. Use the same path in
+    -- both directions and keep the Shift-wheel handler in sync with dragging.
+    local origEnable, origDisable = slider.Enable, slider.Disable
+    local nativeToggle = type(origEnable) == "function" and type(origDisable) == "function"
 
     slider.Enable = function(self)
-        origEnable(self)
+        self.isDisabled = false
+        if nativeToggle then origEnable(self) else self:EnableMouse(true) end
         self.label:SetTextColor(.9,.9,.9)
         self.valueText:SetTextColor(1, 1, 1)
     end
 
     slider.Disable = function(self)
-        origDisable(self)
+        self.isDisabled = true
+        if nativeToggle then origDisable(self) else self:EnableMouse(false) end
         self.label:SetTextColor(0.5, 0.5, 0.5)
         self.valueText:SetTextColor(0.5, 0.5, 0.5)
     end
@@ -264,42 +291,194 @@ function DFUI.tools.CreateIndiSlider(parent, name, text, minVal, maxVal, step)
     return slider
 end
 
-function DFUI.tools.CreateIndiDropDown(parent, text, items, width, height)
-    local btn = DFUI.tools.CreateButton(parent, text or "Dropdown", width or 120, height or 25)
+-- The dismiss layer exists only while a list is open. Its buttons use the
+-- owner's scale and cannot be clipped by the settings ScrollFrame.
+local openList, dismiss
+function DFUI.tools.DropDownOpen() return openList~=nil end
+function DFUI.tools.CloseDropDown()
+    if openList then openList:Hide() end
+end
 
+local function attachChoices(btn, items, choose)
+    local rowHeight = math.max(24, SS(12) + 9)
     local popup = CreateFrame("Frame", nil, UIParent)
-    popup:SetWidth(btn:GetWidth())
-    popup:SetHeight(table.getn(items) * 22 + 10)
-    popup:SetPoint("TOP", btn, "BOTTOM", 0, -2)
-    popup:SetFrameLevel(btn:GetFrameLevel() + 1)
-    popup:SetFrameStrata("DIALOG")
-    popup:EnableMouse(true)
+    btn.popup = popup
     popup:Hide()
-
+    popup:SetFrameStrata("FULLSCREEN_DIALOG")
+    popup:SetClampedToScreen(true)
+    popup:EnableMouse(true)
+    popup:EnableMouseWheel(true)
     local bg = popup:CreateTexture(nil, "BACKGROUND")
     bg:SetTexture("Interface\\Buttons\\WHITE8X8")
     bg:SetAllPoints(popup)
-    bg:SetVertexColor(0, 0, 0, 0.8)
-
-    btn.popup = popup
-    btn.selectedValue = items[1]
-
-    for i = 1, table.getn(items) do
-        local itemBtn = DFUI.tools.CreateButton(popup, items[i], popup:GetWidth() - 4, 20, true)
-        itemBtn:SetPoint("TOP", popup, "TOP", 0, -(i - 1) * 22 - 5)
-        itemBtn:SetScript("OnClick", function()
-            btn.text:SetText(this.text:GetText())
-            btn.selectedValue = this.text:GetText()
-            popup:Hide()
+    bg:SetVertexColor(.055, .045, .03, .98)
+    local entries, offset, visible = {}, 0, 0
+    local count = table.getn(items)
+    -- Step buttons and popup entries share one commit path.
+    local function selectItem(value)
+        DFUI.tools.CloseDropDown()
+        btn.text:SetText(value)
+        choose(value)
+    end
+    local enable,disable=btn.Enable,btn.Disable
+    function btn:Enable()
+        self.dfChoiceDisabled=nil
+        enable(self)
+    end
+    function btn:Disable()
+        self.dfChoiceDisabled=true
+        disable(self)
+    end
+    function btn:StepChoice(delta)
+        if count<2 or self.isDisabled or self.dfExternal or self.dfChoiceDisabled then return end
+        local selected=self.selectedValue or self.text:GetText()
+        for i,item in ipairs(items) do
+            if item==selected then
+                selectItem(items[math.mod(i-1+delta+count,count)+1])
+                return
+            end
+        end
+    end
+    local matches, head = {}, 0
+    local function showPage(first)
+        local n=table.getn(matches)
+        offset=math.max(0,math.min(n-visible,first))
+        for _,entry in ipairs(entries) do entry:Hide() end
+        for i=1,math.min(visible,n-offset) do
+            local entry=matches[offset+i]
+            entry:ClearAllPoints()
+            entry:SetPoint("TOP",popup,"TOP",0,-4-head-(i-1)*rowHeight)
+            entry:Show()
+        end
+        if popup.empty then
+            if n==0 then popup.empty:Show() else popup.empty:Hide() end
+        end
+    end
+    local function filter(first)
+        local word=popup.query and string.lower(popup.query:GetText() or "") or ""
+        matches={}
+        for _,entry in ipairs(entries) do
+            if word=="" or string.find(string.lower(entry.itemText),word,1,true) then
+                table.insert(matches,entry)
+            end
+        end
+        showPage(first or 0)
+    end
+    local function wheel() showPage(offset - arg1) end
+    popup:SetScript("OnMouseWheel", wheel)
+    local width = btn:GetWidth()
+    for i, item in ipairs(items) do
+        local entry = DFUI.tools.CreateButton(popup, item, width, rowHeight-2, true)
+        entries[i] = entry
+        entry.itemText = item
+        width = math.max(width, (entry.text:GetStringWidth() or 0) + 24)
+        entry:EnableMouseWheel(true)
+        entry:SetScript("OnMouseWheel", wheel)
+        entry:SetScript("OnClick", function()
+            selectItem(this.itemText)
         end)
     end
-
-    btn:SetScript("OnClick", function()
-        if popup:IsVisible() then
-            popup:Hide()
-        else
-            popup:Show()
+    popup:SetWidth(width)
+    for _, entry in ipairs(entries) do entry:SetWidth(width - 6) end
+    local prev = DFUI.tools.CreateButton(popup, "<", 36, 24)
+    local nextPage = DFUI.tools.CreateButton(popup, ">", 36, 24)
+    prev:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", 3, 2)
+    nextPage:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -3, 2)
+    prev:SetScript("OnClick", function() showPage(offset-visible) end)
+    nextPage:SetScript("OnClick", function() showPage(offset+visible) end)
+    popup:SetScript("OnHide", function()
+        if popup.query then popup.query:ClearFocus() end
+        if openList == popup then
+            openList = nil
+            dismiss:Hide()
         end
+    end)
+    btn:SetScript("OnHide", function() popup:Hide() end)
+    btn:SetScript("OnClick", function()
+        if openList == popup then popup:Hide() return end
+        DFUI.tools.CloseDropDown()
+        if count == 0 or btn.isDisabled then return end
+        -- Localize displayed choices on open, keeping the stored item IDs stable.
+        if btn.choiceLabel or btn.dfWorkspace or btn.selectedValue then
+            local listWidth = btn:GetWidth()
+            for i, entry in ipairs(entries) do
+                entry.text:SetText(btn.choiceLabel and btn.choiceLabel(items[i],i) or items[i])
+                if btn.dfWorkspace then DFUI.gui.Workspace:Font(entry.text,13) end
+                local selected=items[i]==(btn.selectedValue or btn.text:GetText())
+                entry.text:SetTextColor(unpack(selected and DFUI.Typography.selected or DFUI.Typography.white))
+                listWidth = math.max(listWidth, (entry.text:GetStringWidth() or 0) + 24)
+            end
+            popup:SetWidth(listWidth)
+            for _, entry in ipairs(entries) do entry:SetWidth(listWidth - 6) end
+        end
+        if not dismiss then
+            dismiss = CreateFrame("Frame", "DFUIChoiceDismiss", UIParent)
+            dismiss:SetFrameStrata("FULLSCREEN")
+            dismiss:SetAllPoints(UIParent)
+            dismiss:EnableMouse(true)
+            dismiss:SetScript("OnMouseDown", DFUI.tools.CloseDropDown)
+            dismiss:SetScript("OnHide", DFUI.tools.CloseDropDown)
+            if not (DFUI.gui.Base and DFUI.gui.Base.workspace) then table.insert(UISpecialFrames, "DFUIChoiceDismiss") end
+        end
+        local _, screenH = DFUI:GetScreenSizeFor(btn)
+        local below, above = btn:GetBottom()-3, screenH-btn:GetTop()-3
+        if btn.searchGroups then
+            head=36
+            if not popup.query then
+                local t=DFUI.tools
+                local q=t.CreateEditBox(popup,100,28,false,false,64)
+                popup.query=q
+                q:SetPoint("TOPLEFT",popup,"TOPLEFT",56,-6)
+                DFUI.gui.Workspace:Font(q,13)
+                local title=t.CreateFont(popup,12,"筛选")
+                title:SetPoint("LEFT",q,"LEFT",-43,0)
+                popup.empty=t.CreateFont(popup,12,"没有匹配组")
+                popup.empty:SetPoint("TOP",popup,"TOP",0,-44)
+                q:SetScript("OnTextChanged",function() filter() end)
+                q:SetScript("OnEscapePressed",function() popup:Hide() end)
+                q:SetScript("OnEnterPressed",function()
+                    local entry=matches[offset+1]
+                    if entry then popup:Hide() choose(entry.itemText) end
+                end)
+            end
+            popup.query:SetWidth(popup:GetWidth()-68)
+            popup.query:SetText("")
+        end
+        local wanted = count * rowHeight + head + 8
+        local up = below < wanted and above > below
+        local room = up and above or below
+        visible = count
+        if room < wanted then
+            visible = math.max(1, math.floor((room-head-36)/rowHeight))
+            prev:Show()
+            nextPage:Show()
+        else
+            prev:Hide()
+            nextPage:Hide()
+        end
+        popup:ClearAllPoints()
+        popup:SetScale(btn:GetEffectiveScale()/UIParent:GetEffectiveScale())
+        popup:SetHeight(head + visible * rowHeight + (visible < count and 36 or 8))
+        if up then popup:SetPoint("BOTTOM", btn, "TOP", 0, 2)
+        else popup:SetPoint("TOP", btn, "BOTTOM", 0, -2) end
+        local first = 0
+        for i, item in ipairs(items) do
+            if item == (btn.selectedValue or btn.text:GetText()) then first = i-1 break end
+        end
+        filter(first)
+        openList = popup
+        dismiss:Show()
+        popup:Show()
+        if popup.query then popup.query:SetFocus() end
+    end)
+end
+
+function DFUI.tools.CreateIndiDropDown(parent, text, items, width, height, onSelect)
+    local btn = DFUI.tools.CreateButton(parent, text or items[1], width or 120, height or 25)
+    btn.selectedValue = items[1]
+    attachChoices(btn, items, function(value)
+        btn.selectedValue = value
+        if onSelect then onSelect(value) end
     end)
 
     local origEnable = btn.Enable
@@ -328,32 +507,12 @@ function DFUI.tools.CreateEditBox(parent, width, height, letters, numbers, max)
     })
     box:SetBackdropColor(0, 0, 0, 0.8)
     box:SetBackdropBorderColor(0.5, 0.5, 0.5, 1)
-    box:SetFont(DFUI_GUI_FONT, SS(14), "OUTLINE")
+    box:SetFont(DFUI.tools.GUIFont(), SS(14), "OUTLINE")
+    DFUI.tools.TrackFont(box)
     box:SetTextColor(1, 1, 1)
     box:SetTextInsets(5, 5, 5, 5)
     box:SetAutoFocus(false)
     box:SetMaxLetters(max or 33)
-
-    box.clickCatcher = CreateFrame("Frame", nil, UIParent)
-    box.clickCatcher:SetFrameStrata("TOOLTIP")
-    box.clickCatcher:SetAllPoints(UIParent)
-    box.clickCatcher:EnableMouse(true)
-    box.clickCatcher:Hide()
-
-    box.clickCatcher:SetScript("OnMouseDown", function()
-        box:SetText("")
-        box:ClearFocus()
-        box:Hide()
-        this:Hide()
-    end)
-
-    box:SetScript("OnEditFocusGained", function()
-        box.clickCatcher:Show()
-    end)
-
-    box:SetScript("OnEditFocusLost", function()
-        box.clickCatcher:Hide()
-    end)
 
     box:SetScript("OnEscapePressed", function()
         this:SetText("")
@@ -399,7 +558,8 @@ function DFUI.tools.CreateCategoryHeader(parent, categoryName, noBG, width, heig
     end
 
     local categoryTitle = categoryBg:CreateFontString(nil, "OVERLAY")
-    categoryTitle:SetFont(DFUI_GUI_FONT, SS(txtSize or 14), "OUTLINE")
+    categoryTitle:SetFont(DFUI.tools.GUIFont(), SS(txtSize or DFUI.tools.CATEGORY_FONT_SIZE), "OUTLINE")
+    DFUI.tools.TrackFont(categoryTitle)
     categoryTitle:SetPoint("CENTER", categoryBg, "CENTER", 0, 1)
     local words = string.gfind(categoryName, "%S+")
     local capitalizedWords = {}
@@ -421,60 +581,24 @@ function DFUI.tools.CreateCheckbox(parent, name, moduleName, key, noCall)
     checkbox:SetWidth(20)
     checkbox:SetHeight(20)
 
-    local label = checkbox:CreateFontString(nil, "BACKGROUND")
-    label:SetFont(DFUI_GUI_FONT, SS(12), "OUTLINE")
-    label:SetPoint("LEFT", checkbox, "RIGHT", 5, 0)
-    local displayTxt = string.gsub(key, "(%l)(%u)", "%1 %2")
-    displayTxt = string.upper(string.sub(displayTxt, 1, 1)) .. string.sub(displayTxt, 2)
-    label:SetText(displayTxt)
-    label:SetTextColor(.9,.9,.9)
-    checkbox.label = label
+    -- The module grid supplies its own localized name. Settings rows already
+    -- have a separate description and need no generated key label.
+    if key == "enabled" then
+        local label = DFUI.tools.CreateFont(checkbox, 12, "", {.9,.9,.9}, "LEFT")
+        label:SetPoint("LEFT", checkbox, "RIGHT", 5, 0)
+        checkbox.label = label
+    end
 
     local currentValue = DFUI:GetTempDB(moduleName, key)
     checkbox:SetChecked(currentValue)
 
     checkbox:SetScript("OnClick", function()
         local isChecked = this:GetChecked()
+        if DFUI.gui.Settings:GuardChoice(moduleName,key,isChecked and true or false) then return end
         if noCall then
-            DFUI:SetTempDBNoCallback(moduleName, key, isChecked == 1)
+            DFUI.gui.Settings:Write(moduleName, key, isChecked and true or false, true)
         else
-            DFUI:SetTempDB(moduleName, key, isChecked == 1)
-        end
-    end)
-
-    return checkbox
-end
-
-function DFUI.tools.CreateShaguCheckbox(parent, name, key)
-    local checkbox = CreateFrame("CheckButton", name, parent, "UICheckButtonTemplate")
-    checkbox:SetWidth(20)
-    checkbox:SetHeight(20)
-
-    local label = checkbox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    label:SetFont(DFUI_GUI_FONT, SS(14), "OUTLINE")
-    label:SetPoint("LEFT", checkbox, "RIGHT", 5, 0)
-    label:SetText(key)
-    label:SetTextColor(.9,.9,.9)
-    checkbox.label = label
-
-    local initial = (ShaguTweaks_config and ShaguTweaks_config[key] == 1)
-    checkbox:SetChecked(initial)
-
-    checkbox:SetScript("OnClick", function()
-        local checked = checkbox:GetChecked() and true or false
-
-        if checked then
-            ShaguTweaks_config[key] = 1
-            local mod = ShaguTweaks.mods[key]
-            if mod and mod.enable then
-                mod:enable()
-            end
-        else
-            ShaguTweaks_config[key] = 0
-            local mod = ShaguTweaks.mods[key]
-            if mod and mod.disable then
-                mod:disable()
-            end
+            DFUI.gui.Settings:Write(moduleName, key, isChecked and true or false)
         end
     end)
 
@@ -497,60 +621,39 @@ function DFUI.tools.CreateSlider(parent, name, moduleName, key, minVal, maxVal, 
     slider:SetMinMaxValues(minVal or 0, maxVal or 5)
     if step then slider:SetValueStep(step) end
 
-    local fmt = (step and step >= 1) and "%d" or "%.1f"
-
-    local label = slider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    label:SetPoint("BOTTOMLEFT", slider, "TOPLEFT", 0, -0)
-    local displayTxt = string.gsub(key, "(%l)(%u)", "%1 %2")
-    displayTxt = string.upper(string.sub(displayTxt, 1, 1)) .. string.sub(displayTxt, 2)
-    label:SetText(displayTxt)
-    label:SetFont(DFUI_GUI_FONT, SS(12), "OUTLINE")
-    label:SetTextColor(.9,.9,.9)
-    slider.label = label
+    step = step or .1
+    local fmt = sliderFormat(step)
 
     local valueText = slider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     valueText:SetPoint("LEFT", slider, "RIGHT", 1, -0)
     valueText:SetTextColor(1, 1, 1)
-    valueText:SetFont(DFUI_GUI_FONT, SS(12), "OUTLINE")
+    valueText:SetFont(DFUI.tools.GUIFont(), SS(DFUI.Typography.number), "OUTLINE")
+    DFUI.tools.TrackFont(valueText)
     slider.valueText = valueText
 
     slider.moduleName = moduleName
     slider.configKey = key
 
-    local currentValue = DFUI:GetTempDB(moduleName, key)
-    slider:SetValue(currentValue)
-    valueText:SetText(string.format(fmt, currentValue))
-
+    function slider:RefreshValue(value)
+        self.syncing = true
+        self:SetValue(value)
+        self.syncing = nil
+        valueText:SetText(DFUI.gui.Settings:DisplayValue(moduleName,key,value) or string.format(fmt, value))
+    end
+    slider:RefreshValue(DFUI:GetTempDB(moduleName, key))
     slider:SetScript("OnValueChanged", function()
-        local newValue = this:GetValue()
-        local roundedValue
-        if step and step >= 1 then
-            roundedValue = math.floor(newValue + 0.5)
-        else
-            roundedValue = math.floor(newValue * 10 + 0.5) / 10
-        end
-        this.valueText:SetText(string.format(fmt, roundedValue))
+        if this.syncing or this.isDisabled then return end
+        local ticks = math.floor((this:GetValue() - minVal) / step + .5)
+        local value = math.min(maxVal, math.max(minVal, minVal + ticks * step))
+        value = tonumber(string.format("%.6f", value))
+        valueText:SetText(DFUI.gui.Settings:DisplayValue(moduleName,key,value) or string.format(fmt, value))
         if noCall then
-            DFUI:SetTempDBNoCallback(this.moduleName, this.configKey, roundedValue)
+            DFUI.gui.Settings:Write(moduleName, key, value, true)
         else
-            DFUI:SetTempDB(this.moduleName, this.configKey, roundedValue)
+            DFUI.gui.Settings:Write(moduleName, key, value)
         end
     end)
-
-    slider:EnableMouseWheel(true)
-    slider:SetScript("OnMouseWheel", function()
-        local wheelStep = step or 0.1
-        local value = this:GetValue()
-        local minValue, maxValue = this:GetMinMaxValues()
-
-        if arg1 > 0 then
-            value = math.min(value + wheelStep, maxValue)
-        else
-            value = math.max(value - wheelStep, minValue)
-        end
-        this:SetValue(value)
-    end)
-
+    sliderWheel(slider, step)
     return slider
 end
 
@@ -616,183 +719,82 @@ function DFUI.tools.CreateColour(parent, name, moduleName, key)
     slider:SetMinMaxValues(1, COLOR_COUNT)
     slider:SetValueStep(1)
 
-    local label = slider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    label:SetPoint("BOTTOMLEFT", slider, "TOPLEFT", 0, -0)
-    local displayText = string.gsub(key, "(%l)(%u)", "%1 %2")
-    displayText = string.upper(string.sub(displayText, 1, 1)) .. string.sub(displayText, 2)
-    label:SetText(displayText)
-    label:SetFont("Fonts\\FRIZQT__.TTF", SS(11), "")
-    label:SetTextColor(.9,.9,.9)
-    slider.label = label
-
     local valueText = slider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     valueText:SetPoint("LEFT", slider, "RIGHT", 1, -0)
     valueText:SetTextColor(1, 1, 1)
-    valueText:SetFont("Fonts\\FRIZQT__.TTF", SS(10), "")
+    valueText:SetFont(DFUI.tools.GUIFont(), SS(DFUI.Typography.number), "OUTLINE")
+    DFUI.tools.TrackFont(valueText)
     slider.valueText = valueText
 
     slider.moduleName = moduleName
     slider.configKey = key
 
-    local colorSwatch = parent:CreateTexture(nil, "ARTWORK")
+    local colorSwatch = slider:CreateTexture(nil, "ARTWORK")
     colorSwatch:SetWidth(20)
     colorSwatch:SetHeight(20)
     colorSwatch:SetPoint("LEFT", valueText, "RIGHT", 5, 0)
     colorSwatch:SetTexture("Interface\\ChatFrame\\ChatFrameColorSwatch")
 
-    local currentValue = DFUI:GetTempDB(moduleName, key)
-    local initialIndex = 1
-
-    if type(currentValue) == "table" and table.getn(currentValue) >= 3 then
-        local r, g, b = currentValue[1], currentValue[2], currentValue[3]
-
-        colorSwatch:SetVertexColor(r, g, b)
-
-        for i=1, COLOR_COUNT do
-            if BASIC_COLORS[i][1] == r and BASIC_COLORS[i][2] == g and BASIC_COLORS[i][3] == b then
-                initialIndex = i
+    function slider:RefreshValue(rgb)
+        local selected = 1
+        rgb = rgb or BASIC_COLORS[1]
+        for i = 1, COLOR_COUNT do
+            local c = BASIC_COLORS[i]
+            if c[1] == rgb[1] and c[2] == rgb[2] and c[3] == rgb[3] then
+                selected = i
                 break
             end
         end
-    else
-        colorSwatch:SetVertexColor(BASIC_COLORS[1][1], BASIC_COLORS[1][2], BASIC_COLORS[1][3])
+        self.syncing = true
+        self:SetValue(selected)
+        self.syncing = nil
+        colorSwatch:SetVertexColor(rgb[1], rgb[2], rgb[3])
+        valueText:SetText(selected)
     end
-
-    slider:SetValue(initialIndex)
-    valueText:SetText(initialIndex)
-
+    slider:RefreshValue(DFUI:GetTempDB(moduleName, key))
     slider:SetScript("OnValueChanged", function()
-        local newValue = this:GetValue()
-        local index = math.floor(newValue + 0.5)
-        if index < 1 then index = 1 end
-        if index > COLOR_COUNT then index = COLOR_COUNT end
-
+        if this.syncing or this.isDisabled then return end
+        local index = math.min(COLOR_COUNT, math.max(1, math.floor(this:GetValue() + .5)))
+        local c = BASIC_COLORS[index]
         valueText:SetText(index)
-        colorSwatch:SetVertexColor(BASIC_COLORS[index][1], BASIC_COLORS[index][2], BASIC_COLORS[index][3])
-        DFUI:SetTempDB(moduleName, key, BASIC_COLORS[index])
+        colorSwatch:SetVertexColor(c[1], c[2], c[3])
+        DFUI.gui.Settings:Write(moduleName, key, {c[1], c[2], c[3]})
     end)
-
-    slider:EnableMouseWheel(true)
-    slider:SetScript("OnMouseWheel", function()
-        local step = 1
-        local value = this:GetValue()
-        local minValue, maxValue = this:GetMinMaxValues()
-
-        if arg1 > 0 then
-            value = math.min(value + step, maxValue)
-        else
-            value = math.max(value - step, minValue)
-        end
-        this:SetValue(value)
-    end)
+    sliderWheel(slider, 1)
     return slider
 end
 
 function DFUI.tools.CreateDropDown(parent, name, moduleName, key, items, noCall, h, w)
-    local BUTTON_HEIGHT = 20
-    local Y_SPACING = 25
-
-    local btn = DFUI.tools.CreateButton(parent, nil, w, h)
-    local btnTxt = btn:CreateFontString(nil, "OVERLAY")
-    btnTxt:SetFont(DFUI_GUI_FONT, SS(12), "OUTLINE")
-    btnTxt:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    local displayTxt = string.gsub(key, "(%l)(%u)", "%1 %2")
-    displayTxt = string.upper(string.sub(displayTxt, 1, 1)) .. string.sub(displayTxt, 2)
-    btnTxt:SetText(displayTxt)
-    btnTxt:SetTextColor(1, 1, 1)
-    btn.text = btnTxt
-
+    local value = DFUI.tools.FontChoice(DFUI:GetTempDB(moduleName, key), key)
+    local btn = DFUI.tools.CreateButton(parent, value, w, h)
+    if DFUI.tools.FontNote(value, key) then
+        btn:SetScript("OnEnter", function()
+            GameTooltip:SetOwner(btn,"ANCHOR_RIGHT")
+            GameTooltip:SetText(DFUI.tools.FontNote(DFUI:GetTempDB(moduleName,key), key))
+            GameTooltip:Show()
+        end)
+        btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
     if name then
         local label = DFUI.tools.CreateFont(parent, 12, name)
         label:SetPoint("RIGHT", btn, "LEFT", -5, 0)
     end
-
-    local currentValue = DFUI:GetTempDB(moduleName, key)
-    if currentValue then
-        btnTxt:SetText(currentValue)
+    btn.dfSettingChoices=true
+    btn.choiceLabel=function(v) return DFUI.gui.Settings:DisplayValue(moduleName,key,v) or v end
+    function btn:RefreshChoice(v)
+        self.selectedValue=DFUI.tools.FontChoice(v,key)
+        self.text:SetText(self.choiceLabel(self.selectedValue))
     end
-
-    if not btn.popup then
-        local popup = CreateFrame("Frame", nil, UIParent)
-        popup:SetWidth(btn:GetWidth() - 1)
-        popup:SetHeight((table.getn(items) - 1) * Y_SPACING + BUTTON_HEIGHT + 10)
-        popup:SetPoint("TOP", btn, "BOTTOM", 0, 3)
-        popup:SetFrameLevel(btn:GetFrameLevel() + 1)
-        popup:SetFrameStrata("DIALOG")
-        popup:SetToplevel(true)
-        popup:EnableMouse(true)
-        DFUI.tools.GradientLine(popup, "TOP", 2)
-
-        local bg = popup:CreateTexture(nil, "BACKGROUND")
-        bg:SetTexture("Interface\\Buttons\\WHITE8X8")
-        bg:SetAllPoints(popup)
-        bg:SetVertexColor(0, 0, 0, .8)
-
-        popup:Hide()
-        btn.popup = popup
-        popup.isHovered = false
-
-        if items then
-            for i = 1, table.getn(items) do
-                local itemBtn = DFUI.tools.CreateButton(popup, items[i], popup:GetWidth() - 5, BUTTON_HEIGHT, true)
-                itemBtn:SetFrameLevel(popup:GetFrameLevel() + 1)
-                itemBtn:SetPoint("TOP", popup, "TOP", 0, -(i - 1) * Y_SPACING - 5)
-                itemBtn.itemText = items[i]
-
-                itemBtn:SetScript("OnClick", function()
-                    btn.text:SetText(this.itemText)
-                    if noCall then
-                        DFUI:SetTempDBNoCallback(moduleName, key, this.itemText)
-                    else
-                        DFUI:SetTempDB(moduleName, key, this.itemText)
-                    end
-                    popup:Hide()
-                end)
-                itemBtn:SetScript("OnEnter", function()
-                    popup.isHovered = true
-                end)
-                itemBtn:SetScript("OnLeave", function()
-                    popup.isHovered = false
-                end)
-            end
-        end
-
-        popup:SetScript("OnEnter", function()
-            popup.isHovered = true
-        end)
-    end
-
-    btn:SetScript("OnClick", function()
-        if btn.popup:IsVisible() then
-            btn.popup:Hide()
+    btn:RefreshChoice(value)
+    attachChoices(btn, DFUI.tools.FontChoices(items, key), function(choice)
+        if DFUI.gui.Settings:GuardChoice(moduleName,key,choice) then return end
+        btn:RefreshChoice(choice)
+        if noCall then
+            DFUI.gui.Settings:Write(moduleName, key, choice, true)
         else
-            btn.popup:Show()
+            DFUI.gui.Settings:Write(moduleName, key, choice)
         end
     end)
-
-    btn:SetScript("OnEnter", function()
-        btn.popup.isHovered = true
-    end)
-
-    btn:SetScript("OnLeave", function()
-        btn.popup.isHovered = false
-    end)
-
-    btn.popup:SetScript("OnLeave", function()
-        btn.popup.isHovered = false
-        local f = CreateFrame("Frame")
-        f.elapsed = 0
-        f:SetScript("OnUpdate", function()
-            this.elapsed = this.elapsed + arg1
-            if this.elapsed > 0.1 then
-                if not btn.popup.isHovered then
-                    btn.popup:Hide()
-                end
-                this:SetScript("OnUpdate", nil)
-            end
-        end)
-    end)
-
     return btn
 end
 
@@ -849,7 +851,8 @@ end
 
 function DFUI.tools.CreateFontWarner(parent, size, text, colour, pulse, time)
     local fontString = parent:CreateFontString(nil, "OVERLAY")
-    fontString:SetFont(DFUI_GUI_FONT, SS(size or 14), "OUTLINE")
+    fontString:SetFont(DFUI.tools.GUIFont(), SS(size or 14), "OUTLINE")
+    DFUI.tools.TrackFont(fontString)
 
     if colour then
         fontString:SetTextColor(colour[1], colour[2], colour[3])

@@ -1,0 +1,857 @@
+-- Reusable drawing regions. No unit events, action buttons or live cast bindings.
+local P={textures={},texts={},spirals={}}
+local Type=DFUI.Typography
+DFUI.gui.Samples=P
+local root="Interface\\AddOns\\Dragonflight\\media\\tex\\"
+local white="Interface\\Buttons\\WHITE8X8"
+local icons={"Spell_Frost_FrostBolt02","Spell_Fire_FlameBolt","Spell_Holy_PowerWordShield",
+    "Spell_Holy_Renew","Spell_Nature_Lightning","Spell_Arcane_Blink","Spell_Shadow_ShadowBolt",
+    "Spell_Frost_FrostNova","Spell_Holy_HolyBolt","Spell_Nature_Rejuvenation","Spell_Fire_Immolation","Spell_Nature_Purge"}
+local function icon(i) return "Interface\\Icons\\"..icons[i] end
+local function place(t,x,y,w,h)
+    t.previewX,t.previewY,t.previewW,t.previewH=x,y,w,h
+    t:ClearAllPoints()
+    t:SetPoint("TOPLEFT",P.canvas,"CENTER",x,y)
+    t:SetWidth(math.max(.1,w)) t:SetHeight(math.max(.1,h))
+end
+local function tile(x,y,w,h,path,layer)
+    P.nt=P.nt+1
+    local t=P.textures[P.nt]
+    if not t then
+        t=P.canvas:CreateTexture(nil,"ARTWORK")
+        P.textures[P.nt]=t
+    end
+    t:SetAlpha(1)
+    t:SetBlendMode("BLEND")
+    t:SetDrawLayer(layer or "ARTWORK")
+    t:SetTexture(path or white)
+    t:SetVertexColor(1,1,1,1)
+    t:SetTexCoord(0,1,0,1)
+    place(t,x,y,w,h)
+    t:Show()
+    return t
+end
+-- The stock spark uses black for zero light. Match the live cast and energy bars.
+local function sparkTile(x,y,w,h)
+    local t=tile(x,y,w,h,"Interface\\CastingBar\\UI-CastingBar-Spark","OVERLAY")
+    t:SetBlendMode("ADD")
+    return t
+end
+local function box(x,y,w,h,r,g,b,a,layer)
+    local t=tile(x,y,w,h,nil,layer)
+    t:SetVertexColor(r,g,b,a or 1)
+    return t
+end
+local function text(s,x,y,w,h,size,font,align,flags,raw)
+    P.nf=P.nf+1
+    local f=P.texts[P.nf]
+    if not f then
+        f=P.labels:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        P.texts[P.nf]=f
+    end
+    -- A pooled timer may previously have been a name, and vice versa.
+    f.dfSize,f.dfFont=nil,nil
+    if raw then f:SetShadowOffset(0,0) else Type.Shadow(f) end
+    f:SetFont(font or Type.face,size,flags or "OUTLINE")
+    f:SetAlpha(1)
+    f:SetJustifyH(align or "CENTER")
+    f:SetTextColor(1,1,1)
+    place(f,x,y,w,h)
+    f:SetText(DFUI.TruncateToWidth(s,w,f))
+    f:Show()
+    return f
+end
+-- Live bars, cooldowns and unit timers are created without a FontObject template.
+local function plainText(s,x,y,w,h,size,font,align,flags)
+    return text(s,x,y,w,h,size,font,align,flags,true)
+end
+local function fit(w,h,scale)
+    P.requested=scale or 1
+    P.factor=math.min(P.requested,(P.limit or 774)/w,(P.room or 104)/h)
+    P.canvas:SetScale(P.factor)
+end
+-- Include all child regions, not just the base frame. Move the entire group
+-- together so large aura offsets and multi-row layouts keep their geometry.
+function P:FitContent()
+    local l,r,t,b=1e6,-1e6,-1e6,1e6
+    local function collect(pool,n)
+        for i=1,n do
+            local v=pool[i]
+            if v:IsShown() then
+                l=math.min(l,v.previewX) r=math.max(r,v.previewX+v.previewW)
+                t=math.max(t,v.previewY) b=math.min(b,v.previewY-v.previewH)
+            end
+        end
+    end
+    collect(self.textures,self.nt)
+    collect(self.texts,self.nf)
+    if r<=l or t<=b then return end
+    local zoom=P.large and DFUI.gui.Settings.base.workspace and P.kind~="Plate" and 2 or 1
+    fit(r-l,t-b,self.requested*zoom)
+    local dx,dy=(r+l)/2,(t+b)/2
+    local function center(pool,n)
+        for i=1,n do
+            local v=pool[i]
+            place(v,v.previewX-dx,v.previewY-dy,v.previewW,v.previewH)
+        end
+    end
+    center(self.textures,self.nt)
+    center(self.texts,self.nf)
+end
+
+local function tint(t,rgb,dark)
+    local v=1-dark
+    t:SetVertexColor(rgb[1]*v,rgb[2]*v,rgb[3]*v)
+end
+local function bound(v,a,b) return math.max(a,math.min(b,v)) end
+P.draw={tile=tile,box=box,text=text,tint=tint,root=root}
+
+local classes={"WARRIOR","MAGE","PRIEST","ROGUE","DRUID","SHAMAN","PALADIN","HUNTER","WARLOCK"}
+local names={"铁卫","霜语","晨曦","青禾","逐风","长夜","苍岚","暮雪","远山","星辰",
+    "暗影","燎原","冰河","流萤","雾月","风歌","暖阳","白露","寒星","烁金",
+    "冬青","疾风","雪落","观海","千叶","红枫","月白","洛川","星尘","黑石",
+    "轻羽","霜狼","清泉","云游","余烬","碎星","听雨","追光","皓月","秋水"}
+function P:Raid(mode)
+    local card=DFUI.gui.Settings.raidCard
+    local draft=card and card.profile==DFUI.tempDB.Raid and card.draft
+    local d=draft or DFUI.tempDB.Raid
+    local fighting=not self.docked or not self.raidCalm
+    local n=mode==1 and 1 or (mode==2 and 5 or 40)
+    local raid=DFUI.Raid
+    local p=raid:Plan(d,raid:SampleGroups(n,d.partyMode and d.pets),d.compact,d.headers)
+    local w,h,hp=p.w,p.h,p.hp
+    local watch=raid:CompileRules(d,p.aura)
+    local inset=watch and p.aura.inset or 2
+    local editing=self.editKey and string.find(self.editKey,"^track")
+    local hint=""
+    if editing or d.tracking then
+        hint=(not d.tracking and "光环已关闭" or h<32 and "光环需高度 ≥ 32" or
+            watch and "光环位置示例" or "尚未填写光环").." · "..d.trackSize.."  ·  "
+    end
+    if self.editKey=="rangeAlpha" then hint="末位超距 · 不透明度 "..d.rangeAlpha.."%  ·  "
+    elseif self.editKey=="healDisplay" then hint="预读 · "..d.healDisplay.."  ·  "
+    elseif self.editKey=="smartCenter" then hint=d.smartCenter and "按满团居中  ·  " or "按锚点排列  ·  "
+    elseif self.editKey=="powerSide" or self.editKey=="powerSize" then
+        hint=(p.power and "资源条" or "资源条已隐藏 · ")..d.powerSide.." "..d.powerSize.."  ·  "
+    end
+    fit(p.width,p.height,d.scale)
+    if d.smartCenter and (p.dx>0 or p.dy>0) then
+        box(-p.width/2,p.height/2,p.width,p.height,.35,.54,.69,.12,"BACKGROUND")
+    end
+    for _,t in pairs(p.titles) do
+        local title=text(t.text,t.x-p.width/2,p.height/2-t.y,t.w,t.h,d.compact and 10 or Type.dense)
+        title:SetTextColor(unpack(Type.gold))
+    end
+    for i,cell in ipairs(p.cells) do
+        local j=cell.slot
+        local x,y=cell.x-p.width/2,p.height/2-cell.y
+        local firstTexture,firstFont=self.nt+1,self.nf+1
+        local class=classes[math.mod(i-1,9)+1]
+        local c=DFUI:GetClassColor(class) or {r=.29,g=.58,b=.81}
+        local flag=fighting and (i==15 and "离线" or i==32 and "死亡") or nil
+        local active=fighting and not flag
+        local pct=flag and 0 or active and (.51+math.mod((i-1)*17,50)/100) or 1
+        local fx,fy=x+p.hx,y-p.hy
+        local fw,fh=p.hw,hp
+        if d.vertical then fh=hp*pct else fw=fw*pct end
+        if i==1 then box(x,y,w,h,1,.86,.22,1,"BACKGROUND")
+        else box(x,y,w,h,.06,.07,.08,1,"BACKGROUND") end
+        box(x+1,y-1,w-2,h-2,.07,.08,.11,1,"BORDER")
+        if not flag then box(fx,fy-hp+fh,fw,fh,c.r*.79,c.g*.79,c.b*.79) end
+        if p.power and not flag then
+            local ratio=active and (.41+math.mod(i*13,60)/100) or 1
+            local mh=p.mpVertical and p.mh*ratio or p.mh
+            local power=DFUI.powerColors and DFUI.powerColors[class=="WARRIOR" and 1 or class=="ROGUE" and 3 or 0]
+            local bar=box(x+p.mx,y-p.my-p.mh+mh,p.mpVertical and p.mw or p.mw*ratio,mh,.1,.38,.9)
+            if power then bar:SetVertexColor(power[1],power[2],power[3],1) end
+        end
+        if active and d.prediction and DFUI.tempDB.HealPredict.enabled and j<=2 and pct<=.82 then
+            local db=DFUI.tempDB.HealPredict
+            local rgb=db.predictColor
+            if d.healDisplay~="仅数字" then
+                if d.vertical then box(fx,fy-hp+fh+hp*.18,fw,hp*.18,rgb[1],rgb[2],rgb[3],db.predictAlpha)
+                else box(fx+fw,fy,p.hw*.18,hp,rgb[1],rgb[2],rgb[3],db.predictAlpha) end
+            end
+            if d.healDisplay~="仅条" then text("+540",x+1,y-h+11,w-3,11,9,nil,"RIGHT"):SetTextColor(.45,1,.48) end
+        end
+        if active and d.combat and j==2 then
+            box(x+1,y-1,w-2,1,1,.22,.12) box(x+1,y-h+2,w-2,1,1,.22,.12)
+            box(x+1,y-1,1,h-2,1,.22,.12) box(x+w-2,y-1,1,h-2,1,.22,.12)
+        end
+        if active and d.aggro and j==1 then box(x+w-6,y-1,5,5,1,.1,.08) end
+        if active and d.lowMana>0 and j==3 then box(x+2,y-h+5,10,3,.22,.62,1) end
+        local name=cell.group==9 and cell.member.name or names[i]
+        if active and pct*100<d.deficit then name="-"..math.floor(3000*(1-pct)+.5) end
+        local line=math.min(h,p.font+3)
+        local member=text("",x+inset,y-(h-line)/2,w-2*inset,line,p.font)
+        Type.RaidName(member,name,flag,w-2*inset)
+        local dispel=active and d.dispel and (j==1 or j==3)
+        if dispel then box(x+1,y-2,5,8,1,0,1) end
+        if active and d.buffs and (j==1 or j==4) then tile(x+(dispel and 7 or 2),y-1,7,7,icon(4)) end
+        if active and d.feedback and j==1 and hp>=20 then text("+86",x,y-1,w,9,8):SetTextColor(.3,1,.25) end
+        if cell==p.cells[1] and p.aura then
+            for i=1,8 do
+                if (watch and watch.slots[i]~=nil) or (not watch and editing) then
+                    local dx,dy,size=raid:WatchPoint(p.aura,i)
+                    local rgb=d["trackTint"..i]
+                    box(x+dx,y-dy,size,size,rgb[1],rgb[2],rgb[3])
+                end
+            end
+        end
+        if not flag and ((self.editKey=="rangeAlpha" and i==5) or (active and self.docked and (i==5 or i==23))) then
+            for i=firstTexture,self.nt do self.textures[i]:SetAlpha(d.rangeAlpha/100) end
+            for i=firstFont,self.nf do self.texts[i]:SetAlpha(d.rangeAlpha/100) end
+        end
+    end
+    return (draft and "预设未应用  ·  " or "")..hint..w.." × "..h.."  ·  "..(p.across and "每行 " or "每列 ")..p.rows.." 人  ·  "..(d.compact and "紧凑" or d.vertical and "纵向血条" or "横向血条")
+end
+
+function P:Cast(mode)
+    local d=DFUI.tempDB.Cast
+    local target=mode==4
+    local w,h=target and 126 or d.barWidth,target and 14 or d.barHeight
+    local x=-w/2
+    local media=root.."castbar\\"
+    local reverse=mode==2
+    local stopped=mode==3
+    local direction=target and "left" or d.setFillDirection
+    local font=DFUI.env.GetFontPath(d.castFont)
+    local size=target and 11 or d.fontSize
+    fit(w+math.max(44,2*h+16),math.max(h+15,target and 0 or 2*math.abs(d.fontY)+size+3,d.showShadow and 3*h+8 or 0),self.large and DFUI.gui.Settings.base.workspace and 2 or 1)
+    if d.showShadow and not target then tile(x,-h/2+5,w,h+9,media.."CastingBarFrameDropShadow.blp","BACKGROUND") end
+    if target then box(x,h/2,w,h,.08,.08,.08,1,"BACKGROUND")
+    else tint(tile(x,h/2,w,h,media.."CastingBarBackground.blp","BACKGROUND"),d.castColor,d.castDarkMode) end
+    local fill=tile(x,h/2,w,h,not target and media.."CastingBarStandard3.tga" or nil,"BORDER")
+    if stopped then fill:SetVertexColor(.94,.16,.12)
+    elseif target then fill:SetVertexColor(.83,.48,.09)
+    else fill:SetVertexColor(1,.82,0) end
+    if not target then tint(tile(x,h/2,w,h,media.."CastingBarFrame.blp"),d.castColor,d.castDarkMode) end
+    if target then tile(x-h-1,h/2,h,h,icon(1))
+    elseif d.showIcon then tile(x-20,8,16,16,icon(reverse and 6 or 1)) end
+    local spark,second
+    if not stopped and not target then
+        spark=sparkTile(x,h/2,25,h+15)
+        if direction=="center" then second=sparkTile(x,h/2,25,h+15) end
+    end
+    local time
+    local title=stopped and "已中断" or (reverse and "奥术飞弹" or "寒冰箭")
+    if target then text(title,x+1,7,w-2,14,Type.secondary)
+    else
+        time=plainText("3.0",x,0,w,size+3,size,font,"RIGHT")
+        local _,reserve,right,start,stop=DFUI.CastTextBounds(d,time,"3.0")
+        local y=d.fontY+(size+3)/2
+        place(time,x+right-reserve,y,reserve,size+3)
+        if not d.showTime then time:Hide() end
+        if d.showSpell then plainText(title,x+start,y,stop-start,size+3,size,font,d.textAlign) end
+    end
+    local elapsed,acc=0,0
+    local function tick(dt)
+        elapsed=math.mod(elapsed+dt,3)
+        local f=stopped and .64 or elapsed/3
+        if reverse then f=1-f end
+        local left=direction=="center" and (1-f)/2 or direction=="right" and 1-f or 0
+        place(fill,x+left*w,h/2,w*f,h)
+        fill:SetTexCoord(left,left+f,0,1)
+        if spark then place(spark,x+(direction=="right" and left or left+f)*w-12.5,(h+15)/2,25,h+15) end
+        if second then place(second,x+left*w-12.5,(h+15)/2,25,h+15) end
+        if time then time:SetText(string.format("%.1f",stopped and 1.1 or 3-elapsed)) end
+    end
+    tick(.03)
+    if not stopped then
+        self.canvas:SetScript("OnUpdate",function()
+            acc=acc+arg1
+            if acc>=.035 then tick(acc) acc=0 end
+        end)
+    end
+    return w.." × "..h..(target and (DFUI.tempDB.TargetCast.showBar and "  ·  目标施法" or "  ·  目标施法已关闭") or "  ·  模拟 3 秒施法")
+end
+
+local media=root.."unitframes\\"
+local function swipe(texture,seconds)
+    if not CooldownFrame_SetTimer then return end
+    P.ns=P.ns+1
+    local model=P.spirals[P.ns]
+    if not model then
+        model=CreateFrame("Model",nil,P.canvas,"CooldownFrameTemplate")
+        P.spirals[P.ns]=model
+        model.noCooldownCount=true
+        model:EnableMouse(false)
+    end
+    model:ClearAllPoints()
+    model:SetAllPoints(texture)
+    CooldownFrame_SetTimer(model,math.max(.01,GetTime()+seconds-10),10,1)
+end
+local function auraIcons(a,prefix)
+    if not a.enabled then return 0 end
+    local buff=prefix=="buffBar"
+    local pos=buff and prefix or prefix.."Aura"
+    local size=a[pos.."Size"]
+    local gap=a[pos.."Spacing"]
+    local per=buff and a.buffBarPerRow or a[prefix.."AurasPerRow"]
+    local right=not buff and a[prefix.."GrowRight"]
+    local target=prefix=="target"
+    local x,y=0,0
+    if not buff then
+        -- Growth changes column direction, not the anchor of the first icon.
+        x=(target and 128-size or (prefix=="player" and -128 or -64))+a[pos.."X"]
+        y=(prefix=="player" or target) and 43+a[pos.."Y"] or -18+a[pos.."Y"]
+    end
+    local count=0
+    local fontSize=a[prefix.."TimerFontSize"]
+    local outside=buff and not a.buffBarTimerInside
+    local stepY=size+gap+(outside and fontSize+2 or 0)
+    for group,kind in ipairs({"Buff","Debuff","Weapon"}) do
+        if (buff or group<3) and a[prefix..(buff and "Show" or "")..kind.."s"] then
+            local total=group==3 and 2 or ((buff or group==1) and 6 or 3)
+            for i=1,total do
+                local j=i
+                if buff and a.buffBarSortOrder=="Duration ascending" then j=total+1-i
+                elseif buff and a.buffBarSortOrder=="Default" then j=math.mod(i,total)+1 end
+                local dx=x+(right and 1 or -1)*math.mod(i-1,per)*(size+gap)
+                local dy=y-math.floor((i-1)/per)*stepY
+                local index=math.mod(j-1+(group-1)*6,12)+1
+                if group==2 then box(dx-1,dy+1,size+2,size+2,.83,.12,.09,1,"BORDER") end
+                local art=tile(dx,dy,size,size,icon(index))
+                local seconds=total-j+2
+                if group==2 and a[prefix.."ShowSpiral"] then swipe(art,seconds) end
+                if buff or a[prefix.."Show"..kind.."Timer"] then
+                    local style=a[prefix.."TimerStyle"]
+                    local f=plainText("",dx,outside and dy-size or dy,size,outside and fontSize+2 or size,fontSize)
+                    f:SetText(Type.AuraTime(seconds,style,not buff))
+                    Type.AuraColor(f,style)
+                end
+                count=count+1
+            end
+            y=y-math.ceil(total/per)*stepY-(buff and a.buffBarFrameSpacing or 0)
+        end
+    end
+    return count
+end
+
+local function portrait(x,y,size,unit)
+    local t=tile(x,y,size,size,nil,"BORDER")
+    local _,class=UnitClass("player")
+    if unit~="pet" and DFUI.tempDB.Player.classPortrait and DFUI.PortraitCoords[class] then
+        t:SetTexture(root.."ui\\UI-Classes-Circles.tga")
+        t:SetTexCoord(unpack(DFUI.PortraitCoords[class]))
+    elseif SetPortraitTexture then SetPortraitTexture(t,"player")
+    else t:SetTexture(icon(3)) end
+end
+
+local function barText(value,maximum,hidePercent,showMax,x,y,w,h,size,font,color,suffix,compact)
+    local fmt=compact and DFUI.env.FormatNumber or tostring
+    local s=fmt(value)..(showMax and "/"..fmt(maximum) or "")..(suffix or "")
+    local percent=hidePercent and "" or math.floor(value/maximum*100).."%"
+    local f=plainText("",x,y,w,h,size,font,hidePercent and "CENTER" or "RIGHT")
+    local pct=not hidePercent and plainText("",x,y,w,h,size,font,"LEFT")
+    local left=Type.Bar(f,pct,s,percent,w,h,size,font,true)
+    if color then f:SetTextColor(unpack(color)) end
+    if pct and left>0 then
+        place(pct,x,y,math.max(left-2,1),h)
+        place(f,x+left,y,w-left,h)
+        if color then pct:SetTextColor(unpack(color)) end
+    elseif pct then f:SetJustifyH("CENTER") end
+end
+
+local function health(x,y,w,h,unit,d,fraction,overflow)
+    local db=DFUI.tempDB
+    local c={0,.9,.2}
+    if d.classColor or (d.colorClass and unit~="pet" and unit~="focus") then
+        local _,class=UnitClass("player")
+        local rgb=DFUI:GetClassColor(class)
+        if rgb then c={rgb.r,rgb.g,rgb.b} end
+    elseif (unit=="tot" or unit=="target") and d.colorReaction then c={1,.15,.1} end
+    local fill=tile(x,y,w*fraction,h,media.."healthDF2.tga","BORDER")
+    fill:SetVertexColor(unpack(c))
+    fill:SetTexCoord(0,fraction,0,1)
+    local effect=P.editKey
+    if effect=="enablePulse" or effect=="pulseColor" or effect=="enableCutout" or effect=="cutoutColor"
+        or effect=="shieldSuppressCutout" then
+        local pulse=d.enablePulse and tile(x,y,w*fraction,h,media.."healthDF2.tga","BORDER")
+        local suppressed=effect=="shieldSuppressCutout" and db.Shield.shieldSuppressCutout
+        local lost=d.enableCutout and not suppressed and tile(x+w*fraction,y,w*.16,h,media.."healthDF2.tga","BORDER")
+        if pulse then pulse:SetVertexColor(unpack(d.pulseColor)) pulse:SetBlendMode("ADD") end
+        if lost then lost:SetVertexColor(unpack(d.cutoutColor)) end
+        if pulse or lost then
+            local timer=0
+            P.canvas:SetScript("OnUpdate",function()
+                timer=math.mod(timer+arg1,1.6)
+                if pulse then pulse:SetAlpha(math.max(0,.55-timer)) end
+                if lost then lost:SetAlpha(math.max(0,1-timer)) end
+            end)
+        end
+        return
+    end
+    local predict=db.HealPredict
+    local key=({player="showPlayer",target="showTarget",party="showParty",focus="showFocus"})[unit]
+    local edge=x+w*fraction
+    if predict.enabled and key and predict[key] and not overflow then
+        local length=math.min(P.mode==12 and .4 or .16,1+predict.predictOverheal/100-fraction)*w
+        local color=predict.predictColor
+        box(edge,y-h*.13,length,h*.7,color[1],color[2],color[3],predict.predictAlpha,"BORDER")
+        edge=edge+length
+    end
+    local sh=db.Shield
+    if unit~="player" or not sh.enabled or not sh.shieldShowBar or P.mode==12 then return end
+    local width=math.min(x+w-edge,w*.096)
+    if width>0 then
+        local t=tile(edge,y-h*.13,width,h*.7,media.."shield-fill.blp","BORDER")
+        local v=sh.shieldTint
+        t:SetVertexColor(v[1],v[2],v[3],sh.shieldAlpha)
+        if sh.shieldOverlay then
+            local stripe=tile(edge,y-h*.13,width,h*.7,media.."shield-overlay.blp","BORDER")
+            stripe:SetTexCoord(0,width/32,0,h*.7/32)
+            stripe:SetAlpha(sh.shieldAlpha)
+        end
+    end
+    if overflow and sh.shieldGlow then
+        tile(x+w+sh.shieldGlowOffset,y,sh.shieldGlowWidth,h,media.."shield-overshield.blp"):SetAlpha(sh.shieldAlpha)
+    end
+end
+
+local function mana(x,y,w,h,player)
+    local texture=player and "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Status.tga" or "UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp"
+    local t=tile(x,y,w*.53,h,media..texture,"BORDER")
+    t:SetTexCoord(0,.53,0,1)
+    t:SetVertexColor(DFUI.env.GetPowerColor(0))
+end
+
+local function mini(prefix)
+    local d=DFUI.tempDB.Mini
+    local focus=prefix=="focus"
+    local sizes=Type.mini
+    local name=({pet="宠物",party="队友",tot="目标的目标",focus="焦点"})[prefix]
+    local f=DFUI.tempDB.Focus
+    local font=focus and Type.face or DFUI.env.GetFontPath(d.frameFont)
+    local scale=focus and f.focusFrameScale or d[prefix.."FrameScale"]
+    local key=({pet="Pet",party="Party",tot="Tot"})[prefix]
+    local w=prefix=="tot" and 60 or 69
+    local x=-19
+    fit(128,64,scale)
+    box(x,18,w,21,.04,.05,.08,1,"BACKGROUND")
+    health(x,19,w,18,prefix,d,.66)
+    mana(x,4,w,7,false)
+    portrait(-57.5,25.75,35,prefix)
+    tint(tile(-64,32,128,64,media.."pet.blp"),d.miniColor,d.miniDarkMode)
+    local label=(focus and plainText or text)(name,-20,30,focus and 42 or 67,13,sizes.name,font,nil,"")
+    local class=prefix=="party" and DFUI.Tweaks:On(8) and DFUI:GetClassColor("MAGE")
+    if class then label:SetTextColor(class.r,class.g,class.b) else label:SetTextColor(unpack(Type.gold)) end
+    if focus then
+        plainText("60",22,30,17,12,sizes.level,font,nil,""):SetTextColor(unpack(Type.gold))
+        plainText("66%",x,17,w,13,sizes.health,font)
+        if f.focusShowDebuffs then
+            local size=f.focusDebuffSize
+            for i=1,4 do tile(x+(i-1)*(size+2),-13,size,size,icon(i+4)) end
+        end
+    elseif d.miniTextShow then
+        local hide,max=d["no"..key.."Percent"],d["mini"..key.."TextMaxShow"]
+        if prefix=="party" and not hide then plainText("66%",x,17,w,13,sizes.health,font)
+        else barText(660,1000,hide,max,x+3,17,w-6,13,sizes.health,font) end
+        if prefix~="party" then barText(53,100,hide,max,x+3,4,w-6,7,sizes.mana,font) end
+    end
+    local n=(prefix=="pet" or prefix=="party") and auraIcons(DFUI.tempDB.Auras,prefix) or 0
+    return name.."  ·  缩放 "..string.format("%.0f%%",scale*100)..(n>0 and "  ·  "..n.." 个光环" or "")
+end
+
+function P:Unit(mode)
+    local db=DFUI.tempDB
+    local prefix=self.units[mode]
+    if prefix=="colors" then
+        for i,k in ipairs({"Warrior","Mage","Rogue","Druid","Hunter","Shaman","Priest","Warlock","Paladin","Mana","Rage","Focus","Energy"}) do
+            local key="color"..k
+            local x=math.mod(i-1,7)*92
+            local y=-math.floor((i-1)/7)*36
+            local color=db.Colors[key]
+            box(x,y,86,26,.07,.09,.12,1,"BACKGROUND")
+            box(x+3,y-3,20,20,unpack(color))
+            text(DFUI.defaults.Colors[key][7],x+26,y,58,26,12):SetTextColor(unpack(color))
+        end
+        return db.Colors.colorScheme.."  ·  职业与资源颜色"
+    end
+    local a=db.Auras
+    if prefix=="buffBar" then
+        if not a.enabled or a.buffBarMode=="Disabled" then return "独立增益栏已关闭" end
+        if a.buffBarMode=="Default" then return "使用客户端默认增益栏" end
+        local n=auraIcons(a,prefix)
+        return "独立增益栏  ·  "..n.." 个图标"
+    end
+    if mode>=3 and mode<=7 then return mini(prefix) end
+    local player=mode~=2
+    local overflow=mode==8
+    prefix=player and "player" or "target"
+    local d=player and db.Player or db.Target
+    local scale=d.frameScale
+    local font=DFUI.env.GetFontPath(d.frameFont)
+    local x,y=-128,43
+    local side=player and "" or "1"
+    local bx,w=player and -28 or -101,player and 130 or 129
+    fit(256,86,scale)
+    -- The player background is already left-handed. The border alone uses
+    -- PlayerFrameTexture's mirrored coordinates. Crop the transparent bottom.
+    local bg=tile(x,y,256,86,media.."UI-TargetingFrameDF"..side.."-Background.blp","BACKGROUND")
+    bg:SetTexCoord(0,1,0,86/128)
+    portrait(player and -86 or 26,31,62,prefix)
+    health(bx,14,w,30,prefix,d,overflow and 1 or mode==12 and .94 or .664,overflow)
+    mana(bx,-10,w,12,player)
+    local border=player and DFUI.PlayerBorderFile(d.eliteBorder) or "UI-TargetingFrameDF1.blp"
+    local frame=tile(x,y,256,86,media..border)
+    frame:SetTexCoord(player and 1 or 0,player and 0 or 1,0,86/128)
+    tint(frame,d[prefix.."Color"],d[prefix.."DarkMode"])
+    local nx=bx+(player and 3 or 26)
+    if DFUI.Tweaks:On(8) then
+        local _,class=UnitClass("player")
+        local c=DFUI:GetClassColor(class)
+        if c then box(nx-7,30,112,16,c.r,c.g,c.b,.48,"ARTWORK") end
+    end
+    text(player and "星辰" or "晨光",nx,31,97,18,d.nameSize,font,nil,""):SetTextColor(unpack(Type.gold))
+    text("60",player and bx+102 or bx+3,31,23,18,d.levelSize,font,nil,""):SetTextColor(unpack(Type.gold))
+    if d.textShow then
+        local hr=overflow and 1 or mode==12 and .94 or .664
+        local hc=d.textColoringHealth and {1,hr,hr}
+        local mc=d.textColoringResource and {1,.53,.53}
+        if DFUI.Tweaks:On(22)=="生命渐变与资源色" then
+            local r,g,b,mr,mg,mb=DFUI.Tweaks:StatusColors(hr,db.Colors.colorMana)
+            hc,mc={r,g,b},{mr,mg,mb}
+        end
+        local sh=db.Shield
+        local suffix
+        if player and mode~=12 and sh.enabled and sh.shieldShowText then
+            suffix=Type.ShieldSuffix(overflow and 12340 or 480,sh.shieldTextShort,sh.shieldTextFormat,
+                self.editKey=="shieldUncertainMark" and sh.shieldUncertainMark,sh.shieldTextColor)
+        end
+        barText(overflow and 5000 or mode==12 and 4700 or 3320,5000,d.noPercent,d.textMaxShow,bx+5,10,w-10,20,d.healthSize,font,hc,suffix,not player)
+        barText(1590,3000,d.noPercent,d.textMaxShow,bx+5,-10,w-10,12,d.manaSize,font,mc,nil,not player)
+    end
+    if mode==9 or mode==10 then
+        local combat=mode==9
+        if combat and db.PVPIcon.enabled then
+            local faction=UnitFactionGroup("player")=="Alliance" and "Alliance" or "Horde"
+            local badge=tile(-105,-5,40,40,media.."UI-PVP-"..faction..".blp")
+            if db.PVPIcon.pvpDark then badge:SetVertexColor(.1,.1,.1) end
+        end
+        if combat and d.energyTick then sparkTile(bx+58,-4,17,25) end
+        if (combat and d.combatGlow) or (not combat and d.restingGlow) then
+            local glow=tile(-92,35,200,76,media.."UI-Player-Status.blp")
+            glow:SetTexCoord(0,200/256,0,76/128)
+            glow:SetBlendMode("ADD")
+            if combat then glow:SetVertexColor(1,0,0) else glow:SetVertexColor(unpack(d.restingColor)) end
+            local speed=combat and d.glowSpeed or d.restingSpeed
+            local alpha=combat and d.glowAlpha or d.restingAlpha
+            local elapsed=0
+            glow:SetAlpha(alpha*.5)
+            self.canvas:SetScript("OnUpdate",function()
+                elapsed=math.mod(elapsed+arg1*speed,1)
+                glow:SetAlpha(alpha*(.5+.5*math.sin(elapsed*2*math.pi)))
+            end)
+        end
+    end
+    local n=auraIcons(a,prefix)
+    local label=mode==12 and ("过量治疗上限 "..db.HealPredict.predictOverheal.."%") or mode==9 and "战斗" or mode==10 and (d.frameHide and "休息 · 满血时隐藏" or "休息") or overflow and "满血护盾" or (player and "玩家" or "目标")
+    return label.."  ·  "..n.." 个光环  ·  缩放 "..string.format("%.0f%%",scale*100)
+end
+
+local function orbs()
+    local d=DFUI.tempDB.Orbs
+    local path=root.."orbs\\"
+    local size=150*d.orbScale
+    -- Keep an action bar reference so both offsets remain visible after fitting.
+    box(-216,18,432,36,.11,.14,.18,1,"BACKGROUND")
+    for i=1,12 do tile((i-7)*36+2,16,32,32,icon(i),"BACKGROUND") end
+    if not d.showOrbs then return "血球与蓝球已隐藏" end
+    for i,side in ipairs({"left","right"}) do
+        local left=i==1
+        local x=(left and -1 or 1)*(216+size/2-(45+d.orbXOffset)*d.orbScale)
+        local y=(10+d.orbYOffset)*d.orbScale
+        local pct=left and .22 or .53
+        local function layer(file,s,dx,dy,level)
+            local t=tile(x-s/2+dx,y+s/2+dy,s,s,path..file..".tga",level)
+            t:SetAlpha(d.orbAlpha)
+            return t
+        end
+        layer("orb_bg",size,0,0,"BORDER")
+        local filling=tile(x-size/2,y+size*(pct-.5),size,size*pct,path.."orb_filling21.tga","BORDER")
+        filling:SetTexCoord(0,1,1-pct,1)
+        filling:SetAlpha(d.orbAlpha)
+        if left then filling:SetVertexColor(.8,.1,.1) else filling:SetVertexColor(DFUI.env.GetPowerColor(0)) end
+        layer("orb_innershadow",size,0,0)
+        if d.showFrame then
+            local key=left and "frameL" or "frameR"
+            layer("orb_frame_"..side,size*d.frameScale,d[key.."X"]*d.orbScale,d[key.."Y"]*d.orbScale)
+        end
+        if d.showGloss then layer("orb_gloss",size,0,0) end
+        if left and pct<d.lowHealthAlert then layer("orb_lowhp_glow",size*1.4,0,0) end
+        if d.showText then
+            local v=left and "1100" or "1590"
+            if d.textFormat=="percent" then v=left and "22%" or "53%"
+            elseif d.textFormat~="current" then v=v..(left and "/5000" or "/3000") end
+            plainText(v,x-size/2,y+size/2,size,size,d.textSize*d.orbScale):SetAlpha(d.orbAlpha)
+        end
+    end
+    return d.enabled and "血球与蓝球  ·  生命 22%  ·  法力 53%" or "血球与蓝球  ·  模块已关闭，示意布局"
+end
+
+local function decorations(d,width,height,media)
+    if d.mainBarBG and d.mainBarGrid==1 then
+        for j=1,2 do
+            local w=width/2+6
+            local t=tile(j==1 and -w or 0,height/2+6,w,height+12,media.."HDActionBar.tga","BACKGROUND")
+            if j==2 then t:SetTexCoord(1,0,0,1) end
+            tint(t,d.barsColor,d.barsDarkMode)
+        end
+    end
+    if d.showGryphoon then
+        local alliance=UnitFactionGroup("player")=="Alliance"
+        local file=alliance and "GryphonNew" or "WyvernNew"
+        if d.altGryphoon then file=alliance and "altGyph" or "altWyv" end
+        local size=180*d.gryphoonScale
+        for i=1,2 do
+            local x=(i==1 and -1 or 1)*(width/2+d.gryphoonX+size/2)
+            local t=tile(x-size*.32,d.gryphoonY+size*.44,size*.64,size*.77,media..file..".tga","BACKGROUND")
+            if (i==1)==d.flipGryphoon then t:SetTexCoord(.82,.18,.06,.83) else t:SetTexCoord(.18,.82,.06,.83) end
+            t:SetAlpha(d.gryphoonAlpha)
+            tint(t,d.barsColor,d.barsDarkMode)
+        end
+    end
+    if d.pagingShow then
+        local s=d.pagingScale
+        local x=d.pagingSwap and -width/2-d.pagingX-25*s or width/2+d.pagingX
+        local y=(d.pagingSwap and -1 or 1)*(height-36)/2
+        tile(x,y+32*s,25*s,25*s,media.."page_up_normal.tga")
+        tile(x,y-7*s,25*s,25*s,media.."page_down_normal.tga")
+        text("1",x,y+7*s,25*s,14*s,11*s)
+    end
+end
+
+function P:Bars(mode)
+    local db=DFUI.tempDB
+    local d=db.Bars
+    local key=self.bars[mode]
+    if key=="orbs" then return orbs() end
+    if key=="combo" then
+        local c=db.ComboPoints
+        fit(170,30,c.scale)
+        for i=1,5 do
+            local path=root.."generic\\combo_"
+            local x=(i-3)*35-15
+            tile(x,15,30,30,path.."empty.blp","BORDER")
+            if i<=3 then tile(x,15,30,30,path.."full.blp"):SetVertexColor(unpack(c.color)) end
+        end
+        return "连击点  ·  3 / 5  ·  屏幕 Y 偏移 "..c.yOffset
+    end
+    local grid=mode<=5 and DFUI.BarLayouts[bound(math.floor(d[key.."Grid"]+.5),1,6)] or {cols=10,rows=1}
+    local size,spacing=mode<=5 and 36 or 30,d[key.."Spacing"]
+    local step=size+spacing
+    local width,height=grid.cols*step-spacing,grid.rows*step-spacing
+    local media=root.."actionbars\\"
+    local font=DFUI.env.GetFontPath(d.hotkeyFont)
+    fit(width+16,height+14,d[key.."Scale"])
+    self.canvas:SetAlpha(d[key.."Alpha"])
+    if mode==1 then decorations(d,width,height,media) end
+    for i=1,grid.cols*grid.rows do
+        local j=(mode==4 or mode==5) and 12-i or i-1
+        local x=math.mod(j,grid.cols)*step-width/2
+        local y=math.floor(j/grid.cols)*step-height/2+size
+        tile(x,y,size,size,i==4 and not d.macroIcons and "Interface\\Icons\\INV_Misc_QuestionMark" or icon(i),"BORDER")
+        tint(tile(x-2,y+2,size+4,size+4,media.."border.blp"),d.barsColor,d.barsDarkMode)
+        if i==1 then
+            tile(x,y,size,size,media.."uiactionbariconframehighlight.tga"):SetVertexColor(unpack(d.highlightColor))
+        end
+        if d.hotkeyShow then
+            local h=10*d.hotkeyScale+2
+            plainText(tostring(i),x+d.hotkeyX,y-size+h+d.hotkeyY,size,h,h-2,font):SetTextColor(unpack(d.hotkeyColour))
+        end
+        local cd=db.Cooldowns
+        if (i==2 or i==6) and cd.enabled and cd.showText then
+            local left=i==2 and 8 or 2
+            local lib=DFUI_Libs.libnameplate
+            local full=lib:SharedTimerStyle()
+            if full then
+                if full.blizzardText and full.totalThreshold<=10 then
+                    lib:Timer(plainText("",x,y,size,size,full.blizzardSize),left,full,size,full.blizzardSize)
+                end
+            elseif cd.minDuration<=left then
+                lib:OrdinaryTimer(plainText("",x,y,size,size,cd.fontSize),left,cd)
+            end
+        elseif i==3 and db.RangeIndicator.enabled then
+            local r=db.RangeIndicator
+            local v=r.indicatorDark and 0 or 1
+            local indicator
+            if r.indicatorSimple then
+                indicator=plainText("●",x+size-14,y+3,14,14,12)
+                indicator:SetTextColor(v,v*.2,v*.2)
+            else
+                indicator=tile(x,y,size,size,media.."indicator_.tga")
+                indicator:SetVertexColor(v,0,0)
+            end
+            indicator:SetAlpha(r.indicatorAlpha)
+            if r.indicatorFade and self.editKey=="indicatorFade" then
+                local elapsed=0
+                self.canvas:SetScript("OnUpdate",function()
+                    elapsed=math.mod(elapsed+arg1,2)
+                    indicator:SetAlpha(r.indicatorAlpha*bound(math.min(elapsed,1.2-elapsed)/.2,0,1))
+                end)
+            end
+        elseif i==4 and d.macroShow then
+            text("宏",x+d.macroX,y+d.macroY,size,9*d.macroScale+2,9*d.macroScale,font):SetTextColor(unpack(d.macroColour))
+        elseif i==5 and d.reagentCount then text("5",x,y,size-2,12,10,font,"RIGHT") end
+    end
+    local state=mode>=2 and mode<=5 and not d[key.."Show"] and "  ·  当前隐藏" or ""
+    return grid.cols.." 列 × "..grid.rows.." 行  ·  间距 "..spacing.."  ·  缩放 "..string.format("%.0f%%",d[key.."Scale"]*100)..state
+end
+
+-- Fixed absolute values, formatted by the same code as a real plate.
+local sampleHealth={GetMinMaxValues=function() return 0,5000 end,GetValue=function() return 4000 end}
+local sampleUnit={health=sampleHealth}
+function P:Plate(mode)
+    local lib=DFUI_Libs.libnameplate
+    if lib:Mode()=="external" then return "外部插件接管姓名板，未读取外部设置" end
+    local d=DFUI.tempDB.Nameplates
+    local style=DFUI.Plates.active and DFUI.Plates.active.config
+    local full=style
+    local friendly=mode==2
+    local selected=mode~=3
+    local w=style and style.width or 120
+    local h=style and style.healthHeight or 10
+    local state=full and "完整模式" or "基础模式"
+    if (d.renderMode=="full")~=(not not full) then state=state.."  ·  模式切换需重载" end
+    if not d.enabled then state=state.."  ·  模块已关闭" end
+    local caption=state.."  ·  "..w.." × "..h
+    if not full and self.editKey=="matchScale" then caption=caption..(d.matchScale and "  ·  跟随界面缩放" or "  ·  独立缩放") end
+    local color,cast=d.classColor,d.castbar
+    local font,fontSize,flags,levelSize,guildSize=nil,13,"OUTLINE",13,13
+    if full then
+        color=d.classColor and ((friendly and style.friendlyClassColor) or (not friendly and style.enemyClassColor))
+        cast=style.castbar and (selected or not style.castTargetOnly)
+        local visibility=friendly and style.showFriendly or style.showHostile
+        if visibility=="hide" or visibility=="0" then caption=caption.."  ·  该类已隐藏" end
+        if selected and style.targetZoom then
+            local zoom=1+style.zoomBonus
+            w,h=w*zoom,h*zoom*.9
+        elseif not selected then self.canvas:SetAlpha(style.inactiveAlpha) end
+        font,fontSize,flags,levelSize,guildSize=DFUI.PlateSettings:TextStyle(style)
+    end
+    local c=mode~=4 and color and DFUI:GetClassColor("MAGE")
+    local scale=d.matchScale and UIParent:GetScale() or 1
+    if self.large then scale=scale*2 end
+    fit(w+64,h+40,scale)
+    local size=style and lib:EdgeWidth(self.panel,style) or 1
+    local base,edge,alpha
+    local visible=true
+    if style then
+        local kind=mode==4 and "ENEMY_NPC" or friendly and "FRIENDLY_PLAYER" or "ENEMY_PLAYER"
+        visible=lib:HealthVisible({kind=kind,target=selected},{},style,4000,5000)
+        if not visible then caption=caption.."  ·  仅显示姓名" end
+        base,edge,alpha=lib:PlateColors(kind,selected,style)
+        if selected and style.targetGlow then
+            local gw,gh=style.width+60,style.healthHeight+30
+            local glow=style.glowColor
+            tile(-gw/2,(gh-h)/2,gw,gh,DFUI.PlateSettings.media.."dot","BACKGROUND")
+                :SetVertexColor(glow[1],glow[2],glow[3],style.glowColorAlpha)
+        end
+    else box(-w/2-size,size,w+size*2,h+size*2,.2,.2,.2,1,"BACKGROUND") end
+    if visible then
+        local background=box(-w/2,0,w,h,.04,.045,.055,1,"BORDER")
+        if style then
+            local rgb=style.backgroundColor
+            background:SetVertexColor(rgb[1],rgb[2],rgb[3],style.backgroundColorAlpha)
+            if size>0 then
+                local outline=self.plateOutline or CreateFrame("Frame",nil,self.canvas)
+                self.plateOutline=outline
+                local offset=style.blizzardBorder and math.max(size,3) or size
+                outline:ClearAllPoints()
+                outline:SetPoint("TOPLEFT",background,"TOPLEFT",-offset,offset)
+                outline:SetPoint("BOTTOMRIGHT",background,"BOTTOMRIGHT",offset,-offset)
+                outline:SetBackdrop({edgeFile=style.blizzardBorder and DFUI.PlateSettings.media.."border_blizz" or white,
+                    edgeSize=style.blizzardBorder and 6 or size})
+                outline:SetBackdropBorderColor(edge[1],edge[2],edge[3],alpha)
+                outline:Show()
+            end
+        end
+        local vertical=style and style.verticalHealth
+        local fill=box(-w/2,vertical and -h*.2 or 0,vertical and w or w*.8,vertical and h*.8 or h,
+            c and c.r or (friendly and .2 or .85),c and c.g or (friendly and .7 or .15),c and c.b or .2)
+        if style then
+            fill:SetTexture(DFUI.PlateSettings:BarPath(style.healthTexture))
+            if not c then fill:SetVertexColor(unpack(base)) end
+        end
+    end
+    local offset=style and style.healthOffset or -4
+    local nameTop=visible and fontSize+3-offset or (fontSize+3-h)/2
+    local title=mode==4 and "敌对生物" or friendly and "友方玩家" or "敌对玩家"
+    local nameWidth=math.max(w,4*fontSize)
+    local name=text(title,-nameWidth/2,nameTop,nameWidth,fontSize+3,fontSize,font,nil,flags)
+    if style and style.combatName and not friendly then name:SetTextColor(1,.4,.2)
+    elseif style and friendly and style.friendlyNameClass and d.classColor then
+        local class=DFUI:GetClassColor("MAGE")
+        if class then name:SetTextColor(class.r,class.g,class.b) end
+    end
+    local upper,lower=math.max(size,fontSize-offset),size
+    if not visible then upper=math.max(size,(fontSize-h)/2) lower=upper end
+    if style and style.guildName and mode~=4 then
+        -- The friendly example represents a guildmate, the hostile one another guild.
+        local guild=text("<星辰>",-w/2,-h-4,w,guildSize+2,guildSize,font,nil,flags)
+        guild:SetTextColor(DFUI.PlateSettings:GuildColor(friendly))
+        if friendly then caption=caption.."  ·  同公会示例" end
+        lower=lower+guildSize+4
+    end
+    if style and style.comboPoints and selected then
+        for i=1,3 do box(w/2-5-(i-1)*(5+3*size),-h-3*size,5,5,1,.55,.1) end
+        lower=math.max(lower,5+3*size)
+    end
+    local levelWidth=math.max(24,2*levelSize)
+    local level=text("60",-(visible and w/2+5 or 2*fontSize+3)-levelWidth,(-h+levelSize+3)/2,levelWidth,levelSize+3,levelSize,font,"RIGHT",flags)
+    local difficulty=full and GetDifficultyColor and GetDifficultyColor(60)
+    if difficulty then
+        level:SetTextColor(DFUI.PlateSettings:LevelColor(difficulty.r,difficulty.g,difficulty.b))
+    end
+    if visible and style and style.showHP then
+        text(lib:HPText(sampleUnit,style),-w/2+2,(fontSize-h)/2,w-4,fontSize,DFUI.PlateSettings:HealthTextSize(fontSize),font,style.hpAlign)
+    end
+    if style and self.editKey and string.find(self.editKey,"raidicon") then
+        local anchor,s=style.raidAnchor,style.raidSize
+        local x=string.find(anchor,"LEFT") and -w/2 or string.find(anchor,"RIGHT") and w/2-s or -s/2
+        local y=string.find(anchor,"TOP") and 0 or string.find(anchor,"BOTTOM") and s-h or (s-h)/2
+        upper=math.max(upper,y+style.raidY)
+        lower=math.max(lower,s-y-style.raidY-h)
+        tile(x+style.raidX,y+style.raidY,s,s,DFUI.PlateSettings.media.."raidicons","OVERLAY"):SetTexCoord(.75,1,.25,.5)
+    end
+    local bottom=-h-lower
+    if cast then
+        local ch=style and style.castHeight or 12
+        local cy=-h-math.max(lower,size*3)
+        box(-w/2,cy,w,ch,0,0,0,.85,"BORDER")
+        local progress=box(-w/2,cy,w*.65,ch,.94,.54,.12)
+        if full then
+            local side=ch-cy
+            progress:SetTexture(DFUI.PlateSettings:BarPath(style.healthTexture))
+            progress:SetVertexColor(.9,.8,0,1)
+            tile(w/2+3*size,0,side,side,icon(1)):SetTexCoord(.1,.9,.1,.9)
+            text("1.2",-w/2-fontSize*3-4,cy+(fontSize+2-ch)/2,fontSize*3,fontSize+2,fontSize,font,"RIGHT")
+        else tile(-w/2-ch-2,cy,ch,ch,icon(1)) end
+        if not full or style.castSpellName then
+            local fs=full and fontSize or Type.secondary
+            local height=math.max(ch,fs+2)
+            text("寒冰箭",-w/2,cy+(height-ch)/2,w,height,fs,font)
+        end
+        bottom=cy-ch
+    end
+    if style and style.showDebuffs then
+        local s=style.debuffSize
+        local per=math.max(1,math.floor((w+1)/(s+1)))
+        local below=style.debuffPosition~="TOP"
+        local gap=style.debuffOffset
+        for i=0,3 do
+            local x=-w/2+math.mod(i,per)*(s+1)
+            local delta=math.floor(i/per)*(s+1)+gap
+            local y=below and bottom-delta or upper+s+delta
+            tile(x,y,s,s,icon(i+1))
+            if i==0 and style.debuffStacks then text("3",x,y,s,s,fontSize,font,"RIGHT",flags):SetTextColor(.2,1,.2)
+            elseif style.debuffTimers then
+                local size=style.dynamicTimer and math.max(style.timerSize,math.floor(s*.64+.5)) or style.timerSize
+                local timer=text("",x-s/2,y+(size-s)/2,2*s,size+2,size)
+                lib:Timer(timer,2+i*4,style,s)
+            end
+        end
+    end
+    return caption
+end

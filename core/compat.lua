@@ -1,238 +1,63 @@
 setfenv(1, DFUI:GetEnv())
 
-local Setup = {
-    fixed = {
-        shaguCore = false,
-        shaguExtras = false,
-    },
-
-    addons = {
-        ["ShaguTweaks"] = "shagu",
-        ["ShaguTweaks-extras"] = "shagu",
-    },
-
-    processed = {}
-}
-
---=================
--- SHAGU
---=================
-function Setup:ShaguCore()
-    local T = ShaguTweaks.T
-    ShaguTweaks.mods[T["Hide Errors"]].enable = function() end
-    ShaguTweaks.mods[T["Darkened UI"]].enable = function() end
-    ShaguTweaks.mods[T["Hide Gryphons"]].enable = function() end
-    ShaguTweaks.mods[T["MiniMap Clock"]].enable = function() end
-    ShaguTweaks.mods[T["MiniMap Tweaks"]].enable = function() end
-    ShaguTweaks.mods[T["MiniMap Square"]].enable = function() end
-    ShaguTweaks.mods[T["Movable Unit Frames"]].enable = function() end
-    ShaguTweaks.mods[T["Real Health Numbers"]].enable = function() end
-    ShaguTweaks.mods[T["Unit Frame Big Health"]].enable = function() end
-    ShaguTweaks.mods[T["Reduced Actionbar Size"]].enable = function() end
-    ShaguTweaks.mods[T["Unit Frame Class Colors"]].enable = function() end
-    ShaguTweaks.mods[T["Unit Frame Health Colors"]].enable = function() end
-    ShaguTweaks.mods[T["Unit Frame Class Portraits"]].enable = function() end
-    -- 禁用 ShaguTweaks 冷却数字和 Debuff 计时，由 Dragonflight-Fix 的模块替代
-    if ShaguTweaks.mods[T["Cooldown Numbers"]] then
-        ShaguTweaks.mods[T["Cooldown Numbers"]].enable = function() end
-    end
-    if ShaguTweaks.mods[T["Debuff Timer"]] then
-        ShaguTweaks.mods[T["Debuff Timer"]].enable = function() end
-    end
+local N=DFUI.Tweaks
+local bothRaidFrames="ShaguTweaks-extras + NotGrid"
+-- Raid indicators are components of a single roster, never independent owners.
+-- Store the same source for the whole group so migration, diagnostics and hooks agree.
+function N:CheckRaidOwner()
+    local title=self:Title(self.sources[50])
+    local shagu=title and (type(ShaguTweaks_config)~="table" or ShaguTweaks_config[title]~=0)
+    -- AceAddon creates the container and raid buttons in OnInitialize, before PLAYER_LOGIN.
+    local grid=type(NotGrid)=="table" and NotGrid.Container and type(NotGrid.UnitFrames)=="table"
+        and NotGrid.UnitFrames.raid1 and (type(NotGrid.IsActive)~="function" or NotGrid:IsActive())
+    local owner
+    if shagu and grid then owner=bothRaidFrames
+    elseif shagu then owner="ShaguTweaks-extras"
+    elseif grid then owner="NotGrid" end
+    for id=50,59 do self.external[id]=owner end
 end
 
-function Setup:ShaguExtras()
-    local T = ShaguTweaks.T
-    ShaguTweaks.mods[T["Show Bags"]].enable = function() end
-    ShaguTweaks.mods[T["Show Micro Menu"]].enable = function() end
-    ShaguTweaks.mods[T["Reagent Counter"]].enable = function() end
-    ShaguTweaks.mods[T["Show Energy Ticks"]].enable = function() end
-    ShaguTweaks.mods[T["Floating Actionbar"]].enable = function() end
-    ShaguTweaks.mods[T["Dragonflight Gryphons"]].enable = function() end
-    ShaguTweaks.mods[T["Center Vertical Actionbar"]].enable = function() end
+function N:RaidOwner()
+    local owner=self.external[50]
+    return owner,owner==bothRaidFrames
 end
 
-function Setup:ShaguBagBorders()
-    local mod = ShaguTweaks.mods[ShaguTweaks.T["Item Rarity Borders"]]
-    if not mod then return end
-
-    local orig = mod.enable
-    mod.enable = function(self)
-        orig(self)
-        local skip = {
-            "CharacterBag0Slot","CharacterBag1Slot",
-            "CharacterBag2Slot","CharacterBag3Slot",
-            "KeyRingButton"
-        }
-        for _, name in pairs(skip) do
-            local btn = _G[name]
-            if btn and btn.ShaguTweaks_border then
-                btn.ShaguTweaks_border:Hide()
-            end
-        end
-    end
-end
-
-function Setup:ShaguGUI()
-    -- These globals come from ShaguTweaks "Advanced Options"; absent if disabled or on 1.17.
-    if GameMenuButtonAdvancedOptions then
-        GameMenuButtonAdvancedOptions:Hide()
-        GameMenuButtonAdvancedOptions:SetScript("OnClick", nil)
-    end
-    if AdvancedSettingsGUI then
-        AdvancedSettingsGUI:Hide()
-        AdvancedSettingsGUI.Show = function() end
-    end
-end
-
-function Setup:ShaguMetaData()
-    return {
-        core = {
-            ["Auto Dismount"]            = {true, "checkbox", nil, nil, "自动化", 1, "施法时自动下坐骑", nil, nil},
-            ["Auto Stance"]              = {true, "checkbox", nil, nil, "自动化", 2, "战斗中自动切换所需姿态", nil, nil},
-            ["Enemy Castbars"]           = {true, "checkbox", nil, nil, "施法条和姓名板", 3, "显示敌方目标施法条", nil, nil},
-            ["Nameplate Castbar"]        = {true, "checkbox", nil, nil, "施法条和姓名板", 4, "在姓名板上显示施法条", nil, nil},
-            ["Nameplate Scale"]          = {true, "checkbox", nil, nil, "施法条和姓名板", 5, "姓名板跟随UI缩放设置", nil, nil},
-            ["Chat Hyperlinks"]          = {true, "checkbox", nil, nil, "聊天", 6, "聊天中启用可点击物品链接", nil, nil},
-            ["Chat Tweaks"]              = {true, "checkbox", nil, nil, "聊天", 7, "改善聊天窗口行为和易用性", nil, nil},
-            ["Social Colors"]            = {true, "checkbox", nil, nil, "聊天", 8, "在社交列表中显示职业颜色", nil, nil},
-            ["Blue Shaman Class Colors"] = {true, "checkbox", nil, nil, "颜色", 9, "萨满职业颜色改为蓝色", nil, nil},
-            ["Nameplate Class Colors"]   = {true, "checkbox", nil, nil, "颜色", 10, "姓名板使用职业颜色", nil, nil},
-            ["WorldMap Class Colors"]    = {true, "checkbox", nil, nil, "颜色", 11, "地图图标使用职业颜色", nil, nil},
-            ["Cooldown Numbers"]         = {true, "checkbox", nil, nil, "战斗", 12, "在冷却中显示数字计时", nil, nil},
-            ["Debuff Timer"]             = {true, "checkbox", nil, nil, "战斗", 13, "显示Debuff持续时间", nil, nil},
-            ["Super WoW Compatibility"]  = {true, "checkbox", nil, nil, "兼容性", 14, "支持SuperWoW客户端补丁", nil, nil},
-            ["Turtle WoW Compatibility"] = {true, "checkbox", nil, nil, "兼容性", 15, "支持乌龟服自定义内容", nil, nil},
-            ["Equip Compare"]            = {true, "checkbox", nil, nil, "提示框", 16, "提示框中直接比较装备", nil, nil},
-            ["Item Rarity Borders"]      = {true, "checkbox", nil, nil, "提示框", 17, "按物品品质显示边框颜色", nil, nil},
-            ["Tooltip Details"]          = {true, "checkbox", nil, nil, "提示框", 18, "提示框中添加额外详情", nil, nil},
-            ["Sell Junk"]                = {true, "checkbox", nil, nil, "商人", 19, "自动出售所有灰色物品", nil, nil},
-            ["Vendor Values"]            = {true, "checkbox", nil, nil, "商人", 20, "提示框中显示商人售价", nil, nil},
-            ["WorldMap Coordinates"]     = {true, "checkbox", nil, nil, "世界地图", 21, "显示鼠标/玩家坐标", nil, nil},
-            ["WorldMap Window"]          = {true, "checkbox", nil, nil, "世界地图", 22, "世界地图改为可移动窗口", nil, nil},
-        },
-        extras = {
-            ["Bag Item Click"]           = {true, "checkbox", nil, nil, "背包", 1, "右键点击背包物品快速操作", nil, nil},
-            ["Bag Search Bar"]           = {true, "checkbox", nil, nil, "背包", 2, "在背包中添加搜索栏", nil, nil},
-            ["Center Text Input Box"]    = {true, "checkbox", nil, nil, "聊天", 3, "聊天输入框居中显示", nil, nil},
-            ["Chat History"]             = {true, "checkbox", nil, nil, "聊天", 4, "保存聊天记录并在登录时恢复", nil, nil},
-            ["Chat Timestamps"]          = {true, "checkbox", nil, nil, "聊天", 5, "为聊天消息添加时间戳", nil, nil},
-            ["Enable Text Shadow"]       = {true, "checkbox", nil, nil, "聊天", 6, "启用聊天文字阴影", nil, nil},
-            ["Macro Icons"]              = {true, "checkbox", nil, nil, "宏", 7, "检测宏中的技能并显示图标", nil, nil},
-            ["Macro Tweaks"]             = {true, "checkbox", nil, nil, "宏", 8, "宏易用性改进", nil, nil},
-            ["Enable Raid Frames"]       = {true, "checkbox", nil, nil, "团队", 9, "启用自定义团队框架", nil, nil},
-            ["Hide Party Frames"]        = {true, "checkbox", nil, nil, "团队", 10, "团队时隐藏默认队伍框架", nil, nil},
-            ["Show Dispel Indicators"]   = {true, "checkbox", nil, nil, "团队", 11, "显示可驱散Debuff指示器", nil, nil},
-            ["Use As Party Frames"]      = {true, "checkbox", nil, nil, "团队", 12, "普通小队也使用团队框架", nil, nil},
-            ["Show Group Headers"]       = {true, "checkbox", nil, nil, "团队", 13, "显示团队分组标题", nil, nil},
-            ["Show Healing Predictions"] = {true, "checkbox", nil, nil, "团队", 14, "显示治疗预测", nil, nil},
-            ["Show Combat Feedback"]     = {true, "checkbox", nil, nil, "团队", 15, "血量条上显示战斗反馈", nil, nil},
-            ["Show Aggro Indicators"]    = {true, "checkbox", nil, nil, "团队", 16, "显示仇恨指示器", nil, nil},
-            ["Use Compact Layout"]       = {true, "checkbox", nil, nil, "团队", 17, "使用紧凑布局", nil, nil},
-            -- ["Show Energy Ticks"]        = {true, "checkbox", nil, nil, "tweaks", 18, "Show energy ticks for the rogue or druid class", nil, nil},
-            ["Reveal World Map"]         = {true, "checkbox", nil, nil, "世界地图", 19, "显示未探索的地图区域", nil, nil},
-        }
-    }
-end
-
-function Setup:ApplyShagu()
-    if not DFUI.addon1 then return end
-
-    if not self.fixed.shaguCore then
-        self:ShaguCore()
-        self:ShaguBagBorders()
-        self:ShaguGUI()
-        self.fixed.shaguCore = true
-    end
-
-    if DFUI.addon2 and not self.fixed.shaguExtras then
-        self:ShaguExtras()
-        self.fixed.shaguExtras = true
-    end
-
-    if ShaguTweaks_config then
-        if not DFUI.gui.shaguCore then
-            DFUI.gui.shaguCoreData = self:ShaguMetaData().core
-            DFUI.gui.shaguCore = true
-        end
-
-        if DFUI.addon2 and not DFUI.gui.shaguExtras then
-            DFUI.gui.shaguExtrasData = self:ShaguMetaData().extras
-            DFUI.gui.shaguExtras = true
-        end
-    else
-        local waitFrame = CreateFrame("Frame")
-        waitFrame.elapsed = 0
-        waitFrame:SetScript("OnUpdate", function()
-            this.elapsed = this.elapsed + arg1
-            if ShaguTweaks_config or this.elapsed > 2 then
-                this:SetScript("OnUpdate", nil)
-                if ShaguTweaks_config then
-                    if not DFUI.gui.shaguCore then
-                        DFUI.gui.shaguCoreData = Setup:ShaguMetaData().core
-                        DFUI.gui.shaguCore = true
-                    end
-
-                    if DFUI.addon2 and not DFUI.gui.shaguExtras then
-                        DFUI.gui.shaguExtrasData = Setup:ShaguMetaData().extras
-                        DFUI.gui.shaguExtras = true
-                    end
+-- Read-only conflict guard. A saved delegation flag cannot select an implementation.
+function N:CheckOwners()
+    self.external={}
+    self:CheckRaidOwner()
+    if not ShaguTweaks then return end
+    for id,src in ipairs(self.sources) do
+        if src[3]~="Raid" and not src[5] and id~=2 and id~=20 and id~=49 then
+            local title=self:Title(src)
+            if title then
+                if type(ShaguTweaks_config)~="table" or ShaguTweaks_config[title]~=0 then
+                    self.external[id]=true
                 end
+            elseif (id<=35 or IsAddOnLoaded("ShaguTweaks-extras")) and id~=33 and id~=34 then
+                self.external[id]=true
             end
-        end)
-    end
-end
-
---=================
--- MORE LATER
---=================
-
---=================
--- INIT
---=================
-
-function Setup:HandleAddon(name)
-    if name == "ShaguTweaks" and not (ShaguTweaks and ShaguTweaks.T and ShaguTweaks.mods) then
-        return
-    end
-
-    local addonType = self.addons[name]
-    if addonType == "shagu" then
-        self:ApplyShagu()
-    end
-
-    self.processed[name] = true
-end
-
-function Setup:CheckComplete(f)
-    for name, _ in pairs(self.addons) do
-        if not self.processed[name] then
-            return false
         end
     end
-    f:UnregisterEvent("ADDON_LOADED")
-    return true
 end
 
-function Setup:Init()
-
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("ADDON_LOADED")
-    f:SetScript("OnEvent", function()
-        if event == "ADDON_LOADED" and self.addons[arg1] then
-            self:HandleAddon(arg1)
-            self:CheckComplete(f)
+local compat=CreateFrame("Frame")
+compat:RegisterEvent("ADDON_LOADED")
+compat:RegisterEvent("PLAYER_ENTERING_WORLD")
+compat:SetScript("OnEvent", function()
+    if event=="ADDON_LOADED" then
+        if arg1=="ShaguTweaks" or arg1=="ShaguTweaks-extras" then N:CheckOwners() end
+    else
+        compat:UnregisterAllEvents()
+        -- 旧版电台没有曲目显示，客户端仍会收到 OctoRadio 广播。
+        -- 等原生电台初始化后再补注册。AIO 对已注册的名称会抛错并保留原处理函数。
+        local aio = _G.AIO
+        if not _G.OCTO_UI_RADIO_NOW_PLAYING and type(aio) == "table"
+            and type(aio.RegisterEvent) == "function" then
+            pcall(aio.RegisterEvent, "OctoRadio", function() end)
         end
-    end)
-
-    if DFUI.addon1 and ShaguTweaks then
-        self:ApplyShagu()
-        self.processed["ShaguTweaks"] = true
-        self:CheckComplete(f)
     end
-end
-
-Setup:Init()
+end)
 
 --=================
 -- VANILLA 1.17 FRAMEXML PATCHES
@@ -345,13 +170,13 @@ do
         end
     end
 
-    -- (a) 文件级立即钳一次：Atlas(A) 必早于 Dragonflight-Fix(D) 加载，此刻 48 已就位，
+    -- (a) 文件级立即钳一次：Atlas(A) 必早于 Dragonflight(D) 加载，此刻 48 已就位，
     --     DropDownList1/2/3 及其按钮（FrameXML 早于所有 addon 创建）已存在，ddlSafeMax 可立即测真值。
     --     不依赖任何事件——避免 /reload 不触发 PLAYER_LOGIN 导致 reload 后停在 48 的缺口。
     ddlPinNow()
 
     -- (b) PLAYER_ENTERING_WORLD（登录与 /reload 都触发）再钳一次作防御：
-    --     防某插件在 DF-Fix 文件级之后再把上限顶高。
+    --     防某插件在 DFUI 文件级之后再把上限顶高。
     local ddlPin = CreateFrame("Frame")
     ddlPin:RegisterEvent("PLAYER_ENTERING_WORLD")
     ddlPin:SetScript("OnEvent", ddlPinNow)
@@ -416,3 +241,36 @@ do
         end
     end
 end
+
+-- Local status only. No network messages and no character names.
+N:Login(function()
+    -- Recheck after all ADDON_LOADED handlers, before Raid installs its event driver.
+    N:CheckRaidOwner()
+    local owner,both=N:RaidOwner()
+    if both then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff9c38DFUI|r "..owner.." 同时启用了团队框架。请只保留一套，重载后生效。")
+    end
+    if ShaguTweaks or ShaguPlates then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffffd200DFUI|r 检测到旧版增强或姓名板插件。请在角色选择界面停用旧插件，避免重复加载。")
+    end
+    if N.state.pending and (not N.state.fresh or ShaguTweaks) then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffffd200DFUI|r 可在 /dfui → 档案 → 迁移与恢复 核对旧选项并启用原生功能。")
+    end
+    if SlashCmdList.DFUINATIVE then return end
+    _G.SLASH_DFUINATIVE1="/dfnative"
+    SlashCmdList.DFUINATIVE=function()
+        local out=DEFAULT_CHAT_FRAME
+        local other=0
+        for _ in pairs(N.external) do other=other+1 end
+        out:AddMessage("DFUI 原生功能 "..(61-other).."  因插件冲突暂停 "..other.."（开关另计）")
+        local raid,duplicate=N:RaidOwner()
+        if raid then out:AddMessage("团队框架  "..raid..(duplicate and "（重复启用）" or "（DFUI 暂停）")) end
+        if DFUI_Libs.libnameplate:External() then out:AddMessage("姓名板由第三方插件管理") end
+        if Bagshui then out:AddMessage("背包格由 Bagshui 管理") end
+        if N:On(57) and not DFUI.tempDB.HealPredict.enabled then out:AddMessage("团队预读需要启用治疗预读模块") end
+        for cmd,source in pairs(N.commandOwners or {}) do out:AddMessage(cmd.."  "..source) end
+        for id in pairs(N.external) do
+            if N.sources[id][3]~="Raid" then out:AddMessage("暂停重复挂钩  "..N.sources[id][2]) end
+        end
+    end
+end)

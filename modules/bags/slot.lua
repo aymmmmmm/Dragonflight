@@ -1,0 +1,239 @@
+local I=DFUI.Inventory
+local trims={[2]="green",[3]="blue",[4]="epic",[5]="legendary"}
+local trimPath="Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\df\\professions\\slot_"
+I.art="Interface\\AddOns\\Dragonflight\\media\\tex\\bags\\"
+local function mark(btn,pos,x,color,y)
+    local text=btn:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    text:SetPoint(pos,btn,pos,x,y or 1)
+    text:SetTextColor(unpack(color))
+    text:SetShadowOffset(1,-1)
+    return text
+end
+
+local function itemDetails(s)
+    local quality=s.quality and _G["ITEM_QUALITY"..s.quality.."_DESC"]
+    local kind=s.kind or I.groups[s.group]
+    if s.sub and s.sub~="" and s.sub~=kind then
+        kind=kind and (kind.." / "..s.sub) or s.sub
+    end
+    if quality or kind then
+        local text=quality and kind and (quality.."  ·  "..kind) or quality or kind
+        GameTooltip:AddLine(text,.83,.8,.7,1)
+    end
+end
+
+-- Keep a permanent template instance for each physical slot. Native drag, split,
+-- tooltip, modified-click, cooldown and third-party hooks see the original IDs.
+local function createLive(window,bag,slot,name)
+    local parent=window.parents[bag]
+    if not parent then
+        parent=CreateFrame("Frame",window:GetName().."Bag"..(bag+1),window)
+        parent:SetID(bag)
+        parent:SetAllPoints(window)
+        parent.dfInventory=true
+        window.parents[bag]=parent
+    end
+    local template=bag==-1 and "BankItemButtonGenericTemplate" or "ContainerFrameItemButtonTemplate"
+    local btn=CreateFrame("Button",name,parent,template)
+    btn:SetID(slot)
+    btn.sourceBag=bag
+    local function available()
+        return window~=I.vault or (I:BankActive() and btn:IsVisible() and btn.generation==window.generation)
+    end
+    local drag,drop,stop=btn:GetScript("OnDragStart"),btn:GetScript("OnReceiveDrag"),btn:GetScript("OnDragStop")
+    if drag then
+        btn:SetScript("OnDragStart",function()
+            if not available() then return end
+            if I.job then I:Stop("整理已停止，请重新拖动") return end
+            I.dragging=btn
+            drag()
+        end)
+        btn:SetScript("OnDragStop",function()
+            I.dragging=nil
+            if stop then stop() end
+        end)
+    end
+    if drop then
+        btn:SetScript("OnReceiveDrag",function()
+            I.dragging=nil
+            if available() then drop() end
+        end)
+    end
+    local click=btn:GetScript("OnClick")
+    btn:SetScript("OnClick",function()
+        if not available() then return end
+        if I.job then I:Stop("整理已停止，请再次点击") return end
+        local link=GetContainerItemLink(bag,slot)
+        if arg1=="RightButton" and not link then return end
+        if arg1=="RightButton" and link and bag>=0 and bag<=4 then
+            if IsAltKeyDown() and not IsControlKeyDown() and not IsShiftKeyDown() and not CursorHasItem() then
+                I:ToggleProtection(link)
+                return
+            end
+            if MerchantFrame and MerchantFrame:IsVisible() and I:Protected(link,bag) then
+                I:Message(I:BagProtected(bag) and "此包已防售，请在背包头像菜单中解除" or "物品已保护，Alt + 右键解除保护")
+                return
+            end
+        end
+        if click then click() end
+    end)
+    local enter=btn:GetScript("OnEnter")
+    btn:SetScript("OnEnter",function()
+        if enter then enter() end
+        local link=GetContainerItemLink(bag,slot)
+        if link and GameTooltip:IsOwned(btn) then
+            if btn.record and btn.record.link==link then itemDetails(btn.record) end
+            if bag>=0 and bag<=4 then
+                if window.bagSlots and window.bagSlots[bag] then
+                    GameTooltip:AddLine(window.bagSlots[bag].title.."  ·  第 "..slot.." 格",.78,.74,.62)
+                end
+                if I:BagProtected(bag) then GameTooltip:AddLine("此包已防售 · 背包头像菜单中解除",.45,.85,1) end
+                if btn.unknownPrice:GetText()=="?" then GameTooltip:AddLine("售价未知 · 批量卖灰跳过此物品",1,.83,.18) end
+                GameTooltip:AddLine(I:Protected(link) and "已保护 · Alt + 右键解除" or "Alt + 右键保护同类物品",.45,.85,1)
+            end
+            GameTooltip:Show()
+        end
+    end)
+    return btn
+end
+
+local function createArchive(window,name)
+    -- No container template, real inventory IDs, drag or click action in the archive.
+    local btn=CreateFrame("Button",name,window)
+    btn.iconDF=btn:CreateTexture(nil,"ARTWORK")
+    btn.iconDF:SetAllPoints(btn)
+    btn.amount=mark(btn,"BOTTOMRIGHT",-2,{1,1,1},2)
+    DFUI.Typography.Count(btn.amount)
+    btn:SetScript("OnEnter",function()
+        local s=btn.record
+        if not s then return end
+        GameTooltip:SetOwner(btn,"ANCHOR_RIGHT")
+        local _,_,item=string.find(s.link,"(item:[^|]+)")
+        if item then GameTooltip:SetHyperlink(item) else GameTooltip:SetText(s.name) end
+        itemDetails(s)
+        GameTooltip:AddLine("只读快照  "..s.bag.." / "..s.slot,.6,.8,1)
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    return btn
+end
+
+function I:Slot(window,s,index)
+    local key=window.archive and ("Record"..index) or ("Bag"..(s.bag+1).."Item"..s.slot)
+    if window.buttons[key] then return window.buttons[key] end
+    local name=window:GetName()..key
+    local btn
+    if window.archive then btn=createArchive(window,name)
+    else btn=createLive(window,s.bag,s.slot,name) end
+    btn:SetWidth(37)
+    btn:SetHeight(37)
+    if not window.archive then
+        btn.iconDF=_G[name.."IconTexture"]
+        -- Vanilla puts Count on BORDER. Our inset icon covers that layer.
+        -- Keep the native count widget and its stack/split semantics.
+        local count=_G[name.."Count"]
+        count:SetDrawLayer("OVERLAY")
+        count:ClearAllPoints()
+        count:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",-2,2)
+        DFUI.Typography.Count(count)
+    end
+    btn:SetNormalTexture("")
+    local bg=btn:CreateTexture(nil,"BORDER")
+    bg:SetTexture(self.art..(window==self.vault and "bank-empty.tga" or "empty.tga"))
+    -- A narrow rim leaves room for the stack count and corner indicators.
+    local rim=btn:CreateTexture(nil,"BACKGROUND")
+    btn.rim=rim
+    rim:SetAllPoints(btn)
+    bg:SetPoint("TOPLEFT",btn,"TOPLEFT",1,-1)
+    bg:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",-1,1)
+    btn.iconDF:ClearAllPoints()
+    btn.iconDF:SetPoint("TOPLEFT",btn,"TOPLEFT",1,-1)
+    btn.iconDF:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",-1,1)
+    btn.iconDF:SetDrawLayer("ARTWORK")
+    -- The 64px panel slot art has transparent margins around its central rim.
+    btn.trim=btn:CreateTexture(nil,"OVERLAY")
+    btn.trim:SetAllPoints(btn)
+    btn.trim:SetTexCoord(13/64,51/64,13/64,51/64)
+    btn.zone=btn:CreateTexture(nil,"OVERLAY")
+    btn.zone:SetTexture(self.art.."bag-highlight.tga")
+    btn.zone:SetWidth(58)
+    btn.zone:SetHeight(58)
+    btn.zone:SetPoint("CENTER",btn,"CENTER",0,0)
+    btn.zone:SetBlendMode("ADD")
+    btn.zone:Hide()
+    local glow=btn:CreateTexture(nil,"OVERLAY")
+    glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    glow:SetBlendMode("ADD")
+    glow:SetAlpha(.48)
+    glow:SetWidth(56)
+    glow:SetHeight(56)
+    glow:SetPoint("CENTER",btn,"CENTER",0,0)
+    btn.qualityDF=glow
+    self:CreateMarkers(window,btn)
+    if window==self.pack then btn.unknownPrice=mark(btn,"TOPLEFT",2,{1,.83,.18}) end
+    btn.guard=mark(btn,"TOPRIGHT",-1,{.45,.8,1})
+    window.buttons[key]=btn
+    return btn
+end
+
+local function emphasize(w,btn)
+    local bag=w.highlightBag or w.selectedBag
+    if bag and btn.sourceBag==bag then btn.zone:Show() else btn.zone:Hide() end
+    local dim=bag and btn.sourceBag~=bag
+    btn:SetAlpha((btn.searchAlpha or 1)*(dim and .32 or 1))
+end
+
+function I:Paint(window,btn,s,query)
+    btn.record=s
+    if window.archive then
+        btn.iconDF:SetTexture(s.icon)
+        btn.amount:SetText(s.count>1 and s.count or "")
+    else
+        btn.hasItem,btn.readable=s.icon and 1 or nil,s.readable
+        SetItemButtonTexture(btn,s.icon)
+        SetItemButtonCount(btn,s.charges or s.count)
+        btn.count=s.count
+        btn.iconDF:SetVertexColor(1,1,1)
+        SetItemButtonDesaturated(btn,s.locked,.5,.5,.5)
+        if s.bag~=-1 then
+            if s.icon then ContainerFrame_UpdateCooldown(s.bag,btn)
+            else
+                local cooldown=_G[btn:GetName().."Cooldown"]
+                if cooldown then cooldown:Hide() end
+            end
+        end
+    end
+    if s.icon then btn.iconDF:Show() else btn.iconDF:Hide() end
+    local glow=btn.qualityDF
+    glow:Hide()
+    local r,g,b=.46,.4,.30
+    local trim="neutral"
+    if window==self.vault then r,g,b=.39,.43,.48 end
+    if s.icon and s.quality and s.quality>=0 and self:Enhance("qualityBorders") then
+        if s.quality==0 then r,g,b=.44,.44,.44
+        elseif s.quality==1 then r,g,b=.62,.62,.62
+        else
+            trim=trims[s.quality] or trim
+            r,g,b=GetItemQualityColor(s.quality)
+            glow:SetVertexColor(r,g,b)
+            glow:Show()
+        end
+    end
+    btn.rim:SetTexture(r,g,b,1)
+    if btn.trimKey~=trim then
+        btn.trim:SetTexture(trimPath..trim..".tga")
+        btn.trimKey=trim
+    end
+    btn.trim:SetAlpha(trim=="neutral" and .42 or .85)
+    self:PaintMarkers(window,btn,s)
+    btn.guard:SetText(window==self.pack and s.icon and self:Protected(s.link,s.bag) and "保" or "")
+    btn.searchAlpha=(not query or query=="" or (s.icon and self:Matches(s,query))) and 1 or .2
+    emphasize(window,btn)
+    btn:Show()
+end
+
+function I:HighlightBag(w,bag)
+    w.highlightBag=bag
+    for _,btn in pairs(w.buttons) do emphasize(w,btn) end
+    if w.bagSlots then self:UpdateBagRings(w) end
+end

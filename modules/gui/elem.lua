@@ -2,11 +2,536 @@ DFUI:NewDefaults("Gui-elem", {
     enabled = {true},
 })
 
+-- A preset is a draft of display values. It never replaces a profile or its roster options.
+local function raidPresets(card,parent)
+    local S,T=DFUI.gui.Settings,DFUI.tools
+    local fields={"compact","width","height","rows","gap","flow","vertical","hidePower","powerSide","powerSize",
+        "smartCenter","nameSize","deficit","lowMana"}
+    local classic={}
+    for _,k in ipairs(fields) do classic[k]=DFUI.defaults.Raid[k][1] end
+    -- These optional switches are editable during a preview, never reset by a preset.
+    table.insert(fields,"headers")
+    table.insert(fields,"prediction")
+    local healer={compact=false,width=52,height=52,rows=5,gap=2,flow=classic.flow,
+        vertical=true,hidePower=true,nameSize=12,deficit=90,lowMana=20}
+    local function matches(db,values)
+        for k,v in pairs(values) do if db[k]~=v then return false end end
+        return true
+    end
+    local function name(d)
+        if d.compact then return "紧凑" end
+        if matches(d,healer) then return "治疗方格" end
+        if matches(d,classic) then return "经典" end
+        return "自定义"
+    end
+    local function summary(d)
+        local w,h,rows=DFUI.Raid:Dimensions(d,d.compact)
+        return name(d).." "..w.."×"..h.." · "..rows.."人"..(d.vertical and " · 纵向" or " · 横向")
+    end
+    local info=T.CreateFont(parent,11,"",DFUI.Typography.hint)
+    info:SetPoint("TOPLEFT",parent,"TOPLEFT",16,-50)
+    local function button(label,fn)
+        local b=T.CreateButton(parent,label,116,30)
+        b:SetScript("OnClick",fn)
+        return b
+    end
+    local function redraw()
+        local p=DFUI.gui.Samples
+        if p.shown and p.kind=="Raid" then p:Select("Raid") end
+    end
+    local quick={}
+    card.quick=quick
+    local function edit(k,v)
+        if card.syncing or card.profile~=DFUI.tempDB.Raid then return end
+        if card.draft then
+            card.draft[k]=v
+            card:PresetStatus()
+            redraw()
+        else
+            S:Shortcut("Raid",k,v)
+        end
+    end
+    for i,key in ipairs({"width","height","gap"}) do
+        local k=key
+        local spec=DFUI.defaults.Raid[k][3]
+        local w=T.CreateIndiSlider(parent,nil,({"宽度","高度","间距"})[i],unpack(spec))
+        quick[k]=w
+        w:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-61,-78-(i-1)*32)
+        w.label:ClearAllPoints()
+        w.label:SetPoint("LEFT",parent,"TOPLEFT",17,-90-(i-1)*32)
+        w:SetScript("OnValueChanged",function()
+            w.updateValueText()
+            if not w.isDisabled then edit(k,math.floor(w:GetValue()+.5)) end
+        end)
+    end
+    for i,key in ipairs({"headers","hidePower","prediction"}) do
+        local k=key
+        local w=T.CreateIndiCheckbox(parent,nil,({"小队标题","资源条","治疗预读"})[i])
+        quick[k]=w
+        T.CheckboxArea(w,0,88,4)
+        w:SetScript("OnClick",function()
+            if not w.isDisabled then edit(k,(w:GetChecked() and true or false)~=(k=="hidePower")) end
+        end)
+    end
+    function card:PresetStatus()
+        local db=DFUI.tempDB.Raid
+        if self.profile~=db then
+            self.profile=db
+            self.draft,self.undo=nil,nil
+        end
+        local text=summary(db)
+        if self.draft then
+            text=text.."  →  |cffffd200"..summary(self.draft).."|r"
+            self.apply:Show()
+        else self.apply:Hide() end
+        local d=self.draft or db
+        local selected=name(d)
+        local p=DFUI.gui.Samples
+        p:MarkRaidChoice(self.classic,selected=="经典")
+        p:MarkRaidChoice(self.compact,selected=="紧凑")
+        p:MarkRaidChoice(self.healer,selected=="治疗方格")
+        if self.draft and parent:GetWidth()<500 then text="预览 · "..summary(d) end
+        info:SetText(DFUI.TruncateToWidth(text,parent:GetWidth()-32,info))
+        self.syncing=true
+        for k,w in pairs(quick) do
+            w.isDisabled=d.compact and (k=="height" or k=="hidePower")
+            if w.isDisabled then w:Disable() else w:Enable() end
+            if w.updateValueText then w:SetValue(w.isDisabled and 12 or d[k])
+            elseif k=="hidePower" then w:SetChecked(not d.compact and not d.hidePower)
+            else w:SetChecked(d[k]) end
+        end
+        self.syncing=nil
+        self.revert.text:SetText(self.draft and "取消预览" or "撤销预设")
+        if self.draft or self.undo then self.revert:Show() else self.revert:Hide() end
+        self.compact.text:SetText(db.compact and "退出紧凑" or "紧凑")
+    end
+    local function preview(values)
+        card:PresetStatus()
+        local d=DFUI.Tweaks.Clone(card.profile)
+        for k,v in pairs(values) do d[k]=v end
+        card.draft=d
+        card:PresetStatus()
+        local p=DFUI.gui.Samples
+        if not p.shown then p:Toggle() end
+        p:Select("Raid",p.docked and p.raidMode or 3)
+        S.base:SyncScrollRange(0)
+    end
+    function card:CommitPreset(values,restore)
+        if self.profile~=DFUI.tempDB.Raid or not values then self:PresetStatus() return end
+        local before,after={},{}
+        self.draft=nil
+        self.applying=true
+        for _,k in ipairs(fields) do
+            local v=values[k]
+            if v~=nil and self.profile[k]~=v and (not restore or self.profile[k]==self.undo.after[k]) then
+                before[k],after[k]=self.profile[k],v
+                S:Write("Raid",k,v)
+                S:Sync(S.entries["Raid."..k])
+            end
+        end
+        self.applying=nil
+        if restore then self.undo=nil
+        elseif next(before) then self.undo={before=before,after=after} end
+        S.elements:RefreshDependencies()
+        self:PresetStatus()
+        redraw()
+    end
+    card.classic=button("经典",function() preview(classic) end)
+    card.compact=button("紧凑",function() preview({compact=not DFUI.tempDB.Raid.compact}) end)
+    card.healer=button("治疗方格",function() preview(healer) end)
+    card.custom=button("调整布局",function()
+        card.draft=nil
+        card:PresetStatus()
+        S:Jump(S.entries["Raid.width"])
+    end)
+    card.apply=button("应用预设",function() card:CommitPreset(card.draft) end)
+    card.revert=button("撤销预设",function()
+        if card.draft then card.draft=nil card:PresetStatus() redraw()
+        elseif card.undo then card:CommitPreset(card.undo.before,true) end
+    end)
+    function card:PresetWidth(width)
+        local step=math.floor((width-26)/3)
+        for i,b in ipairs({self.classic,self.compact,self.healer,self.custom,self.apply,self.revert}) do
+            b:ClearAllPoints()
+            b:SetWidth(step-6)
+            b:SetPoint("TOPLEFT",parent,"TOPLEFT",16+math.mod(i-1,3)*step,i<=3 and -12 or -213)
+        end
+        for i,k in ipairs({"headers","hidePower","prediction"}) do
+            quick[k]:ClearAllPoints()
+            quick[k]:SetPoint("TOPLEFT",parent,"TOPLEFT",16+(i-1)*step,-181)
+        end
+        for _,k in ipairs({"width","height","gap"}) do quick[k]:SetWidth(width-148) end
+    end
+    parent:SetScript("OnHide",function()
+        if card.draft then card.draft=nil card:PresetStatus() redraw() end
+    end)
+end
+
+local function raidRules(panel,y)
+    local S,T=DFUI.gui.Settings,DFUI.tools
+    local rows={}
+    S.raidRules=rows
+    local help=T.CreateFont(panel,11,"光环名称用 / 分隔，回车保存。勾选缺失时，全部未命中才显示。",DFUI.Typography.hint,"LEFT")
+    help:SetWidth(354)
+    help:SetPoint("TOPLEFT",panel,"TOPLEFT",18,-y-4)
+    y=y+60
+    for i,title in ipairs({"左上","上方","右上","左侧","右侧","左下","下方","右下"}) do
+        local spell,missing,tint="trackSpell"..i,"trackMissing"..i,"trackTint"..i
+        local label=T.CreateFont(panel,12,title,DFUI.Typography.gold)
+        label:SetPoint("TOPLEFT",panel,"TOPLEFT",18,-y-6)
+        local input=T.CreateEditBox(panel,288,28,nil,nil,80)
+        input:SetPoint("TOPLEFT",panel,"TOPLEFT",83,-y)
+        local function reset() input:SetText(DFUI:GetTempDB("Raid",spell)) end
+        input:SetScript("OnEscapePressed",function() reset() input:ClearFocus() end)
+        input:SetScript("OnEditFocusLost",reset)
+        input:SetScript("OnEnterPressed",function()
+            local value=string.gsub(input:GetText(),"^%s*(.-)%s*$","%1")
+            if DFUI.Tweaks:CheckValue("Raid",spell,value) then S:Write("Raid",spell,value) end
+            reset()
+            input:ClearFocus()
+        end)
+        local cb=T.CreateIndiCheckbox(panel,nil,"缺失")
+        cb:SetPoint("TOPLEFT",panel,"TOPLEFT",83,-y-35)
+        T.CheckboxArea(cb,0,65,3)
+        cb:SetScript("OnClick",function() S:Write("Raid",missing,cb:GetChecked() and true or false) end)
+        local color=T.CreateColour(panel,nil,"Raid",tint)
+        color:SetWidth(120)
+        color:SetPoint("TOPLEFT",panel,"TOPLEFT",184,-y-34)
+        rows[i]={input=input,missing=cb,color=color,sync=function()
+            reset()
+            cb:SetChecked(DFUI:GetTempDB("Raid",missing))
+            color:RefreshValue(DFUI:GetTempDB("Raid",tint))
+        end}
+        y=y+68
+    end
+    return y
+end
+
+-- Extras may register after Gui-elem. Resolve the localized keys when the tab opens.
+-- Only its own Advanced Options dialog can commit external changes.
+local function attachRaidSettings(child, nav, native, extra, panels, gap)
+    local S,N,T=DFUI.gui.Settings,DFUI.Tweaks,DFUI.tools
+    local card={checks={},pending={},extra=extra,panels=panels,tabs={},presets=native}
+    S.raidCard=card
+    card.nav=nav
+    local master=T.CreateIndiCheckbox(nav,nil,"启用 DFUI 团队框架")
+    master:SetPoint("TOPLEFT",nav,"TOPLEFT",17,-13)
+    T.CheckboxArea(master,0,235,3)
+    card.master=master
+    local note=T.CreateFont(nav,12,"",DFUI.Typography.hint)
+    card.note=note
+    local function groupState()
+        if GetNumRaidMembers and GetNumRaidMembers()>0 then return "团队 "..GetNumRaidMembers().." 人" end
+        if GetNumPartyMembers and GetNumPartyMembers()>0 then
+            return DFUI.tempDB.Raid.partyMode and "小队模式已开启" or "小队模式未开启"
+        end
+        return DFUI.tempDB.Raid.partyMode and "单人 · 组队后显示" or "单人 · 进团后显示"
+    end
+    raidPresets(card,native)
+    function card:SyncMaster()
+        local enabled=DFUI:GetTempDB("Raid","enabled")
+        master:SetChecked(enabled)
+        local owner,both=N:RaidOwner()
+        local loaded=DFUI.Raid.grid~=nil
+        local label
+        if both then label="Shagu 与 NotGrid 同时启用，DFUI 暂停"
+        elseif owner then label=owner.." 接管中，DFUI 仅可预设"
+        elseif loaded~=enabled then label=enabled and "重载后启用 DFUI" or "重载后停用 DFUI"
+        elseif enabled then label="DFUI · "..(DFUI.tempDB.Raid.collapsed and "已折叠" or groupState())
+        else label="团队框架未启用，可先预览" end
+        note:SetTextColor(unpack(owner and {1,.61,.22} or DFUI.Typography.hint))
+        note:SetText(DFUI.TruncateToWidth(label,nav:GetWidth()-34,note))
+    end
+    master:SetScript("OnClick",function()
+        S:Write("Raid","enabled",master:GetChecked() and true or false,true)
+        S:Sync(S.entries["Raid.enabled"])
+    end)
+    nav:RegisterEvent("RAID_ROSTER_UPDATE")
+    nav:RegisterEvent("PARTY_MEMBERS_CHANGED")
+    nav:SetScript("OnEvent",function() if nav:IsVisible() then card:SyncMaster() end end)
+    nav:SetScript("OnShow",function() card:SyncMaster() end)
+
+    local hint=T.CreateFont(extra,11,"",DFUI.Typography.hint)
+    hint:SetPoint("BOTTOMLEFT",extra,"BOTTOMLEFT",17,52)
+    local reset=T.CreateButton(extra,"撤销勾选",115,29)
+    local review=T.CreateButton(extra,"前往确认",130,29)
+    card.reset,card.review,card.hint=reset,review,hint
+    review:SetPoint("BOTTOMRIGHT",extra,"BOTTOMRIGHT",-15,12)
+    reset:SetPoint("RIGHT",review,"LEFT",-8,0)
+    for index,id in ipairs({50,58,51,59,52,53,54,55,56,57}) do
+        local src=N.sources[id]
+        local cb=T.CreateIndiCheckbox(extra,nil,src[2])
+        cb.id=id
+        cb:SetPoint("TOPLEFT",extra,"TOPLEFT",17,-50-(index-1)*26)
+        cb.label:SetText(DFUI.TruncateToWidth(src[2],332,cb.label))
+        T.CheckboxArea(cb,0,340,2)
+        cb:SetScript("OnClick",function()
+            local val=this:GetChecked() and 1 or 0
+            card.pending[this.id]=val~=this.saved and val or nil
+            card:Refresh()
+        end)
+        cb:SetScript("OnEnter",function()
+            GameTooltip:SetOwner(this,"ANCHOR_RIGHT")
+            GameTooltip:SetText(this.title or src[2])
+            if this.description then GameTooltip:AddLine(this.description,1,1,1,1) end
+            GameTooltip:Show()
+        end)
+        cb:SetScript("OnLeave",function() if GameTooltip:IsOwned(this) then GameTooltip:Hide() end end)
+        card.checks[id]=cb
+    end
+
+    -- Only the selected section contributes to the scroll range. Search uses the
+    -- same panel offsets, even while another section is visible.
+    local common,auras,shagu="小队与交互","八向光环","Shagu"
+    local top=10+nav:GetHeight()+gap
+    panels[shagu]=extra
+    for name,panel in pairs(panels) do
+        local y=top
+        if name==common then y=y+native:GetHeight()+gap end
+        panel.pageTop=y
+    end
+    for _,r in pairs(S.entries) do
+        if r.raidPage then r.top=r.top+panels[r.raidPage].pageTop end
+    end
+    local manage=panels.manage
+    local steps={}
+    for i=1,4 do
+        local line=T.CreateFont(manage,12,"",i==1 and DFUI.Typography.gold or DFUI.Typography.white,"LEFT")
+        line:SetPoint("TOPLEFT",manage,"TOPLEFT",18,-53-(i-1)*58)
+        steps[i]=line
+    end
+    local function action(parent,label,fn)
+        local b=T.CreateButton(parent,label,145,30)
+        b:SetScript("OnClick",fn)
+        return b
+    end
+    local function link(page,label)
+        card.tabs[page]=action(nav,label,function() card:Select(page) end)
+    end
+    link(common,"常用")
+    link("团队布局","布局")
+    link("团队指示器","状态")
+    link(auras,"光环")
+    link("团队交互","交互")
+    link(shagu,"Shagu 设置")
+    link("manage","管理框架")
+    card.tabs.more=action(nav,"更多设置",function() card:Select("团队布局") end)
+    local function preview(mode)
+        local p=DFUI.gui.Samples
+        if not p.shown then p:Toggle() end
+        p:Select("Raid",mode)
+    end
+    card.tabs.preview=action(nav,"展开预览",function() preview(DFUI.gui.Samples.raidMode or 3) end)
+    card.tabs.try=action(nav,"试用 DFUI",function() card:Select(common) preview(3) end)
+    card.importGrid=action(manage,"NotGrid 迁移",function()
+        local plan,reason=N:GridPreview()
+        if plan then N:ShowMigration(plan) else steps[4]:SetText(reason) end
+    end)
+    card.importGrid:SetPoint("BOTTOMLEFT",manage,"BOTTOMLEFT",18,20)
+    card.importShagu=action(manage,"Shagu 全部迁移",function() N:ShowMigration(N:Preview()) end)
+    card.importShagu:SetPoint("BOTTOMRIGHT",manage,"BOTTOMRIGHT",-18,20)
+    local basic=panels[common]
+    local fullHeight=basic:GetHeight()
+    function card:Columns(docked)
+        local width=docked and 396 or 800
+        if self.width==width then return end
+        self.width=width
+        local x=docked and 10 or 25
+        child:SetWidth(docked and 406 or 800)
+        local function place(panel,y)
+            panel:ClearAllPoints()
+            panel:SetPoint("TOPLEFT",child,"TOPLEFT",x,-y)
+            panel:SetWidth(width)
+            if panel.sep then panel.sep:SetWidth(width-30) end
+        end
+        place(nav,10)
+        place(native,top)
+        self:PresetWidth(width)
+        for _,panel in pairs(panels) do place(panel,panel.pageTop) end
+        for _,r in pairs(S.entries) do
+            if r.raidPage and DFUI.defaults.Raid[r.k][2]=="checkbox" then
+                local w=r.widget
+                if w.SetHitRectInsets then w:SetHitRectInsets(55-width,-10,-2,-2) end
+                w.areaGlow:ClearAllPoints()
+                w.areaGlow:SetPoint("LEFT",w,"LEFT",55-width,0)
+                w.areaGlow:SetWidth(width-25)
+            end
+        end
+        for _,line in ipairs(steps) do line:SetWidth(width-36) end
+        local editor=panels[auras].editor
+        editor:SetWidth(width)
+        for _,row in ipairs(S.raidRules) do
+            row.input:SetWidth(width-108)
+        end
+        self:SyncMaster()
+        self:PresetStatus()
+        if self.page then self:Layout() end
+    end
+    function card:Layout()
+        local page=self.page
+        local aura=panels[auras]
+        if DFUI:GetTempDB("Raid","tracking") then
+            aura.editor:Show()
+            aura:SetHeight(aura.short+aura.editor:GetHeight())
+        else
+            aura.editor:Hide()
+            aura:SetHeight(aura.short)
+        end
+        local pet=S.entries["Raid.pets"]
+        if self.revealPet or DFUI.tempDB.Raid.partyMode then
+            pet.widget:Show() pet.desc:Show()
+            if pet.reason and pet.widget.isDisabled then pet.reason:Show() end
+            basic:SetHeight(fullHeight)
+        else
+            pet.widget:Hide() pet.desc:Hide()
+            if pet.reason then pet.reason:Hide() end
+            basic:SetHeight(fullHeight-pet.rowHeight)
+        end
+        note:ClearAllPoints()
+        local buttons
+        if page==common then
+            native:Show()
+            master:Show()
+            note:SetPoint("TOPLEFT",nav,"TOPLEFT",17,-40)
+            buttons={"more"}
+            if not DFUI.gui.Samples.docked then table.insert(buttons,"preview") end
+            if self.managed then table.insert(buttons,"manage") end
+        else
+            native:Hide()
+            master:Hide()
+            note:SetPoint("TOPLEFT",nav,"TOPLEFT",17,-24)
+            if page==shagu then buttons={"try","manage"}
+            elseif page=="manage" then
+                buttons={"try"}
+                if self.available then table.insert(buttons,shagu) end
+            else buttons={common,"团队布局","团队指示器",auras,"团队交互"} end
+        end
+        for _,button in pairs(self.tabs) do button:Hide() end
+        local width=math.floor((nav:GetWidth()-26)/table.getn(buttons))-6
+        for i,key in ipairs(buttons) do
+            local b=self.tabs[key]
+            b:ClearAllPoints()
+            b:SetWidth(width)
+            b:SetPoint("TOPLEFT",nav,"TOPLEFT",16+(i-1)*(width+6),-65)
+            DFUI.gui.Samples:MarkRaidChoice(b,key==page)
+            b:Show()
+        end
+        for key,panel in pairs(panels) do
+            if key==page then panel:Show() else panel:Hide() end
+        end
+        local panel=panels[page]
+        child:SetHeight(panel.pageTop+panel:GetHeight()+18)
+    end
+    function card:Select(page,key)
+        T.CloseDropDown()
+        S:Dismiss()
+        self.page,self.revealPet=page,key=="pets"
+        self:Layout()
+        S.base.scrollFrame:UpdateScrollChildRect()
+        S.base:SyncScrollRange(0)
+    end
+    function card:Provider(available)
+        local owner,both=N:RaidOwner()
+        local grid=owner=="NotGrid" or both or (type(NotGridOptions)=="table" and next(NotGridOptions)~=nil)
+        self.managed=owner or available or grid
+        if not self.page or self.owner~=owner or self.available~=available or self.grid~=grid then
+            self.owner,self.available,self.grid=owner,available,grid
+            self.page=(both or owner=="NotGrid") and "manage" or
+                (available and owner=="ShaguTweaks-extras" and shagu or common)
+            self.revealPet=nil
+            S.base.scrollPositions[5]=0
+        end
+        if both then
+            steps[1]:SetText("请只保留一套团队框架，完成后重载。")
+            steps[2]:SetText("保留 NotGrid　关闭 Shagu 的团队框架和紧凑布局。")
+            steps[3]:SetText("保留 Shagu　从插件列表停用 NotGrid。")
+            steps[4]:SetText("改用 DFUI　关闭上述两套框架，并勾选 DFUI 主开关。")
+        else
+            steps[1]:SetText(owner=="NotGrid" and "NotGrid 接管中，输入 /ng 调整外部设置。" or "切换团队框架")
+            steps[2]:SetText("试用 DFUI 只打开预览。正式使用请勾选 DFUI 主开关。")
+            if owner=="NotGrid" then steps[3]:SetText("在插件列表停用 NotGrid，保持 Shagu 团队框架关闭，再重载。")
+            elseif available then steps[3]:SetText("关闭 Shagu 的团队框架和紧凑布局，在高级选项中确认并重载。")
+            else steps[3]:SetText("未检测到活动的外部框架，可读取当前角色的 NotGrid 设置。") end
+            steps[4]:SetText(available and "Shagu 迁移包含其他模块，请核对选择。" or "NotGrid 仅支持另存，保留当前档案。")
+        end
+        if grid then card.importGrid:Show() else card.importGrid:Hide() end
+        if available then card.importShagu:Show() else card.importShagu:Hide() end
+        self:Layout()
+    end
+
+    function card:Refresh()
+        self:SyncMaster()
+        self:PresetStatus()
+        for _,row in ipairs(S.raidRules) do row.sync() end
+        local cfg=ShaguTweaks_config
+        if type(cfg)~="table" or not N:Title(N.sources[50]) then
+            self.pending={}
+            self:Provider(false)
+            return
+        end
+        self:Provider(true)
+        local canEdit=AdvancedSettingsGUI and AdvancedSettingsGUI.okay and AdvancedSettingsGUI.load
+        local count=0
+        for id,cb in pairs(self.checks) do
+            local title,mod=N:Title(N.sources[id])
+            local value=title and cfg[title]
+            if cb.title~=title or cb.saved~=value then self.pending[id]=nil end
+            cb.title,cb.saved=title,value
+            cb.description=type(mod)=="table" and mod.description
+            cb:SetChecked((self.pending[id] or value)==1)
+            if canEdit and (value==1 or value==0) then cb:Enable() else cb:Disable() end
+            if self.pending[id] then
+                count=count+1
+                cb.label:SetTextColor(unpack(DFUI.Typography.gold))
+            end
+        end
+        local owner,both=N:RaidOwner()
+        self.tabs[shagu].text:SetText(count>0 and "Shagu 设置 *" or "Shagu 设置")
+        self.tabs.manage.text:SetText(count>0 and "管理框架 *" or "管理框架")
+        if count>0 then reset:Show() reset:Enable() review:Show()
+        else reset:Hide() reset:Disable() review:Hide() end
+        local invalid=not self.checks[50]:GetChecked() and self.checks[58]:GetChecked()
+        local duplicate=(both or owner=="NotGrid") and self.checks[50]:GetChecked()
+        if count>0 and canEdit and not invalid and not duplicate then review:Enable() else review:Disable() end
+        if not canEdit then hint:SetText("外部设置仅供查看，请在高级选项中修改。")
+        elseif invalid then hint:SetText("关闭团队框架时，请同时取消紧凑布局。")
+        elseif duplicate then hint:SetText("请关闭 Shagu 团队框架，或先停用 NotGrid。")
+        elseif count>0 then hint:SetText("已改 "..count.." 项，请确认后保存并重载。")
+        elseif not self.checks[50]:GetChecked() then hint:SetText("Shagu 已关闭，子选项已保留。")
+        else hint:SetText("修改后需在 Shagu 高级选项中确认。") end
+    end
+    reset:SetScript("OnClick",function() card.pending={} card:Refresh() end)
+    review:SetScript("OnClick",function()
+        local gui=AdvancedSettingsGUI
+        if not gui or not gui.okay or not gui.load or not next(card.pending) then return end
+        if gui:IsShown() then hint:SetText("请先完成已打开的高级选项。") return end
+        gui:Show()
+        -- Validate the whole selection before changing the native dialog's draft.
+        for id in pairs(card.pending) do
+            local cb=card.checks[id]
+            local button=gui.entries and gui.entries[cb.title]
+            if not button or not button.Click or (button:GetChecked() and 1 or 0)~=cb.saved then
+                hint:SetText("高级选项已变化，请重新核对。")
+                return
+            end
+        end
+        for id in pairs(card.pending) do gui.entries[card.checks[id].title]:Click() end
+        local group=gui.entries[card.checks[50].title]:GetParent()
+        local scroll=gui.scrollframe
+        if scroll and scroll:IsShown() and group:GetTop() and gui.container:GetTop() then
+            scroll:SetVerticalScroll(math.max(0,math.min(scroll:GetVerticalScrollRange(),gui.container:GetTop()-group:GetTop()-24)))
+        end
+        card.pending={}
+        card:Refresh()
+        S.base.mainFrame:Hide()
+        S.base.titleFrame:Hide()
+    end)
+    card:Columns(false)
+    card:Refresh()
+end
+
 DFUI:NewMod("Gui-elem", 3, function()
 
-    --=================
-    -- SETUP THE BEAST
-    --=================
     local pairs = pairs
     local ipairs = ipairs
     local table = table
@@ -15,56 +540,23 @@ DFUI:NewMod("Gui-elem", 3, function()
     local tonumber = tonumber
 
     local Base = DFUI.gui.Base
+    local S = DFUI.gui.Settings
     local Setup = {
-        font = DFUI:GetInfoOrCons("font"),
 
         metadata = {},
-        checkboxes = {},
-        sliders = {},
-        dropdowns = {},
-        colours = {},
-        descriptionLabels = {},
-        extraDescriptionLabels = {},
+        controls = {},
         headers = {},
-        moduleHeaders = {},
-        dependenciesSetup = false,
         tabPositions = {},
-        configCache = {},
 
-        DESCRIPTION_FONT_SIZE = 15,
-        EXTRA_DESCRIPTION_FONT_SIZE = 11,
-        VALUE_FONT_SIZE = 14,
+        DESCRIPTION_FONT_SIZE = DFUI.Typography.body,
+        EXTRA_DESCRIPTION_FONT_SIZE = DFUI.Typography.secondary,
 
-        MODULE_TOP_SPACING = 40,
-        MODULE_BOTTOM_SPACING = 40,
-        HEADER_TOP_SPACING = 40,
-        HEADER_BOTTOM_SPACING = 25,
-        CHECKBOX_TOP_SPACING = 25,
-        CHECKBOX_ROW_SPACING = 25,
-        SLIDER_TOP_SPACING = 25,
-        SLIDER_ROW_SPACING = 25,
-        DROPDOWN_TOP_SPACING = 17,
-        DROPDOWN_ROW_SPACING = 25,
-        COLOUR_TOP_SPACING = 25,
-        COLOUR_ROW_SPACING = 25,
-        MODULE_SPACING = 25,
-                --             [1] = "Home",
-                --             [2] = "Info",
-                --             [3] = "Profiles",
-                --             [4] = "Modules",
-                --             [5] = "ShaguTweaks",
-
-                --             [6] = "Actionbars",
-                --             [7] = "Bags",
-                --             [8] = "Castbar",
-                --             [9] = "Chat",
-                --             [10] = "Interface",
-                --             [11] = "Micromenu",
-                --             [12] = "Minimap",
-                --             [13] = "Tooltip",
-                --             [14] = "Unitframes",
-                --             [15] = "Xprep",
         moduleMapping = {
+            ["Raid"] = {5, 1},
+            ["Items"] = {8, 2},
+            ["TargetCast"] = {9, 2},
+            ["Nameplates"] = {9, 3},
+            ["MacroTools"] = {11, 27},
             ["Bars"]    = {7, 1},
             ["RangeIndicator"]    = {7, 2},
             ["Cooldowns"] = {7, 3},
@@ -118,6 +610,7 @@ DFUI:NewMod("Gui-elem", 3, function()
         -- 分类显示位置覆盖：将某模块的特定分类渲染到另一个模块的 tab 位置
         -- 格式: ["源模块名.分类名"] = {"目标模块名", 显示顺序}
         categoryOverride = {
+            ["Ui.姓名板显隐"] = {"Nameplates", 1},
             ["Auras.玩家"]  = {"Player", 6},
             ["Auras.目标"]  = {"Target", 6},
             ["Auras.宠物"]  = {"Mini", 6},
@@ -154,15 +647,15 @@ DFUI:NewMod("Gui-elem", 3, function()
                         extraDescription = valueTable[8],
                         status = valueTable[9]
                     }
+                    local dest=self.categoryOverride[moduleName.."."..(valueTable[5] or "")]
+                    local map=self.moduleMapping[dest and dest[1] or moduleName]
+                    if map then
+                        local record=S:Add(moduleName,elementName,map[1],valueTable[5],valueTable[7],valueTable[8],valueTable[4])
+                        self.metadata[record.id].description=record.title
+                    end
                 end
             end
         end
-
-        local count = 0
-        for _ in pairs(self.metadata) do
-            count = count + 1
-        end
-
 
     end
 
@@ -176,7 +669,7 @@ DFUI:NewMod("Gui-elem", 3, function()
         for moduleName, defaults in pairs(DFUI.defaults) do
             if self.moduleMapping[moduleName] then
                 local enabledValue = DFUI.tempDB[moduleName] and DFUI.tempDB[moduleName].enabled
-                if enabledValue == true then
+                if enabledValue == true or moduleName=="Raid" then
                 local tabIndex = self.moduleMapping[moduleName][1]
 
                 if not moduleElements[moduleName] then
@@ -260,9 +753,9 @@ DFUI:NewMod("Gui-elem", 3, function()
         -- module display names for tab 14 (unit frames) module headers
         local moduleDisplayNames = {
             ["Player"]  = "玩家框架",
-            ["PVPIcon"] = "PVP图标",
+            ["PVPIcon"] = "PvP 图标",
             ["Target"]  = "目标框架",
-            ["Mini"]    = "小型框架",
+            ["Mini"]    = "迷你框架",
             ["Colors"]  = "配色设置",
             ["Auras"]   = "光环设置",
             ["Focus"]   = "焦点框架",
@@ -274,6 +767,8 @@ DFUI:NewMod("Gui-elem", 3, function()
             ["Orbs"]    = "血球/蓝球",
         }
 
+        local barHeadings={["多功能条 1"]="左下动作条",["多功能条 2"]="右下动作条",
+            ["多功能条 3"]="左侧动作条",["多功能条 4"]="右侧动作条",["变形条"]="姿态条"}
         -- card panel constants (matching superwow.lua / mods.lua style)
         local PANEL_WIDTH = 800
         local PANEL_INSET = 15
@@ -298,21 +793,19 @@ DFUI:NewMod("Gui-elem", 3, function()
         end
 
         local function AddPanelHeader(catPanel, title, desc)
-            local titleFont = catPanel:CreateFontString(nil, "OVERLAY")
-            titleFont:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(16), "OUTLINE")
-            titleFont:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -10)
-            titleFont:SetText(title)
-            titleFont:SetTextColor(1, 0.82, 0)
+            DFUI.tools.CreateGroupTitle(catPanel, title, PANEL_INSET)
 
             if desc then
                 local descFont = catPanel:CreateFontString(nil, "OVERLAY")
-                descFont:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(11), "OUTLINE")
+                descFont:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(11), "OUTLINE")
+                DFUI.tools.TrackFont(descFont)
                 descFont:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET + 1, -28)
                 descFont:SetText(desc)
                 descFont:SetTextColor(1, 0.82, 0)
             end
 
             local sep = catPanel:CreateTexture(nil, "ARTWORK")
+            catPanel.sep=sep
             sep:SetTexture("Interface\\Buttons\\WHITE8X8")
             sep:SetHeight(1)
             sep:SetWidth(PANEL_WIDTH - 30)
@@ -320,57 +813,144 @@ DFUI:NewMod("Gui-elem", 3, function()
             sep:SetVertexColor(0.48, 0.33, 0.09, 0.25)
         end
 
-        -- Dependency state helper (shared by all element types)
-        local function ApplyDependencyState(element, descLabel, extraDescLabel, dependencyEnabled, elementType)
-            if not dependencyEnabled then
-                if elementType == "checkbox" then
-                    if element and element.Disable then element:Disable() end
-                    if element and element.label then element.label:SetTextColor(0.5, 0.5, 0.5) end
-                elseif elementType == "slider" or elementType == "colour" then
-                    if element and element.Disable then
-                        element:Disable()
-                    elseif element then
-                        element.isDisabled = true
-                        element:EnableMouse(false)
-                        element:SetBackdropColor(0.5, 0.5, 0.5, 1)
-                        element:SetBackdropBorderColor(0.5, 0.5, 0.5, 1)
-                        local t = element:GetThumbTexture()
-                        if t then t:SetVertexColor(0.5, 0.5, 0.5) end
+        -- Existing profiles contain explicit sizes. Let each frame opt in separately.
+        local function addSizePreset(panel, mod)
+            local keys = {"healthSize", "nameSize", "manaSize", "levelSize"}
+            local sizes = DFUI.Typography.unit
+            local before,owner
+            local button = DFUI.tools.CreateButton(panel, "推荐字号", 128, 28)
+            panel.sizePreset = button
+            self.sizeButtons=self.sizeButtons or {}
+            self.sizeButtons[mod]=button
+            button:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -18, -8)
+            button:SetScript("OnEnter", function()
+                GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+                GameTooltip:SetText((mod=="Player" and "玩家" or "目标").."文字")
+                GameTooltip:AddLine(string.format("生命 %d    姓名 %d    法力 %d    等级 %d",
+                    sizes.healthSize, sizes.nameSize, sizes.manaSize, sizes.levelSize), 1, 1, 1)
+                GameTooltip:AddLine("可撤销本次应用，保留之后手动调整的字号。")
+                GameTooltip:Show()
+            end)
+            button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            button:SetScript("OnClick", function()
+                local work=S.base and S.base.workspace
+                if work then work:Invalidate() work.batch=true end
+                local undo = owner==DFUI.tempDB and before
+                before,owner = nil,DFUI.tempDB
+                for _, key in ipairs(keys) do
+                    local current = DFUI:GetTempDB(mod, key)
+                    if undo then
+                        if undo[key] and current == sizes[key] then S:Shortcut(mod, key, undo[key]) end
+                    elseif current ~= sizes[key] then
+                        before = before or {}
+                        before[key] = current
+                        S:Shortcut(mod, key, sizes[key])
                     end
-                    if element and element.label then element.label:SetTextColor(0.5, 0.5, 0.5) end
-                    if element and element.valueText then element.valueText:SetTextColor(0.5, 0.5, 0.5) end
-                elseif elementType == "dropdown" then
-                    if element and element.Disable then element:Disable() end
-                    if element and element.text then element.text:SetTextColor(0.5, 0.5, 0.5) end
                 end
-                if descLabel then descLabel:SetTextColor(0.5, 0.5, 0.5) end
-                if extraDescLabel then extraDescLabel:SetTextColor(0.5, 0.5, 0.5) end
-            else
-                if elementType == "checkbox" then
-                    if element and element.Enable then element:Enable() end
-                    if element and element.label then element.label:SetTextColor(1, 1, 1) end
-                elseif elementType == "slider" or elementType == "colour" then
-                    if element and element.Enable then
-                        element:Enable()
-                    elseif element then
-                        element.isDisabled = false
-                        element:EnableMouse(true)
-                        element:SetBackdropColor(1, 1, 1, 1)
-                        element:SetBackdropBorderColor(1, 1, 1, 1)
-                        local t = element:GetThumbTexture()
-                        if t then t:SetVertexColor(1, 1, 1) end
-                    end
-                    if element and element.label then element.label:SetTextColor(1, 1, 1) end
-                    if element and element.valueText then element.valueText:SetTextColor(1, 1, 1) end
-                elseif elementType == "dropdown" then
-                    if element and element.Enable then element:Enable() end
-                    if element and element.text then element.text:SetTextColor(1, 1, 1) end
-                end
-                if descLabel then descLabel:SetTextColor(.9, .9, .9) end
-                if extraDescLabel then extraDescLabel:SetTextColor(1, 0.5, 0.5) end
-            end
+                if work then work.batch=nil end
+                button.text:SetText(before and "撤销推荐" or "推荐字号")
+            end)
         end
 
+        -- Leave a separate control column. FontString auto-wraps within the text column.
+        local function description(panel, text, size, top, width)
+            local fs = DFUI.tools.CreateFont(panel, size, text, nil, "LEFT")
+            fs:SetWidth(width or 510)
+            fs:SetJustifyH("LEFT")
+            fs:SetPoint("TOPLEFT", panel, "TOPLEFT", PANEL_INSET, -top)
+            local h = fs:GetHeight() or 0
+            return fs, math.max(h, DFUI.tools.ScaledSize(size) + 3)
+        end
+
+        local function addRow(panel, element, y, top, title)
+            local m, key, data = element.module, element.name, element.data
+            local kind, spec = data.elementType, data.elementTypeMeta
+            local raid=m=="Raid"
+            local stacked=raid and kind~="checkbox" and
+                (key=="height" or key=="rows" or key=="rangeAlpha" or key=="lowMana" or key=="deficit")
+            local col=raid and (stacked and 364 or kind=="checkbox" and 326 or 158)
+            local desc, lines = description(panel, data.description or "", self.DESCRIPTION_FONT_SIZE, y + 5,col)
+            local note
+            if data.extraDescription and data.extraDescription ~= "" then
+                local h
+                note, h = description(panel, data.extraDescription, self.EXTRA_DESCRIPTION_FONT_SIZE, y + lines + 9,col)
+                lines = lines + 4 + h
+            end
+            local height = math.max(m=="Raid" and 38 or ITEM_SPACING, lines + 16)
+            local controlY=y
+            if stacked then controlY=y+lines+8 height=lines+44 end
+            local widget
+            if kind == "checkbox" then
+                widget = DFUI.tools.CreateCheckbox(panel, nil, m, key)
+                widget:SetPoint("TOPRIGHT", panel, "TOPRIGHT", raid and -20 or -228, -y - 4)
+                -- Expand the hit area over the description, not into adjacent rows.
+                DFUI.tools.CheckboxArea(widget,raid and 340 or 537,raid and 10 or 213,2)
+            elseif kind == "dropdown" then
+                widget = DFUI.tools.CreateDropDown(panel, nil, m, key, spec.items, false, 30, raid and 196 or 230)
+                widget:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -18, -controlY)
+            elseif kind == "slider" or kind == "colour" then
+                if kind == "slider" then
+                    widget = DFUI.tools.CreateSlider(panel, nil, m, key, spec.min, spec.max, spec.step)
+                else
+                    widget = DFUI.tools.CreateColour(panel, nil, m, key)
+                end
+                widget:SetPoint("TOPRIGHT", panel, "TOPRIGHT", raid and -72 or -112, -controlY - 3)
+            else
+                return height
+            end
+            S.entries[m.."."..key].group=title
+            S:Bind(m,key,widget,top+y,desc,height)
+            self.controls[m.."."..key] = {module=m, key=key, widget=widget, data=data, desc=desc, note=note}
+            return height
+        end
+
+        function self:ResizeCard(card,narrow)
+            local panel=card.panel
+            local width=narrow and 440 or PANEL_WIDTH
+            panel:SetWidth(width)
+            panel.sep:SetWidth(width-30)
+            local y=HEADER_AREA
+            for _,r in ipairs(card.rows) do
+                local row=self.controls[r.id]
+                local kind=row.data.elementType
+                local cb=kind=="checkbox"
+                local col=narrow and (cb and width-70 or 174) or 510
+                local function place(fs,top,size)
+                    fs:ClearAllPoints()
+                    fs:SetPoint("TOPLEFT",panel,"TOPLEFT",PANEL_INSET,-top)
+                    fs:SetWidth(col)
+                    return math.max(fs:GetHeight() or 0,DFUI.tools.ScaledSize(size)+3)
+                end
+                local lines=place(row.desc,y+5,self.DESCRIPTION_FONT_SIZE)
+                if row.note then lines=lines+4+place(row.note,y+lines+9,self.EXTRA_DESCRIPTION_FONT_SIZE) end
+                local w=r.widget
+                w:ClearAllPoints()
+                if cb then
+                    w:SetPoint("TOPRIGHT",panel,"TOPRIGHT",narrow and -20 or -228,-y-4)
+                    local left,right=narrow and width-55 or 537,narrow and 10 or 213
+                    if w.SetHitRectInsets then w:SetHitRectInsets(-left,-right,-2,-2) end
+                    w.areaGlow:ClearAllPoints()
+                    w.areaGlow:SetPoint("LEFT",w,"LEFT",-left,0)
+                    w.areaGlow:SetWidth(w:GetWidth()+left+right)
+                elseif kind=="dropdown" then w:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-18,-y)
+                else w:SetPoint("TOPRIGHT",panel,"TOPRIGHT",narrow and -86 or -112,-y-3) end
+                if row.reason then
+                    row.reason:SetWidth(col)
+                    row.reason:SetHeight(math.max(20,row.desc:GetHeight() or 0))
+                end
+                r.cardOffset,r.rowHeight=y,math.max(ITEM_SPACING,lines+16)
+                if r.band then r.band:SetWidth(width-16) r.band:SetHeight(r.rowHeight-5) r.stripe:SetHeight(r.rowHeight-5) end
+                y=y+r.rowHeight
+            end
+            panel:SetHeight(y+PANEL_PAD)
+        end
+
+        local raidPanels={}
+        local raidOrder={partyMode=1,hideParty=2,pets=3,clique=4,
+            width=1,height=2,scale=3,gap=4,flow=5,rows=6,smartCenter=7,headers=8,compact=9,nameSize=10,
+            vertical=11,hidePower=12,powerSide=13,powerSize=14,
+            prediction=1,healDisplay=2,deficit=3,lowMana=4,dispel=5,buffs=6,aggro=7,combat=8,feedback=9,rangeAlpha=10,
+            tracking=1,trackSize=2}
         -- process each module in order
         for _, moduleInfo in ipairs(sortedModules) do
             local moduleName = moduleInfo.name
@@ -388,6 +968,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             table.sort(sortedCategories, function(a, b)
                 local aIndex = tonumber(a.data.categoryIndex) or 999
                 local bIndex = tonumber(b.data.categoryIndex) or 999
+                if aIndex == bIndex then return a.key < b.key end
                 return aIndex < bIndex
             end)
 
@@ -397,8 +978,10 @@ DFUI:NewMod("Gui-elem", 3, function()
 
                 local elements = moduleElements[moduleName][categoryKey] or {}
                 table.sort(elements, function(a, b)
+                    if moduleName=="Raid" then return (raidOrder[a.name] or 99)<(raidOrder[b.name] or 99) end
                     local aIndex = tonumber(a.data.categoryIndex) or 999
                     local bIndex = tonumber(b.data.categoryIndex) or 999
+                    if aIndex == bIndex then return a.name < b.name end
                     return aIndex < bIndex
                 end)
 
@@ -426,150 +1009,55 @@ DFUI:NewMod("Gui-elem", 3, function()
                             end
                         end
 
+                        if elements[1].module=="Auras" and moduleName~="Auras" then
+                            panelTitle=catTitle.."光环"
+                        elseif moduleName=="PVPIcon" then panelTitle="PvP 图标"
+                        elseif catTitle=="功能调整" and moduleName=="Errors" then panelTitle="游戏错误提示"
+                        elseif catTitle=="功能调整" and moduleName=="Tooltip" then panelTitle="提示框"
+                        elseif catTitle=="外观" and moduleName=="Map" then panelTitle="小地图外观"
+                        elseif catTitle=="外观" and moduleName=="Collector" then panelTitle="按钮收纳外观" end
                         local catPanel = CreateCategoryPanel(scrollChild, PANEL_WIDTH, panelHeight)
                         catPanel:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 25, yPos)
+                        if moduleName=="Raid" then
+                            raidPanels[catTitle]=catPanel
+                            panelTitle="DFUI · "..panelTitle
+                        end
 
+                        local original=panelTitle
+                        if moduleName=="Bars" then panelTitle=barHeadings[catTitle] or panelTitle
+                        elseif moduleName=="ItemCompare" then panelTitle="装备对比"
+                        elseif moduleName=="GUI-Dragonflight" then panelTitle="设置窗口外观" end
                         AddPanelHeader(catPanel, panelTitle, nil)
+                        if (moduleName=="Player" or moduleName=="Target") and catTitle=="文字" then
+                            addSizePreset(catPanel, moduleName)
+                        end
 
                         self.headers[categoryKey] = catPanel
 
                         -- render elements inside panel
+                        local rows={}
                         local innerY = HEADER_AREA
                         for _, element in ipairs(elements) do
-                            local elementName = element.name
-                            local data = element.data
-                            local elementModule = element.module
-
-                            local currentValue = self:GetCache(elementModule, elementName)
-                            local dependencyEnabled = true
-                            if data.dependency then
-                                local depValue = self:GetCache(elementModule, data.dependency)
-                                dependencyEnabled = depValue == true
+                            local top=-yPos
+                            if moduleName=="Raid" then
+                                S.entries["Raid."..element.name].raidPage=catTitle
+                                top=0
                             end
-
-                            if data.elementType == "checkbox" then
-                                local elementKey = elementModule .. "." .. elementName
-                                if not self.checkboxes[elementKey] then
-                                    local descLabel = catPanel:CreateFontString(nil, "BACKGROUND")
-                                    descLabel:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.DESCRIPTION_FONT_SIZE), "OUTLINE")
-                                    descLabel:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -innerY - 5)
-                                    descLabel:SetText(data.description or "")
-                                    descLabel:SetTextColor(.9,.9,.9)
-
-                                    if data.extraDescription then
-                                        local extraDescLabel = catPanel:CreateFontString(nil, "BACKGROUND")
-                                        extraDescLabel:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.EXTRA_DESCRIPTION_FONT_SIZE), "OUTLINE")
-                                        extraDescLabel:SetPoint("LEFT", descLabel, "RIGHT", 10, 0)
-                                        extraDescLabel:SetText(data.extraDescription)
-                                        extraDescLabel:SetTextColor(1, 0.5, 0.5)
-                                        self.extraDescriptionLabels[elementKey] = extraDescLabel
-                                    end
-
-                                    local checkbox = DFUI.tools.CreateCheckbox(catPanel, nil, elementModule, elementName)
-                                    checkbox:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -166, -innerY)
-                                    checkbox:SetChecked(currentValue)
-                                    if checkbox.label then
-                                        checkbox.label:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.VALUE_FONT_SIZE), "OUTLINE")
-                                    end
-
-                                    self.checkboxes[elementKey] = checkbox
-                                    self.descriptionLabels[elementKey] = descLabel
-                                end
-                                ApplyDependencyState(self.checkboxes[elementModule .. "." .. elementName], self.descriptionLabels[elementModule .. "." .. elementName], self.extraDescriptionLabels[elementModule .. "." .. elementName], dependencyEnabled, "checkbox")
-
-                            elseif data.elementType == "slider" then
-                                local elementKey = elementModule .. "." .. elementName
-                                if not self.sliders[elementKey] then
-                                    local descLabel = catPanel:CreateFontString(nil, "BACKGROUND")
-                                    descLabel:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.DESCRIPTION_FONT_SIZE), "OUTLINE")
-                                    descLabel:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -innerY - 5)
-                                    descLabel:SetText(data.description or "")
-                                    descLabel:SetTextColor(.9,.9,.9)
-
-                                    if data.extraDescription then
-                                        local extraDescLabel = catPanel:CreateFontString(nil, "BACKGROUND")
-                                        extraDescLabel:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.EXTRA_DESCRIPTION_FONT_SIZE), "OUTLINE")
-                                        extraDescLabel:SetPoint("LEFT", descLabel, "RIGHT", 10, 0)
-                                        extraDescLabel:SetText(data.extraDescription)
-                                        extraDescLabel:SetTextColor(1, 0.5, 0.5)
-                                        self.extraDescriptionLabels[elementKey] = extraDescLabel
-                                    end
-
-                                    local typeMeta = data.elementTypeMeta
-                                    local slider = DFUI.tools.CreateSlider(catPanel, nil, elementModule, elementName, typeMeta.min, typeMeta.max, typeMeta.step)
-                                    slider:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -50, -innerY)
-                                    slider:SetValue(currentValue)
-                                    if slider.label then
-                                        slider.label:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.VALUE_FONT_SIZE), "OUTLINE")
-                                    end
-
-                                    self.sliders[elementKey] = slider
-                                    self.descriptionLabels[elementKey] = descLabel
-                                end
-                                ApplyDependencyState(self.sliders[elementModule .. "." .. elementName], self.descriptionLabels[elementModule .. "." .. elementName], self.extraDescriptionLabels[elementModule .. "." .. elementName], dependencyEnabled, "slider")
-
-                            elseif data.elementType == "dropdown" then
-                                local elementKey = elementModule .. "." .. elementName
-                                if not self.dropdowns[elementKey] then
-                                    local descLabel = catPanel:CreateFontString(nil, "BACKGROUND")
-                                    descLabel:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.DESCRIPTION_FONT_SIZE), "OUTLINE")
-                                    descLabel:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -innerY - 5)
-                                    descLabel:SetText(data.description or "")
-                                    descLabel:SetTextColor(.9,.9,.9)
-
-                                    if data.extraDescription then
-                                        local extraDescLabel = catPanel:CreateFontString(nil, "BACKGROUND")
-                                        extraDescLabel:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.EXTRA_DESCRIPTION_FONT_SIZE), "OUTLINE")
-                                        extraDescLabel:SetPoint("LEFT", descLabel, "RIGHT", 10, 0)
-                                        extraDescLabel:SetText(data.extraDescription)
-                                        extraDescLabel:SetTextColor(1, 0.5, 0.5)
-                                        self.extraDescriptionLabels[elementKey] = extraDescLabel
-                                    end
-
-                                    local typeMeta = data.elementTypeMeta
-                                    local dropdown = DFUI.tools.CreateDropDown(catPanel, nil, elementModule, elementName, typeMeta.items)
-                                    dropdown:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -50, -innerY)
-                                    if dropdown.text then
-                                        dropdown.text:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.VALUE_FONT_SIZE), "OUTLINE")
-                                    end
-
-                                    self.dropdowns[elementKey] = dropdown
-                                    self.descriptionLabels[elementKey] = descLabel
-                                end
-                                ApplyDependencyState(self.dropdowns[elementModule .. "." .. elementName], self.descriptionLabels[elementModule .. "." .. elementName], self.extraDescriptionLabels[elementModule .. "." .. elementName], dependencyEnabled, "dropdown")
-
-                            elseif data.elementType == "colour" then
-                                local elementKey = elementModule .. "." .. elementName
-                                if not self.colours[elementKey] then
-                                    local descLabel = catPanel:CreateFontString(nil, "BACKGROUND")
-                                    descLabel:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.DESCRIPTION_FONT_SIZE), "OUTLINE")
-                                    descLabel:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -innerY - 5)
-                                    descLabel:SetText(data.description or "")
-                                    descLabel:SetTextColor(.9,.9,.9)
-
-                                    if data.extraDescription then
-                                        local extraDescLabel = catPanel:CreateFontString(nil, "BACKGROUND")
-                                        extraDescLabel:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.EXTRA_DESCRIPTION_FONT_SIZE), "OUTLINE")
-                                        extraDescLabel:SetPoint("LEFT", descLabel, "RIGHT", 10, 0)
-                                        extraDescLabel:SetText(data.extraDescription)
-                                        extraDescLabel:SetTextColor(1, 0.5, 0.5)
-                                        self.extraDescriptionLabels[elementKey] = extraDescLabel
-                                    end
-
-                                    local colour = DFUI.tools.CreateColour(catPanel, nil, elementModule, elementName)
-                                    colour:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -50, -innerY)
-                                    if colour.label then
-                                        colour.label:SetFont(self.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(self.VALUE_FONT_SIZE), "OUTLINE")
-                                    end
-
-                                    self.colours[elementKey] = colour
-                                    self.descriptionLabels[elementKey] = descLabel
-                                end
-                                ApplyDependencyState(self.colours[elementModule .. "." .. elementName], self.descriptionLabels[elementModule .. "." .. elementName], self.extraDescriptionLabels[elementModule .. "." .. elementName], dependencyEnabled, "colour")
-                            end
-
-                            innerY = innerY + ITEM_SPACING
+                            innerY = innerY + addRow(catPanel, element, innerY, top, panelTitle)
+                            local r=S.entries[element.module.."."..element.name]
+                            if original~=panelTitle then r.oldGroup=original end
+                            table.insert(rows,r)
                         end
+                        if moduleName=="Raid" and catTitle=="八向光环" then
+                            local editor=CreateFrame("Frame",nil,catPanel)
+                            editor:SetPoint("TOPLEFT",catPanel,"TOPLEFT",0,-innerY)
+                            editor:SetWidth(PANEL_WIDTH)
+                            editor:SetHeight(raidRules(editor,0))
+                            catPanel.short,catPanel.editor=innerY+PANEL_PAD,editor
+                        end
+                        panelHeight = innerY + PANEL_PAD
+                        catPanel:SetHeight(panelHeight)
+                        S:AddTopicCard(tabIndex,catPanel,catTitle,rows,-yPos,PANEL_GAP)
                     end
 
                     self.tabPositions[tabIndex] = yPos - panelHeight - PANEL_GAP
@@ -577,270 +1065,145 @@ DFUI:NewMod("Gui-elem", 3, function()
             end
         end
 
-        -- dynamically adjust scrollChild heights based on actual content
+        if DFUI.PlateSettings and Base.scrollChildren[9] then
+            local child=Base.scrollChildren[9]
+            local y=self.tabPositions[9] or -10
+            local open=DFUI.tools.CreateButton(child,"DFUI 完整姓名板设置",320,36)
+            open:SetPoint("TOPLEFT",child,"TOPLEFT",25,y)
+            open:SetScript("OnClick",function() DFUI.Plates:Open() end)
+            S.plateButton=open
+            open:SetScript("OnShow",function() S:RefreshPlateButton() end)
+            S:RefreshPlateButton()
+            self.tabPositions[9]=y-open:GetHeight()-PANEL_GAP
+        end
+        -- Cards share a single scroll child per tab.
         for tabIndex, yOffset in pairs(self.tabPositions) do
             local scrollChild = Base.scrollChildren[tabIndex]
             if scrollChild then
                 local neededHeight = math.abs(yOffset) + 50
-                if neededHeight > scrollChild:GetHeight() then
-                    scrollChild:SetHeight(neededHeight)
-                end
+                scrollChild:SetHeight(neededHeight)
             end
         end
+        local raid=Base.scrollChildren[5]
+        local extra=CreateCategoryPanel(raid,PANEL_WIDTH,385)
+        AddPanelHeader(extra,"ShaguTweaks-extras")
+        local nav=CreateCategoryPanel(raid,PANEL_WIDTH,104)
+        raidPanels.manage=CreateCategoryPanel(raid,PANEL_WIDTH,340)
+        AddPanelHeader(raidPanels.manage,"管理团队框架")
+        attachRaidSettings(raid,nav,CreateCategoryPanel(raid,PANEL_WIDTH,254),extra,raidPanels,PANEL_GAP)
 
+    end
+
+    -- Dependencies affect availability only. Never persist a widget's 1/nil state
+    -- or replace a hidden setting with its default. Follow all ancestors.
+    function Setup:RefreshDependencies()
+        for _, row in pairs(self.controls) do
+            local parent, enabled = row.data.dependency, true
+            local seen = parent and {}
+            while parent do
+                if seen[parent] or DFUI:GetTempDB(row.module, parent) ~= true then
+                    enabled = false
+                    break
+                end
+                seen[parent] = true
+                local meta = self.metadata[row.module.."."..parent]
+                parent = meta and meta.dependency
+            end
+            if enabled and S:ModeReason(row.module,row.key) then enabled=false end
+            if not enabled and not row.reason then
+                local id=row.module.."."..row.key
+                local tip=CreateFrame("Frame",nil,row.widget:GetParent())
+                tip:SetPoint("TOPLEFT",row.desc,"TOPLEFT",0,0)
+                tip:SetWidth(row.desc:GetWidth())
+                tip:SetHeight(math.max(20,row.desc:GetHeight() or 0))
+                tip:EnableMouse(true)
+                tip:SetScript("OnEnter",function()
+                    local reason=S:Reason(S.entries[id])
+                    if reason then
+                        GameTooltip:SetOwner(tip,"ANCHOR_RIGHT")
+                        GameTooltip:SetText(reason)
+                        GameTooltip:Show()
+                    end
+                end)
+                tip:SetScript("OnLeave",function() if GameTooltip:IsOwned(tip) then GameTooltip:Hide() end end)
+                row.reason=tip
+                if id=="Raid.pets" then S.entries[id].reason=tip end
+            end
+            if enabled ~= row.enabled then
+                if row.reason then
+                    if enabled or (row.module=="Raid" and row.key=="pets" and not row.widget:IsShown()) then
+                        row.reason:Hide()
+                    else row.reason:Show() end
+                end
+                row.enabled = enabled
+                local w = row.widget
+                w.isDisabled = not enabled
+                if enabled and w.Enable then w:Enable()
+                elseif not enabled and w.Disable then w:Disable()
+                else w:EnableMouse(enabled) end
+                local color = enabled and DFUI.Typography.white or DFUI.Typography.disabled
+                row.desc:SetTextColor(unpack(color))
+                if row.note then
+                    local warning=row.key=="shieldSuppressCutout" or row.key=="renderMode"
+                    local tint=warning and DFUI.Typography.gold or DFUI.Typography.hint
+                    row.note:SetTextColor(unpack(enabled and tint or DFUI.Typography.disabled))
+                end
+                local label = w.valueText or w.text
+                if label then label:SetTextColor(unpack(color)) end
+                if w.popup and not enabled then w.popup:Hide() end
+            end
+        end
     end
 
     function Setup:DependencyHandler()
-
-        if not self.dependenciesSetup then
-            for moduleName, defaults in pairs(DFUI.defaults) do
-                if self.moduleMapping[moduleName] then
-                    for elementName, valueTable in pairs(defaults) do
-                        if elementName ~= "enabled" and table.getn(valueTable) > 1 then
-                            local metaKey = moduleName .. "." .. elementName
-                            local data = self.metadata[metaKey]
-
-                            if data and data.dependency then
-
-                                local elementKey = moduleName .. "." .. elementName
-                                local depKey = moduleName .. "." .. data.dependency
-                                local dep = self.checkboxes[elementKey] or self.sliders[elementKey] or self.dropdowns[elementKey] or self.colours[elementKey]
-                                local ctrl = self.checkboxes[depKey] or self.sliders[depKey] or self.dropdowns[depKey] or self.colours[depKey]
-
-                                if ctrl and dep then
-
-                                    local click = ctrl:GetScript("OnClick")
-                                    local capDep = dep
-                                    local capCtrl = ctrl
-                                    local capMod = moduleName
-                                    local capName = elementName
-                                    local capCtrlName = data.dependency
-                                    local capDesc = self.descriptionLabels[elementKey]
-                                    local capExtraDesc = self.extraDescriptionLabels[elementKey]
-
-                                    capCtrl:SetScript("OnClick", function()
-
-                                if click then
-                                    click()
-                                end
-
-                                local enabled = capCtrl:GetChecked()
-
-                                if not enabled then
-                                    if capDep.SetChecked then
-                                        capDep.originalChecked = capDep:GetChecked()
-                                        capDep:SetChecked(false)
-                                        DFUI:SetTempDB(capMod, capName, false)
-                                    elseif capDep.SetValue and not self.colours[capMod .. "." .. capName] then
-                                        local def = DFUI.defaults[capMod][capName][1]
-                                        capDep:SetValue(def)
-                                        DFUI:SetTempDB(capMod, capName, def)
-                                    elseif capDep.text then
-                                        local def = DFUI.defaults[capMod][capName][1]
-                                        capDep.text:SetText(def)
-                                        DFUI:SetTempDB(capMod, capName, def)
-                                    elseif self.colours[capMod .. "." .. capName] then
-                                        local def = DFUI.defaults[capMod][capName][1]
-                                        capDep:SetValue(1)
-                                        DFUI:SetTempDB(capMod, capName, def)
-                                    end
-                                    if capDep.Disable then
-                                        capDep:Disable()
-                                    elseif capDep.SetScript then
-                                        capDep.isDisabled = true
-                                        capDep:EnableMouse(false)
-                                        capDep.originalMouseWheel = capDep:GetScript("OnMouseWheel")
-                                        capDep:SetScript("OnMouseWheel", nil)
-                                        if capDep.valueText then
-                                            capDep.valueText:SetTextColor(0.5, 0.5, 0.5)
-                                        end
-                                        capDep:SetBackdropColor(0.5, 0.5, 0.5, 1)
-                                        capDep:SetBackdropBorderColor(0.5, 0.5, 0.5, 1)
-                                        local thumb = capDep:GetThumbTexture()
-                                        if thumb then
-                                            thumb:SetVertexColor(0.5, 0.5, 0.5)
-                                        end
-                                    end
-                                    if capDep.label then
-                                        capDep.label:SetTextColor(0.5, 0.5, 0.5)
-                                    end
-                                    if capDep.text then
-                                        capDep.text:SetTextColor(0.5, 0.5, 0.5)
-                                    end
-                                    if capDesc then
-                                        capDesc:SetTextColor(0.5, 0.5, 0.5)
-                                    end
-                                    if capExtraDesc then
-                                        capExtraDesc:SetTextColor(0.5, 0.5, 0.5)
-                                    end
-                                else
-                                    if capDep.Enable then
-                                        capDep:Enable()
-                                        if capDep.SetChecked and capDep.originalChecked then
-                                            capDep:SetChecked(capDep.originalChecked)
-                                            DFUI:SetTempDB(capMod, capName, capDep.originalChecked)
-                                        end
-                                    elseif capDep.SetScript then
-                                        capDep.isDisabled = false
-                                        capDep:EnableMouse(true)
-                                        if capDep.originalMouseWheel then
-                                            capDep:SetScript("OnMouseWheel", capDep.originalMouseWheel)
-                                        end
-                                        if capDep.valueText then
-                                            capDep.valueText:SetTextColor(1, 1, 1)
-                                        end
-                                        capDep:SetBackdropColor(1, 1, 1, 1)
-                                        capDep:SetBackdropBorderColor(1, 1, 1, 1)
-                                        local thumb = capDep:GetThumbTexture()
-                                        if thumb then
-                                            thumb:SetVertexColor(1, 1, 1)
-                                        end
-                                    end
-                                    if capDep.label then
-                                        capDep.label:SetTextColor(.9,.9,.9)
-                                    end
-                                    if capDep.text then
-                                        capDep.text:SetTextColor(1, 1, 1)
-                                    end
-                                    if capDesc then
-                                        capDesc:SetTextColor(.9,.9,.9)
-                                    end
-                                    if capExtraDesc then
-                                        capExtraDesc:SetTextColor(1, 0.5, 0.5)
-                                    end
-                                end
-                            end)
-                                end
-                            end
-                        end
-                    end
-                end
+        for _, row in pairs(self.controls) do
+            local dep = row.data.dependency
+            if row.module=="Raid" and row.key=="height" then dep="compact" end
+            if row.module=="Raid" and row.key=="powerSize" then dep="hidePower" end
+            local owner = dep and self.controls[row.module.."."..dep]
+            if owner and not owner.watched then
+                owner.watched = true
+                local click = owner.widget:GetScript("OnClick")
+                owner.widget:SetScript("OnClick", function()
+                    if click then click() end
+                    self:RefreshDependencies()
+                end)
             end
-            self.dependenciesSetup = true
         end
+        self:RefreshDependencies()
     end
 
     function Setup:UpdateHandler()
-        self.configCache = {}
-
-        local all = {}
-        for name, element in pairs(self.checkboxes) do
-            all[name] = {element = element, type = "checkbox"}
-        end
-        for name, element in pairs(self.sliders) do
-            all[name] = {element = element, type = "slider"}
-        end
-        for name, element in pairs(self.dropdowns) do
-            all[name] = {element = element, type = "dropdown"}
-        end
-        for name, element in pairs(self.colours) do
-            all[name] = {element = element, type = "colour"}
-        end
-
-        for elementKey, data in pairs(all) do
-            local element = data.element
-
-            local module = nil
-            local name = nil
-            for mod, _ in pairs(self.moduleMapping) do
-                local modPrefix = mod .. "."
-                if string.sub(elementKey, 1, string.len(modPrefix)) == modPrefix then
-                    module = mod
-                    name = string.sub(elementKey, string.len(modPrefix) + 1)
-                    break
-                end
-            end
-
-            if module and name then
-                local metaKey = module .. "." .. name
-                local meta = self.metadata[metaKey]
-                local value = self:GetCache(module, name)
-
-                if data.type == "checkbox" then
-                    element:SetChecked(value)
-                elseif data.type == "slider" then
-                    element:SetValue(value)
-                elseif data.type == "dropdown" then
-                    if element.text then element.text:SetText(value) end
-                elseif data.type == "colour" then
-                    if type(value) == "table" and table.getn(value) >= 3 then
-                        for i = 1, 30 do
-                            local color = element.BASIC_COLORS and element.BASIC_COLORS[i]
-                            if color and color[1] == value[1] and color[2] == value[2] and color[3] == value[3] then
-                                element:SetValue(i)
-                                break
-                            end
-                        end
-                    end
-                end
-
-                local enabled = true
-                if meta and meta.dependency then
-                    enabled = self:GetCache(module, meta.dependency) == true
-                end
-
-                local r, g, b = enabled and .9 or 0.5, enabled and .9 or 0.5, enabled and .9 or 0.5
-
-                if element.label then
-                    element.label:SetTextColor(r, g, b)
-                end
-                if element.valueText then
-                    element.valueText:SetTextColor(enabled and 1 or 0.5, enabled and 1 or 0.5, enabled and 1 or 0.5)
-                end
-                if element.text then
-                    element.text:SetTextColor(enabled and 1 or 0.5, enabled and 1 or 0.5, enabled and 1 or 0.5)
-                end
-                if self.descriptionLabels[elementKey] then
-                    self.descriptionLabels[elementKey]:SetTextColor(r, g, b)
-                end
-                if self.extraDescriptionLabels[elementKey] then
-                    self.extraDescriptionLabels[elementKey]:SetTextColor(enabled and 1 or 0.5, enabled and 0.5 or 0.5, enabled and 0.5 or 0.5)
-                end
-
-                if enabled then
-                    if element.Enable then
-                        element:Enable()
-                    else
-                        element.isDisabled = false
-                        element:EnableMouse(true)
-                        element:SetBackdropColor(1, 1, 1, 1)
-                        element:SetBackdropBorderColor(1, 1, 1, 1)
-                        local t = element:GetThumbTexture()
-                        if t then t:SetVertexColor(1, 1, 1) end
-                    end
-                else
-                    if element.Disable then
-                        element:Disable()
-                    else
-                        element.isDisabled = true
-                        element:EnableMouse(false)
-                        element:SetBackdropColor(0.5, 0.5, 0.5, 1)
-                        element:SetBackdropBorderColor(0.5, 0.5, 0.5, 1)
-                        local t = element:GetThumbTexture()
-                        if t then t:SetVertexColor(0.5, 0.5, 0.5) end
-                    end
-                end
-
+        S.raidCard:Refresh()
+        for _, row in pairs(self.controls) do
+            local w = row.widget
+            local value = DFUI:GetTempDB(row.module, row.key)
+            if row.data.elementType == "checkbox" then
+                w:SetChecked(value)
+            elseif row.data.elementType == "dropdown" then
+                w:RefreshChoice(value)
+            elseif w.RefreshValue then
+                w:RefreshValue(value)
             end
         end
-
+        self:RefreshDependencies()
         DFUI:TriggerAllCallbacks()
-    end
-
-    function Setup:GetCache(moduleName, key)
-        local cacheKey = moduleName .. "." .. key
-        if self.configCache[cacheKey] == nil then
-            if DFUI.tempDB[moduleName] and DFUI.tempDB[moduleName][key] ~= nil then
-                self.configCache[cacheKey] = DFUI:GetTempDB(moduleName, key)
-            else
-                return nil
-            end
-        end
-        return self.configCache[cacheKey]
+        local p=DFUI.gui.Samples
+        if p.shown and p.pages[p.kind] then p:Select(p.kind,p.mode) end
     end
 
     Base.UpdateHandler = function()
         Setup:UpdateHandler()
+    end
+    Base.RefreshPlateControls = function()
+        S:RefreshPlateButton()
+        for _,row in pairs(Setup.controls) do
+            if row.module=="Nameplates" then
+                local value=DFUI:GetTempDB(row.module,row.key)
+                if row.data.elementType=="dropdown" then row.widget:RefreshChoice(value)
+                elseif row.data.elementType=="checkbox" then row.widget:SetChecked(value) end
+            end
+        end
     end
 
     --=================
@@ -853,6 +1216,7 @@ DFUI:NewMod("Gui-elem", 3, function()
     end
 
     Setup:Run()
+    S.elements=Setup
 
     --=================
     -- CALLBACKS

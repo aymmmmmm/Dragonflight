@@ -33,7 +33,7 @@ DFUI:NewDefaults("Shield", {
     -- ═══ 文字 ═══
     shieldShowText = {true, "checkbox", nil, nil, "文字", 8,
         "在生命值文字后追加护盾总吸收量",
-        "需要玩家框架的『显示生命值和法力值文字』同时开启", nil},
+        "需在玩家框架中开启“显示生命值和资源值”", nil},
     shieldTextFormat = {"+N", "dropdown", {"+N", "(N)", "N"}, "shieldShowText", "文字", 9,
         "护盾数字的格式", nil, nil},
     shieldTextColor = {{0.55, 0.80, 1.00}, "colour", nil, "shieldShowText", "文字", 10,
@@ -58,7 +58,7 @@ DFUI:NewDefaults("Shield", {
     -- ═══ 行为 ═══
     shieldSuppressCutout = {false, "checkbox", nil, nil, "行为", 16,
         "有护盾时抑制生命条掉血余晖（原版行为）",
-        "注意：会连带关闭生命条的平滑动画，变成瞬时跳变", nil},
+        "同时关闭生命条的平滑动画。", nil},
     shieldDebug = {false, "checkbox", nil, nil, "行为", 17,
         "输出护盾调试日志（/dfshield 始终可用）", nil, nil},
 })
@@ -138,69 +138,24 @@ DFUI:NewMod("Shield", 2, function()
     end
 
     -- ═══════════════════════════════════════════════════════
-    -- 文字: 包裹 healthValue 的 SetText
-    -- ═══════════════════════════════════════════════════════
-    --
-    -- 不另建 FontString: healthValue 的锚点是动态的(player.lua:433-439,
-    -- 有百分比时 RIGHT -5, 无百分比时 CENTER -3), 在旁边挂东西会顶出血条外
-    -- 或与 healthPercent 打架。包进同一个字符串, 布局问题自动消失,
-    -- 还能白蹭 frameFont / healthSize 的配置变更。
-    --
-    -- 也不能往 DFUI.callbacks 里 append: core.lua:371 的 NewCallbacks 会先清空
-    -- 整个回调表, Player 模块一重注册我们挂的东西就没了。
-
-    local function FormatNum(v)
-        if S.textShort and v >= 10000 then
-            return string.format("%.1f万", v / 10000)
-        end
-        return string.format("%d", v)
-    end
-
+    -- 血量与护盾共用同一行。护盾单独变化时也要从未拼接的数值重新测宽。
     local function Suffix()
         if not S.showText then return "" end
-        local total = Q.total
-        if total <= 0 then return "" end
-        local n = FormatNum(total)
-        if S.textFormat == "+N" then n = "+" .. n
-        elseif S.textFormat == "(N)" then n = "(" .. n .. ")" end
-        -- ~ 放最前面读作"约等于", 放中间会变成 +~692 那种怪东西
-        if Q.uncertain and S.uncertain then n = "~" .. n end
-        local c = S.textColor
-        -- 必须内嵌颜色码: player.lua 的 textColoringHealth 会对整个 FontString
-        -- SetTextColor(1, pct, pct) 把血量染红, 那会连护盾数字一起染。
-        -- 1.12 里内联 |cff..|r 的优先级高于 SetTextColor, 能保住独立配色。
-        return string.format(" |cff%02x%02x%02x%s|r",
-            math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), n)
+        return DFUI.Typography.ShieldSuffix(Q.total, S.textShort, S.textFormat, Q.uncertain and S.uncertain, S.textColor)
+    end
+
+    local function RefreshText()
+        local t = DFUI.unitTexts.player
+        if UI.healthValue and t and t.refreshHealth then t.refreshHealth() end
     end
 
     local function HookText()
-        if UI.healthValue then return true end
-        local t = DFUI.unitTexts and DFUI.unitTexts.player
-        local hv = t and t.healthValue
-        if not hv then return false end
-        if not hv._dfAbsorbHook then
-            hv._dfAbsorbHook = true
-            local orig = hv.SetText
-            hv.SetText = function(self, txt)
-                self._dfAbsorbBase = txt or ""
-                orig(self, self._dfAbsorbBase .. Suffix())
-            end
-            -- ⚠ 必须在挂钩当下就把 base 播种进去(且只在真正挂钩这一次做,
-            --   重复播种会把上一次的后缀吃成 base, 变成 "+942 +942")。
-            --   player.lua 的生命值文字只在 UNIT_HEALTH/UNIT_MANA 等
-            --   `arg1 == "player"` 的事件里刷(player.lua:959-963), 【没有 UNIT_AURA】。
-            --   不播种的话 _dfAbsorbBase 一直是 nil, RefreshText 整个空转 ——
-            --   满血站桩被套盾时血量/资源都不变, 数字就永远出不来。
-            hv._dfAbsorbBase = hv:GetText() or ""
-        end
-        UI.healthValue = hv
+        local t = DFUI.unitTexts.player
+        if not t or not t.healthValue or not t.refreshHealth then return false end
+        t.shieldSuffix = Suffix
+        UI.healthValue = t.healthValue
+        RefreshText()
         return true
-    end
-
-    -- 护盾量变了但血量没变时主动重刷。不会递归: 传回的是同一个 base。
-    local function RefreshText()
-        local hv = UI.healthValue
-        if hv and hv._dfAbsorbBase then hv:SetText(hv._dfAbsorbBase) end
     end
 
     -- ═══════════════════════════════════════════════════════

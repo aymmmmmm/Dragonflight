@@ -39,8 +39,37 @@ local boot = false
 --
 -- 拷贝/应用集中在这两个函数，避免档案存取各处硬编码字段名、格式升级时漏改。
 -- ============================================================
+local function IsFinite(n)
+    -- Lua 5.0 没有 math.huge。NaN 和正负无穷减去自身都不是 0。
+    return type(n) == "number" and n - n == 0
+end
+
+local anchors = {
+    TOPLEFT = true, TOP = true, TOPRIGHT = true,
+    LEFT = true, CENTER = true, RIGHT = true,
+    BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
+}
+
+local function ValidFramePos(pos)
+    if type(pos) ~= "table" then return false end
+    if pos.point ~= nil then
+        return anchors[pos.point] and IsFinite(pos.ox) and IsFinite(pos.oy)
+    end
+    return IsFinite(pos.x) and IsFinite(pos.y)
+end
+
+-- 可选模块可能还未建框。已有同名全局时，只允许可定位的界面对象。
+function DFUI:IsFramePositionTarget(name)
+    if type(name) ~= "string" or name == "_dump" or name == "UIParent" or name == "WorldFrame" then return false end
+    local frame = _G[name]
+    if frame == nil then return true end
+    return (type(frame) == "table" or type(frame) == "userdata")
+        and type(frame.SetPoint) == "function" and type(frame.GetEffectiveScale) == "function"
+        and type(frame.GetLeft) == "function" and type(frame.ClearAllPoints) == "function"
+end
+
 function DFUI:CopyFramePos(pos)
-    if type(pos) ~= "table" then return nil end
+    if not ValidFramePos(pos) then return nil end
     if pos.point then
         return { point = pos.point, ox = pos.ox, oy = pos.oy }
     end
@@ -60,7 +89,7 @@ function DFUI:UIParentToFrameScale(frame)
 end
 
 function DFUI:ApplyFramePos(frame, pos)
-    if not frame or type(pos) ~= "table" then return false end
+    if not frame or not ValidFramePos(pos) then return false end
     if pos.point then
         local s = self:UIParentToFrameScale(frame)
         frame:ClearAllPoints()
@@ -76,7 +105,7 @@ end
 
 -- utility
 function DFUI:GetInfoOrCons(type)
-    local name = "Dragonflight-Fix"
+    local name = "Dragonflight"
     if type == "name" then
         return name
     elseif type == "version" then
@@ -95,11 +124,7 @@ function DFUI:GetInfoOrCons(type)
 end
 
 function DFUI:CheckAddon(name)
-    if name == "ShaguTweaks" then
-        self.addon1 = true
-    elseif name == "ShaguTweaks-extras" then
-        self.addon2 = true
-    elseif name == "Bagshui" then
+    if name == "Bagshui" then
         self.addon3 = true
     elseif name == "Immersion" then
         self.addon4 = true
@@ -147,7 +172,54 @@ function DFUI:NewMod(name, prio, func)
     self.modules[name] = {func = func, priority = prio}
 end
 
+-- 档案、默认值与运行时独立持有嵌套设置（颜色、按钮顺序、快照等）。
+local function Clone(value, copies)
+    if type(value) ~= "table" then return value end
+    copies = copies or {}
+    if copies[value] then return copies[value] end
+    local result = {}
+    copies[value] = result
+    for key, item in pairs(value) do result[key] = Clone(item, copies) end
+    return result
+end
+
+local required = { ["Gui-base"]=true, ["Gui-home"]=true, ["Gui-prof"]=true, ["GUI-Dragonflight"]=true }
+local function NormalizeProfile(profile, defaults)
+    local changes = 0
+    for name in pairs(required) do
+        if defaults and defaults[name] then
+            if type(profile[name]) ~= "table" then profile[name] = {} end
+            if profile[name].enabled ~= true then
+                profile[name].enabled = true
+                changes = changes + 1
+            end
+        end
+    end
+    local order = profile.Collector and profile.Collector.buttonOrder
+    if type(order) == "table" then
+        local clean, seen = {}, {}
+        for _, name in ipairs(order) do
+            if type(name) == "string" and name ~= "" and not seen[name] then
+                seen[name] = true
+                table.insert(clean, name)
+            else
+                changes = changes + 1
+            end
+        end
+        profile.Collector.buttonOrder = clean
+    end
+    return changes
+end
+
 function DFUI:RunMods()
+    NormalizeProfile(self.tempDB, self.defaults)
+    -- 正常启动后由 homeb.lua 接管。基础界面初始化异常时仍可诊断。
+    if SlashCmdList and not SlashCmdList["DFUI"] then
+        SLASH_DFUI1 = "/dfui"
+        SlashCmdList["DFUI"] = function()
+            DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 设置页初始化失败，请检查首条加载错误，修复后输入 /reload。")
+        end
+    end
     local list = {}
     for name, data in pairs(self.modules) do
         tinsert(list, {name = name, func = data.func, priority = data.priority})
@@ -181,15 +253,48 @@ end
 
 -- 同步所有档案的配置结构：合并新增项、清理废弃项、修正类型不匹配
 -- 每次登录自动运行，幂等操作，无需手动改版本号
+-- 旧版依赖控件在父项重新勾选时把 GetChecked() 的数字 1 写入存档。
+-- 只修正这一种历史格式，其他布尔选项和导入值仍严格校验。
+local function legacyChecked(def, value)
+    return value == 1 and def and def[2] == "checkbox" and def[4] and type(def[1]) == "boolean"
+end
+
 function DFUI:SyncProfiles()
     if not next(DFUI_PROFILES) then return 0, 0, 0 end
 
     local added, removed, fixed = 0, 0, 0
 
+    -- 旧档案的法术缓存未区分角色。先留下当前档候选，待法术 API 就绪时核对。
+    local active = DFUI_PROFILES[DFUI_CUR_PROFILE[UnitName("player")] or "Default"]
+    local book = type(active) == "table" and active.SpellBook
+    if type(book) == "table" and type(book.knownSpells) == "table" and type(book.newSpells) == "table" then
+        self.legacySpellBook = { knownSpells = book.knownSpells, newSpells = book.newSpells }
+    end
+
     for profileName, profileData in pairs(DFUI_PROFILES) do
+        if type(profileData) ~= "table" then
+            profileData = {}
+            DFUI_PROFILES[profileName] = profileData
+            fixed = fixed + 1
+        end
+        local layout = profileData._FramePos
+        if type(layout) == "table" then
+            layout.__poslog = nil
+            if type(layout._dump) == "table" and not next(layout._dump) then layout._dump = nil end
+            if not next(layout) then profileData._FramePos = nil end
+        elseif layout ~= nil then
+            profileData._FramePos = nil
+            fixed = fixed + 1
+        end
+        -- 旧 pwb 段不在 defaults，清理前把显示开关迁至 Map，不能丢掉 false。
+        if type(profileData.pwb) == "table" and type(profileData.pwb.visible) == "boolean" then
+            if type(profileData.Map) ~= "table" then profileData.Map = {} end
+            if profileData.Map.pwbVisible == nil then profileData.Map.pwbVisible = profileData.pwb.visible end
+        end
+
         -- 1) 合并新增模块和新增配置项
         for mod, def in pairs(self.defaults) do
-            if not profileData[mod] then
+            if type(profileData[mod]) ~= "table" then
                 profileData[mod] = {}
                 added = added + 1
             end
@@ -197,10 +302,13 @@ function DFUI:SyncProfiles()
                 local defaultVal = val[1]
                 local savedVal = profileData[mod][key]
                 if savedVal == nil then
-                    profileData[mod][key] = defaultVal
+                    profileData[mod][key] = Clone(defaultVal)
                     added = added + 1
-                elseif defaultVal ~= nil and type(savedVal) ~= type(defaultVal) then
-                    profileData[mod][key] = defaultVal
+                elseif legacyChecked(val, savedVal) then
+                    profileData[mod][key] = true
+                    fixed = fixed + 1
+                elseif defaultVal ~= nil and (type(savedVal) ~= type(defaultVal) or not self.Tweaks:CheckValue(mod,key,savedVal)) then
+                    profileData[mod][key] = Clone(defaultVal)
                     fixed = fixed + 1
                 end
             end
@@ -233,14 +341,42 @@ function DFUI:SyncProfiles()
                 end
             end
         end
+        fixed = fixed + NormalizeProfile(profileData, self.defaults)
     end
 
     return added, removed, fixed
 end
 
 function DFUI:InitTempDB()
+    local char = UnitName("player")
+    -- 旧版把角色诊断混在布局里。恢复账号档案前只迁移本角色的日志，
+    -- 不把其他角色的诊断带进来，也不再让它参与布局判断和配置分享。
+    local oldLog = DFUI_FRAMEPOS.__poslog
+    if type(oldLog) == "table" and type(DFUI_CUR_PROFILE.__poslog) ~= "table" then
+        local log = {}
+        for _, entry in ipairs(oldLog) do
+            if type(entry) == "string" then
+                table.insert(log, entry)
+                if table.getn(log) > 15 then table.remove(log, 1) end
+            end
+        end
+        if next(log) then DFUI_CUR_PROFILE.__poslog = log end
+    end
+    DFUI_FRAMEPOS.__poslog = nil
+    -- 另一角色可能已删除共享档案。回到默认档时，不把已删档布局写入默认档。
+    local selected = DFUI_CUR_PROFILE[char]
+    if selected and selected ~= "Default" and not DFUI_PROFILES[selected] then
+        DFUI_FRAMEPOS = {}
+        DFUI_CUR_PROFILE[char] = "Default"
+    end
+
     -- 同步配置结构（自动检测变更，无需版本号）
+    if self.PlateSettings then self.PlateSettings:BeforeSync() end
+    self.Tweaks:BeforeSync()
+    -- Migrate only saved values, after the legacy snapshot and before filling missing defaults.
+    local sizes = self.Typography.UpgradeUnitSizes(DFUI_PROFILES, DFUI_DB_SETUP, DFUI_SettingsHistory)
     local added, removed, fixed = self:SyncProfiles()
+    fixed = fixed + sizes
     if added + removed + fixed > 0 then
         local msg = "|cff00ccff[DFUI]|r 配置已同步"
         if added > 0 then msg = msg .. "  |cff00ff00+" .. added .. " 新增|r" end
@@ -250,8 +386,6 @@ function DFUI:InitTempDB()
     end
 
     -- set default profile if none exists
-    local char = UnitName("player")
-
     if not DFUI_CUR_PROFILE[char] then
         DFUI_CUR_PROFILE[char] = "Default"
     end
@@ -274,7 +408,7 @@ function DFUI:InitTempDB()
         elseif type(tbl) == "table" then
             self.tempDB[mod] = self.tempDB[mod] or {}
             for key, value in pairs(tbl) do
-                self.tempDB[mod][key] = value
+                self.tempDB[mod][key] = Clone(value)
             end
         end
     end
@@ -292,26 +426,35 @@ function DFUI:InitTempDB()
         self.tempDB[mod] = self.tempDB[mod] or {}
         for key, val in pairs(def) do
             if self.tempDB[mod][key] == nil then
-                self.tempDB[mod][key] = val[1]
+                self.tempDB[mod][key] = Clone(val[1])
             end
         end
     end
+    NormalizeProfile(self.tempDB, self.defaults)
+    if self.Assist and self.Assist.OnProfileChanged then self.Assist:OnProfileChanged() end
 end
 
 function DFUI:SetTempDB(mod, key, value)
-    if not self.tempDB[mod] then
-        self.tempDB[mod] = {}
-    end
-    self.tempDB[mod][key] = value
-    local cb = mod .. "_" .. key .. "_changed"
-    self:TriggerCallback(cb, value)
+    self:SetTempDBNoCallback(mod, key, value)
+    self:TriggerCallback(mod .. "_" .. key .. "_changed", self.tempDB[mod][key])
 end
 
 function DFUI:SetTempDBNoCallback(mod, key, value)
-    if not self.tempDB[mod] then
-        self.tempDB[mod] = {}
-    end
+    if self.PlateSettings then self.PlateSettings:Edited(mod,key) end
+    self.Tweaks:Edited(mod,key)
+    if not self.tempDB[mod] then self.tempDB[mod] = {} end
+    if required[mod] and key == "enabled" then value = true end
+    local old = self.tempDB[mod][key]
     self.tempDB[mod][key] = value
+    -- 取消过期待执行动作是状态维护，无界面回调的写入也要执行。
+    if old ~= value and self.Assist and self.Assist.OnSettingChanged then
+        if mod == "Assist" then
+            self.Assist:OnSettingChanged(key, old, value)
+        elseif mod == "Items" and (key == "enabled" or key == "sellJunkButton") then
+            -- 管理页静默切换物品增强也必须立即撤销已排队的手动出售。
+            self.Assist:OnSettingChanged("sellJunkButton", old, value)
+        end
+    end
 end
 
 function DFUI:GetTempValue(name, key)
@@ -331,20 +474,26 @@ function DFUI:SaveTempDB()
     local char = UnitName("player")
     local cur = DFUI_CUR_PROFILE[char] or "Default"
 
-    DFUI_PROFILES[cur] = self.tempDB
-
-    -- 将框架位置嵌入档案
+    -- 运行时布局单独维护。保存时另建档案外层，避免缓存上次保存的 _FramePos。
+    local saved = {}
+    for mod, data in pairs(self.tempDB) do
+        if mod ~= "_FramePos" then saved[mod] = Clone(data) end
+    end
     if DFUI_FRAMEPOS and next(DFUI_FRAMEPOS) then
-        DFUI_PROFILES[cur]["_FramePos"] = {}
+        saved._FramePos = {}
         for name, pos in pairs(DFUI_FRAMEPOS) do
-            DFUI_PROFILES[cur]["_FramePos"][name] = self:CopyFramePos(pos)
+            if name ~= "__poslog" then saved._FramePos[name] = self:CopyFramePos(pos) end
         end
     end
-
+    DFUI_PROFILES[cur] = saved
 end
 
 function DFUI:ResetDB()
+    DFUI_SettingsHistory = {}
+    DFUI_NameplateMigration = {}
+    DFUI_TweaksMigration = {}
     self.tempDB = {}
+    if self.Assist and self.Assist.OnProfileChanged then self.Assist:OnProfileChanged() end
     DFUI_PROFILES = {}
     DFUI_DB_SETUP = {}
     DFUI_CUR_PROFILE = {}
@@ -353,11 +502,24 @@ end
 
 -- profiles
 function DFUI:CreateProfile(name)
+    if type(name) ~= "string" or not string.find(name, "%S") then
+        return false, "档案名不能为空"
+    end
+    if string.find(name, "[%c|]") or string.find(name, "^%s") or string.find(name, "%s$") then
+        return false, "档案名不能包含控制符、竖线或首尾空格"
+    end
+    -- 按 UTF-8 字符而非字节计数，避免 EditBox 在中文字符中间截断。
+    local _, length = string.gsub(name, "[^\128-\191]", "")
+    if length > 10 then return false, "档案名最多 10 个字符" end
+    if name ~= "Default" and string.lower(name) == "default" then return false, "该名称已保留" end
+    if DFUI_PROFILES[name] ~= nil then return false, "档案名已存在" end
+    self.Tweaks:ProfileUpdated(name)
+    if self.PlateSettings then self.PlateSettings:NewProfile(name) end
     DFUI_PROFILES[name] = {}
     for mod, def in pairs(self.defaults) do
         DFUI_PROFILES[name][mod] = {}
         for key, value in pairs(def) do
-            DFUI_PROFILES[name][mod][key] = value[1]
+            DFUI_PROFILES[name][mod][key] = Clone(value[1])
         end
     end
     -- 新档案自带内置标准布局（aym 基准，core/layout.lua）
@@ -367,63 +529,101 @@ function DFUI:CreateProfile(name)
             DFUI_PROFILES[name]["_FramePos"][fname] = self:CopyFramePos(pos)
         end
     end
+    return true
 end
 
-function DFUI:SwitchProfile(name)
+function DFUI:SwitchProfile(name, deferRefresh)
     local char = UnitName("player")
-    local old = DFUI_CUR_PROFILE[char]
-    DFUI_PROFILES[old] = self.tempDB
+    if type(DFUI_PROFILES[name]) ~= "table" then return false end
+    if name == DFUI_CUR_PROFILE[char] then return true end
+    if self:SaveTempDB() == false then return false end
+    if not self:LoadProfile(name, deferRefresh) then return false end
     DFUI_CUR_PROFILE[char] = name
-    self:LoadProfile(name)
+    self.Tweaks.state = DFUI_TweaksMigration[name]
     -- 恢复框架位置
-    if self.RestoreFramePositions then
+    if not deferRefresh and self.RestoreFramePositions then
         self:RestoreFramePositions()
     end
+    return true
 end
 
-function DFUI:CopyProfile(from, tbl)
-    local src
-    if tbl then
-        src = tbl
-    else
-        src = DFUI_PROFILES[from]
+function DFUI:CopyProfile(from, tbl, keepEmptyLayout, deferRefresh, switching)
+    local src = tbl or DFUI_PROFILES[from]
+    if type(src) ~= "table" then return false end
+    -- 主动切换/复制无布局的旧档案时回到内置布局，不能沿用上一份。
+    local positions = src._FramePos or self.defaultFramePos or {}
+    if type(positions) ~= "table" then return false end
+    if not keepEmptyLayout and not next(positions) then positions = self.defaultFramePos or {} end
+    local temp, layout = {}, {}
+    for fname, pos in pairs(positions) do
+        if fname ~= "__poslog" then layout[fname] = self:CopyFramePos(pos) end
     end
-    self.tempDB = {}
     for mod, data in pairs(src) do
-        if mod == "_FramePos" then
-            DFUI_FRAMEPOS = {}
-            for fname, pos in pairs(data) do
-                DFUI_FRAMEPOS[fname] = self:CopyFramePos(pos)
-            end
-        else
-            self.tempDB[mod] = {}
-            for key, value in pairs(data) do
-                self.tempDB[mod][key] = value
-            end
+        if mod ~= "_FramePos" then
+            if type(data) ~= "table" then return false end
+            temp[mod] = Clone(data)
         end
     end
-end
-
-function DFUI:LoadProfile(name)
-    self.tempDB = {}
-    for mod, data in pairs(DFUI_PROFILES[name]) do
-        if mod == "_FramePos" then
-            -- 恢复框架位置
-            DFUI_FRAMEPOS = {}
-            for fname, pos in pairs(data) do
-                DFUI_FRAMEPOS[fname] = self:CopyFramePos(pos)
-            end
-        else
-            self.tempDB[mod] = {}
-            for key, value in pairs(data) do
-                self.tempDB[mod][key] = value
-            end
-        end
+    NormalizeProfile(temp, self.defaults)
+    self.tempDB, DFUI_FRAMEPOS = temp, layout
+    local workspace=self.gui.Base and self.gui.Base.workspace
+    if workspace then workspace:ProfileChanged() end
+    if self.PlateSettings then
+        self.PlateSettings:Invalidate()
+        if from and not switching then self.PlateSettings:Copied(src) end
     end
+    if not deferRefresh and self.Assist and self.Assist.OnProfileChanged then self.Assist:OnProfileChanged() end
+    return true
 end
 
-function DFUI:DeleteProfile(name)
+-- 构建独立候选档案，预览期间不写存档，也不触发设置回调。
+function DFUI:ProfileSnapshot()
+    local data = Clone(self.tempDB)
+    data._FramePos = Clone(DFUI_FRAMEPOS)
+    data._FramePos.__poslog = nil
+    data._FramePos._dump = nil
+    return data
+end
+
+function DFUI:ImportCandidate(source, replace)
+    local target = self:ProfileSnapshot()
+    if replace then
+        target = { _FramePos = target._FramePos }
+        for mod, settings in pairs(self.defaults) do
+            target[mod] = {}
+            for key, def in pairs(settings) do target[mod][key] = Clone(def[1]) end
+        end
+        if source._FramePos then target._FramePos = {} end
+    end
+    for mod, settings in pairs(source) do
+        target[mod] = target[mod] or {}
+        for key, value in pairs(settings) do target[mod][key] = Clone(value) end
+    end
+    NormalizeProfile(target, self.defaults)
+    return target
+end
+
+function DFUI:LoadProfile(name, deferRefresh)
+    return self:CopyProfile(name, nil, nil, deferRefresh, true)
+end
+
+function DFUI:DeleteProfile(name, deferRefresh)
+    if name == "Default" or not DFUI_PROFILES[name] then return false end
+    if DFUI_CUR_PROFILE[UnitName("player")] == name then
+        -- SwitchProfile 会保存当前档，先切换再删除，避免登出时将其写回。
+        if not DFUI_PROFILES.Default and not self:CreateProfile("Default") then return false end
+        if not self:SwitchProfile("Default", deferRefresh) then return false end
+    end
+    if type(DFUI_CUR_PROFILE.__importBackup) == "table" and DFUI_CUR_PROFILE.__importBackup.name == name then
+        DFUI_CUR_PROFILE.__importBackup = nil
+    end
     DFUI_PROFILES[name] = nil
+    local workspace=self.gui.Base and self.gui.Base.workspace
+    if workspace then workspace:Invalidate() end
+    if type(DFUI_SettingsHistory)=='table' then DFUI_SettingsHistory[name]=nil end
+    DFUI_TweaksMigration[name] = nil
+    if DFUI_NameplateMigration then DFUI_NameplateMigration[name] = nil end
+    return true
 end
 
 -- callbacks
@@ -512,45 +712,33 @@ do
         return math.mod(sum, 65536)
     end
 
+    -- 只在引号和表外拆分，数组元素也使用同一套转义规则。
     local function SplitTopLevel(str, sep)
-        local parts = {}
-        local depth = 0
-        local inQuote = false
-        local current = ""
-        local len = string.len(str)
-        local i = 1
+        local parts, depth, inQuote = {}, 0, false
+        local start, i, len = 1, 1, string.len(str)
         while i <= len do
             local c = string.sub(str, i, i)
             if c == "\\" and inQuote then
-                current = current .. c
-                if i < len then
-                    i = i + 1
-                    current = current .. string.sub(str, i, i)
-                end
+                i = i + 1
             elseif c == "\"" then
                 inQuote = not inQuote
-                current = current .. c
             elseif not inQuote then
                 if c == "{" then
                     depth = depth + 1
-                    current = current .. c
+                    if depth > 8 then return nil end
                 elseif c == "}" then
                     depth = depth - 1
-                    current = current .. c
+                    if depth < 0 then return nil end
                 elseif c == sep and depth == 0 then
-                    table.insert(parts, current)
-                    current = ""
-                else
-                    current = current .. c
+                    if i == start or i == len then return nil end
+                    table.insert(parts, string.sub(str, start, i - 1))
+                    start = i + 1
                 end
-            else
-                current = current .. c
             end
             i = i + 1
         end
-        if current ~= "" then
-            table.insert(parts, current)
-        end
+        if inQuote or depth ~= 0 then return nil end
+        if start <= len then table.insert(parts, string.sub(str, start)) end
         return parts
     end
 
@@ -566,50 +754,50 @@ do
         local num = tonumber(str)
         if num then return num end
         if string.sub(str, 1, 1) == "{" and string.sub(str, -1) == "}" then
-            local inner = string.sub(str, 2, -2)
-            if inner == "" then return {} end
+            local parts = SplitTopLevel(string.sub(str, 2, -2), ";")
+            if not parts then return nil end
             local result = {}
-            local parts = {}
-            local depth = 0
-            local current = ""
-            for ci = 1, string.len(inner) do
-                local c = string.sub(inner, ci, ci)
-                if c == "{" then
-                    depth = depth + 1
-                    current = current .. c
-                elseif c == "}" then
-                    depth = depth - 1
-                    current = current .. c
-                elseif c == ";" and depth == 0 then
-                    table.insert(parts, current)
-                    current = ""
-                else
-                    current = current .. c
-                end
-            end
-            if current ~= "" then
-                table.insert(parts, current)
-            end
-            -- parts 可能为空（畸形串如 "{;}"），无保护会 index nil；导入路径没有 pcall 包裹
-            if not parts[1] then return result end
-            local isDict = string.find(parts[1], "=")
-            if isDict then
-                for _, part in ipairs(parts) do
-                    local eqPos = string.find(part, "=")
-                    if eqPos then
-                        local k = string.sub(part, 1, eqPos - 1)
-                        local v = string.sub(part, eqPos + 1)
-                        result[k] = DeserializeValue(v)
-                    end
-                end
-            else
-                for idx, part in ipairs(parts) do
-                    result[idx] = DeserializeValue(part)
-                end
+            for idx, part in ipairs(parts) do
+                local kv = SplitTopLevel(part, "=")
+                if not kv or kv[3] then return nil end
+                local key = kv[2] and kv[1] or idx
+                local val = DeserializeValue(kv[2] or kv[1])
+                if val == nil or result[key] ~= nil then return nil end
+                result[key] = val
             end
             return result
         end
         return str
+    end
+
+    local function ValidSetting(mod, key, value, def)
+        if type(value) ~= type(def[1]) or not DFUI.Tweaks:CheckValue(mod,key,value) then return false end
+        if type(value) == "number" then
+            if not IsFinite(value) then return false end
+            if def[2] == "slider" then return value >= def[3][1] and value <= def[3][2] end
+            if mod == "Assist" and string.find(key, "^roll") then
+                return value == 0 or value == 1 or value == 2 or value == 3
+            end
+            if mod == "SuperWoW" and key == "fov" then return value >= 0.1 and value <= 3.14 end
+            if mod == "SuperWoW" and key == "selectionCircleStyle" then
+                return value >= 1 and value <= 4 and value == math.floor(value)
+            end
+        elseif type(value) == "table" then
+            if def[2] == "colour" then
+                for i = 1, 3 do
+                    if not IsFinite(value[i]) or value[i] < 0 or value[i] > 1 then return false end
+                end
+            elseif mod == "Gui-shag" and key == "shaguSnapshot" then
+                for name, v in pairs(value) do
+                    if type(name) ~= "string" or (v ~= 0 and v ~= 1) then return false end
+                end
+            elseif mod == "Collector" and key == "buttonOrder" then
+                for i, v in pairs(value) do
+                    if type(i) ~= "number" or type(v) ~= "string" then return false end
+                end
+            end
+        end
+        return true
     end
 
     function DFUI:SerializeProfile(profileName)
@@ -618,7 +806,7 @@ do
         local modules = {}
         local modNames = {}
         for mod in pairs(profile) do
-            table.insert(modNames, mod)
+            if mod ~= "Gui-shag" then table.insert(modNames, mod) end
         end
         table.sort(modNames)
         for _, mod in ipairs(modNames) do
@@ -627,7 +815,7 @@ do
                 local kvPairs = {}
                 local keys = {}
                 for k in pairs(data) do
-                    table.insert(keys, k)
+                    if mod ~= "_FramePos" or k ~= "__poslog" then table.insert(keys, k) end
                 end
                 table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
                 for _, key in ipairs(keys) do
@@ -642,62 +830,94 @@ do
     end
 
     function DFUI:DeserializeProfile(str)
-        if not str or str == "" then
+        if type(str) ~= "string" or str == "" then
             return nil, "空字符串"
         end
         str = string.gsub(str, "^%s+", "")
         str = string.gsub(str, "%s+$", "")
         str = string.gsub(str, "\n", "")
         str = string.gsub(str, "\r", "")
-        -- 兼容旧 | 格式
-        local isLegacy = false
-        if string.find(str, "|") and not string.find(str, "~") then
-            str = string.gsub(str, "|", "~")
-            str = string.gsub(str, "angeIndicator:", "~RangeIndicator:")
-            isLegacy = true
+        local _, _, digits, sep, body = string.find(str, "^DFUI1#(%d+)([~|])(.*)$")
+        -- 旧串首段正好是 RangeIndicator 时，分隔符本身也可能被客户端吞掉。
+        if not digits then
+            local _, _, prefix, tail = string.find(str, "^DFUI1#(%d+)(angeIndicator:.*)$")
+            if prefix then digits, sep, body = prefix, "|", "R" .. tail end
         end
-        if string.sub(str, 1, 5) ~= "DFUI1" then
-            return nil, "无效格式：缺少 DFUI1 头部"
+        local expected = tonumber(digits or "")
+        if not expected or expected > 65535 then return nil, "无效格式或校验和" end
+        local info = { skipped=0, repaired=0, fonts=0, verified=true, keys=0 }
+        if Checksum(body) ~= expected then
+            if sep ~= "|" then return nil, "校验和不匹配（数据可能被截断或损坏）" end
+            -- 旧客户端可能吞掉模块边界的 |R。只接受唯一且校验通过的原文。
+            local restored, matches = string.gsub(body, "([^R|])angeIndicator:", "%1|RangeIndicator:")
+            if matches == 1 and Checksum(restored) == expected then
+                body = restored
+            elseif expected == 0 then
+                -- 旧的零校验占位串只允许预览，禁止据此写入。
+                info.verified = false
+            else
+                return nil, "旧版校验和不匹配"
+            end
         end
-        local hashPos = string.find(str, "#")
-        if not hashPos then
-            return nil, "无效格式：缺少校验和"
-        end
-        local afterHash = string.sub(str, hashPos + 1)
-        local firstTilde = string.find(afterHash, "~")
-        if not firstTilde then
-            return nil, "无效格式：缺少数据"
-        end
-        local checksumStr = string.sub(afterHash, 1, firstTilde - 1)
-        local body = string.sub(afterHash, firstTilde + 1)
-        local expectedChecksum = tonumber(checksumStr)
-        if not expectedChecksum then
-            return nil, "无效校验和"
-        end
-        local actualChecksum = Checksum(body)
-        if not isLegacy and actualChecksum ~= expectedChecksum then
-            return nil, "校验和不匹配（数据可能被截断或损坏）"
-        end
-        local result = {}
-        local moduleParts = SplitTopLevel(body, "~")
+        -- 兼容旧字段，只接受当前仍可识别的配置。校验完成前不触碰存档。
+        local result, seen = {}, {}
+        local moduleParts = SplitTopLevel(body, sep)
+        if not moduleParts then return nil, "配置格式错误" end
         for _, modStr in ipairs(moduleParts) do
             local colonPos = string.find(modStr, ":")
-            if colonPos then
-                local modName = string.sub(modStr, 1, colonPos - 1)
-                local kvStr = string.sub(modStr, colonPos + 1)
-                result[modName] = {}
-                local kvParts = SplitTopLevel(kvStr, ",")
-                for _, kv in ipairs(kvParts) do
-                    local eqPos = string.find(kv, "=")
-                    if eqPos then
-                        local key = string.sub(kv, 1, eqPos - 1)
-                        local valStr = string.sub(kv, eqPos + 1)
-                        result[modName][key] = DeserializeValue(valStr)
+            if not colonPos or colonPos == 1 then return nil, "无效配置段" end
+            local mod = string.sub(modStr, 1, colonPos - 1)
+            if seen[mod] then return nil, "重复的配置段" end
+            seen[mod] = true
+            local kvParts = SplitTopLevel(string.sub(modStr, colonPos + 1), ",")
+            if not kvParts then return nil, "无效配置段" end
+            for _, kv in ipairs(kvParts) do
+                local eq = string.find(kv, "=")
+                if not eq or eq == 1 then return nil, "无效配置项" end
+                local key = string.sub(kv, 1, eq - 1)
+                local name = mod
+                if name == "pwb" and key == "visible" then name, key = "Map", "pwbVisible" end
+                local def = self.defaults[name] and self.defaults[name][key]
+                -- 部分旧版档案含空诊断项，仅跳过这个占位值；真实框体仍须完整校验。
+                local isFrame = name == "_FramePos" and key ~= "__poslog"
+                    and not (key == "_dump" and string.sub(kv, eq + 1) == "{}")
+                if def or isFrame then
+                    local val = DeserializeValue(string.sub(kv, eq + 1))
+                    if legacyChecked(def, val) then
+                        val = true
+                        info.repaired = info.repaired + 1
                     end
+                    if isFrame then
+                        if not self:IsFramePositionTarget(key) then return nil, "布局框体无效" end
+                        if not ValidFramePos(val) then return nil, "布局坐标无效" end
+                        val = self:CopyFramePos(val)
+                    elseif not ValidSetting(name, key, val, def) then
+                        return nil, "配置值无效：" .. name .. "." .. key
+                    end
+                    if required[name] and key == "enabled" and not val then
+                        val = true
+                        info.repaired = info.repaired + 1
+                    elseif def and def[2] == "dropdown" and type(def[3]) == "table"
+                        and type(val) == "string" and string.find(string.lower(key), "font$") then
+                        local known = false
+                        for _, choice in ipairs(def[3]) do if choice == val then known = true end end
+                        if not known then
+                            val = def[1]
+                            info.fonts = info.fonts + 1
+                        end
+                    end
+                    result[name] = result[name] or {}
+                    if result[name][key] ~= nil then return nil, "重复的配置项" end
+                    result[name][key] = val
+                    info.keys = info.keys + 1
+                else
+                    info.skipped = info.skipped + 1
                 end
             end
         end
-        return result
+        if not next(result) then return nil, "没有可用的配置项" end
+        info.repaired = info.repaired + NormalizeProfile(result)
+        return result, nil, info
     end
 end
 
@@ -708,7 +928,7 @@ DFUI:SetScript("OnEvent", function()
     if event == "ADDON_LOADED" then
         DFUI:CheckAddon(arg1)
     end
-    if event == "ADDON_LOADED" and string.lower(arg1) == "dragonflight-fix" then
+    if event == "ADDON_LOADED" and string.lower(arg1) == "dragonflight" then
         if boot then return end
         boot = true
 
@@ -727,13 +947,14 @@ DFUI:SetScript("OnEvent", function()
         DFRL_PROFILES = nil; DFRL_DB_SETUP = nil; DFRL_CUR_PROFILE = nil; DFRL_FRAMEPOS = nil
 
         -- Detect addons that loaded before us (alphabetically earlier)
-        for _, name in ipairs({"Bagshui", "ShaguTweaks", "ShaguTweaks-extras"}) do
+        for _, name in ipairs({"Bagshui", "Immersion"}) do
             if IsAddOnLoaded(name) then DFUI:CheckAddon(name) end
         end
 
         DFUI:InitTempDB()
+        DFUI.Tweaks:CheckOwners()
         DFUI:RunMods()
-        print("欢迎使用 |cffffd200Dragonflight:|r Fix。")
+        print("欢迎使用 |cffffd200Dragonflight|r。")
         print("Open menu via |cffddddddESC|r or |cffddddddSLASH DFUI|r.")
     end
     if event == "PLAYER_LOGOUT" then

@@ -1,4 +1,4 @@
--- Dragonflight-Fix Loot Module
+-- Dragonflight Loot Module
 -- Replaces default LootFrame with Dragonflight-styled loot window
 
 DFUI:NewDefaults("Loot", {
@@ -6,8 +6,8 @@ DFUI:NewDefaults("Loot", {
     -- categoryIndex 必须全模块连续递增：elem.lua 取「分类下首个被 pairs 遍历到的元素」的
     -- categoryIndex 作为该分类的排序值，若各分类都从 1 开始，分类间顺序会随 pairs 随机
     mousecursor       = {true,  "checkbox", nil, nil, "拾取 - 基础", 1, "拾取窗口跟随鼠标光标", nil, nil},
-    autoloot          = {false, "checkbox", nil, nil, "拾取 - 基础", 2, "自动拾取所有物品", nil, nil},
-    autopickup_bop    = {true,  "checkbox", nil, nil, "拾取 - 基础", 3, "单人时自动确认拾取绑定物品", nil, nil},
+    autoloot          = {false, "checkbox", nil, nil, "拾取 - 基础", 2, "自动拾取所有物品", "启用 SuperWoW 的 Shift 手动拾取后，优先按 Shift 状态拾取。", nil},
+    autopickup_bop    = {false, "checkbox", nil, nil, "拾取 - 基础", 3, "单人自动确认拾取绑定（独立于辅助总开关）", "辅助功能接管绑定确认时，此项暂不生效。", nil},
     scale             = {1.0,   "slider", {0.5, 1.5, 0.05}, nil, "拾取 - 外观", 4, "拾取窗口缩放", nil, nil},
     quality_border    = {true,  "checkbox", nil, nil, "拾取 - 外观", 5, "物品图标边框显示品质颜色", nil, nil},
     quality_glow      = {true,  "checkbox", nil, nil, "拾取 - 外观", 6, "品质物品背景高亮", nil, nil},
@@ -15,6 +15,16 @@ DFUI:NewDefaults("Loot", {
     show_item_type    = {true,  "checkbox", nil, nil, "拾取 - 外观", 8, "显示物品类型信息", nil, nil},
     roll_rarity_timer = {true,  "checkbox", nil, nil, "拾取 - 投骰", 9, "投骰计时条颜色匹配物品品质", nil, nil},
 })
+
+-- DLL 和 Lua 均先判断 Shift 手动模式，避免 DLL 放行后 Lua 又全拾取。
+function DFUI:ShouldAutoLoot(dll, requested)
+    local shift = IsShiftKeyDown()
+    local supported = SUPERWOW_VERSION and type(SetAutoloot) == "function"
+    if supported and self:GetTempDB("SuperWoW", "shiftloot") then return not shift end
+    local auto = supported and self:GetTempDB("SuperWoW", "autoloot")
+    if dll then return auto end
+    return auto or self:GetTempDB("Loot", "autoloot") or shift or (requested and requested ~= 0)
+end
 
 DFUI:NewMod("Loot", 1, function()
     ---------------------------------------------------------------------------
@@ -27,14 +37,14 @@ DFUI:NewMod("Loot", 1, function()
     local FRAME_MAX_WIDTH = 350
     local PADDING = 12
     local SLOT_SPACING = 6
-    local FONT_PATH = DFUI:GetInfoOrCons("font") .. "BigNoodleTitling.ttf"
-    local FADE_DELAY = 5.0
-    local FADE_DURATION = 3.0
+    local FONT_PATH = DFUI.Typography.face
+    local FADE_DELAY = 1.0
+    local FADE_DURATION = 1.0
 
-    -- 顶部标题栏占用（CreatePaperDollFrame 内 bgTexture 上方留 21px）
-    local TITLE_BAR_HEIGHT = 21
+    -- 顶部标题栏占用
+    local TITLE_BAR_HEIGHT = DFUI.PANEL_TITLE_HEIGHT
 
-    local PROF_TEX = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\panels\\df\\professions\\"
+    local PROF_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\df\\professions\\"
     local SLOT_TEX_BY_QUALITY = {
         [0] = PROF_TEX .. "slot_neutral.tga",   -- 粗糙(灰)
         [1] = PROF_TEX .. "slot_neutral.tga",   -- 普通(白)
@@ -49,6 +59,7 @@ DFUI:NewMod("Loot", 1, function()
     ---------------------------------------------------------------------------
     local slots = {}
     local lootFrame
+    local offset, maxOffset = 0, 0
     local closingLoot = false         -- guard: OnHide→CloseLoot recursion
     local autoLootFading = false      -- true when auto-loot fade is active
     local autoLootPending = false     -- true between AutoLootAll() and LOOT_CLOSED
@@ -64,13 +75,18 @@ DFUI:NewMod("Loot", 1, function()
         return ITEM_QUALITY_COLORS[quality] or ITEM_QUALITY_COLORS[0]
     end
 
+    local function screenSize(frame)
+        if DFUI.GetScreenSizeFor then return DFUI:GetScreenSizeFor(frame) end
+        local scale = frame:GetScale() or 1
+        return GetScreenWidth() / scale, GetScreenHeight() / scale
+    end
+
     local function PositionFrameAtCursor(frame, cursorX, cursorY)
         local scale = frame:GetEffectiveScale()
         local x = cursorX / scale + 8
         local y = cursorY / scale - 8
 
-        local screenW = GetScreenWidth()
-        local screenH = GetScreenHeight()
+        local screenW, screenH = screenSize(frame)
         local frameW = frame:GetWidth()
         local frameH = frame:GetHeight()
 
@@ -83,16 +99,22 @@ DFUI:NewMod("Loot", 1, function()
         frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
     end
 
-    -- Stop any active fade and reset frame state
-    local function StopFade()
+    -- Finish a receipt or invalidate the previous loot session. Hiding the
+    -- frame here must not call CloseLoot on a newly opened source.
+    local function ResetLootWindow()
         if not lootFrame then return end
         autoLootFading = false
         autoLootPending = false
         lootFrame:SetAlpha(1.0)
         lootFrame:SetScript("OnUpdate", nil)
-        -- hide all slots and frame
-        for i = 1, table.getn(slots) do
-            if slots[i] then slots[i]:Hide() end
+        offset, maxOffset = 0, 0
+        DFUI.lootSelectedSlot = nil
+        LootFrame.selectedSlot, LootFrame.selectedQuality, LootFrame.selectedItemName = nil, nil, nil
+        LootFrame.numLootItems = 0
+        lootFrame.scrollbar:Hide()
+        for _, slot in ipairs(slots) do
+            slot.present, slot.cleared = false, nil
+            slot:Hide()
         end
         closingLoot = true
         lootFrame:Hide()
@@ -110,7 +132,7 @@ DFUI:NewMod("Loot", 1, function()
             if now < this.fadeStart then return end
             local elapsed = now - this.fadeStart
             if elapsed >= FADE_DURATION then
-                StopFade()
+                ResetLootWindow()
             else
                 this:SetAlpha(1.0 - (elapsed / FADE_DURATION))
             end
@@ -165,20 +187,20 @@ DFUI:NewMod("Loot", 1, function()
         slot.iconGloss:SetGradientAlpha("VERTICAL", 1, 1, 1, 0, 1, 1, 1, 0.08)
 
         slot.count = slot.iconFrame:CreateFontString(nil, "OVERLAY")
-        slot.count:SetFont(FONT_PATH, 12, "OUTLINE")
+        DFUI.Typography.Count(slot.count)
         slot.count:SetJustifyH("RIGHT")
-        slot.count:SetPoint("BOTTOMRIGHT", slot.iconFrame, "BOTTOMRIGHT", -1, 1)
+        slot.count:SetPoint("BOTTOMRIGHT", slot.iconFrame, "BOTTOMRIGHT", -2, 2)
         slot.count:SetTextColor(1, 1, 1)
         slot.count:Hide()
 
         slot.name = slot:CreateFontString(nil, "OVERLAY")
-        slot.name:SetFont(FONT_PATH, 15, "OUTLINE")
+        slot.name:SetFont(FONT_PATH, DFUI.Typography.section, "OUTLINE")
         slot.name:SetJustifyH("LEFT")
         slot.name:SetPoint("LEFT", slot.iconFrame, "RIGHT", 8, 0)
         slot.name:SetPoint("RIGHT", slot, "RIGHT", -6, 0)
 
         slot.info = slot:CreateFontString(nil, "OVERLAY")
-        slot.info:SetFont(FONT_PATH, 11, "OUTLINE")
+        slot.info:SetFont(FONT_PATH, DFUI.Typography.secondary, "OUTLINE")
         slot.info:SetTextColor(0.7, 0.7, 0.7, 0.9)
         slot.info:SetJustifyH("LEFT")
         slot.info:SetPoint("TOPLEFT", slot.name, "BOTTOMLEFT", 0, -1)
@@ -227,6 +249,8 @@ DFUI:NewMod("Loot", 1, function()
         -- type in Vanilla 1.12 for item loot to work.
         local slot = CreateFrame("LootButton", "DFUILootSlot" .. id, lootFrame)
         slot:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        slot:EnableMouseWheel(true)
+        slot:SetScript("OnMouseWheel", lootFrame:GetScript("OnMouseWheel"))
 
         SetupSlotVisuals(slot)
 
@@ -236,18 +260,26 @@ DFUI:NewMod("Loot", 1, function()
         slot.hover:SetAllPoints(slot)
         slot.hover:SetAlpha(0.15)
 
-        -- OnClick: follow pfUI pattern — Ctrl/Shift handled first but LootSlot
-        -- always called (don't gate it behind else). This ensures the LootButton
-        -- secure action fires in the correct hardware-event context.
+        -- 修饰键操作不应进入普通拾取流程，即使钱币没有可插入的链接。
         slot:SetScript("OnClick", function()
-            if autoLootFading then return end
+            if autoLootFading or not this.present or this.cleared then return end
 
-            if IsControlKeyDown() then
-                DressUpItemLink(GetLootSlotLink(this:GetID()))
-            elseif IsShiftKeyDown() then
-                if ChatFrameEditBox and ChatFrameEditBox:IsVisible() then
-                    ChatFrameEditBox:Insert(GetLootSlotLink(this:GetID()))
+            local chat = ChatFrameEditBox and ChatFrameEditBox:IsVisible()
+            local preview = IsControlKeyDown()
+            local shift = chat and IsShiftKeyDown()
+            local english = chat and arg1 == "LeftButton" and IsAltKeyDown and IsAltKeyDown()
+                and DFUI.Assist and DFUI.Assist:IsEnabled("linkItemEnUS")
+            if preview or shift or english then
+                local id = this:GetID()
+                local link = not LootSlotIsCoin(id) and GetLootSlotLink(id)
+                if not link then
+                    DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 暂无可用的物品链接。")
+                elseif preview then DressUpItemLink(link)
+                elseif shift then ChatFrameEditBox:Insert(link)
+                elseif not DFUI.Assist.InsertEnUS or not DFUI.Assist.InsertEnUS(link, true) then
+                    DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 暂无可用的英文物品链接。")
                 end
+                return
             end
 
             StaticPopup_Hide("CONFIRM_LOOT_DISTRIBUTION")
@@ -260,7 +292,7 @@ DFUI:NewMod("Loot", 1, function()
         end)
 
         slot:SetScript("OnEnter", function()
-            if autoLootFading then return end
+            if autoLootFading or not this.present or this.cleared then return end
             if LootSlotIsItem(this:GetID()) then
                 GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
                 GameTooltip:SetLootItem(this:GetID())
@@ -284,7 +316,7 @@ DFUI:NewMod("Loot", 1, function()
         local numItems = GetNumLootItems()
         if numItems and numItems > 0 then
             for i = numItems, 1, -1 do
-                LootSlot(i)
+                if GetLootSlotInfo(i) then LootSlot(i) end
             end
         end
     end
@@ -293,45 +325,61 @@ DFUI:NewMod("Loot", 1, function()
     -- HandleBindConfirm
     ---------------------------------------------------------------------------
     local function HandleBindConfirm(slot)
+        -- 辅助开关启用时由它独占该事件，保留其组队确认行为。
+        if DFUI.Assist:IsEnabled("autoBoP") then return end
         if not GetDB("autopickup_bop") then return end
         if GetNumPartyMembers() > 0 or GetNumRaidMembers() > 0 then return end
-        if ConfirmLootSlot then
-            ConfirmLootSlot(slot)
-        else
-            LootSlot(slot)
+        if autoLootFading or not lootFrame:IsShown() then return end
+        for _, item in ipairs(slots) do
+            if item.present and not item.cleared and item:GetID() == slot then
+                DFUI.Assist.ConfirmBindSlot(slot)
+                return
+            end
         end
-        StaticPopup_Hide("LOOT_BIND")
     end
 
     ---------------------------------------------------------------------------
     -- ResizeFrame: shared frame sizing + border color from visible slots
     ---------------------------------------------------------------------------
     local function ResizeFrame(visibleCount, maxWidth, maxQuality, slotH)
-        local frameW = math.max(FRAME_MIN_WIDTH, math.min(maxWidth, FRAME_MAX_WIDTH))
-        local frameH = TITLE_BAR_HEIGHT + PADDING * 2 + visibleCount * slotH
-            + math.max(0, visibleCount - 1) * SLOT_SPACING
+        local _, screenH = screenSize(lootFrame)
+        local step = slotH + SLOT_SPACING
+        local chrome = TITLE_BAR_HEIGHT + PADDING * 2
+        local rows = math.max(1, math.floor((screenH - chrome - 12 + SLOT_SPACING) / step))
+        maxOffset = math.max(0, visibleCount - rows)
+        offset = math.max(0, math.min(offset, maxOffset))
+        local gutter = maxOffset > 0 and 22 or 0
+        local frameW = math.max(FRAME_MIN_WIDTH, math.min(maxWidth + gutter, FRAME_MAX_WIDTH))
+        local frameH = chrome + math.min(rows, visibleCount) * step - SLOT_SPACING
         frameH = math.max(frameH, 60)
         lootFrame:SetWidth(frameW)
         lootFrame:SetHeight(frameH)
+        -- 保留 LootButton 的原始槽位身份。隐藏超出视口的行，不重用其他行的 ID。
+        local index = 0
+        for _, slot in ipairs(slots) do
+            if slot.present then index = index + 1 end
+            local row = index - offset
+            if slot.present and row > 0 and row <= rows then
+                slot:ClearAllPoints()
+                slot:SetPoint("TOPLEFT", lootFrame, "TOPLEFT", PADDING, -(TITLE_BAR_HEIGHT + PADDING + (row-1)*step))
+                slot:SetPoint("RIGHT", lootFrame, "RIGHT", -PADDING-gutter, 0)
+                slot:SetHeight(slotH)
+                if row == rows or index == visibleCount then slot.divider:Hide() else slot.divider:Show() end
+                slot:Show()
+            else
+                slot:Hide()
+            end
+        end
+        if maxOffset > 0 then
+            lootFrame.scrollbar:Show()
+            lootFrame.scrollbar.UpdateThumb(offset, maxOffset, rows, visibleCount)
+        else
+            lootFrame.scrollbar:Hide()
+        end
 
         -- 标题随最高品质染色（替代原"backdrop 边框染色"，新框体边框为纹理拼接）
-        if maxQuality and maxQuality > 1 then
-            local c = SafeQualityColor(maxQuality)
-            lootFrame.title:SetTextColor(c.r, c.g, c.b)
-        else
-            lootFrame.title:SetTextColor(0.96875, 0.8984375, 0.578125)
-        end
-    end
-
-    -- Hide last visible slot's divider
-    local function HideLastDivider()
-        local lastVis = 0
-        for i = 1, table.getn(slots) do
-            if slots[i] and slots[i]:IsShown() then lastVis = i end
-        end
-        if lastVis > 0 then
-            slots[lastVis].divider:Hide()
-        end
+        local c = maxQuality and maxQuality > 1 and SafeQualityColor(maxQuality) or DFUI.PANEL_TITLE_COLOR
+        lootFrame.title:SetTextColor(c.r, c.g, c.b)
     end
 
     ---------------------------------------------------------------------------
@@ -409,26 +457,20 @@ DFUI:NewMod("Loot", 1, function()
                 if slot.SetSlot then
                     slot:SetSlot(i)
                 end
+                slot.cleared = nil
+                slot:SetAlpha(1)
                 slot:Enable()
-                slot:ClearAllPoints()
-                slot:SetPoint("TOPLEFT", lootFrame, "TOPLEFT",
-                    PADDING, -(TITLE_BAR_HEIGHT + PADDING + (visibleCount - 1) * (slotH + SLOT_SPACING)))
-                slot:SetPoint("RIGHT", lootFrame, "RIGHT", -PADDING, 0)
-                slot:SetHeight(slotH)
+                slot.present = true
 
                 local nameW = (slot.name:GetStringWidth() or 0) + ICON_SIZE + PADDING * 3
                 if nameW > maxWidth then maxWidth = nameW end
                 if (quality or 0) > maxQuality then maxQuality = quality or 0 end
 
-                slot.divider:Show()
-                slot:Show()
             end
         end
 
-        HideLastDivider()
-
         for i = visibleCount + 1, table.getn(slots) do
-            if slots[i] then slots[i]:Hide() end
+            slots[i].present = false
         end
 
         ResizeFrame(visibleCount, maxWidth, maxQuality, slotH)
@@ -445,13 +487,8 @@ DFUI:NewMod("Loot", 1, function()
         local maxQuality = 0
 
         for i = 1, table.getn(slots) do
-            if slots[i] and slots[i]:IsShown() then
+            if slots[i].present then
                 visibleCount = visibleCount + 1
-                slots[i]:ClearAllPoints()
-                slots[i]:SetPoint("TOPLEFT", lootFrame, "TOPLEFT",
-                    PADDING, -(TITLE_BAR_HEIGHT + PADDING + (visibleCount - 1) * (slotH + SLOT_SPACING)))
-                slots[i]:SetPoint("RIGHT", lootFrame, "RIGHT", -PADDING, 0)
-                slots[i].divider:Show()
 
                 local nameW = (slots[i].name:GetStringWidth() or 0) + ICON_SIZE + PADDING * 3
                 if nameW > maxWidth then maxWidth = nameW end
@@ -459,8 +496,6 @@ DFUI:NewMod("Loot", 1, function()
                 if q > maxQuality then maxQuality = q end
             end
         end
-
-        HideLastDivider()
 
         if visibleCount > 0 then
             ResizeFrame(visibleCount, maxWidth, maxQuality, slotH)
@@ -472,19 +507,12 @@ DFUI:NewMod("Loot", 1, function()
     ---------------------------------------------------------------------------
     local function OnEvent()
         if event == "LOOT_OPENED" then
-            -- cancel any previous fade still running
-            if autoLootFading then
-                StopFade()
-            end
-            autoLootPending = false
-
-            local cursorX, cursorY = GetCursorPosition()
             local itemsLeft = GetNumLootItems()
-
-            -- SuperWoW DLL already looted everything → nothing to show
-            if itemsLeft == 0 then
-                return
+            if autoLootFading or lootFrame:IsShown() or not itemsLeft or itemsLeft == 0 then
+                ResetLootWindow()
             end
+            if not itemsLeft or itemsLeft == 0 then return end
+            local cursorX, cursorY = GetCursorPosition()
 
             -- fishing sound
             if IsFishingLoot() then
@@ -492,32 +520,40 @@ DFUI:NewMod("Loot", 1, function()
             end
 
             -- always show and render items first
+            offset = 0
             lootFrame:Show()
+            UpdateLootFrame()
             if GetDB("mousecursor") and not DFUI_FRAMEPOS["DFUILootFrame"] then
                 PositionFrameAtCursor(lootFrame, cursorX, cursorY)
             end
-            UpdateLootFrame()
 
             -- check if auto-loot should happen at Lua level
             -- (only needed when DLL didn't handle it, i.e. items still present)
-            local wantAuto = GetDB("autoloot") or IsShiftKeyDown()
-                or (arg1 and arg1 ~= 0)
+            local wantAuto = DFUI:ShouldAutoLoot(false, arg1)
             if wantAuto then
                 autoLootPending = true  -- keep slots visible during LOOT_SLOT_CLEARED
                 AutoLootAll()
             end
 
         elseif event == "LOOT_SLOT_CLEARED" then
-            if not arg1 then return end
-            if autoLootPending or autoLootFading then return end  -- keep slots during auto-loot
-
-            for i = 1, table.getn(slots) do
-                if slots[i] and slots[i]:IsShown() and slots[i]:GetID() == arg1 then
-                    slots[i]:Hide()
+            if not arg1 or autoLootFading then return end
+            if DFUI.lootSelectedSlot == arg1 then DFUI.lootSelectedSlot = nil end
+            for _, slot in ipairs(slots) do
+                if slot.present and slot:GetID() == arg1 then
+                    if autoLootPending then
+                        -- Keep the receipt until LOOT_CLOSED, even if another item
+                        -- is awaiting confirmation. A cleared slot is no longer actionable.
+                        slot.cleared = true
+                        slot:Disable()
+                        slot:SetAlpha(.55)
+                    else
+                        slot.present = false
+                        slot:Hide()
+                        RelayoutSlots()
+                    end
                     break
                 end
             end
-            RelayoutSlots()
 
         elseif event == "LOOT_CLOSED" then
             if autoLootFading then return end  -- fade handles its own cleanup
@@ -528,22 +564,17 @@ DFUI:NewMod("Loot", 1, function()
                 StartFade()
             else
                 -- manual loot: close immediately
-                closingLoot = true
                 StaticPopup_Hide("LOOT_BIND")
-                lootFrame:Hide()
+                ResetLootWindow()
                 if DropDownList1 and DropDownList1:IsShown() then
                     CloseDropDownMenus()
                 end
-                for i = 1, table.getn(slots) do
-                    slots[i]:Hide()
-                end
-                closingLoot = false
             end
 
         elseif event == "OPEN_MASTER_LOOT_LIST" then
             if DFUI.lootSelectedSlot then
                 for i = 1, table.getn(slots) do
-                    if slots[i] and slots[i]:GetID() == DFUI.lootSelectedSlot then
+                    if slots[i].present and not slots[i].cleared and slots[i]:GetID() == DFUI.lootSelectedSlot then
                         ToggleDropDownMenu(1, nil, GroupLootDropDown, slots[i], 0, 0)
                         break
                     end
@@ -573,26 +604,37 @@ DFUI:NewMod("Loot", 1, function()
         -- frameStyle=2 = 无头像金属框，适合小窗
         lootFrame = DFUI.CreatePaperDollFrame("DFUILootFrame", UIParent,
                                               FRAME_MIN_WIDTH, 60, 2)
-        lootFrame:SetFrameStrata("DIALOG")
-        lootFrame:SetFrameLevel(10)
+        DFUI.SetWindowLayer(lootFrame)
         lootFrame:SetClampedToScreen(true)
         lootFrame:Hide()
 
         -- 标题：物品
         lootFrame.title = lootFrame:CreateFontString(nil, "OVERLAY")
-        lootFrame.title:SetFont("Fonts\\FRIZQT__.TTF", 14, "OUTLINE")
+        DFUI.StylePanelTitle(lootFrame, lootFrame.title)
         lootFrame.title:SetText("物品")
-        lootFrame.title:SetTextColor(0.96875, 0.8984375, 0.578125)
-        lootFrame.title:SetPoint("TOP", lootFrame, "TOP", 0, -4)
 
         -- 红色 X 关闭按钮
         local closeBtn = DFUI.CreateRedButton(lootFrame, "close", function()
-            CloseLoot()
+            if autoLootFading then ResetLootWindow() else CloseLoot() end
         end)
         closeBtn:SetPoint("TOPRIGHT", lootFrame, "TOPRIGHT", 0, -1)
 
         lootFrame:SetScale(GetDB("scale") or 1.0)
         lootFrame:SetPoint("TOP", UIParent, "CENTER", 0, 100)
+        local function scrollTo(value)
+            local new = math.max(0, math.min(value, maxOffset))
+            if new == offset or autoLootFading then return end
+            offset = new
+            RelayoutSlots()
+        end
+        lootFrame.scrollbar = DFUI.CreateMinimalScrollbar(lootFrame, lootFrame, {
+            xOffset = -6, topInset = TITLE_BAR_HEIGHT + PADDING, botInset = PADDING,
+            onScrollDelta = function(delta) scrollTo(offset + delta) end,
+            onScrollAbs = function(ratio) scrollTo(math.floor(ratio * maxOffset + .5)) end,
+        })
+        lootFrame.scrollbar:Hide()
+        lootFrame:EnableMouseWheel(true)
+        lootFrame:SetScript("OnMouseWheel", function() scrollTo(offset - arg1) end)
 
         tinsert(UISpecialFrames, "DFUILootFrame")
         DFUI.lootFrame = lootFrame
@@ -641,6 +683,7 @@ DFUI:NewMod("Loot", 1, function()
     callbacks.scale = function(value)
         if DFUI.lootFrame then
             DFUI.lootFrame:SetScale(value or 1.0)
+            if DFUI.lootFrame:IsShown() then RelayoutSlots() end
         end
     end
 

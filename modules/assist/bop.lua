@@ -5,25 +5,25 @@
 
 local L = DFUI.Assist.L
 
+-- 两个入口共用确认逻辑。1.12 无 ConfirmLootSlot，沿用 LootSlot 再次拾取。
+function DFUI.Assist.ConfirmBindSlot(slot)
+    if not slot then return end
+    if ConfirmLootSlot then
+        ConfirmLootSlot(slot)
+    else
+        LootSlot(slot)
+    end
+    if StaticPopup_Hide then StaticPopup_Hide("LOOT_BIND") end
+end
+
 DFUI.Assist:register({
     key = "autoBoP",
     title = L["autoBoP"],
     desc = L["autoBoPDesc"],
-    default = true,
+    default = false,
     events = {
         LOOT_BIND_CONFIRM = function(self)
-            local slot = arg1
-            if slot then
-                -- 1.12 无 ConfirmLootSlot(TBC+ API)：再次 LootSlot 即确认（同 loot.lua HandleBindConfirm）
-                if ConfirmLootSlot then
-                    ConfirmLootSlot(slot)
-                else
-                    LootSlot(slot)
-                end
-            end
-            if StaticPopup_Hide then
-                StaticPopup_Hide("LOOT_BIND")
-            end
+            DFUI.Assist.ConfirmBindSlot(arg1)
         end,
     },
 })

@@ -14,7 +14,7 @@ local PULSE_FADE_IN = 0.1
 local PULSE_CURVE = 0.7
 local CUTOUT_DURATION = .3
 local CUTOUT_ALPHA = 1
-local ABSORB_PATH = 'Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\unitframes\\'
+local ABSORB_PATH = 'Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\'
 
 -- Cutout texture pool per bar (avoids permanent texture allocation leak)
 local cutoutPools = setmetatable({}, { __mode = "k" })
@@ -113,13 +113,19 @@ function CreateStatusBar(parent, width, height, animConfig)
         elseif pct > 1 then
             pct = 1
         end
-        if self.fillDirection == 'RIGHT_TO_LEFT' then
-            self.fill:SetTexCoord(1-pct, 1, 0, 1)
+        if self.fillDirection == 'BOTTOM_TO_TOP' then
+            self.fill:SetTexCoord(0,1,1-pct,1)
+            self.fill:SetWidth(self:GetWidth())
+            self.fill:SetHeight(self:GetHeight()*pct)
         else
-            self.fill:SetTexCoord(0, pct, 0, 1)
+            if self.fillDirection == 'RIGHT_TO_LEFT' then
+                self.fill:SetTexCoord(1-pct, 1, 0, 1)
+            else
+                self.fill:SetTexCoord(0, pct, 0, 1)
+            end
+            self.fill:SetWidth(self:GetWidth() * pct)
+            self.fill:SetHeight(self:GetHeight())
         end
-        self.fill:SetWidth(self:GetWidth() * pct)
-        self.fill:SetHeight(self:GetHeight())
         -- 预读层必须跟着重算: 血条是 lerp 平滑动画的, 只在轮询时算一次
         -- 会让预读条起点在动画期间与血条末端脱节
         if self.predict then self:UpdatePrediction() end
@@ -318,6 +324,20 @@ function CreateStatusBar(parent, width, height, animConfig)
         local H = self:GetHeight()
         local hpPct = self.val_ / self.max
         if hpPct > 1 then hpPct = 1 elseif hpPct < 0 then hpPct = 0 end
+
+        -- Vertical raid cells must not paint incoming healing over the next member.
+        if self.fillDirection == 'BOTTOM_TO_TOP' then
+            local gain=math.min(1-hpPct,amount/self.max)
+            if cap then cap:Hide() end
+            if gain<=0 then tex:Hide() return end
+            tex:ClearAllPoints()
+            tex:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",0,H*hpPct)
+            tex:SetWidth(W)
+            tex:SetHeight(H*gain)
+            tex:SetTexCoord(0,1,1-hpPct-gain,1-hpPct)
+            tex:Show()
+            return
+        end
 
         local healthWidth = W * hpPct
         local incWidth = W * (amount / self.max)
@@ -570,7 +590,10 @@ function CreateStatusBar(parent, width, height, animConfig)
 
     function bar:SetFillDirection(direction)
         self.fillDirection = direction
-        if direction == 'RIGHT_TO_LEFT' then
+        if direction == 'BOTTOM_TO_TOP' then
+            self.fill:ClearAllPoints()
+            self.fill:SetPoint('BOTTOMLEFT', self, 'BOTTOMLEFT', 0, 0)
+        elseif direction == 'RIGHT_TO_LEFT' then
             self.fill:ClearAllPoints()
             self.fill:SetPoint('TOPRIGHT', self, 'TOPRIGHT', 0, 0)
         else

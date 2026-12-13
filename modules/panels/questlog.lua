@@ -20,11 +20,12 @@ DFUI:NewMod("QuestLog", 5, function()
 
     QuestLogFrameCloseButton:Hide()
 
-    local customBg = DFUI.CreatePaperDollFrame("DFUI_QuestLogBg", QuestLogFrame, 384, 400, 1)
+    local customBg = DFUI.CreatePaperDollFrame("DFUI_QuestLogBg", QuestLogFrame, 384, 400, 1, -1)
     customBg:SetPoint("TOPLEFT", QuestLogFrame, "TOPLEFT", 12, -12)
     customBg:SetPoint("BOTTOMRIGHT", QuestLogFrame, "BOTTOMRIGHT", -91, 50)
-    customBg:SetFrameLevel(QuestLogFrame:GetFrameLevel() - 1)
+    DFUI.StylePanelTitle(customBg, QuestLogTitleText)
 
+    DFUI.SkinActionButtons(QuestLogFrameAbandonButton, QuestFramePushQuestButton, QuestFrameExitButton)
     CenterFrame(QuestLogFrame)
     HookScript(QuestLogFrame, "OnShow", function()
         customBg:Show()

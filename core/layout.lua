@@ -22,6 +22,7 @@ DFUI.defaultFramePos = {
     ["TargetofTargetFrame"] = {
         point = "RIGHT", ox = -418.4363598408972, oy = -99.75592807921998,
     },
+    ["DFUIRaidFrame"] = {point="TOPLEFT", ox=16, oy=-228},
     ["DFUIFocusFrame"] = {
         point = "LEFT", ox = 300.5155454111444, oy = -70.02577824483001,
     },
@@ -60,8 +61,5 @@ DFUI.defaultFramePos = {
     },
     ["DFUIRollAnchor"] = {
         point = "RIGHT", ox = -211.966123301062, oy = -19.25675484675151,
-    },
-    ["DFUI_TrackBtn"] = {
-        point = "TOPRIGHT", ox = -213.7272008541745, oy = -23.54870976823645,
     },
 }

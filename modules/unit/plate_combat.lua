@@ -1,0 +1,272 @@
+-- Full nameplate combat overlays. The driver owns identity and the update loop.
+local P,C,D=DFUI_Libs.libnameplate,DFUI_Libs.libcast,DFUI_Libs.libdebuff
+local none,tapped={.2,.2,.2,1},{.5,.5,.5,.8}
+
+local function combatState(d,c)
+    local unit=d.unit
+    if not UnitAffectingCombat("player") or not UnitAffectingCombat(unit)
+        or UnitCanAssist("player",unit) then return end
+    if c.stateCasting and C:Get(d.guid,d.name) then return "castingColor" end
+    local victim=unit.."target"
+    if UnitExists(victim) then
+        if UnitIsUnit(victim,"player") then
+            if c.stateOnMe then return "onMeColor" end
+        elseif c.stateOnOther then return "onOtherColor" end
+    elseif c.stateNoTarget and not UnitIsPlayer(unit) then
+        return "noTargetColor"
+    end
+end
+
+function P:CombatColors(d,c)
+    local unit=d.unit
+    if not unit or not UnitExists(unit) then return end
+    local gray=UnitIsTapped and UnitIsTappedByPlayer and UnitIsTapped(unit)
+        and not UnitIsTappedByPlayer(unit) and tapped or nil
+    if not (c.combatBorder or c.combatBar) or not d.guid or not SUPERWOW_VERSION
+        or not UnitAffectingCombat or not UnitCanAssist or not UnitIsUnit or not UnitIsPlayer then
+        return nil,gray
+    end
+    local key=combatState(d,c)
+    local rgb=key and c[key]
+    local color
+    if rgb then
+        color=d.combatColor or {}
+        d.combatColor=color
+        color[1],color[2],color[3],color[4]=rgb[1],rgb[2],rgb[3],c[key.."Alpha"] or 1
+    end
+    return c.combatBorder and (color or none) or nil,c.combatBar and color or gray
+end
+
+local function formatNumber(n,short)
+    if short and n>1000000 then return math.floor(n/10000+.5)/100 .."m" end
+    if short and n>1000 then return math.floor(n/10+.5)/100 .."k" end
+    return tostring(n)
+end
+
+function P:HPText(d,c)
+    if not c.showHP then return "" end
+    local _,maximum=d.health:GetMinMaxValues()
+    local current=d.health:GetValue()
+    if not maximum or maximum<=0 or not current then return "" end
+    local mode=c.hpFormat
+    local percent,absolute=nil,maximum~=100
+    if not absolute then
+        local unit=d.unit and UnitExists(d.unit) and d.unit
+        local value,total
+        if unit then value,total=UnitHealth(unit),UnitHealthMax(unit) end
+        if unit and d.target and total==100 and UnitIsUnit(unit,"target")
+            and type(MobHealth_GetTargetCurHP)=="function" and type(MobHealth_GetTargetMaxHP)=="function" then
+            local ok1,cur=pcall(MobHealth_GetTargetCurHP)
+            local ok2,max=pcall(MobHealth_GetTargetMaxHP)
+            if ok1 and ok2 and type(cur)=="number" and type(max)=="number" and cur>0 and max>=cur then
+                value,total=cur,max
+            end
+        end
+        if value and total and total>0 and total~=100 then
+            current,maximum,absolute=value,total,true
+        elseif mode~="percent" and (unit or ((d.kind=="ENEMY_NPC" or d.kind=="NEUTRAL_NPC") and DFUI_Libs.libunitscan:Unique(d.name))) then
+            total=DFUI.libhealth:PlateMaximum(unit,d.name,d.level,c)
+            if total and total>0 then
+                percent=math.ceil(math.max(0,math.min(100,current)))
+                current,maximum,absolute=math.ceil(current*total/100),total,true
+            end
+        end
+    end
+    current=math.max(0,math.min(maximum,current))
+    percent=percent or math.ceil(current*100/maximum)
+    if mode=="deficit" then
+        if not absolute then return "-"..(100-percent).."%" end
+        return "-"..formatNumber(maximum-current,c.shortNumbers)
+    end
+    local pct=percent.."%"
+    if not absolute or mode=="percent" then return pct end
+    local cur=formatNumber(current,c.shortNumbers)
+    if mode=="cur" then return cur end
+    if mode=="curperc" then return cur.." | "..pct end
+    local separator=(mode=="curmaxs" or mode=="curmaxpercs") and " / " or " - "
+    local text=cur..separator..formatNumber(maximum,c.shortNumbers)
+    if mode=="curmaxperc" or mode=="curmaxpercs" then return text.." | "..pct end
+    return text
+end
+
+local function castBar(d,c)
+    local v,b=d.view,d.combatCast
+    local cast=c.castbar and (not c.castTargetOnly or d.target) and C:Get(d.guid,d.name)
+    -- Name-only events cannot survive a recycled/ambiguous binding.
+    if cast and cast.estimated and d.retiredCast==cast.serial then cast=nil end
+    if cast then d.lastCastSerial=cast.serial end
+    if not cast then
+        if b then
+            if b.cast and b.cast.estimated and not DFUI_Libs.libunitscan:Unique(d.name) then
+                d.retiredCast=b.cast.serial
+            end
+            b:Bind(nil)
+        end
+        return 0
+    end
+    local h,w=c.castHeight,v.width
+    if not b then
+        b=C:Bar(v,w,h)
+        d.combatCast=b
+        b.icon:ClearAllPoints()
+        b.icon:SetTexCoord(.1,.9,.1,.9)
+        b.clock=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        b.clock:SetPoint("RIGHT",b,"LEFT",-4,0)
+        b.clock:SetTextColor(1,1,1)
+    end
+    local spacing=3*v.edge
+    local gap=math.max(v.bottomGap,spacing)
+    local iconSize=v.health:GetHeight()+gap+h
+    if b.w~=w or b.h~=h or b.gap~=gap or b.spacing~=spacing or b.iconSize~=iconSize
+        or b.font~=v.path or b.fs~=v.fontSize or b.texture~=c.healthTexture then
+        b.w,b.h,b.gap,b.spacing,b.iconSize=w,h,gap,spacing,iconSize
+        if b.font~=v.path or b.fs~=v.fontSize then
+            b.font,b.fs=v.path,v.fontSize
+            b.clock:SetFont(v.path,v.fontSize,"OUTLINE")
+            b.label:SetFont(v.path,v.fontSize,"OUTLINE")
+        end
+        b.texture=c.healthTexture
+        b:ClearAllPoints()
+        b:SetPoint("TOP",v.health,"BOTTOM",0,-gap)
+        b:SetWidth(w) b:SetHeight(h)
+        b:SetStatusBarTexture(DFUI.PlateSettings:BarPath(c.healthTexture))
+        b.icon:ClearAllPoints()
+        b.icon:SetPoint("BOTTOMLEFT",b,"BOTTOMRIGHT",spacing,0)
+        b.icon:SetWidth(iconSize) b.icon:SetHeight(iconSize)
+        b.label:SetHeight(math.max(h,v.fontSize+2))
+        b.label:SetWidth(math.max(1,w-2))
+    end
+    if c.castSpellName then b.label:Show() else b.label:Hide() end
+    if b.cast~=cast then
+        b:Bind(cast)
+        b:SetStatusBarColor(.9,.8,0,1)
+    end
+    return h+gap-v.bottomGap
+end
+
+local lists={}
+local function allowed(c,row)
+    if not row.effect or row.effect=="" then return false end
+    if c.ownDebuffs and (row.ambiguous or not row.record or row.record.caster~="player") then return false end
+    local mode=c.debuffFilter
+    if mode~="blacklist" and mode~="whitelist" then return true end
+    local raw=(mode=="blacklist" and c.debuffBlacklist or c.debuffWhitelist) or ""
+    local list=lists[mode]
+    if not list or list.raw~=raw then
+        list={raw=raw,entries={}}
+        for value in string.gfind(raw,"[^#]+") do
+            local trimmed=string.gsub(value,"^%s*(.-)%s*$","%1")
+            list.entries[string.lower(trimmed)]=true
+        end
+        lists[mode]=list
+    end
+    return (mode=="whitelist")== (list.entries[string.lower(row.effect)]==true)
+end
+
+local function newIcon(v)
+    local f=CreateFrame("Frame",nil,v)
+    f.icon=f:CreateTexture(nil,"ARTWORK")
+    f.icon:SetAllPoints(f)
+    f.icon:SetTexCoord(.07,.93,.07,.93)
+    -- Vanilla ShaguPlates intentionally suppresses the rotating sweep.
+    -- Our shared timer can draw directly, so no Model or global cooldown hook.
+    f.timer=f:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    f.timer:SetPoint("CENTER",f,"CENTER",0,0)
+    f.stack=f:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    f.stack:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",1,-2)
+    f.stack:SetTextColor(.2,1,.2)
+    return f
+end
+
+local function hideUnused(d,count)
+    local icons=d.combatIcons
+    for i=count+1,d.visibleDebuffs or 0 do
+        local f=icons[i]
+        f.stack:SetText("") f.timer:SetText("")
+        f:Hide()
+    end
+    d.visibleDebuffs=count
+end
+
+local function display(f,c,row,size,v)
+    if f.size~=size then
+        f.size=size
+        f:SetWidth(size) f:SetHeight(size)
+    end
+    local fs=v.fontSize or 12
+    if f.font~=v.path or f.fontSize~=fs or f.style~=v.style then
+        f.font,f.fontSize,f.style=v.path,fs,v.style
+        f.stack:SetFont(v.path,fs,v.style)
+    end
+    f.icon:SetTexture(row.texture)
+    f.stack:SetText(c.debuffStacks and (row.stacks or 0)>1 and row.stacks or "")
+    local record=row.record
+    local left=record and record.start and record.duration and record.start+record.duration-GetTime()
+    if c.debuffTimers and left and left>0 and not row.ambiguous then
+        P:Timer(f.timer,left,c,size)
+    else
+        f.timer:SetText("")
+    end
+    f:Show()
+end
+
+local function debuffs(d,c,castHeight)
+    if not c.showDebuffs then d.combatRows=nil hideUnused(d,0) return end
+    if d.unit then
+        d.combatRows=D:Snapshot(d.unit,d.guid or DFUI_Libs.libunitscan:Guid(d.unit))
+    elseif not c.estimateDebuffs or not DFUI_Libs.libunitscan:Unique(d.name) then
+        d.combatRows=nil
+    end
+    if not d.combatRows then hideUnused(d,0) return end
+    local v,size,count=d.view,c.debuffSize,0
+    local top=c.debuffPosition=="TOP"
+    local gap=c.debuffOffset+(top and (v.topGap or 0) or (v.bottomGap or 0)+castHeight)
+    local columns=math.max(1,math.floor((v.width+1)/(size+1)))
+    local icons=d.combatIcons or {}
+    d.combatIcons=icons
+    local now=GetTime()
+    for _,row in ipairs(d.combatRows) do
+        local r=row.record
+        local timed=r and r.start and r.duration and r.start+r.duration>now
+        if (d.unit or (timed and not row.ambiguous)) and (not c.ownDebuffs or timed) and allowed(c,row) then
+            local i=count+1
+            if not icons[i] then icons[i]=newIcon(v) end
+            local f=icons[i]
+            local x=math.mod(count,columns)*(size+1)
+            local y=gap+math.floor(count/columns)*(size+1)
+            if f.x~=x or f.y~=y or f.top~=top then
+                f.x,f.y,f.top=x,y,top
+                f:ClearAllPoints()
+                f:SetPoint(top and "BOTTOMLEFT" or "TOPLEFT",v.health,top and "TOPLEFT" or "BOTTOMLEFT",x,top and y or -y)
+            end
+            display(f,c,row,size,v)
+            count=i
+            if count>=16 then break end
+        end
+    end
+    hideUnused(d,count)
+end
+
+function P:ClearCombat(d)
+    if d.combatCast then d.combatCast:Bind(nil) end
+    if d.lastCastSerial then d.retiredCast,d.lastCastSerial=d.lastCastSerial,nil end
+    hideUnused(d,0)
+    d.combatRows,d.combatSerial,d.combatGuid,d.combatName=nil,nil,nil,nil
+end
+
+function P:UpdateCombat(d,c)
+    if not d.view or d.view.totemIcon then self:ClearCombat(d) return end
+    if (d.unit and UnitIsDead and UnitIsDead(d.unit)) or d.health:GetValue()==0 then
+        local cast=C:Get(d.guid,d.name)
+        if cast then C:Clear(cast.key,cast.id,cast.serial,cast.start) end
+        D:ForgetUnit(d.unit,d.guid)
+        self:ClearCombat(d)
+        return
+    end
+    if d.combatSerial~=d.serial or d.combatName~=d.name or (d.guid and d.guid~=d.combatGuid) then
+        self:ClearCombat(d)
+        d.combatSerial,d.combatName,d.combatGuid=d.serial,d.name,d.guid
+    end
+    local castHeight=castBar(d,c)
+    debuffs(d,c,castHeight)
+end

@@ -16,7 +16,7 @@ DFUI:NewMod("Gui-home", 3, function()
         HOME_FADE_TIME = 0.1,
         HOME_STAY_TIME = 0.3,
         HOME_PAUSE_TIME = 0.01,
-        HOME_TEXTS = {"巨龙时代", "UI", "Fix"},
+        HOME_TEXTS = {"巨龙时代", "UI"},
 
         HOME_PULSE_SPEED = 1.3,
         HOME_MIN_ALPHA = 0.5,
@@ -93,7 +93,7 @@ DFUI:NewMod("Gui-home", 3, function()
                         phase = "stay"
                         accumulatedTime = 0
                     end
-                    if cur == 1 or cur == 3 then
+                    if cur == 1 then
                         Setup.logoText:SetTextColor(1, 0.82, 0, a)
                     else
                         Setup.logoText:SetTextColor(1, 1, 1, a)
@@ -110,7 +110,7 @@ DFUI:NewMod("Gui-home", 3, function()
                         phase = "pause"
                         accumulatedTime = 0
                     end
-                    if cur == 1 or cur == 3 then
+                    if cur == 1 then
                         Setup.logoText:SetTextColor(1, 0.82, 0, a)
                     else
                         Setup.logoText:SetTextColor(1, 1, 1, a)
@@ -118,16 +118,13 @@ DFUI:NewMod("Gui-home", 3, function()
                 elseif phase == "pause" then
                     if t >= Setup.HOME_PAUSE_TIME then
                         cur = cur + 1
-                        if cur > 3 then
+                        if cur > table.getn(Setup.HOME_TEXTS) then
                             Setup.logoText:Hide()
                             logo = true
                             Setup.logoStarted = true
                             accumulatedTime = 0
                         else
                             Setup.logoText:SetText(Setup.HOME_TEXTS[cur])
-                            if cur == 3 then
-                                Setup.logoText:SetFont(Setup.font .. "BigNoodleTitling.ttf", DFUI.tools.ScaledSize(40), "OUTLINE")
-                            end
                             phase = "fadein"
                             accumulatedTime = 0
                         end

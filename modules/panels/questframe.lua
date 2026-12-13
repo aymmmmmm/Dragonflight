@@ -8,6 +8,7 @@ DFUI:NewMod("QuestDialog", 5, function()
     -- 共通换皮（青铜金属框/岩石底/羊皮纸/凹陷/头像/红关闭，同任务日志/商人）
     local customBg = DFUI.SkinQuestStyleFrame(QuestFrame, {
         name     = "DFUI_QuestBg",
+        buttonBar = true,
         panels   = {QuestFrameDetailPanel, QuestFrameProgressPanel, QuestFrameRewardPanel, QuestFrameGreetingPanel, QuestFrame},
         portrait = QuestFramePortrait,
         nameText = QuestFrameNpcNameText,
@@ -27,12 +28,13 @@ DFUI:NewMod("QuestDialog", 5, function()
     local function place(name, left)
         local b = getglobal(name)
         if b and customBg then
+            DFUI.SkinActionButtons(b)
             b:ClearAllPoints()
             b:SetFrameLevel(customBg:GetFrameLevel() + 20)  -- 提到 scrollframe 文字之上，防被奖励/任务文字盖住
             if left then
-                b:SetPoint("BOTTOMLEFT", customBg, "BOTTOMLEFT", 6, 14)
+                b:SetPoint("BOTTOMLEFT", customBg, "BOTTOMLEFT", 6, 4)
             else
-                b:SetPoint("BOTTOMRIGHT", customBg, "BOTTOMRIGHT", -26, 14)
+                b:SetPoint("BOTTOMRIGHT", customBg, "BOTTOMRIGHT", -6, 4)
             end
         end
     end

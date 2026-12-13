@@ -22,10 +22,10 @@ DFUI:NewDefaults("Target", {
         "Continuum",
         "DieDieDie"
     }, nil, "文字", 9, "更改目标框架使用的字体", nil, nil},
-    healthSize = {15, "slider", {8, 20, 1}, "textShow", "文字", 10, "生命值文字字体大小", nil, nil},
-    manaSize = {9, "slider", {8, 20, 1}, "textShow", "文字", 11, "法力值文字字体大小", nil, nil},
-    nameSize = {9, "slider", {6, 16, 1}, nil, "文字", 12, "目标名字文字字体大小", nil, nil},
-    levelSize = {9, "slider", {6, 16, 1}, nil, "文字", 13, "目标等级文字字体大小", nil, nil},
+    healthSize = {DFUI.Typography.unit.healthSize, "slider", {8, 20, 1}, "textShow", "文字", 10, "生命值文字字体大小", nil, nil},
+    manaSize = {DFUI.Typography.unit.manaSize, "slider", {8, 20, 1}, "textShow", "文字", 11, "法力值文字字体大小", nil, nil},
+    nameSize = {DFUI.Typography.unit.nameSize, "slider", {6, 16, 1}, nil, "文字", 12, "目标名字文字字体大小", nil, nil},
+    levelSize = {DFUI.Typography.unit.levelSize, "slider", {6, 16, 1}, nil, "文字", 13, "目标等级文字字体大小", nil, nil},
     colorReaction = {true, "checkbox", nil, nil, "生命值条", 14, "根据目标反应着色生命值条", nil, nil},
     colorClass = {false, "checkbox", nil, nil, "生命值条", 15, "根据目标职业着色生命值条", nil, nil},
     enablePulse = {true, "checkbox", nil, nil, "生命值条", 16, "启用生命值条脉冲动画", nil, nil},
@@ -45,9 +45,9 @@ DFUI:NewMod("Target", 1, function()
     }
 
     local Setup = {
-        texpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\unitframes\\",
-        texpath2 = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\ui\\",
-        fontpath = "Interface\\AddOns\\Dragonflight-Fix\\media\\fnt\\",
+        texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\",
+        texpath2 = "Interface\\AddOns\\Dragonflight\\media\\tex\\ui\\",
+        fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
 
         combatOverlay = nil,
         combatOverlayTex = nil,
@@ -61,10 +61,10 @@ DFUI:NewMod("Target", 1, function()
             manaPercentShow = true,
             config = {
                 font = "Fonts\\FRIZQT__.TTF",
-                healthFontSize = 12,
-                manaFontSize = 9,
-                nameFontSize = 9,
-                levelFontSize = 9,
+                healthFontSize = DFUI.Typography.unit.healthSize,
+                manaFontSize = DFUI.Typography.unit.manaSize,
+                nameFontSize = DFUI.Typography.unit.nameSize,
+                levelFontSize = DFUI.Typography.unit.levelSize,
                 outline = "OUTLINE",
                 nameColor = {1, .82, 0},
                 levelColor = {1, .82, 0},
@@ -216,6 +216,15 @@ DFUI:NewMod("Target", 1, function()
     function Setup:UpdateTexts()
         if not UnitExists("target") then return end
 
+        local now = GetTime()
+        if configCache.noPercent == nil or configCache.textColoringHealth == nil or configCache.textColoringResource == nil or (now - configCache.lastUpdate > 1) then
+            configCache.noPercent = DFUI:GetTempDB("Target", "noPercent")
+            configCache.textMaxShow = DFUI:GetTempDB("Target", "textMaxShow")
+            configCache.textColoringHealth = DFUI:GetTempDB("Target", "textColoringHealth")
+            configCache.textColoringResource = DFUI:GetTempDB("Target", "textColoringResource")
+            configCache.lastUpdate = now
+        end
+
         local health, maxHealth, status = GetUnitRealHealth("target")
         local healthPercent = maxHealth > 0 and health / maxHealth or 0
         local healthPercentInt = math.floor(healthPercent * 100)
@@ -229,7 +238,7 @@ DFUI:NewMod("Target", 1, function()
             healthText, percentText = "", ""
         elseif status == "percent" then
             healthText = healthPercentInt .. "%"
-            percentText = healthPercentInt .. "%"
+            percentText = ""
         else
             healthText = FormatNumber(health) .. (configCache.textMaxShow and "/" .. FormatNumber(maxHealth) or "")
             percentText = healthPercentInt .. "%"
@@ -239,15 +248,6 @@ DFUI:NewMod("Target", 1, function()
         local maxMana = UnitManaMax("target")
         local manaPercent = maxMana > 0 and mana / maxMana or 0
         local manaPercentInt = math.floor(manaPercent * 100)
-
-        local now = GetTime()
-        if configCache.noPercent == nil or configCache.textColoringHealth == nil or configCache.textColoringResource == nil or (now - configCache.lastUpdate > 1) then
-            configCache.noPercent = DFUI:GetTempDB("Target", "noPercent")
-            configCache.textMaxShow = DFUI:GetTempDB("Target", "textMaxShow")
-            configCache.textColoringHealth = DFUI:GetTempDB("Target", "textColoringHealth")
-            configCache.textColoringResource = DFUI:GetTempDB("Target", "textColoringResource")
-            configCache.lastUpdate = now
-        end
 
         local noPercentEnabled = configCache.noPercent
         local coloringHealthEnabled = configCache.textColoringHealth
@@ -265,39 +265,18 @@ DFUI:NewMod("Target", 1, function()
                 self.texts.manaValue:SetPoint('CENTER', self.manaBar, 'CENTER', 0, 0)
             else
                 self.texts.healthValue:ClearAllPoints()
-                self.texts.healthValue:SetPoint('RIGHT', self.healthBar, 'RIGHT', 0, 0)
+                self.texts.healthValue:SetPoint('RIGHT', self.healthBar, 'RIGHT', -5, 0)
                 self.texts.manaValue:ClearAllPoints()
-                self.texts.manaValue:SetPoint('RIGHT', self.manaBar, 'RIGHT', 0, 0)
+                self.texts.manaValue:SetPoint('RIGHT', self.manaBar, 'RIGHT', -5, 0)
             end
         end
 
-        if noPercentEnabled then
-            self.texts.healthPercent:SetText("")
-            self.texts.healthValue:SetText(isDead and "" or healthText)
-
-            self.texts.manaPercent:SetText("")
-            if maxMana > 0 then
-                self.texts.manaValue:SetText(FormatNumber(mana) .. (configCache.textMaxShow and "/" .. FormatNumber(maxMana) or ""))
-            else
-                self.texts.manaValue:SetText("")
-            end
-        else
-            if isDead then
-                self.texts.healthPercent:SetText("")
-                self.texts.healthValue:SetText("")
-            else
-                self.texts.healthPercent:SetText(percentText)
-                self.texts.healthValue:SetText(healthText)
-            end
-
-            if maxMana > 0 then
-                self.texts.manaPercent:SetText(manaPercentInt .. "%")
-                self.texts.manaValue:SetText(FormatNumber(mana) .. (configCache.textMaxShow and "/" .. FormatNumber(maxMana) or ""))
-            else
-                self.texts.manaPercent:SetText("")
-                self.texts.manaValue:SetText("")
-            end
-        end
+        local t = self.texts
+        DFUI.Typography.Bar(t.healthValue, t.healthPercent, isDead and "" or healthText,
+            (isDead or noPercentEnabled) and "" or percentText, 119, 30, t.config.healthFontSize, t.config.font)
+        local manaText = maxMana > 0 and (FormatNumber(mana) .. (configCache.textMaxShow and "/" .. FormatNumber(maxMana) or "")) or ""
+        DFUI.Typography.Bar(t.manaValue, t.manaPercent, manaText,
+            (maxMana > 0 and not noPercentEnabled) and manaPercentInt .. "%" or "", 119, 12, t.config.manaFontSize, t.config.font)
 
         local r, g, b
 
@@ -322,6 +301,7 @@ DFUI:NewMod("Target", 1, function()
             self.texts.manaPercent:SetTextColor(1, 1, 1)
             self.texts.manaValue:SetTextColor(1, 1, 1)
         end
+        DFUI.Tweaks:TextColors("target",self.texts)
     end
 
     function Setup:HookDeadText()
@@ -484,14 +464,12 @@ DFUI:NewMod("Target", 1, function()
 
     callbacks.healthSize = function(value)
         Setup.texts.config.healthFontSize = value
-        Setup.texts.healthPercent:SetFont(Setup.texts.config.font, value, Setup.texts.config.outline)
-        Setup.texts.healthValue:SetFont(Setup.texts.config.font, value, Setup.texts.config.outline)
+        Setup:UpdateTexts()
     end
 
     callbacks.manaSize = function(value)
         Setup.texts.config.manaFontSize = value
-        Setup.texts.manaPercent:SetFont(Setup.texts.config.font, value, Setup.texts.config.outline)
-        Setup.texts.manaValue:SetFont(Setup.texts.config.font, value, Setup.texts.config.outline)
+        Setup:UpdateTexts()
     end
 
     callbacks.nameSize = function(value)
@@ -508,10 +486,7 @@ DFUI:NewMod("Target", 1, function()
         local fontPath = GetFontPath(value)
 
         Setup.texts.config.font = fontPath
-        Setup.texts.healthPercent:SetFont(fontPath, Setup.texts.config.healthFontSize, "OUTLINE")
-        Setup.texts.healthValue:SetFont(fontPath, Setup.texts.config.healthFontSize, "OUTLINE")
-        Setup.texts.manaPercent:SetFont(fontPath, Setup.texts.config.manaFontSize, "OUTLINE")
-        Setup.texts.manaValue:SetFont(fontPath, Setup.texts.config.manaFontSize, "OUTLINE")
+        Setup:UpdateTexts()
         Setup:NameText()
         Setup:LevelText()
         if TargetDeadText then

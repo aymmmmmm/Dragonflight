@@ -5,8 +5,8 @@ DFUI:NewDefaults("PVPIcon", {
 
 DFUI:NewMod("PVPIcon", 1, function()
     local Setup = {
-        allianceTexture = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\unitframes\\UI-PVP-Alliance",
-        hordeTexture = "Interface\\AddOns\\Dragonflight-Fix\\media\\tex\\unitframes\\UI-PVP-Horde"
+        allianceTexture = "Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\UI-PVP-Alliance",
+        hordeTexture = "Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\UI-PVP-Horde"
     }
 
     function Setup:UpdatePvPIcon(frame, unit)
