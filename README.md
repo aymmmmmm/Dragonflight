@@ -1,6 +1,6 @@
-# 巨龙时代 Fix (Dragonflight-Fix)
+# 巨龙时代 (Dragonflight)
 
-基于 [DragonflightUI-Reforged](https://github.com/Stormhand-dev/DragonflightUI-Reforged) 的汉化修复增强版，适用于 Turtle WoW 1.18.1+。
+Dragonflight 是一款适用于 Turtle WoW 1.18.1+ 的巨龙时代风格界面插件。
 
 ## 功能一览
 
@@ -87,9 +87,7 @@
 - 目标/队友身上**已存在的 Buff**（你不在场时施放的）无法显示倒计时，这是 WoW 1.12 客户端的 API 限制
 - 配置文件在首次使用时自动创建，从旧版本升级会自动合并设置
 
-## 致谢
+## 项目成员
 
-- **原作者**: [Karl-Heinz-Schneider](https://github.com/Karl-Heinz-Schneider) — 原版 [DragonflightUI](https://github.com/Karl-Heinz-Schneider/WoW-DragonflightUI) 的开发者
-- **重铸版作者**: [Stormhand](https://github.com/Stormhand-dev) — [DragonflightUI-Reforged](https://github.com/Stormhand-dev/DragonflightUI-Reforged)
-- **修改者**: [anym](https://github.com/aymmmmmm) — 中文本地化、模块扩展、Bug 修复
+- **作者**: [anym](https://github.com/aymmmmmm)
 - **测试**: [marcoatbath](https://github.com/marcoatbath)
