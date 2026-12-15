@@ -198,13 +198,11 @@ DFUI:NewMod("WorldMap", 6, function()
             return crumbSeps[i]
         end
 
-        local function refreshCrumb()
+        local function refreshCrumb(cid, mid)
             for i = 1, table.getn(crumbBtns) do crumbBtns[i]:Hide() end
             for i = 1, table.getn(crumbSeps) do crumbSeps[i]:Hide() end
 
             local conts = { GetMapContinents() }
-            local cid = GetCurrentMapContinent()
-            local mid = GetCurrentMapZone()
 
             -- 构建层级路径节点 {label, click, cur(=当前级)}
             local nodes = {}
@@ -245,9 +243,21 @@ DFUI:NewMod("WorldMap", 6, function()
         end
 
         local cf = CreateFrame("Frame")
+        local lastContinent, lastZone = GetCurrentMapContinent(), GetCurrentMapZone()
         cf:RegisterEvent("WORLD_MAP_UPDATE")  -- 切大陆/区域：刷面包屑 + 重压 chrome/下拉框
-        cf:SetScript("OnEvent", function() refreshCrumb(); hideChrome(); restyleTexts(); refreshMinBtn() end)
-        refreshCrumb()  -- 初始构建
+        cf:SetScript("OnEvent", function()
+            local cid, mid = GetCurrentMapContinent(), GetCurrentMapZone()
+            -- pfQuest 7.0.1 只比较区域序号。跨大陆同序号时由它重建图钉和路线。
+            local missed = cid and cid > 0 and lastContinent and lastContinent > 0
+                and cid ~= lastContinent and mid and mid > 0 and mid == lastZone
+            lastContinent, lastZone = cid, mid
+            refreshCrumb(cid, mid)
+            hideChrome()
+            restyleTexts()
+            refreshMinBtn()
+            if missed and pfMap and pfMap.UpdateNodes then pfMap:UpdateNodes() end
+        end)
+        refreshCrumb(lastContinent, lastZone)
 
         -- 5) OnShow 兜底重压 chrome（vanilla 重开可能把背景纸/下拉框 Show 回来）
         local old = WorldMapFrame:GetScript("OnShow")

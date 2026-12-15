@@ -529,7 +529,39 @@ do
     assert(hidden and not shade:IsShown())
     GameTooltip:SetOwner(pin,"ANCHOR_LEFT")
     assert(not shade:IsShown())
+    -- pfQuest 7.0.1 compares zone indices only. They repeat across continents.
+    local oldZones=GetMapZones
+    local cid,mid,refreshes=1,16,0
+    GetCurrentMapContinent=function() return cid end
+    GetCurrentMapZone=function() return mid end
+    GetMapZones=noop
+    function pfMap:UpdateNodes()
+        assert(self==pfMap)
+        refreshes=refreshes+1
+    end
+    local function changeMap(continentID,zoneIndex,expected)
+        cid,mid=continentID,zoneIndex
+        for i=login+1,table.getn(created) do
+            if rawget(created[i],"WORLD_MAP_UPDATE") then
+                fire(created[i],"OnEvent",nil,nil,"WORLD_MAP_UPDATE")
+            end
+        end
+        assert(refreshes==expected)
+    end
+    changeMap(1,16,0)
+    changeMap(2,16,1)
+    changeMap(2,16,1)
+    changeMap(1,16,2)
+    changeMap(2,17,2)
+    changeMap(2,16,2)
+    changeMap(2,0,2)
+    changeMap(1,0,2)
+    pfMap=nil
+    changeMap(1,16,2)
+    changeMap(2,16,2)
+    GetMapZones,GetCurrentMapContinent,GetCurrentMapZone=oldZones,noop,noop
     WorldMapTooltip,pfMap=oldTip,oldMap
+    log("PASS: pfQuest refresh only for same zone index across continents, both directions and addon absent")
     log("PASS: dark backing only for pfQuest world map pins, shared tooltip reuse and hide")
     fire(WorldMapFrame,"OnShow")
     near(WorldMapFrame:GetScale(),1)
