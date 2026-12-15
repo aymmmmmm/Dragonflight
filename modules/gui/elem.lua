@@ -30,8 +30,8 @@ local function raidPresets(card,parent)
     end
     local info=T.CreateFont(parent,11,"",DFUI.Typography.hint)
     info:SetPoint("TOPLEFT",parent,"TOPLEFT",16,-50)
-    local function button(label,fn)
-        local b=T.CreateButton(parent,label,116,30)
+    local function button(label,fn,tab)
+        local b=T.CreateButton(parent,label,116,30,tab)
         b:SetScript("OnClick",fn)
         return b
     end
@@ -136,9 +136,9 @@ local function raidPresets(card,parent)
         self:PresetStatus()
         redraw()
     end
-    card.classic=button("经典",function() preview(classic) end)
-    card.compact=button("紧凑",function() preview({compact=not DFUI.tempDB.Raid.compact}) end)
-    card.healer=button("治疗方格",function() preview(healer) end)
+    card.classic=button("经典",function() preview(classic) end,true)
+    card.compact=button("紧凑",function() preview({compact=not DFUI.tempDB.Raid.compact}) end,true)
+    card.healer=button("治疗方格",function() preview(healer) end,true)
     card.custom=button("调整布局",function()
         card.draft=nil
         card:PresetStatus()
@@ -301,7 +301,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
         steps[i]=line
     end
     local function action(parent,label,fn)
-        local b=T.CreateButton(parent,label,145,30)
+        local b=T.CreateButton(parent,label,145,30,parent==nav)
         b:SetScript("OnClick",fn)
         return b
     end
@@ -341,7 +341,6 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
             panel:ClearAllPoints()
             panel:SetPoint("TOPLEFT",child,"TOPLEFT",x,-y)
             panel:SetWidth(width)
-            if panel.sep then panel.sep:SetWidth(width-30) end
         end
         place(nav,10)
         place(native,top)
@@ -770,45 +769,21 @@ DFUI:NewMod("Gui-elem", 3, function()
         -- card panel constants (matching superwow.lua / mods.lua style)
         local PANEL_WIDTH = 800
         local PANEL_INSET = 15
-        local PANEL_GAP = 12
-        local HEADER_AREA = 50   -- title(10) + desc(28) + sep(44) + pad to 50
-        local ITEM_SPACING = 50  -- per element row
-        local PANEL_PAD = 15     -- bottom padding
+        local PANEL_GAP = 4
+        local HEADER_AREA = 43
+        local ITEM_SPACING = 39  -- per element row
+        local PANEL_PAD = 4
 
-        local function CreateCategoryPanel(parent, width, height)
-            local bg = CreateFrame("Frame", nil, parent)
-            bg:SetWidth(width)
-            bg:SetHeight(height)
-            bg:SetBackdrop({
-                bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-                edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-                tile = true, tileSize = 16, edgeSize = 16,
-                insets = { left = 4, right = 4, top = 4, bottom = 4 }
-            })
-            bg:SetBackdropColor(0.05, 0.04, 0.02, 0.7)
-            bg:SetBackdropBorderColor(0.30, 0.25, 0.15, 0.4)
-            return bg
-        end
+        local CreateCategoryPanel = DFUI.gui.SettingsSkin.Group
 
-        local function AddPanelHeader(catPanel, title, desc)
-            DFUI.tools.CreateGroupTitle(catPanel, title, PANEL_INSET)
-
-            if desc then
-                local descFont = catPanel:CreateFontString(nil, "OVERLAY")
-                descFont:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(11), "OUTLINE")
-                DFUI.tools.TrackFont(descFont)
-                descFont:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET + 1, -28)
-                descFont:SetText(desc)
-                descFont:SetTextColor(1, 0.82, 0)
-            end
-
-            local sep = catPanel:CreateTexture(nil, "ARTWORK")
-            catPanel.sep=sep
-            sep:SetTexture("Interface\\Buttons\\WHITE8X8")
-            sep:SetHeight(1)
-            sep:SetWidth(PANEL_WIDTH - 30)
-            sep:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -44)
-            sep:SetVertexColor(0.48, 0.33, 0.09, 0.25)
+        local function AddPanelHeader(panel,title)
+            local heading=DFUI.tools.CreateGroupTitle(panel,title,0)
+            panel.heading=heading
+            local line=DFUI.gui.SettingsSkin.Divider(panel,PANEL_INSET,20)
+            panel.rule=line
+            line:ClearAllPoints()
+            line:SetPoint("LEFT",heading,"RIGHT",14,0)
+            line:SetPoint("RIGHT",panel,"RIGHT",-PANEL_INSET,0)
         end
 
         -- Existing profiles contain explicit sizes. Let each frame opt in separately.
@@ -818,6 +793,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             local before,owner
             local button = DFUI.tools.CreateButton(panel, "推荐字号", 128, 28)
             panel.sizePreset = button
+            panel.rule:SetPoint("RIGHT",button,"LEFT",-12,0)
             self.sizeButtons=self.sizeButtons or {}
             self.sizeButtons[mod]=button
             button:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -18, -8)
@@ -866,8 +842,8 @@ DFUI:NewMod("Gui-elem", 3, function()
             local raid=m=="Raid"
             local stacked=raid and kind~="checkbox" and
                 (key=="height" or key=="rows" or key=="rangeAlpha" or key=="lowMana" or key=="deficit")
-            local col=raid and (stacked and 364 or kind=="checkbox" and 326 or 158)
-            local desc, lines = description(panel, data.description or "", self.DESCRIPTION_FONT_SIZE, y + 5,col)
+            local col=raid and (stacked and 364 or kind=="checkbox" and 326 or 158) or 337
+            local desc, lines = description(panel, S.entries[m.."."..key].short or data.description or "", self.DESCRIPTION_FONT_SIZE, y + 5,col)
             local note
             if data.extraDescription and data.extraDescription ~= "" then
                 local h
@@ -880,21 +856,24 @@ DFUI:NewMod("Gui-elem", 3, function()
             local widget
             if kind == "checkbox" then
                 widget = DFUI.tools.CreateCheckbox(panel, nil, m, key)
-                widget:SetPoint("TOPRIGHT", panel, "TOPRIGHT", raid and -20 or -228, -y - 4)
+                if raid then widget:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-20,-y-4) end
                 -- Expand the hit area over the description, not into adjacent rows.
-                DFUI.tools.CheckboxArea(widget,raid and 340 or 537,raid and 10 or 213,2)
+                DFUI.tools.CheckboxArea(widget,raid and 340 or 0,raid and 10 or 0,2)
             elseif kind == "dropdown" then
                 widget = DFUI.tools.CreateDropDown(panel, nil, m, key, spec.items, false, 30, raid and 196 or 230)
-                widget:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -18, -controlY)
+                if raid then widget:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-18,-controlY) end
             elseif kind == "slider" or kind == "colour" then
                 if kind == "slider" then
                     widget = DFUI.tools.CreateSlider(panel, nil, m, key, spec.min, spec.max, spec.step)
                 else
                     widget = DFUI.tools.CreateColour(panel, nil, m, key)
                 end
-                widget:SetPoint("TOPRIGHT", panel, "TOPRIGHT", raid and -72 or -112, -controlY - 3)
+                if raid then widget:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-72,-controlY-3) end
             else
                 return height
+            end
+            if not raid then
+                DFUI.gui.SettingsSkin.PlaceControl(panel,widget,kind,364,y,height)
             end
             S.entries[m.."."..key].group=title
             S:Bind(m,key,widget,top+y,desc,height)
@@ -902,42 +881,37 @@ DFUI:NewMod("Gui-elem", 3, function()
             return height
         end
 
-        function self:ResizeCard(card,narrow)
+        function self:ResizeCard(card,narrow,folded)
             local panel=card.panel
-            local width=narrow and 440 or PANEL_WIDTH
+            local width=narrow and 475 or folded and 608 or PANEL_WIDTH
             panel:SetWidth(width)
-            panel.sep:SetWidth(width-30)
+            local column=narrow and 234 or folded and 290 or 364
             local y=HEADER_AREA
             for _,r in ipairs(card.rows) do
                 local row=self.controls[r.id]
                 local kind=row.data.elementType
-                local cb=kind=="checkbox"
-                local col=narrow and (cb and width-70 or 174) or 510
+                local dep=row.data.dependency
+                local parent=dep and self.controls[row.module.."."..dep]
+                local inset=PANEL_INSET
+                if parent and parent.widget:GetParent()==panel then inset=inset+15 end
+                r.labelIndent=inset-PANEL_INSET
+                local col=column-inset-12
                 local function place(fs,top,size)
                     fs:ClearAllPoints()
-                    fs:SetPoint("TOPLEFT",panel,"TOPLEFT",PANEL_INSET,-top)
+                    fs:SetPoint("TOPLEFT",panel,"TOPLEFT",inset,-top)
                     fs:SetWidth(col)
                     return math.max(fs:GetHeight() or 0,DFUI.tools.ScaledSize(size)+3)
                 end
                 local lines=place(row.desc,y+5,self.DESCRIPTION_FONT_SIZE)
                 if row.note then lines=lines+4+place(row.note,y+lines+9,self.EXTRA_DESCRIPTION_FONT_SIZE) end
                 local w=r.widget
-                w:ClearAllPoints()
-                if cb then
-                    w:SetPoint("TOPRIGHT",panel,"TOPRIGHT",narrow and -20 or -228,-y-4)
-                    local left,right=narrow and width-55 or 537,narrow and 10 or 213
-                    if w.SetHitRectInsets then w:SetHitRectInsets(-left,-right,-2,-2) end
-                    w.areaGlow:ClearAllPoints()
-                    w.areaGlow:SetPoint("LEFT",w,"LEFT",-left,0)
-                    w.areaGlow:SetWidth(w:GetWidth()+left+right)
-                elseif kind=="dropdown" then w:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-18,-y)
-                else w:SetPoint("TOPRIGHT",panel,"TOPRIGHT",narrow and -86 or -112,-y-3) end
+                r.cardOffset,r.rowHeight=y,math.max(ITEM_SPACING,lines+16)
+                DFUI.gui.SettingsSkin.PlaceControl(panel,w,kind,column,y,r.rowHeight)
                 if row.reason then
                     row.reason:SetWidth(col)
-                    row.reason:SetHeight(math.max(20,row.desc:GetHeight() or 0))
+                    row.reason:SetHeight(r.rowHeight-6)
                 end
-                r.cardOffset,r.rowHeight=y,math.max(ITEM_SPACING,lines+16)
-                if r.band then r.band:SetWidth(width-16) r.band:SetHeight(r.rowHeight-5) r.stripe:SetHeight(r.rowHeight-5) end
+                if r.band then r.band:SetWidth(width-16-r.labelIndent) r.band:SetHeight(r.rowHeight-5) r.stripe:SetHeight(r.rowHeight-5) end
                 y=y+r.rowHeight
             end
             panel:SetHeight(y+PANEL_PAD)
@@ -1015,7 +989,8 @@ DFUI:NewMod("Gui-elem", 3, function()
                         elseif catTitle=="外观" and moduleName=="Map" then panelTitle="小地图外观"
                         elseif catTitle=="外观" and moduleName=="Collector" then panelTitle="按钮收纳外观" end
                         local catPanel = CreateCategoryPanel(scrollChild, PANEL_WIDTH, panelHeight)
-                        catPanel:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 25, yPos)
+                        local inset=moduleName=="Raid" and 25 or DFUI.gui.SettingsSkin.cardInset
+                        catPanel:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", inset, yPos)
                         if moduleName=="Raid" then
                             raidPanels[catTitle]=catPanel
                             panelTitle="DFUI · "..panelTitle
@@ -1025,7 +1000,10 @@ DFUI:NewMod("Gui-elem", 3, function()
                         if moduleName=="Bars" then panelTitle=barHeadings[catTitle] or panelTitle
                         elseif moduleName=="ItemCompare" then panelTitle="装备对比"
                         elseif moduleName=="GUI-Dragonflight" then panelTitle="设置窗口外观" end
-                        AddPanelHeader(catPanel, panelTitle, nil)
+                        AddPanelHeader(catPanel, panelTitle)
+                        if moduleName=="Player" or moduleName=="Target" then
+                            catPanel.fullTitle,catPanel.shortTitle=panelTitle,catTitle
+                        end
                         if (moduleName=="Player" or moduleName=="Target") and catTitle=="文字" then
                             addSizePreset(catPanel, moduleName)
                         end
@@ -1051,9 +1029,9 @@ DFUI:NewMod("Gui-elem", 3, function()
                             editor:SetPoint("TOPLEFT",catPanel,"TOPLEFT",0,-innerY)
                             editor:SetWidth(PANEL_WIDTH)
                             editor:SetHeight(raidRules(editor,0))
-                            catPanel.short,catPanel.editor=innerY+PANEL_PAD,editor
+                            catPanel.short,catPanel.editor=innerY+15,editor
                         end
-                        panelHeight = innerY + PANEL_PAD
+                        panelHeight = innerY + (moduleName=="Raid" and 15 or PANEL_PAD)
                         catPanel:SetHeight(panelHeight)
                         S:AddTopicCard(tabIndex,catPanel,catTitle,rows,-yPos,PANEL_GAP)
                     end
@@ -1067,7 +1045,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             local child=Base.scrollChildren[9]
             local y=self.tabPositions[9] or -10
             local open=DFUI.tools.CreateButton(child,"DFUI 完整姓名板设置",320,36)
-            open:SetPoint("TOPLEFT",child,"TOPLEFT",25,y)
+            open:SetPoint("TOPLEFT",child,"TOPLEFT",DFUI.gui.SettingsSkin.cardInset,y)
             open:SetScript("OnClick",function() DFUI.Plates:Open() end)
             S.plateButton=open
             open:SetScript("OnShow",function() S:RefreshPlateButton() end)
@@ -1088,7 +1066,7 @@ DFUI:NewMod("Gui-elem", 3, function()
         local nav=CreateCategoryPanel(raid,PANEL_WIDTH,104)
         raidPanels.manage=CreateCategoryPanel(raid,PANEL_WIDTH,340)
         AddPanelHeader(raidPanels.manage,"管理团队框架")
-        attachRaidSettings(raid,nav,CreateCategoryPanel(raid,PANEL_WIDTH,254),extra,raidPanels,PANEL_GAP)
+        attachRaidSettings(raid,nav,CreateCategoryPanel(raid,PANEL_WIDTH,254),extra,raidPanels,12)
 
     end
 
@@ -1108,14 +1086,24 @@ DFUI:NewMod("Gui-elem", 3, function()
                 parent = meta and meta.dependency
             end
             if enabled and S:ModeReason(row.module,row.key) then enabled=false end
-            if not enabled and not row.reason then
+            -- Share the disabled-reason region with the label hover. Never place
+            -- a mouse target over the checkbox's expanded click area.
+            local glow=row.widget.dfRowGlow
+            if (glow or not enabled) and not row.reason then
                 local id=row.module.."."..row.key
+                local widget=row.widget
                 local tip=CreateFrame("Frame",nil,row.widget:GetParent())
-                tip:SetPoint("TOPLEFT",row.desc,"TOPLEFT",0,0)
+                local height=glow and glow:GetHeight()
+                tip:SetPoint("TOPLEFT",row.desc,"TOPLEFT",0,height and 7 or 0)
                 tip:SetWidth(row.desc:GetWidth())
-                tip:SetHeight(math.max(20,row.desc:GetHeight() or 0))
+                tip:SetHeight(height or math.max(20,row.desc:GetHeight() or 0))
                 tip:EnableMouse(true)
                 tip:SetScript("OnEnter",function()
+                    if widget:GetParent()~=tip:GetParent() then return end
+                    if glow and not widget.isDisabled and not widget.dfExternal then
+                        glow:Show()
+                        return
+                    end
                     local reason=S:Reason(S.entries[id])
                     if reason then
                         GameTooltip:SetOwner(tip,"ANCHOR_RIGHT")
@@ -1123,13 +1111,18 @@ DFUI:NewMod("Gui-elem", 3, function()
                         GameTooltip:Show()
                     end
                 end)
-                tip:SetScript("OnLeave",function() if GameTooltip:IsOwned(tip) then GameTooltip:Hide() end end)
+                local function leave()
+                    if glow then glow:Hide() end
+                    if GameTooltip and GameTooltip:IsOwned(tip) then GameTooltip:Hide() end
+                end
+                tip:SetScript("OnLeave",leave)
+                tip:SetScript("OnHide",leave)
                 row.reason=tip
                 if id=="Raid.pets" then S.entries[id].reason=tip end
             end
             if enabled ~= row.enabled then
                 if row.reason then
-                    if enabled or (row.module=="Raid" and row.key=="pets" and not row.widget:IsShown()) then
+                    if (enabled and not glow) or (row.module=="Raid" and row.key=="pets" and not row.widget:IsShown()) then
                         row.reason:Hide()
                     else row.reason:Show() end
                 end
@@ -1139,15 +1132,28 @@ DFUI:NewMod("Gui-elem", 3, function()
                 if enabled and w.Enable then w:Enable()
                 elseif not enabled and w.Disable then w:Disable()
                 else w:EnableMouse(enabled) end
-                local color = enabled and DFUI.Typography.white or DFUI.Typography.disabled
+                local color = enabled and DFUI.Typography.gold or DFUI.Typography.disabled
                 row.desc:SetTextColor(unpack(color))
+                DFUI.gui.SettingsSkin.UpdateSteps(w)
+                if w.dfCheck and w.areaGlow and row.module~="Raid" then
+                    w.areaGlow:SetAlpha(enabled and 1 or 0)
+                end
+                if w.dfChip then
+                    if enabled then w.dfChip:Enable()
+                    else
+                        w.dfChip:Expand(false)
+                        w.dfChip:SetBackdropBorderColor(1,1,1,1)
+                        w.dfChip:Disable()
+                    end
+                    w.dfChip:SetAlpha(enabled and 1 or .45)
+                end
                 if row.note then
                     local warning=row.key=="shieldSuppressCutout" or row.key=="renderMode"
                     local tint=warning and DFUI.Typography.gold or DFUI.Typography.hint
                     row.note:SetTextColor(unpack(enabled and tint or DFUI.Typography.disabled))
                 end
                 local label = w.valueText or w.text
-                if label then label:SetTextColor(unpack(color)) end
+                if label then label:SetTextColor(unpack(enabled and w.valueText and DFUI.Typography.white or color)) end
                 if w.popup and not enabled then w.popup:Hide() end
             end
         end

@@ -347,14 +347,7 @@ function P:CreateEditor()
     f:Hide()
     f:SetWidth(840)
     f:EnableMouse(true)
-    f:SetBackdrop({
-        bgFile="Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
-        tile=true,tileSize=16,edgeSize=16,
-        insets={left=4,right=4,top=4,bottom=4}
-    })
-    f:SetBackdropColor(.05,.04,.02,.7)
-    f:SetBackdropBorderColor(.30,.25,.15,.4)
+    DFUI.gui.SettingsSkin.Inset(f,.07)
     f.controls,f.group,f.page={},1,1
     divider(f,15,44,f:GetWidth()-30)
     f.count=T.CreateFont(f,13,"",muted)
@@ -399,7 +392,7 @@ function P:CreateEditor()
     function f:Layout()
         local samples=DFUI.gui.Samples
         local top=samples:ContentTop()
-        local height=base.mainFrame:GetHeight()-top-10
+        local height=base.mainFrame:GetHeight()-top-28
         self:ClearAllPoints()
         self:SetPoint("TOP",base.mainFrame,"TOP",0,-top)
         self:SetHeight(height)

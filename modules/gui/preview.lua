@@ -167,11 +167,10 @@ local function refresh()
     for name,picker in pairs(P.pickers) do
         if name==P.kind and (S.base.workspace or table.getn(info.options)>3) then
             picker.selectedValue=info.options[P.mode]
-            picker.text:SetText(picker.selectedValue)
             if S.base.workspace then
                 S.base.workspace:Font(picker.text,13,picker:GetWidth()-14)
                 picker.text:SetText(DFUI.TruncateToWidth(picker.selectedValue,picker:GetWidth()-14,picker.text))
-            end
+            else DFUI.gui.SettingsSkin.ChoiceLabel(picker,picker.selectedValue) end
             picker:Show()
         else picker:Hide() end
     end
@@ -245,10 +244,8 @@ local function jumpObject()
     end
 end
 
-function P:StylePanel(panel)
-    panel:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=12})
-    panel:SetBackdropColor(.035,.05,.07,.96)
-    panel:SetBackdropBorderColor(.55,.45,.22,.9)
+function P:StylePanel(panel,opacity)
+    panel:SetBackdropColor(.08,.065,.055,opacity or DFUI:GetTempDB("GUI-Dragonflight","sideView") or .3)
 end
 -- Raid-specific controls live below the common grid.
 function P:BuildRaidDock()
@@ -267,14 +264,7 @@ function P:BuildRaidDock()
     dock:Hide()
 end
 function P:MarkRaidChoice(b,selected)
-    b.text:SetTextColor(unpack(selected and DFUI.Typography.gold or DFUI.Typography.white))
-    if selected then
-        b:SetBackdropBorderColor(.95,.73,.23,1)
-        b:SetBackdropColor(.35,.20,.02,.75)
-    else
-        b:SetBackdropBorderColor(.5,.5,.5,1)
-        b:SetBackdropColor(0,0,0,.5)
-    end
+    DFUI.gui.SettingsSkin.Tab(b,selected)
 end
 function P:SyncRaidDock()
     local dock=self.raidDock
@@ -294,6 +284,7 @@ function P:EnsurePicker(key)
             if label==value then P:Select(key,mode) jumpObject() return end
         end
     end)
+    picker.text:SetTextColor(unpack(DFUI.Typography.gold))
     self.pickers[key]=picker
     return picker
 end
@@ -301,6 +292,7 @@ function P:Build()
     local panel=CreateFrame("Frame",nil,S.base.mainFrame)
     self.panel=panel
     panel:Hide()
+    DFUI.gui.SettingsSkin.Inset(panel,.06)
     self:StylePanel(panel)
     local canvas=CreateFrame("Frame",nil,panel)
     self.canvas=canvas
@@ -310,11 +302,12 @@ function P:Build()
     self.labels:SetAllPoints(canvas)
     self.labels:SetFrameLevel(canvas:GetFrameLevel()+3)
     self.labels:EnableMouse(false)
-    self.caption=T.CreateFont(panel,11,"",{.8,.85,.9})
+    self.caption=T.CreateFont(panel,11,"",DFUI.Typography.hint)
     self.caption:SetPoint("BOTTOM",panel,"BOTTOM",0,8)
     self.pickers={}
     local function button(name,w,fn)
-        local b=T.CreateButton(panel,name,w,26)
+        local b=T.CreateButton(panel,name,w,26,true,DFUI.Typography.gold)
+        DFUI.gui.SettingsSkin.Button(b,true)
         b:SetScript("OnClick",fn)
         return b
     end
@@ -354,7 +347,7 @@ function P:Build()
     ask:SetAllPoints(panel)
     ask:EnableMouse(true)
     ask:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
-    ask:SetBackdropColor(.04,.05,.07,.98)
+    ask:SetBackdropColor(.055,.042,.034,1)
     self.question=T.CreateFont(ask,14,"",{1,.82,.3})
     self.question:SetPoint("CENTER",ask,"CENTER",0,25)
     local yes=T.CreateButton(ask,"确认复制",120,28)
@@ -372,19 +365,23 @@ function P:PageLayout(kind)
         local dock=CreateFrame("Frame",nil,panel)
         self.pageDock=dock
         dock:SetAllPoints(panel)
-        dock.title=T.CreateFont(dock,13,"",DFUI.Typography.gold)
+        dock.title=T.CreateFont(dock,15,"",DFUI.Typography.white)
         dock.title:SetPoint("TOPLEFT",dock,"TOPLEFT",15,-17)
+        dock.rule=DFUI.gui.SettingsSkin.Divider(dock,15,25)
+        dock.rule:ClearAllPoints()
+        dock.rule:SetPoint("LEFT",dock.title,"RIGHT",14,0)
+        dock.rule:SetPoint("RIGHT",dock,"RIGHT",-15,0)
         dock.buttons={}
         for i=1,3 do
             local mode=i
-            local b=T.CreateButton(dock,"",70,28)
+            local b=T.CreateButton(dock,"",70,28,true)
             dock.buttons[i]=b
             b:SetScript("OnClick",function() P:Select(P.pageKind,mode) end)
         end
         dock.lines={}
-        for i=1,32 do
+        for i=1,48 do
             local line=dock:CreateTexture(nil,"BACKGROUND")
-            line:SetTexture(.86,.74,.44,.06)
+            line:SetTexture(.86,.74,.52,.032)
             dock.lines[i]=line
         end
     end
@@ -393,8 +390,9 @@ function P:PageLayout(kind)
     local raid=kind=="Raid"
     local side=not self.large and not info.wide and not S.detail
         and not (kind=="Assist" and S.topicPage.current=="全部")
-    local w=side and (raid and 424 or 354) or 840
-    local h=side and 512 or info.wide and 196 or 294
+    local unit=side and kind=="Unit"
+    local w=side and (raid and 424 or unit and 313 or 354) or 840
+    local h=side and 524 or info.wide and 196 or 294
     local expanded=(info.wide or kind=="Unit" or kind=="Plate") and 319 or 424
     if self.large then h=expanded end
     -- The full plate editor also reserves space for its style manager.
@@ -402,13 +400,13 @@ function P:PageLayout(kind)
     self.pageSide=side
     panel:ClearAllPoints()
     panel:SetWidth(w) panel:SetHeight(h)
-    if side then panel:SetPoint("TOPRIGHT",S.base.mainFrame,"TOPRIGHT",-16,-70)
+    if side then panel:SetPoint("TOPRIGHT",S.base.mainFrame,"TOPRIGHT",unit and -41 or -26,-70)
     else panel:SetPoint("TOP",S.base.mainFrame,"TOP",0,S.detail and -55 or -58) end
 
     local n=table.getn(info.options)
     local second=side and not raid
     local top=second and 80 or 46
-    local bottom=raid and side and 58 or 30
+    local bottom=unit and 80 or raid and side and 58 or 30
     self.limit,self.room=w-(raid and 40 or 36),h-top-bottom-10
     -- A tall sample must still gain space when moved from the side to the top.
     if side then self.room=expanded-100 end
@@ -420,16 +418,25 @@ function P:PageLayout(kind)
     end
     local function fit(fs,value,size,width)
         local path=T.GUIFont()
-        fs:SetFont(path,DFUI.Typography.Fit(value,width,path,T.ScaledSize(size),"OUTLINE",10),"OUTLINE")
+        fs:SetFont(path,DFUI.Typography.Fit(value,width,path,T.ScaledSize(size),"",10),"")
+        DFUI.Typography.Shadow(fs)
         fs:SetText(value)
     end
     at(self.resize,w-74,11)
     at(self.copy,w-190,11)
     self.copy:SetWidth(110)
+    if unit then
+        at(self.copy,49,h-71)
+        at(self.resize,174,h-71)
+        self.resize:SetWidth(90)
+    else self.resize:SetWidth(60) end
+    self.caption:ClearAllPoints()
+    self.caption:SetPoint("BOTTOM",panel,"BOTTOM",0,unit and 20 or 8)
     self.resize.text:SetText(self.large and "还原" or "放大")
-    local title=info.title.."预览"
+    local title=unit and "实时预览" or info.title.."预览"
     if raid then title=DFUI.Tweaks:Own(50) and "DFUI 预览" or "DFUI 模拟预览" end
-    fit(dock.title,title,13,side and (raid and 125 or 144) or 222)
+    if unit then dock.rule:Show() else dock.rule:Hide() end
+    fit(dock.title,title,unit and 15 or 13,side and (raid and 125 or 144) or 222)
     if n>3 then
         local x,y=math.floor((w-194)/2),second and 46 or 11
         at(self.previous,x,y)
@@ -450,12 +457,19 @@ function P:PageLayout(kind)
             button:Show()
         else button:Hide() end
     end
+    local gridW,gridH=w-24,h-top-bottom
+    local nx,ny=math.floor(gridW/26),math.floor(gridH/26)
     for i,line in ipairs(dock.lines) do
-        local vert=i<=16
-        local p=math.mod(i-1,16)/15
-        line:SetWidth(vert and 1 or w-24)
-        line:SetHeight(vert and h-top-bottom or 1)
-        at(line,12+(vert and (w-24)*p or 0),top+(vert and 0 or (h-top-bottom)*p))
+        if i>nx+ny then line:Hide()
+        else
+            local vert=i<=nx
+            local x=vert and math.floor((gridW-(nx-1)*26)/2)+(i-1)*26 or 0
+            local y=not vert and math.floor((gridH-(ny-1)*26)/2)+(i-nx-1)*26 or 0
+            line:SetWidth(vert and 1 or gridW)
+            line:SetHeight(vert and gridH or 1)
+            at(line,12+x,top+y)
+            line:Show()
+        end
     end
     if raid then
         if not self.raidDock then self:BuildRaidDock() end
@@ -474,10 +488,14 @@ function P:PageLayout(kind)
     dock:Show()
 end
 function P:Viewport(show)
-    if not show and not self.shown then return end
+    -- Switching from a folded preview to a topic without one still resizes the rows.
+    if not show and not self.shown then self:Layout() return end
     if show and not self.panel then self:Build() end
     self.shown=show
-    if show then self.panel:Show()
+    if show then
+        -- A page reuses the previous canvas. Reveal it only after Select has
+        -- drawn the new scene so an interrupted layout cannot show stale art.
+        if self.pageKind then self.panel:Hide() else self.panel:Show() end
     else
         self:ReleasePageInputs()
         clear()
@@ -504,12 +522,15 @@ function P:Layout()
     local wasRaid=self.docked
     self.docked=self.pageKind=="Raid"
     if self.pageKind then self:PageLayout(self.pageKind) end
-    if self.docked or wasRaid then S.raidCard:Columns(self.docked and self.pageSide) end
-    local position=S:PreviewColumns(self.pageSide,scroll:GetVerticalScroll())
-    local inset=self.pageSide and (self.docked and 484 or 414) or 30
+    local folded=self.folded and S.topicPage and S.topicPage.tab>=7 and S.topicPage.tab<=15 and not S.detail
+    base:FitContent(folded)
+    local offset=scroll:GetVerticalScroll()
+    local inset=self.pageSide and (self.docked and 484 or 414) or 54
     scroll:ClearAllPoints()
     scroll:SetPoint("TOPLEFT",base.mainFrame,"TOPLEFT",10,-self:ContentTop())
-    scroll:SetPoint("BOTTOMRIGHT",base.mainFrame,"BOTTOMRIGHT",-inset,10)
+    scroll:SetPoint("BOTTOMRIGHT",base.mainFrame,"BOTTOMRIGHT",-inset,28)
+    if self.docked or wasRaid then S.raidCard:Columns(self.docked and self.pageSide) end
+    local position=S:PreviewColumns(self.pageSide,offset,folded)
     scroll:UpdateScrollChildRect()
     if visible and (r.top<position or r.top-position+36>scroll:GetHeight()) then
         position=r.top-math.min(70,scroll:GetHeight()/3)
@@ -525,7 +546,8 @@ function P:Tab(tab,requested)
     local topic=page and page.tab==tab and page.current
     local kind=requested or pageScene(tab,topic)
     if not kind then
-        self:Close()
+        self.folded=nil
+        self:Viewport(false)
         self.toggle:Hide()
         return
     end
@@ -543,13 +565,17 @@ function P:Tab(tab,requested)
     end
     self.toggle:Show()
     self.large=pref.large or false
+    self.folded=pref.folded
     self.pageKind=not pref.folded and kind or nil
     self:Viewport(not pref.folded)
-    if self.shown then self:Select(kind,pref.mode)
+    if self.shown then
+        self:Select(kind,pref.mode)
+        self.panel:Show()
     else self.toggle.text:SetText("展开预览") end
 end
 function P:Close()
-    self:Viewport(false)
+    self.folded=nil
+    if self.shown then self:Viewport(false) end
 end
 function P:Toggle()
     local base=S.base
@@ -565,10 +591,11 @@ function P:Toggle()
     if not base.mainFrame:IsShown() then base:OpenConfig(tab) else self:Tab(tab) end
 end
 function P:Init(base)
-    self.toggle=T.CreateButton(base.titleFrame,"展开预览",132,26)
-    self.toggle:SetPoint("CENTER",base.titleFrame,"CENTER",34,0)
+    self.toggle=T.CreateButton(base.mainFrame,"展开预览",96,25,true)
+    DFUI.gui.SettingsSkin.Button(self.toggle,true)
+    self.toggle:SetPoint("TOPRIGHT",base.mainFrame,"TOPRIGHT",-41,-20)
     self.toggle:SetScript("OnClick",function() P:Toggle() end)
-    self:MarkRaidChoice(self.toggle,true)
+    self.toggle.text:SetTextColor(unpack(DFUI.Typography.gold))
     self:Tab(base.selectedTab)
 end
 

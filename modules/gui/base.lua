@@ -5,35 +5,24 @@ DFUI:NewDefaults("Gui-base", {
 DFUI:NewMod("Gui-base", 2, function()
     local GetTime = GetTime
     local GetFramerate = GetFramerate
+    local skin = DFUI.gui.SettingsSkin
 
     local Setup = {
         font = DFUI:GetInfoOrCons("font"),
         path = DFUI:GetInfoOrCons("media"),
 
         CONSTANTS = {
-            MAIN_FRAME_WIDTH = 900,
-            MAIN_FRAME_HEIGHT = 600,
-            TAB_FRAME_WIDTH = 130,
-            TITLE_FRAME_HEIGHT = 30,
-            SUB_FRAME_HEIGHT = 30,
-            SUB_FRAME_WIDTH = 400,
-            TAB_BUTTON_HEIGHT = 30,
-            TAB_BUTTON_WIDTH = 120,
+            MAIN_FRAME_WIDTH = 932,
+            FOLDED_WIDTH = 702,
+            MAIN_FRAME_HEIGHT = 618,
+            TAB_FRAME_WIDTH = 218,
+            TITLE_FRAME_HEIGHT = 64,
+            SUB_FRAME_HEIGHT = 42,
+            TAB_BUTTON_HEIGHT = 22,
+            TAB_BUTTON_WIDTH = 199,
 
-            LEFT_PANEL_RATIO = 1.5,
-            RIGHT_PANEL_RATIO = 3,
-            BACKGROUND_ALPHA = 0.8,
-            RIGHT_TEX_DIMMED_ALPHA = 0.4,
-
-            TAB_VERTICAL_SPACING = 35,
-            TAB_GROUP_SEPARATOR = 20,
-            TITLE_FRAME_OFFSET = 200,
-            SUB_FRAME_OFFSET = 20,
-
-            FADE_DURATION = 0.2,
-
-            TITLE_FONT_SIZE = 16,
-            TAB_FONT_SIZE = 14,
+            TITLE_FONT_SIZE = 14,
+            TAB_FONT_SIZE = 13,
 
             SCROLL_SPEED = 15,
             SCROLL_STEP_SIZE = 250,
@@ -44,7 +33,6 @@ DFUI:NewMod("Gui-base", 2, function()
         titleFrame = nil,
         subFrame = nil,
         scrollFrame = nil,
-        rightTex = nil,
         selectedTab = 1,
         tabButtons = {},
         fadeFrame = nil,
@@ -61,11 +49,6 @@ DFUI:NewMod("Gui-base", 2, function()
         isScrolling = false,
         scrollRange = 0,
         scrollPositions = {},
-
-        fadeTargetAlpha = 0,
-        fadeCurrentAlpha = 0,
-        fadeStartTime = 0,
-        panelFading = false,
 
         tabs = {
             [1] = "首页",
@@ -89,6 +72,19 @@ DFUI:NewMod("Gui-base", 2, function()
         }
     }
 
+    -- Only generated lists can reflow to 920. Keep the full 1150 for the
+    -- wide canvases and fixed-size tools. Never rescale the live preview alone.
+    function Setup:FitContent(folded)
+        if self.workspace then return end
+        local c=self.CONSTANTS
+        local width=folded and c.FOLDED_WIDTH or c.MAIN_FRAME_WIDTH
+        if width==self.mainFrame:GetWidth() then return end
+        self.mainFrame:SetWidth(width)
+        self.titleFrame:SetWidth(width+c.TAB_FRAME_WIDTH)
+        self.subFrame:SetWidth(self.titleFrame:GetWidth()-20)
+        self:ClampWindow()
+    end
+
     function Setup:ClampWindow()
         if self.workspace then return self.workspace:Clamp() end
         local main, title, c = self.mainFrame, self.titleFrame, self.CONSTANTS
@@ -96,14 +92,15 @@ DFUI:NewMod("Gui-base", 2, function()
         local preferred = DFUI:GetTempDB("GUI-Dragonflight","smallerFrame") and .85 or 1
         -- The title is a separate UIParent child, but the navigation and footer
         -- extend beyond the main frame. Fit all four before clamping a drag.
-        local scale = math.min(preferred, (w-8)/(c.MAIN_FRAME_WIDTH+c.TAB_FRAME_WIDTH),
+        local width=main:GetWidth()
+        local scale = math.min(preferred, (w-8)/(width+c.TAB_FRAME_WIDTH),
             (h-12)/(c.MAIN_FRAME_HEIGHT+c.TITLE_FRAME_HEIGHT+c.SUB_FRAME_HEIGHT))
         if main:GetScale() ~= scale then main:SetScale(scale) end
         if title:GetScale() ~= scale then title:SetScale(scale) end
         local left, bottom = main:GetLeft(), main:GetBottom()
         if not left or not bottom then return end
         w,h = w/scale,h/scale
-        local x = math.max(c.TAB_FRAME_WIDTH+4, math.min(w-c.MAIN_FRAME_WIDTH-4, left))
+        local x = math.max(c.TAB_FRAME_WIDTH+4, math.min(w-width-4, left))
         local y = math.max(c.SUB_FRAME_HEIGHT+6, math.min(h-c.TITLE_FRAME_HEIGHT-c.MAIN_FRAME_HEIGHT-6, bottom))
         if x ~= left or y ~= bottom then
             main:ClearAllPoints()
@@ -114,7 +111,8 @@ DFUI:NewMod("Gui-base", 2, function()
     function Setup:MainFrame()
         if not self.mainFrame then
             self.mainFrame = CreateFrame("Frame", "DFUIMainFrame", UIParent)
-            self.mainFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+            self.mainFrame.dfSettingsRoot = true
+            self.mainFrame:SetPoint("CENTER", UIParent, "CENTER", self.CONSTANTS.TAB_FRAME_WIDTH/2, -11)
             self.mainFrame:SetHeight(self.CONSTANTS.MAIN_FRAME_HEIGHT)
             self.mainFrame:SetWidth(self.CONSTANTS.MAIN_FRAME_WIDTH)
             self.mainFrame:SetFrameStrata("DIALOG")
@@ -131,29 +129,17 @@ DFUI:NewMod("Gui-base", 2, function()
                 DFUI.gui.Samples:Close()
                 DFUI.tools.CloseDropDown()
                 self:StopScroll()
-                self.panelFading = false
-                DFUI.activeScripts["GUI PanelFade"] = false
             end)
 
             tinsert(UISpecialFrames, self.mainFrame:GetName())
 
-            local leftTex = self.mainFrame:CreateTexture(nil, "BACKGROUND")
-            self.leftTex = leftTex
-            leftTex:SetTexture("Interface\\Buttons\\WHITE8X8")
-            leftTex:SetPoint("TOPLEFT", self.mainFrame, "TOPLEFT", 0, 0)
-            leftTex:SetWidth(self.mainFrame:GetWidth() / self.CONSTANTS.LEFT_PANEL_RATIO)
-            leftTex:SetHeight(self.mainFrame:GetHeight())
-            leftTex:SetVertexColor(0, 0, 0, self.CONSTANTS.BACKGROUND_ALPHA)
-
-            self.rightTex = self.mainFrame:CreateTexture(nil, "BACKGROUND")
-            self.rightTex:SetTexture("Interface\\Buttons\\WHITE8X8")
-            self.rightTex:SetPoint("TOPRIGHT", self.mainFrame, "TOPRIGHT", 0, 0)
-            self.rightTex:SetWidth(self.mainFrame:GetWidth() / self.CONSTANTS.RIGHT_PANEL_RATIO)
-            self.rightTex:SetHeight(self.mainFrame:GetHeight())
-            self.rightTex:SetVertexColor(0, 0, 0, self.CONSTANTS.BACKGROUND_ALPHA)
-
-            T.GradientLine(self.mainFrame, "TOP", 3)
-            T.GradientLine(self.mainFrame, "BOTTOM", -3)
+            -- Wrap the content, sidebar and footer without moving the scroll child.
+            local frame = CreateFrame("Frame", nil, self.mainFrame)
+            self.frameArt = frame
+            frame:SetFrameLevel(self.mainFrame:GetFrameLevel())
+            frame:SetPoint("TOPLEFT",self.mainFrame,"TOPLEFT",-self.CONSTANTS.TAB_FRAME_WIDTH,0)
+            frame:SetPoint("BOTTOMRIGHT",self.mainFrame,"BOTTOMRIGHT",0,-self.CONSTANTS.SUB_FRAME_HEIGHT)
+            self.leftTex=skin.Background(self.mainFrame,frame)
         end
     end
 
@@ -161,29 +147,26 @@ DFUI:NewMod("Gui-base", 2, function()
         if not self.tabFrame then
             self.tabFrame = CreateFrame("Frame", "DFUITabFrame", self.mainFrame)
             self.tabFrame:SetPoint("RIGHT", self.mainFrame, "LEFT", 0, 0)
-            self.tabFrame:SetHeight(self.mainFrame:GetHeight() - self.CONSTANTS.TITLE_FRAME_HEIGHT)
+            self.tabFrame:SetHeight(self.mainFrame:GetHeight())
             self.tabFrame:SetWidth(self.CONSTANTS.TAB_FRAME_WIDTH)
-
-            local tex = self.tabFrame:CreateTexture(nil, "BACKGROUND")
-            tex:SetTexture("Interface\\Buttons\\WHITE8X8")
-            tex:SetAllPoints(self.tabFrame)
-            tex:SetVertexColor(0, 0, 0, self.CONSTANTS.BACKGROUND_ALPHA)
         end
     end
 
     function Setup:TitleFrame()
         if not self.titleFrame then
             self.titleFrame = CreateFrame("Frame", "DFUITitleFrame", UIParent)
-            self.titleFrame:SetPoint("BOTTOM", self.mainFrame, "TOP", 0, 2)
+            self.titleFrame.dfSettingsRoot = true
+            self.titleFrame:SetPoint("BOTTOMRIGHT", self.mainFrame, "TOPRIGHT", 0, 0)
             self.titleFrame:SetHeight(self.CONSTANTS.TITLE_FRAME_HEIGHT)
-            self.titleFrame:SetWidth(self.mainFrame:GetWidth() - self.CONSTANTS.TITLE_FRAME_OFFSET)
+            self.titleFrame:SetWidth(self.mainFrame:GetWidth() + self.CONSTANTS.TAB_FRAME_WIDTH)
             self.titleFrame:SetFrameStrata("DIALOG")
             self.titleFrame:SetClampedToScreen(true)
             self.titleFrame:SetToplevel(true)
-            local tex = self.titleFrame:CreateTexture(nil, "BACKGROUND")
-            tex:SetTexture("Interface\\Buttons\\WHITE8X8")
-            tex:SetAllPoints(self.titleFrame)
-            tex:SetVertexColor(0, 0, 0, self.CONSTANTS.BACKGROUND_ALPHA)
+            self.titleFill=skin.Background(self.titleFrame,self.titleFrame)
+            skin.Window(self,self.titleFrame,self.frameArt,self.tabFrame,self.CONSTANTS.MAIN_FRAME_HEIGHT)
+            self.titleFrame:EnableMouse(true)
+            self.titleFrame:SetScript("OnMouseDown",function() self.mainFrame:StartMoving() end)
+            self.titleFrame:SetScript("OnMouseUp",function() self.mainFrame:StopMovingOrSizing() self:ClampWindow() end)
 
             tinsert(UISpecialFrames, self.titleFrame:GetName())
         end
@@ -192,25 +175,21 @@ DFUI:NewMod("Gui-base", 2, function()
     function Setup:TitleText()
         if not self.dragonText then
             self.dragonText = self.titleFrame:CreateFontString(nil, "OVERLAY")
-            self.dragonText:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(self.CONSTANTS.TITLE_FONT_SIZE), "OUTLINE")
+            self.dragonText:SetFont(DFUI.tools.GUIFont(), math.min(18,DFUI.tools.ScaledSize(self.CONSTANTS.TITLE_FONT_SIZE)), "")
+            DFUI.Typography.Shadow(self.dragonText)
             DFUI.tools.TrackFont(self.dragonText)
             self.dragonText:SetTextColor(1, .82, 0, 1)
-            self.dragonText:SetPoint("LEFT", self.titleFrame, "LEFT", 30, 0)
-            self.dragonText:SetText("巨龙时代")
+            self.dragonText:SetPoint("CENTER", self.titleFrame, "TOP", 0, -12)
+            self.dragonText:SetText("DFUI 设置")
         end
     end
 
     function Setup:SubFrame()
         if not self.subFrame then
             self.subFrame = CreateFrame("Frame", "DFUISubFrame", self.mainFrame)
-            self.subFrame:SetPoint("TOPRIGHT", self.mainFrame, "BOTTOMRIGHT", -self.CONSTANTS.SUB_FRAME_OFFSET, -2)
+            self.subFrame:SetPoint("TOPRIGHT", self.mainFrame, "BOTTOMRIGHT", -10, 0)
             self.subFrame:SetHeight(self.CONSTANTS.SUB_FRAME_HEIGHT)
-            self.subFrame:SetWidth(self.CONSTANTS.SUB_FRAME_WIDTH)
-
-            local tex = self.subFrame:CreateTexture(nil, "BACKGROUND")
-            tex:SetTexture("Interface\\Buttons\\WHITE8X8")
-            tex:SetAllPoints(self.subFrame)
-            tex:SetVertexColor(0, 0, 0, self.CONSTANTS.BACKGROUND_ALPHA)
+            self.subFrame:SetWidth(self.titleFrame:GetWidth()-20)
 
             self.profileText = self.subFrame:CreateFontString(nil, "OVERLAY")
             self.profileText:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(14), "OUTLINE")
@@ -226,7 +205,12 @@ DFUI:NewMod("Gui-base", 2, function()
             self.fpsText:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(14), "OUTLINE")
             DFUI.tools.TrackFont(self.fpsText)
             self.fpsText:SetTextColor(1, .82, 0, 1)
-            self.fpsText:SetPoint("RIGHT", self.subFrame, "RIGHT", -10, 0)
+            self.fpsText:SetPoint("RIGHT", self.subFrame, "RIGHT", -122, 0)
+            local close=T.CreateButton(self.subFrame,"关闭",96,22,true,DFUI.Typography.gold)
+            skin.Button(close,true)
+            close:SetPoint("BOTTOMRIGHT",self.subFrame,"BOTTOMRIGHT",-6,16)
+            close:SetScript("OnClick",function() self.mainFrame:Hide() self.titleFrame:Hide() end)
+            self.closeButton=close
 
             self.subFrame:SetScript("OnUpdate", function()
                 if (this.fpsTimer or 0) > GetTime() then return end
@@ -250,14 +234,12 @@ DFUI:NewMod("Gui-base", 2, function()
         if not self.tabsCreated then
             -- tab 按钮滚动容器（tab 数量超出 tabFrame 高度时可滚动）
             local tabScroll = CreateFrame("ScrollFrame", "DFUITabScroll", self.tabFrame)
-            tabScroll:SetPoint("TOPLEFT", self.tabFrame, "TOPLEFT", 0, 0)
-            tabScroll:SetPoint("BOTTOMRIGHT", self.tabFrame, "BOTTOMRIGHT", 0, 0)
+            tabScroll:SetPoint("TOPLEFT", self.tabFrame, "TOPLEFT", 18, -12)
+            tabScroll:SetPoint("BOTTOMRIGHT", self.tabFrame, "BOTTOMRIGHT", -1, 8)
             tabScroll:EnableMouseWheel(true)
 
             local tabChild = CreateFrame("Frame", "DFUITabScrollChild", tabScroll)
-            tabChild:SetWidth(self.CONSTANTS.TAB_FRAME_WIDTH)
-            tabChild:SetHeight(20 + table.getn(Setup.tabs) * self.CONSTANTS.TAB_VERTICAL_SPACING)
-            tabScroll:SetScrollChild(tabChild)
+            tabChild:SetWidth(self.CONSTANTS.TAB_BUTTON_WIDTH)
             self.tabScroll = tabScroll
             self.tabChild = tabChild
 
@@ -265,16 +247,12 @@ DFUI:NewMod("Gui-base", 2, function()
             local tabSlider = CreateFrame("Slider", "DFUITabSlider", tabScroll)
             tabSlider:SetPoint("TOPRIGHT", tabScroll, "TOPRIGHT", 0, 0)
             tabSlider:SetPoint("BOTTOMRIGHT", tabScroll, "BOTTOMRIGHT", 0, 0)
-            tabSlider:SetWidth(4)
+            tabSlider:SetWidth(8)
             tabSlider:SetOrientation("VERTICAL")
             tabSlider:SetMinMaxValues(0, 0)
             tabSlider:SetValue(0)
-            local sthumb = tabSlider:CreateTexture(nil, "OVERLAY")
-            sthumb:SetTexture("Interface\\Buttons\\WHITE8X8")
-            sthumb:SetWidth(4)
-            sthumb:SetHeight(40)
-            sthumb:SetVertexColor(1, .82, 0)
-            tabSlider:SetThumbTexture(sthumb)
+            skin.Scrollbar(tabSlider,40)
+            tabSlider:Hide()
             self.tabSlider = tabSlider
 
             tabSlider:SetScript("OnValueChanged", function()
@@ -294,29 +272,39 @@ DFUI:NewMod("Gui-base", 2, function()
                 if range <= 0 then tabSlider:Hide() else tabSlider:Show() end
             end)
 
+            local groups={[1]="常用",[5]="界面与功能",[16]="其他"}
+            local y,index=0,0
             for i = 1, table.getn(Setup.tabs) do
+                if groups[i] then
+                    index=index+1
+                    if index>1 then y=y+20 end
+                    local h=skin.Group(tabChild,self.CONSTANTS.TAB_BUTTON_WIDTH,30)
+                    h:SetPoint("TOPLEFT",tabChild,"TOPLEFT",0,-y)
+                    skin.Category(h,index,true)
+                    local label=T.CreateFont(h,14,groups[i])
+                    label:SetPoint("LEFT",h,"LEFT",20,-1)
+                    y=y+32
+                end
                 local tab = CreateFrame("Button", "DFUITab" .. i, tabChild)
                 tab:SetHeight(self.CONSTANTS.TAB_BUTTON_HEIGHT)
                 tab:SetWidth(self.CONSTANTS.TAB_BUTTON_WIDTH)
 
-                local yOffset = -10 - (i - 1) * self.CONSTANTS.TAB_VERTICAL_SPACING
-                tab:SetPoint("TOP", tabChild, "TOP", 0, yOffset)
-
-                local highlight = tab:CreateTexture(nil, "OVERLAY")
-                highlight:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-                highlight:SetAllPoints(tab)
-                highlight:SetBlendMode("ADD")
-                highlight:Hide()
-                tab.highlight = highlight
+                tab:SetPoint("TOP", tabChild, "TOP", 0, -y)
+                y=y+self.CONSTANTS.TAB_BUTTON_HEIGHT
+                tab.dfHighlight=tab:CreateTexture(nil,"HIGHLIGHT")
+                skin.Navigation(tab)
+                tab.highlight=tab.marker
 
                 local text = tab:CreateFontString(nil, "OVERLAY")
                 local size=DFUI.tools.ScaledSize(self.CONSTANTS.TAB_FONT_SIZE)
-                size=DFUI.Typography.Fit(Setup.tabs[i],self.CONSTANTS.TAB_BUTTON_WIDTH-10,DFUI.tools.GUIFont(),size,"OUTLINE",10)
-                text:SetFont(DFUI.tools.GUIFont(),size,"OUTLINE")
+                size=DFUI.Typography.Fit(Setup.tabs[i],self.CONSTANTS.TAB_BUTTON_WIDTH-40,DFUI.tools.GUIFont(),math.max(11,size),"",10)
+                text:SetFont(DFUI.tools.GUIFont(),size,"")
+                DFUI.Typography.Shadow(text)
                 DFUI.tools.TrackFont(text)
-                text:SetTextColor(.7, .7, .7, 1)
-                text:SetPoint("CENTER", tab, "CENTER")
+                text:SetTextColor(1, .82, 0, 1)
+                text:SetPoint("LEFT", tab, "LEFT",36,1)
                 tab:SetFontString(text)
+                tab.label=text
                 tab:SetText(Setup.tabs[i])
 
                 local tabIndex = i
@@ -326,20 +314,16 @@ DFUI:NewMod("Gui-base", 2, function()
 
                 tab:SetScript("OnEnter", function()
                     DFUI.gui.Settings:TabHint(tabIndex,tab)
-                    if tabIndex ~= self.selectedTab then
-                        tab.highlight:Show()
-                    end
                 end)
 
                 tab:SetScript("OnLeave", function()
                     if GameTooltip:IsOwned(tab) then GameTooltip:Hide() end
-                    if tabIndex ~= self.selectedTab then
-                        tab.highlight:Hide()
-                    end
                 end)
 
                 self.tabButtons[i] = tab
             end
+            tabChild:SetHeight(y)
+            tabScroll:SetScrollChild(tabChild)
             self.tabButtons[6]:Disable()
             self.tabButtons[6]:GetFontString():SetTextColor(.4, .4, .4, 1)
             self.tabsCreated = true
@@ -357,6 +341,7 @@ DFUI:NewMod("Gui-base", 2, function()
         self.scrollFrame:SetVerticalScroll(value)
         self.updatingSlider = true
         self.slider:SetValue(value)
+        skin.ScrollPosition(self.slider,value,self.scrollRange)
         self.updatingSlider = false
     end
 
@@ -371,6 +356,13 @@ DFUI:NewMod("Gui-base", 2, function()
         self.targetScroll = self.currentScroll
         -- Changing a category or the preview height can add or remove scrolling.
         local settings=DFUI.gui.Settings
+        if not self.workspace and self.slider.dfThumb then
+            local view=self.scrollFrame:GetHeight()
+            if view>64 then
+                local length=(view-22)*view/(view+self.scrollRange)
+                self.slider.dfThumb:SetHeight(math.max(16,length-16))
+            end
+        end
         if not self.workspace and settings.topicPage then
             if self.scrollRange>0 then self.slider:Show() else self.slider:Hide() end
         end
@@ -391,10 +383,14 @@ DFUI:NewMod("Gui-base", 2, function()
         self:StopScroll()
         self.scrollPositions[self.selectedTab] = self.scrollFrame:GetVerticalScroll()
         for i = 1, table.getn(self.tabs) do
-            self.tabButtons[i].highlight:Hide()
+            local tab=self.tabButtons[i]
+            tab.highlight:Hide()
+            tab.label:SetTextColor(unpack(i==6 and not tab:IsEnabled() and DFUI.Typography.disabled or DFUI.Typography.gold))
         end
         self.tabButtons[tabIndex].highlight:Show()
+        self.tabButtons[tabIndex].label:SetTextColor(1,1,1)
         self.selectedTab = tabIndex
+        self.panelTitle:SetText(tabIndex == 4 and "模块管理" or self.tabs[tabIndex])
         DFUI.gui.Settings:ShowTopics(tabIndex)
         DFUI.gui.Settings:RefreshConflicts(tabIndex)
         for i = 1, table.getn(self.tabs) do
@@ -416,20 +412,9 @@ DFUI:NewMod("Gui-base", 2, function()
         if not DFUI.gui.Settings.topicPage then
             if tabIndex==1 or tabIndex==3 then self.slider:Hide() else self.slider:Show() end
         end
-        if tabIndex ~= 1 then
-            self.panelTitle:SetText(tabIndex == 4 and "模块管理" or self.tabs[tabIndex])
-        else
-            self.panelTitle:SetText("")
-        end
-
         if self.wheelHint then
             if tabIndex >= 5 and tabIndex <= 15 then self.wheelHint:Show() else self.wheelHint:Hide() end
         end
-        self.fadeTargetAlpha = self.CONSTANTS.BACKGROUND_ALPHA
-        self.fadeCurrentAlpha = self.rightTex:GetAlpha()
-        self.fadeStartTime = GetTime()
-        self.panelFading = true
-        DFUI.activeScripts["GUI PanelFade"] = true
     end
 
     function Setup:Panels()
@@ -438,7 +423,7 @@ DFUI:NewMod("Gui-base", 2, function()
 
             self.scrollFrame = CreateFrame("ScrollFrame", "DFUIScrollFrame", self.mainFrame)
             self.scrollFrame:SetPoint("TOPLEFT", self.mainFrame, "TOPLEFT", 10, -60)
-            self.scrollFrame:SetPoint("BOTTOMRIGHT", self.mainFrame, "BOTTOMRIGHT", -30, 10)
+            self.scrollFrame:SetPoint("BOTTOMRIGHT", self.mainFrame, "BOTTOMRIGHT", -54, 28)
             self.scrollFrame:EnableMouseWheel(true)
 
             self.scrollFrame:SetScript("OnMouseWheel", function()
@@ -446,9 +431,9 @@ DFUI:NewMod("Gui-base", 2, function()
             end)
 
             self.slider = CreateFrame("Slider", "DFUISlider", self.mainFrame)
-            self.slider:SetPoint("RIGHT", self.scrollFrame, "RIGHT", 30, 0)
-            self.slider:SetPoint("TOP", self.scrollFrame, "TOP", 0, 0)
-            self.slider:SetPoint("BOTTOM", self.scrollFrame, "BOTTOM", 0, 0)
+            self.slider:SetPoint("RIGHT", self.scrollFrame, "RIGHT", 14, 0)
+            self.slider:SetPoint("TOP", self.scrollFrame, "TOP", 0, -19)
+            self.slider:SetPoint("BOTTOM", self.scrollFrame, "BOTTOM", 0, 19)
             self.slider:SetWidth(16)
             self.slider:SetOrientation("VERTICAL")
             self.slider:SetMinMaxValues(0, 2000)
@@ -456,18 +441,13 @@ DFUI:NewMod("Gui-base", 2, function()
             self.slider:SetValueStep(10)
             self.slider:Hide()
 
-            local thumb = self.slider:CreateTexture(nil, "OVERLAY")
-            thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
-            thumb:SetWidth(4)
-            thumb:SetHeight(16)
-            thumb:SetVertexColor(1, .82, 0)
-            self.slider:SetThumbTexture(thumb)
+            skin.Scrollbar(self.slider,44,self)
 
-            self.slider:SetScript("OnMouseDown", function() self:StopScroll() end)
             self.slider:SetScript("OnValueChanged", function()
                 if self.updatingSlider then return end
                 self:StopScroll()
                 self.currentScroll = this:GetValue()
+                skin.ScrollPosition(this,self.currentScroll,self.scrollRange)
                 self.scrollFrame:SetVerticalScroll(self.currentScroll)
             end)
 
@@ -480,8 +460,7 @@ DFUI:NewMod("Gui-base", 2, function()
                 scrollChild:SetWidth(800)
 
                 if i == 1 then
-                    -- Home is one viewport, inset 60 at the top and 10 at the bottom.
-                    scrollChild:SetHeight(self.CONSTANTS.MAIN_FRAME_HEIGHT-70)
+                    scrollChild:SetHeight(self.CONSTANTS.MAIN_FRAME_HEIGHT-88)
                 elseif i == 2 then
                     scrollChild:SetHeight(1800)
                 elseif i == 6 then
@@ -514,7 +493,9 @@ DFUI:NewMod("Gui-base", 2, function()
 
     function Setup:PanelTitles()
         if not self.panelTitle then
-            self.panelTitle = DFUI.tools.CreatePanelTitle(self.mainFrame, "", 42)
+            self.panelTitle = T.CreateFont(self.frameArt,21,"")
+            self.panelTitle:SetPoint("LEFT",self.mainFrame,"TOPLEFT",23,-33)
+            self.divider=skin.Divider(self.frameArt,self.CONSTANTS.TAB_FRAME_WIDTH+23,56,41)
         end
     end
 
@@ -536,18 +517,6 @@ DFUI:NewMod("Gui-base", 2, function()
                     end
                 end
 
-                if self.panelFading then
-                    local elapsed = GetTime() - self.fadeStartTime
-                    if elapsed >= 0.3 then
-                        self.rightTex:SetVertexColor(0, 0, 0, self.fadeTargetAlpha)
-                        self.panelFading = false
-                        DFUI.activeScripts["GUI PanelFade"] = false
-                    else
-                        local progress = elapsed / 0.3
-                        local newAlpha = self.fadeCurrentAlpha + (self.fadeTargetAlpha - self.fadeCurrentAlpha) * progress
-                        self.rightTex:SetVertexColor(0, 0, 0, newAlpha)
-                    end
-                end
             end)
         end
     end
@@ -563,10 +532,10 @@ DFUI:NewMod("Gui-base", 2, function()
         Setup:TabButtons()
         Setup:Panels()
         Setup:PanelTitles()
-        local hint = DFUI.tools.CreateFont(self.mainFrame, 11,
+        local hint = DFUI.tools.CreateFont(self.subFrame, 11,
             GetLocale() == "zhCN" and "滚轮翻页，Shift + 滚轮调值" or "Scroll page · Shift + wheel adjusts values",
             {.8,.78,.72}, "RIGHT")
-        hint:SetPoint("TOPRIGHT", self.mainFrame, "TOPRIGHT", -22, -14)
+        hint:SetPoint("CENTER", self.subFrame, "CENTER", 0, 0)
         self.wheelHint = hint
 
         Setup:InitScrollHandler()

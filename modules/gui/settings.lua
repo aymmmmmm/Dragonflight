@@ -3,6 +3,7 @@ local S = { entries={}, rows={}, offset=0, pageSize=8 }
 local firstTitle={}
 DFUI.gui.Settings = S
 local T = DFUI.tools
+local skin = DFUI.gui.SettingsSkin
 local aliases = {
     Meter="伤害统计 DPS HPS 仇恨 治疗 承伤 打断 驱散 damage threat /dfmeter",
     Auras="光环 buff debuff 增益 减益", Cast="玩家 读条 施法条 引导",
@@ -129,11 +130,18 @@ function S:DisplayValue(m,k,v)
     elseif m~="full" and choices[k] and (GetLocale()=="zhCN" or GetLocale()=="zhTW") then return choices[k][v] end
 end
 
+-- Short labels on the player page. Keep full names in results and tooltips.
+local playerLabels={
+    eliteBorder="头像边框样式", frameScale="框架大小", classPortrait="使用职业图标作为头像",
+    frameHide="非战斗时满血隐藏框架", textShow="显示生命值和资源值", textMaxShow="显示最大值",
+    textColoringHealth="按生命值比例调整文字颜色", textColoringResource="按资源比例调整文字颜色",
+}
 function S:Add(m,k,tab,group,title,note,dependency)
     local id=m.."."..k
     local r=self.entries[id] or {id=id,m=m,k=k}
     self.entries[id]=r
     r.tab,r.group,r.title,r.note,r.dep=tab,group or "",title or k,note or "",dependency
+    if m=="Player" then r.short=playerLabels[k] end
     local display=DFUI.gui.SettingTitles and DFUI.gui.SettingTitles[id]
     if display then r.legacy=r.title r.title=display end
     local first=firstTitle[r.title]
@@ -214,7 +222,7 @@ function S:MarkConflict(r)
         band:SetVertexColor(1,.43,.06,.14)
         if r.desc then
             band:SetPoint("TOPLEFT",r.desc,"TOPLEFT",-7,3)
-            band:SetWidth(panel:GetWidth()-16)
+            band:SetWidth(panel:GetWidth()-16-(r.labelIndent or 0))
             band:SetHeight(r.rowHeight-5)
         elseif w.label then
             band:SetPoint("LEFT",w,"LEFT",-4,0)
@@ -326,12 +334,11 @@ end
 local function updateHeader(page,topic)
     if page.buttons then
         for name,b in pairs(page.buttons) do
-            b.text:SetTextColor(unpack(name==topic and DFUI.Typography.selected or DFUI.Typography.white))
+            DFUI.gui.SettingsSkin.Tab(b,name==topic)
         end
     else
-        page.picker.selectedValue=page.last
-        local label=DFUI.TruncateToWidth("分类  "..topic,155,page.picker.text)
-        page.picker.text:SetText(topic=="全部" and "选择分类  >" or label.."  >")
+        page.picker.selectedValue=topic
+        DFUI.gui.SettingsSkin.ChoiceLabel(page.picker,topic)
     end
     page.toggle.text:SetText(topic=="全部" and "返回分类" or "全部 "..page.total)
 end
@@ -343,9 +350,10 @@ local function layout(page,topic)
     for _,card in ipairs(page.cards) do
         local panel=card.panel
         if topic=="全部" or topic==card.topic then
+            if panel.shortTitle then panel.heading:SetText(topic=="全部" and panel.fullTitle or panel.shortTitle) end
             panel:ClearAllPoints()
             if page.tab==4 or page.tab==17 then panel:SetPoint("TOP",child,"TOP",0,-y)
-            else panel:SetPoint("TOPLEFT",child,"TOPLEFT",25,-y) end
+            else panel:SetPoint("TOPLEFT",child,"TOPLEFT",skin.cardInset,-y) end
             panel:Show()
             for _,r in ipairs(card.rows) do r.top=y+r.cardOffset end
             y=y+panel:GetHeight()+page.gap
@@ -356,7 +364,7 @@ local function layout(page,topic)
         if topic~="姓名板" and topic~="全部" then button:Hide()
         else
             button:ClearAllPoints()
-            button:SetPoint("TOPLEFT",child,"TOPLEFT",25,-y)
+            button:SetPoint("TOPLEFT",child,"TOPLEFT",skin.cardInset,-y)
             button:Show()
             y=y+button:GetHeight()+page.gap
         end
@@ -369,9 +377,11 @@ end
 
 -- Resize the existing widgets in place. Keep the first visible row anchored
 -- when a wrapped description changes height, including in the full list.
-function S:PreviewColumns(narrow,scroll)
+function S:PreviewColumns(narrow,scroll,folded)
     local page=self.topicPage
-    if not page or (page.narrow or false)==(narrow or false) then return scroll end
+    if not page or page.tab==4 then return scroll end
+    local width=narrow and (page.tab==17 and 470 or 500) or folded and 633 or 800
+    if page.width==width then return scroll end
     local anchor,delta
     for _,card in ipairs(page.cards) do
         if card.panel:IsShown() then
@@ -380,16 +390,16 @@ function S:PreviewColumns(narrow,scroll)
             end
         end
     end
-    page.narrow=narrow
-    page.child:SetWidth(narrow and 470 or 800)
+    page.child:SetWidth(width)
     for _,card in ipairs(page.cards) do
         if page.tab==17 then
             if card.panel.resizeAssist then card.panel.resizeAssist(card,narrow) end
         else
-            self.elements:ResizeCard(card,narrow)
+            self.elements:ResizeCard(card,narrow,folded)
         end
     end
     layout(page,page.current)
+    page.narrow,page.width=narrow,width
     return anchor and anchor.top+delta or scroll
 end
 
@@ -440,27 +450,34 @@ function S:ShowTopics(tab)
         if tab==17 then page.total=page.total+1 end -- fixed master switch
         local header=CreateFrame("Frame",nil,base.tabFrame)
         page.header=header
-        header:SetPoint("TOPLEFT",base.mainFrame,"TOPLEFT",30,-24)
-        header:SetWidth(300)
+        header:SetPoint("TOPRIGHT",base.mainFrame,"TOPRIGHT",-148,-18)
+        header:SetWidth(tab==9 and 300 or 172)
         header:SetHeight(30)
+        local toggle
         if tab==9 then
             page.buttons={}
             for i,name in ipairs(page.names) do
                 local topic=name
-                local button=T.CreateButton(header,topic,92,30)
+                local button=T.CreateButton(header,topic,92,30,true)
                 button:SetPoint("TOPLEFT",header,"TOPLEFT",(i-1)*98,0)
                 button:SetScript("OnClick",function() selectTopic(page,topic) end)
                 page.buttons[topic]=button
             end
+            toggle=T.CreateButton(header,"",100,30)
+            toggle:SetPoint("TOPLEFT",header,"TOPLEFT",196,0)
         else
-            local picker=T.CreateIndiDropDown(header,nil,page.names,190,30,function(value) selectTopic(page,value) end)
+            local picker=T.CreateIndiDropDown(header,nil,page.names,168,35,function(value) selectTopic(page,value) end)
             page.picker=picker
-            picker:SetPoint("TOPLEFT",header,"TOPLEFT",0,0)
+            skin.MenuArrow(picker)
+            picker:SetPoint("TOPLEFT",header,"TOPLEFT",0,2)
+            picker.text:SetTextColor(unpack(DFUI.Typography.gold))
             picker.choiceLabel=function(name) return name.."  ("..page.counts[name]..")" end
+            toggle=T.CreateButton(picker.popup,"",162,28,true,DFUI.Typography.gold)
+            skin.ListEntry(toggle)
+            toggle:SetPoint("TOP",picker.popup,"TOP",0,-4)
+            picker.popup.topicToggle=toggle
         end
-        local toggle=T.CreateButton(header,"",100,30)
         page.toggle=toggle
-        toggle:SetPoint("TOPLEFT",header,"TOPLEFT",196,0)
         toggle:SetScript("OnClick",function() selectTopic(page,page.current=="全部" and page.last or "全部") end)
         layout(page,page.names[1])
     end
@@ -498,7 +515,7 @@ function S:Describe(r)
         r.object=route.object.name
     end
     r.lower=string.lower(r.title)
-    r.search=string.lower(table.concat({r.title,r.path,original,r.id,r.note,r.legacy or "",r.oldGroup or "",aliases[r.m] or "",tags[r.id] or ""}," "))
+    r.search=string.lower(table.concat({r.title,r.path,original,r.id,r.note,r.short or "",r.legacy or "",r.oldGroup or "",aliases[r.m] or "",tags[r.id] or ""}," "))
 end
 
 function S:Find(query)
@@ -609,6 +626,7 @@ function S:Reason(r)
 end
 
 function S:Flash(widget)
+    if widget.dfChip and not self.base.workspace then widget=widget.dfChip end
     local glow=self.glow
     if not glow then
         glow=CreateFrame("Frame",nil,widget)
@@ -704,10 +722,10 @@ function S:Draw()
                 local suffix="    "..DFUI.TruncateToWidth(value,225,b.title)
                 b.title:SetText(DFUI.TruncateToWidth(name,600-DFUI.MeasureWidth(suffix,b.title),b.title)..suffix)
             else
-                b.title:SetText(DFUI.TruncateToWidth(name.."    "..value,600,b.title))
+                b.title:SetText(DFUI.TruncateToWidth(name.."    "..value,b:GetWidth()-140,b.title))
             end
             local state=why and "  ·  "..DFUI.TruncateToWidth(why,335,b.path) or ""
-            b.path:SetText(DFUI.TruncateToWidth(r.path,600-DFUI.MeasureWidth(state,b.path),b.path)..state)
+            b.path:SetText(DFUI.TruncateToWidth(r.path,math.min(600,b:GetWidth()-140)-DFUI.MeasureWidth(state,b.path),b.path)..state)
             self:PaintActions(b,r)
             b:Show()
         else b:Hide() end
@@ -722,6 +740,14 @@ function S:Refresh(keep)
     self:Draw()
 end
 
+function S:Tabs()
+    if self.base.workspace then return end
+    local show=self.panel:IsShown()
+    skin.Tab(self.settingsTab,not show or not (self.recent or self.changed))
+    skin.Tab(self.recentButton,show and self.recent)
+    skin.Tab(self.changedButton,show and self.changed)
+end
+
 function S:Build()
     local base=self.base
     local p=CreateFrame("Frame","DFUISettingsSearch",base.mainFrame)
@@ -729,10 +755,9 @@ function S:Build()
     p:Hide()
     p:SetFrameStrata("FULLSCREEN_DIALOG")
     p:SetWidth(810) p:SetHeight(518)
-    p:SetPoint("CENTER",base.mainFrame,"CENTER",0,-10)
-    p:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=16})
-    p:SetBackdropColor(.055,.068,.085,.99)
-    p:SetBackdropBorderColor(.75,.59,.3,1)
+    p:SetPoint("TOP",base.mainFrame,"TOP",0,-62)
+    DFUI.gui.SettingsSkin.Inset(p,.09)
+    DFUI.gui.SettingsSkin.Divider(p,16,50)
     p:EnableMouse(true)
     p:EnableMouseWheel(true)
     p:SetScript("OnMouseWheel",function()
@@ -741,16 +766,33 @@ function S:Build()
         self:Draw()
     end)
     table.insert(UISpecialFrames,"DFUISettingsSearch")
-    local edit=T.CreateEditBox(p,295,30,nil,nil,96)
-    -- Keep the edit box registered for GUI font changes.
-    DFUI.Typography.SearchInput(edit,T.GUIFont(),T.ScaledSize(DFUI.Typography.body))
+    local edit=T.CreateEditBox(base.titleFrame,350,22,nil,nil,96)
+    skin.Search(edit)
     self.edit=edit
-    edit:SetPoint("TOPLEFT",p,"TOPLEFT",30,-16)
-    edit:SetScript("OnTextChanged",function() self:Refresh() end)
+    edit:SetPoint("BOTTOMRIGHT",base.titleFrame,"BOTTOMRIGHT",-18,8)
+    edit.hint:SetText("搜索设置")
+    edit:SetText("")
+    edit:SetScript("OnEditFocusGained",function()
+        edit.hint:Hide()
+        if not p:IsShown() then self:Open() end
+    end)
+    edit:SetScript("OnEditFocusLost",function()
+        if edit:GetText()=="" then edit.hint:Show() end
+    end)
+    edit:SetScript("OnTextChanged",function()
+        if edit:GetText()=="" then edit.clearButton:Hide() else edit.clearButton:Show() end
+        if p:IsShown() and not self.confirm:IsShown() then self:Refresh() end
+    end)
     edit:SetScript("OnEscapePressed",function() p:Hide() end)
     edit:SetScript("OnEnterPressed",function() if not self.confirm or not self.confirm:IsShown() then self:Jump(self.rows[1].entry) end end)
     p:SetScript("OnHide",function()
         edit:ClearFocus()
+        if not base.workspace then
+            self.recent,self.changed=nil,nil
+            edit:SetText("")
+            edit.hint:Show()
+            self:Tabs()
+        end
         for _,b in ipairs(self.rows) do
             if GameTooltip:IsOwned(b) or GameTooltip:IsOwned(b.reset) then GameTooltip:Hide() break end
         end
@@ -762,22 +804,23 @@ function S:Build()
         b:SetScript("OnClick",click)
         return b
     end
-    self.clearButton=button("清除筛选",335,17,94,function()
+    local function right(text,x,y,w,click)
+        local b=T.CreateButton(p,text,w,28)
+        b:SetPoint("TOPRIGHT",p,"TOPRIGHT",-x,-y)
+        b:SetScript("OnClick",click)
+        return b
+    end
+    self.clearButton=right("清除筛选",100,14,96,function()
         self.recent,self.changed=nil,nil
-        for _,key in ipairs({"recent","changed"}) do
-            local b=self[key.."Button"]
-            b.text:SetText(self.tabLabels[key])
-            b.text:SetTextColor(unpack(DFUI.Typography.white))
-        end
-        edit:SetText("")
-        self:Refresh()
-        edit:SetFocus()
+        self:Open("")
     end)
     self.clearButton:SetScript("OnEnter",function()
         T.ShowPanelTip(this,"ANCHOR_RIGHT","清除筛选","清除搜索词和所有筛选条件，显示全部设置。")
     end)
     self.clearButton:SetScript("OnLeave",T.LeavePanelTip)
-    self.closeButton=button("关闭",721,17,68,function() p:Hide() end)
+    self.closeButton=right("返回",20,14,72,function() p:Hide() end)
+    self.heading=label(p,23,17,16,DFUI.Typography.white)
+    self.heading:SetText("搜索结果")
     self.empty=T.CreateFont(p,14,"",muted)
     self.empty:SetPoint("CENTER",p,"CENTER",0,0)
     self.empty:Hide()
@@ -797,10 +840,11 @@ function S:Build()
     topic("光环",332)
     self.conflictButton=topic("冲突",400,"插件冲突")
     self.conflictButton.text:SetTextColor(unpack(warning))
-    self.prevPage=button("上一页",588,471,96,function() self.offset=self.offset-self.pageSize self:Draw() end)
-    self.nextPage=button("下一页",693,471,96,function() self.offset=self.offset+self.pageSize self:Draw() end)
+    self.prevPage=right("上一页",99,471,76,function() self.offset=self.offset-self.pageSize self:Draw() end)
+    self.nextPage=right("下一页",20,471,76,function() self.offset=self.offset+self.pageSize self:Draw() end)
     for i=1,self.pageSize do
         local b=T.CreateButton(p,"",768,50,true)
+        DFUI.gui.SettingsSkin.ListEntry(b)
         self.rows[i]=b
         b:SetPoint("TOPLEFT",p,"TOPLEFT",20,-58-(i-1)*51)
         b.title=label(b,6,3,DFUI.Typography.body,gold)
@@ -822,14 +866,25 @@ function S:Build()
         b:SetScript("OnEnter",function() this:showTip() end)
         b:SetScript("OnLeave",function() if GameTooltip:IsOwned(this) then GameTooltip:Hide() end end)
     end
-    self:BuildActions(button)
+    self:BuildActions()
+    self:Tabs()
+end
+
+function S:SizeResults()
+    local width=math.min(810,self.base.mainFrame:GetWidth()-48)
+    self.panel:SetWidth(width)
+    for _,row in ipairs(self.rows) do row:SetWidth(width-42) end
 end
 
 function S:Open(query)
     if self.base.workspace then return self.base.workspace:Search(query) end
     T.CloseDropDown()
-    if not self.panel then self:Build() end
+    if self.confirm:IsShown() then self.edit:ClearFocus() return end
+    if not self.base.mainFrame:IsShown() and self.base.OpenConfig then self.base:OpenConfig() end
+    self:SizeResults()
     self.panel:Show()
+    self.edit.hint:Hide()
+    self:Tabs()
     if query then self.edit:SetText(query) end
     self:Refresh()
     self.edit:SetFocus()
@@ -839,14 +894,14 @@ end
 function S:Init(base)
     self.base=base
     self:HomeLinks(base.scrollChildren[1])
-    local open=T.CreateButton(base.titleFrame,"搜索设置",132,26)
-    self.openButton=open
-    open:SetPoint("CENTER",base.titleFrame,"CENTER",-110,0)
-    open:SetScript("OnClick",function()
+    local tab=T.CreateButton(base.titleFrame,self.tabLabels.settings,73,37,true)
+    self.settingsTab=tab
+    tab:SetPoint("BOTTOMLEFT",base.titleFrame,"BOTTOMLEFT",32,0)
+    tab:SetScript("OnClick",function()
         if not base.mainFrame:IsShown() and base.OpenConfig then base:OpenConfig() end
-        if self.panel and self.panel:IsShown() then self.panel:Hide() else self:Open() end
+        self:Dismiss()
     end)
-
+    self:Build()
 end
 
 function S:Dismiss()

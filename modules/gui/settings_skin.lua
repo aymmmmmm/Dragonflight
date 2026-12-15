@@ -1,0 +1,520 @@
+-- Dragonflight SharedXML/Settings. All coordinates below are display sizes.
+-- Each sprite is a complete texture. Thin strips repeat their source pixels.
+local skin={}
+DFUI.gui.SettingsSkin=skin
+-- ScrollFrame starts 10 units inside the page. Align its headings with
+-- the page title and divider at x=23, in both wide and folded layouts.
+skin.cardInset=13
+local root="Interface\\AddOns\\Dragonflight\\media\\tex\\"
+local art=root.."gui\\settings\\"
+local scroll=root.."interface\\buttons\\minimal-sb-"
+
+local function texture(parent,name,layer)
+    local t=parent:CreateTexture(nil,layer or "ARTWORK")
+    t:SetTexture(art..name)
+    return t
+end
+local function corner(f,name,point,x,y,w,h)
+    local t=texture(f,name)
+    t:SetPoint(point,f,point,x,y)
+    t:SetWidth(w) t:SetHeight(h)
+    return t
+end
+local function between(f,name,left,right)
+    local t=texture(f,name)
+    t:SetPoint("TOPLEFT",left,"TOPRIGHT",0,0)
+    t:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT",0,0)
+    return t
+end
+function skin.Divider(parent,inset,y,right)
+    local line=texture(parent,"divider")
+    line:SetPoint("TOPLEFT",parent,"TOPLEFT",inset,-y)
+    line:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-(right or inset),-y)
+    line:SetHeight(1)
+    return line
+end
+
+-- Match the warm black in the Options reference without bleeding HUD art
+-- through the window. Options_InnerFrame supplies the edge shading.
+function skin.Background(parent,bounds)
+    local fill=parent:CreateTexture(nil,"BACKGROUND")
+    fill:SetTexture("Interface\\Buttons\\WHITE8X8")
+    fill:SetVertexColor(9/255,5/255,3/255,1)
+    fill:SetAllPoints(bounds)
+    return fill
+end
+
+-- The title can stay visible while minimized. Keep the top corners on it,
+-- independent of the lower frame. The inner separator belongs to the rail.
+function skin.Window(work,title,main,rail,height)
+    local first=not title.band
+    if first then
+        local tl=corner(title,"frame-tl","TOPLEFT",-1,0,63.5,32)
+        local tr=corner(title,"frame-tr","TOPRIGHT",5,0,75,32)
+        title.band=between(title,"frame-top",tl,tr)
+    end
+    work.titleBand=title.band
+    local bl=corner(main,"frame-bl","BOTTOMLEFT",-1,-5,20.5,32)
+    local br=corner(main,"frame-br","BOTTOMRIGHT",5,-5,32,32)
+    between(main,"frame-bottom",bl,br)
+    for _,side in ipairs({"left","right"}) do
+        local left=side=="left"
+        local point=left and "TOPLEFT" or "TOPRIGHT"
+        local bottom=left and "BOTTOMLEFT" or "BOTTOMRIGHT"
+        local x=left and -1 or 5
+        local width=left and 8 or 16
+        if first then
+            local upper=texture(title,"frame-"..side)
+            upper:SetWidth(width)
+            upper:SetPoint(point,title,point,x,-32)
+            upper:SetPoint(bottom,title,bottom,x,0)
+        end
+        local lower=texture(main,"frame-"..side)
+        lower:SetWidth(width)
+        lower:SetPoint(point,main,point,x,0)
+        lower:SetPoint(bottom,main,bottom,x,27)
+    end
+    local pad=work.rail and 8 or 17
+    local l=corner(main,"inner-left","TOPLEFT",pad,0,32,height)
+    local r=corner(main,"inner-right","TOPRIGHT",-pad,0,32,height)
+    between(main,"inner-fill",l,r)
+    corner(rail,"inner-rule","TOPRIGHT",0,0,2,height)
+end
+
+function skin.Group(parent,width,height)
+    local f=CreateFrame("Frame",nil,parent)
+    f:SetWidth(width)
+    f:SetHeight(height)
+    return f
+end
+
+function skin.Inset(f,shade)
+    f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1,
+        insets={left=1,right=1,top=1,bottom=1}})
+    f:SetBackdropColor(shade,shade*.82,shade*.72,1)
+    f:SetBackdropBorderColor(.235,.215,.205,1)
+end
+
+function skin.Search(edit)
+    edit:SetBackdrop(nil)
+    local size=DFUI.tools.ScaledSize(DFUI.Typography.body)
+    local hint,clear=DFUI.StylePanelSearch(edit,size)
+    local height=math.max(22,size+8)
+    for _,t in ipairs({edit.capLeft,edit.center,edit.capRight}) do t:SetHeight(height) end
+    DFUI.tools.TrackFont(edit)
+    DFUI.tools.TrackFont(hint)
+    DFUI.Typography.SearchInput(edit,DFUI.tools.GUIFont(),size)
+    clear:SetScript("OnClick",function() edit:SetText("") edit:SetFocus() end)
+end
+
+-- Some of the GUI factories also supply chat, the meter and the game menu.
+function skin.Contains(parent)
+    while parent and parent~=UIParent do
+        if parent.dfSettingsRoot then return true end
+        parent=parent:GetParent()
+    end
+end
+
+function skin.ListEntry(b)
+    if b.dfListEntry then return end
+    b.dfListEntry=true
+    local t=b.dfHighlight
+    t:ClearAllPoints()
+    t:SetAllPoints(b)
+    t:SetTexture(art.."hover")
+    t:SetBlendMode("BLEND")
+end
+function skin.MenuEntry(b)
+    skin.ListEntry(b)
+    b.text:SetFont(DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(DFUI.Typography.dense),"")
+    DFUI.Typography.Shadow(b.text)
+    b.dfMenuCheck=corner(b,"menu-check","LEFT",6,0,15,14)
+    b.dfMenuCheck:Hide()
+end
+function skin.MenuArrow(b)
+    local t=corner(b,"menu-arrow","RIGHT",-13,0,12,5)
+    b.dfMenuArrow=t
+    t:SetDrawLayer("OVERLAY")
+    b.text:ClearAllPoints()
+    b.text:SetPoint("CENTER",b,"CENTER",-10,0)
+end
+
+-- Measure the full localized label again on resize. The item ID used by
+-- the menu and the profile must never contain the displayed ellipsis.
+function skin.ChoiceLabel(b,label)
+    local width=b:GetWidth()-(b.dfMenuArrow and 40 or 20)
+    local path=DFUI.tools.GUIFont()
+    local size=DFUI.Typography.Fit(label,width,path,DFUI.tools.ScaledSize(13),"",10)
+    b.text:SetFont(path,size,"")
+    b.text:SetText(DFUI.TruncateToWidth(label,width,b.text))
+end
+function skin.MenuOpen(b,open)
+    if not b.dfFace or not b.dfSettingsPopup then return end
+    b.dfFace:SetTexture(art..(open and "dropdown-open" or "dropdown"))
+    if b.dfMenuArrow then b.dfMenuArrow:SetTexCoord(0,1,open and 1 or 0,open and 0 or 1) end
+end
+function skin.Category(b,index,full)
+    local bg=texture(b,"header"..(1+math.mod(index-1,3)),"BACKGROUND")
+    bg:SetPoint("TOPLEFT",b,"TOPLEFT",0,0)
+    bg:SetWidth(b:GetWidth())
+    bg:SetHeight(full and 144 or math.floor(b:GetWidth()*144/199))
+    return bg
+end
+function skin.Navigation(b,index)
+    if index then skin.Category(b,index) end
+    skin.ListEntry(b)
+    b.marker=texture(b,"selected")
+    b.marker:SetAllPoints(b)
+    if not index and b:GetWidth()==199 then
+        for _,t in ipairs({b.marker,b.dfHighlight}) do
+            t:ClearAllPoints()
+            t:SetPoint("CENTER",b,"CENTER",0,0)
+            t:SetWidth(187) t:SetHeight(21)
+        end
+    end
+    b.marker:Hide()
+end
+
+function skin.Tab(b,active)
+    if not b.tabLeft then
+        -- Tabs are created without a button skin. The client releases a normal
+        -- texture when it is cleared, so never re-use it as part of a tab.
+        b.dfHighlight:Hide()
+        b.text:SetFont(DFUI.tools.GUIFont(),math.min(16,math.max(11,DFUI.tools.ScaledSize(13))),"")
+        DFUI.Typography.Shadow(b.text)
+        b.tabLeft=corner(b,"tab-left","BOTTOMLEFT",0,0,7,23)
+        b.tabRight=corner(b,"tab-right","BOTTOMRIGHT",0,0,7,23)
+        b.tabMiddle=between(b,"tab-middle",b.tabLeft,b.tabRight)
+    end
+    local prefix=art..(active and "active-" or "tab-")
+    b.tabLeft:SetTexture(prefix.."left")
+    b.tabRight:SetTexture(prefix.."right")
+    b.tabMiddle:SetTexture(prefix.."middle")
+    b.tabLeft:SetHeight(active and 26 or 23)
+    b.tabRight:SetHeight(active and 26 or 23)
+    b.text:ClearAllPoints()
+    b.text:SetPoint("CENTER",b,"BOTTOM",0,active and 13 or 11)
+    b.text:SetTextColor(unpack(active and DFUI.Typography.white or DFUI.Typography.gold))
+end
+
+function skin.WindowButton(b,name)
+    b:SetWidth(18) b:SetHeight(19)
+    b.text:Hide()
+    b:SetNormalTexture(art..name)
+    b:SetPushedTexture(art..name.."-pressed")
+    b.dfHighlight:ClearAllPoints()
+    b.dfHighlight:SetAllPoints(b)
+    b.dfHighlight:SetTexture(art.."window-highlight")
+    b.dfHighlight:SetAlpha(1)
+end
+
+-- UIPanelButtonNoTooltipTemplate keeps both 12px end caps fixed. Change
+-- the three files in place without detaching any native texture handles.
+local function panelButton(b)
+    local h=math.min(b:GetHeight(),math.max(22,DFUI.tools.ScaledSize(13)+8))
+    local left=corner(b,"button-left","LEFT",0,0,12,h)
+    local right=corner(b,"button-right","RIGHT",0,0,12,h)
+    local mid=between(b,"button",left,right)
+    b.dfFace=mid
+    local hi=b.dfHighlight
+    hi:ClearAllPoints()
+    hi:SetPoint("TOPLEFT",left,"TOPLEFT",0,0)
+    hi:SetPoint("BOTTOMRIGHT",right,"BOTTOMRIGHT",0,0)
+    hi:SetTexture(art.."button-hover")
+    function b:PaintPanel(state)
+        if self.dfPanelState==state then return end
+        self.dfPanelState=state
+        local path=art.."button"..state
+        left:SetTexture(path.."-left")
+        mid:SetTexture(path)
+        right:SetTexture(path.."-right")
+    end
+    b.dfPanelState=""
+    local function release()
+        if b.dfPanelState=="-down" then b:PaintPanel("") end
+    end
+    b:SetScript("OnMouseDown",function()
+        if b.dfPanelState~="-disabled" then b:PaintPanel("-down") end
+    end)
+    b:SetScript("OnMouseUp",release)
+    b:SetScript("OnHide",release)
+end
+
+function skin.Button(b,primary)
+    if b.dfFace or b.tabLeft then return end
+    b:SetBackdrop(nil)
+    local text=b.text:GetText()
+    local size=DFUI.Typography.Fit(text or "",b:GetWidth()-12,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(13),"",10)
+    b.text:SetFont(DFUI.tools.GUIFont(),size,"")
+    DFUI.Typography.Shadow(b.text)
+    local arrow=not b.popup and (text=="<" or text==">")
+    if not arrow and primary then return panelButton(b) end
+    local name=arrow and (text=="<" and "back" or "next") or "dropdown"
+    local face=texture(b,name)
+    face:SetAllPoints(b)
+    b.dfFace=face
+    b:SetNormalTexture(face)
+    local hi=b.dfHighlight
+    hi:ClearAllPoints()
+    hi:SetAllPoints(b)
+    if arrow then
+        b.text:Hide()
+        hi:SetTexture(art..name)
+        hi:SetAlpha(.35)
+        b:SetPushedTexture(art..name.."-down")
+        b:SetDisabledTexture(art..name.."-disabled")
+    else
+        hi:SetTexture(art.."dropdown-open")
+        hi:SetAlpha(.28)
+        b:SetPushedTexture(art.."dropdown-open")
+    end
+end
+function skin.Checkbox(w)
+    if w.dfCheck then return end
+    w.dfCheck=true
+    w:SetNormalTexture(art.."box")
+    w:SetPushedTexture(art.."box")
+    w:SetCheckedTexture(art.."check")
+    if w.SetDisabledCheckedTexture then w:SetDisabledCheckedTexture(art.."check-off") end
+    w:SetHighlightTexture(art.."box","ADD")
+end
+function skin.Scrollbar(slider,height,base)
+    if slider.dfThumb then
+        slider.dfThumb:SetHeight(height)
+        if slider.up then slider.up:Hide() slider.down:Hide() end
+        return
+    end
+    local track=slider:CreateTexture(nil,"BACKGROUND")
+    track:SetWidth(8)
+    track:SetPoint("TOP",slider,"TOP",0,0)
+    track:SetPoint("BOTTOM",slider,"BOTTOM",0,0)
+    track:SetTexture(scroll.."track-mid")
+    local thumb=slider:CreateTexture(nil,"OVERLAY")
+    thumb:SetWidth(8) thumb:SetHeight(height)
+    thumb:SetTexture(scroll.."thumb")
+    slider:SetThumbTexture(thumb)
+    slider.dfThumb=thumb
+    if not base then return end
+    -- Follow the native thumb so dragging and scrolling use the same range.
+    local function cap(region,name,layer,point,relative)
+        local t=slider:CreateTexture(nil,layer)
+        t:SetTexture(scroll..name)
+        t:SetWidth(8) t:SetHeight(8)
+        t:SetPoint(point,region,relative,0,0)
+        return t
+    end
+    cap(track,"track-top","BACKGROUND","BOTTOM","TOP")
+    cap(track,"track-bot","BACKGROUND","TOP","BOTTOM")
+    local top=cap(thumb,"thumb-top","OVERLAY","BOTTOM","TOP")
+    local bot=cap(thumb,"thumb-bot","OVERLAY","TOP","BOTTOM")
+    local over,down
+    local function paint()
+        local state=down and "-down" or over and "-over" or ""
+        top:SetTexture(scroll.."thumb-top"..state)
+        thumb:SetTexture(scroll.."thumb"..state)
+        bot:SetTexture(scroll.."thumb-bot"..state)
+    end
+    slider:SetScript("OnEnter",function() over=true paint() end)
+    slider:SetScript("OnLeave",function() over=nil paint() end)
+    slider:SetScript("OnMouseDown",function() base:StopScroll() down=true paint() end)
+    slider:SetScript("OnMouseUp",function() down=nil paint() end)
+    slider:SetScript("OnHide",function() over,down=nil,nil paint() end)
+    local function arrow(name,dir,anchor,relative)
+        local b=CreateFrame("Button",nil,slider)
+        b:SetPoint(anchor,slider,relative,0,8*dir)
+        b:SetWidth(17) b:SetHeight(11)
+        b:SetNormalTexture(scroll.."arrow-"..name)
+        local path=art.."arrow-"..(dir>0 and "top" or "bottom")
+        b:SetPushedTexture(path.."-down")
+        b:SetHighlightTexture(path.."-over","BLEND")
+        b:SetScript("OnClick",function() if not b.dfBlocked then base:ScrollByWheel(dir) end end)
+        return b
+    end
+    slider.up=arrow("up",1,"BOTTOM","TOP")
+    slider.down=arrow("down",-1,"TOP","BOTTOM")
+end
+local function setStepBlocked(b,blocked)
+    if b.dfBlocked==blocked then return end
+    b.dfBlocked=blocked
+    if blocked then b:Disable() else b:Enable() end
+    b:SetAlpha(blocked and .5 or 1)
+end
+function skin.ScrollPosition(slider,value,range)
+    if not slider.up then return end
+    setStepBlocked(slider.up,value<=0)
+    setStepBlocked(slider.down,value>=range)
+end
+function skin.Slider(w)
+    if w.dfThumb then return end
+    w:SetBackdrop(nil)
+    local left=corner(w,"slider-left","LEFT",0,0,11,17)
+    local right=corner(w,"slider-right","RIGHT",0,0,11,17)
+    between(w,"slider-middle",left,right)
+    local thumb=texture(w,"thumb","OVERLAY")
+    thumb:SetWidth(20) thumb:SetHeight(19)
+    w:SetThumbTexture(thumb)
+    w.dfThumb=thumb
+end
+
+-- The step buttons stay with their page when a widget is borrowed. Both
+-- layouts call the same handlers as Shift-wheel and the drop-down menu.
+function skin.Steppers(row,input)
+    input=input or row.input
+    local function step(name,delta,point,relative)
+        local b=CreateFrame("Button",nil,row)
+        b:SetWidth(18) b:SetHeight(26)
+        b:SetPoint(point,input,relative,0,0)
+        local t=texture(b,name)
+        t:SetPoint("CENTER",b,"CENTER",0,0)
+        t:SetWidth(delta<0 and 11 or 9) t:SetHeight(19)
+        b:SetNormalTexture(t)
+        b:SetScript("OnClick",function() if not b.dfBlocked then input:StepValue(delta) end end)
+        return b
+    end
+    return step("less",-1,"RIGHT","LEFT"),step("more",1,"LEFT","RIGHT")
+end
+
+local function choiceStep(panel,w,delta)
+    local b=DFUI.tools.CreateButton(panel,delta<0 and "<" or ">",31,31)
+    b:SetPoint(delta<0 and "RIGHT" or "LEFT",w,delta<0 and "LEFT" or "RIGHT",0,0)
+    b:SetScript("OnClick",function() if not b.dfBlocked then w:StepChoice(delta) end end)
+    return b
+end
+
+-- Only the settings row arrows stop at the ends. Preview selectors can cycle.
+function skin.UpdateSteps(w)
+    if not w.dfSteps then return end
+    local disabled=w.isDisabled or w.dfChoiceDisabled or w.dfExternal
+    local low,high,value
+    local tolerance=0
+    if w.dfItems then
+        low,high=1,table.getn(w.dfItems)
+        for i,item in ipairs(w.dfItems) do
+            if item==w.selectedValue then value=i break end
+        end
+    else
+        low,high=w:GetMinMaxValues()
+        value=w:GetValue()
+        tolerance=(w.dfStep or 0)*.5
+        w.dfThumb:SetAlpha(disabled and .7 or 1)
+    end
+    if disabled and w.dfRowGlow then w.dfRowGlow:Hide() end
+    for i,b in ipairs(w.dfSteps) do
+        local blocked=disabled or not value or (i==1 and value<=low+tolerance) or (i==2 and value>=high-tolerance)
+        setStepBlocked(b,blocked)
+    end
+end
+
+-- Keep the preset slider and its existing save/preview handlers behind the swatch.
+local function colorChip(panel,w)
+    local chip=CreateFrame("Button",nil,panel)
+    w.dfChip=chip
+    chip:SetWidth(24) chip:SetHeight(24)
+    skin.Inset(chip,0)
+    chip:SetBackdropBorderColor(1,1,1,1)
+    local fill=chip:CreateTexture(nil,"ARTWORK")
+    chip.fill=fill
+    fill:SetTexture("Interface\\Buttons\\WHITE8X8")
+    fill:SetPoint("TOPLEFT",chip,"TOPLEFT",3,-3)
+    fill:SetPoint("BOTTOMRIGHT",chip,"BOTTOMRIGHT",-3,3)
+    w:RefreshValue(DFUI:GetTempDB(w.moduleName,w.configKey))
+    w.swatch:Hide()
+    function chip:Expand(show)
+        if show then w:Show() else w:Hide() end
+        for _,step in ipairs(w.dfSteps) do
+            if show then step:Show() else step:Hide() end
+        end
+    end
+    chip:SetScript("OnClick",function()
+        if not w.isDisabled and not w.dfExternal then chip:Expand(not w:IsShown()) end
+    end)
+    chip:SetScript("OnHide",function()
+        chip:SetBackdropBorderColor(1,1,1,1)
+        if w:GetParent()==panel then chip:Expand(false) end
+    end)
+    chip:SetScript("OnEnter",function()
+        if w.isDisabled or w.dfExternal then return end
+        chip:SetBackdropBorderColor(1,.82,0,1)
+        GameTooltip:SetOwner(chip,"ANCHOR_RIGHT")
+        GameTooltip:SetText("点击切换调色滑条，Shift + 滚轮选择颜色")
+        GameTooltip:Show()
+    end)
+    chip:SetScript("OnLeave",function()
+        chip:SetBackdropBorderColor(1,1,1,1)
+        if GameTooltip:IsOwned(chip) then GameTooltip:Hide() end
+    end)
+    chip:EnableMouseWheel(true)
+    chip:SetScript("OnMouseWheel",function()
+        if IsShiftKeyDown() then w:StepValue(arg1>0 and 1 or -1)
+        else DFUI.gui.Base:ScrollByWheel(arg1) end
+    end)
+    chip:Expand(false)
+end
+
+-- Keep hover art behind labels and controls. No extra mouse target over the
+-- scroll frame, and no row highlight when the workspace borrows this widget.
+local function rowHighlight(panel,w,y,height)
+    local glow=w.dfRowGlow
+    if not glow then
+        glow=panel:CreateTexture(nil,"BACKGROUND")
+        glow:SetTexture(1,1,1,.1)
+        glow:Hide()
+        w.dfRowGlow=glow
+        local function enter()
+            if w:GetParent()==panel and not w.isDisabled and not w.dfExternal then glow:Show() end
+        end
+        local function leave() glow:Hide() end
+        local function watch(control)
+            DFUI.env.HookScript(control,"OnEnter",enter)
+            DFUI.env.HookScript(control,"OnLeave",leave)
+            DFUI.env.HookScript(control,"OnHide",leave)
+        end
+        watch(w)
+        for _,step in ipairs(w.dfSteps) do watch(step) end
+        if w.dfChip then watch(w.dfChip) end
+    end
+    glow:ClearAllPoints()
+    glow:SetPoint("TOPLEFT",panel,"TOPLEFT",8,2-y)
+    glow:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-6,2-y)
+    glow:SetHeight(height)
+end
+
+function skin.PlaceControl(panel,w,kind,column,y,rowHeight)
+    local space=panel:GetWidth()-column-6
+    local height=rowHeight-6
+    w:ClearAllPoints()
+    if kind=="checkbox" then
+        w:SetWidth(30) w:SetHeight(29)
+        w:SetPoint("TOPLEFT",panel,"TOPLEFT",column,-y)
+        local left,right=column-8,space-30
+        if w.SetHitRectInsets then w:SetHitRectInsets(-left,-right,-2,31-height) end
+        local glow=w.areaGlow
+        glow:ClearAllPoints()
+        glow:SetPoint("TOPLEFT",w,"TOPLEFT",-left,2)
+        glow:SetWidth(30+left+right)
+        glow:SetHeight(height)
+        glow:SetTexture(1,1,1,.1)
+        glow:SetBlendMode("BLEND")
+        glow:SetAlpha(w.isDisabled and 0 or 1)
+    elseif kind=="dropdown" then
+        w:SetWidth(math.min(230,space-62)) w:SetHeight(35)
+        w:SetPoint("TOPLEFT",panel,"TOPLEFT",column+31,-y+2)
+        if not w.dfSteps then w.dfSteps={choiceStep(panel,w,-1),choiceStep(panel,w,1)} end
+        skin.ChoiceLabel(w,w.choiceLabel(w.selectedValue))
+    else
+        if not w.dfSteps then w.dfSteps={skin.Steppers(panel,w)} end
+        if kind=="colour" then
+            if not w.dfChip then colorChip(panel,w) end
+            w.dfChip:ClearAllPoints()
+            w.dfChip:SetPoint("TOPLEFT",panel,"TOPLEFT",column+3,-y-3)
+            column=column+36
+            space=space-36
+        end
+        w:SetWidth(math.min(212,space-(kind=="colour" and 78 or 94)))
+        w:SetPoint("TOPLEFT",panel,"TOPLEFT",column+18,-y-3)
+        w.valueText:ClearAllPoints()
+        w.valueText:SetPoint("LEFT",w,"RIGHT",23,0)
+    end
+    if w.dfSteps then rowHighlight(panel,w,y,height) end
+    skin.UpdateSteps(w)
+end

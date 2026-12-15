@@ -15,7 +15,7 @@ DFUI:NewDefaults("GUI-Dragonflight", {
         "DieDieDie"
     }, nil, "主屏幕", 1, "配置界面字体（预览：巨龙时代 Dragonflight 123）", nil, nil},
     smallerFrame = {true, "checkbox", nil, nil, "主屏幕", 2, "更改主框架的缩放", nil, nil},
-    sideView = {.3, "slider", {.1, .8, 0.1}, nil, "主屏幕", 3, "更改侧视图的透明度", "", nil},
+    sideView = {.3, "slider", {.1, .8, 0.1}, nil, "主屏幕", 3, "预览区背景不透明度", "", nil},
     homeMinMaxColor = {{1, .82, 0}, "colour", nil, nil, "主屏幕", 4, "更改关闭和最小化按钮的颜色", nil, nil},
     homeTimeColor = {{1, .82, 0}, "colour", nil, nil, "主屏幕", 5, "更改主屏幕时间的颜色", nil, nil},
     guiFontScale = {1.0, "slider", {0.7, 1.5, 0.1}, nil, "主屏幕", 6, "调整配置界面字体大小（需重载UI）", "", nil},
@@ -228,6 +228,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         reveal(self.mainFrame)
         reveal(self.titleFrame)
         Setup.minBtn.text:SetText("最小化")
+        DFUI.gui.SettingsSkin.WindowButton(Setup.minBtn,"minicondense")
         self:ClampWindow()
         if tab then self:SelectTab(tab)
         elseif not self.workspace then
@@ -254,6 +255,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
             if Base.mainFrame:IsShown() and not closing(Base.mainFrame) and not closing(Base.titleFrame) then
                 dismiss(Base.mainFrame)
                 Setup.minBtn.text:SetText("还原")
+                DFUI.gui.SettingsSkin.WindowButton(Setup.minBtn,"expand")
             else
                 Base:OpenConfig()
             end
@@ -261,7 +263,8 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
 
         if not self.closeBtn then
             self.closeBtn = DFUI.tools.CreateButton(Base.titleFrame, "关闭", 56, 24, true, {1,0,0})
-            self.closeBtn:SetPoint("TOPRIGHT", Base.mainFrame, "TOPRIGHT", -115, 28)
+            self.closeBtn:SetPoint("TOPRIGHT", Base.titleFrame, "TOPRIGHT", -3, -1)
+            DFUI.gui.SettingsSkin.WindowButton(self.closeBtn,"exit")
             self.closeBtn:SetScript("OnClick", function()
                 Toggle()
             end)
@@ -269,7 +272,8 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
 
         if not self.minBtn then
             self.minBtn = DFUI.tools.CreateButton(Base.titleFrame, "最小化", 72, 24, true, {1,0,0})
-            self.minBtn:SetPoint("RIGHT", self.closeBtn, "LEFT", -4, 0)
+            self.minBtn:SetPoint("RIGHT", self.closeBtn, "LEFT", -2, 0)
+            DFUI.gui.SettingsSkin.WindowButton(self.minBtn,"minicondense")
             self.minBtn:SetScript("OnClick", function()
                 MinMax()
             end)
@@ -325,9 +329,13 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
     end
 
     callbacks.homeMinMaxColor = function (value)
-        Setup.closeBtn.text:SetTextColor(value[1], value[2], value[3])
-        Setup.minBtn.text:SetTextColor(value[1], value[2], value[3])
+        for _,b in ipairs({Setup.closeBtn,Setup.minBtn}) do
+            b.dfHighlight:SetVertexColor(unpack(value))
+            b.text:SetTextColor(unpack(value))
+        end
+        if Base.closeButton then Base.closeButton.text:SetTextColor(unpack(value)) end
     end
+    callbacks.homeMinMaxColor(DFUI:GetTempDB("GUI-Dragonflight","homeMinMaxColor"))
 
     callbacks.smallerFrame = function (value)
         local x, y = Base.mainFrame:GetLeft(), Base.mainFrame:GetTop()
@@ -344,8 +352,8 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
     end
 
     callbacks.sideView = function (value)
-        if Base.selectedTab > 4 then
-            Base.rightTex:SetAlpha(value)
+        if DFUI.gui.Samples.panel then
+            DFUI.gui.Samples:StylePanel(DFUI.gui.Samples.panel,value)
         end
     end
 

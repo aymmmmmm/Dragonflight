@@ -93,20 +93,7 @@ DFUI:NewMod("Gui-mods", 3, function()
     }
 
     -- 创建分类背景面板
-    local function CreateCategoryPanel(parent, width, height)
-        local bg = CreateFrame("Frame", nil, parent)
-        bg:SetWidth(width)
-        bg:SetHeight(height)
-        bg:SetBackdrop({
-            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 16,
-            insets = { left = 4, right = 4, top = 4, bottom = 4 }
-        })
-        bg:SetBackdropColor(0.10, 0.07, 0.03, 0.4)
-        bg:SetBackdropBorderColor(0.48, 0.33, 0.09, 0.3)
-        return bg
-    end
+    local CreateCategoryPanel = DFUI.gui.SettingsSkin.Group
 
     function Setup:Modules()
         if self.init then return end
@@ -217,12 +204,7 @@ DFUI:NewMod("Gui-mods", 3, function()
                 catDesc:SetPoint("TOPLEFT", catPanel, "TOPLEFT", 16, -descY)
 
                 -- 分隔线（标题+描述 与 checkbox 之间）
-                local sepLine = catPanel:CreateTexture(nil, "ARTWORK")
-                sepLine:SetTexture("Interface\\Buttons\\WHITE8X8")
-                sepLine:SetHeight(1)
-                sepLine:SetWidth(self.PANEL_WIDTH - 30)
-                sepLine:SetPoint("TOPLEFT", catPanel, "TOPLEFT", 15, -sepY)
-                sepLine:SetVertexColor(0.48, 0.33, 0.09, 0.25)
+                DFUI.gui.SettingsSkin.Divider(catPanel,15,sepY)
 
                 -- 渲染 checkbox（在面板内部定位）
                 local rows={}

@@ -181,7 +181,7 @@ function S:GuardChoice(m,k,value)
     if not r then return false end
     self:Sync(r)
     if value==self:Values(r) then return true end
-    if not self.panel then self:Build() end
+    self:SizeResults()
     self.panel:Show()
     self:AskChange(r,warning,value)
     return true
@@ -227,29 +227,29 @@ function S:BindFilterTip(b,key)
     b:SetScript("OnLeave",T.LeavePanelTip)
 end
 
-function S:BuildActions(button)
-    local function toggle(key,x,w)
-        local text=self.tabLabels[key]
-        local b
-        b=button(text,x,17,w,function()
-            if self.base.workspace then return self.base.workspace:Filter(key) end
-            self[key]=not self[key]
-            b.text:SetText((self[key] and "● " or "")..text)
-            b.text:SetTextColor(unpack(self[key] and DFUI.Typography.selected or DFUI.Typography.white))
-            self:Refresh()
-        end)
+function S:BuildActions()
+    local function toggle(key,x,width)
+        local b=T.CreateButton(self.base.titleFrame,self.tabLabels[key],width,37,true)
         self:BindFilterTip(b,key)
+        b:SetPoint("BOTTOMLEFT",self.base.titleFrame,"BOTTOMLEFT",x,0)
+        b:SetScript("OnClick",function()
+            if self.base.workspace then return self.base.workspace:Filter(key) end
+            if self.confirm:IsShown() then return end
+            self[key]=not self[key]
+            if not self.recent and not self.changed and self.edit:GetText()=="" then self.panel:Hide()
+            else self:Open() end
+        end)
         self[key.."Button"]=b
     end
-    toggle("recent",435,104)
-    toggle("changed",546,166)
+    toggle("recent",110,100)
+    toggle("changed",215,140)
     local confirm=CreateFrame("Frame",nil,self.panel)
     confirm:SetFrameLevel(self.panel:GetFrameLevel()+8)
     confirm:SetAllPoints(self.panel)
     confirm:EnableMouse(true)
     confirm:EnableMouseWheel(true)
     confirm:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
-    confirm:SetBackdropColor(.04,.05,.07,.97)
+    confirm:SetBackdropColor(.055,.042,.034,1)
     local text=T.CreateFont(confirm,14,"",{1,.82,.35})
     text:SetWidth(720)
     text:SetPoint("CENTER",confirm,"CENTER",0,36)

@@ -37,27 +37,11 @@ local function at(w,owner,x,y)
     w:SetPoint("TOPLEFT",owner,"TOPLEFT",x,-y)
     return w
 end
-local function surface(f,r,g,b)
-    f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
-    f:SetBackdropColor(r,g,b,1)
-end
-local art="Interface\\AddOns\\Dragonflight\\media\\tex\\interface\\"
+local skin=DFUI.gui.SettingsSkin
 local gold={1,.82,0}
-local white={1,.97,.91}
-local muted={.79,.72,.61}
+local white={1,1,1}
+local muted={.74,.74,.74}
 local headerHeight=72
-local function metal(parent,layer,asset,left,right,top,bottom)
-    local tex=parent:CreateTexture(nil,layer)
-    tex:SetTexture(art..asset)
-    tex:SetTexCoord(left,right,top,bottom)
-    return tex
-end
-local function edge(f,r,g,b)
-    f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=10,
-        insets={left=2,right=2,top=2,bottom=2}})
-    f:SetBackdropColor(r,g,b,1)
-    f:SetBackdropBorderColor(.54,.46,.35,1)
-end
 local sample=DFUI.gui.Samples
 local scenes={
     ["玩家"]={"Unit",1},["目标"]={"Unit",2},["宠物"]={"Unit",3},["队伍"]={"Unit",4},
@@ -81,23 +65,8 @@ end
 function W:Font(fs,size,width)
     font(fs,size,width)
 end
--- Keep the original button scripts, highlight and disabled states.
 local function style(w,primary)
-    if not w.dfFace then
-        edge(w,.092,.077,.062)
-        local face
-        if primary then
-            face=metal(w,"ARTWORK","redbutton2x.BLP",0,80/128,0,22/128)
-        else
-            face=w:CreateTexture(nil,"ARTWORK")
-            face:SetTexture("Interface\\Buttons\\WHITE8X8")
-            face:SetVertexColor(.22,.2,.17,.85)
-            if face.SetGradientAlpha then face:SetGradientAlpha("VERTICAL",.05,.04,.03,.5,.34,.31,.27,.95) end
-        end
-        face:SetPoint("TOPLEFT",w,"TOPLEFT",3,-3)
-        face:SetPoint("BOTTOMRIGHT",w,"BOTTOMRIGHT",-3,3)
-        w.dfFace=face
-    end
+    skin.Button(w,primary)
     if w.text then
         font(w.text,13,w:GetWidth()-14)
         if w.popup then w.dfWorkspace=true end
@@ -107,7 +76,7 @@ function W:Skin(w,primary)
     style(w,primary)
 end
 function W:Field(w)
-    edge(w,.045,.039,.034)
+    skin.Inset(w,.03)
 end
 -- Shared presentation for profile, migration and diagnostics. Business handlers
 -- stay with their original modules. Coordinates use the same 820-wide safe area.
@@ -125,10 +94,9 @@ function W:PageButton(parent,title,x,y,width,fn,tint)
     return at(b,parent,x,y)
 end
 function W:PageRule(parent,y,width)
-    local line=at(parent:CreateTexture(nil,"BACKGROUND"),parent,8,y)
+    local line=skin.Divider(parent,8,y)
+    at(line,parent,8,y)
     line:SetWidth((width or 820)-16)
-    line:SetHeight(1)
-    line:SetTexture(.41,.34,.24,.65)
 end
 function W.SameSnapshot(a, b)
     if a == b then return true end
@@ -244,7 +212,7 @@ function W:Preview()
         self.previewTitle=at(T.CreateFont(panel,13,"实时预览",white),panel,16,14)
         font(self.previewTitle,13)
         sample.caption:SetTextColor(unpack(muted))
-        edge(panel,.063,.053,.046)
+        sample:StylePanel(panel)
         for _,btn in ipairs({sample.previous,sample.object,sample.copy,sample.resize}) do style(btn) end
     end
     if side then self.previewTitle:Hide() else self.previewTitle:Show() end
@@ -327,34 +295,23 @@ function W:Clamp()
     self.width,self.compact=width,compact
     if compact then self.rail:Hide() else self.rail:Show() end
     S.edit:SetWidth(compact and 282 or 314)
-    at(S.edit,title,width-S.edit:GetWidth()-18,34)
+    S.edit.center:SetWidth(S.edit:GetWidth()-11)
+    at(S.edit,title,width-S.edit:GetWidth()-18,36)
     self.left=compact and 12 or 214
     self.room=width-self.left-12
-    b.rightTex:SetWidth(self.room+12)
     self.body:SetWidth(self.room)
     at(self.body,main,self.left,0)
     if self.sheet then self:Header(self.current)
     elseif self.current then self:Refresh() end
 end
-function W:ScrollSkin(slider,height)
-    local track=slider:CreateTexture(nil,"BACKGROUND")
-    track:SetWidth(7)
-    track:SetPoint("TOP",slider,"TOP",0,0)
-    track:SetPoint("BOTTOM",slider,"BOTTOM",0,0)
-    track:SetTexture(.18,.14,.1,.8)
-    local thumb=slider:CreateTexture(nil,"OVERLAY")
-    thumb:SetWidth(7) thumb:SetHeight(height)
-    thumb:SetTexture(.55,.39,.23,1)
-    slider:SetThumbTexture(thumb)
-end
 function W:BuildNavigation()
     local rail=self.rail
-    local scroll=at(CreateFrame("ScrollFrame",nil,rail),rail,4,6)
-    self.navScroll,self.navHeight=scroll,564
+    local scroll=at(CreateFrame("ScrollFrame",nil,rail),rail,2,8)
+    self.navScroll,self.navHeight=scroll,558
     scroll:SetWidth(181) scroll:SetHeight(self.navHeight)
     local list=CreateFrame("Frame",nil,scroll)
     list:SetWidth(181)
-    local slider=at(CreateFrame("Slider",nil,rail),rail,184,6)
+    local slider=at(CreateFrame("Slider",nil,rail),rail,184,8)
     self.navSlider=slider
     slider:SetWidth(14) slider:SetHeight(self.navHeight)
     slider:SetOrientation("VERTICAL") slider:SetValueStep(1)
@@ -364,14 +321,13 @@ function W:BuildNavigation()
     self.objectButtons={}
     local y=0
     local function add(name,heading)
-        local h=heading and 34 or 30
+        local h=heading and 32 or 26
         local btn=at(T.CreateButton(list,name,181,h,true,gold),list,0,y)
         btn.navTop=y
         btn:EnableMouseWheel(true) btn:SetScript("OnMouseWheel",wheel)
         btn.text:ClearAllPoints()
-        btn.text:SetPoint("LEFT",btn,"LEFT",heading and 14 or 29,0)
+        btn.text:SetPoint("LEFT",btn,"LEFT",heading and 18 or 34,0)
         if heading then
-            style(btn)
             self.buttons[name]=btn
             btn:SetScript("OnClick",function() W:Section(name) end)
         else
@@ -379,15 +335,11 @@ function W:BuildNavigation()
             btn:SetScript("OnClick",function() W:Open(name) end)
         end
         font(btn.text,heading and 14 or 13,heading and 158 or 146)
-        btn.marker=btn:CreateTexture(nil,"ARTWORK")
-        btn.marker:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-        btn.marker:SetAllPoints(btn)
-        btn.marker:SetVertexColor(1,.78,.28,.65)
-        btn.marker:Hide()
+        skin.Navigation(btn,heading)
         y=y+h
     end
-    for _,section in ipairs(self.names) do
-        add(section,true)
+    for index,section in ipairs(self.names) do
+        add(section,index)
         for _,name in ipairs(self.sections[section]) do
             if name~=section then add(name,false) end
         end
@@ -397,7 +349,7 @@ function W:BuildNavigation()
     scroll:SetScrollChild(list)
     scroll:UpdateScrollChildRect()
     self.navMax=math.max(0,y-self.navHeight)
-    self:ScrollSkin(slider,math.floor(self.navHeight*self.navHeight/y))
+    skin.Scrollbar(slider,math.floor(self.navHeight*self.navHeight/y))
     slider:SetMinMaxValues(0,self.navMax)
     slider:SetValue(0)
 end
@@ -416,11 +368,12 @@ function W:HighlightObject(obj)
 end
 function W:Attach(base,home)
     if base.workspace then return end
-    if not (base.leftTex and base.rightTex and home and home.closeBtn and home.minBtn and home.timeText) then return end
+    if not (base.leftTex and home and home.closeBtn and home.minBtn and home.timeText) then return end
     if sample.docked or sample.pageKind then sample:Close() end
     if not self.loaded then self:Baseline() end
     base.workspace,self.base=self,base
     local main,title=base.mainFrame,base.titleFrame
+    base.frameArt:Hide()
     base.tabFrame:Hide() base.panelTitle:Hide() base.wheelHint:Hide() base.subFrame:Hide()
     base:StopScroll()
     base.CONSTANTS.SCROLL_STEP_SIZE=132
@@ -434,40 +387,19 @@ function W:Attach(base,home)
     home.closeBtn:ClearAllPoints() home.closeBtn:SetPoint("TOPRIGHT",title,"TOPRIGHT",-6,-2)
     self.headerHeight=headerHeight
     DFUI.gui.Samples.toggle:Hide()
-    self.rail=at(CreateFrame("Frame",nil,main),main,0,0)
+    self.rail=at(CreateFrame("Frame",nil,main),main,8,0)
     self.rail:SetWidth(202) self.rail:SetHeight(576)
-    edge(self.rail,.052,.043,.037)
     self.body=CreateFrame("Frame",nil,main)
     self.body:SetHeight(576)
-    edge(main,.055,.046,.039)
-    local rock=main:CreateTexture(nil,"BACKGROUND")
-    rock:SetTexture(art.."UI-Background-Rock.blp")
-    rock:SetPoint("TOPLEFT",main,"TOPLEFT",4,-4)
-    rock:SetPoint("BOTTOMRIGHT",main,"BOTTOMRIGHT",-4,4)
-    rock:SetAlpha(.16)
-    base.panelFading=false
-    DFUI.activeScripts["GUI PanelFade"]=false
+    base.leftTex:ClearAllPoints()
+    base.leftTex:SetAllPoints(main)
+    skin.Window(self,title,main,self.rail,574)
+    skin.Divider(self.body,8,48)
     -- The ScrollFrame is a sibling of the toolbar. Keep its entire viewport clear.
-    base.leftTex:Hide()
-    base.rightTex:ClearAllPoints()
-    base.rightTex:SetPoint("TOPRIGHT",main,"TOPRIGHT",0,0)
-    base.rightTex:SetHeight(576)
-    base.rightTex:SetVertexColor(.045,.036,.03,1)
-    base.rightTex:SetAlpha(DFUI:GetTempDB("GUI-Dragonflight","sideView") or .3)
     self.body:SetFrameLevel(main:GetFrameLevel()+1)
     base.scrollFrame:SetFrameLevel(main:GetFrameLevel()+2)
     base.slider:SetFrameLevel(main:GetFrameLevel()+3)
     font(base.dragonText,14)
-    surface(title,.069,.057,.046)
-    self.titleBand=metal(title,"ARTWORK","UIFrameMetalHorizontal2x.BLP",0,1,37/256,77/256)
-    self.titleBand:SetPoint("TOPLEFT",title,"TOPLEFT",0,0)
-    self.titleBand:SetPoint("TOPRIGHT",title,"TOPRIGHT",0,0)
-    self.titleBand:SetHeight(28)
-    for _,b in ipairs({home.minBtn,home.closeBtn}) do
-        b:SetHeight(24)
-        style(b,b==home.closeBtn)
-        b.text:SetTextColor(unpack(DFUI:GetTempDB("GUI-Dragonflight","homeMinMaxColor")))
-    end
     home.timeText:SetTextColor(unpack(DFUI:GetTempDB("GUI-Dragonflight","homeTimeColor")))
     sample.toggle:SetParent(self.body)
     sample.toggle:ClearAllPoints()
@@ -482,7 +414,6 @@ function W:Attach(base,home)
     self.footer:SetPoint("BOTTOMRIGHT",main,"BOTTOMRIGHT",0,0)
     self.footer:SetHeight(36)
     self.footer:SetFrameLevel(main:GetFrameLevel()+4)
-    edge(self.footer,.064,.052,.043)
     self.scope=at(label(self.footer,12,muted),self.footer,16,9)
     self.notice=at(label(self.footer,12,gold),self.footer,245,9)
     self.content=CreateFrame("Frame",nil,base.scrollFrame)
@@ -493,7 +424,7 @@ function W:Attach(base,home)
     self.nextGroup=button(self.body,">",30,function() W:StepGroup(1) end)
     self.sectionPicker=picker(self.body,self.names,152,function(v) W:Section(v) end)
     self:BuildNavigation()
-    self:ScrollSkin(base.slider,36)
+    skin.Scrollbar(base.slider,36)
     self:InitActions()
     self:Clamp()
     self:Open("概览")
@@ -594,15 +525,24 @@ local function release(row)
     local w=row.input
     w:ClearAllPoints()
     w:SetParent(old.parent)
+    if w.dfChip then
+        w.swatch:Hide()
+        w.dfChip:Expand(old.expanded)
+    end
     for _,point in ipairs(old.points) do w:SetPoint(unpack(point)) end
     if w.label and old.label then w.label:Show() end
     if old.hit and old.hit[1] then w:SetHitRectInsets(unpack(old.hit))
     elseif w.SetHitRectInsets then w:SetHitRectInsets(0,0,0,0) end
     w:SetWidth(old.width) w:SetHeight(old.height)
+    if old.valuePoint then
+        w.valueText:ClearAllPoints()
+        w.valueText:SetPoint(unpack(old.valuePoint))
+    end
     row.old,row.input=nil,nil
 end
 local function mount(row,w)
     local old={points={},parent=w:GetParent(),width=w:GetWidth(),height=w:GetHeight()}
+    if w.valueText then old.valuePoint={w.valueText:GetPoint()} end
     for i=1,w:GetNumPoints() or 0 do table.insert(old.points,{w:GetPoint(i)}) end
     if w.label then old.label=w.label:IsShown() w.label:Hide() end
     if w.SetHitRectInsets then
@@ -611,6 +551,11 @@ local function mount(row,w)
     end
     row.old,row.input=old,w
     w:ClearAllPoints() w:SetParent(row)
+    if w.dfChip then
+        old.expanded=w:IsShown()
+        w.swatch:Show()
+        w:Show()
+    end
 end
 function W:Clear()
     for _,row in ipairs(self.visible) do
@@ -683,6 +628,10 @@ function W:Row(r,y)
             row.label:SetJustifyH("LEFT")
         end
         row.id=r.id
+        local hover=row:CreateTexture(nil,"HIGHLIGHT")
+        hover:SetTexture(1,1,1,.1)
+        hover:SetAllPoints(row)
+        row:EnableMouse(true)
         row.hint=label(row,12,muted)
         row.hint:SetJustifyH("LEFT")
         self.rows[r.id]=row
@@ -780,12 +729,17 @@ function W:Row(r,y)
                 w.text:SetText(DFUI.TruncateToWidth(text,w:GetWidth()-16,w.text))
             end
         elseif w.valueText then
-            w:SetWidth(135) w:SetHeight(30)
+            skin.Slider(w)
+            w:ClearAllPoints()
+            w:SetPoint("LEFT",row,"LEFT",x+18,shift)
+            w:SetWidth(math.min(212,self.listWidth-x-182)) w:SetHeight(30)
+            if not row.less then row.less,row.more=skin.Steppers(row) end
+            w.valueText:ClearAllPoints()
+            w.valueText:SetPoint("LEFT",w,"RIGHT",23,0)
             font(w.valueText,13,76)
-            w:SetBackdropBorderColor(.69,.53,.3,1)
-            w:SetBackdropColor(.12,.09,.05,1)
         elseif (full and r.kind=="checkbox") or (not full and type(DFUI:GetTempDB(r.m,r.k))=="boolean") then
-            w:SetWidth(25) w:SetHeight(25)
+            skin.Checkbox(w)
+            w:SetWidth(30) w:SetHeight(29)
             if w.SetHitRectInsets then
                 if stacked or long then w:SetHitRectInsets(0,0,0,0)
                 else w:SetHitRectInsets(-x+4,-183,math.min(-2,14-h/2),math.min(-2,14-h/2)) end
@@ -810,12 +764,14 @@ function W:Row(r,y)
     end
     if row.reset then
         row.reset:SetWidth(66) row.reset.text:SetText("恢复")
+        style(row.reset)
         row.reset:ClearAllPoints() row.reset:SetPoint("RIGHT",row,"RIGHT",-4,shift)
     end
     row.shift=shift
     if r.id=="Meter.enabled" and DFUI.Meter and DFUI.Meter.db then
         if not row.openMeter then
             row.openMeter=T.CreateButton(row,"显示统计",115,26,false,DFUI.Typography.gold)
+            style(row.openMeter)
             row.openMeter:SetPoint("RIGHT",row,"RIGHT",-92,0)
             row.openMeter:SetScript("OnClick",function()
                 self.base.mainFrame:Hide()

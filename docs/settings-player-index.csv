@@ -255,7 +255,7 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 聊天,输入与交互,聊天交互,滚轮翻页、频道记忆和方向键历史,Chat.shortcuts,-,-,否,聊天交互
 界面,设置窗口,设置窗口外观,配置窗口字体,GUI-Dragonflight.globalFont,-,-,否,主屏幕
 界面,设置窗口,设置窗口外观,缩小配置窗口（85%）,GUI-Dragonflight.smallerFrame,-,-,否,主屏幕
-界面,设置窗口,设置窗口外观,右侧面板背景不透明度,GUI-Dragonflight.sideView,-,-,否,主屏幕
+界面,设置窗口,设置窗口外观,预览区背景不透明度,GUI-Dragonflight.sideView,-,-,否,主屏幕
 界面,设置窗口,设置窗口外观,关闭和最小化按钮颜色,GUI-Dragonflight.homeMinMaxColor,-,-,否,主屏幕
 界面,设置窗口,设置窗口外观,首页时钟颜色,GUI-Dragonflight.homeTimeColor,-,-,否,主屏幕
 界面,设置窗口,设置窗口外观,配置文字缩放（需重载）,GUI-Dragonflight.guiFontScale,-,设置字体大小,否,主屏幕

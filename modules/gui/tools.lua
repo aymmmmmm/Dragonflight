@@ -19,7 +19,7 @@ function DFUI.tools.CreatePanelTitle(parent, text, centerY)
 end
 
 function DFUI.tools.CreateGroupTitle(parent, text, inset)
-    local title = DFUI.tools.CreateFont(parent, DFUI.tools.CATEGORY_FONT_SIZE, text, DFUI.Typography.gold)
+    local title = DFUI.tools.CreateFont(parent, DFUI.tools.CATEGORY_FONT_SIZE, text, DFUI.Typography.white)
     title:SetPoint("TOPLEFT", parent, "TOPLEFT", inset, -10)
     return title
 end
@@ -115,7 +115,9 @@ DFUI.tools.CreateDFUIFrameName = DFUI.tools.CreateDFUIFrame
 
 function DFUI.tools.CreateFont(parent, size, text, colour, align)
     local font = parent:CreateFontString(nil, "OVERLAY")
-    font:SetFont(DFUI.tools.GUIFont(), SS(size or 14), "OUTLINE")
+    local settings=DFUI.gui.SettingsSkin.Contains(parent)
+    font:SetFont(DFUI.tools.GUIFont(), SS(size or 14), settings and "" or "OUTLINE")
+    if settings then DFUI.Typography.Shadow(font) end
     DFUI.tools.TrackFont(font)
     colour = colour or {1, 1, 1}
     font:SetTextColor(colour[1], colour[2], colour[3])
@@ -125,10 +127,12 @@ function DFUI.tools.CreateFont(parent, size, text, colour, align)
 end
 
 function DFUI.tools.CreateButton(parent, text, width, height, noBackdrop, textColor)
+    local panel=not noBackdrop and DFUI.gui.SettingsSkin.Contains(parent)
+    if panel and not textColor then textColor=DFUI.Typography.gold end
     local btn = CreateFrame("Button", nil, parent or UIParent)
     btn:SetWidth(width or 140)
     btn:SetHeight(height or 30)
-    if not noBackdrop then
+    if not noBackdrop and not panel then
         btn:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8X8",
             edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -158,6 +162,7 @@ function DFUI.tools.CreateButton(parent, text, width, height, noBackdrop, textCo
 
     btn.Enable = function(self)
         origEnable(self)
+        if self.PaintPanel then self:PaintPanel("") end
         if textColor then
             btnTxt:SetTextColor(textColor[1], textColor[2], textColor[3])
         else
@@ -167,15 +172,18 @@ function DFUI.tools.CreateButton(parent, text, width, height, noBackdrop, textCo
 
     btn.Disable = function(self)
         origDisable(self)
+        if self.PaintPanel then self:PaintPanel("-disabled") end
         btnTxt:SetTextColor(0.5, 0.5, 0.5)
     end
 
     local highlight = btn:CreateTexture(nil, "HIGHLIGHT")
+    btn.dfHighlight = highlight
     highlight:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
     highlight:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -4)
     highlight:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 4)
     highlight:SetBlendMode("ADD")
 
+    if panel then DFUI.gui.SettingsSkin.Button(btn,true) end
     return btn
 end
 
@@ -193,6 +201,7 @@ function DFUI.tools.CreateIndiCheckbox(parent, name, text)
     checkbox.label = label
 
     checkbox:SetChecked(false)
+    if DFUI.gui.SettingsSkin.Contains(parent) then DFUI.gui.SettingsSkin.Checkbox(checkbox) end
 
     local origEnable = checkbox.Enable
     local origDisable = checkbox.Disable
@@ -212,6 +221,13 @@ end
 
 -- Wheel always navigates unless the user holds Shift over an active value.
 local function sliderWheel(slider, step)
+    slider.dfStep=step
+    if DFUI.gui.SettingsSkin.Contains(slider) then DFUI.gui.SettingsSkin.Slider(slider) end
+    function slider:StepValue(direction)
+        if self.isDisabled or self.dfExternal then return end
+        local low, high = self:GetMinMaxValues()
+        self:SetValue(math.max(low, math.min(high, self:GetValue() + direction * step)))
+    end
     slider:EnableMouseWheel(true)
     slider:SetScript("OnMouseWheel", function()
         local base = DFUI.gui.Base
@@ -219,9 +235,7 @@ local function sliderWheel(slider, step)
             if base then base:ScrollByWheel(arg1) end
             return
         end
-        local low, high = this:GetMinMaxValues()
-        local delta = arg1 > 0 and step or -step
-        this:SetValue(math.max(low, math.min(high, this:GetValue() + delta)))
+        this:StepValue(arg1 > 0 and 1 or -1)
     end)
 end
 
@@ -299,19 +313,32 @@ function DFUI.tools.CloseDropDown()
     if openList then openList:Hide() end
 end
 
+local function choiceButton(parent,text,width,height)
+    local settings=DFUI.gui.SettingsSkin.Contains(parent)
+    local b=DFUI.tools.CreateButton(parent,text,width,height,settings,settings and DFUI.Typography.gold)
+    if settings then DFUI.gui.SettingsSkin.Button(b,false) end
+    return b
+end
+
 local function attachChoices(btn, items, choose)
     local rowHeight = math.max(24, SS(12) + 9)
     local popup = CreateFrame("Frame", nil, UIParent)
     btn.popup = popup
+    btn.dfSettingsPopup=DFUI.gui.SettingsSkin.Contains(btn)
+    btn.dfItems=items
     popup:Hide()
     popup:SetFrameStrata("FULLSCREEN_DIALOG")
     popup:SetClampedToScreen(true)
     popup:EnableMouse(true)
     popup:EnableMouseWheel(true)
-    local bg = popup:CreateTexture(nil, "BACKGROUND")
-    bg:SetTexture("Interface\\Buttons\\WHITE8X8")
-    bg:SetAllPoints(popup)
-    bg:SetVertexColor(.055, .045, .03, .98)
+    if btn.dfSettingsPopup then
+        DFUI.gui.SettingsSkin.Inset(popup,.06)
+    else
+        local bg = popup:CreateTexture(nil, "BACKGROUND")
+        bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+        bg:SetAllPoints(popup)
+        bg:SetVertexColor(.055, .045, .03, .98)
+    end
     local entries, offset, visible = {}, 0, 0
     local count = table.getn(items)
     -- Step buttons and popup entries share one commit path.
@@ -324,10 +351,13 @@ local function attachChoices(btn, items, choose)
     function btn:Enable()
         self.dfChoiceDisabled=nil
         enable(self)
+        DFUI.gui.SettingsSkin.UpdateSteps(self)
     end
     function btn:Disable()
         self.dfChoiceDisabled=true
         disable(self)
+        popup:Hide()
+        DFUI.gui.SettingsSkin.UpdateSteps(self)
     end
     function btn:StepChoice(delta)
         if count<2 or self.isDisabled or self.dfExternal or self.dfChoiceDisabled then return end
@@ -369,6 +399,7 @@ local function attachChoices(btn, items, choose)
     local width = btn:GetWidth()
     for i, item in ipairs(items) do
         local entry = DFUI.tools.CreateButton(popup, item, width, rowHeight-2, true)
+        if btn.dfSettingsPopup then DFUI.gui.SettingsSkin.MenuEntry(entry) end
         entries[i] = entry
         entry.itemText = item
         width = math.max(width, (entry.text:GetStringWidth() or 0) + 24)
@@ -387,6 +418,7 @@ local function attachChoices(btn, items, choose)
     prev:SetScript("OnClick", function() showPage(offset-visible) end)
     nextPage:SetScript("OnClick", function() showPage(offset+visible) end)
     popup:SetScript("OnHide", function()
+        DFUI.gui.SettingsSkin.MenuOpen(btn,false)
         if popup.query then popup.query:ClearFocus() end
         if openList == popup then
             openList = nil
@@ -397,16 +429,24 @@ local function attachChoices(btn, items, choose)
     btn:SetScript("OnClick", function()
         if openList == popup then popup:Hide() return end
         DFUI.tools.CloseDropDown()
-        if count == 0 or btn.isDisabled then return end
+        if count == 0 or btn.isDisabled or btn.dfExternal or btn.dfChoiceDisabled then return end
         -- Localize displayed choices on open, keeping the stored item IDs stable.
         if btn.choiceLabel or btn.dfWorkspace or btn.selectedValue then
             local listWidth = btn:GetWidth()
             for i, entry in ipairs(entries) do
                 entry.text:SetText(btn.choiceLabel and btn.choiceLabel(items[i],i) or items[i])
-                if btn.dfWorkspace then DFUI.gui.Workspace:Font(entry.text,13) end
+                if btn.dfWorkspace then
+                    DFUI.gui.Workspace:Font(entry.text,13)
+                end
                 local selected=items[i]==(btn.selectedValue or btn.text:GetText())
-                entry.text:SetTextColor(unpack(selected and DFUI.Typography.selected or DFUI.Typography.white))
-                listWidth = math.max(listWidth, (entry.text:GetStringWidth() or 0) + 24)
+                local typeface=DFUI.Typography
+                if entry.dfMenuCheck then
+                    entry.text:SetTextColor(unpack(selected and typeface.white or typeface.hint))
+                    if selected then entry.dfMenuCheck:Show() else entry.dfMenuCheck:Hide() end
+                else
+                    entry.text:SetTextColor(unpack(selected and typeface.selected or typeface.white))
+                end
+                listWidth = math.max(listWidth, (entry.text:GetStringWidth() or 0) + (entry.dfMenuCheck and 52 or 24))
             end
             popup:SetWidth(listWidth)
             for _, entry in ipairs(entries) do entry:SetWidth(listWidth - 6) end
@@ -422,7 +462,10 @@ local function attachChoices(btn, items, choose)
         end
         local _, screenH = DFUI:GetScreenSizeFor(btn)
         local below, above = btn:GetBottom()-3, screenH-btn:GetTop()-3
-        if btn.searchGroups then
+        if popup.topicToggle then
+            head=popup.topicToggle:GetHeight()+2
+            popup.topicToggle:SetWidth(popup:GetWidth()-6)
+        elseif btn.searchGroups then
             head=36
             if not popup.query then
                 local t=DFUI.tools
@@ -467,6 +510,7 @@ local function attachChoices(btn, items, choose)
         end
         filter(first)
         openList = popup
+        DFUI.gui.SettingsSkin.MenuOpen(btn,true)
         dismiss:Show()
         popup:Show()
         if popup.query then popup.query:SetFocus() end
@@ -474,7 +518,7 @@ local function attachChoices(btn, items, choose)
 end
 
 function DFUI.tools.CreateIndiDropDown(parent, text, items, width, height, onSelect)
-    local btn = DFUI.tools.CreateButton(parent, text or items[1], width or 120, height or 25)
+    local btn = choiceButton(parent, text or items[1], width or 120, height or 25)
     btn.selectedValue = items[1]
     attachChoices(btn, items, function(value)
         btn.selectedValue = value
@@ -486,7 +530,7 @@ function DFUI.tools.CreateIndiDropDown(parent, text, items, width, height, onSel
 
     btn.Enable = function(self)
         origEnable(self)
-        self.text:SetTextColor(1, 1, 1)
+        self.text:SetTextColor(unpack(self.dfSettingsPopup and DFUI.Typography.gold or DFUI.Typography.white))
     end
 
     btn.Disable = function(self)
@@ -591,6 +635,7 @@ function DFUI.tools.CreateCheckbox(parent, name, moduleName, key, noCall)
 
     local currentValue = DFUI:GetTempDB(moduleName, key)
     checkbox:SetChecked(currentValue)
+    if DFUI.gui.SettingsSkin.Contains(parent) then DFUI.gui.SettingsSkin.Checkbox(checkbox) end
 
     checkbox:SetScript("OnClick", function()
         local isChecked = this:GetChecked()
@@ -638,11 +683,13 @@ function DFUI.tools.CreateSlider(parent, name, moduleName, key, minVal, maxVal, 
         self.syncing = true
         self:SetValue(value)
         self.syncing = nil
+        DFUI.gui.SettingsSkin.UpdateSteps(self)
         valueText:SetText(DFUI.gui.Settings:DisplayValue(moduleName,key,value) or string.format(fmt, value))
     end
     slider:RefreshValue(DFUI:GetTempDB(moduleName, key))
     slider:SetScript("OnValueChanged", function()
         if this.syncing or this.isDisabled then return end
+        DFUI.gui.SettingsSkin.UpdateSteps(this)
         local ticks = math.floor((this:GetValue() - minVal) / step + .5)
         local value = math.min(maxVal, math.max(minVal, minVal + ticks * step))
         value = tonumber(string.format("%.6f", value))
@@ -730,6 +777,7 @@ function DFUI.tools.CreateColour(parent, name, moduleName, key)
     slider.configKey = key
 
     local colorSwatch = slider:CreateTexture(nil, "ARTWORK")
+    slider.swatch=colorSwatch
     colorSwatch:SetWidth(20)
     colorSwatch:SetHeight(20)
     colorSwatch:SetPoint("LEFT", valueText, "RIGHT", 5, 0)
@@ -748,16 +796,20 @@ function DFUI.tools.CreateColour(parent, name, moduleName, key)
         self.syncing = true
         self:SetValue(selected)
         self.syncing = nil
+        DFUI.gui.SettingsSkin.UpdateSteps(self)
         colorSwatch:SetVertexColor(rgb[1], rgb[2], rgb[3])
+        if self.dfChip then self.dfChip.fill:SetVertexColor(rgb[1],rgb[2],rgb[3]) end
         valueText:SetText(selected)
     end
     slider:RefreshValue(DFUI:GetTempDB(moduleName, key))
     slider:SetScript("OnValueChanged", function()
         if this.syncing or this.isDisabled then return end
+        DFUI.gui.SettingsSkin.UpdateSteps(this)
         local index = math.min(COLOR_COUNT, math.max(1, math.floor(this:GetValue() + .5)))
         local c = BASIC_COLORS[index]
         valueText:SetText(index)
         colorSwatch:SetVertexColor(c[1], c[2], c[3])
+        if this.dfChip then this.dfChip.fill:SetVertexColor(unpack(c)) end
         DFUI.gui.Settings:Write(moduleName, key, {c[1], c[2], c[3]})
     end)
     sliderWheel(slider, 1)
@@ -766,7 +818,7 @@ end
 
 function DFUI.tools.CreateDropDown(parent, name, moduleName, key, items, noCall, h, w)
     local value = DFUI.tools.FontChoice(DFUI:GetTempDB(moduleName, key), key)
-    local btn = DFUI.tools.CreateButton(parent, value, w, h)
+    local btn = choiceButton(parent, value, w, h)
     if DFUI.tools.FontNote(value, key) then
         btn:SetScript("OnEnter", function()
             GameTooltip:SetOwner(btn,"ANCHOR_RIGHT")
@@ -783,7 +835,11 @@ function DFUI.tools.CreateDropDown(parent, name, moduleName, key, items, noCall,
     btn.choiceLabel=function(v) return DFUI.gui.Settings:DisplayValue(moduleName,key,v) or v end
     function btn:RefreshChoice(v)
         self.selectedValue=DFUI.tools.FontChoice(v,key)
-        self.text:SetText(self.choiceLabel(self.selectedValue))
+        local label=self.choiceLabel(self.selectedValue)
+        if self.dfSteps and not self.dfWorkspace then
+            DFUI.gui.SettingsSkin.ChoiceLabel(self,label)
+        else self.text:SetText(label) end
+        DFUI.gui.SettingsSkin.UpdateSteps(self)
     end
     btn:RefreshChoice(value)
     attachChoices(btn, DFUI.tools.FontChoices(items, key), function(choice)

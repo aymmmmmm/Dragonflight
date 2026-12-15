@@ -1,8 +1,9 @@
 -- Session-only navigation and safety. No UI state is exported with a profile.
 local W,S,T=DFUI.gui.Workspace,DFUI.gui.Settings,DFUI.tools
+local skin=DFUI.gui.SettingsSkin
 local function button(parent,text,width,fn)
     local b=T.CreateButton(parent,text,width,30)
-    W:Skin(b)
+    W:Skin(b,parent==W.footer or parent==W.modal)
     b:SetScript("OnClick",fn)
     return b
 end
@@ -233,10 +234,11 @@ function W:Actions(row,r)
     end
     local disabled=w and (w.isDisabled or w.dfExternal or w.dfChoiceDisabled)
     row.label:SetTextColor(unpack(disabled and {.62,.58,.52} or {1,.82,0}))
-    if row.stepBack then
-        for _,step in ipairs({row.stepBack,row.stepForward}) do
+    if row.stepBack or row.less then
+        for _,step in ipairs({row.stepBack or row.less,row.stepForward or row.more}) do
             if disabled then step:Disable()
-            else step:Enable() step.text:SetTextColor(1,.82,0) end
+            else step:Enable() end
+            step:SetAlpha(disabled and .5 or 1)
         end
     end
     if w and w.valueText and not w.dfDragHook then
@@ -256,8 +258,7 @@ function W:UpdateTabs()
         local active=key=="settings" and not self.searching or S[key]
         b.text:SetText(title)
         b.text:SetTextColor(unpack(active and {1,1,1} or {1,.82,0}))
-        b.dfFace:SetAlpha(active and 1 or .33)
-        b:SetBackdropBorderColor(active and .84 or .45,active and .67 or .37,active and .35 or .28,1)
+        skin.Tab(b,active)
     end
 end
 local function filters() W:UpdateTabs() end
@@ -356,7 +357,8 @@ end
 function W:InitActions()
     local b=self.base
     if not S.panel then S:Build() end
-    S.openButton:Hide()
+    S.settingsTab:Hide()
+    S.heading:Hide()
     for _,r in pairs(S.entries) do
         r.search=nil
     end
@@ -364,25 +366,27 @@ function W:InitActions()
     local edit=S.edit
     edit:SetParent(title)
     edit:SetHeight(30)
-    edit:SetTextInsets(7,6,2,2)
+    local hint,clear=edit.hint,edit.clearButton
     self:Font(edit,13)
-    self:Field(edit)
-    self.placeholder=T.CreateFont(edit,12,"搜索设置名称或设置键",{.79,.72,.61})
+    self.placeholder=hint
+    hint:SetText("搜索设置名称或设置键")
     self:Font(self.placeholder,12)
-    self.placeholder:SetPoint("LEFT",edit,"LEFT",8,0)
-    self.settingsTab=place(button(title,S.tabLabels.settings,80,function()
+    self.settingsTab=place(T.CreateButton(title,S.tabLabels.settings,80,30,true),title,16,self.headerHeight-30)
+    self.settingsTab:SetScript("OnClick",function()
         if W.origin then W:ExitSearch()
         elseif not b.mainFrame:IsShown() then b:OpenConfig() end
-    end),title,16,35)
+    end)
+    self:Font(self.settingsTab.text,13,66)
     for i,btn in ipairs({S.recentButton,S.changedButton}) do
         btn:SetParent(title)
         btn:SetWidth(i==1 and 110 or 140) btn:SetHeight(30)
-        place(btn,title,100+114*(i-1),35)
-        self:Skin(btn)
+        place(btn,title,100+114*(i-1),self.headerHeight-30)
+        self:Font(btn.text,13,btn:GetWidth()-14)
     end
     self.back=place(button(title,"返回结果",110,function() W:Search(nil,true) end),title,362,35)
     self.back:Hide()
     edit:SetScript("OnTextChanged",function()
+        if edit:GetText()=="" then clear:Hide() else clear:Show() end
         if not W.settingText then S.pendingOnly=nil W:Search() end
     end)
     edit:SetScript("OnEditFocusGained",function() W.placeholder:Hide() end)
@@ -405,16 +409,17 @@ function W:InitActions()
     local hint=T.CreateFont(S.panel,14,"搜索结果",DFUI.Typography.gold)
     self:Font(hint,14)
     place(hint,S.panel,26,22)
-    for _,control in ipairs({S.recentButton,S.changedButton,S.clearButton,S.closeButton,S.prevPage,S.nextPage}) do
+    for _,control in ipairs({S.clearButton,S.closeButton,S.prevPage,S.nextPage}) do
         self:Skin(control)
     end
     self:Font(S.status,12)
     S.panel:SetHeight(558)
-    S.panel:SetBackdropColor(.059,.05,.04,1)
+    S.panel:SetBackdrop(nil)
     S.panel:SetFrameStrata("DIALOG")
     S.panel:SetFrameLevel(b.mainFrame:GetFrameLevel()+6)
     for i,row in ipairs(S.rows) do
         place(row,S.panel,20,55+51*(i-1))
+        skin.ListEntry(row)
         self:Font(row.title,13)
         self:Font(row.path,12)
         self:Skin(row.reset)
@@ -426,7 +431,7 @@ function W:InitActions()
     m:SetPoint("TOPLEFT",b.mainFrame,"TOPLEFT",0,self.headerHeight)
     m:SetPoint("BOTTOMRIGHT",b.mainFrame,"BOTTOMRIGHT",0,0)
     m:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
-    m:SetBackdropColor(.059,.05,.04,.98)
+    m:SetBackdropColor(.08,.08,.08,.98)
     m.text=T.CreateFont(m,14,"",DFUI.Typography.selected)
     m.text:SetWidth(680)
     m.text:SetPoint("CENTER",m,"CENTER",0,48)

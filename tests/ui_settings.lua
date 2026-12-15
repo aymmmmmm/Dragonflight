@@ -34,10 +34,20 @@ function CreateFrame(kind, name, parent)
     function f:GetAlpha() return self.opacity or 1 end
     function f:SetAlpha(a) self.opacity=a end
     function f:SetTexture(path) self.path=path end
+    -- Clearing a button texture invalidates the client's old region handle.
+    function f:SetNormalTexture(t)
+        if t==nil and type(self.normal)=="table" then
+            self.normal.Hide=nil
+            setmetatable(self.normal,nil)
+        end
+        self.normal=t
+    end
     function f:SetBlendMode(v) self.blend=v end
     function f:SetDrawLayer(v) self.drawLayer=v end
     function f:SetTexCoord(...) self.uv=arg end
     function f:SetVertexColor(...) self.rgb=arg end
+    function f:SetBackdropColor(...) self.bgColor=arg end
+    function f:SetBackdropBorderColor(...) self.borderColor=arg end
     function f:SetTextColor(...) self.rgb=arg end
     function f:SetFont(path,size,flags) self.fontPath,self.fontSize,self.flags=path,size,flags end
     function f:GetFont() return self.fontPath,self.fontSize,self.flags end
@@ -118,6 +128,7 @@ do
     if not enableOrbs then DFUI.tempDB.Raid.enabled=false end
     run("Gui-elem")
     local card=assert(DFUI.gui.Settings.raidCard)
+    assert(DFUI.gui.Settings.elements and card.classic.tabLeft and not card.classic.normal)
     assert(not card.extra:IsShown() and controls["Raid.width"] and controls["Raid.prediction"])
     assert((card.master:GetChecked() and true or false)==DFUI.tempDB.Raid.enabled)
     DFUI.tempDB.Raid.enabled=enabled
@@ -267,7 +278,7 @@ for key,w in pairs(controls) do
     end
 end
 base:SelectTab(14)
-assert(base.panelTitle:GetText()==base.tabs[14] and base.panelTitle.x==0 and base.panelTitle.y==-42)
+assert(base.panelTitle:GetText()==base.tabs[14] and base.panelTitle.x==23 and base.panelTitle.y==-33)
 local slider=controls["Shield.shieldAlpha"]
 local shift=false
 IsShiftKeyDown=function() return shift end
@@ -288,6 +299,10 @@ assert(base.scrollFrame:GetVerticalScroll()==418)
 -- Shrinking content must not leave a perpetual OnUpdate aiming outside the viewport.
 local child=base.scrollChildren[14]
 local oldHeight=child:GetHeight()
+fire(base.slider.down,"OnClick")
+assert(base.isScrolling and base.targetScroll>418)
+fire(base.slider.up,"OnClick")
+assert(base.targetScroll==math.min(418,base.scrollRange-base.CONSTANTS.SCROLL_STEP_SIZE))
 base:ScrollByWheel(-3)
 child:SetHeight(650)
 fire(base.scrollFrame,"OnScrollRangeChanged")
@@ -353,8 +368,8 @@ for _,screen in ipairs({"1024x768","1920x1080","2560x1440"}) do
                     main.x=x main.y=y
                     fire(main,"OnMouseUp")
                     local w,h=DFUI:GetScreenSizeFor(main)
-                    assert(main.x>=130 and main.y>=32)
-                    assert(main.x+900<=w and main.y+632<=h)
+                    assert(main.x>=base.tabFrame.w and main.y>=base.subFrame.h)
+                    assert(main.x+main.w<=w and main.y+main.h+base.titleFrame.h<=h)
                     assert(base.titleFrame.scale==main.scale)
                 end
             end
@@ -394,26 +409,6 @@ log("PASS: localized labels, font control and four separate roll actions at font
 
 -- Search, including delayed panels and modules with no detail page.
 assert(S.rows[1].entry==S.entries["Assist.masterOn"],"stale delayed search")
-do
-    assert(S.changedButton.text:GetText()=="仅显示已更改项")
-    assert(S.clearButton.text:GetText()=="清除筛选" and S.conflictButton.text:GetText()=="插件冲突")
-    for _,b in ipairs({S.recentButton,S.changedButton,S.clearButton}) do
-        fire(b,"OnEnter")
-        assert(GameTooltip:IsOwned(b) and GameTooltip:GetText()==b.text:GetText())
-        fire(b,"OnLeave")
-        assert(not GameTooltip:IsOwned(b))
-    end
-    if GetLocale()=="zhCN" or GetLocale()=="zhTW" then
-        assert(S:DisplayValue("Raid","healDisplay","仅条")=="仅显示治疗条")
-        assert(S:DisplayValue("Map","trackCycle","仅职业")=="仅限职业追踪")
-    end
-    fire(S.recentButton,"OnClick")
-    fire(S.changedButton,"OnClick")
-    assert(S.recent and S.changed)
-    fire(S.clearButton,"OnClick")
-    assert(not S.recent and not S.changed and S.edit:GetText()=="")
-    S:Open("Assist.masterOn")
-end
 do
     local tools,style=DFUI.tools,DFUI.Typography
     local box,result=S.edit,S.rows[1]
@@ -526,7 +521,13 @@ local function topicTests()
         if page.picker then
             fire(page.picker,"OnClick")
             assert(page.picker.popup:IsShown())
-            DFUI.tools.CloseDropDown()
+            assert(page.toggle.parent==page.picker.popup and page.toggle==page.picker.popup.topicToggle)
+            local previous=page.current
+            fire(page.toggle,"OnClick")
+            assert(page.current=="全部" and not page.picker.popup:IsShown())
+            fire(page.picker,"OnClick")
+            fire(page.toggle,"OnClick")
+            assert(page.current==previous and not page.picker.popup:IsShown())
         end
         local seen={}
         for i=1,table.getn(page.names) do
@@ -1000,8 +1001,8 @@ local function previewTests()
                 assert(P.shown and P.kind==name and P.pageKind==name and P.pageSide==not wide,id)
                 assert(not P.docked and P.resize:IsShown() and P.pageDock:IsShown(),name)
                 if not wide then
-                    assert(S.topicPage.child:GetWidth()==470 and base.scrollFrame.x==-414)
-                    assert(S.entries[id].widget.parent:GetWidth()<=450)
+                    assert(S.topicPage.child:GetWidth()==(name=="Assist" and 470 or 500) and base.scrollFrame.x==-414)
+                    assert(S.entries[id].widget.parent:GetWidth()<=475)
                 end
                 for i=1,n do
                     chooseMode(i)
@@ -1009,8 +1010,11 @@ local function previewTests()
                     checkBounds(name..i)
                 end
                 fire(P.toggle,"OnClick")
-                assert(not P.shown and not P.pageKind and base.scrollFrame.x==-30 and not P.pageDock:IsShown())
-                if not wide then assert(S.topicPage.child:GetWidth()==800 and S.entries[id].widget.parent:GetWidth()>=680) end
+                assert(not P.shown and not P.pageKind and base.scrollFrame.x==-54 and not P.pageDock:IsShown())
+                if not wide then
+                    assert(S.topicPage.child:GetWidth()==(name=="Assist" and 800 or 633))
+                    assert(S.entries[id].widget.parent:GetWidth()==(name=="Assist" and 680 or 608))
+                end
                 base:SelectTab(1)
                 base:SelectTab(S.entries[id].tab)
                 assert(not P.shown,id.." reopened by tab")
@@ -1036,6 +1040,16 @@ local function previewTests()
         assert(P.mode==2)
         choose("Map.mapSquare")
         assert(not P.bagFilter:IsShown() and P.mapButtons[1]:IsShown())
+        fire(P.toggle,"OnClick")
+        assert(base.titleFrame.w==920 and S.topicPage.child.w==633)
+        choose("WorldMap.reveal")
+        assert(not P.toggle:IsShown() and base.titleFrame.w==1150)
+        assert(S.topicPage.child.w==800 and S.entries["WorldMap.reveal"].widget.parent.w==800,
+            "leaving a folded preview kept the narrow settings column")
+        choose("Map.mapSquare")
+        assert(not P.shown and base.titleFrame.w==920 and S.topicPage.child.w==633)
+        fire(P.toggle,"OnClick")
+        assert(P.pageSide and base.titleFrame.w==1150 and S.topicPage.child.w==500)
         fire(P.mapButtons[1],"OnClick")
         assert(P.mapZoom==1)
         db.Map.mapSize,db.Map.topPanelWidth,db.Map.zoomY=350,600,-100
@@ -1147,7 +1161,7 @@ local function previewTests()
                 local scale=P.factor
                 fire(P.resize,"OnClick")
                 assert(P.large and not P.pageSide and P.resize.text:GetText()=="还原" and P.mode==i,kind)
-                assert(panel:GetWidth()==840 and base.scrollFrame.x==-30 and base.scrollFrame:GetHeight()>=100)
+                assert(panel:GetWidth()==840 and base.scrollFrame.x==-54 and base.scrollFrame:GetHeight()>=100)
                 assert(P.factor>scale or P.nt==0,kind..i.." did not enlarge "..scale.." -> "..P.factor)
                 checkBounds(kind..i.." enlarged")
                 if i<n then fire(P.resize,"OnClick") end
@@ -1202,7 +1216,7 @@ local function previewTests()
         fire(dock.buttons[3],"OnClick")
         for _,tab in ipairs({1,2,3,4,6,16}) do
             base:SelectTab(tab)
-            assert(not P.toggle:IsShown() and not P.shown and base.scrollFrame.x==-30)
+            assert(not P.toggle:IsShown() and not P.shown and base.scrollFrame.x==-54)
         end
         assert(writes==count and DFUI.gui.Workspace.SameSnapshot(before,DFUI.tempDB))
         log("PASS: unified dock, 13 independent previews, 53 enlarged samples, per-scene memory and hidden controls")
@@ -1607,7 +1621,236 @@ local function publicEntryTests()
     base:OpenConfig()
     assert(DFUI.gui.Samples.shown and DFUI.gui.Samples.kind=="Chat")
     log("PASS: public /dfui opens the original 17 tabs")
+    do
+        local p=DFUI.gui.Samples
+        assert(base.leftTex and base.titleFill and not base.rightTex)
+        p:StylePanel(p.panel,.6)
+        assert(p.panel.bgColor[4]==.6 and p.panel.bgColor[1]>p.panel.bgColor[3])
+        for _,fill in ipairs({base.leftTex,base.titleFill}) do
+            local c=fill.rgb
+            assert(c[1]==9/255 and c[2]==5/255 and c[3]==3/255 and c[4]==1)
+        end
+        p:StylePanel(p.panel)
+        assert(p.panel.bgColor[4]==DFUI.tempDB["GUI-Dragonflight"].sideView)
+        fire(p.resize,"OnMouseDown")
+        assert(string.find(p.resize.dfFace.path,"button-down",1,true))
+        fire(p.resize,"OnMouseUp")
+        assert(string.find(p.resize.dfFace.path,"button$"))
+        fire(base.slider,"OnEnter")
+        assert(string.find(base.slider.dfThumb.path,"thumb-over",1,true))
+        fire(base.slider,"OnMouseDown")
+        assert(string.find(base.slider.dfThumb.path,"thumb-down",1,true))
+        fire(base.slider,"OnMouseUp")
+        fire(base.slider,"OnLeave")
+        assert(string.find(base.slider.dfThumb.path,"thumb$"))
+        log("PASS: opaque warm panel, independent preview opacity, button and scrollbar art states")
+    end
+    do
+        local p=DFUI.gui.Samples
+        local saved=DFUI.Tweaks.Clone(DFUI.tempDB)
+        -- Emulate the interrupted transition seen on the client, then retry.
+        base:SelectTab(12)
+        if not p.shown then fire(p.toggle,"OnClick") end
+        local resize=S.elements.ResizeCard
+        S.elements.ResizeCard=function() error("interrupted column layout") end
+        local ok,reason=pcall(function() base:SelectTab(14) end)
+        S.elements.ResizeCard=resize
+        assert(not ok and string.find(reason,"interrupted column layout",1,true))
+        assert(base.panelTitle:GetText()==base.tabs[14] and not p.panel:IsShown())
+        base:SelectTab(14)
+        assert(p.panel:IsShown() and p.kind=="Unit" and S.topicPage.width==500)
+        for _,pair in ipairs({{12,14},{7,13}}) do
+            fire(base.tabButtons[pair[1]],"OnClick")
+            if not p.shown then fire(p.toggle,"OnClick") end
+            assert(p.shown and not p.pageSide)
+            local old=p.kind
+            local id=pair[2]==14 and "Player.frameScale" or "Map.mapSize"
+            local dest=S.entries[id]
+            S:Jump(dest)
+            if not p.shown then fire(p.toggle,"OnClick") end
+            if p.large then fire(p.resize,"OnClick") end
+            assert(base.panelTitle:GetText()==base.tabs[pair[2]] and p.kind~=old and p.kind==p.pageKind)
+            assert(p.pageSide and p.nt>0 and base.scrollFrame.topOffset==-60 and base.scrollFrame.x==-414)
+            assert(dest.widget.parent.w==475 and dest.widget.x+dest.widget.w<475)
+            assert(dest.desc.rgb[2]==DFUI.Typography.gold[2])
+            assert(base.mainFrame.w+base.scrollFrame.x+14 < base.mainFrame.w+p.panel.x-p.panel.w)
+        end
+        assert(DFUI.gui.Workspace.SameSnapshot(saved,DFUI.tempDB))
+        base:OpenConfig(10)
+        log("PASS: top to side preview transitions keep the title, settings, scrollbar and sample in sync")
+    end
     local original=S:HistoryCopy()
+    do
+        local db=DFUI.Tweaks.Clone(DFUI.tempDB)
+        local sample=DFUI.gui.Samples
+        assert(S.changedButton.text:GetText()=="仅显示已更改项")
+        assert(S.clearButton.text:GetText()=="清除筛选" and S.conflictButton.text:GetText()=="插件冲突")
+        for _,b in ipairs({S.recentButton,S.changedButton,S.clearButton}) do
+            fire(b,"OnEnter")
+            assert(GameTooltip:IsOwned(b) and GameTooltip:GetText()==b.text:GetText())
+            fire(b,"OnLeave")
+            assert(not GameTooltip:IsOwned(b))
+        end
+        if GetLocale()=="zhCN" or GetLocale()=="zhTW" then
+            assert(S:DisplayValue("Raid","healDisplay","仅条")=="仅显示治疗条")
+            assert(S:DisplayValue("Map","trackCycle","仅职业")=="仅限职业追踪")
+        end
+        fire(S.recentButton,"OnClick")
+        assert(S.panel:IsShown() and S.recent and not S.changed)
+        fire(S.changedButton,"OnClick")
+        assert(S.recent and S.changed)
+        for _,r in ipairs(S.results) do assert(r.order and S:Different(r)) end
+        fire(S.settingsTab,"OnClick")
+        assert(not S.panel:IsShown() and not S.recent and not S.changed)
+        fire(S.edit,"OnEditFocusGained")
+        S.edit:SetText("Player.frameScale")
+        fire(S.edit,"OnTextChanged")
+        assert(S.panel:IsShown() and S.edit.clearButton:IsShown() and S.rows[1].entry.id=="Player.frameScale")
+        fire(S.edit,"OnEnterPressed")
+        assert(base.selectedTab==14 and not S.panel:IsShown() and S.edit:GetText()=="")
+        if not sample.shown then fire(sample.toggle,"OnClick") end
+        if sample.large then fire(sample.resize,"OnClick") end
+        assert(sample.pageSide and sample.panel.w==313 and base.titleFrame.w==1150)
+        do
+            local picker=S.topicPage.picker
+            local id=picker.selectedValue
+            local originalText=picker.text:GetText()
+            assert(picker.dfMenuArrow and sample.pageDock.title.flags=="")
+            local truncate=DFUI.TruncateToWidth
+            DFUI.TruncateToWidth=function(label,width,fs)
+                assert(fs==picker.text and width<=picker.w-40)
+                return "..."
+            end
+            DFUI.gui.SettingsSkin.ChoiceLabel(picker,id)
+            DFUI.TruncateToWidth=truncate
+            assert(picker.text:GetText()=="..." and picker.selectedValue==id)
+            DFUI.gui.SettingsSkin.ChoiceLabel(picker,id)
+            assert(picker.text:GetText()==originalText)
+            fire(picker,"OnClick")
+            assert(picker.popup:IsShown() and picker.dfMenuArrow.uv[3]==1)
+            assert(string.find(picker.dfFace.path,"dropdown-open",1,true))
+            DFUI.tools.CloseDropDown()
+            assert(picker.dfMenuArrow.uv[3]==0 and string.find(picker.dfFace.path,"dropdown$"))
+            local pos=base.currentScroll
+            assert(base.scrollRange>0)
+            base:SetScrollPosition(base.scrollRange)
+            assert(base.slider.down.disabled and not base.slider.up.disabled)
+            base:SetScrollPosition(0)
+            assert(base.slider.up.disabled and not base.slider.down.disabled)
+            base:SetScrollPosition(pos)
+            local parent=S.entries["Player.textShow"]
+            local sub=S.entries["Player.textMaxShow"]
+            assert(10+parent.widget.parent.x==base.panelTitle.x)
+            assert(sub.desc.x==parent.desc.x+15 and sub.desc.fontSize==parent.desc.fontSize)
+            local slider=S.entries["Player.healthSize"].widget
+            local tip=S.elements.controls["Player.healthSize"].reason
+            local enabled=DFUI.tempDB.Player.textShow
+            DFUI.tempDB.Player.textShow=true
+            S.elements:RefreshDependencies()
+            fire(tip,"OnEnter")
+            assert(slider.dfRowGlow:IsShown())
+            DFUI.tempDB.Player.textShow=false
+            S.elements:RefreshDependencies()
+            assert(not slider.dfRowGlow:IsShown() and slider.dfThumb:GetAlpha()==.7)
+            assert(slider.dfSteps[1].disabled and slider.dfSteps[2].disabled)
+            assert(sub.widget.areaGlow:GetAlpha()==0)
+            fire(sample.toggle,"OnClick")
+            assert(sub.widget.areaGlow:GetAlpha()==0 and slider.dfThumb:GetAlpha()==.7)
+            fire(sample.toggle,"OnClick")
+            assert(sub.widget.areaGlow:GetAlpha()==0 and slider.dfThumb:GetAlpha()==.7)
+            DFUI.tempDB.Player.textShow=enabled
+            S.elements:RefreshDependencies()
+            local scale=S.entries["Player.frameScale"]
+            local h=scale.desc.h
+            scale.desc:SetHeight(52)
+            fire(sample.toggle,"OnClick")
+            assert(scale.rowHeight>=68 and scale.widget.dfRowGlow.h==scale.rowHeight-6)
+            assert(S.elements.controls[scale.id].reason.h==scale.widget.dfRowGlow.h)
+            scale.desc.h=h
+            fire(sample.toggle,"OnClick")
+            assert(scale.widget.dfRowGlow.h==scale.rowHeight-6 and scale.rowHeight<68)
+            log("PASS: menu clearance, edge arrows, nested labels, hover and wrapping across preview widths")
+        end
+        assert(base.tabButtons[14].marker:IsShown() and base.tabButtons[14].label.rgb[3]==1)
+        assert(S.entries["Player.frameScale"].widget.dfThumb.path and S.entries["Player.textShow"].widget.dfCheck)
+        assert(S.entries["Player.frameScale"].desc:GetText()=="框架大小")
+        assert(S:DisplayValue("Player","frameScale",1)=="100%")
+        assert(S:DisplayValue("Target","frameScale",1)=="100%")
+        assert(S:DisplayValue("Bars","mainBarScale",.85)=="85%")
+        assert(S:DisplayValue("Raid","rangeAlpha",48)=="48%")
+        assert(S:DisplayValue("Map","alphaShadow",.3)=="30%")
+        assert(S.entries["Player.textShow"].desc:GetText()==S.entries["Player.textShow"].title)
+        local color=S.entries["Player.playerColor"].widget
+        assert(color.dfChip and color.dfChip:IsShown() and not color:IsShown() and not color.dfSteps[1]:IsShown())
+        fire(color.dfChip,"OnEnter")
+        assert(color.dfChip.borderColor[2]==.82 and color.dfRowGlow:IsShown())
+        fire(color.dfChip,"OnLeave")
+        assert(color.dfChip.borderColor[2]==1 and not color.dfRowGlow:IsShown())
+        fire(color.dfChip,"OnClick")
+        assert(color:IsShown() and color.dfSteps[1]:IsShown() and color.x+color.w+65<=color.parent.w)
+        fire(color.dfChip,"OnClick")
+        assert(not color:IsShown() and not color.dfSteps[2]:IsShown())
+        fire(sample.toggle,"OnClick")
+        assert(not sample.shown and base.titleFrame.w==920)
+        fire(S.edit,"OnEditFocusGained")
+        assert(S.panel.w==654)
+        fire(S.edit,"OnEscapePressed")
+        fire(sample.toggle,"OnClick")
+        assert(sample.pageSide and base.titleFrame.w==1150)
+        assert(DFUI.gui.Workspace.SameSnapshot(db,DFUI.tempDB))
+        local initial=color:GetValue()
+        shift=true
+        arg1=1
+        fire(color.dfChip,"OnMouseWheel")
+        assert(color:GetValue()==initial+1 and color.dfChip.fill.rgb[2]==DFUI.tempDB.Player.playerColor[2])
+        arg1=-1
+        fire(color.dfChip,"OnMouseWheel")
+        shift=false
+        assert(DFUI.gui.Workspace.SameSnapshot(db,DFUI.tempDB))
+        for _,key in ipairs({"frameScale","eliteBorder"}) do
+            local w=S.entries["Player."..key].widget
+            local value=DFUI.tempDB.Player[key]
+            assert(w.dfSteps and not w.isDisabled)
+            fire(w,"OnEnter")
+            assert(w.dfRowGlow:IsShown())
+            fire(w,"OnLeave")
+            assert(not w.dfRowGlow:IsShown())
+            for i=1,2 do
+                if w.dfItems then
+                    w:RefreshChoice(w.dfItems[i==1 and 1 or table.getn(w.dfItems)])
+                    fire(w,"OnClick")
+                    local marked=0
+                    for _,entry in ipairs(frames) do
+                        if entry.parent==w.popup and entry.itemText and entry.dfMenuCheck:IsShown() then
+                            assert(entry.itemText==w.selectedValue)
+                            marked=marked+1
+                        end
+                    end
+                    assert(marked==1)
+                    DFUI.tools.CloseDropDown()
+                else
+                    local low,high=w:GetMinMaxValues()
+                    w:RefreshValue(i==1 and low or high)
+                end
+                assert(w.dfSteps[i].disabled and w.dfSteps[i]:GetAlpha()==.5)
+                assert(not w.dfSteps[3-i].disabled)
+                fire(w.dfSteps[i],"OnClick")
+                assert(DFUI.tempDB.Player[key]==value)
+            end
+            S:Sync(S.entries["Player."..key])
+            w.isDisabled=true
+            fire(w.dfSteps[2],"OnClick")
+            assert(DFUI.tempDB.Player[key]==value)
+            w.isDisabled=nil
+            fire(w.dfSteps[2],"OnClick")
+            assert(DFUI.tempDB.Player[key]~=value)
+            fire(w.dfSteps[1],"OnClick")
+            assert(DFUI.tempDB.Player[key]==value)
+        end
+        S:RestoreHistory(original)
+        base:OpenConfig(10)
+        log("PASS: public filters, keyboard search, both window widths and guarded step buttons")
+    end
     S:Shortcut("Chat","history",true)
     local before=writes
     click("Chat.history",false)
@@ -1851,7 +2094,7 @@ local function raidOptionsTests()
         assert(p.mode==2 and p.panel.anchor=="TOPRIGHT" and p.panel.y==-70)
         fire(p.toggle,"OnClick")
         assert(not p.shown and not p.docked and not dock:IsShown() and child:GetWidth()==800)
-        assert(base.scrollFrame.x==-30 and card.page=="团队布局")
+        assert(base.scrollFrame.x==-54 and card.page=="团队布局")
         fire(p.toggle,"OnClick")
         assert(p.mode==2 and p.docked and p.raidDock==dock)
         base.mainFrame:Hide()
@@ -2617,7 +2860,7 @@ local function workspaceTests()
     assert(noteRow.expand.hidden)
     W:Open("配置窗口")
     S:Shortcut("GUI-Dragonflight","sideView",.6)
-    assert(base.rightTex:GetAlpha()==.6)
+    assert(DFUI.gui.Samples.panel.bgColor[4]==.6 and base.leftTex.rgb[4]==1 and not base.rightTex)
     W:Open("档案")
     S:Shortcut("Player","frameScale",.82)
     assert(W.undo)

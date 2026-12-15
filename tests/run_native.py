@@ -69,6 +69,20 @@ for name in ('header','rail','fill','arrow','gear','socket','grip','hover','minu
     assert pixels[2]==2 and pixels[16]==32 and len(pixels)==18+4*width*height,name
     assert all(v>0 and not (v & (v-1)) for v in (width,height)) and max(pixels[21::4])>0,name
 print('PASS meter: 14 standalone BGRA textures, dimensions, alpha channel and file sizes')
+settings_art=root/'media/tex/gui/settings'
+required={'active-middle','tab-middle','slider-middle','inner-rule','inner-fill','divider',
+          'menu-check','menu-arrow','window-highlight','frame-tr','header1','header2','header3'}
+required.update('button'+state+edge for state in ('','-down','-disabled') for edge in ('','-left','-right'))
+required.update('arrow-'+edge+state for edge in ('top','bottom') for state in ('-over','-down'))
+for name in required:
+    assert (settings_art/(name+'.tga')).is_file(),name
+for path in settings_art.glob('*.tga'):
+    pixels=path.read_bytes()
+    width=int.from_bytes(pixels[12:14],'little')
+    height=int.from_bytes(pixels[14:16],'little')
+    assert pixels[2]==2 and pixels[16]==32 and len(pixels)==18+4*width*height,path
+    assert all(v>=8 and not (v & (v-1)) for v in (width,height)) and max(pixels[21::4])>0,path
+print('PASS settings: standalone BGRA textures, padded strips and visible alpha')
 print('PASS:',len(runtime),'TOC Lua entries, 107 legacy fields, native renderer and local assets')
 with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     addon=Path(temp)/'Interface'/'AddOns'/root.name

@@ -275,20 +275,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
     local DESC_COLOR = DFUI.Typography.hint
     local GOLD_COLOR = {1, 0.82, 0}
 
-    local function CreateCategoryPanel(parent, width, height)
-        local bg = CreateFrame("Frame", nil, parent)
-        bg:SetWidth(width)
-        bg:SetHeight(height)
-        bg:SetBackdrop({
-            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 16,
-            insets = { left = 4, right = 4, top = 4, bottom = 4 }
-        })
-        bg:SetBackdropColor(0.05, 0.04, 0.02, 0.7)
-        bg:SetBackdropBorderColor(0.30, 0.25, 0.15, 0.4)
-        return bg
-    end
+    local CreateCategoryPanel = DFUI.gui.SettingsSkin.Group
 
     -- Create a checkbox row inside a category panel, returns checkbox and inner yOffset consumed
     local function AddCheckboxRow(catPanel, innerY, key, label, desc, onClick)
@@ -396,12 +383,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
             local title = T.CreateGroupTitle(parent, name, PANEL_INSET)
             local label = T.CreateFont(parent, 11, desc, DESC_COLOR, "LEFT")
             label:SetPoint("TOPLEFT", parent, "TOPLEFT", PANEL_INSET + 1, -descY)
-            local sep = parent:CreateTexture(nil, "ARTWORK")
-            sep:SetTexture("Interface\\Buttons\\WHITE8X8")
-            sep:SetHeight(1)
-            sep:SetWidth(PANEL_WIDTH - 30)
-            sep:SetPoint("TOPLEFT", parent, "TOPLEFT", PANEL_INSET, -sepY)
-            sep:SetVertexColor(0.48, 0.33, 0.09, 0.25)
+            DFUI.gui.SettingsSkin.Divider(parent,15,sepY)
             return title
         end
 
@@ -650,7 +632,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
                     local tab = DFUI.gui.Base.tabButtons[6]
                     if SUPERWOW_VERSION then
                         tab:Enable()
-                        tab:GetFontString():SetTextColor(.7, .7, .7, 1)
+                        tab:GetFontString():SetTextColor(1, .82, 0, 1)
                         tab:SetScript("OnClick", function()
                             DFUI.gui.Base:SelectTab(6)
                         end)

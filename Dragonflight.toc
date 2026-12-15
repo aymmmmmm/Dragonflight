@@ -183,6 +183,7 @@ modules\assist\guildalert.lua
 
 # GUI
 modules\gui\tools.lua
+modules\gui\settings_skin.lua
 modules\gui\plate_locale.lua
 modules\gui\settings.lua
 modules\gui\changes.lua

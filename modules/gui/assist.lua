@@ -37,20 +37,7 @@ DFUI:NewMod("Gui-assist", 3, function()
         { prefix = "guild", title = L["grpGuild"] },
     }
 
-    local function CreateCategoryPanel(parent, width, height)
-        local bg = CreateFrame("Frame", nil, parent)
-        bg:SetWidth(width)
-        bg:SetHeight(height)
-        bg:SetBackdrop({
-            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 16,
-            insets = { left = 4, right = 4, top = 4, bottom = 4 }
-        })
-        bg:SetBackdropColor(0.05, 0.04, 0.02, 0.7)
-        bg:SetBackdropBorderColor(0.30, 0.25, 0.15, 0.4)
-        return bg
-    end
+    local CreateCategoryPanel = DFUI.gui.SettingsSkin.Group
 
     local checks, rollButtons = {}, {}
     local styleButton
@@ -171,12 +158,7 @@ DFUI:NewMod("Gui-assist", 3, function()
 
                 DFUI.tools.CreateGroupTitle(catPanel, grp.title, PANEL_INSET)
 
-                local sep = catPanel:CreateTexture(nil, "ARTWORK")
-                sep:SetTexture("Interface\\Buttons\\WHITE8X8")
-                sep:SetHeight(1)
-                sep:SetWidth(PANEL_WIDTH - 30)
-                sep:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -34)
-                sep:SetVertexColor(0.48, 0.33, 0.09, 0.25)
+                DFUI.gui.SettingsSkin.Divider(catPanel,15,34)
 
                 local rows={}
                 local function register(key,widget,offset,title,desc,dep)
@@ -240,7 +222,6 @@ DFUI:NewMod("Gui-assist", 3, function()
                     catPanel.resizeAssist=function(card,narrow)
                         local width=narrow and 450 or PANEL_WIDTH
                         catPanel:SetWidth(width)
-                        sep:SetWidth(width-30)
                         local y=44
                         for _,r in ipairs(card.rows) do
                             local w=r.widget
