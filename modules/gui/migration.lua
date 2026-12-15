@@ -1,7 +1,8 @@
 -- Preview edits are local to the dialog until the user explicitly applies them.
 local N,T = DFUI.Tweaks,DFUI.tools
 local groups={"|cff88eeaa可迁移","|cffaaaaaa已保留","|cffffaa55冲突","|cff999999待核对"}
-local function fmt(value)
+local function fmt(value,r)
+    if r and r.k=="healDisplay" then return DFUI.gui.Settings:DisplayValue(r.m,r.k,value) or value or "—" end
     if type(value)=="boolean" then return value and "开" or "关" end
     if value=="生命渐变与资源色" then return "渐变" end
     if type(value)=="table" then
@@ -48,7 +49,7 @@ local function createDialog(grid)
         return label(x[col],y,12,value or "")
     end
     for key,caption in pairs({group="分组", name="功能", owner="执行方", source="来源",
-        change="当前 → 候选", action="操作"}) do
+        change="当前值 → 新值", action="操作"}) do
         cell(key,68,caption):SetTextColor(1,.82,0)
     end
     local function swatch(offset, y)
@@ -78,8 +79,8 @@ local function createDialog(grid)
             GameTooltip:SetOwner(this,"ANCHOR_RIGHT")
             GameTooltip:SetText(r.label)
             GameTooltip:AddLine("来源："..(r.source or "—"))
-            GameTooltip:AddLine("当前："..fmt(r.current))
-            GameTooltip:AddLine("候选："..fmt(r.value))
+            GameTooltip:AddLine("当前值："..fmt(r.current,r))
+            GameTooltip:AddLine("新值："..fmt(r.value,r))
             if r.detail then GameTooltip:AddLine(r.detail,1,.82,.45,1) end
             GameTooltip:Show()
         end
@@ -189,9 +190,9 @@ local function createDialog(grid)
         page:SetText(self.page.." / "..self.pages)
         if p.grid then
             title:SetText("NotGrid 迁移预览 · "..p.name)
-            hint:SetText("逐项点选，悬停查看数值。光环按位置换算，名称、反显和颜色一起迁移。")
-            foot:SetText("仅另存新档案，不切换、不修改外部设置。待核对项保留 DFUI 原值。")
-            help:SetText("切换后如仍由外部接管，请在插件列表停用重复框架并重载。")
+            hint:SetText("点击选择要迁移的设置，悬停可查看数值。光环按位置对应，名称、反向显示和颜色会一起迁移。")
+            foot:SetText("迁移结果会保存为新档案，当前档案和 NotGrid 设置保持不变。待核对的设置保留原值。")
+            help:SetText("切换档案后，若仍显示其他插件的团队框架，请停用对应插件并重载界面。")
             self.apply:Hide() self.copy:Hide()
             if p.saved then
                 self.saveGrid:Hide()
@@ -205,9 +206,9 @@ local function createDialog(grid)
         else
             self.saveGrid:Hide() self.apply:Show() self.copy:Show()
             title:SetText((p.imported and "导入预览" or "迁移与恢复").."    "..p.name)
-            hint:SetText("点击右侧切换采用。冲突项可轮选。自动操作、宏、右键、历史和布局需确认。")
-            status:SetText("已选 "..n.." 项。应用后重载，插件冲突需单独处理。")
-            foot:SetText("未选项保留当前值，缺失项用默认值。共享档会影响其他角色，建议另存。")
+            hint:SetText("点击右侧按钮选择设置。有冲突时重复点击可切换来源。自动操作、宏、右键、历史和布局需确认。")
+            status:SetText("已选 "..n.." 项。应用后需重载界面。")
+            foot:SetText("未选中的设置保留当前值，缺失项使用默认值。建议另存档案，以免影响共用档案的角色。")
             help:SetText("插件冲突时请停用重复插件后重载。悬停查看完整数值。")
         end
         if not p.grid and N.state.backup and not p.imported then restore:Show() clean:Show()
@@ -217,7 +218,7 @@ local function createDialog(grid)
             line.row=r
             line.group:SetText(r and groups[r.group].."|r" or "")
             line.name:SetText(DFUI.TruncateToWidth(r and r.label, x.owner-x.name-6, line.name))
-            line.owner:SetText(r and (N.external[r.id] and "冲突暂停" or "DFUI") or "")
+            line.owner:SetText(r and (N.external[r.id] and "因冲突暂停" or "DFUI") or "")
             line.source:SetText(DFUI.TruncateToWidth(r and r.source, x.change-x.source-6, line.source))
             local before=color(line.before,r and r.current)
             local after=color(line.after,r and r.value)
@@ -227,11 +228,11 @@ local function createDialog(grid)
                 line.change:SetText((before and "" or "—").." → "..(after and "" or "—"))
             else
                 line.change:SetPoint("TOPLEFT",f,"TOPLEFT",x.change,-line.y)
-                local change=r and (fmt(r.current).." → "..fmt(r.value))
+                local change=r and (fmt(r.current,r).." → "..fmt(r.value,r))
                 line.change:SetText(DFUI.TruncateToWidth(change, x.action-x.change-6, line.change))
             end
             if r and r.selectable and not p.saved then
-                line.button.text:SetText(r.chosen and "|cff77ff99已选|r" or r.confirm and "|cffffcc55需确认|r" or "未选")
+                line.button.text:SetText(r.chosen and "|cff77ff99已选中|r" or r.confirm and "|cffffcc55需确认|r" or "未选中")
                 line.button:Show()
             else line.button:Hide() end
         end

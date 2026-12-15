@@ -913,6 +913,10 @@ DFUI:NewMod("Map", 1, function()
         if key and key ~= "" then return byIcon[key], texture, effectNames[key] or "临时追踪" end
     end
 
+    local function CycleLabel(value)
+        return DFUI.gui.Settings:DisplayValue("Map","trackCycle",value) or value
+    end
+
     local function CycleMode()
         return DFUI:GetTempDB("Map", "trackCycle") or cycleModes[1]
     end
@@ -947,7 +951,7 @@ DFUI:NewMod("Map", 1, function()
             GameTooltip:AddLine("当前循环为空，左键打开菜单", 1, 1, 1)
         end
         if table.getn(spells) > 0 then
-            GameTooltip:AddLine("右键选择追踪 · " .. CycleMode(), 1, 1, 1)
+            GameTooltip:AddLine("右键选择追踪 · " .. CycleLabel(CycleMode()), 1, 1, 1)
         end
         if texture then GameTooltip:AddLine("Shift + 左键取消追踪", 1, 1, 1) end
         if tracker._dfMovableInit then
@@ -1000,7 +1004,7 @@ DFUI:NewMod("Map", 1, function()
         local mode = CycleMode()
         if level == 2 and UIDROPDOWNMENU_MENU_VALUE == "cycle" then
             for _, value in ipairs(cycleModes) do
-                UIDropDownMenu_AddButton({text=value, checked=value==mode, arg1=value, func=SetCycle}, 2)
+                UIDropDownMenu_AddButton({text=CycleLabel(value), checked=value==mode, arg1=value, func=SetCycle}, 2)
             end
             return
         end
@@ -1030,7 +1034,7 @@ DFUI:NewMod("Map", 1, function()
         end
         if custom then return end
         if table.getn(spells) > 0 then
-            UIDropDownMenu_AddButton({text="左键循环 · "..mode, value="cycle", hasArrow=1, notCheckable=1})
+            UIDropDownMenu_AddButton({text="左键循环 · "..CycleLabel(mode), value="cycle", hasArrow=1, notCheckable=1})
             if mode == cycleModes[4] then
                 UIDropDownMenu_AddButton({text="编辑自定义列表", value="custom", hasArrow=1, notCheckable=1})
             end

@@ -10,7 +10,7 @@ DFUI:NewMod("Gui-prof", 4, function()
 
     local Base = DFUI.gui.Base
     if not Base or not Base.scrollChildren or not Base.scrollChildren[3] then
-        DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 档案页未加载，请检查 Gui-base 的初始化错误。")
+        DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 无法打开档案页，请在「诊断」中查看加载错误。")
         return
     end
     local panel = Base.scrollChildren[3]
@@ -131,7 +131,7 @@ DFUI:NewMod("Gui-prof", 4, function()
                     local count = 0
                     for _ in pairs(DFUI_PROFILES) do count = count + 1 end
                     if DFUI_PROFILES[target] or count >= 10 then
-                        Setup:ShowWarning("请先腾出档案名和档案位置")
+                        Setup:ShowWarning(DFUI_PROFILES[target] and "同名档案已存在，无法恢复。" or "已达到 10 个档案的上限。")
                         return
                     end
                     DFUI_PROFILES[target] = clone(restore.data)
@@ -356,7 +356,7 @@ DFUI:NewMod("Gui-prof", 4, function()
                 local count = 0
                 for _ in pairs(Setup.allProf) do count = count + 1 end
                 if count >= 10 then
-                    Setup:ShowWarning("已达到最大档案数量", {1, 0, 0})
+                    Setup:ShowWarning("已达到 10 个档案的上限。", {1, 0, 0})
                     return
                 end
                 if not Setup.ui.editBox then
@@ -422,11 +422,11 @@ DFUI:NewMod("Gui-prof", 4, function()
 
             -- 描述文字
             self.grid:AddElement(4, 4, DFUI.tools.CreateFont(panel, self.TEXT_SIZE,
-                "将当前配置生成为字符串，", {0.6, 0.6, 0.6}, "LEFT"))
+                "导出后复制配置代码。", {0.6, 0.6, 0.6}, "LEFT"))
             self.grid:AddElement(4, 5, DFUI.tools.CreateFont(panel, self.TEXT_SIZE,
-                "复制后在其他角色或账号", {0.6, 0.6, 0.6}, "LEFT"))
+                "在其他角色或账号中粘贴，", {0.6, 0.6, 0.6}, "LEFT"))
             self.grid:AddElement(4, 6, DFUI.tools.CreateFont(panel, self.TEXT_SIZE,
-                "粘贴即可应用。", {0.6, 0.6, 0.6}, "LEFT"))
+                "选择导入方式并预览。", {0.6, 0.6, 0.6}, "LEFT"))
 
             -- 导出按钮
             self.ui.exportBtn = DFUI.tools.CreateButton(panel, "导出配置", 100, 30, true, {0.6, 0.8, 1})
@@ -446,7 +446,7 @@ DFUI:NewMod("Gui-prof", 4, function()
 
             -- 注释
             self.grid:AddElement(4, 10, DFUI.tools.CreateFont(panel, 11,
-                "* 所有操作后自动重载界面", {0.4, 0.4, 0.4}, "LEFT"))
+                "* 确认导入后自动重载界面", {0.4, 0.4, 0.4}, "LEFT"))
             self.grid:AddElement(4, 11, DFUI.tools.CreateFont(panel, 11,
                 "* 完整姓名板样式按角色保存", {0.4, 0.4, 0.4}, "LEFT"))
 
@@ -529,7 +529,7 @@ DFUI:NewMod("Gui-prof", 4, function()
             source, err, info = DFUI:DeserializeProfile(plan.text)
             if not source then return nil, err end
             if not info.verified then
-                return nil, "仅预览，识别 " .. info.keys .. " 项。旧串无法核验，请在原客户端重新导出。"
+                return nil, "仅预览，识别 " .. info.keys .. " 项。旧版配置代码无法校验，请在原客户端重新导出。"
             end
             -- 旧版快照只交给已有的原生迁移预览，绝不直接修改第三方插件。
             local snap = source["Gui-shag"] and source["Gui-shag"].shaguSnapshot
@@ -804,7 +804,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         end
 
         dialog.title:SetText("导出配置: " .. curProf)
-        dialog.hint:SetText("Ctrl+A 全选, Ctrl+C 复制, 粘贴到其他角色的导入框")
+        dialog.hint:SetText("按 Ctrl+A 全选，按 Ctrl+C 复制，再粘贴到其他角色的导入框。")
         dialog.importBtn:Hide()
         dialog.modeBtn:Hide()
         dialog.syncBtn:Hide()

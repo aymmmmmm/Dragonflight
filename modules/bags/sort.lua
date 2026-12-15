@@ -179,7 +179,7 @@ function I:StartSort(stackOnly,route,queue,bank)
     end
     local list=self:Scan(bank and self.bank or self.bags)
     local pools,sig=zones(list,bank)
-    if not list.complete or not pools then self:Message("物品锁定或资料未就绪") return end
+    if not list.complete or not pools then self:Message("部分物品已锁定或信息不全，请稍后再整理") return end
     self.job={signature=sig,list=list,stackOnly=stackOnly,delay=0,elapsed=0,last=0,route=route,queue=queue,
         bank=bank,moves=0,batch={},index=1,pending={},reserved={}}
     self.dirty=true

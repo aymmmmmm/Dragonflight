@@ -77,7 +77,7 @@ DFUI:NewMod("Gui-assist", 3, function()
         return height
     end
 
-    -- 自动 Roll 各品质模式：0放弃/1需求/2贪婪/3不自动
+    -- 自动 Roll 各品质模式：0放弃/1需求/2贪婪/3手动
     local ROLL_Q = {
         { key = "rollGray",  label = "rollQGray" },
         { key = "rollGreen", label = "rollQGreen" },
@@ -93,7 +93,7 @@ DFUI:NewMod("Gui-assist", 3, function()
     local function rollBtnText(spec)
         local m = DFUI:GetTempDB("Assist", spec.key)
         if m == nil then m = 2 end
-        return L[spec.label] .. ":" .. rollModeName(m)
+        return L[spec.label] .. (zh and "：" or ": ") .. rollModeName(m)
     end
 
     -- 只更新控件，不写回配置或重复注册设置回调。
@@ -210,7 +210,7 @@ DFUI:NewMod("Gui-assist", 3, function()
                         sb:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -PANEL_INSET, -iy)
                     end
 
-                    -- autoRoll 行右侧：每个品质一个模式菜单（放弃/需求/贪婪/不自动）
+                    -- autoRoll 行右侧：每个品质一个模式菜单（放弃/需求/贪婪/手动）
                     if key == "autoRoll" then
                         local BG = 6
                         local BW = math.floor((PANEL_WIDTH - 2*PANEL_INSET - 3*BG) / 4)

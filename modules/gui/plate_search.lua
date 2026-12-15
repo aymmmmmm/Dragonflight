@@ -19,7 +19,8 @@ for i,key in ipairs(groupKeys) do groups[i]=D:Text("zhCN",key) sections[i]={} en
 for _,field in ipairs(P.fields) do
     local d=field.def
     local group=d.group==2 and appearance[d.key] or d.group
-    local r=S:Add("full",field.path,18,groups[group],D:Label("zhCN",d),D:Label("enUS",d))
+    local r=S:Add("full",field.path,18,groups[group],D:Label("zhCN",d),D.zhHints[d.id or d.key])
+    r.legacy=D:Label("enUS",d).." "..(D.zhFormerLabels[d.id] or "")
     r.kind,r.default,r.live,r.field=kind(d),field.default,true,field
     field.record=r
     r.editorGroup=group
@@ -46,10 +47,10 @@ function S:RefreshPlateButton()
     local reason
     if DFUI_Libs.libnameplate:Mode()=="external" then reason="外部插件已接管姓名板"
     elseif not db.enabled then reason="请先启用姓名板模块"
-    elseif db.renderMode~="full" then reason="完整设置需切换至 full 并重载"
+    elseif db.renderMode~="full" then reason="请选择「完整」模式并重载界面"
     elseif not P.active then reason="重载后可打开完整姓名板设置" end
     if reason and P.active and P.active.config.reloadMarker and db.renderMode~="full" then
-        reason="! 切换模式后请重载"
+        reason="! 切换模式后请重载界面"
     end
     button.text:SetText(reason or "DFUI 完整姓名板设置")
     if reason then button:Disable() else button:Enable() end
@@ -185,7 +186,11 @@ local function createRow(f,field)
     row:SetScript("OnEnter",function()
         GameTooltip:SetOwner(row,"ANCHOR_RIGHT")
         GameTooltip:SetText(D:Label(P.active.config.settingsLanguage,d))
-        GameTooltip:AddLine(r.note)
+        if P.active.config.settingsLanguage=="zhCN" then
+            GameTooltip:AddLine(r.note,1,1,1,1)
+        elseif P.active.config.settingsLanguage~="enUS" then
+            GameTooltip:AddLine(D:Label("enUS",d))
+        end
         if d.key=="menuFont" or d.key=="unitFont" or d.key=="timerFont" then
             local c=P.active.config
             local path,fallback=D:FontPath(c[d.key],GetLocale(),c.regionFont)

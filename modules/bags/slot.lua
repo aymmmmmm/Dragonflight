@@ -71,7 +71,7 @@ local function createLive(window,bag,slot,name)
                 return
             end
             if MerchantFrame and MerchantFrame:IsVisible() and I:Protected(link,bag) then
-                I:Message(I:BagProtected(bag) and "此包已防售，请在背包头像菜单中解除" or "物品已保护，Alt + 右键解除保护")
+                I:Message(I:BagProtected(bag) and "此包位已启用出售保护，请在背包头像菜单中解除" or "物品已保护，Alt + 右键解除保护")
                 return
             end
         end
@@ -87,8 +87,8 @@ local function createLive(window,bag,slot,name)
                 if window.bagSlots and window.bagSlots[bag] then
                     GameTooltip:AddLine(window.bagSlots[bag].title.."  ·  第 "..slot.." 格",.78,.74,.62)
                 end
-                if I:BagProtected(bag) then GameTooltip:AddLine("此包已防售 · 背包头像菜单中解除",.45,.85,1) end
-                if btn.unknownPrice:GetText()=="?" then GameTooltip:AddLine("售价未知 · 批量卖灰跳过此物品",1,.83,.18) end
+                if I:BagProtected(bag) then GameTooltip:AddLine("此包位已启用出售保护 · 背包头像菜单中解除",.45,.85,1) end
+                if btn.unknownPrice:GetText()=="?" then GameTooltip:AddLine("售价未知，批量出售时会跳过此物品",1,.83,.18) end
                 GameTooltip:AddLine(I:Protected(link) and "已保护 · Alt + 右键解除" or "Alt + 右键保护同类物品",.45,.85,1)
             end
             GameTooltip:Show()

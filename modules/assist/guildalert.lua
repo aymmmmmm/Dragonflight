@@ -314,5 +314,5 @@ _G.SlashCmdList["DFGB"] = function()
     FireDeath()
     FireSurvive()
     S.combatStartTime, S.combatMinHP, S.combatZone, S.combatTargetName = oStart, oMin, oZone, oMob
-    DFUI.Assist.Print(L["gbTestOn"])
+    DFUI.Assist.Print(DFUI.Assist:IsEnabled("guildSimMode") and L["gbTestLocal"] or L["gbTestOn"])
 end

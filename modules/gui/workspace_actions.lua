@@ -55,7 +55,7 @@ function W:ReloadStatus()
     local n=0
     for id in pairs(self.pending) do n=n+1 end
     if n>0 then
-        self.pendingBtn.text:SetText("待重载 "..n)
+        self.pendingBtn.text:SetText("需重载（"..n.."）")
         self.pendingBtn:Show()
         self.reloadBtn:Show()
     else
@@ -109,10 +109,10 @@ function W:Changed(r,before,after)
     local row=self.rows[r.id]
     if row and row:IsShown() then self:Actions(row,r) end
     local reason=S:Reason(r)
-    local warning=reason and reason~="角色独立设置" and reason~="重载生效" and reason
-    if self.pending[r.id] then self:Feedback("已记录，重载后生效")
+    local warning=reason and reason~="角色独立设置" and reason~=S.reasonText.reload and reason
+    if self.pending[r.id] then self:Feedback("已更改，重载界面后生效")
     elseif warning then self:Feedback(warning)
-    else self:Feedback("已记录  ·  "..r.title,"ok") end
+    else self:Feedback("已更改  ·  "..r.title,"ok") end
     if not self.searching and not self.batch and not r.field and not self.current.tab
         and (requires(r) or type(after)=="boolean" or r.id=="GUI-Dragonflight.globalFont" or r.id=="Colors.colorScheme"
         or r.id=="SuperWoW.selectionCircleStyle" or r.id=="Nameplates.renderMode") then
@@ -147,7 +147,7 @@ end
 function W:Reset(r)
     if not r then return end
     if (r.m=="Nameplates" or r.id=="Ui.showPlates" or r.field) and DFUI_Libs.libnameplate:Mode()=="external" then
-        self:Feedback("外部插件接管，无法修改") return
+        self:Feedback("此设置由外部插件控制") return
     end
     local ok,warning=S:ResetOne(r)
     if warning then
@@ -164,9 +164,9 @@ function W:Prerequisite(r)
     elseif r.tab==17 and r.k~="masterOn" and not DFUI:GetTempDB("Assist","masterOn") then return "Assist.masterOn"
     elseif (r.m=="Player" or r.m=="Target") and (r.k=="textColoringHealth" or r.k=="textColoringResource")
         and DFUI.Tweaks:On(22)=="生命渐变与资源色" then return "Colors.statusTextMode"
-    elseif r.id=="Loot.autoloot" and S:Reason(r)=="Shift 手动模式优先" then return "SuperWoW.shiftloot"
-    elseif r.id=="Loot.autoloot" and S:Reason(r)=="扩展自动拾取已开启" then return "SuperWoW.autoloot"
-    elseif r.id=="Loot.autopickup_bop" and S:Reason(r)=="辅助确认已接管" then return "Assist.autoBoP"
+    elseif r.id=="Loot.autoloot" and S:Reason(r)==S.reasonText.shiftLoot then return "SuperWoW.shiftloot"
+    elseif r.id=="Loot.autoloot" and S:Reason(r)==S.reasonText.autoLoot then return "SuperWoW.autoloot"
+    elseif r.id=="Loot.autopickup_bop" and S:Reason(r)==S.reasonText.autoBoP then return "Assist.autoBoP"
     elseif r.id=="Nameplates.castbar" and DFUI.Plates.active then return "full.nameplates.showcastbar"
     elseif r.id=="Errors.bugAutoToast" and S:Reason(r) then return "Errors.hideErrors"
     elseif r.m=="Raid" and S:ModeReason(r.m,r.k) then
@@ -251,7 +251,7 @@ function W:Actions(row,r)
     end
 end
 function W:UpdateTabs()
-    for key,title in pairs({recent="最近修改",changed="仅非默认",settings="设置"}) do
+    for key,title in pairs(S.tabLabels) do
         local b=key=="settings" and self.settingsTab or S[key.."Button"]
         local active=key=="settings" and not self.searching or S[key]
         b.text:SetText(title)
@@ -304,8 +304,8 @@ function W:Search(query,keep)
         end
     end
     S.edit:SetFocus()
-    self:Feedback(table.getn(S.results)==0 and "没有匹配项，试试清空筛选" or
-        (S.pendingOnly and "正在查看待重载设置" or "回车定位首项，Esc 返回"))
+    self:Feedback(table.getn(S.results)==0 and "点击「清除筛选」查看全部设置" or
+        (S.pendingOnly and "重载界面后，以下更改将生效" or "按回车查看第一项，按 Esc 返回"))
 end
 function W:ClearQuery()
     self.origin,self.searching,self.originPosition,self.originView=nil,nil,nil,nil
@@ -367,20 +367,20 @@ function W:InitActions()
     edit:SetTextInsets(7,6,2,2)
     self:Font(edit,13)
     self:Field(edit)
-    self.placeholder=T.CreateFont(edit,12,"搜索设置或配置键",{.79,.72,.61})
+    self.placeholder=T.CreateFont(edit,12,"搜索设置名称或设置键",{.79,.72,.61})
     self:Font(self.placeholder,12)
     self.placeholder:SetPoint("LEFT",edit,"LEFT",8,0)
-    self.settingsTab=place(button(title,"设置",80,function()
+    self.settingsTab=place(button(title,S.tabLabels.settings,80,function()
         if W.origin then W:ExitSearch()
         elseif not b.mainFrame:IsShown() then b:OpenConfig() end
     end),title,16,35)
     for i,btn in ipairs({S.recentButton,S.changedButton}) do
         btn:SetParent(title)
-        btn:SetWidth(110) btn:SetHeight(30)
+        btn:SetWidth(i==1 and 110 or 140) btn:SetHeight(30)
         place(btn,title,100+114*(i-1),35)
         self:Skin(btn)
     end
-    self.back=place(button(title,"返回结果",110,function() W:Search(nil,true) end),title,342,35)
+    self.back=place(button(title,"返回结果",110,function() W:Search(nil,true) end),title,362,35)
     self.back:Hide()
     edit:SetScript("OnTextChanged",function()
         if not W.settingText then S.pendingOnly=nil W:Search() end
@@ -442,14 +442,14 @@ function W:InitActions()
     self:Font(m.text,14,680)
     self.undoBtn=button(self.footer,"撤销",74,function() W:Undo() end)
     self.undoBtn:SetPoint("RIGHT",self.footer,"RIGHT",-332,0)
-    self.pendingBtn=button(self.footer,"待重载",116,function()
+    self.pendingBtn=button(self.footer,"需重载",116,function()
         S.recent,S.changed,S.pendingOnly=nil,nil,true
         filters()
         W:Search("")
     end)
     self.pendingBtn:SetPoint("RIGHT",self.footer,"RIGHT",-210,0)
     self.reloadBtn=button(self.footer,"重载界面",106,function()
-        W:Ask(nil,"现在重载界面，使待重载的设置生效？",function() ReloadUI() end)
+        W:Ask(nil,"现在重载界面以应用更改？",function() ReloadUI() end)
     end)
     self.reloadBtn:SetPoint("RIGHT",self.footer,"RIGHT",-98,0)
     self.closeBtn=T.CreateButton(self.footer,"关闭",86,30,false,DFUI.Typography.gold)
@@ -494,7 +494,7 @@ function W:GuardChoice(m,k,value,apply)
     if not r or not r.widget or value==S:Values(r) then return false end
     if (m=="Nameplates" or r.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external" then
         S:Sync(r)
-        self:Feedback("外部插件接管，无法修改","error")
+        self:Feedback("此设置由外部插件控制","error")
         return true
     end
     local text=S:ChoiceWarning(r.id,value)

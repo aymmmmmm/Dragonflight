@@ -254,7 +254,7 @@ for _,pair in ipairs({{"Loot","scale"},{"Shield","shieldAlpha"},{"HealPredict","
         local v=a+i*step
         w:SetValue(v)
         assert(math.abs(DFUI.tempDB[m][k]-v)<.000001,k)
-        assert(w.valueText:GetText()==string.format("%.2f",v))
+        assert(w.valueText:GetText()==string.format("%.0f%%",v*100))
     end
 end
 log("PASS: all 55 slider positions")
@@ -377,23 +377,43 @@ local trigger = frames[table.getn(frames)]
 fire(trigger,"OnEvent")
 arg1=.6
 fire(frames[table.getn(frames)],"OnUpdate")
-local rollCount, lastX = 0, nil
-for _,f in ipairs(frames) do
-    if f.kind=="Button" and f.parent and f.parent.parent==base.scrollChildren[17]
-        and f.text and string.find(f.text:GetText() or "",":",1,true) and f.w<200 then
-        rollCount = rollCount+1
-        assert(f.w>=150 and f.x-f.w>=-f.parent.w and -f.y+f.h<=f.parent.h)
-        if lastX then assert(math.abs(f.x-lastX)>f.w) end
-        lastX=f.x
+-- Identify all four controls by their settings keys across localized punctuation.
+do
+    local right
+    for _,key in ipairs({"rollGray","rollGreen","rollBlue","rollEpic"}) do
+        local f=assert(S.entries["Assist."..key].widget)
+        assert(f.kind=="Button" and f.parent.parent==base.scrollChildren[17] and f.text:GetText()~="")
+        assert(f.w>=150 and f.w<200 and f.x-f.w>=-f.parent.w and -f.y+f.h<=f.parent.h)
+        if right then assert(f.x-f.w>right) end
+        right=f.x
     end
 end
-assert(rollCount==4)
 assert(not controls["Shield.shieldGlow"].label and not controls["Loot.scale"].label)
 assert(controls["GUI-Dragonflight.globalFont"].w>=230)
 log("PASS: localized labels, font control and four separate roll actions at font scale",fontScale)
 
 -- Search, including delayed panels and modules with no detail page.
 assert(S.rows[1].entry==S.entries["Assist.masterOn"],"stale delayed search")
+do
+    assert(S.changedButton.text:GetText()=="仅显示已更改项")
+    assert(S.clearButton.text:GetText()=="清除筛选" and S.conflictButton.text:GetText()=="插件冲突")
+    for _,b in ipairs({S.recentButton,S.changedButton,S.clearButton}) do
+        fire(b,"OnEnter")
+        assert(GameTooltip:IsOwned(b) and GameTooltip:GetText()==b.text:GetText())
+        fire(b,"OnLeave")
+        assert(not GameTooltip:IsOwned(b))
+    end
+    if GetLocale()=="zhCN" or GetLocale()=="zhTW" then
+        assert(S:DisplayValue("Raid","healDisplay","仅条")=="仅显示治疗条")
+        assert(S:DisplayValue("Map","trackCycle","仅职业")=="仅限职业追踪")
+    end
+    fire(S.recentButton,"OnClick")
+    fire(S.changedButton,"OnClick")
+    assert(S.recent and S.changed)
+    fire(S.clearButton,"OnClick")
+    assert(not S.recent and not S.changed and S.edit:GetText()=="")
+    S:Open("Assist.masterOn")
+end
 do
     local tools,style=DFUI.tools,DFUI.Typography
     local box,result=S.edit,S.rows[1]
@@ -425,6 +445,21 @@ assert(table.getn(S:Find(""))==indexed,table.getn(S:Find("")))
 assert(table.getn(S:Find("[.%"))==0)
 has("目标 图标大小","Auras.targetAuraSize")
 has("姓名板 宽度","full.nameplates.width")
+has("短按阈值","full.nameplates.clickthreshold")
+has("Short right-click threshold","full.nameplates.clickthreshold")
+has("变形条缩放","Bars.shapeshiftScale")
+has("自动卖灰","Assist.autoSell")
+assert(table.getn(S:Find("战斗统计"))==1 and S:Find("战斗统计")[1].id=="Meter.enabled")
+do
+    local count=0
+    for _,r in pairs(S.entries) do
+        if r.m=="full" then
+            count=count+1
+            assert(r.note~="" and not string.find(r.note,"^[A-Za-z]") and r.note~=r.title,r.id)
+        end
+    end
+    assert(count==109)
+end
 has("Shiftloot","SuperWoW.shiftloot")
 has("自动拾取","Loot.autoloot")
 has("自动拾取","SuperWoW.shiftloot")
@@ -1280,7 +1315,7 @@ local function previewTests()
     local mode=DFUI.tempDB.Nameplates.renderMode
     S:Write("Nameplates","renderMode","basic")
     fire(button,"OnShow")
-    assert(button.disabled and string.find(button.text:GetText(),"full",1,true))
+    assert(button.disabled and string.find(button.text:GetText(),"「完整」",1,true))
     S:Write("Nameplates","renderMode","full")
     assert(button.disabled and string.find(button.text:GetText(),"重载后",1,true))
     local external=ShaguPlates
@@ -1504,7 +1539,7 @@ local function previewTests()
     assert(gui.hidden and not S.detail and base.scrollFrame:IsShown() and base.slider:IsShown())
     assert(base.scrollFrame:GetVerticalScroll()==before)
     S:Write("Nameplates","renderMode","basic")
-    assert(button.disabled and string.find(button.text:GetText(),"full",1,true))
+    assert(button.disabled and string.find(button.text:GetText(),"「完整」",1,true))
     S:Write("Nameplates","renderMode","full")
     assert(host:Edit(S.entries["full.gui.reloadmarker"].field,"1"))
     S:Write("Nameplates","renderMode","basic")
@@ -2416,7 +2451,8 @@ local function workspaceTests()
     W:Search("no_such_dfui_setting_here")
     fire(S.edit,"OnEnterPressed")
     assert(W.searching and table.getn(S.results)==0)
-    assert(string.find(W.notice:GetText(),"没有匹配项",1,true))
+    assert(S.empty:IsShown() and S.empty:GetText()=="未找到符合条件的设置")
+    assert(string.find(W.notice:GetText(),"清除筛选",1,true))
     fire(W.settingsTab,"OnClick")
     assert(not W.searching and W.current.name=="完整姓名板")
     log("PASS: workspace chat confirmation, 6/64pt edit and anchor, same-object search return, empty results")
@@ -2451,9 +2487,11 @@ local function workspaceTests()
     local _,default=S:Values(scale)
     S:Shortcut(scale.m,scale.k,default==1 and 1.1 or 1)
     W:Filter("recent") W:Filter("changed")
+    assert(S.changedButton.text:GetText()=="仅显示已更改项" and not S.empty:IsShown())
+    assert(S.changedButton.x+S.changedButton.w<W.back.x)
     assert(S.rows[1].entry==scale)
     fire(S.rows[1].reset,"OnClick")
-    assert(S:Values(scale)==default and table.getn(S.results)==0)
+    assert(S:Values(scale)==default and table.getn(S.results)==0 and S.empty:IsShown())
     W:Filter("changed")
     assert(S.rows[1].entry==scale)
     W:ExitSearch()

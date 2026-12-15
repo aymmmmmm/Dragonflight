@@ -23,7 +23,8 @@ local L = {
     LEARN_AT_LEVEL = "未学 · 需 %d 级",
     LEVEL_MET = "未学 · 等级已达标",
     LEARN_AT_LEVEL_TALENT = "天赋 · 最早 %d 级",
-    NEXT_RANK_AT = "下一级 %d 级",
+    NEXT_RANK_AT = "下一级需 %d 级",
+    NEXT_RANK_REQUIREMENT = "下一级需角色达到 %d 级",
     REQUIRES_LEVEL = "需要等级 %d",
 }
 
@@ -417,37 +418,32 @@ DFUI:NewMod("SpellBook", 5, function()
         local name, id = btn.rawName, btn.bindingID
         if spellbook.placed[id] or spellbook.placed[btn.bindingFallback] then
             if not btn.keyText then
-                return "已放入动作条 · 未绑定快捷键", "未绑键", "可在按键设置中为对应栏位绑定快捷键。"
+                return "已放入动作条，对应按钮未设置快捷键。", "可在按键设置中为该按钮分配快捷键。"
             end
             return
         end
-        if spellbook.placed[name] then return "动作条有同名技能 · 等级未确认", "等级待确认" end
+        if spellbook.placed[name] then return "动作条上有同名技能，无法识别其等级。" end
         local alternatives = spellbook.placedRanks and spellbook.placedRanks[name]
         if not alternatives then
-            return "当前检查的动作条未直接放置此技能", "未放入", "可拖动图标放入。未检查宏和其他分页。"
+            return "当前动作条上未找到此技能。", "可将技能图标拖到动作条上。未检查宏和其他分页。"
         end
         local labels = {}
         for _, other in ipairs(alternatives) do
             local rank = string.sub(other, string.len(name)+2)
             if tonumber(rank) then rank = rank .. " 级" end
             local keys = spellbook.actionKeys[other]
-            table.insert(labels, rank .. " · " .. (keys and table.concat(keys, " / ") or "未绑键"))
-        end
-        local tag = "其他等级"
-        if table.getn(alternatives) == 1 then
-            local rank = tonumber(string.sub(alternatives[1], string.len(name)+2))
-            if rank then tag = "栏中 " .. rank .. " 级" end
+            table.insert(labels, rank .. " · " .. (keys and table.concat(keys, " / ") or "未设置快捷键"))
         end
         local current = btn.spellRank
         local advice
         if current and current ~= "" then
             local _, _, level = string.find(current, "(%d+)%s*$")
-            advice = "当前为 " .. (level and (level .. " 级") or current) .. "。可拖动此等级替换。"
+            advice = "当前为 " .. (level and (level .. " 级") or current) .. "。可拖动此图标替换动作条上的技能。"
         end
-        return "动作条使用其他等级：" .. table.concat(labels, "，"), tag, advice
+        return "动作条使用其他等级：" .. table.concat(labels, "，"), advice
     end
 
-    -- 已学条目沿用原有一行副标题。变体、下一级门槛优先，其他信息仍可悬停查看。
+    -- 副标题只显示技能信息。动作条位置与快捷键状态留在悬停提示中。
     local function LearnedSubtitle(btn)
         local spell = btn.sourceSpell
         if spell.isPassive then return end
@@ -456,10 +452,11 @@ DFUI:NewMod("SpellBook", 5, function()
         if rank == "" or rank == "Passive" or rank == "Racial" or rank == "Racial Passive" then rank = nil end
         if spell.nextRankLevel then
             local nextLevel = string.format(L.NEXT_RANK_AT, spell.nextRankLevel)
-            return rank and (rank .. "  " .. nextLevel) or nextLevel
+            local text = rank and (rank .. "  " .. nextLevel) or nextLevel
+            if DFUI.MeasureWidth(text, btn.rank) <= COLUMN_SPACING - 70 then return text end
         end
         if btn.bookType ~= BOOKTYPE_SPELL then return rank end
-        local tag = btn.category or btn.placementTag
+        local tag = btn.category
         if not tag then return rank end
         if not rank then return tag end
         local text = rank .. " · " .. tag
@@ -489,7 +486,7 @@ DFUI:NewMod("SpellBook", 5, function()
         local bindings = spellbook.actionKeys or {}
         local list = bindings[btn.bindingID] or bindings[btn.bindingFallback]
         btn.keyText = list and table.concat(list, " / ") or key
-        btn.placementHint, btn.placementTag, btn.placementAdvice = PlacementHint(btn)
+        btn.placementHint, btn.placementAdvice = PlacementHint(btn)
         if key then
             local compact = string.gsub(string.gsub(key, "MOUSEWHEELUP", "滚上"), "MOUSEWHEELDOWN", "滚下")
             btn.bindKey:SetText(DFUI.TruncateToWidth(compact, 49, btn.bindKey))
@@ -514,13 +511,7 @@ DFUI:NewMod("SpellBook", 5, function()
         local hovered = spellbook.hovered
         local oldKey, oldHint = hovered and hovered.keyText, hovered and hovered.placementHint
         for _, btn in ipairs(spellbook.spellButtons) do
-            if btn:IsShown() then
-                local tag = btn.placementTag
-                UpdateBinding(btn)
-                if tag ~= btn.placementTag and btn.sourceSpell and not btn.isUnlearned then
-                    UpdateLearnedSubtitle(btn)
-                end
-            end
+            if btn:IsShown() then UpdateBinding(btn) end
         end
         if hovered then
             spellbook:UpdateActionMarks()
@@ -1055,6 +1046,9 @@ DFUI:NewMod("SpellBook", 5, function()
                 end
             else
                 GameTooltip:SetSpell(container.spellIndex, container.bookType)
+                if container.sourceSpell and container.sourceSpell.nextRankLevel then
+                    GameTooltip:AddLine(string.format(L.NEXT_RANK_REQUIREMENT, container.sourceSpell.nextRankLevel), .53, .92, .98, 1)
+                end
                 if container.keyText then GameTooltip:AddLine("快捷键 · " .. container.keyText, 1, 0.82, 0) end
                 if container.placementHint then GameTooltip:AddLine(container.placementHint, .53, .92, .98, 1) end
                 if container.placementAdvice then GameTooltip:AddLine(container.placementAdvice, 1, 1, 1, 1) end
@@ -1298,7 +1292,7 @@ DFUI:NewMod("SpellBook", 5, function()
                     elseif spell.isTalent then
                         local _, _, gap = btn:TalentCost()
                         if gap and gap > 0 and playerLevel and playerLevel >= spell.levelReq then
-                            btn.rank:SetText("天赋 · 还差 " .. gap .. " 点")
+                            btn.rank:SetText("本系还需投入 " .. gap .. " 点")
                         else
                             btn.rank:SetText(string.format(L.LEARN_AT_LEVEL_TALENT, spell.levelReq))
                         end
@@ -1326,7 +1320,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 btn.isPassive = nil
                 btn.isUnlearned = nil
                 btn.levelReq, btn.talent, btn.meetsLevel = nil, nil, nil
-                btn.placementHint, btn.placementTag, btn.placementAdvice = nil, nil, nil
+                btn.placementHint, btn.placementAdvice = nil, nil
                 btn:Hide()
             end
         end
@@ -1730,7 +1724,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 spellbook.currentPage = spellbook.pages[spellbook.tabNames[spellbook.selectedTabIndex]] or 1
             end
             return spellbook.unplaced
-        end, "检查当前主栏、姿态栏和四条附加栏。", "已放置但未绑键也算放入。忽略宏和其他分页。")
+        end, "检查当前主动作条（含当前姿态）和四条附加动作条。", "已放入的技能即使未设置快捷键也会排除。未检查宏和其他分页。")
         local desc = option("同时搜索技能说明", -142,
             "搜索时也匹配已学技能的提示文字。例如，输入“减速”可以找到说明中含有“减速”的技能。", function()
             spellbook.includeDescription = not spellbook.includeDescription

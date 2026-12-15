@@ -128,8 +128,8 @@ function P:Raid(mode)
         hint=(not d.tracking and "光环已关闭" or h<32 and "光环需高度 ≥ 32" or
             watch and "光环位置示例" or "尚未填写光环").." · "..d.trackSize.."  ·  "
     end
-    if self.editKey=="rangeAlpha" then hint="末位超距 · 不透明度 "..d.rangeAlpha.."%  ·  "
-    elseif self.editKey=="healDisplay" then hint="预读 · "..d.healDisplay.."  ·  "
+    if self.editKey=="rangeAlpha" then hint="超出 40 码时的不透明度 "..d.rangeAlpha.."%  ·  "
+    elseif self.editKey=="healDisplay" then hint="治疗预读 · "..(DFUI.gui.Settings:DisplayValue("Raid","healDisplay",d.healDisplay) or d.healDisplay).."  ·  "
     elseif self.editKey=="smartCenter" then hint=d.smartCenter and "按满团居中  ·  " or "按锚点排列  ·  "
     elseif self.editKey=="powerSide" or self.editKey=="powerSize" then
         hint=(p.power and "资源条" or "资源条已隐藏 · ")..d.powerSide.." "..d.powerSize.."  ·  "
@@ -704,7 +704,7 @@ local sampleHealth={GetMinMaxValues=function() return 0,5000 end,GetValue=functi
 local sampleUnit={health=sampleHealth}
 function P:Plate(mode)
     local lib=DFUI_Libs.libnameplate
-    if lib:Mode()=="external" then return "外部插件接管姓名板，未读取外部设置" end
+    if lib:Mode()=="external" then return "姓名板由外部插件控制，无法预览其设置" end
     local d=DFUI.tempDB.Nameplates
     local style=DFUI.Plates.active and DFUI.Plates.active.config
     local full=style
@@ -713,7 +713,7 @@ function P:Plate(mode)
     local w=style and style.width or 120
     local h=style and style.healthHeight or 10
     local state=full and "完整模式" or "基础模式"
-    if (d.renderMode=="full")~=(not not full) then state=state.."  ·  模式切换需重载" end
+    if (d.renderMode=="full")~=(not not full) then state=state.."  ·  重载界面后切换模式" end
     if not d.enabled then state=state.."  ·  模块已关闭" end
     local caption=state.."  ·  "..w.." × "..h
     if not full and self.editKey=="matchScale" then caption=caption..(d.matchScale and "  ·  跟随界面缩放" or "  ·  独立缩放") end

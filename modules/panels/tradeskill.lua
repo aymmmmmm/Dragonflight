@@ -1263,7 +1263,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     function recipes:TrainingStatus(index)
         if UnitExists and not UnitExists("pet") then return "|cffff4040请先召唤宠物|r", true end
         local ok, name, _, kind, _, _, cost, level = pcall(GetCraftInfo, index)
-        if not ok or not name or not kind then return "|cffff4040训练条件未就绪|r", true end
+        if not ok or not name or not kind then return "|cffff4040暂时无法读取学习条件|r", true end
         local needLevel, needPoints
         if level and level > 0 then needLevel = "宠物等级 "..level end
         if cost and cost > 0 then needPoints = cost.." 训练点" end
@@ -2099,7 +2099,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 end
             end
             if not reason and (tooltip or not self.ready) then
-                reason = "当前可制作数量不足或材料数据未就绪。"
+                reason = "可制作数量不足或材料信息不全，请核对所需材料。"
                 if tooltip then tooltip:AddLine(reason, 1, .82, 0, 1) end
             end
             return reason
@@ -2932,7 +2932,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         if GetTime() > jump.deadline or entry.mode ~= currentMode
             or (activeProfName and entry.profession ~= activeProfName) then
             self.jump = nil
-            box:Notice("专业未匹配，请重新点击配方")
+            box:Notice("无法打开对应专业，请重新点击配方")
             return
         end
         if not activeProfName or not self.rows or not self.rows[1] then return end
@@ -2961,7 +2961,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 return
             end
         end
-        box:Notice("无法唯一定位，请展开分类或检查配方")
+        box:Notice("无法确定对应配方，请展开分类后重新选择")
     end
 
     function recipes:LocateTracked(entry, box)

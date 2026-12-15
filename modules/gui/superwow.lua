@@ -72,20 +72,20 @@ DFUI:NewMod("Gui-superwow", 3, function()
     local panel = Base.scrollChildren[6]
     local index,options=DFUI.gui.Settings,{}
     options.autoloot=index:Add("SuperWoW","autoloot",6,"拾取设置","自动拾取（SuperWoW）","")
-    options.shiftloot=index:Add("SuperWoW","shiftloot",6,"拾取设置","按住 Shift 时手动拾取","按住 Shift 手动选择，松开自动拾取。优先于拾取页设置。")
-    options.clickthrough=index:Add("SuperWoW","clickthrough",6,"拾取设置","点击穿透尸体","允许你点击穿透尸体以拾取下面的尸体")
+    options.shiftloot=index:Add("SuperWoW","shiftloot",6,"拾取设置","按住 Shift 时手动拾取","按住 Shift 手动拾取，松开时自动拾取。优先于「界面 → 拾取与投骰」中的自动拾取设置。")
+    options.clickthrough=index:Add("SuperWoW","clickthrough",6,"拾取设置","点击穿透尸体","点击重叠的尸体时，可拾取下方尸体上的物品。")
     options.lootSparkle=index:Add("SuperWoW","lootSparkle",6,"拾取设置","战利品闪光效果","")
     options.fov=index:Add("SuperWoW","fov",6,"视觉设置","视野范围（需重载）","调整游戏画面的可见范围。")
     options.selectionCircleStyle=index:Add("SuperWoW","selectionCircleStyle",6,"视觉设置","选择光圈样式","")
-    options.backgroundsound=index:Add("SuperWoW","backgroundsound",6,"声音设置","背景声音","即使窗口位于后台，也允许游戏声音播放")
-    options.uncapSounds=index:Add("SuperWoW","uncapSounds",6,"声音设置","无限制声音","移除硬编码限制，允许更多声音同时播放 (通道设为64)")
+    options.backgroundsound=index:Add("SuperWoW","backgroundsound",6,"声音设置","背景声音","游戏在后台运行时继续播放声音。")
+    options.uncapSounds=index:Add("SuperWoW","uncapSounds",6,"声音设置","增加声音通道数","开启时设为 64 个通道，关闭时设为 12 个通道。")
     local enhFeatures = {
-        {key = "castTracking", label = "施法追踪", desc = "按施法者 GUID 追踪读条和引导（重载生效）"},
-        {key = "macroExtend",    label = "扩展宏上限至 511 字符",       desc = "将宏文本框字符数限制从255提升至511"},
-        {key = "spellLink",      label = "Shift 点击发送法术链接",   desc = "在法术书中Shift+点击法术可链接到聊天框"},
-        {key = "mouseoverCast",  label = "鼠标悬停施法",        desc = "鼠标悬停在单位框架上时设置mouseover目标"},
-        {key = "guidCombatText", label = "GUID战斗文本",        desc = "将战斗文本中的GUID自动转换为带职业颜色的角色名"},
-        {key = "enchantLink",    label = "转换附魔链接",     desc = "自动将spell:链接转换为enchant:链接以正确显示"},
+        {key = "castTracking", label = "施法追踪", desc = "按施法者追踪施法和引导进度，重载界面后生效。"},
+        {key = "macroExtend",    label = "扩展宏上限至 511 字符",       desc = "将宏编辑框的字符上限从 255 提高至 511。"},
+        {key = "spellLink",      label = "按住 Shift 点击法术插入链接",   desc = "打开聊天输入框后，在法术书中按住 Shift 点击法术。无法获取法术编号时插入名称。"},
+        {key = "mouseoverCast",  label = "鼠标指向目标",        desc = "鼠标悬停在单位框架上时，宏可使用 mouseover 指向该单位。"},
+        {key = "guidCombatText", label = "战斗文字显示角色名",        desc = "将战斗文字中的角色编号替换为按职业着色的角色名。"},
+        {key = "enchantLink",    label = "转换附魔链接",     desc = "将法术链接转换为附魔链接，以正确显示附魔信息。"},
         {key = "chatBubbles",    label = "增强聊天气泡",        desc = "聊天气泡显示密语、小队、团队和战场消息"},
     }
     for _,item in ipairs(enhFeatures) do
@@ -589,7 +589,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         local cat4Panel = CreateCategoryPanel(panel, PANEL_WIDTH, cat4Height)
         cat4Panel:SetPoint("TOP", panel, "TOP", 0, -yPos)
 
-        local cat4Title = groupHeader(cat4Panel, "增强功能", "宏、法术链接、鼠标悬停施法等客户端增强")
+        local cat4Title = groupHeader(cat4Panel, "增强功能", "宏、法术链接、鼠标指向目标等客户端增强")
         local cat4Count = cat4Panel:CreateFontString(nil, "OVERLAY")
         cat4Count:SetFont(DFUI.tools.GUIFont(), SS(11), "OUTLINE")
         DFUI.tools.TrackFont(cat4Count)
@@ -605,7 +605,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         end
 
         -- Note at bottom
-        local enhNote = DFUI.tools.CreateFont(cat4Panel, DFUI.Typography.secondary, "施法追踪、宏框架、聊天气泡更改需重载界面，其余实时生效", GOLD_COLOR, "LEFT")
+        local enhNote = DFUI.tools.CreateFont(cat4Panel, DFUI.Typography.secondary, "更改施法追踪、宏字符上限或聊天气泡后需重载界面。其余设置立即生效。", GOLD_COLOR, "LEFT")
         enhNote:SetPoint("TOPLEFT", cat4Panel, "TOPLEFT", PANEL_INSET, -iy)
 
         cat4Height=iy+math.max(22,SS(11)+4)+10

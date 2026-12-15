@@ -145,7 +145,7 @@ local function refresh()
             Clique and type(Clique.OnClick)=="function" and "Clique 已接入" or "未检测到 Clique，保留默认点击").."  ·  "..caption
     end
     if P.kind=="Plate" and P.editKey=="showPlates" then
-        caption=(DFUI.tempDB.Ui.showPlates and "仅战斗显示" or "不限制战斗状态").."  ·  "..caption
+        caption=(DFUI.tempDB.Ui.showPlates and "仅在战斗中显示" or "战斗内外均显示").."  ·  "..caption
     end
     if P.kind~="Cast" then P:FitContent() end
     if P.kind=="Unit" and (P.editKey=="shieldAutoCalibrate" or P.editKey=="shieldTalentFix"

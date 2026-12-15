@@ -4,12 +4,12 @@ DFUI:NewDefaults("Chat", {
     chatDarkMode = {0, "slider", {0, 1, 0.1}, "showButtons", "外观", 2, "调整深色模式强度", nil, nil},
     chatColor = {{1, 1, 1}, "colour", nil, "showButtons", "外观", 3, "更改聊天颜色", nil, nil},
     blizzardButtons = {false, "checkbox", nil, "showButtons", "聊天基础", 4, "使用暴雪原版聊天按钮", nil, nil},
-    fadeChat = {false, "checkbox", nil, nil, "聊天基础", 5, "10秒后淡出聊天文字", nil, nil},
+    fadeChat = {false, "checkbox", nil, nil, "聊天基础", 5, "聊天文字在 10 秒后淡出", nil, nil},
     chatTimestamps = {false, "checkbox", nil, nil, "时间戳", 1, "显示时间戳", nil, nil},
     chatTimestampColor = {{0.41, 0.8, 0.94}, "colour", nil, "chatTimestamps", "时间戳", 2, "时间戳颜色", nil, nil},
     chatURLDetect = {true, "checkbox", nil, nil, "聊天增强", 3, "URL检测(可点击链接)", nil, nil},
     chatURLColor = {{1, 0.3, 0.3}, "colour", nil, "chatURLDetect", "聊天增强", 4, "URL链接颜色", nil, nil},
-    chatAbbreviate = {false, "checkbox", nil, nil, "聊天增强", 5, "频道名缩写(G/P/R等)", nil, nil},
+    chatAbbreviate = {false, "checkbox", nil, nil, "聊天增强", 5, "缩写频道名称（G、P、R 等）", nil, nil},
 })
 
 DFUI:NewMod("Chat", 1, function()

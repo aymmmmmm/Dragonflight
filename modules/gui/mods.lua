@@ -43,6 +43,35 @@ DFUI:NewMod("Gui-mods", 3, function()
 
     DFUI.gui.moduleLabels = labels
 
+    -- 搜索结果只说明当前模块，避免分类介绍把同组开关全部带入结果。
+    local descriptions = {
+        Player="显示你的头像、生命条和资源条。", Target="显示当前目标的头像和状态。",
+        Mini="显示小队、宠物和目标的目标框架。", Focus="显示焦点的状态与减益效果。",
+        Auras="显示单位的增益、减益和剩余时间。", PVPIcon="调整玩家对战标记的外观。",
+        HealPredict="在生命条上预估即将收到的治疗量。", Shield="在生命条上显示剩余护盾吸收量。",
+        Raid="显示团队成员的生命值、状态和指示器。",
+        Cast="显示自己的施法和引导进度。", TargetCast="显示目标的施法和引导进度。",
+        Nameplates="显示单位头顶的姓名和生命条，可选择基础或完整模式。",
+        Bars="调整主动作条、附加动作条、姿态条和宠物动作条的布局。",
+        Orbs="以球体显示当前生命值与资源值。", RangeIndicator="标记超出施法距离的技能。",
+        ComboPoints="显示当前目标上的连击点。", Cooldowns="在图标上显示剩余冷却时间。",
+        MacroTools="支持装备和使用物品等宏命令。", Meter="记录伤害、治疗和承伤，支持查看技能明细。",
+        Bags="管理随身物品、背包布局和银行物品。", Loot="调整拾取窗口和组队投骰界面。",
+        Tooltip="在鼠标提示中显示单位信息。", ItemCompare="查看物品时对比已装备的同部位物品。",
+        Items="提供物品搜索、品质边框和商人收购价等功能。",
+        Map="调整小地图、区域名称和时间的显示。", WorldMap="显示地图坐标、未探索区域和队友位置。",
+        Collector="集中收纳小地图周围的插件按钮。", Chat="调整聊天窗口、时间戳和输入方式。",
+        Xprep="显示经验条和当前追踪的声望。", Micro="调整微型菜单的图标、间距和性能信息。",
+        Colors="设置职业、资源和状态文字的颜色。", Ui="调整窗口外观、镜头距离和屏幕提示。",
+        Frames="移动界面框架并保存位置。", Errors="记录 Lua 错误并控制通知方式。",
+        Menu="调整游戏菜单的外观和入口。", Addons="在游戏中查看和管理插件。",
+        UpdateNotifier="提示可用的插件更新。", Assist="管理任务、拾取、战斗提醒和公会播报等辅助功能。",
+        Character="查看角色属性、称号和装备套装。", SpellBook="按名称和说明查找技能，查看学习条件和快捷键。",
+        TradeSkill="查找配方、核对材料并制作物品。", Talents="查看已学天赋并规划天赋方案。",
+        Mail="查看收件箱和发送邮件，支持批量寄送。", QuestLogXP="在任务日志中显示任务经验奖励。",
+        Scrollbar="调整原生窗口滚动条的外观。",
+    }
+
     -- Keep old category names searchable after moving their switches.
     local former={}
     for _,id in ipairs({"Map","Cast","Xprep","Micro","Chat","Tooltip","Bags","Loot","Items","WorldMap","MacroTools","Collector","Meter"}) do
@@ -210,7 +239,8 @@ DFUI:NewMod("Gui-mods", 3, function()
                     local xPos = self.CHECKBOX_LEFT_PAD + col * self.CHECKBOX_H_SPACING
                     local yOffset = cbStartY + row * self.CHECKBOX_V_SPACING
                     checkbox:SetPoint("TOPLEFT", catPanel, "TOPLEFT", xPos, -yOffset)
-                    local r=DFUI.gui.Settings:Add(modName,"enabled",4,cat.name,labels[modName] or modName,cat.desc)
+                    local r=DFUI.gui.Settings:Add(modName,"enabled",4,cat.name,labels[modName] or modName,
+                        descriptions[modName] or ("为「"..(labels[modName] or modName).."」窗口应用巨龙时代外观。"))
                     r.oldGroup=former[modName] or (cat.name=="头像与团队" and "单位框架" or nil)
                     table.insert(rows,r)
                     DFUI.gui.Settings:Bind(modName,"enabled",checkbox,yPos+yOffset)

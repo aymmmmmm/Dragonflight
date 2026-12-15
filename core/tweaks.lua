@@ -1,8 +1,8 @@
 -- Native options. Existing modules retain their original flags and callbacks.
 local N = DFUI.Tweaks
 N.options = {}
-local function option(mod, key, value, group, label, kind, spec, parent)
-    local def = {value, kind or "checkbox", spec, parent, group, 30, label}
+local function option(mod, key, value, group, label, kind, spec, parent, note)
+    local def = {value, kind or "checkbox", spec, parent, group, 30, label, note}
     N.options[mod] = N.options[mod] or {}
     N.options[mod][key] = def
     DFUI:NewDefaults(mod, {[key] = def})
@@ -35,7 +35,8 @@ DFUI:NewDefaults("WorldMap", {windowScale={.85}, windowAlpha={1}, windowX={0}, w
 option("Items", "sellJunkButton", true, "物品与商人", "商人窗口显示手动出售灰色物品按钮")
 option("Items", "vendorPrice", true, "物品与商人", "物品提示框显示商人收购价")
 option("Items", "qualityBorders", true, "物品与商人", "背包、银行和原生观察框品质边框")
-option("Items", "bagRightClick", false, "物品与商人", "右键交易、拍卖搜索或上架（Shift 放行）")
+option("Items", "bagRightClick", false, "物品与商人", "右键添加交易或拍卖物品", "checkbox", nil, nil,
+    "浏览拍卖行时，右键点击物品可搜索同名物品。按住 Shift 可使用原有右键功能。")
 option("Items", "bagSearch", true, "物品与商人", "背包和银行搜索")
 option("Tooltip", "unitDetails", true, "增强信息", "显示职业、公会、会阶和生命值")
 option("Bars", "macroIcons", true, "动作信息", "识别宏中的技能图标")

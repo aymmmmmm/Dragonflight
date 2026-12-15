@@ -30,8 +30,8 @@ DFUI:NewDefaults("Target", {
     colorClass = {false, "checkbox", nil, nil, "生命值条", 15, "根据目标职业着色生命值条", nil, nil},
     enablePulse = {true, "checkbox", nil, nil, "生命值条", 16, "启用生命值条脉冲动画", nil, nil},
     pulseColor = {{1, 1, 1}, "colour", nil, "enablePulse", "生命值条", 17, "脉冲动画颜色", nil, nil},
-    enableCutout = {true, "checkbox", nil, nil, "生命值条", 18, "启用生命值条切割动画", nil, nil},
-    cutoutColor = {{1, 0, 0}, "colour", nil, "enableCutout", "生命值条", 19, "伤害切割效果颜色", nil, nil},
+    enableCutout = {true, "checkbox", nil, nil, "生命值条", 18, "显示生命值损失动画", nil, nil},
+    cutoutColor = {{1, 0, 0}, "colour", nil, "enableCutout", "生命值条", 19, "生命值损失动画颜色", nil, nil},
 })
 
 DFUI:NewMod("Target", 1, function()

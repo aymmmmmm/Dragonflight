@@ -19,7 +19,7 @@ end
 local specs={
     {"style",L("样式","Style"),{L("默认","Default"),L("细条","Thin"),L("边框","Bordered"),L("完整背景","Full background")}},
     {"numbers",L("数字","Numbers"),{L("精简","Minimal"),L("紧凑","Compact"),L("完整","Complete")}},
-    {"visibility",L("可见性","Visibility"),{L("始终显示","Always"),L("仅战斗","In combat"),L("仅组队","In group"),L("隐藏","Hidden")}},
+    {"visibility",L("可见性","Visibility"),{L("始终显示","Always"),L("仅在战斗中显示","In combat"),L("仅在组队时显示","In group"),L("隐藏","Hidden")}},
     widthSpec,heightSpec,
     {"bar",L("条形高度","Bar height"),14,32},
     {"gap",L("条形间距","Padding"),0,10},

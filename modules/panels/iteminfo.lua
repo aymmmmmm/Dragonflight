@@ -105,7 +105,7 @@ end
 -- Keep missing levels distinct from missing quality / weapon metadata.
 function T:LevelText(snap,inspect)
     if snap.total==0 then return "" end
-    if snap.count==0 then return inspect and "装等未获取" or "未获取" end
+    if snap.count==0 then return inspect and "平均装等  —" or "—" end
     local value=snap.average
     if inspect then value="|cffffda80平均装等|r "..value end
     if snap.count<snap.total then
@@ -181,6 +181,7 @@ end
 
 function T:List(snap)
     if not snap then return end
+    if snap.count==0 then GameTooltip:AddLine("暂无可用的装备信息，无法计算平均物品等级。",1,.82,0,1) end
     for i=1,19 do
         local s=snap[i]
         if s and s.name and i~=4 and i~=19 then

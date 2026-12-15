@@ -653,7 +653,7 @@ for id=5,8 do sizes[id]=0 end
 function GetNumBankSlots() return 1 end
 I:Event("PLAYERBANKBAGSLOTS_CHANGED") I:Refresh()
 assert(visible(v)==24 and v.height==227 and v.bagSlots[5].owned and not v.bagSlots[6].owned)
-assert(v.bagSlots[5].space.text=="空位" and v.bagSlots[6].space.text=="购买" and v.bagSlots[7].space.text=="未购")
+assert(v.bagSlots[5].space.text=="空位" and v.bagSlots[6].space.text=="购买" and v.bagSlots[7].space.text=="未购买")
 do
     local calls,put=0
     function GetBankSlotCost(n) assert(n==1) return 1000 end
@@ -1014,7 +1014,7 @@ do
     strip[2]:GetScript("OnLeave")()
     assert(not w.highlightBag and w.selectedBag==1 and strip[1].active:IsShown())
     e:SetText("材料") I:Update(0)
-    assert(w.bagLegend.text=="命中 / 容量" and strip[1].space.text=="2/18" and strip[2].space.text=="1/18")
+    assert(w.bagLegend.text=="匹配 / 容量" and strip[1].space.text=="2/18" and strip[2].space.text=="1/18")
     assert(w.buttons.Bag2Item1.alpha==1 and w.buttons.Bag2Item2.alpha==.2)
     click(m.cover)
     local bar=CreateFrame()

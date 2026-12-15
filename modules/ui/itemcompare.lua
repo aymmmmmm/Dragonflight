@@ -5,7 +5,7 @@
 
 DFUI:NewDefaults("ItemCompare", {
     enabled = {true},
-    enableItemCompare = {true, "checkbox", nil, nil, "通用", 1, "Shift悬停物品时显示装备对比", nil, nil},
+    enableItemCompare = {true, "checkbox", nil, nil, "通用", 1, "按住 Shift 并悬停在物品上时显示装备对比", nil, nil},
 })
 
 DFUI:NewMod("ItemCompare", 5, function()

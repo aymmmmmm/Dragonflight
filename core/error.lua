@@ -129,7 +129,7 @@ local function showToast(addon)
         toastFrame.text:SetTextColor(1, 0.82, 0)
         toastFrame:Hide()
     end
-    toastFrame.text:SetText("|cffff5555新 Bug:|r " .. (addon or "?") .. "    输入 |cffffd100/dfbug|r 查看")
+    toastFrame.text:SetText("|cffff5555发现新错误|r " .. (addon or "?") .. "    输入 |cffffd100/dfbug|r 查看")
     toastFrame:SetAlpha(1)
     toastFrame:Show()
     toastFrame.expire = GetTime() + 3

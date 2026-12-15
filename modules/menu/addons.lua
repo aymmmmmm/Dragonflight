@@ -60,13 +60,13 @@ DFUI:NewMod("Addons", 1, function()
         item.checkbox:SetChecked(enabled)
         local loaded = IsAddOnLoaded(i)
         if pending ~= nil then
-            item.status:SetText(enabled and "待重载启用" or "待重载禁用")
+            item.status:SetText(enabled and "重载后启用" or "重载后禁用")
             item.status:SetTextColor(1, .82, 0)
         elseif loaded then
-            item.status:SetText(enabled and "已加载" or "已加载·已禁用")
+            item.status:SetText(enabled and "已加载" or "已禁用，仍在运行")
             item.status:SetTextColor(.5, 1, .5)
         else
-            item.status:SetText(enabled and "已启用·未加载" or "已禁用")
+            item.status:SetText(enabled and "已启用，尚未加载" or "已禁用")
             item.status:SetTextColor(.8, .8, .8)
         end
     end

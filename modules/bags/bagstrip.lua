@@ -61,7 +61,7 @@ local function details(w,b,anchor)
         GameTooltip:Show()
         return
     end
-    if I:BagProtected(b.bag) then GameTooltip:AddLine("此包已防售",.45,.85,1) end
+    if I:BagProtected(b.bag) then GameTooltip:AddLine("此包位已启用出售保护",.45,.85,1) end
     GameTooltip:AddLine("空闲 "..bag.free.." / "..bag.size.." 格",1,.83,.42)
     local types={}
     for g=1,6 do
@@ -72,7 +72,7 @@ local function details(w,b,anchor)
     for _,entry in ipairs(bag.materials) do
         GameTooltip:AddDoubleLine(entry.name,entry.count,1,1,1,.65,1,.76)
     end
-    if b.hits then GameTooltip:AddLine("搜索命中 "..b.hits.." 格",.6,1,.7) end
+    if b.hits then GameTooltip:AddLine("有 "..b.hits.." 格物品符合搜索条件",.6,1,.7) end
     if I.owner.excluded[b.bag] then GameTooltip:AddLine("已排除整理与收纳",1,.65,.4) end
     if anchor and w.hudExpanded then
         GameTooltip:AddLine(w.selectedBag==b.bag and "已固定 · 再次右键取消" or "右键固定本包高亮",.58,.82,1)
@@ -416,7 +416,7 @@ function I:UpdateBagStrip(w,list,query)
         w.stripPanel:Show()
     else
         w.bagCount:SetText("随身背包  "..w.numBags.."/5")
-        w.bagLegend:SetText(query=="" and "空闲 / 容量" or "命中 / 容量")
+        w.bagLegend:SetText(query=="" and "空闲 / 容量" or "匹配 / 容量")
     end
     if w.selectedBag and w.summaries[w.selectedBag].size==0 then w.selectedBag=nil end
     if w.highlightBag and w.summaries[w.highlightBag].size==0 then w.highlightBag=nil end
@@ -450,7 +450,7 @@ function I:UpdateBagStrip(w,list,query)
             b.icon:Hide()
             b.hits,b.capacity=nil,nil
             b.symbol:SetText((b.owned or b.buy) and "+" or "-")
-            b.space:SetText(b.owned and "空位" or (b.buy and "购买" or "未购"))
+            b.space:SetText(b.owned and "空位" or (b.buy and "购买" or "未购买"))
             if b.owned then b.space:SetTextColor(.6,.85,1) else b.space:SetTextColor(1,.82,.25) end
             b:SetAlpha((b.owned or b.buy) and 1 or .55)
         end

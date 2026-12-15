@@ -1703,7 +1703,7 @@ do
     assert(model.zoom==0 and tracker:IsVisible())
     log("PASS inspect: full skin, model controls, header clearance, native clicks, slots, honor, talents and arena")
     GetTime,IsAddOnLoaded=oldTime,oldLoaded
-    assert(not helm.dfLevel:IsShown() and tracker.snap.total==1 and tracker.summary.content=="装等未获取" and tracker.shade:IsShown())
+    assert(not helm.dfLevel:IsShown() and tracker.snap.total==1 and tracker.summary.content=="平均装等  —" and tracker.shade:IsShown())
     loaded=true
     call(tracker,"OnUpdate",.3)
     assert(helm.dfLevel:IsShown() and helm.dfLevel.content=="93" and helm.dfLevel.green==.5)

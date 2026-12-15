@@ -91,7 +91,7 @@ function E:Save(name,mask,previous,icon)
     for id=1,19 do
         if mask[id] then
             local key = equipped(id)
-            if key==nil or IsInventoryItemLocked(id) then return nil,"装备资料未就绪" end
+            if key==nil or IsInventoryItemLocked(id) then return nil,"暂时无法读取装备信息，请稍后重试" end
             items[id]=key
         end
     end
@@ -157,7 +157,7 @@ local function plan(set)
     for id=1,19 do
         if set.items[id]~=nil or (id==17 and set.items[16]) or (id==16 and set.items[17]) then
             local key=equipped(id)
-            if key==nil or IsInventoryItemLocked(id) then return nil,"装备锁定或资料未就绪",true end
+            if key==nil or IsInventoryItemLocked(id) then return nil,"装备已锁定或信息不全，请稍后重试",true end
             worn[id]=key
             if set.items[id]~=nil and key~=set.items[id] then
                 if key then add(key,{inventorySlot=id}) end
@@ -171,7 +171,7 @@ local function plan(set)
         if not kind or kind=="INVTYPE_2HWEAPON" then return nil,"请先更换主手武器" end
     end
     local items=I:Scan(I.bags)
-    if not items.complete then return nil,"背包资料未就绪",true end
+    if not items.complete then return nil,"暂时无法读取背包信息，请稍后重试",true end
     local general={[0]=true}
     for _,bag in ipairs(I.bags) do
         if bag>0 and items.sizes[bag]>0 then general[bag]=I:BagFamily(bag)==0 end
@@ -193,7 +193,7 @@ local function plan(set)
                 end
                 if id==16 and worn[17] then
                     local _,_,_,_,_,_,_,kind=GetItemInfo(key)
-                    if not kind then return nil,"主手资料未就绪",true end
+                    if not kind then return nil,"暂时无法读取主手装备信息，请稍后重试",true end
                     if kind=="INVTYPE_2HWEAPON" then
                         if set.items[17]~=false then return nil,"双手武器需要同时保存空副手" end
                         if not empty[1] then return nil,"需要一个普通背包空格卸下副手" end

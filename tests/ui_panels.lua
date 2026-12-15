@@ -1114,7 +1114,7 @@ do
         query("Aura")
         seen={}
         call(first.iconBtn,"OnEnter")
-        assert(not seen["右键定位到原页"] and first.isPassive and not first.placementTag and not first.rank:IsShown())
+        assert(not seen["右键定位到原页"] and first.isPassive and not first.placementHint and not first.rank:IsShown())
         call(first.iconBtn,"OnLeave")
         GameTooltip.AddLine=old
     end
@@ -1168,7 +1168,7 @@ do
     assert(sb.query=="" and not sb.missingCheckbox:IsShown())
     query("Pet2")
     assert(first.spellIndex==2 and first.bookType=="pet")
-    assert(not first.placementHint and not first.placementTag and not first.placementAdvice)
+    assert(not first.placementHint and not first.placementAdvice)
     pet=nil
     send(sb,"UNIT_PET","player")
     assert(sb.query=="" and first.bookType=="spell" and sb.missingCheckbox:IsShown())
@@ -1273,7 +1273,7 @@ do
     query("Blast")
     assert(not marked(bars[4]) and not marked(bars[2]),"wrong rank marked")
     ink(first.rank,0,0,0)
-    assert(first.rank.content=="Rank 2  下一级 40 级")
+    assert(first.rank.content=="2级 · Frost" and first.sourceSpell.nextRankLevel==40)
     sub="等级 2"
     dirty(62)
     assert(marked(bars[2]) and first.spellIndex==20)
@@ -1336,7 +1336,7 @@ do
     query("Renew")
     ink(first.name,1,.82,0)
     ink(first.rank,0,0,0)
-    assert(first.rank.content=="下一级 35 级")
+    assert(first.rank.content=="下一级需 35 级")
     checkShadow()
     log("PASS: Dragonflight spell text, paper shading, level transition and button reuse")
     assert(first.border.uvTop==113/256 and first.border.height==84 and first.border.y==0 and first.border.layer=="ARTWORK")
@@ -1810,7 +1810,7 @@ do
     call(sb.Tabs[1],"OnClick")
     query("New talent")
     assert(first.talent and first.levelReq==15 and first.talent.pointsInTree==5)
-    assert(first.rank.content=="天赋 · 还差 1 点" and not first.meetsLevel)
+    assert(first.rank.content=="本系还需投入 1 点" and not first.meetsLevel)
     assert(first.name.r==.25 and first.name.g==.12 and first.name.sx==0 and first.textBg1.opacity==0)
     call(first.iconBtn,"OnEnter")
     assert(lines["前置天赋需满级 · Root"]==0.4 and lines["General投入 4/5"]==0.4 and lines["可用天赋点 0"]==0.4)
@@ -1864,8 +1864,8 @@ do
     if sb.learnedCount==2 then call(labeled("显示法术等级"),"OnClick") end
     local low=sb.spellButtons[2]
     assert(low.spellIndex==2 and low.keyText=="F1")
-    assert(low.rank.content=="Rank 1" and not low.placementTag)
-    assert(first.rank.content=="未放入" and string.find(first.placementAdvice,"未检查宏",1,true))
+    assert(low.rank.content=="Rank 1" and not low.placementHint)
+    assert(not first.rank:IsShown() and first.placementHint=="当前动作条上未找到此技能。" and string.find(first.placementAdvice,"未检查宏",1,true))
     call(low.iconBtn,"OnEnter")
     binding="F2"
     reads=0
@@ -1874,8 +1874,8 @@ do
     status("hover rebind: label="..low.keyText.." tooltip="..tooltip.." tooltip redraws="..reads)
     binding=nil
     send(sb,"UPDATE_BINDINGS");tick(sb,0.02)
-    assert(not low.keyText and string.find(low.placementHint,"未绑定",1,true))
-    assert(low.rank.content=="Rank 1 · 未绑键" and not low.bindKey:IsShown())
+    assert(not low.keyText and low.placementHint=="已放入动作条，对应按钮未设置快捷键。")
+    assert(low.rank:IsShown() and low.rank.content=="Rank 1" and not low.bindKey:IsShown())
     assert(string.find(low.placementAdvice,"按键设置",1,true))
     binding="F2"
     send(sb,"UPDATE_BINDINGS");tick(sb,0.02)
@@ -1885,7 +1885,7 @@ do
     call(low.iconBtn,"OnEnter")
     assert(not low.keyText and string.find(low.placementHint,"1 级",1,true) and string.find(low.placementHint,"F2",1,true))
     assert(tooltip==low.placementHint)
-    assert(low.placementTag=="栏中 1 级" and low.rank.content=="2级 · 栏中1级")
+    assert(low.rank.content=="Rank 2" and string.find(low.placementHint,"动作条使用其他等级",1,true))
     assert(not low.bindKey:IsShown() and DFUI.MeasureWidth(low.rank.content,low.rank)<=120)
     assert(string.find(low.placementAdvice,"当前为 2 级",1,true))
     local oldAction,oldLine=HasAction,scanner.GetLine
@@ -1895,22 +1895,49 @@ do
     end
     HasAction=function() return false end
     refresh()
-    assert(low.rank.content=="Rank 2 · 未放入" and not low.keyText)
+    assert(low.rank.content=="Rank 2" and low.placementHint=="当前动作条上未找到此技能。" and not low.keyText)
     HasAction=oldAction
     function scanner:GetLine() return "Sample",nil end
     refresh()
-    assert(low.placementTag=="等级待确认" and not low.keyText and not low.placementAdvice)
+    assert(low.placementHint=="动作条上有同名技能，无法识别其等级。" and not low.keyText and not low.placementAdvice)
     function scanner:GetLine() return "Sample","等级 2" end
     refresh()
-    assert(low.keyText=="F2" and low.rank.content=="Rank 2" and not low.placementTag and not low.placementHint)
+    assert(low.keyText=="F2" and low.rank.content=="Rank 2" and not low.placementAdvice and not low.placementHint)
     scanner.GetLine=oldLine
     refresh()
-    assert(low.placementTag=="栏中 1 级" and not low.keyText)
+    assert(string.find(low.placementHint,"1 级",1,true) and not low.keyText)
     log("PASS: source and training advice, rank-safe placement, unbound key, search hints and reused cells")
     status("rank1 placed, ranks folded: shown="..low.spellRank.." keys="..tostring(low.keyText).." tooltip="..tooltip)
     call(low.iconBtn,"OnLeave")
     call(sb.missingCheckbox,"OnClick","LeftButton")
     status("rank1 placed, ranks folded, unplaced results="..sb.learnedCount.." first="..first.spellName)
+    call(sb.missingCheckbox,"OnClick","LeftButton")
+    -- Profession ranks stay visible with or without an action or shortcut.
+    function GetSpellName(i)
+        if i==1 then return "地精工程师","专业" end
+        if i==2 then return "急救","大师级" end
+        return "弓射击"
+    end
+    function scanner:GetLine() return "急救","大师级" end
+    binding=nil
+    call(low.iconBtn,"OnLeave")
+    send(sb,"SPELLS_CHANGED")
+    send(sb,"ACTIONBAR_SLOT_CHANGED",61)
+    tick(sb,.02)
+    local checked=0
+    for _,btn in ipairs(sb.spellButtons) do
+        if btn:IsShown() and btn.rawName=="地精工程师" then
+            assert(btn.rank:IsShown() and btn.rank.content=="专业" and btn.placementHint=="当前动作条上未找到此技能。")
+            checked=checked+1
+        elseif btn:IsShown() and btn.rawName=="急救" then
+            assert(btn.rank:IsShown() and btn.rank.content=="大师级" and btn.placementHint=="已放入动作条，对应按钮未设置快捷键。")
+            checked=checked+1
+        elseif btn:IsShown() and btn.rawName=="弓射击" then
+            assert(not btn.rank:IsShown() and btn.placementHint=="当前动作条上未找到此技能。")
+            checked=checked+1
+        end
+    end
+    assert(checked==3)
     sb:Hide()
     local names,icons,mats,counts,submit=0,0,0,0,nil
     function GetTradeSkillLine() return "Cooking",40,75 end
@@ -2143,13 +2170,13 @@ do
     call(two.title,"OnClick")
     assert(opened=="Alchemy")
     send(prof,"TRADE_SKILL_SHOW")
-    assert(string.find(box.message,"未匹配",1,true))
+    assert(string.find(box.message,"无法打开对应专业",1,true))
     ambiguous=true
     call(one.title,"OnClick")
-    assert(string.find(box.message,"无法唯一",1,true))
+    assert(string.find(box.message,"无法确定对应配方",1,true))
     ambiguous,missing=false,true
     call(one.title,"OnClick")
-    assert(string.find(box.message,"无法唯一",1,true))
+    assert(string.find(box.message,"无法确定对应配方",1,true))
     missing=false
     send(prof,"TRADE_SKILL_CLOSE")
     call(one.title,"OnClick")
@@ -2346,7 +2373,7 @@ do
         local old,lines=GameTooltip.AddLine,{}
         function GameTooltip:AddLine(s) table.insert(lines,s) end
         call(missing,"OnEnter")
-        assert(GameTooltip:IsOwned(missing) and string.find(lines[2],"姿态栏") and string.find(lines[3],"未绑键"))
+        assert(GameTooltip:IsOwned(missing) and string.find(lines[2],"当前姿态") and string.find(lines[3],"未设置快捷键"))
         GameTooltip:SetOwner(button)
         call(missing,"OnHide")
         assert(GameTooltip:IsOwned(button))

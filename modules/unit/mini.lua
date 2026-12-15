@@ -5,7 +5,7 @@ DFUI:NewDefaults("Mini", {
     petFrameScale = {1, "slider", {0.7, 1.3, 0.1}, nil, "外观", 3, "调整宠物框架大小", nil, nil},
     totFrameScale = {1, "slider", {0.7, 1.3, 0.1}, nil, "外观", 4, "调整目标的目标框架大小", nil, nil},
     partyFrameScale = {1, "slider", {0.7, 1.3, 0.1}, nil, "外观", 5, "调整队伍框架大小", nil, nil},
-    miniTextShow = {true, "checkbox", nil, nil, "文字", 6, "显示宠物/目标的目标/队伍生命值和法力值文字", nil, nil},
+    miniTextShow = {true, "checkbox", nil, nil, "文字", 6, "显示宠物/目标的目标/队伍生命值和法力值文字", "队伍成员显示生命值。宠物与「目标的目标」同时显示生命值和资源值。", nil},
     frameFont = {"FRIZQT__.TTF", "dropdown", {
         "FRIZQT__.TTF",
         "Expressway",
@@ -30,8 +30,8 @@ DFUI:NewDefaults("Mini", {
     colorClass = {false, "checkbox", nil, nil, "生命值条", 15, "根据职业着色目标的目标和队伍生命值条", nil, nil},
     enablePulse = {true, "checkbox", nil, nil, "生命值条", 16, "启用所有迷你框架低血量脉冲动画", nil, nil},
     pulseColor = {{1, 1, 1}, "colour", nil, "enablePulse", "生命值条", 17, "所有迷你框架脉冲动画颜色", nil, nil},
-    enableCutout = {true, "checkbox", nil, nil, "生命值条", 18, "启用所有迷你框架伤害切割动画", nil, nil},
-    cutoutColor = {{1, 0, 0}, "colour", nil, "enableCutout", "生命值条", 19, "所有迷你框架切割动画颜色", nil, nil},
+    enableCutout = {true, "checkbox", nil, nil, "生命值条", 18, "在迷你框架显示生命值损失动画", nil, nil},
+    cutoutColor = {{1, 0, 0}, "colour", nil, "enableCutout", "生命值条", 19, "迷你框架生命值损失动画颜色", nil, nil},
 })
 
 DFUI:NewMod("Mini", 1, function()

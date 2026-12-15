@@ -955,7 +955,7 @@ DFUI:SetScript("OnEvent", function()
         DFUI.Tweaks:CheckOwners()
         DFUI:RunMods()
         print("欢迎使用 |cffffd200Dragonflight|r。")
-        print("Open menu via |cffddddddESC|r or |cffddddddSLASH DFUI|r.")
+        print("输入 |cffdddddd/dfui|r 或按 |cffddddddEsc|r 选择「Dragonflight」打开设置。")
     end
     if event == "PLAYER_LOGOUT" then
         DFUI:SaveTempDB()

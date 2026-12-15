@@ -12,7 +12,7 @@ P.pages={
     Micro={tab=12,title="微型菜单",wide=true,options={"常规","悬停"}},
     Map={tab=13,title="小地图",options={"林地","城镇"}},
     Xprep={tab=15,title="经验与声望",wide=true,options={"常规","悬停","获得经验","声望提升"}},
-    Assist={tab=17,title="战斗",options={"进战","脱战","低血量"}},
+    Assist={tab=17,title="战斗",options={"进入战斗","脱离战斗","低血量"}},
 }
 local function pct(v) return math.floor(v*100+.5).."%" end
 local function label(s,x,y,w,c,align,size)

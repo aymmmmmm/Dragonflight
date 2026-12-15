@@ -204,7 +204,7 @@ function DFUI.SetupMailBatch(bg, layout)
     local cancel = DFUI.CreateActionButton(shield, 156, "停止寄送", function(btn)
         if batch and batch.waiting then
             batch.stopping = true
-            btn:SetLabel("等待本封结果")
+            btn:SetLabel("等待当前邮件寄送结果")
         else
             finish("已停止后续寄送")
         end

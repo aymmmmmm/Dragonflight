@@ -100,12 +100,12 @@ SuperWoW,-,拾取设置,战利品闪光效果,SuperWoW.lootSparkle,-,-,否,拾�
 SuperWoW,-,视觉设置,视野范围（需重载）,SuperWoW.fov,-,-,否,视觉设置
 SuperWoW,-,视觉设置,选择光圈样式,SuperWoW.selectionCircleStyle,-,-,否,视觉设置
 SuperWoW,-,声音设置,背景声音,SuperWoW.backgroundsound,-,-,否,声音设置
-SuperWoW,-,声音设置,无限制声音,SuperWoW.uncapSounds,-,-,否,声音设置
+SuperWoW,-,声音设置,增加声音通道数,SuperWoW.uncapSounds,-,-,否,声音设置
 SuperWoW,-,增强功能,施法追踪,SuperWoW.castTracking,-,-,否,增强功能
 SuperWoW,-,增强功能,扩展宏上限至 511 字符,SuperWoW.macroExtend,-,-,否,增强功能
-SuperWoW,-,增强功能,Shift 点击发送法术链接,SuperWoW.spellLink,-,-,否,增强功能
-SuperWoW,-,增强功能,鼠标悬停施法,SuperWoW.mouseoverCast,-,-,否,增强功能
-SuperWoW,-,增强功能,GUID战斗文本,SuperWoW.guidCombatText,-,-,否,增强功能
+SuperWoW,-,增强功能,按住 Shift 点击法术插入链接,SuperWoW.spellLink,-,-,否,增强功能
+SuperWoW,-,增强功能,鼠标指向目标,SuperWoW.mouseoverCast,-,-,否,增强功能
+SuperWoW,-,增强功能,战斗文字显示角色名,SuperWoW.guidCombatText,-,-,否,增强功能
 SuperWoW,-,增强功能,转换附魔链接,SuperWoW.enchantLink,-,-,否,增强功能
 SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强功能
 动作条,主动作条,动作条 - 外观,深色模式强度,Bars.barsDarkMode,-,-,是,动作条 - 外观
@@ -163,13 +163,13 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 动作条,宠物与姿态,动作条 - 宠物条,宠物动作条缩放,Bars.petbarScale,-,-,否,动作条 - 宠物条
 动作条,宠物与姿态,动作条 - 宠物条,宠物动作条按钮间距,Bars.petbarSpacing,-,-,否,动作条 - 宠物条
 动作条,宠物与姿态,动作条 - 宠物条,宠物动作条不透明度,Bars.petbarAlpha,-,-,否,动作条 - 宠物条
-动作条,宠物与姿态,姿态条,变形条缩放,Bars.shapeshiftScale,-,-,否,动作条 - 变形条
-动作条,宠物与姿态,姿态条,变形按钮间距,Bars.shapeshiftSpacing,-,-,否,动作条 - 变形条
-动作条,宠物与姿态,姿态条,变形条不透明度,Bars.shapeshiftAlpha,-,-,否,动作条 - 变形条
+动作条,宠物与姿态,姿态条,姿态条缩放,Bars.shapeshiftScale,-,-,否,动作条 - 变形条
+动作条,宠物与姿态,姿态条,姿态按钮间距,Bars.shapeshiftSpacing,-,-,否,动作条 - 变形条
+动作条,宠物与姿态,姿态条,姿态条不透明度,Bars.shapeshiftAlpha,-,-,否,动作条 - 变形条
 动作条,冷却与战斗提示,距离指示器 - 外观,使用暗色替代红色,RangeIndicator.indicatorDark,-,-,否,距离指示器 - 外观
 动作条,冷却与战斗提示,距离指示器 - 外观,启用淡入/淡出动画,RangeIndicator.indicatorFade,-,-,否,距离指示器 - 外观
 动作条,冷却与战斗提示,距离指示器 - 外观,距离指示器不透明度,RangeIndicator.indicatorAlpha,-,-,否,距离指示器 - 外观
-动作条,冷却与战斗提示,距离指示器 - 外观,使用简单X替代纹理,RangeIndicator.indicatorSimple,-,-,否,距离指示器 - 外观
+动作条,冷却与战斗提示,距离指示器 - 外观,使用 X 标记代替图案,RangeIndicator.indicatorSimple,-,-,否,距离指示器 - 外观
 动作条,冷却与战斗提示,冷却数字 - 通用,显示冷却数字,Cooldowns.showText,-,-,否,冷却数字 - 通用
 动作条,冷却与战斗提示,冷却数字 - 通用,字号,Cooldowns.fontSize,Cooldowns.showText,-,否,冷却数字 - 通用
 动作条,冷却与战斗提示,冷却数字 - 通用,剩余时间低于此值时隐藏（秒）,Cooldowns.minDuration,Cooldowns.showText,-,否,冷却数字 - 通用
@@ -206,7 +206,7 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 背包,背包与银行,物品窗口,标记数量增加的物品,Bags.markNew,-,-,否,物品窗口
 背包,背包与银行,物品窗口,保存各角色的背包与银行快照,Bags.rememberStock,-,-,否,物品窗口
 背包,背包与银行,物品窗口,物品窗口缩放,Bags.inventoryScale,-,-,否,物品窗口
-背包,物品与商人,物品与商人,右键交易、拍卖搜索或上架（Shift 放行）,Items.bagRightClick,-,-,否,物品与商人
+背包,物品与商人,物品与商人,右键添加交易或拍卖物品,Items.bagRightClick,-,-,否,物品与商人
 背包,物品与商人,物品与商人,启用背包和银行搜索,Items.bagSearch,-,-,否,物品与商人
 背包,物品与商人,物品与商人,背包、银行和原生观察框品质边框,Items.qualityBorders,-,-,否,物品与商人
 背包,物品与商人,物品与商人,商人窗口显示手动出售灰色物品按钮,Items.sellJunkButton,-,-,否,物品与商人
@@ -240,9 +240,9 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 聊天,聊天窗口,外观,聊天按钮颜色,Chat.chatColor,Chat.showButtons,-,否,外观
 聊天,聊天窗口,聊天增强,识别可点击的网址,Chat.chatURLDetect,-,-,否,聊天增强
 聊天,聊天窗口,聊天增强,网址颜色,Chat.chatURLColor,Chat.chatURLDetect,-,否,聊天增强
-聊天,聊天窗口,聊天增强,频道名缩写(G/P/R等),Chat.chatAbbreviate,-,-,否,聊天增强
+聊天,聊天窗口,聊天增强,缩写频道名称（G、P、R 等）,Chat.chatAbbreviate,-,-,否,聊天增强
 聊天,聊天窗口,聊天基础,使用暴雪原版聊天按钮,Chat.blizzardButtons,Chat.showButtons,-,否,聊天基础
-聊天,聊天窗口,聊天基础,10秒后淡出聊天文字,Chat.fadeChat,-,-,否,聊天基础
+聊天,聊天窗口,聊天基础,聊天文字在 10 秒后淡出,Chat.fadeChat,-,-,否,聊天基础
 聊天,时间显示,时间戳,显示时间戳,Chat.chatTimestamps,-,-,否,时间戳
 聊天,时间显示,时间戳,时间戳颜色,Chat.chatTimestampColor,Chat.chatTimestamps,-,否,时间戳
 聊天,时间显示,时间戳,时间戳括号,Chat.timestampBrackets,Chat.chatTimestamps,-,否,时间戳
@@ -273,7 +273,7 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 界面,界面与提醒,界面增强,统一暗化原生窗口边框,Ui.darkFrames,-,-,否,界面增强
 界面,界面与提醒,界面增强,暗色边框颜色,Ui.darkTint,-,-,否,界面增强
 界面,界面与提醒,界面增强,乌龟服适配（自动检测客户端）,Ui.turtleAdjustments,-,-,否,界面增强
-界面,提示与装备,装备对比,Shift悬停物品时显示装备对比,ItemCompare.enableItemCompare,-,-,否,通用
+界面,提示与装备,装备对比,按住 Shift 并悬停在物品上时显示装备对比,ItemCompare.enableItemCompare,-,-,否,通用
 界面,提示与装备,面板美化,角色与观察显示装备品质边框,Character.showItemRarity,-,-,否,面板美化
 界面,提示与装备,面板美化,角色与观察显示装等、评分和附魔,Character.showItemLevel,-,-,否,面板美化
 界面,拾取与投骰,拾取 - 基础,拾取窗口跟随鼠标光标,Loot.mousecursor,-,-,否,拾取 - 基础
@@ -358,8 +358,8 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 单位框架,玩家头像,玩家框架 - 生命值条,根据职业着色生命值条,Player.classColor,-,-,否,玩家框架 - 生命值条
 单位框架,玩家头像,玩家框架 - 生命值条,启用生命值条脉冲动画,Player.enablePulse,-,-,是,玩家框架 - 生命值条
 单位框架,玩家头像,玩家框架 - 生命值条,脉冲动画颜色,Player.pulseColor,Player.enablePulse,-,是,玩家框架 - 生命值条
-单位框架,玩家头像,玩家框架 - 生命值条,启用生命值条切割动画,Player.enableCutout,-,-,是,玩家框架 - 生命值条
-单位框架,玩家头像,玩家框架 - 生命值条,伤害切割效果颜色,Player.cutoutColor,Player.enableCutout,-,是,玩家框架 - 生命值条
+单位框架,玩家头像,玩家框架 - 生命值条,显示生命值损失动画,Player.enableCutout,-,-,是,玩家框架 - 生命值条
+单位框架,玩家头像,玩家框架 - 生命值条,生命值损失动画颜色,Player.cutoutColor,Player.enableCutout,-,是,玩家框架 - 生命值条
 单位框架,玩家头像,玩家框架 - 生命值条,显示能量与法力回复节拍,Player.energyTick,-,-,否,玩家框架 - 生命值条
 单位框架,战斗与休息,玩家框架 - 战斗效果,启用战斗脉冲动画,Player.combatGlow,-,-,否,玩家框架 - 战斗效果
 单位框架,战斗与休息,玩家框架 - 战斗效果,战斗脉冲速度,Player.glowSpeed,Player.combatGlow,-,否,玩家框架 - 战斗效果
@@ -399,8 +399,8 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 单位框架,目标头像,目标框架 - 生命值条,根据目标职业着色生命值条,Target.colorClass,-,-,否,目标框架 - 生命值条
 单位框架,目标头像,目标框架 - 生命值条,启用生命值条脉冲动画,Target.enablePulse,-,-,是,目标框架 - 生命值条
 单位框架,目标头像,目标框架 - 生命值条,脉冲动画颜色,Target.pulseColor,Target.enablePulse,-,是,目标框架 - 生命值条
-单位框架,目标头像,目标框架 - 生命值条,启用生命值条切割动画,Target.enableCutout,-,-,是,目标框架 - 生命值条
-单位框架,目标头像,目标框架 - 生命值条,伤害切割效果颜色,Target.cutoutColor,Target.enableCutout,-,是,目标框架 - 生命值条
+单位框架,目标头像,目标框架 - 生命值条,显示生命值损失动画,Target.enableCutout,-,-,是,目标框架 - 生命值条
+单位框架,目标头像,目标框架 - 生命值条,生命值损失动画颜色,Target.cutoutColor,Target.enableCutout,-,是,目标框架 - 生命值条
 单位框架,队伍与宠物,迷你框架 - 外观,深色模式强度,Mini.miniDarkMode,-,-,是,迷你框架 - 外观
 单位框架,队伍与宠物,迷你框架 - 外观,迷你框架颜色,Mini.miniColor,-,-,否,迷你框架 - 外观
 单位框架,队伍与宠物,迷你框架 - 外观,宠物框架缩放,Mini.petFrameScale,-,-,否,迷你框架 - 外观
@@ -419,8 +419,8 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 单位框架,宠物光环,宠物光环,计时器颜色风格,Auras.petTimerStyle,-,-,是,宠物光环
 单位框架,宠物光环,宠物光环,光环水平偏移,Auras.petAuraX,-,-,是,宠物光环
 单位框架,宠物光环,宠物光环,光环垂直偏移,Auras.petAuraY,-,-,是,宠物光环
-单位框架,队伍与宠物,迷你框架 - 文字,显示宠物/目标的目标/队伍生命值和法力值文字,Mini.miniTextShow,-,-,否,迷你框架 - 文字
-单位框架,队伍与宠物,迷你框架 - 文字,所有迷你框架字体,Mini.frameFont,-,-,否,迷你框架 - 文字
+单位框架,队伍与宠物,迷你框架 - 文字,显示迷你框架数值,Mini.miniTextShow,-,-,否,迷你框架 - 文字
+单位框架,队伍与宠物,迷你框架 - 文字,迷你框架字体,Mini.frameFont,-,-,否,迷你框架 - 文字
 单位框架,队伍光环,队伍光环,显示增益,Auras.partyBuffs,-,-,是,队伍光环
 单位框架,队伍光环,队伍光环,显示减益,Auras.partyDebuffs,-,-,是,队伍光环
 单位框架,队伍光环,队伍光环,显示增益计时器,Auras.partyShowBuffTimer,Auras.partyBuffs,-,是,队伍光环
@@ -434,18 +434,18 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 单位框架,队伍光环,队伍光环,计时器颜色风格,Auras.partyTimerStyle,-,-,是,队伍光环
 单位框架,队伍光环,队伍光环,光环水平偏移,Auras.partyAuraX,-,-,是,队伍光环
 单位框架,队伍光环,队伍光环,光环垂直偏移,Auras.partyAuraY,-,-,是,队伍光环
-单位框架,队伍与宠物,迷你框架 - 宠物文字,隐藏宠物生命值和法力值百分比文字,Mini.noPetPercent,Mini.miniTextShow,-,否,迷你框架 - 宠物文字
-单位框架,队伍与宠物,迷你框架 - 宠物文字,显示宠物最大生命值和法力值文字,Mini.miniPetTextMaxShow,Mini.miniTextShow,-,否,迷你框架 - 宠物文字
-单位框架,队伍与宠物,迷你框架 - 目标的目标文字,隐藏目标的目标生命值和法力值百分比文字,Mini.noTotPercent,Mini.miniTextShow,-,否,迷你框架 - 目标的目标文字
-单位框架,队伍与宠物,迷你框架 - 目标的目标文字,显示目标的目标最大生命值和法力值文字,Mini.miniTotTextMaxShow,Mini.miniTextShow,-,否,迷你框架 - 目标的目标文字
-单位框架,队伍与宠物,迷你框架 - 队伍文字,隐藏队伍生命值和法力值百分比文字,Mini.noPartyPercent,Mini.miniTextShow,-,否,迷你框架 - 队伍文字
-单位框架,队伍与宠物,迷你框架 - 队伍文字,显示队伍最大生命值和法力值文字,Mini.miniPartyTextMaxShow,Mini.miniTextShow,-,否,迷你框架 - 队伍文字
+单位框架,队伍与宠物,迷你框架 - 宠物文字,隐藏宠物生命值和资源值的百分比,Mini.noPetPercent,Mini.miniTextShow,-,否,迷你框架 - 宠物文字
+单位框架,队伍与宠物,迷你框架 - 宠物文字,显示宠物的最大生命值和资源值,Mini.miniPetTextMaxShow,Mini.miniTextShow,-,否,迷你框架 - 宠物文字
+单位框架,队伍与宠物,迷你框架 - 目标的目标文字,隐藏「目标的目标」的生命值和资源值百分比,Mini.noTotPercent,Mini.miniTextShow,-,否,迷你框架 - 目标的目标文字
+单位框架,队伍与宠物,迷你框架 - 目标的目标文字,显示「目标的目标」的最大生命值和资源值,Mini.miniTotTextMaxShow,Mini.miniTextShow,-,否,迷你框架 - 目标的目标文字
+单位框架,队伍与宠物,迷你框架 - 队伍文字,隐藏队伍成员的生命值百分比,Mini.noPartyPercent,Mini.miniTextShow,-,否,迷你框架 - 队伍文字
+单位框架,队伍与宠物,迷你框架 - 队伍文字,显示队伍成员的最大生命值,Mini.miniPartyTextMaxShow,Mini.miniTextShow,-,否,迷你框架 - 队伍文字
 单位框架,队伍与宠物,迷你框架 - 生命值条,根据目标的目标反应着色生命值条,Mini.colorReaction,-,-,否,迷你框架 - 生命值条
 单位框架,队伍与宠物,迷你框架 - 生命值条,根据职业着色目标的目标和队伍生命值条,Mini.colorClass,-,-,否,迷你框架 - 生命值条
 单位框架,队伍与宠物,迷你框架 - 生命值条,启用所有迷你框架低血量脉冲动画,Mini.enablePulse,-,-,否,迷你框架 - 生命值条
 单位框架,队伍与宠物,迷你框架 - 生命值条,所有迷你框架脉冲动画颜色,Mini.pulseColor,Mini.enablePulse,-,否,迷你框架 - 生命值条
-单位框架,队伍与宠物,迷你框架 - 生命值条,启用所有迷你框架伤害切割动画,Mini.enableCutout,-,-,否,迷你框架 - 生命值条
-单位框架,队伍与宠物,迷你框架 - 生命值条,所有迷你框架切割动画颜色,Mini.cutoutColor,Mini.enableCutout,-,否,迷你框架 - 生命值条
+单位框架,队伍与宠物,迷你框架 - 生命值条,在迷你框架显示生命值损失动画,Mini.enableCutout,-,-,否,迷你框架 - 生命值条
+单位框架,队伍与宠物,迷你框架 - 生命值条,迷你框架生命值损失动画颜色,Mini.cutoutColor,Mini.enableCutout,-,否,迷你框架 - 生命值条
 单位框架,职业与资源颜色,配色设置 - 能量颜色,法力,Colors.colorMana,-,-,否,配色设置 - 能量颜色
 单位框架,职业与资源颜色,配色设置 - 能量颜色,怒气,Colors.colorRage,-,-,否,配色设置 - 能量颜色
 单位框架,职业与资源颜色,配色设置 - 能量颜色,集中,Colors.colorFocus,-,-,否,配色设置 - 能量颜色
@@ -484,7 +484,7 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 单位框架,治疗预读,治疗预读 - 显示范围,在焦点框架显示治疗预读,HealPredict.showFocus,-,-,否,治疗预读 - 显示范围
 单位框架,治疗预读,治疗预读 - 外观,预读条颜色,HealPredict.predictColor,-,-,否,治疗预读 - 外观
 单位框架,治疗预读,治疗预读 - 外观,预读条不透明度,HealPredict.predictAlpha,-,-,否,治疗预读 - 外观
-单位框架,治疗预读,治疗预读 - 外观,允许超出满血线的百分比,HealPredict.predictOverheal,-,-,否,治疗预读 - 外观
+单位框架,治疗预读,治疗预读 - 外观,过量治疗显示上限（%）,HealPredict.predictOverheal,-,-,否,治疗预读 - 外观
 单位框架,护盾吸收,护盾吸收 - 显示,在生命条上显示护盾吸收段,Shield.shieldShowBar,-,-,否,护盾吸收 - 显示
 单位框架,护盾吸收,护盾吸收 - 显示,护盾段叠加斜纹（巨龙时代原版效果）,Shield.shieldOverlay,Shield.shieldShowBar,-,否,护盾吸收 - 显示
 单位框架,护盾吸收,护盾吸收 - 显示,护盾超出生命上限时在生命条右端显示光柱,Shield.shieldGlow,Shield.shieldShowBar,-,否,护盾吸收 - 显示
@@ -500,7 +500,7 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 单位框架,护盾吸收,护盾吸收 - 数值,按实际吸收量自动校准,Shield.shieldAutoCalibrate,-,-,否,护盾吸收 - 数值
 单位框架,护盾吸收,护盾吸收 - 数值,追踪单属性防护结界（火焰/冰霜/暗影）,Shield.shieldTrackWards,-,-,否,护盾吸收 - 数值
 单位框架,护盾吸收,护盾吸收 - 数值,无法确定扣减量时在数字前加 ~ 标记,Shield.shieldUncertainMark,-,-,否,护盾吸收 - 数值
-单位框架,护盾吸收,护盾吸收 - 行为,有护盾时抑制生命条掉血余晖（原版行为）,Shield.shieldSuppressCutout,-,-,否,护盾吸收 - 行为
+单位框架,护盾吸收,护盾吸收 - 行为,有护盾时关闭生命值损失动画,Shield.shieldSuppressCutout,-,-,否,护盾吸收 - 行为
 单位框架,护盾吸收,护盾吸收 - 行为,输出护盾调试日志,Shield.shieldDebug,-,-,否,护盾吸收 - 行为
 经验/声望,外观与字体,外观,深色模式强度,Xprep.xprepDarkMode,-,-,是,外观
 经验/声望,外观与字体,外观,经验/声望颜色,Xprep.xprepColor,-,-,否,外观
@@ -508,7 +508,7 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 经验/声望,经验条,经验条,显示经验条,Xprep.showXpBar,-,-,否,经验条
 经验/声望,经验条,经验条,显示经验文字,Xprep.showXpText,-,-,否,经验条
 经验/声望,经验条,经验条,悬停经验条时显示经验文字,Xprep.hoverXP,Xprep.showXpText,-,否,经验条
-经验/声望,经验条,经验条,获得经验时显示经验文字5秒,Xprep.showXpOnGain,Xprep.showXpText,-,否,经验条
+经验/声望,经验条,经验条,获得经验后显示经验值 5 秒,Xprep.showXpOnGain,Xprep.showXpText,-,否,经验条
 经验/声望,经验条,经验条,经验条字号,Xprep.xpBarTextSize,Xprep.showXpText,-,否,经验条
 经验/声望,经验条,经验条,经验条的高度,Xprep.xpBarHeight,Xprep.showXpBar,-,否,经验条
 经验/声望,经验条,经验条,经验条的宽度,Xprep.xpBarWidth,Xprep.showXpBar,-,否,经验条
@@ -517,55 +517,55 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 经验/声望,声望条,声望条,显示声望文字,Xprep.showRepText,-,-,否,声望条
 经验/声望,声望条,声望条,自动追踪获得声望的阵营,Xprep.autoTrack,-,-,否,声望条
 经验/声望,声望条,声望条,悬停声望条时显示声望文字,Xprep.hoverRep,Xprep.showRepText,-,否,声望条
-经验/声望,声望条,声望条,获得声望时显示声望文字5秒,Xprep.showRepOnGain,Xprep.showRepText,-,否,声望条
+经验/声望,声望条,声望条,获得声望后显示声望值 5 秒,Xprep.showRepOnGain,Xprep.showRepText,-,否,声望条
 经验/声望,声望条,声望条,声望条字号,Xprep.repBarTextSize,Xprep.showRepText,-,否,声望条
 经验/声望,声望条,声望条,声望条的高度,Xprep.repBarHeight,-,-,否,声望条
 经验/声望,声望条,声望条,声望条的宽度,Xprep.repBarWidth,-,-,否,声望条
 经验/声望,声望条,声望条,声望条不透明度,Xprep.repBarAlpha,-,-,否,声望条
-诊断,-,错误记录,只看 DFUI,Errors.bugOnlyDFUI,-,-,否,错误记录
+诊断,-,错误记录,仅显示 DFUI 错误,Errors.bugOnlyDFUI,-,-,否,错误记录
 诊断,-,错误通知,有新错误时弹出通知,Errors.bugAutoToast,-,-,否,错误通知
 辅助功能,所有分类常驻,即时开关,启用已勾选的辅助功能,Assist.masterOn,-,-,否,即时开关
 辅助功能,接交任务,接交任务,自动接受任务,Assist.autoQuestAccept,Assist.masterOn,-,否,自动化
 辅助功能,接交任务,接交任务,自动交还任务,Assist.autoQuestTurnin,Assist.masterOn,-,否,自动化
 辅助功能,背包与商人,背包与商人,自动打开背包,Assist.autoBag,Assist.masterOn,-,否,自动化
 辅助功能,背包与商人,背包与商人,自动开锁（盗贼）,Assist.autoUnlock,Assist.masterOn,-,否,自动化
-辅助功能,背包与商人,背包与商人,自动卖灰,Assist.autoSell,Assist.masterOn,-,否,自动化
+辅助功能,背包与商人,背包与商人,自动出售灰色物品,Assist.autoSell,Assist.masterOn,-,否,自动化
 辅助功能,背包与商人,背包与商人,自动修理,Assist.autoRepair,Assist.masterOn,-,否,自动化
 辅助功能,拾取与投骰,拾取与投骰,自动确认拾取绑定（含组队）,Assist.autoBoP,Assist.masterOn,-,否,自动化
 辅助功能,拾取与投骰,拾取与投骰,自动投骰,Assist.autoRoll,Assist.masterOn,-,否,自动化
-辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 蓝,Assist.rollBlue,Assist.autoRoll,-,否,自动化
+辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 精良,Assist.rollBlue,Assist.autoRoll,-,否,自动化
 辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 史诗及以上,Assist.rollEpic,Assist.autoRoll,-,否,自动化
-辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 灰白,Assist.rollGray,Assist.autoRoll,-,否,自动化
-辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 绿,Assist.rollGreen,Assist.autoRoll,-,否,自动化
+辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 粗糙与普通,Assist.rollGray,Assist.autoRoll,-,否,自动化
+辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 优秀,Assist.rollGreen,Assist.autoRoll,-,否,自动化
 辅助功能,战斗与移动,战斗与移动,自动站立,Assist.autoStand,Assist.masterOn,-,否,自动化
 辅助功能,战斗与移动,战斗与移动,自动攻击（仅战斗中）,Assist.autoAttack,Assist.masterOn,-,否,自动化
 辅助功能,战斗与移动,战斗与移动,死亡后自动释放灵魂,Assist.autoRelease,Assist.masterOn,-,否,自动化
-辅助功能,战斗与移动,战斗与移动,自动下马/解形态,Assist.autoDismount,Assist.masterOn,-,否,自动化
+辅助功能,战斗与移动,战斗与移动,自动下马或解除形态,Assist.autoDismount,Assist.masterOn,-,否,自动化
 辅助功能,战斗与移动,战斗与移动,自动切换姿态,Assist.autoStance,Assist.masterOn,-,否,自动化
-辅助功能,战斗与移动,战斗与移动,动作条自动升级,Assist.autoLearnReplace,Assist.masterOn,-,否,自动化
-辅助功能,安全模块,安全模块,血量报警,Assist.safeHealth,Assist.masterOn,-,否,安全模块
+辅助功能,战斗与移动,战斗与移动,自动更新动作条技能等级,Assist.autoLearnReplace,Assist.masterOn,-,否,自动化
+辅助功能,安全模块,安全模块,低生命值警报,Assist.safeHealth,Assist.masterOn,-,否,安全模块
 辅助功能,安全模块,安全模块,呼吸/溺水监控,Assist.safeBreath,Assist.masterOn,-,否,安全模块
 辅助功能,安全模块,安全模块,精英目标警告,Assist.safeElite,Assist.masterOn,-,否,安全模块
 辅助功能,安全模块,安全模块,区域危险检查,Assist.safeZone,Assist.masterOn,-,否,安全模块
 辅助功能,界面,界面,攻击计时条,Assist.uiAttackBar,Assist.masterOn,-,否,界面
 辅助功能,界面,界面,快速标记,Assist.uiQuickMark,Assist.masterOn,-,否,界面
-辅助功能,界面,界面,进战/脱战横幅,Assist.uiCombatAlert,Assist.masterOn,-,否,界面
+辅助功能,界面,界面,战斗状态提示,Assist.uiCombatAlert,Assist.masterOn,-,否,界面
 辅助功能,界面,界面,标记已学配方,Assist.uiMarkKnown,Assist.masterOn,-,否,界面
 辅助功能,界面,界面,目标箭头样式,Assist.targetArrowStyle,Assist.uiTargetArrow,-,否,界面
 辅助功能,界面,界面,目标箭头标记,Assist.uiTargetArrow,Assist.masterOn,-,否,界面
 辅助功能,界面,界面,怪物属性提示,Assist.uiMobInfo,Assist.masterOn,-,否,界面
-辅助功能,链接,链接,Alt+点击物品转英文,Assist.linkItemEnUS,Assist.masterOn,-,否,链接
-辅助功能,链接,链接,Ctrl+点击任务转英文,Assist.linkPfQuest,Assist.masterOn,-,否,链接
+辅助功能,链接,链接,插入英文物品链接,Assist.linkItemEnUS,Assist.masterOn,-,否,链接
+辅助功能,链接,链接,插入英文任务链接,Assist.linkPfQuest,Assist.masterOn,-,否,链接
 辅助功能,公会播报,公会播报,公会战斗播报,Assist.guildCombatAlert,Assist.masterOn,-,否,公会播报
-辅助功能,公会播报,公会播报,模拟模式（只本地预览）,Assist.guildSimMode,Assist.masterOn,-,否,公会播报
-施法与姓名板 / 姓名板 / 完整姓名板,-,交互,右键短按同时启动自动攻击（需单独开启）,full.dfui.rightAttack,-,-,否,交互
-施法与姓名板 / 姓名板 / 完整姓名板,-,交互,短按阈值,full.nameplates.clickthreshold,-,-,否,交互
+辅助功能,公会播报,公会播报,模拟模式（仅自己可见）,Assist.guildSimMode,Assist.masterOn,-,否,公会播报
+施法与姓名板 / 姓名板 / 完整姓名板,-,交互,短按右键时自动攻击,full.dfui.rightAttack,-,-,否,交互
+施法与姓名板 / 姓名板 / 完整姓名板,-,交互,右键短按时限（秒）,full.nameplates.clickthreshold,-,-,否,交互
 施法与姓名板 / 姓名板 / 完整姓名板,-,交互,鼠标穿透,full.nameplates.clickthrough,-,-,否,交互
-施法与姓名板 / 姓名板 / 完整姓名板,-,交互,重叠,full.nameplates.overlap,-,-,否,交互
-施法与姓名板 / 姓名板 / 完整姓名板,-,交互,右键转镜,full.nameplates.rightclick,-,-,否,交互
-施法与姓名板 / 姓名板 / 完整姓名板,-,交互,整板纵向偏移,full.nameplates.vertical_offset,-,-,否,交互
+施法与姓名板 / 姓名板 / 完整姓名板,-,交互,允许姓名板重叠,full.nameplates.overlap,-,-,否,交互
+施法与姓名板 / 姓名板 / 完整姓名板,-,交互,按住右键转动视角,full.nameplates.rightclick,-,-,否,交互
+施法与姓名板 / 姓名板 / 完整姓名板,-,交互,姓名板垂直偏移（试验）,full.nameplates.vertical_offset,-,-,否,交互
 施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,原生冷却文字,full.appearance.cd.blizzard,-,-,否,冷却
-施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,天颜色,full.appearance.cd.daycolor,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,按天显示时的文字颜色,full.appearance.cd.daycolor,-,-,否,冷却
 施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,减益倒计时,full.appearance.cd.debuffs,-,-,否,冷却
 施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,按尺寸缩放字号,full.appearance.cd.dynamicsize,-,-,否,冷却
 施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,计时字体,full.appearance.cd.font,-,-,否,冷却
@@ -573,16 +573,16 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,原生冷却字号,full.appearance.cd.font_size_blizz,-,-,否,冷却
 施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,其他插件冷却字号,full.appearance.cd.font_size_foreign,-,-,否,冷却
 施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,其他插件冷却文字,full.appearance.cd.foreign,-,-,否,冷却
-施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,隐藏外部转圈动画,full.appearance.cd.hideanim,-,-,否,冷却
-施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,小时颜色,full.appearance.cd.hourcolor,-,-,否,冷却
-施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,临期颜色,full.appearance.cd.lowcolor,-,-,否,冷却
-施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,尾段小数,full.appearance.cd.milliseconds,-,-,否,冷却
-施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,分钟颜色,full.appearance.cd.minutecolor,-,-,否,冷却
-施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,秒颜色,full.appearance.cd.normalcolor,-,-,否,冷却
-施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,最短总时长,full.appearance.cd.threshold,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,隐藏其他插件的冷却动画,full.appearance.cd.hideanim,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,按小时显示时的文字颜色,full.appearance.cd.hourcolor,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,最后 5 秒的文字颜色,full.appearance.cd.lowcolor,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,最后 5 秒显示一位小数,full.appearance.cd.milliseconds,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,按分钟显示时的文字颜色,full.appearance.cd.minutecolor,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,按秒显示时的文字颜色,full.appearance.cd.normalcolor,-,-,否,冷却
+施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,最短冷却时长（秒）,full.appearance.cd.threshold,-,-,否,冷却
 施法与姓名板 / 姓名板 / 完整姓名板,-,冷却,将姓名板计时样式用于原生和第三方冷却,full.dfui.useSharedTimers,-,-,否,冷却
-施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,标记横移,full.nameplates.raidiconoffx,-,-,否,图标与标记
-施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,标记纵移,full.nameplates.raidiconoffy,-,-,否,图标与标记
+施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,标记水平偏移,full.nameplates.raidiconoffx,-,-,否,图标与标记
+施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,标记垂直偏移,full.nameplates.raidiconoffy,-,-,否,图标与标记
 施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,标记锚点,full.nameplates.raidiconpos,-,-,否,图标与标记
 施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,标记尺寸,full.nameplates.raidiconsize,-,-,否,图标与标记
 施法与姓名板 / 姓名板 / 完整姓名板,-,图标与标记,图腾图标,full.nameplates.totemicons,-,-,否,图标与标记
@@ -598,9 +598,9 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,地区兼容字体,full.global.force_region,-,-,否,总览与显隐
 施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,设置语言,full.global.language,-,-,否,总览与显隐
 施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,模式切换时标注重载提示,full.gui.reloadmarker,-,-,否,总览与显隐
-施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,显示不可用项,full.gui.showdisabled,-,-,否,总览与显隐
-施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,友方显隐,full.nameplates.showfriendly,-,-,否,总览与显隐
-施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,敌方显隐,full.nameplates.showhostile,-,-,否,总览与显隐
+施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,显示当前不可用的设置,full.gui.showdisabled,-,-,否,总览与显隐
+施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,友方姓名板显示方式,full.nameplates.showfriendly,-,-,否,总览与显隐
+施法与姓名板 / 姓名板 / 完整姓名板,-,总览与显隐,敌方姓名板显示方式,full.nameplates.showhostile,-,-,否,总览与显隐
 施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,减益间隔,full.nameplates.debuffoffset,-,-,否,施法与减益
 施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,黑名单,full.nameplates.debuffs.blacklist,-,-,否,施法与减益
 施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,筛选模式,full.nameplates.debuffs.filter,-,-,否,施法与减益
@@ -608,18 +608,18 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,层数,full.nameplates.debuffs.showstacks,-,-,否,施法与减益
 施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,白名单,full.nameplates.debuffs.whitelist,-,-,否,施法与减益
 施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,图标大小,full.nameplates.debuffsize,-,-,是,施法与减益
-施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,离开可观测单位后估时,full.nameplates.guessdebuffs,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,估算减益剩余时间,full.nameplates.guessdebuffs,-,-,否,施法与减益
 施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,施法条高度,full.nameplates.heightcast,-,-,是,施法与减益
-施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,仅自己施加,full.nameplates.selfdebuff,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,仅显示自己的减益（试验）,full.nameplates.selfdebuff,-,-,否,施法与减益
 施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,完整姓名板施法条,full.nameplates.showcastbar,-,-,否,施法与减益
 施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,减益图标,full.nameplates.showdebuffs,-,-,否,施法与减益
 施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,法术名,full.nameplates.spellname,-,-,否,施法与减益
-施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,只显示目标读条,full.nameplates.targetcastbar,-,-,否,施法与减益
+施法与姓名板 / 姓名板 / 完整姓名板,-,施法与减益,仅显示目标施法条,full.nameplates.targetcastbar,-,-,否,施法与减益
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,生命估算,full.global.libhealth,-,-,否,生命与战斗色
-施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,所需掉血比例,full.global.libhealth_dmg,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,估算所需的生命值损失比例,full.global.libhealth_dmg,-,-,否,生命与战斗色
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,可信样本阈值,full.global.libhealth_hit,-,-,否,生命与战斗色
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,战斗色覆盖血条,full.nameplates.barcombatstate,-,-,否,生命与战斗色
-施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,施法覆盖,full.nameplates.ccombatcasting,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,施法时使用独立颜色,full.nameplates.ccombatcasting,-,-,否,生命与战斗色
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,正在攻击他人,full.nameplates.ccombatnothreat,-,-,否,生命与战斗色
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,敌方 NPC 无目标,full.nameplates.ccombatstun,-,-,否,生命与战斗色
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,正在攻击自己,full.nameplates.ccombatthreat,-,-,否,生命与战斗色
@@ -628,20 +628,20 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,无目标颜色,full.nameplates.combatstun,-,-,否,生命与战斗色
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,攻击自己颜色,full.nameplates.combatthreat,-,-,否,生命与战斗色
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,目标连击点,full.nameplates.cpdisplay,-,-,否,生命与战斗色
-施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,生命格式,full.nameplates.hptextformat,-,-,否,生命与战斗色
-施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,生命文字对齐,full.nameplates.hptextpos,-,-,否,生命与战斗色
-施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,战斗姓名色,full.nameplates.namefightcolor,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,生命值格式,full.nameplates.hptextformat,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,生命值对齐方式,full.nameplates.hptextpos,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,按战斗状态为姓名着色,full.nameplates.namefightcolor,-,-,否,生命与战斗色
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,战斗色覆盖边框,full.nameplates.outcombatstate,-,-,否,生命与战斗色
-施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,生命文字,full.nameplates.showhp,-,-,否,生命与战斗色
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,显示生命值,full.nameplates.showhp,-,-,否,生命与战斗色
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命与战斗色,数字缩写,full.unitframes.abbrevnum,-,-,否,生命与战斗色
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,血条纵向偏移,full.nameplates.health.offset,-,-,否,生命条外观
-施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,材质,full.nameplates.healthtexture,-,-,否,生命条外观
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,生命条材质,full.nameplates.healthtexture,-,-,否,生命条外观
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,血条高度,full.nameplates.heighthealth,-,-,否,生命条外观
-施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,竖向生命填充,full.nameplates.verticalhealth,-,-,否,生命条外观
+施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,垂直填充生命条,full.nameplates.verticalhealth,-,-,否,生命条外观
 施法与姓名板 / 姓名板 / 完整姓名板,-,生命条外观,姓名板宽度,full.nameplates.width,-,-,否,生命条外观
 施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,光晕色,full.nameplates.glowcolor,-,-,否,目标高亮
 施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,目标边框色,full.nameplates.highlightcolor,-,-,否,目标高亮
-施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,非目标透明度,full.nameplates.notargalpha,-,-,否,目标高亮
+施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,未选中的姓名板不透明度,full.nameplates.notargalpha,-,-,否,目标高亮
 施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,目标发光,full.nameplates.targetglow,-,-,否,目标高亮
 施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,目标边框,full.nameplates.targethighlight,-,-,否,目标高亮
 施法与姓名板 / 姓名板 / 完整姓名板,-,目标高亮,目标缩放,full.nameplates.targetzoom,-,-,否,目标高亮
@@ -663,7 +663,7 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏敌方玩家血条,full.nameplates.enemyplayer,-,-,否,过滤
 施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏友方 NPC 血条,full.nameplates.friendlynpc,-,-,否,过滤
 施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏友方玩家血条,full.nameplates.friendlyplayer,-,-,否,过滤
-施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,掉血时保留血条,full.nameplates.fullhealth,-,-,否,过滤
+施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,生命值未满时显示血条,full.nameplates.fullhealth,-,-,否,过滤
 施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏中立血条,full.nameplates.neutralnpc,-,-,否,过滤
-施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,目标保留血条,full.nameplates.target,-,-,否,过滤
+施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,始终显示目标血条,full.nameplates.target,-,-,否,过滤
 施法与姓名板 / 姓名板 / 完整姓名板,-,过滤,隐藏图腾血条,full.nameplates.totems,-,-,否,过滤

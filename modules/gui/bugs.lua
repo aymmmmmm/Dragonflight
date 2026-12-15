@@ -67,7 +67,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         local stamp = entry.date or "??:??:??"
         if entry.old then stamp = stamp .. "（上次会话遗留）" end
         local body = "[" .. stamp .. "]  ×" .. (entry.n or 1) .. "  来源: " .. (entry.src or "?") .. "\n\n"
-            .. (entry.msg or "") .. "\n\n--- Stack ---\n" .. (entry.stack or "(空)")
+            .. (entry.msg or "") .. "\n\n--- 调用堆栈 ---\n" .. (entry.stack or "(空)")
         self.detailEdit:SetText(body)
         self.detailEdit:HighlightText(0, -1)
         self.detailEdit:SetFocus()
@@ -193,13 +193,13 @@ DFUI:NewMod("Gui-bugs", 5, function()
         title:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, 0)
 
         local hint = DFUI.tools.CreateFont(self.toolbarFrame, 11,
-            "点击条目后按 Ctrl+C 复制详情。最近 50 条 Lua 错误跨重载保留。",
+            "按 Ctrl+C 复制选中内容。保留最近 50 条错误。清空时也会删除筛选隐藏的记录。",
             {0.7, 0.7, 0.7}, "LEFT")
         hint:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, -28)
 
         -- ============ 第一行：主要操作 ============
         local ROW1_Y = -50
-        local btnClear = DFUI.tools.CreateButton(self.toolbarFrame, "清空记录", 90, 22, true, {1, 0.5, 0.5})
+        local btnClear = DFUI.tools.CreateButton(self.toolbarFrame, "清空全部", 90, 22, true, {1, 0.5, 0.5})
         btnClear:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, ROW1_Y)
         self.clear=btnClear
         local function clear()
@@ -210,11 +210,11 @@ DFUI:NewMod("Gui-bugs", 5, function()
             Setup:RefreshList()
         end
         btnClear:SetScript("OnClick", function()
-            if Base.workspace then Base.workspace:Ask(nil,"清空全部错误记录？",clear)
+            if Base.workspace then Base.workspace:Ask(nil,"清空全部错误记录？筛选隐藏的记录也会被删除。",clear)
             else clear() end
         end)
 
-        local btnCopyAll = DFUI.tools.CreateButton(self.toolbarFrame, "复制全部", 90, 22, true, {0.7, 1, 0.7})
+        local btnCopyAll = DFUI.tools.CreateButton(self.toolbarFrame, "选中结果", 90, 22, true, {0.7, 1, 0.7})
         self.copy=btnCopyAll
         btnCopyAll:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 100, ROW1_Y)
         btnCopyAll:SetScript("OnClick", function()
@@ -232,7 +232,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
             end
         end)
 
-        self.cbOnlyDFUI = DFUI.tools.CreateIndiCheckbox(self.toolbarFrame, "DFUIBugCbOnlyDFUI", "只看 DFUI")
+        self.cbOnlyDFUI = DFUI.tools.CreateIndiCheckbox(self.toolbarFrame, "DFUIBugCbOnlyDFUI", "仅显示 DFUI 错误")
         self.cbOnlyDFUI:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 210, ROW1_Y)
         -- 直接读档案而非 DFUI.errors.prefs 镜像：本模块（prio 5）在 RunMods 里建面板，
         -- 早于 error.lua 的 ADDON_LOADED handler 跑 syncPrefsFromDB，那时镜像还是初值。
@@ -252,12 +252,12 @@ DFUI:NewMod("Gui-bugs", 5, function()
         end)
 
         self.cbAutoToast = DFUI.tools.CreateIndiCheckbox(self.toolbarFrame, "DFUIBugCbAutoToast", "有新错误时弹出通知")
-        self.cbAutoToast:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 330, ROW1_Y)
+        self.cbAutoToast:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 410, ROW1_Y)
         local initAutoToast = DFUI:GetTempDB("Errors", "bugAutoToast") and true or false
         DFUI.errors.prefs.autoToast = initAutoToast
         self.cbAutoToast:SetChecked(initAutoToast)
         local index=DFUI.gui.Settings
-        index:Add("Errors","bugOnlyDFUI",16,"错误记录","只看 DFUI")
+        index:Add("Errors","bugOnlyDFUI",16,"错误记录","仅显示 DFUI 错误")
         index:Bind("Errors","bugOnlyDFUI",self.cbOnlyDFUI,10)
         index:Add("Errors","bugAutoToast",16,"错误通知","有新错误时弹出通知","静默 DFUI 错误提示时不弹出")
         index:Bind("Errors","bugAutoToast",self.cbAutoToast,10)
@@ -282,21 +282,21 @@ DFUI:NewMod("Gui-bugs", 5, function()
         local diagLabel = DFUI.tools.CreateFont(self.toolbarFrame, 11, "诊断:", {1, 0.82, 0}, "LEFT")
         diagLabel:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, ROW2_Y - 4)
 
-        local btnTestReal = DFUI.tools.CreateButton(self.toolbarFrame, "测试·触发", 90, 22, true, {0.7, 0.9, 1})
+        local btnTestReal = DFUI.tools.CreateButton(self.toolbarFrame, "测试捕获", 90, 22, true, {0.7, 0.9, 1})
         btnTestReal:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 40, ROW2_Y)
         btnTestReal:SetScript("OnClick", function()
             local stamp = GetTime()
             local h = geterrorhandler and geterrorhandler()
-            local isOurs = (h == DFUI.errors._handler)
-            DEFAULT_CHAT_FRAME:AddMessage("|cffffd100DFUI 诊断:|r 当前错误处理器=" .. (isOurs and "|cff00ff00我方|r" or "|cffff0000被劫持|r"))
-            if h then h("DFUI test (via handler) " .. stamp) end
+            local isOurs = (h and h == DFUI.errors._handler)
+            DEFAULT_CHAT_FRAME:AddMessage("|cffffd100DFUI 诊断:|r " .. (isOurs and "|cff00ff00当前由 DFUI 捕获错误。|r" or "|cffffcc00当前未使用 DFUI 的错误处理程序。|r"))
+            if h then h("DFUI 错误捕获测试 " .. stamp) end
         end)
 
-        local btnTestDirect = DFUI.tools.CreateButton(self.toolbarFrame, "测试·直写", 90, 22, true, {1, 0.9, 0.5})
+        local btnTestDirect = DFUI.tools.CreateButton(self.toolbarFrame, "写入样例", 90, 22, true, {1, 0.9, 0.5})
         btnTestDirect:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 140, ROW2_Y)
         btnTestDirect:SetScript("OnClick", function()
             if DFUI.errors.TestRecord then
-                DFUI.errors.TestRecord("DFUI-Test", "DFUI 直写测试 " .. GetTime())
+                DFUI.errors.TestRecord("DFUI-Test", "DFUI 测试记录 " .. GetTime())
             end
         end)
 
@@ -305,7 +305,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         btnReclaim:SetScript("OnClick", function()
             if DFUI.errors.Reclaim then
                 DFUI.errors.Reclaim()
-                DEFAULT_CHAT_FRAME:AddMessage("|cffffd100DFUI:|r 已重新抢回 seterrorhandler")
+                DEFAULT_CHAT_FRAME:AddMessage("|cffffd100DFUI:|r 已恢复 DFUI 错误捕获。")
             end
         end)
 
@@ -476,6 +476,6 @@ DFUI:NewMod("Gui-bugs", 5, function()
 
     -- 加载确认（用户在聊天框能看到这行说明 bugs.lua 完整跑完）
     if DEFAULT_CHAT_FRAME then
-        DEFAULT_CHAT_FRAME:AddMessage("|cffffd100DFUI:|r 诊断面板已加载 (错误记录 v2)")
+        DEFAULT_CHAT_FRAME:AddMessage("|cffffd100DFUI:|r 输入 /dfbug 查看错误记录。")
     end
 end)

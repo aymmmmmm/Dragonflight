@@ -578,11 +578,11 @@ function W:Header(obj)
     elseif obj.name=="完整姓名板" then scope="当前角色  ·  完整模式"
     elseif obj.name=="姓名板" then
         local mode=DFUI_Libs.libnameplate:Mode()
-        if mode=="external" then scope="外部接管 · 只读"
+        if mode=="external" then scope="外部插件控制 · 只读"
         elseif self.pending["Nameplates.renderMode"] or self.pending["Nameplates.enabled"] then
-            scope=P.active and P.active.config.reloadMarker and "! 姓名板 · 待重载" or "姓名板 · 待重载"
+            scope=P.active and P.active.config.reloadMarker and "! 姓名板 · 需重载界面" or "姓名板 · 需重载界面"
         elseif mode=="off" then scope="姓名板 · 已关闭"
-        elseif mode=="full" then scope=P.active and "完整模式 · 可编辑" or "完整模式 · 待重载"
+        elseif mode=="full" then scope=P.active and "完整模式 · 可编辑" or "完整模式 · 需重载界面"
         else scope="姓名板 · 基础模式" end
     end
     self.scope:SetText(DFUI.TruncateToWidth(scope,210,self.scope))
@@ -696,10 +696,10 @@ function W:Row(r,y)
     local why,conflict=S:Reason(r)
     local hint=(why~="角色独立设置" and why) or (not full and r.tab~=4 and r.note) or ""
     if not full and not why and r.note==r.title then hint="" end
-    if r.tab==4 and why=="重载生效" then hint="" end
+    if r.tab==4 and why==S.reasonText.reload then hint="" end
     if r.id=="Meter.enabled" then hint="/dfmeter" end
     if r.id=="GUI-Dragonflight.homeTimeColor" then hint="在档案与诊断 → 关于查看时间颜色" end
-    if self.pending[r.id] then hint=conflict and ("待重载 · "..hint) or "待重载" end
+    if self.pending[r.id] then hint=conflict and (S.reasonText.reload.." · "..hint) or S.reasonText.reload end
     if r.id=="SuperWoW.selectionCircleStyle" and SUPERWOW_VERSION then
         hint=({"默认不完整圆","完整圆形","带箭头圆形","经典朝向圆形"})[DFUI:GetTempDB(r.m,r.k)] or hint
     end
@@ -839,8 +839,13 @@ function W:Home()
             local target=name
             at(button(self.home,name,232,function() W:Open(target) end),self.home,16+math.mod(i-1,3)*260,58+math.floor((i-1)/3)*52)
         end
-        at(button(self.home,"最近修改",180,function() S.recent=nil W:Filter("recent") end),self.home,16,306)
-        at(button(self.home,"仅非默认",180,function() S.changed=nil W:Filter("changed") end),self.home,210,306)
+        local function filterLink(key,x)
+            local b=button(self.home,S.tabLabels[key],180,function() S[key]=nil W:Filter(key) end)
+            at(b,self.home,x,306)
+            S:BindFilterTip(b,key)
+        end
+        filterLink("recent",16)
+        filterLink("changed",210)
         self.resume=at(button(self.home,"",300,function() W:Open(W.previous) end),self.home,16,240)
     end
     if self.previous then
@@ -962,10 +967,10 @@ function W:Open(name,id,plan)
     self.last[obj.section]=name
     if name~="概览" then self.previous=name end
     if blocked then
-        local message="选择 full 并重载后可编辑完整姓名板"
-        if DFUI_Libs.libnameplate:Mode()=="external" then message="外部插件接管，当前只读"
-        elseif not DFUI:GetTempDB("Nameplates","enabled") then message="请先启用姓名板模块并重载"
-        elseif DFUI:GetTempDB("Nameplates","renderMode")=="full" then message="请重载以启用完整姓名板" end
+        local message="将姓名板模式设为「完整」并重载界面"
+        if DFUI_Libs.libnameplate:Mode()=="external" then message="姓名板由外部插件控制，仅供查看"
+        elseif not DFUI:GetTempDB("Nameplates","enabled") then message="请先启用姓名板模块并重载界面"
+        elseif DFUI:GetTempDB("Nameplates","renderMode")=="full" then message="请重载界面以启用完整姓名板" end
         self:Feedback(message)
     elseif self.current~=self.displayed then self:Feedback("") end
     self.displayed=self.current

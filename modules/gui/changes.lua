@@ -105,7 +105,8 @@ local function formatValue(r,v)
     if type(v)=="table" then return table.concat(v,", ") end
     if r.kind=="list" then return v=="" and "空" or "已设置" end
     if r.m=="Assist" and string.find(r.k,"^roll") then
-        return ({[0]="放弃","需求","贪婪","不自动"})[v] or tostring(v)
+        local L=DFUI.Assist.L
+        return ({[0]=L.rollPass,L.rollNeed,L.rollGreed,L.rollSkip})[v] or tostring(v)
     end
     local text=string.gsub(tostring(S:DisplayValue(r.m,r.k,v) or v),"|","||")
     return (string.gsub(text,"^.*\\",""))
@@ -214,8 +215,21 @@ function S:PaintActions(b,r)
     else b.reset:Hide() end
 end
 
+S.tabLabels={settings="设置",recent="最近修改",changed="仅显示已更改项"}
+local filterTips={
+    recent="显示当前角色在此档案中最近修改的 20 项设置，包括已恢复默认值的设置。",
+    changed="只显示当前值与默认值不同的设置。恢复默认值后，该设置会从列表中移除。",
+}
+function S:BindFilterTip(b,key)
+    b:SetScript("OnEnter",function()
+        T.ShowPanelTip(this,"ANCHOR_RIGHT",self.tabLabels[key],filterTips[key],"可与搜索和其他筛选条件一起使用。")
+    end)
+    b:SetScript("OnLeave",T.LeavePanelTip)
+end
+
 function S:BuildActions(button)
-    local function toggle(key,text,x,w)
+    local function toggle(key,x,w)
+        local text=self.tabLabels[key]
         local b
         b=button(text,x,17,w,function()
             if self.base.workspace then return self.base.workspace:Filter(key) end
@@ -224,10 +238,11 @@ function S:BuildActions(button)
             b.text:SetTextColor(unpack(self[key] and DFUI.Typography.selected or DFUI.Typography.white))
             self:Refresh()
         end)
+        self:BindFilterTip(b,key)
         self[key.."Button"]=b
     end
-    toggle("recent","最近修改",428,125)
-    toggle("changed","仅非默认",562,135)
+    toggle("recent",435,104)
+    toggle("changed",546,166)
     local confirm=CreateFrame("Frame",nil,self.panel)
     confirm:SetFrameLevel(self.panel:GetFrameLevel()+8)
     confirm:SetAllPoints(self.panel)

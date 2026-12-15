@@ -20,7 +20,7 @@ DFUI:NewDefaults("Shield", {
         "护盾段叠加斜纹（巨龙时代原版效果）", nil, nil},
     shieldGlow = {true, "checkbox", nil, "shieldShowBar", "显示", 3,
         "护盾超出生命上限时在生命条右端显示光柱",
-        "满血时护盾段宽度为 0，光柱是唯一的可视提示（原版行为）", nil},
+        "生命值已满时，生命条不再显示护盾段，右端的光柱可提示护盾仍然生效。", nil},
     shieldGlowWidth = {16, "slider", {8, 32, 1}, "shieldGlow", "显示", 4,
         "溢出光柱宽度（原版为 16）", nil, nil},
     shieldGlowOffset = {-7, "slider", {-16, 4, 1}, "shieldGlow", "显示", 5,
@@ -44,10 +44,10 @@ DFUI:NewDefaults("Shield", {
     -- ═══ 数值 ═══
     shieldTalentFix = {true, "checkbox", nil, nil, "数值", 12,
         "按天赋等级修正护盾数值",
-        "仅对自己会的法术生效；别人给你上的盾无法识别施法者，只用基础值", nil},
+        "仅对已学会的法术生效。其他玩家施加的护盾不使用你的天赋加成。", nil},
     shieldAutoCalibrate = {true, "checkbox", nil, nil, "数值", 13,
         "根据实际破盾伤害自动校准",
-        "护盾被打满时记录真实吸收量，自动吃进法术强度/套装/服务器改动；换装或加点后重新学习", nil},
+        "护盾耗尽时，根据记录到的吸收量校准估算值。更换装备或调整天赋后重新校准。", nil},
     shieldTrackWards = {true, "checkbox", nil, nil, "数值", 14,
         "追踪单属性防护结界（火焰/冰霜/暗影）",
         "关闭后只统计全属性护盾，数值更保守", nil},
@@ -57,7 +57,7 @@ DFUI:NewDefaults("Shield", {
 
     -- ═══ 行为 ═══
     shieldSuppressCutout = {false, "checkbox", nil, nil, "行为", 16,
-        "有护盾时抑制生命条掉血余晖（原版行为）",
+        "有护盾时关闭生命值损失动画",
         "同时关闭生命条的平滑动画。", nil},
     shieldDebug = {false, "checkbox", nil, nil, "行为", 17,
         "输出护盾调试日志（/dfshield 始终可用）", nil, nil},
@@ -961,7 +961,7 @@ DFUI:NewMod("Shield", 2, function()
             .. "  文字挂钩=" .. (UI.healthValue and "已挂" or "|cffff5555未挂|r"))
         out:AddMessage("  法术ID取值(GetPlayerBuffID)="
             .. ((type(GetPlayerBuffID) == "function") and "|cff00ff00可用|r"
-                or "|cffffff00不可用 —— 别人给你上的盾只能靠 buff tooltip 取值|r")
+                or "|cffffff00不可用 —— 其他玩家施加的护盾只能从增益提示中读取吸收量|r")
             .. "   施法者归属(UNIT_CASTEVENT)=" .. (UI.castOK and "可用" or "不可用"))
         -- 玩家框架「满血且非战斗时隐藏框架」开着时, 恰好在"开怪前套盾"这个场景下
         -- 把整个框架连同护盾一起藏起来 —— 表现与"护盾没生效"完全一样, 必须点名

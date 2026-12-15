@@ -31,7 +31,7 @@ function I:UpdateVault(w,view,query)
     w.hits=view.hits
     local message=""
     if self.job and self.job.bank then message="整理中 · 已移动 "..self.job.moves.." 次"
-    elseif query~="" then message=view.hits==0 and "无匹配" or ("命中 "..view.hits.." 格") end
+    elseif query~="" then message=view.hits==0 and "未找到物品" or ("匹配 "..view.hits.." 格") end
     w.notice:SetText(message)
     local owned=w.purchased
     w.right:SetText(owned and ("已购 "..owned.."/6  ·  已装备 "..w.equipped) or ("银行包 "..w.equipped.." 个"))

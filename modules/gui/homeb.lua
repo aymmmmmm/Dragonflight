@@ -25,7 +25,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
     local Base = DFUI.gui.Base
     local Home = DFUI.gui.Home
     if not Base or not Base.mainFrame or not Home then
-        DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 主界面依赖未就绪，请检查 Gui-base 和 Gui-home。")
+        DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 无法打开设置首页，请在「诊断」中查看加载错误。")
         return
     end
     local Setup = {

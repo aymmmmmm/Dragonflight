@@ -482,7 +482,7 @@ function I:Menu(w,exclude)
         routeMenu(w,row,divider,group)
     elseif exclude then
         local sale=exclude=="sale"
-        m.title:SetText(sale and "按包防售" or "整理排除")
+        m.title:SetText(sale and "包位出售保护" or "整理排除")
         row("back","返回背包管理",function() I:Menu(w) end,{keep=true})
         divider()
         local function bagRow(id)
@@ -496,8 +496,8 @@ function I:Menu(w,exclude)
                 I.dirty=true
                 if sale and I.RefreshSeller then I:RefreshSeller() end
                 I:Menu(w,exclude)
-            end,{checked=state[id],move=not sale,tip=sale and "按包位防售，换包后仍生效。禁止 DFUI 批量卖灰及组合、分类背包的商人右键出售。"
-                or "勾选后跳过整理与合堆。防售请使用按包防售或 Alt + 右键。",bag=id,keep=true,disabled=size==0 and not state[id]})
+            end,{checked=state[id],move=not sale,tip=sale and "保护此包位，更换背包后仍生效。阻止 DFUI 批量出售及组合、分类背包中的右键出售。"
+                or "勾选后跳过整理与合堆。如需防止出售，请使用「包位出售保护」或按住 Alt 右键点击物品。",bag=id,keep=true,disabled=size==0 and not state[id]})
         end
         for id=0,4 do bagRow(id) end
     else
@@ -510,11 +510,11 @@ function I:Menu(w,exclude)
             mode("分类","grouped")
             mode("独立","separate")
             divider()
-            row("stack","仅合堆",function() I:StartSort(true) end,{move=true,tip="会移动随身物品，跳过排除的背包。"})
+            row("stack","合并可堆叠物品",function() I:StartSort(true) end,{move=true,tip="合并可堆叠的同类物品，不重新排序。已排除的背包不受影响。"})
             row("next","整理排除",function() I:Menu(w,true) end,{move=true,keep=true})
             row("next","按类型收纳",function() I:Menu(w,"routes") end,{move=true,keep=true,
                 tip="指定每类物品的目标包，设置自动收纳或立即收纳。"})
-            row("next","按包防售",function() I:Menu(w,"sale") end,{keep=true,
+            row("next","包位出售保护",function() I:Menu(w,"sale") end,{keep=true,
                 tip="选择不允许出售物品的包位。与整理排除分开设置。"})
         else
             row("next","购买或更换银行包",function() I:NativeBank() end)

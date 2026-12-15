@@ -7,13 +7,13 @@ DFUI:NewDefaults("HealPredict", {
     enabled = {true},
 
     showPlayer = {true, "checkbox", nil, nil, "显示范围", 1, "在玩家框架显示治疗预读", nil, nil},
-    showTarget = {true, "checkbox", nil, nil, "显示范围", 2, "在目标框架显示治疗预读", "只有自己、宠物、小队和团队成员才有绝对血量, 其他目标(怪物/非小队玩家)不会显示", nil},
+    showTarget = {true, "checkbox", nil, nil, "显示范围", 2, "在目标框架显示治疗预读", "仅在能获取目标的具体生命值时显示，适用于自己、宠物、小队和团队成员。", nil},
     showParty = {true, "checkbox", nil, nil, "显示范围", 3, "在小队框架显示治疗预读", nil, nil},
     showFocus = {true, "checkbox", nil, nil, "显示范围", 4, "在焦点框架显示治疗预读", nil, nil},
 
     predictColor = {{0, 1, 0}, "colour", nil, nil, "外观", 5, "预读条颜色", nil, nil},
     predictAlpha = {0.6, "slider", {0.2, 1, 0.05}, nil, "外观", 6, "预读条透明度", nil, nil},
-    predictOverheal = {20, "slider", {0, 25, 1}, nil, "外观", 7, "允许超出满血线的百分比", "设为 0 则预读条不会画到血条外面", nil},
+    predictOverheal = {20, "slider", {0, 25, 1}, nil, "外观", 7, "过量治疗显示上限（%）", "设为 0 时，预读条最多显示到生命值上限。", nil},
 })
 
 DFUI:NewMod("HealPredict", 2, function()
