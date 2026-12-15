@@ -497,10 +497,40 @@ do
     WorldMapButton=CreateFrame("Button",nil,WorldMapFrame)
     BlackoutWorld=WorldMapFrame:CreateTexture()
     BlackoutWorld:SetAlpha(.8)
+    local oldTip,oldMap=WorldMapTooltip,pfMap
+    local shade,hidden
+    pfMap={NodeEnter=function() end}
+    WorldMapTooltip=CreateFrame("GameTooltip",nil,WorldMapFrame)
+    function WorldMapTooltip:SetOwner(owner,anchor) self.owner,self.anchor=owner,anchor end
+    WorldMapTooltip:SetScript("OnHide",function() hidden=true end)
+    function WorldMapTooltip:CreateTexture(_,layer)
+        assert(layer=="BACKGROUND" and not shade)
+        shade=CreateFrame("Texture",nil,self)
+        function shade:SetTexture(r,g,b,a) assert(r<.1 and g<.1 and b<.1 and a>=.95) end
+        function shade:SetPoint(side,tip,corner,x,y) self[side]={tip,corner,x,y} end
+        return shade
+    end
     run("WorldMap")
     local login=table.getn(created)
     fire(created[login],"OnEvent",nil,nil,"PLAYER_LOGIN")
     assert(WorldMapFrame._dfWorldMapSkinned)
+    assert(shade and not shade:IsShown())
+    assert(shade.TOPLEFT[1]==WorldMapTooltip and shade.TOPLEFT[3]==5 and shade.TOPLEFT[4]==-5)
+    assert(shade.BOTTOMRIGHT[1]==WorldMapTooltip and shade.BOTTOMRIGHT[3]==-5 and shade.BOTTOMRIGHT[4]==5)
+    local pin=CreateFrame("Button",nil,WorldMapButton)
+    function pin:GetParent() return self.parent end
+    pin:SetScript("OnEnter",pfMap.NodeEnter)
+    WorldMapTooltip:SetOwner(pin,"ANCHOR_LEFT")
+    assert(shade:IsShown() and WorldMapTooltip.owner==pin and WorldMapTooltip.anchor=="ANCHOR_LEFT")
+    WorldMapTooltip:SetOwner(WorldMapButton,"ANCHOR_CURSOR")
+    assert(not shade:IsShown())
+    WorldMapTooltip:SetOwner(pin,"ANCHOR_LEFT")
+    fire(WorldMapTooltip,"OnHide")
+    assert(hidden and not shade:IsShown())
+    GameTooltip:SetOwner(pin,"ANCHOR_LEFT")
+    assert(not shade:IsShown())
+    WorldMapTooltip,pfMap=oldTip,oldMap
+    log("PASS: dark backing only for pfQuest world map pins, shared tooltip reuse and hide")
     fire(WorldMapFrame,"OnShow")
     near(WorldMapFrame:GetScale(),1)
     near(BlackoutWorld:GetAlpha(),0)

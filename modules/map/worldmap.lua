@@ -54,6 +54,26 @@ DFUI:NewMod("WorldMap", 6, function()
         end
     end
 
+    -- pfQuest 的大地图节点共用原生 WorldMapTooltip。只补底色，不改共用边框或文字。
+    local function styleQuestPins()
+        local tip = WorldMapTooltip
+        if not tip or not pfMap or not pfMap.NodeEnter then return end
+        local shade = tip:CreateTexture(nil, "BACKGROUND")
+        shade:SetTexture(.035, .029, .022, .96)
+        -- GameTooltipTemplate 的边框内缩 5，与提示框自动调整的大小同步。
+        shade:SetPoint("TOPLEFT", tip, "TOPLEFT", 5, -5)
+        shade:SetPoint("BOTTOMRIGHT", tip, "BOTTOMRIGHT", -5, 5)
+        shade:Hide()
+        DFUI.Tweaks:After(tip, "SetOwner", function(_, owner)
+            if owner and owner:GetParent() == WorldMapButton and owner:GetScript("OnEnter") == pfMap.NodeEnter then
+                shade:Show()
+            else
+                shade:Hide()
+            end
+        end)
+        HookScript(tip, "OnHide", function() shade:Hide() end)
+    end
+
     local function ApplyWorldMapSkin()
         -- 兼容门：存在第三方完整地图替换插件时让路
         if Cartographer or METAMAP_TITLE then return end
@@ -64,6 +84,7 @@ DFUI:NewMod("WorldMap", 6, function()
 
         -- 1) 隐藏暴雪 chrome + 冗余导航控件
         hideChrome()
+        styleQuestPins()
 
         -- 几何参数（按实测微调）
         local SIDE, BOTM, TOPH = 22, 22, 54   -- 金属框相对地图的 左右/底/顶 外扩（顶部多留给面包屑栏）
