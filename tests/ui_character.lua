@@ -100,6 +100,8 @@ function UnitHealthMax() return 3456 end
 function UnitManaMax() return 100 end
 function UnitPowerType() return 1 end
 function UnitStat(_,id) return 20,20+id,id,0 end
+function GetPlayerBuff() return -1 end
+function GetNumTalentTabs() return 0 end
 function UnitAttackSpeed() return 2,1 end
 function UnitDamage() return 10,22,3,7 end
 function UnitAttackBothHands() return 290,5,268,7 end
@@ -125,7 +127,7 @@ function tip:GetLine(i) return self.lines[i] end
 function tip:NumLines() return table.getn(self.lines) end
 local stats={}
 for _,d in ipairs(E:Stats()) do stats[d.label]=d.value end
-assert(stats["装备命中"]=="2%" and stats["装备治疗"]==48 and stats["装备法伤"]==33)
+assert(stats["近战命中"]=="2%" and stats["治疗加成"]==48 and stats["通用法伤"]==33)
 assert(stats["近战暴击"]=="14.75%" and stats["攻击强度"]==270 and stats["防御技能"]=="309 / 300" and stats["近战技能"]==295)
 log("PASS character: damage, defense, attack tooltip, localized bonus parsing, set exclusion")
 
@@ -1024,10 +1026,10 @@ do
     local scans=tip.scans
     call(pane,"OnUpdate",.1)
     assert(tip.scans==scans)
-    for _,d in ipairs(E:Stats()) do if d.label=="装备命中" then assert(d.value=="—") end end
+    for _,d in ipairs(E:Stats()) do if d.label=="近战命中" then assert(d.value=="—") end end
     tip.pending=false
     call(pane,"OnUpdate",.4)
-    assert(not E.bonuses.pending and E.bonuses[1]==2 and E.bonuses[2]==0)
+    assert(not E.bonuses.pending and E.bonuses.hit==2 and not E.bonuses.spellHit)
     assert(tip.scans>scans)
     tip.pending=true
     call(pane,"OnEvent","player")
@@ -1041,6 +1043,91 @@ do
     assert(not E.bonuses.pending)
     event=nil
     log("PASS stats: matching level and weighted score rows, persistent group toggle, missing tooltip, recovery and retry bound")
+end
+do
+    local oldWorn,oldScan,oldStat=worn,tip.SetInventoryItem,UnitStat
+    local oldBuff,oldTabs,oldTalents,oldTalentInfo=GetPlayerBuff,GetNumTalentTabs,GetNumTalents,GetTalentInfo
+    local gear={
+        [1]={"头盔","装备： 提高所有法术和魔法效果所造成的伤害和治疗效果，最多33点。",
+            "法术治疗和伤害 +18/法术命中 +1%","套装甲（2/5）","套装：提高自然法术和效果所造成的伤害，最多8点。",
+            "(4) 套装：提高所有法术和魔法效果所造成的伤害和治疗效果，最多100点。"},
+        [3]={"肩甲","装备： 使暗影法术所造成的伤害提高最多22点。","套装甲（2/5）",
+            "套装：提高自然法术和效果所造成的伤害，最多8点。"},
+        [5]={"Chest","Equip: Increases damage done by Holy spells and effects by up to 10.",
+            "Cloth (2/4)","Set: Improves your chance to hit by 1%.","(3) Set: Improves your chance to hit by 9%."},
+        [10]={"手套","|cff00ff00火焰伤害 +20|r","装备： 使你的物理攻击和法术击中敌人的几率提高1%。"},
+        [11]={"Ring","+11 Arcane Spell Damage","Equip: Increases damage done by Frost spells and effects by up to 9."},
+        [12]={"戒指","装备： 提高火焰法术和效果所造成的伤害，最多20点。","使用：法术伤害提高100点。"},
+        [16]={"Staff","Spell Damage +30","Brilliant Wizard Oil (12 min)","Equip: Improves your chance to hit with spells by 1%."}
+    }
+    worn={[1]="item:1:2588:0:0",[3]=key(3),[5]=key(5),[10]="item:10:2616:0:0",[11]=key(11),
+        [12]=key(12),[16]="item:16:2504:0:0"}
+    function tip:SetInventoryItem(_,id) self.scans=self.scans+1 self.lines=gear[id] end
+    local buffs,talents={},{}
+    function GetPlayerBuff(slot,filter)
+        assert(filter=="HELPFUL")
+        if buffs[slot+1] then return slot+5 end
+        return -1
+    end
+    function tip:SetPlayerBuff(index) self.lines=assert(buffs[index-4]) end
+    function GetNumTalentTabs() return 1 end
+    function GetNumTalents() return table.getn(talents) end
+    function GetTalentInfo(tab,i) return talents[i][1],nil,nil,nil,talents[i][2] end
+    local function update(ev)
+        event=ev
+        call(pane,"OnEvent","player")
+        call(pane,"OnUpdate",.2)
+        event=nil
+        local values,details={},{}
+        for _,d in ipairs(E:Stats()) do values[d.label],details[d.label]=d.value,d.detail end
+        return values,details
+    end
+    call(pane,"OnShow")
+    local v=update("UNIT_INVENTORY_CHANGED")
+    assert(v["通用法伤"]==117 and v["治疗加成"]==117 and v["法术命中"]=="3%" and v["近战命中"]=="2%")
+    assert(v["火焰法伤"]==157 and v["暗影法伤"]==139 and v["神圣法伤"]==127)
+    assert(v["自然法伤"]==125 and v["奥术法伤"]==128 and v["冰霜法伤"]==126)
+    checkSidebarSpacing()
+    local scans=tip.scans
+    buffs={{"至高能量","法术伤害提高最多150点。"},{"强效火力","火焰法术所造成的伤害提高最多40点。"},
+        {"暗影强化","法术所造成的暗影伤害提高最多40点。"},{"强效自然力量药剂","法术和技能造成的自然伤害最多增加55。"},
+        {"Frost Power","Frost damage dealt by spells and abilities is increased by up to 15."},
+        {"梦境精华药剂","法术伤害增加15点，治疗效果增加15点，使用法术造成致命一击的几率增加1%。"},
+        {"秘法分离","法术命中几率提高3%。"},{"乘数","法术伤害提高10%。","受到火焰伤害提高75点。"}}
+    local detail
+    v,detail=update("PLAYER_AURAS_CHANGED")
+    assert(tip.scans==scans and v["通用法伤"]==282 and v["治疗加成"]==132 and v["法术命中"]=="6%")
+    assert(v["火焰法伤"]==362 and v["暗影法伤"]==344 and v["自然法伤"]==345 and v["冰霜法伤"]==306)
+    assert(string.find(detail["通用法伤"],"增益 165") and string.find(detail["火焰法伤"],"火焰专属 80"))
+    buffs={{"Greater Arcane Elixir","Magical damage dealt by spells and abilities is increased by up to 35."},
+        {"Power","Spell damage increased by up to 100.\nHealing increased by up to 190."}}
+    v=update("PLAYER_DAMAGE_DONE_MODS")
+    assert(v["通用法伤"]==252 and v["治疗加成"]==307 and v["火焰法伤"]==292)
+    buffs={}
+    v=update("PLAYER_AURAS_CHANGED")
+    assert(v["通用法伤"]==117 and v["治疗加成"]==117 and v["法术命中"]=="3%" and tip.scans==scans)
+    talents={{"元素精准",3},{"Arcane Focus",2}}
+    v,detail=update("CHARACTER_POINTS_CHANGED")
+    assert(v["法术命中"]=="3%" and string.find(detail["法术命中"],"火焰法术额外降低抵抗几率 6%%"))
+    talents={{"精神指引",5}}
+    v=update("SPELLS_CHANGED")
+    assert(v["通用法伤"]==123 and v["治疗加成"]==123)
+    function UnitStat(_,id) return 20,80,60,0 end
+    v=update("UNIT_STATS")
+    assert(v["通用法伤"]==137 and v["治疗加成"]==137 and tip.scans==scans)
+    talents={}
+    update("CHARACTER_POINTS_CHANGED")
+    gear[16]={"法杖","卓越巫师之油（10分钟）","Equip: Increases the damage you do with Frost spells and attacks by 4."}
+    v=update("UNIT_INVENTORY_CHANGED")
+    assert(v["通用法伤"]==117 and v["治疗加成"]==117 and v["冰霜法伤"]==130)
+    worn[16]=nil
+    v=update("UNIT_INVENTORY_CHANGED")
+    assert(v["通用法伤"]==51 and v["治疗加成"]==51)
+    worn,tip.SetInventoryItem,UnitStat=oldWorn,oldScan,oldStat
+    GetPlayerBuff,GetNumTalentTabs,GetNumTalents,GetTalentInfo=oldBuff,oldTabs,oldTalents,oldTalentInfo
+    tip.SetPlayerBuff=nil
+    call(pane,"OnShow")
+    log("PASS stats: six schools, active sets, enchants, oil, aura gain/loss, talents and live spirit")
 end
 assert(string.find(list.parent.bg.texture,"classbg-mage.tga",1,true) and not list.topShadow:IsShown() and list.bottomShadow:IsShown())
 local seen={}

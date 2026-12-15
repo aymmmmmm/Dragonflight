@@ -1089,6 +1089,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     local dirty,elapsed=false,0
     pane:SetScript("OnShow",function()
         resetBonuses()
+        E.statAuras,E.statTalents=nil,nil
         -- PaperDollFrame's equipment scan can already have queued this refresh.
         dirty,elapsed=false,0
         selectPage(mode)
@@ -1139,6 +1140,12 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         end
         if not pane:IsVisible() then return end
         if string.sub(event,1,5)=="UNIT_" and arg1~="player" then return end
+        -- Keep the other tabs' cached stats current without rescanning gear on every aura.
+        if event=="PLAYER_AURAS_CHANGED" or event=="PLAYER_DAMAGE_DONE_MODS" then
+            E.statAuras=nil
+        elseif event=="CHARACTER_POINTS_CHANGED" or event=="SPELLS_CHANGED" or event=="UNIT_LEVEL" then
+            E.statTalents=nil
+        end
         if event=="BAG_UPDATE" then
             if mode~=GEAR then return end
         elseif event=="UNIT_INVENTORY_CHANGED" then resetBonuses()
