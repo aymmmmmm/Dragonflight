@@ -3,78 +3,8 @@ setfenv(1,DFUI:GetEnv())
 local N,T,S=DFUI.Tweaks,DFUI.Typography,DFUI.MapStyle
 DFUI:NewDefaults("WorldMap",{questSidebar={true}})
 
-local function titleAt(index)
-    local getTitle=pfQuestCompat and pfQuestCompat.GetQuestLogTitle or GetQuestLogTitle
-    return getTitle(index)
-end
-N.JournalTitle=titleAt
-
--- 与 pfQuest 的 safe-no-objectives 路径保持一致，包括没有数值 ID 的情况。
-function N:SkipMapObjectives(id,name)
-    return pfQuest and ((pfQuest.TurtleSafeQuestID and pfQuest:TurtleSafeQuestID(id,name))
-        or (pfQuest.TurtleUnsafeQuest and pfQuest:TurtleUnsafeQuest(id,name)))
-end
-
--- 任务整体和每种目标分别限额。后出现的目标不会被同任务的密集刷新点挤掉。
-local function appendPin(pins,pin)
-    local n=table.getn(pins)
-    if n<32 and pins[n]~=pin then pins[n+1]=pin end
-end
-
-local function indexGoal(pins,kind,name,pin)
-    if type(name)~="string" or name=="" then return end
-    local byName=pins[kind]
-    if not byName then byName={} pins[kind]=byName end
-    local group=byName[name]
-    if not group then group={} byName[name]=group end
-    appendPin(group,pin)
-end
-
-local function indexPins(areas)
-    local targets,offers={},{}
-    if not pfMap then return targets,offers end
-    local level=UnitLevel("player") or 0
-    local build=areas and areas:Begin()
-    for _,pin in ipairs(pfMap.pins or {}) do
-        if pin:IsShown() and pin:GetParent()==WorldMapButton and type(pin.node)=="table" then
-            if build then areas:Add(pin) end
-            for _,meta in pairs(pin.node) do
-                local id=tonumber(meta.questid)
-                if id then
-                    -- 每个任务只缓存前 32 个不同的点，与地图脉冲池上限一致。
-                    local pins=targets[id]
-                    if not pins then pins={} targets[id]=pins end
-                    appendPin(pins,pin)
-                    if pfQuest and pfQuest.questlog and pfQuest.questlog[id] then
-                        if meta.spawn then indexGoal(pins,"monster",meta.spawn,pin) end
-                        if type(meta.item)=="table" then
-                            for _,name in pairs(meta.item) do indexGoal(pins,"item",name,pin) end
-                        elseif meta.item then indexGoal(pins,"item",meta.item,pin) end
-                    end
-                    if (meta.QTYPE=="NPC_START" or meta.QTYPE=="OBJECT_START") and meta.quest
-                        and not meta.qlogid and (tonumber(meta.qmin) or 0)<=level then
-                        offers[id]=meta
-                    end
-                end
-            end
-        end
-    end
-    if build then areas:Finish() end
-    -- pfQuest 的手动查询也会留下起始点。只对本区去重后的候选执行可接条件检查。
-    if next(offers) and pfDatabase and pfDatabase.QuestFilter and pfDatabase.GetBitByClass
-        and pfDatabase.GetBitByRace and pfDB and pfDB.quests and pfDB.quests.data
-        and pfQuest and pfQuest.questlog and pfQuest_history and pfQuest_config then
-        local _,class=UnitClass("player")
-        local _,race=UnitRace("player")
-        local pc,pr=pfDatabase:GetBitByClass(class),pfDatabase:GetBitByRace(race)
-        if pc and pr then
-            for id in pairs(offers) do
-                if not pfDB.quests.data[id] or not pfDatabase:QuestFilter(id,level,pc,pr) then offers[id]=nil end
-            end
-        end
-    end
-    return targets,offers
-end
+local P=DFUI.MapQuestCompat
+local titleAt,journalID=N.JournalTitle,N.JournalID
 
 local function byLevel(a,b)
     if a.level~=b.level then return a.level<b.level end
@@ -96,33 +26,6 @@ local function objectives(q,complete,countsOnly)
         q.goals[i]={text=text and text~="" and text or kind or ("目标 "..i),kind=kind,done=done and done~=0}
     end
 end
-
-function N:JournalIDs()
-    -- 每轮只分配两张表，保留标题快照以识别被复用的日志序号。
-    local lookup={names={}}
-    if pfQuest and pfQuest.questlog then
-        for id,q in pairs(pfQuest.questlog) do
-            local number=tonumber(id)
-            if q.qlogid and number then
-                lookup[q.qlogid],lookup.names[q.qlogid]=number,q.title
-            end
-        end
-    end
-    return lookup
-end
-
--- 批量绘制时传入本轮索引。单次点击直接读 pfQuest 当前表，避免整表复制及短暂切换选中项。
-local function journalID(index,name,lookup)
-    if lookup then
-        return lookup.names[index]==name and lookup[index] or nil
-    end
-    if pfQuest and pfQuest.questlog then
-        for id,entry in pairs(pfQuest.questlog) do
-            if entry.qlogid==index and entry.title==name and tonumber(id) then return tonumber(id) end
-        end
-    end
-end
-N.JournalID=journalID
 
 local function collect(zone,targets,offers,follow)
     local groups,detached={{},{},{}}
@@ -147,11 +50,8 @@ local function collect(zone,targets,offers,follow)
         end
     end
     for id,meta in pairs(offers) do
-        if not used[id] and not names[meta.quest] and not (pfQuest_history and pfQuest_history[id])
-            and not (pfQuest and pfQuest.questlog and pfQuest.questlog[id]) then
-            table.insert(groups[1],{id=id,name=meta.quest,level=tonumber(meta.qlvl) or 0,
-                detail=meta.description or meta.spawn,pinned=targets[id]})
-        end
+        local q=not used[id] and P.Offer(id,meta,targets[id])
+        if q and not names[q.name] then table.insert(groups[1],q) end
     end
     for _,list in ipairs(groups) do table.sort(list,byLevel) end
     return groups,total or visible,detached
@@ -341,16 +241,13 @@ local function canAbandon(q)
 end
 
 local function canLocate(q)
-    return q.pinned or (q.index and pfQuest and pfQuest.buttonShow and not N:SkipMapObjectives(q.id,q.name))
+    return q.pinned or (q.index and P.Button("buttonShow") and not N:SkipMapObjectives(q.id,q.name))
 end
 
 function N:LocateJournalQuest(q)
     if not q or not q.index or GetQuestLogSelection()~=q.index or not valid(q)
-        or self:SkipMapObjectives(q.id,q.name) or not pfQuest or not pfQuest.buttonShow then return end
-    local button=pfQuest.buttonShow
-    if button.IsEnabled and button:IsEnabled()==0 then return end
-    button:Click()
-    return true
+        or self:SkipMapObjectives(q.id,q.name) then return end
+    return P.Click("buttonShow")
 end
 
 local function watchLabel(watched)
@@ -377,14 +274,7 @@ local function detailText(q)
     local body,objective
     local protected=N:SkipMapObjectives(q.id,q.name)
     if q.index and not protected and GetQuestLogQuestText then body,objective=GetQuestLogQuestText() end
-    local db=pfDB and pfDB.quests
-    local lang=pfQuest_config and pfQuest_config.translate
-    local translated=db and db[lang] and db[lang][q.id]
-    local entry=translated or (db and db.loc and db.loc[q.id])
-    if entry and pfDatabase and pfDatabase.FormatQuestText then
-        if entry.D and (translated or not body) then body=pfDatabase:FormatQuestText(entry.D) end
-        if entry.O and (translated or not objective) then objective=pfDatabase:FormatQuestText(entry.O) end
-    end
+    body,objective=P.Detail(q.id,body,objective)
     local rewards={}
     if q.index and not protected then
         local function items(count,info,kind)
@@ -622,7 +512,7 @@ local function makeDetails(side,perform,actions)
     end
     function panel:Display(q,fresh)
         local prior=self.quest
-        local language=pfQuest_config and pfQuest_config.translate
+        local language=P.Language()
         if self.language~=language or (prior and prior.protected~=q.protected) then self.dirty=true end
         self.language=language
         local region=side.areas and side.areas.regions[q.id]
@@ -799,7 +689,7 @@ local function makeQuestMenu(side,perform)
             local q=choices[1]
             title:SetText(DFUI.TruncateToWidth(caption(q),184,title))
             add("details","任务详情",q,true)
-            add("locate",(q.pinned or not pfQuest) and "高亮地图位置" or "用 pfQuest 定位",q,
+            add("locate",(q.pinned or not P.Available()) and "高亮地图位置" or "用 pfQuest 定位",q,
                 canLocate(q) and DFUI.tempDB.WorldMap.questPulse)
             if q.index then
                 local enabled,watched=canWatch(q)
@@ -893,12 +783,9 @@ local function makeList(side,actions)
         if not self:IsShown() then return end
         hovered=nil
         local linked=false
-        if pin and type(pin.node)=="table" then
+        if pin then
             hovered={}
-            for _,meta in pairs(pin.node) do
-                local id=tonumber(meta.questid)
-                if id then hovered[id]=true end
-            end
+            for _,id in P.Nodes(pin) do hovered[id]=true end
             for id in pairs(hovered) do
                 if self.byID and self.byID[id] and self:BindPin(pin) then
                     linked=true
@@ -1024,9 +911,9 @@ local function makeList(side,actions)
         elseif IsShiftKeyDown() then
             if ChatFrameEditBox and ChatFrameEditBox:IsVisible() then
                 if not valid(q) then side:Schedule() return end
-                if pfQuestCompat and pfQuestCompat.InsertQuestLink then
-                    pfQuestCompat.InsertQuestLink(q.id or 0,q.name)
-                elseif ChatFrameEditBox.Insert then ChatFrameEditBox:Insert("["..q.name.."]") end
+                if not P.InsertLink(q.id,q.name) and ChatFrameEditBox.Insert then
+                    ChatFrameEditBox:Insert("["..q.name.."]")
+                end
             elseif canWatch(q) then toggleWatch(q) end
         else perform("details",q,goal) end
     end
@@ -1042,12 +929,10 @@ local function makeList(side,actions)
     local function pinUp()
         local pin=this
         if arg1~="RightButton" or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown()
-            or not side:IsShown() or not WorldMapFrame:IsShown() or not pfMap
-            or pin:GetScript("OnClick")~=pfMap.NodeClick or pin:GetParent()~=WorldMapButton
-            or not pin:IsShown() or pin:GetAlpha()==0 or type(pin.node)~="table" then return end
+            or not side:IsShown() or not WorldMapFrame:IsShown()
+            or not P.Clickable(pin) or not P.WorldPin(pin) or pin:GetAlpha()==0 then return end
         local seen,choices={},{}
-        for _,meta in pairs(pin.node) do
-            local id=tonumber(meta.questid)
+        for _,id in P.Nodes(pin) do
             local q=side.byID and side.byID[id]
             if q and not seen[id] then
                 seen[id]=true
@@ -1060,7 +945,7 @@ local function makeList(side,actions)
         elseif choices[1] then perform("details",choices[1]) end
     end
     function side:BindPin(pin)
-        if not pfMap or not pfMap.NodeClick or pin:GetScript("OnClick")~=pfMap.NodeClick then return end
+        if not P.Clickable(pin) then return end
         if not pin:GetScript("OnMouseUp") then pin:SetScript("OnMouseUp",pinUp) end
         return pin:GetScript("OnMouseUp")==pinUp
     end
@@ -1339,7 +1224,7 @@ local function makeList(side,actions)
                 end
             end
             local n=table.getn(matches)
-            if n>0 or (needle=="" and (g~=1 or pfQuest)) then
+            if n>0 or (needle=="" and (g~=1 or P.Available())) then
                 headings=headings+1
                 table.insert(lines,{group=g,n=n})
                 if not folded[g] then
@@ -1349,7 +1234,7 @@ local function makeList(side,actions)
                             for _,goal in ipairs(q.goals) do table.insert(lines,{q=q,goal=goal}) end
                         end
                     end
-                    if n==0 and g==1 and pfQuest_config and pfQuest_config.allquestgivers~="1" then
+                    if n==0 and g==1 and P.GiversOff() then
                         table.insert(lines,{message="可在 pfQuest 开启可接任务显示"})
                     end
                 end
@@ -1477,7 +1362,7 @@ function N:MapQuestSidebar(host,actions)
     host.journal=side
     N.journalSidebar=side
     -- 旧客户端 /reload 仍可能使用启动时的 TOC。区域脚本缺席时继续使用原始图钉。
-    local areas=pfMap and pfQuest and N.MapQuestAreas and N.QuestBadge and N.QuestAreaTile and N:MapQuestAreas(button,side)
+    local areas=P.HasMap() and P.Available() and N.MapQuestAreas and N.QuestBadge and N.QuestAreaTile and N:MapQuestAreas(button,side)
     side.areas=areas
     side:ClearAllPoints()
     side:EnableMouse(true)
@@ -1606,8 +1491,8 @@ function N:MapQuestSidebar(host,actions)
     local function mapOnly()
         areas:SetScript("OnUpdate",nil)
         if not map:IsShown() or db.questSidebar or not areas:Begin() then return end
-        for _,pin in ipairs(pfMap.pins or {}) do
-            if pin:IsShown() and pin:GetParent()==button and type(pin.node)=="table" then areas:Add(pin) end
+        for _,pin in ipairs(P.Pins() or {}) do
+            if P.WorldPin(pin) then areas:Add(pin) end
         end
         areas:Finish()
     end
@@ -1621,7 +1506,7 @@ function N:MapQuestSidebar(host,actions)
             zone=nil
             if c and c>0 and z and z>0 then zone=({GetMapZones(c)})[z] end
             if areas then areas:SetScript("OnUpdate",nil) end
-            side.targets,offers=indexPins(areas)
+            side.targets,offers=P.IndexPins(areas)
             actions.reindex(side.targets)
         end
         local trip,back=side.trip,side.returning

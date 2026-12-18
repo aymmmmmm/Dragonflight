@@ -1,5 +1,6 @@
 -- 地图专用。10.1.0.50000 原图裁片，四周各复制一个边缘像素，避免缩放串色。
 setfenv(1,DFUI:GetEnv())
+local P=DFUI.MapQuestCompat
 local S={}
 DFUI.MapStyle=S
 local T=DFUI.Typography
@@ -157,7 +158,7 @@ end
 
 -- pfQuest 每次 OnShow 都会重设原生菜单宽度和对齐。只处理外观和锚点，保留原生按钮和脚本。
 function S.QuestDrop(drop,width,ratio)
-    local btn,fs=pfQuestMapDropdownButton,pfQuestMapDropdownText
+    local btn,fs=P.DropParts()
     if not btn or not fs then return false end
     if not drop._dfMapSkin then
         if DFUI.SkinDropDown then DFUI.SkinDropDown(drop) end

@@ -1073,6 +1073,7 @@ do
             GetDifficultyColor=function() return {r=.4,g=1,b=.1} end
             QuestLogTitleButton_OnClick=function() selects=selects+1 end
         end
+        if type(withQuest)=="function" then withQuest() end
         local start=table.getn(created)
         DFUI.Tweaks:MapTools(host)
         local eventFrame,checks=nil,{}
@@ -1931,6 +1932,12 @@ do
             local frames=table.getn(created)
             for i=1,8 do pfMap:UpdateNodes() flush() end
             assert(table.getn(created)==frames,"repeated area rebuild allocated frames")
+            local texture=p.tex
+            p.tex=custom.tex
+            pfMap:UpdateNodes()
+            assert(texture:GetAlpha()==.7 and custom.tex:GetAlpha()==.7,"restored wrong recycled texture")
+            p.tex=texture
+            flush()
             click(checks.questAreas)
             assert(not a.regions[42] and p.tex:GetAlpha()==.7 and not marker:IsShown())
             flush()
@@ -2393,6 +2400,51 @@ do
         assert(table.getn(s.groups[1])==0 and table.getn(s.groups[2])==1 and s.groups[2][1].name=="Outside")
         fire(WorldMapFrame,"OnHide")
         zone=1
+        -- Legacy and partial providers: no ID query, missing callbacks, recycled nodes.
+        do
+            local selection,nativeTitle=GetQuestLogSelection,GetQuestLogTitle
+            local protected=entries[4][1]
+            entries[4][1]="The Seeker's Demise"
+            GetQuestLogTitle=title
+            local function partial()
+                pfQuestCompat.GetQuestLogTitle=function() error("changed signature") end
+                pfQuest.questlog={[42]={qlogid=3,title="Treasure"},broken=true}
+                pfDatabase=nil
+                pfQuest.buttonShow="removed"
+                pfQuest.buttonReset=nil
+                pfQuestMapDropdown={}
+                pfMap.pins[1].node.invalid=42
+                pfMap.pins[2]=false
+                pfMap.pins[3]={node="unknown"}
+            end
+            host,b,checks,watch=setup(partial)
+            local journal=host.journal
+            fire(journal,"OnUpdate",.1)
+            assert(journal.byID[42].pinned[1]==pfMap.pins[1] and checks.questPulse)
+            assert(not DFUI.Tweaks:LocateJournalQuest(journal.byID[42]))
+            pfMap.pins[1].node.target=nil
+            assert(pfMap:UpdateNodes()=="updated")
+            fire(journal,"OnUpdate",.1)
+            assert(not journal.byID[42].pinned)
+            fire(WorldMapFrame,"OnHide")
+            host,b,checks,watch=setup(function() partial() pfMap.UpdateNodes=nil end)
+            journal=host.journal
+            fire(journal,"OnUpdate",.1)
+            assert(journal.byID[42].pinned)
+            pfMap.pins="unrecognized"
+            fire(watch,"OnEvent",nil,nil,"QUEST_LOG_UPDATE")
+            fire(journal,"OnUpdate",.1)
+            assert(not journal.byID[42].pinned and table.getn(journal.groups[2])==2)
+            pfMap.pins={}
+            pfQuest.questlog="unknown"
+            fire(watch,"OnEvent",nil,nil,"WORLD_MAP_UPDATE")
+            fire(journal,"OnUpdate",.1)
+            assert(not journal.byID[42] and table.getn(journal.groups[2])==2)
+            fire(WorldMapFrame,"OnHide")
+            entries[4][1]=protected
+            GetQuestLogSelection,GetQuestLogTitle=selection,nativeTitle
+            log("PASS: partial pfQuest runtime, old Turtle fallback, live pin updates without ID query")
+        end
         -- A client launched before the TOC update can reload the sidebar without questareas.lua.
         do
             local mod,selection=DFUI.Tweaks,GetQuestLogSelection

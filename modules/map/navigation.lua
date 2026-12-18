@@ -1,3 +1,4 @@
+local P=DFUI.MapQuestCompat
 -- 1.12 的地图坐标按当前查看的区域归一化。统一换算为向东、向南的码数。
 local nav={}
 DFUI.MapNavigation=nav
@@ -14,9 +15,7 @@ function nav:Diameter(zoom)
         if zoom==inside then self.inside=true
         elseif zoom==outside then self.inside=false end
     end
-    local sizes=pfMap and pfMap.minimap_zoom
-    local row=sizes and sizes[self.inside and 0 or 1]
-    return (row and row[zoom]) or (self.inside and indoor or outdoor)[zoom]
+    return P.Diameter(self.inside,zoom) or (self.inside and indoor or outdoor)[zoom]
 end
 
 -- 贴图朝上，使用反向旋转的 UV。内接正方形避免在 45 度时采到纹理外侧。
@@ -50,14 +49,14 @@ local function avoid(self,now)
     if self.alphaImage==self.image and now<self.nextAvoid then return end
     self.nextAvoid=now+.2
     local iconAlpha,textAlpha=1,1
-    local pins=pfMap and pfMap.mpins
+    local pins=P.MiniPins()
     if pins and pins[1] then
         local mx,my=Minimap:GetCenter()
         local scale=Minimap:GetEffectiveScale()
         local focus=GetMouseFocus()
         if mx and my then
             for _,pin in ipairs(pins) do
-                if pin:IsVisible() and pin:GetAlpha()>0 and pin:GetParent()==Minimap then
+                if P.MiniPin(pin) then
                     local x,y=pin:GetCenter()
                     if x and y then
                         local ratio=pin:GetEffectiveScale()/scale
@@ -88,7 +87,7 @@ function nav:Update()
     if self.resetZone then
         self.resetZone=nil
         -- pfQuest 在关闭地图和换区后自行恢复地图。绝不打断正在浏览的地图。
-        if not pfMap and not WorldMapFrame:IsShown() and not Cartographer and not METAMAP_TITLE then
+        if not P.HasMap() and not WorldMapFrame:IsShown() and not Cartographer and not METAMAP_TITLE then
             SetMapToCurrentZone()
         end
     end

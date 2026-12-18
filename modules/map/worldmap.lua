@@ -12,6 +12,7 @@ if not (DFUI and DFUI.GetEnv) then
     return
 end
 setfenv(1, DFUI:GetEnv())
+local P=DFUI.MapQuestCompat
 
 local S = DFUI.MapStyle
 local TEX = DFUI:GetInfoOrCons("tex")
@@ -58,7 +59,7 @@ DFUI:NewMod("WorldMap", 6, function()
     -- pfQuest 和原生队友共用 WorldMapTooltip。SetOwner 和原生缩放可能重置层级。
     local function styleQuestPins(frame)
         local tip = WorldMapTooltip
-        if not tip or not pfMap or not pfMap.NodeEnter then return end
+        if not tip or not P.HasHover() then return end
         local shade = tip:CreateTexture(nil, "BACKGROUND")
         shade:SetTexture(.035, .029, .022, 1)
         shade:SetPoint("TOPLEFT", tip, "TOPLEFT", 5, -5)
@@ -85,8 +86,7 @@ DFUI:NewMod("WorldMap", 6, function()
             if frame.journal then frame.journal:PinHover(nil) end
         end
         DFUI.Tweaks:After(tip, "SetOwner", function(_, owner)
-            if not (pfMap and pfMap.NodeEnter and owner and owner:GetParent()==WorldMapButton
-                and owner:GetScript("OnEnter")==pfMap.NodeEnter) then
+            if not P.TooltipOwner(owner) then
                 release()
                 return
             end
@@ -191,7 +191,8 @@ DFUI:NewMod("WorldMap", 6, function()
         --      创建时序不定，挂 WORLD_MAP_UPDATE 反复尝试直到搬到为止）
         local function restyleTexts()
             -- pfQuest 任务过滤下拉：搬出地图、贴顶部岩石条最右（面包屑同行），DF 暗色背景换肤（幂等）
-            if pfQuestMapDropdown and DFUI.SkinDropDown then DFUI.SkinDropDown(pfQuestMapDropdown) end
+            local drop=P.Dropdown()
+            if drop and DFUI.SkinDropDown then DFUI.SkinDropDown(drop) end
             if WorldMapFrameAreaLabel then
                 WorldMapFrameAreaLabel:SetFont(DFUI.Typography.face, 32, "OUTLINE")
             end
@@ -214,11 +215,12 @@ DFUI:NewMod("WorldMap", 6, function()
             if WorldMapFrame:IsShown() then
                 -- 普通地图刷新不重设整套边框、字号和按钮贴图。切换尺寸由 OnShow 处理。
                 if BlackoutWorld then BlackoutWorld:SetAlpha(0) end
-                if pfQuestMapDropdown and not pfQuestMapDropdown._dfMapSkin and DFUI.SkinDropDown then
-                    DFUI.SkinDropDown(pfQuestMapDropdown)
+                local drop=P.Dropdown()
+                if drop and not drop._dfMapSkin and DFUI.SkinDropDown then
+                    DFUI.SkinDropDown(drop)
                 end
             end
-            if missed and pfMap and pfMap.UpdateNodes then pfMap:UpdateNodes() end
+            if missed then P.Refresh() end
         end)
 
         -- 5) OnShow 兜底重压 chrome（vanilla 重开可能把背景纸/下拉框 Show 回来）

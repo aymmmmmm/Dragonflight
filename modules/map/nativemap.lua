@@ -1,3 +1,4 @@
+local P=DFUI.MapQuestCompat
 local N=DFUI.Tweaks
 local hook=DFUI.env.HookScript
 local function clamp(n,a,b) return math.max(a,math.min(n,b)) end
@@ -599,8 +600,8 @@ function N:MapLayers(frame,window)
         lowered=nil
     end
     local function updateTracker()
-        local tracker=pfQuest and pfQuest.tracker
-        if not tracker or tracker~=pfQuestMapTracker or not tracker:IsVisible()
+        local tracker=P.Tracker()
+        if not tracker or not tracker:IsVisible()
             or tracker.strata~="FULLSCREEN_DIALOG" then
             if lowered then releaseTracker() end
             return

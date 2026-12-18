@@ -21,6 +21,8 @@ def cases(group):
                        [LUA, "tests/ui_settings.lua", lang, scale, "orbs"],
                        ("PASS: localized labels", "PASS: Escape priority"))
     if group in ("all", "map"):
+        yield ("pfQuest compatibility", ADDON, [LUA, "tests/map_pfquest.lua"],
+               ("PASS: pfQuest compatibility",))
         yield ("build 50000 source", ADDON, [sys.executable, "-B", "tests/verify_map_source.py"],
                ("PASS: 87 build 50000",))
         for lang in LANGS:
@@ -35,7 +37,7 @@ def cases(group):
                     "PASS: delegated map filter", "PASS: resize fit",
                     "PASS: exploration fallback", "PASS: title reveal control", "PASS: patch-9 terrain",
                     "PASS: journal scrollbar", "PASS: map journal with pfQuest and missing area module",
-                    "PASS: single native taxi"))
+                    "PASS: partial pfQuest runtime", "PASS: single native taxi"))
             yield (f"journal {lang}", ADDON, [LUA, "tests/ui_questlog.lua", lang],
                    ("PASS: quest log selection",))
         yield ("area atlas", ADDON, ["node", "tests/build_quest_areas.js", "--verify"],

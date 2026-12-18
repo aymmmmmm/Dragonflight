@@ -1,5 +1,6 @@
 -- 1.12 没有原版任务边界。对 pfQuest 当前可见的刷新点分片，任务、路线和命中区仍归 pfQuest。
 setfenv(1,DFUI:GetEnv())
+local P=DFUI.MapQuestCompat
 local N,T=DFUI.Tweaks,DFUI.Typography
 local art=DFUI:GetInfoOrCons("media").."map\\"
 local cols,rows,stride=96,64,128
@@ -95,12 +96,12 @@ function N:MapQuestAreas(button,side)
     local sets,focus,over,hoverPin,hoverID
     local used,count=0,0
     layer.badges,layer.regions=badges,{}
-    local function restore(pin,alpha)
-        if pin.tex and pin.tex:GetAlpha()==0 then pin.tex:SetAlpha(alpha) end
+    local function restore(texture,alpha)
+        if texture:GetAlpha()==0 then texture:SetAlpha(alpha) end
     end
     function layer:Clear()
         if used==0 and count==0 and not sets then return end
-        for pin,alpha in pairs(muted) do restore(pin,alpha) end
+        for texture,alpha in pairs(muted) do restore(texture,alpha) end
         for i=1,used do tiles[i]:Hide() end
         for i=1,count do badges[i]:Hide() end
         used,count,muted,sets,over,hoverPin=0,0,{},nil,nil,nil
@@ -108,25 +109,18 @@ function N:MapQuestAreas(button,side)
     end
     function layer:Begin()
         self:Clear()
-        if DFUI.tempDB.WorldMap.questAreas and pfQuest and pfQuest.questlog and (GetCurrentMapZone() or 0)>0 then
+        if DFUI.tempDB.WorldMap.questAreas and P.Log() and (GetCurrentMapZone() or 0)>0 then
             sets={}
             return true
         end
     end
     function layer:Add(pin)
-        if not sets or not pin.tex or pin.texture or pin.cluster or pin.arrow or pin.func or pin.icon or pin:GetAlpha()==0
-            or (pin.pic and pin.pic:IsShown()) or pin:GetScript("OnClick")~=pfMap.NodeClick then return end
-        local first,meta=next(pin.node)
-        if not first or next(pin.node,first) or not meta or meta.texture or meta.cluster or not meta.questid
-            or (meta.addon and meta.addon~="PFQUEST") or (meta.QTYPE and not string.find(meta.QTYPE,"OBJECTIVE",1,true)) then return end
-        local id=tonumber(meta.questid)
-        local log=id and pfQuest.questlog[id]
-        if not log or not log.qlogid or not log.title then return end
-        local x,y=tonumber(meta.x),tonumber(meta.y)
-        if not x or not y or x<0 or x>100 or y<0 or y>100 then return end
+        if not sets then return end
+        local id,index,title,x,y=P.AreaPoint(pin)
+        if not id then return end
         local set=sets[id]
         if not set then
-            set={id=id,index=log.qlogid,title=log.title,cells={},vertices={},seeds={},n=0}
+            set={id=id,index=index,title=title,cells={},vertices={},seeds={},n=0}
             sets[id]=set
         end
         -- 用客户端地图的宽高比建网格。只记录有点的格子，悬停无需再查坐标库。
@@ -182,13 +176,14 @@ function N:MapQuestAreas(button,side)
         if id then state(id) end
     end
     function layer:Hover(pin)
-        if hoverPin and muted[hoverPin] then hoverPin.tex:SetAlpha(0) end
+        local prior=hoverPin and P.Texture(hoverPin)
+        if prior and muted[prior] then prior:SetAlpha(0) end
         hoverPin,hoverID=nil,nil
-        if pin and type(pin.node)=="table" then
-            if muted[pin] then restore(pin,muted[pin]) end
+        if pin then
+            local tex=P.Texture(pin)
+            if tex and muted[tex] then restore(tex,muted[tex]) end
             local best
-            for _,meta in pairs(pin.node) do
-                local id=tonumber(meta.questid)
+            for _,id in P.Nodes(pin) do
                 local r=self.regions[id]
                 if r and (not best or r.number<best.number or id==self.selected) then
                     hoverPin,hoverID,best=pin,id,r
@@ -306,8 +301,11 @@ function N:MapQuestAreas(button,side)
         table.insert(region.markers,b)
         for _,p in ipairs(points) do
             region.byPin[p]=b
-            muted[p]=p.tex:GetAlpha()
-            p.tex:SetAlpha(0)
+            local tex=P.Texture(p)
+            if tex and not muted[tex] then
+                muted[tex]=tex:GetAlpha()
+                tex:SetAlpha(0)
+            end
         end
     end
     function layer:Finish()

@@ -1,4 +1,5 @@
 setfenv(1, DFUI:GetEnv())
+local P=DFUI.MapQuestCompat
 
 local TEX = DFUI:GetInfoOrCons("tex")
 local N,S,T=DFUI.Tweaks,DFUI.MapStyle,DFUI.Typography
@@ -16,10 +17,6 @@ local L=labels[GetLocale()] or labels.enUS
 local function place(f,at,parent,edge,x,y)
     f:ClearAllPoints()
     f:SetPoint(at,parent,edge,x,y)
-end
-
-local function enabled(b)
-    return b and b:IsEnabled() and b:IsEnabled()~=0
 end
 
 local function footer(frame,state)
@@ -46,8 +43,7 @@ local function footer(frame,state)
     guard(QuestFramePushQuestButton,true)
     local locate=DFUI.CreateActionButton(frame,144,L[3],function()
         local q=active()
-        if not q or not pfQuest or not enabled(pfQuest.buttonShow) then return end
-        if not N:LocateJournalQuest(q) then return end
+        if not q or not N:LocateJournalQuest(q) then return end
         -- 地图在日志打开时处于 LOW 层。仅在已打开地图时让出阅读区。
         if WorldMapFrame and WorldMapFrame:IsShown() and frame:IsShown() then HideUIPanel(frame) end
     end,23)
@@ -66,11 +62,11 @@ local function footer(frame,state)
     local hide=S.Button(menu,170,L[7],function()
         local q=active()
         cover:Hide()
-        if q and pfQuest and enabled(pfQuest.buttonHide) then pfQuest.buttonHide:Click() end
+        if q then P.Click("buttonHide") end
     end,"menu")
     hide:SetPoint("TOPLEFT",menu,"TOPLEFT",8,-8)
     function cover:BeforeOpen()
-        hide:SetEnabledDF(active() and pfQuest and enabled(pfQuest.buttonHide))
+        hide:SetEnabledDF(active() and P.Enabled("buttonHide"))
     end
     HookScript(frame,"OnHide",function() cover:Hide() end)
     state.locate,state.watch,state.more,state.hide=locate,watch,more,hide
@@ -82,7 +78,7 @@ local function footer(frame,state)
         local q=N:JournalSelection(self.lookup,"actions")
         if not q or self.index~=q.index or self.name~=q.name or self.id~=q.id or self.level~=q.level then cover:Hide() end
         self.index,self.name,self.id,self.level=q and q.index,q and q.name,q and q.id,q and q.level
-        local show=q and pfQuest and enabled(pfQuest.buttonShow) and not q.protected or false
+        local show=q and P.Enabled("buttonShow") and not q.protected or false
         locate:SetEnabledDF(show)
         icon:SetAlpha(show and 1 or .4)
         if self.canLocate~=show then
@@ -96,7 +92,7 @@ local function footer(frame,state)
             watch.label:SetFont(T.face,T.Fit(text,86,T.face,T.body,"OUTLINE",10),"OUTLINE")
         end
         watch:SetEnabledDF(q and q.watchable)
-        if q and pfQuest and enabled(pfQuest.buttonHide) then more:Show() else more:Hide() cover:Hide() end
+        if q and P.Enabled("buttonHide") then more:Show() else more:Hide() cover:Hide() end
         if not q then
             QuestLogFrameAbandonButton:Disable()
             QuestFramePushQuestButton:Disable()
@@ -135,10 +131,15 @@ local function details(state)
         if f.SetSpacing then f:SetSpacing(3) end
     end
     -- pfQuest 的四个按钮原先向描述标题借了 30 高度。保留实例供两边调用。
-    if pfQuest and pfQuest.buttonShow and pfQuest.buttonShow:GetParent()==page then
-        for _,b in ipairs({pfQuest.buttonShow,pfQuest.buttonHide,pfQuest.buttonClean,pfQuest.buttonReset}) do b:Hide() end
-        local lang=pfQuest.buttonLanguage
-        if lang and lang.txt then
+    local show=P.Button("buttonShow")
+    if show and type(show.GetParent)=="function" and show:GetParent()==page then
+        for _,key in ipairs({"buttonShow","buttonHide","buttonClean","buttonReset"}) do
+            local b=P.Button(key)
+            if b and type(b.Hide)=="function" then b:Hide() end
+        end
+        local lang=P.Button("buttonLanguage")
+        if lang and type(lang.txt)=="table" and type(lang.txt.Hide)=="function"
+            and type(lang.SetWidth)=="function" and type(lang.SetHeight)=="function" then
             lang:SetWidth(21) lang:SetHeight(19)
             lang.txt:Hide()
             local face=S.Button(page,23,L[11])
@@ -162,13 +163,13 @@ local function details(state)
         state.detailUpdated=true
         if not q then sf:Hide() return end
         local side=N.journalSidebar
-        if side and side.detail and side.detail.quest and side.detail.language~=(pfQuest_config and pfQuest_config.translate) then
+        if side and side.detail and side.detail.quest and side.detail.language~=P.Language() then
             side:Schedule()
         end
         sf:Show()
         local protected=q.protected
-        local online=pfQuest and pfQuest.buttonOnline
-        title:SetWidth(online and online:IsShown() and (248-online:GetWidth()) or 283)
+        local width=P.OnlineWidth()
+        title:SetWidth(width and (248-width) or 283)
         local anchor=summary
         if protected then
             -- pfQuest 特殊任务只提供正文，不能沿用上一次选择的物品和计时器。

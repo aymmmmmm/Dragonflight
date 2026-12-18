@@ -102,7 +102,7 @@ local function draw(r,index,offset,selected,lookup)
         b.r,b.g,b.b=1,.81,.43
         r.name:SetTextColor(1,.81,.43)
     else
-        if pfQuest_config and pfQuest_config.questloglevel=="1" then
+        if DFUI.MapQuestCompat.LogLevels() then
             text="["..(level or "??")..(tag and "+" or "").."] "..title
         end
         local c=GetDifficultyColor(level or 0,true)

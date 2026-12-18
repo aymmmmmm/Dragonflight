@@ -79,6 +79,7 @@ modules\bags\bagstrip.lua
 modules\bags\vault.lua
 modules\bags\window.lua
 modules\bags\container.lua
+modules\map\pfquest.lua
 modules\map\navigation.lua
 modules\map\map.lua
 modules\map\collect.lua

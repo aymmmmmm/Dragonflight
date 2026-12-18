@@ -1,6 +1,7 @@
 -- World map controls use the original map button's coordinate system.
 -- pfQuest owns its pins, quest search, routes and tracking dropdown.
 setfenv(1, DFUI:GetEnv())
+local P=DFUI.MapQuestCompat
 local N = DFUI.Tweaks
 local ART = DFUI:GetInfoOrCons("media") .. "map\\"
 local CHECK = DFUI:GetInfoOrCons("tex") .. "panels\\df\\professions\\recipe\\checkbox-"
@@ -201,17 +202,6 @@ local function makeWaypoints(host, button, bar)
     return toggle,reset,refresh
 end
 
--- A shared pin may represent several quests. Its topmost questid alone is insufficient.
-local function matches(pin,id)
-    if type(pin.node)=="table" then
-        for _,meta in pairs(pin.node) do
-            if tonumber(meta.questid)==id then return true end
-        end
-        return false
-    end
-    return tonumber(pin.questid)==id
-end
-
 local function makeSummary(map,bar,preview,leave)
     local b=CreateFrame("Button",nil,bar)
     bar.summary=b
@@ -337,29 +327,11 @@ local function goalPins(active)
     local goal=active.goal
     if not goal or not active.pins then return active.pins end
     local pattern=goal.kind=="monster" and QUEST_MONSTERS_KILLED or goal.kind=="item" and QUEST_OBJECTS_FOUND
-    if not pattern or not (pfUI and pfUI.api and pfUI.api.SanitizePattern) then return active.pins end
-    local _,_,name=string.find(goal.text,pfUI.api.SanitizePattern(pattern))
+    local name=P.GoalName(goal.text,pattern)
     if not name then return active.pins end
     local byName=active.pins[goal.kind]
     if byName then return byName[name] or active.pins end
-    local matched={}
-    for _,pin in ipairs(active.pins) do
-        if type(pin.node)=="table" then
-            for _,meta in pairs(pin.node) do
-                if tonumber(meta.questid)==active.id then
-                    local match=goal.kind=="monster" and meta.spawn==name
-                    if goal.kind=="item" and meta.item==name then match=true end
-                    if goal.kind=="item" and type(meta.item)=="table" then
-                        for _,item in pairs(meta.item) do
-                            if item==name then match=true break end
-                        end
-                    end
-                    if match then table.insert(matched,pin) break end
-                end
-            end
-        end
-    end
-    return matched[1] and matched or active.pins
+    return P.GoalPins(active,goal.kind,name)
 end
 
 local function makeFocus(map,button,bar,host)
@@ -405,7 +377,7 @@ local function makeFocus(map,button,bar,host)
     local pulse
     local function draw()
         if not active then return end
-        if not pfMap or not here(active) or not DFUI.tempDB.WorldMap.questPulse then stop() return end
+        if not P.Pins() or not here(active) or not DFUI.tempDB.WorldMap.questPulse then stop() return end
         local d=DFUI.tempDB.WorldMap
         local level=active.level
         local color=d.questDifficulty and level and level>0 and GetDifficultyColor and GetDifficultyColor(level)
@@ -419,7 +391,7 @@ local function makeFocus(map,button,bar,host)
         local markers=region and targets==active.pins and region.markers
         -- 整项任务先画编号，再补没有合并的独立点。单项目标只画命中的编号和点。
         local seen=region and {}
-        local points=targets or pfMap.pins or {}
+        local points=targets or P.Pins()
         local count=markers and table.getn(markers) or 0
         for i=1,count+table.getn(points) do
             local point,badge
@@ -429,8 +401,8 @@ local function makeFocus(map,button,bar,host)
                 badge=region and region.byPin[point]
             end
             local pin=badge or point
-            if pin and (not badge or not seen[badge]) and pin:IsShown()
-                and (badge or (pin:GetParent()==button and matches(pin,active.id))) then
+            if (badge and not seen[badge] and badge:IsShown())
+                or (not badge and P.WorldPin(pin) and P.Matches(pin,active.id)) then
                 if badge then seen[badge]=true end
                 local x,y
                 if pin.GetCenter then x,y=pin:GetCenter() end
@@ -483,7 +455,7 @@ local function makeFocus(map,button,bar,host)
             t:SetAlpha(t.pin:IsShown() and t.strength*(1-phase*.8)*t.pin:GetAlpha() or 0)
         end
     end
-    local supported=pfMap and pfDatabase and type(pfDatabase.GetQuestIDs)=="function"
+    local supported=P.Pins()~=nil or P.HasUpdates()
     local function highlight(id,name,level,preview,pins,goal)
         if not supported or not id or id<=0 or not DFUI.tempDB.WorldMap.questPulse then return end
         local c,z,file=mapKey()
@@ -532,8 +504,7 @@ local function makeFocus(map,button,bar,host)
         -- GetQuestIDs 的兼容分支会切换选中项。只在明确点击且没有可用 ID 时兜底。
         if q and not quiet and not q.id and supported and DFUI.tempDB.WorldMap.questPulse
             and not N:SkipMapObjectives(nil,q.name) then
-            local ids=pfDatabase:GetQuestIDs(q.index)
-            q.id=ids and tonumber(ids[1])
+            q.id=P.SelectedID(q.index)
         end
         if defer then journal:FollowSelection(q,quiet) else summary:Refresh(q) end
         if q and not quiet then highlight(q.id,q.name,q.level,false) end
@@ -550,9 +521,8 @@ local function makeFocus(map,button,bar,host)
         end)
     end
     if supported then
-        if pfQuest and pfQuest.buttonShow then HookScript(pfQuest.buttonShow,"OnClick",function() focus() end) end
-        -- pfQuest can recycle the pin frames after its deferred route/cluster refresh.
-        N:After(pfMap,"UpdateNodes",function()
+        -- pfQuest 可以在延迟更新路线时复用图钉。
+        P.BindMap(function() focus() end,function()
             if not map:IsShown() then return end
             -- 侧栏的高亮和任务列表共用下一帧的索引，避免每次节点回收都扫描整张图。
             if active and journal and journal:IsShown() then layer:Hide()
@@ -727,7 +697,7 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         local c,z=GetCurrentMapContinent(),GetCurrentMapZone()
         local scale=host:GetEffectiveScale()
         local width=math.floor(button:GetWidth()*button:GetEffectiveScale()/scale+.5)
-        local drop=pfQuestMapDropdown
+        local drop=P.Dropdown()
         if drop and not drop._dfHeaderHook then
             drop._dfHeaderHook=true
             local function resize()
@@ -740,7 +710,7 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         local ratio=drop and drop:GetEffectiveScale()/scale or 1
         local fold=host.journal and not DFUI.tempDB.WorldMap.questSidebar
         local reserve=4
-        local styled=drop and drop:IsShown() and pfQuestMapDropdownButton and pfQuestMapDropdownText
+        local styled=drop and drop:IsShown() and P.DropParts()
         local dw=width<840 and 115 or 146
         if styled then reserve=dw+9
         elseif drop and drop:IsShown() then
@@ -840,7 +810,7 @@ local function makeLegend(menu,cover,options,reset,supported)
     end
     -- 标记是全图操作，和重置 DFUI 筛选分开。复用 pfQuest 的回调及其刷新队列。
     local markers
-    if supported and pfQuest and pfQuest.buttonClean and pfQuest.buttonReset then
+    if P.Button("buttonClean") and P.Button("buttonReset") then
         markers=CreateFrame("Frame",nil,menu)
         cover.questMarkers=markers
         markers:SetWidth(166) markers:SetHeight(25)
@@ -848,7 +818,7 @@ local function makeLegend(menu,cover,options,reset,supported)
         local function marker(key,title,point,tip)
             local b=S.Button(markers,81,title,function()
                 cover:Hide()
-                pfQuest[key]:Click()
+                P.Click(key)
             end)
             b:SetPoint(point,markers,point,0,0)
             markers[key]=b
@@ -1031,6 +1001,9 @@ function N:MapTools(host)
         summary:Refresh()
     end
     events:SetScript("OnEvent",function()
+        -- 没有 UpdateNodes 的版本只能在现有地图/任务事件上重新取图钉。
+        if journal and map:IsShown() and (event=="WORLD_MAP_UPDATE" or event=="QUEST_LOG_UPDATE")
+            and P.HasMap() and not P.HasUpdates() then journal:Schedule(true) end
         if event=="WORLD_MAP_UPDATE" then changed()
         elseif event=="PARTY_MEMBERS_CHANGED" then
             if journal and map:IsShown() then journal:RefreshActions() end
