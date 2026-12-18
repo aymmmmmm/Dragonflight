@@ -49,10 +49,10 @@ local function field(id,group,source,key,default,spec)
 end
 
 -- Retain the three basic switches and use the ordinary DFUI dropdown for fast rollback.
-DFUI:NewDefaults("Nameplates",{renderMode={"basic","dropdown",{"basic","full"},nil,
+DFUI:NewDefaults("Nameplates",{renderMode={"full","dropdown",{"basic","full"},nil,
     "原生姓名板",30,"姓名板模式（basic 基础 / full 完整）","切换需重载。完整模式由 DFUI 内置，按角色保存。请停用外部姓名板插件。"}})
 field(nil,1,nil,"enabled",true)
-field(nil,1,nil,"renderMode","basic",{"basic","full"})
+field(nil,1,nil,"renderMode","full",{"basic","full"})
 field(nil,1,nil,"matchScale",true)
 field(nil,1,nil,"classColor",true)
 field(nil,6,nil,"useSharedTimers",false)
@@ -66,7 +66,7 @@ field(nil,4,nil,"attackMarker",false)
 P.extensions={rightAttack=true,useSharedTimers=true,plateLayout=true,importantCasts=true,
     prioritizeDebuffs=true,friendlyNameOnly=true,nameOnlyThrough=true,attackMarker=true}
 
--- Only explicit style adoption changes these values. Preserve interaction,
+-- New characters and explicit style adoption share these values. Preserve interaction,
 -- visibility, player offsets, zoom, fonts, lists and shared cooldown settings.
 P.dragonflight={
     {plateLayout="dragonflight",width=110-12*2,healthHeight=4,castHeight=8,verticalHealth=false},

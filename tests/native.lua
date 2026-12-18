@@ -484,6 +484,8 @@ function GameTooltip:AddDoubleLine(label,text)
 end
 DFUI.tempDB.Items.vendorPrice=true
 DFUI.tempDB.Items.bagRightClick=true
+-- The native bar reuse fixture below exercises the opt-in basic renderer.
+DFUI.tempDB.Nameplates.renderMode="basic"
 DFUI.tempDB.Nameplates.matchScale=true
 DFUI.tempDB.Nameplates.castbar=true
 local function runModule(key)

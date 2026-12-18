@@ -17,7 +17,7 @@ DFUI_TweaksMigration={Default={native=true}}
 local other=DFUI_TweaksMigration.Default
 DFUI:InitTempDB()
 local c=DFUI.tempDB.Nameplates
-assert(c.renderMode=="basic" and not c.rightAttack and not c.useSharedTimers and c.showHostile=="inherit")
+assert(c.enabled and c.renderMode=="full" and not c.rightAttack and not c.useSharedTimers and c.showHostile=="inherit")
 local ids,colors,count,shared={},0,0,0
 for _,d in ipairs(P.fields) do
     if d.id then
@@ -116,7 +116,7 @@ local edit=P:Begin()
 edit.draft.borderColor={.1,.2,.3}
 edit.draft.borderColorAlpha=.42
 edit.draft.debuffWhitelist="a#b"
-edit.draft.renderMode="full"
+edit.draft.renderMode="basic"
 assert(P:Commit(edit))
 local exported=DFUI:SerializeProfile("Default")
 assert(not string.find(exported,"DFUI_NameplateMigration",1,true))
@@ -130,7 +130,7 @@ end
 plan=P:Preview("undo")
 assert(DFUI:CreateProfile("Second") and DFUI:SwitchProfile("Second",true))
 assert(not P:Commit(plan))
-assert(not P:Preview("undo") and DFUI.tempDB.Nameplates.renderMode=="basic")
+assert(not P:Preview("undo") and DFUI.tempDB.Nameplates.renderMode=="full")
 assert(DFUI:CopyProfile("Default",nil,nil,true) and DFUI.tempDB.Nameplates.width==214 and not P:Preview("undo"))
 assert(DFUI:SwitchProfile("Default",true))
 assert(DFUI:DeleteProfile("Second",true) and not DFUI_NameplateMigration.Second)
@@ -146,7 +146,24 @@ for _,name in ipairs({"Legacy","Modern","Slim","Adapta"}) do
 end
 local reset=assert(P:Preview("reset"))
 assert(P:Commit(reset))
-assert(DFUI.tempDB.Nameplates.renderMode=="basic" and DFUI.tempDB.Cooldowns.foreignText)
+assert(DFUI.tempDB.Nameplates.renderMode=="full" and DFUI.tempDB.Cooldowns.foreignText)
 assert(DFUI_NameplateMigration.Default.backup and DFUI_TweaksMigration.Default==other)
 log("PASS: profile lifecycle, DFUI1 round-trip, validation, failure rollback, presets and shared timer opt-in")
+
+-- SaveTempDB used to write "basic" even when nobody chose a mode.
+for _,name in ipairs({"Untouched","Disabled","Unknown","Custom"}) do
+    DFUI_PROFILES[name]={Nameplates={renderMode="basic",enabled=name~="Disabled",matchScale=false}}
+    if name~="Unknown" then P:NewProfile(name) end
+end
+DFUI_NameplateMigration.Custom.present.renderMode=true
+DFUI:SetTempDBNoCallback("Nameplates","renderMode","basic")
+DFUI:SaveTempDB()
+DFUI:InitTempDB()
+assert(DFUI.tempDB.Nameplates.renderMode=="basic")
+for _,name in ipairs({"Untouched","Disabled","Unknown","Custom"}) do
+    local db=DFUI_PROFILES[name].Nameplates
+    assert(db.renderMode==(name=="Untouched" and "full" or "basic") and db.matchScale==false,name)
+    assert(db.enabled==(name~="Disabled"))
+end
+log("PASS: upgrade only a tracked untouched basic default, preserve explicit, disabled and unknown profiles")
 

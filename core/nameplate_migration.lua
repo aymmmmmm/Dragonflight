@@ -42,7 +42,16 @@ end
 function P:BeforeSync()
     self:Invalidate()
     state(active())
-    for name in pairs(DFUI_PROFILES) do state(name) end
+    for name,profile in pairs(DFUI_PROFILES) do
+        local record=state(name)
+        local db=type(profile)=="table" and profile.Nameplates
+        -- SaveTempDB also persisted untouched defaults. Without an existing
+        -- edit history, state() treats every saved value as player-owned.
+        if type(db)=="table" and db.enabled~=false and db.renderMode=="basic"
+            and not record.present.renderMode then
+            db.renderMode=self.keys.renderMode.default
+        end
+    end
 end
 function P:Edited(m,k)
     if self.keys[k] and self.keys[k].mod==m then

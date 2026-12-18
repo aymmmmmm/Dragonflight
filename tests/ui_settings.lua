@@ -3667,6 +3667,12 @@ local function workspaceTests()
     DFUI_PlatesCharacter={config={}}
     DFUI.Plates:Login()
     local width=S.entries["full.nameplates.width"]
+    assert(DFUI.Plates.active.config.width==86 and not S:Different(width) and not DFUI_PlatesCharacter.previous)
+    -- Keep the legacy preview, imported styling and undo scenarios below.
+    DFUI.Plates.active=nil
+    DFUI_PlatesCharacter={config={dfui={plateLayout="legacyLayout"}}}
+    DFUI.Plates:Login()
+    assert(DFUI.Plates.active.config.width==120 and not S:Different(width))
     S:Jump(width)
     assert(W.current.name=="完整姓名板" and W.rows[width.id].input)
     local edit=W.rows[width.id].input

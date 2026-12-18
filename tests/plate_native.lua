@@ -9,7 +9,7 @@ assert(loadstring(string.sub(src,1,assert(string.find(src,stop,1,true))-1)))()
 local c
     DFUI:InitTempDB()
     c=DFUI.tempDB.Nameplates
-    c.enabled,c.renderMode=true,"full"
+    assert(c.enabled and c.renderMode=="full")
     DFUI.tempDB.Ui.showPlates=false
     DFUI.Tweaks.external={}
 local now=123
@@ -159,6 +159,10 @@ SPELLREFLECTSELFOTHER="%2s"
 CooldownFrame_SetTimer=noop
 local host=DFUI.Plates
 assert(not host.active and not ShaguPlates)
+c.enabled=false
+host:Login()
+assert(not host.active and not DFUI_PlatesCharacter)
+c.enabled=true
 c.renderMode="basic"
 host:Login()
 assert(not host.active and not DFUI_PlatesCharacter)
@@ -186,6 +190,43 @@ elseif arg[2]=="turtle" then
 elseif arg[2]=="super" then
     SUPERWOW_VERSION="1"
     SpellInfo=function() return "Moonfire","Rank 1","icon" end
+end
+if arg[2]~="import" then
+    local L,S=DFUI_Libs.libnameplate,DFUI.gui.Settings
+    host:Login()
+    local char=DFUI_PlatesCharacter
+    local style=host.active.config
+    assert(L:Mode()=="full" and style.plateLayout=="dragonflight" and not char.previous)
+    assert(style.width==86 and style.healthHeight==4 and style.castHeight==8 and style.debuffPosition=="TOP")
+    assert(style.borderSize==1 and style.targetHighlight and not style.blizzardBorder and not style.targetGlow)
+    assert(style.importantCasts and style.prioritizeDebuffs and style.raidAnchor=="LEFT")
+    assert(not host:ClassicPreview().choices[1] and not style.rightAttack and not style.useSharedTimers)
+    for _,field in ipairs(host.fields) do assert(not S:Different(field.record),field.path) end
+    local button=plate("Twin","G1")
+    children,target={button},"G1"
+    L:Refresh()
+    local d=assert(L.plates[button])
+    assert(d.target and d.view.classic.w==86 and d.view.classic.h==4 and not d.view.blizzard)
+    assert(d.view.outline.borderRGB[1]==1 and d.view.outline.backdrop.edgeSize==d.view.classic.pixel)
+    button:Hide()
+    children,target={},nil
+    L:Refresh()
+    local width=S.entries["full.nameplates.width"]
+    assert(host:Edit(width.field,"167") and S:Different(width))
+    local raw=char.config
+    host.active=nil
+    host:Login()
+    assert(host.active.config.width==167 and char.config==raw and not char.previous)
+    assert(S:ResetPlate(width) and host.active.config.width==86 and not S:Different(width))
+    local previous={nameplates={width="135"}}
+    DFUI_PlatesCharacter={config={},previous=previous}
+    host.active=nil
+    host:Login()
+    assert(DFUI_PlatesCharacter.previous==previous and not next(DFUI_PlatesCharacter.config))
+    -- Keep exercising the old sparse decoder, resets and manual adoption below.
+    DFUI_PlatesCharacter={config={dfui={plateLayout="legacyLayout"}}}
+    host.active=nil
+    log("PASS: fresh full classic first render, relog, reset and undo preservation",locale)
 end
 host:Login()
 local s=assert(host.active)

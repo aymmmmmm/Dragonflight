@@ -219,6 +219,27 @@ function P:Login()
         acc.profiles=ShaguPlates and type(ShaguPlates_profiles)=="table" and N.Clone(ShaguPlates_profiles) or {}
     end
     if L:Mode()~="full" then return end
+    -- Seed an untouched character once, after external ownership and import
+    -- checks. Never pass a saved style through ApplyScene or consume its undo.
+    local fresh=not next(char.config) and char.previous==nil and char.defaultScene==nil
+    local classic
+    if fresh or char.defaultScene=="dragonflight" then
+        classic=self:ScenePreview("dragonflight",nil,nil,true)
+        if fresh and classic then
+            char.config=classic.source
+            char.defaultScene="dragonflight"
+        end
+    end
+    -- Reset and the differences list follow the character's initial defaults.
+    -- Keep the decoder's legacy fallback intact for sparse saved styles.
+    for _,field in ipairs(self.fields) do
+        if field.record then field.record.default=field.default end
+    end
+    if classic then
+        for _,row in ipairs(classic.rows) do
+            if row.field.record then row.field.record.default=row.value end
+        end
+    end
     self.active=self:Read(char.config)
     DFUI.gui.Settings:RefreshPlateButton()
     if SlashCmdList and not SlashCmdList.DFUIPLATES then
