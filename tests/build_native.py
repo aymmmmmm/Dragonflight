@@ -91,11 +91,24 @@ for path,marker,key in [('vendor-values.lua','local data = {','Vanilla'),('turtl
     else:
         vanilla=prices
     print(key,len(prices),'positive',sum(int(p)>0 for p in prices.values()),'conflicts',conflicts)
-    data+='function DFUI_Libs.loadVendor'+key+'()\n    return {\n'
-    entries=['['+i+']='+p for i,p in prices.items() if int(p)>0]
-    for j in range(0,len(entries),8):
-        data+='        '+','.join(entries[j:j+8])+',\n'
-    data+='    }\nend\n'
+    if conflicts:
+        raise ValueError('Conflicting vendor rows')
+    if key=='Turtle':
+        turtle=prices
+
+# Compile identical positive prices only once. Build a fresh, fully enumerable
+# table for each call so vendor name lookup and independent callers still work.
+shared={i:p for i,p in vanilla.items() if int(p)>0 and turtle.get(i)==p}
+data+='local function commonPrices()\n    return {\n'
+entries=['['+i+']='+p for i,p in shared.items()]
+for j in range(0,len(entries),10):
+    data+='        '+','.join(entries[j:j+10])+',\n'
+data+='    }\nend\n'
+for key,book in [('Vanilla',vanilla),('Turtle',turtle)]:
+    data+='function DFUI_Libs.loadVendor'+key+'()\n    local p=commonPrices()\n'
+    # Different prices, server-only IDs and zero prices must stay distinct.
+    data+=''.join('    p['+i+']='+p+'\n' for i,p in book.items() if int(p)>0 and i not in shared)
+    data+='    return p\nend\n'
 output('data/vendor.lua',data)
 
 raw=read(extras/'mods/raid-buff-indicators.lua')

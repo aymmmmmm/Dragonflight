@@ -24,6 +24,10 @@ local function objectives()
     return names
 end
 
+function I:NewItemGlow(quality)
+    return self.art.."glow-"..(colors[quality] or "white")..".tga"
+end
+
 local function overlay(btn,file,width,height,anchor,x,y)
     local tex=btn:CreateTexture(nil,"OVERLAY")
     if file then tex:SetTexture(I.art..file..".tga") end
@@ -102,10 +106,10 @@ function I:PaintMarkers(w,btn,s)
     local marks=self:Option("markNew") and self.fresh[s.id]
     local mark=marks and marks[s.bag..":"..s.slot]
     if mark and mark.item==s.item then
-        local color=colors[s.quality] or "white"
-        if color~=btn.newColor then
-            btn.newColor=color
-            btn.newGlow:SetTexture(self.art.."glow-"..color..".tga")
+        local path=self:NewItemGlow(s.quality)
+        if path~=btn.newGlowPath then
+            btn.newGlowPath=path
+            btn.newGlow:SetTexture(path)
         end
         self.glowing[btn]=mark
         btn.newGlow:Show()

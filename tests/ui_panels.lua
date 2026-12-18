@@ -122,6 +122,7 @@ do
         GetQuestLogSelection,SelectQuestLogEntry,event=oldGet,oldSet,oldEvent
     end
     IsAltKeyDown=oldAlt
+    assert(rewardIcon.uv[1]==4/64 and rewardIcon.uv[4]==60/64)
     run("Gossip")
     cancel:SetPoint("BOTTOMRIGHT",QuestFrame,"BOTTOMRIGHT",-39,73)
     call(QuestFrameProgressPanel,"OnShow")
@@ -238,12 +239,26 @@ local actualUnlearned=DFUI.GetSpellbookUnlearned
 local function runWithTextures(module)
     -- Capture textures at construction, including art shared across spell types.
     local create=CreateFrame
-    function CreateFrame(kind,name,parent)
+    function CreateFrame(kind,name,parent,template)
         local f=create(kind,name,parent)
+        if template=="SpellBookSkillLineTabTemplate" then
+            assert(kind=="CheckButton")
+            f:SetWidth(32)
+            f:SetHeight(32)
+            function f:SetNormalTexture(path) self.normalIcon=path end
+            f:SetScript("OnEnter",function()
+                GameTooltip:SetOwner(this,"ANCHOR_RIGHT")
+                GameTooltip:SetText(this.tooltip)
+                GameTooltip:Show()
+            end)
+            f:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        end
         function f:SetHitRectInsets(...) self.hit=arg end
+        function f:SetChecked(value) self.checked=value end
         local framePoint=f.SetPoint
         function f:SetPoint(side,anchor,relative,x,y)
             framePoint(self,side,anchor,relative,x,y)
+            if side=="TOPLEFT" then self.topOffset=y end
             self.at,self.to,self.edge=side,anchor,relative
         end
         local font=f.CreateFontString
@@ -274,9 +289,10 @@ local function runWithTextures(module)
             function region:SetAlpha(a) self.opacity=a end
             function region:SetGradientAlpha(axis) self.gradient=axis end
             function region:SetTexture(path,g,b,a) self.texture,self.fillAlpha=path,a end
+            function region:GetTexture() return self.texture end
             function region:SetBlendMode(mode) self.blend=mode end
             function region:SetVertexColor(r,g,b) self.gold=r==1 and g==0.82 and b==0 end
-            function region:SetTexCoord(l,r,t,b) self.uvTop=t; self.uvLeft=l end
+            function region:SetTexCoord(l,r,t,b) self.uvTop,self.uvLeft,self.uvRight,self.uvBottom=t,l,r,b end
             return region
         end
         return f
@@ -284,9 +300,75 @@ local function runWithTextures(module)
     if type(module)=="function" then module() else run(module) end
     CreateFrame=create
 end
-runWithTextures("SpellBook")
+do
+    local original=UnitClass
+    UnitClass=function() return nil,nil end
+    runWithTextures("SpellBook")
+    local book=DFUI_SpellBookFrame
+    local face=book.portrait
+    assert(not string.find(face.texture or "","UI-Classes-Circles.tga",1,true))
+    UnitClass=function() return "Mage","MAGE" end
+    send(book,"PLAYER_ENTERING_WORLD")
+    assert(face.uvLeft==.25 and face.uvRight==.49609375 and face.uvTop==0 and face.uvBottom==.25)
+    UnitClass=original
+    send(book,"PLAYER_ENTERING_WORLD")
+    log("PASS spellbook: delayed class, safe placeholder and class crop on entry")
+end
+local function checkPortrait(panel,size)
+    local icon,corner=panel.portrait,panel.edges[1]
+    assert(icon.to==corner and icon.layer=="ARTWORK" and corner.layer=="OVERLAY")
+    assert(corner.width==75 and corner.height==75 and icon.width==size and icon.height==size)
+    assert(icon.x==.75 and icon.y==-.75 and corner.x==-13 and corner.y==16)
+end
+do
+    local center=CenterFrame
+    CenterFrame=noop
+    QuestLogFrame=CreateFrame("Frame","QuestLogFrame")
+    QuestLogFrameCloseButton=CreateFrame("Button","QuestLogFrameCloseButton")
+    QuestLogTitleText=QuestLogFrame:CreateFontString()
+    ItemTextFrame=CreateFrame("Frame","ItemTextFrame")
+    ItemTextScrollFrame=CreateFrame("ScrollFrame","ItemTextScrollFrame")
+    runWithTextures("QuestLog")
+    runWithTextures("ItemText")
+    CenterFrame=center
+    for _,panel in ipairs({assert(DFUI_QuestLogBg),assert(DFUI_ItemTextBg)}) do
+        checkPortrait(panel,60)
+        assert(panel.portrait.texture=="Interface\\QuestFrame\\UI-QuestLog-BookIcon")
+    end
+    log("PASS: quest and reading book icons share the centered 60-unit crop")
+end
+do
+    local old=CLASS_TRAINER_SKILLS_DISPLAYED
+    CLASS_TRAINER_SKILLS_DISPLAYED=0
+    ClassTrainerFrame=CreateFrame("Frame","ClassTrainerFrame")
+    ClassTrainerListScrollFrame=CreateFrame("ScrollFrame","ClassTrainerListScrollFrame")
+    ClassTrainerDetailScrollFrame=CreateFrame("ScrollFrame","ClassTrainerDetailScrollFrame")
+    runWithTextures(function()
+        local btn=CreateFrame("Button","ClassTrainerSkillIcon",ClassTrainerFrame)
+        btn:SetWidth(37)
+        btn:SetHeight(37)
+        run("Trainer")
+        local edge=assert(btn._dfBorder)
+        assert(edge.width==41 and edge.height==41 and edge.to==btn)
+        assert(edge.x==41/80 and edge.y==-41/80 and edge.uvLeft==12/64 and edge.uvRight==52/64)
+        assert(string.find(edge.texture,"slot_blue.tga",1,true))
+    end)
+    CLASS_TRAINER_SKILLS_DISPLAYED=old
+    log("PASS: trainer skill icon centered in the full blue item border")
+end
 local sb = assert(DFUI_SpellBookFrame)
-local function showBook() sb:Show(); call(sb, "OnShow") end
+checkPortrait(sb,56)
+assert(string.find(sb.portrait.texture,"UI-Classes-Circles.tga",1,true))
+local function showBook()
+    sb:Show()
+    call(sb, "OnShow")
+    -- The fixture does not propagate OnShow to the action-button tracker.
+    for _,child in ipairs(frames) do
+        if child.parent==sb and rawget(child,"ACTIONBAR_SLOT_CHANGED") and child:GetScript("OnShow") then
+            call(child,"OnShow")
+        end
+    end
+end
 showBook()
 assert(sb.actionBindMap.Slot61 == "MULTIACTIONBAR1BUTTON1" and not sb.actionBindMap.Slot73)
 scans = 0
@@ -389,9 +471,20 @@ function GetCraftNumReagents() return have and 1 or 0 end
 function GetCraftReagentInfo() return "Dust","Icon",2,have end
 GetCraftDescription, GetCraftCooldown = GetTradeSkillDescription, GetTradeSkillCooldown
 function DoCraft(i) crafted = i end
+function SetPortraitToTexture(icon, path) icon:SetTexture(path); icon.round=true end
 runWithTextures("TradeSkill")
 local prof = assert(DFUI_ProfessionFrame)
+checkPortrait(prof,58)
 send(prof,"TRADE_SKILL_SHOW")
+do
+    local first,second=prof.Tabs[1],prof.Tabs[2]
+    assert(first.x==22 and first.y==-30 and first.width==100 and second.x==1)
+    assert(first.Left.width==35 and first.Right.width==37 and first.LeftActive.height==42)
+    assert(prof.selectedTab.Text.y==-3)
+    local book=sb.Tabs[1]
+    assert(book.x==8 and book.y==-30 and book.Left.width==book.width/2 and book.Right.width==book.width/2)
+    assert(book.LeftActive.height==39 and book.Left.height==36 and book.Text.y==2)
+    log("PASS: profession TabSystem layout and preserved spellbook tabs")
     dofile("tests/panel_matrix.lua")(log,"spellbook-professions",function(w,h)
         for _,panel in ipairs({prof,sb}) do
             local scale=panel:GetScale()
@@ -403,10 +496,54 @@ send(prof,"TRADE_SKILL_SHOW")
             assert(right>0 and right<=panel:GetWidth())
         end
     end)
+end
 local function row(i) return find(function(x) return x.recipeIndex == i end) end
 local create = labeled("制作")
 local search = find(function(x) return x.kind == "EditBox" and x ~= sb.searchBox and not rawget(x,"ClampCount") and x:GetScript("OnTextChanged") end)
 local list = row(2).parent
+do
+    local b=row(2)
+    local item,skill=b.recipeIcon,b.skillIcon
+    local setItem,setSkill=item.SetTexture,skill.SetTexture
+    local target,key=b._lastIcon,b._lastSkillKey
+    local a,n=0,0
+    assert(target and key)
+    function item:SetTexture(path)
+        if path==target then a=a+1 if a==1 then return 0 end end
+        return setItem(self,path)
+    end
+    function skill:SetTexture(path)
+        if path and string.find(path,key,1,true) then n=n+1 if n==1 then return 0 end end
+        return setSkill(self,path)
+    end
+    item.texture,skill.texture="OldRecipe","OldDifficulty"
+    b._lastIcon,b._lastSkillKey=nil,nil
+    send(prof,"TRADE_SKILL_UPDATE")
+    assert(not b._lastIcon and not b._lastSkillKey)
+    assert(item.texture=="Interface\\Icons\\INV_Misc_QuestionMark" and not skill:IsShown() and not skill.texture)
+    -- Advance past the 100 ms coalescing window between actual redraws.
+    for i=1,2 do
+        send(prof,"TRADE_SKILL_UPDATE")
+        tick(prof,.15)
+    end
+    assert(a==2 and n==2 and b._lastIcon==target and b._lastSkillKey==key,
+        "recipe/difficulty binds: "..a.."/"..n)
+    assert(item.texture==target and skill:IsShown() and string.find(skill.texture,key,1,true))
+    item.SetTexture,skill.SetTexture=setItem,setSkill
+    local mask=SetPortraitToTexture
+    SetPortraitToTexture=function() error("mask unavailable") end
+    send(prof,"TRADE_SKILL_SHOW")
+    assert(prof.portrait.width==58/math.sqrt(2) and prof.portrait.uvLeft==4/64)
+    call(row(2),"OnClick","LeftButton")
+    local out=find(function(t) return t.texture==target and t.width==46/math.sqrt(2) end)
+    assert(out and out.uvLeft==4/64)
+    SetPortraitToTexture=mask
+    send(prof,"TRADE_SKILL_SHOW")
+    call(row(2),"OnClick","LeftButton")
+    assert(prof.portrait.width==58 and out.width==46 and out.uvLeft==0 and out.uvRight==1)
+    call(row(1),"OnClick","LeftButton")
+    log("PASS recipes: stale item and difficulty, retry, successful cache and portrait recovery")
+end
 do
     for _,panel in ipairs({prof,sb}) do
         local close=find(function(f) return f.parent==panel and f.currentType=="close" end)
@@ -561,8 +698,8 @@ call(prof.Tabs[1],"OnClick")
 assert(casts == 2 and prof.selectedTab.profName == "Alchemy")
 GetSpellName = oldName
 log("PASS: live cooldown, expiry, lost selection stays blocked, manual recovery, failed and successful switch")
-CloseTradeSkill=function() error("duplicate CloseTradeSkill on server close") end
 
+CloseTradeSkill=function() error("duplicate CloseTradeSkill on server close") end
 send(prof,"TRADE_SKILL_CLOSE")
 CloseTradeSkill=noop
 send(prof,"CRAFT_SHOW")
@@ -789,7 +926,7 @@ do
     call(create,"OnClick")
     send(prof,"SPELLCAST_START","Recipe2")
     assert(line.content=="需要: |cff40ff40熔炉|r, |cff40ff40铁匠锤|r")
-    assert(footer.content=="右键配方可收藏")
+    assert(footer.content=="")
     send(prof,"SPELLCAST_STOP")
     assert(line.content=="需要: |cff40ff40熔炉|r, |cff40ff40铁匠锤|r", "keep confirmation between casts in a batch")
     call(all,"OnClick")
@@ -976,6 +1113,7 @@ do
     tick(prof,.6)
     call(survival,"OnClick")
     assert(casts==before+1 and prof.selectedTab==survival, "Survival: active tab recast")
+    assert(prof.portrait.round and prof.portrait.texture=="spell8")
     assert(string.find(art.texture,"bg_inscription.tga",1,true), "Survival: missing art")
     assert(row(1).recipe.isFav and row(2).recipe.isFav and not create.disabled)
     call(row(1),"OnClick","RightButton")
@@ -1099,7 +1237,7 @@ do
     function GetTradeSkillTools() return "Tools",1 end
     cd,profession=35,"Cooking"
     send(prof,"TRADE_SKILL_SHOW")
-    local output=find(function(f) return f.kind=="Button" and f.width==47 and f:GetScript("OnEnter") end)
+    local output=find(function(f) return f.kind=="Button" and f.width==54 and f:GetScript("OnEnter") end)
     local mat=find(function(f) return f.reagentIndex==1 and f.kind=="Button" end)
     local desc=find(function(f) return f.content=="Description" and f.width==460 end)
     assert(desc.y-desc:GetHeight()>=-242 and desc:GetHeight()>0,"description covers materials")
@@ -1263,7 +1401,7 @@ do
         local old,seen=GameTooltip.AddLine,{}
         function GameTooltip:AddLine(text) seen[text]=true end
         call(first.iconBtn,"OnEnter")
-        assert(seen["右键定位到原页"] and seen["Frost · 左键施放，拖动放入动作条。"])
+        assert(seen["Frost · 右键查看原页"] and not seen["右键定位到原页"])
         call(first.iconBtn,"OnLeave")
         query("Aura")
         seen={}
@@ -1322,7 +1460,7 @@ do
     assert(sb.query=="" and not sb.missingCheckbox:IsShown())
     query("Pet2")
     assert(first.spellIndex==2 and first.bookType=="pet")
-    assert(not first.placementHint and not first.placementAdvice)
+    assert(not first.placementHint)
     pet=nil
     send(sb,"UNIT_PET","player")
     assert(sb.query=="" and first.bookType=="spell" and sb.missingCheckbox:IsShown())
@@ -1405,7 +1543,7 @@ do
     local glow=bars[1].dfuiSpellBookGlow
     mouse("OnMouseDown")
     assert(not first.highlight:IsShown() and first.pushedFlash:IsShown())
-    assert(first.border.x==1 and first.border.y==0 and owner:GetWidth()==48)
+    assert(first.border.x==1.95 and first.border.y==.65 and owner:GetWidth()==48)
     mouse("OnMouseUp")
     assert(first.highlight:IsShown() and not first.pushedFlash:IsShown())
     mouse("OnMouseDown")
@@ -1441,7 +1579,7 @@ do
     ink(first.racial,0,0,0)
     checkShadow()
     assert(first.border.width==91 and first.border.height==84 and first.border.layer=="ARTWORK")
-    assert(first.border.x==1 and first.border.y==0 and first.border.uvTop==113/256 and first.border.uvLeft==1/256)
+    assert(first.border.x==1.95 and first.border.y==.65 and first.border.uvTop==113/256 and first.border.uvLeft==1/256)
     assert(first.highlight.texture=="Interface\\Buttons\\ButtonHilight-Square" and first.textBg2.opacity==1)
     local oldCast, oldPickup, oldInsert = CastSpell, PickupSpell, DFUI.InsertSpellLink
     local function invalid() error("passive entry triggered a spell action") end
@@ -1463,7 +1601,7 @@ do
     ink(first.rank,.25,.12,0)
     assert(first.name.sx==0 and first.name.sy==0)
     assert(first.border:IsShown() and first.border.uvTop==180/256 and first.border.height==77 and first.border.layer=="ARTWORK")
-    assert(first.border.y==-4 and first.border.width==91 and GameTooltip:IsOwned(owner))
+    assert(first.border.x==3.25 and first.border.y==-3.25 and first.border.width==91 and GameTooltip:IsOwned(owner))
     assert(string.find(first.border.texture,"spellbook_parts.tga",1,true))
     function UnitLevel() return 30 end
     assert(sb.UNIT_LEVEL)
@@ -1477,8 +1615,7 @@ do
         local old,seen=GameTooltip.AddLine,{}
         function GameTooltip:AddLine(text) seen[text]=true end
         first:ShowTooltip()
-        assert(seen["请到职业训练师处确认能否学习。"] and seen["等级已达标"])
-        assert(seen["右键定位到原页"] and not seen["Frost · 左键施放，拖动放入动作条。"])
+        assert(seen["向职业训练师确认学习条件"] and not seen["等级已达标"])
         GameTooltip.AddLine=old
     end
     first.sourceSpell.levelReq=0
@@ -1493,7 +1630,7 @@ do
     assert(first.rank.content=="下一级需 35 级")
     checkShadow()
     log("PASS: Dragonflight spell text, paper shading, level transition and button reuse")
-    assert(first.border.uvTop==113/256 and first.border.height==84 and first.border.y==0 and first.border.layer=="ARTWORK")
+    assert(first.border.uvTop==113/256 and first.border.height==84 and first.border.x==1.95 and first.border.y==.65 and first.border.layer=="ARTWORK")
     assert(first.textBg2.opacity==1)
     assert(first.highlight.texture=="Interface\\Buttons\\ButtonHilight-Square")
     assert(first.highlight:IsShown() and marked(bars[4]))
@@ -1577,6 +1714,7 @@ do
         active=name
         send(prof,"CRAFT_SHOW")
         assert(create.label.content=="学习" and create.disabled)
+        assert(not labeled("追踪配方"):IsVisible() and not labeled("已追踪"):IsShown())
         call(create,"OnClick")
         assert(paid==0)
         send(prof,"CRAFT_CLOSE")
@@ -1635,11 +1773,8 @@ do
     send(prof,"TRADE_SKILL_SHOW")
     local status=find(function(f) return f.content=="需要: |cffffce73Forge（待确认）|r" end)
     assert(status:IsShown() and not create.disabled)
-    for _,f in ipairs(frames) do
-        local owner=f
-        while owner and owner~=prof do owner=owner.parent end
-        if owner==prof and f.label then assert(f.label.content~="筛选" and f.label.content~="当前可制作") end
-    end
+    assert(prof.filterButton.label.content=="筛选" and prof.filterButton.width==90)
+    assert(prof.filterButton.x==4 and prof.filterButton.to==search.parent and not prof.filterMenu:IsShown())
     local function query(text) search:SetText(text); call(search,"OnTextChanged") end
     query("meat")
     assert(labeled("清除筛选"):IsShown())
@@ -1649,7 +1784,7 @@ do
     query("mat:mea")
     assert(materialReads==0)
     query("")
-    log("PASS: simple trade toolbar and explicit cached reagent search")
+    log("PASS: shared recipe filter button and explicit cached reagent search")
     do
         local oldMade,oldLink=GetTradeSkillNumMade,GetTradeSkillItemLink
         local low,high=2,4
@@ -1660,32 +1795,54 @@ do
             tick(prof,.2)
         end
         refresh()
-        local output=find(function(w) return w.kind=="Button" and w.width==47 and w:GetScript("OnEnter") end)
-        local count=find(function(w) return w.parent==output and w.content=="2-4" end)
-        local bg=find(function(w) return w.parent==output and w.fillAlpha==.82 end)
-        local edge=find(function(w) return w.parent==output and w.layer=="OVERLAY" and w.uvLeft==12/64 end)
+        local output=find(function(w) return w.kind=="Button" and w.width==54 and w:GetScript("OnEnter") end)
+        local count=find(function(w) return w.parent==output.parent and w.content=="×2-4" end)
+        for _,w in ipairs(frames) do
+            assert(w.parent~=output or w.fillAlpha~=.82, "output count covers quality ring")
+        end
+        local edge=find(function(w) return w.parent==output and w.layer=="ARTWORK" and w.width==68 end)
+        local icon=find(function(w) return w.parent==output and w.round end)
+        assert(icon.width==46 and icon.height==46 and edge.height==68 and edge.to==output)
+        local glow=find(function(w) return w.parent==output and w.layer=="HIGHLIGHT" end)
+        assert(glow.width==66 and glow.opacity==.2 and glow.blend=="ADD")
         local mat=find(function(w) return w.kind=="Button" and w.reagentIndex==1 end)
         local hover=mat.materialHover
         assert(count:IsVisible() and count.fontSize==14 and count.fontFlags=="OUTLINE")
-        assert(bg:IsVisible() and bg.x==2 and bg.layer=="ARTWORK")
-        assert(hover.layer=="BACKGROUND" and hover.blend=="ADD" and hover.opacity==.4 and not hover:IsShown())
+        assert(count.at=="TOPLEFT" and count.edge=="BOTTOMLEFT")
+        assert(count.to.to==output and count.to.edge=="RIGHT" and count.x==0 and count.y==-3)
+        assert(hover.layer=="BACKGROUND" and not hover.blend and hover.opacity==.5 and string.find(hover.texture,"row-hover.tga",1,true) and not hover:IsShown())
         assert(hover.width==180 and hover.height==40 and mat.width-mat.hit[2]==hover.width)
-        for _,case in ipairs({{"ffffff","neutral"},{"1eff00","green"},{"0070dd","blue"},{"a335ee","epic"},{"ff8000","legendary"}}) do
+        assert(mat.width==39 and mat.height==39 and mat.hit[4]==-1)
+        for _,case in ipairs({{"ffffff","neutral","white"},{"1eff00","green","green"},{"0070dd","blue","blue"},
+            {"a335ee","epic","purple"},{"ff8000","legendary","orange"}}) do
             quality="|cff"..case[1]
             refresh()
             local art="slot_"..case[2]..".tga"
-            assert(string.find(mat.parent.border.texture,art,1,true) and string.find(edge.texture,art,1,true))
+            local border=mat.parent.border
+            assert(string.find(border.texture,art,1,true) and string.find(edge.texture,"output-"..case[3]..".tga",1,true))
+            assert(border.width==40 and border.height==40 and border.x==0 and border.y==0)
+            assert(mat.parent.icon.uvLeft==4/64 and mat.parent.icon.uvRight==60/64)
+            assert(edge.uvLeft==0 and edge.uvRight==1 and edge.uvTop==0 and edge.uvBottom==1)
+            assert(border.opacity==(case[2]=="neutral" and .65 or case[2]=="green" and .90 or 1))
+            assert(edge.opacity==(case[2]=="neutral" and .65 or 1))
+            assert(border.uvLeft==12/64 and border.uvTop==12/64 and border.uvRight==52/64 and border.uvBottom==52/64)
         end
         quality=""
         low,high=100,120
         refresh()
-        assert(count.content=="100-\n120" and count.fontSize==10 and bg:IsVisible())
+        assert(count.content=="×100-120" and count.fontSize==14 and count:IsVisible())
         low,high=3,3
         refresh()
-        assert(count.content=="3" and count.fontSize==14 and bg:IsVisible())
+        assert(count.content=="×3" and count.fontSize==14 and count:IsVisible())
         low,high=1,1
         refresh()
-        assert(not count:IsShown() and not bg:IsShown())
+        assert(not count:IsShown())
+        low,high=2,4
+        refresh()
+        assert(count:IsVisible() and count.content=="×2-4")
+        low,high=nil,nil
+        refresh()
+        assert(not count:IsShown())
         call(mat,"OnEnter")
         assert(hover:IsShown() and GameTooltip:IsOwned(mat))
         call(output,"OnEnter")
@@ -1701,7 +1858,7 @@ do
         assert(not mat.parent:IsShown() and not hover:IsShown() and not GameTooltip:IsOwned(mat))
         GetTradeSkillNumMade,GetTradeSkillItemLink=oldMade,oldLink
         call(row(1),"OnClick","LeftButton")
-        assert(not bg:IsShown() and not hover:IsShown() and mat.parent:IsShown())
+        assert(not count:IsShown() and not hover:IsShown() and mat.parent:IsShown())
         log("PASS: five profession borders, output ranges, hover bounds, ownership and row reuse")
     end
     do
@@ -1720,7 +1877,7 @@ do
         switch()
         local label=find(function(w) return w.content=="材料" and w.x==28 end)
         local divider=find(function(w) return w.to==label and w.gradient=="HORIZONTAL" end)
-        local footer=find(function(w) return w.content=="还缺 1 种材料" and w.edge=="RIGHT" end)
+        local footer=find(function(w) return w.content=="还缺 1 种材料" and w.edge=="BOTTOMLEFT" end)
         assert(label.y==-166 and divider:IsVisible() and divider.height==1)
         assert(status.content=="需要: |cffffce73烹饪用火（待确认）|r" and create.disabled)
         owned=1
@@ -1763,19 +1920,22 @@ do
         switch()
         assert(label.y==-250 and footer.content=="还缺 8 种材料")
         local last=find(function(w) return w.reagentIndex==8 end)
-        assert(last.parent.y==-124 and last.parent.x==190)
+        assert(last.parent.y==-130 and last.parent.x==190)
         desc,mats,owned=nil,3,8
         switch()
-        assert(label.y==-166 and footer.content=="右键配方可收藏" and not last.parent:IsShown())
-        desc="迟到的说明"
+        assert(label.y==-166 and footer.content=="" and not last.parent:IsShown())
+        desc="迟到的说明 30 秒"
         send(prof,"TRADE_SKILL_UPDATE"); tick(prof,.2)
-        assert(label.y==-250)
+        assert(label.y==-166 and label.parent.info.body==desc and label.parent.info:IsShown())
+        desc=desc.."\n第二行"
+        send(prof,"TRADE_SKILL_UPDATE"); tick(prof,.2)
+        assert(label.y==-250 and label.parent.info.body==desc)
         desc=nil
         send(prof,"TRADE_SKILL_UPDATE"); tick(prof,.2)
-        assert(label.y==-250)
+        assert(label.y==-250 and not label.parent.info:IsShown())
         call(row(2),"OnClick","LeftButton")
-        assert(not label:IsShown() and not divider:IsShown() and not labeled("追踪材料"):IsShown())
-        assert(footer.edge=="BOTTOMLEFT" and footer.content=="右键配方可收藏")
+        assert(not label:IsShown() and not divider:IsShown() and not labeled("追踪配方"):IsShown())
+        assert(footer.edge=="BOTTOMLEFT" and footer.content=="")
         GetTradeSkillDescription,GetTradeSkillTools,GetTradeSkillNumReagents,GetTradeSkillReagentInfo,
             GetTradeSkillCooldown=oldDesc,oldTools,oldNum,oldMat,oldCd
         call(row(1),"OnClick","LeftButton")
@@ -1791,8 +1951,8 @@ do
     call(create,"OnClick")
     call(all,"OnClick")
     assert(attempts==0 and line.content=="5/10" and create.disabled and all.disabled)
-    local footer=find(function(w) return w.content=="还缺 1 种材料" and w.edge=="RIGHT" end)
-    assert(footer:IsVisible() and footer.to==labeled("追踪材料"))
+    local footer=find(function(w) return w.content=="还缺 1 种材料" and w.edge=="BOTTOMLEFT" end)
+    assert(footer:IsVisible() and footer.to==labeled("追踪配方").to and footer.x==48)
     assert(slot.shortage.content=="缺 5" and slot.shortage:IsShown() and slot.shortageBg:IsShown())
     assert(slot.nameText.r==1 and slot.shortage.r==1 and slot.shortage.g<.7 and slot.shortage.x==8)
     call(slot.iconFrame,"OnEnter")
@@ -1844,7 +2004,7 @@ do
     repeats=0
     send(prof,"UPDATE_TRADESKILL_RECAST")
     assert(not progress:IsShown())
-    runWithTextures(function() call(labeled("追踪材料"),"OnClick") end)
+    runWithTextures(function() call(labeled("追踪配方"),"OnClick") end)
     local close=labeled("取消追踪")
     local tracker=close.parent
     assert(tracker:IsShown() and tracker.entries[1].amount==5 and tracker.items[1].need==10)
@@ -1972,24 +2132,27 @@ do
     assert(first.rank.content=="本系还需投入 1 点" and not first.meetsLevel)
     assert(first.name.r==.25 and first.name.g==.12 and first.name.sx==0 and first.textBg1.opacity==0)
     call(first.iconBtn,"OnEnter")
-    assert(lines["前置天赋需满级 · Root"]==0.4 and lines["General投入 4/5"]==0.4 and lines["可用天赋点 0"]==0.4)
-    assert(lines["先将Root加满。"] and lines["本系再投 1 点，留 1 点学习。"])
+    assert(lines["先将「Root」加满"] and not lines["可用天赋点 0"])
+    hasPrereq=1
+    lines={}
+    send(sb,"CHARACTER_POINTS_CHANGED")
+    assert(lines["在「General」再投入 1 点"])
     spent,free,hasPrereq=5,0,1
     lines={}
     send(sb,"CHARACTER_POINTS_CHANGED")
-    assert(first.rank.content=="天赋 · 最早 15 级" and lines["学习此天赋还需 1 个可用天赋点。"])
-    assert(not lines["先将Root加满。"])
+    assert(first.rank.content=="天赋 · 最早 15 级" and lines["还需 1 个天赋点"])
+    assert(not lines["先将「Root」加满"])
     spent,free,hasPrereq=5,1,1
     lines={}
     send(sb,"CHARACTER_POINTS_CHANGED")
-    assert(lines["前置天赋需满级 · Root"]==1 and lines["General投入 5/5"]==1 and lines["可用天赋点 1"]==1)
-    assert(not lines["学习此天赋还需 1 个可用天赋点。"])
+    assert(lines["在「General」天赋中学习"])
+    assert(not lines["还需 1 个天赋点"])
     spent,free=nil,nil
     lines={}
     send(sb,"CHARACTER_POINTS_CHANGED")
-    assert(first.rank.content=="天赋 · 最早 15 级" and lines["General投入 ?/5（未知）"])
+    assert(first.rank.content=="天赋 · 最早 15 级" and lines["请在天赋面板查看学习条件"])
     query("Example")
-    assert(first.isUnlearned and not first.talent and lines["来源 · 已访问的职业训练师"])
+    assert(first.isUnlearned and not first.talent and lines["向职业训练师确认学习条件"])
     spent,free=5,1
     sb:Hide()
     assert(not sb.descriptionWorker:IsShown())
@@ -2000,7 +2163,8 @@ do
     local function status(s) log("METRIC "..s) end
     function GetTradeskillRepeatCount() return 5 end
     local binding="F1"
-    local tooltip,reads=nil,0
+    local oldAdd,oldSet=GameTooltip.AddLine,GameTooltip.SetSpell
+    local tooltip,reads,added=nil,0,0
     function GetBindingKey() return binding end
     function GetBindingText(v) return v end
     function GetNumSpellTabs() return 1 end
@@ -2013,9 +2177,11 @@ do
     function GetActionText() end
     function scanner:GetLine() return "Sample","Rank 1" end
     function DFUI:GetSpellbookUnlearned() return {nextRank={},byTab={}} end
-    function GameTooltip:SetSpell(i,b) reads=reads+1; tooltip="none"; self.spell=i end
+    function GameTooltip:SetSpell(i,b) reads=reads+1; tooltip="none"; added=0; self.spell=i end
     function GameTooltip:AddLine(text)
-        if string.find(text,"快捷键",1,true) or string.find(text,"动作条使用其他等级",1,true) then tooltip=text end
+        added=added+1
+        assert(added==1,"duplicate spell tooltip: "..text)
+        tooltip=text
     end
     send(sb,"SPELLS_CHANGED")
     showBook()
@@ -2024,7 +2190,7 @@ do
     local low=sb.spellButtons[2]
     assert(low.spellIndex==2 and low.keyText=="F1")
     assert(low.rank.content=="Rank 1" and not low.placementHint)
-    assert(not first.rank:IsShown() and first.placementHint=="当前动作条上未找到此技能。" and string.find(first.placementAdvice,"未检查宏",1,true))
+    assert(not first.rank:IsShown() and first.placementHint=="拖动图标添加到动作条")
     call(low.iconBtn,"OnEnter")
     binding="F2"
     reads=0
@@ -2033,9 +2199,24 @@ do
     status("hover rebind: label="..low.keyText.." tooltip="..tooltip.." tooltip redraws="..reads)
     binding=nil
     send(sb,"UPDATE_BINDINGS");tick(sb,0.02)
-    assert(not low.keyText and low.placementHint=="已放入动作条，对应按钮未设置快捷键。")
+    assert(not low.keyText and low.placementHint=="未设置快捷键")
     assert(low.rank:IsShown() and low.rank.content=="Rank 1" and not low.bindKey:IsShown())
-    assert(string.find(low.placementAdvice,"按键设置",1,true))
+    assert(sb.quickBind and tooltip=="Alt + 左键设置快捷键",tooltip)
+    MultiBarBottomLeftButton1:Hide()
+    low:ShowTooltip()
+    assert(added==1 and tooltip=="未设置快捷键")
+    MultiBarBottomLeftButton1:Show()
+    local singleSlot=HasAction
+    function HasAction(i) return i==61 or i==62 end
+    send(sb,"ACTIONBAR_SLOT_CHANGED",62);tick(sb,.02)
+    low:ShowTooltip()
+    assert(added==1 and tooltip=="Alt + 左键设置快捷键",tooltip)
+    binding="F3"
+    send(sb,"UPDATE_BINDINGS");tick(sb,.02)
+    assert(added==1 and tooltip=="快捷键  F3",tooltip)
+    HasAction=singleSlot
+    send(sb,"ACTIONBAR_SLOT_CHANGED",62);tick(sb,.02)
+    log("PASS: one contextual spell hint for single, duplicate and rebound buttons")
     binding="F2"
     send(sb,"UPDATE_BINDINGS");tick(sb,0.02)
     call(low.iconBtn,"OnLeave")
@@ -2044,9 +2225,8 @@ do
     call(low.iconBtn,"OnEnter")
     assert(not low.keyText and string.find(low.placementHint,"1 级",1,true) and string.find(low.placementHint,"F2",1,true))
     assert(tooltip==low.placementHint)
-    assert(low.rank.content=="Rank 2" and string.find(low.placementHint,"动作条使用其他等级",1,true))
+    assert(low.rank.content=="Rank 2" and string.find(low.placementHint,"动作条上是",1,true))
     assert(not low.bindKey:IsShown() and DFUI.MeasureWidth(low.rank.content,low.rank)<=120)
-    assert(string.find(low.placementAdvice,"当前为 2 级",1,true))
     local oldAction,oldLine=HasAction,scanner.GetLine
     local function refresh()
         send(sb,"ACTIONBAR_SLOT_CHANGED",61)
@@ -2054,14 +2234,19 @@ do
     end
     HasAction=function() return false end
     refresh()
-    assert(low.rank.content=="Rank 2" and low.placementHint=="当前动作条上未找到此技能。" and not low.keyText)
+    assert(low.rank.content=="Rank 2" and low.placementHint=="拖动图标添加到动作条" and not low.keyText)
+    local oldLock=LOCK_ACTIONBAR
+    LOCK_ACTIONBAR="1"
+    low:ShowTooltip()
+    assert(added==1 and tooltip=="按住 Shift 拖到动作条")
+    LOCK_ACTIONBAR=oldLock
     HasAction=oldAction
     function scanner:GetLine() return "Sample",nil end
     refresh()
-    assert(low.placementHint=="动作条上有同名技能，无法识别其等级。" and not low.keyText and not low.placementAdvice)
+    assert(low.placementHint=="动作条上的技能等级未知" and not low.keyText)
     function scanner:GetLine() return "Sample","等级 2" end
     refresh()
-    assert(low.keyText=="F2" and low.rank.content=="Rank 2" and not low.placementAdvice and not low.placementHint)
+    assert(low.keyText=="F2" and low.rank.content=="Rank 2" and not low.placementHint)
     scanner.GetLine=oldLine
     refresh()
     assert(string.find(low.placementHint,"1 级",1,true) and not low.keyText)
@@ -2086,18 +2271,19 @@ do
     local checked=0
     for _,btn in ipairs(sb.spellButtons) do
         if btn:IsShown() and btn.rawName=="地精工程师" then
-            assert(btn.rank:IsShown() and btn.rank.content=="专业" and btn.placementHint=="当前动作条上未找到此技能。")
+            assert(btn.rank:IsShown() and btn.rank.content=="专业" and btn.placementHint=="拖动图标添加到动作条")
             checked=checked+1
         elseif btn:IsShown() and btn.rawName=="急救" then
-            assert(btn.rank:IsShown() and btn.rank.content=="大师级" and btn.placementHint=="已放入动作条，对应按钮未设置快捷键。")
+            assert(btn.rank:IsShown() and btn.rank.content=="大师级" and btn.placementHint=="未设置快捷键")
             checked=checked+1
         elseif btn:IsShown() and btn.rawName=="弓射击" then
-            assert(not btn.rank:IsShown() and btn.placementHint=="当前动作条上未找到此技能。")
+            assert(not btn.rank:IsShown() and btn.placementHint=="拖动图标添加到动作条")
             checked=checked+1
         end
     end
     assert(checked==3)
     sb:Hide()
+    GameTooltip.AddLine,GameTooltip.SetSpell=oldAdd,oldSet
     local names,icons,mats,counts,submit=0,0,0,0,nil
     function GetTradeSkillLine() return "Cooking",40,75 end
     function GetNumTradeSkills() return 300 end
@@ -2266,21 +2452,220 @@ do
     local function pin(i,n,label)
         call(row(i),"OnClick","LeftButton")
         quantity:SetText(tostring(n));call(quantity,"OnTextChanged")
-        call(labeled(label or "追踪材料"),"OnClick","LeftButton")
+        call(labeled(label or "追踪配方"),"OnClick","LeftButton")
     end
     send(prof,"TRADE_SKILL_SHOW")
     local close=labeled("取消追踪")
     local box=close.parent
+    do
+        local toggle, cover = prof.filterButton, prof.filterMenu
+        local check, update = labeled("追踪配方"), labeled("更新追踪")
+        local mats, favorite, tracked = labeled("有材料"), labeled("已收藏"), labeled("已追踪")
+        local reset = labeled("重置筛选")
+        local function click(button) call(button,"OnClick","LeftButton") end
+        local function shiftClick(button)
+            shift=true
+            click(button)
+            shift=false
+        end
+        local function query(text)
+            search:SetText(text)
+            call(search,"OnTextChanged")
+        end
+        local function visible()
+            local n=0
+            for _,f in ipairs(frames) do
+                if f.isRecipeRow and f:IsVisible() and not f.isHeader then n=n+1 end
+            end
+            return n
+        end
+        assert(check.kind=="CheckButton" and check.at=="TOPRIGHT" and check.edge=="TOPRIGHT")
+        assert(check.y==-16 and check.x+(-check.hit[2])==-20 and not check.checked and check:IsVisible())
+        assert(check.width==26 and check.height==26 and check.areaGlow.width==28-check.hit[2])
+        assert(update.at=="BOTTOMRIGHT" and not update:IsShown())
+        assert(row(2).height==20 and row(2).topOffset==-4)
+        local prior=ToggleGameMenu
+        click(toggle)
+        assert(cover:IsShown() and mats:IsVisible() and tracked:IsVisible() and favorite:IsVisible())
+        assert(mats.y-favorite.y==27 and favorite.y-tracked.y==27 and mats.parent==reset.parent)
+        ToggleGameMenu()
+        assert(not cover:IsShown() and ToggleGameMenu==prior)
+        click(toggle)
+        click(cover)
+        assert(not cover:IsShown() and ToggleGameMenu==prior)
+        quantity:SetText("3"); call(quantity,"OnTextChanged")
+        ChatFrameEditBox:Show()
+        ChatFrameEditBox:SetText("")
+        shiftClick(row(2))
+        assert(ChatFrameEditBox:GetText()==GetTradeSkillItemLink(2) and not box:IsShown())
+        ChatFrameEditBox:Hide()
+        shiftClick(row(2))
+        assert(row(1).selectedOverlay:IsShown() and quantity:GetText()=="3" and not check.checked)
+        assert(box.entries[1].amount==1 and box.entries[1].name=="Dish2" and box.items[1].need==3)
+        assert(box.buttons[1].icon.texture=="Icon2" and box.buttons[1].text.x==28)
+        assert(box.title.content=="追踪配方" and box.heading.content=="材料合计（1）")
+        assert(box.lines[1].icon.texture=="icon" and box.lines[1].icon.width==18)
+        assert(box.buttons[1].down.dfDisabled and not box.buttons[1].up.dfDisabled)
+        click(box.buttons[1].down)
+        assert(box.entries[1].amount==1)
+        call(box.buttons[1].remove,"OnEnter")
+        assert(GameTooltip.content=="移除此配方")
+        call(box.buttons[1].remove,"OnLeave")
+        call(close,"OnEnter")
+        assert(GameTooltip.content=="取消全部配方追踪")
+        call(close,"OnLeave")
+        assert(close.at=="RIGHT" and close.edge=="BOTTOMRIGHT" and close.y==20)
+        click(check)
+        assert(check.checked and update:IsVisible() and box.items[1].need==9)
+        quantity:SetText("2"); call(quantity,"OnTextChanged")
+        click(update)
+        assert(check.checked and table.getn(box.entries)==2 and box.items[1].need==7)
+        click(check)
+        assert(not check.checked and not update:IsShown() and box.items[1].need==3)
+        click(row(2))
+        assert(check.checked and update:IsVisible())
+        shiftClick(row(2))
+        assert(not box:IsShown() and not check.checked and not update:IsShown())
+        local before=row(1)
+        call(before,"OnMouseDown","LeftButton")
+        call(list,"OnMouseWheel",-1)
+        shiftClick(before)
+        assert(not box:IsShown())
+        call(list,"OnMouseWheel",1)
+        click(row(1))
+        call(check,"OnMouseDown","LeftButton")
+        click(row(2))
+        check.checked=true
+        click(check)
+        assert(not check.checked and not box:IsShown())
+        local oldNum=GetTradeSkillNumReagents
+        function GetTradeSkillNumReagents(i) if i==3 then return 0 end return oldNum(i) end
+        shiftClick(row(3))
+        assert(not box:IsShown() and row(2).selectedOverlay:IsShown())
+        GetTradeSkillNumReagents=oldNum
+        profession="Alchemy"
+        shiftClick(row(2))
+        assert(not box:IsShown())
+        profession="Cooking"
+        send(prof,"TRADE_SKILL_UPDATE")
+        moved=true
+        send(prof,"TRADE_SKILL_UPDATE")
+        assert(prof.pendingUpdate)
+        shiftClick(row(1))
+        assert(not box:IsShown() and not prof.pendingUpdate and row(1).recipeName=="Dish1")
+        moved,ambiguous=false,true
+        send(prof,"TRADE_SKILL_UPDATE")
+        shiftClick(row(1))
+        assert(not box:IsShown() and row(1).recipe.ambiguous)
+        shiftClick(row(2))
+        assert(not box:IsShown())
+        ambiguous=false
+        send(prof,"TRADE_SKILL_UPDATE"); tick(prof,.2)
+        click(row(2))
+        if not row(2).recipe.isFav then call(row(2),"OnClick","RightButton") end
+        shiftClick(row(2))
+        shiftClick(row(3))
+        query("Dish")
+        click(toggle)
+        click(mats); click(tracked)
+        assert(cover:IsShown() and visible()==2 and check.checked)
+        click(favorite)
+        assert(visible()==1 and row(2).selectedOverlay:IsShown() and toggle.label.content=="筛选 (3)")
+        click(reset)
+        assert(search:GetText()=="Dish" and visible()==20 and not cover:IsShown())
+        assert(not favorite.checked and not tracked.checked and not mats.checked)
+        click(toggle); click(favorite); click(tracked); click(cover)
+        call(row(2),"OnClick","RightButton")
+        assert(visible()==0 and labeled("清除筛选"):IsVisible())
+        click(labeled("清除筛选"))
+        assert(search:GetText()=="" and not favorite.checked and not tracked.checked)
+        click(toggle); click(tracked); click(cover)
+        click(box.buttons[1].remove)
+        assert(visible()==1 and row(3).selectedOverlay:IsShown() and check.checked)
+        click(update)
+        assert(table.getn(box.entries)==1 and box.entries[1].name=="Dish3")
+        click(close)
+        assert(visible()==0 and labeled("清除筛选"):IsVisible() and not check:IsVisible())
+        click(toggle)
+        send(prof,"TRADE_SKILL_CLOSE")
+        assert(not cover:IsShown() and ToggleGameMenu==prior and submits==0)
+        send(prof,"TRADE_SKILL_SHOW")
+        assert(toggle.label.content=="筛选" and not tracked.checked and not check.checked)
+        log("PASS: recipe checkbox, Shift tracking without selection, chat, quantities, stale clicks, live multi-filters, reset and Escape")
+    end
+    -- A single tracked craft with five requirements, as in the engineering screenshot.
+    do
+        local oldN,oldInfo,oldLink=GetTradeSkillNumReagents,GetTradeSkillReagentInfo,GetTradeSkillReagentItemLink
+        local parts={"黑色魔纹之靴","秘银管","重皮","地精火箭燃油","不牢固的扳机"}
+        local need={1,2,4,2,1}
+        function GetTradeSkillNumReagents(i) return i==7 and 5 or oldN(i) end
+        function GetTradeSkillReagentInfo(i,j)
+            if i~=7 then return oldInfo(i,j) end
+            local icon
+            if j<5 then icon="part"..j end
+            return parts[j],icon,need[j],0
+        end
+        function GetTradeSkillReagentItemLink(i,j)
+            if i~=7 then return oldLink(i,j) end
+            if j==1 then return "|cff1eff00"..link(71,parts[j]).."|r" end
+            return link(70+j,parts[j])
+        end
+        pin(7,1)
+        assert(box.title.content=="追踪配方" and box.heading.content=="材料合计（5）" and box.height==258)
+        for j=1,5 do
+            local line=box.lines[j]
+            assert(line.content==parts[j] and line.count.content=="0/"..need[j] and line.status.content=="缺 "..need[j])
+            assert(line.icon:IsVisible() and line.border:IsVisible() and line.icon.y==-24*j)
+            assert(line.count.width==box.lines[1].count.width and line.status.width==box.lines[1].status.width)
+            if j<5 then assert(line.icon.texture=="part"..j) end
+        end
+        assert(string.find(box.lines[1].border.texture,"slot_green.tga",1,true))
+        assert(string.find(box.lines[5].icon.texture,"INV_Misc_QuestionMark",1,true))
+        assert(box.height+box.heading.parent.y-box.heading.parent.height==44)
+        assert(not box.lines[6].icon:IsShown())
+        local originalInfo,originalLink=GetTradeSkillReagentInfo,GetTradeSkillReagentItemLink
+        local loadedID=76
+        GetTradeSkillReagentInfo=function(i,j)
+            if i==7 and j==5 then return parts[j],"cached"..loadedID,need[j],0 end
+            return originalInfo(i,j)
+        end
+        GetTradeSkillReagentItemLink=function(i,j)
+            if i==7 and j==5 then return "|cff0070dd"..link(loadedID,parts[j]).."|r" end
+            return originalLink(i,j)
+        end
+        send(prof,"TRADE_SKILL_UPDATE") tick(prof,.25)
+        local last=box.lines[5]
+        assert(string.find(last.icon.texture,"INV_Misc_QuestionMark",1,true))
+        loadedID=75
+        send(prof,"TRADE_SKILL_UPDATE") tick(prof,.25)
+        assert(last.icon.texture=="cached75" and string.find(last.border.texture,"slot_blue.tga",1,true))
+        send(box,"BAG_UPDATE") tick(box,.2)
+        assert(last.icon.texture=="cached75" and last.count.content=="0/1" and box.entries[1].amount==1)
+        log("PASS: delayed tracked material icon and rarity, same-name wrong ID ignored")
+        call(close,"OnClick")
+        GetTradeSkillNumReagents,GetTradeSkillReagentInfo,GetTradeSkillReagentItemLink=oldN,oldInfo,oldLink
+        log("PASS: tracker with five materials, snapshot icons, quality, missing texture and footer spacing")
+    end
     pin(1,2)
     pin(2,1)
     assert(table.getn(box.entries)==2 and table.getn(box.items)==1)
     assert(box.items[1].need==7 and box.items[1].have==6 and box.lines[1].count.content=="6/7" and box.lines[1].status.content=="缺 1")
     do
         local item,line,row=box.items[1],box.lines[1],box.buttons[1]
-        assert(box.width==350 and box.title.fontSize==14 and box.status.fontSize==11)
+        assert(box.width==350 and box.title.fontSize==16 and box.status.fontSize==11)
         assert(line.fontSize==13 and line.count.fontSize==12 and line.status.fontSize==11)
         assert(line.count.at=="RIGHT" and line.count.to==line.status and line.count.edge=="LEFT")
-        assert(row.count.at=="CENTER" and row.count.x==(row.down.x+row.down.width+row.up.x)/2)
+        assert(box.title.content=="追踪配方（2）" and box.heading.content=="材料合计（1）")
+        assert(row.count.at=="CENTER" and row.count.to==row.count.parent and row.count.parent.bg.fillAlpha==.85)
+        assert(row.up.x-row.down.width-row.down.x==42 and row.remove.x+row.remove.width==row.width)
+        assert(not row.down.dfDisabled and not row.up.dfDisabled)
+        row.entry.amount=9999
+        box:Render()
+        assert(row.up.dfDisabled and not row.down.dfDisabled)
+        call(row.up,"OnClick")
+        assert(row.entry.amount==9999)
+        row.entry.amount=2
+        box:Render()
         local name,need,amount=item.name,item.need,row.entry.amount
         item.name,item.need,row.entry.amount=string.rep("材料",20),1200,1200
         box:Render()
@@ -2323,10 +2708,12 @@ do
     id=nil
     pin(4,1)
     assert(box.lines[1].status.width==box.lines[3].status.width and box.lines[3].status.width>=58)
+    assert(box.help:IsVisible() and string.find(box.help.body,"Shift") and string.find(box.status.content,"待确认"))
     assert(box.items[3].unknown and box.lines[3].status.content=="库存待确认" and box.lines[3].count.content=="?/"..box.items[3].need)
     call(box.buttons[3].remove,"OnClick")
     assert(table.getn(box.items)==1 and box.items[1].need==12)
     assert(box.lines[3].status.content=="" and not box.lines[3].statusBg:IsShown())
+    assert(not box.lines[3].icon:IsShown() and not box.lines[3].border:IsShown())
     call(box.buttons[3].remove,"OnClick")
     call(two.remove,"OnClick")
     assert(box.items[1].need==4)
@@ -2373,7 +2760,9 @@ do
     call(one.title,"OnLeave")
     call(one.remove,"OnClick","LeftButton")
     assert(box.first==1 and table.getn(box.entries)==6)
-    call(find(function(x) return x.parent==box and x:GetScript("OnMouseWheel") end),"OnMouseWheel",-1)
+    assert(box.title.content=="追踪配方  2-5/6" and box.heading.content=="材料合计  1-8/9")
+    call(find(function(x) return x.parent==box.body and x:GetScript("OnMouseWheel") end),"OnMouseWheel",-1)
+    assert(box.heading.content=="材料合计  2-9/9" and string.find(box.status.content,"滚轮翻页",1,true))
     assert(box.offset==1 and box.lines[8].content=="Extra8")
     call(close,"OnClick")
     assert(not box:IsShown() and not box.items and not box.entries[1] and submits==0)
@@ -2388,9 +2777,14 @@ do
     function GetCraftReagentItemLink() return link(50,"Dust") end
     function DoCraft() submits=submits+1 end
     send(prof,"CRAFT_SHOW")
-    call(labeled("追踪材料"),"OnClick")
+    call(labeled("追踪配方"),"OnClick")
+    shift=true
     call(row(2),"OnClick","LeftButton")
-    call(labeled("追踪材料"),"OnClick")
+    shift=false
+    assert(row(1).selectedOverlay:IsShown() and labeled("追踪配方").checked)
+    call(prof.filterButton,"OnClick")
+    assert(not labeled("有材料"):IsShown() and labeled("已追踪"):IsVisible())
+    call(prof.filterMenu,"OnClick")
     assert(table.getn(box.entries)==2 and box.entries[1].key~=box.entries[2].key and box.items[1].need==2)
     swapped=true
     call(one.title,"OnClick")
@@ -2494,6 +2888,42 @@ do
     send(sb,"SPELLS_CHANGED")
     call(sb.Tabs[2],"OnClick")
     assert(first.spellIndex==1 and sb.currentPage==1)
+    local mount,companion,toy=unpack(sb.rightTabs)
+    assert(mount:IsShown() and not companion:IsShown() and not toy:IsShown())
+    assert(mount.to==sb and mount.edge=="TOPRIGHT" and mount.x==0 and mount.y==-36)
+    assert(mount:GetWidth()==32 and mount:GetHeight()==32 and mount.normalIcon=="tex")
+    local extras={{"玩具",nil,60,1},{"ZMounts","horse",61,1},{"小夥伴","cat",62,1}}
+    function GetNumSpellTabs() return 4 end
+    function GetSpellTabInfo(i)
+        if i==1 then return "Arcane","tex",0,4 end
+        local row=extras[i-1]
+        return row[1],row[2],row[3],row[4]
+    end
+    send(sb,"SPELLS_CHANGED")
+    assert(table.getn(sb.Tabs)==2 and sb.Tabs[2]==sb.petTab)
+    assert(mount.normalIcon=="horse" and mount.tooltip=="Mounts")
+    assert(companion.normalIcon=="cat" and companion.to==mount and companion.edge=="BOTTOMLEFT" and companion.y==-17)
+    assert(toy.normalIcon=="Interface\\Icons\\INV_Misc_Gift_01" and toy.to==companion and toy.y==-17)
+    call(companion,"OnEnter")
+    assert(GameTooltip:IsOwned(companion) and GameTooltip:GetText()=="小夥伴")
+    call(companion,"OnLeave")
+    assert(not GameTooltip:IsShown())
+    call(companion,"OnClick")
+    assert(first.spellIndex==63 and companion.checked and not mount.checked)
+    call(toy,"OnClick")
+    assert(first.spellIndex==61 and toy.checked and not companion.checked)
+    call(companion,"OnEnter")
+    extras[3][4]=0
+    extras[1][2]="bear"
+    send(sb,"SPELLS_CHANGED")
+    assert(not companion:IsShown() and not GameTooltip:IsShown())
+    assert(toy.to==mount and toy.normalIcon=="bear" and toy.checked and sb.selectedRightTab==toy)
+    extras[2][4]=0
+    send(sb,"SPELLS_CHANGED")
+    assert(toy.to==sb and toy.y==-36)
+    call(sb.Tabs[1],"OnClick")
+    assert(first.spellIndex==1 and not toy.checked and not sb.selectedRightTab)
+    log("PASS: Dragonflight spellbook icon tabs, compact anchors, tooltip, fallback and selection")
     ToggleSpellBook("spell")
     assert(not sb:IsShown())
     log("PASS: DF column order, tab page memory, reorder, player/pet toggles and exact/name/description priorities")
@@ -2542,8 +2972,8 @@ do
     assert(menu.parent==cover and ranks.parent==menu and desc.parent==menu and missing.parent==menu)
     do
         local mats=labeled("有材料")
-        assert(mats.hit[2]==-54 and mats.hit[3]==-2 and mats.hit[4]==-2 and mats.label.fontSize==15)
-        assert(mats.areaGlow.width==74 and mats.areaGlow.height==24)
+        assert(mats.hit[2]==-122 and mats.hit[3]==-3 and mats.hit[4]==-3 and mats.label.fontSize==15)
+        assert(mats.areaGlow.width==148 and mats.areaGlow.height==26)
         for _,cb in ipairs({mats,passive}) do
             assert(cb.label.fontFlags=="" and cb.label.blackShadow and cb.label.sy==-1)
             cb:Disable()
@@ -2719,9 +3149,12 @@ do
         assert(not row(1).skillIcon:IsShown() and row(2).skillIcon:IsShown()==(mode=="TRADE_SKILL"))
         assert(row(1).selectedOverlay.layer=="BORDER" and row(1).hoverOverlay.layer=="HIGHLIGHT")
         local sel,hover=row(1).selectedOverlay,row(1).hoverOverlay
-        assert(sel.blend=="ADD" and hover.blend=="ADD" and sel.opacity==.4 and hover.opacity==.4)
-        assert(string.find(sel.texture,"doll-selected.tga",1,true))
-        assert(string.find(hover.texture,"doll-hover.tga",1,true))
+        assert(hover.opacity==.5 and hover.uvRight==222/256 and not sel.blend)
+        assert(string.find(sel.texture,"row-active.tga",1,true))
+        assert(string.find(hover.texture,"row-hover.tga",1,true))
+        local fold=row(3).collapseIcon
+        assert(fold:IsShown() and fold.width==11 and fold.height==8 and fold.x==-10)
+        assert(string.find(fold.texture,"expand.tga",1,true))
         assert(sel:IsShown() and not hover:IsShown() and row(2).hoverOverlay:IsShown())
         call(row(2),"OnClick","LeftButton")
         assert(not row(1).selectedOverlay:IsShown() and row(2).selectedOverlay:IsShown())
@@ -2747,6 +3180,7 @@ do
             call(expand,"OnClick","LeftButton")
         end
         assert(expands==1 and row(4).selectedOverlay:IsShown() and search:GetText()=="Flour")
+        assert(string.find(row(3).collapseIcon.texture,"collapse.tga",1,true))
         assert(not notice:IsShown() and not expand:IsShown() and not reset:IsShown())
         search:SetText("missing")
         assert(notice:IsShown() and not expand:IsShown() and reset:IsShown() and reset.x==0)
@@ -2879,4 +3313,231 @@ do
     assert(DFUI_WhoRow1.title.r==.94 and DFUI_GuildRow1.class.r==.94 and DFUI_FriendRow1.title.g==1)
     assert(not N:On(18))
     log("PASS: Social class colours with external chat, difficulty, palette changes, offline friends and opt-out")
+end
+
+do
+    local school,rank,cap="Alchemy",30,100
+    function GetTradeSkillLine() return school,rank,cap end
+    function GetNumTradeSkills() return 0 end
+    function GetNumSpellTabs() return 1 end
+    function GetSpellTabInfo() return "General","Icon",0,1 end
+    function GetSpellName(i) return school end
+    function GetSpellTexture(i) return "Icon-"..school end
+    local bar=find(function(w) return w.parent==prof and w.width==451 and w.height==29 end)
+    local fill=find(function(w) return w.parent==bar and w.layer=="BORDER" end)
+    local flare=find(function(w) return w.parent==bar and w.blend=="ADD" end)
+    for _,name in ipairs({"Alchemy","Blacksmithing","Cooking","Enchanting","Engineering",
+            "Fishing","Herbalism","Inscription","Jewelcrafting","Leatherworking","Mining",
+            "Skinning","Tailoring","First Aid","生存"}) do
+        school=name
+        send(prof,"TRADE_SKILL_SHOW")
+        local fallback=name=="First Aid" or name=="生存"
+        local kit=fallback and "default" or string.lower(name)
+        assert(prof.portrait.round and prof.portrait.texture=="Icon-"..name)
+        assert(string.find(fill.texture,"rank-"..kit..".tga",1,true))
+        assert(fill:IsVisible() and math.abs(fill.width-441*.3)<.001 and fill.uvRight==.3)
+        if fallback then
+            assert(not bar:GetScript("OnUpdate") and not flare:IsShown() and flare.texture=="")
+        else
+            assert(flare:IsVisible() and flare.texture==fill.texture and fill.uvTop==1/512)
+            tick(bar,.12)
+            assert(fill.uvTop==21/512 and fill.uvBottom==39/512)
+            tick(bar,1.90)
+            assert(fill.uvTop==461/512 and not bar:GetScript("OnUpdate"))
+        end
+    end
+    school="Cooking"
+    send(prof,"TRADE_SKILL_SHOW")
+    local function update(value,max)
+        rank,cap=value,max
+        tick(prof,.15)
+        send(prof,"TRADE_SKILL_UPDATE")
+    end
+    update(100,100)
+    tick(bar,.25)
+    assert(fill.width>441*.3 and fill.width<441)
+    tick(bar,.3)
+    assert(fill.width==441 and flare:IsVisible() and flare.opacity>0 and flare.opacity<1)
+    tick(bar,.5)
+    assert(not flare:IsShown())
+    tick(bar,1)
+    assert(not bar:GetScript("OnUpdate"))
+    update(0,100)
+    tick(bar,.6)
+    assert(not fill:IsShown() and not bar:GetScript("OnUpdate"))
+    update(0,0)
+    assert(not bar:IsShown() and fill.texture=="")
+    update(1,100)
+    assert(flare:IsVisible() and flare.width==fill.width)
+    send(prof,"TRADE_SKILL_CLOSE")
+    assert(not bar:GetScript("OnUpdate") and fill.texture=="" and flare.texture=="")
+    log("PASS: 13 profession rank sheets, spell portraits, one-shot playback, flare fade, fallback, bounds and cleanup")
+end
+
+-- MacroUI is load-on-demand. Newer clients allocate the icon picker on first show.
+do
+    local create=CreateFrame
+    function CreateFrame(kind,name,parent,template)
+        local f=create(kind,name,parent)
+        function f:GetRegions() return unpack(self.regions or {}) end
+        function f:SetTexture(path)
+            -- A failed load can leave the last valid selection on the detail button.
+            if type(path)=="string" and (string.find(path,"^%d+$") or string.find(path,"\\%d+$")
+                or path=="Interface\\Icons\\Missing") then return nil end
+            self.path=path
+            return 1
+        end
+        function f:GetFrameLevel() return self.level or 1 end
+        function f:SetFrameLevel(level) self.level=level end
+        function f:GetTexture() return self.path end
+        function f:SetDrawLayer(layer) self.layer=layer end
+        function f:EnableMouse(flag) self.mouse=flag end
+        function f:Click() call(self,"OnClick") end
+        function f:Show()
+            if self.hidden then
+                self.hidden=false
+                if self:GetScript("OnShow") then call(self,"OnShow") end
+            end
+        end
+        if template=="MacroPopupButtonTemplate" or template=="MacroButtonTemplate" then
+            local icon=CreateFrame("Texture",name.."Icon",f)
+            local empty=CreateFrame("Texture",nil,f)
+            empty:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
+            function empty:GetObjectType() return "Texture" end
+            function icon:GetObjectType() return "Texture" end
+            f.regions={icon,empty}
+            CreateFrame("FontString",name.."Name",f)
+        end
+        return f
+    end
+    MAX_MACROS,NUM_MACRO_ICONS_SHOWN=18,20
+    for _,name in ipairs({"MacroFrame","MacroPopupFrame","MacroFrameTextBackground","MacroFrameSelectedMacroBackground",
+        "MacroFrameText","MacroFrameSelectedMacroName","MacroFrameCharLimitText","MacroFrameEnterMacroText",
+        "MacroEditButton","MacroNewButton","MacroDeleteButton","MacroPopupCancelButton","MacroPopupEditBox",
+        "MacroExitButton","MacroFrameScrollFrame","MacroFrameScrollFrameScrollBar",
+        "MacroPopupScrollFrame","MacroPopupOkayButton","MacroFrameTab1","MacroFrameTab2"}) do
+        CreateFrame("Frame",name,UIParent)
+    end
+    local counter=CreateFrame("Frame",nil,MacroFrame)
+    function MacroFrameCharLimitText:GetParent() return counter end
+    MacroPopupFrame:Hide()
+    MacroFrame:Hide()
+    for i=1,MAX_MACROS do
+        CreateFrame("CheckButton","MacroButton"..i,MacroFrame,"MacroButtonTemplate"):SetID(i)
+    end
+    CreateFrame("CheckButton","MacroFrameSelectedMacroButton",MacroFrame,"MacroButtonTemplate")
+    local account=3
+    function GetNumMacros() return account,1 end
+    local savedIcons={"Interface\\Icons\\24","11","Interface\\Icons\\Ability_BackStab"}
+    function GetNumMacroIcons() return 30 end
+    function GetMacroIconInfo(i)
+        assert(i>=1 and i<=30)
+        if i~=25 then return "Interface\\Icons\\Test"..i end
+    end
+    function GetMacroInfo(id)
+        return "name"..id,savedIcons[id] or "Interface\\Icons\\Test"..id,"/example"..id
+    end
+    function MacroFrame_Update()
+        local base=MacroFrame.macroBase
+        local used=base==0 and account or 1
+        for i=1,18 do
+            local name,path=GetMacroInfo(base+i)
+            getglobal("MacroButton"..i.."Icon"):SetTexture(i<=used and path or "")
+            if i<=used and MacroFrame.selectedMacro==base+i then
+                MacroFrameSelectedMacroButtonIcon:SetTexture(path)
+                MacroPopupFrame.selectedIconTexture=string.upper(tostring(path))
+            end
+            getglobal("MacroButton"..i.."Name"):SetText(i<=used and name or "")
+        end
+    end
+    MacroFrame.macroBase,MacroFrame.selectedMacro=0,1
+    MacroFrame:SetScript("OnShow",function() MacroFrame_Update() end)
+    MacroFrameTab2:SetScript("OnClick",function()
+        MacroFrame.macroBase,MacroFrame.selectedMacro=18,19
+        MacroFrame_Update()
+    end)
+    MacroPopupFrame:SetScript("OnShow",function()
+        if not MacroPopupButton1 then
+            CreateFrame("CheckButton","MacroPopupButton1",MacroPopupFrame,"MacroPopupButtonTemplate")
+        end
+    end)
+    local cancelled=0
+    MacroPopupCancelButton:SetScript("OnClick",function()
+        cancelled=cancelled+1
+        MacroPopupFrame:Hide()
+        MacroFrame_Update()
+    end)
+    run("Macros")
+    MacroFrame:Show()
+    local editorInset=find(function(f) return f.parent==MacroFrameTextBackground and f.bg end)
+    assert(editorInset and editorInset:IsShown(), "macro editor backdrop is hidden")
+    assert(MacroButton1Icon.path=="Interface\\Icons\\Test24","legacy icon 24 missing")
+    assert(MacroButton2Icon.path=="Interface\\Icons\\Test11","legacy icon 11 missing")
+    assert(MacroButton3Icon.path==savedIcons[3])
+    do
+        local slot=MacroButton2Icon
+        local orig=slot.SetTexture
+        slot.path="OldMacro"
+        function slot:SetTexture(path)
+            if path=="11" or path=="Interface\\Icons\\Test11" then return 0 end
+            return orig(self,path)
+        end
+        MacroFrame_Update()
+        assert(slot.path=="Interface\\Icons\\INV_Misc_QuestionMark" and slot:IsShown())
+        slot.SetTexture=orig
+        MacroFrame_Update()
+        assert(slot.path=="Interface\\Icons\\Test11")
+        log("PASS macro: numeric zero fallback and recovery")
+    end
+    savedIcons[3]="Ability_BackStab"
+    savedIcons[2]="INTERFACE\\ICONS\\11.blp"
+    MacroFrame.selectedMacro=3
+    MacroFrame_Update()
+    assert(MacroFrameSelectedMacroButtonIcon.path=="Interface\\Icons\\Ability_BackStab")
+    assert(MacroButton2Icon.path=="Interface\\Icons\\Test11")
+    MacroFrame.selectedMacro=2
+    MacroFrame_Update()
+    assert(MacroFrameSelectedMacroButtonIcon.path==MacroButton2Icon.path and MacroPopupFrame.selectedIconTexture=="TEST11")
+    for _,v in ipairs({0,25,"Interface\\Icons\\9999","","Interface\\Icons\\Missing"}) do
+        savedIcons[2]=v
+        MacroFrame_Update()
+        assert(MacroButton2Icon.path=="Interface\\Icons\\INV_Misc_QuestionMark" and
+            MacroFrameSelectedMacroButtonIcon.path==MacroButton2Icon.path,"bad texture retained for "..v)
+    end
+    savedIcons[2]=11
+    MacroFrame.selectedMacro=1
+    MacroFrame_Update()
+    assert(MacroButton2Icon.path=="Interface\\Icons\\Test11")
+    assert(editorInset:GetFrameLevel()>DFUI_MacroBg:GetFrameLevel() and editorInset:GetFrameLevel()<MacroFrameText:GetFrameLevel())
+    assert(editorInset:GetFrameLevel()<counter:GetFrameLevel())
+    assert(MacroButton1Icon.path==MacroFrameSelectedMacroButtonIcon.path)
+    assert(MacroButton2Icon:IsShown() and not MacroButton4Icon:IsShown())
+    assert(MacroButton2Icon.layer=="ARTWORK" and not MacroButton2.regions[2]:IsShown())
+    assert(MacroButton1Name.y==-1 and MacroButton1Name.width==47)
+    assert(MacroButton18.y==-178 and MacroButton18.x==287)
+    local tabs=DFUI_MacroBg.Tabs
+    assert(DFUI_MacroBg.selectedTab==tabs[1])
+    assert(tabs[1].x==51 and tabs[1].y==-28 and tabs[1].height==32 and tabs[2].x==3)
+    assert(tabs[1].Text.y==-4 and tabs[2].Text.y==-8 and tabs[1].LeftActive.height==31.5)
+    MacroPopupFrame:Show()
+    assert(tabs[2].mouse==0 and MacroPopupButton1.dfMacroRim)
+    local rim=MacroPopupButton1.dfMacroRim
+    tabs[2]:Click()
+    assert(MacroFrame.macroBase==0 and DFUI_MacroBg.selectedTab==tabs[1])
+    local cancel=find(function(f) return f.parent==DFUI_MacroPopupBg and f.currentType=="close" end)
+    cancel:Click()
+    assert(cancelled==1 and tabs[2].mouse==1 and not MacroPopupFrame:IsShown())
+    MacroPopupFrame:Show()
+    assert(rim==MacroPopupButton1.dfMacroRim)
+    cancel:Click()
+    tabs[2]:Click()
+    assert(MacroFrame.macroBase==18 and DFUI_MacroBg.selectedTab==tabs[2])
+    assert(MacroButton1Icon.path=="Interface\\Icons\\Test19" and not MacroButton2Icon:IsShown())
+    assert(MacroFrameSelectedMacroButtonIcon.path==MacroButton1Icon.path)
+    account=0
+    MacroFrame.macroBase,MacroFrame.selectedMacro=0,nil
+    MacroFrame_Update()
+    assert(not MacroButton1Icon:IsShown() and DFUI_MacroBg.selectedTab==tabs[1])
+    CreateFrame=create
+    log("PASS: legacy macro indices, stale selection, editor layers, grid, character offset, empty slots, picker, cancel and tab locking")
 end

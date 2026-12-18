@@ -35,6 +35,38 @@ DFUI:NewDefaults("Xprep", {
     repBarAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "声望条", 20, "调整声望条的透明度", nil, nil},
 })
 
+local art = {
+    fill = "Interface\\AddOns\\Dragonflight\\media\\tex\\xprep\\main.tga",
+    edge = "Interface\\AddOns\\Dragonflight\\media\\tex\\xprep\\border_half.tga",
+}
+DFUI.XprepArt = art
+
+-- The 512 x 32 half-frame has rails at y=6 and 24. Align their centers to the
+-- fill edges and mirror at the center tick (x=509), skipping transparent padding.
+function art.Layout(width, height)
+    return width / 2 * 509 / (509 - 2.5), height * 32 / 18, height * 6 / 18
+end
+
+function art.Border(texture, right)
+    texture:SetTexture(art.edge)
+    local u = 509 / 512
+    texture:SetTexCoord(right and u or 0, right and 0 or u, 0, 1)
+end
+
+local function resize(bar, left, right, width, height)
+    bar:SetWidth(width)
+    bar:SetHeight(height)
+    local half, h, top = art.Layout(width, height)
+    left:ClearAllPoints()
+    right:ClearAllPoints()
+    left:SetPoint("TOPRIGHT", bar, "TOP", 0, top)
+    right:SetPoint("TOPLEFT", bar, "TOP", 0, top)
+    left:SetWidth(half)
+    right:SetWidth(half)
+    left:SetHeight(h)
+    right:SetHeight(h)
+end
+
 DFUI:NewMod("Xprep", 1, function()
     local f2 = CreateFrame("Frame")
     f2:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -42,7 +74,6 @@ DFUI:NewMod("Xprep", 1, function()
         f2:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
         local Setup = {
-            texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\xprep\\",
             fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
 
             xpBar = nil,
@@ -113,9 +144,7 @@ DFUI:NewMod("Xprep", 1, function()
         function Setup:XPBar()
             self.xpBar = CreateFrame("StatusBar", "DFUI_XPBar", UIParent)
             self.xpBar:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 25)
-            self.xpBar:SetWidth(512)
-            self.xpBar:SetHeight(10)
-            self.xpBar:SetStatusBarTexture(self.texpath .. "main.tga")
+            self.xpBar:SetStatusBarTexture(art.fill)
             self.xpBar:SetStatusBarColor(0.58, 0, 0.55)
             self.xpBar:EnableMouse(true)
 
@@ -124,18 +153,12 @@ DFUI:NewMod("Xprep", 1, function()
             self.xpBarBg:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
             self.xpBarBg:SetVertexColor(0.1, 0.1, 0.1, 0.8)
 
-            self.xpBarLeftBorder = self.xpBar:CreateTexture(nil, "OVERLAY", nil, 1)
-            self.xpBarLeftBorder:SetTexture(self.texpath .. "border_half.tga")
-            self.xpBarLeftBorder:SetPoint("RIGHT", self.xpBar, "CENTER", 1, 0)
-            self.xpBarLeftBorder:SetWidth(203)
-            self.xpBarLeftBorder:SetHeight(18)
-
-            self.xpBarRightBorder = self.xpBar:CreateTexture(nil, "OVERLAY", nil, 1)
-            self.xpBarRightBorder:SetTexture(self.texpath .. "border_half.tga")
-            self.xpBarRightBorder:SetPoint("LEFT", self.xpBar, "CENTER", -1, 0)
-            self.xpBarRightBorder:SetWidth(203)
-            self.xpBarRightBorder:SetHeight(18)
-            self.xpBarRightBorder:SetTexCoord(1, 0, 0, 1)
+            self.xpBarLeftBorder = self.xpBar:CreateTexture(nil, "OVERLAY")
+            self.xpBarRightBorder = self.xpBar:CreateTexture(nil, "OVERLAY")
+            art.Border(self.xpBarLeftBorder, false)
+            art.Border(self.xpBarRightBorder, true)
+            resize(self.xpBar, self.xpBarLeftBorder, self.xpBarRightBorder,
+                DFUI:GetTempDB("Xprep", "xpBarWidth"), DFUI:GetTempDB("Xprep", "xpBarHeight"))
         end
 
         function Setup:XpBarText()
@@ -186,9 +209,7 @@ DFUI:NewMod("Xprep", 1, function()
         function Setup:RepBar()
             self.repBar = CreateFrame("StatusBar", "DFUI_RepBar", UIParent)
             self.repBar:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 5)
-            self.repBar:SetWidth(512)
-            self.repBar:SetHeight(8)
-            self.repBar:SetStatusBarTexture(self.texpath .. "main.tga")
+            self.repBar:SetStatusBarTexture(art.fill)
             self.repBar:SetStatusBarColor(0, 0.6, 0.1)
             self.repBar:EnableMouse(true)
 
@@ -197,18 +218,12 @@ DFUI:NewMod("Xprep", 1, function()
             self.repBarBg:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
             self.repBarBg:SetVertexColor(0.1, 0.1, 0.1, 0.8)
 
-            self.repBarLeftBorder = self.repBar:CreateTexture(nil, "OVERLAY", nil, 1)
-            self.repBarLeftBorder:SetTexture(self.texpath .. "border_half.tga")
-            self.repBarLeftBorder:SetPoint("LEFT", self.repBar, "LEFT", -2, 0)
-            self.repBarLeftBorder:SetWidth(203)
-            self.repBarLeftBorder:SetHeight(18)
-
-            self.repBarRightBorder = self.repBar:CreateTexture(nil, "OVERLAY", nil, 1)
-            self.repBarRightBorder:SetTexture(self.texpath .. "border_half.tga")
-            self.repBarRightBorder:SetPoint("RIGHT", self.repBar, "RIGHT", 2, 0)
-            self.repBarRightBorder:SetWidth(203)
-            self.repBarRightBorder:SetHeight(18)
-            self.repBarRightBorder:SetTexCoord(1, 0, 0, 1)
+            self.repBarLeftBorder = self.repBar:CreateTexture(nil, "OVERLAY")
+            self.repBarRightBorder = self.repBar:CreateTexture(nil, "OVERLAY")
+            art.Border(self.repBarLeftBorder, false)
+            art.Border(self.repBarRightBorder, true)
+            resize(self.repBar, self.repBarLeftBorder, self.repBarRightBorder,
+                DFUI:GetTempDB("Xprep", "repBarWidth"), DFUI:GetTempDB("Xprep", "repBarHeight"))
         end
 
         function Setup:UpdateRepBar(trackedGain)
@@ -345,17 +360,11 @@ DFUI:NewMod("Xprep", 1, function()
             end
         end
 
-        callbacks.xpBarWidth = function(value)
-            Setup.xpBar:SetWidth(value)
-            Setup.xpBarLeftBorder:SetWidth(value / 2 + 3)
-            Setup.xpBarRightBorder:SetWidth(value / 2 + 3)
+        callbacks.xpBarWidth = function()
+            resize(Setup.xpBar, Setup.xpBarLeftBorder, Setup.xpBarRightBorder,
+                DFUI:GetTempDB("Xprep", "xpBarWidth"), DFUI:GetTempDB("Xprep", "xpBarHeight"))
         end
-
-        callbacks.xpBarHeight = function(value)
-            Setup.xpBar:SetHeight(value)
-            Setup.xpBarLeftBorder:SetHeight(value + 9)
-            Setup.xpBarRightBorder:SetHeight(value + 9)
-        end
+        callbacks.xpBarHeight = callbacks.xpBarWidth
 
         callbacks.xpBarAlpha = function(value)
             Setup.xpBar:SetAlpha(value)
@@ -373,17 +382,11 @@ DFUI:NewMod("Xprep", 1, function()
             end
         end
 
-        callbacks.repBarWidth = function(value)
-            Setup.repBar:SetWidth(value)
-            Setup.repBarLeftBorder:SetWidth(value / 2 + 3)
-            Setup.repBarRightBorder:SetWidth(value / 2 + 3)
+        callbacks.repBarWidth = function()
+            resize(Setup.repBar, Setup.repBarLeftBorder, Setup.repBarRightBorder,
+                DFUI:GetTempDB("Xprep", "repBarWidth"), DFUI:GetTempDB("Xprep", "repBarHeight"))
         end
-
-        callbacks.repBarHeight = function(value)
-            Setup.repBar:SetHeight(value)
-            Setup.repBarLeftBorder:SetHeight(value + 9)
-            Setup.repBarRightBorder:SetHeight(value + 9)
-        end
+        callbacks.repBarHeight = callbacks.repBarWidth
 
         callbacks.repBarAlpha = function(value)
             Setup.repBar:SetAlpha(value)

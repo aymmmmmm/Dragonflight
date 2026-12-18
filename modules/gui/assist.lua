@@ -14,22 +14,24 @@ DFUI:NewMod("Gui-assist", 3, function()
     local GOLD = { 1, 0.82, 0 }
     local PANEL_WIDTH = 680
     local PANEL_INSET = 15
-    local ROW_H = math.max(44, SS(12) + SS(11) + 16)
+    local ROW_H = math.max(34, SS(12)+12)
 
     -- Keep the original fallback for new automation options and their search terms.
     local automation={
         autoQuestAccept="quest",autoQuestTurnin="quest",
         autoBag="vendor",autoSell="vendor",autoRepair="vendor",autoUnlock="vendor",
         autoBoP="loot",autoRoll="loot",
-        autoAttack="combat",autoStance="combat",autoLearnReplace="combat",
+        autoAttack="combat",autoStance="combat",
+        autoLearnReplace="learn",uiMarkKnown="learn",
         autoStand="combat",autoDismount="combat",autoRelease="combat",
     }
     local zh=GetLocale()=="zhCN" or GetLocale()=="zhTW"
     local GROUPS = {
-        { prefix = "quest", title = zh and "接交任务" or "Quests" },
+        { prefix = "quest", title = zh and "接受与交还任务" or "Quests" },
         { prefix = "vendor", title = zh and "背包与商人" or "Bags & vendors" },
         { prefix = "loot", title = zh and "拾取与投骰" or "Loot & rolls" },
         { prefix = "combat", title = zh and "战斗与移动" or "Combat & travel" },
+        { prefix = "learn", title = zh and "技能与配方" or "Skills & recipes" },
         { prefix = "auto", title = L["grpAuto"] },
         { prefix = "safe", title = L["grpSafety"] },
         { prefix = "ui",   title = L["grpUI"] },
@@ -40,7 +42,7 @@ DFUI:NewMod("Gui-assist", 3, function()
     local CreateCategoryPanel = DFUI.gui.SettingsSkin.Group
 
     local checks, rollButtons = {}, {}
-    local styleButton
+    local styleButton,paused
 
     local function AddCheckboxRow(catPanel, innerY, key, label, desc)
         local cb = DFUI.tools.CreateIndiCheckbox(catPanel, nil, label)
@@ -52,16 +54,6 @@ DFUI:NewMod("Gui-assist", 3, function()
             if work and work:GuardChoice("Assist",key,this:GetChecked() and true or false) then return end
             DFUI.Assist:SetEnabled(key, this:GetChecked())
         end)
-        local height = ROW_H
-        if desc then
-            local d = DFUI.tools.CreateFont(catPanel, DFUI.Typography.secondary, desc, key=="autoRelease" and GOLD or DESC_COLOR, "LEFT")
-            cb.assistDesc=d
-            d:SetWidth(PANEL_WIDTH - 2*PANEL_INSET - 28)
-            d:SetJustifyH("LEFT")
-            d:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET + 28, -(innerY + 24))
-            height = math.max(height, (d:GetHeight() or 0) + 34)
-        end
-        return height
     end
 
     -- 自动 Roll 各品质模式：0放弃/1需求/2贪婪/3手动
@@ -85,6 +77,9 @@ DFUI:NewMod("Gui-assist", 3, function()
 
     -- 只更新控件，不写回配置或重复注册设置回调。
     local function RefreshPanel(key)
+        if paused then
+            paused:SetText(DFUI:GetTempDB("Assist","masterOn")==false and (zh and "辅助已暂停，保留下方选择" or "Paused · selections kept") or "")
+        end
         for name, cb in pairs(checks) do
             if not key or key == name then
                 local value = DFUI:GetTempDB("Assist", name)
@@ -137,6 +132,8 @@ DFUI:NewMod("Gui-assist", 3, function()
             if work and work:GuardChoice("Assist","masterOn",this:GetChecked() and true or false) then return end
             DFUI.Assist:SetEnabled("masterOn", this:GetChecked())
         end)
+        paused=T.CreateFont(panel,12,"",{1,.65,.27},"LEFT")
+        paused:SetPoint("LEFT",master.label,"RIGHT",16,0)
         yPos = yPos + 36
 
         -- 各分组
@@ -156,14 +153,19 @@ DFUI:NewMod("Gui-assist", 3, function()
                 local catPanel = CreateCategoryPanel(panel, PANEL_WIDTH, catHeight)
                 catPanel:SetPoint("TOP", panel, "TOP", 0, -yPos)
 
-                DFUI.tools.CreateGroupTitle(catPanel, grp.title, PANEL_INSET)
+                local heading=T.CreateGroupTitle(catPanel,grp.title,PANEL_INSET)
+                if grp.prefix=="quest" then
+                    local alt=T.CreateFont(catPanel,12,zh and "按住 Alt 暂停" or "Hold Alt to pause",DESC_COLOR,"LEFT")
+                    alt:SetPoint("LEFT",heading,"RIGHT",12,0)
+                end
 
                 DFUI.gui.SettingsSkin.Divider(catPanel,15,34)
 
                 local rows={}
                 local function register(key,widget,offset,title,desc,dep)
                     local r=index:Add("Assist",key,TAB,grp.title,title,desc,dep)
-                    if automation[key] or dep=="autoRoll" then r.oldGroup=L.grpAuto end
+                    if key=="uiMarkKnown" then r.oldGroup=L.grpUI
+                    elseif automation[key] or dep=="autoRoll" then r.oldGroup=L.grpAuto end
                     index:Bind("Assist",key,widget,yPos+offset)
                     table.insert(rows,r)
                 end
@@ -173,8 +175,9 @@ DFUI:NewMod("Gui-assist", 3, function()
                     local mod = DFUI.Assist.modules[key]
                     local label = (mod and mod.title) or key
                     local desc = mod and mod.desc
-                    local height = AddCheckboxRow(catPanel, iy, key, label, desc)
+                    AddCheckboxRow(catPanel, iy, key, label, desc)
                     register(key,checks[key],iy,label,desc,"masterOn")
+                    local height=index:CheckLayout(index.entries["Assist."..key],PANEL_WIDTH)
 
                     -- uiTargetArrow 行右侧：箭头样式循环按钮
                     if key == "uiTargetArrow" then
@@ -233,13 +236,7 @@ DFUI:NewMod("Gui-assist", 3, function()
                             else
                                 r.cardOffset,w.assistTop=y,y
                                 w:SetPoint("TOPLEFT",catPanel,"TOPLEFT",PANEL_INSET,-y)
-                                local d=w.assistDesc
-                                if d then
-                                    d:SetWidth(width-2*PANEL_INSET-28)
-                                    d:ClearAllPoints()
-                                    d:SetPoint("TOPLEFT",catPanel,"TOPLEFT",PANEL_INSET+28,-y-24)
-                                end
-                                y=y+math.max(ROW_H,d and (d:GetHeight() or 0)+34 or 0)
+                                y=y+index:CheckLayout(r,width)
                             end
                         end
                         catPanel:SetHeight(y+10)

@@ -35,7 +35,7 @@ DFUI:NewMod("Merchant", 5, function()
     closeButton:SetHeight(20)
     closeButton:SetFrameLevel(customBg:GetFrameLevel() + 3)
 
-    customBg.tabInset = 14
+    customBg.centerFirstTab = true
     customBg:AddTab(MERCHANT or "商人", function()
         PanelTemplates_SetTab(MerchantFrame, 1)
         MerchantFrame_Update()

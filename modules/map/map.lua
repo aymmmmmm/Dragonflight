@@ -35,7 +35,6 @@ DFUI:NewDefaults("Map", {
     mapDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "小地图 · 调整深色模式强度", nil, nil},
     mapColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改地图颜色", nil, nil},
     mapSquare = {false, "checkbox", nil, nil, "地图基础", 3, "显示小地图方形设计", nil, nil},
-    trackWaypoint = {true, "checkbox", nil, nil, "小地图追踪", 29, "追踪世界地图标点", "Alt + 左键点击世界地图空白处标点。小地图显示同大陆目标的方向和直线距离。"},
     showSunMoon = {false, "checkbox", nil, nil, "地图基础", 4, "显示暴雪的日/月指示器", nil, nil},
     mapSize = {180, "slider", {140, 350, 1}, nil, "地图基础", 5, "调整小地图的整体大小", "调整尺寸后若显示异常，请移动角色刷新。", nil},
     mapAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "地图基础", 6, "调整整个小地图的透明度", nil, nil},
@@ -46,9 +45,12 @@ DFUI:NewDefaults("Map", {
     alphaZoom = {1, "slider", {0.1, 1, 0.1}, nil, "地图缩放", 11, "调整缩放按钮的透明度", nil, nil},
     zoomX = {-5, "slider", {-100, 100, 1}, nil, "地图缩放", 12, "调整缩放按钮的水平位置", nil, nil},
     zoomY = {40, "slider", {-100, 100, 1}, nil, "地图缩放", 13, "调整缩放按钮的垂直位置", nil, nil},
-    showTopPanel = {true, "checkbox", nil, nil, "顶部面板", 14, "显示或隐藏顶部信息面板", nil, nil},
-    topPanelWidth = {180, "slider", {100, 600, 1}, nil, "顶部面板", 15, "调整顶部面板的宽度", nil, nil},
-    topPanelHeight = {12, "slider", {5, 50, 1}, nil, "顶部面板", 16, "调整顶部面板的高度", nil, nil},
+    showTopPanel = {true, "checkbox", nil, nil, "信息栏", 14, "显示小地图信息栏"},
+    headerBelow = {false, "checkbox", nil, "showTopPanel", "信息栏", 28, "信息栏放在小地图下方", "右键点击地名也可切换。编辑模式单独保存的信息栏位置优先。"},
+    showPing = {true, "checkbox", nil, nil, "小地图追踪", 30, "显示队友地图信号", "队友在小地图发出信号时，短暂显示职业色姓名。"},
+    trackWaypoint = {true, "checkbox", nil, nil, "小地图追踪", 29, "追踪世界地图标点", "Alt + 左键点击世界地图空白处标点。小地图显示同大陆目标的方向和直线距离。"},
+    topPanelWidth = {180, "slider", {100, 600, 1}, nil, "信息栏", 15, "调整信息栏的宽度", nil, nil},
+    topPanelHeight = {12, "slider", {5, 50, 1}, nil, "信息栏", 16, "调整信息栏的高度", nil, nil},
     topPanelFont = {"FRIZQT__.TTF", "dropdown", {
         "FRIZQT__.TTF",
         "Expressway",
@@ -63,16 +65,61 @@ DFUI:NewDefaults("Map", {
         "Continuum",
         "DieDieDie"
     }, nil, "小地图文字设置", 17, "更改小地图使用的字体", nil, nil},
-    zoneTextSize = {10, "slider", {6, 30, 1}, nil, "顶部面板区域", 18, "调整区域文字的字体大小", nil, nil},
-    zoneTextY = {-3, "slider", {-50, 50, 1}, nil, "顶部面板区域", 19, "调整区域文字的垂直位置", nil, nil},
-    zoneTextX = {4, "slider", {-50, 50, 1}, nil, "顶部面板区域", 20, "调整区域文字的水平位置", nil, nil},
-    mapTime = {true, "checkbox", nil, nil, "顶部面板时间", 21, "显示或隐藏小地图上的时间显示", nil, nil},
-    timeSize = {10, "slider", {6, 30, 1}, "mapTime", "顶部面板时间", 22, "调整时间显示的字体大小", nil, nil},
-    timeY = {-3, "slider", {-50, 50, 1}, "mapTime", "顶部面板时间", 23, "调整时间显示的垂直位置", nil, nil},
-    timeX = {-4, "slider", {-50, 50, 1}, "mapTime", "顶部面板时间", 24, "调整时间显示的水平位置", nil, nil},
-    timeFormat12h = {false, "checkbox", nil, "mapTime", "顶部面板时间", 25, "使用12小时制AM/PM格式代替24小时制", nil, nil},
+    zoneTextSize = {10, "slider", {6, 30, 1}, nil, "信息栏区域", 18, "调整区域文字的字体大小", nil, nil},
+    zoneTextY = {-3, "slider", {-50, 50, 1}, nil, "信息栏区域", 19, "调整区域文字的垂直位置", nil, nil},
+    zoneTextX = {4, "slider", {-50, 50, 1}, nil, "信息栏区域", 20, "调整区域文字的水平位置", nil, nil},
+    mapTime = {true, "checkbox", nil, nil, "信息栏时间", 21, "显示或隐藏小地图上的时间显示", nil, nil},
+    timeSize = {10, "slider", {6, 30, 1}, "mapTime", "信息栏时间", 22, "调整时间显示的字体大小", nil, nil},
+    timeY = {-3, "slider", {-50, 50, 1}, "mapTime", "信息栏时间", 23, "调整时间显示的垂直位置", nil, nil},
+    timeX = {-4, "slider", {-50, 50, 1}, "mapTime", "信息栏时间", 24, "调整时间显示的水平位置", nil, nil},
+    timeFormat12h = {false, "checkbox", nil, "mapTime", "信息栏时间", 25, "使用12小时制AM/PM格式代替24小时制", nil, nil},
     textColor = {false, "checkbox", nil, nil, "扩展 PizzaWorldBuffs", 26, "为PizzaWorldBuffs联盟/部落文字着色", nil, nil},
 })
+
+-- 实际面板和设置预览共用文字宽度，给区域、追踪图标和时钟留出间距。
+function DFUI.MapHeaderLayout(d, clock, font, inset)
+    local width = d.topPanelWidth
+    local x = math.min(d.zoneTextX + inset, width - 24)
+    local size, tw, tx = d.timeSize, 0, d.timeX
+    if d.mapTime then
+        local budget = width - 32 - inset
+        size = DFUI.Typography.Fit(clock, budget, font, size, "", 6)
+        local measured = DFUI.MeasureWidth(clock, font, size, "")
+        if measured <= 0 then measured = size * (d.timeFormat12h and 5.6 or 3.6) end
+        tw = math.min(budget, math.ceil(measured) + 4)
+        tx = math.max(tx, tw + 28 + inset - width)
+        x = math.min(x, width + tx - tw - 20)
+    end
+    local right = d.mapTime and math.min(width - 4, width + tx - tw - 4) or width - 4
+    return x, right - x, tx, tw, size
+end
+
+function DFUI.MapHeaderGap(d)
+    if d.headerBelow then return 22+(d.mapSize-140)*16/210 end
+    return math.min(30,60-d.topPanelHeight)
+end
+
+-- The metal rim is recessed at the four compass points. Fill only those
+-- notches with half-discs, leaving the terrain mask and navigation scale alone.
+local caps={
+    {0,1, 0,1,0,.5}, {0,-1, 0,1,.5,1},
+    {-1,0, 0,.5,0,1}, {1,0, .5,1,0,1},
+}
+function DFUI.MapRimCap(i,square,pixel)
+    local c=caps[i]
+    -- Radius in the 512px rim, from inside the mask to under the opaque metal.
+    local inner=square and 222 or 214
+    local center=(233+inner)*pixel/2
+    local depth,span=(233-inner)*pixel,32*pixel
+    return c[1]*center,c[2]*center,c[1]==0 and span or depth,c[2]==0 and span or depth
+end
+
+function DFUI.PaintMapCap(t,i)
+    local c=caps[i]
+    t:SetTexture(DFUI:GetInfoOrCons("media").."map\\circleraid.tga")
+    t:SetTexCoord(c[3],c[4],c[5],c[6])
+    t:SetVertexColor(.08,.07,.055)
+end
 
 -- 只改自己的叠加高光。鼠标离开后，展开的菜单仍保留选中态。
 function DFUI.MapButtonFeedback(button, layer)
@@ -95,6 +142,84 @@ function DFUI.MapButtonFeedback(button, layer)
     hook(button,"OnMouseDown",function() down=true paint() end)
     hook(button,"OnMouseUp",function() down=false paint() end)
     return function(active) open=active paint() end
+end
+
+-- 原生 Minimap 继续播放声音和显示光圈。这里只读队伍成员的身份。
+local function pingSender(sender)
+    if type(sender)~="string" or sender=="" or sender=="player" then return end
+    local function lookup(prefix,count)
+        for i=1,count do
+            local unit=prefix..i
+            if (unit==sender or UnitName(unit)==sender) and UnitExists(unit) and not UnitIsUnit(unit,"player") then
+                return unit
+            end
+        end
+    end
+    return lookup("party",GetNumPartyMembers()) or lookup("raid",GetNumRaidMembers())
+end
+
+local function makeSignal()
+    local f=CreateFrame("Frame","DFUI_MinimapSignal",Minimap)
+    f:EnableMouse(false)
+    f:SetFrameLevel(math.max(15,Minimap:GetFrameLevel()+4))
+    f:SetHeight(20)
+    local bg=f:CreateTexture(nil,"BACKGROUND")
+    bg:SetAllPoints(f)
+    bg:SetTexture(.04,.028,.018,.82)
+    local trim=f:CreateTexture(nil,"BORDER")
+    trim:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",0,0)
+    trim:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",0,0)
+    trim:SetHeight(1)
+    trim:SetTexture(.87,.63,.24,.72)
+    local label=f:CreateFontString(nil,"OVERLAY")
+    label:SetPoint("CENTER",f,"CENTER",0,0)
+    label:SetFont(DFUI.Typography.face,DFUI.Typography.dense,"OUTLINE")
+    f.label=label
+    local finish
+    local function clear()
+        f:SetScript("OnUpdate",nil)
+        f:Hide()
+    end
+    local function fade()
+        local left=finish-GetTime()
+        if left<=0 then clear()
+        elseif left<.6 then f:SetAlpha(left/.6) end
+    end
+    f:SetScript("OnEvent",function()
+        if event~="MINIMAP_PING" then clear() return end
+        if not Minimap:IsVisible() then return end
+        local unit=pingSender(arg1)
+        local name=unit and UnitName(unit)
+        if not name or name==UNKNOWNOBJECT then return end
+        local _,class=UnitClass(unit)
+        local color=DFUI:GetClassColor(class)
+        if color then label:SetTextColor(color.r,color.g,color.b)
+        else label:SetTextColor(unpack(DFUI.Typography.gold)) end
+        local size=Minimap:GetWidth()
+        local text=DFUI.TruncateToWidth("信号 · "..name,size*.72-12,label)
+        label:SetText(text)
+        f:SetWidth(math.min(size*.72,math.max(78,DFUI.MeasureWidth(text,label)+14)))
+        -- 给刚发出的信号留出位置，避开正中央玩家和下沿导航距离。
+        local y=size*.24
+        if type(arg3)=="number" and math.abs(arg3*size-y)<20 then y=-y end
+        f:ClearAllPoints()
+        f:SetPoint("CENTER",Minimap,"CENTER",0,y)
+        finish=GetTime()+3
+        f:SetAlpha(1)
+        f:Show()
+        f:SetScript("OnUpdate",fade)
+    end)
+    DFUI.env.HookScript(Minimap,"OnHide",clear)
+    clear()
+    return function(enabled)
+        if enabled then
+            f:RegisterEvent("MINIMAP_PING")
+            f:RegisterEvent("PLAYER_ENTERING_WORLD")
+        else
+            f:UnregisterAllEvents()
+            clear()
+        end
+    end
 end
 
 DFUI:NewMod("Map", 1, function()
@@ -139,6 +264,11 @@ DFUI:NewMod("Map", 1, function()
             self.minimapBorder = Minimap:CreateTexture("MinimapBorder", "OVERLAY")
             self.minimapBorder:SetTexture(self.texpath .. "uiminimapborder.tga")
 
+            self.caps = {}
+            for i=1,4 do
+                self.caps[i] = Minimap:CreateTexture(nil, "BORDER")
+                DFUI.PaintMapCap(self.caps[i], i)
+            end
             self.minimapShadow = Minimap:CreateTexture("MinimapShadow", "BORDER")
             self.minimapShadow:SetTexture(self.texpath .. "uiminimapshadow.tga")
 
@@ -184,12 +314,42 @@ DFUI:NewMod("Map", 1, function()
             button:Show()
         end
 
+        local function localClock()
+            return date(DFUI:GetTempDB("Map", "timeFormat12h") and "%I:%M %p" or "%H:%M")
+        end
+
+        -- 保留区域归属色和原生提示。只给按钮背景添加金色反馈。
+        function Setup:ZoneButton()
+            local b = MinimapZoneTextButton
+            MinimapZoneText:SetDrawLayer("ARTWORK")
+            local nativeClick = b:GetScript("OnClick")
+            DFUI.MapButtonFeedback(b, "BORDER")
+            HookScript(b, "OnEnter", function()
+                if not nativeClick and GameTooltip:IsOwned(b) then
+                    GameTooltip:AddLine("左键打开或关闭世界地图", 1, .82, 0)
+                    GameTooltip:AddLine(DFUI_FRAMEPOS.MinimapTopPanel and "信息栏使用编辑模式保存的位置" or "右键切换信息栏上下位置", 1, 1, 1)
+                    GameTooltip:Show()
+                end
+            end)
+            if not nativeClick then
+                b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+                b:SetScript("OnClick", function()
+                    if arg1 == "LeftButton" then
+                        ToggleWorldMap()
+                    elseif arg1 == "RightButton" and not DFUI_FRAMEPOS.MinimapTopPanel then
+                        DFUI.gui.Settings:Shortcut("Map", "headerBelow", not DFUI.tempDB.Map.headerBelow)
+                    end
+                end)
+            end
+        end
+
         function Setup:TopPanel()
             -- 收起地图时仍保留区域和时间。
             self.topPanel = CreateFrame("Frame", "MinimapTopPanel", MinimapCluster)
             self.topPanel:SetFrameStrata("MEDIUM")
             self.topPanel:SetWidth(200)
             self.topPanel:SetHeight(13)
+            self.topPanel:SetClampedToScreen(true)
             self.topPanel:SetPoint("BOTTOM", Minimap, "TOP", 0, 30)
 
             self.bgTexture = self.topPanel:CreateTexture(nil, "BACKGROUND")
@@ -200,7 +360,10 @@ DFUI:NewMod("Map", 1, function()
             MinimapZoneTextButton:ClearAllPoints()
             MinimapZoneTextButton:SetParent(self.topPanel)
             MinimapZoneTextButton:SetPoint("LEFT", self.topPanel, "LEFT", 4, -2)
+            MinimapZoneText:ClearAllPoints()
+            MinimapZoneText:SetPoint("LEFT", MinimapZoneTextButton, "LEFT", 0, 0)
             MinimapZoneText:SetJustifyH("LEFT")
+            self:ZoneButton()
             MinimapZoneText:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
 
             self.timeFrame = CreateFrame("Frame", "MinimapTimeFrame", self.topPanel)
@@ -210,7 +373,7 @@ DFUI:NewMod("Map", 1, function()
             self.timeFrame:EnableMouse(true)
 
             self.timeText = self.timeFrame:CreateFontString("MinimapTimeText", "OVERLAY", "GameFontNormal")
-            self.timeText:SetPoint("CENTER", self.timeFrame, "CENTER", 0, 0)
+            self.timeText:SetPoint("RIGHT", self.timeFrame, "RIGHT", -2, 0)
             self.timeText:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
             self.timeText:SetTextColor(1, 1, 1, 1)
 
@@ -221,28 +384,26 @@ DFUI:NewMod("Map", 1, function()
                 end
                 this.tick = GetTime() + 5
 
-                local use12h = DFUI:GetTempDB('Map', 'timeFormat12h')
-                local localTime = use12h and date('%I:%M %p') or date('%H:%M')
-                self.timeText:SetText(localTime)
+                local clock = localClock()
+                if self.clock ~= clock then self:PositionZoneText(clock) end
                 DFUI.activeScripts['MapTimeScript'] = true
             end)
 
             self.timeFrame:SetScript("OnEnter", function()
                 GameTooltip:SetOwner(this, "ANCHOR_BOTTOMLEFT")
                 local hour, minute = GetGameTime()
-                local use12h = DFUI:GetTempDB('Map', 'timeFormat12h')
-                local localTime = use12h and date('%I:%M %p') or date('%H:%M')
+                local zh = GetLocale() == "zhCN" or GetLocale() == "zhTW"
                 local serverTime = format('%d:%02d', hour, minute)
-                GameTooltip:AddLine('Time')
-                GameTooltip:AddLine('Local: ' .. localTime, 1, 1, 1)
+                GameTooltip:AddLine(zh and "时间" or "Time")
+                GameTooltip:AddLine((zh and "本地时间 " or "Local time ") .. localClock(), 1, 1, 1)
                 if DFUI.Tweaks:Turtle() then
-                    GameTooltip:AddLine('区域时间 '..serverTime,1,1,1)
+                    GameTooltip:AddLine((zh and "区域时间 " or "Zone time ")..serverTime,1,1,1)
                     local x,y=GetPlayerMapPosition("player")
                     if x and y and (x>0 or y>0) and GetCurrentMapContinent()==1 then
                         serverTime=format('%d:%02d',math.mod(hour+12,24),minute)
                     elseif not x or not y or (x==0 and y==0) then serverTime="--:--" end
                 end
-                GameTooltip:AddLine('Server: ' .. serverTime, 1, 1, 1)
+                GameTooltip:AddLine((zh and "服务器时间 " or "Server time ") .. serverTime, 1, 1, 1)
                 GameTooltip:Show()
             end)
 
@@ -250,6 +411,7 @@ DFUI:NewMod("Map", 1, function()
                 GameTooltip:Hide()
             end)
 
+            DFUI.MapButtonFeedback(self.timeFrame, "BORDER")
             DFUI.topPanel = self.topPanel
         end
 
@@ -286,24 +448,21 @@ DFUI:NewMod("Map", 1, function()
             self.mailIcon = MiniMapMailIcon
         end
 
+        -- 信息栏移到下方时，光环仍占用小地图左上方原来的空间。
         function Setup:Buffs()
-            BuffButton0:ClearAllPoints()
-            BuffButton0:SetPoint("TOPRIGHT", Setup.topPanel, "TOPLEFT", -50, 0)
-
-            BuffButton8:ClearAllPoints()
-            BuffButton8:SetPoint("TOPRIGHT", Setup.topPanel, "TOPLEFT", -50, -50)
-
-            TempEnchant1:ClearAllPoints()
-            TempEnchant1:SetPoint("TOPRIGHT", Setup.topPanel, "TOPLEFT", -50, -100)
-
-            BuffButton16:ClearAllPoints()
-            BuffButton16:SetPoint("TOPRIGHT", Setup.topPanel, "TOPLEFT", -50, -150)
-
-            -- BuffButton32 is a Turtle 1.18 extension (扩展 buff 槽); absent on 1.17.
-            if BuffButton32 then
-                BuffButton32:ClearAllPoints()
-                BuffButton32:SetPoint("TOPRIGHT", Setup.topPanel, "TOPLEFT", -50, -200)
+            self.buffAnchor = CreateFrame("Frame", nil, MinimapCluster)
+            self.buffAnchor:SetWidth(1)
+            self.buffAnchor:SetHeight(1)
+            local function row(b, y)
+                if not b then return end
+                b:ClearAllPoints()
+                b:SetPoint("TOPRIGHT", self.buffAnchor, "TOPLEFT", -50, y)
             end
+            row(BuffButton0, 0)
+            row(BuffButton8, -50)
+            row(TempEnchant1, -100)
+            row(BuffButton16, -150)
+            row(BuffButton32, -200)
         end
 
         function Setup:Tracker()
@@ -320,19 +479,92 @@ DFUI:NewMod("Map", 1, function()
             tracker:SetScript("OnHide", function() self:PositionZoneText() end)
         end
 
-        function Setup:PositionZoneText()
+        function Setup:PositionZoneText(clock)
+            local d = DFUI.tempDB.Map
+            local font = GetFontPath(d.topPanelFont)
             local inset = tracker:IsShown() and not DFUI_FRAMEPOS.DFUI_TrackBtn and trackerInset or 0
-            local x = DFUI:GetTempDB("Map", "zoneTextX") or 4
-            local y = DFUI:GetTempDB("Map", "zoneTextY") or -3
+            self.clock = clock or localClock()
+            local x, w, tx, tw, size = DFUI.MapHeaderLayout(d, self.clock, font, inset)
             MinimapZoneTextButton:ClearAllPoints()
-            MinimapZoneTextButton:SetPoint("LEFT", self.topPanel, "LEFT", x + inset, y)
+            MinimapZoneTextButton:SetPoint("LEFT", self.topPanel, "LEFT", x, d.zoneTextY)
+            MinimapZoneTextButton:SetWidth(w)
+            MinimapZoneTextButton:SetHeight(math.max(20, d.zoneTextSize + 4))
+            MinimapZoneText:SetWidth(w)
+            MinimapZoneText:SetHeight(d.zoneTextSize + 4)
+            MinimapZoneText:SetFont(font, d.zoneTextSize, "")
+            self.timeFrame:ClearAllPoints()
+            self.timeFrame:SetPoint("RIGHT", self.topPanel, "RIGHT", tx, d.timeY)
+            self.timeFrame:SetWidth(math.max(1, tw))
+            self.timeFrame:SetHeight(math.max(20, size + 4))
+            self.timeText:SetFont(font, size, "")
+            self.timeText:SetText(self.clock)
+        end
+
+        function Setup:PositionBelowMap()
+            local bottom = self.below and DFUI:GetTempDB("Map","showTopPanel")
+            local anchor = bottom and self.topPanel or Minimap
+            local extra = bottom and 16 or 0
+            if self.dockedBelow ~= bottom then
+                self.dockedBelow = bottom
+                -- 耐久度人偶缩放为 0.7，向左让出追踪按钮和邮件图标。
+                DurabilityFrame:ClearAllPoints()
+                self.placeDurability(DurabilityFrame, "TOPRIGHT", anchor, "BOTTOMLEFT", bottom and -46 or 15, 15)
+                DFUI:PositionMapQuestWatch()
+            end
+            if DFUI.PWBtoggleButton then
+                DFUI.PWBtoggleButton:ClearAllPoints()
+                DFUI.PWBtoggleButton:SetPoint("TOP", anchor, "BOTTOM", -1, -15-extra)
+            end
+            if DFUI.PWB_Panel and not DFUI_FRAMEPOS.DFUI_PWB_Panel then
+                DFUI.PWB_Panel:ClearAllPoints()
+                DFUI.PWB_Panel:SetPoint("TOP", anchor, "BOTTOM", 0, -45-extra)
+            end
+        end
+
+        function Setup:SizeHeader()
+            local d = DFUI.tempDB.Map
+            self.topPanel:SetWidth(d.topPanelWidth)
+            self.topPanel:SetHeight(d.topPanelHeight)
+            self.below = d.headerBelow and not DFUI_FRAMEPOS.MinimapTopPanel
+            local dx = DFUI_FRAMEPOS.Minimap and 0 or math.min(0, (d.mapSize-d.topPanelWidth)/2+30)
+            self.buffAnchor:ClearAllPoints()
+            if not DFUI_FRAMEPOS.MinimapTopPanel then
+                self.topPanel:ClearAllPoints()
+                if self.below then
+                    self.topPanel:SetPoint("TOP", Minimap, "BOTTOM", dx, -DFUI.MapHeaderGap(d))
+                else
+                    self.topPanel:SetPoint("BOTTOM", Minimap, "TOP", dx, DFUI.MapHeaderGap(d))
+                end
+            end
+            if self.below then
+                self.buffAnchor:SetPoint("TOPLEFT", Minimap, "TOP", dx-d.topPanelWidth/2, math.min(60,30+d.topPanelHeight))
+            else
+                self.buffAnchor:SetPoint("TOPLEFT", self.topPanel, "TOPLEFT", 0, 0)
+            end
+            self:PositionBelowMap()
+            self:PositionZoneText()
         end
 
         function Setup:Durability()
-            DurabilityFrame:ClearAllPoints()
-            DurabilityFrame:SetPoint("TOPRIGHT", Minimap, "BOTTOMLEFT", 15, 15)
+            self.placeDurability = DurabilityFrame.SetPoint
             DurabilityFrame.SetPoint = function() return end
             DurabilityFrame:SetScale(0.7)
+        end
+
+        -- 标准档案也带有任务追踪坐标。下置时只临时避让，不改写档案。
+        function DFUI:PositionMapQuestWatch()
+            local pos = DFUI_FRAMEPOS.DFUI_questframe
+            local base = self.defaultFramePos.DFUI_questframe
+            if pos and (pos.point ~= base.point or pos.ox ~= base.ox or pos.oy ~= base.oy) then return end
+            local f = Setup.questframe
+            f:ClearAllPoints()
+            if Setup.dockedBelow then
+                f:SetPoint("TOPRIGHT", DurabilityFrame, "BOTTOMRIGHT", 0, -6)
+            elseif pos then
+                self:ApplyFramePos(f, pos)
+            else
+                f:SetPoint("LEFT", Minimap, "LEFT", -150, -130)
+            end
         end
 
         function Setup:Questlog()
@@ -599,6 +831,7 @@ DFUI:NewMod("Map", 1, function()
                     end)
 
                     DFUI.PWBtoggleButton = toggleButton
+                    self:PositionBelowMap()
                     local c = DFUI:GetTempDB("Map", "mapColor")
                     local scale = 1 - (DFUI:GetTempDB("Map", "mapDarkMode") or 0)
                     if c then TintPWBToggle(c[1] * scale, c[2] * scale, c[3] * scale) end
@@ -652,44 +885,30 @@ DFUI:NewMod("Map", 1, function()
             return offset
         end
 
-        callbacks.mapDarkMode = function(value)
-            local intensity = DFUI:GetTempDB("Map", "mapDarkMode")
-            local mapColor = DFUI:GetTempDB("Map", "mapColor")
-            local r, g, b = mapColor[1] * (1 - intensity), mapColor[2] * (1 - intensity), mapColor[3] * (1 - intensity)
-            local color = value and {r, g, b} or {1, 1, 1}
-
-            Setup.minimapBorder:SetVertexColor(color[1], color[2], color[3])
-
-            local zoomInNormal = MinimapZoomIn:GetNormalTexture()
-            local zoomOutNormal = MinimapZoomOut:GetNormalTexture()
-            zoomInNormal:SetVertexColor(color[1], color[2], color[3])
-            zoomOutNormal:SetVertexColor(color[1], color[2], color[3])
-
-            local zoomInDisabled = MinimapZoomIn:GetDisabledTexture()
-            local zoomOutDisabled = MinimapZoomOut:GetDisabledTexture()
-            zoomInDisabled:SetVertexColor(color[1], color[2], color[3])
-            zoomOutDisabled:SetVertexColor(color[1], color[2], color[3])
-
-            TintPWBToggle(color[1], color[2], color[3])
-        end
-
-        callbacks.mapColor = function(value)
-            local intensity = DFUI:GetTempDB("Map", "mapDarkMode")
-            local r, g, b = value[1] * (1 - intensity), value[2] * (1 - intensity), value[3] * (1 - intensity)
-
-            Setup.minimapBorder:SetVertexColor(r, g, b)
-
-            local zoomInNormal = MinimapZoomIn:GetNormalTexture()
-            local zoomOutNormal = MinimapZoomOut:GetNormalTexture()
-            zoomInNormal:SetVertexColor(r, g, b)
-            zoomOutNormal:SetVertexColor(r, g, b)
-
-            local zoomInDisabled = MinimapZoomIn:GetDisabledTexture()
-            local zoomOutDisabled = MinimapZoomOut:GetDisabledTexture()
-            zoomInDisabled:SetVertexColor(r, g, b)
-            zoomOutDisabled:SetVertexColor(r, g, b)
-
+        local function tintMap()
+            local color = DFUI:GetTempDB("Map", "mapColor")
+            local scale = 1 - DFUI:GetTempDB("Map", "mapDarkMode")
+            local r, g, b = color[1] * scale, color[2] * scale, color[3] * scale
+            local N = DFUI.Tweaks
+            N:TintMapTexture(Setup.minimapBorder, r, g, b)
+            for _, button in ipairs({MinimapZoomIn, MinimapZoomOut}) do
+                N:TintMapTexture(button:GetNormalTexture(), r, g, b, .2)
+                N:TintMapTexture(button:GetDisabledTexture(), r, g, b, .2)
+                if button.GetPushedTexture then N:TintMapTexture(button:GetPushedTexture(), r, g, b, .2) end
+            end
             TintPWBToggle(r, g, b)
+        end
+        callbacks.mapDarkMode = tintMap
+        callbacks.mapColor = tintMap
+
+        local function positionCaps(square, pixel)
+            for i,t in ipairs(Setup.caps) do
+                local x,y,w,h = DFUI.MapRimCap(i, square, pixel)
+                t:ClearAllPoints()
+                t:SetPoint("CENTER", Minimap, "CENTER", x, y)
+                t:SetWidth(w)
+                t:SetHeight(h)
+            end
         end
 
         callbacks.mapSize = function(value)
@@ -706,12 +925,14 @@ DFUI:NewMod("Map", 1, function()
 
             -- 方、圆边框都是 512 方图，顶部金箭头约 88 × 44 像素。
             local pixel = (value + 2 * offset) / 512
+            positionCaps(DFUI:GetTempDB("Map", "mapSquare"), pixel)
             MinimapToggleButton:ClearAllPoints()
             MinimapToggleButton:SetPoint("CENTER", Minimap, "TOP", 0, offset - 22 * pixel)
             MinimapToggleButton:SetWidth(96 * pixel)
             MinimapToggleButton:SetHeight(48 * pixel)
             Setup.expandArrow:SetWidth(96 * pixel)
             Setup.expandArrow:SetHeight(96 * pixel)
+            Setup:SizeHeader()
         end
 
         callbacks.mapShadow = function(value)
@@ -752,61 +973,48 @@ DFUI:NewMod("Map", 1, function()
         end
 
         callbacks.showTopPanel = function(value)
-            if value then
-                Setup.topPanel:Show()
-            else
-                Setup.topPanel:Hide()
-            end
-        end
-
-        callbacks.topPanelWidth = function(value)
-            Setup.topPanel:SetWidth(value)
-        end
-
-        callbacks.topPanelHeight = function(value)
-            Setup.topPanel:SetHeight(value)
-        end
-
-        callbacks.zoneTextSize = function(value)
-            local fontValue = DFUI:GetTempDB("Map", "topPanelFont")
-            local fontPath = GetFontPath(fontValue)
-            MinimapZoneText:SetFont(fontPath, value, "")
-        end
-
-        callbacks.zoneTextY = function() Setup:PositionZoneText() end
-        callbacks.zoneTextX = callbacks.zoneTextY
-
-        callbacks.timeSize = function(value)
-            local fontValue = DFUI:GetTempDB("Map", "topPanelFont")
-            local fontPath = GetFontPath(fontValue)
-            Setup.timeText:SetFont(fontPath, value, "")
-        end
-
-        callbacks.timeY = function(value)
-            Setup.timeText:ClearAllPoints()
-            Setup.timeText:SetPoint("RIGHT", Setup.topPanel, "RIGHT", DFUI:GetTempDB("Map", "timeX"), value)
-        end
-
-        callbacks.timeX = function(value)
-            Setup.timeText:ClearAllPoints()
-            Setup.timeText:SetPoint("RIGHT", Setup.topPanel, "RIGHT", value, DFUI:GetTempDB("Map", "timeY"))
-        end
-
-        callbacks.mapTime = function(value)
-            if value then
-                Setup.timeFrame:Show()
-                Setup.timeText:Show()
+            if value then Setup.topPanel:Show() else Setup.topPanel:Hide() end
+            Setup:PositionBelowMap()
+            if value and DFUI:GetTempDB("Map", "mapTime") then
                 Setup.updateTimer.tick = 0
                 Setup.updateTimer:Show()
             else
-                Setup.timeFrame:Hide()
-                Setup.timeText:Hide()
                 Setup.updateTimer:Hide()
                 DFUI.activeScripts['MapTimeScript'] = false
             end
         end
 
+        callbacks.topPanelWidth = function() Setup:SizeHeader() end
+        callbacks.topPanelHeight = callbacks.topPanelWidth
+        callbacks.headerBelow = callbacks.topPanelWidth
+        callbacks.showPing = makeSignal()
+        callbacks.trackWaypoint = function() DFUI.MapNavigation:Refresh() end
+        local function updateHeader() Setup:PositionZoneText() end
+        callbacks.zoneTextSize = updateHeader
+        callbacks.zoneTextY = updateHeader
+        callbacks.zoneTextX = updateHeader
+        callbacks.timeSize = updateHeader
+        callbacks.timeY = updateHeader
+        callbacks.timeX = updateHeader
+        callbacks.topPanelFont = updateHeader
+        callbacks.timeFormat12h = updateHeader
+
+        callbacks.mapTime = function(value)
+            if value then
+                Setup.timeFrame:Show()
+                Setup.timeText:Show()
+            else
+                if GameTooltip:IsOwned(Setup.timeFrame) then GameTooltip:Hide() end
+                Setup.timeFrame:Hide()
+                Setup.timeText:Hide()
+            end
+            callbacks.showTopPanel(DFUI:GetTempDB("Map", "showTopPanel"))
+            updateHeader()
+        end
+
         callbacks.mapSquare = function(value)
+            local size = DFUI:GetTempDB("Map", "mapSize")
+            positionCaps(value, (size + 2 * CalculateTexOffset(size)) / 512)
             if value then
                 Setup.minimapBorder:SetTexture(Setup.texpath.. "map_dragonflight_square2.tga")
                 Setup.minimapShadow:SetTexture(Setup.texpath.. "map_dragonflight_square_shadow.tga")
@@ -840,19 +1048,7 @@ DFUI:NewMod("Map", 1, function()
             end
         end
 
-        callbacks.topPanelFont = function(value)
-            local fontPath = GetFontPath(value)
-            MinimapZoneText:SetFont(fontPath, DFUI:GetTempDB("Map", "zoneTextSize"), "")
-            Setup.timeText:SetFont(fontPath, DFUI:GetTempDB("Map", "timeSize"), "")
-        end
-
-        callbacks.timeFormat12h = function(value)
-            local localTime = value and string.gsub(date('%I:%M %p'), ' ', '  ') or date('%H:%M')
-            Setup.timeText:SetText(localTime)
-        end
-
         -- execute callbacks
-        callbacks.trackWaypoint = function() DFUI.MapNavigation:Refresh() end
         DFUI:NewCallbacks("Map", callbacks)
 
         f:UnregisterEvent("PLAYER_ENTERING_WORLD")
@@ -901,8 +1097,10 @@ DFUI:NewMod("Map", 1, function()
     local function ScanTrackingSpells()
         spells, byIcon = {}, {}
         local seen = {}
-        for tab = 1, GetNumSpellTabs() do
+        for tab = 1, (GetNumSpellTabs() or 0) do
             local _, _, offset, count = GetSpellTabInfo(tab)
+            -- A tab may not be populated yet during a world transition.
+            if not offset or not count then offset, count = 0, 0 end
             for index = offset + 1, offset + count do
                 local name = GetSpellName(index, "spell")
                 local def = trackingByName[name]
@@ -981,7 +1179,7 @@ DFUI:NewMod("Map", 1, function()
         end
         if texture then GameTooltip:AddLine("Shift + 左键取消追踪", 1, 1, 1) end
         if tracker._dfMovableInit then
-            GameTooltip:AddLine("Ctrl + Alt + Shift 拖动位置", 0.8, 0.75, 0.6)
+            GameTooltip:AddLine("按 Ctrl + Alt + Shift 进入编辑模式", 0.8, 0.75, 0.6)
         end
         GameTooltip:Show()
     end
@@ -995,7 +1193,8 @@ DFUI:NewMod("Map", 1, function()
             return
         end
         local image = active and active.texture or texture or "Interface\\Buttons\\WHITE8X8"
-        if image ~= displayed or rescan then
+        local changed = image ~= displayed
+        if changed then
             displayed = image
             icon:SetTexture(image)
             if texture then
@@ -1007,12 +1206,33 @@ DFUI:NewMod("Map", 1, function()
                 border:SetVertexColor(0.79, 0.73, 0.62)
                 lens:Show()
             end
-            if GameTooltip:IsOwned(tracker) then ShowTrackingTip() end
         end
+        if (changed or rescan) and GameTooltip:IsOwned(tracker) then ShowTrackingTip() end
         if not tracker:IsShown() then tracker:Show() end
     end
 
+    -- The tracker itself can be hidden until the first tracking spell is learned.
+    -- Use the existing Map frame for one update, or flush before interaction.
+    local pendingScan, leaving
+    local function FlushTracking()
+        if not pendingScan then return end
+        pendingScan = nil
+        f:SetScript("OnUpdate", nil)
+        ScanTrackingSpells()
+        RefreshTracking(true)
+    end
+
     local function SelectTracking(name)
+        if leaving then return end
+        FlushTracking()
+        -- An open menu can outlive its spellbook entries.
+        if name then
+            local known
+            for _, spell in ipairs(spells) do
+                if spell.name == name then known = true break end
+            end
+            if not known then return end
+        end
         if name then CastSpellByName(name) else CancelTrackingBuff() end
         RefreshTracking()
     end
@@ -1027,6 +1247,7 @@ DFUI:NewMod("Map", 1, function()
     end
 
     local function BuildTrackingMenu(level)
+        FlushTracking()
         local mode = CycleMode()
         if level == 2 and UIDROPDOWNMENU_MENU_VALUE == "cycle" then
             for _, value in ipairs(cycleModes) do
@@ -1071,6 +1292,8 @@ DFUI:NewMod("Map", 1, function()
     end
 
     local function OpenTrackingMenu()
+        if leaving then return end
+        FlushTracking()
         if table.getn(spells) == 0 and not GetTrackingTexture() then
             DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00没有可用的追踪技能。|r")
             return
@@ -1081,9 +1304,12 @@ DFUI:NewMod("Map", 1, function()
     end
 
     tracker:SetScript("OnClick", function()
-        if arg1 == "RightButton" then
+        if leaving then return end
+        local button = arg1
+        FlushTracking()
+        if button == "RightButton" then
             OpenTrackingMenu()
-        elseif arg1 == "LeftButton" then
+        elseif button == "LeftButton" then
             local active, texture = CurrentTracking()
             if IsShiftKeyDown() then
                 if not IsControlKeyDown() and not IsAltKeyDown() and texture then SelectTracking(nil) end
@@ -1099,17 +1325,39 @@ DFUI:NewMod("Map", 1, function()
             end
         end
     end)
-    tracker:SetScript("OnEnter", ShowTrackingTip)
+    tracker:SetScript("OnEnter", function()
+        if leaving then return end
+        FlushTracking()
+        if tracker:IsShown() then ShowTrackingTip() end
+    end)
     tracker:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local showMenuState = DFUI.MapButtonFeedback(tracker)
+    if DropDownList1 then
+        HookScript(DropDownList1, "OnShow", function()
+            showMenuState(UIDROPDOWNMENU_OPEN_MENU == menu:GetName())
+        end)
+        HookScript(DropDownList1, "OnHide", function() showMenuState(false) end)
+    end
     tracker:RegisterEvent("PLAYER_ENTERING_WORLD")
+    tracker:RegisterEvent("PLAYER_LEAVING_WORLD")
     tracker:RegisterEvent("SPELLS_CHANGED")
     tracker:RegisterEvent("LEARNED_SPELL_IN_TAB")
     tracker:RegisterEvent("PLAYER_AURAS_CHANGED")
     tracker:RegisterEvent("MINIMAP_UPDATE_TRACKING")
     tracker:SetScript("OnEvent", function()
-        local rescan = event == "PLAYER_ENTERING_WORLD" or event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB"
-        if rescan then ScanTrackingSpells() end
-        RefreshTracking(rescan)
+        if event == "PLAYER_LEAVING_WORLD" then
+            leaving, pendingScan = true, nil
+            f:SetScript("OnUpdate", nil)
+            return
+        end
+        if event == "PLAYER_ENTERING_WORLD" then leaving = nil end
+        if leaving or pendingScan then return end
+        if event == "PLAYER_ENTERING_WORLD" or event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
+            pendingScan = true
+            f:SetScript("OnUpdate", FlushTracking)
+        else
+            RefreshTracking()
+        end
     end)
     _G.SLASH_DFUITRACK1 = "/track"
     SlashCmdList["DFUITRACK"] = OpenTrackingMenu

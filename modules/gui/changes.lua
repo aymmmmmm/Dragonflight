@@ -33,6 +33,12 @@ function S:Write(m,k,v,silent)
     local before=DFUI:GetTempDB(m,k)
     if silent then DFUI:SetTempDBNoCallback(m,k,v) else DFUI:SetTempDB(m,k,v) end
     if not same(before,DFUI:GetTempDB(m,k)) then
+        DFUI.tools.CloseHelp()
+        if self.elements and ((m=="Player" and k=="textShow") or (m=="Assist" and (k=="autoBoP" or k=="masterOn"))
+            or (m=="SuperWoW" and (k=="shiftloot" or k=="autoloot")) or (m=="Raid" and k=="compact")
+            or (m=="ItemCompare" and k=="enableItemCompare")) then
+            self.elements:RefreshHelpLabels()
+        end
         if m=="Raid" and string.find(k,"^track%a+[1-8]$") then self:Remember("Raid.tracking")
         else self:Remember(m.."."..k) end
         if m=="Raid" and self.raidCard then
@@ -102,7 +108,14 @@ local function formatValue(r,v)
     if v==nil then return "未加载" end
     if type(v)=="boolean" then return v and "开" or "关" end
     if r.kind=="checkbox" then return v=="1" and "开" or "关" end
-    if type(v)=="table" then return table.concat(v,", ") end
+    if type(v)=="table" then
+        local spec=DFUI.defaults[r.m] and DFUI.defaults[r.m][r.k]
+        if spec and spec[2]=="colour" and table.getn(v)==3 and tonumber(v[1]) and tonumber(v[2]) and tonumber(v[3]) then
+            local function channel(c) return math.floor(math.max(0,math.min(1,c))*255+.5) end
+            return string.format("#%02X%02X%02X",channel(v[1]),channel(v[2]),channel(v[3]))
+        end
+        return table.concat(v,", ")
+    end
     if r.kind=="list" then return v=="" and "空" or "已设置" end
     if r.m=="Assist" and string.find(r.k,"^roll") then
         local L=DFUI.Assist.L
@@ -171,7 +184,7 @@ function S:ChoiceWarning(id,value)
     if id=="Colors.colorScheme" then return "切换配色方案会替换当前档案的职业颜色" end
 end
 
-function S:GuardChoice(m,k,value)
+function S:GuardChoice(m,k,value,fromSearch)
     local work=self.base and self.base.workspace
     if work then return work:GuardChoice(m,k,value) end
     local id=m.."."..k
@@ -184,6 +197,7 @@ function S:GuardChoice(m,k,value)
     self:SizeResults()
     self.panel:Show()
     self:AskChange(r,warning,value)
+    self.confirm.fromSearch=fromSearch
     return true
 end
 
@@ -208,7 +222,7 @@ function S:ResetOne(r,confirmed)
 end
 
 function S:PaintActions(b,r)
-    if self.base.workspace and (r.m=="Nameplates" or r.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external" then
+    if (r.m=="Nameplates" or r.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external" then
         b.reset:Hide()
     elseif (self:Different(r) or (r.field and DFUI.Plates.active and DFUI.Plates.active.repaired[r.field])) and (r.m~="full" or self:CanEditPlate(r)) then
         b.reset:Show()
@@ -251,7 +265,7 @@ function S:BuildActions()
     confirm:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
     confirm:SetBackdropColor(.055,.042,.034,1)
     local text=T.CreateFont(confirm,14,"",{1,.82,.35})
-    text:SetWidth(720)
+    confirm.message=text
     text:SetPoint("CENTER",confirm,"CENTER",0,36)
     local yes=T.CreateButton(confirm,"确认恢复",128,32)
     local no=T.CreateButton(confirm,"取消",128,32)
@@ -270,12 +284,13 @@ function S:BuildActions()
     end
     confirm:SetScript("OnHide",function()
         confirm.pending,confirm.db,confirm.profile=nil,nil,nil
-        confirm.before,confirm.choice=nil,nil
+        confirm.before,confirm.choice,confirm.fromSearch=nil,nil,nil
     end)
     local function cancel()
-        local direct=confirm.choice~=nil
+        local direct=confirm.choice~=nil and not confirm.fromSearch
         confirm:Hide()
-        if direct then self.panel:Hide() end
+        if direct then self.panel:Hide()
+        elseif not self.base.workspace then self.edit:SetFocus() end
     end
     no:SetScript("OnClick",cancel)
     yes:SetScript("OnClick",function()
@@ -283,9 +298,11 @@ function S:BuildActions()
         local current=r and profile()==confirm.profile and confirm.db==DFUI.tempDB
             and same(confirm.before,self:Values(r))
         local value=confirm.choice
+        local fromSearch=confirm.fromSearch
         cancel()
         if not current then return end
         if value~=nil then
+            if fromSearch then return self:Shortcut(r.m,r.k,value) end
             self:Write(r.m,r.k,value)
             self:Sync(r)
             return
@@ -294,7 +311,7 @@ function S:BuildActions()
         self:Refresh(true)
     end)
     for _,row in ipairs(self.rows) do
-        local reset=T.CreateButton(row,"恢复默认",110,30)
+        local reset=T.CreateButton(row,"恢复默认",104,24)
         row.reset=reset
         reset:SetPoint("RIGHT",row,"RIGHT",-6,0)
         function reset:showTip()

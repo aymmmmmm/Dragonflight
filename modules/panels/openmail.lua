@@ -14,6 +14,8 @@ DFUI:NewMod("OpenMail", 5, function()
         end
     end
 
+    -- 仅裁物品附件，信纸及钱币使用各自的完整图案。
+    if OpenMailPackageButtonIconTexture then DFUI.ItemArt.Icon(OpenMailPackageButtonIconTexture) end
     if OpenMailCloseButton then OpenMailCloseButton:Hide() end
 
     local customBg = DFUI.CreatePaperDollFrame("DFUI_OpenMailBg", OpenMailFrame, 384, 512, 2)

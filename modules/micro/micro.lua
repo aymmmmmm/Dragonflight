@@ -9,11 +9,85 @@ DFUI:NewDefaults("Micro", {
     smallFPS = {false, "checkbox", nil, nil, "功能调整", 7, "显示更小的帧率/延迟监控 (CTRL+R)", nil, nil},
 })
 
+-- 原色图集每格 38×52。第 8 个唱片是本地定制图，仅有亮、暗两态。
+local function region(x,y,w,h)
+    return {x/256,(x+(w or 38))/256,y/512,(y+(h or 52))/512}
+end
+local menu = {
+    {nil, region(1,325), region(121,163), region(81,217)},
+    {"spellbook", region(121,55), region(81,433), region(189,433)},
+    {"talents", region(161,1), region(81,271), region(81,1)},
+    {"quest", region(201,271), region(121,271), region(41,433)},
+    {"tabard", region(41,55), region(1,1), region(41,1)},
+    {"book", region(1,271), region(201,163), region(161,163)},
+    {"eye", region(1,163), region(81,109), region(41,109)},
+    {"horseshoe", region(82,325,37,49), region(82,378,37,51), region(82,378,37,51)},
+    {"shield", region(161,109), region(161,55), region(201,55)},
+    {"wow", region(1,109), region(161,271), region(121,325)},
+    {"question", region(201,217), region(121,217), region(161,217)},
+}
+local microPath = "Interface\\AddOns\\Dragonflight\\media\\tex\\micromenu\\"
+local colorUV = {37/128,88/128,29/128,99/128}
+local states = {"regular","faded","highlight","disabled"}
+-- Icons-Classes 的排列与角色面板一致。每列一个职业，前三行为彩色，后三行为灰度。
+local classPath = microPath.."player-classes.tga"
+local classArt = {}
+for token,coords in pairs(DFUI:GetEnv().DFUI_CLASS_ICON_COORDS) do
+    local column = math.floor(coords[1]*4+.5) + 4*math.floor(coords[3]*4+.5)
+    if column < 9 then
+        local x = column*56+2
+        local rows = {}
+        for row=0,5 do
+            local y = row*80+5
+            rows[row+1] = {x/512,(x+51)/512,y/512,(y+70)/512}
+        end
+        classArt[token] = rows
+    end
+end
+local function microArt(index,state,color)
+    if index==1 then
+        local _,class = UnitClass("player")
+        local rows = classArt[class]
+        if rows then return classPath, rows[state+(color and 0 or 3)] end
+        -- 登录早期职业尚未就绪时用原版角色剪影。
+    end
+    local entry = menu[index]
+    if color and entry[1] then
+        return microPath.."color_micro\\"..entry[1].."-"..states[state]..".tga", colorUV
+    end
+    return microPath.."uimicromenu2x.tga", entry[state+1]
+end
+DFUI.MicroArt = microArt
+
+-- Keep the atlas index stable even when optional client buttons are absent.
+function DFUI.MicroButtonAvailable(index)
+    if index==6 then return ShowTWBGQueueMenu end
+    if index==7 then return LFT_Toggle end
+    if index==8 then return EBCMinimapDropdown and ShowEBCMinimapDropdown end
+    return true
+end
+
+function DFUI.MicroTalentLocked()
+    return UnitLevel("player") < 10
+end
+
+local function styleButton(button,index,color)
+    local path,uv = microArt(index,1,color)
+    button:SetNormalTexture(path)
+    button:GetNormalTexture():SetTexCoord(unpack(uv))
+    path,uv = microArt(index,2,color)
+    button:SetPushedTexture(path)
+    button:GetPushedTexture():SetTexCoord(unpack(uv))
+    path,uv = microArt(index,3,color)
+    button:SetHighlightTexture(path)
+    button:GetHighlightTexture():SetTexCoord(unpack(uv))
+end
+
 DFUI:NewMod("Micro", 1, function()
     local zh = GetLocale()=="zhCN" or GetLocale()=="zhTW"
     -- setup
     local Setup = {
-        texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\micromenu\\",
+        texpath = microPath,
         fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
 
         buttons = {},
@@ -143,9 +217,10 @@ DFUI:NewMod("Micro", 1, function()
             local lowLevelTalentsButton = CreateFrame("Button", "DFUILowLevelTalentsButton", Setup.microMenuContainer)
             lowLevelTalentsButton:SetWidth(Setup.buttonWidth)
             lowLevelTalentsButton:SetHeight(Setup.buttonHeight)
-            lowLevelTalentsButton:SetPoint("TOPLEFT", Setup.buttons[2], "TOPLEFT", Setup.buttonWidth + Setup.buttonSpacing, 0)
-            lowLevelTalentsButton:SetNormalTexture(Setup.texpath.. "color_micro\\talents-disabled.tga")
-            lowLevelTalentsButton:GetNormalTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
+            lowLevelTalentsButton:SetPoint("TOPLEFT", Setup.buttons[3], "TOPLEFT", 0, 0)
+            local path,uv = microArt(3,4,true)
+            lowLevelTalentsButton:SetNormalTexture(path)
+            lowLevelTalentsButton:GetNormalTexture():SetTexCoord(unpack(uv))
 
             lowLevelTalentsButton:SetScript("OnEnter", function()
                 GameTooltip:SetOwner(lowLevelTalentsButton, "ANCHOR_RIGHT")
@@ -161,8 +236,7 @@ DFUI:NewMod("Micro", 1, function()
             DFUI.lowLevelTalentsButton = lowLevelTalentsButton
 
             local function UpdateTalentButtonVisibility()
-                local playerLevel = UnitLevel("player")
-                if playerLevel < 10 then
+                if DFUI.MicroTalentLocked() then
                     lowLevelTalentsButton:Show()
                     Setup.buttons[3]:Hide()
                 else
@@ -215,40 +289,10 @@ DFUI:NewMod("Micro", 1, function()
                 end
             end
         end
-
-        local charBtn = self.buttons[1]
-        if charBtn then
-            local path = self.texpath .. "uimicromenu2x.tga"
-            charBtn:SetNormalTexture(path)
-            if charBtn:GetNormalTexture() then
-                charBtn:GetNormalTexture():SetTexCoord(2/256, 37/256, 324/512, 372/512)
-                charBtn:GetNormalTexture():Show()
-            end
-            charBtn:SetPushedTexture(path)
-            if charBtn:GetPushedTexture() then
-                -- characterinfo-down（暗金压暗版），与 Highlight 的 -mouseover（金色）区分开
-                charBtn:GetPushedTexture():SetTexCoord(122/256, 157/256, 162/512, 210/512)
-            end
-            charBtn:SetHighlightTexture(path)
-            if charBtn:GetHighlightTexture() then
-                charBtn:GetHighlightTexture():SetTexCoord(82/256, 116/256, 216/512, 264/512)
-            end
-
-            -- 曾在此叠过自制角色头像（SetPortraitTexture 带不透明黑底，1.12 无遮罩 API 去不掉；
-            -- retail DF 角色按钮本就是纯 CharacterInfo 图标，无头像）→ 已移除。
-            -- charBtn 是 vanilla frame，跨 /reload 不销毁，旧纹理/事件 frame 会残留，显式清掉。
-            if charBtn._dfPortrait then
-                charBtn._dfPortrait:Hide()
-                charBtn._dfPortrait:SetTexture(nil)
-            end
-            if charBtn._dfPortraitEvents then
-                charBtn._dfPortraitEvents:UnregisterAllEvents()
-                charBtn._dfPortraitEvents:SetScript("OnEvent", nil)
-            end
-        end
     end
 
     function Setup:HideOtherUI()
+        -- 原生脚本仍可刷新隐藏头像，按钮三态由公共图集负责。
         if MicroButtonPortrait then MicroButtonPortrait:Hide() end
         if ShopMicroButton then ShopMicroButton:Hide() end
         if PVPMicroButton then PVPMicroButton:Hide() end
@@ -434,11 +478,8 @@ DFUI:NewMod("Micro", 1, function()
         if DFUI.microMenuContainer and Setup.buttons then
             -- Preserve atlas indices while omitting missing client extensions.
             local count = 0
-            for _, button in ipairs(Setup.buttons) do
-                local missing = (button == Setup.pvpButton and not ShowTWBGQueueMenu)
-                    or (button == Setup.lftButton and not LFT_Toggle)
-                    or (button == Setup.ebcButton and not (EBCMinimapDropdown and ShowEBCMinimapDropdown))
-                if missing then
+            for index, button in ipairs(Setup.buttons) do
+                if not DFUI.MicroButtonAvailable(index) then
                     button:Hide()
                 else
                     if button == Setup.pvpButton or button == Setup.lftButton or button == Setup.ebcButton then
@@ -454,196 +495,10 @@ DFUI:NewMod("Micro", 1, function()
     end
 
     callbacks.switchColor = function(value)
-        if value then
-            local colorpath = Setup.texpath.. "color_micro\\"
-
-            if Setup.buttons[2] then
-                Setup.buttons[2]:SetNormalTexture(colorpath .. "spellbook-regular.tga")
-                Setup.buttons[2]:GetNormalTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[2]:SetPushedTexture(colorpath .. "spellbook-faded.tga")
-                Setup.buttons[2]:GetPushedTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[2]:SetHighlightTexture(colorpath .. "spellbook-highlight.tga")
-                Setup.buttons[2]:GetHighlightTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-            end
-
-            if Setup.buttons[3] then
-                Setup.buttons[3]:SetNormalTexture(colorpath .. "talents-regular.tga")
-                Setup.buttons[3]:GetNormalTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[3]:SetPushedTexture(colorpath .. "talents-faded.tga")
-                Setup.buttons[3]:GetPushedTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[3]:SetHighlightTexture(colorpath .. "talents-highlight.tga")
-                Setup.buttons[3]:GetHighlightTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-            end
-
-            Setup:LowLevelTalentButton()
-
-            if Setup.buttons[4] then
-                Setup.buttons[4]:SetNormalTexture(colorpath .. "quest-regular.tga")
-                Setup.buttons[4]:GetNormalTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[4]:SetPushedTexture(colorpath .. "quest-faded.tga")
-                Setup.buttons[4]:GetPushedTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[4]:SetHighlightTexture(colorpath .. "quest-highlight.tga")
-                Setup.buttons[4]:GetHighlightTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-            end
-
-            if Setup.buttons[5] then
-                Setup.buttons[5]:SetNormalTexture(colorpath .. "tabard-regular.tga")
-                Setup.buttons[5]:GetNormalTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[5]:SetPushedTexture(colorpath .. "tabard-faded.tga")
-                Setup.buttons[5]:GetPushedTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[5]:SetHighlightTexture(colorpath .. "tabard-highlight.tga")
-                Setup.buttons[5]:GetHighlightTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-            end
-
-            if Setup.buttons[6] then
-                Setup.buttons[6]:SetNormalTexture(colorpath .. "book-regular.tga")
-                Setup.buttons[6]:GetNormalTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[6]:SetPushedTexture(colorpath .. "book-faded.tga")
-                Setup.buttons[6]:GetPushedTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[6]:SetHighlightTexture(colorpath .. "book-highlight.tga")
-                Setup.buttons[6]:GetHighlightTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-            end
-
-            if Setup.buttons[7] then
-                Setup.buttons[7]:SetNormalTexture(colorpath .. "eye-regular.tga")
-                Setup.buttons[7]:GetNormalTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[7]:SetPushedTexture(colorpath .. "eye-faded.tga")
-                Setup.buttons[7]:GetPushedTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[7]:SetHighlightTexture(colorpath .. "eye-highlight.tga")
-                Setup.buttons[7]:GetHighlightTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-            end
-
-            if Setup.buttons[8] then
-                Setup.buttons[8]:SetNormalTexture(colorpath .. "horseshoe-regular.tga")
-                Setup.buttons[8]:GetNormalTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[8]:SetPushedTexture(colorpath .. "horseshoe-faded.tga")
-                Setup.buttons[8]:GetPushedTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[8]:SetHighlightTexture(colorpath .. "horseshoe-highlight.tga")
-                Setup.buttons[8]:GetHighlightTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-            end
-
-            if Setup.buttons[9] then
-                Setup.buttons[9]:SetNormalTexture(colorpath .. "shield-regular.tga")
-                Setup.buttons[9]:GetNormalTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[9]:SetPushedTexture(colorpath .. "shield-faded.tga")
-                Setup.buttons[9]:GetPushedTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[9]:SetHighlightTexture(colorpath .. "shield-highlight.tga")
-                Setup.buttons[9]:GetHighlightTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-            end
-
-            if Setup.buttons[10] then
-                Setup.buttons[10]:SetNormalTexture(colorpath .. "wow-regular.tga")
-                Setup.buttons[10]:GetNormalTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[10]:SetPushedTexture(colorpath .. "wow-faded.tga")
-                Setup.buttons[10]:GetPushedTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[10]:SetHighlightTexture(colorpath .. "wow-highlight.tga")
-                Setup.buttons[10]:GetHighlightTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-            end
-
-            if Setup.buttons[11] then
-                Setup.buttons[11]:SetNormalTexture(colorpath .. "question-regular.tga")
-                Setup.buttons[11]:GetNormalTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[11]:SetPushedTexture(colorpath .. "question-faded.tga")
-                Setup.buttons[11]:GetPushedTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-                Setup.buttons[11]:SetHighlightTexture(colorpath .. "question-highlight.tga")
-                Setup.buttons[11]:GetHighlightTexture():SetTexCoord(36/128, 86/128, 29/128, 98/128)
-            end
-        else
-            if Setup.buttons[2] then
-                Setup.buttons[2]:SetNormalTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[2]:GetNormalTexture():SetTexCoord(122/256, 157/256, 54/512, 102/512)
-                Setup.buttons[2]:SetPushedTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[2]:GetPushedTexture():SetTexCoord(82/256, 117/256, 432/512, 480/512)
-                Setup.buttons[2]:SetHighlightTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[2]:GetHighlightTexture():SetTexCoord(190/256, 225/256, 432/512, 480/512)
-            end
-
-            if Setup.buttons[3] then
-                Setup.buttons[3]:SetNormalTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[3]:GetNormalTexture():SetTexCoord(162/256, 197/256, 0/512, 48/512)
-                Setup.buttons[3]:SetPushedTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[3]:GetPushedTexture():SetTexCoord(82/256, 117/256, 270/512, 318/512)
-                Setup.buttons[3]:SetHighlightTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[3]:GetHighlightTexture():SetTexCoord(82/256, 117/256, 0/512, 48/512)
-            end
-
-            Setup:LowLevelTalentButton()
-
-            if Setup.buttons[4] then
-                Setup.buttons[4]:SetNormalTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[4]:GetNormalTexture():SetTexCoord(202/256, 237/256, 270/512, 318/512)
-                Setup.buttons[4]:SetPushedTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[4]:GetPushedTexture():SetTexCoord(122/256, 157/256, 270/512, 318/512)
-                Setup.buttons[4]:SetHighlightTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[4]:GetHighlightTexture():SetTexCoord(42/256, 77/256, 432/512, 480/512)
-            end
-
-            if Setup.buttons[5] then
-                Setup.buttons[5]:SetNormalTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[5]:GetNormalTexture():SetTexCoord(42/256, 76/256, 54/512, 102/512)
-                Setup.buttons[5]:SetPushedTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[5]:GetPushedTexture():SetTexCoord(2/256, 36/256, 0/512, 48/512)
-                Setup.buttons[5]:SetHighlightTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[5]:GetHighlightTexture():SetTexCoord(42/256, 77/256, 0/512, 48/512)
-            end
-
-            if Setup.buttons[6] then
-                Setup.buttons[6]:SetNormalTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[6]:GetNormalTexture():SetTexCoord(0/256, 37/256, 269/512, 319/512)
-                Setup.buttons[6]:SetPushedTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[6]:GetPushedTexture():SetTexCoord(200/256, 237/256, 161/512, 211/512)
-                Setup.buttons[6]:SetHighlightTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[6]:GetHighlightTexture():SetTexCoord(161/256, 197/256, 161/512, 211/512)
-            end
-
-            if Setup.buttons[7] then
-                Setup.buttons[7]:SetNormalTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[7]:GetNormalTexture():SetTexCoord(0/256, 38/256, 161/512, 211/512)
-                Setup.buttons[7]:SetPushedTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[7]:GetPushedTexture():SetTexCoord(80/256, 118/256, 107/512, 157/512)
-                Setup.buttons[7]:SetHighlightTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[7]:GetHighlightTexture():SetTexCoord(41/256, 78/256, 107/512, 157/512)
-            end
-
-            if Setup.buttons[8] then
-                -- EBC(唱片)是上游自塞进 atlas 的自定义图，只有亮/暗两态、没有金色 mouseover 版，
-                -- 所以这里 Pushed 与 Highlight 只能共用暗版（其余按钮都已拆成 -down / -mouseover）
-                Setup.buttons[8]:SetNormalTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[8]:GetNormalTexture():SetTexCoord(82/256, 119/256, 325/512, 374/512)
-                Setup.buttons[8]:SetPushedTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[8]:GetPushedTexture():SetTexCoord(82/256, 119/256, 378/512, 429/512)
-                Setup.buttons[8]:SetHighlightTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[8]:GetHighlightTexture():SetTexCoord(82/256, 119/256, 378/512, 429/512)
-            end
-
-            if Setup.buttons[9] then
-                Setup.buttons[9]:SetNormalTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[9]:GetNormalTexture():SetTexCoord(162/256, 196/256, 107/512, 157/512)
-                Setup.buttons[9]:SetPushedTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[9]:GetPushedTexture():SetTexCoord(162/256, 196/256, 53/512, 103/512)
-                Setup.buttons[9]:SetHighlightTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[9]:GetHighlightTexture():SetTexCoord(202/256, 237/256, 54/512, 102/512)
-            end
-
-            if Setup.buttons[10] then
-                Setup.buttons[10]:SetNormalTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[10]:GetNormalTexture():SetTexCoord(2/256, 37/256, 107/512, 157/512)
-                Setup.buttons[10]:SetPushedTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[10]:GetPushedTexture():SetTexCoord(162/256, 197/256, 269/512, 319/512)
-                Setup.buttons[10]:SetHighlightTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[10]:GetHighlightTexture():SetTexCoord(122/256, 157/256, 323/512, 372/512)
-            end
-
-            if Setup.buttons[11] then
-                Setup.buttons[11]:SetNormalTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[11]:GetNormalTexture():SetTexCoord(202/256, 237/256, 215/512, 265/512)
-                Setup.buttons[11]:SetPushedTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[11]:GetPushedTexture():SetTexCoord(122/256, 157/256, 215/512, 265/512)
-                Setup.buttons[11]:SetHighlightTexture(Setup.texpath .. "uimicromenu2x.tga")
-                Setup.buttons[11]:GetHighlightTexture():SetTexCoord(162/256, 198/256, 215/512, 265/512)
-            end
+        for i=1,table.getn(menu) do
+            if Setup.buttons[i] then styleButton(Setup.buttons[i],i,value) end
         end
-
+        Setup:LowLevelTalentButton()
         callbacks.microColor(DFUI:GetTempDB("Micro", "microColor"))
     end
 
@@ -689,9 +544,13 @@ DFUI:NewMod("Micro", 1, function()
     optional:RegisterEvent("PLAYER_ENTERING_WORLD")
     optional:RegisterEvent("ADDON_LOADED")
     optional:SetScript("OnEvent", function()
+        if event=="PLAYER_ENTERING_WORLD" then
+            styleButton(CharacterMicroButton,1,DFUI:GetTempDB("Micro","switchColor"))
+            callbacks.microColor(DFUI:GetTempDB("Micro","microColor"))
+        end
         callbacks.microSpacing(DFUI:GetTempDB("Micro", "microSpacing"))
-        if ShowTWBGQueueMenu and LFT_Toggle and EBCMinimapDropdown and ShowEBCMinimapDropdown then
-            optional:UnregisterAllEvents()
+        if DFUI.MicroButtonAvailable(6) and DFUI.MicroButtonAvailable(7) and DFUI.MicroButtonAvailable(8) then
+            optional:UnregisterEvent("ADDON_LOADED")
         end
     end)
 end)

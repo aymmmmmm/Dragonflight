@@ -375,7 +375,7 @@ function W:Attach(base,home)
     base.workspace,self.base=self,base
     local main,title=base.mainFrame,base.titleFrame
     base.frameArt:Hide()
-    base.tabFrame:Hide() base.panelTitle:Hide() base.wheelHint:Hide() base.subFrame:Hide()
+    base.tabFrame:Hide() base.pageHelp:Hide() base.panelTitle:Hide() base.wheelHint:Hide() base.subFrame:Hide()
     base:StopScroll()
     base.CONSTANTS.SCROLL_STEP_SIZE=132
     title:ClearAllPoints() title:SetPoint("BOTTOM",main,"TOP",0,0)

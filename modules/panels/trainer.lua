@@ -3,7 +3,6 @@ setfenv(1, DFUI:GetEnv())
 local TEX = DFUI:GetInfoOrCons("tex")
 
 local DF_GOLD = {1.00, 0.82, 0.00}        -- 标题金
-local SLOT    = TEX .. "panels\\df\\professions\\slot_blue.tga"  -- DF 图标边框（复用专业槽位素材）
 local NAME_GUTTER_X = 22                   -- 技能行名字左缘距"行左缘"的留白(留出 header 的 +/− 折叠按钮位;调大=名字更靠右)
 local RANK_GUTTER_X = 6                     -- 等级文字紧跟名字右侧的间隙(px)，游戏内可微调
 
@@ -275,10 +274,8 @@ DFUI:NewMod("Trainer", 5, function()
         -- 9. 详情区换皮：图标加 DF 边框 + 标题转金（不 reparent，保留 ScrollFrame 滚动）
         if ClassTrainerSkillIcon and not ClassTrainerSkillIcon._dfBorder then
             local b = ClassTrainerSkillIcon:CreateTexture(nil, "OVERLAY")
-            b:SetTexture(SLOT)
-            b:SetTexCoord(12/64, 51/64, 12/64, 51/64)
-            b:SetPoint("TOPLEFT", ClassTrainerSkillIcon, "TOPLEFT", -4, 4)
-            b:SetPoint("BOTTOMRIGHT", ClassTrainerSkillIcon, "BOTTOMRIGHT", 4, -4)
+            DFUI.ItemArt.Border(b, 3)
+            DFUI.ItemArt.FitBorder(b, ClassTrainerSkillIcon, ClassTrainerSkillIcon:GetWidth())
             ClassTrainerSkillIcon._dfBorder = b
         end
         if ClassTrainerSkillName and ClassTrainerSkillName.SetTextColor then

@@ -21,6 +21,8 @@ dragonflight 是面向中文 Turtle WoW 玩家的 Dragonflight 风格 UI 插件�
 
 参考文档：`dragonflight-comparison.md`（三仓库对比）、`dfui-vs-df3-comparison.md`（DFUI vs DF3 对比）、`dragonflight-feature-discovery.md`（功能清单）、`dragonflight-optimization-guide.md`（优化路线图）、`dragonflight-execution-plan.md`（执行方案）、`dragonflight-talent-planning.md`（天赋规划设计）；面板/拾取专项见 `panel-skinning-progress.md`、`loot-module-progress.md`
 
+[巨龙时代对齐与《无限》体验改进计划](forever-alignment-execution-plan.md) · 2026-12-18 规划。现有离线基线已核对，首批拟实施编辑吸附、快捷绑定和动作条适配。
+
 ---
 
 ## 一、已完成工作

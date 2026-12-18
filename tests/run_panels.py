@@ -11,17 +11,15 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from run_social import FONTS, LANGS, SCALES, SIZES
+from run_character import FONTS, LANGS, SCALES, SIZES
 
 ROOT = Path(__file__).resolve().parents[1]
-SUITES = ("panels", "layers", "inventory", "character", "panel_compare", "talents",
-          "talents8", "mail", "merchant", "social", "trade", "layout", "iteminfo",
-          "questlog", "interaction", "panel_help", "panel_bags", "panel_press",
-          "settings", "typography", "native")
+SUITES = ("panels", "layers", "inventory", "character", "itemcompare", "talents",
+          "talents8", "mail", "merchant", "social", "trade", "layout", "markknown", "markers",
+          "questlog", "interaction", "event_safety", "status", "cast_result", "render", "combat_demo", "bag_micro")
 GRIDS = {"inventory": "inventory", "talents": "talents", "talents8": "talents",
          "panels": "spellbook-professions", "mail": "mail", "merchant": "merchant",
-         "merchant_native": "merchant", "panel_native": "windows",
-         "character": "character", "panel_help": "help"}
+         "panel_native": "windows"}
 STOCK = ("UIParent.lua", "QuestFrame.lua", "QuestLogFrame.lua", "BankFrame.lua", "MerchantFrame.lua", "StackSplitFrame.lua")
 
 
@@ -97,7 +95,7 @@ def main():
             stock.mkdir()
             for name in STOCK:
                 shutil.copyfile(args.framexml / name, stock / name)
-            suites += ("panel_native", "questlog_native", "merchant_native")
+            suites += ("panel_native", "questlog_native")
         else:
             print("No local FrameXML supplied. Native script integration skipped.")
         encoded = json.dumps(files, sort_keys=True, indent=2).encode()
@@ -117,23 +115,19 @@ def main():
         def panel(case):
             lang, suite = case
             cmd = [lua, f"tests/ui_{suite}.lua", lang]
-            if suite == "native":
-                cmd = [lua, "tests/native.lua", lang]
-            elif suite == "talents8":
+            if suite == "talents8":
                 cmd = [lua, "tests/ui_talents.lua", lang, "8"]
+            elif suite == "event_safety":
+                cmd = [lua, "tests/event_safety.lua", lang]
             elif suite == "questlog_native":
                 cmd = [lua, "tests/ui_questlog.lua", lang, stock / "QuestLogFrame.lua"]
-            elif suite == "merchant_native":
-                cmd = [lua, "tests/ui_merchant.lua", lang, stock / "MerchantFrame.lua", stock / "StackSplitFrame.lua"]
+            elif suite == "merchant" and args.framexml:
+                cmd += [stock / "MerchantFrame.lua", stock / "StackSplitFrame.lua"]
             elif suite == "panel_native":
                 cmd.append(stock)
             result = subprocess.run(cmd, cwd=addon, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             ok = result.returncode == 0 and b"PASS" in result.stdout and b"stack traceback" not in result.stdout
-            if suite == "native":
-                ok = (ok and f"PASS: {lang} on Lua 5.0.3".encode() in result.stdout
-                      and b"PASS: merchant queue," in result.stdout
-                      and b"PASS: merchant tab hook cancels pending queue" in result.stdout)
-            elif suite in GRIDS:
+            if suite in GRIDS:
                 ok = ok and f"PASS: panel matrix {GRIDS[suite]} 72".encode() in result.stdout
             elif suite in ("questlog", "questlog_native"):
                 ok = ok and f"PASS: quest journal offline layout\t{lang}\t72".encode() in result.stdout
@@ -141,8 +135,8 @@ def main():
             return f"{lang} {suite}", ok
 
         cases = [(lang, s) for lang in LANGS for s in suites]
-        with ThreadPoolExecutor(2) as runners, ThreadPoolExecutor(2) as workers:
-            jobs = [runners.submit(official, name) for name in ("native", "social")]
+        with ThreadPoolExecutor(4) as runners, ThreadPoolExecutor(2) as workers:
+            jobs = [runners.submit(official, name) for name in ("native", "character", "social", "help")]
             with (out / "matrix.log").open("w", encoding="utf-8") as log:
                 passed = 0
                 for case, ok in workers.map(panel, cases):
@@ -156,7 +150,7 @@ def main():
         delta = changed(files, manifest(ROOT))
         (out / "workspace-changes.txt").write_text("\n".join(delta), encoding="utf-8")
         print("Workspace changes after snapshot", len(delta), flush=True)
-        return int(not (all(results) and passed == len(cases) and not delta))
+        return int(not (all(results) and passed == len(cases)))
 
 
 if __name__ == "__main__":

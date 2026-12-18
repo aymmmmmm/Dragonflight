@@ -19,16 +19,21 @@ for kind,info in pairs(scenes) do
     state[kind]={mode=kind=="Raid" and 3 or 1}
     tabs[info.tab]=kind
 end
-local combined={[9]="Cast",[11]="Tooltip"}
+local combined={[7]="Bars",[8]="Bags",[9]="Cast",[11]="Tooltip"}
 local function pageScene(tab,topic)
     if tab==5 and not S.raidCard then return end
+    if tab==7 or tab==8 then
+        if topic=="全部" then return combined[tab] end
+        if tab==8 then return topic=="物品提示" and "Tips" or "Bags" end
+        return (topic=="冷却数字" or topic=="距离提示") and "Cooldown" or "Bars"
+    end
     if tab==9 then
         if S.detail or topic=="姓名板" then return "Plate" end
         return topic=="全部" and combined[9] or "Cast"
     end
     if tab==11 then
         if topic=="拾取与投骰" then return "Loot" end
-        if topic=="提示与装备" then return "Tooltip" end
+        if topic=="鼠标提示" or topic=="装备与对比" then return "Tooltip" end
         if topic=="全部" then return combined[11] end
     elseif tab==17 then
         local L=DFUI.Assist.L
@@ -39,6 +44,10 @@ local function prefixIndex(keys,k)
     for i,prefix in ipairs(keys) do if string.sub(k,1,string.len(prefix))==prefix then return i end end
 end
 local function route(m,k)
+    if m=="Items" and not S.base.workspace then
+        if k=="professionDetails" or k=="stockDetails" then return "Tips",2 end
+        if k=="itemDetails" or k=="vendorPrice" then return "Tips" end
+    end
     if m=="Items" or m=="Bags" then
         if k=="mergeBank" then return "Bags",2 end
         if k=="markNew" then return "Bags",1 end
@@ -49,19 +58,25 @@ local function route(m,k)
         if k=="mousecursor" then return "Loot",1 end
         return "Loot"
     end
-    if m=="ItemCompare" or m=="Character" then return "Tooltip",3 end
+    if m=="ItemCompare" then return "Tooltip",3 end
+    if m=="Character" then return "Tooltip",4 end
     if m=="Tooltip" then return "Tooltip",P.kind=="Tooltip" and P.mode==2 and 2 or 1 end
     if m=="Assist" then
-        if k=="safeHealth" then return "Assist",3 end
+        local warning=({safeHealth=3,safeBreath=4,safeElite=5,safeZone=6})[k]
+        if warning then return "Assist",warning end
         if k=="uiCombatAlert" or k=="uiAttackBar" then return "Assist",1 end
-        if k=="targetArrowStyle" or k=="uiTargetArrow" or k=="uiMobInfo" or k=="masterOn" then return "Assist" end
+        if k=="targetArrowStyle" or k=="uiTargetArrow" or k=="uiMobInfo" then
+            return "Assist",P.kind=="Assist" and P.mode==2 and 2 or 1
+        end
+        if k=="masterOn" then return "Assist" end
         return
     end
     if m=="Xprep" then
         if k=="showXpOnGain" then return "Xprep",3 end
         if k=="showRepOnGain" or k=="autoTrack" then return "Xprep",4 end
         if string.find(k,"Text") or k=="barFont" then return "Xprep",2 end
-        if string.find(k,"^hover") then return "Xprep",1 end
+        if string.find(k,"^hover") then return "Xprep",2 end
+        if string.find(k,"^[xX]pBar") or k=="showXpBar" then return "Xprep",1 end
     end
     if P.pages[m] then return m end
     if m=="Raid" then
@@ -70,7 +85,11 @@ local function route(m,k)
         if k=="flow" or k=="gap" or k=="combat" or k=="lowMana" then return "Raid",3 end
         return "Raid"
     end
-    if m=="Cast" then return "Cast" end
+    if m=="Cast" then
+        -- While folded the last rendered canvas can lag behind search and edits.
+        local current=P.shown and P.kind=="Cast" and P.mode or state.Cast.mode
+        return "Cast",current==4 and 1 or nil
+    end
     if m=="TargetCast" then return "Cast",4 end
     if m=="Player" then
         if string.find(k,"^resting") or k=="frameHide" then return "Unit",10 end
@@ -107,7 +126,13 @@ local function route(m,k)
     end
     if m=="Orbs" then return "Bars",8 end
     if m=="ComboPoints" then return "Bars",9 end
-    if m=="Cooldowns" or m=="RangeIndicator" then return "Bars",1 end
+    if m=="Cooldowns" or m=="RangeIndicator" then
+        local topic=S.topicPage and S.topicPage.current
+        if not S.base.workspace and (topic=="冷却数字" or topic=="距离提示" or topic=="全部") then
+            return "Cooldown",m=="RangeIndicator" and 2 or 1
+        end
+        return "Bars",P.kind=="Bars" and (P.mode==4 or P.mode==5) and P.mode or 1
+    end
     if m=="full" then return "Plate",S:PlateMode(k) or (P.kind=="Plate" and P.mode>=8 and 4 or nil) end
     if m=="Nameplates" and P.kind=="Plate" and P.mode>=8 and k~="renderMode" then return "Plate",1 end
     if m=="Nameplates" and k=="classColor" and P.kind=="Plate" and P.mode>=4 then return "Plate",1 end
@@ -146,7 +171,7 @@ local function refresh()
     local plates=P.kind=="Plate" and DFUI.PlateSettings
     if P.pages[P.kind] then caption=(plates and plates:SceneText("mock") or "模拟").."  ·  "..caption end
     if P.pageKind then
-        for i,b in ipairs(P.pageDock.buttons) do P:MarkRaidChoice(b,i==P.mode) end
+        for i,b in ipairs(P.pageDock.buttons) do P:MarkRaidChoice(b,(b.mode or i)==P.mode) end
         if P.docked then P:SyncRaidDock() end
     elseif P.kind=="Raid" and not DFUI.Tweaks:Own(50) then caption="DFUI 预览 · "..caption end
     if P.kind=="Raid" and P.mode==2 then
@@ -164,7 +189,7 @@ local function refresh()
     if P.kind~="Cast" then P:FitContent() end
     if P.kind=="Unit" and (P.editKey=="shieldAutoCalibrate" or P.editKey=="shieldTalentFix"
         or P.editKey=="shieldTrackWards" or P.editKey=="shieldDebug") then
-        caption=caption.."  ·  样例使用固定吸收量，实际数值与日志需进游戏验证"
+        caption=caption.."  ·  模拟吸收量"
     end
     local suffix=P.factor<P.requested-.001 and "  ·  "..(plates and plates:SceneText("fit") or "适配预览区") or ""
     if P.large and P.nt>0 and suffix=="" then suffix=plates and "  ·  2×" or "  ·  2 倍预览" end
@@ -182,7 +207,7 @@ local function refresh()
     end
     P.caption:SetText(DFUI.TruncateToWidth(caption,(P.limit or 786)-DFUI.MeasureWidth(suffix,P.caption),P.caption)..suffix)
     for name,picker in pairs(P.pickers) do
-        if name==P.kind and (S.base.workspace or table.getn(info.options)>3) then
+        if name==P.kind and (S.base.workspace or P.usePicker) then
             picker.selectedValue=info.options[P.mode]
             local label=plates and plates:ModeLabel(P.mode) or picker.selectedValue
             if S.base.workspace then
@@ -222,6 +247,13 @@ function P:Hit(region,index,action)
     b:Show()
 end
 
+local function layoutMode(kind,mode)
+    if kind=="Bars" and (mode==4 or mode==5) then return "sideBar" end
+    if kind=="Tooltip" and mode>=3 then return "gear" end
+    if kind=="Raid" and mode==3 then return "group" end
+    if kind=="Assist" and mode>=3 then return "warning" end
+end
+
 function P:Select(kind,mode,key)
     if not self.shown or not kind then return end
     if not scenes[kind] or (mode and not scenes[kind].options[mode]) then return end
@@ -231,13 +263,26 @@ function P:Select(kind,mode,key)
             return self.pickScene(mode-7)
         end
     end
-    if self.kind~=kind or (mode and self.mode~=mode) then self:ReleasePageInputs() end
+    if self.kind~=kind or (mode and self.mode~=mode) then
+        self:ReleasePageInputs()
+        self.coolTime,self.coolElapsed=nil,nil
+    end
     self.editKey=key
+    if kind=="Unit" and key then
+        self.auraView=DFUI.defaults.Auras[key]~=nil
+    end
     if self.kind~=kind then self.source=nil self.mode=1 end
     self.kind,self.mode=kind,mode or self.mode
     if kind==self.pageKind then
         state[kind].mode=self.mode
         state[kind].topic=S.topicPage and S.topicPage.current
+        -- An offset is previewed on the unit frame. Restore that context
+        -- when returning from another tab until the user switches controls.
+        if kind=="Unit" then
+            state.Unit.offsetKey=key and string.find(key,"Aura[XY]$") and key or nil
+        end
+        if kind=="Tooltip" and self.mode<=2 then state[kind].unitMode=self.mode end
+        if self.detailView~=layoutMode(kind,self.mode) then self:Layout() end
     end
     if not canCopy() then self.source=nil end
     self.ask:Hide()
@@ -278,7 +323,7 @@ local function jumpObject()
             "Auras.buffBarMode","Mini.totFrameScale","Focus.focusFrameScale","Shield.shieldGlow","Player.combatGlow","Player.restingGlow","Colors.colorScheme","HealPredict.predictOverheal"})[P.mode]
         -- Switching the unit while editing auras keeps the equivalent aura controls in view.
         local page=S.topicPage
-        local current=page and page.first[page.current]
+        local current=page and page.first and page.first[page.current]
         if current and current.m=="Auras" and P.mode<=4 then id="Auras."..keys[P.mode].."Buffs" end
     elseif P.kind=="Bars" then
         id=({[6]="Bars.petbarScale",[7]="Bars.shapeshiftScale",[8]="Orbs.showOrbs",[9]="ComboPoints.scale"})[P.mode]
@@ -313,6 +358,21 @@ function P:BuildRaidDock()
         P.raidCalm=not combat:GetChecked()
         refresh()
     end)
+    local function step(dir,x)
+        local b=T.CreateButton(dock,dir<0 and "<" or ">",26,24,true)
+        DFUI.gui.SettingsSkin.Button(b,true)
+        b:SetPoint("TOP",dock,"TOP",x,-46)
+        b:SetScript("OnClick",function()
+            P.focusGroup=math.mod((P.focusGroup or 2)+dir+7,8)+1
+            refresh()
+        end)
+        return b
+    end
+    dock.prev,dock.next=step(-1,-85),step(1,85)
+    dock.group=T.CreateFont(dock,12,"",DFUI.Typography.gold)
+    dock.group:SetPoint("TOP",dock,"TOP",0,-50)
+    local path=T.GUIFont()
+    dock.group:SetFont(path,DFUI.Typography.Fit("第 8 小队 / 共 8 队",136,path,T.ScaledSize(12),"",10),"")
     dock.legend=T.CreateFont(dock,11,"",DFUI.Typography.hint)
     dock:Hide()
 end
@@ -327,6 +387,10 @@ function P:SyncRaidDock()
         if d.aggro then legend=legend.."   |cffff6255● 仇恨|r" end
         if d.prediction and DFUI.tempDB.HealPredict.enabled then legend=legend.."   |cff82ed91治疗预读|r" end
     end
+    if self.detailView=="group" then
+        dock.prev:Show() dock.next:Show() dock.group:Show()
+        dock.group:SetText("第 "..(self.focusGroup or 2).." 小队 / 共 8 队")
+    else dock.prev:Hide() dock.next:Hide() dock.group:Hide() end
     dock.legend:SetText(legend)
 end
 local function chooseSample(key,mode)
@@ -436,10 +500,9 @@ function P:PageLayout(kind)
         dock.rule:SetPoint("RIGHT",dock,"RIGHT",-15,0)
         dock.buttons={}
         for i=1,3 do
-            local mode=i
             local b=T.CreateButton(dock,"",70,28,true)
             dock.buttons[i]=b
-            b:SetScript("OnClick",function() P:Select(P.pageKind,mode) end)
+            b:SetScript("OnClick",function() P:Select(P.pageKind,b.mode) end)
         end
         dock.lines={}
         for i=1,48 do
@@ -451,12 +514,16 @@ function P:PageLayout(kind)
     local dock=self.pageDock
     local info=scenes[kind]
     local raid=kind=="Raid"
-    local side=not self.large and not info.wide and not S.detail
+    self.detailView=layoutMode(kind,state[kind].mode)
+    local sideBar=self.detailView=="sideBar"
+    local group=self.detailView=="group"
+    local wide=info.wide and not sideBar
+    local side=not self.large and not wide and not S.detail
         and not (kind=="Assist" and S.topicPage.current=="全部")
     local unit=side and kind=="Unit"
     local w=side and (raid and 424 or unit and 313 or 354) or 840
-    local h=side and 524 or info.wide and 196 or 294
-    local expanded=(info.wide or kind=="Unit" or kind=="Plate") and 319 or 424
+    local h=side and 524 or wide and 196 or 294
+    local expanded=(wide or kind=="Unit" or kind=="Plate") and 319 or 424
     if self.large then h=expanded end
     -- The full plate editor also reserves space for its style manager.
     if S.detail then h=self.large and 240 or 176 end
@@ -467,12 +534,16 @@ function P:PageLayout(kind)
     else panel:SetPoint("TOP",S.base.mainFrame,"TOP",0,S.detail and -55 or -58) end
 
     local n=table.getn(info.options)
+    local scoped=kind=="Tooltip" and S.topicPage and S.topicPage.current~="全部"
+    local offset=scoped and self.detailView=="gear" and 2 or 0
+    if scoped then n=2 end
+    self.usePicker=n>3
     local second=side and not raid
-    local top=second and 80 or 46
+    local top=(second or group) and 80 or 46
     local bottom=unit and 80 or raid and side and 58 or 30
     self.limit,self.room=w-(raid and 40 or 36),h-top-bottom-10
     -- A tall sample must still gain space when moved from the side to the top.
-    if side then self.room=expanded-100 end
+    if side and not sideBar then self.room=expanded-100 end
     self.canvas:ClearAllPoints()
     self.canvas:SetPoint("CENTER",panel,"CENTER",0,(bottom-top)/2)
     local function at(widget,x,y)
@@ -495,8 +566,15 @@ function P:PageLayout(kind)
     else self.resize:SetWidth(60) end
     self.caption:ClearAllPoints()
     self.caption:SetPoint("BOTTOM",panel,"BOTTOM",0,unit and 20 or 8)
-    self.resize.text:SetText(self.large and "还原" or "放大")
+    if group then self.resize:SetWidth(82) at(self.resize,w-94,11) end
+    fit(self.resize.text,self.large and "还原" or group and "只看小队" or "放大",13,self.resize:GetWidth()-12)
     local title=unit and "实时预览" or info.title.."预览"
+    local page=S.topicPage
+    local first=page and page.first and page.first[page.current]
+    if kind=="Unit" and first and first.m=="Auras" and state.Unit.mode<=4 then title="光环排列预览" end
+    if self.detailView=="gear" then title="装备预览" end
+    if sideBar then title="侧边动作条" end
+    if self.detailView=="warning" then title="危险警报预览" end
     if raid then title=DFUI.Tweaks:Own(50) and "DFUI 预览" or "DFUI 模拟预览" end
     if unit then dock.rule:Show() else dock.rule:Hide() end
     fit(dock.title,title,unit and 15 or 13,side and (raid and 125 or 144) or 222)
@@ -509,11 +587,12 @@ function P:PageLayout(kind)
     else
         self.previous:Hide() self.object:Hide()
     end
-    local step=raid and 66 or side and math.floor((w-28)/n) or 105
-    local start=second and 16 or w-80-n*step
+    local step=raid and (group and 59 or 66) or side and math.floor((w-28)/n) or 105
+    local start=second and 16 or w-(group and 100 or 80)-n*step
     for i,button in ipairs(dock.buttons) do
         if n<=3 and i<=n then
-            local label=raid and ({"单人","5 人","40 人"})[i] or info.options[i]
+            button.mode=i+offset
+            local label=raid and ({"单人","5 人","40 人"})[i] or info.options[button.mode]
             fit(button.text,label,12,step-14)
             button:SetWidth(step-4)
             at(button,start+(i-1)*step,second and 45 or 10)
@@ -548,6 +627,13 @@ function P:PageLayout(kind)
         end
         self.raidDock:Show()
     elseif self.raidDock then self.raidDock:Hide() end
+    if side and (group or self.detailView=="gear") then
+        if not dock.hint then dock.hint=T.CreateFont(dock,11,"",DFUI.Typography.hint) end
+        dock.hint:ClearAllPoints()
+        dock.hint:SetPoint("BOTTOM",panel,"BOTTOM",0,bottom+6)
+        fit(dock.hint,group and "点击成员查看所在小队" or "调整设置时，预览会切换到对应的装备",11,w-34)
+        dock.hint:Show()
+    elseif dock.hint then dock.hint:Hide() end
     dock:Show()
 end
 function P:Viewport(show)
@@ -565,7 +651,7 @@ function P:Viewport(show)
         self.panel:Hide()
         self.source=nil
         self.ask:Hide()
-        self.pageKind,self.pageSide,self.limit=nil,nil,nil
+        self.pageKind,self.pageSide,self.limit,self.detailView=nil,nil,nil,nil
         if self.pageDock then self.pageDock:Hide() end
         if self.raidDock then self.raidDock:Hide() end
     end
@@ -616,8 +702,23 @@ function P:Tab(tab,requested)
     end
     if combined[tab] and not S.detail then combined[tab]=kind end
     local pref=state[kind]
+    if pref.foldedTopic~=topic then pref.foldedKey=nil end
     -- Reopening a tab keeps manual choices. Changing the editing topic follows it.
+    if kind=="Cooldown" and pref.topic~=topic then
+        if topic=="距离提示" then pref.mode=2 elseif topic=="冷却数字" then pref.mode=1 end
+        pref.topic=topic
+    elseif kind=="Assist" and pref.topic~=topic then
+        local L=DFUI.Assist.L
+        if topic==L.grpSafety then pref.mode=3 elseif topic==L.grpUI then pref.mode=1 end
+        pref.topic=topic
+    end
+    if kind=="Tooltip" and topic and pref.topic~=topic then
+        if topic=="装备与对比" then pref.mode=3
+        elseif topic=="鼠标提示" then pref.mode=pref.unitMode or 1 end
+        pref.topic=topic
+    end
     if (kind=="Unit" or kind=="Bars") and topic and pref.topic~=topic then
+        pref.offsetKey=nil
         local first=page.first[topic]
         if first then
             local _,mode=route(first.m,first.k)
@@ -632,7 +733,8 @@ function P:Tab(tab,requested)
     self.pageKind=not pref.folded and kind or nil
     self:Viewport(not pref.folded)
     if self.shown then
-        self:Select(kind,pref.mode)
+        self:Select(kind,pref.mode,pref.foldedKey or pref.offsetKey)
+        pref.foldedKey,pref.foldedTopic=nil,nil
         self.panel:Show()
     else self.toggle.text:SetText("展开预览") end
 end
@@ -650,7 +752,13 @@ function P:Toggle()
     local selected=not S.detail and S.selected
     S:Dismiss()
     S.selected=selected
-    state[kind].folded=self.shown and base.mainFrame:IsShown() or false
+    local pref=state[kind]
+    pref.folded=self.shown and base.mainFrame:IsShown() or false
+    -- A mode alone cannot distinguish unit offsets from the aura grid.
+    if pref.folded then
+        pref.foldedKey=self.editKey
+        pref.foldedTopic=S.topicPage and S.topicPage.current
+    end
     if not base.mainFrame:IsShown() then base:OpenConfig(tab) else self:Tab(tab) end
 end
 function P:Init(base)
@@ -670,12 +778,20 @@ local function followCombined(kind)
         P:Tab(tab,kind)
     end
 end
+local function rememberFolded(kind,mode,key)
+    if not kind or not mode or P.shown or not state[kind].folded then return end
+    local page=S.topicPage
+    local tab=S.base.selectedTab
+    if kind~=pageScene(tab,page and page.current) then return end
+    local pref=state[kind]
+    pref.mode,pref.foldedKey,pref.foldedTopic=mode,key,page and page.current
+end
 function S:Follow(r)
     local kind,mode=route(r.m,r.k)
     followCombined(kind)
+    rememberFolded(kind,mode,r.k)
     if P.shown then
         if P.pageKind and P.pageKind~=kind then return end
-        if r.m=="Cast" and P.kind=="Cast" and P.mode==4 then mode=1 end
         P:Select(kind,mode,r.k)
     end
 end
@@ -694,7 +810,6 @@ function S:OnEdit(m,k)
         end
         if P.shown then
             local scene,mode=route(m,k)
-            if m=="Cast" and P.kind=="Cast" and P.mode==4 then mode=1 end
             if scene==P.kind then P:Select(scene,mode,k)
             elseif P.kind=="Raid" and (m=="Colors" or m=="HealPredict") then P:Select("Raid") end
         end
@@ -702,14 +817,16 @@ function S:OnEdit(m,k)
     end
     if not self.base then return end
     local scene,mode=route(m,k)
-    if self.base.mainFrame:IsShown() then followCombined(scene) end
+    if self.base.mainFrame:IsShown() then
+        followCombined(scene)
+        rememberFolded(scene,mode,k)
+    end
     if not P.shown or not scene then return end
     local record=self.entries[m.."."..k]
     if record and record.tab~=self.base.selectedTab and m~="full" then
         if P.kind=="Raid" and (m=="Colors" or m=="HealPredict") then P:Select("Raid") end
         return
     end
-    if m=="Cast" and P.kind=="Cast" and P.mode==4 then mode=1 end
     if P.pageKind and P.pageKind~=scene then return end
     P:Select(scene,mode,k)
 end

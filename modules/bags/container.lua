@@ -125,7 +125,8 @@ function I:BankView(rescan)
     self:Render(w,self.bankList)
 end
 
--- Protect both the stock read and the overlay while the native bank is hidden.
+-- Staged slots run after BankView has returned. Protect every bank paint
+-- and tell the panel worker to discard the batch if a step fails.
 function I:PaintBank(paint,window,rescan)
     local ok,reason=pcall(paint,window,rescan)
     if not ok then
@@ -172,6 +173,7 @@ function I:Refresh()
     if self.archive and self.archive:IsShown() then self:Render(self.archive) end
 end
 -- A cooldown tick does not change slot ownership, item art or the sort order.
+-- Leave partially staged windows alone. Newly created buttons paint their own cooldown.
 local function cooldowns(w)
     if not w or not w:IsShown() then return end
     for _,btn in pairs(w.buttons) do
@@ -327,6 +329,19 @@ function I:Init()
     self.nativeClose=CloseBag
     self.ready=true
     self.wasCombined=self:Combined()
+    -- Build only physical buttons. Never read item data, record a snapshot,
+    -- show a window or change the native bag state during preparation.
+    local bag,slot=0,1
+    DFUI:PreparePanel(function()
+        if not I:Combined() or I:Shown() or (I.pack and I.pack.generation) then return true end
+        if not I.pack then I:MakePack(true) return end
+        while bag<=4 and slot>(GetContainerNumSlots(bag) or 0) do
+            bag,slot=bag+1,1
+        end
+        if bag>4 then return true end
+        I:Slot(I.pack,{bag=bag,slot=slot}):Hide()
+        slot=slot+1
+    end)
     local function changed() I.nativeDirty=true end
     for i=1,NUM_CONTAINER_FRAMES or 12 do
         local frame=_G["ContainerFrame"..i]

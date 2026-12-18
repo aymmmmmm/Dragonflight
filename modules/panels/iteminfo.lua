@@ -32,7 +32,7 @@ function T:Effect(link)
     local _,_,value=string.find(link or "","item:%d+:(%d+)")
     local id=tonumber(value)
     if id and id>0 then
-        return self.enchants[id] or ("#"..id),self.stones[id]
+        return self.enchants[id] or ("#"..id),self.stones[id],self.enchantOriginal[id]
     end
 end
 
@@ -141,15 +141,18 @@ local function decorate(slot)
     effect:Hide()
 end
 
+-- Empty equipment slots use full-size native artwork, even when quality is hidden.
+local function slotIcon(button,equipped)
+    local icon=button.dfDollIcon
+    if not icon then return end
+    if equipped then DFUI.ItemArt.Icon(icon) else icon:SetTexCoord(0,1,0,1) end
+end
+
 local function paint(button,s,show,border)
+    slotIcon(button,s)
     local quality=s and s.quality
     local r,g,b=T:Color(quality)
-    if button.qualityBorder then
-        if border and quality and quality>1 then
-            button.qualityBorderTex:SetVertexColor(r,g,b,1)
-            button.qualityBorder:Show()
-        else button.qualityBorder:Hide() end
-    end
+    DFUI.ItemArt.Equipment(button,border and quality)
     if show and s and s.level then
         button.dfLevel:SetText(tostring(s.level))
         -- 只提亮稀有和史诗的装等数字，品质框及物品提示仍使用原色。
@@ -165,6 +168,7 @@ local function paint(button,s,show,border)
     end
     if show and s and s.effect then
         button.dfEffect:SetTexture(s.stone and "Interface\\Icons\\INV_Misc_Gem_Sapphire_02" or "Interface\\Icons\\Trade_Engraving")
+        DFUI.ItemArt.Icon(button.dfEffect)
         if s.stone then button.dfEffectEdge:SetTexture(.58,.92,1,1)
         else button.dfEffectEdge:SetTexture(1,.87,.51,1) end
         button.dfEffectEdge:Show()
@@ -249,10 +253,8 @@ function T:Bind(paper,inspect)
             if CharacterAmmoSlot and CharacterAmmoSlot.qualityBorder then
                 local ammo=CharacterAmmoSlot
                 local q=GetInventoryItemQuality("player",ammo:GetID())
-                if borders and q and q>1 then
-                    ammo.qualityBorderTex:SetVertexColor(T:Color(q))
-                    ammo.qualityBorder:Show()
-                else ammo.qualityBorder:Hide() end
+                slotIcon(ammo,q or GetInventoryItemTexture("player",ammo:GetID()))
+                DFUI.ItemArt.Equipment(ammo,borders and q)
             end
             if DFUI.Equipment.onLevels then DFUI.Equipment.onLevels() end
         end

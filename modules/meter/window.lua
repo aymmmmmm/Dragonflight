@@ -27,9 +27,7 @@ function M:Skin(texture,name)
     elseif alt then texture:SetTexture(alt) end
     return false
 end
-local headerHeight,controlSize,controlGap=24,16,3
-local inset=(headerHeight-controlSize)/2
-local titleGap=4
+local headerHeight=32
 local floor,max,min=math.floor,math.max,math.min
 local function show(f,on) if on then f:Show() else f:Hide() end end
 local function mouse(f,on) if on then f:EnableMouse(true) else f:EnableMouse(false) end end
@@ -48,11 +46,37 @@ local function fill(f,layer,r,g,b,a)
     t:SetAllPoints(f)
     return t
 end
+-- The 68-unit popup sprite includes a nine-unit outer shadow. Stretch only its
+-- middle so the bevel stays one unit wide on both submenus and wide spell panes.
+local function popupSkin(f)
+    local first=f:CreateTexture(nil,"BACKGROUND")
+    if not M:Skin(first,"panel") then return false end
+    local uv={0,18/68,50/68,1}
+    for row=1,3 do
+        for col=1,3 do
+            local t=first
+            if row~=1 or col~=1 then
+                t=f:CreateTexture(nil,"BACKGROUND")
+                M:Skin(t,"panel")
+            end
+            t:SetTexCoord(uv[col],uv[col+1],uv[row],uv[row+1])
+            local x=col==3 and "RIGHT" or "LEFT"
+            local y=row==3 and "BOTTOM" or "TOP"
+            t:SetPoint("TOPLEFT",f,y..x,col==2 and 9 or -9,row==2 and -9 or 9)
+            x=col==1 and "LEFT" or "RIGHT"
+            y=row==1 and "TOP" or "BOTTOM"
+            t:SetPoint("BOTTOMRIGHT",f,y..x,col==2 and -9 or 9,row==2 and 9 or -9)
+            t:SetVertexColor(1,.81,.39)
+        end
+    end
+    return true
+end
 function M:Panel(parent)
     local f=CreateFrame("Frame",nil,parent)
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
+    if popupSkin(f) then return f end
     f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
         tile=true,tileSize=8,edgeSize=10,insets={left=2,right=2,top=2,bottom=2}})
     f:SetBackdropColor(.008,.006,.005,.985)
@@ -64,21 +88,57 @@ local function button(f,title,w,h)
     b.text:SetFont(T.GUIFont(),13,"OUTLINE")
     return b
 end
+local function updateFace(b)
+    local name=b.symbol
+    local suffix=""
+    if name~="close" then
+        if b.pressed then suffix="-down"
+        elseif name~="minus" and name~="plus" then
+            if b.menuOpen then suffix="-open"
+            elseif b.over then suffix="-hover" end
+        end
+    end
+    local key=name..suffix
+    if b.faceKey==key then return end
+    if suffix=="" or not M:Skin(b.face,key) then M:Skin(b.face,name) end
+    b.faceKey=key
+end
+function M:MenuFace(b)
+    if self.openFace then
+        self.openFace.menuOpen=nil
+        updateFace(self.openFace)
+    end
+    self.openFace=b
+    if b then b.menuOpen=true updateFace(b) end
+end
 function M:Face(b,name)
     if not b.face then
         b.face=b:CreateTexture(nil,"BACKGROUND")
-        b.face:SetAllPoints(b)
-        local hover=b:CreateTexture(nil,"HIGHLIGHT")
-        hover:SetAllPoints(b)
-        self:Skin(hover,"hover")
-        b:SetScript("OnMouseDown",function()
-            this.face:ClearAllPoints()
-            this.face:SetPoint("TOPLEFT",this,"TOPLEFT",1,-1)
-            this.face:SetPoint("BOTTOMRIGHT",this,"BOTTOMRIGHT",0,0)
+        local pad=name=="socket" and 7 or name=="arrow" and 1 or 0
+        b.face:SetPoint("TOPLEFT",b,"TOPLEFT",-pad,pad)
+        b.face:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",pad,-pad)
+        b.dfHighlight:Hide()
+        if name=="minus" or name=="plus" or name=="close" then
+            local hover=b:CreateTexture(nil,"HIGHLIGHT")
+            hover:SetAllPoints(b)
+            hover:SetBlendMode("ADD")
+            self:Skin(hover,"hover")
+        end
+        local enter,leave=b:GetScript("OnEnter"),b:GetScript("OnLeave")
+        b:SetScript("OnEnter",function()
+            this.over=true updateFace(this)
+            if enter then enter() end
         end)
-        b:SetScript("OnMouseUp",function() this.face:ClearAllPoints() this.face:SetAllPoints(this) end)
+        b:SetScript("OnLeave",function()
+            this.over,this.pressed=nil,nil updateFace(this)
+            if leave then leave() end
+        end)
+        b:SetScript("OnMouseDown",function() this.pressed=true updateFace(this) end)
+        b:SetScript("OnMouseUp",function() this.pressed=nil updateFace(this) end)
+        b:SetScript("OnHide",function() this.over,this.pressed=nil,nil updateFace(this) end)
     end
-    if b.symbol~=name then self:Skin(b.face,name) b.symbol=name end
+    b.symbol=name
+    updateFace(b)
 end
 local function tip()
     if not this.tip then return end
@@ -128,7 +188,8 @@ local function createRow(w,parent,detail)
     local b=CreateFrame("Button",nil,parent)
     b.window,b.detail=w,detail
     b.base=b:CreateTexture(nil,"BACKGROUND")
-    M:Skin(b.base,"rail")
+    b.edge=b:CreateTexture(nil,"ARTWORK")
+    M:Skin(b.edge,"edge")
     b.bar=b:CreateTexture(nil,"BORDER")
     M:Skin(b.bar,"fill")
     b.icon=b:CreateTexture(nil,"ARTWORK")
@@ -167,11 +228,13 @@ local function rowIcon(b,row,class,detail)
         local name=string.gsub(row.name," %(.+%)$","")
         local path
         if detail and name==M.auto then path="Interface\\Icons\\INV_Sword_04"
-        elseif detail and b.window.cfg.mode~="deaths" then
+        elseif detail and b.window.cfg.mode=="deaths" then
+            path="Interface\\Icons\\INV_Misc_Bone_HumanSkull_01"
+        elseif detail then
             path=DFUI_Libs.libcast:PlayerTexture(name)
         end
         b.icon:SetTexture(path or "Interface\\Icons\\INV_Misc_QuestionMark")
-        b.icon:SetTexCoord(0,1,0,1)
+        DFUI.ItemArt.Icon(b.icon)
     end
 end
 local sample={
@@ -186,7 +249,7 @@ local function paint(w,pane,rows,total,seconds,detail)
     local count=table.getn(rows)
     local rh,gap=c.bar,c.gap
     -- The spell pane has no header. Keep the same insets whether empty or populated.
-    local top=detail and 12 or headerHeight+2
+    local top=detail and 12 or w.header:GetHeight()+2
     local left=detail and 13 or 5
     local bottom=detail and 14 or 6
     local height=pane:GetHeight()
@@ -234,18 +297,23 @@ local function paint(w,pane,rows,total,seconds,detail)
         local barWidth=width-indent-(thin and 0 or 4)
         local barHeight=thin and max(2,rh-sizePx-2) or rh-2
         local length=max(1,barWidth*row.value/max(1,rows[1].value))
+        local bordered=c.style==3
+        if b.style~=c.style then
+            if not M:Skin(b.base,bordered and "bordered" or "rail") and bordered then
+                M:Skin(b.base,"rail")
+            end
+            show(b.edge,not bordered)
+        end
         b.base:ClearAllPoints()
-        b.base:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",indent-1,0)
-        size(b.base,barWidth+2,barHeight+2)
-        b.base:SetVertexColor(1,1,1,c.style==4 and .36 or 1)
+        b.base:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",indent-2,bordered and -6 or -1)
+        size(b.base,barWidth+(bordered and 8 or 4),barHeight+(bordered and 9 or 4))
+        b.edge:ClearAllPoints()
+        b.edge:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",indent-2,-1)
+        size(b.edge,barWidth+4,barHeight+4)
         b.bar:ClearAllPoints()
         b.bar:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",indent,1)
         size(b.bar,length,barHeight)
         b.bar:SetVertexColor(r,g,blue,1)
-        if c.style==3 and b.style~=3 then
-            b:SetBackdrop({edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=7})
-            b:SetBackdropBorderColor(.65,.53,.34,1)
-        elseif c.style~=3 and b.style==3 then b:SetBackdrop(nil) end
         b.style=c.style
         show(b.line,not preview and (w.selected==row.name or index==pinTop or index==pinBottom))
         show(b.icon,c.icons)
@@ -349,6 +417,11 @@ end
 function M:Draw(w)
     local c,f,d=w.cfg,w.frame,w.details
     local editing=self.editing==w
+    -- Size hidden pooled frames too, so the global editor can preview their footprint.
+    local mini=c.mini and not editing
+    local shortFrame=c.height<60
+    local h=shortFrame and 24 or headerHeight
+    size(f,c.width,mini and h or c.height)
     local visible=editing or c.visibility==1 or c.visibility==2 and self.fighting
         or c.visibility==3 and (GetNumPartyMembers()>0 or GetNumRaidMembers()>0)
     if not visible then
@@ -356,16 +429,16 @@ function M:Draw(w)
         if self.menu and self.menu.owner==w then self:Dismiss() end
         return
     end
-    local mini=c.mini and not editing
     local interactive=editing or not c.pass
     local mode=c.mode
     local scope=w.scope
     local s=scope=="overall" and self.overall or type(scope)=="table" and scope or self.current
     local seconds=self:Duration(s,GetTime())
     f:Show()
-    size(f,c.width,mini and headerHeight or c.height)
+    w.header:SetHeight(h)
     f:SetAlpha(c.alpha/100)
-    f.bg:SetTexture(.01,.009,.008,c.background/100)
+    f.bg:SetAlpha(c.background/100)
+    show(f.bg,not mini)
     self:Emphasis(w)
     show(w.overlay,editing)
     mouse(f,interactive)
@@ -377,16 +450,26 @@ function M:Draw(w)
     if live and self.target then label=label.." · "..self.target end
     local timed=not editing and not live and (type(scope)=="table" or self.fighting and self.active)
     local timer=timed and self:Clock(seconds) or ""
-    local timerWidth=timed and max(38,math.ceil(DFUI.MeasureWidth(timer,w.timer))+titleGap) or 0
+    -- Keep the legacy 140-wide windows usable without changing their saved rectangle.
+    local compact=c.width<170 or shortFrame
+    local arrow,gear,fold=25,27,18
+    if compact then arrow,gear,fold=19,20,16 end
     local short=live and "*" or scope=="current" and "C" or scope=="overall" and "O" or tostring(s.id)
-    local timeWidth=string.len(short)>1 and min(32,max(24,math.ceil(DFUI.MeasureWidth(short,w.time.text))+6)) or controlSize
-    w.time:SetWidth(timeWidth)
-    w.time.text:SetText(DFUI.TruncateToWidth(short,timeWidth-3,w.time.text))
-    local available=c.width-timeWidth-3*controlSize-2*(inset+titleGap+controlGap)
+    local timeWidth=string.len(short)>1 and (compact and 24 or 32) or (compact and 16 or 18)
+    size(w.type,arrow,arrow)
+    size(w.gear,gear,gear)
+    size(w.fold,fold,compact and 17 or 19)
+    w.fold:ClearAllPoints()
+    w.fold:SetPoint("TOPRIGHT",f,"TOPRIGHT",-3,shortFrame and -3 or -5)
+    size(w.time,timeWidth,18)
+    w.time.text:SetText(DFUI.TruncateToWidth(short,timeWidth-2,w.time.text))
+    -- One unit before the arrow, one after, five before the session button.
+    local available=c.width-1-arrow-1-5-timeWidth-2-gear-2-fold-3
+    local timerWidth=timed and math.ceil(DFUI.MeasureWidth(timer,w.timer))+4 or 0
     if available-timerWidth<52 then timer,timerWidth="",0 end
     w.timer:SetText(timer)
     w.type:ClearAllPoints()
-    w.type:SetPoint("TOPLEFT",f,"TOPLEFT",timerWidth+inset,-inset)
+    w.type:SetPoint("TOPLEFT",f,"TOPLEFT",timerWidth+1,shortFrame and -2 or compact and -6 or -3)
     available=available-timerWidth
     local face=self:TitleFont(c)
     if w.titleFace~=face or w.titleSize~=c.titleSize or w.titleChoice~=c.titleFont then
@@ -394,7 +477,8 @@ function M:Draw(w)
         w.title.text:SetFont(face,c.titleSize,"")
         w.titleFace,w.titleSize,w.titleChoice=face,c.titleSize,c.titleFont
     end
-    size(w.title,available,headerHeight-2)
+    size(w.title,available,h-2)
+    w.title.text:SetHeight(h-2)
     w.title.text:SetWidth(available)
     w.title.text:SetText(DFUI.TruncateToWidth(label,available,w.title.text))
     w.title.tip,w.title.note=label,self.hints[mode]
@@ -442,7 +526,8 @@ function M:Place(w)
     local sw,sh=DFUI:GetScreenSizeFor(UIParent)
     self.screenWidth=sw
     f:ClearAllPoints()
-    f:SetPoint("TOPLEFT",UIParent,"TOPLEFT",max(0,min(sw-c.width,sw-c.width+c.x)),min(0,max(c.height-sh,c.y)))
+    local h=c.mini and self.editing~=w and (c.height<60 and 24 or headerHeight) or c.height
+    f:SetPoint("TOPLEFT",UIParent,"TOPLEFT",max(0,min(sw-c.width,sw-c.width+c.x)),min(0,max(h-sh,c.y)))
 end
 function M:SavePosition(w)
     local sw,sh=DFUI:GetScreenSizeFor(UIParent)
@@ -459,12 +544,14 @@ function M:MakeWindow()
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
-    f.bg=fill(f,"BACKGROUND",0,0,0,.5)
+    f.bg=f:CreateTexture(nil,"BACKGROUND")
+    f.bg:SetAllPoints(f)
+    if not self:Skin(f.bg,"background") then f.bg:SetTexture(0,0,0,1) end
     initPane(f,w,false)
     local top=f:CreateTexture(nil,"BORDER")
     top:SetPoint("TOPLEFT",f,"TOPLEFT",0,0)
     top:SetPoint("TOPRIGHT",f,"TOPRIGHT",0,0)
-    top:SetHeight(headerHeight)
+    w.header=top
     if not self:Skin(top,"header") then
         local edge=f:CreateTexture(nil,"ARTWORK")
         edge:SetPoint("BOTTOMLEFT",top,"BOTTOMLEFT",0,0)
@@ -472,10 +559,13 @@ function M:MakeWindow()
         edge:SetHeight(1)
         edge:SetTexture(.65,.46,.2,.95)
     end
-    w.timer=text(f,"",11,"LEFT",gold)
-    w.timer:SetPoint("LEFT",top,"LEFT",inset,0)
+    local n=self.headerFontSize
+    w.timer=text(f,"",n,"LEFT",gold)
+    w.timer:SetFont(T.GUIFont(),n,"")
+    P.Shadow(w.timer)
+    w.timer:SetPoint("LEFT",top,"LEFT",1,1)
     local function control(label,hint)
-        local b=button(f,label,controlSize,controlSize)
+        local b=button(f,label,18,18)
         M:Tip(b,hint)
         table.insert(w.controls,b)
         return b
@@ -483,21 +573,20 @@ function M:MakeWindow()
     w.type=control("",L("统计类型","Category"))
     M:Face(w.type,"arrow")
     w.title=control("")
-    w.title:SetPoint("LEFT",w.type,"RIGHT",titleGap,0)
+    w.title.dfHighlight:Hide()
+    w.title:SetPoint("LEFT",w.type,"RIGHT",1,1)
     w.title.text:ClearAllPoints()
     w.title.text:SetPoint("LEFT",w.title,"LEFT",0,0)
     w.title.text:SetJustifyH("LEFT")
-    w.title.text:SetHeight(headerHeight-2)
     P.Shadow(w.title.text)
     w.fold=control("")
-    w.fold:SetPoint("TOPRIGHT",f,"TOPRIGHT",-inset,-inset)
     M:Face(w.fold,"minus")
     w.gear=control("",L("设置","Settings"))
-    w.gear:SetPoint("RIGHT",w.fold,"LEFT",-controlGap,0)
+    w.gear:SetPoint("RIGHT",w.fold,"LEFT",-2,-2)
     M:Face(w.gear,"gear")
     w.time=control("C")
-    w.time:SetPoint("RIGHT",w.gear,"LEFT",-controlGap,0)
-    w.time.text:SetFont(T.GUIFont(),11,"")
+    w.time:SetPoint("RIGHT",w.gear,"LEFT",-2,3)
+    w.time.text:SetFont(T.GUIFont(),n,"")
     P.Shadow(w.time.text)
     M:Face(w.time,"socket")
     w.empty=text(f,"",12,"CENTER",P.hint)
@@ -524,11 +613,19 @@ function M:MakeWindow()
     w.grip:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",0,0)
     w.grip:SetFrameLevel(f:GetFrameLevel()+3)
     local grip=w.grip:CreateTexture(nil,"BACKGROUND")
-    grip:SetAllPoints(w.grip)
+    -- Retain a small hit box so resizing never steals clicks from the last row.
+    w.grip.dfHighlight:Hide()
+    size(grip,60,60)
+    grip:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",9,-8)
     if not self:Skin(grip,"grip") then w.grip.text:SetText("//") end
-    w.grip:SetScript("OnMouseDown",function() if arg1=="LeftButton" then M.resizing=w end end)
+    w.grip:SetScript("OnEnter",function() M:Skin(grip,"grip-hover") end)
+    w.grip:SetScript("OnLeave",function() M:Skin(grip,"grip") end)
+    w.grip:SetScript("OnMouseDown",function()
+        if arg1=="LeftButton" then M.resizing=w M:Skin(grip,"grip-down") end
+    end)
     w.grip:SetScript("OnMouseUp",function()
         M.resizing=nil
+        M:Skin(grip,"grip")
         if M.editing==w then M:PlaceEditor() end
     end)
     local d=M:Panel(f)

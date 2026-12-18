@@ -22,6 +22,7 @@ function CreateFrame(kind, name, parent)
     local f = rawCreate(kind,name)
     table.insert(frames,f)
     f.kind, f.parent = kind, parent
+    function f:SetAllPoints(region) self.allPointsTarget=region end
     function f:SetWidth(w) self.w=w end
     function f:SetHeight(h) self.h=h end
     function f:GetWidth() return self.w or 0 end
@@ -190,40 +191,53 @@ local function auditSettings()
     log("PASS: switches, rendered settings, intentionally hidden settings",modules,active,hidden)
     return modules+active+hidden,hidden
 end
--- The cold index must work before any of the optional card tabs are shown.
+-- The exhaustive widget audit runs after the first visit. Check the cold
+-- index first, including the distinction between hidden and deferred rows.
 do
-    local settings,work=DFUI.gui.Settings,DFUI.gui.Workspace
+    local settings=DFUI.gui.Settings
+    local player=settings.entries["Player.healthSize"]
+    assert(player.pendingKind=="slider" and not player.widget and not settings:LocalReason(player))
+    assert(not settings:Prerequisite(player) and not settings.elements.sizeButtons)
+    assert(settings:Find("玩家血量字号")[1]==player and not player.widget)
+    if not enableOrbs then
+        for _,r in pairs(settings.entries) do
+            if r.m=="Orbs" and r.tab~=4 then
+                assert(not r.pendingKind and not r.widget and settings:Prerequisite(r)=="Orbs.enabled")
+            end
+        end
+    end
     local saved=DFUI.Tweaks.Clone(DFUI.tempDB)
     local cold={}
     for id,r in pairs(settings.entries) do
         if r.tab>=7 and r.tab<=15 and DFUI.tempDB[r.m].enabled then
             assert(r.pendingKind and not r.widget,id)
             settings:Describe(r)
-            cold[id]={r.path,r.search,settings:LocalReason(r),work:Prerequisite(r)}
+            cold[id]={r.path,r.search,settings:LocalReason(r),settings:Prerequisite(r)}
         end
     end
-    local target=settings.entries["Player.healthSize"]
-    assert(settings:Find(target.id)[1]==target and not target.widget)
-    assert(not settings:LocalReason(target) and not work:Prerequisite(target))
-    -- The geometry audit below needs the complete, unfiltered scroll children.
-    settings:EnsureSettingsTab(14)
-    assert(target.widget and not controls["Chat.history"] and not controls["Bags.bagScale"])
-    for _,tab in ipairs({11,13,7,9,8,12,10,15}) do settings:EnsureSettingsTab(tab) end
-    for id,old in pairs(cold) do
-        local r=settings.entries[id]
-        assert(r.widget and not r.pendingKind and r.widget.parent.parent==base.scrollChildren[r.tab],id)
-        r.search=nil
-        settings:Describe(r)
-        assert(old[1]==r.path and old[2]==r.search and old[3]==settings:LocalReason(r)
-            and old[4]==work:Prerequisite(r),id)
+    settings:EnsureUnitSettings()
+    assert(player.widget and not player.pendingKind and settings.elements.sizeButtons.Player)
+    assert(not controls["Chat.history"] and not controls["Bags.bagScale"])
+    for _,tab in ipairs({11,13,7,9,8,12,10,15}) do
+        settings:EnsureSettingsTab(tab)
+        for id,old in pairs(cold) do
+            local r=settings.entries[id]
+            if r.tab==tab then
+                assert(r.widget and not r.pendingKind and r.widget.parent.parent==base.scrollChildren[tab],id)
+                r.search=nil
+                settings:Describe(r)
+                assert(old[1]==r.path and old[2]==r.search and old[3]==settings:LocalReason(r)
+                    and old[4]==settings:Prerequisite(r),id)
+            end
+        end
     end
     local count=table.getn(frames)
     for tab=7,15 do settings:EnsureSettingsTab(tab) end
-    assert(count==table.getn(frames) and work.SameSnapshot(saved,DFUI.tempDB))
-    log("PASS: cold index, nine lazy tabs, no duplicate controls or profile edits")
+    assert(count==table.getn(frames) and DFUI.gui.Workspace.SameSnapshot(saved,DFUI.tempDB))
+    log("PASS: cold index, disabled modules, single construction, no configuration changes")
 end
 local normal,hiddenCount=auditSettings()
-local fullCount=109+1+5
+local fullCount=109+1+5 -- original editor, layout and combat options
 local indexed=normal+34+15+2+fullCount -- Assist, SuperWoW, diagnostics and the full editor
 local function click(key,on)
     local w = assert(controls[key],key)
@@ -386,7 +400,7 @@ log("PASS: above/below, last choice, scale, outside click, tab, Escape and hide"
 
 local main=base.mainFrame
 local cvar=GetCVar
-for _,screen in ipairs({"1024x768","1920x1080","2560x1440"}) do
+for _,screen in ipairs({"1024x768","1366x768","1920x1080","2560x1440","3440x1440"}) do
     for _,scale in ipairs({1,.87,.83}) do
         GetCVar=function(k)
             if k=="gxResolution" then return screen end
@@ -410,7 +424,7 @@ for _,screen in ipairs({"1024x768","1920x1080","2560x1440"}) do
     end
 end
 GetCVar=cvar
-log("PASS: 4:3 and 16:9, UI scales 1, .87 and .83, four corners",GetLocale())
+log("PASS: 4:3, 16:9 and ultrawide, UI scales 1, .87 and .83, four corners",GetLocale())
 
 -- Open search before the delayed panel finishes building.
 local S=DFUI.gui.Settings
@@ -446,18 +460,23 @@ do
     local tools,style=DFUI.tools,DFUI.Typography
     local box,result=S.edit,S.rows[1]
     assert(box.flags=="" and box.fontSize==tools.ScaledSize(style.body))
+    assert(box.hint.fontPath==box.fontPath and box.hint.fontSize==box.fontSize and box.hint.flags=="")
+    assert(box.hint.shadowY==-1 and box.hint.rgb[1]==style.hint[1])
     assert(box.shadowX==1 and box.shadowY==-1 and box.shadowColor[1]==0)
-    assert(result.title.rgb[3]==style.selected[3] and result.path.rgb[3]==style.hint[3])
+    assert(result.marker:IsShown() and result.title.rgb[3]==style.white[3] and result.path.rgb[3]==style.hint[3])
+    assert(result.value:GetText()==S:ValueText(result.entry))
     assert(result.title.fontSize==box.fontSize and result.path.fontSize==tools.ScaledSize(style.secondary))
     local cfg=DFUI.tempDB["GUI-Dragonflight"]
     local saved=cfg.globalFont
     cfg.globalFont="BigNoodleTitling"
     tools.RefreshFonts()
     assert(box.fontPath==tools.GUIFont() and box.flags=="" and box.fontSize==result.title.fontSize)
+    assert(box.hint.fontPath==box.fontPath and box.hint.fontSize==box.fontSize)
     cfg.globalFont=saved
     tools.RefreshFonts()
     local row=S.entries["Raid.width"]
-    assert(row.desc.rgb[1]==1 and row.desc.fontSize==box.fontSize)
+    assert(row.desc.rgb[1]==1 and row.desc.fontSize==tools.ScaledSize(style.reading.body))
+    assert(row.desc.fontSize>box.fontSize and row.desc.flags=="" and row.desc.shadowY==-1)
     assert(row.widget.valueText.fontSize<box.fontSize and row.widget.valueText.fontSize>result.path.fontSize)
 end
 run("Gui-bugs")
@@ -490,6 +509,10 @@ do
 end
 has("Shiftloot","SuperWoW.shiftloot")
 has("自动拾取","Loot.autoloot")
+has("拾取动画","Loot.no_animation")
+has("拾取动画","Loot.fade_time")
+has("拾取停留","Loot.hold_time")
+has("拾取动画","Loot.extend_quality")
 has("自动拾取","SuperWoW.shiftloot")
 has("collector", "Collector.enabled")
 local function browse()
@@ -525,6 +548,116 @@ assert(base.selectedTab==14 and S.panel.hidden)
 local writes=0
 local oldSetter=DFUI.SetTempDBNoCallback
 function DFUI:SetTempDBNoCallback(m,k,v) writes=writes+1 oldSetter(self,m,k,v) end
+-- Natural-language searches should locate controls without changing values.
+do
+    local count=0
+    for id,queries in pairs({
+        ["Player.frameScale"]="头像大小 玩家头像大小 头像缩放",
+        ["Target.frameScale"]="目标头像大小 目标头像缩放",
+        ["full.nameplates.width"]="改血条大小 血条大小 头顶血条大小 血条宽度 姓名板大小",
+        ["Nameplates.renderMode"]="敌人血条",
+        ["Auras.targetAuraSize"]="目标buff大小 目标图标大小",
+        ["Auras.targetDebuffs"]="目标debuff",
+        ["Raid.width"]="团队框架大小 团框血条",
+        ["Mini.partyFrameScale"]="小队头像",
+        ["Mini.petFrameScale"]="宠物血条",
+        ["Mini.totFrameScale"]="目标的目标",
+        ["Cast.barWidth"]="施法条大小 施法条宽度",
+        ["TargetCast.showBar"]="目标读条",
+        ["Bars.mainBarScale"]="技能栏大小",
+        ["Cooldowns.showText"]="技能冷却 倒计时",
+        ["Bars.hotkeyShow"]="隐藏快捷键 动作条快捷键",
+        ["Loot.autoloot"]="关闭自动拾取 自动拾取 自动捡东西",
+        ["Assist.autoSell"]="自动卖垃圾",
+        ["Items.sellJunkButton"]="一键卖灰",
+        ["Assist.autoRepair"]="自动修理 自动修装备",
+        ["Bags.inventoryScale"]="背包大小",
+        ["Bags.inventoryMode"]="背包合并",
+        ["Items.bagSearch"]="背包搜索",
+        ["ItemCompare.enableItemCompare"]="物品对比 装备对比",
+        ["Character.showItemLevel"]="装等 物品等级",
+        ["Meter.enabled"]="伤害统计",
+        ["Assist.autoQuestTurnin"]="自动交任务",
+        ["Chat.chatTimestamps"]="聊天时间",
+        ["WorldMap.coordinates"]="地图坐标 世界地图坐标",
+        ["Map.mapSize"]="小地图大小",
+        ["Ui.cameraDistanceFactor"]="镜头距离",
+        ["Xprep.showXpBar"]="经验条",
+        ["Xprep.xpBarWidth"]="经验条大小 经验条宽度",
+        ["Errors.hideErrors"]="关掉报错",
+        ["GUI-Dragonflight.guiFontScale"]="插件设置字体大小",
+        ["Target.healthSize"]="目标血量字体 目标生命值字号",
+        ["Player.healthSize"]="玩家血量字号",
+        ["Player.textColoringHealth"]="头像文字颜色",
+        ["Player.frameFont"]="头像字体",
+        ["Auras.partyAuraSize"]="小队buff大小",
+        ["Auras.playerShowBuffTimer"]="自己buff时间",
+        ["Auras.playerAuraSize"]="debuff大小",
+        ["Cast.barHeight"]="施法条高度",
+        ["Cast.showTime"]="读条时间",
+        ["full.nameplates.notargalpha"]="姓名板透明度",
+        ["full.global.font_unit"]="姓名板字体",
+        ["Nameplates.classColor"]="姓名板职业色",
+        ["full.nameplates.clickthrough"]="姓名板点击穿透",
+        ["Cooldowns.fontSize"]="冷却字体 冷却字号",
+        ["ComboPoints.scale"]="连击点大小",
+        ["RangeIndicator.indicatorDark"]="距离提示",
+        ["Bars.mainBarAlpha"]="动作条透明度",
+        ["Bars.mainBarSpacing"]="动作条间距",
+        ["Bars.mainBarGrid"]="动作条布局",
+        ["Bars.macroShow"]="隐藏宏文字",
+        ["Map.mapAlpha"]="地图透明度",
+        ["Xprep.repBarWidth"]="声望条宽度",
+        ["Bags.bagAlpha"]="背包按钮透明度",
+        ["Bags.freeSlots"]="背包格子数",
+        ["Chat.history"]="聊天记录",
+        ["Chat.chatTimestampColor"]="聊天时间颜色",
+        ["Chat.timestampFormat"]="聊天时间格式",
+        ["ItemCompare.showDelta"]="装备属性变化 属性变化 装备差值",
+        ["ItemCompare.alwaysCompare"]="自动对比 不按Shift对比",
+        ["SuperWoW.fov"]="FOV 视角范围",
+        ["SuperWoW.backgroundsound"]="后台声音",
+        ["SuperWoW.macroExtend"]="宏字数",
+        ["SuperWoW.chatBubbles"]="聊天气泡",
+        ["Assist.uiMarkKnown"]="已学配方 配方染色",
+        ["Assist.autoLearnReplace"]="自动升级技能",
+        ["Micro.microScale"]="菜单栏大小",
+        ["Micro.smallFPS"]="帧率 延迟 FPS",
+        ["Raid.hidePower"]="团框蓝条",
+        ["Raid.rangeAlpha"]="团框距离",
+        ["Raid.tracking"]="团框光环",
+        ["Xprep.autoTrack"]="自动切换声望",
+        ["full.nameplates.showhp"]="姓名板血量",
+        ["full.nameplates.debuffsize"]="姓名板减益大小",
+        ["full.nameplates.barcombatstate"]="仇恨变色",
+        ["Items.itemDetails"]="显示物品ID",
+        ["Tooltip.toolTipMouse"]="鼠标提示跟随鼠标",
+    }) do
+        for query in string.gfind(queries,"%S+") do
+            local first=S:Find(query)[1]
+            assert(first and first.id==id,query.." -> "..(first and first.id or "none"))
+            count=count+1
+        end
+    end
+    assert(S:Find("目标 BUFF 大小")[1].id=="Auras.targetAuraSize")
+    assert(S:Find("装备对比")[1].tab~=4 and S:Find("ItemCompare.enabled")[1].tab==4)
+    assert(not next(S:Find("自动拾取 no_such_option")))
+    S:Open("小地图坐标")
+    assert(S.empty:IsShown() and string.find(S.empty:GetText(),"世界地图",1,true))
+    S:Open("聊天字体")
+    assert(S.empty:IsShown() and string.find(S.empty:GetText(),"描边",1,true))
+    local right=0
+    for _,b in ipairs(S.quickButtons) do
+        assert(b.x>=right and b.x+b.w<S.panel.w)
+        right=b.x+b.w
+        fire(b,"OnClick")
+        fire(S.edit,"OnTextChanged")
+        if b~=S.conflictButton then assert(S.rows[1].entry,b.text:GetText()) end
+    end
+    S:Dismiss()
+    assert(writes==0)
+    log("PASS: player search phrases, first results, unavailable control and quick links",count)
+end
 local function topicTests()
     local links,total=0,0
     base:SelectTab(1)
@@ -537,6 +670,9 @@ local function topicTests()
         assert(-button.y>=38 and -button.y+button.h<=150,"home link overlaps title or logo: "..id)
         slots[slot]=true
         base:SelectTab(1)
+        fire(button,"OnEnter")
+        assert(GameTooltip:IsOwned(button) and GameTooltip:GetText()==S.entries[id].title,id)
+        fire(button,"OnLeave")
         assert(not S.topicPage)
         fire(button,"OnClick")
         local r=assert(S.entries[id])
@@ -544,10 +680,25 @@ local function topicTests()
         links=links+1
     end
     assert(links==8)
-    for _,tab in ipairs({4,7,8,9,10,11,13,14,15,17}) do
+    for id,topic in pairs({["Items.bagSearch"]="背包与银行",["Items.sellJunkButton"]="交易与商人",
+        ["Items.itemDetails"]="物品提示",["Ui.cameraDistanceFactor"]="镜头与外观",["Ui.lowHpWarn"]="错误与警报",
+        ["ItemCompare.enableItemCompare"]="装备与对比",["Tooltip.toolTipMouse"]="鼠标提示",
+        ["Cooldowns.showText"]="冷却数字",["ComboPoints.scale"]="连击点",["Chat.chatTimestamps"]="时间戳"}) do
+        assert(S.entries[id].topic==topic,id)
+    end
+    for _,tab in ipairs({4,6,7,8,9,10,11,12,13,14,15,17}) do
         base:SelectTab(tab)
         local page=assert(S.topicPage)
         assert(page.tab==tab and page.header:IsShown())
+        if tab==8 then assert(page.names[1]=="背包与银行") end
+        if tab==6 or tab==8 or tab==9 or tab==10 or tab==12 or tab==13 or tab==15 then
+            assert(page.buttons and not page.picker and page.header.w<=422)
+            for _,name in ipairs(page.names) do
+                local b=assert(page.buttons[name])
+                assert(b.x+b.w<=page.toggle.x and b.text:GetText()==name)
+            end
+        end
+        if tab==15 then assert(page.names[1]=="经验条") end
         fire(base.tabButtons[tab],"OnEnter")
         assert(GameTooltip:IsOwned(base.tabButtons[tab]))
         fire(base.tabButtons[tab],"OnLeave")
@@ -583,12 +734,12 @@ local function topicTests()
                 end
             end
             if tab==9 then assert(S.plateButton:IsShown()==(topic=="姓名板")) end
-            assert(n==page.counts[topic],topic)
             if tab==4 and topic=="面板皮肤" then
-                assert(n==27 and S.entries["Battlegrounds.enabled"].topic==topic,topic)
+                assert(n==27 and S.entries["Battlegrounds.enabled"].topic==topic)
             else
                 assert(n<=(tab==4 and 26 or 22),topic)
             end
+            assert(n==page.counts[topic],topic)
             assert(base.slider:IsShown()==(base.scrollRange>0),"category scroll thumb: "..topic)
             -- A short page may scroll by less than the inset above its first card.
             local pos=math.min(7,base.scrollRange)
@@ -607,6 +758,37 @@ local function topicTests()
         fire(page.toggle,"OnClick")
         assert(page.current==previous)
     end
+    assert(total==indexed-fullCount-30-2-1-hiddenCount,"missing topic assignment: "..total)
+    base:SelectTab(8)
+    local bags=S.topicPage
+    for i,id in ipairs({"Assist.autoSell","Assist.autoRepair","ItemCompare.enableItemCompare"}) do
+        base:SelectTab(8)
+        fire(bags.buttons["背包与银行"],"OnClick")
+        local link=bags.links.buttons[i]
+        assert(link:IsShown() and link.entry.id==id and link.x+link.w<=bags.links.w,id)
+        fire(link,"OnClick")
+        assert(S.selected.id==id and S.topicPage.current==S.selected.topic,id)
+    end
+    assert(DFUI.gui.Samples.mode==3 and DFUI.gui.Samples.kind=="Tooltip")
+    S:Open("血条大小")
+    assert(table.getn(S.results)==6)
+    for i,heading in pairs({[1]="头顶姓名板",[3]="玩家与目标头像",[5]="团队框架"}) do
+        assert(S.rows[i].section:IsShown() and S.rows[i].section:GetText()==heading,heading)
+    end
+    assert(S.rows[6].go:IsShown() and -S.rows[6].y+S.rows[6].h<551)
+    fire(S.rows[5],"OnClick")
+    assert(S.raidCard.page=="团队布局" and S.backToResults:IsShown() and not base.wheelHint:IsShown())
+    fire(S.backToResults,"OnClick")
+    assert(S.panel:IsShown() and S.edit:GetText()=="血条大小" and S.cursor==5)
+    S:Open("SuperWoW.")
+    fire(S.nextPage,"OnClick")
+    local id=S.rows[2].entry.id
+    fire(S.rows[2],"OnClick")
+    assert(S.selected.id==id and S.topicPage.current==S.selected.topic)
+    fire(S.backToResults,"OnClick")
+    assert(S.offset==8 and S.cursor==10 and S.rows[2].entry.id==id)
+    assert(not S.rows[1].section:IsShown() and S.rows[1].y==-102)
+    S:Dismiss()
     -- Use the same clickable popup entry the player sees, starting from the top inset.
     base:SelectTab(14)
     local picker=S.topicPage.picker
@@ -630,7 +812,10 @@ local function topicTests()
     has("自动交任务","Assist.autoQuestTurnin")
     has("卖灰","Items.sellJunkButton")
     has("卖灰","Assist.autoSell")
+    fire(S.topicPage.toggle,"OnClick")
+    assert(S.topicPage.current=="全部")
     S:Open("目标 图标大小")
+    assert(S.rows[1].entry.path=="单位框架 / 目标光环")
     assert(S.rows[1].entry.id=="Auras.targetAuraSize" and string.find(S.rows[1].title:GetText(),"目标光环",1,true))
     S:Jump(S.rows[1].entry)
     assert(S.topicPage.current=="目标光环" and writes==0)
@@ -729,6 +914,12 @@ fire(S.confirm.yes,"OnClick")
 assert(not DFUI.tempDB.Chat.history and not S.confirm.pending)
 assert(not roundtrip().DFUI_SettingsHistory)
 local function shortcutTests()
+    for word,kind in pairs({["编辑模式"]="editor",["拖拽"]="editor",["微调"]="editor",
+        ["快捷绑定"]="binding",["按键设置"]="native",["移动框体"]="editor",["锁定动作条"]="book"}) do
+        S:Open(word)
+        assert(S.rows[1].entry.action==kind and not S.rows[1].reset:IsShown() and not DFUI.Interaction.mode)
+    end
+    S:Dismiss()
     S:Shortcut("WorldMap","reveal",false)
     S.recent=true
     S:Open("WorldMap.reveal")
@@ -818,6 +1009,15 @@ local function previewTests()
                 P:Select("Cast",mode)
                 if mode<=2 then arg1=.27 fire(P.canvas,"OnUpdate") end
                 verify(mode<=2 and (dir=="center" and 2 or 1) or 0)
+                if mode==4 or d.showIcon then
+                    local pic=assert(findTexture(mode==2 and "Spell_Arcane_Blink" or "Spell_Frost_FrostBolt02"))
+                    assert(pic.uv[1]==4/64 and pic.uv[4]==60/64)
+                    if mode~=4 then
+                        local rim=assert(findTexture("actionbars\\border.blp"))
+                        assert(rim.w==20 and rim.h==20 and pic.w==18 and pic.h==18)
+                        assert(pic.previewX-rim.previewX==1 and rim.previewY-pic.previewY==1)
+                    end
+                end
                 if mode~=4 then
                     local bar=assert(findTexture("CastingBarStandard3.tga"))
                     assert(bar.blend=="BLEND" and bar.w>0 and bar.rgb[1]>.9)
@@ -825,7 +1025,19 @@ local function previewTests()
             end
         end
         d.setFillDirection=old
-        P:Select("Unit",9)
+        local p=DFUI.tempDB.Player
+        for _,mode in ipairs({10,9}) do
+            P:Select("Unit",mode)
+            local state=assert(findTexture("UI-StateIcon"))
+            local border=assert(findTexture(DFUI.PlayerBorderFile(p.eliteBorder)))
+            assert(state.w==24 and state.h==24 and state.x==border.x+40 and state.y==border.y-45)
+            assert(state.uv[1]==(mode==9 and .5 or 0) and state.uv[4]==(mode==9 and .49 or .421875))
+            local badge=findTexture("UI-PVP-")
+            if mode==9 and DFUI.tempDB.PVPIcon.enabled then
+                assert(badge and badge.w==64 and badge.h==64 and badge.x==border.x+18 and badge.y==border.y-20)
+            else assert(not badge) end
+            checkBounds("player status")
+        end
         verify(DFUI.tempDB.Player.energyTick and 1 or 0)
         P:Select("Raid",3)
         for i=1,P.nt do assert(P.textures[i].blend=="BLEND","spark blend leaked into raid") end
@@ -851,7 +1063,11 @@ local function previewTests()
         d.manaSize=18
         P:Select("Unit",1)
         local name=assert(hasText("星辰"))
-        assert(name.flags=="" and name.rgb[2]==.82 and hasText("60").flags=="")
+        assert(name.flags=="" and name.rgb[2]==.82)
+        local level=assert(hasText("60"))
+        local chinese=GetLocale()=="zhCN" or GetLocale()=="zhTW"
+        assert(level.flags==(chinese and "OUTLINE" or "") and level.shadowY==(chinese and 0 or -1))
+        assert(level.rgb[2]==.82 and level.fontSize==d.levelSize)
         assert(hasText("1590/3000").fontSize==12 and d.manaSize==18)
         assert(hasText("1590/3000").shadowY==0 and name.shadowY==-1)
         local tint=hasText(hpText).rgb
@@ -868,7 +1084,26 @@ local function previewTests()
             local orb=db.Orbs
             orb.showOrbs,orb.showText,orb.textFormat=true,true,"percent"
             orb.orbScale,orb.textSize=.3,8
+            local oldPower,colors=UnitPowerType,DFUI.powerColors
+            UnitPowerType=function() return 3 end
+            DFUI.powerColors={[3]={.7,.6,.3}}
             P:Select("Bars",8)
+            UnitPowerType,DFUI.powerColors=oldPower,colors
+            local gloss,glow=findTexture("orb_gloss"),findTexture("orb_lowhp_glow")
+            assert(gloss.opacity==orb.orbAlpha*.35 and glow.drawLayer=="BACKGROUND")
+            assert(math.abs(glow.opacity-orb.orbAlpha*.6)<.0001)
+            local fills=0
+            for n=1,P.nt do
+                local t=P.textures[n]
+                if t.path and string.find(t.path,"orb_filling21",1,true) then
+                    fills=fills+1
+                    local pct=fills==1 and .22 or .53
+                    local height=(15+226*pct)/256
+                    assert(t.uv[3]==1-height and math.abs(t.previewH-45*height)<.001)
+                    if fills==2 then assert(t.rgb[1]==.7 and t.rgb[2]==.6 and t.rgb[3]==.3) end
+                end
+            end
+            assert(fills==2)
             for _,value in ipairs({"22%","53%"}) do
                 local number=assert(hasText(value))
                 assert(number.shadowY==0 and number.flags=="OUTLINE" and number.fontSize==.3*8)
@@ -879,6 +1114,8 @@ local function previewTests()
         db.Cooldowns.enabled,db.Cooldowns.showText=true,true
         db.Bars.hotkeyShow=true
         P:Select("Bars",1)
+        local spell=assert(findTexture("Spell_Frost_FrostBolt02"))
+        assert(spell.uv[1]==4/64 and spell.uv[2]==60/64)
         local key=assert(hasText("5"))
         assert(key.shadowY==0 and key.flags=="OUTLINE" and key.fontSize==10*db.Bars.hotkeyScale)
         local red=0
@@ -898,6 +1135,8 @@ local function previewTests()
             local portrait=P.textures[2]
             local hp=assert(findTexture("healthDF2.tga"))
             assert(frame.uv[1]==1 and frame.uv[2]==0 and bg.uv[1]==0 and bg.uv[2]==1,style)
+            local tall=style=="dfui nebula" or style=="dfui evolved"
+            assert(frame.h==(tall and 104 or 86) and frame.uv[4]==frame.h/128,style)
             -- Stock art: portrait ring is at u=183/256, v=43/128.
             assert(math.abs(portrait.x+portrait.w/2-(frame.x+73))<=2 and math.abs(portrait.y-portrait.h/2-(frame.y-43))<=2)
             assert(hp.x==frame.x+100 and hp.y==frame.y-29)
@@ -989,7 +1228,10 @@ local function previewTests()
         for id,r in pairs(S.entries) do
             if (r.tab==5 or r.tab==7 or r.tab==9 or r.tab==14) and not (r.m=="Shield" and skipped[r.k]) then
                 if base.selectedTab~=r.tab then base:SelectTab(r.tab) end
-                S:RevealTopic(r)
+                -- Disabled module rows have no topic. Select their owning
+                -- preview explicitly instead of inheriting a random prior topic.
+                if r.m=="Orbs" and not r.topic then S:RevealTopic(S.entries["Bars.mainBarGrid"])
+                else S:RevealTopic(r) end
                 local def=DFUI.defaults[r.m][r.k]
                 local orig=db[r.m][r.k]
                 local options
@@ -1020,10 +1262,41 @@ local function previewTests()
         db.Items.enabled,db.Items.bagSearch,db.Items.qualityBorders=true,true,true
         db.Map.showZoom=true
         db.Assist.enabled,db.Assist.masterOn,db.Assist.uiTargetArrow=true,true,true
+        do
+            local a=db.Assist
+            local prev,alert,attack=a.targetArrowStyle,a.uiCombatAlert,a.uiAttackBar
+            a.uiCombatAlert,a.uiAttackBar=true,true
+            local banner,art=DFUI.Assist.CombatAlertArt,DFUI.Assist.AttackBarArt
+            for _,style in ipairs(DFUI.Assist.TargetArrowStyles) do
+                a.targetArrowStyle=style.name
+                P:Select("Assist",1)
+                local icon=assert(findTexture(DFUI.Assist.TargetArrowTexture()))
+                local size,x,y=DFUI.Assist.TargetArrowLayout()
+                local bg=assert(findTexture(banner.texture))
+                assert(bg.w==200 and bg.h==70 and bg.drawLayer=="BACKGROUND")
+                assert(icon.w==size and icon.h==size and icon.drawLayer=="OVERLAY")
+                assert(math.abs(icon.x+size/2-x-bg.x-100)<.001)
+                assert(math.abs(icon.y-size-y-bg.y+121)<.001)
+                local edge=assert(findTexture(art.border))
+                local fill=assert(findTexture(art.fill))
+                assert(edge.w==200 and edge.h==16 and edge.w==findTexture(art.background).w)
+                assert(math.abs(fill.uv[2]-1.6/2.6)<.001 and findTexture(art.spark).blend=="ADD")
+                checkBounds("Assist "..style.name)
+            end
+            P:Select("Assist",2)
+            assert(findTexture(banner.texture) and not findTexture(art.border))
+            a.uiTargetArrow,a.uiCombatAlert,a.uiAttackBar=false,false,false
+            P:Select("Assist",1)
+            assert(not findTexture(banner.texture) and not findTexture(DFUI.Assist.TargetArrowTexture()))
+            assert(not findTexture(art.border) and not findTexture(art.spark))
+            a.targetArrowStyle,a.uiCombatAlert,a.uiAttackBar,a.uiTargetArrow=prev,alert,attack,true
+            log("PASS: 8 combat arrows, centered bounds, alert, attack frame, spark and clearing")
+        end
         local cases={
-            {"Bags.inventoryScale","Bags",2},{"Map.mapSize","Map",2},{"Xprep.xpBarWidth","Xprep",4,true},
-            {"Chat.chatTimestamps","Chat",3},{"Loot.scale","Loot",2},{"Tooltip.toolTipMouse","Tooltip",3},
-            {"Micro.switchColor","Micro",2,true},{"Assist.uiTargetArrow","Assist",3},
+            {"Items.itemDetails","Tips",3},{"Cooldowns.showText","Cooldown",3},
+            {"Bags.inventoryScale","Bags",2},{"Map.mapSize","Map",2},{"Xprep.xpBarWidth","Xprep",5,false},
+            {"Chat.chatTimestamps","Chat",3},{"Loot.scale","Loot",2},{"Tooltip.toolTipMouse","Tooltip",2},
+            {"Micro.switchColor","Micro",2,true},{"Assist.uiTargetArrow","Assist",6},
         }
         local function choose(id)
             local r=assert(S.entries[id],id)
@@ -1044,7 +1317,8 @@ local function previewTests()
                 end
                 for i=1,n do
                     chooseMode(i)
-                    assert(P.mode==i and P.nt>0 and P.nf>0 and not P.canvas:GetScript("OnUpdate"),name)
+                    local fade=name=="Cooldown" and i==2 and db.RangeIndicator.indicatorFade and db.RangeIndicator.enabled
+                    assert(P.mode==i and P.nt>0 and P.nf>0 and (not not P.canvas:GetScript("OnUpdate"))==(not not fade),name)
                     checkBounds(name..i)
                 end
                 fire(P.toggle,"OnClick")
@@ -1067,11 +1341,264 @@ local function previewTests()
         cycle()
         assert(DFUI.gui.Workspace.SameSnapshot(previewBefore,db),"preview controls modified tempDB")
         assert(table.getn(frames)==frameCount,"new page preview allocated duplicate frames")
+        local function click(i)
+            local hit=assert(P.hits[i])
+            assert(hit:IsShown())
+            fire(hit,"OnClick")
+        end
+        db.Items.itemDetails,db.Items.vendorPrice,db.Items.professionDetails,db.Items.stockDetails=true,true,true,true
+        choose("Items.professionDetails")
+        assert(P.kind=="Tips" and P.mode==2 and hasText("银叶草") and hasText("炼金术"))
+        assert(hasText("库存合计") and hasText("10 铜") and not P.bagFilter:IsShown())
+        click(1)
+        assert(hasText("装备等级") and hasText("附魔") and not hasText("材料用途"))
+        click(3)
+        assert(hasText("强效治疗药水") and hasText("堆叠上限"))
+        db.Items.itemDetails=false
+        S:OnEdit("Items","itemDetails")
+        assert(not hasText("物品 ID") and hasText("单件售价"))
+        choose("Cooldowns.showText")
+        assert(P.kind=="Cooldown" and P.hitCount==8)
+        click(2)
+        click(8)
+        assert(P.coolPlaying and hasText("暂停"))
+        arg1=1.75 fire(P.canvas,"OnUpdate")
+        assert(P.coolTime==7 and hasText("剩余 7 秒"))
+        fire(P.resize,"OnClick")
+        arg1=.25 fire(P.canvas,"OnUpdate")
+        assert(P.coolTime==6 and hasText("剩余 6 秒"),"cooldown lost fractional time on redraw")
+        fire(P.resize,"OnClick")
+        click(8)
+        assert(not P.canvas:GetScript("OnUpdate") and not P.coolPlaying)
+        click(8)
+        arg1=.75 fire(P.canvas,"OnUpdate")
+        fire(P.toggle,"OnClick")
+        fire(P.toggle,"OnClick")
+        assert(not P.coolPlaying and not P.canvas:GetScript("OnUpdate"))
+        click(8)
+        arg1=.25 fire(P.canvas,"OnUpdate")
+        assert(P.coolTime==5,"fold dropped fractional cooldown progress")
+        arg1=8 fire(P.canvas,"OnUpdate")
+        assert(P.mode==3 and not P.coolPlaying and hasText("冷却结束"))
+        choose("RangeIndicator.indicatorAlpha")
+        assert(P.kind=="Cooldown" and P.mode==2)
+        do
+            local r=db.RangeIndicator
+            local simple,fade,alpha=r.indicatorSimple,r.indicatorFade,r.indicatorAlpha
+            r.indicatorSimple,r.indicatorFade,r.indicatorAlpha=true,true,.6
+            S:OnEdit("RangeIndicator","indicatorSimple")
+            assert(string.find(S.entries["RangeIndicator.indicatorSimple"].title,"圆点",1,true))
+            arg1=.1 fire(P.canvas,"OnUpdate")
+            assert(math.abs(hasText("●"):GetAlpha()-.3)<.001)
+            fire(P.resize,"OnClick")
+            assert(math.abs(hasText("●"):GetAlpha()-.3)<.001)
+            fire(P.resize,"OnClick")
+            arg1=.1 fire(P.canvas,"OnUpdate")
+            assert(math.abs(hasText("●"):GetAlpha()-.6)<.001)
+            r.indicatorFade=false
+            S:OnEdit("RangeIndicator","indicatorFade")
+            assert(not P.canvas:GetScript("OnUpdate"))
+            r.indicatorSimple,r.indicatorFade,r.indicatorAlpha=simple,fade,alpha
+            S:OnEdit("RangeIndicator","indicatorSimple")
+        end
+        click(8)
+        fire(P.toggle,"OnClick")
+        assert(not P.coolPlaying and not P.canvas:GetScript("OnUpdate"))
+        fire(P.toggle,"OnClick")
+        fire(S.topicPage.toggle,"OnClick")
+        S:OnEdit("Bars","mainBarGrid")
+        assert(P.kind=="Bars" and not P.pageSide)
+        S:OnEdit("Cooldowns","fontSize")
+        assert(P.kind=="Cooldown" and P.pageSide and P.mode==1)
+        choose("Bars.mainBarGrid")
+        assert(P.kind=="Bars" and not P.pageSide)
+        choose("Auras.targetAuraSize")
+        click(3)
+        assert(P.mode==2 and P.hitCount==15)
+        click(5)
+        assert(hasText("霜甲术") and hasText("剩余 14 分  ·  1 层"))
+        click(15)
+        assert(P.auraPick==12 and hasText("剩余 7 秒  ·  3 层"))
+        click(1)
+        assert(P.hitCount==11)
+        click(2)
+        assert(P.hitCount==7)
+        click(3)
+        S:OnEdit("Auras","targetAuraX")
+        assert(P.hitCount==0)
+        fire(P.toggle,"OnClick")
+        fire(P.toggle,"OnClick")
+        assert(P.mode==2 and P.hitCount==0,"fold lost aura anchor preview")
+        base:SelectTab(10)
+        base:SelectTab(14)
+        assert(P.mode==2 and P.hitCount==0 and P.editKey=="targetAuraX","tab lost aura offset preview")
+        S:OnEdit("Auras","targetAuraSize")
+        assert(P.hitCount==15,"aura grid did not return after editing offsets")
+        fire(S.topicPage.toggle,"OnClick")
+        S:OnEdit("Player","frameScale")
+        assert(P.mode==1 and P.hitCount==0)
+        fire(P.toggle,"OnClick")
+        S:OnEdit("Auras","targetDebuffs")
+        fire(P.toggle,"OnClick")
+        assert(P.mode==2 and P.hitCount==7,"folded edit lost debuff selection in all settings")
+        click(3)
+        S:OnEdit("Auras","playerAuraSize")
+        assert(P.mode==1 and P.hitCount==15)
+        click(2)
+        assert(P.hitCount==7)
+        click(3)
+        choose("Player.frameScale")
+        assert(P.hitCount==0)
+        choose("Nameplates.renderMode")
+        assert(P.kind=="Plate" and P.hitCount==2)
+        click(1)
+        assert(P.mode==5 and hasText("暴风城卫兵"))
+        click(2)
+        assert(P.mode==6 and hasText("森林幼鹿"))
+        click(2)
+        assert(P.mode==4 and hasText("黑石斥候"))
+        chooseMode(7)
+        assert(hasText("熔火巨人") and hasText("62+"))
+        chooseMode(8)
+        assert(P.classicGeometry and P.classicGeometry.w==86 and not DFUI.Plates.active)
+        checkBounds("read-only Dragonflight preview")
+        do
+            local char=DFUI_PlatesCharacter
+            chooseMode(9)
+            local catalog=DFUI.PlateSettings
+            assert(hasText(catalog:Text(GetLocale(),"attackMe")) and hasText(catalog:Text(GetLocale(),"attackOther")))
+            assert(hasText("血色守卫") and hasText("血色牧师") and hasText("血色暗法师"))
+            checkBounds("three tank targets")
+            chooseMode(10)
+            assert(hasText("治疗术") and findTexture("Spell_Shadow_ShadowWordPain") and findTexture("Ability_Rogue_KidneyShot"))
+            checkBounds("non-target heal and own effects")
+            chooseMode(11)
+            assert(hasText("晨曦") and hasText("暮影") and hasText("松风") and hasText("43%") and findTexture("raidicons"))
+            checkBounds("four allies")
+            chooseMode(12)
+            assert(hasText("铁砧") and hasText("白昼") and hasText("夜鸦") and findTexture("GroundingTotem"))
+            assert(hasText("恐惧术") and DFUI_PlatesCharacter==char and not DFUI.Plates.active)
+            checkBounds("PvP players, unknown class and totem")
+            chooseMode(8)
+        end
+        assert(S:PlateMode("nameplates.friendlynpc")==5 and S:PlateMode("nameplates.neutralnpc")==6)
         choose("Bags.markNew")
         assert(P.mode==1 and P.bagFilter:IsShown())
+        do
+            local function rim(name,side)
+                local t=assert(findTexture("slot_"..name..".tga"),name)
+                assert(t.uv[1]==12/64 and t.uv[2]==52/64 and t.uv[3]==12/64 and t.uv[4]==52/64)
+                assert(t.blend=="BLEND" and t.drawLayer=="OVERLAY" and t.previewW==side)
+                assert(t.opacity==(name=="neutral" and .65 or name=="green" and .90 or 1))
+                assert(t.rgb[1]==1 and t.rgb[2]==(name=="green" and .80 or 1) and t.rgb[3]==1)
+            end
+            local function backgrounds()
+                local n=0
+                for j=1,P.nt do
+                    local t=P.textures[j]
+                    if t.previewW==242 and t.previewH==49 and t.rgb[4]==.12 then n=n+1 end
+                end
+                return n
+            end
+            local fresh=db.Bags.markNew
+            db.Bags.markNew=true
+            P:Select("Bags",1)
+            local function checkSlots(used)
+                local surface=P.textures[1]
+                assert(surface.drawLayer=="BACKGROUND" and surface.rgb[1]<.1 and surface.previewH==253)
+                local icons,empty=0,0
+                for i=1,P.nt do
+                    local t=P.textures[i]
+                    if t.previewH>=250 and t.previewW>=310 then
+                        assert(t==surface,"bag outline covers the inventory")
+                    elseif math.abs(t.previewW-35*34/37)<.001 then
+                        if string.find(t.path,"Interface\\Icons\\",1,true) then
+                            assert(t.drawLayer=="BORDER")
+                            icons=icons+1
+                        elseif string.find(t.path,"empty.tga",1,true) then empty=empty+1 end
+                    end
+                end
+                assert(icons==used and empty==40-used,"missing preview slots")
+                assert(findTexture("gold.tga") and findTexture("silver.tga") and findTexture("copper.tga"))
+                checkBounds("inventory")
+            end
+            checkSlots(34)
+            do
+                local old=DFUI.tempDB.Bags
+                local b=setmetatable({showBags=true,toggleBags=true,showToggle=true,bagAlpha=.6,
+                    bagScale=1.5,bagColor={.8,.6,.4},bagDarkMode=.5},{__index=old})
+                DFUI.tempDB.Bags=b
+                local mask,applied=SetPortraitToTexture,0
+                SetPortraitToTexture=function(t,path) applied=applied+1 t:SetTexture(path) end
+                P:Select("Bags",1)
+                local main=assert(findTexture("bigbag.blp"))
+                local rim=assert(findTexture("bagslotCutout.blp"))
+                local arrow=assert(findTexture("expand.tga"))
+                assert(main.rgb[1]==1 and rim.rgb[1]==.4 and arrow.rgb[1]==.4)
+                assert(rim.drawLayer=="OVERLAY" and rim:GetAlpha()==.6 and applied==4)
+                local edges,pics=0,0
+                for i=1,P.nt do
+                    local t=P.textures[i]
+                    if t.path and string.find(t.path,"bagslots2x.blp",1,true) then
+                        edges=edges+1
+                        assert(t.uv[1]==295/512 and t.rgb[1]==.4 and t:GetAlpha()==.6)
+                        assert((t.drawLayer=="BACKGROUND" and t.uv[3]==64/128) or
+                               (t.drawLayer=="OVERLAY" and t.uv[3]==1/128))
+                    elseif t.path and string.find(t.path,"INV_Misc_Bag_10",1,true) then
+                        pics=pics+1
+                        assert(t.rgb[1]==1 and t.uv[1]==0 and t.uv[2]==1 and t:GetAlpha()==.6)
+                    end
+                end
+                assert(edges==8 and pics==4)
+                b.toggleBags=false
+                P:Select("Bags",1)
+                assert(not findTexture("bagslots2x.blp") and findTexture("expand.tga").uv[1]==1)
+                b.showBags=false
+                P:Select("Bags",1)
+                assert(not findTexture("bagslotCutout.blp") and not findTexture("expand.tga"))
+                SetPortraitToTexture=mask
+                DFUI.tempDB.Bags=old
+                P:Select("Bags",1)
+                log("PASS bag preview: round icons, separate tinted rims, alpha, collapse and hide")
+            end
+            local icon=assert(findTexture("INV_Jewelry_Ring_15"))
+            assert(icon.uv[1]==4/64 and icon.uv[2]==60/64 and math.abs(icon.previewW-35*34/37)<.001)
+            rim("epic",34) rim("green",34) rim("neutral",34)
+            assert(findTexture("AvailableQuestIcon") and findTexture("empty.tga") and findTexture("glow-").blend=="ADD")
+            db.Items.enabled=false
+            db.Bags.markNew=false
+            P:Select("Bags",1)
+            rim("neutral",34)
+            assert(not findTexture("slot_epic") and not findTexture("glow-"))
+            db.Items.enabled=true
+            db.Bags.markNew=fresh
+            P:Select("Bags",2)
+            checkSlots(26)
+            assert(findTexture("bank-empty.tga") and not findTexture("AvailableQuestIcon"))
+            local loot=db.Loot
+            local border,glow,threshold=loot.quality_border,loot.quality_glow,loot.glow_threshold
+            loot.quality_border,loot.quality_glow,loot.glow_threshold=true,true,3
+            P:Select("Loot",1)
+            rim("blue",40)
+            assert(backgrounds()==2 and findTexture("INV_Jewelry_Ring_15").previewW==36)
+            loot.quality_border=false
+            P:Select("Loot",1)
+            rim("neutral",40)
+            assert(not findTexture("slot_epic") and backgrounds()==2)
+            P:Select("Loot",2)
+            rim("epic",44)
+            assert(backgrounds()==0 and findTexture("INV_Jewelry_Ring_15").previewW==40)
+            for j=1,P.nt do assert(P.textures[j].blend=="BLEND","bag glow leaked into roll preview") end
+            loot.quality_border,loot.quality_glow,loot.glow_threshold=border,glow,threshold
+            P:Select("Bags",1)
+            log("PASS: item preview crop, glow, empty bags, quality toggles and independent roll state")
+        end
         local nt=P.nt
         P.bagFilter:SetText("药水") fire(P.bagFilter,"OnTextChanged")
-        assert(P.nt>nt)
+        assert(P.nt>nt and P.bagFilter.clearButton:IsShown() and not P.bagFilter.hint:IsShown())
+        fire(P.bagFilter.clearButton,"OnClick") fire(P.bagFilter,"OnTextChanged")
+        assert(P.bagFilter:GetText()=="" and P.bagFilter.hint:IsShown() and P.nt==nt)
+        P.bagFilter:SetText("药水") fire(P.bagFilter,"OnTextChanged")
         fire(P.bagFilter,"OnEscapePressed")
         assert(P.bagFilter:GetText()=="")
         S:OnEdit("Bags","mergeBank")
@@ -1088,8 +1615,58 @@ local function previewTests()
         assert(not P.shown and base.titleFrame.w==920 and S.topicPage.child.w==633)
         fire(P.toggle,"OnClick")
         assert(P.pageSide and base.titleFrame.w==1150 and S.topicPage.child.w==500)
+        do
+            local m=db.Map
+            m.showTopPanel,m.mapShadow=true,true
+            m.headerBelow,m.trackWaypoint=false,true
+            for _,square in ipairs({false,true}) do
+                m.mapSquare=square
+                for mode=1,2 do
+                    P:Select("Map",mode)
+                    local n=0
+                    for j=1,P.nt do
+                        local t=P.textures[j]
+                        if string.find(t.path,"Textures\\Minimap\\",1,true) then
+                            assert(t.drawLayer=="BACKGROUND")
+                            n=n+1
+                        end
+                    end
+                    assert((square and n==1 or not square and n>1) and not findTexture("WorldMap"))
+                    local caps=0
+                    for j=1,P.nt do
+                        local t=P.textures[j]
+                        if t.path and string.find(t.path,"circleraid",1,true) then
+                            assert(t.drawLayer=="BACKGROUND")
+                            caps=caps+1
+                        end
+                    end
+                    assert(caps==4)
+                    local top=findTexture("uiminimap_toppanel")
+                    assert(top.drawLayer=="BACKGROUND" and findTexture("navigation.tga"))
+                    local topY=top.y
+                    m.headerBelow,m.trackWaypoint=true,false
+                    P:Select("Map",mode)
+                    assert(findTexture("uiminimap_toppanel").y<topY,topY.." -> "..findTexture("uiminimap_toppanel").y)
+                    assert(not findTexture("navigation.tga"))
+                    checkBounds("lower minimap header")
+                    m.headerBelow,m.trackWaypoint=false,true
+                    P:Select("Map",mode)
+                    assert(findTexture(square and "map_dragonflight_square_shadow" or "uiminimapshadow").drawLayer=="BORDER")
+                    assert(findTexture(square and "map_dragonflight_square2" or "uiminimapborder").drawLayer=="ARTWORK")
+                    assert(findTexture("MinimapArrow").drawLayer=="OVERLAY")
+                    local zoom=findTexture("ZoomIn32.tga")
+                    assert(zoom.drawLayer=="OVERLAY" and P.mapButtons[1].allPointsTarget==zoom)
+                    checkBounds("minimap terrain")
+                end
+            end
+        end
         fire(P.mapButtons[1],"OnClick")
         assert(P.mapZoom==1)
+        assert(findTexture("Textures\\Minimap\\").uv[1]>0)
+        db.Map.showZoom=false
+        S:OnEdit("Map","showZoom")
+        assert(P.mapZoom==0 and not P.mapButtons[1]:IsShown() and findTexture("Textures\\Minimap\\").uv[1]==0)
+        db.Map.showZoom=true
         db.Map.mapSize,db.Map.topPanelWidth,db.Map.zoomY=350,600,-100
         S:OnEdit("Map","mapSize")
         assert(P.factor<1)
@@ -1100,6 +1677,20 @@ local function previewTests()
         assert(P.mode==3)
         local d=db.Xprep
         d.showXpBar,d.showXpText,d.showRepText=true,true,true
+        local function checkBars(xp)
+            local count=0
+            for j=1,P.nt do
+                local t=P.textures[j]
+                if t.path==DFUI.XprepArt.edge then
+                    count=count+1
+                    local k=xp and count<=2 and "xp" or "rep"
+                    local w,h=DFUI.XprepArt.Layout(d[k.."BarWidth"],d[k.."BarHeight"])
+                    assert(t.w==w and t.h==h and t.drawLayer=="OVERLAY")
+                    assert(t.uv[1]==(math.mod(count,2)==0 and 509/512 or 0))
+                end
+            end
+            assert(count==(xp and 4 or 2) and findTexture(DFUI.XprepArt.fill))
+        end
         for _,hover in ipairs({true,false}) do
             for _,timed in ipairs({true,false}) do
                 d.hoverXP,d.hoverRep=hover,hover
@@ -1107,6 +1698,7 @@ local function previewTests()
                 local always=not hover and not timed
                 for i=1,4 do
                     chooseMode(i)
+                    checkBars(true)
                     local xp=hasText(i==3 and "39200 / 56000" or "36800 / 56000")
                     local rep=hasText(i==4 and "4820 / 12000" or "4320 / 12000")
                     assert((xp~=nil)==(always or (i==2 and hover) or (i==3 and timed)),"experience conditions")
@@ -1114,21 +1706,130 @@ local function previewTests()
                 end
             end
         end
+        chooseMode(5)
+        checkBars(false)
+        assert(hasText("已满级") and not hasText("36800 / 56000") and not hasText("休息奖励 11200"))
+        chooseMode(3)
+        assert(hasText("休息奖励 11200") and hasText("距下一级 16800"))
         choose("Chat.chatTimestamps")
+        db.Chat.richLinks,db.Chat.chatURLDetect=true,true
         db.Chat.chatTimestamps=true
         db.Chat.timestampFormat="时分秒"
+        db.Chat.showButtons,db.Chat.blizzardButtons=true,false
         S:OnEdit("Chat","timestampFormat")
-        assert(string.find(P.texts[2]:GetText(),"20:36:12",1,true))
+        chooseMode(1)
+        do
+            local function line(part)
+                for i=1,P.nf do
+                    local f=P.texts[i]
+                    if f:IsShown() and string.find(f:GetText(),part,1,true) then return f end
+                end
+                error("missing chat text "..part)
+            end
+            line("20:36:12")
+            assert(line("路线").y==line("example.org").y and line("有人要吗").y==line("[紫晶戒指]").y)
+            assert(findTexture("chat_menu.tga") and findTexture("dock.tga") and findTexture("minimal-sb-arrow-up.tga"))
+            local color,dark=db.Chat.chatColor,db.Chat.chatDarkMode
+            db.Chat.chatColor,db.Chat.chatDarkMode={.8,.5,.3},.5
+            S:OnEdit("Chat","chatColor")
+            local sound
+            for j=1,P.nt do
+                local t=P.textures[j]
+                if t.path and string.find(t.path,"dock.tga",1,true) and t.uv[1]==174/256 then sound=t end
+            end
+            assert(sound and sound.rgb[1]==.4 and sound.rgb[2]==.25 and sound.rgb[3]==.15)
+            db.Chat.chatColor,db.Chat.chatDarkMode=color,dark
+            assert(not findTexture("UI-GroupLoot-Dice-Up"),"unexpected roll button in chat preview")
+            db.Chat.dockStyle=false
+            S:OnEdit("Chat","dockStyle")
+            assert(findTexture("chat_up.tga") and findTexture("chat_down_full.tga"))
+            db.Chat.dockStyle=true
+            S:OnEdit("Chat","dockStyle")
+            local input
+            for i=1,P.nt do
+                local t=P.textures[i]
+                if t.previewW>=306 and t.previewH>=27 then
+                    assert(t.rgb[1]<.1 and t.rgb[2]<.1,"solid chat border obscures text")
+                    if t.previewH==27 then input=t end
+                end
+            end
+            assert(input and input.drawLayer=="BORDER")
+            -- Force a wrap at the message boundary, including the space for
+            -- the inline link. The default test font reports zero width.
+            local measure=DFUI.MeasureWidth
+            DFUI.MeasureWidth=function(value)
+                if string.find(value,"20:34",1,true) and string.find(value,"路线",1,true) then return 230 end
+                return 68
+            end
+            db.Chat.blizzardButtons=true
+            S:OnEdit("Chat","blizzardButtons")
+            DFUI.MeasureWidth=measure
+            local body,url=line("路线"),line("example.org")
+            assert(line("20:34").y>body.y and url.y==body.y and url.x>=body.x+68)
+            assert(P.hits[4].allPointsTarget==url and url.w>=68)
+            assert(findTexture("UI-ChatIcon-ScrollUp-Up") and not findTexture("chat_up.tga"))
+            checkBounds("chat")
+            log("PASS: preview surfaces, bag slots and search, minimap layers and zoom, inline chat links and button art")
+        end
+        click(2)
+        assert(P.mode==2)
+        click(4)
+        assert(hasText("网址示例    https://example.org"))
+        click(5)
+        assert(hasText("紫晶戒指    智力 +12    耐力 +8"))
         db.Chat.centerInput=true
         S:OnEdit("Chat","centerInput")
         assert(P.texts[P.nf].justification=="CENTER")
         choose("Micro.microSpacing")
+        local oldClass=UnitClass
+        UnitClass=function() return "Hunter","HUNTER" end
         local x=P.textures[1].x
         db.Micro.microSpacing=15
         S:OnEdit("Micro","microSpacing")
         assert(P.textures[1].x~=x)
         db.Micro.microScale=1.5
         S:OnEdit("Micro","microScale")
+        local first=P.textures[1]
+        assert(first.previewW==30 and first.previewH==45)
+        assert(string.find(first.path,"player-classes.tga",1,true))
+        assert(first.uv[1]==226/512 and first.uv[2]==277/512)
+        local oldColor=db.Micro.switchColor
+        db.Micro.switchColor=false
+        P:Select("Micro",2)
+        assert(P.textures[1].uv[3]==245/512)
+        local quest=P.textures[4]
+        assert(string.find(quest.path,"uimicromenu2x.tga",1,true))
+        assert(quest.uv[1]==41/256 and quest.uv[2]==79/256 and quest.uv[3]==433/512 and quest.uv[4]==485/512)
+        db.Micro.switchColor=true
+        P:Select("Micro",2)
+        assert(P.textures[1].uv[3]==5/512)
+        quest=P.textures[4]
+        assert(string.find(quest.path,"quest-highlight.tga",1,true))
+        assert(quest.uv[1]==37/128 and quest.uv[2]==88/128 and quest.uv[3]==29/128 and quest.uv[4]==99/128)
+        do
+            local p,l,e,s,level=ShowTWBGQueueMenu,LFT_Toggle,EBCMinimapDropdown,ShowEBCMinimapDropdown,UnitLevel
+            UnitLevel=function() return 9 end
+            db.Micro.switchColor=false
+            for mask=0,7 do
+                ShowTWBGQueueMenu=math.mod(mask,2)==1 and noop or nil
+                LFT_Toggle=math.mod(math.floor(mask/2),2)==1 and noop or nil
+                EBCMinimapDropdown={}
+                ShowEBCMinimapDropdown=mask>=4 and noop or nil
+                P:Select("Micro",1)
+                local count=8+(ShowTWBGQueueMenu and 1 or 0)+(LFT_Toggle and 1 or 0)+(ShowEBCMinimapDropdown and 1 or 0)
+                assert(P.nt==count and string.find(P.textures[3].path,"talents-disabled.tga",1,true))
+                assert(P.textures[count].uv[1]==201/256)
+                assert(math.abs(P.textures[1].previewX+P.textures[count].previewX+30)<.001)
+            end
+            UnitLevel=function() return 10 end
+            P:Select("Micro",1)
+            assert(P.textures[3].uv[1]==161/256)
+            ShowTWBGQueueMenu,LFT_Toggle,EBCMinimapDropdown,ShowEBCMinimapDropdown,UnitLevel=p,l,e,s,level
+            log("PASS micro preview: eight optional button combinations, centering and level threshold")
+        end
+        db.Micro.switchColor=oldColor
+        P:Select("Micro",1)
+        UnitClass=oldClass
         checkBounds("large micro menu")
         choose("Loot.roll_rarity_timer")
         assert(P.mode==2)
@@ -1155,6 +1856,25 @@ local function previewTests()
         db.Assist.safeHealth=true
         S:OnEdit("Assist","safeHealth")
         assert(string.find(P.caption:GetText(),"血量报警",1,true))
+        local slider=P.alertSlider
+        assert(slider:IsShown() and hasText("生命垂危"))
+        slider:SetValue(26)
+        assert(hasText("生命值过低"))
+        slider:SetValue(41)
+        assert(hasText("状态正常"))
+        slider:SetValue(25)
+        assert(hasText("生命垂危"))
+        db.Assist.safeBreath=true
+        choose("Assist.safeBreath")
+        assert(P.mode==4 and slider==P.alertSlider)
+        slider:SetValue(50)
+        assert(hasText("状态正常"))
+        slider:SetValue(32)
+        assert(hasText("呼吸报警"))
+        choose("Assist.safeElite")
+        assert(P.mode==5 and not slider:IsShown())
+        choose("Assist.safeZone")
+        assert(P.mode==6 and not slider:IsShown())
         choose("Assist.autoSell")
         assert(not P.shown and not P.pageKind and not P.toggle:IsShown())
         fire(P.toggle,"OnClick")
@@ -1172,7 +1892,7 @@ local function previewTests()
         assert(not P.shown)
         DFUI.tempDB=original
         assert(writes==count and DFUI.gui.Workspace.SameSnapshot(before,DFUI:ProfileSnapshot()))
-        log("PASS: eight page previews, 21 modes, search, local zoom, topic/raid transitions, fold, bounds, pooling and isolation")
+        log("PASS: ten page previews, category-specific modes, search, local zoom, topic/raid transitions, fold, bounds, pooling and isolation")
     end
     pageTests()
     local function unifiedTests()
@@ -1180,10 +1900,10 @@ local function previewTests()
         local before,count=DFUI.Tweaks.Clone(DFUI.tempDB),writes
         local cases={
             {5,"Raid",3},{7,"Bars",9,true},{8,"Bags",2},
-            {9,"Cast",4,true,"Cast.barWidth"},{9,"Plate",12,false,"Nameplates.renderMode"},
-            {10,"Chat",3},{11,"Tooltip",3,false,"Tooltip.toolTipMouse"},
+            {9,"Cast",4,true,"Cast.barWidth"},{9,"Plate",8,false,"Nameplates.renderMode"},
+            {10,"Chat",3},{11,"Tooltip",2,false,"Tooltip.toolTipMouse"},
             {11,"Loot",2,false,"Loot.scale"},{12,"Micro",2,true},{13,"Map",2,false,"Map.mapSize"},
-            {14,"Unit",12},{15,"Xprep",4,true},{17,"Assist",3,false,"Assist.uiTargetArrow"}
+            {14,"Unit",12},{15,"Xprep",5,false},{17,"Assist",6,false,"Assist.uiTargetArrow"}
         }
         for _,spec in ipairs(cases) do
             local tab,kind,n,wide,id=unpack(spec)
@@ -1191,7 +1911,7 @@ local function previewTests()
             if id then S:Jump(S.entries[id]) end
             assert(P.panel==panel and P.pageDock==dock and P.shown and P.pageKind==kind,kind)
             assert(P.toggle:IsShown() and P.toggle.text:GetText()=="收起预览" and P.pageSide==not wide,kind)
-            assert(P.resize:IsShown() and P.resize.text:GetText()=="放大")
+            assert(P.resize:IsShown() and P.resize.text:GetText()==(kind=="Raid" and P.mode==3 and "只看小队" or "放大"))
             assert((P.previous:IsShown() and true or false)==(n>3))
             for i=1,n do
                 chooseMode(i)
@@ -1238,6 +1958,20 @@ local function previewTests()
         assert(P.kind=="Plate" and P.mode==3 and P.pageSide)
         fire(S.topicPage.buttons["施法条"],"OnClick")
         assert(P.kind=="Cast" and P.mode==2 and not P.large)
+        -- Folded search and edits must use the same player/target rules as a visible sample.
+        for _,mode in ipairs({2,3,4}) do
+            chooseMode(mode)
+            fire(P.toggle,"OnClick")
+            S:Jump(S.entries["Cast.barWidth"])
+            assert(not P.shown)
+            fire(P.toggle,"OnClick")
+            assert(P.kind=="Cast" and P.mode==(mode==4 and 1 or mode),"wrong cast sample after folded search")
+        end
+        fire(P.toggle,"OnClick")
+        S:OnEdit("TargetCast","showBar")
+        S:OnEdit("Cast","barWidth")
+        fire(P.toggle,"OnClick")
+        assert(P.mode==1,"folded edits used stale target cast")
         -- In the shortest settings viewport, a found control must remain editable.
         local target=S.entries["Raid.rangeAlpha"]
         S:Jump(target)
@@ -1257,9 +1991,179 @@ local function previewTests()
             assert(not P.toggle:IsShown() and not P.shown and base.scrollFrame.x==-54)
         end
         assert(writes==count and DFUI.gui.Workspace.SameSnapshot(before,DFUI.tempDB))
-        log("PASS: unified dock, 13 independent previews, 53 enlarged samples, per-scene memory and hidden controls")
+        log("PASS: unified dock, 13 independent previews, category-specific zoom, per-scene memory and hidden controls")
     end
     unifiedTests()
+    local function detailTests()
+        local original,count=DFUI.tempDB,writes
+        local db=DFUI.Tweaks.Clone(original)
+        DFUI.tempDB=db
+        db.ItemCompare.enabled,db.ItemCompare.enableItemCompare,db.ItemCompare.showDelta=true,true,true
+        db.Character.enabled,db.Character.showItemLevel,db.Character.showItemRarity=true,true,true
+        db.Raid.width,db.Raid.height,db.Raid.rows,db.Raid.scale,db.Raid.compact=64,32,10,1,false
+        db.Raid.deficit=0
+        db.Bars.hotkeyX,db.Bars.hotkeyY=0,-2
+        local function jump(id) S:Jump(assert(S.entries[id],id)) end
+        local function press(b) assert(b:IsShown()) fire(b,"OnClick") end
+        local function selectTopic(topic)
+            local page=S.topicPage
+            local delta=0
+            for i,v in ipairs(page.names) do
+                if v==topic then delta=delta+i end
+                if v==page.current then delta=delta-i end
+            end
+            page.picker:StepChoice(delta)
+            assert(page.current==topic,topic)
+        end
+        jump("Tooltip.showDistance")
+        if S.topicPage.current=="全部" then press(S.topicPage.toggle) jump("Tooltip.showDistance") end
+        chooseMode(2)
+        selectTopic("装备与对比")
+        assert(P.mode==3 and P.pageSide and hasText("紫晶戒指") and hasText("星辉指环") and hasText("月影指环"))
+        assert(hasText("+4 智力") and hasText("-2 智力") and hasText("+3 耐力") and hasText("+2 耐力"))
+        assert(hasText("紫晶戒指").y>hasText("月影指环").y)
+        assert(findTexture("Ring_15") and findTexture("Ring_20") and findTexture("Ring_36"))
+        checkBounds("ring cards")
+        press(P.resize)
+        assert(P.large and hasText("紫晶戒指").y==hasText("月影指环").y)
+        checkBounds("expanded rings")
+        press(P.resize)
+        press(P.pageDock.buttons[2])
+        assert(P.mode==4 and hasText("装等 66") and hasText("肩部") and findTexture("slot_epic"))
+        assert(P.hitCount==23 and P.gearModel:IsShown())
+        press(P.hits[4+17])
+        assert(hasText("主手") and hasText("附魔  +30 法术强度"))
+        checkBounds("character slots")
+        press(P.resize)
+        assert(P.large and P.factor>1 and hasText("主手"))
+        checkBounds("expanded slots")
+        press(P.resize)
+        db.Character.showItemRarity=false
+        S:OnEdit("Character","showItemRarity")
+        assert(not findTexture("slot_epic") and findTexture("slot_neutral"))
+        db.Character.showItemLevel=false
+        S:OnEdit("Character","showItemLevel")
+        assert(not hasText("装等 66") and hasText("已装备") and not hasText("装备评分 386"))
+        db.ItemCompare.showDelta=false
+        S:OnEdit("ItemCompare","showDelta")
+        assert(P.mode==3 and not P.gearModel:IsShown() and hasText("月影指环") and not hasText("-2 智力"))
+        db.ItemCompare.enableItemCompare=false
+        S:OnEdit("ItemCompare","enableItemCompare")
+        assert(not hasText("星辉指环") and string.find(P.caption:GetText(),"已关闭"))
+        selectTopic("鼠标提示")
+        assert(P.mode==2 and hasText("晨雾守卫"))
+        press(P.toggle)
+        jump("Character.showItemLevel")
+        assert(not P.shown)
+        press(P.toggle)
+        assert(P.mode==4 and hasText("主手"))
+        press(P.toggle)
+        jump("ItemCompare.showDelta")
+        press(P.toggle)
+        assert(P.mode==3)
+        for mode=4,5 do
+            local key=P.bars[mode]
+            db.Bars[key.."Grid"],db.Bars[key.."Spacing"],db.Bars[key.."Scale"]=6,6,.8
+            jump("Bars."..key.."Grid")
+            assert(P.pageSide and P.mode==mode and P.hitCount==15 and base.scrollFrame.x==-414)
+            local function slot(i) return P.hits[i].allPointsTarget end
+            assert(slot(1).y>slot(12).y and slot(1).w*P.factor>24 and slot(14).w*P.factor>40)
+            press(P.hits[1])
+            assert(P.focusButton==1 and P.hits[13].index==1 and hasText("寒冰箭"))
+            press(P.hits[12])
+            assert(P.focusButton==12 and P.hits[15].index==12 and hasText("净化术"))
+            press(P.hits[14])
+            assert(P.focusButton==11 and hasText("献祭"))
+            for grid=1,6 do
+                db.Bars[key.."Grid"]=grid
+                S:OnEdit("Bars",key.."Grid")
+                local cols=DFUI.BarLayouts[grid].cols
+                if cols>1 then assert(slot(1).x>slot(2).x) end
+                if cols<12 then assert(slot(1).y>slot(1+cols).y) end
+                checkBounds("side grid "..grid)
+            end
+            db.RangeIndicator.enabled,db.RangeIndicator.indicatorSimple,db.RangeIndicator.indicatorFade=true,false,true
+            db.RangeIndicator.indicatorAlpha,db.Bars[key.."Alpha"]=.5,.6
+            press(P.hits[3])
+            S:OnEdit("RangeIndicator","indicatorFade")
+            assert(P.mode==mode and P.canvas:GetScript("OnUpdate"))
+            arg1=.1 fire(P.canvas,"OnUpdate")
+            local indicators=0
+            for i=1,P.nt do
+                local t=P.textures[i]
+                if string.find(t.path or "","indicator_.tga",1,true) then
+                    assert(math.abs(t:GetAlpha()-.15)<.001)
+                    indicators=indicators+1
+                end
+            end
+            assert(indicators==2)
+            db.RangeIndicator.indicatorSimple=true
+            S:OnEdit("RangeIndicator","indicatorSimple")
+            assert(math.abs(hasText("●"):GetAlpha()-.3)<.001)
+            db.RangeIndicator.indicatorSimple=false
+            S:OnEdit("RangeIndicator","indicatorSimple")
+            press(P.hits[6])
+            local w=slot(14).w*P.factor
+            press(P.resize)
+            assert(not P.pageSide and P.hitCount==13 and P.focusButton==6 and slot(13).w*P.factor>w*1.8)
+            checkBounds("side close-up")
+            press(P.resize)
+            press(P.toggle)
+            assert(P.hitCount==0 and not P.hits[14]:IsShown())
+            press(P.toggle)
+            assert(P.mode==mode and P.pageSide and P.focusButton==6)
+        end
+        jump("Bars.mainBarGrid")
+        assert(not P.pageSide and P.hitCount==0 and not P.hits[1]:IsShown())
+        base:SelectTab(5)
+        press(P.pageDock.buttons[3])
+        local dock=P.raidDock
+        local flow=db.Raid.flow
+        for _,v in ipairs(DFUI.Tweaks.raidFlows) do
+            db.Raid.flow=v
+            S:OnEdit("Raid","flow")
+            for i=1,40 do
+                assert(P.hits[i].index==math.ceil(i/5) and P.hits[i].allPointsTarget:IsShown())
+            end
+            checkBounds(v)
+        end
+        db.Raid.flow=flow
+        S:OnEdit("Raid","flow")
+        local snapshot=DFUI.Tweaks.Clone(db)
+        for group=1,8 do
+            assert(P.hitCount==40 and P.hits[group*5].index==group)
+            press(P.hits[group*5])
+            assert(P.focusGroup==group and hasText("第 "..group.." 小队"))
+            checkBounds("focus group "..group)
+        end
+        press(dock.next)
+        assert(P.focusGroup==1)
+        press(dock.prev)
+        assert(P.focusGroup==8)
+        press(P.hits[6])
+        local size=hasText("第 2 小队").fontSize*P.factor
+        press(P.resize)
+        assert(P.large and P.hitCount==0 and not P.hits[1]:IsShown())
+        assert(hasText("第 2 小队").fontSize*P.factor>size*1.1 and hasText("长夜") and not hasText("铁卫"))
+        checkBounds("isolated squad")
+        press(dock.next)
+        assert(P.focusGroup==3 and hasText("离线"))
+        dock.combat:SetChecked(false)
+        press(dock.combat)
+        assert(not hasText("离线") and hasText("100%"))
+        dock.combat:SetChecked(true)
+        press(dock.combat)
+        press(P.resize)
+        assert(P.focusGroup==3 and P.hitCount==40)
+        press(P.pageDock.buttons[2])
+        assert(P.hitCount==0 and not dock.next:IsShown() and not dock.group:IsShown())
+        press(P.pageDock.buttons[3])
+        assert(dock.next:IsShown() and P.focusGroup==3)
+        assert(DFUI.gui.Workspace.SameSnapshot(snapshot,db) and count==writes)
+        DFUI.tempDB=original
+        log("PASS: preview topic routing, gear, both side bars, 6 grids, 8 groups, focus, fold and safe clicks")
+    end
+    detailTests()
     local function visit()
         for kind,n in pairs(samples) do
             openSample(kind)
@@ -1351,7 +2255,8 @@ local function previewTests()
     S:Write("Raid","width",160)
     S:Write("Raid","scale",2)
     P:Select("Raid",3)
-    assert(P.factor<1)
+    assert(P.hitCount==40 and P.hits[1].allPointsTarget.w*P.factor<160)
+    checkBounds("wide raid overview and detail")
     click("Raid.compact",true)
     assert(string.find(P.caption:GetText(),"160 × 12",1,true))
     base:SelectTab(14)
@@ -1414,6 +2319,12 @@ local function previewTests()
     assert(gui.footer:IsShown() and gui.rows>=5)
     fire(gui.styles,"OnClick") checkDetail()
     assert(not gui.footer:IsShown() and gui.rows==8)
+    S:Open("姓名板减益大小")
+    fire(S.edit,"OnEnterPressed")
+    assert(gui.controls[S.entries["full.nameplates.debuffsize"].field]:IsShown() and S.backToResults:IsShown())
+    fire(S.backToResults,"OnClick")
+    assert(S.panel:IsShown() and S.edit:GetText()=="姓名板减益大小")
+    S:Dismiss()
     local plateSections={}
     for _,field in ipairs(host.fields) do
         plateSections[field.record.group]=(plateSections[field.record.group] or 0)+1
@@ -1677,7 +2588,7 @@ local function previewTests()
 end
 previewTests()
 
--- Exercise the live range checks with twelve mock buttons. The module's
+-- Exercise the live callback path with one mock action button. The module's
 -- global hooks, event inputs and settings stay inside this test environment.
 do
     local settings={indicatorFade=false,indicatorSimple=false,indicatorAlpha=.6,indicatorDark=false}
@@ -1710,10 +2621,34 @@ do
     setfenv(fn,env)
     fn()
     setfenv(fn,original)
-    local dot=button.rangeIndicator
-    dot.useFade=false
+    local function change(k,v)
+        settings[k]=v
+        addon:TriggerCallback("RangeIndicator_"..k.."_changed",v)
+    end
     fire(driver,"OnEvent")
-    assert(dot:IsShown())
+    local image=button.rangeIndicator
+    assert(image:IsShown() and image:GetAlpha()==.6 and not image.fadeInfo)
+    change("indicatorSimple",true)
+    local dot=button.rangeIndicator
+    assert(not dot.useFade,"switching range style reset disabled fades")
+    assert(dot:IsShown() and dot:GetText()=="●" and dot:GetAlpha()==.6 and not image:IsShown())
+    local n=table.getn(frames)
+    change("indicatorDark",true)
+    change("indicatorSimple",false)
+    assert(button.rangeIndicator==image and image.rgb[1]==0 and not dot:IsShown())
+    change("indicatorFade",true)
+    range=1
+    fire(driver,"OnEvent")
+    assert(image.fadeInfo.dir=="out")
+    change("indicatorAlpha",.3)
+    assert(not image:IsShown() and not image.fadeInfo,"alpha restored an in-range mark")
+    change("indicatorSimple",true)
+    assert(button.rangeIndicator==dot and not dot:IsShown() and table.getn(frames)==n)
+    range=0
+    fire(driver,"OnEvent")
+    assert(dot.fadeInfo.dir=="in")
+    change("indicatorFade",false)
+    assert(not dot.fadeInfo and dot:IsShown() and dot:GetAlpha()==.3)
     target,checks,slots=false,0,0
     fire(driver,"OnEvent")
     assert(not dot:IsShown() and checks==1 and slots==0)
@@ -1732,8 +2667,8 @@ do
     fire(driver,"OnUpdate")
     assert(checks==5 and slots==36)
     log("PASS: immediate range updates on slots and spells, single target check and idle target loss")
+    log("PASS: live range settings retain fade, opacity, visibility and pooled marks")
 end
-
 
 do
     local sizes=DFUI.Typography.unit
@@ -1832,6 +2767,116 @@ local function publicEntryTests()
         base:OpenConfig(10)
         log("PASS: top to side preview transitions keep the title, settings, scrollbar and sample in sync")
     end
+    do
+        local tab,before=base.selectedTab,writes
+        shift=false
+        local saved=DFUI.Tweaks.Clone(DFUI.tempDB)
+        fire(S.edit,"OnEditFocusGained")
+        assert(not S.panel:IsShown())
+        S.edit:SetText("Player.")
+        fire(S.edit,"OnTextChanged")
+        assert(S.panel:IsShown() and table.getn(S.results)>S.pageSize)
+        for i=1,S.pageSize do fire(S.edit,"OnTabPressed") end
+        assert(S.offset==S.pageSize and S.cursor==S.pageSize+1 and S.rows[1].marker:IsShown())
+        shift=true
+        fire(S.edit,"OnTabPressed")
+        shift=false
+        assert(S.offset==0 and S.cursor==S.pageSize and S.rows[S.pageSize].marker:IsShown())
+        S.edit:SetText("")
+        fire(S.edit,"OnTextChanged")
+        assert(not S.panel:IsShown() and base.selectedTab==tab)
+        S:Open("missing.setting.no.match")
+        fire(S.edit,"OnTabPressed")
+        fire(S.edit,"OnEnterPressed")
+        assert(S.empty:IsShown() and S.panel:IsShown() and base.selectedTab==tab)
+        fire(S.edit,"OnEscapePressed")
+        S:Open("Player.")
+        local target=S.results[2]
+        fire(S.edit,"OnTabPressed")
+        fire(S.edit,"OnEnterPressed")
+        assert(S.selected==target and not S.panel:IsShown())
+        local old=DFUI.tempDB.Player.textShow
+        DFUI.tempDB.Player.textShow=false
+        S.elements:RefreshDependencies()
+        S:Open("Player.healthSize")
+        local link=S.rows[1].parentLink
+        assert(link:IsShown() and link.entry==S.entries["Player.textShow"])
+        fire(link,"OnEnter")
+        assert(GameTooltip:IsOwned(link))
+        fire(link,"OnClick")
+        assert(not GameTooltip:IsOwned(link) and S.selected==S.entries["Player.textShow"] and not DFUI.tempDB.Player.textShow)
+        DFUI.tempDB.Player.textShow=old
+        S.elements:RefreshDependencies()
+        local w=S.entries["Player.frameScale"].widget
+        local add,lines=GameTooltip.AddLine,""
+        GameTooltip.AddLine=function(self,text) lines=lines..text end
+        fire(w,"OnEnter")
+        assert(GameTooltip:IsOwned(w) and string.find(lines,"当前值") and string.find(lines,"默认值"))
+        fire(w,"OnLeave")
+        GameTooltip.AddLine=add
+        assert(not GameTooltip:IsOwned(w) and S:DefaultText(S.entries["Player.playerColor"])=="#FFFFFF")
+        assert(S:Find("玩家 文字")[1].id=="Player.textShow")
+        assert(S:Find("按资源比例调整文字颜色")[1].k=="textColoringResource")
+        assert(S:DisplayValue("Player","frameFont","FRIZQT__.TTF")=="游戏默认字体")
+        assert(writes==before and DFUI.gui.Workspace.SameSnapshot(saved,DFUI.tempDB))
+        base:OpenConfig(10)
+        log("PASS: search navigation, prerequisites and tooltips leave settings untouched")
+    end
+    do
+        local saved,history=DFUI.Tweaks.Clone(DFUI.tempDB),S:HistoryCopy()
+        local master,child=S.entries["Player.textShow"],S.entries["Player.textMaxShow"]
+        local row=S.rows[1]
+        S:Shortcut("Player","textShow",true)
+        S:Open(child.id)
+        assert(row.toggle:IsShown() and not row.value:IsShown() and row.parentLink.entry==master)
+        fire(row.toggle,"OnEnter")
+        assert(GameTooltip:IsOwned(row.toggle))
+        local value=S:Values(child)
+        row.toggle:SetChecked(not value)
+        fire(row.toggle,"OnClick")
+        assert(S:Values(child)==not value and (not not child.widget:GetChecked())==not value)
+        assert(S.panel:IsShown() and S.edit:GetText()==child.id and S:HistoryCopy()[1]==child.id)
+        row.toggle:SetChecked(value)
+        fire(row.toggle,"OnClick")
+        S:Open("玩家 文字")
+        assert(row.entry==master and not S.rows[2].parentLink:IsShown())
+        local second=S.rows[2]
+        assert(second.entry==child and second.toggle:IsShown())
+        second.toggle:SetChecked(not value)
+        fire(second.toggle,"OnClick")
+        assert(second.marker:IsShown() and S.results[S.cursor]==child and S:Values(child)==not value)
+        second.toggle:SetChecked(value)
+        fire(second.toggle,"OnClick")
+        row.toggle:SetChecked(false)
+        fire(row.toggle,"OnClick")
+        assert(not S:Values(master) and not S.rows[2].toggle:IsShown() and S.rows[2].parentLink.entry==master)
+        fire(S.rows[2].toggle,"OnClick")
+        assert(S:Values(child)==value and S.rows[2].value:IsShown())
+        S:Shortcut("Player","textShow",saved.Player.textShow)
+        S:Shortcut("Chat","history",true)
+        S:Open("Chat.history")
+        assert(row.toggle:IsShown())
+        row.toggle:SetChecked(false)
+        fire(row.toggle,"OnClick")
+        assert(S.confirm:IsShown() and row.toggle:GetChecked() and DFUI.tempDB.Chat.history)
+        fire(S.confirm.no,"OnClick")
+        assert(DFUI.tempDB.Chat.history and S.panel:IsShown() and S.edit:GetText()=="Chat.history")
+        row.toggle:SetChecked(false)
+        fire(row.toggle,"OnClick")
+        fire(S.confirm.yes,"OnClick")
+        assert(not DFUI.tempDB.Chat.history and S.panel:IsShown() and not row.toggle:GetChecked())
+        S:Shortcut("Chat","history",saved.Chat.history)
+        S:Open("Player.frameScale")
+        assert(not row.toggle:IsShown() and row.value:IsShown() and not GameTooltip:IsOwned(row.toggle))
+        for _,folded in ipairs({true,false}) do
+            base:FitContent(folded)
+            assert(S.panel.w==base.mainFrame.w-20 and row.w==S.panel.w-32)
+        end
+        S:Dismiss()
+        S:RestoreHistory(history)
+        assert(DFUI.gui.Workspace.SameSnapshot(saved,DFUI.tempDB))
+        log("PASS: editing search checkboxes, disabled dependencies, confirmation and resizing")
+    end
     local original=S:HistoryCopy()
     do
         local db=DFUI.Tweaks.Clone(DFUI.tempDB)
@@ -1893,8 +2938,12 @@ local function publicEntryTests()
             base:SetScrollPosition(pos)
             local parent=S.entries["Player.textShow"]
             local sub=S.entries["Player.textMaxShow"]
+            local heading=parent.widget.parent.heading
+            assert(heading.fontSize==DFUI.tools.ScaledSize(16) and heading.flags=="" and heading.shadowY==-1)
+            assert(parent.desc.fontSize==DFUI.tools.ScaledSize(14) and heading.fontSize>parent.desc.fontSize)
             assert(10+parent.widget.parent.x==base.panelTitle.x)
-            assert(sub.desc.x==parent.desc.x+15 and sub.desc.fontSize==parent.desc.fontSize)
+            assert(sub.desc.x==parent.desc.x+15 and sub.desc.fontSize==DFUI.tools.ScaledSize(DFUI.Typography.dense))
+            assert(sub.desc.fontSize<parent.desc.fontSize)
             local slider=S.entries["Player.healthSize"].widget
             local tip=S.elements.controls["Player.healthSize"].reason
             local enabled=DFUI.tempDB.Player.textShow
@@ -1946,7 +2995,10 @@ local function publicEntryTests()
         fire(sample.toggle,"OnClick")
         assert(not sample.shown and base.titleFrame.w==920)
         fire(S.edit,"OnEditFocusGained")
-        assert(S.panel.w==654)
+        assert(not S.panel:IsShown())
+        S.edit:SetText("Player.frameScale")
+        fire(S.edit,"OnTextChanged")
+        assert(S.panel:IsShown() and S.panel.w==base.mainFrame.w-20)
         fire(S.edit,"OnEscapePressed")
         fire(sample.toggle,"OnClick")
         assert(sample.pageSide and base.titleFrame.w==1150)
@@ -2050,6 +3102,7 @@ local function publicEntryTests()
     end
     toggles("Xprep","showRepText","hoverRep showRepOnGain repBarTextSize")
     toggles("Chat","chatTimestamps","timestampFormat timestampBrackets chatTimestampColor")
+    toggles("Map","showTopPanel","headerBelow")
     toggles("Map","mapTime","timeSize timeX timeY timeFormat12h")
     toggles("Ui","lowHpWarn","lowHpThreshold")
     toggles("Cooldowns","showText","fontSize minDuration")
@@ -2114,6 +3167,8 @@ local function publicEntryTests()
     end
     assert(S:DisplayValue("Orbs","lowHealthAlert",.25)=="25%")
     assert(S:DisplayValue("Loot","glow_threshold",4)=="史诗")
+    assert(S:DisplayValue("Loot","hold_time",.5)=="0.5 秒")
+    assert(S:DisplayValue("Loot","fade_time",.3)=="0.3 秒")
     assert(controls["Chat.history"].hit[1]<0 and S.entries["Assist.autoRoll"].widget.hit[2]<0)
     log("PASS: legacy terms, search aliases, hit areas, grid/quality labels and all assist selector values")
 end
@@ -2557,6 +3612,7 @@ local function workspaceTests()
     function UIParent:GetHeight() return 720 end
     DFUI.gui.Workspace:Attach(base,base.homeControls)
     local W=assert(base.workspace)
+    assert(W.placeholder.fontSize==S.edit.fontSize and W.placeholder.fontPath==S.edit.fontPath)
     local count,groups,n=0,0,0
     assert(W.current.name=="概览" and table.getn(W.names)==9)
     local initial=writes
@@ -2583,6 +3639,11 @@ local function workspaceTests()
         S:Jump(waypoint)
         assert(W.current==route.object and W.rows[id] and waypoint.widget:GetParent()==W.rows[id],id)
         assert(DFUI.tempDB.Map.trackWaypoint==value and writes==initial,id)
+    end
+    assert(not S.entries["Chat.quickBar"] and not S.entries["Chat.cycleChannels"])
+    assert(W.routes["Chat.showLevels"].object.name=="聊天")
+    for _,key in ipairs({"Chat.doubleClick","Chat.copyButton"}) do
+        assert(W.routes[key].object.name=="聊天" and S.entries[key].group==S.entries["Chat.showLevels"].group)
     end
     local rec=S.entries["Auras.targetAuraSize"]
     local original=rec.widget:GetParent()
@@ -2641,7 +3702,7 @@ local function workspaceTests()
     assert(W.compact and W.rail.hidden and W.sectionPicker:IsShown() and base.mainFrame.scale*(612+W.headerHeight)<=550)
     DFUI.GetScreenSizeFor=screen
     base:ClampWindow()
-    log("PASS: workspace 9 sections, 109 groups, "..count.." settings, old tab routes, control ownership, no navigation writes")
+    log("PASS: workspace 9 sections, "..groups.." groups, "..count.." settings, old tab routes, control ownership, no navigation writes")
     local sample=DFUI.gui.Samples
     sample.large=false
     W:Open("完整姓名板")
@@ -2950,7 +4011,7 @@ local function workspaceTests()
     log("PASS: workspace chat confirmation, 6/64pt edit and anchor, same-object search return, empty results")
     local savedCVar=GetCVar
     local savedSmall=DFUI.tempDB["GUI-Dragonflight"].smallerFrame
-    for _,resolution in ipairs({"1024x768","1920x1080","2560x1440"}) do
+    for _,resolution in ipairs({"1024x768","1366x768","1920x1080","2560x1440","3440x1440"}) do
         for _,factor in ipairs({1,.87,.83}) do
             GetCVar=function(k)
                 if k=="gxResolution" then return resolution end
@@ -3130,6 +4191,7 @@ local function workspaceTests()
     SetAutoloot=function() end
     S:Write("SuperWoW","shiftloot",true)
     assert(W:Prerequisite(S.entries["Loot.autoloot"])=="SuperWoW.shiftloot")
+    assert(S:Find("关闭自动拾取")[1].id=="SuperWoW.shiftloot")
     SetAutoloot=nativeSet
     W:Open("目标")
     local oldValue=S:Values(rec)
@@ -3288,3 +4350,110 @@ do
     assert(base.mainFrame:IsShown() and W.current.name=="模块开关" and S.selected.id=="Meter.enabled")
     log("PASS meter: restored character settings and round trip between DFUI and meter")
 end
+
+-- Load the Escape menu last. Like the client it interposes on ShowUIPanel and
+-- ToggleGameMenu. No test may invoke a real client command.
+local function gameMenuTests()
+    local create, first = CreateFrame, table.getn(frames)+1
+    function CreateFrame(kind, name, parent)
+        local f=create(kind,name,parent)
+        function f:CreateTexture(_,layer)
+            local t=create("Texture",nil,self)
+            t.drawLayer=layer
+            return t
+        end
+        function f:SetPushedTexture(path)
+            self.pushed=self:CreateTexture(nil,"ARTWORK")
+            self.pushed:SetTexture(path)
+        end
+        function f:GetPushedTexture() return self.pushed end
+        function f:IsVisible() return self:IsShown() end
+        function f:Show()
+            if self.hidden then self.hidden=false fire(self,"OnShow") end
+        end
+        return f
+    end
+    local popup,other,target,action,sound,blocked
+    StaticPopup_EscapePressed=function() return popup end
+    CloseMenus=function() return other=="menu" end
+    CloseAllWindows=function() return other=="window" end
+    UnitExists=function(unit) return unit=="target" and target end
+    ClearTarget=function() target=false end
+    UpdateMicroButtons=function() end
+    PlaySound=function(v) sound=v end
+    local function mock(name) return function() action=name end end
+    SlashCmdList.DFUI=mock("settings")
+    ShopFrame_Toggle,Logout,Quit=mock("shop"),mock("logout"),mock("quit")
+    DFUI.addonFrame={Show=mock("addons")}
+    DFUI.Interaction.Open=function(self,kind)
+        if not blocked then DFUI.menuframe:Hide() action=kind end
+    end
+    OptionsFrame,KeyBindingFrame,MacroFrame="options",nil,nil
+    KeyBindingFrame_LoadUI=function() KeyBindingFrame="bindings" end
+    MacroFrame_LoadUI=function() MacroFrame="macros" end
+    ShowUIPanel=function(f,force) action=f return force end
+    DFUI.tempDB["GUI-Dragonflight"].guiFontScale=fontScale
+    run("Menu")
+    CreateFrame=create
+    local m=assert(DFUI.menuframe)
+    local entries,close,title,fill,dividers={},nil,nil,nil,0
+    for i=first,table.getn(frames) do
+        local f=frames[i]
+        if f.parent==m and f.kind=="Button" then
+            if f.text:GetText()=="" then close=f else table.insert(entries,f) end
+        elseif f:GetText()=="游戏菜单" then title=f
+        elseif f.parent==m and f.allPointsTarget==m then fill=f
+        elseif f.parent==m and f.path and string.find(f.path,"\\thumb",1,true) then
+            assert(f.drawLayer=="OVERLAY")
+            dividers=dividers+1
+        end
+    end
+    assert(m.w==204 and m.h==428 and not m:IsShown() and dividers==3 and table.getn(entries)==11)
+    assert(m.titleBand.path and fill.drawLayer=="BACKGROUND" and fill.rgb[1]==9/255 and fill.rgb[4]==1)
+    assert(string.find(close.normal,"\\exit",1,true) and close.text.hidden)
+    assert(not ShowUIPanel(GameMenuFrame,true) and not action)
+    popup=true ToggleGameMenu() popup=false assert(not m:IsShown())
+    other="menu" ToggleGameMenu() assert(not m:IsShown())
+    other="window" ToggleGameMenu() other=nil assert(not m:IsShown())
+    target=true ToggleGameMenu() assert(not target and not m:IsShown())
+    ToggleGameMenu()
+    assert(m:IsShown() and sound==(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or "igMainMenuOpen"))
+    assert(title.fontSize<=16 and title.y==-11 and title.rgb[1]==1)
+    blocked=true
+    fire(entries[2],"OnClick") fire(entries[3],"OnClick")
+    assert(m:IsShown() and not action)
+    blocked=false
+    fire(close,"OnClick")
+    assert(not m:IsShown() and sound==(SOUNDKIT and SOUNDKIT.IG_MAINMENU_CLOSE or "igMainMenuClose"))
+    local labels={"DFUI 设置","编辑模式","快捷绑定","插件管理","捐赠奖励","界面选项","按键绑定","宏命令","登出","退出游戏","继续游戏"}
+    local routes={"settings","editor","binding","addons","shop","options","bindings","macros","logout","quit"}
+    local bottom=0
+    for i,b in ipairs(entries) do
+        ToggleGameMenu()
+        local gap=(i==1 and 43 or (i==5 or i==6 or i==9) and 20 or 4)
+        assert(b.anchor=="TOP" and b.x==0 and -b.y==bottom+gap and b.w==149 and b.h==25)
+        bottom=-b.y+b.h
+        assert(b.text:GetText()==labels[i] and b.text.fontSize>=11 and b.text.fontSize<=18)
+        assert(b.text.rgb[2]==.82 and b.text.shadowY==-1 and b.text.flags=="")
+        fire(b,"OnEnter") assert(b.text.rgb[2]==.94)
+        fire(b,"OnMouseDown") assert(b.text.y==-1 and b.dfHighlight:GetAlpha()==.15)
+        if i==11 then
+            assert(b.dfPanelState=="-down" and b.dfFace.relative.h==b.h)
+            assert(b.dfFace.uv[3]==3/32 and b.dfFace.uv[4]==31/32)
+            fire(b,"OnHide") assert(b.dfPanelState=="")
+        else
+            assert(b.pushed.rgb[1]<1 and b.dfHighlight.drawLayer=="HIGHLIGHT")
+            for _,t in ipairs({b.dfFace,b.pushed,b.dfHighlight}) do
+                assert(t.uv[1]==12/256 and t.uv[2]==244/256 and t.uv[3]==12/64 and t.uv[4]==52/64)
+            end
+        end
+        fire(b,"OnMouseUp") fire(b,"OnLeave")
+        assert(b.text.y==0 and b.text.rgb[2]==.82 and b.dfHighlight:GetAlpha()>=.65)
+        action=nil fire(b,"OnClick")
+        assert(action==routes[i] and not m:IsShown(),labels[i])
+    end
+    assert(bottom==m.h-22)
+    ToggleGameMenu() ToggleGameMenu() assert(not m:IsShown())
+    log("PASS: Escape priority, menu skin, button states, 11 routes, 3 separators and resume",fontScale)
+end
+gameMenuTests()

@@ -6,12 +6,14 @@
 
 | 想做什么 | 推荐阅读 |
 | --- | --- |
+| 移动框体、放置技能或设置快捷键 | [编辑模式与快捷绑定](interaction-modes.md) |
+| 核对面板开关、排列、分页与物品操作 | [11 类面板逻辑与验收](panel-logic-acceptance.md) |
 | 找设置、预览界面或恢复默认值 | [设置与预览](settings-guide.md) · [选项清单](settings-player-index.csv) |
 | 导入配置、迁移旧插件或排查冲突 | [升级与恢复](native-tweaks.md) · [姓名板设置与导入](native-plates.md) · [原生增强验收](native-acceptance.md) |
 | 调整团队框架、查看伤害与仇恨 | [团队框架与兼容性](raid-unification.md) · [战斗统计窗口与数据范围](combat-meter.md) |
 | 检查装备、保存套装或查询库存 | [角色面板与换装](character.md) · [装备信息与观察](iteminfo.md) · [背包、银行与快照](inventory.md) |
 | 查找技能、规划天赋或排查制作条件 | [天赋与法术书](panel-learning-states.md) · [配方与场地判断](panel-recipe-status.md) |
-| 维护界面和字体 | [面板风格](dragonflight-style-design.md) · [字体规则与验收](typography-execution-2026-12-13.md) · [文档维护](docs-maintenance.md) |
+| 维护界面和字体 | [面板风格](dragonflight-style-design.md) · [三版字体对照](typography-comparison.md) · [历次字体验收](typography-execution-2026-12-13.md) · [文档维护](docs-maintenance.md) |
 
 下方保留各阶段的设计方案和排障记录。查看旧文档时，请以当前分支的加载清单和实际代码核对功能状态。源码引用优先按文件路径和函数名定位。
 
@@ -19,7 +21,10 @@
 
 ## 一、顶层规划与对比
 
+- [DFUI 分阶段优化计划 · 巨龙时代对齐与《无限》体验改进](forever-alignment-execution-plan.md) · 编辑、绑定、布局、字体、图集、设置与面板专项的修改清单和验收标准
+
 - [团队框架冲突与统一方案](raid-unification.md) · DFUI、ShaguTweaks-extras、NotGrid 的接管规则、布局预设与八向光环
+- [第二轮高频事件优化](event-performance.md) · 背包、银行、姓名板和动作条的离线对照与实机验收项
 - [团队框架三方对照与整合提案](raid-comparison.md) · [交互对照图](raid-comparison.html) · 首页简化、功能取舍与迁移映射
 
 - [巨龙时代 10.1 面板风格与验收](dragonflight-style-design.md) · 天赋、角色、专业、法术书与共用搜索框
@@ -31,6 +36,8 @@
 - [第七、八阶段 · 天赋与法术书](panel-learning-states.md) · 加减点限制、依赖高亮、未学条件、动作条等级与原页定位
 
 - [角色面板与一键换装](character.md) · 《无限》对照、操作、属性来源和兼容边界
+
+- [第十阶段 · 战场排队与计分板](battlegrounds.md) · 快捷入口、场次、入场确认、阵营筛选和战场目标
 
 - [DFUI 自研背包](inventory.md) · [背包与银行优化方案](inventory-optimization.md) · 三种布局、整理与出售保护、银行及跨角色快照
 

@@ -74,6 +74,8 @@ DFUI:NewMod("QuestDialog", 5, function()
         for i = 1, 10 do
             local item = getglobal(prefix .. i)
             if item then
+                local icon = getglobal(item:GetName() .. "IconTexture")
+                if icon then DFUI.ItemArt.Icon(icon) end
                 -- 1.12 的 Shift 分支会对法术调用物品链接接口。
                 local click = prefix == "QuestRewardItem" and item:GetScript("OnClick")
                 if click then

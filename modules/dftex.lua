@@ -281,7 +281,9 @@ SlashCmdList["WMSIZE"] = function()
     sz("DFUI_WorldMapBg")
     sz("DFUI_WorldMapInset")
     sz("pfQuestMapDropdown")
-    sz("DFUIRevealMap")
+    sz("DFUI_MapPinButton")
+    sz("DFUI_MapWaypoint")
+    sz("DFUI_MapQuestFocus")
 end
 
 -- ============================================================

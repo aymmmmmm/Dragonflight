@@ -35,25 +35,26 @@ DFUI:NewMod("Collector", 1, function()
         self.collector.bg:SetGradientAlpha("HORIZONTAL", 0.1, 0.1, 0.1, 0, 0.1, 0.1, 0.1, 0.7)
     end
 
+    local ignored = {
+        "note", "minimapicon", "gathermatepin", "reciperadarminimapicon",
+        "minimapzoomin", "minimapzoomout", "lftminimapbutton", "minimapbattlefieldframe",
+        "minimapbuttoncollector",
+    }
+
+    -- pfQuest 的小地图图钉也是可点击的 Button，只有 pfQuestIcon 等入口可收纳。
+    local function isQuestPin(name)
+        return string.find(name, "^pfMiniMapPin%d+$") or string.find(name, "^GatherNoteCompatFake%d+$")
+    end
+
     function Setup:IsValidButton(frame)
-        if not frame:GetName() then return false end
-        if not frame:IsVisible() then return false end
-        if frame:GetHeight() > 40 then return false end
-        if frame:GetWidth() > 40 then return false end
+        local name = frame:GetName()
+        if not name or isQuestPin(name) or not frame:IsVisible() then return false end
+        if frame:GetHeight() > 40 or frame:GetWidth() > 40 then return false end
         if not frame:IsObjectType("Button") and not frame:IsObjectType("Frame") then return false end
 
-        local ignored = {
-            "Note", "GatherNote", "MinimapIcon", "GatherMatePin", "QuestieNote",
-            "MiniNotePOI", "CartographerNotesPOI", "RecipeRadarMinimapIcon",
-            "MinimapZoomIn", "MinimapZoomOut", "LFTMinimapButton", "MinimapBattlefieldFrame",
-            "MinimapButtonCollector"
-        }
-
-        local name = frame:GetName()
+        name = string.lower(name)
         for i = 1, table.getn(ignored) do
-            if string.find(string.lower(name), string.lower(ignored[i])) then
-                return false
-            end
+            if string.find(name, ignored[i], 1, true) then return false end
         end
 
         if frame:IsObjectType("Button") then
@@ -61,7 +62,7 @@ DFUI:NewMod("Collector", 1, function()
                 return true
             end
         elseif frame:IsObjectType("Frame") then
-            if string.find(string.lower(name), "icon") or string.find(string.lower(name), "button") then
+            if string.find(name, "icon") or string.find(name, "button") then
                 if frame:GetScript("OnMouseDown") or frame:GetScript("OnMouseUp") then
                     return true
                 end
@@ -149,6 +150,7 @@ DFUI:NewMod("Collector", 1, function()
         end)
         toggleButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
         toggleButton:SetScript("OnClick", function()
+            if not self.collector:IsVisible() then self:CollectNew() end
             if arg1 == "RightButton" then
                 self.sorting = not self.sorting
                 self.collector:Show()
@@ -168,27 +170,65 @@ DFUI:NewMod("Collector", 1, function()
             end
         end)
 
+        -- 数字取实际收纳列表，不包含尚未加载的历史排序项。
+        local badge=toggleButton:CreateFontString(nil,"OVERLAY")
+        badge:SetFont(DFUI.Typography.face,DFUI.Typography.dense,"OUTLINE")
+        badge:SetTextColor(unpack(DFUI.Typography.gold))
+        badge:SetPoint("TOP",toggleButton,"BOTTOM",0,0)
+        toggleButton.countLabel=badge
+        toggleButton:SetHitRectInsets(-2,-2,0,-14)
+        local select=DFUI.MapButtonFeedback(toggleButton,"OVERLAY")
+        HookScript(self.collector,"OnShow",function() select(true) end)
+        HookScript(self.collector,"OnHide",function() select(false) end)
+        self.toggleButton = toggleButton
         DFUI.toggleButton = toggleButton
     end
 
-    function Setup:StartDelayedCollection()
-        local timer = 0
-        self.collector:SetScript("OnUpdate", function()
-            timer = timer + arg1
-            if timer > 0.1 then
-                self:CleanupFrames()
-                local buttons = self:FindButtons()
-                if table.getn(buttons) == 0 then
-                    self.collector:Hide()
-                    DFUI.toggleButton:Hide()
-                    self.collector:SetScript("OnUpdate", nil)
-                    return
-                end
-                self:ArrangeButtons(buttons)
-                self.collector:SetScript("OnUpdate", nil)
-                self.collector:Hide()
+    -- 已收纳的按钮已换父框体。只合并新增按钮，保留旧顺序和拖动句柄。
+    function Setup:CollectNew()
+        if not Minimap:IsVisible() then return end
+        local merged, known = {}, {}
+        for _, b in ipairs(self.buttonOrder) do
+            table.insert(merged, b)
+            known[b:GetName()] = true
+        end
+        for _, b in ipairs(self:FindButtons()) do
+            if not known[b:GetName()] then
+                known[b:GetName()] = true
+                table.insert(merged, b)
             end
-        end)
+        end
+        if table.getn(merged) == table.getn(self.buttonOrder) then return end
+        self:ArrangeButtons(merged)
+        self.toggleButton:Show()
+        return true
+    end
+
+    function Setup:StartDelayedCollection()
+        local timer, first = 0, true
+        local watcher = CreateFrame("Frame", nil, Minimap)
+        local function scan()
+            timer = timer + arg1
+            if timer <= 0.1 then return end
+            watcher:SetScript("OnUpdate", nil)
+            if first then
+                first = false
+                self:CleanupFrames()
+            end
+            self:CollectNew()
+        end
+        local function schedule()
+            timer = 0
+            watcher:SetScript("OnUpdate", scan)
+        end
+        -- 收纳栏或开关隐藏时仍能发现按需加载的插件，同一批事件只扫描一次。
+        watcher:RegisterEvent("ADDON_LOADED")
+        watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
+        watcher:SetScript("OnEvent", schedule)
+        HookScript(Minimap, "OnShow", schedule)
+        self.collector:Hide()
+        self.toggleButton:Hide()
+        schedule()
     end
 
     function Setup:LoadSavedOrder(buttons)
@@ -228,7 +268,7 @@ DFUI:NewMod("Collector", 1, function()
         local order, seen, index = {}, {}, 1
         if type(saved) == "table" then
             for _, name in ipairs(saved) do
-                if type(name) == "string" and name ~= "" and not seen[name] then
+                if type(name) == "string" and name ~= "" and not seen[name] and not isQuestPin(name) then
                     seen[name] = true
                     if visible[name] then
                         table.insert(order, names[index])
@@ -248,6 +288,7 @@ DFUI:NewMod("Collector", 1, function()
     function Setup:RepositionAllButtons()
         local rows = DFUI.MinimapButtonsPerRow
         local count = table.getn(self.buttonOrder)
+        self.toggleButton.countLabel:SetText(tostring(count))
         local scale = self.collector:GetEffectiveScale()
         local cell = 24
         for _, button in ipairs(self.buttonOrder) do
@@ -370,18 +411,7 @@ DFUI:NewMod("Collector", 1, function()
             dragCells = nil
             if self:DragChanged(cells) then self:RepositionAllButtons() return end
             -- A late minimap button invalidates the old grid, not its saved order.
-            local merged, known = {}, {}
-            for _, b in ipairs(self.buttonOrder) do
-                table.insert(merged, b)
-                known[b:GetName()] = true
-            end
-            for _, b in ipairs(self:FindButtons()) do
-                if not known[b:GetName()] then table.insert(merged, b) end
-            end
-            if table.getn(merged) > table.getn(self.buttonOrder) then
-                self:ArrangeButtons(merged)
-                return
-            end
+            if self:CollectNew() then return end
             local drop = self:FindDropPosition(handle)
             for index, current in ipairs(self.buttonOrder) do
                 if current == button then
@@ -395,9 +425,9 @@ DFUI:NewMod("Collector", 1, function()
     function Setup:Run()
         self:CleanupFrames()
         self:CollectorFrame()
-        self:StartDelayedCollection()
         self:AddBorders()
         self:CreateToggleButton()
+        self:StartDelayedCollection()
     end
 
     Setup:Run()

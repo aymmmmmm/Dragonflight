@@ -1,5 +1,5 @@
 -- tradeskill.lua — 统一专业技能面板 (TradeSkill + Craft)
--- DF 风格，右侧专业背景画（DF retail 10.1 素材），1069x658 大框体
+-- DF 风格，右侧专业背景画（DF retail 10.1 素材），964×658 大框体
 -- 核心策略: 原生面板 SetAlpha(0)+EnableMouse(false) 保持 API 连接，自建面板覆盖其上
 
 -- P0-#1 setfenv 守卫：core 未加载时给可读警告而非沉默崩溃
@@ -16,7 +16,7 @@ local PROF_TEX = TEX .. "panels\\df\\professions\\"
 -- 用 vanilla 问号占位，避免空白/隐藏导致"没图标"观感
 local DEFAULT_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
-local CLASS_ICON_COORDS = DFUI_CLASS_ICON_COORDS
+local ART = PROF_TEX .. "recipe\\"
 
 -- API 专业名/法术名 → 背景画 key（PROF_BG_KEY）
 local PROF_BG_KEY = {
@@ -39,24 +39,11 @@ local PROF_BG_KEY = {
     ["野兽训练"]="default", ["宠物技能"]="default", ["训练野兽"]="default",
     -- 生存→inscription: Turtle 自定义专业无 DF 对应画，用 recipe 系铭文图（卷轴/羽毛笔）。
     -- 旧 bg_survival.tga(specialization 系铭文)素材天生近全黑，游戏里视觉≈无背景，弃用。
+    ["Inscription"]="inscription", ["铭文"]="inscription",
     ["Survival"]="inscription", ["生存"]="inscription",
     ["Jewelcrafting"]="jewelcrafting", ["珠宝加工"]="jewelcrafting", ["珠宝"]="jewelcrafting",
 }
 
--- ============================================================
--- DF retail Atlas 切片表 (来自 _references/dragonflight_ui/db2_csv 三表 join)
--- 用法: ApplyAtlas(tex, "icon-skill-high") → SetTexture + SetTexCoord
--- TGA 资源: atlas_main.tga ← interface/professions/professions.blp (2048×1024 ARGB8888)
--- 经 _tools/blp2_to_tga_512.js 解码，WoW 1.12 原生支持 BGRA32 TGA
--- ============================================================
-local ATLAS_MAIN       = PROF_TEX .. "atlas_main.tga"          -- 2048×1024 (retail professions.blp)
-local RANKBAR_FILL     = PROF_TEX .. "rankbar_fill_blue.tga"   -- 256×16 POT (retail uiframebars.blp ui-frame-bar-fill-blue 切片, T88-B103 蓝色 gradient)
-
-local ATLAS_SIZE = {
-    [ATLAS_MAIN]       = {2048, 1024},
-}
-
--- P2-#11 布局常量（散落的魔术数字集中管理，便于调优）
 local LAYOUT = {
     PANEL_SCALE         = 0.85,  -- 主面板缩放比例
     DETAIL_DESC_WIDTH   = 460,   -- 详情区描述文本宽度（retail SchematicForm 标准）
@@ -67,145 +54,139 @@ local LAYOUT = {
     REAGENT_LABEL_X     = 28,    -- 材料区左边距（与 detailIconBtn 同 x）
     REAGENT_LABEL_Y     = -250,  -- 常规配方保留正文空间
     REAGENT_COMPACT_Y   = -166,  -- 无正文且条件不换行
-    REAGENT_GRID_GAP_Y  = 8,     -- 材料标签→网格首行间距
-    REAGENT_ROW_PITCH   = 58,    -- 材料行距（slot 50 + 间距 8）
+    REAGENT_GRID_GAP_Y  = 10,     -- 材料标签→网格首行间距
+    REAGENT_ROW_PITCH   = 60,    -- 材料行与列均留 10 间距
     REAGENT_COL_PITCH   = 190,   -- 材料列距（3 列均衡分布；右栏收窄后 222→190 防 3 列溢出 detailFrame 内宽 612）
     REAGENT_COL_X0      = 0,     -- 材料首列 x 偏移
     REAGENT_SLOT_W      = 180,   -- 材料格容器宽（右栏收窄后 200→180，配合列距 190 留 10px 间隙防格重叠）
 }
 
-local ATLAS = {
-    -- key = {left, right, top, bottom, file, width, height}  (px on retail atlas)
-    -- V23 retail 真 3-slice header 横条 (替代项目自制纯色)
-    ["recipe-header-left"]     = { 885,  899,  28,  54, ATLAS_MAIN,  14,  26 },
-    ["recipe-header-middle"]   = { 709,  710,  43,  69, ATLAS_MAIN,   1,  26 },
-    ["recipe-header-right"]    = { 932,  946,  46,  72, ATLAS_MAIN,  14,  26 },
-    -- V24 retail header 折叠图标 (右侧 22×16, expand=已折叠态/collapse=已展开态)
-    ["recipe-header-expand"]   = { 619,  641,  55,  71, ATLAS_MAIN,  22,  16 },
-    ["recipe-header-collapse"] = { 554,  576,  55,  71, ATLAS_MAIN,  22,  16 },
-    ["icon-skill-high"]        = { 539,  552,  55,  70, ATLAS_MAIN,  13, 15 },
-    ["icon-skill-medium"]      = { 604,  617,  55,  70, ATLAS_MAIN,  13, 15 },
-    ["icon-skill-low"]         = { 524,  537,  55,  70, ATLAS_MAIN,  13, 15 },
-    -- DF 摘要列表背景 (professions-background-summarylist, 268×572 深色皮革衬底, ATLAS_MAIN 中等区域切片可靠)
-    ["background-summarylist"] = {   1,  269,  79, 651, ATLAS_MAIN, 268, 572 },
-}
-
--- ApplyAtlas: 把 atlas 元素切片到 tex 上
---   tex       Texture 对象
---   key       ATLAS 表的 key
---   applySize false 跳过 SetWidth/SetHeight (调用方手动控制尺寸时用)
-local function ApplyAtlas(tex, key, applySize)
-    local a = ATLAS[key]
-    if not a then return end
-    local l, r, t, b, file = a[1], a[2], a[3], a[4], a[5]
-    local sz = ATLAS_SIZE[file] or {2048, 1024}
-    local aw, ah = sz[1], sz[2]
-    if tex.atlasFile ~= file then
-        tex:SetTexture(file)
-        tex.atlasFile = file
-    end
-    tex:SetTexCoord(l / aw, r / aw, t / ah, b / ah)
-    if applySize ~= false then
-        tex:SetWidth(a[6])
-        tex:SetHeight(a[7])
-    end
+-- 与筛选和追踪窗共用 DFUI 内框。专业画和列表底纹由父容器提供。
+local function CreateInsetBackdrop(parent, dark)
+    local inset = DFUI.CreateRetailInset(parent, {anchors={0,0,0,0}, levelOffset=0})
+    if dark then inset.bg:SetTexture(0,0,0,.85) else inset.bg:Hide() end
+    inset:Show()
 end
 
--- P0-#4 ATLAS 表 sanity 校验：坐标错误或 ATLAS_SIZE 缺失时给警告，避免静默失真
-for k, e in pairs(ATLAS) do
-    local size = ATLAS_SIZE[e[5]]
-    if not size or e[2] <= e[1] or e[4] <= e[3] then
-        DEFAULT_CHAT_FRAME:AddMessage("|cffff8800[DFUI-tradeskill]|r ATLAS["..tostring(k).."] invalid (坐标错误或 ATLAS_SIZE 缺失)")
-    end
+local function SetRoundIcon(icon, texture, diameter)
+    local size = DFUI.ItemArt.Portrait(icon, texture or DEFAULT_ICON, diameter)
+    icon:SetWidth(size)
+    icon:SetHeight(size)
 end
 
--- ============================================================
--- CreateInsetBackdrop helper — V8.1 完整 retail InsetFrame 8 元素 (零自制)
--- 按 retail nineslicelayouts.lua InsetFrameTemplate 完整 XML 翻译为 1.12 Lua:
---   4 corner @ uiframe.blp (atlas 948, FileDataID 1723831):
---     UI-Frame-InnerTopLeft       (97-103, 71-77)
---     UI-Frame-InnerTopRight      (105-111, 71-77)
---     UI-Frame-InnerBotLeftCorner (81-87, 71-77, y offset -1)
---     UI-Frame-InnerBotRight      (89-95, 71-77, y offset -1)
---   2 vertical edge @ uiframevertical.blp (atlas 949, FileDataID 1723832):
---     !UI-Frame-InnerLeftTile  (31-34, 0-256)
---     !UI-Frame-InnerRightTile (36-39, 0-256)
---   2 horizontal edge @ uiframehorizontal.blp (atlas 950, FileDataID 1723833):
---     _UI-Frame-InnerTopTile (0-256, 116-119)
---     _UI-Frame-InnerBotTile (0-256, 111-114)
--- 暖灰金属 RGB 16-107 自然渐变 = retail "暗内陷"凹陷视觉 (零染色)
--- 数据源: 用户提供 _references/dragonflight_ui/_html_dict/data/dict.json
--- ============================================================
-local UIFRAME_CORNER_TEX = PROF_TEX .. "uiframe_corner.blp"
-local UIFRAME_V_TEX      = PROF_TEX .. "uiframe_v.blp"
-local UIFRAME_H_TEX      = PROF_TEX .. "uiframe_h.blp"
-local UI_TC_CTL = {97/128, 103/128, 71/128, 77/128}
-local UI_TC_CTR = {105/128, 111/128, 71/128, 77/128}
-local UI_TC_CBL = {81/128, 87/128, 71/128, 77/128}
-local UI_TC_CBR = {89/128, 95/128, 71/128, 77/128}
-local UI_TC_L   = {31/64, 34/64, 0, 1}
-local UI_TC_R   = {36/64, 39/64, 0, 1}
-local UI_TC_T   = {0, 1, 116/128, 119/128}
-local UI_TC_B   = {0, 1, 111/128, 114/128}
-
-local function CreateInsetBackdrop(frame, bgAlpha)
-    -- V25.2 bgAlpha=0 时完全跳过 bg 创建, 避免占用 BACKGROUND 层覆盖外部木纹底
-    if bgAlpha and bgAlpha > 0 then
-        local bg = frame:CreateTexture(nil, "BACKGROUND")
-        bg:SetTexture("Interface\\Buttons\\WHITE8X8")
-        bg:SetAllPoints(frame)
-        bg:SetVertexColor(0, 0, 0, bgAlpha)
-    end
-    -- V11: corner 5px 可见 (picture frame 4 角凸出) + edge 2px 细薄
-    local CSZ = 5  -- corner 物理尺寸
-    local EW  = 2  -- edge 厚度
-    -- 4 corner (retail uiframe.blp atlas 真 6×6 → 渲染 5×5)
-    local function corner(point, tc, oy)
-        local c = frame:CreateTexture(nil, "BORDER")
-        c:SetTexture(UIFRAME_CORNER_TEX)
-        c:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
-        c:SetWidth(CSZ); c:SetHeight(CSZ)
-        c:SetPoint(point, frame, point, 0, oy or 0)
-        return c
-    end
-    local cTL = corner("TOPLEFT",     UI_TC_CTL)
-    local cTR = corner("TOPRIGHT",    UI_TC_CTR)
-    local cBL = corner("BOTTOMLEFT",  UI_TC_CBL, -1)  -- retail XML y=-1 微调
-    local cBR = corner("BOTTOMRIGHT", UI_TC_CBR, -1)
-    -- 4 edge tile (EW 厚, 单边锚定让 edge 比 corner 薄)
-    -- Top: 顶部锚到 cTL.TR 和 cTR.TL, 高 EW
-    local T = frame:CreateTexture(nil, "BORDER")
-    T:SetTexture(UIFRAME_H_TEX)
-    T:SetTexCoord(UI_TC_T[1], UI_TC_T[2], UI_TC_T[3], UI_TC_T[4])
-    T:SetPoint("TOPLEFT", cTL, "TOPRIGHT", 0, 0)
-    T:SetPoint("TOPRIGHT", cTR, "TOPLEFT", 0, 0)
-    T:SetHeight(EW)
-    -- Bot: 底部锚到 cBL.BR 和 cBR.BL, 高 EW
-    local B = frame:CreateTexture(nil, "BORDER")
-    B:SetTexture(UIFRAME_H_TEX)
-    B:SetTexCoord(UI_TC_B[1], UI_TC_B[2], UI_TC_B[3], UI_TC_B[4])
-    B:SetPoint("BOTTOMLEFT", cBL, "BOTTOMRIGHT", 0, 0)
-    B:SetPoint("BOTTOMRIGHT", cBR, "BOTTOMLEFT", 0, 0)
-    B:SetHeight(EW)
-    -- Left: 左侧锚到 cTL.BL 和 cBL.TL, 宽 EW
-    local L = frame:CreateTexture(nil, "BORDER")
-    L:SetTexture(UIFRAME_V_TEX)
-    L:SetTexCoord(UI_TC_L[1], UI_TC_L[2], UI_TC_L[3], UI_TC_L[4])
-    L:SetPoint("TOPLEFT", cTL, "BOTTOMLEFT", 0, 0)
-    L:SetPoint("BOTTOMLEFT", cBL, "TOPLEFT", 0, 0)
-    L:SetWidth(EW)
-    -- Right: 右侧锚到 cTR.BR 和 cBR.TR, 宽 EW
-    local R = frame:CreateTexture(nil, "BORDER")
-    R:SetTexture(UIFRAME_V_TEX)
-    R:SetTexCoord(UI_TC_R[1], UI_TC_R[2], UI_TC_R[3], UI_TC_R[4])
-    R:SetPoint("TOPRIGHT", cTR, "BOTTOMRIGHT", 0, 0)
-    R:SetPoint("BOTTOMRIGHT", cBR, "TOPRIGHT", 0, 0)
-    R:SetWidth(EW)
+local function StyleRecipeHover(tex)
+    tex:SetTexture(ART.."row-hover.tga")
+    tex:SetTexCoord(0,222/256,0,1)
+    tex:SetVertexColor(.54,.78,1)
+    tex:SetAlpha(.5)
 end
 
--- 注: 旧 CreateMinimalScrollbar 已移除。它对 tall-narrow atlas (64×1024/256×1024) 做 SetTexCoord
--- 切片，1.12/DXVK 渲染失败（箭头与 thumb 中段空白）。现复用 DFUI.CreateRetailScrollbar 的整图范式
--- (每部件独立小 POT 整图、整张拉伸、零切片)，接线见下方 recipeScrollbar 创建处。
+local function StyleCheckbox(cb)
+    cb:SetNormalTexture(ART.."checkbox-up.tga")
+    cb:SetPushedTexture(ART.."checkbox-down.tga")
+    cb:SetHighlightTexture(ART.."checkbox-highlight.tga", "ADD")
+    cb:SetCheckedTexture(ART.."checkbox-check.tga")
+    cb:SetDisabledCheckedTexture(ART.."checkbox-check-disabled.tga")
+end
+
+-- 10.1 ProfessionsRankBar。tests/build_profession_art.js 每套动效取 24 帧，切换或进度变化时播放两秒。
+local function CreateRankBar(panel, fontSize)
+    local frame = CreateFrame("Frame", nil, panel)
+    frame:SetPoint("TOP", panel, "TOP", 0, -32)
+    frame:SetWidth(451)
+    frame:SetHeight(29)
+    frame:SetFrameLevel(panel:GetFrameLevel()+2)
+    local bg = frame:CreateTexture(nil,"BACKGROUND")
+    bg:SetAllPoints(frame)
+    bg:SetTexture(ART.."rank-bg.tga")
+    local fill = frame:CreateTexture(nil,"BORDER")
+    fill:SetPoint("TOPLEFT",frame,"TOPLEFT",5,-3)
+    fill:SetHeight(18)
+    local flare = frame:CreateTexture(nil,"ARTWORK")
+    flare:SetPoint("RIGHT",fill,"RIGHT",0,0)
+    flare:SetHeight(16)
+    flare:SetBlendMode("ADD")
+    local edge = frame:CreateTexture(nil,"ARTWORK")
+    edge:SetAllPoints(frame)
+    edge:SetTexture(ART.."rank-frame.tga")
+    local text = frame:CreateFontString(nil,"OVERLAY")
+    text:SetFont(DFUI.Typography.face, fontSize, "OUTLINE")
+    text:SetPoint("CENTER",frame,"TOP",0,-12)
+    text:SetTextColor(1,1,1)
+
+    local function draw()
+        local now = GetTime()
+        local elapsed = now-frame.start
+        local finished = frame.kit == "default" or elapsed >= 2
+        local index = frame.kit == "default" and 0 or math.min(23,math.floor(elapsed*12))
+        if frame.fading then
+            flare:SetAlpha(math.max(0,1-elapsed)^2)
+            if elapsed >= 1 then
+                frame.fading = nil
+                flare:Hide()
+            end
+        end
+        if frame.index == index and not frame.from and not finished then return end
+        frame.index = index
+        local ratio = frame.target
+        if frame.from then
+            local t = math.min(1,elapsed*2)
+            ratio = ratio + (frame.from-ratio)*(1-t)*(1-t)
+            if t >= 1 then frame.from = nil end
+        end
+        local top, bottom = 0, 1
+        if frame.kit ~= "default" then
+            top = (1+index*20)/512
+            bottom = top + 18/512
+        end
+        if frame.ratio ~= ratio then
+            frame.ratio = ratio
+            local width = 441*ratio
+            if width > 0 then fill:SetWidth(width); fill:Show() else fill:Hide() end
+            if frame.kit ~= "default" and width > 0 and (ratio < 1 or frame.fading) then
+                local w = math.min(width,53)
+                flare:SetWidth(w)
+                flare:SetTexCoord((1-w/53)*64/512,64/512,484/512,508/512)
+                flare:Show()
+            else flare:Hide() end
+        end
+        if ratio > 0 then fill:SetTexCoord(0,ratio,top,bottom) end
+        if not frame.from and (finished or ratio == 0) then
+            frame:SetScript("OnUpdate",nil)
+        end
+    end
+    function frame:Reset()
+        self:SetScript("OnUpdate",nil)
+        self.kit, self.target, self.ratio, self.from, self.index = nil,nil,nil,nil,nil
+        self.fading = nil
+        fill:SetTexture("")
+        flare:SetTexture("")
+        self:Hide()
+    end
+    function frame:Update(kit, rank, maxRank, caption)
+        local ratio = math.max(0,math.min(1,rank/maxRank))
+        text:SetText(caption)
+        if kit ~= self.kit then
+            self:Reset()
+            self.kit = kit
+            local path = ART.."rank-"..kit..".tga"
+            fill:SetTexture(path)
+            if kit ~= "default" then flare:SetTexture(path) end
+        elseif self.target == ratio then return
+        else
+            self.from = self.ratio
+            self.fading = kit ~= "default" and ratio == 1
+        end
+        flare:SetAlpha(1)
+        self.start = GetTime()
+        self.target, self.index = ratio, nil
+        self:SetScript("OnUpdate",draw)
+        draw()
+        self:Show()
+    end
+    frame:Hide()
+    return frame
+end
 
 -- 难度颜色 (针对 DF 深色背景画优化对比度，文字全部加 OUTLINE 保证可读)
 local DIFFICULTY_COLORS = {
@@ -237,7 +218,6 @@ DFUI:NewMod("TradeSkill", 5, function()
     local MAX_RECIPE_BUTTONS = 20
     local MAX_REAGENTS = 8
     local scrollOffset = 0
-    local filterHasMats = false
     local recipeCache = {}         -- RebuildRecipeData 产出、RenderRecipeButtons 消费：滚动只读缓存不重扫全表
     local tradeSkillOpen = false   -- 事件状态标记
     local craftOpen = false
@@ -325,11 +305,12 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
 
     -- ============================================================
-    -- 1. 面板框架 (1069x658，DF retail Professions 等比)
+    -- 1. 面板框架 (964×658，DFUI 双栏)
     -- ============================================================
     local panel = DFUI.CreatePaperDollFrame("DFUI_ProfessionFrame", UIParent, 964, 658, 1)
     panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 30, -104)
     DFUI.SetWindowLayer(panel)
+    panel.Bg:SetTexture(ART.."rock.tga")
     panel:EnableMouse(true)
     panel:SetMovable(true)
     panel:SetClampedToScreen(true)
@@ -347,22 +328,19 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- ============================================================
     -- 2. 左右分栏容器 + 右侧专业背景画
     --    leftColumn: 274 宽，放配方列表
-    --    rightColumn: 763 宽，放详情，底图是专业背景画
+    --    rightColumn: 650 宽，放详情，底图是专业背景画
     -- ============================================================
     local leftColumn = CreateFrame("Frame", nil, panel)
     leftColumn:SetWidth(274)
     leftColumn:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -68)
     leftColumn:SetPoint("BOTTOM", panel, "BOTTOM", 0, 16)
     leftColumn:SetFrameLevel(panel:GetFrameLevel() + 1)
-    -- V25 左栏底色: 程序化生成的暗棕渐变木纹 + 交叉锤子 (模仿 retail craftingorders-categories-background)
-    -- DF retail 摘要列表背景 professions-background-summarylist：ATLAS_MAIN 切 268×572 深色皮革衬底
-    -- 铺满 leftColumn 含滚动条区；滚动条 level=panel+6 在其上，listFrame=panel+3 在其上，故背景在最底
+    -- professions-background-summarylist 独立底纹，内框留 4 像素。
     local leftColumnBg = leftColumn:CreateTexture(nil, "BACKGROUND")
     leftColumnBg:SetPoint("TOPLEFT",     leftColumn, "TOPLEFT",     4, -4)
     leftColumnBg:SetPoint("BOTTOMRIGHT", leftColumn, "BOTTOMRIGHT", -4, 4)
     leftColumnBg:SetTexture(PROF_TEX .. "summarylist_bg.tga")  -- summarylist 独立整图(atlas切片不显示,改整图);retail 暗皮革衬底
-    -- InsetFrame 金属外框保留, bg 透明让木纹底层显出 (CreateInsetBackdrop bgAlpha=0 已跳过 bg 创建)
-    CreateInsetBackdrop(leftColumn, 0)  -- V8 retail InsetFrame 真 edge tile 凹陷
+    CreateInsetBackdrop(leftColumn)
 
     local rightColumn = CreateFrame("Frame", nil, panel)
     rightColumn:SetPoint("TOPLEFT", leftColumn, "TOPRIGHT", 8, 0)
@@ -378,72 +356,40 @@ DFUI:NewMod("TradeSkill", 5, function()
     detailBg:SetPoint("BOTTOMRIGHT", rightColumn, "BOTTOMRIGHT", -4, 4)
     detailBg:SetTexture(PROF_TEX .. "bg_default.tga")
     detailBg:SetTexCoord(0, 339/512, 0, 275/512)
-    -- V5 右栏: 透明 bg (不挡 detailBg 专业画) + 仅 nineslice 边框
-    CreateInsetBackdrop(rightColumn, 0)  -- V8 retail InsetFrame (透明 bg + 真 edge tile)
+    CreateInsetBackdrop(rightColumn)
 
     -- ============================================================
     -- 3. 专业图标 + 标题 + 关闭按钮
     -- ============================================================
-    -- 左上角职业图标 (圆形 UI-Classes-Circles atlas)
-    local profIcon = panel:CreateTexture(nil, "ARTWORK")
-    profIcon:SetTexture(TEX .. "ui\\UI-Classes-Circles.tga")
-    local _, playerClass = UnitClass("player")
-    local coords = CLASS_ICON_COORDS[playerClass]
-    if coords then
-        profIcon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-    end
-    profIcon:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 3)
-    profIcon:SetWidth(52)
-    profIcon:SetHeight(52)
+    -- 使用法术书的专业图标，金属圆框保持在头像上方。
+    local profIcon = panel.portrait
+    -- 法术图标外侧有两像素银边。58 的圆图压入金圈内侧，避免露出方图的直边。
+    profIcon:SetWidth(58)
+    profIcon:SetHeight(58)
 
     local title = panel:CreateFontString(nil, "OVERLAY")
     local titleLayout = {leftInset=58}
     DFUI.StylePanelTitle(panel, title, panel:GetScale(), titleLayout)
-    panel.usePanelTabStates = true
+    panel.tabStyle = "system"
+    panel.tabInset = 22
     title:SetText("专业技能")
+    panel.recipeHelp=DFUI.tools.HelpButton(panel,"专业技能","右键配方可收藏或取消收藏。Shift 点击配方可追踪，Shift 点击材料可查找来源配方。聊天框打开时优先插入链接。","page")
+    panel.recipeHelp:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-40,-4)
 
     DFUI.CreateRedButton(panel, "close", function() panel:Hide() end, panel)
 
     -- ============================================================
     -- 4. 熟练度进度条
     -- ============================================================
-    -- 熟练度条: StatusBar + atlas_main 切片 qualitybar-bg (185×25 实心黑 mask) + VertexColor 金色染色
-    -- 替代之前的项目自制 rankbar_fill.tga, 全 retail 数据
-    local rankBarBg = CreateFrame("Frame", nil, panel)
-    rankBarBg:SetPoint("TOPLEFT", panel, "TOPLEFT", 60, -38)
-    rankBarBg:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -60, -38)
-    rankBarBg:SetHeight(18)
-    rankBarBg:SetFrameLevel(panel:GetFrameLevel() + 2)
-    -- V5 熟练度条: 1.12 内置 SetBackdrop nineslice
-    CreateInsetBackdrop(rankBarBg, 0.85)
-
-    local rankBar = CreateFrame("StatusBar", nil, rankBarBg)
-    rankBar:SetPoint("TOPLEFT", rankBarBg, "TOPLEFT", 3, -3)
-    rankBar:SetPoint("BOTTOMRIGHT", rankBarBg, "BOTTOMRIGHT", -3, 3)
-    -- StatusBar fill 用独立 TGA 文件路径而非 Texture 对象。
-    -- Why: 1.12 StatusBar 引擎接管 Texture 对象后, SetValue 会重写 SetTexCoord 做横向 mask, 同时
-    -- 覆盖预设 VertexColor; 因此 atlas 子区域切片 + SetStatusBarTexture(texObj) 组合在 1.12 不显示填充。
-    -- 解法: 从 retail uiframebars.blp atlas 取 ui-frame-bar-fill-blue 区域 (L0 R256 T88 B103, 截到 16
-    -- 行满足 1.12 POT 要求) 预切为独立 256×16 蓝色 TGA, 用文件路径 SetStatusBarTexture 让引擎当整张图吃。
-    rankBar:SetStatusBarTexture(RANKBAR_FILL)
-    rankBar:SetStatusBarColor(1, 1, 1, 0.6)  -- alpha 0.6 让暗底透出, 稀释饱和蓝
-    rankBar:SetMinMaxValues(0, 300)
-    rankBar:SetValue(0)
-
-    local rankText = rankBar:CreateFontString(nil, "OVERLAY")
-    rankText:SetFont(style.face, panelSize(style.dense))
-    rankText:SetPoint("CENTER", rankBar, "CENTER", 0, 0)
-    rankText:SetTextColor(1, 1, 1)
-
+    local rankBar = CreateRankBar(panel, panelSize(style.dense))
 
     -- ============================================================
     -- 5. 左页 — 配方列表
     -- ============================================================
     local listFrame = CreateFrame("Frame", nil, panel)
-    -- listFrame 顶移 28px 让出顶部 checkbox 区域 (-10 → -38)
-    -- bottom 也调整 (原 72 = checkbox 14px + 下间距 58, 现 checkbox 上移后底部不需要 = 14)
-    listFrame:SetPoint("TOPLEFT", leftColumn, "TOPLEFT", 12, -60)  -- V17 -38→-60 下移 22px
-    listFrame:SetPoint("BOTTOMRIGHT", leftColumn, "BOTTOMRIGHT", -28, 36)  -- 右缩 28 让出 DF minimal 滚动条
+    -- 574 高的左栏内保留 20 行，行高 20、间隙 4，避开上方筛选和右侧滑块。
+    listFrame:SetPoint("TOPLEFT", leftColumn, "TOPLEFT", 12, -48)
+    listFrame:SetPoint("BOTTOMRIGHT", leftColumn, "BOTTOMRIGHT", -28, 24)
     listFrame:SetFrameLevel(panel:GetFrameLevel() + 3)
 
     local UpdateRecipeList  -- forward decl: 在 L1070+ 定义（拆为 Rebuild+Render+包装）
@@ -480,19 +426,16 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- 折叠全部按钮（模拟原版 "全部" header 行）
     local collapseAllBtn = CreateFrame("Button", nil, listFrame)
     collapseAllBtn:SetHeight(16)
-    -- collapseAllBtn 锚到 listFrame 顶部 (在 checkbox 下方, listFrame TOPLEFT 已下移到 -38)
     collapseAllBtn:SetPoint("TOPLEFT", listFrame, "TOPLEFT", 0, 0)
     collapseAllBtn:SetPoint("RIGHT", listFrame, "RIGHT", -2, 0)  -- V21 listFrame 已收窄, 内边距 -2
-    local collapseAllText = collapseAllBtn:CreateFontString(nil, "OVERLAY")
-    collapseAllText:SetFont("Fonts\\FRIZQT__.TTF", 14)
-    collapseAllText:SetPoint("LEFT", collapseAllBtn, "LEFT", 2, 0)
-    collapseAllText:SetWidth(14)
-    collapseAllText:SetTextColor(0.98, 0.91, 0.58)
-    collapseAllText:SetText("-")
+    local collapseAllIcon = collapseAllBtn:CreateTexture(nil,"ARTWORK")
+    collapseAllIcon:SetWidth(11)
+    collapseAllIcon:SetHeight(8)
+    collapseAllIcon:SetPoint("RIGHT",collapseAllBtn,"RIGHT",-10,0)
     local collapseAllLabel = collapseAllBtn:CreateFontString(nil, "OVERLAY")
     collapseAllLabel:SetFont(style.face, panelSize(style.section))
-    collapseAllLabel:SetPoint("LEFT", collapseAllBtn, "LEFT", 18, 0)
-    collapseAllLabel:SetPoint("RIGHT", collapseAllBtn, "RIGHT", -5, 0)
+    collapseAllLabel:SetPoint("LEFT", collapseAllBtn, "LEFT", 10, 0)
+    collapseAllLabel:SetPoint("RIGHT", collapseAllBtn, "RIGHT", -26, 0)
     collapseAllLabel:SetJustifyH("LEFT")
     collapseAllLabel:SetText("全部")
     local hc = DIFFICULTY_COLORS.header
@@ -504,53 +447,44 @@ DFUI:NewMod("TradeSkill", 5, function()
         btn:SetHeight(16)
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
-        -- 收藏星标（左上角 8x8，普通行才显示）
+        -- 收藏星标（左上角 12x11，普通行才显示）
         local favStar = btn:CreateTexture(nil, "OVERLAY")
-        favStar:SetTexture("Interface\\COMMON\\ReputationStar")
-        favStar:SetTexCoord(0, 0.25, 0, 0.5)
-        favStar:SetWidth(10)
-        favStar:SetHeight(10)
-        favStar:SetPoint("LEFT", btn, "LEFT", -1, 4)
-        favStar:SetVertexColor(1.0, 0.82, 0.0)
+        favStar:SetTexture(ART.."favorite.tga")
+        favStar:SetWidth(12)
+        favStar:SetHeight(11)
+        favStar:SetPoint("TOPLEFT", btn, "TOPLEFT", -2, 1)
         favStar:Hide()
         btn.favStar = favStar
 
-        -- V24 Header 3-slice (retail Professions-recipe-header-left/middle/right)
-        -- atlas 原像素 BGR(24,26,29) 暗灰, ADD blend 叠加到亮色 marble 背景 → 视觉变亮
+        -- Professions-recipe-header 三段直接拼接，保留纹理的暗色底。
         local headerLeft = btn:CreateTexture(nil, "BACKGROUND")
-        headerLeft:SetTexture(PROF_TEX .. "hdr_left.tga")  -- recipe-header-left 独立整图(atlas切片1.12不显示,改整图)
-        headerLeft:SetBlendMode("ADD")  -- 暗横条 ADD 到暗背景→变亮，深背景上更醒目(vertexColor 不能>1 提亮，故用 ADD)
-        headerLeft:SetWidth(14); headerLeft:SetHeight(20)
+        headerLeft:SetTexture(PROF_TEX .. "hdr_left.tga")
+        headerLeft:SetWidth(14); headerLeft:SetHeight(24)
         headerLeft:SetPoint("LEFT", btn, "LEFT", 0, 0)
         headerLeft:Hide()
         btn.headerLeft = headerLeft
 
         local headerRight = btn:CreateTexture(nil, "BACKGROUND")
         headerRight:SetTexture(PROF_TEX .. "hdr_right.tga")
-        headerRight:SetBlendMode("ADD")
-        headerRight:SetWidth(14); headerRight:SetHeight(20)
+        headerRight:SetWidth(14); headerRight:SetHeight(24)
         headerRight:SetPoint("RIGHT", btn, "RIGHT", 0, 0)
         headerRight:Hide()
         btn.headerRight = headerRight
 
         local headerMid = btn:CreateTexture(nil, "BACKGROUND")
         headerMid:SetTexture(PROF_TEX .. "hdr_mid.tga")
-        headerMid:SetBlendMode("ADD")
         headerMid:SetPoint("TOPLEFT", headerLeft, "TOPRIGHT", 0, 0)
         headerMid:SetPoint("BOTTOMRIGHT", headerRight, "BOTTOMLEFT", 0, 0)
         headerMid:Hide()
         btn.headerMid = headerMid
 
-        -- 与换装侧栏共用金色选中、淡蓝悬停。难度色仍由文字和技能图标表示。
+        -- 保留 DFUI 的金色选中与浅蓝悬停，用专业列表自己的渐变底纹。
         btn.hoverOverlay = btn:CreateTexture(nil, "HIGHLIGHT")
         btn.selectedOverlay = btn:CreateTexture(nil, "BORDER")
-        btn.hoverOverlay:SetTexture(TEX .. "character\\doll-hover.tga")
-        btn.selectedOverlay:SetTexture(TEX .. "character\\doll-selected.tga")
-        for _, overlay in ipairs({btn.hoverOverlay, btn.selectedOverlay}) do
-            overlay:SetAllPoints(btn)
-            overlay:SetBlendMode("ADD")
-            overlay:SetAlpha(.4)
-        end
+        StyleRecipeHover(btn.hoverOverlay)
+        btn.hoverOverlay:SetAllPoints(btn)
+        btn.selectedOverlay:SetTexture(ART.."row-active.tga")
+        btn.selectedOverlay:SetAllPoints(btn)
         btn.selectedOverlay:Hide()
 
         -- 配方产物图标
@@ -558,7 +492,6 @@ DFUI:NewMod("TradeSkill", 5, function()
         recipeIcon:SetWidth(20)
         recipeIcon:SetHeight(20)
         recipeIcon:SetPoint("LEFT", btn, "LEFT", 2, 0)
-        recipeIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         recipeIcon:Hide()
         btn.recipeIcon = recipeIcon
 
@@ -569,12 +502,10 @@ DFUI:NewMod("TradeSkill", 5, function()
         skillIcon:Hide()
         btn.skillIcon = skillIcon
 
-        -- V26 回退 V24 atlas Texture → FontString +/- (atlas 在游戏内不显示, 文字稳定)
-        local collapseIcon = btn:CreateFontString(nil, "OVERLAY")
-        collapseIcon:SetFont("Fonts\\FRIZQT__.TTF", 14)
-        collapseIcon:SetPoint("LEFT", btn, "LEFT", 2, 0)
-        collapseIcon:SetWidth(14)
-        collapseIcon:SetTextColor(0.98, 0.91, 0.58)
+        local collapseIcon = btn:CreateTexture(nil,"ARTWORK")
+        collapseIcon:SetPoint("RIGHT",btn,"RIGHT",-10,0)
+        collapseIcon:SetWidth(11)
+        collapseIcon:SetHeight(8)
         btn.collapseIcon = collapseIcon
 
         local nameText = btn:CreateFontString(nil, "OVERLAY")
@@ -611,7 +542,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         if i == 1 then
             btn:SetPoint("TOPLEFT", collapseAllBtn, "BOTTOMLEFT", 0, -4)
         else
-            btn:SetPoint("TOPLEFT", recipeButtons[i - 1], "BOTTOMLEFT", 0, -3)  -- V13 行间距 0→-3 适配大字
+            btn:SetPoint("TOPLEFT", recipeButtons[i - 1], "BOTTOMLEFT", 0, -4)
         end
         btn:SetPoint("RIGHT", listFrame, "RIGHT", -2, 0)  -- V21 listFrame 已收窄, 内边距 -2
         table.insert(recipeButtons, btn)
@@ -629,60 +560,30 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- alpha 0.40 暗底, 让专业背景画局部透出, 同时为右侧内容提供凹陷容器边框
     -- V8.7 删除 detailFrame InsetFrame (右侧已有 rightColumn 单层 InsetFrame, 避免"框中框")
 
-    -- 主产物图标 (retail OutputIcon 规格: 47×47 at TOPLEFT 28,-33)
+    -- CircularGiantItemButtonTemplate，按钮 54、图标 46、品质框 68。
     local detailIconBtn = CreateFrame("Button", nil, detailFrame)
-    detailIconBtn:SetWidth(47)
-    detailIconBtn:SetHeight(47)
+    detailIconBtn:SetWidth(54)
+    detailIconBtn:SetHeight(54)
     detailIconBtn:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", 28, -33)
 
     local detailIcon = detailIconBtn:CreateTexture(nil, "BACKGROUND")
-    detailIcon:SetAllPoints(detailIconBtn)
-    detailIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-
-    -- 数量底片在产物图标上方、品质框下方。单件与无产量信息的配方不显示。
+    detailIcon:SetWidth(46)
+    detailIcon:SetHeight(46)
+    detailIcon:SetPoint("CENTER",detailIconBtn,"CENTER",0,0)
+    local detailIconBorder = detailIconBtn:CreateTexture(nil, "ARTWORK")
+    detailIconBorder:SetWidth(68)
+    detailIconBorder:SetHeight(68)
+    detailIconBorder:SetPoint("CENTER",detailIconBtn,"CENTER",0,0)
     do
-        local count = detailIconBtn:CreateFontString(nil, "OVERLAY")
-        local size = panelSize(style.number)
-        count:SetFont(style.face, size, "OUTLINE")
-        count:SetPoint("BOTTOMRIGHT", detailIconBtn, "BOTTOMRIGHT", -3, 2)
-        count:SetJustifyH("RIGHT")
-        count:SetTextColor(1, 1, 1)
-        local shade = detailIconBtn:CreateTexture(nil, "ARTWORK")
-        shade:SetTexture(0, 0, 0, .82)
-        shade:SetPoint("TOPLEFT", count, "TOPLEFT", -2, 0)
-        shade:SetPoint("BOTTOMRIGHT", count, "BOTTOMRIGHT", 2, 0)
-        count:Hide()
-        shade:Hide()
-        function detailIconBtn:ShowOutputCount(low, high)
-            if not low or not high or (low <= 1 and high <= 1) then
-                count:Hide()
-                shade:Hide()
-                return
-            end
-            local text = low == high and tostring(low) or (low .. "-" .. high)
-            local width = self:GetWidth() - 7
-            local fitted = style.Fit(text, width, style.face, size, "OUTLINE", 10)
-            if low ~= high and fitted == 10 and DFUI.MeasureWidth(text, style.face, fitted, "OUTLINE") > width then
-                text = low .. "-\n" .. high
-            end
-            count:SetFont(style.face, fitted, "OUTLINE")
-            count:SetText(text)
-            count:Show()
-            shade:Show()
-        end
+        local highlight = detailIconBtn:CreateTexture(nil,"HIGHLIGHT")
+        highlight:SetTexture(ART.."output-white.tga")
+        highlight:SetWidth(66)
+        highlight:SetHeight(66)
+        highlight:SetBlendMode("ADD")
+        highlight:SetAlpha(.2)
+        highlight:SetPoint("CENTER",detailIconBtn,"CENTER",0,0)
     end
 
-    -- 主图标边框 (retail Slot-Frame, 按产物品质动态切换 - 见 UpdateDetail)
-    -- TGA 64×64 但实际边框内容在 (12,12)-(50,50)，用 TexCoord 裁掉外围透明 padding
-    -- v5: 比 detailIconBtn 外扩 4px（每边），边框更粗 + 包图标外留间距
-    local detailIconBorder = detailIconBtn:CreateTexture(nil, "OVERLAY")
-    detailIconBorder:SetTexture(PROF_TEX .. "slot_blue.tga")
-    detailIconBorder:SetTexCoord(12/64, 51/64, 12/64, 51/64)
-    detailIconBorder:SetPoint("TOPLEFT",     detailIconBtn, "TOPLEFT",     -4,  4)
-    detailIconBorder:SetPoint("BOTTOMRIGHT", detailIconBtn, "BOTTOMRIGHT",  4, -4)
-
-    -- detailName (retail GameFontHighlightMed2 ≈ 14pt, LEFT icon RIGHT +14,+17)
-    -- 加 OUTLINE 因为浮在专业背景画上 (无暗底)
     local detailName = detailFrame:CreateFontString(nil, "OVERLAY")
     detailName:SetFont(style.face, panelSize(style.section))
     detailName:SetPoint("LEFT", detailIconBtn, "RIGHT", 14, 0)  -- LEFT-LEFT 中线对齐图标中点（去手调 +17）
@@ -693,20 +594,17 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     -- detail ☆ 收藏指示 (retail OutputText 旁的 favorite 标记)
     local detailFavStar = detailFrame:CreateTexture(nil, "OVERLAY")
-    detailFavStar:SetTexture("Interface\\COMMON\\ReputationStar")
-    detailFavStar:SetTexCoord(0, 0.25, 0, 0.5)
-    detailFavStar:SetWidth(14); detailFavStar:SetHeight(14)
-    detailFavStar:SetPoint("LEFT", detailName, "RIGHT", 4, 0)
-    detailFavStar:SetVertexColor(1.0, 0.82, 0.0)
+    detailFavStar:SetTexture(ART.."favorite.tga")
+    detailFavStar:SetWidth(20); detailFavStar:SetHeight(18)
     detailFavStar:Hide()
 
-    -- detailSubText (12pt OUTLINE, -5 间距)
-    local detailSubText = detailFrame:CreateFontString(nil, "OVERLAY")
-    detailSubText:SetFont(style.face, panelSize(style.secondary))
-    detailSubText:SetPoint("TOPLEFT", detailName, "BOTTOMLEFT", 0, -8)
-    detailSubText:SetWidth(400)
-    detailSubText:SetJustifyH("LEFT")
-    detailSubText:SetTextColor(1.00, 0.82, 0.00)  -- 对齐参考图：纯金（原暖金 0.98,0.91,0.58）
+    -- 数量与标题左对齐，完整保留品质圈和收藏星标。
+    local outputCount = detailFrame:CreateFontString(nil, "OVERLAY")
+    outputCount:SetFont(style.face, panelSize(style.number), "OUTLINE")
+    outputCount:SetPoint("TOPLEFT", detailName, "BOTTOMLEFT", 0, -3)
+    outputCount:SetJustifyH("LEFT")
+    outputCount:SetTextColor(1, .82, 0)
+    outputCount:Hide()
 
     -- detailCooldown / Require / Points: -3 间距统一, OUTLINE 保可读
     local detailCooldown = detailFrame:CreateFontString(nil, "OVERLAY")
@@ -736,6 +634,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     descHover:SetAllPoints(detailDesc)
     descHover:EnableMouse(true)
     descHover:Hide()
+    detailFrame.info=DFUI.tools.HelpButton(detailFrame)
     detailDesc:SetTextColor(1.00, 1.00, 1.00)  -- 描述白字
 
     -- reagentLabel (retail Reagents container Label, OUTLINE 保浮在背景画上可读)
@@ -747,37 +646,36 @@ DFUI:NewMod("TradeSkill", 5, function()
     reagentRule:SetTexture("Interface\\Buttons\\WHITE8X8")
     reagentRule:SetPoint("LEFT", reagentLabel, "RIGHT", 10, 0)
     reagentRule:SetHeight(1)
-    reagentRule:SetWidth(LAYOUT.DETAIL_DESC_WIDTH)
+    reagentRule:SetWidth(2 * LAYOUT.REAGENT_COL_PITCH + LAYOUT.REAGENT_SLOT_W - 58)
     reagentRule:SetGradientAlpha("HORIZONTAL", .83,.68,.39,.65, .83,.68,.39,0)
 
-    -- 材料格工厂 (retail ProfessionsReagentSlotBaseTemplate: 180×50 容器 + 40×40 按钮)
+    -- 材料格 180×50，图标 39×39，边框向右下延伸 1。
     local function CreateReagentSlot(parent)
         local slot = CreateFrame("Frame", nil, parent)
         slot:SetWidth(LAYOUT.REAGENT_SLOT_W)
         slot:SetHeight(50)
 
         local iconFrame = CreateFrame("Button", nil, slot)
-        iconFrame:SetWidth(40)   -- V14: 39→40 匹配 retail professions-slot-frame 真尺寸
-        iconFrame:SetHeight(40)
+        iconFrame:SetWidth(39)
+        iconFrame:SetHeight(39)
         iconFrame:SetPoint("LEFT", slot, "LEFT", 0, 0)
 
         local icon = iconFrame:CreateTexture(nil, "ARTWORK")
         icon:SetAllPoints(iconFrame)
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         slot.icon = icon
 
         -- 独立 64×64 贴图中的金属边。初始用中性框，详情刷新时再按品质切换。
         local border = iconFrame:CreateTexture(nil, "OVERLAY")
-        border:SetTexture(PROF_TEX .. "slot_neutral.tga")
-        border:SetTexCoord(12/64, 51/64, 12/64, 51/64)
-        border:SetPoint("TOPLEFT",     iconFrame, "TOPLEFT",     -4,  4)
-        border:SetPoint("BOTTOMRIGHT", iconFrame, "BOTTOMRIGHT",  4, -4)
+        DFUI.ItemArt.Border(border, nil)
+        border:SetPoint("TOPLEFT",iconFrame,"TOPLEFT",0,0)
+        border:SetWidth(40)
+        border:SetHeight(40)
         slot.border = border
 
         -- nameText (retail LEFT x=46 from slot LEFT, i.e. iconFrame RIGHT +7, 无 OUTLINE)
         local nameText = slot:CreateFontString(nil, "OVERLAY")
         nameText:SetFont(style.face, panelSize(style.body))
-        nameText:SetPoint("LEFT", iconFrame, "RIGHT", 7, 6)  -- LEFT 锚=文字中线对齐图标中点；+6 给下方 count 让位
+        nameText:SetPoint("LEFT", iconFrame, "RIGHT", 8, 6)  -- LEFT 锚=文字中线对齐图标中点；+6 给下方 count 让位
         nameText:SetPoint("RIGHT", slot, "RIGHT", -5, 0)
         nameText:SetJustifyH("LEFT")
         slot.nameText = nameText
@@ -800,36 +698,22 @@ DFUI:NewMod("TradeSkill", 5, function()
 
         -- 高亮与按钮扩展后的范围一致，放在父格底层，避免漂白品质框、数字和缺口。
         local hover = slot:CreateTexture(nil, "BACKGROUND")
-        hover:SetTexture(TEX .. "character\\doll-hover.tga")
+        StyleRecipeHover(hover)
         hover:SetPoint("LEFT", slot, "LEFT", 0, 0)
         hover:SetWidth(LAYOUT.REAGENT_SLOT_W)
-        hover:SetHeight(iconFrame:GetHeight())
-        hover:SetBlendMode("ADD")
-        hover:SetAlpha(.4)
+        hover:SetHeight(40)
         hover:Hide()
         iconFrame.materialHover = hover
-        iconFrame:SetHitRectInsets(0, 40 - LAYOUT.REAGENT_SLOT_W, 0, 0)
+        iconFrame:SetHitRectInsets(0, 39 - LAYOUT.REAGENT_SLOT_W, 0, -1)
         slot.iconFrame = iconFrame
         return slot
     end
 
-    -- P1-D2 v4: 修正品质→边框映射（retail Professions 真实约定）
-    -- 关键：slot_blue.tga 实际是 retail "rare(3) 蓝色"边框，不是 common 默认；slot_green 是 uncommon(2)
-    -- 1.12 大部分材料是 common(1)，之前误映射到 slot_blue 导致全蓝
-    local QUALITY_TGA = {
-        common    = PROF_TEX .. "slot_neutral.tga",    -- common(0/1) 灰色 neutral
-        uncommon  = PROF_TEX .. "slot_green.tga",      -- uncommon(2) 绿色
-        rare      = PROF_TEX .. "slot_blue.tga",       -- rare(3) 蓝色（retail "blue" 的本意）
-        epic      = PROF_TEX .. "slot_epic.tga",       -- epic(4) 紫色
-        legendary = PROF_TEX .. "slot_legendary.tga",  -- legendary(5) 橙色
+    local OUTPUT_FRAME = {
+        [1]=ART.."output-white.tga",
+        [2]=ART.."output-green.tga", [3]=ART.."output-blue.tga",
+        [4]=ART.."output-purple.tga", [5]=ART.."output-orange.tga",
     }
-    local function RarityToQuality(rarity)
-        if rarity == 5 then return "legendary"
-        elseif rarity == 4 then return "epic"
-        elseif rarity == 3 then return "rare"
-        elseif rarity == 2 then return "uncommon"
-        else return "common" end  -- 0/1/nil → common (灰色)
-    end
     -- 1.12 vanilla item quality 颜色头映射 (|cffXXXXXX prefix)
     -- 比 GetItemInfo 更可靠：itemLink 本身就带颜色码，不需要 itemCache
     local LINK_COLOR_TO_RARITY = {
@@ -840,6 +724,16 @@ DFUI:NewMod("TradeSkill", 5, function()
         ["a335ee"] = 4,  -- 紫 epic
         ["ff8000"] = 5,  -- 橙 legendary
     }
+    -- 详情与追踪快照按同一规则选择品质框。滚动和背包刷新只读取快照。
+    local function ItemQuality(link, name)
+        if link then
+            local _, _, color = string.find(link, "|cff(%x%x%x%x%x%x)")
+            local quality = color and LINK_COLOR_TO_RARITY[string.lower(color)]
+            if quality then return quality, true end
+        end
+        local _, _, _, quality = pcall(GetItemInfo, link or name)
+        return quality
+    end
     for i = 1, MAX_REAGENTS do
         local slot = CreateReagentSlot(detailFrame)
         slot:Hide()
@@ -875,8 +769,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     inputBoxBg:SetHeight(24)
     inputBoxBg:SetPoint("RIGHT", incrementBtn, "LEFT", -3, 0)
     inputBoxBg:SetFrameLevel(panel:GetFrameLevel() + 5)
-    -- V5 数量输入框: 1.12 内置 SetBackdrop nineslice
-    CreateInsetBackdrop(inputBoxBg, 0.85)
+    CreateInsetBackdrop(inputBoxBg, true)
 
     local inputBox = CreateFrame("EditBox", nil, inputBoxBg)
     inputBox:SetPoint("TOPLEFT", inputBoxBg, "TOPLEFT", 4, -3)
@@ -899,7 +792,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     local searchBg = CreateFrame("Frame", nil, panel)
     searchBg:SetWidth(156)
     searchBg:SetHeight(20)
-    searchBg:SetPoint("TOPLEFT", leftColumn, "TOPLEFT", 10, -15)  -- V26 搬到顶部跟 checkbox 同行
+    searchBg:SetPoint("TOPLEFT", leftColumn, "TOPLEFT", 12, -15)
     searchBg:SetFrameLevel(panel:GetFrameLevel() + 5)
     -- V5 搜索框: 1.12 内置 SetBackdrop nineslice
     local searchBox = CreateFrame("EditBox", nil, searchBg)
@@ -910,13 +803,6 @@ DFUI:NewMod("TradeSkill", 5, function()
     searchBox:SetFrameLevel(searchBg:GetFrameLevel() + 1)
     local searchPlaceholder = DFUI.StylePanelSearch(searchBox, panelSize(style.body))
     searchPlaceholder:SetText("搜索配方...")
-
-    -- 过滤器移到 leftColumn 顶部 (retail 风格, "过滤器" 区在列表上方)
-    local matsCheckbox = CreateCheckbox(panel, "有材料", panelSize(style.body))
-    matsCheckbox:SetPoint("LEFT", searchBg, "RIGHT", 12, 0)
-    DFUI.tools.CheckboxArea(matsCheckbox,0,54,2)
-    matsCheckbox:SetFrameLevel(panel:GetFrameLevel() + 5)
-    matsCheckbox:SetChecked(false)
 
 
     -- ============================================================
@@ -940,24 +826,22 @@ DFUI:NewMod("TradeSkill", 5, function()
         local displayName = activeProfName and (PROF_DISPLAY_NAME[activeProfName] or activeProfName)
         local caption = displayName or name
         if caption then
-            title:SetText(DFUI.TruncateToWidth(caption, panel:GetWidth() - titleLayout.leftInset - 24, title))
+            title:SetText(DFUI.TruncateToWidth(caption, panel:GetWidth() - titleLayout.leftInset - 68, title))
         end
         rank = rank or 0
         maxRank = maxRank or 0
-        rankBar:Show()
-        rankBar:SetMinMaxValues(0, math.max(maxRank, 1))
-        rankBar:SetValue(rank)
         if maxRank > 0 then
             local rankName = "初级"
             if maxRank >= 300 then rankName = "大师"
             elseif maxRank >= 225 then rankName = "专家"
             elseif maxRank >= 150 then rankName = "熟练"
             end
-            rankText:SetText(rankName .. "  " .. rank .. " / " .. maxRank)
-            rankBarBg:Show()
+            local kit = PROF_BG_KEY[activeProfName] or "default"
+            if activeProfName == "急救" or activeProfName == "First Aid"
+                or activeProfName == "生存" or activeProfName == "Survival" then kit = "default" end
+            rankBar:Update(kit,rank,maxRank,rankName .. "  " .. rank .. " / " .. maxRank)
         else
-            rankText:SetText("")
-            rankBarBg:Hide()
+            rankBar:Reset()
         end
     end
 
@@ -999,12 +883,13 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         if not name then
             if self.UpdateHints then self:UpdateHints() end
+            detailFrame.info:SetHelp()
             detailFrame:Hide()
             trainingPointsText:Hide()
         end
     end
 
-    local recipes = {generation=0}
+    local recipes = {generation=0, filters={}}
     -- 行号只在本次快照中有效。两套 API 的副名称位置不同，读列表、详情和提交共用解析。
     local function ReadRecipe(i)
         if currentMode == "tradeskill" then
@@ -1043,7 +928,11 @@ DFUI:NewMod("TradeSkill", 5, function()
                 if old.cancelled or old.generation ~= self.generation or old.profession ~= activeProfName
                     or not item or item.index ~= old.index or item.name ~= old.name
                     or item.subName ~= old.sub or item.isHeader ~= old.header
-                    or (old.header and item.isExpanded ~= old.expanded) then return end
+                    or (old.header and item.isExpanded ~= old.expanded) then
+                    -- 原生复选框在触发 OnClick 前已自动切换。
+                    if button == self.trackCheck then self:RefreshTrack() end
+                    return
+                end
                 if row then
                     local name, kind, _, expanded, sub = ReadRecipe(old.index)
                     if name ~= old.name or sub ~= old.sub or (kind == "header") ~= old.header
@@ -1084,11 +973,11 @@ DFUI:NewMod("TradeSkill", 5, function()
                     end
                     if sub ~= "" then item.suffix = " (" .. string.gsub(sub, "^Rank ", "等级 ") .. ")" end
                     item.countText = item.numAvail and item.numAvail > 0 and ("[" .. item.numAvail .. "]") or ""
-                    -- Layer A: 预计算难度 atlas key（仅 tradeskill 模式）
+                    -- Layer A: 预计算难度图标文件名（仅 tradeskill 模式）
                     if currentMode == "tradeskill" then
-                        if item.skillType == "optimal" then item.skillKey = "icon-skill-high"
-                        elseif item.skillType == "medium" then item.skillKey = "icon-skill-medium"
-                        elseif item.skillType == "easy" then item.skillKey = "icon-skill-low"
+                        if item.skillType == "optimal" then item.skillKey = "skill-high.tga"
+                        elseif item.skillType == "medium" then item.skillKey = "skill-medium.tga"
+                        elseif item.skillType == "easy" then item.skillKey = "skill-low.tga"
                         else item.skillKey = nil end
                     else
                         item.skillKey = nil
@@ -1135,7 +1024,8 @@ DFUI:NewMod("TradeSkill", 5, function()
         if not material then _, _, material = string.find(query, "^材料：%s*(.*)$") end
         if not material then _, _, material = string.find(query, "^mat:%s*(.*)$") end
         if material then query = material end
-        local filtering = query ~= "" or filterHasMats
+        local filters = recipes.filters
+        local filtering = query ~= "" or filters.mats or filters.favorite or filters.tracked
         local previous = recipes.target
         local first, selected, selectedRow, header, anyCollapsed, hasHeaders
         local matches = 0
@@ -1149,7 +1039,9 @@ DFUI:NewMod("TradeSkill", 5, function()
                     if not filtering then table.insert(visible, item) end
                     header = nil
                 end
-            elseif (not filterHasMats or (item.numAvail or 0) > 0)
+            elseif (not filters.mats or (item.numAvail or 0) > 0)
+                and (not filters.favorite or item.isFav)
+                and (not filters.tracked or recipes:TrackedIndex(item))
                 and (query == "" or string.find(material and recipes:MaterialNames(item) or item.searchName, query, 1, true)) then
                 if header then table.insert(visible, header); header = nil end
                 table.insert(visible, item)
@@ -1176,7 +1068,6 @@ DFUI:NewMod("TradeSkill", 5, function()
         recipes.noMatch = filtering and not first
         recipes.hasHeaders, recipes.anyCollapsed = hasHeaders, anyCollapsed
         recipes.matches = filtering and matches or nil
-        collapseAllText:SetText(anyCollapsed and "+" or "-")
     end
 
     -- Octo 的 BuildColoredListString 按名称、满足标记成对读取。
@@ -1399,9 +1290,9 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
 
     -- 节流期间列表可能已经重排。执行前和展示详情前都重新核对专业、配方、等级。
-    function recipes:ReadLive()
-        local target = self.target
-        if not target or target.index ~= selectedIndex or target.ambiguous then return end
+    function recipes:ReadLive(row)
+        local target = row or self.target
+        if not target or target.ambiguous or (not row and target.index ~= selectedIndex) then return end
         local trade = currentMode == "tradeskill"
         -- 服务端可能在 SHOW 之后才返回专业名。生存允许稳定的 nil，但不能跨专业沿用。
         if not activeProfName then return end
@@ -1417,13 +1308,13 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
             if current ~= self.apiName then return end
         end
-        local name, kind, available, _, sub = ReadRecipe(selectedIndex)
+        local name, kind, available, _, sub = ReadRecipe(target.index)
         if not kind or kind == "header" or name ~= target.name or sub ~= target.subName then return end
         local cooldownFn = GetCraftCooldown
         if trade then cooldownFn = GetTradeSkillCooldown end
         local cooldown
         if cooldownFn then
-            local ok, cd = pcall(cooldownFn, selectedIndex)
+            local ok, cd = pcall(cooldownFn, target.index)
             if not ok then return end
             cooldown = cd
         end
@@ -1453,17 +1344,15 @@ DFUI:NewMod("TradeSkill", 5, function()
                 btn.isHeader = item.isHeader
                 btn.isExpanded = item.isExpanded
                 if item.isHeader then
-                    -- V26 +/- FontString (回退 V24 atlas, 文字稳定显示)
-                    btn.collapseIcon:SetText(item.isExpanded and "-" or "+")
+                    btn.collapseIcon:SetTexture(ART .. (item.isExpanded and "collapse.tga" or "expand.tga"))
                     btn.collapseIcon:Show()
                     btn.recipeIcon:Hide()
                     btn.skillIcon:Hide()
                     btn.favStar:Hide()
-                    -- B4 名称锚定 LEFT 18 (留出左侧 +/- 14px + 间距 4)；仅 layout mode 变化时重锚
                     if btn._lastLayoutMode ~= LMODE_HEADER then
                         btn.nameText:ClearAllPoints()
-                        btn.nameText:SetPoint("LEFT", btn, "LEFT", 18, 0)
-                        btn.nameText:SetPoint("RIGHT", btn, "RIGHT", -5, 0)
+                        btn.nameText:SetPoint("LEFT", btn, "LEFT", 10, 0)
+                        btn.nameText:SetPoint("RIGHT", btn, "RIGHT", -26, 0)
                         btn._lastLayoutMode = LMODE_HEADER
                     end
                     btn.countText:Hide()
@@ -1475,7 +1364,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                         btn._lastFontSize = 17
                     end
                     -- V24 3-slice retail header 背景
-                    btn.nameText:SetText(DFUI.TruncateToWidth(item.name, 209, btn.nameText))
+                    btn.nameText:SetText(DFUI.TruncateToWidth(item.name, 196, btn.nameText))
                     btn.headerLeft:Show()
                     btn.headerMid:Show()
                     btn.headerRight:Show()
@@ -1486,23 +1375,34 @@ DFUI:NewMod("TradeSkill", 5, function()
                     btn.headerMid:Hide()
                     btn.headerRight:Hide()
                     local texture = item.icon or DEFAULT_ICON  -- A: 预取自 RebuildRecipeData；nil 兜底问号
-                    local skillKey = item.skillKey  -- A: 难度 atlas key，预计算自 RebuildRecipeData
-                    -- B2 难度图标: 仅 skillKey 变化时 ApplyAtlas (同 key 纹理/尺寸不变)
+                    local skillKey = item.skillKey  -- A: 难度图标文件名，预计算自 RebuildRecipeData
+                    -- B2 难度图标: 仅在难度变化时更新贴图
                     if skillKey then
                         if btn._lastSkillKey ~= skillKey then
-                            ApplyAtlas(btn.skillIcon, skillKey, false)
-                            btn.skillIcon:SetWidth(13); btn.skillIcon:SetHeight(15)
-                            btn._lastSkillKey = skillKey
+                            btn._lastSkillKey = nil
+                            if DFUI.TrySetTexture(btn.skillIcon, ART..skillKey) then
+                                btn.skillIcon:SetTexCoord(1/16,14/16,0,15/16)
+                                btn._lastSkillKey = skillKey
+                            else
+                                btn.skillIcon:SetTexture(nil)
+                                skillKey = nil
+                            end
                         end
-                        btn.skillIcon:Show()
+                        if skillKey then btn.skillIcon:Show() else btn.skillIcon:Hide() end
                     else
                         btn.skillIcon:Hide()
                     end
                     -- B1 产物图标: 仅纹理路径变化时 SetTexture (消除重复纹理绑定)
                     if texture then
                         if btn._lastIcon ~= texture then
-                            btn.recipeIcon:SetTexture(texture)
-                            btn._lastIcon = texture
+                            if DFUI.TrySetTexture(btn.recipeIcon, texture) then
+                                btn._lastIcon = texture
+                            else
+                                btn._lastIcon = nil
+                                btn.recipeIcon:SetTexture(nil)
+                                btn.recipeIcon:SetTexture(DEFAULT_ICON)
+                            end
+                            DFUI.ItemArt.Icon(btn.recipeIcon)
                         end
                         btn.recipeIcon:Show()
                     else
@@ -1577,7 +1477,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 btn.headerRight:Hide()
                 btn.collapseIcon:Hide()
                 btn.favStar:Hide()
-                -- B 缓存失效: 空槽复位，避免下次复用此按钮时脏值跳过必要的 SetTexture/ApplyAtlas/锚定
+                -- B 缓存失效: 空槽复位，避免下次复用此按钮时脏值跳过必要的 贴图和锚定
                 btn._lastIcon = nil
                 btn._lastSkillKey = nil
                 btn._lastFontSize = nil
@@ -1614,8 +1514,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     recipes.expand:Hide()
 
     recipes.reset = DFUI.CreateActionButton(rightColumn, 104, "清除筛选", function()
-        filterHasMats = false
-        matsCheckbox:SetChecked(false)
+        recipes:ResetFilters()
         recipes.opening = true
         searchBox:SetText("")
         recipes.opening = nil
@@ -1634,8 +1533,13 @@ DFUI:NewMod("TradeSkill", 5, function()
             self.expand:Show()
         else
             local detail = "清除筛选会清空搜索词。"
-            if filterHasMats then
-                detail = searchBox:GetText() == "" and "清除筛选会取消“有材料”。" or "清除筛选会清空搜索词、取消“有材料”。"
+            local active = {}
+            if self.filters.mats then table.insert(active, "有材料") end
+            if self.filters.favorite then table.insert(active, "已收藏") end
+            if self.filters.tracked then table.insert(active, "已追踪") end
+            if active[1] then
+                local search = searchBox:GetText() ~= "" and "清空搜索词并" or ""
+                detail = "清除筛选会"..search.."取消“"..table.concat(active, "、").."”筛选。"
             end
             self.notice:Display("没有符合条件的配方", detail)
         end
@@ -1647,6 +1551,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         if not self.hasHeaders then collapseAllBtn:Hide(); return end
         local label = self.anyCollapsed and "展开全部" or "折叠全部"
         if self.matches then label = label .. "  ·  " .. self.matches .. " 项匹配" end
+        collapseAllIcon:SetTexture(ART .. (self.anyCollapsed and "expand.tga" or "collapse.tga"))
         collapseAllLabel:SetText(label)
         collapseAllBtn:Show()
     end
@@ -1658,6 +1563,72 @@ DFUI:NewMod("TradeSkill", 5, function()
         RenderRecipeButtons()
         recipes:UpdateCategories()
         if filterOnly ~= true or not recipes.target or previous ~= recipes.target then UpdateDetail() end
+    end
+
+    -- 使用当前专业快照组合筛选。菜单重置保留搜索，空结果页的“清除筛选”同时清空搜索。
+    do
+        local toggle, cover, menu = DFUI.CreatePanelFilter(panel, "RecipeFilter", panelSize(style.body), 166)
+        toggle:SetPoint("LEFT", searchBg, "RIGHT", 4, 0)
+        local checks = {}
+        local function option(key, title, hint)
+            local cb = CreateCheckbox(menu, title, panelSize(style.body))
+            StyleCheckbox(cb)
+            DFUI.tools.CheckboxArea(cb, 6, 122, 3)
+            cb:SetScript("OnEnter", function() DFUI.tools.ShowPanelTip(cb, "ANCHOR_LEFT", title, hint) end)
+            cb:SetScript("OnLeave", DFUI.tools.LeavePanelTip)
+            cb:SetScript("OnHide", DFUI.tools.LeavePanelTip)
+            cb:SetScript("OnClick", function()
+                local enabled = not recipes.filters[key]
+                recipes.filters[key] = enabled
+                menu.filters = nil
+                PlaySound(enabled and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
+                recipes:SyncFilters()
+                scrollOffset, recipes.filterChanged = 0, true
+                UpdateRecipeList(true)
+            end)
+            cb.filterKey = key
+            table.insert(checks, cb)
+        end
+        option("mats", "有材料", "只显示客户端报告可制作数量大于零的配方。")
+        option("favorite", "已收藏", "右键点击配方可以收藏或取消收藏。")
+        option("tracked", "已追踪", "Shift 点击配方可以追踪或取消追踪。")
+        local reset = DFUI.CreateActionButton(menu, 138, "重置筛选", function()
+            recipes:ResetFilters()
+            scrollOffset, recipes.filterChanged = 0, true
+            UpdateRecipeList(true)
+        end)
+        reset:SetPoint("BOTTOM", menu, "BOTTOM", 0, 10)
+        function recipes:SyncFilters()
+            local training = self:IsTraining()
+            if menu.filters == self.filters and menu.mode == currentMode and menu.training == training then return end
+            menu.filters, menu.mode, menu.training = self.filters, currentMode, training
+            local n, y = 0, 12
+            for _, cb in ipairs(checks) do
+                local key = cb.filterKey
+                if (key == "mats" and currentMode ~= "tradeskill") or (key == "tracked" and training) then
+                    cb:Hide()
+                else
+                    cb:ClearAllPoints()
+                    cb:SetPoint("TOPLEFT", menu, "TOPLEFT", 14, -y)
+                    cb:Show()
+                    y = y + 27
+                end
+                cb:SetChecked(self.filters[key] or false)
+                if self.filters[key] then n = n + 1 end
+            end
+            menu:SetHeight(y + reset:GetHeight() + 16)
+            toggle.label:SetText(n > 0 and ("筛选 ("..n..")") or "筛选")
+            toggle.label:SetTextColor(unpack(n > 0 and style.gold or style.white))
+        end
+        function recipes:ResetFilters()
+            cover:Hide()
+            self.filters = {}
+            self:SyncFilters()
+        end
+        function cover:BeforeOpen()
+            searchBox:ClearFocus()
+            if recipes.hovered then recipes:LeaveTip(recipes.hovered) end
+        end
     end
 
     -- A separate scope keeps UpdateDetail under Lua 5.0's 32 upvalue limit.
@@ -1673,8 +1644,22 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         Place(detailCooldown, 20)
         Place(detailRequire, 38)
-        Place(detailDesc, math.min(LAYOUT.DETAIL_DESC_MAXH, y - LAYOUT.REAGENT_LABEL_Y - 8))
-        local text = detailDesc:GetText()
+        local text=detailDesc:IsShown() and detailDesc:GetText()
+        local info=detailFrame.info
+        local compact=false
+        if text and text~="" then
+            local width=DFUI.MeasureWidth(text,detailDesc)
+            local height=detailDesc.GetStringHeight and detailDesc:GetStringHeight() or 0
+            -- Keep the entire effect. Never shorten a number, duration or requirement.
+            compact=width>0 and width<=LAYOUT.DETAIL_DESC_WIDTH and height>0
+                and not string.find(text,"[\r\n]") and y-height>=LAYOUT.REAGENT_COMPACT_Y+8
+            local available=math.min(LAYOUT.DETAIL_DESC_MAXH,y-LAYOUT.REAGENT_LABEL_Y-8)
+            Place(detailDesc,compact and height or available)
+            info:ClearAllPoints()
+            info:SetPoint("LEFT",detailName,"LEFT",math.min(390,DFUI.MeasureWidth(detailName:GetText(),detailName))+(detailFavStar:IsShown() and 28 or 0),0)
+            if info.key~=self.target.key then DFUI.tools.CloseHelp(info) info.key=self.target.key end
+            info:SetHelp(detailName:GetText(),text)
+        else info:SetHelp() end
         if detailDesc:IsShown() and text and
             (string.find(text, "\n") or DFUI.MeasureWidth(text, detailDesc) > LAYOUT.DETAIL_DESC_WIDTH) then
             descHover:Show()
@@ -1690,7 +1675,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         if self.materialY == LAYOUT.REAGENT_COMPACT_Y then
             local multiple = detailRequire:IsShown() and detailCooldown:IsShown()
             local line = detailRequire:IsShown() and detailRequire or detailCooldown
-            if detailDesc:IsShown() or multiple then
+            if (detailDesc:IsShown() and not compact) or multiple then
                 self.materialY = LAYOUT.REAGENT_LABEL_Y
             elseif line:IsShown() then
                 local plain = string.gsub(string.gsub(line:GetText(), "|c%x%x%x%x%x%x%x%x", ""), "|r", "")
@@ -1716,23 +1701,44 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- A detachable list owns a snapshot of the recipe, never its volatile row index.
     -- Listen to bag changes only while a list is pinned.
     do
-        local track = DFUI.CreateActionButton(detailFrame, 114, "追踪材料")
-        track:SetPoint("BOTTOMLEFT", rightColumn, "BOTTOMLEFT", 42, 13)
+        local track = CreateCheckbox(detailFrame, "追踪配方", panelSize(style.body))
+        StyleCheckbox(track)
+        track:SetWidth(26)
+        track:SetHeight(26)
+        track.label:SetTextColor(.83,.83,.83)
+        recipes.trackCheck = track
+        local labelWidth = math.ceil(DFUI.MeasureWidth("追踪配方", track.label)) + 5
+        track:SetPoint("TOPRIGHT", rightColumn, "TOPRIGHT", -20-labelWidth, -16)
+        DFUI.tools.CheckboxArea(track, 2, labelWidth, 2)
+        track:SetScript("OnEnter", function()
+            DFUI.tools.ShowPanelTip(track, "ANCHOR_RIGHT", "追踪配方",
+                "Shift 点击配方行也能切换追踪。取消勾选只移除这条配方。")
+        end)
+        track:SetScript("OnLeave", DFUI.tools.LeavePanelTip)
+        track:SetScript("OnHide", DFUI.tools.LeavePanelTip)
+        local update = DFUI.CreateActionButton(detailFrame, 114, "更新追踪")
+        update:SetPoint("BOTTOMRIGHT", rightColumn, "BOTTOMRIGHT", -48, 13)
+        local enter, leave = update:GetScript("OnEnter"), update:GetScript("OnLeave")
+        update:SetScript("OnEnter", function()
+            enter()
+            DFUI.tools.ShowPanelTip(update, "ANCHOR_RIGHT", "更新追踪", "按当前制作次数重新计算这条配方的材料。")
+        end)
+        local function leaveUpdate() leave(); DFUI.tools.LeavePanelTip() end
+        update:SetScript("OnLeave", leaveUpdate)
+        update:SetScript("OnHide", leaveUpdate)
+        update:Hide()
         local tip = detailFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        tip:SetFont(style.face, panelSize(style.secondary), "")
+        style.Shadow(tip)
         tip:SetJustifyH("LEFT")
+        tip:SetPoint("LEFT", rightColumn, "BOTTOMLEFT", 48, 13 + update:GetHeight()/2)
         function recipes:UpdateFooter()
             if not inputBox.hasTarget or self:IsTraining() then tip:Hide(); return end
-            tip:ClearAllPoints()
-            if reagentSlots[1].need then
-                tip:SetPoint("LEFT", track, "RIGHT", 10, 0)
-            else
-                tip:SetPoint("LEFT", rightColumn, "BOTTOMLEFT", 42, 13 + track:GetHeight()/2)
-            end
             local reason = inputBox:ActionReason()
             if reason then tip:SetTextColor(1,.68,.53)
             elseif self.conditionHint then tip:SetTextColor(1,.81,.45)
             else tip:SetTextColor(1,1,1) end
-            tip:SetText(DFUI.TruncateToWidth(reason or self.conditionHint or "右键配方可收藏", 390, tip))
+            tip:SetText(DFUI.TruncateToWidth(reason or self.conditionHint or "", 390, tip))
             tip:Show()
         end
         local tracker
@@ -1742,19 +1748,31 @@ DFUI:NewMod("TradeSkill", 5, function()
             return id
         end
         local function createTracker()
-            local box = DFUI.CreateRetailInset(UIParent, {})
-            box:ClearAllPoints()
+            local width, margin, footer = 350, 18, 38
+            local downX, upX, stepWidth = 188, 252, 22
+            local inner = width-2*margin
+            local box = DFUI.CreatePaperDollFrame(nil, UIParent, width, 258, 2)
+            box.Bg:SetTexture(ART.."rock.tga")
             box:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -58, -180)
-            box:SetWidth(350)
             DFUI.SetWindowLayer(box, "RecipeTracker")
             box:EnableMouse(true)
             box:SetMovable(true)
             box:SetClampedToScreen(true)
             DFUI.SetPanelDrag(box)
-            box.bg:SetVertexColor(0.22, 0.19, 0.17)
+            local body = DFUI.CreateRetailInset(box, {anchors={8,-28,-8,footer}})
+            body.bg:SetVertexColor(.55,.55,.55)
+            body:Show()
+            box.body = body
             box.entries, box.lines, box.buttons = {}, {}, {}
             box.first, box.offset = 0, 0
             local visible, capacity = 4, 8
+            local rowTop, rowPitch, materialPitch = 37, 28, 24
+            local function sectionTitle(name, first, total, limit)
+                if total > limit then
+                    return name.."  "..(first+1).."-"..(first+limit).."/"..total
+                end
+                return name.."（"..total.."）"
+            end
             local function label(parent, size, x, y, color)
                 local text = parent:CreateFontString(nil, "OVERLAY")
                 text:SetFont(style.face,size,"")
@@ -1763,15 +1781,33 @@ DFUI:NewMod("TradeSkill", 5, function()
                 if x then text:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y) end
                 return text
             end
-            box.title = label(box,style.section,12,12,style.gold)
-            box.status = label(box,style.secondary,12,37,style.hint)
-            local materials = CreateFrame("Frame", nil, box)
-            materials:SetWidth(350)
-            local heading = label(materials,style.section,12,0,style.gold)
+            box.title = box:CreateFontString(nil, "OVERLAY")
+            DFUI.StylePanelTitle(box, box.title)
+            box.help=DFUI.tools.HelpButton(box,"追踪配方","点击名称定位配方。加减按钮每次调整 1 次，按住 Shift 调整 10 次。叉号只移除该配方，取消追踪会清空全部。")
+            box.help:SetPoint("TOPRIGHT",box,"TOPRIGHT",-10,-1)
+            box.status = label(box,style.secondary,nil,nil,style.hint)
+            box.status:SetPoint("LEFT",box,"BOTTOMLEFT",16,20)
+            local materials = CreateFrame("Frame", nil, body)
+            materials:SetWidth(inner)
+            local heading = label(materials,style.section,0,1,style.gold)
+            box.heading = heading
+            local countTitle = label(materials,style.secondary,nil,nil,style.hint)
+            local statusTitle = label(materials,style.secondary,nil,nil,style.hint)
+            countTitle:SetText("已有/需要")
+            statusTitle:SetText("状态")
+            local function column(text)
+                text:SetJustifyH("CENTER")
+                text:SetHeight(17)
+            end
+            column(countTitle)
+            column(statusTitle)
+            statusTitle:SetPoint("RIGHT",materials,"TOPRIGHT",0,-8)
+            countTitle:SetPoint("RIGHT",statusTitle,"LEFT",-12,0)
             local rule = materials:CreateTexture(nil,"ARTWORK")
-            rule:SetTexture(.7,.58,.36,.45)
-            rule:SetPoint("TOPLEFT",materials,"TOPLEFT",12,-18)
-            rule:SetWidth(326)
+            rule:SetTexture("Interface\\Buttons\\WHITE8X8")
+            rule:SetGradientAlpha("HORIZONTAL", .83,.68,.39,.65, .83,.68,.39,0)
+            rule:SetPoint("TOPLEFT",materials,"TOPLEFT",0,-18)
+            rule:SetWidth(inner)
             rule:SetHeight(1)
             local function scrollMaterials()
                 box.offset = box.offset - arg1
@@ -1781,17 +1817,24 @@ DFUI:NewMod("TradeSkill", 5, function()
                 DFUI.tools.ShowPanelTip(this,"ANCHOR_RIGHT",this.fullName)
             end
             for i = 1, capacity do
-                local line = label(materials,style.body,12,22*i)
+                local line = label(materials,style.body,24,materialPitch*i+2)
+                line.icon = materials:CreateTexture(nil,"BORDER")
+                line.icon:SetPoint("TOPLEFT",materials,"TOPLEFT",0,-materialPitch*i)
+                line.icon:SetWidth(18)
+                line.icon:SetHeight(18)
+                DFUI.ItemArt.Icon(line.icon)
+                line.border = materials:CreateTexture(nil,"ARTWORK")
+                line.border:SetAllPoints(line.icon)
                 line.status = label(materials,style.secondary)
-                line.status:SetPoint("RIGHT",materials,"TOPRIGHT",-12,-22*i-7)
-                line.status:SetHeight(17)
-                line.status:SetJustifyH("CENTER")
+                line.status:SetPoint("RIGHT",materials,"TOPRIGHT",0,-materialPitch*i-9)
+                column(line.status)
                 line.statusBg = materials:CreateTexture(nil,"ARTWORK")
                 line.statusBg:SetAllPoints(line.status)
                 line.count = label(materials,style.number)
+                column(line.count)
                 line.count:SetPoint("RIGHT",line.status,"LEFT",-12,0)
                 local hit = CreateFrame("Frame",nil,materials)
-                hit:SetPoint("TOPLEFT",materials,"TOPLEFT",12,-22*i)
+                hit:SetPoint("TOPLEFT",materials,"TOPLEFT",24,-materialPitch*i)
                 hit:SetHeight(18)
                 hit:EnableMouse(true)
                 hit:EnableMouseWheel(true)
@@ -1832,6 +1875,8 @@ DFUI:NewMod("TradeSkill", 5, function()
                             merged[key] = item
                             table.insert(self.items, item)
                         end
+                        item.icon = item.icon or part.icon
+                        if not item.quality or part.linkQuality then item.quality = part.quality end
                         item.need = item.need + part.need*entry.amount
                     end
                 end
@@ -1841,8 +1886,18 @@ DFUI:NewMod("TradeSkill", 5, function()
                 self.first = math.max(0,math.min(self.first,n-visible))
                 self.offset = math.max(0,math.min(self.offset,m-capacity))
                 local r, h = math.min(n,visible), math.min(m,capacity)
-                self.title:SetText("追踪配方  "..(self.first+1).."-"..(self.first+r).."/"..n..(n>visible and "  滚轮翻阅" or ""))
-                self.status:SetText(self.message or "点击配方定位，Shift 加减 10 次")
+                self.title:SetText(n==1 and "追踪配方" or sectionTitle("追踪配方",self.first,n,visible))
+                local missing,unknown=0,0
+                for _,item in ipairs(self.items) do
+                    if item.unknown or not item.have then unknown=unknown+1
+                    elseif item.have<item.need then missing=missing+1 end
+                end
+                local hint=missing>0 and "缺 "..missing.." 种材料" or ""
+                if unknown>0 then hint=hint..(missing>0 and " · " or "").."待确认 "..unknown.." 种" end
+                if hint=="" then hint=m>0 and "材料齐全" or "无需材料" end
+                if n>visible or m>capacity then hint=hint.." · 滚轮翻页" end
+                self.status:SetTextColor(unpack((missing>0 or unknown>0 or self.message) and {1,.72,.38} or style.hint))
+                self.status:SetText(DFUI.TruncateToWidth(self.message or hint, width-132, self.status))
                 for i, row in ipairs(self.buttons) do
                     local entry = self.entries[self.first+i]
                     local changed = row.entry ~= entry
@@ -1851,7 +1906,11 @@ DFUI:NewMod("TradeSkill", 5, function()
                         if entry then row:ShowTip() else GameTooltip:Hide() end
                     end
                     if entry then
-                        row.text:SetText(DFUI.TruncateToWidth(entry.name,196,row.text))
+                        row.icon:SetTexture(entry.icon or DEFAULT_ICON)
+                        DFUI.ItemArt.Icon(row.icon)
+                        row.text:SetText(DFUI.TruncateToWidth(entry.name,row.title:GetWidth()-28,row.text))
+                        row.down:SetEnabledDF(entry.amount>1)
+                        row.up:SetEnabledDF(entry.amount<9999)
                         local amount = tostring(entry.amount)
                         row.count:SetFont(style.face,style.Fit(amount,38,style.face,style.number,"",10),"")
                         row.count:SetText(amount)
@@ -1859,29 +1918,35 @@ DFUI:NewMod("TradeSkill", 5, function()
                     else row:Hide() end
                 end
                 materials:ClearAllPoints()
-                materials:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -64-r*27)
-                materials:SetHeight(22*(h+1))
-                self:SetHeight(97+r*27+h*22)
-                heading:SetText("合计材料  "..(self.offset+1).."-"..(self.offset+h).."/"..m..(m>capacity and "  滚轮翻阅" or ""))
-                -- Size both columns against the whole page before shortening any names.
-                local statusWidth, countWidth = 47, 0
+                local top = rowTop+r*rowPitch+5
+                materials:SetPoint("TOPLEFT", self, "TOPLEFT", margin, -top)
+                materials:SetHeight(materialPitch*(h+1))
+                self:SetHeight(top+materials:GetHeight()+6+footer)
+                heading:SetText(sectionTitle("材料合计",self.offset,m,capacity))
+                -- 标题和数值共用列宽。先量整页，再按剩余宽度截断材料名。
+                local statusWidth = math.max(48,DFUI.MeasureWidth("状态",statusTitle)+8)
+                local countWidth = math.max(60,DFUI.MeasureWidth("已有/需要",countTitle)+4)
                 for i, line in ipairs(self.lines) do
                     local item = self.items[self.offset+i]
                     if item then
+                        line.icon:SetTexture(item.icon or DEFAULT_ICON)
+                        DFUI.ItemArt.Border(line.border,item.quality)
+                        line.icon:Show()
+                        line.border:Show()
                         local count = (item.unknown and "?" or item.have).."/"..item.need
                         local status
                         if item.unknown then
                             status = "库存待确认"
                             line.status:SetTextColor(.93,.83,.65)
-                            line.statusBg:SetTexture(.22,.17,.09,.94)
+                            line.statusBg:SetTexture(.22,.17,.09,.65)
                         elseif item.need > item.have then
                             status = "缺 "..(item.need-item.have)
                             line.status:SetTextColor(1,.61,.52)
-                            line.statusBg:SetTexture(.27,.08,.06,.94)
+                            line.statusBg:SetTexture(.27,.08,.06,.65)
                         else
                             status = "足够"
                             line.status:SetTextColor(.6,.9,.65)
-                            line.statusBg:SetTexture(.06,.19,.11,.94)
+                            line.statusBg:SetTexture(.06,.19,.11,.65)
                         end
                         line.count:SetText(count)
                         line.status:SetText(status)
@@ -1893,12 +1958,17 @@ DFUI:NewMod("TradeSkill", 5, function()
                         line.count:SetText("")
                         line.status:SetText("")
                         line.statusBg:Hide()
+                        line.icon:Hide()
+                        line.border:Hide()
                     end
                 end
-                local nameWidth = math.min(168,326-statusWidth-countWidth-12-8)
+                statusTitle:SetWidth(statusWidth)
+                countTitle:SetWidth(countWidth)
+                local nameWidth = math.max(1,inner-24-statusWidth-countWidth-12-8)
                 for i, line in ipairs(self.lines) do
                     local item, hit = self.items[self.offset+i], line.nameHit
                     line.status:SetWidth(statusWidth)
+                    line.count:SetWidth(countWidth)
                     local short = item and DFUI.TruncateToWidth(item.name,nameWidth,line)
                     if item then line:SetText(short) end
                     if item and short ~= item.name then
@@ -1960,16 +2030,18 @@ DFUI:NewMod("TradeSkill", 5, function()
                 self.entries, self.items, self.totals, self.message = {}, nil, nil, nil
                 for _, row in ipairs(self.buttons) do row.entry = nil end
                 self:Hide()
-                recipes:RefreshTrack()
+                recipes:TrackingChanged()
             end
-            function box:Find()
-                for i, entry in ipairs(self.entries) do
-                    if entry.profession == activeProfName and entry.mode == currentMode
-                        and recipes.target and entry.key == recipes.target.key then return i end
-                end
+            function box:Remove(index)
+                table.remove(self.entries, index)
+                recipes.jump = nil
+                if not self.entries[1] then self:Clear(); return end
+                self.message = nil
+                self:Merge()
+                self:Render()
+                recipes:TrackingChanged()
             end
-            function box:Pin(entry)
-                local index = self:Find()
+            function box:Pin(entry, index)
                 if index then self.entries[index] = entry
                 else
                     table.insert(self.entries,entry)
@@ -1990,18 +2062,31 @@ DFUI:NewMod("TradeSkill", 5, function()
             materials:EnableMouseWheel(true)
             materials:SetScript("OnMouseWheel",scrollMaterials)
             local function makeRow(i)
-                local row = CreateFrame("Frame", nil, box)
-                row:SetWidth(326)
+                local row = CreateFrame("Frame", nil, body)
+                row:SetWidth(inner)
                 row:SetHeight(24)
-                row:SetPoint("TOPLEFT", box, "TOPLEFT", 12, -54-(i-1)*27)
+                row:SetPoint("TOPLEFT", box, "TOPLEFT", margin, -rowTop-(i-1)*rowPitch)
                 local title = CreateFrame("Button", nil, row)
-                title:SetWidth(196)
+                title:SetWidth(downX-4)
                 title:SetHeight(24)
                 title:SetPoint("LEFT",row,"LEFT",0,0)
                 row.title = title
-                row.text = label(title,style.body,0,5)
-                row.count = label(row,style.number)
-                row.count:SetPoint("CENTER",row,"TOPLEFT",245,-12)
+                row.icon = title:CreateTexture(nil,"ARTWORK")
+                row.icon:SetWidth(22)
+                row.icon:SetHeight(22)
+                row.icon:SetPoint("LEFT",title,"LEFT",0,0)
+                local border = title:CreateTexture(nil,"OVERLAY")
+                border:SetAllPoints(row.icon)
+                DFUI.ItemArt.Border(border,nil)
+                local hover = title:CreateTexture(nil,"HIGHLIGHT")
+                StyleRecipeHover(hover)
+                hover:SetAllPoints(title)
+                row.text = label(title,style.body,28,5)
+                local amount = DFUI.CreateRetailInset(row,{anchors={downX+stepWidth+2,-1,upX-inner-2,1}})
+                amount.bg:SetTexture(0,0,0,.85)
+                amount:Show()
+                row.count = label(amount,style.number)
+                row.count:SetPoint("CENTER",amount,"CENTER",0,0)
                 function row:ShowTip()
                     if not row.entry then return end
                     DFUI.tools.ShowPanelTip(title,"ANCHOR_RIGHT",row.entry.name,row.entry.profession,"点击定位配方")
@@ -2018,80 +2103,176 @@ DFUI:NewMod("TradeSkill", 5, function()
                     button:SetScript("OnClick",function()
                         local old = held
                         held = nil
-                        if row.entry and (not old or old == row.entry) then action(row.entry) end
+                        if row.entry and not button.dfDisabled and (not old or old == row.entry) then action(row.entry) end
                     end)
                 end
                 guard(title,function(entry) recipes:LocateTracked(entry,box) end)
                 local function control(text,x,delta)
-                    local button = DFUI.CreateActionButton(row,24,text,nil,22)
+                    local button = DFUI.CreateActionButton(row,stepWidth,text,nil,22)
                     button:SetPoint("LEFT",row,"LEFT",x,0)
+                    DFUI.env.HookScript(button,"OnEnter",function()
+                        DFUI.tools.ShowPanelTip(button,"ANCHOR_RIGHT",delta>0 and "增加制作次数" or "减少制作次数","按住 Shift 每次调整 10 次。")
+                    end)
+                    DFUI.env.HookScript(button,"OnLeave",DFUI.tools.LeavePanelTip)
+                    DFUI.env.HookScript(button,"OnHide",DFUI.tools.LeavePanelTip)
                     guard(button,function(entry)
-                        if delta then
-                            entry.amount = math.max(1, math.min(math.max(9999,entry.amount),entry.amount + delta*(IsShiftKeyDown() and 10 or 1)))
-                        else
-                            table.remove(box.entries,box.first+i)
-                            recipes.jump = nil
-                            if not box.entries[1] then box:Clear(); return end
-                            recipes:RefreshTrack()
-                        end
+                        entry.amount = math.max(1, math.min(math.max(9999,entry.amount),entry.amount + delta*(IsShiftKeyDown() and 10 or 1)))
                         box.message = nil
                         box:Merge()
                         box:Render()
                     end)
                     return button
                 end
-                row.down = control("-",200,-1)
-                row.up = control("+",266,1)
-                row.remove = control("×",302)
+                row.down = control("-",downX,-1)
+                row.up = control("+",upX,1)
+                row.remove = DFUI.CreateRedButton(row,"close")
+                row.remove:SetPoint("LEFT",row,"LEFT",inner-row.remove:GetWidth(),0)
+                row.remove:SetScript("OnEnter",function()
+                    DFUI.tools.ShowPanelTip(row.remove,"ANCHOR_RIGHT","移除此配方")
+                end)
+                row.remove:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
+                row.remove:SetScript("OnHide",DFUI.tools.LeavePanelTip)
+                guard(row.remove,function() box:Remove(box.first+i) end)
                 box.buttons[i] = row
             end
             for i = 1, visible do makeRow(i) end
             local cancel = DFUI.CreateActionButton(box, 96, "取消追踪", function() box:Clear() end)
-            cancel:SetPoint("TOPRIGHT", box, "TOPRIGHT", -12, -7)
+            cancel:SetPoint("RIGHT",box,"BOTTOMRIGHT",-12,20)
+            local enter, leave = cancel:GetScript("OnEnter"), cancel:GetScript("OnLeave")
+            cancel:SetScript("OnEnter",function()
+                enter()
+                DFUI.tools.ShowPanelTip(cancel,"ANCHOR_RIGHT","取消全部配方追踪")
+            end)
+            cancel:SetScript("OnLeave",function() leave(); DFUI.tools.LeavePanelTip() end)
+            cancel:SetScript("OnHide",DFUI.tools.LeavePanelTip)
             return box
         end
-        function recipes:RefreshTrack()
-            if not reagentSlots[1].need then track:Hide(); return end
-            local pinned = tracker and tracker:Find()
-            track:SetLabel(pinned and "更新追踪" or "追踪材料")
-            track:Show()
-        end
-        track:SetScript("OnClick", function()
-            if panel.pendingUpdate then
-                local original = recipes.target
-                recipes:FlushUpdate()
-                if not original or not recipes.target or original.key ~= recipes.target.key then return end
+        -- 按专业和 API 模式隔离。筛选时只遍历一次清单，列表滚动不访问材料接口。
+        local function trackedKeys()
+            local keys = {}
+            if tracker then
+                for i, entry in ipairs(tracker.entries) do
+                    if entry.profession == activeProfName and entry.mode == currentMode then
+                        keys[entry.key] = i
+                    end
+                end
             end
-            local name = recipes:ReadLive()
-            if not name or not reagentSlots[1].need then return end
+            return keys
+        end
+        function recipes:TrackedIndex(item)
+            if not tracker or not item or item.ambiguous then return end
+            if not self.trackedKeys or self.trackedProfession ~= activeProfName or self.trackedMode ~= currentMode then
+                self.trackedKeys = trackedKeys()
+                self.trackedProfession, self.trackedMode = activeProfName, currentMode
+            end
+            return self.trackedKeys[item.key]
+        end
+        -- 链接颜色优先于缓存的临时品质，不改追踪数量或库存。
+        function recipes:FillTrackedArt(link, icon, quality, linkQuality)
+            local index = self:TrackedIndex(self.target)
+            local entry = index and tracker.entries[index]
+            local id = entry and itemID(link)
+            if not id then return end
+            for _, part in ipairs(entry.parts) do
+                if part.id == id then
+                    if icon and icon ~= DEFAULT_ICON and (not part.icon or part.icon == DEFAULT_ICON) then
+                        part.icon = icon
+                        self.trackArtChanged = true
+                    end
+                    if quality and (not part.quality or (linkQuality and not part.linkQuality)) then
+                        part.quality, part.linkQuality = quality, linkQuality
+                        self.trackArtChanged = true
+                    end
+                end
+            end
+        end
+        function recipes:RefreshTrack()
+            if self.trackArtChanged then
+                self.trackArtChanged = nil
+                tracker:Merge()
+                tracker:Render()
+            end
+            local pinned = self:TrackedIndex(self.target)
+            track:SetChecked(pinned ~= nil)
+            if not self.target or not reagentSlots[1].need or self:IsTraining() then
+                track:Hide()
+                update:Hide()
+                return
+            end
+            track:Show()
+            if pinned then update:Show() else update:Hide() end
+        end
+        function recipes:TrackingChanged()
+            self.trackedKeys = nil
+            if currentMode and self.filters.tracked then
+                self.filterChanged = true
+                UpdateRecipeList(true)
+            end
+            self:RefreshTrack()
+            if self.hovered and self.hovered.isRecipeRow then self:RefreshTip() end
+        end
+        -- 非选中行直接读它自己的材料，不切换详情，也不借用正在编辑的制作次数。
+        function recipes:ToggleTracking(item, replace, shortcut)
+            if not item or not currentMode then return end
+            if panel.pendingUpdate then
+                local original = item
+                self:FlushUpdate()
+                item = self.rows and self.rows[original.index]
+                if not item or item.index ~= original.index or item.key ~= original.key
+                    or (not shortcut and item ~= self.target) then return end
+            end
+            local name = self:ReadLive(item)
+            if not name then return end
+            local trade = currentMode == "tradeskill"
+            if shortcut and ChatFrameEditBox and ChatFrameEditBox:IsVisible() then
+                local output = GetCraftItemLink
+                if trade then output = GetTradeSkillItemLink end
+                local ok, link = pcall(output, item.index)
+                if ok and type(link) == "string" and link ~= "" then ChatFrameEditBox:Insert(link) end
+                return
+            end
+            if self:IsTraining() then return end
+            local pinned = self:TrackedIndex(item)
+            if pinned and not replace then tracker:Remove(pinned); return end
+            if replace and not pinned then return end
             local items = {}
             local info, link, num = GetCraftReagentInfo, GetCraftReagentItemLink, GetCraftNumReagents
-            if currentMode == "tradeskill" then
+            if trade then
                 info, link, num = GetTradeSkillReagentInfo, GetTradeSkillReagentItemLink, GetTradeSkillNumReagents
             end
-            local valid, count = pcall(num, selectedIndex)
+            local selected = item == self.target
+            local valid, count = pcall(num, item.index)
             if not valid or type(count) ~= "number" or count < 1 or count > MAX_REAGENTS then
-                UpdateDetail()
+                if selected then UpdateDetail() end
                 return
             end
             for i = 1, count do
+                local ok, material, icon, need, have = pcall(info, item.index, i)
                 local slot = reagentSlots[i]
-                if not slot.need then UpdateDetail(); return end
-                local ok, material, _, need, have = pcall(info, selectedIndex, i)
-                if not ok or not material or material ~= slot.iconFrame.reagentName or not need then
-                    UpdateDetail()
+                if not ok or not material or type(need) ~= "number" or need <= 0
+                    or (selected and (not slot.need or material ~= slot.iconFrame.reagentName)) then
+                    if selected then UpdateDetail() end
                     return
                 end
-                local linked, value = pcall(link, selectedIndex, i)
-                table.insert(items, {name=material, id=linked and itemID(value), need=need, have=have or 0})
+                local linked, value = pcall(link, item.index, i)
+                local quality, linkQuality = ItemQuality(linked and value,material)
+                table.insert(items, {name=material, icon=icon, quality=quality, linkQuality=linkQuality,
+                    id=linked and itemID(value), need=need, have=have or 0})
             end
             if not tracker then tracker = createTracker() end
-            tracker:Pin({parts=items, profession=activeProfName, mode=currentMode, key=recipes.target.key,
-                amount=currentMode == "tradeskill" and inputBox:ClampCount() or 1,
-                name=name .. (recipes.target.suffix or "")})
+            tracker:Pin({parts=items, profession=activeProfName, mode=currentMode, key=item.key,
+                -- 制作栏的 0 表示当前不可制作，追踪仍按至少一份计算材料缺口。
+                amount=trade and selected and math.max(1, inputBox:ClampCount()) or 1,
+                icon=item.icon, name=name .. (item.suffix or "")}, pinned)
+            self:TrackingChanged()
+        end
+        track:SetScript("OnClick", function()
             recipes:RefreshTrack()
+            recipes:ToggleTracking(recipes.target)
         end)
+        update:SetScript("OnClick", function() recipes:ToggleTracking(recipes.target, true) end)
         recipes:GuardPress(track)
+        recipes:GuardPress(update)
     end
 
     -- Disabled buttons may not receive mouse events on 1.12. A child frame
@@ -2227,11 +2408,12 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     function recipes:UpdateActions()
         if currentMode == "tradeskill" then
-            createAllBtn:Show(); inputBoxBg:Show(); decrementBtn:Show(); incrementBtn:Show(); matsCheckbox:Show()
+            createAllBtn:Show(); inputBoxBg:Show(); decrementBtn:Show(); incrementBtn:Show()
         else
-            createAllBtn:Hide(); inputBoxBg:Hide(); decrementBtn:Hide(); incrementBtn:Hide(); matsCheckbox:Hide()
+            createAllBtn:Hide(); inputBoxBg:Hide(); decrementBtn:Hide(); incrementBtn:Hide()
         end
         local training = self:IsTraining()
+        self:SyncFilters()
         createBtn:SetLabel(training and "学习" or "制作")
         if training then cancelBtn:Hide() else cancelBtn:Show() end
     end
@@ -2302,12 +2484,11 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
         end
 
-        detailIcon:SetTexture(texture or DEFAULT_ICON)
+        SetRoundIcon(detailIcon, texture, 46)
         local subName = recipes.target.subName
-        detailName:SetText(DFUI.TruncateToWidth(subName ~= "" and (name .. " (" .. subName .. ")") or name, 440, detailName))
-        detailSubText:SetText(""); detailSubText:Hide()
+        detailName:SetText(DFUI.TruncateToWidth(subName ~= "" and (name .. " (" .. subName .. ")") or name, description and 390 or 414, detailName))
 
-        -- v5: 主产物图标边框按产物品质动态切换（与 reagent slot 同套 QUALITY_TGA）
+        -- 产物使用圆形框，材料使用方形框。
         -- craft 模式（附魔等）产物非 inventory item 通常无 itemLink → outputRarity=nil → common(灰)
         if detailIconBorder then
             local outputLink
@@ -2318,20 +2499,8 @@ DFUI:NewMod("TradeSkill", 5, function()
                 local lok, link = pcall(GetCraftItemLink, selectedIndex)
                 if lok then outputLink = link end
             end
-            local outputRarity
-            if outputLink then
-                local _, _, colorHex = string.find(outputLink, "|cff(%x%x%x%x%x%x)")
-                if colorHex then outputRarity = LINK_COLOR_TO_RARITY[string.lower(colorHex)] end
-            end
-            if not outputRarity then
-                local _, _, _, q = pcall(GetItemInfo, outputLink or name)
-                outputRarity = q
-            end
-            local outputTga = QUALITY_TGA[RarityToQuality(outputRarity)]
-            if outputTga then
-                detailIconBorder:SetTexture(outputTga)
-                detailIconBorder:SetTexCoord(12/64, 51/64, 12/64, 51/64)
-            end
+            local outputRarity = ItemQuality(outputLink,name)
+            DFUI.ItemArt.Border(detailIconBorder, outputRarity, OUTPUT_FRAME)
         end
 
         -- ☆ 收藏指示 (跟随 IsFavorite 状态)
@@ -2344,13 +2513,19 @@ DFUI:NewMod("TradeSkill", 5, function()
             detailFavStar:Hide()
         end
 
-        -- Count 徽章 (retail OutputIcon Count)
+        -- 单件和无产量信息的配方不显示数量。
         local minMade, maxMade
         if currentMode == "tradeskill" and GetTradeSkillNumMade then
             local nmOk, mn, mx = pcall(GetTradeSkillNumMade, selectedIndex)
             if nmOk then minMade, maxMade = mn, mx end
         end
-        detailIconBtn:ShowOutputCount(minMade, maxMade)
+        if minMade and maxMade and maxMade > 1 then
+            local amount = minMade == maxMade and tostring(maxMade) or (minMade .. "-" .. maxMade)
+            outputCount:SetText("×" .. amount)
+            outputCount:Show()
+        else
+            outputCount:Hide()
+        end
 
         -- 冷却
         if cooldown and cooldown > 0 then
@@ -2401,6 +2576,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 local valid, rName, rTex, rCount, pCount = pcall(fn, selectedIndex, i)
                 if valid and rName and rCount then
                     slot.icon:SetTexture(rTex or DEFAULT_ICON)
+                    DFUI.ItemArt.Icon(slot.icon)
                     pCount = pCount or 0
                     slot.need, slot.have = rCount, pCount
                     local enough = pCount >= rCount
@@ -2418,20 +2594,9 @@ DFUI:NewMod("TradeSkill", 5, function()
                             local lok, link = pcall(GetCraftReagentItemLink, selectedIndex, i)
                             if lok then itemLink = link end
                         end
-                        local rarity
-                        if itemLink then
-                            local _, _, colorHex = string.find(itemLink, "|cff(%x%x%x%x%x%x)")
-                            if colorHex then rarity = LINK_COLOR_TO_RARITY[string.lower(colorHex)] end
-                        end
-                        if not rarity then
-                            local _, _, _, q = pcall(GetItemInfo, itemLink or rName)
-                            rarity = q
-                        end
-                        local tga = QUALITY_TGA[RarityToQuality(rarity)]
-                        if tga then
-                            slot.border:SetTexture(tga)
-                            slot.border:SetTexCoord(12/64, 51/64, 12/64, 51/64)
-                        end
+                        local rarity, linkQuality = ItemQuality(itemLink,rName)
+                        DFUI.ItemArt.Border(slot.border, rarity)
+                        recipes:FillTrackedArt(itemLink, rTex, rarity, linkQuality)
                     end
                     slot.iconFrame.reagentIndex, slot.iconFrame.reagentName = i, rName
                     slot:ClearAllPoints()
@@ -2509,6 +2674,12 @@ DFUI:NewMod("TradeSkill", 5, function()
         elseif row and widget.recipe and not widget.isHeader and currentMode == "tradeskill" then
             local difficulty = self.difficultyText[widget.recipe.skillType]
             if difficulty then GameTooltip:AddLine(difficulty, 1, 0.82, 0, 1) end
+        end
+        if row and widget.recipe and not widget.isHeader and not self:IsTraining() then
+            local tip = self:TrackedIndex(widget.recipe) and "Shift 点击取消追踪" or "Shift 点击追踪配方"
+            if ChatFrameEditBox and ChatFrameEditBox:IsVisible() then tip = "Shift 点击插入物品链接" end
+            GameTooltip:AddLine(tip, 1, .82, 0, 1)
+            GameTooltip:AddLine("右键收藏或取消收藏",1,.82,0,1)
         end
         GameTooltip:Show()
     end
@@ -2596,8 +2767,15 @@ DFUI:NewMod("TradeSkill", 5, function()
                     local current = this.recipe
                     ToggleFavorite(current)
                     current.isFav = IsFavorite(current)
-                    RenderRecipeButtons()
-                    if recipes.target == current then UpdateDetail() end
+                    if recipes.filters.favorite then
+                        recipes.filterChanged = true
+                        UpdateRecipeList(true)
+                    else
+                        RenderRecipeButtons()
+                        if recipes.target == current then UpdateDetail() end
+                    end
+                elseif IsShiftKeyDown() then
+                    recipes:ToggleTracking(this.recipe, false, true)
                 else
                     recipes.target, recipes.needsSelection = this.recipe, nil
                     selectedIndex = this.recipeIndex
@@ -2705,15 +2883,6 @@ DFUI:NewMod("TradeSkill", 5, function()
     searchBox:SetScript("OnLeave", DFUI.tools.LeavePanelTip)
     searchBox:SetScript("OnHide", DFUI.tools.LeavePanelTip)
 
-    -- 有材料过滤
-    matsCheckbox:SetScript("OnClick", function()
-        scrollOffset = 0
-        filterHasMats = not filterHasMats
-        matsCheckbox:SetChecked(filterHasMats)
-        recipes.filterChanged = true
-        UpdateRecipeList(true)
-    end)
-
     -- 滚轮 (上限由 UpdateRecipeList 内部 clamp，此处只管方向)
     listFrame:EnableMouseWheel(true)
     listFrame:SetScript("OnMouseWheel", function()
@@ -2770,11 +2939,11 @@ DFUI:NewMod("TradeSkill", 5, function()
         if tab then
             -- SetLabel 会连带重算 tab 宽度与六个边缘纹理宽度；裸 SetText 会留着上一个标签的宽度
             tab:Enable()
-            if tab.SetLabel then tab:SetLabel(text) else tab.Text:SetText(text) end
+            tab:SetLabel(text,tabWidth)
             tab:ClearAllPoints()
             local n = table.getn(panel.Tabs)
-            if n == 0 then tab:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 8, -30)
-            else tab:SetPoint("BOTTOMLEFT", panel.Tabs[n], "BOTTOMRIGHT", spacing or 4, 0) end
+            if n == 0 then tab:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", panel.tabInset, -30)
+            else tab:SetPoint("BOTTOMLEFT", panel.Tabs[n], "BOTTOMRIGHT", spacing or 1, 0) end
             tab:Show()
             table.insert(panel.Tabs, tab)
         else
@@ -2782,7 +2951,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             tab = panel:AddTab(text, nil, tabWidth, spacing)
             tabPool[tabPoolSize] = tab
             tab:SetScript("OnClick", function()
-                if panel.selectedTab == this then return end
+                if this._dfSelState then return end
                 PlaySound("igCharacterInfoTab")
                 if this.dfOnClick then this.dfOnClick(this) end
             end)
@@ -2799,7 +2968,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         return tab
     end
 
-    -- 已知能打开专业面板的法术名（中英文）
+    -- 复用角色技能列表的本地化别名，保留客户端原名作为标签与收藏键。
     local PROFESSION_SPELLS = {
         ["Alchemy"] = true, ["炼金术"] = true,
         ["Blacksmithing"] = true, ["锻造"] = true,
@@ -2816,26 +2985,10 @@ DFUI:NewMod("TradeSkill", 5, function()
         ["Jewelcrafting"] = true, ["珠宝加工"] = true, ["珠宝"] = true,
     }
 
-    -- Keep the client spell name as the tab and favorite key.
-    local aliases = {
-        ["First Aid"] = {"응급치료", "Secourisme", "Erste Hilfe", "Первая помощь", "Primeros Auxilios", "Primeros auxilios", "Premiers soins"},
-        ["Alchemy"] = {"연금술", "Alchimie", "Алхимия", "Alquimia", "Alchemie", "鍊金術", "煉金術"},
-        ["Blacksmithing"] = {"대장기술", "Forge", "Schmiedekunst", "Кузнечное дело", "Herrería", "鍛造"},
-        ["Enchanting"] = {"마법부여", "Enchantement", "Verzauberkunst", "Наложение чар", "Encantamiento"},
-        ["Engineering"] = {"기계공학", "Ingénierie", "Ingenieurskunst", "Инженерное дело", "Ingeniería", "工程學"},
-        ["Jewelcrafting"] = {"珠宝", "보석세공", "Joaillerie", "Juwelenschleifen", "Ювелирное дело", "Joyería"},
-        ["Leatherworking"] = {"가죽 세공", "Travail du cuir", "Lederverarbeitung", "Кожевничество", "Peletería", "製皮"},
-        ["Mining"] = {"채광", "Minage", "Bergbau", "Горное дело", "Minería", "採礦"},
-        ["Tailoring"] = {"재봉술", "Couture", "Schneiderei", "Портняжное дело", "Sastrería", "裁縫"},
-        ["Beast Training"] = {"宠物训练", "野兽训练", "宠物技能", "동물 훈련", "Dressage des bêtes", "Bestienausbildung", "Воспитание питомца", "Adiestramiento de Bestias"},
-        ["Cooking"] = {"요리", "Cuisine", "Kochkunst", "Кулинария", "Cocina", "烹飪"},
-    }
-    for canonical,names in pairs(aliases) do
-        for _,name in ipairs(names) do
-            if PROF_BG_KEY[canonical] then PROF_BG_KEY[name]=PROF_BG_KEY[canonical] end
-            if PROFESSION_SPELLS[canonical] then PROFESSION_SPELLS[name]=true end
-            if CRAFT_CAPABLE[canonical] then CRAFT_CAPABLE[name]=true end
-        end
+    for name,canonical in pairs(DFUI.SkillLineNames) do
+        if PROF_BG_KEY[canonical] then PROF_BG_KEY[name]=PROF_BG_KEY[canonical] end
+        if PROFESSION_SPELLS[canonical] then PROFESSION_SPELLS[name]=true end
+        if CRAFT_CAPABLE[canonical] then CRAFT_CAPABLE[name]=true end
     end
     for line,spell in pairs(PROF_API_TO_SPELL) do
         if PROF_BG_KEY[line]=="mining" then
@@ -2843,23 +2996,29 @@ DFUI:NewMod("TradeSkill", 5, function()
             PROFESSION_SPELLS[spell]=true
         end
     end
-    PROF_BG_KEY["Fundiendo"]="mining"
-    PROFESSION_SPELLS["Fundiendo"]=true
 
     -- Custom profession spells may live outside the General tab.
+    local portraitIcons = {}
+    PROF_BG_KEY["Fundiendo"]="mining"
+    PROFESSION_SPELLS["Fundiendo"]=true
     local function ScanSpellbookForProfessions()
         knownProfessions = {}
+        portraitIcons = {}
         local seen = {}
         for tab = 1, (GetNumSpellTabs() or 0) do
             local _, _, offset, count = GetSpellTabInfo(tab)
             if offset and count then
                 for si = offset + 1, offset + count do
                     local name = GetSpellName(si, BOOKTYPE_SPELL)
+                    -- 采集等技能可提供头像，但不应额外生成能打开制造窗的标签。
+                    if name and PROF_BG_KEY[name] and not portraitIcons[name] then
+                        portraitIcons[name] = GetSpellTexture(si, BOOKTYPE_SPELL)
+                    end
                     if name and PROFESSION_SPELLS[name] and not seen[name] then
                         if name=="Fundiendo" or name=="Fundición" then PROF_API_TO_SPELL["Minería"]=name end
                         seen[name] = true
                         table.insert(knownProfessions, {
-                            name = name, spellIndex = si, texture = GetSpellTexture(si, BOOKTYPE_SPELL),
+                            name = name, spellIndex = si, texture = portraitIcons[name] or GetSpellTexture(si, BOOKTYPE_SPELL),
                         })
                     end
                 end
@@ -2876,6 +3035,8 @@ DFUI:NewMod("TradeSkill", 5, function()
         currentName = PROF_API_TO_SPELL[currentName] or currentName
 
         local matched
+        local count = table.getn(knownProfessions)
+        local tabWidth = math.min(100, math.floor((panel:GetWidth()-panel.tabInset-6-count)/math.max(1,count)))
         for i, prof in ipairs(knownProfessions) do
             local captured = prof
             local displayName = PROF_DISPLAY_NAME[prof.name] or prof.name
@@ -2897,7 +3058,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 end
                 recipes.switchUntil = GetTime() + 0.5
                 CastSpell(index, BOOKTYPE_SPELL)
-            end, nil, (i == 1 and 2 or 4))
+            end, tabWidth, 1)
             tab.profName = captured.name
             tab.spellIndex = captured.spellIndex
             if currentName and prof.name == currentName then
@@ -2950,6 +3111,16 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- 11. 面板打开/关闭
     -- ============================================================
 
+    local function UpdatePortrait()
+        for _, prof in ipairs(knownProfessions) do
+            if prof.name == activeProfName and prof.texture then
+                SetRoundIcon(profIcon, prof.texture, 58)
+                return
+            end
+        end
+        SetRoundIcon(profIcon, portraitIcons[activeProfName] or portraitIcons[recipes.apiName], 58)
+    end
+
     local function SyncProfession(mode)
         -- 记录当前专业名（转换为 Tab 上显示的法术名）
         local apiName
@@ -2969,6 +3140,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
         end
         activeProfName = profName
+        UpdatePortrait()
 
         -- 切换右侧专业背景画（按需加载：只在 Open 时切一次，OnHide 释放）
         -- SetTexCoord 重设保险 (1.12 SetTexture 通常不重置 TexCoord, 但保险起见)
@@ -2982,7 +3154,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         activeTab = FindTabByProfName(activeProfName)
         if not activeTab then
             for _, tab in ipairs(panel.Tabs) do
-                if tab.Text and tab.Text:GetText() == activeDisplay then activeTab = tab; break end
+                if tab.fullLabel == activeDisplay then activeTab = tab; break end
             end
         end
         SelectTabExclusive(activeTab)
@@ -3014,8 +3186,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 self.opening = true
                 searchBox:SetText("")
                 self.opening, self.needsSelection, self.filterChanged = nil, nil, nil
-                filterHasMats = false
-                matsCheckbox:SetChecked(false)
+                self:ResetFilters()
                 RebuildRecipeData(true)
                 for i, row in ipairs(recipeCache) do
                     if row == item then scrollOffset = i-1; break end
@@ -3084,8 +3255,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         recipes.opening = true
         searchBox:SetText("")
         recipes.opening = nil
-        filterHasMats = false
-        matsCheckbox:SetChecked(false)
+        recipes:ResetFilters()
 
         -- 不 Hide 原生面板! 用 SetAlpha(0) 保持 API 连接
         -- ADDON_LOADED hook 已处理原生面板透明化
@@ -3129,15 +3299,13 @@ DFUI:NewMod("TradeSkill", 5, function()
         -- P0-#2 完整复位 UI 状态：避免重开继承前次过滤/选中/滚动位置
         selectedIndex = nil
         scrollOffset = 0
-        filterHasMats = false
-        if matsCheckbox and matsCheckbox.SetChecked then
-            matsCheckbox:SetChecked(false)
-        end
+        recipes:ResetFilters()
         if searchBox and searchBox.SetText then
             searchBox:SetText("")
         end
         -- 释放背景画显存引用
         detailBg:SetTexture("")
+        rankBar:Reset()
         -- B 缓存失效: 重开绝不脏值 (Layer C 的 iconKeep/warmDone/warmQueue 跨开关持久保留，使图标常驻不重复解码)
         for i = 1, MAX_RECIPE_BUTTONS do
             local b = recipeButtons[i]
@@ -3263,7 +3431,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 UpdateDetail()
             end
         elseif event == "LEARNED_SPELL_IN_TAB" then
-            if panel:IsShown() then RefreshProfessionTabs() end
+            if panel:IsShown() then RefreshProfessionTabs(); UpdatePortrait() end
         elseif event == "ADDON_LOADED" then
             -- 透明化原生面板 (保持 API 连接，不 Hide)
             if arg1 == "Blizzard_TradeSkillUI" then follow(TradeSkillFrame) end

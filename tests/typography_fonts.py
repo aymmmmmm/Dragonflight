@@ -16,6 +16,10 @@ lua = Path(sys.argv[1]).resolve()
 faces = {p.stem: p.read_bytes() for p in (addon / "media/fnt").glob("*.ttf")}
 assert faces["BigNoodleTitling"] == faces["Prototype"], "Review aliases in core/tools.lua"
 faces["loose"] = (game / "Fonts/FRIZQT__.TTF").read_bytes()
+for filename in ("ARKai_T.ttf", "ARKai_C.ttf", "ARHei.ttf", "blei00d.ttf", "ARIALN.TTF"):
+    path = game / "Fonts" / filename
+    if path.exists():
+        print("loose", filename, sha256(path.read_bytes()).hexdigest()[:12], flush=True)
 archive = mpyq.MPQArchive(str(game / "Data/patch-Z.mpq"), listfile=False)
 faces["patch-Z"] = archive.read_file(r"Fonts\FRIZQT__.TTF")
 
@@ -42,6 +46,18 @@ function UIParent:CreateFontString()
     return f
 end
 local v,p=UIParent:CreateFontString(),UIParent:CreateFontString()
+for step=7,15 do
+    local scale=step/10
+    local header=T.GuiSize(T.reading.header,scale)
+    local body=T.GuiSize(T.reading.body,scale)
+    local hint=T.GuiSize(T.body,scale)
+    local prompt="搜索设置，如血条大小、自动拾取"
+    local w=DFUI.MeasureWidth(prompt,T.face,hint,"")
+    assert(header>body and body>hint and w<=350-16-20)
+    if step==15 then
+        print(string.format("settings %d/%d, search %d: %.1f / 314",header,body,hint,w))
+    end
+end
 local function bar(s,pct,h,n)
     local left=T.Bar(v,p,s,pct,120,h,n,T.face)
     local width=left+v:GetStringWidth()
@@ -81,7 +97,7 @@ for name, data in sorted(faces.items()):
     if name not in ("loose", "patch-Z", "BigNoodleTitling", "Prototype"):
         assert count == 0, "Review Chinese font list"
         continue
-    required = set("●~万…离线星辰法师0123456789+ /%.kPT-Sans-Narrow-Regular")
+    required = set("●~万…离线星辰法师0123456789+ /%.kPT-Sans-Narrow-Regular搜索设置，如血条大小、自动拾取")
     assert all(ord(c) in cmap for c in required), name
     if name == "Prototype":
         continue

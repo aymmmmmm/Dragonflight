@@ -1,5 +1,185 @@
 setfenv(1, DFUI:GetEnv())
 
+local function locked() return LOCK_ACTIONBAR=="1" or LOCK_ACTIONBAR==1 or LOCK_ACTIONBAR==true end
+
+-- 法术书与动作条的悬停和拖放反馈。
+if type(DFUI.Interaction)=="table" then
+-- SpellBook owns rank matching and the current page. Observe the native cursor,
+-- never replace action button scripts or place a spell on the user's behalf.
+local I=DFUI.Interaction
+local green,amber={.32,1,.54},{1,.56,.12}
+local function same(book,btn,a)
+    if not btn.spellIndex or btn.isPassive or btn.isUnlearned then return end
+    if btn.bookType==BOOKTYPE_PET then
+        if a.prefix~="PetActionButton" or not GetPetActionInfo then return end
+        local name,rank,_,token=GetPetActionInfo(a.index)
+        return name and not token and btn.spellName==name and (btn.spellRank or "")==(rank or "")
+    end
+    local id=book.actionButtons and book.actionButtons[a.button]
+    return id and (btn.bindingID==id or btn.bindingFallback==id)
+end
+function I:Book(book,host)
+    local worker=CreateFrame("Frame",nil,book)
+    local actions,lookup,hovered,reverse,selected
+    local drag,boxes,hit=nil,{}
+    local function index()
+        actions,lookup=I:Actions(),{}
+        for _,a in ipairs(actions) do lookup[a.button]=a end
+    end
+    local bind=I:Button(host,"快捷绑定",113,522,102,function()
+        if selected and selected:IsShown() and book:BindAction(selected,true) then return end
+        I:Open("binding")
+    end,true)
+    book.quickBind=bind
+    local lock=DFUI.tools.CreateIndiCheckbox(host,nil,"锁定动作条")
+    lock:SetPoint("TOPLEFT",host,"TOPLEFT",223,-525)
+    lock:SetScript("OnClick",function() _G.LOCK_ACTIONBAR=lock:GetChecked() and "1" or "0" end)
+    local status=DFUI.tools.CreateDFUIFrame(UIParent,430,37,nil,.95)
+    status:SetFrameStrata("TOOLTIP")
+    status:SetPoint("TOP",UIParent,"TOP",0,-58)
+    status:Hide()
+    local hint=I:Text(status,"",9,11,412,13,I.gold,"CENTER")
+    local function clear()
+        for _,box in pairs(boxes) do box:Hide() end
+        drag,hit,worker.flash=nil,nil,nil
+        status:Hide()
+    end
+    local function mark(a,c,hover)
+        local b=boxes[a.button]
+        if not b then
+            b=I:Box(a.button)
+            b:SetAllPoints(a.button)
+            b:EnableMouse(false)
+            boxes[a.button]=b
+        end
+        I:Tint(b,c,hover and .38 or .14) b:Show()
+    end
+    local function resetReverse()
+        if reverse then reverse:UpdateFeedback(false) reverse=nil end
+        hovered=nil
+    end
+    function book:ResetActionHover()
+        selected=nil
+        resetReverse()
+    end
+    local function matches(btn)
+        if not actions then index() end
+        local list={}
+        for _,a in ipairs(actions) do
+            if a.button:IsVisible() and same(book,btn,a) then table.insert(list,a) end
+        end
+        return list
+    end
+    -- 这里只记录绑定目标。所有提示交给法术书统一显示，不逐格追加说明。
+    function book:SelectAction(btn)
+        selected=btn
+        local list=matches(btn)
+        if not list[1] then return end
+        if btn.bookType==BOOKTYPE_PET then
+            for _,a in ipairs(list) do
+                local first,second=GetBindingKey(a.command)
+                local key=first and first~="" and first or second
+                if key and key~="" then return true,GetBindingText and GetBindingText(key,"KEY_") or key end
+            end
+        end
+        return true
+    end
+    function book:BindAction(btn,quiet)
+        local list=matches(btn)
+        if not list[1] then
+            if not quiet then I:Say("请先把这个等级的技能拖到动作条上。") end
+            return
+        end
+        if list[2] then I:Open("binding",nil,list) else I:Open("binding",list[1].button) end
+        return true
+    end
+    local function showTargets()
+        clear() index() resetReverse()
+        drag=true
+        hint:SetText("拖到动作条上，按 Esc 取消")
+        hint:SetTextColor(unpack(I.gold))
+        status:Show()
+        for _,a in ipairs(actions) do
+            if a.slot and a.slot>0 and a.button:IsVisible() and not HasAction(a.slot) then mark(a,green) end
+        end
+    end
+    function book:PickupAction(btn)
+        if locked() and not IsShiftKeyDown() then
+            I:Say("动作条已锁定，按住 Shift 拖动。") return
+        end
+        PickupSpell(btn.spellIndex,btn.bookType)
+        if not CursorHasSpell or not CursorHasSpell() or btn.bookType==BOOKTYPE_PET then return end
+        showTargets()
+    end
+    worker:SetScript("OnShow",function()
+        index() lock:SetChecked(locked()) selected=nil
+    end)
+    worker:SetScript("OnHide",function() clear() resetReverse() selected=nil end)
+    worker:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+    worker:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
+    worker:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
+    worker:RegisterEvent("PLAYER_REGEN_DISABLED")
+    worker:SetScript("OnEvent",function()
+        if not worker:IsVisible() then return end
+        if event=="PLAYER_REGEN_DISABLED" then
+            clear() book:ResetActionHover()
+        elseif event=="ACTIONBAR_SLOT_CHANGED" then
+            if drag and hit and hit.slot==arg1 then
+                local a=hit
+                clear() mark(a,I.gold,true) worker.flash=GetTime()+.45
+            end
+        else
+            book:ResetActionHover()
+            if drag and CursorHasSpell and CursorHasSpell() then showTargets()
+            else clear() index() end
+        end
+    end)
+    worker:SetScript("OnUpdate",function()
+        local now=GetTime()
+        if not drag and (worker.tick or 0)>now then return end
+        worker.tick=now+.06
+        if worker.flash and now>worker.flash then
+            worker.flash=nil
+            if not drag then clear() end
+        end
+        if not lookup then index() end
+        local a=lookup[GetMouseFocus()]
+        if drag then
+            if not CursorHasSpell() then clear() return end
+            if hit==a then return end
+            if hit and boxes[hit.button] then
+                if HasAction(hit.slot) then boxes[hit.button]:Hide() else mark(hit,green) end
+            end
+            hit=nil
+            if a and a.slot and a.slot>0 then
+                hit=a
+                local name=I:ActionName(a)
+                local color=name and amber or green
+                mark(a,color,true)
+                hint:SetTextColor(unpack(color))
+                if name then
+                    hint:SetText("松开将替换「"..DFUI.TruncateToWidth(name,283,hint).."」")
+                else hint:SetText(a.label.."  ·  松开放入技能") end
+            else
+                hint:SetTextColor(unpack(I.gold))
+                hint:SetText("拖到动作条上，按 Esc 取消")
+            end
+            return
+        end
+        if a==hovered then return end
+        resetReverse()
+        hovered=a
+        if not a then return end
+        for _,btn in ipairs(book.spellButtons) do
+            if btn:IsShown() and same(book,btn,a) then
+                reverse=btn selected=btn btn.highlight:Show()
+                break
+            end
+        end
+    end)
+end
+end
+
 local TEX = DFUI:GetInfoOrCons("tex")
 
 local CLASS_ICON_COORDS = DFUI_CLASS_ICON_COORDS
@@ -150,35 +330,66 @@ DFUI:NewMod("SpellBook", 5, function()
     rightStrip:SetHeight(524)  -- 同步 mainPage
 
     -- 4. 职业图标 + 标题
-    local classIcon = spellbook:CreateTexture(nil, "OVERLAY")
-    classIcon:SetTexture(TEX .. "ui\\UI-Classes-Circles.tga")
-    local _, playerClass = UnitClass("player")
-    local coords = CLASS_ICON_COORDS[playerClass]
-    if coords then
-        classIcon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+    local function RefreshClassIcon()
+        local icon = spellbook.portrait
+        local _, playerClass = UnitClass("player")
+        local coords = CLASS_ICON_COORDS[playerClass]
+        if coords and DFUI.TrySetTexture(icon, TEX .. "ui\\UI-Classes-Circles.tga") then
+            icon:SetTexCoord(unpack(coords))
+        else
+            -- Never show the full atlas while the player's class is pending.
+            icon:SetTexture(nil)
+            icon:SetTexCoord(0,1,0,1)
+            if SetPortraitTexture then SetPortraitTexture(icon,"player") end
+        end
     end
-    classIcon:SetPoint("TOPLEFT", spellbook, "TOPLEFT", 0, 3)
-    classIcon:SetWidth(52)
-    classIcon:SetHeight(52)
+    RefreshClassIcon()
 
     local title = spellbook:CreateFontString(nil, "OVERLAY")
     DFUI.StylePanelTitle(spellbook, title, spellbook:GetScale(), {leftInset=58})
-    spellbook.usePanelTabStates = true
+    spellbook.tabStyle = "book"
     title:SetText(L.TITLE)
 
     -- 5. 关闭按钮
     DFUI.CreateRedButton(spellbook, "close", function() HideUIPanel(SpellBookFrame) end, spellbook)
 
+    -- Cache only tooltip reads. Resolve buttons, pages, bindings and placement
+    -- from the current UI even when the spell book was prepared while hidden.
+    local actions, passives = {}, {}
+    local opened, ready, filling, prepareBook, refreshBindings
+    local function finishOpen()
+        local visiblePage = filling=="bindings"
+        ready,filling=true,nil
+        spellbook:RebuildActionBindMap(nil, true)
+        if visiblePage then refreshBindings() else spellbook:UpdateSpellDisplay() end
+    end
+    local function fillBook()
+        if not filling then return true end
+        if prepareBook() then finishOpen() return true end
+    end
     -- OnShow / OnHide 音效
     spellbook:SetScript("OnShow", function()
+        opened = true
         PlaySound("igSpellBookOpen")
         spellbook.filtered = nil
         if not spellbook.selectedTabIndex then spellbook:CreateDynamicTabs() end
-        spellbook:RebuildActionBindMap()
         if DFUI.InvalidateUnlearnedCache then DFUI:InvalidateUnlearnedCache() end
-        spellbook:UpdateSpellDisplay()
+        if not ready and DFUI:StagePanel(spellbook,fillBook) then
+            -- With native passive flags, spells are usable before the hotkeys arrive.
+            if IsSpellPassive and not spellbook.unplaced then
+                filling="bindings"
+                spellbook:UpdateSpellDisplay()
+            else
+                filling="spells"
+                for _,btn in ipairs(spellbook.spellButtons) do btn:Hide() end
+                spellbook.pageText:SetText("正在加载…")
+            end
+            return
+        end
+        finishOpen()
     end)
     spellbook:SetScript("OnHide", function()
+        filling=nil
         if spellbook.filterMenu then spellbook.filterMenu:Hide() end
         if spellbook.hovered then spellbook.hovered:LeaveSpell() end
         spellbook:ClearSearch()
@@ -355,7 +566,25 @@ DFUI:NewMod("SpellBook", 5, function()
             end
         end
     end
-    function spellbook:RebuildActionBindMap(changed)
+    local function ActionSlot(prefix, base, i)
+        local btn = getglobal(prefix .. i)
+        local slot = btn and ActionButton_GetPagedID and ActionButton_GetPagedID(btn)
+        if type(slot) ~= "number" or slot <= 0 then slot = base + i end
+        return slot, btn
+    end
+    local function ReadAction(slot, reuse, scanner)
+        if not HasAction(slot) or (GetActionText and GetActionText(slot)) then
+            actions[slot] = nil
+            return
+        end
+        if reuse and actions[slot] then return actions[slot] end
+        scanner = scanner or DFUI_Libs.libtipscan:GetScanner("SpellBookActionScan")
+        scanner:SetAction(slot)
+        local name, rank = scanner:GetLine(1)
+        actions[slot] = BindingID(name, rank)
+        return actions[slot]
+    end
+    function spellbook:RebuildActionBindMap(changed, reuse)
         local map, seen, placed, placedNames, buttons, keys = {}, {}, {}, {}, {}, {}
         local ranks = {}
         local scanner = DFUI_Libs.libtipscan:GetScanner("SpellBookActionScan")
@@ -364,16 +593,9 @@ DFUI:NewMod("SpellBook", 5, function()
             if row == 1 then prefix, base = MainButton() end
             local command = DFUI.ActionBindingCommands[prefix]
             for i = 1, 12 do
-                local btn = getglobal(prefix .. i)
-                local slot = btn and ActionButton_GetPagedID and ActionButton_GetPagedID(btn)
-                if type(slot) ~= "number" or slot <= 0 then slot = base + i end
+                local slot, btn = ActionSlot(prefix, base, i)
                 if not seen[slot] and (not changed or changed[slot]) then
-                    actionNames[slot] = nil
-                    if HasAction(slot) and not (GetActionText and GetActionText(slot)) then
-                        scanner:SetAction(slot)
-                        local name, rank = scanner:GetLine(1)
-                        actionNames[slot] = BindingID(name, rank)
-                    end
+                    actionNames[slot] = ReadAction(slot, reuse, scanner)
                 end
                 seen[slot] = true
                 local key = actionNames[slot]
@@ -406,40 +628,53 @@ DFUI:NewMod("SpellBook", 5, function()
                 end
             end
         end
+        -- 动作换格时鼠标可能没有移动，原来的反向高亮仍需重新匹配。
+        if self.ResetActionHover then self:ResetActionHover() end
         self.actionBindMap, self.actionButtons, self.actionKeys = map, buttons, keys
         self.placed, self.placedNames, self.placedRanks = placed, placedNames, ranks
     end
 
-    -- A different rank can be intentional. Explain it without showing its key
-    -- on the current rank's icon or changing the placement filter.
+    -- 不把其他等级的按键当成当前技能的快捷键。
     local function PlacementHint(btn)
         if btn.bookType ~= BOOKTYPE_SPELL or not btn.spellIndex or btn.isPassive then return end
         local name, id = btn.rawName, btn.bindingID
         if spellbook.placed[id] or spellbook.placed[btn.bindingFallback] then
-            if not btn.keyText then
-                return "已放入动作条，对应按钮未设置快捷键。", "可在按键设置中为该按钮分配快捷键。"
-            end
+            if not btn.keyText then return "未设置快捷键" end
             return
         end
-        if spellbook.placed[name] then return "动作条上有同名技能，无法识别其等级。" end
-        local alternatives = spellbook.placedRanks and spellbook.placedRanks[name]
-        if not alternatives then
-            return "当前动作条上未找到此技能。", "可将技能图标拖到动作条上。未检查宏和其他分页。"
+        if spellbook.placed[name] then return "动作条上的技能等级未知" end
+        local ranks = spellbook.placedRanks and spellbook.placedRanks[name]
+        if not ranks then return "拖动图标添加到动作条", true end
+        if ranks[2] then return "动作条上有其他等级的技能" end
+        local rank = string.sub(ranks[1], string.len(name)+2)
+        if tonumber(rank) then rank = rank .. " 级" end
+        local keys = spellbook.actionKeys[ranks[1]]
+        return "动作条上是 " .. rank .. (keys and ("（" .. keys[1] .. "）") or "")
+    end
+
+    local function SpellHint(btn)
+        local visible, petKey
+        if not btn.isPassive and spellbook.SelectAction then
+            visible, petKey = spellbook:SelectAction(btn)
         end
-        local labels = {}
-        for _, other in ipairs(alternatives) do
-            local rank = string.sub(other, string.len(name)+2)
-            if tonumber(rank) then rank = rank .. " 级" end
-            local keys = spellbook.actionKeys[other]
-            table.insert(labels, rank .. " · " .. (keys and table.concat(keys, " / ") or "未设置快捷键"))
+        local key = petKey or btn.keyText
+        if key and not btn.isPassive then
+            -- 多个位置、双键都在快捷绑定面板中查看，悬停只给出常用按键。
+            local keys = spellbook.actionKeys[btn.bindingID] or spellbook.actionKeys[btn.bindingFallback]
+            if keys and (keys[3] or DFUI.MeasureWidth(key,btn.rank)>160) then key=keys[1] end
+            return "快捷键  " .. key
         end
-        local current = btn.spellRank
-        local advice
-        if current and current ~= "" then
-            local _, _, level = string.find(current, "(%d+)%s*$")
-            advice = "当前为 " .. (level and (level .. " 级") or current) .. "。可拖动此图标替换动作条上的技能。"
+        if visible then return "Alt + 左键设置快捷键" end
+        if btn.placementHint and not btn.canPlace and not btn.category then return btn.placementHint end
+        if btn.sourceSpell and btn.sourceSpell.nextRankLevel then
+            return string.format(L.NEXT_RANK_REQUIREMENT, btn.sourceSpell.nextRankLevel)
         end
-        return "动作条使用其他等级：" .. table.concat(labels, "，"), advice
+        if btn.category then
+            if btn.bookType==BOOKTYPE_SPELL and not btn.isPassive then return btn.category .. " · 右键查看原页" end
+            return btn.category
+        end
+        if btn.canPlace and spellbook.PickupAction and locked() then return "按住 Shift 拖到动作条" end
+        return btn.placementHint
     end
 
     -- 副标题只显示技能信息。动作条位置与快捷键状态留在悬停提示中。
@@ -485,7 +720,7 @@ DFUI:NewMod("SpellBook", 5, function()
         local bindings = spellbook.actionKeys or {}
         local list = bindings[btn.bindingID] or bindings[btn.bindingFallback]
         btn.keyText = list and table.concat(list, " / ") or key
-        btn.placementHint, btn.placementAdvice = PlacementHint(btn)
+        btn.placementHint, btn.canPlace = PlacementHint(btn)
         if key then
             local compact = string.gsub(string.gsub(key, "MOUSEWHEELUP", "滚上"), "MOUSEWHEELDOWN", "滚下")
             btn.bindKey:SetText(DFUI.TruncateToWidth(compact, 49, btn.bindKey))
@@ -503,6 +738,9 @@ DFUI:NewMod("SpellBook", 5, function()
         spellbook.dirtySlots, spellbook.refreshAllBindings = nil, nil
         if not spellbook:IsShown() then return end
         spellbook:RebuildActionBindMap(changed)
+        refreshBindings()
+    end
+    refreshBindings = function()
         if spellbook.unplaced and spellbook.bookType == BOOKTYPE_SPELL then
             spellbook:UpdateSpellDisplay()
             return
@@ -520,19 +758,54 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     -- Octo returns nil for active spells. Only scan on missing or failing API.
-    local function ReadPassive(spellIndex, bookType, rank)
+    local function ReadPassive(spellIndex, bookType, rank, name)
         if not spellIndex then return false end
         if IsSpellPassive then
             local ok, passive = pcall(IsSpellPassive, spellIndex, bookType)
             if ok then return passive and passive ~= 0 or false end
         end
         if rank and (string.find(rank, "Passive") or string.find(rank, "被动")) then return true end
+        local entry = name and passives[spellIndex]
+        if entry and entry.name == name and entry.rank == rank then return entry.value end
         local scanner = DFUI_Libs.libtipscan:GetScanner("SpellPassive")
         scanner:SetSpell(spellIndex, bookType or BOOKTYPE_SPELL)
-        if scanner:FindText("被动") then return true end
-        if scanner:FindText("Passive") then return true end
-        return false
+        local value = (scanner:FindText("被动") or scanner:FindText("Passive")) and true or false
+        -- Never retain pet data or a tooltip which has not loaded yet.
+        if name and (value or (scanner:NumLines() or 0) > 0) then
+            passives[spellIndex] = {name=name, rank=rank, value=value}
+        end
+        return value
     end
+
+    local row, pos, index, scanningTab = 1, 1, 1
+    prepareBook = function()
+        local spec = actionRows[row]
+        if spec then
+            local prefix, base = spec[1], spec[2]
+            if row == 1 then prefix, base = MainButton() end
+            local slot = ActionSlot(prefix, base, pos)
+            ReadAction(slot, true)
+            pos = pos + 1
+            if pos > 12 then row, pos = row + 1, 1 end
+            return
+        end
+        -- The native passive API needs no tooltip warmup.
+        if IsSpellPassive or type(spellbook.selectedTabIndex) ~= "number" or spellbook.bookType ~= BOOKTYPE_SPELL then return true end
+        if scanningTab ~= spellbook.selectedTabIndex then
+            scanningTab, index = spellbook.selectedTabIndex, 1
+        end
+        local _, _, offset, count = GetSpellTabInfo(spellbook.selectedTabIndex)
+        if not offset or not count or index > count then return true end
+        local id = offset + index
+        local name, rank = GetSpellName(id, BOOKTYPE_SPELL)
+        if name then ReadPassive(id, BOOKTYPE_SPELL, rank, name) end
+        index = index + 1
+    end
+    DFUI:PreparePanel(function()
+        if opened then return true end
+        ready = prepareBook()
+        return ready
+    end)
 
     -- 收集技能数据
     function spellbook:CollectSpells(tabIndex, bookType)
@@ -606,7 +879,7 @@ DFUI:NewMod("SpellBook", 5, function()
                         variant = variant,
                         variantRank = variantRank,
                         texture = GetSpellTexture(spellIndex, BOOKTYPE_SPELL),
-                        isPassive = ReadPassive(spellIndex, BOOKTYPE_SPELL, spellRank),
+                        isPassive = ReadPassive(spellIndex, BOOKTYPE_SPELL, spellRank, spellName),
                         isRacial = isRacial,
                         tabIndex = tabIndex,
                         -- 已学法术若有更高未学 rank，标注其所需角色等级
@@ -721,15 +994,16 @@ DFUI:NewMod("SpellBook", 5, function()
         btn.artState = state
         local border = btn.border
         border:ClearAllPoints()
+        -- 两张金花纹裁片的内孔中心分别为 (32.5,27) 和 (33.5,33)。
         border:SetWidth(91)
         if btn.isUnlearned then
             border:SetTexCoord(1/256, 71/256, 180/256, 239/256)
             border:SetHeight(77)
-            border:SetPoint("CENTER", btn.iconBtn, "CENTER", 1, -4)
+            border:SetPoint("CENTER", btn.iconBtn, "CENTER", 3.25, -3.25)
         else
             border:SetTexCoord(1/256, 71/256, 113/256, 178/256)
             border:SetHeight(84)
-            border:SetPoint("CENTER", btn.iconBtn, "CENTER", 1, 0)
+            border:SetPoint("CENTER", btn.iconBtn, "CENTER", 1.95, .65)
         end
     end
 
@@ -935,9 +1209,13 @@ DFUI:NewMod("SpellBook", 5, function()
                     end
                     return
                 end
+                if spellbook.BindAction and IsAltKeyDown and IsAltKeyDown() and not IsShiftKeyDown() then
+                    spellbook:BindAction(container)
+                    return
+                end
                 if DFUI:InsertSpellLink(container.spellIndex, container.bookType) then return end
                 if IsShiftKeyDown() then
-                    PickupSpell(container.spellIndex, container.bookType)
+                    if spellbook.PickupAction then spellbook:PickupAction(container) else PickupSpell(container.spellIndex, container.bookType) end
                     return
                 end
                 CastSpell(container.spellIndex, container.bookType)
@@ -950,7 +1228,7 @@ DFUI:NewMod("SpellBook", 5, function()
             if not container:IsCurrentEntry() then return end
             container:LeaveSpell()
             if container.spellIndex and container.bookType then
-                PickupSpell(container.spellIndex, container.bookType)
+                if spellbook.PickupAction then spellbook:PickupAction(container) else PickupSpell(container.spellIndex, container.bookType) end
             end
         end)
 
@@ -971,44 +1249,30 @@ DFUI:NewMod("SpellBook", 5, function()
             return tree, spent, gap
         end
 
-        function container:ShowTalentRequirements()
+        -- 只提示下一步。满足前置条件后，随天赋事件更新到下一项。
+        function container:TalentHint()
             local data = self.talent
-            if not data or not data.talentTab then return end
+            if not data or not data.talentTab then return "请在天赋面板查看学习条件" end
             local tab, index = data.talentTab, data.talentIndex
-            local tree, spent, gap = self:TalentCost()
-            local unmet
-            local function requirement(label, met)
-                if met == nil then GameTooltip:AddLine(label .. "（未知）", 1, 0.82, 0)
-                elseif met then GameTooltip:AddLine(label, 0.3, 1, 0.3)
-                else GameTooltip:AddLine(label, 1, 0.4, 0.4) end
-            end
-            requirement((tree or "本系") .. "投入 " .. (spent or "?") .. "/" .. (data.pointsInTree or "?"),
-                gap and gap == 0)
-            local free = UnitCharacterPoints and UnitCharacterPoints("player")
-            requirement("可用天赋点 " .. (free or "?"), free and free >= 1)
+            local tree, _, gap = self:TalentCost()
             if GetTalentPrereqs then
                 local requirements = {GetTalentPrereqs(tab, index)}
-                local pos = 1
-                while requirements[pos] and requirements[pos+1] do
+                for pos = 1, table.getn(requirements), 3 do
                     local tier, column, complete = requirements[pos], requirements[pos+1], requirements[pos+2]
-                    local title = "第" .. tier .. "层第" .. column .. "列"
-                    for i = 1, GetNumTalents(tab) do
-                        local name, _, row, col = GetTalentInfo(tab, i)
-                        if row == tier and col == column and name then title = name; break end
+                    if tier and column and (not complete or complete == 0) then
+                        for i = 1, GetNumTalents(tab) do
+                            local name, _, row, col = GetTalentInfo(tab, i)
+                            if row == tier and col == column and name then return "先将「" .. name .. "」加满" end
+                        end
+                        return "先加满第 " .. tier .. " 层第 " .. column .. " 列的天赋"
                     end
-                    local met = complete and complete ~= 0 or false
-                    requirement("前置天赋需满级 · " .. title, met)
-                    if not met then unmet = unmet or title end
-                    pos = pos + 3
                 end
-            else requirement("前置天赋", nil) end
-            GameTooltip:AddLine("天赋 · " .. (tree or "本系"), .53, .92, .98)
-            if unmet then GameTooltip:AddLine("先将" .. unmet .. "加满。", 1, 1, 1, 1) end
-            if gap and gap > 0 then
-                GameTooltip:AddLine("本系再投 " .. gap .. " 点，留 1 点学习。", 1, 1, 1, 1)
-            elseif free == 0 then
-                GameTooltip:AddLine("学习此天赋还需 1 个可用天赋点。", 1, 1, 1, 1)
             end
+            if gap and gap > 0 then return "在「" .. (tree or "本系") .. "」再投入 " .. gap .. " 点" end
+            local free = UnitCharacterPoints and UnitCharacterPoints("player")
+            if free == 0 then return "还需 1 个天赋点" end
+            if not gap or not free or not GetTalentPrereqs then return "请在天赋面板查看学习条件" end
+            return "在「" .. (tree or "本系") .. "」天赋中学习"
         end
         function container:ShowTooltip()
             if not self.isUnlearned and (not self.spellIndex or not self.bookType) then return end
@@ -1018,40 +1282,22 @@ DFUI:NewMod("SpellBook", 5, function()
                 GameTooltip:ClearAllPoints()
                 GameTooltip:SetPoint("TOPLEFT", spellbook, "TOPRIGHT", 10, 0)
             end
+            local hint
             if container.isUnlearned then
-                -- 未学无 spellIndex，手搓 tooltip：法术名 + 需要等级
                 GameTooltip:SetText(container.spellName or "")
-                if container.levelReq and container.levelReq > 0 then
-                    local level = UnitLevel and UnitLevel("player")
-                    local met = level and level >= container.levelReq
-                    GameTooltip:AddLine(string.format(L.REQUIRES_LEVEL, container.levelReq), met and 0.3 or 1, met and 1 or 0.4, 0.4)
-                end
-                if container.talent then container:ShowTalentRequirements()
+                local level = UnitLevel and UnitLevel("player")
+                if container.levelReq and container.levelReq > 0 and (not level or level < container.levelReq) then
+                    hint = string.format(L.REQUIRES_LEVEL, container.levelReq)
+                elseif container.talent then
+                    hint = container:TalentHint()
                 else
-                    GameTooltip:AddLine("来源 · 已访问的职业训练师", .8, .8, .8)
-                    if container.meetsLevel then
-                        GameTooltip:AddLine("等级已达标", .53, .92, .98)
-                        GameTooltip:AddLine("请到职业训练师处确认能否学习。", 1, 1, 1, 1)
-                    end
+                    hint = "向职业训练师确认学习条件"
                 end
             else
                 GameTooltip:SetSpell(container.spellIndex, container.bookType)
-                if container.sourceSpell and container.sourceSpell.nextRankLevel then
-                    GameTooltip:AddLine(string.format(L.NEXT_RANK_REQUIREMENT, container.sourceSpell.nextRankLevel), .53, .92, .98, 1)
-                end
-                if container.keyText then GameTooltip:AddLine("快捷键 · " .. container.keyText, 1, 0.82, 0) end
-                if container.placementHint then GameTooltip:AddLine(container.placementHint, .53, .92, .98, 1) end
-                if container.placementAdvice then GameTooltip:AddLine(container.placementAdvice, 1, 1, 1, 1) end
+                hint = SpellHint(container)
             end
-            if container.category then
-                if container.bookType == BOOKTYPE_SPELL and not container.isPassive then
-                    GameTooltip:AddLine("右键定位到原页", .53, .92, .98)
-                    local hint = container.isUnlearned and "" or " · 左键施放，拖动放入动作条。"
-                    GameTooltip:AddLine(container.category .. hint, 1, 1, 1, 1)
-                else
-                    GameTooltip:AddLine(container.category, 1, .82, 0)
-                end
-            end
+            if hint then GameTooltip:AddLine(hint, .53, .92, .98, 1) end
             GameTooltip:Show()
             if not follow and GameTooltip:IsOwned(iconBtn) then PlaceSpellTip(iconBtn) end
         end
@@ -1204,6 +1450,8 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     function spellbook:UpdateSpellDisplay()
+        if filling=="spells" then return end
+        if self.ResetActionHover then self:ResetActionHover() end
         if self.locator then self.locator:Hide() end
         local filteredSpells = self:GetFilteredSpells()
         self:UpdateSearchControls(table.getn(filteredSpells))
@@ -1314,7 +1562,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 btn.isPassive = nil
                 btn.isUnlearned = nil
                 btn.levelReq, btn.talent, btn.meetsLevel = nil, nil, nil
-                btn.placementHint, btn.placementAdvice = nil, nil
+                btn.placementHint, btn.keyText, btn.canPlace = nil, nil, nil
                 btn:Hide()
             end
         end
@@ -1425,7 +1673,7 @@ DFUI:NewMod("SpellBook", 5, function()
         spellbook:SelectRightTab(nil)
         spellbook.firstTabIndex = nil
         local numTabs = GetNumSpellTabs() or 0
-        local tabMapping = {}
+        local tabMapping, sideIcons = {}, {}
         for tabIndex = 1, numTabs do
             local name, texture, offset, numSpells = GetSpellTabInfo(tabIndex)
             if type(offset) == "number" and type(numSpells) == "number" and numSpells > 0 and name then
@@ -1441,6 +1689,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 end
                 if rightKind then
                     spellbook.rightTabIndices[rightKind] = tabIndex
+                    sideIcons[rightKind] = texture
                 else
                     -- 普通底部 Tab
                     name = CleanTurtleTabName(name)
@@ -1461,20 +1710,24 @@ DFUI:NewMod("SpellBook", 5, function()
             end
         end
 
-        -- 隐藏没有数据的右侧 Tab，并把可见 Tab 紧凑重锚到 -90/-180/-270 槽位
-        -- spellbook.rightTabs 创建顺序 = MOUNT/COMPANION/TOY，按 ipairs 遍历天然保持优先级
-        if spellbook.rightTabs then
-            local Y_SLOTS = { -90, -180, -270 }
-            local visibleSlot = 0
-            for i, t in ipairs(spellbook.rightTabs) do
-                if spellbook.rightTabIndices[t.dfuiKind] then
-                    visibleSlot = visibleSlot + 1
-                    t:ClearAllPoints()
-                    t:SetPoint("TOPLEFT", spellbook, "TOPRIGHT", 0, Y_SLOTS[visibleSlot])
-                    t:Show()
+        -- 巨龙 10.1 SpellBookSideTabsFrame：首项下移 36，后续间隔 17，只排列有内容的分类。
+        local previous
+        for _, tab in ipairs(spellbook.rightTabs) do
+            local index = spellbook.rightTabIndices[tab.dfuiKind]
+            tab:ClearAllPoints()
+            if index then
+                local icon = sideIcons[tab.dfuiKind]
+                tab:SetNormalTexture(icon and icon ~= "" and icon or tab.fallbackIcon)
+                tab.tooltip = CleanTurtleTabName(self.tabNames[index])
+                if previous then
+                    tab:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -17)
                 else
-                    t:Hide()
+                    tab:SetPoint("TOPLEFT", spellbook, "TOPRIGHT", 0, -36)
                 end
+                tab:Show()
+                previous = tab
+            else
+                tab:Hide()
             end
         end
 
@@ -1601,63 +1854,9 @@ DFUI:NewMod("SpellBook", 5, function()
     do
         -- DF 10.1 ProfessionsRecipeList：搜索框与 90×20 的 UIResettableDropdownButton 相隔 4。
         local art = TEX .. "panels\\spellbook_filter_"
-        local toggle = CreateFrame("Button", nil, spellbook)
-        toggle:SetFrameLevel(spellbook:GetFrameLevel() + 5)
-        toggle:SetWidth(90); toggle:SetHeight(20)
+        local toggle, cover, menu = DFUI.CreatePanelFilter(spellbook, "SpellFilter", bookSize(style.body), 210)
         toggle:SetPoint("TOPRIGHT", spellbook, "TOPRIGHT", -32, -26)
         searchTrim:SetPoint("RIGHT", toggle, "LEFT", -4, 0)
-        spellbook.filterButton = toggle
-
-        -- UIMenuButtonStretchTemplate 的银框九切片，保留 12×6 原始边角。
-        local pieces = {}
-        local u, v = {0, 12, 68, 80}, {0, 6, 20, 26}
-        local x, y = {0, 12, 78, 90}, {0, 6, 14, 20}
-        for row = 1, 3 do
-            for col = 1, 3 do
-                local part = toggle:CreateTexture(nil, "BACKGROUND")
-                part:SetPoint("TOPLEFT", toggle, "TOPLEFT", x[col], -y[row])
-                part:SetWidth(x[col+1] - x[col])
-                part:SetHeight(y[row+1] - y[row])
-                part:SetTexCoord(u[col]/128, u[col+1]/128, v[row]/32, v[row+1]/32)
-                table.insert(pieces, part)
-            end
-        end
-        local glow = toggle:CreateTexture(nil, "HIGHLIGHT")
-        glow:SetTexture(art .. "highlight.tga")
-        glow:SetAllPoints(toggle)
-        glow:SetTexCoord(0, 1, 0.03, 0.7175)
-        glow:SetBlendMode("ADD")
-        local label = toggle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        label:SetFont(style.face, bookSize(style.body), "")
-        style.Shadow(label)
-        label:SetText("筛选")
-        local arrow = toggle:CreateTexture(nil, "ARTWORK")
-        arrow:SetTexture(art .. "expand.tga")
-        arrow:SetWidth(10); arrow:SetHeight(12)
-        toggle.label, toggle.arrow = label, arrow
-        local function face(pressed)
-            local offset = pressed and 1 or 0
-            local texture = art .. (pressed and "down.tga" or "up.tga")
-            for _, part in ipairs(pieces) do part:SetTexture(texture) end
-            label:SetPoint("CENTER", toggle, "CENTER", offset, -1 - offset)
-            arrow:SetPoint("RIGHT", toggle, "RIGHT", -5 + offset, -offset)
-        end
-        face(false)
-
-        local cover = CreateFrame("Button", nil, spellbook)
-        cover:Hide()
-        cover:SetAllPoints(UIParent)
-        DFUI.SetWindowLayer(cover, "SpellFilter")
-        cover:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        spellbook.filterMenu = cover
-        local menu = DFUI.CreateRetailInset(cover, {levelOffset=2, shade={height=26}})
-        menu:ClearAllPoints()
-        menu:SetPoint("TOPRIGHT", toggle, "BOTTOMRIGHT", 0, -3)
-        menu:SetWidth(210)
-        menu:SetClampedToScreen(true)
-        menu:EnableMouse(true)
-        menu.bg:SetVertexColor(0.48, 0.45, 0.41)
-        menu:Show()
 
         local function heading(text, y)
             local label = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1752,33 +1951,10 @@ DFUI:NewMod("SpellBook", 5, function()
         toggle:SetScript("OnEnter", function()
             DFUI.tools.ShowPanelTip(toggle, "ANCHOR_RIGHT", "技能筛选", "调整技能显示和搜索范围。")
         end)
-        toggle:SetScript("OnMouseDown", function() face(true) end)
-        toggle:SetScript("OnMouseUp", function() face(false) end)
-        toggle:SetScript("OnLeave", function() leave(); face(false) end)
-        toggle:SetScript("OnHide", function() leave(); face(false) end)
-        cover:SetScript("OnClick", function() cover:Hide() end)
-        -- 与背包菜单一致，只在展开期间消费 Esc，不影响其他窗口的关闭逻辑。
-        local escape, previous
-        cover:SetScript("OnHide", function()
-            if _G.ToggleGameMenu == escape then _G.ToggleGameMenu = previous end
-            reset:SetParent(toggle)
-        end)
-        toggle:SetScript("OnClick", function()
-            leave()
-            if cover:IsShown() then cover:Hide(); return end
+        function cover:BeforeOpen()
             search:ClearFocus()
             if spellbook.hovered then spellbook.hovered:LeaveSpell() end
-            local prior = _G.ToggleGameMenu
-            previous = prior
-            escape = function(clicked)
-                if cover:IsShown() then cover:Hide()
-                elseif prior then return prior(clicked) end
-            end
-            _G.ToggleGameMenu = escape
-            -- 菜单展开时重置叉需要在全屏点击遮罩上方。
-            reset:SetParent(cover)
-            cover:Show()
-        end)
+        end
 
         function spellbook:SyncFilters()
             local pet = self.bookType == BOOKTYPE_PET
@@ -1901,155 +2077,41 @@ DFUI:NewMod("SpellBook", 5, function()
         spellbook:UpdateSpellDisplay()
     end)
 
-    -- 9b. 右侧收藏 Tab（坐骑/小伙伴/玩具）—— 复用底部金属 Tab 素材，旋转 90° 做成竖向
+    -- 9b. 客户端 SpellBookSkillLineTabTemplate 与巨龙共用 32×32 按钮、底纹、提示和高亮。
     spellbook.rightTabs = {}
-    spellbook.selectedRightTab = nil
 
     function spellbook:SelectRightTab(idx)
-        for i, t in ipairs(spellbook.rightTabs) do
-            t:SetSelected(i == idx)
+        for i, tab in ipairs(self.rightTabs) do
+            tab:SetChecked(i == idx)
         end
-        if idx then
-            spellbook.selectedRightTab = spellbook.rightTabs[idx]
-        else
-            spellbook.selectedRightTab = nil
-        end
+        self.selectedRightTab = idx and self.rightTabs[idx] or nil
     end
 
-    -- 复用底部金属 Tab 素材，用 8-arg SetTexCoord 做 90° 旋转
-    local tabsPath = TEX .. "interface\\uiframetabs.blp"
-
-    local function CreateVerticalSideTab(text, kind)
-        if not text or text == "" then return nil end
-        local tab = CreateFrame("Button", nil, spellbook)
-        local TAB_W, TAB_H = 36, 90
-        tab:SetWidth(TAB_W); tab:SetHeight(TAB_H)
-        tab.dfuiKind = kind
-
-        -- top-cap：横向 right 素材 + 90° CW + 180° = 90° CCW（用户调试结论）
-        local topCap = tab:CreateTexture(nil, "BACKGROUND")
-        topCap:SetTexture(tabsPath); topCap:SetWidth(TAB_W); topCap:SetHeight(36)
-        topCap:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, 0)
-        topCap:SetTexCoord(0.59375, 0.667969,  0.015625, 0.667969,  0.59375, 0.808594,  0.015625, 0.808594)
-
-        -- bot-cap：横向 left 素材（圆角 BL）+ 90° CCW → 圆角落在 BR
-        -- 8-arg: ULx ULy LLx LLy URx URy LRx LRy = uMax,vMin  uMin,vMin  uMax,vMax  uMin,vMax
-        local botCap = tab:CreateTexture(nil, "BACKGROUND")
-        botCap:SetTexture(tabsPath); botCap:SetWidth(TAB_W); botCap:SetHeight(36)
-        botCap:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 0, 0)
-        botCap:SetTexCoord(0.5625, 0.816406,  0.015625, 0.816406,  0.5625, 0.957031,  0.015625, 0.957031)
-
-        -- middle：竖向拉伸的中段（+ 180°）
-        local midSeg = tab:CreateTexture(nil, "BACKGROUND")
-        midSeg:SetTexture(tabsPath); midSeg:SetWidth(TAB_W)
-        midSeg:SetPoint("TOPLEFT", topCap, "BOTTOMLEFT", 0, 0)
-        midSeg:SetPoint("BOTTOMRIGHT", botCap, "TOPRIGHT", 0, 0)
-        midSeg:SetTexCoord(0.015625, 0.175781,  0, 0.175781,  0.015625, 0.316406,  0, 0.316406)
-
-        -- 选中态：宽度 +3 表现为右侧伸出（动画效果），相当于横向 Tab 的高度 +3
-        local topCapSel = tab:CreateTexture(nil, "BACKGROUND")
-        topCapSel:SetTexture(tabsPath); topCapSel:SetWidth(TAB_W + 3); topCapSel:SetHeight(36)
-        topCapSel:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, 0)
-        topCapSel:SetTexCoord(0.59375, 0.324219,  0.015625, 0.324219,  0.59375, 0.488281,  0.015625, 0.488281)
-        topCapSel:Hide()
-
-        local botCapSel = tab:CreateTexture(nil, "BACKGROUND")
-        botCapSel:SetTexture(tabsPath); botCapSel:SetWidth(TAB_W + 3); botCapSel:SetHeight(36)
-        botCapSel:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 0, 0)
-        botCapSel:SetTexCoord(0.5625, 0.496094,  0.015625, 0.496094,  0.5625, 0.660156,  0.015625, 0.660156)
-        botCapSel:Hide()
-
-        local midSegSel = tab:CreateTexture(nil, "BACKGROUND")
-        midSegSel:SetTexture(tabsPath); midSegSel:SetWidth(TAB_W)
-        midSegSel:SetPoint("TOPLEFT", topCapSel, "BOTTOMLEFT", 0, 0)
-        midSegSel:SetPoint("BOTTOMRIGHT", botCapSel, "TOPRIGHT", 0, 0)
-        midSegSel:SetTexCoord(0.015625, 0.00390625,  0, 0.00390625,  0.015625, 0.167969,  0, 0.167969)
-        midSegSel:Hide()
-
-        -- Hover 高亮（叠加同款顶/底 cap）
-        local hlTop = tab:CreateTexture(nil, "HIGHLIGHT")
-        hlTop:SetTexture(tabsPath); hlTop:SetWidth(TAB_W); hlTop:SetHeight(36)
-        hlTop:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, 0)
-        hlTop:SetTexCoord(0.59375, 0.667969,  0.015625, 0.667969,  0.59375, 0.808594,  0.015625, 0.808594)
-        hlTop:SetBlendMode("ADD"); hlTop:SetAlpha(0.4)
-
-        local hlBot = tab:CreateTexture(nil, "HIGHLIGHT")
-        hlBot:SetTexture(tabsPath); hlBot:SetWidth(TAB_W); hlBot:SetHeight(36)
-        hlBot:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 0, 0)
-        hlBot:SetTexCoord(0.5625, 0.816406,  0.015625, 0.816406,  0.5625, 0.957031,  0.015625, 0.957031)
-        hlBot:SetBlendMode("ADD"); hlBot:SetAlpha(0.4)
-
-        local hlMid = tab:CreateTexture(nil, "HIGHLIGHT")
-        hlMid:SetTexture(tabsPath); hlMid:SetWidth(TAB_W)
-        hlMid:SetPoint("TOPLEFT", hlTop, "BOTTOMLEFT", 0, 0)
-        hlMid:SetPoint("BOTTOMRIGHT", hlBot, "TOPRIGHT", 0, 0)
-        hlMid:SetTexCoord(0.015625, 0.175781,  0, 0.175781,  0.015625, 0.316406,  0, 0.316406)
-        hlMid:SetBlendMode("ADD"); hlMid:SetAlpha(0.4)
-
-        -- 竖排文字（按 UTF-8 切字符，加 \n 排成竖列）
-        local label = tab:CreateFontString(nil, "BORDER", "GameFontNormalSmall")
-        label:SetPoint("CENTER", tab, "CENTER", -3, 0)
-        label:SetWidth(28)
-        label:SetJustifyH("CENTER")
-
-        local stacked = ""
-        local i = 1
-        while i <= string.len(text) do
-            local b = string.byte(text, i)
-            local clen = 1
-            if b >= 240 then clen = 4
-            elseif b >= 224 then clen = 3
-            elseif b >= 192 then clen = 2
-            end
-            local ch = string.sub(text, i, i + clen - 1)
-            if stacked == "" then stacked = ch else stacked = stacked .. "\n" .. ch end
-            i = i + clen
-        end
-        label:SetText(stacked)
-        label:SetTextColor(1, 0.82, 0)
-        tab.Text = label
-
-        function tab:SetSelected(selected)
-            local alpha = selected and 0 or .4
-            hlTop:SetAlpha(alpha)
-            hlMid:SetAlpha(alpha)
-            hlBot:SetAlpha(alpha)
-            if selected then
-                topCap:Hide(); midSeg:Hide(); botCap:Hide()
-                topCapSel:Show(); midSegSel:Show(); botCapSel:Show()
-                label:SetTextColor(1, 1, 1)
-            else
-                topCap:Show(); midSeg:Show(); botCap:Show()
-                topCapSel:Hide(); midSegSel:Hide(); botCapSel:Hide()
-                label:SetTextColor(1, 0.82, 0)
-            end
-        end
-        tab:SetSelected(false)
-
-        return tab
-    end
-
-    -- 右侧 Tab 创建包 pcall，万一某个 API 在 1.12 不可用，至少法术书本体能加载
     local ok, err = pcall(function()
-        local rightTabSpecs = {
-            { text = L.MOUNT,     kind = "MOUNT",     y = -90  },
-            { text = L.COMPANION, kind = "COMPANION", y = -180 },
-            { text = L.TOY,       kind = "TOY",       y = -270 },
+        local fallback = {
+            MOUNT = "Interface\\Icons\\Ability_Mount_RidingHorse",
+            COMPANION = "Interface\\Icons\\Ability_Hunter_Pet_Cat",
+            TOY = "Interface\\Icons\\INV_Misc_Gift_01",
         }
-        for i, spec in ipairs(rightTabSpecs) do
-            local tab = CreateVerticalSideTab(spec.text, spec.kind)
-            tab:SetPoint("TOPLEFT", spellbook, "TOPRIGHT", 0, spec.y)
-
-            local capturedIndex = i
-            local capturedKind = spec.kind
+        for i, kind in ipairs(RIGHT_TAB_KINDS) do
+            local tab = CreateFrame("CheckButton", nil, spellbook, "SpellBookSkillLineTabTemplate")
+            tab:SetID(i)
+            tab.dfuiKind = kind
+            tab.fallbackIcon = fallback[kind]
+            tab:SetScript("OnHide", function()
+                if GameTooltip:IsOwned(this) then GameTooltip:Hide() end
+            end)
+            -- 只替换原生点击路径，仍由 DFUI 管理分页和互斥选中。
             tab:SetScript("OnClick", function()
-                local tabIdx = spellbook.rightTabIndices and spellbook.rightTabIndices[capturedKind]
+                local tabIdx = spellbook.rightTabIndices[this.dfuiKind]
                 if not tabIdx then
+                    this:SetChecked(false)
                     if DEFAULT_CHAT_FRAME then
-                        DEFAULT_CHAT_FRAME:AddMessage(L.ERR_PREFIX .. string.format(L.ERR_NO_RIGHT_TAB, spec.text))
+                        DEFAULT_CHAT_FRAME:AddMessage(L.ERR_PREFIX .. string.format(L.ERR_NO_RIGHT_TAB, L[this.dfuiKind]))
                     end
                     return
                 end
+                local capturedIndex = this:GetID()
                 PlaySound("igCharacterInfoTab")
                 if spellbook.selectedTab then
                     spellbook.selectedTab:SetSelected(false)
@@ -2066,11 +2128,13 @@ DFUI:NewMod("SpellBook", 5, function()
         DEFAULT_CHAT_FRAME:AddMessage(L.ERR_PREFIX_RED .. L.ERR_RIGHT_TAB_FAIL .. tostring(err))
     end
 
+    if type(DFUI.Interaction)=="table" and type(DFUI.Interaction.Book)=="function" then DFUI.Interaction:Book(spellbook,contentHost) end
     EnsureBaseline()
     spellbook:CreateDynamicTabs()
     spellbook:Hide()
 
     -- 10. 事件注册
+    spellbook:RegisterEvent("PLAYER_ENTERING_WORLD")
     spellbook:RegisterEvent("CHARACTER_POINTS_CHANGED")
     spellbook:RegisterEvent("UNIT_LEVEL")
     spellbook:RegisterEvent("CURRENT_SPELL_CAST_CHANGED")
@@ -2084,6 +2148,20 @@ DFUI:NewMod("SpellBook", 5, function()
     spellbook:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
     spellbook:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
     spellbook:SetScript("OnEvent", function()
+        -- Invalidate even while hidden, including changes queued just before closing.
+        if event == "PLAYER_ENTERING_WORLD" or event == "SPELLS_CHANGED" then
+            actions, passives = {}, {}
+            if not ready then row,pos,index=1,1,1 end
+            if event == "PLAYER_ENTERING_WORLD" then
+                RefreshClassIcon()
+                return
+            end
+        elseif event == "ACTIONBAR_SLOT_CHANGED" then
+            if type(arg1) == "number" and arg1 > 0 then actions[arg1] = nil else actions = {} end
+        elseif event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR"
+            or event == "UPDATE_SHAPESHIFT_FORM" then
+            actions = {}
+        end
         if event == "SPELL_UPDATE_COOLDOWN" or event == "CURRENT_SPELL_CAST_CHANGED" then
             if not spellbook:IsShown() then return end
             for _, btn in ipairs(spellbook.spellButtons) do
@@ -2131,7 +2209,7 @@ DFUI:NewMod("SpellBook", 5, function()
                     spellbook:UpdateSpellDisplay()
                 end
             end
-        elseif spellbook:IsShown() then
+        elseif spellbook:IsShown() and not filling then
             if event == "ACTIONBAR_SLOT_CHANGED" and type(arg1) == "number" and arg1 > 0 then
                 spellbook.dirtySlots = spellbook.dirtySlots or {}
                 spellbook.dirtySlots[arg1] = true
@@ -2176,6 +2254,7 @@ DFUI:NewMod("SpellBook", 5, function()
     -- 11b. 可见 panel 跟随原生 SpellBookFrame 显隐（覆盖 toggle / close / ESC / 互斥自动关闭所有路径）
     -- 只在原生窗口实际显隐时配对操作动作条，切换玩家/宠物页不重复计数。
     HookScript(SpellBookFrame, "OnShow", function()
+        RefreshClassIcon()
         spellbook:Show()
         if MultiActionBar_ShowAllGrids then MultiActionBar_ShowAllGrids() end
         if UpdateMicroButtons then UpdateMicroButtons() end

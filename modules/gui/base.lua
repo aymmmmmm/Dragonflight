@@ -83,6 +83,11 @@ DFUI:NewMod("Gui-base", 2, function()
         self.titleFrame:SetWidth(width+c.TAB_FRAME_WIDTH)
         self.subFrame:SetWidth(self.titleFrame:GetWidth()-20)
         self:ClampWindow()
+        local settings=DFUI.gui.Settings
+        if settings.panel and settings.panel:IsShown() then
+            settings:SizeResults()
+            if not settings.confirm:IsShown() then settings:Draw() end
+        end
     end
 
     function Setup:ClampWindow()
@@ -191,20 +196,23 @@ DFUI:NewMod("Gui-base", 2, function()
             self.subFrame:SetHeight(self.CONSTANTS.SUB_FRAME_HEIGHT)
             self.subFrame:SetWidth(self.titleFrame:GetWidth()-20)
 
-            self.profileText = self.subFrame:CreateFontString(nil, "OVERLAY")
-            self.profileText:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(14), "OUTLINE")
-            DFUI.tools.TrackFont(self.profileText)
-            self.profileText:SetTextColor(1, .82, 0, 1)
+            self.profileText=T.CreateFont(self.subFrame,13,"",DFUI.Typography.gold)
             self.profileText:SetPoint("LEFT", self.subFrame, "LEFT", 10, 0)
 
-            local charName = UnitName("player")
-            local profileName = DFUI_CUR_PROFILE[charName] or "Default"
-            self.profileText:SetText("档案:   |cffffffff" .. profileName .. "|r")
+            local lastName,lastWidth,lastFont,lastSize
+            local function updateProfile()
+                local profileName=DFUI_CUR_PROFILE[UnitName("player")] or "Default"
+                local width=math.min(256,self.subFrame:GetWidth()*.3)
+                local font,size=self.profileText:GetFont()
+                if lastName==profileName and lastWidth==width and lastFont==font and lastSize==size then return end
+                lastName,lastWidth,lastFont,lastSize=profileName,width,font,size
+                local prefix="当前档案  "
+                local name=DFUI.TruncateToWidth(profileName,width-DFUI.MeasureWidth(prefix,self.profileText),self.profileText)
+                self.profileText:SetText(prefix.."|cffffffff"..name.."|r")
+            end
+            updateProfile()
 
-            self.fpsText = self.subFrame:CreateFontString(nil, "OVERLAY")
-            self.fpsText:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(14), "OUTLINE")
-            DFUI.tools.TrackFont(self.fpsText)
-            self.fpsText:SetTextColor(1, .82, 0, 1)
+            self.fpsText=T.CreateFont(self.subFrame,12,"",DFUI.Typography.hint)
             self.fpsText:SetPoint("RIGHT", self.subFrame, "RIGHT", -122, 0)
             local close=T.CreateButton(self.subFrame,"关闭",96,22,true,DFUI.Typography.gold)
             skin.Button(close,true)
@@ -216,8 +224,8 @@ DFUI:NewMod("Gui-base", 2, function()
                 if (this.fpsTimer or 0) > GetTime() then return end
                 this.fpsTimer = GetTime() + 0.5
                 DFUI.activeScripts["GUI SubFrame"] = true
-                self.fpsText:SetText("帧率: |cffffffff" .. format("%.1f", GetFramerate()) .. "|r")
-                self.profileText:SetText("档案:   |cffffffff" .. (DFUI_CUR_PROFILE[UnitName("player")] or "Default") .. "|r")
+                self.fpsText:SetText(format("%.0f FPS",GetFramerate()))
+                updateProfile()
             end)
 
             self.subFrame:SetScript("OnShow", function()
@@ -336,6 +344,7 @@ DFUI:NewMod("Gui-base", 2, function()
     end
 
     function Setup:SetScrollPosition(position)
+        if position~=self.scrollFrame:GetVerticalScroll() then DFUI.tools.CloseHelp() end
         local value = math.max(0, math.min(self.scrollRange, position))
         self.currentScroll = value
         self.scrollFrame:SetVerticalScroll(value)
@@ -376,6 +385,7 @@ DFUI:NewMod("Gui-base", 2, function()
     end
 
     function Setup:SelectTab(tabIndex)
+        DFUI.tools.CloseHelp()
         if self.workspace then return self.workspace:Tab(tabIndex) end
         DFUI.gui.Settings:LeavePlate()
         DFUI.gui.Settings:Dismiss()
@@ -446,6 +456,7 @@ DFUI:NewMod("Gui-base", 2, function()
             self.slider:SetScript("OnValueChanged", function()
                 if self.updatingSlider then return end
                 self:StopScroll()
+                T.CloseHelp()
                 self.currentScroll = this:GetValue()
                 skin.ScrollPosition(this,self.currentScroll,self.scrollRange)
                 self.scrollFrame:SetVerticalScroll(self.currentScroll)
@@ -495,6 +506,12 @@ DFUI:NewMod("Gui-base", 2, function()
         if not self.panelTitle then
             self.panelTitle = T.CreateFont(self.frameArt,21,"")
             self.panelTitle:SetPoint("LEFT",self.mainFrame,"TOPLEFT",23,-33)
+            self.pageHelp=T.HelpButton(self.mainFrame,nil,function()
+                return self.panelTitle:GetText(),(GetLocale()=="zhCN" or GetLocale()=="zhTW") and
+                    "悬停设置名称或控件，查看效果、当前值和默认值。点击信息图标可固定说明，再次点击或按 Esc 收起。灰色选项可查看启用条件，搜索也能匹配说明。"
+                    or "Hover over a setting to see its effect, current value and default. Click an icon to pin its help. Click again or press Esc to close. Search includes descriptions."
+            end,"page")
+            self.pageHelp:SetPoint("LEFT",self.panelTitle,"RIGHT",5,0)
             self.divider=skin.Divider(self.frameArt,self.CONSTANTS.TAB_FRAME_WIDTH+23,56,41)
         end
     end

@@ -178,7 +178,8 @@ local function createDialog(grid)
         if work and not grid then work:ReturnToProfiles() else f:Hide() end
     end)
     local foot=label(18,426,12,"")
-    local help=label(18,444,12,"")
+    local help=T.HelpButton(f)
+    help:SetPoint("LEFT",hint,"RIGHT",4,0)
     function f:Refresh()
         self.confirm=nil
         local p=self.plan
@@ -190,9 +191,9 @@ local function createDialog(grid)
         page:SetText(self.page.." / "..self.pages)
         if p.grid then
             title:SetText("NotGrid 迁移预览 · "..p.name)
-            hint:SetText("点击选择要迁移的设置，悬停可查看数值。光环按位置对应，名称、反向显示和颜色会一起迁移。")
+            hint:SetText("光环按位置迁移名称、反向显示和颜色。")
             foot:SetText("迁移结果会保存为新档案，当前档案和 NotGrid 设置保持不变。待核对的设置保留原值。")
-            help:SetText("切换档案后，若仍显示其他插件的团队框架，请停用对应插件并重载界面。")
+            help:SetHelp("NotGrid 迁移","点击选择设置，悬停查看数值。切换档案后，若仍显示其他插件的团队框架，请停用对应插件并重载界面。")
             self.apply:Hide() self.copy:Hide()
             if p.saved then
                 self.saveGrid:Hide()
@@ -206,10 +207,10 @@ local function createDialog(grid)
         else
             self.saveGrid:Hide() self.apply:Show() self.copy:Show()
             title:SetText((p.imported and "导入预览" or "迁移与恢复").."    "..p.name)
-            hint:SetText("点击右侧按钮选择设置。有冲突时重复点击可切换来源。自动操作、宏、右键、历史和布局需确认。")
+            hint:SetText("重复点击切换冲突来源。自动操作、宏、右键、历史和布局需确认。")
             status:SetText("已选 "..n.." 项。应用后需重载界面。")
             foot:SetText("未选中的设置保留当前值，缺失项使用默认值。建议另存档案，以免影响共用档案的角色。")
-            help:SetText("插件冲突时请停用重复插件后重载。悬停查看完整数值。")
+            help:SetHelp("迁移与恢复","点击右侧按钮选择设置。插件冲突时请停用重复插件后重载。悬停查看完整数值。")
         end
         if not p.grid and N.state.backup and not p.imported then restore:Show() clean:Show()
         else restore:Hide() clean:Hide() end

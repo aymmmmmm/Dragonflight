@@ -150,6 +150,13 @@ local function setupSend(bg)
     right:SetTexCoord(0, 75/256, 0.25, 0.5)
     right:SetPoint("LEFT", left, "RIGHT", 0, 0)
     anchor(SendMailScrollFrame, "TOPLEFT", bg, "TOPLEFT", 9, -83)
+    -- 客户端在每次刷新首格时调用 SetNormalTexture。
+    local function cropAttachment()
+        local icon = SendMailPackageButton:GetNormalTexture()
+        if icon then DFUI.ItemArt.Icon(icon) end
+    end
+    if SendMailFrame_Update then hooksecurefunc("SendMailFrame_Update", cropAttachment, true) end
+    cropAttachment()
     local function layout(rows)
         local extra = (rows - 1) * 44
         local height = 198 - extra
@@ -195,10 +202,7 @@ DFUI:NewMod("Mail", 5, function()
         if region:GetObjectType() == "Texture" then
             local texture = region:GetTexture()
             if texture and string.find(texture, "Mail%-Icon") then
-                region:SetParent(customBg)
-                region:SetDrawLayer("BORDER", 0)
-                region:ClearAllPoints()
-                region:SetPoint("CENTER", customBg, "TOPLEFT", 27, -23)
+                DFUI.AttachPortrait(customBg, region)
                 region:SetWidth(54)
                 region:SetHeight(54)
                 break

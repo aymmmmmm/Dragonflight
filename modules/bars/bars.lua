@@ -282,6 +282,30 @@ DFUI:NewMod("Bars", 1, function()
             end
         end
 
+        -- 普通技能和物品使用同一内裁。空槽、宏、自定义路径和宠物指令保留完整图。
+        local function updateIcon(button, kind, index)
+            if not button or not button.DFUI_BorderOverlay or button.inTransition then return end
+            local icon = _G[button:GetName() .. "Icon"]
+            if not icon then return end
+            local path = icon:GetTexture()
+            local crop = icon:IsShown() and type(path) == "string"
+                and string.lower(string.sub(path, 1, 16)) == "interface\\icons\\"
+            if crop and kind == "PetActionButton" then
+                local _, _, _, token = GetPetActionInfo(index)
+                crop = not token
+            elseif crop and kind ~= "ShapeshiftButton" then
+                local slot = ActionButton_GetPagedID(button)
+                crop = slot and slot > 0 and not GetActionText(slot)
+            end
+            if crop then
+                DFUI.ItemArt.Icon(icon)
+                button.dfuiCroppedIcon = true
+            elseif button.dfuiCroppedIcon then
+                icon:SetTexCoord(0, 1, 0, 1)
+                button.dfuiCroppedIcon = nil
+            end
+        end
+
         function Setup:ButtonBorderHighlight()
             local borderTexture = self.texpath .. "border.blp"
             local highlightTexture = self.texpath .. "uiactionbariconframehighlight.tga"
@@ -292,8 +316,10 @@ DFUI:NewMod("Bars", 1, function()
                     if button and not button.DFUI_BorderOverlay then
                         -- 只取原生 Quickslot 的中心，去掉偏下的灰边。
                         -- 空槽保留暗底，切换为 Quickslot2 时中心透明。
-                        if buttonType ~= "ShapeshiftButton" and buttonType ~= "PetActionButton" then
-                            local normal = _G[button:GetName() .. "NormalTexture"]
+                        -- 宠物按钮的普通层叫 NormalTexture2，切换技能时原生会替换其贴图。
+                        if buttonType ~= "ShapeshiftButton" then
+                            local normal = buttonType == "PetActionButton" and button:GetNormalTexture()
+                                or _G[button:GetName() .. "NormalTexture"]
                             if normal then
                                 normal:ClearAllPoints()
                                 normal:SetAllPoints(button)
@@ -314,9 +340,17 @@ DFUI:NewMod("Bars", 1, function()
                         highlight:SetAllPoints(button)
                         highlight:SetBlendMode("ADD")
                         overlay:Show()
+                        updateIcon(button, buttonType, i)
                     end
                 end
             end
+            hooksecurefunc("ActionButton_Update", function() updateIcon(this) end, true)
+            hooksecurefunc("ShapeshiftBar_UpdateState", function()
+                for i = 1, 10 do updateIcon(_G["ShapeshiftButton" .. i], "ShapeshiftButton", i) end
+            end, true)
+            hooksecurefunc("PetActionBar_Update", function()
+                for i = 1, NUM_PET_ACTION_SLOTS or 10 do updateIcon(_G["PetActionButton" .. i], "PetActionButton", i) end
+            end, true)
         end
 
         function Setup:PositionMultiBars()
@@ -589,21 +623,20 @@ DFUI:NewMod("Bars", 1, function()
         }
 
         -- 各回调触发时 tempDB 已更新。总是按同一份配置排版，不依赖 pairs 的执行顺序。
+        -- 编辑草稿与正式设置共用同一排版函数，预览不触发配置回调。
+        DFUI.PreviewBarLayout = {}
         local function bindGrid(key, frame, prefix, reverse)
             local isMain = key == "mainBar"
-            local function layoutBar()
+            local function arrange(scale, spacing, grid, preview)
                 if not frame or not _G[prefix .. 1] then return end
-                local grid = math.floor(DFUI:GetTempDB("Bars", key .. "Grid") + 0.5)
-                local layout = Setup.layouts[math.max(1, math.min(6, grid))]
-                local scale = DFUI:GetTempDB("Bars", key .. "Scale")
-                local spacing = DFUI:GetTempDB("Bars", key .. "Spacing")
+                local layout = Setup.layouts[math.max(1, math.min(6, math.floor(grid + .5)))]
                 local step = _G[prefix .. 1]:GetWidth() + spacing
                 frame:SetScale(scale)
                 frame:SetWidth(step * layout.cols - spacing)
                 frame:SetHeight(step * layout.rows - spacing)
                 if isMain then
                     DFUI.actionBarFrame:SetScale(scale)
-                    callbacks.mainBarBG(DFUI:GetTempDB("Bars", "mainBarBG"))
+                    if not preview then callbacks.mainBarBG(DFUI:GetTempDB("Bars", "mainBarBG")) end
                 end
                 local function place(button, x, y)
                     if not button then return end
@@ -619,6 +652,13 @@ DFUI:NewMod("Bars", 1, function()
                     place(_G[prefix .. i], x, y)
                     if isMain then place(_G["BonusActionButton" .. i], x, y) end
                 end
+            end
+            local function layoutBar()
+                arrange(DFUI:GetTempDB("Bars", key.."Scale"), DFUI:GetTempDB("Bars", key.."Spacing"),
+                    DFUI:GetTempDB("Bars", key.."Grid"))
+            end
+            if frame then
+                DFUI.PreviewBarLayout[frame]=function(scale, spacing, grid) arrange(scale, spacing, grid, true) end
             end
             callbacks[key .. "Grid"] = layoutBar
             callbacks[key .. "Scale"] = layoutBar
@@ -903,6 +943,27 @@ DFUI:NewMod("Bars", 1, function()
             end)
         end
 
+        local function shortLayout(frame, prefix)
+            if not frame or not _G[prefix.."1"] then return end
+            DFUI.PreviewBarLayout[frame]=function(scale, gap, _, cols)
+                frame:SetScale(scale)
+                if not cols or cols>=10 then
+                    helpers.setSpacing(prefix, gap, "horizontal", 10)
+                    return
+                end
+                local first=_G[prefix.."1"]
+                for i=2,10 do
+                    local b=_G[prefix..i]
+                    if b then
+                        b:ClearAllPoints()
+                        b:SetPoint("TOPLEFT",first,"TOPLEFT",math.mod(i-1,cols)*(first:GetWidth()+gap),
+                            -math.floor((i-1)/cols)*(first:GetHeight()+gap))
+                    end
+                end
+            end
+        end
+        shortLayout(DFUI.newPetBar,"PetActionButton")
+        shortLayout(DFUI.newShapeshiftBar,"ShapeshiftButton")
         callbacks.petbarScale = function(value)
             if DFUI.newPetBar then
                 DFUI.newPetBar:SetScale(value)
@@ -915,8 +976,17 @@ DFUI:NewMod("Bars", 1, function()
             end
         end
 
+        local function shortSpacing(frame,prefix,value)
+            local editor=type(DFUI.Interaction)=="table" and DFUI.Interaction.editor
+            local cols=frame and editor and editor.SavedColumns and editor:SavedColumns(frame:GetName())
+            if cols and DFUI.PreviewBarLayout[frame] then
+                DFUI.PreviewBarLayout[frame](frame:GetScale(),value,nil,cols)
+            else
+                helpers.setSpacing(prefix,value,"horizontal",10)
+            end
+        end
         callbacks.petbarSpacing = function(value)
-            helpers.setSpacing('PetActionButton', value, 'horizontal', 10)
+            shortSpacing(DFUI.newPetBar,"PetActionButton",value)
         end
 
         callbacks.petbarAlpha = function(value)
@@ -926,7 +996,7 @@ DFUI:NewMod("Bars", 1, function()
         end
 
         callbacks.shapeshiftSpacing = function(value)
-            helpers.setSpacing('ShapeshiftButton', value, 'horizontal', 10)
+            shortSpacing(DFUI.newShapeshiftBar,"ShapeshiftButton",value)
         end
 
         callbacks.shapeshiftAlpha = function(value)

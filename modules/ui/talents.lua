@@ -27,16 +27,16 @@ DFUI:NewMod("Talents", 1, function()
 
     -- 保留外框，三张原画共用一个内容区。节点与前置线只用这一套坐标。
     local TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
-    local FRAME_W, FRAME_H = 888, 582
-    -- 标题栏高 21，页签上沿含透明阴影。页签底部始终与插画内框相接。
-    local MARGIN_X, TREE_TOP, TREE_BOTTOM = 6, 54, 35
-    local TAB_H, POINTS_H, FOOTER_Y = 24, 34, 19
+    -- 模式页签移到框外底部，收回原有顶签空间，三棵天赋树尺寸不变。
+    local FRAME_W, FRAME_H = 888, 555
+    local MARGIN_X, TREE_TOP, TREE_BOTTOM = 6, 27, 35
+    local POINTS_H, FOOTER_Y = 34, 19
     local TREE_W = (FRAME_W - MARGIN_X * 2) / 3
     local TREE_H = FRAME_H - TREE_TOP - TREE_BOTTOM
     -- 参考图单栏宽 400，节点中心距 60。按列宽和内容高度分别折算横、纵间距。
     local NODE_SIZE, STEP_X = 32, 44
     local FIRST_Y = POINTS_H + 100
-    -- 顶栏收紧后将空间分到各行，七层末行仍位于面板顶部下方 494。
+    -- 顶栏收紧后将空间分到各行，七层末行位于面板顶部下方 467。
     local stepY = 51
     local function NodeCenter(tier, column)
         return TREE_W / 2 + (column - 2.5) * STEP_X, -FIRST_Y - (tier - 1) * stepY
@@ -44,7 +44,7 @@ DFUI:NewMod("Talents", 1, function()
 
     local TALENT_FONT_SIZE = {
         tree = DFUI.Typography.section, label = DFUI.Typography.dense, secondary = DFUI.Typography.secondary,
-        total = DFUI.Typography.title, rank = 10, node = DFUI.Typography.number, planned = 10,
+        total = DFUI.Typography.title, node = DFUI.Typography.number, planned = 10,
     }
     local function SetTalentFont(fs, role)
         if not fs then return end
@@ -102,28 +102,19 @@ DFUI:NewMod("Talents", 1, function()
 
     -- 运行时天赋 spell 映射缓存: talentSpellCache[tabIndex][talentIndex] = { spellId1, spellId2, ... }
     local talentSpellCache = {}
+    local classMask
 
-    -- 构建 (tabIndex, talentIndex) → spell IDs 的映射
-    local function BuildTalentSpellCache()
+    -- Reuse the grid coordinates already read when constructing the node.
+    local function CacheTalentSpells(tab, id, tier, column)
         if not DFUI_TalentSpellMap then return end
-        local _, classEN = UnitClass('player')
-        local classMask = CLASS_MASKS[classEN]
-        if not classMask then return end
-
-        for tabIndex = 1, 3 do
-            talentSpellCache[tabIndex] = {}
-            local numTalents = GetNumTalents(tabIndex)
-            for talentIndex = 1, numTalents do
-                local _, _, tier, column = GetTalentInfo(tabIndex, talentIndex)
-                if tier and column then
-                    local key = classMask .. '_' .. (tabIndex - 1) .. '_' .. (tier - 1) .. '_' .. (column - 1)
-                    local spells = DFUI_TalentSpellMap[key]
-                    if spells then
-                        talentSpellCache[tabIndex][talentIndex] = spells
-                    end
-                end
-            end
+        if not classMask then
+            local _, class = UnitClass("player")
+            classMask = CLASS_MASKS[class]
+            if not classMask then return end
         end
+        local key = classMask .. "_" .. (tab-1) .. "_" .. (tier-1) .. "_" .. (column-1)
+        talentSpellCache[tab] = talentSpellCache[tab] or {}
+        talentSpellCache[tab][id] = DFUI_TalentSpellMap[key]
     end
 
     -- 获取指定天赋指定 rank 的 spell ID
@@ -291,24 +282,6 @@ DFUI:NewMod("Talents", 1, function()
         return tex
     end
 
-    -- 暗底、铜边与文字分层。1.12 客户端会忽略同层子序号。
-    local function Counter(parent, width, height, role)
-        local box = CreateFrame("Frame", nil, parent)
-        box:SetWidth(width)
-        box:SetHeight(height)
-        local rim = box:CreateTexture(nil, "BACKGROUND")
-        rim:SetTexture(0.58, 0.43, 0.21, 1)
-        rim:SetAllPoints(box)
-        local fill = box:CreateTexture(nil, "BORDER")
-        fill:SetTexture(0.045, 0.034, 0.025, 1)
-        fill:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -1)
-        fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -1, 1)
-        box.text = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        SetTalentFont(box.text, role)
-        box.text:SetPoint("CENTER", box, "CENTER", 0, 0)
-        return box
-    end
-
     local function Gradient(parent, layer, w, h, axis, r, g, b, from, to)
         local t = parent:CreateTexture(nil, layer)
         t:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -435,50 +408,23 @@ DFUI:NewMod("Talents", 1, function()
 
     -- 原图左右端盖保持像素宽度，仅平铺中央列。选中与未选中图都对齐下沿。
     local function CreateModeTab(text)
-        local tab = CreateFrame("Button", nil, frame)
-        tab:SetWidth(108)
-        tab:SetHeight(TAB_H)
-        tab.active = Trim(tab, "BACKGROUND", "tabOn", 112, 28)
-        tab.idle = Trim(tab, "BACKGROUND", "tabOff", 112, 26)
-        tab.active:SetPoint("BOTTOM", tab, "BOTTOM", 2, 0)
-        tab.idle:SetPoint("BOTTOM", tab, "BOTTOM", 2, 0)
-        local highlight = Trim(tab, "HIGHLIGHT", "tabOff", 112, 26)
-        highlight:SetPoint("BOTTOM", tab, "BOTTOM", 2, 0)
-        highlight:SetBlendMode("ADD")
-        tab.highlight = highlight
-        tab._label = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        SetTalentFont(tab._label, "label")
+        local tab=CreateFrame("Button",nil,frame)
+        tab:SetWidth(100)
+        tab:SetHeight(32)
+        tab._label=tab:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        SetTalentFont(tab._label,"label")
         tab._label:SetText(text)
-        tab.check = Trim(tab, "OVERLAY", "tick", 14, 14)
-        tab.check:SetPoint("LEFT", tab._label, "RIGHT", 2, 0)
-        return tab
-    end
-
-    local function SetModeTab(tab, active)
-        tab.highlight:SetAlpha(active and 0 or .35)
-        tab._label:ClearAllPoints()
-        tab._label:SetPoint("CENTER", tab, "CENTER", active and -8 or 0, -1)
-        if active then
-            tab.active:Show()
-            tab.idle:Hide()
-            tab.check:Show()
-            tab._label:SetTextColor(1, 1, 1)
-        else
-            tab.active:Hide()
-            tab.idle:Show()
-            tab.check:Hide()
-            tab._label:SetTextColor(1, .82, 0)
-        end
+        return DFUI.ApplyPanelTabSkin(tab,tab._label,"system")
     end
 
     local function CreateMainFrame()
         frame = CreateFrame('Frame', 'BLF_TalentFrame', UIParent)
+        frame:Hide()
         frame:SetWidth(FRAME_W)
         frame:SetHeight(FRAME_H)
         DFUI.SetWindowLayer(frame)
         frame:EnableMouse(true)
         frame:SetPoint('CENTER', UIParent, 'CENTER', 0, 0)
-        frame:EnableMouse(true)
         frame:SetMovable(true)
         frame:SetClampedToScreen(true)
 
@@ -490,9 +436,7 @@ DFUI:NewMod("Talents", 1, function()
         metalBg.Bg:SetVertexColor(0.73, 0.65, 0.58)
 
         local closeButton = DFUI.CreateRedButton(frame, "close", function()
-            pcall(PlaySound, "TalentScreenClose")
             frame:Hide()
-            UpdateMicroButtons()
         end, metalBg)
         closeButton:SetFrameLevel(frame:GetFrameLevel() + 3)
 
@@ -503,8 +447,8 @@ DFUI:NewMod("Talents", 1, function()
         -- 只替换显示控件，两个页签仍是原来的实学和模拟，不切换游戏专精。
         local learnedTab = CreateModeTab("已学")
         local plannedTab = CreateModeTab("规划")
-        learnedTab:SetPoint("TOPLEFT", frame, "TOPLEFT", 55, -TREE_TOP + TAB_H)
-        plannedTab:SetPoint("LEFT", learnedTab, "RIGHT", 3, 0)
+        learnedTab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 22, 2)
+        plannedTab:SetPoint("LEFT", learnedTab, "RIGHT", 1, 0)
         CreatePointsBar()
         CreateInsetTrim()
 
@@ -563,8 +507,8 @@ DFUI:NewMod("Talents", 1, function()
             if learnMode==mode then Update(); return end
             learnMode = mode
             local planned = mode == "planned"
-            SetModeTab(learnedTab, not planned)
-            SetModeTab(plannedTab, planned)
+            learnedTab:SetSelected(not planned)
+            plannedTab:SetSelected(planned)
             local fn = planned and "Show" or "Hide"
             prevPlanBtn[fn](prevPlanBtn)
             planLabel[fn](planLabel)
@@ -574,13 +518,12 @@ DFUI:NewMod("Talents", 1, function()
         end
         learnedTab:SetScript("OnClick", function() SelectMode("learned") end)
         plannedTab:SetScript("OnClick", function() SelectMode("planned") end)
-        SetModeTab(learnedTab, true)
-        SetModeTab(plannedTab, false)
+        learnedTab:SetSelected(true)
+        plannedTab:SetSelected(false)
 
         local scaleCheckbox = CreatePanelCheckbox(frame, '缩小面板', TALENT_FONT_SIZE.label)
         scaleCheckbox:SetPoint('CENTER', frame, 'BOTTOMRIGHT', -79, FOOTER_Y)
         DFUI.tools.CheckboxArea(scaleCheckbox,0,57,2)
-        if not DFUI_CUR_PROFILE['TalentFrameSmall'] then DFUI_CUR_PROFILE['TalentFrameSmall'] = nil end
         scaleCheckbox:SetChecked(DFUI_CUR_PROFILE['TalentFrameSmall'])
         if DFUI_CUR_PROFILE['TalentFrameSmall'] then
             frame:SetScale(0.8)
@@ -600,7 +543,6 @@ DFUI:NewMod("Talents", 1, function()
             end
         end)
 
-        frame:Hide()
         frame:SetScript("OnShow", function()
             if InCombat() then frame:Hide() end
         end)
@@ -622,30 +564,31 @@ DFUI:NewMod("Talents", 1, function()
         holder:SetAllPoints(tree)
         holder:SetFrameLevel(tree:GetFrameLevel() + 2)
         local icon = holder:CreateTexture(nil, "ARTWORK")
-        icon:SetWidth(28)
-        icon:SetHeight(28)
+        -- 原图自带银边，图标压入 36 的金圈，让内沿盖住银线。
+        icon:SetWidth(32)
+        icon:SetHeight(32)
         local name = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         SetTalentFont(name, "tree")
         name:SetTextColor(1, 0.97, 0.92)
-        icon:SetPoint("CENTER", holder, "TOP", -48, -POINTS_H - 36)
-        name:SetPoint("LEFT", icon, "RIGHT", 11, 0)
+        icon:SetPoint("RIGHT", name, "LEFT", -10, 0)
+        local spent = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        SetTalentFont(spent, "tree")
+        spent:SetPoint("LEFT", name, "RIGHT", 9, 0)
         local learned = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         SetTalentFont(learned, "secondary")
-        learned:SetPoint("LEFT", name, "RIGHT", 9, 0)
+        learned:SetPoint("LEFT", spent, "RIGHT", 9, 0)
         learned:SetTextColor(0.80, 0.73, 0.59)
         learned:Hide()
-        if SetPortraitToTexture then
-            SetPortraitToTexture(icon, iconPath)
+        if DFUI.ItemArt.TryPortrait(icon, iconPath) then
             local ring = DFUI.AddPortraitRing(icon, holder, 36)
             ring:SetVertexColor(0.79, 0.73, 0.62)
         else
             icon:SetTexture(iconPath)
+            DFUI.ItemArt.Icon(icon)
             local outline = holder:CreateTexture(nil, "OVERLAY")
             outline:SetTexture(TEX .. "actionbars\\border.blp")
             outline:SetAllPoints(icon)
         end
-        local spent = Counter(holder, 18, 14, "rank")
-        spent:SetPoint("CENTER", icon, "BOTTOMRIGHT", -1, 2)
         -- 标题下的亮线向两侧淡出，保留插画透出的颜色。
         local half = TREE_W / 2 - 12
         for side = -1, 1, 2 do
@@ -656,12 +599,13 @@ DFUI:NewMod("Talents", 1, function()
             local line = Gradient(holder, "BORDER", half, 2, "HORIZONTAL", 1, 0.79, 0.52, from * 0.72, to * 0.72)
             line:SetPoint("CENTER", light, "CENTER", 0, 0)
         end
-        return name, spent.text, learned
+        return name, spent, learned
     end
 
-    local function CreateTreeFrames()
-        for i = 1, 3 do
+    local function CreateTreeFrame(i)
+        if not treeFrames[i] then
             local treeFrame = CreateFrame("Frame", nil, frame)
+            treeFrame:Hide()
             treeFrame:SetWidth(TREE_W)
             treeFrame:SetHeight(TREE_H)
             treeFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", MARGIN_X + (i-1) * TREE_W, -TREE_TOP)
@@ -823,6 +767,20 @@ DFUI:NewMod("Talents", 1, function()
         local _, _, spent = GetTalentTabInfo(tab)
         return meets and tier and spent and rank and maximum and (tier-1)*5 <= spent
             and UnitCharacterPoints("player") > 0 and rank < maximum, rank
+    end
+
+    -- Shared by background warmup and normal tree refreshes. Never cache the
+    -- placeholder or leave the previous node's art on a reused button.
+    local function SetNodeIcon(button, path)
+        local icon = button.icon
+        if path and button.iconPath == path and icon:GetTexture() then return end
+        if path and DFUI.TrySetTexture(icon, path) then
+            button.iconPath = path
+        else
+            button.iconPath = nil
+            icon:SetTexture(nil)
+            icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+        end
     end
 
     local function CreateTalentButton(tabIndex, talentIndex, tier, column)
@@ -1173,14 +1131,9 @@ DFUI:NewMod("Talents", 1, function()
     end
 
     Update = function()
-        if not frame or not frame:IsVisible() then return end
+        if not planData or not frame:IsVisible() then return end
 
         ClearFocus()
-        -- 首次构建天赋 spell 映射缓存
-        if not talentSpellCache[1] then
-            BuildTalentSpellCache()
-        end
-
         local isPlanned = (learnMode == 'planned')
         local plan = GetCurrentPlan()
 
@@ -1189,6 +1142,8 @@ DFUI:NewMod("Talents", 1, function()
             local pointsSpent = (isPlanned and plan) and plan[tabIndex].points or realPointsSpent
             local tree = treeFrames[tabIndex]
             if name and realPointsSpent then
+                -- 系名居中，两侧随名称宽度展开。规划模式为右侧已学点数留位。
+                tree.header:SetPoint("CENTER", tree.frame, "TOP", (isPlanned and plan) and -16 or 9, -POINTS_H - 36)
                 tree.header:SetText(name)
                 tree.pointsText:SetText(tostring(pointsSpent))
                 if isPlanned and plan then
@@ -1257,7 +1212,7 @@ DFUI:NewMod("Talents", 1, function()
                             button:EnableMouse(true)
                             button:EnableMouseWheel(true)
                         end
-                        button.icon:SetTexture(iconTexture)
+                        SetNodeIcon(button, iconTexture)
                         local plannedR = (plan and plan[tabIndex][talentIndex]) or 0
                         if not isPlanned and plannedR > 0 then
                             button.plannedRank:SetText('拟' .. plannedR)
@@ -1335,66 +1290,122 @@ DFUI:NewMod("Talents", 1, function()
         end
     end
 
-    local function CreateAllTalents()
-        -- 标准数据有七层。自定义第八层出现时三棵树一起压缩行距，避免覆盖底部操作。
-        for tab = 1, 3 do
-            for id = 1, GetNumTalents(tab) do
-                local _, _, tier = GetTalentInfo(tab, id)
-                if tier and tier > 7 then stepY = 46 end
+    -- Build a hidden shell, one tree or one node at a time. Only an explicit
+    -- open may initialise the saved plan, paint live ranks or play sounds.
+    local nextTree, tab, id = 1, 1, 1
+    local function PrepareTalentStep(background)
+        if not frame then
+            CreateMainFrame()
+            return
+        end
+        if nextTree <= 3 then
+            local count = GetNumTalents(nextTree) or 0
+            if count == 0 or not GetTalentTabInfo(nextTree) then return true, true end
+            -- Custom eighth tiers compress all three trees before any node is placed.
+            for index = 1, count do
+                local _, _, tier = GetTalentInfo(nextTree, index)
+                if not tier then return true, true end
+                if tier and tier > 7 then stepY = 46 break end
+            end
+            CreateTreeFrame(nextTree)
+            -- During a manual open, reveal one background per frame instead
+            -- of submitting all three trees to the renderer in the final step.
+            if frame:IsVisible() then treeFrames[nextTree].frame:Show() end
+            nextTree = nextTree + 1
+            return
+        end
+        while tab <= 3 do
+            local count = GetNumTalents(tab) or 0
+            if count == 0 then return true, true end
+            if id <= count then break end
+            tab, id = tab+1, 1
+        end
+        if tab > 3 then return true end
+        local name, icon, tier, column = GetTalentInfo(tab, id)
+        if name and tier and column then
+            local button = CreateTalentButton(tab, id, tier, column)
+            talentButtons[tab .. "_" .. id] = button
+            treeFrames[tab].nodeCount=id
+            CacheTalentSpells(tab, id, tier, column)
+            if background and icon then SetNodeIcon(button, icon) end
+            if treeFrames[tab].frame:IsVisible() then
+                button.pending=true
+                button:EnableMouse(false)
+                button:EnableMouseWheel(false)
+                SetNodeArt(button.border,"locked")
+                button.lockShade:SetAlpha(.70)
+            end
+        else
+            -- 主动打开也可能遇到尚未到齐的数据。保留进度，重试时从该节点继续。
+            return true, true
+        end
+        id = id + 1
+    end
+
+    DFUI:PreparePanel(function()
+        if planData or UnitLevel("player") < 10 then return true end
+        if not frame then
+            for i = 1, 3 do
+                if not GetTalentTabInfo(i) or (GetNumTalents(i) or 0) == 0 then return true end
             end
         end
-        for tabIndex = 1, 3 do
-            local numTalents = GetNumTalents(tabIndex)
-            treeFrames[tabIndex].nodeCount = numTalents
-            for talentIndex = 1, numTalents do
-                local name, _, tier, column = GetTalentInfo(tabIndex, talentIndex)
-                if name then
-                    local button = CreateTalentButton(tabIndex, talentIndex, tier, column)
-                    talentButtons[tabIndex .. '_' .. talentIndex] = button
-                end
+        return PrepareTalentStep(true)
+    end)
+
+    local function ShowTalents()
+        if not planData then InitPlanData() end
+        for i=1,3 do treeFrames[i].frame:Show() end
+        if not frame:IsVisible() then frame:Show() end
+        -- 受控自愈：默认关闭；/dftexfix heal 实验证实"重设可救活缺图"后由 /dftexfix auto 1|2 启用
+        -- 每次开面板至多 3 次 SetTexture（非每帧）；auto 1=仅 GetTexture 为 nil 时，auto 2=强制
+        local healMode = DFUI_CUR_PROFILE and DFUI_CUR_PROFILE['TexFixAutoHeal']
+        for i = 1, 3 do
+            local tf = treeFrames[i]
+            local t = tf and tf.illust
+            local p = tf and tf.inset and tf.inset.illustPath
+            if healMode and t and p and (healMode == 2 or not t:GetTexture()) then
+                t:SetTexture(nil); t:SetTexture(p)
+            end
+            -- 比例修正必须在 Show 之后算（此时 inset 才有真实尺寸），且必须在自愈 SetTexture 之后，
+            -- 否则重设纹理会把采样窗口打回全采 → 插画纵向拉长。原来这里写死 SetTexCoord(0,1,0,1)。
+            if t and tf.inset then
+                DFUI.FitIllustCrop(t, tf.inset, DFUI.DFBG_SRC_W, DFUI.DFBG_SRC_H)
             end
         end
+        Update()
     end
 
     local function ToggleFrame()
-        if not frame then
-            CreateMainFrame()
-        end
-        if not planData then
-            for tab=1,3 do
-                local count=GetNumTalents(tab)
-                if not count or count<1 or not GetTalentTabInfo(tab) then return end
-                for id=1,count do
-                    local name,_,tier,col,rank,maxRank=GetTalentInfo(tab,id)
-                    if not (name and tier and col and rank and maxRank) then return end
+        if frame and frame:IsVisible() then frame:Hide() return end
+        if not frame then CreateMainFrame() end
+        if tab<=3 then
+            -- Show the shell immediately. Keep incomplete nodes non-interactive
+            -- until live ranks, prerequisites and the plan can be painted together.
+            local retries=0
+            local function fill()
+                if InCombat() then frame:Hide() return true end
+                local tree=nextTree
+                local done,incomplete=PrepareTalentStep(true)
+                if incomplete then
+                    retries=retries+1
+                    if retries>=12 then frame:Hide() return true end
+                    return false,true
                 end
+                retries=0
+                if done then ShowTalents() return true end
+                return false,nextTree~=tree
             end
-            CreateTreeFrames()
-            CreateAllTalents()
-            InitPlanData()
-        end
-        if frame:IsVisible() then
-            frame:Hide()
-        else
-            frame:Show()
-            -- 受控自愈：默认关闭；/dftexfix heal 实验证实"重设可救活缺图"后由 /dftexfix auto 1|2 启用
-            -- 每次开面板至多 3 次 SetTexture（非每帧）；auto 1=仅 GetTexture 为 nil 时，auto 2=强制
-            local healMode = DFUI_CUR_PROFILE and DFUI_CUR_PROFILE['TexFixAutoHeal']
-            for i = 1, 3 do
-                local tf = treeFrames[i]
-                local t = tf and tf.illust
-                local p = tf and tf.inset and tf.inset.illustPath
-                if healMode and t and p and (healMode == 2 or not t:GetTexture()) then
-                    t:SetTexture(nil); t:SetTexture(p)
-                end
-                -- 比例修正必须在 Show 之后算（此时 inset 才有真实尺寸），且必须在自愈 SetTexture 之后，
-                -- 否则重设纹理会把采样窗口打回全采 → 插画纵向拉长。原来这里写死 SetTexCoord(0,1,0,1)。
-                if t and tf.inset then
-                    DFUI.FitIllustCrop(t, tf.inset, DFUI.DFBG_SRC_W, DFUI.DFBG_SRC_H)
-                end
+            if DFUI:StagePanel(frame,fill) then
+                frame.pointsLabel:SetText("正在加载天赋…")
+                frame:Show()
+                return
             end
-            Update()
+            repeat
+                local done,incomplete=PrepareTalentStep()
+                if incomplete then return end
+            until tab>3
         end
+        ShowTalents()
     end
 
     local eventFrame = CreateFrame('Frame')
@@ -1424,9 +1435,8 @@ DFUI:NewMod("Talents", 1, function()
             return
         end
 
-        local opening = not (frame and frame:IsVisible())
         ToggleFrame()
-        if opening and frame:IsVisible() then
+        if frame:IsVisible() then
             pcall(PlaySound, "TalentScreenOpen")
             UpdateMicroButtons()
         end

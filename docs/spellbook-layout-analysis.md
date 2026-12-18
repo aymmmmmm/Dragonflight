@@ -38,23 +38,21 @@ mainPage/rightStrip 都在 `ARTWORK` 层。**职业图标移到 `OVERLAY` 层**�
 
 > **2026-06-01 复核更正**：原表 iconBtn 50×50 / border·highlight 共用 67×67 / COLUMN_SPACING 220 均已过时。当前 iconBtn=48；border 用 `spellbook_parts.tga` 的 atlas 段 `SetTexCoord(0.00390625,0.27734375,0.44140625,0.69531250)` 撑成 91×84；highlight 与 pushedFlash 改用 `SetAllPoints(iconBtn)` 跟随按钮（不再硬编尺寸）；COLUMN_SPACING=225。**`maxRankHighlight` 已整块删除**（详见第五节）。
 
-### 右侧竖向 Tab（坐骑/小伙伴/玩具）
+### 右侧收藏图标页签（坐骑、小伙伴、玩具）
 
-| 元素 | 值 |
+沿用客户端的 `SpellBookSkillLineTabTemplate`。已对照巨龙 10.1 `FrameXML/SpellBookFrame.xml` 中的同名模板和 `SpellBookSideTabsFrame`。底部文字页签保持原样。
+
+| 元素 | UI 单位或行为 |
 |---|---|
-| Tab 几何 | 36 宽 × 90 高 |
-| topCap | 36 × 36，TOPLEFT(0, 0) |
-| midSeg | 36 宽 × 自动伸长（topCap.bottom 到 botCap.top） |
-| botCap | 36 × 36，BOTTOMLEFT(0, 0) |
-| 选中态 cap | 39 宽 × 36 高（外伸 +3px 表现"延长"动画） |
-| Tab 锚点 | TOPLEFT spellbook TOPRIGHT (0, -90/-180/-270) |
-| 文字 | UTF-8 切字符 + `\n` 竖排，CENTER(-3, 0)，GameFontNormalSmall |
+| 图标及点击区 | 32 × 32，继承法术书缩放 0.9 |
+| 底纹 | `SpellBook-SkillLineTab`，64 × 64，左上偏移 (−3, 11) |
+| 排列 | 首个可见按钮左上对齐法术书右上 (0, −36)，后续相对上一个可见按钮左下 (0, −17) |
+| 图标与提示 | 使用 `GetSpellTabInfo` 返回的图标和清理后的分类名。缺图时依次用马、猫、礼物兜底 |
+| 状态 | 模板提供悬停和选中高亮，`SelectRightTab` 控制互斥。空分类隐藏，其余自动补位 |
 
-底部金属 Tab 素材 `uiframetabs.blp` 通过 8-arg `SetTexCoord` 旋转：
-- topCap：横向 right (圆角 BR) → 90° CCW（用户调试结论：CW 圆角朝向反了）
-- midSeg：横向 middle → 90° CCW
-- botCap：横向 left (圆角 BL) → 90° CCW（圆角落在 BR）
-- 选中态/Hover 同样三段，用 selected/highlight 的 atlas 段
+**离线验收**　Lua 5.0.3 隔离副本中，`tests/ui_panels.lua` 在 zhCN、zhTW、enUS、deDE、frFR、esES、ruRU、koKR 环境均通过。模拟的分类名覆盖简中、繁中及英文。检查图标重建、锚点、缺图回退、提示、分类切换和底栏互斥。
+
+**实机待验**　四种分辨率、八种语言与九档设置字号的实际贴图、高亮、提示和像素对齐。记录有效界面缩放与字号倍率，分别检查单开与并排面板。
 
 ### 移除的复杂路径
 
@@ -70,7 +68,6 @@ mainPage/rightStrip 都在 `ARTWORK` 层。**职业图标移到 `OVERLAY` 层**�
 
 按钮内容左上角偏移：从最初 (100, -72) 经过多轮 → 最终 (115, -75)。
 羊皮纸贴金属内边：左 +4 / 右 +13 / 下 +21 / 上 0 不变。
-右侧 Tab 旋转：topCap 经过 CW → 加 180° → 等价 CCW 才对。
 
 ## 三、根因分析：frame 几何尺寸 ≠ 视觉尺寸
 

@@ -30,6 +30,14 @@ local BAR_HEIGHT_SINGLE  = 16
 local BAR_HEIGHT_DUAL    = 14
 local BAR_GAP_DUAL       = 2
 local CAST_MEDIA         = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\"
+local art = {
+    width = BAR_WIDTH, height = BAR_HEIGHT_SINGLE,
+    background = CAST_MEDIA .. "CastingBarBackground.blp",
+    fill = CAST_MEDIA .. "CastingBarStandard3.tga",
+    border = CAST_MEDIA .. "CastingBarFrame.blp",
+    spark = "Interface\\CastingBar\\UI-CastingBar-Spark",
+}
+DFUI.Assist.AttackBarArt = art
 local SHOT_DEDUP_WINDOW  = 0.4
 local lastCastEndTime    = 0
 
@@ -94,20 +102,20 @@ local function CreateBarRow(row, r, g, b)
     row:SetWidth(BAR_WIDTH)
     row.bg = row:CreateTexture(nil, "BACKGROUND")
     row.bg:SetAllPoints(row)
-    row.bg:SetTexture(CAST_MEDIA .. "CastingBarBackground.blp")
+    row.bg:SetTexture(art.background)
 
     local bar = row:CreateTexture(nil, "BORDER")
     bar:SetPoint("LEFT", row, "LEFT", 0, 0)
     bar:SetWidth(0.1)
-    bar:SetTexture(CAST_MEDIA .. "CastingBarStandard3.tga")
+    bar:SetTexture(art.fill)
     bar:SetVertexColor(r, g, b)
 
     row.border = row:CreateTexture(nil, "ARTWORK")
     row.border:SetAllPoints(row)
-    row.border:SetTexture(CAST_MEDIA .. "CastingBarFrame.blp")
+    row.border:SetTexture(art.border)
 
     bar.spark = row:CreateTexture(nil, "OVERLAY")
-    bar.spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
+    bar.spark:SetTexture(art.spark)
     bar.spark:SetBlendMode("ADD")
     bar.spark:SetPoint("CENTER", bar, "RIGHT", 0, 0)
     bar.spark:Hide()
@@ -149,6 +157,21 @@ local function StyleRow(row, bar, txt, h, multi, cast)
     row.border:SetVertexColor(color[1]*light, color[2]*light, color[3]*light)
     local size = multi and DFUI.Typography.secondary or DFUI.Typography.number
     DFUI.Typography.CombatFont(txt, DFUI.env.GetFontPath(cast.castFont), size)
+end
+
+-- Independent row for previews. No swing timers, events or live frame references.
+function art.CreateSample(parent)
+    local row = CreateFrame("Frame", nil, parent)
+    local bar, label = CreateBarRow(row, 1, 0.82, 0)
+    row.bar = bar
+    function row:RefreshStyle()
+        StyleRow(self, bar, label, art.height, false, DFUI.tempDB.Cast)
+    end
+    function row:Paint(progress, seconds)
+        SetBarFill(bar, progress)
+        SetTextIfChanged(label, string.format("%.1f", seconds))
+    end
+    return row
 end
 
 local function ApplyBarLayout(f)
@@ -495,7 +518,7 @@ function DFUI.Assist.CreateAttackBar()
         GameTooltip:SetOwner(f, "ANCHOR_TOPLEFT")
         GameTooltip:AddLine("攻击条 (副手)")
         GameTooltip:AddLine("双持武器时自动显示副手攻击进度", 0.7, 0.7, 0.7)
-        GameTooltip:AddLine("按住 Ctrl+Shift+Alt 进入布局模式拖动", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("按 Ctrl+Shift+Alt 进入编辑模式", 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)
     ohFrame:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -516,7 +539,7 @@ function DFUI.Assist.CreateAttackBar()
         GameTooltip:AddLine("攻击条 (远程)")
         GameTooltip:AddLine("自动检测射击(Auto Shot)攻击", 0.7, 0.7, 0.7)
         GameTooltip:AddLine("射击条为绿色", 0.7, 0.7, 0.7)
-        GameTooltip:AddLine("按住 Ctrl+Shift+Alt 进入布局模式拖动", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("按 Ctrl+Shift+Alt 进入编辑模式", 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)
     rangedFrame:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -809,7 +832,7 @@ function DFUI.Assist.CreateAttackBar()
         GameTooltip:AddLine("自动检测双持武器，分别显示主/副手进度", 0.7, 0.7, 0.7)
         GameTooltip:AddLine("支持远程射击(Auto Shot)", 0.7, 0.7, 0.7)
         GameTooltip:AddLine("急速变化 / 招架加速 / 额外攻击 实时修正", 0.7, 0.7, 0.7)
-        GameTooltip:AddLine("按住 Ctrl+Shift+Alt 进入布局模式拖动", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("按 Ctrl+Shift+Alt 进入编辑模式", 0.7, 0.7, 0.7)
         GameTooltip:AddLine("在 ESC→辅助功能 配置页开关", 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)

@@ -543,10 +543,11 @@ function I:Portrait(w,icon)
     w.edges[1]:SetTexCoord(1/512,151/512,305/512,455/512)
     local portrait=w:CreateTexture(nil,"ARTWORK")
     w.portrait=portrait
-    portrait:SetWidth(36)
-    portrait:SetHeight(36)
-    portrait:SetPoint("TOPLEFT",w,"TOPLEFT",-4,1)
-    if SetPortraitToTexture then SetPortraitToTexture(portrait,icon) else portrait:SetTexture(icon) end
+    local size=DFUI.ItemArt.Portrait(portrait,icon,36)
+    portrait:SetWidth(size)
+    portrait:SetHeight(size)
+    -- 小金圈圆心在裁片 (54,67)，相对窗口左上角为 (14,17.5)。
+    portrait:SetPoint("TOPLEFT",w,"TOPLEFT",14-size/2,size/2-17.5)
 
     local b=CreateFrame("Button",nil,w)
     w.avatar=b

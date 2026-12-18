@@ -22,6 +22,7 @@ function CreateFrame(kind, name, parent)
     function f:SetFrameLevel(level) self.level = level end
     function f:SetPoint(...) self.point = arg end
     function f:SetTexture(tex) self.tex = tex end
+    function f:GetTexture() return self.tex end
     function f:SetDesaturated(v) self.desaturated=v end
     function f:SetTexCoord(...) self.uv = arg end
     function f:SetAlpha(v) self.alpha = v end
@@ -42,7 +43,7 @@ DFUI:InitTempDB()
 DFUI_CUR_PROFILE = {}
 GameTooltip, TalentMicroButton = CreateFrame(), CreateFrame()
 PlaySound, UpdateMicroButtons = noop, noop
-SetPortraitToTexture = function(tex, path) tex:SetTexture(path) end
+SetPortraitToTexture = function(tex, path) tex:SetTexture(path); tex.round=true end
 UnitCharacterPoints = function() return unspent end
 IsShiftKeyDown = function() return shift end
 GetTalentTabInfo = function(tab) return "Test"..tab, "icon"..tab, 0, "magefire" end
@@ -86,7 +87,7 @@ do
 end
 ToggleTalentFrame()
 local main = BLF_TalentFrame
-assert(main.w == 888 and main.h == 582 and main.pointsLeft.content == "8")
+assert(main.w == 888 and main.h == 555 and main.pointsLeft.content == "8")
 assert(not getglobal("DFUI_TalentInnerFrame"))
 local trimPath = "Interface\\AddOns\\Dragonflight\\media\\tex\\talents\\talent_trim.blp"
 local trim = assert(io.open("media/tex/talents/talent_trim.blp", "rb"))
@@ -98,9 +99,19 @@ trim:close()
 local trimPieces = {}
 local tabs, buttons, scale, links = {}, {}, nil, {}
 local close, title
+local headerIcons={}
 for _, f in ipairs(frames) do
     if type(f.tex)=="string" then
         assert(not string.find(f.tex, "talents\\frame_", 1, true))
+        if string.find(f.tex, "df_portrait_ring.tga", 1, true) then
+            local icon=f.point[2]
+            assert(f.w==36 and f.h==36 and f.point[1]=="CENTER" and f.point[3]=="CENTER")
+            assert(icon.round and icon.w==32 and icon.h==32)
+            local name=icon.point[2]
+            assert(icon.point[1]=="RIGHT" and icon.point[3]=="LEFT" and icon.point[4]<=-10)
+            assert(name.point[4]==9 and name.point[5]==-70)
+            headerIcons[name]=icon
+        end
         if f.tex == trimPath then
             local uv=f.uv
             for i=1,4 do assert(uv[i]>=0 and uv[i]<=1) end
@@ -127,9 +138,10 @@ for i=1,3 do
 end
 local total=main.pointsLabel.point[2]
 local bar=total.parent
-assert(bar.w==main.w-12 and bar.point[5]==-54 and bar.h==34)
+assert(bar.w==main.w-12 and bar.point[5]==-27 and bar.h==34)
 assert(total.w==37 and total.h==26 and total.point[5]==0)
-assert(-tabs["已学"].point[5]+tabs["已学"].h == -bar.point[5])
+assert(tabs["已学"].point[3]=="BOTTOMLEFT" and tabs["已学"].point[4]==22 and tabs["已学"].point[5]==2)
+assert(tabs["规划"].point[2]==tabs["已学"] and tabs["规划"].point[4]==1)
 assert(main.pointsLabel.fontSize==11 and main.pointsLeft.fontSize==16)
 assert(main.planHint.hidden and main.planHint.fontSize==12 and main.planHint.point[4]==14)
 assert(main.planSummary.hidden and main.pointsLabel.content=="可用天赋点")
@@ -142,19 +154,16 @@ assert(close.w==20 and close.h==20 and close.hit[1]==-2 and close.point[2]==DFUI
 assert(close.point[4]==0 and close.point[5]==-1 and title.point[4]==-24)
 local function checkTabs(selected,idle)
     local on,off=tabs[selected],tabs[idle]
-    assert(on.highlight.alpha==0 and off.highlight.alpha==.35)
+    assert(on.LeftActive:IsVisible() and on.Left.hidden and off.LeftActive.hidden and off.Left:IsVisible())
+    assert(on.LeftActive.h==42 and on.LeftActive.w==35 and off.Right.w==37)
+    assert(on._label.point[5]==-3 and off._label.point[5]==2)
     assert(on._label.color[2]==1 and on._label.color[3]==1)
     assert(off._label.color[1]==1 and off._label.color[2]==.82 and off._label.color[3]==0)
 end
 checkTabs("已学","规划")
-assert(tabs["已学"].check:IsVisible() and tabs["规划"].check.hidden)
-assert(tabs["已学"].active:IsVisible() and tabs["已学"].idle.hidden)
-assert(tabs["规划"].active.hidden and tabs["规划"].idle:IsVisible())
-assert(tabs["已学"].check.tex==trimPath and tabs["已学"].active.tex==trimPath)
-assert(tabs["已学"].active.w*1.5==168 and tabs["已学"].active.h*1.5==42)
 assert(buttons[2].point[4]-buttons[1].point[4]==44)
 assert(buttons[1].point[5]-buttons[3].point[5]==(tiers==8 and 46 or 51))
-assert(-bar.point[5]-buttons[5].point[5]==(tiers==8 and 510 or 494))
+assert(-bar.point[5]-buttons[5].point[5]==(tiers==8 and 483 or 467))
 assert(buttons[1].lockShade.hidden and buttons[3].lockShade:IsVisible())
 assert(buttons[3].lockShade.alpha == 0.7)
 assert(buttons[3].nodeState=="locked" and buttons[1].nodeState=="green")
@@ -185,10 +194,7 @@ do
     ranks[1],GetTime=nil,old
 end
 fire(tabs["规划"], "OnClick")
-assert(tabs["已学"].check.hidden and tabs["规划"].check:IsVisible())
 checkTabs("规划","已学")
-assert(tabs["已学"].active.hidden and tabs["已学"].idle:IsVisible())
-assert(tabs["规划"].active:IsVisible() and tabs["规划"].idle.hidden)
 local plans=DFUI_CUR_PROFILE.TalentPlans
 assert(main.pointsLeft.content=="51" and main.resetBtn:IsVisible())
 do
@@ -221,7 +227,11 @@ assert(main.pointsLabel.content=="剩余点数" and main.planSummary.fontSize==1
 local learnedLabels = {}
 for _, f in ipairs(frames) do
     if f.content=="已学 0" then
-        local header = f.point[2]
+        local spent=f.point[2]
+        local header=spent.point[2]
+        assert(headerIcons[header] and header.point[4]==-16)
+        assert(f.point[3]=="RIGHT" and spent.point[1]=="LEFT" and spent.point[3]=="RIGHT")
+        assert(spent.content=="0" and spent.fontSize==14 and spent.color[1]==0 and spent.color[2]==1)
         assert(f.fontSize==11 and header.fontSize==14 and string.find(header.content, "^Test%d$"))
         assert(f:IsVisible())
         table.insert(learnedLabels, f)
@@ -292,7 +302,10 @@ fire(main.nextPlanBtn, "OnClick")
 assert(main.planHint.hidden)
 fire(tabs["已学"], "OnClick")
 assert(main.planSummary.hidden and main.pointsLabel.content=="可用天赋点")
-for _, label in ipairs(learnedLabels) do assert(label.hidden) end
+for _, label in ipairs(learnedLabels) do
+    local spent=label.point[2]
+    assert(label.hidden and spent.content=="0" and spent.color[1]==1 and spent.point[2].point[4]==9)
+end
 assert(buttons[1].plannedRank:IsVisible() and buttons[1].plannedRank.content=="拟4")
 assert(buttons[1].planBacking:IsVisible() and buttons[1].rankText.content=="0")
 assert(buttons[1].plannedRank.fontSize==10 and buttons[1].plannedRank.fontFlags=="OUTLINE")
@@ -360,6 +373,37 @@ do
     GetNumTalents=total
     fire(tabs["已学"],"OnClick")
     assert(not buttons[1].hidden and not buttons[3].hidden)
+end
+do
+    local info=GetTalentInfo
+    local btn=buttons[1]
+    local icon=btn.icon
+    local bind=icon.SetTexture
+    local attempts=0
+    function GetTalentInfo(tab,id)
+        if tab==1 and id==1 then return "new","newIcon",1,1,5,5,nil,1 end
+        return info(tab,id)
+    end
+    function icon:SetTexture(path)
+        if path=="newIcon" then
+            attempts=attempts+1
+            if attempts==1 then return 0 end -- native failure retains the last icon
+        end
+        bind(self,path) -- nil return with successful readback
+    end
+    fire(tabs["已学"],"OnClick")
+    assert(not btn.iconPath and icon.tex=="Interface\\Icons\\INV_Misc_QuestionMark")
+    fire(tabs["已学"],"OnClick")
+    fire(tabs["已学"],"OnClick")
+    assert(attempts==2 and icon.tex=="newIcon" and btn.iconPath=="newIcon")
+    icon:SetTexture(nil)
+    fire(tabs["已学"],"OnClick")
+    assert(attempts==3 and icon.tex=="newIcon")
+    icon.SetTexture=bind
+    GetTalentInfo=info
+    fire(tabs["已学"],"OnClick")
+    assert(icon.tex=="icon1")
+    log("PASS talent icon: failed switch, retry, stable cache and cleared texture recovery")
 end
 assert(buttons[1].lockShade.hidden and buttons[1].rankText.content=="5")
 assert(buttons[2].lockShade.hidden and buttons[2].rankText.content=="2")

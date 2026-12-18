@@ -271,7 +271,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
 
     local PANEL_WIDTH = 680
     local PANEL_INSET = 15
-    local ITEM_HEIGHT = 28
+    local ITEM_HEIGHT = 34
     local DESC_COLOR = DFUI.Typography.hint
     local GOLD_COLOR = {1, 0.82, 0}
 
@@ -279,17 +279,9 @@ DFUI:NewMod("Gui-superwow", 3, function()
 
     -- Create a checkbox row inside a category panel, returns checkbox and inner yOffset consumed
     local function AddCheckboxRow(catPanel, innerY, key, label, desc, onClick)
-        local cb = DFUI.tools.CreateIndiCheckbox(catPanel, nil, label)
+        local cb = T.CreateIndiCheckbox(catPanel,nil,options[key] and options[key].title or label)
         cb:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -innerY)
         cb:SetChecked(DFUI:GetTempDB("SuperWoW", key))
-
-        local consumed = ITEM_HEIGHT
-        if desc and desc~="" then
-            local descFont = DFUI.tools.CreateFont(catPanel, DFUI.Typography.secondary, desc, DESC_COLOR, "LEFT")
-            descFont:SetWidth(PANEL_WIDTH-2*PANEL_INSET-28)
-            descFont:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET + 28, -(innerY + 22))
-            consumed = consumed + math.max(14,SS(11)+2,descFont:GetHeight() or 0)
-        end
 
         if onClick then
             cb:SetScript("OnClick", onClick)
@@ -302,13 +294,13 @@ DFUI:NewMod("Gui-superwow", 3, function()
         end
 
         index:Bind("SuperWoW",key,cb,catPanel.settingsTop+innerY)
-        return cb, consumed
+        return cb,index:CheckLayout(index.entries["SuperWoW."..key],PANEL_WIDTH)
     end
 
     -- Create a slider row inside a category panel, returns slider and inner yOffset consumed
     local function AddSliderRow(catPanel, innerY, key, label, desc, minVal, maxVal, step, fmt, onChanged)
         -- label space above slider
-        local labelGap = 15
+        local labelGap = math.max(18,SS(12)+3)
         local slider = DFUI.tools.CreateIndiSlider(catPanel, nil, label, minVal, maxVal, step)
         slider:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -(innerY + labelGap))
         slider:SetValue(DFUI:GetTempDB("SuperWoW", key) or minVal)
@@ -319,12 +311,15 @@ DFUI:NewMod("Gui-superwow", 3, function()
         end
 
         local consumed = labelGap + 28
-        if desc and desc~="" then
-            local descFont = DFUI.tools.CreateFont(catPanel, DFUI.Typography.secondary, desc, DESC_COLOR, "LEFT")
-            descFont:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -(innerY + consumed))
-            consumed = consumed + math.max(16,SS(11)+2)
+        local r=index.entries["SuperWoW."..key]
+        if r.status then
+            r.caption=T.CreateFont(catPanel,12,r.status,GOLD_COLOR,"LEFT")
+            r.caption:SetPoint("LEFT",slider.label,"RIGHT",10,0)
         end
-
+        local hover=CreateFrame("Frame",nil,catPanel)
+        hover:SetAllPoints(slider.label)
+        hover:EnableMouse(true)
+        index:BindSettingTip(hover,r)
         index:Bind("SuperWoW",key,slider,catPanel.settingsTop+innerY)
         return slider, consumed
     end
@@ -374,15 +369,12 @@ DFUI:NewMod("Gui-superwow", 3, function()
         --=============================
         -- Category 1: 拾取设置
         --=============================
-        -- 放大字体时为标题和描述预留各自的行高。
-        local descY = math.max(28, 12 + SS(T.CATEGORY_FONT_SIZE))
-        local sepY = math.max(44, descY + SS(11) + 3)
+        local sepY=math.max(36,SS(T.CATEGORY_FONT_SIZE)+16)
         local headerHeight = sepY + 6
         local function groupHeader(parent, name, desc)
             parent.settingsTop=yPos
             local title = T.CreateGroupTitle(parent, name, PANEL_INSET)
-            local label = T.CreateFont(parent, 11, desc, DESC_COLOR, "LEFT")
-            label:SetPoint("TOPLEFT", parent, "TOPLEFT", PANEL_INSET + 1, -descY)
+            parent.groupHelp=index:GroupHelp(parent,title,name,desc)
             DFUI.gui.SettingsSkin.Divider(parent,15,sepY)
             return title
         end
@@ -493,7 +485,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
 
         -- Replace the desc with a dynamic style name
         circleDescFont = DFUI.tools.CreateFont(cat2Panel, DFUI.Typography.secondary, circleStyles[DFUI:GetTempDB("SuperWoW", "selectionCircleStyle") or 1] or "", DESC_COLOR, "LEFT")
-        circleDescFont:SetPoint("TOPLEFT", cat2Panel, "TOPLEFT", PANEL_INSET, -(iy + 15 + 28))
+        circleDescFont:SetPoint("TOPLEFT", cat2Panel, "TOPLEFT", PANEL_INSET, -(iy + consumed))
 
         function Setup:SyncSetting(key,w,v)
             self.syncing=true
@@ -575,7 +567,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         local cat4Count = cat4Panel:CreateFontString(nil, "OVERLAY")
         cat4Count:SetFont(DFUI.tools.GUIFont(), SS(11), "OUTLINE")
         DFUI.tools.TrackFont(cat4Count)
-        cat4Count:SetPoint("LEFT", cat4Title, "RIGHT", 8, 0)
+        cat4Count:SetPoint("LEFT", cat4Panel.groupHelp, "RIGHT", 8, 0)
         cat4Count:SetText("(" .. enhCount .. ")")
         cat4Count:SetTextColor(DESC_COLOR[1], DESC_COLOR[2], DESC_COLOR[3])
 
@@ -586,14 +578,19 @@ DFUI:NewMod("Gui-superwow", 3, function()
             iy = iy + consumed
         end
 
-        -- Note at bottom
-        local enhNote = DFUI.tools.CreateFont(cat4Panel, DFUI.Typography.secondary, "更改施法追踪、宏字符上限或聊天气泡后需重载界面。其余设置立即生效。", GOLD_COLOR, "LEFT")
-        enhNote:SetPoint("TOPLEFT", cat4Panel, "TOPLEFT", PANEL_INSET, -iy)
-
-        cat4Height=iy+math.max(22,SS(11)+4)+10
+        cat4Height=iy+10
         cat4Panel:SetHeight(cat4Height)
         yPos = yPos + cat4Height + 12
         panel:SetHeight(yPos + 12)
+        -- These custom cards retain their status and reload controls above the list.
+        for _,card in ipairs({cat1Panel,cat2Panel,cat3Panel,cat4Panel}) do
+            local rows={}
+            for _,r in pairs(index.entries) do
+                if r.tab==6 and r.widget and r.widget:GetParent()==card then table.insert(rows,r) end
+            end
+            table.sort(rows,function(a,b) return a.top<b.top end)
+            if rows[1] then index:AddTopicCard(6,card,rows[1].group,rows,card.settingsTop,12) end
+        end
         if index.panel and index.panel:IsShown() then index:Refresh(true) end
     end
 
@@ -627,7 +624,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
                     Setup:InstallHooks()
                 end
 
-                -- Enable/disable tab 13
+                -- Restore tab navigation when SuperWoW becomes available.
                 if DFUI.gui.Base and DFUI.gui.Base.tabButtons and DFUI.gui.Base.tabButtons[6] then
                     local tab = DFUI.gui.Base.tabButtons[6]
                     if SUPERWOW_VERSION then
@@ -637,11 +634,13 @@ DFUI:NewMod("Gui-superwow", 3, function()
                             DFUI.gui.Base:SelectTab(6)
                         end)
                         tab:SetScript("OnEnter", function()
+                            index:TabHint(6,tab)
                             if 6 ~= DFUI.gui.Base.selectedTab then
                                 tab.highlight:Show()
                             end
                         end)
                         tab:SetScript("OnLeave", function()
+                            if GameTooltip:IsOwned(tab) then GameTooltip:Hide() end
                             if 6 ~= DFUI.gui.Base.selectedTab then
                                 tab.highlight:Hide()
                             end

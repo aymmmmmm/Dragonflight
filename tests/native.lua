@@ -18,6 +18,7 @@ function CreateFrame(_,name)
     end})
 end
 UIParent=CreateFrame()
+GameFontNormal={GetFont=function() return "Fonts/FRIZQT__.TTF",12,"" end}
 WorldFrame=CreateFrame()
 DEFAULT_CHAT_FRAME=CreateFrame()
 local locale=(arg and arg[1]) or "zhCN"
@@ -194,12 +195,15 @@ DFUI.CreateActionButton=function(parent,width,text,click,height)
     merchantButton:SetScript("OnClick",click)
     function merchantButton:SetEnabledDF(on) self.dimmed=not on end
     function merchantButton:Show() self.visible=true end
-    function merchantButton:Hide() self.visible=false end
+    function merchantButton:Hide()
+        self.visible=false
+        if self:GetScript("OnHide") then self:GetScript("OnHide")() end
+    end
     function merchantButton:Enable() self.enabled=true end
     function merchantButton:Disable() self.enabled=false end
     return merchantButton
 end
-MerchantFrame={selectedTab=1,IsVisible=function() return true end}
+MerchantFrame={selectedTab=1,IsVisible=function() return true end,GetFrameLevel=function() return 1 end}
 MerchantFrame_Update=noop
 CursorHasItem=noop
 local item="|cff9d9d9d|Hitem:25:0:0:0|h[test]|h|r"
@@ -215,6 +219,9 @@ DFUI.tempDB.Assist.autoSell=false
 event="MERCHANT_SHOW"
 driver:GetScript("OnEvent")()
 local click=merchantButton:GetScript("OnClick")
+assert(merchantButton.help.heading=="出售灰色物品")
+function merchantButton.help:Hide() self.hidden=true end
+function merchantButton.help:Show() self.hidden=false end
 local tick=driver:GetScript("OnUpdate")
 arg1=.2
 tick()
@@ -237,10 +244,11 @@ tick()
 assert(sold==1,"merchant sale continued on buyback tab")
 assert(rawget(driver,"MERCHANT_UPDATE"))
 event="MERCHANT_UPDATE" driver:GetScript("OnEvent")()
-assert(not merchantButton.visible)
+assert(not merchantButton.visible and merchantButton.help.hidden)
 MerchantFrame.selectedTab=1
 slot=nil driver:GetScript("OnEvent")()
 assert(merchantButton.visible and not merchantButton.enabled and merchantButton.dimmed)
+assert(not merchantButton.help.hidden and merchantButton.help.heading=="暂无可售灰色物品")
 slot=item driver:GetScript("OnEvent")()
 assert(merchantButton.enabled and not merchantButton.dimmed)
 do
@@ -263,7 +271,7 @@ do
     tick()
     assert(sold==1 and merchantButton.enabled)
 end
-click() assert(not merchantButton.enabled and merchantButton.dimmed)
+click() assert(not merchantButton.enabled and merchantButton.dimmed and merchantButton.help.heading=="正在提交出售")
 MerchantFrame.selectedTab=2 driver:GetScript("OnEvent")()
 MerchantFrame.selectedTab=1 driver:GetScript("OnEvent")()
 tick() assert(sold==1 and merchantButton.enabled)
@@ -1353,6 +1361,39 @@ UnitBuff=function(u,i) if i==1 then return DFUI_Libs.raidBuffs.MAGE[1] end end
 UnitDebuff=function(u,i) if i==1 then return "icon",1,"Curse" end end
 R:Auras(cell)
 assert(cell.buffs[1]:IsShown() and cell.dispel:IsShown())
+do
+    local original,coords=GetRaidTargetIndex,SetRaidTargetIconTexture
+    local m=cell.mark
+    local function check(icon,id)
+        assert(icon.path=="Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+        local x,y=mod(id-1,4)/4,math.floor((id-1)/4)/4
+        assert(icon.uv[1]==x and icon.uv[2]==x+.25 and icon.uv[3]==y and icon.uv[4]==y+.25)
+    end
+    function m:SetTexture(path) self.path=path end
+    function m:SetTexCoord(...) self.uv=arg end
+    SetRaidTargetIconTexture=nil
+    for id=1,8 do
+        GetRaidTargetIndex=function() return id end
+        R:Update(cell)
+        R:Auras(cell)
+        assert(m:IsShown() and cell.iconStart==18)
+        check(m,id)
+    end
+    local called
+    SetRaidTargetIconTexture=function(icon,id) called=icon==m and id end
+    GetRaidTargetIndex=function() return 6 end
+    R:Update(cell)
+    assert(called==6)
+    for _,id in ipairs({0,9}) do
+        GetRaidTargetIndex=function() return id end
+        R:Update(cell)
+        R:Auras(cell)
+        assert(not m:IsShown() and cell.iconStart==6)
+    end
+    GetRaidTargetIndex,SetRaidTargetIconTexture=original,coords
+    m.SetTexture,m.SetTexCoord=nil,nil
+    log("PASS: all eight raid atlas cells, native coordinates, invalid and cleared marks")
+end
 UnitBuff=noop UnitDebuff=noop R:Auras(cell)
 assert(not cell.buffs[1]:IsShown() and not cell.dispel:IsShown())
 names.target="enemy" names.targettarget=cell.member
@@ -1429,6 +1470,13 @@ local getSpell=DFUI_Libs.libspell.GetSpellIndex
 DFUI_Libs.libspell.GetSpellIndex=function(self,name) if name=="known" then return 7,"spell" end end
 GetSpellTexture=function(slot,book) assert(slot==7 and book=="spell") return "spellIcon" end
 assert(C:PlayerTexture("known")=="spellIcon")
+for name,record in pairs(DFUI_Libs.spells) do
+    if record.icon=="Ability_Temp" then
+        assert(C:PlayerTexture(name)=="Interface\\Icons\\INV_Misc_QuestionMark")
+        C.action,C.icon,C.untilTime=name,"itemIcon",now+.65
+        assert(C:PlayerTexture(name)=="itemIcon")
+    end
+end
 C.action,C.icon,C.untilTime="bandage","itemIcon",now+.65
 assert(C:PlayerTexture("bandage")=="itemIcon" and not C:PlayerTexture("unknown"))
 now=now+1

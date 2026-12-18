@@ -452,7 +452,10 @@ function DFUI:InitTempDB()
 
     -- 档案没带布局、角色也没有历史位置（全新账号/角色/老档案）→
     -- 套用内置标准布局（core/layout.lua，aym 基准）。有任一已有数据则不碰。
+    self.freshLayout=nil
     if self.defaultFramePos and not next(DFUI_FRAMEPOS) then
+        -- Runtime provenance only. Never classify a matching old save as untouched.
+        self.freshLayout=DFUI_FRAMEPOS
         for fname, pos in pairs(self.defaultFramePos) do
             DFUI_FRAMEPOS[fname] = self:CopyFramePos(pos)
         end
@@ -958,10 +961,123 @@ do
     end
 end
 
+-- Startup only. A visible panel can promote unfinished work without forcing
+-- the other panels to load or waiting for the background grace period.
+local foreground = {}
+local activePanelJob
+local preparation, cursor, delay, lifetime = {}, 1, 4, 45
+-- Some 1.12 clients expose raw counter ticks instead of milliseconds.
+-- Measure across normal rendered frames, never busy-wait during login.
+local ticksPerMS, sampleStart, sampleSeconds = 1, nil, 0
+local function sampleClock(elapsed)
+    if not debugprofilestop or sampleSeconds >= .25 then return end
+    -- The first elapsed interval can include the loading screen even though
+    -- the counter sample started after it. Ignore that partial interval.
+    if not sampleStart or elapsed > .1 then
+        sampleStart, sampleSeconds = debugprofilestop(), 0
+        return
+    end
+    sampleSeconds = sampleSeconds + elapsed
+    if sampleSeconds >= .25 then
+        local rate = (debugprofilestop()-sampleStart)/(sampleSeconds*1000)
+        if rate > 2 then ticksPerMS = rate end
+    end
+end
+function DFUI:PreparePanel(step)
+    table.insert(preparation, step)
+end
+
+local inWorld
+local function finishPreparation()
+    DFUI:SetScript("OnUpdate", nil)
+    lifetime = 0
+    preparation = {}
+end
+
+-- One visible panel per frame. Rotate simultaneous opens, e.g. bank and bags.
+-- Even without a profiling clock the hard item cap bounds each batch.
+local function advancePanel(job, elapsed)
+    local slow = elapsed > .025 or (GetFramerate and GetFramerate() < 45)
+        or (UnitAffectingCombat and UnitAffectingCombat("player"))
+    local start = debugprofilestop and debugprofilestop()
+    local limit = slow and 3 or 8
+    local budget = (slow and .65 or 1.5)*ticksPerMS
+    for i = 1, limit do
+        if not job.owner:IsVisible() then return true end
+        local done, yieldFrame = job.step()
+        if done or job.replaced then return true end
+        if yieldFrame or (start and debugprofilestop()-start >= budget) then break end
+    end
+end
+
+local function prepareOne()
+    local elapsed = arg1
+    sampleClock(elapsed)
+    lifetime = lifetime - elapsed
+    delay = delay - elapsed
+    if foreground[1] then
+        local job = table.remove(foreground, 1)
+        activePanelJob = job
+        local ok, done = pcall(advancePanel, job, elapsed)
+        activePanelJob = nil
+        if not ok then geterrorhandler()(done)
+        elseif not done then table.insert(foreground, job) end
+        return
+    end
+    if lifetime <= 0 then finishPreparation() return end
+    if delay > 0 then return end
+    if elapsed > .025 or (GetFramerate and GetFramerate() < 45)
+        or (UnitAffectingCombat and UnitAffectingCombat("player"))
+        or (IsMouselooking and IsMouselooking()) or (CursorHasItem and CursorHasItem()) then
+        delay = .5
+        return
+    end
+    local start = debugprofilestop and debugprofilestop()
+    local ok, done = pcall(preparation[cursor])
+    if start and debugprofilestop() - start > .6*ticksPerMS then delay = .25 end
+    if not ok or done then
+        table.remove(preparation, cursor)
+    else
+        cursor = cursor + 1
+    end
+    if cursor > table.getn(preparation) then cursor = 1 end
+    if not preparation[1] then finishPreparation() end
+    if not ok then geterrorhandler()(done) end
+end
+
+-- Replace a pending snapshot when a panel is reopened or its data changes.
+function DFUI:StagePanel(owner, step)
+    -- The 45-second deadline applies to hidden work only. A cold first
+    -- display can still borrow the worker, which detaches again when done.
+    if inWorld and not self:GetScript("OnUpdate") then self:SetScript("OnUpdate", prepareOne) end
+    if self:GetScript("OnUpdate") ~= prepareOne then return false end
+    -- A step can synchronously refresh its owner while it is out of the queue.
+    if activePanelJob and activePanelJob.owner == owner then activePanelJob.replaced = true end
+    for _, job in ipairs(foreground) do
+        if job.owner == owner then job.step = step return true end
+    end
+    table.insert(foreground, {owner=owner, step=step})
+    return true
+end
+
 -- init handler
+DFUI:RegisterEvent("PLAYER_ENTERING_WORLD")
+DFUI:RegisterEvent("PLAYER_LEAVING_WORLD")
 DFUI:RegisterEvent("ADDON_LOADED")
 DFUI:RegisterEvent("PLAYER_LOGOUT")
 DFUI:SetScript("OnEvent", function()
+    if event == "PLAYER_ENTERING_WORLD" then
+        inWorld = true
+        delay = 4
+        sampleStart, sampleSeconds = nil, 0
+        if preparation[1] or foreground[1] then DFUI:SetScript("OnUpdate", prepareOne)
+        else finishPreparation() end
+        return
+    elseif event == "PLAYER_LEAVING_WORLD" then
+        inWorld = nil
+        DFUI:SetScript("OnUpdate", nil)
+        return
+    end
     if event == "ADDON_LOADED" then
         DFUI:CheckAddon(arg1)
     end

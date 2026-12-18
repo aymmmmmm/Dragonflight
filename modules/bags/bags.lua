@@ -11,6 +11,17 @@ DFUI:NewDefaults("Bags", {
     freeSlots = {true, "checkbox", nil, "showBags", "功能调整", 10, "显示或隐藏空闲背包栏位", nil, nil},
 })
 
+-- The settings canvas also uses these regions when the bag bar is disabled.
+local bagArt = {iconSize=22, slotSize=30.5, path="Interface\\AddOns\\Dragonflight\\media\\tex\\bags\\"}
+DFUI.BagButtonArt = bagArt
+
+function bagArt.Slot(region, x, y, centerX, centerY)
+    region:SetTexCoord(x/512, (x+61)/512, y/128, (y+61)/128)
+    return (30.5-centerX)/2, (centerY-30.5)/2
+end
+
+bagArt.Portrait = DFUI.ItemArt.Portrait
+
 DFUI:NewMod("Bags", 1, function()
     local f = CreateFrame("Frame")
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -18,7 +29,7 @@ DFUI:NewMod("Bags", 1, function()
         f:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
         local Setup = {
-            texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\bags\\",
+            texpath = bagArt.path,
             fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
 
             bagToggleButton = nil,
@@ -29,8 +40,8 @@ DFUI:NewMod("Bags", 1, function()
                 bagDarkMode = false,
             },
 
-            iconSize = 20,
-            slotSize = 30.5,
+            iconSize = bagArt.iconSize,
+            slotSize = bagArt.slotSize,
         }
 
         function Setup:MainBag()
@@ -68,8 +79,28 @@ DFUI:NewMod("Bags", 1, function()
             end
         end
 
+        -- bagslots2x 的 61×61 裁片以半尺寸显示，图案圆心受右下留白影响。
+        -- 包位内圈 (28.5,28.5)，钥匙圈 (28,28.5)，高亮 (28,28)。
+        function Setup:SlotArt(region, x, y, centerX, centerY)
+            region:SetTexture(self.texpath .. "bagslots2x")
+            local dx,dy = bagArt.Slot(region, x, y, centerX, centerY)
+            region:SetWidth(self.slotSize)
+            region:SetHeight(self.slotSize)
+            region:ClearAllPoints()
+            region:SetPoint("CENTER", dx, dy)
+        end
+
+        function Setup:SlotIcon(icon, path)
+            if not icon then return end
+            local size = path and bagArt.Portrait(icon, path, self.iconSize) or self.iconSize
+            icon:ClearAllPoints()
+            icon:SetPoint("CENTER", 0, 0)
+            icon:SetWidth(size)
+            icon:SetHeight(size)
+            icon:SetDrawLayer("ARTWORK", 2)
+        end
+
         function Setup:SmallBags()
-            local bagAtlas = self.texpath .. "bagslots2x"
             CharacterBag0Slot:SetPoint("RIGHT", MainMenuBarBackpackButton, "LEFT", -16, 0)
 
             for i = 1, 3 do
@@ -82,60 +113,29 @@ DFUI:NewMod("Bags", 1, function()
                 slot:SetScale(1)
                 slot:SetWidth(30)
                 slot:SetHeight(30)
-                local size = self.slotSize
-
                 local normal = slot:GetNormalTexture()
-                normal:SetTexture(bagAtlas)
-                normal:SetTexCoord(0.576172, 0.695312, 0.5, 0.976562)
-                normal:SetWidth(size)
-                normal:SetHeight(size)
-                normal:SetPoint("CENTER", 2, -1)
+                self:SlotArt(normal, 295, 64, 28.5, 28.5)
                 normal:SetDrawLayer("BACKGROUND", 0)
 
                 local highlight = slot:GetHighlightTexture()
                 highlight:SetBlendMode("ADD")
                 highlight:SetAlpha(.4)
-                highlight:SetTexture(bagAtlas)
-                highlight:SetTexCoord(0.699219, 0.818359, 0.0078125, 0.484375)
-                highlight:SetWidth(size)
-                highlight:SetHeight(size)
-                highlight:ClearAllPoints()
-                highlight:SetPoint("CENTER", 2, -1)
+                self:SlotArt(highlight, 358, 1, 28, 28)
 
                 local checked = slot:GetCheckedTexture()
                 if checked then
                     checked:SetAlpha(.7)
-                    checked:SetTexture(bagAtlas)
-                    checked:SetTexCoord(0.699219, 0.818359, 0.0078125, 0.484375)
-                    checked:SetWidth(size)
-                    checked:SetHeight(size)
-                    checked:ClearAllPoints()
-                    checked:SetPoint("CENTER", 2, -1)
+                    self:SlotArt(checked, 358, 1, 28, 28)
                 end
 
                 local pushed = slot:GetPushedTexture()
-                pushed:SetTexture(bagAtlas)
-                pushed:SetTexCoord(0.576172, 0.695312, 0.5, 0.976562)
-                pushed:SetWidth(size)
-                pushed:SetHeight(size)
-                pushed:ClearAllPoints()
-                pushed:SetPoint("CENTER", 2, -1)
+                self:SlotArt(pushed, 295, 64, 28.5, 28.5)
                 pushed:SetDrawLayer("BORDER", 1)
-
-                local iconTexture = _G["CharacterBag" .. i .. "SlotIconTexture"]
-                iconTexture:ClearAllPoints()
-                iconTexture:SetPoint("CENTER", 0, 0)
-                iconTexture:SetWidth(self.iconSize)
-                iconTexture:SetHeight(self.iconSize + 1)
-                iconTexture:SetDrawLayer("BORDER", 2)
+                self:SlotIcon(_G["CharacterBag" .. i .. "SlotIconTexture"])
 
                 if not slot.Border then
-                    local border = slot:CreateTexture("DragonflightUIBagBorder" .. i)
-                    border:SetTexture(bagAtlas)
-                    border:SetTexCoord(0.576172, 0.695312, 0.0078125, 0.484375)
-                    border:SetWidth(size)
-                    border:SetHeight(size)
-                    border:SetPoint("CENTER", 2, -1)
+                    local border = slot:CreateTexture("DragonflightUIBagBorder" .. i, "OVERLAY")
+                    self:SlotArt(border, 295, 1, 28.5, 28.5)
                     slot.Border = border
                 end
             end
@@ -143,58 +143,30 @@ DFUI:NewMod("Bags", 1, function()
 
         function Setup:KeyRing()
             if not KeyRingButton then return end
-            local bagAtlas = self.texpath .. "bagslots2x"
             KeyRingButton:SetWidth(30)
             KeyRingButton:SetHeight(30)
             KeyRingButton:ClearAllPoints()
             KeyRingButton:SetPoint("RIGHT", CharacterBag3Slot, "LEFT", 0, 0)
             KeyRingButton:SetScale(1)
-            local size = self.slotSize
 
             local normal = KeyRingButton:GetNormalTexture()
-            normal:SetTexture(bagAtlas)
-            normal:SetTexCoord(0.822266, 0.941406, 0.0078125, 0.484375)
-            normal:SetWidth(size)
-            normal:SetHeight(size)
-            normal:ClearAllPoints()
-            normal:SetPoint("CENTER", 2, -1)
+            self:SlotArt(normal, 421, 1, 28, 28.5)
             normal:SetDrawLayer("BORDER", 1)
-
-            local highlight = KeyRingButton:GetHighlightTexture()
-            highlight:SetTexture(bagAtlas)
-            highlight:SetTexCoord(0.699219, 0.818359, 0.0078125, 0.484375)
-            highlight:SetWidth(size)
-            highlight:SetHeight(size)
-            highlight:ClearAllPoints()
-            highlight:SetPoint("CENTER", 2, -1)
+            self:SlotArt(KeyRingButton:GetHighlightTexture(), 358, 1, 28, 28)
 
             local pushed = KeyRingButton:GetPushedTexture()
-            pushed:SetTexture(bagAtlas)
-            pushed:SetTexCoord(0.699219, 0.818359, 0.0078125, 0.484375)
-            pushed:SetWidth(size)
-            pushed:SetHeight(size)
-            pushed:ClearAllPoints()
-            pushed:SetPoint("CENTER", 2, -1)
+            self:SlotArt(pushed, 358, 1, 28, 28)
             pushed:SetDrawLayer("OVERLAY", 7)
 
             if not KeyRingButton.Icon then
                 local icon = KeyRingButton:CreateTexture("KeyRingIconTexture")
-                icon:SetTexture(self.texpath .. "KeyRing-Bag-Icon")
-                icon:SetWidth(self.iconSize + 0.5)
-                icon:SetHeight(self.iconSize + 0.5)
-                icon:SetPoint("CENTER", 0, 0)
-                icon:SetDrawLayer("ARTWORK", 2)
+                self:SlotIcon(icon, self.texpath .. "KeyRing-Bag-Icon")
                 KeyRingButton.Icon = icon
             end
 
             if not KeyRingButton.Border then
-                local border = KeyRingButton:CreateTexture("KeyRingBorder")
-                border:SetTexture(bagAtlas)
-                border:SetTexCoord(0.699219, 0.818359, 0.5, 0.976562)
-                border:SetWidth(size)
-                border:SetHeight(size)
-                border:SetPoint("CENTER", 2, -1)
-                border:SetDrawLayer("OVERLAY", 1)
+                local border = KeyRingButton:CreateTexture("KeyRingBorder", "OVERLAY")
+                self:SlotArt(border, 358, 64, 28, 28.5)
                 KeyRingButton.Border = border
             end
         end
@@ -228,11 +200,13 @@ DFUI:NewMod("Bags", 1, function()
                 local bagID = i + 1
                 local texture = GetInventoryItemTexture("player", ContainerIDToInventoryID(bagID))
 
-                if texture then
-                    SetPortraitToTexture(iconTexture, texture)
-                    iconTexture:Show()
-                else
-                    iconTexture:Hide()
+                if iconTexture then
+                    if texture then
+                        self:SlotIcon(iconTexture, texture)
+                        iconTexture:Show()
+                    else
+                        iconTexture:Hide()
+                    end
                 end
             end
         end
@@ -484,7 +458,12 @@ DFUI:NewMod("Bags", 1, function()
             end
         end
 
+        -- Treat all bag buttons as one hover region. Defer the fade across gaps.
+        local fadeTimer=CreateFrame("Frame")
+        fadeTimer:Hide()
         callbacks.hoverShow = function(value)
+            fadeTimer:Hide()
+            fadeTimer:SetScript("OnUpdate",nil)
             local function SetBagAlpha(alpha)
                 MainMenuBarBackpackButton:SetAlpha(alpha)
                 local toggleBags = DFUI:GetTempDB("Bags", "toggleBags")
@@ -510,13 +489,17 @@ DFUI:NewMod("Bags", 1, function()
 
             if value then
                 local function FadeIn(frame)
-                    UIFrameFadeIn(frame, 0.5, 0, 1)
+                    UIFrameFadeIn(frame, .16, frame:GetAlpha() or 0, 1)
                 end
                 local function FadeOut(frame)
-                    UIFrameFadeOut(frame, 0.5, 1, 0)
+                    UIFrameFadeOut(frame, .25, frame:GetAlpha() or 1, 0)
                 end
 
+                local inside=false
                 local function OnEnter()
+                    fadeTimer:Hide()
+                    if inside then return end
+                    inside=true
                     FadeIn(MainMenuBarBackpackButton)
                     local toggleBags = DFUI:GetTempDB("Bags", "toggleBags")
                     for i = 0, 3 do
@@ -530,6 +513,13 @@ DFUI:NewMod("Bags", 1, function()
                 end
 
                 local function OnLeave()
+                    fadeTimer.untilTime=GetTime()+.14
+                    fadeTimer:Show()
+                end
+                fadeTimer:SetScript("OnUpdate",function()
+                    if GetTime()<fadeTimer.untilTime then return end
+                    fadeTimer:Hide()
+                    inside=false
                     FadeOut(MainMenuBarBackpackButton)
                     local toggleBags = DFUI:GetTempDB("Bags", "toggleBags")
                     for i = 0, 3 do
@@ -540,7 +530,7 @@ DFUI:NewMod("Bags", 1, function()
                         if toggleBags and HasKey() then FadeOut(KeyRingButton) else KeyRingButton:SetAlpha(0) end
                     end
                     if DFUI.bagToggleButton and DFUI:GetTempDB("Bags", "showToggle") then FadeOut(DFUI.bagToggleButton) end
-                end
+                end)
 
                 MainMenuBarBackpackButton:SetScript("OnEnter", OnEnter)
                 MainMenuBarBackpackButton:SetScript("OnLeave", OnLeave)

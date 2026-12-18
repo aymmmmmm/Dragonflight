@@ -93,7 +93,6 @@ modules\menu\addons.lua
 modules\micro\micro.lua
 modules\frames\frames.lua
 modules\panels\paperdoll.lua
-modules\panels\battlegrounds.lua
 modules\panels\scrollbar.lua
 modules\panels\bank.lua
 modules\panels\equipment.lua
@@ -103,6 +102,7 @@ modules\bags\itemtips.lua
 modules\panels\characterstats.lua
 modules\panels\charactersidebar.lua
 modules\panels\character.lua
+modules\panels\battlegrounds.lua
 modules\panels\merchant.lua
 modules\panels\taxi.lua
 modules\panels\petition.lua
@@ -134,6 +134,8 @@ modules\ui\tooltip.lua
 modules\ui\talents.lua
 modules\ui\errorHandler.lua
 modules\ui\cooldowns.lua
+modules\ui\itemdelta.lua
+modules\ui\itemreplacement.lua
 modules\ui\itemcompare.lua
 modules\ui\colors.lua
 modules\ui\combopoints.lua
@@ -216,6 +218,7 @@ modules\gui\mods.lua
 modules\gui\migration.lua
 modules\gui\superwow.lua
 modules\gui\assist.lua
+modules\gui\combat_demo.lua
 
 # BINDINGS
 Bindings.xml

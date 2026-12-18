@@ -47,6 +47,8 @@ end
 -- The title can stay visible while minimized. Keep the top corners on it,
 -- independent of the lower frame. The inner separator belongs to the rail.
 function skin.Window(work,title,main,rail,height)
+    -- The Escape menu has a fixed title and body on the same frame.
+    local single=title==main
     local first=not title.band
     if first then
         local tl=corner(title,"frame-tl","TOPLEFT",-1,0,63.5,32)
@@ -63,7 +65,7 @@ function skin.Window(work,title,main,rail,height)
         local bottom=left and "BOTTOMLEFT" or "BOTTOMRIGHT"
         local x=left and -1 or 5
         local width=left and 8 or 16
-        if first then
+        if first and not single then
             local upper=texture(title,"frame-"..side)
             upper:SetWidth(width)
             upper:SetPoint(point,title,point,x,-32)
@@ -71,14 +73,15 @@ function skin.Window(work,title,main,rail,height)
         end
         local lower=texture(main,"frame-"..side)
         lower:SetWidth(width)
-        lower:SetPoint(point,main,point,x,0)
+        lower:SetPoint(point,main,point,x,single and -32 or 0)
         lower:SetPoint(bottom,main,bottom,x,27)
     end
-    local pad=work.rail and 8 or 17
-    local l=corner(main,"inner-left","TOPLEFT",pad,0,32,height)
-    local r=corner(main,"inner-right","TOPRIGHT",-pad,0,32,height)
+    local pad=single and 10 or work.rail and 8 or 17
+    local top=single and -32 or 0
+    local l=corner(main,"inner-left","TOPLEFT",pad,top,32,height)
+    local r=corner(main,"inner-right","TOPRIGHT",-pad,top,32,height)
     between(main,"inner-fill",l,r)
-    corner(rail,"inner-rule","TOPRIGHT",0,0,2,height)
+    if rail then corner(rail,"inner-rule","TOPRIGHT",0,0,2,height) end
 end
 
 function skin.Group(parent,width,height)
@@ -98,12 +101,11 @@ end
 function skin.Search(edit)
     edit:SetBackdrop(nil)
     local size=DFUI.tools.ScaledSize(DFUI.Typography.body)
-    local hint,clear=DFUI.StylePanelSearch(edit,size)
+    local hint,clear=DFUI.StylePanelSearch(edit,size,DFUI.tools.GUIFont())
     local height=math.max(22,size+8)
     for _,t in ipairs({edit.capLeft,edit.center,edit.capRight}) do t:SetHeight(height) end
     DFUI.tools.TrackFont(edit)
     DFUI.tools.TrackFont(hint)
-    DFUI.Typography.SearchInput(edit,DFUI.tools.GUIFont(),size)
     clear:SetScript("OnClick",function() edit:SetText("") edit:SetFocus() end)
 end
 
@@ -210,11 +212,17 @@ end
 
 -- UIPanelButtonNoTooltipTemplate keeps both 12px end caps fixed. Change
 -- the three files in place without detaching any native texture handles.
-local function panelButton(b)
-    local h=math.min(b:GetHeight(),math.max(22,DFUI.tools.ScaledSize(13)+8))
+local function panelButton(b,fullFace)
+    local h=fullFace and b:GetHeight() or math.min(b:GetHeight(),math.max(22,DFUI.tools.ScaledSize(13)+8))
     local left=corner(b,"button-left","LEFT",0,0,12,h)
     local right=corner(b,"button-right","RIGHT",0,0,12,h)
     local mid=between(b,"button",left,right)
+    if fullFace then
+        -- Remove the shadow padding so the metal rim meets the hit rectangle.
+        left:SetTexCoord(3/16,1,3/32,31/32)
+        mid:SetTexCoord(0,1,3/32,31/32)
+        right:SetTexCoord(0,13/16,3/32,31/32)
+    end
     b.dfFace=mid
     local hi=b.dfHighlight
     hi:ClearAllPoints()
@@ -240,7 +248,7 @@ local function panelButton(b)
     b:SetScript("OnHide",release)
 end
 
-function skin.Button(b,primary)
+function skin.Button(b,primary,fullFace)
     if b.dfFace or b.tabLeft then return end
     b:SetBackdrop(nil)
     local text=b.text:GetText()
@@ -248,7 +256,7 @@ function skin.Button(b,primary)
     b.text:SetFont(DFUI.tools.GUIFont(),size,"")
     DFUI.Typography.Shadow(b.text)
     local arrow=not b.popup and (text=="<" or text==">")
-    if not arrow and primary then return panelButton(b) end
+    if not arrow and primary then return panelButton(b,fullFace) end
     local name=arrow and (text=="<" and "back" or "next") or "dropdown"
     local face=texture(b,name)
     face:SetAllPoints(b)
@@ -347,6 +355,10 @@ end
 function skin.Slider(w)
     if w.dfThumb then return end
     w:SetBackdrop(nil)
+    if w.valueText then
+        w.valueText:SetFont(DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(DFUI.Typography.number),"")
+        DFUI.Typography.Shadow(w.valueText)
+    end
     local left=corner(w,"slider-left","LEFT",0,0,11,17)
     local right=corner(w,"slider-right","RIGHT",0,0,11,17)
     between(w,"slider-middle",left,right)
@@ -493,6 +505,8 @@ function skin.PlaceControl(panel,w,kind,column,y,rowHeight)
         w:SetWidth(30) w:SetHeight(29)
         skin.AnchorControl(w,panel,"TOPLEFT",column,-y)
         local left,right=column-8,space-30
+        -- The independent help target must never toggle its neighbouring checkbox.
+        if w.dfInline then left=8 end
         if w.SetHitRectInsets then w:SetHitRectInsets(-left,-right,-2,31-height) end
         local glow=w.areaGlow
         glow:ClearAllPoints()

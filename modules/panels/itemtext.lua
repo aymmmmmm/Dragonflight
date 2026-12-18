@@ -51,12 +51,8 @@ DFUI:NewMod("ItemText", 5, function()
 
     -- 金环书本图标（照 questlog.lua 配方；UI-QuestLog-BookIcon 即接任务面板无 NPC 时的同款圆形书图标）
     if customBg and not customBg._dfBookIcon then
-        local bookIcon = customBg:CreateTexture(nil, "ARTWORK")
-        bookIcon:SetTexture("Interface\\QuestFrame\\UI-QuestLog-BookIcon")
-        bookIcon:SetPoint("TOPLEFT", customBg, "TOPLEFT", -3, 6)
-        bookIcon:SetWidth(56)
-        bookIcon:SetHeight(56)
-        customBg._dfBookIcon = bookIcon
+        DFUI.SetQuestBookIcon(customBg.portrait)
+        customBg._dfBookIcon = customBg.portrait
     end
 
     -- 滚动条轨道装饰：1.12 源码里这仨叫 ItemTextScrollFrameTop/Middle/Bottom（$parentTop 挂

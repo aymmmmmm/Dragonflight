@@ -14,6 +14,19 @@ local aliases = {
 }
 local tags = {
     ["Errors.bugOnlyDFUI"]="只看 DFUI",
+    ["Chat.outline"]="聊天文字描边 字体描边",
+    ["Map.trackCycle"]="追踪技能 采集追踪 采矿 采药",
+    ["Chat.history"]="聊天记录 聊天历史",
+    ["WorldMap.reveal"]="地图全开 地图迷雾 地图探索",
+    ["Ui.lowHpWarn"]="残血 低血量 红屏 屏幕发红",
+    ["Ui.hideErrorMessage"]="屏幕红字 错误红字",
+    ["Mini.totFrameScale"]="目标的目标头像 tot",
+    ["Tooltip.toolTipMouse"]="鼠标跟随 跟随鼠标 提示框位置",
+    ["Bars.hotkeyShow"]="快捷键显示 按键文字",
+    ["Bars.mainBarGrid"]="技能栏布局 动作条行数 按钮排列",
+    ["Bags.markNew"]="新物品提示 新物品高亮",
+    ["Bags.rememberStock"]="小号库存 其他角色库存",
+    ["Items.stockDetails"]="小号库存 其他角色库存",
     ["Assist.autoRelease"]="自动释放灵魂（回尸）",
     ["Assist.autoStance"]="自动切换姿态",
     ["Assist.masterOn"]="辅助总开关（启用已勾选的功能）",
@@ -83,13 +96,36 @@ for _,link in ipairs(shortcuts) do
     tags[link[2]]=link[1].." "..link[3].." "..(tags[link[2]] or "")
 end
 
+local interactions={
+    {id="open.editor",action="editor",title="进入编辑模式",path="界面 · 移动框体、吸附对齐、微调或还原位置",
+        keywords=" 编辑模式 编辑布局 布局模式 拖拽 拖动 移动框体 框体移动 调整位置 重置位置 还原位置 微调 吸附 对齐 网格 移动头像 移动动作条 "},
+    {id="open.binding",action="binding",title="快捷绑定",path="动作条 · 指向按钮设置快捷键，或按键查找按钮",
+        keywords=" 快捷绑定 快速绑定 快捷键 绑定快捷键 快捷键绑定 改键 悬停绑定 设置快捷键 按键绑定 快捷键设置 "},
+    {id="open.native",action="native",title="打开按键设置",path="系统 · 查看全部按键和角色专用设置",
+        keywords=" 按键设置 按键绑定 改键 快捷键设置 "},
+    {id="open.book",action="book",title="打开法术书",path="法术书 · 在窗口下方锁定或解锁动作条",
+        keywords=" 锁定动作条 动作条锁定 解锁动作条 锁定技能栏 技能拖放 "},
+}
 function S:HomeLinks(parent)
+    for i,r in ipairs(interactions) do
+        local item=r
+        local b=T.CreateButton(parent,r.title,176,31)
+        b:SetPoint("TOPLEFT",parent,"TOPLEFT",35+(i-1)*185,-127)
+        b:SetScript("OnClick",function() S:Jump(item) end)
+        b:SetScript("OnEnter",function() S:SettingTip(this,item,true) end)
+        b:SetScript("OnLeave",T.LeavePanelTip)
+    end
     self.homeLinks={}
     T.CreateGroupTitle(parent,"常用设置",35)
     for i,link in ipairs(shortcuts) do
         local id=link[2]
         local button=T.CreateButton(parent,link[1],176,34)
         button:SetPoint("TOPLEFT",parent,"TOPLEFT",35+math.mod(i-1,4)*185,-44-math.floor((i-1)/4)*42)
+        button:SetScript("OnEnter",function()
+            local r=S.entries[id]
+            if r then S:Describe(r) S:SettingTip(this,r,true) end
+        end)
+        button:SetScript("OnLeave",T.LeavePanelTip)
         button:SetScript("OnClick",function() S:Jump(S.entries[id]) end)
         self.homeLinks[id]=button
     end
@@ -112,7 +148,8 @@ local choices={
 }
 local quality={[0]="粗糙","普通","优秀","精良","史诗","传说"}
 function S:DisplayValue(m,k,v)
-    if m=="Bars" and string.find(k,"Grid$") then
+    if m~="full" and v=="FRIZQT__.TTF" then return "游戏默认字体"
+    elseif m=="Bars" and string.find(k,"Grid$") then
         local grid=DFUI.BarLayouts[v]
         if grid then return grid.rows.."×"..grid.cols end
     elseif m=="Raid" and k=="rangeAlpha" then
@@ -122,6 +159,8 @@ function S:DisplayValue(m,k,v)
         or (m=="GUI-Dragonflight" and k=="sideView") or (m=="Orbs" and k=="lowHealthAlert")
         or string.find(k,"DarkMode$")) then
         return string.format("%.0f%%",v*100)
+    elseif m=="Loot" and (k=="hold_time" or k=="fade_time") and type(v)=="number" then
+        return string.format("%.1f 秒",v)
     elseif m=="Loot" and k=="glow_threshold" then return quality[v]
     elseif m=="Assist" and k=="targetArrowStyle" then
         for _,style in ipairs(DFUI.Assist.TargetArrowStyles) do
@@ -130,20 +169,97 @@ function S:DisplayValue(m,k,v)
     elseif m~="full" and choices[k] and (GetLocale()=="zhCN" or GetLocale()=="zhTW") then return choices[k][v] end
 end
 
--- Short labels on the player page. Keep full names in results and tooltips.
-local playerLabels={
+-- Keep the full titles and older search terms even where the page already
+-- identifies the unit or action bar.
+for _,unit in ipairs({"Player","Target"}) do
+    tags[unit..".textColoringHealth"]="按生命值比例调整文字颜色"
+    tags[unit..".textColoringResource"]="按资源比例调整文字颜色"
+end
+local unitLabels={
     eliteBorder="头像边框样式", frameScale="框架大小", classPortrait="使用职业图标作为头像",
     frameHide="非战斗时满血隐藏框架", textShow="显示生命值和资源值", textMaxShow="显示最大值",
-    textColoringHealth="按生命值比例调整文字颜色", textColoringResource="按资源比例调整文字颜色",
+    textColoringHealth="按生命值比例为文字着色", textColoringResource="按资源比例为文字着色",
+    frameFont="字体", healthSize="生命值字号", manaSize="资源值字号",
 }
+local barLabels={
+    mainBarBG="显示背景",mainBarScale="缩放",mainBarSpacing="按钮间距",
+    mainBarAlpha="不透明度",mainBarGrid="按钮布局",
+    gryphoonScale="装饰缩放",gryphoonAlpha="装饰不透明度",gryphoonX="水平偏移",gryphoonY="垂直偏移",
+    pagingShow="显示翻页按钮",pagingScale="按钮缩放",pagingX="水平偏移",
+}
+for _,bar in ipairs({"multiBarOne","multiBarTwo","multiBarThree","multiBarFour","petbar","shapeshift"}) do
+    barLabels[bar.."Scale"]="缩放"
+    barLabels[bar.."Spacing"]="按钮间距"
+    barLabels[bar.."Alpha"]="不透明度"
+    barLabels[bar.."Grid"]="按钮布局"
+end
+-- Keep the complete note and legacy wording in the search index.
+local zh=GetLocale()=="zhCN" or GetLocale()=="zhTW"
+local helpRules={
+    ["SuperWoW.shiftloot"]={status="优先于插件拾取设置"},
+    ["SuperWoW.fov"]={status="需重载", title="视野范围"},
+    ["SuperWoW.uncapSounds"]={status="开启 64，关闭 12"},
+    ["SuperWoW.castTracking"]={status="需重载"},
+    ["SuperWoW.macroExtend"]={status="需重载"},
+    ["SuperWoW.spellLink"]={status="Shift ＋ 左键", title="插入法术链接"},
+    ["SuperWoW.mouseoverCast"]={icon="info"},
+    ["SuperWoW.chatBubbles"]={status="需重载"},
+    ["HealPredict.showTarget"]={icon="info"},
+    ["HealPredict.predictOverheal"]={status="0 表示不超出生命上限"},
+    ["Shield.shieldGlow"]={title="护盾溢出时显示光柱"},
+    ["Shield.shieldShowText"]={title="生命值后显示护盾总量"},
+    ["Shield.shieldTrackWards"]={icon="info", title="追踪单属性防护结界"},
+    ["Shield.shieldUncertainMark"]={icon="info", title="估算值前显示 ~"},
+    ["Shield.shieldSuppressCutout"]={icon="warning", status="也会关闭平滑动画"},
+    ["Map.trackCycle"]={icon="info"},
+    ["Map.trackWaypoint"]={status="Alt ＋ 左键标点"},
+    ["WorldMap.windowed"]={status="需重载", title="世界地图窗口模式", detail="拖动标题移动地图，按住 Shift 滚轮调透明度。切换后需重载。"},
+    ["Nameplates.renderMode"]={status="切换需重载 · 完整模式按角色保存"},
+    ["Errors.hideErrors"]={status="诊断仍会记录"},
+    ["Ui.turtleAdjustments"]={status="需重载", title="乌龟服适配", detail="自动检测客户端，重载后生效。"},
+    ["ItemCompare.enableItemCompare"]={status="按住 Shift 查看"},
+    ["ItemCompare.showDelta"]={icon="info", detail="绿色表示增加，红色表示减少。只计固定属性，不含天赋、触发效果和套装联动。"},
+    ["Loot.extend_quality"]={icon="info", detail="只按最高品质加时一次。绿色加 0.3 秒，蓝色及以上加 1 秒。"},
+    ["Loot.no_animation"]={status="仍保留停留时间"},
+    ["Items.bagRightClick"]={status="Shift 保留原操作"},
+    ["Assist.autoQuestTurnin"]={status=zh and "多项奖励由你选择" or "Choose rewards yourself"},
+    ["Assist.autoBag"]={icon="info"},
+    ["Assist.autoSell"]={icon="warning", status=zh and "打开商人窗口即出售" or "Sells on vendor open", detail=zh and "跳过受保护的物品和包位。只想手动出售，可在「背包 → 交易与商人」开启出售按钮。" or nil},
+    ["Assist.autoRepair"]={icon="warning", status=zh and "会花钱修理全部装备" or "Pays for all repairs"},
+    ["Assist.autoBoP"]={icon="warning", status=zh and "含组队，优先于单人设置" or "Includes group loot", title=zh and "自动确认拾取绑定" or nil},
+    ["Assist.autoRoll"]={icon="warning", status=zh and "选「放弃」会自动放弃物品" or "Pass gives up the item", detail=zh and "按品质分别选择。选「手动」时保留投骰窗口，选「放弃」会自动放弃该物品。" or nil},
+    ["Assist.autoRelease"]={icon="warning", status=zh and "硬核角色请勿开启" or "Unsafe for Hardcore", title=zh and "死亡 2 秒后自动释放灵魂" or nil, detail=zh and "硬核角色请勿开启。等待期间收到复活请求，会取消本次自动释放。" or nil},
+    ["Assist.autoLearnReplace"]={status=zh and "替换动作条上的旧等级" or "Replaces old ranks"},
+    ["Assist.uiMarkKnown"]={icon="info"},
+    ["Assist.safeHealth"]={status=zh and "40% 警告，25% 闪红" or "40% warning · 25% flash"},
+    ["Assist.safeBreath"]={status=zh and "低于 1/2 警告，低于 1/3 闪红" or "1/2 warning · 1/3 flash"},
+    ["Assist.uiAttackBar"]={icon="info"},
+    ["Assist.uiQuickMark"]={status=zh and "双击目标框" or "Double-click target"},
+    ["Assist.uiMobInfo"]={status=zh and "需服务器支持" or "Server support required"},
+    ["Assist.linkItemEnUS"]={status=zh and "Alt ＋ 左键" or "Alt + click"},
+    ["Assist.linkPfQuest"]={status=zh and "Ctrl ＋ 左键 · 需 pfQuest" or "Ctrl + click · pfQuest"},
+    ["Assist.guildCombatAlert"]={icon="warning", status=zh and "发送到公会频道" or "Posts in guild chat"},
+    ["Assist.guildSimMode"]={icon="warning", status=zh and "关闭时 /dfgb 也会发到公会" or "Off: /dfgb posts to guild", title=zh and "模拟模式" or nil, detail=zh and "启用战斗播报后，先开启模拟模式再输入 /dfgb，样例就只对你可见。关闭模拟模式会发到公会频道。" or nil},
+    ["Chat.history"]={title="保存聊天记录",status="关闭即清除",detail="每个角色的每个聊天窗口保存最近 30 条消息。关闭时清除记录。"},
+    ["Raid.height"]={title="成员高度"},
+    ["Raid.rows"]={title="每行或每列人数"},
+}
+
 function S:Add(m,k,tab,group,title,note,dependency)
     local id=m.."."..k
     local r=self.entries[id] or {id=id,m=m,k=k}
     self.entries[id]=r
     r.tab,r.group,r.title,r.note,r.dep=tab,group or "",title or k,note or "",dependency
-    if m=="Player" then r.short=playerLabels[k] end
+    if m=="Player" or m=="Target" then r.short=unitLabels[k]
+    elseif m=="Bars" then r.short=barLabels[k] end
     local display=DFUI.gui.SettingTitles and DFUI.gui.SettingTitles[id]
     if display then r.legacy=r.title r.title=display end
+    local rule=helpRules[id]
+    if rule then
+        r.icon,r.status=rule.icon,rule.status
+        if rule.title then r.oldTitle,r.title=r.title,rule.title end
+        if rule.detail then r.oldNote,r.note=r.note,rule.detail end
+    end
     local first=firstTitle[r.title]
     if first and first~=r then first.repeated,r.repeated=true,true else firstTitle[r.title]=r end
     r.search=nil
@@ -246,6 +362,8 @@ function S:MarkConflict(r)
             GameTooltip:SetOwner(w,"ANCHOR_RIGHT")
             GameTooltip:SetText(why,unpack(warning))
             GameTooltip:AddLine(detail,1,1,1,1)
+            if r.note and r.note~="" then GameTooltip:AddLine(r.note,1,1,1,1) end
+            GameTooltip:AddLine("当前值  "..S:ValueText(r).."    默认值  "..S:DefaultText(r),.78,.74,.65,1)
             GameTooltip:Show()
         end)
         DFUI.env.HookScript(w,"OnLeave",function()
@@ -256,6 +374,7 @@ function S:MarkConflict(r)
 end
 
 function S:RefreshConflicts(tab)
+    if self.elements and not self.base.workspace then self.elements:RefreshHelpLabels(tab) end
     if tab==5 and self.raidCard then self.raidCard:Refresh() end
     for _,r in pairs(self.entries) do
         if r.tab==tab and r.widget then self:MarkConflict(r) end
@@ -266,10 +385,12 @@ function S:Bind(m,k,widget,top,desc,height)
     local r=self.entries[m.."."..k]
     if r then
         r.widget,r.top,r.desc,r.rowHeight=widget,top,desc,height
+        if r.tab==4 or r.tab==6 or r.tab==17 then self:BindSettingTip(widget,r) end
         -- Do not let an expanded hit area reach the next column or an inline selector.
         if widget.label and widget.SetChecked and (r.tab==4 or r.tab==6 or r.tab==16 or r.tab==17) then
+            if r.oldTitle then widget.label:SetText(r.title) end
             local limit=r.tab==4 and widget.labelLimit or (r.tab==16 and (k=="bugOnlyDFUI" and 170 or 280) or 385)
-            local width=math.min(limit or 175,math.ceil(widget.label:GetStringWidth() or 0)+8)
+            local width=math.min(limit or 175,math.ceil(widget.label:GetStringWidth() or 0)+(r.icon and 5 or 8))
             T.CheckboxArea(widget,0,width,1)
         end
         if self.base and self.base.workspace then self.base.workspace:Registered(r)
@@ -280,54 +401,89 @@ end
 -- Classify existing cards, keeping shared switches and their dependent rows together.
 -- Use the source module even when categoryOverride places a card under another frame.
 local topics={
+    [6]={["拾取设置"]="拾取与尸体",["视觉设置"]="视野与光圈",["声音设置"]="声音",["增强功能"]="施法与聊天"},
     [7]={Bars="主动作条",["主动作条装饰"]="装饰与翻页",["主动作条翻页"]="装饰与翻页",
         ["多功能条 1"]="下方动作条",["多功能条 2"]="下方动作条",
         ["多功能条 3"]="侧边动作条",["多功能条 4"]="侧边动作条",
-        ["动作信息"]="快捷键与宏",["文字设置"]="快捷键与宏",["宠物条"]="宠物与姿态",["变形条"]="宠物与姿态",
-        Orbs="血球与蓝球",Cooldowns="冷却与战斗提示",RangeIndicator="冷却与战斗提示",ComboPoints="冷却与战斗提示"},
-    [8]={Bags="背包按钮",["物品窗口"]="背包与银行",Items="物品与商人"},
+        ["动作信息"]="快捷键与宏",["宏文字"]="快捷键与宏",["文字设置"]="快捷键与宏",["宠物条"]="宠物与姿态",["变形条"]="宠物与姿态",
+        Orbs="血球与蓝球",Cooldowns="冷却数字",RangeIndicator="距离提示",ComboPoints="连击点"},
+    [8]={Bags="背包按钮",["物品窗口"]="背包与银行",["背包与银行"]="背包与银行",["物品提示"]="物品提示",Items="交易与商人"},
     [9]={Cast="施法条",TargetCast="施法条",Nameplates="姓名板",Ui="姓名板"},
-    [10]={Chat="聊天窗口",["时间戳"]="时间显示",["聊天交互"]="输入与交互"},
-    [11]={["GUI-Dragonflight"]="设置窗口",Ui="界面与提醒",Errors="界面与提醒",MacroTools="界面与提醒",
-        Tooltip="提示与装备",ItemCompare="提示与装备",Character="提示与装备",Loot="拾取与投骰"},
-    [13]={Map="小地图",Collector="小地图",WorldMap="世界地图",
-        ["顶部面板"]="地区与时间",["小地图文字设置"]="地区与时间",["顶部面板区域"]="地区与时间",["顶部面板时间"]="地区与时间"},
-    [14]={Player="玩家头像",Target="目标头像",Mini="队伍与宠物",Focus="焦点头像",
+    [10]={Chat="聊天窗口",["时间戳"]="时间戳",["聊天交互"]="输入与交互",["网址与链接"]="网址与链接"},
+    [11]={["GUI-Dragonflight"]="设置窗口",Ui="镜头与外观",Errors="错误与警报",["错误与警报"]="错误与警报",MacroTools="宏命令",
+        Tooltip="鼠标提示",ItemCompare="装备与对比",Character="装备与对比",Loot="拾取与投骰"},
+    [12]={Micro="按钮与间距",["外观"]="颜色与图标",["功能调整"]="帧率与延迟"},
+    [13]={Map="小地图",Collector="缩放与按钮",WorldMap="世界地图",["地图缩放"]="缩放与按钮",
+        ["信息栏"]="地区与时间",["小地图文字设置"]="地区与时间",["信息栏区域"]="地区与时间",["信息栏时间"]="地区与时间"},
+    [14]={Player="玩家头像",Target="目标头像",Mini="小队、宠物与目标的目标",Focus="焦点头像",
         ["战斗效果"]="战斗与休息",["休息效果"]="战斗与休息",PVPIcon="战斗与休息",
         ["玩家"]="玩家光环",["目标"]="目标光环",["队伍"]="队伍光环",["宠物"]="宠物光环",
         Auras="独立增益栏",Colors="职业与资源颜色",HealPredict="治疗预读",Shield="护盾吸收"},
     [15]={Xprep="外观与字体",["经验条"]="经验条",["声望条"]="声望条"},
 }
+-- Keep related objects together even when some modules have no controls.
+local topicOrder={
+    [7]={"主动作条","下方动作条","侧边动作条","宠物与姿态","快捷键与宏","冷却数字","距离提示","连击点","血球与蓝球","装饰与翻页"},
+    [8]={"背包与银行","背包按钮","物品提示","交易与商人"},
+    [10]={"聊天窗口","时间戳","输入与交互","网址与链接"},
+    [11]={"设置窗口","镜头与外观","错误与警报","鼠标提示","装备与对比","拾取与投骰","宏命令"},
+    [12]={"按钮与间距","颜色与图标","帧率与延迟"},
+    [13]={"小地图","世界地图","地区与时间","缩放与按钮"},
+    [14]={"玩家头像","目标头像","焦点头像","小队、宠物与目标的目标","玩家光环","目标光环","队伍光环","宠物光环","独立增益栏","战斗与休息","职业与资源颜色","治疗预读","护盾吸收"},
+    [15]={"经验条","声望条","外观与字体"},
+}
+local formerTopics={
+    ["冷却数字"]="冷却与战斗提示",["距离提示"]="冷却与战斗提示",["连击点"]="冷却与战斗提示",
+    ["时间戳"]="时间显示",["小队、宠物与目标的目标"]="队伍与宠物",
+    ["鼠标提示"]="提示与装备",["装备与对比"]="提示与装备",
+    ["镜头与外观"]="界面与提醒",["错误与警报"]="界面与提醒",["宏命令"]="界面与提醒",
+    ["接受与交还任务"]="接交任务",["危险警报"]="安全模块",
+}
 local pages={}
 function S:TabHint(tab,button)
     local page=pages[tab]
-    if not page or table.getn(page.names)<2 then return end
+    local names=page and page.names
+    if tab==5 then names={"小队与宠物","团队布局","治疗与状态","光环追踪","点击施法","框架管理"}
+    elseif tab==16 then names={"错误记录","错误通知"} end
+    if not names or table.getn(names)<2 then return end
     GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
     GameTooltip:SetText(self.base.tabs[tab])
-    for i=1,table.getn(page.names),3 do
-        GameTooltip:AddLine(table.concat(page.names,"  ·  ",i,math.min(i+2,table.getn(page.names))),1,1,1)
+    for i=1,table.getn(names),3 do
+        GameTooltip:AddLine(table.concat(names,"  ·  ",i,math.min(i+2,table.getn(names))),1,1,1)
     end
     GameTooltip:Show()
 end
 
 function S:AddTopicCard(tab,panel,category,rows,top,gap)
     local names=topics[tab]
-    if panel and not names and tab~=4 and tab~=17 then return end
-    local topic=names and (names[category] or names[rows[1].m] or "其他") or (panel and category)
+    if not names and tab~=4 and tab~=17 then return end
+    local topic=names and (names[category] or names[rows[1].m] or "其他") or category
     local page=pages[tab] or {cards={},names={},counts={},first={},total=0,gap=gap,top=top}
-    if panel then page.bottom=top+panel:GetHeight()+gap else page.pending=true end
+    if panel then page.bottom=top+panel:GetHeight()+gap end
     pages[tab]=page
+    if not panel then page.pending=true end
     local card={panel=panel,topic=topic,rows=rows}
     table.insert(page.cards,card)
-    -- The micro menu has cards but no topic picker.
-    if not topic then return card end
     if not page.counts[topic] then
-        table.insert(page.names,topic)
+        local at=table.getn(page.names)+1
+        if topicOrder[tab] then
+            at=1
+            for _,name in ipairs(topicOrder[tab]) do
+                if name==topic then break end
+                if page.counts[name] then at=at+1 end
+            end
+        end
+        table.insert(page.names,at,topic)
         page.counts[topic]=0
     end
     for _,r in ipairs(rows) do
         r.topic,r.search=topic,nil
-        if panel then r.cardOffset=r.top-top end
+        if panel then
+            r.cardOffset,r.section,r.listOrder=r.top-top,panel.shortTitle,r.top
+        else
+            -- Search needs the original row order before pixel offsets exist.
+            r.listOrder=page.total+1
+        end
         page.first[topic]=page.first[topic] or r
         page.counts[topic]=page.counts[topic]+1
         page.total=page.total+1
@@ -347,7 +503,7 @@ function S:EnsureSettingsTab(tab)
             card.build=nil
             for _,r in ipairs(card.rows) do
                 r.pendingKind=nil
-                if card.topic then r.cardOffset=r.top-y end
+                r.cardOffset,r.listOrder=r.top-y,r.top
                 added[r.id]=self.elements.controls[r.id]
             end
         end
@@ -366,7 +522,11 @@ function S:EnsureSettingsTab(tab)
     child:SetHeight(y+50)
     self.elements.tabPositions[tab]=-y
     page.pending=nil
-    self.elements:DependencyHandler(added)
+    self.elements:DependencyHandler(added,tab)
+end
+
+function S:EnsureUnitSettings()
+    self:EnsureSettingsTab(14)
 end
 
 local function updateHeader(page,topic)
@@ -381,6 +541,76 @@ local function updateHeader(page,topic)
     page.toggle.text:SetText(topic=="全部" and "返回分类" or "全部 "..page.total)
 end
 
+-- Cross-page links use the same guarded navigation as search. Keep one widget per key.
+local related={
+    [8]={{"自动出售灰色物品","Assist.autoSell"},{"自动修理","Assist.autoRepair"},{"装备对比","ItemCompare.enableItemCompare"}},
+    ["背包与商人"]={{"手动出售灰色物品","Items.sellJunkButton"},{"背包布局","Bags.inventoryMode"},{"已学配方","Assist.uiMarkKnown"}},
+    ["交易与商人"]={{"自动出售灰色物品","Assist.autoSell"},{"自动修理","Assist.autoRepair"},{"已学配方","Assist.uiMarkKnown"}},
+    ["主动作条"]={{"自动更新技能等级","Assist.autoLearnReplace"},{"快捷键文字","Bars.hotkeyShow"},{"冷却数字","Cooldowns.showText"}},
+    ["技能与配方"]={{"主动作条","Bars.mainBarScale"},{"材料用途","Items.professionDetails"}},
+    ["装备与对比"]={{"物品提示","Items.itemDetails"},{"品质边框","Items.qualityBorders"}},
+    ["鼠标提示"]={{"物品提示","Items.itemDetails"},{"装备对比","ItemCompare.enableItemCompare"}},
+    ["拾取与投骰"]={{"自动拾取","Loot.autoloot"},{"自动投骰","Assist.autoRoll"},{"拾取绑定","Assist.autoBoP"}},
+    ["拾取与尸体"]={{"拾取窗口","Loot.scale"},{"自动投骰","Assist.autoRoll"}},
+    ["玩家头像"]={{"玩家光环","Auras.playerBuffs"},{"治疗预读","HealPredict.predictOverheal"},{"护盾吸收","Shield.shieldShowBar"}},
+    ["目标头像"]={{"目标光环","Auras.targetBuffs"},{"目标施法条","TargetCast.showBar"},{"姓名板","Nameplates.renderMode"}},
+    ["目标光环"]={{"目标头像","Target.frameScale"},{"独立增益栏","Auras.buffBarMode"}},
+    ["玩家光环"]={{"玩家头像","Player.frameScale"},{"独立增益栏","Auras.buffBarMode"}},
+    ["小队、宠物与目标的目标"]={{"小队光环","Auras.partyBuffs"},{"宠物光环","Auras.petBuffs"},{"团队布局","Raid.width"}},
+    ["治疗预读"]={{"团队治疗预读","Raid.prediction"},{"护盾吸收","Shield.shieldShowBar"}},
+    ["宏命令"]={{"宏名称","Bars.macroShow"},{"宏字符上限","SuperWoW.macroExtend"}},
+    ["网址与链接"]={{"法术链接","SuperWoW.spellLink"},{"英文物品链接","Assist.linkItemEnUS"}},
+    ["快捷键与宏"]={{"宏命令","MacroTools.commands"},{"宏字符上限","SuperWoW.macroExtend"}},
+    ["施法条"]={{"姓名板施法条","Nameplates.castbar"},{"快捷键","Bars.hotkeyShow"}},
+    ["错误与警报"]={{"错误通知","Errors.bugAutoToast"},{"危险警报","Assist.safeHealth"}},
+    ["聊天窗口"]={{"聊天气泡","SuperWoW.chatBubbles"},{"英文链接","Assist.linkItemEnUS"}},
+    ["小地图"]={{"世界地图坐标","WorldMap.coordinates"},{"小地图时钟","Map.mapTime"}},
+}
+local function showRelated(page,topic,y)
+    local links=related[topic] or related[page.tab]
+    if page.links then page.links:Hide() end
+    if not links or page.tab==4 then return y end
+    if not page.links then
+        local f=CreateFrame("Frame",nil,page.child)
+        page.links=f
+        f:SetWidth(454)
+        f:SetHeight(36)
+        local text=T.CreateFont(f,12,"相关设置",DFUI.Typography.hint)
+        text:SetPoint("LEFT",f,"LEFT",0,0)
+        f.buttons={}
+        for i=1,3 do
+            local b=T.CreateButton(f,"",96,28,true,DFUI.Typography.gold)
+            skin.ListEntry(b)
+            b:SetScript("OnClick",function() S:Jump(this.entry) end)
+            b:SetScript("OnEnter",function() S:Describe(this.entry) S:SettingTip(this,this.entry,true) end)
+            b:SetScript("OnLeave",T.LeavePanelTip)
+            b:SetScript("OnHide",T.LeavePanelTip)
+            f.buttons[i]=b
+        end
+    end
+    local f,x=page.links,82
+    for i,b in ipairs(f.buttons) do
+        local link=links[i]
+        local r=link and S.entries[link[2]]
+        b.entry=r
+        if r and (r.tab~=page.tab or r.topic~=topic) and (r.tab~=6 or SUPERWOW_VERSION) then
+            b.text:SetFont(T.GUIFont(),math.min(16,T.ScaledSize(12)),"")
+            local width=math.ceil(DFUI.MeasureWidth(link[1],b.text))+20
+            b:ClearAllPoints()
+            b:SetPoint("LEFT",f,"LEFT",x,0)
+            b:SetWidth(width)
+            b.text:SetText(link[1])
+            b:Show()
+            x=x+width+4
+        else b:Hide() end
+    end
+    if x==82 then return y end
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT",page.child,"TOPLEFT",skin.cardInset+10,-y)
+    f:Show()
+    return y+f:GetHeight()
+end
+
 -- Keep fixed controls (reload, master switch) above the first card in both views.
 local function layout(page,topic)
     local child=page.child
@@ -390,7 +620,7 @@ local function layout(page,topic)
         if topic=="全部" or topic==card.topic then
             if panel.shortTitle then panel.heading:SetText(topic=="全部" and panel.fullTitle or panel.shortTitle) end
             panel:ClearAllPoints()
-            if page.tab==4 or page.tab==17 then panel:SetPoint("TOP",child,"TOP",0,-y)
+            if page.tab==4 or page.tab==6 or page.tab==17 then panel:SetPoint("TOP",child,"TOP",0,-y)
             else panel:SetPoint("TOPLEFT",child,"TOPLEFT",skin.cardInset,-y) end
             panel:Show()
             for _,r in ipairs(card.rows) do r.top=y+r.cardOffset end
@@ -407,6 +637,7 @@ local function layout(page,topic)
             y=y+button:GetHeight()+page.gap
         end
     end
+    y=showRelated(page,topic,y)
     child:SetHeight(y+page.tail)
     page.current=topic
     if topic~="全部" then page.last=topic end
@@ -417,7 +648,7 @@ end
 -- when a wrapped description changes height, including in the full list.
 function S:PreviewColumns(narrow,scroll,folded)
     local page=self.topicPage
-    if not page or page.tab==4 then return scroll end
+    if not page or page.tab==4 or page.tab==6 then return scroll end
     local width=narrow and (page.tab==17 and 470 or 500) or folded and 633 or 800
     if page.width==width then return scroll end
     local anchor,delta
@@ -442,6 +673,7 @@ function S:PreviewColumns(narrow,scroll,folded)
 end
 
 local function selectTopic(page,topic)
+    T.CloseHelp()
     T.CloseDropDown()
     S:Dismiss()
     if topic~=page.current then
@@ -490,28 +722,33 @@ function S:ShowTopics(tab)
         local header=CreateFrame("Frame",nil,base.tabFrame)
         page.header=header
         header:SetPoint("TOPRIGHT",base.mainFrame,"TOPRIGHT",-148,-18)
-        header:SetWidth(tab==9 and 300 or 172)
+        -- Leave room for the page title and preview toggle at the folded width.
+        local count=table.getn(page.names)
+        local direct=count<=4 and (tab==6 or tab==8 or tab==9 or tab==10 or tab==12 or tab==13 or tab==15)
+        local stride=count==4 and 82 or 100
+        local menuWidth=tab==14 and 252 or 168
+        header:SetWidth(direct and (count*stride+94) or menuWidth+4)
         header:SetHeight(30)
         local toggle
-        if tab==9 then
+        if direct then
             page.buttons={}
             for i,name in ipairs(page.names) do
                 local topic=name
-                local button=T.CreateButton(header,topic,92,30,true)
-                button:SetPoint("TOPLEFT",header,"TOPLEFT",(i-1)*98,0)
+                local button=T.CreateButton(header,topic,stride-2,30,true)
+                button:SetPoint("TOPLEFT",header,"TOPLEFT",(i-1)*stride,0)
                 button:SetScript("OnClick",function() selectTopic(page,topic) end)
                 page.buttons[topic]=button
             end
-            toggle=T.CreateButton(header,"",100,30)
-            toggle:SetPoint("TOPLEFT",header,"TOPLEFT",196,0)
+            toggle=T.CreateButton(header,"",94,30)
+            toggle:SetPoint("TOPLEFT",header,"TOPLEFT",count*stride,0)
         else
-            local picker=T.CreateIndiDropDown(header,nil,page.names,168,35,function(value) selectTopic(page,value) end)
+            local picker=T.CreateIndiDropDown(header,nil,page.names,menuWidth,35,function(value) selectTopic(page,value) end)
             page.picker=picker
             skin.MenuArrow(picker)
             picker:SetPoint("TOPLEFT",header,"TOPLEFT",0,2)
             picker.text:SetTextColor(unpack(DFUI.Typography.gold))
             picker.choiceLabel=function(name) return name.."  ("..page.counts[name]..")" end
-            toggle=T.CreateButton(picker.popup,"",162,28,true,DFUI.Typography.gold)
+            toggle=T.CreateButton(picker.popup,"",menuWidth-6,28,true,DFUI.Typography.gold)
             skin.ListEntry(toggle)
             toggle:SetPoint("TOP",picker.popup,"TOP",0,-4)
             picker.popup.topicToggle=toggle
@@ -524,13 +761,41 @@ function S:ShowTopics(tab)
     page.header:Show()
 end
 
-function S:RevealTopic(r,fromPreview)
+function S:RevealTopic(r,fromPreview,fromSearch)
     local page=self.topicPage
-    if page and r.topic and page.tab==r.tab and page.current~="全部" and r.topic~=page.current then
+    if page and r.topic and page.tab==r.tab and (fromSearch or page.current~="全部") and r.topic~=page.current then
         layout(page,r.topic)
         self.base.scrollFrame:UpdateScrollChildRect()
         if not fromPreview then DFUI.gui.Samples:Tab(r.tab) end
     end
+end
+
+-- A player can type an object and its label together, e.g. 目标生命值字号.
+-- Restrict combinations to the control's own object, not the whole page.
+local subjects={
+    Player="玩家 自己 头像 玩家头像", Target="目标 目标头像", Raid="团框 团队框架",
+    Cooldowns="冷却 技能冷却", Cast="读条 施法条", Chat="聊天", Map="小地图",
+    Tooltip="鼠标提示 提示框", ItemCompare="装备 装备对比", Bags="背包", Loot="拾取",
+    ["GUI-Dragonflight"]="设置 配置窗口",
+}
+local function spoken(text)
+    text=string.gsub(text,"的","")
+    text=string.gsub(text,"不透明度","透明度")
+    text=string.gsub(text,"缩放","大小")
+    text=string.gsub(text,"血量","生命值")
+    return text
+end
+local function joinedLabels(r)
+    local title=spoken(r.lower)
+    if r.tab==4 then return title end
+    local field=spoken(r.short or r.title)
+    field=string.gsub(field,"^显示","")
+    local labels={title,field}
+    if r.topic then table.insert(labels,r.topic..field) end
+    for subject in string.gfind(subjects[r.m] or "","%S+") do
+        table.insert(labels,subject..field)
+    end
+    return string.lower(table.concat(labels," "))
 end
 
 function S:Describe(r)
@@ -547,14 +812,176 @@ function S:Describe(r)
     local original=r.path
     if r.topic and not route then
         r.path=page.." / "..r.topic
-        if r.group~=r.topic then r.path=r.path.." / "..r.group end
+        local section=r.section or r.group
+        local prefix=r.topic.." - "
+        if string.find(section,prefix,1,true)==1 then section=string.sub(section,string.len(prefix)+1) end
+        if section~=r.topic and section~=page then r.path=r.path.." / "..section end
+    end
+    -- Dedicated tools keep their own navigation; use their actual tab labels.
+    if r.tab==16 then r.path=page.." / "..r.group end
+    if r.raidPage and self.raidCard and self.raidCard.tabs[r.raidPage] then
+        local label=self.raidCard.tabs[r.raidPage].text:GetText()
+        r.path=page..(label=="常用" and " / " or " / 更多设置 / ")..label
     end
     if route then
         r.path=route.object.section.." / "..route.object.name.." / "..route.name
         r.object=route.object.name
     end
+    if r.m=="full" and not route then r.path=self.base.tabs[9].." / 姓名板 / "..r.path end
     r.lower=string.lower(r.title)
-    r.search=string.lower(table.concat({r.title,r.path,original,r.id,r.note,r.short or "",r.legacy or "",r.oldGroup or "",aliases[r.m] or "",tags[r.id] or ""}," "))
+    r.joined=joinedLabels(r)
+    r.visibleSearch=string.lower(table.concat({r.title,r.path,r.short or ""}," "))
+    r.search=r.visibleSearch.." "..string.lower(table.concat({original,r.id,r.note,r.oldNote or "",r.oldTitle or "",r.status or "",r.legacy or "",r.oldGroup or "",formerTopics[r.topic] or "",aliases[r.m] or "",tags[r.id] or ""}," "))
+end
+
+-- Common player tasks can span several tabs. Only promote exact phrases,
+-- leaving arbitrary keyword searches, module conflicts and history intact.
+local tasks={}
+local function task(phrases,ids)
+    local order={}
+    local n=0
+    for id in string.gfind(ids,"%S+") do
+        n=n+1
+        order[id]=n
+    end
+    for phrase in string.gfind(phrases,"%S+") do tasks[phrase]=order end
+end
+
+task("头像字体","Player.frameFont Target.frameFont Mini.frameFont")
+task("头像文字颜色","Player.textColoringHealth Player.textColoringResource Target.textColoringHealth Target.textColoringResource")
+task("玩家血量字体 自己血量字体","Player.healthSize Player.frameFont")
+task("目标血量字体","Target.healthSize Target.frameFont")
+task("头像大小 头像缩放","Player.frameScale Target.frameScale Mini.partyFrameScale Mini.petFrameScale Focus.focusFrameScale")
+task("血条大小 血条尺寸","full.nameplates.width full.nameplates.heighthealth Player.frameScale Target.frameScale Raid.width Raid.height")
+task("头顶血条大小 姓名板大小 敌人血条大小 怪物血条大小","full.nameplates.width full.nameplates.heighthealth Nameplates.renderMode")
+task("血条宽度 姓名板宽度 头顶血条宽度","full.nameplates.width")
+task("血条高度 姓名板高度 头顶血条高度","full.nameplates.heighthealth")
+task("姓名板字体 姓名板字号","full.global.font_unit full.global.font_unit_size full.nameplates.use_unitfonts")
+task("姓名板透明度","full.nameplates.notargalpha")
+task("姓名板点击穿透 姓名板鼠标穿透","full.nameplates.clickthrough")
+task("头顶血条 姓名板","Nameplates.renderMode full.nameplates.showhostile full.nameplates.showfriendly Ui.showPlates")
+task("敌人血条","Nameplates.renderMode full.nameplates.showhostile Ui.showPlates")
+task("友方血条 友方姓名板","full.nameplates.showfriendly")
+task("敌方血条 敌方姓名板","full.nameplates.showhostile")
+task("自己头像 玩家头像大小 人物头像大小 自己头像大小 玩家血条大小 自己血条大小","Player.frameScale")
+task("目标头像大小 目标血条大小","Target.frameScale")
+task("小队头像 小队头像大小 队伍头像大小 小队血条 小队血条大小","Mini.partyFrameScale Raid.partyMode")
+task("宠物头像 宠物头像大小 宠物血条 宠物血条大小","Mini.petFrameScale")
+task("焦点头像 焦点头像大小 焦点框架大小","Focus.focusFrameScale")
+task("目标的目标 目标的目标大小","Mini.totFrameScale Tooltip.showTargetTarget")
+task("团框大小 团队框架大小 团框血条 团队血条大小","Raid.width Raid.height Raid.scale")
+task("团框缩放 团队缩放","Raid.scale")
+task("小队转团队 小队用团框 团队模式","Raid.partyMode Raid.hideParty")
+task("治疗预读 预估治疗","HealPredict.enabled Raid.prediction Raid.healDisplay")
+task("护盾条 护盾值","Shield.shieldShowBar Shield.shieldShowText")
+task("低血量 低血量报警 残血提示","Ui.lowHpWarn Ui.lowHpThreshold Assist.safeHealth Orbs.lowHealthAlert")
+
+for unit,key in pairs({["玩家"]="player",["自己"]="player",["目标"]="target",["小队"]="party",["队伍"]="party",["宠物"]="pet"}) do
+    local prefix="Auras."..key
+    for _,kind in ipairs({"buff","debuff","增益","减益","光环"}) do
+        local label=unit..kind
+        local harmful=kind=="debuff" or kind=="减益"
+        task(label,prefix..(harmful and "Debuffs" or "Buffs"))
+        task(label.."大小 "..label.."图标大小",prefix.."AuraSize")
+        task(label.."时间 "..label.."倒计时",prefix..(harmful and "ShowDebuffTimer" or "ShowBuffTimer"))
+    end
+    task(unit.."图标大小",prefix.."AuraSize")
+end
+task("buff大小 debuff大小 光环大小","Auras.playerAuraSize Auras.targetAuraSize Auras.partyAuraSize Auras.petAuraSize Auras.buffBarSize")
+task("动作条透明度","Bars.mainBarAlpha Bars.multiBarOneAlpha Bars.multiBarTwoAlpha Bars.multiBarThreeAlpha Bars.multiBarFourAlpha")
+task("动作条间距","Bars.mainBarSpacing Bars.multiBarOneSpacing Bars.multiBarTwoSpacing Bars.multiBarThreeSpacing Bars.multiBarFourSpacing")
+task("动作条布局","Bars.mainBarGrid Bars.multiBarOneGrid Bars.multiBarTwoGrid Bars.multiBarThreeGrid Bars.multiBarFourGrid")
+task("宏文字","Bars.macroShow Bars.macroScale Bars.macroColour")
+task("动作条大小 技能栏大小 技能条大小 动作条缩放","Bars.mainBarScale")
+task("按键显示 动作条快捷键 快捷键 快捷键文字 隐藏快捷键","Bars.hotkeyShow Bars.hotkeyScale Bars.hotkeyFont")
+task("技能冷却 冷却倒计时 技能倒计时 冷却数字 倒计时","Cooldowns.showText Cooldowns.fontSize Cooldowns.minDuration")
+task("冷却字体 冷却字号","Cooldowns.fontSize")
+task("读条时间 施法时间","Cast.showTime")
+task("施法条高度 读条高度","Cast.barHeight")
+task("施法条大小 读条大小 读条长度","Cast.barWidth Cast.barHeight")
+task("目标读条 目标施法条","TargetCast.showBar")
+task("姓名板读条 姓名板施法条","Nameplates.castbar full.nameplates.showcastbar")
+task("背包格子数 背包剩余空间","Bags.freeSlots")
+task("物品id 物品编号","Items.itemDetails")
+task("鼠标提示跟随鼠标 提示框跟随鼠标","Tooltip.toolTipMouse")
+task("背包大小 背包缩放 银行大小","Bags.inventoryScale")
+task("背包合并 合并背包 整合背包 背包布局","Bags.inventoryMode")
+task("银行合并 合并银行","Bags.mergeBank")
+task("背包搜索 银行搜索 搜索物品","Items.bagSearch")
+task("物品价格 商店价格 卖价","Items.vendorPrice")
+task("物品对比 装备比较 装备对比","ItemCompare.enableItemCompare ItemCompare.alwaysCompare ItemCompare.showDelta")
+task("装等 物品等级 装备等级 装备评分","Character.showItemLevel Items.itemDetails")
+task("卖灰 卖垃圾 出售灰色物品","Assist.autoSell Items.sellJunkButton")
+task("一键卖灰 一键卖垃圾 手动卖灰","Items.sellJunkButton")
+task("自动卖灰 自动出售 自动卖垃圾","Assist.autoSell")
+task("自动修理 自动修装备","Assist.autoRepair")
+task("拾取","Loot.autoloot SuperWoW.autoloot SuperWoW.shiftloot Loot.autopickup_bop Assist.autoBoP Loot.scale Assist.autoRoll")
+task("光环","Auras.playerBuffs Auras.targetBuffs Auras.partyBuffs Auras.petBuffs Auras.buffBarMode Raid.tracking")
+task("诊断","Errors.bugOnlyDFUI Errors.bugAutoToast Errors.hideErrors")
+task("自动拾取 自动捡东西 自动捡取 自动摸尸","Loot.autoloot SuperWoW.autoloot SuperWoW.shiftloot")
+task("拾取动画 拾取淡出 拾取停留","Loot.no_animation Loot.hold_time Loot.fade_time Loot.extend_quality")
+task("拾取绑定 自动确认绑定","Loot.autopickup_bop Assist.autoBoP")
+task("自动投骰 自动roll 自动投点 自动掷骰","Assist.autoRoll Assist.rollGray Assist.rollGreen Assist.rollBlue Assist.rollEpic")
+task("自动接任务","Assist.autoQuestAccept")
+task("自动交任务","Assist.autoQuestTurnin")
+task("聊天时间颜色","Chat.chatTimestampColor")
+task("聊天时间格式","Chat.timestampFormat")
+task("聊天时间 聊天时间戳 时间戳","Chat.chatTimestamps Chat.timestampFormat Chat.timestampBrackets Chat.chatTimestampColor")
+task("聊天记录 聊天历史","Chat.history")
+task("小地图大小 小地图缩放","Map.mapSize")
+task("地图坐标 大地图坐标 世界地图坐标","WorldMap.coordinates")
+task("地图时间 小地图时间","Map.mapTime Map.timeFormat12h")
+task("镜头距离 最远视距 拉远镜头","Ui.cameraDistanceFactor")
+task("经验条大小","Xprep.xpBarWidth Xprep.xpBarHeight")
+task("声望条大小","Xprep.repBarWidth Xprep.repBarHeight")
+task("设置字体大小 插件设置字体大小 设置字号 界面字体大小","GUI-Dragonflight.guiFontScale")
+task("插件报错 lua错误 报错 错误提示","Errors.hideErrors Errors.bugAutoToast Errors.bugOnlyDFUI Ui.hideErrorMessage")
+task("伤害统计 dps统计","Meter.enabled")
+task("姓名板减益 姓名板debuff","full.nameplates.showdebuffs full.nameplates.debuffsize")
+task("姓名板减益大小 姓名板debuff大小","full.nameplates.debuffsize")
+task("姓名板血量 姓名板血量数字","full.nameplates.showhp full.nameplates.hptextformat")
+task("姓名板仇恨颜色 仇恨变色","full.nameplates.barcombatstate full.nameplates.outcombatstate")
+task("物品边框 品质边框 装备边框","Items.qualityBorders Character.showItemRarity Loot.quality_border")
+task("背包新物品 新物品标记","Bags.markNew")
+task("小号库存 其他角色库存","Items.stockDetails Bags.rememberStock")
+task("装备属性对比 属性变化 装备差值","ItemCompare.showDelta ItemCompare.enableItemCompare")
+task("自动对比 不按shift对比","ItemCompare.alwaysCompare")
+task("地图按钮 小地图按钮 小地图缩放按钮","Map.showZoom Map.scaleZoom Collector.enabled")
+task("小地图追踪 切换追踪","Map.trackCycle")
+task("小地图标点 标点追踪 导航标记 小地图导航","Map.trackWaypoint")
+task("队友信号 小地图信号 地图标记提示 ping","Map.showPing")
+task("地名位置 信息栏位置 小地图信息栏 上下切换","Map.headerBelow")
+task("自动切换声望 声望追踪","Xprep.autoTrack")
+task("微型菜单大小 菜单栏大小","Micro.microScale")
+task("帧率 延迟 fps","Micro.smallFPS")
+task("聊天气泡","SuperWoW.chatBubbles")
+task("法术链接 发送技能","SuperWoW.spellLink")
+task("游戏后台声音 后台声音","SuperWoW.backgroundsound")
+task("视野 视角范围 fov","SuperWoW.fov Ui.cameraDistanceFactor")
+task("宏长度 宏字数","SuperWoW.macroExtend")
+task("鼠标指向 鼠标指向施法","SuperWoW.mouseoverCast")
+task("团框字体 团队名字大小","Raid.nameSize")
+task("团框光环 团队增益","Raid.tracking Raid.trackSize Raid.buffs")
+task("团框蓝条 团队法力条","Raid.hidePower Raid.powerSize Raid.powerSide")
+task("团框距离 超出距离变暗","Raid.rangeAlpha")
+task("快捷键大小 按键字号","Bars.hotkeyScale")
+task("宏名字 宏名称","Bars.macroShow Bars.macroScale")
+task("自动下马 自动下坐骑","Assist.autoDismount")
+task("技能升级 自动升级技能 自动替换技能 自动更新技能等级","Assist.autoLearnReplace")
+task("已学配方 配方染色 已学图纸","Assist.uiMarkKnown")
+task("自动开包 自动打开背包","Assist.autoBag")
+task("目标箭头","Assist.uiTargetArrow Assist.targetArrowStyle")
+task("技能施法追踪","SuperWoW.castTracking")
+task("插件错误记录 错误日志","Errors.bugOnlyDFUI Errors.bugAutoToast")
+
+local verbs={"关闭","关掉","开启","打开","调整","修改","改","设置","显示","隐藏"}
+local function taskOrder(query)
+    if tasks[query] then return tasks[query] end
+    for _,verb in ipairs(verbs) do
+        if string.find(query,verb,1,true)==1 then
+            return tasks[string.sub(query,string.len(verb)+1)]
+        end
+    end
 end
 
 function S:Find(query)
@@ -563,6 +990,14 @@ function S:Find(query)
     for word in string.gfind(string.lower(query or ""),"%S+") do table.insert(words,word) end
     local phrase=table.concat(words," ")
     local compact=table.concat(words,"")
+    local joined=spoken(compact)
+    local order=taskOrder(compact) or (joined~=compact and taskOrder(joined))
+    local priority
+    if order and order["Loot.autoloot"] and self.entries["Loot.autoloot"] then
+        priority=self:Prerequisite(self.entries["Loot.autoloot"])
+    elseif order and order["Nameplates.castbar"] and DFUI.Plates.active then
+        priority="full.nameplates.showcastbar"
+    end
     for _,r in pairs(self.entries) do
         self:Describe(r)
         local match=true
@@ -575,23 +1010,47 @@ function S:Find(query)
                 match=false break
             end
         end
-        if match and self:Include(r) then
+        local position=order and order[r.id]
+        local combined=joined~="" and string.find(r.joined,joined,1,true)
+        if (match or position or combined) and self:Include(r) then
+            r.taskPosition=position and (r.id==priority and 0 or position) or nil
             r.rank=0
             if phrase~="" then
-                if r.id=="Assist.autoRoll" and (phrase=="自动投骰" or phrase=="自动 roll") then r.rank=-1
-                elseif r.lower==phrase or r.lower==compact or string.lower(r.id)==phrase then r.rank=0
+                if r.lower==phrase or r.lower==compact or string.lower(r.id)==phrase then r.rank=0
                 elseif string.find(r.lower,phrase,1,true) then r.rank=1
-                else r.rank=2 end
+                elseif combined then r.rank=2
+                else
+                    r.rank=2
+                    for _,word in ipairs(words) do
+                        if not string.find(r.visibleSearch,word,1,true) then r.rank=3 break end
+                    end
+                end
             end
             table.insert(found,r)
         end
     end
     table.sort(found,function(a,b)
         if self.recent and a.order~=b.order then return a.order<b.order end
+        if a.taskPosition~=b.taskPosition then
+            if not a.taskPosition then return false end
+            if not b.taskPosition then return true end
+            return a.taskPosition<b.taskPosition
+        end
         if a.rank~=b.rank then return a.rank<b.rank end
         if a.path~=b.path then return a.path<b.path end
+        -- Use the original page order within a section, even after folding the preview.
+        if (a.listOrder or 0)~=(b.listOrder or 0) then return (a.listOrder or 0)<(b.listOrder or 0) end
         return a.id<b.id
     end)
+    if compact~="" and not self.changed and not self.recent and not self.pendingOnly then
+        for i=table.getn(interactions),1,-1 do
+            local r=interactions[i]
+            if r.title==compact or string.find(r.keywords," "..compact.." ",1,true) then
+                r.topic="快捷操作"
+                table.insert(found,1,r)
+            end
+        end
+    end
     return found
 end
 
@@ -639,19 +1098,31 @@ function S:LocalReason(r)
         return "请在「完整姓名板」中设置施法条"
     elseif r.id=="Errors.bugAutoToast" and DFUI:GetTempDB("Errors","enabled") and DFUI:GetTempDB("Errors","hideErrors") then
         return "已关闭 DFUI 错误提示"
+    elseif r.id=="Shield.shieldShowText" and not DFUI:GetTempDB("Player","textShow") then
+        return "请先开启玩家数值"
     elseif r.id=="Loot.autopickup_bop" and DFUI.Assist:IsEnabled("autoBoP") then
         return self.reasonText.autoBoP
     elseif r.id=="Loot.autoloot" and SUPERWOW_VERSION and type(SetAutoloot)=="function" then
         if DFUI:GetTempDB("SuperWoW","shiftloot") then return self.reasonText.shiftLoot end
         if DFUI:GetTempDB("SuperWoW","autoloot") then return self.reasonText.autoLoot end
     end
+    local parent=self:RequiredSetting(r)
+    if parent then return "请先开启「"..parent.title.."」" end
+end
+
+-- Link to the first switch the player can actually enable. A nested setting
+-- can have several disabled ancestors, including one in a different group.
+function S:RequiredSetting(r)
     local parent=r.dep
+    local first
     for i=1,12 do
         if not parent then break end
         local row=self.entries[r.m.."."..parent]
-        if not DFUI:GetTempDB(r.m,parent) then return "请先开启「"..(row and row.title or parent).."」" end
-        parent=row and row.dep
+        if not row then break end
+        if not DFUI:GetTempDB(r.m,parent) then first=row end
+        parent=row.dep
     end
+    return first
 end
 
 function S:Reason(r)
@@ -662,6 +1133,118 @@ function S:Reason(r)
         if reason then conflict=conflict.." · "..reason end
     end
     return conflict,warning,detail
+end
+
+function S:Prerequisite(r)
+    if r.m=="Auras" and self:ModeReason(r.m,r.k) then return "Auras.buffBarMode"
+    elseif r.field then
+        if r.field.def.mod=="Cooldowns" and DFUI.Plates.active and not DFUI.Plates.active.config.useSharedTimers then return "full.dfui.useSharedTimers" end
+    elseif r.tab~=4 and S.entries[r.m..".enabled"] and not r.widget and not r.pendingKind then return r.m..".enabled"
+    elseif r.tab==17 and r.k~="masterOn" and not DFUI:GetTempDB("Assist","masterOn") then return "Assist.masterOn"
+    elseif (r.m=="Player" or r.m=="Target") and (r.k=="textColoringHealth" or r.k=="textColoringResource")
+        and DFUI.Tweaks:On(22)=="生命渐变与资源色" then return "Colors.statusTextMode"
+    elseif r.id=="Shield.shieldShowText" and not DFUI:GetTempDB("Player","textShow") then return "Player.textShow"
+    elseif r.id=="Loot.autoloot" and S:Reason(r)==S.reasonText.shiftLoot then return "SuperWoW.shiftloot"
+    elseif r.id=="Loot.autoloot" and S:Reason(r)==S.reasonText.autoLoot then return "SuperWoW.autoloot"
+    elseif r.id=="Loot.autopickup_bop" and S:Reason(r)==S.reasonText.autoBoP then return "Assist.autoBoP"
+    elseif r.id=="Nameplates.castbar" and DFUI.Plates.active then return "full.nameplates.showcastbar"
+    elseif r.id=="Errors.bugAutoToast" and S:Reason(r) then return "Errors.hideErrors"
+    elseif r.m=="Raid" and S:ModeReason(r.m,r.k) then
+        return DFUI:GetTempDB("Raid","compact") and "Raid.compact" or "Raid.hidePower"
+    end
+    local parent=self:RequiredSetting(r)
+    return parent and parent.id
+end
+
+local function settingBody(r,search)
+    local lines={}
+    if search then table.insert(lines,"|cffffda74"..r.path.."|r") end
+    if not r.action then
+        local reason,_,detail=S:Reason(r)
+        if reason then table.insert(lines,"|cffffa640"..reason.."|r") end
+        if detail then table.insert(lines,detail) end
+    end
+    if r.note and r.note~="" and r.note~=r.title then table.insert(lines,r.note) end
+    if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffc274"..r.status.."|r") end
+    if not r.action then
+        table.insert(lines,"当前值  "..S:ValueText(r))
+        table.insert(lines,"|cffc7bda6默认值  "..S:DefaultText(r).."|r")
+        if search then table.insert(lines,r.id) end
+    end
+    return table.concat(lines,"\n")
+end
+
+function S:SettingTip(owner,r,search)
+    if not r then return end
+    local x=((owner:GetLeft() or 0)+(owner:GetWidth() or 0))*(owner:GetEffectiveScale() or 1)/(UIParent:GetEffectiveScale() or 1)
+    T.ShowPanelTip(owner,x+320>(UIParent:GetWidth() or 0) and "ANCHOR_LEFT" or "ANCHOR_RIGHT",r.title,settingBody(r,search))
+end
+
+-- The button is a sibling of the input so it remains readable on disabled rows.
+function S:InlineHelp(r,panel,label,width)
+    local w=math.ceil(label:GetStringWidth() or 0)
+    if not width then w=math.max(w,label:GetWidth() or 0) end
+    if r.icon then
+        if not r.help then
+            r.help=T.HelpButton(panel,nil,function() return r.title,settingBody(r) end,r.icon)
+        end
+        r.help:ClearAllPoints()
+        r.help:SetPoint("LEFT",label,"LEFT",math.min(width or w,w),0)
+        w=w+24
+    end
+    return w
+end
+
+function S:CheckLayout(r,width)
+    local cb=r.widget
+    local panel=cb:GetParent()
+    local label=cb.label
+    label:SetText(r.title)
+    local used=self:InlineHelp(r,panel,label)
+    local h=math.max(34,T.ScaledSize(12)+12)
+    if r.status then
+        if not r.caption then
+            local color=r.icon=="warning" and {1,.51,.23} or DFUI.Typography.hint
+            r.caption=T.CreateFont(panel,DFUI.Typography.secondary,r.status,color,"LEFT")
+        end
+        local t=r.caption
+        t:SetJustifyH("LEFT")
+        t:ClearAllPoints()
+        local room=width-60
+        if used+10+DFUI.MeasureWidth(r.status,t)>room then
+            t:SetWidth(room)
+            t:SetPoint("TOPLEFT",cb,"TOPLEFT",25,-h+6)
+            h=h+math.max(T.ScaledSize(DFUI.Typography.secondary)+4,t:GetHeight() or 0)
+        else
+            t:SetWidth(math.max(1,room-used-10))
+            t:SetPoint("LEFT",label,"LEFT",used+10,0)
+        end
+    end
+    r.rowHeight=h
+    return h
+end
+
+function S:GroupHelp(panel,anchor,title,body)
+    local b=T.HelpButton(panel,title,body)
+    b:SetPoint("LEFT",anchor,"RIGHT",0,0)
+    local hover=CreateFrame("Frame",nil,panel)
+    hover:SetAllPoints(anchor)
+    hover:EnableMouse(true)
+    hover:SetScript("OnEnter",function() T.ShowPanelTip(hover,"ANCHOR_RIGHT",title,body) end)
+    hover:SetScript("OnLeave",T.LeavePanelTip)
+    hover:SetScript("OnHide",T.LeavePanelTip)
+    return b
+end
+
+function S:BindSettingTip(widget,r)
+    if widget.dfSettingTip then return end
+    widget.dfSettingTip=true
+    DFUI.env.HookScript(widget,"OnEnter",function()
+        if S.base.workspace or GameTooltip:IsOwned(widget) then return end
+        S:SettingTip(widget,r)
+    end)
+    DFUI.env.HookScript(widget,"OnLeave",T.LeavePanelTip)
+    DFUI.env.HookScript(widget,"OnHide",T.LeavePanelTip)
 end
 
 function S:Flash(widget)
@@ -690,32 +1273,56 @@ end
 
 function S:Jump(r)
     if not r then return end
+    if r.action then
+        if self.edit then self.edit:ClearFocus() end
+        DFUI.Interaction:Open(r.action)
+        return
+    end
     if self.base.workspace then return self.base.workspace:Locate(r) end
+    local previous
+    if self.panel and self.panel:IsShown() then
+        previous={query=self.edit:GetText(),recent=self.recent,changed=self.changed,offset=self.offset,id=r.id}
+    end
     if r.m=="full" then
         if self:CanEditPlate(r) then
             self:ShowPlate()
             self:LocatePlate(r)
             self:Follow(r)
+            self:SearchReturn(previous)
             return
         end
         r=self.entries["Nameplates.renderMode"]
     end
+    -- Resolve the full-editor fallback before testing module availability.
     if r.pendingKind then self:EnsureSettingsTab(r.tab) end
     if not r.widget then r=self.entries[r.m..".enabled"] or r end
     if not r.widget then
-        if not self.panel then self:Open(r.id) end
+        if not self.panel or not self.panel:IsShown() then self:Open(r.id) end
         self.status:SetText(r.tab==6 and "需要 SuperWoW" or "面板尚未就绪")
         return
     end
     if self.panel then self.panel:Hide() end
     self.base:SelectTab(r.tab)
-    self:RevealTopic(r)
+    self:RevealTopic(r,false,previous)
     if r.raidPage then self.raidCard:Select(r.raidPage,r.k) end
     -- In an unfiltered list the result can switch the preview and reflow its rows.
     self:Follow(r)
     self.base:SyncScrollRange((r.top or 0)-math.min(100,self.base.scrollFrame:GetHeight()/3))
     self:Flash(r.widget)
     self.selected=r
+    self:SearchReturn(previous)
+end
+
+function S:SearchReturn(previous)
+    self.previousSearch=previous
+    if previous then
+        self.backToResults:Show()
+        self.base.wheelHint:Hide()
+    else
+        self.backToResults:Hide()
+        local tab=self.base.selectedTab
+        if not self.detail and tab>=5 and tab<=15 then self.base.wheelHint:Show() end
+    end
 end
 
 local function label(parent,x,y,size,color)
@@ -726,15 +1333,116 @@ local function label(parent,x,y,size,color)
 end
 local gold=DFUI.Typography.selected
 local muted=DFUI.Typography.hint
+function S:StepResult(delta)
+    local n=table.getn(self.results)
+    if n==0 then return end
+    local index=(self.cursor or self.offset+1)+delta
+    if index>n then index=1 elseif index<1 then index=n end
+    if index<=self.offset or index>self.offset+self.pageSize then
+        self.offset=math.floor((index-1)/self.pageSize)*self.pageSize
+    end
+    self.cursor=index
+    self:Draw()
+end
+
+-- Only mirror standard option checkboxes. Module toggles and custom editors
+-- have their own load, commit or inversion rules.
+local function canToggle(r)
+    -- Both callers also check Reason, including conflicts and dependencies.
+    if r.pendingKind then return r.pendingKind=="checkbox" and type(S:Values(r))=="boolean" end
+    local control=S.elements and S.elements.controls[r.id]
+    return control and control.widget==r.widget and r.m~="Raid" and control.data.elementType=="checkbox"
+        and not r.widget.isDisabled and not r.widget.dfExternal and type(S:Values(r))=="boolean"
+end
+
+local function resultCheckbox(row)
+    local box=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
+    box:SetWidth(30)
+    box:SetHeight(29)
+    box:SetPoint("RIGHT",row,"RIGHT",-122,0)
+    skin.Checkbox(box)
+    function box:showTip()
+        S:SettingTip(self,row.entry,true)
+    end
+    box:SetScript("OnEnter",function() this:showTip() end)
+    box:SetScript("OnLeave",T.LeavePanelTip)
+    box:SetScript("OnHide",T.LeavePanelTip)
+    box:SetScript("OnClick",function()
+        local r=row.entry
+        if not r or S.base.workspace or S.confirm:IsShown() or not S.panel:IsShown() then return end
+        local value=box:GetChecked() and true or false
+        -- State may have changed since the last draw (e.g. an external shortcut).
+        if not canToggle(r) or S:Reason(r) or value==S:Values(r) then S:Refresh(true) return end
+        S.cursor=S.offset+row.resultIndex
+        if S:GuardChoice(r.m,r.k,value,true) then
+            box:SetChecked(S:Values(r))
+            S:Draw()
+            return
+        end
+        S:Shortcut(r.m,r.k,value)
+    end)
+    box:Hide()
+    return box
+end
+
+function S:ResultParent(r,why)
+    if why then return self.entries[self:Prerequisite(r)] end
+    if not r.dep then return end
+    local parent=self.entries[r.m.."."..r.dep]
+    if not parent then return end
+    -- Keep a way to reach a parent excluded by the query or on another page.
+    for i=1,self.pageSize do
+        if self.results[self.offset+i]==parent then return end
+    end
+    return parent
+end
+
+-- Keep the ranked order and keyboard indices. Add headings only when every
+-- section fits on the current page without squeezing rows or splitting a group.
+local function resultSection(r)
+    if r.tab==4 then return "模块开关" end
+    if r.field or r.m=="Nameplates" or r.id=="Ui.showPlates" then return "头顶姓名板" end
+    if r.topic=="玩家头像" or r.topic=="目标头像" then return "玩家与目标头像" end
+    if r.tab==5 then return "团队框架" end
+    return r.topic or S.base.tabs[r.tab]
+end
+local function resultHeadings(s,n)
+    if s.base.workspace or s.recent or s.changed or n<2 or n>s.pageSize or s.offset~=0 then return end
+    local labels,seen,last,count={},{},nil,0
+    for i,r in ipairs(s.results) do
+        local section=resultSection(r)
+        if section~=last then
+            if not section or seen[section] then return end
+            labels[i],seen[section],last=section,true,section
+            count=count+1
+        end
+    end
+    if count>1 and n*55+count*27<=446 then return labels end
+end
+
 function S:Draw()
     local n=table.getn(self.results)
     self.offset=math.max(0,self.offset)
     if self.offset>=n then self.offset=math.floor(math.max(n-1,0)/self.pageSize)*self.pageSize end
+    if self.cursor and (self.cursor<=self.offset or self.cursor>math.min(n,self.offset+self.pageSize)) then self.cursor=nil end
+    if not self.base.workspace then
+        local title="搜索结果"
+        if self.recent and self.changed then title="最近修改且尚未恢复默认的设置"
+        elseif self.recent then title=self.tabLabels.recent
+        elseif self.changed then title="已更改的设置" end
+        self.heading:SetText(title)
+        if n>0 then self.keyHint:Show() else self.keyHint:Hide() end
+    end
     if self.offset>0 then self.prevPage:Enable() else self.prevPage:Disable() end
     if self.offset+self.pageSize<n then self.nextPage:Enable() else self.nextPage:Disable() end
     if n==0 then
         local message="未找到符合条件的设置"
-        if not string.find(self.edit:GetText(),"%S") then
+        local query=string.gsub(self.edit:GetText(),"%s+","")
+        if query=="聊天字体" or query=="聊天字号" or query=="聊天字体大小" then
+            message="DFUI 可调整聊天文字描边，未提供聊天字体或字号设置。"
+        elseif query=="小地图坐标" then
+            message="坐标显示仅适用于世界地图。请搜索「地图坐标」。"
+        elseif query=="" then
             if self.pendingOnly then message="没有需要重载界面的更改"
             elseif self.recent and self.changed then message="没有同时符合这两个条件的设置"
             elseif self.changed then message="所有设置均为默认值"
@@ -744,39 +1452,113 @@ function S:Draw()
         self.empty:Show()
     else self.empty:Hide() end
     self.status:SetText(n==0 and "0 项" or (self.offset+1).."–"..math.min(n,self.offset+self.pageSize).." / "..n)
+    local headings=resultHeadings(self,n)
+    local top=102
     for i,b in ipairs(self.rows) do
+        local heading=headings and headings[i]
+        if heading then
+            b.section:ClearAllPoints()
+            b.section:SetPoint("TOPLEFT",self.panel,"TOPLEFT",28,-top-3)
+            b.section:SetText(heading)
+            b.section:Show()
+            top=top+27
+        else b.section:Hide() end
+        if not self.base.workspace then
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT",self.panel,"TOPLEFT",16,-top)
+            top=top+55
+        end
         local r=self.results[self.offset+i]
         local owner=GameTooltip:IsOwned(b) and b or GameTooltip:IsOwned(b.reset) and b.reset
+            or GameTooltip:IsOwned(b.parentLink) and b.parentLink
+            or GameTooltip:IsOwned(b.toggle) and b.toggle
         b.entry=r
-        if r then
+        if r and not self.base.workspace and (self.cursor or self.offset+1)==self.offset+i then b.marker:Show() else b.marker:Hide() end
+        if r and r.action then
+            b.parentLink.entry=nil
+            b.parentLink:Hide() b.reset:Hide() b.toggle:Hide() b.value:Hide()
+            b.title:SetText(r.title)
+            b.title:SetTextColor(unpack(gold))
+            b.path:SetText(r.path)
+            b.path:SetTextColor(unpack(muted))
+            b.go:SetText("打开 ›") b.go:Show()
+            b:Show()
+        elseif r then
             local why,conflict=self:Reason(r)
             b.path:SetTextColor(unpack(conflict or muted))
             local object=r.object
-            if not self.base.workspace and r.repeated then
+            if r.tab==4 then object="模块开关"
+            elseif not self.base.workspace and r.repeated then
                 object=r.topic or self.base.tabs[r.tab] or "完整姓名板"
             end
             local name=(object and object.." · " or "")..r.title
             local value=self:ValueText(r)
+            self:PaintActions(b,r)
+            local space=math.min(600,b:GetWidth()-140)
             if self.base.workspace then
+                b.value:Hide()
+                b.toggle:Hide()
+                b.parentLink:Hide()
                 if self.base.workspace.pending[r.id] then why=conflict and (self.reasonText.reload.." · "..why) or self.reasonText.reload end
                 local suffix="    "..DFUI.TruncateToWidth(value,225,b.title)
                 b.title:SetText(DFUI.TruncateToWidth(name,600-DFUI.MeasureWidth(suffix,b.title),b.title)..suffix)
             else
-                b.title:SetText(DFUI.TruncateToWidth(name.."    "..value,b:GetWidth()-140,b.title))
+                local parent=self:ResultParent(r,why)
+                b.parentLink.entry=parent
+                if parent and (parent.widget or parent.pendingKind or (parent.field and self:CanEditPlate(parent))) then b.parentLink:Show() else b.parentLink:Hide() end
+                b.parentLink:ClearAllPoints()
+                b.parentLink:SetPoint("RIGHT",b,"RIGHT",-6,b.reset:IsShown() and -13 or 0)
+                b.reset:ClearAllPoints()
+                b.reset:SetPoint("RIGHT",b,"RIGHT",-6,b.parentLink:IsShown() and 13 or 0)
+                local editable=not why and canToggle(r)
+                local valueWidth=editable and 30 or math.min(math.max(48,math.ceil(DFUI.MeasureWidth(value,b.value))+4),math.floor(b:GetWidth()*.24))
+                space=b:GetWidth()-valueWidth-140
+                if editable then
+                    b.value:Hide()
+                    b.toggle:SetChecked(self:Values(r))
+                    b.toggle:Show()
+                else
+                    b.toggle:Hide()
+                    b.value:SetText(DFUI.TruncateToWidth(value,valueWidth,b.value))
+                    b.value:SetTextColor(unpack(why and DFUI.Typography.hint or DFUI.Typography.white))
+                    b.value:Show()
+                end
+                b.title:SetText(DFUI.TruncateToWidth(name,space,b.title))
+                b.title:SetTextColor(unpack(b.marker:IsShown() and DFUI.Typography.white or gold))
             end
-            local state=why and "  ·  "..DFUI.TruncateToWidth(why,335,b.path) or ""
-            b.path:SetText(DFUI.TruncateToWidth(r.path,math.min(600,b:GetWidth()-140)-DFUI.MeasureWidth(state,b.path),b.path)..state)
-            self:PaintActions(b,r)
+            if not self.base.workspace and not b.parentLink:IsShown() and not b.reset:IsShown() then
+                b.go:SetText(r.field and not self:CanEditPlate(r) and "选择模式 ›" or "前往设置 ›")
+                b.go:Show()
+            else b.go:Hide() end
+            local state=why and "  ·  "..DFUI.TruncateToWidth(why,math.min(335,space*.62),b.path) or ""
+            b.path:SetText(DFUI.TruncateToWidth(r.path,space-DFUI.MeasureWidth(state,b.path),b.path)..state)
             b:Show()
-        else b:Hide() end
+        else
+            b.parentLink.entry=nil
+            b.toggle:Hide()
+            b:Hide()
+        end
         if owner then
             if r and owner:IsShown() then owner.showTip(owner) else GameTooltip:Hide() end
         end
     end
 end
 function S:Refresh(keep)
+    local selected=keep and self.cursor and self.results[self.cursor]
+    self.cursor=nil
     if not keep then self.offset=0 end
     self.results=self:Find(self.edit:GetText())
+    if selected and not self.base.workspace then
+        for i,r in ipairs(self.results) do
+            if r==selected then
+                self.cursor=i
+                if i<=self.offset or i>self.offset+self.pageSize then
+                    self.offset=math.floor((i-1)/self.pageSize)*self.pageSize
+                end
+                break
+            end
+        end
+    end
     self:Draw()
 end
 
@@ -794,14 +1576,18 @@ function S:Build()
     self.panel=p
     p:Hide()
     p:SetFrameStrata("FULLSCREEN_DIALOG")
-    p:SetWidth(810) p:SetHeight(518)
-    p:SetPoint("TOP",base.mainFrame,"TOP",0,-62)
-    DFUI.gui.SettingsSkin.Inset(p,.09)
-    DFUI.gui.SettingsSkin.Divider(p,16,50)
+    p:SetPoint("TOPLEFT",base.mainFrame,"TOPLEFT",1,-2)
+    p:SetHeight(base.mainFrame:GetHeight()-4)
+    p:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
+    p:SetBackdropColor(9/255,5/255,3/255,1)
+    self.headerLine=skin.Divider(p,22,54)
+    self.footerLine=skin.Divider(p,22,551)
     p:EnableMouse(true)
     p:EnableMouseWheel(true)
     p:SetScript("OnMouseWheel",function()
+        if self.confirm:IsShown() then return end
         if arg1<0 and self.offset+self.pageSize>=table.getn(self.results) then return end
+        self.cursor=nil
         self.offset=self.offset-arg1*3
         self:Draw()
     end)
@@ -810,31 +1596,47 @@ function S:Build()
     skin.Search(edit)
     self.edit=edit
     edit:SetPoint("BOTTOMRIGHT",base.titleFrame,"BOTTOMRIGHT",-18,8)
-    edit.hint:SetText("搜索设置")
+    edit.hint:SetText("搜索设置，如血条大小、自动拾取")
     edit:SetText("")
-    edit:SetScript("OnEditFocusGained",function()
-        edit.hint:Hide()
-        if not p:IsShown() then self:Open() end
-    end)
+    edit:SetScript("OnEditFocusGained",function() edit.hint:Hide() end)
     edit:SetScript("OnEditFocusLost",function()
         if edit:GetText()=="" then edit.hint:Show() end
     end)
     edit:SetScript("OnTextChanged",function()
         if edit:GetText()=="" then edit.clearButton:Hide() else edit.clearButton:Show() end
-        if p:IsShown() and not self.confirm:IsShown() then self:Refresh() end
+        if self.updatingQuery or self.confirm:IsShown() then return end
+        if not string.find(edit:GetText(),"%S") and not self.recent and not self.changed then
+            self.keepFocus=true
+            p:Hide()
+            self.keepFocus=nil
+        elseif p:IsShown() then self:Refresh()
+        else self:Open(nil,true) end
     end)
-    edit:SetScript("OnEscapePressed",function() p:Hide() end)
-    edit:SetScript("OnEnterPressed",function() if not self.confirm or not self.confirm:IsShown() then self:Jump(self.rows[1].entry) end end)
+    edit:SetScript("OnEscapePressed",function()
+        if p:IsShown() then p:Hide() else edit:ClearFocus() end
+    end)
+    edit:SetScript("OnTabPressed",function()
+        if not base.workspace and p:IsShown() and not self.confirm:IsShown() then
+            self:StepResult(IsShiftKeyDown() and -1 or 1)
+        end
+    end)
+    edit:SetScript("OnEnterPressed",function()
+        if p:IsShown() and not self.confirm:IsShown() then self:Jump(self.results[self.cursor or self.offset+1]) end
+    end)
     p:SetScript("OnHide",function()
-        edit:ClearFocus()
+        self.cursor=nil
+        if not self.keepFocus then edit:ClearFocus() end
         if not base.workspace then
             self.recent,self.changed=nil,nil
+            self.updatingQuery=true
             edit:SetText("")
-            edit.hint:Show()
+            self.updatingQuery=nil
+            if not self.keepFocus then edit.hint:Show() end
             self:Tabs()
         end
         for _,b in ipairs(self.rows) do
-            if GameTooltip:IsOwned(b) or GameTooltip:IsOwned(b.reset) then GameTooltip:Hide() break end
+            if GameTooltip:IsOwned(b) or GameTooltip:IsOwned(b.reset) or GameTooltip:IsOwned(b.parentLink)
+                or GameTooltip:IsOwned(b.toggle) then GameTooltip:Hide() break end
         end
         if self.confirm then self.confirm:Hide() end
     end)
@@ -850,7 +1652,7 @@ function S:Build()
         b:SetScript("OnClick",click)
         return b
     end
-    self.clearButton=right("清除筛选",100,14,96,function()
+    self.clearButton=right("清除筛选",100,17,96,function()
         self.recent,self.changed=nil,nil
         self:Open("")
     end)
@@ -858,66 +1660,93 @@ function S:Build()
         T.ShowPanelTip(this,"ANCHOR_RIGHT","清除筛选","清除搜索词和所有筛选条件，显示全部设置。")
     end)
     self.clearButton:SetScript("OnLeave",T.LeavePanelTip)
-    self.closeButton=right("返回",20,14,72,function() p:Hide() end)
-    self.heading=label(p,23,17,16,DFUI.Typography.white)
+    self.closeButton=right("返回",20,17,72,function() p:Hide() end)
+    self.heading=label(p,22,17,21,DFUI.Typography.white)
     self.heading:SetText("搜索结果")
     self.empty=T.CreateFont(p,14,"",muted)
     self.empty:SetPoint("CENTER",p,"CENTER",0,0)
     self.empty:Hide()
-    self.status=label(p,23,477,12,gold)
-    local function topic(name,x,title)
-        local topicButton=button(title or name,x,471,title and 96 or 65,function()
+    self.status=label(p,23,573,12,gold)
+    self.keyHint=T.CreateFont(p,11,"Tab 切换   Enter 定位   Esc 返回",muted)
+    self.keyHint:SetPoint("TOP",p,"TOP",-20,-573)
+    self.quickLabel=label(p,23,70,13,muted)
+    self.quickLabel:SetText("常用搜索")
+    self.quickButtons={}
+    local x=math.max(106,math.ceil(DFUI.MeasureWidth("常用搜索",self.quickLabel))+40)
+    local function topic(name,width,title)
+        width=width or 74
+        local topicButton=button(title or name,x,64,width,function()
             edit:SetText(name)
             edit:SetFocus()
             edit:HighlightText()
         end)
-        if base.workspace then base.workspace:Skin(topicButton) end
+        x=x+width+6
+        table.insert(self.quickButtons,topicButton)
         return topicButton
     end
-    topic("拾取",128)
-    topic("姓名板",196)
-    topic("诊断",264)
-    topic("光环",332)
-    self.conflictButton=topic("冲突",400,"插件冲突")
+    topic("血条大小",96)
+    topic("姓名板")
+    topic("光环")
+    topic("拾取")
+    topic("卖灰")
+    topic("装备对比",96)
+    topic("诊断")
+    self.conflictButton=topic("冲突",96,"插件冲突")
     self.conflictButton.text:SetTextColor(unpack(warning))
-    self.prevPage=right("上一页",99,471,76,function() self.offset=self.offset-self.pageSize self:Draw() end)
-    self.nextPage=right("下一页",20,471,76,function() self.offset=self.offset+self.pageSize self:Draw() end)
+    self.prevPage=right("上一页",103,566,78,function() self.cursor=nil self.offset=self.offset-self.pageSize self:Draw() end)
+    self.nextPage=right("下一页",20,566,78,function() self.cursor=nil self.offset=self.offset+self.pageSize self:Draw() end)
     for i=1,self.pageSize do
-        local b=T.CreateButton(p,"",768,50,true)
-        DFUI.gui.SettingsSkin.ListEntry(b)
+        local b=T.CreateButton(p,"",768,54,true)
+        skin.Navigation(b)
+        b.marker:SetDrawLayer("BACKGROUND")
         self.rows[i]=b
-        b:SetPoint("TOPLEFT",p,"TOPLEFT",20,-58-(i-1)*51)
-        b.title=label(b,6,3,DFUI.Typography.body,gold)
-        b.path=label(b,6,26,DFUI.Typography.secondary,muted)
+        b.resultIndex=i
+        b:SetPoint("TOPLEFT",p,"TOPLEFT",16,-102-(i-1)*55)
+        b.section=label(p,28,0,13,DFUI.Typography.gold)
+        b.section:Hide()
+        b.go=T.CreateFont(b,12,"",DFUI.Typography.gold)
+        b.go:SetPoint("RIGHT",b,"RIGHT",-14,0)
+        b.go:Hide()
+        b.title=label(b,12,5,DFUI.Typography.body,gold)
+        b.path=label(b,12,29,DFUI.Typography.secondary,muted)
+        b.value=T.CreateFont(b,13,"",DFUI.Typography.white)
+        b.value:SetPoint("RIGHT",b,"RIGHT",-122,0)
+        b.toggle=resultCheckbox(b)
+        local link=T.CreateButton(b,"查看相关设置",104,24,true,DFUI.Typography.gold)
+        b.parentLink=link
+        skin.ListEntry(link)
+        link.text:SetFont(T.GUIFont(),math.min(16,T.ScaledSize(12)),"")
+        DFUI.Typography.Shadow(link.text)
+        link:SetScript("OnClick",function() if link.entry then self:Jump(link.entry) end end)
+        function link:showTip()
+            if self.entry then T.ShowPanelTip(self,"ANCHOR_RIGHT","前往「"..self.entry.title.."」","查看影响当前选项的设置。") end
+        end
+        link:SetScript("OnEnter",function() this:showTip() end)
+        link:SetScript("OnLeave",T.LeavePanelTip)
+        link:SetScript("OnHide",T.LeavePanelTip)
+        link:Hide()
         b:SetScript("OnClick",function() self:Jump(this.entry) end)
         function b:showTip()
-            local r=self.entry
-            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-            GameTooltip:SetText(r.title)
-            GameTooltip:AddLine(r.path,1,.85,.45)
-            GameTooltip:AddLine(r.id,.7,.8,.85)
-            GameTooltip:AddLine("当前值  "..S:ValueText(r),.9,.95,1)
-            if r.note~="" then GameTooltip:AddLine(r.note,1,1,1,1) end
-            local reason,_,detail=S:Reason(r)
-            if reason then GameTooltip:AddLine(reason,1,.65,.25,1) end
-            if detail then GameTooltip:AddLine(detail,1,1,1,1) end
-            GameTooltip:Show()
+            S:SettingTip(self,self.entry,true)
         end
         b:SetScript("OnEnter",function() this:showTip() end)
         b:SetScript("OnLeave",function() if GameTooltip:IsOwned(this) then GameTooltip:Hide() end end)
     end
     self:BuildActions()
+    self:SizeResults()
     self:Tabs()
 end
 
 function S:SizeResults()
-    local width=math.min(810,self.base.mainFrame:GetWidth()-48)
+    local width=self.base.mainFrame:GetWidth()-20
     self.panel:SetWidth(width)
-    for _,row in ipairs(self.rows) do row:SetWidth(width-42) end
+    self.confirm.message:SetWidth(width-64)
+    for _,row in ipairs(self.rows) do row:SetWidth(width-32) end
 end
 
-function S:Open(query)
+function S:Open(query,typing)
     if self.base.workspace then return self.base.workspace:Search(query) end
+    if self.previousSearch then self:SearchReturn(nil) end
     T.CloseDropDown()
     if self.confirm:IsShown() then self.edit:ClearFocus() return end
     if not self.base.mainFrame:IsShown() and self.base.OpenConfig then self.base:OpenConfig() end
@@ -925,27 +1754,59 @@ function S:Open(query)
     self.panel:Show()
     self.edit.hint:Hide()
     self:Tabs()
-    if query then self.edit:SetText(query) end
+    if query then
+        self.updatingQuery=true
+        self.edit:SetText(query)
+        self.updatingQuery=nil
+    end
     self:Refresh()
-    self.edit:SetFocus()
-    self.edit:HighlightText()
+    if not typing then
+        self.edit:SetFocus()
+        self.edit:HighlightText()
+    end
 end
 
 function S:Init(base)
     self.base=base
     self:HomeLinks(base.scrollChildren[1])
+    local back=T.CreateButton(base.subFrame,"返回搜索结果",146,26,true,DFUI.Typography.gold)
+    self.backToResults=back
+    back:SetPoint("CENTER",base.subFrame,"CENTER",0,0)
+    skin.ListEntry(back)
+    back:Hide()
+    back:SetScript("OnClick",function()
+        local previous=self.previousSearch
+        if not previous then return end
+        self.recent,self.changed=previous.recent,previous.changed
+        self:Open(previous.query)
+        -- Values and filters can change while editing. Restore by key, not row number.
+        for i,r in ipairs(self.results) do
+            if r.id==previous.id then
+                self.offset=previous.offset
+                if i<=self.offset or i>self.offset+self.pageSize then
+                    self.offset=math.floor((i-1)/self.pageSize)*self.pageSize
+                end
+                self.cursor=i
+                self:Draw()
+                break
+            end
+        end
+    end)
     local tab=T.CreateButton(base.titleFrame,self.tabLabels.settings,73,37,true)
     self.settingsTab=tab
     tab:SetPoint("BOTTOMLEFT",base.titleFrame,"BOTTOMLEFT",32,0)
     tab:SetScript("OnClick",function()
         if not base.mainFrame:IsShown() and base.OpenConfig then base:OpenConfig() end
+        self.edit:ClearFocus()
         self:Dismiss()
     end)
     self:Build()
 end
 
 function S:Dismiss()
+    if self.previousSearch then self:SearchReturn(nil) end
     self.selected=nil
+    if self.edit and not self.base.workspace and not self.panel:IsShown() then self.edit:ClearFocus() end
     if self.panel then self.panel:Hide() end
     if self.glow then self.glow:Hide() end
 end

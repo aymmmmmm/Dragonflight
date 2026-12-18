@@ -17,6 +17,8 @@ local equipSlot={
     INVTYPE_RANGEDRIGHT=18, INVTYPE_THROWN=18, INVTYPE_RELIC=18, INVTYPE_TABARD=19
 }
 
+E.equipSlot=equipSlot
+
 function E:Choices(id)
     local choices={}
     for _,s in ipairs(I:Scan(I.bags)) do

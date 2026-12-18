@@ -3,10 +3,10 @@ local slots={}
 local search
 local function bagsOwned() return not DFUI.Inventory:External() end
 local function reset(s)
+    if s.bankTrim then DFUI.ItemArt.Border(s.bankTrim,nil) s.bankTrim=nil end
     if s.border then s.border:Hide() end
     if s.alpha then s.button:SetAlpha(s.alpha) s.alpha=nil end
     if s.old then s.old:Show() s.old=nil end
-    if s.texture then s.texture:SetDesaturated(s.wasGray) s.texture=nil end
 end
 local function paint(button,link,query,quality,old)
     if not button then return end
@@ -18,11 +18,6 @@ local function paint(button,link,query,quality,old)
     if query and query~="" and title and not string.find(string.lower(title),query,1,true) then
         s.alpha=button:GetAlpha()
         button:SetAlpha(s.alpha*.2)
-        local icon=button:GetName() and _G[button:GetName().."IconTexture"]
-        if icon and icon.IsDesaturated and icon.SetDesaturated then
-            s.texture,s.wasGray=icon,icon:IsDesaturated() and true or false
-            icon:SetDesaturated(true)
-        end
     end
     if not N:On(19) then return end
     if not quality and link then
@@ -31,6 +26,25 @@ local function paint(button,link,query,quality,old)
             local _,_,q=GetItemInfo(item)
             quality=q
         end
+    end
+    -- 银行换肤已提供物品框，直接复用，避免叠加第二个发光层。
+    if button.dfuiBankTrim then
+        s.bankTrim=button.dfuiBankTrim
+        DFUI.ItemArt.Border(s.bankTrim,quality)
+        return
+    end
+    if query~=nil then
+        -- 原生容器的图标由客户端管理，仅替换 DFUI 的附加边框。
+        -- 低品质格沿用原生底框，避免普通物品多一层描边。
+        if link and quality and quality>1 then
+            if not s.border then
+                s.border=button:CreateTexture(nil,"OVERLAY")
+                s.border:SetAllPoints(button)
+            end
+            DFUI.ItemArt.Border(s.border,quality)
+            s.border:Show()
+        end
+        return
     end
     if not quality or quality<=1 then return end
     if not s.border then

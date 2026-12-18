@@ -40,12 +40,22 @@ DFUI.Assist:register({
     title = L["uiMarkKnown"],
     desc = L["uiMarkKnownDesc"],
     default = false,
+    refresh = function()
+        -- 交回原生刷新，保留不可用、售罄和回购颜色。不开启隐藏窗口。
+        if MerchantFrame_Update and MerchantFrame and MerchantFrame.selectedTab == 1 and MerchantFrame:IsVisible() then
+            MerchantFrame_Update()
+        end
+        if AuctionFrameBrowse_Update and BrowseScrollFrame and BrowseScrollFrame:IsVisible() then
+            AuctionFrameBrowse_Update()
+        end
+    end,
     load = function(self)
         -- 商人：原版 MerchantFrame_Update 每次重绘会把按钮 vertexColor 复位为白，
         -- 故 POST-hook 重新染色（仅在功能开启时）
         if MerchantFrame_Update then
             hooksecurefunc("MerchantFrame_Update", function()
-                if not DFUI.Assist:IsEnabled("uiMarkKnown") then return end
+                -- 回购和出售共用按钮。回购保留客户端刚设置的颜色。
+                if MerchantFrame.selectedTab ~= 1 or not DFUI.Assist:IsEnabled("uiMarkKnown") then return end
                 local numItems = GetMerchantNumItems()
                 for i = 1, MERCHANT_ITEMS_PER_PAGE do
                     local index = (MerchantFrame.page - 1) * MERCHANT_ITEMS_PER_PAGE + i
@@ -79,7 +89,9 @@ DFUI.Assist:register({
         -- 拍卖行：1.12 vanilla 的 AuctionFrameBrowse_Update 直接存在于 FrameXML，
         -- 若为按需加载（部分客户端）则改挂 AuctionFrame_LoadUI 后再挂
         local function hookBrowse()
-            if not AuctionFrameBrowse_Update then return end
+            -- 每次开拍卖行都会经过 LoadUI，浏览列表只挂一次。
+            if self.browseHooked or not AuctionFrameBrowse_Update then return end
+            self.browseHooked = true
             hooksecurefunc("AuctionFrameBrowse_Update", function()
                 if not DFUI.Assist:IsEnabled("uiMarkKnown") then return end
                 local numItems = GetNumAuctionItems('list')

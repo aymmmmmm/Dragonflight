@@ -125,7 +125,7 @@ local function bagButton(w,id)
     b:SetWidth(bank and 37 or 44)
     b:SetHeight(bank and 37 or 46)
     b.icon=b:CreateTexture(nil,"ARTWORK")
-    -- Match the action button silhouette, without illuminating the count
+    -- Keep the neutral rim separate from the count
     -- below it. Hover and a pinned selection have separate layers.
     local frame=bank and 37 or 32
     local bg=b:CreateTexture(nil,"BACKGROUND")
@@ -135,10 +135,9 @@ local function bagButton(w,id)
     bg:SetTexture(I.art.."bank-empty.tga")
     b.icon:SetPoint("TOPLEFT",bg,"TOPLEFT",2,-2)
     b.icon:SetPoint("BOTTOMRIGHT",bg,"BOTTOMRIGHT",-2,2)
-    b.icon:SetTexCoord(.07,.93,.07,.93)
     local border=b:CreateTexture(nil,"OVERLAY")
     border:SetAllPoints(bg)
-    border:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\actionbars\\border.blp")
+    DFUI.ItemArt.Border(border,nil)
     b.hover=b:CreateTexture(nil,"HIGHLIGHT")
     b.hover:SetAllPoints(bg)
     b.hover:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\actionbars\\uiactionbariconframehighlight.tga")
@@ -435,6 +434,7 @@ function I:UpdateBagStrip(w,list,query)
             local path=(inv and GetInventoryItemTexture("player",inv)) or "Interface\\Icons\\INV_Misc_Bag_08"
             if b.path~=path then
                 b.icon:SetTexture(path)
+                DFUI.ItemArt.Icon(b.icon)
                 b.path=path
             end
             b.icon:Show()

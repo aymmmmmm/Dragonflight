@@ -53,6 +53,8 @@ local function updateButton()
     if not sellingTab() or not N:On(7) then button:Hide() return end
     button:Show()
     local enabled=table.getn(queue)==0 and scan(false)
+    local state=enabled and "出售灰色物品" or table.getn(queue)>0 and "正在提交出售" or "暂无可售灰色物品"
+    button.help:SetHelp(state,"只出售符合条件的灰色物品，跳过受保护、锁定或无法核实售价的物品。")
     button:SetEnabledDF(enabled)
     if enabled then button:Enable() else button:Disable() end
 end
@@ -111,6 +113,9 @@ local function refresh()
     if not button then
         button=DFUI.CreateActionButton(MerchantFrame,105,"出售灰色物品",function() start(true) end,22)
         button:SetPoint("TOPRIGHT",MerchantFrame,"TOPRIGHT",-46,-35)
+        button.help=DFUI.tools.HelpButton(MerchantFrame)
+        button.help:SetPoint("RIGHT",button,"LEFT",-2,0)
+        DFUI.env.HookScript(button,"OnHide",function() button.help:Hide() end)
     end
     updateButton()
 end

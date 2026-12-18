@@ -231,16 +231,79 @@ do
     DFUI.CreateRedButton=function(p,kind,fn) closeReceipt=fn return CreateFrame("Button",nil,p) end
     DFUI.tempDB.Loot.scale=1.5
     DFUI.tempDB.Loot.autoloot=true
+    local newFrame=CreateFrame
+    function CreateFrame(kind,name,parent)
+        local f=newFrame(kind,name,parent)
+        function f:SetAlpha(value) self.opacity=value end
+        function f:CreateTexture(_,layer)
+            local t=newFrame("Texture",nil,self)
+            t.layer=layer
+            function t:SetTexture(path) self.path=path end
+            function t:SetTexCoord(...) self.uv=arg end
+            function t:SetAlpha(value) self.opacity=value end
+            return t
+        end
+        return f
+    end
     run("Loot")
     event="PLAYER_ENTERING_WORLD"
     call(frames[table.getn(frames)],"OnEvent")
     local loot=DFUI.lootFrame
     function loot.title:SetTextColor(...) self.color=arg end
     local function fire(e,id) event=e call(loot,"OnEvent",id) end
+    do
+        local info,oldN,animation=GetLootSlotInfo,n,DFUI.tempDB.Loot.no_animation
+        local valid,reads=false,0
+        n=3
+        DFUI.tempDB.Loot.no_animation=true
+        function GetLootSlotInfo(i)
+            reads=reads+1
+            if i==2 and not valid then return nil end
+            return info(i)
+        end
+        fire("LOOT_OPENED",1)
+        local b=DFUILootSlot2
+        assert(not b:IsShown() and DFUILootSlot3:GetID()==3)
+        valid=true
+        call(loot,"OnUpdate",.25)
+        assert(b:IsShown() and b:GetID()==2 and reads==4 and not loot:GetScript("OnUpdate"))
+        DFUI:SetTempDB("Loot","quality_border",false)
+        DFUI:SetTempDB("Loot","quality_glow",false)
+        assert(not b.rarity:IsShown() and string.find(b.iconBorder.path,"slot_neutral.tga",1,true))
+        DFUI:SetTempDB("Loot","quality_border",true)
+        DFUI:SetTempDB("Loot","quality_glow",true)
+        DFUI:SetTempDB("Loot","glow_threshold",4)
+        assert(not b.rarity:IsShown() and string.find(b.iconBorder.path,"slot_blue.tga",1,true))
+        DFUI:SetTempDB("Loot","glow_threshold",2)
+        assert(b.rarity:IsShown() and reads==4 and taken==0)
+        valid=false
+        fire("LOOT_OPENED",1)
+        fire("LOOT_SLOT_CLEARED",2)
+        valid=true
+        if loot:GetScript("OnUpdate") then call(loot,"OnUpdate",.25) end
+        assert(not b:IsShown() and reads==7)
+        valid=false
+        fire("LOOT_OPENED",1)
+        for i=1,25 do if loot:GetScript("OnUpdate") then call(loot,"OnUpdate",.25) end end
+        assert(reads==30 and not loot:GetScript("OnUpdate"))
+        fire("LOOT_OPENED",1)
+        fire("LOOT_CLOSED")
+        assert(not loot:GetScript("OnUpdate") and taken==0)
+        GetLootSlotInfo,n,DFUI.tempDB.Loot.no_animation=info,oldN,animation
+        log("PASS: slot identity, delayed quality, live border/glow, cleared slot, bounded retry and close")
+    end
     fire("LOOT_OPENED",1)
     assert(loot.title.color[1]==0 and loot.title.color[2]==.44 and loot.title.color[3]==1)
     assert(taken==0 and loot.height*1.5<=768 and loot.y>=loot.height)
+    CreateFrame=newFrame
     assert(DFUILootSlot1:IsShown() and DFUILootSlot9.hidden)
+    local second=DFUILootSlot2
+    assert(second.iconFrame.width==36 and second.icon.uv[1]==4/64 and second.icon.uv[2]==60/64)
+    assert(second.iconBorder.parent==second.iconFrame and second.iconBorder.layer=="OVERLAY")
+    assert(second.iconBorder.width==40 and second.iconBorder.height==40 and string.find(second.iconBorder.path,"slot_blue.tga",1,true))
+    assert(second.iconBorder.x==.5 and second.iconBorder.y==-.5)
+    assert(second.iconBorder.uv[1]==12/64 and second.iconBorder.uv[2]==52/64)
+    assert(second.rarity:IsShown() and second.rarity.opacity==.12 and not DFUILootSlot1.rarity:IsShown())
     call(DFUILootSlot1,"OnClick")
     assert(taken==0 and ChatFrameEditBox.content=="item:1")
     shift,ctrl=false,true
@@ -294,6 +357,8 @@ do
     n=2 fire("LOOT_OPENED")
     assert(loot.title.color[1]==1 and loot.title.color[2]==.82 and loot.title.color[3]==0)
     assert(taken==3)
+    assert(not second.rarity:IsShown() and second.iconBorder.opacity==.65)
+    assert(string.find(second.iconBorder.path,"slot_neutral.tga",1,true))
     -- Auto-loot can stall on a full bag or a bind confirmation. A slot already
     -- cleared by the server may still be on the receipt but must not be lootable.
     fire("LOOT_SLOT_CLEARED",1)
@@ -320,6 +385,98 @@ do
     assert(DFUI:ShouldAutoLoot(false,1))
     SetAutoloot=dllFunc
     log("PASS: SuperWoW sizing, Shift policy, loot modifiers, bind opt-in, overflow, cleared slots")
+    do
+        local original,now=GetTime,100
+        function GetTime() return now end
+        local function tick(dt)
+            now=now+dt
+            if loot:GetScript("OnUpdate") then call(loot,"OnUpdate",dt) end
+        end
+        local function alpha(value)
+            assert(math.abs(loot.opacity-value)<.0001,loot.opacity.." expected "..value)
+        end
+        local db=DFUI.tempDB.Loot
+        assert(db.hold_time==.5 and db.fade_time==.3 and db.extend_quality and not db.no_animation)
+        ITEM_QUALITY_COLORS[2]={r=0,g=1,b=0}
+        ITEM_QUALITY_COLORS[4]={r=.7,g=0,b=1}
+        fire("LOOT_CLOSED")
+        assert(not loot:IsShown() and not loot:GetScript("OnUpdate"))
+        n=2
+        for _,pair in ipairs({{1,.5},{2,.8},{3,1.5},{4,1.5}}) do
+            quality=pair[1]
+            fire("LOOT_OPENED")
+            alpha(0)
+            fire("LOOT_SLOT_CLEARED",1)
+            fire("LOOT_SLOT_CLEARED",2)
+            fire("LOOT_CLOSED")
+            tick(.05); alpha(.75)
+            tick(pair[2]-.06); alpha(1)
+            assert(loot:IsShown() and second.opacity==.85)
+            tick(.16); alpha(.25)
+            assert(second.opacity==.85)
+            tick(.16)
+            assert(not loot:IsShown() and not loot:GetScript("OnUpdate"))
+            alpha(1)
+        end
+
+        -- The incomplete session has no close timer, even with high quality loot.
+        fire("LOOT_OPENED")
+        fire("LOOT_SLOT_CLEARED",1)
+        tick(20)
+        assert(loot:IsShown() and not loot:GetScript("OnUpdate"))
+        assert(DFUILootSlot1.opacity==.85 and second.opacity==1 and not second.disabled)
+        assert(DFUILootSlot1.disabled)
+        fire("LOOT_BIND_CONFIRM",2)
+        assert(bound==2 and loot:IsShown())
+        fire("LOOT_CLOSED")
+        tick(1.65); alpha(.25)
+        quality=1
+        fire("LOOT_OPENED")
+        alpha(1)
+        assert(not loot:GetScript("OnUpdate") and not DFUILootSlot1.disabled and DFUILootSlot1.opacity==1)
+        tick(5)
+        assert(loot:IsShown())
+        fire("LOOT_CLOSED")
+        tick(.81)
+        assert(not loot:IsShown())
+
+        db.hold_time,db.fade_time,db.extend_quality=.2,.6,false
+        quality=4
+        fire("LOOT_OPENED")
+        fire("LOOT_CLOSED")
+        tick(.5); alpha(.25)
+        tick(.31)
+        assert(not loot:IsShown())
+        db.no_animation=true
+        fire("LOOT_OPENED")
+        assert(not loot:GetScript("OnUpdate"))
+        alpha(1)
+        fire("LOOT_CLOSED")
+        tick(.19); alpha(1)
+        tick(.02)
+        assert(not loot:IsShown())
+        db.hold_time=0
+        fire("LOOT_OPENED")
+        fire("LOOT_CLOSED")
+        assert(not loot:IsShown() and not loot:GetScript("OnUpdate"))
+        db.no_animation,db.fade_time=false,0
+        fire("LOOT_OPENED")
+        fire("LOOT_CLOSED")
+        assert(not loot:IsShown() and not loot:GetScript("OnUpdate"))
+        db.hold_time,db.fade_time,db.extend_quality=.5,.3,true
+        fire("LOOT_OPENED")
+        fire("LOOT_CLOSED")
+        tick(.2)
+        loot:Hide()
+        assert(not loot:GetScript("OnUpdate"))
+        shift=true
+        fire("LOOT_OPENED")
+        tick(.05)
+        fire("LOOT_CLOSED")
+        assert(not loot:IsShown() and not loot:GetScript("OnUpdate"))
+        GetTime,shift=original,false
+        log("PASS: loot fade-in, 85% cleared slots, quality holds, ease-out, stalled and replaced sessions, timers and manual close")
+    end
 end
 
 do
@@ -356,7 +513,7 @@ do
     SpellBook_GetSpellID=resolve
     SpellButton_OnClick(true)
     assert(nativeCast==1)
-    local env=setmetatable({iconBtn=CreateFrame(),container={spellIndex=4,bookType="spell",LeaveSpell=noop,IsCurrentEntry=function() return true end},
+    local env=setmetatable({iconBtn=CreateFrame(),spellbook={},container={spellIndex=4,bookType="spell",LeaveSpell=noop,IsCurrentEntry=function() return true end},
         CastSpell=function() cast=cast+1 end,PickupSpell=function() pickup=pickup+1 end,
         ClearNewSpellMark=noop},{__index=_G})
     local fn=assert(loadstring(source("modules/panels/spellbook.lua",'iconBtn:SetScript("OnClick"','iconBtn:SetScript("OnEnter"')))
@@ -419,6 +576,7 @@ do
     -- Exercise the recipe filter, quantity control and submit handlers with real action buttons.
     local available=10
     local panel={currentMode="tradeskill",activeProfName="Cooking",DIFFICULTY_COLORS={},
+        ART=DFUI:GetInfoOrCons("tex").."panels\\df\\professions\\recipe\\",
         warmDone={},warmQueue={},IsFavorite=noop,GetTradeSkillIcon=noop,
         GetTradeSkillNumReagents=function() return 0 end,
         GetNumTradeSkills=function() return 2 end,
@@ -428,6 +586,7 @@ do
         panel[k]=CreateFrame()
     end
     panel.searchBox.clearButton=CreateFrame("Button",nil,panel.searchBox)
+    panel.detailFrame.info=DFUI.tools.HelpButton(panel.detailFrame)
     panel.MAX_RECIPE_BUTTONS=20
     local made,stops,now=nil,0,100
     panel.DoTradeSkill=function(i,count) made=count end
@@ -568,4 +727,78 @@ do
     event="PLAYER_LOGIN"
     assert(render(S_AddMessage,url)==own)
     log("PASS: one URL handler in either wrapping order, disabled handler and non-chat event")
+end
+
+-- MerchantFrame_Update reuses the same four regions for sale and buyback.
+do
+    local enabled,marker,stock=true,"known",1
+    local assist={L={},register=function(self,t) self.feature=t end,
+        IsEnabled=function(_,k) return k=="uiMarkKnown" and enabled end}
+    local env=setmetatable({ITEM_SPELL_KNOWN="known",ITEM_BIND_QUEST="quest",MERCHANT_ITEMS_PER_PAGE=10,
+        MerchantFrame={page=1,selectedTab=1},MerchantItem1={},MerchantItem1ItemButton=CreateFrame(),
+        AuctionFrameBrowse_Update=false,AuctionFrame_LoadUI=false},{__index=_G})
+    env._G,env.gsub=env,string.gsub
+    env.DFUI={Assist=assist,GetEnv=function() return env end}
+    local scanner={SetHyperlink=function(self,link) self.link=link end,
+        FindText=function(self,text) if self.link=="item:101:0:0:0" and marker==text then return 1 end end}
+    env.DFUI_Libs={libtipscan={GetScanner=function() return scanner end}}
+    local colors={}
+    for _,part in ipairs({"Texture","NormalTexture","NameFrame","Slot"}) do
+        local key=part
+        env["SetItemButton"..key.."VertexColor"]=function(_,r,g,b) colors[key]=r..","..g..","..b end
+    end
+    function env.GetMerchantNumItems() assert(env.MerchantFrame.selectedTab==1) return 11 end
+    function env.GetMerchantItemInfo() return "Recipe",nil,1,1,stock,true end
+    function env.GetMerchantItemLink(i) return i==1 and "item:101:0:0:0" or "item:202:0:0:0" end
+    function env.MerchantFrame_Update()
+        for _,part in ipairs({"Texture","NormalTexture","NameFrame","Slot"}) do colors[part]="native" end
+    end
+    function env.hooksecurefunc(name,fn,append)
+        local original=env[name]
+        assert(append)
+        env[name]=function() original() fn() end
+    end
+    local scans,browseTint=0
+    env.NUM_BROWSE_TO_DISPLAY=1
+    env.BrowseScrollFrame=CreateFrame()
+    env.BrowseButton1ItemIconTexture=CreateFrame()
+    function env.BrowseButton1ItemIconTexture:SetVertexColor(r,g,b) browseTint=g end
+    function env.GetNumAuctionItems() return 1 end
+    function env.FauxScrollFrame_GetOffset() return 0 end
+    function env.GetAuctionItemInfo() return "test","icon",1,3,true end
+    function env.GetAuctionItemLink() scans=scans+1 return "item:101:0:0:0" end
+    function env.AuctionFrame_LoadUI()
+        if not env.AuctionFrameBrowse_Update then
+            function env.AuctionFrameBrowse_Update() browseTint="native" end
+        end
+    end
+    function env.MerchantFrame:IsVisible() return true end
+    local file=assert(loadfile("modules/assist/markknown.lua"))
+    setfenv(file,env)
+    file()
+    assist.feature:load()
+    local function check(tab,page,expected)
+        env.MerchantFrame.selectedTab,env.MerchantFrame.page=tab,page
+        env.MerchantFrame_Update()
+        for part,v in pairs(colors) do assert(v==expected,part.." "..v) end
+    end
+    for i=1,4 do env.AuctionFrame_LoadUI() end
+    assist.feature:refresh()
+    assert(scans==1 and browseTint==1 and colors.Texture=="0.1,1,0.1")
+    enabled=false
+    assist.feature:refresh()
+    assert(scans==1 and browseTint=="native" and colors.Texture=="native")
+    enabled=true
+    log("PASS: one browse hook across four opens, visible tint cleared on toggle")
+    check(1,1,"0.1,1,0.1")
+    check(2,1,"native")
+    check(1,2,"native")
+    stock=0
+    check(1,1,"0.05,0.5,0.05")
+    marker="quest"
+    check(1,1,"1,1,0")
+    check(2,1,"native")
+    enabled=false
+    check(1,1,"native")
+    log("PASS: vendor known, quest, stock, pagination and untouched buyback colours")
 end

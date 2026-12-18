@@ -234,13 +234,11 @@ DFUI:NewMod("Focus", 1, function()
             btn.icon = btn:CreateTexture(nil, "ARTWORK")
             btn.icon:SetAllPoints(btn)
             btn.border = btn:CreateTexture(nil, "OVERLAY")
-            btn.border:SetTexture("Interface\\Buttons\\UI-Debuff-Overlays")
-            btn.border:SetAllPoints(btn)
-            btn.border:SetTexCoord(0.296875, 0.5703125, 0, 0.515625)
+            DFUI.StyleDebuffBorder(btn.border, btn)
             btn.timer = btn:CreateFontString(nil, "OVERLAY")
             btn.timer:SetFont("Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
             btn.timer:SetTextColor(1, 1, 1)
-            btn.timer:SetPoint("BOTTOM", btn, "BOTTOM", 0, -2)
+            btn.timer:SetPoint("BOTTOM", btn, "BOTTOM", 0, 0)
             btn.timer:Hide()
             -- 层数抬独立子帧：1.12 同帧同层 FontString 绘制顺序无保证
             local countFrame = CreateFrame("Frame", nil, btn)
@@ -248,7 +246,7 @@ DFUI:NewMod("Focus", 1, function()
             countFrame:SetFrameLevel(btn:GetFrameLevel() + 2)
             btn.count = countFrame:CreateFontString(nil, "OVERLAY")
             btn.count:SetFont("Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
-            btn.count:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
+            btn.count:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, 0)
             btn.count:Hide()
             btn.debuffIndex = i
             btn:Hide()
@@ -302,8 +300,34 @@ DFUI:NewMod("Focus", 1, function()
         return state.token, state.guid, state.name
     end
 
+    -- 同名队友与更换队伍位置都需要换图。GUID 只用于识别，不传给头像 API。
+    local function ResetPortrait()
+        state.portraitUnit, state.portraitID = nil, nil
+        ui.portrait:Hide()
+        ui.portrait:SetTexture(nil)
+    end
+
+    local function RefreshPortrait(unit)
+        if not unit or IsGuidStr(unit) then return end
+        local id = state.guid or state.name
+        if state.portraitUnit == unit and state.portraitID == id then return end
+        SetPortraitTexture(ui.portrait, unit)
+        ui.portrait:Show()
+        state.portraitUnit, state.portraitID = unit, id
+    end
+
+    focusFrame:RegisterEvent("UNIT_PORTRAIT_UPDATE")
+    focusFrame:SetScript("OnEvent", function()
+        if state.name and arg1 and arg1 == state.token and UnitExists(arg1) and SameIdentity(arg1) then
+            state.portraitUnit = nil
+            RefreshPortrait(arg1)
+        end
+    end)
+
     function DFUI.Focus:SetFocusUnit(unit)
         if not unit or not UnitExists(unit) then return end
+        ResetPortrait()
+        HideAllDebuffs()
         state.name = UnitName(unit)
         state.token = unit
         state.guid = nil
@@ -314,6 +338,7 @@ DFUI:NewMod("Focus", 1, function()
         debuffTimers = {}
         slotCache = {}
         curUnit = nil
+        focusFrame._dfTick = 0
         focusFrame._dfColdTick = 0  -- 强制下个 tick 立即跑冷档
         focusFrame._dfPreview = nil
         focusFrame:SetAlpha(1)
@@ -321,6 +346,8 @@ DFUI:NewMod("Focus", 1, function()
     end
 
     function DFUI.Focus:ClearFocus()
+        ResetPortrait()
+        HideAllDebuffs()
         state.guid, state.name, state.token = nil, nil, nil
         debuffTimers = {}
         slotCache = {}
@@ -391,7 +418,10 @@ DFUI:NewMod("Focus", 1, function()
                 btn.icon:SetTexture(texture)
                 local c = DEBUFF_COLORS[dtype] or DEBUFF_COLORS.none
                 btn.border:SetVertexColor(c[1], c[2], c[3])
+                local size = btn:GetWidth()
+                local ts, cs = DFUI.DebuffSizes(size, 8, 8, stacks and stacks > 1)
                 if stacks and stacks > 1 then
+                    DFUI.Typography.CombatFont(btn.count, DFUI.Typography.face, cs)
                     btn.count:SetText(stacks)
                     btn.count:Show()
                 else
@@ -405,14 +435,19 @@ DFUI:NewMod("Focus", 1, function()
                         scanner:SetUnitDebuff(unit, i)
                         dname = scanner:GetLine(1)
                     end
-                    cache = { tex = texture, stacks = stacks, name = dname }
+                    local dur = ZH_DEBUFF_DURATIONS[dname]
+                    if dname and not dur and DFUI_Libs.libdebuff then
+                        local known = DFUI_Libs.libdebuff:GetDuration(dname, nil, true)
+                        if known and known > 0 then dur = known end
+                    end
+                    cache = { tex = texture, stacks = stacks, name = dname, duration = dur }
                     slotCache[i] = cache
                 end
                 -- 计时：首次观测记时 + 查表；过期仍在场视为被刷新，重新起算
                 local dname = cache.name
                 if dname and dname ~= "" then
                     seen[dname] = true
-                    local dur = ZH_DEBUFF_DURATIONS[dname]
+                    local dur = cache.duration
                     if dur then
                         local rec = debuffTimers[dname]
                         if not rec or (rec.start + rec.duration) <= now then
@@ -420,7 +455,9 @@ DFUI:NewMod("Focus", 1, function()
                             debuffTimers[dname] = rec
                         end
                         local tl = rec.start + rec.duration - now
-                        btn.timer:SetText(FormatTimer(tl))
+                        local value, fitted = DFUI.FitDebuffText(btn.timer, FormatTimer(tl), size, DFUI.Typography.face, ts, "OUTLINE")
+                        DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, fitted)
+                        btn.timer:SetText(value)
                         btn.timer:Show()
                     else
                         btn.timer:Hide()
@@ -453,11 +490,7 @@ DFUI:NewMod("Focus", 1, function()
         else
             ui.hpBar:SetFillColor(0, 1, 0)
         end
-        -- 头像只用真实 token 刷（SetPortraitTexture 吃 GUID 未实证）
-        if not IsGuidStr(unit) and name ~= focusFrame._dfPortraitName then
-            SetPortraitTexture(ui.portrait, unit)
-            focusFrame._dfPortraitName = name
-        end
+        RefreshPortrait(unit)
     end
 
     local function RenderLive(unit)
@@ -612,6 +645,9 @@ DFUI:NewMod("Focus", 1, function()
     function DFUI.ShowFocusPreview()
         if state.name then return end  -- 有真焦点本来就显示
         focusFrame._dfPreview = true
+        SetPortraitTexture(ui.portrait, "player")
+        ui.portrait:Show()
+        HideAllDebuffs()
         SetFocusName("焦点预览")
         ui.level:SetText("60")
         ui.hpBar:SetFillColor(0, 1, 0)
@@ -632,7 +668,10 @@ DFUI:NewMod("Focus", 1, function()
     function DFUI.HideFocusPreview()
         if focusFrame._dfPreview then
             focusFrame._dfPreview = nil
-            if not state.name then focusFrame:Hide() end
+            if not state.name then
+                ResetPortrait()
+                focusFrame:Hide()
+            end
         end
     end
 

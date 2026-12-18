@@ -35,6 +35,43 @@ def build():
     enchants = read(tip / 'EnchantDB_Generated.lua').split('S_ItemTip_EnchantNames = {')[1].split('\n}')[0]
     names = dict(re.findall(r'^\s*\[(\d+)\]\s*=\s*"([^"]*)"', enchants, re.M))
     assert names['1900'] == '十字军' and len(names) == enchants.count('] = ')
+    # Local patch-9 SpellItemEnchantment and patch-A Spell (17989, 22780).
+    # The older lookup mislabels nature as healing and drops the ranged qualifier.
+    names['2286'] = '+26 自然法术伤害'
+    names['2523'] = '瞄准镜 （+3% 远程命中）'
+    # SpellItemEnchantment (patch-9) -> Spell (patch-A), cross-checked with
+    # OctoSim web/data/{spells,spells_client,enchants}.js. Keep the printed
+    # aliases tied to the ID, never replace the same wording on other items.
+    corrected = {'2080': '+3 奥术法术伤害', '2085': '+10 奥术法术伤害',
+                 '2088': '+14 奥术法术伤害', '2113': '+50 奥术法术伤害',
+                 '2307': '+2 治疗法术'}
+    linked = {
+        '440': ('治疗效果 +18', 'Healing +12'),                       # 9406
+        '444': ('自然伤害 +9', 'Nature Damage +13'),                # 9410
+        '2095': ('+17 奥术法术伤害', '+24 Arcane Spell Damage'),     # 17822
+        '2116': ('+58 奥术法术伤害', '+54 Arcane Spell Damage'),     # 17849
+        '2267': ('+56 冰霜法术伤害', '+53 Frost Spell Damage'),      # 17910
+        '2277': ('+9 自然法术伤害', '+13 Nature Spell Damage'),      # 9410
+        '2290': ('+26 自然法术伤害', '+31 Nature Spell Damage'),     # 17992
+        '2544': ('法伤 +12/治疗 +13', 'Healing and Spell Damage +12'), # 22843
+        '2611': ('+18 法术伤害和治疗', 'REUSE Random - 15 Spells All'), # 9346
+    }
+    # 2434 -> 21614 has a zero healing school mask. Do not add 14 healing.
+    corrected.update({k: v[0] for k, v in linked.items()})
+    out.append('T.enchantOriginal={')
+    for k in corrected:
+        aliases = [names[k]]
+        if k in linked:
+            aliases.append(linked[k][1].lower())
+        out.append(f'[{k}]={{' + ','.join(map(quote, aliases)) + '},')
+    out.append('}')
+    names.update(corrected)
+    # ItemRandomProperties.dbc uses its own IDs in field 3 of the item link.
+    # Only these audited single-effect suffixes need a correction or fallback.
+    suffixes = {1800: 2080, 1805: 2085, 1808: 2088, 1815: 2095, 1833: 2113,
+                1836: 2116, 1987: 2267, 1997: 2277, 2006: 2286, 2010: 2290,
+                2027: 2307}
+    out.append('T.suffixEnchants={' + ','.join(f'[{k}]={v}' for k, v in suffixes.items()) + '}')
     out.append('T.enchants={')
     out.extend(f'[{k}]={quote(v)},' for k, v in names.items())
     out.append('}')

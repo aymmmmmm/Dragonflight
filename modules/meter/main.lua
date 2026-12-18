@@ -51,6 +51,11 @@ function M:Remove(w)
 end
 
 function M:Command(msg)
+    local interaction=DFUI.Interaction
+    if interaction and interaction.mode and interaction.mode==interaction.editor then
+        interaction:Say(L("请先保存或取消当前布局。","Save or cancel the current layout first."))
+        return
+    end
     local _,_,cmd,id=string.find(string.lower(msg or ""),"^%s*(%a*)%s*(%d*)")
     local w=self.windows[tonumber(id) or 1]
     self:Dismiss()

@@ -16,6 +16,7 @@ function CreateFrame(kind, name, parent)
     function f:SetFrameLevel(level) self.level = level end
     function f:GetFrameLevel() return self.level or 3 end
     function f:SetAlpha(a) self.alpha = a end
+    function f:GetAlpha() return self.alpha or 1 end
     function f:SetTextColor(r,g,b) self.color = {r,g,b} end
     f.SetVertexColor = f.SetTextColor
     function f:CreateTexture(_,layer)
@@ -67,6 +68,10 @@ for _, side in ipairs({"Player","Recipient"}) do
         native(id.."Name")
         native(id.."NameFrame")
         local btn=native(id.."ItemButton")
+        native(id.."ItemButtonIconTexture")
+        btn.normal=btn:CreateTexture()
+        btn.normal:SetAlpha(.8)
+        function btn:GetNormalTexture() return self.normal end
         btn:SetScript("OnClick", click)
         btn:SetScript("OnDragStart", drag)
         btn:SetScript("OnReceiveDrag", drop)
@@ -144,7 +149,8 @@ local header=TradeFramePlayerPortrait.parent
 local function checkPortraits()
     for _,face in ipairs({TradeFramePlayerPortrait,TradeFrameRecipientPortrait}) do
         local x=face==TradeFramePlayerPortrait and -13 or 158
-        point(face,"TOPLEFT",header,"TOPLEFT",x+11,5)
+        local inset=75*130.5/256-27
+        point(face,"TOPLEFT",header,"TOPLEFT",x+inset,16-inset)
         assert(face.width==54 and face.height==54)
         assert(face.uv[1]==.05 and face.uv[2]==.95 and face.uv[3]==.05 and face.uv[4]==.95)
     end
@@ -273,7 +279,12 @@ for _,f in ipairs(frames) do
     end
 end
 assert(rings[-13] and rings[158])
-for name,count in pairs({money=1,corner=1,divider=1,streaks=1,portrait=2,quality=14}) do
+assert(not assets["media/tex/panels/df/trade/quality.tga"])
+for i=1,7 do
+    assert(_G["TradePlayerItem"..i.."ItemButton"].dfuiBorder)
+    assert(_G["TradeRecipientItem"..i.."ItemButton"].dfuiBorder)
+end
+for name,count in pairs({money=1,corner=1,divider=1,streaks=1,portrait=2}) do
     assert(assets["media/tex/panels/df/trade/"..name..".tga"]==count,name)
 end
 log("PASS: Trade 344x446, six column insets and footer, 14 slots, native buttons, input, drag and texture assets")
@@ -288,15 +299,31 @@ refresh()
 assert(TradePlayerItem1Name.color[3]==1 and TradeRecipientItem1Name.color[1]==.1)
 assert(not TradePlayerItem1ItemButton.dfuiBorder.hidden and not TradeRecipientItem1ItemButton.dfuiBorder.hidden)
 assert(not TradePlayerItem7Name.color and not TradePlayerItem7ItemButton.dfuiBorder.hidden)
+local function checkSlot(id,key)
+    local t=_G[id.."ItemButton"].dfuiBorder
+    assert(_G[id.."ItemButton"].normal:GetAlpha()==0)
+    assert(not t.hidden and string.find(t.texture,"slot_"..key..".tga",1,true))
+    assert(t.uv[1]==12/64 and t.uv[2]==52/64 and t.uv[3]==12/64 and t.uv[4]==52/64)
+    local uv=_G[id.."ItemButtonIconTexture"].uv
+    assert(uv[1]==4/64 and uv[2]==60/64 and uv[3]==4/64 and uv[4]==60/64)
+end
+checkSlot("TradePlayerItem1","blue")
+checkSlot("TradeRecipientItem1","green")
+checkSlot("TradePlayerItem7","blue")
 link,target="item:42",0
 refresh()
-assert(TradePlayerItem1Name.color[1]==.1 and TradeRecipientItem1ItemButton.dfuiBorder.hidden)
+assert(TradePlayerItem1Name.color[1]==.1)
+checkSlot("TradePlayerItem1","green")
+checkSlot("TradeRecipientItem1","neutral")
 link,target="item:999",nil
 refresh()
 assert(TradePlayerItem1ItemButton.dfuiBorder.hidden and TradePlayerItem1Name.color[1]==1)
 link=nil
 refresh()
 assert(TradePlayerItem7ItemButton.dfuiBorder.hidden and TradeRecipientItem1ItemButton.dfuiBorder.hidden)
+assert(TradePlayerItem1ItemButton.normal:GetAlpha()==.8 and TradeRecipientItem1ItemButton.normal:GetAlpha()==.8)
+assert(TradePlayerItem7ItemButton.normal:GetAlpha()==.8)
+assert(TradePlayerItem1ItemButtonIconTexture.uv[1]==0 and TradeRecipientItem1ItemButtonIconTexture.uv[2]==1)
 log("PASS: player and recipient quality, replacement, uncached and cleared items, enchant text")
 
 do
@@ -369,4 +396,62 @@ if arg[2] then
     assert(TradeFrame.acceptState==0 and money==0 and TradeFrame_GetAvailableSlot()==1)
     assert(TradePlayerItem1ItemButton.dfuiBorder.hidden and TradePlayerItem7Name.content=="")
     log("PASS: native TradeFrame.lua refresh, drop, money limits, both highlights, revoke and cancel")
+end
+
+-- Exercise both native slot types, including the bag placeholder and locked items.
+do
+    BankFrame=CreateFrame("Frame","BankFrame",UIParent)
+    function BankFrame:GetRegions() end
+    for _,key in ipairs({"BankPortraitTexture","BankCloseButton","BankFramePurchaseButton","BankFrameTitleText"}) do
+        CreateFrame("Frame",key,BankFrame)
+    end
+    DFUI.CreatePaperDollFrame=function()
+        local f=CreateFrame("Frame",nil,BankFrame)
+        f.Bg=f:CreateTexture()
+        return f
+    end
+    DFUI.SkinActionButtons,DFUI.AttachPortrait,DFUI.StylePanelTitle=noop,noop,noop
+    DFUI.CreateRedButton=function() return CreateFrame("Button",nil,BankFrame) end
+    function DFUI.Inventory:External() return false end
+    local filled,locked=false,false
+    if arg[3] then dofile(arg[3]) else
+        function BankFrameItemButton_OnUpdate()
+            this.hasItem=filled and 1 or nil
+            this.locked=locked
+        end
+    end
+    strsub=string.sub
+    GameTooltip=CreateFrame()
+    function GameTooltip:IsOwned() return false end
+    function GetInventoryItemTexture() if filled then return "item" end end
+    function GetInventorySlotInfo() return 5,"placeholder" end
+    function GetInventoryItemCount() return 1 end
+    function GetNumBankSlots() return 1 end
+    function IsInventoryItemLocked() return locked end
+    SetItemButtonCount=noop
+    function SetItemButtonDesaturated(btn,state) btn.locked=state end
+    for _,prefix in ipairs({"Item","Bag"}) do
+        local key="BankFrame"..prefix.."1"
+        local b=CreateFrame("Button",key,BankFrame)
+        b.isBag=prefix=="Bag" and 1 or nil
+        b:SetID(b.isBag and 5 or 1)
+        function b:GetInventorySlot() return self.id end
+        b.normal=b:CreateTexture()
+        function b:GetNormalTexture() return self.normal end
+        b.icon=CreateFrame("Texture",key.."IconTexture",b)
+    end
+    run("Bank")
+    for _,btn in ipairs({BankFrameItem1,BankFrameBag1}) do
+        this=btn
+        filled,locked=true,true
+        BankFrameItemButton_OnUpdate()
+        btn.normal:Hide() btn.normal:Show()
+        assert(btn.locked and btn.normal:GetAlpha()==0 and btn.dfuiBankTrim:IsShown() and btn.icon.uv[1]==4/64)
+        BankFrameItemButton_OnUpdate()
+        filled,locked=false,false
+        BankFrameItemButton_OnUpdate()
+        assert(not btn.locked and btn.normal:GetAlpha()==1 and btn.dfuiBankTrim.hidden and btn.icon.uv[2]==1)
+        if arg[3] and btn.isBag then assert(btn.icon.texture=="placeholder" and btn.icon:IsShown()) end
+    end
+    log("PASS: bank normal rim, bag placeholder, repeated occupied refresh, lock and clear")
 end

@@ -46,7 +46,13 @@ art/** export-ignore
 
 ### 手工发版 SOP
 
-无脚本，逐步手工执行：
+先运行安装包检查，再按下列步骤发布。发布附件使用生成的 Dragonflight.zip。Git 源码归档会跳过未跟踪的脚本和贴图。
+
+在插件目录运行 `py -X utf8 tests/package_addon.py ..\Dragonflight.zip`。脚本读取 TOC 和当前工作副本中的运行素材，验证解压后的逐文件 SHA-256 和物品贴图，输出安装包和同名校验清单。安装包只包含 Dragonflight 目录。
+
+`tests/release_media.txt` 记录贴图与字体相对路径。添加或删除运行素材时同步更新清单。缺少文件、意外新增素材、大小写冲突或贴图检查失败时停止打包。转换前的 `_orig512` 和 `_origtga` 目录仅保留在本地。提交发版前检查 `git status --short`，确保新增脚本和运行素材已纳入版本控制。
+
+手工发版步骤如下。
 
 1. 改 `Dragonflight.toc:6` 的 `## Version:` 为新版本号。
 2. `git commit`（约定 message 形如 `chore(release): 升级至 vX.Y`）。

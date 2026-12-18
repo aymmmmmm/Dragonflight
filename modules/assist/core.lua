@@ -135,11 +135,17 @@ function DFUI.Assist:OnSettingChanged(key, oldValue, value)
     else
         CancelPending(key)
     end
+    if key == "uiMarkKnown" or key == "masterOn" or key == "enabled" then
+        local feature = self.modules.uiMarkKnown
+        if feature then feature:refresh() end
+    end
     if self.RefreshPanel then self.RefreshPanel(key) end
 end
 
 function DFUI.Assist:OnProfileChanged()
     CancelPending(nil, true)
+    local feature = self.modules.uiMarkKnown
+    if feature then feature:refresh() end
     self.db = DFUI.tempDB and DFUI.tempDB.Assist
     if self.RefreshPanel then self.RefreshPanel() end
 end

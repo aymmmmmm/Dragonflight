@@ -344,7 +344,10 @@ function CreateStatusBar(parent, width, height, animConfig)
 
     function bar:SetPredictionOverheal(pct)
         self.predictOverheal = pct or 20
-        if self.predict then self:UpdatePrediction() end
+        if self.predict then
+            self:UpdatePrediction()
+            if self.absorb then self:UpdateAbsorb() end
+        end
     end
 
     -- 圆角帽在纹理里占的宽度比例。healthDF2.tga 头尾各 2 列是 alpha 收边,
@@ -451,6 +454,8 @@ function CreateStatusBar(parent, width, height, animConfig)
     function bar:SetPrediction(amount)
         self.predictAmount = amount or 0
         self:UpdatePrediction()
+        -- 预读变化不一定触发血量或护盾事件。
+        if self.absorb then self:UpdateAbsorb() end
     end
 
     -- ═══ 护盾吸收层 ═══
@@ -535,6 +540,9 @@ function CreateStatusBar(parent, width, height, animConfig)
         local startX = W * hpPct
         if self.predict and self.predict:IsShown() then
             startX = startX + self.predict:GetWidth()
+            if self.predictCap and self.predictCap:IsShown() then
+                startX = startX + self.predictCap:GetWidth()
+            end
         end
         -- 预读允许溢出满血线(predictOverheal), 护盾不允许
         if startX > W then startX = W end
@@ -671,6 +679,23 @@ local function UpdateBarAnimations(dt)
     end
 end
 
+-- Render at a given age so a paused preview needs no real animation timer.
+function DFUI.PaintStatusBarPulse(bar, elapsed)
+    local timeLeft = math.max(0, PULSE_DURATION - elapsed)
+    local progress
+    if timeLeft > PULSE_DURATION * (1 - PULSE_FADE_IN) then
+        progress = 1 - ((timeLeft - PULSE_DURATION * (1 - PULSE_FADE_IN)) / (PULSE_DURATION * PULSE_FADE_IN))
+    else
+        progress = (timeLeft / (PULSE_DURATION * (1 - PULSE_FADE_IN))) ^ PULSE_CURVE
+    end
+    local r = bar.baseColor[1] + (bar.pulseColor[1] - bar.baseColor[1]) * progress
+    local g = bar.baseColor[2] + (bar.pulseColor[2] - bar.baseColor[2]) * progress
+    local b = bar.baseColor[3] + (bar.pulseColor[3] - bar.baseColor[3]) * progress
+    local baseAlpha = bar.baseColor[4] or 1
+    local alpha = baseAlpha + ((bar.pulseColor[4] or baseAlpha) - baseAlpha) * progress
+    bar.fill:SetVertexColor(r, g, b, alpha)
+end
+
 local function UpdatePulseAnimations(now)
     for bar, endTime in pairs(pulses) do
         if bar.enablePulse then
@@ -682,27 +707,8 @@ local function UpdatePulseAnimations(now)
                 -- remove from pulse table
                 pulses[bar] = nil
             else
-            -- calculate remaining time
-            local timeLeft = endTime - now
-            local progress
-            -- determine fade phase
-            if timeLeft > PULSE_DURATION * (1 - PULSE_FADE_IN) then
-                -- fade in phase
-                progress = 1 - ((timeLeft - PULSE_DURATION * (1 - PULSE_FADE_IN)) / (PULSE_DURATION * PULSE_FADE_IN))
-            else
-                -- fade out phase
-                progress = (timeLeft / (PULSE_DURATION * (1 - PULSE_FADE_IN))) ^ PULSE_CURVE
-            end
-            -- interpolate between base and pulse colors
-            local r = bar.baseColor[1] + (bar.pulseColor[1] - bar.baseColor[1]) * progress
-            local g = bar.baseColor[2] + (bar.pulseColor[2] - bar.baseColor[2]) * progress
-            local b = bar.baseColor[3] + (bar.pulseColor[3] - bar.baseColor[3]) * progress
-            -- apply interpolated color
-            bar.fill:SetVertexColor(r, g, b, 1)
-            -- keep fill width/height in sync with current animated value (no scale puff)
-            bar:Update()
-            -- restore pulse color (bar:Update doesn't touch VertexColor, but explicit for safety against future edits)
-            bar.fill:SetVertexColor(r, g, b, 1)
+                bar:Update()
+                DFUI.PaintStatusBarPulse(bar, PULSE_DURATION - (endTime - now))
             end
         else
             -- remove disabled pulses

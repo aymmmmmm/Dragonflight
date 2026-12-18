@@ -1,10 +1,4 @@
--- taxi.lua — 飞行管理员航点地图(TaxiFrame)换 DF 青铜框皮（共享 SkinQuestStyleFrame 工厂）
--- TaxiFrame 可能 LoadOnDemand(登录时不存在)：延迟到 ADDON_LOADED / TAXIMAP_OPENED(打开飞行)时再换皮
--- 工厂选项：hideMatch="Taxi"(只隐边框留地图) / skipParchment(露地图不要羊皮纸) /
---   insetLevelOffset=8(描边浮地图上) / portraitUnit="player"(玩家头像)；无底部按钮、选点自动飞
--- 铁律：换皮靠工厂 _dfQuestSkinned 守护"只在地图绘制前跑一次"——绝不每次开飞行重跑(会隐掉已画好的地图内容,守护是地图保命机制非仅防泄漏)
---   装饰微调(头像/inset 几何)放 ApplyTaxiTweaks：只动自家 frame、不碰 TaxiFrame region/地图，可安全每次重应用(支持 /reload 调参)
-
+-- 航点地图可能延迟加载，只处理一次外框。原生 TaxiPortrait 跟随 npc 更新。
 setfenv(1, DFUI:GetEnv())
 
 DFUI:NewDefaults("Taxi", {
@@ -16,21 +10,17 @@ DFUI:NewMod("Taxi", 5, function()
     local IN_L, IN_T, IN_R, IN_B = 6, -60, -16, 12  -- inset 锚点 左/上/右/下
     -- ▲
 
-    -- 装饰重应用：只动自家 frame（头像/inset），绝不碰 TaxiFrame region 或地图 → 守护早返回(含 /reload)后可安全重应用
     local function ApplyTaxiTweaks(bg)
-        if not bg then return end
-        -- 头像完全照搬 gossip：① NPC(飞行管理员=当前目标)的脸 ② gossip 工厂用的同一个 DFUI.AttachPortrait（BORDER+(-4,8)），金属环框住
-        if not bg.dfTaxiPortrait then
-            bg.dfTaxiPortrait = bg:CreateTexture(nil, "ARTWORK")
-            local gs = GossipFramePortrait and GossipFramePortrait:GetWidth()
-            if not gs or gs < 10 then gs = 60 end
-            bg.dfTaxiPortrait:SetWidth(gs)
-            bg.dfTaxiPortrait:SetHeight(gs)
+        if bg.portrait then bg.portrait:Hide() end
+        if TaxiPortrait then
+            TaxiPortrait:Show()
+        else
+            -- 缺少原生头像的版本只在打开地图时取交互 NPC。
+            bg.dfTaxiPortrait = bg:CreateTexture(nil, "BORDER")
+            bg.dfTaxiPortrait:SetWidth(58)
+            bg.dfTaxiPortrait:SetHeight(58)
+            DFUI.AttachPortrait(bg, bg.dfTaxiPortrait)
         end
-        SetPortraitTexture(bg.dfTaxiPortrait, UnitExists("target") and "target" or "player")  -- NPC 脸，取不到目标兜底玩家
-        if bg.portrait   then bg.portrait:Hide()   end   -- 隐工厂空槽
-        if bg.dfTaxiFace then bg.dfTaxiFace:Hide() end   -- 隐上一版残留纹理，防重影
-        DFUI.AttachPortrait(bg, bg.dfTaxiPortrait)       -- ← gossip 工厂里那一行，逐字照搬
         -- inset 微调
         local inset = getglobal("DFUI_TaxiBgInset")
         if inset then
@@ -41,7 +31,7 @@ DFUI:NewMod("Taxi", 5, function()
     end
 
     local function SkinTaxi()
-        if not TaxiFrame then return end
+        if not TaxiFrame or TaxiFrame._dfQuestSkinned then return end
         -- vanilla 飞行框关闭按钮真名 TaxiCloseButton（非 TaxiFrameCloseButton），工厂按名推导拿不到，必须显式隐
         if TaxiCloseButton then TaxiCloseButton:Hide() end
         -- 工厂 set-once 守护：只在 ADDON_LOADED（地图绘制前）真正换皮一次；之后早返回已存在 customBg。
@@ -51,13 +41,13 @@ DFUI:NewMod("Taxi", 5, function()
             width            = 384,
             height           = 512,
             panels           = {TaxiFrame},
+            portrait         = TaxiPortrait,
             hideMatch        = "Taxi",       -- 只隐边框艺术，绝不全隐：保留 TaxiRouteMap/航点/连线
             skipParchment    = true,         -- inset 露航点地图，不要羊皮纸
             insetLevelOffset = 8,            -- 抬高 inset 描边浮于高 level 地图之上、bg 隐藏不挡地图
             nameText         = TaxiMerchant, -- 飞行管理员名
             onClose          = function() HideUIPanel(TaxiFrame) end,
         })
-        -- 装饰微调每次安全重应用（含 /reload 守护早返回后）——只动自家 frame，不碰地图
         ApplyTaxiTweaks(bg)
     end
 
@@ -66,7 +56,19 @@ DFUI:NewMod("Taxi", 5, function()
     local f = CreateFrame("Frame")
     f:RegisterEvent("ADDON_LOADED")
     f:RegisterEvent("TAXIMAP_OPENED")
-    f:SetScript("OnEvent", function() SkinTaxi() end)
+    f:SetScript("OnEvent", function()
+        SkinTaxi()
+        if TaxiFrame and TaxiFrame._dfQuestSkinned then
+            f:UnregisterEvent("ADDON_LOADED")
+            local face = TaxiFrame.dfCustomBg.dfTaxiPortrait
+            if not face then
+                f:UnregisterEvent("TAXIMAP_OPENED")
+            elseif event == "TAXIMAP_OPENED" then
+                face:SetTexture(nil)
+                SetPortraitTexture(face, "npc")
+            end
+        end
+    end)
 
     local callbacks = {}
     DFUI:NewCallbacks("Taxi", callbacks)

@@ -24,7 +24,12 @@ DFUI:NewMod("Petition", 5, function()
     customBg:SetPoint("BOTTOMRIGHT", PetitionFrame, "BOTTOMRIGHT", -32, 55)
 
     -- 头像（复用工厂，青铜框当圆环）
-    DFUI.AttachPortrait(customBg, portrait)
+    -- GuildCharter-Icon has a baked shadow outside the metal rim at its native 58.
+    if portrait then
+        portrait:SetWidth(54)
+        portrait:SetHeight(54)
+        DFUI.AttachPortrait(customBg, portrait)
+    end
 
     DFUI.StylePanelTitle(customBg, PetitionFrameNpcNameText)
 

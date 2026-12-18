@@ -34,7 +34,7 @@ DFUI:NewMod("Gui-mods", 3, function()
         Talents="天赋", Merchant="商人", Mail="邮箱", OpenMail="阅读邮件", Trade="交易",
         TradeSkill="专业技能", Trainer="训练师", QuestLog="任务日志", QuestDialog="任务对话",
         Gossip="对话选项", Social="社交", DressUp="试衣间", Help="帮助", Inspect="观察",
-        Macros="宏面板", SpellBook="法术书", KeyBinding="按键绑定", ItemText="物品文本",
+        Macros="宏面板", SpellBook="法术书", KeyBinding="按键设置界面外观", ItemText="物品文本",
         GuildRegistrar="公会注册员", Petition="签名登记", Tabard="公会战袍", Taxi="飞行路线", Battlegrounds="战场排队与计分板",
         QuestLogXP="任务经验", Scrollbar="滚动条", Colors="配色设置", Ui="界面",
         Frames="框体布局", ItemCompare="装备对比", Errors="错误提示", Menu="游戏菜单",
@@ -86,10 +86,13 @@ DFUI:NewMod("Gui-mods", 3, function()
         {name = "动作条与战斗", desc = "技能栏、冷却、连击点、宏和战斗统计", modules = {"Bars", "Orbs", "RangeIndicator", "ComboPoints", "Cooldowns", "MacroTools", "Meter"}},
         {name = "背包与拾取", desc = "背包、拾取、物品提示与装备对比", modules = {"Bags", "Loot", "Items", "Tooltip", "ItemCompare"}},
         {name = "地图与聊天", desc = "地图、按钮收纳、聊天、经验条和微型菜单", modules = {"Map", "WorldMap", "Collector", "Chat", "Xprep", "Micro"}},
-        {name = "面板皮肤", desc = "为暴雪原版窗口添加巨龙时代风格外观", modules = {"Bank", "Character", "Talents", "Merchant", "Mail", "OpenMail", "Trade", "TradeSkill", "Trainer", "QuestLog", "QuestDialog", "Gossip", "Social", "Battlegrounds", "DressUp", "Help", "Inspect", "Macros", "SpellBook", "KeyBinding", "ItemText", "GuildRegistrar", "Petition", "Tabard", "Taxi", "QuestLogXP", "Scrollbar"}, hasSelectAll = true},
+        {topic="面板皮肤", name="角色与技能", desc="角色、天赋、技能和按键窗口。右侧按钮可切换全部面板皮肤。", modules={"Character","Inspect","DressUp","Talents","SpellBook","Macros","KeyBinding"},hasSelectAll=true},
+        {topic="面板皮肤", name="物品与交易", desc="存取物品、买卖、交易和邮件窗口", modules={"Bank","Merchant","Trade","Mail","OpenMail","ItemText"}},
+        {topic="面板皮肤", name="任务与专业", desc="任务、对话、飞行路线和专业学习窗口", modules={"QuestLog","QuestLogXP","QuestDialog","Gossip","Taxi","TradeSkill","Trainer"}},
+        {topic="面板皮肤", name="社交与通用窗口", desc="社交、公会、战场、帮助和通用滚动条", modules={"Social","GuildRegistrar","Petition","Tabard","Battlegrounds","Help","Scrollbar"}},
         {name = "全局设置", desc = "配色、界面行为、框体位置和错误提示", modules = {"Colors", "Ui", "Frames", "Errors"}},
         {name = "系统", desc = "菜单、插件管理、版本更新", modules = {"Menu", "Addons", "UpdateNotifier"}},
-        {name = "辅助功能", desc = "轻量辅助合集（自动化/安全/界面）", modules = {"Assist"}},
+        {name = "辅助功能", desc = "自动接交任务、商人服务、拾取和战斗提示", modules = {"Assist"}},
     }
 
     -- 创建分类背景面板
@@ -140,6 +143,8 @@ DFUI:NewMod("Gui-mods", 3, function()
             table.insert(categories, {name = "其他", desc = "未分类的模块", modules = uncategorized})
         end
 
+        -- One batch action still covers all four skin sections.
+        local catCheckboxes,catModuleNames={},{}
         -- 渲染各分类
         for catIdx, cat in ipairs(categories) do
             yPos = yPos + self.CAT_GAP
@@ -158,7 +163,7 @@ DFUI:NewMod("Gui-mods", 3, function()
                 local totalRows = math.ceil(modCount / self.CHECKBOXES_PER_ROW)
 
                 local descY = 12 + SS(T.CATEGORY_FONT_SIZE)
-                local sepY = descY + SS(11) + 5
+                local sepY = math.max(38,descY+5)
                 local cbStartY = sepY + 8
                 local panelHeight = cbStartY + totalRows * self.CHECKBOX_V_SPACING + 12
                 local catPanel = CreateCategoryPanel(panel, self.PANEL_WIDTH, panelHeight)
@@ -169,14 +174,13 @@ DFUI:NewMod("Gui-mods", 3, function()
 
                 -- 模块数量标签
                 local countFont = T.CreateFont(catPanel, 11, "(" .. modCount .. ")", {1, 0.82, 0})
-                countFont:SetPoint("LEFT", headerFont, "RIGHT", 8, 0)
+                local help=DFUI.gui.Settings:GroupHelp(catPanel,headerFont,cat.name,cat.desc)
+                countFont:SetPoint("LEFT", help, "RIGHT", 8, 0)
 
                 -- 全选/全不选按钮
-                local catCheckboxes = {}
-                local catModuleNames = {}
 
                 if cat.hasSelectAll then
-                    local toggleBtn = DFUI.tools.CreateButton(catPanel, "全选/全不选", 132, 24, false, {0.91, 0.84, 0.64})
+                    local toggleBtn = DFUI.tools.CreateButton(catPanel, "全选/取消全部面板皮肤", 240, 24, false, {0.91, 0.84, 0.64})
                     toggleBtn:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -12, -9)
                     toggleBtn:SetScript("OnClick", function()
                         local allChecked = true
@@ -199,11 +203,6 @@ DFUI:NewMod("Gui-mods", 3, function()
                     end)
                 end
 
-                -- 分类描述（标题下方）
-                local catDesc = T.CreateFont(catPanel, 11, cat.desc, {1, 0.82, 0})
-                catDesc:SetPoint("TOPLEFT", catPanel, "TOPLEFT", 16, -descY)
-
-                -- 分隔线（标题+描述 与 checkbox 之间）
                 DFUI.gui.SettingsSkin.Divider(catPanel,15,sepY)
 
                 -- 渲染 checkbox（在面板内部定位）
@@ -227,13 +226,13 @@ DFUI:NewMod("Gui-mods", 3, function()
                     table.insert(rows,r)
                     DFUI.gui.Settings:Bind(modName,"enabled",checkbox,yPos+yOffset)
 
-                    if cat.hasSelectAll then
+                    if cat.topic=="面板皮肤" then
                         table.insert(catCheckboxes, checkbox)
                         table.insert(catModuleNames, modName)
                     end
                 end
 
-                DFUI.gui.Settings:AddTopicCard(4,catPanel,cat.name,rows,yPos,self.CAT_GAP)
+                DFUI.gui.Settings:AddTopicCard(4,catPanel,cat.topic or cat.name,rows,yPos,self.CAT_GAP)
                 yPos = yPos + panelHeight
             end
         end

@@ -3,21 +3,21 @@
 
 local TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
 
--- RedButton 纹理坐标
+-- 本地 256×128 图集：第 2 行为灰色禁用，第 3 行才是按下。红光位于第 4 列。
 local BUTTON_TEXCOORDS = {
     close = {
-        normal = {0.152344, 0.292969, 0.0078125, 0.304688},
-        pushed = {0.152344, 0.292969, 0.320312, 0.617188}
+        normal = {39/256, 75/256, 1/128, 39/128},
+        pushed = {39/256, 75/256, 81/128, 119/128}
     },
     minimize = {
-        normal = {0.00390625, 0.144531, 0.0078125, 0.304688},
-        pushed = {0.00390625, 0.144531, 0.320312, 0.617188}
+        normal = {1/256, 37/256, 1/128, 39/128},
+        pushed = {1/256, 37/256, 81/128, 119/128}
     },
     maximize = {
-        normal = {0.300781, 0.441406, 0.0078125, 0.304688},
-        pushed = {0.300781, 0.441406, 0.320312, 0.617188}
+        normal = {77/256, 113/256, 1/128, 39/128},
+        pushed = {77/256, 113/256, 81/128, 119/128}
     },
-    highlight = {0.449219, 0.589844, 0.0078125, 0.304688}
+    highlight = {115/256, 151/256, 1/128, 39/128}
 }
 
 local redButtonTex = TEX .. "interface\\redbutton2x.BLP"
@@ -129,6 +129,7 @@ local windowLayers = {
     LootRoll             = {"DIALOG", 20},
     SpellFilter          = {"DIALOG", 30},
     InventoryMenu        = {"DIALOG", 40},
+    RecipeFilter         = {"DIALOG", 50},
     WorldMapFilter       = {"FULLSCREEN_DIALOG", 60},
 }
 
@@ -294,6 +295,11 @@ function DFUI.CreatePanelFilter(parent, role, fontSize, width, toggle)
     return toggle, cover, menu
 end
 
+-- 大金圈在 150×150 裁片中的圆心为 (76.5,76.5)，绘制时缩半。
+local function centerPortrait(portrait, corner)
+    portrait:SetPoint("CENTER", corner, "CENTER", .75, -.75)
+end
+
 -- PaperDollFrame 工厂
 -- frameStyle: 1 = 带头像金属框, 2 = 无头像金属框, 3 = 备用金属纹理
 -- 原生窗口的底框通常低一层。父级为 0 时保留同层 BACKGROUND，避免负层级。
@@ -309,7 +315,6 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     local horizPath = TEX .. "interface\\" .. metalHorizTex .. ".BLP"
     local vertPath = TEX .. "interface\\UIFrameMetalVertical2x.BLP"
     local rockPath = TEX .. "interface\\UI-Background-Rock.blp"
-    local tabsPath = TEX .. "interface\\uiframetabs.blp"
 
     -- 石纹延伸到金属实边下方，避免缩放取样时半透明内沿透出后窗。
     local bgTexture = frame:CreateTexture(nil, "BACKGROUND")
@@ -319,7 +324,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     bgTexture:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 2)
     frame.Bg = bgTexture
 
-    -- 左上角 75x75
+    -- UiTextureAtlas 1390 / 1394 / 1395. Keep exact 2x pixel boundaries.
     local topLeft = frame:CreateTexture(nil, "OVERLAY")
     topLeft:SetTexture(metalPath)
     topLeft:SetWidth(75)
@@ -327,14 +332,15 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     topLeft:SetPoint("TOPLEFT", frame, "TOPLEFT", -13, 16)
 
     if frameStyle == 1 then
-        topLeft:SetTexCoord(0.00195312, 0.294922, 0.298828, 0.591797)
-        local portrait = frame:CreateTexture(nil, "OVERLAY")
-        portrait:SetWidth(54)
-        portrait:SetHeight(54)
-        portrait:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 4)
+        topLeft:SetTexCoord(1/512, 151/512, 153/512, 303/512)
+        -- 让图标略压入内圈，金属边在上层遮住图标边缘。
+        local portrait = frame:CreateTexture(nil, "ARTWORK")
+        portrait:SetWidth(56)
+        portrait:SetHeight(56)
+        centerPortrait(portrait, topLeft)
         frame.portrait = portrait
     else
-        topLeft:SetTexCoord(0.00195312, 0.294922, 0.00195312, 0.294922)
+        topLeft:SetTexCoord(1/512, 151/512, 1/512, 151/512)
     end
 
     -- 右上角 75x75
@@ -343,7 +349,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     topRight:SetWidth(75)
     topRight:SetHeight(75)
     topRight:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 4, 16)
-    topRight:SetTexCoord(0.298828, 0.591797, 0.00195312, 0.294922)
+    topRight:SetTexCoord(153/512, 303/512, 1/512, 151/512)
 
     -- 左下角 32x32
     local bottomLeft = frame:CreateTexture(nil, "ARTWORK")
@@ -351,7 +357,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     bottomLeft:SetWidth(32)
     bottomLeft:SetHeight(32)
     bottomLeft:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -13, -3)
-    bottomLeft:SetTexCoord(0.298828, 0.423828, 0.298828, 0.423828)
+    bottomLeft:SetTexCoord(153/512, 217/512, 153/512, 217/512)
 
     -- 右下角 32x32
     local bottomRight = frame:CreateTexture(nil, "ARTWORK")
@@ -359,7 +365,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     bottomRight:SetWidth(32)
     bottomRight:SetHeight(32)
     bottomRight:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 4, -3)
-    bottomRight:SetTexCoord(0.427734, 0.552734, 0.298828, 0.423828)
+    bottomRight:SetTexCoord(219/512, 283/512, 153/512, 217/512)
 
     -- 顶边
     local topEdge = frame:CreateTexture(nil, "ARTWORK")
@@ -368,7 +374,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     topEdge:SetHeight(75)
     topEdge:SetPoint("TOPLEFT", topLeft, "TOPRIGHT", 0, 0)
     topEdge:SetPoint("TOPRIGHT", topRight, "TOPLEFT", 0, 0)
-    topEdge:SetTexCoord(0.0, 1.0, 0.00390625, 0.589844)
+    topEdge:SetTexCoord(0, 1, 1/256, 151/256)
 
     -- 底边
     local bottomEdge = frame:CreateTexture(nil, "ARTWORK")
@@ -377,7 +383,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     bottomEdge:SetHeight(32)
     bottomEdge:SetPoint("BOTTOMLEFT", bottomLeft, "BOTTOMRIGHT", 0, 0)
     bottomEdge:SetPoint("BOTTOMRIGHT", bottomRight, "BOTTOMLEFT", 0, 0)
-    bottomEdge:SetTexCoord(0.0, 0.5, 0.597656, 0.847656)
+    bottomEdge:SetTexCoord(0, 32/64, 153/256, 217/256)
 
     -- 左边
     local leftEdge = frame:CreateTexture(nil, "ARTWORK")
@@ -386,7 +392,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     leftEdge:SetHeight(8)
     leftEdge:SetPoint("TOPLEFT", topLeft, "BOTTOMLEFT", 0, 0)
     leftEdge:SetPoint("BOTTOMLEFT", bottomLeft, "TOPLEFT", 0, 0)
-    leftEdge:SetTexCoord(0.00195312, 0.294922, 0.0, 1.0)
+    leftEdge:SetTexCoord(1/512, 151/512, 0, 1)
 
     -- 右边
     local rightEdge = frame:CreateTexture(nil, "ARTWORK")
@@ -395,7 +401,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     rightEdge:SetHeight(8)
     rightEdge:SetPoint("TOPLEFT", topRight, "BOTTOMLEFT", 0, 0)
     rightEdge:SetPoint("BOTTOMLEFT", bottomRight, "TOPLEFT", 0, 0)
-    rightEdge:SetTexCoord(0.298828, 0.591797, 0.0, 1.0)
+    rightEdge:SetTexCoord(153/512, 303/512, 0, 1)
 
     frame.edges = {topLeft, topRight, bottomLeft, bottomRight, topEdge, bottomEdge, leftEdge, rightEdge}
 
@@ -405,206 +411,68 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
 
     function frame:AddTab(text, onClick, tabWidth, spacing)
         local tab = CreateFrame("Button", nil, frame)
-        tab:SetWidth(tabWidth or 70)
-        tab:SetHeight(32)
-
-        -- 未选中态
-        local left = tab:CreateTexture(nil, "BACKGROUND")
-        left:SetTexture(tabsPath)
-        left:SetWidth(35)
-        left:SetHeight(36)
-        left:SetPoint("TOPLEFT", tab, "TOPLEFT", -3, 0)
-        left:SetTexCoord(0.015625, 0.5625, 0.816406, 0.957031)
-        tab.Left = left
-
-        local right = tab:CreateTexture(nil, "BACKGROUND")
-        right:SetTexture(tabsPath)
-        right:SetWidth(37)
-        right:SetHeight(36)
-        right:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 7, 0)
-        right:SetTexCoord(0.015625, 0.59375, 0.667969, 0.808594)
-        tab.Right = right
-
-        local middle = tab:CreateTexture(nil, "BACKGROUND")
-        middle:SetTexture(tabsPath)
-        middle:SetWidth(1)
-        middle:SetHeight(36)
-        middle:SetPoint("TOPLEFT", left, "TOPRIGHT", 0, 0)
-        middle:SetPoint("TOPRIGHT", right, "TOPLEFT", 0, 0)
-        middle:SetTexCoord(0, 0.015625, 0.175781, 0.316406)
-        tab.Middle = middle
-
-        -- 选中态（高度 39px，比普通态 36px 略高）
-        local selHeight = 39
-        local leftSel = tab:CreateTexture(nil, "BACKGROUND")
-        leftSel:SetTexture(tabsPath)
-        leftSel:SetWidth(35)
-        leftSel:SetHeight(selHeight)
-        leftSel:SetPoint("TOPLEFT", tab, "TOPLEFT", -1, 0)
-        leftSel:SetTexCoord(0.015625, 0.5625, 0.496094, 0.660156)
-        leftSel:Hide()
-
-        local rightSel = tab:CreateTexture(nil, "BACKGROUND")
-        rightSel:SetTexture(tabsPath)
-        rightSel:SetWidth(37)
-        rightSel:SetHeight(selHeight)
-        rightSel:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 8, 0)
-        rightSel:SetTexCoord(0.015625, 0.59375, 0.324219, 0.488281)
-        rightSel:Hide()
-
-        local middleSel = tab:CreateTexture(nil, "BACKGROUND")
-        middleSel:SetTexture(tabsPath)
-        middleSel:SetWidth(1)
-        middleSel:SetHeight(selHeight)
-        middleSel:SetPoint("TOPLEFT", leftSel, "TOPRIGHT", 0, 0)
-        middleSel:SetPoint("TOPRIGHT", rightSel, "TOPLEFT", 0, 0)
-        middleSel:SetTexCoord(0, 0.015625, 0.00390625, 0.167969)
-        middleSel:Hide()
-
-        -- 高亮
-        local hlLeft = tab:CreateTexture(nil, "HIGHLIGHT")
-        hlLeft:SetTexture(tabsPath)
-        hlLeft:SetWidth(35)
-        hlLeft:SetHeight(36)
-        hlLeft:SetPoint("TOPLEFT", tab, "TOPLEFT", -3, 0)
-        hlLeft:SetTexCoord(0.015625, 0.5625, 0.816406, 0.957031)
-        hlLeft:SetBlendMode("ADD")
-        hlLeft:SetAlpha(0.4)
-
-        local hlRight = tab:CreateTexture(nil, "HIGHLIGHT")
-        hlRight:SetTexture(tabsPath)
-        hlRight:SetWidth(37)
-        hlRight:SetHeight(36)
-        hlRight:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 7, 0)
-        hlRight:SetTexCoord(0.015625, 0.59375, 0.667969, 0.808594)
-        hlRight:SetBlendMode("ADD")
-        hlRight:SetAlpha(0.4)
-
-        local hlMiddle = tab:CreateTexture(nil, "HIGHLIGHT")
-        hlMiddle:SetTexture(tabsPath)
-        hlMiddle:SetWidth(1)
-        hlMiddle:SetHeight(36)
-        hlMiddle:SetPoint("TOPLEFT", hlLeft, "TOPRIGHT", 0, 0)
-        hlMiddle:SetPoint("TOPRIGHT", hlRight, "TOPLEFT", 0, 0)
-        hlMiddle:SetTexCoord(0, 0.015625, 0.175781, 0.316406)
-        hlMiddle:SetBlendMode("ADD")
-        hlMiddle:SetAlpha(0.4)
-
-        -- 文字
+        local book = frame.tabStyle == "book"
+        local top = frame.tabStyle == "top"
         local label = tab:CreateFontString(nil, "BORDER", "GameFontNormalSmall")
-        label:SetPoint("CENTER", tab, "CENTER", 0, 2)
-        label:SetText(text)
         tab.Text = label
-
-        -- 自动宽度
-        if not tabWidth then
-            local textWidth = label:GetStringWidth()
-            local finalTabWidth = textWidth + 50
-            tab:SetWidth(finalTabWidth)
-        end
-
-        -- 边缘宽度跟随 tab
-        local edgeWidth = tab:GetWidth() / 2
-        left:SetWidth(edgeWidth)
-        right:SetWidth(edgeWidth)
-        leftSel:SetWidth(edgeWidth)
-        rightSel:SetWidth(edgeWidth)
-        hlLeft:SetWidth(edgeWidth)
-        hlRight:SetWidth(edgeWidth)
-
-        -- 改文字并重算宽度（tab 池复用场景：只 Text:SetText 会留着上一个标签的宽度）。
-        -- 六个边缘纹理宽度必须同步，否则 left/right 拼不拢露缝。
+        tab:SetHeight(32)
+        if not book then tab:SetFrameLevel(frame:GetFrameLevel()+5) end
         function tab:SetLabel(newText, fixedWidth)
             label:SetText(newText)
-            local w = fixedWidth or label:GetStringWidth() + 50
+            local natural = label:GetStringWidth() or 0
+            local w = fixedWidth or (book and natural+50 or math.max(72,natural+20))
             tab:SetWidth(w)
-            local ew = w / 2
-            left:SetWidth(ew)
-            right:SetWidth(ew)
-            leftSel:SetWidth(ew)
-            rightSel:SetWidth(ew)
-            hlLeft:SetWidth(ew)
-            hlRight:SetWidth(ew)
-        end
-
-        local isSelected, disabled = false, false
-        local function updateState()
-            if disabled then label:SetTextColor(.5, .5, .5)
-            elseif isSelected then label:SetTextColor(1, 1, 1)
-            else label:SetTextColor(1, .82, 0) end
-            if not frame.usePanelTabStates then return end
-            local alpha = (disabled or isSelected) and 0 or .4
-            hlLeft:SetAlpha(alpha)
-            hlMiddle:SetAlpha(alpha)
-            hlRight:SetAlpha(alpha)
-        end
-        function tab:SetSelected(selected)
-            isSelected = selected
-            if selected then
-                left:Hide()
-                right:Hide()
-                middle:Hide()
-                leftSel:Show()
-                rightSel:Show()
-                middleSel:Show()
-                hlLeft:SetHeight(selHeight)
-                hlRight:SetHeight(selHeight)
-                hlMiddle:SetHeight(selHeight)
-            else
-                left:Show()
-                right:Show()
-                middle:Show()
-                leftSel:Hide()
-                rightSel:Hide()
-                middleSel:Hide()
-                hlLeft:SetHeight(36)
-                hlRight:SetHeight(36)
-                hlMiddle:SetHeight(36)
+            if not book then
+                tab.fullLabel = newText
+                if natural > w-10 then
+                    label:SetText(DFUI.TruncateToWidth(newText,w-10,label))
+                end
             end
-            updateState()
+            if tab.dfArtReady then tab:RefreshSubTabWidth() end
         end
-
-        function tab:Enable()
-            disabled = false
-            left:SetVertexColor(1, 1, 1)
-            right:SetVertexColor(1, 1, 1)
-            middle:SetVertexColor(1, 1, 1)
-            leftSel:SetVertexColor(1, 1, 1)
-            rightSel:SetVertexColor(1, 1, 1)
-            middleSel:SetVertexColor(1, 1, 1)
-            if frame.usePanelTabStates then updateState() else label:SetTextColor(1, .82, 0) end
-            tab.dfDisabled = false
-            tab:EnableMouse(1)
-        end
-
-        function tab:Disable()
-            left:SetVertexColor(0.5, 0.5, 0.5)
-            right:SetVertexColor(0.5, 0.5, 0.5)
-            middle:SetVertexColor(0.5, 0.5, 0.5)
-            leftSel:SetVertexColor(0.5, 0.5, 0.5)
-            rightSel:SetVertexColor(0.5, 0.5, 0.5)
-            middleSel:SetVertexColor(0.5, 0.5, 0.5)
-            if frame.usePanelTabStates then
-                disabled = true
-                updateState()
-            else
-                label:SetTextColor(.5, .5, .5)
+        tab:SetLabel(text, tabWidth)
+        DFUI.ApplyPanelTabSkin(tab, label, frame.tabStyle)
+        if not book then
+            tab:SetScript("OnEnter", function()
+                if label:GetText() ~= tab.fullLabel then
+                    GameTooltip:SetOwner(tab, "ANCHOR_RIGHT")
+                    GameTooltip:SetText(tab.fullLabel)
+                    GameTooltip:Show()
+                elseif not tab._dfSelState and not tab.dfDisabled then
+                    label:SetTextColor(1,1,1)
+                end
+            end)
+            local function leave()
+                if GameTooltip:IsOwned(tab) then GameTooltip:Hide() end
+                tab:SetSelected(tab._dfSelState)
             end
-            tab.dfDisabled = true
-            tab:EnableMouse(0)
+            tab:SetScript("OnLeave", leave)
+            tab:SetScript("OnHide", leave)
         end
+        local function enable(enabled)
+            tab.dfDisabled = not enabled
+            tab:SetSelected(tab._dfSelState)
+            tab:EnableMouse(enabled and 1 or 0)
+        end
+        function tab:Enable() enable(true) end
+        function tab:Disable() enable(false) end
 
-        -- 定位
         local numTabs = table.getn(frame.Tabs)
         if numTabs == 0 then
-            tab:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", frame.tabInset or 8, -30)
+            if top then
+                tab:SetPoint("TOPLEFT", frame, "TOPLEFT", 51, -28)
+            elseif frame.centerFirstTab then
+                tab:SetPoint("CENTER", frame, "BOTTOMLEFT", 50, -15)
+            else
+                tab:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", book and 8 or frame.tabInset or 11, -30)
+            end
         else
-            tab:SetPoint("BOTTOMLEFT", frame.Tabs[numTabs], "BOTTOMRIGHT", (spacing or 4), 0)
+            tab:SetPoint("BOTTOMLEFT", frame.Tabs[numTabs], "BOTTOMRIGHT", spacing or (book and 4 or 3), 0)
         end
 
         -- 点击处理
         tab:SetScript("OnClick", function()
-            if frame.tabInset and (isSelected or tab.dfDisabled) then return end
+            if tab.dfDisabled or (not book and tab._dfSelState and not tab.retryOnClick) then return end
             PlaySound("igCharacterInfoTab")
             if frame.selectedTab then
                 frame.selectedTab:SetSelected(false)
@@ -618,8 +486,8 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
         table.insert(frame.Tabs, tab)
 
         -- 自动选中第一个
+        tab:SetSelected(numTabs == 0)
         if numTabs == 0 then
-            tab:SetSelected(true)
             frame.selectedTab = tab
         end
 
@@ -665,13 +533,17 @@ function DFUI.HidePanelTextures(frame, opts)
     end
 end
 
--- 头像挂载：reparent 到 customBg 左上头像孔（青铜框当圆环），照 merchant 范式
+-- 保留原生头像尺寸和更新回调。独立的交易双头像由调用方指定位置。
 function DFUI.AttachPortrait(customBg, portrait, x, y)
     if not portrait then return end
     portrait:SetParent(customBg)
     portrait:SetDrawLayer("BORDER", 0)
     portrait:ClearAllPoints()
-    portrait:SetPoint("TOPLEFT", customBg, "TOPLEFT", x or -4, y or 8)
+    if x or y then
+        portrait:SetPoint("TOPLEFT", customBg, "TOPLEFT", x or -4, y or 8)
+    else
+        centerPortrait(portrait, customBg.edges[1])
+    end
 end
 
 -- 独立金色头环（df_portrait_ring 整图，CENTER 锚头像）。holder 默认 portrait 的父(可传高 level 框盖方角)
@@ -697,7 +569,6 @@ function DFUI.CreateParchment(parent, anchors, opts)
     parch:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", anchors[3], anchors[4])
     return parch
 end
-
 
 -- UIFrameTabs (64×256). 顶签从下沿向上绘制，只采样原图下方的 75%。
 -- 法术书保留原有的端片缩放、39 高选中底图和固定文字基线。
@@ -769,146 +640,17 @@ function DFUI.ApplyPanelTabSkin(tab, label, style)
     tab:SetSelected(false)
     return tab
 end
--- ============================================================
--- DF 子 Tab（缩小版金属 Tab，与 CreatePaperDollFrame 主 Tab 同风格）
--- 从 character.lua 荣誉/竞技场子 Tab 提升为共享工厂（inspect 天赋树 Tab 复用）
--- ApplySubTabSkin(tab, tabWidth)：在既有 Button 上贴皮，不建文字、不 SetWidth。
---   选中态文字色：有 tab._label 用它染色；否则交给 Button 自身状态色
---   （配合 SetTextColor/SetDisabledTextColor + PanelTemplates 的 Disable/Enable）
--- CreateSubTab(parent, text, tabWidth)：新建 Button + 文字 + 贴皮
--- ============================================================
-
-local SUBTAB_TEX = TEX .. "interface\\uiframetabs.blp"
 
 function DFUI.ApplySubTabSkin(tab, tabWidth)
-    local w = tabWidth or tab:GetWidth()
-    if not w or w == 0 then w = 55 end
-    local edgeW = w / 2
-    local h = 28
-    local selH = 30
-
-    -- 未选中态
-    local left = tab:CreateTexture(nil, "BACKGROUND")
-    left:SetTexture(SUBTAB_TEX)
-    left:SetWidth(edgeW)
-    left:SetHeight(h)
-    left:SetPoint("TOPLEFT", tab, "TOPLEFT", -3, 0)
-    left:SetTexCoord(0.015625, 0.5625, 0.957031, 0.816406)  -- v 翻转：贴合 inset 上沿
-
-    local right = tab:CreateTexture(nil, "BACKGROUND")
-    right:SetTexture(SUBTAB_TEX)
-    right:SetWidth(edgeW)
-    right:SetHeight(h)
-    right:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 5, 0)
-    right:SetTexCoord(0.015625, 0.59375, 0.808594, 0.667969)  -- v 翻转
-
-    local middle = tab:CreateTexture(nil, "BACKGROUND")
-    middle:SetTexture(SUBTAB_TEX)
-    middle:SetHeight(h)
-    middle:SetPoint("TOPLEFT", left, "TOPRIGHT", 0, 0)
-    middle:SetPoint("TOPRIGHT", right, "TOPLEFT", 0, 0)
-    middle:SetTexCoord(0, 0.015625, 0.316406, 0.175781)  -- v 翻转
-
-    -- 选中态
-    local leftSel = tab:CreateTexture(nil, "BACKGROUND")
-    leftSel:SetTexture(SUBTAB_TEX)
-    leftSel:SetWidth(edgeW)
-    leftSel:SetHeight(selH)
-    leftSel:SetPoint("TOPLEFT", tab, "TOPLEFT", -1, 0)
-    leftSel:SetTexCoord(0.015625, 0.5625, 0.660156, 0.496094)  -- v 翻转
-    leftSel:Hide()
-
-    local rightSel = tab:CreateTexture(nil, "BACKGROUND")
-    rightSel:SetTexture(SUBTAB_TEX)
-    rightSel:SetWidth(edgeW)
-    rightSel:SetHeight(selH)
-    rightSel:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 6, 0)
-    rightSel:SetTexCoord(0.015625, 0.59375, 0.488281, 0.324219)  -- v 翻转
-    rightSel:Hide()
-
-    local middleSel = tab:CreateTexture(nil, "BACKGROUND")
-    middleSel:SetTexture(SUBTAB_TEX)
-    middleSel:SetHeight(selH)
-    middleSel:SetPoint("TOPLEFT", leftSel, "TOPRIGHT", 0, 0)
-    middleSel:SetPoint("TOPRIGHT", rightSel, "TOPLEFT", 0, 0)
-    middleSel:SetTexCoord(0, 0.015625, 0.167969, 0.00390625)  -- v 翻转
-    middleSel:Hide()
-
-    -- 高亮（鼠标悬停）
-    local hlLeft = tab:CreateTexture(nil, "HIGHLIGHT")
-    hlLeft:SetTexture(SUBTAB_TEX)
-    hlLeft:SetWidth(edgeW)
-    hlLeft:SetHeight(h)
-    hlLeft:SetPoint("TOPLEFT", tab, "TOPLEFT", -3, 0)
-    hlLeft:SetTexCoord(0.015625, 0.5625, 0.957031, 0.816406)  -- v 翻转
-    hlLeft:SetBlendMode("ADD")
-    hlLeft:SetAlpha(0.4)
-
-    local hlRight = tab:CreateTexture(nil, "HIGHLIGHT")
-    hlRight:SetTexture(SUBTAB_TEX)
-    hlRight:SetWidth(edgeW)
-    hlRight:SetHeight(h)
-    hlRight:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 5, 0)
-    hlRight:SetTexCoord(0.015625, 0.59375, 0.808594, 0.667969)  -- v 翻转
-    hlRight:SetBlendMode("ADD")
-    hlRight:SetAlpha(0.4)
-
-    local hlMiddle = tab:CreateTexture(nil, "HIGHLIGHT")
-    hlMiddle:SetTexture(SUBTAB_TEX)
-    hlMiddle:SetHeight(h)
-    hlMiddle:SetPoint("TOPLEFT", hlLeft, "TOPRIGHT", 0, 0)
-    hlMiddle:SetPoint("TOPRIGHT", hlRight, "TOPLEFT", 0, 0)
-    hlMiddle:SetTexCoord(0, 0.015625, 0.316406, 0.175781)  -- v 翻转
-    hlMiddle:SetBlendMode("ADD")
-    hlMiddle:SetAlpha(0.4)
-
-    function tab:SetSelected(selected)
-        if self._dfSelState == selected then return end
-        self._dfSelState = selected
-        if self.usePanelTabStates then
-            local alpha = selected and 0 or .4
-            hlLeft:SetAlpha(alpha)
-            hlMiddle:SetAlpha(alpha)
-            hlRight:SetAlpha(alpha)
-        end
-        if selected then
-            left:Hide(); right:Hide(); middle:Hide()
-            leftSel:Show(); rightSel:Show(); middleSel:Show()
-            hlLeft:SetHeight(selH); hlRight:SetHeight(selH); hlMiddle:SetHeight(selH)
-            if self._label then self._label:SetTextColor(1, 1, 1) end
-        else
-            left:Show(); right:Show(); middle:Show()
-            leftSel:Hide(); rightSel:Hide(); middleSel:Hide()
-            hlLeft:SetHeight(h); hlRight:SetHeight(h); hlMiddle:SetHeight(h)
-            if self._label then self._label:SetTextColor(1, 0.82, 0) end
-        end
-    end
-
-    -- 运行时宽度变化（如 PanelTemplates_TabResize 按文字重排宽）后重算左右块宽
-    function tab:RefreshSubTabWidth()
-        local cur = self:GetWidth()
-        if not cur or cur == 0 or cur == self._dfSubTabW then return end
-        self._dfSubTabW = cur
-        local e = cur / 2
-        left:SetWidth(e); right:SetWidth(e)
-        leftSel:SetWidth(e); rightSel:SetWidth(e)
-        hlLeft:SetWidth(e); hlRight:SetWidth(e)
-    end
-
-    return tab
+    if tabWidth then tab:SetWidth(tabWidth) end
+    return DFUI.ApplyPanelTabSkin(tab,tab._label,"top")
 end
 
 function DFUI.CreateSubTab(parent, text, tabWidth)
-    tabWidth = tabWidth or 55
-    local tab = CreateFrame("Button", nil, parent)
-    tab:SetWidth(tabWidth)
+    local tab=CreateFrame("Button",nil,parent)
+    tab:SetWidth(tabWidth or 55)
     tab:SetHeight(24)
-
-    local label = tab:CreateFontString(nil, "BORDER", "GameFontNormalSmall")
-    label:SetPoint("CENTER", tab, "CENTER", 0, -2)
-    label:SetText(text)
-    tab._label = label
-    tab.usePanelTabStates = parent.usePanelTabStates
-
-    return DFUI.ApplySubTabSkin(tab, tabWidth)
+    tab._label=tab:CreateFontString(nil,"BORDER","GameFontNormalSmall")
+    tab._label:SetText(text)
+    return DFUI.ApplySubTabSkin(tab)
 end

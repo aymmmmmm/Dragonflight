@@ -42,6 +42,8 @@ function R:Plan(db,groups,compact,head)
         if members and members[1] then
             local line=math.floor(index*5/rows)
             local block=math.mod(index,rows/5)
+            -- An explicitly edited party layout reserves its own pet lane.
+            if g==9 and db.petLane then line,block=1,0 end
             local x,y=line*(w+side+gap+3),block*((h+gap)*5+extra+2)
             if across then
                 x=block*((w+gap)*5+side+2)
@@ -63,7 +65,9 @@ function R:Plan(db,groups,compact,head)
     -- Center on the cross axis of the 40-player footprint. Never rewrite the mover anchor.
     local dx,dy=0,0
     if db.smartCenter and index>0 then
-        local unused=math.ceil(40/rows)-math.ceil(index*5/rows)
+        local used=math.ceil(index*5/rows)
+        if db.petLane and groups[9] and groups[9][1] then used=math.max(2,used) end
+        local unused=math.max(0,math.ceil(40/rows)-used)
         if across then dy=unused*(h+extra+gap+3)/2
         else dx=unused*(w+side+gap+3)/2 end
     end
@@ -90,7 +94,7 @@ end
 function R:Roster()
     local groups={}
     if self.preview then
-        return self:SampleGroups(40)
+        return self:SampleGroups(self.previewCount or 40)
     elseif GetNumRaidMembers()>0 then
         for i=1,GetNumRaidMembers() do
             local name,_,sub=GetRaidRosterInfo(i)
@@ -199,7 +203,7 @@ local function updateMark(b)
     local marked=mark and mark>=1 and mark<=8 or false
     if marked~=(b.mark:IsShown() and true or false) then R.dirty[b]=true end
     if marked then
-        if b.markIndex~=mark then b.mark:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_"..mark) b.markIndex=mark end
+        if b.markIndex~=mark then DFUI.SetRaidMark(b.mark,mark) b.markIndex=mark end
         b.mark:Show()
     else b.mark:Hide() end
 end
@@ -294,9 +298,29 @@ function R:Party()
     if DFUI.RefreshPartyAuras then DFUI.RefreshPartyAuras() end
 end
 
+-- The original parent remains authoritative until a party layout is saved.
+-- Reuse the unit buttons and their existing click handlers across party changes.
 function R:Layout()
-    local root,db=self.root,DFUI.tempDB.Raid
-    if not root then return end
+    if not self.root then return end
+    local db=DFUI.tempDB.Raid
+    local root=self.raidRoot
+    if not self.preview and GetNumRaidMembers()==0 and GetNumPartyMembers()>0 and N:On(51) then
+        local editor=DFUI.Interaction and DFUI.Interaction.editor
+        local custom=editor and editor.PartyOptions and editor:PartyOptions()
+        if custom or DFUI_FRAMEPOS.DFUIPartyGrid then
+            root=self.partyRoot
+            db=setmetatable(custom or {},{__index=db})
+            db.petLane=db.petLane~=false
+        end
+    end
+    if self.root~=root then
+        self.root:Hide()
+        self.root=root
+        self.grid:ClearAllPoints()
+        self.grid:SetParent(root)
+        self.grid:SetAllPoints(root)
+        self.toggle:SetParent(root)
+    end
     if self.menu.cell then
         if UIDROPDOWNMENU_OPEN_MENU==self.menu:GetName() then HideDropDownMenu(1) end
         self.menu.unit,self.menu.cell,self.menu.member=nil,nil,nil
@@ -310,12 +334,18 @@ function R:Layout()
         b.lastLabel,b.targeted=nil,nil
         b:Hide()
     end
-    local compact=N:On(58)
-    local p=self:Plan(db,self:Roster(),compact,N:On(52))
+    local compact=N:Own(58) and db.compact
+    local p=self:Plan(db,self:Roster(),compact,N:Own(52) and db.headers)
     local w,h=p.w,p.h
     self.watch=self:CompileRules(db,p.aura)
     local inset=self.watch and p.aura.inset or 2
+    local previousScale=root:GetScale()
     root:SetScale(db.scale)
+    if root==self.partyRoot or previousScale~=db.scale then
+        local pos=DFUI_FRAMEPOS[root:GetName()]
+        if root==self.partyRoot and not pos then pos=DFUI_FRAMEPOS.DFUIRaidFrame end
+        if pos and pos.point then DFUI:ApplyFramePos(root,pos) end
+    end
     for g,title in ipairs(self.headers) do
         local t=p.titles[g]
         if t then
@@ -385,12 +415,22 @@ end
 DFUI:NewMod("Raid",1,function()
     local root=CreateFrame("Frame","DFUIRaidFrame",UIParent)
     root:Hide()
-    R.root=root
+    R.root,R.raidRoot=root,root
     R.hidden={}
     root:SetScale(DFUI.tempDB.Raid.scale)
     if not DFUI:ApplyFramePos(root,DFUI_FRAMEPOS.DFUIRaidFrame) then root:SetPoint("TOPLEFT",UIParent,"TOPLEFT",16,-228) end
     N:Login(function()
         if not N:On(50) then return end
+        local party=CreateFrame("Frame","DFUIPartyGrid",UIParent)
+        R.partyRoot=party
+        party:Hide()
+        party:SetWidth(24) party:SetHeight(16)
+        party:SetScale(DFUI.tempDB.Raid.scale)
+        if not DFUI:ApplyFramePos(party,DFUI_FRAMEPOS.DFUIPartyGrid or DFUI_FRAMEPOS.DFUIRaidFrame) then
+            party:SetPoint("TOPLEFT",UIParent,"TOPLEFT",16,-228)
+        end
+        party:SetScript("OnShow",function() R:Party() end)
+        party:SetScript("OnHide",function() R:Party() end)
         local grid=CreateFrame("Frame",nil,root)
         grid:SetAllPoints(root)
         R.grid=grid
@@ -413,8 +453,18 @@ DFUI:NewMod("Raid",1,function()
         end
         local layout=true
         local function request() layout=true end
-        DFUI.ShowRaidPreview=function() R.preview=true R:Layout() end
-        DFUI.HideRaidPreview=function() R.preview=false R:Layout() end
+        R.RequestLayout=request
+        DFUI.ShowRaidPreview=function(count)
+            if count~=10 and count~=20 and count~=25 then count=40 end
+            if R.preview and R.previewCount==count then return end
+            R.preview,R.previewCount=true,count
+            R:Layout()
+        end
+        DFUI.HideRaidPreview=function()
+            if not R.preview then return end
+            R.preview,R.previewCount=false,nil
+            R:Layout()
+        end
         local callbacks={}
         for key in pairs(DFUI.defaults.Raid) do if key~="enabled" then callbacks[key]=request end end
         DFUI:NewCallbacks("Raid",callbacks)
@@ -457,8 +507,12 @@ DFUI:NewMod("Raid",1,function()
         end)
         driver:SetScript("OnUpdate",function()
             local rebuilt=layout
-            if layout then layout=false R:Layout() end
-            if not R.active or R.preview or not root:IsVisible() then return end
+            if layout then
+                layout=false R:Layout()
+                local i=DFUI.Interaction
+                if i and i.editor and i.mode==i.editor and i.editor.items and i.editor.RosterChanged then i.editor:RosterChanged() end
+            end
+            if not R.active or R.preview or not R.root:IsVisible() then return end
             local now=GetTime()
             if now>=nextRange then nextRange=now+.4 R:RangeThreat() end
             if rebuilt then

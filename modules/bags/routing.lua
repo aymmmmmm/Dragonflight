@@ -79,7 +79,6 @@ function I:RoutingBlocked(collecting)
     return self.atBank or self.equipping or self.dragging or self:MovementBlocked(collecting)
         or (not collecting and LootFrame and LootFrame:IsVisible())
         or (UnitAffectingCombat and UnitAffectingCombat("player"))
-        or (StackSplitFrame and StackSplitFrame:IsShown())
         or (BankFrame and BankFrame:IsVisible())
 end
 

@@ -193,7 +193,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         title:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, 0)
 
         local hint = DFUI.tools.CreateFont(self.toolbarFrame, 11,
-            "按 Ctrl+C 复制选中内容。保留最近 50 条错误。清空时也会删除筛选隐藏的记录。",
+            "保留最近 50 条错误。清空全部含筛选隐藏的记录。",
             {0.7, 0.7, 0.7}, "LEFT")
         hint:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, -28)
 
@@ -201,6 +201,8 @@ DFUI:NewMod("Gui-bugs", 5, function()
         local ROW1_Y = -50
         local btnClear = DFUI.tools.CreateButton(self.toolbarFrame, "清空全部", 90, 22, true, {1, 0.5, 0.5})
         btnClear:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, ROW1_Y)
+        local help=DFUI.tools.HelpButton(self.toolbarFrame,"清空全部","同时删除筛选隐藏的错误记录。","warning")
+        help:SetPoint("LEFT",hint,"RIGHT",0,0)
         self.clear=btnClear
         local function clear()
             DFUI.errors.Clear()

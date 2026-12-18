@@ -270,11 +270,102 @@ do
     TargetFrame.portrait=track(CreateFrame())
     UnitAffectingCombat=noop IsResting=noop UnitFrame_Update=noop
     SetPortraitTexture=function(tex,u) tex:SetTexture(u) end
+    local tot=TargetofTargetFrame
+    tot.unit,tot.portrait="targettarget",track(CreateFrame())
+    function tot.portrait:SetTexCoord(...) self.uv=arg end
+    -- Mirrors the client writes that occur between the fallback timer's ticks.
+    function TargetofTarget_OnUpdate()
+        CURRENT_TARGETTARGET=UnitName("targettarget")
+        SetPortraitTexture(this.portrait,this.unit)
+    end
+    function UnitFrame_OnEvent(ev)
+        if ev=="UNIT_PORTRAIT_UPDATE" then SetPortraitTexture(this.portrait,this.unit) end
+    end
+    function PlayerFrameTexture:SetTexCoord(...) self.uv=arg end
+    -- Capture just the two status overlays and the notch backing on the live player.
+    local create=CreateFrame
+    local effects={}
+    local seam
+    function CreateFrame(kind,name,parent,template)
+        local f=create(kind,name,parent,template)
+        if parent==PlayerFrame then
+            function f:CreateTexture(_,layer)
+                self.last=track(create())
+                if layer=="OVERLAY" then table.insert(effects,self) end
+                return self.last
+            end
+        end
+        return f
+    end
+    local texture=PlayerFrame.CreateTexture
+    function PlayerFrame:CreateTexture(name,layer)
+        local t=texture(self,name,layer)
+        if layer=="BACKGROUND" then seam=t end
+        return t
+    end
     runModule("Player")
     fire(find("Player","UNIT_MAXHEALTH"),"PLAYER_ENTERING_WORLD")
+    CreateFrame,PlayerFrame.CreateTexture=create,texture
+    do
+        local glow={}
+        for _,f in ipairs(effects) do
+            if f.last.tex and string.find(f.last.tex[1],"UI-Player-Status.blp",1,true) then table.insert(glow,f) end
+        end
+        assert(table.getn(glow)==2 and seam and seam.w==13 and seam.h==13)
+        local fight,rest=UnitAffectingCombat,IsResting
+        local function advance(seconds,fps)
+            for j=1,seconds*fps do
+                for _,f in ipairs(glow) do
+                    this,arg1=f,1/fps
+                    f:GetScript("OnUpdate")()
+                end
+            end
+        end
+        local on=function() return true end
+        UnitAffectingCombat,IsResting=on,on
+        set("Player","glowSpeed",1)
+        set("Player","glowAlpha",1)
+        set("Player","combatGlow",true)
+        set("Player","restingGlow",true)
+        advance(.25,144)
+        assert(glow[1].last.alpha>.99 and glow[2].last.alpha==0,"combat priority at 144 Hz")
+        UnitAffectingCombat=noop
+        advance(.25,240)
+        assert(glow[1].last.alpha==0 and glow[2].last.alpha>.99,"resting priority at 240 Hz")
+        IsResting=noop
+        advance(1,120)
+        assert(glow[2].last.alpha==0)
+        UnitAffectingCombat,IsResting=fight,rest
+        log("PASS: high FPS glow timing, combat/rest exclusion and fade")
+    end
+    assert(PlayerFrameTexture.uv[1]==1 and PlayerFrameTexture.uv[2]==0 and PlayerFrameTexture.uv[4]==1)
+    for _,style in ipairs({"elite","rare","boss","rare-elite","dfui nebula","dfui evolved","standard"}) do
+        PlayerFrameTexture.uv=nil
+        set("Player","eliteBorder",style)
+        assert(seam:IsShown()==(style=="standard"))
+        assert(PlayerFrameTexture.uv[1]==1 and PlayerFrameTexture.uv[2]==0 and PlayerFrameTexture.uv[4]==1)
+    end
     assert(not PlayerFrameHealthBar:IsShown())
     set("Player","classPortrait",true)
     assert(strfind(PlayerFrame.portrait.tex[1],"Classes"))
+    do
+        local name,cls,human=UnitName,UnitClass,UnitIsPlayer
+        UnitName=function() return "Hunter" end
+        UnitClass=function() return "Hunter","HUNTER" end
+        UnitIsPlayer=function() return true end
+        this=tot
+        TargetofTarget_OnUpdate(.01)
+        assert(strfind(tot.portrait.tex[1],"Classes") and tot.portrait.uv[3]==.25)
+        arg1="targettarget"
+        UnitFrame_OnEvent("UNIT_PORTRAIT_UPDATE")
+        assert(strfind(tot.portrait.tex[1],"Classes"))
+        UnitName=function() return "NPC" end
+        UnitIsPlayer=noop
+        TargetofTarget_OnUpdate(.01)
+        assert(tot.portrait.tex[1]=="targettarget" and tot.portrait.uv[2]==1)
+        UnitName,UnitClass,UnitIsPlayer=name,cls,human
+        log("PASS: immediate target-of-target portrait restore on switch, event and NPC")
+    end
     local n=table.getn(frames)
     local fn=UnitFrame_Update
     for i=1,20 do
@@ -304,12 +395,32 @@ do
     log("PASS: player bar, class portraits, unknown class, 20 toggles, energy tick disable")
 end
 
+local mapDriver
 do
     make("Minimap MinimapCluster MinimapBorder MinimapBorderTop MinimapToggleButton GameTimeFrame MinimapShopFrame MinimapZoneTextButton MinimapZoneText MinimapZoomIn MinimapZoomOut MiniMapMailFrame MiniMapMailBorder MiniMapMailIcon MiniMapTrackingFrame MiniMapTrackingBorder DurabilityFrame QuestWatchFrame BuffButton0 BuffButton8 BuffButton16 BuffButton32 TempEnchant1")
     for _,b in ipairs({MinimapZoomIn,MinimapZoomOut}) do
-        b.GetNormalTexture=function() return CreateFrame() end
-        b.GetDisabledTexture=b.GetNormalTexture
+        for _,s in ipairs({"Normal","Pushed","Disabled","Highlight"}) do
+            local t=track(CreateFrame())
+            b["Get"..s.."Texture"]=function() return t end
+            b["Set"..s.."Texture"]=function(self,path) t:SetTexture(path) end
+        end
         b.Click=function(s) s.clicked=true end
+    end
+    local zoneGlow,entered=track(CreateFrame()),0
+    function MinimapZoneTextButton:CreateTexture() return zoneGlow end
+    MinimapZoneTextButton:SetScript("OnEnter",function() entered=entered+1 end)
+    local rimCaps={}
+    local newTexture=Minimap.CreateTexture
+    function Minimap:CreateTexture(name,layer)
+        local t=newTexture(self,name,layer)
+        function t:SetTexture(path)
+            if type(path)=="string" and strfind(path,"circleraid",1,true) then
+                assert(layer=="BORDER")
+                table.insert(rimCaps,self)
+            end
+        end
+        function t:SetTexCoord(...) self.uv=arg end
+        return t
     end
     function Minimap:SetMaskTexture(s) self.mask=s end
     -- The stock button and TOGGLEMINIMAP binding share the same FrameXML action.
@@ -339,10 +450,49 @@ do
         end
         return f
     end
+    local list,owner=DropDownList1,UIDROPDOWNMENU_OPEN_MENU
+    DropDownList1=CreateFrame()
     runModule("Map")
     CreateFrame=create
-    fire(find("Map","PLAYER_ENTERING_WORLD"),"PLAYER_ENTERING_WORLD")
+    local selected=DFUI_TrackBtn.layers.ARTWORK
+    UIDROPDOWNMENU_OPEN_MENU="pfQuestMapDropdown"
+    DropDownList1:GetScript("OnShow")()
+    assert(not selected:IsShown())
+    UIDROPDOWNMENU_OPEN_MENU="DFUI_TrackBtnMenu"
+    DropDownList1:GetScript("OnShow")()
+    assert(selected:IsShown() and selected.alpha==.4)
+    DropDownList1:GetScript("OnHide")()
+    assert(not selected:IsShown())
+    DropDownList1,UIDROPDOWNMENU_OPEN_MENU=list,owner
+    mapDriver=find("Map","PLAYER_ENTERING_WORLD")
+    fire(mapDriver,"PLAYER_ENTERING_WORLD")
     assert(toggle:IsShown() and not arrow:IsShown())
+    do
+        local function verify(r,g,b)
+            for _,button in ipairs({MinimapZoomIn,MinimapZoomOut}) do
+                for _,kind in ipairs({"Normal","Disabled","Pushed"}) do
+                    local t=button["Get"..kind.."Texture"](button)
+                    local x,y,z=t:GetVertexColor()
+                    assert(math.abs(x-r)<.0001 and math.abs(y-g)<.0001 and math.abs(z-b)<.0001,kind)
+                end
+                assert(not button:GetHighlightTexture().tint)
+            end
+        end
+        set("Map","mapColor",{.8,.5,.3})
+        set("Map","mapDarkMode",.5)
+        verify(.4,.25,.15)
+        set("Ui","darkFrames",true)
+        set("Ui","darkTint",{.5,.5,.5})
+        verify(.28,.175,.105)
+        set("Map","mapColor",{.2,.4,.6})
+        verify(.07,.14,.21)
+        set("Ui","darkFrames",false)
+        verify(.1,.2,.3)
+        set("Map","mapDarkMode",0)
+        set("Map","mapColor",{1,1,1})
+        verify(1,1,1)
+        log("PASS: minimap zoom tint across pressed, disabled and global dark mode")
+    end
     local size=db.Map.mapSize
     for _,square in ipairs({true,false}) do
         set("Map","mapSquare",square)
@@ -350,6 +500,20 @@ do
             set("Map","mapSize",width)
             local offset=10+(width-140)*16/210
             local pixel=(width+2*offset)/512
+            assert(table.getn(rimCaps)==4)
+            local sides={}
+            for _,t in ipairs(rimCaps) do
+                local dx,dy=t.point[4],t.point[5]
+                assert(t.point[2]==Minimap and dx*dy==0 and dx+dy~=0)
+                local depth=dx==0 and t.h or t.w
+                local outer=math.abs(dx+dy)+depth/2
+                assert(math.abs(outer-233*pixel)<.001)
+                assert(math.abs(outer-depth-(square and 222 or 214)*pixel)<.001)
+                local axis=dx==0 and 3 or 1
+                assert(t.uv[axis+1]-t.uv[axis]==.5)
+                sides[dx==0 and (dy>0 and "top" or "bottom") or (dx<0 and "left" or "right")]=true
+            end
+            assert(sides.top and sides.bottom and sides.left and sides.right)
             local p=toggle.point
             assert(p[2]==Minimap and p[3]=="TOP" and p[4]==0)
             assert(toggle.w>=94*pixel and p[5]+toggle.h/2>=offset and p[5]-toggle.h/2<=offset-44*pixel)
@@ -365,6 +529,53 @@ do
     assert(arrow:IsShown() and not MinimapTopPanel:IsShown())
     toggle:GetScript("OnClick")()
     set("Map","showTopPanel",true)
+    do
+        local b,old,opened=MinimapZoneTextButton,ToggleWorldMap,0
+        local function mouse(script,key)
+            this,arg1=b,key
+            b:GetScript(script)()
+        end
+        mouse("OnEnter")
+        assert(entered==1 and zoneGlow:IsShown() and zoneGlow.alpha==.28)
+        mouse("OnMouseDown","LeftButton")
+        assert(zoneGlow.alpha==.55)
+        mouse("OnMouseUp","LeftButton")
+        assert(zoneGlow.alpha==.28)
+        ToggleWorldMap=function() opened=opened+1 end
+        mouse("OnClick","LeftButton")
+        ToggleWorldMap=old
+        assert(opened==1 and MinimapTopPanel.point[1]=="BOTTOM")
+        mouse("OnLeave")
+        assert(not zoneGlow:IsShown())
+        mouse("OnClick","RightButton")
+        local p=MinimapTopPanel.point
+        assert(db.Map.headerBelow and p[1]=="TOP" and p[2]==Minimap and p[3]=="BOTTOM" and p[5]<-20)
+        assert(MiniMapMailFrame.point[2]==MinimapTopPanel and BuffButton0.point[2].point[2]==Minimap)
+        assert(DurabilityFrame.point[2]==MinimapTopPanel and DurabilityFrame.point[4]*.7<-30)
+        assert(DFUI_questframe.point[2]==DurabilityFrame)
+        set("Map","showTopPanel",false)
+        local base=DFUI_FRAMEPOS.DFUI_questframe
+        assert(DurabilityFrame.point[2]==Minimap and DFUI_questframe.point[2]==UIParent)
+        assert(base.oy==DFUI.defaultFramePos.DFUI_questframe.oy)
+        set("Map","showTopPanel",true)
+        p=MinimapTopPanel.point
+        DFUI_FRAMEPOS.MinimapTopPanel={point="CENTER",ox=1,oy=2}
+        mouse("OnClick","RightButton")
+        assert(db.Map.headerBelow and MinimapTopPanel.point==p)
+        DFUI_FRAMEPOS.MinimapTopPanel=nil
+        DFUI_FRAMEPOS.DFUI_questframe={point="CENTER",ox=11,oy=22}
+        DFUI_questframe:SetPoint("CENTER",UIParent,"CENTER",11,22)
+        mouse("OnClick","RightButton")
+        assert(DFUI_questframe.point[2]==UIParent and DurabilityFrame.point[2]==Minimap)
+        DFUI_FRAMEPOS.DFUI_questframe=nil
+        set("Map","headerBelow",true)
+        set("Map","headerBelow",false)
+        assert(DFUI_questframe.point[2]==Minimap)
+        DFUI_FRAMEPOS.DFUI_questframe=base
+        DFUI:PositionMapQuestWatch()
+        assert(not db.Map.headerBelow and MinimapTopPanel.point[1]=="BOTTOM")
+        log("PASS: minimap zone hover, press, map toggle, header dock and custom anchor")
+    end
     log("PASS: minimap collapse, shortcut sync, arrow hit area and hidden top panel")
     set("Map","mapSquare",true)
     assert(strfind(Minimap.mask,"WHITE8X8"))
@@ -381,13 +592,64 @@ do
     assert(GameTimeFrame:IsShown() and MinimapZoomOut:IsShown())
     set("Map","timeFormat12h",false)
     local label
-    for _,f in ipairs(frames) do if f.text=="23:59" then label=f end end
+    for _,f in ipairs(frames) do if f.text=="23:59" and f.point and f.point[2]==MinimapTimeFrame then label=f end end
     assert(label)
     set("Map","timeFormat12h",true)
-    assert(strfind(label.text,"PM"))
+    assert(label.text=="11:59 PM")
+    local d=db.Map
+    local x,y,w,h,s=d.timeX,d.timeY,d.topPanelWidth,d.topPanelHeight,d.timeSize
+    set("Map","timeX",-50) set("Map","timeY",50)
+    assert(MinimapTimeFrame.point[4]==-50 and MinimapTimeFrame.point[5]==50)
+    assert(label.point[2]==MinimapTimeFrame)
+    set("Map","topPanelWidth",600) set("Map","topPanelHeight",50)
+    local p=MinimapTopPanel.point
+    assert(Minimap.point[4]+p[4]+(MinimapTopPanel.w-Minimap.w)/2<=-5)
+    assert(Minimap.point[5]+p[5]+MinimapTopPanel.h<=0)
+    set("Map","topPanelWidth",100) set("Map","timeSize",30)
+    local zoneRight=MinimapZoneTextButton.point[4]+MinimapZoneText.w
+    assert(zoneRight+4<=100+MinimapTimeFrame.point[4]-MinimapTimeFrame.w)
+    set("Map","timeSize",s) set("Map","topPanelWidth",w) set("Map","topPanelHeight",h)
+    set("Map","timeX",x) set("Map","timeY",y)
     set("Map","mapTime",false)
     assert(not label:IsShown() and not MinimapTimeFrame:IsShown(),"hidden clock still captures mouse")
     log("PASS: minimap clock format, shape, sun/moon, hidden zoom controls and wheel")
+end
+
+do
+    local f=DFUI_MinimapSignal
+    local name,exists,unit,class,clock=UnitName,UnitExists,UnitIsUnit,UnitClass,GetTime
+    local party,raid=GetNumPartyMembers,GetNumRaidMembers
+    local now=5
+    GetTime=function() return now end
+    GetNumPartyMembers=function() return 1 end
+    GetNumRaidMembers=function() return 2 end
+    local names={party1="Aya",raid1="Self",raid2="Bea"}
+    UnitName=function(u) return names[u] end
+    UnitExists=function(u) return names[u]~=nil end
+    UnitIsUnit=function(u) return u=="raid1" end
+    UnitClass=function() return "Shaman","SHAMAN" end
+    track(f) track(f.label)
+    arg3=0
+    fire(f,"MINIMAP_PING","raid1")
+    fire(f,"MINIMAP_PING","unknown")
+    assert(not f:IsShown())
+    fire(f,"MINIMAP_PING","party1")
+    assert(f:IsShown() and strfind(f.label.text,"Aya") and f.label.tint[1]==.11 and f.point[5]>0)
+    now=7.7 tick(f)
+    assert(f.alpha>0 and f.alpha<1)
+    arg3=.24
+    fire(f,"MINIMAP_PING","Bea")
+    assert(strfind(f.label.text,"Bea") and f.alpha==1 and f.point[5]<0)
+    now=11 tick(f)
+    assert(not f:IsShown() and not f:GetScript("OnUpdate"))
+    fire(f,"MINIMAP_PING","party1")
+    set("Map","showPing",false)
+    assert(not f:IsShown() and not f:GetScript("OnUpdate"))
+    set("Map","showPing",true)
+    UnitName,UnitExists,UnitIsUnit,UnitClass,GetTime=name,exists,unit,class,clock
+    GetNumPartyMembers,GetNumRaidMembers=party,raid
+    arg3=nil
+    log("PASS: minimap ping sender, class color, replacement, fade and disable")
 end
 
 do
@@ -413,9 +675,10 @@ do
         "inv_tradeskillitem_03","INV_Misc_Fish_28","Racial_Dwarf_FindTreasure",
         "Ability_Stealth","Spell_Holy_PrayerOfHealing","Trade_Mining"}
     local reads,book,rows,active,cast=0,{},{}
+    local queries=0
     GetNumSpellTabs=function() return 1 end
     GetSpellTabInfo=function() return "",nil,0,table.getn(book) end
-    GetSpellName=function(i) return names[book[i]] end
+    GetSpellName=function(i) queries=queries+1 return names[book[i]] end
     GetSpellTexture=function(i) reads=reads+1 return "Interface\\Icons\\"..icons[book[i]] end
     GetTrackingTexture=function() return active end
     CastSpellByName=function(name) cast=name end
@@ -435,9 +698,17 @@ do
     end
     local function click(key) this,arg1=b,key b:GetScript("OnClick")() end
     fire(b,"PLAYER_ENTERING_WORLD")
+    tick(mapDriver)
     assert(not b:IsShown())
     book={1,2,1,3,4,5,6}
+    fire(b,"PLAYER_ENTERING_WORLD")
+    fire(b,"LEARNED_SPELL_IN_TAB")
     fire(b,"SPELLS_CHANGED")
+    fire(b,"PLAYER_AURAS_CHANGED")
+    fire(b,"MINIMAP_UPDATE_TRACKING")
+    assert(queries==0 and not b:IsShown())
+    tick(mapDriver)
+    assert(queries==7 and not mapDriver:GetScript("OnUpdate"))
     assert(b:IsShown() and strfind(icon.tex[1],"WHITE8X8") and reads==6)
     b:GetScript("OnShow")()
     assert(MinimapZoneTextButton.point[4]==b.point[4]+3)
@@ -448,7 +719,14 @@ do
     assert(strfind(icon.tex[1],icons[1]))
     b:GetScript("OnEnter")()
     assert(strfind(GameTooltip.text,names[1],1,true))
+    local glow=b.layers.ARTWORK
+    assert(glow:IsShown() and glow.alpha==.28)
+    b:GetScript("OnMouseDown")()
+    assert(glow.alpha==.55)
+    b:GetScript("OnMouseUp")()
+    assert(glow.alpha==.28)
     b:GetScript("OnLeave")()
+    assert(not glow:IsShown())
     click("LeftButton")
     assert(cast==names[2])
     for i=1,10 do fire(b,"PLAYER_AURAS_CHANGED") end
@@ -467,7 +745,7 @@ do
     active=icons[2] book={2}
     fire(b,"SPELLS_CHANGED")
     click("LeftButton")
-    assert(cast=="cancel")
+    assert(cast=="cancel" and queries==8 and not mapDriver:GetScript("OnUpdate"))
     active=nil
     fire(b,"PLAYER_AURAS_CHANGED")
     click("RightButton")
@@ -514,6 +792,7 @@ do
     active="Interface/Icons/Spell_Nature_MoonGlow"
     book={6}
     fire(b,"SPELLS_CHANGED")
+    tick(mapDriver)
     assert(b:IsShown() and icon.tex[1]==active)
     click("RightButton")
     assert(table.getn(rows)==2 and rows[1].isTitle and not rows[2].disabled)
@@ -522,6 +801,41 @@ do
     assert(not b:IsShown())
     b:GetScript("OnHide")()
     assert(MinimapZoneTextButton.point[4]==zoneX)
+    do
+        local savedTabs,savedInfo=GetNumSpellTabs,GetSpellTabInfo
+        GetNumSpellTabs=function() return 4 end
+        GetSpellTabInfo=function(i) return "tab",nil,(i-1)*60,60 end
+        book={[240]=1}
+        queries=0
+        for turn=1,20 do
+            fire(b,"SPELLS_CHANGED")
+            fire(b,"PLAYER_LEAVING_WORLD")
+            fire(b,"SPELLS_CHANGED")
+            assert(not mapDriver:GetScript("OnUpdate"))
+            fire(b,"PLAYER_ENTERING_WORLD")
+            fire(b,"SPELLS_CHANGED")
+            fire(b,"LEARNED_SPELL_IN_TAB")
+            tick(mapDriver)
+            assert(queries==turn*240 and not mapDriver:GetScript("OnUpdate"))
+        end
+        click("RightButton")
+        local stale=rows[2]
+        assert(stale.text==names[1])
+        book={[1]=2}
+        fire(b,"SPELLS_CHANGED")
+        cast=nil
+        stale.func(stale.arg1)
+        assert(not cast and queries==5040)
+        fire(b,"LEARNED_SPELL_IN_TAB")
+        SlashCmdList.DFUITRACK()
+        assert(rows[2].text==names[2] and queries==5280 and not mapDriver:GetScript("OnUpdate"))
+        GetSpellTabInfo=function() return nil end
+        fire(b,"PLAYER_ENTERING_WORLD")
+        tick(mapDriver)
+        assert(not b:IsShown() and queries==5280)
+        GetNumSpellTabs,GetSpellTabInfo=savedTabs,savedInfo
+        log("PASS: 20 world transitions, 4800 spell reads, menu flush, stale selection and missing tabs")
+    end
     GetNumSpellTabs,GetSpellTabInfo,GetSpellName,GetSpellTexture=oldTabs,oldInfo,oldName,oldTex
     CastSpellByName,CancelTrackingBuff,SetPortraitToTexture=oldCast,oldCancel,oldPortrait
     UIDropDownMenu_Initialize,UIDropDownMenu_AddButton,ToggleDropDownMenu=init,add,open
@@ -583,6 +897,55 @@ do
     log("PASS: chat wheel, sticky whisper, font flags, centered edit box and reset")
 end
 do
+    local lib=DFUI_Libs.libspell
+    local reset=find("libs/libspell.lua","LEARNED_SPELL_IN_TAB")
+    local tabs,info,get,book=GetNumSpellTabs,GetSpellTabInfo,GetSpellName,BOOKTYPE_SPELL
+    local reads,missing,moved=0,false,false
+    BOOKTYPE_SPELL="spell"
+    GetNumSpellTabs=function() return 4 end
+    GetSpellTabInfo=function(i)
+        if missing=="tab" and i==4 then return end
+        if missing=="overlap" and i==4 then return "tab",nil,0,60 end
+        return "tab",nil,(i-1)*60,60
+    end
+    GetSpellName=function(id,b)
+        assert(b=="spell")
+        reads=reads+1
+        if id==240 and missing=="slot" then return end
+        if id==1 then return "Blink","Rank 1" end
+        if id==4 then return "闪现术","等级 2" end
+        if id==5 then return "Blink","Rank 1" end
+        if id==6 then return "Find Herbs","" end
+        if id==(moved and 239 or 240) then return "Blink","Rank 10" end
+        return "Spell"..id,"Rank 1"
+    end
+    fire(reset,"SPELLS_CHANGED")
+    local rank,n=lib:GetSpellMaxRank("Blink")
+    assert(rank=="Rank 10" and n==10)
+    local id,b=lib:GetSpellIndex("BLINK")
+    assert(id==240 and b=="spell" and lib:GetSpellIndex("Blink","Rank 1")==1)
+    assert(lib:GetSpellIndex("闪现术","等级 2")==4 and lib:GetSpellIndex("Find Herbs")==6)
+    for i=10,33 do assert(lib:GetSpellIndex("Spell"..i)==i) end
+    assert(not lib:GetSpellIndex("Missing") and not lib:GetSpellIndex("Blink","Rank 9"))
+    assert(reads==240,"macro lookup scanned the same spellbook twice")
+    moved=true
+    fire(reset,"LEARNED_SPELL_IN_TAB")
+    assert(lib:GetSpellIndex("Blink")==239 and reads==480)
+    moved=false
+    fire(reset,"PLAYER_ENTERING_WORLD")
+    missing="tab"
+    assert(not lib:GetSpellIndex("Blink","Rank 10"))
+    missing="overlap"
+    assert(lib:GetSpellIndex("Blink")==1)
+    missing="slot"
+    assert(not lib:GetSpellIndex("Blink","Rank 10"))
+    missing=false
+    assert(lib:GetSpellIndex("Blink")==240)
+    fire(reset,"SPELLS_CHANGED")
+    GetNumSpellTabs,GetSpellTabInfo,GetSpellName,BOOKTYPE_SPELL=tabs,info,get,book
+    log("PASS: indexed ranks, localized macros, duplicate IDs, moved and incomplete spell tabs")
+end
+do
     local scan=DFUI_Libs.libtipscan:GetScanner("actioninfo")
     local line=CreateFrame(nil,scan:GetName().."TextLeft1")
     SPELL_REAGENTS=locale=="zhCN" and "材料：" or "Reagents: "
@@ -625,6 +988,18 @@ do
     GetContainerNumSlots=slots
     set("Bars","reagentCount",false) tick(f)
     assert(not data.count:IsShown())
+    macro="/cast blink"
+    fire(f,"UPDATE_MACROS") tick(f)
+    assert(ActionButton1Icon.icon=="blinkIcon")
+    local get,macroReads=GetMacroInfo,0
+    GetMacroInfo=function(i) macroReads=macroReads+1 return get(i) end
+    set("Bars","macroIcons",false) tick(f)
+    assert(ActionButton1Icon.icon=="default" and not data.count:IsShown())
+    fire(f,"PLAYER_ENTERING_WORLD") tick(f)
+    assert(macroReads==0)
+    set("Bars","macroIcons",true) tick(f)
+    assert(macroReads==36 and ActionButton1Icon.icon=="blinkIcon")
+    GetMacroInfo=get
     log("PASS: macro icon resolution and fallback, localized reagent text, bag updates and disable")
 end
 
@@ -731,7 +1106,8 @@ do
     GetItemQualityColor=function() return .2,.3,1 end
     set("Items","bagSearch",true) set("Items","qualityBorders",true)
     DFUIItemSearch:SetText("xxx") tick(f)
-    assert(DFUIItemSearch:IsShown() and bag.alpha==.2 and icon.gray and bag.last:IsShown())
+    assert(DFUIItemSearch:IsShown() and bag.alpha==.2 and not icon.gray and bag.last:IsShown())
+    assert(string.find(bag.last.tex[1],"slot_blue.tga",1,true) and bag.last.alpha==1)
     local oldPaper,oldSlot,getQuality=PaperDollFrame,CharacterHeadSlot,GetInventoryItemQuality
     PaperDollFrame,CharacterHeadSlot=CreateFrame(),track(CreateFrame())
     function GetInventoryItemQuality(unit,slot) if slot==1 then return 3 end end
@@ -752,6 +1128,8 @@ do
     local key=track(CreateFrame(nil,"ContainerFrame2Item1"))
     function key:GetID() return 1 end
     local bank=track(CreateFrame(nil,"BankFrameItem1"))
+    local bankTrim=bank:CreateTexture()
+    bank.dfuiBankTrim=bankTrim
     key:SetAlpha(.75) bank:SetAlpha(.6)
     local getLink=GetContainerItemLink
     GetContainerItemLink=function(bag,slot)
@@ -761,6 +1139,12 @@ do
     end
     DFUIItemSearch:SetText("key") tick(f)
     assert(key.alpha==.75 and bank.alpha<.2)
+    assert(string.find(bankTrim.tex[1],"slot_neutral.tga",1,true) and bankTrim.alpha==.65)
+    q=4 tick(f)
+    assert(bank.last==bankTrim and string.find(bankTrim.tex[1],"slot_epic.tga",1,true) and bankTrim.alpha==1)
+    set("Items","qualityBorders",false) tick(f)
+    assert(bank.last==bankTrim and string.find(bankTrim.tex[1],"slot_neutral.tga",1,true) and bankTrim.alpha==.65)
+    set("Items","qualityBorders",true) q=1
     DFUIItemSearch:SetText("bank") tick(f)
     assert(bank.alpha==.6 and key.alpha<.2)
     assert(DFUIItemSearch:GetScript("OnTabPressed") and DFUIItemSearch.clearButton,"no tab or click to clear bag filter")
@@ -769,6 +1153,20 @@ do
     DFUIItemSearch:SetText("nomatch") tick(f)
     DFUIItemSearch.clearButton:GetScript("OnClick")() tick(f)
     assert(key.alpha==.75 and bank.alpha==.6 and not icon.gray)
+    local bankIcon=CreateFrame(nil,"BankFrameItem1IconTexture")
+    bankIcon.IsDesaturated,bankIcon.SetDesaturated=icon.IsDesaturated,icon.SetDesaturated
+    for _,locked in ipairs({true,false}) do
+        icon:SetDesaturated(not locked)
+        bankIcon:SetDesaturated(not locked)
+        DFUIItemSearch:SetText("noMatch") tick(f)
+        assert(icon.gray==not locked and bankIcon.gray==not locked)
+        icon:SetDesaturated(locked)
+        bankIcon:SetDesaturated(locked)
+        DFUIItemSearch:SetText("other") tick(f)
+        DFUIItemSearch:SetText("") tick(f)
+        assert(icon.gray==locked and bankIcon.gray==locked and bag.alpha==1 and bank.alpha==.6)
+    end
+    log("PASS: native bag and bank lock changes survive re-filter and clear")
     BankFrame:Hide() ContainerFrame2:Hide() GetContainerItemLink=getLink
     log("PASS: simultaneous bags, keyring, bank, Tab and click clear, original alpha restore")
     this=bag
@@ -799,14 +1197,14 @@ end
 GetScreenWidth=function() return 1024 end GetScreenHeight=function() return 768 end
 do
     for k in string.gfind("2HWEAPON BODY CHEST CLOAK FEET FINGER HAND HEAD HOLDABLE LEGS NECK RANGED RELIC ROBE SHIELD SHOULDER TABARD TRINKET WAIST WEAPON WEAPONMAINHAND WEAPONOFFHAND WRIST","%S+") do _G["INVTYPE_"..k]=k end
-    make("ShoppingTooltip1 ShoppingTooltip2 ShoppingTooltip1TextLeft1 ShoppingTooltip2TextLeft1")
-    for _,tip in ipairs({ShoppingTooltip1,ShoppingTooltip2}) do
-        tip.NumLines=function() return 0 end
-        tip.SetInventoryItem=function(s,u,id) s.id=id return not s.empty end
-    end
     GetInventorySlotInfo=function(s) return s end
     db.ItemCompare.enableItemCompare=false
     runModule("ItemCompare")
+    local first,second=DFUICompareTooltip1,DFUICompareTooltip2
+    for _,tip in ipairs({first,second}) do
+        tip.NumLines=function() return 0 end
+        tip.SetInventoryItem=function(s,u,id) s.id=id return not s.empty end
+    end
     set("ItemCompare","enableItemCompare",true)
     local checker=frames[table.getn(frames)]
     assert(checker.source=="ItemCompare","item comparison cannot be enabled after login")
@@ -814,10 +1212,10 @@ do
     for item,pair in pairs({FINGER={"Finger0Slot","Finger1Slot"},TRINKET={"Trinket0Slot","Trinket1Slot"},WEAPON={"MainHandSlot","SecondaryHandSlot"}}) do
         GameTooltipTextLeft1:SetText(item)
         tick(checker)
-        assert(ShoppingTooltip1.id==pair[1] and ShoppingTooltip2.id==pair[2])
+        assert(first.id==pair[1] and second.id==pair[2])
     end
     IsShiftKeyDown=noop tick(checker)
-    assert(not ShoppingTooltip1:IsShown() and not ShoppingTooltip2:IsShown() and GameTooltip:IsShown())
+    assert(not first:IsShown() and not second:IsShown() and GameTooltip:IsShown())
     make("AtlasLootTooltip AtlasLootTooltip2 AtlasLootTooltipTextLeft1 AtlasLootTooltip2TextLeft1")
     function AtlasLootTooltip:NumLines() return 1 end
     AtlasLootTooltip2.NumLines=AtlasLootTooltip.NumLines
@@ -827,15 +1225,15 @@ do
     AtlasLootTooltip2:Hide()
     IsShiftKeyDown=function() return true end
     tick(checker)
-    assert(ShoppingTooltip1:IsShown() and ShoppingTooltip1.point[2]==AtlasLootTooltip,"no AtlasLoot comparison")
+    assert(first:IsShown() and first.point[2]==AtlasLootTooltip,"no AtlasLoot comparison")
     AtlasLootTooltip:Hide()
     AtlasLootTooltip2:Show()
-    ShoppingTooltip1.empty=true
+    first.empty=true
     tick(checker)
-    assert(not ShoppingTooltip1:IsShown() and ShoppingTooltip2:IsShown())
-    assert(ShoppingTooltip2.id=="Trinket1Slot" and ShoppingTooltip2.point[2]==AtlasLootTooltip2)
+    assert(not first:IsShown() and second:IsShown())
+    assert(second.id=="Trinket1Slot" and second.point[2]==AtlasLootTooltip2)
     AtlasLootTooltip2:Hide() tick(checker)
-    assert(not ShoppingTooltip2:IsShown())
+    assert(not second:IsShown())
     GameTooltip:Show() IsShiftKeyDown=noop
     set("ItemCompare","enableItemCompare",false)
     assert(not checker:IsShown())
@@ -902,22 +1300,28 @@ do
     make("MultiBarRight MainMenuBarBackpackButton")
     DFUI.PWB_Panel=nil
     DFUI_FRAMEPOS={MultiBarRight={point="RIGHT",ox=0,oy=-16},DFUI_TrackBtn={point="TOPRIGHT",ox=-301,oy=-50}}
+    local priorStart,priorStop=function() end,function() end
+    PlayerFrame:SetScript("OnDragStart",priorStart)
+    PlayerFrame:SetScript("OnDragStop",priorStop)
     runModule("Frames")
     fire(find("Frames","PLAYER_ENTERING_WORLD"),"PLAYER_ENTERING_WORLD")
     for _,frame in ipairs({PlayerFrame,TargetFrame,MultiBarRight,MainMenuBarBackpackButton}) do
-        assert(frame:GetScript("OnDragStart") and frame:GetScript("OnDragStop"))
+        assert(frame._dfMovableInit)
     end
     assert(MultiBarRight.point[1]=="RIGHT" and MultiBarRight.point[5]==-16)
     assert(DFUI_TrackBtn.point[2]==UIParent and DFUI_TrackBtn.point[4]==-301 and DFUI_TrackBtn.point[5]==-50)
-    local moved=0
-    function PlayerFrame:StartMoving() moved=moved+1 end
-    IsAltKeyDown=noop IsControlKeyDown=noop
-    PlayerFrame:GetScript("OnDragStart")()
-    IsAltKeyDown=function() return true end
-    IsControlKeyDown=IsAltKeyDown IsShiftKeyDown=IsAltKeyDown
-    PlayerFrame:GetScript("OnDragStart")()
-    assert(moved==1)
-    log("PASS: movable frame registration, modifier guard and right bar anchor restore")
+    assert(PlayerFrame:GetScript("OnDragStart")==priorStart and PlayerFrame:GetScript("OnDragStop")==priorStop)
+    assert(DFUI.Interaction.editor.collect and not DFUI.activeScripts.FrameControlScript)
+    DFUI_FRAMEPOS.DFUI_questframe=DFUI:CopyFramePos(DFUI.defaultFramePos.DFUI_questframe)
+    set("Map","headerBelow",true)
+    DFUI:RestoreFramePositions()
+    assert(DFUI_questframe.point[2]==DurabilityFrame and DFUI_TrackBtn.point[2]==UIParent)
+    DFUI_FRAMEPOS.DFUI_questframe={point="TOPRIGHT",ox=-410,oy=-260}
+    DFUI:RestoreFramePositions()
+    assert(DFUI_questframe.point[2]==UIParent and DFUI_questframe.point[4]==-410)
+    DFUI_FRAMEPOS.DFUI_questframe=nil
+    set("Map","headerBelow",false)
+    log("PASS: movable frame registration preserves native handlers and right bar anchor")
 end
 
 do
@@ -942,8 +1346,57 @@ do
     end
     UIPARENT_MANAGED_FRAME_POSITIONS={}
     GetBindingKey=noop
+    make("PetActionButton1NormalTexture2")
+    local petNormal=PetActionButton1NormalTexture2
+    function PetActionButton1:GetNormalTexture() return petNormal end
+    function petNormal:SetTexCoord(...) self.uv=arg end
+    function petNormal:SetAllPoints(owner) self.owner=owner end
+    local families={"Action","BonusAction","MultiBarBottomLeft","MultiBarBottomRight","MultiBarLeft","MultiBarRight","Shapeshift","PetAction"}
+    local standard="Interface\\Icons\\Spell_Frost_FrostBolt02"
+    local oldText,oldPet,oldSlot=GetActionText,GetPetActionInfo,ActionButton_GetPagedID
+    local oldAction,oldShape,oldUpdate=ActionButton_Update,ShapeshiftBar_UpdateState,PetActionBar_Update
+    local page,token=1,false
+    ActionButton_Update,ShapeshiftBar_UpdateState,PetActionBar_Update=noop,noop,noop
+    ActionButton_GetPagedID=function() return page end
+    GetActionText=function(id) if id==2 then return "macro" end end
+    GetPetActionInfo=function(i) return "pet","",standard,token end
+    for _,prefix in ipairs(families) do
+        local t=_G[prefix.."Button1Icon"]
+        t.art=standard
+        function t:GetTexture() return self.art end
+        function t:SetTexCoord(...) self.uv=arg end
+    end
     runModule("Bars")
     fire(find("Bars","PLAYER_ENTERING_WORLD"),"PLAYER_ENTERING_WORLD")
+    for _,prefix in ipairs(families) do
+        local t=_G[prefix.."Button1Icon"]
+        assert(t.uv and t.uv[1]==4/64 and t.uv[4]==60/64,prefix)
+    end
+    this=ActionButton1
+    page=2 ActionButton_Update()
+    assert(ActionButton1Icon.uv[1]==0 and ActionButton1Icon.uv[2]==1)
+    page=1 ActionButton_Update()
+    assert(ActionButton1Icon.uv[1]==4/64)
+    ActionButton1Icon:Hide() ActionButton_Update()
+    assert(ActionButton1Icon.uv[1]==0)
+    ActionButton1Icon:Show()
+    ActionButton1Icon.art="Interface\\AddOns\\Example\\custom.tga"
+    ActionButton_Update()
+    assert(ActionButton1Icon.uv[2]==1)
+    ShapeshiftButton1Icon:Hide() ShapeshiftBar_UpdateState()
+    assert(ShapeshiftButton1Icon.uv[1]==0)
+    ShapeshiftButton1Icon:Show() ShapeshiftBar_UpdateState()
+    assert(ShapeshiftButton1Icon.uv[1]==4/64)
+    token=true PetActionBar_Update()
+    assert(PetActionButton1Icon.uv[1]==0)
+    token=false PetActionBar_Update()
+    assert(PetActionButton1Icon.uv[1]==4/64)
+    GetActionText,GetPetActionInfo,ActionButton_GetPagedID=oldText,oldPet,oldSlot
+    ActionButton_Update,ShapeshiftBar_UpdateState,PetActionBar_Update=oldAction,oldShape,oldUpdate
+    log("PASS: eight icon families, paged macro, empty, external art, forms and pet tokens")
+    assert(petNormal.owner==PetActionButton1 and PetActionButton1.DFUI_BorderOverlay:IsShown())
+    assert(petNormal.uv[1]==20/64 and petNormal.uv[2]==44/64 and petNormal.uv[3]==20/64 and petNormal.uv[4]==44/64)
+    assert(not ShapeshiftButton1NormalTexture:IsShown() and ShapeshiftButton1.DFUI_BorderOverlay:IsShown())
     assert(ActionButton1.point[2]==DFUI.mainBar)
     set("Bars","showGryphoon",false)
     set("Bars","mainBarBG",false)
@@ -971,17 +1424,49 @@ do
     NUM_BAG_SLOTS=4
     SetItemButtonTexture=noop ContainerIDToInventoryID=noop GetInventoryItemTexture=noop
     HasKey=function() return true end
-    runModule("Bags")
-    fire(find("Bags","PLAYER_ENTERING_WORLD"),"PLAYER_ENTERING_WORLD")
     do
+        local oldPortrait=SetPortraitToTexture
+        SetPortraitToTexture=function(icon,path) icon.roundPath=path end
+        local function remember(button,state)
+            local tex=CreateFrame()
+            button["Get"..state.."Texture"]=function() return tex end
+        end
+        for i=0,4 do
+            local slot=i==4 and KeyRingButton or _G["CharacterBag"..i.."Slot"]
+            for _,state in ipairs({"Normal","Pushed","Highlight","Checked"}) do remember(slot,state) end
+        end
+        runModule("Bags")
+        fire(find("Bags","PLAYER_ENTERING_WORLD"),"PLAYER_ENTERING_WORLD")
+        local function checkArt(region,x,y)
+            assert(region.w==30.5 and region.h==30.5)
+            assert(region.point[1]=="CENTER" and region.point[2]==x and region.point[3]==y)
+        end
+        assert(string.find(KeyRingButton.Icon.roundPath,"KeyRing-Bag-Icon",1,true))
+        assert(KeyRingButton.Icon.w==22 and KeyRingButton.Icon.h==22)
+        checkArt(KeyRingButton.Border,1.25,-1)
+        checkArt(KeyRingButton:GetNormalTexture(),1.25,-1)
+        checkArt(KeyRingButton:GetPushedTexture(),1.25,-1.25)
+        checkArt(KeyRingButton:GetHighlightTexture(),1.25,-1.25)
         local refresh=find("Bags","BAG_UPDATE")
-        local texture,icons=GetInventoryItemTexture,0
-        GetInventoryItemTexture=function() icons=icons+1 end
+        set("Bags","showBags",true)
+        local icons=0
+        GetInventoryItemTexture=function() icons=icons+1 return "equipped" end
         for i=1,20 do fire(refresh,"BAG_UPDATE") end
-        assert(icons==0)
         tick(refresh)
         assert(icons==4 and not refresh:IsShown())
-        GetInventoryItemTexture=texture
+        for i=0,3 do
+            local slot=_G["CharacterBag"..i.."Slot"]
+            local icon=_G["CharacterBag"..i.."SlotIconTexture"]
+            assert(icon:IsShown() and icon.roundPath=="equipped" and icon.w==22 and icon.h==22)
+            checkArt(slot.Border,1,-1)
+            checkArt(slot:GetNormalTexture(),1,-1)
+            checkArt(slot:GetPushedTexture(),1,-1)
+            checkArt(slot:GetCheckedTexture(),1.25,-1.25)
+            checkArt(slot:GetHighlightTexture(),1.25,-1.25)
+        end
+        GetInventoryItemTexture=noop
+        fire(refresh,"BAG_UPDATE") tick(refresh)
+        for i=0,3 do assert(not _G["CharacterBag"..i.."SlotIconTexture"]:IsShown()) end
         local info,reads=GetContainerItemInfo,0
         GetContainerItemInfo=function() reads=reads+1 end
         set("Bags","freeSlots",true)
@@ -995,6 +1480,8 @@ do
         GetContainerItemInfo=info
         set("Bags","freeSlots",true)
         log("PASS: bag icon batching, shared capacity and hidden counter")
+        SetPortraitToTexture=oldPortrait
+        log("PASS: round keyring and four bag slots, aligned states and bag updates")
     end
     set("Bags","toggleBags",true)
     set("Bags","showBags",true)
@@ -1009,7 +1496,64 @@ do
     MainMenuBar_UpdateKeyRing()
     assert(not MainMenuBarBackpackButton:IsShown() and not CharacterBag0Slot:IsShown() and not KeyRingButton:IsShown())
     make("CharacterMicroButton SpellbookMicroButton TalentMicroButton QuestLogMicroButton SocialsMicroButton WorldMapMicroButton MainMenuMicroButton HelpMicroButton FramerateLabel FramerateText")
-    runModule("Micro")
+    do
+        local button=CharacterMicroButton
+        local face=track(CreateFrame())
+        MicroButtonPortrait=face
+        face:Show()
+        function face:SetTexCoord(...) self.uv=arg end
+        local states={"Normal","Pushed","Highlight"}
+        for _,state in ipairs(states) do
+            local t=track(CreateFrame())
+            t.SetTexCoord=face.SetTexCoord
+            button["Set"..state.."Texture"]=function(_,path) t:SetTexture(path) end
+            button["Get"..state.."Texture"]=function() return t end
+        end
+        local oldClass=UnitClass
+        local token
+        UnitClass=function(unit) assert(unit=="player") return "player",token end
+        local function original() end
+        button:SetScript("OnClick",original)
+        button:SetScript("OnEnter",original)
+        button:SetScript("OnUpdate",original)
+        button:SetScript("OnEvent",function()
+            if event=="UNIT_PORTRAIT_UPDATE" and arg1=="player" then SetPortraitTexture(face,arg1) end
+        end)
+        runModule("Micro")
+        assert(not face:IsShown() and button.w==20 and button.h==30)
+        assert(button:GetScript("OnClick")==original and button:GetScript("OnEnter")==original)
+        assert(button:GetScript("OnUpdate")==original)
+        local normal=button:GetNormalTexture()
+        assert(strfind(normal.tex[1],"uimicromenu2x.tga",1,true))
+        local listener
+        for _,f in ipairs(frames) do
+            if f.source=="Micro" and rawget(f,"ADDON_LOADED") and rawget(f,"PLAYER_ENTERING_WORLD") then listener=f end
+        end
+        token="HUNTER"
+        fire(assert(listener),"PLAYER_ENTERING_WORLD")
+        assert(normal.uv[1]==226/512)
+        for i,job in ipairs({"WARRIOR","MAGE","ROGUE","DRUID","HUNTER","SHAMAN","PRIEST","WARLOCK","PALADIN"}) do
+            token=job
+            for _,color in ipairs({false,true}) do
+                set("Micro","switchColor",color)
+                fire(button,"UNIT_PORTRAIT_UPDATE","player")
+                assert(not face:IsShown())
+                for j,state in ipairs(states) do
+                    local t=button["Get"..state.."Texture"](button)
+                    local x,y=(i-1)*56+2,(j-1+(color and 0 or 3))*80+5
+                    assert(strfind(t.tex[1],"player-classes.tga",1,true))
+                    assert(t.uv[1]==x/512 and t.uv[2]==(x+51)/512)
+                    assert(t.uv[3]==y/512 and t.uv[4]==(y+70)/512)
+                end
+            end
+        end
+        set("Micro","microDarkMode",.3)
+        assert(normal.tint[1]==.7)
+        set("Micro","microDarkMode",0)
+        UnitClass=oldClass
+        fire(listener,"PLAYER_ENTERING_WORLD")
+        log("PASS: micro class icons, login fallback, 54 regions, native scripts and tint")
+    end
     set("Micro","microScale",.85)
     assert(DFUI.microMenuContainer.scale==.85 and not MainMenuBarBackpackButton:IsShown())
     set("Bags","showToggle",true)
@@ -1389,5 +1933,66 @@ do
     set("Auras","buffBarSize",25)
     DFUI_Libs.libtipscan.GetScanner=scan
     log("PASS: buff collapse, 90s boundary, auto reveal, ordering, cancellation, extra slots and debuffs")
+end
+do
+    local orig,oldHp,oldHpMax,oldMp,oldMpMax,oldType=CreateFrame,UnitHealth,UnitHealthMax,UnitMana,UnitManaMax,UnitPowerType
+    local colors=DFUI.powerColors
+    function CreateFrame(kind,name,...)
+        local f=orig(kind,name,unpack(arg))
+        function f:CreateTexture(_,layer)
+            local t=track(orig("Texture"))
+            t.layer=layer
+            function t:SetTexCoord(...) self.uv=arg end
+            return t
+        end
+        return f
+    end
+    local hp,mp,cap,pt=80,60,100,0
+    UnitHealth=function() return hp end
+    UnitHealthMax=function() return 100 end
+    UnitMana=function() return mp end
+    UnitManaMax=function() return cap end
+    UnitPowerType=function() return pt end
+    db.Orbs.enabled=true
+    runModule("Orbs")
+    local f=find("Orbs","UNIT_MANA")
+    local h,m=DFUI_HealthOrb,DFUI_ManaOrb
+    fire(f,"PLAYER_ENTERING_WORLD")
+    assert(h.gloss.alpha==.35 and h.lowGlow.layer=="BACKGROUND")
+    for _,ev in ipairs({"UNIT_MAXMANA","UNIT_MAXENERGY","UNIT_MAXRAGE"}) do
+        assert(rawget(f,ev))
+        cap=cap+100
+        fire(f,ev,"player")
+        assert(m.text:GetText()==math.floor(mp/cap*100).."%")
+    end
+    cap=200 fire(f,"UNIT_MAXMANA","player")
+    assert(m.text:GetText()=="30%")
+    set("Orbs","showText",false)
+    hp,mp=15,100
+    fire(f,"UNIT_HEALTH","player") fire(f,"UNIT_MANA","player")
+    set("Orbs","showText",true)
+    assert(h.text:GetText()=="15%" and m.text:GetText()=="50%" and f:GetScript("OnUpdate"))
+    set("Orbs","showOrbs",false)
+    hp=80 fire(f,"UNIT_HEALTH","player")
+    hp=5 fire(f,"UNIT_HEALTH","player")
+    assert(not h.lowGlow:IsShown() and not f:GetScript("OnUpdate"))
+    set("Orbs","showOrbs",true)
+    assert(h.lowGlow:IsShown() and f:GetScript("OnUpdate"))
+    for pct=0,100 do
+        hp=pct fire(f,"UNIT_HEALTH","player")
+        assert(h.fill:IsShown()==(pct>0))
+        if pct>0 then
+            local height=(15+226*pct/100)/256
+            assert(math.abs(h.fill.h-150*height)<.0001 and math.abs(h.fill.uv[3]-(1-height))<.0001)
+        end
+    end
+    DFUI.powerColors={[0]={.1,.5,.9},[3]={.9,.8,.2}}
+    DFUI:TriggerCallback("Colors_colorRefresh_changed",true)
+    assert(m.fill.tint[1]==.1)
+    pt=3 fire(f,"UNIT_DISPLAYPOWER","player")
+    assert(m.fill.tint[1]==.9 and not f:GetScript("OnUpdate"))
+    DFUI.powerColors=colors
+    CreateFrame,UnitHealth,UnitHealthMax,UnitMana,UnitManaMax,UnitPowerType=orig,oldHp,oldHpMax,oldMp,oldMpMax,oldType
+    log("PASS: orb 0-100 fill, power caps, tint, restored text and hidden glow")
 end
 end

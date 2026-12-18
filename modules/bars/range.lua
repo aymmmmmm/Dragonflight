@@ -4,7 +4,7 @@ DFUI:NewDefaults("RangeIndicator", {
     indicatorDark = {false, "checkbox", nil, nil, "外观", 1, "使用暗色替代红色", nil, nil},
     indicatorFade = {true, "checkbox", nil, nil, "外观", 2, "启用淡入/淡出动画", nil, nil},
     indicatorAlpha = {.5, "slider", {0, 1, 0.1}, nil, "外观", 3, "调整距离指示器透明度", nil, nil},
-    indicatorSimple = {false, "checkbox", nil, nil, "外观", 4, "使用 X 标记代替图案", nil, nil},
+    indicatorSimple = {false, "checkbox", nil, nil, "外观", 4, "使用圆点代替图案", nil, nil},
 })
 
 DFUI:NewMod("RangeIndicator", 1, function()
@@ -25,42 +25,59 @@ DFUI:NewMod("RangeIndicator", 1, function()
         function _G.ActionButton_UpdateHotkeys() end
     end
 
+    local function stopFade(mark)
+        if mark.fadeInfo and UIFrameFadeRemoveFrame then
+            UIFrameFadeRemoveFrame(mark)
+            mark.fadeInfo = nil
+        end
+    end
+
+    local function settle(mark, alpha)
+        stopFade(mark)
+        mark:SetAlpha(alpha)
+        if mark.showing then mark:Show() else mark:Hide() end
+    end
+
+    local function colorMark(mark, dark)
+        local v = dark and 0 or 1
+        if mark.isSimple then mark:SetTextColor(v, v * .2, v * .2)
+        else mark:SetVertexColor(v, 0, 0) end
+    end
+
+    -- Regions cannot be destroyed in this client. Keep at most one of each
+    -- style on a button, and never leave a hidden style in the fade queue.
+    local alternate = {}
     function Setup:CreateIndicatorTexture(button)
-        if button.rangeIndicator then
-            return
+        local old = button.rangeIndicator
+        local db = DFUI.tempDB.RangeIndicator
+        if old and old.isSimple == db.indicatorSimple then return end
+
+        local mark = alternate[button]
+        if not mark then
+            if db.indicatorSimple then
+                mark = button:CreateFontString(nil, "OVERLAY")
+                mark:SetFont(DFUI.Typography.face, 12, "OUTLINE")
+                mark:SetText("●")
+                mark:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 3)
+            else
+                mark = button:CreateTexture(nil, "OVERLAY")
+                mark:SetTexture(self.texpath .. "indicator_.tga")
+                mark:SetAllPoints(button)
+            end
+            mark.isSimple = db.indicatorSimple
         end
 
-        self.useSimple = DFUI:GetTempDB("RangeIndicator", "indicatorSimple")
-        self.useDark = DFUI:GetTempDB("RangeIndicator", "indicatorDark")
-
-        if self.useSimple then
-            self.indicator = button:CreateFontString(nil, "OVERLAY")
-            self.indicator:SetFont(DFUI.Typography.face, 12, "OUTLINE")
-            self.indicator:SetText("●")
-            if self.useDark then
-                self.indicator:SetTextColor(0, 0, 0)
-            else
-                self.indicator:SetTextColor(1, 0.2, 0.2)
-            end
-            self.indicator:SetPoint("TOPRIGHT", button, "TOPRIGHT", -0, 3)
-        else
-            self.indicator = button:CreateTexture(nil, "OVERLAY")
-            self.indicator:SetTexture(self.texpath .. "indicator_.tga")
-            if self.useDark then
-                self.indicator:SetVertexColor(0, 0, 0)
-            else
-                self.indicator:SetVertexColor(1, 0, 0)
-            end
-            self.indicator:SetAllPoints(button)
-            self.indicator:SetPoint("CENTER", button, "CENTER", -0, -0)
+        mark.showing = old and old.showing or false
+        if old then
+            stopFade(old)
+            old:Hide()
+            old.showing = false
         end
-
-        self.indicator:Hide()
-        self.indicator.showing = false
-        self.indicator.useFade = true
-        self.indicator.isSimple = self.useSimple
-
-        button.rangeIndicator = self.indicator
+        alternate[button] = old
+        button.rangeIndicator = mark
+        mark.useFade = db.indicatorFade
+        colorMark(mark, db.indicatorDark)
+        settle(mark, db.indicatorAlpha)
     end
 
     function Setup:UpdateIndicatorVisibility(button, attackable, alpha)
@@ -73,6 +90,7 @@ DFUI:NewMod("RangeIndicator", 1, function()
 
         if inRange and button.rangeIndicator.showing then
             if button.rangeIndicator.useFade then
+                stopFade(button.rangeIndicator)
                 UIFrameFadeOut(button.rangeIndicator, 0.2, alpha, 0)
             else
                 button.rangeIndicator:Hide()
@@ -80,6 +98,7 @@ DFUI:NewMod("RangeIndicator", 1, function()
             button.rangeIndicator.showing = false
         elseif not inRange and not button.rangeIndicator.showing then
             if button.rangeIndicator.useFade then
+                stopFade(button.rangeIndicator)
                 UIFrameFadeIn(button.rangeIndicator, 0.2, 0, alpha)
             else
                 button.rangeIndicator:SetAlpha(alpha)
@@ -145,39 +164,26 @@ DFUI:NewMod("RangeIndicator", 1, function()
 
     callbacks.indicatorAlpha = function(value)
         Setup:ProcessAllButtons(function(self, button)
-            if button.rangeIndicator then
-                button.rangeIndicator:SetAlpha(value)
-            end
+            if button.rangeIndicator then settle(button.rangeIndicator, value) end
         end)
     end
 
     callbacks.indicatorDark = function(value)
         Setup:ProcessAllButtons(function(self, button)
-            if button.rangeIndicator then
-                if button.rangeIndicator.isSimple then
-                    button.rangeIndicator:SetTextColor(value and 0 or 1, value and 0 or 0.2, value and 0 or 0.2)
-                else
-                    button.rangeIndicator:SetVertexColor(value and 0 or 1, 0, 0)
-                end
-            end
+            if button.rangeIndicator then colorMark(button.rangeIndicator, value) end
         end)
     end
 
     callbacks.indicatorFade = function(value)
         Setup:ProcessAllButtons(function(self, button)
-            if button.rangeIndicator then
-                button.rangeIndicator.useFade = value
-            end
+            local mark = button.rangeIndicator
+            if not mark then return end
+            mark.useFade = value
+            if not value then settle(mark, DFUI.tempDB.RangeIndicator.indicatorAlpha) end
         end)
     end
 
-    callbacks.indicatorSimple = function(value)
-        Setup:ProcessAllButtons(function(self, button)
-            if button.rangeIndicator then
-                button.rangeIndicator:Hide()
-                button.rangeIndicator = nil
-            end
-        end)
+    callbacks.indicatorSimple = function()
         Setup:ProcessAllButtons(Setup.CreateIndicatorTexture)
     end
 
@@ -188,13 +194,12 @@ DFUI:NewMod("RangeIndicator", 1, function()
     f:RegisterEvent("PLAYER_TARGET_CHANGED")
     f:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     f:RegisterEvent("SPELLS_CHANGED")
+    local updateTimer = 0
     f:SetScript("OnEvent", function()
         -- Slots and spells can change range without a target change.
         -- Keep the periodic movement check independent of incoming events.
         Setup:RefreshRange()
     end)
-
-    local updateTimer = 0
     f:SetScript("OnUpdate", function()
         updateTimer = updateTimer + arg1
         if updateTimer >= 0.1 then

@@ -143,7 +143,7 @@ function I.Less(a,b)
     if a.item~=b.item then return (a.item or "")<(b.item or "") end
     return a.count>b.count
 end
-function I:Layout(list,grouped,archive)
+function I:Layout(list,grouped)
     local layout,headers={},{}
     for i,s in ipairs(list) do layout[i]=s end
     if grouped then
@@ -155,8 +155,7 @@ function I:Layout(list,grouped,archive)
         end)
     end
     local y,col,last=0,0,nil
-    -- Fill from the lower right without manufacturing clickable padding slots.
-    if not grouped and not archive then col=math.mod(10-math.mod(table.getn(list),10),10) end
+    -- 从左上开始，末行不足十格时留白，不创建额外按钮或移动实际物品。
     for i,s in ipairs(layout) do
         if grouped and last~=s.group then
             if col>0 then col=0 y=y+42 end

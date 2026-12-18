@@ -20,6 +20,11 @@ local function base(name,width,archive,close)
         if not w.moving then return end
         w:StopMovingOrSizing()
         w.moving,w.moved=nil,true
+        if w==I.pack then
+            -- Preserve an explicit right-edge drop through later scale and bank changes.
+            local left=w:GetLeft()
+            w.atRight=left and (left+w:GetWidth())*w:GetScale()>=UIParent:GetWidth()-.01
+        end
         I.dirty=true
     end)
     w.title=label(w,"TOP",0,-6)
@@ -57,14 +62,25 @@ local function base(name,width,archive,close)
     if not close then table.insert(UISpecialFrames,name) end
     return w
 end
-function I:MakePack()
-    local w=base("DFUIInventory",430)
-    self.pack=w
-    w:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",-20,88)
-    self:Portrait(w,"Interface\\Icons\\INV_Misc_Bag_08")
-    self:Search(w,330,18,"TOPLEFT",62,-37)
-    self:PackControls(w)
+-- Keep a partial window private until all of its controls are usable.
+local pendingPack
+function I:MakePack(oneStep)
+    if self.pack then return self.pack end
+    if not pendingPack then
+        pendingPack=base("DFUIInventory",430)
+        pendingPack:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",-20,88)
+        self:Portrait(pendingPack,"Interface\\Icons\\INV_Misc_Bag_08")
+        if oneStep then return end
+    end
+    local w=pendingPack
+    if not w.money then
+        self:Search(w,330,18,"TOPLEFT",62,-37)
+        self:PackControls(w)
+        if oneStep then return end
+    end
+    if not self.menu and oneStep then self:InventoryMenu() return end
     self:CreateBagStrip(w)
+    self.pack,pendingPack=w,nil
     return w
 end
 function I:MakeVault()
@@ -139,14 +155,16 @@ local function fit(w,height)
     if w.archive or w.moving then return end
     local left,top
     if w.moved then left,top=w:GetLeft(),w:GetTop() end
-    local right=width/scale-20/scale
+    -- The 20-unit default margin must not push a manually placed pack back.
+    local right=(width-(w==I.pack and w.moved and 0 or 20))/scale
     local maxY=(screen-32)/scale
     if bank then
         right=right-w:GetWidth()-(dual and (430+18) or 0)
         left=math.min(right,math.max(20/scale,left or 20/scale))
         top=math.min(maxY,math.max(height+20/scale,top or maxY))
     else
-        right=right-430
+        right=right-w:GetWidth()
+        if w.atRight then left=right end
         local minX=20/scale
         if dual then
             minX=((vault:GetLeft() or 20/vault:GetScale())+vault:GetWidth()+18)*vault:GetScale()/scale
@@ -188,7 +206,7 @@ function I:Render(w,list)
         height=y+view.height+34+self:UpdateBagStrip(w,list,query)
         self:UpdateVault(w,view,query)
     else
-        positions,headers,height=self:Layout(list,grouped,w.archive)
+        positions,headers,height=self:Layout(list,grouped)
         if pack then self:UpdateBagStrip(w,list,query) end
         height=math.max(height,37)+(pack and (75+12+w.money:GetHeight()) or 100)
     end
@@ -203,12 +221,42 @@ function I:Render(w,list)
         h:Show()
     end
     w.generation=(w.generation or 0)+1
-    for i,pos in ipairs(positions) do
-        local btn=self:Slot(w,pos.data,i)
-        btn.generation=w.generation
+    local generation=w.generation
+    local function paint(btn,pos)
+        btn.generation=generation
         btn:ClearAllPoints()
         btn:SetPoint("TOPLEFT",w,"TOPLEFT",x+pos.x,-y-pos.y)
         self:Paint(w,btn,pos.data,query)
+    end
+    -- A prebuilt button still has to load its first item icon. Budget that
+    -- work like creation, but never delay updates to a live, clickable slot.
+    -- A later refresh supersedes the whole snapshot, including slot order.
+    local missing
+    for i,pos in ipairs(positions) do
+        local btn=self:Slot(w,pos.data,i,not w.archive)
+        if btn and (w.archive or btn.generation) then paint(btn,pos)
+        else
+            missing=missing or {}
+            table.insert(missing,pos)
+        end
+    end
+    if missing then
+        local index=1
+        local function fill()
+            if w.generation~=generation or not self:Combined() or
+                (w==self.vault and not self:BankActive()) then return true end
+            local pos=missing[index]
+            paint(self:Slot(w,pos.data),pos)
+            index=index+1
+            return not missing[index]
+        end
+        local step=fill
+        if w==self.vault then
+            step=function() return self:PaintBank(fill,w) end
+        end
+        if not DFUI:StagePanel(w,step) then
+            for _,pos in ipairs(missing) do paint(self:Slot(w,pos.data),pos) end
+        end
     end
     for _,btn in pairs(w.buttons) do
         if btn.generation~=w.generation then

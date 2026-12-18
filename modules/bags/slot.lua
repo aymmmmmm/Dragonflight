@@ -1,6 +1,5 @@
 local I=DFUI.Inventory
-local trims={[2]="green",[3]="blue",[4]="epic",[5]="legendary"}
-local trimPath="Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\df\\professions\\slot_"
+local art=DFUI.ItemArt
 I.art="Interface\\AddOns\\Dragonflight\\media\\tex\\bags\\"
 local function mark(btn,pos,x,color,y)
     local text=btn:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
@@ -169,9 +168,9 @@ local function createArchive(window,name)
     return btn
 end
 
-function I:Slot(window,s,index)
+function I:Slot(window,s,index,lookupOnly)
     local key=window.archive and ("Record"..index) or ("Bag"..(s.bag+1).."Item"..s.slot)
-    if window.buttons[key] then return window.buttons[key] end
+    if lookupOnly or window.buttons[key] then return window.buttons[key] end
     local name=window:GetName()..key
     local btn
     if window.archive then btn=createArchive(window,name)
@@ -191,10 +190,7 @@ function I:Slot(window,s,index)
     btn:SetNormalTexture("")
     local bg=btn:CreateTexture(nil,"BORDER")
     bg:SetTexture(self.art..(window==self.vault and "bank-empty.tga" or "empty.tga"))
-    -- A narrow rim leaves room for the stack count and corner indicators.
-    local rim=btn:CreateTexture(nil,"BACKGROUND")
-    btn.rim=rim
-    rim:SetAllPoints(btn)
+    -- 框角本身带透明过渡。底纹与图标同样内收一格，避免实色方底露出四角。
     bg:SetPoint("TOPLEFT",btn,"TOPLEFT",1,-1)
     bg:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",-1,1)
     btn.iconDF:ClearAllPoints()
@@ -204,7 +200,6 @@ function I:Slot(window,s,index)
     -- The 64px panel slot art has transparent margins around its central rim.
     btn.trim=btn:CreateTexture(nil,"OVERLAY")
     btn.trim:SetAllPoints(btn)
-    btn.trim:SetTexCoord(13/64,51/64,13/64,51/64)
     btn.zone=btn:CreateTexture(nil,"OVERLAY")
     btn.zone:SetTexture(self.art.."bag-highlight.tga")
     btn.zone:SetWidth(58)
@@ -212,14 +207,6 @@ function I:Slot(window,s,index)
     btn.zone:SetPoint("CENTER",btn,"CENTER",0,0)
     btn.zone:SetBlendMode("ADD")
     btn.zone:Hide()
-    local glow=btn:CreateTexture(nil,"OVERLAY")
-    glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-    glow:SetBlendMode("ADD")
-    glow:SetAlpha(.48)
-    glow:SetWidth(56)
-    glow:SetHeight(56)
-    glow:SetPoint("CENTER",btn,"CENTER",0,0)
-    btn.qualityDF=glow
     self:CreateMarkers(window,btn)
     if window==self.pack then btn.unknownPrice=mark(btn,"TOPLEFT",2,{1,.83,.18}) end
     btn.guard=mark(btn,"TOPRIGHT",-1,{.45,.8,1})
@@ -255,28 +242,16 @@ function I:Paint(window,btn,s,query)
             end
         end
     end
-    if s.icon then btn.iconDF:Show() else btn.iconDF:Hide() end
-    local glow=btn.qualityDF
-    glow:Hide()
-    local r,g,b=.46,.4,.30
-    local trim="neutral"
-    if window==self.vault then r,g,b=.39,.43,.48 end
-    if s.icon and s.quality and s.quality>=0 and self:Enhance("qualityBorders") then
-        if s.quality==0 then r,g,b=.44,.44,.44
-        elseif s.quality==1 then r,g,b=.62,.62,.62
-        else
-            trim=trims[s.quality] or trim
-            r,g,b=GetItemQualityColor(s.quality)
-            glow:SetVertexColor(r,g,b)
-            glow:Show()
-        end
+    if s.icon then
+        art.Icon(btn.iconDF)
+        btn.iconDF:Show()
+    else btn.iconDF:Hide() end
+    local quality=s.icon and self:Enhance("qualityBorders") and s.quality or nil
+    -- 空槽、未识别和关闭品质时共用中性框。首次创建也要绘制。
+    if not btn.trimReady or btn.trimQuality~=quality then
+        btn.trimReady,btn.trimQuality=true,quality
+        art.Border(btn.trim,quality)
     end
-    btn.rim:SetTexture(r,g,b,1)
-    if btn.trimKey~=trim then
-        btn.trim:SetTexture(trimPath..trim..".tga")
-        btn.trimKey=trim
-    end
-    btn.trim:SetAlpha(trim=="neutral" and .42 or .85)
     self:PaintMarkers(window,btn,s)
     btn.guard:SetText(window==self.pack and s.icon and self:Protected(s.link,s.bag) and "保" or "")
     btn.searchAlpha=(not query or query=="" or (s.icon and self:Matches(s,query))) and 1 or .2

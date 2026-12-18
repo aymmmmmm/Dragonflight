@@ -84,9 +84,10 @@ local function setupFrame()
 
     -- 共用同一张 2x 金属角整图，压在原生圆形头像上方。
     bg.edges[1]:Hide()
-    -- 75×75 金属角里的圆心距左、上边约 38，内径 54。两边共用同一套偏移。
+    -- 交易专用整图的金圈圆心在 (130.5,130.5)，两边头像都以此为中心。
+    local faceInset = 75 * 130.5 / 256 - 54 / 2
     local function portrait(face, x)
-        DFUI.AttachPortrait(header, face, x + 11, 5)
+        DFUI.AttachPortrait(header, face, x + faceInset, 16 - faceInset)
         face:SetWidth(54)
         face:SetHeight(54)
         place(artwork(header, "OVERLAY", "portrait"), x, 16, 75, 75)
@@ -178,7 +179,7 @@ local function setupColumn(bg, side, left, right, firstX, highlightX, alpha)
         end
         previous = row
         local button = getglobal(prefix .. i .. "ItemButton")
-        local border = artwork(button, "OVERLAY", "quality")
+        local border = button:CreateTexture(nil, "OVERLAY")
         border:SetAllPoints(button)
         border:Hide()
         button.dfuiBorder = border
@@ -205,24 +206,23 @@ local function playerQuality(i)
     end
 end
 
-local function updateQuality(prefix, i, quality)
+local function updateQuality(prefix, i, quality, filled)
     local id = prefix .. i
-    local border = getglobal(id .. "ItemButton").dfuiBorder
+    local button = getglobal(id .. "ItemButton")
+    local border = button.dfuiBorder
     local color = ITEM_QUALITY_COLORS[quality]
     if i ~= ENCHANT then
         local c = color or DFUI.PANEL_TITLE_COLOR
         getglobal(id .. "Name"):SetTextColor(c.r, c.g, c.b)
     end
-    if color and quality >= 1 then
-        if quality == 1 then
-            border:SetVertexColor(0.6, 0.6, 0.6)
-        else
-            border:SetVertexColor(color.r, color.g, color.b)
-        end
-        border:Show()
-    else
-        border:Hide()
+    local icon = getglobal(id .. "ItemButtonIconTexture")
+    if icon then
+        if filled then DFUI.ItemArt.Icon(icon)
+        else icon:SetTexCoord(0, 1, 0, 1) end
     end
+    local active = filled and quality and quality >= 0
+    if active then DFUI.ItemArt.Border(border, quality) end
+    DFUI.ItemArt.SlotRim(button, border, active)
 end
 
 DFUI:NewMod("Trade", 5, function()
@@ -236,11 +236,11 @@ DFUI:NewMod("Trade", 5, function()
 
     -- 全量刷新和单槽变更都走原生更新函数，后置处理只更新本槽外观。
     hooksecurefunc("TradeFrame_UpdatePlayerItem", function(i)
-        updateQuality("TradePlayerItem", i, playerQuality(i))
+        updateQuality("TradePlayerItem", i, playerQuality(i), GetTradePlayerItemInfo(i))
     end, true)
     hooksecurefunc("TradeFrame_UpdateTargetItem", function(i)
         local name, _, _, quality = GetTradeTargetItemInfo(i)
-        updateQuality("TradeRecipientItem", i, name and quality)
+        updateQuality("TradeRecipientItem", i, name and quality, name)
     end, true)
 
     anchor(TradeFrameTradeButton, "BOTTOMRIGHT", TradeFrame, "BOTTOMRIGHT", -85, 5)

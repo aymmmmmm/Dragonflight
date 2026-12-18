@@ -6,10 +6,15 @@
 -- 单一自管 OnUpdate 驱动，0.05s 节流；功能关闭即隐藏全部箭头。
 ----------------------------------------------------------------------
 
-local OFFSET_X   = 0
-local OFFSET_Y   = 5
-local ARROW_W    = 50
-local ARROW_H    = 60   -- 原版 = SIZE + 10
+-- Half-opacity bounds of the 128 px sources: left, top, right, bottom padding.
+-- Scale uniformly. Preserve the soft halo outside these bounds.
+local bounds = {
+    Arrow2  = {5,4,5,2},     Arrow   = {29,7,31,14},
+    Arrow16 = {30,12,32,14}, Arrow4  = {8,2,8,2},
+    Arrow3  = {8,2,8,2},     Arrow6  = {35,36,28,29},
+    Arrow13 = {27,19,28,18}, Arrow1  = {24,24,23,23},
+}
+local GAP = 6
 
 local TEX_PATH   = "Interface\\AddOns\\Dragonflight\\media\\tex\\assist\\"
 
@@ -36,7 +41,8 @@ local driver                                   -- 驱动 frame（load 时建一�
 ----------------------------------------------------------------------
 local function CurrentStyleName()
     local db = DFUI.tempDB and DFUI.tempDB.Assist
-    return (db and db.targetArrowStyle) or "Arrow2"
+    local name = db and db.targetArrowStyle
+    return bounds[name] and name or "Arrow2"
 end
 
 local function CurrentTexPath()
@@ -62,10 +68,34 @@ function DFUI.Assist.GetTargetArrowStyleLabel()
 end
 
 -- 重贴所有现存箭头的纹理（切换样式后调用）
+local function place(t)
+    t:ClearAllPoints()
+    t:SetPoint("BOTTOM",t.dfAnchor,"TOP",t.dfX,t.dfY+t.dfRise)
+end
+
+function DFUI.Assist.TargetArrowLayout(name)
+    name=name or CurrentStyleName()
+    local l,top,r,bottom=unpack(bounds[name])
+    local scale=(name=="Arrow1" and 36 or 46)/math.max(128-l-r,128-top-bottom)
+    return 128*scale,(r-l)*scale/2,GAP-bottom*scale
+end
+
+local function paint(t,name)
+    local size,x,y=DFUI.Assist.TargetArrowLayout(name)
+    t:SetTexture(TEX_PATH..name)
+    t:SetWidth(size)
+    t:SetHeight(size)
+    t.dfX,t.dfY=x,y
+    t.dfStyle = name
+    if t.dfAnchor then place(t) end
+end
+
+DFUI.Assist.PaintTargetArrow = paint
+
 local function ApplyStyle()
-    local p = CurrentTexPath()
+    local name=CurrentStyleName()
     for i = 1, table.getn(arrows) do
-        arrows[i]:SetTexture(p)
+        paint(arrows[i],name)
     end
 end
 DFUI.Assist.ApplyTargetArrowStyle = ApplyStyle
@@ -86,20 +116,20 @@ end
 ----------------------------------------------------------------------
 local function MakeArrow(parent)
     local t = parent:CreateTexture(nil, "OVERLAY")
-    t:SetTexture(CurrentTexPath())
-    t:SetWidth(ARROW_W)
-    t:SetHeight(ARROW_H)
+    paint(t,CurrentStyleName())
     t:Hide()
     table.insert(arrows, t)
     return t
 end
 
 local function ArrowShow(namePlate)
+    local t=namePlate.Arrow
     local rise=namePlate.arrowRise or 0
-    if namePlate.Arrow.dfRise~=rise then
-        namePlate.Arrow.dfRise=rise
-        namePlate.Arrow:ClearAllPoints()
-        namePlate.Arrow:SetPoint("BOTTOM", namePlate, "TOP", OFFSET_X, OFFSET_Y+rise)
+    local name=CurrentStyleName()
+    if t.dfStyle~=name then paint(t,name) end
+    if t.dfRise~=rise or t.dfAnchor~=namePlate then
+        t.dfAnchor,t.dfRise=namePlate,rise
+        place(t)
     end
     namePlate.Arrow:Show()
 end

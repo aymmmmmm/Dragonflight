@@ -295,6 +295,8 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
     end
     local manage=panels.manage
     local steps={}
+    local details=T.HelpButton(manage)
+    details:SetPoint("TOPRIGHT",manage,"TOPRIGHT",-14,-10)
     for i=1,4 do
         local line=T.CreateFont(manage,12,"",i==1 and DFUI.Typography.gold or DFUI.Typography.white,"LEFT")
         line:SetPoint("TOPLEFT",manage,"TOPLEFT",18,-53-(i-1)*58)
@@ -451,6 +453,11 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
             else steps[3]:SetText("未检测到活动的外部框架，可读取当前角色的 NotGrid 设置。") end
             steps[4]:SetText(available and "Shagu 迁移包含其他模块，请核对选择。" or "NotGrid 仅支持另存，保留当前档案。")
         end
+        details:SetHelp("切换团队框架",steps[2]:GetText().."\n"..steps[3]:GetText().."\n"..steps[4]:GetText())
+        steps[2]:Hide() steps[3]:Hide()
+        steps[4]:ClearAllPoints()
+        steps[4]:SetPoint("TOPLEFT",manage,"TOPLEFT",18,-99)
+        steps[4]:SetText(both and "先停用重复的团队框架，再选择接管方。" or steps[4]:GetText())
         if grid then card.importGrid:Show() else card.importGrid:Hide() end
         if available then card.importShagu:Show() else card.importShagu:Hide() end
         self:Layout()
@@ -545,7 +552,7 @@ DFUI:NewMod("Gui-elem", 3, function()
         headers = {},
         tabPositions = {},
 
-        DESCRIPTION_FONT_SIZE = DFUI.Typography.body,
+        DESCRIPTION_FONT_SIZE = DFUI.Typography.reading.body,
         EXTRA_DESCRIPTION_FONT_SIZE = DFUI.Typography.secondary,
 
         moduleMapping = {
@@ -615,6 +622,24 @@ DFUI:NewMod("Gui-elem", 3, function()
         },
     }
 
+    -- Group related controls for browsing without changing defaults or saved keys.
+    local displayGroups={
+        ["Micro.switchColor"]="外观",
+        ["Bars.macroShow"]="宏文字",["Bars.macroScale"]="宏文字",["Bars.macroX"]="宏文字",
+        ["Bars.macroY"]="宏文字",["Bars.macroColour"]="宏文字",
+        ["Chat.chatURLDetect"]="网址与链接",["Chat.chatURLColor"]="网址与链接",["Chat.richLinks"]="网址与链接",
+        ["Chat.outline"]="聊天增强",["Chat.playerColors"]="聊天增强",["Chat.blizzardButtons"]="外观",
+        ["Cast.barWidth"]="尺寸与方向",["Cast.barHeight"]="尺寸与方向",["Cast.setFillDirection"]="尺寸与方向",
+        ["Items.bagSearch"]="背包与银行", ["Items.qualityBorders"]="背包与银行",
+        ["Items.bagRightClick"]="交易与商人", ["Items.sellJunkButton"]="交易与商人",
+        ["Items.vendorPrice"]="物品提示", ["Items.itemDetails"]="物品提示",
+        ["Items.stockDetails"]="物品提示", ["Items.professionDetails"]="物品提示",
+        ["Ui.hideErrorMessage"]="错误与警报", ["Ui.lowHpWarn"]="错误与警报",
+        ["Ui.lowHpThreshold"]="错误与警报", ["Ui.cameraDistanceFactor"]="镜头距离",
+        ["Mini.partyFrameScale"]="队伍文字", ["Mini.petFrameScale"]="宠物文字",
+        ["Mini.totFrameScale"]="目标的目标文字",
+    }
+
     function Setup:MetaData()
 
         for moduleName, defaults in pairs(DFUI.defaults) do
@@ -638,7 +663,7 @@ DFUI:NewMod("Gui-elem", 3, function()
                         elementType = valueTable[2],
                         elementTypeMeta = typeMeta,
                         dependency = valueTable[4],
-                        category = valueTable[5],
+                        category = displayGroups[moduleName.."."..elementName] or valueTable[5],
                         categoryIndex = valueTable[6],
                         description = valueTable[7],
                         extraDescription = valueTable[8],
@@ -764,7 +789,8 @@ DFUI:NewMod("Gui-elem", 3, function()
             ["Orbs"]    = "血球/蓝球",
         }
 
-        local barHeadings={["多功能条 1"]="左下动作条",["多功能条 2"]="右下动作条",
+        local barHeadings={
+            ["文字设置"]="快捷键与共用字体",["宏文字"]="宏名称",["多功能条 1"]="左下动作条",["多功能条 2"]="右下动作条",
             ["多功能条 3"]="左侧动作条",["多功能条 4"]="右侧动作条",["变形条"]="姿态条"}
         -- card panel constants (matching superwow.lua / mods.lua style)
         local PANEL_WIDTH = 800
@@ -774,10 +800,18 @@ DFUI:NewMod("Gui-elem", 3, function()
         local ITEM_SPACING = 39  -- per element row
         local PANEL_PAD = 4
 
+        -- SharedXML positions controls 80 units left of the list center.
+        -- Reserve enough label space on pages sharing the view with a sample.
+        local function controlColumn(width)
+            local minimum=math.min(234,47+13*DFUI.tools.ScaledSize(self.DESCRIPTION_FONT_SIZE))
+            return math.max(minimum,math.floor(width/2)-80)
+        end
+        local fullColumn=controlColumn(PANEL_WIDTH)
+
         local CreateCategoryPanel = DFUI.gui.SettingsSkin.Group
 
         local function AddPanelHeader(panel,title)
-            local heading=DFUI.tools.CreateGroupTitle(panel,title,0)
+            local heading=DFUI.tools.CreateGroupTitle(panel,title,0,DFUI.Typography.reading.header)
             panel.heading=heading
             local line=DFUI.gui.SettingsSkin.Divider(panel,PANEL_INSET,20)
             panel.rule=line
@@ -836,19 +870,37 @@ DFUI:NewMod("Gui-elem", 3, function()
             return fs, math.max(h, DFUI.tools.ScaledSize(size) + 3)
         end
 
+        local function rowLabel(r)
+            local text=r.short or r.title
+            local status=r.status
+            if r.id=="Loot.autoloot" or r.id=="Loot.autopickup_bop" or r.id=="Shield.shieldShowText" then
+                if r.widget then status=S:LocalReason(r) end
+            elseif r.id=="ItemCompare.enableItemCompare" and not DFUI:GetTempDB("ItemCompare","enableItemCompare") then
+                status="已关闭 · 子项保留原值"
+            elseif r.id=="Raid.height" or r.id=="Raid.rows" then
+                if DFUI:GetTempDB("Raid","compact") then status=r.k=="height" and "固定 12" or "固定 40" end
+            end
+            if status and not r.icon then text=text.."  |cffffc274"..status.."|r" end
+            return text
+        end
+        self.rowLabel=rowLabel
+
         local function addRow(panel, element, y, top)
             local m, key, data = element.module, element.name, element.data
             local kind, spec = data.elementType, data.elementTypeMeta
             local raid=m=="Raid"
             local stacked=raid and kind~="checkbox" and
                 (key=="height" or key=="rows" or key=="rangeAlpha" or key=="lowMana" or key=="deficit")
-            local col=raid and (stacked and 364 or kind=="checkbox" and 326 or 158) or 337
-            local desc, lines = description(panel, S.entries[m.."."..key].short or data.description or "", self.DESCRIPTION_FONT_SIZE, y + 5,col)
-            local note
-            if data.extraDescription and data.extraDescription ~= "" then
-                local h
-                note, h = description(panel, data.extraDescription, self.EXTRA_DESCRIPTION_FONT_SIZE, y + lines + 9,col)
-                lines = lines + 4 + h
+            local col=raid and (stacked and 364 or kind=="checkbox" and 326 or 158) or fullColumn-PANEL_INSET-12
+            local r=S.entries[m.."."..key]
+            local desc,lines=description(panel,rowLabel(r),self.DESCRIPTION_FONT_SIZE,y+5,col-(r.icon and 24 or 0))
+            if r.icon then
+                S:InlineHelp(r,panel,desc,col-24)
+                if r.status then
+                    local t=DFUI.tools.CreateFont(panel,self.EXTRA_DESCRIPTION_FONT_SIZE,r.status,{1,.51,.23},"LEFT")
+                    r.caption=t
+                    t:SetPoint("LEFT",r.help,"RIGHT",2,0)
+                end
             end
             local height = math.max(m=="Raid" and 38 or ITEM_SPACING, lines + 16)
             local controlY=y
@@ -872,11 +924,13 @@ DFUI:NewMod("Gui-elem", 3, function()
             else
                 return height
             end
+            if r.icon and kind=="checkbox" then widget.dfInline=true end
             if not raid then
-                DFUI.gui.SettingsSkin.PlaceControl(panel,widget,kind,364,y,height)
+                DFUI.gui.SettingsSkin.PlaceControl(panel,widget,kind,fullColumn,y,height)
             end
             S:Bind(m,key,widget,top+y,desc,height)
-            self.controls[m.."."..key] = {module=m, key=key, widget=widget, data=data, desc=desc, note=note}
+            S:BindSettingTip(widget,r)
+            self.controls[m.."."..key] = {module=m, key=key, widget=widget, data=data, desc=desc}
             return height
         end
 
@@ -884,10 +938,11 @@ DFUI:NewMod("Gui-elem", 3, function()
             local panel=card.panel
             local width=narrow and 475 or folded and 608 or PANEL_WIDTH
             panel:SetWidth(width)
-            local column=narrow and 234 or folded and 290 or 364
+            local column=controlColumn(width)
             local y=HEADER_AREA
             for _,r in ipairs(card.rows) do
                 local row=self.controls[r.id]
+                r.helpDirty=nil
                 local kind=row.data.elementType
                 local dep=row.data.dependency
                 local parent=dep and self.controls[row.module.."."..dep]
@@ -901,8 +956,25 @@ DFUI:NewMod("Gui-elem", 3, function()
                     fs:SetWidth(col)
                     return math.max(fs:GetHeight() or 0,DFUI.tools.ScaledSize(size)+3)
                 end
-                local lines=place(row.desc,y+5,self.DESCRIPTION_FONT_SIZE)
-                if row.note then lines=lines+4+place(row.note,y+lines+9,self.EXTRA_DESCRIPTION_FONT_SIZE) end
+                local size=r.labelIndent>0 and DFUI.Typography.dense or self.DESCRIPTION_FONT_SIZE
+                row.desc:SetFont(DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(size),"")
+                local lines=place(row.desc,y+5,size)
+                if r.icon then
+                    row.desc:SetWidth(col-24)
+                    lines=math.max(row.desc:GetHeight() or 0,DFUI.tools.ScaledSize(size)+3)
+                    local used=S:InlineHelp(r,panel,row.desc,col-24)
+                    local t=r.caption
+                    if t then
+                        t:SetJustifyH("LEFT")
+                        t:ClearAllPoints()
+                        if used+4+DFUI.MeasureWidth(r.status,t)>col then
+                            lines=lines+4+place(t,y+lines+9,self.EXTRA_DESCRIPTION_FONT_SIZE)
+                        else
+                            t:SetWidth(col-used-2)
+                            t:SetPoint("LEFT",r.help,"RIGHT",2,0)
+                        end
+                    end
+                end
                 local w=r.widget
                 r.cardOffset,r.rowHeight=y,math.max(ITEM_SPACING,lines+16)
                 DFUI.gui.SettingsSkin.PlaceControl(panel,w,kind,column,y,r.rowHeight)
@@ -991,22 +1063,46 @@ DFUI:NewMod("Gui-elem", 3, function()
                         elseif catTitle=="外观" and moduleName=="Map" then panelTitle="小地图外观"
                         elseif catTitle=="外观" and moduleName=="Collector" then panelTitle="按钮收纳外观" end
                         if moduleName=="Raid" then
-                            panelTitle="DFUI · "..panelTitle
+                            panelTitle=({["小队与交互"]="小队与宠物",["团队布局"]="成员尺寸与排列",["团队指示器"]="生命、治疗与状态",["八向光环"]="光环追踪",["团队交互"]="点击施法"})[catTitle] or catTitle
                         end
 
                         local original=panelTitle
-                        if moduleName=="Bars" then panelTitle=barHeadings[catTitle] or panelTitle
+                        if moduleName=="Raid" then original="DFUI · "..catTitle
+                        elseif moduleName=="Bars" then panelTitle=barHeadings[catTitle] or panelTitle
+                        elseif moduleName=="Mini" and catTitle=="队伍文字" then panelTitle="小队框架"
+                        elseif moduleName=="Mini" and catTitle=="宠物文字" then panelTitle="宠物框架"
+                        elseif moduleName=="Mini" and catTitle=="目标的目标文字" then panelTitle="目标的目标框架"
+                        elseif moduleName=="Chat" and catTitle=="外观" then panelTitle="聊天按钮"
+                        elseif moduleName=="Chat" and catTitle=="聊天交互" then panelTitle="输入框与消息记录"
+                        elseif moduleName=="Chat" and catTitle=="聊天增强" then panelTitle="消息外观"
+                        elseif moduleName=="Map" and catTitle=="地图缩放" then panelTitle="缩放按钮"
+                        elseif moduleName=="Nameplates" then panelTitle="模式与基础设置"
+                        elseif moduleName=="Auras" and catTitle=="增益栏" then panelTitle="独立增益栏"
+                        elseif moduleName=="Loot" then
+                            panelTitle=({["拾取 - 基础"]="拾取方式",["拾取 - 外观"]="拾取窗口与品质提示",["拾取 - 投骰"]="投骰计时条"})[catTitle] or panelTitle
+                        elseif moduleName=="Bags" and catTitle=="背包基础" then panelTitle="按钮栏"
+                        elseif moduleName=="Bags" and catTitle=="功能调整" then panelTitle="剩余空间"
+                        elseif moduleName=="Bags" and catTitle=="物品窗口" then panelTitle="布局与显示"
+                        elseif moduleName=="Items" and catTitle=="背包与银行" then panelTitle="搜索与识别"
+                        elseif moduleName=="Micro" then
+                            panelTitle=({["外观"]="颜色与图标",["微型菜单基础"]="按钮与间距",["功能调整"]="帧率与延迟"})[catTitle] or panelTitle
+                        elseif moduleName=="Character" then panelTitle="角色与观察窗口"
                         elseif moduleName=="ItemCompare" then panelTitle="装备对比"
                         elseif moduleName=="GUI-Dragonflight" then panelTitle="设置窗口外观" end
                         -- Register the same titles, aliases and ordering for every tab.
                         -- Only enabled rows that would actually render are deferred.
-                        local short=moduleName=="Player" or moduleName=="Target"
+                        local short=elements[1].module==moduleName and moduleDisplayNames[moduleName]
+                            and panelTitle==moduleDisplayNames[moduleName].." - "..catTitle
                         local rows={}
                         for _,element in ipairs(elements) do
                             local r=S.entries[element.module.."."..element.name]
                             r.group=panelTitle
-                            if original~=panelTitle then r.oldGroup=original end
-                            if deferred then r.pendingKind=element.data.elementType end
+                            if displayGroups[r.id] then r.oldGroup=DFUI.defaults[r.m][r.k][5]
+                            elseif original~=panelTitle then r.oldGroup=original end
+                            if deferred then
+                                r.pendingKind=element.data.elementType
+                                r.section=short and catTitle or nil
+                            end
                             table.insert(rows,r)
                         end
 
@@ -1083,7 +1179,34 @@ DFUI:NewMod("Gui-elem", 3, function()
 
     -- Dependencies affect availability only. Never persist a widget's 1/nil state
     -- or replace a hidden setting with its default. Follow all ancestors.
-    function Setup:RefreshDependencies(rows)
+    function Setup:RefreshHelpLabels(tab)
+        local page=S.topicPage
+        local reflow
+        for _,id in ipairs({"Loot.autoloot","Loot.autopickup_bop","Shield.shieldShowText","Raid.height","Raid.rows","ItemCompare.enableItemCompare"}) do
+            local row,r=self.controls[id],S.entries[id]
+            if row and (not tab or r.tab==tab) then
+                local label=self.rowLabel(r)
+                if r.helpDirty and page and page.tab==r.tab then reflow=true end
+                if row.desc:GetText()~=label then
+                    row.desc:SetText(label)
+                    if r.tab~=5 then
+                        r.helpDirty=true
+                        if page and page.tab==r.tab then reflow=true end
+                    end
+                end
+            end
+        end
+        if reflow and page.width and not Base.workspace then
+            local folded=page.width==633
+            page.width=nil
+            local scroll=S:PreviewColumns(page.narrow,Base.scrollFrame:GetVerticalScroll(),folded)
+            Base.scrollFrame:UpdateScrollChildRect()
+            Base:SyncScrollRange(scroll)
+        end
+    end
+
+    function Setup:RefreshDependencies(rows,tab)
+        self:RefreshHelpLabels(tab)
         for _, row in pairs(rows or self.controls) do
             local parent, enabled = row.data.dependency, true
             local seen = parent and {}
@@ -1100,10 +1223,16 @@ DFUI:NewMod("Gui-elem", 3, function()
             -- Share the disabled-reason region with the label hover. Never place
             -- a mouse target over the checkbox's expanded click area.
             local glow=row.widget.dfRowGlow
-            if (glow or not enabled) and not row.reason then
+            local inline=row.widget.dfInline
+            if (glow or inline or not enabled) and not row.reason then
                 local id=row.module.."."..row.key
                 local widget=row.widget
-                local tip=CreateFrame("Frame",nil,row.widget:GetParent())
+                local tip=CreateFrame(inline and "Button" or "Frame",nil,row.widget:GetParent())
+                if inline then
+                    tip:SetScript("OnClick",function()
+                        if not widget.isDisabled and not widget.dfExternal then widget:Click() end
+                    end)
+                end
                 local height=glow and glow:GetHeight()
                 tip:SetPoint("TOPLEFT",row.desc,"TOPLEFT",0,height and 7 or 0)
                 tip:SetWidth(row.desc:GetWidth())
@@ -1111,16 +1240,8 @@ DFUI:NewMod("Gui-elem", 3, function()
                 tip:EnableMouse(true)
                 tip:SetScript("OnEnter",function()
                     if widget:GetParent()~=tip:GetParent() then return end
-                    if glow and not widget.isDisabled and not widget.dfExternal then
-                        glow:Show()
-                        return
-                    end
-                    local reason=S:Reason(S.entries[id])
-                    if reason then
-                        GameTooltip:SetOwner(tip,"ANCHOR_RIGHT")
-                        GameTooltip:SetText(reason)
-                        GameTooltip:Show()
-                    end
+                    if glow and not widget.isDisabled and not widget.dfExternal then glow:Show() end
+                    S:SettingTip(tip,S.entries[id])
                 end)
                 local function leave()
                     if glow then glow:Hide() end
@@ -1133,7 +1254,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             end
             if enabled ~= row.enabled then
                 if row.reason then
-                    if (enabled and not glow) or (row.module=="Raid" and row.key=="pets" and not row.widget:IsShown()) then
+                    if (enabled and not glow and not inline) or (row.module=="Raid" and row.key=="pets" and not row.widget:IsShown()) then
                         row.reason:Hide()
                     else row.reason:Show() end
                 end
@@ -1158,11 +1279,6 @@ DFUI:NewMod("Gui-elem", 3, function()
                     end
                     w.dfChip:SetAlpha(enabled and 1 or .45)
                 end
-                if row.note then
-                    local warning=row.key=="shieldSuppressCutout" or row.key=="renderMode"
-                    local tint=warning and DFUI.Typography.gold or DFUI.Typography.hint
-                    row.note:SetTextColor(unpack(enabled and tint or DFUI.Typography.disabled))
-                end
                 local label = w.valueText or w.text
                 if label then label:SetTextColor(unpack(enabled and w.valueText and DFUI.Typography.white or color)) end
                 if w.popup and not enabled then w.popup:Hide() end
@@ -1170,8 +1286,9 @@ DFUI:NewMod("Gui-elem", 3, function()
         end
     end
 
-    -- Bind new controls once. User edits still refresh all live dependencies.
-    function Setup:DependencyHandler(rows)
+    -- First visits only bind the newly constructed controls. Later edits
+    -- still refresh all live dependencies, including cross-page conditions.
+    function Setup:DependencyHandler(rows,tab)
         for _, row in pairs(rows or self.controls) do
             local dep = row.data.dependency
             if row.module=="Raid" and row.key=="height" then dep="compact" end
@@ -1186,7 +1303,7 @@ DFUI:NewMod("Gui-elem", 3, function()
                 end)
             end
         end
-        self:RefreshDependencies(rows)
+        self:RefreshDependencies(rows,tab)
     end
 
     function Setup:UpdateHandler()

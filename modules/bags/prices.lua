@@ -77,9 +77,11 @@ local methods={
 }
 local function install(tip,key,resolve)
     N:After(tip,key,function(t,a,b)
-        if not t or t:NumLines()==0 then return end
+        if not t then return end
+        if t:NumLines()==0 then DFUI.ItemCompare:Capture(t) return end
         local ok,link,count=pcall(resolve,a,b)
-        if not ok or type(link)~="string" then return end
+        if not ok or type(link)~="string" then DFUI.ItemCompare:Capture(t) return end
+        DFUI.ItemCompare:Capture(t,link,key,a,b)
         local before=t:NumLines()
         DFUI.ItemInfo:Append(t,link)
         if t:NumLines()>before and t:IsShown() then t:Show() end

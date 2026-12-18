@@ -111,7 +111,6 @@ DFUI.InitLootRoll = function()
     local BACKDROP_ICON = {
         bgFile = "Interface\\Buttons\\WHITE8X8",
     }
-    local BORDER_TEXTURE = "Interface\\AddOns\\Dragonflight\\media\\tex\\actionbars\\border.blp"
 
     local BACKDROP_TIMER = {
         bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -196,6 +195,7 @@ DFUI.InitLootRoll = function()
         local frame = round.frame
         round.frame = nil
         frame.round, frame.rollID, frame.rollTime, frame.itemname = nil, nil, nil, nil
+        frame.artRetries = nil
         frame:Hide()
         RelayoutRolls()
     end
@@ -267,7 +267,16 @@ DFUI.InitLootRoll = function()
         btn:SetWidth(BUTTON_SIZE)
         btn:SetHeight(BUTTON_SIZE)
         btn:SetNormalTexture(normalTex)
-        btn:SetHighlightTexture(highlightTex)
+        if highlightTex then
+            btn:SetHighlightTexture(highlightTex)
+        else
+            -- 原生 Pass-Highlight 带方形底色。用按钮本身的透明轮廓叠加高光。
+            local light = btn:CreateTexture(nil, "HIGHLIGHT")
+            light:SetAllPoints(btn)
+            light:SetTexture(normalTex)
+            light:SetBlendMode("ADD")
+            light:SetAlpha(.45)
+        end
         btn:SetScript("OnClick", onClick)
         btn.rollType = rollType
 
@@ -303,6 +312,7 @@ DFUI.InitLootRoll = function()
     ---------------------------------------------------------------------------
     -- CreateRollFrame
     ---------------------------------------------------------------------------
+    local PaintRollItem
     local function CreateRollFrame(id)
         local frame = CreateFrame("Frame", id and ("DFUIRollFrame" .. id) or "DFUIRollPreview", UIParent)
         frame:SetWidth(ROLL_WIDTH)
@@ -339,16 +349,11 @@ DFUI.InitLootRoll = function()
         frame.iconFrame:EnableMouse(false)
 
         frame.icon = frame.iconFrame:CreateTexture(nil, "ARTWORK")
-        frame.icon:SetTexCoord(.07, .93, .07, .93)
         frame.icon:SetAllPoints(frame.iconFrame)
 
-        -- Dragonflight-style border overlay (same as action bar icons)
-        frame.iconBorder = frame:CreateTexture(nil, "OVERLAY")
-        frame.iconBorder:SetTexture(BORDER_TEXTURE)
-        frame.iconBorder:SetWidth(ICON_SIZE + 5)
-        frame.iconBorder:SetHeight(ICON_SIZE + 5)
-        frame.iconBorder:SetPoint("CENTER", frame.iconFrame, "CENTER", 0, 0)
-        frame.iconBorder:SetVertexColor(0.4, 0.4, 0.4, 1)
+        -- 掷骰与拾取共用品质框，不继承拾取窗口的显示开关。
+        frame.iconBorder = frame.iconFrame:CreateTexture(nil, "OVERLAY")
+        DFUI.ItemArt.FitBorder(frame.iconBorder, frame.iconFrame, ICON_SIZE)
 
         frame.iconBtn = CreateFrame("Button", nil, frame)
         frame.iconBtn:SetWidth(ICON_SIZE)
@@ -402,9 +407,16 @@ DFUI.InitLootRoll = function()
         frame.timer:SetScript("OnUpdate", function()
             if not frame.round then return end
             local left = rolls:TimeLeft(frame.round)
-            if not left then return end
-            if left <= 0 then rolls:Cancel(frame.rollID) return end
-            this:SetValue(math.min(left, frame.rollTime))
+            if left and left <= 0 then rolls:Cancel(frame.rollID) return end
+            if left then this:SetValue(math.min(left, frame.rollTime)) end
+            if frame.artRetries and rolls:IsOpen(frame.round) then
+                frame.artElapsed = frame.artElapsed + (arg1 or 0)
+                if frame.artElapsed >= .25 then
+                    frame.artElapsed = 0
+                    frame.artRetries = frame.artRetries - 1
+                    if PaintRollItem(frame) or frame.artRetries == 0 then frame.artRetries = nil end
+                end
+            end
         end)
 
         -- Buttons positioned independently (pfUI approach)
@@ -427,8 +439,7 @@ DFUI.InitLootRoll = function()
         frame.greedBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", btnLeft + btnSpacing, 9)
 
         frame.passBtn = CreateRollButton(frame,
-            "Interface\\Buttons\\UI-GroupLoot-Pass-Up",
-            "Interface\\Buttons\\UI-GroupLoot-Coin-Highlight",
+            "Interface\\Buttons\\UI-GroupLoot-Pass-Up", nil,
             function() rolls:Submit(frame.round, 0) end,
             PASS or "Pass", "PASS")
         frame.passBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", btnLeft + btnSpacing * 2, 12)
@@ -451,15 +462,18 @@ DFUI.InitLootRoll = function()
     end
 
     ---------------------------------------------------------------------------
-    -- UpdateRollFrame
+    -- Late item information must never reopen a round or reset its timer.
     ---------------------------------------------------------------------------
-    local function UpdateRollFrame(frame)
+    PaintRollItem = function(frame)
         local texture, name, count, quality, bop = GetLootRollItemInfo(frame.rollID)
+        if texture == "" then texture = nil end
+        if name == "" then name = nil end
         local color = SafeQualityColor(quality)
 
         frame.itemname = name  -- cache key for roll tracking
-        frame.icon:SetTexture(texture)
-        frame.iconBorder:SetVertexColor(color.r, color.g, color.b, 1)
+        frame.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
+        DFUI.ItemArt.Icon(frame.icon)
+        DFUI.ItemArt.Border(frame.iconBorder, quality)
 
         local displayName = name or UNKNOWN or "?"
         if name and count and count > 1 then
@@ -469,26 +483,21 @@ DFUI.InitLootRoll = function()
         frame.itemName:SetTextColor(color.r, color.g, color.b)
         frame:SetBackdropBorderColor(color.r, color.g, color.b, 0.6)
 
-        frame.timer:SetMinMaxValues(0, frame.rollTime)
-        frame.timer:SetValue(frame.rollTime)
-
         if GetDB("roll_rarity_timer") then
             frame.timer:SetStatusBarColor(color.r, color.g, color.b, 0.8)
         else
             frame.timer:SetStatusBarColor(0.8, 0.8, 0.8, 0.8)
         end
 
-        if bop then
+        if bop == nil then
+            frame.bindText:SetText("")
+        elseif bop then
             frame.bindText:SetText("拾取绑定")
             frame.bindText:SetTextColor(1, 0.3, 0.3, 1)
         else
             frame.bindText:SetText("装备绑定")
             frame.bindText:SetTextColor(0.3, 1, 0.3, 1)
         end
-
-        frame.needBtn:Enable()
-        frame.greedBtn:Enable()
-        frame.passBtn:Enable()
 
         -- init roll tracking counts from cache
         local data = rollCache[name]
@@ -499,8 +508,7 @@ DFUI.InitLootRoll = function()
         frame.greedBtn.count:SetText(cGreed > 0 and cGreed or "")
         frame.passBtn.count:SetText(cPass > 0 and cPass or "")
 
-        frame:Show()
-        RelayoutRolls()
+        return texture and name and quality ~= nil and bop ~= nil
     end
 
     ---------------------------------------------------------------------------
@@ -523,7 +531,16 @@ DFUI.InitLootRoll = function()
         frame.round, round.frame = round, frame
         frame.rollID = id
         frame.rollTime = round.duration or math.max(rolls:TimeLeft(round) or 0, 1)
-        UpdateRollFrame(frame)
+        frame.timer:SetMinMaxValues(0, frame.rollTime)
+        frame.timer:SetValue(frame.rollTime)
+        frame.needBtn:Enable()
+        frame.greedBtn:Enable()
+        frame.passBtn:Enable()
+        if not PaintRollItem(frame) then
+            frame.artRetries, frame.artElapsed = 20, 0
+        end
+        frame:Show()
+        RelayoutRolls()
     end
 
     ---------------------------------------------------------------------------
@@ -582,11 +599,12 @@ DFUI.InitLootRoll = function()
         end
         local rf = preview
         rf.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-        rf.iconBorder:SetVertexColor(1, 0.82, 0, 1)
+        DFUI.ItemArt.Icon(rf.icon)
+        DFUI.ItemArt.Border(rf.iconBorder, 5)
         rf:SetBackdropBorderColor(1, 0.82, 0, 0.6)
         rf.itemName:SetText("拾取面板（示例）")
         rf.itemName:SetTextColor(1, 0.82, 0)
-        rf.bindText:SetText("Ctrl+Shift+Alt 拖动此框调整位置")
+        rf.bindText:SetText("拖动此框调整掷骰窗口的位置")
         rf.bindText:SetTextColor(0.8, 0.8, 0.8, 1)
         rf.timer:SetMinMaxValues(0, 1)
         rf.timer:SetValue(1)

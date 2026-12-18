@@ -17,6 +17,7 @@ function CreateFrame(kind,name,parent,template)
     function w:SetBlendMode(mode) self.blend=mode end
     function w:SetAllPoints(anchor) self.allPoints=anchor end
     function w:SetTexture(r,g,b,a) self.r,self.g,self.b,self.opacity=r,g,b,a end
+    function w:SetVertexColor(r,g,b,a) self.tint={r,g,b,a} end
     function w:SetPushedTexture(texture) self.testPressed=texture end
     function w:RegisterForClicks(key) self.testClick=key end
     function w:SetFrameLevel(v) self.level=v end
@@ -183,6 +184,26 @@ assert(I:Combined())
 ToggleBackpack() I:Refresh()
 assert(I:Shown() and not next(I.fresh))
 local w=I.pack
+do
+    local scale=DFUI.tempDB.Bags.inventoryScale
+    function w:GetLeft() return self.x end
+    function w:GetTop() return self.y end
+    w:GetScript("OnDragStart")()
+    w.x=UIParent:GetWidth()/w.scale-w.width
+    w:GetScript("OnDragStop")()
+    I:Refresh()
+    assert(w.atRight and math.abs((w.x+w.width)*w.scale-UIParent:GetWidth())<.01)
+    w:GetScript("OnDragStart")()
+    I:Close()
+    assert(not w.moving,"hidden inventory still dragging")
+    DFUI:SetTempDB("Bags","inventoryScale",.6)
+    I:Open() I:Refresh()
+    assert(math.abs((w.x+w.width)*w.scale-UIParent:GetWidth())<.01)
+    w.moved,w.atRight,w.GetLeft,w.GetTop=nil,nil,nil,nil
+    DFUI:SetTempDB("Bags","inventoryScale",scale)
+    I:Refresh()
+    log("PASS: right-edge inventory survives close, scale change and reopen")
+end
 local first=w.buttons.Bag1Item1
 local function expectCount(btn,n)
     local count=_G[btn:GetName().."Count"]
@@ -217,7 +238,8 @@ do
     log("PASS inventory: a burst inside a paint schedules one fresh physical scan")
 end
 assert(first:GetParent():GetID()==0 and first:GetID()==1)
-assert(w.buttons.Bag1Item8.y==first.y-42 and w.buttons.Bag1Item7.x==first.x+252)
+assert(first.x==8 and w.buttons.Bag1Item10.x==first.x+378 and w.buttons.Bag1Item10.y==first.y)
+assert(w.buttons.Bag1Item11.x==first.x and w.buttons.Bag1Item11.y==first.y-42)
 w.filter:SetText("ITEM3") I:Refresh()
 assert(first.alpha==.2 and w.buttons.Bag1Item3.alpha==1)
 w.filter:SetText("") I:Command("grouped") I:Refresh()
@@ -465,11 +487,52 @@ log("PASS inventory: 50 seeded inventories preserve item counts, full stacks and
 
 BankFrame=CreateFrame("Frame","BankFrame")
 BankFrame:SetScale(.85) BankFrame:SetAlpha(.9)
+do
+    -- A cold bank opens before its staged buttons finish painting.
+    local stage,paint,step=DFUI.StagePanel,I.Paint
+    function DFUI:StagePanel(owner,fn)
+        if owner~=I.vault then return false end
+        step=fn
+        return true
+    end
+    I:Event("BANKFRAME_OPENED") I:Refresh()
+    assert(step and I:BankActive() and not step())
+    I.Paint=function() error("simulated deferred bank slot fault") end
+    local ok,done=pcall(step)
+    I.Paint,DFUI.StagePanel=paint,stage
+    assert(ok and done and I.managing and not I.bankState and not I.vault:IsShown()
+        and BankFrame.scale==.85 and BankFrame.alpha==.9,"deferred bank error left native bank hidden")
+    I:Event("BANKFRAME_CLOSED") I:Refresh()
+    log("PASS inventory: deferred slot failure restores native bank and ends the batch")
+end
 I:Event("BANKFRAME_OPENED") I:Refresh()
 assert(I.bankState and I.vault:IsShown() and I.vault.buttons.Bag0Item1.template=="BankItemButtonGenericTemplate")
 expectCount(I.vault.buttons.Bag0Item1,9)
 expectCount(I.vault.buttons.Bag6Item1)
 assert(I.vault.buttons.Bag6Item1:GetParent():GetID()==5)
+do
+    local old=SetItemButtonDesaturated
+    function SetItemButtonDesaturated(btn,gray) btn.iconDF.gray=gray end
+    for _,win in ipairs({I.vault,I.pack}) do
+        local btn
+        for _,s in pairs(win.buttons) do if s.record and s.record.icon then btn=s break end end
+        assert(btn)
+        local record=btn.record
+        local status=record.locked
+        for _,lock in ipairs({false,true}) do
+            record.locked=not lock
+            I:Paint(win,btn,record,"missing-item-xyz")
+            assert(btn.searchAlpha==.2)
+            record.locked=lock
+            I:Paint(win,btn,record,"")
+            assert(btn.iconDF.gray==lock and btn.searchAlpha==1)
+        end
+        record.locked=status
+        I:Paint(win,btn,record,"")
+    end
+    SetItemButtonDesaturated=old
+    log("PASS: combined inventory and bank keep current lock when clearing a search")
+end
 do
     NUM_BANKGENERIC_SLOTS=24
     local saved=I.owner.bank
@@ -550,8 +613,12 @@ local function visible(window)
 end
 I:Event("BAG_UPDATE") I:Refresh()
 assert(visible(w)==84 and I.packList.free==13 and w.width==430 and w.height==478)
-assert(first.x==260 and first.y==-75 and w.buttons.Bag1Item5.x==8 and w.buttons.Bag1Item5.y==-117)
-assert(w.buttons.Bag5Item16.x==386 and w.buttons.Bag5Item16.y==-411)
+for i,s in ipairs(I.packList) do
+    local btn=w.buttons["Bag"..(s.bag+1).."Item"..s.slot]
+    assert(btn:IsShown() and btn:GetParent():GetID()==s.bag and btn:GetID()==s.slot)
+    assert(btn.x==8+42*math.mod(i-1,10) and btn.y==-75-42*math.floor((i-1)/10),i)
+end
+assert(w.buttons.Bag5Item16.x==134 and w.buttons.Bag5Item16.y==-411)
 assert(w.money.gold.text==15 and w.money.silver.text==92 and w.money.copper.text==45)
 local e=w.filter
 assert(e:IsVisible() and e.width==330 and e.height==18 and e.level>w:GetFrameLevel())
@@ -583,7 +650,25 @@ do
     function GetBindingKey(id) assert(id=="TOGGLEBACKPACK") return "B" end
     function GameTooltip:SetOwner(btn,at) assert(btn==w.avatar) side=at end
     local a=w.avatar
-    assert(w.portrait.width==36 and w.portrait.height==36 and w.portrait.x==-4 and w.portrait.y==1)
+    local size=36/math.sqrt(2)
+    local saved=SetPortraitToTexture
+    for _,mode in ipairs({"error","zero","ok"}) do
+        local sample=CreateFrame("Frame")
+        sample.edges={sample:CreateTexture()}
+        SetPortraitToTexture=function(t,path)
+            if mode=="error" then error("invalid mask") end
+            if mode=="zero" then return 0 end
+            t:SetTexture(path)
+        end
+        I:Portrait(sample,"Interface\\Icons\\INV_Box_01")
+        local p=sample.portrait
+        assert(p.width==(mode=="ok" and 36 or size) and p.height==p.width)
+        assert(p.x+p.width/2==14 and p.y-p.width/2==-17.5 and p.r=="Interface\\Icons\\INV_Box_01")
+    end
+    SetPortraitToTexture=saved
+    log("PASS bag and bank portraits: missing mask, throw, zero and success at same center")
+    assert(w.portrait.width==size and w.portrait.height==size)
+    assert(w.portrait.x+size/2==14 and w.portrait.y-size/2==-17.5)
     assert(a.width==50 and a.height==40 and a.x==3 and a.y==-3)
     assert(not a.ring and a.glow.width==36 and a.glow.height==36 and a.glow.x==-3 and a.glow.y==3)
     assert(a.glow.r==I.art.."bags-atlas.tga" and a.glow.blend=="ADD" and not a.glow:IsShown())
@@ -709,7 +794,7 @@ click(w.avatar) click(m.rows[12]) assert(opened==8)
 DFUI.gui=oldGui
 click(w.avatar) click(m.rows[3]) assert(not I:Combined() and not I:Shown())
 I:Command("combined") I:Refresh()
-log("PASS inventory: 84 slots, 13 free, right alignment, search gates and focus, menu actions, exclusions, stop and Escape")
+log("PASS inventory: 84 slots, 13 free, top-left grid and physical IDs, search gates and focus, menu actions, exclusions, stop and Escape")
 
 I:Event("BANKFRAME_OPENED") I:Refresh()
 local v=I.vault
@@ -747,7 +832,7 @@ do
     I:Update(.016)
     assert(reads==1)
     GetMoney,ContainerFrame_UpdateCooldown=money,cool
-    log("PASS inventory: money and cooldown bursts preserve pack and bank layout and search")
+    log("PASS inventory: money and cooldown bursts preserve pack and bank layout, search and staged buttons")
 end
 cursor={2,1} I:ToggleBagBar() assert(I:BarExpanded()) cursor=nil
 StackSplitFrame=CreateFrame() StackSplitFrame:Hide()
@@ -804,6 +889,38 @@ local function screen(width,height)
     end
 end
 dofile("tests/panel_matrix.lua")(log,"inventory",screen)
+-- Simulate StartMoving returning coordinates in the scaled child's space.
+do
+    local previous=w.moved
+    local function gap(width) return width-(w.x+w.width)*w.scale end
+    for _,res in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
+        local width,height=res[1],res[2]
+        function UIParent:GetWidth() return width end
+        function UIParent:GetHeight() return height end
+        for _,s in ipairs({.6,1,1.3}) do
+            w.moved,w.atRight=nil,nil
+            DFUI:SetTempDB("Bags","inventoryScale",s)
+            I:Refresh()
+            assert(math.abs(gap(width)-20)<.01)
+            function w:GetLeft() return self.x end
+            function w:GetTop() return self.y end
+            w:GetScript("OnDragStart")()
+            w.x=width/w.scale-w.width
+            w:GetScript("OnDragStop")()
+            I:Refresh()
+            assert(w.atRight and math.abs(gap(width))<.01)
+            assert((v.x+v.width+18)*v.scale<=w.x*w.scale+.01)
+            local delta=math.min(7,w.x-(v.x+v.width+18)*v.scale/w.scale)
+            w:GetScript("OnDragStart")()
+            w.x=w.x-delta
+            w:GetScript("OnDragStop")()
+            I:Refresh()
+            assert(not w.atRight and math.abs(gap(width)-delta*w.scale)<.01)
+        end
+    end
+    w.GetLeft,w.GetTop,w.moved,w.atRight=nil,nil,previous,nil
+    log("PASS: right-edge pack drag and release, manual gap, default margin and bank separation, 12 layouts")
+end
 screen(1024,768) screen(1366,768) screen(1920,1080)
 assert(v.scale==1.3 and w.scale==1.3)
 do
@@ -920,15 +1037,26 @@ do
     assert(DFUI_PROFILES.Default.Items.qualityBorders==false and DFUI_PROFILES.Default.Items.bagSearch==false)
     items.qualityBorders,items.bagSearch=false,false
     I:Refresh()
-    assert(e:IsShown() and first.qualityDF:IsShown() and first.rim.g==1)
+    local function checkTrim(key)
+        local trim=first.trim
+        assert(not first.qualityDF and string.find(trim.r,"slot_"..key..".tga",1,true),key)
+        assert(not first.rim and trim.allPoints==first,"solid backing would square off the corners")
+        assert(trim.alpha==(key=="neutral" and .65 or key=="green" and .90 or 1))
+        assert(trim.tint[1]==1 and trim.tint[2]==(key=="green" and .80 or 1) and trim.tint[3]==1)
+        assert(trim.uv[1]==12/64 and trim.uv[2]==52/64 and trim.uv[3]==12/64 and trim.uv[4]==52/64)
+        local uv=first.iconDF.uv
+        assert(uv[1]==4/64 and uv[2]==60/64 and uv[3]==4/64 and uv[4]==60/64)
+    end
+    assert(e:IsShown())
+    checkTrim("green")
     assert(not items.qualityBorders and not items.bagSearch)
     N.state.before.Items.qualityBorders=false
-    I:Refresh() assert(not first.qualityDF:IsShown())
+    I:Refresh() checkTrim("neutral")
     N.state.before.Items.qualityBorders=nil
     click(w.avatar) click(m.rows[9]) I:Refresh()
-    assert(not I:Enhance("qualityBorders") and not first.qualityDF:IsShown())
+    assert(not I:Enhance("qualityBorders")) checkTrim("neutral")
     click(m.rows[9]) I:Refresh()
-    assert(I:Enhance("qualityBorders") and first.qualityDF:IsShown())
+    assert(I:Enhance("qualityBorders")) checkTrim("green")
     assert(DFUI_SettingsHistory.Default[1]=="Items.qualityBorders")
     click(m.rows[8]) I:Refresh() click(m.close)
     assert(not e:IsShown())
@@ -938,13 +1066,11 @@ do
     for _,q in ipairs({2,3,4,5}) do
         s.quality=q
         I:Paint(w,first,s,"")
-        assert(first.trimKey==({[2]="green",[3]="blue",[4]="epic",[5]="legendary"})[q])
-        local r,g,b=GetItemQualityColor(q)
-        assert(first.rim.r==r and first.rim.g==g and first.rim.b==b)
+        checkTrim(({[2]="green",[3]="blue",[4]="epic",[5]="legendary"})[q])
     end
     s.quality=1
     I:Paint(w,first,s,"")
-    assert(first.rim.r==.62 and not first.qualityDF:IsShown() and first.trimKey=="neutral")
+    assert(first.iconDF:IsShown()) checkTrim("neutral")
     assert(I:Matches(s,"消耗品") and I:Matches(s,"Food"))
     local detail
     ITEM_QUALITY1_DESC="普通"
@@ -955,7 +1081,7 @@ do
     data[0][1]={2,37} I:Event("BAG_UPDATE") I:Refresh() expectCount(first,37)
     data[0][1]={3,-7} I:Event("BAG_UPDATE") I:Refresh() expectCount(first,7) assert(first.count==1)
     data[0][1]=nil I:Event("BAG_UPDATE") I:Refresh() expectCount(first)
-    assert(not first.qualityDF:IsShown() and first.rim.r==.46)
+    assert(not first.iconDF:IsShown()) checkTrim("neutral")
 end
 log("PASS inventory: native count layering, charges, empty reset, quality rims, type tips, legacy defaults and explicit opt-outs")
 
@@ -987,7 +1113,7 @@ do
     assert(not a.questFrame:IsShown() and not a.quest:IsShown())
     data[0][2][2]=14
     I:Event("BAG_UPDATE") I:Refresh()
-    assert(a.newGlow:IsShown() and a.newColor=="green" and a.flash:IsShown() and not b.newGlow:IsShown())
+    assert(a.newGlow:IsShown() and a.newGlow.r==I.art.."glow-green.tga" and a.flash:IsShown() and not b.newGlow:IsShown())
     expectCount(a,14)
     base=scans
     I:Pulse(.5) assert(math.abs(a.newGlow.alpha-.2)<.001)
@@ -995,7 +1121,8 @@ do
     I:Event("PLAYER_MONEY") I:Refresh() assert(not a.flash:IsShown())
     for q=0,7 do
         a.record.quality=q I:Paint(w,a,a.record,"")
-        assert(a.newColor==({"white","white","green","blue","purple","orange","artifact","heirloom"})[q+1])
+        local shade=({"white","white","green","blue","purple","orange","artifact","heirloom"})[q+1]
+        assert(a.newGlow.r==I.art.."glow-"..shade..".tga")
     end
     DFUI:SetTempDB("Bags","markNew",false) I:Refresh() assert(not a.newGlow:IsShown() and not next(I.glowing))
     DFUI:SetTempDB("Bags","markNew",true) I:Refresh()
@@ -1183,7 +1310,7 @@ do
     assert(not w.stripPanel:IsShown() and w.stripPanel:GetParent()==m and strip[4]:GetParent()==w.stripPanel)
     click(w.avatar)
     assert(w.numBags==5 and string.find(w.bagCount.text,"5/5") and strip[4].space.text=="13/16")
-    assert(w.height==478 and first.x==260 and first.y==-75 and w.stripPanel:IsShown())
+    assert(w.height==478 and first.x==8 and first.y==-75 and w.stripPanel:IsShown())
     assert(strip[4].x+strip[4].width<=w.stripPanel.width and strip[4].height-strip[4].y<=w.stripPanel.height)
     click(m.rows[5]) assert(not w.stripPanel:IsShown() and m.rows[1].y==-28)
     click(m.rows[1]) assert(w.stripPanel:IsShown() and m.rows[1].y==-100)
@@ -1469,7 +1596,8 @@ do
     tip.GetScanner=old ITEM_STARTS_QUEST=nil ITEM_UNSELLABLE=nil I.hints=nil
     function GetNumQuestLogEntries() return 0 end
     I:Event("QUEST_LOG_UPDATE") I:Refresh()
-    assert(first.rim.r==.44 and first.rim.g==.44 and first.rim.b==.44 and first.junk:IsShown())
+    assert(first.trim.tint[1]==.72 and first.trim.tint[2]==.72 and first.trim.tint[3]==.72)
+    assert(first.trim.alpha==.65 and first.junk:IsShown())
     click(w.avatar) click(m.rows[7]) assert(m.exclude=="sale")
     click(m.rows[2]) click(m.cover) I:Refresh()
     assert(I:BagProtected(0) and not I:BagProtected(1) and not I.owner.excluded[0])

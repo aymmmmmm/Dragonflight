@@ -28,6 +28,7 @@ function methods:GetText() return self.text end
 function methods:SetFont(path,size,flags) self.font=path self.size=size self.flags=flags end
 function methods:SetTextColor(r,g,b) self.color={r,g,b} end
 function methods:SetShadowOffset(x,y) self.shadow={x,y} end
+function methods:SetShadowColor(r,g,b,a) self.shadowColor={r,g,b,a} end
 function methods:GetFont() return self.font,self.size,self.flags end
 function methods:GetStringWidth()
     local n=0
@@ -64,6 +65,8 @@ function CreateFrame(kind,name,parent)
     end})
 end
 UIParent=CreateFrame()
+GameFontNormal=CreateFrame("Font","GameFontNormal")
+GameFontNormal:SetFont("Fonts/FRIZQT__.TTF",12,"")
 WorldFrame=CreateFrame()
 DEFAULT_CHAT_FRAME=CreateFrame()
 GameMenuFrame=CreateFrame()
@@ -215,10 +218,20 @@ do
     assert(style.AuraTime(75,"White + Red",true)=="2|cffff0000m|r")
     assert(style.AuraTime(75,"White + Red",false)=="01:15")
     T.TrackFont(v)
+    T.TrackFont(p)
     style.Search(v,p,13)
     T.RefreshFonts()
     assert(v.font==style.face and p.font==v.font and v.size==p.size and v.flags==p.flags)
     assert(v.shadow[2]==-1 and p.shadow[2]==-1 and v.color[1]>p.color[1])
+    local saved=locale
+    for _,lang in ipairs({"zhTW","enUS","zhCN","koKR","ruRU"}) do
+        locale=lang
+        local chinese=lang=="zhCN" or lang=="zhTW"
+        style.Level(v,early.font,10)
+        assert(v.flags==(chinese and "OUTLINE" or "") and v.shadow[2]==(chinese and 0 or -1))
+        assert(v.size==10 and v.font==early.font)
+    end
+    locale=saved
     log("PASS: health, shields, font recovery, search, icon counts, raid status and aura timers")
 end
 
@@ -295,6 +308,8 @@ do
     assert(textures[1]:GetWidth()==12 and textures[3]:GetWidth()==12)
     checkFace(textures,0)
     assert(b:GetScript("OnClick")==action and b:GetWidth()==82 and label.size==13)
+    assert(label.flags=="OUTLINE" and label.shadow[1]==1 and label.shadow[2]==-1)
+    assert(label.shadowColor[1]==0 and label.shadowColor[4]==1)
     local update=b:GetScript("OnUpdate")
     b.state="PUSHED"
     update()
@@ -302,12 +317,14 @@ do
     b:Disable()
     update()
     assert(textures[4]:GetAlpha()==0)
+    assert(label.flags=="" and label.shadow[2]==-1 and label.size==13)
     checkFace(textures,64)
     b.state="NORMAL"
     b:Enable()
     b:SetText("退回给发件人")
     update()
     assert(textures[4]:GetAlpha()==1 and label.size<13)
+    assert(label.flags=="OUTLINE" and label.shadow[2]==-1)
     checkFace(textures,0)
     b:SetWidth(160)
     update()
@@ -341,9 +358,13 @@ do
     b:GetScript("OnMouseDown")()
     checkFace(slices,64)
     assert(slices[4]:GetAlpha()==0 and b.label.color[1]==0.5)
+    assert(b.label.flags=="" and b.label.shadow[2]==-1)
+    b:SetLabel("-",11)
+    assert(b.label.size==11 and b.label.flags=="")
     b:GetScript("OnLeave")()
     b:SetEnabledDF(true)
     assert(slices[4]:GetAlpha()==1 and b.label.color[3]==0)
+    assert(b.label.flags=="OUTLINE" and b.label.size==11 and b.label.shadow[2]==-1)
     b:GetScript("OnMouseDown")()
     checkFace(slices,32)
     b:GetScript("OnMouseUp")()
@@ -394,7 +415,7 @@ for k in pairs(DFUI.modules) do
     end
 end
 assert(controls.GuildRegistrar.label:GetText()=="公会注册员")
-local toggle=button("全选/全不选")
+local toggle=button("全选/取消全部面板皮肤")
 click(toggle)
 click(toggle)
 assert(controls.GuildRegistrar:GetChecked())
@@ -452,12 +473,18 @@ do
 end
 
 local requested
-GetNumAddOns=function() return 2 end
+local addonCount=2
+GetNumAddOns=function() return addonCount end
 GetAddOnInfo=function(i) return "Demo"..i,"插件"..i,nil,i==1 end
 EnableAddOn=function(id) requested=id end
 DisableAddOn=function(id) requested=-id end
+function methods:GetParent() return self.parent end
+function methods:GetVerticalScroll() return self.offset or 0 end
+function methods:SetVerticalScroll(y) self.offset=y end
 run("Addons")
-checkTitle(find(function(f) return f.parent==DFUI.addonFrame and f.text=="插件管理" end),21)
+local addonTitle=find(function(f) return f.parent==DFUI.addonFrame and f.text=="插件管理" end)
+assert(addonTitle.y==-11 and addonTitle.size==16 and addonTitle.shadow[2]==-1)
+assert(DFUI.addonFrame.titleBand and DFUI.addonFrame.dfSettingsRoot)
 local function check(id) return find(function(f) return f.kind=="CheckButton" and f.id==id end) end
 local cb=check(1)
 assert(cb:GetChecked() and not check(2):GetChecked())
@@ -479,6 +506,37 @@ click(check(2))
 assert(reload.disabled)
 assert(find(function(f) return f.parent==cb.parent and f.text=="已启用，尚未加载" end))
 log("PASS: pending add-on state survives refresh and load-on-demand is enabled")
+do
+    local scroll=cb.parent.parent.parent
+    local bar=find(function(f) return f.parent==DFUI.addonFrame and f.thumb and f.track end)
+    assert(not bar:IsShown() and scroll.height==16*25 and cb.dfCheck)
+    assert(reload.dfPanelState=="-disabled")
+    local function header(value)
+        return find(function(f) return f.parent==DFUI.addonFrame and f.text==value end)
+    end
+    assert(header("插件").x==scroll.x+cb.width+cb.label.x)
+    local status=find(function(f) return f.parent==cb.parent and f.text=="已启用，尚未加载" end)
+    assert(header("状态").x==scroll.x+status.x and status.x+status:GetStringWidth()<=scroll.width)
+    addonCount=42
+    DFUI.addonFrame:GetScript("OnShow")()
+    assert(bar:IsShown() and bar.lastMaxOffset==26*25)
+    assert(check(16).parent:IsShown() and not check(17).parent:IsShown())
+    arg1=-1
+    scroll:GetScript("OnMouseWheel")()
+    arg1=.1
+    scroll:GetScript("OnUpdate")()
+    scroll:GetScript("OnUpdate")()
+    assert(scroll.offset==100 and bar.lastOffset==100 and not scroll:GetScript("OnUpdate"))
+    arg1=-20
+    scroll:GetScript("OnMouseWheel")()
+    arg1=.1
+    scroll:GetScript("OnUpdate")()
+    assert(scroll.offset==650 and not check(26).parent:IsShown() and check(42).parent:IsShown())
+    addonCount=2
+    cb.parent.parent:GetScript("OnEvent")()
+    assert(scroll.offset==0 and not bar:IsShown() and cb.parent:IsShown() and not check(3).parent:IsShown())
+    log("PASS: add-on panel column alignment, scrollbar, final row, list shrink and disabled reload")
+end
 
 local N=DFUI.Tweaks
 N.state={}

@@ -16,6 +16,8 @@ assert not any(re.match(r'^##\s*(Dependencies|RequiredDeps|Deps)\s*:\s*\S',s,re.
 assert not any('shagu' in s.lower() for s in lines if 'dep' in s.lower())
 assert all('Shagu' not in x.as_posix() for x in files)
 parse(root/'Bindings.xml')
+from item_art import check_item_art
+check_item_art(root)
 # The Turtle client rendered a bright green background and missing controls
 # with 1024-wide journal/rock textures and a 1024-high scrollbar atlas.
 def check_map_art():
@@ -39,6 +41,10 @@ def check_map_art():
         assert 0<l<r<w and 0<t<b<h, rect
     print('PASS: map atlas bounds and 1.12 texture dimensions')
 check_map_art()
+label=(root/'media/tex/ui/tooltip-compare-label.tga').read_bytes()
+assert label[2]==2 and label[12:17]==bytes([128,0,32,0,32]) and len(label)==18+128*32*4
+assert min(label[21::4])==0 and max(label[21::4])>200
+assert any(b.get('name')=='DFUI_COMPARE_CYCLE' for b in parse(root/'Bindings.xml').getroot())
 runtime=[x for x in files if x.suffix=='.lua']
 for f in runtime:
     src=(root/f).read_text('utf-8-sig')
@@ -85,13 +91,31 @@ for name in ('ShaguPlates','ShaguTweaks','ShaguTweaks-extras'):
     assert (root/'licenses'/(name+'.txt')).is_file()
 for name in ('bar.tga','bar_elvui.tga','bar_tukui.tga','bar_gradient.tga','bar_striped.tga','dot.tga','raidicons.blp','border_blizz.tga'):
     assert (root/'media/plates/img'/name).stat().st_size>0
-for name in ('header','rail','fill','arrow','gear','socket','grip','hover','minus','plus','close','next','radio','selected'):
+meter_art = ['header','background','rail','edge','fill','bordered','hover','close','next','radio','selected','panel']
+for key in ('arrow','gear','socket','grip','minus','plus'):
+    meter_art.extend((key,key+'-down'))
+    if key not in ('minus','plus'):
+        meter_art.append(key+'-hover')
+    if key in ('arrow','gear','socket'):
+        meter_art.append(key+'-open')
+for name in meter_art:
     pixels=(root/'media/tex/meter'/(name+'.tga')).read_bytes()
     width=int.from_bytes(pixels[12:14],'little')
     height=int.from_bytes(pixels[14:16],'little')
     assert pixels[2]==2 and pixels[16]==32 and len(pixels)==18+4*width*height,name
     assert all(v>0 and not (v & (v-1)) for v in (width,height)) and max(pixels[21::4])>0,name
-print('PASS meter: 14 standalone BGRA textures, dimensions, alpha channel and file sizes')
+print(f'PASS meter: {len(meter_art)} standalone BGRA textures, dimensions, alpha channel and file sizes')
+battle_art=root/'media/tex/panels/df/battlegrounds'
+for key in ('wsg','ab','av','arena','tg','alliance','horde'):
+    for suffix in ('-icon', ''):
+        if key=='tg' and not suffix:
+            continue  # The custom battlefield uses the shared stone background.
+        path=battle_art/(key+suffix+'.tga')
+        pixels=path.read_bytes()
+        w,h=(int.from_bytes(pixels[i:i+2],'little') for i in (12,14))
+        assert pixels[2]==2 and pixels[16]==32 and len(pixels)==18+4*w*h,path
+        assert all(v>=8 and not (v & (v-1)) for v in (w,h)) and max(pixels[21::4])>0,path
+print('PASS battlegrounds: standalone banners, map icons and faction crests')
 settings_art=root/'media/tex/gui/settings'
 required={'active-middle','tab-middle','slider-middle','inner-rule','inner-fill','divider',
           'menu-check','menu-arrow','window-highlight','frame-tr','header1','header2','header3'}
@@ -109,14 +133,17 @@ print('PASS settings: standalone BGRA textures, padded strips and visible alpha'
 print('PASS:',len(runtime),'TOC Lua entries, 107 legacy fields, native renderer and local assets')
 with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     addon=Path(temp)/'Interface'/'AddOns'/root.name
-    ui_suites = [Path('tests/ui_' + name + '.lua') for name in ('interaction', 'settings', 'layout', 'typography', 'mail', 'trade', 'panels', 'social', 'layers', 'inventory', 'character', 'talents')]
+    ui_suites = [Path('tests/ui_' + name + '.lua') for name in ('interaction', 'edit_modes', 'roster', 'settings', 'layout', 'typography', 'mail', 'trade', 'panels', 'social', 'layers', 'inventory', 'character', 'talents')]
+    ui_suites.append(Path('tests/ui_bag_micro.lua'))
+    ui_suites.append(Path('tests/event_safety.lua'))
+    ui_suites.append(Path('tests/event_retention.lua'))
+    ui_suites.append(Path('tests/ui_merchant.lua'))
     ui_suites.append(Path('tests/ui_questlog.lua'))
-    ui_suites.extend([Path('tests/event_safety.lua'),Path('tests/event_retention.lua')])
-    ui_suites.extend(Path('tests/ui_'+name+'.lua') for name in ('chat','battlegrounds','anchor_safety'))
-    ui_suites.extend(Path('tests/ui_' + name + '.lua') for name in ('merchant', 'panel_compare', 'panel_help'))
-    ui_suites.extend([Path('tests/ui_iteminfo.lua'),Path('tests/ui_meter.lua')])
+    ui_suites.append(Path('tests/ui_chat.lua'))
+    ui_suites.append(Path('tests/ui_anchor_safety.lua'))
+    ui_suites.extend([Path('tests/ui_iteminfo.lua'),Path('tests/ui_itemcompare.lua'),Path('tests/ui_meter.lua'),Path('tests/ui_battlegrounds.lua')])
     ui_suites.extend(Path('tests/plate_'+name+'.lua') for name in ('settings','integration','native','render','combat'))
-    for src in files+ui_suites+[Path("tests/panel_matrix.lua"),Path("tests/plate_fixture.lua"),Path("tests/plate_trace.lua"),Path('tests/native.lua'),Path('tests/regression.lua'),Path('tests/tweaks_behavior.lua'),Path('docs/native-acceptance.md'),toc.relative_to(root)]:
+    for src in files+ui_suites+[Path("tests/panel_matrix.lua"),Path("tests/panel_preparation.lua"),Path("tests/plate_fixture.lua"),Path("tests/plate_trace.lua"),Path('tests/native.lua'),Path('tests/regression.lua'),Path('tests/tweaks_behavior.lua'),Path('docs/native-acceptance.md'),toc.relative_to(root)]:
         dest=addon/src
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(root/src,dest)
@@ -124,6 +151,9 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
         shutil.copytree(root/name,addon/name)
     assert list(addon.parent.iterdir())==[addon]
     assert not (Path(temp)/'WTF').exists()
+    for case in ('idle','talents','partial','bags','early','external','book','gear','social',
+                 'priority','replace','ticks','instant-bags','instant-talents','combat-talents','instant-book','native-book','instant-gear'):
+        subprocess.run([lua,'tests/panel_preparation.lua','zhCN',case],cwd=addon,check=True)
     from plate_coverage import trace_plates
     trace_plates(addon, lua)
     for locale in langs:
@@ -131,8 +161,8 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     print('PASS: DFUI only, 8 locales, 61 native owners and toggles, no required addon or external media root')
     for locale in ('zhCN','enUS'):
         subprocess.run([lua,'tests/plate_integration.lua',locale,'fixture'],cwd=addon,check=True)
-        subprocess.run([lua,'tests/plate_combat.lua',locale,'finisher'],cwd=addon,check=True)
         subprocess.run([lua,'tests/plate_combat.lua',locale,'retention'],cwd=addon,check=True)
+        subprocess.run([lua,'tests/plate_combat.lua',locale,'finisher'],cwd=addon,check=True)
     for locale in langs:
         subprocess.run([lua,'tests/plate_combat.lua',locale,'judgement'],cwd=addon,check=True)
         subprocess.run([lua,'tests/plate_integration.lua',locale,'data'],cwd=addon,check=True)

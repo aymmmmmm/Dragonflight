@@ -6,6 +6,8 @@ local T = {
     white = {1, 1, 1}, disabled = {.5, .5, .5}, hint = {.78, .74, .65},
     -- Logical sizes before user zoom. Only cancel a panel's built-in scale.
     title = 16, section = 14, body = 13, dense = 12, secondary = 11, number = 12,
+    -- Forever UserScaledFontHeader / Body for settings cards with wrapping rows.
+    reading = {header = 16, body = 14},
     unit = {healthSize = 15, nameSize = 12, manaSize = 11, levelSize = 10},
     mini = {name = 11, health = 10, level = 9, mana = 7},
 }
@@ -69,6 +71,20 @@ function T.Count(fs)
     fs:SetShadowOffset(0, 0)
 end
 
+-- NumberFont_GameNormal selects effects by alphabet. Return the font flags
+-- and whether to clear an inherited shadow, also used by the preview pool.
+function T.LevelStyle()
+    local locale = GetLocale()
+    if locale == "zhCN" or locale == "zhTW" then return "OUTLINE", true end
+    return "", false
+end
+
+function T.Level(fs, path, size)
+    local flags, clear = T.LevelStyle()
+    fs:SetFont(path, size, flags)
+    if clear then fs:SetShadowOffset(0, 0) else T.Shadow(fs) end
+end
+
 -- Only for privately owned combat labels. The GUI font registry can change
 -- tracked labels independently, so those must not use this cache.
 function T.CombatFont(fs, path, size)
@@ -83,11 +99,13 @@ function T.SearchInput(input, face, size)
     if input.SetShadowColor and input.SetShadowOffset then T.Shadow(input) end
 end
 
-function T.Search(input, hint, size)
+function T.Search(input, hint, size, face)
     -- A game panel may reuse a tracked GUI EditBox. Give it back to the panel.
     DFUI.tools.UntrackFont(input)
-    T.SearchInput(input, T.face, size)
-    hint:SetFont(T.face, size, "")
+    DFUI.tools.UntrackFont(hint)
+    face = face or T.face
+    T.SearchInput(input, face, size)
+    hint:SetFont(face, size, "")
     hint:SetTextColor(unpack(T.hint))
     T.Shadow(hint)
 end
@@ -103,7 +121,7 @@ function T.Fit(text, width, path, size, flags, minimum)
     return size
 end
 
-function T.ActionLabel(label, value, w, h, quiet, maxSize)
+function T.ActionLabel(label, value, w, h, quiet, maxSize, disabled)
     -- Standard 22/24-high actions sit below a window title, even for short labels.
     local base = quiet and T.section or math.floor(h / 24 * T.section + .5)
     local size = math.max(10, math.min(maxSize or T.section, T.section, base))
@@ -111,8 +129,10 @@ function T.ActionLabel(label, value, w, h, quiet, maxSize)
     if w > 20 and value and value ~= "" then
         size = T.Fit(value, w - 16, T.face, size, flags, 10)
     end
-    label:SetFont(T.face, size, flags)
-    if quiet then T.Shadow(label) end
+    -- UIPanelButtonTemplate keeps its shadow when disabled. Fit for the
+    -- enabled state so toggling availability never changes the label size.
+    label:SetFont(T.face, size, disabled and "" or flags)
+    T.Shadow(label)
 end
 
 function T.ShieldSuffix(total, short, format, uncertain, color)

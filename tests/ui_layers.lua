@@ -28,7 +28,11 @@ function CreateFrame(kind,name,parent)
     function f:CreateTexture(_,layer)
         local t=base("Texture",nil,self)
         t.layer,t.points=layer,{}
+        if layer=="HIGHLIGHT" then self.highlightRegion=t end
         function t:SetTexture(path) self.path=path end
+        function t:SetTexCoord(l,r,t,b) self.uv={l,r,t,b} end
+        function t:SetVertexColor(r,g,b) self.color={r,g,b} end
+        function t:SetAlpha(a) self.alpha=a end
         function t:SetPoint(point,target,relative,x,y) self.points[point]={x,y} end
         return t
     end
@@ -36,6 +40,46 @@ function CreateFrame(kind,name,parent)
 end
 UIParent=CreateFrame("Frame","UIParent")
 UIParent.x,UIParent.y=0,0
+do
+    local panel=CreateFrame("Frame",nil,UIParent)
+    local calls=0
+    function panel:Raise() calls=calls+1 end
+    panel.top=true
+    function panel:SetToplevel(v) self.top=v end
+    function panel:IsToplevel() return self.top end
+    function panel:Show() self.wasTop=self.top end
+    panel:Hide()
+    DFUI.KeepPanelOrder(panel)
+    DFUI.KeepPanelOrder(panel)
+    UIParent.updatingPanels,UIParent.left=true,panel
+    panel:Raise()
+    assert(calls==0)
+    panel:Show()
+    assert(not panel.wasTop and panel.top)
+    UIParent.center=CreateFrame()
+    panel:Show()
+    assert(panel.wasTop and panel.top)
+    panel:Raise()
+    assert(calls==1)
+    UIParent.center,UIParent.updatingPanels=nil,nil
+    panel:Raise()
+    assert(calls==2)
+    UIParent.left=nil
+end
+do
+    local button=DFUI.CreateRedButton(UIParent,"close")
+    local function check(t,x,y)
+        assert(t.uv[1]==x/256 and t.uv[2]==(x+36)/256)
+        assert(t.uv[3]==y/128 and t.uv[4]==(y+38)/128)
+    end
+    check(button.pushedTex,39,81)
+    for kind,x in pairs({close=39,minimize=1,maximize=77}) do
+        button:SwitchType(kind)
+        check(button.normalTex,x,1)
+        check(button.pushedTex,x,81)
+        check(button.highlightRegion,115,1)
+    end
+end
 -- Exercise a collision: implicit talent root at 18 plus seven levels for the
 -- node would draw over the old profession BACKGROUND at HIGH 25.
 UIParent:SetFrameLevel(17)
@@ -114,6 +158,75 @@ call(events,"OnEvent")
 event="PLAYER_ENTERING_WORLD"
 call(events,"OnEvent")
 
+-- Exercise the real roll hook, including release and reuse with a new quality.
+do
+    local oldColors,oldInfo=ITEM_QUALITY_COLORS,GetLootRollItemInfo
+    local settings=DFUI.tempDB.Loot
+    local border,glow=settings.quality_border,settings.quality_glow
+    settings.quality_border,settings.quality_glow=false,false
+    ITEM_QUALITY_COLORS={[0]={r=.6,g=.6,b=.6},[1]={r=1,g=1,b=1},[4]={r=.64,g=.21,b=.93},
+        [6]={r=.9,g=.8,b=.5}}
+    local q
+    function GetLootRollItemInfo(id) return "icon","item",1,q,false end
+    local roll=DFUIRollFrame1
+    for _,quality in ipairs({4,6,1,4}) do
+        q=quality
+        GroupLootFrame_OpenNewFrame(77,30000)
+        local edge=roll.iconBorder
+        assert(roll:IsShown() and edge.parent==roll.iconFrame and edge.layer=="OVERLAY")
+        assert(edge.points.CENTER[1]==.55 and edge.points.CENTER[2]==-.55)
+        assert(edge.width==44 and edge.height==44 and roll.iconFrame.width==40 and roll.icon.uv[1]==4/64 and roll.icon.uv[2]==60/64)
+        assert(string.find(edge.path,q==4 and "slot_epic.tga" or "slot_neutral.tga",1,true))
+        assert(edge.uv[1]==12/64 and edge.uv[2]==52/64 and edge.alpha==(q==1 and .65 or 1))
+        assert(edge.color[1]==(q==6 and .9 or 1))
+        DFUI.LootRoll:Cancel(77)
+        assert(not roll:IsShown())
+    end
+    local light=roll.passBtn.highlightRegion
+    assert(light and light.path=="Interface\\Buttons\\UI-GroupLoot-Pass-Up" and light.alpha==.45)
+    local oldTime=GetLootRollTimeLeft
+    local ready,reads,left=false,0,30000
+    function GetLootRollTimeLeft() return left end
+    function GetLootRollItemInfo()
+        reads=reads+1
+        if ready then return "loaded","epic",2,4,true end
+    end
+    GroupLootFrame_OpenNewFrame(78,30000)
+    assert(roll.bindText:GetText()=="" and string.find(roll.icon.path,"QuestionMark"))
+    roll.needBtn:Disable()
+    ready,left=true,29500
+    call(roll.timer,"OnUpdate",.25)
+    assert(roll.icon.path=="loaded" and string.find(roll.iconBorder.path,"slot_epic.tga",1,true))
+    assert(roll.bindText:GetText()=="拾取绑定" and roll.needBtn.disabled and roll.timer.value==29500)
+    GroupLootFrame_OpenNewFrame(78,30000)
+    call(roll.timer,"OnUpdate",.25)
+    assert(reads==2 and roll.timer.value==29500)
+    DFUI.LootRoll:Cancel(78)
+    ready=false
+    GroupLootFrame_OpenNewFrame(79,30000)
+    for i=1,25 do call(roll.timer,"OnUpdate",.25) end
+    assert(reads==23 and not roll.artRetries)
+    DFUI.LootRoll:Cancel(79)
+    GroupLootFrame_OpenNewFrame(80,30000)
+    DFUI.LootRoll:Cancel(80)
+    call(roll.timer,"OnUpdate",.25)
+    assert(reads==24 and not roll:IsShown())
+    function GetLootRollItemInfo()
+        if ready then return "resolved","item",1,3,false end
+        return "","",1,3,false
+    end
+    GroupLootFrame_OpenNewFrame(81,30000)
+    assert(string.find(roll.icon.path,"QuestionMark") and roll.artRetries)
+    ready=true
+    call(roll.timer,"OnUpdate",.25)
+    assert(roll.icon.path=="resolved" and not roll.artRetries and roll.bindText:GetText()=="装备绑定")
+    DFUI.LootRoll:Cancel(81)
+    GetLootRollTimeLeft=oldTime
+    log("PASS: delayed roll art, preserved time and controls, bounded retries, release and pass highlight")
+    settings.quality_border,settings.quality_glow=border,glow
+    ITEM_QUALITY_COLORS,GetLootRollItemInfo=oldColors,oldInfo
+    log("PASS: recycled roll rim, custom quality tint reset, independent loot toggles")
+end
 local prof,book,talents=DFUI_ProfessionFrame,DFUI_SpellBookFrame,BLF_TalentFrame
 function GetTradeSkillLine() return "Mining",40,75 end
 function GetNumTradeSkills() return 1 end
@@ -130,12 +243,18 @@ local function button(label)
     end
     error(label)
 end
-call(button("追踪材料"),"OnClick")
+call(button("追踪配方"),"OnClick")
 local tracker=button("取消追踪").parent
+assert(string.find(tracker.Bg.path,"recipe\\rock.tga",1,true) and table.getn(tracker.edges)==8)
+assert(tracker.body.parent==tracker and tracker.body:IsShown() and tracker.body.level>tracker.level)
+assert(tracker.body.points.TOPLEFT[2]==-28 and tracker.body.points.BOTTOMRIGHT[2]==38)
+assert(tracker.buttons[1].parent==tracker.body and tracker.lines[1].border.layer=="ARTWORK")
+assert(tracker.buttons[1].remove.currentType=="close" and tracker.buttons[1].remove.width==21)
+log("PASS: recipe tracker metal shell, retail content inset, framed items and single removal button")
 local ranks={MEDIUM=1,HIGH=2,DIALOG=3}
-local roots={book,talents,vault,pack,prof,archive,tracker,DFUILootFrame,DFUIRollFrame1,book.filterMenu,I.menu.cover}
+local roots={book,talents,vault,pack,prof,archive,tracker,DFUILootFrame,DFUIRollFrame1,book.filterMenu,I.menu.cover,prof.filterMenu}
 local ranges={}
-for i=1,11 do
+for i=1,table.getn(roots) do
     local root=assert(roots[i])
     ranges[root]={lo=root.level,hi=root.level,strata=assert(ranks[root:GetFrameStrata()])}
 end
@@ -208,17 +327,20 @@ do
     assert(pages[1].height==524 and pages[2].height==524)
     local count=0
     for column,art in pairs(columns) do
-        local corners,edges=0,0
-        for _,t in ipairs(frames) do
-            if t.parent==column and t.kind=="Texture" then
-                if t.layer=="BACKGROUND" then assert(t==art,"extra background hides profession art") end
-                if t.layer=="BORDER" then
-                    if t.width==5 and t.height==5 then corners=corners+1
-                    elseif t.width==2 or t.height==2 then edges=edges+1 end
-                end
+        local trim
+        for _,f in ipairs(frames) do
+            if f.parent==column and f.kind=="Texture" and f.layer=="BACKGROUND" then
+                assert(f==art,"extra background hides profession art")
             end
+            if f.parent==column and f.edges and f.corners then trim=f end
         end
-        assert(corners==4 and edges==4)
+        assert(trim and trim:IsShown() and not trim.bg:IsShown() and trim.level==column.level)
+        assert(trim.edges.top.height==tracker.body.edges.top.height and trim.edges.bot.height==3)
+        assert(trim.edges.left.width==2 and trim.edges.right.width==tracker.body.edges.right.width)
+        for key,corner in pairs(trim.corners) do
+            assert(corner.layer=="OVERLAY" and corner.width==5 and corner.height==5)
+            assert(corner.path==tracker.body.corners[key].path)
+        end
         count=count+1
     end
     assert(count==2,"expected both profession columns")
@@ -256,3 +378,4 @@ end
 assert(string.find(lines[2],"@DFUI_ProfessionFrame/匿名",1,true))
 assert(string.find(lines[5],"@BLF_TalentFrame/匿名",1,true))
 log("PASS: /dftex respects strata, level and layer, names anonymous owners and ignores invisible frames")
+

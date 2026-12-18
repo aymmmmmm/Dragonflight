@@ -1,13 +1,48 @@
 setfenv(1,DFUI:GetEnv())
 local E=DFUI.Equipment
+local T=DFUI.Typography
+-- SharedFonts.xml (Shadow_Med1, Shadow_Small, Shadow_Small2) and
+-- Fonts.xml (ReputationDetailFont). The 1.12 templates use different defaults.
+local locale=GetLocale()
+local fonts=({
+    zhCN={face="Fonts\\ARKai_T.ttf",normal=15,small=15,level=13,detail=12},
+    zhTW={face="Fonts\\blei00d.TTF",normal=15,small=15,level=15,detail=13},
+    koKR={face="Fonts\\2002.TTF",normal=12,small=11,level=11,detail=11},
+    ruRU={face="Fonts\\FRIZQT___CYR.TTF",normal=12,small=10,level=11,detail=10},
+})[locale] or {face=T.face,normal=12,small=10,level=11,detail=10}
+fonts.ivory={.98,.957,.91}
+T.Character=fonts
+local function setFace(fs,path,size,flags)
+    -- 1.12 can leave the previous font in place when a local file is missing.
+    if path~=T.face then fs:SetFont(T.face,size,flags) end
+    fs:SetFont(path,size,flags)
+end
+function fonts.Apply(fs,size,color)
+    if not fs then return end
+    setFace(fs,fonts.face,size,"")
+    T.Shadow(fs)
+    if color then fs:SetTextColor(unpack(color)) end
+end
+
+local function rowFonts(row,stats,heading,set)
+    local size=heading and fonts.normal or stats and fonts.small or set and T.body or T.dense
+    fonts.Apply(row.nameText,size)
+    if stats and locale=="zhCN" and not heading then
+        -- zhCN Localization.lua overrides CharacterStatFrameTemplate.Value
+        -- with TextStatusBarText (SystemFont_Outline_Small).
+        setFace(row.valueText,"Fonts\\ARKai_C.ttf",12,"OUTLINE")
+        row.valueText:SetShadowOffset(0,0)
+    else
+        fonts.Apply(row.valueText,stats and fonts.small or set and T.secondary or T.dense)
+    end
+end
 local LEFT,WIDTH,HEIGHT=338,202,424
 local slotLabels={"头部","颈部","肩部","衬衫","胸部","腰部","腿部","脚部","手腕","手套",
     "戒指 1","戒指 2","饰品 1","饰品 2","披风","主手","副手","远程 / 圣物","战袍"}
 
 local function label(parent,size)
     local text=parent:CreateFontString(nil,"OVERLAY")
-    text:SetFont(DFUI.Typography.face,size,"")
-    DFUI.Typography.Shadow(text)
+    fonts.Apply(text,size)
     return text
 end
 local function hint(frame,title,body,action)
@@ -31,6 +66,17 @@ local function classBackground(unit)
     if DFUI_CLASS_ICON_COORDS[class] then
         return TEX.."character\\classbg-"..string.lower(class)..".tga"
     end
+end
+
+function DFUI.StyleCharacterInset(inset)
+    local backdrop=classBackground("player")
+    if backdrop then
+        inset.bg:SetTexture(backdrop)
+        inset.bg:SetTexCoord(0,197/256,0,355/512)
+    end
+    local shade=inset:CreateTexture(nil,"OVERLAY")
+    shade:SetTexture(DOLL.."shadow.tga")
+    shade:SetAllPoints(inset)
 end
 
 local function raceScene(art,rim,unit)
@@ -220,6 +266,7 @@ local function dressSlots(prefix,inspect,level)
             if cooldown then cooldown:SetFrameLevel(level+1) end
             local icon = getglobal(prefix .. slot .. "SlotIconTexture")
             if icon then
+                button.dfDollIcon=icon
                 if i <= table.getn(slots) then
                     local side = button.dfDollSide
                     local rim = button:CreateTexture(nil, "BACKGROUND")
@@ -277,8 +324,10 @@ function DFUI.SetupPaperDoll(left,art,inspect)
 end
 
 local armorIcon="Interface\\Icons\\INV_Chest_Plate01"
-local function iconTexture(index)
-    return index and GetMacroIconInfo(index) or armorIcon
+local function setOutfitIcon(icon,index)
+    local path=index and index>=1 and index<=GetNumMacroIcons() and GetMacroIconInfo(index)
+    icon:SetTexture(path and path~="" and path or armorIcon)
+    DFUI.ItemArt.Icon(icon)
 end
 
 local function setRows()
@@ -312,7 +361,6 @@ local function showDetail(button)
         GameTooltip:Show()
     else
         hint(button,d.label.."  "..d.value,d.detail)
-        if d.gear then DFUI.ItemInfo:List(d.gear) end
     end
 end
 
@@ -345,7 +393,7 @@ local function createEditor(parent,mask,updateSlots,done)
     input:SetHeight(28)
     input:SetAutoFocus(false)
     input:SetMaxLetters(24)
-    input:SetFont(DFUI.Typography.face,DFUI.Typography.section,"")
+    fonts.Apply(input,T.section)
     input:SetTextInsets(7,7,0,0)
     input:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=10})
     input:SetBackdropColor(.04,.03,.02,.9)
@@ -364,11 +412,11 @@ local function createEditor(parent,mask,updateSlots,done)
         local pages=math.max(1,math.ceil(count/30))
         page=math.max(1,math.min(n,pages))
         number:SetText(page.." / "..pages)
-        preview:SetTexture(iconTexture(index))
+        setOutfitIcon(preview,index)
         for i,b in ipairs(icons) do
             b.iconIndex=(page-1)*30+i
             if b.iconIndex<=count then
-                b.icon:SetTexture(iconTexture(b.iconIndex))
+                setOutfitIcon(b.icon,b.iconIndex)
                 b:SetSelected(index==b.iconIndex)
                 b:Show()
             else b:Hide() end
@@ -426,7 +474,7 @@ local function createEditor(parent,mask,updateSlots,done)
         del:SetEnabledDF(set~=nil)
         if set then all:Hide() none:Hide() else all:Show() none:Show() end
         input:SetText(set and set.name or "")
-        note:SetText(set and "仅修改套装名称和图标\n装备内容请用「保存」更新" or
+        note:SetText(set and "仅修改名称和图标" or
             "点击装备角标切换保存部位\n勾选的空位会在穿戴时清空")
         self:Show()
         input:SetFocus()
@@ -449,9 +497,9 @@ local function sidebarTab(parent,name,index,icon)
         -- The player model may not be ready when the module loads. Keep the
         -- class art behind the portrait until the client supplies its texture.
         b.icon=b:CreateTexture(nil,"ARTWORK")
-        b.icon:SetWidth(29)
-        b.icon:SetHeight(31)
-        b.icon:SetPoint("BOTTOM",b,"BOTTOM",1,0)
+        b.icon:SetWidth(33)
+        b.icon:SetHeight(35)
+        b.icon:SetPoint("BOTTOM",b,"BOTTOM",1,-2)
         local _,class=UnitClass("player")
         local coords=DFUI_CLASS_ICON_COORDS[class]
         if coords then
@@ -461,8 +509,13 @@ local function sidebarTab(parent,name,index,icon)
             b.classIcon:SetTexCoord(unpack(coords))
         end
         local function portrait()
+            b.icon:SetTexture(nil)
             SetPortraitTexture(b.icon,"player")
             b.icon:SetTexCoord(.109375,.890625,.09375,.90625)
+            if b.classIcon then
+                local texture=b.icon:GetTexture()
+                if texture and texture~="" then b.classIcon:Hide() else b.classIcon:Show() end
+            end
         end
         b:SetScript("OnShow",portrait)
         b:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -520,10 +573,108 @@ local function listShadows(list)
 end
 
 local STATS,TITLES,GEAR=1,2,3
-local STAT_HEIGHT=HEIGHT-64-4-12
+local STAT_HEIGHT=HEIGHT-64-4-12-22
+
+local function profileText()
+    local class,token=UnitClass("player")
+    local color=DFUI:GetClassColor(token)
+    if color then
+        class=string.format("|cff%02x%02x%02x%s|r",color.r*255,color.g*255,color.b*255,class)
+    end
+    return string.format(PLAYER_LEVEL or "%d 级 %s %s",UnitLevel("player"),UnitRace("player"),class)
+end
+
+local comparisonColors={up={.68,1,.72},down={1,.64,.47},gold=T.gold,hint=T.hint}
+-- The compact design has a 334px card at 16px body text. Use UI units
+-- and allow longer localized values to widen the card.
+local comparisonWidth=251
+local comparisonTitle=locale=="zhCN" and 14 or fonts.normal
+local comparisonTag=locale=="zhCN" and 11 or fonts.detail
+local function layoutComparison(tip,lines)
+    local colors=comparisonColors
+    local width=math.max(comparisonWidth,tip.title:GetStringWidth()+26)
+    if lines.tag then
+        tip.tag:SetText(lines.tag)
+        tip.tag:Show()
+        width=math.max(width,tip.title:GetStringWidth()+tip.tag:GetStringWidth()+38)
+    else tip.tag:Hide() end
+    local leftWidth,midWidth,rightWidth=0,0,0
+    local stride=table.getn(lines)>12 and 18 or lines.note and 20 or 19
+    local y=lines.note and 37 or 38
+    for i,line in ipairs(lines) do
+        local cell=tip.lines[i]
+        if not cell then
+            cell={left=label(tip,fonts.detail),right=label(tip,fonts.detail),rule=tip:CreateTexture(nil,"BORDER")}
+            cell.rule:SetTexture(.51,.45,.35,.45)
+            cell.rule:SetHeight(1)
+            tip.lines[i]=cell
+        end
+        if line.divider then
+            cell.rule:ClearAllPoints()
+            cell.rule:SetPoint("TOPLEFT",tip,"TOPLEFT",13,-y-2)
+            cell.rule:Show()
+            y=y+(lines.note and 11 or 10)
+        else cell.rule:Hide() end
+        cell.left:ClearAllPoints()
+        cell.right:ClearAllPoints()
+        cell.left:SetPoint("TOPLEFT",tip,"TOPLEFT",13,-y)
+        cell.right:SetPoint("TOPRIGHT",tip,"TOPRIGHT",-13,-y)
+        cell.left:SetText(DFUI.TruncateToWidth(line.label,164,cell.left))
+        cell.right:SetText(line.value)
+        cell.left:SetTextColor(unpack(colors[line.leftTone] or line.tone=="gold" and T.gold or fonts.ivory))
+        cell.right:SetTextColor(unpack(colors[line.tone] or T.white))
+        if line.middle then
+            if not cell.middle then cell.middle=label(tip,fonts.detail) end
+            cell.middle:SetText(line.middle)
+            cell.middle:SetTextColor(unpack(colors[line.midTone] or T.white))
+            cell.middle:Show()
+            leftWidth=math.max(leftWidth,cell.left:GetStringWidth())
+            midWidth=math.max(midWidth,cell.middle:GetStringWidth())
+            rightWidth=math.max(rightWidth,cell.right:GetStringWidth())
+        else
+            if cell.middle then cell.middle:Hide() end
+            width=math.max(width,cell.left:GetStringWidth()+cell.right:GetStringWidth()+40)
+        end
+        cell.left:Show()
+        cell.right:Show()
+        y=y+(line.middle and (i==1 and 18 or 20) or stride)
+    end
+    for i=table.getn(lines)+1,table.getn(tip.lines) do
+        local cell=tip.lines[i]
+        cell.left:Hide()
+        cell.right:Hide()
+        if cell.middle then cell.middle:Hide() end
+        cell.rule:Hide()
+    end
+    -- Design grid 1.3 : 1 : 1, with 4.5 UI units between columns.
+    local columnStep=math.floor((width-26-9)/3.3+5)
+    local middleOffset=math.max(columnStep+13,rightWidth+26)
+    if midWidth>0 then width=math.max(width,leftWidth+midWidth+middleOffset+26) end
+    tip:SetWidth(width)
+    for i,line in ipairs(lines) do
+        local cell=tip.lines[i]
+        cell.rule:SetWidth(width-26)
+        if line.middle then
+            cell.middle:ClearAllPoints()
+            cell.middle:SetPoint("TOPRIGHT",cell.right,"TOPRIGHT",13-middleOffset,0)
+        end
+    end
+    local note=tip.note
+    if not lines.note then
+        note:Hide()
+        tip:SetHeight(y+(midWidth>0 and 7 or 8))
+        return
+    end
+    note:Show()
+    note:SetWidth(width-26)
+    note:ClearAllPoints()
+    note:SetPoint("TOPLEFT",tip,"TOPLEFT",13,-y-3)
+    note:SetText(lines.note)
+    tip:SetHeight(y+16+math.max(16,note.GetStringHeight and note:GetStringHeight() or 0,note:GetHeight() or 0))
+end
 
 local function statHeight(d)
-    return d.value==nil and 40 or 15
+    return d.value==nil and 30 or 18
 end
 
 function DFUI.CreateCharacterSidebar(bg,sizeBackground)
@@ -546,14 +697,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     pane:SetFrameLevel(bg:GetFrameLevel()+3)
     pane:EnableMouse(true)
     local inset=DFUI.CreateRetailInset(pane,{anchors={0,-43,-4,0}})
-    local backdrop=classBackground("player")
-    if backdrop then
-        inset.bg:SetTexture(backdrop)
-        inset.bg:SetTexCoord(0,197/256,0,355/512)
-    end
-    local shade=inset:CreateTexture(nil,"OVERLAY")
-    shade:SetTexture(DOLL.."shadow.tga")
-    shade:SetAllPoints(inset)
+    DFUI.StyleCharacterInset(inset)
     inset:Show()
     local strip=CreateFrame("Frame",nil,pane)
     strip:SetWidth(168)
@@ -568,8 +712,9 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     local selectedSlot,slotButtons=nil,{}
     local selected,mask,pending=nil,{},nil
     local title=label(inset,DFUI.Typography.section)
+    pane.dfHeading=title
     title:SetPoint("TOP",inset,"TOP",0,-7)
-    title:SetTextColor(1,.85,.5)
+    title:SetTextColor(unpack(T.gold))
     local titleArt=inset:CreateTexture(nil,"BORDER")
     titleArt:SetTexture(DOLL.."title.tga")
     titleArt:SetWidth(169)
@@ -610,6 +755,10 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     local veil=listShadows(list)
     local scroll,editor,draw,refresh
     local note=label(inset,DFUI.Typography.secondary)
+    note.warning=DFUI.tools.HelpButton(inset,nil,nil,"warning")
+    note.warning:SetPoint("RIGHT",note,"LEFT",0,0)
+    note.help=DFUI.tools.HelpButton(pane)
+    note.help:SetPoint("RIGHT",strip,"LEFT",0,0)
     note:SetTextColor(.94,.8,.52)
     -- Category headings are taller than values. Fit the last page from the bottom.
     local function maxOffset()
@@ -695,6 +844,8 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         choose(set)
         list:Hide()
         newButton:Hide()
+        note.warning:SetHelp()
+        note.help:SetHelp()
         note:Hide()
         equip:Hide()
         save:Hide()
@@ -762,6 +913,63 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             table.insert(slotButtons,b)
         end
     end
+    -- Only refresh the hovered stat while rows are recycled.
+    local tip=CreateFrame("Frame",nil,pane)
+    tip:EnableMouse(false)
+    tip:SetFrameLevel(pane:GetFrameLevel()+8)
+    tip:SetWidth(comparisonWidth)
+    tip.lines={}
+    pane.dfComparison=tip
+    tip:SetPoint("RIGHT",pane,"LEFT",-6,0)
+    tip:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
+    tip:SetBackdropColor(.06,.07,.09,.98)
+    tip:SetBackdropBorderColor(.53,.51,.47,1)
+    local tipTitle,body=label(tip,comparisonTitle),label(tip,fonts.detail)
+    tip.title=tipTitle
+    tip.tag=label(tip,comparisonTag)
+    tip.tag:SetPoint("TOPRIGHT",tip,"TOPRIGHT",-13,-15)
+    tip.tag:SetTextColor(unpack(T.hint))
+    tipTitle:SetPoint("TOPLEFT",tip,"TOPLEFT",12,-13)
+    tipTitle:SetTextColor(unpack(T.gold))
+    tip.note=body
+    if body.SetSpacing then body:SetSpacing(4) end
+    body:SetWidth(comparisonWidth-26)
+    body:SetJustifyH("LEFT")
+    body:SetTextColor(unpack(T.hint))
+    local function dismiss()
+        tip.hover,tip.entry=nil,nil
+        tip:Hide()
+    end
+    local function compare(d,current)
+        tip.entry=d
+        tip.expanded=IsShiftKeyDown() and true or false
+        if d.analysis.read then E:UpdateResource(d,current) end
+        local lines=tip.expanded and d.analysis or d.summary
+        local title=d.label
+        if d.analysis.read and tip.expanded then title=title.."上限" end
+        local value=lines.value or (d.gear and (d.gear.average or "—") or d.value)
+        tipTitle:SetText(title.."   "..value)
+        fonts.Apply(tipTitle,comparisonTitle)
+        if tipTitle:GetStringWidth()>comparisonWidth-26 then fonts.Apply(tipTitle,fonts.detail) end
+        layoutComparison(tip,lines)
+        tip:Show()
+    end
+    -- 1.12 has no modifier event. Only the visible tooltip polls Shift.
+    tip:SetScript("OnUpdate",function()
+        if tip.entry and tip.expanded~=(IsShiftKeyDown() and true or false) then compare(tip.entry) end
+    end)
+    for _,ev in ipairs({"UNIT_HEALTH","UNIT_MANA","UNIT_RAGE","UNIT_ENERGY","UNIT_FOCUS"}) do
+        tip:RegisterEvent(ev)
+    end
+    tip:SetScript("OnEvent",function()
+        if arg1=="player" and tip:IsVisible() and tip.entry and tip.entry.analysis.read then
+            local a=tip.entry.analysis
+            local current=a.read("player")
+            if current~=a[1].value then compare(tip.entry,current) end
+        end
+    end)
+    tip:Hide()
     local function rowClick()
         local d=this.data
         if not d or E.job then return end
@@ -791,7 +999,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         local d=this.data
         if d and d.set then E:Pickup(d.set) end
     end
-    for i=1,math.floor(STAT_HEIGHT/15) do
+    for i=1,math.floor(STAT_HEIGHT/18) do
         local r=CreateFrame("Button",nil,list)
         r.nameText=label(r,DFUI.Typography.dense)
         r.valueText=label(r,DFUI.Typography.dense)
@@ -820,6 +1028,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         if i<=6 then
             r.edit=iconButton(r,22)
             r.edit.icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+            DFUI.ItemArt.Icon(r.edit.icon)
             r.edit:SetPoint("RIGHT",r,"RIGHT",-4,0)
             r.edit.row=r
             r.edit:SetScript("OnEnter",function() hint(this,"编辑套装","修改名称、图标或删除套装") end)
@@ -845,9 +1054,18 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 this.valueText:SetText("可切换")
                 this.valueText:SetTextColor(.68,.89,1)
             end
-            showDetail(this)
+            if d and d.analysis then
+                tip.hover=d.label
+                compare(d)
+                if d.gear then
+                    GameTooltip:SetOwner(this,"ANCHOR_RIGHT")
+                    GameTooltip:SetText("已穿戴装备",1,.82,0)
+                    DFUI.ItemInfo:List(d.gear)
+                end
+            else showDetail(this) end
         end)
         r:SetScript("OnLeave",function()
+            dismiss()
             if this.data and this.data.titleID and not this.data.active then this.valueText:SetText("") end
             leave()
         end)
@@ -859,10 +1077,11 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         rows[i]=r
     end
     draw=function(limit)
+        tip:Hide()
         local off=offsets[mode]
         local height=mode==STATS and STAT_HEIGHT or (mode==TITLES and 308 or (selectedSlot and 276 or 264))
         list:ClearAllPoints()
-        list:SetPoint("TOPLEFT",inset,"TOPLEFT",7,mode==STATS and -5 or ((mode==TITLES or selectedSlot) and -31 or -6))
+        list:SetPoint("TOPLEFT",inset,"TOPLEFT",7,mode==STATS and -27 or ((mode==TITLES or selectedSlot) and -31 or -6))
         list:SetHeight(height)
         local used,full=0,false
         if mode==STATS and off>0 then list.topShadow:Show() else list.topShadow:Hide() end
@@ -884,11 +1103,9 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 used=used+h
                 r.nameText:ClearAllPoints()
                 r.valueText:ClearAllPoints()
-                local style=DFUI.Typography
                 -- Rows are reused for group headings, stats and equipment sets.
                 local heading=d.value==nil
-                r.nameText:SetFont(style.face,heading and style.section or d.set and style.body or style.dense,"")
-                r.valueText:SetFont(style.face,d.set and style.secondary or style.dense,"")
+                rowFonts(r,mode==STATS,heading,d.set)
                 if d.group then
                     if d.closed then r.fold:SetTexCoord(0,1,0,1)
                     else r.fold:SetTexCoord(0,1,1,1,0,0,1,0) end
@@ -900,8 +1117,11 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 local statLine=mode==STATS and not heading
                 r.stripe:SetWidth(statLine and 157 or width)
                 r.stripe:SetHeight(h)
-                r.hover:SetTexture(DOLL..(mode==STATS and "line" or "hover")..".tga")
+                r.hover:SetTexture(DOLL.."hover.tga")
                 local chosen=(d.set and selected==d.set) or (d.titleID and d.active)
+                if d.analysis and tip.hover==d.label and MouseIsOver and MouseIsOver(r) then
+                    compare(d)
+                end
                 r.hover:SetAlpha((heading or chosen) and 0 or .4)
                 if chosen then
                     r.selection:Show()
@@ -910,7 +1130,8 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 else
                     r.selection:Hide()
                     r.accent:Hide()
-                    if d.item then r.nameText:SetTextColor(1,.82,0)
+                    if statLine then r.nameText:SetTextColor(unpack(fonts.ivory))
+                    elseif d.item then r.nameText:SetTextColor(unpack(T.gold))
                     else r.nameText:SetTextColor(.91,.87,.78) end
                 end
                 r.valueText:SetTextColor(1,1,1)
@@ -924,7 +1145,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                     r.check:Show()
                 elseif statLine and d.value=="—" then r.valueText:SetTextColor(.71,.73,.76) end
                 if d.set then
-                    r.icon:SetTexture(iconTexture(d.set.icon))
+                    setOutfitIcon(r.icon,d.set.icon)
                     r.icon:Show()
                     r.edit:Show()
                     r.stripe:SetTexture(DOLL.."card.tga")
@@ -943,7 +1164,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 elseif heading then
                     r.stripe:SetTexture(DOLL.."title.tga")
                     r.stripe:SetAlpha(1)
-                    r.nameText:SetTextColor(1,.85,.5)
+                    r.nameText:SetTextColor(unpack(T.gold))
                     r.nameText:SetText(d.label)
                     r.nameText:SetPoint("CENTER",r.stripe,"CENTER",0,1)
                     r.valueText:SetText("")
@@ -953,13 +1174,15 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                     else r.stripe:SetAlpha(math.mod(off+i,2)==0 and .1 or 0) end
                     r.nameText:SetPoint("LEFT",r,"LEFT",11,0)
                     r.valueText:SetPoint("RIGHT",r,"RIGHT",-8,0)
-                    r.nameText:SetText(mode==STATS and d.label or DFUI.TruncateToWidth(d.label,d.titleID and 104 or 117,r.nameText))
                     r.valueText:SetText(d.value)
+                    local available=statLine and width-23-r.valueText:GetStringWidth() or d.titleID and 104 or 117
+                    r.nameText:SetText(DFUI.TruncateToWidth(d.label,available,r.nameText))
                 end
                 r:Show()
             end
         end
         -- Keep the bottom fade on the last visible row even when a heading wraps.
+        if not tip:IsShown() then tip.hover,tip.entry=nil,nil end
         veil:SetHeight(math.max(1,used))
         list:Show()
         if limit>0 then
@@ -967,6 +1190,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             scroll.UpdateThumb(off,limit,table.getn(data)-limit,table.getn(data))
         else scroll:Hide() end
     end
+    local scanning
     refresh=function(saved)
         if editor:IsShown() then return end
         updateSlots()
@@ -976,8 +1200,24 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         fallback:Hide()
         equip:Hide()
         save:Hide()
+        note.warning:SetHelp()
+        if mode==GEAR and not selectedSlot then
+            note.help:SetHelp("装备管理器","单击选中，双击穿戴，右键编辑名称和图标。点击保存更新套装内容，拖到动作条可创建或复用角色宏。")
+        else note.help:SetHelp() end
         note:Hide()
+        CharacterLevelText:SetAlpha(mode==STATS and 0 or 1)
         if mode==STATS then
+            title:SetText(profileText())
+            title:SetWidth(186)
+            title:SetHeight(19)
+            title:Show()
+            if scanning then
+                title:SetText("正在读取装备…")
+                list:Hide()
+                scroll:Hide()
+                newButton:Hide()
+                return
+            end
             data=E:Stats()
             local n=0
             for _,d in ipairs(data) do
@@ -1015,8 +1255,10 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 save:SetEnabledDF(not E.job and current and (not current.active or changed()))
                 if data[1] then
                     if selected and changed() then note:SetText("部位已修改，点击保存生效")
-                    elseif current and current.lost>0 then note:SetText("|cffff8579缺少 "..current.lost.." 件，无法穿戴|r")
-                    else note:SetText("双击穿戴  ·  右键编辑") end
+                    elseif current and current.lost>0 and not E.job then
+                        note:SetText("|cffff8579缺少 "..current.lost.." 件，无法穿戴|r")
+                        note.warning:SetHelp("无法穿戴","请先找回缺少的装备，或核对套装内容后重新保存。")
+                    else note:SetText("") end
                     note:Show()
                 end
             end
@@ -1049,12 +1291,13 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     local info=UIPanelWindows and UIPanelWindows.CharacterFrame
     local originalWidth=info and info.width
     local function reserve(active,open)
-        local shell=active and (open and LEFT+WIDTH or LEFT) or nil
+        local dual=ReputationFrame:IsVisible() or SkillFrame:IsVisible()
+        local shell=dual and LEFT+WIDTH or active and (open and LEFT+WIDTH or LEFT) or nil
         sizeBackground(shell,HEIGHT)
         if not info then return end
         -- Preserve the native horizontal margins around the 338-unit paper doll.
         local width=originalWidth
-        if active and open then width=(originalWidth or CharacterFrame:GetWidth())+WIDTH end
+        if dual or (active and open) then width=(originalWidth or CharacterFrame:GetWidth())+WIDTH end
         if info.width==width then return end
         info.width=width
         if CharacterFrame:IsVisible() and UpdateUIPanelPositions then UpdateUIPanelPositions() end
@@ -1086,24 +1329,81 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         HookScript(OutfitterFrame,"OnShow",sync)
         HookScript(OutfitterFrame,"OnHide",sync)
     end
+    for _,page in ipairs({ReputationFrame,SkillFrame}) do
+        HookScript(page,"OnShow",sync)
+        HookScript(page,"OnHide",sync)
+    end
     HookScript(PaperDollFrame,"OnShow",sync)
     HookScript(PaperDollFrame,"OnHide",function()
         reserve(false,false)
     end)
     local retries,waited=0,0
+    local auraRetries,auraWait=0,0
+    local weaponCheck,mainTime,offTime=0,nil,nil
+    local function enchantChanged()
+        local main,mainMS,_,off,offMS=GetWeaponEnchantInfo()
+        mainMS,offMS=main and mainMS or 0,off and offMS or 0
+        -- Ignore normal timer countdown. Catch removal, application and
+        -- refresh even when a client omits UNIT_INVENTORY_CHANGED.
+        local changed=mainTime and ((mainTime>0 and mainMS==0) or (offTime>0 and offMS==0)
+            or mainMS>mainTime or offMS>offTime)
+        mainTime,offTime=mainMS,offMS
+        return changed
+    end
+    local preparing,opened
     local function resetBonuses()
+        preparing=nil
         E.bonuses=nil
         retries,waited=0,0
+        if GetWeaponEnchantInfo then enchantChanged() end
     end
+    local function scanSlot()
+        if not preparing then
+            preparing={seen={},id=1}
+            if GetWeaponEnchantInfo then enchantChanged() end
+        end
+        E:PrepareBonuses(preparing,preparing.id)
+        if preparing.id==19 then
+            -- A pending result uses the existing bounded retry path on screen.
+            if scanning then E.bonuses=preparing.result end
+            preparing=nil
+            return true
+        end
+        preparing.id=preparing.id+1
+    end
+    DFUI:PreparePanel(function()
+        if opened or E.db.collapsed or E.job or pane:IsVisible() then return true end
+        return scanSlot()
+    end)
     local dirty,elapsed=false,0
+    local function fillStats()
+        if not scanning then return true end
+        if scanSlot() then
+            scanning=nil
+            if mode==STATS then
+                dirty,elapsed=false,0
+                refresh()
+            end
+            return true
+        end
+    end
     pane:SetScript("OnShow",function()
-        resetBonuses()
+        local changed=GetWeaponEnchantInfo and enchantChanged()
+        if changed or (not preparing and not E:GearMatches()) then resetBonuses() end
+        scanning=mode==STATS and not E.bonuses and not E.job and not opened
+            and DFUI:StagePanel(pane,fillStats)
+        if not scanning then preparing=nil end
+        opened=true
         E.statAuras,E.statTalents=nil,nil
+        auraRetries,auraWait=0,0
         -- PaperDollFrame's equipment scan can already have queued this refresh.
         dirty,elapsed=false,0
         selectPage(mode)
     end)
     pane:SetScript("OnHide",function()
+        if scanning then opened,scanning=nil,nil end
+        CharacterLevelText:SetAlpha(1)
+        dismiss()
         list:Hide()
         scroll:Hide()
         editor:Hide()
@@ -1121,6 +1421,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 newButton:SetEnabledDF(false)
                 if mode==GEAR and not editor:IsShown() then
                     emptyGear:Hide()
+                    note.warning:SetHelp()
                     note:SetText("正在换装…")
                     note:Show()
                 end
@@ -1131,11 +1432,13 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     end
     for _,ev in ipairs({"UNIT_INVENTORY_CHANGED","UNIT_STATS","UNIT_ATTACK","UNIT_ATTACK_POWER",
         "UNIT_ATTACK_SPEED","UNIT_RANGED_ATTACK_POWER","UNIT_DAMAGE","UNIT_RANGEDDAMAGE","UNIT_RESISTANCES",
-        "UNIT_LEVEL","UNIT_MAXHEALTH","UNIT_MAXMANA","UNIT_DISPLAYPOWER","SKILL_LINES_CHANGED",
-        "PLAYER_AURAS_CHANGED","PLAYER_DAMAGE_DONE_MODS","CHARACTER_POINTS_CHANGED","SPELLS_CHANGED","BAG_UPDATE"}) do
+        "UNIT_LEVEL","UNIT_MAXHEALTH","UNIT_MAXMANA","UNIT_MAXRAGE","UNIT_MAXENERGY","UNIT_DISPLAYPOWER","SKILL_LINES_CHANGED",
+        "UNIT_AURA","PLAYER_AURAS_CHANGED","PLAYER_DAMAGE_DONE_MODS","PLAYER_TARGET_CHANGED","UPDATE_SHAPESHIFT_FORM",
+        "CHARACTER_POINTS_CHANGED","SPELLS_CHANGED","BAG_UPDATE"}) do
         pane:RegisterEvent(ev)
     end
     pane:RegisterEvent("CHAT_MSG_ADDON")
+    pane:RegisterEvent("PLAYER_ENTERING_WORLD")
     pane:SetScript("OnEvent",function()
         if event=="CHAT_MSG_ADDON" then
             if arg1=="TWT_TITLES" then
@@ -1147,11 +1450,17 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             end
             return
         end
+        if event=="PLAYER_ENTERING_WORLD" or (event=="UNIT_INVENTORY_CHANGED" and arg1=="player") then
+            -- Hidden panels only invalidate. Do not scan during login or combat.
+            preparing,E.bonuses=nil,nil
+        end
         if not pane:IsVisible() then return end
         if string.sub(event,1,5)=="UNIT_" and arg1~="player" then return end
         -- Keep the other tabs' cached stats current without rescanning gear on every aura.
-        if event=="PLAYER_AURAS_CHANGED" or event=="PLAYER_DAMAGE_DONE_MODS" then
+        if event=="PLAYER_TARGET_CHANGED" and not E.hasTargetBonus then return end
+        if event=="PLAYER_AURAS_CHANGED" or event=="PLAYER_DAMAGE_DONE_MODS" or event=="UNIT_AURA" then
             E.statAuras=nil
+            auraRetries,auraWait=0,0
         elseif event=="CHARACTER_POINTS_CHANGED" or event=="SPELLS_CHANGED" or event=="UNIT_LEVEL" then
             E.statTalents=nil
         end
@@ -1163,6 +1472,21 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     end)
     pane:SetScript("OnUpdate",function()
         if E.job then return end
+        if mode==STATS and GetWeaponEnchantInfo then
+            weaponCheck=weaponCheck+arg1
+            if weaponCheck>=.5 then
+                weaponCheck=0
+                if enchantChanged() then resetBonuses() dirty=true end
+            end
+        end
+        if mode==STATS and E.statAuras and E.statAuras.pending and auraRetries<4 then
+            auraWait=auraWait+arg1
+            if auraWait>=.35*2^auraRetries then
+                auraRetries,auraWait=auraRetries+1,0
+                E.statAuras=nil
+                dirty=true
+            end
+        end
         if mode==STATS and E.bonuses and E.bonuses.pending and retries<4 then
             waited=waited+arg1
             if waited>=.35*2^retries then

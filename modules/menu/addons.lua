@@ -11,41 +11,21 @@ DFUI:NewMod("Addons", 1, function()
         initial = {},
         pending = {},
 
-        targetScroll = 0,
-        currentScroll = 0,
-        isScrolling = false,
-        scrollRange = 0,
-        updateFrame = nil,
-
-        reloadBtn = nil,
-
-        FRAME_BORDER = 25,
         ROW_HEIGHT = 25,
-        ROW_SPACING = 0,
-        HEADER_HEIGHT = 20,
-        BUTTON_HEIGHT = 25,
-        CHECKBOX_OFFSET = 0,
-        COLUMN_SPACING = 12,
-        SCROLL_STEP = 120,
-        HEADER_TOP_OFFSET = 45,
-        CONTENT_TOP_OFFSET = 90,
-
-        ADDON_COL_WIDTH = 174,
-        AUTHOR_COL_WIDTH = 100,
-        VERSION_COL_WIDTH = 80,
-        STATUS_COL_WIDTH = 160,
+        VISIBLE_ROWS = 16,
+        WIDTH = 544,
     }
 
-    function Setup:GetVersionColor(version)
-        if not version or version == "" or version == "N/A" then
-            return {1, 0, 0}
-        end
-        local firstChar = string.sub(version, 1, 1)
-        if firstChar >= "0" and firstChar <= "9" then
-            return {1, 1, 1}
-        end
-        return {1, 0, 0}
-    end
+    local skin = DFUI.gui.SettingsSkin
+    local gold = DFUI.Typography.gold
+    -- All x coordinates are relative to the same list origin, including the
+    -- checkbox and its 5px label gap. Reserve the right gutter for scrolling.
+    local columns = {
+        {title="插件", x=25, width=185},
+        {title="作者", x=220, width=112},
+        {title="版本", x=342, width=76},
+        {title="状态", x=428, width=116},
+    }
 
     local function plain(text)
         local value = string.gsub(text or "", "|c%x%x%x%x%x%x%x%x", "")
@@ -69,6 +49,9 @@ DFUI:NewMod("Addons", 1, function()
             item.status:SetText(enabled and "已启用，尚未加载" or "已禁用")
             item.status:SetTextColor(.8, .8, .8)
         end
+        local font = DFUI.tools.GUIFont()
+        item.status:SetFont(font, DFUI.Typography.Fit(item.status:GetText(), columns[4].width, font,
+            DFUI.tools.ScaledSize(12), "", 11), "")
     end
 
     function Setup:ColorDragonflightText(text)
@@ -84,52 +67,64 @@ DFUI:NewMod("Addons", 1, function()
 
     function Setup:CreateFrame()
         if self.frame then return end
-        self.frame = DFUI.tools.CreateDFUIFrameName(nil, 600, 530, nil, nil, nil, "DFUIAddonFrame")
-        self.frame:SetPoint("CENTER", 0, 0)
-        self.frame:SetFrameStrata("DIALOG")
-        tinsert(UISpecialFrames, self.frame:GetName())
-        self.frame:Hide()
+        local frame = CreateFrame("Frame", "DFUIAddonFrame", UIParent)
+        self.frame = frame
+        frame:Hide()
+        frame.dfSettingsRoot = true
+        frame:SetWidth(600)
+        frame:SetHeight(510)
+        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        frame:SetFrameStrata("DIALOG")
+        frame:SetToplevel(true)
+        frame:SetClampedToScreen(true)
+        frame:EnableMouse(true)
+        tinsert(UISpecialFrames, frame:GetName())
+        skin.Background(frame, frame)
+        skin.Window(frame, frame, frame, nil, frame:GetHeight()-76)
+        local title = DFUI.tools.CreatePanelTitle(frame, "插件管理", 11)
+        title:SetFont(DFUI.tools.GUIFont(), math.min(16, DFUI.tools.ScaledSize(16)), "")
 
-        DFUI.tools.CreatePanelTitle(self.frame, "插件管理", 21)
+        local closeBtn = DFUI.tools.CreateButton(frame, "", 18, 19, true)
+        skin.WindowButton(closeBtn, "exit")
+        closeBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -2)
+        closeBtn:SetScript("OnClick", function() frame:Hide() end)
 
-        local closeBtn = DFUI.tools.CreateButton(self.frame, "关闭", 40, 20, 1)
-        closeBtn:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", -5, -5)
-        closeBtn:SetScript("OnClick", function() self.frame:Hide() end)
-
-        self.reloadBtn = DFUI.tools.CreateButton(self.frame, "重载界面", 100, self.BUTTON_HEIGHT, nil, {1,0,0})
-        self.reloadBtn:SetPoint("BOTTOM", self.frame, "BOTTOM", 0, 10)
+        self.reloadBtn = DFUI.tools.CreateButton(frame, "重载界面", 110, 25, true, gold)
+        skin.Button(self.reloadBtn, true, true)
+        self.reloadBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 9)
         self.reloadBtn:SetScript("OnClick", function() ReloadUI() end)
         self.reloadBtn:Disable()
 
-        local addonHeader = DFUI.tools.CreateCategoryHeader(self.frame, "插件", false, self.ADDON_COL_WIDTH, self.HEADER_HEIGHT, 12)
-        addonHeader:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.FRAME_BORDER, -self.HEADER_TOP_OFFSET)
-
-        local authorHeader = DFUI.tools.CreateCategoryHeader(self.frame, "作者", false, self.AUTHOR_COL_WIDTH, self.HEADER_HEIGHT, 12)
-        authorHeader:SetPoint("LEFT", addonHeader, "RIGHT", self.COLUMN_SPACING, 0)
-
-        local versionHeader = DFUI.tools.CreateCategoryHeader(self.frame, "版本", false, self.VERSION_COL_WIDTH, self.HEADER_HEIGHT, 12)
-        versionHeader:SetPoint("LEFT", authorHeader, "RIGHT", self.COLUMN_SPACING, 0)
-
-        local statusHeader = DFUI.tools.CreateCategoryHeader(self.frame, "状态", false, self.STATUS_COL_WIDTH, self.HEADER_HEIGHT, 12)
-        statusHeader:SetPoint("LEFT", versionHeader, "RIGHT", self.COLUMN_SPACING, 0)
-
-        self.scroll = CreateFrame("ScrollFrame", nil, self.frame)
-        self.scroll:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.FRAME_BORDER, -self.CONTENT_TOP_OFFSET)
-        self.scroll:SetPoint("BOTTOMRIGHT", self.frame, "BOTTOMRIGHT", -self.FRAME_BORDER, 45)
+        local left = 20
+        for _, col in ipairs(columns) do
+            local header = DFUI.tools.CreateFont(frame, 13, col.title, gold)
+            header:SetPoint("LEFT", frame, "TOPLEFT", left+col.x, -46)
+        end
+        skin.Divider(frame, left, 59)
+        self.scroll = CreateFrame("ScrollFrame", nil, frame)
+        self.scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", left, -62)
+        self.scroll:SetWidth(self.WIDTH)
+        self.scroll:SetHeight(self.ROW_HEIGHT * self.VISIBLE_ROWS)
         self.scroll:EnableMouseWheel(true)
         self.scroll:SetScript("OnMouseWheel", function()
-            local delta = arg1 * self.SCROLL_STEP
-            self.targetScroll = self.scroll:GetVerticalScroll() - delta
-            self.scrollRange = self.scroll:GetVerticalScrollRange()
-            if self.targetScroll < 0 then self.targetScroll = 0 end
-            if self.targetScroll > self.scrollRange then self.targetScroll = self.scrollRange end
-            self:StartSmoothScroll()
+            local start = self.target or self.scroll:GetVerticalScroll()
+            self.target = math.max(0, math.min(self.scrollRange, start - arg1 * self.ROW_HEIGHT * 4))
+            self.scroll:SetScript("OnUpdate", self.animate)
         end)
+        self.animate = function()
+            local delta = self.target - self.current
+            if math.abs(delta)<1 then self:ScrollTo(self.target)
+            else self:ScrollTo(self.current+delta*math.min(1, (arg1 or .016)*16), true) end
+        end
+        self.bar = DFUI.CreateMinimalScrollbar(frame, self.scroll, {
+            slim=true, scale=.8, xOffset=21, topInset=4, botInset=4,
+            onScrollDelta=function(d) self:ScrollTo(self.scroll:GetVerticalScroll()+d*self.ROW_HEIGHT) end,
+            onScrollAbs=function(r) self:ScrollTo(r*self.scrollRange) end,
+        })
 
         local content = CreateFrame("Frame", nil, self.scroll)
-        content:SetWidth(550)
-        local totalAddons = GetNumAddOns()
-        content:SetHeight(totalAddons * self.ROW_HEIGHT + 26)
+        content:SetWidth(self.WIDTH)
+        content:SetHeight(1)
         content:RegisterEvent("ADDON_LOADED")
         content:RegisterEvent("PLAYER_ENTERING_WORLD")
         self.scroll:SetScrollChild(content)
@@ -139,12 +134,7 @@ DFUI:NewMod("Addons", 1, function()
             self:PopulateList()
         end)
 
-        self.scroll:SetScript("OnVerticalScroll", function()
-            self:ShowVisibleRange()
-        end)
-
-        self:InitSmoothScroll()
-
+        frame:SetScript("OnShow", function() self:PopulateList() end)
         DFUI.addonFrame = self.frame
     end
 
@@ -154,30 +144,46 @@ DFUI:NewMod("Addons", 1, function()
         for i = 1, totalAddons do
             local name, title, _, enabled = GetAddOnInfo(i)
             if self.initial[i] == nil then self.initial[i] = enabled and enabled ~= 0 or false end
-            local author = GetAddOnMetadata(name, "Author")
-            local version = GetAddOnMetadata(name, "Version")
-
             if not self.list[i] then
+                local author = GetAddOnMetadata(name, "Author")
+                local version = GetAddOnMetadata(name, "Version")
+                if not author or author == "" then author = "未知" end
+                if not version or version == "" or version == "N/A" then version = "未知" end
                 local row = CreateFrame("Frame", nil, self.content)
-                row:SetWidth(550)
+                row:SetWidth(self.WIDTH)
                 row:SetHeight(self.ROW_HEIGHT)
                 row:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -(i-1) * self.ROW_HEIGHT)
 
                 local displayTitle = self:ColorDragonflightText(title or name)
                 local checkbox = DFUI.tools.CreateIndiCheckbox(row, nil, displayTitle)
-                checkbox:SetPoint("LEFT", row, "LEFT", self.CHECKBOX_OFFSET, 0)
+                checkbox:SetPoint("LEFT", row, "LEFT", 0, 0)
+                checkbox.label:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(12), "")
+                DFUI.Typography.Shadow(checkbox.label)
                 checkbox:SetID(i)
-                local shortTitle = DFUI.TruncateToWidth(plain(displayTitle), self.ADDON_COL_WIDTH - 26, checkbox.label)
+                local shortTitle = DFUI.TruncateToWidth(plain(displayTitle), columns[1].width, checkbox.label)
                 if shortTitle ~= plain(displayTitle) then checkbox.label:SetText(shortTitle) end
                 row:EnableMouse(true)
-                row:SetScript("OnEnter", function()
+                local hover = row:CreateTexture(nil,"BACKGROUND")
+                hover:SetAllPoints(row)
+                hover:SetTexture(1,.82,0,.09)
+                hover:Hide()
+                local function enter()
+                    hover:Show()
                     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
                     GameTooltip:SetText(displayTitle)
-                    GameTooltip:AddLine("作者：" .. (author or "未知"))
-                    GameTooltip:AddLine("版本：" .. (version or "未知"))
+                    GameTooltip:AddLine("作者：" .. author)
+                    GameTooltip:AddLine("版本：" .. version)
                     GameTooltip:Show()
+                end
+                local function leave() hover:Hide() GameTooltip:Hide() end
+                row:SetScript("OnEnter",enter)
+                row:SetScript("OnLeave",leave)
+                checkbox:SetScript("OnEnter",enter)
+                checkbox:SetScript("OnLeave",leave)
+                row:SetScript("OnHide",function()
+                    hover:Hide()
+                    if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
                 end)
-                row:SetScript("OnLeave", function() GameTooltip:Hide() end)
                 checkbox:SetScript("OnClick", function()
                     local id = checkbox:GetID()
                     local checked = checkbox:GetChecked() and true or false
@@ -188,66 +194,42 @@ DFUI:NewMod("Addons", 1, function()
                     if next(Setup.pending) then Setup.reloadBtn:Enable() else Setup.reloadBtn:Disable() end
                 end)
 
-                local authorText = DFUI.tools.CreateFont(row, 12, "", {0.7, 0.7, 0.7})
-                authorText:SetText(DFUI.TruncateToWidth(plain(author or "未知"), self.AUTHOR_COL_WIDTH, authorText))
-                authorText:SetPoint("LEFT", row, "LEFT", self.CHECKBOX_OFFSET + self.ADDON_COL_WIDTH + self.COLUMN_SPACING, 0)
-
-                local displayVersion = version or "N/A"
-                local versionText = DFUI.tools.CreateFont(row, 12, displayVersion, self:GetVersionColor(displayVersion))
-                versionText:SetText(DFUI.TruncateToWidth(plain(displayVersion), self.VERSION_COL_WIDTH, versionText))
-                versionText:SetPoint("LEFT", row, "LEFT", self.CHECKBOX_OFFSET + self.ADDON_COL_WIDTH + self.AUTHOR_COL_WIDTH + (self.COLUMN_SPACING * 2), 0)
-
-                local status = DFUI.tools.CreateFont(row, 12, "")
-                status:SetPoint("LEFT", row, "LEFT", self.CHECKBOX_OFFSET + self.ADDON_COL_WIDTH + self.AUTHOR_COL_WIDTH + self.VERSION_COL_WIDTH + (self.COLUMN_SPACING * 3), 0)
-
+                local function cell(col, value, color)
+                    local text = DFUI.tools.CreateFont(row, 12, "", color)
+                    text:SetPoint("LEFT", row, "LEFT", col.x, 0)
+                    text:SetText(DFUI.TruncateToWidth(plain(value), col.width, text))
+                    return text
+                end
+                local authorText = cell(columns[2], author, DFUI.Typography.hint)
+                local versionText = cell(columns[3], version, version=="未知" and DFUI.Typography.hint or nil)
+                local status = cell(columns[4], "")
                 self.list[i] = {row = row, checkbox = checkbox, version = versionText, author = authorText, status = status}
             end
 
             self:RefreshState(i)
         end
-        self:ShowVisibleRange()
+        local total = math.max(totalAddons, self.VISIBLE_ROWS)
+        self.content:SetHeight(total * self.ROW_HEIGHT)
+        self.scrollRange = (total-self.VISIBLE_ROWS) * self.ROW_HEIGHT
+        if self.scrollRange > 0 then self.bar:Show() else self.bar:Hide() end
+        self:ScrollTo(self.scroll:GetVerticalScroll())
     end
 
-    function Setup:ShowVisibleRange()
-        local range = floor(self.scroll:GetHeight() / self.ROW_HEIGHT) + 1
-        local top = floor(self.scroll:GetVerticalScroll() / self.ROW_HEIGHT)
-        if top < 1 then top = 1 end
-        local bottom = top + range
-
-        for i = 1, GetNumAddOns() do
-            if self.list[i] then
-                if i >= top and i <= bottom then
-                    self.list[i].row:Show()
-                else
-                    self.list[i].row:Hide()
-                end
-            end
+    function Setup:ScrollTo(offset, animating)
+        if not animating then
+            self.target = nil
+            self.scroll:SetScript("OnUpdate", nil)
         end
-    end
-
-    function Setup:StartSmoothScroll()
-        if not self.isScrolling then
-            self.currentScroll = self.scroll:GetVerticalScroll()
-            self.isScrolling = true
-        end
-    end
-
-    function Setup:InitSmoothScroll()
-        if not self.updateFrame then
-            self.updateFrame = CreateFrame("Frame")
-            self.updateFrame:SetScript("OnUpdate", function()
-                if self.isScrolling then
-                    local diff = self.targetScroll - self.currentScroll
-                    if diff > -0.5 and diff < 0.5 then
-                        self.currentScroll = self.targetScroll
-                        self.scroll:SetVerticalScroll(self.currentScroll)
-                        self.isScrolling = false
-                    else
-                        self.currentScroll = self.currentScroll + diff * 0.1
-                        self.scroll:SetVerticalScroll(self.currentScroll)
-                    end
-                end
-            end)
+        local value = math.max(0, math.min(offset, self.scrollRange))
+        self.current = value
+        self.scroll:SetVerticalScroll(value)
+        local count = GetNumAddOns()
+        self.bar.UpdateThumb(value, self.scrollRange, self.VISIBLE_ROWS, count)
+        local first = floor(value / self.ROW_HEIGHT) + 1
+        local last = math.ceil(value / self.ROW_HEIGHT) + self.VISIBLE_ROWS
+        for i, item in ipairs(self.list) do
+            if i >= first and i <= last and i <= count then item.row:Show()
+            else item.row:Hide() end
         end
     end
 

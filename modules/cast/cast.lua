@@ -43,7 +43,7 @@ function DFUI.CastTextBounds(db,font,last)
     return w,reserve,right,start,stop
 end
 
-DFUI:NewMod("Cast", 1, function()
+local function newCastBar()
     local string = string
     local FAILED = FAILED
     local GetTime = GetTime
@@ -102,19 +102,7 @@ DFUI:NewMod("Cast", 1, function()
         },
     }
 
-    function Setup:Castbar(parent)
-        CastingBarFrame:Hide()
-        CastingBarFrame:SetScript("OnEvent", nil)
-        CastingBarFrame:SetScript("OnUpdate", nil)
-
-        local f = CreateFrame("Frame", "DFUICastbar", parent or UIParent)
-        f:SetPoint("CENTER", UIParent, "CENTER", 0, -200)
-        f:SetHeight(self.config.height)
-        f:SetWidth(self.config.width)
-        f:Hide()
-
-        _G.DFUI.castbar = f
-
+    function Setup:CreateArt(f)
         local bd = f:CreateTexture(nil, "BACKGROUND", 7)
         bd:SetAllPoints(f)
         bd:SetTexture(self.config.bgTexture)
@@ -128,7 +116,7 @@ DFUI:NewMod("Cast", 1, function()
         bar:SetVertexColor(self.config.barColor.r, self.config.barColor.g, self.config.barColor.b)
         self.barTexture = bar
 
-        _G.DFUI.castbar.bar = bar
+        f.bar = bar
 
         local borderFrame = f:CreateTexture(nil, "ARTWORK")
         borderFrame:SetAllPoints(f)
@@ -182,6 +170,23 @@ DFUI:NewMod("Cast", 1, function()
         tt:SetJustifyH("RIGHT")
         tt:SetTextColor(self.config.textColorTime.r, self.config.textColorTime.g, self.config.textColorTime.b)
         self.timeText = tt
+
+    end
+
+    function Setup:Castbar(parent)
+        CastingBarFrame:Hide()
+        CastingBarFrame:SetScript("OnEvent", nil)
+        CastingBarFrame:SetScript("OnUpdate", nil)
+
+        local f = CreateFrame("Frame", "DFUICastbar", parent or UIParent)
+        f:SetPoint("CENTER", UIParent, "CENTER", 0, -200)
+        f:SetHeight(self.config.height)
+        f:SetWidth(self.config.width)
+        f:Hide()
+
+        _G.DFUI.castbar = f
+
+        self:CreateArt(f)
 
         -- events
         f:RegisterEvent("SPELLCAST_STOP")
@@ -436,11 +441,13 @@ DFUI:NewMod("Cast", 1, function()
             s.flash = false
             s.flashAlpha = 0
             s.mode = "casting"
-            self.flashTex:SetVertexColor(1, 1, 1) -- reset to white
+            self.flashTex:Hide()
             self.frame:SetAlpha(1)
             self.frame:Show()
 
         elseif event == "SPELLCAST_STOP" or event == "SPELLCAST_CHANNEL_STOP" then
+            -- A trailing stop must not repaint a failed or interrupted cast as a success.
+            if s.mode == "hold" then return end
             if (s.channeling and event=="SPELLCAST_STOP") or (s.casting and event=="SPELLCAST_CHANNEL_STOP") then return end
             self:UpdateIcon(nil)
             if self.frame:IsShown() then
@@ -459,6 +466,7 @@ DFUI:NewMod("Cast", 1, function()
             s.flashAlpha = 0
 
             self.flashTex:SetVertexColor(0, 1, 0)
+            self.flashTex:SetAlpha(0)
             self.flashTex:Show()
 
             s.fadeOut = true
@@ -473,11 +481,9 @@ DFUI:NewMod("Cast", 1, function()
             self:UpdateBarVisual(1)
             self.barTexture:SetVertexColor(1, 0, 0)
 
-            if event == "SPELLCAST_INTERRUPTED" then
-                self.flashTex:SetVertexColor(1, 0, 0)
-            else
-                self.flashTex:SetVertexColor(0, 1, 0)
-            end
+            s.flash = false
+            s.flashAlpha = 0
+            self.flashTex:Hide()
 
             if event == "SPELLCAST_FAILED" then
                 self:SetLabel(FAILED)
@@ -516,6 +522,7 @@ DFUI:NewMod("Cast", 1, function()
             s.flash = false
             s.flashAlpha = 0
             s.mode = "channeling"
+            self.flashTex:Hide()
             self.frame:SetAlpha(1)
             self.frame:Show()
 
@@ -536,12 +543,33 @@ DFUI:NewMod("Cast", 1, function()
         local texture = name and DFUI_Libs.libcast:PlayerTexture(name)
         if texture and self.showIcon then
             self.targetIcon.texture:SetTexture(texture)
+            DFUI.ItemArt.Icon(self.targetIcon.texture)
             self.targetIcon:Show()
         else
             self.targetIcon:Hide()
         end
     end
 
+    return Setup
+end
+
+-- Share the event state machine and art without installing native hooks.
+function DFUI.CreateCastSample(parent)
+    local bar = newCastBar()
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetWidth(bar.config.width)
+    f:SetHeight(bar.config.height)
+    bar.frame = f
+    bar:CreateArt(f)
+    bar.flashTex:Hide()
+    -- The demo supplies its own labels and never queries real spells.
+    function bar:UpdateIcon() end
+    function bar:SetLabel() end
+    return bar
+end
+
+DFUI:NewMod("Cast", 1, function()
+    local Setup = newCastBar()
     Setup:Castbar()
 
     --=================
@@ -638,16 +666,15 @@ DFUI:NewMod("Cast", 1, function()
     Setup.targetIcon:SetPoint("RIGHT", Setup.frame, "LEFT", -2, 0)
     Setup.targetIcon:SetHeight(20)
     Setup.targetIcon:SetWidth(20)
-    Setup.targetIcon:SetBackdrop({
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 8, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 }
-    })
+    local rim = Setup.targetIcon:CreateTexture(nil, "OVERLAY")
+    rim:SetAllPoints(Setup.targetIcon)
+    rim:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\actionbars\\border.blp")
 
     Setup.targetIcon.texture = Setup.targetIcon:CreateTexture(nil, "BACKGROUND")
     Setup.targetIcon.texture:SetPoint("CENTER", 0, 0)
-    Setup.targetIcon.texture:SetWidth(16)
-    Setup.targetIcon.texture:SetHeight(16)
+    -- 20 的外框内孔约 17，图标向内沿下方延伸，避免露出背景。
+    Setup.targetIcon.texture:SetWidth(18)
+    Setup.targetIcon.texture:SetHeight(18)
     Setup.targetIcon:Hide()
 
     callbacks.showIcon = function(value)

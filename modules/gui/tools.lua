@@ -18,8 +18,8 @@ function DFUI.tools.CreatePanelTitle(parent, text, centerY)
     return title
 end
 
-function DFUI.tools.CreateGroupTitle(parent, text, inset)
-    local title = DFUI.tools.CreateFont(parent, DFUI.tools.CATEGORY_FONT_SIZE, text, DFUI.Typography.white)
+function DFUI.tools.CreateGroupTitle(parent, text, inset, size)
+    local title = DFUI.tools.CreateFont(parent, size or DFUI.tools.CATEGORY_FONT_SIZE, text, DFUI.Typography.white)
     title:SetPoint("TOPLEFT", parent, "TOPLEFT", inset, -10)
     return title
 end

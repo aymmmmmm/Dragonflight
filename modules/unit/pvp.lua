@@ -27,6 +27,12 @@ DFUI:NewMod("PVPIcon", 1, function()
         end
     end
 
+    -- Native faction checks also run on party changes and player faction updates.
+    -- Restore only the artwork after the client finishes its visibility/tooltip work.
+    hooksecurefunc("TargetFrame_CheckFaction", function()
+        if UnitExists("target") then Setup:UpdatePvPIcon("Target", "target") end
+    end, true)
+
     local callbacks = {}
 
     callbacks.pvpDark = function(value)

@@ -420,17 +420,13 @@ DFUI:NewMod("Gui-prof", 4, function()
             T.GradientLine(self.ui.rightFrame, "TOP", 35)
             T.GradientLine(self.ui.rightFrame, "TOP", -5)
 
-            -- 描述文字
-            self.grid:AddElement(4, 4, DFUI.tools.CreateFont(panel, self.TEXT_SIZE,
-                "导出后复制配置代码。", {0.6, 0.6, 0.6}, "LEFT"))
-            self.grid:AddElement(4, 5, DFUI.tools.CreateFont(panel, self.TEXT_SIZE,
-                "在其他角色或账号中粘贴，", {0.6, 0.6, 0.6}, "LEFT"))
-            self.grid:AddElement(4, 6, DFUI.tools.CreateFont(panel, self.TEXT_SIZE,
-                "选择导入方式并预览。", {0.6, 0.6, 0.6}, "LEFT"))
+            self.ui.shareHelp=T.HelpButton(self.ui.rightFrame,"配置共享",
+                "导出后复制代码，在其他角色或账号粘贴，选择导入方式并预览。完整姓名板样式按角色保存。仅保留最近一次导入前的备份。")
+            self.ui.shareHelp:SetPoint("CENTER",self.ui.rightFrame,"TOP",80,20)
 
             -- 导出按钮
             self.ui.exportBtn = DFUI.tools.CreateButton(panel, "导出配置", 100, 30, true, {0.6, 0.8, 1})
-            self.grid:AddElement(4, 8, self.ui.exportBtn)
+            self.grid:AddElement(4, 4, self.ui.exportBtn)
             self.ui.exportBtn:SetScript("OnClick", function()
             cancelAction()
                 Setup:ShowExportDialog()
@@ -444,11 +440,7 @@ DFUI:NewMod("Gui-prof", 4, function()
                 Setup:ShowImportDialog()
             end)
 
-            -- 注释
-            self.grid:AddElement(4, 10, DFUI.tools.CreateFont(panel, 11,
-                "* 确认导入后自动重载界面", {0.4, 0.4, 0.4}, "LEFT"))
-            self.grid:AddElement(4, 11, DFUI.tools.CreateFont(panel, 11,
-                "* 完整姓名板样式按角色保存", {0.4, 0.4, 0.4}, "LEFT"))
+            self.grid:AddElement(4,6,T.CreateFont(panel,11,"确认导入后自动重载界面",{1,.76,.38},"LEFT"))
 
             self.ui.migrate = DFUI.tools.CreateButton(panel, "迁移与恢复", 132, 28, true, {1,.82,0})
             self.ui.migrate:SetPoint("TOPLEFT",self.ui.exportBtn,"BOTTOMLEFT",0,-72)

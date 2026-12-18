@@ -2,7 +2,21 @@
 local log=print
 local zh=arg[1]=="zhCN"
 dofile("tests/native.lua")
-if arg[2] then dofile(arg[2])
+local layout=arg[2]=="layout"
+if layout then
+    -- Exercise the loaded-texture branch, not just the missing-file fallback in native.lua.
+    local create=CreateFrame
+    function CreateFrame(kind,name,parent,template)
+        local f=create(kind,name,parent,template)
+        function f:CreateTexture()
+            local t=create()
+            function t:SetTexture(path) self.image=path return 1 end
+            function t:SetAlpha(alpha) self.opacity=alpha end
+            return t
+        end
+        return f
+    end
+elseif arg[2] then dofile(arg[2])
 elseif zh then
 ABSORB_TRAILER = "(%d点被吸收)";
 AURADISPELOTHER = "%s的%s被移除了。";
@@ -115,13 +129,18 @@ local w=m.windows[1]
 assert(DFUI_MeterDB[1]==w.cfg and not w.frame:IsShown())
 do
     local sw,sh=DFUI:GetScreenSizeFor(UIParent)
-    assert(w.cfg.width==200 and w.cfg.height==104 and w.cfg.x==-96 and w.cfg.y==200-sh)
-    assert(w.frame.point[4]==sw-296 and w.frame.point[5]==200-sh)
+    assert(w.cfg.width==400 and w.cfg.height==140 and w.cfg.x==-96 and w.cfg.y==236-sh)
+    assert(w.frame.point[4]==sw-496 and w.frame.point[5]==236-sh)
     for id=1,3 do
         local old={width=326,height=166,x=-22,y=-70-176*(id-1),bar=21,gap=3,font=13,mode="hps"}
         local cfg=m:RestoreConfig(id,old)
-        assert(cfg.y==200-sh+112*(id-1) and cfg.width==200 and cfg.height==104 and cfg.mode=="hps")
-        assert(cfg.bar==16 and cfg.gap==2 and cfg.font==11)
+        assert(cfg.y==old.y and cfg.x==old.x and cfg.width==326 and cfg.height==166 and cfg.mode=="hps")
+        assert(cfg.bar==21 and cfg.gap==3 and cfg.font==13)
+        local fresh=m:Config(id)
+        assert(fresh.y==236-sh+148*(id-1) and fresh.bar==16 and fresh.gap==4 and fresh.background==50)
+        local prior=m:RestoreConfig(id,{width=200,height=104,x=-96,y=200-sh+112*(id-1),font=11,titleSize=11})
+        assert(prior.x==-96 and prior.y==200-sh+112*(id-1) and prior.width==200 and prior.height==104)
+        assert(prior.titleSize==11 and prior.font==11)
         old.x=-77
         cfg=m:RestoreConfig(id,old)
         assert(cfg.x==-77 and cfg.y==old.y and cfg.width==326 and cfg.height==166)
@@ -137,15 +156,102 @@ assert(w.type.symbol=="arrow" and w.time.symbol=="socket" and w.time.text:GetTex
 assert(w.gear.symbol=="gear" and w.fold.symbol=="minus" and w.timer:GetText()=="")
 assert(not w.empty:IsShown() and not w.frame.scrollbar:IsShown())
 local function checkHeader()
-    assert(w.type:GetWidth()==16 and w.type.point[5]==-4 and w.fold.point[5]==-4)
+    local short=w.cfg.height<60
+    local small=w.cfg.width<170 or short
+    assert(w.type:GetWidth()==(small and 19 or 25) and w.type.point[5]==(short and -2 or small and -6 or -3))
+    assert(w.fold.point[5]==(short and -3 or -5) and w.fold:GetWidth()==(small and 16 or 18))
+    assert(w.gear:GetWidth()==(small and 20 or 27) and w.gear.point[5]==-2 and w.time.point[5]==3)
     assert(w.time.point[2]==w.gear and w.gear.point[2]==w.fold and w.gear.point[4]==w.time.point[4])
     local titleRight=w.type.point[4]+w.type:GetWidth()+w.title.point[4]+w.title:GetWidth()
     local scopeLeft=w.frame:GetWidth()+w.fold.point[4]-w.fold:GetWidth()+w.gear.point[4]-w.gear:GetWidth()+w.time.point[4]-w.time:GetWidth()
-    assert(scopeLeft-titleRight==4 and w.title:GetWidth()>0)
+    assert(scopeLeft-titleRight==5 and w.title:GetWidth()>0)
 end
 checkHeader()
-assert(w.cfg.titleFont==1 and w.cfg.titleSize==11 and w.titleFace==DFUI.tools.GUIFont())
+local defaultTitle=(zh or GetLocale()=="zhTW") and 14 or 13
+assert(w.cfg.titleFont==1 and w.cfg.titleSize==defaultTitle and w.titleFace==DFUI.tools.GUIFont())
 assert(insets[w.frame.scrollbar].botInset>=w.grip:GetHeight())
+if layout then
+    local gui=DFUI.tempDB["GUI-Dragonflight"]
+    local root=DFUI:GetInfoOrCons("tex").."meter\\"
+    assert(w.header.image==root.."header.tga" and w.frame.bg.image==root.."background.tga")
+    assert(w.frame.bg.opacity==.5 and w.frame.bg:IsShown())
+    for _,b in ipairs({w.gear,w.type,w.time}) do
+        local name=b.symbol
+        fire(b,"OnEnter")
+        assert(b.face.image==root..name.."-hover.tga")
+        fire(b,"OnMouseDown","LeftButton")
+        assert(b.face.image==root..name.."-down.tga")
+        fire(b,"OnMouseUp","LeftButton")
+        fire(b,"OnClick","LeftButton")
+        assert(b.face.image==root..name.."-open.tga")
+        fire(b,"OnLeave")
+        m:Dismiss()
+        assert(b.face.image==root..name..".tga")
+    end
+    local resolution,scale
+    local cvar=GetCVar
+    function GetCVar(k)
+        if k=="gxResolution" then return resolution end
+        if k=="useUiScale" then return "1" end
+        if k=="uiScale" then return tostring(scale) end
+        return cvar(k)
+    end
+    local count=0
+    for _,res in ipairs({"1366x768","1920x1080","2560x1440","3440x1440"}) do
+        resolution=res
+        for _,ui in ipairs({1,.8}) do
+            scale=ui
+            local sw,sh=DFUI:GetScreenSizeFor(UIParent)
+            assert(math.abs(sh-768/ui)<.001)
+            for step=7,15 do
+                gui.guiFontScale=step/10
+                assert(DFUI.tools.ScaledSize(12)==DFUI.Typography.GuiSize(12,step/10))
+                for _,rect in ipairs({{400,140},{200,104},{326,166},{140,52},{600,460}}) do
+                    local saved={width=rect[1],height=rect[2],x=-28.5,y=-62.5,titleSize=defaultTitle}
+                    local c=m:RestoreConfig(1,saved)
+                    w.cfg=c
+                    m:Place(w)
+                    w.scope="overall"
+                    m:Draw(w)
+                    checkHeader()
+                    assert(w.titleSize==defaultTitle and w.time.text:GetText()=="O")
+                    assert(w.frame.point[4]==sw-c.width+saved.x and w.frame.point[5]==saved.y)
+                    assert(w.frame:GetWidth()==saved.width and w.frame:GetHeight()==saved.height)
+                    assert(w.header:GetHeight()==(c.height<60 and 24 or 32))
+                    m.editing=w
+                    m:Draw(w)
+                    local visible=0
+                    for _,row in ipairs(w.frame.pool) do
+                        if row:IsShown() then
+                            visible=visible+1
+                            assert(row.point[4]+row:GetWidth()<=c.width and -row.point[5]+row:GetHeight()<=c.height)
+                            assert(row.nameFS:GetWidth()>0 and row.amount:GetWidth()>0)
+                            assert(row.edge.image==root.."edge.tga" and row.bar.image==root.."fill.tga")
+                        end
+                    end
+                    assert(visible>0 and (c.width~=400 or visible==5))
+                    m.editing=nil
+                    w.scope={id=12,elapsed=65,stats={damage={Hero={name="Hero",value=100,details={Fire=100}}}}}
+                    w.selected="Hero"
+                    m:Draw(w)
+                    checkHeader()
+                    assert(w.details:IsShown() and w.details.pool[1].entry.value==100)
+                    assert(w.time:GetWidth()==((c.width<170 or c.height<60) and 24 or 32))
+                    if c.width==400 then assert(w.timer:GetText()=="[01:05]") end
+                    w.selected=nil
+                    c.mini=true
+                    m:Draw(w)
+                    assert(w.frame:GetHeight()==w.header:GetHeight() and not w.frame.bg:IsShown())
+                    assert(c.x==saved.x and c.y==saved.y and c.width==saved.width and c.height==saved.height)
+                end
+                count=count+1
+            end
+        end
+    end
+    assert(count==72)
+    log("PASS meter layout",GetLocale(),count,"combinations, five sizes, empty, preview, history, details, fold, button states")
+    return
+end
 -- Reference screenshots 41, 42 and 45: totals, rates, detail percentages and counts.
 assert(m:Value("damage",{value=740},21,1381,2)=="740 (35.2)")
 assert(m:Value("damage",{value=301},22.3,740,3)=="301 (13.5)  41%")
@@ -187,7 +293,7 @@ now=20
 m:Update()
 assert(w.frame.pool[1].entry.name=="Hero")
 assert(w.timer:GetText()=="[00:10]" and w.title.point[2]==w.type)
-assert(w.frame.pool[1].point[5]==-26 and w.gear.symbol=="gear")
+assert(w.frame.pool[1].point[5]==-34 and w.gear.symbol=="gear")
 do
     local first=w.frame.pool[1]
     local calls=0
@@ -204,6 +310,32 @@ end
 checkHeader()
 click(w.frame.pool[1])
 assert(w.details:IsShown() and w.details.pool[1].entry.value==200)
+do
+    local mode,selected,icons=w.cfg.mode,w.selected,w.cfg.icons
+    local details=s.damage[selected].details
+    local strike=zh and "英勇打击" or "Heroic Strike"
+    local spell=zh and "暗影箭" or "Shadow Bolt"
+    local path="Interface\\Icons\\"
+    assert(DFUI_Libs.libcast:PlayerTexture(zh and "炉石" or "Hearthstone")==path.."inv_misc_rune_01_purple")
+    assert(not DFUI_Libs.spells[strike] and DFUI_Libs.libcast:PlayerTexture(strike)==path.."Ability_Rogue_Ambush")
+    local icon=w.details.pool[1].icon
+    local set,uv=icon.SetTexture,icon.SetTexCoord
+    function icon:SetTexture(value) self.image=value end
+    function icon:SetTexCoord(...) self.crop=arg end
+    w.cfg.icons=true
+    for _,key in ipairs({"damage","deaths","damage"}) do
+        w.cfg.mode=key
+        s.damage[selected].details={[strike]=210,[spell]=140}
+        m:Draw(w)
+        assert(icon.image==path..(key=="damage" and "Ability_Rogue_Ambush" or "INV_Misc_Bone_HumanSkull_01"),icon.image)
+        assert(icon.crop[1]==4/64 and icon.crop[4]==60/64)
+    end
+    icon.SetTexture,icon.SetTexCoord=set,uv
+    s.damage[selected].details=details
+    w.cfg.mode,w.cfg.icons=mode,icons
+    m:Draw(w)
+    log("PASS meter: instant, hearthstone and pooled damage/death icons")
+end
 assert(not w.details.close:IsShown() and w.details.pool[1].point[5]==-12)
 click(w.details.pool[1])
 assert(not w.details:IsShown())
@@ -343,16 +475,16 @@ assert(w.cfg.width==400)
 local titleSize=m.editor.fields.titleSize
 local actualFace,actualSize
 function w.title.text:SetFont(face,n) actualFace,actualSize=face,n end
-assert(table.getn(m.editor.fields.titleFont.spec[3])==(zh and 3 or 6))
+assert(table.getn(m.editor.fields.titleFont.spec[3])==((zh or GetLocale()=="zhTW") and 3 or 6))
 selectChoice(m.editor.fields.titleFont,3)
 titleSize:SetValue(16)
-assert(actualFace==DFUI.env.DFUI_FONT_PATHS.BigNoodleTitling and actualSize==16 and w.cfg.font==11)
-assert(m.editor.fields.titleSize.valueText:GetText()=="16" and m.editor.fields.font.valueText:GetText()=="11")
+assert(actualFace==DFUI.env.DFUI_FONT_PATHS.BigNoodleTitling and actualSize==16 and w.cfg.font==12)
+assert(m.editor.fields.titleSize.valueText:GetText()=="16" and m.editor.fields.font.valueText:GetText()=="12")
 checkHeader()
 click(m.editor.fields.icons)
 click(m.editor.cancel)
-assert(w.cfg.width==200 and w.cfg.icons and not m.editing and not w.overlay:IsShown())
-assert(w.cfg.titleFont==1 and actualSize==11 and actualFace==DFUI.tools.GUIFont())
+assert(w.cfg.width==400 and w.cfg.icons and not m.editing and not w.overlay:IsShown())
+assert(w.cfg.titleFont==1 and actualSize==defaultTitle and actualFace==DFUI.tools.GUIFont())
 m:Command("edit 1")
 assert(m.editing==w and w.cfg.style==1)
 selectChoice(m.editor.fields.style,2)
@@ -362,8 +494,8 @@ click(m.editor.apply)
 assert(w.cfg.style==2 and DFUI_MeterDB[1].style==2)
 local restored=m:Config(1,DFUI_MeterDB[1])
 assert(restored.titleFont==2 and restored.titleSize==9 and actualSize==9)
-assert(actualFace==DFUI.env.DFUI_FONT_PATHS["FRIZQT__.TTF"] and heal.cfg.titleSize==11)
-click(w.fold) assert(w.frame:GetHeight()==24 and w.fold.symbol=="plus") click(w.fold)
+assert(actualFace==DFUI.env.DFUI_FONT_PATHS["FRIZQT__.TTF"] and heal.cfg.titleSize==defaultTitle)
+click(w.fold) assert(w.frame:GetHeight()==32 and not w.frame.bg:IsShown() and w.fold.symbol=="plus") click(w.fold)
 log("PASS meter: compact header, font menu, independent title sizes, preview, undo and persistence")
 click(w.gear) item(4) assert(w.cfg.pass)
 m:Command("") assert(not w.cfg.pass)
@@ -378,7 +510,7 @@ assert(not next(m.current.stats) and not next(m.overall.stats) and not next(m.hi
 assert(not w.frame.pool[1]:IsShown())
 local bad=m:Config(1,{mode="invalid",gap=-40,bar=500,alpha="bad",titleFont=0,titleSize=80})
 assert(bad.titleFont==1 and bad.titleSize==16)
-assert(bad.mode=="damage" and bad.gap==0 and bad.bar==32 and bad.alpha==100)
+assert(bad.mode=="damage" and bad.gap==0 and bad.bar==40 and bad.alpha==100)
 log("PASS meter: history eviction, current/overall, edit, resize, undo, minimize, pass, hide, pool reuse, reset and corrupt settings")
 
 chat("SPELL_SELF_BUFF",format(HEALEDSELFOTHER,"Heal","Cleric",100))
@@ -401,9 +533,9 @@ local rows,sum=m:Rows(m.current,"damage")
 assert(table.getn(rows)==40 and sum==20476 and rows[1].value==1000)
 local pool=w.frame.pool
 local limit=table.getn(pool)
-assert(limit==4 and pool[limit].entry.name=="Hero" and w.frame.scrollbar:IsShown())
+assert(limit==5 and pool[limit].entry.name=="Hero" and w.frame.scrollbar:IsShown())
 fire(w.frame,"OnMouseWheel",-60)
-assert(w.offset==36 and pool[1].entry.name=="Member4")
+assert(w.offset==35 and pool[1].entry.name=="Member5")
 do
     local f=w.frame
     local oldLeft,oldRight,oldTop=f.GetLeft,f.GetRight,f.GetTop
@@ -420,7 +552,7 @@ do
     assert(p:GetHeight()<=525 and p.point[2]==UIParent and p.point[5]-p:GetHeight()>=16)
     assert(p.point[4]+p:GetWidth()<left and p.close.point[4]+p.close:GetWidth()<p:GetWidth() and p.close.point[5]<0)
     assert(p.fields.icons.point[5]==p.fields.colors.point[5] and p.cancel.point[5]==p.apply.point[5])
-    assert(pool[1].entry.name=="Aster" and pool[4]:IsShown() and (not pool[5] or not pool[5]:IsShown()) and w.offset==36)
+    assert(pool[1].entry.name=="Aster" and pool[3]:IsShown() and not pool[4]:IsShown() and w.offset==35)
     assert(p.fields.width:GetValue()==250 and p.fields.alpha.valueText:GetText()=="100%")
     left,top=8,sh-10
     fire(p.fields.width,"OnMouseUp","LeftButton")
@@ -430,9 +562,9 @@ do
     local placed=p.point
     left,top=sw-260,140
     click(p.defaults)
-    assert(p.point==placed and w.cfg.width==200 and p.fields.width:GetValue()==200)
+    assert(p.point==placed and w.cfg.width==400 and p.fields.width:GetValue()==400)
     click(p.cancel)
-    assert(w.offset==36 and pool[1].entry.name=="Member4" and not w.overlay:IsShown())
+    assert(w.offset==35 and pool[1].entry.name=="Member5" and not w.overlay:IsShown())
     f.GetLeft,f.GetRight,f.GetTop=oldLeft,oldRight,oldTop
     log("PASS meter: 250x130 preview, compact editor, corner clearance, manual placement and scroll restoration")
 end
@@ -443,7 +575,7 @@ local original=m:Config(1,w.cfg)
 local tiny=m:Config(1,{width=1,height=1})
 assert(tiny.width==140 and tiny.height==52)
 local large=m:Config(1,{width=999,height=999})
-assert(large.width==520 and large.height==460)
+assert(large.width==600 and large.height==460)
 w.cfg.width,w.cfg.height,w.cfg.bar,w.cfg.gap,w.cfg.font=250,86,32,10,20
 w.cfg.titleSize=16
 w.cfg.mode="avoid"

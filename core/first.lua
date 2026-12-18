@@ -80,7 +80,7 @@ function Setup:WelcomePage()
     local title = DFUI.tools.CreateFont(self.welcomeFrame, 18, "|cFFFFFFFF欢迎使用|r |cFFFFD700巨龙时代|r")
     title:SetPoint("TOP", 0, -25)
 
-    local text = DFUI.tools.CreateFont(self.welcomeFrame, 15, "输入 |cFFFFD700/dfui|r 打开设置。\n按住 Ctrl+Shift+Alt 拖动框架。\n\n遇到问题时，可暂时停用其他插件，\n检查问题是否仍然出现。\n\n输入 |cFFFFD700/dfbug|r 查看错误记录。\n反馈时请附上操作步骤和错误提示。")
+    local text = DFUI.tools.CreateFont(self.welcomeFrame, 15, "输入 |cFFFFD700/dfui|r 打开设置。\n按 Ctrl+Shift+Alt 进入编辑模式。\n\n遇到问题时，可暂时停用其他插件，\n检查问题是否仍然出现。\n\n输入 |cFFFFD700/dfbug|r 查看错误记录。\n反馈时请附上操作步骤和错误提示。")
     text:SetPoint("TOP", title, "BOTTOM", 0, -40)
     text:SetWidth(380)
 

@@ -13,7 +13,7 @@ local QM_FRAME_SIZE   = 190
 
 local QM_NAMES = {
     "星星", "圆圈", "钻石", "三角",
-    "月亮", "骷髅", "十字", "方块",
+    "月亮", "方块", "十字", "骷髅",
 }
 
 local QM_COLORS = {
@@ -22,22 +22,9 @@ local QM_COLORS = {
     { 0.8, 0.30, 1.0  },  -- 3 Diamond
     { 0.1, 0.90, 0.1  },  -- 4 Triangle
     { 0.7, 0.70, 0.9  },  -- 5 Moon
-    { 1.0, 1.00, 1.0  },  -- 6 Skull
+    { 0.2, 0.40, 1.0  },  -- 6 Square
     { 1.0, 0.20, 0.2  },  -- 7 Cross
-    { 0.2, 0.40, 1.0  },  -- 8 Square
-}
-
--- Atlas texture: 4 columns x 2 rows grid
-local QM_ATLAS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
-local QM_TEXCOORDS = {
-    { 0.00, 0.25, 0.00, 0.25 },  -- 1 Star
-    { 0.25, 0.50, 0.00, 0.25 },  -- 2 Circle
-    { 0.50, 0.75, 0.00, 0.25 },  -- 3 Diamond
-    { 0.75, 1.00, 0.00, 0.25 },  -- 4 Triangle
-    { 0.00, 0.25, 0.25, 0.50 },  -- 5 Moon
-    { 0.25, 0.50, 0.25, 0.50 },  -- 6 Skull
-    { 0.50, 0.75, 0.25, 0.50 },  -- 7 Cross
-    { 0.75, 1.00, 0.25, 0.50 },  -- 8 Square
+    { 1.0, 1.00, 1.0  },  -- 8 Skull
 }
 
 ----------------------------------------------------------------------
@@ -47,6 +34,7 @@ local qmLastClick   = 0
 local qmAnimTime    = 0
 local qmAnimating   = false
 local qmHooked      = false
+local qmTarget, qmHover
 
 ----------------------------------------------------------------------
 -- Helpers
@@ -56,8 +44,16 @@ local function QM_Ease(t)
     return 1 - (1 - t) * (1 - t)
 end
 
+local function QM_Close()
+    qmLastClick = 0
+    if qmBackdrop then qmBackdrop:Hide() end
+end
+
 local function QM_SetMarker(idx)
-    if not UnitExists("target") then return end
+    local valid = qmMenu and qmMenu:IsVisible() and DFUI.Assist:IsEnabled("uiQuickMark")
+        and UnitExists("target") and qmTarget and qmTarget == UnitName("target")
+    QM_Close()
+    if not valid then return end
     if SetRaidTargetIcon then
         SetRaidTargetIcon("target", idx)
     elseif SetRaidTarget then
@@ -77,6 +73,23 @@ end
 -- Build Menu
 ----------------------------------------------------------------------
 
+local function QM_Refresh()
+    local cur = QM_CurrentMarker()
+    for i, btn in ipairs(qmBtns) do
+        local c = QM_COLORS[i]
+        btn.glowTex:SetVertexColor(c[1],c[2],c[3],1)
+        btn.glowTex:SetAlpha(btn==qmHover and .6 or (cur==i and .35 or 0))
+    end
+end
+
+local function QM_Leave()
+    if GameTooltip:IsOwned(this) then GameTooltip:Hide() end
+    if qmHover==this then
+        qmHover=nil
+        QM_Refresh()
+    end
+end
+
 local function QM_CreateMenu()
     if qmMenu then return end
 
@@ -87,9 +100,11 @@ local function QM_CreateMenu()
     qmBackdrop:SetFrameLevel(90)
     qmBackdrop:EnableMouse(true)
     qmBackdrop:Hide()
-    qmBackdrop:SetScript("OnMouseDown", function()
-        if qmMenu then qmMenu:Hide() end
-        this:Hide()
+    qmBackdrop:SetScript("OnMouseDown", QM_Close)
+    qmBackdrop:SetScript("OnHide", function()
+        if qmHover and GameTooltip:IsOwned(qmHover) then GameTooltip:Hide() end
+        qmTarget,qmHover,qmAnimating=nil,nil,false
+        qmMenu:Hide()
     end)
 
     -- Radial container
@@ -133,9 +148,7 @@ local function QM_CreateMenu()
         btn:SetFrameLevel(qmMenu:GetFrameLevel() + 3)
 
         local tex = btn:CreateTexture(nil, "ARTWORK")
-        tex:SetTexture(QM_ATLAS)
-        local tc = QM_TEXCOORDS[i]
-        tex:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+        DFUI.SetRaidMark(tex,i)
         tex:SetAllPoints(btn)
         btn.iconTex = tex
 
@@ -149,7 +162,9 @@ local function QM_CreateMenu()
         btn.glowTex = glow
 
         local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetTexture(1, 1, 1, 0.2)
+        DFUI.SetRaidMark(hl,i)
+        hl:SetBlendMode("ADD")
+        hl:SetAlpha(.4)
         hl:SetAllPoints(btn)
 
         btn.markerIdx = i
@@ -157,33 +172,18 @@ local function QM_CreateMenu()
 
         btn:SetScript("OnClick", function()
             QM_SetMarker(this.markerIdx)
-            qmMenu:Hide()
-            qmBackdrop:Hide()
         end)
 
         btn:SetScript("OnEnter", function()
-            local c = QM_COLORS[this.markerIdx]
-            if c and this.glowTex then
-                this.glowTex:SetVertexColor(c[1], c[2], c[3], 1)
-                this.glowTex:SetAlpha(0.6)
-            end
+            qmHover=this
+            QM_Refresh()
             GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
             GameTooltip:AddLine(QM_NAMES[this.markerIdx] or "标记", 1, 0.82, 0)
             GameTooltip:AddLine("点击设置标记", 0.7, 0.7, 0.7)
             GameTooltip:Show()
         end)
 
-        btn:SetScript("OnLeave", function()
-            if this.glowTex then
-                local cur = QM_CurrentMarker()
-                if cur and cur == this.markerIdx then
-                    this.glowTex:SetAlpha(0.35)
-                else
-                    this.glowTex:SetAlpha(0)
-                end
-            end
-            GameTooltip:Hide()
-        end)
+        btn:SetScript("OnLeave", QM_Leave)
 
         qmBtns[i] = btn
     end
@@ -201,23 +201,23 @@ local function QM_CreateMenu()
     qmCenterBtn.iconTex = clearTex
 
     local clearHl = qmCenterBtn:CreateTexture(nil, "HIGHLIGHT")
-    clearHl:SetTexture(1, 1, 1, 0.25)
+    clearHl:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
+    clearHl:SetBlendMode("ADD")
+    clearHl:SetAlpha(.45)
     clearHl:SetAllPoints(qmCenterBtn)
 
     qmCenterBtn:RegisterForClicks("LeftButtonUp")
     qmCenterBtn:SetScript("OnClick", function()
         QM_SetMarker(0)
-        qmMenu:Hide()
-        qmBackdrop:Hide()
     end)
     qmCenterBtn:SetScript("OnEnter", function()
+        qmHover=this
+        QM_Refresh()
         GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
         GameTooltip:AddLine("清除标记", 1, 0.4, 0.4)
         GameTooltip:Show()
     end)
-    qmCenterBtn:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
+    qmCenterBtn:SetScript("OnLeave", QM_Leave)
 
     -- Spiral-out animation driven by OnUpdate
     -- Icons start at center and spiral outward clockwise from top
@@ -262,14 +262,12 @@ local function QM_CreateMenu()
         table.insert(UISpecialFrames, "DFUIAssistQMBackdrop")
     end
 
-    -- Close when target lost
-    local ev = CreateFrame("Frame")
-    ev:RegisterEvent("PLAYER_TARGET_CHANGED")
-    ev:SetScript("OnEvent", function()
-        if qmMenu and qmMenu:IsShown() and not UnitExists("target") then
-            qmMenu:Hide()
-            if qmBackdrop then qmBackdrop:Hide() end
-        end
+    -- A target switch invalidates the entire gesture, even for two equal names.
+    qmMenu:RegisterEvent("PLAYER_TARGET_CHANGED")
+    qmMenu:RegisterEvent("RAID_TARGET_UPDATE")
+    qmMenu:SetScript("OnEvent", function()
+        if not qmMenu:IsVisible() then return end
+        if event=="PLAYER_TARGET_CHANGED" then QM_Close() else QM_Refresh() end
     end)
 end
 
@@ -300,18 +298,8 @@ local function QM_Show()
     qmMenu:ClearAllPoints()
     qmMenu:SetPoint("CENTER", UIParent, "BOTTOMLEFT", curX, curY)
 
-    -- Highlight active marker
-    local cur = QM_CurrentMarker()
-    for i = 1, 8 do
-        local btn = qmBtns[i]
-        if cur and cur == i then
-            local c = QM_COLORS[i]
-            btn.glowTex:SetVertexColor(c[1], c[2], c[3], 1)
-            btn.glowTex:SetAlpha(0.35)
-        else
-            btn.glowTex:SetAlpha(0)
-        end
-    end
+    qmTarget,qmHover = UnitName("target"),nil
+    QM_Refresh()
 
     -- Reset animation state: all icons at center
     qmAnimTime = 0
@@ -426,6 +414,7 @@ end)
 ----------------------------------------------------------------------
 DFUI.Assist:register({
     key = "uiQuickMark",
+    cancel = QM_Close,
     title = DFUI.Assist.L["uiQuickMark"],
     desc = DFUI.Assist.L["uiQuickMarkDesc"],
     default = true,

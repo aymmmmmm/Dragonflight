@@ -66,8 +66,6 @@ DFUI:NewMod("Target", 1, function()
                 nameFontSize = DFUI.Typography.unit.nameSize,
                 levelFontSize = DFUI.Typography.unit.levelSize,
                 outline = "OUTLINE",
-                nameColor = {1, .82, 0},
-                levelColor = {1, .82, 0},
                 healthColor = {1, 1, 1},
                 manaColor = {1, 1, 1},
             }
@@ -178,20 +176,31 @@ DFUI:NewMod("Target", 1, function()
         self.texts.manaValue:SetPoint('RIGHT', self.manaBar, 'RIGHT', -12, 0)
     end
 
+    function Setup:Border(file)
+        TargetFrameTexture:SetTexture(self.texpath .. file)
+        TargetFrameTexture:SetTexCoord(0, 1, 0, 1)
+    end
+
     function Setup:FrameTextures()
-        TargetFrameTexture:SetTexture(self.texpath .. "UI-TargetingFrameDF1.blp")
+        self:Border("UI-TargetingFrameDF1.blp")
+        TargetFrameTexture:ClearAllPoints()
         TargetFrameTexture:SetWidth(256)
         TargetFrameTexture:SetHeight(128)
         TargetFrameTexture:SetPoint("TOPRIGHT", TargetFrame, "TOPRIGHT", 0, 0)
         TargetFrameTexture:SetDrawLayer("BACKGROUND")
+        TargetFrameBackground:ClearAllPoints()
         TargetFrameBackground:SetWidth(256)
         TargetFrameBackground:SetHeight(128)
         TargetFrameBackground:SetPoint("TOPRIGHT", TargetFrame, "TOPRIGHT", 0, 0)
         TargetFrameBackground:SetTexture(self.texpath .. "UI-TargetingFrameDF1-Background.blp")
+        TargetFrameBackground:SetTexCoord(0, 1, 0, 1)
         TargetFrameBackground:SetDrawLayer("BACKGROUND")
     end
 
     function Setup:Portrait()
+        -- 标准及精英边框的内孔中心约为 (185,44)。
+        TargetFrame.portrait:ClearAllPoints()
+        TargetFrame.portrait:SetPoint("CENTER", TargetFrame, "TOPRIGHT", -71, -44)
         TargetFrame.portrait:SetHeight(62)
         TargetFrame.portrait:SetWidth(62)
     end
@@ -202,15 +211,16 @@ DFUI:NewMod("Target", 1, function()
         TargetFrame.name:SetPoint("CENTER", TargetFrame, "CENTER", -40, 25)
         TargetFrame.name:SetJustifyH("RIGHT")
         TargetFrame.name:SetFont(cfg.font, cfg.nameFontSize, "")
-        TargetFrame.name:SetTextColor(unpack(cfg.nameColor))
+        DFUI.Typography.Shadow(TargetFrame.name)
+        TargetFrame.name:SetTextColor(unpack(DFUI.Typography.gold))
     end
 
     function Setup:LevelText()
         local cfg = self.texts.config
         TargetLevelText:ClearAllPoints()
         TargetLevelText:SetPoint("CENTER", TargetFrame, "CENTER", -102, 25)
-        TargetLevelText:SetFont(cfg.font, cfg.levelFontSize, "")
-        TargetLevelText:SetTextColor(unpack(cfg.levelColor))
+        DFUI.Typography.Level(TargetLevelText, cfg.font, cfg.levelFontSize)
+        TargetLevelText:SetTextColor(unpack(DFUI.Typography.gold))
     end
 
     function Setup:UpdateTexts()
@@ -321,15 +331,15 @@ DFUI:NewMod("Target", 1, function()
         function _G.TargetFrame_CheckClassification()
             local classification = UnitClassification('target')
             if (classification == 'worldboss') then
-                TargetFrameTexture:SetTexture(Setup.texpath .. 'UI-TargetingFrame-Boss.blp')
+                Setup:Border('UI-TargetingFrame-Boss.blp')
             elseif (classification == 'rareelite') then
-                TargetFrameTexture:SetTexture(Setup.texpath .. 'UI-TargetingFrame-RareElite.blp')
+                Setup:Border('UI-TargetingFrame-RareElite.blp')
             elseif (classification == 'elite') then
-                TargetFrameTexture:SetTexture(Setup.texpath .. 'UI-TargetingFrame-Elite.blp')
+                Setup:Border('UI-TargetingFrame-Elite.blp')
             elseif (classification == 'rare') then
-                TargetFrameTexture:SetTexture(Setup.texpath .. 'UI-TargetingFrame-Rare.blp')
+                Setup:Border('UI-TargetingFrame-Rare.blp')
             else
-                TargetFrameTexture:SetTexture(Setup.texpath .. 'UI-TargetingFrameDF1.blp')
+                Setup:Border('UI-TargetingFrameDF1.blp')
             end
             TargetFrameTexture:SetWidth(256)
             TargetFrameTexture:SetHeight(128)
@@ -479,7 +489,7 @@ DFUI:NewMod("Target", 1, function()
 
     callbacks.levelSize = function(value)
         Setup.texts.config.levelFontSize = value
-        TargetLevelText:SetFont(Setup.texts.config.font, value, "")
+        DFUI.Typography.Level(TargetLevelText, Setup.texts.config.font, value)
     end
 
     callbacks.frameFont = function(value)
@@ -639,7 +649,7 @@ DFUI:NewMod("Target", 1, function()
         _G.TargetFrame_UpdateChallenges = function(player)
             originalFunc(player)
             if string.find(TargetFrameTexture:GetTexture() or '', 'UI%-TargetingFrame_HC') then
-                TargetFrameTexture:SetTexture(Setup.texpath .. 'UI-TargetingFrameDF1.blp')
+                Setup:Border('UI-TargetingFrameDF1.blp')
             end
         end
     end

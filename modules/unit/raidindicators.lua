@@ -172,17 +172,26 @@ function R:Auras(b)
     -- Keep simultaneous dispels visible even with raid marks and local buff icons.
     local left=b.mark:IsShown() and 12 or 0
     local start=math.max(2,left+shown*6)
-    local step=n>0 and math.min(8,math.floor((b:GetWidth()-start-6)/n)) or 8
-    if b.iconLeft~=left or b.iconStart~=start or b.iconStep~=step then
-        b.iconLeft,b.iconStart,b.iconStep=left,start,step
+    -- 给右上角仇恨提示留位。拥挤时分两行，紧凑模式下也保留六个正方形图标。
+    local room=math.max(12,b:GetWidth()-start-6)
+    local cols=n>0 and n or 6
+    local step=math.min(8,math.floor(room/cols))
+    if step<5 then
+        cols=math.ceil(cols/2)
+        step=math.min(5,math.floor(room/cols))
+    end
+    if b.iconLeft~=left or b.iconStart~=start or b.iconStep~=step or b.iconCols~=cols then
+        b.iconLeft,b.iconStart,b.iconStep,b.iconCols=left,start,step,cols
         for i,icon in ipairs(b.dispels) do
             icon:ClearAllPoints()
             icon:SetPoint("TOPLEFT",b.front or b,"TOPLEFT",left+(i-1)*6,-2)
         end
         for i,icon in ipairs(b.buffs) do
             icon:ClearAllPoints()
-            icon:SetPoint("TOPLEFT",b.front or b,"TOPLEFT",start+(i-1)*step,-1)
+            local col,row=math.mod(i-1,cols),math.floor((i-1)/cols)
+            icon:SetPoint("TOPLEFT",b.front or b,"TOPLEFT",start+col*step,-1-row*step)
             icon:SetWidth(math.min(7,step))
+            icon:SetHeight(math.min(7,step))
         end
     end
     for i=shown+1,table.getn(b.dispels) do b.dispels[i]:Hide() end

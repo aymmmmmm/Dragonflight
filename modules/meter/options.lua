@@ -10,7 +10,7 @@ function M:TitleFont(c)
     local face=titleFaces[c.titleFont-1]
     return face and GetFontPath(face) or T.GUIFont()
 end
-local widthSpec={"width",L("窗口宽度","Width"),140,520}
+local widthSpec={"width",L("窗口宽度","Width"),140,600}
 local heightSpec={"height",L("窗口高度","Height"),52,460}
 function M:ClampSize(width,height)
     return math.max(widthSpec[3],math.min(widthSpec[4],math.floor(width))),
@@ -21,7 +21,7 @@ local specs={
     {"numbers",L("数字","Numbers"),{L("精简","Minimal"),L("紧凑","Compact"),L("完整","Complete")}},
     {"visibility",L("可见性","Visibility"),{L("始终显示","Always"),L("仅在战斗中显示","In combat"),L("仅在组队时显示","In group"),L("隐藏","Hidden")}},
     widthSpec,heightSpec,
-    {"bar",L("条形高度","Bar height"),14,32},
+    {"bar",L("条形高度","Bar height"),14,40},
     {"gap",L("条形间距","Padding"),0,10},
     {"alpha",L("窗口不透明度","Opacity"),20,100},
     {"background",L("背景不透明度","Background"),0,100},
@@ -31,8 +31,10 @@ local specs={
     {"icons",L("职业与技能图标","Class / spell icons")},
     {"colors",L("职业颜色","Class colors")}
 }
-local defaults={style=1,numbers=2,width=200,height=104,bar=16,gap=2,alpha=100,background=55,
-    titleFont=1,titleSize=11,font=11,visibility=1,icons=true,colors=true,lock=false,pass=false,mini=false,x=-96,y=0,
+local locale=GetLocale()
+M.headerFontSize=(locale=="zhCN" or locale=="zhTW") and 14 or 13
+local defaults={style=1,numbers=2,width=400,height=140,bar=16,gap=4,alpha=100,background=50,
+    titleFont=1,titleSize=M.headerFontSize,font=12,visibility=1,icons=true,colors=true,lock=false,pass=false,mini=false,x=-96,y=0,
     mode="damage",overall=false}
 -- Saved positions are relative to the top right. Stack new windows above the bag bar.
 local function defaultY(id,height)
@@ -65,15 +67,8 @@ function M:Config(id,saved)
 end
 
 function M:RestoreConfig(id,saved)
-    local c=self:Config(id,saved)
-    -- Upgrade only the original untouched rectangle, never a manual resize or move.
-    if c.width==326 and c.height==166 and c.x==-22 and c.y==-70-(id-1)*176 then
-        c.width,c.height,c.x,c.y=defaults.width,defaults.height,defaults.x,defaultY(id,defaults.height)
-        if c.bar==21 and c.gap==3 and c.font==13 then
-            c.bar,c.gap,c.font=defaults.bar,defaults.gap,defaults.font
-        end
-    end
-    return c
+    -- Even an exact match for an earlier default can be an intentional placement.
+    return self:Config(id,saved)
 end
 
 local function listPanel(cover)
@@ -85,6 +80,7 @@ end
 
 function M:Dismiss()
     if not self.menu then return end
+    self:MenuFace(nil)
     self.branch:Hide()
     self.menu:Hide()
     self.menu.owner=nil
@@ -147,13 +143,14 @@ local function item(panel,title,action,value,selected,disabled,divider)
         b.text:ClearAllPoints()
         b.text:SetJustifyH("LEFT")
         b.text:SetHeight(18)
-        b.text:SetFont(T.GUIFont(),12,"OUTLINE")
+        b.text:SetFont(T.GUIFont(),12,"")
+        P.Shadow(b.text)
         b.mark=b:CreateTexture(nil,"ARTWORK")
-        b.mark:SetWidth(13) b.mark:SetHeight(13)
-        b.mark:SetPoint("LEFT",b,"LEFT",3,0)
+        b.mark:SetWidth(18) b.mark:SetHeight(18)
+        b.mark:SetPoint("LEFT",b,"LEFT",0,0)
         b.arrow=b:CreateTexture(nil,"ARTWORK")
         M:Skin(b.arrow,"next")
-        b.arrow:SetWidth(8) b.arrow:SetHeight(11)
+        b.arrow:SetWidth(14) b.arrow:SetHeight(14)
         b.arrow:SetPoint("RIGHT",b,"RIGHT",-6,0)
         b.divider=b:CreateTexture(nil,"BACKGROUND")
         b.divider:SetTexture(.57,.49,.37,.55)
@@ -179,7 +176,7 @@ local function item(panel,title,action,value,selected,disabled,divider)
     if disabled then b:Disable() else b:Enable() end
     b.text:SetTextColor(unpack(disabled and P.disabled or P.white))
     b.caption=title
-    local measured=DFUI.MeasureWidth(title,T.GUIFont(),12,"OUTLINE")
+    local measured=DFUI.MeasureWidth(title,T.GUIFont(),12,"")
     panel.width=math.max(panel.width,math.ceil(measured)+b.indent+b.pad+12)
     panel.y=panel.y+20
 end
@@ -227,6 +224,7 @@ function M:Menu(w,kind)
         cover:RegisterForClicks("LeftButtonUp","RightButtonUp")
         cover:SetScript("OnClick",function() M:Dismiss() end)
         table.insert(UISpecialFrames,"DFUIMeterPopup")
+        cover:SetScript("OnHide",function() M:MenuFace(nil) end)
         self.cover=cover
         self.menu=listPanel(cover)
         self.branch=listPanel(cover)
@@ -271,6 +269,7 @@ function M:Menu(w,kind)
         item(menu,L("新建窗口","Create New Window"),"add",nil,nil,table.getn(self.windows)>=3,true)
     end
     finishList(menu)
+    self:MenuFace(not choice and anchor or nil)
     local sw=DFUI:GetScreenSizeFor(UIParent)
     local side=(anchor:GetLeft() or 0)+menu:GetWidth()>sw and "RIGHT" or "LEFT"
     local below=(anchor:GetBottom() or 999)>menu:GetHeight()+3

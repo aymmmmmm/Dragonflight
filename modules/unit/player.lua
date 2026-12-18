@@ -23,6 +23,25 @@ function DFUI.PlayerBorderFile(value)
     return playerBorders[value] or "UI-TargetingFrameDF.blp"
 end
 
+-- Shared by the live player frame and its settings sample. Offsets are from TOPLEFT.
+local art = {
+    seam = {x=88, y=58, w=13, h=13},
+    badge = {x=18, y=20, size=64},
+}
+DFUI.PlayerArt = art
+
+function art.BorderHeight(style)
+    if style=="dfui evolved" or style=="dfui nebula" then return 104 end
+    return 86
+end
+
+function art.StateIcon(icon, combat)
+    icon:SetTexture("Interface\\CharacterFrame\\UI-StateIcon")
+    icon:SetTexCoord(combat and .5 or 0, combat and 1 or .5, 0, combat and .49 or .421875)
+    icon:SetWidth(24)
+    icon:SetHeight(24)
+end
+
 DFUI:NewDefaults("Player", {
     enabled = {true},
     playerDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", nil, nil},
@@ -106,9 +125,6 @@ DFUI:NewMod("Player", 1, function()
                 manaFontSize = DFUI.Typography.unit.manaSize,
                 nameFontSize = DFUI.Typography.unit.nameSize,
                 levelFontSize = DFUI.Typography.unit.levelSize,
-                outline = "",
-                nameColor = {1, .82, 0},
-                levelColor = {1, .82, 0},
                 healthColor = {1, 1, 1},
                 manaColor = {1, 1, 1},
             }
@@ -210,15 +226,28 @@ DFUI:NewMod("Player", 1, function()
 
     function Setup:FrameTextures()
         PlayerFrameTexture:SetTexture(self.texpath .. "UI-TargetingFrameDF.blp")
+        -- 使用整幅 DF 纹理，仅翻转前景。原生 XML 的 232×100 裁片不适用。
+        PlayerFrameTexture:SetTexCoord(1, 0, 0, 1)
+        PlayerFrameTexture:ClearAllPoints()
         PlayerFrameTexture:SetWidth(256)
         PlayerFrameTexture:SetHeight(128)
         PlayerFrameTexture:SetPoint("TOPLEFT", PlayerFrame, "TOPLEFT", 0, 0)
         PlayerFrameTexture:SetDrawLayer("BACKGROUND")
         PlayerFrameBackground:SetTexture(self.texpath .. "UI-TargetingFrameDF-Background.blp")
+        PlayerFrameBackground:SetTexCoord(0, 1, 0, 1)
+        PlayerFrameBackground:ClearAllPoints()
         PlayerFrameBackground:SetWidth(256)
         PlayerFrameBackground:SetHeight(128)
         PlayerFrameBackground:SetPoint("TOPLEFT", PlayerFrame, "TOPLEFT", 0, 0)
         PlayerFrameBackground:SetDrawLayer("BACKGROUND")
+        -- The stock ring has a translucent notch where the mana bar meets the portrait.
+        -- Back only that corner, below the portrait. Other borders have a closed rim.
+        local p = art.seam
+        self.seam = PlayerFrame:CreateTexture(nil, "BACKGROUND")
+        self.seam:SetPoint("TOPLEFT", PlayerFrame, "TOPLEFT", p.x, -p.y)
+        self.seam:SetWidth(p.w)
+        self.seam:SetHeight(p.h)
+        self.seam:SetTexture(0.06, 0.05, 0.04, 1)
         PlayerStatusTexture:SetTexture("")
     end
 
@@ -231,29 +260,25 @@ DFUI:NewMod("Player", 1, function()
         local cfg = self.texts.config
         PlayerFrame.name:ClearAllPoints()
         PlayerFrame.name:SetPoint("LEFT", PlayerFrame, "LEFT", 80, 25)
-        PlayerFrame.name:SetFont(cfg.font, cfg.nameFontSize, cfg.outline)
-        PlayerFrame.name:SetTextColor(unpack(cfg.nameColor))
+        PlayerFrame.name:SetFont(cfg.font, cfg.nameFontSize, "")
+        DFUI.Typography.Shadow(PlayerFrame.name)
+        PlayerFrame.name:SetTextColor(unpack(DFUI.Typography.gold))
     end
 
     function Setup:LevelText()
         local cfg = self.texts.config
         PlayerLevelText:ClearAllPoints()
         PlayerLevelText:SetPoint("RIGHT", PlayerFrame, "RIGHT", -14, 25)
-        PlayerLevelText:SetFont(cfg.font, cfg.levelFontSize, cfg.outline)
-        PlayerLevelText:SetTextColor(unpack(cfg.levelColor))
+        DFUI.Typography.Level(PlayerLevelText, cfg.font, cfg.levelFontSize)
+        PlayerLevelText:SetTextColor(unpack(DFUI.Typography.gold))
     end
 
     function Setup:CombatGlow()
         function _G.PlayerFrame_UpdateStatus() end
         PlayerAttackGlow:SetTexture("")
-        -- 保留 PlayerAttackIcon 原生纹理(Interface\CharacterFrame\UI-StateIcon)与 TexCoord,
-        -- 仅重新锚到蓝条下方,显隐由 Setup:StateIcons() 自管
         PlayerAttackIcon:ClearAllPoints()
         PlayerAttackIcon:SetPoint("TOPLEFT", Setup.manaBar, "BOTTOMLEFT", -60, 20)
-        PlayerAttackIcon:SetWidth(24)
-        PlayerAttackIcon:SetHeight(24)
-        -- 收紧 bottom 到 0.49 裁掉剑下方黑边(参考 TWThreat 同图集用法)
-        PlayerAttackIcon:SetTexCoord(0.5, 1.0, 0, 0.49)
+        art.StateIcon(PlayerAttackIcon, true)
         PlayerAttackIcon:Hide()
         Setup.combatOverlay = CreateFrame("Frame", nil, PlayerFrame)
         Setup.combatOverlay:SetAllPoints(PlayerFrame)
@@ -268,11 +293,9 @@ DFUI:NewMod("Player", 1, function()
 
     function Setup:RestingGlow()
         PlayerRestGlow:SetTexture("")
-        -- 保留 PlayerRestIcon 原生 Zzz 纹理与 TexCoord,与攻击图标共用蓝条下方位置(二者互斥)
         PlayerRestIcon:ClearAllPoints()
         PlayerRestIcon:SetPoint("TOPLEFT", Setup.manaBar, "BOTTOMLEFT", -60, 20)
-        PlayerRestIcon:SetWidth(24)
-        PlayerRestIcon:SetHeight(24)
+        art.StateIcon(PlayerRestIcon, false)
         PlayerRestIcon:Hide()
         Setup.restingOverlay = CreateFrame("Frame", nil, PlayerFrame)
         Setup.restingOverlay:SetAllPoints(PlayerFrame)
@@ -300,6 +323,17 @@ DFUI:NewMod("Player", 1, function()
         end
     end
 
+    -- Throttle texture writes, not the animation clock. Include skipped frames.
+    local function pulseDriver(key, update)
+        local elapsed = 0
+        return function()
+            elapsed = elapsed + arg1
+            if elapsed < .01 then return end
+            DFUI.activeScripts[key] = update(elapsed)
+            elapsed = 0
+        end
+    end
+
     function Setup:StateIcons()
         local f = CreateFrame("Frame")
         f:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -310,27 +344,15 @@ DFUI:NewMod("Player", 1, function()
             Setup:UpdateStateIcons()
         end)
 
-        -- 图标呼吸:对当前显示的剑/Zzz 做 alpha 脉冲(0.45~1.0),沿用插件 this.tick 限频风格
         local pulseTime = 0
-        f:SetScript("OnUpdate", function()
-            local now = GetTime()
-            if (this.tick or 0) > now then
-                DFUI.activeScripts["StateIconPulse"] = false
-                return
-            end
-            this.tick = now + 0.01
-
+        f:SetScript("OnUpdate", pulseDriver("StateIconPulse", function(elapsed)
             local icon = (PlayerAttackIcon:IsShown() and PlayerAttackIcon)
                 or (PlayerRestIcon:IsShown() and PlayerRestIcon)
-            if not icon then
-                DFUI.activeScripts["StateIconPulse"] = false
-                return
-            end
-
-            pulseTime = pulseTime + arg1
+            if not icon then return false end
+            pulseTime = pulseTime + elapsed
             icon:SetAlpha(0.45 + 0.55 * (0.5 + 0.5 * math.sin(pulseTime * 3)))
-            DFUI.activeScripts["StateIconPulse"] = true
-        end)
+            return true
+        end))
 
         Setup:UpdateStateIcons()
     end
@@ -527,12 +549,12 @@ DFUI:NewMod("Player", 1, function()
 
     callbacks.nameSize = function(value)
         Setup.texts.config.nameFontSize = value
-        PlayerFrame.name:SetFont(Setup.texts.config.font, value, Setup.texts.config.outline)
+        PlayerFrame.name:SetFont(Setup.texts.config.font, value, "")
     end
 
     callbacks.levelSize = function(value)
         Setup.texts.config.levelFontSize = value
-        PlayerLevelText:SetFont(Setup.texts.config.font, value, Setup.texts.config.outline)
+        DFUI.Typography.Level(PlayerLevelText, Setup.texts.config.font, value)
     end
 
     callbacks.classColor = function(value)
@@ -649,6 +671,20 @@ DFUI:NewMod("Player", 1, function()
                 hooksecurefunc("UnitFrame_Update", function()
                     DFUI.UpdatePortraits(this)
                 end, true)
+                -- The client writes the native portrait immediately when the name changes.
+                -- Reapply the atlas after that write, not on every rendered frame.
+                local lastTarget
+                hooksecurefunc("TargetofTarget_OnUpdate", function()
+                    if lastTarget ~= CURRENT_TARGETTARGET then
+                        lastTarget = CURRENT_TARGETTARGET
+                        DFUI.UpdatePortraits(TargetofTargetFrame)
+                    end
+                end, true)
+                hooksecurefunc("UnitFrame_OnEvent", function(ev)
+                    if ev == "UNIT_PORTRAIT_UPDATE" and this == TargetofTargetFrame and arg1 == "targettarget" then
+                        DFUI.UpdatePortraits(this)
+                    end
+                end, true)
                 DFUI.portraitEvents = CreateFrame("Frame")
                 DFUI.totPortraitFrame = CreateFrame("Frame", nil, TargetFrame)
             end
@@ -672,7 +708,9 @@ DFUI:NewMod("Player", 1, function()
             DFUI.UpdatePortraits(PartyMemberFrame3)
             DFUI.UpdatePortraits(PartyMemberFrame4)
 
-            -- tot update (throttled to 0.2s)
+            DFUI.UpdatePortraits(TargetofTargetFrame)
+
+            -- Fallback for same-name replacements and units whose class arrives late.
             DFUI.totPortraitFrame.nextUpdate = 0
             DFUI.totPortraitFrame:SetScript("OnUpdate", function()
                 local now = GetTime()
@@ -721,58 +759,36 @@ DFUI:NewMod("Player", 1, function()
         PlayerFrame:SetScale(value)
     end
 
-    callbacks.combatGlow = function (value)
-        if not Setup.combatOverlay or not Setup.combatOverlayTex then return end
-
-        local pulseTime = 0
-        local pulseDuration = 1 / Setup.combatGlow.fadeSpeed
-
-        if value then
-            Setup.combatOverlay:SetScript("OnUpdate", function()
-                local now = GetTime()
-                if (this.tick or 0) > now then
-                    DFUI.activeScripts["CombatGlowScript"] = false
-                    return
-                end
-                this.tick = now + 0.01
-
-                local elapsed = arg1
-                if not UnitAffectingCombat("player") then
-                    local alpha = Setup.combatOverlayTex:GetAlpha()
-                    alpha = alpha - (Setup.combatGlow.fadeSpeed * elapsed * 2)
-                    if alpha < 0 then alpha = 0 end
-                    Setup.combatOverlayTex:SetAlpha(alpha)
-                    DFUI.activeScripts["CombatGlowScript"] = true
-                    return
-                end
-
-                pulseTime = pulseTime + elapsed
-                if pulseTime > pulseDuration then
-                    pulseTime = pulseTime - pulseDuration
-                end
-                local progress = pulseTime / pulseDuration
-                local alpha = Setup.combatGlow.alphaMin + (Setup.combatGlow.alphaMax - Setup.combatGlow.alphaMin) * (0.5 + 0.5 * math.sin(progress * 2 * math.pi))
-                Setup.combatOverlayTex:SetAlpha(alpha)
-                DFUI.activeScripts["CombatGlowScript"] = true
-            end)
-        else
-            Setup.combatOverlay:SetScript("OnUpdate", nil)
-            Setup.combatOverlayTex:SetAlpha(0)
+    local function bindGlow(frame, texture, settings, key, enabled, combat)
+        if not frame or not texture then return end
+        if not enabled then
+            frame:SetScript("OnUpdate", nil)
+            texture:SetAlpha(0)
+            DFUI.activeScripts[key] = false
+            return
         end
+        local phase = 0
+        frame:SetScript("OnUpdate", pulseDriver(key, function(elapsed)
+            -- Match the sword/rest icon priority. Fade only when leaving both states.
+            local fighting = UnitAffectingCombat("player")
+            local resting = not fighting and IsResting()
+            if (combat and fighting) or (not combat and resting) then
+                phase = math.mod(phase + elapsed * settings.fadeSpeed, 1)
+                local pulse = .5 + .5 * math.sin(phase * 2 * math.pi)
+                texture:SetAlpha(settings.alphaMin + (settings.alphaMax - settings.alphaMin) * pulse)
+                return true
+            end
+            local alpha = texture:GetAlpha()
+            if alpha <= 0 then return false end
+            if fighting or resting then alpha = 0
+            else alpha = math.max(0, alpha - settings.fadeSpeed * elapsed * 2) end
+            texture:SetAlpha(alpha)
+            return alpha > 0
+        end))
+    end
 
-        if not Setup.combatGlowEventFrame then
-            Setup.combatGlowEventFrame = CreateFrame("Frame")
-            Setup.combatGlowEventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
-            Setup.combatGlowEventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
-            Setup.combatGlowEventFrame:SetScript("OnEvent", function()
-                if event == "PLAYER_REGEN_DISABLED" then
-                    currentAlpha = Setup.combatGlow.alphaMin
-                    fadeDirection = 1
-                elseif event == "PLAYER_REGEN_ENABLED" then
-                    fadeDirection = -1
-                end
-            end)
-        end
+    callbacks.combatGlow = function(value)
+        bindGlow(Setup.combatOverlay, Setup.combatOverlayTex, Setup.combatGlow, "CombatGlowScript", value, true)
     end
 
     callbacks.glowSpeed = function(value)
@@ -786,53 +802,7 @@ DFUI:NewMod("Player", 1, function()
     end
 
     callbacks.restingGlow = function(value)
-        if not Setup.restingOverlay or not Setup.restingOverlayTex then return end
-
-        local pulseTime = 0
-        local pulseDuration = 1 / Setup.restingGlow.fadeSpeed
-
-        if value then
-            Setup.restingOverlay:SetScript("OnUpdate", function()
-                local now = GetTime()
-                if (this.tick or 0) > now then
-                    DFUI.activeScripts["RestingGlowScript"] = false
-                    return
-                end
-                this.tick = now + 0.01
-
-                local elapsed = arg1
-                if not IsResting() then
-                    local alpha = Setup.restingOverlayTex:GetAlpha()
-                    alpha = alpha - (Setup.restingGlow.fadeSpeed * elapsed * 2)
-                    if alpha < 0 then alpha = 0 end
-                    Setup.restingOverlayTex:SetAlpha(alpha)
-                    DFUI.activeScripts["RestingGlowScript"] = true
-                    return
-                end
-
-                pulseTime = pulseTime + elapsed
-                if pulseTime > pulseDuration then
-                    pulseTime = pulseTime - pulseDuration
-                end
-                local progress = pulseTime / pulseDuration
-
-                local alpha = Setup.restingGlow.alphaMin + (Setup.restingGlow.alphaMax - Setup.restingGlow.alphaMin) * (0.5 + 0.5 * math.sin(progress * 2 * math.pi))
-                Setup.restingOverlayTex:SetAlpha(alpha)
-                DFUI.activeScripts["RestingGlowScript"] = true
-            end)
-        else
-            Setup.restingOverlay:SetScript("OnUpdate", nil)
-            Setup.restingOverlayTex:SetAlpha(0)
-        end
-
-        if not Setup.restingGlowEventFrame then
-            Setup.restingGlowEventFrame = CreateFrame("Frame")
-            Setup.restingGlowEventFrame:RegisterEvent("PLAYER_UPDATE_RESTING")
-            Setup.restingGlowEventFrame:SetScript("OnEvent", function()
-                currentAlpha = Setup.restingGlow.alphaMin
-                fadeDirection = 1
-            end)
-        end
+        bindGlow(Setup.restingOverlay, Setup.restingOverlayTex, Setup.restingGlow, "RestingGlowScript", value, false)
     end
 
     callbacks.restingSpeed = function(value)
@@ -880,8 +850,10 @@ DFUI:NewMod("Player", 1, function()
     end
 
     callbacks.eliteBorder = function(value)
+        if value == "standard" then Setup.seam:Show() else Setup.seam:Hide() end
         local tex = Setup.texpath .. DFUI.PlayerBorderFile(value)
         PlayerFrameTexture:SetTexture(tex)
+        PlayerFrameTexture:SetTexCoord(1, 0, 0, 1)
     end
 
     -- 把血/蓝条的取值刷新独立出来, 供事件处理器和重试帧共用

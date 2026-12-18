@@ -86,7 +86,8 @@ function CreateFrame(...)
     function obj:Hide() self.visible=false end
     function obj:Show() self.visible=true end
     function obj:IsShown() return self.visible end
-    function obj:SetPoint(anchor,parent,relative,x,y) self.x=x end
+    function obj:SetPoint(anchor,parent,relative,x,y) self.x,self.y=x,y end
+    function obj:SetHeight(h) self.height=h end
     function obj:SetTexture(path) self.path=path end
     function obj:SetWidth(w) self.width=w end
     function obj:GetWidth() return self.width or 64 end
@@ -155,6 +156,18 @@ if not oracle then
     R:Auras(b)
     assert(b.dispels[1].x>=12 and b.dispels[3].x+5<=b.buffs[1].x)
     assert(b.buffs[6].visible and b.buffs[6].x+b.buffs[6].width<=42)
+    for width=48,160 do
+        b:SetWidth(width)
+        R:Auras(b)
+        for i,icon in ipairs(b.buffs) do
+            assert(icon.visible and icon.width==icon.height and icon.width>=4)
+            assert(icon.x>=30 and icon.x+icon.width<=width-6 and icon.height-icon.y<=12)
+            for j=1,i-1 do
+                local prior=b.buffs[j]
+                assert(math.abs(icon.x-prior.x)>=icon.width or math.abs(icon.y-prior.y)>=icon.height)
+            end
+        end
+    end
     DFUI.tempDB.Raid.dispel=false
     b.mark:Hide()
     b:SetWidth(64)

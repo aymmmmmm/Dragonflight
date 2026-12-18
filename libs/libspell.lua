@@ -6,57 +6,81 @@
 
 local scanner = DFUI_Libs.libtipscan:GetScanner('libspell')
 local libspell = {}
-local spellmaxrank = {}
-local spellindex = {}
+-- The first lookup after a book change indexes all ranks. Never publish a
+-- partially populated book during login or zoning: the next query must retry.
+local spells
 local spellinfo = {}
 
-function libspell:GetSpellMaxRank(name)
-    local cache = spellmaxrank[name]
-    if cache then return cache[1], cache[2] end
-    name = string.lower(name)
-
-    local rank = {0, nil}
-    for i = 1, GetNumSpellTabs() do
-        local _, _, offset, num = GetSpellTabInfo(i)
-        for id = offset + 1, offset + num do
-            local spellName, spellRank = GetSpellName(id, BOOKTYPE_SPELL)
-            if name == string.lower(spellName) then
-                if not rank[2] then rank[2] = spellRank end
-                local _, _, numRank = string.find(spellRank, ' (%d+)$')
-                if numRank and tonumber(numRank) > rank[1] then
-                    rank = {tonumber(numRank), spellRank}
+local function indexBook()
+    local tabs = GetNumSpellTabs()
+    if not tabs or tabs < 1 then return end
+    local names, previous, ranks = {}, {}, {}
+    local complete = true
+    for i = 1, tabs do
+        local _, _, offset, count = GetSpellTabInfo(i)
+        -- Overlapping ranges can appear while the client repopulates tabs.
+        -- Never link the same slot twice or retain an incomplete snapshot.
+        if type(offset) ~= "number" or type(count) ~= "number" or count < 0 or offset < 0 then
+            complete = false
+        else
+            for id = offset + 1, offset + count do
+                local label, rank = GetSpellName(id, BOOKTYPE_SPELL)
+                if not label or label == "" or ranks[id] ~= nil then
+                    complete = false
+                else
+                    local key = string.lower(label)
+                    if names[key] then previous[id] = names[key] end
+                    names[key] = id
+                    ranks[id] = rank or false
                 end
             end
         end
     end
+    local book = {names=names, previous=previous, ranks=ranks}
+    if complete and next(names) then spells = book end
+    return book
+end
 
-    spellmaxrank[name] = {rank[2], rank[1]}
-    return rank[2], rank[1]
+local function lookup(name)
+    if not name then return end
+    local book = spells or indexBook()
+    if not book then return end
+    local key = string.lower(name)
+    local id = book.names[key]
+    if not id or type(id) == "table" then return id end
+
+    -- Parse only requested spells. The chain runs backwards, so equal ranks
+    -- resolve to the first slot in book order, including unranked abilities.
+    local entry = {id, nil, 0}
+    while id do
+        local rank = book.ranks[id] or nil
+        local number = 0
+        if type(rank) == "string" then
+            entry[rank] = id
+            local _, _, digits = string.find(rank, ' (%d+)$')
+            number = tonumber(digits) or 0
+        end
+        if number >= entry[3] then
+            entry[1], entry[2], entry[3] = id, rank, number
+        end
+        id = book.previous[id]
+    end
+    book.names[key] = entry
+    return entry
+end
+
+function libspell:GetSpellMaxRank(name)
+    local entry = lookup(name)
+    if entry then return entry[2], entry[3] end
+    return nil, 0
 end
 
 function libspell:GetSpellIndex(name, rank)
-    if not name then return end
-    name = string.lower(name)
-    local cache = spellindex[name .. (rank and ('(' .. rank .. ')') or '')]
-    if cache then return cache[1], cache[2] end
-
-    if not rank then rank = self:GetSpellMaxRank(name) end
-
-    for i = 1, GetNumSpellTabs() do
-        local _, _, offset, num = GetSpellTabInfo(i)
-        for id = offset + 1, offset + num do
-            local spellName, spellRank = GetSpellName(id, BOOKTYPE_SPELL)
-            if rank and rank == spellRank and name == string.lower(spellName) then
-                spellindex[name .. '(' .. rank .. ')'] = {id, BOOKTYPE_SPELL}
-                return id, BOOKTYPE_SPELL
-            elseif not rank and name == string.lower(spellName) then
-                spellindex[name] = {id, BOOKTYPE_SPELL}
-                return id, BOOKTYPE_SPELL
-            end
-        end
-    end
-
-    spellindex[name .. (rank and ('(' .. rank .. ')') or '')] = {nil}
+    local entry = lookup(name)
+    if not entry then return nil end
+    if rank and type(rank) ~= "string" then return nil end
+    local id = entry[rank or 1]
+    if id then return id, BOOKTYPE_SPELL end
     return nil
 end
 
@@ -106,15 +130,18 @@ function libspell:GetSpellInfo(index, bookType)
         end
     end
 
-    spellinfo[index] = {name, rank, icon, castingTime, minRange, maxRange, id, bookType}
+    if spells and id then
+        spellinfo[index] = {name, rank, icon, castingTime, minRange, maxRange, id, bookType}
+    end
     return name, rank, icon, castingTime, minRange, maxRange, id, bookType
 end
 
 local resetcache = CreateFrame('Frame')
+resetcache:RegisterEvent('PLAYER_ENTERING_WORLD')
 resetcache:RegisterEvent('LEARNED_SPELL_IN_TAB')
 resetcache:RegisterEvent('SPELLS_CHANGED')
 resetcache:SetScript('OnEvent', function()
-    spellmaxrank, spellindex, spellinfo = {}, {}, {}
+    spells, spellinfo = nil, {}
 end)
 
 DFUI_Libs = DFUI_Libs or {}

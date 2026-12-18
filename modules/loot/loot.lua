@@ -13,7 +13,11 @@ DFUI:NewDefaults("Loot", {
     quality_glow      = {true,  "checkbox", nil, nil, "拾取 - 外观", 6, "品质物品背景高亮", nil, nil},
     glow_threshold    = {2,     "slider", {0, 5, 1}, "quality_glow", "拾取 - 外观", 7, "高亮最低品质(0灰 1白 2绿 3蓝 4紫 5橙)", nil, nil},
     show_item_type    = {true,  "checkbox", nil, nil, "拾取 - 外观", 8, "显示物品类型信息", nil, nil},
-    roll_rarity_timer = {true,  "checkbox", nil, nil, "拾取 - 投骰", 9, "投骰计时条颜色匹配物品品质", nil, nil},
+    hold_time         = {0.5, "slider", {0, 3, 0.1}, nil, "拾取 - 外观", 9, "拾取结束停留时间", "自动拾取结束后保留物品列表的秒数。手动拾取结束后立即关闭。"},
+    fade_time         = {0.3, "slider", {0, 1, 0.1}, nil, "拾取 - 外观", 10, "拾取窗口淡出时间", "停留结束后整个窗口逐渐消失的秒数。设为 0 可跳过淡出。"},
+    extend_quality    = {true, "checkbox", nil, nil, "拾取 - 外观", 11, "高品质物品延长展示", "按本次最高品质延长停留时间。绿色增加 0.3 秒，蓝色及以上增加 1 秒，不累加。"},
+    no_animation      = {false, "checkbox", nil, nil, "拾取 - 外观", 12, "禁用拾取动画", "跳过淡入和淡出，仍保留设置的停留时间与品质加时。"},
+    roll_rarity_timer = {true,  "checkbox", nil, nil, "拾取 - 投骰", 13, "投骰计时条颜色匹配物品品质", nil, nil},
 })
 
 -- DLL 和 Lua 均先判断 Shift 手动模式，避免 DLL 放行后 Lua 又全拾取。
@@ -38,30 +42,23 @@ DFUI:NewMod("Loot", 1, function()
     local PADDING = 12
     local SLOT_SPACING = 6
     local FONT_PATH = DFUI.Typography.face
-    local FADE_DELAY = 1.0
-    local FADE_DURATION = 1.0
+    local FADE_IN = 0.1
 
     -- 顶部标题栏占用
     local TITLE_BAR_HEIGHT = DFUI.PANEL_TITLE_HEIGHT
 
-    local PROF_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\df\\professions\\"
-    local SLOT_TEX_BY_QUALITY = {
-        [0] = PROF_TEX .. "slot_neutral.tga",   -- 粗糙(灰)
-        [1] = PROF_TEX .. "slot_neutral.tga",   -- 普通(白)
-        [2] = PROF_TEX .. "slot_green.tga",     -- 优秀(绿)
-        [3] = PROF_TEX .. "slot_blue.tga",      -- 精良(蓝)
-        [4] = PROF_TEX .. "slot_epic.tga",      -- 史诗(紫)
-        [5] = PROF_TEX .. "slot_legendary.tga", -- 传说(橙)
-    }
+    local art = DFUI.ItemArt
 
     ---------------------------------------------------------------------------
     -- State
     ---------------------------------------------------------------------------
     local slots = {}
+    local pending, retrySlots
     local lootFrame
     local offset, maxOffset = 0, 0
     local closingLoot = false         -- guard: OnHide→CloseLoot recursion
-    local autoLootFading = false      -- true when auto-loot fade is active
+    local autoLootFading = false      -- receipt, including its hold time
+    local entering, fadeStart, fadeDuration
     local autoLootPending = false     -- true between AutoLootAll() and LOOT_CLOSED
 
     ---------------------------------------------------------------------------
@@ -103,8 +100,10 @@ DFUI:NewMod("Loot", 1, function()
     -- frame here must not call CloseLoot on a newly opened source.
     local function ResetLootWindow()
         if not lootFrame then return end
+        pending = nil
         autoLootFading = false
         autoLootPending = false
+        entering, fadeStart, fadeDuration = nil, nil, nil
         lootFrame:SetAlpha(1.0)
         lootFrame:SetScript("OnUpdate", nil)
         offset, maxOffset = 0, 0
@@ -121,22 +120,48 @@ DFUI:NewMod("Loot", 1, function()
         closingLoot = false
     end
 
-    -- Start fade-out: wait FADE_DELAY then fade over FADE_DURATION
-    local function StartFade()
-        if not lootFrame then return end
-        autoLootFading = true
-        lootFrame.fadeStart = GetTime() + FADE_DELAY
-
-        lootFrame:SetScript("OnUpdate", function()
-            local now = GetTime()
-            if now < this.fadeStart then return end
-            local elapsed = now - this.fadeStart
-            if elapsed >= FADE_DURATION then
+    -- One clock for the entire window. An immediate LOOT_CLOSED can arrive
+    -- before the first rendered frame, while an unconfirmed item can wait indefinitely.
+    local function Animate()
+        if pending then retrySlots(arg1 or 0) end
+        local now = GetTime()
+        if fadeStart and now >= fadeStart then
+            local elapsed = now - fadeStart
+            if elapsed >= fadeDuration then
                 ResetLootWindow()
             else
-                this:SetAlpha(1.0 - (elapsed / FADE_DURATION))
+                local remaining = 1 - elapsed / fadeDuration
+                lootFrame:SetAlpha(remaining * remaining)
             end
-        end)
+        elseif entering then
+            local t = (now - entering) / FADE_IN
+            if t >= 1 then
+                entering = nil
+                lootFrame:SetAlpha(1)
+            else
+                lootFrame:SetAlpha(1 - (1-t)*(1-t))
+            end
+        end
+        if not pending and not entering and not fadeStart then lootFrame:SetScript("OnUpdate", nil) end
+    end
+
+    local function StartFade()
+        autoLootFading = true
+        local hold = GetDB("hold_time") or .5
+        if GetDB("extend_quality") then
+            local best = lootFrame.bestQuality
+            if best >= 3 then hold = hold + 1
+            elseif best == 2 then hold = hold + .3 end
+        end
+        local skip = GetDB("no_animation")
+        fadeDuration = skip and 0 or (GetDB("fade_time") or .3)
+        if skip or hold == 0 then
+            entering = nil
+            lootFrame:SetAlpha(1)
+        end
+        fadeStart = GetTime() + hold
+        lootFrame:SetScript("OnUpdate", Animate)
+        Animate()
     end
 
     ---------------------------------------------------------------------------
@@ -153,7 +178,7 @@ DFUI:NewMod("Loot", 1, function()
         slot.rarity = slot:CreateTexture(nil, "BORDER")
         slot.rarity:SetTexture("Interface\\Buttons\\WHITE8X8")
         slot.rarity:SetAllPoints(slot)
-        slot.rarity:SetAlpha(0.12)
+        slot.rarity:SetAlpha(art.lootAlpha)
         slot.rarity:Hide()
 
         slot.iconFrame = CreateFrame("Frame", nil, slot)
@@ -167,17 +192,11 @@ DFUI:NewMod("Loot", 1, function()
         slot.iconBg:SetAllPoints(slot.iconFrame)
         slot.iconBg:SetVertexColor(0, 0, 0, 1)
 
-        slot.iconBorder = slot:CreateTexture(nil, "OVERLAY")
-        slot.iconBorder:SetTexture(PROF_TEX .. "slot_neutral.tga")
-        slot.iconBorder:SetTexCoord(12/64, 51/64, 12/64, 51/64)
-        slot.iconBorder:SetWidth(ICON_SIZE + 6)
-        slot.iconBorder:SetHeight(ICON_SIZE + 6)
-        slot.iconBorder:SetPoint("CENTER", slot.iconFrame, "CENTER", 0, 0)
+        slot.iconBorder = slot.iconFrame:CreateTexture(nil, "OVERLAY")
+        art.FitBorder(slot.iconBorder, slot.iconFrame, ICON_SIZE)
 
         slot.icon = slot.iconFrame:CreateTexture(nil, "ARTWORK")
-        slot.icon:SetTexCoord(.07, .93, .07, .93)
-        slot.icon:SetPoint("TOPLEFT", slot.iconFrame, "TOPLEFT", 2, -2)
-        slot.icon:SetPoint("BOTTOMRIGHT", slot.iconFrame, "BOTTOMRIGHT", -2, 2)
+        slot.icon:SetAllPoints(slot.iconFrame)
 
         slot.iconGloss = slot.iconFrame:CreateTexture(nil, "OVERLAY")
         slot.iconGloss:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -229,8 +248,7 @@ DFUI:NewMod("Loot", 1, function()
     end
 
     local function ApplySlotQuality(slot, quality, showBorder, showGlow, glowThreshold)
-        local q = (showBorder and quality and quality >= 0) and quality or 1
-        slot.iconBorder:SetTexture(SLOT_TEX_BY_QUALITY[q] or SLOT_TEX_BY_QUALITY[1])
+        art.Border(slot.iconBorder, showBorder and quality or nil)
 
         if showGlow and quality and quality >= glowThreshold then
             local color = SafeQualityColor(quality)
@@ -383,103 +401,89 @@ DFUI:NewMod("Loot", 1, function()
     end
 
     ---------------------------------------------------------------------------
-    -- UpdateLootFrame: render all loot items
-    ---------------------------------------------------------------------------
-    local function UpdateLootFrame()
-        local numItems = GetNumLootItems()
-        LootFrame.numLootItems = numItems
-
-        local maxWidth = 0
-        local maxQuality = 0
-        local visibleCount = 0
-        local showInfo = GetDB("show_item_type")
-        local showBorder = GetDB("quality_border")
-        local showGlow = GetDB("quality_glow")
-        local glowThreshold = GetDB("glow_threshold") or 2
-        local slotH = showInfo and SLOT_HEIGHT_INFO or SLOT_HEIGHT
-
-        for i = 1, numItems do
-            local texture, item, quantity, quality = GetLootSlotInfo(i)
-            if texture then
-                visibleCount = visibleCount + 1
-                local slot = slots[visibleCount] or CreateSlot(visibleCount)
-                local color = SafeQualityColor(quality)
-
-                if LootSlotIsCoin(i) then
-                    item = string.gsub(string.gsub(item, "\n", ", "), ", $", "")
-                end
-
-                slot.icon:SetTexture(texture)
-                slot.name:SetText(item)
-                slot.name:SetTextColor(color.r, color.g, color.b)
-                slot.quality = quality
-
-                if quantity and quantity > 1 then
-                    slot.count:SetText(quantity)
-                    slot.count:Show()
-                else
-                    slot.count:Hide()
-                end
-
-                ApplySlotQuality(slot, quality, showBorder, showGlow, glowThreshold)
-
-                if showInfo and slot.info then
-                    local link = GetLootSlotLink(i)
-                    if link and not LootSlotIsCoin(i) then
-                        local _, _, _, _, _, itemType, itemSubType = GetItemInfo(link)
-                        if itemType then
-                            local infoText = itemType
-                            if itemSubType and itemSubType ~= "" then
-                                infoText = infoText .. " · " .. itemSubType
-                            end
-                            slot.info:SetText(infoText)
-                            slot.info:Show()
-                        else
-                            slot.info:Hide()
-                        end
-                    else
-                        slot.info:Hide()
-                    end
-                elseif slot.info then
-                    slot.info:Hide()
-                end
-
-                slot.name:ClearAllPoints()
-                if showInfo then
-                    slot.name:SetPoint("TOPLEFT", slot.iconFrame, "TOPRIGHT", 6, 0)
-                    slot.name:SetPoint("RIGHT", slot, "RIGHT", -4, 0)
-                else
-                    slot.name:SetPoint("LEFT", slot.iconFrame, "RIGHT", 6, 0)
-                    slot.name:SetPoint("RIGHT", slot, "RIGHT", -4, 0)
-                end
-
-                slot:SetID(i)
-                if slot.SetSlot then
-                    slot:SetSlot(i)
-                end
-                slot.cleared = nil
-                slot:SetAlpha(1)
-                slot:Enable()
-                slot.present = true
-
-                local nameW = (slot.name:GetStringWidth() or 0) + ICON_SIZE + PADDING * 3
-                if nameW > maxWidth then maxWidth = nameW end
-                if (quality or 0) > maxQuality then maxQuality = quality or 0 end
-
-            end
-        end
-
-        for i = visibleCount + 1, table.getn(slots) do
-            slots[i].present = false
-        end
-
-        ResizeFrame(visibleCount, maxWidth, maxQuality, slotH)
+    -- Repaint only the existing art. Never replay LOOT_OPENED for a settings change.
+    local function PaintQuality(slot)
+        ApplySlotQuality(slot, slot.quality, GetDB("quality_border"), GetDB("quality_glow"), GetDB("glow_threshold") or 2)
     end
 
-    ---------------------------------------------------------------------------
+    local function RefreshQuality()
+        for _, slot in ipairs(slots) do
+            if slot.present then PaintQuality(slot) end
+        end
+    end
+
+    -- Button i always belongs to native slot i, even if an earlier texture is late.
+    local function ReadSlot(i, slot)
+        local texture, item, quantity, quality = GetLootSlotInfo(i)
+        if not texture or texture == "" then return false end
+        local coin = LootSlotIsCoin(i)
+        local complete = item and item ~= "" and (coin or quality ~= nil)
+        if not complete and slot.present then return false end
+        if not item or item == "" then item = UNKNOWN or "?" end
+        local showInfo = GetDB("show_item_type")
+        local color = SafeQualityColor(quality)
+
+        if coin then
+            item = string.gsub(string.gsub(item, "\n", ", "), ", $", "")
+        end
+
+        slot.icon:SetTexture(texture)
+        art.Icon(slot.icon)
+        slot.name:SetText(item)
+        slot.name:SetTextColor(color.r, color.g, color.b)
+        slot.quality = quality
+
+        if quantity and quantity > 1 then
+            slot.count:SetText(quantity)
+            slot.count:Show()
+        else
+            slot.count:Hide()
+        end
+
+        PaintQuality(slot)
+
+        if showInfo and slot.info then
+            local link = GetLootSlotLink(i)
+            if link and not coin then
+                local _, _, _, _, _, itemType, itemSubType = GetItemInfo(link)
+                if itemType then
+                    local infoText = itemType
+                    if itemSubType and itemSubType ~= "" then
+                        infoText = infoText .. " · " .. itemSubType
+                    end
+                    slot.info:SetText(infoText)
+                    slot.info:Show()
+                else
+                    slot.info:Hide()
+                end
+            else
+                slot.info:Hide()
+            end
+        elseif slot.info then
+            slot.info:Hide()
+        end
+
+        slot.name:ClearAllPoints()
+        if showInfo then
+            slot.name:SetPoint("TOPLEFT", slot.iconFrame, "TOPRIGHT", 6, 0)
+            slot.name:SetPoint("RIGHT", slot, "RIGHT", -4, 0)
+        else
+            slot.name:SetPoint("LEFT", slot.iconFrame, "RIGHT", 6, 0)
+            slot.name:SetPoint("RIGHT", slot, "RIGHT", -4, 0)
+        end
+
+        slot:SetID(i)
+        if slot.SetSlot then slot:SetSlot(i) end
+        slot:SetAlpha(1)
+        slot:Enable()
+        slot.present = true
+        lootFrame.bestQuality = math.max(lootFrame.bestQuality, quality or 0)
+        return complete
+    end
+
     -- RelayoutSlots: re-position visible slots after one is cleared
     ---------------------------------------------------------------------------
-    local function RelayoutSlots()
+    local function RelayoutSlots(initial)
         local showInfo = GetDB("show_item_type")
         local slotH = showInfo and SLOT_HEIGHT_INFO or SLOT_HEIGHT
         local visibleCount = 0
@@ -497,9 +501,45 @@ DFUI:NewMod("Loot", 1, function()
             end
         end
 
-        if visibleCount > 0 then
+        if visibleCount > 0 or initial then
             ResizeFrame(visibleCount, maxWidth, maxQuality, slotH)
         end
+    end
+
+    local function UpdateLootFrame()
+        local numItems = GetNumLootItems()
+        LootFrame.numLootItems = numItems
+        lootFrame.bestQuality = 0
+        for i = 1, numItems do
+            local slot = slots[i] or CreateSlot(i)
+            if not ReadSlot(i, slot) then
+                pending = pending or {ids={}, elapsed=0, tries=0}
+                pending.ids[i] = true
+            end
+        end
+        RelayoutSlots(true)
+        if pending then lootFrame:SetScript("OnUpdate", Animate) end
+    end
+
+    -- Share the animation clock. Only re-read unresolved slots of this open window.
+    retrySlots = function(dt)
+        pending.elapsed = pending.elapsed + dt
+        if pending.elapsed < .25 then return end
+        pending.elapsed = 0
+        pending.tries = pending.tries + 1
+        local changed = false
+        for i in pairs(pending.ids) do
+            local slot = slots[i]
+            local wasPresent = slot.present
+            if ReadSlot(i, slot) then
+                pending.ids[i] = nil
+                changed = true
+            elseif not wasPresent and slot.present then
+                changed = true
+            end
+        end
+        if changed then RelayoutSlots() end
+        if not next(pending.ids) or pending.tries >= 20 then pending = nil end
     end
 
     ---------------------------------------------------------------------------
@@ -508,7 +548,8 @@ DFUI:NewMod("Loot", 1, function()
     local function OnEvent()
         if event == "LOOT_OPENED" then
             local itemsLeft = GetNumLootItems()
-            if autoLootFading or lootFrame:IsShown() or not itemsLeft or itemsLeft == 0 then
+            local replacing = lootFrame:IsShown()
+            if autoLootFading or replacing or not itemsLeft or itemsLeft == 0 then
                 ResetLootWindow()
             end
             if not itemsLeft or itemsLeft == 0 then return end
@@ -521,6 +562,12 @@ DFUI:NewMod("Loot", 1, function()
 
             -- always show and render items first
             offset = 0
+            -- Replacing a receipt must not flash the new list back to invisible.
+            if not replacing and not GetDB("no_animation") then
+                entering = GetTime()
+                lootFrame:SetAlpha(0)
+                lootFrame:SetScript("OnUpdate", Animate)
+            end
             lootFrame:Show()
             UpdateLootFrame()
             if GetDB("mousecursor") and not DFUI_FRAMEPOS["DFUILootFrame"] then
@@ -537,6 +584,10 @@ DFUI:NewMod("Loot", 1, function()
 
         elseif event == "LOOT_SLOT_CLEARED" then
             if not arg1 or autoLootFading then return end
+            if pending then
+                pending.ids[arg1] = nil
+                if not next(pending.ids) then pending = nil end
+            end
             if DFUI.lootSelectedSlot == arg1 then DFUI.lootSelectedSlot = nil end
             for _, slot in ipairs(slots) do
                 if slot.present and slot:GetID() == arg1 then
@@ -545,7 +596,7 @@ DFUI:NewMod("Loot", 1, function()
                         -- is awaiting confirmation. A cleared slot is no longer actionable.
                         slot.cleared = true
                         slot:Disable()
-                        slot:SetAlpha(.55)
+                        slot:SetAlpha(.85)
                     else
                         slot.present = false
                         slot:Hide()
@@ -556,6 +607,7 @@ DFUI:NewMod("Loot", 1, function()
             end
 
         elseif event == "LOOT_CLOSED" then
+            pending = nil
             if autoLootFading then return end  -- fade handles its own cleanup
 
             if autoLootPending then
@@ -615,7 +667,10 @@ DFUI:NewMod("Loot", 1, function()
 
         -- 红色 X 关闭按钮
         local closeBtn = DFUI.CreateRedButton(lootFrame, "close", function()
-            if autoLootFading then ResetLootWindow() else CloseLoot() end
+            if autoLootFading then ResetLootWindow() else
+                autoLootPending = false
+                CloseLoot()
+            end
         end)
         closeBtn:SetPoint("TOPRIGHT", lootFrame, "TOPRIGHT", 0, -1)
 
@@ -650,9 +705,10 @@ DFUI:NewMod("Loot", 1, function()
 
         lootFrame:SetScript("OnHide", function()
             StaticPopup_Hide("CONFIRM_LOOT_DISTRIBUTION")
-            if not closingLoot and not autoLootFading then
-                CloseLoot()
-            end
+            if closingLoot then return end
+            local live = not autoLootFading
+            ResetLootWindow()
+            if live then CloseLoot() end
         end)
     end
 
@@ -679,6 +735,10 @@ DFUI:NewMod("Loot", 1, function()
     -- Callbacks
     ---------------------------------------------------------------------------
     local callbacks = {}
+
+    callbacks.quality_border = RefreshQuality
+    callbacks.quality_glow = RefreshQuality
+    callbacks.glow_threshold = RefreshQuality
 
     callbacks.scale = function(value)
         if DFUI.lootFrame then

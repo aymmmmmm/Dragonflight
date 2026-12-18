@@ -24,8 +24,7 @@ DFUI:NewMod("DressUp", 5, function()
     DFUI.StylePanelTitle(customBg, DressUpFrameTitleText)
     customBg.Bg:SetDrawLayer("BACKGROUND", -1)
 
-    DressUpFramePortrait:SetParent(customBg)
-    DressUpFramePortrait:SetDrawLayer("BORDER", 0)
+    DFUI.AttachPortrait(customBg, DressUpFramePortrait)
 
     DressUpFrameDescriptionText:SetParent(customBg)
     DressUpFrameDescriptionText:SetDrawLayer("OVERLAY", 0)

@@ -4,7 +4,7 @@
 
 2026-12-13，用 Lua 5.0.3 执行设置测试的界面初始化，取可选模块全开和模拟 SuperWoW 环境下的搜索索引。按“分区 → 对象 → 组”给每个键分配一个主编辑位置。名称按对象简写，搜索保留原标签和键。组是同页锚点，不对应独立窗口。对象只有一组时省去组选择。键按字母排序便于查重，界面按任务频率排序。
 
-纳入战斗统计开关和小地图追踪范围后共 651 个唯一键，34 个含键对象，109 组。每组最多 13 项。概览、档案命令、迁移、诊断工具和信息页不靠索引计数，单列在方案中。查看模块的就地开关时引用同一条模块记录。
+纳入战斗统计开关、小地图追踪范围和拾取动画后共 655 个唯一键，34 个含键对象，109 组。每组最多 13 项。概览、档案命令、迁移、诊断工具和信息页不靠索引计数，单列在方案中。查看模块的就地开关时引用同一条模块记录。
 
 ## 单位与团队 · 189 项
 
@@ -91,11 +91,11 @@
 | 血球与蓝球 | 显示与位置 | 9 | `Orbs.lowHealthAlert`、`Orbs.orbAlpha`、`Orbs.orbScale`、`Orbs.orbXOffset`、`Orbs.orbYOffset`、`Orbs.showOrbs`、`Orbs.showText`、`Orbs.textFormat`、`Orbs.textSize` |
 | 血球与蓝球 | 边框与外观 | 7 | `Orbs.frameLX`、`Orbs.frameLY`、`Orbs.frameRX`、`Orbs.frameRY`、`Orbs.frameScale`、`Orbs.showFrame`、`Orbs.showGloss` |
 
-## 背包与拾取 · 34 项
+## 背包与拾取 · 38 项
 
 | 对象 | 组 | 项数 | 现有设置 ID |
 |---|---|---:|---|
-| 拾取与投骰 | 外观 | 5 | `Loot.glow_threshold`、`Loot.quality_border`、`Loot.quality_glow`、`Loot.scale`、`Loot.show_item_type` |
+| 拾取与投骰 | 外观 | 9 | `Loot.extend_quality`、`Loot.fade_time`、`Loot.glow_threshold`、`Loot.hold_time`、`Loot.no_animation`、`Loot.quality_border`、`Loot.quality_glow`、`Loot.scale`、`Loot.show_item_type` |
 | 拾取与投骰 | 拾取与投骰 | 4 | `Loot.autoloot`、`Loot.autopickup_bop`、`Loot.mousecursor`、`Loot.roll_rarity_timer` |
 | 物品与商人 | 物品与商人 | 8 | `Items.bagRightClick`、`Items.bagSearch`、`Items.itemDetails`、`Items.professionDetails`、`Items.qualityBorders`、`Items.sellJunkButton`、`Items.stockDetails`、`Items.vendorPrice` |
 | 背包 | 基础与功能 | 6 | `Bags.bagAlpha`、`Bags.bagScale`、`Bags.freeSlots`、`Bags.hoverShow`、`Bags.showToggle`、`Bags.toggleBags` |

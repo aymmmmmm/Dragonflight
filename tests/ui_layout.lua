@@ -15,6 +15,22 @@ local function near(a, b)
     assert(math.abs(a-b)<0.001, tostring(a).." ~= "..tostring(b))
 end
 
+-- The same native label must keep its number style on direct size changes.
+do
+    local old=DFUI.tempDB.Player.levelSize
+    local font,offset=PlayerLevelText.SetFont,PlayerLevelText.SetShadowOffset
+    local size,flags,x,y
+    function PlayerLevelText:SetFont(path,n,style) size,flags=n,style end
+    function PlayerLevelText:SetShadowOffset(dx,dy) x,y=dx,dy end
+    DFUI:SetTempDB("Player","levelSize",16)
+    local chinese=GetLocale()=="zhCN" or GetLocale()=="zhTW"
+    local expected=chinese and "OUTLINE" or ""
+    assert(size==16 and flags==expected and x==(chinese and 0 or 1) and y==-x)
+    DFUI:SetTempDB("Player","levelSize",old)
+    assert(size==old and flags==expected)
+    PlayerLevelText.SetFont,PlayerLevelText.SetShadowOffset=font,offset
+end
+
 -- Reload the suffix without a UNIT_HEALTH event, then restore the original profile.
 do
     local t=DFUI.unitTexts.player
@@ -75,9 +91,41 @@ do
             end
         end
     end
+    -- Stage a different shape using the editor path, then return to exact settings.
+    for _,entry in ipairs(bars) do
+        local key,bar=entry[1],entry[2]
+        local db=DFUI.tempDB.Bars
+        local grid,gap,scale=db[key.."Grid"],db[key.."Spacing"],db[key.."Scale"]
+        local baseW,baseH=bar.w,bar.h
+        local stage=assert(DFUI.PreviewBarLayout[bar])
+        stage(.85,4.5,3)
+        near(bar.w,157.5) near(bar.h,117) near(bar.scale,.85)
+        assert(grid==db[key.."Grid"] and gap==db[key.."Spacing"] and scale==db[key.."Scale"])
+        stage(scale,gap,grid)
+        near(bar.w,baseW) near(bar.h,baseH) near(bar.scale,scale)
+    end
+    log("PASS layout: all five action grids preview and restore without writing settings")
     DFUI:SetTempDB("Bars","mainBarBG",false)
     DFUI:SetTempDB("Bars","mainBarGrid",1)
     assert(not DFUI.actionBarBGleft:IsShown())
+    -- Applying spacing later through the settings UI must retain custom wrapping.
+    local name=DFUI_CUR_PROFILE[UnitName("player")] or "Default"
+    local old=DFUI_CUR_PROFILE.__layouts
+    for _,v in ipairs({{"DFUI_ShapeshiftBar","ShapeshiftButton","shapeshiftSpacing"},{"DFUI_PetBar","PetActionButton","petbarSpacing"}}) do
+        local id,prefix,key=unpack(v)
+        local p={point="BOTTOM",ox=5,oy=22}
+        local prior,original=DFUI_FRAMEPOS[id],DFUI.tempDB.Bars[key]
+        DFUI_FRAMEPOS[id]=p
+        DFUI_CUR_PROFILE.__layouts={[name]={meta={cols={[id]=2}},positions={[id]=p}}}
+        local first,third=_G[prefix.."1"],_G[prefix.."3"]
+        first:SetWidth(32) first:SetHeight(32)
+        DFUI:SetTempDB("Bars",key,7)
+        assert(third.point[1]=="TOPLEFT" and third.point[2]==first and third.point[4]==0 and third.point[5]==-39,"spacing reset "..id)
+        DFUI_CUR_PROFILE.__layouts=old
+        DFUI_FRAMEPOS[id]=prior
+        DFUI:SetTempDB("Bars",key,original)
+    end
+    log("PASS layout: changing spacing retains stance and pet columns")
     log("PASS 06: all grids, offsets, sizes, scaling order, bonus buttons and background")
 end
 
@@ -194,7 +242,12 @@ do
         run("Collector")
         local pane=MinimapButtonCollector
         assert(pane.parent==Minimap and DFUI.toggleButton.parent==Minimap)
-        fire(pane,"OnUpdate",.2)
+        local watcher
+        for _,f in ipairs(created) do
+            if f.parent==Minimap and rawget(f,"ADDON_LOADED") then watcher=f end
+        end
+        fire(watcher,"OnUpdate",.2)
+        assert(not watcher:GetScript("OnUpdate") and DFUI.toggleButton:IsShown())
         for _, f in ipairs(created) do
             if f.parent==pane and f:GetScript("OnDragStart") then table.insert(handles,f) end
         end
@@ -213,7 +266,7 @@ do
         assert(native==2 and not handles[1]:IsShown())
         fire(DFUI.toggleButton,"OnClick","RightButton")
         assert(handles[1]:IsShown() and handles[1].mouse)
-        return pane,handles,src
+        return pane,handles,src,watcher
     end
     local pane,handles,src=load()
     local slots={}
@@ -236,7 +289,8 @@ do
     assert(DFUI.tempDB.Collector.buttonOrder[6]=="LayoutTest1")
     fire(h,"OnClick","RightButton")
     assert(not h:IsShown() and not h.mouse)
-    pane,handles,src=load()
+    local watcher
+    pane,handles,src,watcher=load()
     near(src[1].point[4],slots[6][1]-pane:GetRight())
     near(src[1].point[5],slots[6][2]-pane:GetTop())
     -- A resize or a late button during drag invalidates the original geometry.
@@ -254,7 +308,48 @@ do
     fire(h,"OnDragStop")
     assert(DFUI.tempDB.Collector.buttonOrder[1]==original)
     assert(table.getn(DFUI.tempDB.Collector.buttonOrder)==7 and late.parent==pane)
-    log("PASS 07: six slots, scaled icons, native handler, outside drop and reload")
+    pane:Hide()
+    local function addLate(name)
+        local b=CreateFrame("Button",name,Minimap)
+        b:SetWidth(30) b:SetHeight(30) b:SetScript("OnClick",noop)
+        table.insert(src,b)
+        return b
+    end
+    -- pfQuest uses clickable, recycled 14/18px buttons as map data, not addon launchers.
+    local node=addLate("pfMiniMapPin1")
+    node:SetWidth(18) node:SetHeight(18)
+    node:SetPoint("CENTER",Minimap,"CENTER",40,0)
+    local fake=addLate("GatherNoteCompatFake23")
+    table.insert(DFUI.tempDB.Collector.buttonOrder,"pfMiniMapPin1")
+    local eighth=addLate("LayoutTest8")
+    fire(watcher,"OnEvent","LateAddon",nil,"ADDON_LOADED")
+    fire(watcher,"OnUpdate",.2)
+    assert(DFUI.toggleButton.countLabel.text=="8")
+    assert(eighth.parent==pane and not pane:IsShown() and not watcher:GetScript("OnUpdate"))
+    assert(node.parent==Minimap and fake.parent==Minimap and node.point[4]==40)
+    local ninth=addLate("pfQuestIcon")
+    fire(DFUI.toggleButton,"OnClick","LeftButton")
+    assert(DFUI.toggleButton.countLabel.text=="9")
+    assert(ninth.parent==pane and table.getn(DFUI.tempDB.Collector.buttonOrder)==9)
+    assert(node.parent==Minimap and node.point[2]==Minimap and node:GetScript("OnClick")==noop)
+    assert(fake.parent==Minimap and not node:GetScript("OnDragStop"))
+    log("PASS: collector leaves pfQuest pins in place and collects only its launcher")
+    assert(DFUI.tempDB.Collector.buttonOrder[1]==original)
+    -- An empty initial scan hides the toggle, so the delayed scan must run independently.
+    Minimap=CreateFrame("Frame")
+    src={}
+    function Minimap:GetChildren() return MinimapButtonCollector,DFUI.toggleButton,unpack(src) end
+    run("Collector")
+    for _,f in ipairs(created) do
+        if f.parent==Minimap and rawget(f,"ADDON_LOADED") then watcher=f end
+    end
+    fire(watcher,"OnUpdate",.2)
+    assert(not DFUI.toggleButton:IsShown())
+    local first=addLate("LayoutTestFirst")
+    fire(watcher,"OnEvent","FirstLateAddon",nil,"ADDON_LOADED")
+    fire(watcher,"OnUpdate",.2)
+    assert(first.parent==MinimapButtonCollector and DFUI.toggleButton:IsShown())
+    log("PASS 07: slots, scale, native handler, outside drop, reload and late buttons")
 end
 
 -- 08: run both spell event types through the real cast bar.
@@ -285,7 +380,14 @@ do
             DFUI:SetTempDB("Cast","showTime",true)
         end
     end
-    log("PASS 08: casting, channels, names, timer toggle, offsets, alignment")
+    local icon,crop=nil,DFUI.ItemArt.Icon
+    DFUI.ItemArt.Icon=function(tex) icon=tex crop(tex) end
+    DFUI:SetTempDB("Cast","showIcon",true)
+    local frostbolt=DFUI_Libs.plateData.dyndebuffs.Frostbolt
+    fire(f,"OnEvent",DFUI_Libs.spells[frostbolt] and frostbolt or "Frostbolt",3000,"SPELLCAST_START")
+    DFUI.ItemArt.Icon=crop
+    assert(icon and icon.w==18 and icon.h==18)
+    log("PASS 08: casting, channels, names, timer toggle, offsets, alignment and icon crop")
 end
 
 -- Swing timer rows share the cast bar skin, but only the outer anchor is draggable.
@@ -675,7 +777,13 @@ do
     UnitLevel=function() return 60 end
     local full="这是一个很长的队友名"
     UnitName=function() return full end
+    local scan=DFUI_Libs.libtipscan
+    local effect=GetLocale()=="zhCN" and "致命毒药 V" or "Deadly Poison V"
+    DFUI_Libs.libtipscan={GetScanner=function()
+        return {SetUnitDebuff=noop,GetLine=function() return effect end}
+    end}
     run("Focus")
+    DFUI_Libs.libtipscan=scan
     DFUI.Focus:SetFocusUnit("party1")
     local f=DFUIFocusFrame
     fire(f,"OnUpdate",.3)
@@ -689,11 +797,59 @@ do
     fire(f,"OnLeave")
     assert(not GameTooltip:IsShown())
     log("PASS 16/30: focus name, hover, level, close and offline text")
+    local exists,version,draw=UnitExists,SUPERWOW_VERSION,SetPortraitTexture
+    local guid,last,calls="0xA",nil,0
+    SUPERWOW_VERSION="fixture"
+    function UnitExists(u) if u=="party1" then return true,guid end end
+    function SetPortraitTexture(tex,u)
+        assert(tex==f._dfPortrait and (u=="party1" or u=="player"))
+        last,calls=u=="player" and u or guid,calls+1
+    end
+    for _,id in ipairs({"0xA","0xB","0xC"}) do
+        guid=id
+        DFUI.Focus:SetFocusUnit("party1")
+        fire(f,"OnUpdate",.3)
+        assert(last==guid and f._dfPortrait:IsShown())
+        if id=="0xB" then
+            DFUI.Focus:ClearFocus()
+            assert(not f._dfPortrait:IsShown())
+        end
+    end
+    assert(calls==3)
+    fire(f,"OnEvent","party2",nil,"UNIT_PORTRAIT_UPDATE")
+    assert(calls==3)
+    fire(f,"OnEvent","party1",nil,"UNIT_PORTRAIT_UPDATE")
+    assert(calls==4)
+    DFUI.Focus:ClearFocus()
+    DFUI.ShowFocusPreview()
+    assert(last=="player" and f._dfPortrait:IsShown())
+    DFUI.HideFocusPreview()
+    assert(not f._dfPortrait:IsShown())
+    UnitExists,SUPERWOW_VERSION,SetPortraitTexture=exists,version,draw
+    log("PASS: focus identity, portrait changes, clear and preview")
+    local dead,ghost,health=UnitIsDead,UnitIsGhost,UnitHealth
+    UnitIsDead,UnitIsGhost,UnitHealth=noop,noop,function() return 75 end
+    local debuff,connected,hp,mana=UnitDebuff,UnitIsConnected,UnitHealthMax,UnitManaMax
+    UnitIsConnected=function() return true end
+    UnitHealthMax=function() return 100 end
+    UnitManaMax=function() return 0 end
+    UnitDebuff=function(u,i) if i==1 then return "Poison",5,"Poison" end end
+    DFUI.Focus:SetFocusUnit("party1")
+    fire(f,"OnUpdate",.3)
+    local b=f._dfDebuffs[1]
+    assert(b.timer:IsShown() and b.timer.text=="12" and b.count.text==5 and b.count:IsShown())
+    assert(b.timer.point[1]=="BOTTOM" and b.count.point[1]=="TOPRIGHT")
+    assert(b.timer.dfCombatSize+b.count.dfCombatSize<b:GetWidth())
+    DFUI.Focus:ClearFocus()
+    UnitIsDead,UnitIsGhost,UnitHealth=dead,ghost,health
+    UnitDebuff,UnitIsConnected,UnitHealthMax,UnitManaMax=debuff,connected,hp,mana
+    log("PASS: localized focus poison, separate stack and timer anchors")
+
 end
 
 -- Inspect the actual mini-frame callbacks, including percentage-only units and reuse.
 do
-    for key in string.gfind("PetFrame PetName PetFrameTexture TargetofTargetHealthBar TargetofTargetManaBar TargetofTargetName TargetofTargetTexture TargetofTargetPortrait TargetofTargetFrameDebuff1 TargetofTargetBackground","%S+") do
+    for key in string.gfind("PetFrame PetName PetFrameTexture PetPortrait TargetofTargetHealthBar TargetofTargetManaBar TargetofTargetName TargetofTargetTexture TargetofTargetPortrait TargetofTargetFrameDebuff1 TargetofTargetBackground","%S+") do
         _G[key]=CreateFrame(nil,key)
     end
     for i=1,4 do
@@ -730,6 +886,12 @@ do
     end
     run("Mini")
     CreateFrame=create
+    assert(PetPortrait.w==36 and PetPortrait.h==36 and PetPortrait.point[2]==PetFrameTexture)
+    assert(PetPortrait.point[4]==24.5 and PetPortrait.point[5]==-24)
+    assert(TargetofTargetTexture.w==112 and TargetofTargetTexture.h==56)
+    near(TargetofTargetTexture.point[4]+24.5*112/128,21.9375)
+    near(-TargetofTargetTexture.point[5]+24*56/64,22)
+    assert(TargetofTargetPortrait.w==32 and TargetofTargetPortrait.h==32)
     DFUI:SetTempDB("Mini","noTotPercent",false)
     local tot=labels["54/13"]
     assert(tot.text=="30%" and tot.dfBarFit.percent=="")
@@ -807,6 +969,54 @@ do
     log("PASS: immediate mini party resources, intermediate health, nested updates and hidden party")
     DFUI.Typography.Bar=bar
     log("PASS: pet, party and target-of-target text callbacks")
+end
+
+-- Match the square dispel outline in the 128x64 client atlas.
+do
+    local border,button=CreateFrame(),CreateFrame()
+    function border:SetTexCoord(...) self.uv=arg end
+    function border:SetAllPoints(owner) self.owner=owner end
+    DFUI.StyleDebuffBorder(border,button)
+    local uv=border.uv
+    assert(border.owner==button and uv[1]*128==39 and uv[2]*128==73 and uv[3]==0 and uv[4]*64==34)
+    log("PASS: dispel border atlas and owner")
+end
+
+-- Model an existing XML crop and a client that resets UVs on texture changes.
+do
+    for name in string.gfind("TargetFrame TargetFrameHealthBar TargetFrameNameBackground TargetFrameTexture TargetFrameBackground TargetFrameManaBar TargetLevelText TargetDeadText","%S+") do
+        _G[name]=CreateFrame("Frame",name)
+    end
+    TargetFrame.name,TargetFrame.portrait=CreateFrame(),CreateFrame()
+    TargetHPText,TargetHPPercText=nil,nil
+    UnitExists=function() return false end
+    local classification="normal"
+    UnitClassification=function() return classification end
+    for _,tex in {TargetFrameTexture,TargetFrameBackground} do
+        function tex:SetTexCoord(...) self.uv=arg end
+        function tex:SetTexture(path) self.path=path self.uv=nil end
+        function tex:GetTexture() return self.path end
+    end
+    TargetFrame_UpdateChallenges=function() TargetFrameTexture:SetTexture("UI-TargetingFrame_HC") end
+    TargetFrame_CheckDead=function() end
+    run("Target")
+    local function check(tex,file)
+        local uv=tex.uv
+        assert(tex.w==256 and tex.h==128 and string.find(tex.path,file,1,true),tex.path)
+        assert(uv and uv[1]==0 and uv[2]==1 and uv[3]==0 and uv[4]==1)
+    end
+    check(TargetFrameBackground,"DF1-Background.blp")
+    check(TargetFrameTexture,"DF1.blp")
+    local p=TargetFrame.portrait
+    assert(p.w==62 and p.h==62 and p.point[4]==-71 and p.point[5]==-44)
+    for class,file in {normal="DF1",worldboss="-Boss",rareelite="-RareElite",elite="-Elite",rare="-Rare"} do
+        classification=class
+        TargetFrame_CheckClassification()
+        check(TargetFrameTexture,file..".blp")
+    end
+    TargetFrame_UpdateChallenges("player")
+    check(TargetFrameTexture,"DF1.blp")
+    log("PASS: target portrait, classification and challenge frame UVs")
 end
 
 -- Exercise actual map controls against native mouse-up and recycled pfQuest pins.
@@ -2218,4 +2428,39 @@ do
         log("PASS: map journal filters, pfQuest shared pins, hover, watch, search, scrolling, folding and native fallback")
     end
     log("PASS: scaled map pin, native clicks, character restore, draft chat, filters, pfQuest reuse, expiry and zone cleanup")
+end
+
+
+-- Native taxi portraits are updated by the client before TAXIMAP_OPENED.
+do
+    local create,listener=CreateFrame,nil
+    function CreateFrame(...)
+        local f=create(unpack(arg))
+        local register=f.RegisterEvent
+        function f:RegisterEvent(key)
+            if key=="TAXIMAP_OPENED" then listener=self end
+            register(self,key)
+        end
+        return f
+    end
+    TaxiFrame,TaxiMerchant,TaxiPortrait=nil,nil,nil
+    run("Taxi")
+    TaxiFrame=CreateFrame("Frame","TaxiFrame")
+    TaxiPortrait=TaxiFrame:CreateTexture()
+    function TaxiPortrait:SetParent(parent) self.owner=parent end
+    local target=true
+    UnitExists=function(u) return u=="npc" or u=="target" and target or u=="player" end
+    SetPortraitTexture=function(p,u) assert(u=="npc") p.drawn=u end
+    for _,v in ipairs({true,false}) do
+        target=v
+        SetPortraitTexture(TaxiPortrait,"npc")
+        fire(listener,"OnEvent",nil,nil,"TAXIMAP_OPENED")
+        local bg=TaxiFrame.dfCustomBg
+        assert(TaxiPortrait.owner==bg and TaxiPortrait.drawn=="npc" and TaxiPortrait:IsShown())
+        assert(not bg.dfTaxiPortrait and not bg.portrait:IsShown())
+        fire(listener,"OnEvent","OtherAddon",nil,"ADDON_LOADED")
+        assert(bg==TaxiFrame.dfCustomBg and TaxiPortrait.point[2]==bg.edges[1])
+    end
+    CreateFrame=create
+    log("PASS: single native taxi NPC portrait, late loading and target changes")
 end

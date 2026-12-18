@@ -32,19 +32,23 @@
 | `roll.lua` | 474 | InitLootRoll + 10 局部函数 | 投骰框体 + 追踪系统（由 loot.lua 调用初始化） |
 | **合计** | **1122** | — | |
 
-### 配置项（10个）
+### 配置项（14 个）
 
 | 配置项 | 类型 | 默认值 | 分组 |
 |--------|------|--------|------|
 | enabled | bool | true | — |
 | mousecursor | checkbox | true | 基础 |
 | autoloot | checkbox | false | 基础 |
-| autopickup_bop | checkbox | true | 基础 |
+| autopickup_bop | checkbox | false | 基础 |
 | scale | slider | 1.0 | 外观 |
 | quality_border | checkbox | true | 外观 |
 | quality_glow | checkbox | true | 外观 |
 | glow_threshold | slider | 2 | 外观 |
 | show_item_type | checkbox | true | 外观 |
+| hold_time | slider | 0.5 秒（0 至 3 秒） | 外观 |
+| fade_time | slider | 0.3 秒（0 至 1 秒） | 外观 |
+| extend_quality | checkbox | true | 外观 |
+| no_animation | checkbox | false | 外观 |
 | roll_rarity_timer | checkbox | true | 投骰 |
 
 ---
@@ -72,7 +76,9 @@
 | 钓鱼音效 | ✅ `IsFishingLoot()` 检测 |
 | BoP 自动确认 | ✅ 单人模式 `ConfirmLootSlot()` |
 | 自动拾取（Lua层） | ✅ DFUI设置/Shift键/arg1 |
-| 自动拾取渐隐 | ✅ 5秒停留 → 3秒渐隐 |
+| 自动拾取渐隐 | ✅ 0.1 秒淡入。拾取结束后默认停留 0.5 秒，再用 0.3 秒缓出。已拾取行保持 85% 不透明度。 |
+| 品质延长展示 | ✅ 仅按最高品质加时，绿装加 0.3 秒，蓝装及以上加 1 秒。 |
+| 等待及连续拾取 | ✅ 收到 LOOT_CLOSED 才开始计时。新掉落打断旧动画并直接显示。手动拾取立即收窗。 |
 | SuperWoW DLL兼容 | ✅ `GetNumLootItems()==0` 不显示 |
 | 槽位重排 | ✅ `RelayoutSlots()` 手动拾取后剩余上移 |
 | 缩放设置回调 | ✅ 实时生效 |
@@ -181,7 +187,7 @@ WoW 原生 `UI-GroupLoot-Dice/Coin/Pass` 纹理内置 padding 不一致。方案
 | 模块注册 + defaults | 4-15 | 10个配置项 |
 | SafeQualityColor | 61 | nil 安全品质色 |
 | PositionFrameAtCursor | 65 | 鼠标跟随 + 边界检测 |
-| StopFade / StartFade | 85-116 | 自动拾取渐隐状态机 |
+| Animate / StartFade | 拾取动画 | 统一控制窗口淡入、自动拾取停留和缓出 |
 | SetupSlotVisuals | 121-205 | 槽位视觉构建 |
 | ApplySlotQuality | 207-218 | 品质边框/高亮应用 |
 | CreateSlot | 223-276 | LootButton 交互槽位 |

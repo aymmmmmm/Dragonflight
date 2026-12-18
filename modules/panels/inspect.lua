@@ -117,14 +117,19 @@ DFUI:NewMod("Inspect", 5, function()
         local illustName
         local function UpdateTalentIllust()
             local path = TWTalentFrameBackgroundTopLeft and TWTalentFrameBackgroundTopLeft:GetTexture()
-            local _, _, name = string.find(path or "", "([^\\/]+)%-TopLeft$")
-            if name == illustName then return end
-            illustName = name
-            if name and illust:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\talents\\dfbg_" .. string.lower(name)) then
+            local base = string.lower(path or "")
+            base = string.gsub(base, "%.blp$", "")
+            base = string.gsub(base, "%.tga$", "")
+            local _, _, name = string.find(base, "([^\\/]+)%-topleft$")
+            if name and name == illustName and illust:GetTexture() then return end
+            if name and DFUI.TrySetTexture(illust, "Interface\\AddOns\\Dragonflight\\media\\tex\\talents\\dfbg_" .. name) then
+                illustName = name
                 FitIllust()     -- 换树后重设采样窗口（SetTexture 后一律重设，别赌 texcoord 是否被保留）
                 illust:Show()
             else
-                illust:Hide()   -- 解析失败/无对应 illust 的树 → 只留暗岩石凹陷底
+                -- 保留凹陷底，下一次同步继续尝试，避免残留上一个天赋树的插画。
+                illustName = nil
+                illust:Hide()
             end
         end
         -- inset 建出来时是 Hide 状态，双锚 frame 此时 GetTop 可能为 nil（上面已守卫 → no-op）
@@ -166,12 +171,17 @@ DFUI:NewMod("Inspect", 5, function()
                 local tab=getglobal("TWTalentFrameTab"..i)
                 if tab and tab.SetSelected then
                     tab:ClearAllPoints()
-                    tab:SetPoint("TOPLEFT",customBg,"TOPLEFT",50+(i-1)*94,-33)
+                    tab:SetPoint("TOPLEFT",customBg,"TOPLEFT",50+(i-1)*94,-26)
                     tab:SetWidth(91)
+                    tab:SetHeight(32)
                     tab:RefreshSubTabWidth()
                     tab:SetSelected(i==TWTalentFrame.selectedTab)
                     local text=tab:GetFontString()
-                    if text then text:SetWidth(85) end
+                    if text then
+                        text:SetWidth(85)
+                        text:ClearAllPoints()
+                        text:SetPoint("CENTER",tab,"CENTER",0,tab._dfSelState and -4 or -8)
+                    end
                 end
             end
         end
@@ -227,12 +237,9 @@ DFUI:NewMod("Inspect", 5, function()
 
         -- 头像
         if InspectFramePortrait then
-            InspectFramePortrait:SetParent(customBg)
-            InspectFramePortrait:ClearAllPoints()
-            InspectFramePortrait:SetPoint("TOPLEFT",customBg,"TOPLEFT",-5,7)
             InspectFramePortrait:SetWidth(62)
             InspectFramePortrait:SetHeight(62)
-            InspectFramePortrait:SetDrawLayer("BORDER", 0)
+            DFUI.AttachPortrait(customBg, InspectFramePortrait)
         end
 
         local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(InspectFrame) end)
@@ -287,12 +294,17 @@ DFUI:NewMod("Inspect", 5, function()
         crest:SetHeight(42)
         crest:SetPoint("BOTTOM",waiting,"TOP",0,10)
         crest:Hide()
+        local diagnostic=DFUI.tools.HelpButton(status)
+        diagnostic:SetPoint("LEFT",waiting,"RIGHT",0,0)
+        status.diagnostic=diagnostic
         local function pending(cn,en)
+            diagnostic:SetHelp()
             waiting:SetText(GetLocale()=="zhCN" and cn or en)
             waiting:Show()
         end
         local readingTalents
         local function stopReading()
+            diagnostic:SetHelp()
             readingTalents=nil
             status:SetScript("OnUpdate",nil)
             status:UnregisterEvent("CHAT_MSG_ADDON")
@@ -339,10 +351,12 @@ DFUI:NewMod("Inspect", 5, function()
         local function addPage(id,label,width)
             if pages[id] then tabs[id]=customBg:AddTab(label,function() showPage(id) end,width) end
         end
-        addPage(1,"角色",60)
-        addPage(2,"荣誉",60)
-        addPage(4,"天赋",60)
-        addPage(3,"竞技场",60)
+        addPage(1,"角色",72)
+        addPage(2,"荣誉",72)
+        addPage(4,"天赋",72)
+        -- 本服观察天赋的超时提示要求再次点击当前页发起重试。
+        if tabs[4] then tabs[4].retryOnClick=true end
+        addPage(3,"竞技场",72)
         if InspectArenaFrame then
             HookScript(InspectArenaFrame,"OnEvent",function()
                 if not recording or event~="CHAT_MSG_ADDON" or arg1~="TW_ARENA"
@@ -428,8 +442,18 @@ DFUI:NewMod("Inspect", 5, function()
                 else
                     cn,en="未检测到天赋请求","No talent request detected"
                 end
-                pending(cn..string.format("\n回包 %d  ·  分系 %d  ·  天赋 %d\n点击「天赋」重试",t.raw,t.tabs,t.nodes),
-                    en..string.format("\nPackets %d  ·  Trees %d  ·  Talents %d\nClick Talents to retry",t.raw,t.tabs,t.nodes))
+                local zh=GetLocale()=="zhCN"
+                local label,english="数据不完整","Incomplete talent data"
+                if t.unavailable then label,english="暂时无法观察","Target unavailable"
+                elseif t.mismatch then label,english="目标不符","Target mismatch"
+                elseif t.tabs+t.nodes==0 and t.raw==0 and not t.otherPrefix then
+                    label,english="读取超时","Request timed out"
+                end
+                local check=t.unavailable or t.mismatch
+                pending(label..(check and "\n核对目标后点击「天赋」重试" or "\n点击「天赋」重试"),
+                    english..(check and "\nCheck target, then click Talents to retry" or "\nClick Talents to retry"))
+                diagnostic:SetHelp(zh and label or english,
+                    (zh and cn or en)..string.format(zh and "\n回包 %d  ·  分系 %d  ·  天赋 %d" or "\nPackets %d  ·  Trees %d  ·  Talents %d",t.raw,t.tabs,t.nodes))
             end
             -- Turtle resets SPEC when it requests B, but keeps loadedFor=A
             -- until B's END. Reopening A in that gap would render B under A.

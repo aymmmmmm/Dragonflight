@@ -159,28 +159,7 @@ function W:Reset(r)
     elseif ok then self:Refresh() end
 end
 function W:Prerequisite(r)
-    if r.field then
-        if r.field.def.mod=="Cooldowns" and not DFUI.Plates.active.config.useSharedTimers then return "full.dfui.useSharedTimers" end
-    elseif r.tab~=4 and S.entries[r.m..".enabled"] and not r.widget and not r.pendingKind then return r.m..".enabled"
-    elseif r.tab==17 and r.k~="masterOn" and not DFUI:GetTempDB("Assist","masterOn") then return "Assist.masterOn"
-    elseif (r.m=="Player" or r.m=="Target") and (r.k=="textColoringHealth" or r.k=="textColoringResource")
-        and DFUI.Tweaks:On(22)=="生命渐变与资源色" then return "Colors.statusTextMode"
-    elseif r.id=="Loot.autoloot" and S:Reason(r)==S.reasonText.shiftLoot then return "SuperWoW.shiftloot"
-    elseif r.id=="Loot.autoloot" and S:Reason(r)==S.reasonText.autoLoot then return "SuperWoW.autoloot"
-    elseif r.id=="Loot.autopickup_bop" and S:Reason(r)==S.reasonText.autoBoP then return "Assist.autoBoP"
-    elseif r.id=="Nameplates.castbar" and DFUI.Plates.active then return "full.nameplates.showcastbar"
-    elseif r.id=="Errors.bugAutoToast" and S:Reason(r) then return "Errors.hideErrors"
-    elseif r.m=="Raid" and S:ModeReason(r.m,r.k) then
-        return DFUI:GetTempDB("Raid","compact") and "Raid.compact" or "Raid.hidePower"
-    end
-    local parent=r.dep
-    for i=1,12 do
-        if not parent then break end
-        local entry=S.entries[r.m.."."..parent]
-        if not entry then break end
-        if not DFUI:GetTempDB(r.m,parent) then return entry.id end
-        parent=entry.dep
-    end
+    return S:Prerequisite(r)
 end
 function W:Actions(row,r)
     local w=row.input
@@ -359,6 +338,23 @@ function W:InitActions()
     if not S.panel then S:Build() end
     S.settingsTab:Hide()
     S.heading:Hide()
+    S.quickLabel:Hide()
+    S.headerLine:Hide()
+    S.footerLine:Hide()
+    S.keyHint:Hide()
+    local quickX=120
+    for _,btn in ipairs(S.quickButtons) do
+        local width=btn:GetWidth()>74 and 80 or 54
+        place(btn,S.panel,quickX,471)
+        btn:SetWidth(width)
+        self:Font(btn.text,12,width-8)
+        quickX=quickX+width+3
+    end
+    place(S.status,S.panel,23,477)
+    for i,btn in ipairs({S.prevPage,S.nextPage}) do
+        btn:ClearAllPoints()
+        btn:SetPoint("TOPRIGHT",S.panel,"TOPRIGHT",i==1 and -103 or -20,-471)
+    end
     for _,r in pairs(S.entries) do
         r.search=nil
     end
@@ -367,10 +363,10 @@ function W:InitActions()
     edit:SetParent(title)
     edit:SetHeight(30)
     local hint,clear=edit.hint,edit.clearButton
-    self:Font(edit,13)
+    self:Font(edit,DFUI.Typography.body)
     self.placeholder=hint
     hint:SetText("搜索设置名称或设置键")
-    self:Font(self.placeholder,12)
+    self:Font(self.placeholder,DFUI.Typography.body)
     self.settingsTab=place(T.CreateButton(title,S.tabLabels.settings,80,30,true),title,16,self.headerHeight-30)
     self.settingsTab:SetScript("OnClick",function()
         if W.origin then W:ExitSearch()
@@ -419,6 +415,9 @@ function W:InitActions()
     S.panel:SetFrameLevel(b.mainFrame:GetFrameLevel()+6)
     for i,row in ipairs(S.rows) do
         place(row,S.panel,20,55+51*(i-1))
+        row:SetHeight(50)
+        row.reset:ClearAllPoints()
+        row.reset:SetPoint("RIGHT",row,"RIGHT",-6,0)
         skin.ListEntry(row)
         self:Font(row.title,13)
         self:Font(row.path,12)

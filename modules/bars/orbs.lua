@@ -22,6 +22,19 @@ DFUI:NewDefaults("Orbs", {
     lowHealthAlert = {0.25, "slider", {0.1, 0.5, 0.05}, "showOrbs", "警告", 16, "低血量警告阈值", nil, nil},
 })
 
+-- orb_filling21 的有效圆面是中间 226 行。底部仍锚定整张图，保持与阴影对齐。
+local art = {gloss = .35, glowMin = .4, glowMax = .8}
+DFUI.OrbArt = art
+function art.FillHeight(pct)
+    return (15 + 226 * pct) / 256
+end
+
+local fallback = {[0] = {.2,.4,1}, [1] = {.9,.15,.15}, [2] = {1,.5,.2}, [3] = {1,.9,.2}}
+function art.PowerColor(pt)
+    local c = DFUI.powerColors and DFUI.powerColors[pt] or fallback[pt] or fallback[0]
+    return c[1], c[2], c[3]
+end
+
 DFUI:NewMod("Orbs", 6, function()
     -- clean up stale keys from previous versions
     local staleKeys = {"replaceGryphons", "frameCropBottom", "frameXOffset", "frameYOffset", "frameDecorX", "frameDecorY", "showFrameDecor"}
@@ -78,7 +91,7 @@ DFUI:NewMod("Orbs", 6, function()
         orb.gloss = orb:CreateTexture(nil, "OVERLAY")
         orb.gloss:SetTexture(texpath .. "orb_gloss.tga")
         orb.gloss:SetAllPoints()
-        orb.gloss:SetAlpha(0.35)
+        orb.gloss:SetAlpha(art.gloss)
         if not setup.showGloss then orb.gloss:Hide() end
 
         orb.lowGlow = orb:CreateTexture(nil, "BACKGROUND")
@@ -103,17 +116,15 @@ DFUI:NewMod("Orbs", 6, function()
             if pct < 0 then pct = 0 end
             if pct > 1 then pct = 1 end
 
-            -- skip if unchanged
-            local rounded = math.floor(pct * 1000)
-            if rounded == self.lastPct then return end
-            self.lastPct = rounded
-
-            if pct <= 0.001 then
+            if pct == self.lastPct then return end
+            self.lastPct = pct
+            if pct == 0 then
                 self.fill:Hide()
             else
+                local height = art.FillHeight(pct)
+                self.fill:SetHeight(ORB_SIZE * height)
+                self.fill:SetTexCoord(0, 1, 1 - height, 1)
                 self.fill:Show()
-                self.fill:SetHeight(ORB_SIZE * pct)
-                self.fill:SetTexCoord(0, 1, 1 - pct, 1)
             end
         end
 
@@ -183,22 +194,15 @@ DFUI:NewMod("Orbs", 6, function()
         [0] = "法力值", [1] = "怒气", [2] = "集中值", [3] = "能量",
     }
 
-    local function GetPowerColor(pt)
-        if DFUI.powerColors and DFUI.powerColors[pt] then
-            return DFUI.powerColors[pt]
-        end
-        -- fallback if Colors module not loaded
-        local fallback = {[0] = {0.2, 0.4, 1.0}, [1] = {0.9, 0.15, 0.15}, [2] = {1, 0.5, 0.2}, [3] = {1, 0.9, 0.2}}
-        return fallback[pt] or fallback[0]
-    end
-
     local function UpdatePowerColor()
         local pt = UnitPowerType("player")
-        local c = GetPowerColor(pt)
-        manaOrb.fill:SetVertexColor(c[1], c[2], c[3], 1)
+        manaOrb.fill:SetVertexColor(art.PowerColor(pt))
         manaOrb.tipTitle = POWER_NAMES[pt] or "法力值"
     end
     UpdatePowerColor()
+    local key = "Colors_colorRefresh_changed"
+    DFUI.callbacks[key] = DFUI.callbacks[key] or {}
+    table.insert(DFUI.callbacks[key], UpdatePowerColor)
 
     -- ================================================================
     -- Event-driven updates with change detection
@@ -207,6 +211,9 @@ DFUI:NewMod("Orbs", 6, function()
     eventFrame:RegisterEvent("UNIT_HEALTH")
     eventFrame:RegisterEvent("UNIT_MAXHEALTH")
     eventFrame:RegisterEvent("UNIT_MANA")
+    eventFrame:RegisterEvent("UNIT_MAXMANA")
+    eventFrame:RegisterEvent("UNIT_MAXENERGY")
+    eventFrame:RegisterEvent("UNIT_MAXRAGE")
     eventFrame:RegisterEvent("UNIT_RAGE")
     eventFrame:RegisterEvent("UNIT_ENERGY")
     eventFrame:RegisterEvent("UNIT_FOCUS")
@@ -277,10 +284,11 @@ DFUI:NewMod("Orbs", 6, function()
     local function StartGlowPulse()
         if glowActive then return end
         glowActive = true
+        healthOrb.lowGlow:SetAlpha(art.glowMin)
         glowPhase = 0
         eventFrame:SetScript("OnUpdate", function()
             glowPhase = glowPhase + arg1 * 3
-            healthOrb.lowGlow:SetAlpha(0.4 + 0.4 * math.abs(math.sin(glowPhase)))
+            healthOrb.lowGlow:SetAlpha(art.glowMin + (art.glowMax - art.glowMin) * math.abs(math.sin(glowPhase)))
         end)
     end
 
@@ -291,7 +299,7 @@ DFUI:NewMod("Orbs", 6, function()
     end
 
     local function SetLowAlert(orb, on)
-        if on then
+        if on and DFUI.tempDB.Orbs.showOrbs then
             orb.lowGlow:Show()
             StartGlowPulse()
         else
@@ -350,8 +358,14 @@ DFUI:NewMod("Orbs", 6, function()
     end
 
     callbacks.showText = function(v)
-        if v then healthOrb.text:Show(); manaOrb.text:Show()
-        else healthOrb.text:Hide(); manaOrb.text:Hide() end
+        if v then
+            callbacks.textFormat()
+            healthOrb.text:Show()
+            manaOrb.text:Show()
+        else
+            healthOrb.text:Hide()
+            manaOrb.text:Hide()
+        end
     end
 
     callbacks.textSize = function(v)
@@ -380,7 +394,7 @@ DFUI:NewMod("Orbs", 6, function()
         else
             healthOrb:Hide()
             manaOrb:Hide()
-            StopGlowPulse()
+            healthOrb:SetLowAlert(false)
         end
     end
 

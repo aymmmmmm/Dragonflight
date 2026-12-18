@@ -37,10 +37,17 @@ for name in string.gfind([[MailFrame InboxFrame InboxCloseButton MailFrameTab1 M
 local env=DFUI:GetEnv()
 env.CenterFrame=noop
 DFUI.NewCallbacks=noop
+local mailIcon,corner=CreateFrame(),CreateFrame()
+function MailFrame:GetRegions() return mailIcon end
+function mailIcon:GetObjectType() return "Texture" end
+function mailIcon:GetTexture() return "Mail-Icon" end
+function mailIcon:SetWidth(w) self.width=w end
+function mailIcon:SetPoint(p,t,r,x,y) self.point,self.target,self.relative,self.x,self.y=p,t,r,x,y end
 DFUI.CreatePaperDollFrame=function(name,parent,w,h)
     local f=CreateFrame("Frame",name,parent)
     f.width,f.height=w,h
     f.Bg=CreateFrame()
+    f.edges={corner}
     f.AddTab=CreateFrame
     return f
 end
@@ -65,7 +72,10 @@ function GetSendMailPrice() return cost end
 function MoneyInputFrame_GetCopper() return value end
 MoneyInputFrame_ClearFocus=noop
 SendMailFrame_CanSend=noop
-SendMailFrame_Update=noop
+local attachment=CreateFrame()
+function attachment:SetTexCoord(...) self.crop=arg end
+function SendMailPackageButton:GetNormalTexture() return attachment end
+function SendMailFrame_Update() attachment.crop=nil end
 function GetContainerItemInfo(_,i)
     local it=inventory[i]
     if it then return it.texture,it.count,it.locked end
@@ -117,6 +127,11 @@ do
     count=0 InboxFrame_Update() assert(InboxFrame.drawn==1)
     assert(not SendMailFrame:GetScript("OnMouseWheel"))
 end
+SendMailFrame_Update()
+assert(attachment.crop[1]==4/64 and attachment.crop[4]==60/64)
+slots[1].icon.SetTexCoord=function(self,...) self.crop=arg end
+assert(mailIcon.point=="CENTER" and mailIcon.target==corner and mailIcon.relative=="CENTER")
+assert(mailIcon.x==.75 and mailIcon.y==-.75 and mailIcon.width==54 and mailIcon.height==54)
 local sender, inbox = workers[SendMailFrame], workers[InboxFrame]
 local function tick(f,delta)
     now=now+(delta or 1)
@@ -155,6 +170,19 @@ this=slots[1]
 this:GetScript("OnClick")()
 assert(not SendMailCODButton.disabled)
 for i=2,13 do add(i) end
+assert(string.find(SendMailMoneyText.text,"12 封 · 逐封计费 · 约360铜",1,true))
+assert(string.find(SendMailFrame.batchHelp.body,"不能寄钱"))
+assert(not SendMailFrame.batchHelp.restriction.hidden and string.find(SendMailFrame.batchHelp.restriction.text,"不支持付款取信"))
+local price=GetSendMailPrice
+GetSendMailPrice=function() return nil end
+SendMailFrame_Update()
+assert(not string.find(SendMailMoneyText.text,"约"))
+click()
+assert(not popup and sent==0)
+GetSendMailPrice=price
+SendMailFrame_Update()
+assert(slots[1].icon.crop[1]==4/64 and slots[1].icon.crop[4]==60/64)
+log("PASS: first and batch attachments use the same crop")
 this=SendMailMoneyGold
 this:SetText("10")
 this:GetScript("OnTextChanged")()
@@ -188,10 +216,21 @@ assert(sent==0)
 draft()
 click()
 inventory[2].count=3
+arg1=0
+fire(sender,"BAG_UPDATE")
+assert(slots[1].invalid and string.find(slots[1].count:GetText(),"!",1,true))
+local oldItem=inventory[2]
+inventory[2]=inventory[3]
+SendMailFrame_Update()
+assert(slots[1].invalid)
+inventory[2]=oldItem
 popup.OnAccept()
 tick(sender)
 assert(sent==0)
 inventory[2].count=2
+fire(sender,"ITEM_LOCK_CHANGED")
+assert(not slots[1].invalid and tostring(slots[1].count:GetText())=="2")
+log("PASS: mail detects changed stack or replacement and restores original attachment")
 click()
 popup.OnAccept()
 for i=1,12 do

@@ -57,6 +57,13 @@ function SoftHideFrame(frame)
     frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10000, 10000)
 end
 
+-- Some 1.12 clients return nil on a successful bind. A failed bind may
+-- retain the old texture, so only accept a matching readback in that case.
+function DFUI.TrySetTexture(region, path)
+    local ok = region:SetTexture(path)
+    return (ok and ok ~= 0) or (ok == nil and region:GetTexture() == path)
+end
+
 function HideFrameTextures(frame)
     local regions = {frame:GetRegions()}
     for _, region in ipairs(regions) do
@@ -347,6 +354,17 @@ function DFUI.GetTalentBonusPercent(talentName, percentIndex)
     return 0
 end
 
+-- The 1.12 client ships a single atlas for both the marker wheel and raid cells.
+function DFUI.SetRaidMark(icon,index)
+    icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+    if SetRaidTargetIconTexture then
+        SetRaidTargetIconTexture(icon,index)
+    else
+        local x,y=math.mod(index-1,4)/4,math.floor((index-1)/4)/4
+        icon:SetTexCoord(x,x+.25,y,y+.25)
+    end
+end
+
 -- Shared class icon TexCoord table
 DFUI_CLASS_ICON_COORDS = {
     WARRIOR = {0, 0.25, 0, 0.25},
@@ -630,9 +648,17 @@ end
 DFUI.APPLY_INNER_FRAME_ENABLED = true
 
 local IF_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
+
+-- 客户端 128×64 图集中的驱散框，四边各有 3 像素实边。
+function DFUI.StyleDebuffBorder(border, button)
+    border:SetTexture("Interface\\Buttons\\UI-Debuff-Overlays")
+    border:SetTexCoord(39/128, 73/128, 0, 34/64)
+    border:SetAllPoints(button)
+end
+
 -- 仅用于物品格。头像、天赋节点、驱散类型等仍使用各自的图集坐标。
 do
-    local art = {}
+    local art = {lootAlpha = .12}
     DFUI.ItemArt = art
     local path = IF_TEX .. "panels\\df\\professions\\slot_"
     local frames = {
@@ -640,8 +666,59 @@ do
         [3] = path .. "blue.tga", [4] = path .. "epic.tga", [5] = path .. "legendary.tga",
     }
 
+    -- 40×40 品质框裁片的内孔是 35×35，中心 (19.5,19.5)。
+    -- 用于普通尺寸方图，保留独立布局的容器格和专业材料格。
+    function art.BorderSize(size)
+        local side = size + 4
+        return side, side/80
+    end
+
+    function art.FitBorder(border, button, size)
+        local side, offset = art.BorderSize(size)
+        border:SetWidth(side)
+        border:SetHeight(side)
+        border:SetPoint("CENTER", button, "CENTER", offset, -offset)
+    end
+
     function art.Icon(tex)
         tex:SetTexCoord(4/64, 60/64, 4/64, 60/64)
+    end
+
+    -- The portrait API returns nil on success on some clients.
+    function art.TryPortrait(icon, path)
+        icon:SetTexCoord(0, 1, 0, 1)
+        if not SetPortraitToTexture then return false end
+        local ok, result = pcall(SetPortraitToTexture, icon, path)
+        return ok and result ~= false and result ~= 0
+    end
+
+    -- Size by the diagonal when a circular socket must display a square.
+    -- The caller keeps the socket center fixed, including in the preview.
+    function art.Portrait(icon, path, diameter)
+        if art.TryPortrait(icon, path) then return diameter end
+        icon:SetTexture(nil)
+        icon:SetTexture(path)
+        art.Icon(icon)
+        return diameter / math.sqrt(2)
+    end
+
+    -- 只在替代边框可见时让出原生普通层，保留按下、锁定和悬停状态。
+    function art.SlotRim(button, border, active)
+        local normal = button:GetNormalTexture()
+        if active then
+            -- 按钮松开时客户端可能重新显示普通层。只改透明度，不接管显隐。
+            if normal and button.dfuiRimAlpha == nil then
+                button.dfuiRimAlpha = normal:GetAlpha()
+                normal:SetAlpha(0)
+            end
+            border:Show()
+        else
+            border:Hide()
+            if normal and button.dfuiRimAlpha ~= nil then
+                normal:SetAlpha(button.dfuiRimAlpha)
+                button.dfuiRimAlpha = nil
+            end
+        end
     end
 
     -- 池化纹理可能刚画过染色图、空槽或发光层。每次重新指定裁剪和颜色。
@@ -671,6 +748,18 @@ do
         end
         tex:SetVertexColor(r, g, b, 1)
         tex:SetAlpha(alpha)
+    end
+
+    -- 角色和观察共用装备专用的加色层，普通物品仅保留原金属槽。
+    function art.Equipment(button, quality)
+        if not button.qualityBorder then return end
+        if quality and quality > 1 then
+            button.qualityBorderTex:SetVertexColor(DFUI.ItemInfo:Color(quality))
+            button.qualityBorder:Show()
+        else
+            button.qualityBorderTex:SetVertexColor(1, 1, 1, 1)
+            button.qualityBorder:Hide()
+        end
     end
 end
 local IF_ATLAS = IF_TEX .. "interface\\uiframe_inner.tga"
@@ -905,7 +994,7 @@ local RIT_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
 
 -- 复用 InputBoxVisualTemplate 的三段贴图。输入事件和清空后的业务由各面板负责。
 -- 调用时 EditBox 已设宽度，左端盖在其左侧多占 5 个单位。
-function DFUI.StylePanelSearch(input, size)
+function DFUI.StylePanelSearch(input, size, face)
     local function part(parent, layer, name, w, h, point, x, y)
         local t = parent:CreateTexture(nil, layer)
         t:SetTexture(RIT_TEX .. "bags\\search-" .. name .. ".tga")
@@ -921,7 +1010,7 @@ function DFUI.StylePanelSearch(input, size)
     input.glass = part(input, "OVERLAY", "glass", 10, 10, "LEFT", 1, -1)
     local hint = input:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     hint:SetPoint("LEFT", input, "LEFT", 16, 0)
-    DFUI.Typography.Search(input, hint, size)
+    DFUI.Typography.Search(input, hint, size, face)
     local clear = CreateFrame("Button", nil, input)
     clear:SetWidth(17)
     clear:SetHeight(17)
@@ -1664,8 +1753,8 @@ local function skinActionButton(btn)
     -- 原版图集的透明留边已为相邻按钮留出间距。
     local normal, hl = actionTextures(btn)
     btn:SetTextColor(unpack(DFUI.Typography.gold))
-    if btn.SetHighlightTextColor then btn:SetHighlightTextColor(1, 1, 1) end
-    if btn.SetDisabledTextColor then btn:SetDisabledTextColor(0.5, 0.5, 0.5) end
+    if btn.SetHighlightTextColor then btn:SetHighlightTextColor(unpack(DFUI.Typography.white)) end
+    if btn.SetDisabledTextColor then btn:SetDisabledTextColor(unpack(DFUI.Typography.disabled)) end
 
     local row, text, width, height
     local function refresh()
@@ -1673,6 +1762,7 @@ local function skinActionButton(btn)
         local on = en and en ~= 0 or false
         local down = on and btn:GetButtonState() == "PUSHED"
         local state = not on and AB_DISABLED or (down and AB_DOWN or AB_UP)
+        local availabilityChanged = (row == AB_DISABLED) ~= (state == AB_DISABLED)
         if row ~= state then
             row = state
             setActionFace(normal, row)
@@ -1680,10 +1770,10 @@ local function skinActionButton(btn)
         end
         -- 邮件的删除/退回共用同一按钮，帮助页会按标题动态调整宽度。
         local value, w, h = btn:GetText(), btn:GetWidth(), btn:GetHeight()
-        if value ~= text or w ~= width or h ~= height then
+        if availabilityChanged or value ~= text or w ~= width or h ~= height then
             if w ~= width then sizeActionCaps(normal, w) end
             text, width, height = value, w, h
-            DFUI.Typography.ActionLabel(label, value, w, h, btn.dfQuietLabel)
+            DFUI.Typography.ActionLabel(label, value, w, h, btn.dfQuietLabel, nil, not on)
         end
     end
     -- 仅在可见时读取状态，变化时才重绘，不接管 Enable/Disable 或 OnClick。
@@ -1721,11 +1811,14 @@ function DFUI.CreateActionButton(parent, width, text, onClick, height)
     label:SetTextColor(unpack(DFUI.Typography.gold))
     btn.label = label
     local lastText, lastSize, lastWidth, lastHeight
+    local function styleLabel(value, maxSize, w, h)
+        lastText, lastSize, lastWidth, lastHeight = value, maxSize, w, h
+        DFUI.Typography.ActionLabel(label, value, w, h, false, maxSize, btn.dfDisabled)
+    end
     function btn:SetLabel(value, maxSize)
         local w, h = self:GetWidth(), self:GetHeight()
         if value == lastText and maxSize == lastSize and w == lastWidth and h == lastHeight then return end
-        lastText, lastSize, lastWidth, lastHeight = value, maxSize, w, h
-        DFUI.Typography.ActionLabel(label, value, w, h, false, maxSize)
+        styleLabel(value, maxSize, w, h)
         label:SetText(value)
     end
     btn:SetLabel(text)
@@ -1740,7 +1833,7 @@ function DFUI.CreateActionButton(parent, width, text, onClick, height)
     local hovered = false
     local function updateLabel()
         if btn.dfDisabled then label:SetTextColor(unpack(DFUI.Typography.disabled))
-        elseif hovered then label:SetTextColor(1, 1, 1)
+        elseif hovered then label:SetTextColor(unpack(DFUI.Typography.white))
         else label:SetTextColor(unpack(DFUI.Typography.gold)) end
     end
     btn:SetScript("OnEnter", function() hovered = true; updateLabel() end)
@@ -1750,6 +1843,7 @@ function DFUI.CreateActionButton(parent, width, text, onClick, height)
         local disabled = not on or on == 0
         if self.dfDisabled == disabled then return end
         self.dfDisabled = disabled
+        styleLabel(lastText, lastSize, self:GetWidth(), self:GetHeight())
         setActionFace(normal, disabled and AB_DISABLED or AB_UP)
         hl:SetAlpha(disabled and 0 or 1)
         updateLabel()

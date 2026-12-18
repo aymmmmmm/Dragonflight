@@ -102,6 +102,14 @@ local function shade(t,color,offset)
     s.used=true
 end
 
+-- The map can change its base color while global shading is active.
+function N:TintMapTexture(t,r,g,b,offset)
+    if not t then return end
+    saved[t]=nil
+    t:SetVertexColor(r,g,b)
+    if self:On(1) then shade(t,DFUI.tempDB.Ui.darkTint,offset) end
+end
+
 -- Refresh only known chrome. The same texture may appear under several names.
 local function tint()
     for _,s in pairs(saved) do s.used=false end

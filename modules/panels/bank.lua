@@ -25,57 +25,39 @@ DFUI:NewMod("Bank", 5, function()
     DFUI.SkinActionButtons(BankFramePurchaseButton)
     CenterFrame(BankFrame)
 
-    BankPortraitTexture:SetParent(customBg)
-    BankPortraitTexture:ClearAllPoints()
-    BankPortraitTexture:SetPoint("TOPLEFT", customBg, "TOPLEFT", -5, 7)
-    BankPortraitTexture:SetDrawLayer("BORDER", 0)
+    DFUI.AttachPortrait(customBg, BankPortraitTexture)
 
     DFUI.StylePanelTitle(customBg, BankFrameTitleText)
 
-    local borderTex = TEX .. "actionbars\\border.blp"
+    local art = DFUI.ItemArt
     local highlightTex = TEX .. "actionbars\\HDActionBarBtn.tga"
 
-    for i = 1, 24 do
-        local btn = getglobal("BankFrameItem" .. i)
-        if btn then
-            local icon = getglobal("BankFrameItem" .. i .. "IconTexture")
-            if icon then
-                btn.bg = btn:CreateTexture(nil, "BACKGROUND")
-                btn.bg:SetTexture(highlightTex)
-                btn.bg:SetAllPoints(btn)
-                btn.bg:SetVertexColor(1, 1, 1, 1)
-                icon:SetDrawLayer("BORDER")
-
-                local border = btn:CreateTexture(nil, "ARTWORK")
-                border:SetTexture(borderTex)
-                border:SetAllPoints(btn)
-
-                local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-                hl:SetTexture(TEX .. "actionbars\\uiactionbariconframehighlight.tga")
-                hl:SetPoint("TOPLEFT", btn, "TOPLEFT", -4, 4)
-                hl:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 4, -4)
-            end
-        end
+    -- 原生 OnUpdate 每次都会重置 hasItem。空包位的占位图和购买提示保留原样。
+    local function refresh(btn)
+        if not btn or not btn.dfuiBankTrim then return end
+        local icon = getglobal(btn:GetName() .. "IconTexture")
+        if btn.hasItem then art.Icon(icon)
+        else icon:SetTexCoord(0, 1, 0, 1) end
+        art.SlotRim(btn, btn.dfuiBankTrim, btn.hasItem)
     end
-
-    for i = 1, 6 do
-        local btn = getglobal("BankFrameBag" .. i)
-        if btn then
-            local icon = getglobal("BankFrameBag" .. i .. "IconTexture")
-            if icon then
-                icon:SetDrawLayer("BORDER")
-
-                local border = btn:CreateTexture(nil, "ARTWORK")
-                border:SetTexture(borderTex)
-                border:SetAllPoints(btn)
-
-                local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-                hl:SetTexture(TEX .. "actionbars\\uiactionbariconframehighlight.tga")
-                hl:SetPoint("TOPLEFT", btn, "TOPLEFT", -4, 4)
-                hl:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 4, -4)
-            end
+    local function skin(name, bag)
+        local btn, icon = getglobal(name), getglobal(name .. "IconTexture")
+        if not btn or not icon then return end
+        if not bag then
+            btn.bg = btn:CreateTexture(nil, "BACKGROUND")
+            btn.bg:SetTexture(highlightTex)
+            btn.bg:SetAllPoints(btn)
         end
+        icon:SetDrawLayer("BORDER")
+        local border = btn:CreateTexture(nil, "ARTWORK")
+        art.Border(border, nil)
+        border:SetAllPoints(btn)
+        btn.dfuiBankTrim = border
+        refresh(btn)
     end
+    for i = 1, NUM_BANKGENERIC_SLOTS or 24 do skin("BankFrameItem" .. i) end
+    for i = 1, NUM_BANKBAGSLOTS or 6 do skin("BankFrameBag" .. i, true) end
+    hooksecurefunc("BankFrameItemButton_OnUpdate", function() refresh(this) end, true)
 
     local closeButton = DFUI.CreateRedButton(customBg, "close", function() CloseBankFrame() end)
     closeButton:SetPoint("TOPRIGHT", customBg, "TOPRIGHT", 0, -1)

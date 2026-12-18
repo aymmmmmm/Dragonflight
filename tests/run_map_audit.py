@@ -19,14 +19,14 @@ def cases(group):
             for lang in LANGS:
                 yield (f"settings {lang} {scale}", ADDON,
                        [LUA, "tests/ui_settings.lua", lang, scale, "orbs"],
-                       ("PASS: localized labels", "PASS: admin pages"))
+                       ("PASS: localized labels", "PASS: Escape priority"))
     if group in ("all", "map"):
         yield ("build 50000 source", ADDON, [sys.executable, "-B", "tests/verify_map_source.py"],
                ("PASS: 87 build 50000",))
         for lang in LANGS:
             yield (f"maps {lang}", ADDON, [LUA, "tests/ui_layout.lua", lang],
                    ("PASS: Elwynn exploration", "PASS: pfQuest tracker overlap", "PASS: map blackout",
-                    "PASS: tracking cycle",
+                    "PASS: minimap zone hover", "PASS: minimap ping sender", "PASS: tracking cycle",
                     "PASS: minimap collapse", "PASS: minimap clock", "PASS: region switch",
                     "PASS: waypoint arrow", "PASS: map detail round trip", "PASS: map areas",
                     "PASS: map detail rewards", "PASS: mixed area badges", "PASS: map goal index",
@@ -34,7 +34,8 @@ def cases(group):
                     "PASS: Elwynn 12/3/0 scrollbar", "PASS: Shagu exploration", "PASS: waypoint hit",
                     "PASS: delegated map filter", "PASS: resize fit",
                     "PASS: exploration fallback", "PASS: title reveal control", "PASS: patch-9 terrain",
-                    "PASS: journal scrollbar", "PASS: map journal with pfQuest and missing area module"))
+                    "PASS: journal scrollbar", "PASS: map journal with pfQuest and missing area module",
+                    "PASS: single native taxi"))
             yield (f"journal {lang}", ADDON, [LUA, "tests/ui_questlog.lua", lang],
                    ("PASS: quest log selection",))
         yield ("area atlas", ADDON, ["node", "tests/build_quest_areas.js", "--verify"],

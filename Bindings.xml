@@ -5,4 +5,7 @@
     <Binding name="DFUI_ASSIST_TOGGLE" header="DFUI_ASSIST">
         if DFUI and DFUI.Assist then DFUI.Assist.ToggleMaster() end
     </Binding>
+    <Binding name="DFUI_COMPARE_CYCLE" header="DFUI_COMPARE">
+        if DFUI and DFUI.ItemCompare and DFUI.ItemCompare.Cycle then DFUI.ItemCompare:Cycle() end
+    </Binding>
 </Bindings>

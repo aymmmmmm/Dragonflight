@@ -1,10 +1,15 @@
 -- Lua 5.0.3, real TOC and panel factories with simulated 1.12 inventory events.
 local log=print
+local missingAtlas=arg and arg[2]=="missing-atlas"
+local failPages=false
 local f=assert(io.open("tests/ui_interaction.lua","r"))
 local src=f:read("*a")
 f:close()
 local frames,call=assert(loadstring(string.sub(src,1,string.find(src,"DFUI.gui.Base=",1,true)-1).."\nreturn frames,call"))()
 local E,I=DFUI.Equipment,DFUI.Inventory
+if arg and arg[2]=="acceptance" then
+    DFUICharacterQA=dofile("tests/character_acceptance.lua")
+end
 local worn,bags,cursor,origin,slot,locked,combat,stall,moves,message={},{},nil,nil,nil,nil,nil,nil,0
 local function key(i) return "item:"..i..":0:0:0" end
 local function link(k) if k then return "|cffffffff|H"..k.."|h[Item]|h|r" end end
@@ -13,6 +18,10 @@ function UnitAffectingCombat() return combat end
 UnitIsDeadOrGhost=noop
 function CursorHasItem() return cursor end
 CursorHasSpell=noop SpellIsTargeting=noop IsShiftKeyDown=noop IsControlKeyDown=noop IsAltKeyDown=noop
+local function shiftTooltip(panel,held)
+    IsShiftKeyDown=held and function() return 1 end or noop
+    call(panel,"OnUpdate",.016)
+end
 function GetInventoryItemLink(_,id) return link(worn[id]) end
 function GetInventoryItemTexture(_,id) if worn[id] then return "tex" end end
 function IsInventoryItemLocked(id) return locked==id end
@@ -118,6 +127,9 @@ E:Delete(pair)
 assert(table.getn(E.db.sets)==2)
 log("PASS character: snapshots, empty/ignored slots, rings, two-hand transition, missing copies, combat, cursor, locks, timeout")
 
+local currentHealth,currentPower=2300,40
+function UnitHealth() return currentHealth end
+function UnitMana() return currentPower end
 function UnitHealthMax() return 3456 end
 function UnitManaMax() return 100 end
 function UnitPowerType() return 1 end
@@ -128,7 +140,7 @@ function UnitAttackSpeed() return 2,1 end
 function UnitDamage() return 10,22,3,7 end
 function UnitAttackBothHands() return 290,5,268,7 end
 function UnitAttackPower() return 250,30,-10 end
-function UnitArmor() return 4000,4123 end
+function UnitArmor() return 4000,4123,4123,150,-27 end
 function UnitDefense() return 300,9 end
 function GetDodgeChance() return 12.23 end
 GetBlockChance=GetDodgeChance GetParryChance=GetDodgeChance
@@ -150,7 +162,82 @@ function tip:NumLines() return table.getn(self.lines) end
 local stats={}
 for _,d in ipairs(E:Stats()) do stats[d.label]=d.value end
 assert(stats["近战命中"]=="2%" and stats["治疗加成"]==48 and stats["通用法伤"]==33)
-assert(stats["近战暴击"]=="14.75%" and stats["攻击强度"]==270 and stats["防御技能"]=="309 / 300" and stats["近战技能"]==295)
+assert(stats["近战暴击"]=="14.75%" and stats["攻击强度"]==270 and stats["防御技能"]==309 and stats["武器技能"]==295 and stats["副手技能"]==275)
+local function field(entry,label)
+    for _,line in ipairs(entry.analysis) do if line.label==label then return line.value end end
+    error(entry.label.." missing "..label)
+end
+do
+    local defense,attack,level=UnitDefense,UnitAttackBothHands,UnitLevel
+    function UnitDefense() return 320,70 end
+    function UnitAttackBothHands() return 300,15,268,7 end
+    local snapshot={}
+    for _,d in ipairs(E:Stats()) do snapshot[d.label]=d end
+    local def=snapshot["防御技能"]
+    assert(def.value==390 and field(def,"角色防御")==320 and field(def,"额外加成")=="+70")
+    assert(field(def,"被暴击几率")=="2.00%" and field(def,"被碾压几率")=="15.00%")
+    assert(field(def,"同级基础被暴击率")=="1.40%" and field(def,"防御免暴目标")=="440 点 · 差 50 点")
+    assert(snapshot["武器技能"].value==315 and snapshot["武器技能"].analysis[4].value=="需 5.0% 命中")
+    local hit=snapshot["近战命中"].analysis
+    assert(hit[3].value=="已达标" and hit[5].value=="3.0%")
+    for _,case in ipairs({{300,5,8},{305,4,7},{310,3,6},{315,2,5},{320,1,4},{325,0,3},{340,0,0}}) do
+        local same,higher=E:MeleeHitNeeded(case[1])
+        assert(same==case[2] and higher==case[3])
+    end
+    assert(not E:MeleeHitNeeded(0) and not E:MeleeHitNeeded(nil))
+    function UnitLevel() return 40 end
+    function UnitDefense() return 200,-5 end
+    function UnitAttackBothHands() return 200,0 end
+    for _,d in ipairs(E:Stats()) do snapshot[d.label]=d end
+    assert(snapshot["防御技能"].value==195 and field(snapshot["防御技能"],"额外加成")=="-5")
+    assert(field(snapshot["防御技能"],"被碾压几率")=="25.00%")
+    assert(field(snapshot["防御技能"],"防御免暴目标")=="340 点 · 差 145 点")
+    assert(snapshot["近战命中"].analysis[4].label=="高三级怪物" and snapshot["近战命中"].analysis[4].value=="需 8.0% 命中")
+    UnitDefense,UnitAttackBothHands,UnitLevel=defense,attack,level
+    log("PASS Octo: defense 320 + 70, penalties, melee hit totals and remaining hit, below cap and over cap")
+end
+do
+    local texture,relic,attack,ranged,ap=GetInventoryItemTexture,UnitHasRelicSlot,UnitRangedAttack,UnitRangedDamage,UnitRangedAttackPower
+    local originalStat,originalResistance=UnitStat,UnitResistance
+    function GetInventoryItemTexture(unit,id) if id==18 then return "Bow" end return texture(unit,id) end
+    function UnitHasRelicSlot() return false end
+    function UnitRangedAttack() return 280,5 end
+    function UnitRangedDamage() return 2.5,100,150 end
+    function UnitRangedAttackPower() return 300,40,-10 end
+    function UnitStat() return 105,105,15,-10 end
+    function UnitResistance() return 10,6,2,-6 end
+    local data={}
+    for _,d in ipairs(E:Stats()) do
+        if d.value then
+            assert(d.analysis and d.analysis.note and d.analysis[1],d.label)
+            assert(d.summary and d.summary[1] and not d.summary.note and table.getn(d.summary)<=4,d.label)
+        end
+        data[d.label]=d
+    end
+    assert(data["远程技能"].value==285 and not string.find(data["远程技能"].detail,"命中"))
+    assert(data["远程攻击强度"].value==330 and data["远程攻击强度"].analysis[2].value=="+40")
+    assert(data["远程伤害"].analysis[3].value=="50.0" and data["副手伤害"].analysis[3].value=="5.0")
+    assert(data["远程伤害"].summary[1].value=="50" and data["远程伤害"].summary[2].value=="2.5 秒")
+    assert(data["远程伤害"].summary.value=="100 – 150" and data["副手技能"].summary.tag=="副手")
+    assert(data["主手伤害"].analysis[1].value=="2.00 秒" and data["主手伤害"].analysis[2].value=="16.0")
+    assert(data["攻击强度"].analysis[3].value==-10 and field(data["护甲"],"加成")=="+150")
+    assert(field(data["攻击强度"],"武器每秒增伤")=="19.29")
+    assert(data["近战暴击"].analysis[1].value=="法术书·攻击")
+    for _,key in ipairs({"躲闪","招架"}) do
+        assert(data[key].value=="12.23%" and field(data[key],"团本首领")=="11.63%")
+    end
+    assert(data["格挡"].value=="0.00%" and field(data["格挡"],"盾牌")=="未装备")
+    for _,key in ipairs({"力量","敏捷","耐力","智力","精神"}) do
+        local lines=data[key].analysis
+        assert(lines[1].value==100 and lines[2].value=="+15" and lines[3].tone=="down")
+    end
+    assert(data["暗影抗性"].analysis[3].value==-6 and data["火焰抗性"].analysis[1].value==10)
+    function UnitHasRelicSlot() return true end
+    for _,d in ipairs(E:Stats()) do assert(d.label~="远程技能") end
+    GetInventoryItemTexture,UnitHasRelicSlot,UnitRangedAttack,UnitRangedDamage,UnitRangedAttackPower=texture,relic,attack,ranged,ap
+    UnitStat,UnitResistance=originalStat,originalResistance
+    log("PASS stats: melee and ranged breakdowns, relic, client chances, primary modifiers, resistance penalties")
+end
 log("PASS character: damage, defense, attack tooltip, localized bonus parsing, set exclusion")
 
 local function recordAlpha(self,a) self.alpha=a end
@@ -159,6 +246,7 @@ local function recordPushed(self,t) self.pushed=t end
 local createWidget=CreateFrame
 function CreateFrame(kind,name,parent)
     local w=createWidget(kind,name,parent)
+    function w:CreateFontString(key) return CreateFrame("FontString",key,self) end
     function w:CreateTexture(key,layer)
         local t=CreateFrame("Texture",key,self)
         t.layer=layer
@@ -167,6 +255,11 @@ function CreateFrame(kind,name,parent)
     function w:SetPoint(point,target,relative,x,y)
         self.anchor,self.relativeTo,self.relativePoint,self.x,self.y=point,target,relative,x,y
     end
+    function w:GetParent() return self.parent end
+    function w:SetChecked(v) self.checked=v end
+    function w:GetStringHeight() return self.measured or 14 end
+    function w:SetVerticalScroll(v) self.scroll=v end
+    function w:SetScrollChild(c) self.child=c end
     function w:SetFrameLevel(v) self.level=v end
     -- 1.12 assigns the initial level once. Raising the parent later does
     -- not raise pre-existing XML children with it.
@@ -174,7 +267,21 @@ function CreateFrame(kind,name,parent)
     function w:GetFrameLevel() return self.level end
     function w:EnableMouse(on) self.mouse=on end
     function w:SetHitRectInsets(l,r,t,b) self.hit={l,r,t,b} end
-    function w:SetTexture(t,g,b,a) self.texture,self.fillAlpha=t,a end
+    function w:SetTexture(t,g,b,a)
+        self.bindCount=(self.bindCount or 0)+1
+        if (missingAtlas or failPages) and type(t)=="string" then
+            -- The client may retain the prior texture after a failed bind.
+            if string.find(t,"doll-landscapes.tga",1,true) then self.texture="PriorIcon" return 0 end
+            if string.find(t,"doll%-rep%d+%.tga") or string.find(t,"doll%-skl%d+%.tga") then
+                self.texture="PriorIcon" return 0
+            end
+            if failPages and string.find(t,"doll%-[rs]%d+%.blp") then return nil end
+            if string.find(t,"doll-factions.tga",1,true) then return nil end
+            if string.find(t,"doll-fx.tga",1,true) then self.texture="PriorIcon" return 0 end
+            if string.find(t,"doll-sym.tga",1,true) then self.texture="PriorIcon" return 0 end
+        end
+        self.texture,self.fillAlpha=t,a
+    end
     function w:SetAllPoints(target) self.allPoints=target end
     function w:SetDrawLayer(layer) self.layer=layer end
     function w:SetBlendMode(mode) self.blend=mode end
@@ -182,15 +289,21 @@ function CreateFrame(kind,name,parent)
     function w:SetTexCoord(l,r,t,b) self.uv={l,r,t,b} end
     function w:GetTexture() return self.texture end
     function w:SetAlpha(a) self.alpha=a end
-    function w:SetStatusBarColor(r,g,b) self.sr,self.sg,self.sb=r,g,b end
+    function w:SetStatusBarColor(r,g,b,a) self.sr,self.sg,self.sb,self.sa=r,g,b,a end
+    function w:SetSpacing(n) self.spacing=n end
     function w:SetHighlightTexture(t) self.highlight=t end
     function w:SetStatusBarTexture(t) self.barTexture=t end
-    function w:SetFont(path,size,flags) self.fontSize,self.fontFlags=size,flags end
+    function w:SetFont(path,size,flags) self.fontPath,self.fontSize,self.fontFlags=path,size,flags end
+    function w:SetShadowOffset(x,y) self.shadowX,self.shadowY=x,y end
+    function w:SetShadowColor(r,g,b,a) self.shadow={r,g,b,a} end
     function w:EnableMouseWheel(on) self.wheel=on end
     w.SetNormalTexture=recordNormal
     w.SetPushedTexture=recordPushed
     function w:SetTextColor(r,g,b) self.red,self.green,self.blue=r,g,b end
     function w:SetVertexColor(r,g,b,a) self.red,self.green,self.blue,self.tintAlpha=r,g,b,a end
+    if DFUICharacterQA and parent and parent==DFUICharacterQA.tip and kind=="FontString" then
+        w.GetStringWidth=DFUICharacterQA.measure
+    end
     return w
 end
 for _,n in ipairs({"CharacterFrame","PaperDollFrame","CharacterModelFrame","CharacterModelFrameRotateLeftButton",
@@ -324,7 +437,10 @@ do
         CreateFrame("Texture","ReputationBar1"..suffix,rep)
     end
     ReputationFrame:EnableMouse(true)
+    CreateFrame("FontString","ReputationFrameFactionLabel",ReputationFrame)
+    CreateFrame("FontString","ReputationFrameStandingLabel",ReputationFrame)
     CreateFrame("Button","ReputationHeader1",ReputationFrame):SetScript("OnClick",function() native.folded=true end)
+    CreateFrame("FontString","ReputationHeader1NormalText",ReputationHeader1)
     CreateFrame("Frame","ReputationBar1AtWarCheck",ReputationBar1)
     CreateFrame("Frame","ReputationDetailFrame",ReputationFrame)
     CreateFrame("Texture","ReputationDetailDivider",ReputationDetailFrame)
@@ -332,17 +448,26 @@ do
     function ReputationDetailFrame:GetRegions() return ReputationDetailDivider end
     for _,suffix in ipairs({"AtWar","Inactive","MainScreen"}) do
         CreateFrame("CheckButton","ReputationDetail"..suffix.."CheckBox",ReputationDetailFrame)
+        CreateFrame("FontString","ReputationDetail"..suffix.."CheckBoxText",ReputationDetailFrame)
     end
     CreateFrame("FontString","ReputationDetailFactionDescription",ReputationDetailFrame)
     CreateFrame("FontString","ReputationDetailFactionName",ReputationDetailFrame)
     CreateFrame("Frame","SkillFrameExpandButtonFrame",SkillFrame):SetWidth(54)
     function SkillFrameExpandButtonFrame:DisableDrawLayer(layer) self.disabledLayer=layer end
     CreateFrame("Button","SkillFrameCollapseAllButton",SkillFrameExpandButtonFrame)
-    CreateFrame("FontString","SkillRankFrame2SkillRank",SkillFrame)
     bar("SkillRankFrame2",SkillFrame,271)
+    CreateFrame("FontString","SkillRankFrame2SkillName",SkillRankFrame2)
+    local rank=CreateFrame("FontString","SkillRankFrame2SkillRank",SkillRankFrame2)
+    rank:SetText("300/300")
+    rank:SetWidth(128)
+    function rank:GetStringWidth() return 46.5 end
     CreateFrame("Button","SkillTypeLabel1",SkillFrame)
+    local label=CreateFrame("FontString",nil,SkillTypeLabel1)
+    function SkillTypeLabel1:GetFontString() return label end
     local normal=CreateFrame("Texture",nil,SkillTypeLabel1)
     function SkillTypeLabel1:GetNormalTexture() return normal end
+    local glow=CreateFrame("Texture",nil,SkillTypeLabel1)
+    function SkillTypeLabel1:GetHighlightTexture() return glow end
     SkillTypeLabel1.isExpanded=1
     local border=CreateFrame("Button","SkillRankFrame2Border",SkillRankFrame2)
     border:SetWidth(281)
@@ -358,9 +483,12 @@ do
     local desc=CreateFrame("FontString","SkillDetailDescriptionText",child)
     function desc:SetParent(p) self.parent=p end
     desc:SetText("|cffff0000warning|r")
-    desc:SetHeight(200)
+    desc:SetHeight(400)
     CreateFrame("FontString","SkillDetailCostText",child):SetHeight(16)
     local b=bar("SkillDetailStatusBar",child,211)
+    CreateFrame("Texture","SkillDetailStatusBarBorder",b)
+    CreateFrame("FontString","SkillDetailStatusBarSkillName",b)
+    CreateFrame("FontString","SkillDetailStatusBarSkillRank",b)
     native.confirm=function() error("unlearn must stay native and not be triggered") end
     CreateFrame("Button","SkillDetailStatusBarUnlearnButton",b):SetScript("OnClick",native.confirm)
     for _,name in ipairs({"PetModelFrame","PetAttributesFrame","PetTrainingPointText","PetPaperDollFrameExpBar"}) do
@@ -384,6 +512,7 @@ setfenv(init,DFUI:GetEnv())
 init()
 local bg=DFUI_CharacterBg
 local pane=DFUI_CharacterSidebar
+if DFUICharacterQA then DFUICharacterQA.bind(pane,bg) end
 local function find(test)
     for _,w in ipairs(frames) do if test(w) then return w end end
     error("missing widget")
@@ -397,6 +526,8 @@ do
     assert(close.width==20 and close.height==20 and close.x==0 and close.y==-1)
     for i=1,4 do assert(close.hit[i]==-2) end
     local first=bg.Tabs[1]
+    assert(first.Text.blue==1 and bg.Tabs[3].Text.green==.82)
+    assert(CharacterLevelText.fontSize==(GetLocale()=="zhCN" and 13 or GetLocale()=="zhTW" and 15 or 11))
     local hl=find(function(w) return w.parent==first and w.layer=="HIGHLIGHT" end)
     first:Disable()
     first:SetSelected(true)
@@ -409,7 +540,7 @@ do
     local detail=find(function(w) return w.relativeTo==SkillDetailScrollFrame and rawget(w,"UpdateThumb") end)
     assert(detail.thumb.width==8 and detail.thumb.hit[2]==-4)
     local hitStart=detail.x-detail.width/2-detail.thumb.width/2+detail.thumb.hit[1]
-    assert(math.abs(hitStart)<.001 and math.abs(detail.thumb.hit[1]+3.2)<.001)
+    assert(hitStart>=-12 and detail.thumb.hit[1]==0 and detail.width<=12)
     log("PASS character: close hit area, selected tab re-enable, narrow thumb boundary")
 end
 -- Before the first OnShow the pooled rows have no anchors or page data yet.
@@ -435,16 +566,222 @@ local function openCharacter()
     call(PaperDollFrame,"OnShow")
     if pane:IsVisible() then call(pane,"OnShow") end
 end
+local function scrollToEquipment()
+    for step=0,100 do
+        drag(step/100)
+        for _,w in ipairs(frames) do
+            if w.data and w.data.group=="itemLevel" and w.y==0 and w:IsVisible() then return end
+        end
+    end
+    error("equipment summary not reachable")
+end
 openCharacter()
 assert(pane:IsVisible() and UIPanelWindows.CharacterFrame.width==586)
 do
-    local first=find(function(w) return w.data and w.data.label=="生命值" and w:IsVisible() end)
+    local first=find(function(w) return w.data and w.data.label=="武器" and w:IsVisible() end)
+    assert(first.y==0 and bg.dfPageTitle.content=="角色")
+    local hit=find(function(w) return w.data and w.data.label=="近战命中" and w:IsVisible() end)
+    assert(hit.data.analysis and string.find(hit.data.detail,"还差 7.0%",1,true))
+    assert(pane.dfHeading:IsVisible() and string.find(pane.dfHeading.content,"法师",1,true))
+    assert(CharacterLevelText.alpha==0 and first.parent.y==-27)
+    local compare=pane.dfComparison
+    call(hit,"OnEnter")
+    assert(compare:IsVisible() and compare.width==251)
+    assert(not compare.note:IsShown() and compare.height<=115 and compare.tag.content=="单持 / 技能")
+    assert(compare.lines[1].left.content=="首领需 9%" and compare.lines[1].right.content=="差 7%")
+    assert(compare.lines[3].right.content==295)
+    local scans=tip.scans
+    shiftTooltip(compare,true)
+    assert(compare.note:IsVisible() and not compare.tag:IsShown())
+    assert(compare.lines[1].left.content=="装备加成" and compare.lines[1].right.content=="+2.0%")
+    assert(compare.lines[2].rule:IsShown() and compare.lines[4].rule:IsShown())
+    assert(compare.lines[5].right.content=="7.0%" and compare.lines[5].right.green==.64)
+    local weapon=find(function(w) return w.data and w.data.label=="武器技能" and w:IsVisible() end)
+    call(weapon,"OnEnter")
+    assert(compare.lines[3].right.content=="需 6.0% 命中" and compare.lines[4].right.content=="需 9.0% 命中")
+    assert(not compare.lines[5].left:IsShown() and compare.note.spacing==4)
+    call(hit,"OnEnter")
+    assert(compare.lines[5].left:IsShown() and compare.lines[5].right.content=="7.0%")
+    shiftTooltip(compare,false)
+    assert(tip.scans==scans and not compare.note:IsShown() and not compare.lines[4].rule:IsShown())
+    call(hit,"OnLeave")
+    assert(not compare:IsShown())
+    for _,button in ipairs({"LeftButton","RightButton"}) do
+        call(hit,"OnEnter")
+        call(hit,"OnClick",button)
+        assert(compare:IsVisible() and not hit.selection:IsShown())
+        call(hit,"OnLeave")
+        assert(not compare:IsShown() and not compare.hover)
+    end
+    local spell=find(function(w) return w.data and w.data.label=="法术命中" and w:IsVisible() end)
+    assert(field(spell.data,"团本首领")=="需 16% 命中" and field(spell.data,"还差")=="3.00%")
+    call(spell,"OnEnter")
+    assert(compare.tag.content=="通用法术" and compare.lines[1].right.content=="差 16%")
+    shiftTooltip(compare,true)
+    assert(compare.lines[2].rule:IsShown() and compare.lines[7].right.content=="17.00%")
+    shiftTooltip(compare,false)
+    call(spell,"OnClick","LeftButton")
+    drag(1)
+    assert(not compare:IsShown() and not compare.hover)
+    drag(0)
+    log("PASS character: combat overview, hover only, no click selection and recycled rows")
     local data=first.data
     call(pane,"OnUpdate",.2)
     assert(first.data==data, "equipment scan caused duplicate first layout")
 end
+do
+    local old={UnitArmor,UnitDefense,GetDodgeChance,GetParryChance,GetBlockChance,UnitClass,GetSpellName,
+        GetItemInfo,GetPlayerBuff,tip.SetPlayerBuff,worn[17],UnitAttackBothHands}
+    local def,block,active,loading,spell=390,20,false,false,"神圣之盾"
+    function UnitClass() return "圣骑士","PALADIN" end
+    function UnitArmor() return 7300,7461,7461,161,0 end
+    function UnitDefense() return 320,def-320 end
+    function UnitAttackBothHands() return 300,2 end
+    function GetDodgeChance() return 12.90 end
+    function GetParryChance() return 15.90 end
+    function GetBlockChance() return block end
+    function GetSpellName(i) if i==1 then return "Attack" elseif i==2 then return spell end end
+    function GetPlayerBuff(i) if active and i==0 then return 0 end return -1 end
+    function tip:SetPlayerBuff() self.lines={"Holy Shield","Block chance increased by 45%."} end
+    function GetItemInfo(item)
+        if item~=key(77) then return old[8](item) end
+        if not loading then return "Shield",item,3,55,"Armor","Shield",1,"INVTYPE_SHIELD" end
+    end
+    worn[17]=key(77)
+    local function update(ev)
+        event=ev
+        call(pane,"OnEvent","player")
+        call(pane,"OnUpdate",.2)
+        event=nil
+    end
+    call(pane,"OnShow")
+    local function snapshot()
+        local data={}
+        for _,d in ipairs(E:Stats()) do data[d.label]=d end
+        return data
+    end
+    local data=snapshot()
+    local armor=data["护甲"]
+    assert(field(armor,"同级物理减伤")=="57.57%" and field(armor,"团本首领减伤")=="56.45%")
+    assert(field(armor,"普通命中")==4355 and field(armor,"碾压 · 1.5 倍")==6532 and field(armor,"暴击 · 2 倍")==8709)
+    assert(field(armor,"所需有效护甲")==17265 and field(armor,"距上限")==9804)
+    assert(armor.summary[1].value=="56.45%" and armor.summary[2].value=="57.57%")
+    assert(armor.summary[3].value=="约掉 4355 血" and table.getn(armor.summary)==3)
+    assert(field(data["武器技能"],"团本首领")=="需 7.6% 命中")
+    assert(field(data["近战暴击"],"团本首领")=="11.75%")
+    assert(field(data["敏捷"],"提供基础护甲")==44 and field(data["耐力"],"基础生命加成")==50)
+    assert(field(data["智力"],"基础法力加成")==80 and field(data["精神"],"每 2 秒约")=="20.0")
+    assert(field(data["智力"],"智力提供法暴约")=="+0.45%" and data["智力"].summary[2].value=="+15 法力")
+    assert(data["武器技能"].summary.tag=="主手" and data["攻击强度"].summary.tag=="近战")
+    assert(data["躲闪"].summary[1].value=="12.30%" and data["近战暴击"].summary[1].label=="对首领暴击率")
+    assert(data["智力"].summary.tag=="圣骑士" and data["敏捷"].summary.tag=="圣骑士" and not data["耐力"].summary.tag)
+    assert(field(data["治疗加成"],"50% 系数")=="+24.0" and field(data["火焰抗性"],"团本首领抵抗率")=="2.86%")
+    local d=data["防御技能"]
+    assert(field(d,"敌人未命中")=="8.00%" and field(d,"躲闪")=="12.30%")
+    assert(field(d,"四项合计覆盖")=="55.00%" and field(d,"开启后覆盖")=="100.00%")
+    assert(field(d,"被碾压几率")=="15.00%" and field(d,"开启后被碾压")=="0%" and field(d,"开启后被暴击")=="0%")
+    drag(.22)
+    local defense=find(function(w) return w.data and w.data.label=="防御技能" and w:IsVisible() end)
+    local panel=pane.dfComparison
+    local oldMouse=MouseIsOver
+    function MouseIsOver(frame) return frame==defense end
+    call(defense,"OnEnter")
+    assert(panel.height<=140 and not panel.note:IsShown() and panel.tag.content=="首领正面普攻")
+    assert(panel.lines[1].left.content=="神圣之盾" and panel.lines[1].middle.content=="被暴击")
+    assert(panel.lines[2].middle.content=="2%" and panel.lines[2].right.content=="15%")
+    assert(panel.lines[3].middle.content=="免暴" and panel.lines[3].right.content=="免碾压")
+    assert(panel.lines[4].right.content=="还差 50 点" and panel.lines[4].rule:IsShown())
+    local compactHeight=panel.height
+    shiftTooltip(panel,true)
+    assert(panel.height>compactHeight*3 and not panel.lines[2].middle:IsShown())
+    assert(panel.width>=246 and panel.lines[1].rule.width==panel.width-26 and panel.height<570)
+    local scans=tip.scans
+    active,block=true,65
+    update("PLAYER_AURAS_CHANGED")
+    assert(tip.scans==scans and panel:IsVisible() and panel.hover=="防御技能" and panel.lines[2].right.content=="0% · 免暴")
+    assert(panel.lines[3].right.content=="0% · 免碾压" and field(defense.data,"结束后被碾压")=="15.00%")
+    assert(field(defense.data,"结束后被暴击")=="2.00%")
+    assert(field(defense.data,"四项合计覆盖")=="100.00%" and field(defense.data,"结束后覆盖")=="55.00%")
+    shiftTooltip(panel,false)
+    assert(panel.lines[2].left.content=="当前已开启" and panel.lines[2].middle.content=="免暴")
+    assert(panel.lines[3].left.content=="效果结束后" and panel.lines[3].right.content=="15%")
+    assert(panel.height==compactHeight and not panel.lines[5].left:IsShown())
+    shiftTooltip(panel,true)
+    active,block=false,55
+    update("PLAYER_AURAS_CHANGED")
+    assert(panel.lines[3].right.content=="8.00%" and panel.lines[2].right.content=="2.00%")
+    block=63
+    update("UNIT_STATS")
+    assert(panel.lines[3].right.content=="0% · 免碾压" and panel.lines[2].right.content=="2.00%")
+    def,block=439,20
+    update("SKILL_LINES_CHANGED")
+    assert(panel.lines[2].right.content=="0.04%")
+    def=440
+    update("SKILL_LINES_CHANGED")
+    assert(panel.lines[2].right.content=="0% · 免暴" and panel.lines[3].right.content=="15.00%")
+    loading=true
+    update("UNIT_INVENTORY_CHANGED")
+    assert(panel.lines[3].right.content=="待确认" and E.bonuses.pending)
+    shiftTooltip(panel,false)
+    assert(panel.lines[2].right.content=="待确认" and not panel.lines[1].middle:IsShown())
+    shiftTooltip(panel,true)
+    loading=false
+    call(pane,"OnUpdate",.5)
+    assert(panel.lines[3].right.content=="15.00%" and not E.bonuses.pending)
+    function UnitClass() return "战士","WARRIOR" end
+    spell="Shield Block"
+    update("SPELLS_CHANGED")
+    assert(field(defense.data,"盾牌格挡")=="未开启" and field(defense.data,"开启后被碾压")=="0%")
+    shiftTooltip(panel,false)
+    assert(panel.lines[1].left.content=="盾牌格挡" and panel.lines[3].right.content=="免碾压")
+    if DFUICharacterQA then
+        local parry,buff,scan,maxhp,hp=GetParryChance,tip.SetPlayerBuff,tip.SetInventoryItem,UnitHealthMax,currentHealth
+        function GetParryChance() return 13.6 end
+        function UnitHealthMax() return 5569 end
+        currentHealth,def,block=4200,390,13.6
+        function tip:SetInventoryItem(u,id)
+            scan(self,u,id)
+            if id==1 then self.lines={"Helm","Equip: Improves your chance to hit by 4%."} end
+        end
+        update("UNIT_INVENTORY_CHANGED")
+        DFUICharacterQA.design(panel,snapshot(),false)
+        function tip:SetPlayerBuff() self.lines={"Shield Block","Block chance increased by 75%."} end
+        active,block=true,88.6
+        update("PLAYER_AURAS_CHANGED")
+        DFUICharacterQA.design(panel,snapshot(),true)
+        active,block=false,13.6
+        update("PLAYER_AURAS_CHANGED")
+        DFUICharacterQA.design(panel,snapshot(),false)
+        GetParryChance,tip.SetPlayerBuff,tip.SetInventoryItem,UnitHealthMax,currentHealth=parry,buff,scan,maxhp,hp
+        def,block=440,20
+        update("UNIT_INVENTORY_CHANGED")
+    end
+    worn[17]=nil
+    update("UNIT_INVENTORY_CHANGED")
+    assert(field(defense.data,"格挡")=="0.00%" and not string.find(defense.data.detail,"开启后"))
+    assert(not panel.lines[1].middle:IsShown() and panel.lines[1].right.content=="免暴")
+    assert(panel.lines[2].right.content=="15%" and panel.lines[3].right.content=="已达标")
+    function UnitArmor() return 18000,18000,18000,0,0 end
+    data=snapshot()
+    assert(field(data["护甲"],"普通命中")==2500 and field(data["护甲"],"距上限")=="已达标")
+    assert(not string.find(data["智力"].detail,"基础法力加成"))
+    assert(not string.find(data["智力"].detail,"智力提供法暴") and not string.find(data["精神"].detail,"基础回蓝"))
+    call(defense,"OnLeave")
+    MouseIsOver=oldMouse
+    assert(not panel:IsShown())
+    UnitArmor,UnitDefense,GetDodgeChance,GetParryChance,GetBlockChance,UnitClass,GetSpellName,
+        GetItemInfo,GetPlayerBuff=unpack(old)
+    tip.SetPlayerBuff,worn[17],UnitAttackBothHands=old[10],old[11],old[12]
+    drag(0)
+    call(pane,"OnShow")
+    log("PASS Octo: 7461 armor, 390 defense, coverage clipping, shield gain/expiry, warrior, gear retry and live hover")
+end
 assert(bg.width==540 and bg.height==424 and pane.width==202 and CharacterLevelText.y==-37)
 assert(bg.portrait:IsShown() and CharacterFramePortrait.alpha==0)
+assert(bg.portrait.anchor=="CENTER" and bg.portrait.relativeTo==bg.edges[1] and bg.portrait.relativePoint=="CENTER")
+assert(bg.portrait.x==.75 and bg.portrait.y==-.75 and bg.portrait.width==56 and bg.portrait.height==56)
+assert(CharacterFramePortrait.anchor=="CENTER" and CharacterFramePortrait.relativeTo==bg.edges[1])
+assert(CharacterFramePortrait.relativePoint=="CENTER" and CharacterFramePortrait.x==.75 and CharacterFramePortrait.y==-.75)
 assert(CharacterModelFrame.width==231 and CharacterModelFrame.height==320 and CharacterModelFrame.y==-66)
 assert(CharacterHeadSlot.x==8 and CharacterHeadSlot.y==-66 and CharacterWristSlot.y==-353)
 assert(CharacterHandsSlot.x==-8 and CharacterTrinket1Slot.y==-353)
@@ -484,12 +821,29 @@ do
     assert(ammo.qualityBorder:IsShown() and ammo.qualityBorder:GetFrameLevel()>ammo:GetFrameLevel())
 end
 assert(CharacterHeadSlot.qualityBorder:IsShown() and CharacterHeadSlotIconTexture.x==-2)
+local function checkItemUV(tex,empty)
+    local uv=tex.uv
+    local edge=empty and 0 or 4/64
+    assert(uv and uv[1]==edge and uv[2]==1-edge and uv[3]==edge and uv[4]==1-edge)
+end
+checkItemUV(CharacterHeadSlotIconTexture)
+checkItemUV(CharacterAmmoSlotIconTexture)
+do
+    local old=GetInventoryItemQuality
+    function GetInventoryItemQuality(u,i) if i~=0 then return old(u,i) end end
+    PaperDollFrame.dfEquipment:Update()
+    checkItemUV(CharacterAmmoSlotIconTexture,true)
+    GetInventoryItemQuality=old
+    PaperDollFrame.dfEquipment:Update()
+    checkItemUV(CharacterAmmoSlotIconTexture)
+end
 do
     local head=CharacterHeadSlot
     assert(head.dfLevel:IsShown() and head.dfLevel.content=="37" and head.dfLevel.red==.52)
     assert(math.abs(head.dfLevel.blue-.9376)<.0001 and head.qualityBorderTex.blue==.87)
     assert(head.dfLevelBG:IsShown() and head.dfLevelBG.fillAlpha==.82)
     assert(not CharacterNeckSlot.dfLevel:IsShown() and not CharacterShirtSlot.dfLevel:IsShown())
+    scrollToEquipment()
     assert(find(function(w) return w.data and w.data.label=="平均装等" and w.data.gear.count==4 end))
     DFUI:TriggerCallback("Character_showItemRarity_changed",false)
     assert(not CharacterAmmoSlot.qualityBorder:IsShown())
@@ -508,6 +862,7 @@ do
     assert(head.dfLevel.content=="76" and math.abs(head.dfLevel.red-.8272)<.0001 and head.qualityBorderTex.red==.64)
     assert(math.abs(head.dfLevel.green-.6208)<.0001 and head.qualityBorderTex.green==.21)
     assert(head.dfEffect:IsShown() and DFUI.ItemInfo.player[1].effect=="十字军")
+    checkItemUV(head.dfEffect)
     assert(head.dfEffectEdge:IsShown() and head.dfEffectEdge.texture==1 and head.dfEffect.width==12)
     local left,right=GameTooltip.AddLine,GameTooltip.AddDoubleLine
     local lines={}
@@ -523,6 +878,7 @@ do
     worn[1]=nil
     call(PaperDollFrame.dfEquipment,"OnEvent","player")
     assert(not head.qualityBorder:IsShown() and not head.dfLevel:IsShown() and not head.dfLevelBG:IsShown() and not head.dfEffect:IsShown())
+    checkItemUV(CharacterHeadSlotIconTexture,true)
     worn[1]=old
     GetInventoryItemQuality=original
     call(PaperDollFrame.dfEquipment,"OnEvent","player")
@@ -530,11 +886,43 @@ do
     log("PASS character: quality numbers, independent settings, enchant and empty slot replacement")
 end
 assert(bg.Tabs[1]:IsVisible() and not bg.Tabs[2]:IsVisible() and bg.Tabs[3]:IsVisible())
+assert(bg.Tabs[1].x==11 and bg.Tabs[1].width==72 and bg.Tabs[3].x==3)
+assert(bg.Tabs[1].Text.y==-3 and bg.Tabs[3].Text.y==2)
 local function checkNavigation(page)
     for _,tab in ipairs(bg.Tabs) do
         assert(tab:GetFrameLevel()>page:GetFrameLevel() and tab:GetScript("OnClick"))
     end
 end
+local function checkCharacterFont(fs,role)
+    local fonts={
+        zhCN={"Fonts\\ARKai_T.ttf",15,15,12}, zhTW={"Fonts\\blei00d.TTF",15,15,13},
+        koKR={"Fonts\\2002.TTF",12,11,11}, ruRU={"Fonts\\FRIZQT___CYR.TTF",12,10,10},
+    }
+    local expected=fonts[GetLocale()] or {DFUI.Typography.face,12,10,10}
+    local size=role==5 and math.min(expected[2],12) or expected[role]
+    if role==6 then size=GetLocale()=="zhCN" and 11 or expected[4] end
+    if role==7 then size=GetLocale()=="zhCN" and 10 or expected[4] end
+    assert(fs.fontPath==expected[1] and fs.fontSize==size and fs.fontFlags=="")
+    assert(fs.shadowX==1 and fs.shadowY==-1 and fs.shadow[4]==1)
+    assert(fs.shadow[1]==0 and fs.shadow[2]==0 and fs.shadow[3]==0)
+end
+local function checkUV(tex,left,right,top,bottom)
+    local uv=tex.uv
+    assert(uv[1]==left and uv[2]==right and uv[3]==top and uv[4]==bottom)
+end
+for _,tab in ipairs(bg.Tabs) do checkCharacterFont(tab.Text,3) end
+local function checkSceneUV(tex,id,prefix)
+    local page=id<12 and math.floor(id/4)+1 or math.floor((id-12)/8)+4
+    local file=missingAtlas and string.sub(prefix,1,1)..page..".blp" or prefix..page..".tga"
+    assert(string.find(tex.texture,"doll-"..file,1,true) and not tex.allPoints:IsShown(),file)
+    local col=id<12 and 0 or math.mod(id,2)*256
+    local row=id<12 and math.mod(id,4)*120 or math.floor(math.mod(id-12,8)/2)*90
+    checkUV(tex,(col+2.5)/512,(col+(id<12 and 337.5 or 253.5))/512,
+        (row+2.5)/512,(row+(id<12 and 117.5 or 87.5))/512)
+end
+checkUV(bg.Tabs[3].Left,1/64,36/64,209/256,245/256)
+checkUV(bg.Tabs[3].Right,1/64,38/64,171/256,207/256)
+checkUV(bg.Tabs[3].Middle,0,1/64,45/256,81/256)
 for _,page in ipairs({PaperDollFrame,PetPaperDollFrame,ReputationFrame,SkillFrame,HonorFrame}) do
     checkNavigation(page)
 end
@@ -542,13 +930,22 @@ pet=true
 event="PET_UI_UPDATE"
 call(bg,"OnEvent")
 assert(bg.Tabs[2]:IsVisible())
+assert(bg.Tabs[2].width==62 and bg.Tabs[3].relativeTo==bg.Tabs[2])
+assert(11+5*bg.Tabs[1].width+4*bg.Tabs[3].x<=338)
 call(bg.Tabs[4],"OnClick")
 assert(visited=="SkillFrame" and not pane:IsVisible() and bg.Tabs[1]:IsVisible())
+assert(bg.dfCompact:IsVisible() and not bg.portrait:IsVisible() and CharacterNameText.x==40)
+if GetLocale()=="zhCN" then
+    checkCharacterFont(CharacterNameText,6)
+    for _,tab in ipairs(bg.Tabs) do checkCharacterFont(tab.Text,6) end
+    assert(bg.dfPageTitle.fontSize==DFUI.Typography.section and bg.Tabs[4].Text.blue==1)
+end
+checkUV(bg.edges[1],1/512,151/512,1/512,151/512)
 assert(not playerScene:IsVisible())
 do
-    assert(not SkillFrameExpandButtonFrame.disabledLayer and SkillFrameExpandButtonFrame._dfSelState==false)
-    assert(SkillListScrollFrame.width==300 and SkillRankFrame2.width==260)
-    assert(SkillRankFrame2Border:IsShown() and SkillRankFrame2Border.width==270)
+    assert(not SkillFrameExpandButtonFrame.disabledLayer and SkillFrameCollapseAllButton.height==19)
+    assert(bg.width==540 and SkillListScrollFrame.width==278 and SkillRankFrame2.width==111)
+    assert(SkillRankFrame2Border:IsShown() and SkillRankFrame2Border.width==278)
     assert(SkillListScrollFrame.mouse==false and SkillTypeLabel1:GetFrameLevel()>SkillListScrollFrame:GetFrameLevel())
     assert(SkillListScrollFrame:GetFrameLevel()>SkillFrame:GetFrameLevel())
     assert(SkillRankFrame2Border:GetFrameLevel()>SkillRankFrame2:GetFrameLevel())
@@ -556,39 +953,67 @@ do
     call(SkillRankFrame2Border,"OnClick")
     local bar=SkillRankFrame2
     assert(native.clicks==1 and string.find(bar.barTexture,"character\\barfill-mid.tga",1,true))
-    assert(string.find(SkillRankFrame2Border.normal,"skills-barborder.tga",1,true))
-    assert(string.find(SkillRankFrame2Border.highlight,"skills-barborderhighlight.tga",1,true))
-    assert(bar.sr==.62 and bar.sg==.62 and bar.sb==.62 and SkillRankFrame2SkillRank.x==-7)
-    assert(SkillFrameExpandButtonFrame.x==60 and SkillFrameExpandButtonFrame.y==-35)
-    assert(SkillTypeLabel1.x==3 and SkillTypeLabel1.y==-21 and SkillTypeLabel1.dfHeader)
+    assert(bar.y==-46 and bar.height==14 and SkillRankFrame2Border.height==30)
+    assert(SkillRankFrame2Border.hit[3]==0 and SkillRankFrame2Border.hit[4]==0)
+    assert(SkillDetailStatusBarBorder.allPoints==SkillDetailStatusBar and SkillDetailStatusBarBorder.alpha==0)
+    assert(SkillDetailScrollFrame.relativeTo==DFUI_SkillDetailInset and SkillDetailScrollFrame.width==216)
+    checkCharacterFont(SkillTypeLabel1:GetFontString(),5)
+    checkCharacterFont(SkillDetailStatusBarSkillName,2)
+    checkCharacterFont(SkillDetailStatusBarSkillRank,6)
+    checkCharacterFont(SkillRankFrame2SkillName,6)
+    checkCharacterFont(SkillRankFrame2SkillRank,7)
+    checkCharacterFont(SkillDetailDescriptionText,6)
+    checkCharacterFont(SkillDetailCostText,4)
+    assert(SkillDetailDescriptionText.spacing==(GetLocale()=="zhCN" and 8 or 5))
+    local header=SkillTypeLabel1.dfHeader
+    for i,part in ipairs({"left","mid","right"}) do
+        assert(string.find(header[i].texture,"professions\\hdr_"..part..".tga",1,true))
+    end
+    assert(SkillTypeLabel1:GetNormalTexture().alpha==0 and SkillTypeLabel1:GetHighlightTexture().alpha==0)
+    assert(string.find(SkillTypeLabel1.dfGlyph.texture,"recipe\\collapse.tga",1,true))
+    SkillTypeLabel1.isExpanded=nil
+    SkillFrameCollapseAllButton.isExpanded=nil
+    SkillFrame_UpdateSkills()
+    assert(string.find(SkillTypeLabel1.dfGlyph.texture,"recipe\\expand.tga",1,true))
+    assert(SkillFrameCollapseAllButton.dfGlyph.texture==SkillTypeLabel1.dfGlyph.texture)
+    SkillFrameCollapseAllButton.isExpanded=1
+    SkillTypeLabel1.isExpanded=1
+    SkillFrame_UpdateSkills()
+    assert(string.find(SkillFrameCollapseAllButton.dfGlyph.texture,"recipe\\collapse.tga",1,true))
+    assert(SkillRankFrame2Border.alpha==0 and bar.dfSelected:IsShown())
+    assert(bar.sr==.46 and bar.sg==.47 and bar.sb==.48 and SkillRankFrame2SkillRank.anchor=="CENTER")
+    assert(SkillFrameExpandButtonFrame.x==-27 and SkillFrameExpandButtonFrame.y==-11)
+    assert(SkillTypeLabel1.x==0 and SkillTypeLabel1.y==-15 and SkillTypeLabel1.dfHeader)
     for _,v in ipairs({0,1,270,2999,3000,1}) do
         bar:SetValue(v)
         SkillFrame_UpdateSkills()
-        assert(bar:GetValue()==v and bar.width==260)
+        assert(bar:GetValue()==v and bar.width==111)
     end
     call(SkillRankFrame2Border,"OnMouseWheel",-2)
-    assert(native.skillOffset==2 and bar.sr==.22 and bar.sg==.48 and bar.sb==.72)
+    assert(native.skillOffset==2 and bar.sr==52/255 and bar.sg==117/255 and bar.sb==169/255)
     call(SkillTypeLabel1,"OnMouseWheel",2)
-    assert(native.skillOffset==0 and SkillListScrollFrameScrollChildFrame.height==220+8*15)
+    assert(native.skillOffset==0 and SkillListScrollFrameScrollChildFrame.height==372+8*15)
     assert(SkillDetailStatusBarUnlearnButton:GetScript("OnClick")==native.confirm)
+    local unlearn=SkillDetailStatusBarUnlearnButton
+    assert(unlearn.width-unlearn.hit[1]-unlearn.hit[2]==20 and unlearn.height-unlearn.hit[3]-unlearn.hit[4]==20)
     local detail,child=SkillDetailScrollFrame,SkillDetailScrollChildFrame
-    assert(child:IsShown() and SkillDetailDescriptionText.parent==child and child.height==262)
+    assert(child:IsShown() and SkillDetailDescriptionText.parent==child and child.height==567)
     assert(SkillDetailDescriptionText.content=="|cffff0000warning|r")
     assert(SkillDetailStatusBar.sr==nil and SkillDetailStatusBar.barTexture==bar.barTexture)
     call(detail,"OnMouseWheel",-1)
     assert(detail.scroll==24)
     nativeDragDetail(1)
-    assert(detail.scroll==158 and SkillDetailScrollFrameScrollBar.value==158)
+    assert(detail.scroll==189 and SkillDetailScrollFrameScrollBar.value==189)
     SkillDetailCostText:Hide()
     SkillFrame_UpdateSkills()
-    assert(detail.scroll==132 and SkillDetailStatusBar.sr==.62)
+    assert(detail.scroll==163 and SkillDetailStatusBar.sr==.46)
     native.selection=4
     SkillFrame_UpdateSkills()
-    assert(SkillDetailStatusBar.sr==.22 and SkillDetailStatusBar.sg==.48 and SkillDetailStatusBar.sb==.72)
+    assert(SkillDetailStatusBar.sr==52/255 and SkillDetailStatusBar.sg==117/255 and SkillDetailStatusBar.sb==169/255)
     assert(detail.scroll==0)
     SkillDetailDescriptionText:SetHeight(25)
     SkillFrame_UpdateSkills()
-    assert(child.height==104)
+    assert(child.height==378 and detail.height==378)
     do
         local original=GetSkillLineInfo
         local cap=300
@@ -597,15 +1022,253 @@ do
             return original(index)
         end
         native.selection=4
-        local text=CreateFrame("FontString","SkillDetailStatusBarSkillRank",SkillDetailStatusBar)
+        local text=SkillDetailStatusBarSkillRank
+        local tabs,tabInfo,spell,icon=GetNumSpellTabs,GetSpellTabInfo,GetSpellName,GetSpellTexture
+        function GetNumSpellTabs() return 1 end
+        function GetSpellTabInfo() return "General",nil,0,1 end
+        function GetSpellName() return "Mining" end
+        function GetSpellTexture() return "MiningIcon" end
+        event="SPELLS_CHANGED"
+        call(bg,"OnEvent")
+        event=nil
         call(SkillRankFrame2Border,"OnMouseWheel",-2)
-        assert(bar.dfMax:IsShown() and SkillRankFrame2SkillRank.red==.66)
-        assert(text.content==(GetLocale()=="zhCN" and "已达上限" or "Max"))
+        assert(SkillDetailStatusBar.dfIcon.texture=="MiningIcon" and SkillDetailStatusBar.dfIconBorder:IsShown())
+        checkUV(SkillDetailStatusBar.dfIcon,4/64,60/64,4/64,60/64)
+        assert(string.find(SkillDetailStatusBar.dfIconBorder.texture,"doll-trim.tga",1,true))
+
+        local analysis=child.dfAnalysis
+        assert(string.find(bar.dfMax.texture,"recipe\\checkbox-check.tga",1,true))
+        assert(string.find(bar.dfSelected.texture,"recipe\\row-active.tga",1,true))
+        assert(string.find(bar.dfGlow.texture,"recipe\\row-hover.tga",1,true))
+        assert(bar.dfMax:IsShown() and SkillRankFrame2SkillRank.red==1 and bar.dfIcon.texture=="MiningIcon")
+        assert(SkillRankFrame2SkillRank.width==109 and SkillRankFrame2SkillName.width==119)
+        assert(text.content=="300 / 300" and analysis.fields.limit.content==(GetLocale()=="zhCN" and "已练满" or "Max"))
+        do
+            local rowBinds,detailBinds=bar.dfIcon.bindCount,SkillDetailStatusBar.dfIcon.bindCount
+            local bannerBinds=child.dfScene.bindCount
+            local reads=0
+            function GetSpellTabInfo() return "General",nil,0,60 end
+            function GetSpellName(i) return i==52 and "Mining" or "Ability"..i end
+            function GetSpellTexture(i)
+                reads=reads+1
+                return i==52 and "MiningIcon" or "Icon"..i
+            end
+            event="SPELLS_CHANGED" call(bg,"OnEvent") event=nil
+            SkillFrame_UpdateSkills()
+            assert(reads==4 and bar.dfIcon.bindCount==rowBinds and SkillDetailStatusBar.dfIcon.bindCount==detailBinds)
+            assert(child.dfScene.bindCount==bannerBinds and child.dfScene:IsShown())
+            function GetSpellTabInfo() return "General",nil,0,1 end
+            function GetSpellName() return "Mining" end
+            function GetSpellTexture() return "MiningIcon" end
+            event="SPELLS_CHANGED" call(bg,"OnEvent") event=nil
+        end
         cap=279
         SkillFrame_UpdateSkills()
-        assert(not bar.dfMax:IsShown() and string.find(text.content,"21"))
+        assert(not bar.dfMax:IsShown() and string.find(analysis.fields.limit.content,"21"))
+        assert(not analysis.grid:IsVisible() and SkillRankFrame2SkillName.width==119)
+        assert(analysis.fields.progress:IsVisible() and analysis.fields.progress.content=="93%")
+        assert(analysis.fields.progress.y==-80 and not analysis.fields.effective:IsShown() and SkillDetailStatusBar.y==-106)
+        local skillName="单手锤"
+        function GetSkillLineInfo(index)
+            if index==4 then return skillName,nil,nil,300,0,5,300 end
+            return original(index)
+        end
+        SkillFrame_UpdateSkills()
+        assert(analysis.grid:IsVisible() and analysis.fields.effective.content==305)
+        assert(not analysis.fields.progress:IsShown() and string.find(text.content,"+5",1,true))
+        assert(analysis.same.content=="4.0%" and analysis.higher.content=="7.0%")
+        assert(analysis.note:IsVisible() and analysis.note.spacing==(GetLocale()=="zhCN" and 8 or 5))
+        assert(analysis.same.width==82 and analysis.higher.width==82)
+        assert(analysis.help:IsVisible() and string.find(analysis.help.body,GetLocale()=="zhCN" and "总命中" or "Total hit",1,true))
+        assert(not string.find(analysis.note.content,GetLocale()=="zhCN" and "总命中" or "Total hit",1,true))
+        analysis.note.measured=38
+        SkillFrame_UpdateSkills()
+        assert(SkillDetailDescriptionText.y==analysis.note.y-38-12)
+        analysis.note.measured=nil
+        skillName="Bows"
+        SkillFrame_UpdateSkills()
+        assert(not analysis.grid:IsVisible() and not analysis.note:IsVisible() and not analysis.help:IsVisible())
+        skillName="防御"
+        function GetSkillLineInfo(index)
+            if index==4 then return skillName,nil,nil,320,0,70,300 end
+            return original(index)
+        end
+        SkillFrame_UpdateSkills()
+        assert(analysis.grid:IsVisible() and analysis.higher:IsVisible() and bar.sr==.46)
+        assert(analysis.same.content=="1.40%" and analysis.higher.content=="2.00%" and string.find(analysis.note.content,"50"))
+        assert(string.find(analysis.help.body,GetLocale()=="zhCN" and "角色属性" or "character stats",1,true))
+        assert(analysis.fields.effective.content==390 and not string.find(text.content,"/"))
+        assert(string.find(text.content,"+70",1,true) and not analysis.fields.progress:IsVisible())
+        assert(analysis.fields.effectiveLabel.content==(GetLocale()=="zhCN" and "总防御" or "Total defense"))
+        local value,maxRank=137,225
+        skillName="烹饪"
+        function GetSkillLineInfo(index)
+            if index==4 then return skillName,nil,nil,value,0,0,maxRank end
+            return original(index)
+        end
+        SkillFrame_UpdateSkills()
+        local fill=SkillDetailStatusBar.dfFill
+        assert(fill.parent==SkillDetailStatusBar and fill.layer=="ARTWORK" and text.layer=="OVERLAY")
+        assert(fill:IsVisible() and fill.height==17 and math.abs(fill.width-192*137/225)<.01)
+        assert(fill.blue==169/255 and text.content=="137 / 225" and text:IsVisible())
+        assert(string.find(bar.dfIcon.texture,"INV_Misc_Food_15",1,true))
+        assert(SkillRankFrame2SkillRank.content==text.content and analysis.fields.progress.content=="61%")
+        assert(string.find(analysis.fields.limit.content,"88"))
+        assert(child.dfCooking:IsVisible() and not child.dfLearned:IsVisible())
+        assert(child.dfScene.allPoints.height==75 and child.dfScene.allPoints.width==216)
+        assert(analysis.heading.dfArt.width==208 and analysis.heading.dfArt.height==29)
+        assert(SkillDetailStatusBarSkillName.green==218/255 and SkillDetailDescriptionText.blue==218/255)
+        assert(bar.dfTrough.layer=="OVERLAY" and bar.dfTrough.parent==bar.dfSelected.parent)
+        assert(math.abs(bar.dfShine.width-111*137/225)<.01 and bar.dfShine:IsShown())
+        assert(SkillDetailStatusBar.dfShine.width==fill.width)
+        if missingAtlas then
+            assert(child.dfScene:IsShown() and string.find(child.dfScene.texture,"doll-orig.blp",1,true))
+        else
+            assert(child.dfScene:IsShown() and string.find(child.dfScene.texture,"doll-landscapes.tga",1,true))
+            assert(not child.dfScene.allPoints:IsShown())
+            checkUV(child.dfScene,.001,.999,171.5/512,338.5/512)
+        end
+        local function checkSkillScene(id)
+            local scene=child.dfScene
+            assert(scene:IsShown() and not child.dfCooking:IsShown(),skillName)
+            checkSceneUV(scene,id,"skl")
+            local icon=SkillDetailStatusBar.dfIcon
+            assert(bar.dfIcon.texture==icon.texture and icon.texture~="PriorIcon",skillName)
+            checkUV(bar.dfIcon,unpack(icon.uv))
+            if id~=23 then assert(not string.find(icon.texture,"INV_Misc_Book_09",1,true),skillName) end
+        end
+        local landscape=child.dfScene
+        local seenIcons={}
+        for i,name in ipairs({"单手锤","双手锤","单手剑","双手剑","单手斧","双手斧","匕首","法杖","长柄武器",
+            "防御","徒手","拳套","弓","枪械","弩","投掷武器","魔杖","急救","生存技能","骑术","钓鱼","开锁",
+            "毒药","未知技能","炼金术","锻造","附魔","工程学","草药学","铭文","珠宝加工","制皮","采矿","剥皮","裁缝","野兽训练",
+            "布甲","皮甲","锁甲","板甲","盾牌","长矛","双武器","熔炼","小伙伴","坐骑","雕文","玩具",
+            "语言：通用语","语言：兽人语","语言：矮人语","语言：达纳苏斯语","语言：牛头人语","语言：萨拉斯语",
+            "语言：龙语","语言：恶魔语","语言：泰坦语","语言：古代语","语言：侏儒语","语言：巨魔语","语言：亡灵语","语言：地精语",
+            "种族特长 - 人类","兽人种族特长","矮人种族特长","暗夜精灵种族特长","牛头人种族特长",
+            "种族-精灵","种族特长 - 侏儒","种族特长 - 巨魔","亡灵种族特长","种族-地精",
+            "骑术：马","骑术：狼","骑术：豹","骑术：羊","骑术：迅猛龙","骑术：机械陆行鸟","骑术：骸骨战马","骑术：科多兽","游泳","视觉特效"}) do
+            skillName=name
+            SkillFrame_UpdateSkills()
+            checkSkillScene(i-1)
+            local signature=bar.dfIcon.texture..table.concat(bar.dfIcon.uv,",")
+            assert(not seenIcons[signature],name)
+            seenIcons[signature]=true
+        end
+        skillName="徒手战斗"
+        SkillFrame_UpdateSkills()
+        checkSkillScene(10)
+        assert(not landscape:IsShown())
+        skillName="双手剑"
+        failPages=true
+        SkillFrame_UpdateSkills()
+        assert(not child.dfScene:IsShown() and child.dfScene.allPoints:IsShown())
+        failPages=false
+        SkillFrame_UpdateSkills()
+        checkSkillScene(3)
+        do
+            local class,nt,tab=UnitClass,GetNumTalentTabs,GetTalentTabInfo
+            function GetSpellTabInfo() return "Survival","HunterTab",0,0 end
+            function UnitClass() return "猎人","HUNTER" end
+            function GetNumTalentTabs() return 1 end
+            function GetTalentTabInfo() return "Maîtrise des bêtes","icon",0,"HunterBeastMastery" end
+            skillName,value,maxRank="Maîtrise des bêtes",1,1
+            event="SPELLS_CHANGED" call(bg,"OnEvent") event=nil
+            local tree=child.dfScene
+            assert(tree:IsShown() and string.find(tree.texture,"dfbg_hunterbeastmastery",1,true))
+            skillName="Survival"
+            SkillFrame_UpdateSkills()
+            assert(child.dfScene==tree and string.find(tree.texture,"dfbg_huntersurvival",1,true))
+            assert(bar.dfIcon.texture=="HunterTab")
+            value,maxRank=1,75
+            SkillFrame_UpdateSkills()
+            checkSkillScene(18)
+            assert(bar.dfIcon.texture~="HunterTab")
+            assert(not tree:IsShown())
+            local originalTexture=GetSpellTexture
+            function GetSpellTabInfo() return "General",nil,0,1 end
+            function GetSpellTexture() return "Interface\\Icons\\Spell_Fire_Fire" end
+            local originalName=GetSpellName
+            function GetSpellName() return "Survival" end
+            event="SPELLS_CHANGED" call(bg,"OnEvent") event=nil
+            assert(string.find(bar.dfIcon.texture,missingAtlas and "INV_Torch_Lit" or "doll-sym.tga",1,true))
+            GetSpellTexture,GetSpellName=originalTexture,originalName
+            function UnitClass() return "战士","WARRIOR" end
+            function GetSpellTabInfo() return "Arms","Interface\\Icons\\Ability_Rogue_Eviscerate",0,0 end
+            skillName,value,maxRank="Arms",1,1
+            event="SPELLS_CHANGED" call(bg,"OnEvent") event=nil
+            assert(string.find(bar.dfIcon.texture,"INV_Sword_27",1,true))
+            assert(bar.dfIcon.texture==SkillDetailStatusBar.dfIcon.texture)
+            function GetSpellTabInfo() return "General",nil,0,1 end
+            UnitClass,GetNumTalentTabs,GetTalentTabInfo=class,nt,tab
+            event="SPELLS_CHANGED" call(bg,"OnEvent") event=nil
+        end
+        skillName,value,maxRank="烹饪",279,300
+        SkillFrame_UpdateSkills()
+        assert(text.content=="279 / 300" and analysis.fields.progress.content=="93%")
+        assert(child.dfCooking:IsVisible() and string.find(analysis.fields.limit.content,"21"))
+        assert(child.dfScene==landscape and landscape:IsShown())
+        skillName,value="双手斧",300
+        SkillFrame_UpdateSkills()
+        assert(analysis.grid:IsVisible() and analysis.same.content=="5.0%" and analysis.higher.content=="8.0%")
+        assert(not child.dfCooking:IsShown() and text.content=="300 / 300" and bar.dfMax:IsShown())
+        checkSkillScene(5)
+        skillName,value,maxRank="双手锤",4,303
+        SkillFrame_UpdateSkills()
+        assert(not bar.dfMax:IsShown() and math.abs(fill.width-192*4/303)<.001)
+        skillName="烹饪"
+        value,maxRank=0,225
+        SkillFrame_UpdateSkills()
+        assert(not analysis.grid:IsVisible() and child.dfCooking:IsVisible())
+        assert(not fill:IsShown() and text.content=="0 / 225")
+        assert(not bar.dfShine:IsShown() and not SkillDetailStatusBar.dfShine:IsShown())
+        skillName="草药学"
+        SkillFrame_UpdateSkills()
+        checkSkillScene(28)
+        assert(string.find(bar.dfIcon.texture,"Spell_Nature_NatureTouchGrow",1,true))
+        skillName="生存技能"
+        SkillFrame_UpdateSkills()
+        assert(string.find(bar.dfIcon.texture,missingAtlas and "INV_Torch_Lit" or "doll-sym.tga",1,true))
+        function GetSpellTabInfo() return "惩戒","RetributionIcon",0,1 end
+        function GetSpellName() return "生存" end
+        function GetSpellTexture() return "SurvivalIcon" end
+        skillName,value,maxRank="惩戒",1,1
+        event="SPELLS_CHANGED"
+        call(bg,"OnEvent")
+        event=nil
+        assert(bar.dfIcon.texture=="RetributionIcon" and SkillDetailStatusBar.dfIcon.texture=="RetributionIcon")
+        assert(bar.sa==0 and SkillDetailStatusBar.sa==0 and not fill:IsShown() and not bar.dfMax:IsShown())
+        assert(text.content==(GetLocale()=="zhCN" and "已学会" or "Learned"))
+        assert(child.dfLearned:IsVisible() and child.dfRelated:IsVisible() and not child.dfCooking:IsShown())
+        assert(text.anchor=="LEFT" and text.x==33 and text.green==223/255)
+        assert(not bar.dfShine:IsShown() and not bar.dfTrough:IsShown())
+        -- A populated spellbook tab confirms a class proficiency at rank zero.
+        value=0
+        SkillFrame_UpdateSkills()
+        assert(child.dfLearned:IsVisible() and text.content==SkillRankFrame2SkillRank.content and text.content~="")
+        function GetSpellTabInfo() return "惩戒","RetributionIcon",0,0 end
+        event="SPELLS_CHANGED"
+        call(bg,"OnEvent")
+        event=nil
+        assert(text.content=="" and not child.dfLearned:IsVisible() and not child.dfRelated:IsVisible())
+        function GetSpellTabInfo() return "惩戒","RetributionIcon",0,1 end
+        event="SPELLS_CHANGED"
+        call(bg,"OnEvent")
+        event=nil
+        skillName,value,maxRank="生存技能",150,150
+        SkillFrame_UpdateSkills()
+        assert(bar.dfIcon.texture=="SurvivalIcon" and bar.sa==1 and bar.dfMax:IsShown())
+        assert(not child.dfRelated:IsShown() and not child.dfLearned:IsShown())
+        assert(text.anchor=="CENTER")
+        assert(fill:IsShown() and fill.width==192 and text.content=="150 / 150")
+        SkillDetailCostText:Show()
+        SkillFrame_UpdateSkills()
+        assert(not fill:IsShown())
+        SkillDetailCostText:Hide()
+        GetNumSpellTabs,GetSpellTabInfo,GetSpellName,GetSpellTexture=tabs,tabInfo,spell,icon
         GetSkillLineInfo=original
         call(SkillTypeLabel1,"OnMouseWheel",2)
+        assert(string.find(SkillDetailStatusBar.dfIcon.texture,"INV_Misc_Book_09") and not analysis.grid:IsVisible())
     end
     SkillDetailCostText:Show()
     native.selection=0
@@ -616,6 +1279,28 @@ do
     native.selection=2
     SkillFrame_UpdateSkills()
     assert(not prompt:IsShown())
+    do
+        local oldInfo,count,oldSelection=GetSkillLineInfo,native.lines,native.selection
+        local reads=0
+        native.lines,native.selection=80,54
+        function GetSkillLineInfo(i)
+            reads=reads+1
+            if math.mod(i,10)==1 then return "Group"..i,true,true end
+            return "Skill"..i,nil,nil,5,0,0,300
+        end
+        SkillListScrollFrame.offset=32
+        SkillFrame_UpdateSkills()
+        assert(reads<40 and SkillFrame.dfGroup=="Group51")
+        native.selection=29
+        SkillFrame_UpdateSkills()
+        assert(SkillFrame.dfGroup=="Group21")
+        native.selection=34
+        SkillFrame_UpdateSkills()
+        assert(SkillFrame.dfGroup=="Group31")
+        GetSkillLineInfo,native.lines,native.selection=oldInfo,count,oldSelection
+        SkillListScrollFrame.offset=0
+        SkillFrame_UpdateSkills()
+    end
     call(SkillListScrollFrame,"OnMouseWheel",-100)
     assert(SkillListScrollFrame.offset==8)
     native.lines=13
@@ -632,7 +1317,12 @@ do
     ToggleCharacter("ReputationFrame")
     assert(sounds==1 and bg.selectedTab==bg.Tabs[3])
     PlaySound=noop
-    assert(ReputationListScrollFrame.width==303 and ReputationBar1.y==-10)
+    assert(bg.width==540 and ReputationListScrollFrame.width==278 and ReputationBar1.y==-12)
+    assert(bg.dfCompact:IsVisible() and not bg.portrait:IsVisible())
+    if GetLocale()=="zhCN" then
+        checkCharacterFont(bg.Tabs[3].Text,6)
+        assert(bg.Tabs[3].Text.blue==1 and bg.Tabs[4].Text.green==.82)
+    end
     local b=ReputationBar1
     -- A direct OnMouseUp call bypasses mouse routing. The mouse-enabled,
     -- full-page ReputationFrame must be strictly below both kinds of rows.
@@ -652,66 +1342,176 @@ do
     for _,v in ipairs({0,1,270,2999,3000,1}) do
         b:SetValue(v)
         ReputationFrame_Update()
-        assert(b:GetValue()==v and b.width==101 and b.barTexture==SkillRankFrame2.barTexture)
-        assert(math.abs(b.sr-.08979)<.00001 and math.abs(b.sg-.43419)<.00001 and math.abs(b.sb-.14719)<.00001)
+        assert(b:GetValue()==v and b.width==111 and b.barTexture==SkillRankFrame2.barTexture)
+        if v==0 then assert(not b.dfShine:IsShown())
+        else assert(b.dfShine:IsShown() and math.abs(b.dfShine.width-111*v/3000)<.01) end
+        assert(b.sr==0 and b.sg==.6 and b.sb==.1)
     end
     assert(ReputationListScrollFrame.mouse==false and b:GetFrameLevel()>ReputationListScrollFrame:GetFrameLevel())
-    assert(ReputationBar1ReputationBarLeft.x==b.hit[1] and ReputationBar1ReputationBarLeft.width==165)
-    assert(ReputationBar1ReputationBarRight.x==62 and ReputationBar1ReputationBarRight.width==42)
-    assert(ReputationBar1FactionName.x==-155 and ReputationHeader1.width==291)
-    assert(b.dfLeft.width==62 and b.dfRight.width==42 and b.height==13)
-    assert(ReputationBar1Highlight1.width==255 and ReputationBar1Highlight2.width==17)
-    assert(ReputationDetailFrame.width==212 and ReputationDetailFrame.y==-28)
-    for _,bar in ipairs({b,SkillRankFrame2,SkillDetailStatusBar}) do
-        local shade=find(function(w) return w.allPoints==bar and w.gradient end)
-        assert(shade.gradient[1]=="VERTICAL" and shade.gradient[2]==.14 and shade.gradient[3]==0)
-    end
-    local dialog,rim,inset=ReputationDetailFrame,DFUI_ReputationDetailBorder,DFUI_ReputationDetailInset
-    local rock=find(function(w) return w.allPoints==dialog and w.texture and string.find(w.texture,"UI-Background-Rock.blp",1,true) end)
-    local paper=find(function(w) return w.texture and string.find(w.texture,"questlog_right_bg.blp",1,true) end)
-    assert(rock.red==.55 and rock.green==.55 and rock.blue==.55 and not ReputationDetailDivider:IsShown())
-    assert(paper.layer=="BORDER" and paper.x==-8 and paper.y==68)
-    assert(inset.parent==dialog and inset:IsVisible() and not inset.bg:IsShown())
-    assert(rim.parent==dialog and rim.corners.tl.width==30 and rim.edges.right.width==30)
-    assert(ReputationDetailFactionName.green==.15 and ReputationDetailFactionDescription.blue==.05)
+    assert(ReputationBar1ReputationBarLeft.alpha==0 and ReputationBar1ReputationBarRight.alpha==0)
+    assert(ReputationBar1FactionName.x==-125 and ReputationHeader1.width==278 and b.hit[1]==-159)
+    assert(ReputationBar1Highlight1.alpha==0 and ReputationBar1Highlight2.alpha==0)
+    assert(ReputationHeader1.dfHeader and not ReputationFrameFactionLabel:IsShown())
+    checkCharacterFont(ReputationHeader1NormalText,5)
+    assert(ReputationDetailFrame.dfBody.spacing==(GetLocale()=="zhCN" and 8 or 5))
+    assert(ReputationHeader1.dfHeader[2].texture==SkillTypeLabel1.dfHeader[2].texture)
+    checkCharacterFont(ReputationDetailFactionName,2)
+    checkCharacterFont(ReputationBar1FactionStanding,7)
+    for _,fs in ipairs({ReputationBar1FactionName,ReputationDetailAtWarCheckBoxText,
+        ReputationDetailInactiveCheckBoxText,ReputationDetailMainScreenCheckBoxText}) do checkCharacterFont(fs,6) end
+    checkCharacterFont(ReputationDetailFactionDescription,6)
+    checkCharacterFont(b.dfWatch,7)
+    local dialog=ReputationDetailFrame
+    assert(dialog.width==221 and dialog.height==386 and dialog.relativeTo==DFUI_ReputationDetailInset)
+    local rock=DFUI_ReputationDetailInset.bg
+    assert(string.find(rock.texture,"UI-Background-Rock.blp",1,true) and rock.blue==1 and not ReputationDetailDivider:IsShown())
+    assert(string.find(DFUI_SkillDetailInset.bg.texture,"classbg-mage.tga",1,true))
+    assert(ReputationDetailFactionName.green==218/255 and dialog.dfBody.blue==218/255)
+    assert(not ReputationDetailMainScreenCheckBox:IsShown() and dialog.dfTrack:IsShown())
     local oldSelect,oldInfo=GetSelectedFaction,GetFactionInfo
     function GetSelectedFaction() return 1 end
     function GetFactionInfo() return "Test","",6,3000,6000,4800 end
     b:SetValue(1800)
     b.standingText="Test"
     ReputationFrame_Update()
-    assert(dialog.dfProgress:IsShown() and dialog.dfProgress.content=="1800 / 3000")
+    assert(dialog.dfProgress:IsShown() and dialog.dfProgress.content=="1,800 / 3,000")
     b.tooltip="1800 / 3000"
     call(b,"OnEnter")
     ReputationFrame_Update()
     assert(ReputationBar1FactionStanding.content==b.tooltip)
     call(b,"OnLeave")
-    assert(b.dfSelected:IsShown() and ReputationBar1FactionStanding.content=="Test · 60%")
+    assert(b.dfSelected:IsShown() and ReputationBar1FactionStanding.content=="Test" and dialog.dfPercent.content=="60%")
+    local oldText,oldSex=GetText,UnitSex
+    function UnitSex() return 2 end
+    function GetText(key) return key=="FACTION_STANDING_LABEL7" and "崇敬" or "尊敬" end
+    function GetFactionInfo() return "暴风城","",6,9000,21000,19560 end
+    ReputationFrame_Update()
+    assert(dialog.dfPercent.content=="88%" and dialog.dfProgress.content=="10,560 / 12,000")
+    assert(ReputationBar1FactionName.green==226/255 and dialog.dfProgress.parent.width==191)
+    assert(dialog.dfTrack.height==22 and dialog.dfTrack.y==16)
+    if GetLocale()=="zhCN" then assert(dialog.dfTrack.label.fontSize==10) end
+    local meter=dialog.dfProgress.parent
+    assert(meter.dfFill.layer=="ARTWORK" and meter.dfShine.layer=="OVERLAY")
+    assert(meter.dfFill.green==.506 and meter.dfFill.height==17)
+    assert(meter.dfFill.width==meter.dfShine.width and meter.dfShine:IsShown())
+    assert(dialog.dfScene.allPoints.width==217 and dialog.dfScene.allPoints.height==75)
+    if missingAtlas then
+        assert(dialog.dfScene:IsShown() and dialog.dfIconBorder:IsShown())
+        assert(string.find(dialog.dfScene.texture,"doll-orig.blp",1,true))
+        assert(string.find(b.dfIcon.texture,"INV_Shield_06",1,true))
+    else
+        assert(not dialog.dfIconBorder:IsShown() and not b.dfIconBorder:IsShown() and dialog.dfIcon.width==44)
+        assert(not dialog.dfIconBorder.dfGlint:IsShown())
+        assert(dialog.dfScene:IsShown() and string.find(dialog.dfScene.texture,"doll-landscapes.tga",1,true))
+        checkUV(dialog.dfScene,.001,.999,1.5/512,168.5/512)
+        checkUV(b.dfIcon,1/256,63/256,65/256,127/256)
+        local binds,detailBinds,bannerBinds=b.dfIcon.bindCount,dialog.dfIcon.bindCount,dialog.dfScene.bindCount
+        ReputationFrame_Update()
+        assert(b.dfIcon.bindCount==binds and dialog.dfIcon.bindCount==detailBinds)
+        assert(dialog.dfScene.bindCount==bannerBinds and dialog.dfScene:IsShown())
+    end
+    do
+        local original=dialog.dfScene
+        local names={"加基森","棘齿城","永望镇","藏宝海湾","Unknown faction","诺莫瑞根流亡者",
+            "达纳苏斯","铁炉堡","银月幸存者","银翼要塞","阿拉索联军","雷矛卫队",
+            "银色黎明","塞纳里奥议会","瑟银兄弟会","奥格瑞玛","暗矛巨魔","雷霆崖","幽暗城",
+            "战歌氏族","污染者","霜狼氏族","赞达拉部族","木喉要塞","血帆海盗","暗月马戏团",
+            "诺兹多姆的子嗣","海达希亚水元素","拉文霍德","辛迪加","辛德拉","蛮锤部族",
+            "冬刃豹训练师","吉尔吉斯半人马","玛格拉姆半人马","达拉然",
+            "库尔提拉斯","德莱尼流亡者","时光守护者","热砂血环","杜隆塔尔工会","恶齿巨魔",
+            "塞拉摩","断矛巨魔","暴掠龙训练师","莫洛加","石槌部族","大地之环"}
+        local selected
+        function GetFactionInfo() return selected,"",5,3000,9000,5003 end
+        local regions,seen=nil,{}
+        for i,name in ipairs(names) do
+            selected=name
+            ReputationFrame_Update()
+            regions=regions or dialog.dfScene
+            assert(dialog.dfScene==regions and regions:IsShown())
+            assert(not original:IsShown())
+            checkSceneUV(regions,i-1,"rep")
+            local icon=dialog.dfIcon
+            assert(b.dfIcon.texture==icon.texture and not string.find(icon.texture,"INV_Misc_Map_01",1,true),name)
+            checkUV(b.dfIcon,unpack(icon.uv))
+            local signature=icon.texture..":"..table.concat(icon.uv,",")
+            assert(not seen[signature],name)
+            seen[signature]=true
+            if missingAtlas then
+                assert(string.find(icon.texture,"Interface\\Icons\\",1,true),name)
+            elseif i==5 or i>=16 then
+                assert(string.find(icon.texture,"doll-fx.tga",1,true),name)
+                local slot=i==5 and 33 or i-16
+                local x,y=math.mod(slot,8)*64,math.floor(slot/8)*64
+                checkUV(icon,(x+3)/512,(x+61)/512,(y+3)/512,(y+61)/512)
+            end
+        end
+        selected="Booty Bay"
+        ReputationFrame_Update()
+        checkSceneUV(regions,3,"rep")
+        assert(dialog.dfProgress.content=="2,003 / 6,000" and dialog.dfPercent.content=="33%")
+        selected="Stormwind"
+        ReputationFrame_Update()
+        assert(dialog.dfScene==original and original:IsShown())
+        assert(not regions:IsShown())
+        selected="铁炉堡"
+        failPages=true
+        ReputationFrame_Update()
+        assert(not regions:IsShown() and regions.allPoints:IsShown())
+        failPages=false
+        ReputationFrame_Update()
+        assert(regions:IsShown())
+        checkSceneUV(regions,7,"rep")
+    end
+    function GetFactionInfo() return "铁炉堡","",6,9000,21000,17240 end
+    function b:GetMinMaxValues() return 0,12000 end
+    b:SetValue(8240)
+    b.standingText="尊敬"
+    ReputationFrame_Update()
+    assert(dialog.dfRemaining.content==(GetLocale()=="zhCN" and "3,760 点" or "3,760"))
+    assert(dialog.dfScene:IsShown() and dialog.dfIcon.width==32 and dialog.dfIconBorder.dfGlint:IsShown())
+    assert(dialog.dfIconBorder:IsShown() and b.dfIconBorder:IsShown() and dialog.dfRank.content=="尊敬")
+    assert(dialog.dfProgress.content=="8,240 / 12,000" and ReputationBar1FactionStanding.content=="尊敬" and dialog.dfPercent.content=="69%")
+    assert(dialog.dfNextLabel.content==(GetLocale()=="zhCN" and "距崇敬还差" or "To 崇敬"))
+    assert(dialog.dfTrack.label.content==(GetLocale()=="zhCN" and "追踪声望" or "Track"))
+    function GetFactionInfo() return "达纳苏斯","联盟城市",5,3000,9000,8145 end
+    function b:GetMinMaxValues() return 0,6000 end
+    b:SetValue(5145)
+    b.standingText="友善"
+    ReputationFrame_Update()
+    assert(dialog.dfProgress.content=="5,145 / 6,000" and ReputationBar1FactionStanding.content=="友善" and dialog.dfPercent.content=="86%")
+    assert(dialog.dfRemaining.content==(GetLocale()=="zhCN" and "855 点" or "855"))
+    function GetFactionInfo() return "暴风城","",6,9000,21000,19625 end
+    ReputationFrame_Update()
+    assert(dialog.dfPercent.content=="89%" and dialog.dfProgress.content=="10,625 / 12,000")
+    assert(math.abs(meter.dfFill.width-191*10625/12000)<.001 and meter.dfShine.width==meter.dfFill.width)
+    assert(dialog.dfRemaining.content==(GetLocale()=="zhCN" and "1,375 点" or "1,375"))
+    function GetFactionInfo() return "暴风城","",6,9000,21000,9000 end
+    ReputationFrame_Update()
+    assert(not meter.dfShine:IsShown() and not meter.dfFill:IsShown() and meter.dfTrough:IsShown())
     function GetFactionInfo() return "Test","",8,42000,42000,42000 end
     ReputationFrame_Update()
-    assert(not dialog.dfProgress:IsShown())
+    assert(not dialog.dfProgress:IsShown() and dialog.dfNextLabel.content=="" and dialog.dfPercent.content=="")
+    GetText,UnitSex=oldText,oldSex
     GetSelectedFaction,GetFactionInfo=oldSelect,oldInfo
-    local close=find(function(w) return w.parent==dialog and w.currentType=="close" end)
-    above(close,rim)
     ReputationBar1Check:Show()
     ReputationBar1AtWarCheck:Show()
     ReputationFrame_Update()
     call(ReputationBar1AtWarCheck,"OnMouseUp")
     assert(native.chosen==1)
     assert(b.dfWatch:IsShown() and not b.dfSelected:IsShown())
-    assert(ReputationBar1FactionName.width==ReputationBar1Check.x and ReputationBar1Check.x<=92)
+    assert(ReputationBar1FactionName.width==28 and ReputationBar1Check.alpha==0)
     ReputationBar1Check:Hide()
     ReputationBar1AtWarCheck:Hide()
     ReputationFrame_Update()
-    assert(ReputationBar1FactionName.width==152 and not b.dfWatch:IsShown())
+    assert(ReputationBar1FactionName.width==119 and not b.dfWatch:IsShown())
     local controls=ReputationListScrollFrame.controls
     for i,w in ipairs({ReputationFrame,ReputationHeader1,b,ReputationBar1AtWarCheck,ReputationListScrollFrame}) do
         assert(w.wheel and w:GetScript("OnMouseWheel"))
         call(w,"OnMouseWheel",-1)
         assert(native.repOffset==i and b.id==i+1 and ReputationListScrollFrameScrollBar.value==i*26)
-        assert(math.abs(b.sr-.684618)<.00001 and math.abs(b.sg-.569818)<.00001 and math.abs(b.sb-.168018)<.00001)
+        assert(b.sr==.9 and b.sg==.7 and b.sb==0)
     end
-    assert(ReputationListScrollFrameScrollChildFrame.height==347+10*26)
+    assert(ReputationListScrollFrameScrollChildFrame.height==375+10*26)
     controls.onScrollAbs(1)
     ReputationBar1AtWarCheck:Show()
     call(ReputationBar1AtWarCheck,"OnMouseUp")
@@ -727,26 +1527,36 @@ do
     call(b,"OnMouseWheel",9)
     assert(native.repUpdates==refreshes+1 and native.repOffset==0 and b.id==1)
     native.dispatch=false
-    ReputationDetailFactionDescription:SetHeight(241)
+    local watched
+    function GetFactionInfo(id) return "Test","Long description",6,3000,6000,4800,nil,true,nil,nil,id==watched end
+    function GetSelectedFaction() return 1 end
+    function SetWatchedFactionIndex(id) watched=id end
+    dialog.dfBody.measured=241
     call(ReputationListScrollFrame,"OnMouseWheel",-100)
-    assert(ReputationListScrollFrame.offset==10)
+    assert(ReputationListScrollFrame.offset==10 and dialog.dfBody.content=="Long description")
+    assert(b.sr==.263 and b.sg==.506 and b.sb==.373 and not b.dfSelected:IsShown())
+    call(dialog.dfTrack,"OnClick")
+    assert(watched==1 and dialog.dfTrack.label.content==(GetLocale()=="zhCN" and "取消追踪" or "Untrack"))
+    call(dialog.dfTrack,"OnClick")
+    assert(watched==0)
+    local sc=dialog.dfBody.parent.parent
+    call(sc,"OnMouseWheel",-20)
+    assert(sc.scroll==160 and dialog.height==386)
     native.factions=7
+    dialog.dfBody.measured=13
     ReputationFrame_Update()
-    assert(native.repOffset==0 and ReputationDetailFrame.height>=241+110)
-    assert(rim:IsVisible() and inset:IsVisible() and paper.y==68)
-    ReputationDetailFactionDescription:SetHeight(13)
-    ReputationFrame_Update()
-    assert(ReputationDetailFrame.height==203)
-    call(close,"OnClick")
-    assert(not dialog:IsShown() and not rim:IsVisible() and not inset:IsVisible())
-    dialog:Show()
-    assert(rim:IsVisible() and inset:IsVisible())
+    assert(native.repOffset==0 and sc.scroll==0 and dialog.height==386)
+    GetSelectedFaction,GetFactionInfo,SetWatchedFactionIndex=oldSelect,oldInfo,nil
     log("PASS reputation: tab, hotkey, frame levels, header, native progress, recycled row and war marker clicks, detail sizing")
 end
 do
     call(bg.Tabs[5],"OnClick")
     local arena=button("竞技场")
     assert(not arena:IsVisible() and HonorFrame:IsVisible())
+    assert(not bg.dfCompact:IsShown())
+    assert(bg.dfPageTitle.fontSize==DFUI.Typography.title)
+    for _,tab in ipairs(bg.Tabs) do checkCharacterFont(tab.Text,3) end
+    checkUV(bg.edges[1],1/512,151/512,153/512,303/512)
     call(arena,"OnClick")
     assert(HonorFrame:IsVisible())
     HonorFrame_Update()
@@ -828,6 +1638,9 @@ do
     assert(PetPaperDollFrame:IsVisible() and not arena:IsVisible() and not ArenaFrame:IsVisible())
     assert(PetModelFrame.height==224 and PetModelFrame.x==9 and PetModelFrame.y==-66)
     assert(PetAttributesFrame.y==-290 and PetTrainingPointText.x==-16 and PetPaperDollFrameExpBar.y==36)
+    local xpEdge=find(function(w) return w.parent==PetPaperDollFrameExpBar and w.uv and w.uv[1]==1364/2048 end)
+    assert(string.find(xpEdge.texture,"panels\\df\\professions\\atlas_main.tga",1,true))
+    assert(xpEdge.uv[2]==1806/2048 and xpEdge.uv[3]==136/1024 and xpEdge.uv[4]==155/1024)
     assert(PetStatFrame1.x==6 and PetArmorFrame.x==164 and PetArmorFrame.y==-72)
     assert(-PetAttributesFrame.y-PetArmorFrame.y+PetArmorFrame.height<424-36-PetPaperDollFrameExpBar.height)
     local oldExists=UnitExists
@@ -868,7 +1681,9 @@ local function texture(name)
     return find(function(w) return w.texture==doll..name..".tga" end)
 end
 assert(texture("left").width==49 and texture("right").width==50 and texture("bottom").height==53)
-assert(texture("scene-human")==playerScene and playerScene:IsVisible())
+-- The legacy reputation fallback also uses this file on a separate texture.
+assert(playerScene.texture==doll.."scene-human.tga" and playerScene:IsVisible())
+assert(ReputationDetailFrame.dfScene~=playerScene and not ReputationDetailFrame.dfScene:IsVisible())
 for _,part in ipairs({"tl","tr","bl","br"}) do
     local corner=texture("inner-"..part)
     assert(corner.width==7 and corner.height==7)
@@ -882,7 +1697,9 @@ for _,name in ipairs({"modelcontrol","itemlevel","skills-bar","skills-barborder"
     "inner-tl","inner-tr","inner-bl","inner-br","inner-left","inner-right","inner-top","inner-bottom",
     "rep-fill","rep-left","rep-right","rep-name","tab","tabactive","tabmask","tabhover","decorleft","decorright",
     "scene-human","scene-dwarf","scene-nightelf","scene-gnome","scene-orc","scene-tauren","scene-troll",
-    "scene-scourge","scene-goblin","scene-bloodelf"}) do
+    "scene-scourge","scene-goblin","scene-bloodelf","rep1","rep2","rep3","rep4","rep5","rep6",
+    "rep7","rep8","fx","sym","skl1","skl2","skl3","skl4","skl5","skl6",
+    "skl7","skl8","skl9","skl10","skl11","skl12"}) do
     local file=assert(io.open("media/tex/character/doll-"..name..".tga","rb"))
     local bytes=file:read("*a")
     file:close()
@@ -894,6 +1711,15 @@ for _,name in ipairs({"modelcontrol","itemlevel","skills-bar","skills-barborder"
         return n==1
     end
     assert(pot(w) and pot(h),name)
+    if string.find(name,"^rep%d+$") or string.find(name,"^skl%d+$") or name=="landscapes" then
+        assert(w==512 and h==512,name)
+        local backup=name=="landscapes" and "orig" or string.sub(name,1,1)..string.sub(name,4)
+        local stream=assert(io.open("media/tex/character/doll-"..backup..".blp","rb"))
+        local header=stream:read(24)
+        stream:close()
+        assert(string.sub(header,1,4)=="BLP2" and string.sub(header,9,12)==string.char(2,8,7,1),backup)
+        assert(string.sub(header,13,20)==string.char(0,2,0,0,0,2,0,0),backup)
+    end
     local visible=false
     for i=22,string.len(bytes),4 do
         if string.byte(bytes,i)>0 then visible=true break end
@@ -922,7 +1748,7 @@ do
     local tab=button("属性")
     assert(tab.classIcon:IsShown() and tab.classIcon.texture==DFUI:GetInfoOrCons("tex").."ui\\UI-Classes-Circles.tga")
     assert(tab.classIcon.uv[1]==.25 and tab.classIcon.uv[2]==.49609375)
-    assert(tab.icon.width==29 and tab.icon.height==31 and tab.icon.x==1 and tab.icon.y==0)
+    assert(tab.icon.width==33 and tab.icon.height==35 and tab.icon.x==1 and tab.icon.y==-2)
     assert(tab.PLAYER_ENTERING_WORLD and tab.UNIT_PORTRAIT_UPDATE)
     event="PLAYER_ENTERING_WORLD"
     call(tab,"OnEvent")
@@ -934,27 +1760,35 @@ do
     assert(portraitUpdates==n)
     call(tab,"OnEvent","player")
     assert(portraitUpdates==n+1 and tab.icon.texture=="player portrait")
-    assert(tab.icon.uv[1]==.109375 and tab.icon.uv[4]==.90625)
+    assert(tab.icon.uv[1]==.109375 and tab.icon.uv[4]==.90625 and not tab.classIcon:IsShown())
+    assert(tab.icon.uv[3]==.09375 and tab.icon.uv[2]==.890625)
     tab.icon:SetTexture(nil)
     call(tab,"OnShow")
     assert(tab.icon.texture=="player portrait" and portraitUpdates==n+2)
+    portraitReady=false
+    call(tab,"OnEvent","player")
+    assert(tab.classIcon:IsVisible() and not tab.icon.texture)
+    portraitReady=true
+    call(tab,"OnEvent","player")
+    assert(not tab.classIcon:IsShown() and tab.icon.texture=="player portrait")
     event=nil
     local score=find(function(w) return w.data and w.data.label=="权重评分" end)
-    local previous=GameTooltip.AddLine
-    local description
-    function GameTooltip:AddLine(line) description=line end
     call(score,"OnEnter")
-    GameTooltip.AddLine=previous
-    assert(description and string.find(description,"品质") and not string.find(description,"S_ItemTip",1,true))
+    assert(not pane.dfComparison.note:IsShown())
+    shiftTooltip(pane.dfComparison,true)
+    local description=pane.dfComparison.note.content
+    assert(pane.dfComparison:IsVisible() and string.find(description,"品质") and not string.find(description,"S_ItemTip",1,true))
+    shiftTooltip(pane.dfComparison,false)
+    call(score,"OnLeave")
     log("PASS character: stats tab fallback, delayed portrait, reopen, player-only updates and score tooltip")
 end
 assert(button("称号").icon.texture==doll.."titles.tga" and not PaperDollFrameTitlesDropdown:IsVisible())
 local group=find(function(w) return w.data and w.data.label=="综合" end)
-assert(group.stripe.texture==doll.."title.tga" and group.height==40 and group.hover.alpha==0)
-assert(group.stripe.height==40 and group.stripe.width==group.width)
+assert(group.stripe.texture==doll.."title.tga" and group.height==30 and group.hover.alpha==0)
+assert(group.stripe.height==30 and group.stripe.width==group.width)
 assert(button("属性").width==33 and button("装备管理器").height==35)
 local health=find(function(w) return w.data and w.data.label=="生命值" end)
-assert(health.stripe.texture==doll.."line.tga" and health.hover.alpha>0 and health.height==15 and health.stripe.alpha==0)
+assert(health.stripe.texture==doll.."line.tga" and health.hover.alpha>0 and health.height==18 and health.stripe.alpha==0)
 local power=find(function(w) return w.data and w.data.label=="怒气" end)
 assert(power.stripe.width==157 and power.stripe.alpha==.3)
 assert(health:IsVisible() and tonumber(health.valueText.content)==3456,
@@ -989,21 +1823,73 @@ do
         end
     end
     local heading,level,score=visible("装等"),visible("平均装等"),visible("权重评分")
-    assert(heading.y==0 and level.y==-40 and score.y==-55 and group.y==-70)
+    assert(heading.y==0 and level.y==-30 and score.y==-48 and group.y==-66)
     assert(heading.stripe.texture==group.stripe.texture and heading.nameText.fontSize==group.nameText.fontSize)
     call(heading,"OnClick","LeftButton")
     assert(heading.fold.uv[3]==0 and heading.fold:IsShown() and not visible("平均装等") and not visible("权重评分"))
-    assert(visible("综合").y==-40 and visible("生命值"))
+    assert(visible("综合").y==-30 and visible("生命值"))
     call(heading,"OnClick","LeftButton")
     assert(heading.fold.uv[3]==1 and heading.fold:IsShown() and visible("平均装等")==level and visible("权重评分")==score)
-    assert(group.nameText.fontSize==14 and health.nameText.fontSize==12 and health.valueText.fontSize==12)
+    do
+        local panel=pane.dfComparison
+        local scans=tip.scans
+        call(health,"OnEnter")
+        assert(panel.title.content=="生命值   2300 / 3456" and panel.lines[1].right.content==1156)
+        shiftTooltip(panel,true)
+        assert(panel:IsVisible() and panel.lines[1].right.content==2300)
+        assert(panel.height==-panel.note.y+13+math.max(16,panel.note:GetHeight()))
+        currentHealth=1999
+        event="UNIT_HEALTH"
+        call(panel,"OnEvent","target")
+        assert(panel.lines[1].right.content==2300)
+        call(panel,"OnEvent","player")
+        assert(panel.lines[1].right.content==1999)
+        assert(panel.lines[2].right.content==1457 and panel.lines[3].right.content=="57.84%")
+        shiftTooltip(panel,false)
+        assert(panel.tag.content=="57.84%" and panel.lines[1].right.content==1457)
+        currentHealth=3456
+        call(panel,"OnEvent","player")
+        assert(panel.title.content=="生命值   3456" and panel.tag.content=="满血")
+        assert(panel.lines[1].left.content=="满血物理有效生命" and not panel.lines[2].left:IsShown())
+        currentHealth=1999
+        call(panel,"OnEvent","player")
+        assert(panel.title.content=="生命值   1999 / 3456" and panel.tag.content=="57.84%")
+        call(health,"OnLeave")
+        call(power,"OnEnter")
+        currentPower=0
+        event="UNIT_RAGE"
+        call(panel,"OnEvent","player")
+        assert(panel.hover=="怒气" and panel.lines[1].right.content==100 and not panel.tag:IsShown())
+        shiftTooltip(panel,true)
+        assert(panel.lines[1].right.content==0 and panel.lines[3].right.content=="0.00%")
+        shiftTooltip(panel,false)
+        assert(tip.scans==scans)
+        call(power,"OnLeave")
+        assert(not panel:IsVisible())
+        event=nil
+        local listFn,listed=DFUI.ItemInfo.List
+        function DFUI.ItemInfo:List(gear) listed=gear end
+        call(level,"OnEnter")
+        assert(panel:IsVisible() and listed==level.data.gear)
+        call(level,"OnClick","LeftButton")
+        call(level,"OnLeave")
+        assert(not panel:IsVisible())
+        DFUI.ItemInfo.List=listFn
+        log("PASS stats: live resources, zero rage, unit filter, hover transfer, gear list and no extra gear scans")
+    end
+    checkCharacterFont(group.nameText,2)
+    checkCharacterFont(health.nameText,3)
+    if GetLocale()=="zhCN" then
+        assert(health.valueText.fontPath=="Fonts\\ARKai_C.ttf" and health.valueText.fontSize==12)
+        assert(health.valueText.fontFlags=="OUTLINE" and health.valueText.shadowX==0 and health.valueText.shadowY==0)
+    else checkCharacterFont(health.valueText,3) end
     for _,r in ipairs({level,score}) do
         assert(r.height==health.height and r.stripe.texture==health.stripe.texture)
         for _,key in ipairs({"nameText","valueText"}) do
             local text,ref=r[key],health[key]
             assert(text.fontSize==ref.fontSize and text.fontFlags==ref.fontFlags)
             assert(text.anchor==ref.anchor and text.x==ref.x and text.y==ref.y)
-            if key=="nameText" then assert(text.red==.91 and text.green==.87 and ref.green==.87) end
+            if key=="nameText" then assert(text.red==.98 and text.green==.957 and ref.green==.957) end
         end
     end
     assert(level.stripe.alpha==health.stripe.alpha and score.stripe.alpha==power.stripe.alpha)
@@ -1012,7 +1898,7 @@ do
     DFUI.ItemInfo.player={count=16,total=16,average="64.1",score="58.5"}
     call(pane,"OnShow")
     assert(level.valueText.content=="64.1" and score.valueText.content=="58.5")
-    assert(level.valueText.green==.94 and score.valueText.green==1 and group.nameText.green==.85)
+    assert(level.valueText.green==.94 and score.valueText.green==1 and group.nameText.green==.82)
     DFUI.ItemInfo.player={count=15,total=16,average="64.1"}
     call(pane,"OnShow")
     assert(level.valueText.content=="64.1 · 15/16" and score.valueText.content=="—")
@@ -1027,13 +1913,13 @@ do
     DFUI.ItemInfo.player=player
     E.onLevels()
     call(pane,"OnUpdate",.2)
-    assert(visible("装等").y==0 and visible("综合").y==-70)
+    assert(visible("装等").y==0 and visible("综合").y==-66)
     assert(score:IsVisible() and score.valueText.content==(player.score or "—"))
     checkSidebarSpacing()
     log("PASS stats: cold layout, delayed item levels, stripe bounds and scrollbar clearance")
     call(list,"OnMouseWheel",-1)
-    assert(not visible("装等") and not visible("平均装等") and visible("权重评分").y==0 and visible("综合").y==-15)
-    drag(0)
+    assert(not visible("装等") and not visible("平均装等") and visible("权重评分").y==0 and visible("综合").y==-18)
+    scrollToEquipment()
     call(group,"OnClick","LeftButton")
     assert(E.db.statGroups.general and not visible("生命值") and visible("权重评分") and visible("平均装等"))
     call(pane,"OnShow")
@@ -1107,6 +1993,21 @@ do
     call(pane,"OnShow")
     local v=update("UNIT_INVENTORY_CHANGED")
     assert(v["通用法伤"]==117 and v["治疗加成"]==117 and v["法术命中"]=="3%" and v["近战命中"]=="2%")
+    assert(v["法术暴击加成"]=="1%" and not v["每5秒回蓝"])
+    local function casterStat(label)
+        for _,d in ipairs(E:Stats()) do if d.label==label then return d end end
+        error("missing caster stat "..label)
+    end
+    local spellPower=casterStat("火焰法伤")
+    assert(spellPower.summary[1].value==117 and spellPower.summary[2].value=="+40")
+    assert(table.getn(casterStat("治疗加成").summary)<=2 and casterStat("法术暴击加成").summary.tag=="仅计加成")
+    for _,d in ipairs(E:Stats()) do
+        if d.label=="火焰法伤" then
+            assert(d.analysis[1].value==117 and d.analysis[2].value==40 and d.analysis[3].divider)
+        elseif d.label=="治疗加成" then
+            assert(d.analysis[1] and string.find(d.analysis.note,"治疗"))
+        end
+    end
     assert(v["火焰法伤"]==157 and v["暗影法伤"]==139 and v["神圣法伤"]==127)
     assert(v["自然法伤"]==125 and v["奥术法伤"]==128 and v["冰霜法伤"]==126)
     checkSidebarSpacing()
@@ -1120,7 +2021,7 @@ do
     v,detail=update("PLAYER_AURAS_CHANGED")
     assert(tip.scans==scans and v["通用法伤"]==282 and v["治疗加成"]==132 and v["法术命中"]=="6%")
     assert(v["火焰法伤"]==362 and v["暗影法伤"]==344 and v["自然法伤"]==345 and v["冰霜法伤"]==306)
-    assert(string.find(detail["通用法伤"],"增益 165") and string.find(detail["火焰法伤"],"火焰专属 80"))
+    assert(string.find(detail["通用法伤"],"增益效果 +165",1,true) and string.find(detail["火焰法伤"],"火焰专属 80"))
     buffs={{"Greater Arcane Elixir","Magical damage dealt by spells and abilities is increased by up to 35."},
         {"Power","Spell damage increased by up to 100.\nHealing increased by up to 190."}}
     v=update("PLAYER_DAMAGE_DONE_MODS")
@@ -1130,44 +2031,357 @@ do
     assert(v["通用法伤"]==117 and v["治疗加成"]==117 and v["法术命中"]=="3%" and tip.scans==scans)
     talents={{"元素精准",3},{"Arcane Focus",2}}
     v,detail=update("CHARACTER_POINTS_CHANGED")
-    assert(v["法术命中"]=="3%" and string.find(detail["法术命中"],"火焰法术额外降低抵抗几率 6%%"))
+    assert(v["法术命中"]=="3%" and string.find(detail["法术命中"],"火焰额外命中 +6%",1,true))
+    assert(string.find(detail["法术命中"],"团本首领还差 7.00%",1,true))
+    local brief=casterStat("法术命中").summary
+    assert(brief[1].value=="差 13%" and brief[2].value=="已达标")
+    assert(brief[3].label=="火焰、冰霜对首领" and brief[3].value=="差 7%")
+    assert(brief[4].label=="奥术对首领" and brief[4].value=="差 9%" and not brief[5])
+    talents={{"Suppression",5}}
+    update("CHARACTER_POINTS_CHANGED")
+    brief=casterStat("法术命中").summary
+    assert(brief[3].label=="痛苦法术对首领" and brief[3].value=="差 3%")
+    buffs={{"法术专注","法术命中几率提高3%。"}}
+    update("PLAYER_AURAS_CHANGED")
+    brief=casterStat("法术命中").summary
+    assert(brief[1].value=="差 10%" and brief[3].value=="已达标" and brief[3].tone=="up")
+    buffs={}
+    update("PLAYER_AURAS_CHANGED")
     talents={{"精神指引",5}}
     v=update("SPELLS_CHANGED")
     assert(v["通用法伤"]==123 and v["治疗加成"]==123)
     function UnitStat(_,id) return 20,80,60,0 end
     v=update("UNIT_STATS")
     assert(v["通用法伤"]==137 and v["治疗加成"]==137 and tip.scans==scans)
+    assert(casterStat("精神").summary[2].value=="法伤和治疗 +20")
     talents={}
     update("CHARACTER_POINTS_CHANGED")
     gear[16]={"法杖","卓越巫师之油（10分钟）","Equip: Increases the damage you do with Frost spells and attacks by 4."}
     v=update("UNIT_INVENTORY_CHANGED")
     assert(v["通用法伤"]==117 and v["治疗加成"]==117 and v["冰霜法伤"]==130)
+    gear[16]={"Staff","Brilliant Mana Oil (12 min)","装备： 每5秒恢复4点法力值。",
+        "Equip: Improves your chance to get a critical strike with spells by 2%.",
+        "法术暴击 +1%","Equip: Chance on hit: Restores 100 mana every 5 sec.",
+        "Set (2/4)","Set: Restores 3 mana per 5 sec.","(4) Set: Restores 30 mana per 5 sec."}
+    v=update("UNIT_INVENTORY_CHANGED")
+    assert(v["每5秒回蓝"]==19 and v["法术暴击加成"]=="3%" and v["治疗加成"]==106)
+    local mana=casterStat("每5秒回蓝")
+    assert(mana.summary[1].value=="+12" and mana.summary[2].value=="+7" and table.getn(mana.analysis)==3)
+    local function checkCasterHover()
+        local seen={}
+        local panel=pane.dfComparison
+        local scans=tip.scans
+        for step=0,10 do
+            drag(step/10)
+            for _,w in ipairs(frames) do
+                local d=w.data
+                if w.parent==list and w:IsVisible() and d and d.summary and not seen[d.label] then
+                    call(w,"OnEnter")
+                    assert(panel:IsVisible() and panel.height<=150 and not panel.note:IsShown(),d.label)
+                    shiftTooltip(panel,true)
+                    assert(panel.note:IsShown() and panel.note.content==d.analysis.note)
+                    shiftTooltip(panel,false)
+                    assert(panel.lines[1].right.content==d.summary[1].value,d.label)
+                    call(w,"OnLeave")
+                    seen[d.label]=true
+                end
+            end
+        end
+        assert(tip.scans==scans)
+        for _,name in ipairs({"每5秒回蓝","法术暴击加成","通用法伤","治疗加成","法术命中","火焰法伤","暗影法伤",
+            "神圣法伤","自然法伤","奥术法伤","冰霜法伤"}) do assert(seen[name],name) end
+        scrollToEquipment()
+    end
+    checkCasterHover()
+    buffs={{"法术增效","使用法术造成致命一击的几率增加1%。"}}
+    v=update("PLAYER_AURAS_CHANGED")
+    local crit=casterStat("法术暴击加成").summary
+    assert(v["法术暴击加成"]=="4%" and crit[1].value=="+2%" and crit[2].value=="+2%")
+    local savedClass,savedType=UnitClass,UnitPowerType
+    function UnitPowerType() return 0 end
+    for _,case in ipairs({{"MAGE","+1.49%"},{"PRIEST","+1.35%"},{"WARLOCK","+1.32%"},
+        {"SHAMAN","+1.34%"},{"DRUID","+1.34%"},{"PALADIN","+1.49%"}}) do
+        function UnitClass() return case[1],case[1] end
+        local intel=casterStat("智力")
+        assert(field(intel,"智力提供法暴约")==case[2] and intel.summary[2].value=="+15 法力" and not intel.summary[3],case[1])
+        assert(casterStat("法力值").summary.value==currentPower.." / 100")
+    end
+    function UnitClass() return "战士","WARRIOR" end
+    v=update("SPELLS_CHANGED")
+    assert(not v["法术暴击加成"] and not v["每5秒回蓝"])
+    UnitClass,UnitPowerType=savedClass,savedType
+    buffs={}
+    update("PLAYER_AURAS_CHANGED")
     worn[16]=nil
     v=update("UNIT_INVENTORY_CHANGED")
     assert(v["通用法伤"]==51 and v["治疗加成"]==51)
+    assert(not v["法术暴击加成"] and not v["每5秒回蓝"])
+    do
+        local oldCreature,oldAttack,oldPlayer,oldEnchant=UnitCreatureType,UnitCanAttack,UnitIsPlayer,GetWeaponEnchantInfo
+        local creature,player,timer="野兽",false,30000
+        function UnitCreatureType() return creature end
+        function UnitCanAttack() return true end
+        function UnitIsPlayer() return player end
+        function GetWeaponEnchantInfo() return timer>0,timer,0,nil,nil,nil end
+        worn={[1]="item:1:2715:0:0",[3]="item:3:2721:0:0",[16]="item:16:2504:0:0",[10]="item:10:2685:0:0"}
+        gear[1]={"复合治疗附魔","治疗+31点，每5秒回复5点法力值"}
+        gear[3]={"复合法伤附魔","法术伤害+15点，法术致命一击率+1%"}
+        gear[10]={"条件附魔","+60 法术伤害vs亡灵","装备： 使你的火焰法术命中几率提高2%。",
+            "Equip: Increases Frost spell damage against Undead and Demons by 10."}
+        gear[16]={"Weapon","Spell Damage +30","Brilliant Wizard Oil (30 min)","Equip: Increases spell damage by 70 for 10 sec.",
+            "Equip: Increases attack power against Undead by 100."}
+        buffs={{"至高能量","法术伤害提高最多150点。"},{"烈焰强化","火焰法术伤害提高40点。火焰法术暴击几率提高2%。"},
+            {"急速爆发","Spell damage increased by 25 for 10 sec."},{"元素之力","火焰伤害提高10%。"},
+            {"无关","受到的伤害提高100点。"}}
+        update("UNIT_INVENTORY_CHANGED")
+        v,detail=update("UNIT_AURA")
+        assert(v["通用法伤"]==256 and v["火焰法伤"]==296 and v["治疗加成"]==112)
+        assert(v["每5秒回蓝"]==5 and v["法术暴击加成"]=="2%" and v["火焰法暴加成"]=="4%")
+        assert(v["法术命中"]=="0%" and casterStat("法术命中").summary[3].value=="差 14%")
+        assert(string.find(detail["通用法伤"],"至高能量 +150",1,true) and string.find(detail["火焰法伤"],"另有增伤效果 +10%",1,true))
+        assert(string.find(detail["通用法伤"],"仅对亡灵 +60",1,true))
+        local prev=tip.scans
+        creature="Demon"
+        v,detail=update("PLAYER_TARGET_CHANGED")
+        assert(string.find(detail["冰霜法伤"],"对当前恶魔目标 266 (+10)",1,true))
+        assert(not string.find(detail["通用法伤"],"对当前",1,true))
+        creature="Undead"
+        v,detail=update("PLAYER_TARGET_CHANGED")
+        assert(v["通用法伤"]==256 and string.find(detail["通用法伤"],"对当前亡灵目标 316 (+60)",1,true))
+        assert(v["火焰法伤"]==296 and string.find(detail["火焰法伤"],"对当前亡灵目标 356 (+60)",1,true))
+        assert(v["冰霜法伤"]==256 and string.find(detail["冰霜法伤"],"对当前亡灵目标 326 (+70)",1,true))
+        assert(v["攻击强度"]==270 and string.find(detail["攻击强度"],"对当前亡灵目标 370 (+100)",1,true))
+        player=true
+        v,detail=update("PLAYER_TARGET_CHANGED")
+        assert(not string.find(detail["通用法伤"],"对当前亡灵目标",1,true))
+        timer=29000
+        call(pane,"OnUpdate",.6)
+        assert(tip.scans==prev)
+        timer=0
+        gear[16][3]=""
+        call(pane,"OnUpdate",.6)
+        assert(tip.scans>prev and casterStat("通用法伤").value==220)
+        buffs={}
+        v=update("PLAYER_AURAS_CHANGED")
+        assert(v["通用法伤"]==45 and not v["火焰法伤"] and not v["火焰法暴加成"])
+        assert(v["法术暴击加成"]=="1%" and v["治疗加成"]==76)
+        UnitCreatureType,UnitCanAttack,UnitIsPlayer,GetWeaponEnchantInfo=oldCreature,oldAttack,oldPlayer,oldEnchant
+        log("PASS current state: elixirs, active procs, composite enchants, school effects, target types and weapon oil expiry")
+    end
+    do
+        local oldSpeed=UnitAttackSpeed
+        local dual,resource=false,0
+        function UnitAttackSpeed() if dual then return 2,1 end return 2 end
+        function UnitPowerType() return resource end
+        worn={}
+        update("UNIT_INVENTORY_CHANGED")
+        -- Class, talent, rank, melee/spell hit, AP per ten strength, spirit tick at 80.
+        for _,c in ipairs({
+            {"HUNTER","稳固",3,"3%","0%",10,"31.0"},
+            {"ROGUE","Precision",5,"5%","0%",10},
+            {"PALADIN","精确",3,"3%","3%",20,"31.0"},
+            {"SHAMAN","Elemental Devastation",3,"3%","3%",20,"33.0"},
+            {"DRUID","武器平衡",3,"3%","3%",20,"31.0"},
+            {"MAGE","元素精准",3,"0%","0%",10,"32.5","冰霜额外命中 +6%"},
+            {"WARLOCK","镇压",5,"0%","0%",10,"31.0","痛苦法术额外命中 +10%"},
+            {"PRIEST","Shadow Focus",5,"0%","0%",10,"32.5","暗影额外命中 +10%"},
+            {"WARRIOR","双武器专精",5,"0%","0%",20}
+        }) do
+            function UnitClass() return c[1],c[1] end
+            talents={{c[2],c[3]}}
+            v,detail=update("CHARACTER_POINTS_CHANGED")
+            assert(v["近战命中"]==c[4] and v["法术命中"]==c[5],c[1])
+            assert(casterStat("力量").summary[1].value=="+"..c[6].." 近战强度",c[1])
+            assert(casterStat("敏捷").summary[1].value=="+160" and casterStat("耐力").summary[1].value=="+620")
+            assert(not casterStat("敏捷").summary[2])
+            if c[7] then
+                assert(casterStat("智力").summary[1].value=="+920" and field(casterStat("精神"),"每 2 秒约")==c[7],c[1])
+            else assert(casterStat("智力").summary[1].value=="职业不使用法力") end
+            if c[8] then assert(string.find(detail["法术命中"],c[8],1,true),c[1]) end
+            if c[1]=="HUNTER" then
+                dual=true
+                assert(update("UNIT_INVENTORY_CHANGED")["近战命中"]=="6%","hunter dual wield")
+                dual=false
+                assert(update("UNIT_INVENTORY_CHANGED")["近战命中"]=="3%")
+                talents={{"闪电反射",5}}
+                update("CHARACTER_POINTS_CHANGED")
+                assert(field(casterStat("敏捷"),"每 10 点敏捷")=="+20 近战强度")
+                assert(casterStat("攻击强度").value==270)
+            elseif c[1]=="MAGE" then
+                talents={{"火焰重击",3},{"Arcane Impact",1}}
+                v=update("CHARACTER_POINTS_CHANGED")
+                assert(v["火焰法暴加成"]=="6%" and v["奥术法暴加成"]=="2%" and not v["法术暴击加成"])
+            elseif c[1]=="PRIEST" then
+                talents={{"神圣专精",5}}
+                v=update("CHARACTER_POINTS_CHANGED")
+                assert(v["神圣法暴加成"]=="5%" and not v["法术暴击加成"])
+            elseif c[1]=="DRUID" then
+                resource=3
+                update("UNIT_DISPLAYPOWER")
+                assert(field(casterStat("敏捷"),"每 10 点敏捷")=="+10 近战强度")
+                resource=0
+                update("UNIT_DISPLAYPOWER")
+                assert(not casterStat("敏捷").summary[2])
+            elseif c[1]=="WARRIOR" or c[1]=="ROGUE" then
+                assert(string.find(detail["敏捷"],"+10 远程强度",1,true))
+            elseif c[1]=="SHAMAN" then
+                buffs={{"Elemental Devastation","Chance to hit with spells increased by an additional 9%."}}
+                assert(update("UNIT_AURA")["法术命中"]=="12%")
+                buffs={}
+                assert(update("UNIT_AURA")["法术命中"]=="3%")
+            end
+        end
+        UnitClass,UnitPowerType,UnitAttackSpeed=savedClass,savedType,oldSpeed
+        talents={}
+        update("SPELLS_CHANGED")
+        log("PASS nine classes: melee and spell hit, form, dual wield, primary stats and proc expiry")
+    end
+    do
+        worn={[16]="item:16:2721:0:0"}
+        gear[16]={"Weapon","Brilliant Wizard Oil (10 min)","+18 Spell Damage / +1% Spell Hit"}
+        v=update("UNIT_INVENTORY_CHANGED")
+        assert(v["法术暴击加成"]=="2%" and v["法术命中"]=="1%" and v["通用法伤"]==69,"oil and permanent enchant")
+        buffs={{"卓越巫师之油","法术伤害提高36点。法术暴击几率提高1%。"},{"独立药剂","法术伤害提高36点。"}}
+        v=update("UNIT_AURA")
+        assert(v["通用法伤"]==105 and v["法术暴击加成"]=="2%","oil duplicate")
+        buffs={}
+        update("UNIT_AURA")
+        worn={[16]="item:16:2628:0:0"}
+        gear[16]={"Weapon","Brilliant Wizard Oil (10 min)"}
+        v=update("UNIT_INVENTORY_CHANGED")
+        assert(v["通用法伤"]==36 and v["法术暴击加成"]=="1%")
+        worn={}
+        update("UNIT_INVENTORY_CHANGED")
+        buffs={{"Schools","Fire spell damage increased by 40. Frost spell damage increased by 25.",
+            "Improves your chance to hit with Fire spells by 2%.","Improves your chance to get a critical strike with Frost spells by 3%."},
+            {"法力","法术伤害提高10点，受到的伤害提高50点。"},{"火焰药剂","火焰伤害提高10%。"}}
+        v,detail=update("PLAYER_AURAS_CHANGED")
+        assert(v["通用法伤"]==10 and v["火焰法伤"]==50 and v["冰霜法伤"]==35,"independent clauses")
+        assert(v["法术命中"]=="0%" and string.find(detail["法术命中"],"火焰额外命中 +2%",1,true))
+        assert(not v["法术暴击加成"] and v["冰霜法暴加成"]=="3%")
+        buffs={{"复合增益","提高所有法术和魔法效果所造成的伤害和治疗效果，最多33点。",
+            "法术所造成的暗影伤害提高最多20点，火焰法术伤害提高25点。"},
+            {"多系命中","冰霜法术命中几率提高3%。火焰法术命中几率提高2%。暗影法术命中几率提高1%。"}}
+        v,detail=update("UNIT_AURA")
+        assert(v["通用法伤"]==33 and v["治疗加成"]==33 and v["暗影法伤"]==53 and v["火焰法伤"]==58)
+        assert(table.getn(casterStat("法术命中").summary)==4 and string.find(detail["法术命中"],"暗影额外命中 +1%",1,true))
+        buffs={{"火焰药剂","火焰伤害提高10%。"}}
+        v=update("UNIT_AURA")
+        assert(v["火焰法伤"]==0 and not v["冰霜法伤"] and casterStat("火焰法伤").summary[2].value=="+10%")
+        worn={[16]=key(16)}
+        gear[16]={"Weapon","Durability 40 / 40"}
+        update("UNIT_INVENTORY_CHANGED")
+        local before=tip.scans
+        buffs={{"后到的药剂"}}
+        update("UNIT_AURA")
+        buffs[1]={"后到的药剂","法术伤害提高35点。"}
+        call(pane,"OnUpdate",.5)
+        assert(casterStat("通用法伤").value==35 and tip.scans==before)
+        buffs={}
+        assert(update("UNIT_AURA")["通用法伤"]==0)
+        local relic,ranged,damage,rap=UnitHasRelicSlot,UnitRangedAttack,UnitRangedDamage,UnitRangedAttackPower
+        function UnitHasRelicSlot() return false end
+        function UnitRangedAttack() return 300,0 end
+        function UnitRangedDamage() return 2.5,100,150 end
+        function UnitRangedAttackPower() return 300,0,0 end
+        worn={[16]="item:16:2286:0:0",[18]="item:18:2523:0:0"}
+        local itemInfo=GetItemInfo
+        function GetItemInfo(item)
+            if item==worn[18] then return "Bow",item,3,55,"Weapon","弓",1,"INVTYPE_RANGED" end
+            return itemInfo(item)
+        end
+        gear[18]={"Bow","瞄准镜 （+3% 命中）"}
+        v=update("UNIT_INVENTORY_CHANGED")
+        assert(v["自然法伤"]==26 and v["通用法伤"]==0 and v["治疗加成"]==0)
+        assert(v["近战命中"]=="0%" and E.bonuses.extra.rangedHit==3)
+        gear[16]={"Weapon","+26 Nature Spell Damage"}
+        gear[18]={"Bow","Scope (+3% Ranged Hit)"}
+        v=update("UNIT_INVENTORY_CHANGED")
+        assert(v["自然法伤"]==26 and v["近战命中"]=="0%" and E.bonuses.extra.rangedHit==3)
+        assert(field(casterStat("远程技能"),"瞄准镜远程命中")=="+3%")
+        assert(casterStat("远程技能").summary.tag=="弓")
+        GetItemInfo=itemInfo
+        UnitHasRelicSlot,UnitRangedAttack,UnitRangedDamage,UnitRangedAttackPower=relic,ranged,damage,rap
+        worn={[16]="item:16:2080:0:0"}
+        gear[16]={"Weapon","+3 Arcane Spell Damage","+8 Mana every 5 sec."}
+        v=update("UNIT_INVENTORY_CHANGED")
+        assert(v["奥术法伤"]==3 and v["每5秒回蓝"]==8,"English enchant must not stack with localized fallback")
+        gear[16]={"Weapon","+2 奥术法术伤害"}
+        assert(update("UNIT_INVENTORY_CHANGED")["奥术法伤"]==3)
+        gear[16]={"Weapon","+2 奥术法术伤害","+7 奥术法术伤害"}
+        assert(update("UNIT_INVENTORY_CHANGED")["奥术法伤"]==10)
+        -- An item link has separate enchant and random property fields.
+        worn={[16]="item:16:2544:1815:77",[11]="item:11:440:1997:0"}
+        gear[16]={"Head","治疗和法术伤害 +12","+24 奥术法术伤害"}
+        gear[11]={"Ring","Healing +12","+13 Nature Spell Damage"}
+        v=update("UNIT_INVENTORY_CHANGED")
+        assert(v["通用法伤"]==12 and v["治疗加成"]==31 and v["奥术法伤"]==29 and v["自然法伤"]==21,"mixed enchant and suffix")
+        gear[16]={"Head","Durability"}
+        gear[11]={"Ring","Durability"}
+        v=update("UNIT_INVENTORY_CHANGED")
+        assert(v["通用法伤"]==12 and v["治疗加成"]==31 and v["奥术法伤"]==29 and v["自然法伤"]==21)
+        worn={[16]="item:16:0:2138:0"}
+        gear[16]={"Vitality","每5秒恢复9点生命值"}
+        v=update("UNIT_INVENTORY_CHANGED")
+        assert(v["治疗加成"]==0 and not v["每5秒回蓝"] and not v["奥术法伤"] and not v["自然法伤"])
+        worn={[16]=key(16)}
+        gear[16]={"Weapon","Equip: Increases healing done by spells and effects by up to 19."}
+        update("UNIT_INVENTORY_CHANGED")
+        local healing=casterStat("治疗加成")
+        assert(healing.summary[1].label=="主要来源" and healing.summary[1].value=="装备")
+        assert(healing.value==19 and field(healing,"装备加成")=="+19")
+        worn={}
+        update("UNIT_INVENTORY_CHANGED")
+        assert(casterStat("治疗加成").value==0)
+        log("PASS Octo enchants: spell masks, permanent and suffix contributions, linked fallback and unequip")
+        worn={}
+        update("UNIT_INVENTORY_CHANGED")
+        buffs={{"Power Infusion","Spell damage and healing done increased by 20%."}}
+        v,detail=update("UNIT_AURA")
+        assert(v["通用法伤"]==0 and v["治疗加成"]==0 and string.find(detail["通用法伤"],"另有增伤效果 +20%",1,true))
+        assert(string.find(detail["治疗加成"],"另有治疗增幅 +20%",1,true))
+        buffs={}
+        update("UNIT_AURA")
+        log("PASS effect isolation: equal bonuses, oil sources, school hit and crit, mixed clauses and delayed tooltip")
+    end
+    log("PASS caster summaries: class intellect, mana, school hit caps, all six schools, healing, oils, MP5 and spell crit sources")
     worn,tip.SetInventoryItem,UnitStat=oldWorn,oldScan,oldStat
     GetPlayerBuff,GetNumTalentTabs,GetNumTalents,GetTalentInfo=oldBuff,oldTabs,oldTalents,oldTalentInfo
     tip.SetPlayerBuff=nil
     call(pane,"OnShow")
     log("PASS stats: six schools, active sets, enchants, oil, aura gain/loss, talents and live spirit")
 end
-assert(string.find(list.parent.bg.texture,"classbg-mage.tga",1,true) and not list.topShadow:IsShown() and list.bottomShadow:IsShown())
+assert(string.find(list.parent.bg.texture,"classbg-mage.tga",1,true) and list.topShadow:IsShown() and list.bottomShadow:IsShown())
 local seen={}
 for step=0,100 do
     drag(step/100)
     checkSidebarSpacing()
     for _,w in ipairs(frames) do
         if w.parent==list and w.data and w:IsVisible() then
+            if w.data.value and not seen[w.data.label] then
+                local panel=pane.dfComparison
+                call(w,"OnEnter")
+                assert(panel:IsVisible() and not panel.note:IsShown() and panel.height<=150,w.data.label)
+                assert(w.data.summary and w.data.summary[1],w.data.label)
+                shiftTooltip(panel,true)
+                assert(panel:IsVisible() and panel.note.content==w.data.analysis.note,w.data.label)
+                shiftTooltip(panel,false)
+                assert(not panel.note:IsShown() and panel.lines[1].left.content==w.data.summary[1].label,w.data.label)
+                call(w,"OnClick","LeftButton")
+                call(w,"OnLeave")
+                assert(not panel:IsVisible() and not w.selection:IsShown(),w.data.label)
+            end
             seen[w.data.label]=true
         end
     end
 end
 for _,d in ipairs(E:Stats()) do assert(seen[d.label],d.label) end
+if DFUICharacterQA then DFUICharacterQA.finish(log) end
 drag(0)
 call(list,"OnMouseWheel",-100)
 local row=find(function(w) return w.data and w.data.label=="奥术抗性" end)
 assert(row:IsVisible() and list.topShadow:IsShown() and not list.bottomShadow:IsShown())
-drag(0)
+scrollToEquipment()
 assert(group.data.label=="综合" and (not row:IsVisible() or row.data.label~="奥术抗性"))
 drag(1)
 assert(row.data.label=="奥术抗性")
@@ -1175,7 +2389,7 @@ local toggle=find(function(w) return w.currentType=="minimize" end)
 assert(toggle.anchor=="CENTER" and toggle.relativeTo==CharacterHandsSlot and toggle.relativePoint=="TOP")
 assert(toggle.x==0 and CharacterHandsSlot.y+toggle.y==CharacterLevelText.y)
 call(toggle,"OnClick")
-assert(E.db.collapsed and not row:IsVisible() and not UIPanelWindows.CharacterFrame.width)
+assert(E.db.collapsed and not row:IsVisible() and not UIPanelWindows.CharacterFrame.width and CharacterLevelText.alpha==1)
 assert(playerScene:IsVisible())
 assert(bg.width==338 and bg.height==424 and CharacterLevelText.y==-37 and toggle.icon.texture==doll.."forward.tga")
 assert(toggle:IsVisible() and toggle.relativeTo==CharacterHandsSlot and toggle.x==0)
@@ -1190,12 +2404,6 @@ assert(playerScene:IsVisible())
 OutfitterFrame:Hide()
 call(pane,"OnShow")
 assert(bg.width==540 and bg.Tabs[1]:IsVisible() and pane:IsVisible())
-dofile("tests/panel_matrix.lua")(log,"character",function(w,h)
-    call(pane,"OnUpdate",.3)
-    assert(bg.width==540 and bg.width<=w and bg.height+30<=h)
-    assert(pane:IsVisible() and pane.width<=bg.width)
-    checkSidebarSpacing()
-end)
 log("PASS character: full module, Dragonflight dimensions, slot anchors, skills round trip, pet layout and Outfitter fallback")
 local popup
 function StaticPopup_Show(k,name) popup=StaticPopupDialogs[k] end
@@ -1233,6 +2441,7 @@ assert(PaperDollFrameTitlesDropdown:IsVisible())
 titleEvent("TWT_TITLES","TW_AVAILABLE_TITLES:0:0 11:1 12:0")
 local current=find(function(w) return w.data and w.data.titleID=="11" end)
 local nextTitle=find(function(w) return w.data and w.data.titleID=="12" end)
+assert(nextTitle.valueText.fontFlags=="" and nextTitle.valueText.shadowX==1 and nextTitle.valueText.shadowY==-1)
 assert(not PaperDollFrameTitlesDropdown:IsVisible() and current.selection:IsShown() and not nextTitle.selection:IsShown())
 assert(current.check:IsShown() and current.check.relativeTo==current.valueText)
 call(nextTitle,"OnEnter")
@@ -1270,7 +2479,8 @@ assert(not list.topShadow:IsShown() and not list.bottomShadow:IsShown())
 log("PASS character: CommonIcons controls, three masked tabs, native titles and acknowledgement, stats and shadows")
 do
     local sets,id=E.db.sets,E.db.lastID
-    local note=find(function(w) return w.content=="双击穿戴  ·  右键编辑" end)
+    local createSet=button("+ 新建套装")
+    local note=find(function(w) return w.relativeTo==createSet and w.anchor=="BOTTOM" and w.relativePoint=="TOP" end)
     E.db.sets={}
     E.onChanged()
     update()
@@ -1383,12 +2593,16 @@ input:SetText("new")
 local firstIcon=find(function(w) return w.iconIndex==1 end)
 click("下页")
 assert(firstIcon.iconIndex==31)
+checkItemUV(firstIcon.icon)
 call(firstIcon,"OnClick")
+checkItemUV(find(function(w) return w.texture=="icon31" and w.width==28 end))
 click("确定")
 local third=E.db.sets[3]
 assert(third.name=="new" and third.icon==31 and third.items[4]==nil and third.items[19]==nil)
 assert(third.items[1]==key(4) and third.items[5]==false)
 local original=third.items
+checkItemUV(setRow(third).icon)
+checkItemUV(setRow(third).edit.icon)
 worn[1],bags[1]=bags[1],worn[1]
 call(setRow(third).edit,"OnClick","LeftButton")
 assert(not marker(1):IsVisible())
@@ -1411,12 +2625,21 @@ assert(third.items[1]==key(1) and third.items[5]==nil and third.icon==1)
 worn[1],bags[1]=bags[1],nil
 call(setRow(third),"OnClick","LeftButton")
 assert(setRow(third).data.lost==1 and button("穿戴").dfDisabled)
+do
+    local missing=find(function(w) return w.warning and w.warning.heading=="无法穿戴" end)
+    assert(missing.warning:IsVisible() and string.find(missing.content,"缺少 1 件"))
+    assert(missing.help:IsVisible() and string.find(missing.help.body,"双击穿戴"))
+end
 assert(setRow(third).nameText.green==.82 and setRow(third).valueText.content=="缺少 1 件")
 assert(setRow(third).valueText.green==.46 and not setRow(third).check:IsShown())
 bags[1]=key(1)
 event="BAG_UPDATE" call(pane,"OnEvent",0) update()
 assert(not button("穿戴").dfDisabled)
 assert(setRow(third).valueText.green==1 and setRow(third).valueText.red==1)
+do
+    local status=find(function(w) return w.warning and w.help and w.help.heading=="装备管理器" end)
+    assert(not status.warning:IsVisible() and status.content=="")
+end
 click("穿戴")
 update()
 assert(worn[1]==key(1))
@@ -1470,7 +2693,7 @@ drag(1)
 assert(setRow(E.db.sets[10]):IsVisible())
 click("属性")
 assert(not arrow:IsShown() and not marker(1):IsVisible())
-drag(0)
+scrollToEquipment()
 assert(health:IsVisible() and not button("+ 新建套装"):IsVisible())
 CharacterFrame:Hide()
 call(PaperDollFrame,"OnHide")
@@ -1542,6 +2765,7 @@ do
     local function inspectClick() end
     helm:SetScript("OnClick",inspectClick)
     CreateFrame("Frame","InspectNameText",InspectFrame)
+    CreateFrame("Texture","InspectFramePortrait",InspectFrame)
     CreateFrame("Frame","InspectLevelText",paper)
     local model=CreateFrame("Frame","InspectModelFrame",paper)
     function model:SetPosition(x) self.zoom=x end
@@ -1561,7 +2785,7 @@ do
     CreateFrame("Texture","TWTalentFrameBackgroundTopLeft",TWTalentFrame)
     for i=1,3 do CreateFrame("Button","TWTalentFrameTab"..i,TWTalentFrame):SetWidth(148) end
     function TWTalentFrame_Update()
-        TWTalentFrameBackgroundTopLeft:SetTexture("Interface\\TalentFrame\\MageFire-TopLeft")
+        TWTalentFrameBackgroundTopLeft:SetTexture(TWTalentFrame.testTree or "Interface\\TalentFrame\\MageFire-TopLeft")
     end
     CreateFrame("Button","InspectArenaFrameTeam1",InspectArenaFrame)
     InspectArenaFrameTeam1.SetAlpha=recordAlpha
@@ -1604,8 +2828,14 @@ do
     assert(helm:GetScript("OnClick")==inspectClick and helm.width==37 and helm.x==8)
     assert(InspectWristSlot.y==-353 and InspectHandsSlot.x==-8 and main.x==-42 and main.y==16)
     assert(InspectHeadSlotIconTexture.x==-2 and helm.qualityBorder:IsShown())
+    checkItemUV(InspectHeadSlotIconTexture)
     local scene=texture("scene-bloodelf")
     assert(scene==checkScene(model,paper,DFUI_InspectBg))
+    do
+        local face=InspectFramePortrait
+        assert(face.anchor=="CENTER" and face.relativeTo==DFUI_InspectBg.edges[1] and face.relativePoint=="CENTER")
+        assert(face.x==.75 and face.y==-.75 and face.width==62 and face.height==62)
+    end
     call(model,"OnMouseWheel",1)
     assert(model.zoom>0 and CharacterModelFrame.zoom==0)
     local tabs=DFUI_InspectBg.Tabs
@@ -1646,7 +2876,8 @@ do
     call(status,"OnUpdate")
     assert(not status:GetScript("OnUpdate") and waiting:IsShown())
     assert(string.find(waiting.content,GetLocale()=="zhCN" and "重试" or "retry"))
-    assert(string.find(waiting.content,GetLocale()=="zhCN" and "姓名不符" or "did not match",1,true))
+    assert(string.find(waiting.content,GetLocale()=="zhCN" and "目标不符" or "Target mismatch",1,true))
+    assert(status.diagnostic:IsVisible() and string.find(status.diagnostic.body,GetLocale()=="zhCN" and "姓名不符" or "did not match",1,true))
     addon("TW_CHAT_MSG_WHISPER","INSTalentEND;","party1")
     assert(received==0 and not TWTalentFrame:IsShown())
     do
@@ -1663,7 +2894,9 @@ do
             clock=clock+9
             call(status,"OnUpdate")
             assert(not status:GetScript("OnUpdate") and not status.CHAT_MSG_ADDON)
-            assert(string.find(waiting.content,GetLocale()=="zhCN" and cn or en,1,true),waiting.content)
+            assert(status.diagnostic:IsVisible() and string.find(status.diagnostic.body,GetLocale()=="zhCN" and cn or en,1,true))
+            assert(not string.find(waiting.content,GetLocale()=="zhCN" and "回包" or "Packets",1,true))
+            assert(string.find(waiting.content,GetLocale()=="zhCN" and "重试" or "retry",1,true))
         end
         diagnose="noRequest"
         call(tabs[3],"OnClick")
@@ -1690,7 +2923,7 @@ do
                 addon("TW_CHAT_MSG_WHISPER","INSTalentTabInfo;1;Arcane;1;1","party1")
                 addon("TW_CHAT_MSG_WHISPER","INSTalentInfo;1;1;Test;1;1;1;5;1;-1;-1;-1","party1")
                 timeout("缺少结束包","no end marker")
-                assert(string.find(waiting.content,GetLocale()=="zhCN" and "回包 2" or "Packets 2",1,true))
+                assert(string.find(status.diagnostic.body,GetLocale()=="zhCN" and "回包 2" or "Packets 2",1,true))
             else
                 timeout("未收到天赋回包","no talent replies")
             end
@@ -1722,6 +2955,35 @@ do
         end
     end
     assert(TWTalentFrameScrollFrame.height==345)
+    do
+        local art
+        for _,t in ipairs(frames) do
+            if t.parent==DFUI_InspectTalentInset and t.texture and type(t.texture)=="string"
+                and string.find(t.texture,"dfbg_magefire",1,true) then art=t end
+        end
+        assert(art and art:IsShown())
+        local bind,attempts=art.SetTexture,0
+        function art:SetTexture(path)
+            attempts=attempts+1
+            if attempts==1 then return nil end -- the previous tree stays bound
+            bind(self,path)
+        end
+        TWTalentFrame.testTree="Interface/TalentFrame/MageFrost-TopLeft.BLP"
+        TWTalentFrame_Update()
+        assert(not art:IsShown() and attempts==1)
+        TWTalentFrame_Update()
+        TWTalentFrame_Update()
+        assert(art:IsShown() and attempts==2 and string.find(art.texture,"dfbg_magefrost",1,true))
+        TWTalentFrame.testTree="unknown"
+        TWTalentFrame_Update()
+        assert(not art:IsShown())
+        TWTalentFrame.testTree="MageFire-TOPLEFT.tga"
+        TWTalentFrame_Update()
+        assert(art:IsShown() and string.find(art.texture,"dfbg_magefire",1,true))
+        art.SetTexture=bind
+        TWTalentFrame.testTree=nil
+        log("PASS inspect illustration: retry, extension, stale tree removal and fallback")
+    end
     call(tabs[1],"OnClick")
     call(tabs[3],"OnClick")
     opened,received=0,0
@@ -1832,6 +3094,7 @@ do
     assert(helm.dfLevel:IsShown() and helm.dfLevel.content=="93" and helm.dfLevel.green==.5)
     assert(helm.dfEffect:IsShown() and tracker.snap[1].stone and tracker.snap.average=="93.0")
     assert(helm.dfEffectEdge:IsShown() and helm.dfEffectEdge.texture==.58)
+    checkItemUV(helm.dfEffect)
     assert(string.find(tracker.summary.content,"93.0",1,true))
     assert(tracker.snap.score==string.format("%.1f",93*1.3/17*1.355))
     do
@@ -1843,7 +3106,7 @@ do
             q=value
             call(paper,"OnShow")
             assert(helm.dfLevelBG:IsVisible() and helm.dfLevelBG.fillAlpha==.82)
-            assert(helm.qualityBorder:IsShown()==(value>1) and helm.qualityBorderTex.red==.1)
+            assert(helm.qualityBorder:IsShown()==(value>1) and helm.qualityBorderTex.red==(value>1 and .1 or 1))
             assert(math.abs(helm.dfLevel.red-(value>2 and .568 or .1))<.0001)
             assert(math.abs(helm.dfLevel.blue-(value>2 and .856 or .7))<.0001)
             assert(T:Color(value)==.1 and T.player==self)
@@ -1856,6 +3119,8 @@ do
     assert(scene.texture==doll.."scene-orc.tga" and not helm.qualityBorder:IsShown() and main.qualityBorder:IsShown())
     event="PLAYER_TARGET_CHANGED" call(tracker,"OnEvent")
     assert(not helm.dfLevel:IsShown() and not helm.dfLevelBG:IsShown() and main.dfLevel.content=="88")
+    checkItemUV(InspectHeadSlotIconTexture,true)
+    checkItemUV(InspectMainHandSlotIconTexture)
     assert(tracker.snap.score==string.format("%.1f",88*1.3*2.6836/17*1.355))
     function UnitClass() return "猎人","HUNTER" end
     call(paper,"OnShow")
@@ -1865,5 +3130,6 @@ do
     exists=false
     call(tracker,"OnUpdate",.5)
     assert(not main.dfLevel:IsShown() and tracker.summary.content=="" and not tracker.shade:IsShown() and T.player==self)
+    checkItemUV(InspectMainHandSlotIconTexture,true)
     log("PASS inspect: delayed Nampower, unknown ID, stone effect, target swap, hunter weighting and self isolation")
 end

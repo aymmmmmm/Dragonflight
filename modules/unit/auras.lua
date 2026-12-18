@@ -1180,9 +1180,7 @@ DFUI:NewMod("Auras", 2, function()
         btn.icon:SetAllPoints(btn)
         if isDebuff then
             btn.border = btn:CreateTexture(nil, "OVERLAY")
-            btn.border:SetTexture("Interface\\Buttons\\UI-Debuff-Overlays")
-            btn.border:SetAllPoints(btn)
-            btn.border:SetTexCoord(0.296875, 0.5703125, 0, 0.515625)
+            DFUI.StyleDebuffBorder(btn.border, btn)
         end
         btn.cooldown = CreateFrame("Model", nil, btn, "CooldownFrameTemplate")
         btn.cooldown:SetAllPoints(btn)
@@ -2057,11 +2055,7 @@ DFUI:NewMod("Auras", 2, function()
         btn.icon:SetAllPoints(btn)
 
         btn.border = btn:CreateTexture(nil, "OVERLAY")
-        btn.border:SetTexture("Interface\\Buttons\\UI-Debuff-Overlays")
-        btn.border:SetWidth(size)
-        btn.border:SetHeight(size)
-        btn.border:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        btn.border:SetTexCoord(0.296875, 0.5703125, 0, 0.515625)
+        DFUI.StyleDebuffBorder(btn.border, btn)
         btn.border:Hide()
 
         btn.cooldown = CreateFrame("Model", nil, btn, "CooldownFrameTemplate")
@@ -2283,8 +2277,6 @@ DFUI:NewMod("Auras", 2, function()
                     btn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(col * (size + gap)), -(row * (size + gap)))
                     btn:SetWidth(size)
                     btn:SetHeight(size)
-                    btn.border:SetWidth(size)
-                    btn.border:SetHeight(size)
                     slotIndex = slotIndex + 1
                 end
             end

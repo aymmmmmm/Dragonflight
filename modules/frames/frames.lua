@@ -30,50 +30,36 @@ DFUI:NewMod("Frames", 2, function()
         f:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
         -- Lua 5.0 的 table.getn 在首个 nil 停止，禁用任一模块都不能截断后续框体。
-        local framesToMakeMovable = {}
-        local function addFrame(frame)
-            if frame then table.insert(framesToMakeMovable, frame) end
+        local function Collect()
+            local frames,labels={},{}
+            local function add(f,text)
+                if f and not labels[f] then
+                    table.insert(frames,f)
+                    labels[f]=text
+                end
+            end
+            add(PlayerFrame,"玩家头像") add(TargetFrame,"目标头像") add(TargetofTargetFrame,"目标的目标")
+            for i=1,4 do add(_G["PartyMemberFrame"..i],"队友 "..i) end
+            add(DFUI.mainBar,"主动作条") add(MultiBarBottomLeft,"左下动作条") add(MultiBarBottomRight,"右下动作条")
+            add(MultiBarLeft,"左侧动作条") add(MultiBarRight,"右侧动作条")
+            add(PetFrame,"宠物头像") add(DFUI.newPetBar,"宠物动作条") add(DFUI.newShapeshiftBar,"姿态条")
+            add(DFUI.xpBar,"经验条") add(DFUI.repBar,"声望条") add(DFUI.castbar,"施法条")
+            add(MainMenuBarBackpackButton,"背包栏") add(DFUI.microMenuContainer,"微型菜单")
+            add(DFUI.netStatsFrame,"网络状态") add(Minimap,"小地图") add(DFUI.topPanel,"小地图信息栏")
+            add(DFUI.questframe,"任务追踪") add(QuestTimerFrame,"任务计时")
+            -- Debuffs and weapon enchants already follow this root in Auras.
+            if DFUI_BuffBar_Buffs then
+                add(DFUI_BuffBar_Buffs,"增益与减益")
+            elseif not (DFUI.tempDB.Auras and DFUI.tempDB.Auras.buffBarMode=="Disabled") then
+                add(TempEnchant1,"临时附魔")
+                for i,n in ipairs({0,8,16,32}) do add(_G["BuffButton"..n],"光环栏 "..i) end
+            end
+            add(DFUI.PWB_Panel,"世界增益") add(DFUI.lootFrame,"拾取窗口")
+            add(DFUI_HealthOrb,"生命球") add(DFUI_ManaOrb,"法力球") add(DFUI_TrackBtn,"小地图追踪")
+            add(DFUIAssistAttackBar,"攻击计时条") add(DFUIRollAnchor,"掷骰窗口")
+            add(DFUIFocusFrame,"焦点头像") add(DFUIRaidFrame,"团队框体") add(DFUIPartyGrid,"小队 · 团队样式")
+            return frames,labels
         end
-
-        addFrame(PlayerFrame)
-        addFrame(TargetFrame)
-        addFrame(TargetofTargetFrame)
-        addFrame(PartyMemberFrame1)
-        addFrame(PartyMemberFrame2)
-        addFrame(PartyMemberFrame3)
-        addFrame(PartyMemberFrame4)
-        addFrame(DFUI.mainBar)
-        addFrame(MultiBarBottomLeft)
-        addFrame(MultiBarBottomRight)
-        addFrame(MultiBarLeft)
-        addFrame(MultiBarRight)
-        addFrame(PetFrame)
-        addFrame(DFUI.newPetBar)
-        addFrame(DFUI.newShapeshiftBar)
-        addFrame(DFUI.xpBar)
-        addFrame(DFUI.repBar)
-        addFrame(DFUI.castbar)
-        addFrame(MainMenuBarBackpackButton)
-        addFrame(DFUI.microMenuContainer)
-        addFrame(DFUI.netStatsFrame)
-        addFrame(Minimap)
-        addFrame(DFUI.topPanel)
-        addFrame(DFUI.questframe)
-        addFrame(BuffButton0)
-        addFrame(BuffButton8)
-        addFrame(TempEnchant1)
-        addFrame(BuffButton16)
-        addFrame(QuestTimerFrame)
-        addFrame(DFUI.PWB_Panel)
-        addFrame(DFUI.lootFrame)
-        addFrame(BuffButton32)  -- Turtle 1.18 扩展，1.17 没有
-        addFrame(_G["DFUI_HealthOrb"])
-        addFrame(_G["DFUI_ManaOrb"])
-        addFrame(_G["DFUI_TrackBtn"])
-        addFrame(_G["DFUIAssistAttackBar"])  -- 副手/远程随主框移动
-        addFrame(_G["DFUIRollAnchor"])
-        addFrame(_G["DFUIFocusFrame"])
-        addFrame(_G["DFUIRaidFrame"])
 
         -- 把 frame 四边从"自身坐标系"换算到 UIParent 坐标系。
         -- frame:GetLeft() 等返回的是 frame 自身坐标系的值（已除以 frame:GetEffectiveScale()），
@@ -135,7 +121,7 @@ DFUI:NewMod("Frames", 2, function()
             while table.getn(log) > 15 do table.remove(log, 1) end
         end
 
-        local function SaveFramePosition(frame)
+        local function SaveFramePosition(frame, draft, pin)
             local name = frame:GetName()
             if not name then return end
 
@@ -156,8 +142,14 @@ DFUI:NewMod("Frames", 2, function()
             end
 
             local point, ox, oy = ComputeAnchor(l, r, t, b, sw, sh)
-            if name == "DFUI_TrackBtn" then LogPosEvent("save", name, l, t) end
-            DFUI_FRAMEPOS[name] = { point = point, ox = ox, oy = oy }
+            -- 旧锚点优先。即使跨过三分区，也不改变下次换分辨率时的参照边。
+            if pin then
+                point=pin
+                ox=string.find(pin,"LEFT") and l or string.find(pin,"RIGHT") and r-sw or (l+r-sw)/2
+                oy=string.find(pin,"TOP") and t-sh or string.find(pin,"BOTTOM") and b or (t+b-sh)/2
+            end
+            draft[name] = { point = point, ox = ox, oy = oy }
+            return true
         end
 
         -- 旧格式 → 新格式迁移。
@@ -191,7 +183,7 @@ DFUI:NewMod("Frames", 2, function()
             return c, w * c, h * c
         end
 
-        -- 统一落位：钳"整个在屏幕外"的回屏内 → 算锚点 → 写表 → 应用。
+        -- 完全出屏时临时移回画面。仅旧格式迁移需要写表，保留已保存的屏幕边距。
         -- 入参全部为 UIParent 终态坐标系（l=左边缘，t=上边缘）。
         local function ClampAndStore(frame, name, l, t, w, h, tag)
             local sw, sh = GetFinalScreenSize()
@@ -206,7 +198,7 @@ DFUI:NewMod("Frames", 2, function()
             local point, ox, oy = ComputeAnchor(l, l + w, t, t - h, sw, sh)
             local newPos = { point = point, ox = ox, oy = oy }
             if name == "DFUI_TrackBtn" then LogPosEvent(tag, name, l, t) end
-            DFUI_FRAMEPOS[name] = newPos
+            if tag=="migrate" then DFUI_FRAMEPOS[name] = newPos end
             DFUI:ApplyFramePos(frame, newPos)
         end
 
@@ -263,227 +255,18 @@ DFUI:NewMod("Frames", 2, function()
                     end
                 end
             end
+            if DFUI.PositionMapQuestWatch then DFUI:PositionMapQuestWatch() end
         end
 
         -- 暴露给外部调用（档案切换时恢复位置）
         function DFUI:RestoreFramePositions()
             RestoreFramePositions()
+            local editor=DFUI.Interaction and DFUI.Interaction.editor
+            if editor and editor.collect and editor.ReplayLayout then editor:ReplayLayout() end
         end
 
-        -- grid
-        local grid = CreateFrame("Frame", nil, UIParent)
-        grid:SetAllPoints(UIParent)
-        grid:Hide()
-
-        -- grid lines
-        local size = 1
-        local line = {}
-
-        local width = GetScreenWidth()
-        local height = GetScreenHeight()
-
-        local ratio = width / GetScreenHeight()
-        local rheight = GetScreenHeight() * ratio
-
-        local wStep = width / 64
-        local hStep = rheight / 64
-
-        -- vertical lines
-        for i = 0, 64 do
-            if i == 64 / 2 then
-                line = grid:CreateTexture(nil, 'BORDER')
-                line:SetTexture(.8, .6, 0)
-            else
-                line = grid:CreateTexture(nil, 'BACKGROUND')
-                line:SetTexture(0, 0, 0, .2)
-            end
-            line:SetPoint("TOPLEFT", grid, "TOPLEFT", i*wStep - (size/2), 0)
-            line:SetPoint('BOTTOMRIGHT', grid, 'BOTTOMLEFT', i*wStep + (size/2), 0)
-        end
-
-        -- horizontal lines
-        for i = 1, floor(height/hStep) do
-            if i == floor(height/hStep / 2) then
-                line = grid:CreateTexture(nil, 'BORDER')
-                line:SetTexture(.8, .6, 0)
-            else
-                line = grid:CreateTexture(nil, 'BACKGROUND')
-                line:SetTexture(0, 0, 0, .2)
-            end
-            line:SetPoint("TOPLEFT", grid, "TOPLEFT", 0, -(i*hStep) + (size/2))
-            line:SetPoint('BOTTOMRIGHT', grid, 'TOPRIGHT', 0, -(i*hStep + size/2))
-        end
-
-        local flag -- flag to hide/show certain elements like castbar etc.
-        local function MakeFrameMovable(frame)
-            if not frame then return end
-            if frame._dfMovableInit then return end  -- 防重复接入（reload/主动接入双触发）
-            frame._dfMovableInit = true
-
-            frame:EnableMouse(true)
-            frame:SetMovable(true)
-            -- ⭐ 位置唯一权威是 DFUI_FRAMEPOS。StartMoving 会给具名 frame 打上引擎
-            -- UserPlaced 标记 → 引擎把位置写进 layout-cache.txt 并在登录时晚于插件
-            -- 重放，覆盖我们的落位（TrackBtn 长期屏幕外就是被这个缓存反复劫持）。
-            -- 这里与每次 StopMovingOrSizing 后都清标记，另有 PLAYER_LOGOUT 兜底清扫。
-            frame:SetUserPlaced(false)
-
-            local overlay = CreateFrame("Frame", nil, frame)
-            overlay:SetPoint("TOPLEFT", frame, "TOPLEFT", -10, 10)
-            overlay:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 10, -10)
-            overlay:SetFrameStrata("TOOLTIP")
-            overlay:SetFrameLevel(100)
-            overlay:SetToplevel(true)
-            overlay:EnableMouse(true)
-            overlay:SetBackdrop({
-                bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-                edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-                tile = true,
-                tileSize = 32,
-                edgeSize = 16,
-                insets = { left = 0, right = 0, top = 0, bottom = 0 }
-            })
-            overlay:SetBackdropColor(1, 0.82, 0, 0.5)
-            overlay:SetBackdropBorderColor(1, 0.82, 0, 1)
-            overlay:Hide()
-
-            -- overlay drags the frame
-            overlay:SetScript("OnMouseDown", function()
-                frame:StartMoving()
-            end)
-
-            overlay:SetScript("OnMouseUp", function()
-                local frameName = frame:GetName()
-
-                -- set the actionbars movable to false
-                if frameName == "MultiBarBottomLeft" or frameName == "MultiBarBottomRight" then
-                    DFUI:SetTempDBNoCallback("actionbars", "movable", false)
-                end
-                frame:StopMovingOrSizing()
-                frame:SetUserPlaced(false)
-                SaveFramePosition(frame)
-            end)
-
-            local function CreateDirectionButton(dir, xOffset, yOffset, text)
-                local button = CreateFrame("Button", nil, overlay, "UIPanelButtonTemplate")
-                button:SetWidth(14)
-                button:SetHeight(14)
-                button:SetPoint(dir, overlay, dir, 0, 0)
-                button:SetText(text)
-                button:GetNormalTexture():SetVertexColor(0, 0, 0)
-                button:GetHighlightTexture():SetVertexColor(0.3, 0.3, 0.3)
-                button:GetPushedTexture():SetVertexColor(0.2, 0.2, 0.2)
-                button:SetScript("OnClick", function()
-                    frame:ClearAllPoints()
-                    local x, y = frame:GetLeft() + xOffset, frame:GetTop() + yOffset
-                    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
-                    SaveFramePosition(frame)
-                end)
-                return button
-            end
-
-            CreateDirectionButton("TOP", 0, 1, "U")
-            CreateDirectionButton("LEFT", -1, 0, "L")
-            CreateDirectionButton("RIGHT", 1, 0, "R")
-            CreateDirectionButton("BOTTOM", 0, -1, "D")
-
-            -- overlay visibility
-            local controlFrame = CreateFrame("Frame")
-            controlFrame:SetScript("OnUpdate", function()
-                if (this.tick or 0) > GetTime() then return end
-                this.tick = GetTime() + 0.1
-
-                if IsControlKeyDown() and IsShiftKeyDown() and IsAltKeyDown() then
-                    flag = true
-                    DFUI.activeScripts["FrameControlScript"] = true
-
-                    if DFUI.castbar then
-                        DFUI.castbar:Show()
-                        DFUI.castbar.bar:Hide() -- bug fix
-                    end
-
-                    -- 攻击计时条平时隐藏，布局模式下临时显示以便拖动
-                    if DFUI.Assist and DFUI.Assist.AttackBarFrame then
-                        DFUI.Assist.AttackBarFrame:Show()
-                    end
-
-                    -- 拾取面板平时隐藏，布局模式下显示示例框以便拖动定位
-                    if DFUI.ShowRollPreview then DFUI.ShowRollPreview() end
-
-                    -- 焦点框平时无焦点则隐藏，布局模式下显示预览框以便拖动定位
-                    if DFUI.ShowFocusPreview then DFUI.ShowFocusPreview() end
-                    if DFUI.ShowRaidPreview then DFUI.ShowRaidPreview() end
-
-                    FramerateLabel:Show()
-
-                    if DFUI.netStatsFrame then
-                        DFUI.netStatsFrame:Show()
-                    end
-
-                    -- BuffButton8:Show() -- doesnt work yet
-                    -- TargetUnit("player")
-                    -- TargetFrame:Show()
-
-                    overlay:Show()
-                    grid:Show()
-                else
-                    if flag == true then
-                        -- ClearTarget()
-                        -- TargetFrame:Hide()
-                        if DFUI.castbar then
-                            DFUI.castbar.bar:Show()
-                            DFUI.castbar:Hide()
-                        end
-
-                        -- 退出布局模式：非战斗时把攻击条收回隐藏
-                        if DFUI.Assist and DFUI.Assist.AttackBarFrame
-                           and not UnitAffectingCombat("player") then
-                            DFUI.Assist.AttackBarFrame:Hide()
-                        end
-
-                        -- 退出布局模式：收回拾取面板示例框
-                        if DFUI.HideRollPreview then DFUI.HideRollPreview() end
-
-                        -- 退出布局模式：收回焦点预览框
-                        if DFUI.HideFocusPreview then DFUI.HideFocusPreview() end
-                        if DFUI.HideRaidPreview then DFUI.HideRaidPreview() end
-
-                        FramerateLabel:Hide()
-
-                        if DFUI.netStatsFrame then
-                            DFUI.netStatsFrame:Hide()
-                        end
-                        -- BuffButton8:Hide()
-
-                        -- false to prevent from hiding again
-                        flag = false
-                    end
-                    overlay:Hide()
-                    grid:Hide()
-                    frame:StopMovingOrSizing()
-                    DFUI.activeScripts["FrameControlScript"] = false
-                end
-            end)
-
-            frame:SetScript("OnDragStart", function()
-                if IsControlKeyDown() and IsShiftKeyDown() and IsAltKeyDown() then
-                    frame:StartMoving()
-                end
-            end)
-
-            frame:SetScript("OnDragStop", function()
-                frame:StopMovingOrSizing()
-                frame:SetUserPlaced(false)
-                SaveFramePosition(frame)
-            end)
-        end
-
-        -- make frames from list movable
-        for i = 1, table.getn(framesToMakeMovable) do
-            if framesToMakeMovable[i] then
-                MakeFrameMovable(framesToMakeMovable[i])
-            end
-        end
+        -- 登录必须先恢复档案。编辑器缺失或注册失败也不能阻断头像和动作条落位。
+        RestoreFramePositions()
 
         -- 登出兜底清扫：PLAYER_LOGOUT 先于引擎重写 layout-cache.txt，此刻清掉
         -- 全部受管框体的 UserPlaced 标记，引擎重写时就会把它们从缓存剔除。
@@ -491,15 +274,3888 @@ DFUI:NewMod("Frames", 2, function()
         local logoutSweep = CreateFrame("Frame")
         logoutSweep:RegisterEvent("PLAYER_LOGOUT")
         logoutSweep:SetScript("OnEvent", function()
+            local framesToMakeMovable = Collect()
             for i = 1, table.getn(framesToMakeMovable) do
                 local fr = framesToMakeMovable[i]
                 if fr and fr.SetUserPlaced then fr:SetUserPlaced(false) end
             end
         end)
 
-        -- init
-        RestoreFramePositions()
+        local interaction=DFUI.Interaction
+        local editor=type(interaction)=="table" and interaction.editor
+        if type(editor)=="table" and type(editor.Register)=="function" then
+            editor:Register(Collect, GetBoundsInUIParent, SaveFramePosition)
+        end
     end)
 
     DFUI.activeScripts["FrameControlScript"] = false
 end)
+
+-- 交互入口放在原有加载单元中，兼容客户端尚未识别新文件时的 /reload。
+do
+-- All input belonging to an edit session lives on this temporary layer.
+local I={editor={},binding={},gold={1,.82,.32},blue={.51,.89,1}}
+DFUI.Interaction=I
+function I:Busy()
+    return UnitAffectingCombat("player") or (CursorHasSpell and CursorHasSpell())
+        or (CursorHasItem and CursorHasItem())
+end
+function I:Say(text)
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffcf54DFUI |r"..text) end
+end
+function I:Panel(parent,title,w,h,point,x,y)
+    local p=DFUI.CreatePaperDollFrame(nil,parent,w,h,2)
+    p:EnableMouse(true)
+    p:SetFrameStrata("DIALOG")
+    p:SetFrameLevel(150)
+    p:SetPoint(point,parent,point,x,y)
+    p:SetClampedToScreen(true)
+    p:SetMovable(true)
+    p:RegisterForDrag("LeftButton")
+    p:SetScript("OnDragStart",function() this:StartMoving() end)
+    p:SetScript("OnDragStop",function() this:StopMovingOrSizing() end)
+    local heading=self:Text(p,title,0,11,w,15,self.gold,"CENTER")
+    DFUI.StylePanelTitle(p,heading)
+    p.dfHeading=heading
+    return p
+end
+function I:PanelClose(panel,fn)
+    local button=DFUI.CreateRedButton(panel,"close",fn)
+    button:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-3,-2)
+    button:SetHitRectInsets(-2,-2,-2,-2)
+    return button
+end
+function I:Text(p,t,x,y,w,size,color,align)
+    local l=DFUI.tools.CreateFont(p,size or 13,t,color)
+    l:SetWidth(w)
+    l:SetJustifyH(align or "LEFT")
+    l:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y)
+    return l
+end
+function I:Button(p,t,x,y,w,fn,primary)
+    local b
+    if primary then b=DFUI.CreateActionButton(p,w,t,fn,26)
+    else
+        b=DFUI.tools.CreateButton(p,t,w,26)
+        b:SetScript("OnClick",fn)
+    end
+    b:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y)
+    return b
+end
+function I:Input(p,x,y,w,numeric)
+    local b=DFUI.tools.CreateEditBox(p,w,24,nil,numeric)
+    b:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y)
+    b:SetScript("OnEditFocusGained",function() I.editing=b I.root:EnableKeyboard(false) end)
+    b:SetScript("OnEditFocusLost",function()
+        if I.editing==b then I.editing=nil I.root:EnableKeyboard(I.mode~=nil) end
+    end)
+    b:SetScript("OnEscapePressed",function() b:ClearFocus() end)
+    return b
+end
+function I:Blur()
+    if self.editing then self.editing:ClearFocus() self.editing=nil end
+end
+function I:Box(p)
+    local b=CreateFrame("Frame",nil,p)
+    b:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+    b:SetFrameStrata("DIALOG")
+    b:SetFrameLevel(80)
+    b:EnableMouse(true)
+    return b
+end
+function I:Tint(b,c,a)
+    b:SetBackdropBorderColor(c[1],c[2],c[3],.95)
+    b:SetBackdropColor(c[1],c[2],c[3],a or .09)
+end
+function I:Init()
+    if self.root then return end
+    local f=CreateFrame("Frame","DFUIInteractionLayer",UIParent)
+    self.root=f
+    f:Hide()
+    f:SetAllPoints(UIParent)
+    f:SetFrameStrata("DIALOG")
+    f:SetFrameLevel(40)
+    f:EnableMouse(true)
+    f:SetScript("OnMouseDown",function()
+        I:Blur()
+        if I.mode==I.editor then I.editor:ClearSelection() end
+    end)
+    f:SetScript("OnKeyDown",function()
+        if I.mode and not I.editing and not (ChatFrameEditBox and ChatFrameEditBox:IsVisible()) then
+            I.mode:Key(arg1)
+        end
+    end)
+    f:SetScript("OnHide",function() if I.mode then I:Close() end end)
+    f:RegisterEvent("PLAYER_REGEN_DISABLED")
+    f:RegisterEvent("PLAYER_LEAVING_WORLD")
+    f:RegisterEvent("PLAYER_LOGOUT")
+    f:RegisterEvent("PLAYER_REGEN_ENABLED")
+    f:SetScript("OnEvent",function()
+        local m=I.editor
+        if event=="PLAYER_REGEN_ENABLED" then
+            if m.paused then I:Say("编辑已暂停。输入 /dfedit，从顶部布局菜单继续。") end
+            return
+        end
+        if event=="PLAYER_REGEN_DISABLED" and I.mode==m and m.items then
+            if m.drag then m:EndDrag(true) end
+            if m.slide then m:EndSlide(true) end
+            if m.trial then m:EndTrial(false) end
+            local n,_,meta=m:Check()
+            if n>0 or meta or m.pending then
+                m.paused={layout=m:CopyLayout(false,true),profile=m.profileName,positions=m.oldPos,lib=m.lib,origin=m.libOrigin,pending=m.pending}
+            end
+        elseif event~="PLAYER_REGEN_DISABLED" then m.paused=nil end
+        if I.mode then I:Close() end
+    end)
+end
+function I:Open(kind,button,choices)
+    if self.mode then self:Say("请先保存或取消当前更改。") return end
+    if self:Busy() then self:Say("请在非战斗状态下放下鼠标上的物品或技能后再试。") return end
+    if kind=="book" then
+        if not DFUI_SpellBookFrame then self:Say("请先启用法术书模块并重载界面。") return end
+        if DFUIMainFrame then DFUIMainFrame:Hide() end
+        if not DFUI_SpellBookFrame:IsVisible() then ToggleSpellBook(BOOKTYPE_SPELL) end
+        self:Say("法术书底部可以锁定或解锁动作条。")
+        return
+    end
+    if kind=="native" then
+        if DFUIMainFrame then DFUIMainFrame:Hide() end
+        KeyBindingFrame_LoadUI()
+        ShowUIPanel(KeyBindingFrame)
+        return
+    end
+    if KeyBindingFrame and KeyBindingFrame:IsVisible() then
+        self:Say("请先保存或取消按键设置中的更改。") return
+    end
+    local m=self[kind]
+    if not m or not m.Ready then
+        self:Say("该功能未加载，请检查客户端加载日志。")
+        return
+    end
+    if not m:Ready() then return end
+    self:Init()
+    if DFUIMainFrame then DFUIMainFrame:Hide() end
+    if DFUI.menuframe then DFUI.menuframe:Hide() end
+    if SpellBookFrame and SpellBookFrame:IsVisible() then HideUIPanel(SpellBookFrame) end
+    -- Leave chat text and focus to the client. Chat may still be closing for a slash command.
+    if ChatFrameEditBox and ChatFrameEditBox:IsVisible() then ChatFrameEditBox:ClearFocus() end
+    GameTooltip:Hide()
+    local ok,why=pcall(function()
+        if not m.view then
+            m.view=CreateFrame("Frame",nil,self.root)
+            m.view:Hide()
+            m.view:SetAllPoints(self.root)
+            m:Build()
+        end
+        self.mode=m
+        m.view:Show()
+        self.root:Show()
+        self.root:EnableKeyboard(true)
+        m:Start(button,choices)
+    end)
+    if not ok then
+        if not self.mode and m.view then m.view:Hide() m.view=nil end
+        self:Close()
+        error(why)
+    end
+end
+function I:Close(saved)
+    local m=self.mode
+    if not m then return end
+    self.mode=nil
+    self:Blur()
+    self.root:EnableKeyboard(false)
+    self.root:Hide()
+    m.view:Hide()
+    m:Finish(saved)
+end
+SLASH_DFUIEDIT1="/dfedit"
+SLASH_DFUIBIND1="/dfbind"
+SlashCmdList.DFUIEDIT=function() I:Open("editor") end
+SlashCmdList.DFUIBIND=function() I:Open("binding") end
+end
+
+-- 布局编辑器仅在主动打开时创建控件。
+do
+local I=DFUI.Interaction
+local E=I.editor
+local scales={
+    PlayerFrame={"Player","frameScale"}, TargetFrame={"Target","frameScale"},
+    DFUI_MainBar={"Bars","mainBarScale"}, MultiBarBottomLeft={"Bars","multiBarOneScale"},
+    MultiBarBottomRight={"Bars","multiBarTwoScale"},MultiBarLeft={"Bars","multiBarThreeScale"},
+    MultiBarRight={"Bars","multiBarFourScale"}, DFUI_PetBar={"Bars","petbarScale"},
+    DFUI_ShapeshiftBar={"Bars","shapeshiftScale"},DFUIFocusFrame={"Focus","focusFrameScale"},
+    DFUIRaidFrame={"Raid","scale"},DFUICastbar={"Cast","barWidth"},Minimap={"Map","mapSize"}
+}
+local bottomBars={DFUI_MainBar=true,MultiBarBottomLeft=true,MultiBarBottomRight=true,
+    DFUI_PetBar=true,DFUI_ShapeshiftBar=true,DFUI_XPBar=true,DFUI_RepBar=true}
+local function bottom(a) return bottomBars[a.f:GetName()] end
+local function round(n) return math.floor(n+.5) end
+local function clamp(n,a,b) return math.max(a,math.min(b,n)) end
+-- Screen guides use UIParent. Context rows and their artwork use local offsets.
+local function point(f,x,y,relative)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT",relative or UIParent,"TOPLEFT",x,-y)
+end
+-- 布局草稿只含几何与关联。原有坐标与真实按钮由各模块继续持有。
+local pins={"TOPLEFT","TOP","TOPRIGHT","LEFT","CENTER","RIGHT","BOTTOMLEFT","BOTTOM","BOTTOMRIGHT"}
+local pinNames={"左上","上方","右上","左侧","中心","右侧","左下","下方","右下"}
+local function factors(p)
+    return string.find(p,"LEFT") and 0 or string.find(p,"RIGHT") and 1 or .5,
+        string.find(p,"TOP") and 0 or string.find(p,"BOTTOM") and 1 or .5
+end
+local function copy(t)
+    if type(t)~="table" then return t end
+    local r={}
+    for k,v in pairs(t) do r[k]=copy(v) end
+    return r
+end
+local function same(a,b)
+    if a==b then return true end
+    if type(a)~="table" or type(b)~="table" then return false end
+    for k,v in pairs(a) do if not same(v,b[k]) then return false end end
+    for k in pairs(b) do if a[k]==nil then return false end end
+    return true
+end
+local function profile()
+    local p=DFUI_CUR_PROFILE or {}
+    local name=p[UnitName("player")] or "Default"
+    local all=type(p.__layouts)=="table" and p.__layouts or {}
+    local lib=type(all[name])=="table" and all[name] or {}
+    return lib,name
+end
+function E:CurrentLibrary() return profile() end
+local function bounded(v,lo,hi)
+    return type(v)=="number" and v>=lo and v<=hi
+end
+local function columnCount(n)
+    return bounded(n,1,10) and n==math.floor(n)
+end
+-- 档案导入、重置位置后仅沿用仍与上次保存相符的关系。不要在读取时改写存档。
+local function validMeta(m,positions)
+    local t=type(m)=="table" and copy(m) or {}
+    local function matches(id)
+        return not positions or same(positions[id],DFUI_FRAMEPOS[id])
+    end
+    if type(t.partyGrid)~="table" then t.partyGrid=nil end
+    for _,key in ipairs({"links","locks","cols","group"}) do
+        if type(t[key])~="table" then t[key]={} end
+    end
+    for id,n in pairs(t.cols) do
+        if not columnCount(n) or not matches(id) then t.cols[id]=nil end
+    end
+    for id in pairs(t.locks) do if not matches(id) then t.locks[id]=nil end end
+    if not matches("PlayerFrame") or not matches("TargetFrame") then t.mirror=nil end
+    for id in pairs(t.group) do
+        if not matches(id) then t.group={} break end
+    end
+    if not t.group.DFUI_MainBar then t.group={} t.stack=nil end
+    if not bounded(t.space,0,40) then t.space=nil end
+    if not t.stack or not bounded(t.percent,50,160) then t.percent=nil t.scaleBase=nil end
+    if type(t.scaleBase)~="table" then t.scaleBase=nil end
+    for id,b in pairs(t.scaleBase or {}) do
+        if type(b)~="table" or not bounded(b.last,0,2) or not bounded(b.lastGap,0,20)
+            or not bounded(b.value,0,4) or not bounded(b.spacing,0,40) then t.scaleBase[id]=nil end
+    end
+    for id,l in pairs(t.links) do
+        if type(l)~="table" or type(l.parent)~="string" or not bounded(l.side,1,4)
+            or l.side~=math.floor(l.side) or not bounded(l.gap,-32768,32768)
+            or not bounded(l.offset or 0,-32768,32768) or not matches(id) or not matches(l.parent)
+            or t.group[id] or t.mirror and (id=="PlayerFrame" or id=="TargetFrame") then
+            t.links[id]=nil
+        end
+    end
+    for id in pairs(t.links) do
+        local seen,node={},id
+        while t.links[node] do
+            if seen[node] then t.links[id]=nil break end
+            seen[node]=true node=t.links[node].parent
+        end
+    end
+    return t
+end
+local function outside(a)
+    return math.max(0,-a.x,-a.y,a.x+a.w-E.sw,a.y+a.h-E.sh)
+end
+local function overlaps(a,b)
+    return a.x<b.x+b.w and b.x<a.x+a.w and a.y<b.y+b.h and b.y<a.y+a.h
+end
+local function factor(a) return 1/DFUI:UIParentToFrameScale(a.f) end
+local function shortBar(a)
+    if a.id=="DFUI_ShapeshiftBar" then return "ShapeshiftButton",math.min(10,GetNumShapeshiftForms and GetNumShapeshiftForms() or 0) end
+    if a.id=="DFUI_PetBar" then return "PetActionButton",10 end
+end
+local function content(a)
+    if a.f==DFUI_BuffBar_Buffs then
+        local l,r,t,b=E.bounds(a.f)
+        if not l then return end
+        -- Reserve the collapse control even when a short buff hides the arrow.
+        local arrow=a.f.toggle
+        if arrow then r=r+arrow:GetWidth()*factor(a) end
+        for _,row in pairs({DFUI_BuffBar_Debuffs,DFUI_BuffBar_Weapons}) do
+            if row:IsVisible() then
+                local x,x2,y,y2=E.bounds(row)
+                if x and x2>x and y>y2 then l,r,b=math.min(l,x),math.max(r,x2),math.min(b,y2) end
+            end
+        end
+        return l,r,t,b
+    end
+    -- 旧姿态/宠物条宽 360，首按钮有内缩。选框用子按钮并集，写回仍用父容器。
+    local prefix,n=shortBar(a)
+    if not prefix or n<1 then return end
+    local l,r,t,b
+    for i=1,n do
+        local f=_G[prefix..i]
+        if not f then return end
+        local x,x2,y,y2=E.bounds(f)
+        if not x or x2<=x or y<=y2 then return end
+        l,r,t,b=math.min(l or x,x),math.max(r or x2,x2),math.max(t or y,y),math.min(b or y2,y2)
+    end
+    return l,r,t,b
+end
+local function snapshot(a)
+    return {a=a,x=a.x,y=a.y,w=a.w,h=a.h,pin=a.pin,value=a.value,gap=a.gap,grid=a.grid,height=a.height,cols=a.cols,dirty=a.dirty,detached=a.detached,raised=a.raised}
+end
+local function restoreAnchors(a)
+    a.f:ClearAllPoints()
+    for _,pt in ipairs(a.anchors) do a.f:SetPoint(pt[1],pt[2],pt[3],pt[4],pt[5]) end
+end
+local function group(a)
+    return E.linked and (E.meta.group[a.id] or (not next(E.meta.group) and bottom(a) and a.f:IsVisible()))
+end
+local function locked(a) return E.meta.locks[a.id] end
+local function capture(a)
+    local s={a=a or E.selected,meta=copy(E.meta),linked=E.linked,items={},prefs=E:CloneOptions(E.prefs),single=E.single,party=E.party,raid=E.raid}
+    s.roster=s.a and (s.a.virtual or s.a.party) and true or false
+    for _,b in ipairs(E.items) do table.insert(s.items,snapshot(b)) end
+    return s
+end
+function E:Checkpoint() return capture() end
+local function remember(s)
+    if table.getn(E.history)>=60 then table.remove(E.history,1) end
+    table.insert(E.history,s)
+    E.redo={}
+end
+local function config(a,field)
+    if field=="value" then return a.scale[1],a.scale[2] end
+    if field=="height" then return "Cast","barHeight" end
+    return "Bars",a.prefix..(field=="gap" and "Spacing" or "Grid")
+end
+local function resize(a,v)
+    if not a.scale or (v.value==a.value and v.gap==a.gap and v.grid==a.grid and v.height==a.height and v.cols==a.cols) then return end
+    local f=a.f
+    if a.prefix and type(DFUI.PreviewBarLayout)=="table" and DFUI.PreviewBarLayout[f] then
+        DFUI.PreviewBarLayout[f](v.value,v.gap,v.grid,v.cols)
+    elseif a.id=="DFUICastbar" then
+        f:SetWidth(v.value) f:SetHeight(v.height)
+    elseif a.id=="Minimap" then
+        f:SetWidth(v.value) f:SetHeight(v.value)
+    else f:SetScale(v.value) end
+    a.value,a.gap,a.grid,a.height,a.cols=v.value,v.gap,v.grid,v.height,v.cols
+    E:Read(a)
+end
+function E:Place(a,x,y)
+    a.x,a.y=x,y
+    a.raised=nil
+    a.dirty=true
+    if a.virtual then a.keep=nil return end
+    local ratio=DFUI:UIParentToFrameScale(a.f)
+    point(a.f,(x-(a.dx or 0))*ratio,(y-(a.dy or 0))*ratio)
+end
+function E:Apply(s)
+    self.meta,self.linked=copy(s.meta),s.linked
+    self.single=s.single
+    self:ApplyOptions(s.prefs)
+    for _,v in ipairs(s.items) do
+        local a=v.a
+        if a.virtual then
+            a.x,a.y,a.w,a.h,a.pin,a.dirty=v.x,v.y,v.w,v.h,v.pin,v.dirty
+            self:UpdateTeam(a)
+        elseif a.dirty or v.dirty then
+            resize(a,v)
+            a.pin=v.pin a.detached=v.detached
+            if v.dirty then self:Place(a,v.x,v.y)
+            else restoreAnchors(a) a.dirty=nil end
+            a.raised=v.raised
+        end
+    end
+    for _,a in ipairs(self.items) do self:Read(a) self:Draw(a) end
+end
+function E:Undo(again)
+    local from,to=self.history,self.redo
+    if again then from,to=to,from end
+    local s=table.remove(from)
+    if s then
+        -- Keep the gesture's roster context even if a preview switch cleared selection.
+        local reverse=capture()
+        reverse.roster=s.roster
+        table.insert(to,reverse)
+        if s.roster then
+            self.party,self.raid=s.party,s.raid
+        end
+        self:Apply(s)
+        if s.a then self:Select(s.a) else self:ClearSelection() end
+    end
+end
+local function changed(a)
+    local v=a.initial
+    if a.virtual then
+        local x,y=factors(a.pin)
+        return a.pin~=v.pin or math.abs(a.x-v.x+(a.w-v.w)*x)>.001 or math.abs(a.y-v.y+(a.h-v.h)*y)>.001
+    end
+    local chain=a.detached and E.byId[a.detached]
+    local detached=chain and chain.dirty and (math.abs(chain.x-chain.initial.x)>.001 or math.abs(chain.y-chain.initial.y)>.001)
+    return detached or a.party and E.prefs.Mini.partyFrameScale~=E.basePrefs.Mini.partyFrameScale or a.pin~=v.pin or a.value~=v.value or a.grid~=v.grid or a.gap~=v.gap or a.cols~=v.cols or a.height~=v.height
+        or math.abs(a.x-v.x)>.001 or math.abs(a.y-v.y)>.001
+end
+function E:Check()
+    local count,bad=0,nil
+    for _,a in ipairs(self.items) do
+        if a.dirty and changed(a) then
+            count=count+1
+            if outside(a)>.01 then bad=bad or a end
+        end
+    end
+    for _,a in ipairs(self.items) do
+        if a.virtual and self:HasOptions(a) and outside(a)>.01 and outside(a)>outside(a.initial)+.01 then bad=bad or a end
+    end
+    return count,bad,not same(self.meta,self.original) or not same(self.prefs,self.basePrefs)
+end
+local function parent(a)
+    local link=E.meta.links[a.id]
+    return link and E.byId[link.parent],link
+end
+local function attach(a,p,l)
+    local x,y=p.x,p.y
+    local d=l.gap*E.pixel
+    if l.side==1 then y=y-a.h-d
+    elseif l.side==2 then y=y+p.h+d
+    elseif l.side==3 then x=x-a.w-d
+    else x=x+p.w+d end
+    if l.side<=2 then x=x+(l.offset or 0)*E.pixel else y=y+(l.offset or 0)*E.pixel end
+    return x,y
+end
+local function depends(a,root)
+    local seen={}
+    while a and not seen[a] do
+        if a==root then return true end
+        seen[a]=true
+        a=parent(a)
+    end
+end
+local function related(a,b)
+    return a==b or a.party and b.party and not E.single and not E.multi or E.multi and E.multi[a] and E.multi[b] or group(a) and group(b) or E.meta.mirror and
+        (a.id=="PlayerFrame" or a.id=="TargetFrame") and (b.id=="PlayerFrame" or b.id=="TargetFrame")
+end
+local stack={"DFUI_MainBar","MultiBarBottomLeft","MultiBarBottomRight","DFUI_PetBar","DFUI_ShapeshiftBar","DFUICastbar","DFUI_XPBar","DFUI_RepBar"}
+local function reflow()
+    local m=E.byId.DFUI_MainBar
+    if not m or not E.meta.stack then return end
+    local cx,base=m.x+m.w/2,m.y+m.h
+    for _,id in ipairs(stack) do
+        local a=E.byId[id]
+        if a and group(a) and (not E.meta.collapse or a.f:IsVisible() or a==m) then
+            E:Place(a,cx-a.w/2,base-a.h)
+            base=a.y-(E.meta.space or 8)*E.pixel
+        end
+    end
+end
+local function reflect()
+    local p,t=E.byId.PlayerFrame,E.byId.TargetFrame
+    if p and t then E:Place(t,E.sw-p.x-p.w,p.y+(p.h-t.h)/2) end
+end
+local function solve(a,seen)
+    if seen[a] then return end
+    seen[a]=true
+    local p,l=parent(a)
+    if p then
+        solve(p,seen)
+        if p.dirty or a.dirty then E:Place(a,attach(a,p,l)) end
+    end
+end
+function E:Resolve()
+    local seen={}
+    for _,a in ipairs(self.items) do solve(a,seen) end
+end
+function E:Complete(s)
+    self:Resolve()
+    for _,v in ipairs(s.items) do
+        local a=v.a
+        if locked(a) and s.meta.locks[a.id] and not same(v,snapshot(a)) then
+            self:Apply(s) self:Refresh() I:Say("请先解锁「"..a.name.."」。") return
+        end
+    end
+    local diff=not same(self.meta,s.meta) or not same(self.prefs,s.prefs) or self.linked~=s.linked
+    if not diff then
+        for _,v in ipairs(s.items) do if not same(v,snapshot(v.a)) then diff=true break end end
+    end
+    if diff then remember(s) end
+    for _,a in ipairs(self.items) do self:Draw(a) end
+    self:Refresh()
+end
+function E:Restore(a)
+    if locked(a) then return end
+    if a.virtual or a.party and not self.single or not a.party and self:HasOptions(a) then
+        self:ResetOptions(a) return
+    end
+    if not a.dirty then return end
+    local s=capture(a)
+    if group(a) or parent(a) or self.meta.mirror and (a.id=="PlayerFrame" or a.id=="TargetFrame") then
+        I:Say("请先解除联动，或使用撤销。") return
+    end
+    resize(a,a.initial) restoreAnchors(a) a.pin=a.initial.pin a.dirty=true
+    self:Read(a)
+    self.meta.cols[a.id]=self.original.cols[a.id]
+    if a.party then
+        for _,b in ipairs(self.items) do
+            if b.detached==a.id and not changed(b) then
+                restoreAnchors(b) self:Read(b)
+                b.detached,b.dirty=nil,nil
+            end
+        end
+    elseif a.prefix then self:RaiseStack(s,a) end
+    self:Complete(s)
+    if not changed(a) then a.dirty=nil self:Refresh() end
+end
+function E:RestoreMembers(a,party)
+    for _,b in ipairs(self.items) do
+        if b==a or party and (b.party or b.id=="DFUIPartyGrid") then
+            local v=b.initial
+            b.pin=v.pin
+            if b.virtual then
+                b.x,b.y,b.w,b.h=v.x,v.y,v.w,v.h
+                self:UpdateTeam(b)
+            else
+                resize(b,v) restoreAnchors(b) self:Read(b)
+            end
+            b.dirty,b.detached,b.raised=nil,nil,nil
+        end
+    end
+end
+function E:MoveStart(a)
+    local s=snapshot(a)
+    if a.party and not self.single and not self.multi then s.bounds=self:PartyBounds() end
+    s.before=capture(a)
+    s.members={} s.moving={}
+    s.minX,s.maxX=-a.x,self.sw-a.x-a.w
+    s.minY,s.maxY=-a.y,self.sh-a.y-a.h
+    for _,b in ipairs(self.items) do
+        local root=b
+        local n=0
+        while not related(a,root) and parent(root) and n<table.getn(self.items) do root=parent(root) n=n+1 end
+        if related(a,root) then
+            if locked(b) then s.block=b end
+            s.moving[b]=true
+            local v=snapshot(b)
+            if root~=a and self.meta.mirror and (a.id=="PlayerFrame" or a.id=="TargetFrame") then v.flip=true end
+            if b~=a then table.insert(s.members,v) end
+            local l,r=-b.x,self.sw-b.x-b.w
+            if v.flip then l,r=-r,-l end
+            s.minX,s.maxX=math.max(s.minX,l),math.min(s.maxX,r)
+            s.minY,s.maxY=math.max(s.minY,-b.y),math.min(s.maxY,self.sh-b.y-b.h)
+        end
+    end
+    -- The stock party slots may be chained to each other. Freeze the child at
+    -- its original position when editing just its parent, without touching peers.
+    if a.party and self.single then
+        s.freeze={}
+        for _,b in ipairs(self.items) do
+            if b.party and not s.moving[b] and not b.dirty then
+                for _,pt in ipairs(b.anchors) do
+                    if pt[2]==a.f or pt[2]==a.id then
+                        if locked(b) then s.block=b end
+                        table.insert(s.freeze,snapshot(b)) break
+                    end
+                end
+            end
+        end
+    end
+    if self.meta.mirror and a.id=="PlayerFrame" then s.maxX=math.min(s.maxX,self.sw/2-a.w-a.x)
+    elseif self.meta.mirror and a.id=="TargetFrame" then s.minX=math.max(s.minX,self.sw/2-a.x) end
+    return s
+end
+function E:Move(s,x,y)
+    local dx,dy=clamp(x-s.x,s.minX,s.maxX),clamp(y-s.y,s.minY,s.maxY)
+    for _,v in ipairs(s.freeze or {}) do
+        v.a.detached=s.a.id
+        self:Place(v.a,v.x,v.y)
+    end
+    self:Place(s.a,s.x+dx,s.y+dy)
+    for _,v in ipairs(s.members) do
+        self:Place(v.a,v.x+(v.flip and -dx or dx),v.y+dy)
+        self:Draw(v.a)
+    end
+    local p,l=parent(s.a)
+    if p and not s.moving[p] then
+        local a=s.a
+        local gap=({p.y-a.y-a.h,a.y-p.y-p.h,p.x-a.x-a.w,a.x-p.x-p.w})[l.side]
+        l.gap=gap/self.pixel
+        l.offset=(l.side<=2 and a.x-p.x or a.y-p.y)/self.pixel
+    end
+end
+local function unchanged(s,x,y)
+    return math.abs(x-s.x)<.001 and math.abs(y-s.y)<.001
+end
+function E:Change(x,y)
+    if not self.selected then return end
+    local s=self:MoveStart(self.selected)
+    if s.block then I:Say("请先解锁「"..s.block.name.."」。") return end
+    if s.minX>s.maxX or s.minY>s.maxY then I:Say("当前尺寸放不下，请先缩小或换列。") return end
+    x,y=s.x+clamp(x-s.x,s.minX,s.maxX),s.y+clamp(y-s.y,s.minY,s.maxY)
+    if not unchanged(s,x,y) then self:Move(s,x,y) remember(s.before) end
+    self:Refresh()
+end
+local function scaleBy(a,key,value,keepGap)
+    local v=snapshot(a)
+    v[key]=value
+    if keepGap and a.gap then v.gap=clamp(a.gap*a.value/value,0,20) end
+    local fx,fy=factors(a.pin)
+    if a.id=="DFUI_MainBar" or a.id=="MultiBarBottomLeft" or a.id=="MultiBarBottomRight" then fx,fy=.5,1
+    elseif a.id=="DFUICastbar" then fx=.5 end
+    a.dirty=true
+    resize(a,v)
+    local old=v
+    E:Place(a,old.x+(old.w-a.w)*fx,old.y+(old.h-a.h)*fy)
+end
+function E:Adjust(key,value)
+    local a=self.selected
+    if not a or locked(a) or not a.scale or value==a[key] then return end
+    local s=capture(a)
+    if key=="cols" then self.meta.cols[a.id]=value end
+    scaleBy(a,key,value)
+    if group(a) then reflow() end
+    if self.meta.mirror and (a.id=="PlayerFrame" or a.id=="TargetFrame") then reflect() end
+    self:Complete(s)
+end
+function E:Zoom(dir)
+    local a=self.selected
+    if not a or not a.scale then return end
+    local r=a.range
+    self:Adjust("value",clamp(round((a.value+dir*r[3])*100)/100,r[1],r[2]))
+end
+function E:Grid()
+    local step=self.cell*self.pixel
+    local n=0
+    for axis=1,2 do
+        local count=math.min(256,math.floor((axis==1 and self.sw or self.sh)/step/2))
+        for i=-count,count do
+            n=n+1
+            local l=self.lines[n] or self.grid:CreateTexture(nil,"BACKGROUND")
+            self.lines[n]=l
+            l:SetTexture(.59,.85,1,i==0 and .32 or .075)
+            l:SetWidth(axis==1 and self.pixel or self.sw)
+            l:SetHeight(axis==1 and self.sh or self.pixel)
+            point(l,axis==1 and self.sw/2+i*step or 0,axis==2 and self.sh/2+i*step or 0)
+            l:Show()
+        end
+    end
+    for j=n+1,table.getn(self.lines) do self.lines[j]:Hide() end
+end
+function E:BuildExtra()
+    local p=I:Panel(self.view,"布局工具",260,430,"RIGHT",-12,0)
+    self.extra=p
+    self.extraClose=I:PanelClose(p,function() E:Panel(nil) E:Refresh() end)
+    self.caption=I:Text(p,"",15,42,232,14,I.gold,"CENTER")
+    self.actions={}
+    for i=1,10 do
+        local y=66+(i-1)*31
+        local r={}
+        r.btn=I:Button(p,"",14,y,232,function() r.fn(1) end)
+        r.dec=I:Button(p,"-",14,y,32,function() r.fn(-1) end)
+        r.val=I:Button(p,"",50,y,160,function() r.fn(1) end)
+        r.inc=I:Button(p,"+",214,y,32,function() r.fn(1) end)
+        self.actions[i]=r
+    end
+    self.info=I:Text(p,"",15,378,231,12,I.blue)
+    self.returnBtn=I:Button(self.view,"返回编辑",0,0,96,function() E:Preview(false) end)
+    self.returnBtn:ClearAllPoints() self.returnBtn:SetPoint("TOP",UIParent,"TOP",0,-22)
+    self.returnBtn:SetFrameStrata("DIALOG") self.returnBtn:SetFrameLevel(170) self.returnBtn:Hide()
+    self.marks=CreateFrame("Frame",nil,self.view)
+    self.marks:SetAllPoints(self.view)
+    self.marks:SetFrameStrata("DIALOG") self.marks:SetFrameLevel(120)
+    self.marks:EnableMouse(false)
+    self.dot=self.marks:CreateTexture(nil,"OVERLAY")
+    self.dot:SetTexture(1,.84,.2,1) self.dot:SetWidth(6) self.dot:SetHeight(6)
+    self.dot:Hide()
+    self.markX=self.marks:CreateTexture(nil,"OVERLAY")
+    self.markY=self.marks:CreateTexture(nil,"OVERLAY")
+    for _,line in ipairs({self.markX,self.markY}) do line:SetTexture(.48,.92,1,.9) line:Hide() end
+    self.measure=I:Text(self.marks,"",0,0,190,13,I.gold,"CENTER")
+    self.measure:Hide()
+end
+function E:Marks()
+    self.markX:Hide() self.markY:Hide() self.measure:Hide()
+    if self.clean or self.drag or self.slide or not self.selected then return end
+    local a=self.selected
+    local x,y,w,h,label
+    if self.page=="mirror" and self.byId.PlayerFrame and self.byId.TargetFrame then
+        local p,t=self.byId.PlayerFrame,self.byId.TargetFrame
+        x,y=p.x+p.w,p.y+p.h/2
+        w,h=t.x-x,0
+        label="间距 "..round(w/self.pixel)
+        self.markY:SetWidth(1) self.markY:SetHeight(self.sh) point(self.markY,self.sw/2,0) self.markY:Show()
+        self:Draw(t)
+    elseif self.page=="group" and self.meta.stack and self.byId.DFUI_MainBar then
+        local b=self.byId.DFUI_MainBar
+        x,y,w,h=b.x+b.w+8,b.y-(self.meta.space or 8)*self.pixel,0,(self.meta.space or 8)*self.pixel
+        label="间距 "..(self.meta.space or 8)
+    elseif self.page=="anchor" and parent(a) then
+        local p,l=parent(a)
+        x,y=a.x+a.w/2,a.y+a.h/2 w,h=p.x+p.w/2-x,p.y+p.h/2-y
+        label="间距 "..round(l.gap)
+    elseif self.props:IsShown() then
+        x,y,w,h=a.x,a.y-6,a.w,0 label=round(a.w/self.pixel).." × "..round(a.h/self.pixel)
+    end
+    if x then
+        if w~=0 then self.markX:SetWidth(math.abs(w)) self.markX:SetHeight(1) point(self.markX,math.min(x,x+w),y) self.markX:Show() end
+        if h~=0 then self.markY:SetWidth(1) self.markY:SetHeight(math.abs(h)) point(self.markY,x+w,math.min(y,y+h)) self.markY:Show() end
+        self.measure:SetText(label)
+        point(self.measure,clamp(x+w/2-95,0,self.sw-190),clamp(y+h/2-22,0,self.sh-20))
+        self.measure:Show()
+    end
+end
+function E:Page(k)
+    self:Panel(nil)
+    self.page=k
+    self:Panel("extra")
+    self:Refresh()
+end
+function E:Preview(on)
+    self.clean=on
+    if on then self.shade:Hide() else self.shade:Show() end
+    self:OutlineParty()
+    if on then
+        self:Panel(nil) self.tools:Hide() self.returnBtn:Show()
+        self:Sample(false)
+        self.gridWasVisible=self.grid:IsShown() self.grid:Hide() self.dot:Hide()
+        for _,a in ipairs(self.items) do a.box:Hide() end
+    else
+        self.tools:Show() self.returnBtn:Hide() self:Sample(true)
+        if self.gridWasVisible then self.grid:Show() end
+        -- Party changes can arrive while all editor overlays are hidden.
+        self:RosterChanged(true)
+    end
+end
+function E:Exit()
+    if self.trial or self.drag or self.slide then return end
+    local n,_,meta=self:Check()
+    if n>0 or meta or self.pending then self:Page("exit") else I:Close() end
+end
+local function toggle(v) return v and "开" or "关" end
+local function cycle(v,n) return math.mod(v-1+n,n)+1 end
+function E:Pin(i)
+    local a=self.selected
+    if a.meter then return end
+    if locked(a) or parent(a) or group(a) or (self.meta.mirror and a.id=="TargetFrame") then I:Say("请先解锁或解除联动。") return end
+    if a.pin==pins[i] then return end
+    remember(capture(a))
+    a.pin=pins[i] a.dirty=true
+    self:Refresh()
+end
+function E:Link(a,p,side,gap)
+    if not p or depends(p,a) then I:Say("不能相互跟随，请换一个框体。") return end
+    if a.meter or p.meter then I:Say("战斗统计按角色保存位置，可用多选一起移动。") return end
+    if locked(a) or group(a) or self.meta.mirror and (a.id=="TargetFrame" or a.id=="PlayerFrame") then
+        I:Say("请先解锁或解除联动。") return
+    end
+    local s=capture(a)
+    self.meta.links[a.id]={parent=p.id,side=side,gap=gap}
+    a.dirty=true self:Complete(s)
+end
+function E:Unlink(a)
+    if not self.meta.links[a.id] then return end
+    local s=capture(a) self.meta.links[a.id]=nil
+    self:Place(a,a.x,a.y) self:Complete(s)
+end
+function E:Group(mode)
+    local s=capture()
+    if mode then
+        local selected={}
+        for _,id in ipairs(stack) do
+            local a=self.byId[id]
+            if a and (self.members[id] or id=="DFUI_MainBar") then
+                if parent(a) or locked(a) then I:Say("请先解除「"..a.name.."」的跟随或锁定。") return end
+                selected[id]=true
+            end
+        end
+        if not selected.DFUI_MainBar then I:Say("请先启用主动作条。") return end
+        self.meta.group=selected
+    else self.meta.group={} end
+    self.linked=mode and true or false
+    if mode~="stack" or not same(self.meta.group,s.meta.group) then
+        self.meta.percent,self.meta.scaleBase=nil,nil
+    end
+    self.meta.stack=mode=="stack" or nil
+    if self.meta.stack then reflow() end
+    self:Complete(s)
+end
+function E:GroupScale(step)
+    if not self.meta.stack then I:Say("请先选择等距排列。") return end
+    local s=capture()
+    local percent=clamp((self.meta.percent or 100)+step*5,50,160)
+    local old=self.meta.percent or 100
+    if percent==old then return end
+    -- 不能用上一次被限幅的数值当新基准，否则放大后缩回会越变越小。
+    local bases=self.meta.scaleBase or {}
+    for i=1,3 do
+        local a=self.byId[stack[i]]
+        if a and group(a) and a.scale then
+            local base=bases[a.id]
+            if not base or math.abs(base.last-a.value)>.00001 or math.abs(base.lastGap-(a.gap or 0))>.00001 then
+                base={value=a.value*100/old,spacing=(a.gap or 0)*a.value}
+                bases[a.id]=base
+            end
+            local v=clamp(base.value*percent/100,a.range[1],a.range[2])
+            scaleBy(a,"value",v)
+            if a.gap then scaleBy(a,"gap",clamp(base.spacing/v,0,20)) end
+            base.last,base.lastGap=a.value,a.gap or 0
+        end
+    end
+    self.meta.scaleBase=percent~=100 and bases or nil
+    self.meta.percent=percent~=100 and percent or nil
+    reflow() self:Complete(s)
+end
+function E:Mirror(on,distance)
+    local p,t=self.byId.PlayerFrame,self.byId.TargetFrame
+    if not p or not t then I:Say("需要启用玩家和目标头像。") return end
+    if on~=false and (parent(p) or parent(t) or locked(t) or locked(p)) then I:Say("请先解除头像的跟随或锁定。") return end
+    if on~=false and not distance and p.x+p.w>self.sw/2 then I:Say("请先将玩家头像放在屏幕左侧。") return end
+    local s=capture(p)
+    if on~=nil then self.meta.mirror=on or nil end
+    if on~=false then
+        if distance then self:Place(p,clamp((self.sw-distance*self.pixel)/2-p.w,0,self.sw/2-p.w),p.y) end
+        if p.x+p.w>self.sw/2 then I:Say("请先将玩家头像放在屏幕左侧。") return end
+        reflect()
+    end
+    self:Complete(s)
+end
+function E:Repair()
+    local a=self.selected
+    local s=self:MoveStart(a)
+    if s.minX>s.maxX or s.minY>s.maxY then I:Say("当前尺寸放不下，请先缩小或换列。") return end
+    local function fix(lo,hi)
+        local k=math.min(12*self.pixel,(hi-lo)/2)
+        return clamp(0,lo+k,hi-k)
+    end
+    self:Change(a.x+fix(s.minX,s.maxX),a.y+fix(s.minY,s.maxY))
+end
+function E:Options()
+    if not self.extra:IsShown() or self.drag or not self.items then return end
+    local a,k,m=self.selected,self.page,self.meta
+    local count=0
+    local function row(label,fn,step)
+        count=count+1
+        local r=E.actions[count] r.fn=fn
+        if step then
+            r.btn:Hide() r.dec:Show() r.inc:Show() r.val:Show() r.val.text:SetText(label)
+        else
+            r.dec:Hide() r.inc:Hide() r.val:Hide() r.btn:Show() r.btn.text:SetText(label)
+        end
+    end
+    local function go(text,key) row(text,function() E:Page(key) end) end
+    local function hint(title,line) E.caption:SetText(title) E.info:SetText(line or "") end
+    local function set(key,v) local s=capture() m[key]=v reflow() E:Complete(s) end
+    if k=="teamTools" and a and a.virtual then
+        self:TeamTools(a,row,hint)
+    elseif k=="barTools" and a then
+        hint(a.name,"只在主动选择后建立联动。")
+        row("精确位置和整体缩放",function() E:Panel("props") E:Refresh() end)
+        row("水平居中",function() E:Change((E.sw-a.w)/2,a.y) end)
+        if bottom(a) then
+            row("底栏一起移动 · "..toggle(group(a)),function()
+                if group(a) then E:Group(nil) else E.members[a.id]=true E:Group("move") end
+            end)
+            go("选择底栏成员","members")
+        end
+        go("指定跟随框体","anchor") go("网格与对齐","grid")
+        row("返回",function() E:Panel(nil) E:Refresh() end)
+    elseif k=="more" then
+        hint("更多工具",a and "仅在主动选择后建立关联。" or "先选中框体，可调整跟随和组合。")
+        if a and not a.meter then go("指定跟随框体","anchor") end
+        if a then go("底部组合","group") go("对称布局","mirror") end
+        go("网格与对齐","grid")
+        if self.redo[1] then row("重做",function() E:Undo(true) end) end
+        go("越界检查","limit") go("团队预览","raid") go("我的布局","library")
+    elseif k=="grid" then
+        hint("网格与对齐","按住 Alt 自由移动。方向键微调时不会自动对齐。")
+        row("显示网格 · "..toggle(self.grid:IsShown()),function()
+            E:SetGrid(not E.grid:IsShown())
+        end)
+        row("网格间距 "..self.cell,function(d)
+            E.cell=({16,32,64})[cycle(({[16]=1,[32]=2,[64]=3})[E.cell]+d,3)]
+            E:RememberPreview("cell",E.cell) E:SetGrid(true)
+        end,true)
+        row("自动吸附 · "..toggle(self.snap),function() E:ToggleSnap() end)
+        row("对齐网格 · "..toggle(self.gridSnap),function() E.gridSnap=not E.gridSnap E:RememberPreview("gridSnap",E.gridSnap) E:Refresh() end)
+        row("对齐距离 "..self.dist,function(d) E.dist=clamp(E.dist+d,1,12) E:RememberPreview("distance",E.dist) E:Refresh() end,true)
+        go("返回更多工具","more")
+    elseif k=="pins" then
+        hint(a.name.." · 屏幕锚点","切换锚点保留当前位置。改变大小时固定金色标记。")
+        for i,p in ipairs(pins) do local idx=i row((p==a.pin and "当前 · " or "")..pinNames[i],function() E:Pin(idx) end) end
+        row("返回更多设置",function() E:Panel("props") E:Refresh() end)
+    elseif k=="anchor" then
+        local p,l=parent(a)
+        local pick=self.byId[self.followId] or p or self.byId.PlayerFrame or self.items[1]
+        if pick==a then pick=self.byId.TargetFrame or self.items[2] or pick end
+        hint(a.name.." · 相对锚定","先选要跟随移动的框体，再选择参照物。解除后保留当前位置。")
+        row("参照 · "..pick.name,function(d)
+            local n=table.getn(E.items)
+            for i=1,n do if E.items[i]==pick then
+                local idx=cycle(i+d,n) if E.items[idx]==a then idx=cycle(idx+d,n) end
+                E.followId=E.items[idx].id break
+            end end E:Refresh()
+        end,true)
+        local side=self.side or l and l.side or 1
+        local gap=self.followGap or l and l.gap or 14
+        row(({"上方靠左","下方靠左","左侧靠上","右侧靠上"})[side],function(d) E.side=cycle(side+d,4) E:Refresh() end,true)
+        row("间距 "..round(gap),function(d) E.followGap=clamp(gap+d,-100,300) E:Refresh() end,true)
+        row("应用跟随",function() E:Link(a,pick,side,gap) end)
+        if l then row("解除跟随 · "..(p and p.name or "未加载"),function() E:Unlink(a) end) end
+        go("返回更多工具","more")
+    elseif k=="group" then
+        hint("底部组合","主动作条下沿固定，其他成员向上排列。解散后保留当前位置。")
+        go("选择组合成员","members")
+        row("一起移动 · 保留相对位置",function() E:Group("move") end)
+        row("等距排列 · 水平居中",function() E:Group("stack") end)
+        row("框体间距 "..(m.space or 8),function(d) set("space",clamp((m.space or 8)+d,0,40)) end,true)
+        row("三排按钮 "..(m.percent or 100).."%",function(d) E:GroupScale(d) end,true)
+        row(m.collapse and "隐藏时收起空位" or "隐藏时保留空位",function() set("collapse",not m.collapse) end)
+        row("解散组合",function() E:Group(nil) end) go("返回更多工具","more")
+    elseif k=="members" then
+        hint("选择组合成员","主动作条作为基准。返回后选择移动或等距排列。")
+        for i,id in ipairs(stack) do
+            local b=self.byId[id]
+            if b and i>1 then row(b.name.." · "..toggle(self.members[b.id]),function() E.members[b.id]=not E.members[b.id] E:Refresh() end) end
+        end
+        go("返回底部组合","group")
+    elseif k=="mirror" then
+        local p,t=self.byId.PlayerFrame,self.byId.TargetFrame
+        hint("玩家头像与目标头像","以玩家头像为基准，沿屏幕中线左右对称。")
+        row("保持对称 · "..toggle(m.mirror),function() E:Mirror(not m.mirror) end)
+        if p and t then
+            local d=round((t.x-p.x-p.w)/self.pixel)
+            row("中间留空 "..d,function(dir) E:Mirror(true,math.max(0,d+10*dir)) end,true)
+        end
+        row("按玩家头像对齐一次",function() E:Mirror(nil) end) go("返回更多工具","more")
+    elseif k=="limit" then
+        local n=0
+        local page=self.limitPage or 0
+        for _,b in ipairs(self.items) do
+            if outside(b)>.01 then n=n+1 local item=b
+                if n>page*5 and n<=page*5+5 then row(b.name.." · 越界 "..math.ceil(outside(b)/self.pixel),function() E:Select(item) end) end
+            end
+        end
+        if n>5 or page>0 then row("下一页",function() E.limitPage=(page+1)*5<n and page+1 or 0 E:Refresh() end) end
+        hint(n.." 个越界 · "..(a and a.name or "选择框体"),"先选中问题项。原有贴边布局只有修改后才需要修正。")
+        if a then row("将所选框体移回屏幕",function() E:Repair() end) end
+        if a and (a.id=="MultiBarRight" or a.id=="MultiBarLeft") then row("按侧栏可用高度适配",function() E:TrySide() end) end
+        row("撤销上次调整",function() E:Undo() end) go("返回更多工具","more")
+    elseif k=="raid" then
+        local t=self.byId.DFUIRaidFrame
+        local warn=""
+        if t and self.raid~=0 then
+            for _,b in ipairs(self.items) do if b~=t and b.f:IsVisible() and overlaps(t,b) then warn="与"..b.name.."重叠" break end end
+        end
+        hint("团队预览"..(t and self.raid~=0 and " · "..round(t.w/self.pixel).." × "..round(t.h/self.pixel) or ""),warn~="" and warn.."，可以移动框体或保留重叠。" or "预览人数不会改变实际队伍。")
+        for _,n in ipairs({0,10,20,25,40}) do local num=n row((self.raid==n and "当前 · " or "")..(n==0 and "关闭预览" or n.." 人"),function() E:ChooseRaid(num) E:Refresh() end) end
+        go("返回更多工具","more")
+    elseif k=="library" then
+        hint("我的布局","副本按角色和配置保存。先预览，点击「保存」后生效。")
+        if self.paused then
+            row("继续战斗前的调整",function()
+                local p=E.paused
+                if E:Load(p.layout) then E.lib=p.lib E.pending=p.pending E.paused=nil E:Refresh() end
+            end)
+        end
+        row("另存为副本",function() E:Duplicate() end)
+        if self.lib.previous then row("恢复上一版",function() E:TryLayout(E.lib.previous,"恢复上一版") end) end
+        for i,v in ipairs(self.lib.slots or {}) do local slot=v row("预览 · "..slot.name,function() E:TryLayout(slot,slot.name) end) end
+        if self.lib.slots and self.lib.slots[1] then go("管理副本","remove") end
+        go("更多工具","more")
+    elseif k=="remove" then
+        hint("移除布局副本","移除只影响草稿。放弃更改可找回副本。")
+        for i,v in ipairs(self.lib.slots or {}) do local idx=i
+            row("移除 · "..v.name,function() table.remove(E.lib.slots,idx) E.pending=true E:Page("library") end)
+        end
+        go("返回我的布局","library")
+    elseif k=="exit" or k=="save" then
+        local n,bad=self:Check()
+        hint(k=="exit" and "有尚未保存的调整" or "确认保存布局",bad and "请先处理越界框体。" or "仅保存本次调整，可在我的布局恢复上一版。")
+        local shown=0
+        for _,b in ipairs(self.items) do
+            if b.dirty and changed(b) and shown<5 then local target=b
+                row(b.name.." · "..round(b.w/self.pixel).." × "..round(b.h/self.pixel),function() E:Select(target) E:Panel("props") end)
+                shown=shown+1
+            end
+        end
+        row(n>0 and "保存布局 · "..n.." 个框体" or "保存布局",function() E:Commit() end)
+        if k=="exit" then row("放弃更改",function() I:Close() end) end
+        row("继续编辑",function() E:Panel(nil) end)
+    end
+    for i=count+1,10 do local r=self.actions[i] r.btn:Hide() r.dec:Hide() r.inc:Hide() r.val:Hide() end
+end
+-- 仅重放玩家明确保存的关联。原档或外部载入的不同位置始终优先。
+-- 不依赖登录瞬间 UIParent 的矩形，也不把换分辨率后的结果写回存档。
+function E:SavedColumns(id)
+    local lib=profile()
+    if type(lib.meta)~="table" or type(lib.meta.cols)~="table" or type(lib.positions)~="table" then return end
+    local n=lib.meta.cols[id]
+    if columnCount(n) and DFUI_FRAMEPOS and DFUI_FRAMEPOS[id]
+        and same(lib.positions[id],DFUI_FRAMEPOS[id]) then return n end
+end
+function E:ReplayLayout()
+    local lib=profile()
+    if I.mode or type(lib.meta)~="table" or type(lib.positions)~="table" then return end
+    local m=validMeta(lib.meta,lib.positions)
+    if not (next(m.cols) or m.stack or next(m.links) or m.mirror) then return end
+    local sw,sh=DFUI:GetScreenSizeFor(UIParent)
+    local _,_,rh=string.find(GetCVar("gxResolution") or "","[xX](%d+)")
+    local px=tonumber(rh) and tonumber(rh)>0 and sh/tonumber(rh) or 1/UIParent:GetEffectiveScale()
+    local frames=self.collect()
+    local model={}
+    for _,f in ipairs(frames) do
+        local id=f:GetName()
+        local p=id and DFUI:CopyFramePos(DFUI_FRAMEPOS[id])
+        if p and p.point and same(p,lib.positions[id]) then
+            local a={f=f,id=id}
+            local cols=m.cols[id]
+            if type(cols)=="number" and cols>=1 and cols<=10 and shortBar(a)
+                and type(DFUI.PreviewBarLayout)=="table" and DFUI.PreviewBarLayout[f] then
+                local key=id=="DFUI_PetBar" and "petbar" or "shapeshift"
+                DFUI.PreviewBarLayout[f](DFUI:GetTempDB("Bars",key.."Scale"),DFUI:GetTempDB("Bars",key.."Spacing"),nil,cols)
+            end
+            local l,r,t,b=self.bounds(f)
+            if l and r>l and t>b then
+                local x1,x2,y1,y2=content(a)
+                local fx,fy=factors(p.point)
+                a.dx,a.dy=(x1 or l)-l,t-(y1 or t)
+                a.w,a.h=(x2 or r)-(x1 or l),(y1 or t)-(y2 or b)
+                a.x,a.y=(sw-r+l)*fx+p.ox+a.dx,(sh-t+b)*fy-p.oy+a.dy
+                model[id]=a
+            end
+        end
+    end
+    local function at(a,x,y)
+        if m.locks[a.id] then return end
+        a.x,a.y=x,y a.apply=true
+    end
+    if m.stack and model.DFUI_MainBar then
+        local root=model.DFUI_MainBar
+        local y=root.y+root.h
+        for _,id in ipairs(stack) do
+            local a=model[id]
+            if a and m.group[id] and (not m.collapse or a.f:IsVisible() or a==root) then
+                if a~=root then at(a,root.x+(root.w-a.w)/2,y-a.h) end
+                y=a.y-(m.space or 8)*px
+            end
+        end
+    end
+    if m.mirror and model.PlayerFrame and model.TargetFrame then
+        local p,t=model.PlayerFrame,model.TargetFrame
+        at(t,sw-p.x-p.w,p.y+(p.h-t.h)/2)
+    end
+    local function visit(a)
+        if a.seen then return a.done end
+        a.seen=true
+        local l=m.links[a.id]
+        local p=type(l)=="table" and model[l.parent]
+        if p then
+            if not visit(p) then return end
+            local gap,off=(l.gap or 0)*px,(l.offset or 0)*px
+            if l.side==1 then at(a,p.x+off,p.y-gap-a.h)
+            elseif l.side==2 then at(a,p.x+off,p.y+p.h+gap)
+            elseif l.side==3 then at(a,p.x-gap-a.w,p.y+off)
+            elseif l.side==4 then at(a,p.x+p.w+gap,p.y+off) end
+        end
+        a.done=true return true
+    end
+    for _,a in pairs(model) do
+        visit(a)
+        if a.apply and (a.x<-.01 or a.y<-.01 or a.x+a.w>sw+.01 or a.y+a.h>sh+.01) then return end
+    end
+    for _,a in pairs(model) do
+        if a.apply then
+            local saved=lib.positions[a.id]
+            local fx,fy=factors(saved.point)
+            local l,r,t,b=self.bounds(a.f)
+            DFUI:ApplyFramePos(a.f,{point=saved.point,ox=a.x-a.dx-(sw-r+l)*fx,oy=(sh-t+b)*fy-a.y+a.dy})
+        end
+    end
+end
+function E:Register(collect,bounds,save)
+    self.collect,self.bounds,self.save=collect,bounds,save
+    self:ReplayLayout()
+    local frames=collect()
+    for _,f in ipairs(frames) do
+        f._dfMovableInit=true
+        if f.SetMovable then f:SetMovable(true) end
+        if f.SetUserPlaced then f:SetUserPlaced(false) end
+    end
+    local key=CreateFrame("Frame")
+    local settle=1
+    key:SetScript("OnUpdate",function()
+        if settle and arg1 then
+            settle=settle-arg1
+            if settle<=0 then settle=nil E:FitDefaultSide() end
+        end
+        -- 短按也要能进入。只在组合键刚按下时检查是否能打开编辑器。
+        local down=IsControlKeyDown() and IsShiftKeyDown() and IsAltKeyDown()
+        local pressed=down and not key.down
+        key.down=down
+        if pressed and not I.mode and not (ChatFrameEditBox and ChatFrameEditBox:IsVisible())
+            and not I:Busy() then I:Open("editor") end
+    end)
+end
+function E:Ready()
+    if DFUI.Meter and (DFUI.Meter.editing or DFUI.Meter.resizing) then
+        I:Say("请先结束战斗统计窗口的调整。") return
+    end
+    if self.collect then return true end
+    I:Say("请先启用框体布局并重载界面。")
+end
+local function guide(root,vertical)
+    local t=root:CreateTexture(nil,"OVERLAY")
+    t:SetTexture(.25,.84,1,.95)
+    if vertical then t:SetWidth(1) else t:SetHeight(1) end
+    t:Hide()
+    return t
+end
+-- The editor owns only the temporary panel. No settings callbacks while dragging.
+function E:CheckBox(p,label,x,y,w,fn)
+    local b=DFUI.env.CreatePanelCheckbox(p,label,13)
+    b:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y)
+    DFUI.tools.CheckboxArea(b,0,w-20,2)
+    b:SetScript("OnClick",fn)
+    return b
+end
+function E:Sample(on)
+    local a=self.selected
+    self:MuteRoster(not on)
+    if self.raid~=0 and DFUI.ShowRaidPreview and not DFUI.Raid.raidRoot then
+        if on then DFUI.ShowRaidPreview(self.raid) else DFUI.HideRaidPreview() end
+    end
+    if a and a.f==DFUIFocusFrame and DFUI.ShowFocusPreview then
+        if on then DFUI.ShowFocusPreview() else DFUI.HideFocusPreview() end
+    elseif a and a.f==DFUIRollAnchor and DFUI.ShowRollPreview then
+        if on then DFUI.ShowRollPreview() else DFUI.HideRollPreview() end
+    end
+end
+function E:ClearSelection()
+    if self.trial or self.drag or self.slide or self.clean then return end
+    if self.selected and self.selected.f==DFUIRollAnchor and DFUI.HideRollPreview then DFUI.HideRollPreview() end
+    if self.selected and self.selected.f==DFUIFocusFrame and DFUI.HideFocusPreview then DFUI.HideFocusPreview() end
+    self.selected,self.hovered,self.multi,self.single,self.expanded=nil,nil,nil,false,false
+    self:Panel(nil)
+    for _,a in ipairs(self.items) do self:Draw(a) end
+    self:Filter() self:Refresh()
+end
+function E:ToggleMulti(a)
+    local first=self.selected
+    if self.multi then
+        for other in pairs(self.multi) do
+            if depends(a,other) or depends(other,a) then
+                if not self.multi[a] then I:Say("跟随的框体会自动一起移动。") return end
+            end
+        end
+    end
+    if first==a and not self.multi then return end
+    local set=self.multi or {[first]=true}
+    if not set[a] and (group(a) or parent(a) or locked(a) or group(first) or parent(first) or locked(first)
+        or self.meta.mirror and (a.f==PlayerFrame or a.f==TargetFrame or first.f==PlayerFrame or first.f==TargetFrame)) then
+        I:Say("请先解除锁定或联动，再一起选择。") return
+    end
+    set[a]=not set[a] or nil
+    local one=next(set)
+    if not next(set,one) then self:Select(one) return end
+    self.multi=set
+    if not set[first] then self.selected=one end
+    self:Panel(nil)
+    for _,b in ipairs(self.items) do self:Draw(b) end
+    self:Refresh()
+end
+function E:AlignMulti(even)
+    local list,total={},0
+    for a in pairs(self.multi) do table.insert(list,a) total=total+a.h end
+    table.sort(list,function(a,b) return a.y<b.y or a.y==b.y and a.x<b.x end)
+    local n=table.getn(list)
+    local base,last=list[1],list[n]
+    local gap=(last.y+last.h-base.y-total)/(n-1)
+    if even and gap<0 then I:Say("请先拉开最上面和最下面的框体。") return end
+    local s,y=capture(),base.y
+    local cx=self.selected.x+self.selected.w/2
+    for _,a in ipairs(list) do
+        if even then self:Place(a,a.x,y) y=y+a.h+gap
+        else self:Place(a,cx-a.w/2,a.y) end
+    end
+    self:Complete(s)
+end
+local function barInfo(a)
+    local _,n=shortBar(a)
+    local cols=a.grid and DFUI.BarLayouts[a.grid].cols or math.min(n or 1,a.cols or 1)
+    local space=a.gap*factor(a)
+    return (a.w-(cols-1)*space)/math.max(1,cols),space,cols,n
+end
+local function params(a)
+    local r=a.range
+    if not r then return {} end
+    if a.gap then
+        local size,space,cols,n=barInfo(a)
+        if size<=0 or cols<1 then return {} end
+        local per=size/E.pixel/a.value
+        local list={{"icon","按钮大小",math.max(1,math.ceil(per*r[1])),math.floor(per*r[2]),round(size/E.pixel)},
+            {"gap","按钮间隔",0,math.floor(20*factor(a)/E.pixel),round(space/E.pixel)}}
+        if a.grid then list[3]={"grid","每行数量",1,6,7-a.grid,cols}
+        elseif n and n>1 then list[3]={"cols","每行数量",1,n,cols} end
+        return list
+    end
+    if a.height or a.id=="Minimap" then
+        local list={{"value",a.height and "宽度" or "地图大小",r[1],r[2],round(a.value)}}
+        if a.height then list[2]={"height","高度",10,30,round(a.height)} end
+        return list
+    end
+    return {{"zoom",a.category==4 and a.f~=DFUIRaidFrame and "头像大小" or "整体大小",round(r[1]*100),round(r[2]*100),round(a.value*100),round(a.value*100).."%"}}
+end
+local function stripe(p,w,h,c)
+    local t=p:CreateTexture(nil,"ARTWORK")
+    t:SetTexture(c[1],c[2],c[3],1)
+    t:SetWidth(w) t:SetHeight(h)
+    return t
+end
+function E:BuildContext()
+    local p=I:Panel(self.view,"",336,256,"RIGHT",-16,0)
+    self.shield=CreateFrame("Frame",nil,self.view)
+    self.shield:SetAllPoints(self.view) self.shield:SetFrameStrata("DIALOG")
+    self.shield:SetFrameLevel(180) self.shield:EnableMouse(true) self.shield:Hide()
+    p:SetFrameLevel(190)
+    self.quick=p p:Hide()
+    self:BuildChoices(p)
+    self.closeQuick=I:PanelClose(p,function()
+        if E.trial then E:EndTrial(false) else E:ClearSelection() end
+    end)
+    self.sliders={}
+    for i=1,3 do
+        local r=CreateFrame("Frame",nil,p)
+        r:SetWidth(150) r:SetHeight(26) r:EnableMouse(true)
+        r.label=I:Text(r,"",-109,5,78,13)
+        r.less=I:Button(r,"-", -27,0,24,function() E:Step(r,-1) end)
+        r.more=I:Button(r,"+",151,0,24,function() E:Step(r,1) end)
+        r.number=I:Text(r,"",176,5,39,12,I.gold,"CENTER")
+        local rail=stripe(r,146,6,{.06,.06,.06})
+        point(rail,2,10,r)
+        r.fill=stripe(r,1,4,{.74,.55,.22}) point(r.fill,2,11,r)
+        r.thumb=r:CreateTexture(nil,"OVERLAY")
+        r.thumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+        r.thumb:SetWidth(19) r.thumb:SetHeight(23)
+        for _,b in ipairs({r.less,r.more}) do
+            b.text:SetText("")
+            local arrow=b:CreateTexture(nil,"OVERLAY")
+            arrow:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-"..(b==r.less and "Prev" or "Next").."Page-Up")
+            arrow:SetWidth(23) arrow:SetHeight(23) arrow:SetPoint("CENTER",b,"CENTER",0,0)
+        end
+        r:SetScript("OnMouseDown",function() if arg1=="LeftButton" then E:BeginSlide(r) end end)
+        r:SetScript("OnMouseUp",function() if arg1=="LeftButton" and E.slide then E:Slide() E:EndSlide(false) end end)
+        self.sliders[i]=r
+    end
+    self.grip=I:Box(self.view) self.grip:SetFrameLevel(130)
+    self.grip:SetWidth(14) self.grip:SetHeight(14) I:Tint(self.grip,I.gold,.94)
+    for i=1,3 do
+        local line=stripe(self.grip,3*i,1,{.27,.17,.03}) point(line,12-3*i,3*i,self.grip)
+    end
+    self.grip:SetScript("OnMouseDown",function() if arg1=="LeftButton" then E:BeginSlide(E.sliders[1],true) end end)
+    self.grip:SetScript("OnMouseUp",self.sliders[1]:GetScript("OnMouseUp"))
+    self.grip:Hide()
+    self.note=I:Text(p,"",17,43,302,13,I.blue)
+    self.option=self:CheckBox(p,"",16,0,184,function() E.option.fn() end)
+    self.minor=I:Button(p,"",16,0,140,function() E.minor.fn() end)
+    self.major=I:Button(p,"",170,0,148,function() E.major.fn() end)
+    self.accept=I:Button(p,"采用调整",170,0,148,function() E:EndTrial(true) end,true)
+    self.decline=I:Button(p,"保持原样",16,0,140,function() E:EndTrial(false) end)
+    self.propsToggle=I:Button(p,"更多设置",16,0,99,function()
+        if E.selected.virtual then E:Page("teamTools")
+        elseif E.selected.grid then E:Page("barTools")
+        else E:Panel("props") E:Refresh() end
+    end)
+    self.resetOne=I:Button(p,"恢复原状",124,0,94,function() E:Restore(E.selected) end)
+    self.room=I:Button(p,"预览调整",16,0,304,function() E:FitBottom() end)
+    self.freeze=I:Button(p,"锁定",228,0,91,function() E.lockBtn:GetScript("OnClick")() end)
+
+    self.teamButtons={}
+    for i,n in ipairs({10,20,25,40}) do
+        local num=n
+        self.teamButtons[i]=I:Button(p,n.." 人",0,0,71,function() E:ChooseRaid(num) end)
+    end
+end
+function E:Dock(p,target)
+    local w,h=p:GetWidth(),p:GetHeight()
+    local a=target
+    if a.party and not self.single then a=self:PartyBounds()
+    elseif a.id=="DFUI_MainBar" and self.prefs.Bars.showGryphoon and DFUI_LeftGryphon then
+        local pad=math.max(0,(DFUI_LeftGryphon:GetWidth() or 0)+(DFUI:GetTempDB("Bars","gryphoonX") or 0))
+        a={x=a.x-pad,y=a.y,w=a.w+2*pad,h=a.h}
+    end
+    local sw,sh=self.sw,self.sh
+    local l,r,up,down
+    if self.tools:GetLeft() then l,r,up,down=self.bounds(self.tools) end
+    local tool=l and r>l and {x=l,y=sh-up,w=r-l,h=up-down} or
+        {x=(sw-446)/2,y=18,w=446,h=self.tools:GetHeight()}
+    -- Protect the character and the ground immediately below it, even on mounts.
+    local center={x=sw*.43,y=sh*.39,w=sw*.14,h=sh*.33}
+    local best,bx,by
+    local function cover(rect,b)
+        local dx=math.min(rect.x+w,b.x+b.w)-math.max(rect.x,b.x)
+        local dy=math.min(rect.y+h,b.y+b.h)-math.max(rect.y,b.y)
+        if dx<=0 or dy<=0 then return 0 end
+        return 1+dx*dy/(w*h)
+    end
+    local function try(x,y)
+        x=clamp(x,10,sw-w-10) y=clamp(y,10,sh-h-10)
+        local rect={x=x,y=y,w=w,h=h}
+        local score=cover(rect,a)*1e8+cover(rect,tool)*1e6+cover(rect,center)*1e5
+        score=score+math.abs(x+w/2-a.x-a.w/2)+math.abs(y+h/2-a.y-a.h/2)
+        if best and score>=best then return end
+        for _,b in ipairs(E.items) do
+            if b~=target and b.box:IsShown() then
+                score=score+cover(rect,b)*(locked(b) and 8000 or 1200)
+            end
+        end
+        if not best or score<best then best,bx,by=score,x,y end
+    end
+    local midX,midY=a.x+(a.w-w)/2,a.y+(a.h-h)/2
+    for _,y in ipairs({midY,a.y,a.y+a.h-h,tool.y+tool.h+12,a.y-h-20,a.y+a.h+20}) do
+        try(a.x+a.w+24,y) try(a.x-w-24,y)
+        try(10,y) try(sw-w-10,y)
+    end
+    for _,x in ipairs({midX,a.x,a.x+a.w-w,center.x-w-16,center.x+center.w+16}) do
+        try(x,a.y-h-24) try(x,a.y+a.h+24) try(x,tool.y+tool.h+12)
+    end
+    point(p,bx,by)
+end
+local function isSide(a) return a.id=="MultiBarLeft" or a.id=="MultiBarRight" end
+-- Only newly seeded, still untouched defaults can move implicitly. Old positions,
+-- even if numerically identical to the defaults, are never adopted on entry.
+local function nativeBottom(a)
+    if not a or not a.f:IsVisible() or locked(a) or parent(a) or group(a) then return end
+    if a.prefix and (a.initial.grid and a.initial.grid~=DFUI.defaults.Bars[a.prefix.."Grid"][1]
+        or a.gap and a.initial.gap~=DFUI.defaults.Bars[a.prefix.."Spacing"][1] or a.cols and a.cols~=10) then return end
+    local p=DFUI.defaultFramePos and DFUI.defaultFramePos[a.id]
+    if not p or not same(DFUI_FRAMEPOS[a.id],p) then return end
+    if DFUI.freshLayout~=DFUI_FRAMEPOS then return end
+    if a.scale then
+        local defaults=DFUI.defaults[a.scale[1]]
+        if a.initial.value~=defaults[a.scale[2]][1] then return end
+    end
+    local pt=a.anchors[1]
+    return table.getn(a.anchors)==1 and pt and (pt[2]==UIParent or pt[2]=="UIParent")
+        and pt[1]==p.point and pt[3]==p.point and math.abs(pt[4]*factor(a)-p.ox)<.01
+        and math.abs(pt[5]*factor(a)-p.oy)<.01
+end
+function E:RaiseStack(s,a)
+    if not a.prefix or not bottom(a) or group(a) then return end
+    local origin
+    for _,v in ipairs(s.items) do if v.a==a then origin=v end end
+    if not origin or not a.nativeBottom then return end
+    local shift=origin.h-a.h
+    if math.abs(shift)<.001 then return end
+    for _,v in ipairs(s.items) do
+        local b=v.a
+        if b~=a and b.nativeBottom and (not v.dirty or v.raised) and b.f:IsVisible() and not locked(b)
+            and not group(b) and not parent(b) and v.y+v.h<=origin.y+1 and v.y+shift>=0 then
+            local dest={x=v.x,y=v.y+shift,w=v.w,h=v.h}
+            local ok=true
+            for _,other in ipairs(s.items) do
+                local c=other.a
+                if c~=a and c~=b and c.f:IsVisible() and (locked(c) or not c.nativeBottom or other.dirty and not other.raised)
+                    and overlaps(dest,other) and not overlaps(v,other) then ok=false break end
+            end
+            if ok then
+                E:Place(b,dest.x,dest.y)
+                b.raised=true
+            end
+        end
+    end
+end
+-- A user-positioned stack may only move after the player accepts a proposal.
+-- Compare actual footprints with the entry snapshot, ignoring pre-existing overlap.
+local function inStack(a)
+    -- An idle timer can reappear in combat even with its preview unchecked.
+    if a.id=="DFUICastbar" or a.id=="DFUIAssistAttackBar" then return a.w>1 and a.h>1 end
+    return a.prefix and bottom(a) and (a.f:IsVisible() or E:SampleVisible(a) or locked(a))
+end
+local function intersects(a,b)
+    return math.min(a.x+a.w,b.x+b.w)-math.max(a.x,b.x)>.01 and
+        math.min(a.y+a.h,b.y+b.h)-math.max(a.y,b.y)>.01
+end
+function E:BarConflict()
+    for _,a in ipairs(self.items) do
+        if a.dirty and a.prefix and bottom(a) and
+            (a.h>a.initial.h+.01 or a.w>a.initial.w+.01) then
+            for _,b in ipairs(self.items) do
+                if b~=a and inStack(b) and intersects(a,b) and not intersects(a.initial,b.initial) then
+                    return a,b
+                end
+            end
+        end
+    end
+end
+function E:FitBottom()
+    local a,b=self:BarConflict()
+    if not a or self.trial or self.slide or self.drag then return end
+    if self.selected~=a then self:Select(a) end
+    local before=capture(a)
+    local candidates,plan,names={},{},{}
+    -- Only push higher rows. Work on detached rectangles until all moves are safe.
+    for _,v in ipairs(before.items) do
+        if v.a~=a and inStack(v.a) and v.y+v.h<=a.y+a.h+.01 then
+            table.insert(candidates,v)
+        end
+    end
+    table.sort(candidates,function(u,v) return u.y+u.h>v.y+v.h end)
+    local rows={a}
+    local function stop(c)
+        I:Say("请先移开或解锁「"..c.name.."」，其他框体的位置已保留。")
+    end
+    for _,v in ipairs(candidates) do
+        local c=v.a
+        local dest={x=v.x,y=v.y,w=v.w,h=v.h,initial=c.initial}
+        -- Cast text extends below the bar. Off-hand and ranged timers extend
+        -- below the main swing frame. Keep their original clearance in a cascade.
+        local reserve=c.id=="DFUICastbar" and 20 or c.id=="DFUIAssistAttackBar" and 38 or 8
+        for _,lower in ipairs(rows) do
+            if dest.x<lower.x+lower.w and lower.x<dest.x+dest.w then
+                local gap=clamp(lower.initial.y-c.initial.y-c.initial.h,2*self.pixel,reserve)
+                dest.y=math.min(dest.y,lower.y-gap-dest.h)
+            end
+        end
+        if dest.y<v.y-.01 then
+            if locked(c) or parent(c) or group(c) or outside(dest)>.01 then return stop(c) end
+            plan[c]=dest
+            table.insert(rows,dest) table.insert(names,c.name)
+        end
+    end
+    if not plan[b] then return stop(b) end
+    for c,r in pairs(plan) do
+        for _,other in ipairs(self.items) do
+            if other~=c and (other.f:IsVisible() or self:SampleVisible(other) or locked(other) or inStack(other)) then
+                if depends(other,c) or intersects(r,plan[other] or other) and
+                    (other==a or plan[other] or not intersects(c,other)) then return stop(other) end
+            end
+        end
+    end
+    for c,r in pairs(plan) do self:Place(c,r.x,r.y) end
+    self:StartTrial({kind="clearance",name="为动作条留出空间",before=before,
+        text="上移"..table.concat(names,"、").."，保留原来的水平位置。"})
+end
+function E:BarGrid(k)
+    local a=self.selected
+    if not a or not a.grid or locked(a) or a.grid==k or self.trial then return end
+    local s=capture(a)
+    scaleBy(a,"grid",k)
+    if group(a) then reflow() else self:RaiseStack(s,a) end
+    if isSide(a) and self:SideOverflow(a) then self:TrySide(s) return end
+    local _,bad=self:Check()
+    if bad then self:Apply(s) self:Refresh() I:Say("这里放不下，请先移动"..a.name.."。") return end
+    self:Complete(s)
+end
+function E:Step(row,direction)
+    local d=row.def
+    if not d or self.slide or self.drag or self.clean then return end
+    local n=clamp(d[5]+direction,d[3],d[4])
+    if n==d[5] then return end
+    self:BeginSlide(row,true)
+    if self.slide then self:Slide(n) self:EndSlide(false) end
+end
+function E:Context()
+    local p,a,t=self.quick,self.selected,self.trial
+    if not a or self.drag or self.clean or self.list:IsShown() or self.extra:IsShown() or self.props:IsShown() then
+        p:Hide() self.grip:Hide() return
+    end
+    local y=46
+    local function show(b,x,fn,text)
+        point(b,x,y,p)
+        if text then b.text:SetText(text) end
+        b.fn=fn b:Show()
+    end
+    local function option(label,on,fn)
+        E.option.label:SetText(label) E.option:SetChecked(on and true or false)
+        show(E.option,16,fn)
+    end
+    local function note(text)
+        E.note:SetText(text) E.note:Show()
+        local h=E.note.GetStringHeight and E.note:GetStringHeight()
+        y=y+math.max(43,(h or 0)+10)
+    end
+    for _,b in ipairs({self.note,self.room,self.option,self.minor,self.major,self.accept,self.decline,self.propsToggle,self.resetOne,self.freeze}) do b:Hide() end
+    for _,b in ipairs(self.teamButtons) do b:Hide() end
+    for i,row in ipairs(self.pick) do
+        self.labels[i]:Hide()
+        for _,b in ipairs(row) do b:Hide() end
+    end
+    self.summary:Hide() self.decor:Hide()
+    local def={}
+    local title=a.party and not self.single and "小队框体" or a.name
+    if t then
+        title=t.name
+        note(t.text)
+        if t.kind=="stack" then def={{"space","上下间隔",0,40,self.meta.space}} end
+    elseif self.multi then
+        local names={}
+        for _,b in ipairs(self.items) do if self.multi[b] then table.insert(names,b.name) end end
+        title="已选 "..table.getn(names).." 个框体"
+        note(table.getn(names)>4 and "拖动任意选中的框体即可一起移动。" or table.concat(names,"、"))
+        show(self.minor,16,function() E:AlignMulti(false) end,"左右居中对齐")
+        if table.getn(names)>=3 then show(self.major,170,function() E:AlignMulti(true) end,"上下等距") end
+        y=y+34
+    elseif locked(a) then note("已锁定。解锁后可以移动和调整大小。")
+    else
+        if a.virtual or a.party or a.grid then y,def=self:Controls(a,y) end
+        if not a.virtual and not a.party then def=params(a) end
+    end
+    p.dfHeading:SetText(title)
+    for i,r in ipairs(self.sliders) do
+        local v=def[i] r.def=v
+        if v then
+            point(r,115,y,p)
+            r.label:SetText(v[2]) r.number:SetText(v[6] or v[5])
+            local u=clamp((v[5]-v[3])/math.max(1,v[4]-v[3]),0,1)
+            r.fill:SetWidth(math.max(1,u*142)) point(r.thumb,142*u-5,1,r)
+            if v[1]=="grid" then r:Hide() else r:Show() y=y+34 end
+        else r:Hide() end
+    end
+    if t then
+        if t.kind=="stack" then
+            option("以后一起移动",t.link,function() t.link=not t.link E:Context() end) y=y+34
+        elseif t.kind=="side" then
+            show(self.minor,16,function() E:SideChoice(false) end,t.pair and "改成三列" or "增加列数")
+            show(self.major,170,function() E:SideChoice(true) end,"缩小按钮")
+            y=y+36
+        end
+        show(self.decline,16,nil,t.kind=="load" and "返回当前" or "保持原样")
+        show(self.accept,170)
+        self.accept:SetLabel(t.kind=="load" and "放入草稿" or "采用调整")
+        self.accept:SetEnabledDF(not t.invalid)
+        y=y+34
+    elseif not self.multi then
+        if not locked(a) then
+            if a.party then
+                show(self.minor,16,function() E.single=not E.single E:Select(a) end,self.single and "返回整队" or "单独微调…")
+                y=y+34
+            elseif a.virtual then
+                local party=a.id=="DFUIPartyGrid"
+                local db=self:TeamDB(a)
+                option(party and "显示小队宠物" or "显示小队标题",party and db.pets or not party and db.headers,function()
+                    local k=party and "pets" or "headers"
+                    E:TeamStep(k,not db[k])
+                end)
+                show(self.major,201,function() if party then E:ChooseParty(false) else E:ChooseRaid(0) end end,"关闭预览")
+                y=y+34
+            elseif (bottom(a) and a.id~="DFUI_XPBar" and a.id~="DFUI_RepBar") or a.id=="DFUICastbar" then
+                if a.id=="DFUI_MainBar" then
+                    self.decor:SetChecked(self.prefs.Bars.showGryphoon and true or false)
+                    show(self.decor,16)
+                else
+                    option("底栏一起移动",group(a),function()
+                        if group(a) then E:Group(nil) else E.members[a.id]=true E:Group("move") end
+                    end)
+                end
+                if shortBar(a) then
+                    show(self.major,201,function() E:Change((E.sw-a.w)/2,a.y) end,"按钮居中")
+                    y=y+34
+                    show(self.minor,16,function() E:Arrange() end,"整理底栏…")
+                else show(self.major,201,function() E:Arrange() end,"整理底栏…") end
+                y=y+36
+            elseif a.f==PlayerFrame or a.f==TargetFrame then
+                option("移动时保持对称",self.meta.mirror,function() E:Mirror(not E.meta.mirror) end)
+                show(self.major,201,function() E:Mirror(nil) end,"立即对齐")
+                y=y+40
+            elseif a.f==DFUIFocusFrame and self.byId.PlayerFrame then
+                option("跟着玩家头像移动",parent(a)==self.byId.PlayerFrame,function()
+                    if parent(a)==E.byId.PlayerFrame then E:Unlink(a) else E:Link(a,E.byId.PlayerFrame,1,14) end
+                end) y=y+36
+            elseif a.f==DFUIRaidFrame then
+                for i,b in ipairs(self.teamButtons) do show(b,16+77*(i-1)) end
+                y=y+34
+                if self.raid~=0 then
+                    for _,b in ipairs(self.items) do
+                        if b~=a and b.f:IsVisible() and overlaps(a,b) then note("挡住了"..b.name.."。可以拖开，也可以保留重叠。") break end
+                    end
+                    show(self.minor,16,function() E:ChooseRaid(0) end,"关闭团队预览") y=y+34
+                end
+            elseif isSide(a) and a.grid then
+                show(self.minor,16,function() E:TrySide() end,"适应侧栏空间") y=y+35
+            end
+        end
+        local source,blocked=self:BarConflict()
+        if source==a then
+            show(self.room,16,nil,"与"..blocked.name.."重叠 · 预览调整")
+            y=y+34
+        end
+        show(self.propsToggle,16) show(self.resetOne,124) show(self.freeze,228,nil,locked(a) and "解锁" or "锁定")
+        self.propsToggle.text:SetText("更多设置")
+        if (a.dirty or self:HasOptions(a)) and not locked(a) then self.resetOne:Enable() else self.resetOne:Disable() end
+        y=y+34
+    end
+    self.major:SetWidth((t or self.multi) and 148 or 118)
+    if def[1] and not t and def[1][1]~="partyGap" then
+        point(self.grip,clamp(a.x+a.w-7,0,self.sw-14),clamp(a.y+a.h-7,0,self.sh-14)) self.grip:Show()
+    else self.grip:Hide() end
+    p:SetHeight(y+10)
+    if not self.slide and (not p:IsShown() or p.owner~=a or p.state~=t or p.oldHeight~=y
+        or p.toolsHeight~=self.tools:GetHeight()
+        or p.oldX~=a.x or p.oldY~=a.y or p.oldW~=a.w or p.oldH~=a.h) then
+        p.oldX,p.oldY,p.oldW,p.oldH=a.x,a.y,a.w,a.h
+        p.toolsHeight=self.tools:GetHeight()
+        self:Dock(p,a) p.owner=a p.state=t p.oldHeight=y
+    end
+    p:Show()
+end
+-- A gesture has one immutable origin, even if it crosses multiple grid sizes.
+function E:BeginSlide(row,grip)
+    if self.drag or self.slide or not row.def or not self.selected or self.clean then return end
+    local a=self.selected
+    local s={before=capture(),a=a,def=row.def,grip=grip,start=GetCursorPosition(),width=a.w}
+    if not grip then
+        local left=row:GetLeft()
+        if not left then return end
+        s.left=left+4
+        s.scale=row:GetEffectiveScale()
+    end
+    if row.def[1]=="icon" then
+        s.spacing=a.gap*a.value
+        s.unit=barInfo(a)/a.value
+    end
+    self.slide=s
+    self:Slide()
+end
+function E:Slide(forced)
+    local s=self.slide
+    local d,a=s.def,s.a
+    local x=GetCursorPosition()
+    local n
+    if s.grip then
+        local dx=(x-s.start)*self.cursor
+        if d[1]=="icon" then
+            local _,_,cols=barInfo(a)
+            n=d[5]+dx/self.pixel/cols
+        else n=d[5]*(1+dx/math.max(1,s.width)) end
+    else n=d[3]+(x/s.scale-s.left)*(d[4]-d[3])/142 end
+    n=forced or clamp(round(n),d[3],d[4])
+    if n==(s.last or d[5]) then return end
+    s.last=n
+    if d[7] then
+        if n==d[5] then self:Apply(s.before) else self:UseTeamField(d[1],n) end
+    elseif d[1]=="space" then
+        self.meta.space=n reflow()
+    else
+        local key,v=d[1],n
+        if n==d[5] then
+            self:Apply(s.before)
+        else
+            if key=="icon" then
+                v=clamp(n*self.pixel/s.unit,math.max(a.range[1],s.spacing/20),a.range[2])
+                key="value"
+            elseif key=="gap" then v=clamp(n*self.pixel/factor(a),0,20)
+            elseif key=="zoom" then key="value" v=n/100
+            elseif key=="grid" then v=7-n
+            elseif key=="cols" then self.meta.cols[a.id]=n end
+            scaleBy(a,key,v,d[1]=="icon")
+            if group(a) then reflow() else self:RaiseStack(s.before,a) end
+            if self.meta.mirror and (a.f==PlayerFrame or a.f==TargetFrame) then reflect() end
+        end
+    end
+    self:Resolve()
+    for _,b in ipairs(self.items) do if b.dirty or b==a then self:Draw(b) end end
+    self:Context() self:Status()
+end
+function E:EndSlide(cancel)
+    local s=self.slide
+    if not s then return end
+    self.slide=nil
+    local a=s.a
+    if cancel or not s.last or s.last==s.def[5] then
+        if s.last then self:Apply(s.before) end
+    elseif self.trial then
+        local _,bad=self:Check()
+        self.trial.invalid=bad
+        self.trial.text=bad and "框体超出画面，请减小上下间隔。" or self.trial.normal
+    elseif isSide(a) and a.grid and self:SideOverflow(a) then
+        self:TrySide(s.before) return
+    else
+        local _,bad=self:Check()
+        if bad then
+            self:Apply(s.before) I:Say("空间不足，已恢复本次调整前的大小。")
+        else self:Complete(s.before) end
+    end
+    self.quick.owner=nil
+    self:Refresh()
+end
+-- A preview has its own snapshot. Rejected proposals never enter history.
+function E:StartTrial(t)
+    t.normal=t.text
+    if t.invalid then t.text="框体超出画面，请减小上下间隔。" end
+    self.trial=t
+    -- Show every affected bar during the proposal, without changing preview preferences.
+    if t.kind=="stack" or t.kind=="clearance" then
+        t.reveal={}
+        for _,v in ipairs(t.before.items) do
+            local a=v.a
+            if a.x~=v.x or a.y~=v.y or t.kind=="stack" and group(a) and not self.meta.collapse then
+                t.reveal[a]=true
+                self:Draw(a)
+            end
+        end
+    end
+    self:TrialMarks(t)
+    self:Panel(nil)
+    self.shield:Show()
+    self:Refresh()
+end
+function E:EndTrial(accept)
+    local t=self.trial
+    if not t or self.slide or accept and t.invalid then return end
+    self.trial=nil self.shield:Hide() self:TrialMarks()
+    if not accept then
+        self:Apply(t.before)
+    else
+        if t.kind=="stack" and not t.link then
+            self.linked=false
+            self.meta.group={} self.meta.stack=nil
+            self.meta.percent,self.meta.scaleBase=nil,nil
+            self.meta.space=t.before.meta.space
+        end
+        self:Complete(t.before)
+    end
+    self.quick.owner=nil
+    self:Refresh()
+end
+function E:Arrange()
+    local before=capture()
+    local selected,n={},0
+    for _,id in ipairs(stack) do
+        local a=self.byId[id]
+        if a and (self.members[id] or a==self.selected or id=="DFUI_MainBar") then
+            if locked(a) or parent(a) then I:Say("请先解除「"..a.name.."」的锁定或跟随。") return end
+            selected[id]=true n=n+1
+        end
+    end
+    if not selected.DFUI_MainBar or n<2 then I:Say("请先启用主动作条和其他底栏。") return end
+    self.meta.group=selected self.meta.stack=true self.linked=true
+    self.meta.space=self.meta.space or 6
+    if not same(before.meta.group,selected) then self.meta.percent=nil self.meta.scaleBase=nil end
+    reflow() self:Resolve()
+    local _,bad=self:Check()
+    self:StartTrial({kind="stack",name="底栏整理预览",before=before,invalid=bad,link=before.linked,
+        text="已按主动作条居中排列 "..n.." 个框体，主动作条底边保持原位。"})
+end
+function E:TryLayout(d,label)
+    local before=capture()
+    if not self:Load(d,true) then return end
+    for _,v in ipairs(before.items) do
+        if before.meta.locks[v.a.id] then
+            if changed(v.a) or self:HasOptions(v.a) then
+                self:Apply(before) self:Refresh() I:Say("请先解锁「"..v.a.name.."」。") return
+            end
+            self.meta.locks[v.a.id]=true
+        end
+    end
+    local _,bad=self:Check()
+    if bad then self:Apply(before) self:Refresh() I:Say(bad.name.."超出屏幕，已保留原布局。") return end
+    if not self.selected then self.selected=self.byId.DFUI_MainBar or self.items[1] end
+    self:StartTrial({kind="load",name=label,before=before,text="正在预览位置和大小。放入草稿后，点击保存才会生效。"})
+end
+local function sideLimits(a)
+    local top,bot=0,E.sh
+    for _,b in ipairs(E.items) do
+        if b~=a and (b.f:IsVisible() or locked(b)) and a.x<b.x+b.w and a.x+a.w>b.x then
+            if b.id=="Minimap" then top=math.max(top,b.y+b.h)
+            elseif b.f==MainMenuBarBackpackButton or b.f==DFUI.microMenuContainer then bot=math.min(bot,b.y)
+            elseif b.f==DFUI.questframe or locked(b) then
+                if b.y+b.h/2<E.sh/2 then top=math.max(top,b.y+b.h) else bot=math.min(bot,b.y) end
+            end
+        end
+    end
+    return top+12*E.pixel,bot-12*E.pixel
+end
+function E:SideOverflow(a)
+    local top,bot=sideLimits(a)
+    return a.y<top or a.y+a.h>bot or outside(a)>.01
+end
+function E:TrySide(origin)
+    local a=self.selected
+    if not a or not a.grid or locked(a) or parent(a) then
+        if origin then self:Apply(origin) self:Refresh() end
+        I:Say("请先解除侧栏的锁定或跟随。") return
+    end
+    if origin and a.nativeSide then
+        local top,bot=sideLimits(a)
+        local test={x=a.x,y=clamp(a.y,top,bot-a.h),w=a.w,h=a.h}
+        local clear=bot-top>=a.h and outside(test)<=.01
+        for _,b in ipairs(self.items) do
+            if b~=a and b.f:IsVisible() and overlaps(test,b) then clear=false end
+        end
+        if clear then self:Place(a,test.x,test.y) self:Complete(origin) return end
+    end
+    local b=self.byId[a.id=="MultiBarLeft" and "MultiBarRight" or "MultiBarLeft"]
+    local dependent
+    for _,v in pairs(self.meta.links) do if v.parent==a.id or b and v.parent==b.id then dependent=true end end
+    if dependent or not a.f:IsVisible() then b=nil end
+    -- Only combine adjacent single columns. Preserve the two native 12-slot owners.
+    if not b or not b.f:IsVisible() or not b.grid or b.grid~=6 or a.grid~=6 or locked(b) or parent(b)
+        or math.abs(a.y-b.y)>math.max(24,a.h*.35) or math.max(a.x-b.x-b.w,b.x-a.x-a.w)>32 then b=nil end
+    local t={kind="side",name=b and "两条侧栏 · 24 个按钮" or a.name,before=origin or capture(),
+        source=capture(),pair=b,text="请选择摆放方式。"}
+    self:StartTrial(t)
+    self:SideChoice(false)
+    if t.invalid then self:SideChoice(true) end
+end
+function E:SideChoice(small)
+    local t=self.trial
+    self:Apply(t.source)
+    local a,b=self.selected,t.pair
+    local first,second=a,b
+    if b and b.x<a.x then first,second=b,a end
+    local right=math.min(self.sw-6*self.pixel,math.max(a.x+a.w,b and b.x+b.w or 0))
+    local y=math.min(a.y,b and b.y or self.sh)
+    local gap=math.max(0,a.gap*factor(a))
+    local rows=not small
+    local list={first}
+    if second then table.insert(list,second) end
+    t.invalid,t.obstacle=nil,nil
+    local beforeSize=round(barInfo(a)/self.pixel)
+    for _,v in ipairs(list) do
+        if rows then
+            scaleBy(v,"grid",b and 4 or math.max(1,v.grid-1))
+        end
+    end
+    local function place()
+        local x=right
+        local h=0
+        for i=table.getn(list),1,-1 do
+            local v=list[i]
+            if small or not b then x=x-v.w end
+            self:Place(v,rows and b and right-v.w or x,y+h)
+            if rows and b then h=h+v.h+gap else x=x-gap end
+        end
+    end
+    place()
+    local top,bot=0,self.sh
+    for _,v in ipairs(list) do
+        local l,r=sideLimits(v)
+        top=math.max(top,l) bot=math.min(bot,r)
+    end
+    if small then
+        for _,v in ipairs(list) do
+            local size,space,cols=barInfo(v)
+            local n=12/cols
+            local px=math.floor(math.min(size-self.pixel,((bot-top)-(n-1)*space)/n)/self.pixel)
+            local value=v.value*px*self.pixel/size
+            if value<v.range[1] or px*self.pixel<24 or v.gap*v.value>20*value then
+                t.invalid=true break
+            end
+            scaleBy(v,"value",value,true)
+        end
+    end
+    local h=first.h
+    if second then h=small and math.max(h,second.h) or h+second.h+gap end
+    y=clamp(y,top,bot-h) place()
+    self:Resolve()
+    for _,v in ipairs(list) do
+        if self:SideOverflow(v) then t.invalid=true end
+        for _,other in ipairs(self.items) do
+            if other~=a and other~=b and (other.f:IsVisible() or locked(other)) and overlaps(v,other) then
+                t.invalid=true t.obstacle=other.name
+            end
+        end
+    end
+    local _,bad=self:Check()
+    t.invalid=t.invalid or bad
+    if t.invalid then
+        self:Apply(t.source)
+        if t.obstacle then t.text="这里放不下，请先移开"..t.obstacle.."或换一种排列。"
+        elseif small then t.text="空间不足，继续缩小会让按钮难以辨认。"
+        else t.text="当前空间放不下，请换一种排列。" end
+    elseif small then
+        t.text="保留原列数，按钮从 "..beforeSize.." 缩小到 "..round(barInfo(a)/self.pixel).."。"
+    else
+        t.text=b and "保留按钮大小。两条侧栏排成 3 列，每列 8 个按钮。" or "保留按钮大小，每行 "..DFUI.BarLayouts[a.grid].cols.." 个按钮。"
+    end
+    for _,v in ipairs(self.items) do self:Draw(v) end
+    self:TrialMarks(t)
+    self.quick.owner=nil self:Refresh()
+end
+-- Only a known, untouched native side bar may be fitted at login. Never use
+-- the layout editor as a migration step. A layout with unknown ownership wins.
+function E:FitDefaultSide()
+    local f=MultiBarRight
+    if I.mode or not f or not f:IsVisible() or not self.bounds or not DFUI_FRAMEPOS or next(DFUI_FRAMEPOS)
+        or next((profile())) or I:Busy() or not DFUI.PreviewBarLayout or not DFUI.PreviewBarLayout[f]
+        or f:GetNumPoints()~=1 or not DFUI.defaults.Bars then return end
+    for _,key in ipairs({"multiBarFourGrid","multiBarFourSpacing","multiBarFourScale"}) do
+        if DFUI:GetTempDB("Bars",key)~=DFUI.defaults.Bars[key][1] then return end
+    end
+    local sw,sh=DFUI:GetScreenSizeFor(UIParent)
+    local l,r,t,b=self.bounds(f)
+    if not l or t<=b or r<=l or math.abs(r-sw)>60 then return end
+    -- Compare the resolved right edge and vertical midpoint with PositionMultiBars.
+    local mult=DFUI:UIParentToFrameScale(f)
+    local x=(r-sw)*mult
+    if math.abs(x+15)>.01 or math.abs((t+b-sh)*mult/2+50)>.01 then return end
+    local top,bot=8,sh-8
+    local map=Minimap
+    if map and map:IsVisible() then
+        local ml,mr,mt,mb=self.bounds(map)
+        if ml and ml<r and mr>l then top=math.max(top,sh-mb+8) end
+    end
+    for _,other in pairs({MainMenuBarBackpackButton,DFUI.microMenuContainer}) do
+        if other:IsVisible() then
+            local bl,br,bt=self.bounds(other)
+            if bl and bl<r and br>l then bot=math.min(bot,sh-bt-8) end
+        end
+    end
+    local h=t-b
+    if sh-t>=top and sh-b<=bot then return end
+    if h>bot-top then
+        -- Never force a custom or independently positioned neighbour to move.
+        if MultiBarLeft and MultiBarLeft:IsVisible() then return end
+        local gap=DFUI:GetTempDB("Bars","multiBarFourSpacing")
+        local cols=2
+        while cols<=4 and (h+gap/mult)/cols-gap/mult>bot-top do cols=cols+1 end
+        if cols>4 then return end
+        local grid=7-cols
+        local w=(r-l)*cols+(cols-1)*gap/mult
+        local candidate={x=r-w,y=top,w=w,h=(h+gap/mult)/cols-gap/mult}
+        local frames=self.collect()
+        for _,other in ipairs(frames) do
+            if other~=f and other:IsVisible() then
+                local p,q,u,v=self.bounds(other)
+                if p and overlaps(candidate,{x=p,y=sh-u,w=q-p,h=u-v}) then return end
+            end
+        end
+        DFUI.PreviewBarLayout[f](DFUI:GetTempDB("Bars","multiBarFourScale"),gap,grid)
+        self.defaultShape={frame=f,grid=grid,width=f:GetWidth(),height=f:GetHeight()}
+        h=candidate.h
+    end
+    local newTop=clamp(sh-t,top,bot-h)
+    f:ClearAllPoints()
+    f:SetPoint("RIGHT",UIParent,"RIGHT",x,((sh-h)/2-newTop)*mult)
+end
+
+-- Rebase drafts and history in memory. Neither a resize nor a UI scale
+-- change is a request to migrate stored anchors.
+function E:Viewport()
+    local w,h=DFUI:GetScreenSizeFor(UIParent)
+    local _,_,rh=string.find(GetCVar("gxResolution") or "","[xX](%d+)")
+    local cursor=1/UIParent:GetEffectiveScale()
+    local pixel=tonumber(rh) and tonumber(rh)>0 and h/tonumber(rh) or cursor
+    if w==self.sw and h==self.sh and cursor==self.cursor and pixel==self.pixel then return end
+    if self.drag then self:EndDrag(true) end
+    if self.slide then self:EndSlide(true) end
+    if self.trial then self:EndTrial(false) end
+    local function rebase(v)
+        local fx,fy=factors(v.pin)
+        v.x=v.x+(w-E.sw)*fx
+        v.y=v.y+(h-E.sh)*fy
+    end
+    for _,list in ipairs({self.history,self.redo}) do
+        for _,s in ipairs(list) do for _,v in ipairs(s.items) do rebase(v) end end
+    end
+    for _,a in ipairs(self.items) do rebase(a.initial) rebase(a) end
+    self.sw,self.sh,self.pixel,self.cursor=w,h,pixel,cursor
+    for _,a in ipairs(self.items) do
+        if a.dirty then self:Place(a,a.x,a.y)
+        elseif not a.virtual then
+            self:Read(a)
+            a.initial.x,a.initial.y=a.x,a.y
+        end
+    end
+    if self.grid:IsShown() or self.gridWasVisible then self:Grid() end
+    self.quick.owner=nil
+    self:Resolve()
+    for _,a in ipairs(self.items) do self:Draw(a) end
+    self:Refresh()
+end
+function E:Build()
+    local v=self.view
+    self.shade=v:CreateTexture(nil,"BACKGROUND")
+    self.shade:SetAllPoints(v) self.shade:SetTexture(.015,.028,.045,.21)
+    self.grid=CreateFrame("Frame",nil,v)
+    self.grid:SetAllPoints(v)
+    self.lines={} self.grid:Hide()
+    self.gx,self.gy=guide(v,true),guide(v,false)
+    local t=I:Panel(v,"编辑模式",446,294,"TOP",0,-18)
+    self.tools=t
+    self.tip=CreateFrame("Frame",nil,v)
+    self.tip:SetFrameLevel(135) self.tip:SetWidth(300) self.tip:SetHeight(25)
+    self.status=I:Text(self.tip,"",0,4,300,13,I.gold,"CENTER")
+    self.layoutButton=I:Button(t,"我的布局",13,36,124,function() E:Page("library") end)
+    local arrow=self.layoutButton:CreateTexture(nil,"OVERLAY")
+    arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
+    arrow:SetWidth(19) arrow:SetHeight(19) arrow:SetPoint("RIGHT",self.layoutButton,"RIGHT",-6,0)
+    self.listToggle=I:Button(t,"所有框体",142,36,94,function() E:Panel("list") end)
+    self.gridCheck=self:CheckBox(t,"显示网格",248,39,90,function()
+        E:SetGrid(not E.grid:IsShown())
+    end)
+    self.snapCheck=self:CheckBox(t,"自动吸附",318,39,92,function() E:ToggleSnap() end)
+    self.back=I:Button(t,"撤销",428,36,60,function() E:Undo() end)
+    self.previewButton=I:Button(t,"隐藏编辑工具",493,36,60,function() E:Preview(true) end)
+    self.rule=stripe(t,406,1,{.34,.30,.20}) point(self.rule,20,110,t)
+    self.footerRule=stripe(t,406,1,{.34,.30,.20})
+    self:BuildManager()
+    self.saveButton=I:Button(t,"保存",623,36,80,function() E:Commit() end,true)
+    self:BuildContext()
+    self:BuildExtra()
+    local l=I:Panel(v,"可移动框体",202,483,"LEFT",12,0)
+    self.list=l
+    self.listClose=I:PanelClose(l,function() E:Panel(nil) E:Refresh() end)
+    I:Text(l,"查找",15,41,40)
+    self.search=I:Input(l,60,36,119)
+    self.search:SetScript("OnTextChanged",function() E.offset=0 E:Filter() end)
+    self.rows={}
+    for i=1,8 do
+        local row=I:Button(l,"",13,66+(i-1)*28,176,function()
+            local a=this.item
+            E:Panel(nil)
+            E:Select(a)
+        end)
+        row:SetScript("OnEnter",function() E:Hover(row.item) end)
+        local function leave() if E.hovered==row.item then E:Hover(nil) end end
+        row:SetScript("OnLeave",leave)
+        row:SetScript("OnHide",leave)
+        self.rows[i]=row
+    end
+    local function page(delta)
+        if E.offset+delta>=0 and E.offset+delta<E.total then E.offset=E.offset+delta E:Filter() end
+    end
+    I:Button(l,"上一页",13,292,60,function() page(-8) end)
+    I:Button(l,"下一页",129,292,60,function() page(8) end)
+    self.count=I:Text(l,"",73,298,56,12,nil,"CENTER")
+    l:EnableMouseWheel(true)
+    l:SetScript("OnMouseWheel",function() page(arg1>0 and -8 or 8) end)
+    I:Text(l,"团队预览人数",14,329,170,13,I.gold)
+    self.sizes={}
+    for i,n in ipairs({0,10,20,25,40}) do
+        local b=I:Button(l,n==0 and "关" or n,13+(i-1)*36,353,34,function() local count=this.n E:Panel(nil) E:ChooseRaid(count) end)
+        b.n=n self.sizes[i]=b
+    end
+    self.hint=I:Text(l,"编辑帮助",14,386,80,12,I.blue)
+    self.editHelp=DFUI.tools.HelpButton(l,"编辑帮助","拖动标题可移开面板。拖动选中的框体调整位置，按方向键微调。按住 Alt 可自由移动。")
+    self.editHelp:SetPoint("LEFT",self.hint,"RIGHT",0,0)
+    self.category=I:Button(l,"全部框体",12,409,178,function()
+        E.categoryIndex=cycle(E.categoryIndex+1,7) E.offset=0 E:Filter()
+    end)
+    self.only=I:Button(l,"全部状态",12,440,178,function()
+        E.onlyIndex=cycle(E.onlyIndex+1,3) E.offset=0 E:Filter()
+    end)
+    local r=I:Panel(v,"更多设置",209,474,"RIGHT",-12,0)
+    self.propsClose=I:PanelClose(r,function() E:Panel(nil) E:Refresh() end)
+    self.props=r
+    self.title=I:Text(r,"",16,42,180,16,I.gold)
+    self.dim=I:Text(r,"",16,67,179)
+    for i,k in ipairs({"x","y"}) do
+        local y=92+(i-1)*32
+        I:Text(r,i==1 and "水平位置 X" or "垂直位置 Y",15,y+5,92)
+        self[k]=I:Input(r,115,y,72,true)
+        self[k]:SetScript("OnEnterPressed",function()
+            local x,y=tonumber(E.x:GetText()),tonumber(E.y:GetText())
+            I:Blur()
+            local a=E.selected
+            if a and x and y and x-x==0 and y-y==0 then
+                E:Change(x==round(a.x/E.pixel) and a.x or x*E.pixel,y==round(a.y/E.pixel) and a.y or y*E.pixel)
+            else E:Refresh() end
+        end)
+    end
+    self.less=I:Button(r,"-",14,160,33,function() E:Zoom(-1) end)
+    self.more=I:Button(r,"+",160,160,33,function() E:Zoom(1) end)
+    self.size=I:Text(r,"",48,166,111,13,I.gold,"CENTER")
+    I:Button(r,"水平居中",12,202,90,function()
+        if E.selected then E:Change((E.sw-E.selected.w)/2,E.selected.y) end
+    end)
+    self.restore=I:Button(r,"还原位置",106,202,90,function()
+        local a=E.selected
+        if a then E:Restore(a) end
+    end)
+    self.pinBtn=I:Button(r,"屏幕锚点",12,236,184,function() E:Page("pins") end)
+    self.lockBtn=I:Button(r,"锁定位置",12,267,184,function()
+        local a=E.selected
+        remember(capture(a))
+        E.meta.locks[a.id]=not locked(a) or nil
+        E:Refresh()
+    end)
+    self.details={}
+    for i=1,3 do
+        local y=299+(i-1)*31
+        local line={}
+        line.left=I:Button(r,"-",14,y,33,function() line.fn(-1) end)
+        line.right=I:Button(r,"+",160,y,33,function() line.fn(1) end)
+        line.value=I:Text(r,"",48,y+6,111,12,I.gold,"CENTER")
+        self.details[i]=line
+    end
+    self.link=I:Button(r,"相对锚定",12,397,184,function() E:Page("anchor") end)
+    self.helper=I:Text(r,"",14,430,181,11,I.blue)
+    self.boxes={}
+    local timer=0
+    v:SetScript("OnUpdate",function()
+        if not E.items then return end
+        if E.drag then E:Drag() elseif E.slide then E:Slide() end
+        if type(arg1)=="number" then
+            timer=timer+arg1
+            if timer>=.5 then timer=0 E:Viewport() end
+        end
+    end)
+end
+-- 工具面板按需展开。只移动工具面板，不改玩家的框体锚点。
+function E:Panel(kind)
+    I:Blur()
+    if kind and self[kind]:IsShown() then kind=nil end
+    self.list:Hide() self.props:Hide() self.extra:Hide() self.quick:Hide() self.grip:Hide() self.tip:Hide()
+    if kind~="extra" then self.page=nil end
+    if self.dot then self.dot:Hide() end
+    if kind then
+        local panel=self[kind]
+        local a=self.selected
+        local left=not a or a.x+a.w/2>self.sw/2
+        local side=left and "LEFT" or "RIGHT"
+        panel:ClearAllPoints()
+        panel:SetPoint(side,UIParent,side,left and 12 or -12,0)
+        panel:Show()
+    end
+    for _,b in ipairs(self.items or {}) do
+        if b.f==TargetFrame or group(b) then self:Draw(b) end
+    end
+    if kind=="list" then self.offset=0 self:Filter() end
+    if not kind and self.items then self:Context() end
+    self:Marks()
+    I:Tint(self.listToggle,kind=="list" and I.gold or I.blue,kind=="list" and .20 or .07)
+    I:Tint(self.propsToggle,kind=="props" and I.gold or I.blue,kind=="props" and .20 or .07)
+end
+function E:Hover(a)
+    if self.drag or self.slide or self.trial or not self.items or self.hovered==a then return end
+    local old=self.hovered
+    self.hovered=a
+    if old then self:Draw(old) end
+    if a then self:Draw(a) end
+    self:Status()
+end
+function E:Status()
+    local n,bad,meta=self:Check()
+    local conflict=self:BarConflict()
+    self.saveButton:SetEnabledDF((n>0 or meta or self.pending) and not bad and not conflict and not self.drag and not self.slide and not self.trial)
+    self.tip:Hide()
+    local a=self.hovered
+    local msg
+    if self.drag and self.drag.moved then
+        msg=(self.gx:IsShown() or self.gy:IsShown()) and "已对齐  ·  Esc 取消拖动" or "Esc 取消拖动"
+    elseif bad and not self.trial then msg=bad.name.."超出屏幕，请移回画面或缩小。"
+    elseif conflict and not self.trial and self.selected~=conflict then
+        msg="选中"..conflict.name.."，处理动作条重叠。"
+    elseif a and a~=self.selected then msg=a.name..(locked(a) and " · 已锁定" or "") end
+    if not msg and not self.clean and not self.trial and not self.drag and not self.slide and not self.list:IsShown() and self.selected then
+        a=self.selected
+        local label=a.party and not self.single and "小队框体" or a.name
+        if a.virtual and self.raid>0 then label=label.." · "..self.raid.." 人预览" end
+        for _,y in ipairs({a.y-28,a.y+a.h+3}) do
+            local rect={x=a.x+(a.w-134)/2,y=y,w=134,h=24}
+            local safe=outside(rect)==0
+            for _,b in ipairs(self.items) do
+                if b~=a and b.box:IsShown() and overlaps(rect,b) then safe=false break end
+            end
+            if safe then
+                point(self.tip,clamp(a.x+(a.w-300)/2,0,self.sw-300),y)
+                self.status:SetText(label) self.tip:Show() return
+            end
+        end
+    end
+    self.status:SetText(msg or "")
+    if msg and not self.clean then
+        local x,y=(self.sw-300)/2,105
+        if a and not bad and not self.drag then
+            x=clamp(a.x+(a.w-300)/2,0,self.sw-300)
+            y=a.y>32 and a.y-29 or a.y+a.h+4
+        end
+        point(self.tip,x,y) self.tip:Show()
+    end
+end
+function E:Raid(n,quiet)
+    if n~=0 then self.party=false self.single=false end
+    if DFUI.ShowRaidPreview and not DFUI.Raid.raidRoot then
+        if n~=0 then DFUI.ShowRaidPreview(n)
+        elseif self.raid and self.raid~=0 then DFUI.HideRaidPreview() end
+    end
+    self.raid=n
+    self:MuteRoster()
+    for _,b in ipairs(self.sizes) do
+        if DFUI.ShowRaidPreview then b:Enable() else b:Disable() end
+        b.text:SetTextColor(1,b.n==n and .8 or 1,b.n==n and .2 or 1)
+    end
+    if self.items then
+        for _,a in ipairs(self.items) do
+            if a.f==DFUIRaidFrame then
+                if a.virtual then self:UpdateTeam(a) else self:Read(a) end
+                if n~=0 and not quiet then self:Select(a)
+                elseif self.selected==a and n==0 or quiet and self.selected and (self.selected.party or self.selected.id=="DFUIPartyGrid") then self:ClearSelection() end
+                for _,b in ipairs(self.items) do self:Draw(b) end
+                self:Refresh()
+            end
+        end
+    end
+end
+function E:Read(a)
+    if a.virtual and a.plan then return true end
+    local x,r,t,b=self.bounds(a.f)
+    if not x then return end
+    local l,right,top,bot=content(a)
+    a.dx,a.dy=0,0
+    if l then
+        a.dx,a.dy=l-x,t-top
+        x,r,t,b=l,right,top,bot
+    end
+    a.x,a.y,a.w,a.h=x,self.sh-t,math.max(1,r-x),math.max(1,t-b)
+    return true
+end
+function E:Draw(a)
+    local b=a.box
+    local active=a==self.selected or self.multi and self.multi[a]
+    local hover=a==self.hovered
+    local sim=self:SampleVisible(a)
+    if self.clean or a.party and (self.raid>0 or self.party and self.byId.DFUIPartyGrid and self.prefs.Raid.partyMode)
+        or a.virtual and not sim and (self.raid>0 or self.party or not a.f:IsVisible())
+        or a.f==DFUIRaidFrame and not sim and not a.virtual and not hover and not (GetNumRaidMembers and GetNumRaidMembers()>0) then
+        b:Hide() return
+    end
+    if not sim and not active and not hover and not (group(a) and self.page=="group" and self.meta.stack) and not (self.page=="mirror" and a.f==TargetFrame) and not (a.dirty and outside(a)>.01) and not (E.meta.links[a.id] and E.selected and depends(a,E.selected)) and (not a.f:IsVisible() or a.f==DFUIRollAnchor) then b:Hide() return end
+    self:PaintSample(a)
+    if a.f==DFUI.castbar and not a.f:IsVisible() then
+        if not b.fill then
+            b.fill=b:CreateTexture(nil,"BACKGROUND")
+            b.fill:SetTexture(.73,.39,.08,.85)
+            b.fill:SetPoint("LEFT",b,"LEFT",0,0)
+        end
+        b.fill:SetHeight(a.h) b.fill:SetWidth(a.w*.68) b.fill:Show()
+    elseif b.fill then b.fill:Hide() end
+    local quest=sim and a.f==DFUI.questframe and a.y+58<=self.sh
+    b:SetWidth(math.max(a.w,12)) b:SetHeight(math.max(a.h,quest and 52 or 12))
+    point(b,a.x,a.y)
+    b:SetFrameLevel(active and 100 or 80)
+    local selected=active or self.selected and related(a,self.selected)
+    I:Tint(b,outside(a)>.01 and {1,.42,.21} or selected and I.gold or locked(a) and {.6,.6,.6} or I.blue,
+        hover and .19 or selected and .15 or .055)
+    if locked(a) then
+        if not b.lock then
+            b.lock=I:Text(b,"锁",0,1,18,11,I.gold,"CENTER")
+        end
+        b.lock:Show()
+    elseif b.lock then b.lock:Hide() end
+    if not hover and not selected and not (self.trial and a.dirty) and not (a.dirty and outside(a)>.01) then
+        b:SetBackdropBorderColor(.51,.89,1,.87)
+    end
+    b:Show()
+end
+function E:Filter()
+    if not self.items then return end
+    local q=self.search:GetText() or ""
+    local groups={"全部框体","常用","动作条","头像与团队","地图与任务","战斗提示","其他"}
+    self.category.text:SetText(groups[self.categoryIndex])
+    self.only.text:SetText(({"全部状态","只看已调整","只看越界"})[self.onlyIndex])
+    local count=0
+    for _,b in ipairs(self.rows) do b:Hide() end
+    for _,a in ipairs(self.items) do
+        local match=self.categoryIndex==1 or self.categoryIndex==a.category or self.categoryIndex==2 and a.common
+        local status=self.onlyIndex==1 or self.onlyIndex==2 and (a.dirty or DFUI_FRAMEPOS[a.id]) or self.onlyIndex==3 and outside(a)>.01
+        if a.party and a.party>1 and not string.find(q,"队友",1,true) and not self.single then match=false end
+        local grid=self.prefs.Raid.partyMode and self.byId.DFUIPartyGrid
+        if a.party and grid or a.id=="DFUIPartyGrid" and not grid then match=false end
+        local names=a.name..a.alias..(a==grid and "队友" or "")
+        if match and status and string.find(names,q,1,true) then
+            count=count+1
+            local b=self.rows[count-self.offset]
+            if b then
+                b.item=a b.text:SetText((self.selected==a and "|cffffcd55" or "|cffffffff")..(a.party==1 and "小队框体" or a.name).."|r"..(locked(a) and " · 已锁" or not a.f:IsVisible() and " · 预览" or ""))
+                b:Show()
+            end
+        end
+    end
+    if self.offset>0 and self.offset>=count then self.offset=0 return self:Filter() end
+    self.total=count
+    self.count:SetText(count==0 and "无结果" or (1+self.offset/8).."/"..math.ceil(count/8))
+end
+function E:Select(a)
+    if not a or self.trial then return end
+    I:Blur()
+    if a.f==DFUIRaidFrame and self.raid==0 and DFUI.ShowRaidPreview then
+        local n=GetNumRaidMembers and GetNumRaidMembers() or 0
+        if n==0 or a.virtual then
+            self:Raid(n==0 and self.lastRaidSize or n>25 and 40 or n>20 and 25 or n>10 and 20 or 10)
+            return
+        end
+    end
+    if not a.party then self.single=false end
+    if a.party then
+        if not self.party then self:Party(true) end
+        if self.prefs.Raid.partyMode and self.byId.DFUIPartyGrid then a=self.byId.DFUIPartyGrid end
+    end
+    if a.id=="DFUIPartyGrid" and not self.party then
+        if not self.prefs.Raid.partyMode then self:Party(true,true) return end
+        self:Party(true)
+    end
+    self.expanded=false
+    local prev=self.selected
+    self.selected=a self.multi=nil
+    self:Manager()
+    self:Panel(nil)
+    if prev~=a then
+        self.followId,self.followGap,self.side=nil,nil,nil
+        if prev and prev.f==DFUIRollAnchor and DFUI.HideRollPreview then DFUI.HideRollPreview() end
+        if prev and prev.f==DFUIFocusFrame and DFUI.HideFocusPreview then DFUI.HideFocusPreview() end
+        if a.f==DFUIRollAnchor and DFUI.ShowRollPreview then DFUI.ShowRollPreview() end
+        if a.f==DFUIFocusFrame and DFUI.ShowFocusPreview then DFUI.ShowFocusPreview() self:Read(a) end
+    end
+    for _,b in ipairs(self.items) do self:Draw(b) end
+    self:Filter() self:Refresh()
+end
+function E:Refresh()
+    self:OutlineParty()
+    local a=self.selected
+    if self.history[1] then self.back:Enable() else self.back:Disable() end
+    self.gridCheck:SetChecked(self.grid:IsShown())
+    self.snapCheck:SetChecked(self.snap)
+    self:Manager()
+    self:Context()
+    if not a then self:Options() self:Marks() self:Status() return end
+    self:Draw(a)
+    local idx=5
+    for i,p in ipairs(pins) do if p==a.pin then idx=i end end
+    self.pinBtn.text:SetText("屏幕锚点 · "..pinNames[idx])
+    -- Meter slots belong to the character, not the shared frame-position registry.
+    if a.meter then self.pinBtn:Disable() self.link:Disable()
+    else self.pinBtn:Enable() self.link:Enable() end
+    self.lockBtn.text:SetText(locked(a) and "解锁位置" or "锁定位置")
+    self.helper:SetText("方向键移动 1 像素，按住 Shift 移动 10 像素。")
+    self.link.text:SetText(parent(a) and "调整跟随位置" or "相对锚定")
+    if self.props:IsShown() and not self.drag then
+        local x,y=factors(a.pin)
+        point(self.dot,a.x+x*a.w-3,a.y+y*a.h-3) self.dot:Show()
+    else self.dot:Hide() end
+    local function detail(i,label,fn)
+        local row=E.details[i]
+        row.fn=fn row.value:SetText(label or "")
+        if label then row.left:Show() row.right:Show() else row.left:Hide() row.right:Hide() end
+    end
+    detail(1) detail(2) detail(3)
+    if a.height then
+        detail(1,"高度 "..round(a.h/self.pixel),function(d) E:Adjust("height",clamp(a.height+d,10,30)) end)
+    elseif a.gap then
+        local _,n=shortBar(a)
+        local cols=a.grid and ({12,6,4,3,2,1})[a.grid] or math.min(n or 1,a.cols or 1)
+        local icon=(a.w-(cols-1)*a.gap*factor(a))/math.max(1,cols)
+        detail(3,"按钮 "..round(icon/self.pixel),function(d)
+            if icon<=0 or locked(a) then return end
+            local s=capture(a)
+            local v=clamp(a.value*(icon+d*E.pixel)/icon,a.range[1],a.range[2])
+            if v==a.value then return end
+            local gap=clamp(a.gap*a.value/v,0,20)
+            scaleBy(a,"value",v) scaleBy(a,"gap",gap)
+            if group(a) then reflow() end
+            E:Complete(s)
+        end)
+        detail(1,"间距 "..round(a.gap*factor(a)/self.pixel),function(d)
+            E:Adjust("gap",clamp(a.gap+d*E.pixel/factor(a),0,20))
+        end)
+        if a.grid then
+            detail(2,"每行 "..({12,6,4,3,2,1})[a.grid].." 个",function(d) E:Adjust("grid",cycle(a.grid-d,6)) end)
+        elseif a.cols then
+            local _,n=shortBar(a)
+            detail(2,"每行 "..math.min(n,a.cols).." 个",function(d) E:Adjust("cols",cycle(math.min(n,a.cols)+d,math.max(1,n))) end)
+        end
+    end
+    self:Options() self:Marks()
+    self.title:SetText(a.name)
+    self.dim:SetText(round(a.w/self.pixel).." × "..round(a.h/self.pixel).." 像素")
+    self.x:SetText(round(a.x/self.pixel)) self.y:SetText(round(a.y/self.pixel))
+    if a.scale and not locked(a) then
+        self.less:Enable() self.more:Enable()
+        self.size:SetText((a.id=="DFUICastbar" or a.id=="Minimap") and "宽度 "..round(a.w/self.pixel) or "缩放 "..round(a.value*100).."%")
+    else self.less:Disable() self.more:Disable() self.size:SetText(locked(a) and "已锁定" or "仅移动位置") end
+    if a.dirty and not locked(a) then self.restore:Enable() else self.restore:Disable() end
+    self:Status()
+end
+-- 每次从原始鼠标位移求解。每轴独立保留上一吸附，拉开 4 像素再释放。
+local function magnet(s,x,y,vertical,near)
+    local rect=s.bounds or s
+    local dx,dy=rect.x-s.x,rect.y-s.y
+    x,y=x+dx,y+dy
+    local start,len,limit,axis=x,rect.w,E.sw,"mxLock"
+    if vertical then start,len,limit,axis=y,rect.h,E.sh,"myLock" end
+    local hold=s[axis]
+    local dist=E.dist*E.pixel
+    local best,score
+    local function test(ref,frac,rank,b)
+        local delta=ref-start-len*frac
+        local d=math.abs(delta)
+        local sticky=hold and hold.ref==ref and hold.frac==frac and hold.item==b
+        if d>dist+(sticky and 4*E.pixel or 0) then return end
+        local weight=sticky and -1 or d+rank*.000001
+        if score and weight>=score then return end
+        local u,v=x,y
+        if vertical then v=v+delta else u=u+delta end
+        if b and math.abs(u-b.x)<.01 and math.abs(v-b.y)<.01 and math.abs(rect.w-b.w)<.01 and math.abs(rect.h-b.h)<.01 then return end
+        best={ref=ref,frac=frac,item=b,pos=start+delta} score=weight
+    end
+    test(0,0,0) test(limit,1,0) test(limit/2,.5,0)
+    for _,b in ipairs(s.targets) do
+        local far,u,w=math.max(y-b.y-b.h,b.y-y-rect.h),b.x,b.w
+        if vertical then far,u,w=math.max(x-b.x-b.w,b.x-x-rect.w),b.y,b.h end
+        if far<=56*E.pixel then
+            local rank=near==b and .5 or 1
+            test(u-6*E.pixel,1,rank,b) test(u+w+6*E.pixel,0,rank,b)
+            if far>=-dist then
+                test(u,0,rank,b) test(u+w,1,rank,b) test(u+w/2,.5,rank,b)
+            end
+        end
+    end
+    if E.grid:IsShown() and E.gridSnap then
+        local cell=E.cell*E.pixel
+        test(limit/2+round((start+len/2-limit/2)/cell)*cell,.5,2)
+    end
+    s[axis]=best
+    local offset=vertical and dy or dx
+    if best then return best.pos-offset,best.ref,best.item end
+    return start-offset
+end
+function E:BeginDrag(a)
+    if self.clean or self.drag or self.slide or self.trial then return end
+    self:Hover(nil)
+    -- Legacy party mode uses the same live parent as the raid. Route only the
+    -- live hit to the party controls. Explicit raid previews still edit raids.
+    if a.id=="DFUIRaidFrame" and self.raid==0 and self.byId.DFUIPartyGrid and
+        self.prefs.Raid.partyMode and GetNumRaidMembers and GetNumRaidMembers()==0
+        and GetNumPartyMembers and GetNumPartyMembers()>0 then
+        a=self.byId.DFUIPartyGrid
+    end
+    if IsShiftKeyDown() and self.selected then self:ToggleMulti(a) return end
+    if self.multi and self.multi[a] then self.selected=a else self:Select(a) end
+    if self.selected~=a then return end
+    local s=self:MoveStart(a)
+    if s.block then I:Say("请先解锁「"..s.block.name.."」。") return end
+    if s.minX>s.maxX or s.minY>s.maxY then I:Say("当前尺寸放不下，请先缩小或换列。") return end
+    s.mx,s.my=GetCursorPosition()
+    s.targets={}
+    for _,b in ipairs(self.items) do
+        if not s.moving[b] and b.box:IsShown() and b.f:IsVisible() then table.insert(s.targets,b) end
+    end
+    self.drag=s
+end
+function E:Drag()
+    local s=self.drag
+    local mx,my=GetCursorPosition()
+    local alt=IsAltKeyDown()
+    if mx==s.lastX and my==s.lastY and alt==s.alt then return end
+    s.lastX,s.lastY,s.alt=mx,my,alt
+    if not s.moved and ((mx-s.mx)^2+(my-s.my)^2)*self.cursor^2<9*self.pixel^2 then return end
+    s.moved=true
+    self.quick:Hide() self.grip:Hide() self.tools:Hide()
+    local x,y=s.x+(mx-s.mx)*self.cursor,s.y+(s.my-my)*self.cursor
+    self.gx:Hide() self.gy:Hide()
+    local gx,gy,near
+    if self.snap and not alt and (mx~=s.mx or my~=s.my) then
+        x,gx,near=magnet(s,x,y,false)
+        y,gy=magnet(s,x,y,true,near)
+    else s.mxLock=nil s.myLock=nil end
+    self.tools:SetAlpha(.55)
+    self:Move(s,x,y)
+    if gx and math.abs(x-s.a.x)<.001 then self.gx:SetHeight(self.sh) point(self.gx,gx,0) self.gx:Show() end
+    if gy and math.abs(y-s.a.y)<.001 then self.gy:SetWidth(self.sw) point(self.gy,0,gy) self.gy:Show() end
+    self:Refresh()
+end
+function E:EndDrag(cancel)
+    local s=self.drag
+    if not s then return end
+    self.drag=nil self.gx:Hide() self.gy:Hide()
+    self.tools:SetAlpha(1) self.tools:Show()
+    if s.moved then
+        if cancel or unchanged(s,s.a.x,s.a.y) then self:Apply(s.before)
+        elseif isSide(s.a) and s.a.grid and self:SideOverflow(s.a) and not self.multi then
+            self:TrySide(s.before) return
+        else remember(s.before) end
+        self:Refresh()
+    end
+end
+function E:Key(key)
+    if key=="ESCAPE" then
+        if DFUI.tools.CloseHelp(self.editHelp) then return end
+        if self.drag then self:EndDrag(true)
+        elseif self.slide then self:EndSlide(true)
+        elseif self.trial then self:EndTrial(false)
+        elseif self.clean then self:Preview(false)
+        elseif self.extra:IsShown() or self.list:IsShown() or self.props:IsShown() then self:Panel(nil) self:Refresh()
+        elseif self.selected then self:ClearSelection()
+        else self:Exit() end
+        return
+    end
+    if self.drag or self.slide or self.clean or self.trial or I.editing then return end
+    if IsControlKeyDown() and (key=="Z" or key=="Y") then self:Undo(key=="Y" or IsShiftKeyDown()) return end
+    if not self.selected or self.page=="exit" or self.list:IsShown() then return end
+    local dir=({LEFT={-1,0},RIGHT={1,0},UP={0,-1},DOWN={0,1}})[key]
+    if dir then
+        local d=(IsShiftKeyDown() and 10 or 1)*self.pixel
+        self:Change(self.selected.x+d*dir[1],self.selected.y+d*dir[2])
+    end
+end
+function E:Add(f,label,meter)
+    -- The meter pools anonymous frames. Slot IDs are only used inside the editor.
+    local name=meter and "DFUI_MeterWindow"..meter.id or f:GetName()
+    if not name or not DFUI:IsFramePositionTarget(name) or not f.GetNumPoints or f:GetNumPoints()<1 then return end
+    local a={f=f,id=name,name=label,anchors={},meter=meter}
+    if meter then
+        a.meterConfig=meter.cfg
+        a.meterX,a.meterY=meter.cfg.x,meter.cfg.y
+    end
+    local _,_,num=string.find(name,"^PartyMemberFrame([1-4])$")
+    a.party=tonumber(num)
+    if a.party then a.originalScale=f:GetScale() end
+    if not self:Read(a) then
+        -- 尚未组队的团队框体可能没有尺寸。请求预览后再读取实际尺寸。
+        if f~=DFUIRaidFrame and f~=DFUIPartyGrid then return end
+        a.x,a.y,a.w,a.h=0,0,1,1
+    end
+    for i=1,f:GetNumPoints() do table.insert(a.anchors,{f:GetPoint(i)}) end
+    local spec=scales[name]
+    if spec and DFUI.defaults[spec[1]] then
+        local def=DFUI.defaults[spec[1]][spec[2]]
+        local value=DFUI:GetTempDB(spec[1],spec[2])
+        if def and def[3] and type(value)=="number" then a.scale,a.range,a.value=spec,def[3],value end
+    end
+    self.byId[name]=a
+    local pos=DFUI:CopyFramePos(DFUI_FRAMEPOS[name])
+    a.pin=pos and pos.point
+    if not a.pin then
+        local p=a.anchors[1]
+        if p and (p[2]==UIParent or p[2]=="UIParent") and p[1]==p[3] then a.pin=p[1] end
+        if not a.pin then
+            local x,y=a.x+a.w/2,a.y+a.h/2
+            a.pin=pins[(x<self.sw/3 and 1 or x>2*self.sw/3 and 3 or 2)+(y<self.sh/3 and 0 or y>2*self.sh/3 and 6 or 3)]
+        end
+    end
+    if f==DFUI.Raid.raidRoot or f==DFUI.Raid.partyRoot then
+        a.virtual=true a.scale=nil a.value=nil a.range=nil
+    end
+    a.category=7 a.alias=""
+    if a.scale and a.scale[1]=="Bars" then
+        a.prefix=string.gsub(a.scale[2],"Scale$","")
+        if type(DFUI.PreviewBarLayout)=="table" and DFUI.PreviewBarLayout[f] then
+            a.gap=DFUI:GetTempDB("Bars",a.prefix.."Spacing")
+            if shortBar(a) then a.cols=self.meta.cols[name] or 10
+            else
+                a.grid=round(DFUI:GetTempDB("Bars",a.prefix.."Grid"))
+                local shape=self.defaultShape
+                if shape and shape.frame==f and a.grid==6 and f:GetWidth()==shape.width and f:GetHeight()==shape.height then
+                    a.configGrid=a.grid a.grid=shape.grid
+                end
+            end
+        end
+    elseif a.scale and name=="DFUICastbar" then a.height=DFUI:GetTempDB("Cast","barHeight") end
+    a.common=f==PlayerFrame or f==TargetFrame or f==Minimap or f==DFUI.castbar or bottom(a)
+    if a.prefix or bottom(a) then a.category=3 a.alias="技能栏快捷栏动作栏"..(f==DFUI.newShapeshiftBar and "变形形态" or "")
+    elseif string.find(label,"头像") or string.find(label,"队") or f==TargetofTargetFrame then a.category=4 a.alias="血条单位框架"
+    elseif string.find(label,"地图") or string.find(label,"任务") then a.category=5 a.alias="追踪"
+    elseif string.find(label,"计时") or f==DFUI.castbar or string.find(label,"光环") then a.category=6 a.alias="读条增益" end
+    if f==DFUI_BuffBar_Buffs then a.category=6 a.alias="光环增益减益附魔buff debuff" end
+    if meter then
+        a.pin="TOPRIGHT"
+        a.alias="伤害治疗仇恨统计dps meter"
+    end
+    if a.party then a.alias=a.alias.."小队队伍" end
+    if a.virtual then a.alias=a.alias.."团框团队" end
+    a.initial=snapshot(a)
+    if bottom(a) or a.id=="DFUICastbar" or a.id=="DFUIAssistAttackBar" then a.nativeBottom=nativeBottom(a) end
+    if isSide(a) and a.prefix and not DFUI_FRAMEPOS[name] and not self.meta.links[name] then
+        local pt=a.anchors[1]
+        a.nativeSide=pt and pt[1]=="RIGHT" and pt[2]==UIParent and pt[3]=="RIGHT" and pt[4]==-15 and pt[5]==-50
+            and a.initial.value==DFUI.defaults.Bars[a.scale[2]][1] and a.grid==6
+    end
+    local b=self.boxes[f]
+    if not b then
+        b=I:Box(self.view)
+        self.boxes[f]=b
+        b:SetScript("OnMouseDown",function() if arg1=="LeftButton" then E:BeginDrag(b.item) end end)
+        b:SetScript("OnMouseUp",function()
+            if arg1=="LeftButton" and E.drag then E:Drag() E:EndDrag(false) end
+        end)
+        b:SetScript("OnEnter",function() E:Hover(b.item) end)
+        b:SetScript("OnLeave",function() if E.hovered==b.item then E:Hover(nil) end end)
+    end
+    a.box,b.item=b,a
+    table.insert(self.items,a)
+    self:Draw(a)
+end
+function E:Start()
+    DFUI.activeScripts.FrameControlScript=true
+    self.history,self.offset,self.selected,self.linked,self.hovered={},0,nil,false,nil
+    self.multi,self.trial,self.slide,self.expanded=nil,nil,nil,false
+    self:BeginOptions()
+    self.sw,self.sh=DFUI:GetScreenSizeFor(UIParent)
+    self.cursor=1/UIParent:GetEffectiveScale()
+    local _,_,rh=string.find(GetCVar("gxResolution") or "","[xX](%d+)")
+    self.pixel=tonumber(rh) and tonumber(rh)>0 and self.sh/tonumber(rh) or self.cursor
+    self.redo,self.members,self.byId={},{},{}
+    self.lib,self.profileName=profile()
+    self.character=UnitName("player")
+    self.libOrigin=copy(self.lib)
+    self.lib=copy(self.lib)
+    local label=self.profileName=="Default" and "我的布局" or self.profileName
+    local face=DFUI.tools.GUIFont()
+    local size=DFUI.Typography.Fit(label,106,face,DFUI.tools.ScaledSize(12),"OUTLINE",10)
+    if DFUI.MeasureWidth(label,face,size,"OUTLINE")>106 then label="我的布局" end
+    self.layoutButton.text:SetFont(face,size,"OUTLINE")
+    self.layoutButton.text:SetText(label)
+    self.positions,self.oldPos=DFUI_FRAMEPOS,copy(DFUI_FRAMEPOS)
+    if self.paused and (self.paused.profile~=self.profileName or not same(self.paused.positions,self.oldPos) or not same(self.paused.origin,self.libOrigin)) then self.paused=nil end
+    local saved=type(self.lib.positions)=="table" and self.lib.positions or {}
+    self.meta=validMeta(self.lib.meta,saved) self.original=copy(self.meta)
+    self.linked=next(self.meta.group)~=nil
+    self.pending,self.clean=false,false
+    self.followId,self.followGap,self.side=nil,nil,nil
+    self.shade:Show() self.tools:Show() self.returnBtn:Hide() self.grid:Hide()
+    self.categoryIndex,self.onlyIndex,self.limitPage=1,1,0
+    self.gx:Hide() self.gy:Hide()
+    self.search:SetText("")
+    self:Panel(nil)
+    self:Raid(0)
+    self.items={}
+    local frames,labels=self.collect()
+    local _,class=UnitClass("player")
+    if class~="HUNTER" and class~="WARLOCK" and not UnitExists("pet") then
+        if PetFrame then labels[PetFrame]=nil end
+        if DFUI.newPetBar then labels[DFUI.newPetBar]=nil end
+    end
+    if DFUI.newShapeshiftBar and GetNumShapeshiftForms and GetNumShapeshiftForms()==0 then
+        labels[DFUI.newShapeshiftBar]=nil
+    end
+    for _,f in ipairs(frames) do
+        if labels[f] and (f~=DFUIRaidFrame or DFUI.ShowRaidPreview) then
+            self:Add(f,labels[f])
+        end
+    end
+    if DFUI.Meter and DFUI.Meter.windows[1] then
+        DFUI.Meter:Dismiss()
+        for _,w in ipairs(DFUI.Meter.windows) do
+            self:Add(w.frame,"战斗统计 "..w.id.." · "..DFUI.Meter.labels[w.cfg.mode],w)
+        end
+    end
+    if not self.items[1] then I:Close() I:Say("当前没有可移动的框体。") return end
+    for _,a in ipairs(self.items) do
+        if next(self.meta.group) then self.members[a.id]=self.meta.group[a.id]
+        elseif a.id=="DFUICastbar" or a.id~="DFUI_XPBar" and a.id~="DFUI_RepBar" and bottom(a) and a.f:IsVisible() then self.members[a.id]=true end
+    end
+    self:RestorePreviews()
+    self:Filter() self:Refresh()
+end
+-- 副本只收集当前注册的几何字段，不复制技能、按键或其他设置。
+local function portable(a,v)
+    local fx,fy=factors(v.pin)
+    return {pin=v.pin,x=v.x-(E.sw-v.w)*fx,y=v.y-(E.sh-v.h)*fy,
+        value=v.value,height=v.height,grid=v.grid,gap=v.gap,cols=v.cols}
+end
+function E:CopyLayout(initial,onlyChanged)
+    local d={items={},meta=copy(initial and self.original or self.meta),options=self:OptionCopy(initial,initial or onlyChanged)}
+    for _,a in ipairs(self.items) do
+        if ((initial or onlyChanged) and a.dirty and changed(a)) or (not initial and not onlyChanged and a.w>1 and a.h>1 and
+            (a.dirty or a.f:IsVisible() or DFUI_FRAMEPOS[a.id]) and (a.f~=DFUIRaidFrame or a.dirty or self.raid==0)) then
+            d.items[a.id]=portable(a,initial and a.initial or a)
+        end
+    end
+    return d
+end
+function E:Duplicate()
+    local _,bad=self:Check()
+    if bad then I:Say("请先处理越界框体。") return end
+    local slots=self.lib.slots or {}
+    if table.getn(slots)>=5 then I:Say("最多保存五个副本，请先移除不用的副本。") return end
+    local d=self:CopyLayout()
+    self.lib.serial=(self.lib.serial or 0)+1
+    d.name="布局 "..self.lib.serial
+    table.insert(slots,d) self.lib.slots=slots self.pending=true
+    self:Refresh() I:Say("副本已加入草稿，点击「保存」后保留。")
+end
+local function validate(a,v)
+    if type(v)~="table" or not DFUI:CopyFramePos({point=v.pin,ox=v.x,oy=v.y}) then return end
+    for _,field in ipairs({"value","height","grid","gap","cols"}) do
+        if a[field]~=nil or v[field]~=nil then
+            local r={0,20}
+            if field=="value" then r=a.range elseif field=="height" then r={10,30}
+            elseif field=="grid" then r={1,6} elseif field=="cols" then r={1,10} end
+            local n=v[field]
+            if not r or not bounded(n,r[1],r[2]) or not a[field] then return end
+            if (field=="grid" or field=="cols") and n~=math.floor(n) then return end
+        end
+    end
+    return true
+end
+function E:Load(d,preview)
+    if type(d)~="table" or type(d.items)~="table" then return end
+    local count=self:Check()
+    if not self:MergeOptions(d.options,false) then I:Say("布局参数已失效。") return end
+    if count>0 or not same(self.meta,self.original) or not same(self.prefs,self.basePrefs) then I:Say("请先保存或撤销当前调整。") return end
+    for id,v in pairs(d.items) do
+        local a=self.byId[id]
+        if a and not validate(a,v) then I:Say("「"..a.name.."」的尺寸与当前设置不兼容，未载入。") return end
+    end
+    local s=capture()
+    self.meta=validMeta(d.meta) self.linked=next(self.meta.group)~=nil
+    self:MergeOptions(d.options,true)
+    local loaded=self.prefs self.prefs=s.prefs
+    self:ApplyOptions(loaded)
+    for _,a in ipairs(self.items) do
+        local v=d.items[a.id]
+        if v then
+            a.pin=v.pin a.dirty=true resize(a,v)
+            local fx,fy=factors(v.pin)
+            self:Place(a,v.x+(self.sw-a.w)*fx,v.y+(self.sh-a.h)*fy)
+        end
+    end
+    -- 副本与登录走相同的几何顺序，使用当前屏幕宽度和像素间距。
+    if self.meta.stack then reflow() end
+    if self.meta.mirror then reflect() end
+    self:Resolve()
+    if not preview then remember(s) end
+    for _,a in ipairs(self.items) do self:Draw(a) end
+    self:Refresh()
+    return true
+end
+local function changes()
+    local edits={}
+    for _,a in ipairs(E.items) do
+        for _,key in ipairs({"value","height","gap","grid"}) do
+            local original=key=="grid" and a.configGrid or a.initial[key]
+            if a[key]~=original and a.dirty and changed(a) then
+                local mod,field=config(a,key)
+                if DFUI:GetTempDB(mod,field)~=original then return nil end
+                table.insert(edits,{mod,field,a[key],original})
+            end
+        end
+    end
+    return E:OptionEdits(edits)
+end
+function E:Commit()
+    if self.drag or self.slide or self.trial or self.clean or I:Busy() then return end
+    local n,bad,meta=self:Check()
+    if bad then self:Select(bad) self:Page("limit") return end
+    local conflict=self:BarConflict()
+    if conflict then
+        if self.selected~=conflict then self:Select(conflict) end
+        I:Say("动作条有重叠，请预览调整或手动移开。") return
+    end
+    if n==0 and not meta and not self.pending then return end
+    local lib,name=profile()
+    local edits=changes()
+    if not same(lib,self.libOrigin) or not same(DFUI_FRAMEPOS,self.oldPos) then
+        I:Say("布局已在其他位置修改，请取消后重新打开编辑器。") return
+    end
+    if not edits or UnitName("player")~=self.character or name~=self.profileName or self.positions~=DFUI_FRAMEPOS then I:Say("配置已变化，请取消后重新打开编辑器。") return end
+    local draft,old,meters={},{},{}
+    for _,a in ipairs(self.items) do
+        if a.meter and a.dirty and changed(a) then
+            local w=a.meter
+            if DFUI.Meter.windows[w.id]~=w or w.cfg~=a.meterConfig or a.id~="DFUI_MeterWindow"..w.id
+                or w.cfg.x~=a.meterX or w.cfg.y~=a.meterY then
+                I:Say("战斗统计窗口已变化，请取消后重新打开编辑器。") return
+            end
+            -- Validate before writing either store. Meter offsets are from screen top right.
+            local l,r,t,b=self.bounds(w.frame)
+            if not l or r<=l or t<=b or math.abs(l-a.x)>self.pixel+.01 or math.abs(self.sh-t-a.y)>self.pixel+.01 then
+                I:Say("无法保存「"..a.name.."」的位置，请先还原该框体。") return
+            end
+            table.insert(meters,{cfg=w.cfg,x=r-self.sw,y=t-self.sh})
+        elseif a.dirty and changed(a) then
+            if a.virtual then
+                local v=portable(a,a)
+                draft[a.id]={point=v.pin,ox=v.x,oy=-v.y}
+            else self.save(a.f,draft,a.pin) end
+            if not DFUI:CopyFramePos(draft[a.id]) then
+                I:Say("无法保存「"..a.name.."」的位置，请先还原该框体。") return
+            end
+            old[a.id]=DFUI_FRAMEPOS[a.id]
+        end
+    end
+    -- Older party grids inherited the raid anchor. Split that anchor only on
+    -- an explicit raid move, leaving the existing party at the old location.
+    local party=self.byId.DFUIPartyGrid
+    if party and self.prefs.Raid.partyMode and draft.DFUIRaidFrame and
+        not draft.DFUIPartyGrid and not self.oldPos.DFUIPartyGrid then
+        local v=portable(party,party.initial)
+        local oldRaid=DFUI:CopyFramePos(self.oldPos.DFUIRaidFrame)
+        draft.DFUIPartyGrid=oldRaid and oldRaid.point and oldRaid or {point=v.pin,ox=v.x,oy=-v.y}
+    end
+    local backup=self:CopyLayout(true)
+    local ok,reason=pcall(function()
+        for _,v in ipairs(edits) do DFUI:SetTempDBNoCallback(v[1],v[2],v[3]) end
+        for _,v in ipairs(edits) do DFUI:TriggerCallback(v[1].."_"..v[2].."_changed",v[3]) end
+        for id,pos in pairs(draft) do
+            local a=E.byId[id]
+            if a.cols and type(DFUI.PreviewBarLayout)=="table" and DFUI.PreviewBarLayout[a.f] then
+                DFUI.PreviewBarLayout[a.f](a.value,a.gap,nil,a.cols)
+            end
+            if not DFUI:ApplyFramePos(a.f,pos) then error(id) end
+            if not a.virtual then
+                local l,r,t,b=E.bounds(a.f)
+                if not l or r<=l or t<=b then error(id) end
+                local x1,x2,y1,y2=content(a)
+                local delta=math.max(math.abs((x1 or l)-a.x),math.abs(E.sh-(y1 or t)-a.y),
+                    math.abs((x2 or r)-(x1 or l)-a.w),math.abs((y1 or t)-(y2 or b)-a.h))
+                if delta>E.pixel+0.01 then error("位置校验失败 · "..a.name) end
+            end
+            DFUI_FRAMEPOS[id]=pos
+        end
+    end)
+    if not ok then
+        for id in pairs(draft) do DFUI_FRAMEPOS[id]=old[id] end
+        for _,v in ipairs(edits) do DFUI:SetTempDBNoCallback(v[1],v[2],v[4]) end
+        for _,v in ipairs(edits) do pcall(DFUI.TriggerCallback,DFUI,v[1].."_"..v[2].."_changed",v[4]) end
+        I:Close() I:Say("保存失败，已撤销本次调整。"..tostring(reason)) return
+    end
+    -- Only write character coordinates once all normal frame callbacks succeeded.
+    for _,v in ipairs(meters) do v.cfg.x,v.cfg.y=v.x,v.y end
+    if n>0 or meta then self.lib.previous=backup end
+    self.lib.meta=copy(self.meta)
+    if party and (draft.DFUIPartyGrid or not same(self.original.partyGrid,self.meta.partyGrid)
+        or self.prefs.Raid.pets~=self.basePrefs.Raid.pets or self.prefs.Raid.partyMode~=self.basePrefs.Raid.partyMode) then
+        self.lib.meta.partyPetLane=self:PartyLane()
+    end
+    -- Preserve entries for modules not loaded in this session.
+    if type(self.lib.positions)~="table" then self.lib.positions={} end
+    for _,a in ipairs(self.items) do
+        local p=DFUI:CopyFramePos(DFUI_FRAMEPOS[a.id])
+        self.lib.positions[a.id]=p
+    end
+    if type(DFUI_CUR_PROFILE.__layouts)~="table" then DFUI_CUR_PROFILE.__layouts={} end
+    DFUI_CUR_PROFILE.__layouts[name]=self.lib
+    self.paused=nil
+    I:Close(true)
+end
+function E:Finish(saved)
+    DFUI.activeScripts.FrameControlScript=false
+    self:EndDrag(true)
+    self:MuteRoster(true)
+    if self.items and self.prefs and not saved then
+        self:Decoration(true)
+        if self.prefs.Mini.partyFrameScale~=self.basePrefs.Mini.partyFrameScale then
+            for _,a in ipairs(self.items) do if a.party then a.f:SetScale(a.originalScale) end end
+        end
+    end
+    self.artState=nil
+    self:TrialMarks()
+    self.slide,self.trial,self.multi=nil,nil,nil
+    if self.quick then self.shield:Hide() self.quick:Hide() self.grip:Hide() self.tip:Hide() end
+    for _,a in ipairs(self.items or {}) do
+        if a.dirty and (not saved or not changed(a)) then resize(a,a.initial) restoreAnchors(a) end
+        a.box:Hide()
+    end
+    if self.selected and self.selected.f==DFUIFocusFrame and DFUI.HideFocusPreview then DFUI.HideFocusPreview() end
+    if self.selected and self.selected.f==DFUIRollAnchor and DFUI.HideRollPreview then DFUI.HideRollPreview() end
+    self.items,self.selected,self.hovered=nil,nil,nil
+    if self.raid~=0 and DFUI.HideRaidPreview and not DFUI.Raid.raidRoot then DFUI.HideRaidPreview() end
+    if saved and DFUI.Raid.RequestLayout then DFUI.Raid.RequestLayout() end
+    self.raid=0 self.clean=false self.history={} self.redo={}
+end
+end
+
+-- Keep the editor in the existing TOC entry. Older clients can reuse a cached
+-- addon file list on ReloadUI. The separate scope also limits Lua 5.0 locals.
+do
+-- Detached edit-mode samples. Neither the unit registry nor click bindings are
+-- populated with simulated players. All option writes go through editor Commit.
+local I=DFUI.Interaction
+local E=I.editor
+local flows=DFUI.Tweaks.raidFlows
+local fields={Raid={"width","height","gap","rows","flow","headers","smartCenter","compact","scale","partyMode","pets","hideParty"},
+    Bars={"showGryphoon"},Mini={"partyFrameScale"}}
+local geometry={"width","height","gap","rows","flow","headers","smartCenter","compact","scale"}
+local function clone(t)
+    local v={}
+    for k,n in pairs(t) do v[k]=n end
+    return v
+end
+local function valid(mod,k,v)
+    if mod=="Mini" then return type(v)=="number" and v>=.7 and v<=1.3 end
+    if mod=="Bars" then return type(v)=="boolean" end
+    return DFUI.Tweaks:CheckValue(mod,k,v)
+end
+local function partyOptions(t)
+    if type(t)~="table" then return end
+    local out={}
+    for _,k in ipairs(geometry) do
+        if t[k]~=nil and valid("Raid",k,t[k]) then out[k]=t[k] end
+    end
+    if next(out) then return out end
+end
+function E:PartyBounds()
+    local rect
+    for _,a in ipairs(self.items) do
+        if a.party then
+            if not rect then rect={x=a.x,y=a.y,w=a.w,h=a.h}
+            else
+                local right,base=math.max(rect.x+rect.w,a.x+a.w),math.max(rect.y+rect.h,a.y+a.h)
+                rect.x,rect.y=math.min(rect.x,a.x),math.min(rect.y,a.y)
+                rect.w,rect.h=right-rect.x,base-rect.y
+            end
+        end
+    end
+    return rect
+end
+function E:OutlineParty()
+    if self.partyBorder then self.partyBorder:Hide() end
+    if not self.selected or not self.selected.party or self.single or self.multi or self.clean then return end
+    local r=self:PartyBounds()
+    if not r then return end
+    if not self.partyBorder then
+        self.partyBorder=I:Box(self.view)
+        self.partyBorder:SetFrameLevel(102)
+        self.partyBorder:EnableMouse(false)
+        I:Tint(self.partyBorder,I.gold,0)
+    end
+    local b=self.partyBorder
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT",self.view,"TOPLEFT",r.x-2,2-r.y)
+    b:SetWidth(r.w+4) b:SetHeight(r.h+4) b:Show()
+end
+function E:PartyOptions()
+    local lib=self:CurrentLibrary()
+    local meta=type(lib.meta)=="table" and lib.meta or {}
+    local opts=partyOptions(meta.partyGrid)
+    if opts or meta.partyPetLane==true or DFUI_FRAMEPOS.DFUIPartyGrid then
+        opts=opts or {}
+        opts.petLane=meta.partyPetLane~=false
+        return opts
+    end
+end
+function E:PartyLane()
+    -- Existing pets used the next five-member block. Keep that layout until
+    -- the player explicitly enables the new party style or its pet lane.
+    local old=self.basePrefs.Raid
+    local now=self.prefs.Raid
+    if now.partyMode and now.pets and (not old.partyMode or not old.pets) then return true end
+    if type(self.meta.partyPetLane)=="boolean" then return self.meta.partyPetLane end
+    return (self.oldPos.DFUIPartyGrid or self.original.partyGrid) and true or false
+end
+function E:BeginOptions()
+    self.prefs={}
+    for mod,keys in pairs(fields) do
+        self.prefs[mod]={}
+        for _,k in ipairs(keys) do self.prefs[mod][k]=DFUI:GetTempDB(mod,k) end
+    end
+    self.basePrefs=self:CloneOptions(self.prefs)
+    self.party,self.single,self.samples,self.muted=false,false,{},{}
+    self.artState=nil
+end
+function E:CloneOptions(src)
+    local t={}
+    for mod,v in pairs(src) do t[mod]=clone(v) end
+    return t
+end
+function E:MergeOptions(src,apply)
+    if src==nil then return true end
+    if type(src)~="table" then return end
+    for mod,keys in pairs(fields) do
+        local v=src[mod]
+        if v~=nil then
+            if type(v)~="table" then return end
+            for _,k in ipairs(keys) do
+                if v[k]~=nil then
+                    if not valid(mod,k,v[k]) then return end
+                    if apply then self.prefs[mod][k]=v[k] end
+                end
+            end
+        end
+    end
+    return true
+end
+function E:OptionEdits(edits)
+    for mod,keys in pairs(fields) do
+        for _,k in ipairs(keys) do
+            local old,v=self.basePrefs[mod][k],self.prefs[mod][k]
+            if v~=old then
+                if not valid(mod,k,v) or DFUI:GetTempDB(mod,k)~=old then return end
+                table.insert(edits,{mod,k,v,old})
+            end
+        end
+    end
+    return edits
+end
+function E:OptionCopy(initial,delta)
+    local out={}
+    for mod,keys in pairs(fields) do
+        local v={}
+        for _,k in ipairs(keys) do
+            if not delta or self.basePrefs[mod][k]~=self.prefs[mod][k] then
+                if initial then v[k]=self.basePrefs[mod][k] else v[k]=self.prefs[mod][k] end
+            end
+        end
+        if next(v) then out[mod]=v end
+    end
+    return out
+end
+function E:Decoration(restore)
+    local on=self.prefs.Bars.showGryphoon
+    if not self.artState and self.basePrefs.Bars.showGryphoon==on then return end
+    self.artState=self.artState or {}
+    for _,id in ipairs({"DFUI_LeftGryphon","DFUI_RightGryphon"}) do
+        local t=_G[id]
+        if t then
+            if self.artState[id]==nil then self.artState[id]=t:IsShown() and true or false end
+            local show=on
+            if restore or self.basePrefs.Bars.showGryphoon==on then show=self.artState[id] end
+            if show then t:Show() else t:Hide() end
+        end
+    end
+end
+function E:TeamDB(a)
+    local t=clone(self.prefs.Raid)
+    if a.id=="DFUIPartyGrid" then
+        for k,v in pairs(partyOptions(self.meta.partyGrid) or {}) do t[k]=v end
+        t.petLane=self:PartyLane()
+    end
+    return setmetatable(t,{__index=DFUI.tempDB.Raid})
+end
+-- Store only effective differences. Fields inherited from the raid must stay
+-- inherited after a round trip, including explicit false values.
+local function partyValue(meta,raid,key)
+    local t=meta.partyGrid
+    if t and t[key]~=nil and valid("Raid",key,t[key]) then return t[key] end
+    return raid[key]
+end
+local function override(self,key,party,raid)
+    local t=partyOptions(self.meta.partyGrid) or {}
+    local original=self.original.partyGrid
+    if party~=raid or original and original[key]==party then t[key]=party
+    else t[key]=nil end
+    self.meta.partyGrid=next(t) and t or nil
+end
+function E:SetTeamField(a,key,v)
+    if self:TeamDB(a)[key]==v then return end
+    local raid=self.prefs.Raid
+    if key=="pets" then raid.pets=v
+    elseif a.id=="DFUIPartyGrid" then override(self,key,v,raid[key])
+    else
+        if self.byId.DFUIPartyGrid then
+            override(self,key,partyValue(self.meta,raid,key),v)
+        end
+        raid[key]=v
+    end
+end
+local function plan(a,db)
+    local n=a.id=="DFUIPartyGrid" and 5 or E.raid
+    if n==0 and a.plan then n=a.plan.previewCount end
+    if n==0 then n=math.max(10,GetNumRaidMembers and GetNumRaidMembers() or 0) end
+    local groups=DFUI.Raid:SampleGroups(n,db.pets)
+    local p=DFUI.Raid:Plan(db,groups,db.compact,db.headers)
+    p.scale=db.scale p.previewCount=n
+    return p
+end
+local function pin(p)
+    return string.find(p,"LEFT") and 0 or string.find(p,"RIGHT") and 1 or .5,
+        string.find(p,"TOP") and 0 or string.find(p,"BOTTOM") and 1 or .5
+end
+function E:TeamRect(a,p)
+    local fx,fy=pin(a.pin)
+    local w,h=p.width*p.scale,p.height*p.scale
+    return {x=a.x+(a.w-w)*fx,y=a.y+(a.h-h)*fy,w=w,h=h}
+end
+function E:UpdateTeam(a)
+    if not a or not a.virtual then return end
+    if not self:SampleVisible(a) and not a.dirty and a.f:IsVisible() then
+        a.plan=nil
+        self:Read(a)
+        return
+    end
+    a.keep=nil
+    local p=plan(a,self:TeamDB(a))
+    local rect=self:TeamRect(a,p)
+    a.x,a.y,a.w,a.h=rect.x,rect.y,rect.w,rect.h
+    a.plan=p
+end
+function E:TeamConflict(a,rect)
+    if rect.x<-.01 or rect.x+rect.w>self.sw+.01 or rect.y<-.01 or rect.y+rect.h>self.sh+.01 then return "屏幕边缘" end
+    for _,b in ipairs(self.items) do
+        if b~=a and not b.party and not b.virtual and (b.f:IsVisible() or self.meta.locks[b.id] or b.f==TargetFrame or b.f==DFUI.castbar or b.id=="DFUIAssistAttackBar")
+            and rect.x<b.x+b.w and rect.y<b.y+b.h and b.x<rect.x+rect.w and b.y<rect.y+rect.h then return b.name end
+    end
+end
+function E:FitTeam()
+    local a=self.selected
+    local db=self:TeamDB(a)
+    local why=self:TeamConflict(a,a)
+    if not why or self.meta.locks[a.id] then return end
+    local before=self:Checkpoint()
+    local rows={db.rows}
+    if not db.compact then
+        for i=5,40,5 do if i~=db.rows then table.insert(rows,i) end end
+    end
+    -- Try rewrapping before tightening gaps or reducing the member width.
+    local function try(width,gap)
+        for _,n in ipairs(rows) do
+            db.width,db.rows,db.gap=width,n,gap
+            local p=plan(a,db)
+            local rect=E:TeamRect(a,p)
+            if not E:TeamConflict(a,rect) then
+                local orig=E:TeamDB(a)
+                for _,k in ipairs({"width","gap","rows"}) do
+                    if orig[k]~=db[k] then E:SetTeamField(a,k,db[k]) end
+                end
+                E:UpdateTeam(a)
+                E:Draw(a)
+                local message="避开"..why.."。每"..(p.across and "行" or "列")..p.rows.." 人，宽 "..width.."，间距 "..gap.."。"
+                E:StartTrial({kind="team",before=before,name="团队排列预览",text=message})
+                return true
+            end
+        end
+    end
+    local w,g=db.width,db.gap
+    for gap=g,0,-1 do if try(w,gap) then return end end
+    for width=w-1,48,-1 do
+        if try(width,g) or g>0 and try(width,0) then return end
+    end
+    I:Say("空间不足，请先移开"..a.name.."或缩小框体。")
+end
+local function at(f,x,y)
+    f:ClearAllPoints() f:SetPoint("TOPLEFT",f:GetParent(),"TOPLEFT",x,-y)
+end
+local colors={{.28,.55,.79},{.26,.62,.43},{.60,.40,.72},{.72,.44,.24},{.61,.57,.33}}
+local function paint(b,p)
+    if b.displayed==p then return end
+    b.displayed=p
+    if not b.sample then
+        b.sample=CreateFrame("Frame",nil,b)
+        b.sample:EnableMouse(false)
+        b.sample:SetPoint("TOPLEFT",b,"TOPLEFT",0,0)
+        b.cells={} b.headers={}
+    end
+    local f=b.sample
+    f:SetScale(p.scale) f:SetWidth(p.width) f:SetHeight(p.height) f:Show()
+    for _,c in ipairs(b.cells) do c:Hide() end
+    for _,l in pairs(b.headers) do l:Hide() end
+    for g,h in pairs(p.titles) do
+        local l=b.headers[g] or I:Text(f,"",0,0,h.w,11,I.gold,"CENTER")
+        b.headers[g]=l
+        l:ClearAllPoints() l:SetPoint("TOPLEFT",f,"TOPLEFT",h.x,-h.y)
+        l:SetWidth(h.w) l:SetHeight(h.h) l:SetText(h.text) l:Show()
+    end
+    for i,m in ipairs(p.cells) do
+        local c=b.cells[i]
+        if not c then
+            c=CreateFrame("Frame",nil,f) c:EnableMouse(false)
+            c.bg=c:CreateTexture(nil,"BACKGROUND") c.bg:SetAllPoints(c) c.bg:SetTexture(.04,.07,.1,.96)
+            c.hp=c:CreateTexture(nil,"ARTWORK")
+            c.mp=c:CreateTexture(nil,"ARTWORK") c.mp:SetTexture(.16,.4,.8,1)
+            c.name=I:Text(c,"",0,0,60,11,nil,"CENTER")
+            c.name:ClearAllPoints() c.name:SetPoint("CENTER",c,"CENTER",0,0)
+            b.cells[i]=c
+        end
+        at(c,m.x,m.y) c:SetWidth(p.w) c:SetHeight(p.h)
+        c.hp:SetTexture(unpack(colors[m.slot]))
+        c.hp:ClearAllPoints() c.hp:SetPoint("TOPLEFT",c,"TOPLEFT",p.hx,-p.hy)
+        c.hp:SetWidth(p.hw) c.hp:SetHeight(p.hp)
+        c.mp:Hide()
+        if p.power then
+            c.mp:ClearAllPoints() c.mp:SetPoint("TOPLEFT",c,"TOPLEFT",p.mx,-p.my)
+            c.mp:SetWidth(p.mw) c.mp:SetHeight(p.mh) c.mp:Show()
+        end
+        c.name:SetWidth(p.w-2) c.name:SetHeight(p.h)
+        c.name:SetFont(DFUI.Typography.face,math.min(p.font,13),"OUTLINE")
+        c.name:SetText(table.getn(p.cells)<10 and i==1 and "自己" or m.member.name)
+        c:Show()
+    end
+end
+function E:SampleVisible(a)
+    if self.trial and self.trial.reveal and self.trial.reveal[a] then return true end
+    if a.virtual then
+        if a.id=="DFUIPartyGrid" then return self.party and self.prefs.Raid.partyMode end
+        return self.raid>0
+    end
+    if a.party then return self.party and not (self.byId.DFUIPartyGrid and self.prefs.Raid.partyMode) end
+    return self.samples[a.id]
+end
+-- Artwork belongs to the editor box, never to a live unit or action button.
+-- Reuse the regions when a slider moves. No unit events, timers or click handlers.
+do
+local icons={"Spell_Holy_PowerWordShield","Spell_Holy_Renew","Spell_Nature_Lightning","Spell_Arcane_Blink",
+    "Spell_Frost_FrostBolt02","Spell_Fire_FlameBolt","Spell_Shadow_ShadowBolt","Spell_Frost_FrostNova"}
+local classes={"WARRIOR","MAGE","PRIEST","ROGUE"}
+local names={"青岩","星眠","霜叶","流萤"}
+local function region(pool,kind,x,y,w,h)
+    local n=pool.used+1
+    local r=pool[n]
+    if not r then
+        if kind=="text" then r=I:Text(pool.frame,"",0,0,10,11,I.gold)
+        else r=pool.frame:CreateTexture(nil,kind) end
+        pool[n]=r
+    end
+    pool.used=n
+    r:ClearAllPoints() r:SetPoint("TOPLEFT",pool.frame,"TOPLEFT",x,-y)
+    r:SetWidth(math.max(1,w)) r:SetHeight(math.max(1,h)) r:Show()
+    return r
+end
+local function tile(s,x,y,w,h,r,g,b,a)
+    local t=region(s.art,"ARTWORK",x,y,w,h)
+    t:SetTexture(r,g,b,a or 1)
+    t:SetTexCoord(0,1,0,1)
+    return t
+end
+local function icon(s,i,x,y,size)
+    local t=region(s.art,"ARTWORK",x,y,size,size)
+    t:SetTexture("Interface\\Icons\\"..icons[i])
+    t:SetTexCoord(.07,.93,.07,.93)
+    return t
+end
+local function caption(s,text,x,y,w,h,size,align)
+    local l=region(s.labels,"text",x,y,w,h)
+    l:SetFont(DFUI.Typography.face,math.max(7,math.min(h,size)),"OUTLINE")
+    l:SetJustifyH(align or "LEFT") l:SetText(text)
+    return l
+end
+local function unit(s,a,w,h)
+    local i=a.party or (a.f==TargetFrame and 4 or 2)
+    local pct=({98,74,91,100})[i]
+    local size=math.min(h-6,w*.32,48)
+    local x=size+6
+    local width=w-x-4
+    local height=math.min(h-6,48)
+    local y=(h-height)/2
+    local right=a.f==TargetFrame
+    local start=right and 4 or x
+    local title=a.party and names[i] or a.f==TargetFrame and "训练假人" or a.f==DFUIFocusFrame and "焦点" or a.f==PetFrame and "宠物" or "目标的目标"
+    local coords=DFUI.PortraitCoords and DFUI.PortraitCoords[classes[i]]
+    tile(s,1,y-2,w-2,height+4,.025,.06,.095,.94)
+    local portrait=icon(s,i,right and w-size-3 or 3,y+(height-size)/2,size)
+    if coords then
+        portrait:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\ui\\UI-Classes-Circles.tga")
+        portrait:SetTexCoord(unpack(coords))
+    elseif SetPortraitTexture then
+        portrait:SetTexCoord(0,1,0,1) SetPortraitTexture(portrait,"player")
+    end
+    local hp=y+height*.42
+    tile(s,start,hp,width,height*.34,.07,.18,.12)
+    tile(s,start,hp,width*pct/100,height*.34,.09,.55,.26)
+    tile(s,start,y+height*.81,width*.84,height*.15,.14,.39,.82)
+    caption(s,title,start,y,width,height*.42,12)
+    caption(s,"|cffffffff"..pct.."%|r",start,hp,width,height*.34,10,"CENTER")
+end
+local function auras(s,a)
+    -- Use the real row anchors, including the weapon row. Fill only empty slots.
+    local cfg=DFUI.tempDB.Auras or {}
+    local n=cfg.buffBarPerRow or 8
+    local size,gap=cfg.buffBarSize or 25,cfg.buffBarSpacing or 5
+    for j,row in pairs({DFUI_BuffBar_Buffs,DFUI_BuffBar_Debuffs,DFUI_BuffBar_Weapons}) do
+        if row:IsVisible() then
+            local l,r,t,b=E.bounds(row)
+            if l and t and r>l and t>b then
+                local unit=math.min(size,r-l,t-b)
+                for i=1,math.min(n,j==1 and 6 or j==2 and 3 or 2) do
+                    local live=row.buttons and row.buttons[i]
+                    local x=r-a.x-unit-(i-1)*(unit+gap)
+                    local y=E.sh-t-a.y
+                    if x>=-.01 and y>=-.01 and x+unit<=a.w+.01 and y+unit<=a.h+.01 and
+                        not (live and live:IsVisible()) then
+                        if j==2 then tile(s,x-1,y-1,unit+2,unit+2,.75,.12,.13) end
+                        icon(s,1+math.mod(i+2*j,8),x,y,unit):SetAlpha(.78)
+                    end
+                end
+            end
+        end
+    end
+end
+function E:Illustrate(a,sim)
+    local b,w,h=a.box,a.w,a.h
+    local s=b.example
+    local empty=a.meter and not a.meter.cfg.mini and not (a.f.pool[1] and a.f.pool[1]:IsShown())
+    local quest=a.f==DFUI.questframe or a.f==QuestTimerFrame
+    local aura=a.f==DFUI_BuffBar_Buffs
+    local active=sim or a==self.selected and not a.f:IsVisible()
+    if not active or a.virtual or not (empty or aura or quest or not a.f:IsVisible()) then
+        if s then s:Hide() end
+        return
+    end
+    if not s then
+        s=CreateFrame("Frame",nil,b) b.example=s
+        s:EnableMouse(false) s:SetAllPoints(b)
+        s.art={frame=s} s.labels={frame=s}
+    end
+    s.art.used=0 s.labels.used=0
+    local tag
+    if (a.party or a.f==TargetFrame or a.f==TargetofTargetFrame or a.f==DFUIFocusFrame or a.f==PetFrame) and w>=60 and h>=22 then
+        unit(s,a,w,h)
+    elseif a.f==DFUI.castbar or a.id=="DFUIAssistAttackBar" then
+        local cast=a.f==DFUI.castbar
+        if not cast then
+            tile(s,1,1,w-2,h-2,.02,.06,.09,.93)
+            tile(s,1,1,(w-2)*.54,h-2,.65,.44,.09)
+        end
+        local size=math.min(h-2,18)
+        if cast then icon(s,5,1,(h-size)/2,size) end
+        local x=cast and size+4 or 5
+        caption(s,cast and "寒冰箭" or "普通攻击",x,0,w-x-34,h,11)
+        caption(s,"1.2",w-33,0,28,h,11,"RIGHT")
+    elseif quest then
+        local timer=a.f==QuestTimerFrame
+        local sy=a.y+58>self.sh and -54 or 0
+        if not timer and QuestWatchFrame and QuestWatchFrame:IsVisible() and GetNumQuestWatches and GetNumQuestWatches()>0 then
+            sy=a.y>20 and -19 or 0
+            caption(s,"任务追踪",3,sy,w-6,17,11)
+        else
+            tile(s,0,sy,w,timer and 18 or 52,.025,.06,.095,.88)
+            caption(s,timer and "任务计时   02:30" or "任务追踪 · 示例",5,sy+1,w-10,16,11)
+            if not timer then
+                caption(s,"|cffffffff收集补给   4/8|r",8,sy+18,w-12,15,11)
+                caption(s,"|cffffffff返回营地|r",8,sy+33,w-12,15,11)
+            end
+        end
+    elseif aura then
+        auras(s,a) tag="增益与减益 · 示例"
+    elseif empty and w>=76 and h>=48 then
+        local y=26
+        local row=math.min(22,math.max(12,a.meter.cfg.bar or 16))
+        for i=1,3 do
+            if y+row+14<=h then
+                local c=colors[i]
+                tile(s,4,y,(w-8)*(1-(i-1)*.22),row,c[1],c[2],c[3],.84)
+                caption(s,"|cffffffff"..names[i].."|r",7,y,w-14,row,11)
+                caption(s,"|cffffffff"..(1420-310*i).."|r",4,y,w-10,row,11,"RIGHT")
+                y=y+row+2
+            end
+        end
+        tag=a.name.." · 示例"
+    elseif h>=16 then tag=a.name end
+    for _,pool in ipairs({s.art,s.labels}) do
+        for j=pool.used+1,table.getn(pool) do pool[j]:Hide() end
+    end
+    if tag then
+        if not b.placeholder then b.placeholder=I:Text(s,"",2,2,w,11,I.blue,"CENTER") end
+        local l=b.placeholder
+        l:ClearAllPoints() l:SetPoint("BOTTOM",s,"BOTTOM",0,1)
+        l:SetWidth(math.max(10,w-4)) l:SetHeight(14) l:SetText(tag) l:Show()
+    elseif b.placeholder then b.placeholder:Hide() end
+    s:Show()
+end
+end
+function E:PaintSample(a)
+    local b=a.box
+    local sim=self:SampleVisible(a)
+    if a.virtual and sim then paint(b,a.plan)
+    elseif b.sample then b.sample:Hide() b.displayed=nil end
+    if b.placeholder then b.placeholder:Hide() end
+    self:Illustrate(a,sim)
+end
+function E:MuteRoster(off)
+    for f,alpha in pairs(self.muted or {}) do
+        f:SetAlpha(alpha)
+    end
+    self.muted={}
+    if off or self.clean or not self.items then return end
+    for _,a in ipairs(self.items) do
+        if (a.virtual and (self.party or self.raid>0)) or
+           (a.party and (self.raid>0 or self.party and self.byId.DFUIPartyGrid and self.prefs.Raid.partyMode)) then
+            self.muted[a.f]=a.f:GetAlpha() or 1
+            a.f:SetAlpha(0)
+        end
+    end
+end
+function E:RosterChanged(redrawAll)
+    if not self.items or self.clean or self.drag or self.slide then return end
+    for _,a in ipairs(self.items) do
+        if a.virtual or a.party then
+            if not a.dirty and not self:SampleVisible(a) then
+                if a.virtual and a.f:IsVisible() then a.plan=nil end
+                self:Read(a)
+            end
+        end
+        if redrawAll or a.virtual or a.party then self:Draw(a) end
+    end
+    self:Refresh()
+end
+function E:Party(on,selectItem)
+    local a=self.byId.PartyMemberFrame1
+    if on and self.prefs.Raid.partyMode and self.byId.DFUIPartyGrid then a=self.byId.DFUIPartyGrid end
+    if not a and on then return end
+    if self.raid>0 then self:Raid(0,true) end
+    self.party=on self.single=false
+    if on and self.prefs.Raid.partyMode then self:UpdateTeam(self.byId.DFUIPartyGrid) end
+    self:MuteRoster()
+    if on and selectItem then self:Select(a)
+    elseif not on and self.selected and (self.selected.party or self.selected.id=="DFUIPartyGrid") then self:ClearSelection()
+    else self:RosterChanged() end
+end
+function E:PartyStyle(grid)
+    if self.prefs.Raid.partyMode==grid then return end
+    if grid and not self.byId.DFUIPartyGrid then I:Say("请先启用团队框体并重载界面。") return end
+    for _,a in ipairs(self.items) do
+        if (a.party or a.id=="DFUIPartyGrid") and self.meta.locks[a.id] then
+            I:Say("请先解锁「"..a.name.."」，再切换小队样式。")
+            return
+        end
+    end
+    local before=self:Checkpoint()
+    self.prefs.Raid.partyMode=grid
+    self.prefs.Raid.hideParty=self.basePrefs.Raid.hideParty
+    if grid and not self.basePrefs.Raid.partyMode then self.prefs.Raid.hideParty=true end
+    self:Party(true,true)
+    self:Complete(before)
+end
+function E:RowInfo()
+    local list={}
+    for i=1,4 do
+        local a=self.byId["PartyMemberFrame"..i]
+        if a then table.insert(list,a) end
+    end
+    local first=list[1]
+    if not first then return list end
+    local horizontal,space
+    for i=2,table.getn(list) do
+        local a,b=list[i-1],list[i]
+        local h=math.abs(a.y-b.y)<.5
+        local gap=h and b.x-a.x-a.w or b.y-a.y-a.h
+        if not h and math.abs(a.x-b.x)>.5 or gap<-.1 or gap>80 or
+            (space and (horizontal~=h or math.abs(gap-space)>.5)) then return list end
+        horizontal,space=h,gap
+    end
+    return list,horizontal,space and math.floor(space+.5)
+end
+function E:PartyChange(key,v)
+    local list,horizontal,gap=self:RowInfo()
+    local first=list[1]
+    if not first then return end
+    for _,a in ipairs(list) do
+        if self.meta.locks[a.id] or self.meta.links[a.id] then
+            I:Say("请先解除「"..a.name.."」的锁定或跟随。") return
+        end
+    end
+    if key=="horizontal" then horizontal=v
+    elseif key=="partyGap" then gap=v
+    else self.prefs.Mini.partyFrameScale=v/100 end
+    local x,y=first.x,first.y
+    for _,a in ipairs(list) do
+        if key=="partyScale" then
+            local l,t=a.x,a.y
+            a.f:SetScale(v/100) self:Read(a)
+            if not gap then self:Place(a,l,t) end
+        end
+        -- Preserve explicit custom offsets. A regularly spaced party keeps its
+        -- edge-to-edge gap even when the portraits grow during a slider drag.
+        if key~="partyScale" or gap then
+            self:Place(a,x,y)
+            if horizontal then x=x+a.w+(gap or 8) else y=y+a.h+(gap or 8) end
+        end
+    end
+    -- Reflowing at the bottom/right edge may need a single translation.
+    -- Never clamp individual slots, which would collapse their spacing.
+    if key~="partyScale" or gap then
+        local r=self:PartyBounds()
+        if r.w<=self.sw and r.h<=self.sh then
+            local dx=math.max(-r.x,math.min(0,self.sw-r.x-r.w))
+            local dy=math.max(-r.y,math.min(0,self.sh-r.y-r.h))
+            if dx~=0 or dy~=0 then
+                for _,b in ipairs(list) do self:Place(b,b.x+dx,b.y+dy) end
+            end
+        end
+    end
+end
+function E:UseTeamField(key,value)
+    local a=self.selected
+    if key=="partyScale" or key=="partyGap" or key=="horizontal" then self:PartyChange(key,value)
+    else
+        if key=="scale" then value=value/100 end
+        self:SetTeamField(a,key,value)
+        self:UpdateTeam(a)
+    end
+end
+function E:TeamStep(key,v)
+    local before=self:Checkpoint()
+    if self.meta.locks[self.selected.id] then return end
+    self:UseTeamField(key,v)
+    if self.selected.party then
+        local _,bad=self:Check()
+        if bad and bad.party then
+            self:Apply(before) self:Refresh() I:Say("空间不足，请减小队友间距或头像大小。") return
+        end
+    end
+    self:Complete(before)
+end
+
+local choices={
+    {"目标与焦点","TargetFrame","TargetofTargetFrame","DFUIFocusFrame",key="targets"},
+    {"施法条","DFUICastbar",key="cast"},{"小队"},{"团队"},{"宠物","PetFrame","DFUI_PetBar",key="pet"},
+    {"增益与减益","DFUI_BuffBar_Buffs","BuffButton0","BuffButton8","BuffButton16","BuffButton32","TempEnchant1",key="auras"},
+    {"战斗统计","DFUI_MeterWindow1","DFUI_MeterWindow2","DFUI_MeterWindow3",key="meter"},
+    {"攻击计时条","DFUIAssistAttackBar",key="attack"},
+    {"任务与计时","DFUI_questframe","QuestTimerFrame",key="quest"}
+}
+-- Only explicit UI actions change character preferences. Opening, inspecting a
+-- hidden frame, undoing a draft or closing for combat must not overwrite them.
+function E:RememberPreview(key,value)
+    if type(DFUI_CUR_PROFILE.__editPreview)~="table" then DFUI_CUR_PROFILE.__editPreview={} end
+    DFUI_CUR_PROFILE.__editPreview[key]=value
+end
+function E:SetGrid(on)
+    if on then self:Grid() self.grid:Show() else self.grid:Hide() end
+    self:RememberPreview("grid",on)
+    self:Refresh()
+end
+function E:ToggleSnap()
+    self.snap=not self.snap
+    self:RememberPreview("snap",self.snap)
+    self:Refresh()
+end
+function E:ChooseRaid(n,quiet)
+    if n>0 then
+        self.lastRaidSize=n
+        self:RememberPreview("raidSize",n)
+    end
+    self:Raid(n,quiet)
+    self:RememberPreview("roster",n>0 and "raid" or self.party and "party" or "off")
+end
+function E:ChooseParty(on)
+    self:Party(on)
+    self:RememberPreview("roster",self.party and "party" or "off")
+end
+local function available(editor,index)
+    if index==3 then return editor.byId.PartyMemberFrame1 or editor.prefs.Raid.partyMode and editor.byId.DFUIPartyGrid end
+    if index==4 then return editor.byId.DFUIRaidFrame end
+    local list=choices[index]
+    for j=2,table.getn(list) do if editor.byId[list[j]] then return true end end
+end
+local function sampleChoice(editor,index,on)
+    local list=choices[index]
+    editor.samples[index]=on
+    for i=2,table.getn(list) do
+        editor.samples[list[i]]=on
+        local a=editor.byId[list[i]]
+        if a then editor:Draw(a) end
+    end
+end
+function E:RestorePreviews()
+    local saved=DFUI_CUR_PROFILE.__editPreview
+    if type(saved)~="table" then saved={} end
+    self.snap=saved.snap~=false
+    self.gridSnap=saved.gridSnap~=false
+    self.cell=(saved.cell==16 or saved.cell==64) and saved.cell or 32
+    local dist=saved.distance
+    self.dist=type(dist)=="number" and dist>=1 and dist<=12 and math.floor(dist) or 7
+    self.gridWasVisible=nil
+    if saved.grid==true then self:Grid() self.grid:Show() end
+    for i,list in ipairs(choices) do
+        if list.key and available(self,i) then sampleChoice(self,i,saved[list.key]~=false) end
+    end
+    local n=saved.raidSize
+    self.lastRaidSize=(n==10 or n==25 or n==40) and n or 20
+    if saved.roster=="raid" and available(self,4) then
+        self:Raid(self.lastRaidSize,true)
+    elseif saved.roster~="off" and available(self,3) then
+        self:Party(true)
+    end
+end
+function E:PreviewChoice(index)
+    if not available(self,index) then return end
+    if index==3 then self:ChooseParty(not self.party) return end
+    if index==4 then self:ChooseRaid(self.raid==0 and self.lastRaidSize or 0,true) return end
+    local on=not self.samples[index]
+    local list=choices[index]
+    if not on then
+        for i=2,table.getn(list) do
+            if self.hovered and self.hovered.id==list[i] then self.hovered=nil end
+            if self.selected and self.selected.id==list[i] then self:ClearSelection() break end
+        end
+    end
+    sampleChoice(self,index,on)
+    self:RememberPreview(list.key,on)
+    self:Refresh()
+end
+function E:BuildManager()
+    local t=self.tools
+    self.managerLabel=I:Text(t,"布局",20,50,68,13,I.gold)
+    self.previewLabel=I:Text(t,"预览框体",20,121,142,14,I.gold)
+    self.managerClose=I:PanelClose(t,function() E:Exit() end)
+    self.expand=I:Button(t,"展开预览选项",184,40,123,function() E.expanded=not E.expanded E:Refresh() end)
+    self.choices={}
+    for i,v in ipairs(choices) do
+        local index=i
+        self.choices[i]=self:CheckBox(t,v[1],20+math.mod(i-1,2)*207,154+math.floor((i-1)/2)*32,180,function() E:PreviewChoice(index) end)
+    end
+    self.numbers={}
+    self.teamLabel=I:Text(t,"团队人数",20,257,85)
+    for i,n in ipairs({10,20,25,40}) do
+        local size=n
+        self.numbers[i]=I:Button(t,n.." 人",106+(i-1)*79,250,75,function() E:ChooseRaid(size,true) end)
+    end
+end
+local function show(b,x,y,w)
+    if x then at(b,x,y) end
+    if w then b:SetWidth(w) end
+    b:Show()
+end
+function E:Manager()
+    if self.clean or self.drag or self.slide then return end
+    local full=not self.selected or self.expanded
+    local team=full and self.raid>0
+    local extra=0
+    local count=6
+    for i=7,table.getn(choices) do if available(self,i) then count=count+1 end end
+    extra=math.ceil((count-6)/2)*32
+    local slot=6
+    local line=(team and 290 or 254)+extra
+    self.tools:SetHeight(full and line+40 or 119)
+    for _,b in ipairs({self.managerLabel,self.previewLabel,self.listToggle,self.expand,self.teamLabel}) do b:Hide() end
+    for i,b in ipairs(self.choices) do
+        b:Hide()
+        if full and (i<=6 or available(self,i)) then
+            if i>6 then
+                slot=slot+1
+                at(b,20+math.mod(slot-1,2)*207,154+math.floor((slot-1)/2)*32)
+            end
+            if available(self,i) then b:Enable() else b:Disable() end
+            b:SetChecked((i==3 and self.party or i==4 and self.raid>0 or self.samples[i]) and true or false)
+            b:Show()
+        end
+    end
+    for i,b in ipairs(self.numbers) do
+        if team then show(b,106+(i-1)*79,250+extra) b.text:SetTextColor(1,({10,20,25,40})[i]==self.raid and .8 or 1,({10,20,25,40})[i]==self.raid and .2 or 1)
+        else b:Hide() end
+    end
+    if team then show(self.teamLabel,20,257+extra) end
+    if full then
+        self.rule:Show() self.footerRule:Show() at(self.footerRule,20,line-8)
+        self.managerLabel:Show() self.previewLabel:Show()
+        show(self.listToggle,297,114,128)
+        show(self.layoutButton,104,42,321)
+        show(self.back,20,line,128) show(self.previewButton,158,line,128) show(self.saveButton,296,line,129)
+        show(self.gridCheck,20,81) show(self.snapCheck,226,81)
+    else
+        self.rule:Hide() self.footerRule:Hide()
+        show(self.expand,178,40,120) show(self.layoutButton,18,40,151)
+        show(self.previewButton,306,40,120)
+        show(self.gridCheck,18,80) show(self.snapCheck,117,80)
+        show(self.back,224,76,96) show(self.saveButton,330,76,96)
+    end
+end
+
+function E:BuildChoices(p)
+    self.pick={}
+    self.labels={}
+    for i=1,5 do
+        self.labels[i]=I:Text(p,"",16,0,90,12,I.blue)
+        local row={}
+        self.pick[i]=row
+        for j=1,4 do
+            local col=j
+            local b=I:Button(p,"",0,0,72,function() row.action(col) end)
+            row[j]=b
+        end
+    end
+    self.summary=I:Text(p,"",16,0,300,12,I.blue)
+    self.decor=self:CheckBox(p,"显示装饰",16,0,140,function()
+        local s=E:Checkpoint()
+        E.prefs.Bars.showGryphoon=not E.prefs.Bars.showGryphoon
+        E:Decoration() E:Complete(s)
+    end)
+end
+function E:Controls(a,y)
+    local k=0
+    local function line(label,options,index,fn)
+        k=k+1
+        local row=E.pick[k]
+        row.action=fn
+        local w=math.floor(217/table.getn(options))
+        E.labels[k]:SetText(label) show(E.labels[k],16,y+6)
+        for j,v in ipairs(options) do
+            local b=row[j]
+            show(b,103+(j-1)*w,y,w-4) b.text:SetText(v)
+            b.text:SetTextColor(1,j==index and .8 or 1,j==index and .2 or 1)
+            I:Tint(b,j==index and I.gold or I.blue,j==index and .22 or .04)
+        end
+        y=y+33
+    end
+    local function hint(text)
+        E.summary:SetText(text) show(E.summary,16,y+2)
+        y=y+27
+    end
+    local def={}
+    if a.grid then
+        local h=a.grid<=3
+        local count=h and a.grid or 7-a.grid
+        line("排列方向",{"横向","纵向"},h and 1 or 2,function(i) E:BarGrid(i==1 and count or 7-count) end)
+        line(h and "行数" or "列数",h and {"1 行","2 行","3 行"} or {"1 列","2 列","3 列"},count,function(i) E:BarGrid(h and i or 7-i) end)
+        hint("共 12 个按钮，每"..(h and "行" or "列").." "..12/count.." 个")
+    elseif a.party and self.single then
+        line("选择队友",{"1","2","3","4"},a.party,function(i) E:Select(E.byId["PartyMemberFrame"..i]) end)
+        hint("只调整队友 "..a.party.." 的位置。")
+    else
+        local party=a.party or a.id=="DFUIPartyGrid"
+        if party and self.byId.DFUIPartyGrid and DFUI.Tweaks:Own(51) then
+            line("显示样式",{"头像","团队框体"},a.party and 1 or 2,function(i) E:PartyStyle(i==2) end)
+        end
+        if a.party then
+            local list,h,gap=self:RowInfo()
+            line("排列方向",{"纵向","横向"},gap and (h and 2 or 1),function(i) E:TeamStep("horizontal",i==2) end)
+            if self.prefs.Mini.partyFrameScale and DFUI:GetTempDB("Mini","enabled")~=false then
+                local n=math.floor(self.prefs.Mini.partyFrameScale*100+.5)
+                table.insert(def,{"partyScale","头像大小",70,130,n,n.."%",true})
+            end
+            table.insert(def,{"partyGap","队友间距",0,80,gap or 8,gap or "自定义",true})
+            hint(gap and "整队移动，自己的头像留在原位。" or "保留原位置。修改间距后才排齐。")
+        elseif a.virtual then
+            local db=self:TeamDB(a)
+            if not party then
+                local sizes={10,20,25,40}
+                local idx
+                for j,v in ipairs(sizes) do if self.raid==v then idx=j end end
+                line("预览人数",{"10","20","25","40"},idx,function(i) E:ChooseRaid(sizes[i]) end)
+            end
+            local flow=1
+            for i,s in ipairs(flows) do if s==db.flow then flow=i end end
+            local h=flow>4
+            line("排列方向",{"纵向","横向"},h and 2 or 1,function(i)
+                E:TeamStep("flow",flows[math.mod(flow-1,4)+1+4*(i-1)])
+            end)
+            if not db.compact and not party then
+                line(h and "每行人数" or "每列人数",{"−",db.rows.." 人","+"},2,function(i)
+                    E:TeamStep("rows",math.min(40,math.max(5,db.rows+5*(i-2))))
+                end)
+            end
+            table.insert(def,{"width","成员宽度",48,160,db.width,nil,true})
+            if not db.compact then table.insert(def,{"height","成员高度",12,64,db.height,nil,true}) end
+            table.insert(def,{"gap","成员间距",0,10,db.gap,nil,true})
+            local why=self:TeamConflict(a,a)
+            if why and why~=a.keep then
+                line("空间不足",why=="屏幕边缘" and {"预览调整"} or {"预览调整","保留重叠"},nil,function(i)
+                    if i==1 then E:FitTeam() else a.keep=why E:Refresh() end
+                end)
+                hint(why=="屏幕边缘" and "框体超出画面，请调整位置或大小。" or "挡住了"..why.."。可试排或保留原位置。")
+            elseif db.compact then hint("紧凑模式固定高度 12、容量 40，隐藏资源条。")
+            else hint(party and "自己和四位队友，宠物单独排列。" or "预览不改变团队编组。") end
+        end
+    end
+    return y,def
+end
+function E:TeamTools(a,row,hint)
+    local db=self:TeamDB(a)
+    hint("更多设置",db.compact and "紧凑模式下高度与容量固定，隐藏资源条。" or "仅调整所选框体，不改变团队编组。")
+    local function change(k,v) E:TeamStep(k,v) E:Refresh() end
+    local function toggle(k,label)
+        row(label.." · "..(db[k] and "开" or "关"),function() change(k,not db[k]) end)
+    end
+    row(db.flow,function(d)
+        for i,v in ipairs(flows) do
+            if v==db.flow then change("flow",flows[math.mod(i+7+d,8)+1]) return end
+        end
+    end,true)
+    row("整体大小 "..math.floor(db.scale*100+.5).."%",function(d)
+        change("scale",math.min(200,math.max(50,math.floor(db.scale*100+.5)+5*d)))
+    end,true)
+    toggle("smartCenter","按满团居中")
+    toggle("compact","紧凑模式")
+    toggle("headers","显示小队标题")
+    if a.id=="DFUIPartyGrid" then toggle("pets","小队宠物") end
+    row("精确位置",function() E:Panel("props") E:Refresh() end)
+    row("返回",function() E:Panel(nil) E:Refresh() end)
+end
+
+function E:ApplyOptions(t)
+    local scale=t.Mini.partyFrameScale
+    if scale and self.prefs.Mini.partyFrameScale~=scale then
+        for _,a in ipairs(self.items) do if a.party then
+            a.f:SetScale(scale==self.basePrefs.Mini.partyFrameScale and a.originalScale or scale)
+            self:Read(a)
+        end end
+    end
+    self.prefs=self:CloneOptions(t)
+    self:Decoration()
+    for _,a in ipairs(self.items) do if a.virtual then self:UpdateTeam(a) end end
+    self:MuteRoster()
+end
+function E:HasOptions(a)
+    if not self.prefs then return end
+    if a.id=="DFUI_MainBar" then return self.prefs.Bars.showGryphoon~=self.basePrefs.Bars.showGryphoon end
+    local raid,base=self.prefs.Raid,self.basePrefs.Raid
+    local party=a.party or a.id=="DFUIPartyGrid"
+    if party and (self.prefs.Mini.partyFrameScale~=self.basePrefs.Mini.partyFrameScale
+        or raid.partyMode~=base.partyMode or raid.pets~=base.pets) then return true end
+    if a.party and not self.single then
+        for _,v in ipairs(self.items) do
+            if v.party and v.dirty and (v.detached or math.abs(v.x-v.initial.x)>.001 or math.abs(v.y-v.initial.y)>.001) then return true end
+        end
+    end
+    if a.virtual then
+        if party then
+            for _,k in ipairs(geometry) do
+                if partyValue(self.meta,raid,k)~=partyValue(self.original,base,k) then return true end
+            end
+        else
+            for _,k in ipairs(geometry) do if raid[k]~=base[k] then return true end end
+        end
+    end
+end
+function E:ResetOptions(a)
+    local s=self:Checkpoint()
+    local t=self:CloneOptions(self.prefs)
+    local party=a.party or a.id=="DFUIPartyGrid"
+    for _,v in ipairs(s.items) do
+        local b=v.a
+        if b==a or party and (b.party or b.id=="DFUIPartyGrid") then
+            if self.meta.locks[b.id] or self.meta.links[b.id] or self.meta.group[b.id] then
+                I:Say("请先解除"..b.name.."的锁定或跟随。") return
+            end
+        end
+    end
+    if party then
+        t.Mini=self.basePrefs.Mini
+        for _,k in ipairs({"partyMode","pets","hideParty"}) do t.Raid[k]=self.basePrefs.Raid[k] end
+        for _,k in ipairs(geometry) do
+            override(self,k,partyValue(self.original,self.basePrefs.Raid,k),t.Raid[k])
+        end
+    elseif a.virtual then
+        for _,k in ipairs(geometry) do
+            if self.byId.DFUIPartyGrid then
+                override(self,k,partyValue(self.meta,t.Raid,k),self.basePrefs.Raid[k])
+            end
+            t.Raid[k]=self.basePrefs.Raid[k]
+        end
+    else t.Bars=self.basePrefs.Bars end
+    self:ApplyOptions(t)
+    self:RestoreMembers(a,party)
+    if a.prefix then self:RaiseStack(s,a) end
+    if party then self:Party(true,true) end
+    self:Complete(s)
+end
+
+-- Reuse a small pool of dashed outlines for the original footprint of a trial.
+function E:TrialMarks(t)
+    if self.outlines then for _,f in ipairs(self.outlines) do f:Hide() end end
+    if not t or t.kind=="load" then return end
+    self.outlines=self.outlines or {}
+    local n=0
+    for _,v in ipairs(t.before.items) do
+        local a=v.a
+        if (v.x~=a.x or v.y~=a.y or v.w~=a.w or v.h~=a.h) and (a.box:IsShown() or a==self.selected) then
+            n=n+1
+            local f=self.outlines[n]
+            if not f then
+                f=CreateFrame("Frame",nil,self.view)
+                self.outlines[n]=f
+                f:SetFrameLevel(112) f:EnableMouse(false)
+                f.dashes={}
+                for j=1,32 do
+                    local r=f:CreateTexture(nil,"OVERLAY")
+                    r:SetTexture(1,.87,.52,.75)
+                    f.dashes[j]=r
+                end
+            end
+            at(f,v.x,v.y) f:SetWidth(v.w) f:SetHeight(v.h)
+            for j,r in ipairs(f.dashes) do
+                local vertical=j>16
+                local side=math.mod(math.floor((j-1)/8),2)
+                local amount=math.mod(j-1,8)/8
+                r:SetWidth(vertical and 1 or v.w/13)
+                r:SetHeight(vertical and v.h/13 or 1)
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT",f,"TOPLEFT",v.w*(vertical and side or amount),-v.h*(vertical and amount or side))
+            end
+            f:Show()
+        end
+    end
+end
+end

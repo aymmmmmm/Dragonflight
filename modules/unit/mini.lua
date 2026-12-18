@@ -178,6 +178,16 @@ DFUI:NewMod("Mini", 1, function()
             end
         end)
 
+        -- pet.blp 的内孔中心在 (24.5,24)，原生边框顶部向下偏 2。
+        PetFrameTexture:SetTexture(self.path .. "pet")
+        PetFrameTexture:SetTexCoord(0, 1, 0, 1)
+        PetFrameTexture:SetDrawLayer("BACKGROUND")
+        if PetPortrait then
+            PetPortrait:ClearAllPoints()
+            PetPortrait:SetPoint("CENTER", PetFrameTexture, "TOPLEFT", 24.5, -24)
+            PetPortrait:SetWidth(36)
+            PetPortrait:SetHeight(36)
+        end
         local new_PetFrame_Update = _G.PetFrame_Update
         _G.PetFrame_Update = function()
             new_PetFrame_Update()
@@ -190,7 +200,7 @@ DFUI:NewMod("Mini", 1, function()
             PetFrameManaBar:SetAlpha(0)
             PetFrameManaBar:Hide()
             PetFrameTexture:SetTexture(Setup.path .. "pet")
-            PetFrameTexture:SetDrawLayer("BACKGROUND")
+            PetFrameTexture:SetTexCoord(0, 1, 0, 1)
             if not DFUI_FRAMEPOS or not DFUI_FRAMEPOS["PetFrame"] then
                 PetFrame:ClearAllPoints()
                 PetFrame:SetPoint("BOTTOM", PlayerFrame, -10, -30)
@@ -262,8 +272,11 @@ DFUI:NewMod("Mini", 1, function()
         end)
 
         TargetofTargetTexture:SetTexCoord(0, 1, 0, 1)
-        TargetofTargetTexture:SetPoint("TOPLEFT", -0, 0)
-        TargetofTargetTexture:SetPoint("BOTTOMRIGHT", 20, -15)
+        -- 128×64 等比缩到 112×56，内孔中心 (21.94,22) 对齐原生头像。
+        TargetofTargetTexture:ClearAllPoints()
+        TargetofTargetTexture:SetWidth(112)
+        TargetofTargetTexture:SetHeight(56)
+        TargetofTargetTexture:SetPoint("TOPLEFT", TargetofTargetFrame, "TOPLEFT", .5, -1)
         TargetofTargetFrame:ClearAllPoints()
         TargetofTargetFrame:SetPoint("TOPLEFT", TargetFrame, "BOTTOM", 0, 20)
         TargetofTargetPortrait:SetHeight(32)
