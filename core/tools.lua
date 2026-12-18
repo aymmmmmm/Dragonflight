@@ -57,6 +57,13 @@ function SoftHideFrame(frame)
     frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10000, 10000)
 end
 
+-- Some 1.12 clients return nil on a successful bind. A failed bind may
+-- retain the old texture, so only accept a matching readback in that case.
+function DFUI.TrySetTexture(region, path)
+    local ok = region:SetTexture(path)
+    return (ok and ok ~= 0) or (ok == nil and region:GetTexture() == path)
+end
+
 function HideFrameTextures(frame)
     local regions = {frame:GetRegions()}
     for _, region in ipairs(regions) do
@@ -624,6 +631,24 @@ do
 
     function art.Icon(tex)
         tex:SetTexCoord(4/64, 60/64, 4/64, 60/64)
+    end
+
+    -- The portrait API returns nil on success on some clients.
+    function art.TryPortrait(icon, path)
+        icon:SetTexCoord(0, 1, 0, 1)
+        if not SetPortraitToTexture then return false end
+        local ok, result = pcall(SetPortraitToTexture, icon, path)
+        return ok and result ~= false and result ~= 0
+    end
+
+    -- Size by the diagonal when a circular socket must display a square.
+    -- The caller keeps the socket center fixed, including in the preview.
+    function art.Portrait(icon, path, diameter)
+        if art.TryPortrait(icon, path) then return diameter end
+        icon:SetTexture(nil)
+        icon:SetTexture(path)
+        art.Icon(icon)
+        return diameter / math.sqrt(2)
     end
 
     -- 池化纹理可能刚画过染色图、空槽或发光层。每次重新指定裁剪和颜色。

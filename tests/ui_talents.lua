@@ -42,7 +42,11 @@ DFUI:InitTempDB()
 DFUI_CUR_PROFILE = {}
 GameTooltip, TalentMicroButton = CreateFrame(), CreateFrame()
 PlaySound, UpdateMicroButtons = noop, noop
-SetPortraitToTexture = function(tex, path) tex:SetTexture(path) end
+local failedHeader
+SetPortraitToTexture = function(tex, path)
+    if path=="icon2" then failedHeader=tex error("mask unavailable") end
+    tex:SetTexture(path)
+end
 UnitCharacterPoints = function() return unspent end
 IsShiftKeyDown = function() return shift end
 GetTalentTabInfo = function(tab) return "Test"..tab, "icon"..tab, 0, "magefire" end
@@ -389,3 +393,5 @@ do
     log("PASS: plan limits, horizontal and vertical focus, removal guards, live mode and target deltas")
 end
 log("PASS: DFUI talent layout, rank badges, planning and learning, tiers",tiers)
+
+assert(failedHeader and failedHeader.tex=="icon2" and failedHeader.uv[1]==4/64 and failedHeader.uv[2]==60/64)

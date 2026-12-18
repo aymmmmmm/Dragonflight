@@ -229,7 +229,9 @@ DFUI:NewMod("Bags", 1, function()
                 local texture = GetInventoryItemTexture("player", ContainerIDToInventoryID(bagID))
 
                 if texture then
-                    SetPortraitToTexture(iconTexture, texture)
+                    local iconSize = DFUI.ItemArt.Portrait(iconTexture, texture, self.iconSize)
+                    iconTexture:SetWidth(iconSize)
+                    iconTexture:SetHeight(iconSize)
                     iconTexture:Show()
                 else
                     iconTexture:Hide()

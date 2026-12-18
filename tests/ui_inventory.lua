@@ -419,7 +419,23 @@ do
     function GetBindingKey(id) assert(id=="TOGGLEBACKPACK") return "B" end
     function GameTooltip:SetOwner(btn,at) assert(btn==w.avatar) side=at end
     local a=w.avatar
-    assert(w.portrait.width==36 and w.portrait.height==36 and w.portrait.x==-4 and w.portrait.y==1)
+    local size=36/math.sqrt(2)
+    local saved=SetPortraitToTexture
+    for _,mode in ipairs({"error","zero","ok"}) do
+        local sample=CreateFrame("Frame")
+        sample.edges={sample:CreateTexture()}
+        SetPortraitToTexture=function(t,path)
+            if mode=="error" then error("invalid mask") end
+            if mode=="zero" then return 0 end
+            t:SetTexture(path)
+        end
+        I:Portrait(sample,"Interface\\Icons\\INV_Box_01")
+        local p=sample.portrait
+        assert(p.width==(mode=="ok" and 36 or size) and p.height==p.width)
+        assert(p.x+p.width/2==14 and p.y-p.width/2==-17.5 and p.r=="Interface\\Icons\\INV_Box_01")
+    end
+    SetPortraitToTexture=saved
+    assert(w.portrait.width==size and w.portrait.height==size and w.portrait.x==14-size/2 and w.portrait.y==size/2-17.5)
     assert(a.width==50 and a.height==40 and a.x==3 and a.y==-3)
     assert(not a.ring and a.glow.width==36 and a.glow.height==36 and a.glow.x==-3 and a.glow.y==3)
     assert(a.glow.r==I.art.."bags-atlas.tga" and a.glow.blend=="ADD" and not a.glow:IsShown())

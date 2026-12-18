@@ -589,12 +589,12 @@ DFUI:NewMod("Talents", 1, function()
         learned:SetPoint("LEFT", name, "RIGHT", 9, 0)
         learned:SetTextColor(0.80, 0.73, 0.59)
         learned:Hide()
-        if SetPortraitToTexture then
-            SetPortraitToTexture(icon, iconPath)
+        if DFUI.ItemArt.TryPortrait(icon, iconPath) then
             local ring = DFUI.AddPortraitRing(icon, holder, 36)
             ring:SetVertexColor(0.79, 0.73, 0.62)
         else
             icon:SetTexture(iconPath)
+            DFUI.ItemArt.Icon(icon)
             local outline = holder:CreateTexture(nil, "OVERLAY")
             outline:SetTexture(TEX .. "actionbars\\border.blp")
             outline:SetAllPoints(icon)
