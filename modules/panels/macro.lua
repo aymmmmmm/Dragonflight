@@ -36,9 +36,68 @@ DFUI:NewMod("Macros", 5, function()
 
     local SkinMacroPopupFrame  -- 前置声明，在 SkinMacroFrame 末尾调用
 
+    local missingIcon = "Interface\\Icons\\INV_Misc_QuestionMark"
+    local function resolveIcon(texture)
+        if not texture or texture=="" then return missingIcon end
+        local key = string.lower(tostring(texture))
+        key = string.gsub(key, "^interface[\\/]icons[\\/]", "")
+        key = string.gsub(key, "%.blp$", "")
+        if string.find(key, "^%d+$") then
+            local index = tonumber(key)
+            if not GetMacroIconInfo or not GetNumMacroIcons or index<1 or index>GetNumMacroIcons() then
+                return missingIcon
+            end
+            texture = GetMacroIconInfo(index)
+        end
+        if type(texture)~="string" or texture=="" then return missingIcon end
+        if not string.find(texture, "[\\/]") then return "Interface\\Icons\\"..texture end
+        return texture
+    end
+
+    local function showIcon(icon, path)
+        -- On a failed texture load the normal texture can still be the previous macro.
+        if icon:GetTexture()~=path and not DFUI.TrySetTexture(icon,path) then
+            icon:SetTexture(nil)
+            path = missingIcon
+            icon:SetTexture(path)
+        end
+        icon:Show()
+        return path
+    end
+
+    local function refreshIcons()
+        if not MacroFrame then return end
+        local account, personal = GetNumMacros()
+        local base = MacroFrame.macroBase or 0
+        local used = base==0 and account or personal
+        for i=1,18 do
+            local icon = getglobal("MacroButton"..i.."Icon")
+            if icon then
+                if i<=used then
+                    local _, texture = GetMacroInfo(base+i)
+                    local path = showIcon(icon, resolveIcon(texture))
+                    if MacroFrame.selectedMacro==base+i and MacroFrameSelectedMacroButtonIcon then
+                        showIcon(MacroFrameSelectedMacroButtonIcon, path)
+                    end
+                else
+                    icon:Hide()
+                end
+            end
+        end
+    end
+
+    local hooked
+    local function hookIcons()
+        if hooked or not MacroFrame_Update then return end
+        hooksecurefunc("MacroFrame_Update", refreshIcons, true)
+        hooked = true
+    end
+    hookIcons()
+
     local function SkinMacroFrame()
         if skinned or not MacroFrame then return end
         skinned = true
+        hookIcons()
 
         HideBlizzardTextures(MacroFrame)
 
@@ -124,6 +183,7 @@ DFUI:NewMod("Macros", 5, function()
         DFUI.SkinActionButtons(MacroNewButton, MacroEditButton, MacroDeleteButton, MacroExitButton)
         CenterFrame(MacroFrame)
         HookScript(MacroFrame, "OnShow", function()
+            refreshIcons()
             customBg:Show()
             -- 同步 customBg.Tabs 选中态到原生当前 Tab
             local sel = PanelTemplates_GetSelectedTab(MacroFrame) or 1
