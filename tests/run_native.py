@@ -130,12 +130,19 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     print('PASS: DFUI only, 8 locales, 61 native owners and toggles, no required addon or external media root')
     for locale in ('zhCN','enUS'):
         subprocess.run([lua,'tests/plate_integration.lua',locale,'fixture'],cwd=addon,check=True)
+        subprocess.run([lua,'tests/plate_combat.lua',locale,'finisher'],cwd=addon,check=True)
     for locale in langs:
+        subprocess.run([lua,'tests/plate_combat.lua',locale,'judgement'],cwd=addon,check=True)
         subprocess.run([lua,'tests/plate_integration.lua',locale,'data'],cwd=addon,check=True)
+        subprocess.run([lua,'tests/plate_combat.lua',locale,'logs'],cwd=addon,check=True)
+        subprocess.run([lua,'tests/plate_render.lua',locale],cwd=addon,check=True)
         subprocess.run([lua,'tests/plate_native.lua',locale],cwd=addon,check=True)
+        subprocess.run([lua,'tests/plate_native.lua',locale,'super'],cwd=addon,check=True)
         if locale in ('zhCN','enUS'):
-            for mode in ('import','super','turtle','pool'):
+            for mode in ('import','turtle','pool'):
                 subprocess.run([lua,'tests/plate_native.lua',locale,mode],cwd=addon,check=True)
+    from plate_release import check_release
+    check_release(lua, addon, langs)
     for locale in ['zhCN','enUS']:
         result=subprocess.run([lua,'tests/native.lua',locale],cwd=addon,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         output=result.stdout.decode('utf8',errors='replace').replace('\r\n','\n')

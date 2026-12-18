@@ -1,10 +1,11 @@
 -- Lua 5.0.3, addon root. Mock frames and client signals, real catalog, locale data,
 -- UTF-8 helpers, rendering and autoattack. Never touches saved variables.
 local locale=arg and arg[1] or "zhCN"
+local resolution="3840x2160"
 function GetLocale() return locale end
 local now,points,current,focus,spell,looking,attacks,fighting=10,0,nil,nil,false,false,0,true
 function GetTime() return now end
-function GetCVar() return "3840x2160" end
+function GetCVar() return resolution end
 function GetComboPoints() return points end
 function GetGuildInfo() return "Guild" end
 function GetMouseFocus() return focus end
@@ -89,6 +90,8 @@ function DFUI:GetClassColor(key) if key=="MAGE" then return {r=.1,g=.6,b=1} end 
 function DFUI:NewDefaults() end
 local cb,cf
 function P:CombatColors() return cb,cf end
+-- The real scanner's GUID and ownership checks run in plate_native.lua.
+function P:OwnsButton(d,style) return style==c and d.health:GetValue()>0 end
 function P:HPText() return "80%" end
 dofile("core/tools.lua")
 dofile("data/plate_settings.lua")
@@ -207,11 +210,25 @@ end
 d.name,d.kind=next(DFUI_Libs.plateData.critters),"NEUTRAL_NPC"
 refresh() assert(not v.showHealth)
 d.kind="ENEMY_PLAYER" refresh() assert(v.showHealth)
-local totem,icon=next(DFUI_Libs.plateData.totems)
+do
+    -- The basic settings preview only supplies a reaction, without a full theme.
+    local base,edge,alpha=DFUI_Libs.libnameplate:PlateColors("NEUTRAL_NPC",false,{})
+    assert(base and edge==base and alpha==base[4])
+end
+local totem,icon,wrath
+for pattern,path in pairs(DFUI_Libs.plateData.totems) do
+    if path=="spell_fire_totemofwrath" then wrath=pattern else totem,icon=pattern,path end
+end
+assert(totem and wrath)
 d.name,d.kind=totem.." III","ENEMY_NPC"
 refresh() assert(not v.showHealth)
 c.totemIcons,d.target=true,true
 refresh() assert(v.totemIcon==icon and not v.showHealth and not v.name:IsShown())
+d.name=wrath.." III"
+refresh() assert(v.totemName=="spell_fire_totemofwrath" and not v.totemIcon)
+assert(not v.totem:IsShown() and v.name:IsShown() and v.showHealth)
+d.name=totem.." III"
+refresh() assert(v.totemIcon==icon and v.totem:IsShown())
 d.kind="FRIENDLY_PLAYER" refresh() assert(not v.totemIcon and v.showHealth)
 d.name,d.class,d.guild,d.target="Archmage of the Violet Citadel","MAGE","Guild",false
 c.guildName,c.friendlyNameClass,c.friendlyClassColor=true,true,false
@@ -251,15 +268,21 @@ for n=0,5 do
 end
 assert(v.glow:IsShown() and v.outline.border[1]==1 and v.alpha==1)
 cb,cf={.9,0,0,.8},{.5,.5,.5,.8}
+c.highlightColorAlpha=.65
+refresh() assert(v.outline.border[1]==1 and v.outline.border[4]==.65 and v.health.color[1]==.5)
+c.targetHighlight=false
 refresh() assert(v.outline.border[1]==.9 and v.health.color[1]==.5)
 cb,cf={0,.9,0,.8},nil
 refresh() assert(v.outline.border[1]==0 and v.outline.border[2]==.9)
+c.targetHighlight,c.highlightColorAlpha=true,1
+assert(P.animations[d])
 P:Animate(d,.08)
 local half=v.width
 assert(half>120 and half<168)
 d.target=false refresh() P:Animate(d,.2)
 assert(v.width==120 and not v.points[1]:IsShown() and not v.glow:IsShown())
 d.target=true refresh() P:Animate(d,.2)
+assert(not P.animations[d])
 approx(v.width,168) approx(v.health.h,8*1.4*.9)
 assert(v.glow.w==180 and v.glow.h==38)
 c.targetGlow=false refresh() assert(not v.glow:IsShown())
@@ -267,6 +290,24 @@ c.targetGlow=true refresh() assert(v.glow:IsShown())
 local created,before=count,writes
 for n=1,100 do refresh() end
 assert(created==count and p.w==v.width and writes==before)
+do
+    local bar,source=v.health,d.health
+    local set,limits=bar.SetValue,bar.SetMinMaxValues
+    local hp,cap=source.value,source.max
+    local values,ranges=0,0
+    function bar:SetValue(n) values=values+1 set(self,n) end
+    function bar:SetMinMaxValues(a,b) ranges=ranges+1 limits(self,a,b) end
+    for i=1,100 do refresh() end
+    assert(values==0 and ranges==0)
+    source.value=hp-1 refresh()
+    assert(values==1 and ranges==0 and bar.value==hp-1)
+    source.max=cap+1 refresh()
+    assert(values==2 and ranges==1 and bar.max==cap+1)
+    source.value,source.max=hp,cap
+    bar.SetValue,bar.SetMinMaxValues=set,limits
+    refresh()
+    print("PASS: unchanged plate health, value and maximum invalidation")
+end
 local prevY,prevName=v.health.y,v.name.y
 c.healthOffset=c.healthOffset-3
 refresh() assert(v.health.y==prevY-3 and v.name.y==prevName)
@@ -276,7 +317,8 @@ c.width=120 refresh()
 -- Mouse routes, cancellation and safe attack deduplication.
 c.overlap=true refresh()
 assert(not p.mouse and p.w==1 and p.h==1 and v.mouse and p:GetScript("OnMouseDown")==prior)
-v:Fire("OnClick","LeftButton") assert(p.clicks==1)
+v:Fire("OnClick","LeftButton") assert(p.clicks==0)
+v:Fire("OnMouseDown","LeftButton") v:Fire("OnClick","LeftButton") assert(p.clicks==1)
 spell=true refresh() assert(not v.mouse and not p.mouse)
 spell,c.overlap,c.verticalOffset=false,false,15 refresh()
 assert(not p.mouse and v.mouse and p.w==v.w and v.y==15)
@@ -314,6 +356,11 @@ d.serial=d.serial+1
 P:Animate(d,.01)
 assert(not looking and p.clicks==4)
 p:Fire("OnMouseDown","RightButton")
+d.dead=true
+P:Animate(d,.01)
+assert(not looking and p.clicks==4 and not v.pending)
+d.dead=false
+p:Fire("OnMouseDown","RightButton")
 P:Release(d)
 assert(not looking and not v:IsShown() and not v.mouse and p.mouse)
 assert(p.w==90 and p.h==16 and p.scale==1 and p:GetScript("OnMouseDown")==prior)
@@ -323,4 +370,182 @@ p:SetWidth(999)
 d.health:SetAlpha(.4)
 P:Release(d)
 assert(p.w==999 and d.health.alpha==.4)
+-- Exercise the actual renderer in a clean classic binding. GUI font scale
+-- must not affect the saved combat font or the game's effective scale.
+do
+    for k,def in pairs(DFUI.PlateSettings.keys) do c[k]=def.default end
+    for _,set in ipairs(DFUI.PlateSettings.dragonflight) do
+        for key,value in pairs(set) do c[key]=value end
+    end
+    DFUI.tempDB["GUI-Dragonflight"]={}
+    d.name=string.rep("巨龙测试",8)
+    current=d.name
+    d.elite,d.level,d.target,d.unit="elite",62,true,"target"
+    c.showHP,c.comboPoints,c.shortNames=true,true,false
+    points=5
+    d.levelIcon:Show()
+    d.raidIcon:Hide()
+    local mark=1
+    function GetRaidTargetIndex() return mark end
+    resolution,UIParent.scale="1366x768",1
+    refresh()
+    local view=d.view
+    local g=view.classic
+    assert(g.baseW==110 and g.baseH==45 and view.health.w==86 and view.health.h==4)
+    assert(g.castGap==2 and g.castH==8 and g.icon==10 and g.nameBottom==4)
+    assert(view.w==88 and view.h==24 and p.w==88 and p.h==24)
+    assert(view.hp.y<view.health.y-4 and view.level.x>43 and view.skull.rel==view.level)
+    assert(string.sub(view.name.text,-3)=="…" and view.name:GetStringWidth()<=86)
+    assert(view.comboCount==5 and view.points[1].y>view.name.y)
+    assert(view.layer==30 and view.markers.layer>view.layer and view.outline.border[1]==1)
+    for i=1,8 do
+        mark=i refresh()
+        assert(view.raid.w==22 and view.raid.x+11<-43-5)
+        assert(view.raid.uv[1]==math.mod(i-1,4)/4 and view.raid.uv[3]==math.floor((i-1)/4)/4)
+    end
+    local previous=writes
+    for i=1,20 do refresh() end
+    assert(previous==writes,"static layout performed unnecessary writes")
+    local cases=0
+    for _,res in ipairs({"1366x768","1920x1080","2560x1440","3440x1440"}) do
+        resolution=res
+        local _,_,height=string.find(res,"x(%d+)")
+        for step=7,15 do
+            DFUI.tempDB["GUI-Dragonflight"].guiFontScale=step/10
+            for _,scale in ipairs({1,.8,.64}) do
+                UIParent.scale=scale refresh()
+                local pixel=768/tonumber(height)/scale
+                approx(g.pixel,pixel)
+                if arg[2]=="metrics" then
+                    print("METRIC",locale,res,step/10,scale,pixel,g.width,g.height,g.castH,g.castGap,g.icon,
+                        g.mark,g.hitW,g.hitH,g.nameBottom,g.raidCX,g.raidCY,g.sideX,g.levelY)
+                end
+                approx(view.outline.edge,pixel)
+                approx(p.w,view.w*scale) approx(p.h,view.h*scale)
+                assert(view.fontSize==12 and g.hitH>g.height and g.hitH<g.baseH)
+                for _,n in ipairs({g.width,g.height,g.castH,g.castGap,g.icon,g.mark,g.hitH,g.hitW}) do
+                    approx(n/pixel,math.floor(n/pixel+.5))
+                end
+                for _,pair in ipairs({{86,g.width},{4,g.height},{8,g.castH},{2,g.castGap},{10,g.icon},{22,g.mark}}) do
+                    assert(math.abs(pair[1]-pair[2])<=pixel+.0001)
+                end
+                local preview={}
+                P:ClassicGeometry(preview,c,pixel,0,12,true,false,true,5,true)
+                P:ClassicRows(preview,false,0)
+                for _,k in ipairs({"width","height","hitH","hitW","upper","lower","levelY","raidCX","castGap"}) do
+                    approx(g[k],preview[k])
+                end
+                P:ClassicGeometry(preview,c,pixel,0,12,true,false,true,5,true,true)
+                approx(preview.height,g.height) approx(preview.hitH,g.hitH)
+                approx(preview.castGap,g.castGap)
+                assert(math.abs(preview.castH-12)<=pixel+.0001 and math.abs(preview.icon-14)<=pixel+.0001)
+                assert(preview.raidCX+preview.mark/2<-preview.width/2-preview.icon/2)
+                local oldName,oldKind=d.name,d.kind
+                d.name,d.kind,d.target,d.health.value="Ally","FRIENDLY_PLAYER",false,100
+                c.friendlyNameOnly,c.nameOnlyThrough=true,true
+                refresh()
+                assert(view.nameOnly and not view.showHealth and not p.mouse and not view.mouse and view.raid:IsShown())
+                approx(p.w,view.w*scale) approx(p.h,view.h*scale)
+                assert(view.w<=20+3*pixel and not view.level:IsShown() and not view.skull:IsShown())
+                if arg[2]=="metrics" then
+                    print("MIXED",locale,res,step/10,scale,pixel,preview.castH,preview.icon,preview.columns,view.w,view.h)
+                end
+                c.friendlyNameOnly,c.nameOnlyThrough=false,false
+                d.name,d.kind,d.target=oldName,oldKind,true
+                refresh() g=view.classic
+            end
+            cases=cases+1
+        end
+    end
+    c.targetZoom=true
+    resolution,UIParent.scale="1366x768",1
+    for i=1,20 do
+        d.target=true UIParent.scale=.73 refresh() P:Animate(d,.2)
+        assert(view.width>86)
+        d.target=false UIParent.scale=1 refresh() P:Animate(d,.2)
+        assert(view.width==86 and view.health.h==4 and p.w==88 and p.h==24 and view.layer==3)
+    end
+    -- Simulated hit test in the physical plane, including every side and
+    -- the adjacent outside pixels. Dispatch only to the enabled surface.
+    local function hit(x,y)
+        local n=0
+        for _,f in ipairs({p,view}) do
+            if f.mouse and math.abs(x)<=f.w*f.scale/2 and math.abs(y-(f==view and view.y or 0))<=f.h*f.scale/2 then
+                n=n+1
+                if f==view then f:Fire("OnMouseDown","LeftButton") f:Fire("OnClick","LeftButton")
+                else f:Click("LeftButton") end
+            end
+        end
+        return n
+    end
+    for _,offset in ipairs({0,18,-18}) do
+        for _,overlap in ipairs({false,true}) do
+            c.verticalOffset,c.overlap=offset,overlap
+            refresh()
+            assert((not not view.mouse)==(overlap or offset~=0))
+            local clicks=p.clicks
+            assert(hit(0,offset)==1)
+            for _,side in ipairs({1,-1}) do
+                assert(hit(44*side,offset)==1 and hit(0,offset+12*side)==1)
+                assert(hit(45*side,offset)==0 and hit(0,offset+13*side)==0)
+            end
+            assert(p.clicks==clicks+5)
+            c.clickThrough=true refresh() assert(hit(0,offset)==0)
+            c.clickThrough=false refresh() assert(hit(0,offset)==1)
+            spell=true refresh() assert(hit(0,offset)==0)
+            spell=false refresh() assert(hit(0,offset)==1)
+            local source=view.mouse and view or p
+            for _,dt in ipairs({.49,.5,.51}) do
+                clicks=p.clicks
+                source:Fire("OnMouseDown","RightButton")
+                now=now+dt looking=false P:Animate(d,.01) refresh()
+                assert(p.clicks==clicks+(dt<=.5 and 1 or 0) and not view.pending)
+            end
+        end
+    end
+    local cursor=20
+    function GetCursorPosition() return cursor,100 end
+    local clicks=p.clicks
+    view:Fire("OnMouseDown","LeftButton")
+    d.serial=d.serial+1
+    view:Fire("OnClick","LeftButton")
+    assert(p.clicks==clicks,"stale left press selected a recycled unit")
+    view:Fire("OnMouseDown","RightButton")
+    cursor=26 P:Animate(d,.01)
+    cursor=20 looking=false P:Animate(d,.01)
+    assert(p.clicks==clicks and not view.pending)
+    view:Fire("OnMouseDown","RightButton")
+    c.verticalOffset=12 refresh()
+    assert(not looking and not view.pending and p.clicks==clicks)
+    c.plateLayout="legacyLayout" refresh()
+    assert(not view.classic and view.level.point=="RIGHT" and not view.arrowRise)
+    d.name,d.guild,d.kind="Ally","Guild","FRIENDLY_PLAYER"
+    c.friendlyNameOnly,c.guildName,c.hideFriendlyPlayer=true,true,true
+    c.keepTarget,c.keepInjured=false,false
+    for _,layout in ipairs({"legacyLayout","dragonflight"}) do
+        for _,proxy in ipairs({true,false}) do
+            c.plateLayout,c.overlap,c.verticalOffset=layout,proxy,0
+            c.nameOnlyThrough,c.clickThrough=false,false
+            d.target,d.health.value=false,100 refresh()
+            assert(view.nameOnly and view.raid:IsShown() and not view.guild:IsShown() and not view.health:IsShown())
+            local priorWrites=writes
+            refresh() assert(writes==priorWrites,"static ally spent layout writes")
+            assert(hit(0,0)==1 and hit(12,0)==0)
+            c.nameOnlyThrough=true refresh() assert(hit(0,0)==0)
+            d.health.value=75 refresh()
+            assert(view.showHealth and view.guild:IsShown() and view.raid:IsShown() and hit(0,0)==1)
+            c.clickThrough=true d.target=true refresh()
+            assert(view.showHealth and view.raid:IsShown() and hit(0,0)==0)
+            d.health.value=100 refresh() assert(view.showHealth and view.raid:IsShown() and hit(0,0)==0)
+            d.target=false refresh() assert(view.nameOnly and view.raid:IsShown() and hit(0,0)==0)
+            d.kind="ENEMY_NPC" c.clickThrough=false refresh()
+            assert(not view.nameOnly and hit(0,0)==1 and view.w>80)
+            d.kind="FRIENDLY_PLAYER"
+        end
+    end
+    print("PASS: compact ally, injury, target, raid, native and proxy click-through",locale)
+    P:Release(d)
+    assert(p.mouse and p.w==90 and p.h==16 and p:GetScript("OnMouseDown")==prior)
+    print("PASS: classic geometry, three UI scales, hit perimeter and drag cancellation",locale,cases)
+end
 print("PASS: plate render "..locale)

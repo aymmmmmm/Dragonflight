@@ -7,7 +7,7 @@ local function store(root,r,create)
     for i=1,n-1 do
         local k=r.parts[i]
         if type(root[k])~="table" then
-            if not create then return end
+            if not create then return nil,nil,root[k]~=nil end
             root[k]={}
         end
         root=root[k]
@@ -21,7 +21,7 @@ local function encode(d,v,a)
     return tostring(v)
 end
 for _,d in ipairs(D.fields) do
-    if d.source or d.key=="rightAttack" or d.key=="useSharedTimers" then
+    if d.source or D.extensions[d.key] then
         local r={def=d,path=d.source or "dfui."..d.key,parts={}}
         for part in string.gfind(r.path,"[^.]+") do table.insert(r.parts,part) end
         r.default=encode(d,d.default,1)
@@ -49,12 +49,16 @@ function P:Read(source)
     local inherited=type(source.appearance)=="table" and source.appearance.border
     local src={border=type(inherited)=="table" and inherited.default or nil}
     for _,r in ipairs(self.fields) do
-        local t,k=store(source,r)
+        local t,k,broken=store(source,r)
         local raw
         if t then raw=t[k] end
         local v,a=decode(r.def,raw,src)
         if v==nil then
-            if raw~=nil then state.invalid=state.invalid+1 state.repaired[r]=true end
+            if raw~=nil or broken then
+                state.invalid=state.invalid+1
+                state.repaired[r]=true
+                state.firstInvalid=state.firstInvalid or r
+            end
             v,a=decode(r.def,r.default,{})
         end
         assign(state,r,v,a)
@@ -67,6 +71,76 @@ function P:Read(source)
     end
     return state
 end
+-- Build from the raw character table, so unselected and unknown keys survive.
+-- Revalidate both the character and its snapshot at confirmation time.
+local function same(a,b)
+    if a==b then return true end
+    if type(a)~="table" or type(b)~="table" then return false end
+    for k,v in pairs(a) do if not same(v,b[k]) then return false end end
+    for k in pairs(b) do if a[k]==nil then return false end end
+    return true
+end
+local function profileName()
+    return DFUI_CUR_PROFILE and DFUI_CUR_PROFILE[UnitName("player")] or "Default"
+end
+function P:ScenePreview(scene,groups,excluded,example)
+    local extra=D.scenes[scene]
+    if not extra then return nil,"invalid" end
+    local char=DFUI_PlatesCharacter
+    if not example and (not self.active or not char or L:Mode()~="full" or type(char.config)~="table") then
+        return nil,"inactive"
+    end
+    local base=example and {} or char.config
+    local current=self:Read(base)
+    if current.firstInvalid then return nil,"invalid",current.firstInvalid end
+    local plan={scene=scene,example=example,owner=char,state=self.active,profile=profileName(),
+        before=N.Clone(base),source=N.Clone(base),original=current.config,rows={},choices={},
+        groups=N.Clone(groups or {true,true,true,true}),excluded=N.Clone(excluded or {})}
+    local sets={D.dragonflight[1],D.dragonflight[2],D.dragonflight[3],extra}
+    for _,r in ipairs(self.fields) do
+        for i,defaults in ipairs(sets) do
+            local value=defaults[r.def.key]
+            if r.def.key=="raidY" and current.config.raidY~=r.def.default then value=nil end
+            if value~=nil then
+                local raw=encode(r.def,value,1)
+                local t,k=store(current.values,r)
+                if t[k]~=raw then
+                    local row={field=r,old=t[k],value=raw,group=i,
+                        selected=plan.groups[i] and not plan.excluded[r.path] or false}
+                    table.insert(plan.choices,row)
+                    if row.selected then
+                        local dest,key=store(plan.source,r,true)
+                        dest[key]=raw
+                        table.insert(plan.rows,row)
+                    end
+                end
+            end
+        end
+    end
+    local result=self:Read(plan.source)
+    if result.invalid>0 then return nil,"invalid" end
+    plan.config=result.config
+    return plan
+end
+function P:SceneBound(plan)
+    return plan and not plan.example and plan.owner==DFUI_PlatesCharacter and self.active
+        and plan.state==self.active and plan.profile==profileName() and L:Mode()=="full"
+end
+function P:SceneCurrent(plan)
+    return self:SceneBound(plan) and same(plan.before,DFUI_PlatesCharacter.config)
+end
+function P:ApplyScene(plan)
+    if not self:SceneCurrent(plan) then return nil,"stale" end
+    -- Only commit a fresh reconstruction of the displayed, checked changes.
+    local fresh=self:ScenePreview(plan.scene,plan.groups,plan.excluded)
+    if not fresh or not same(fresh.source,plan.source) then return nil,"stale" end
+    if not fresh.rows[1] then return nil,"noChanges" end
+    return self:Apply(fresh.source)
+end
+function P:ClassicPreview(groups)
+    return self:ScenePreview("dragonflight",groups)
+end
+P.ApplyClassic=P.ApplyScene
 function P:Edit(r,raw)
     local state=self.active
     if not state or L:Mode()~="full" then return false end
@@ -98,11 +172,16 @@ function P:Edit(r,raw)
 end
 function P:Apply(source)
     if type(source)~="table" or not self.active or L:Mode()~="full" then return end
-    local state=self:Read(source)
     local char=DFUI_PlatesCharacter
-    if state.invalid>0 and source~=char.previous then return end
-    char.previous=char.config
-    char.config=N.Clone(source)
+    if not char or type(char.config)~="table" then return end
+    if same(source,char.config) then return nil,"noChanges" end
+    local copy=N.Clone(source)
+    local state=self:Read(copy)
+    local issue=state.firstInvalid or self:Read(char.config).firstInvalid
+    if issue then return nil,"invalid",issue end
+    if self.cancelScene then self.cancelScene() end
+    if source==char.previous then char.previous=nil else char.previous=char.config end
+    char.config=copy
     state.gui=self.active.gui
     self.active=state
     if DFUI.gui.Settings.base and DFUI.gui.Settings.base.workspace then DFUI.gui.Settings.base.workspace:Invalidate() end

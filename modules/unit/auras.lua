@@ -1178,7 +1178,7 @@ DFUI:NewMod("Auras", 2, function()
         btn.timer = btn:CreateFontString(nil, "OVERLAY")
         DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, 8)
         btn.timer:SetTextColor(1, 1, 1)
-        btn.timer:SetPoint("BOTTOM", btn, "BOTTOM", 0, -2)
+        btn.timer:SetPoint("BOTTOM", btn, "BOTTOM", 0, isDebuff and 0 or -2)
         btn.timer:SetJustifyH("CENTER")
         btn.timer:Hide()
         if isDebuff then
@@ -1189,7 +1189,7 @@ DFUI:NewMod("Auras", 2, function()
             countFrame:SetFrameLevel(btn:GetFrameLevel() + 2)
             btn.count = countFrame:CreateFontString(nil, "OVERLAY")
             btn.count:SetFont("Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
-            btn.count:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
+            btn.count:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, 0)
             btn.count:Hide()
             btn.debuffIndex = index
         else
@@ -1424,7 +1424,7 @@ DFUI:NewMod("Auras", 2, function()
         end
 
         for i = 1, 16 do
-            local texture, stacks, debuffType, debuffName, observed = libdebuff:Slot(data.unit,i)
+            local texture, stacks, debuffType, debuffName, observed, _, ambiguous = libdebuff:Slot(data.unit,i)
             if texture then
                 -- 检测 debuff 变化，清除残留计时器
                 local oldTex = data.debuffs[i].icon:GetTexture()
@@ -1446,10 +1446,13 @@ DFUI:NewMod("Auras", 2, function()
                 else
                     data.debuffs[i].count:Hide()
                 end
-                DFUI.Typography.CombatFont(data.debuffs[i].timer, DFUI.Typography.face, timerFontSize)
+                local btn = data.debuffs[i]
+                local ts, cs = DFUI.DebuffSizes(iconSize, timerFontSize, 8, showTimer and stacks and stacks > 1)
+                btn.timerSize = ts
+                DFUI.Typography.CombatFont(btn.count, DFUI.Typography.face, math.max(5,cs))
                 ApplyTimerColor(data.debuffs[i].timer, timerStyle)
-                -- debuff timer: try auraDurations first (GUID-based), fall back to libdebuff
-                if showTimer then
+                -- Duplicate effects have no reliable per-slot owner.
+                if showTimer and not ambiguous then
                     local duration, timeleft = nil, nil
 
                     -- 1) Player PRIMARY: GetPlayerBuffTimeLeft via texture-matched index
@@ -1473,6 +1476,11 @@ DFUI:NewMod("Auras", 2, function()
                         end
                     end
 
+                    -- Share confirmed reapplications and melee refreshes with the plate.
+                    if not timeleft and guid and observed and observed.start and (observed.id or observed.caster) then
+                        duration=observed.duration
+                        timeleft=observed.start+duration-GetTime()
+                    end
                     -- 2) GUID-based tracking (UNIT_CASTEVENT / Nampower)
                     if not timeleft and guid then
                         local spellId = texToSpell[NormalizeTexture(texture)]
@@ -1507,7 +1515,10 @@ DFUI:NewMod("Auras", 2, function()
                     end
 
                     if duration and timeleft and timeleft > 0 then
-                        data.debuffs[i].timer:SetText(FormatTime(timeleft, timerStyle, true))
+                        local label, fitted = DFUI.FitDebuffText(btn.timer, FormatTime(timeleft, timerStyle, true), iconSize, DFUI.Typography.face, ts, "OUTLINE")
+                        DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, math.max(5,fitted))
+                        btn.timer:SetText(label)
+                        btn._lastTimerText = label
                         data.debuffs[i].timer:Show()
                         data.debuffs[i].timerStart = GetTime() + timeleft - duration
                         data.debuffs[i].timerDuration = duration
@@ -1610,6 +1621,7 @@ DFUI:NewMod("Auras", 2, function()
     end
 
     local function UpdateTargetAuras()
+        libdebuff.targetTimerChanged=nil
         local showBuffs = DFUI:GetTempDB("Auras", "targetBuffs")
         local showDebuffs = DFUI:GetTempDB("Auras", "targetDebuffs")
         local showBuffTimer = DFUI:GetTempDB("Auras", "targetShowBuffTimer")
@@ -1782,6 +1794,11 @@ DFUI:NewMod("Auras", 2, function()
                     local remaining = btn.timerDuration - (GetTime() - btn.timerStart)
                     if remaining > 0 then
                         local newText = FormatTime(remaining, btn.timerStyle, true)
+                        if btn.debuffIndex and btn.timerSize then
+                            local fitted
+                            newText, fitted = DFUI.FitDebuffText(btn.timer, newText, btn:GetWidth(), DFUI.Typography.face, btn.timerSize, "OUTLINE")
+                            DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, math.max(5,fitted))
+                        end
                         if btn._lastTimerText ~= newText then
                             btn.timer:SetText(newText)
                             btn._lastTimerText = newText
@@ -1859,6 +1876,8 @@ DFUI:NewMod("Auras", 2, function()
                 RefreshTimers(unitData.target.buffs, 16, "target", false)
             end
             if ts.targetDebuffTimer and ts.targetDebuffs then
+                -- Combat events can correct a visible timer without another UNIT_AURA.
+                if libdebuff.targetTimerChanged then UpdateTargetAuras() end
                 RefreshTimers(unitData.target.debuffs, 16, "target", true)
             end
         end

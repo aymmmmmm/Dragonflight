@@ -13,7 +13,34 @@ DFUI:NewDefaults("Cooldowns", {
 -- The nameplate text object is owned by the plate pool. Ordinary cooldowns
 -- use the same formatter when the full nameplate style is selected.
 local P=DFUI_Libs.libnameplate
-function P:Timer(text,remaining,c,iconSize,requestedSize)
+-- 层数在右上角，时间在下方。过小的格子优先保留层数。
+function DFUI.DebuffSizes(side, timer, count, both)
+    if both then
+        if side < 12 then return 0, math.min(count, side) end
+        count = math.min(count, math.floor((side-1)/2))
+        timer = math.min(timer, side-count-1)
+    end
+    return math.min(timer, side), math.min(count, side)
+end
+
+-- 只在文字或尺寸变化时测量，避免每帧扫描相同的姓名板文字。
+function DFUI.FitDebuffText(label, value, side, face, size, flags, compact)
+    if size < 5 or side < 6 then return "", size end
+    if label.dfValue==value and label.dfSide==side and label.dfFace==face
+        and label.dfRequested==size and label.dfFlags==flags and label.dfCompact==compact then
+        return label.dfResult,label.dfFitted
+    end
+    label.dfValue,label.dfSide,label.dfFace=value,side,face
+    label.dfRequested,label.dfFlags,label.dfCompact=size,flags,compact
+    local width=side-1
+    if compact and DFUI.MeasureWidth(value,face,size,flags)>width then value=compact end
+    while size>5 and DFUI.MeasureWidth(value,face,size,flags)>width do size=size-1 end
+    if size==5 and DFUI.MeasureWidth(value,face,size,flags)>width then value="" end
+    label.dfResult,label.dfFitted=value,size
+    return value,size
+end
+
+function P:Timer(text,remaining,c,iconSize,requestedSize,stackFontSize)
     if not remaining or remaining<=0 then text:SetText("") return end
     local key,value,unit
     if remaining>356400 then key,value,unit="timerDays",remaining/86400,"d"
@@ -25,16 +52,29 @@ function P:Timer(text,remaining,c,iconSize,requestedSize)
     local size=requestedSize or c.timerSize
     if c.dynamicTimer then size=math.max(size,iconSize and iconSize>0 and math.floor(iconSize*.64+.5) or 16) end
     local font=DFUI.PlateSettings:FontPath(c.timerFont,GetLocale(),c.regionFont)
+    local label,compact
+    if remaining<=5 and c.timerTenths then
+        label=string.format("%.1f",math.floor(remaining*10+.5)/10)
+        compact=tostring(math.ceil(remaining))
+    else
+        label=math.floor(value+.5)..unit
+    end
+    -- 普通冷却数字不受姓名板的尺寸限制。
+    if stackFontSize~=nil then
+        size=DFUI.DebuffSizes(iconSize,size,stackFontSize,stackFontSize>0)
+        label,size=DFUI.FitDebuffText(text,label,iconSize,font,size,"OUTLINE",compact)
+        -- 最窄的图标上，48h 等三字符时长仍可能超宽。
+        if label=="" and unit=="h" and remaining>=86400 and size>=5 then
+            label,size=DFUI.FitDebuffText(text,math.ceil(remaining/86400).."d",iconSize,font,size,"OUTLINE")
+        end
+        if label=="" then text:SetText("") return end
+    end
     if text.dfSize~=size or text.dfFont~=font then
         text:SetFont(font,size,"OUTLINE")
         text.dfSize,text.dfFont=size,font
     end
     text:SetTextColor(rgb[1],rgb[2],rgb[3],c[key.."Alpha"] or 1)
-    if remaining<=5 and c.timerTenths then
-        text:SetText(string.format("%.1f",math.floor(remaining*10+.5)/10))
-    else
-        text:SetText(math.floor(value+.5)..unit)
-    end
+    text:SetText(label)
 end
 
 local function source(cd)

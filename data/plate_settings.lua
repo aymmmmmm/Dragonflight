@@ -57,6 +57,40 @@ field(nil,1,nil,"matchScale",true)
 field(nil,1,nil,"classColor",true)
 field(nil,6,nil,"useSharedTimers",false)
 field(nil,7,nil,"rightAttack",false)
+field(nil,2,nil,"plateLayout","legacyLayout",{"legacyLayout","dragonflight"})
+field(nil,5,nil,"importantCasts",false)
+field(nil,5,nil,"prioritizeDebuffs",false)
+field(nil,3,nil,"friendlyNameOnly",false)
+field(nil,7,nil,"nameOnlyThrough",false)
+field(nil,4,nil,"attackMarker",false)
+P.extensions={rightAttack=true,useSharedTimers=true,plateLayout=true,importantCasts=true,
+    prioritizeDebuffs=true,friendlyNameOnly=true,nameOnlyThrough=true,attackMarker=true}
+
+-- Only explicit style adoption changes these values. Preserve interaction,
+-- visibility, player offsets, zoom, fonts, lists and shared cooldown settings.
+P.dragonflight={
+    {plateLayout="dragonflight",width=110-12*2,healthHeight=4,castHeight=8,verticalHealth=false},
+    {blizzardBorder=false,borderSize=1,pixelPerfect=true,targetHighlight=true,
+        highlightColor={1,1,1},borderEnemy=false,borderNeutral=false,borderFriendlyNPC=false,
+        borderFriendly=false,borderColor={.08,.07,.06},targetGlow=false},
+    {raidAnchor="LEFT",raidSize=22,raidY=0,debuffPosition="TOP",castSpellName=true,
+        importantCasts=true,prioritizeDebuffs=true},
+}
+
+-- Built-in scene deltas. Never mix these with imported presets or account profiles.
+-- Group four is optional. Class colours, cast and aura masters stay player-owned.
+P.sceneOrder={"dragonflight","sceneTank","sceneDamage","sceneHeal","scenePvP"}
+P.scenes={
+    dragonflight={},
+    sceneTank={attackMarker=true,castTargetOnly=false,inactiveAlpha=.85},
+    sceneDamage={castTargetOnly=false,debuffTimers=true,inactiveAlpha=.80},
+    sceneHeal={friendlyNameOnly=true,showHP=true,hpFormat="percent",friendlyNameClass=true},
+    scenePvP={enemyClassColor=true,friendlyClassColor=true,friendlyNameClass=true,
+        totemIcons=true,castTargetOnly=false,inactiveAlpha=.90},
+}
+function P:RequiresEnhanced(d)
+    return d.key=="attackMarker" or d.id and d.id>=70 and d.id<=79
+end
 
 field(1,2,"appearance.border.force_blizz","blizzardBorder",true)
 field(2,2,"global.font_unit","unitFont","client",fonts)

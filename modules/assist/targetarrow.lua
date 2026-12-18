@@ -42,6 +42,7 @@ end
 local function CurrentTexPath()
     return TEX_PATH .. CurrentStyleName()
 end
+DFUI.Assist.TargetArrowTexture=CurrentTexPath
 
 function DFUI.Assist.GetTargetArrowStyleIndex()
     local cur = CurrentStyleName()
@@ -94,8 +95,12 @@ local function MakeArrow(parent)
 end
 
 local function ArrowShow(namePlate)
-    namePlate.Arrow:ClearAllPoints()
-    namePlate.Arrow:SetPoint("BOTTOM", namePlate, "TOP", OFFSET_X, OFFSET_Y)
+    local rise=namePlate.arrowRise or 0
+    if namePlate.Arrow.dfRise~=rise then
+        namePlate.Arrow.dfRise=rise
+        namePlate.Arrow:ClearAllPoints()
+        namePlate.Arrow:SetPoint("BOTTOM", namePlate, "TOP", OFFSET_X, OFFSET_Y+rise)
+    end
     namePlate.Arrow:Show()
 end
 
@@ -105,6 +110,7 @@ local function HideAll()
     end
 end
 
+local current
 local function OnUpdate()
     timer = timer + arg1
     if timer < UPDATE_STEP then return end
@@ -112,9 +118,11 @@ local function OnUpdate()
 
     if ShaguPlates or not DFUI.Assist:IsEnabled("uiTargetArrow") then
         if wasEnabled ~= false then HideAll(); wasEnabled = false end
+        current=nil
         return
     end
     wasEnabled = true
+    local candidate,conflict
 
     if pfUI and pfUI.nameplates then
         -- pfUI 姓名板：直接读 istarget 标志
@@ -122,27 +130,39 @@ local function OnUpdate()
         while getglobal("pfNamePlate" .. index) do
             local np = getglobal("pfNamePlate" .. index)
             if np.Arrow == nil then np.Arrow = MakeArrow(np.health) end
-            if np.istarget then ArrowShow(np) else np.Arrow:Hide() end
+            if np.istarget and np:IsVisible() then
+                if candidate then conflict=true end
+                candidate=np
+            end
             index = index + 1
         end
     else
-        for np,data in pairs(DFUI_Libs.libnameplate:Scan()) do
+        local plates=DFUI_Libs.libnameplate
+        local name=UnitExists("target") and not (UnitIsDead and UnitIsDead("target")) and UnitName("target")
+        local twins,confirmed=0,nil
+        for np,data in pairs(plates:Scan()) do
             local full=data.mode=="full" and data.view
-            local target=full and data.target
-            if not full then target=UnitExists("target") and data.health:GetAlpha()==1 end
+            local target,exact=plates:ArrowTarget(np,data,name)
+            if target~=nil then twins=twins+1 end
             local anchor=full or np
             if data.arrowAnchor and data.arrowAnchor~=anchor and data.arrowAnchor.Arrow then
                 data.arrowAnchor.Arrow:Hide()
             end
             data.arrowAnchor=anchor
             if anchor.Arrow == nil then anchor.Arrow = MakeArrow(anchor) end
-            if np:IsVisible() and target then
-                ArrowShow(anchor)
-            else
-                anchor.Arrow:Hide()
+            if target then
+                if exact then
+                    if confirmed then conflict=true end
+                    confirmed=anchor
+                else candidate=anchor end
             end
         end
+        candidate=confirmed or twins==1 and candidate
     end
+    if conflict then candidate=nil end
+    if current and current~=candidate then current.Arrow:Hide() end
+    current=candidate
+    if current then ArrowShow(current) end
 end
 
 ----------------------------------------------------------------------

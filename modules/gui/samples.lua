@@ -72,10 +72,10 @@ local function fit(w,h,scale)
 end
 -- Include all child regions, not just the base frame. Move the entire group
 -- together so large aura offsets and multi-row layouts keep their geometry.
-function P:FitContent()
+local function bounds(nt,nf)
     local l,r,t,b=1e6,-1e6,-1e6,1e6
-    local function collect(pool,n)
-        for i=1,n do
+    local function collect(pool,start,n)
+        for i=start+1,n do
             local v=pool[i]
             if v:IsShown() then
                 l=math.min(l,v.previewX) r=math.max(r,v.previewX+v.previewW)
@@ -83,20 +83,32 @@ function P:FitContent()
             end
         end
     end
-    collect(self.textures,self.nt)
-    collect(self.texts,self.nf)
-    if r<=l or t<=b then return end
-    local zoom=P.large and P.kind~="Plate" and 2 or 1
-    fit(r-l,t-b,self.requested*zoom)
-    local dx,dy=(r+l)/2,(t+b)/2
-    local function center(pool,n)
-        for i=1,n do
+    collect(P.textures,nt,P.nt)
+    collect(P.texts,nf,P.nf)
+    return r-l,t-b,(l+r)/2,(t+b)/2
+end
+
+local function arrange(nt,nf,x,y,scale)
+    local function move(pool,start,n)
+        for i=start+1,n do
             local v=pool[i]
-            place(v,v.previewX-dx,v.previewY-dy,v.previewW,v.previewH)
+            if scale~=1 and pool==P.texts then
+                local path,size,flags=v:GetFont()
+                if path and size then v:SetFont(path,math.max(1,size*scale),flags) end
+            end
+            place(v,x+v.previewX*scale,y+v.previewY*scale,v.previewW*scale,v.previewH*scale)
         end
     end
-    center(self.textures,self.nt)
-    center(self.texts,self.nf)
+    move(P.textures,nt,P.nt)
+    move(P.texts,nf,P.nf)
+end
+
+function P:FitContent()
+    local w,h,x,y=bounds(0,0)
+    if w<=0 or h<=0 then return end
+    local zoom=P.large and P.kind~="Plate" and 2 or 1
+    fit(w,h,self.requested*zoom)
+    arrange(0,0,-x,-y,1)
 end
 
 local function tint(t,rgb,dark)
@@ -700,76 +712,362 @@ function P:Bars(mode)
 end
 
 -- Fixed absolute values, formatted by the same code as a real plate.
-local sampleHealth={GetMinMaxValues=function() return 0,5000 end,GetValue=function() return 4000 end}
+local sampleHealth={GetMinMaxValues=function() return 0,5000 end,GetValue=function(self) return self.value end}
 local sampleUnit={health=sampleHealth}
-function P:Plate(mode)
+local plateKinds={"ENEMY_PLAYER","FRIENDLY_PLAYER","ENEMY_PLAYER","ENEMY_NPC","FRIENDLY_NPC","NEUTRAL_NPC","ENEMY_NPC"}
+local plateNames={"敌对玩家","友方玩家","敌对玩家","黑石斥候","暴风城卫兵","森林幼鹿","熔火巨人"}
+local plateLevels={60,60,60,58,60,12,62}
+local plateHP={80,80,80,68,100,94,42}
+local plateFilters={
+    ["dfui.friendlyNameOnly"]=true,["dfui.nameOnlyThrough"]=true,
+    ["nameplates.enemynpc"]=true,["nameplates.enemyplayer"]=true,["nameplates.neutralnpc"]=true,
+    ["nameplates.friendlynpc"]=true,["nameplates.friendlyplayer"]=true,
+}
+local function platePick(mode)
+    P:Select("Plate",mode)
+    return true
+end
+-- The full editor needs the entire canvas for its exact offsets and scale.
+local basicPlateStyle={borderColor={.2,.2,.2,1}}
+local function plateGroup(scene,mode,lib,style)
+    local w,h,x,y=bounds(1,0)
+    local opacity=style and mode~=3 and style.inactiveAlpha or 1
+    local top=y-h/2-23
+    for i,id in ipairs({mode==5 and 4 or 5,mode==6 and 4 or 6}) do
+        local kind=plateKinds[id]
+        local visible=not style or lib:HealthVisible({kind=kind,target=false},{},style,plateHP[id]*50,5000)
+        local c=lib:PlateColors(kind,false,style or basicPlateStyle)
+        local left=x+(i==1 and -107 or -25)
+        local row=top-(i-1)*43
+        local hit=box(left,row,132,34,0,0,0,0)
+        P:Hit(hit,id,platePick)
+        text(plateNames[id].."  "..plateLevels[id],left,row,132,17,13):SetAlpha(opacity)
+        if visible then
+            box(left,row-18,132,12,.025,.025,.03,opacity,"BORDER")
+            local fill=box(left+1,row-19,130*plateHP[id]/100,10,c[1],c[2],c[3],opacity)
+            if style then
+                fill:SetTexture(DFUI.PlateSettings:BarPath(style.healthTexture))
+                if style.showHP then text(plateHP[id].."%",left,row-17,132,14,11):SetAlpha(opacity) end
+            end
+        end
+    end
+    place(scene,x-math.max(w+20,272)/2,y+h/2+32,math.max(w+20,272),h+150)
+    scene:SetTexCoord(0,.89,.08,.65)
+    scene:SetVertexColor(.28,.31,.39)
+end
+-- Reuse the renderer's edges and row packing. All sample units are local.
+local function combatSample(lib,c,selected,columns,actor)
+    local names=DFUI_Libs.plateData.dyndebuffs
+    local sample={unit="preview",combatRows={
+        {effect=names["Shadow Word: Pain"],texture="Interface\\Icons\\Spell_Shadow_ShadowWordPain",record={caster="player",start=0,duration=2}},
+        {effect=names["Kidney Shot"],texture="Interface\\Icons\\Ability_Rogue_KidneyShot",record={caster="player",start=0,duration=5}},
+    }}
+    if actor and actor.effects=="mine" then sample.combatRows[2]=nil end
+    local count=lib:SelectDebuffs(sample,c,0)
+    if c.prioritizeDebuffs then count=math.min(count,columns*(selected and 2 or 1)) end
+    return sample.sortedRows,count,sample.ranks
+end
+local function sampleMarker(x,y,font,fs,other)
+    local size=math.min(12,fs)
+    local green=other and .5 or .9
+    box(x,y+(other and 2 or 4),other and 8 or 4,other and 4 or 8,1,green,.22)
+    text(DFUI.PlateSettings:Text(GetLocale(),other and "attackOther" or "attackMe"),x+10,y+size/2+1,5*size,size+2,size,font,"LEFT")
+        :SetTextColor(1,green,.22)
+end
+local function sampleClass(actor)
+    if actor then return DFUI:GetClassColor(actor.class) end
+    return DFUI:GetClassColor("MAGE")
+end
+local function plateBorder(lib,c,actor,background,size,edge,alpha)
+    if size<=0 then return end
+    local outline
+    if actor then
+        P.actorOutlines=P.actorOutlines or {}
+        outline=P.actorOutlines[actor] or CreateFrame("Frame",nil,P.canvas)
+        P.actorOutlines[actor]=outline
+        outline:SetAlpha(actor.target and 1 or c.inactiveAlpha)
+    else
+        outline=P.plateOutline or CreateFrame("Frame",nil,P.canvas)
+        P.plateOutline=outline
+    end
+    local offset=lib:BarOutline(outline,background,size,c.blizzardBorder)
+    outline:SetBackdropBorderColor(edge[1],edge[2],edge[3],alpha)
+    outline:Show()
+    -- Include the frame's outer bounds in the texture-based scene fit.
+    box(background.previewX-offset,background.previewY+offset,background.previewW+2*offset,
+        background.previewH+2*offset,0,0,0,0,"BORDER")
+end
+local function classicSample(lib,c,mode,selected,visible,scale,actor)
+    local kind=plateKinds[mode]
+    local npc=mode==4 or mode==7
+    local channel=actor and actor.channel or mode==3
+    local cast=c.castbar and (selected or not c.castTargetOnly) and mode~=5 and mode~=6 and (not actor or actor.spell)
+    local hp=actor and actor.hp or plateHP[mode]
+    local font,fs,flags,ls,gs=DFUI.PlateSettings:TextStyle(c)
+    local raid=actor and actor.raid or not actor and ((selected and npc) or (P.editKey and string.find(P.editKey,"raidicon")))
+    local guild=c.guildName and mode<=3 and gs or false
+    local combo=selected and c.comboPoints and 5 or 0
+    local count=c.showDebuffs and (not actor or actor.effects) and 2 or 0
+    local g={}
+    local pixel=lib:PlatePixel(scale*(WorldFrame and WorldFrame:GetEffectiveScale() or 1))
+    local important=cast and c.importantCasts and (actor and actor.major or not actor and mode==4) and not channel
+    lib:ClassicGeometry(g,c,pixel,selected and c.targetZoom and 1 or 0,fs,visible,guild,raid,combo,false,important)
+    local effects,ranks
+    if (actor or c.prioritizeDebuffs) and count>0 then
+        effects,count,ranks=combatSample(lib,c,selected,g.columns,actor)
+    end
+    lib:ClassicRows(g,cast,count)
+    local w,h=g.width,g.height
+    local base,edge,a=lib:PlateColors(kind,selected,c)
+    if selected and c.targetGlow then
+        local glow=c.glowColor
+        tile(-w/2-30,15,w+60,h+30,DFUI.PlateSettings.media.."dot","BACKGROUND")
+            :SetVertexColor(glow[1],glow[2],glow[3],c.glowColorAlpha)
+    end
+    if visible then
+        local bg=c.backgroundColor
+        local background=box(-w/2,0,w,h,bg[1],bg[2],bg[3],c.backgroundColorAlpha)
+        plateBorder(lib,c,actor,background,lib:EdgeWidth(P.panel,c,pixel),edge,a)
+        local fill=box(-w/2,c.verticalHealth and -h*(1-hp/100) or 0,c.verticalHealth and w or w*hp/100,
+            c.verticalHealth and h*hp/100 or h,1,1,1,1,"OVERLAY")
+        fill:SetTexture(DFUI.PlateSettings:BarPath(c.healthTexture))
+        local class=mode<=3 and DFUI.tempDB.Nameplates.classColor and sampleClass(actor)
+        if class and ((mode==2 and c.friendlyClassColor) or (mode~=2 and c.enemyClassColor)) then
+            fill:SetVertexColor(class.r,class.g,class.b)
+        else fill:SetVertexColor(unpack(base)) end
+        if c.showHP then
+            local size=DFUI.PlateSettings:HealthTextSize(fs)
+            local value=lib:HPText(sampleUnit,c)
+            local width=math.max(w,DFUI.MeasureWidth(value,font,size,"OUTLINE")+2)
+            local x=c.hpAlign=="LEFT" and -w/2 or c.hpAlign=="RIGHT" and w/2-width or -width/2
+            text(value,x,g.hpTop,width,size+2,size,font,c.hpAlign)
+        end
+    end
+    local name=text("",-w/2,g.nameTop,w,g.nameTop-g.nameBottom,fs,font,nil,flags)
+    name:SetText(lib:PlateName(actor and actor.name or mode==4 and "血色牧师" or plateNames[mode],name,c,c.width))
+    local ally=mode==2 and not selected and c.friendlyNameClass and DFUI.tempDB.Nameplates.classColor and sampleClass(actor)
+    if ally then name:SetTextColor(ally.r,ally.g,ally.b) end
+    if not selected and c.combatName and mode~=2 and mode~=5 then name:SetTextColor(1,.4,.2) end
+    text(plateLevels[mode]..(mode==7 and "+" or ""),g.sideX,g.levelY+(ls+2)/2,ls*4,ls+2,ls,font,"LEFT",flags)
+        :SetTextColor(1,.82,0)
+    if guild then text("<星辰>",-w/2,g.guildTop,w,gs+2,gs,font,nil,flags) end
+    if c.attackMarker and mode==4 and (not actor or actor.victim) then
+        sampleMarker(math.max(g.sideX+ls*2+5,raid and g.raidCX+g.mark/2+4 or 0),g.levelY,font,fs,actor and actor.victim=="other")
+    end
+    if raid then
+        tile(g.raidCX-g.mark/2,g.raidCY+g.mark/2,g.mark,g.mark,DFUI.PlateSettings.media.."raidicons","OVERLAY")
+            :SetTexCoord(.75,1,.25,.5)
+    end
+    for i=1,combo do box((i-(combo+1)/2)*8-2.5,g.comboY+5,5,5,i<4 and 1 or .3,i>2 and 1 or .3,.3,.75) end
+    if cast then
+        local cy=-h-g.castGap
+        local r,green,b=DFUI_Libs.libcast:BarColor(channel,true)
+        box(-w/2,cy,w,g.castH,0,0,0,.85,"BORDER")
+        local progress=tile(-w/2,cy,w*(channel and .35 or .65),g.castH,DFUI.PlateSettings:BarPath(c.healthTexture))
+        progress:SetVertexColor(r,green,b,1)
+        local art=actor and actor.art or important and "Interface\\Icons\\Spell_Holy_Heal02" or icon(channel and 6 or 9)
+        DFUI.ItemArt.Icon(tile(-w/2-g.icon/2,cy+(g.icon-g.castH)/2,g.icon,g.icon,art,"OVERLAY"))
+        local size=g.castFont
+        local y=cy+(size+2-g.castH)/2
+        text(channel and "2.3" or "1.6",g.sideX,y,4*size,size+2,size,font,"LEFT")
+        if important or selected and c.castSpellName then
+            text(actor and actor.spell or mode==4 and "治疗术" or "寒冰箭",-g.labelWidth/2,y,g.labelWidth,size+2,size,font)
+        end
+    end
+    for i=1,count do
+        local x,y=lib:ClassicAura(g,i,count)
+        local s=g.auraSize
+        x,y=x-s/2,y+(g.above and s or 0)
+        if ranks and ranks[i]<=2 then box(x-1,y+1,s+2,s+2,1,.78,.18,1,"BORDER") end
+        tile(x,y,s,s,effects and effects[i].texture or icon(i+3)):SetTexCoord(.07,.93,.07,.93)
+        if c.debuffTimers then lib:Timer(plainText("",x,y,s,s,c.timerSize),effects and effects[i].record.duration or i*3+3,c,s,nil,0) end
+    end
+    if selected and DFUI.Assist:IsEnabled("uiTargetArrow") then
+        tile(-25,g.highest+65,50,60,DFUI.Assist.TargetArrowTexture(),"OVERLAY")
+    end
+    return g
+end
+-- Fixed actors only. No live unit, target, cast or aura lookups in a scene.
+local healArt="Interface\\Icons\\Spell_Holy_Heal02"
+local channelArt="Interface\\Icons\\Spell_Shadow_SiphonMana"
+local plateScenes={
+    dragonflight={
+        {mode=4,name="血色牧师",hp=64,target=true,raid=true,spell="治疗术",art=healArt,major=true,effects="both"},
+        {mode=4,name="血色牧师",hp=47,channel=true,spell="精神鞭笞",art=channelArt,effects="mine"},
+    },
+    sceneTank={
+        {mode=4,name="血色守卫",hp=83,victim="me",effects="mine"},
+        {mode=4,name="血色牧师",hp=64,target=true,raid=true,spell="治疗术",art=healArt,major=true,effects="both"},
+        {mode=4,name="血色暗法师",hp=47,victim="other",channel=true,spell="精神鞭笞",art=channelArt},
+    },
+    sceneDamage={
+        {mode=4,name="血色守卫",hp=83,effects="mine"},
+        {mode=4,name="血色暗法师",hp=47,target=true,raid=true,effects="both"},
+        {mode=4,name="血色牧师",hp=64,spell="治疗术",art=healArt,major=true,effects="mine"},
+    },
+    sceneHeal={
+        {mode=2,name="铁卫·山岚",hp=100,class="WARRIOR",raid=true},
+        {mode=2,name="晨曦",hp=43,class="PRIEST",effects="mine"},
+        {mode=2,name="暮影",hp=100,class="WARLOCK",target=true},
+        {mode=2,name="松风",hp=100,class="DRUID"},
+    },
+    scenePvP={
+        {mode=1,name="铁砧",hp=83,class="WARRIOR",target=true,effects="both"},
+        {mode=2,name="白昼",hp=64,class="PRIEST"},
+        {mode=1,name="夜鸦",hp=47,spell="恐惧术",art="Interface\\Icons\\Spell_Shadow_Possession",major=true},
+        {mode=4,name="根基图腾",hp=100,totem=true},
+    },
+}
+local function plateText(key) return DFUI.PlateSettings:SceneText(key) end
+local function sceneCaption(scene,style,draft)
+    local db=DFUI.tempDB.Nameplates
+    local t=plateText
+    local status=t(draft and (draft.compare and "original" or "preview") or "readonly")
+    local hint
+    if not db.enabled then hint=t("disabled")
+    elseif db.renderMode~="full" or not DFUI.Plates.active then hint=t("inactive")
+    elseif scene=="sceneHeal" then
+        local shown=FRIENDNAMEPLATES_ON
+        local clicks=style.clickThrough and "through" or style.nameOnlyThrough and style.friendlyNameOnly and "namesThrough" or "click"
+        hint=t(shown and "friendsOn" or "friendsOff").." · "..t(clicks).." · "..t(style.showFriendly)
+        if not shown then hint=hint.." · "..t("toggle") end
+    elseif scene=="sceneTank" then
+        hint=not style.attackMarker and t("markerOff") or SUPERWOW_VERSION and (t("attackMe").." / ? / "..t("attackOther")) or t("markerDemo")
+    elseif scene=="scenePvP" and not db.classColor then hint=t("colorsOff")
+    elseif not style.castbar or style.castTargetOnly then hint=t(style.castbar and "onlyCast" or "castOff")
+    elseif not style.showDebuffs then hint=t("debuffOff")
+    elseif not draft then hint=t("applyVia")
+    else hint=style.width.." × "..style.healthHeight end
+    local kept=draft and not draft.compare and DFUI.PlateSettings:Retained(draft)
+    return t(scene).." · "..status.." · "..hint..(kept and " · "..kept or "")
+end
+local function renderScene(self,scene)
+    local host=DFUI.Plates
+    local draft=self.classicPlan
+    if draft and not host:SceneCurrent(draft) then
+        if host.cancelScene then host.cancelScene() end
+        draft=nil
+    end
+    local plan=draft or host:ScenePreview(scene)
+    if not plan then plan=host:ScenePreview(scene,nil,nil,true) end
+    local style=plan.compare and plan.original or plan.config
+    local x=0
+    for i,actor in ipairs(plateScenes[scene]) do
+        local nt,nf=self.nt,self.nf
+        if actor.totem and style.totemIcons then
+            tile(-16,16,32,32,"Interface\\Icons\\Spell_Nature_GroundingTotem"):SetTexCoord(.07,.93,.07,.93)
+        else
+            self:Plate(actor.mode,actor,style)
+        end
+        local width,_,cx=bounds(nt,nf)
+        arrange(nt,nf,x+width/2-cx,actor.target and 8 or 0,1)
+        if not actor.target then
+            for j=nt+1,self.nt do self.textures[j]:SetAlpha(style.inactiveAlpha) end
+            for j=nf+1,self.nf do self.texts[j]:SetAlpha(style.inactiveAlpha) end
+        end
+        x=x+width+16
+    end
+    return sceneCaption(scene,style,draft)
+end
+function P:Plate(mode,actor,style)
     local lib=DFUI_Libs.libnameplate
-    if lib:Mode()=="external" then return "姓名板由外部插件控制，无法预览其设置" end
+    if not actor then
+        self.classicGeometry=nil
+        if lib:Mode()=="external" then
+            if DFUI.Plates.cancelScene then DFUI.Plates.cancelScene() end
+            return plateText("external")
+        end
+        if mode>=8 then return renderScene(self,DFUI.PlateSettings.sceneOrder[mode-7]) end
+        style=DFUI.Plates.active and DFUI.Plates.active.config
+    end
     local d=DFUI.tempDB.Nameplates
-    local style=DFUI.Plates.active and DFUI.Plates.active.config
     local full=style
-    local friendly=mode==2
-    local selected=mode~=3
+    local kind=plateKinds[mode]
+    local friendly=mode==2 or mode==5
+    local scene=not actor and self.pageKind=="Plate" and not DFUI.gui.Settings.detail and
+        tile(0,0,1,1,root.."character\\doll-scene-nightelf.tga","BACKGROUND")
+    local filter=style and plateFilters[self.editKey]
+    local hp=actor and actor.hp or filter and 100 or plateHP[mode]
+    sampleHealth.value=hp*50
+    local selected=actor and actor.target or not actor and mode~=3 and not filter
     local w=style and style.width or 120
     local h=style and style.healthHeight or 10
-    local state=full and "完整模式" or "基础模式"
-    if (d.renderMode=="full")~=(not not full) then state=state.."  ·  重载界面后切换模式" end
-    if not d.enabled then state=state.."  ·  模块已关闭" end
+    local state=plateText(full and "full" or "basic")
+    if (d.renderMode=="full")~=(not not full) then state=state.."  ·  "..plateText("reload") end
+    if not d.enabled then state=state.."  ·  "..plateText("disabled") end
     local caption=state.."  ·  "..w.." × "..h
-    if not full and self.editKey=="matchScale" then caption=caption..(d.matchScale and "  ·  跟随界面缩放" or "  ·  独立缩放") end
+    if not full and self.editKey=="matchScale" then caption=caption..(d.matchScale and "  ·  "..plateText("scaled") or "  ·  "..plateText("independent")) end
     local color,cast=d.classColor,d.castbar
     local font,fontSize,flags,levelSize,guildSize=nil,13,"OUTLINE",13,13
     if full then
         color=d.classColor and ((friendly and style.friendlyClassColor) or (not friendly and style.enemyClassColor))
-        cast=style.castbar and (selected or not style.castTargetOnly)
-        local visibility=friendly and style.showFriendly or style.showHostile
-        if visibility=="hide" or visibility=="0" then caption=caption.."  ·  该类已隐藏" end
+        cast=style.castbar and (selected or not style.castTargetOnly) and (not actor or actor.spell)
+        if (friendly and not FRIENDNAMEPLATES_ON) or (not friendly and not NAMEPLATES_ON) then caption=caption.."  ·  "..plateText("hidden") end
         if selected and style.targetZoom then
             local zoom=1+style.zoomBonus
             w,h=w*zoom,h*zoom*.9
-        elseif not selected then self.canvas:SetAlpha(style.inactiveAlpha) end
+        elseif not selected and not actor then self.canvas:SetAlpha(style.inactiveAlpha) end
         font,fontSize,flags,levelSize,guildSize=DFUI.PlateSettings:TextStyle(style)
     end
-    local c=mode~=4 and color and DFUI:GetClassColor("MAGE")
+    local c=mode<=3 and color and sampleClass(actor)
     local scale=d.matchScale and UIParent:GetScale() or 1
+    if style and lib:FriendlyNameOnly({kind=kind,target=selected},style,sampleHealth.value,5000) then
+        local s=style.raidSize
+        local name=text(actor and actor.name or plateNames[mode],-w/2,fontSize/2+1,w,fontSize+2,fontSize,font,nil,flags)
+        local ally=style.friendlyNameClass and d.classColor and sampleClass(actor)
+        if ally then name:SetTextColor(ally.r,ally.g,ally.b) end
+        local right=string.find(style.raidAnchor,"RIGHT")
+        local side=math.min(w,name:GetStringWidth())/2+3
+        if not actor or actor.raid then
+            tile((right and side or -side-s)+style.raidX,s/2+style.raidY,s,s,DFUI.PlateSettings.media.."raidicons","OVERLAY")
+                :SetTexCoord(0,.25,0,.25)
+        end
+        fit(w+2*s,fontSize+4,scale*(self.large and 2 or 1))
+        return state.."  ·  "..plateText("friendlyNameOnly").."  ·  "..plateText(style.clickThrough and "through" or style.nameOnlyThrough and "namesThrough" or "click")
+    end
+    if style and style.plateLayout=="dragonflight" then
+        local visible=lib:HealthVisible({kind=kind,target=selected},{},style,sampleHealth.value,5000)
+        local g=classicSample(lib,style,mode,selected,visible,scale,actor)
+        if not actor or selected then self.classicGeometry=g end
+        if scene then
+            local sw,sh,sx,sy=bounds(1,0)
+            place(scene,sx-sw/2-10,sy+sh/2+10,sw+20,sh+20)
+            scene:SetVertexColor(.28,.31,.39)
+        end
+        fit(g.width,g.hitH,scale*(self.large and 2 or 1))
+        -- A live layout can keep legacy dimensions, borders and aura placement.
+        -- Only the scene picker names a preset. Here we show the current profile.
+        return plateText("original").."  ·  "..caption..(visible and "" or "  ·  "..plateText("name"))
+    end
     if self.large then scale=scale*2 end
     fit(w+64,h+40,scale)
     local size=style and lib:EdgeWidth(self.panel,style) or 1
     local base,edge,alpha
     local visible=true
     if style then
-        local kind=mode==4 and "ENEMY_NPC" or friendly and "FRIENDLY_PLAYER" or "ENEMY_PLAYER"
-        visible=lib:HealthVisible({kind=kind,target=selected},{},style,4000,5000)
-        if not visible then caption=caption.."  ·  仅显示姓名" end
+        visible=lib:HealthVisible({kind=kind,target=selected},{totemName=actor and actor.totem},style,sampleHealth.value,5000)
+        if not visible then caption=caption.."  ·  "..plateText("name") end
         base,edge,alpha=lib:PlateColors(kind,selected,style)
         if selected and style.targetGlow then
             local gw,gh=style.width+60,style.healthHeight+30
             local glow=style.glowColor
-            tile(-gw/2,(gh-h)/2,gw,gh,DFUI.PlateSettings.media.."dot","BACKGROUND")
+            tile(-gw/2,(gh-h)/2,gw,gh,DFUI.PlateSettings.media.."dot","BORDER")
                 :SetVertexColor(glow[1],glow[2],glow[3],style.glowColorAlpha)
         end
-    else box(-w/2-size,size,w+size*2,h+size*2,.2,.2,.2,1,"BACKGROUND") end
+    else
+        local v=selected and .9 or .2
+        box(-w/2-size,size,w+size*2,h+size*2,v,v*.78,.2,1,"BORDER")
+    end
     if visible then
-        local background=box(-w/2,0,w,h,.04,.045,.055,1,"BORDER")
+        local background=box(-w/2,0,w,h,.04,.045,.055,1,"ARTWORK")
         if style then
             local rgb=style.backgroundColor
             background:SetVertexColor(rgb[1],rgb[2],rgb[3],style.backgroundColorAlpha)
-            if size>0 then
-                local outline=self.plateOutline or CreateFrame("Frame",nil,self.canvas)
-                self.plateOutline=outline
-                local offset=style.blizzardBorder and math.max(size,3) or size
-                outline:ClearAllPoints()
-                outline:SetPoint("TOPLEFT",background,"TOPLEFT",-offset,offset)
-                outline:SetPoint("BOTTOMRIGHT",background,"BOTTOMRIGHT",offset,-offset)
-                outline:SetBackdrop({edgeFile=style.blizzardBorder and DFUI.PlateSettings.media.."border_blizz" or white,
-                    edgeSize=style.blizzardBorder and 6 or size})
-                outline:SetBackdropBorderColor(edge[1],edge[2],edge[3],alpha)
-                outline:Show()
-            end
+            plateBorder(lib,style,actor,background,size,edge,alpha)
         end
         local vertical=style and style.verticalHealth
-        local fill=box(-w/2,vertical and -h*.2 or 0,vertical and w or w*.8,vertical and h*.8 or h,
-            c and c.r or (friendly and .2 or .85),c and c.g or (friendly and .7 or .15),c and c.b or .2)
+        local fill=box(-w/2,vertical and -h*(1-hp/100) or 0,vertical and w or w*hp/100,vertical and h*hp/100 or h,
+            c and c.r or (friendly and .2 or .85),c and c.g or (friendly and .7 or mode==6 and .8 or .15),c and c.b or .2,1,"OVERLAY")
         if style then
             fill:SetTexture(DFUI.PlateSettings:BarPath(style.healthTexture))
             if not c then fill:SetVertexColor(unpack(base)) end
@@ -777,37 +1075,37 @@ function P:Plate(mode)
     end
     local offset=style and style.healthOffset or -4
     local nameTop=visible and fontSize+3-offset or (fontSize+3-h)/2
-    local title=mode==4 and "敌对生物" or friendly and "友方玩家" or "敌对玩家"
-    local nameWidth=math.max(w,4*fontSize)
+    local title=actor and actor.name or plateNames[mode]
+    local nameWidth=math.max(w,(mode==5 and 5 or 4)*fontSize)
     local name=text(title,-nameWidth/2,nameTop,nameWidth,fontSize+3,fontSize,font,nil,flags)
     if style and style.combatName and not friendly then name:SetTextColor(1,.4,.2)
-    elseif style and friendly and style.friendlyNameClass and d.classColor then
-        local class=DFUI:GetClassColor("MAGE")
+    elseif style and mode==2 and style.friendlyNameClass and d.classColor then
+        local class=sampleClass(actor)
         if class then name:SetTextColor(class.r,class.g,class.b) end
     end
     local upper,lower=math.max(size,fontSize-offset),size
     if not visible then upper=math.max(size,(fontSize-h)/2) lower=upper end
-    if style and style.guildName and mode~=4 then
+    if style and style.guildName and mode<=3 then
         -- The friendly example represents a guildmate, the hostile one another guild.
         local guild=text("<星辰>",-w/2,-h-4,w,guildSize+2,guildSize,font,nil,flags)
         guild:SetTextColor(DFUI.PlateSettings:GuildColor(friendly))
-        if friendly then caption=caption.."  ·  同公会示例" end
+        if friendly then caption=caption.."  ·  "..plateText("guild") end
         lower=lower+guildSize+4
     end
     if style and style.comboPoints and selected then
         for i=1,3 do box(w/2-5-(i-1)*(5+3*size),-h-3*size,5,5,1,.55,.1) end
         lower=math.max(lower,5+3*size)
     end
-    local levelWidth=math.max(24,2*levelSize)
-    local level=text("60",-(visible and w/2+5 or 2*fontSize+3)-levelWidth,(-h+levelSize+3)/2,levelWidth,levelSize+3,levelSize,font,"RIGHT",flags)
-    local difficulty=full and GetDifficultyColor and GetDifficultyColor(60)
+    local levelWidth=math.max(24,(mode==7 and 3 or 2)*levelSize)
+    local level=text(plateLevels[mode]..(mode==7 and "+" or ""),-(visible and w/2+5 or nameWidth/2+3)-levelWidth,(-h+levelSize+3)/2,levelWidth,levelSize+3,levelSize,font,"RIGHT",flags)
+    local difficulty=full and GetDifficultyColor and GetDifficultyColor(plateLevels[mode])
     if difficulty then
         level:SetTextColor(DFUI.PlateSettings:LevelColor(difficulty.r,difficulty.g,difficulty.b))
     end
     if visible and style and style.showHP then
         text(lib:HPText(sampleUnit,style),-w/2+2,(fontSize-h)/2,w-4,fontSize,DFUI.PlateSettings:HealthTextSize(fontSize),font,style.hpAlign)
     end
-    if style and self.editKey and string.find(self.editKey,"raidicon") then
+    if style and (actor and actor.raid or self.editKey and string.find(self.editKey,"raidicon")) then
         local anchor,s=style.raidAnchor,style.raidSize
         local x=string.find(anchor,"LEFT") and -w/2 or string.find(anchor,"RIGHT") and w/2-s or -s/2
         local y=string.find(anchor,"TOP") and 0 or string.find(anchor,"BOTTOM") and s-h or (s-h)/2
@@ -816,42 +1114,59 @@ function P:Plate(mode)
         tile(x+style.raidX,y+style.raidY,s,s,DFUI.PlateSettings.media.."raidicons","OVERLAY"):SetTexCoord(.75,1,.25,.5)
     end
     local bottom=-h-lower
-    if cast then
+    if style and style.attackMarker and mode==4 and (not actor or actor.victim) then
+        sampleMarker(nameWidth/2+4,nameTop-fontSize/2,font,fontSize,actor and actor.victim=="other")
+    end
+    if cast and mode~=5 and mode~=6 then
         local ch=style and style.castHeight or 12
+        local important=style and style.importantCasts and (actor and actor.major or not actor and mode==4)
+        if important then ch=math.max(ch,12) end
         local cy=-h-math.max(lower,size*3)
         box(-w/2,cy,w,ch,0,0,0,.85,"BORDER")
-        local progress=box(-w/2,cy,w*.65,ch,.94,.54,.12)
+        local channel=mode==3 or actor and actor.channel
+        local r,g,b=DFUI_Libs.libcast:BarColor(channel,full)
+        local progress=box(-w/2,cy,w*.65,ch,r,g,b)
         if full then
             local side=ch-cy
             progress:SetTexture(DFUI.PlateSettings:BarPath(style.healthTexture))
-            progress:SetVertexColor(.9,.8,0,1)
-            tile(w/2+3*size,0,side,side,icon(1)):SetTexCoord(.1,.9,.1,.9)
+            progress:SetVertexColor(r,g,b,1)
+            DFUI.ItemArt.Icon(tile(w/2+3*size,0,side,side,actor and actor.art or important and healArt or icon(1)))
             text("1.2",-w/2-fontSize*3-4,cy+(fontSize+2-ch)/2,fontSize*3,fontSize+2,fontSize,font,"RIGHT")
-        else tile(-w/2-ch-2,cy,ch,ch,icon(1)) end
-        if not full or style.castSpellName then
+        else DFUI.ItemArt.Icon(tile(-w/2-ch-2,cy,ch,ch,icon(1))) end
+        if not full or important or style.castSpellName then
             local fs=full and fontSize or Type.secondary
             local height=math.max(ch,fs+2)
-            text("寒冰箭",-w/2,cy+(height-ch)/2,w,height,fs,font)
+            text(actor and actor.spell or important and "治疗术" or channel and "奥术飞弹" or mode==7 and "熔岩冲击" or mode==4 and "火球术" or "寒冰箭",-w/2,cy+(height-ch)/2,w,height,fs,font)
         end
         bottom=cy-ch
     end
-    if style and style.showDebuffs then
+    if style and style.showDebuffs and (not actor or actor.effects) then
         local s=style.debuffSize
         local per=math.max(1,math.floor((w+1)/(s+1)))
         local below=style.debuffPosition~="TOP"
         local gap=style.debuffOffset
-        for i=0,3 do
+        local effects,count,ranks=nil,4,nil
+        if actor or style.prioritizeDebuffs then effects,count,ranks=combatSample(lib,style,selected,per,actor) end
+        for i=0,count-1 do
             local x=-w/2+math.mod(i,per)*(s+1)
             local delta=math.floor(i/per)*(s+1)+gap
             local y=below and bottom-delta or upper+s+delta
-            tile(x,y,s,s,icon(i+1))
-            if i==0 and style.debuffStacks then text("3",x,y,s,s,fontSize,font,"RIGHT",flags):SetTextColor(.2,1,.2)
-            elseif style.debuffTimers then
-                local size=style.dynamicTimer and math.max(style.timerSize,math.floor(s*.64+.5)) or style.timerSize
-                local timer=text("",x-s/2,y+(size-s)/2,2*s,size+2,size)
-                lib:Timer(timer,2+i*4,style,s)
+            if ranks and ranks[i+1]<=2 then box(x-1,y+1,s+2,s+2,1,.78,.18,1,"BORDER") end
+            tile(x,y,s,s,effects and effects[i+1].texture or icon(i+1)):SetTexCoord(.07,.93,.07,.93)
+            local stacked=not effects and i==0 and style.debuffStacks
+            local _,cs=DFUI.DebuffSizes(s,style.timerSize,fontSize,stacked and style.debuffTimers)
+            if stacked and cs>=5 then
+                plainText("3",x,y,s,cs,cs,font,"RIGHT",flags):SetTextColor(.2,1,.2)
+            end
+            if style.debuffTimers then
+                local timer=plainText("",x,y,s,s,style.timerSize)
+                lib:Timer(timer,effects and effects[i+1].record.duration or 2+i*4,style,s,nil,stacked and fontSize or 0)
+                if stacked and timer.dfSize then
+                    place(timer,x,y-s+timer.dfSize,s,timer.dfSize)
+                end
             end
         end
     end
+    if scene then plateGroup(scene,mode,lib,style) end
     return caption
 end

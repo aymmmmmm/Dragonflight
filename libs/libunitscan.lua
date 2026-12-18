@@ -1,5 +1,5 @@
 -- Session-only player identity. Never target, inspect, or query a remote unit.
-local U={players={},npcs={},names={},facts={}}
+local U={players={},npcs={},names={},platesByName={},facts={}}
 DFUI_Libs.libunitscan=U
 
 function U:Guid(unit)

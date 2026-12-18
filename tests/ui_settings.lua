@@ -223,7 +223,8 @@ do
     log("PASS: cold index, nine lazy tabs, no duplicate controls or profile edits")
 end
 local normal,hiddenCount=auditSettings()
-local indexed=normal+34+15+2+109 -- Assist, SuperWoW, diagnostics and the full editor
+local fullCount=109+1+5
+local indexed=normal+34+15+2+fullCount -- Assist, SuperWoW, diagnostics and the full editor
 local function click(key,on)
     local w = assert(controls[key],key)
     w:SetChecked(on)
@@ -485,7 +486,7 @@ do
             assert(r.note~="" and not string.find(r.note,"^[A-Za-z]") and r.note~=r.title,r.id)
         end
     end
-    assert(count==109)
+    assert(count==fullCount and S.entries["full.dfui.plateLayout"])
 end
 has("Shiftloot","SuperWoW.shiftloot")
 has("自动拾取","Loot.autoloot")
@@ -501,7 +502,7 @@ local function browse()
         fire(S.nextPage,"OnClick")
     end
     S:Open("full.")
-    assert(table.getn(S.results)==109)
+    assert(table.getn(S.results)==fullCount)
     S:Open("SuperWoW.")
     assert(table.getn(S.results)==15)
     fire(S.rows[1],"OnEnter")
@@ -660,7 +661,7 @@ for _,r in pairs(S.entries) do
         end
     end
 end
-assert(reached==indexed-109-hiddenCount and writes==0)
+assert(reached==indexed-fullCount-hiddenCount and writes==0)
 DFUI.SetTempDBNoCallback=oldSetter
 S:Jump(S.entries["full.nameplates.width"])
 assert(base.selectedTab==9 and not DFUI.Plates.active)
@@ -749,7 +750,7 @@ local function previewTests()
         assert(model.noCooldownCount and start>0 and duration>0 and enable==1)
         model:Show()
     end
-    local samples={Unit=12,Raid=3,Cast=4,Bars=9,Plate=4}
+    local samples={Unit=12,Raid=3,Cast=4,Bars=9,Plate=7+table.getn(DFUI.PlateSettings.sceneOrder)}
     local function chooseMode(i)
         if P.object:IsShown() then
             local picker=P.pickers[P.kind]
@@ -950,11 +951,11 @@ local function previewTests()
         for _,spec in ipairs({{"Mini.totFrameScale","Unit",6},{"Focus.focusDebuffSize","Unit",7},
             {"Shield.shieldGlowWidth","Unit",8},{"HealPredict.showParty","Unit",4},{"Player.restingAlpha","Unit",10},
             {"Bars.petbarScale","Bars",6},{"Bars.shapeshiftSpacing","Bars",7},{"ComboPoints.scale","Bars",9},
-            {"TargetCast.showBar","Cast",4},{"Nameplates.renderMode","Plate",4}}) do
+            {"TargetCast.showBar","Cast",4},{"Nameplates.renderMode","Plate",samples.Plate}}) do
             S:Jump(S.entries[spec[1]])
             assert(P.kind==spec[2] and P.mode==spec[3],spec[1])
         end
-        log("PASS: 32 samples, seven mirrored player borders, aura rows, dropdown, enlarged view, min/max bounds and routing")
+        log("PASS: unit and plate samples, seven mirrored player borders, aura rows, dropdown, enlarged view, min/max bounds and routing")
     end
     -- Compare actual drawing commands on a throwaway profile. The four
     -- nonvisual shield settings depend on combat events or debug output.
@@ -1179,7 +1180,7 @@ local function previewTests()
         local before,count=DFUI.Tweaks.Clone(DFUI.tempDB),writes
         local cases={
             {5,"Raid",3},{7,"Bars",9,true},{8,"Bags",2},
-            {9,"Cast",4,true,"Cast.barWidth"},{9,"Plate",4,false,"Nameplates.renderMode"},
+            {9,"Cast",4,true,"Cast.barWidth"},{9,"Plate",12,false,"Nameplates.renderMode"},
             {10,"Chat",3},{11,"Tooltip",3,false,"Tooltip.toolTipMouse"},
             {11,"Loot",2,false,"Loot.scale"},{12,"Micro",2,true},{13,"Map",2,false,"Map.mapSize"},
             {14,"Unit",12},{15,"Xprep",4,true},{17,"Assist",3,false,"Assist.uiTargetArrow"}
@@ -1374,7 +1375,7 @@ local function previewTests()
     fire(button,"OnShow")
     assert(button.disabled and string.find(button.text:GetText(),"外部插件",1,true))
     P:Select("Plate",1)
-    assert(P.factor==1 and P.nt==0 and string.find(P.caption:GetText(),"外部插件",1,true))
+    assert(P.factor==1 and P.nt==0 and string.find(P.caption:GetText(),DFUI.PlateSettings:SceneText("external"),1,true))
     assert(string.find(S:Reason(S.entries["Ui.showPlates"]),"外部插件",1,true))
     ShaguPlates=external
     local old,config=DFUI.Plates.active,DFUI_PlatesCharacter
@@ -1413,11 +1414,15 @@ local function previewTests()
     assert(gui.footer:IsShown() and gui.rows>=5)
     fire(gui.styles,"OnClick") checkDetail()
     assert(not gui.footer:IsShown() and gui.rows==8)
+    local plateSections={}
     for _,field in ipairs(host.fields) do
+        plateSections[field.record.group]=(plateSections[field.record.group] or 0)+1
         S:LocatePlate(field.record)
         local row=gui.controls[field]
         assert(row:IsShown() and row.input and S:Values(field.record)~=nil,field.path)
     end
+    assert(plateSections["施法条"]==5 and plateSections["减益与名单"]==11 and plateSections["血量与估算"]==7)
+    assert(plateSections["共用冷却样式"]==7 and plateSections["减益倒计时"]==10)
     local language=S.entries["full.global.language"]
     local fontSize=S.entries["full.global.font_size"]
     S:LocatePlate(language)
@@ -1569,18 +1574,71 @@ local function previewTests()
         end
         name:SetText("panel-check")
         local current=host.active.config.width
-        fire(actions["保存样式"],"OnClick")
+        fire(actions[DFUI.PlateSettings:SceneText("save")],"OnClick")
         assert(DFUI_PlatesAccount.profiles["panel-check"])
-        fire(actions["保存样式"],"OnClick")
+        fire(actions[DFUI.PlateSettings:SceneText("save")],"OnClick")
         assert(gui.confirm=="panel-check")
-        fire(actions["下一个"],"OnClick")
+        fire(actions[DFUI.PlateSettings:SceneText("next")],"OnClick")
         assert(not gui.confirm)
         name:SetText("panel-check")
         assert(host:Edit(width.field,"222"))
-        fire(actions["应用样式"],"OnClick") checkDetail()
+        fire(actions[DFUI.PlateSettings:SceneText("useStyle")],"OnClick") checkDetail()
         assert(host.active.config.width==current and gui.footer:IsShown())
-        fire(actions["撤销应用"],"OnClick") checkDetail()
+        fire(actions[DFUI.PlateSettings:SceneText("undo")],"OnClick") checkDetail()
         assert(host.active.config.width==222)
+        local footer=gui.footer
+        local before,backup=DFUI_PlatesCharacter.config,DFUI_PlatesCharacter.previous
+        -- The picker remembers the most recent scene. Check the Dragonflight plan here.
+        P:Select("Plate",8)
+        fire(footer.preview,"OnClick")
+        local draft=footer.classic
+        assert(draft:IsShown() and P.classicPlan and P.classicGeometry and P.mode==8)
+        assert(P.classicGeometry.important and P.classicPlan.config.prioritizeDebuffs)
+        assert(P.classicGeometry.w==86*(P.classicPlan.config.targetZoom and 1.4 or 1))
+        assert(DFUI_PlatesCharacter.config==before and DFUI_PlatesCharacter.previous==backup)
+        checkBounds("classic preview")
+        fire(draft.options[3],"OnClick")
+        assert(not draft.plan.groups[3])
+        assert(not P.classicGeometry.important and not draft.plan.config.prioritizeDebuffs)
+        fire(draft.cancel,"OnClick")
+        assert(not P.classicPlan and host.active.config.width==222 and DFUI_PlatesCharacter.previous==backup)
+        for i,key in ipairs(DFUI.PlateSettings.sceneOrder) do
+            P:Select("Plate",7+i)
+            fire(footer.preview,"OnClick")
+            assert(draft.plan.scene==key and footer.profile.hidden and P.mode==7+i)
+            fire(draft.compare,"OnClick")
+            assert(draft.plan.compare and draft.apply.disabled and not P.classicGeometry)
+            checkBounds("compare "..key)
+            fire(draft.compare,"OnClick")
+            assert(P.classicGeometry and not draft.apply.disabled)
+            fire(draft.list,"OnClick")
+            assert(draft.details and draft.item:IsShown())
+            local field=draft.plan.choices[1].field
+            local n=table.getn(draft.plan.rows)
+            fire(draft.item,"OnClick")
+            assert(table.getn(draft.plan.rows)==n-1 and draft.plan.excluded[field.path])
+            assert(draft.plan.config[field.def.key]==draft.plan.original[field.def.key])
+            fire(draft.next,"OnClick") assert(draft.cursor==2)
+            fire(draft.prev,"OnClick") assert(draft.cursor==1)
+            fire(draft.cancel,"OnClick")
+            assert(not P.classicPlan and not footer.profile.hidden and DFUI_PlatesCharacter.config==before)
+            assert(DFUI_PlatesCharacter.previous==backup)
+        end
+        P:Select("Plate",8)
+        fire(footer.preview,"OnClick")
+        fire(draft.apply,"OnClick")
+        assert(host.active.config.width==86 and host.active.config.plateLayout=="dragonflight")
+        assert(host.active.config.importantCasts and host.active.config.prioritizeDebuffs)
+        assert(S:PlateMode("dfui.friendlyNameOnly")==2 and S:PlateMode("dfui.nameOnlyThrough")==2)
+        assert(S:PlateMode("dfui.importantCasts")==4 and S:PlateMode("dfui.attackMarker")==4)
+        assert(host:Edit(S.entries["full.dfui.friendlyNameOnly"].field,"1"))
+        assert(host:Edit(S.entries["full.dfui.nameOnlyThrough"].field,"1"))
+        P:Select("Plate",2,"dfui.nameOnlyThrough")
+        assert(not P.classicGeometry and string.find(P.caption:GetText(),DFUI.PlateSettings:SceneText("namesThrough"),1,true))
+        checkBounds("friendly name only")
+        fire(actions[DFUI.PlateSettings:SceneText("undo")],"OnClick")
+        assert(host.active.config.width==222 and host.active.config.plateLayout=="legacyLayout")
+        log("PASS: Classic plate draft, live preview, group toggle, cancel, apply and undo")
         -- Applying a profile replaces the live configuration, including its test-only read proxy.
         host.active.config=dofile("tests/plate_trace.lua")(host.active.config)
         assert(host:Edit(width.field,tostring(current)))
@@ -1613,7 +1671,7 @@ local function previewTests()
     log("PASS: inline plate editor, shared preview, resizing, close, search, tabs and scroll return")
     DFUI.Plates.active,DFUI_PlatesCharacter=old,config
     S:Write("Nameplates","renderMode",mode)
-    log("PASS: 109 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states")
+    log("PASS: 115 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states")
     P:Close()
     log("PASS: preview switching, all modes, 6 grids, isolation, reuse, copy, compact, stop on hide")
 end
@@ -2568,7 +2626,7 @@ local function workspaceTests()
         local target,injured,hidden=cfg.keepTarget,cfg.keepInjured,cfg.hideEnemyNPC
         cfg.keepTarget,cfg.keepInjured,cfg.hideEnemyNPC=false,false,true
         sample:Select("Plate",4)
-        assert(sample.plateOutline.hidden and string.find(sample.caption:GetText(),"仅显示姓名",1,true))
+        assert(sample.plateOutline.hidden and string.find(sample.caption:GetText(),DFUI.PlateSettings:SceneText("name"),1,true))
         cfg.keepTarget,cfg.keepInjured,cfg.hideEnemyNPC=target,injured,hidden
         sample:Select("Plate",4)
         assert(sample.plateOutline:IsShown())
@@ -2582,14 +2640,94 @@ local function workspaceTests()
     local row=W.rows[fontSize.id]
     assert(row.label.fontSize==64 and row.h>100 and row.input.y<0)
     assert(S:ResetPlate(fontSize))
+    do
+        local host,char=DFUI.Plates,DFUI_PlatesCharacter
+        local id="full.dfui.plateLayout"
+        local saved,backup=char.config,char.previous
+        local partial={dfui={plateLayout="dragonflight"},nameplates={width="120",heighthealth="8"}}
+        assert(host:Apply(partial))
+        W:Open("完整姓名板",id)
+        local input=W.rows[id].input
+        assert(input.selectedValue=="dragonflight" and input.choiceLabel("dragonflight")~=input.choiceLabel("classicPreview"))
+        assert(input.text:GetText()==input.choiceLabel("dragonflight"))
+        local before=char.config
+        input:StepChoice(-1)
+        local bar=assert(W.styleBar)
+        local draft=bar.classic
+        assert(bar:IsShown() and draft.plan and draft.plan.scene=="dragonflight" and sample.mode==8)
+        assert(input.selectedValue=="dragonflight" and char.config==before and char.previous==saved)
+        for i=1,3 do assert(string.sub(draft.options[i].text:GetText(),1,3)=="[x]") end
+        fire(draft.compare,"OnClick")
+        assert(sample.classicGeometry.h==8 and not sample.classicGeometry.above and draft.apply.disabled)
+        fire(draft.cancel,"OnClick")
+        assert(char.config==before and not draft.plan and host.active.config.blizzardBorder)
+        assert(string.find(sample.caption:GetText(),DFUI.PlateSettings:SceneText("original"),1,true))
+        assert(not string.find(sample.caption:GetText(),DFUI.PlateSettings:SceneText("dragonflight"),1,true))
+        W:Styles(false)
+        sample:Select("Plate",7)
+        sample.pickers.Plate:StepChoice(1)
+        assert(bar:IsShown() and draft.plan and sample.mode==8 and char.config==before)
+        fire(draft.apply,"OnClick")
+        local c=host.active.config
+        assert(char.previous==before and c.width==86 and c.healthHeight==4 and not c.blizzardBorder)
+        assert(c.borderSize==1 and c.targetHighlight and not c.targetGlow and c.debuffPosition=="TOP")
+        assert(char.config.dfui.plateLayout=="dragonflight" and input.text:GetText()==DFUI.PlateSettings:SceneText("dragonflight"))
+        assert(host:Apply(char.previous) and W.SameSnapshot(char.config,partial))
+        input:StepChoice(1)
+        assert(host.active.config.plateLayout=="legacyLayout" and not draft.plan)
+        input:StepChoice(1)
+        assert(draft.plan and input.selectedValue=="legacyLayout" and host.active.config.plateLayout=="legacyLayout")
+        fire(draft.cancel,"OnClick")
+        input:StepChoice(-1)
+        assert(W.SameSnapshot(char.config,partial) and not draft.plan)
+        assert(host:Apply(saved))
+        char.previous=backup
+        W:Styles(false)
+        log("PASS: classic menu and sample draft, mixed profile repair, cancel, undo and layout only")
+    end
     fire(W.styles,"OnClick")
     assert(W.styleBar:IsShown() and W.styleBar.profile)
+    do
+        local bar=W.styleBar
+        local draft=bar.classic
+        local char=DFUI_PlatesCharacter
+        local old,backup=char.config,char.previous
+        bar.picker:StepChoice(1)
+        assert(draft.plan.scene=="sceneTank" and sample.mode==9)
+        sample.pickers.Plate:StepChoice(1)
+        assert(draft.plan.scene=="sceneDamage" and sample.mode==10)
+        fire(draft.options[1],"OnClick")
+        assert(not draft.plan.groups[1])
+        fire(draft.list,"OnClick")
+        assert(draft.plan.choices[1].group==1 and not draft.plan.choices[1].selected)
+        fire(draft.item,"OnClick")
+        local n=0
+        for _,change in ipairs(draft.plan.rows) do if change.group==1 then n=n+1 end end
+        assert(n==1,"re-enabling a single field also enabled its group")
+        old.testStale="changed"
+        fire(draft.apply,"OnClick")
+        assert(draft.plan and draft.plan.before.testStale=="changed" and char.config==old and char.previous==backup)
+        old.testStale=nil
+        local was=pfUI
+        pfUI={nameplates={}}
+        arg1=.3 fire(draft,"OnUpdate")
+        assert(not draft.plan and not sample.classicPlan and char.config==old and char.previous==backup)
+        pfUI=was
+        sample:Select("Plate",11)
+        fire(bar.preview,"OnClick")
+        assert(draft.plan.scene=="sceneHeal" and draft.plan.config.friendlyNameOnly)
+        fire(draft.apply,"OnClick")
+        assert(char.previous==old and DFUI.Plates.active.config.friendlyNameOnly and not draft.plan)
+        assert(DFUI.Plates:Apply(char.previous) and not char.previous and W.SameSnapshot(char.config,old))
+        char.previous=backup
+        log("PASS: workspace scene picker, single-field restore, stale draft, takeover, apply and undo")
+    end
     fire(sample.resize,"OnClick")
     assert(not W.side and sample.large and W.styleBar:IsShown())
     fire(W.styles,"OnClick")
     assert(W.styleBar.hidden)
     fire(sample.resize,"OnClick")
-    local modes={["玩家"]=12,["团队"]=3,["动作条"]=9,["施法条"]=4,["完整姓名板"]=4}
+    local modes={["玩家"]=12,["团队"]=3,["动作条"]=9,["施法条"]=4,["完整姓名板"]=12}
     local tested=0
     for name,count in pairs(modes) do
         W:Open(name)
@@ -2607,7 +2745,7 @@ local function workspaceTests()
             tested=tested+1
         end
     end
-    assert(tested==32)
+    assert(tested==40)
     W:Open("目标")
     fire(sample.toggle,"OnClick")
     assert(not sample.shown and not W.side and W.listWidth>780)
@@ -2632,7 +2770,7 @@ local function workspaceTests()
     end
     W:Open("信息")
     assert(not sample.shown and sample.toggle.hidden)
-    log("PASS: workspace preview, 32 scenes, 64pt text, right/top placement, styles, collapse and reopen")
+    log("PASS: workspace preview, 40 scenes, 64pt text, right/top placement, styles, collapse and reopen")
     W:Open("玩家")
     W:ClearQuery()
     S:Open("目标 图标大小")
@@ -2816,7 +2954,8 @@ local function workspaceTests()
     entryBox:SetText("999999")
     fire(entryBox,"OnEnterPressed")
     assert(S:Values(width)==oldWidth and entryBox:GetText()==oldWidth)
-    assert(string.find(W.notice:GetText(),"范围"))
+    local range=width.field.def.spec
+    assert(string.find(W.notice:GetText(),DFUI.PlateSettings:SceneText("range").." "..range[1].."–"..range[2],1,true))
     W:Open("概览")
     assert(W.objectTitle:IsShown() and W.objectTitle:GetText()=="概览" and W.objectTitle.fontSize>=14)
     local originalScreen=DFUI.GetScreenSizeFor

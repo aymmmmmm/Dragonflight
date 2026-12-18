@@ -151,13 +151,13 @@ function W:Styles(show)
         bar:SetWidth(796) bar:SetHeight(80)
         bar:SetPoint("BOTTOM",self.body,"BOTTOM",0,4)
         P:BuildStyleTools(self,bar)
-        font(self.status,13,780)
+        font(self.status,13,490)
         self.styleBar=bar
     end
     self.confirm=nil
     if show then
         self.styleBar:Show()
-        self.status:SetText("账号样式    输入名称保存，或选择已有样式应用到当前角色")
+        self.styleBar:SyncLabels()
     elseif self.styleBar then
         self.styleBar.profile:ClearFocus()
         self.styleBar:Hide()
@@ -169,7 +169,8 @@ function W:Preview()
     local scene=scenes[name]
     local styles=name=="完整姓名板" and self.styleBar and self.styleBar:IsShown()
     if name=="完整姓名板" then
-        self.styles.text:SetText(styles and "收起样式" or "样式管理")
+        self.styles.text:SetText(DFUI.PlateSettings:SceneText(styles and "fold" or "styles"))
+        if styles then self.styleBar:SyncLabels() end
         self.styles:Show()
     else
         self.styles:Hide()
@@ -406,7 +407,7 @@ function W:Attach(base,home)
     sample.toggle:SetPoint("TOPRIGHT",self.body,"TOPRIGHT",0,-10)
     sample.toggle:SetHeight(32) sample.toggle:SetWidth(118)
     style(sample.toggle)
-    self.styles=button(self.body,"样式管理",110,function() W:Styles(not W.styleBar or not W.styleBar:IsShown()) end)
+    self.styles=button(self.body,"预设与样式",110,function() W:Styles(not W.styleBar or not W.styleBar:IsShown()) end)
     self.styles:SetPoint("RIGHT",sample.toggle,"LEFT",-6,0)
     self.styles:Hide()
     self.footer=CreateFrame("Frame",nil,main)
@@ -726,7 +727,7 @@ function W:Row(r,y)
             end
             style(w)
             if full then
-                local text=DFUI.PlateSettings:Text(P.active.config.settingsLanguage,w.selectedValue)
+                local text=w.choiceLabel(w.selectedValue)
                 w.text:SetText(DFUI.TruncateToWidth(text,w:GetWidth()-16,w.text))
             end
         elseif w.valueText then
@@ -958,7 +959,7 @@ function W:Open(name,id,plan)
         for _,key in ipairs(g.ids) do
             local r=S.entries[key]
             local d=r and r.field and r.field.def
-            local hide=d and d.id and d.id>=70 and d.id<=79 and not SUPERWOW_VERSION
+            local hide=d and DFUI.PlateSettings:RequiresEnhanced(d) and not SUPERWOW_VERSION
                 and not P.active.config.showUnsupported and id~=key
             if r and not hide then
                 if b.selectedTab==1 then b.selectedTab=full and 9 or r.tab end

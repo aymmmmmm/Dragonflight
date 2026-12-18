@@ -1,5 +1,6 @@
 -- DFUI native controls use the same typed catalog as the renderer.
 local S,P,D,T=DFUI.gui.Settings,DFUI.Plates,DFUI.PlateSettings,DFUI.tools
+local function ui(key) return D:SceneText(key) end
 local groups,sections={},{}
 local function kind(d)
     if d.kind=="boolean" then return "checkbox" end
@@ -7,20 +8,27 @@ local function kind(d)
     if d.kind=="number" then return "text" end
     return d.kind
 end
--- Subdivide the long appearance page without renumbering the persisted catalog.
-local groupKeys={1,2,3,4,5,6,7,"nameStyle","barStyle","markerStyle","targetStyle"}
-local appearance={
+-- Split the editor by player task without renumbering the persisted catalog.
+local groupKeys={1,2,3,"combatColors","casts","plateTimers",7,"nameStyle","barStyle","markerStyle","targetStyle",
+    "healthText","debuffs","sharedTimers"}
+local editorGroups={
+    prioritizeDebuffs=13,
+    showHP=12,hpAlign=12,hpFormat=12,estimateHP=12,minImprovements=12,minDamageFraction=12,shortNumbers=12,
+    showDebuffs=13,debuffPosition=13,estimateDebuffs=13,debuffOffset=13,debuffSize=13,debuffStacks=13,
+    ownDebuffs=13,debuffFilter=13,debuffBlacklist=13,debuffWhitelist=13,useSharedTimers=14,comboPoints=10,
     unitFont=8,unitFontSize=8,fontStyle=8,shortNames=8,useUnitFont=8,friendlyNameClass=8,guildName=8,
-    width=9,healthOffset=9,healthHeight=9,healthTexture=9,verticalHealth=9,
+    plateLayout=9,width=9,healthOffset=9,healthHeight=9,healthTexture=9,verticalHealth=9,
     totemIcons=10,raidAnchor=10,raidX=10,raidY=10,raidSize=10,
     targetGlow=11,glowColor=11,targetZoom=11,zoomBonus=11,inactiveAlpha=11,targetHighlight=11,highlightColor=11,
 }
 for i,key in ipairs(groupKeys) do groups[i]=D:Text("zhCN",key) sections[i]={} end
 for _,field in ipairs(P.fields) do
     local d=field.def
-    local group=d.group==2 and appearance[d.key] or d.group
+    local group=editorGroups[d.key] or (d.group==6 and d.mod=="Cooldowns" and 14) or d.group
     local r=S:Add("full",field.path,18,groups[group],D:Label("zhCN",d),D.zhHints[d.id or d.key])
+    r.oldGroup=D:Text("zhCN",d.group)
     r.legacy=D:Label("enUS",d).." "..(D.zhFormerLabels[d.id] or "")
+    if d.key=="plateLayout" then r.legacy=r.legacy.." 巨龙经典 Dragonflight Classic" end
     r.kind,r.default,r.live,r.field=kind(d),field.default,true,field
     field.record=r
     r.editorGroup=group
@@ -35,6 +43,11 @@ function S:PlateStore(r)
     return t,parts[table.getn(parts)]
 end
 function S:PlateMode(key)
+    if string.find(key,"nameOnlyThrough") then return 2 end
+    if string.find(key,"importantCasts") or string.find(key,"attackMarker") or string.find(key,"prioritizeDebuffs") then return 4 end
+    if string.find(key,"friendlynpc") then return 5 end
+    if string.find(key,"neutral") then return 6 end
+    if key=="nameplates.showhostile" then return 1 end
     if string.find(key,"friend") then return 2 end
     if string.find(key,"notargalpha") or string.find(key,"targetcastbar") then return 3 end
     if string.find(key,"npc") then return 4 end
@@ -89,7 +102,22 @@ local function button(parent,text,x,y,width,fn)
     return b
 end
 local function unsupported(d)
-    return d.id and d.id>=70 and d.id<=79 and not SUPERWOW_VERSION
+    return D:RequiresEnhanced(d) and not SUPERWOW_VERSION
+end
+-- Only explicit choices in the full editor open a draft. Restoring a page,
+-- loading a profile and browsing the basic preview must stay read-only.
+function P:OpenScenePreview(index)
+    if not self.active or DFUI_Libs.libnameplate:Mode()~="full" then return end
+    local work=S.base.workspace
+    local footer
+    if work and work.current and work.current.name=="完整姓名板" and not work.searching then
+        if not work.styleBar or not work.styleBar:IsShown() then work:Styles(true) end
+        footer=work.styleBar
+    elseif S.detail and S.detail.footer then
+        footer=S.detail.footer
+        if not footer:IsShown() then footer:Show() S.detail:Layout() end
+    end
+    if footer then footer.previewScene(index) return true end
 end
 local function createRow(f,field)
     local d,r=field.def,field.record
@@ -101,17 +129,24 @@ local function createRow(f,field)
     T.UntrackFont(row.label)
     local w
     local function commit(value)
+        if d.key=="plateLayout" and value=="classicPreview" then
+            -- This menu action is never a saved layout. Reset the control
+            -- even if the preview is cancelled or blocked by invalid fields.
+            row:Sync(P.active.config)
+            P:OpenScenePreview(1)
+            return
+        end
         if d.key=="menuFontSize" then f.focus=field end
         if r.kind=="list" and S.base.workspace and not string.find(value,"%S") and S:Values(r)~="" then
             w:SetText((S:Values(r)))
-            S.base.workspace:Ask(r,r.title.."\n\n将清空这份名单。",function() P:Edit(field,"") end)
+            S.base.workspace:Ask(r,D:Label(D:SceneLanguage(),d).."\n\n"..ui("clearList"),function() P:Edit(field,"") end)
             return
         end
         if not P:Edit(field,value) then
             f:Refresh()
-            local detail="输入无效"
-            if d.kind=="number" then detail="有效范围 "..d.spec[1].."–"..d.spec[2].."，已保留原值"
-            elseif d.kind=="color" then detail="请输入四个 0–1 数值，以英文逗号分隔" end
+            local detail=ui("invalid")
+            if d.kind=="number" then detail=ui("range").." "..d.spec[1].."–"..d.spec[2]
+            elseif d.kind=="color" then detail="RGBA 0–1" end
             f:Count(detail,true)
         end
     end
@@ -126,8 +161,15 @@ local function createRow(f,field)
     elseif r.kind=="dropdown" then
         local items={}
         for _,value in ipairs(d.spec) do table.insert(items,tostring(value)) end
+        if d.key=="plateLayout" then table.insert(items,2,"classicPreview") end
         w=T.CreateIndiDropDown(row,nil,items,230,30,commit)
-        w.choiceLabel=function(value) return D:Text(P.active.config.settingsLanguage,value) end
+        w.choiceLabel=function(value)
+            if value=="classicPreview" then
+                return w.selectedValue==value and ui("dragonflight") or ui("dragonflight").." · "..ui("preview")
+            end
+            if value=="dragonflight" then return ui("layoutOnly") end
+            return D:Text(P.active.config.settingsLanguage,value)
+        end
     else
         w=T.CreateEditBox(row,230,30,false,false,d.kind=="list" and 4096 or 96)
         w:SetTextInsets(5,5,2,2)
@@ -172,7 +214,7 @@ local function createRow(f,field)
                         if work then
                             S:RestoreHistory(history)
                             work.undo=undo
-                            work:Feedback("已取消选色")
+                            work:Feedback(ui("cancelColor"))
                         end
                     end
                 end
@@ -196,24 +238,25 @@ local function createRow(f,field)
             local path,fallback=D:FontPath(c[d.key],GetLocale(),c.regionFont)
             if d.key=="unitFont" and not c.useUnitFont then
                 path,fallback=D:FontPath(c.menuFont,GetLocale(),c.regionFont)
-                GameTooltip:AddLine("独立单位字体已关闭，当前使用菜单字体。")
+                GameTooltip:AddLine(ui("menuFace"))
             end
-            GameTooltip:AddLine("配置选项  "..c[d.key],1,1,1)
-            GameTooltip:AddLine((fallback and "回退文件  " or "生效文件  ")..path,1,.82,0)
+            GameTooltip:AddLine(ui("selectedFont").."  "..c[d.key],1,1,1)
+            GameTooltip:AddLine(ui(fallback and "fallbackFile" or "fontFile").."  "..path,1,.82,0)
         end
-        if d.group==6 and d.mod=="Cooldowns" then GameTooltip:AddLine("需要开启共用冷却样式和冷却数字模块") end
-        if d.kind=="number" then GameTooltip:AddLine("回车保存，Esc 取消",unpack(muted)) end
-        if d.kind=="list" then GameTooltip:AddLine("法术名称用 # 分隔，回车保存") end
-        if d.kind=="color" then GameTooltip:AddLine("点色块选色，或按红、绿、蓝、透明度输入四个 0–1 数值，以英文逗号分隔") end
+        if d.group==6 and d.mod=="Cooldowns" then GameTooltip:AddLine(ui("timerReq")) end
+        if d.kind=="number" then GameTooltip:AddLine(ui("enterSave"),unpack(muted)) end
+        if d.kind=="list" then GameTooltip:AddLine(ui("listInput").." · "..ui("enterSave")) end
+        if d.kind=="color" then GameTooltip:AddLine(ui("colorInput")) end
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave",function() GameTooltip:Hide() end)
     row.input=w
     w:SetPoint("LEFT",row,"LEFT",438,0)
-    row.reset=button(row,"恢复默认",680,0,116,function() S:ResetPlate(r) end)
+    row.reset=button(row,ui("resetField"),680,0,116,function() S:ResetPlate(r) end)
     row.reset:ClearAllPoints()
     row.reset:SetPoint("LEFT",row,"LEFT",680,0)
     function row:Sync(c)
+        self.reset.text:SetText(ui("resetField"))
         local value=S:Values(r)
         local label=D:Label(c.settingsLanguage,d)
         if unsupported(d) then label=label.." · SuperWoW" end
@@ -229,8 +272,14 @@ local function createRow(f,field)
         elseif r.kind=="dropdown" then
             if value=="1" and (d.key=="showHostile" or d.key=="showFriendly") then value="show"
             elseif value=="0" then value="hide" end
+            -- The saved layout alone cannot identify a complete preset.
+            -- Reuse the editor's exact diff, including retained offsets.
+            if d.key=="plateLayout" and value=="dragonflight" then
+                local plan=P:ClassicPreview()
+                if plan and not plan.choices[1] then value="classicPreview" end
+            end
             w.selectedValue=value
-            local display=D:Text(c.settingsLanguage,value)
+            local display=w.choiceLabel(value)
             local path=T.GUIFont()
             local size=DFUI.Typography.Fit(display,w:GetWidth()-16,path,T.ScaledSize(12),"OUTLINE",9)
             w.text:SetFont(path,size,"OUTLINE")
@@ -299,10 +348,211 @@ end
 
 function P:BuildStyleTools(f,footer)
     divider(footer,0,0,796)
-    f.status=place(T.CreateFont(footer,13,"",muted),footer,4,10)
+    local samples=DFUI.gui.Samples
+    local account={}
+    local function accountButton(label,x,width,fn)
+        local b=button(footer,ui(label),x,42,width,fn)
+        b.plateKey=label
+        table.insert(account,b)
+        return b
+    end
+    f.status=place(T.CreateFont(footer,13,"",muted),footer,300,11)
+    f.status:SetWidth(490)
+    local draft=CreateFrame("Frame",nil,footer)
+    draft:SetWidth(796) draft:SetHeight(76)
+    place(draft,footer,0,4)
+    draft:Hide()
+    footer.classic=draft
+    local names=D.sceneOrder
+    local function pick(i)
+        footer.index=i
+        footer.picker.selectedValue=names[i]
+        footer.picker.text:SetText(DFUI.TruncateToWidth(ui(names[i]),128,footer.picker.text))
+    end
+    local function status(message)
+        f.status:SetText(DFUI.TruncateToWidth(message,488,f.status))
+    end
+    local function close()
+        f.confirm=nil
+        if not draft.plan then return end
+        if samples.classicPlan==draft.plan then
+            samples.classicPlan,samples.pickScene,P.cancelScene=nil,nil,nil
+        end
+        draft.plan,draft.details,draft.cursor=nil,nil,1
+        draft:Hide()
+        footer.preview:Show()
+        for _,b in ipairs(account) do b:Show() end
+        f.status:Show()
+        status(ui("scope"))
+    end
+    local function cancel()
+        close()
+        if samples.shown and samples.kind=="Plate" then samples:Select("Plate",4) end
+    end
+    footer:SetScript("OnHide",close)
+    footer:SetScript("OnShow",function()
+        footer:SyncLabels()
+        pick(samples.kind=="Plate" and samples.mode>=8 and samples.mode-7 or 1)
+    end)
+    local labels={"layout","borders","combat","options"}
+    local function describe(row)
+        local lang=P.active.config.settingsLanguage
+        local d=row.field.def
+        local function display(v)
+            if d.kind=="boolean" then return D:Text(lang,v=="1" and "yes" or "no") end
+            return D:Text(lang,v)
+        end
+        return D:Label(lang,d).."   "..display(row.old).." → "..display(row.value)
+    end
+    local function sync()
+        local plan=draft.plan
+        local n=table.getn(plan.choices)
+        local count=table.getn(plan.rows)
+        draft.list.text:SetText(draft.details and ui("groups") or ui("items").." "..n)
+        draft.compare.text:SetText(plan.compare and ui("preview") or ui("compare"))
+        draft.apply.text:SetText(count>0 and ui("apply").." "..count or ui("none"))
+        if count>0 and not plan.compare then draft.apply:Enable() else draft.apply:Disable() end
+        if n>0 then draft.list:Enable() else draft.list:Disable() end
+        for i,b in ipairs(draft.options) do
+            local total,selected=0,0
+            for _,row in ipairs(plan.choices) do
+                if row.group==i then
+                    total=total+1
+                    if row.selected then selected=selected+1 end
+                end
+            end
+            local mark=total==0 and "" or selected==0 and "[ ] " or selected==total and "[x] " or "[-] "
+            local tally="  "..selected.."/"..total
+            b.text:SetText(mark..DFUI.TruncateToWidth(ui(labels[i]),180-DFUI.MeasureWidth(mark..tally,b.text),b.text)..tally)
+            if total>0 then b:Enable() else b:Disable() end
+            if draft.details then b:Hide() else b:Show() end
+        end
+        if draft.details and n>0 then
+            local row=plan.choices[draft.cursor]
+            local desc=(row.selected and "[x] " or "[ ] ")..draft.cursor.."/"..n.."  "..describe(row)
+            draft.item.text:SetText(DFUI.TruncateToWidth(desc,654,draft.item.text))
+            draft.item:Show() draft.prev:Show() draft.next:Show()
+        else draft.item:Hide() draft.prev:Hide() draft.next:Hide() end
+    end
+    local function preview(i,groups,excluded)
+        if draft.plan and not P:SceneBound(draft.plan) then
+            cancel()
+            status(ui("stale"))
+            return
+        end
+        local plan,reason,field=P:ScenePreview(D.sceneOrder[i],groups,excluded)
+        if not plan then
+            close()
+            status(field and (ui("fix").."  "..D:Label(D:SceneLanguage(),field.def)) or ui(reason))
+            return
+        end
+        if not groups or draft.cursor>table.getn(plan.choices) then draft.cursor,draft.details=1,nil end
+        f.confirm=nil
+        footer.profile:ClearFocus()
+        if not samples.shown then
+            if f==S.base.workspace then f.hideSample=false f:Refresh() else samples:Toggle() end
+        end
+        pick(i)
+        draft.plan,samples.classicPlan,P.cancelScene=plan,plan,close
+        samples.pickScene=preview
+        footer.preview:Hide() f.status:Hide()
+        for _,b in ipairs(account) do b:Hide() end
+        draft:Show()
+        sync()
+        samples:Select("Plate",7+i)
+    end
+    footer.previewScene=preview
+    footer.picker=place(T.CreateIndiDropDown(footer,nil,names,152,30,function(value)
+        for i,label in ipairs(names) do if label==value then preview(i) return end end
+    end),footer,0,4)
+    footer.picker.choiceLabel=function(value) return ui(value) end
+    pick(1)
+    footer.preview=button(footer,ui("preview"),162,4,126,function()
+        local mode=samples.kind=="Plate" and samples.mode
+        preview(mode and mode>=8 and mode-7 or footer.index)
+    end)
+    draft.options={}
+    local function option(i)
+        return button(draft,ui(labels[i]),(i-1)*200,38,194,function()
+            local groups,excluded=draft.plan.groups,draft.plan.excluded
+            local any=false
+            for _,row in ipairs(draft.plan.choices) do
+                if row.group==i then
+                    if row.selected then any=true end
+                    excluded[row.field.path]=nil
+                end
+            end
+            groups[i]=not any
+            preview(footer.index,groups,excluded)
+        end)
+    end
+    for i=1,4 do draft.options[i]=option(i) end
+    draft.list=button(draft,ui("items"),162,0,162,function()
+        draft.details=not draft.details
+        sync()
+    end)
+    local function turn(step)
+        local n=table.getn(draft.plan.choices)
+        draft.cursor=math.mod(draft.cursor-1+step+n,n)+1
+        sync()
+    end
+    draft.prev=button(draft,"<",0,38,50,function() turn(-1) end)
+    draft.next=button(draft,">",746,38,50,function() turn(1) end)
+    draft.item=button(draft,"",58,38,680,function()
+        local plan=draft.plan
+        local row=plan.choices[draft.cursor]
+        if not plan.groups[row.group] then
+            for _,other in ipairs(plan.choices) do
+                if other.group==row.group then plan.excluded[other.field.path]=true end
+            end
+            plan.groups[row.group]=true
+        end
+        plan.excluded[row.field.path]=row.selected
+        preview(footer.index,plan.groups,plan.excluded)
+    end)
+    draft.compare=button(draft,ui("compare"),334,0,144,function()
+        draft.plan.compare=not draft.plan.compare
+        sync()
+        samples:Select("Plate",7+footer.index)
+    end)
+    draft.apply=button(draft,ui("apply"),488,0,168,function()
+        local plan=draft.plan
+        if not plan or plan.compare then return end
+        local ok,reason=P:ApplyScene(plan)
+        if reason=="stale" and P:SceneBound(plan) then
+            preview(footer.index,plan.groups,plan.excluded)
+            if draft.plan then draft.apply.text:SetText(ui("review")) end
+            return
+        end
+        close()
+        status(ok and (ui("applied").." · "..ui("scope")) or ui(reason=="noChanges" and "none" or reason or "failed"))
+    end)
+    draft.apply:SetScript("OnEnter",function()
+        if not draft.plan then return end
+        GameTooltip:SetOwner(draft.apply,"ANCHOR_RIGHT")
+        GameTooltip:SetText(ui(names[footer.index]))
+        GameTooltip:AddLine(ui("scope"),1,.82,0)
+        local kept=D:Retained(draft.plan)
+        if kept then GameTooltip:AddLine(kept,1,.82,0) end
+        for _,row in ipairs(draft.plan.rows) do GameTooltip:AddLine(describe(row),1,1,1) end
+        GameTooltip:Show()
+    end)
+    draft.apply:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    draft.cancel=button(draft,ui("cancel"),666,0,130,cancel)
+    local elapsed=0
+    draft:SetScript("OnUpdate",function()
+        elapsed=elapsed+(arg1 or 0)
+        if elapsed<.25 then return end
+        elapsed=0
+        if draft.plan and not P:SceneBound(draft.plan) then
+            cancel()
+            status(ui("stale"))
+        end
+    end)
     local profile=place(T.CreateEditBox(footer,248,30,false,false,64),footer,0,42)
     profile:SetTextInsets(5,5,2,2)
     footer.profile=profile
+    table.insert(account,profile)
     local function profiles()
         local names={}
         for name,v in pairs(DFUI_PlatesAccount.profiles) do
@@ -317,28 +567,50 @@ function P:BuildStyleTools(f,footer)
     profiles()
     profile:SetScript("OnTextChanged",function() f.confirm=nil end)
     profile:SetScript("OnEscapePressed",function() f.confirm=nil profile:ClearFocus() end)
-    button(footer,"下一个",258,42,96,function() f.confirm=nil profiles() f.status:SetText("选定样式后，点击应用样式") end)
-    button(footer,"保存样式",366,42,134,function()
+    accountButton("next",258,96,function() close() profiles() status(ui("useStyle")) end)
+    accountButton("save",366,134,function()
+        if draft.plan or not P.active or DFUI_Libs.libnameplate:Mode()~="full" then return end
         local name=profile:GetText()
-        if name=="" or string.find(name,"[%c|]") then f.status:SetText("请输入样式名称") return end
+        if not string.find(name,"%S") or string.find(name,"[%c|]") then status(ui("badName")) return end
+        local raw=DFUI_PlatesCharacter.config
+        local bad=P:Read(raw).firstInvalid
+        if bad then status(ui("fix").."  "..D:Label(D:SceneLanguage(),bad.def)) return end
         local saved=DFUI_PlatesAccount.profiles
         if saved[name] and f.confirm~=name then
             f.confirm=name
-            f.status:SetText("再次点击保存样式以覆盖同名样式")
+            status(ui("overwrite"))
             return
         end
         f.confirm=nil
-        saved[name]=DFUI.Tweaks.Clone(P.active.values)
-        f.status:SetText(DFUI.TruncateToWidth("已保存样式  "..name,780,f.status))
+        saved[name]=DFUI.Tweaks.Clone(raw)
+        status(ui("saved").."  "..name)
     end)
-    button(footer,"应用样式",512,42,136,function()
-        if P:Apply(DFUI_PlatesAccount.profiles[profile:GetText()]) then f.status:SetText("已应用样式")
-        else f.status:SetText("未找到有效样式") end
+    accountButton("useStyle",512,136,function()
+        close()
+        local ok,reason,bad=P:Apply(DFUI_PlatesAccount.profiles[profile:GetText()])
+        if bad then status(ui("fix").."  "..D:Label(D:SceneLanguage(),bad.def)) return end
+        status(ok and (ui("applied").." · "..ui("scope")) or reason=="noChanges" and ui("none") or ui("missing"))
     end)
-    button(footer,"撤销应用",660,42,136,function()
-        if P:Apply(DFUI_PlatesCharacter.previous) then f.status:SetText("已撤销应用")
-        else f.status:SetText("暂无可撤销的样式") end
+    accountButton("undo",660,136,function()
+        close()
+        local ok,reason,bad=P:Apply(DFUI_PlatesCharacter.previous)
+        if bad then status(ui("fix").."  "..D:Label(D:SceneLanguage(),bad.def)) return end
+        status(ui(ok and "undone" or reason=="noChanges" and "none" or "noUndo"))
     end)
+    function footer:SyncLabels()
+        local lang=D:SceneLanguage()
+        if self.lang==lang then return end
+        self.lang=lang
+        for _,b in ipairs(account) do
+            if b.plateKey then b.text:SetText(DFUI.TruncateToWidth(ui(b.plateKey),b:GetWidth()-12,b.text)) end
+        end
+        self.preview.text:SetText(ui("preview"))
+        draft.cancel.text:SetText(ui("cancel"))
+        pick(self.index or 1)
+        if draft.plan then sync() end
+        status(ui("scope"))
+    end
+    footer:SyncLabels()
 end
 
 function P:CreateEditor()
@@ -378,7 +650,7 @@ function P:CreateEditor()
     footer:Hide()
     f.footer=footer
     self:BuildStyleTools(f,footer)
-    f.styles=button(f,"样式管理",522,10,114,function()
+    f.styles=button(f,ui("styles"),522,10,114,function()
         T.CloseDropDown()
         if footer:IsShown() then footer.profile:ClearFocus() footer:Hide() else footer:Show() end
         f:Layout()
@@ -408,7 +680,7 @@ function P:CreateEditor()
         local available=self:GetHeight()-firstY-12
         if footer:IsShown() then available=available-footer:GetHeight() end
         self.rows=math.max(1,math.floor(available/stride))
-        self.styles.text:SetText(footer:IsShown() and "收起样式" or "样式管理")
+        self.styles.text:SetText(ui(footer:IsShown() and "fold" or "styles"))
         local list={}
         for _,field in ipairs(sections[self.group]) do
             if c.showUnsupported or not unsupported(field.def) or field==self.focus then
@@ -418,8 +690,8 @@ function P:CreateEditor()
         end
         self.pages=math.max(1,math.ceil(table.getn(list)/self.rows))
         self.page=math.min(self.pages,self.page)
-        if P.active.invalid>0 then self:Count("跳过 "..P.active.invalid.." 项",true)
-        else self:Count(table.getn(list).." 项") end
+        if P.active.invalid>0 then self:Count("! "..P.active.invalid,true)
+        else self:Count(tostring(table.getn(list))) end
         picker.selectedValue=groups[self.group]
         local group=D:Text(c.settingsLanguage,groupKeys[self.group])
         local path=T.GUIFont()
@@ -428,7 +700,7 @@ function P:CreateEditor()
         page:SetText(self.page.." / "..self.pages)
         if self.page>1 then self.prev:Enable() else self.prev:Disable() end
         if self.page<self.pages then self.next:Enable() else self.next:Disable() end
-        self.status:SetText("账号样式    输入名称后保存，或选择已有样式应用到当前角色")
+        footer:SyncLabels()
         for _,row in pairs(self.controls) do row:Hide() end
         local offset=(self.page-1)*self.rows
         self.first=list[offset+1]

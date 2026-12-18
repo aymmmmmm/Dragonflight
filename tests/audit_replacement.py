@@ -94,7 +94,7 @@ def record(i, source, key):
     report.append(f'| {i} | {source} | {key} | [{file} L{line}](../{file}#L{line}) | [{suite}](../tests/{suite}.lua) |')
 for i,path,key in fields:
     record(i,path,key)
-for key in ('useSharedTimers','rightAttack'):
+for key in ('useSharedTimers','rightAttack','plateLayout','importantCasts','prioritizeDebuffs','friendlyNameOnly','nameOnlyThrough','attackMarker'):
     record('扩展','DFUI',key)
 for _,path,key in fields:
     if key+'Alpha' in seen: record('透明度',path,key+'Alpha')
@@ -102,7 +102,7 @@ for key in ('enabled','renderMode','classColor','matchScale'):
     record('主窗口','Nameplates',key)
 report += [
     '', '## 编辑器回归', '',
-    '详情页嵌入主窗口并使用同一预览。覆盖 109 项定位、当前页可见行与页脚边界、返回滚动位置、切页退出、从关闭状态打开、隐藏的 SuperWoW 项、字号 64 和语言切换。下拉菜单显示翻译，写入稳定的原始值。',
+    '详情页嵌入主窗口并使用同一预览。覆盖原有 109 项、布局选择器和 5 项混战选项的定位、当前页可见行与页脚边界、返回滚动位置、切页退出、从关闭状态打开、隐藏的 SuperWoW 项、字号 64 和语言切换。下拉菜单显示翻译，写入稳定的原始值。',
     '', '## 依赖与差异', '',
     '- 隔离运行目录只保留 DFUI。旧插件名仍用于只读迁移、旧资源路径解码、冲突检测、治疗广播去重和许可说明。没有加载原插件模块、调用旧设置窗口、要求外部媒体或回写旧配置。原插件同时启用时可能触发让位，单装核查应停用同类插件。',
     '- 保留 DFUI 自有设置、样式、命令和缓存。原插件的窗口、通用命令别名及早期 SuperWoW 客户端全局补丁未整体移植。SuperWoW 的 GUID、施法、战斗文字和 Turtle 数据按 DFUI 对应模块处理。原版同名单位有歧义时不强行绑定。',

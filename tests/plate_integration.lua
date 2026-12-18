@@ -16,7 +16,13 @@ if arg[2]=="data" then
     local c,m,d=count(t.critters),count(t.totems),count(t.dyndebuffs)
     assert(c>50 and m>20 and d==7)
     if locale=="enUS" then assert(c==81 and m==26 and t.dyndebuffs.Rupture=="Rupture")
-    elseif locale=="zhCN" then assert(c==77 and m==26 and t.dyndebuffs.Rupture=="割裂") end
+    elseif locale=="zhCN" then assert(c==77 and m==26 and t.dyndebuffs.Rupture=="割裂")
+    elseif locale=="zhTW" then
+        local spells=DFUI_Libs.spells
+        assert(spells["寒冰箭"]==spells.Frostbolt and spells.Frostbolt.t==3000)
+        assert(spells["火球術"]==spells.Fireball and spells.Fireball.t==3500)
+        assert(t.dyndebuffs["Kidney Shot"]=="腎擊")
+    end
     assert(count(DFUI_Libs.spells)>1000 and count(DFUI_Libs.class)>=9)
     log("PASS: plate locale",locale,c,m,d)
     return

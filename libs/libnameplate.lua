@@ -93,6 +93,10 @@ function P:Visibility(edge)
         world or (combatOnly and edge=="combat") or self.lastEnemy~=c.showHostile or self.lastCombatOnly~=combatOnly)
     apply("friendly","FRIENDNAMEPLATES_ON",ShowFriendNameplates,HideFriendNameplates,friendly,world or self.lastFriend~=c.showFriendly)
     self.lastEnemy,self.lastFriend,self.lastCombatOnly=c.showHostile,c.showFriendly,combatOnly
+    if self.liveFriends~=FRIENDNAMEPLATES_ON or self.liveEnemies~=NAMEPLATES_ON then
+        self.liveFriends,self.liveEnemies=FRIENDNAMEPLATES_ON,NAMEPLATES_ON
+        if self.onVisibilityChanged then self.onVisibilityChanged() end
+    end
 end
 
 function P:WatchVisibility()

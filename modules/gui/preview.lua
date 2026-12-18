@@ -7,9 +7,12 @@ local scenes={
     Cast={tab=9,title="施法条",wide=true,options={"普通施法","引导","中断","目标施法"}},
     Unit={tab=14,title="单位框架",options={"玩家","目标","宠物","队伍","独立增益栏","目标的目标","焦点","满血护盾","战斗","休息","职业与资源","过量治疗"}},
     Bars={tab=7,title="动作条",wide=true,options={"主动作条","左下动作条","右下动作条","左侧动作条","右侧动作条","宠物动作条","姿态条","血球与蓝球","连击点"}},
-    Plate={tab=9,title="姓名板",options={"敌对玩家","友方玩家","未选中","敌对生物"}},
+    Plate={tab=9,title="姓名板",options={"敌对玩家","友方玩家","未选中","敌对生物","友方生物","中立生物","精英生物"}},
 }
 -- Session-only preferences, keyed by preview (two tabs contain multiple scenes).
+for _,key in ipairs(DFUI.PlateSettings.sceneOrder) do
+    table.insert(scenes.Plate.options,key)
+end
 local state,tabs={},{}
 for kind,info in pairs(P.pages) do scenes[kind]=info end
 for kind,info in pairs(scenes) do
@@ -105,17 +108,27 @@ local function route(m,k)
     if m=="Orbs" then return "Bars",8 end
     if m=="ComboPoints" then return "Bars",9 end
     if m=="Cooldowns" or m=="RangeIndicator" then return "Bars",1 end
-    if m=="full" then return "Plate",S:PlateMode(k) end
-    if m=="Nameplates" and k=="classColor" and P.kind=="Plate" and P.mode==4 then return "Plate",1 end
+    if m=="full" then return "Plate",S:PlateMode(k) or (P.kind=="Plate" and P.mode>=8 and 4 or nil) end
+    if m=="Nameplates" and P.kind=="Plate" and P.mode>=8 and k~="renderMode" then return "Plate",1 end
+    if m=="Nameplates" and k=="classColor" and P.kind=="Plate" and P.mode>=4 then return "Plate",1 end
     if m=="Nameplates" or (m=="Ui" and k=="showPlates") then return "Plate" end
 end
 
 local function clear()
     if P.plateOutline then P.plateOutline:Hide() end
+    if P.actorOutlines then
+        for _,frame in pairs(P.actorOutlines) do frame:Hide() end
+    end
     P.canvas:SetScript("OnUpdate",nil)
     for i=1,P.nt or 0 do P.textures[i]:Hide() end
     for i=1,P.nf or 0 do P.texts[i]:Hide() end
     for i=1,P.ns or 0 do P.spirals[i]:Hide() end
+    for i=1,P.hitCount or 0 do
+        local b=P.hits[i]
+        b:Hide()
+        b:ClearAllPoints()
+    end
+    P.hitCount=0
     P.ns=0
     P.nt,P.nf,P.factor,P.requested=0,0,1,1
     P.canvas:SetScale(1)
@@ -130,7 +143,8 @@ local function refresh()
     clear()
     local info=scenes[P.kind]
     local caption=P[P.kind](P,P.mode)
-    if P.pages[P.kind] then caption="模拟  ·  "..caption end
+    local plates=P.kind=="Plate" and DFUI.PlateSettings
+    if P.pages[P.kind] then caption=(plates and plates:SceneText("mock") or "模拟").."  ·  "..caption end
     if P.pageKind then
         for i,b in ipairs(P.pageDock.buttons) do P:MarkRaidChoice(b,i==P.mode) end
         if P.docked then P:SyncRaidDock() end
@@ -145,15 +159,16 @@ local function refresh()
             Clique and type(Clique.OnClick)=="function" and "Clique 已接入" or "未检测到 Clique，保留默认点击").."  ·  "..caption
     end
     if P.kind=="Plate" and P.editKey=="showPlates" then
-        caption=(DFUI.tempDB.Ui.showPlates and "仅在战斗中显示" or "战斗内外均显示").."  ·  "..caption
+        caption=plates:SceneText(DFUI.tempDB.Ui.showPlates and "combatOnly" or "always").."  ·  "..caption
     end
     if P.kind~="Cast" then P:FitContent() end
     if P.kind=="Unit" and (P.editKey=="shieldAutoCalibrate" or P.editKey=="shieldTalentFix"
         or P.editKey=="shieldTrackWards" or P.editKey=="shieldDebug") then
         caption=caption.."  ·  样例使用固定吸收量，实际数值与日志需进游戏验证"
     end
-    local suffix=P.factor<P.requested-.001 and "  ·  适配预览区" or ""
-    if P.large and P.nt>0 and suffix=="" then suffix="  ·  2 倍预览" end
+    local suffix=P.factor<P.requested-.001 and "  ·  "..(plates and plates:SceneText("fit") or "适配预览区") or ""
+    if P.large and P.nt>0 and suffix=="" then suffix=plates and "  ·  2×" or "  ·  2 倍预览" end
+    if P.detailView then suffix="" end
     if not P.docked and canCopy() then
         P.copy:Show()
         P.copy.text:SetText(P.source and (P.source==P.mode and "取消复制" or "应用样式") or "复制样式")
@@ -161,23 +176,61 @@ local function refresh()
     else P.copy:Hide() end
     if S.base.workspace and P.nt>0 and (P.large or suffix~="") then
         local percent=math.floor(P.factor*100+.5)
-        suffix=(P.large and "  ·  放大" or "")..(P.factor<P.requested-.001 and "  ·  适配" or "  ·  ")..percent.."%"
+        local zoom=plates and plates:SceneText("zoom") or "放大"
+        local fit=plates and plates:SceneText("fit") or "适配"
+        suffix=(P.large and "  ·  "..zoom or "")..(P.factor<P.requested-.001 and "  ·  "..fit or "  ·  ")..percent.."%"
     end
     P.caption:SetText(DFUI.TruncateToWidth(caption,(P.limit or 786)-DFUI.MeasureWidth(suffix,P.caption),P.caption)..suffix)
     for name,picker in pairs(P.pickers) do
         if name==P.kind and (S.base.workspace or table.getn(info.options)>3) then
             picker.selectedValue=info.options[P.mode]
+            local label=plates and plates:ModeLabel(P.mode) or picker.selectedValue
             if S.base.workspace then
                 S.base.workspace:Font(picker.text,13,picker:GetWidth()-14)
-                picker.text:SetText(DFUI.TruncateToWidth(picker.selectedValue,picker:GetWidth()-14,picker.text))
-            else DFUI.gui.SettingsSkin.ChoiceLabel(picker,picker.selectedValue) end
+                picker.text:SetText(DFUI.TruncateToWidth(label,picker:GetWidth()-14,picker.text))
+            else DFUI.gui.SettingsSkin.ChoiceLabel(picker,label) end
             picker:Show()
         else picker:Hide() end
     end
 end
+-- Preview-only targets are anchored to the pooled artwork. They follow FitContent
+-- and canvas scale without ever binding a unit, action or saved setting.
+function P:Repaint()
+    refresh()
+end
+DFUI_Libs.libnameplate.onVisibilityChanged=function()
+    if P.shown and P.kind=="Plate" then P:Repaint() end
+end
+
+function P:Hit(region,index,action)
+    self.hits=self.hits or {}
+    self.hitCount=self.hitCount+1
+    local b=self.hits[self.hitCount]
+    if not b then
+        b=CreateFrame("Button",nil,self.canvas)
+        self.hits[self.hitCount]=b
+        b:SetScript("OnClick",function()
+            if b.action then
+                if b.action(b.index) then return end
+            elseif P.kind=="Raid" then P.focusGroup=b.index
+            else P.focusButton=b.index end
+            refresh()
+        end)
+    end
+    b.index,b.action=index,action
+    b:SetAllPoints(region)
+    b:Show()
+end
+
 function P:Select(kind,mode,key)
     if not self.shown or not kind then return end
     if not scenes[kind] or (mode and not scenes[kind].options[mode]) then return end
+    if self.classicPlan and DFUI.Plates.cancelScene then
+        if kind~="Plate" or mode and mode<8 then DFUI.Plates.cancelScene()
+        elseif mode and DFUI.PlateSettings.sceneOrder[mode-7]~=self.classicPlan.scene then
+            return self.pickScene(mode-7)
+        end
+    end
     if self.kind~=kind or (mode and self.mode~=mode) then self:ReleasePageInputs() end
     self.editKey=key
     if self.kind~=kind then self.source=nil self.mode=1 end
@@ -276,15 +329,26 @@ function P:SyncRaidDock()
     end
     dock.legend:SetText(legend)
 end
+local function chooseSample(key,mode)
+    if key=="Plate" and mode>=8 and not P.classicPlan and DFUI.Plates:OpenScenePreview(mode-7) then return end
+    P:Select(key,mode)
+    jumpObject()
+end
 function P:EnsurePicker(key)
     if self.pickers[key] then return self.pickers[key] end
     local options=scenes[key].options
     local picker=T.CreateIndiDropDown(self.panel,nil,options,132,26,function(value)
         for mode,label in ipairs(options) do
-            if label==value then P:Select(key,mode) jumpObject() return end
+            if label==value then chooseSample(key,mode) return end
         end
     end)
     picker.text:SetTextColor(unpack(DFUI.Typography.gold))
+    if key=="Plate" then
+        picker.choiceLabel=function(value,index)
+            if not index then for i,v in ipairs(options) do if value==v then index=i break end end end
+            return index and DFUI.PlateSettings:ModeLabel(index) or value
+        end
+    end
     self.pickers[key]=picker
     return picker
 end
@@ -318,8 +382,7 @@ function P:Build()
         end
         local nextMode=P.mode+step
         if nextMode>high then nextMode=low elseif nextMode<low then nextMode=high end
-        P:Select(P.kind,nextMode)
-        jumpObject()
+        chooseSample(P.kind,nextMode)
     end
     self.resize=button("放大",60,function()
         local base=S.base

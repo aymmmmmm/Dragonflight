@@ -23,6 +23,7 @@ function frame:GetFrameLevel() return 3 end
 function frame:SetText(v) self.text=v end
 function frame:SetFont(path,size,style) self.font,self.fontSize,self.fontStyle=path,size,style end
 function frame:SetTexture(v) self.texture=v end
+function frame:SetTexCoord(...) self.uv=arg end
 function frame:CreateTexture() return CreateFrame() end
 function frame:CreateFontString() return CreateFrame() end
 function CreateFrame()
@@ -43,7 +44,13 @@ function UnitExists(u)
     if u then return true,SUPERWOW_VERSION and u end
 end
 function UnitName(u) if u=="player" then return "Me" elseif u~="mouseover" then return "Wolf" end end
-function UnitClass() return "Rogue","ROGUE" end
+local scenario=arg[2]
+local points=5
+function CastSpellByName() points=0 end
+function UnitClass()
+    if scenario=="judgement" then return "Paladin","PALADIN" end
+    return "Rogue","ROGUE"
+end
 function UnitLevel() return 60 end
 function UnitCreatureType() return creature end
 function UnitClassification() return "normal" end
@@ -91,12 +98,152 @@ local config={
 local N={Own=function() return true end,On=function() return true end,Turtle=function() return turtle end}
 function N:Login(fn) self.run=fn end
 DFUI={Tweaks=N,tempDB={Nameplates=config},PlateSettings={FontPath=noop,BarPath=noop},NewDefaults=noop,NewMod=noop}
+DFUI.ItemArt={Icon=function(t) t:SetTexCoord(4/64,60/64,4/64,60/64) end}
+DFUI.MeasureWidth=function(value,font,size) return string.len(value)*size*.5 end
 DFUI_Libs={libtipscan={GetScanner=function() return scan end}}
+if scenario=="finisher" or scenario=="judgement" then
+    SUPERWOW_VERSION=true
+    SPELLRESISTSELFOTHER="Your %s was resisted by %s."
+    COMBATHITSELFOTHER="You hit %s for %d."
+    COMBATHITCRITSELFOTHER="You crit %s for %d."
+end
 for _,file in ipairs({"data/debuffs","data/casts_enUS","data/casts_zhCN","data/plate_data",
     "libs/libunitscan","libs/libnameplate","libs/libcast","libs/libdebuff","libs/libhealth",
     "modules/ui/cooldowns","modules/unit/plate_combat"}) do dofile(file..".lua") end
 local P,C,D,U=DFUI_Libs.libnameplate,DFUI_Libs.libcast,DFUI_Libs.libdebuff,DFUI_Libs.libunitscan
 local c=dofile("tests/plate_trace.lua")(config)
+if scenario=="logs" then
+    -- Synthetic combat strings, independent of the data being tested. Exercise
+    -- the client's argument order and punctuation without assuming English.
+    local examples={
+        enUS={"Frostbolt","%s begins to cast %s.","You interrupt %s's %s."},
+        zhCN={"寒冰箭","%s开始施放%s。","你打断了%s的%s。"},
+        zhTW={"寒冰箭","%s開始施放%s。","你中斷了%s的%s。"},
+        deDE={"Frostblitz","%s beginnt %s zu wirken.","Ihr unterbrecht %s beim Wirken von %s."},
+        esES={"Descarga de Escarcha","%s comienza a lanzar %s.","Interrumpes a %s al lanzar %s."},
+        frFR={"Eclair de givre","%s commence à lancer %s.","Vous interrompez %s en train de lancer %s."},
+        ruRU={"Ледяная стрела","%s начинает произносить заклинание «%s».","Вы прерываете заклинание %s «%s»."},
+        koKR={"얼음 화살","%s|1이;가; %s 시전 시작.","%s의 %s 시전을 방해했습니다."},
+    }
+    local e=assert(examples[locale])
+    local spell=e[1]
+    C:Compile(e[2],1,2,"start")
+    C:Compile(e[3],1,2,"stop")
+    C:Compile("%2$s <- %1$s",1,2,"start")
+    C:Log(string.format(e[2],"Wolf",spell))
+    local cast=assert(C:Get(nil,"Wolf"),"2C missing localized cast "..spell)
+    assert(cast.name==spell and cast.estimated and cast.finish-clock==3)
+    C:Log(string.format(e[3],"Wolf",spell))
+    assert(not C:Get(nil,"Wolf"))
+    U.names.Wolf=2 C:Log(string.format(e[2],"Wolf",spell)) U.names.Wolf=1
+    assert(not C:Get(nil,"Wolf"))
+    C:Log(spell.." <- Wolf") assert(C:Get(nil,"Wolf"))
+    C:Log(string.format(e[2],"Wolf","UNKNOWN_000")) assert(not C:Get(nil,"Wolf"))
+    AURAADDEDOTHERHARMFUL="%s + %s."
+    fire("CHAT_MSG_SPELL_PERIODIC_CREATURE_DAMAGE","Wolf + "..spell..".")
+    assert(D.debuffs.Wolf[60][spell].duration>0)
+    if locale=="zhTW" then
+        for _,key in ipairs({"Fireball","火球術"}) do
+            C:Log(string.format(e[2],"Wolf",key))
+            assert(C:Get(nil,"Wolf").finish-clock==3.5)
+        end
+        assert(D:GetDuration("腎擊","Rank 2")==4 and D:GetDuration("割裂")==12)
+    end
+    print("PASS: localized start, stop, ambiguity, positional, unknown and aura",locale)
+    return
+elseif scenario=="finisher" then
+    local rupture=cn and "割裂" or "Rupture"
+    function GetComboPoints() return points end
+    function SpellInfo(id) return id==1 and rupture or kidney,"Rank 2","icon" end
+    DFUI_Libs.libspell={GetSpellInfo=function(self,name) return name,"Rank 2" end}
+    for id=1,2 do
+        local name,rank=SpellInfo(id)
+        for stars=1,5 do
+            clock=clock+2
+            points=stars
+            local duration=D:GetDuration(name,rank)
+            assert(duration==(id==1 and 6+stars*2 or 1+stars))
+            CastSpellByName(name)
+            assert(points==0 and D.finisher and D.finisher.points==stars)
+            if stars==2 then D:PersistPending(nil,true) clock=clock+.35 end
+            if stars==3 then fire("SPELLCAST_STOP") end
+            if stars==4 then fire("AURA_CAST_ON_OTHER",id,"player","A",nil,nil,8000) clock=clock+.4 end
+            fire("UNIT_CASTEVENT","player","A","CAST",id,0)
+            D:PersistPending(name)
+            local record=D.debuffsByGuid.A[name]
+            assert(record.duration==(stars==4 and 8 or duration),"2A lost combo points "..name)
+            clock=clock+.1
+            fire("UNIT_CASTEVENT","player","A","CAST",id,0)
+            assert(D.debuffsByGuid.A[name]==record,"duplicate CAST restarted finisher")
+            fire("AURA_CAST_ON_OTHER",id,"player","A",nil,nil,4500)
+            assert(D.debuffsByGuid.A[name].duration==4.5)
+        end
+    end
+    for _,eventName in ipairs({"PLAYER_TARGET_CHANGED","CHAT_MSG_SPELL_SELF_DAMAGE","PLAYER_ENTERING_WORLD","timeout"}) do
+        clock=clock+20
+        D:ForgetUnit("A","A")
+        points=5 D:AddPending("Wolf",60,rupture,16,"player","A") points=0
+        if eventName=="timeout" then clock=clock+4
+        else fire(eventName,"Your "..rupture.." was resisted by Wolf.") end
+        fire("UNIT_CASTEVENT","player","A","CAST",1,0)
+        assert(not (D.debuffsByGuid.A and D.debuffsByGuid.A[rupture]),"invalid snapshot "..eventName)
+        D:RemovePending()
+    end
+    points=5 D:AddPending("Wolf",60,rupture,16,"player","A") points=0
+    fire("UNIT_CASTEVENT","player","B","CAST",1,0)
+    assert(not (D.debuffsByGuid.B and D.debuffsByGuid.B[rupture]))
+    print("PASS: finisher input, expiry, duplicate, resist and exact aura",locale)
+    return
+elseif scenario=="judgement" then
+    -- Mixed-language servers can report the English aura on a localized client.
+    local english="Judgement of Light"
+    active={english}
+    D:AddEffect("Wolf",60,english,10,"player","A")
+    D:Snapshot("target","A",true)
+    local before=clock
+    clock=clock+1
+    fire("CHAT_MSG_COMBAT_SELF_HITS","You hit Wolf for 100.")
+    assert(D.debuffsByGuid.A[english].start==clock,"R09 missing English judgement")
+    D:ForgetUnit("target","A")
+    clock=before
+    local seal=cn and "圣光审判" or "Judgement of Light"
+    active={seal}
+    D:AddEffect("Wolf",60,seal,10,"player","A")
+    D:Snapshot("target","A",true)
+    local record=D.debuffsByGuid.A[seal]
+    clock=25
+    fire("CHAT_MSG_COMBAT_SELF_HITS","You hit Wolf for 100.")
+    assert(D.debuffs.Wolf[60][seal].start==25 and record.start==25,"2B name/GUID diverged")
+    assert(D.targetTimerChanged)
+    D.targetTimerChanged=nil
+    fire("CHAT_MSG_COMBAT_SELF_HITS","You hit Wolf for 100.")
+    assert(not D.targetTimerChanged,"same hit requested a second refresh")
+    clock=31
+    local row=D:Snapshot("target","A",true)[1]
+    local dur,left=D:TargetTimer("icon1")
+    assert(row.record==record and dur==10 and left==4)
+    target="B" fire("PLAYER_TARGET_CHANGED")
+    fire("CHAT_MSG_COMBAT_SELF_HITS","You hit Wolf for 100.")
+    assert(not D:TargetTimer("icon1") and record.start==25)
+    target="A" fire("PLAYER_TARGET_CHANGED")
+    assert(D:TargetTimer("icon1")==10)
+    fire("CHAT_MSG_COMBAT_SELF_HITS","You hit Wolf Alpha for 100.")
+    fire("CHAT_MSG_COMBAT_SELF_HITS","You miss Wolf.")
+    U.names.Wolf=2
+    fire("CHAT_MSG_COMBAT_SELF_HITS","You hit Wolf for 100.")
+    U.names.Wolf=1
+    assert(record.start==25)
+    D:CastEffect("A","other",20,seal,nil,10)
+    clock=32
+    fire("CHAT_MSG_COMBAT_SELF_HITS","You crit Wolf for 100.")
+    assert(D.debuffsByGuid.A[seal].start==31 and D.debuffs.Wolf[60][seal].start==25)
+    active={seal,seal}
+    D:Snapshot("target","A",true)
+    fire("CHAT_MSG_COMBAT_SELF_HITS","You hit Wolf for 100.")
+    assert(not D.debuffsByGuid.A[seal])
+    print("PASS: judgement hit, duplicate name, foreign caster and shared timer",locale)
+    return
+end
 DFUI.tempDB.Nameplates=c
 local d={unit="A",guid="A",kind="ENEMY_NPC",name="Wolf",level=60,target=true,serial=1,health=CreateFrame(),view=CreateFrame()}
 d.view.width,d.view.health,d.view.topGap,d.view.bottomGap=120,CreateFrame(),10,3
@@ -150,23 +297,129 @@ assert(D:GetDuration(moon,nil)==18,"Turtle rank-zero Moonfire")
 do
     local immolate=cn and "献祭" or "Immolate"
     local seal=cn and "智慧审判" or "Judgement of Wisdom"
-    local strike=cn and "你的神圣打击对Wolf" or "Your Holy Strike hits Wolf"
-    local burn=cn and "你的燃烧对Wolf" or "Your Conflagrate hits Wolf"
+    SPELLLOGSELFOTHER=cn and "你的%s对%s造成%d点伤害。" or "Your %s hits %s for %d."
+    local strike=string.format(SPELLLOGSELFOTHER,cn and "神圣打击" or "Holy Strike","Wolf",100)
+    local conflagrate=cn and "燃烧" or "Conflagrate"
+    local function burn(victim) return string.format(SPELLLOGSELFOTHER,conflagrate,victim,100) end
     local dots,low={},{}
     local original=D.debuffs.Wolf
     D.debuffs.Wolf={[60]=dots,[0]=low}
-    low[seal]={effect=seal,start=clock-4,duration=10}
-    dots[immolate]={effect=immolate,start=clock-1,duration=15}
-    fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn,nil)
-    assert(dots[immolate].duration==15,"a miss shortened Immolate")
+    active={}
+    D:Snapshot("target",nil,true)
+    D:AddEffect("Wolf",0,seal,10,"player")
+    active={seal}
+    D:Snapshot("target",nil,true)
+    clock=clock+.2
     fire("CHAT_MSG_SPELL_SELF_DAMAGE",strike,100)
     assert(low[seal].start==clock,"level-zero judgement did not refresh")
-    fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn,100)
-    assert(dots[immolate].duration==12)
-    turtle=nil
-    fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn,100)
-    assert(dots[immolate].duration==12)
-    turtle=true
+    active={} D:ForgetUnit("target") clock=clock-.2
+    local oldUnit,oldGuid,oldTime=d.unit,d.guid,clock
+    for _,enhanced in ipairs({false,true}) do
+        SUPERWOW_VERSION=enhanced or nil
+        local guid=enhanced and "A" or nil
+        d.unit,d.guid="target",guid
+        local function setup(owner)
+            active={}
+            D:ForgetUnit("target",guid)
+            D:Snapshot("target",guid,true)
+            D:AddEffect("Wolf",60,immolate,15,owner,guid)
+            active={immolate}
+            D:Snapshot("target",guid,true)
+        end
+        local function expect(seconds)
+            P:UpdateCombat(d,c)
+            local r=assert(d.combatRows[1].record)
+            local duration,left=D:TargetTimer("icon1")
+            assert(r.duration==seconds and duration==seconds and left==r.start+seconds-clock)
+            assert(tonumber(d.combatIcons[1].timer.text)==seconds,"R03 stale plate countdown")
+            assert(dots[immolate].duration==seconds and d.visibleDebuffs==1)
+            if guid then assert(D.debuffsByGuid[guid][immolate]==r) end
+        end
+        setup("player")
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf Alpha"),100)
+        assert(dots[immolate].duration==15,"R03 substring victim shortened Immolate")
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Alpha Wolf"),100)
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),nil)
+        fire("CHAT_MSG_SPELL_FAILED_LOCALPLAYER",burn("Wolf"),100)
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",string.format(SPELLLOGSELFOTHER,conflagrate.." X","Wolf",100),100)
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",cn and "你的燃烧对Wolf" or "Your Conflagrate hits Wolf",100)
+        U.names.Wolf=2 fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100) U.names.Wolf=1
+        turtle=nil fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100) turtle=true
+        expect(15)
+        assert(not D.targetTimerChanged)
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+        expect(12)
+        assert(D.targetTimerChanged)
+        D.targetTimerChanged=nil
+        clock=clock+.05
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+        expect(12)
+        assert(not D.targetTimerChanged,"duplicate requested a second target refresh")
+        local firstHit=clock-.05
+        for _,dt in ipairs({.349,.35,.351,.5,1,2}) do
+            clock=firstHit+dt
+            fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+            local duration,left=D:TargetTimer("icon1")
+            assert(duration==12 and math.abs(left-(12-dt))<.001 and dots[immolate].duration==12)
+            assert(not D.targetTimerChanged,"R03 delayed duplicate refreshed the timer")
+        end
+        local book,cool=DFUI_Libs.libspell,GetSpellCooldown
+        DFUI_Libs.libspell={GetSpellIndex=function(_,spell)
+            assert(spell==conflagrate) return 42,"spell"
+        end}
+        local epoch=clock
+        GetSpellCooldown=function(index,kind)
+            assert(index==42 and kind=="spell") return epoch,6,1
+        end
+        epoch=firstHit+.02
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+        assert(dots[immolate].duration==12,"R03 delayed cooldown mistaken for another use")
+        epoch=clock
+        setup("player")
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+        expect(12)
+        clock=clock+1
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",string.format(SPELLLOGSELFOTHER,conflagrate,"Wolf",200),200)
+        assert(dots[immolate].duration==12,"R03 one cooldown counted twice")
+        clock=clock+5 epoch=clock
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+        assert(dots[immolate].duration==9 and D:TargetTimer("icon1")==9,"R03 second use was lost")
+        DFUI_Libs.libspell,GetSpellCooldown=book,cool
+        D:AddEffect("Wolf",60,immolate,15,"player",guid)
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+        expect(12)
+        print("PASS: R03 delayed duplicate, new cooldown and reapplication",locale,enhanced)
+        if guid then
+            -- AddEffect can reuse the same table for a new application.
+            D:AddEffect("Wolf",60,immolate,15,"player",guid)
+            fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+            expect(12)
+        end
+        setup(nil)
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+        assert(dots[immolate].duration==15)
+        if guid then assert(D.debuffsByGuid[guid][immolate].duration==15) end
+        setup("other")
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+        assert(dots[immolate].duration==15)
+        if guid then assert(D.debuffsByGuid[guid][immolate].duration==15) end
+        setup("player")
+        active={}
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+        assert(dots[immolate].duration==15 and not D:TargetTimer("icon1"))
+        setup("player")
+        active={immolate,immolate}
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE",burn("Wolf"),100)
+        assert(dots[immolate].duration==15)
+        setup("player")
+        SPELLLOGCRITSELFOTHER="%2$s / %1$s / %3$d"
+        fire("CHAT_MSG_SPELL_SELF_DAMAGE","Wolf / "..conflagrate.." / 100",100)
+        expect(12)
+        D:ForgetUnit("target",guid)
+        P:ClearCombat(d)
+    end
+    active,SUPERWOW_VERSION,d.unit,d.guid,clock={},nil,oldUnit,oldGuid,oldTime
+    print("PASS: R03 exact victim, ownership, duplicates, target and plate timers",locale)
     D.debuffs.Wolf=original
 end
 assert(D:GetDuration(moon,"Rank 1")==9 and D:GetDuration(moon,"等级 2")==18)
@@ -193,10 +446,61 @@ active={} swipes=0 d.unit,d.guid,c.ownDebuffs="A","A",false
 P:ClearCombat(d)
 -- Reload the cast dispatcher under enhanced capability, then the observer.
 SUPERWOW_VERSION=true
+SPELLINTERRUPTSELFOTHER="You interrupt %s's %s."
+SPELLINTERRUPTOTHEROTHER="%s interrupts %s's %s."
 dofile("libs/libcast.lua") dofile("libs/libdebuff.lua") dofile("modules/unit/plate_combat.lua")
 C,D=DFUI_Libs.libcast,DFUI_Libs.libdebuff
 N.run()
 assert(C.enhanced and table.getn(events.UNIT_CASTEVENT)==1)
+do
+    local function begin(victim)
+        fire("UNIT_CASTEVENT","A",victim,"START",7,2000)
+        return assert(C:Get("A","Wolf"))
+    end
+    local function fail(victim) fire("UNIT_CASTEVENT","A",victim,"FAIL",7) end
+    local saved=clock
+    for _,delay in ipairs({0,.02,.35,1.95}) do
+        local first=begin()
+        clock=clock+.18
+        local second=begin()
+        clock=clock+delay
+        fail()
+        assert(first~=second and C:Get("A","Wolf")==second and C:PlateCast(d)==second)
+        fail()
+        assert(not C:Get("A","Wolf"),"R07 second failure ignored")
+    end
+    begin() begin()
+    fire("UNIT_CASTEVENT","A",nil,"CAST",7,1400)
+    local updated=assert(C:Get("A","Wolf"))
+    fail()
+    assert(C:Get("A","Wolf")==updated,"R07 timed CAST dropped the unresolved start")
+    fire("UNIT_CASTEVENT","A",nil,"CAST",7,1100)
+    fail()
+    assert(not C:Get("A","Wolf"),"R07 timed CAST rearmed the failure guard")
+    begin() fail() begin() fail()
+    assert(not C:Get("A","Wolf"),"R07 ordered interrupt left a bar")
+    begin("X") begin("Y") fail("Y")
+    assert(not C:Get("A","Wolf"),"R07 new target not respected")
+    begin() local current=begin()
+    C:Event("A","FAIL",7,nil,current.serial,current.start)
+    assert(not C:Get("A","Wolf"))
+    begin() current=begin()
+    U.names.Wolf=2
+    fire("CHAT_MSG_SPELL_SELF_DAMAGE",string.format(SPELLINTERRUPTSELFOTHER,"Wolf",moon))
+    assert(C:Get("A","Wolf")==current)
+    U.names.Wolf=1
+    fire("CHAT_MSG_SPELL_SELF_DAMAGE",string.format(SPELLINTERRUPTSELFOTHER,"Wolf","Other"))
+    assert(C:Get("A","Wolf")==current)
+    fail()
+    fire("CHAT_MSG_SPELL_PARTY_DAMAGE",string.format(SPELLINTERRUPTOTHEROTHER,"Ally","Wolf",moon))
+    assert(not C:Get("A","Wolf"),"R07 confirmed interrupt left a bar")
+    begin() begin()
+    fire("PLAYER_ENTERING_WORLD")
+    begin() fail()
+    assert(not C:Get("A","Wolf"))
+    clock=saved
+    print("PASS: R07 overlap, ordered/confirmed interrupt, target and reset",locale)
+end
 local spellInfo=SpellInfo
 UNKNOWN="Unknown"
 SpellInfo=noop
@@ -205,13 +509,38 @@ P:UpdateCombat(d,c)
 assert(d.combatCast and d.combatCast.label.text==UNKNOWN,"missing spell metadata should still show timing")
 fire("UNIT_CASTEVENT","A",nil,"FAIL",90001)
 SpellInfo=spellInfo
+do
+    local units={}
+    c.importantCasts,c.castSpellName=true,false
+    for i,name in ipairs({"Frostbolt","Heal","Unknown","Mind Flay"}) do
+        local guid="mixed"..i
+        local unit={unit=guid,guid=guid,serial=i,health=d.health,view=CreateFrame(),target=i==1}
+        local v=unit.view
+        v.width,v.health,v.edge,v.fontSize,v.path,v.topGap,v.bottomGap=86,CreateFrame(),1,12,"menu",10,3
+        C:Set(guid,name,3000,"art",nil,i==4,i==2)
+        P:UpdateCombat(unit,c)
+        local bar=unit.combatCast
+        assert(bar.visible and bar.h==(i==2 and 12 or 8) and bar.label.visible==(i==2))
+        if i==2 then assert(string.sub(bar.clock.text,1,1)=="~" and bar.label.text=="Heal") end
+        if i==4 then assert(bar.rgb[1]==.07 and bar.value==1) end
+        units[i]=unit
+    end
+    c.castTargetOnly=true
+    for i,unit in ipairs(units) do P:UpdateCombat(unit,c) assert(unit.combatCast.visible==(i==1)) end
+    c.castbar=false
+    for _,unit in ipairs(units) do
+        P:UpdateCombat(unit,c) assert(not unit.combatCast.visible)
+        C:Clear(unit.guid)
+    end
+    c.castbar,c.castTargetOnly,c.importantCasts,c.castSpellName=true,false,false,true
+end
 local edge,fill=P:CombatColors(d,c)
 assert(edge[1]==2 and fill[4]==.4)
 c.stateOnMe=false
-edge,fill=P:CombatColors(d,c) assert(edge[1]==.2 and fill[1]==.5)
+edge,fill=P:CombatColors(d,c) assert(not edge and fill[1]==.5)
 c.stateOnMe=true other="someone" assert(P:CombatColors(d,c)[1]==3)
 other=nil assert(P:CombatColors(d,c)[1]==4)
-enemy=false assert(P:CombatColors(d,c)[1]==.2)
+enemy=false assert(not P:CombatColors(d,c))
 enemy=true d.guid=nil assert(not P:CombatColors(d,c)) d.guid="A"
 fire("UNIT_CASTEVENT","A",nil,"START",7,2000)
 assert(P:CombatColors(d,c)[1]==1)
@@ -219,8 +548,11 @@ P:UpdateCombat(d,c)
 local b=d.combatCast
 clock=20.7 b.OnUpdate()
 assert(b.clock.text=="0.7" and b.label.text==moon and b.icon.texture=="icon")
+assert(b.icon.uv[1]==4/64 and b.icon.uv[4]==60/64)
 assert(b.clock.point=="RIGHT" and b.clock.to=="LEFT" and b.clock.x==-4 and b.clock.fontSize==12)
-assert(b.label.point=="CENTER" and b.label.fontStyle=="OUTLINE" and b.rgb[1]==.9)
+assert(b.label.point=="CENTER" and b.label.fontStyle=="OUTLINE")
+assert(b.rgb[1]==.9 and b.rgb[2]==.8 and b.rgb[3]==0,"1D normal cast lost its colour")
+print("CAST RGB",locale,b.rgb[1],b.rgb[2],b.rgb[3],b.value)
 assert(b.icon.point=="BOTTOMLEFT" and b.icon.to=="BOTTOMRIGHT" and b.icon.x==6 and b.iconSize==22)
 assert(b.y==-6)
 local previous=b.cast
@@ -231,9 +563,12 @@ fire("UNIT_CASTEVENT","A",nil,"CAST",7,900)
 local updated=assert(C:Get("A","Wolf"),"matching CAST with positive timer ended the bar early")
 assert(updated.serial~=previous.serial and math.abs(updated.finish-clock-.9)<.001)
 fire("UNIT_CASTEVENT","A",nil,"CHANNEL",7,3000)
+fire("UNIT_CASTEVENT","A",nil,"CAST",7,3000)
 C:Clear("A",7,previous.serial,previous.start)
 clock=21.7 c.castSpellName=false P:UpdateCombat(d,c)
 assert(not b.label.visible and b.clock.text=="2.0" and b.value>.66 and b.value<.67)
+assert(b.rgb[1]==.07 and b.rgb[2]==.58 and b.rgb[3]==.59,"1D channel lost its colour")
+print("CHANNEL RGB",locale,b.rgb[1],b.rgb[2],b.rgb[3],b.value)
 c.castTargetOnly=true d.target=false P:UpdateCombat(d,c) assert(not b.visible)
 c.castTargetOnly=false d.target=true P:UpdateCombat(d,c) assert(b.visible)
 fire("UNIT_CASTEVENT","A",nil,"FAIL",8)
@@ -248,25 +583,47 @@ scans=0
 D:Snapshot("target","A",true)
 for i=1,16 do D:Slot("target",i) end
 P:UpdateCombat(d,c)
-assert(scans==1 and d.visibleDebuffs==3 and d.combatIcons[2].stack.text==2)
+assert(scans==1 and d.visibleDebuffs==3 and d.combatIcons[2].stack.text=="2")
 assert(swipes==0 and d.combatIcons[1].timer.text=="12" and d.combatIcons[3].timer.text=="")
 c.debuffTimers=false
 d.view.path,d.view.fontSize,d.view.style="menu",13,"THICKOUTLINE"
 P:UpdateCombat(d,c)
 local second=d.combatIcons[2]
-assert(second.stack.text==2 and second.timer.text=="" and second.visible)
+assert(second.stack.text=="2" and second.timer.text=="" and second.visible)
 assert(second.stack.font=="menu" and second.stack.fontSize==13 and second.stack.fontStyle=="THICKOUTLINE")
 d.view.fontSize,d.view.style=11,""
 c.debuffTimers=true
 P:UpdateCombat(d,c)
-assert(second.stack.fontSize==11 and second.stack.fontStyle=="" and second.timer.text=="10")
+assert(second.stack.fontSize==7 and second.stack.fontStyle=="" and second.timer.text=="10")
+assert(second.stack.point=="TOPRIGHT" and second.timer.point=="BOTTOM")
+for _,side in ipairs({14,16,20,10,14}) do
+    c.debuffSize=side
+    P:UpdateCombat(d,c)
+    assert(second.stack.text=="2")
+    if side<12 then assert(second.timer.text=="")
+    else assert(second.timer.text=="10" and second.timer.fontSize+second.stack.fontSize<side) end
+end
+c.debuffSize=16
+c.debuffStacks=false P:UpdateCombat(d,c)
+assert(second.stack.text=="" and second.timer.point=="CENTER" and second.timer.text=="10")
+c.debuffStacks=true
+local t=CreateFrame()
+P:Timer(t,4.2,c,14,12,0)
+assert(t.text=="5")
+P:Timer(t,4.2,c,20,12,0)
+assert(t.text=="4.2")
 c.ownDebuffs=true P:UpdateCombat(d,c) assert(d.visibleDebuffs==1 and swipes==0)
 D:CastEffect("A","mage",7,moon,nil,8)
 P:UpdateCombat(d,c) assert(d.visibleDebuffs==0)
 fire("AURA_CAST_ON_OTHER",7,"player","A",nil,nil,4200)
 P:UpdateCombat(d,c) assert(d.visibleDebuffs==1 and d.combatIcons[1].timer.text=="4.2")
+local sharedDuration,sharedLeft=D:TargetTimer("icon1")
+assert(sharedDuration==4.2 and math.abs(sharedLeft-4.2)<.001)
+D:CastEffect("B","mage",7,moon,nil,9)
+assert(D:Snapshot("B","B",true)[1].record.duration==9 and D:TargetTimer("icon1")==4.2)
 active[2]=moon
 D:Snapshot("A","A",true) P:UpdateCombat(d,c) assert(d.visibleDebuffs==0)
+assert(not D:TargetTimer("icon1"))
 active[2]="Slow"
 D:CastEffect("A","mage",8,"Slow","Rank 1",10)
 D:Snapshot("A","A",true)

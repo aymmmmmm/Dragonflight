@@ -33,12 +33,15 @@ function CreateFrame(kind,name,parent)
     function f:GetHeight() return self.h or 10 end
     function f:SetWidth(w) self.w=w end
     function f:SetHeight(h) self.h=h end
+    function f:SetPoint(point,relative,to,x,y) self.point,self.rel,self.to,self.x,self.y,self.anchorY=point,relative,to,x,y,y end
     function f:GetText() return self.text end
     function f:SetText(t) self.text=t end
     function f:GetTextColor() return 1,1,1,1 end
     function f:GetFont() return "font",12,"" end
     function f:SetFont(path,size) self.path,self.size=path,size return true end
     function f:SetTextColor(...) self.rgb=arg end
+    function f:SetBackdrop(t) self.backdrop=t end
+    function f:SetBackdropBorderColor(...) self.borderRGB=arg end
     function f:Show() self.shown=true end
     function f:Hide()
         if self.shown and self:GetScript("OnHide") then self:GetScript("OnHide")() end
@@ -189,7 +192,15 @@ local s=assert(host.active)
 local L=DFUI_Libs.libnameplate
 assert(not ShaguPlates and not ShaguPlates_config and not s.env and not s.nameplates)
 assert(SlashCmdList.DFUIPLATES and SLASH_DFUIPLATES1=="/dfplates" and not SlashCmdList.SHAGUPLATES)
-assert(s.invalid==0 and table.getn(host.fields)==109)
+local previousFields,extension=0,0
+for _,field in ipairs(host.fields) do
+    if not field.def.source and field.def.key~="rightAttack" and field.def.key~="useSharedTimers" then
+        extension=extension+1
+    else previousFields=previousFields+1 end
+end
+assert(s.invalid==0 and previousFields==109 and extension==6 and s.config.plateLayout=="legacyLayout")
+assert(not s.config.importantCasts and not s.config.prioritizeDebuffs and not s.config.friendlyNameOnly
+    and not s.config.nameOnlyThrough and not s.config.attackMarker)
 if arg[2]=="import" then assert(s.config.width==142 and s.config.glowColorAlpha==.8) end
 local bad=host:Read({nameplates={width=0,healthtexture="bogus",glowcolor="-1,0,0,1",heighthealth=13,showhp=false}})
 assert(bad.invalid==3 and bad.config.width==120 and bad.config.healthHeight==13 and bad.config.healthTexture=="bar")
@@ -217,16 +228,167 @@ for _,r in ipairs(host.fields) do
     else assert(restored.config[d.key]==host.active.config[d.key],r.path) end
     assert(settings:ResetPlate(r.record) and not settings:Different(r.record),r.path)
 end
-local saved={nameplates={width="217",debuffs={whitelist="Slow#slow#Frostbolt"}}}
+local saved={nameplates={width="217",debuffs={whitelist="Slow#slow#Frostbolt",blacklist=""},
+    rightclick="0",vertical_offset="0",glowcolor=".1,.2,.3,0",showcastbar="0"},
+    global={font_unit="Expressway"},dfui={rightAttack="0"}}
+local secondCharacter=DFUI.Tweaks.Clone(saved)
+local accountStyle=DFUI.Tweaks.Clone(saved)
+local mainWidth=c.width
 assert(host:Apply(saved))
 saved.nameplates.width="145"
 assert(host.active.config.width==217 and host.active.config.debuffWhitelist=="frostbolt#slow")
+local active=host.active.config
+assert(active.glowColorAlpha==0 and active.unitFont=="Expressway" and active.verticalOffset==0)
+assert(not active.rightLook and not active.rightAttack and not active.castbar and active.debuffBlacklist=="")
+DFUI_PlatesCharacter.config.nameplates.debuffs.blacklist="test"
+assert(secondCharacter.nameplates.debuffs.blacklist=="" and accountStyle.nameplates.debuffs.blacklist=="")
+assert(saved.nameplates.debuffs.blacklist=="" and c.width==mainWidth)
 assert(not host:Apply({nameplates={width=9999}}) and host.active.config.width==217)
 assert(host:Apply(DFUI_PlatesCharacter.previous) and host.active.config.width==120)
 assert(host:Apply(original))
 assert(host:Read({appearance={cd={foreign="1"}}}).config.useSharedTimers)
 assert(not host:Read({dfui={useSharedTimers="0"},appearance={cd={foreign="1"}}}).config.useSharedTimers)
-log("PASS: 109 individual edits, reload and resets, style isolation, rollback",locale)
+log("PASS: 115 individual edits, reload and resets, style isolation, rollback",locale)
+do
+    local char=DFUI_PlatesCharacter
+    local before,undo=char.config,char.previous
+    local original=DFUI.Tweaks.Clone(before)
+    local sample=DFUI.Tweaks.Clone(before)
+    sample.nameplates=sample.nameplates or {}
+    sample.nameplates.vertical_offset="-7"
+    sample.nameplates.raidiconoffy="9"
+    sample.nameplates.clickthrough="1"
+    sample.nameplates.debuffs={whitelist="custom"}
+    sample.dfui={rightAttack="0",foreign="unchanged"}
+    assert(host:Apply(sample))
+    local old,backup=char.config,char.previous
+    local plan=assert(host:ClassicPreview())
+    assert(plan.config.width==86 and plan.config.healthHeight==4 and plan.config.raidSize==22)
+    assert(plan.config.raidY==9 and plan.config.verticalOffset==-7 and plan.config.debuffPosition=="TOP")
+    assert(char.config==old and char.previous==backup)
+    local partial=assert(host:ClassicPreview({true,false,false}))
+    assert(plan.config.importantCasts and plan.config.prioritizeDebuffs and not plan.config.friendlyNameOnly)
+    assert(not partial.config.importantCasts and not partial.config.prioritizeDebuffs)
+    assert(partial.config.plateLayout=="dragonflight" and partial.config.raidSize==host.active.config.raidSize)
+    char.config.nameplates.width="147"
+    assert(not host:ApplyClassic(plan) and char.previous==backup)
+    plan=assert(host:ClassicPreview())
+    pfUI={nameplates={}}
+    assert(not host:ApplyClassic(plan))
+    pfUI=nil
+    assert(host:ApplyClassic(plan) and char.previous==old)
+    assert(char.config.dfui.foreign=="unchanged" and host.active.config.clickThrough and not host.active.config.rightAttack)
+    assert(char.config.nameplates.debuffs.whitelist=="custom" and char.config.nameplates.debuffs~=old.nameplates.debuffs)
+    assert(host:Read(char.config).config.plateLayout=="dragonflight")
+    assert(not host:ApplyClassic(host:ClassicPreview()) and char.previous==old)
+    assert(host:Apply(char.previous) and host.active.config.width==147)
+    assert(host:Apply(original))
+    char.previous=undo
+    assert(DFUI.PlateSettings:Text(locale,"dragonflight")~="dragonflight")
+    log("PASS: Dragonflight style preview, stale guard, partial adoption, reload and undo",locale)
+end
+do
+    local D,copy=DFUI.PlateSettings,DFUI.Tweaks.Clone
+    local accounts,character,active=DFUI_PlatesAccount,DFUI_PlatesCharacter,host.active
+    local function equal(a,b)
+        if a==b then return true end
+        if type(a)~="table" or type(b)~="table" then return false end
+        for k,v in pairs(a) do if not equal(v,b[k]) then return false end end
+        for k in pairs(b) do if a[k]==nil then return false end end
+        return true
+    end
+    local function login(char)
+        DFUI_PlatesCharacter=char
+        host.active=nil
+        host:Login()
+        assert(host.active)
+    end
+    local raw={global={font_unit="Expressway",font_unit_size="15"},dfui={rightAttack="1",useSharedTimers="0",
+        nameOnlyThrough="1",future={value=7}},nameplates={width="171",vertical_offset="-11",clickthrough="1",
+        showfriendly="0",showhostile="1",showcastbar="0",showdebuffs="0",targetcastbar="1",
+        debuffs={filter="whitelist",whitelist="Slow#Roots",blacklist="ABC"},raidiconoffy="8"}}
+    local account={profiles={["坦克"]={future={42}},Modern={foreign="test"}}}
+    DFUI_PlatesAccount=account
+    local untouched,presets=copy(account),copy(D.presets)
+    local sceneDefaults,baseDefaults=copy(D.scenes),copy(D.dragonflight)
+    assert(table.getn(D.sceneOrder)==5)
+    local applied=0
+    local apply=host.Apply
+    function host:Apply(value) applied=applied+1 return apply(self,value) end
+    for _,scene in ipairs(D.sceneOrder) do
+        assert(D:Text(locale,scene)~=scene)
+        local char={config=copy(raw),previous={future=3}}
+        login(char)
+        local old,backup=char.config,char.previous
+        local plan=assert(host:ScenePreview(scene))
+        assert(equal(old,raw) and char.previous==backup and char.config==old)
+        assert(not host:ApplyScene(host:ScenePreview(scene,nil,nil,true)))
+        assert(not host:ApplyScene(host:ScenePreview(scene,{false,false,false,false})))
+        assert(char.previous==backup and equal(char.config,raw))
+        local only=host:ScenePreview(scene,{true,false,false,false},{["nameplates.width"]=true})
+        assert(only.config.width==171 and only.config.plateLayout=="dragonflight" and not only.config.importantCasts)
+        assert(not only.source.appearance and only.source.nameplates.raidiconoffy=="8")
+        local style=plan.config
+        assert(style.plateLayout=="dragonflight" and style.width==86 and style.targetHighlight)
+        assert(style.rightAttack and style.nameOnlyThrough and style.clickThrough and not style.useSharedTimers)
+        assert(not style.castbar and not style.showDebuffs and style.showFriendly=="hide" and style.showHostile=="show")
+        assert(style.unitFont=="Expressway" and style.unitFontSize==15 and style.verticalOffset==-11)
+        if scene=="sceneTank" then assert(style.attackMarker and not style.castTargetOnly)
+        elseif scene=="sceneDamage" then assert(style.debuffTimers and not style.castTargetOnly and style.prioritizeDebuffs)
+        elseif scene=="sceneHeal" then assert(style.friendlyNameOnly and style.showHP and style.hpFormat=="percent")
+        elseif scene=="scenePvP" then assert(style.totemIcons and style.enemyClassColor and not style.castTargetOnly) end
+        local expected=copy(raw)
+        for _,row in ipairs(plan.rows) do
+            local t=expected
+            for i,k in ipairs(row.field.parts) do
+                if i==table.getn(row.field.parts) then t[k]=row.value
+                else t[k]=t[k] or {} t=t[k] end
+            end
+        end
+        local count=applied
+        assert(host:ApplyScene(plan) and applied==count+1)
+        assert(equal(char.config,expected) and char.previous==old and equal(char.previous,raw))
+        assert(char.config.dfui.future~=old.dfui.future and char.config.dfui.future~=plan.source.dfui.future)
+        assert(not host:ApplyScene(host:ScenePreview(scene)) and applied==count+1 and char.previous==old)
+        login(char)
+        assert(equal(host.active.config,style))
+        assert(host:Apply(char.previous) and not char.previous and equal(char.config,raw))
+        login(char) assert(equal(host.active.config,host:Read(raw).config))
+        assert(equal(DFUI_PlatesAccount,untouched))
+    end
+    local char={config={},previous={old=1}}
+    login(char)
+    local previous=char.previous
+    local stale=assert(host:ScenePreview("sceneTank"))
+    local player=UnitName("player")
+    local oldName=DFUI_CUR_PROFILE[player]
+    DFUI_CUR_PROFILE[player]="other-profile"
+    assert(not host:ApplyScene(stale))
+    DFUI_CUR_PROFILE[player]=oldName
+    stale.source.dfui.rightAttack="1"
+    assert(not host:ApplyScene(stale) and char.previous==previous)
+    stale=host:ScenePreview("sceneTank")
+    DFUI_PlatesCharacter={config={}}
+    assert(not host:ApplyScene(stale) and not next(DFUI_PlatesCharacter.config))
+    DFUI_PlatesCharacter=char
+    char.config.nameplates={width="9999"}
+    local bad,why,r=host:ScenePreview("sceneHeal")
+    assert(not bad and why=="invalid" and r.path=="nameplates.width")
+    local ok,err,invalid=host:Apply({nameplates={width="100"}})
+    assert(not ok and err=="invalid" and invalid==r and char.config.nameplates.width=="9999")
+    assert(not host:ApplyScene(stale) and char.previous==previous)
+    char.config={dfui="future"}
+    assert(not host:ScenePreview("scenePvP") and char.config.dfui=="future")
+    char.config={}
+    assert(host:ApplyScene(host:ScenePreview("sceneTank")))
+    local first=copy(char.config)
+    assert(host:ApplyScene(host:ScenePreview("sceneHeal")))
+    assert(host:Apply(char.previous) and equal(first,char.config) and not char.previous)
+    assert(equal(D.scenes,sceneDefaults) and equal(D.dragonflight,baseDefaults) and equal(D.presets,presets))
+    host.Apply=apply
+    DFUI_PlatesAccount,DFUI_PlatesCharacter,host.active=accounts,character,active
+    log("PASS: five scenes, checked delta only, one commit, relog, exact undo, invalid and stale guards, account isolation",locale)
+end
 do
     local style=dofile("tests/plate_trace.lua")(host.active.config)
     host.active.config=style
@@ -278,6 +440,14 @@ if not SUPERWOW_VERSION then
     hover,target=nil,"G1"
     L:Refresh()
 end
+do
+    local style=host.active.config
+    local highlight,border=style.targetHighlight,style.combatBorder
+    style.targetHighlight,style.combatBorder=true,true
+    local _,edge=L:PlateColors(d.kind,d.target,style,L:CombatColors(d,style))
+    assert(edge==style.highlightColor,"1C combat border masked selected colour")
+    style.targetHighlight,style.combatBorder=highlight,border
+end
 local pool=n
 for i=1,100 do
     target=nil L:Refresh()
@@ -294,6 +464,417 @@ if arg[2]=="pool" then
     local baseline=n
     for i=1,50 do L:Refresh() end
     assert(n==baseline)
+    local start=DFUI.modules.Nameplates.func
+    setfenv(start,DFUI:GetEnv())
+    start()
+    assert(rawget(created[n],"PLAYER_LOGIN"))
+    created[n]:GetScript("OnEvent")()
+    local frame=L.driver
+    local style=host.active.config
+    local zoom=style.targetZoom
+    style.targetZoom=true
+    arg1=.2
+    frame:GetScript("OnUpdate")()
+    frame:GetScript("OnUpdate")()
+    assert(not next(L.animations))
+    local animate,calls=L.Animate,0
+    function L:Animate(plate,dt)
+        calls=calls+1
+        animate(self,plate,dt)
+    end
+    local scans=worldScans
+    for i=1,60 do frame:GetScript("OnUpdate")() end
+    assert(calls==0 and scans==worldScans)
+    target=nil L:Refresh()
+    assert(L.animations[d])
+    frame:GetScript("OnUpdate")()
+    assert(calls==1 and not next(L.animations))
+    target="G1" L:Refresh()
+    assert(L.animations[d])
+    a:Hide()
+    assert(not next(L.animations))
+    L.Animate,style.targetZoom=animate,zoom
+    a:Show() L:Refresh()
+    log("PASS: 40 plates, idle animation loop, target zoom and hide cleanup")
+end
+do
+    local C=DFUI_Libs.libcast
+    local function bound(p)
+        local slot=L.plates[p]
+        local bar=slot.bar
+        if slot.mode=="full" then bar=slot.combatCast end
+        return bar and bar.cast
+    end
+    local function start(key,estimated)
+        C:Set(key,"Frostbolt",3000,"spell",nil,false,estimated)
+        L:Refresh()
+        return C.casts[key]
+    end
+    c.castbar=true
+    for _,mode in ipairs({"basic","full"}) do
+        c.renderMode=mode
+        now=now+4
+        if SUPERWOW_VERSION then
+            children={a,b} L:Refresh()
+            local aa=start("G1",false)
+            local bb=start("G2",false)
+            assert(bound(a)==aa and bound(b)==bb)
+            C:Clear("G1") L:Refresh()
+            assert(not bound(a) and bound(b)==bb)
+            b:Hide() L:Refresh()
+            assert(C:Get("G2","Twin")==bb,"plate release cleared target frame cast")
+            b:Show()
+            C:Clear("G2")
+        else
+            for _,pair in ipairs({{a,b},{b,a}}) do
+                local first,last=pair[1],pair[2]
+                now=now+4 children={first} L:Refresh()
+                local old=start("n:Twin",true)
+                assert(bound(first)==old and old)
+                children={first,last} L:Refresh()
+                assert(not bound(first) and not bound(last))
+                now=now+.1 children={last} L:Refresh()
+                assert(not bound(last),"1A "..mode.." replayed A's cast on B")
+                local fresh=start("n:Twin",true)
+                assert(bound(last)==fresh and fresh~=old)
+                last:Hide() last:Show() L:Refresh()
+                assert(not bound(last),"1B reused button resurrected an estimate")
+                assert(C:Get(nil,"Twin")==fresh,"hidden plate cleared the target frame")
+                C:Clear("n:Twin")
+            end
+            -- A hides before the first PlateCast read. Both native buttons
+            -- stay in WorldFrame even while one of them is hidden.
+            children={a,b}
+            for _,pair in ipairs({{a,b},{b,a}}) do
+                for _,delay in ipairs({0,.04,.079,.081}) do
+                    for _,reuse in ipairs({false,true}) do
+                        local first,other=pair[1],pair[2]
+                        local last=reuse and first or other
+                        first:Show() other:Hide() L:Refresh()
+                        C:Set("n:Twin","Frostbolt",3000,"ice",nil,false,true)
+                        local old=C:Get(nil,"Twin")
+                        first:Hide() last:Show() now=now+delay L:Refresh()
+                        assert(not bound(last),"R01 transferred an unread estimate")
+                        assert(old and C:Get(nil,"Twin")==old,"R01 lost target cast")
+                        local fresh=start("n:Twin",true)
+                        assert(fresh and fresh~=old and bound(last)==fresh)
+                        C:Clear("n:Twin",nil,old.serial)
+                        assert(C:Get(nil,"Twin")==fresh)
+                        C:Clear("n:Twin","Frostbolt") L:Refresh()
+                        assert(not bound(last))
+                    end
+                end
+            end
+            a:Show() b:Show()
+            log("PASS: R01 unread estimates, both orders, reuse, new cast and interrupt",mode,locale)
+        end
+        now=now+4 children={a} L:Refresh()
+        local key=SUPERWOW_VERSION and "G1" or "n:Twin"
+        local running=start(key,not SUPERWOW_VERSION)
+        assert(running and bound(a)==running and d.target)
+        local value=d.health.GetValue
+        d.health.GetValue=function() return 0 end
+        L:Refresh()
+        assert(not bound(a) and not d.target and not C.casts[key],"dead unit retained a cast or selection")
+        d.health.GetValue=value
+    end
+    now=now+4 children={a} L:Refresh()
+end
+do
+    -- Reproduce the old layout-only selection on an already visible plate.
+    local char,D=DFUI_PlatesCharacter,DFUI_Libs.libdebuff
+    local saved,previous,snap=char.config,char.previous,D.Snapshot
+    function D:Snapshot() return {{texture="icon",effect="spell",stacks=1}} end
+    assert(host:Apply({dfui={plateLayout="dragonflight"}}))
+    L:Refresh()
+    local g,icon=view.classic,d.combatIcons[1]
+    assert(d.target and g.w==120 and g.h==8 and view.blizzard and view.glow:IsShown())
+    assert(string.find(view.outline.backdrop.edgeFile,"border_blizz") and icon.point=="TOP" and icon.anchorY<view.health.y)
+    assert(host:ApplyScene(assert(host:ClassicPreview())))
+    local function checkClassic()
+        L:Refresh()
+        assert(d.target and d.view==view and g==view.classic and g.w==86 and g.h==4)
+        assert(math.abs(view.health.h-4)<=g.pixel and math.abs(view.health.w-86)<=g.pixel)
+        assert(not view.blizzard and not view.glow:IsShown() and view.outline:IsShown())
+        assert(view.outline.backdrop.edgeFile=="Interface\\Buttons\\WHITE8X8" and view.outline.backdrop.edgeSize==g.pixel)
+        local rgb=view.outline.borderRGB
+        assert(rgb[1]==1 and rgb[2]==1 and rgb[3]==1 and rgb[4]==1)
+        assert(d.visibleDebuffs==1 and icon.point=="BOTTOM" and icon.x==nil and icon.anchorY>=g.nameTop-g.hitTop)
+    end
+    checkClassic()
+    host.active=host:Read(char.config)
+    checkClassic()
+    target=nil L:Refresh()
+    assert(not d.target and view.outline.borderRGB[1]~=1)
+    target="G1" checkClassic()
+    assert(host:Apply(char.previous))
+    L:Refresh()
+    assert(view.blizzard and g.h==8 and icon.point=="TOP")
+    D.Snapshot=snap
+    assert(host:Apply(saved))
+    char.previous=previous
+    L:Refresh()
+    log("PASS: layout-only reproduction, classic live outline, thickness, aura, reload, retarget and undo",locale)
+end
+do
+    local plan=assert(host:ClassicPreview())
+    assert(host:ApplyClassic(plan))
+    local style=host.active.config
+    style.targetZoom,style.comboPoints,style.showHP=true,true,true
+    local C,D=DFUI_Libs.libcast,DFUI_Libs.libdebuff
+    local snapshot=D.Snapshot
+    local effects={}
+    local scans=0
+    function D:Snapshot() scans=scans+1 return effects end
+    for i=1,8 do effects[i]={texture="icon"..i,effect="spell"..i,stacks=1} end
+    local key=SUPERWOW_VERSION and "G1" or "n:Twin"
+    local spell=string.rep("Frostbolt",8)
+    C:Set(key,spell,3000,"spell",nil,false,not SUPERWOW_VERSION)
+    L:Refresh()
+    local bar,g=d.combatCast,view.classic
+    assert(g and bar.cast and d.visibleDebuffs==8 and g.points==2)
+    assert(bar.w==g.width and bar.h==g.castH and bar.icon.w==g.icon)
+    assert(bar.icon.rel==bar and bar.icon.to=="LEFT" and bar.clock.to=="RIGHT")
+    assert(bar.y==view.health.y-g.height-g.castGap and bar.label.w<bar.w-g.icon)
+    assert(view.hp.y<bar.y-bar.h and view.points[1].y>view.name.y)
+    assert(d.combatIcons[1].anchorY>view.points[1].y and d.combatIcons[8].anchorY>d.combatIcons[1].anchorY)
+    assert(view.arrowRise>=d.combatIcons[8].anchorY+g.auraSize-.001)
+    local upper,reads=view.arrowRise,scans
+    assert(view.arrowRise>0 and g.castGap>0)
+    L:Animate(d,.2)
+    assert(bar.w==view.width and scans==reads and bar.label.w==view.width-g.icon-4)
+    effects={} C:Clear(key) L:Refresh()
+    assert(view.arrowRise<upper and not bar:IsShown() and not d.combatIcons[1]:IsShown())
+    for i=1,5 do effects[i]={texture="new"..i,effect="newSpell"..i,stacks=1} end
+    style.debuffPosition="BOTTOM"
+    L:Refresh()
+    assert(d.combatIcons[1].anchorY<view.hp.y and g.count==5)
+    -- Full scanner + renderer, including the stock estimate and enhanced GUID paths.
+    local heal=({zhCN="治疗术",zhTW="治療術",enUS="Heal",deDE="Heilen",esES="Curar",
+        frFR="Soins",koKR="치유",ruRU="Исцеление"})[locale]
+    style.castSpellName,style.castTargetOnly,style.targetZoom=false,false,false
+    C:Set(key,heal,3000,"heal",nil,false,true)
+    L:Refresh()
+    assert(g.important and bar.label:IsShown() and bar.icon.texture=="heal")
+    assert(math.abs(g.castH-12)<=g.pixel and math.abs(g.icon-14)<=g.pixel)
+    assert(bar.h==g.castH and bar.icon.w==g.icon)
+    target=nil L:Refresh()
+    assert(not d.target and bar.label:IsShown() and g.important)
+    style.castTargetOnly=true L:Refresh()
+    assert(not bar:IsShown() and not g.important)
+    style.castTargetOnly=false
+    C:Set(key,heal.."?",3000,"heal",nil,false,true)
+    L:Refresh()
+    assert(not g.important and bar:IsShown() and not bar.label:IsShown())
+    C:Set(key,"Unknown",3000,"heal",2054,false,false)
+    L:Refresh() assert(g.important and bar.label:IsShown())
+    style.castbar=false L:Refresh() assert(not bar:IsShown() and not g.important)
+    style.castbar=true
+    C:Set(key,heal,3000,"heal",2054,true,false)
+    L:Refresh() assert(not g.important and bar.cast.channel and not bar.label:IsShown())
+    target="G1"
+    C:Set(key,heal,3000,"heal",nil,false,true)
+    style.importantCasts=false L:Refresh()
+    assert(not g.important and not bar.label:IsShown() and math.abs(g.castH-8)<=g.pixel)
+
+    style.importantCasts,style.attackMarker,style.combatBar,style.combatBorder=true,true,false,false
+    local exists,combat,who=UnitExists,UnitAffectingCombat,"P"
+    local attack=UnitCanAttack
+    UnitCanAttack=function(source,victim) return source=="G1" and victim=="G1target" and who~="friendly" end
+    UnitExists=function(u)
+        if u=="G1target" then return who~=nil,who end
+        return exists(u)
+    end
+    UnitAffectingCombat=function() return true end
+    L:Refresh()
+    if SUPERWOW_VERSION then
+        assert(d.attackState=="attackMe" and view.attacker:IsShown() and view.attackShape.h>view.attackShape.w)
+        assert(view.attacker.text==DFUI.PlateSettings:Text(locale,"attackMe") and g.important)
+        who="G2" L:Refresh()
+        assert(d.attackState=="attackOther" and view.attackShape.h<view.attackShape.w and bar.cast)
+        who="friendly" L:Refresh() assert(not view.attacker:IsShown())
+        who="" L:Refresh() assert(not view.attacker:IsShown())
+        who=nil L:Refresh() assert(not view.attacker:IsShown() and not view.attackShape:IsShown())
+        who="P" L:Refresh() assert(view.attacker:IsShown())
+        d.guid=nil L:Render(d,style) assert(not view.attacker:IsShown())
+        L:Refresh() assert(view.attacker:IsShown())
+        g=view.classic -- loss of GUID released and rebound this plate
+    else assert(not d.attackState and not view.attacker) end
+    UnitExists,UnitAffectingCombat,UnitCanAttack=exists,combat,attack
+    style.attackMarker=false L:Refresh()
+    assert(not d.attackState and (not view.attacker or not view.attacker:IsShown()))
+    C:Clear(key)
+
+    local names=DFUI_Libs.plateData.dyndebuffs
+    for i=1,16 do effects[i]={texture="tex"..i,effect="spell"..i,stacks=1} end
+    local function effect(i,name,seconds,owner)
+        effects[i].effect=name
+        effects[i].record={caster=owner or "player",start=now,duration=seconds}
+    end
+    effect(2,names["Rupture"],3.01)
+    effect(8,"Corruption",3)
+    effect(10,"Moonfire",1,"other")
+    effect(11,"Shadow Word: Pain",nil)
+    effect(12,"Blind",2) effects[12].ambiguous=true
+    effect(13,"Blind",2) effects[13].ambiguous=true
+    effect(14,"Fear",2)
+    effect(15,"Polymorph",1,"other")
+    effect(16,names["Kidney Shot"],7)
+    effects[16].stacks=3
+    style.debuffFilter,style.debuffBlacklist,style.ownDebuffs="blacklist","Fear",false
+    style.debuffTimers,style.debuffStacks=true,true
+    L:Refresh()
+    local icons=d.combatIcons
+    local function order(list)
+        for i,slot in ipairs(list) do
+            assert(icons[i].icon.texture=="tex"..slot and effects[i].texture=="tex"..i,"wrong order or snapshot mutation")
+        end
+    end
+    order({15,16,8,2,1,3,4,5})
+    L:Refresh() order({15,16,8,2,1,3,4,5})
+    assert(icons[3].ring:IsShown() and not icons[4].ring:IsShown())
+    assert(d.visibleDebuffs==math.min(15,g.columns*2))
+    local n=d.visibleDebuffs
+    style.ownDebuffs=true L:Refresh()
+    order({16,8,2}) assert(d.visibleDebuffs==3)
+    assert(not icons[n]:IsShown() and not icons[n].icon.texture and icons[n].timer.text=="" and icons[n].stack.text=="")
+    style.debuffFilter,style.debuffWhitelist="whitelist","Corruption"
+    L:Refresh() order({8}) assert(d.visibleDebuffs==1 and icons[1].stack.text=="")
+    style.ownDebuffs,style.debuffFilter=false,"none"
+    style.prioritizeDebuffs=false L:Refresh()
+    assert(d.visibleDebuffs==16 and not icons[1].ring:IsShown())
+    order({1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16})
+    style.prioritizeDebuffs=true
+    now=now+.02 L:Refresh()
+    order({14,15,16,2,8}) assert(icons[4].ring:IsShown())
+    style.width=48 L:Refresh() assert(d.visibleDebuffs==g.columns*2)
+    style.targetZoom=true L:Refresh()
+    local scansBefore=scans
+    L:Animate(d,.2)
+    assert(scans==scansBefore and d.visibleDebuffs==g.columns*2 and g.count==d.visibleDebuffs)
+    target=nil style.targetZoom=false L:Refresh()
+    -- Stock has no unit after deselection. Only cached timed rows are eligible.
+    if SUPERWOW_VERSION then assert(d.visibleDebuffs==g.columns) else assert(d.visibleDebuffs<=g.columns) end
+    target="G1" style.showDebuffs=false L:Refresh()
+    assert(d.visibleDebuffs==0 and not d.sortedRows and not icons[1].ring:IsShown())
+    -- Collapse/expand through the actual scanner, keeping native visibility untouched.
+    local color,value,player=d.health.GetStatusBarColor,d.health.GetValue,UnitIsPlayer
+    local hostileCalls,friendlyCalls=calls[1],calls[2]
+    d.health.GetStatusBarColor=function() return 0,0,1 end
+    d.health.GetValue=function() return 100 end
+    UnitIsPlayer=function() return true end
+    d.raidIcon:SetTexture("mark") d.raidIcon:Show()
+    style.showDebuffs,style.friendlyNameOnly,style.nameOnlyThrough=true,true,true
+    C:Set(key,heal,3000,"heal",nil,false,true)
+    L:Refresh()
+    assert(d.kind=="FRIENDLY_PLAYER" and view.showHealth and bar:IsShown() and d.visibleDebuffs>0)
+    local beforeCollapse=scans
+    target=nil L:Refresh()
+    assert(view.nameOnly and view.raid:IsShown() and not bar:IsShown() and d.visibleDebuffs==0)
+    assert(not d.combatRows and scans==beforeCollapse and not a:IsMouseEnabled() and not view:IsMouseEnabled())
+    d.health.GetValue=function() return 65 end
+    L:Refresh()
+    assert(view.showHealth and bar:IsShown() and view.raid:IsShown() and (a:IsMouseEnabled() or view:IsMouseEnabled()))
+    if SUPERWOW_VERSION then assert(d.visibleDebuffs>0) end
+    target="G1" L:Refresh()
+    assert(d.target and d.visibleDebuffs>0 and view.raid:IsShown())
+    assert(calls[1]==hostileCalls and calls[2]==friendlyCalls)
+    C:Clear(key)
+    d.raidIcon:Hide()
+    d.health.GetStatusBarColor,d.health.GetValue,UnitIsPlayer=color,value,player
+    log("PASS: cast gates, attack evidence, 16 slots, ownership, lists, 3s threshold and zoom",locale)
+    D.Snapshot=snapshot
+    assert(host:Apply(DFUI_PlatesCharacter.previous))
+    L:Refresh()
+    assert(not view.classic and view.name.point=="TOP")
+    log("PASS: classic combined cast, combo, wrapping, arrow and zoom",locale)
+end
+if SUPERWOW_VERSION then
+    local style=host.active.config
+    local token,looking,clicks,requests="G1",false,0,0
+    local cursor=0
+    function GetCursorPosition() return cursor,100 end
+    function a:GetName(i) if i==1 then return token end end
+    function a:Click(btn) clicks=clicks+1 target=token end
+    function IsMouselooking() return looking end
+    function MouselookStart() looking=true end
+    function MouselookStop() looking=false end
+    function MouseIsOver() return true end
+    DFUI.Assist.EnsureAttack=function() requests=requests+1 end
+    style.rightLook,style.rightAttack=true,true
+    for _,proxy in ipairs({true,false}) do
+        local source=proxy and view or a
+        for _,action in ipairs({"LeftButton","RightButton","directRight"}) do
+            local btn=action=="directRight" and "RightButton" or action
+            -- The client owns native left clicks.
+            if proxy or action=="RightButton" then
+                local cases={"guid","lost","dead","layout","external","pass","spell","look","valid"}
+                if action=="RightButton" then table.insert(cases,"drag") end
+                for _,case in ipairs(cases) do
+                    style.rightLook=action~="directRight"
+                    style.overlap,style.plateLayout,style.clickThrough=proxy,"dragonflight",false
+                    token,target="G1","G1"
+                    L:Refresh()
+                    assert(d.guid==token and source:IsMouseEnabled())
+                    local hp=d.health.GetValue
+                    clicks,requests=0,0
+                    this,arg1=source,btn
+                    source:GetScript("OnMouseDown")()
+                    if case=="guid" then token="G2"
+                    elseif case=="lost" then token=nil
+                    elseif case=="dead" then d.health.GetValue=function() return 0 end
+                    elseif case=="layout" then style.plateLayout="legacyLayout" L:Refresh()
+                    elseif case=="external" then pfUI={nameplates={}}
+                    elseif case=="pass" then style.clickThrough=true
+                    elseif case=="look" then style.rightLook=not style.rightLook
+                    elseif case=="drag" then
+                        cursor=8 L:Animate(d,.01) cursor=0
+                    elseif case=="spell" then SpellIsTargeting=function() return true end end
+                    this,arg1=source,btn
+                    if action=="RightButton" then
+                        looking=false now=now+.03 L:Animate(d,.03)
+                    else source:GetScript("OnClick")() end
+                    L:Refresh()
+                    assert(clicks==(case=="valid" and 1 or 0),"R02 click "..case.." "..btn)
+                    assert(requests==(case=="valid" and action=="RightButton" and 1 or 0),"R02 attack "..case)
+                    assert(not view.pending and not looking)
+                    pfUI,SpellIsTargeting,d.health.GetValue=nil,noop,hp
+                end
+            end
+        end
+    end
+    log("PASS: R02 native right and proxy clicks, live identity, ownership and cancellation",locale)
+end
+do
+    local ass,db=DFUI.tempDB.Assist,DFUI.tempDB.Nameplates
+    ass.enabled,ass.masterOn,ass.uiTargetArrow=true,true,true
+    DFUI.Assist.modules.uiTargetArrow:load()
+    local tick=assert(created[n]:GetScript("OnUpdate"))
+    function a:GetName(i) if i==1 then return "G1" end end
+    function b:GetName(i) if i==1 then return "G2" end end
+    a:Show() b:Show() a:SetAlpha(1) b:SetAlpha(.5)
+    children={a,b} target="G1"
+    local function check(winner)
+        L:Refresh()
+        arg1=.06 tick()
+        for _,button in ipairs(children) do
+            local marker=L.plates[button].arrowAnchor.Arrow
+            assert((not not marker:IsShown())==(winner==button),"R04 wrong target marker")
+        end
+    end
+    check(SUPERWOW_VERSION and a or nil)
+    db.enabled=false
+    check(SUPERWOW_VERSION and a or nil)
+    db.enabled=true DFUI.Tweaks.external[13]=true
+    check(SUPERWOW_VERSION and a or nil)
+    target="G2" check(SUPERWOW_VERSION and b or nil)
+    target="G1" b:Hide() check(a)
+    a:SetAlpha(.5) check(SUPERWOW_VERSION and a or nil)
+    a:SetAlpha(1) target=nil check(nil)
+    DFUI.Tweaks.external[13]=nil
+    ass.uiTargetArrow=false
+    target="G1" children={a} L:Refresh()
+    log("PASS: R04 unique marker, twins, independent and external modes",locale)
 end
 pfUI={nameplates={}}
 L:Refresh()

@@ -623,7 +623,7 @@ function S:LocalReason(r)
     if r.m=="full" then
         if not self:CanEditPlate(r) then return "请启用完整模式，关闭其他插件的姓名板功能并重载界面" end
         local d=r.field.def
-        if d.id and d.id>=70 and d.id<=79 and not SUPERWOW_VERSION then return "需要 SuperWoW" end
+        if DFUI.PlateSettings:RequiresEnhanced(d) and not SUPERWOW_VERSION then return "需要 SuperWoW" end
         if d.mod=="Cooldowns" and not DFUI.Plates.active.config.useSharedTimers then return "请先开启冷却样式共享" end
         return "角色独立设置"
     elseif r.tab==6 and not SUPERWOW_VERSION then return "未检测到 SuperWoW"

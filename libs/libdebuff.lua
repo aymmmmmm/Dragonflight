@@ -4,14 +4,16 @@
 -- 为 WoW 1.12 提供精确的 debuff 持续时间追踪
 -- ═══════════════════════════════════════════════════════════════
 
--- cmatch: WoW combat log 格式字符串匹配
--- 将 %s/%d 占位符转为 (.+) 捕获组
+-- Share the cast parser's escaping and localized argument order.
 local function cmatch(str, pattern)
     if not str or not pattern then return end
-    local pat = string.gsub(pattern, "%%%d?%$?s", "(.+)")
-    pat = string.gsub(pat, "%%%d?%$?d", "(.+)")
-    local a1, a2, a3, a4, a5 = string.find(str, pat)
-    if a1 then return a3, a4, a5 end
+    local fmt=DFUI_Libs.libcast:LogFormat(pattern)
+    local first,_,a,b,c=string.find(str,fmt.pattern)
+    if first then
+        if fmt[1]==1 then return a,fmt[2]==3 and c or b end
+        if fmt[1]==2 then return b,fmt[2]==3 and c or a end
+        if fmt[1]==3 then return c,fmt[2]==2 and b or a end
+    end
 end
 
 local libdebuff = CreateFrame('Frame', 'DFUI_DebuffScanner', UIParent)
@@ -59,7 +61,13 @@ local function FindDebuffEntry(effect)
     if (effect=="Hand of Reckoning" or effect=="清算之手") and DFUI.Tweaks:Turtle() then return {[0]=3} end
 end
 
-function libdebuff:GetDuration(effect, rank, foreign)
+local function finisher(effect)
+    if playerClass~="ROGUE" or not effect then return end
+    local dyn=DFUI_Libs.plateData and DFUI_Libs.plateData.dyndebuffs or DFUI_DynDebuffs
+    if effect=="Rupture" or (dyn and effect==dyn.Rupture) then return 2 end
+    if effect=="Kidney Shot" or (dyn and effect==dyn["Kidney Shot"]) then return 1 end
+end
+function libdebuff:GetDuration(effect, rank, foreign, points)
     local entry = FindDebuffEntry(effect)
     if not entry then return 0 end
 
@@ -79,10 +87,9 @@ function libdebuff:GetDuration(effect, rank, foreign)
 
     local dyn = DFUI_Libs.plateData and DFUI_Libs.plateData.dyndebuffs or DFUI_DynDebuffs
     if dyn and not foreign then
-        if playerClass=='ROGUE' and effect == dyn['Rupture'] then
-            duration = duration + GetComboPoints() * 2
-        elseif playerClass=='ROGUE' and effect == dyn['Kidney Shot'] then
-            duration = duration + GetComboPoints() * 1
+        local step=finisher(effect)
+        if step then
+            duration = duration + (points or GetComboPoints()) * step
         elseif playerClass=='WARRIOR' and effect == dyn['Demoralizing Shout'] then
             local _, _, _, _, count = GetTalentInfo(2, 1)
             if count and count > 0 then
@@ -128,9 +135,10 @@ function libdebuff:UpdateDuration(unit, level, effect, duration)
     end
 end
 
-function libdebuff:AddPending(unit, level, effect, duration, caster, guid)
+function libdebuff:AddPending(unit, level, effect, duration, caster, guid, rank, points)
     if not unit or not effect or duration <= 0 then return end
     if not FindDebuffEntry(effect) then return end
+    if caster=="player" and finisher(effect) and (points or GetComboPoints())<=0 then return end
     if self.pending[3] then return end
 
     self.pending[1] = unit
@@ -142,12 +150,20 @@ function libdebuff:AddPending(unit, level, effect, duration, caster, guid)
 
     self.pendingSerial=(self.pendingSerial or 0)+1
     local serial=self.pendingSerial
+    if guid and caster=="player" and finisher(effect) then
+        local stars=points or GetComboPoints()
+        if stars>0 then
+            self.finisher={guid=guid,effect=effect,rank=rank,points=stars,duration=duration,
+                serial=serial,time=GetTime()}
+        end
+    end
     self:QueueFunction(function()
         if serial==libdebuff.pendingSerial then libdebuff:PersistPending(nil,true) end
     end)
 end
 
-function libdebuff:RemovePending()
+function libdebuff:RemovePending(keepInput)
+    if not keepInput then self.finisher=nil end
     self.pending[1] = nil
     self.pending[2] = nil
     self.pending[3] = nil
@@ -167,7 +183,8 @@ function libdebuff:PersistPending(effect,unconfirmed)
         self:AddEffect(self.pending[1],self.pending[2],self.pending[3],self.pending[4],owner,self.pending[6])
     end
 
-    libdebuff:RemovePending()
+    -- The 200 ms queue timeout or SPELLCAST_STOP can precede UNIT_CASTEVENT.
+    libdebuff:RemovePending(true)
 end
 
 function libdebuff:RevertLastAction()
@@ -191,6 +208,7 @@ function libdebuff:AddEffect(unit, level, effect, duration, caster, guid)
     self.debuffs[unit][level][effect].start = GetTime()
     self.debuffs[unit][level][effect].duration = duration or self:GetDuration(effect)
     self.debuffs[unit][level][effect].caster = caster
+    self.debuffs[unit][level][effect].guid = guid
 
     if not guid and caster=="player" and unit==UnitName("target") then
         self.targetCast=lastSpell
@@ -201,20 +219,24 @@ function libdebuff:AddEffect(unit, level, effect, duration, caster, guid)
         -- An input hook cannot supersede an observed cast from another player.
         local recent=self.debuffsByGuid[guid][effect]
         if recent.id and recent.start+recent.duration>GetTime() then return end
-        self.debuffsByGuid[guid][effect].effect = effect
-        self.debuffsByGuid[guid][effect].start = GetTime()
-        self.debuffsByGuid[guid][effect].duration = duration or self:GetDuration(effect)
-        self.debuffsByGuid[guid][effect].caster = caster
+        recent.effect,recent.start=effect,lastSpell.start
+        recent.duration,recent.caster=lastSpell.duration,caster
+        recent.lastBurn,recent.burnLog,recent.burnCooldown=nil,nil,nil
     end
 end
 
 -- GUID events are independent of unit-frame visibility and do not require
 -- a prior mouseover to populate libguid.guidMap.
 local snapshots,nextSweep={},0
+local snapshotInterval=.35
 function libdebuff:CastEffect(guid,caster,id,name,rank,duration,exact)
     if not guid or guid=="" or not name or not duration or duration<=0 then return end
     local _,player=UnitExists("player")
     local owner=player and player==caster and "player" or caster
+    local input=self.finisher
+    if exact and owner=="player" and input and input.guid==guid and input.effect==name then
+        self.finisher=nil
+    end
     local records=self.debuffsByGuid[guid] or {}
     self.debuffsByGuid[guid]=records
     local old=records[name]
@@ -224,7 +246,11 @@ function libdebuff:CastEffect(guid,caster,id,name,rank,duration,exact)
     local oldSnap=snapshots[guid]
     if oldSnap then
         for _,row in ipairs(oldSnap) do
-            if row.effect==name and not row.ambiguous then row.record=record end
+            if row.effect==name and not row.ambiguous then
+                row.record=record
+                oldSnap.effects[row.texture]=record
+                if self.targetEffects==oldSnap.effects then self.targetTimerChanged=true end
+            end
         end
     end
 end
@@ -234,7 +260,20 @@ DFUI_Libs.libcast:Listen(function(caster,guid,kind,id)
     local name,rank=SpellInfo(id)
     if not name then return end
     local _,player=UnitExists("player")
-    local duration=libdebuff:GetDuration(name,rank,not player or player~=caster)
+    local duration
+    if player and player==caster and finisher(name) then
+        local input=libdebuff.finisher
+        -- No matching pre-spend snapshot: wait for the exact aura.
+        if not input or input.guid~=guid or input.effect~=name or input.serial~=libdebuff.pendingSerial
+            or GetTime()-input.time>1.5 then return end
+        local _,_,a=string.find(tostring(input.rank or ""), "(%d+)")
+        local _,_,b=string.find(tostring(rank or ""), "(%d+)")
+        if a and b and a~=b then return end
+        libdebuff.finisher=nil
+        duration=input.duration
+    else
+        duration=libdebuff:GetDuration(name,rank,not player or player~=caster)
+    end
     libdebuff:CastEffect(guid,caster,id,name,rank,duration)
 end)
 
@@ -268,9 +307,10 @@ local function sweep(now)
 end
 
 function libdebuff:ForgetUnit(unit,guid)
+    if guid and (self.pending[6]==guid or (self.finisher and self.finisher.guid==guid)) then self:RemovePending() end
     if guid then self.debuffsByGuid[guid]=nil end
     if guid or unit then snapshots[guid or unit]=nil end
-    if unit=="target" then self.targetEffects,self.targetCast=nil,nil end
+    if unit=="target" then self.targetEffects,self.targetCast,self.targetTimerChanged=nil,nil,nil end
 end
 
 -- UNIT_AURA invalidates on change. A low-rate fallback covers GUIDs that
@@ -282,7 +322,10 @@ function libdebuff:Snapshot(unit,guid,force,fresh)
     local previous=snapshots[key]
     local name=UnitName(unit)
     if previous and previous.name~=name then previous=nil end
-    if previous and not force and now-previous.time<.35 then return previous end
+    if previous and not force and now-previous.time<snapshotInterval then
+        if unit=="target" then self.targetEffects=previous.effects end
+        return previous
+    end
     if fresh and not guid then previous=nil end
     local rows={time=now,name=name}
     local records=guid and self.debuffsByGuid[guid]
@@ -309,7 +352,10 @@ function libdebuff:Snapshot(unit,guid,force,fresh)
         if effect and effect~="" then
             local prior=old[effect]
             local record=records and records[effect] or prior and prior.record
-            if not guid and unit=="target" and previous and not prior and self.targetCast
+            -- A confirmed reapplication can keep the same visible slot.
+            local refreshed=prior and prior.record and prior.record.caster=="player"
+                and (effect=="Immolate" or effect=="献祭")
+            if not guid and unit=="target" and previous and (not prior or refreshed) and self.targetCast
                 and self.targetCast.effect==effect and self.targetCast.start
                 and self.targetCast.start>=previous.time and now-self.targetCast.start<1 then
                 record={effect=effect,start=self.targetCast.start,duration=self.targetCast.duration,caster="player"}
@@ -339,7 +385,8 @@ function libdebuff:Snapshot(unit,guid,force,fresh)
             if not seen[effect] then records[effect]=nil end
         end
     end
-    if unit=="target" then self.targetEffects=effects end
+    rows.effects=effects
+    if unit=="target" or (previous and self.targetEffects==previous.effects) then self.targetEffects=effects end
     snapshots[key]=rows
     return rows
 end
@@ -347,7 +394,7 @@ end
 function libdebuff:Slot(unit,i)
     local _,guid=UnitExists(unit)
     local row=self:Snapshot(unit,guid)[i]
-    if row then return row.texture,row.stacks,row.dtype,row.effect,row.record,row.rank end
+    if row then return row.texture,row.stacks,row.dtype,row.effect,row.record,row.rank,row.ambiguous end
 end
 
 libdebuff:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -364,23 +411,84 @@ if playerClass == 'PALADIN' then
     libdebuff:RegisterEvent('CHAT_MSG_COMBAT_SELF_HITS')
 end
 
-libdebuff:SetScript('OnEvent', function()
-    if event == 'CHAT_MSG_COMBAT_SELF_HITS' then
-        local hit = cmatch(arg1, COMBATHITSELFOTHER)
-        local crit = cmatch(arg1, COMBATHITCRITSELFOTHER)
-        if hit or crit then
-            for seal in pairs(DFUI_Libs.judgements or DFUI_Judgements or {}) do
-                local name = UnitName('target')
-                local level = UnitLevel('target')
-                if name and libdebuff.debuffs[name] then
-                    if level and libdebuff.debuffs[name][level] and libdebuff.debuffs[name][level][seal] then
-                        libdebuff:AddEffect(name, level, seal)
-                    elseif libdebuff.debuffs[name][0] and libdebuff.debuffs[name][0][seal] then
-                        libdebuff:AddEffect(name, 0, seal)
-                    end
-                end
+-- A melee line identifies the victim by name only. Refresh the shared,
+-- visible record in place so existing timers keep their owner and duration.
+local function refreshJudgement(victim)
+    if not victim or victim~=UnitName("target") or not DFUI_Libs.libunitscan:Unique(victim) then return end
+    local exists,guid=UnitExists("target")
+    if not exists then return end
+    local rows=libdebuff:Snapshot("target",guid)
+    local seals=DFUI_Libs.judgements or DFUI_Judgements
+    local byName=libdebuff.debuffs[victim]
+    local level=UnitLevel("target") or 0
+    local now=GetTime()
+    for _,row in ipairs(rows) do
+        local r=row.record
+        if (seals[row.effect] or DFUI_Judgements[row.effect]) and not row.ambiguous and r and r.caster=="player"
+            and r.start+r.duration>now and (not guid or (libdebuff.debuffsByGuid[guid]
+            and libdebuff.debuffsByGuid[guid][row.effect]==r)) then
+            if r.start~=now then
+                r.start=now
+                libdebuff.targetTimerChanged=true
+            end
+            local named=byName and ((byName[level] and byName[level][row.effect])
+                or (byName[0] and byName[0][row.effect]))
+            if named and named.caster=="player" and named.guid==guid then
+                named.start,named.duration=now,r.duration
             end
         end
+    end
+end
+
+local function burnCooldown(spell,now)
+    local book=DFUI_Libs.libspell
+    if not book or not book.GetSpellIndex or not GetSpellCooldown then return end
+    local slot,kind=book:GetSpellIndex(spell)
+    if not slot then return end
+    local start,duration,enabled=GetSpellCooldown(slot,kind)
+    -- Ignore the global cooldown and expired or unavailable spell data.
+    if enabled~=0 and start and start>0 and duration and duration>1.5
+        and start<=now and start+duration>now then return start end
+end
+-- Only a confirmed self hit can consume time from the player's visible
+-- Immolate. Recheck the slots even if the last snapshot predates this hit
+-- by only one frame: a second caster may have applied the same effect.
+local function shortenImmolate(victim,spell,message)
+    if not victim or victim~=UnitName("target") or not DFUI_Libs.libunitscan:Unique(victim) then return end
+    local exists,guid=UnitExists("target")
+    if not exists then return end
+    local now=GetTime()
+    local rows=libdebuff:Snapshot("target",guid,true)
+    for _,row in ipairs(rows) do
+        local r=row.record
+        if (row.effect=="Immolate" or row.effect=="献祭") and not row.ambiguous
+            and r and r.caster=="player" and r.start+r.duration>now
+            and (not guid or (libdebuff.debuffsByGuid[guid] and libdebuff.debuffsByGuid[guid][row.effect]==r)) then
+            -- Scope duplicate protection to this application. A new spell
+            -- cooldown proves a second use even if the damage text is identical.
+            local cooldown=burnCooldown(spell,now)
+            if r.lastBurn then
+                if now-r.lastBurn<snapshotInterval or (cooldown and cooldown==r.burnCooldown) then return end
+                -- Cooldown data may become available a frame after the hit.
+                if message==r.burnLog and (not cooldown or cooldown-r.lastBurn<snapshotInterval) then return end
+            end
+            r.lastBurn,r.burnLog,r.burnCooldown=now,message,cooldown
+            r.duration=math.max(0,r.duration-3)
+            libdebuff.targetTimerChanged=true
+            local levels=libdebuff.debuffs[victim]
+            local named=levels and levels[UnitLevel("target") or 0]
+            local prior=named and named[row.effect]
+            if prior and prior.caster=="player" and prior.guid==guid and prior.start==r.start then
+                prior.duration=r.duration
+            end
+            return
+        end
+    end
+end
+
+libdebuff:SetScript('OnEvent', function()
+    if event == 'CHAT_MSG_COMBAT_SELF_HITS' then
+        refreshJudgement(cmatch(arg1,COMBATHITSELFOTHER) or cmatch(arg1,COMBATHITCRITSELFOTHER))
 
     elseif event == 'CHAT_MSG_SPELL_PERIODIC_HOSTILEPLAYER_DAMAGE' or event == 'CHAT_MSG_SPELL_PERIODIC_CREATURE_DAMAGE' then
         local unit, effect = cmatch(arg1, AURAADDEDOTHERHARMFUL)
@@ -412,34 +520,16 @@ libdebuff:SetScript('OnEvent', function()
 
     elseif event == 'CHAT_MSG_SPELL_FAILED_LOCALPLAYER' or event == 'CHAT_MSG_SPELL_SELF_DAMAGE' then
         if event=="CHAT_MSG_SPELL_SELF_DAMAGE" and DFUI.Tweaks:Turtle() and arg1 and arg2 then
-            local unit,level=UnitName("target"),UnitLevel("target") or 0
-            local _,guid=UnitExists("target")
-            local holy=string.find(arg1,"Holy Strike",1,true) or string.find(arg1,"神圣打击",1,true)
-            local fire=string.find(arg1,"Conflagrate",1,true) or string.find(arg1,"你的燃烧对",1,true)
-            if unit and (holy or fire) and string.find(arg1,unit,1,true) then
-                local records=libdebuff.debuffs[unit]
-                local function adjust(list,fallback)
-                    if not list then return end
-                    for _,v in pairs(list) do
-                        local name=v.effect
-                        if not (fallback and records[level] and records[level][name])
-                            and v.start and v.duration and v.start+v.duration>GetTime() then
-                            if holy and (DFUI_Libs.judgements or {})[name] then v.start=GetTime()
-                            elseif fire and (name=="Immolate" or name=="献祭") then v.duration=math.max(0,v.duration-3) end
-                        end
-                    end
-                end
-                if records then
-                    adjust(records[level])
-                    -- Unknown-level judgements are keyed by effect, not by unit alone.
-                    if holy and level~=0 then adjust(records[0],true) end
-                end
-                if guid then adjust(libdebuff.debuffsByGuid[guid])
-                else adjust(libdebuff.targetEffects) end
-            end
+            local spell,victim=cmatch(arg1,SPELLLOGSELFOTHER)
+            if not spell then spell,victim=cmatch(arg1,SPELLLOGCRITSELFOTHER) end
+            if spell=="Holy Strike" or spell=="神圣打击" then refreshJudgement(victim)
+            elseif spell=="Conflagrate" or spell=="燃烧" then shortenImmolate(victim,spell,arg1) end
         end
         for _, msg in pairs(REMOVE_PENDING) do
             local effect = cmatch(arg1, msg)
+            if effect and libdebuff.finisher and libdebuff.finisher.effect==effect then
+                libdebuff.finisher=nil
+            end
             if effect and libdebuff.pending[3] == effect then
                 libdebuff:RemovePending()
                 return
@@ -456,33 +546,36 @@ end)
 
 -- Hook CastSpell / CastSpellByName / UseAction
 -- 不使用 DFUI 环境中的 hooksecurefunc，直接在全局环境做 hook
+local function rogueInput()
+    if playerClass=="ROGUE" then return GetComboPoints(),DFUI_Libs.libunitscan:Guid("target") end
+end
+local function rememberInput(points,before,effect,rank)
+    local duration=libdebuff:GetDuration(effect,rank,nil,points)
+    local _,guid=UnitExists("target")
+    if finisher(effect) and before~=guid then return end
+    libdebuff:AddPending(UnitName("target"),UnitLevel("target"),effect,duration,"player",guid,rank,points)
+end
 local origCastSpell = CastSpell
 CastSpell = function(id, bookType)
+    local points,before=rogueInput()
     origCastSpell(id, bookType)
-    local effect, rank = DFUI_Libs.libspell:GetSpellInfo(id, bookType)
-    local duration = libdebuff:GetDuration(effect, rank)
-    local _, guid = UnitExists('target')
-    libdebuff:AddPending(UnitName('target'), UnitLevel('target'), effect, duration, 'player', guid)
+    rememberInput(points,before,DFUI_Libs.libspell:GetSpellInfo(id, bookType))
 end
 
 local origCastSpellByName = CastSpellByName
 CastSpellByName = function(spellName, target)
+    local points,before=rogueInput()
     origCastSpellByName(spellName, target)
-    local effect, rank = DFUI_Libs.libspell:GetSpellInfo(spellName)
-    local duration = libdebuff:GetDuration(effect, rank)
-    local _, guid = UnitExists('target')
-    libdebuff:AddPending(UnitName('target'), UnitLevel('target'), effect, duration, 'player', guid)
+    rememberInput(points,before,DFUI_Libs.libspell:GetSpellInfo(spellName))
 end
 
 local origUseAction = UseAction
 UseAction = function(slot, target, button)
+    local points,before=rogueInput()
     origUseAction(slot, target, button)
     if GetActionText(slot) or not IsCurrentAction(slot) then return end
     scanner:SetAction(slot)
-    local effect, rank = scanner:GetLine(1)
-    local duration = libdebuff:GetDuration(effect, rank)
-    local _, guid = UnitExists('target')
-    libdebuff:AddPending(UnitName('target'), UnitLevel('target'), effect, duration, 'player', guid)
+    rememberInput(points,before,scanner:GetLine(1))
 end
 
 function libdebuff:TargetTimer(texture)
@@ -496,7 +589,7 @@ end
 function libdebuff:UnitDebuff(unit, id)
     local unitName = UnitName(unit)
     local unitLevel = UnitLevel(unit)
-    local texture,stacks,dtype,effect,record,rank=self:Slot(unit,id)
+    local texture,stacks,dtype,effect,record,rank,ambiguous=self:Slot(unit,id)
     local duration,timeleft,caster=nil,-1,nil
     if record and record.start and record.start+record.duration>GetTime() then
         return effect,record.rank,texture,stacks,dtype,record.duration,record.start+record.duration-GetTime(),record.caster
@@ -505,7 +598,8 @@ function libdebuff:UnitDebuff(unit, id)
     local data = self.debuffs[unitName] and self.debuffs[unitName][unitLevel]
     data = data or self.debuffs[unitName] and self.debuffs[unitName][0]
 
-    if data and data[effect] then
+    if not ambiguous and data and data[effect] and DFUI_Libs.libunitscan:Unique(unitName)
+        and data[effect].guid==DFUI_Libs.libunitscan:Guid(unit) then
         if data[effect].duration and data[effect].duration > 0 and data[effect].start then
             if data[effect].duration + data[effect].start > GetTime() then
                 duration = data[effect].duration

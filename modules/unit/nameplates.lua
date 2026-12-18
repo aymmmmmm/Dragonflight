@@ -29,7 +29,7 @@ local function basic(p,d,name,guid)
             d.tint={d.health:GetStatusBarColor()}
         end
     else restore(d) end
-    local cast=N:On(14) and C:Get(guid,name) or nil
+    local cast=not d.dead and N:On(14) and C:PlateCast(d) or nil
     if cast and not d.bar then
         d.bar=C:Bar(p,math.max(70,d.w-22),12,true)
         d.bar:SetPoint("TOP",p,"BOTTOM",6,0)
@@ -45,7 +45,7 @@ local function reset(d)
     restore(d)
     if d.bar then d.bar:Bind(nil) end
     if d.scaled then d.parent:SetScale(d.scale) end
-    d.scaled=nil
+    d.scaled,d.dead=nil,nil
     if d.arrowAnchor and d.arrowAnchor.Arrow then d.arrowAnchor.Arrow:Hide() end
     d.serial=d.serial+1
     d.mode,d.name,d.guid,d.level,d.unit,d.target,d.class,d.guild,d.elite=nil,nil,nil,nil,nil,nil,nil,nil,nil
@@ -58,7 +58,7 @@ local function matches(unit,name,level)
 end
 -- Bind unit-specific values only when the visible name and level match.
 -- On stock clients a recycled or ambiguous button carries no unit token.
-local function full(p,d,name,guid,level)
+local function identify(p,d,name,guid,level)
     local unit=guid
     local target=false
     if guid then
@@ -66,7 +66,7 @@ local function full(p,d,name,guid,level)
     elseif U:Unique(name) then
         target=p:GetAlpha()==1 and matches("target",name,level)
         if target then unit="target"
-        else
+        elseif d.mode=="full" then
             -- With overlap/offset, the overlay receives mouse events. Stock
             -- clients may expose only the original plate's highlight.
             local focus=GetMouseFocus and GetMouseFocus()
@@ -75,11 +75,17 @@ local function full(p,d,name,guid,level)
             if hover and matches("mouseover",name,level) then unit="mouseover" end
         end
     end
+    d.dead=d.health:GetValue()==0 or (unit and UnitIsDead and UnitIsDead(unit))
+    d.unit,d.target=unit,target and not d.dead
+    if not d.target and d.arrowAnchor and d.arrowAnchor.Arrow then d.arrowAnchor.Arrow:Hide() end
+end
+local function full(p,d,name,guid,level)
+    local unit=d.unit
     local r,g,b=d.health:GetStatusBarColor()
     local friend=r<.2 and (b>.9 or g>.9)
     local neutral=r>.9 and g>.9 and b<.2
     local player=friend and b>.9
-    d.unit,d.target,d.class,d.guild,d.elite=unit,target,nil,nil,nil
+    d.class,d.guild,d.elite=nil,nil,nil
     if unit then
         player=UnitIsPlayer(unit)
         if player then
@@ -107,24 +113,53 @@ local function full(p,d,name,guid,level)
     P:Render(d,c)
     P:UpdateCombat(d,c)
 end
-local function bind(p,d,mode,name)
-    local level=tonumber(d.levelLabel:GetText()) or -1
-    local guid
+local function buttonGuid(p,name,level)
     if SUPERWOW_VERSION then
         local token=p:GetName(1)
         if token then
             local id=U:Guid(token)
-            if id and matches(id,name,level) then guid=id end
+            if id and matches(id,name,level) then return id end
+            return nil,true
         end
     end
+end
+-- The independent target marker also runs when nameplate rendering is off.
+-- Return the name even for dimmed twins so the caller can reject ambiguity.
+function P:ArrowTarget(p,d,name)
+    if not p:IsVisible() or not name or d.label:GetText()~=name then return end
+    if d.health:GetValue()<=0 or (d.mode and not d.target) then return false end
+    local level=tonumber(d.levelLabel:GetText()) or -1
+    local guid,invalid=buttonGuid(p,name,level)
+    if invalid or (d.mode and d.guid~=guid) then return false end
+    if guid then return UnitIsUnit(guid,"target"),true end
+    return p:GetAlpha()==1 and U:Unique(name) and matches("target",name,level)
+end
+-- Mouse-up may precede the next scan. Validate this button only, including
+-- changes of owner and a same-name GUID replacement since mouse-down.
+function P:OwnsButton(d,c)
+    local p=d.parent
+    if self.plates[p]~=d or d.mode~="full" or self:Mode()~="full"
+        or not DFUI.Plates.active or DFUI.Plates.active.config~=c then return false end
+    local level=tonumber(d.levelLabel:GetText()) or -1
+    if level~=d.level or d.health:GetValue()==0 then return false end
+    local guid,invalid=buttonGuid(p,d.name,level)
+    return not invalid and guid==d.guid and not (guid and UnitIsDead and UnitIsDead(guid))
+end
+local function bind(p,d,mode,name)
+    local level=tonumber(d.levelLabel:GetText()) or -1
+    local guid=buttonGuid(p,name,level)
     if not d.reset then d.reset=function() if d.mode then reset(d) end end end
     if mode~=d.mode or name~=d.name or guid~=d.guid or level~=d.level then
         d.reset()
         d.name,d.guid,d.level,d.mode,d.serial=name,guid,level,mode,d.serial+1
         d.scale,d.w,d.h=p:GetScale(),p:GetWidth(),p:GetHeight()
     end
+    identify(p,d,name,guid,level)
     if mode=="full" then full(p,d,name,guid,level)
-    else basic(p,d,name,guid) end
+    else
+        if d.dead then P:ClearDead(d) end
+        basic(p,d,name,guid)
+    end
 end
 
 function P:Refresh()
@@ -134,18 +169,26 @@ function P:Refresh()
     if mode=="external" or mode=="off" then
         if self.active then
             for _,d in pairs(self.plates) do if d.reset then d.reset() end end
-            U.names={}
+            U.names,U.platesByName={},{}
             self.active=nil
         end
         return
     end
     self.active=mode
     local plates=self:Scan()
-    for name in pairs(U.names) do U.names[name]=nil end
+    for name in pairs(U.names) do U.names[name],U.platesByName[name]=nil,nil end
     for p,d in pairs(plates) do
         local name=p:IsVisible() and d.label:GetText()
         d.currentName=name
-        if name and name~="" then U.names[name]=(U.names[name] or 0)+1 end
+        if name and name~="" then
+            U.names[name]=(U.names[name] or 0)+1
+            if U.names[name]==1 then
+                U.platesByName[name]=d
+            elseif U.names[name]==2 then
+                U.platesByName[name]=nil
+                C:Clear("n:"..name)
+            end
+        end
     end
     for p,d in pairs(plates) do
         if d.currentName and d.currentName~="" then
@@ -167,7 +210,9 @@ DFUI:NewMod("Nameplates",26,function()
         pcall(driver.RegisterEvent,driver,"UNIT_COMBO_POINTS")
         driver:SetScript("OnEvent",function()
             nextTick=0
-            if event=="PLAYER_TARGET_CHANGED" then
+            if event=="PLAYER_ENTERING_WORLD" then
+                for _,d in pairs(P.plates) do if d.reset then d.reset() end end
+            elseif event=="PLAYER_TARGET_CHANGED" then
                 for p,d in pairs(P.plates) do
                     if d.target then
                         d.target,d.unit=false,nil
@@ -177,13 +222,12 @@ DFUI:NewMod("Nameplates",26,function()
             end
         end)
         driver:SetScript("OnUpdate",function()
-            if P.active=="full" then
-                for _,d in pairs(P.plates) do
-                    if d.animating then P:Animate(d,arg1 or 0) end
-                end
+            if P.active=="full" and next(P.animations) then
+                for d in pairs(P.animations) do P:Animate(d,arg1 or 0) end
             end
-            if GetTime()>=nextTick then
-                nextTick=GetTime()+.08
+            local now=GetTime()
+            if now>=nextTick then
+                nextTick=now+.08
                 P:Refresh()
             end
         end)

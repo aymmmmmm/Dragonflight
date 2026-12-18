@@ -40,6 +40,10 @@ end
 -- Capture exactly one right press. WorldFrame releases mouselook itself on
 -- button-up in 1.12, so poll only the captured plate in the central driver.
 local captured
+P.animations={}
+local function trackAnimation(d,v)
+    P.animations[d]=(v.zoom~=v.goal or captured==v) and true or nil
+end
 local function cancel(v)
     if captured==v then
         captured=nil
@@ -50,22 +54,41 @@ end
 local function targeting()
     return SpellIsTargeting and SpellIsTargeting()
 end
+local function through(v,c)
+    return c.clickThrough or (c.nameOnlyThrough and v.nameOnly)
+end
+local function rightLook(c)
+    return c.rightLook and MouselookStart and IsMouselooking and true or false
+end
+local function validInput(d,v,c)
+    return c and not d.dead and not through(v,c) and not targeting()
+        and v.look==rightLook(c)
+        and v.inputLayout==c.plateLayout and v.inputOffset==c.verticalOffset
+        and v.proxy==(c.overlap or c.verticalOffset~=0)
+        and d.parent:IsVisible() and d.label:GetText()==d.name
+        and P:OwnsButton(d,c)
+end
 local function press(v)
     local d,c=v.plate,v.config
-    if not c or c.clickThrough or targeting() or not d.parent:IsVisible() then return end
+    if not validInput(d,v,c) then return end
     if captured then cancel(captured) end
     if IsMouselooking() then return end
     captured,v.started,v.pressed,v.pending=v,GetTime(),d.serial,nil
-    d.animating=true
-    if P.animations then P.animations[d]=true end
+    v.dragged=nil
+    if GetCursorPosition then v.startX,v.startY=GetCursorPosition() end
+    trackAnimation(d,v)
     MouselookStart()
 end
 local function poll(d,v)
     local c=v.config
-    if not c.rightLook or c.clickThrough or targeting() or not d.parent:IsVisible()
-        or v.pressed~=d.serial or d.label:GetText()~=d.name then cancel(v) return end
+    if not c.rightLook or v.pressed~=d.serial or not validInput(d,v,c) then cancel(v) return end
+    if GetCursorPosition and v.startX then
+        local x,y=GetCursorPosition()
+        if x and ((x-v.startX)^2+(y-v.startY)^2)>16 then v.dragged=true end
+    end
     if IsMouselooking() then return end
     captured=nil
+    if v.dragged then return end
     local focus=GetMouseFocus and GetMouseFocus()
     if focus and focus~=v and focus~=d.parent and focus~=WorldFrame then return end
     if MouseIsOver and not MouseIsOver(v.proxy and v or d.parent) then return end
@@ -77,9 +100,18 @@ end
 local function input(d,v,c)
     local p=d.parent
     local proxy=c.overlap or c.verticalOffset~=0
-    local enabled=not c.clickThrough and not targeting()
-    local look=enabled and c.rightLook and MouselookStart and IsMouselooking and true or false
-    if not look or proxy~=v.proxy then cancel(v) end
+    local enabled=not through(v,c) and not targeting()
+    if v.inputCompact~=v.nameOnly then
+        cancel(v)
+        v.downSerial,v.inputCompact=nil,v.nameOnly
+    end
+    local look=enabled and rightLook(c) or false
+    if d.dead or not look or proxy~=v.proxy or v.inputOffset~=c.verticalOffset or v.inputLayout~=c.plateLayout then
+        cancel(v)
+    end
+    if d.dead or not enabled or proxy~=v.proxy or v.inputOffset~=c.verticalOffset
+        or v.inputLayout~=c.plateLayout or look~=v.look then v.downSerial=nil end
+    v.inputOffset,v.inputLayout=c.verticalOffset,c.plateLayout
     v.proxy,v.look=proxy,look
     if v.savedMouse==nil then v.savedMouse=p:IsMouseEnabled() and true or false end
     v.nativeMouse=enabled and not proxy
@@ -100,7 +132,7 @@ local function input(d,v,c)
     if v.pending then
         local valid=v.pending==d.serial and c.rightAttack and d.target and d.unit
         v.pending=nil
-        if valid and UnitName("target")==d.name and UnitIsUnit("target",d.unit)
+        if valid and validInput(d,v,c) and UnitName("target")==d.name and UnitIsUnit("target",d.unit)
             and DFUI.Assist and DFUI.Assist.EnsureAttack then DFUI.Assist.EnsureAttack() end
     end
 end
@@ -111,13 +143,23 @@ local function create(d)
     v:SetFrameStrata("BACKGROUND")
     d.view,v.plate,v.savedAlpha,v.zoom=v,d,{},0
     v.mouseDown=function()
+        if this==v then
+            v.downSerial=nil
+            if (arg1=="LeftButton" or (arg1=="RightButton" and not v.look)) and v.proxy
+                and validInput(d,v,v.config) then
+                v.downSerial,v.downButton=d.serial,arg1
+            end
+        end
         if arg1=="RightButton" and v.look then press(v)
         elseif this==d.parent and v.previous then v.previous() end
     end
     v:SetScript("OnMouseDown",v.mouseDown)
     v:RegisterForClicks("LeftButtonUp","RightButtonUp")
     v:SetScript("OnClick",function()
-        if not v.config or not v.proxy or v.config.clickThrough or targeting() or not d.parent:IsVisible() then return end
+        local pressed=v.downSerial
+        v.downSerial=nil
+        if pressed~=d.serial or arg1~=v.downButton or not v.proxy or not v:IsMouseEnabled()
+            or not validInput(d,v,v.config) then return end
         if arg1=="LeftButton" or (arg1=="RightButton" and not v.look) then d.parent:Click(arg1) end
     end)
     v.glow=v:CreateTexture(nil,"BACKGROUND")
@@ -160,8 +202,16 @@ local function identify(d,v)
         if string.find(d.name,pattern,1,true) then v.totemName=icon break end
     end
 end
+function P:FriendlyNameOnly(d,c,hp,maximum)
+    return c.friendlyNameOnly and d.kind=="FRIENDLY_PLAYER" and not d.target and hp and maximum
+        and maximum>0 and hp>=maximum or false
+end
 function P:HealthVisible(d,v,c,hp,maximum)
     if v.totemIcon then return false end
+    if c.friendlyNameOnly and d.kind=="FRIENDLY_PLAYER" then
+        if d.target or (hp and maximum and hp>0 and hp<maximum) then return true end
+        if self:FriendlyNameOnly(d,c,hp,maximum) then return false end
+    end
     if (c.keepTarget and d.target) or (c.keepInjured and hp and maximum and hp<maximum) then return true end
     if c.hideCritter and v.critter or c.hideTotem and v.totemName then return false end
     return not c[filters[d.kind]]
@@ -169,6 +219,15 @@ end
 local function initial(word)
     local b=string.byte(word)
     return string.sub(word,1,b>=240 and 4 or b>=224 and 3 or b>=192 and 2 or 1)..". "
+end
+function P:PlateName(s,font,c,width)
+    if c.shortNames then
+        local original=s
+        if DFUI.MeasureWidth(s,font)>width then s=string.gsub(s,"^(%S+)%s+",initial) end
+        if DFUI.MeasureWidth(s,font)>width then s=string.gsub(original,"(%S+)%s+",initial) end
+    end
+    if c.shortNames or c.plateLayout=="dragonflight" then return DFUI.TruncateToWidth(s,width,font) end
+    return s
 end
 local function text(d,v,c)
     local path,fs,style,levelSize,guildSize=settings:TextStyle(c)
@@ -179,17 +238,12 @@ local function text(d,v,c)
         v.guild:SetFont(path,guildSize,v.style)
         v.guildSize=guildSize
         v.hp:SetFont(path,settings:HealthTextSize(fs),"OUTLINE")
-        v.fullName=nil
+        v.fullName,v.guildText=nil,nil
     end
-    if v.fullName~=d.name or v.short~=c.shortNames or v.baseWidth~=c.width then
+    if v.fullName~=d.name or v.short~=c.shortNames or v.baseWidth~=c.width or v.textLayout~=c.plateLayout then
         v.short,v.fullName,v.baseWidth=c.shortNames,d.name,c.width
-        local s=d.name or ""
-        if c.shortNames then
-            if DFUI.MeasureWidth(s,v.name)>c.width then s=string.gsub(s,"^(%S+)%s+",initial) end
-            if DFUI.MeasureWidth(s,v.name)>c.width then s=string.gsub(d.name,"(%S+)%s+",initial) end
-            s=DFUI.TruncateToWidth(s,c.width,v.name)
-        end
-        v.name:SetText(s)
+        v.textLayout=c.plateLayout
+        v.name:SetText(P:PlateName(d.name or "",v.name,c,c.width))
     end
     local skull=d.levelIcon and d.levelIcon:IsShown() and d.levelIcon:GetTexture()
     if skull then
@@ -200,7 +254,7 @@ local function text(d,v,c)
             v.skullSize=fs
         end
     end
-    shown(v.skull,skull and not v.totemIcon)
+    shown(v.skull,skull and not v.totemIcon and not v.nameOnly)
     local level=d.level and d.level>0 and d.level or "??"
     local levelText=level..(suffix[d.elite] or (skull and "B" or ""))
     if v.levelText~=levelText then
@@ -211,11 +265,14 @@ local function text(d,v,c)
         v.level:SetTextColor(settings:LevelColor(d.levelLabel:GetTextColor()))
     end
     shown(v.name,not v.totemIcon)
-    shown(v.level,not v.totemIcon)
-    local guild=c.guildName and not v.totemIcon and d.guild and d.guild~="" and d.guild
+    shown(v.level,not v.totemIcon and not v.nameOnly)
+    local guild=c.guildName and not v.totemIcon and not v.nameOnly and d.guild and d.guild~="" and d.guild
     shown(v.guild,guild)
     if guild then
-        v.guild:SetText(DFUI.TruncateToWidth(guild,c.width,v.guild))
+        if v.guildText~=guild or v.guildWidth~=c.width then
+            v.guild:SetText(DFUI.TruncateToWidth(guild,c.width,v.guild))
+            v.guildText,v.guildWidth=guild,c.width
+        end
         v.guild:SetTextColor(settings:GuildColor(GetGuildInfo("player")==guild))
     end
 end
@@ -236,6 +293,11 @@ local function marker(d,v,c)
         icon:SetTexCoord(left,left+.25,top,top+.25)
     else
         icon:Hide()
+        return
+    end
+    if v.nameOnly or c.plateLayout=="dragonflight" and not v.totemIcon then
+        v.raidRelative,v.raidSize=nil,nil
+        icon:Show()
         return
     end
     local relative=v.totemIcon and v.totem or v.health
@@ -267,18 +329,35 @@ local function combo(d,v,c)
     end
 end
 local resolution,pixelBase
-function P:EdgeWidth(v,c)
-    local n=c.borderSize==-1 and 3 or c.borderSize
-    if not c.pixelPerfect or n==0 then return n end
+function P:PlatePixel(scale)
     local res=GetCVar("gxResolution") or ""
     if resolution~=res then
         resolution=res
         local _,_,height=string.find(res,"[xX](%d+)")
         pixelBase=768/math.max(1,tonumber(height) or 768)
     end
-    local pixel=math.min(1,pixelBase/v:GetEffectiveScale())
+    return pixelBase/math.max(.01,scale)
+end
+function P:EdgeWidth(v,c,pixel)
+    local n=c.borderSize==-1 and 3 or c.borderSize
+    if n==0 then return n end
+    if c.plateLayout=="dragonflight" then
+        if not c.pixelPerfect then return n end
+        return n*(pixel or v.platePixel or self:PlatePixel(v:GetEffectiveScale()))
+    end
+    if not c.pixelPerfect then return n end
+    local pixel=math.min(1,self:PlatePixel(v:GetEffectiveScale()))
     if pixel<.5 and c.hiDPI then pixel=pixel*2 end
     return n*pixel
+end
+-- The legacy texture extends beyond the configured edge. Current-style
+-- previews and the live outline must use the same inset and material.
+function P:BarOutline(f,health,edge,blizzard)
+    local offset=blizzard and math.max(edge,3) or edge
+    f:SetBackdrop({edgeFile=blizzard and settings.media.."border_blizz" or white,edgeSize=blizzard and 6 or edge})
+    anchor(f,"TOPLEFT",health,"TOPLEFT",-offset,offset)
+    f:SetPoint("BOTTOMRIGHT",health,"BOTTOMRIGHT",offset,-offset)
+    return offset
 end
 local function styleBar(v,c)
     local edge=P:EdgeWidth(v,c)
@@ -286,13 +365,7 @@ local function styleBar(v,c)
         v.edge,v.blizzard=edge,c.blizzardBorder
         local f=v.outline
         shown(f,edge>0)
-        if edge>0 then
-            local width=c.blizzardBorder and 6 or edge
-            local offset=c.blizzardBorder and math.max(edge,3) or edge
-            f:SetBackdrop({edgeFile=c.blizzardBorder and settings.media.."border_blizz" or white,edgeSize=width})
-            anchor(f,"TOPLEFT",v.health,"TOPLEFT",-offset,offset)
-            f:SetPoint("BOTTOMRIGHT",v.health,"BOTTOMRIGHT",offset,-offset)
-        end
+        if edge>0 then P:BarOutline(f,v.health,edge,c.blizzardBorder) end
     end
     if v.material~=c.healthTexture then
         v.material=c.healthTexture
@@ -311,12 +384,42 @@ end
 function P:PlateColors(kind,target,c,edge)
     local base=colors[kind]
     local alpha
-    if not edge then
-        if target and c.targetHighlight then edge,alpha=c.highlightColor,c.highlightColorAlpha
-        elseif base and c[borders[kind]] then edge=base
-        else edge,alpha=c.borderColor,c.borderColorAlpha end
+    if target and c.targetHighlight then
+        edge,alpha=c.highlightColor,c.highlightColorAlpha
+    elseif not edge then
+        if base and c[borders[kind]] then edge=base
+        else edge,alpha=c.borderColor or base,c.borderColorAlpha end
     end
     return base,edge,alpha or edge[4] or 1
+end
+local function attackMarker(d,v,c)
+    local state=d.attackState
+    if not state or v.totemIcon or v.nameOnly then
+        if v.attacker then v.attacker:Hide() v.attackShape:Hide() end
+        return
+    end
+    if not v.attacker then
+        v.attacker=v.markers:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        v.attackShape=v.markers:CreateTexture(nil,"OVERLAY")
+        anchor(v.attackShape,"RIGHT",v.attacker,"LEFT",-2,0)
+    end
+    local me=state=="attackMe"
+    local label=v.attacker
+    local ref=v.classic and (v.skull:IsShown() and v.skull or v.level) or v.name
+    if v.raid:IsShown() and string.find(c.raidAnchor,"RIGHT") then ref=v.raid end
+    if v.attackRef~=ref then
+        anchor(label,"LEFT",ref,"RIGHT",12,0)
+        v.attackRef=ref
+    end
+    if v.attackKey~=state or v.attackPath~=v.path or v.attackSize~=v.fontSize then
+        v.attackKey,v.attackPath,v.attackSize=state,v.path,v.fontSize
+        label:SetFont(v.path,math.min(12,v.fontSize),"OUTLINE")
+        label:SetText(settings:Text(GetLocale(),state))
+        label:SetTextColor(1,me and .9 or .5,.22)
+        v.attackShape:SetTexture(1,me and .9 or .5,.22,1)
+        size(v.attackShape,me and 4 or 8,me and 8 or 4)
+    end
+    label:Show() v.attackShape:Show()
 end
 local function paint(d,v,c)
     local combatEdge,fill=P:CombatColors(d,c)
@@ -331,16 +434,197 @@ local function paint(d,v,c)
     elseif base then v.health:SetStatusBarColor(unpack(base))
     else v.health:SetStatusBarColor(d.health:GetStatusBarColor()) end
     local r,g,b=d.label:GetTextColor()
-    if c.combatName and r>.9 and g<.2 and b<.2 then v.name:SetTextColor(1,.4,.2)
+    if d.target and c.plateLayout=="dragonflight" then v.name:SetTextColor(1,1,1)
+    elseif c.combatName and r>.9 and g<.2 and b<.2 then v.name:SetTextColor(1,.4,.2)
     elseif class and c.friendlyNameClass and d.kind=="FRIENDLY_PLAYER" then
         v.name:SetTextColor(class.r,class.g,class.b)
     elseif c.combatName then v.name:SetTextColor(r,g,b)
     else v.name:SetTextColor(1,1,1) end
 end
 
+-- Dragonflight 10.1 CompactUnitFrame. Coordinates are relative to the top
+-- centre of health. Snap shared edges, not sums of independently rounded sizes.
+local function snap(n,pixel) return math.floor(n/pixel+.5)*pixel end
+function P:ClassicGeometry(g,c,pixel,zoom,fs,bar,guild,raid,points,skull,important)
+    local factor=1+zoom*c.zoomBonus
+    local w,h=c.width*factor,c.healthHeight*factor
+    if g.w==w and g.h==h and g.pixel==pixel and g.fs==fs and g.bar==bar and g.guild==guild
+        and g.raid==raid and g.points==points and g.skull==skull and g.offset==c.healthOffset
+        and g.raidAnchor==c.raidAnchor and g.raidX==c.raidX and g.raidY==c.raidY and g.raidSize==c.raidSize
+        and g.important==important and g.castHeight==c.castHeight and g.showHP==c.showHP and g.hpAlign==c.hpAlign
+        and g.debuffSize==c.debuffSize and g.debuffOffset==c.debuffOffset and g.debuffPosition==c.debuffPosition then
+        return false
+    end
+    g.w,g.h,g.pixel,g.fs,g.bar,g.guild,g.raid,g.points,g.skull=w,h,pixel,fs,bar,guild,raid,points,skull
+    g.offset,g.raidAnchor,g.raidX,g.raidY,g.raidSize=c.healthOffset,c.raidAnchor,c.raidX,c.raidY,c.raidSize
+    g.castHeight,g.showHP,g.hpAlign=c.castHeight,c.showHP,c.hpAlign
+    g.debuffSize,g.debuffOffset,g.debuffPosition=c.debuffSize,c.debuffOffset,c.debuffPosition
+    g.important=important
+    -- Grow downwards so the health and hit edges do not jump on cast changes.
+    local castTop=6+c.castHeight
+    local bottom=castTop-(important and math.max(12,c.castHeight) or c.castHeight)
+    local healthBase=castTop+2
+    local top=healthBase+(bar and h or 0)
+    g.width=math.max(pixel,snap(w,pixel))
+    g.baseW,g.baseH=snap(w+24,pixel),snap(45,pixel)
+    g.height=bar and math.max(pixel,snap(top,pixel)-snap(healthBase,pixel)) or 0
+    g.castH=math.max(pixel,snap(castTop,pixel)-snap(bottom,pixel))
+    g.castGap=snap(healthBase,pixel)-snap(castTop,pixel)
+    g.icon=snap(important and 14 or 10,pixel)
+    g.castFont=math.min(10,fs)
+    g.labelWidth=math.max(1,g.width-g.icon-4)
+    g.nameBottom=bar and snap(-c.healthOffset,pixel) or 0
+    g.nameTop=g.nameBottom+snap(fs+2,pixel)
+    g.hitTop=math.max(g.nameTop,0)+pixel
+    g.hitBottom=math.min(-g.height,g.nameBottom)-pixel
+    g.hitH=g.hitTop-g.hitBottom
+    g.hitW=g.width+2*pixel
+    g.levelY=math.max(-g.height/2,-g.height-g.castGap-g.castH/2+(fs+g.castFont)/2+2)
+    g.sideX=g.width/2+snap(4,pixel)
+    g.upper=math.max(g.nameTop,g.levelY+(fs+2)/2)
+    g.mark=snap(c.raidSize,pixel)
+    local side=c.raidAnchor
+    local right=string.find(side,"RIGHT")
+    local left=string.find(side,"LEFT")
+    g.raidCX=snap(c.raidX,pixel)
+    g.raidCY=snap(c.raidY,pixel)-g.height/2
+    if left or right then
+        local reserve=right and (fs*4+(skull and fs+3 or 0)) or g.icon/2+2
+        g.raidCX=g.raidCX+(right and 1 or -1)*(g.width/2+reserve+g.mark/2)
+        if string.find(side,"TOP") then g.raidCY=g.raidCY+g.height/2
+        elseif string.find(side,"BOTTOM") then g.raidCY=g.raidCY-g.height/2 end
+    else
+        g.raidCY=g.upper+g.mark/2+2+snap(c.raidY,pixel)
+    end
+    if raid then g.upper=math.max(g.upper,g.raidCY+g.mark/2) end
+    g.comboY=g.upper+snap(2,pixel)
+    if points>0 then g.upper=g.comboY+5 end
+    g.auraSize=math.max(pixel,snap(c.debuffSize,pixel))
+    g.pitch=g.auraSize+math.max(pixel,snap(1,pixel))
+    g.columns=math.max(1,math.floor((g.width+g.pitch-g.auraSize)/g.pitch+.0001))
+    return true
+end
+
+-- These depend on filtered effects and on an actual cast. Neither adds a
+-- mouse surface. No aura scan is needed for a zoom animation.
+function P:ClassicRows(g,casting,count)
+    local lower=g.height
+    if casting then lower=lower+g.castGap+math.max(g.castH,g.icon,g.castFont+2) end
+    g.hpTop=-lower-2
+    if g.showHP and g.bar then lower=lower+settings:HealthTextSize(g.fs)+4 end
+    g.guildTop=-lower-2
+    if g.guild then lower=lower+g.guild+4 end
+    g.lower=lower
+    g.above=g.debuffPosition=="TOP"
+    g.firstY=g.above and g.upper+g.debuffOffset or -lower-g.debuffOffset
+    g.highest=g.upper
+    if count>0 and g.above then
+        g.highest=math.max(g.upper,g.firstY+math.floor((count-1)/g.columns)*g.pitch+g.auraSize)
+    end
+end
+function P:ClassicAura(g,index,count)
+    local line=math.floor((index-1)/g.columns)
+    local n=math.min(g.columns,count-line*g.columns)
+    local x=(math.mod(index-1,g.columns)-(n-1)/2)*g.pitch
+    return x,g.firstY+(g.above and 1 or -1)*line*g.pitch
+end
+local function hitSize(d,v,c,w,h)
+    local p=d.parent
+    -- Convert only the native hit rectangle. Scaling the button would also
+    -- move the projected origin in WorldFrame coordinates.
+    local pw,ph=c.overlap and 1 or w*v.hitScale,c.overlap and 1 or h*v.hitScale
+    if v.pw~=pw or v.ph~=ph or p:GetWidth()~=v.actualW or p:GetHeight()~=v.actualH then
+        size(p,pw,ph)
+        v.pw,v.ph,v.actualW,v.actualH=pw,ph,p:GetWidth(),p:GetHeight()
+    end
+end
+local function classicLayout(d,v,c)
+    local g=v.classic or {}
+    v.classic=g
+    local changed=P:ClassicGeometry(g,c,v.platePixel,v.zoom,v.fontSize,
+        v.showHealth,v.guild:IsShown() and v.guildSize or false,v.raid:IsShown(),v.comboCount,v.skull:IsShown(),v.important)
+    hitSize(d,v,c,g.hitW,g.hitH)
+    if not changed then return end
+    v.width=g.width
+    size(v,g.hitW,g.hitH)
+    size(v.health,g.width,math.max(g.pixel,g.height))
+    anchor(v.health,"TOP",v,"TOP",0,-g.hitTop)
+    anchor(v.name,"CENTER",v,"TOP",0,(g.nameBottom+g.nameTop)/2-g.hitTop)
+    anchor(v.level,"LEFT",v,"TOP",g.sideX,g.levelY-g.hitTop)
+    anchor(v.skull,"LEFT",v.level,"RIGHT",2,0)
+    anchor(v.glow,"CENTER",v,"TOP",0,-g.hitTop-g.height/2)
+    size(v.glow,g.width+60,g.height+30)
+    if g.raid then
+        size(v.raid,g.mark,g.mark)
+        anchor(v.raid,"CENTER",v,"TOP",g.raidCX,g.raidCY-g.hitTop)
+    end
+    for i=1,g.points do
+        anchor(v.points[i],"BOTTOM",v,"TOP",(i-(g.points+1)/2)*8,g.comboY-g.hitTop)
+    end
+    g.rowsValid=nil
+    P:ClassicDecorations(d,d.combatCast and d.combatCast.cast~=nil or false,d.visibleDebuffs or 0)
+end
+function P:ClassicDecorations(d,casting,count)
+    local v=d.view
+    local g=v.classic
+    if g.rowsValid and g.casting==casting and g.count==count then return end
+    g.rowsValid,g.casting,g.count=true,casting,count
+    self:ClassicRows(g,casting,count)
+    v.arrowRise=g.highest-g.hitTop
+    v.topGap,v.bottomGap=g.upper,g.lower-g.height
+    local align=g.hpAlign
+    local x=align=="LEFT" and -g.width/2 or align=="RIGHT" and g.width/2 or 0
+    anchor(v.hp,align,v,"TOP",x,g.hpTop-g.hitTop-(settings:HealthTextSize(g.fs)+2)/2)
+    anchor(v.guild,"TOP",v,"TOP",0,g.guildTop-g.hitTop)
+    if casting and d.combatCast then
+        local b=d.combatCast
+        size(b,g.width,g.castH)
+        anchor(b,"TOP",v,"TOP",0,-g.hitTop-g.height-g.castGap)
+        anchor(b.icon,"CENTER",b,"LEFT",0,0)
+        size(b.icon,g.icon,g.icon)
+        anchor(b.clock,"LEFT",b,"RIGHT",g.sideX-g.width/2,0)
+        size(b.label,g.labelWidth,g.castFont+2)
+    end
+    for i=1,count do
+        local f=d.combatIcons[i]
+        local ax,ay=self:ClassicAura(g,i,count)
+        anchor(f,g.above and "BOTTOM" or "TOP",v,"TOP",ax,ay-g.hitTop)
+        f.x,f.y=nil,nil
+    end
+end
+
 -- Derive all dimensions from the profile and a bounded interpolation fraction.
 -- The original frame owns the hit rectangle unless overlap or offset requires a proxy.
 local function layout(d,v,c)
+    if v.nameOnly then
+        v.classic,v.layout,v.arrowRise=nil,nil,nil
+        local pixel=v.platePixel or 1
+        local w=math.max(pixel,snap(v.name:GetStringWidth() or 0,pixel))+2*pixel
+        local h=snap(v.fontSize+2,pixel)+2*pixel
+        hitSize(d,v,c,w,h)
+        local last=v.compactLayout
+        local raid=v.raid:IsShown()
+        if last and last.w==w and last.h==h and last.raid==raid and last.anchor==c.raidAnchor
+            and last.size==c.raidSize and last.x==c.raidX and last.y==c.raidY then return end
+        last=last or {}
+        v.compactLayout=last
+        last.w,last.h,last.raid,last.anchor,last.size,last.x,last.y=w,h,raid,c.raidAnchor,c.raidSize,c.raidX,c.raidY
+        v.width=w
+        size(v,w,h)
+        anchor(v.name,"CENTER",v,"CENTER")
+        if raid then
+            local right=string.find(c.raidAnchor,"RIGHT")
+            size(v.raid,c.raidSize,c.raidSize)
+            anchor(v.raid,right and "LEFT" or "RIGHT",v,right and "RIGHT" or "LEFT",c.raidX+(right and 2 or -2),c.raidY)
+        end
+        return
+    end
+    v.compactLayout=nil
+    if c.plateLayout=="dragonflight" and not v.totemIcon then
+        v.layout=nil
+        return classicLayout(d,v,c)
+    end
+    v.classic,v.arrowRise=nil,nil
     local fs=v.fontSize
     local factor=1+v.zoom*c.zoomBonus
     local w,h=c.width*factor,c.healthHeight*factor*(1-.1*v.zoom)
@@ -370,13 +654,7 @@ local function layout(d,v,c)
     end
     v.width=w
     size(v,hitW,hitH)
-    -- The engine projects the native button in WorldFrame coordinates. Convert
-    -- only its hit rectangle; scaling the button also moves its projected origin.
-    local pw,ph=c.overlap and 1 or hitW*v.hitScale,c.overlap and 1 or hitH*v.hitScale
-    if v.pw~=pw or v.ph~=ph or p:GetWidth()~=v.actualW or p:GetHeight()~=v.actualH then
-        size(p,pw,ph)
-        v.pw,v.ph,v.actualW,v.actualH=pw,ph,p:GetWidth(),p:GetHeight()
-    end
+    hitSize(d,v,c,hitW,hitH)
     size(v.health,w,h)
     anchor(v.name,"TOP",v,"TOP",0,0)
     if v.showHealth then
@@ -415,15 +693,16 @@ function P:Render(d,c)
     local p=d.parent
     v.config=c
     for _,key in ipairs(originals) do muted(v,d[key],true) end
-    muted(v,d.cast,c.castbar)
     v.hitScale=c.matchScale and UIParent:GetScale() or 1
     local scale=p:GetScale()*v.hitScale
     if v.scale~=scale then
         v:SetScale(scale)
         v.scale=scale
     end
-    if v.offset~=c.verticalOffset then
-        v.offset=c.verticalOffset
+    v.platePixel=c.plateLayout=="dragonflight" and self:PlatePixel(v:GetEffectiveScale()) or nil
+    local offset=v.platePixel and snap(c.verticalOffset,v.platePixel) or c.verticalOffset
+    if v.offset~=offset then
+        v.offset=offset
         anchor(v,"TOP",p,"TOP",0,v.offset)
     end
     if v.target~=d.target then
@@ -438,9 +717,17 @@ function P:Render(d,c)
     local min,max=d.health:GetMinMaxValues()
     local hp=d.health:GetValue()
     identify(d,v)
-    v.totemIcon=c.totemIcons and v.totemName or nil
+    -- 天怒图腾在此客户端缺图，沿用普通姓名板。保留 totemName 供隐藏图腾选项判断。
+    v.totemIcon=c.totemIcons and v.totemName~="spell_fire_totemofwrath" and v.totemName or nil
     if v.totemIcon then v.totem:SetTexture("Interface\\Icons\\"..v.totemIcon) end
     shown(v.totem,v.totemIcon)
+    v.nameOnly=not v.totemIcon and self:FriendlyNameOnly(d,c,hp,max)
+    muted(v,d.cast,c.castbar or v.nameOnly)
+    v.important=false
+    if c.importantCasts and v.platePixel and not v.nameOnly and not d.dead and self.VisibleCast then
+        local _,important=self:VisibleCast(d,c)
+        v.important=important
+    end
     v.showHealth=self:HealthVisible(d,v,c,hp,max)
     shown(v.health,v.showHealth)
     shown(v.glow,d.target and c.targetGlow and not v.totemIcon)
@@ -448,12 +735,14 @@ function P:Render(d,c)
     styleBar(v,c)
     paint(d,v,c)
     if v.showHealth then
-        if min and max and max>min and hp then
+        if not (min and max and max>min and hp) then min,max,hp=0,1,0 end
+        if v.hpMin~=min or v.hpMax~=max then
             v.health:SetMinMaxValues(min,max)
+            v.hpMin,v.hpMax,v.hpValue=min,max,nil
+        end
+        if v.hpValue~=hp then
             v.health:SetValue(hp)
-        else
-            v.health:SetMinMaxValues(0,1)
-            v.health:SetValue(0)
+            v.hpValue=hp
         end
         local hpText=c.showHP and P:HPText(d,c) or ""
         if v.hpText~=hpText then
@@ -466,27 +755,37 @@ function P:Render(d,c)
     v.zoom=c.targetZoom and v.zoom or 0
     v.goal=c.targetZoom and d.target and 1 or 0
     layout(d,v,c)
+    attackMarker(d,v,c)
     input(d,v,c)
-    d.animating=v.zoom~=v.goal or captured==v
+    trackAnimation(d,v)
     v:Show()
 end
 function P:Animate(d,elapsed)
     local v=d.view
-    if not v or not v.config then return end
+    if not v or not v.config then self.animations[d]=nil return end
     if v.zoom~=v.goal then
         local step=math.max(0,elapsed)/.15
         if v.goal==1 then v.zoom=math.min(1,v.zoom+step)
         else v.zoom=math.max(0,v.zoom-step) end
         layout(d,v,v.config)
+        if v.config.prioritizeDebuffs and d.combatRows and d.castSpace and
+            (not v.classic or d.auraColumns~=v.classic.columns) then
+            self:LayoutDebuffs(d,v.config,d.castSpace)
+            if v.classic then self:ClassicDecorations(d,d.castSpace>0,d.visibleDebuffs) end
+        end
+        if v.classic and self.ClassicCastText and d.combatCast and d.combatCast.cast then
+            self:ClassicCastText(d.combatCast,v)
+        end
     end
     if captured==v then poll(d,v) end
-    d.animating=v.zoom~=v.goal or captured==v
+    trackAnimation(d,v)
 end
 function P:Release(d)
     local v,p=d.view,d.parent
     if not v or not v.config then return end
     cancel(v)
-    d.animating=nil
+    self.animations[d]=nil
+    v.hpMin,v.hpMax,v.hpValue=nil,nil,nil
     v:EnableMouse(false)
     v:Hide()
     if p:GetScript("OnMouseDown")==v.mouseDown then p:SetScript("OnMouseDown",v.previous) end
@@ -496,4 +795,7 @@ function P:Release(d)
     if p:GetHeight()==v.actualH then p:SetHeight(d.h) end
     v.config,v.savedMouse,v.previous,v.hooked,v.look=nil,nil,nil,nil,nil
     v.pw,v.ph,v.scale,v.zoom,v.width=nil,nil,nil,0,nil
+    v.classic,v.arrowRise,v.downSerial,v.compactLayout=nil,nil,nil,nil
+    d.attackState=nil
+    if v.attacker then v.attacker:Hide() v.attackShape:Hide() end
 end
