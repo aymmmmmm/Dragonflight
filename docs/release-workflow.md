@@ -3,6 +3,10 @@
 > 优先级：P2
 > 最后更新：2026-06-01
 
+## 插件安装包
+
+在干净检出目录执行 `python -B tests/package_addon.py ../Dragonflight.zip`。脚本按 TOC 和 `tests/release_media.txt` 收集文件，解压后检查图像并逐文件验证 SHA-256，生成同名 `.sha256` 清单。增删运行素材时同步更新清单，转换前的原图不入包。此步骤只验证文件，游戏内显示需另行验收。
+
 ## 概览
 
 Dragonflight 是纯 Lua/XML 客户端插件，由游戏直接加载，**无构建步骤、无 CI/CD**（仓库内无 `.github/`、`.pkgmeta`、任何 `*.yml`/`*.yaml`）。发版完全手工：改版本号 → 提交 → 打语义化 git tag → 推送 → 在 GitHub 建 Release。分发渠道为 GitHub，非 CurseForge。
