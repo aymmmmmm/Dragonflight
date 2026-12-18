@@ -4,6 +4,15 @@ DFUI:NewDefaults("Talents", {
 
 DFUI:NewMod("Talents", 1, function()
     local frame
+    -- 进战事件负责收窗。再查即时状态，覆盖战斗中重载和事件到达前的输入。
+    local fighting
+    local function InCombat()
+        return fighting or (UnitAffectingCombat and UnitAffectingCombat("player"))
+    end
+    local function CanInteract()
+        return frame:IsVisible() and not InCombat()
+    end
+
     local treeFrames = {}
     local talentButtons = {}
     local branchArrays = {}
@@ -246,7 +255,7 @@ DFUI:NewMod("Talents", 1, function()
 
     -- 重置规划（tab 非 nil 重置单树，nil 重置全部；需 Shift 确认）
     local function ResetPlan(tab)
-        if not IsShiftKeyDown() then return end
+        if not CanInteract() or not IsShiftKeyDown() then return end
         local plan = GetCurrentPlan()
         if not plan then return end
         if tab then
@@ -264,7 +273,7 @@ DFUI:NewMod("Talents", 1, function()
 
     -- 切换方案（循环 1~MAX_PLANS）
     local function SwitchPlan(index)
-        if not planData then return end
+        if not planData or not CanInteract() then return end
         if index < 1 then index = MAX_PLANS end
         if index > MAX_PLANS then index = 1 end
         if not planData.plans[index] then
@@ -550,7 +559,7 @@ DFUI:NewMod("Talents", 1, function()
         frame.resetBtn = resetBtn
 
         local function SelectMode(mode)
-            if not planData then return end
+            if not planData or not CanInteract() then return end
             if learnMode==mode then Update(); return end
             learnMode = mode
             local planned = mode == "planned"
@@ -578,6 +587,10 @@ DFUI:NewMod("Talents", 1, function()
         end
 
         scaleCheckbox:SetScript('OnClick', function()
+            if not CanInteract() then
+                this:SetChecked(DFUI_CUR_PROFILE.TalentFrameSmall)
+                return
+            end
             if this:GetChecked() then
                 frame:SetScale(0.8)
                 DFUI_CUR_PROFILE['TalentFrameSmall'] = 1
@@ -588,8 +601,11 @@ DFUI:NewMod("Talents", 1, function()
         end)
 
         frame:Hide()
+        frame:SetScript("OnShow", function()
+            if InCombat() then frame:Hide() end
+        end)
         frame:SetScript("OnHide", function()
-            pcall(PlaySound, "TalentScreenClose")
+            if not InCombat() then pcall(PlaySound, "TalentScreenClose") end
             UpdateMicroButtons()
         end)
         DFUI.SetPanelDrag(frame)
@@ -920,7 +936,7 @@ DFUI:NewMod("Talents", 1, function()
         end
 
         button:SetScript('OnClick', function()
-            if this.pending then return end
+            if this.pending or not CanInteract() then return end
             if learnMode == 'planned' then
                 if arg1 == 'LeftButton' then Adjust(this, 1)
                 elseif arg1 == 'RightButton' then Adjust(this, -1) end
@@ -964,7 +980,7 @@ DFUI:NewMod("Talents", 1, function()
         -- 滚轮加减点（仅规划模式）
         button:EnableMouseWheel(true)
         button:SetScript('OnMouseWheel', function()
-            if not this.pending and learnMode == 'planned' and arg1 ~= 0 then
+            if not this.pending and learnMode == 'planned' and arg1 ~= 0 and CanInteract() then
                 Adjust(this, arg1 > 0 and 1 or -1)
             end
         end)
@@ -1384,8 +1400,19 @@ DFUI:NewMod("Talents", 1, function()
     local eventFrame = CreateFrame('Frame')
     eventFrame:RegisterEvent('CHARACTER_POINTS_CHANGED')
     eventFrame:RegisterEvent('PLAYER_LEVEL_UP')
+    eventFrame:RegisterEvent('PLAYER_REGEN_DISABLED')
+    eventFrame:RegisterEvent('PLAYER_REGEN_ENABLED')
+    eventFrame:RegisterEvent('PLAYER_ENTERING_WORLD')
     eventFrame:SetScript('OnEvent', function()
-        Update()
+        if event == 'PLAYER_REGEN_DISABLED' then
+            fighting = true
+            if frame then frame:Hide() end
+        elseif event == 'PLAYER_REGEN_ENABLED' or event == 'PLAYER_ENTERING_WORLD' then
+            fighting = nil
+            if frame and InCombat() then frame:Hide() end
+        else
+            Update()
+        end
     end)
 
     -- _G['SLASH_BLFTALENTS1'] = '/ttest'
@@ -1393,7 +1420,7 @@ DFUI:NewMod("Talents", 1, function()
 
     -- keybind hook
     _G.ToggleTalentFrame = function()
-        if UnitLevel('player') < 10 then
+        if UnitLevel('player') < 10 or InCombat() then
             return
         end
 
