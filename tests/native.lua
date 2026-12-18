@@ -171,7 +171,7 @@ local zones=DFUI_Libs.mapTurtle
 assert(length(zones)==53)
 local rows=0
 for _,assets in pairs(zones) do rows=rows+table.getn(assets) end
-assert(rows==663)
+assert(rows==707)
 assert(length(DFUI_Libs.loadVendorTurtle())==17316 and length(DFUI_Libs.loadVendorVanilla())==13803)
 local moon=locale=="zhCN" and "月火术" or "Moonfire"
 TargetHPText,TargetHPPercText=true,true
@@ -1079,6 +1079,62 @@ do
 end
 log("PASS: map difference, 20 zone cycles, stable pool, scaled marker tooltip, external tooltip ownership")
 log("PASS: Elwynn exploration button, preview toggle and unique discovered overlays")
+do
+    local oldTurtle,oldMarkers,oldGet=N.Turtle,DFUI.tempDB.WorldMap.markers,GetMapOverlayInfo
+    local detail=WorldMapDetailFrame
+    local oldCreate,patched=detail.CreateTexture,{}
+    local tiles,count={},0
+    local function record(t)
+        patched[t]={t.SetTexture,t.SetTexCoord}
+        function t:SetTexture(path)
+            if not path or not strfind(path,"Interface\\WorldMap\\",1,true) then return end
+            tiles[path]=self
+            count=count+1
+        end
+        function t:SetTexCoord(_,u,_,v) self.u,self.v=u,v end
+        return t
+    end
+    for i=begin+1,table.getn(frames) do record(frames[i]) end
+    function detail:CreateTexture() return record(oldCreate(self)) end
+    N.Turtle=function() return true end
+    DFUI.tempDB.WorldMap.markers=false
+    local function check(zone)
+        tiles={}
+        area=zone
+        render()
+        assert(explore.total==table.getn(zones[zone]) and explore.found==0,zone)
+        return "Interface\\WorldMap\\"..zone.."\\"
+    end
+    for zone in pairs(zones) do check(zone) end
+    assert(count==1019,count)
+    area="unknown" render()
+    local path=check("Northwind")
+    local ruin=assert(tiles[path.."RUINSOFBIRKHAVEN1"])
+    assert(ruin.w==180 and ruin.h==208 and ruin.point[4]==645 and ruin.point[5]==-116)
+    assert(ruin.u==180/256 and ruin.v==208/256 and not tiles[path.."RUINSOFBIRKHAVEN2"])
+    local edge=assert(tiles[path.."NORTHRIDGEPOINT4"])
+    assert(edge.w==42 and edge.h==58 and edge.u==42/64 and edge.v==58/64)
+    local before=count
+    render()
+    assert(count==before,"unchanged patch-9 terrain redrawn")
+    num=1
+    GetMapOverlayInfo=function() return path.."RuinsOfBirkhaven",180,208,645,116 end
+    tiles={} render()
+    assert(explore.found==1 and explore.total==17 and not tiles[path.."RUINSOFBIRKHAVEN1"])
+    num=0
+    path=check("Hinterlands")
+    edge=assert(tiles[path.."SERADANE4"])
+    assert(edge.u==4/8 and edge.v==7/8)
+    path=check("StonetalonMountains")
+    assert(tiles[path.."WEBWINDERPATH3"] and not tiles[path.."WEBWINDERPATH2"])
+    path=check("Icepoint")
+    assert(tiles[path.."KANEQNUUN5"] and not tiles[path.."KANEQNUUN3"])
+    area="unknown" render()
+    for t,methods in pairs(patched) do t.SetTexture,t.SetTexCoord=unpack(methods) end
+    detail.CreateTexture=oldCreate
+    N.Turtle,DFUI.tempDB.WorldMap.markers,GetMapOverlayInfo=oldTurtle,oldMarkers,oldGet
+    log("PASS: patch-9 terrain, Northwind placement, discovered overlays, thin edges and padding")
+end
 local oldInfo=GetItemInfo
 function GetItemInfo() return "test","item:25",0,55,"Weapon","Sword",1,"INVTYPE_WEAPON" end
 local first,middle,last=GameTooltip:SetBagItem(0,1)

@@ -125,8 +125,7 @@ function N:MapWindow()
     if windowed then return restore end
 end
 
-local function fraction(size)
-    local full=16
+local function fraction(size,full)
     while full<size do full=full*2 end
     return size/full
 end
@@ -225,6 +224,9 @@ local function reveal(explore)
         if paths[i] then known[overlayKey(paths[i])]=true end
     end
     local used,found=0,0
+    -- patch-9 的边缘 BLP 最小为 8 像素，普通客户端为 16。
+    local modern=turtle and rows==turtle[zone]
+    local minimum=modern and 8 or 16
     local function tile(path,x,y,w,h,marker)
         used=used+1
         local t=pool[used]
@@ -236,7 +238,7 @@ local function reveal(explore)
         t:SetPoint("TOPLEFT",WorldMapDetailFrame,"TOPLEFT",x,-y)
         t:SetWidth(w) t:SetHeight(h)
         t:SetTexture(path)
-        t:SetTexCoord(0,fraction(w),0,fraction(h))
+        t:SetTexCoord(0,fraction(w,minimum),0,fraction(h,minimum))
         t:SetDrawLayer(marker and "OVERLAY" or "ARTWORK")
         if marker then
             t.x,t.y,t.label=x+w/2,y+h/2,marker
@@ -253,14 +255,18 @@ local function reveal(explore)
         if known[overlayKey(path)] then
             found=found+1
         elseif enabled then
-            if zone=="Tirisfal" and asset=="BRIGHTWATERLAKE" and x==587 then x=584 end
-            if zone=="Silverpine" and asset=="BERENSPERIL" and y==417 then y=415 end
+            if not modern then
+                if zone=="Tirisfal" and asset=="BRIGHTWATERLAKE" and x==587 then x=584 end
+                if zone=="Silverpine" and asset=="BERENSPERIL" and y==417 then y=415 end
+            end
             local n=0
             for dy=0,h-1,256 do
                 for dx=0,w-1,256 do
                     n=n+1
                     tile(path..n,x+dx,y+dy,math.min(256,w-dx),math.min(256,h-dy))
                 end
+                -- patch-9 在整倍宽度后仍写入一列空白图块，换行需跳过。
+                if modern and math.mod(w,256)==0 then n=n+1 end
             end
             if showMarkers then
                 tile("Interface\\WorldMap\\WorldMap-MagnifyingGlass",x+w/2-8,y+h/2-8,16,16,zone.." ("..asset..")")

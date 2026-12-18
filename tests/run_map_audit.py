@@ -33,7 +33,7 @@ def cases(group):
                     "PASS: offscreen journal", "PASS: four viewport sizes", "PASS: 30 map cycles",
                     "PASS: Elwynn 12/3/0 scrollbar", "PASS: Shagu exploration", "PASS: waypoint hit",
                     "PASS: delegated map filter", "PASS: resize fit",
-                    "PASS: exploration fallback", "PASS: title reveal control",
+                    "PASS: exploration fallback", "PASS: title reveal control", "PASS: patch-9 terrain",
                     "PASS: journal scrollbar", "PASS: map journal with pfQuest and missing area module"))
             yield (f"journal {lang}", ADDON, [LUA, "tests/ui_questlog.lua", lang],
                    ("PASS: quest log selection",))
