@@ -30,11 +30,13 @@ DFUI:NewMod("Tooltip", 1, function()
     local origSetDefaultAnchor = _G.GameTooltip_SetDefaultAnchor
     _G.GameTooltip_SetDefaultAnchor = function(tooltip, parent)
         origSetDefaultAnchor(tooltip, parent)
-        if not DFUI:GetTempDB("Tooltip", "toolTipMouse") then
-            local point, relativeTo, relativePoint, x, y = tooltip:GetPoint()
-            if point then
-                tooltip:SetPoint(point, relativeTo, relativePoint, x + Setup.xOffset, y + Setup.yOffset)
-            end
+        if DFUI:GetTempDB("Tooltip","toolTipMouse") or
+            (Setup.xOffset==0 and Setup.yOffset==0) then return end
+        -- Stock GameTooltip_SetDefaultAnchor sets default after positioning.
+        -- Leave independently owned tooltips alone.
+        if tooltip.default and CONTAINER_OFFSET_X and CONTAINER_OFFSET_Y then
+            tooltip:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",
+                -CONTAINER_OFFSET_X-13+Setup.xOffset,CONTAINER_OFFSET_Y+Setup.yOffset)
         end
     end
 

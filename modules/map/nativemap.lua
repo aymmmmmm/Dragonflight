@@ -458,10 +458,14 @@ local function explorationButton(bar)
     end
     -- 只移动原版默认锚点上的复选框，保留其点击脚本和自定义布局。
     local docked,caption,level
+    local function at(frame,relative,point,x,y)
+        if not frame.GetNumPoints or frame:GetNumPoints()~=1 then return false end
+        local dx,dy=DFUI:RelativeOffset(frame,relative,point)
+        return dx and math.abs(dx-x)<.01 and math.abs(dy-y)<.01
+    end
     local function undock()
         if not docked then return end
-        local _,anchor=docked:GetPoint(1)
-        if anchor==b then
+        if at(docked,b,"LEFT",1,0) then
             docked:ClearAllPoints()
             docked:SetPoint("TOPLEFT",WorldMapButton,"TOPLEFT",1,19)
             docked:SetFrameLevel(level)
@@ -472,16 +476,13 @@ local function explorationButton(bar)
     end
     function b:Update(found,total,enabled,cb)
         if docked and docked~=cb then undock() end
-        if cb and not docked and cb.text and cb.GetPoint and cb.GetNumPoints and cb:GetNumPoints()==1 then
-            local point,anchor,corner,x,y=cb:GetPoint(1)
-            if point=="TOPLEFT" and anchor==WorldMapButton and corner=="TOPLEFT" and x==1 and y==19 then
-                docked,caption,level=cb,cb.text:GetText(),cb:GetFrameLevel()
-                cb:ClearAllPoints()
-                cb:SetPoint("LEFT",b,"LEFT",1,0)
-                cb:SetFrameLevel(b:GetFrameLevel()+1)
-                cb.text:SetText("")
-                icon:Hide()
-            end
+        if cb and not docked and cb.text and at(cb,WorldMapButton,"TOPLEFT",1,19) then
+            docked,caption,level=cb,cb.text:GetText(),cb:GetFrameLevel()
+            cb:ClearAllPoints()
+            cb:SetPoint("LEFT",b,"LEFT",1,0)
+            cb:SetFrameLevel(b:GetFrameLevel()+1)
+            cb.text:SetText("")
+            icon:Hide()
         end
         self.found,self.total,self.revealing,self.external=found,total,enabled,cb
         self.available=total or cb

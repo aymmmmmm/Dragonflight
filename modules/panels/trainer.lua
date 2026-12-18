@@ -318,26 +318,22 @@ DFUI:NewMod("Trainer", 5, function()
     end
 
     -- 诊断：开训练师面板后 /trdump [行号]，dump 该行(默认1)的真实结构——
-    --   regions(FontString 名字/Texture) 各自 类型/文字/锚点/左缘 + 子 frame(如 +/− 折叠按钮) 左缘，
+    --   regions(FontString 名字/Texture) 各自 类型/文字/边界/左缘 + 子 frame(如 +/− 折叠按钮) 左缘，
     --   用来精确量"名字 vs +/−"间距、确认名字是不是 button 的 FontString region。
     -- ⚠ setfenv 模块必须用 _G 注册斜杠命令(裸写 SLASH_xxx 落 DFUI env 表→_G 读不到→命令失效)，照 trainerdata.lua 范式
     _G.SLASH_DFTRDUMP1 = "/trdump"
     _G.SlashCmdList["DFTRDUMP"] = function(msg)
         local function p(s) DEFAULT_CHAT_FRAME:AddMessage(s) end
         local function n(v) return v and string.format("%.0f", v) or "?" end
-        local function pt(o)
-            if not o or not o.GetPoint then return "-" end
-            local a, rel, rp, x, y = o:GetPoint(1)
-            if not a then return "no-point" end
-            local rn = (rel and rel.GetName and rel:GetName()) or "parent"
-            return a .. ">" .. tostring(rn) .. "." .. tostring(rp) .. "(" .. n(x) .. "," .. n(y) .. ")"
+        local function bounds(o)
+            return "R="..n(o:GetRight()).." T="..n(o:GetTop()).." B="..n(o:GetBottom())
         end
         local idx = tonumber(msg) or 1
         local btn = getglobal("ClassTrainerSkill" .. idx)
         if not btn then p("ClassTrainerSkill" .. idx .. " 不存在(先开训练师面板)"); return end
         p("== ClassTrainerSkill" .. idx .. " vis=" .. tostring(btn:IsVisible())
           .. " L=" .. n(btn:GetLeft()) .. " w=" .. n(btn:GetWidth())
-          .. " 锚=" .. pt(btn) .. " text=" .. tostring(btn.GetText and btn:GetText()) .. " ==")
+          .. " " .. bounds(btn) .. " text=" .. tostring(btn.GetText and btn:GetText()) .. " ==")
         local rs = {btn:GetRegions()}
         for i = 1, table.getn(rs) do
             local r = rs[i]
@@ -345,14 +341,14 @@ DFUI:NewMod("Trainer", 5, function()
             local extra = ""
             if ot == "FontString" and r.GetText then extra = " '" .. tostring(r:GetText()) .. "'"
             elseif ot == "Texture" and r.GetTexture then extra = " " .. tostring(r:GetTexture()) end
-            p("  reg[" .. i .. "] " .. ot .. " L=" .. n(r:GetLeft()) .. " " .. pt(r) .. extra)
+            p("  reg[" .. i .. "] " .. ot .. " L=" .. n(r:GetLeft()) .. " " .. bounds(r) .. extra)
         end
         local ks = {btn:GetChildren()}
         for i = 1, table.getn(ks) do
             local c = ks[i]
             p("  kid[" .. i .. "] " .. ((c.GetObjectType and c:GetObjectType()) or "?")
               .. " " .. tostring((c.GetName and c:GetName()) or "?")
-              .. " L=" .. n(c:GetLeft()) .. " " .. pt(c))
+              .. " L=" .. n(c:GetLeft()) .. " " .. bounds(c))
         end
     end
 

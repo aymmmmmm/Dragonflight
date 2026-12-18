@@ -88,6 +88,29 @@ function DFUI:UIParentToFrameScale(frame)
     return us / fs
 end
 
+-- Compare resolved edges in the receiving frame's units without asking the
+-- 1.12 client to materialize an anchor's potentially stale relative object.
+local function edge(frame,point)
+    local x,y
+    if string.find(point,"RIGHT") then x=frame:GetRight()
+    else x=frame:GetLeft() end
+    if string.find(point,"BOTTOM") then y=frame:GetBottom()
+    else y=frame:GetTop() end
+    if not IsFinite(x) or not IsFinite(y) then return end
+    if point=="LEFT" then y=y-frame:GetHeight()/2 end
+    if point=="TOP" or point=="BOTTOM" then x=x+frame:GetWidth()/2 end
+    return x,y
+end
+function DFUI:RelativeOffset(frame,relative,point,relativePoint)
+    local x,y=edge(frame,point)
+    if not x then return end
+    local rx,ry=edge(relative,relativePoint or point)
+    if not rx then return end
+    local fs,rs=frame:GetEffectiveScale(),relative:GetEffectiveScale()
+    if not fs or not rs or fs<=0 or rs<=0 then return end
+    return x-rx*rs/fs,y-ry*rs/fs
+end
+
 function DFUI:ApplyFramePos(frame, pos)
     if not frame or not ValidFramePos(pos) then return false end
     if pos.point then

@@ -57,7 +57,7 @@ function CreateFrame(kind, name, parent)
     function f:IsShown() return not self.hidden end
     function f:GetParent() return self.parent end
     function f:SetParent(v) self.parent=v end
-    function f:GetPoint() return self.anchor,self.relative,self.point,self.x,self.y end
+    function f:GetPoint() error("unexpected settings anchor read") end
     function f:GetNumPoints() return self.anchor and 1 or 0 end
     function f:SetHitRectInsets(...) self.hit=arg end
     function f:GetHitRectInsets() return unpack(self.hit or {}) end
@@ -582,7 +582,12 @@ local function topicTests()
                 end
             end
             if tab==9 then assert(S.plateButton:IsShown()==(topic=="姓名板")) end
-            assert(n==page.counts[topic] and n<=(tab==4 and 26 or 22),topic)
+            assert(n==page.counts[topic],topic)
+            if tab==4 and topic=="面板皮肤" then
+                assert(n==27 and S.entries["Battlegrounds.enabled"].topic==topic,topic)
+            else
+                assert(n<=(tab==4 and 26 or 22),topic)
+            end
             assert(base.slider:IsShown()==(base.scrollRange>0),"category scroll thumb: "..topic)
             -- A short page may scroll by less than the inset above its first card.
             local pos=math.min(7,base.scrollRange)
@@ -2465,11 +2470,16 @@ local function workspaceTests()
     end
     local rec=S.entries["Auras.targetAuraSize"]
     local original=rec.widget:GetParent()
+    local home=rec.widget.dfHome
+    assert(home and home[2]==original and rec.widget.valueText)
+    local offset=rec.widget.valueText.x
     S:Jump(rec)
     assert(W.current.name=="目标" and rec.widget:GetParent()==W.rows[rec.id])
     assert(base.scrollFrame.child==W.content)
     base:SelectTab(8)
     assert(W.current.name=="背包" and rec.widget:GetParent()==original)
+    assert(rec.widget.anchor==home[1] and rec.widget.relative==home[2] and rec.widget.point==home[3])
+    assert(rec.widget.x==home[4] and rec.widget.y==home[5] and rec.widget.valueText.x==offset)
     base:SelectTab(17)
     assert(W.current.name=="辅助功能")
     W:Open("档案")

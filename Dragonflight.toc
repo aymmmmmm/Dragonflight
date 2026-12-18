@@ -64,6 +64,8 @@ modules\unit\plate_combat.lua
 modules\unit\nameplates.lua
 modules\ui\nativecolors.lua
 modules\chat\native.lua
+modules\chat\dock.lua
+modules\chat\actions.lua
 modules\chat\chat.lua
 modules\bags\bags.lua
 modules\bags\inventory.lua
@@ -91,6 +93,7 @@ modules\menu\addons.lua
 modules\micro\micro.lua
 modules\frames\frames.lua
 modules\panels\paperdoll.lua
+modules\panels\battlegrounds.lua
 modules\panels\scrollbar.lua
 modules\panels\bank.lua
 modules\panels\equipment.lua

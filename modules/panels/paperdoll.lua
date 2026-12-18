@@ -181,11 +181,11 @@ function DFUI.FollowUIPanel(panel, native, width, inset)
     end
     local function place()
         if managed and not panel.dfMoved then
-            local point, parent, relative, x, y = native:GetPoint(1)
-            if point == "TOPLEFT" and relative == "TOPLEFT" and (parent == UIParent or parent == "UIParent")
-                and x ~= -10000 then
+            local x,y=DFUI:RelativeOffset(native,UIParent,"TOPLEFT")
+            if x and x>-9999 then
+                local ratio=native:GetEffectiveScale()/panel:GetEffectiveScale()
                 panel:ClearAllPoints()
-                panel:SetPoint(point, UIParent, relative, (x + inset) / scale, y / scale)
+                panel:SetPoint("TOPLEFT",UIParent,"TOPLEFT",x*ratio+inset/scale,y*ratio)
             end
         end
         DFUI.env.SoftHideFrame(native)

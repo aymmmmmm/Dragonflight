@@ -1,5 +1,11 @@
 DFUI:NewDefaults("Chat", {
     enabled = {true},
+    dockStyle = {true, "checkbox", nil, nil, "外观", 6, "巨龙风格页签、侧栏和滚动条"},
+    dockOpacity = {0.25, "slider", {0, 1, 0.05}, "dockStyle", "外观", 7, "聊天底板不透明度，不改动角色原有聊天设置"},
+    showLevels = {true, "checkbox", nil, nil, "聊天增强", 10, "在玩家名称前显示已知等级，ChatMOD 开启等级时由它处理"},
+    doubleClick = {true, "checkbox", nil, nil, "聊天增强", 11, "双击聊天正文原位选取文字，拖选后按 Ctrl+C 复制，Esc 退出。开启时正文区域会接收鼠标点击。"},
+    copyButton = {true, "checkbox", nil, nil, "聊天增强", 12, "在巨龙风格左侧栏显示复制按钮，临时保留每个页签最近 100 条消息。"},
+    largeChat = {false, "checkbox", nil, nil, "外观", 11, "聊天文字放大两级，保留原字体"},
     showButtons = {true, "checkbox", nil, nil, "外观", 1, "显示或隐藏聊天按钮", nil, nil},
     chatDarkMode = {0, "slider", {0, 1, 0.1}, "showButtons", "外观", 2, "调整深色模式强度", nil, nil},
     chatColor = {{1, 1, 1}, "colour", nil, "showButtons", "外观", 3, "更改聊天颜色", nil, nil},
@@ -34,7 +40,7 @@ DFUI:NewMod("Chat", 1, function()
 
     -- 统一着色所有聊天 UI 元素（标签页 + 按钮）
     local function ApplyChatButtonColor(r, g, b)
-        for i = 1, 5 do
+        for i = 1, NUM_CHAT_WINDOWS do
             local tabLeft = _G["ChatFrame"..i.."TabLeft"]
             local tabMiddle = _G["ChatFrame"..i.."TabMiddle"]
             local tabRight = _G["ChatFrame"..i.."TabRight"]
@@ -74,7 +80,7 @@ DFUI:NewMod("Chat", 1, function()
             end
         end
 
-        for i = 1, 5 do
+        for i = 1, NUM_CHAT_WINDOWS do
             local upButton = _G["ChatFrame"..i.."UpButton"]
             local downButton = _G["ChatFrame"..i.."DownButton"]
             local bottomButton = _G["ChatFrame"..i.."BottomButton"]
@@ -116,7 +122,7 @@ DFUI:NewMod("Chat", 1, function()
                 ChatFrameMenuButton:SetScale(buttonScale)
             end
 
-            for i = 1, 5 do
+            for i = 1, NUM_CHAT_WINDOWS do
                 local upButton = _G["ChatFrame"..i.."UpButton"]
                 local downButton = _G["ChatFrame"..i.."DownButton"]
                 local bottomButton = _G["ChatFrame"..i.."BottomButton"]
@@ -155,7 +161,7 @@ DFUI:NewMod("Chat", 1, function()
                 ChatFrameMenuButton:SetScale(buttonScale)
             end
 
-            for i = 1, 5 do
+            for i = 1, NUM_CHAT_WINDOWS do
                 local upButton = _G["ChatFrame"..i.."UpButton"]
                 local downButton = _G["ChatFrame"..i.."DownButton"]
                 local bottomButton = _G["ChatFrame"..i.."BottomButton"]
@@ -203,7 +209,6 @@ DFUI:NewMod("Chat", 1, function()
     -- 聊天增强功能：URL检测、时间戳、频道缩写
     -- ═══════════════════════════════════════════════════════════════
 
-    local chatSetup = DFUI.tempDB.Chat
 
     -- AddMessage Hook 系统：过滤器链
     local chatFilters = {}
@@ -334,6 +339,21 @@ DFUI:NewMod("Chat", 1, function()
     DFUI.Tweaks:Login(function()
         RebuildAddMessageHooks()
         DFUI.Tweaks.Chat:Setup(origAddMessages,chatFilters)
+        -- FloatingChatFrameTemplate shows all three buttons again on every OnShow.
+        -- Keep native handlers and dock ownership intact.
+        local function restoreHiddenButtons()
+            if DFUI:GetTempDB("Chat","showButtons") then return end
+            local name=this:GetName()
+            for _,suffix in ipairs({"UpButton","DownButton","BottomButton"}) do
+                local b=_G[name..suffix]
+                if b then b:Hide() end
+            end
+        end
+        for i=1,NUM_CHAT_WINDOWS do
+            local f=_G["ChatFrame"..i]
+            if f then HookScript(f,"OnShow",restoreHiddenButtons) end
+        end
+        DFUI.ChatDock:Start()
     end)
 
     -- 时间戳
@@ -349,7 +369,7 @@ DFUI:NewMod("Chat", 1, function()
 
     callbacks.chatTimestampColor = function()
         -- 重新应用时间戳过滤器以更新颜色
-        if chatSetup.chatTimestamps then
+        if DFUI.tempDB.Chat.chatTimestamps then
             callbacks.chatTimestamps(true)
         end
     end
@@ -380,4 +400,5 @@ DFUI:NewMod("Chat", 1, function()
 
     -- execute callbacks
     DFUI:NewCallbacks("Chat", callbacks)
+    DFUI.ChatDock:Bind()
 end)

@@ -16,7 +16,9 @@ function CreateFrame(kind,name,parent)
         self.points[point]={x,y}
         setPoint(self,point,target,relative,x,y)
     end
-    function f:GetPoint() return "TOPLEFT",self.lastAnchor,"TOPLEFT",self.x,self.y end
+    function f:GetPoint() error("unexpected panel anchor read") end
+    function f:GetLeft() return self.x end
+    function f:GetTop() return self.y and 768+self.y end
     function f:GetParent() return self.parent end
     function f:GetFrameLevel() return self.level end
     function f:SetFrameLevel(n) assert(n>=0) self.level=n end
@@ -33,6 +35,7 @@ function CreateFrame(kind,name,parent)
     return f
 end
 UIParent=CreateFrame("Frame","UIParent")
+UIParent.x,UIParent.y=0,0
 -- Exercise a collision: implicit talent root at 18 plus seven levels for the
 -- node would draw over the old profession BACKGROUND at HIGH 25.
 UIParent:SetFrameLevel(17)

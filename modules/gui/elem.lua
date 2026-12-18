@@ -856,19 +856,19 @@ DFUI:NewMod("Gui-elem", 3, function()
             local widget
             if kind == "checkbox" then
                 widget = DFUI.tools.CreateCheckbox(panel, nil, m, key)
-                if raid then widget:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-20,-y-4) end
+                if raid then DFUI.gui.SettingsSkin.AnchorControl(widget,panel,"TOPRIGHT",-20,-y-4) end
                 -- Expand the hit area over the description, not into adjacent rows.
                 DFUI.tools.CheckboxArea(widget,raid and 340 or 0,raid and 10 or 0,2)
             elseif kind == "dropdown" then
                 widget = DFUI.tools.CreateDropDown(panel, nil, m, key, spec.items, false, 30, raid and 196 or 230)
-                if raid then widget:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-18,-controlY) end
+                if raid then DFUI.gui.SettingsSkin.AnchorControl(widget,panel,"TOPRIGHT",-18,-controlY) end
             elseif kind == "slider" or kind == "colour" then
                 if kind == "slider" then
                     widget = DFUI.tools.CreateSlider(panel, nil, m, key, spec.min, spec.max, spec.step)
                 else
                     widget = DFUI.tools.CreateColour(panel, nil, m, key)
                 end
-                if raid then widget:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-72,-controlY-3) end
+                if raid then DFUI.gui.SettingsSkin.AnchorControl(widget,panel,"TOPRIGHT",-72,-controlY-3) end
             else
                 return height
             end

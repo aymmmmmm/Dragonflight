@@ -40,12 +40,18 @@ function C:Transform(text,filters,when,skipURLs)
     if N:On(20) and string.find(text,"{CLINK:",1,true) then
         text=self:Spans(text,function(s) return (string.gsub(s,"({CLINK:[^}]+})",clink)) end)
     end
-    if not Prat and N:On(18) and string.find(text,"|Hplayer:",1,true) then
+    local levels=DFUI.tempDB.Chat.showLevels and not (SCCN_SHOWLEVEL==1 and SCCN_colornicks==1)
+    if not Prat and (levels or N:On(18)) and string.find(text,"|Hplayer:",1,true) then
         text=self:Spans(text,function(s) return s end,function(link)
             local _,_,name=string.find(link,"^|Hplayer:([^:|]+)")
             if not name then return link end
-            local c=DFUI_Libs.libunitscan:Color(name)
-            if c then return string.format("|cff%02x%02x%02x",255*c.r,255*c.g,255*c.b)..link.."|r" end
+            local units=DFUI_Libs.libunitscan
+            local c=N:On(18) and units:Color(name)
+            if c then link=string.format("|cff%02x%02x%02x",255*c.r,255*c.g,255*c.b)..link.."|r" end
+            local fact=levels and units:Unique(name) and units.facts[name]
+            if fact and fact.player and fact.level>0 and GetTime()-fact.time<600 then
+                return "|cffaaaaaa["..fact.level.."]|r"..link
+            end
             return link
         end)
     end
@@ -90,6 +96,7 @@ function C:Display(original,i,frame,filters,text,r,g,b,id,hold,when)
         end
         if groups>=5 then
             if filters.timestamp then text=filters.timestamp(text,when) end
+            DFUI.ChatDock:Remember(i,text)
             return original(frame,text,r,g,b,id,hold)
         end
         -- ChatMOD scans inside existing links. Defer URLs only when its live
@@ -98,6 +105,7 @@ function C:Display(original,i,frame,filters,text,r,g,b,id,hold,when)
             and _G.SCCN_hyperlinker == 1 and type(event) == "string"
             and string.find(event, "CHAT_MSG", 1, true)
         text=self:Transform(text,filters,when,chatModURLs)
+        DFUI.ChatDock:Remember(i,text)
     end
     return original(frame,text,r,g,b,id,hold)
 end
@@ -129,8 +137,25 @@ local function wheel()
         if IsShiftKeyDown() then this:ScrollToBottom() else this:ScrollDown() end
     end
 end
+-- Both FrameXML and ChatMOD stretch the input between the two chat edges.
+-- Capture only on first use, before centering changes the input's width.
+local function inputLayout(edit)
+    local chat=ChatFrame1
+    local x,y=DFUI:RelativeOffset(edit,chat,"TOPLEFT","BOTTOMLEFT")
+    local layout={width=edit:GetWidth()}
+    if not x then return layout end
+    local above=y>edit:GetHeight()
+    local edge=above and "BOTTOM" or "TOP"
+    local ref=above and "TOP" or "BOTTOM"
+    local l,b=DFUI:RelativeOffset(edit,chat,edge.."LEFT",ref.."LEFT")
+    local r=DFUI:RelativeOffset(edit,chat,edge.."RIGHT",ref.."RIGHT")
+    if l and r then
+        layout.left={edge.."LEFT",chat,ref.."LEFT",l,b}
+        if edit:GetNumPoints()>1 then layout.right={edge.."RIGHT",chat,ref.."RIGHT",r,b} end
+    end
+    return layout
+end
 local function center()
-    if not N:On(46) then return end
     local top=12
     for _,f in pairs({MainMenuBar,MultiBarBottomLeft,MultiBarBottomRight,PetActionBarFrame,ShapeshiftBarFrame,BonusActionBarFrame,ActionButton1}) do
         if f:IsVisible() and f:GetTop() then
@@ -144,8 +169,7 @@ local function center()
 end
 function C:Setup(originals,filters)
     local edit=ChatFrameEditBox
-    local old={fonts={},buttons={},sticky={},points={},width=edit:GetWidth()}
-    for i=1,edit:GetNumPoints() do table.insert(old.points,{edit:GetPoint(i)}) end
+    local old={fonts={},buttons={},sticky={}}
     old.alt=true
     if edit.GetAltArrowKeyMode then old.alt=edit:GetAltArrowKeyMode() end
     local function shortcuts()
@@ -179,25 +203,38 @@ function C:Setup(originals,filters)
     end
     local function outline()
         for f in pairs(originals) do
-            if N:On(48) then
-                local path,size,flags=f:GetFont()
-                if path then
-                    old.fonts[f]=old.fonts[f] or {path,size,flags}
-                    f:SetFont(path,size,"OUTLINE")
+            local path,size,flags=f:GetFont()
+            local base=old.fonts[f]
+            if path and (base or N:On(48) or DFUI.tempDB.Chat.largeChat) then
+                if not base or path~=base.path or size~=base.applied then
+                    base={path=path,size=size,flags=flags}
                 end
-            elseif old.fonts[f] then f:SetFont(unpack(old.fonts[f])) old.fonts[f]=nil end
+                base.applied=base.size+(DFUI.tempDB.Chat.largeChat and 2 or 0)
+                f:SetFont(path,base.applied,N:On(48) and "OUTLINE" or base.flags)
+                old.fonts[f]=(N:On(48) or DFUI.tempDB.Chat.largeChat) and base or nil
+            end
         end
     end
     local function input()
-        if N:On(46) then old.center=true center()
+        if N:On(46) then
+            old.center=old.center or inputLayout(edit)
+            center()
         elseif old.center then
-            edit:ClearAllPoints() edit:SetWidth(old.width)
-            for _,p in ipairs(old.points) do edit:SetPoint(unpack(p)) end
+            local layout=old.center
+            edit:ClearAllPoints()
+            edit:SetWidth(layout.width)
+            if layout.left then
+                edit:SetPoint(unpack(layout.left))
+                if layout.right then edit:SetPoint(unpack(layout.right)) end
+            else
+                edit:SetPoint("TOPLEFT",ChatFrame1,"BOTTOMLEFT",-5,-2)
+                edit:SetPoint("TOPRIGHT",ChatFrame1,"BOTTOMRIGHT",5,-2)
+            end
             old.center=nil
         end
     end
-    DFUI.env.HookScript(edit,"OnShow",center)
-    DFUI:NewCallbacks("Chat",{centerInput=input,shortcuts=shortcuts,outline=outline,history=function()
+    DFUI.env.HookScript(edit,"OnShow",input)
+    DFUI:NewCallbacks("Chat",{centerInput=input,shortcuts=shortcuts,outline=outline,largeChat=outline,history=function()
         if not N:On(47) or type(DFUI_ChatHistory)~="table" then DFUI_ChatHistory={} end
     end})
     self.ready=true

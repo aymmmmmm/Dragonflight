@@ -17,6 +17,8 @@ assert(loadstring(string.sub(src,a,b-1)))()
 UIParent.DEFAULT_FRAME_WIDTH,UIParent.TOP_OFFSET,UIParent.LEFT_OFFSET=384,-104,0
 UIParent.CENTER_OFFSET,UIParent.RIGHT_OFFSET,UIParent.RIGHT_OFFSET_BUFFER=384,768,80
 function UIParent:GetRight() return self:GetWidth() end
+function UIParent:GetLeft() return 0 end
+function UIParent:GetTop() return self:GetHeight() end
 CanOpenPanels=function() return true end
 CloseChildWindows,UnitIsDead,PlaySound=noop,noop,noop
 UIPanelWindows={}
@@ -27,7 +29,9 @@ local function native(name,pushable,w)
     UIPanelWindows[name]={area="left",pushable=pushable}
     local set=f.SetPoint
     function f:SetPoint(p,r,q,x,y) self.anchor={p,r,q,x,y} set(self,p,r,q,x,y) end
-    function f:GetPoint() return unpack(self.anchor or {}) end
+    function f:GetPoint() error("unexpected panel anchor read") end
+    function f:GetLeft() return self.x end
+    function f:GetTop() return self.y and UIParent:GetTop()+self.y end
     function f:Show()
         if not self.hidden then return end
         self.hidden=false

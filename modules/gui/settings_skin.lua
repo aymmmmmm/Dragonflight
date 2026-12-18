@@ -479,13 +479,19 @@ local function rowHighlight(panel,w,y,height)
     glow:SetHeight(height)
 end
 
+-- The workspace borrows these widgets. Keep their actual home placement
+-- as we lay them out so releasing a row never has to query native anchors.
+function skin.AnchorControl(w,panel,point,x,y)
+    w.dfHome={point,panel,point,x,y}
+    w:SetPoint(point,panel,point,x,y)
+end
 function skin.PlaceControl(panel,w,kind,column,y,rowHeight)
     local space=panel:GetWidth()-column-6
     local height=rowHeight-6
     w:ClearAllPoints()
     if kind=="checkbox" then
         w:SetWidth(30) w:SetHeight(29)
-        w:SetPoint("TOPLEFT",panel,"TOPLEFT",column,-y)
+        skin.AnchorControl(w,panel,"TOPLEFT",column,-y)
         local left,right=column-8,space-30
         if w.SetHitRectInsets then w:SetHitRectInsets(-left,-right,-2,31-height) end
         local glow=w.areaGlow
@@ -498,7 +504,7 @@ function skin.PlaceControl(panel,w,kind,column,y,rowHeight)
         glow:SetAlpha(w.isDisabled and 0 or 1)
     elseif kind=="dropdown" then
         w:SetWidth(math.min(230,space-62)) w:SetHeight(35)
-        w:SetPoint("TOPLEFT",panel,"TOPLEFT",column+31,-y+2)
+        skin.AnchorControl(w,panel,"TOPLEFT",column+31,-y+2)
         if not w.dfSteps then w.dfSteps={choiceStep(panel,w,-1),choiceStep(panel,w,1)} end
         skin.ChoiceLabel(w,w.choiceLabel(w.selectedValue))
     else
@@ -511,7 +517,7 @@ function skin.PlaceControl(panel,w,kind,column,y,rowHeight)
             space=space-36
         end
         w:SetWidth(math.min(212,space-(kind=="colour" and 78 or 94)))
-        w:SetPoint("TOPLEFT",panel,"TOPLEFT",column+18,-y-3)
+        skin.AnchorControl(w,panel,"TOPLEFT",column+18,-y-3)
         w.valueText:ClearAllPoints()
         w.valueText:SetPoint("LEFT",w,"RIGHT",23,0)
     end

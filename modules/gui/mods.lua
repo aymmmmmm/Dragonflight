@@ -35,7 +35,7 @@ DFUI:NewMod("Gui-mods", 3, function()
         TradeSkill="专业技能", Trainer="训练师", QuestLog="任务日志", QuestDialog="任务对话",
         Gossip="对话选项", Social="社交", DressUp="试衣间", Help="帮助", Inspect="观察",
         Macros="宏面板", SpellBook="法术书", KeyBinding="按键绑定", ItemText="物品文本",
-        GuildRegistrar="公会注册员", Petition="签名登记", Tabard="公会战袍", Taxi="飞行路线",
+        GuildRegistrar="公会注册员", Petition="签名登记", Tabard="公会战袍", Taxi="飞行路线", Battlegrounds="战场排队与计分板",
         QuestLogXP="任务经验", Scrollbar="滚动条", Colors="配色设置", Ui="界面",
         Frames="框体布局", ItemCompare="装备对比", Errors="错误提示", Menu="游戏菜单",
         Addons="插件管理", UpdateNotifier="更新提醒", Assist="辅助功能", Meter="战斗统计",
@@ -86,7 +86,7 @@ DFUI:NewMod("Gui-mods", 3, function()
         {name = "动作条与战斗", desc = "技能栏、冷却、连击点、宏和战斗统计", modules = {"Bars", "Orbs", "RangeIndicator", "ComboPoints", "Cooldowns", "MacroTools", "Meter"}},
         {name = "背包与拾取", desc = "背包、拾取、物品提示与装备对比", modules = {"Bags", "Loot", "Items", "Tooltip", "ItemCompare"}},
         {name = "地图与聊天", desc = "地图、按钮收纳、聊天、经验条和微型菜单", modules = {"Map", "WorldMap", "Collector", "Chat", "Xprep", "Micro"}},
-        {name = "面板皮肤", desc = "为暴雪原版窗口添加巨龙时代风格外观", modules = {"Bank", "Character", "Talents", "Merchant", "Mail", "OpenMail", "Trade", "TradeSkill", "Trainer", "QuestLog", "QuestDialog", "Gossip", "Social", "DressUp", "Help", "Inspect", "Macros", "SpellBook", "KeyBinding", "ItemText", "GuildRegistrar", "Petition", "Tabard", "Taxi", "QuestLogXP", "Scrollbar"}, hasSelectAll = true},
+        {name = "面板皮肤", desc = "为暴雪原版窗口添加巨龙时代风格外观", modules = {"Bank", "Character", "Talents", "Merchant", "Mail", "OpenMail", "Trade", "TradeSkill", "Trainer", "QuestLog", "QuestDialog", "Gossip", "Social", "Battlegrounds", "DressUp", "Help", "Inspect", "Macros", "SpellBook", "KeyBinding", "ItemText", "GuildRegistrar", "Petition", "Tabard", "Taxi", "QuestLogXP", "Scrollbar"}, hasSelectAll = true},
         {name = "全局设置", desc = "配色、界面行为、框体位置和错误提示", modules = {"Colors", "Ui", "Frames", "Errors"}},
         {name = "系统", desc = "菜单、插件管理、版本更新", modules = {"Menu", "Addons", "UpdateNotifier"}},
         {name = "辅助功能", desc = "轻量辅助合集（自动化/安全/界面）", modules = {"Assist"}},
@@ -220,7 +220,7 @@ DFUI:NewMod("Gui-mods", 3, function()
 
                     local xPos = self.CHECKBOX_LEFT_PAD + col * self.CHECKBOX_H_SPACING
                     local yOffset = cbStartY + row * self.CHECKBOX_V_SPACING
-                    checkbox:SetPoint("TOPLEFT", catPanel, "TOPLEFT", xPos, -yOffset)
+                    DFUI.gui.SettingsSkin.AnchorControl(checkbox,catPanel,"TOPLEFT",xPos,-yOffset)
                     local r=DFUI.gui.Settings:Add(modName,"enabled",4,cat.name,labels[modName] or modName,
                         descriptions[modName] or ("为「"..(labels[modName] or modName).."」窗口应用巨龙时代外观。"))
                     r.oldGroup=former[modName] or (cat.name=="头像与团队" and "单位框架" or nil)

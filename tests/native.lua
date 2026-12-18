@@ -1074,7 +1074,21 @@ do
     local cb=CreateFrame("CheckButton")
     cb.text=CreateFrame()
     cb.text:SetText("Reveal Unexplored")
-    function cb:GetPoint() return unpack(self.point) end
+    function cb:GetPoint() error("map must not inspect third-party anchors") end
+    function WorldMapButton:GetLeft() return 10 end
+    function WorldMapButton:GetTop() return 700 end
+    function explore:GetLeft() return 34 end
+    function explore:GetTop() return 518 end
+    function cb:GetLeft()
+        if self.point[2]==UIParent then return 40 end
+        return self.point[2]:GetLeft()+self.point[4]
+    end
+    function cb:GetTop()
+        if self.point[2]==UIParent then return 33 end
+        local ref=self.point[2]
+        local shift=self.point[1]=="LEFT" and (self:GetHeight()-ref:GetHeight())/2 or 0
+        return ref:GetTop()+self.point[5]+shift
+    end
     function cb:GetNumPoints() return 1 end
     function cb:GetChecked() return self.checked end
     function cb:Click() self.checked=not self.checked self:GetScript("OnClick")() end

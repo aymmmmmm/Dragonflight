@@ -529,21 +529,22 @@ local function release(row)
         w.swatch:Hide()
         w.dfChip:Expand(old.expanded)
     end
-    for _,point in ipairs(old.points) do w:SetPoint(unpack(point)) end
+    if old.home then w:SetPoint(unpack(old.home)) end
     if w.label and old.label then w.label:Show() end
     if old.hit and old.hit[1] then w:SetHitRectInsets(unpack(old.hit))
     elseif w.SetHitRectInsets then w:SetHitRectInsets(0,0,0,0) end
     w:SetWidth(old.width) w:SetHeight(old.height)
-    if old.valuePoint then
+    if w.valueText then
         w.valueText:ClearAllPoints()
-        w.valueText:SetPoint(unpack(old.valuePoint))
+        w.valueText:SetPoint("LEFT",w,"RIGHT",old.valueOffset,0)
     end
     row.old,row.input=nil,nil
 end
 local function mount(row,w)
-    local old={points={},parent=w:GetParent(),width=w:GetWidth(),height=w:GetHeight()}
-    if w.valueText then old.valuePoint={w.valueText:GetPoint()} end
-    for i=1,w:GetNumPoints() or 0 do table.insert(old.points,{w:GetPoint(i)}) end
+    local old={home=w.dfHome,parent=w:GetParent(),width=w:GetWidth(),height=w:GetHeight()}
+    -- Card sliders use the skinned 23-unit gap. Raid sliders retain the
+    -- original one-unit gap from CreateSlider/CreateColour.
+    if w.valueText then old.valueOffset=w.dfHome and w.dfHome[1]=="TOPLEFT" and 23 or 1 end
     if w.label then old.label=w.label:IsShown() w.label:Hide() end
     if w.SetHitRectInsets then
         if w.GetHitRectInsets then old.hit={w:GetHitRectInsets()} end
