@@ -128,12 +128,134 @@ local windowLayers = {
     LootRoll             = {"DIALOG", 20},
     SpellFilter          = {"DIALOG", 30},
     InventoryMenu        = {"DIALOG", 40},
+    WorldMapFilter       = {"FULLSCREEN_DIALOG", 60},
 }
 
 function DFUI.SetWindowLayer(frame, role)
     local layer = windowLayers[role or frame:GetName()]
     frame:SetFrameStrata(layer[1])
     frame:SetFrameLevel(layer[2])
+end
+
+-- Turtle raises a lone docked panel twice, explicitly during placement
+-- and implicitly in Show for toplevel XML frames. Keep native stacking
+-- for shared rows, manual raises and subsequent mouse interactions.
+local function alone(frame)
+    return not UIParent.center and not UIParent.right and
+        ((UIParent.left==frame and not UIParent.doublewide) or
+         (UIParent.doublewide==frame and not UIParent.left))
+end
+function DFUI.KeepPanelOrder(frame)
+    if not frame or not frame.Raise or frame.dfKeepOrder then return end
+    local raise=frame.Raise
+    frame.dfKeepOrder=true
+    frame.Raise=function(self)
+        if UIParent.updatingPanels and alone(self) then return end
+        return raise(self)
+    end
+    if not frame.SetToplevel then return end
+    local show=frame.Show
+    frame.Show=function(self)
+        if self:IsShown() or not alone(self) or (self.IsToplevel and not self:IsToplevel()) then
+            return show(self)
+        end
+        -- All four stock XML frames have toplevel=true on 1.12.
+        self:SetToplevel(false)
+        local ok,err=pcall(show,self)
+        self:SetToplevel(true)
+        if not ok then error(err) end
+    end
+end
+-- 专业与法术书共用 90×20 筛选按钮和菜单外框，各自负责选项和重置逻辑。
+local function createFilterToggle(parent, fontSize)
+    local style = DFUI.Typography
+    local art = TEX .. "panels\\spellbook_filter_"
+    local toggle = CreateFrame("Button", nil, parent)
+    toggle:SetFrameLevel(parent:GetFrameLevel() + 5)
+    toggle:SetWidth(90); toggle:SetHeight(20)
+
+    -- UIMenuButtonStretchTemplate 的银框九切片，保留 12×6 原始边角。
+    local pieces = {}
+    local u, v = {0, 12, 68, 80}, {0, 6, 20, 26}
+    local x, y = {0, 12, 78, 90}, {0, 6, 14, 20}
+    for row = 1, 3 do
+        for col = 1, 3 do
+            local part = toggle:CreateTexture(nil, "BACKGROUND")
+            part:SetPoint("TOPLEFT", toggle, "TOPLEFT", x[col], -y[row])
+            part:SetWidth(x[col+1] - x[col])
+            part:SetHeight(y[row+1] - y[row])
+            part:SetTexCoord(u[col]/128, u[col+1]/128, v[row]/32, v[row+1]/32)
+            table.insert(pieces, part)
+        end
+    end
+    local glow = toggle:CreateTexture(nil, "HIGHLIGHT")
+    glow:SetTexture(art .. "highlight.tga")
+    glow:SetAllPoints(toggle)
+    glow:SetTexCoord(0, 1, 0.03, 0.7175)
+    glow:SetBlendMode("ADD")
+    local label = toggle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetFont(style.face, fontSize, "")
+    style.Shadow(label)
+    label:SetText("筛选")
+    local arrow = toggle:CreateTexture(nil, "ARTWORK")
+    arrow:SetTexture(art .. "expand.tga")
+    arrow:SetWidth(10); arrow:SetHeight(12)
+    toggle.label, toggle.arrow = label, arrow
+    local function face(pressed)
+        local offset = pressed and 1 or 0
+        local texture = art .. (pressed and "down.tga" or "up.tga")
+        for _, part in ipairs(pieces) do part:SetTexture(texture) end
+        label:SetPoint("CENTER", toggle, "CENTER", offset, -1 - offset)
+        arrow:SetPoint("RIGHT", toggle, "RIGHT", -5 + offset, -offset)
+    end
+    face(false)
+    toggle:SetScript("OnMouseDown", function() face(true) end)
+    toggle:SetScript("OnMouseUp", function() face(false) end)
+    toggle:SetScript("OnLeave", function() DFUI.tools.LeavePanelTip(); face(false) end)
+    toggle:SetScript("OnHide", function() DFUI.tools.LeavePanelTip(); face(false) end)
+    return toggle
+end
+
+function DFUI.CreatePanelFilter(parent, role, fontSize, width, toggle)
+    toggle = toggle or createFilterToggle(parent, fontSize)
+    parent.filterButton = toggle
+    local cover = CreateFrame("Button", nil, parent)
+    cover:Hide()
+    cover:SetAllPoints(UIParent)
+    DFUI.SetWindowLayer(cover, role)
+    cover:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    parent.filterMenu = cover
+    local menu = DFUI.CreateRetailInset(cover, {levelOffset=2, shade={height=26}})
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPRIGHT", toggle, "BOTTOMRIGHT", 0, -3)
+    menu:SetWidth(width)
+    menu:SetClampedToScreen(true)
+    menu:EnableMouse(true)
+    menu.bg:SetVertexColor(0.48, 0.45, 0.41)
+    menu:Show()
+
+    -- 只在展开期间消费 Esc。法术书的重置键要保持在点击遮罩上方。
+    local escape, previous
+    cover:SetScript("OnClick", function() cover:Hide() end)
+    cover:SetScript("OnHide", function()
+        if _G.ToggleGameMenu == escape then _G.ToggleGameMenu = previous end
+        if parent.filterReset then parent.filterReset:SetParent(toggle) end
+    end)
+    toggle:SetScript("OnClick", function()
+        DFUI.tools.LeavePanelTip()
+        if cover:IsShown() then cover:Hide(); return end
+        cover:BeforeOpen()
+        local prior = _G.ToggleGameMenu
+        previous = prior
+        escape = function(clicked)
+            if cover:IsShown() then cover:Hide()
+            elseif prior then return prior(clicked) end
+        end
+        _G.ToggleGameMenu = escape
+        if parent.filterReset then parent.filterReset:SetParent(cover) end
+        cover:Show()
+    end)
+    return toggle, cover, menu
 end
 
 -- PaperDollFrame 工厂

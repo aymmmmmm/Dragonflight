@@ -38,6 +38,7 @@ data\casts_enUS.lua
 data\casts_zhCN.lua
 data\plate_data.lua
 data\overlays.lua
+data\mapbounds.lua
 data\vendor.lua
 libs\libunitscan.lua
 libs\libcast.lua
@@ -76,9 +77,14 @@ modules\bags\bagstrip.lua
 modules\bags\vault.lua
 modules\bags\window.lua
 modules\bags\container.lua
+modules\map\navigation.lua
 modules\map\map.lua
 modules\map\collect.lua
+modules\map\mapstyle.lua
 modules\map\nativemap.lua
+modules\map\questareas.lua
+modules\map\questsidebar.lua
+modules\map\maptools.lua
 modules\map\worldmap.lua
 modules\menu\menu.lua
 modules\menu\addons.lua
@@ -103,6 +109,7 @@ modules\panels\questskin.lua
 modules\panels\questframe.lua
 modules\panels\gossip.lua
 modules\panels\itemtext.lua
+modules\panels\questlog_list.lua
 modules\panels\questlog.lua
 modules\panels\questlog_xp.lua
 modules\panels\social.lua

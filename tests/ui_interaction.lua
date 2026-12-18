@@ -14,6 +14,7 @@ local frames,create={},CreateFrame
 function CreateFrame(kind,name,parent)
     local f=create(kind,name)
     f.kind,f.parent=kind,parent
+    function f:GetParent() return self.parent end
     table.insert(frames,f)
     function f:SetID(id) self.id=id end
     function f:GetID() return self.id end
@@ -52,7 +53,7 @@ function CreateFrame(kind,name,parent)
     function f:SetValue(v) self.value=v end
     function f:GetValue() return self.value end
     function f:GetStringWidth() return 70 end
-    function f:SetPoint(a,b,c,x,y) self.x,self.y=x,y end
+    function f:SetPoint(a,b,c,x,y) self.anchorPoint,self.anchorTarget,self.relativePoint,self.x,self.y=a,b,c,x,y end
     return f
 end
 UIParent=CreateFrame()

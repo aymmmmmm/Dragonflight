@@ -361,8 +361,20 @@ do
     WorldMapFrameMaximizeButton=CreateFrame("Button",nil,WorldMapFrame)
     WorldMapFrameMaximizeButton:Hide()
     UIPanelWindows.WorldMapFrame={area="full"}
+    local previous,oldThis,updates=WorldMapButton_OnUpdate,this,0
+    WorldMapButton_OnUpdate=function(dt) updates=updates+dt end
     local restore=N:MapWindow()
     assert(restore)
+    this=WorldMapButton
+    local x,y=this.x,this.y
+    this.x,this.y=1,nil
+    WorldMapButton_OnUpdate(.25)
+    assert(updates==0)
+    this.x,this.y=0,0
+    WorldMapButton_OnUpdate(.5)
+    assert(updates==.5)
+    this.x,this.y=x,y
+    this,WorldMapButton_OnUpdate=oldThis,previous
     assert(not BlackoutWorld:IsShown())
     -- Turtle's minimize/maximize handlers both write the panel area.
     UIPanelWindows.WorldMapFrame.area="center"
@@ -377,10 +389,30 @@ do
     assert(not BlackoutWorld:IsShown(),"blackout on restored DFUI window")
     local host,drag=CreateFrame()
     N:MapLayers(host,restore)
+    local oldShift=IsShiftKeyDown
+    IsShiftKeyDown=noop
+    WorldMapFrameMaximizeButton:Show()
+    WorldMapFrame:SetScale(.6)
+    fire(WorldMapFrame,"OnMouseWheel",1)
+    near(WorldMapFrame:GetScale(),.7)
+    fire(WorldMapFrame,"OnMouseWheel",1)
+    near(WorldMapFrame:GetScale(),.8)
+    near(db.windowScale,.85)
+    WorldMapFrameMaximizeButton:Hide()
+    fire(WorldMapFrame,"OnShow")
+    near(WorldMapFrame:GetScale(),.85)
+    IsShiftKeyDown=oldShift
     for _,f in ipairs(created) do
         if f.parent==host and f:GetScript("OnDragStart") then drag=f end
     end
     assert(drag)
+    local x0,y0=db.windowX,db.windowY
+    WorldMapFrameMaximizeButton:Show()
+    fire(drag,"OnDragStart")
+    WorldMapFrame.x,WorldMapFrame.y=280,190
+    fire(drag,"OnDragStop")
+    assert(db.windowX==x0 and db.windowY==y0,"compact drag overwrote large map position")
+    WorldMapFrameMaximizeButton:Hide()
     for _,scale in ipairs({.87,1}) do
         UIParent:SetScale(scale)
         settings.uiScale=tostring(scale)
@@ -459,7 +491,7 @@ do
             assert(UIPanelWindows.WorldMapFrame.whileDead==1)
             if mode~="external" and area=="full" then
                 near(map:GetWidth(),1046)
-                near(map:GetHeight(),744)
+                near(map:GetHeight(),752)
             end
             ToggleWorldMap()
             assert(not map:IsShown())
@@ -498,9 +530,18 @@ do
     BlackoutWorld=WorldMapFrame:CreateTexture()
     BlackoutWorld:SetAlpha(.8)
     local oldTip,oldMap=WorldMapTooltip,pfMap
+    local oldArea=WorldMapFrameAreaFrame
+    local area=CreateFrame("Frame",nil,WorldMapButton)
+    WorldMapFrameAreaFrame=area
+    function area:SetAlpha(value) self.alpha=value end
+    function area:GetAlpha() return self.alpha end
+    area:SetAlpha(.72)
+    area:SetFrameLevel(20)
     local shade,hidden
     pfMap={NodeEnter=function() end}
     WorldMapTooltip=CreateFrame("GameTooltip",nil,WorldMapFrame)
+    WorldMapTooltip:SetFrameStrata("FULLSCREEN")
+    WorldMapTooltip:SetFrameLevel(2)
     function WorldMapTooltip:SetOwner(owner,anchor) self.owner,self.anchor=owner,anchor end
     WorldMapTooltip:SetScript("OnHide",function() hidden=true end)
     function WorldMapTooltip:CreateTexture(_,layer)
@@ -520,13 +561,28 @@ do
     local pin=CreateFrame("Button",nil,WorldMapButton)
     function pin:GetParent() return self.parent end
     pin:SetScript("OnEnter",pfMap.NodeEnter)
+    pin:SetFrameLevel(121)
+    WorldMapTooltip:SetOwner(pin,"ANCHOR_LEFT")
+    assert(WorldMapTooltip:GetFrameStrata()=="TOOLTIP" and WorldMapTooltip:GetFrameLevel()>121)
+    near(area:GetAlpha(),0)
+    -- Re-show, handoff to another pin and finally a non-pfQuest owner.
+    WorldMapTooltip:SetFrameLevel(1)
+    fire(WorldMapTooltip,"OnShow")
+    assert(WorldMapTooltip:GetFrameLevel()>121)
     WorldMapTooltip:SetOwner(pin,"ANCHOR_LEFT")
     assert(shade:IsShown() and WorldMapTooltip.owner==pin and WorldMapTooltip.anchor=="ANCHOR_LEFT")
     WorldMapTooltip:SetOwner(WorldMapButton,"ANCHOR_CURSOR")
+    near(area:GetAlpha(),.72)
+    assert(WorldMapTooltip:GetFrameStrata()=="FULLSCREEN" and WorldMapTooltip:GetFrameLevel()==2)
     assert(not shade:IsShown())
     WorldMapTooltip:SetOwner(pin,"ANCHOR_LEFT")
     fire(WorldMapTooltip,"OnHide")
     assert(hidden and not shade:IsShown())
+    near(area:GetAlpha(),.72)
+    WorldMapTooltip:SetOwner(pin,"ANCHOR_LEFT")
+    fire(WorldMapFrame,"OnHide")
+    near(area:GetAlpha(),.72)
+    WorldMapFrameAreaFrame=oldArea
     GameTooltip:SetOwner(pin,"ANCHOR_LEFT")
     assert(not shade:IsShown())
     -- pfQuest 7.0.1 compares zone indices only. They repeat across continents.
@@ -669,4 +725,1403 @@ do
     assert(labels["63/18"].text=="50%")
     DFUI.Typography.Bar=bar
     log("PASS: pet, party and target-of-target text callbacks")
+end
+
+-- Exercise actual map controls against native mouse-up and recycled pfQuest pins.
+do
+    local now,continent,zone,alt,shift,ctrl=10,1,1,false,false,false
+    GetTime=function() return now end
+    GetCurrentMapContinent=function() return continent end
+    GetCurrentMapZone=function() return zone end
+    GetMapInfo=function() return "Map"..continent..zone end
+    GetMapContinents=function() return "West","East" end
+    GetMapZones=function() return "Valley","Hills" end
+    IsAltKeyDown=function() return alt end
+    IsShiftKeyDown=function() return shift end
+    IsControlKeyDown=function() return ctrl end
+    GetCursorPosition=function() return 108,100 end
+    local native,show,updates,selects=0,0,0,0
+    local db=DFUI.tempDB.WorldMap
+    assert(db.questPulse and db.questLevel and db.questDifficulty,"missing default map filters")
+    DFUI_CharacterDB={sets={}}
+    DFUI.Tweaks.external={}
+    local function setup(withQuest)
+        local map=CreateFrame("Frame")
+        local b=CreateFrame("Button",nil,map)
+        WorldMapFrame,WorldMapButton=map,b
+        b:SetWidth(1000) b:SetHeight(600)
+        function b:GetLeft() return 20 end
+        function b:GetTop() return 700 end
+        -- Both the map button and header inherit the map's fit-to-screen scale.
+        b:SetScale(.4)
+        b:SetScript("OnMouseUp",function() native=native+1 end)
+        local host=CreateFrame("Frame",nil,map)
+        host:SetScale(.4)
+        pfMap,pfQuest,pfDatabase,pfQuestMapDropdown=nil,nil,nil,nil
+        if withQuest then
+            pfQuestMapDropdown=CreateFrame("Frame",nil,b)
+            pfQuest={buttonShow=CreateFrame("Button")}
+            pfQuest.buttonClean={Click=function(self) self.called=true end}
+            pfQuest.buttonReset={Click=function(self) self.called=true end}
+            pfQuest.buttonShow:SetScript("OnClick",function() show=show+1 end)
+            pfMap={pins={}}
+            for i=1,3 do
+                local pin=CreateFrame("Button",nil,b)
+                function pin:GetParent() return self.parent end
+                pin.node={other={questid=23},target={questid=i==3 and 23 or 42}}
+                pin.questid=23
+                pin:SetScript("OnClick",noop)
+                table.insert(pfMap.pins,pin)
+            end
+            pfMap.pins[2]:Hide()
+            function pfMap:UpdateNodes() updates=updates+1 return "updated" end
+            pfDatabase={GetQuestIDs=function(self,k) assert(k==3) return {42} end}
+            GetQuestLogSelection=function() return 3 end
+            pfQuestCompat={GetQuestLogTitle=function() return "Treasure",18,nil,false end}
+            GetDifficultyColor=function() return {r=.4,g=1,b=.1} end
+            QuestLogTitleButton_OnClick=function() selects=selects+1 end
+        end
+        local start=table.getn(created)
+        DFUI.Tweaks:MapTools(host)
+        local eventFrame,checks=nil,{}
+        for i=start+1,table.getn(created) do
+            local f=created[i]
+            if rawget(f,"WORLD_MAP_UPDATE") then eventFrame=f end
+            if f.kind=="CheckButton" then
+                checks[f.key]=f
+                function f:SetChecked(v) self.checked=v end
+                function f:Enable() self.disabled=false end
+                function f:Disable() self.disabled=true end
+            end
+        end
+        return host,b,checks,eventFrame
+    end
+    local host,b,checks,watch=setup(false)
+    assert(not checks.questPulse and checks.coordinates and checks.questSummary)
+    do
+        local oldSelect,oldTitle=GetQuestLogSelection,GetQuestLogTitle
+        local oldCount,oldGoal=GetNumQuestLeaderBoards,GetQuestLogLeaderBoard
+        GetQuestLogSelection=function() return 2 end
+        GetQuestLogTitle=function(index) assert(index==2) return "Native",5 end
+        GetNumQuestLeaderBoards=function(index) assert(index==2) return 1 end
+        GetQuestLogLeaderBoard=function(i,index) assert(i==1 and index==2) return "Box 2/5" end
+        fire(WorldMapFrame,"OnShow")
+        assert(host.mapFooter.summary.progress=="2/5")
+        GetQuestLogSelection,GetQuestLogTitle=oldSelect,oldTitle
+        GetNumQuestLeaderBoards,GetQuestLogLeaderBoard=oldCount,oldGoal
+        fire(WorldMapFrame,"OnShow")
+        assert(not host.mapFooter.summary:IsShown())
+    end
+    local function click(f,button) fire(f,"OnClick",button or "LeftButton") end
+    local function mapClick(key) fire(b,"OnMouseUp",key or "LeftButton") end
+    local function update() fire(watch,"OnEvent",nil,nil,"WORLD_MAP_UPDATE") end
+    do
+        local prior=ToggleGameMenu
+        click(host.regionButton)
+        assert(host.regionMenu:IsShown() and host.locatePin.dfDisabled)
+        ToggleGameMenu()
+        assert(not host.regionMenu:IsShown())
+        fire(host.regionMenu,"OnHide")
+        assert(ToggleGameMenu==prior and native==0)
+    end
+    mapClick() mapClick("RightButton")
+    ctrl=true mapClick() ctrl=false
+    alt=true mapClick() alt=false
+    local point=DFUI_CharacterDB.mapWaypoint
+    assert(native==3 and point.name=="Valley" and DFUI_CharacterDB.sets)
+    near(point.x,.25) near(point.y,.75)
+    assert(DFUI_MapWaypoint:IsShown() and not DFUI_MapWaypoint.mouse)
+    near(DFUI_MapWaypoint.point[4],250) near(DFUI_MapWaypoint.point[5],-450)
+    continent=2 update() assert(not DFUI_MapWaypoint:IsShown())
+    continent=1 update() assert(DFUI_MapWaypoint:IsShown())
+    click(DFUI_MapPinButton) mapClick("RightButton")
+    assert(native==3 and DFUI_CharacterDB.mapWaypoint==point)
+    local chat
+    ChatFrameEditBox=CreateFrame("Frame")
+    function ChatFrameEditBox:Insert(s) chat=s end
+    shift=true click(DFUI_MapPinButton) shift=false
+    assert(chat=="Valley (25.0, 75.0)")
+    do
+        local mapDB=DFUI.tempDB.Map
+        local enabled,tracking=mapDB.enabled,mapDB.trackWaypoint
+        mapDB.enabled,mapDB.trackWaypoint=true,true
+        mapClick()
+        assert(point.paused and native==3 and mapDB.trackWaypoint)
+        chat=nil shift=true mapClick() shift=false
+        assert(chat=="Valley (25.0, 75.0)" and point.paused)
+        mapClick()
+        assert(not point.paused and native==3 and DFUI_CharacterDB.mapWaypoint==point)
+        mapDB.enabled,mapDB.trackWaypoint=enabled,tracking
+        log("PASS: waypoint hit on scaled terrain, pause, resume and share")
+    end
+    ChatFrameEditBox:Hide()
+    ChatFrame_OpenChat=function(s) chat="draft "..s end
+    shift=true click(DFUI_MapPinButton) shift=false
+    assert(chat=="draft Valley (25.0, 75.0)")
+    host,b,checks,watch=setup(true)
+    assert(DFUI_MapWaypoint:IsShown() and host.filterButton.point[4]==-166)
+    click(DFUI_MapPinButton,"RightButton")
+    assert(not DFUI_CharacterDB.mapWaypoint and not DFUI_MapWaypoint:IsShown())
+    click(DFUI_MapPinButton) mapClick()
+    assert(DFUI_MapWaypoint:IsShown() and native==3)
+    do
+        local info,zones,zoom,home,ping=GetMapInfo,GetMapZones,SetMapZoom,SetMapToCurrentZone,WorldMapFrame_PingPlayerPosition
+        local count,pings=0,0
+        -- Use the measuring FontString fixture, not the bare frame cached by native.lua.
+        local face=DFUI.Typography.face
+        DFUI.Typography.face="MapTestFont"
+        local list={}
+        for i=1,36 do list[i]="Area "..i end
+        list[1]="Durotar" list[20]="A very long region title for checking compact navigation"
+        GetMapZones=function(c) if c==1 then return unpack(list) end return "Westfall" end
+        GetMapInfo=function()
+            if continent==1 then return zone==0 and "Kalimdor" or list[zone] end
+            return "Westfall"
+        end
+        SetMapZoom=function(c,z)
+            count=count+1
+            continent,zone=c,z or 0
+            update()
+        end
+        SetMapToCurrentZone=function() SetMapZoom(2,1) end
+        WorldMapFrame_PingPlayerPosition=function() pings=pings+1 end
+        local function findButton(text)
+            for i=table.getn(created),1,-1 do
+                local f=created[i]
+                if f.kind=="Button" and f.label and (f.fullName==text or f.label.text==text) and f:IsShown() then return f end
+            end
+            error("missing travel button: "..text)
+        end
+        local prior=ToggleGameMenu
+        click(DFUI_MapPinButton) mapClick()
+        local saved=DFUI_CharacterDB.mapWaypoint
+        assert(saved.file=="Durotar" and not host.locatePin.dfDisabled)
+        click(host.regionButton)
+        assert(host.regionMenu:IsShown() and count==0)
+        click(findButton("下一页"))
+        local long=findButton(list[20])
+        assert(long.fullName and long.zone==20)
+        fire(long,"OnMouseWheel",1)
+        assert(long.zone==2)
+        fire(long,"OnMouseWheel",-1)
+        assert(long.zone==20)
+        click(findButton("East"))
+        assert(count==0 and not long:IsShown(),"previewing continent changed map")
+        click(findButton("West"))
+        click(findButton("下一页"))
+        click(findButton(list[20]))
+        assert(count==1 and zone==20 and not host.regionMenu:IsShown())
+        fire(host.regionMenu,"OnHide")
+        assert(ToggleGameMenu==prior)
+        -- Native minimized map content uses 70% of the toolbar scale.
+        host:SetScale(.4/.7)
+        pfQuestMapDropdown:SetWidth(248)
+        update()
+        assert(DFUI_WorldMapCrumb.w>120 and DFUI_WorldMapCrumb.w<200)
+        assert(host.filterButton.point[4]<=-(248-14)*.7)
+        -- Wide pfQuest menus leave room for the current zone only.
+        pfQuestMapDropdown:SetWidth(420)
+        update()
+        local visible=0
+        for _,f in ipairs(created) do
+            if f.parent==DFUI_WorldMapCrumb and f.kind=="Button" and f:IsShown() then
+                visible=visible+1
+                assert(f.dfDisabled and f.point[2]==DFUI_WorldMapCrumb)
+            end
+        end
+        assert(visible==1)
+        pfQuestMapDropdown:SetWidth(248)
+        pfQuestMapDropdown:Hide() fire(pfQuestMapDropdown,"OnHide")
+        assert(host.filterButton.point[4]==-4)
+        pfQuestMapDropdown:Show() fire(pfQuestMapDropdown,"OnShow")
+        assert(host.filterButton.point[4]<=-(248-14)*.7)
+        click(host.regionButton)
+        assert(findButton(list[20]).sel:IsShown())
+        click(findButton("大陆全图"))
+        fire(host.regionMenu,"OnHide")
+        assert(count==2 and continent==1 and zone==0)
+        for name,rect in pairs(DFUI_Libs.mapBounds) do
+            local parent=rect[1]==1 and "Kalimdor" or "Azeroth"
+            local other=rect[1]==1 and "Azeroth" or "Kalimdor"
+            for _,v in ipairs({.15,.5,.85}) do
+                local sample={x=v,y=1-v,file=name}
+                local mx,my=DFUI.MapNavigation:Project(sample,parent)
+                assert(not DFUI.MapNavigation:Project(sample,other))
+                if name=="Icepoint" or name=="GMIsland" then
+                    assert(not mx,"point outside continent pinned to edge")
+                else
+                    assert(mx and my,name)
+                    local a,b=DFUI.MapNavigation:Project({file=parent,x=mx,y=my},name)
+                    near(a,v) near(b,1-v)
+                end
+            end
+        end
+        local ocean=DFUI_Libs.mapBounds.Kalimdor
+        local east,south=1962.5+.25*5287.5,-1808.33+.75*3525
+        assert(DFUI_MapWaypoint:IsShown() and DFUI_CharacterDB.mapWaypoint==saved)
+        near(DFUI_MapWaypoint.point[4],1000*(east-ocean[2])/ocean[4])
+        near(DFUI_MapWaypoint.point[5],-600*(south-ocean[3])/ocean[5])
+        local x,y=DFUI.MapNavigation:Project({file="Kalimdor",x=DFUI_MapWaypoint.point[4]/1000,
+            y=-DFUI_MapWaypoint.point[5]/600},"Durotar")
+        near(x,.25) near(y,.75)
+        assert(not DFUI.MapNavigation:Project(saved,"Westfall"))
+        assert(not DFUI.MapNavigation:Project({file="Kalimdor",x=0,y=0},"Durotar"))
+        click(host.locatePlayer)
+        assert(count==3 and pings==1 and not DFUI_MapWaypoint:IsShown())
+        click(host.locatePin)
+        assert(count==4 and continent==1 and zone==1 and DFUI_MapWaypoint:IsShown())
+        near(DFUI_MapWaypoint.point[4],250) near(DFUI_MapWaypoint.point[5],-450)
+        click(host.locatePin)
+        assert(count==4 and DFUI_MapWaypoint:GetScript("OnUpdate"))
+        now=now+1.6
+        fire(DFUI_MapWaypoint,"OnUpdate")
+        assert(not DFUI_MapWaypoint:GetScript("OnUpdate"))
+        click(DFUI_MapPinButton,"RightButton")
+        click(host.locatePin)
+        assert(count==4 and host.locatePin.dfDisabled and not DFUI_MapWaypoint:IsShown())
+        DFUI.Typography.face=face
+        host:SetScale(.4)
+        pfQuestMapDropdown:SetWidth(160)
+        GetMapInfo,GetMapZones,SetMapZoom,SetMapToCurrentZone,WorldMapFrame_PingPlayerPosition=info,zones,zoom,home,ping
+        update()
+        log("PASS: region switch, pagination, compact toolbar, player and waypoint location, cross-level projection")
+    end
+    do
+        local nav,m=DFUI.MapNavigation,DFUI.tempDB.Map
+        local mini,square,scales=Minimap,m.mapSquare,pfMap.minimap_zoom
+        local info,position,cvar,reset=GetMapInfo,GetPlayerMapPosition,GetCVar,SetMapToCurrentZone
+        local file,x,y,zoom="Durotar",.1,.75,0
+        Minimap=CreateFrame("Frame")
+        Minimap:SetWidth(180)
+        function Minimap:GetZoom() return zoom end
+        GetMapInfo=function() return file end
+        GetPlayerMapPosition=function(unit) assert(unit=="player") return x,y end
+        GetCVar=function(k) return k=="minimapInsideZoom" and "5" or "0" end
+        SetMapToCurrentZone=function() error("navigation disturbed pfQuest map") end
+        pfMap.minimap_zoom={[1]={[0]=400,[1]=200}}
+        function nav.arrow:SetTexCoord(...) self.uv=arg end
+        m.mapSquare=false
+        click(DFUI_MapPinButton) mapClick()
+        local saved=DFUI_CharacterDB.mapWaypoint
+        assert(saved.file==file and nav.driver:GetScript("OnUpdate"))
+        nav:Update()
+        assert(nav.layer:IsShown() and nav.arrow:IsShown() and not nav.pin:IsShown())
+        near(nav.arrow.point[4],77) near(nav.arrow.point[5],0)
+        assert(nav.arrow.uv[2]>nav.arrow.uv[6],"arrow must point east")
+        do
+            local focus,oldPins=GetMouseFocus,pfMap.mpins
+            local node=CreateFrame("Button",nil,Minimap)
+            node:SetWidth(18) node:SetScale(.5)
+            node:SetScript("OnClick",noop)
+            function node:GetParent() return self.parent end
+            function nav.arrow:SetAlpha(a) self.alpha=a end
+            function nav.distance:SetAlpha(a) self.alpha=a end
+            pfMap.mpins={node}
+            Minimap.x,Minimap.y=100,100
+            node.x,node.y=354,200
+            GetMouseFocus=function() return Minimap end
+            now=now+.21 nav:Update()
+            assert(nav.arrow.alpha==.38 and nav.distance.alpha~=.38)
+            GetMouseFocus=function() return node end
+            now=now+.21 nav:Update()
+            assert(nav.arrow.alpha==.12 and node:GetScript("OnClick")==noop and node:GetAlpha()==1)
+            node.x,node.y=200,56
+            now=now+.21 nav:Update()
+            assert(nav.distance.alpha==.12 and nav.arrow.alpha==1)
+            node:Hide()
+            now=now+.21 nav:Update()
+            assert(nav.distance.alpha==1 and not nav.layer.mouse)
+            pfMap.mpins,GetMouseFocus=oldPins,focus
+            log("PASS: scaled pfQuest overlap, hover and recycled pin visibility")
+        end
+        x,y=.15,.6
+        nav:Update()
+        near(nav.arrow.point[4],77/math.sqrt(2)) near(nav.arrow.point[5],-77/math.sqrt(2))
+        m.mapSquare=true
+        nav:Update()
+        near(nav.arrow.point[4],77) near(nav.arrow.point[5],-77)
+        x,y=.25-40/5287.5,.75
+        nav:Update()
+        assert(not nav.arrow:IsShown() and nav.pin:IsShown() and nav.distance.text=="40 码")
+        near(nav.pin.point[4],18)
+        zoom=1 nav:Update() near(nav.pin.point[4],36)
+        x=.25 nav:Update()
+        assert(nav.distance.text=="已到达" and not nav.pin:IsShown() and not nav.arrow:IsShown())
+        now=now+2.6 nav:Update()
+        assert(not nav.layer:IsShown() and DFUI_CharacterDB.mapWaypoint==saved)
+        file="Barrens" nav:Update() assert(nav.layer:IsShown() and nav.arrow:IsShown())
+        file="Westfall" nav:Update() assert(not nav.layer:IsShown())
+        file="Unknown" nav:Update() assert(not nav.layer:IsShown())
+        file,x,y="Durotar",0,0 nav:Update() assert(not nav.layer:IsShown())
+        click(checks.trackWaypoint)
+        assert(not nav.driver:GetScript("OnUpdate") and saved==DFUI_CharacterDB.mapWaypoint)
+        click(checks.trackWaypoint)
+        assert(nav.driver:GetScript("OnUpdate"))
+        local pf,resets=pfMap,0
+        pfMap=nil
+        SetMapToCurrentZone=function() resets=resets+1 end
+        x,y,zoom=.25,.5,0
+        fire(nav.driver,"OnUpdate")
+        assert(resets==0 and nav.arrow:IsShown() and nav.arrow.point[5]<0)
+        assert(nav.distance.point[5]>=90+nav.arrow.point[5]+14,"south arrow overlaps distance")
+        WorldMapFrame:Hide()
+        fire(nav.driver,"OnEvent",nil,nil,"ZONE_CHANGED_NEW_AREA")
+        fire(nav.driver,"OnUpdate")
+        assert(resets==1)
+        x,y=.25,.75
+        fire(nav.driver,"OnUpdate")
+        assert(nav.arrow:IsShown(),"throttle skipped")
+        now=now+.11
+        fire(nav.driver,"OnUpdate")
+        assert(nav.distance.text=="已到达" and resets==1)
+        WorldMapFrame:Show()
+        pfMap=pf
+        click(DFUI_MapPinButton,"RightButton")
+        assert(not nav.driver:GetScript("OnUpdate") and not nav.layer:IsShown())
+        Minimap,m.mapSquare,pfMap.minimap_zoom=mini,square,scales
+        GetMapInfo,GetPlayerMapPosition,GetCVar,SetMapToCurrentZone=info,position,cvar,reset
+        click(DFUI_MapPinButton) mapClick()
+        assert(not nav.driver:GetScript("OnUpdate"),"unknown map should stay idle")
+        log("PASS: waypoint arrow, circle/square clipping, pfQuest zoom, arrival, map and filter changes")
+    end
+    local layer=DFUI_MapQuestFocus
+    local title=host.mapFooter.task
+    local ring
+    function layer:CreateTexture()
+        ring=CreateFrame()
+        function ring:SetAlpha(v) self.alpha=v end
+        return ring
+    end
+    click(pfQuest.buttonShow)
+    assert(show==1 and layer:IsShown() and not layer.mouse and title.text=="[18] Treasure")
+    assert(title:IsShown() and not host.mapFooter.status:IsShown())
+    click(DFUI_MapPinButton)
+    assert(not title:IsShown() and host.mapFooter.status:IsShown())
+    mapClick("RightButton")
+    assert(title:IsShown() and not host.mapFooter.status:IsShown())
+    assert(pfMap.pins[1]:GetScript("OnClick")==noop)
+    assert(ring.pin==pfMap.pins[1] and ring.alpha>0)
+    pfMap.pins[1].GetAlpha=function() return 0 end
+    now=now+.1
+    fire(layer,"OnUpdate",.1)
+    assert(ring.alpha==0,"ring over hidden cluster")
+    pfMap.pins[1].node.target=nil
+    assert(pfMap:UpdateNodes()=="updated" and updates==1 and title.text=="")
+    pfMap.pins[2]:Show()
+    pfMap:UpdateNodes()
+    assert(title.text=="[18] Treasure")
+    db.reveal=false
+    local prior=ToggleGameMenu
+    click(host.filterButton)
+    assert(host.filterMenu:IsShown() and checks.markers.disabled)
+    local menu=host.filterMenu
+    click(menu.legendButton)
+    assert(not menu.questMarkers:IsShown())
+    assert(menu.legend:IsShown() and not checks.markers:IsShown() and not db.reveal)
+    click(menu.legendButton)
+    assert(menu.questMarkers:IsShown())
+    assert(not menu.legend:IsShown() and checks.markers:IsShown() and checks.markers.disabled)
+    do
+        local owner,previous=DFUI.Tweaks.external[45],shagutweaks_mapreveal_onmap
+        local control=CreateFrame("CheckButton")
+        function control:Click() self.checked=not self.checked end
+        function control:GetChecked() return self.checked end
+        control:SetScript("OnClick",noop)
+        DFUI.Tweaks.external[45],shagutweaks_mapreveal_onmap=true,control
+        local old=host.mapFooter.summary.Refresh
+        host.mapFooter.summary.Refresh=function() error("unexplored filter re-read the quest log") end
+        click(checks.reveal)
+        assert(control.checked and not db.reveal and checks.markers.disabled)
+        click(checks.reveal)
+        assert(not control.checked and not db.reveal)
+        host.mapFooter.summary.Refresh=old
+        DFUI.Tweaks.external[45],shagutweaks_mapreveal_onmap=owner,previous
+        log("PASS: delegated map filter without quest refresh")
+    end
+    click(checks.reveal)
+    assert(db.reveal and not checks.markers.disabled)
+    click(checks.questLevel)
+    assert(title.text=="Treasure")
+    click(checks.questPulse)
+    assert(not layer:IsShown() and not layer:GetScript("OnUpdate") and checks.questDifficulty.disabled)
+    click(checks.questPulse)
+    ToggleGameMenu()
+    assert(not host.filterMenu:IsShown())
+    fire(host.filterMenu,"OnHide")
+    assert(ToggleGameMenu==prior)
+    for _,key in ipairs({"buttonClean","buttonReset"}) do
+        click(host.filterButton)
+        click(menu.questMarkers[key])
+        assert(pfQuest[key].called and not menu:IsShown())
+        fire(menu,"OnHide")
+    end
+    QuestLogTitleButton_OnClick("LeftButton")
+    assert(selects==1 and layer:IsShown())
+    now=now+4.1
+    fire(layer,"OnUpdate",.1)
+    assert(not layer:IsShown() and not layer:GetScript("OnUpdate"))
+    assert(not title:IsShown() and host.mapFooter.status:IsShown())
+    click(pfQuest.buttonShow)
+    zone=2 update()
+    assert(not layer:IsShown() and not DFUI_MapWaypoint:IsShown())
+    zone=1
+    click(pfQuest.buttonShow)
+    update()
+    assert(layer:IsShown() and DFUI_MapWaypoint:IsShown(),"delayed map event cancelled the fresh focus")
+    now=now+5
+    fire(layer,"OnUpdate",.1)
+    do
+        local oldCount,oldGoal=GetNumQuestLeaderBoards,GetQuestLogLeaderBoard
+        local calls,finished,skip=0,false,false
+        local summary=host.mapFooter.summary
+        pfQuest.questlog={[42]={title="Treasure",qlogid=3}}
+        pfQuest.TurtleSafeQuestID=function(self,id) if skip and id==42 then return 42 end end
+        pfDatabase.GetQuestIDs=function() error("passive summary reselected a quest") end
+        GetNumQuestLeaderBoards=function(index)
+            assert(index==3 and not skip)
+            calls=calls+1
+            return 2
+        end
+        GetQuestLogLeaderBoard=function(i,index)
+            assert(index==3)
+            if i==1 then return "Chest 1/1","object",1 end
+            return "Chest 1/2","object",finished
+        end
+        local function progress()
+            fire(watch,"OnEvent",nil,nil,"QUEST_LOG_UPDATE")
+            fire(watch,"OnEvent",nil,nil,"QUEST_WATCH_UPDATE")
+            fire(watch,"OnUpdate",.1)
+            assert(not watch:GetScript("OnUpdate"))
+        end
+        progress()
+        assert(calls==1 and summary:IsShown() and summary.progress=="1/2")
+        click(summary)
+        assert(summary.panel:IsShown() and not summary.panel.mouse)
+        fire(summary,"OnEnter")
+        assert(layer:IsShown() and ring.pin==pfMap.pins[2])
+        finished=true
+        progress()
+        assert(summary.panel:IsShown() and summary.progress=="已完成" and calls==2)
+        fire(summary,"OnLeave")
+        assert(not layer:IsShown() and not layer:GetScript("OnUpdate"))
+        skip=true
+        progress()
+        assert(calls==2 and summary.progress=="进行中")
+        click(checks.questSummary)
+        assert(not summary:IsShown() and host.mapFooter.status:IsShown())
+        click(checks.questSummary)
+        pfQuestCompat.GetQuestLogTitle=function() return "Header",0,nil,true end
+        progress()
+        assert(not summary:IsShown() and not summary.panel:IsShown())
+        fire(watch,"OnEvent",nil,nil,"QUEST_LOG_UPDATE")
+        GetNumQuestLeaderBoards,GetQuestLogLeaderBoard=oldCount,oldGoal
+    end
+    fire(WorldMapFrame,"OnHide")
+    assert(not watch:GetScript("OnUpdate"))
+    assert(not layer:IsShown() and not layer:GetScript("OnUpdate"))
+    log("PASS: quest summary, live objectives, protected quests, read-only hover and map legend")
+    do
+        local saved={}
+        local keys={"GetNumQuestLogEntries","GetNumQuestLeaderBoards","GetQuestLogLeaderBoard",
+            "SelectQuestLogEntry","IsQuestWatched","AddQuestWatch","RemoveQuestWatch","QuestWatch_Update",
+            "GetQuestLogSelection","GetQuestLogTitle","UnitLevel","WorldMapPositioningGuide","pfQuestCompat"}
+        for _,key in ipairs(keys) do saved[key]=_G[key] end
+        local reads,position,watched=0,4,false
+        local entries={{"Valley",0,true},{"Courier",11,false,1},{"Treasure",18},
+            {"Protected",8},{"Hills",0,true},{"Outside",13}}
+        local function title(i) local q=entries[i] return q[1],q[2],nil,q[3],false,q[4] end
+        GetNumQuestLogEntries=function() reads=reads+1 return table.getn(entries),4 end
+        GetNumQuestLeaderBoards=function(i) assert(i~=4 or not pfQuest,"protected objectives read") return 1 end
+        GetQuestLogLeaderBoard=function(k,i) return "Collect 2/7","item",i==2 end
+        SelectQuestLogEntry=function(i) position=i end
+        IsQuestWatched=function(i) return watched==i end
+        AddQuestWatch=function(i) watched=i end
+        RemoveQuestWatch=function(i) watched=false end
+        QuestWatch_Update=noop
+        UnitLevel=function() return 20 end
+        WorldMapPositioningGuide=CreateFrame("Frame")
+        host,b,checks,watch=setup(true)
+        GetQuestLogSelection=function() return position end
+        pfQuestCompat.GetQuestLogTitle=title
+        pfQuest.questlog={[42]={title="Treasure",qlogid=3},[52]={title="Protected",qlogid=4}}
+        pfQuest.TurtleSafeQuestID=function(self,id,name) return name=="Protected" end
+        local pin=pfMap.pins[1]
+        pin.node.offer={questid=84,quest="New",qlvl=14,QTYPE="NPC_START"}
+        pin.node.future={questid=85,quest="Future",qlvl=25,qmin=25,QTYPE="NPC_START"}
+        pfMap.pins[2].node.other={questid=88,quest="Hidden",QTYPE="NPC_START"}
+        pfMap.pins[3].node.offer=pin.node.offer
+        pfDatabase.GetQuestIDs=function() error("journal must not reselect quests") end
+        local s=host.journal
+        assert(s:GetWidth()==350 and s.search:GetWidth()==222 and s.search.center:GetWidth()==206)
+        assert(s.toggle:GetWidth()==25 and host.locatePlayer:GetWidth()==84)
+        local drop=pfQuestMapDropdown
+        local btn,fs=CreateFrame("Button",nil,drop),drop:CreateFontString()
+        pfQuestMapDropdownButton,pfQuestMapDropdownText=btn,fs
+        btn:SetScript("OnClick",noop)
+        fs:SetText("Tracked quests")
+        fire(drop,"OnShow")
+        local skin=drop._dfMapSkin
+        assert(skin and skin:GetWidth()==146 and skin:GetHeight()==23 and host.filterButton.point[4]==-155)
+        fs:SetJustifyH("RIGHT") btn:SetWidth(125)
+        fire(drop,"OnShow")
+        assert(btn:GetWidth()==146 and fs.justify=="CENTER" and fs:GetText()=="Tracked quests")
+        assert(btn:GetScript("OnClick")==noop and skin==drop._dfMapSkin)
+        fire(btn,"OnEnter") fire(btn,"OnMouseDown") fire(btn,"OnMouseUp") fire(btn,"OnLeave")
+        local oldScreen,oldScale=DFUI.GetScreenSizeFor,db.windowScale
+        local oldWindow,oldToggle,oldSpecial=db.windowed,ToggleWorldMap,UISpecialFrames
+        db.windowed,db.windowScale=true,1
+        UISpecialFrames={}
+        function DFUI:GetScreenSizeFor(f) return 1200/f:GetScale(),800/f:GetScale() end
+        DFUI.Tweaks:MapWindow()
+        assert(WorldMapPositioningGuide.point[4]==-359/2 and WorldMapFrame:GetWidth()==1403)
+        assert(WorldMapFrame:GetScale()<1 and db.windowScale==1 and b:GetWidth()==1000)
+        local function flush()
+            fire(s,"OnUpdate",.1)
+            assert(not s:GetScript("OnUpdate"))
+        end
+        local function findRow(id,goal)
+            for _,row in ipairs(s.rows) do
+                local l=row.line
+                if l and l.q and l.q.id==id and (not goal or l.goal) then return row end
+            end
+        end
+        flush()
+        assert(table.getn(s.groups[1])==1 and table.getn(s.groups[2])==2 and table.getn(s.groups[3])==1)
+        assert(s.groups[3][1].name=="Courier" and findRow(42,true).count.text=="2/7")
+        assert(not s.list.scrollbar:IsShown(),"short quest list showed a scrollbar")
+        local r=findRow(42)
+        assert(s.rows[1]:GetHeight()==31 and s.rows[2]:GetHeight()==23 and s.rows[2].rowTop==31)
+        assert(r.prefix.text=="[18]" and r.textLabel.text=="Treasure" and findRow(42,true).textLabel.text=="Collect")
+        local goal=findRow(42,true)
+        assert(s.rows[1].count.point[2]==s.rows[1] and s.rows[1].count.point[4]==90.5)
+        assert(s.rows[3].count.point[2]==s.rows[3] and s.rows[3].count.point[4]==76.5)
+        near(r.textLabel.point[4],45.5)
+        near(goal.textLabel.point[4],46.5)
+        near(goal.count.point[4],-5)
+        near(goal.textLabel.font[2],12)
+        near(r.textLabel.font[2],13)
+        assert(not r.glow:IsShown() and not s.tip:IsShown())
+        -- Overlapping points share the decoration only. A distant objective keeps its own ring.
+        do
+            local layer,createdRings=DFUI_MapQuestFocus,{}
+            local oldCreate=layer.CreateTexture
+            function layer:CreateTexture()
+                local t=CreateFrame()
+                table.insert(createdRings,t)
+                return t
+            end
+            local points=r.line.q.pinned
+            local function extra(x)
+                local p=CreateFrame("Button",nil,b)
+                p.node={quest={questid=42}}
+                function p:GetParent() return b end
+                function p:GetCenter() return x,200 end
+                return p
+            end
+            local a,b2,c=extra(300),extra(308),extra(372)
+            r.line.q.pinned={a,b2,c}
+            fire(r,"OnEnter")
+            assert(table.getn(createdRings)==2 and createdRings[1].pin==a and createdRings[2].pin==c)
+            assert(b2:IsShown() and b2.node.quest.questid==42)
+            fire(r,"OnLeave")
+            assert(not createdRings[1].pin and not createdRings[2].pin and not layer:GetScript("OnUpdate"),
+                "hidden pulse retained pin frames or ticker")
+            local api,pattern=pfUI,QUEST_OBJECTS_FOUND
+            pfUI={api={SanitizePattern=function(p) return "(.*) (%d+)/(%d+)" end}}
+            QUEST_OBJECTS_FOUND="%s %d/%d"
+            a.node.quest.item={"Other"}
+            c.node.quest.item={"Collect"}
+            fire(goal,"OnEnter")
+            assert(createdRings[1].pin==c and not createdRings[2]:IsShown())
+            fire(goal,"OnLeave")
+            pfUI,QUEST_OBJECTS_FOUND=api,pattern
+            r.line.q.pinned={}
+            fire(r,"OnEnter")
+            assert(not layer:GetScript("OnUpdate"),"empty hover ran a per-frame pulse")
+            fire(r,"OnLeave")
+            r.line.q.pinned=points
+            layer.CreateTexture=oldCreate
+        end
+        local unrelated=pfMap.pins[3]
+        local shown=unrelated.IsShown
+        unrelated.IsShown=function() error("hover scanned unrelated pin") end
+        s:PinHover(pin)
+        assert(r.glow:IsShown() and findRow(84).glow:IsShown())
+        s:PinHover(nil)
+        assert(not r.glow:IsShown())
+        fire(r,"OnEnter")
+        assert(DFUI_MapQuestFocus:IsShown() and position==4 and s.tip:IsShown() and r.glow:IsShown())
+        assert(r.selection:IsShown() and findRow(42,true).wash:IsShown() and s.tip:GetWidth()==269)
+        unrelated.IsShown=shown
+        fire(r,"OnLeave")
+        assert(not DFUI_MapQuestFocus:IsShown() and not s.tip:IsShown() and not r.selection:IsShown())
+        click(r)
+        assert(position==3 and host.mapFooter.summary.id==42 and DFUI_MapQuestFocus:IsShown())
+        assert(s.detail.quest.id==42 and not s.list:IsShown() and not s.search:IsShown())
+        click(s.detail.back)
+        assert(s.list:IsShown() and s.search:IsShown() and not s.detail:IsShown())
+        click(r.check)
+        assert(watched==3)
+        do
+            local chat=ChatFrameEditBox
+            ChatFrameEditBox=CreateFrame("Frame")
+            local link
+            pfQuestCompat.InsertQuestLink=function(id,name) link={id,name} end
+            shift=true
+            click(goal)
+            assert(link[1]==42 and link[2]=="Treasure" and watched==3)
+            ChatFrameEditBox=nil
+            click(goal)
+            assert(not watched)
+            click(r)
+            assert(watched==3)
+            click(findRow(84))
+            assert(watched==3 and position==3)
+            shift=false
+            ChatFrameEditBox=chat
+            pfQuestCompat.InsertQuestLink=nil
+            fire(r,"OnMouseDown")
+            near(r.textLabel.point[4],46.5)
+            fire(r,"OnLeave")
+            near(r.textLabel.point[4],45.5)
+        end
+        flush()
+        do
+            local saved={}
+            local keys={"GetQuestLogQuestText","GetQuestLogRewardMoney","GetQuestLogRewardSpell","GetNumQuestLogChoices","GetQuestLogChoiceInfo",
+                "GetNumQuestLogRewards","GetQuestLogRewardInfo","GetQuestLogPushable","GetNumPartyMembers",
+                "QuestLogPushQuest","SetAbandonQuest","GetAbandonQuestName","StaticPopup_Show"}
+            for _,key in ipairs(keys) do saved[key]=_G[key] end
+            local calls,shared,popup,armed=0,0,nil,nil
+            GetQuestLogQuestText=function()
+                assert(position==3,"protected or unrelated quest read")
+                calls=calls+1
+                return "Story","Find the treasure"
+            end
+            GetQuestLogRewardMoney=function() assert(position==3) return 12345 end
+            GetQuestLogRewardSpell=function() return "icon","Spell" end
+            GetNumQuestLogChoices=function() return 1 end
+            GetQuestLogChoiceInfo=function() return "Blade",nil,1 end
+            GetNumQuestLogRewards=function() return 1 end
+            GetQuestLogRewardInfo=function() return "Potion",nil,3 end
+            GetNumPartyMembers=function() return 1 end
+            GetQuestLogPushable=function() return position==3 end
+            QuestLogPushQuest=function() assert(position==3) shared=shared+1 end
+            SetAbandonQuest=function() armed=position end
+            GetAbandonQuestName=function() return entries[armed][1] end
+            StaticPopup_Show=function(which,name) assert(which=="ABANDON_QUEST") popup=name end
+            local prior=ToggleGameMenu
+            click(goal,"RightButton")
+            local menu=s.context
+            assert(menu.cover:IsShown() and menu.items[1].action=="details" and calls==0 and not armed)
+            watched=false
+            QuestWatch_Update() flush()
+            assert(menu.cover:IsShown() and menu.items[3].label.text=="追踪","watch expiry dismissed or left a stale menu")
+            watched=3
+            QuestWatch_Update() flush()
+            assert(menu.cover:IsShown() and menu.items[3].label.text=="取消追踪")
+            ToggleGameMenu()
+            assert(not menu.cover:IsShown())
+            fire(menu.cover,"OnHide")
+            assert(ToggleGameMenu==prior)
+            click(r,"RightButton")
+            click(menu.items[1]) fire(menu.cover,"OnHide")
+            local d=s.detail
+            assert(d.quest.id==42 and calls==1 and d.body=="Story" and d.objective=="Find the treasure")
+            assert(d.buttons.locate.point[2]==d.back and d.back:GetWidth()+5+d.buttons.locate:GetWidth()<=s:GetWidth()-128)
+            assert(d.buttons.abandon.point[4]<d.buttons.share.point[4] and d.buttons.share.point[4]<d.buttons.watch.point[4])
+            assert(d.rewards[1].text=="Blade" and d.rewards[2].text=="Potion × 3" and d.rewards.money=="1金 23银 45铜")
+            local oldItem,oldSpell=GameTooltip.SetQuestLogItem,GameTooltip.SetQuestLogRewardSpell
+            local oldReward=QuestLogRewardItem_OnClick
+            local reward
+            QuestLogRewardItem_OnClick=function() reward=this.type end
+            click(d.rewardRows[2])
+            assert(reward=="reward")
+            QuestLogRewardItem_OnClick=oldReward
+            local item
+            function GameTooltip:SetQuestLogItem(kind,index) item=kind..index end
+            function GameTooltip:SetQuestLogRewardSpell() item="spell" end
+            fire(d.rewardRows[1],"OnEnter") assert(item=="choice1")
+            fire(d.rewardRows[2],"OnEnter") assert(item=="reward1")
+            fire(d.rewardRows[3],"OnEnter") assert(item=="spell")
+            GameTooltip.SetQuestLogItem,GameTooltip.SetQuestLogRewardSpell=oldItem,oldSpell
+            assert(d.fields[5].text=="·  Collect" and d.goals[1].count.text=="2/7")
+            do
+                local oldHeight=s.height
+                local sb=d.view.scrollbar
+                assert(not sb:IsShown())
+                s.height=300
+                d:Display(d.quest,false)
+                assert(sb:IsShown() and sb.lastMaxOffset>0)
+                fire(sb,"OnMouseWheel",-1)
+                assert(sb.lastOffset==math.min(46,sb.lastMaxOffset))
+                s.height=oldHeight
+                d:Display(d.quest,false)
+                assert(not sb:IsShown())
+            end
+            fire(d.goals[1],"OnEnter")
+            assert(DFUI_MapQuestFocus:IsShown())
+            fire(d.goals[1],"OnLeave")
+            click(d.goals[1],"RightButton")
+            assert(menu.cover:IsShown() and menu.goal==d.quest.goals[1] and menu.point[2]==UIParent)
+            assert(menu.items[5].divider:IsShown() and menu.items[5].action=="abandon")
+            click(menu.items[2]) fire(menu.cover,"OnHide")
+            assert(d.quest.id==42 and DFUI_MapQuestFocus:IsShown())
+            for i=1,5 do pfMap:UpdateNodes() end
+            flush()
+            assert(calls==1 and d.quest.id==42,"pin refresh repeated detail lookup")
+            GetNumPartyMembers=function() return 0 end
+            fire(watch,"OnEvent",nil,nil,"PARTY_MEMBERS_CHANGED")
+            assert(d.buttons.share.dfDisabled)
+            click(d.buttons.share)
+            assert(shared==0)
+            GetNumPartyMembers=function() return 1 end
+            fire(watch,"OnEvent",nil,nil,"PARTY_MEMBERS_CHANGED")
+            click(d.buttons.share)
+            assert(shared==1 and not armed)
+            click(d.buttons.abandon)
+            assert(popup=="Treasure" and armed==3)
+            flush()
+            local beforeWatch=calls
+            local priorGroups=s.groups
+            local oldGoal=GetQuestLogLeaderBoard
+            GetQuestLogLeaderBoard=function() error("watch toggles reread objectives") end
+            click(d.buttons.watch) flush()
+            assert(not watched)
+            click(d.buttons.watch) flush()
+            assert(watched==3)
+            for i=1,20 do QuestWatch_Update() end
+            flush()
+            assert(s.groups==priorGroups,"watch update rebuilt quest groups")
+            assert(calls==beforeWatch and d.buttons.watch.label.text=="取消追踪","watch toggle reread details or left a stale label")
+            local goalReads=0
+            GetQuestLogLeaderBoard=function(_,index)
+                if index==3 then goalReads=goalReads+1 end
+                return "Collect 4/7","item",false
+            end
+            QuestWatch_Update()
+            fire(watch,"OnEvent",nil,nil,"QUEST_LOG_UPDATE")
+            fire(watch,"OnEvent",nil,nil,"QUEST_WATCH_UPDATE")
+            fire(watch,"OnEvent",nil,nil,"QUEST_LOG_UPDATE")
+            QuestWatch_Update()
+            flush()
+            assert(goalReads==1 and host.mapFooter.summary.progress=="4/7" and calls==beforeWatch+1,
+                "journal and summary did not share a single update")
+            assert(d.quest.id==42 and d.fields[5].text=="·  Collect" and d.goals[1].count.text=="4/7")
+            GetQuestLogLeaderBoard=oldGoal
+            click(d.back)
+            assert(not d.rewards and not d.body and not d.goals[1].goal and not d.rewardRows[1].item,
+                "closed detail retained goal or reward")
+            click(r,"RightButton")
+            entries[3][1]="Reused"
+            armed=nil
+            click(menu.items[5]) fire(menu.cover,"OnHide")
+            assert(not armed,"stale menu armed a different quest")
+            entries[3][1]="Treasure"
+            flush()
+            click(findRow(42),"RightButton")
+            pfQuest.questlog[43],pfQuest.questlog[42]=pfQuest.questlog[42],nil
+            click(menu.items[5]) fire(menu.cover,"OnHide")
+            assert(not armed,"same-title replacement armed by stale menu")
+            pfQuest.questlog[42],pfQuest.questlog[43]=pfQuest.questlog[43],nil
+            flush()
+            click(findRow(52))
+            assert(d.quest.name=="Protected" and not d.rewards[1] and not d.body and not d.rewardRows[1]:IsShown())
+            click(d.back)
+            local oldClick=pin:GetScript("OnClick")
+            pfMap.NodeClick=oldClick
+            local oldUp=pin:GetScript("OnMouseUp")
+            pin:SetScript("OnMouseUp",noop)
+            s:PinHover(pin)
+            assert(pin:GetScript("OnMouseUp")==noop)
+            pin:SetScript("OnMouseUp",oldUp)
+            s:PinHover(pin)
+            local up=pin:GetScript("OnMouseUp")
+            assert(up and s.heading.text=="Valley" and s.pinHint:IsShown())
+            fire(pin,"OnMouseUp","LeftButton")
+            shift=true fire(pin,"OnMouseUp","RightButton") shift=false
+            assert(not d.quest and not menu.cover:IsShown() and pin:GetScript("OnClick")==oldClick)
+            fire(pin,"OnMouseUp","RightButton")
+            assert(menu.cover:IsShown() and table.getn(menu.choices)==2)
+            assert(menu.items[1].quest.id==84 and menu.items[2].quest.id==42)
+            local count=calls
+            click(menu.items[1]) fire(menu.cover,"OnHide")
+            assert(d.quest.id==84 and position==4 and calls==count and not d.rewards[1])
+            local nodes=pin.node
+            pin.node={{questid=42},{questid=42}}
+            fire(pin,"OnMouseUp","RightButton")
+            assert(d.quest.id==42 and position==3 and not menu.cover:IsShown())
+            pin.node=nodes
+            s:PinHover(nil)
+            assert(pin:GetScript("OnMouseUp")==up and pin:GetScript("OnClick")==oldClick)
+            click(d.back)
+            pfMap.NodeClick=nil
+            for _,key in ipairs(keys) do _G[key]=saved[key] end
+            log("PASS: map detail rewards and protection, menu actions, native confirmation, shared and recycled pfQuest pins")
+        end
+        do
+            -- Two separated patches, one isolated point, and a custom pin in the same cluster.
+            local pins=pfMap.pins
+            local start=table.getn(pins)
+            local function spawn(x,y)
+                local p=CreateFrame("Button",nil,b)
+                function p:GetParent() return b end
+                p.tex=CreateFrame("Texture",nil,p)
+                function p.tex:GetAlpha() return self.alpha or .7 end
+                function p.tex:SetAlpha(v) self.alpha=v end
+                p:SetScript("OnClick",noop)
+                p.node={Treasure={questid=42,quest="Treasure",addon="PFQUEST",
+                    QTYPE="UNIT_OBJECTIVE",x=x,y=y}}
+                table.insert(pins,p)
+                return p
+            end
+            pfMap.NodeClick=noop
+            for i=1,8 do spawn(16+i*.3,26+i*.25) spawn(72+i*.25,87-i*.15) end
+            local lone,custom=spawn(40,42),spawn(17,27)
+            local outside,inside=0,0
+            function lone:GetCenter() outside=outside+1 return 400,420 end
+            custom.texture="special"
+            local p=pins[start+1]
+            function p:GetCenter() inside=inside+1 return 163,263 end
+            local a=s.areas
+            assert(a and checks.questAreas and db.questAreas)
+            for i=1,6 do pfMap:UpdateNodes() end
+            flush()
+            local reg=assert(a.regions[42])
+            assert(table.getn(reg.markers)==2 and reg.number==1 and table.getn(reg.tiles)>0)
+            assert(lone.tex:GetAlpha()==.7 and custom.tex:GetAlpha()==.7 and p.tex:GetAlpha()==0)
+            assert(p:IsShown() and p:GetScript("OnClick")==noop and findRow(42).badge.number==1)
+            s:PinHover(p)
+            assert(p.tex:GetAlpha()==.7 and reg.lit)
+            s:PinHover(nil)
+            assert(p.tex:GetAlpha()==0)
+            local marker=reg.markers[1]
+            fire(marker,"OnEnter")
+            assert(findRow(42).glow:IsShown() and marker.hovered and findRow(42).badge.hovered)
+            assert(s.tip:IsShown() and s.areaTip==marker and s.tip.point[2]==marker)
+            fire(marker,"OnMouseDown")
+            assert(marker.down)
+            fire(marker,"OnLeave")
+            assert(not marker.down and not s.tip:IsShown() and not s.areaTip)
+            local wasWatched=watched==3
+            shift=true click(marker) shift=false
+            assert(not s.detail.quest and (watched==3)~=wasWatched)
+            shift=true click(marker) shift=false
+            flush()
+            reg=a.regions[42]
+            click(marker)
+            assert(s.detail.quest.id==42 and s.detail.number==1 and reg.lit and marker.chosen)
+            click(s.detail.back)
+            assert(marker.chosen and not marker.hovered and findRow(42).badge.chosen)
+            outside,inside=0,0
+            fire(findRow(42),"OnEnter")
+            assert(marker.hovered and marker.chosen)
+            assert(outside==1 and inside==0,"lost isolated target or redrew merged point")
+            log("PASS: mixed area badges and isolated quest targets")
+            fire(findRow(42),"OnLeave")
+            assert(marker.chosen and not marker.hovered and reg.lit)
+            click(marker,"RightButton")
+            assert(s.context.cover:IsShown() and s.context.choices[1].id==42)
+            click(s.context.cover)
+            fire(s.context.cover,"OnHide")
+            local frames=table.getn(created)
+            for i=1,8 do pfMap:UpdateNodes() flush() end
+            assert(table.getn(created)==frames,"repeated area rebuild allocated frames")
+            click(checks.questAreas)
+            assert(not a.regions[42] and p.tex:GetAlpha()==.7 and not marker:IsShown())
+            flush()
+            assert(not findRow(42).badge:IsShown())
+            click(checks.questAreas) flush()
+            click(s.toggle)
+            local before=reads
+            pfMap:UpdateNodes()
+            assert(p.tex:GetAlpha()==.7 and not s:GetScript("OnUpdate"))
+            fire(a,"OnUpdate")
+            assert(reads==before and a.regions[42] and p.tex:GetAlpha()==0)
+            click(s.toggle)
+            p.texture="recycled"
+            pfMap:UpdateNodes() flush()
+            assert(p.tex:GetAlpha()==.7)
+            -- All four anchors clamp to the same bottom corner before collision resolution.
+            assert(a:Begin())
+            for id=101,104 do
+                pfQuest.questlog[id]={title="Corner",qlogid=id}
+                for i=1,4 do
+                    local point=spawn(99+i*.2,99+i*.2)
+                    point.node.Treasure.questid=id
+                    a:Add(point)
+                end
+            end
+            a:Finish()
+            for id=101,104 do
+                local r=assert(a.regions[id])
+                local badge=r.markers[1]
+                assert(r.number==id-100 and badge.cx<=b:GetWidth()-16 and badge.cy<=b:GetHeight()-16)
+                for j=101,id-1 do
+                    local other=a.regions[j].markers[1]
+                    assert(math.abs(badge.cx-other.cx)>=25 or math.abs(badge.cy-other.cy)>=28)
+                end
+                pfQuest.questlog[id]=nil
+            end
+            a:Focus(nil)
+            a:Select(101)
+            local one,two=a.regions[101],a.regions[102]
+            fire(two.markers[1],"OnEnter")
+            assert(one.lit and one.markers[1].chosen and two.lit and two.markers[1].hovered)
+            fire(two.markers[1],"OnLeave")
+            assert(one.lit and not two.lit)
+            a:Select(nil)
+            assert(not one.lit)
+            for i=table.getn(pins),start+1,-1 do table.remove(pins) end
+            pfMap.NodeClick=nil
+            pfMap:UpdateNodes() flush()
+            assert(not a.regions[42] and pins[start+1]==nil)
+            log("PASS: map areas, shared journal badges, pin restoration, pooling and folded updates")
+        end
+        do
+            local before,api,pattern=table.getn(pfMap.pins),pfUI,QUEST_OBJECTS_FOUND
+            pfUI={api={SanitizePattern=function() return "(.*) (%d+)/(%d+)" end}}
+            QUEST_OBJECTS_FOUND="%s %d/%d"
+            for i=1,35 do
+                local p=CreateFrame("Button",nil,b)
+                function p:GetParent() return b end
+                p.node={{questid=42,item=i==35 and {"Other","Collect"} or "Other"}}
+                table.insert(pfMap.pins,p)
+            end
+            pfMap:UpdateNodes() flush()
+            local points=s.byID[42].pinned
+            assert(table.getn(points)==32 and table.getn(points.item.Other)==32)
+            local last=pfMap.pins[before+35]
+            assert(points.item.Collect[1]==last)
+            local hits=0
+            function last:IsShown() hits=hits+1 return true end
+            local row=findRow(42,true)
+            fire(row,"OnEnter")
+            assert(hits>0,"goal beyond the first 32 pins was not highlighted")
+            fire(row,"OnLeave")
+            for i=before+35,before+1,-1 do table.remove(pfMap.pins) end
+            pfUI,QUEST_OBJECTS_FOUND=api,pattern
+            pfMap:UpdateNodes() flush()
+            log("PASS: map goal index reaches later item objectives")
+        end
+        do
+            local zoom,showButton=SetMapZoom,pfQuest.buttonShow
+            local jumps=0
+            SetMapZoom=function(c,z) continent,zone=c,z jumps=jumps+1 update() end
+            pfQuest.buttonShow={Click=function() SetMapZoom(1,2) pfMap:UpdateNodes() end}
+            pin:Hide() pfMap:UpdateNodes() flush()
+            local before=reads
+            s.search:SetText("coLLeCt") fire(s.search,"OnTextChanged")
+            assert(findRow(42) and not findRow(84) and reads==before)
+            click(findRow(42))
+            local d=s.detail
+            assert(d.quest.id==42 and not d.quest.pinned and not d.buttons.locate.dfDisabled)
+            click(d.buttons.locate) flush()
+            assert(zone==2 and jumps==1 and d.quest.id==42 and s.trip and not d.quest.pinned)
+            assert(d.back.label.text=="‹  返回原图")
+            pin:Show() pfMap:UpdateNodes() flush()
+            assert(d.quest.id==42 and d.quest.pinned and s.heading.text=="Hills")
+            click(d.back) flush()
+            assert(jumps==2 and zone==1 and not s.trip and not d.quest and d.back.label.text=="‹  返回列表")
+            assert(s.search:GetText()=="coLLeCt" and findRow(42))
+            pin:Hide() pfMap:UpdateNodes() flush()
+            click(findRow(42))
+            click(d.buttons.locate) flush()
+            assert(s.trip)
+            zone=1 update() flush()
+            assert(not s.trip and not d.quest and jumps==3,"manual navigation must not jump back")
+            SetMapZoom,pfQuest.buttonShow=zoom,showButton
+            pin:Show()
+            s.search:SetText("") fire(s.search,"OnTextChanged")
+            pfMap:UpdateNodes() flush()
+            log("PASS: map detail round trip, delayed nodes, manual switch and objective search")
+        end
+        do
+            local oldFrame,oldUpdate,oldDetails=QuestLogFrame,QuestLog_Update,QuestLog_UpdateQuestDetails
+            local oldSelect=SelectQuestLogEntry
+            local updates,details,selections,reveals=0,0,0,0
+            local journal={index=4,name="Protected",id=52}
+            QuestLogFrame=CreateFrame("Frame")
+            QuestLogFrame.dfJournal=journal
+            function journal:Reveal(index) assert(index==3) reveals=reveals+1 end
+            SelectQuestLogEntry=function(i) selections=selections+1 oldSelect(i) end
+            QuestLog_Update=function()
+                updates=updates+1
+                journal.index,journal.name,journal.id=position,entries[position][1],42
+            end
+            QuestLog_UpdateQuestDetails=function(keep) assert(not keep) details=details+1 end
+            position=4
+            click(findRow(42))
+            click(s.detail.back)
+            click(findRow(42))
+            assert(position==3 and selections==1 and updates==1 and details==1 and reveals==2,
+                "same selection replayed native callbacks")
+            click(s.detail.back)
+            QuestLogFrame,QuestLog_Update,QuestLog_UpdateQuestDetails=oldFrame,oldUpdate,oldDetails
+            SelectQuestLogEntry=oldSelect
+            click(findRow(84))
+            assert(s.detail.quest.id==84 and position==3)
+            -- An explicit log click must override the offer even if the selected index did not change.
+            local visibleGroups=s.groups
+            QuestLogTitleButton_OnClick("LeftButton")
+            assert(not s:GetScript("OnUpdate"),"selection queued an unnecessary refresh")
+            assert(not s.detail.quest and host.mapFooter.summary.id==42)
+            assert(s.groups==visibleGroups and findRow(42).chosen,"selection rebuilt the sidebar")
+            local frames=table.getn(created)
+            local getGoal=GetQuestLogLeaderBoard
+            GetQuestLogLeaderBoard=function() error("selection re-read cached goals") end
+            for cycle=1,50 do
+                position=4
+                QuestLogTitleButton_OnClick("LeftButton")
+                assert(findRow(52).chosen and not s.detail.quest and host.mapFooter.summary.id==52)
+                click(findRow(42))
+                assert(position==3 and s.detail.quest.id==42 and host.mapFooter.summary.id==42)
+                assert(not s:GetScript("OnUpdate") and visibleGroups==s.groups)
+            end
+            GetQuestLogLeaderBoard=getGoal
+            assert(table.getn(created)==frames,"repeated selection allocated frames")
+            click(s.detail.back)
+            fire(watch,"OnEvent",nil,nil,"QUEST_LOG_UPDATE")
+            QuestLogTitleButton_OnClick("LeftButton")
+            assert(s:GetScript("OnUpdate"),"selection swallowed pending progress")
+            flush()
+            assert(s.groups~=visibleGroups and findRow(42).chosen and host.mapFooter.summary.id==42)
+            log("PASS: one native selection, one goal read per update, cached watch actions and offer override")
+        end
+        local n=reads
+        s.search:SetText("18") fire(s.search,"OnTextChanged")
+        assert(findRow(42) and not findRow(84) and reads==n)
+        click(findRow(42,true))
+        assert(s.detail.quest.id==42)
+        -- Opening a quest revalidates its live log index. Filtering and returning use the cached list.
+        n=reads
+        click(s.detail.back)
+        assert(s.search:GetText()=="18" and not findRow(84))
+        s.search:SetText("") fire(s.search,"OnTextChanged")
+        click(s.rows[1])
+        assert(not findRow(84) and reads==n)
+        s.search:SetText("New") fire(s.search,"OnTextChanged")
+        assert(findRow(84) and not findRow(42))
+        s.search:SetText("") fire(s.search,"OnTextChanged")
+        assert(not findRow(84) and findRow(42) and reads==n)
+        click(s.rows[1])
+        local summary=host.mapFooter.summary
+        local hide=summary.Hide
+        function summary:Hide()
+            local visible=self:IsShown()
+            hide(self)
+            if visible then fire(self,"OnHide") end
+        end
+        fire(findRow(84),"OnEnter")
+        assert(not summary:IsShown() and DFUI_MapQuestFocus:IsShown() and host.mapFooter.task.text=="New")
+        fire(findRow(84),"OnLeave")
+        assert(summary:IsShown() and not DFUI_MapQuestFocus:IsShown())
+        click(findRow(84))
+        assert(position==3 and DFUI_MapQuestFocus:IsShown())
+        for i=1,100 do update() end
+        assert(reads==n and not s:GetScript("OnUpdate"))
+        unrelated.IsShown=function() error("active journal scanned pins before deferred refresh") end
+        for i=1,3 do pfMap:UpdateNodes() end
+        unrelated.IsShown=shown
+        flush()
+        assert(s.detail.quest.id==84 and not s.detail.buttons.watch:IsShown() and position==3)
+        click(s.detail.back)
+        assert(reads==n+1 and findRow(84).glow:IsShown() and DFUI_MapQuestFocus:IsShown())
+        for i=1,38 do pin.node[i]={questid=100+i,quest="New "..i,qlvl=15,QTYPE="NPC_START"} end
+        pfMap:UpdateNodes() flush()
+        do
+            s:OpenMenu(pin,s.groups[1])
+            local menu=s.context
+            assert(menu.first==1 and menu.prev.dfDisabled and menu.page.text=="1/5")
+            click(menu.next) fire(menu,"OnMouseWheel",-1)
+            assert(menu.first==17 and menu.items[1].quest==s.groups[1][17])
+            click(menu.prev)
+            assert(menu.first==9 and menu.items[1].quest==s.groups[1][9])
+            menu:Page(33)
+            assert(menu.next.dfDisabled and not menu.items[8]:IsShown() and not menu.items[8].quest)
+            click(menu.cover) fire(menu.cover,"OnHide")
+            assert(not menu.choices and not menu.items[1].quest and not menu.goal,"closed menu retained quest choices")
+        end
+        do
+            local before=reads
+            assert(not findRow(42))
+            position=3
+            QuestLogTitleButton_OnClick("LeftButton")
+            assert(findRow(42).chosen and findRow(42,true) and reads==before+1 and not s:GetScript("OnUpdate"))
+            fire(s.list,"OnMouseWheel",100)
+            s:Schedule(false) flush()
+            assert(not findRow(42),"passive refresh scrolled away from the user")
+            s:Schedule(true)
+            QuestLogTitleButton_OnClick("LeftButton")
+            flush()
+            assert(findRow(42).chosen and findRow(42,true))
+            fire(s.list,"OnMouseWheel",100)
+            s:FollowSelection(s.byID[42],true) flush()
+            assert(not findRow(42),"modified clicks scrolled the list")
+            log("PASS: offscreen journal selection, deferred reindex and passive updates")
+        end
+        local size=table.getn(s.rows)
+        local first=s.rows[1].line
+        assert(s.list.scrollbar:IsShown())
+        do
+            local sb=s.list.scrollbar
+            local oldCursor,y=GetCursorPosition,900
+            function sb.track:GetTop() return 640 end
+            function sb.track:GetBottom() return 40 end
+            GetCursorPosition=function() return 200,y end
+            fire(sb,"OnMouseWheel",-1)
+            fire(sb,"OnMouseWheel",1)
+            fire(sb.thumb,"OnMouseDown","LeftButton")
+            y=0
+            fire(sb.thumb,"OnUpdate",.05)
+            assert(sb.lastOffset==sb.lastMaxOffset and sb.lastOffset>0)
+            near(-sb.thumb.point[5]+sb.thumb:GetHeight(),600)
+            fire(sb.thumb,"OnMouseUp","LeftButton")
+            assert(not sb.thumb:GetScript("OnUpdate"))
+            GetCursorPosition=oldCursor
+            fire(sb,"OnMouseWheel",100)
+            assert(sb.lastOffset==0 and s.rows[1].line==first)
+            log("PASS: journal scrollbar fit, scaled drag to bottom and wheel routing")
+        end
+        fire(s.list.scrollbar,"OnMouseWheel",-1)
+        assert(s.rows[1].line~=first)
+        fire(s,"OnMouseWheel",1)
+        assert(s.rows[1].line==first)
+        fire(s.list,"OnMouseWheel",-1)
+        assert(size==table.getn(s.rows) and s.rows[1].line~=first)
+        local firstID=s.rows[1].line.q.id
+        s.search:SetText("Treasure") fire(s.search,"OnTextChanged")
+        assert(not s.list.scrollbar:IsShown(),"filtered quest list kept a full-height thumb")
+        s.search:SetText("") fire(s.search,"OnTextChanged")
+        assert(s.list.scrollbar:IsShown())
+        assert(s.rows[1].line.q.id==firstID)
+        fire(s.rows[1],"OnEnter")
+        assert(s.tip:IsShown())
+        click(s.toggle)
+        assert(not s.tip:IsShown() and not DFUI_MapQuestFocus:IsShown())
+        assert(not s.groups and not s.byID and not s.targets and not s.rows[1].line,"fold retained sidebar data")
+        assert(not s:IsShown() and not db.questSidebar and s.toggle.point[2]==host.regionButton)
+        assert(WorldMapPositioningGuide.point[4]==0 and WorldMapFrame:GetWidth()==1044)
+        assert(WorldMapFrame:GetScale()==1 and db.windowScale==1)
+        fire(watch,"OnEvent",nil,nil,"QUEST_LOG_UPDATE")
+        pfMap:UpdateNodes()
+        assert(not s:GetScript("OnUpdate"))
+        click(s.toggle)
+        assert(s:IsShown() and db.questSidebar)
+        do
+            -- Isolate the tables reachable through pooled frames from locals held by earlier scenarios.
+            local weak=setmetatable({},{__mode="v"})
+            -- In this fixture both children inherit the same zoom. Check the first
+            -- reopen as well as the steady state so a one-off size change is visible.
+            local foldedHeight,foldedCount=s.height,table.getn(created)
+            fire(WorldMapFrame,"OnHide")
+            fire(WorldMapFrame,"OnShow")
+            flush()
+            near(s.height,foldedHeight)
+            assert(table.getn(created)==foldedCount,"first reopen grew the map frame pool")
+            local count=table.getn(created)
+            local initialHeight=s.height
+            local priorEscape=ToggleGameMenu
+            for cycle=1,30 do
+                weak[1],weak[2],weak[3],weak[4]=s.groups,s.byID,s.targets,s.byID[42]
+                weak[5],weak[6]=s.byID[42].goals[1],s.byID[42].pinned
+                s:OpenMenu(pin,s.groups[1])
+                weak[7],weak[8]=s.rows[1].line,s.context.choices
+                s:Schedule(true,true)
+                fire(WorldMapFrame,"OnHide")
+                -- The fixture's Hide only changes visibility. Deliver the child event
+                -- that restores the previous Escape handler before checking reachability.
+                assert(not s.context.cover:IsShown())
+                fire(s.context.cover,"OnHide")
+                assert(ToggleGameMenu==priorEscape,"closed menu retained its Escape handler")
+                assert(not s:GetScript("OnUpdate") and not s.summaryPending and not s.context.choices)
+                assert(not s.groups and not s.byID and not s.targets and not s.rows[1].line)
+                collectgarbage(0)
+                assert(not next(weak),"hidden sidebar kept data reachable: "..tostring(next(weak)))
+                fire(WorldMapFrame,"OnShow")
+                flush()
+                assert(s.byID[42] and s.rows[1].line.q.id==firstID,"reopen lost list position")
+                near(s.height,initialHeight)
+                assert(table.getn(created)==count,"opening the map grew the frame pool")
+            end
+            log("PASS: 30 map cycles, released quest, goal and pin references; stable frame count")
+        end
+        WorldMapFrameMaximizeButton:Show()
+        b.GetEffectiveScale=function() return .28*WorldMapFrame:GetScale() end
+        fire(WorldMapFrame,"OnShow")
+        assert(s:GetWidth()==284 and WorldMapFrame:GetWidth()==1034 and s.height==446)
+        assert(s.search:GetWidth()==156 and s.search.center:GetWidth()==140 and host.locatePlayer:GetWidth()==66)
+        flush()
+        s.search:SetText("Treasure") fire(s.search,"OnTextChanged")
+        click(findRow(42))
+        local compactDetail=s.detail
+        assert(compactDetail.back:GetWidth()+5+compactDetail.buttons.locate:GetWidth()<=s.search:GetWidth())
+        assert(compactDetail.buttons.watch.point[4]+compactDetail.buttons.watch:GetWidth()<=s:GetWidth()-10)
+        assert(compactDetail.goals[1].count.text=="2/7")
+        click(compactDetail.back)
+        s.search:SetText("") fire(s.search,"OnTextChanged")
+        assert(host.filterButton.point[4]==-124 and skin:GetWidth()==115)
+        near(btn:GetWidth()*.7,115)
+        near(skin:GetEffectiveScale(),host:GetEffectiveScale())
+        do
+            local oldLeft,oldW,oldH=UIParent.GetLeft,UIParent.GetWidth,UIParent.GetHeight
+            local clamped
+            function WorldMapFrame:SetClampedToScreen(v) clamped=v end
+            function UIParent:GetLeft() return 0 end
+            function UIParent:GetWidth() return 1494 end
+            function UIParent:GetHeight() return 768 end
+            b:SetWidth(1002) b:SetHeight(668)
+            WorldMapFrame:SetScale(1.47)
+            fire(WorldMapFrame,"OnShow")
+            local scale=WorldMapFrame:GetScale()
+            assert(clamped and scale<1.47)
+            assert((1035.4+8)*scale<=1494.01 and (551.6+8)*scale<=768.01)
+            assert(db.windowScale==1)
+            -- The compact map restores its requested zoom when the extra width goes away.
+            function UIParent:GetWidth() return 1200 end
+            function UIParent:GetHeight() return 900 end
+            fire(WorldMapFrame,"OnShow")
+            assert(WorldMapFrame:GetScale()<1.2)
+            click(s.toggle)
+            near(WorldMapFrame:GetScale(),1.47)
+            assert(clamped and db.windowScale==1)
+            click(s.toggle)
+            assert(WorldMapFrame:GetScale()<1.2)
+            -- Compact Moonwhisper layout. Two headers and 15 body rows leave
+            -- room for a title, but not the first objective of the next quest.
+            local groups={{},{},{}}
+            for i=1,5 do table.insert(groups[1],{id=500+i,name="Offer",level=54}) end
+            for i,n in ipairs({1,0,3,1,0,2}) do
+                local q={id=600+i,name="Title",level=55,goals={}}
+                for j=1,n do table.insert(q.goals,{text="Collect: 7/12"}) end
+                table.insert(groups[2],q)
+            end
+            s:Populate(groups,true)
+            assert(findRow(605) and not findRow(606))
+            local zh=GetLocale()=="zhCN" or GetLocale()=="zhTW"
+            near(findRow(601,true).textLabel.font[2],zh and 11.5 or 12)
+            assert(findRow(601,true).count.text=="7/12" and findRow(601,true).textLabel.text=="Collect")
+            fire(s.list,"OnMouseWheel",-1)
+            assert(findRow(606) and findRow(606,true))
+            fire(s.list,"OnMouseWheel",1)
+            assert(findRow(605) and not findRow(606))
+            UIParent.GetLeft,UIParent.GetWidth,UIParent.GetHeight=oldLeft,oldW,oldH
+        end
+        pfQuestMapDropdownButton,pfQuestMapDropdownText=nil,nil
+        WorldMapFrameMaximizeButton:Hide()
+        b:SetWidth(1002) b:SetHeight(668)
+        WorldMapPositioningGuide:SetHeight(768)
+        b.GetEffectiveScale=function() return host:GetEffectiveScale() end
+        local oldX,oldY=db.windowX,db.windowY
+        db.windowX,db.windowY,db.windowScale=900,-900,1.6
+        for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
+            local sw,sh=size[1],size[2]
+            function DFUI:GetScreenSizeFor(f) return sw/f:GetScale(),sh/f:GetScale() end
+            fire(WorldMapFrame,"OnShow")
+            local scale=WorldMapFrame:GetScale()
+            local xy=WorldMapFrame.point
+            assert(WorldMapFrame:GetWidth()==1405 and WorldMapFrame:GetHeight()==752)
+            assert(WorldMapPositioningGuide.point[4]==1-359/2 and WorldMapPositioningGuide.point[5]==7)
+            assert((math.abs(xy[4])+1405/2)*scale<=size[1]/2+.01)
+            assert((math.abs(xy[5])+752/2)*scale<=size[2]/2+.01)
+            click(s.toggle)
+            scale=WorldMapFrame:GetScale()
+            xy=WorldMapFrame.point
+            assert(WorldMapFrame:GetWidth()==1046 and not s:IsShown())
+            assert((math.abs(xy[4])+1046/2)*scale<=size[1]/2+.01)
+            assert((math.abs(xy[5])+752/2)*scale<=size[2]/2+.01)
+            click(s.toggle)
+            assert(WorldMapFrame:GetWidth()==1405 and s:IsShown())
+            WorldMapFrameMaximizeButton:Show()
+            b.GetEffectiveScale=function() return host:GetEffectiveScale()*.7 end
+            fire(WorldMapFrame,"OnShow") flush()
+            for _,extra in ipairs({290,0}) do
+                local w,h=WorldMapFrame:GetWidth(),WorldMapFrame:GetHeight()
+                near(w,1002*.7+44+extra) near(h,668*.7+84)
+                scale=WorldMapFrame:GetScale()
+                assert(w*scale<=size[1] and h*scale<=size[2])
+                if extra>0 then
+                    assert(s:IsShown() and s:GetWidth()==284 and s.search:GetWidth()==156)
+                    near(s.height,668*.7+26)
+                else assert(not s:IsShown()) end
+                click(s.toggle)
+            end
+            b.GetEffectiveScale=function() return host:GetEffectiveScale() end
+            WorldMapFrameMaximizeButton:Hide()
+            fire(WorldMapFrame,"OnShow") flush()
+            assert(WorldMapFrame:GetWidth()==1405 and s:GetWidth()==350)
+            assert(db.windowScale==1.6 and db.windowX==900 and db.windowY==-900)
+        end
+        log("PASS: four viewport sizes, expanded and compact with sidebar open and closed")
+        do
+            -- Elwynn screenshot: three headings, 12 offers, 3 titles and 3 goals.
+            function DFUI:GetScreenSizeFor(f) return 3440/f:GetScale(),1440/f:GetScale() end
+            local groups={{},{},{}}
+            for i=1,12 do groups[1][i]={id=700+i,name="Offer",level=5} end
+            for i,v in ipairs({"0/12","11/12","0/1"}) do
+                groups[2][i]={id=800+i,name="Title",level=5,goals={{text="Goal: "..v}}}
+            end
+            local sb=s.list.scrollbar
+            s:Populate(groups,true)
+            assert(not sb:IsShown() and findRow(802,true).count.text=="11/12")
+            fire(s,"OnMouseWheel",-1)
+            assert(s.rows[1].line.group==1 and s.rows[21].line.group==3)
+            WorldMapFrameMaximizeButton:Show()
+            b.GetEffectiveScale=function() return host:GetEffectiveScale()*.7 end
+            fire(WorldMapFrame,"OnShow") flush()
+            s:Populate(groups,true)
+            assert(sb:IsShown())
+            fire(sb,"OnMouseWheel",-10)
+            assert(sb.lastOffset==sb.lastMaxOffset and findRow(803,true))
+            WorldMapFrameMaximizeButton:Hide()
+            b.GetEffectiveScale=function() return host:GetEffectiveScale() end
+            fire(WorldMapFrame,"OnShow") flush()
+            s:Populate(groups,false)
+            assert(not sb:IsShown() and s.rows[1].line.group==1 and s.rows[21].line.group==3)
+            log("PASS: Elwynn 12/3/0 scrollbar fit, compact overflow and restore")
+        end
+        db.windowX,db.windowY=oldX,oldY
+        DFUI.GetScreenSizeFor,db.windowScale=oldScreen,oldScale
+        db.windowed,ToggleWorldMap,UISpecialFrames=oldWindow,oldToggle,oldSpecial
+        zone=2
+        pin:Hide() pfMap.pins[3]:Hide()
+        update() flush()
+        assert(table.getn(s.groups[1])==0 and table.getn(s.groups[2])==1 and s.groups[2][1].name=="Outside")
+        fire(WorldMapFrame,"OnHide")
+        zone=1
+        -- A client launched before the TOC update can reload the sidebar without questareas.lua.
+        do
+            local mod,selection=DFUI.Tweaks,GetQuestLogSelection
+            local factory,badge,tile=mod.MapQuestAreas,mod.QuestBadge,mod.QuestAreaTile
+            mod.MapQuestAreas,mod.QuestBadge,mod.QuestAreaTile=nil,nil,nil
+            host,b,checks,watch=setup(true)
+            pfQuestCompat.GetQuestLogTitle=title
+            pfQuest.questlog={[42]={title="Treasure",qlogid=3}}
+            pfQuest.TurtleSafeQuestID=function(self,id,name) return name=="Protected" end
+            fire(host.journal,"OnUpdate",.1)
+            assert(not host.journal.areas and not checks.questAreas and host.journal.byID[42])
+            for _,row in ipairs(host.journal.rows) do
+                if row.line and row.line.q and row.line.q.id==42 then click(row) break end
+            end
+            assert(host.journal.detail.quest.id==42 and not host.journal.detail.number)
+            fire(WorldMapFrame,"OnHide")
+            mod.MapQuestAreas,mod.QuestBadge,mod.QuestAreaTile=factory,badge,tile
+            GetQuestLogSelection=selection
+            log("PASS: map journal with pfQuest and missing area module")
+        end
+        pfQuestCompat=nil
+        GetQuestLogTitle=title
+        host,b,checks,watch=setup(false)
+        flush=function() fire(host.journal,"OnUpdate",.1) end
+        entries[4][1]="Other"
+        flush()
+        assert(table.getn(host.journal.groups[1])==0 and table.getn(host.journal.groups[2])==2)
+        click(host.journal.rows[2])
+        assert(host.journal.detail.quest.index and host.journal.detail.buttons.locate.dfDisabled)
+        fire(WorldMapFrame,"OnHide")
+        assert(not host.journal.detail.quest)
+        for _,key in ipairs(keys) do _G[key]=saved[key] end
+        log("PASS: map journal filters, pfQuest shared pins, hover, watch, search, scrolling, folding and native fallback")
+    end
+    log("PASS: scaled map pin, native clicks, character restore, draft chat, filters, pfQuest reuse, expiry and zone cleanup")
 end

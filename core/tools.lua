@@ -99,6 +99,35 @@ HookScript = function(f, script, func)
     end)
 end
 
+-- Recycled buttons can change targets between mouse-down and release.
+-- Keep native/programmatic clicks that did not begin with a mouse press.
+function DFUI.GuardPanelPress(button, identity)
+    local held,dragged
+    HookScript(button,"OnMouseDown",function() held,dragged={identity(button)},nil end)
+    HookScript(button,"OnHide",function() if held then held.cancelled=true end end)
+    local function wrap(script)
+        local original=button:GetScript(script)
+        if not original then return end
+        button:SetScript(script,function(...)
+            local press=held
+            -- A rejected drag may still be followed by a release on this button.
+            held=nil
+            if script=="OnDragStart" then dragged=press~=nil
+            elseif dragged then dragged=nil return end
+            if press then
+                if press.cancelled or not button:IsVisible() then return end
+                local current={identity(button)}
+                for k,v in pairs(press) do if current[k]~=v then return end end
+                for k,v in pairs(current) do if press[k]~=v then return end end
+            end
+            return original(unpack(arg))
+        end)
+    end
+    wrap("OnClick")
+    wrap("OnDoubleClick")
+    wrap("OnDragStart")
+end
+
 function hooksecurefunc(name, func, append)
     if not _G[name] then return end
 
@@ -451,6 +480,94 @@ end
 DFUI.APPLY_INNER_FRAME_ENABLED = true
 
 local IF_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
+-- 仅用于物品格。头像、天赋节点、驱散类型等仍使用各自的图集坐标。
+do
+    local art = {lootAlpha = .12}
+    DFUI.ItemArt = art
+    local path = IF_TEX .. "panels\\df\\professions\\slot_"
+    local frames = {
+        [1] = path .. "neutral.tga", [2] = path .. "green.tga",
+        [3] = path .. "blue.tga", [4] = path .. "epic.tga", [5] = path .. "legendary.tga",
+    }
+
+    -- 40×40 品质框裁片的内孔是 35×35，中心 (19.5,19.5)。
+    -- 用于普通尺寸方图，保留独立布局的容器格和专业材料格。
+    function art.BorderSize(size)
+        local side = size + 4
+        return side, side/80
+    end
+
+    function art.FitBorder(border, button, size)
+        local side, offset = art.BorderSize(size)
+        border:SetWidth(side)
+        border:SetHeight(side)
+        border:SetPoint("CENTER", button, "CENTER", offset, -offset)
+    end
+
+    function art.Icon(tex)
+        tex:SetTexCoord(4/64, 60/64, 4/64, 60/64)
+    end
+
+    -- 只在替代边框可见时让出原生普通层，保留按下、锁定和悬停状态。
+    function art.SlotRim(button, border, active)
+        local normal = button:GetNormalTexture()
+        if active then
+            -- 按钮松开时客户端可能重新显示普通层。只改透明度，不接管显隐。
+            if normal and button.dfuiRimAlpha == nil then
+                button.dfuiRimAlpha = normal:GetAlpha()
+                normal:SetAlpha(0)
+            end
+            border:Show()
+        else
+            border:Hide()
+            if normal and button.dfuiRimAlpha ~= nil then
+                normal:SetAlpha(button.dfuiRimAlpha)
+                button.dfuiRimAlpha = nil
+            end
+        end
+    end
+
+    -- 池化纹理可能刚画过染色图、空槽或发光层。每次重新指定裁剪和颜色。
+    function art.Border(tex, quality, roundFrames)
+        local style = roundFrames or frames
+        local file = style[quality]
+        local r, g, b = 1, 1, 1
+        local alpha = .65
+        if quality and quality > 1 then
+            alpha = 1
+            -- 方框绿线源图接近纯绿。压低绿通道并透出少量底色，圆形产物沿用独立素材。
+            if quality == 2 and not roundFrames then
+                g, alpha = .80, .90
+            elseif not file then
+                local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+                if color then r, g, b = color.r, color.g, color.b
+                else r, g, b = DFUI.ItemInfo:Color(quality) end
+            end
+        elseif quality == 0 then
+            r, g, b = .72, .72, .72
+        end
+        tex:SetTexture(file or style[1])
+        if roundFrames then
+            tex:SetTexCoord(0, 1, 0, 1)
+        else
+            tex:SetTexCoord(12/64, 52/64, 12/64, 52/64)
+        end
+        tex:SetVertexColor(r, g, b, 1)
+        tex:SetAlpha(alpha)
+    end
+
+    -- 角色和观察共用装备专用的加色层，普通物品仅保留原金属槽。
+    function art.Equipment(button, quality)
+        if not button.qualityBorder then return end
+        if quality and quality > 1 then
+            button.qualityBorderTex:SetVertexColor(DFUI.ItemInfo:Color(quality))
+            button.qualityBorder:Show()
+        else
+            button.qualityBorderTex:SetVertexColor(1, 1, 1, 1)
+            button.qualityBorder:Hide()
+        end
+    end
+end
 local IF_ATLAS = IF_TEX .. "interface\\uiframe_inner.tga"
 local IF_HORIZ = IF_TEX .. "interface\\uiframe_inner_horizontal.tga"
 local IF_VERT  = IF_TEX .. "interface\\uiframe_inner_vertical.tga"
@@ -898,7 +1015,12 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
     local slim      = opts.slim and tex and tex.thumbTop and tex.thumbBot and tex.thumb
     local trackW    = slim and 8 or 12 * scale
     local gap       = (opts.gap or 2) * scale     -- 箭头与轨道间距（opts.gap 可调；越大滑块越短、离箭头越远）
-    local thumbMinH = 30 * scale                  -- 滑块最小高
+    local thumbMinH = (opts.thumbMinH or 30) * scale
+    -- 图集使用独立 UV。原有独立贴图仍以文件名后缀切换状态。
+    local function setPart(t,key,state)
+        local id=tex[key] .. (state or "")
+        if tex.region then tex.region(t,id) else t:SetTexture(id) end
+    end
     local xOff      = opts.xOffset or width        -- 默认贴 listFrame 右外侧
     local onDelta = opts.onScrollDelta or function() end
     local onAbs   = opts.onScrollAbs   or function() end
@@ -916,9 +1038,21 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
         local btn = CreateFrame("Button", nil, sb)
         btn:SetWidth(width); btn:SetHeight(arrowH)
         btn:SetPoint(point, sb, point, 0, yPad)
-        btn:SetNormalTexture(normalT)
-        btn:SetPushedTexture(pushedT)
-        btn:SetHighlightTexture(hiT)
+        if tex and tex.region then
+            local function part(layer,suffix)
+                local t=btn:CreateTexture(nil,layer)
+                tex.region(t,normalT..suffix)
+                t:SetAllPoints(btn)
+                return t
+            end
+            btn:SetNormalTexture(part("ARTWORK",""))
+            btn:SetPushedTexture(part("ARTWORK","-down"))
+            btn:SetHighlightTexture(part("HIGHLIGHT","-over"),"BLEND")
+        else
+            btn:SetNormalTexture(normalT)
+            btn:SetPushedTexture(pushedT)
+            btn:SetHighlightTexture(hiT)
+        end
         if disT then btn:SetDisabledTexture(disT) end
         return btn
     end
@@ -946,15 +1080,15 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
     if tex and tex.trackTop and tex.trackBot and tex.trackMid then
         local tcapH = (tex.trackCapH or 6) * scale
         local trTop = track:CreateTexture(nil, "BACKGROUND")
-        trTop:SetTexture(tex.trackTop); trTop:SetHeight(tcapH)
+        setPart(trTop,"trackTop"); trTop:SetHeight(tcapH)
         trTop:SetPoint("TOPLEFT",  track, "TOPLEFT",  0, 0)
         trTop:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, 0)
         local trBot = track:CreateTexture(nil, "BACKGROUND")
-        trBot:SetTexture(tex.trackBot); trBot:SetHeight(tcapH)
+        setPart(trBot,"trackBot"); trBot:SetHeight(tcapH)
         trBot:SetPoint("BOTTOMLEFT",  track, "BOTTOMLEFT",  0, 0)
         trBot:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", 0, 0)
         local trMid = track:CreateTexture(nil, "BACKGROUND")
-        trMid:SetTexture(tex.trackMid)
+        setPart(trMid,"trackMid")
         trMid:SetPoint("TOPLEFT",     trTop, "BOTTOMLEFT",  0, 0)
         trMid:SetPoint("BOTTOMRIGHT", trBot, "TOPRIGHT",    0, 0)
     else
@@ -981,15 +1115,15 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
     if tex and tex.thumbTop and tex.thumbBot then
         local capH = slim and 8 or (tex.thumbCapH or 7) * scale
         local tTop = thumb:CreateTexture(nil, "ARTWORK")
-        tTop:SetTexture(tex.thumbTop); tTop:SetHeight(capH)
+        setPart(tTop,"thumbTop"); tTop:SetHeight(capH)
         tTop:SetPoint("TOPLEFT",  thumb, "TOPLEFT",  0, 0)
         tTop:SetPoint("TOPRIGHT", thumb, "TOPRIGHT", 0, 0)
         local tBot = thumb:CreateTexture(nil, "ARTWORK")
-        tBot:SetTexture(tex.thumbBot); tBot:SetHeight(capH)
+        setPart(tBot,"thumbBot"); tBot:SetHeight(tex.thumbBottomH or capH)
         tBot:SetPoint("BOTTOMLEFT",  thumb, "BOTTOMLEFT",  0, 0)
         tBot:SetPoint("BOTTOMRIGHT", thumb, "BOTTOMRIGHT", 0, 0)
         local tMid = thumb:CreateTexture(nil, "ARTWORK")
-        tMid:SetTexture(tex.thumb)
+        setPart(tMid,"thumb")
         tMid:SetPoint("TOPLEFT",     tTop, "BOTTOMLEFT",  0, 0)
         tMid:SetPoint("BOTTOMRIGHT", tBot, "TOPRIGHT",    0, 0)
         if slim then
@@ -1001,9 +1135,9 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
                 local state = thumb.dragging and "-down" or (thumb.hovered and sb.lastMaxOffset > 0 and "-over" or "")
                 if current == state then return end
                 current = state
-                tTop:SetTexture(tex.thumbTop .. state)
-                tMid:SetTexture(tex.thumb .. state)
-                tBot:SetTexture(tex.thumbBot .. state)
+                setPart(tTop,"thumbTop",state)
+                setPart(tMid,"thumb",state)
+                setPart(tBot,"thumbBot",state)
             end
             thumb:SetScript("OnEnter", function() thumb.hovered = true; updateThumbArt() end)
             thumb:SetScript("OnLeave", function() thumb.hovered = false; updateThumbArt() end)

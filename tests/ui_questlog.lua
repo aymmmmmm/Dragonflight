@@ -1,0 +1,332 @@
+-- Lua 5.0.3. Optional second argument: extracted 1.12 QuestLogFrame.lua.
+local log,source=print,arg[2]
+local file=assert(io.open("tests/ui_interaction.lua","r"))
+local code=file:read("*a")
+file:close()
+local prefix=string.sub(code,1,assert(string.find(code,"DFUI.gui.Base=",1,true))-1)
+local frames,run,call=assert(loadstring(prefix.."\nreturn frames,run,call"))()
+DFUI:InitTempDB()
+local create=CreateFrame
+function CreateFrame(kind,name,parent)
+    local f=create(kind,name,parent)
+    function f:GetFont() return "test",12,"" end
+    function f:GetStringWidth() return string.len(self:GetText())*5 end
+    function f:IsEnabled() return not self.disabled and 1 or 0 end
+    function f:Click() if not self.disabled then call(self,"OnClick") end end
+    function f:GetNumPoints() return 0 end
+    function f:GetButtonState() return "NORMAL" end
+    return f
+end
+local frame=CreateFrame("Frame","QuestLogFrame",UIParent)
+frame:SetWidth(768) frame:SetHeight(512)
+frame:Hide()
+local function widget(key,parent)
+    return CreateFrame("Button","QuestLog"..key,parent or frame)
+end
+for _,name in ipairs({"FrameCloseButton","FrameAbandonButton","TitleText","ListScrollFrame","ListScrollFrameScrollBar",
+    "DetailScrollFrame","DetailScrollFrameScrollBar","HighlightFrame","SkillHighlight","Track","ExpandButtonFrame",
+    "CountRight","CountMiddle","QuestCount","DummyText","CollapseAllButton","DetailScrollChildFrame"}) do widget(name) end
+CreateFrame("Frame","EmptyQuestLogFrame",frame)
+CreateFrame("Button","QuestFramePushQuestButton",frame)
+CreateFrame("Button","QuestFrameExitButton",frame)
+local page=QuestLogDetailScrollChildFrame
+for _,name in ipairs({"QuestTitle","ObjectivesText","TimerText","DescriptionTitle","QuestDescription",
+    "RewardTitleText","RequiredMoneyText","RequiredMoneyFrame","MoneyFrame","SpacerFrame"}) do widget(name,page) end
+for i=1,10 do widget("Objective"..i,page) widget("Item"..i,page) end
+QuestLogRequiredMoneyText:Hide()
+QuestLogTimerText:Hide()
+for i=1,24 do
+    local b=widget("Title"..i)
+    b:SetID(i)
+    for _,suffix in ipairs({"NormalText","Tag","GroupMates","Check","Highlight"}) do widget("Title"..i..suffix,b) end
+end
+local entries={{"Valley",true},{"First"},{"Hills",true},{"Lost [A]"},{"Completed",false,1},{"Protected"}}
+for i=7,22 do table.insert(entries,{"Quest "..i}) end
+local selection,watched,offset,limit,goalCount=2,nil,0,0,1
+function GetQuestLogSelection() return selection end
+function SelectQuestLogEntry(i) selection=i end
+function GetNumQuestLogEntries() return table.getn(entries),20 end
+function GetQuestLogTitle(i)
+    local e=entries[i]
+    if e then return e[1],60,nil,e[2],false,e[3] end
+end
+function GetNumQuestLeaderBoards(i)
+    assert((i or selection)~=6,"unsafe quest objectives")
+    return goalCount
+end
+local goalReads=0
+function GetQuestLogLeaderBoard(i,index)
+    goalReads=goalReads+1
+    if i==2 then return "Found: 2/2","item",true end
+    return "Tablet： 0/1","item",false
+end
+function GetQuestLogQuestText() return "Story","Goal" end
+function IsQuestWatched(i) return watched==i end
+function AddQuestWatch(i) watched=i end
+function RemoveQuestWatch(i) watched=nil end
+function GetNumQuestWatches() return limit end
+function GetNumPartyMembers() return 0 end
+GetQuestLogRequiredMoney,GetNumQuestLogRewards,GetNumQuestLogChoices,GetQuestLogRewardMoney=GetNumPartyMembers,GetNumPartyMembers,GetNumPartyMembers,GetNumPartyMembers
+IsCurrentQuestFailed,GetQuestLogTimeLeft,GetQuestLogPushable,IsShiftKeyDown=noop,noop,noop,noop
+QuestFrameItems_Update,FauxScrollFrame_Update=noop,noop
+function FauxScrollFrame_GetOffset() return offset end
+function QuestLogListScrollFrameScrollBar:SetValue(v)
+    offset=v/QUESTLOG_QUEST_HEIGHT
+    QuestLog_Update()
+end
+COMPLETE,FAILED,QUEST_LOG_COUNT_TEMPLATE="Complete","Failed","%d/%d"
+HIGHLIGHT_FONT_COLOR={r=1,g=1,b=1}
+strlen=string.len
+if source then
+    dofile(source)
+    -- pfQuest 拦截特殊任务，跳过客户端的目标与物品查询。
+    local original=QuestLog_UpdateQuestDetails
+    function QuestLog_UpdateQuestDetails(keepScroll)
+        if selection~=6 then original(keepScroll) end
+    end
+else
+    QUESTS_DISPLAYED,MAX_OBJECTIVES,MAX_WATCHABLE_QUESTS=24,10,5
+    QuestLog_Update,QuestLog_UpdateQuestDetails=noop,noop
+    function GetDifficultyColor() return HIGHLIGHT_FONT_COLOR end
+    function QuestLogTitleButton_OnClick()
+        SelectQuestLogEntry(this:GetID()+offset)
+        QuestLog_UpdateQuestDetails()
+        QuestLog_Update()
+    end
+end
+QuestWatch_Update=noop
+pfQuest={questlog={},TurtleSafeQuestID=function(_,id,name) return name=="Protected" end}
+pfDatabase={GetQuestIDs=function() error("read-only refresh selected a quest") end}
+local clicked={}
+for _,key in ipairs({"buttonShow","buttonHide","buttonClean","buttonReset","buttonOnline","buttonLanguage"}) do
+    local b=widget(key,page)
+    pfQuest[key]=b
+    b.txt=b:CreateFontString()
+    local action=key
+    b:SetScript("OnClick",function() clicked[action]=selection end)
+end
+DFUI_QuestXPDB={[91]={100,60,46500}}
+DFUI_QuestXPNames={First=91}
+QuestLogTitle2:SetScript("OnClick",function() QuestLogTitleButton_OnClick() end)
+local abandoned
+QuestLogFrameAbandonButton:SetScript("OnClick",function() abandoned=selection end)
+run("QuestLog")
+run("QuestLogXP")
+frame:Show()
+call(frame,"OnShow")
+local s=assert(frame.dfJournal)
+assert(s.total==22 and QUESTS_DISPLAYED==19 and not QuestLogTitle20:IsShown())
+-- 原生刷新和悬停会重新设置颜色。不能靠初始化时设置一次透明度隐藏文字。
+for _,fs in ipairs({QuestLogTitle1NormalText,QuestLogTitle2NormalText,QuestLogTitle5Tag}) do
+    fs:Show()
+    fs:SetAlpha(1)
+end
+QuestLog_Update()
+QuestLogTitle5Tag:SetTextColor(1,1,1)
+assert(not QuestLogTitle1NormalText:IsShown() and not QuestLogTitle2NormalText:IsShown()
+    and not QuestLogTitle5Tag:IsShown(),"native text painted over journal rows")
+assert(QuestLogTitle2:GetText()=="First","native button text required for quest links")
+do
+    local list,detail=QuestLogListScrollFrame,QuestLogDetailScrollFrame
+    local driver,bars=nil,{}
+    for _,f in ipairs(frames) do
+        if f.parent==frame and f:GetScript("OnUpdate") then driver=f end
+        if rawget(f,"track") and rawget(f,"UpdateThumb") then bars[f.parent]=f end
+    end
+    local height,scroll=nil,0
+    local function instrument(sb)
+        local update=sb.UpdateThumb
+        sb.writes=0
+        sb.track.GetTop=function() return height end
+        sb.track.GetBottom=function() return 0 end
+        sb.UpdateThumb=function(pos,limit,visible,total)
+            sb.writes=sb.writes+1
+            update(pos,limit,visible,total)
+        end
+    end
+    local left,right=assert(bars[list]),assert(bars[detail])
+    instrument(left)
+    instrument(right)
+    local range,offset=detail.GetVerticalScrollRange,detail.GetVerticalScroll
+    detail.GetVerticalScrollRange=function() return 100 end
+    detail.GetVerticalScroll=function() return scroll end
+    call(driver,"OnUpdate",.11)
+    assert(left.writes==0 and right.writes==0,"unpositioned scrollbar was cached")
+    height=200
+    for i=1,100 do call(driver,"OnUpdate",.11) end
+    assert(left.writes==1 and right.writes==1,"idle scrollbar geometry was rewritten")
+    scroll=30
+    call(driver,"OnUpdate",.11)
+    assert(left.writes==1 and right.writes==2 and right.lastOffset==30)
+    height=180
+    call(driver,"OnUpdate",.11)
+    assert(left.writes==2 and right.writes==3,"track resize ignored")
+    detail.GetVerticalScrollRange,detail.GetVerticalScroll=range,offset
+end
+assert(not QuestLogTrack:IsShown() and not pfQuest.buttonShow:IsShown())
+assert(DFUI.QuestRewardText(2,"First",60) and not DFUI.QuestRewardText(4,"Lost [A]",60))
+pfQuest.questlog[91]={title="Lost [A]",qlogid=4}
+assert(DFUI.QuestRewardText(4,"Lost [A]",60))
+assert(not DFUI.QuestRewardText(4,"Different",60))
+local title,count=DFUI.Tweaks:JournalProgress("Text: 2 / 3")
+assert(title=="Text" and count=="2 / 3")
+assert(DFUI.Tweaks:JournalProgress("Deliver a letter")=="Deliver a letter")
+local saved={font="custom",profile="test",hotkey="L",x=42}
+DFUI_CharacterDB={unrelated=saved}
+local checks=0
+for _,screen in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
+    for _,zoom in ipairs({.8,1}) do
+        local pixels=screen[2]/768*zoom
+        UIParent:SetWidth(screen[1]/pixels)
+        UIParent:SetHeight(screen[2]/pixels)
+        UIParent:SetScale(zoom)
+        for scale=7,15 do
+            DFUI.tempDB["GUI-Dragonflight"].guiFontScale=scale/10
+            assert(DFUI.tools.ScaledSize(20)==scale*2)
+            QuestLog_Update()
+            QuestLog_UpdateQuestDetails(true)
+            assert(frame:GetWidth()<=UIParent:GetWidth() and frame:GetHeight()<=UIParent:GetHeight())
+            assert(s.search.x+s.search.width<=frame.width/2)
+            local edge=0
+            for _,b in ipairs({QuestLogFrameAbandonButton,QuestFramePushQuestButton,QuestFrameExitButton,s.locate,s.watch,s.more}) do
+                local x=b.anchorPoint=="LEFT" and edge+b.x or b.x
+                assert(x>=edge and b.height<=24)
+                edge=x+b.width
+            end
+            assert(edge<=frame.width-91 and QuestLogListScrollFrame.height==QUESTS_DISPLAYED*QUESTLOG_QUEST_HEIGHT)
+            assert(-QuestLogListScrollFrame.y+QuestLogListScrollFrame.height<=frame.height-56-s.watch.height)
+            assert(-QuestLogDetailScrollFrame.y+QuestLogDetailScrollFrame.height<=frame.height-56-s.watch.height)
+            checks=checks+1
+        end
+    end
+end
+assert(DFUI_CharacterDB.unrelated==saved and saved.x==42 and saved.font=="custom" and saved.hotkey=="L" and saved.profile=="test")
+log("PASS: quest journal offline layout",GetLocale(),checks)
+local function search(value)
+    s.search:SetText(value)
+    call(s.search,"OnTextChanged")
+end
+s:Scroll(3)
+assert(offset==3 and QuestLogTitle1:GetText()=="Lost [A]")
+s:Reveal(2)
+assert(offset==1)
+s:Reveal(22)
+assert(offset==3)
+if QuestLogTitle2:GetScript("OnMouseDown") then call(QuestLogTitle2,"OnMouseDown","LeftButton") end
+local beforeFilter=s.revision
+search("[a]")
+assert(s.revision==beforeFilter+1,"search rendered twice while resetting the scroll bar")
+call(QuestLogTitle2,"OnClick","LeftButton")
+assert(selection==2,"filter transferred a press to another quest")
+assert(offset==0 and s.total==2 and QuestLogTitle1:GetID()==3 and QuestLogTitle2:GetID()==4)
+assert(selection==2 and not clicked.buttonShow)
+entries[4][1]="Replacement"
+call(QuestLogTitle2,"OnMouseDown","LeftButton")
+call(QuestLogTitle2,"OnClick","LeftButton")
+assert(selection==2,"a stale row opened a different quest before repaint")
+entries[4][1]="Lost [A]"
+QuestLog_Update()
+call(QuestLogTitle2,"OnMouseDown","LeftButton")
+pfQuest.questlog[92],pfQuest.questlog[91]=pfQuest.questlog[91],nil
+call(QuestLogTitle2,"OnClick","LeftButton")
+assert(selection==2,"same-title replacement inherited a row press")
+pfQuest.questlog[91],pfQuest.questlog[92]=pfQuest.questlog[92],nil
+call(QuestLogTitle2,"OnMouseDown","LeftButton")
+call(QuestLogTitle2,"OnClick","LeftButton")
+assert(selection==4 and QuestLogObjective1:GetText()=="Tablet")
+if source then
+    IsShiftKeyDown=function() return true end
+    ChatFrameEditBox=CreateFrame("EditBox")
+    gsub=string.gsub
+    this=QuestLogTitle2
+    QuestLogTitleButton_OnClick()
+    assert(ChatFrameEditBox:GetText()=="Lost [A]")
+    IsShiftKeyDown=noop
+end
+goalCount=2
+QuestLog_UpdateQuestDetails(true)
+assert(QuestLogObjective2:GetText()=="Found" and QuestLogObjective2.anchorTarget==QuestLogObjective1)
+assert(QuestLogDescriptionTitle.anchorTarget==QuestLogObjective2)
+goalCount=0
+QuestLog_UpdateQuestDetails(true)
+assert(not QuestLogObjective1:IsShown() and not QuestLogObjective2:IsShown())
+goalCount=1
+QuestLog_UpdateQuestDetails(true)
+local beforeGoals,beforeRows=goalReads,s.revision
+if source then
+    QUEST_WATCH_LIST={{index=2,timer=25},{index=4,timer=3}}
+end
+s.watch:Click()
+assert(watched==4 and not clicked.buttonShow)
+assert(s.revision==beforeRows and goalReads==beforeGoals and QuestLogTitle2Check:IsShown())
+if source then
+    assert(table.getn(QUEST_WATCH_LIST)==2 and QUEST_WATCH_LIST[1].timer==25)
+    assert(QUEST_WATCH_LIST[2].index==4 and QUEST_WATCH_LIST[2].timer==QUEST_WATCH_NO_EXPIRE)
+end
+local stale={index=4,name="Old"}
+DFUI.Tweaks:ToggleJournalWatch(stale)
+assert(watched==4)
+if source then
+    ChatFrameEditBox:Hide()
+    IsShiftKeyDown=function() return true end
+    call(QuestLogTitle2,"OnClick","LeftButton")
+    IsShiftKeyDown=noop
+else
+    DFUI.Tweaks:ToggleJournalWatch({index=4,name="Lost [A]"})
+end
+assert(not watched)
+assert(not QuestLogTitle2Check:IsShown() and s.revision==beforeRows and goalReads==beforeGoals)
+if source then assert(table.getn(QUEST_WATCH_LIST)==1 and QUEST_WATCH_LIST[1].index==2) end
+entries[4][3]=1
+s.watch:Click()
+assert(not watched,"completion changed before redraw")
+entries[4][3]=nil
+QuestLogFrameAbandonButton:Click()
+assert(abandoned==4)
+abandoned=nil
+pfQuest.questlog[92],pfQuest.questlog[91]=pfQuest.questlog[91],nil
+QuestLogFrameAbandonButton:Click()
+s.locate:Click()
+s.watch:Click()
+assert(not abandoned and not clicked.buttonShow and not watched,"same title with a different quest ID")
+pfQuest.questlog[91],pfQuest.questlog[92]=pfQuest.questlog[92],nil
+call(QuestLogFrameAbandonButton,"OnMouseDown","LeftButton")
+selection=2
+QuestLog_Update()
+QuestLogFrameAbandonButton:Click()
+assert(not abandoned,"selection changed during mouse press")
+selection=4
+QuestLog_Update()
+limit=5
+s.watch:Click()
+assert(not watched)
+s.locate:Click()
+assert(clicked.buttonShow==4)
+s.more:Click()
+s.hide:Click()
+assert(clicked.buttonHide==4 and not clicked.buttonClean and not clicked.buttonReset)
+selection=2
+s.locate:Click()
+assert(clicked.buttonShow==4,"stale action")
+QuestLog_Update()
+search("unknown")
+assert(s.total==0 and not QuestLogTitle1:IsShown() and selection==2)
+search("")
+assert(QuestLogTitle2:GetID()==2 and QuestLogTitle2:GetText()=="First")
+selection=5
+QuestLog_Update()
+assert(s.watch.dfDisabled)
+selection=6
+QuestLog_UpdateQuestDetails(true)
+QuestLog_Update()
+assert(s.locate.dfDisabled and not QuestLogObjective1:IsShown() and not QuestLogRewardTitleText:IsShown())
+pfQuest=nil
+selection=2
+QuestLog_Update()
+assert(s.locate.dfDisabled and not s.more:IsShown() and not s.watch.dfDisabled)
+selection,entries=0,{}
+QuestLog_Update()
+assert(s.total==0 and s.watch.dfDisabled and QuestLogFrameAbandonButton.disabled)
+frame:Hide()
+assert(not s.lookup and not s.filtered,"closed journal retained its indexes")
+log("PASS: quest log selection, search, scroll, watch, map delegation, protected and empty log",GetLocale())

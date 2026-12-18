@@ -35,6 +35,7 @@ DFUI:NewDefaults("Map", {
     mapDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "小地图 · 调整深色模式强度", nil, nil},
     mapColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改地图颜色", nil, nil},
     mapSquare = {false, "checkbox", nil, nil, "地图基础", 3, "显示小地图方形设计", nil, nil},
+    trackWaypoint = {true, "checkbox", nil, nil, "小地图追踪", 29, "追踪世界地图标点", "Alt + 左键点击世界地图空白处标点。小地图显示同大陆目标的方向和直线距离。"},
     showSunMoon = {false, "checkbox", nil, nil, "地图基础", 4, "显示暴雪的日/月指示器", nil, nil},
     mapSize = {180, "slider", {140, 350, 1}, nil, "地图基础", 5, "调整小地图的整体大小", "调整尺寸后若显示异常，请移动角色刷新。", nil},
     mapAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "地图基础", 6, "调整整个小地图的透明度", nil, nil},
@@ -72,6 +73,29 @@ DFUI:NewDefaults("Map", {
     timeFormat12h = {false, "checkbox", nil, "mapTime", "顶部面板时间", 25, "使用12小时制AM/PM格式代替24小时制", nil, nil},
     textColor = {false, "checkbox", nil, nil, "扩展 PizzaWorldBuffs", 26, "为PizzaWorldBuffs联盟/部落文字着色", nil, nil},
 })
+
+-- 只改自己的叠加高光。鼠标离开后，展开的菜单仍保留选中态。
+function DFUI.MapButtonFeedback(button, layer)
+    local hook=DFUI.env.HookScript
+    local shine=button:CreateTexture(nil,layer or "ARTWORK")
+    shine:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    shine:SetAllPoints(button)
+    shine:SetBlendMode("ADD")
+    shine:Hide()
+    local over,down,open
+    local function paint()
+        if over or open then
+            shine:SetAlpha(down and .55 or open and .4 or .28)
+            shine:Show()
+        else shine:Hide() end
+    end
+    hook(button,"OnEnter",function() over=true paint() end)
+    hook(button,"OnLeave",function() over,down=false,false paint() end)
+    hook(button,"OnHide",function() over,down,open=false,false,false paint() end)
+    hook(button,"OnMouseDown",function() down=true paint() end)
+    hook(button,"OnMouseUp",function() down=false paint() end)
+    return function(active) open=active paint() end
+end
 
 DFUI:NewMod("Map", 1, function()
     local f = CreateFrame("Frame")
@@ -612,6 +636,7 @@ DFUI:NewMod("Map", 1, function()
             Setup:LFT()
             Setup:EBC()
             Setup:PizzaWorldBuffs()
+            DFUI.MapNavigation:Init()
         end
 
         Setup:Run()
@@ -827,6 +852,7 @@ DFUI:NewMod("Map", 1, function()
         end
 
         -- execute callbacks
+        callbacks.trackWaypoint = function() DFUI.MapNavigation:Refresh() end
         DFUI:NewCallbacks("Map", callbacks)
 
         f:UnregisterEvent("PLAYER_ENTERING_WORLD")

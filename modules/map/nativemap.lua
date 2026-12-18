@@ -1,9 +1,41 @@
 local N=DFUI.Tweaks
 local hook=DFUI.env.HookScript
 local function clamp(n,a,b) return math.max(a,math.min(n,b)) end
+N.mapInsets={side=22,top=54,bottom=30}
+-- 窗口化、切换分辨率后，当前视口可能与配置文件中的分辨率不同。
+-- UIParent 完成定位后再取实宽高，登录阶段沿用全局尺寸计算。
+local function mapScreen(map)
+    local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+    if UIParent:GetLeft() and w and h and w>0 and h>0 then
+        local ratio=DFUI:UIParentToFrameScale(map)
+        return w*ratio,h*ratio
+    end
+    return DFUI:GetScreenSizeFor(map)
+end
+local function compactMap()
+    return WorldMapFrameMaximizeButton and WorldMapFrameMaximizeButton:IsShown()
+end
+
+-- 进入世界时原生光标更新可能早于登录后的地图皮肤初始化。
+local function guardMapCenter(button)
+    local update=_G.WorldMapButton_OnUpdate
+    if update and button and not button.dfCenterGuard then
+        button.dfCenterGuard=true
+        _G.WorldMapButton_OnUpdate=function(elapsed)
+            if this==button then
+                local x,y=button:GetCenter()
+                if not x or not y then return end
+            end
+            return update(elapsed)
+        end
+    end
+end
+guardMapCenter(WorldMapButton)
+
 function N:MapWindow()
     local map,button,db=WorldMapFrame,WorldMapButton,DFUI.tempDB.WorldMap
     local windowed,own=self:On(11),self:Own(11)
+    guardMapCenter(button)
     -- ShowUIPanel 在 OnShow 之前就会关闭任务窗口，full 还会隐藏 UIParent。
     -- Turtle 切换大小时会重写 area 再调用 ToggleWorldMap，保留表和原开关。
     UIPanelWindows.WorldMapFrame=UIPanelWindows.WorldMapFrame or {}
@@ -28,30 +60,65 @@ function N:MapWindow()
         hook(panel,"OnHide",updateStrata)
     end
 
+    -- 展开和收起都要把标题栏留在视口内。临时适配不能覆盖用户滚轮设置。
+    local compactScale,fixedScale,lastFit
+    function map.dfLimitJournal(requested)
+        if not own then return end
+        local compact=compactMap()
+        local managed=map.dfSidebarWidth~=nil
+        map:SetClampedToScreen(compact or managed)
+        if not managed then return end
+        local current=map:GetScale()
+        local desired
+        if compact then
+            -- 原生缩小会重新设置比例。仅当当前比例是上次适配的结果时才还原。
+            compactScale=requested or (current==lastFit and compactScale) or current
+            desired=compactScale
+        elseif windowed then
+            desired=db.windowScale
+        else
+            fixedScale=requested or fixedScale or current
+            desired=fixedScale
+        end
+        local sw,sh=mapScreen(map)
+        local fit=math.min(desired,current*sw/(map:GetWidth()+8),current*sh/(map:GetHeight()+8))
+        if math.abs(current-fit)>.0001 then map:SetScale(fit) end
+        lastFit=compact and map:GetScale() or nil
+    end
+
     local function restore()
         detach()
         map:EnableKeyboard(false)
         updateStrata()
         if BlackoutWorld then BlackoutWorld:Hide() end
         if not own then return end
-        if WorldMapFrameMaximizeButton and WorldMapFrameMaximizeButton:IsShown() then return end
+        if compactMap() then return end
         -- 固定模式也必须收回原生全屏鼠标热区，保留原生缩放。
         map:ClearAllPoints()
-        map:SetWidth(button:GetWidth()+44)
-        map:SetHeight(button:GetHeight()+76)
+        local extra=map.dfSidebarWidth or 0
+        map:SetWidth(button:GetWidth()+2*N.mapInsets.side+extra)
+        map:SetHeight(button:GetHeight()+N.mapInsets.top+N.mapInsets.bottom)
+        if windowed and map.dfSidebarWidth==nil then map:SetScale(db.windowScale) end
+        map.dfLimitJournal()
         if not windowed then
             map:SetPoint("CENTER",UIParent,"CENTER",0,0)
             return
         end
         map:SetMovable(true)
-        map:SetScale(db.windowScale)
         map:SetAlpha(db.windowAlpha)
-        local sw,sh=DFUI:GetScreenSizeFor(map)
+        local sw,sh=mapScreen(map)
         local x=math.max(0,(sw+map:GetWidth())/2-110)
-        local y=sh/2
+        local top=(sh-map:GetHeight())/2
+        local bottom=50-(sh+map:GetHeight())/2
+        if map.dfSidebarWidth~=nil then
+            x=math.max(0,(sw-map:GetWidth())/2-4)
+            top=math.max(0,top-4)
+            bottom=-top
+        end
         map:SetPoint("CENTER",UIParent,"CENTER",clamp(db.windowX,-x,x),
-            clamp(db.windowY,-y-map:GetHeight()/2+50,y-map:GetHeight()/2))
+            clamp(db.windowY,bottom,top))
     end
+    map.dfFitJournal=restore
     hook(map,"OnShow",restore)
     if windowed and self:Turtle() then self:After(_G,"WorldMapFrame_Maximize",restore) end
     restore()
@@ -65,6 +132,7 @@ local function fraction(size)
 end
 
 local pool,markers={},{}
+local drawn,paths=nil,{}
 local hoverOwner,hoverLabel
 local function leaveMarker()
     if hoverOwner and WorldMapTooltip and WorldMapTooltip:IsOwned(hoverOwner) then
@@ -97,22 +165,58 @@ local function checkMarker(owner)
     leaveMarker()
 end
 local function clear()
+    if not drawn then return end
+    drawn=nil
     leaveMarker()
     while table.getn(markers)>0 do table.remove(markers) end
     for _,t in ipairs(pool) do t:Hide() end
 end
-local function reveal()
-    clear()
-    if not N:On(45) or not WorldMapDetailFrame or not WorldMapFrame:IsShown() then return end
+local function overlayKey(path)
+    local key=string.gsub(string.lower(path),"/","\\")
+    return (string.gsub(key,"%.blp$",""))
+end
+
+-- ShaguTweaks-extras 的开关只维护模块内的局部状态，不能通过写 DFUI 的配置替代。
+function N:MapRevealControl()
+    local cb=_G.shagutweaks_mapreveal_onmap
+    if not self:Own(45) and cb and cb.GetChecked and cb.Click and cb:GetScript("OnClick") then return cb end
+end
+
+local function reveal(explore)
+    if not WorldMapFrame:IsShown() then
+        explore:Hide()
+        return clear()
+    end
+    if not N:Own(45) then
+        clear()
+        local cb=N:MapRevealControl()
+        explore:Update(nil,nil,cb and cb:GetChecked(),cb)
+        return
+    end
     local zone=GetMapInfo()
     local zones=N:Turtle() and DFUI_Libs.mapTurtle or DFUI_Libs.mapVanilla
-    if not zone or not zones[zone] then return end
-    local known={}
-    for i=1,GetNumMapOverlays() do
-        local path=GetMapOverlayInfo(i)
-        if path then known[string.lower(path)]=true end
+    if not WorldMapDetailFrame or not zone or not zones or not zones[zone] or not zones[zone][1] then
+        explore:Update()
+        return clear()
     end
-    local used=0
+    -- 同区探索也会改变图块。逐项比对路径，不能只看区域或数量。
+    local enabled=N:On(45) and true or false
+    local count,showMarkers=GetNumMapOverlays(),enabled and DFUI.tempDB.WorldMap.markers
+    local same=drawn and drawn.rows==zones[zone] and drawn.count==count
+        and drawn.markers==showMarkers and drawn.enabled==enabled
+    for i=1,count do
+        local path=GetMapOverlayInfo(i)
+        if paths[i]~=path then same=false end
+        paths[i]=path
+    end
+    if same then return end
+    clear()
+    drawn={rows=zones[zone],count=count,markers=showMarkers,enabled=enabled}
+    local known={}
+    for i=1,count do
+        if paths[i] then known[overlayKey(paths[i])]=true end
+    end
+    local used,found=0,0
     local function tile(path,x,y,w,h,marker)
         used=used+1
         local t=pool[used]
@@ -138,7 +242,9 @@ local function reveal()
         local asset,w,h,x,y=unpack(row)
         local path=prefix..asset
         if string.sub(asset,1,1)=="|" then path=string.sub(asset,2) end
-        if not known[string.lower(path)] then
+        if known[overlayKey(path)] then
+            found=found+1
+        elseif enabled then
             if zone=="Tirisfal" and asset=="BRIGHTWATERLAKE" and x==587 then x=584 end
             if zone=="Silverpine" and asset=="BERENSPERIL" and y==417 then y=415 end
             local n=0
@@ -148,50 +254,260 @@ local function reveal()
                     tile(path..n,x+dx,y+dy,math.min(256,w-dx),math.min(256,h-dy))
                 end
             end
-            if DFUI.tempDB.WorldMap.markers then
+            if showMarkers then
                 tile("Interface\\WorldMap\\WorldMap-MagnifyingGlass",x+w/2-8,y+h/2-8,16,16,zone.." ("..asset..")")
             end
         end
     end
+    explore:Update(found,table.getn(zones[zone]),enabled)
 end
 
-local icons={}
+local icons={WorldMap={},BattlefieldMinimap={}}
+local function restoreIcon(icon,t)
+    if t and t.old then
+        icon:SetAlpha(t.old)
+        t.old,t.member,t.class=nil,nil,nil
+        t:Hide()
+    end
+end
+-- BattlefieldMinimap fills visible slots in order but leaves .unit at its XML
+-- value. Rebuild the same compact list, skipping self and off-map members.
+local battlefieldUnits={}
+local function battlefieldRoster()
+    local count=0
+    for i=1,GetNumRaidMembers() do
+        local unit="raid"..i
+        local x,y=GetPlayerMapPosition(unit)
+        if x and y and (x~=0 or y~=0) and not UnitIsUnit(unit,"player") then
+            count=count+1
+            battlefieldUnits[count]=unit
+        end
+    end
+    return count
+end
+
 local function members(prefix)
+    local cache=icons[prefix]
+    if not N:On(29) then
+        if cache.active then
+            cache.active=nil
+            for icon,t in pairs(cache) do restoreIcon(icon,t) end
+        end
+        return
+    end
+    cache.active=true
     local party={}
     for i=1,GetNumPartyMembers() do
         local name=UnitName("party"..i)
         if name then party[name]=true end
     end
+    local battleCount=prefix=="BattlefieldMinimap" and battlefieldRoster()
     for i=1,44 do
         local key=i>40 and "Party"..(i-40) or "Raid"..i
-        local unit=string.lower(key)
         local frame=_G[prefix..key]
         local icon=_G[prefix..key.."Icon"]
         if frame and icon then
-            local t=icons[icon]
-            local color
-            if N:On(29) and frame:IsVisible() and UnitExists(unit) then
-                local _,class=UnitClass(unit)
+            local t=cache[icon]
+            local color,unit,member,class
+            -- Named battlefield positions may still have the previous member's unit.
+            if frame:IsVisible() and not frame.name then
+                if i>40 then unit=string.lower(key)
+                elseif battleCount then
+                    if i<=battleCount then unit=battlefieldUnits[i] end
+                else unit=frame.unit end
+            end
+            if unit and UnitExists(unit) then
+                -- 原生地图会复用同一槽位，队伍编号也会换人。按当前角色缓存职业。
+                member=UnitName(unit)
+                if t and member and member~=UNKNOWNOBJECT and t.member==member then
+                    class=t.class
+                else
+                    local _,token=UnitClass(unit)
+                    class=token
+                end
                 color=DFUI:GetClassColor(class)
             end
             if color then
                 if not t then
                     t=frame:CreateTexture(nil,"OVERLAY")
-                    icons[icon]=t
+                    cache[icon]=t
                     t:SetPoint("CENTER",frame,"CENTER",0,0)
                     t:SetWidth(24) t:SetHeight(24)
                 end
-                if not t.old then t.old=icon:GetAlpha() end
-                icon:SetAlpha(0)
-                local asset=(i>40 or party[UnitName(unit)]) and "circleparty" or "circleraid"
-                t:SetTexture(DFUI:GetInfoOrCons("media").."map\\"..asset)
-                t:SetVertexColor(color.r,color.g,color.b)
-                t:Show()
-            elseif t and t.old then
-                icon:SetAlpha(t.old) t.old=nil t:Hide()
+                t.member,t.class=member,class
+                if not t.old then
+                    t.old=icon:GetAlpha()
+                    icon:SetAlpha(0)
+                    t:Show()
+                end
+                local asset=(i>40 or party[member]) and "circleparty" or "circleraid"
+                if t.asset~=asset then
+                    t:SetTexture(DFUI:GetInfoOrCons("media").."map\\"..asset)
+                    t.asset=asset
+                end
+                if t.r~=color.r or t.g~=color.g or t.b~=color.b then
+                    t:SetVertexColor(color.r,color.g,color.b)
+                    t.r,t.g,t.b=color.r,color.g,color.b
+                end
+            else
+                restoreIcon(icon,t)
             end
         end
     end
+end
+
+-- 底栏属于金属外框，不占用原生地图或任务点的鼠标范围。
+function N:MapFooter(frame)
+    if frame.mapFooter then return frame.mapFooter end
+    local bar=CreateFrame("Frame",nil,frame)
+    frame.mapFooter=bar
+    bar:EnableMouse(false)
+    bar:SetFrameLevel(frame:GetFrameLevel()+4)
+    bar:SetPoint("TOPLEFT",WorldMapButton,"BOTTOMLEFT",0,-4)
+    bar:SetPoint("TOPRIGHT",WorldMapButton,"BOTTOMRIGHT",0,-4)
+    bar:SetHeight(19)
+    local bg=bar:CreateTexture(nil,"BACKGROUND")
+    bg:SetAllPoints(bar)
+    bg:SetTexture(.039,.027,.016,.65)
+    local line=bar:CreateTexture(nil,"BORDER")
+    line:SetPoint("TOPLEFT",bar,"TOPLEFT",0,0)
+    line:SetPoint("TOPRIGHT",bar,"TOPRIGHT",0,0)
+    line:SetHeight(1)
+    line:SetTexture(.663,.51,.29,.5)
+    local function label(side,dx)
+        local fs=bar:CreateFontString(nil,"OVERLAY")
+        fs:SetPoint(side,bar,side,dx,-.5)
+        fs:SetFont(DFUI.Typography.face,DFUI.Typography.dense,"OUTLINE")
+        fs:SetTextColor(1,.827,.42)
+        return fs
+    end
+    bar.cursor,bar.player=label("LEFT",6.5),label("RIGHT",-6.5)
+    bar.status=label("CENTER",0)
+    bar.task=label("CENTER",0)
+    bar.task:Hide()
+    function bar:UpdateCenter()
+        -- 放置期间让出底栏。摘要已包含任务名和难度色，无需重复显示高亮标题。
+        local summary=self.summary
+        if summary and summary.name and not self.placing and (not self.focused or self.focusID==summary.id) then
+            self.task:Hide()
+            self.status:Hide()
+            summary:Show()
+            return
+        end
+        if summary then summary:Hide() end
+        if self.focused and not self.placing then
+            self.status:Hide()
+            self.task:Show()
+        else
+            self.task:Hide()
+            self.status:Show()
+        end
+    end
+    return bar
+end
+
+-- 使用客户端已探索图块与本区数据的交集，预览贴图不会计入角色进度。
+local function explorationButton(bar)
+    local b=CreateFrame("Button","DFUI_MapUnexplored",bar)
+    b:SetWidth(92) b:SetHeight(19)
+    b:SetPoint("LEFT",bar,"LEFT",122,0)
+    local bg=b:CreateTexture(nil,"BACKGROUND")
+    bg:SetAllPoints(b)
+    local icon=b:CreateTexture(nil,"ARTWORK")
+    icon:SetTexture("Interface\\WorldMap\\WorldMap-MagnifyingGlass")
+    icon:SetWidth(14) icon:SetHeight(14)
+    icon:SetPoint("LEFT",b,"LEFT",1,0)
+    local text=b:CreateFontString(nil,"OVERLAY")
+    b.label=text
+    text:SetFont(DFUI.Typography.face,DFUI.Typography.dense,"OUTLINE")
+    text:SetPoint("LEFT",b,"LEFT",18,-.5)
+    local function paint()
+        if not b.available then text:SetTextColor(.67,.64,.59)
+        elseif b.over then text:SetTextColor(1,1,1)
+        elseif b.revealing then text:SetTextColor(.35,1,.82)
+        else text:SetTextColor(1,.827,.42) end
+        if b.revealing then bg:SetTexture(.08,.38,.32,b.over and .8 or .46)
+        else bg:SetTexture(.5,.35,.12,b.over and .5 or .2) end
+    end
+    local function tip()
+        if not b.total then
+            local msg
+            if b.external then msg="ShaguTweaks-extras · 点击切换未探索地形"
+            elseif not N:Own(45) then msg="由 ShaguTweaks-extras 接管，未找到它的地图开关。"
+            else msg="当前地图没有探索数据，请切换到区域地图。" end
+            DFUI.tools.ShowPanelTip(b,"ANCHOR_TOP","未探索区域",msg)
+            return
+        end
+        DFUI.tools.ShowPanelTip(b,"ANCHOR_TOP","区域探索",
+            "已探索 "..b.found.."/"..b.total.."，剩余 "..(b.total-b.found).." 个区域",
+            b.revealing and "点击隐藏未探索区域" or "点击显示未探索区域",
+            "仅预览地形，不改变角色的探索进度。")
+    end
+    -- 只移动原版默认锚点上的复选框，保留其点击脚本和自定义布局。
+    local docked,caption,level
+    local function undock()
+        if not docked then return end
+        local _,anchor=docked:GetPoint(1)
+        if anchor==b then
+            docked:ClearAllPoints()
+            docked:SetPoint("TOPLEFT",WorldMapButton,"TOPLEFT",1,19)
+            docked:SetFrameLevel(level)
+        end
+        if docked.text and (docked.text:GetText() or "")=="" then docked.text:SetText(caption or "") end
+        docked=nil
+        icon:Show()
+    end
+    function b:Update(found,total,enabled,cb)
+        if docked and docked~=cb then undock() end
+        if cb and not docked and cb.text and cb.GetPoint and cb.GetNumPoints and cb:GetNumPoints()==1 then
+            local point,anchor,corner,x,y=cb:GetPoint(1)
+            if point=="TOPLEFT" and anchor==WorldMapButton and corner=="TOPLEFT" and x==1 and y==19 then
+                docked,caption,level=cb,cb.text:GetText(),cb:GetFrameLevel()
+                cb:ClearAllPoints()
+                cb:SetPoint("LEFT",b,"LEFT",1,0)
+                cb:SetFrameLevel(b:GetFrameLevel()+1)
+                cb.text:SetText("")
+                icon:Hide()
+            end
+        end
+        self.found,self.total,self.revealing,self.external=found,total,enabled,cb
+        self.available=total or cb
+        text:SetText(total and ("未探索 "..(total-found)) or "未探索")
+        paint()
+        self:Show()
+        if self.over then tip() end
+    end
+    b:SetScript("OnEnter",function() b.over=true paint() tip() end)
+    local function leave()
+        b.over=nil
+        text:SetPoint("LEFT",b,"LEFT",18,-.5)
+        paint()
+        DFUI.tools.LeavePanelTip()
+    end
+    b:SetScript("OnLeave",leave)
+    b:SetScript("OnHide",function() undock() leave() end)
+    b:SetScript("OnMouseDown",function()
+        if b.available then text:SetPoint("LEFT",b,"LEFT",19,-1.5) end
+    end)
+    b:SetScript("OnMouseUp",function() text:SetPoint("LEFT",b,"LEFT",18,-.5) end)
+    b:SetScript("OnClick",function()
+        local cb=N:MapRevealControl()
+        if cb then cb:Click() reveal(b)
+        elseif N:Own(45) and b.total then
+            DFUI.gui.Settings:Shortcut("WorldMap","reveal",not DFUI.tempDB.WorldMap.reveal)
+        end
+    end)
+    b:Hide()
+    return b
+end
+
+-- 两个框体不一定继承同一个缩放。首次布局尚无坐标时等下次采样。
+local function overlaps(a,b)
+    local l,r,t,d=a:GetLeft(),a:GetRight(),a:GetTop(),a:GetBottom()
+    local x,y,u,v=b:GetLeft(),b:GetRight(),b:GetTop(),b:GetBottom()
+    if not (l and r and t and d and x and y and u and v) then return end
+    local s=a:GetEffectiveScale()/b:GetEffectiveScale()
+    return l*s<y and r*s>x and d*s<u and t*s>v
 end
 
 function N:MapLayers(frame,window)
@@ -210,9 +526,10 @@ function N:MapLayers(frame,window)
             dragging=false
             map:StopMovingOrSizing()
             map:SetUserPlaced(false)  -- 由档案保存位置，避免引擎重放旧锚点
+            if compactMap() then return end
             local x,y=map:GetCenter()
             if x and y then
-                local sw,sh=DFUI:GetScreenSizeFor(map)
+                local sw,sh=mapScreen(map)
                 db.windowX=x-sw/2
                 db.windowY=y-sh/2
                 window()  -- 重锚回屏幕中心，保持下次打开和再次缩放的位置一致
@@ -228,35 +545,90 @@ function N:MapLayers(frame,window)
             map:SetAlpha(db.windowAlpha)
         elseif window or (not IsShiftKeyDown() and not IsControlKeyDown()) then
             local scale=clamp(map:GetScale()+arg1*.1,.5,1.6)
-            if window then
+            -- 缩小态有独立的原生比例，滚轮只改变本次显示。
+            if window and not compactMap() then
                 db.windowScale=scale
                 window()
             else
                 map:SetScale(scale)
+                if map.dfLimitJournal then map.dfLimitJournal(scale) end
             end
         end
     end)
     local f=CreateFrame("Frame",nil,b)
     f:SetAllPoints(b)
     f:SetFrameLevel(b:GetFrameLevel()+5)
-    local cursor=f:CreateFontString(nil,"OVERLAY","GameFontNormal")
-    local player=f:CreateFontString(nil,"OVERLAY","GameFontNormal")
-    cursor:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",8,6)
-    player:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-8,6)
-    local function coords(x,y)
-        if not x or not y or x<0 or x>1 or y<0 or y>1 or (x==0 and y==0) then return "--" end
-        return string.format("%.1f, %.1f",x*100,y*100)
+    local bar=self:MapFooter(frame)
+    bar.explore=explorationButton(bar)
+    local function refreshExploration() reveal(bar.explore) end
+    local cursor,player=bar.cursor,bar.player
+    local function coords(label,prefix,x,y)
+        local whole=db.wholeCoords
+        if label.dfPrefix==prefix and label.dfX==x and label.dfY==y and label.dfWhole==whole then return end
+        label.dfPrefix,label.dfX,label.dfY,label.dfWhole=prefix,x,y,whole
+        local text=""
+        if prefix then
+            local valid=x and y and x>=0 and x<=1 and y>=0 and y<=1 and (x~=0 or y~=0)
+            text=prefix..(valid and string.format(whole and "%.0f, %.0f" or "%.1f, %.1f",x*100,y*100) or "--")
+        end
+        if label.dfCoords~=text then
+            label.dfCoords=text
+            label:SetText(text)
+        end
+    end
+    -- pfQuest 开图时主动升层，Hide 会写入 showtracker。只临时调整相交的
+    -- 原版追踪框，不碰其缓存、锚点和显隐，其他插件接管后也不抢回层级。
+    local lowered
+    local function releaseTracker()
+        if lowered and lowered.strata=="FULLSCREEN_DIALOG" and lowered:GetFrameStrata()=="BACKGROUND" then
+            lowered:SetFrameStrata("FULLSCREEN_DIALOG")
+        end
+        lowered=nil
+    end
+    local function updateTracker()
+        local tracker=pfQuest and pfQuest.tracker
+        if not tracker or tracker~=pfQuestMapTracker or not tracker:IsVisible()
+            or tracker.strata~="FULLSCREEN_DIALOG" then
+            if lowered then releaseTracker() end
+            return
+        end
+        if lowered and lowered~=tracker then releaseTracker() end
+        local hit=overlaps(frame,tracker)
+        if hit and tracker:GetFrameStrata()=="FULLSCREEN_DIALOG" then
+            tracker:SetFrameStrata("BACKGROUND")
+            lowered=tracker
+        elseif hit==false and lowered then releaseTracker() end
     end
     local nextTick=0
+    local parentW,parentH
+    local function rememberSize()
+        parentW,parentH=UIParent:GetWidth(),UIParent:GetHeight()
+    end
     f:SetScript("OnUpdate",function()
         if GetTime()<nextTick then return end
         nextTick=GetTime()+.1
-        if N:On(10) and b:GetLeft() and b:GetWidth()>0 and b:GetHeight()>0 then
+        -- 1.12 没有 10.1 的整套尺寸事件。复用坐标采样，只在视口尺寸改变时重新限位。
+        if map.dfSidebarWidth and map.dfFitJournal and map.dfLimitJournal then
+            local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+            if w and h and w>0 and h>0 and (w~=parentW or h~=parentH) then
+                if parentW then
+                    if compactMap() then map.dfLimitJournal() else map.dfFitJournal() end
+                end
+                parentW,parentH=w,h
+            end
+        end
+        updateTracker()
+        local external=bar.explore.external
+        if (external and external:GetChecked()~=bar.explore.revealing)
+            or (not N:Own(45) and external~=N:MapRevealControl()) then refreshExploration() end
+        local enabled=N:On(10)
+        if enabled and db.cursorCoords and b:GetLeft() and b:GetTop() and b:GetWidth()>0 and b:GetHeight()>0 then
             local x,y=GetCursorPosition()
             local s=b:GetEffectiveScale()
-            cursor:SetText("光标 "..coords((x/s-b:GetLeft())/b:GetWidth(),(b:GetTop()-y/s)/b:GetHeight()))
-            player:SetText("玩家 "..coords(GetPlayerMapPosition("player")))
-        else cursor:SetText("") player:SetText("") end
+            coords(cursor,"光标 ",(x/s-b:GetLeft())/b:GetWidth(),(b:GetTop()-y/s)/b:GetHeight())
+        else coords(cursor) end
+        if enabled and db.playerCoords then coords(player,"玩家 ",GetPlayerMapPosition("player"))
+        else coords(player) end
         checkMarker(f)
         members("WorldMap")
     end)
@@ -275,18 +647,17 @@ function N:MapLayers(frame,window)
     f:RegisterEvent("ADDON_LOADED")
     f:RegisterEvent("WORLD_MAP_UPDATE")
     f:SetScript("OnEvent",function()
-        if event=="ADDON_LOADED" then setupBattle() else reveal() end
+        if event=="ADDON_LOADED" then setupBattle() else refreshExploration() end
     end)
-    hook(map,"OnHide",clear)
-    hook(map,"OnShow",reveal)
+    hook(map,"OnHide",function()
+        parentW,parentH=nil,nil
+        releaseTracker()
+        bar.explore:Hide()
+        clear()
+    end)
+    hook(map,"OnShow",function() rememberSize() refreshExploration() end)
+    if map:IsShown() then rememberSize() refreshExploration() end
     if N:Own(45) then
-        local cb=CreateFrame("CheckButton","DFUIRevealMap",map,"UICheckButtonTemplate")
-        cb:SetWidth(20) cb:SetHeight(20)
-        DFUI.tools.CheckboxArea(cb,0,48,1)
-        DFUIRevealMapText:SetFont(DFUI.Typography.face,DFUI.Typography.body,"OUTLINE")
-        cb:SetPoint("TOPRIGHT",b,"TOPRIGHT",-185,21)
-        DFUIRevealMapText:SetText("未探索")
-        cb:SetScript("OnClick",function() DFUI.gui.Settings:Shortcut("WorldMap","reveal",cb:GetChecked() and true or false) end)
-        DFUI:NewCallbacks("WorldMap",{reveal=function(v) cb:SetChecked(v) reveal() end,markers=reveal})
+        DFUI:NewCallbacks("WorldMap",{reveal=refreshExploration,markers=refreshExploration})
     end
 end

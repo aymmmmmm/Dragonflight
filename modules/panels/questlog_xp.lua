@@ -33,9 +33,9 @@ DFUI:NewMod("QuestLogXP", 6, function()
         local pLevel = UnitLevel("player")
         local maxLevel = MAX_PLAYER_LEVEL or 60
         if pLevel >= maxLevel then
-            return { kind = "money", value = money }
+            return "money", money
         end
-        return { kind = "xp", value = scaleXP(fullXP, pLevel, lvl) }
+        return "xp", scaleXP(fullXP, pLevel, lvl)
     end
 
     -- 铜 -> "Xg Ys Zc"，0 返回 nil
@@ -44,27 +44,12 @@ DFUI:NewMod("QuestLogXP", 6, function()
         local g = math.floor(c / 10000)
         local s = math.floor((c - g * 10000) / 100)
         local cc = c - g * 10000 - s * 100
+        local cn=GetLocale()=="zhCN" or GetLocale()=="zhTW"
         local out = ""
-        if g > 0 then out = out .. g .. "g" end
-        if s > 0 then out = out .. (out ~= "" and " " or "") .. s .. "s" end
-        if cc > 0 then out = out .. (out ~= "" and " " or "") .. cc .. "c" end
+        if g > 0 then out = out .. g .. (cn and "金" or "g") end
+        if s > 0 then out = out .. (out ~= "" and " " or "") .. s .. (GetLocale()=="zhTW" and "銀" or cn and "银" or "s") end
+        if cc > 0 then out = out .. (out ~= "" and " " or "") .. cc .. (GetLocale()=="zhTW" and "銅" or cn and "铜" or "c") end
         return out
-    end
-
-    -- ===== ID 优先：pfQuest 解析（很贵，按标题缓存）=====
-    local qidByTitle = {}
-    local function resolveQID(qlogid, title)
-        local q = qidByTitle[title]
-        if q ~= nil then return q or nil end
-        local qid
-        if pfDatabase and pfDatabase.GetQuestIDs then
-            local qids = pfDatabase:GetQuestIDs(qlogid)
-            if qids and type(qids) == "table" and table.getn(qids) > 0 then
-                qid = qids[1]
-            end
-        end
-        qidByTitle[title] = qid or false
-        return qid
     end
 
     -- ===== 按名兜底：pfQuest 没装/解析失败时，用任务日志标题(中/英)查 name 索引 =====
@@ -81,22 +66,23 @@ DFUI:NewMod("QuestLogXP", 6, function()
         return v[1]                            -- 无等级匹配则取第一条
     end
 
-    -- 生成行尾文本：ID优先 -> 按名兜底 -> 扫描兜底 -> 未知
-    local function resolveText(qlogid, title, level)
-        local qid = resolveQID(qlogid, title)
+    -- 与地图共用 pfQuest 的只读索引。GetQuestIDs 可能临时选中其它任务，搜索和滚动不调用。
+    local function resolveText(qlogid, title, level, lookup)
+        local qid=DFUI.Tweaks.JournalID(qlogid,title,lookup)
         if not (qid and DB and DB[qid]) then   -- pfQuest 拿不到 / ID 不在表里
             local nid = resolveByName(title, level)
             if nid then qid = nid end
         end
-        local info = resolve(qid, level)
-        if info then
-            if info.kind == "money" then
-                local m = formatMoney(info.value)
-                return m and ("(+" .. m .. ")") or "(+0xp)"
-            end
-            return "(+" .. info.value .. "xp)"
-        end
-        return "(+?xp)"
+        local kind,value = resolve(qid, level)
+        if kind == "money" then return formatMoney(value) end
+        if value and value>0 then return value .. " XP" end
+    end
+
+    -- V2 行在绘制前为奖励和标签预留宽度。单独启用经验模块时仍支持原生列表。
+    DFUI.QuestRewardText=resolveText
+    if QuestLogFrame and QuestLogFrame.dfJournal then
+        if QuestLogFrame:IsVisible() then QuestLogFrame.dfJournal:Refresh() end
+        return
     end
 
     -- ===== 渲染 =====
@@ -113,8 +99,9 @@ DFUI:NewMod("QuestLogXP", 6, function()
     end
 
     local function updateListXP()
-        if not QuestLogFrame:IsVisible() then return end
+        if not QuestLogFrame:IsVisible() or QuestLogFrame.dfJournal or not DFUI.Tweaks.JournalIDs then return end
         local n = GetNumQuestLogEntries()
+        local lookup=DFUI.Tweaks:JournalIDs()
         local offset = FauxScrollFrame_GetOffset(QuestLogListScrollFrame)
         for i = 1, QUESTS_DISPLAYED do
             local button = _G["QuestLogTitle"..i]
@@ -129,7 +116,8 @@ DFUI:NewMod("QuestLogXP", 6, function()
                 if questIndex > n or isHeader or not title or title == "" or not nameFS then
                     fs:Hide()
                 else
-                    fs:SetText(resolveText(questIndex, title, level))
+                    local reward=resolveText(questIndex,title,level,lookup)
+                    fs:SetText(reward and (" (+"..reward..")") or "")
 
                     -- 难度色（按任务等级）
                     local c = level and level > 0 and GetDifficultyColor and GetDifficultyColor(level)

@@ -91,6 +91,7 @@ do
     GetPlayerMapPosition=function() return .15,.43 end
     WorldMapRaid1=track(CreateFrame())
     WorldMapRaid1Icon=track(CreateFrame())
+    WorldMapRaid1.unit="raid1"
     db.WorldMap.memberColors=true
     db.WorldMap.coordinates=true
     tick(f)
@@ -101,12 +102,107 @@ do
     end
     assert(cursor and player)
     assert(WorldMapRaid1Icon.alpha==0 and strfind(WorldMapRaid1.last.tex[1],"circleraid"))
+    do
+        local cls,name,party,exists=UnitClass,UnitName,GetNumPartyMembers,UnitExists
+        local raid,pos,same=GetNumRaidMembers,GetPlayerMapPosition,UnitIsUnit
+        GetNumPartyMembers=function() return 1 end
+        GetNumRaidMembers=function() return 4 end
+        UnitExists=function() return true end
+        UnitIsUnit=function(u,v) return u=="raid1" and v=="player" end
+        UnitClass=function(u) if u=="raid3" then return "Shaman","SHAMAN" end return "Mage","MAGE" end
+        UnitName=function(u) if u=="party1" or u=="raid3" then return "Three" end return u end
+        GetPlayerMapPosition=function(u) if u=="raid2" then return 0,0 end return .15,.43 end
+        local function check(frame,icon)
+            local t=frame.last
+            assert(icon.alpha==0 and t:IsShown() and strfind(t.tex[1],"circleparty"))
+            assert(t.tint[1]==DFUI:GetClassColor("SHAMAN").r)
+        end
+        WorldMapRaid1.unit="raid3"
+        tick(f)
+        check(WorldMapRaid1,WorldMapRaid1Icon)
+        do
+            local icon,overlay=WorldMapRaid1Icon,WorldMapRaid1.last
+            local ct,pt,alpha,show,c,n=cursor.SetText,player.SetText,icon.SetAlpha,overlay.Show,UnitClass,UnitName
+            local function redundant() error("unchanged map label or icon redrawn") end
+            cursor.SetText,player.SetText,icon.SetAlpha,overlay.Show=redundant,redundant,redundant,redundant
+            UnitClass=function(unit) assert(unit~="raid3","unchanged unit reclassified") return c(unit) end
+            for i=1,10 do tick(f) end
+            cursor.SetText,player.SetText,icon.SetAlpha,overlay.Show=ct,pt,alpha,show
+            UnitName=function(u) if u=="raid3" then return "Replacement" end return n(u) end
+            UnitClass=function() return "Mage","MAGE" end
+            tick(f)
+            assert(overlay.tint[1]==DFUI:GetClassColor("MAGE").r and strfind(overlay.tex[1],"circleraid"))
+            UnitName,UnitClass=n,c
+            tick(f)
+            check(WorldMapRaid1,icon)
+            db.WorldMap.coordinates=false
+            tick(f)
+            assert(cursor.text=="" and player.text=="")
+            db.WorldMap.coordinates=true
+            tick(f)
+            assert(cursor.text=="光标 50.0, 25.0" and player.text=="玩家 15.0, 43.0")
+            db.WorldMap.cursorCoords,db.WorldMap.wholeCoords=false,true
+            tick(f)
+            assert(cursor.text=="" and player.text=="玩家 15, 43")
+            db.WorldMap.cursorCoords,db.WorldMap.playerCoords=true,false
+            tick(f)
+            assert(cursor.text=="光标 50, 25" and player.text=="")
+            db.WorldMap.playerCoords,db.WorldMap.wholeCoords=true,false
+            tick(f)
+            assert(cursor.text=="光标 50.0, 25.0" and player.text=="玩家 15.0, 43.0")
+            log("PASS: idle map writes, member replacement in same slot and coordinate toggles")
+        end
+        WorldMapRaid1.name="BG"
+        tick(f)
+        assert(not WorldMapRaid1.last:IsShown() and WorldMapRaid1Icon.alpha==1)
+        WorldMapRaid1.name,WorldMapRaid1.unit=nil,nil
+        tick(f)
+        assert(WorldMapRaid1Icon.alpha==1)
+        WorldMapRaid1.unit="raid1"
+        BattlefieldMinimap=track(CreateFrame())
+        BattlefieldMinimapRaid1=track(CreateFrame())
+        BattlefieldMinimapRaid1.unit="raid1"
+        BattlefieldMinimapRaid1Icon=track(CreateFrame())
+        BattlefieldMinimapRaid1Icon:SetAlpha(.65)
+        local count=table.getn(frames)
+        fire(f,"ADDON_LOADED","Blizzard_BattlefieldMinimap")
+        local driver=frames[count+1]
+        tick(driver)
+        check(BattlefieldMinimapRaid1,BattlefieldMinimapRaid1Icon)
+        BattlefieldMinimapRaid1.name="BG"
+        tick(driver)
+        assert(BattlefieldMinimapRaid1Icon.alpha==.65 and not BattlefieldMinimapRaid1.last:IsShown())
+        BattlefieldMinimapRaid1.name=nil
+        GetPlayerMapPosition=function() return .1,.2 end
+        tick(driver)
+        assert(strfind(BattlefieldMinimapRaid1.last.tex[1],"circleraid"))
+        GetNumRaidMembers=function() return 0 end
+        tick(driver)
+        assert(BattlefieldMinimapRaid1Icon.alpha==.65)
+        GetNumRaidMembers=raid
+        db.WorldMap.memberColors=false
+        tick(driver)
+        db.WorldMap.memberColors=true
+        BattlefieldMinimap,BattlefieldMinimapRaid1,BattlefieldMinimapRaid1Icon=nil,nil,nil
+        UnitClass,UnitName,GetNumPartyMembers,UnitExists=cls,name,party,exists
+        GetPlayerMapPosition,UnitIsUnit=pos,same
+        log("PASS: world and battlefield unit filtering, same party, named fallback and roster remap")
+    end
     db.WorldMap.memberColors=false
     GetCursorPosition=function() return 0,0 end
     GetPlayerMapPosition=function() return 0,0 end
     tick(f)
     assert(player.text=="玩家 --" and cursor.text=="光标 --")
     assert(WorldMapRaid1Icon.alpha==1 and not WorldMapRaid1.last:IsShown())
+    local partySize=GetNumPartyMembers
+    GetNumPartyMembers=function() error("disabled map colors polled party") end
+    tick(f)
+    GetNumPartyMembers=partySize
+    db.WorldMap.memberColors=true
+    tick(f)
+    assert(WorldMapRaid1Icon.alpha==0 and WorldMapRaid1.last:IsShown())
+    db.WorldMap.memberColors=false
+    tick(f)
     IsShiftKeyDown=function() return true end
     arg1=-100 WorldMapFrame:GetScript("OnMouseWheel")()
     assert(db.WorldMap.windowAlpha==.25)

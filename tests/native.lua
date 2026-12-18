@@ -144,7 +144,8 @@ N:After(mock,"call",function(self,x,y) seen=x+y end)
 local a,b,c=mock:call(2,3)
 assert(a==2 and b==nil and c==3 and seen==5)
 local U,C=DFUI_Libs.libunitscan,DFUI_Libs.libcast
-local fire=locale=="zhCN" and "火球术" or "Fireball"
+local fire=({zhCN="火球术",deDE="Feuerball",esES="Bola de Fuego",frFR="Boule de feu",
+    koKR="화염구",ruRU="Огненный шар"})[locale] or "Fireball"
 C:Compile("%2$s (%1$s).",1,2,"start")
 C:Compile("打断%s的%s。",1,2,"stop")
 C:Log(fire.." (甲).")
@@ -911,23 +912,25 @@ DFUI.tempDB.WorldMap.reveal=true
 local window=N:MapWindow()
 assert(window)
 local begin=table.getn(frames)
-N:MapLayers(CreateFrame(),window)
+local mapHost=CreateFrame()
+N:MapLayers(mapHost,window)
+local explore=assert(mapHost.mapFooter.explore)
+local built=table.getn(frames)
 local function visible()
     local n=0
-    for i=begin+1,table.getn(frames) do if frames[i]:IsShown() then n=n+1 end end
+    for i=begin+1,built do if frames[i]:IsShown() then n=n+1 end end
     return n
 end
 local max=visible()
-local built=table.getn(frames)
 local function render() DFUI:TriggerCallback("WorldMap_reveal_changed",true) end
 num=table.getn(DFUI_Libs.mapVanilla.Durotar)
 render()
 local bare=visible()
-assert(max>bare)
+assert(max>bare and explore:IsShown() and explore.found==num and explore.total==num)
 num=0
 for i=1,20 do
     area="Durotar" render() assert(visible()==max)
-    area="unknown" render() assert(visible()==bare)
+    area="unknown" render() assert(explore:IsShown() and not explore.available and visible()==bare)
 end
 assert(table.getn(frames)==built)
 do
@@ -955,13 +958,118 @@ do
     assert(tip:IsShown() and strfind(tip.line,row[1],1,true),"missing exploration marker tooltip")
     num=1 render()
     assert(not tip:IsShown())
+    local oldOverlay,writes=GetMapOverlayInfo,0
+    for i=begin+1,built do
+        frames[i].SetTexCoord=function() writes=writes+1 end
+    end
+    for i=1,10 do render() end
+    assert(writes==0,"unchanged exploration redrawn")
+    GetMapOverlayInfo=function() return oldOverlay(2) end
+    render()
+    assert(writes>0,"replaced overlay at identical count was missed")
+    watch:GetScript("OnUpdate")()
+    assert(tip:IsShown(),"restored marker not hittable")
+    for i=begin+1,built do frames[i].SetTexCoord=nil end
+    GetMapOverlayInfo=oldOverlay
     num=0 render()
     tip:SetOwner(UIParent) tip:Show()
     watch:GetScript("OnUpdate")()
     area="unknown" render()
     assert(tip:IsShown() and tip:IsOwned(UIParent),"map stole another tooltip")
     WorldMapTooltip=nil
+    do
+        local old,oldTracker=pfQuest,pfQuestMapTracker
+        local tracker,changes=CreateFrame(),0
+        tracker.real,tracker.strata="FULLSCREEN_DIALOG","FULLSCREEN_DIALOG"
+        function tracker:GetFrameStrata() return self.real end
+        function tracker:SetFrameStrata(s) self.real=s changes=changes+1 end
+        function tracker:GetLeft() return 20 end
+        function tracker:GetRight() return 160 end
+        function tracker:GetBottom() return 0 end
+        function tracker:GetTop() return 100 end
+        function mapHost:GetEffectiveScale() return .5 end
+        function mapHost:GetLeft() return self.edge end
+        function mapHost:GetRight() return 800 end
+        function mapHost:GetBottom() return 30 end
+        function mapHost:GetTop() return 700 end
+        pfQuest,pfQuestMapTracker={tracker=tracker},tracker
+        local tick=watch:GetScript("OnUpdate")
+        tick()
+        mapHost.edge=320 tick()
+        assert(changes==0,"tracker moved before layout or on adjacent edges")
+        mapHost.edge=300 tick() tick()
+        assert(changes==1 and tracker.real=="BACKGROUND" and tracker.strata=="FULLSCREEN_DIALOG" and tracker:IsShown())
+        mapHost.edge=322 tick()
+        assert(changes==2 and tracker.real=="FULLSCREEN_DIALOG")
+        mapHost.edge=300 tick()
+        WorldMapFrame:GetScript("OnHide")()
+        assert(changes==4 and tracker.real=="FULLSCREEN_DIALOG")
+        tick() tracker.real="HIGH" mapHost.edge=322 tick()
+        assert(changes==5 and tracker.real=="HIGH","overrode another addon's strata")
+        pfQuest,pfQuestMapTracker=old,oldTracker
+        log("PASS: pfQuest tracker overlap, scale, release and external strata")
+        local w,fit,side=UIParent.GetWidth,WorldMapFrame.dfFitJournal,WorldMapFrame.dfSidebarWidth
+        local count=0
+        WorldMapFrame.dfSidebarWidth=359
+        WorldMapFrame.dfFitJournal=function() count=count+1 end
+        tick()
+        function UIParent:GetWidth() return 1366 end
+        tick() tick()
+        assert(count==1,"viewport fit missing or repeated at unchanged size")
+        UIParent.GetWidth,WorldMapFrame.dfFitJournal,WorldMapFrame.dfSidebarWidth=w,fit,side
+        log("PASS: resize fit without repeated layout")
+    end
     GetTime,GetCursorPosition=previous,position
+end
+do
+    local get,gui=GetMapOverlayInfo,DFUI.gui
+    DFUI.gui={Settings={Shortcut=function(_,m,k,v)
+        assert(m=="WorldMap" and k=="reveal")
+        DFUI:SetTempDB(m,k,v)
+    end}}
+    area="Elwynn"
+    num=3
+    GetMapOverlayInfo=function(i)
+        if i==3 then return "Interface/WorldMap/Elwynn/CUSTOM" end
+        return "Interface/WorldMap/Elwynn/NorthshireValley.blp"
+    end
+    render()
+    assert(explore:IsShown() and explore.found==1 and explore.total==12 and explore.revealing)
+    assert(explore.label:GetText()=="未探索 11")
+    explore:GetScript("OnClick")()
+    assert(not DFUI.tempDB.WorldMap.reveal and not explore.revealing and explore.found==1 and visible()==bare)
+    explore:GetScript("OnClick")()
+    assert(DFUI.tempDB.WorldMap.reveal and explore.revealing and explore.found==1 and visible()>bare)
+    local owner,prior=N.external[45],shagutweaks_mapreveal_onmap
+    N.external[45]=true
+    shagutweaks_mapreveal_onmap=nil
+    render()
+    assert(explore:IsShown() and not explore.available and visible()==bare)
+    local cb=CreateFrame("CheckButton")
+    cb.text=CreateFrame()
+    cb.text:SetText("Reveal Unexplored")
+    function cb:GetPoint() return unpack(self.point) end
+    function cb:GetNumPoints() return 1 end
+    function cb:GetChecked() return self.checked end
+    function cb:Click() self.checked=not self.checked self:GetScript("OnClick")() end
+    cb:SetScript("OnClick",noop)
+    cb:SetPoint("TOPLEFT",WorldMapButton,"TOPLEFT",1,19)
+    shagutweaks_mapreveal_onmap=cb
+    render()
+    assert(cb.point[2]==explore and cb.text:GetText()=="" and explore.external==cb)
+    explore:GetScript("OnClick")()
+    assert(cb.checked and explore.revealing)
+    explore:GetScript("OnClick")()
+    assert(not cb.checked and DFUI.tempDB.WorldMap.reveal)
+    explore:GetScript("OnHide")()
+    assert(cb.point[2]==WorldMapButton and cb.point[5]==19 and cb.text:GetText()=="Reveal Unexplored")
+    cb:SetPoint("LEFT",UIParent,"LEFT",40,30)
+    render()
+    assert(cb.point[2]==UIParent)
+    N.external[45],shagutweaks_mapreveal_onmap=owner,prior
+    log("PASS: Shagu exploration checkbox, reset and custom anchor")
+    area="unknown" render()
+    GetMapOverlayInfo,DFUI.gui,num=get,gui,0
 end
 log("PASS: map difference, 20 zone cycles, stable pool, scaled marker tooltip, external tooltip ownership")
 local oldInfo=GetItemInfo

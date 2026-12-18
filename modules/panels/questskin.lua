@@ -7,6 +7,26 @@ setfenv(1, DFUI:GetEnv())
 
 -- 纹理隐藏/羊皮纸/头像 复用 paperdoll.lua 工厂（DFUI.HidePanelTextures/CreateParchment/AttachPortrait）
 
+-- 书本自带透明留白。沿用金属角圆心，只放大书本，不改变其他面板的头像。
+function DFUI.SetQuestBookIcon(icon)
+    icon:SetTexture("Interface\\QuestFrame\\UI-QuestLog-BookIcon")
+    icon:SetWidth(60)
+    icon:SetHeight(60)
+end
+
+-- 原生物品与法术共用奖励格，法术分支不重置物品的红色和选择状态。
+function DFUI.ResetQuestSpellArt(state)
+    for i = 1, MAX_NUM_ITEMS or 10 do
+        local button = getglobal(state .. "Item" .. i)
+        if button and button:IsShown() and button.rewardType == "spell" then
+            button.type = nil
+            button:SetID(0)
+            SetItemButtonTextureVertexColor(button, 1, 1, 1)
+            SetItemButtonNameFrameVertexColor(button, 1, 1, 1)
+        end
+    end
+end
+
 -- 共通换皮，返回 customBg（caller 用来接 minimal 滚动条 / 定位底部按钮）
 function DFUI.SkinQuestStyleFrame(frame, opts)
     if not frame then return nil end
