@@ -548,27 +548,31 @@ local function health(x,y,w,h,unit,d,fraction,overflow)
     local predict=db.HealPredict
     local key=({player="showPlayer",target="showTarget",party="showParty",focus="showFocus"})[unit]
     local edge=x+w*fraction
+    local top,fillH=DFUI.HealthFillBounds(h)
+    local fillY=y-top
     if predict.enabled and key and predict[key] and not overflow then
         local length=math.min(P.mode==12 and .4 or .16,1+predict.predictOverheal/100-fraction)*w
         local color=predict.predictColor
-        box(edge,y-h*.13,length,h*.7,color[1],color[2],color[3],predict.predictAlpha,"BORDER")
+        box(edge,fillY,length,fillH,color[1],color[2],color[3],predict.predictAlpha,"BORDER")
         edge=edge+length
     end
     local sh=db.Shield
     if unit~="player" or not sh.enabled or not sh.shieldShowBar or P.mode==12 then return end
     local width=math.min(x+w-edge,w*.096)
     if width>0 then
-        local t=tile(edge,y-h*.13,width,h*.7,media.."shield-fill.blp","BORDER")
+        local t=tile(edge,fillY,width,fillH,media.."shield-fill.blp","BORDER")
         local v=sh.shieldTint
         t:SetVertexColor(v[1],v[2],v[3],sh.shieldAlpha)
         if sh.shieldOverlay then
-            local stripe=tile(edge,y-h*.13,width,h*.7,media.."shield-overlay.blp","ARTWORK")
-            stripe:SetTexCoord(0,width/32,0,h*.7/32)
+            local stripe=tile(edge,fillY,width,fillH,media.."shield-overlay.blp","ARTWORK")
+            stripe:SetTexCoord(0,width/32,0,fillH/32)
             stripe:SetAlpha(sh.shieldAlpha)
         end
     end
     if overflow and sh.shieldGlow then
-        tile(x+w+sh.shieldGlowOffset,y,sh.shieldGlowWidth,h,media.."shield-overshield.blp"):SetAlpha(sh.shieldAlpha)
+        local glow=tile(x+w+sh.shieldGlowOffset,fillY,sh.shieldGlowWidth,fillH,media.."shield-overshield.blp")
+        glow:SetBlendMode("ADD")
+        glow:SetAlpha(sh.shieldAlpha)
     end
 end
 

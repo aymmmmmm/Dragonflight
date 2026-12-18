@@ -1127,6 +1127,7 @@ local function previewTests()
             end
         end
         assert(red==2)
+        db.Shield.shieldShowBar,db.Shield.shieldOverlay,db.Shield.shieldGlow=true,true,true
         for _,style in ipairs(DFUI.defaults.Player.eliteBorder[3]) do
             d.eliteBorder=style
             P:Select("Unit",1)
@@ -1140,12 +1141,21 @@ local function previewTests()
             -- Stock art: portrait ring is at u=183/256, v=43/128.
             assert(math.abs(portrait.x+portrait.w/2-(frame.x+73))<=2 and math.abs(portrait.y-portrait.h/2-(frame.y-43))<=2)
             assert(hp.x==frame.x+100 and hp.y==frame.y-29)
+            local shield=assert(findTexture("shield-fill"))
+            local stripe=assert(findTexture("shield-overlay"))
+            assert(shield.y==hp.y-hp.h*5/32 and shield.h==hp.h*20/32)
+            assert(stripe.y==shield.y and stripe.h==shield.h and stripe.uv[4]==shield.h/32)
             assert(hasText("66%") and hasText("53%") and hasText("1590/3000") and hasText(hpText) and not hasText("+480"))
             local first=findTexture("FrostBolt02")
             local fourth=findTexture("ShadowBolt")
             assert(first.x==fourth.x and fourth.y==first.y-a.playerAuraSpacing-a.playerAuraSize)
             checkBounds(style)
         end
+        P:Select("Unit",8)
+        local full=assert(findTexture("healthDF2.tga"))
+        local glow=assert(findTexture("shield-overshield"))
+        assert(glow.blend=="ADD" and not findTexture("shield-fill"))
+        assert(glow.y==full.y-full.h*5/32 and glow.h==full.h*20/32)
         P:Select("Unit",2)
         assert(findTexture("FrameDF1.blp").uv[1]==0 and not findTexture("shield-fill") and not hasText(hpText) and hasText("3.3k/5.0k"))
         assert(math.abs(P.textures[2].x+31-(findTexture("FrameDF1.blp").x+185))<2)

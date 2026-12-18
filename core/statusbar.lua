@@ -16,6 +16,13 @@ local PULSE_CURVE = 0.7
 local CUTOUT_DURATION = .3
 local CUTOUT_ALPHA = 1
 local ABSORB_PATH = 'Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\'
+local HEALTH_DF = ABSORB_PATH .. 'healthDF2.tga'
+
+-- healthDF2 的 32 行中，主体为第 5 到 24 行（从 0 起算）。
+-- 护盾素材没有血条的透明留白，实装和预览都按主体计算上沿和高度。
+function DFUI.HealthFillBounds(height)
+    return height * (5 / 32), height * (20 / 32)
+end
 
 -- Cutout texture pool per bar (avoids permanent texture allocation leak)
 local cutoutPools = setmetatable({}, { __mode = "k" })
@@ -533,6 +540,11 @@ function CreateStatusBar(parent, width, height, animConfig)
         local W = self:GetWidth()
         local H = self:GetHeight()
 
+        local top = 0
+        if self.cutoutTexture == HEALTH_DF then
+            top, H = DFUI.HealthFillBounds(H)
+        end
+
         -- 起点 = 血量末端(+预读段), 即 retail 的 appendTexture 链
         -- (unitframe.lua:395-404: 护盾接在治疗预读之后)
         local hpPct = self.val_ / self.max
@@ -564,7 +576,7 @@ function CreateStatusBar(parent, width, height, animConfig)
         --    所以 TexCoord 保持默认(纵向取满), 只改宽度。
         if want > 0.5 then
             A.fill:ClearAllPoints()
-            A.fill:SetPoint('TOPLEFT', self, 'TOPLEFT', startX, 0)
+            A.fill:SetPoint('TOPLEFT', self, 'TOPLEFT', startX, -top)
             A.fill:SetWidth(want)
             A.fill:SetHeight(H)
             A.fill:SetVertexColor(tint[1], tint[2], tint[3], 1)
@@ -592,7 +604,7 @@ function CreateStatusBar(parent, width, height, animConfig)
                 -- 这会损失该段的平铺重复, 但绝不越界、也绝不新建纹理破坏叠放次序。
                 if used == slots and rest > TS then w = rest end
                 t:ClearAllPoints()
-                t:SetPoint('TOPLEFT', self, 'TOPLEFT', startX + (used - 1) * TS, 0)
+                t:SetPoint('TOPLEFT', self, 'TOPLEFT', startX + (used - 1) * TS, -top)
                 local u2 = w / TS
                 if u2 > 1 then u2 = 1 end
                 t:SetWidth(w)
@@ -609,8 +621,8 @@ function CreateStatusBar(parent, width, height, animConfig)
         if over and self.absorbGlowShow ~= false then
             local off = self.absorbGlowOffset or -7
             A.glow:ClearAllPoints()
-            A.glow:SetPoint('TOPLEFT', self, 'TOPRIGHT', off, 0)
-            A.glow:SetPoint('BOTTOMLEFT', self, 'BOTTOMRIGHT', off, 0)
+            A.glow:SetPoint('TOPLEFT', self, 'TOPRIGHT', off, -top)
+            A.glow:SetHeight(H)
             A.glow:SetWidth(self.absorbGlowWidth or 16)
             A.glow:SetAlpha(alpha)
             A.glow:Show()
