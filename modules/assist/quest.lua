@@ -50,10 +50,10 @@ end
 local function takeReward()
     local n = GetNumQuestChoices()
     if n > 1 then return end           -- 多选奖励：留给玩家手动选
-    if n == 1 then
-        GetQuestReward(1)              -- 单选奖励：必须 GetQuestReward 选中才交得掉
-    elseif QuestFrameCompleteQuestButton then
-        QuestFrameCompleteQuestButton:Click()   -- 无奖励选择：点完成即可
+    if QuestFrameCompleteQuestButton and QuestFrameRewardPanel then
+        -- 即使关闭任务换肤，单选也须经过本机扣款确认。
+        QuestFrameRewardPanel.itemChoice = n
+        QuestFrameCompleteQuestButton:Click()
     end
 end
 

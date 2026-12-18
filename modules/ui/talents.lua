@@ -142,24 +142,32 @@ DFUI:NewMod("Talents", 1, function()
         for i = 1, table.getn(prereqs), 3 do
             local tier, column = prereqs[i], prereqs[i + 1]
             if tier and column then
-                local node = branchArrays[tab][tier][column]
+                local row = branchArrays[tab][tier]
+                local node = row and row[column]
                 if node and node.id then
                     local _, _, _, _, pRank, pMaxRank = GetPlannedTalentInfo(tab, node.id)
-                    prereqs[i + 2] = (pRank == pMaxRank) and 1 or nil
+                    prereqs[i + 2] = pMaxRank and (pRank == pMaxRank) and 1 or nil
+                else
+                    prereqs[i + 2] = nil
                 end
             end
         end
         return unpack(prereqs)
     end
 
+    -- 每次重绘按实际节点重新累计，旧方案的同层、高层投入不能反向解锁。
+    local pointsBelow = {{}, {}, {}}
     -- 规划的悬停提示、点击和滚轮共用同一套限制，检查过程不写方案。
     local function AddLimit(plan, tab, id)
-        local _, _, tier, _, _, maxRank = GetTalentInfo(tab, id)
+        local talent, _, tier, _, actual, maxRank = GetTalentInfo(tab, id)
+        if not talent or not tier or not actual or not maxRank or (GetNumTalents(tab) or 0)<(treeFrames[tab].nodeCount or id) then
+            return "天赋数据未就绪"
+        end
         if (plan[tab][id] or 0) >= maxRank then return "已满级" end
         if plan.points >= MAX_TALENT_POINTS then
             return "规划点数已用尽", "右键移除其他天赋的 1 点后再加。"
         end
-        local need, spent = (tier - 1) * 5, plan[tab].points
+        local need, spent = (tier - 1) * 5, pointsBelow[tab][tier] or 0
         if spent < need then
             local name = GetTalentTabInfo(tab) or "本系"
             return name .. "还差 " .. (need - spent) .. " 点", "本系已投入 " .. spent .. "/" .. need .. " 点。"
@@ -171,10 +179,13 @@ DFUI:NewMod("Talents", 1, function()
             if node and node.id then
                 local rank = plan[tab][node.id] or 0
                 local name, _, _, _, _, maximum = GetTalentInfo(tab, node.id)
+                if not name or not maximum then return "天赋数据未就绪" end
                 if rank < maximum then
                     return "前置天赋未满", "先将" .. name .. "从 " .. rank .. "/" .. maximum ..
                         " 加到 " .. maximum .. "/" .. maximum .. "。", node.id
                 end
+            else
+                return "天赋数据未就绪"
             end
         end
     end
@@ -182,17 +193,22 @@ DFUI:NewMod("Talents", 1, function()
     local function RemoveLimit(plan, tab, id)
         local rank = plan[tab][id] or 0
         if rank <= 0 then return "尚未投入点数" end
-        local _, _, _, _, _, maximum = GetTalentInfo(tab, id)
-        local newPoints = plan[tab].points - 1
-        local tierReason
-        for other = 1, GetNumTalents(tab) do
+        local _, _, sourceTier, _, _, maximum = GetTalentInfo(tab, id)
+        local count=GetNumTalents(tab)
+        if not sourceTier or not maximum or not count or count<(treeFrames[tab].nodeCount or id) then
+            return "天赋数据未就绪"
+        end
+        -- 层级门槛只能由更浅层的投入满足，不能让高层天赋给自身凑点。
+        local spent, occupied = {}, {}
+        for other = 1, count do
             local used = plan[tab][other] or 0
-            if other ~= id and used > 0 then
+            if other == id then used = used - 1 end
+            if used > 0 then
                 local name, _, tier = GetTalentInfo(tab, other)
-                if tier and (tier-1)*5 > newPoints then
-                    tierReason = name .. "需要本系至少投入 " .. (tier-1)*5 .. " 点。"
-                end
-                if rank == maximum then
+                if not tier or not name then return "天赋数据未就绪" end
+                spent[tier] = (spent[tier] or 0) + used
+                occupied[tier] = name
+                if other ~= id and rank == maximum then
                     local prereqs = {GetTalentPrereqs(tab, other)}
                     for i = 1, table.getn(prereqs), 3 do
                         local row = branchArrays[tab][prereqs[i]]
@@ -204,7 +220,15 @@ DFUI:NewMod("Talents", 1, function()
                 end
             end
         end
-        if tierReason then return "暂时不能减点", tierReason end
+        local lower = 0
+        for tier = 1, 8 do
+            local need = (tier - 1) * 5
+            -- 旧方案可能已越级，允许从最高层往回撤。
+            if tier > sourceTier and occupied[tier] and lower < need then
+                return "暂时不能减点", occupied[tier] .. "需要本系至少投入 " .. need .. " 点。"
+            end
+            lower = lower + (spent[tier] or 0)
+        end
     end
 
     local function ChangePlan(tab, id, delta)
@@ -448,8 +472,6 @@ DFUI:NewMod("Talents", 1, function()
         frame:EnableMouse(true)
         frame:SetMovable(true)
         frame:SetClampedToScreen(true)
-        frame:SetScript("OnMouseDown", function() this:StartMoving() end)
-        frame:SetScript("OnMouseUp", function() this:StopMovingOrSizing() end)
 
         -- DF 金属边框（外层，恢复原样：同时作为唯一背景）
         local metalBg = DFUI.CreatePaperDollFrame("DFUI_TalentBg", frame, FRAME_W, FRAME_H, 2, -1)
@@ -528,6 +550,8 @@ DFUI:NewMod("Talents", 1, function()
         frame.resetBtn = resetBtn
 
         local function SelectMode(mode)
+            if not planData then return end
+            if learnMode==mode then Update(); return end
             learnMode = mode
             local planned = mode == "planned"
             SetModeTab(learnedTab, not planned)
@@ -564,6 +588,11 @@ DFUI:NewMod("Talents", 1, function()
         end)
 
         frame:Hide()
+        frame:SetScript("OnHide", function()
+            pcall(PlaySound, "TalentScreenClose")
+            UpdateMicroButtons()
+        end)
+        DFUI.SetPanelDrag(frame)
         table.insert(UISpecialFrames, 'BLF_TalentFrame')
     end
 
@@ -776,7 +805,8 @@ DFUI:NewMod("Talents", 1, function()
     local function CanLearn(tab, id)
         local _, _, tier, _, rank, maximum, _, meets = GetTalentInfo(tab, id)
         local _, _, spent = GetTalentTabInfo(tab)
-        return meets and (tier-1)*5 <= spent and UnitCharacterPoints("player") > 0 and rank < maximum
+        return meets and tier and spent and rank and maximum and (tier-1)*5 <= spent
+            and UnitCharacterPoints("player") > 0 and rank < maximum, rank
     end
 
     local function CreateTalentButton(tabIndex, talentIndex, tier, column)
@@ -841,6 +871,7 @@ DFUI:NewMod("Talents", 1, function()
             local plan = GetCurrentPlan()
             if learnMode == 'planned' and plan then
                 local name, _, _, _, rank, maximum = GetPlannedTalentInfo(tab, id)
+                if not name or not rank or not maximum then GameTooltip:Hide() return end
                 local data = DFUI_TalentDescriptions
                 local current = data and rank > 0 and data[GetTalentSpellForRank(tab, id, rank)]
                 local following = data and rank < maximum and data[GetTalentSpellForRank(tab, id, rank+1)]
@@ -864,6 +895,7 @@ DFUI:NewMod("Talents", 1, function()
                 local target = plan and plan[tab][id]
                 if target and target > 0 then
                     local _, _, _, _, actual, maximum = GetTalentInfo(tab, id)
+                    if not actual or not maximum then GameTooltip:Hide() return end
                     GameTooltip:AddLine("已学 " .. actual .. "/" .. maximum .. "  →  目标 " .. target .. "/" .. maximum, .60, .95, 1)
                     local gap = target - actual
                     if gap > 0 then
@@ -888,14 +920,20 @@ DFUI:NewMod("Talents", 1, function()
         end
 
         button:SetScript('OnClick', function()
+            if this.pending then return end
             if learnMode == 'planned' then
                 if arg1 == 'LeftButton' then Adjust(this, 1)
                 elseif arg1 == 'RightButton' then Adjust(this, -1) end
             else
                 -- 已学模式：左键学习天赋
-                if arg1 == 'LeftButton' and CanLearn(this.tabIndex, this.talentIndex) then
-                    LearnTalent(this.tabIndex, this.talentIndex)
-                end
+                if arg1 ~= 'LeftButton' then return end
+                local ready,rank = CanLearn(this.tabIndex, this.talentIndex)
+                if not ready then return end
+                -- 事件可能早于等级更新。只有实际升阶或等待超时才允许同节点再次提交。
+                local now = GetTime()
+                if this.requestRank == rank and now < this.requestUntil then return end
+                this.requestRank, this.requestUntil = rank, now + 3
+                LearnTalent(this.tabIndex, this.talentIndex)
             end
         end)
 
@@ -926,11 +964,12 @@ DFUI:NewMod("Talents", 1, function()
         -- 滚轮加减点（仅规划模式）
         button:EnableMouseWheel(true)
         button:SetScript('OnMouseWheel', function()
-            if learnMode == 'planned' then
+            if not this.pending and learnMode == 'planned' and arg1 ~= 0 then
                 Adjust(this, arg1 > 0 and 1 or -1)
             end
         end)
 
+        DFUI.GuardPanelPress(button,function() return learnMode,GetCurrentPlan() end)
         return button
     end
 
@@ -1012,6 +1051,7 @@ DFUI:NewMod("Talents", 1, function()
     DrawTalentLines = function(tabIndex, buttonTier, buttonColumn, tier, column, requirementsMet, highlight)
         local state = requirementsMet and 1 or -1
         local grid = branchArrays[tabIndex]
+        if not grid[tier] or not grid[tier][column] then return end
         if buttonColumn == column then
             for i = tier, buttonTier - 1 do
                 Segment(grid[i][column], "down", state, highlight)
@@ -1132,7 +1172,7 @@ DFUI:NewMod("Talents", 1, function()
             local name, _, realPointsSpent = GetTalentTabInfo(tabIndex)
             local pointsSpent = (isPlanned and plan) and plan[tabIndex].points or realPointsSpent
             local tree = treeFrames[tabIndex]
-            if name then
+            if name and realPointsSpent then
                 tree.header:SetText(name)
                 tree.pointsText:SetText(tostring(pointsSpent))
                 if isPlanned and plan then
@@ -1148,14 +1188,38 @@ DFUI:NewMod("Talents", 1, function()
             ResetBranches(tabIndex)
 
             -- 预填充 branchArrays.id 并缓存 GetTalentInfo 结果（避免重复 C-bridge 调用）
-            local numTalents = GetNumTalents(tabIndex)
+            local numTalents = GetNumTalents(tabIndex) or 0
+            local ready = name and realPointsSpent and tree.nodeCount and numTalents>=tree.nodeCount
             local talentCache = {}
+            local lower = pointsBelow[tabIndex]
+            for tier = 1, 8 do lower[tier] = 0 end
             for talentIndex = 1, numTalents do
                 local tName, tIcon, tTier, tCol, tRank, tMax, tExc, tPrereq = GetTalentInfo(tabIndex, talentIndex)
                 talentCache[talentIndex] = { tName, tIcon, tTier, tCol, tRank, tMax, tExc, tPrereq }
-                if tTier and tCol then
+                if tName and tRank and tMax and branchArrays[tabIndex][tTier] and branchArrays[tabIndex][tTier][tCol] then
                     branchArrays[tabIndex][tTier][tCol].id = talentIndex
+                    if isPlanned and plan then
+                        lower[tTier] = lower[tTier] + (plan[tabIndex][talentIndex] or 0)
+                    end
+                else
+                    ready=nil
                 end
+            end
+            -- A partial tree cannot establish prerequisites. Repaint it atomically on recovery.
+            if not ready then
+                tree.pointsText:SetText("-")
+                tree.learned:Hide()
+                for i=1,tree.nodeCount or 0 do
+                    local b=talentButtons[tabIndex.."_"..i]
+                    selectableGlows[b.glow]=nil
+                    b.pending,b.nodeState=true,nil
+                    b:Hide()
+                end
+                numTalents=0
+            end
+            local spent = 0
+            for tier = 1, 8 do
+                spent, lower[tier] = spent + lower[tier], spent
             end
 
             for talentIndex = 1, numTalents do
@@ -1171,6 +1235,12 @@ DFUI:NewMod("Talents", 1, function()
                     end
 
                     if talentName then
+                        if button.pending then
+                            button.pending=nil
+                            button:Show()
+                            button:EnableMouse(true)
+                            button:EnableMouseWheel(true)
+                        end
                         button.icon:SetTexture(iconTexture)
                         local plannedR = (plan and plan[tabIndex][talentIndex]) or 0
                         if not isPlanned and plannedR > 0 then
@@ -1189,7 +1259,7 @@ DFUI:NewMod("Talents", 1, function()
                         else
                             cp1 = UnitCharacterPoints('player')
                         end
-                        local tierUnlocked = ((tier - 1) * 5 <= pointsSpent)
+                        local tierUnlocked = ((tier - 1) * 5 <= ((isPlanned and plan) and lower[tier] or pointsSpent))
 
                         -- 获取前置条件（缓存结果供后续 SetTalentPrereqs 使用）
                         local prereqResults
@@ -1259,6 +1329,7 @@ DFUI:NewMod("Talents", 1, function()
         end
         for tabIndex = 1, 3 do
             local numTalents = GetNumTalents(tabIndex)
+            treeFrames[tabIndex].nodeCount = numTalents
             for talentIndex = 1, numTalents do
                 local name, _, tier, column = GetTalentInfo(tabIndex, talentIndex)
                 if name then
@@ -1272,6 +1343,16 @@ DFUI:NewMod("Talents", 1, function()
     local function ToggleFrame()
         if not frame then
             CreateMainFrame()
+        end
+        if not planData then
+            for tab=1,3 do
+                local count=GetNumTalents(tab)
+                if not count or count<1 or not GetTalentTabInfo(tab) then return end
+                for id=1,count do
+                    local name,_,tier,col,rank,maxRank=GetTalentInfo(tab,id)
+                    if not (name and tier and col and rank and maxRank) then return end
+                end
+            end
             CreateTreeFrames()
             CreateAllTalents()
             InitPlanData()
@@ -1316,14 +1397,12 @@ DFUI:NewMod("Talents", 1, function()
             return
         end
 
-        if frame and frame:IsVisible() then
-            pcall(PlaySound, "TalentScreenClose")
-        else
-            pcall(PlaySound, "TalentScreenOpen")
-        end
-
+        local opening = not (frame and frame:IsVisible())
         ToggleFrame()
-        UpdateMicroButtons()
+        if opening and frame:IsVisible() then
+            pcall(PlaySound, "TalentScreenOpen")
+            UpdateMicroButtons()
+        end
     end
 
     -- micromenu pushed hook

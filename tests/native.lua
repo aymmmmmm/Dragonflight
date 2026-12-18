@@ -243,6 +243,26 @@ slot=nil driver:GetScript("OnEvent")()
 assert(merchantButton.visible and not merchantButton.enabled and merchantButton.dimmed)
 slot=item driver:GetScript("OnEvent")()
 assert(merchantButton.enabled and not merchantButton.dimmed)
+do
+    local oldSplit,oldCursor=StackSplitFrame,CursorHasItem
+    local busy=true
+    StackSplitFrame={IsShown=function() return busy end}
+    click() tick()
+    busy=false
+    tick()
+    assert(sold==1,"queued sale consumed an item while splitting")
+    click()
+    DFUI.Inventory.equipping=true
+    tick()
+    DFUI.Inventory.equipping=nil
+    assert(sold==1,"queued sale overlapped an equipment change")
+    click()
+    CursorHasItem=function() return true end
+    tick()
+    StackSplitFrame,CursorHasItem=oldSplit,oldCursor
+    tick()
+    assert(sold==1 and merchantButton.enabled)
+end
 click() assert(not merchantButton.enabled and merchantButton.dimmed)
 MerchantFrame.selectedTab=2 driver:GetScript("OnEvent")()
 MerchantFrame.selectedTab=1 driver:GetScript("OnEvent")()

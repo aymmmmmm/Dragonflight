@@ -66,6 +66,17 @@ end
 local init = DFUI.modules.Talents.func
 setfenv(init, DFUI:GetEnv())
 init()
+-- First manual open
+do
+    local getTalent=GetTalentInfo
+    function GetTalentInfo(tab,id)
+        if tab==2 and id==3 then return end
+        return getTalent(tab,id)
+    end
+    ToggleTalentFrame()
+    assert(not BLF_TalentFrame:IsVisible(),"an incomplete tree was finalized")
+    GetTalentInfo=getTalent
+end
 ToggleTalentFrame()
 local main = BLF_TalentFrame
 assert(main.w == 888 and main.h == 582 and main.pointsLeft.content == "8")
@@ -153,7 +164,19 @@ assert(links[1].point[4]==a[4] and links[1].point[5]==(a[5]+b[5])/2)
 assert(links[2].point[4]==(buttons[4].point[4]+buttons[5].point[4])/2)
 assert(buttons[3].rankText.hidden and main.resetBtn.hidden)
 fire(buttons[1], "OnClick", "LeftButton")
-assert(learned==1)
+fire(buttons[1], "OnClick", "LeftButton")
+assert(learned==1,"duplicate learning request before rank confirmation")
+do
+    local now,old=10,GetTime
+    GetTime=function() return now end
+    ranks[1]=1
+    fire(buttons[1],"OnClick","LeftButton")
+    assert(learned==2)
+    now=now+4
+    fire(buttons[1],"OnClick","LeftButton")
+    assert(learned==3)
+    ranks[1],GetTime=nil,old
+end
 fire(tabs["规划"], "OnClick")
 assert(tabs["已学"].check.hidden and tabs["规划"].check:IsVisible())
 checkTabs("规划","已学")
@@ -222,6 +245,35 @@ fire(buttons[3], "OnMouseWheel", 1)
 fire(buttons[1], "OnClick", "RightButton")
 assert(plans.plans[1].points==6 and main.pointsLeft.content=="45")
 assert(main.planSummary.content=="已规划 6/51")
+do
+    local info=GetTalentInfo
+    function GetTalentInfo(tab,id)
+        if id==1 then return end
+        return info(tab,id)
+    end
+    fire(buttons[1],"OnEnter")
+    fire(buttons[1],"OnClick","LeftButton")
+    fire(buttons[1],"OnMouseWheel",-1)
+    fire(buttons[3],"OnMouseWheel",1)
+    fire(buttons[1],"OnLeave")
+    assert(plans.plans[1].points==6,"missing prerequisite changed the plan")
+    GetTalentInfo=info
+    local total,prereq=GetNumTalents,GetTalentPrereqs
+    GetNumTalents=function() return 0 end
+    fire(buttons[2],"OnMouseWheel",1)
+    fire(buttons[3],"OnMouseWheel",-1)
+    GetNumTalents=total
+    assert(plans.plans[1].points==6 and not plans.plans[1][1][2])
+    function GetTalentPrereqs(tab,id)
+        if id==3 then return 9,1,1 end
+        return prereq(tab,id)
+    end
+    fire(tabs["规划"],"OnClick")
+    fire(buttons[3],"OnMouseWheel",1)
+    assert(plans.plans[1].points==6)
+    GetTalentPrereqs=prereq
+    fire(tabs["规划"],"OnClick")
+end
 fire(buttons[3], "OnMouseWheel", -1)
 fire(buttons[1], "OnClick", "RightButton")
 assert(plans.plans[1].points==4)
@@ -261,7 +313,7 @@ fire(main.resetBtn, "OnClick")
 assert(plans.plans[1].points==4)
 shift=true
 fire(main.resetBtn, "OnClick")
-assert(plans.plans[1].points==0 and learned==1 and main.planHint:IsVisible())
+assert(plans.plans[1].points==0 and learned==3 and main.planHint:IsVisible())
 fire(tabs["已学"], "OnClick")
 assert(main.planHint.hidden)
 log("PASS: empty plan guidance, 0-1-0, switching, Shift reset and learned mode")
@@ -281,6 +333,27 @@ assert(main:IsVisible() and count==table.getn(frames))
 unspent, ranks = 0, {5, 2}
 fire(tabs["已学"], "OnClick")
 assert(main.pointsLeft.content=="0")
+dofile("tests/panel_matrix.lua")(log,"talents",function(w,h)
+    fire(tabs["已学"],"OnClick")
+    assert(main.w*main.scale<=w and main.h*main.scale<=h)
+    assert(table.getn(frames)==count and buttons[1].rankText.content=="5")
+end)
+do
+    local info,total=GetTalentInfo,GetNumTalents
+    function GetTalentInfo(tab,id)
+        if tab==1 and id==3 then return "partial","icon" end
+        return info(tab,id)
+    end
+    fire(tabs["已学"],"OnClick")
+    assert(buttons[1].hidden and buttons[3].hidden)
+    GetTalentInfo=info
+    GetNumTalents=function() return 0 end
+    fire(tabs["已学"],"OnClick")
+    assert(buttons[1].hidden)
+    GetNumTalents=total
+    fire(tabs["已学"],"OnClick")
+    assert(not buttons[1].hidden and not buttons[3].hidden)
+end
 assert(buttons[1].lockShade.hidden and buttons[1].rankText.content=="5")
 assert(buttons[2].lockShade.hidden and buttons[2].rankText.content=="2")
 assert(buttons[3].lockShade:IsVisible() and buttons[3].rankText.hidden)
@@ -372,6 +445,29 @@ do
     fire(buttons[1],"OnHide")
     assert(buttons[3].relationBorder.hidden and links[1].tint[1]==.94)
     local floor=(tiers-1)*5
+    -- A second-tier node without an explicit link cannot fund its own tier.
+    local prereq = GetTalentPrereqs
+    GetTalentPrereqs = noop
+    planCase(7,3,2,2)
+    fire(partial,"OnClick","RightButton")
+    fire(partial,"OnMouseWheel",0)
+    assert(plan.points==7 and plan[1][2]==2)
+    fire(buttons[3],"OnClick","RightButton")
+    assert(plan.points==6 and plan[1][3]==1)
+    planCase(6,3,1,2)
+    fire(buttons[3],"OnClick","LeftButton")
+    fire(buttons[3],"OnMouseWheel",1)
+    assert(plan.points==6 and plan[1][3]==2 and buttons[3].glow.hidden)
+    fire(buttons[3],"OnClick","RightButton")
+    assert(plan.points==5 and plan[1][3]==1)
+    planCase(5,3,1,1)
+    fire(buttons[3],"OnEnter")
+    check("Test1还差 1 点")
+    fire(buttons[3],"OnLeave")
+    fire(partial,"OnClick","LeftButton")
+    fire(buttons[3],"OnMouseWheel",1)
+    assert(plan.points==7 and plan[1][3]==2)
+    GetTalentPrereqs = prereq
     plan[1][4],plan[1][5]=2,nil
     planCase(floor,1,2)
     fire(partial,"OnEnter")
@@ -380,12 +476,30 @@ do
     assert(plan.points==floor and plan[1][2]==2)
     fire(partial,"OnLeave")
     fire(buttons[5],"OnEnter")
+    check("Test1还差 "..(floor-3).." 点")
+    assert(buttons[5].nodeState=="locked" and buttons[4].relationBorder.hidden)
+    -- Complete the intervening rows. The remaining blocker is the horizontal prerequisite.
+    local oldCount=GetNumTalents
+    for tier=3,tiers-1 do
+        grid[tier+3]={tier,1}
+        plan[1][tier+3]=5
+    end
+    GetNumTalents=function() return table.getn(grid) end
+    planCase(floor+2,5,nil,5)
     check("前置天赋未满")
     assert(links[2].tint[1]==.94 and buttons[4].relationBorder:IsVisible())
     fire(tabs["已学"],"OnClick")
     assert(buttons[4].relationBorder.hidden and not string.find(lines,"前置天赋未满"))
+    GetNumTalents=oldCount
     fire(buttons[5],"OnLeave")
-    assert(table.getn(frames)==count and learned==1)
+    assert(table.getn(frames)==count and learned==3)
     log("PASS: plan limits, horizontal and vertical focus, removal guards, live mode and target deltas")
 end
+local micro
+function TalentMicroButton:SetButtonState(state) micro=state end
+main:Hide()
+fire(main,"OnHide")
+assert(micro=="NORMAL")
+ToggleTalentFrame()
+assert(micro=="PUSHED")
 log("PASS: DFUI talent layout, rank badges, planning and learning, tiers",tiers)

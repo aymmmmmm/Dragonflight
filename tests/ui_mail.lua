@@ -13,6 +13,8 @@ function CreateFrame(kind, name, parent)
     function f:SetText(v) self.text=v end
     function f:GetText() return self.text or "" end
     function f:SetHeight(v) self.height=v end
+    function f:SetWidth(v) self.width=v end
+    function f:SetPoint(p,t,r,x,y) self.x,self.y=x,y end
     function f:Show() self.hidden=nil end
     function f:Hide() self.hidden=true end
     function f:IsVisible() return not self.hidden end
@@ -35,8 +37,9 @@ for name in string.gfind([[MailFrame InboxFrame InboxCloseButton MailFrameTab1 M
 local env=DFUI:GetEnv()
 env.CenterFrame=noop
 DFUI.NewCallbacks=noop
-DFUI.CreatePaperDollFrame=function()
-    local f=CreateFrame()
+DFUI.CreatePaperDollFrame=function(name,parent,w,h)
+    local f=CreateFrame("Frame",name,parent)
+    f.width,f.height=w,h
     f.Bg=CreateFrame()
     f.AddTab=CreateFrame
     return f
@@ -95,7 +98,25 @@ function StaticPopup_Show(key,text) popup=StaticPopupDialogs[key]; prompt=text; 
 function StaticPopup_Hide() popup=nil end
 function StaticPopup_Visible() return nil end
 OpenMailFrame:Hide()
+InboxPrevPageButton,InboxNextPageButton=CreateFrame(),CreateFrame()
+INBOXITEMS_TO_DISPLAY=7
+function InboxFrame_Update() InboxFrame.drawn=InboxFrame.pageNum end
 DFUI.modules.Mail.func()
+do
+    local count=15
+    function GetInboxNumItems() return count end
+    function InboxPrevPageButton:IsEnabled() return InboxFrame.pageNum>1 end
+    function InboxNextPageButton:IsEnabled() return InboxFrame.pageNum*7<count end
+    function InboxPrevPageButton:Click() InboxFrame.pageNum=InboxFrame.pageNum-1 end
+    function InboxNextPageButton:Click() InboxFrame.pageNum=InboxFrame.pageNum+1 end
+    InboxFrame.pageNum=1
+    local wheel=assert(InboxFrame:GetScript("OnMouseWheel"))
+    arg1=1 wheel() assert(InboxFrame.pageNum==1)
+    arg1=-1 wheel() wheel() wheel() assert(InboxFrame.pageNum==3)
+    count=14 InboxFrame_Update() assert(InboxFrame.drawn==2)
+    count=0 InboxFrame_Update() assert(InboxFrame.drawn==1)
+    assert(not SendMailFrame:GetScript("OnMouseWheel"))
+end
 local sender, inbox = workers[SendMailFrame], workers[InboxFrame]
 local function tick(f,delta)
     now=now+(delta or 1)
@@ -143,6 +164,17 @@ click()
 assert(not popup)
 money=10000
 assert(SendMailScrollFrame.height==154 and not slots[11].hidden and SendMailCODButton.disabled)
+dofile("tests/panel_matrix.lua")(log,"mail",function(w,h)
+    SendMailFrame_Update()
+    assert(DFUI_MailBg.width<=w and DFUI_MailBg.height+30<=h)
+    for i=1,11 do
+        local s=slots[i]
+        assert(not s.hidden and s.x>=0 and s.x+s.width<=DFUI_MailBg.width-44)
+        assert(-s.y+s.height<=DFUI_MailBg.height-87)
+        if i>=7 then assert(slots[i-6].y-s.y>=s.height) end
+    end
+    assert(SendMailScrollFrame.height==154 and SendMailCODButton.disabled)
+end)
 click()
 assert(sent==0 and string.find(prompt,"12 封") and string.find(prompt,"3银60铜"))
 popup.OnCancel()
@@ -211,6 +243,28 @@ batch()
 SendMailFrame:GetScript("OnHide")()
 tick(sender)
 assert(sent==17 and not sender:GetScript("OnUpdate"))
+click()
+assert(native==1,"reopening the send tab allowed a second send before the receipt")
+fire(sender,"MAIL_SEND_SUCCESS")
+click()
+assert(native==2)
+actual=nil
+batch()
+SendMailFrame:GetScript("OnHide")()
+tick(sender,13)
+click()
+assert(native==3,"missing send response permanently blocked the send tab")
+actual=nil
+draft()
+add(30) add(31) add(32) add(33)
+this=slots[2]
+this:GetScript("OnMouseDown")()
+this=slots[1]
+this:GetScript("OnClick")()
+this=slots[2]
+this:GetScript("OnClick")()
+assert(tostring(slots[2].count:GetText())=="33","removed the replacement attachment")
+SendMailFrame:GetScript("OnHide")()
 
 local mail={{money=10},{cod=50,item=true},{gm=true,item=true},{},{item=true,money=20}}
 local claims={}
@@ -218,7 +272,7 @@ InboxFrame.pageNum=1
 function GetInboxNumItems() return table.getn(mail) end
 function GetInboxHeaderInfo(i)
     local t=assert(mail[i])
-    return nil,nil,nil,nil,t.money or 0,t.cod or 0,nil,t.item,nil,nil,nil,nil,t.gm
+    return nil,nil,t.sender,t.subject,t.money or 0,t.cod or 0,nil,t.item,nil,nil,nil,nil,t.gm
 end
 function TakeInboxMoney(i) table.insert(claims,"money"..i) end
 function TakeInboxItem(i) table.insert(claims,"item"..i) end
@@ -243,4 +297,36 @@ buttons["全部打开"]()
 tick(inbox)
 tick(inbox,10)
 assert(table.getn(claims)==5 and not inbox:GetScript("OnUpdate"))
+claims={}
+buttons["全部打开"]()
+tick(inbox)
+buttons["全部打开"]()
+buttons["全部打开"]()
+tick(inbox)
+assert(table.concat(claims,",")=="money1","restart duplicated an unconfirmed claim")
+fire(inbox,"MAIL_CLOSED")
+buttons["全部打开"]()
+tick(inbox)
+assert(table.concat(claims,",")=="money1","reopening mailbox duplicated an unconfirmed claim")
+mail[1].money=0
+tick(inbox)
+assert(not inbox:GetScript("OnUpdate"))
+mail={{sender="B",subject="Other"},{money=10,sender="A",subject="One"}}
+claims={}
+buttons["全部打开"]()
+tick(inbox)
+table.remove(mail,1)
+tick(inbox)
+assert(table.concat(claims,",")=="money2","deletion shifted a pending claim to a new slot")
+fire(inbox,"MAIL_FAILED")
+for _,change in ipairs({"sender","subject","count"}) do
+    mail={{money=10,sender="A",subject="One"}}
+    claims={}
+    buttons["全部打开"]()
+    tick(inbox)
+    mail[1].money,mail[1].item=0,true
+    if change=="count" then table.insert(mail,{money=5}) else mail[1][change]="B" end
+    tick(inbox)
+    assert(table.concat(claims,",")=="money1" and not inbox:GetScript("OnUpdate"))
+end
 log("PASS: DFUI mail layout, 12 sends, postage, payment guards, failures, cancellation and inbox collection")

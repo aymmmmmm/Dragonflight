@@ -26,9 +26,63 @@ do
     local cancel=action("QuestFrameGoodbyeButton",78)
     GossipFrame=CreateFrame("Frame","GossipFrame")
     local goodbye=action("GossipFrameGreetingGoodbyeButton",78)
+    local reward=CreateFrame("Button","QuestRewardItem1")
+    local rewardIcon=CreateFrame("Texture","QuestRewardItem1IconTexture")
+    function rewardIcon:SetTexCoord(...) self.uv=arg end
+    QuestFrameRewardPanel=CreateFrame("Frame","QuestFrameRewardPanel")
+    local choices, submitted, confirmed=1
+    function GetNumQuestChoices() return choices end
+    function QuestRewardCompleteButton_OnClick(accept)
+        submitted,confirmed=QuestFrameRewardPanel.itemChoice,accept
+    end
+    local complete=action("QuestFrameCompleteQuestButton",120)
+    function complete:Click() QuestRewardCompleteButton_OnClick() end
+    local oldUpdate,oldIcon,oldName=QuestFrameItems_Update,SetItemButtonTextureVertexColor,SetItemButtonNameFrameVertexColor
+    local clicks=0
+    reward:SetScript("OnClick",function() clicks=clicks+1 end)
+    function QuestFrameItems_Update(state,kind)
+        local b=getglobal(state.."Item1")
+        b.rewardType=kind
+        if kind=="item" then b.type="choice" b:SetID(2) b.tint=.9 b.nameTint=.9 end
+    end
+    function SetItemButtonTextureVertexColor(b,r,g,blue) assert(g==1 and blue==1) b.tint=r end
+    function SetItemButtonNameFrameVertexColor(b,r,g,blue) assert(g==1 and blue==1) b.nameTint=r end
     run("QuestDialog")
+    QuestFrameItems_Update("QuestReward","item")
+    assert(reward.tint==.9 and reward.nameTint==.9)
+    QuestFrameItems_Update("QuestReward","spell")
+    call(reward,"OnClick")
+    assert(clicks==0 and not reward.type and reward:GetID()==0 and reward.tint==1 and reward.nameTint==1)
+    call(reward,"OnMouseDown","LeftButton")
+    QuestFrameItems_Update("QuestReward","item")
+    call(reward,"OnClick","LeftButton")
+    assert(clicks==0,"reward changed under the pointer")
+    call(reward,"OnClick")
+    assert(clicks==1 and reward.type=="choice" and reward:GetID()==2 and reward.tint==.9)
+    QuestFrameItems_Update,SetItemButtonTextureVertexColor,SetItemButtonNameFrameVertexColor=oldUpdate,oldIcon,oldName
+    log("PASS: reused quest spell resets tint and choice, next item remains clickable")
+    QuestFrameRewardPanel.itemChoice=0
+    complete:Click()
+    assert(submitted==1 and not confirmed)
+    choices=2
+    QuestFrameRewardPanel.itemChoice=0
+    complete:Click()
+    assert(submitted==0)
+    QuestFrameRewardPanel.itemChoice=2
+    QuestRewardCompleteButton_OnClick(true)
+    assert(submitted==2 and confirmed)
+    local turnin=DFUI.Assist.modules.autoQuestTurnin.events.QUEST_COMPLETE
     local oldAlt=IsAltKeyDown
     IsAltKeyDown=noop
+    submitted=nil
+    turnin()
+    assert(not submitted)
+    choices=1
+    turnin()
+    assert(submitted==1 and not confirmed)
+    choices=0
+    turnin()
+    assert(submitted==0 and not confirmed)
     do
         local assist=DFUI.Assist
         local oldEnabled=assist.IsEnabled
@@ -338,6 +392,17 @@ function DoCraft(i) crafted = i end
 runWithTextures("TradeSkill")
 local prof = assert(DFUI_ProfessionFrame)
 send(prof,"TRADE_SKILL_SHOW")
+    dofile("tests/panel_matrix.lua")(log,"spellbook-professions",function(w,h)
+        for _,panel in ipairs({prof,sb}) do
+            local scale=panel:GetScale()
+            assert(panel:GetWidth()*scale<=w and (panel:GetHeight()+30)*scale<=h)
+            local right=0
+            for _,tab in ipairs(panel.Tabs) do
+                if tab:IsShown() then right=right+tab.x+tab:GetWidth() end
+            end
+            assert(right>0 and right<=panel:GetWidth())
+        end
+    end)
 local function row(i) return find(function(x) return x.recipeIndex == i end) end
 local create = labeled("制作")
 local search = find(function(x) return x.kind == "EditBox" and x ~= sb.searchBox and not rawget(x,"ClampCount") and x:GetScript("OnTextChanged") end)
@@ -427,6 +492,8 @@ do
     assert(not thumb:GetScript("OnUpdate"))
     call(firstRow,"OnEnter")
     assert(GameTooltip.recipe == 1)
+    call(list,"OnMouseWheel",0)
+    assert(firstRow.recipeIndex==1)
     call(list,"OnMouseWheel",-1)
     assert(firstRow.recipeIndex == 4 and GameTooltip.recipe == 4)
     GameTooltip:SetOwner(UIParent)
@@ -466,6 +533,11 @@ call(row(1),"OnClick","LeftButton")
 call(create,"OnClick")
 assert(made == 1)
 casts = 0
+call(prof.Tabs[2],"OnMouseDown","LeftButton")
+prof.Tabs[2].spellIndex=1
+call(prof.Tabs[2],"OnClick")
+assert(casts==0)
+prof.Tabs[2].spellIndex=2
 call(prof.Tabs[2],"OnClick")
 call(prof.Tabs[2],"OnClick")
 assert(casts == 1 and prof.selectedTab.profName == "Cooking")
@@ -489,8 +561,10 @@ call(prof.Tabs[1],"OnClick")
 assert(casts == 2 and prof.selectedTab.profName == "Alchemy")
 GetSpellName = oldName
 log("PASS: live cooldown, expiry, lost selection stays blocked, manual recovery, failed and successful switch")
+CloseTradeSkill=function() error("duplicate CloseTradeSkill on server close") end
 
 send(prof,"TRADE_SKILL_CLOSE")
+CloseTradeSkill=noop
 send(prof,"CRAFT_SHOW")
 call(row(2),"OnClick","LeftButton")
 send(prof,"CRAFT_UPDATE")
@@ -612,6 +686,21 @@ stock = 8
 quantity:SetText("5")
 send(prof,"TRADE_SKILL_UPDATE")
 assert(quantity:GetText() == "5", "Trade: quantity retained on data refresh")
+stock = 0
+tick(prof,0.2)
+send(prof,"TRADE_SKILL_UPDATE")
+tick(prof,0.2)
+assert(quantity:GetText()=="0" and create.disabled and all.disabled)
+call(quantity,"OnEditFocusLost")
+assert(quantity:GetText()=="0" and quantity.previewCount==1)
+call(create,"OnClick")
+call(all,"OnClick")
+assert(not request)
+stock=8
+send(prof,"TRADE_SKILL_UPDATE")
+tick(prof,0.2)
+assert(quantity:GetText()=="1" and not create.disabled and not all.disabled)
+quantity:SetText("5")
 do
     local forge, hammer, reads = nil, 1, 0
     local savedDB,savedMap,savedDatabase=pfDB,pfMap,pfDatabase
@@ -838,6 +927,30 @@ send(prof,"CRAFT_CLOSE")
 log("PASS: Survival fallback, delayed confirmation, identity mismatch and Enchanting recovery")
 
 -- zhCN exposes the skill line as 生存技能 but the spell that toggles the window is 生存.
+do
+    local old=profession
+    local names={zhCN="烹饪",zhTW="烹飪",enUS="Cooking",deDE="Kochkunst",frFR="Cuisine",esES="Cocina",ruRU="Кулинария",koKR="요리"}
+    profession=assert(names[GetLocale()])
+    function GetSpellName(i,b)
+        if i==1 then return profession end
+        return savedSpellName(i,b)
+    end
+    send(prof,"TRADE_SKILL_SHOW")
+    assert(prof.selectedTab and prof.selectedTab.profName==profession)
+    send(prof,"TRADE_SKILL_CLOSE")
+    local mining=({zhCN={"采矿","熔炼"},zhTW={"採礦","熔煉"},enUS={"Mining","Smelting"},
+        deDE={"Bergbau","Verhüttung"},frFR={"Minage","Fondre"},esES={"Minería","Fundición"},
+        ruRU={"Горное дело","Выплавка металлов"},koKR={"채광","제련술"}})[GetLocale()]
+    profession=mining[1]
+    function GetSpellName(i,b)
+        if i==1 then return mining[2] end
+        return savedSpellName(i,b)
+    end
+    send(prof,"TRADE_SKILL_SHOW")
+    assert(prof.selectedTab and prof.selectedTab.profName==mining[2])
+    send(prof,"TRADE_SKILL_CLOSE")
+    profession,GetSpellName=old,savedSpellName
+end
 do
     local oldProfession, oldFav, before = profession, DFUI_CUR_PROFILE.TradeSkillFavorites, casts
     DFUI_CUR_PROFILE.TradeSkillFavorites = {["生存技能"]={Recipe1=true}, ["生存"]={Recipe2=true}}
@@ -1805,11 +1918,16 @@ do
     call(first.iconBtn,"OnMouseDown","LeftButton")
     rank="Rank 3"
     send(sb,"SPELLS_CHANGED")
+    call(first.iconBtn,"OnDragStart")
     call(first.iconBtn,"OnMouseUp","LeftButton")
     call(first.iconBtn,"OnClick","LeftButton")
-    assert(submitted==0)
+    assert(submitted==0,"release after cancelled drag cast the replacement spell")
     call(first.iconBtn,"OnClick","LeftButton")
     assert(submitted==1)
+    call(first.iconBtn,"OnMouseDown","LeftButton")
+    call(first.iconBtn,"OnHide")
+    call(first.iconBtn,"OnClick","LeftButton")
+    assert(submitted==1,"a press survived closing the spell page")
     log("PASS: rank and variant marks, stale clicks and drag, press during reorder, cast and dual wheel binding")
     local function query(text) sb.searchBox:SetText(text); call(sb.searchBox,"OnTextChanged") end
     query("unusual")
@@ -1994,9 +2112,19 @@ do
     send(prof,"TRADE_SKILL_SHOW")
     local line=find(function(x) return x.width==400 and type(x.content)=="string" and string.find(x.content,"熔炉",1,true) end)
     assert(line.content=="需要: |cffffce73熔炉（待确认）|r" and not all.disabled)
+    local cancel=labeled("取消")
+    local stops=0
+    function SpellStopCasting() stops=stops+1 end
+    send(prof,"SPELLCAST_START","Hearthstone")
+    call(cancel,"OnClick")
+    assert(stops==0 and cancel.disabled,"profession cancel interrupted an unrelated spell")
     call(all,"OnClick")
     arg2=1500
     send(prof,"SPELLCAST_START","Dish1")
+    assert(not cancel.disabled)
+    submit=nil
+    call(create,"OnClick")
+    assert(not submit and not cancel.disabled,"a second submit replaced the active craft")
     local s1=line.content
     send(prof,"SPELLCAST_STOP")
     send(prof,"UPDATE_TRADESKILL_RECAST")
@@ -2004,6 +2132,12 @@ do
     assert(all.label.content=="全部 (6)" and string.find(s1,"40ff40",1,true) and s1==line.content)
     status("bulk 1st="..s1.." 2nd="..line.content)
     send(prof,"SPELLCAST_INTERRUPTED")
+    assert(cancel.disabled)
+    call(create,"OnClick")
+    send(prof,"SPELLCAST_START","Dish1")
+    call(cancel,"OnClick")
+    call(cancel,"OnClick")
+    assert(stops==1 and cancel.disabled)
     assert(line.content=="需要: |cffffce73熔炉（待确认）|r")
     call(create,"OnClick")
     send(prof,"UI_ERROR_MESSAGE","需要熔炉")
@@ -2018,6 +2152,11 @@ do
     status("hold+wheel+release: pressed="..initial.." now="..button.recipeName.." nowFav="..tostring(button.recipe.isFav))
     assert(not button.recipe.isFav, "recycled row took favorite")
     call(list,"OnMouseWheel",1)
+    call(button,"OnMouseDown","RightButton")
+    button:Hide()
+    button:Show()
+    call(button,"OnClick","RightButton")
+    assert(not button.recipe.isFav,"a hidden recipe kept its pressed state")
     local function measure(label,work)
         names,icons,mats,counts=0,0,0,0
         work()
@@ -2291,8 +2430,16 @@ do
     end
     function HideUIPanel(frame) assert(frame==SpellBookFrame); frame:Hide() end
     SpellBookFrame:Hide()
+    local grids, micro = 0, 0
+    function MultiActionBar_ShowAllGrids() assert(grids==0); grids=1 end
+    function MultiActionBar_HideAllGrids() assert(grids==1); grids=0 end
+    function UpdateMicroButtons()
+        assert(SpellBookFrame:IsShown()==sb:IsShown())
+        micro=micro+1
+    end
     send(sb,"SPELLS_CHANGED")
     ToggleSpellBook("spell")
+    assert(grids==1 and micro==1)
     assert(sb:IsShown() and first.spellIndex==1)
     assert(first.x==sb.spellButtons[6].x and first.y==sb.spellButtons[7].y)
     assert(first.x+49+first.textBg1.width < sb.spellButtons[7].x)
@@ -2306,14 +2453,18 @@ do
     if sb.currentPage==1 then call(sb,"OnMouseWheel",-1) end
     call(sb.missingCheckbox,"OnClick")
     ToggleSpellBook("spell")
+    assert(grids==0 and micro==2)
     ToggleSpellBook("spell")
+    assert(grids==1 and micro==3)
     assert(first.spellIndex==13 and not sb.unplaced)
     sb.searchBox:SetText("rune");call(sb.searchBox,"OnTextChanged")
     assert(first.spellIndex==33 and sb.spellButtons[2].spellIndex==2)
     for i=1,12 do if sb.descriptionWorker:IsShown() then tick(sb.descriptionWorker,0.01) end end
     assert(first.spellIndex==33 and sb.spellButtons[2].spellIndex==2 and sb.spellButtons[3].spellIndex==1)
+    call(sb.Tabs[1],"OnMouseDown","LeftButton")
     reversed=true; send(sb,"SPELLS_CHANGED")
     call(sb.searchBox,"OnEscapePressed")
+    call(sb.Tabs[1],"OnClick")
     assert(first.spellIndex==13 and sb.selectedTabIndex==2)
     call(sb.Tabs[1],"OnClick")
     assert(first.spellIndex==55 and sb.currentPage==3)
@@ -2328,6 +2479,12 @@ do
     assert(first.spellName=="Pet13")
     ToggleSpellBook("pet")
     assert(not sb:IsShown())
+    petCount=0
+    send(sb,"UNIT_PET","player")
+    assert(sb.bookType=="spell" and SpellBookFrame.bookType=="spell","hidden book retained the dismissed pet")
+    petCount=20
+    ToggleSpellBook("pet")
+    ToggleSpellBook("pet")
     ToggleSpellBook("spell")
     assert(sb:IsShown() and first.spellIndex==73)
     petCount=0

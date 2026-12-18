@@ -99,6 +99,24 @@ HookScript = function(f, script, func)
     end)
 end
 
+-- Hiding a frame can preempt OnDragStop. A late release must be harmless.
+function DFUI.SetPanelDrag(frame)
+    local moving
+    local function stop()
+        if not moving then return end
+        moving=nil
+        frame:StopMovingOrSizing()
+    end
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart",function()
+        if moving then return end
+        moving,frame.dfMoved=true,true
+        frame:StartMoving()
+    end)
+    frame:SetScript("OnDragStop",stop)
+    HookScript(frame,"OnHide",stop)
+end
+
 -- Recycled buttons can change targets between mouse-down and release.
 -- Keep native/programmatic clicks that did not begin with a mouse press.
 function DFUI.GuardPanelPress(button, identity)

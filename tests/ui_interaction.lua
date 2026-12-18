@@ -429,23 +429,32 @@ do
     end
     panel.searchBox.clearButton=CreateFrame("Button",nil,panel.searchBox)
     panel.MAX_RECIPE_BUTTONS=20
-    local made
+    local made,stops,now=nil,0,100
     panel.DoTradeSkill=function(i,count) made=count end
+    panel.SpellStopCasting=function() stops=stops+1 end
+    panel.GetTime=function() return now end
     local file="modules/panels/tradeskill.lua"
     local buttons=source(file,"local createBtn =","local function enableAction")
     for key,width,text in string.gfind(buttons,'local (%w+) = DFUI%.CreateActionButton%(panel, (%d+), "([^"]+)"%)') do
         panel[key]=DFUI.CreateActionButton(UIParent,tonumber(width),text)
     end
     assert(panel.cancelBtn and panel.cancelBtn.label.content=="取消")
+    local function checkCancel(enabled)
+        assert((not panel.cancelBtn.disabled)==enabled,"native cancel state")
+        assert((not panel.cancelBtn.dfDisabled)==enabled,"skinned cancel state")
+    end
     local function checkActions(disabled)
         for _,k in ipairs({"createBtn","createAllBtn","incrementBtn","decrementBtn"}) do
             assert(panel[k].disabled==disabled and panel[k].dfDisabled==disabled,k)
         end
-        assert(not panel.cancelBtn.disabled and not panel.cancelBtn.dfDisabled)
     end
     local fn=assert(loadstring(source(file,"function inputBox:ClampCount","local LMODE_HEADER")
-        ..source(file,"local function makeTrade(all)","listFrame:EnableMouseWheel")))
-    setfenv(fn,panel) fn()
+        ..source(file,"local function makeTrade(all)","listFrame:EnableMouseWheel")
+        .."\nreturn recipes"))
+    setfenv(fn,panel)
+    local recipes=fn()
+    recipes:ClearCast() -- OpenProfession resets cancellation before the first list refresh.
+    checkCancel(false)
     panel.UpdateRecipeList=function()
         panel.RebuildRecipeData()
         local name=panel.selectedIndex and panel.GetTradeSkillInfo(panel.selectedIndex)
@@ -459,10 +468,12 @@ do
     call(panel.searchBox,"OnTextChanged")
     assert(not panel.selectedIndex)
     checkActions(true)
+    checkCancel(false)
     panel.searchBox:SetText("")
     call(panel.searchBox,"OnTextChanged")
     assert(panel.selectedIndex==1)
     checkActions(false)
+    checkCancel(false)
     panel.inputBox:SetText("2")
     call(panel.incrementBtn,"OnClick")
     assert(panel.inputBox.content=="3")
@@ -475,12 +486,58 @@ do
     available=2
     call(panel.createBtn,"OnClick")
     assert(made==2)
+    made=nil
+    call(panel.createAllBtn,"OnClick")
+    assert(not made,"repeat submission before SPELLCAST_START")
+    checkActions(false)
+    checkCancel(false)
+    call(panel.cancelBtn,"OnClick")
+    assert(stops==0)
+    recipes:CastEvent("SPELLCAST_START","Fish")
+    checkCancel(true)
+    recipes:CastEvent("SPELLCAST_STOP")
+    call(panel.createBtn,"OnClick")
+    assert(not made,"another cast was submitted between batch items")
+    checkActions(false)
+    checkCancel(false)
+    -- The next item belongs to the submitted batch, even after browsing Pie.
     panel.searchBox:SetText("pie")
     call(panel.searchBox,"OnTextChanged")
     assert(panel.selectedIndex==2 and panel.inputBox.content=="1")
     available=0
     panel.UpdateRecipeList()
     checkActions(true)
+    checkCancel(false)
+    recipes:CastEvent("SPELLCAST_START","Fish")
+    checkActions(true)
+    checkCancel(true)
+    call(panel.cancelBtn,"OnClick")
+    call(panel.cancelBtn,"OnClick")
+    checkCancel(false)
+    assert(stops==1 and not recipes.cast,"cancel did not consume exactly one active cast")
+
+    -- A stale or unrelated start must never let Cancel stop another spell.
+    available=1
+    panel.UpdateRecipeList()
+    call(panel.createBtn,"OnClick")
+    recipes:CastEvent("SPELLCAST_START","Hearthstone")
+    checkCancel(false)
+    assert(not recipes.cast)
+    call(panel.createBtn,"OnClick")
+    now=now+4
+    recipes:CastEvent("SPELLCAST_START","Pie")
+    call(panel.cancelBtn,"OnClick")
+    checkCancel(false)
+    assert(stops==1 and not recipes.cast)
+    for _,ev in ipairs({"SPELLCAST_STOP","SPELLCAST_FAILED","SPELLCAST_INTERRUPTED"}) do
+        call(panel.createBtn,"OnClick")
+        recipes:CastEvent("SPELLCAST_START","Pie")
+        checkCancel(true)
+        recipes:CastEvent(ev)
+        checkCancel(false)
+        assert(not recipes.cast and stops==1,ev)
+    end
+    log("PASS: craft cancellation follows submitted casts, batch gaps, recipe changes, timeout and terminal events")
     log("PASS: recipe refresh, empty filter, quantity clamping, recipe switch, no materials")
 end
 

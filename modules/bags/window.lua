@@ -17,6 +17,7 @@ local function base(name,width,archive,close)
     w:RegisterForDrag("LeftButton")
     w:SetScript("OnDragStart",function() w.moving=true w:StartMoving() end)
     w:SetScript("OnDragStop",function()
+        if not w.moving then return end
         w:StopMovingOrSizing()
         w.moving,w.moved=nil,true
         I.dirty=true
@@ -32,6 +33,7 @@ local function base(name,width,archive,close)
     end
     w.parents,w.buttons,w.headers={},{},{}
     w:SetScript("OnHide",function()
+        if w.moving then w:GetScript("OnDragStop")() end
         if I.menu and I.menu.owner==w then I.menu.cover:Hide() end
         if w.hoveredBag then w.hoveredBag=nil GameTooltip:Hide() end
         I:ClearBagHover(w)
@@ -46,7 +48,6 @@ local function base(name,width,archive,close)
             I:Stop()
             I.glowing={}
             if ContainerFrame1 then ContainerFrame1.backpackWasOpen=nil end
-            I.bankAuto=nil
             I.autoOpened=nil
             I.fresh={}
             I:UpdateChecks(false)

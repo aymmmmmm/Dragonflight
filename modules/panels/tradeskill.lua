@@ -243,8 +243,6 @@ DFUI:NewMod("TradeSkill", 5, function()
     local craftOpen = false
     local isClosing = false        -- OnHide 重入守卫
     local activeProfName = nil     -- 当前打开的专业名（用于 tab 防重复点击）
-    local tradeSkillHooked = false -- 原生面板 hook 标志
-    local craftHooked = false
 
     -- 透明化原生面板（保持 API 连接，移出视野）
     -- 1.12 ScrollFrame 子 scrollbar 首次 OnShow 走 UpdateScrollChildRect 初始化时, alpha cascade
@@ -255,11 +253,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         "CraftListScrollFrameScrollBar",
         "CraftDetailScrollFrameScrollBar",
     }
-    local function HideNativeFrame(frame)
-        frame:SetAlpha(0)
-        frame:EnableMouse(false)
-        frame:ClearAllPoints()
-        frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10000, 10000)
+    local function hideNativeScrollbars()
         for i = 1, table.getn(NATIVE_SCROLLBARS) do
             local sb = getglobal(NATIVE_SCROLLBARS[i])
             if sb then sb:Hide() end
@@ -268,7 +262,9 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     -- 技能线与法术书名称不同。用法术名匹配标签和背景，原始 API 名保留给制作校验。
     local PROF_API_TO_SPELL = {
-        ["Mining"] = "Smelting", ["采矿"] = "熔炼",
+        ["Mining"] = "Smelting", ["采矿"] = "熔炼", ["採礦"] = "熔煉",
+        ["Bergbau"] = "Verhüttung", ["Minage"] = "Fondre", ["Minería"] = "Fundición",
+        ["Горное дело"] = "Выплавка металлов", ["채광"] = "제련술",
         ["生存技能"] = "生存",
     }
 
@@ -336,10 +332,15 @@ DFUI:NewMod("TradeSkill", 5, function()
     DFUI.SetWindowLayer(panel)
     panel:EnableMouse(true)
     panel:SetMovable(true)
-    panel:RegisterForDrag("LeftButton")
-    panel:SetScript("OnDragStart", function() panel:StartMoving() end)
-    panel:SetScript("OnDragStop", function() panel:StopMovingOrSizing() end)
+    panel:SetClampedToScreen(true)
     panel:SetScale(LAYOUT.PANEL_SCALE)
+    local function follow(frame)
+        if not frame or frame.dfProfessionHooked then return end
+        frame.dfProfessionHooked = true
+        DFUI.FollowUIPanel(panel, frame, panel:GetWidth(), 35)
+        HookScript(frame, "OnShow", hideNativeScrollbars)
+        if frame:IsShown() then hideNativeScrollbars() end
+    end
     local style = DFUI.Typography
     local function panelSize(size) return style.PanelSize(size, LAYOUT.PANEL_SCALE) end
 
@@ -965,7 +966,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- 同一配方的材料变化、搜索及列表重排不应重置数量。界面展示和实际下单均校验可制作上限。
     function inputBox:ClampCount(value)
         local count = math.floor(tonumber(value or self:GetText()) or 1)
-        count = math.max(1, math.min(count, self.available or 1))
+        count = math.min(self.available or 1, math.max(1, count))
         if self:GetText() ~= tostring(count) then self:SetText(tostring(count)) end
         if self.UpdateTotals then self:UpdateTotals() end
         return count
@@ -989,15 +990,17 @@ DFUI:NewMod("TradeSkill", 5, function()
         enableAction(incrementBtn, trade and ready)
         enableAction(decrementBtn, trade and ready)
         self:EnableMouse(trade and ready and true or false)
+        if not (trade and ready) then self:ClearFocus() end
         if trade and name then
             self:ClampCount(self.recipe == name and self.profession == activeProfName and self:GetText() or 1)
             self.recipe, self.profession = name, activeProfName
+        elseif trade then
+            self:ClampCount(0)
         end
         if not name then
             if self.UpdateHints then self:UpdateHints() end
             detailFrame:Hide()
             trainingPointsText:Hide()
-            self:ClearFocus()
         end
     end
 
@@ -1018,6 +1021,9 @@ DFUI:NewMod("TradeSkill", 5, function()
     function recipes:GuardPress(button, row)
         local down, click = button:GetScript("OnMouseDown"), button:GetScript("OnClick")
         local pressed
+        DFUI.env.HookScript(button,"OnHide",function()
+            if pressed then pressed.cancelled=true end
+        end)
         local function target()
             if row then return button.recipe end
             return self.target
@@ -1034,7 +1040,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             pressed = nil
             if old then
                 local item = target()
-                if old.generation ~= self.generation or old.profession ~= activeProfName
+                if old.cancelled or old.generation ~= self.generation or old.profession ~= activeProfName
                     or not item or item.index ~= old.index or item.name ~= old.name
                     or item.subName ~= old.sub or item.isHeader ~= old.header
                     or (old.header and item.isExpanded ~= old.expanded) then return end
@@ -1309,12 +1315,38 @@ DFUI:NewMod("TradeSkill", 5, function()
         return text, missing, station, hint
     end
 
+    -- 场地判断随选择变化，已提交的制作则可在浏览其他配方时继续。
+    function recipes:ClearCast()
+        self.cast = nil
+        enableAction(cancelBtn, false)
+    end
+
+    function recipes:CastEvent(ev, name)
+        local cast = self.cast
+        if not cast or ev == "UI_ERROR_MESSAGE" then return end
+        if ev == "SPELLCAST_START" then
+            if name ~= cast.name or GetTime() > cast.deadline then return self:ClearCast() end
+            cast.running = true
+            enableAction(cancelBtn, true)
+        elseif ev == "SPELLCAST_STOP" and cast.running and cast.left > 1 then
+            cast.running, cast.left, cast.deadline = false, cast.left - 1, GetTime() + 3
+            enableAction(cancelBtn, false)
+        else
+            self:ClearCast()
+        end
+    end
+
     function recipes:BeginAttempt(station, count)
+        -- 先让点击处理刷新失效配方和材料，再拦截首次回包前与批量施法间隙的重复提交。
+        if self.cast and (self.cast.running or GetTime() <= self.cast.deadline) then return false end
+        self:ClearCast()
+        self.cast = {name=self.target.name, left=count or 1, deadline=GetTime()+3}
         self.attempt = nil
         if station then
             self.attempt = {station=station, key=self.target.key, index=selectedIndex,
                 name=self.target.name, deadline=GetTime()+3, state="pending", left=count or 1}
         end
+        return true
     end
 
     function recipes:StationEvent(ev, message)
@@ -1329,6 +1361,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             -- not tell us anything about distance.
             local expected = string.format(SPELL_FAILED_REQUIRES_SPELL_FOCUS or "Requires %s", a.station)
             if message ~= expected and message ~= ("需要" .. a.station) and message ~= ("Requires " .. a.station) then return end
+            self:ClearCast()
             a.state = "rejected"
             if GetPlayerMapPosition then
                 local x, y = GetPlayerMapPosition("player")
@@ -1717,9 +1750,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             box:EnableMouse(true)
             box:SetMovable(true)
             box:SetClampedToScreen(true)
-            box:RegisterForDrag("LeftButton")
-            box:SetScript("OnDragStart", function() box:StartMoving() end)
-            box:SetScript("OnDragStop", function() box:StopMovingOrSizing() end)
+            DFUI.SetPanelDrag(box)
             box.bg:SetVertexColor(0.22, 0.19, 0.17)
             box.entries, box.lines, box.buttons = {}, {}, {}
             box.first, box.offset = 0, 0
@@ -2577,9 +2608,9 @@ DFUI:NewMod("TradeSkill", 5, function()
                 end
             end
         end)
-        recipes:GuardPress(btn, true)
         btn.isRecipeRow = true
         BindTip(btn)
+        recipes:GuardPress(btn, true)
     end
 
     for _, slot in ipairs(reagentSlots) do
@@ -2595,7 +2626,8 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     -- 操作按钮
     local function makeTrade(all)
-        if not selectedIndex or (recipes.switchUntil and GetTime() < recipes.switchUntil) then return end
+        if not selectedIndex or (recipes.cast and recipes.cast.running)
+            or (recipes.switchUntil and GetTime() < recipes.switchUntil) then return end
         -- 消费已收到的更新后再提交，避免旧快照把刚出现的同名同级条目当成唯一目标。
         if panel and panel.pendingUpdate then
             local target = recipes.target
@@ -2620,16 +2652,16 @@ DFUI:NewMod("TradeSkill", 5, function()
             inputBox.available = available
             local count = all and available or inputBox:ClampCount()
             if not recipes:HasMaterials(selectedIndex, count) then UpdateRecipeList(); return end
-            recipes:BeginAttempt(station, count)
-            DoTradeSkill(selectedIndex, count)
+            if recipes:BeginAttempt(station, count) then DoTradeSkill(selectedIndex, count) end
         elseif currentMode == "craft" then
             if not recipes:HasMaterials(selectedIndex, 1) then UpdateRecipeList(); return end
-            recipes:BeginAttempt(station)
-            DoCraft(selectedIndex)
+            if recipes:BeginAttempt(station) then DoCraft(selectedIndex) end
         end
     end
     createBtn:SetScript("OnClick", function() makeTrade(false) end)
     cancelBtn:SetScript("OnClick", function()
+        if not recipes.cast or not recipes.cast.running then return end
+        recipes:ClearCast()
         SpellStopCasting()
         recipes.attempt = nil
         if recipes.progress then recipes.progress:Hide() end
@@ -2685,6 +2717,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- 滚轮 (上限由 UpdateRecipeList 内部 clamp，此处只管方向)
     listFrame:EnableMouseWheel(true)
     listFrame:SetScript("OnMouseWheel", function()
+        if not arg1 or arg1==0 then return end
         if arg1 > 0 then
             scrollOffset = math.max(0, scrollOffset - 3)
         else
@@ -2748,6 +2781,12 @@ DFUI:NewMod("TradeSkill", 5, function()
             -- onClick 传 nil：工厂的 OnClick 随后被本函数统一覆盖，两条路径行为一致
             tab = panel:AddTab(text, nil, tabWidth, spacing)
             tabPool[tabPoolSize] = tab
+            tab:SetScript("OnClick", function()
+                if panel.selectedTab == this then return end
+                PlaySound("igCharacterInfoTab")
+                if this.dfOnClick then this.dfOnClick(this) end
+            end)
+            DFUI.GuardPanelPress(tab,function(b) return b.profName,b.spellIndex end)
         end
         -- 两条路径统一绑点击 + 复位选中态（后者同时抵消工厂对第 1 个 tab 的自动选中）
         -- OnClick 内一律走 this（1.12 脚本处理器的当前 frame），绝不捕获调用方 for 循环体内的
@@ -2755,10 +2794,6 @@ DFUI:NewMod("TradeSkill", 5, function()
         -- 一旦串了，所有 tab 都会施同一个专业的法术 + 高亮同一个 tab。
         -- 业务回调挂在 tab 字段上按 this 取，同理避开捕获。
         tab.dfOnClick = onClick
-        tab:SetScript("OnClick", function()
-            PlaySound("igCharacterInfoTab")
-            if this.dfOnClick then this.dfOnClick(this) end
-        end)
         tab:SetSelected(false)
         if panel.selectedTab == tab then panel.selectedTab = nil end
         return tab
@@ -2781,6 +2816,36 @@ DFUI:NewMod("TradeSkill", 5, function()
         ["Jewelcrafting"] = true, ["珠宝加工"] = true, ["珠宝"] = true,
     }
 
+    -- Keep the client spell name as the tab and favorite key.
+    local aliases = {
+        ["First Aid"] = {"응급치료", "Secourisme", "Erste Hilfe", "Первая помощь", "Primeros Auxilios", "Primeros auxilios", "Premiers soins"},
+        ["Alchemy"] = {"연금술", "Alchimie", "Алхимия", "Alquimia", "Alchemie", "鍊金術", "煉金術"},
+        ["Blacksmithing"] = {"대장기술", "Forge", "Schmiedekunst", "Кузнечное дело", "Herrería", "鍛造"},
+        ["Enchanting"] = {"마법부여", "Enchantement", "Verzauberkunst", "Наложение чар", "Encantamiento"},
+        ["Engineering"] = {"기계공학", "Ingénierie", "Ingenieurskunst", "Инженерное дело", "Ingeniería", "工程學"},
+        ["Jewelcrafting"] = {"珠宝", "보석세공", "Joaillerie", "Juwelenschleifen", "Ювелирное дело", "Joyería"},
+        ["Leatherworking"] = {"가죽 세공", "Travail du cuir", "Lederverarbeitung", "Кожевничество", "Peletería", "製皮"},
+        ["Mining"] = {"채광", "Minage", "Bergbau", "Горное дело", "Minería", "採礦"},
+        ["Tailoring"] = {"재봉술", "Couture", "Schneiderei", "Портняжное дело", "Sastrería", "裁縫"},
+        ["Beast Training"] = {"宠物训练", "野兽训练", "宠物技能", "동물 훈련", "Dressage des bêtes", "Bestienausbildung", "Воспитание питомца", "Adiestramiento de Bestias"},
+        ["Cooking"] = {"요리", "Cuisine", "Kochkunst", "Кулинария", "Cocina", "烹飪"},
+    }
+    for canonical,names in pairs(aliases) do
+        for _,name in ipairs(names) do
+            if PROF_BG_KEY[canonical] then PROF_BG_KEY[name]=PROF_BG_KEY[canonical] end
+            if PROFESSION_SPELLS[canonical] then PROFESSION_SPELLS[name]=true end
+            if CRAFT_CAPABLE[canonical] then CRAFT_CAPABLE[name]=true end
+        end
+    end
+    for line,spell in pairs(PROF_API_TO_SPELL) do
+        if PROF_BG_KEY[line]=="mining" then
+            PROF_BG_KEY[spell]="mining"
+            PROFESSION_SPELLS[spell]=true
+        end
+    end
+    PROF_BG_KEY["Fundiendo"]="mining"
+    PROFESSION_SPELLS["Fundiendo"]=true
+
     -- Custom profession spells may live outside the General tab.
     local function ScanSpellbookForProfessions()
         knownProfessions = {}
@@ -2791,6 +2856,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 for si = offset + 1, offset + count do
                     local name = GetSpellName(si, BOOKTYPE_SPELL)
                     if name and PROFESSION_SPELLS[name] and not seen[name] then
+                        if name=="Fundiendo" or name=="Fundición" then PROF_API_TO_SPELL["Minería"]=name end
                         seen[name] = true
                         table.insert(knownProfessions, {
                             name = name, spellIndex = si, texture = GetSpellTexture(si, BOOKTYPE_SPELL),
@@ -3007,6 +3073,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         recipes.layoutKey = nil
         recipes.generation = recipes.generation + 1
         recipes.bagsOnly = nil
+        recipes:ClearCast()
         recipes.attempt = nil
         currentMode = mode
         selectedIndex = nil
@@ -3043,11 +3110,13 @@ DFUI:NewMod("TradeSkill", 5, function()
     panel:SetScript("OnHide", function()
         if isClosing then return end
         isClosing = true
+        recipes:ClearCast()
         if recipes.hovered then recipes:LeaveTip(recipes.hovered) end
         recipes.progress:Hide()
         PlaySound("igSpellBookClose")
-        if currentMode == "tradeskill" then CloseTradeSkill()
-        elseif currentMode == "craft" then CloseCraft() end
+        -- 服务器关闭事件也会隐藏面板，只有主动关窗才需再通知客户端。
+        if currentMode == "tradeskill" and tradeSkillOpen then CloseTradeSkill()
+        elseif currentMode == "craft" and craftOpen then CloseCraft() end
         currentMode = nil
         activeProfName = nil
         inputBox.recipe, inputBox.profession = nil, nil
@@ -3076,6 +3145,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         isClosing = false
     end)
+    DFUI.SetPanelDrag(panel)
 
     -- P0-#3 OnUpdate 兜底：flush 节流期间累积的 pendingUpdate（避免最后一次 update 丢失）
     panel:SetScript("OnUpdate", function()
@@ -3171,6 +3241,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
         elseif event == "UI_ERROR_MESSAGE" or event == "SPELLCAST_START" or event == "SPELLCAST_STOP"
             or event == "SPELLCAST_FAILED" or event == "SPELLCAST_INTERRUPTED" then
+            recipes:CastEvent(event, arg1)
             if recipes.attempt and panel:IsShown() then recipes:StationEvent(event, arg1) end
         elseif event == "UPDATE_TRADESKILL_RECAST" and currentMode == "tradeskill" and GetTradeskillRepeatCount then
             local remaining = GetTradeskillRepeatCount()
@@ -3195,28 +3266,14 @@ DFUI:NewMod("TradeSkill", 5, function()
             if panel:IsShown() then RefreshProfessionTabs() end
         elseif event == "ADDON_LOADED" then
             -- 透明化原生面板 (保持 API 连接，不 Hide)
-            if arg1 == "Blizzard_TradeSkillUI" and TradeSkillFrame and not tradeSkillHooked then
-                tradeSkillHooked = true
-                HookScript(TradeSkillFrame, "OnShow", function() HideNativeFrame(TradeSkillFrame) end)
-                if TradeSkillFrame:IsShown() then HideNativeFrame(TradeSkillFrame) end
-            end
-            if arg1 == "Blizzard_CraftUI" and CraftFrame and not craftHooked then
-                craftHooked = true
-                HookScript(CraftFrame, "OnShow", function() HideNativeFrame(CraftFrame) end)
-                if CraftFrame:IsShown() then HideNativeFrame(CraftFrame) end
-            end
+            if arg1 == "Blizzard_TradeSkillUI" then follow(TradeSkillFrame) end
+            if arg1 == "Blizzard_CraftUI" then follow(CraftFrame) end
         end
     end)
 
     -- 竞态修复: 若原生面板在本模块加载前已存在，立即 hook
-    if TradeSkillFrame and not tradeSkillHooked then
-        tradeSkillHooked = true
-        HookScript(TradeSkillFrame, "OnShow", function() HideNativeFrame(TradeSkillFrame) end)
-    end
-    if CraftFrame and not craftHooked then
-        craftHooked = true
-        HookScript(CraftFrame, "OnShow", function() HideNativeFrame(CraftFrame) end)
-    end
+    follow(TradeSkillFrame)
+    follow(CraftFrame)
 
     panel:Hide()
     table.insert(UISpecialFrames, panel:GetName())

@@ -36,7 +36,7 @@ end
 
 function DFUI.SetupMailBatch(bg, layout)
     local slots, queue = {}, {}
-    local picked, proposal, batch
+    local picked, proposal, batch, outstanding
     local popup = "DFUI_SEND_MAIL_BATCH"
     local nativeClick = _G.ClickSendMailItemButton
     local nativeSend = SendMailMailButton:GetScript("OnClick")
@@ -56,6 +56,11 @@ function DFUI.SetupMailBatch(bg, layout)
         end)
     end
 
+    local function quote()
+        if type(GetSendMailPrice)~="function" then return end
+        local ok,value=pcall(GetSendMailPrice)
+        if ok and type(value)=="number" and value>=0 and value==math.floor(value) then return value end
+    end
     local function lockMoney(locked)
         if locked then
             MoneyInputFrame_ClearFocus(SendMailMoney)
@@ -178,6 +183,7 @@ function DFUI.SetupMailBatch(bg, layout)
         slot:SetScript("OnReceiveDrag", slotClick)
         slot:SetScript("OnEnter", tooltip)
         slot:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        DFUI.GuardPanelPress(slot,function(b) return queue[b:GetID()] end)
     end
 
     local shield = CreateFrame("Frame", nil, SendMailFrame)
@@ -212,7 +218,7 @@ function DFUI.SetupMailBatch(bg, layout)
     cancel:SetPoint("CENTER", shield, "CENTER", 0, 0)
 
     local function validPrice(plan)
-        return not hasPayment() and GetSendMailPrice() == plan.price and GetMoney() >= plan.price
+        return not hasPayment() and quote() == plan.price and GetMoney() >= plan.price
     end
     local function sendNext()
         local plan = batch
@@ -239,10 +245,13 @@ function DFUI.SetupMailBatch(bg, layout)
         if batch ~= plan then return end
         plan.waiting = true
         plan.deadline = now + 12
+        outstanding = plan.deadline
         cancel:SetLabel("停止寄送 "..(plan.done + 1).."/"..plan.total)
         SendMail(plan.to, plan.subject, plan.body)
     end
     worker:SetScript("OnEvent", function()
+        -- 切换标签只能停止后续寄送，不能撤回客户端已经发出的那封。
+        if event == "MAIL_SEND_SUCCESS" or event == "MAIL_FAILED" then outstanding = nil end
         if not batch then return end
         if event ~= "MAIL_SEND_SUCCESS" then
             finish("寄送中断")
@@ -292,13 +301,15 @@ function DFUI.SetupMailBatch(bg, layout)
     }
     SendMailMailButton:SetScript("OnClick", function()
         if batch or proposal then return end
+        if outstanding and GetTime() <= outstanding then return message("请等待上一封邮件的寄送结果。") end
         if table.getn(queue) == 0 then return nativeSend() end
         local name, texture, count = GetSendMailItem()
         if not name then return message("请先在首格添加附件。") end
         if hasPayment() then return message("批量寄送不能寄钱或付款取信。") end
         local plan = {to=SendMailNameEditBox:GetText(), subject=SendMailSubjectEditBox:GetText(),
-            body=SendMailBodyEditBox:GetText(), price=GetSendMailPrice(), done=0, loaded=true,
+            body=SendMailBodyEditBox:GetText(), price=quote(), done=0, loaded=true,
             items={{name=name, texture=texture, count=count}}, total=table.getn(queue)+1}
+        if not plan.price then return message("暂时无法确认邮资，请稍后重试。") end
         if plan.to == "" or plan.subject == "" then return message("请填写收件人和主题。") end
         for _, item in ipairs(queue) do table.insert(plan.items, item) end
         local cost = plan.price * plan.total

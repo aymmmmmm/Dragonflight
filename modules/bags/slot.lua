@@ -22,6 +22,12 @@ local function itemDetails(s)
     end
 end
 
+local function closeSplit(btn)
+    if StackSplitFrame and StackSplitFrame.owner==btn and StackSplitFrame:IsShown() then
+        StackSplitFrame:Hide()
+    end
+end
+
 -- Keep a permanent template instance for each physical slot. Native drag, split,
 -- tooltip, modified-click, cooldown and third-party hooks see the original IDs.
 local function createLive(window,bag,slot,name)
@@ -38,8 +44,31 @@ local function createLive(window,bag,slot,name)
     btn:SetID(slot)
     btn.sourceBag=bag
     local function available()
-        return window~=I.vault or (I:BankActive() and btn:IsVisible() and btn.generation==window.generation)
+        if not btn.record or not btn:IsVisible() or btn.generation~=window.generation then return false end
+        if window==I.vault and not I:BankActive() then return false end
+        -- BAG_UPDATE 到重绘之间，原生模板仍会按旧按钮的物理位置操作。
+        local link=GetContainerItemLink(bag,slot)
+        local icon,count=GetContainerItemInfo(bag,slot)
+        local record=btn.record
+        if record.incomplete or record.link~=link then return false end
+        if not link then return not icon end
+        return (record.charges and -record.charges or record.count)==count,link
     end
+    if bag==-1 then
+        -- 银行主栏模板没有容器模板的 OnHide，拆分确认也不再经过 OnClick。
+        DFUI.env.HookScript(btn,"OnHide",function() closeSplit(btn) end)
+    end
+    local split,submitted=btn.SplitStack
+    local function confirmSplit(button,amount)
+        if submitted or not StackSplitFrame or StackSplitFrame.owner~=btn or not StackSplitFrame:IsShown() then return end
+        if not available() or CursorHasItem() or I.job or I.equipping then return end
+        local _,count,locked=GetContainerItemInfo(bag,slot)
+        if not locked and count and count==button.count and amount>0 and count>=amount then
+            submitted=true
+            split(button,amount)
+        end
+    end
+    if split then btn.SplitStack=confirmSplit end
     local drag,drop,stop=btn:GetScript("OnDragStart"),btn:GetScript("OnReceiveDrag"),btn:GetScript("OnDragStop")
     if drag then
         btn:SetScript("OnDragStart",function()
@@ -61,11 +90,23 @@ local function createLive(window,bag,slot,name)
     end
     local click=btn:GetScript("OnClick")
     btn:SetScript("OnClick",function()
-        if not available() then return end
+        local valid,link=available()
+        if not valid then return end
         if I.job then I:Stop("整理已停止，请再次点击") return end
-        local link=GetContainerItemLink(bag,slot)
         if arg1=="RightButton" and not link then return end
         if arg1=="RightButton" and link and bag>=0 and bag<=4 then
+            -- 1.12 的 Shift 右键回调会在确认时重新调用商人点击，切到回购页后会误买。
+            -- 10.1 只拆分到鼠标，出售仍需玩家另行操作。
+            if MerchantFrame and MerchantFrame:IsVisible() and IsShiftKeyDown() and not IsControlKeyDown() then
+                if MerchantFrame.selectedTab~=1 or CursorHasItem() or not split then return end
+                local _,count,locked=GetContainerItemInfo(bag,slot)
+                if not locked and count and count>1 and count==btn.count then
+                    submitted=nil
+                    btn.SplitStack=confirmSplit
+                    OpenStackSplitFrame(count,btn,"BOTTOMRIGHT","TOPRIGHT")
+                end
+                return
+            end
             if IsAltKeyDown() and not IsControlKeyDown() and not IsShiftKeyDown() and not CursorHasItem() then
                 I:ToggleProtection(link)
                 return
@@ -76,6 +117,16 @@ local function createLive(window,bag,slot,name)
             end
         end
         if click then click() end
+        -- 原生容器在 Shift 左键中重写 SplitStack，确认前仍需检查格位。
+        if split and StackSplitFrame and StackSplitFrame.owner==btn and StackSplitFrame:IsShown() then
+            submitted=nil
+            btn.SplitStack=confirmSplit
+        end
+    end)
+    DFUI.GuardPanelPress(btn,function()
+        local _,count=GetContainerItemInfo(bag,slot)
+        return btn.record and btn.record.link,GetContainerItemLink(bag,slot),count,
+            I.atBank,MerchantFrame and MerchantFrame:IsVisible() and MerchantFrame.selectedTab
     end)
     local enter=btn:GetScript("OnEnter")
     btn:SetScript("OnEnter",function()
@@ -184,6 +235,7 @@ local function emphasize(w,btn)
 end
 
 function I:Paint(window,btn,s,query)
+    if btn.record and (btn.record.link~=s.link or btn.record.count~=s.count) then closeSplit(btn) end
     btn.record=s
     if window.archive then
         btn.iconDF:SetTexture(s.icon)

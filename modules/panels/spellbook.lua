@@ -108,10 +108,8 @@ DFUI:NewMod("SpellBook", 5, function()
     spellbook:EnableMouse(true)
     spellbook:SetMovable(true)
     spellbook:SetClampedToScreen(true)
-    spellbook:RegisterForDrag("LeftButton")
-    spellbook:SetScript("OnDragStart", function() spellbook:StartMoving() end)
-    spellbook:SetScript("OnDragStop", function() spellbook:StopMovingOrSizing() end)
     spellbook:SetScale(.9)
+    DFUI.FollowUIPanel(spellbook, SpellBookFrame, 575, 0) -- 10.1 布局宽度含右侧分类
     local style = DFUI.Typography
     local function bookSize(size) return style.PanelSize(size, spellbook:GetScale()) end
 
@@ -195,6 +193,7 @@ DFUI:NewMod("SpellBook", 5, function()
         spellbook.refreshAllBindings = nil
         PlaySound("igSpellBookClose")
     end)
+    DFUI.SetPanelDrag(spellbook)
 
     -- Octo 1.12 的翻页音效名包含两个连续的 i。
     local function TurnPage(delta)
@@ -898,13 +897,6 @@ DFUI:NewMod("SpellBook", 5, function()
         end
 
         function container:IsCurrentEntry(locate)
-            local pressed = self.pressed
-            self.pressed = nil
-            if pressed and (pressed.index ~= self.spellIndex or pressed.book ~= self.bookType
-                or pressed.name ~= self.rawName or pressed.rank ~= self.spellRank) then
-                self:UpdateFeedback(false)
-                return false
-            end
             if locate and self.isUnlearned then return self.sourceSpell ~= nil end
             if self.isPassive or self.isUnlearned or not self.spellIndex then return false end
             local ok, name, rank = pcall(GetSpellName, self.spellIndex, self.bookType)
@@ -918,8 +910,6 @@ DFUI:NewMod("SpellBook", 5, function()
         end
 
         iconBtn:SetScript("OnMouseDown", function()
-            container.pressed = {index=container.spellIndex, book=container.bookType,
-                name=container.rawName, rank=container.spellRank}
             if container.isPassive or container.isUnlearned then return end
             if arg1 == "RightButton" and container.bookType ~= BOOKTYPE_PET then return end
             container:UpdateFeedback(true)
@@ -1069,6 +1059,10 @@ DFUI:NewMod("SpellBook", 5, function()
         local function LeaveSpell() container:LeaveSpell() end
         iconBtn:SetScript("OnLeave", LeaveSpell)
         iconBtn:SetScript("OnHide", LeaveSpell)
+        DFUI.GuardPanelPress(iconBtn,function()
+            return container.spellIndex,container.bookType,container.rawName,container.spellRank,
+                container.isUnlearned,container.category
+        end)
         iconBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         iconBtn:RegisterForDrag("LeftButton")
 
@@ -1344,17 +1338,7 @@ DFUI:NewMod("SpellBook", 5, function()
     local tabPool = {}
     local tabPoolSize = 0
 
-    local function ReuseTab(tab, onClick, spacing)
-        -- 重新绑定点击回调（闭包需要重新设置）
-        tab:SetScript("OnClick", function()
-            PlaySound("igCharacterInfoTab")
-            if spellbook.selectedTab then
-                spellbook.selectedTab:SetSelected(false)
-            end
-            tab:SetSelected(true)
-            spellbook.selectedTab = tab
-            if onClick then onClick() end
-        end)
+    local function ReuseTab(tab, spacing)
         -- 重新定位
         tab:ClearAllPoints()
         local numTabs = table.getn(spellbook.Tabs)
@@ -1374,9 +1358,11 @@ DFUI:NewMod("SpellBook", 5, function()
         tabPoolSize = tabPoolSize + 1
         local tab = tabPool[tabPoolSize]
         if tab then
-            ReuseTab(tab, onClick, spacing)
+            ReuseTab(tab, spacing)
         else
-            tab = spellbook:AddTab(text, onClick, tabWidth, spacing)
+            tab = spellbook:AddTab(text, function()
+                if tab.dfOnClick then tab.dfOnClick() end
+            end, tabWidth, spacing)
             tabPool[tabPoolSize] = tab
             tab:SetScript("OnEnter", function()
                 if this.fullLabel ~= this.Text:GetText() then
@@ -1390,7 +1376,9 @@ DFUI:NewMod("SpellBook", 5, function()
             end
             tab:SetScript("OnLeave", leave)
             tab:SetScript("OnHide", leave)
+            DFUI.GuardPanelPress(tab,function(b) return b.fullLabel,b.dfOnClick end)
         end
+        tab.dfOnClick = onClick
         tab.fullLabel, tab.gap = text, spacing or 4
         return tab
     end
@@ -1573,6 +1561,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 if spellbook.selectedTab then spellbook.selectedTab:SetSelected(true) end
                 spellbook.selectedTabIndex = spellbook.firstTabIndex
                 spellbook.bookType = BOOKTYPE_SPELL
+                SpellBookFrame.bookType = BOOKTYPE_SPELL
                 spellbook.currentPage = 1
             end
         end
@@ -2185,19 +2174,25 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     -- 11b. 可见 panel 跟随原生 SpellBookFrame 显隐（覆盖 toggle / close / ESC / 互斥自动关闭所有路径）
-    HookScript(SpellBookFrame, "OnShow", function() spellbook:Show() end)
-    HookScript(SpellBookFrame, "OnHide", function() spellbook:Hide() end)
+    -- 只在原生窗口实际显隐时配对操作动作条，切换玩家/宠物页不重复计数。
+    HookScript(SpellBookFrame, "OnShow", function()
+        spellbook:Show()
+        if MultiActionBar_ShowAllGrids then MultiActionBar_ShowAllGrids() end
+        if UpdateMicroButtons then UpdateMicroButtons() end
+    end)
+    HookScript(SpellBookFrame, "OnHide", function()
+        spellbook:Hide()
+        if MultiActionBar_HideAllGrids then MultiActionBar_HideAllGrids() end
+        if UpdateMicroButtons then UpdateMicroButtons() end
+    end)
 
-    -- 12. ESC 关闭：交由原生 SpellBookFrame（其 OnHide 已联动隐藏可见 panel）；
-    --     防御性确保它仍注册于 UISpecialFrames，避免个别客户端移除导致 ESC 失效。
-    local sbfRegistered = false
-    for i = 1, table.getn(UISpecialFrames) do
-        if UISpecialFrames[i] == "SpellBookFrame" then
-            sbfRegistered = true
+    -- 原生 UIPanel 由 CloseWindows 处理，避免 CloseSpecialWindows 绕过排位或忽略保留窗口。
+    if not (UIPanelWindows and UIPanelWindows.SpellBookFrame) then
+        local registered
+        for _, name in ipairs(UISpecialFrames) do
+            if name == "SpellBookFrame" then registered = true end
         end
-    end
-    if not sbfRegistered then
-        table.insert(UISpecialFrames, "SpellBookFrame")
+        if not registered then table.insert(UISpecialFrames, "SpellBookFrame") end
     end
 
     -- 13. 调试 slash 命令：列出所有 SpellTab 名称，方便确认坐骑/小伙伴/玩具的实际 tab 名

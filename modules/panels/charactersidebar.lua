@@ -378,6 +378,7 @@ local function createEditor(parent,mask,updateSlots,done)
         local b=iconButton(editor,28)
         b:SetPoint("TOPLEFT",editor,"TOPLEFT",10+math.mod(i-1,6)*30,-44-math.floor((i-1)/6)*32)
         b:SetScript("OnClick",function() index=this.iconIndex showPage(page) end)
+        DFUI.GuardPanelPress(b,function(button) return button.iconIndex end)
         icons[i]=b
     end
     action(editor,50,"上页",function() showPage(page-1) end,21):SetPoint("TOPLEFT",editor,"TOPLEFT",15,-207)
@@ -824,7 +825,11 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             r.edit:SetScript("OnEnter",function() hint(this,"编辑套装","修改名称、图标或删除套装") end)
             r.edit:SetScript("OnLeave",leave)
             r.edit:SetScript("OnHide",leave)
-            r.edit:SetScript("OnClick",function() edit(this.row.data.set) end)
+            r.edit:SetScript("OnClick",function()
+                local d=this.row.data
+                if d and d.set and not E.job then edit(d.set) end
+            end)
+            DFUI.GuardPanelPress(r.edit,function(b) return b.row.data and b.row.data.set end)
         end
         r.hover=r:CreateTexture(nil,"HIGHLIGHT")
         r.hover:SetAllPoints(r)
@@ -847,6 +852,10 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             leave()
         end)
         r:SetScript("OnHide",leave)
+        DFUI.GuardPanelPress(r,function(b)
+            local d=b.data
+            if d then return mode,selectedSlot,d.set,d.group,d.titleID,d.item,d.label end
+        end)
         rows[i]=r
     end
     draw=function(limit)

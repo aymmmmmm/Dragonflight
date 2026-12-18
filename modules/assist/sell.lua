@@ -28,6 +28,9 @@ local function sellingTab()
 end
 local function available()
     if not sellingTab() then return false end
+    -- 拆分和拖动会改变实际出售的堆叠。丢弃整个队列，不在操作结束后自动续卖。
+    if CursorHasItem() or (StackSplitFrame and StackSplitFrame:IsShown())
+        or DFUI.Inventory.job or DFUI.Inventory.equipping then return false end
     if manual then return N:On(7) end
     return DFUI.Assist:IsEnabled("autoSell")
 end
@@ -62,7 +65,7 @@ local function start(byClick)
     updateButton()
 end
 local function submit(item)
-    if not item or session~=item[5] or CursorHasItem() then return end
+    if not item or session~=item[5] then return end
     local bag,slot=item[1],item[2]
     local link=GetContainerItemLink(bag,slot)
     if link~=item[3] or not DFUI.Inventory:CanSellJunk(link,bag) then return end

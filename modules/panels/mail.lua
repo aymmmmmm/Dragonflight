@@ -10,6 +10,14 @@ local function anchor(frame, point, relative, other, x, y)
 end
 
 local function setupInbox(bg)
+    DFUI.AttachPageWheel(InboxFrame, InboxPrevPageButton, InboxNextPageButton)
+    -- 删除或领取最后一封信可能使末页消失。原生绘制从 pageNum 直接计算下标。
+    hooksecurefunc("InboxFrame_Update", function()
+        if InboxFrame.pageNum > 1 then
+            local pages = math.ceil(GetInboxNumItems() / INBOXITEMS_TO_DISPLAY)
+            InboxFrame.pageNum = math.max(1, math.min(InboxFrame.pageNum, pages))
+        end
+    end)
     local inset = DFUI.CreateRetailInset(bg, {anchors = {4, -58, -6, 4}, followFrame = InboxFrame})
     local paper = inset:CreateTexture(nil, "BORDER")
     paper:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\mail_inbox.blp")
@@ -22,9 +30,15 @@ local function setupInbox(bg)
     worker:RegisterEvent("MAIL_FAILED")
     worker:RegisterEvent("MAIL_CLOSED")
     local button, index, pending, nextTime
-    local function stop(reason)
+    local function previousMail(i)
+        if i<2 then return end
+        local _,_,sender,subject,money,cod,_,item=GetInboxHeaderInfo(i-1)
+        return sender,subject,money,cod,item
+    end
+    local function stop(reason, keepPending)
+        if not keepPending then pending = nil end
         if not index then return end
-        index, pending = nil, nil
+        index = nil
         worker:SetScript("OnUpdate", nil)
         button:SetLabel("全部打开")
         if reason then DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00DFUI 邮箱：|r"..reason) end
@@ -33,13 +47,25 @@ local function setupInbox(bg)
         local now = GetTime()
         if now < nextTime then return end
         nextTime = now + 0.3
-        if OpenMailFrame:IsVisible() then return stop("请先关闭读信窗口。") end
+        if OpenMailFrame:IsVisible() then return stop("请先关闭读信窗口。", true) end
         local count = GetInboxNumItems()
         if pending then
-            if count < pending.count then
+            if count == pending.count - 1 then
+                -- A different letter can disappear and shift the outstanding request down.
+                local sender,subject,money,cod,item=previousMail(index)
+                local prev=pending.previous
+                if sender~=prev[1] or subject~=prev[2] or money~=prev[3] or cod~=prev[4] or item~=prev[5] then
+                    return stop("收件箱列表已变化，请重新领取。",true)
+                end
                 index = index - 1
+            elseif count ~= pending.count then
+                return stop("收件箱列表已变化，请重新领取。")
             else
-                local _, _, _, _, money, _, _, item = GetInboxHeaderInfo(index)
+                -- 1.12 没有 IsCommandPending。新信补位时总数可能不变，不能把另一封信当作回执。
+                local _, _, sender, subject, money, _, _, item = GetInboxHeaderInfo(index)
+                if sender ~= pending.sender or subject ~= pending.subject then
+                    return stop("收件箱列表已变化，请重新领取。")
+                end
                 if (pending.cash and (money or 0) > 0) or (not pending.cash and item and item ~= 0) then
                     if now > pending.deadline then stop("领取超时，已停止。请检查背包空间。") end
                     return
@@ -49,10 +75,11 @@ local function setupInbox(bg)
         end
         index = math.min(index, count)
         while index > 0 do
-            local _, _, _, _, money, cod, _, item, _, _, _, _, gm = GetInboxHeaderInfo(index)
+            local _, _, sender, subject, money, cod, _, item, _, _, _, _, gm = GetInboxHeaderInfo(index)
             local cash = (money or 0) > 0
             if not gm and (cod or 0) == 0 and (cash or (item and item ~= 0)) then
-                pending = {count = count, cash = cash, deadline = now + 8}
+                pending = {index = index, count = count, sender = sender, subject = subject, cash = cash,
+                    previous = {previousMail(index)}, deadline = now + 8}
                 if cash then TakeInboxMoney(index) else TakeInboxItem(index) end
                 return
             end
@@ -62,15 +89,17 @@ local function setupInbox(bg)
         stop()
     end
     button = DFUI.CreateActionButton(InboxFrame, 120, "全部打开", function()
-        if index then return stop() end
-        index, nextTime = GetInboxNumItems(), 0
+        -- 停止只取消后续操作，已发出的领取不能撤回。切页后重启仍等同一封的结果。
+        if index then return stop(nil, true) end
+        if pending and GetTime() > pending.deadline then pending = nil end
+        index, nextTime = pending and pending.index or GetInboxNumItems(), 0
         button:SetLabel("停止领取")
         worker:SetScript("OnUpdate", step)
     end, 24)
     button:SetPoint("CENTER", bg, "BOTTOM", 0, 26)
-    worker:SetScript("OnHide", function() stop() end)
+    worker:SetScript("OnHide", function() stop(nil, true) end)
     worker:SetScript("OnEvent", function()
-        if event == "MAIL_FAILED" then stop("领取失败，已停止。") else stop() end
+        if event == "MAIL_FAILED" then stop("领取失败，已停止。") else stop(nil,true) end
     end)
     return inset
 end
@@ -183,13 +212,14 @@ DFUI:NewMod("Mail", 5, function()
     closeButton:SetHeight(20)
     -- frame level 由下方 ApplyMailLevels 统一管，避免两处真值源
 
-    local tabInbox = customBg:AddTab("收件箱", function()
+    customBg.tabInset = 14
+    local tabInbox = customBg:AddTab(INBOX or "收件箱", function()
         MailFrameTab_OnClick(1)
-    end, 70)
+    end)
 
-    local tabSend = customBg:AddTab("发信", function()
+    local tabSend = customBg:AddTab(SENDMAIL or "发信", function()
         MailFrameTab_OnClick(2)
-    end, 70)
+    end)
 
     DFUI.HidePanelTextures(SendMailScrollFrame, {match = "UI%-Character%-ScrollBar"})
     local inboxInset = setupInbox(customBg)

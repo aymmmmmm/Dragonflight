@@ -140,10 +140,10 @@ function E:Status(set,counts)
     return matched,total,missing
 end
 
-function E:Blocked()
+function E:Blocked(ownPickup)
     if UnitAffectingCombat("player") or UnitIsDeadOrGhost("player") then return "战斗或死亡时无法换装" end
     if I.job then return "请先停止整理背包" end
-    if I:MovementBlocked() then return "请关闭交易等窗口，松开组合键并清空鼠标" end
+    if I:MovementBlocked(nil,ownPickup) then return "请关闭交易等窗口，松开组合键并清空鼠标" end
 end
 
 -- Rebuild the plan from live slots after each confirmed move. Reserve matches
@@ -227,7 +227,13 @@ function E:Wear(set)
     I.equipping=true
     self:Step(.16)
     if self.job then
-        self.worker=self.worker or CreateFrame("Frame",nil,UIParent)
+        if not self.worker then
+            self.worker=CreateFrame("Frame",nil,UIParent)
+            self.worker:RegisterEvent("PLAYER_LEAVING_WORLD")
+            self.worker:SetScript("OnEvent",function()
+                if E.job then E:Finish() end
+            end)
+        end
         self.worker:SetScript("OnUpdate",function() E:Step(arg1) end)
         if self.onChanged then self.onChanged() end
     end
@@ -287,6 +293,12 @@ function E:Step(dt)
     elseif src.inventorySlot then PickupInventoryItem(src.inventorySlot)
     else PickupContainerItem(src.bag,src.slot) end
     if not CursorHasItem() then self:Finish("无法拾取装备，已停止换装") return end
+    reason=self:Blocked(true)
+    if self.job~=job or reason then
+        ClearCursor()
+        if self.job==job then self:Finish("已停止换装，"..reason) end
+        return
+    end
     if move.dst then PickupContainerItem(move.dst.bag,move.dst.slot)
     else EquipCursorItem(move.id) end
     if CursorHasItem() then ClearCursor() end

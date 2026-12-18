@@ -59,6 +59,7 @@ function CreateFrame(kind,name,parent,template)
         count:SetDrawLayer("BORDER")
         count:Hide()
         w:SetScript("OnClick",function() clicks=clicks+1 end)
+        function w:SplitStack(n) SplitContainerItem(self:GetParent():GetID(),self:GetID(),n) end
         w:SetScript("OnDragStart",noop)
         w:SetScript("OnReceiveDrag",noop)
         w.template=template
@@ -201,10 +202,81 @@ w.filter:SetText("") I:Command("grouped") I:Refresh()
 assert(DFUI_SettingsHistory and DFUI_SettingsHistory.Default[1]=="Bags.inventoryMode")
 assert(w.buttons.Bag1Item1==first and first.alpha==1 and first.y<w.buttons.Bag2Item1.y)
 click(first) assert(clicks==1)
+do
+    local saved=data[0][1]
+    local record=first.record
+    first.record=nil
+    click(first)
+    first.record=record
+    first.generation=first.generation-1
+    click(first)
+    first.generation=w.generation
+    assert(clicks==1,"unpainted bag slot accepted a click")
+    this,arg1=first,"RightButton"
+    if first:GetScript("OnMouseDown") then first:GetScript("OnMouseDown")() end
+    data[0][1]={3,1}
+    I:Event("BAG_UPDATE") I:Refresh()
+    first:GetScript("OnDragStart")()
+    assert(not I.dragging)
+    click(first)
+    assert(clicks==1,"release used the replacement after repaint")
+    data[0][1]=saved
+    I:Event("BAG_UPDATE") I:Refresh()
+    data[0][1]={3,1}
+    click(first)
+    assert(clicks==1)
+    data[0][1]=saved
+    StackSplitFrame=CreateFrame()
+    StackSplitFrame.owner=w.buttons.Bag1Item2
+    StackSplitFrame:Show()
+    I:Refresh()
+    assert(StackSplitFrame:IsShown())
+    data[0][2][2]=11
+    I:Event("BAG_UPDATE")
+    I:Refresh()
+    assert(not StackSplitFrame:IsShown())
+    data[0][2][2]=12
+    I:Event("BAG_UPDATE")
+    I:Refresh()
+end
 IsAltKeyDown=function() return true end
 click(first) IsAltKeyDown=noop
 MerchantFrame=CreateFrame()
 click(first) assert(clicks==1 and I:Protected(link(5)))
+do
+    local button=w.buttons.Bag1Item2
+    local oldOpen=OpenStackSplitFrame
+    data[0][2][2]=18
+    click(button)
+    assert(clicks==1,"stale merchant sale used the new stack size")
+    data[0][2][2]=12
+    function OpenStackSplitFrame(n,owner)
+        assert(n==12 and owner==button)
+        StackSplitFrame.owner=owner
+        StackSplitFrame:Show()
+    end
+    IsShiftKeyDown=function() return true end
+    MerchantFrame.selectedTab=2
+    click(button)
+    assert(clicks==1 and not StackSplitFrame:IsShown(),"buyback tab accepted Shift right-click sale")
+    MerchantFrame.selectedTab=1
+    click(button)
+    assert(clicks==1 and StackSplitFrame:IsShown())
+    locked=true
+    button:SplitStack(3)
+    locked=nil
+    data[0][2][2]=9
+    button:SplitStack(3)
+    data[0][2][2]=12
+    assert(not cursor,"split ignored lock or count change before redraw")
+    button:SplitStack(3)
+    assert(cursor and cursor[2]==3 and data[0][2][2]==9)
+    cursor,origin=nil,nil
+    data[0][2][2]=12
+    StackSplitFrame:Hide()
+    IsShiftKeyDown,OpenStackSplitFrame=noop,oldOpen
+    MerchantFrame.selectedTab=nil
+end
 MerchantFrame:Hide()
 data[0][1][2]=2 I:Event("BAG_UPDATE") I:Refresh()
 assert(I.fresh["5"])
@@ -228,6 +300,36 @@ do
     local a=DFUI.tempDB.Assist
     local oldEvent,enabled,master,setting=event,a.enabled,a.masterOn,a.autoBag
     a.enabled,a.masterOn,a.autoBag=true,true,true
+    auto.MERCHANT_SHOW()
+    auto.MAIL_SHOW()
+    auto.MERCHANT_CLOSED()
+    auto.MERCHANT_CLOSED()
+    assert(I:Shown(),"late merchant close collapsed the mailbox backpack")
+    auto.MAIL_CLOSED()
+    assert(not I:Shown())
+    auto.TRADE_SHOW()
+    I:Event("BANKFRAME_OPENED")
+    auto.TRADE_CLOSED()
+    assert(I:Shown(),"trade close collapsed the bank backpack")
+    I:Event("BANKFRAME_CLOSED")
+    assert(not I:Shown())
+    I:Event("BANKFRAME_OPENED")
+    auto.MAIL_SHOW()
+    I:Event("BANKFRAME_CLOSED")
+    assert(I:Shown(),"bank close collapsed the mailbox backpack")
+    auto.MAIL_CLOSED()
+    assert(not I:Shown())
+    local prior=this
+    this,event=MerchantFrame,"MERCHANT_SHOW"
+    OpenBackpack()
+    auto.MERCHANT_SHOW()
+    I:Close() I:Open()
+    event="MERCHANT_CLOSED"
+    CloseBackpack()
+    auto.MERCHANT_CLOSED()
+    assert(I:Shown(),"stock merchant close collapsed a manually reopened bag")
+    I:Close()
+    this=prior
     for _,first in ipairs({true,false}) do
         event="MAIL_SHOW"
         if first then OpenBackpack() auto.MAIL_SHOW() else auto.MAIL_SHOW() OpenBackpack() end
@@ -246,8 +348,48 @@ I:Open()
 data[0][6]={3,-7}
 local charged=I:Read(0,6)
 assert(charged.charges==7 and charged.count==1 and charged.limit==1)
+do
+    local before=clicks
+    I:Refresh()
+    click(w.buttons.Bag1Item6)
+    assert(clicks==before+1,"a charged item was blocked by the stack check")
+    data[0][6][2]=-6
+    click(w.buttons.Bag1Item6)
+    assert(clicks==before+1)
+end
 data[0][6]=nil
 I.owner.excluded[3]=true
+do
+    local pickup,oldMail,before=PickupContainerItem,MailFrame,moves
+    MailFrame=CreateFrame()
+    MailFrame:Hide()
+    function PickupContainerItem(b,s)
+        pickup(b,s)
+        MailFrame:Show()
+    end
+    local stack=data[1][2]
+    data[1][2]={2,3}
+    I:StartSort(true)
+    assert(I.job)
+    I:Step(.2)
+    assert(not cursor and not I.job and moves==before and data[1][2][2]==3)
+    data[1][2]=stack
+    PickupContainerItem,MailFrame=pickup,oldMail
+end
+do
+    local before=moves
+    StackSplitFrame=CreateFrame()
+    StackSplitFrame:Show()
+    I:StartSort(true)
+    assert(not I.job and moves==before)
+    StackSplitFrame:Hide()
+    I:StartSort(false)
+    assert(I.job)
+    StackSplitFrame:Show()
+    I:Step(.2)
+    assert(not I.job and moves==before)
+    StackSplitFrame:Hide()
+end
 I:StartSort(true) run()
 assert(data[0][2][2]==20 and data[1][2][2]==7 and data[0][1][1]==5)
 I:StartSort(false) run()
@@ -616,6 +758,7 @@ local function screen(width,height)
         assert((w.y-w.height)*w.scale>=19.99 and v.y*v.scale<=height)
     end
 end
+dofile("tests/panel_matrix.lua")(log,"inventory",screen)
 screen(1024,768) screen(1366,768) screen(1920,1080)
 assert(v.scale==1.3 and w.scale==1.3)
 do

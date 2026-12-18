@@ -9,6 +9,14 @@ local base=CreateFrame
 function CreateFrame(kind,name,parent)
     local f=base(kind,name,parent)
     f.level=parent and parent:GetFrameLevel()+1 or 1
+    local setPoint=f.SetPoint
+    f.points={}
+    function f:SetPoint(point,target,relative,x,y)
+        self.lastAnchor=target
+        self.points[point]={x,y}
+        setPoint(self,point,target,relative,x,y)
+    end
+    function f:GetPoint() return "TOPLEFT",self.lastAnchor,"TOPLEFT",self.x,self.y end
     function f:GetParent() return self.parent end
     function f:GetFrameLevel() return self.level end
     function f:SetFrameLevel(n) assert(n>=0) self.level=n end
@@ -42,8 +50,50 @@ function GetNumTalents() return 2 end
 function GetTalentTabInfo(i) return "Tree"..i,"icon",0,"magefire" end
 function GetTalentInfo(i,j) return "Node"..j,"icon",j,1,5,5,nil,1 end
 
+SpellBookFrame=CreateFrame("Frame","SpellBookFrame")
+TradeSkillFrame=CreateFrame("Frame","TradeSkillFrame")
+UIPanelWindows={SpellBookFrame={area="left",pushable=1},TradeSkillFrame={area="left",pushable=3}}
+function UpdateUIPanelPositions(x)
+    SpellBookFrame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",x,-104)
+    TradeSkillFrame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",x+UIPanelWindows.SpellBookFrame.width,-104)
+end
 run("SpellBook")
+assert(UIPanelWindows.SpellBookFrame.width==518)
+assert(UIPanelWindows.SpellBookFrame.pushable==1)
+for _,name in ipairs(UISpecialFrames) do assert(name~="SpellBookFrame") end
 run("TradeSkill")
+do
+    local book,prof=DFUI_SpellBookFrame,DFUI_ProfessionFrame
+    assert(UIPanelWindows.TradeSkillFrame.width==855 and UIPanelWindows.TradeSkillFrame.pushable==3)
+    SpellBookFrame:Show()
+    for _,x in ipairs({0,384,0}) do
+        UpdateUIPanelPositions(x)
+        assert(math.abs(book.x*.9-x)<.01 and math.abs(book.y*.9+104)<.01)
+        assert(math.abs(prof.x*.85-x-518-35)<.01 and math.abs(prof.y*.85+104)<.01)
+        assert(SpellBookFrame.x==-10000 and TradeSkillFrame.x==-10000)
+    end
+    TradeSkillFrame:Hide()
+    CraftFrame=CreateFrame("Frame","CraftFrame")
+    UIPanelWindows.CraftFrame={area="doublewide",width=690}
+    event="ADDON_LOADED"
+    call(prof,"OnEvent","Blizzard_CraftUI")
+    CraftFrame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",0,-104)
+    call(CraftFrame,"OnShow")
+    assert(UIPanelWindows.CraftFrame.width==855 and math.abs(prof.x*.85-35)<.01)
+    call(book,"OnDragStart")
+    book:SetPoint("TOPLEFT",UIParent,"TOPLEFT",45,-147)
+    call(book,"OnDragStop")
+    UpdateUIPanelPositions(384)
+    assert(book.x==45 and book.y==-147 and SpellBookFrame.x==-10000)
+    local stops=0
+    function book:StopMovingOrSizing() stops=stops+1 end
+    call(book,"OnDragStart")
+    call(book,"OnHide")
+    assert(stops==1,"closing a panel while dragging left it moving")
+    call(book,"OnDragStop")
+    assert(stops==1,"late mouse release repeated drag cleanup")
+    log("PASS: UIPanel reflow, profession load order, offscreen controls and manual placement")
+end
 run("Talents")
 ToggleTalentFrame()
 local I=DFUI.Inventory
@@ -203,4 +253,3 @@ end
 assert(string.find(lines[2],"@DFUI_ProfessionFrame/匿名",1,true))
 assert(string.find(lines[5],"@BLF_TalentFrame/匿名",1,true))
 log("PASS: /dftex respects strata, level and layer, names anonymous owners and ignores invisible frames")
-

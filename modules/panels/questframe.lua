@@ -5,6 +5,13 @@ DFUI:NewDefaults("QuestDialog", {
 })
 
 DFUI:NewMod("QuestDialog", 5, function()
+    -- 10.1 在按下完成时选中唯一奖励。扣款确认和多选校验仍走原生处理。
+    hooksecurefunc("QuestRewardCompleteButton_OnClick", function()
+        local count, choice = GetNumQuestChoices(), QuestFrameRewardPanel.itemChoice
+        if count <= 1 then QuestFrameRewardPanel.itemChoice = count
+        elseif not choice or choice < 1 or choice > count then QuestFrameRewardPanel.itemChoice = 0 end
+    end)
+
     -- 共通换皮（青铜金属框/岩石底/羊皮纸/凹陷/头像/红关闭，同任务日志/商人）
     local customBg = DFUI.SkinQuestStyleFrame(QuestFrame, {
         name     = "DFUI_QuestBg",
@@ -57,12 +64,28 @@ DFUI:NewMod("QuestDialog", 5, function()
         end
     end
 
+    hooksecurefunc("QuestFrameItems_Update", function(state)
+        if state == "QuestDetail" or state == "QuestReward" then DFUI.ResetQuestSpellArt(state) end
+    end, true)
+
     -- 奖励/进度物品 hover：retail 极简，隐藏原生 HIGHLIGHT region
     local itemPrefixes = {"QuestRewardItem", "QuestProgressItem", "QuestDetailItem"}
     for _, prefix in ipairs(itemPrefixes) do
         for i = 1, 10 do
             local item = getglobal(prefix .. i)
             if item then
+                -- 1.12 的 Shift 分支会对法术调用物品链接接口。
+                local click = prefix == "QuestRewardItem" and item:GetScript("OnClick")
+                if click then
+                    item:SetScript("OnClick", function()
+                        if this.rewardType ~= "spell" then return click() end
+                    end)
+                    DFUI.GuardPanelPress(item,function(b)
+                        local id=b:GetID()
+                        local link=b.type and id>0 and GetQuestItemLink and GetQuestItemLink(b.type,id)
+                        return b.rewardType,b.type,id,GetTitleText and GetTitleText(),link
+                    end)
+                end
                 for _, region in ipairs({item:GetRegions()}) do
                     if region.GetDrawLayer and region:GetDrawLayer() == "HIGHLIGHT" then
                         region:SetTexture(nil)

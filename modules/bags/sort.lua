@@ -1,11 +1,15 @@
 local I=DFUI.Inventory
-function I:MovementBlocked(allowShift)
-    return CursorHasItem() or CursorHasSpell() or (CursorHasMoney and CursorHasMoney())
+local function interactionBlocked(allowShift)
+    return CursorHasSpell() or (CursorHasMoney and CursorHasMoney())
         or SpellIsTargeting() or (not allowShift and IsShiftKeyDown()) or IsAltKeyDown() or IsControlKeyDown()
+        or (StackSplitFrame and StackSplitFrame:IsShown())
         or (MerchantFrame and MerchantFrame:IsVisible())
         or (TradeFrame and TradeFrame:IsVisible())
         or (MailFrame and MailFrame:IsVisible())
         or (AuctionFrame and AuctionFrame:IsVisible())
+end
+function I:MovementBlocked(allowShift,ownPickup)
+    return (not ownPickup and CursorHasItem()) or interactionBlocked(allowShift)
 end
 
 -- In 1.12 class 3 is Container. Only its first localized subclass is unrestricted.
@@ -277,7 +281,15 @@ function I:Step(dt)
     if split then SplitContainerItem(srcBag,srcSlot,n)
     else PickupContainerItem(srcBag,srcSlot) end
     if not CursorHasItem() then self:Stop("无法拾取物品，整理已停止") return end
-    if self.job==job and (not job.bank or bankReady()) then PickupContainerItem(dstBag,dstSlot) end
+    -- Pickup can synchronously open a conflicting window or close the bank.
+    if self.job==job then
+        if interactionBlocked() or (job.bank and not bankReady())
+            or (not job.bank and not job.queue and not self.pack:IsVisible()) then
+            self:Stop("整理已中止")
+        else
+            PickupContainerItem(dstBag,dstSlot)
+        end
+    end
     -- Only clear a cursor we just acquired, never a pre-existing user cursor.
     if CursorHasItem() then ClearCursor() end
 end

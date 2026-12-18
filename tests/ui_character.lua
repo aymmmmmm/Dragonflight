@@ -68,6 +68,8 @@ assert(not E.job and moves==1 and string.find(message,"未找到"))
 bags[2]=key(33)
 E:Wear(set)
 assert(E.job)
+local savedItems=set.items
+assert(not E:Save(set.name,full,set) and set.items==savedItems)
 finish()
 assert(worn[1]==key(1) and worn[16]==key(33) and not worn[17] and bags[4]==key(11))
 assert(E:Status(set)==19)
@@ -80,7 +82,27 @@ combat=true E:Wear(set) combat=nil
 I.job={} E:Wear(set) I.job=nil
 cursor="mine" E:Wear(set) assert(cursor=="mine") cursor=nil
 assert(moves==before and not E.job)
-stall=true E:Wear(set) assert(E.job and not cursor)
+do
+    local pickup,oldMail=PickupContainerItem,MailFrame
+    local equip=EquipCursorItem
+    function EquipCursorItem() error("equipped despite mailbox opening during pickup") end
+    function PickupContainerItem(b,s)
+        pickup(b,s)
+        MailFrame={IsVisible=function() return true end}
+    end
+    E:Wear(set)
+    assert(not E.job and not cursor and not I.equipping)
+    PickupContainerItem,EquipCursorItem,MailFrame=pickup,equip,oldMail
+end
+stall=true
+E:Wear(set)
+assert(E.job)
+event="PLAYER_LEAVING_WORLD"
+if E.worker:GetScript("OnEvent") then call(E.worker,"OnEvent") end
+event=nil
+assert(not E.job and not I.equipping and not E.worker:GetScript("OnUpdate"),"equipment job survived zoning")
+before=moves
+E:Wear(set) assert(E.job and not cursor)
 finish()
 stall=nil
 assert(moves==before+1 and string.find(message,"未完成"))
@@ -1168,6 +1190,12 @@ assert(playerScene:IsVisible())
 OutfitterFrame:Hide()
 call(pane,"OnShow")
 assert(bg.width==540 and bg.Tabs[1]:IsVisible() and pane:IsVisible())
+dofile("tests/panel_matrix.lua")(log,"character",function(w,h)
+    call(pane,"OnUpdate",.3)
+    assert(bg.width==540 and bg.width<=w and bg.height+30<=h)
+    assert(pane:IsVisible() and pane.width<=bg.width)
+    checkSidebarSpacing()
+end)
 log("PASS character: full module, Dragonflight dimensions, slot anchors, skills round trip, pet layout and Outfitter fallback")
 local popup
 function StaticPopup_Show(k,name) popup=StaticPopupDialogs[k] end
@@ -1317,6 +1345,14 @@ do
     assert(save.x-equip.x-equip.width==6 and save.x==-equip.x and equip.y==save.y)
 end
 before=moves
+do
+    local previous,wear=r.data,E.Wear
+    E.Wear=function() error("rebound row wore a different outfit") end
+    call(r,"OnMouseDown","LeftButton")
+    r.data={set={name="rebound"}}
+    call(r,"OnDoubleClick","LeftButton")
+    r.data,E.Wear=previous,wear
+end
 call(r,"OnClick","LeftButton")
 assert(r.selection:IsShown() and r.selection.texture==doll.."selected.tga" and not r.check:IsShown())
 assert(r.hover.alpha==0)

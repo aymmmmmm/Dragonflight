@@ -9,15 +9,27 @@ end
 function I:Shown()
     return self.pack and self.pack:IsShown()
 end
-function I:Open()
+function I:Open(owner)
     if not self:Combined() then return end
+    -- 自动开包的窗口可以重叠。手动打开的背包不归任何窗口关闭。
+    if owner then
+        if self:Shown() and not self.autoOpened then return end
+        self.autoOpened=self.autoOpened or {}
+        self.autoOpened[owner]=true
+    end
     local w=self.pack or self:MakePack()
     if not w:IsShown() then self.stockDirty=true end
     w:Show()
     self:UpdateChecks(true)
     self.dirty=true
 end
-function I:Close()
+function I:Close(owner)
+    if owner then
+        if not self.autoOpened or not self.autoOpened[owner] then return end
+        self.autoOpened[owner]=nil
+        if next(self.autoOpened) then return end
+    end
+    self.autoOpened=nil
     if self.pack then self.pack:Hide() end
 end
 function I:Toggle()
@@ -45,15 +57,17 @@ local function wrap(name,method,single)
             I:Close()
             return original(unpack(arg)) -- also close native keys and bank bags
         end
-        if name=="CloseBackpack" and ContainerFrame1 and ContainerFrame1.backpackWasOpen then return end
+        if name=="CloseBackpack" then
+            if (MerchantFrame and this==MerchantFrame) or event=="MERCHANT_CLOSED" then return I:Close("merchant") end
+            if ContainerFrame1 and ContainerFrame1.backpackWasOpen then return end
+        end
         if name=="OpenBackpack" then
             -- MailFrame opens the backpack itself, but does not close it on hide.
             -- Remember ownership if the stock listener runs before Assist.
             local shown=I:Shown()
             if ContainerFrame1 then ContainerFrame1.backpackWasOpen=shown and 1 or nil end
-            if not shown and event=="MAIL_SHOW" and DFUI.Assist:IsEnabled("autoBag") then
-                I.autoOpened=true
-            end
+            if (MerchantFrame and this==MerchantFrame) or event=="MERCHANT_SHOW" then return I:Open("merchant") end
+            if event=="MAIL_SHOW" and DFUI.Assist:IsEnabled("autoBag") then return I:Open("mail") end
         end
         return I[method](I)
     end
@@ -196,20 +210,16 @@ function I:Event(e)
         self.incoming=nil
         self.atBank=true
         self.managing=nil
-        if self:Combined() and not self:Shown() then
-            self.bankAuto=true
-            self:Open()
-        end
+        self:Open("bank")
     elseif e=="BANKFRAME_CLOSED" or e=="PLAYER_LEAVING_WORLD" then
-        if self.job and (self.job.route or self.job.bank) then self:Stop() end
+        if self.job and (e=="PLAYER_LEAVING_WORLD" or self.job.route or self.job.bank) then self:Stop() end
         -- BAG_UPDATE and BANKFRAME_CLOSED can be coalesced into one scan.
         if self.atBank then self.bankChanges=true end
         self.incoming=nil
         self.atBank=nil
         self.bankList=nil
         self:RestoreBank()
-        if self.bankAuto or e=="PLAYER_LEAVING_WORLD" then self:Close() end
-        self.bankAuto=nil
+        if e=="PLAYER_LEAVING_WORLD" then self:Close() else self:Close("bank") end
         if e=="PLAYER_LEAVING_WORLD" then
             self.cursorPending,self.pendingData,self.dirty=nil,nil,nil
             return

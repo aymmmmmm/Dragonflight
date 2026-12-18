@@ -138,6 +138,9 @@ function DFUI.SetWindowLayer(frame, role)
     frame:SetFrameLevel(layer[2])
 end
 
+-- 1.12 先给原生窗排位再 Show。切换左右栏时只重设锚点，不会再次触发 OnShow。
+-- 按原生窗的实际锚点摆放可见外框，然后移走透明原生窗，避免子按钮拦截点击。
+local panelPositions = {}
 -- Turtle raises a lone docked panel twice, explicitly during placement
 -- and implicitly in Show for toplevel XML frames. Keep native stacking
 -- for shared rows, manual raises and subsequent mouse interactions.
@@ -167,6 +170,38 @@ function DFUI.KeepPanelOrder(frame)
         if not ok then error(err) end
     end
 end
+function DFUI.FollowUIPanel(panel, native, width, inset)
+    if not native or panelPositions[native] then return end
+    local info = UIPanelWindows and UIPanelWindows[native:GetName()]
+    local managed = info and (info.area == "left" or info.area == "doublewide")
+    local scale = panel:GetScale()
+    if managed then
+        if native==SpellBookFrame then DFUI.KeepPanelOrder(native) end
+        info.width = math.max(info.width or 0, math.ceil(width * scale + inset))
+    end
+    local function place()
+        if managed and not panel.dfMoved then
+            local point, parent, relative, x, y = native:GetPoint(1)
+            if point == "TOPLEFT" and relative == "TOPLEFT" and (parent == UIParent or parent == "UIParent")
+                and x ~= -10000 then
+                panel:ClearAllPoints()
+                panel:SetPoint(point, UIParent, relative, (x + inset) / scale, y / scale)
+            end
+        end
+        DFUI.env.SoftHideFrame(native)
+    end
+    if not next(panelPositions) then
+        DFUI.Tweaks:After(_G, "UpdateUIPanelPositions", function()
+            for frame, update in pairs(panelPositions) do
+                if frame:IsShown() then update() end
+            end
+        end)
+    end
+    panelPositions[native] = place
+    DFUI.env.HookScript(native, "OnShow", place)
+    if native:IsShown() then place() end
+end
+
 -- 专业与法术书共用 90×20 筛选按钮和菜单外框，各自负责选项和重置逻辑。
 local function createFilterToggle(parent, fontSize)
     local style = DFUI.Typography
@@ -592,6 +627,17 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     end
 
     return frame
+end
+
+-- 沿用原生翻页按钮的边界、音效和刷新逻辑，不接管已有的滚轮处理。
+function DFUI.AttachPageWheel(frame, previous, following)
+    if not previous or not following or frame:GetScript("OnMouseWheel") then return end
+    frame:EnableMouseWheel(true)
+    frame:SetScript("OnMouseWheel", function()
+        if arg1 == 0 then return end
+        local button = arg1 > 0 and previous or following
+        if button:IsVisible() and button:IsEnabled() then button:Click() end
+    end)
 end
 
 -- ============================================================
