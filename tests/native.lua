@@ -81,7 +81,7 @@ do
     log("PASS: "..n.." checklist rows and "..total.." primary/secondary setting references")
 end
 DFUI:InitTempDB()
-local defaultOn={[1]=false,[6]=true,[7]=true,[8]=false,[9]=true,[10]=true,[11]=true,[13]=true,[14]=true,[16]=true,[18]=true,[19]=true,[20]=true,[23]=false,[24]=false,[25]=true,[27]=true,[29]=true,[33]=true,[34]=true,[36]=true,[37]=false,[40]=true,[42]=true,[43]=false,[44]=true,[45]=false,[46]=false,[47]=false,[48]=false,[50]=true,[51]=false,[52]=false,[53]=true,[54]=true,[55]=true,[56]=true,[57]=true,[58]=false,[59]=true,[60]=true}
+local defaultOn={[1]=false,[6]=true,[7]=true,[8]=false,[9]=true,[10]=true,[11]=true,[13]=true,[14]=true,[16]=true,[18]=true,[19]=true,[20]=true,[23]=false,[24]=false,[25]=true,[27]=true,[29]=true,[33]=true,[34]=true,[36]=true,[37]=false,[40]=true,[42]=true,[43]=false,[44]=true,[45]=true,[46]=false,[47]=false,[48]=false,[50]=true,[51]=false,[52]=false,[53]=true,[54]=true,[55]=true,[56]=true,[57]=true,[58]=false,[59]=true,[60]=true}
 for id,want in pairs(defaultOn) do
     local src=N.sources[id]
     assert(DFUI.tempDB[src[3]][src[4]]==want,src[1])
@@ -903,6 +903,7 @@ do
 end
 log("PASS: legacy string, validation, stale preview, copy, restore, aliases, ownership, dialog")
 local area="Durotar"
+assert(DFUI.defaults.WorldMap.reveal[1]==true,"new profiles should preview unexplored terrain")
 local num=0
 local prefix="Interface\\WorldMap\\Durotar\\"
 function GetMapInfo() return area end
@@ -1044,7 +1045,12 @@ do
     N.external[45]=true
     shagutweaks_mapreveal_onmap=nil
     render()
-    assert(explore:IsShown() and not explore.available and visible()==bare)
+    assert(explore:IsShown() and explore.available and explore.revealing and visible()>bare)
+    explore:GetScript("OnClick")()
+    assert(not explore.revealing and visible()==bare)
+    explore:GetScript("OnClick")()
+    assert(explore.revealing and visible()>bare)
+    log("PASS: exploration fallback when the external module has no switch")
     local cb=CreateFrame("CheckButton")
     cb.text=CreateFrame()
     cb.text:SetText("Reveal Unexplored")
@@ -1072,6 +1078,7 @@ do
     GetMapOverlayInfo,DFUI.gui,num=get,gui,0
 end
 log("PASS: map difference, 20 zone cycles, stable pool, scaled marker tooltip, external tooltip ownership")
+log("PASS: Elwynn exploration button, preview toggle and unique discovered overlays")
 local oldInfo=GetItemInfo
 function GetItemInfo() return "test","item:25",0,55,"Weapon","Sword",1,"INVTYPE_WEAPON" end
 local first,middle,last=GameTooltip:SetBagItem(0,1)

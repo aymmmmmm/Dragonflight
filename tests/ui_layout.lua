@@ -605,6 +605,16 @@ do
         assert(refreshes==expected)
     end
     changeMap(1,16,0)
+    local zoneReads=0
+    GetMapZones=function() zoneReads=zoneReads+1 end
+    for i=1,10 do changeMap(1,16,0) end
+    WorldMapFrame:Hide()
+    for i=1,100 do changeMap(1,15,0) end
+    assert(zoneReads==0,"unchanged or hidden breadcrumbs rebuilt")
+    WorldMapFrame:Show()
+    fire(WorldMapFrame,"OnShow")
+    assert(zoneReads==1,"missing deferred navigation")
+    changeMap(1,16,0)
     changeMap(2,16,1)
     changeMap(2,16,1)
     changeMap(1,16,2)
@@ -788,12 +798,13 @@ do
             local f=created[i]
             if rawget(f,"WORLD_MAP_UPDATE") then eventFrame=f end
             if f.kind=="CheckButton" then
-                checks[f.key]=f
+                if f~=host.revealToggle then checks[f.key]=f end
                 function f:SetChecked(v) self.checked=v end
                 function f:Enable() self.disabled=false end
                 function f:Disable() self.disabled=true end
             end
         end
+        host.mapFooter.syncReveal()
         return host,b,checks,eventFrame
     end
     local host,b,checks,watch=setup(false)
@@ -815,6 +826,17 @@ do
     local function click(f,button) fire(f,"OnClick",button or "LeftButton") end
     local function mapClick(key) fire(b,"OnMouseUp",key or "LeftButton") end
     local function update() fire(watch,"OnEvent",nil,nil,"WORLD_MAP_UPDATE") end
+    do
+        local before=db.reveal
+        local title=host.revealToggle
+        assert(title:IsShown() and title.point[1]=="TOPLEFT" and title.point[2]==host)
+        assert(title.checked==before and checks.reveal.checked==before)
+        click(title)
+        assert(db.reveal~=before and title.checked==db.reveal and checks.reveal.checked==db.reveal)
+        click(checks.reveal)
+        assert(db.reveal==before and title.checked==before and checks.reveal.checked==before)
+        log("PASS: title reveal control and filter stay synchronized")
+    end
     do
         local prior=ToggleGameMenu
         click(host.regionButton)
@@ -1131,8 +1153,8 @@ do
         local old=host.mapFooter.summary.Refresh
         host.mapFooter.summary.Refresh=function() error("unexplored filter re-read the quest log") end
         click(checks.reveal)
-        assert(control.checked and not db.reveal and checks.markers.disabled)
-        click(checks.reveal)
+        assert(control.checked and host.revealToggle.checked and not db.reveal and checks.markers.disabled)
+        click(host.revealToggle)
         assert(not control.checked and not db.reveal)
         host.mapFooter.summary.Refresh=old
         DFUI.Tweaks.external[45],shagutweaks_mapreveal_onmap=owner,previous

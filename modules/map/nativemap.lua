@@ -179,7 +179,13 @@ end
 -- ShaguTweaks-extras 的开关只维护模块内的局部状态，不能通过写 DFUI 的配置替代。
 function N:MapRevealControl()
     local cb=_G.shagutweaks_mapreveal_onmap
-    if not self:Own(45) and cb and cb.GetChecked and cb.Click and cb:GetScript("OnClick") then return cb end
+    if cb and cb.GetChecked and cb.Click and cb:GetScript("OnClick") then return cb end
+end
+
+function N:ToggleMapReveal()
+    local cb=self:MapRevealControl()
+    if cb then cb:Click()
+    else DFUI.gui.Settings:Shortcut("WorldMap","reveal",not DFUI.tempDB.WorldMap.reveal) end
 end
 
 local function reveal(explore)
@@ -187,22 +193,24 @@ local function reveal(explore)
         explore:Hide()
         return clear()
     end
-    if not N:Own(45) then
+    -- extras 已加载不代表探索模块已启用。只在实际的开关就绪时让出绘制。
+    local cb=N:MapRevealControl()
+    if cb then
         clear()
-        local cb=N:MapRevealControl()
-        explore:Update(nil,nil,cb and cb:GetChecked(),cb)
+        explore:Update(nil,nil,cb:GetChecked(),cb)
         return
     end
     local zone=GetMapInfo()
-    local zones=N:Turtle() and DFUI_Libs.mapTurtle or DFUI_Libs.mapVanilla
-    if not WorldMapDetailFrame or not zone or not zones or not zones[zone] or not zones[zone][1] then
+    local vanilla,turtle=DFUI_Libs.mapVanilla,DFUI_Libs.mapTurtle
+    local rows=(N:Turtle() and turtle and turtle[zone]) or (vanilla and vanilla[zone]) or (turtle and turtle[zone])
+    if not WorldMapDetailFrame or not rows or not rows[1] then
         explore:Update()
         return clear()
     end
     -- 同区探索也会改变图块。逐项比对路径，不能只看区域或数量。
-    local enabled=N:On(45) and true or false
+    local enabled=DFUI.tempDB.WorldMap.enabled~=false and DFUI.tempDB.WorldMap.reveal and true or false
     local count,showMarkers=GetNumMapOverlays(),enabled and DFUI.tempDB.WorldMap.markers
-    local same=drawn and drawn.rows==zones[zone] and drawn.count==count
+    local same=drawn and drawn.rows==rows and drawn.count==count
         and drawn.markers==showMarkers and drawn.enabled==enabled
     for i=1,count do
         local path=GetMapOverlayInfo(i)
@@ -211,7 +219,7 @@ local function reveal(explore)
     end
     if same then return end
     clear()
-    drawn={rows=zones[zone],count=count,markers=showMarkers,enabled=enabled}
+    drawn={rows=rows,count=count,markers=showMarkers,enabled=enabled}
     local known={}
     for i=1,count do
         if paths[i] then known[overlayKey(paths[i])]=true end
@@ -238,7 +246,7 @@ local function reveal(explore)
         t:Show()
     end
     local prefix="Interface\\WorldMap\\"..zone.."\\"
-    for _,row in ipairs(zones[zone]) do
+    for _,row in ipairs(rows) do
         local asset,w,h,x,y=unpack(row)
         local path=prefix..asset
         if string.sub(asset,1,1)=="|" then path=string.sub(asset,2) end
@@ -259,7 +267,7 @@ local function reveal(explore)
             end
         end
     end
-    explore:Update(found,table.getn(zones[zone]),enabled)
+    explore:Update(found,table.getn(rows),enabled)
 end
 
 local icons={WorldMap={},BattlefieldMinimap={}}
@@ -433,7 +441,6 @@ local function explorationButton(bar)
         if not b.total then
             local msg
             if b.external then msg="ShaguTweaks-extras · 点击切换未探索地形"
-            elseif not N:Own(45) then msg="由 ShaguTweaks-extras 接管，未找到它的地图开关。"
             else msg="当前地图没有探索数据，请切换到区域地图。" end
             DFUI.tools.ShowPanelTip(b,"ANCHOR_TOP","未探索区域",msg)
             return
@@ -473,6 +480,7 @@ local function explorationButton(bar)
         self.found,self.total,self.revealing,self.external=found,total,enabled,cb
         self.available=total or cb
         text:SetText(total and ("未探索 "..(total-found)) or "未探索")
+        if bar.syncReveal then bar.syncReveal() end
         paint()
         self:Show()
         if self.over then tip() end
@@ -491,11 +499,9 @@ local function explorationButton(bar)
     end)
     b:SetScript("OnMouseUp",function() text:SetPoint("LEFT",b,"LEFT",18,-.5) end)
     b:SetScript("OnClick",function()
-        local cb=N:MapRevealControl()
-        if cb then cb:Click() reveal(b)
-        elseif N:Own(45) and b.total then
-            DFUI.gui.Settings:Shortcut("WorldMap","reveal",not DFUI.tempDB.WorldMap.reveal)
-        end
+        if not b.available then return end
+        N:ToggleMapReveal()
+        if b.external then reveal(b) end
     end)
     b:Hide()
     return b
@@ -619,8 +625,9 @@ function N:MapLayers(frame,window)
         end
         updateTracker()
         local external=bar.explore.external
-        if (external and external:GetChecked()~=bar.explore.revealing)
-            or (not N:Own(45) and external~=N:MapRevealControl()) then refreshExploration() end
+        if external~=N:MapRevealControl() or (external and external:GetChecked()~=bar.explore.revealing) then
+            refreshExploration()
+        end
         local enabled=N:On(10)
         if enabled and db.cursorCoords and b:GetLeft() and b:GetTop() and b:GetWidth()>0 and b:GetHeight()>0 then
             local x,y=GetCursorPosition()
@@ -656,8 +663,6 @@ function N:MapLayers(frame,window)
         clear()
     end)
     hook(map,"OnShow",function() rememberSize() refreshExploration() end)
-    if map:IsShown() then rememberSize() refreshExploration() end
-    if N:Own(45) then
-        DFUI:NewCallbacks("WorldMap",{reveal=refreshExploration,markers=refreshExploration})
-    end
+    if map:IsShown() then rememberSize() end
+    DFUI:NewCallbacks("WorldMap",{reveal=refreshExploration,markers=refreshExploration})
 end

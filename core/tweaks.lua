@@ -28,7 +28,7 @@ DFUI:NewDefaults("Assist", {autoStance={false}})
 option("WorldMap", "coordinates", true, "世界地图", "玩家和光标坐标")
 option("WorldMap", "windowed", true, "世界地图", "窗口模式（拖动标题，Shift 滚轮调透明度）")
 option("WorldMap", "memberColors", true, "世界地图", "地图成员职业色")
-option("WorldMap", "reveal", false, "世界地图", "显示未探索区域")
+option("WorldMap", "reveal", true, "世界地图", "显示未探索区域")
 option("WorldMap", "markers", true, "世界地图", "未探索区域提示", "checkbox", nil, "reveal")
 DFUI:NewDefaults("WorldMap", {windowScale={.85}, windowAlpha={1}, windowX={0}, windowY={30}})
 

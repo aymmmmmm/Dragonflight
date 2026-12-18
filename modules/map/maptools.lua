@@ -894,42 +894,70 @@ function N:MapTools(host)
     host.layoutMapHeader=layout
     local supported,redraw,stop,summary,journal=makeFocus(map,button,bar,host)
     local options={}
+    local function mapCheck(parent,label,size)
+        local cb=CreatePanelCheckbox(parent,label,size)
+        cb:SetNormalTexture(CHECK.."up.tga")
+        cb:SetPushedTexture(CHECK.."down.tga")
+        cb:SetHighlightTexture(CHECK.."highlight.tga","ADD")
+        cb:SetCheckedTexture(CHECK.."check.tga")
+        cb:SetDisabledCheckedTexture(CHECK.."check-disabled.tga")
+        return cb
+    end
+    -- 放在标题栏，避开第二行的地名、侧栏开关和 pfQuest 下拉菜单。
+    local reveal=mapCheck(host,"显示未探索区域",T.dense)
+    host.revealToggle=reveal
+    reveal:SetWidth(18) reveal:SetHeight(18)
+    reveal:SetFrameLevel(host:GetFrameLevel()+9)
+    reveal:SetPoint("TOPLEFT",host,"TOPLEFT",12,-2)
+    DFUI.tools.CheckboxArea(reveal,3,96,1)
+    local revealOption,markerOption
+    function bar.syncReveal()
+        local external=N:MapRevealControl()
+        local active=DFUI.tempDB.WorldMap.reveal
+        if external then active=external:GetChecked() end
+        reveal:SetChecked(active and true or false)
+        if revealOption then revealOption:SetChecked(active and true or false) end
+        if markerOption then
+            if active and not external then markerOption:Enable() else markerOption:Disable() end
+        end
+    end
+    local function toggleReveal()
+        N:ToggleMapReveal()
+        bar.syncReveal()
+    end
+    reveal:SetScript("OnClick",toggleReveal)
+    reveal:SetScript("OnEnter",function()
+        DFUI.tools.ShowPanelTip(reveal,"ANCHOR_BOTTOM","显示未探索区域",
+            "预览区域地图的未探索地形，不改变角色探索进度。",
+            N:MapRevealControl() and "当前由 ShaguTweaks-extras 控制。" or "点击可随时恢复探索迷雾。")
+    end)
+    reveal:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
+    reveal:SetScript("OnHide",DFUI.tools.LeavePanelTip)
     local function delegated(cb)
-        return (cb.key=="reveal" or cb.key=="markers") and not N:Own(45)
+        return (cb.key=="reveal" or cb.key=="markers") and N:MapRevealControl()
     end
     local function set(cb,value)
-        if delegated(cb) then
-            local control=N:MapRevealControl()
-            if control and cb.key=="reveal" then control:Click() end
-            return
-        end
         if cb.localOption then DFUI:SetTempDB("WorldMap",cb.key,value)
         else DFUI.gui.Settings:Shortcut(cb.module,cb.key,value) end
     end
     local function sync()
         local d=DFUI.tempDB.WorldMap
         for _,cb in ipairs(options) do
-            if delegated(cb) then
-                local control=cb.key=="reveal" and N:MapRevealControl()
-                cb:SetChecked(control and control:GetChecked() and true or false)
-                if control then cb:Enable() else cb:Disable() end
-            else
+            if cb.key~="reveal" then
                 cb:SetChecked(DFUI.tempDB[cb.module][cb.key] and true or false)
                 if cb.parentKey and not d[cb.parentKey] then cb:Disable() else cb:Enable() end
             end
         end
+        bar.syncReveal()
     end
     local function add(key,label,parentKey,localOption,module)
-        local cb=CreatePanelCheckbox(menu,label,T.body)
+        local cb=mapCheck(menu,label,T.body)
         cb:SetPoint("TOPLEFT",menu,"TOPLEFT",14,-12-26*table.getn(options))
-        cb:SetNormalTexture(CHECK.."up.tga")
-        cb:SetPushedTexture(CHECK.."down.tga")
-        cb:SetHighlightTexture(CHECK.."highlight.tga","ADD")
-        cb:SetCheckedTexture(CHECK.."check.tga")
-        cb:SetDisabledCheckedTexture(CHECK.."check-disabled.tga")
         DFUI.tools.CheckboxArea(cb,6,140,2)
         cb.key,cb.parentKey,cb.localOption,cb.module=key,parentKey,localOption,module or "WorldMap"
         cb:SetScript("OnClick",function()
+            if key=="reveal" then toggleReveal() return end
+            if delegated(cb) then sync() return end
             set(cb,not DFUI.tempDB[cb.module][key])
             sync()
             if key=="questSummary" then summary:Refresh() return end
@@ -940,6 +968,7 @@ function N:MapTools(host)
             redraw()
         end)
         table.insert(options,cb)
+        return cb
     end
     if self:Own(10) then
         add("coordinates","地图坐标")
@@ -949,8 +978,9 @@ function N:MapTools(host)
     end
     if DFUI.tempDB.Map.enabled then add("trackWaypoint","小地图追踪标点",nil,nil,"Map") end
     if self:Own(29) then add("memberColors","队友职业色") end
-    add("reveal","显示未探索区域")
-    if self:Own(45) then add("markers","探索点提示","reveal") end
+    revealOption=add("reveal","显示未探索区域")
+    markerOption=add("markers","探索点提示","reveal")
+    bar.syncReveal()
     add("questSummary","任务摘要与进度",nil,true)
     if supported then
         if journal and journal.areas then add("questAreas","任务区域显示",nil,true) end
