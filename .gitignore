@@ -9,3 +9,6 @@ Thumbs.db
 _orig512/
 media/tex/talents/_orig512/
 _origtga/
+
+# Python 测试缓存
+/tests/__pycache__/
