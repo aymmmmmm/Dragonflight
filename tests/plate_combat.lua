@@ -142,10 +142,28 @@ if scenario=="logs" then
     AURAADDEDOTHERHARMFUL="%s + %s."
     fire("CHAT_MSG_SPELL_PERIODIC_CREATURE_DAMAGE","Wolf + "..spell..".")
     assert(D.debuffs.Wolf[60][spell].duration>0)
+    local old=D.debuffs.Wolf[60][spell]
+    local start=old.start
+    clock=clock+.1
+    fire("CHAT_MSG_SPELL_PERIODIC_CREATURE_DAMAGE","Wolf + "..spell..".")
+    assert(old.start==start,"duplicate application reset the active timer")
+    clock=start+old.duration+.01
+    fire("CHAT_MSG_SPELL_PERIODIC_CREATURE_DAMAGE","Wolf + "..spell..".")
+    assert(D.debuffs.Wolf[60][spell].start==clock,"expired record blocked a new application")
+    -- Missing durations are cached until the usual sweep. A duplicate
+    -- combat message must not repeat the spell lookup for each copy.
+    local getDuration,lookups=D.GetDuration,0
+    D.GetDuration=function(self,effect,rank,foreign,points)
+        if effect=="UNKNOWN_000" then lookups=lookups+1 end
+        return getDuration(self,effect,rank,foreign,points)
+    end
+    for i=1,100 do fire("CHAT_MSG_SPELL_PERIODIC_CREATURE_DAMAGE","Wolf + UNKNOWN_000.") end
+    D.GetDuration=getDuration
+    assert(lookups==1,"unknown effect lookups per burst: "..lookups)
     if locale=="zhTW" then
         for _,key in ipairs({"Fireball","火球術"}) do
             C:Log(string.format(e[2],"Wolf",key))
-            assert(C:Get(nil,"Wolf").finish-clock==3.5)
+            assert(math.abs(C:Get(nil,"Wolf").finish-clock-3.5)<.000001)
         end
         assert(D:GetDuration("腎擊","Rank 2")==4 and D:GetDuration("割裂")==12)
     end
@@ -290,6 +308,44 @@ c.estimateHP=true d.unit=nil assert(P:HPText(d,c)=="7000 / 10000")
 U.names.Wolf=2 assert(P:HPText(d,c)=="70%")
 U.names.Wolf=1 d.unit="A" creature="Demon" assert(P:HPText(d,c)=="70%")
 creature="Beast"
+if scenario=="retention" then
+    for i=1,500 do
+        D:AddPending("Wolf",60,moon,12,"player")
+        D:RemovePending()
+    end
+    local backlog=table.getn(D.queueFrame.queue)
+    D:AddPending("Wolf",60,moon,12,"player")
+    this,arg1=D.queueFrame,.21
+    clock=clock+arg1
+    this.OnUpdate()
+    local delayed=D.pending[3]
+    D:RemovePending()
+    for i=1,1500 do
+        D:AddEffect("stale"..i,60,moon,2,"player","old"..i)
+    end
+    D:AddEffect("live",60,moon,45,"player","live-guid")
+    clock=clock+12
+    D:Snapshot("target",nil,true)
+    local retained=0
+    for i=1,1500 do if D.debuffs["stale"..i] then retained=retained+1 end end
+    print("Canceled timeouts / delayed / stale names",backlog,delayed,retained)
+    assert(backlog==0 and not delayed and retained==0 and not D.queueFrame.visible)
+    assert(D.debuffs.live[60][moon].caster=="player" and D.debuffsByGuid["live-guid"][moon])
+    -- GUID events also arrive with neither a target nor a visible nameplate.
+    for i=1,1000 do D:CastEffect("offscreen"..i,"other",1,moon,nil,1,true) end
+    clock=clock+11
+    D:CastEffect("latest","other",1,moon,nil,2,true)
+    assert(D.debuffsByGuid.latest[moon].exact and D.debuffsByGuid["live-guid"][moon])
+    for i=1,1000 do assert(not D.debuffsByGuid["offscreen"..i],"offscreen GUID retained") end
+    D:AddPending("Wolf",60,moon,12,"player")
+    fire("SPELLCAST_STOP")
+    assert(not D.queueFrame.visible and D.debuffs.Wolf[60][moon].caster=="player")
+    D:AddPending("Wolf",60,moon,12,"player")
+    fire("PLAYER_ENTERING_WORLD")
+    assert(not D.queueFrame.visible and not D.pending[3])
+    print("PASS: canceled and confirmed debuff timers, timeout ordering and expiry",locale)
+    return
+end
 assert(D:GetDuration(kidney,"等级 1")==3 and D:GetDuration(kidney,"Rank 2")==4)
 assert(D:GetDuration("冰锥")==8)
 turtle=true

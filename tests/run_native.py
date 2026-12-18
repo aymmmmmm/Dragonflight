@@ -111,6 +111,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     addon=Path(temp)/'Interface'/'AddOns'/root.name
     ui_suites = [Path('tests/ui_' + name + '.lua') for name in ('interaction', 'settings', 'layout', 'typography', 'mail', 'trade', 'panels', 'social', 'layers', 'inventory', 'character', 'talents')]
     ui_suites.append(Path('tests/ui_questlog.lua'))
+    ui_suites.extend([Path('tests/event_safety.lua'),Path('tests/event_retention.lua')])
     ui_suites.extend(Path('tests/ui_'+name+'.lua') for name in ('chat','battlegrounds','anchor_safety'))
     ui_suites.extend(Path('tests/ui_' + name + '.lua') for name in ('merchant', 'panel_compare', 'panel_help'))
     ui_suites.extend([Path('tests/ui_iteminfo.lua'),Path('tests/ui_meter.lua')])
@@ -131,6 +132,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     for locale in ('zhCN','enUS'):
         subprocess.run([lua,'tests/plate_integration.lua',locale,'fixture'],cwd=addon,check=True)
         subprocess.run([lua,'tests/plate_combat.lua',locale,'finisher'],cwd=addon,check=True)
+        subprocess.run([lua,'tests/plate_combat.lua',locale,'retention'],cwd=addon,check=True)
     for locale in langs:
         subprocess.run([lua,'tests/plate_combat.lua',locale,'judgement'],cwd=addon,check=True)
         subprocess.run([lua,'tests/plate_integration.lua',locale,'data'],cwd=addon,check=True)

@@ -186,14 +186,33 @@ local function make(parent,index)
     return b
 end
 
-function R:Update(b)
+local function updateTarget(b)
+    local targeted=UnitIsUnit(b.unit,"target") and true or false
+    if targeted==b.targeted then return end
+    b.targeted=targeted
+    if targeted then b:SetBackdropBorderColor(1,.86,.22,1)
+    else b:SetBackdropBorderColor(.08,.09,.12,1) end
+end
+
+local function updateMark(b)
+    local mark=GetRaidTargetIndex and GetRaidTargetIndex(b.unit)
+    local marked=mark and mark>=1 and mark<=8 or false
+    if marked~=(b.mark:IsShown() and true or false) then R.dirty[b]=true end
+    if marked then
+        if b.markIndex~=mark then b.mark:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_"..mark) b.markIndex=mark end
+        b.mark:Show()
+    else b.mark:Hide() end
+end
+
+local function paintCell(self,b)
     if not self:Valid(b) then return end
     local u=b.unit
     local _,class=UnitClass(u)
     local c=DFUI:GetClassColor(class)
     local connected,dead=UnitIsConnected(u),UnitIsDeadOrGhost(u)
     local flag=not connected and "离线" or dead and (UnitIsGhost and UnitIsGhost(u) and "灵魂" or "死亡")
-    if flag~=b.status then
+    local statusChanged=flag~=b.status
+    if statusChanged then
         self:Clear(b)
         b.status=flag
         self.dirty[b]=true
@@ -203,31 +222,51 @@ function R:Update(b)
     b.hp.max=math.max(1,UnitHealthMax(u))
     local hp=flag and 0 or UnitHealth(u)
     b.hp:SetValue(hp,true)
-    if b.mp:IsShown() then
-        local power=DFUI.powerColors and DFUI.powerColors[UnitPowerType(u)]
-        if power then b.mp:SetFillColor(power[1],power[2],power[3],1) end
-        b.mp.max=math.max(1,UnitManaMax(u))
-        b.mp:SetValue(flag and 0 or UnitMana(u),true)
-    end
     local db=DFUI.tempDB.Raid
+    local showPower=b.mp:IsShown()
+    local kind,mana,maximum
+    if showPower or (not flag and db.lowMana>0) then
+        kind=UnitPowerType(u)
+        if showPower or kind==0 then
+            mana=flag and 0 or UnitMana(u)
+            maximum=UnitManaMax(u)
+        end
+    end
+    if showPower then
+        local power=DFUI.powerColors and DFUI.powerColors[kind]
+        if power then b.mp:SetFillColor(power[1],power[2],power[3],1) end
+        b.mp.max=math.max(1,maximum)
+        b.mp:SetValue(mana,true)
+    end
     local label=b.member
     if not flag and hp>0 and hp*100<b.hp.max*db.deficit then label="-"..(b.hp.max-hp) end
-    DFUI.Typography.RaidName(b.label,label,flag,b.label:GetWidth())
-    local low=not flag and db.lowMana>0 and UnitPowerType(u)==0 and UnitMana(u)*100<UnitManaMax(u)*db.lowMana
+    if statusChanged or b.lastLabel~=label then
+        DFUI.Typography.RaidName(b.label,label,flag,b.label:GetWidth())
+        b.lastLabel=label
+    end
+    local low=not flag and db.lowMana>0 and kind==0 and mana*100<maximum*db.lowMana
     if low then b.low:Show() else b.low:Hide() end
     if not flag and db.combat and UnitAffectingCombat(u) then b.combat:Show() else b.combat:Hide() end
-    if UnitIsUnit(u,"target") then b:SetBackdropBorderColor(1,.86,.22,1)
-    else b:SetBackdropBorderColor(.08,.09,.12,1) end
-    local mark=GetRaidTargetIndex and GetRaidTargetIndex(u)
-    if (mark and mark>0 or false)~=(b.mark:IsShown() and true or false) then self.dirty[b]=true end
-    if mark and mark>0 then
-        b.mark:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_"..mark)
-        b.mark:Show()
-    else b.mark:Hide() end
+    updateTarget(b)
+    updateMark(b)
     if flag then
         b.threat:Hide()
         self.dirty[b]=true
     end
+end
+
+function R:Update(b)
+    -- An update raised by this cell's own hook would otherwise recurse
+    -- or be overwritten when the outer paint resumes.
+    if not b then return end
+    if b.updating then
+        if self.pending then self.pending[b]=true end
+        return
+    end
+    b.updating=true
+    local ok,err=pcall(paintCell,self,b)
+    b.updating=nil
+    if not ok then error(err,0) end
 end
 
 local function hideParty()
@@ -262,12 +301,13 @@ function R:Layout()
         if UIDROPDOWNMENU_OPEN_MENU==self.menu:GetName() then HideDropDownMenu(1) end
         self.menu.unit,self.menu.cell,self.menu.member=nil,nil,nil
     end
-    self.units,self.dirty={},{}
+    self.units,self.dirty,self.pending={},{},{}
     for _,b in ipairs(self.cells) do
         clearHover(b)
         self:Clear(b)
         b.low:Hide() b.combat:Hide()
         b.unit,b.member,b.guid,b.rangeState=nil,nil,nil,nil
+        b.lastLabel,b.targeted=nil,nil
         b:Hide()
     end
     local compact=N:On(58)
@@ -395,7 +435,10 @@ DFUI:NewMod("Raid",1,function()
             end
             if R.preview or not R.active then return end
             if event=="PLAYER_TARGET_CHANGED" or event=="RAID_TARGET_UPDATE" then
-                for _,b in pairs(R.units) do R:Update(b) end
+                local paint=event=="PLAYER_TARGET_CHANGED" and updateTarget or updateMark
+                for _,b in pairs(R.units) do
+                    if R:Valid(b) then paint(b) end
+                end
                 return
             end
             if event=="UNIT_AURA" or event=="UNIT_AURASTATE" then
@@ -413,18 +456,23 @@ DFUI:NewMod("Raid",1,function()
             else R:Update(b) end
         end)
         driver:SetScript("OnUpdate",function()
+            local rebuilt=layout
             if layout then layout=false R:Layout() end
             if not R.active or R.preview or not root:IsVisible() then return end
             local now=GetTime()
             if now>=nextRange then nextRange=now+.4 R:RangeThreat() end
-            if now>=nextAura then
+            if rebuilt then
+                nextAura=now+.2
+            elseif now>=nextAura then
                 nextAura=now+.2
                 for i=offset+1,offset+5 do
                     local b=R.cells[i]
-                    if b.unit then R.dirty[b]=true R:Update(b) end
+                    if b.unit then R.dirty[b],R.pending[b]=true,true end
                 end
                 offset=math.mod(offset+5,40)
             end
+            -- Fallback polling and recursive paint requests only.
+            for b in pairs(R.pending) do R.pending[b]=nil R:Update(b) end
             for b in pairs(R.dirty) do R.dirty[b]=nil R:Auras(b) end
             for b,expires in pairs(R.feedback) do
                 if now>=expires then b.flash:SetText("") R.feedback[b]=nil

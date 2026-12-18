@@ -63,39 +63,13 @@ DFUI:NewMod("RangeIndicator", 1, function()
         button.rangeIndicator = self.indicator
     end
 
-    function Setup:CheckButtonRange(button)
-        if not button or not button:IsVisible() then
-            return true
-        end
-
-        local slot = ActionButton_GetPagedID(button)
-        if not slot or slot == 0 then
-            return true
-        end
-
-        if not UnitExists("target") then
-            return true
-        end
-
-        if not UnitCanAttack("player", "target") then
-            return true
-        end
-
-        local inRange = IsActionInRange(slot)
-        if inRange == 0 then
-            return false
-        end
-
-        return true
-    end
-
-    function Setup:UpdateIndicatorVisibility(button)
+    function Setup:UpdateIndicatorVisibility(button, attackable, alpha)
         if not button.rangeIndicator then
             return
         end
 
-        local inRange = self:CheckButtonRange(button)
-        local alpha = DFUI:GetTempDB("RangeIndicator", "indicatorAlpha")
+        local slot = attackable and button:IsVisible() and ActionButton_GetPagedID(button)
+        local inRange = not slot or slot == 0 or IsActionInRange(slot) ~= 0
 
         if inRange and button.rangeIndicator.showing then
             if button.rangeIndicator.useFade then
@@ -112,6 +86,17 @@ DFUI:NewMod("RangeIndicator", 1, function()
                 button.rangeIndicator:Show()
             end
             button.rangeIndicator.showing = true
+        end
+    end
+
+    function Setup:RefreshRange()
+        local attackable = UnitExists("target") and UnitCanAttack("player", "target")
+        -- Clear the old marks once on target loss, then skip the button loop.
+        if not attackable and not self.hadTarget then return end
+        self.hadTarget = attackable
+        local alpha = DFUI.tempDB.RangeIndicator.indicatorAlpha
+        for _,button in ipairs(self:GetCachedButtons()) do
+            self:UpdateIndicatorVisibility(button, attackable, alpha)
         end
     end
 
@@ -204,15 +189,16 @@ DFUI:NewMod("RangeIndicator", 1, function()
     f:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     f:RegisterEvent("SPELLS_CHANGED")
     f:SetScript("OnEvent", function()
-        Setup:ProcessAllButtons(Setup.CreateIndicatorTexture)
-        Setup:ProcessAllButtons(Setup.UpdateIndicatorVisibility)
+        -- Slots and spells can change range without a target change.
+        -- Keep the periodic movement check independent of incoming events.
+        Setup:RefreshRange()
     end)
 
     local updateTimer = 0
     f:SetScript("OnUpdate", function()
         updateTimer = updateTimer + arg1
         if updateTimer >= 0.1 then
-            Setup:ProcessAllButtons(Setup.UpdateIndicatorVisibility)
+            Setup:RefreshRange()
             updateTimer = 0
             DFUI.activeScripts["RangeIndicatorScript"] = true
         else

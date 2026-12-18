@@ -96,7 +96,14 @@ function I:BankActive()
     return self.atBank and self.bankState and self.vault:IsVisible() and BankFrame:IsVisible()
         and self:Combined() and self:Option("mergeBank") and DFUI:GetTempDB("Bank","enabled")
 end
-function I:BankView()
+function I:BankView(rescan)
+    -- A later bank event can fail during the scan, while the stock frame
+    -- is already hidden. Keep both the read and the paint inside PaintBank.
+    if self.atBank and (rescan or not self.bankList) then
+        local list=self:Scan(self.bank)
+        self:Record(list,"bank")
+        self.bankList=list
+    end
     if not self.atBank or self.managing or not self:Combined() or not self:Option("mergeBank")
         or not DFUI:GetTempDB("Bank","enabled") or not BankFrame:IsVisible() then
         self:RestoreBank()
@@ -118,8 +125,22 @@ function I:BankView()
     self:Render(w,self.bankList)
 end
 
+-- Protect both the stock read and the overlay while the native bank is hidden.
+function I:PaintBank(paint,window,rescan)
+    local ok,reason=pcall(paint,window,rescan)
+    if not ok then
+        if not self.managing then
+            self:NativeBank()
+            self:Message("已恢复原生银行，本次访问暂停合并。"..tostring(reason))
+        end
+        return true
+    end
+    return reason
+end
+
 function I:Refresh()
     self.dirty=nil
+    self.moneyDirty,self.cooldownsDirty=nil,nil
     if not self:Active() then
         self.cursorPending,self.pendingData=nil,nil
         self:Stop()
@@ -133,30 +154,34 @@ function I:Refresh()
     end
     -- Search, money and cooldown redraws can reuse the last physical scan.
     if self.cursorPending and not CursorHasItem() then self.stockDirty=true end
-    if self.stockDirty or not self.packList then
+    -- Consume this batch before calling any hooks. A new BAG_UPDATE during
+    -- scanning or painting must keep its request for the next physical scan.
+    local rescan=self.stockDirty
+    self.stockDirty=nil
+    if rescan or not self.packList then
         self.cursorPending,self.pendingData=nil,nil
         self.packList=self:Scan(self.bags)
+        if self.UpdateFreeSlots then self:UpdateFreeSlots(self.packList) end
         self:Record(self.packList,"bags")
     end
-    if self.atBank then
-        if self.stockDirty or not self.bankList then
-            self.bankList=self:Scan(self.bank)
-            self:Record(self.bankList,"bank")
-        end
-        -- Never strand a player with a transparent stock bank after a UI error.
-        local ok,reason=pcall(self.BankView,self)
-        if not ok then
-            self:NativeBank()
-            self:Message("已恢复原生银行，本次访问暂停合并。"..tostring(reason))
-        end
-    end
+    if self.atBank then self:PaintBank(self.BankView,self,rescan) end
     if self:Shown() then
         self:Render(self.pack,self.packList)
         self:UpdateChecks(true)
     end
-    self.stockDirty=nil
     if self.archive and self.archive:IsShown() then self:Render(self.archive) end
 end
+-- A cooldown tick does not change slot ownership, item art or the sort order.
+local function cooldowns(w)
+    if not w or not w:IsShown() then return end
+    for _,btn in pairs(w.buttons) do
+        local s=btn.record
+        if s and s.icon and s.bag~=-1 and btn.generation==w.generation then
+            ContainerFrame_UpdateCooldown(s.bag,btn)
+        end
+    end
+end
+
 -- A drop or a late item response need not generate another BAG_UPDATE.
 -- Wait for an empty cursor, then retry incomplete/locked data at most ten times.
 function I:Update(dt)
@@ -191,9 +216,21 @@ function I:Update(dt)
         if job.paintDelay<.1 then return end
         if self.dirty then job.paintDelay=0 end
     end
-    if self.dirty then self:Refresh() end
+    if self.dirty then
+        self:Refresh()
+    elseif self.moneyDirty or self.cooldownsDirty then
+        local money,items=self.moneyDirty,self.cooldownsDirty
+        self.moneyDirty,self.cooldownsDirty=nil,nil
+        if money and self:Shown() then self:UpdatePack(self.pack) end
+        if items then
+            cooldowns(self.pack)
+            if self.bankState then self:PaintBank(cooldowns,self.vault) end
+        end
+    end
 end
 function I:Event(e)
+    if e=="PLAYER_MONEY" then self.moneyDirty=true return end
+    if e=="BAG_UPDATE_COOLDOWN" then self.cooldownsDirty=true return end
     if self.job and (e=="BAG_UPDATE" or e=="ITEM_LOCK_CHANGED" or e=="PLAYERBANKSLOTS_CHANGED") then
         self.job.wake=true
     end
@@ -222,6 +259,7 @@ function I:Event(e)
         if e=="PLAYER_LEAVING_WORLD" then self:Close() else self:Close("bank") end
         if e=="PLAYER_LEAVING_WORLD" then
             self.cursorPending,self.pendingData,self.dirty=nil,nil,nil
+            self.moneyDirty,self.cooldownsDirty=nil,nil
             return
         end
     elseif e=="PLAYER_ENTERING_WORLD" then
@@ -230,10 +268,8 @@ function I:Event(e)
         self.previousSlots,self.incoming,self.questItems=nil,nil,nil
         self.fresh={}
     end
-    if e~="BAG_UPDATE_COOLDOWN" and e~="PLAYER_MONEY" then
-        self.stockDirty=true
-        self.retryDelay,self.retries=0,0
-    end
+    self.stockDirty=true
+    self.retryDelay,self.retries=0,0
     self.dirty=true
 end
 

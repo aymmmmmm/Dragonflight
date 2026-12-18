@@ -41,14 +41,14 @@ local function countBags()
         end
     end
 end
-local function info(slot)
+local function info(slot,reagents)
     if A.cache[slot] then return A.cache[slot] end
     local d={}
     if HasAction(slot) then
         local name,rank=A:Parse(A.macros[GetActionText(slot)])
         local index,book=DFUI_Libs.libspell:GetSpellIndex(name,rank)
         if index then d.texture=GetSpellTexture(index,book) end
-        if SPELL_REAGENTS and N:On(40) then
+        if SPELL_REAGENTS and reagents then
             if index then scan:SetSpell(index,book) else scan:SetAction(slot) end
             local pattern=string.gsub(SPELL_REAGENTS,"([%(%)%.%%%+%-%*%?%[%]%^%$])","%%%1")
             local _,item=scan:FindText(pattern.."(.+)")
@@ -62,22 +62,25 @@ local function info(slot)
     A.cache[slot]=d
     return d
 end
-local function update(btn,data)
+local function update(btn,data,icons,reagents)
     local slot=ActionButton_GetPagedID(btn)
-    local d=slot and slot>0 and info(slot) or {}
-    if N:On(36) and d.texture then
+    local d=(icons or reagents) and slot and slot>0 and info(slot,reagents) or {}
+    if icons and d.texture then
         data.icon:SetTexture(d.texture)
         data.owned=d.texture
     elseif data.owned then
         if data.icon:GetTexture()==data.owned then data.icon:SetTexture(slot and GetActionTexture(slot)) end
         data.owned=nil
     end
-    if N:On(40) and d.item and A.counts[d.item]~=false and not IsConsumableAction(slot) then
+    -- Defer the bag walk until an assigned action actually needs a reagent.
+    local item=reagents and d.item and not IsConsumableAction(slot) and d.item
+    if item and not A.counts then countBags() end
+    if item and A.counts[item]~=false then
         if not data.count then
             data.count=btn:CreateFontString(nil,"OVERLAY","NumberFontNormal")
             data.count:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",-2,2)
         end
-        data.count:SetText(A.counts[d.item] or 0)
+        data.count:SetText(A.counts[item] or 0)
         data.count:Show()
     elseif data.count then data.count:Hide() end
 end
@@ -85,6 +88,7 @@ N:Login(function()
     if not DFUI.tempDB.Bars.enabled then return end
     local f=CreateFrame("Frame")
     local bags,all=true,true
+    local active=false
     local function rebuild()
         all=true f:Show()
     end
@@ -105,10 +109,22 @@ N:Login(function()
     end)
     f:SetScript("OnUpdate",function()
         f:Hide()
-        if all then A.cache={} macros() end
-        if (bags or all) and N:On(40) then countBags() end
+        local icons,reagents=N:On(36),N:On(40)
+        -- Clean up our icons and counts once on disable. Leave the regular
+        -- action bar alone until either feature needs a fresh snapshot.
+        if not icons and not reagents then
+            if not active then return end
+            active=false
+            A.cache,A.macros={},{}
+            all=true
+        elseif all or not active then
+            active=true
+            A.cache={}
+            macros()
+        end
+        if bags or all then A.counts=nil end
         bags,all=false,false
-        for btn,data in pairs(A.buttons) do update(btn,data) end
+        for btn,data in pairs(A.buttons) do update(btn,data,icons,reagents) end
     end)
     DFUI:NewCallbacks("Bars",{macroIcons=rebuild,reagentCount=rebuild})
 end)

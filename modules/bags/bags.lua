@@ -389,10 +389,32 @@ DFUI:NewMod("Bags", 1, function()
             DFUI.bagToggleButton:SetAlpha(value)
         end
 
+        -- Use the inventory scan when DFUI owns it. The native/Bagshui path
+        -- and a newly enabled counter can still read capacity independently.
+        function DFUI.Inventory:UpdateFreeSlots(list)
+            local text=MainMenuBarBackpackButton.FreeSlotsText
+            if not text or not text:IsShown() or not MainMenuBarBackpackButton:IsShown() then return end
+            local free,total=0,0
+            if list then
+                free,total=list.free,table.getn(list)
+            else
+                for bag=0,NUM_BAG_SLOTS do
+                    local n=GetContainerNumSlots(bag) or 0
+                    total=total+n
+                    for slot=1,n do
+                        if not GetContainerItemInfo(bag,slot) then free=free+1 end
+                    end
+                end
+            end
+            text:SetText(free.." / "..total)
+        end
+
         callbacks.showBags = function (value)
             if DFUI.Inventory:Shown() then DFUI.Inventory.dirty=true end
             if value then
                 MainMenuBarBackpackButton:Show()
+                DFUI.Inventory:UpdateFreeSlots()
+                Setup:UpdateBagSlotIcons()
                 callbacks.showToggle(DFUI:GetTempDB("Bags", "showToggle"))
 
                 local toggleBagsValue = DFUI:GetTempDB("Bags", "toggleBags")
@@ -446,35 +468,7 @@ DFUI:NewMod("Bags", 1, function()
                     MainMenuBarBackpackButton.FreeSlotsText = text
                 end
                 MainMenuBarBackpackButton.FreeSlotsText:Show()
-
-                local function GetBagFreeAndTotal()
-                    local free = 0
-                    local total = 0
-                    for bag = 0, NUM_BAG_SLOTS do
-                        local numSlots = GetContainerNumSlots(bag)
-                        total = total + numSlots
-                        for slot = 1, numSlots do
-                            local texture = GetContainerItemInfo(bag, slot)
-                            if not texture then
-                                free = free + 1
-                            end
-                        end
-                    end
-                    return free, total
-                end
-
-                local free, total = GetBagFreeAndTotal()
-                MainMenuBarBackpackButton.FreeSlotsText:SetText(free .. " / " .. total)
-
-                if not MainMenuBarBackpackButton.FreeSlotsUpdater then
-                    local updater = CreateFrame("Frame")
-                    updater:RegisterEvent("BAG_UPDATE")
-                    updater:SetScript("OnEvent", function()
-                        local freeSlots, totalSlots = GetBagFreeAndTotal()
-                        MainMenuBarBackpackButton.FreeSlotsText:SetText(freeSlots .. " / " .. totalSlots)
-                    end)
-                    MainMenuBarBackpackButton.FreeSlotsUpdater = updater
-                end
+                DFUI.Inventory:UpdateFreeSlots()
             else
                 if MainMenuBarBackpackButton.FreeSlotsText then
                     MainMenuBarBackpackButton.FreeSlotsText:Hide()
@@ -606,9 +600,15 @@ DFUI:NewMod("Bags", 1, function()
         end
 
         local f2 = CreateFrame("Frame")
+        f2:Hide()
         f2:RegisterEvent("BAG_UPDATE")
-        f2:SetScript("OnEvent", function()
-            Setup:UpdateBagSlotIcons()
+        f2:SetScript("OnEvent", function() f2:Show() end)
+        f2:SetScript("OnUpdate", function()
+            f2:Hide()
+            if MainMenuBarBackpackButton:IsShown() then
+                Setup:UpdateBagSlotIcons()
+                if not DFUI.Inventory:Active() then DFUI.Inventory:UpdateFreeSlots() end
+            end
             Setup:UpdateKeyRingButtonVisibility()
         end)
 

@@ -1,4 +1,6 @@
 local error_counts = {}
+local error_keys, next_key = {}, 1
+local MAX_THROTTLE_KEYS = 128
 local max_errors = 2
 
 -- 屏蔽来源：上游/客户端内置 bug 无法修复时，完全静默（聊天 + 缓冲都跳过）
@@ -185,6 +187,7 @@ end
 
 function DFUI.errors.Clear()
     DFUI.errors.list = {}
+    error_counts, error_keys, next_key = {}, {}, 1
     if DFUI_BUGS then DFUI_BUGS.entries = {} end
     notifySubs()
 end
@@ -223,8 +226,17 @@ local function ErrorHandler(msg)
     if SOURCE_BLOCKLIST[addon] then return end
 
     if not hideErrors() then
-        local count = (error_counts[msg] or 0) + 1
-        error_counts[msg] = count
+        -- Variable details in errors can generate a new string every frame.
+        -- Retain only a bounded set of keys, independent of the saved log.
+        local key = truncate(msg, MAX_TEXT)
+        if not error_counts[key] then
+            local old = error_keys[next_key]
+            if old then error_counts[old] = nil end
+            error_keys[next_key] = key
+            next_key = math.mod(next_key, MAX_THROTTLE_KEYS) + 1
+        end
+        local count = (error_counts[key] or 0) + 1
+        error_counts[key] = count
         if count <= max_errors + 1 then
             DEFAULT_CHAT_FRAME:AddMessage(FormatErrorMessage(addon, msg, count > max_errors))
         end

@@ -194,6 +194,28 @@ expectCount(first)
 expectCount(w.buttons.Bag1Item2,12)
 expectCount(w.buttons.Bag2Item2,15)
 expectCount(w.buttons.Bag1Item16)
+do
+    -- An item hook may deliver a second stock change during a full paint.
+    local render=I.Render
+    local repaints=0
+    function I:Render(window,list)
+        render(self,window,list)
+        if window~=w then return end
+        repaints=repaints+1
+        if repaints==1 then
+            data[0][2][2]=11
+            for i=1,20 do self:Event("BAG_UPDATE") end
+        end
+    end
+    I:Event("BAG_UPDATE") I:Update(.016)
+    I:Update(.016) I:Update(.016)
+    I.Render=render
+    assert(repaints==2 and w.buttons.Bag1Item2.record.count==11,
+        "a stock change during paint reused a stale bag scan")
+    expectCount(w.buttons.Bag1Item2,11)
+    data[0][2][2]=12 I:Event("BAG_UPDATE") I:Update(.016)
+    log("PASS inventory: a burst inside a paint schedules one fresh physical scan")
+end
 assert(first:GetParent():GetID()==0 and first:GetID()==1)
 assert(w.buttons.Bag1Item8.y==first.y-42 and w.buttons.Bag1Item7.x==first.x+252)
 w.filter:SetText("ITEM3") I:Refresh()
@@ -704,6 +726,29 @@ assert(table.getn(full.slots)==118 and full.slots[89].bag==9 and full.slots[89].
 baseline=scans
 v.filter:SetText("Weapon") I:Update(0)
 assert(v.hits==1 and string.find(v.notice.text,"1") and v.bagSlots[9].space.text==1)
+do
+    local money,cool=GetMoney,ContainerFrame_UpdateCooldown
+    local pack,bank,reads,seen=w.generation,v.generation,0,{}
+    GetMoney=function() reads=reads+1 return 123456 end
+    ContainerFrame_UpdateCooldown=function(id,btn)
+        assert(id~=-1 and btn.record.bag==id and btn.record.icon and not seen[btn])
+        seen[btn]=true
+    end
+    for i=1,20 do I:Event("PLAYER_MONEY") I:Event("BAG_UPDATE_COOLDOWN") end
+    I:Update(.016)
+    assert(reads==1 and tonumber(w.money.gold.text)==12 and tonumber(w.money.copper.text)==56)
+    assert(w.generation==pack and v.generation==bank and scans==baseline)
+    for _,window in ipairs({w,v}) do
+        for _,btn in pairs(window.buttons) do
+            local s=btn.record
+            if s and s.icon and s.bag~=-1 then assert(seen[btn]) end
+        end
+    end
+    I:Update(.016)
+    assert(reads==1)
+    GetMoney,ContainerFrame_UpdateCooldown=money,cool
+    log("PASS inventory: money and cooldown bursts preserve pack and bank layout and search")
+end
 cursor={2,1} I:ToggleBagBar() assert(I:BarExpanded()) cursor=nil
 StackSplitFrame=CreateFrame() StackSplitFrame:Hide()
 last:GetScript("OnDragStart")() I:ToggleBagBar() assert(I:BarExpanded()) last:GetScript("OnDragStop")()
@@ -820,18 +865,53 @@ for i=1,5 do
     assert(BankFrame.scale==.85 and BankFrame.alpha==.9 and buttonCount()==total)
 end
 log("PASS inventory: continuous bank 24/88/89/118, folded strips, empty slot, purchase confirmation, restore and scaling")
+do
+    I:Event("BANKFRAME_OPENED") I:Refresh()
+    assert(I:BankActive())
+    local scan,prior,attempts=I.Scan,I.owner.bank,0
+    function I:Scan(ids)
+        if ids==self.bank then
+            attempts=attempts+1
+            error("simulated bank scan failure")
+        end
+        return scan(self,ids)
+    end
+    I:Event("PLAYERBANKSLOTS_CHANGED")
+    local ok=pcall(I.Refresh,I)
+    assert(ok and I.managing and not I.bankState and not v:IsShown() and BankFrame.scale==.85
+        and BankFrame.alpha==.9,"bank scan failure stranded the player")
+    for i=1,10 do I:Update(.016) end
+    assert(attempts==1 and I.owner.bank==prior and not I.dirty)
+    I.Scan=scan
+    I:Event("BANKFRAME_CLOSED") I:Refresh()
+    log("PASS inventory: bank scan failure restores native bank and preserves the last complete inventory")
+end
 local updateVault=I.UpdateVault
 I.UpdateVault=function() error("simulated bank drawing failure") end
 I:Event("BANKFRAME_OPENED") I:Refresh()
 assert(I.managing and not I.bankState and not v:IsShown() and BankFrame.scale==.85 and BankFrame.alpha==.9)
 I.UpdateVault=updateVault
 I:Refresh() assert(not I.bankState)
+do
+    local cool=ContainerFrame_UpdateCooldown
+    sizes[9]=1
+    I:Event("BANKFRAME_CLOSED") I:Event("BANKFRAME_OPENED") I:Refresh()
+    assert(I:BankActive())
+    ContainerFrame_UpdateCooldown=function(id,btn)
+        if id==9 then error("simulated bank cooldown failure") end
+        return cool(id,btn)
+    end
+    I:Event("BAG_UPDATE_COOLDOWN") I:Update(.016)
+    ContainerFrame_UpdateCooldown=cool
+    sizes[9]=0
+    assert(I.managing and not I.bankState and not v:IsShown() and BankFrame.scale==.85 and BankFrame.alpha==.9)
+end
 I:Event("BANKFRAME_CLOSED") I:Event("BANKFRAME_OPENED") I:Refresh()
 assert(I.bankState and v:IsShown())
 BankFrame:Hide() I:Update(0)
 assert(not I.bankState and not v:IsShown() and BankFrame.scale==.85 and BankFrame.alpha==.9)
 I:Event("BANKFRAME_CLOSED")
-log("PASS inventory: render fault restores native bank, next visit retries, hidden bank releases overlay")
+log("PASS inventory: render and cooldown faults restore native bank, next visit retries, hidden bank releases overlay")
 do
     local items,N=DFUI.tempDB.Items,DFUI.Tweaks
     local saved,profiles,migration=N.state,DFUI_PROFILES,DFUI_TweaksMigration

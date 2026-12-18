@@ -250,26 +250,40 @@ function DFUI:RunMods()
 
     table.sort(list, function(a, b) return a.priority < b.priority end)
 
+    -- Lua 5.0 reports KiB. Batch full collections between enabled modules
+    -- without changing the client's automatic GC threshold.
+    local startupGCStepKiB = 1024
+    local baseline = gcinfo()
     for i = 1, table.getn(list) do
         local name = list[i].name
         local func = list[i].func
-		local enabled = self.tempDB[name] and self.tempDB[name].enabled
-		if enabled == true then
-            collectgarbage()
-			local start = GetTime()
-			local mem = gcinfo()
-			setfenv(func, self:GetEnv())
-			local success, err = pcall(func)
-			if success then
-				self.performance[name] = {
-					time = GetTime() - start,
-					memory = gcinfo() - mem
-				}
-			else
-				geterrorhandler()(err)
-			end
-		end
-	end
+        local enabled = self.tempDB[name] and self.tempDB[name].enabled
+        if enabled == true then
+            local mem = gcinfo()
+            if mem - baseline >= startupGCStepKiB then
+                collectgarbage()
+                mem = gcinfo()
+                baseline = mem
+            elseif mem < baseline then
+                baseline = mem
+            end
+            local start = GetTime()
+            setfenv(func, self:GetEnv())
+            local success, err = pcall(func)
+            local after = gcinfo()
+            -- Automatic GC can reclaim earlier modules' allocations.
+            if after < mem then baseline = after end
+            if success then
+                self.performance[name] = {
+                    time = GetTime() - start,
+                    memory = math.max(0, after - mem)
+                }
+            else
+                geterrorhandler()(err)
+            end
+        end
+    end
+    collectgarbage()
 end
 
 -- database

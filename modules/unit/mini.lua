@@ -493,8 +493,8 @@ DFUI:NewMod("Mini", 1, function()
             Setup.totHealthBar:SetFillColor(0, 1, 0)
         end
 
-        self.framesState.updatePartyColors = function(self)
-            for i = 1, 4 do
+        self.framesState.updatePartyColors = function(self, index)
+            for i = index or 1, index or 4 do
                 if UnitExists("party" .. i) and Setup.partyHealthBars[i] then
                     if self.colorClass then
                         local _, class = UnitClass("party" .. i)
@@ -740,7 +740,11 @@ DFUI:NewMod("Mini", 1, function()
     -- 抽成独立函数: 事件处理器和延迟重试帧共用。1.12 里 reload/进图后
     -- UnitExists("partyN") 可能已 true 而 UnitHealth/UnitHealthMax 仍返回 0,
     -- 只在 PLAYER_ENTERING_WORLD 跑一次且无重试, 会让"满血站桩的队友"血条永久消失。
-    local function RefreshParty()
+    local pendingParty = {}
+    local function PaintParty(index)
+        if not index then
+            for i in pairs(pendingParty) do pendingParty[i] = nil end
+        end
         if DFUI.raidHidesParty then return end
         local now = GetTime()
         if configCache.noPartyPercent == nil or (now - configCache.lastUpdate > 1) then
@@ -748,7 +752,7 @@ DFUI:NewMod("Mini", 1, function()
             configCache.lastUpdate = now
         end
         local value = configCache.noPartyPercent
-        for i = 1, 4 do
+        for i = index or 1, index or 4 do
             local hpBar = Setup.partyHealthBars[i]
             local mpBar = Setup.partyManaBars[i]
             local pctText = Setup.partyHealthPercentTexts[i]
@@ -808,14 +812,21 @@ DFUI:NewMod("Mini", 1, function()
         end
     end
 
-    -- 名单变更后延后一帧刷职业色 (原实现把 timer 声明在 OnEvent 闭包内,
-    -- 每次 PARTY_MEMBERS_CHANGED 必然新建一个 frame → 泄漏)
-    DFUI.RefreshMiniParty=RefreshParty
-    local partyColorTimer = CreateFrame("Frame")
-    local function DeferredPartyColors()
-        this:SetScript("OnUpdate", nil)
-        if Setup.framesState then Setup.framesState:updatePartyColors() end
+    local f = CreateFrame("Frame")
+    local painting, FlushParty
+    local function RefreshParty(index)
+        -- Only a recursive event raised by a paint hook needs a later pass.
+        if painting then
+            pendingParty[index or "all"] = true
+            f:SetScript("OnUpdate", FlushParty)
+            return
+        end
+        painting = true
+        local ok,err = pcall(PaintParty,index)
+        painting = nil
+        if not ok then error(err,0) end
     end
+    DFUI.RefreshMiniParty=RefreshParty
 
     -- 在场队友的 UnitHealthMax 是否已经就绪(没组队 = 天然就绪)
     local function PartyDataReady()
@@ -856,27 +867,54 @@ DFUI:NewMod("Mini", 1, function()
     end
     DFUI.activeScripts["MiniPartyRetry"] = false
 
-    -- event handler
-    local f = CreateFrame("Frame")
+    local partyIndex = {party1=1, party2=2, party3=3, party4=4}
+    local leavingWorld
+    local batch = {}
+    FlushParty = function()
+        f:SetScript("OnUpdate", nil)
+        if pendingParty.all then
+            RefreshParty()
+            if Setup.framesState then Setup.framesState:updatePartyColors() end
+            return
+        end
+        if pendingParty.colors then
+            pendingParty.colors = nil
+            if Setup.framesState then Setup.framesState:updatePartyColors() end
+        end
+        -- Drain before painting. A hook can queue the very same unit again.
+        for i=1,4 do batch[i],pendingParty[i]=pendingParty[i],nil end
+        for index=1,4 do
+            if batch[index] and not DFUI.raidHidesParty then
+                RefreshParty(index)
+                Setup.framesState:updatePartyColors(index)
+            end
+        end
+    end
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:RegisterEvent("UNIT_HEALTH")
-    f:RegisterEvent("UNIT_MANA")
-    f:RegisterEvent("UNIT_ENERGY")
-    f:RegisterEvent("UNIT_RAGE")
-    f:RegisterEvent("UNIT_FOCUS")
+    f:RegisterEvent("PLAYER_LEAVING_WORLD")
     -- 上限事件不能少: reload 后 UnitHealthMax 先返回 0、稍后才补真值, 而补真值时
     -- 发的是 UNIT_MAXHEALTH 而不是 UNIT_HEALTH。不听就没有重绘时机, 条会停在 0 宽。
     -- 注意能量/怒气的上限走各自独立的事件, 不会发 UNIT_MAXMANA
-    f:RegisterEvent("UNIT_MAXHEALTH")
-    f:RegisterEvent("UNIT_MAXMANA")
-    f:RegisterEvent("UNIT_MAXRAGE")
-    f:RegisterEvent("UNIT_MAXENERGY")
+    local resources = {
+        UNIT_HEALTH=true, UNIT_MANA=true, UNIT_ENERGY=true, UNIT_RAGE=true, UNIT_FOCUS=true,
+        UNIT_MAXHEALTH=true, UNIT_MAXMANA=true, UNIT_MAXRAGE=true, UNIT_MAXENERGY=true
+    }
+    for name in pairs(resources) do f:RegisterEvent(name) end
     f:RegisterEvent("UNIT_PET")
     f:RegisterEvent("PARTY_MEMBERS_CHANGED")
     f:RegisterEvent("PLAYER_TARGET_CHANGED")
     f:RegisterEvent("UNIT_TARGET")
     f:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
     f:SetScript("OnEvent", function()
+        if event == "PLAYER_LEAVING_WORLD" then
+            leavingWorld = true
+            f:SetScript("OnUpdate", nil)
+            for i in pairs(pendingParty) do pendingParty[i] = nil end
+            partyRetry:Hide()
+            DFUI.activeScripts["MiniPartyRetry"] = false
+            return
+        end
+        if event == "PLAYER_ENTERING_WORLD" then leavingWorld = nil end
         if event == "PLAYER_TARGET_CHANGED" then
             if Setup.totHealthBar then Setup.totHealthBar:SuppressCutout() end
             if Setup.totManaBar then Setup.totManaBar:SuppressCutout() end
@@ -889,41 +927,26 @@ DFUI:NewMod("Mini", 1, function()
             end
         end
 
+        if leavingWorld then return end
         if event == "PLAYER_ENTERING_WORLD" or event == "UNIT_PET" or
-            (event == "UNIT_HEALTH" and arg1 == "pet") or
-            (event == "UNIT_MANA" and arg1 == "pet") or
-            (event == "UNIT_ENERGY" and arg1 == "pet") or
-            (event == "UNIT_RAGE" and arg1 == "pet") or
-            (event == "UNIT_FOCUS" and arg1 == "pet") or
-            (event == "UNIT_MAXHEALTH" and arg1 == "pet") or
-            (event == "UNIT_MAXMANA" and arg1 == "pet") or
-            (event == "UNIT_MAXRAGE" and arg1 == "pet") or
-            (event == "UNIT_MAXENERGY" and arg1 == "pet") then
+            (resources[event] and arg1 == "pet") then
             Setup.UpdatePetTexts()
         end
-        if event == "PLAYER_ENTERING_WORLD" or event == "PARTY_MEMBERS_CHANGED" or
-            (event == "UNIT_HEALTH" and string.sub(arg1, 1, 5) == "party") or
-            (event == "UNIT_MANA" and string.sub(arg1, 1, 5) == "party") or
-            (event == "UNIT_ENERGY" and string.sub(arg1, 1, 5) == "party") or
-            (event == "UNIT_RAGE" and string.sub(arg1, 1, 5) == "party") or
-            (event == "UNIT_FOCUS" and string.sub(arg1, 1, 5) == "party") or
-            (event == "UNIT_MAXHEALTH" and string.sub(arg1, 1, 5) == "party") or
-            (event == "UNIT_MAXMANA" and string.sub(arg1, 1, 5) == "party") or
-            (event == "UNIT_MAXRAGE" and string.sub(arg1, 1, 5) == "party") or
-            (event == "UNIT_MAXENERGY" and string.sub(arg1, 1, 5) == "party") then
+        if event == "PLAYER_ENTERING_WORLD" or event == "PARTY_MEMBERS_CHANGED" then
+            local changed = event == "PARTY_MEMBERS_CHANGED"
             RefreshParty()
-
-            if event == "PARTY_MEMBERS_CHANGED" then
-                -- 名单刚变, 职业色要等下一帧 vanilla 更新完 unit 再取
-                partyColorTimer:SetScript("OnUpdate", DeferredPartyColors)
+            if changed then
+                -- Class tokens may still refer to the old roster until the next frame.
+                pendingParty.colors = true
+                f:SetScript("OnUpdate", FlushParty)
             elseif Setup.framesState then
                 Setup.framesState:updatePartyColors()
             end
-
-            -- reload / 进图后单位数据是延迟可用的, 补跑两轮兜底
-            if event == "PLAYER_ENTERING_WORLD" or event == "PARTY_MEMBERS_CHANGED" then
-                ArmPartyRetry()
-            end
+            ArmPartyRetry()
+        elseif resources[event] and not DFUI.raidHidesParty and partyIndex[arg1] then
+            local index = partyIndex[arg1]
+            RefreshParty(index)
+            if Setup.framesState then Setup.framesState:updatePartyColors(index) end
         end
         if event == "PLAYER_ENTERING_WORLD" or
         event == "PLAYER_TARGET_CHANGED" or

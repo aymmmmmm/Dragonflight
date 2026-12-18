@@ -74,16 +74,9 @@ local libpredict = CreateFrame("Frame", "DFUI_HealPredict", UIParent)
 -- ═══ 接收端 ═══
 
 libpredict:RegisterEvent("CHAT_MSG_ADDON")
-libpredict:RegisterEvent("UNIT_HEALTH")
 libpredict:SetScript("OnEvent", function()
     if event == "CHAT_MSG_ADDON" and (arg1 == "HealComm" or arg1 == "CTRA") then
         libpredict:ParseChatMessage(arg4, arg2, arg1)
-    elseif event == "UNIT_HEALTH" then
-        -- 复活目标活过来了就清掉复活记账
-        local name = UnitName(arg1)
-        if name and ress[name] and not UnitIsDeadOrGhost(arg1) then
-            ress[name] = nil
-        end
     end
 end)
 
@@ -160,6 +153,18 @@ end
 
 -- ═══ 记账 API ═══
 
+-- With the prediction module disabled there is no polling frame to sweep
+-- expired messages. Collect on incoming traffic without an idle timer.
+local nextCleanup=0
+local function added(self)
+    if self.OnHealAdded then self.OnHealAdded() return end
+    local now=GetTime()
+    if now>=nextCleanup then
+        nextCleanup=now+5
+        self:Sweep()
+    end
+end
+
 function libpredict:Heal(sender, target, amount, duration)
     if not sender or not target or not amount or not duration then return end
     amount = tonumber(amount)
@@ -170,12 +175,13 @@ function libpredict:Heal(sender, target, amount, duration)
     heals[target][sender] = { amount, duration / 1000 + GetTime() }
 
     -- 唤醒轮询器 (它在没有任何预读时会自己睡掉)
-    if self.OnHealAdded then self.OnHealAdded() end
+    added(self)
 end
 
 function libpredict:HealStop(sender)
-    for target in pairs(heals) do
-        if heals[target][sender] then heals[target][sender] = nil end
+    for target,senders in pairs(heals) do
+        if senders[sender] then senders[sender]=nil end
+        if not next(senders) then heals[target]=nil end
     end
 end
 
@@ -193,12 +199,13 @@ function libpredict:Ress(sender, target)
     if not sender or not target then return end
     ress[target] = ress[target] or {}
     ress[target][sender] = GetTime()+12
-    if self.OnHealAdded then self.OnHealAdded() end
+    added(self)
 end
 
 function libpredict:RessStop(sender)
-    for target in pairs(ress) do
-        if ress[target][sender] then ress[target][sender] = nil end
+    for target,senders in pairs(ress) do
+        if senders[sender] then senders[sender]=nil end
+        if not next(senders) then ress[target]=nil end
     end
     if self.OnHealAdded then self.OnHealAdded() end
 end
@@ -207,12 +214,10 @@ end
 -- 注意: 内部按 UnitName 索引, 且顺手清理过期条目 —— 设计上就是给轮询用的
 
 function libpredict:UnitGetIncomingHeals(unit)
-    if not unit or not UnitName(unit) then return 0 end
-    if UnitIsDeadOrGhost(unit) then return 0 end
+    if not unit or not next(heals) then return 0 end
     local name = UnitName(unit)
-
+    if not name or not heals[name] or UnitIsDeadOrGhost(unit) then return 0 end
     local sumheal = 0
-    if not heals[name] then return sumheal end
 
     local now = GetTime()
     for sender, entry in pairs(heals[name]) do
@@ -226,12 +231,13 @@ function libpredict:UnitGetIncomingHeals(unit)
 end
 
 function libpredict:UnitHasIncomingResurrection(unit)
-    if not unit or not UnitName(unit) then return nil end
+    if not unit or not next(ress) then return nil end
     local name = UnitName(unit)
-    if not ress[name] then return nil end
+    if not name or not ress[name] or not UnitIsDeadOrGhost(unit) then return nil end
 
+    local now=GetTime()
     for _, val in pairs(ress[name]) do
-        if val>GetTime() and UnitIsDeadOrGhost(unit) then return true end
+        if val>now then return true end
     end
     return nil
 end

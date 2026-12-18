@@ -696,6 +696,7 @@ DFUI:NewMod("Auras", 2, function()
 
     -- Aura snapshots table (declared early so cleanup can reference it)
     local auraSnapshots = {}  -- [guid] = { [spellId] = true, ... }
+    local snapshotUnits = {"player","target","pet","party1","party2","party3","party4"}
 
     -- Periodic cleanup of expired durations (every 60s)
     local cleanupTick = 0
@@ -716,6 +717,18 @@ DFUI:NewMod("Auras", 2, function()
             if empty then
                 auraDurations[guid] = nil
                 auraSnapshots[guid] = nil
+            end
+        end
+        -- A unit with only permanent or unknown auras never enters auraDurations.
+        -- Keep the current diff baselines, release snapshots left by old targets.
+        if next(auraSnapshots) then
+            local live = {}
+            for _,unit in ipairs(snapshotUnits) do
+                local _,guid = UnitExists(unit)
+                if guid then live[guid] = true end
+            end
+            for guid in pairs(auraSnapshots) do
+                if not live[guid] and not auraDurations[guid] then auraSnapshots[guid] = nil end
             end
         end
     end)
@@ -977,28 +990,32 @@ DFUI:NewMod("Auras", 2, function()
         target = { buffs = {}, debuffs = {}, unit = "target" },
         pet    = { buffs = {}, debuffs = {}, unit = "pet" },
     }
-    local partyData = {}
+    local partyData, partyIndex, pendingParty = {}, {}, {}
     for i = 1, 4 do
         partyData[i] = { buffs = {}, debuffs = {}, unit = "party" .. i }
+        partyIndex[partyData[i].unit] = i
     end
 
     -------------------------------------------------------------------
     -- Hide default Blizzard target buff/debuff frames
     -------------------------------------------------------------------
 
+    local function HideOnShow() this:Hide() end
+    local function HideNativeAura(button)
+        if button:IsShown() then button:Hide() end
+        if button:GetScript("OnShow") ~= HideOnShow then button:SetScript("OnShow", HideOnShow) end
+    end
     local function HideBlizzardTargetAuras()
         -- Turtle 客户端把 TargetFrameBuff/Debuff 扩展到了 32 个槽（vanilla 只有 16）。
         -- 不隐藏 17-32 会在目标框下方留下 8+ 个空白框。
         for i = 1, 32 do
             local buff = _G["TargetFrameBuff" .. i]
             if buff then
-                buff:Hide()
-                buff:SetScript("OnShow", function() this:Hide() end)
+                HideNativeAura(buff)
             end
             local debuff = _G["TargetFrameDebuff" .. i]
             if debuff then
-                debuff:Hide()
-                debuff:SetScript("OnShow", function() this:Hide() end)
+                HideNativeAura(debuff)
                 -- 隐藏 ShaguTweaks Debuff Timer 创建的 cooldown + readable 文字
                 if debuff.cd then
                     debuff.cd:Hide()
@@ -1040,20 +1057,18 @@ DFUI:NewMod("Auras", 2, function()
     end
 
     -- Hide default party member buff/debuff frames
-    local function HideBlizzardPartyAuras()
-        for p = 1, 4 do
+    local function HideBlizzardPartyAuras(index)
+        for p = index or 1, index or 4 do
             for i = 1, 4 do
                 local buff = _G["PartyMemberFrame" .. p .. "Buff" .. i]
                 if buff then
-                    buff:Hide()
-                    buff:SetScript("OnShow", function() this:Hide() end)
+                    HideNativeAura(buff)
                 end
             end
             for i = 1, 4 do
                 local debuff = _G["PartyMemberFrame" .. p .. "Debuff" .. i]
                 if debuff then
-                    debuff:Hide()
-                    debuff:SetScript("OnShow", function() this:Hide() end)
+                    HideNativeAura(debuff)
                 end
             end
         end
@@ -1066,13 +1081,11 @@ DFUI:NewMod("Auras", 2, function()
         for i = 1, 4 do
             local buff = _G["PetFrameBuff" .. i]
             if buff then
-                buff:Hide()
-                buff:SetScript("OnShow", function() this:Hide() end)
+                HideNativeAura(buff)
             end
             local debuff = _G["PetFrameDebuff" .. i]
             if debuff then
-                debuff:Hide()
-                debuff:SetScript("OnShow", function() this:Hide() end)
+                HideNativeAura(debuff)
             end
         end
     end
@@ -1688,8 +1701,12 @@ DFUI:NewMod("Auras", 2, function()
         HideBlizzardPetAuras()
     end
 
-    local function UpdatePartyAuras()
+    local function PaintPartyAuras(index)
+        if not index then
+            for idx in pairs(pendingParty) do pendingParty[idx] = nil end
+        end
         if DFUI.raidHidesParty then
+            if index then return end
             for idx = 1, 4 do
                 for i = 1, 16 do
                     if partyData[idx].buffs[i] then partyData[idx].buffs[i]:Hide() end
@@ -1715,10 +1732,11 @@ DFUI:NewMod("Auras", 2, function()
         local tStyle = GetTimerStyle("party")
         local tSize = GetTimerFontSize("party")
 
-        for idx = 1, 4 do
+        for idx = index or 1, index or 4 do
             if not partyAnchors[idx] then break end
 
-            if showBuffs and UnitExists("party" .. idx) then
+            local exists = (showBuffs or showDebuffs) and UnitExists(partyData[idx].unit)
+            if showBuffs and exists then
                 UpdateBuffs(partyData[idx], partyAnchors[idx], "TOPLEFT", "TOPLEFT", 0, 0, growRight, showBuffTimer, sz, sp, pr, tStyle, tSize)
             else
                 for i = 1, 16 do
@@ -1728,7 +1746,7 @@ DFUI:NewMod("Auras", 2, function()
 
             local buffRows = showBuffs and CountVisibleBuffRows(partyData[idx], pr) or 0
 
-            if showDebuffs and UnitExists("party" .. idx) then
+            if showDebuffs and exists then
                 UpdateDebuffs(partyData[idx], partyAnchors[idx], "TOPLEFT", "TOPLEFT", 0, -buffRows * step, growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
             else
                 for i = 1, 16 do
@@ -1736,16 +1754,22 @@ DFUI:NewMod("Auras", 2, function()
                 end
             end
         end
-        HideBlizzardPartyAuras()
+        HideBlizzardPartyAuras(index)
     end
 
-    DFUI.RefreshPartyAuras=UpdatePartyAuras
-    local function UpdateAllAuras()
-        UpdatePlayerAuras()
-        UpdateTargetAuras()
-        UpdatePetAuras()
-        UpdatePartyAuras()
+    local paintingParty, FlushPartyAuras, eventFrame
+    local function UpdatePartyAuras(index)
+        if paintingParty then
+            pendingParty[index or "all"] = true
+            eventFrame:SetScript("OnUpdate", FlushPartyAuras)
+            return
+        end
+        paintingParty = true
+        local ok,err = pcall(PaintPartyAuras,index)
+        paintingParty = nil
+        if not ok then error(err,0) end
     end
+    DFUI.RefreshPartyAuras=UpdatePartyAuras
 
     -------------------------------------------------------------------
     -- Timer refresh via OnUpdate (timers tick down continuously)
@@ -1891,6 +1915,7 @@ DFUI:NewMod("Auras", 2, function()
             end
         end
         -- Party
+        if DFUI.raidHidesParty then return end
         for idx = 1, 4 do
             if UnitExists("party" .. idx) then
                 if ts.partyBuffTimer and ts.partyBuffs then
@@ -1907,16 +1932,46 @@ DFUI:NewMod("Auras", 2, function()
     -- Event handling (requires SuperWoW for UNIT_AURA)
     -------------------------------------------------------------------
 
-    local eventFrame = CreateFrame("Frame")
+    eventFrame = CreateFrame("Frame")
     eventFrame:RegisterEvent("UNIT_AURA")
     eventFrame:RegisterEvent("PLAYER_AURAS_CHANGED")
     eventFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
     eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+    eventFrame:RegisterEvent("PLAYER_LEAVING_WORLD")
     eventFrame:RegisterEvent("UNIT_PET")
     eventFrame:RegisterEvent("PARTY_MEMBERS_CHANGED")
     eventFrame:RegisterEvent("RAID_ROSTER_UPDATE")
 
+    local auraBatch = {}
+    FlushPartyAuras = function()
+        eventFrame:SetScript("OnUpdate", nil)
+        if pendingParty.all then
+            UpdatePartyAuras()
+            return
+        end
+        -- Leave the queue empty for events raised by the paint itself.
+        for i=1,4 do auraBatch[i],pendingParty[i]=pendingParty[i],nil end
+        for idx=1,4 do
+            if auraBatch[idx] then UpdatePartyAuras(idx) end
+        end
+    end
+
+    local function SeedUnit(unit)
+        local exists,guid = UnitExists(unit)
+        if exists and guid then SeedSnapshot(guid,unit) end
+    end
+
+    local leavingWorld
     eventFrame:SetScript("OnEvent", function()
+        if event == "PLAYER_LEAVING_WORLD" then
+            leavingWorld = true
+            eventFrame:SetScript("OnUpdate", nil)
+            for idx in pairs(pendingParty) do pendingParty[idx] = nil end
+            return
+        end
+        if event == "PLAYER_ENTERING_WORLD" then leavingWorld = nil end
+        -- Even during transit the old target's timers must be cleared.
+        if leavingWorld and event ~= "PLAYER_TARGET_CHANGED" then return end
         if event == "UNIT_AURA" then
             if arg1 == "player" then
                 UpdatePlayerAuras()
@@ -1928,10 +1983,14 @@ DFUI:NewMod("Auras", 2, function()
                 local _, g = UnitExists("pet")
                 if g then SnapshotAndDetectNewAuras(g, "pet") end
                 UpdatePetAuras()
-            elseif arg1 and string.find(arg1, "party") then
+            elseif partyIndex[arg1] then
+                -- Capture duration and draw the affected row in this event.
+                local index = partyIndex[arg1]
                 local _, g = UnitExists(arg1)
                 if g then SnapshotAndDetectNewAuras(g, arg1) end
-                UpdatePartyAuras()
+                if not DFUI.raidHidesParty then
+                    UpdatePartyAuras(index)
+                end
             end
         elseif event == "PLAYER_AURAS_CHANGED" then
             UpdatePlayerAuras()
@@ -1946,36 +2005,23 @@ DFUI:NewMod("Auras", 2, function()
             end
             if g then SeedSnapshot(g, "target") end
             UpdateTargetAuras()
-        elseif event == "PLAYER_ENTERING_WORLD" then
-            local _, pg = UnitExists("player")
-            if pg then SeedSnapshot(pg, "player") end
-            local _, tg = UnitExists("target")
-            if tg then SeedSnapshot(tg, "target") end
-            if UnitExists("pet") then
-                local _, petg = UnitExists("pet")
-                if petg then SeedSnapshot(petg, "pet") end
+        elseif event == "PLAYER_ENTERING_WORLD" or event == "PARTY_MEMBERS_CHANGED" then
+            local entering = event == "PLAYER_ENTERING_WORLD"
+            if entering then
+                SeedUnit("player")
+                SeedUnit("target")
+                SeedUnit("pet")
             end
-            for i = 1, 4 do
-                if UnitExists("party" .. i) then
-                    local _, pag = UnitExists("party" .. i)
-                    if pag then SeedSnapshot(pag, "party" .. i) end
-                end
-            end
-            UpdateAllAuras()
-        elseif event == "UNIT_PET" then
-            if UnitExists("pet") then
-                local _, g = UnitExists("pet")
-                if g then SeedSnapshot(g, "pet") end
-            end
-            UpdatePetAuras()
-        elseif event == "PARTY_MEMBERS_CHANGED" then
-            for i = 1, 4 do
-                if UnitExists("party" .. i) then
-                    local _, g = UnitExists("party" .. i)
-                    if g then SeedSnapshot(g, "party" .. i) end
-                end
+            for i = 1, 4 do SeedUnit(partyData[i].unit) end
+            if entering then
+                UpdatePlayerAuras()
+                UpdateTargetAuras()
+                UpdatePetAuras()
             end
             UpdatePartyAuras()
+        elseif event == "UNIT_PET" then
+            SeedUnit("pet")
+            UpdatePetAuras()
         elseif event == "RAID_ROSTER_UPDATE" then
             UpdatePartyAuras()
         end
@@ -2489,50 +2535,34 @@ DFUI:NewMod("Auras", 2, function()
 
     local callbacks = {}
 
-    -- Player callbacks
-    callbacks.playerBuffs = function() RefreshTimerSettings() UpdatePlayerAuras() end
-    callbacks.playerDebuffs = function() RefreshTimerSettings() UpdatePlayerAuras() end
-    callbacks.playerShowBuffTimer = function() RefreshTimerSettings() UpdatePlayerAuras() end
-    callbacks.playerShowDebuffTimer = function() RefreshTimerSettings() UpdatePlayerAuras() end
-    callbacks.playerAuraSize = function() UpdatePlayerAuras() end
-    callbacks.playerAuraSpacing = function() UpdatePlayerAuras() end
-    callbacks.playerAurasPerRow = function() UpdatePlayerAuras() end
-    callbacks.playerGrowRight = function() UpdatePlayerAuras() end
-    callbacks.playerTimerFontSize = function() UpdatePlayerAuras() end
-    callbacks.playerTimerStyle = function() UpdatePlayerAuras() end
-    -- Target callbacks
-    callbacks.targetBuffs = function() RefreshTimerSettings() UpdateTargetAuras() end
-    callbacks.targetDebuffs = function() RefreshTimerSettings() UpdateTargetAuras() end
-    callbacks.targetShowBuffTimer = function() RefreshTimerSettings() UpdateTargetAuras() end
-    callbacks.targetShowDebuffTimer = function() RefreshTimerSettings() UpdateTargetAuras() end
-    callbacks.targetAuraSize = function() UpdateTargetAuras() end
-    callbacks.targetAuraSpacing = function() UpdateTargetAuras() end
-    callbacks.targetAurasPerRow = function() UpdateTargetAuras() end
-    callbacks.targetGrowRight = function() UpdateTargetAuras() end
-    callbacks.targetTimerFontSize = function() UpdateTargetAuras() end
-    callbacks.targetTimerStyle = function() UpdateTargetAuras() end
-    -- Pet callbacks
-    callbacks.petBuffs = function() RefreshTimerSettings() UpdatePetAuras() end
-    callbacks.petDebuffs = function() RefreshTimerSettings() UpdatePetAuras() end
-    callbacks.petShowBuffTimer = function() RefreshTimerSettings() UpdatePetAuras() end
-    callbacks.petShowDebuffTimer = function() RefreshTimerSettings() UpdatePetAuras() end
-    callbacks.petAuraSize = function() UpdatePetAuras() end
-    callbacks.petAuraSpacing = function() UpdatePetAuras() end
-    callbacks.petAurasPerRow = function() UpdatePetAuras() end
-    callbacks.petGrowRight = function() UpdatePetAuras() end
-    callbacks.petTimerFontSize = function() UpdatePetAuras() end
-    callbacks.petTimerStyle = function() UpdatePetAuras() end
-    -- Party callbacks
-    callbacks.partyBuffs = function() RefreshTimerSettings() UpdatePartyAuras() end
-    callbacks.partyDebuffs = function() RefreshTimerSettings() UpdatePartyAuras() end
-    callbacks.partyShowBuffTimer = function() RefreshTimerSettings() UpdatePartyAuras() end
-    callbacks.partyShowDebuffTimer = function() RefreshTimerSettings() UpdatePartyAuras() end
-    callbacks.partyAuraSize = function() UpdatePartyAuras() end
-    callbacks.partyAuraSpacing = function() UpdatePartyAuras() end
-    callbacks.partyAurasPerRow = function() UpdatePartyAuras() end
-    callbacks.partyGrowRight = function() UpdatePartyAuras() end
-    callbacks.partyTimerFontSize = function() UpdatePartyAuras() end
-    callbacks.partyTimerStyle = function() UpdatePartyAuras() end
+    -- NewCallbacks immediately replays every setting. The settings table is
+    -- already complete, so paint each group once after positioning its anchors.
+    local registering = true
+    local function bindUnit(prefix, refresh)
+        local function redraw()
+            if not registering then refresh() end
+        end
+        local function timers()
+            if registering then return end
+            RefreshTimerSettings()
+            refresh()
+        end
+        callbacks[prefix.."Buffs"] = timers
+        callbacks[prefix.."Debuffs"] = timers
+        callbacks[prefix.."ShowBuffTimer"] = timers
+        callbacks[prefix.."ShowDebuffTimer"] = timers
+        callbacks[prefix.."AuraSize"] = redraw
+        callbacks[prefix.."AuraSpacing"] = redraw
+        callbacks[prefix.."AurasPerRow"] = redraw
+        callbacks[prefix.."GrowRight"] = redraw
+        callbacks[prefix.."TimerFontSize"] = redraw
+        callbacks[prefix.."TimerStyle"] = redraw
+        callbacks[prefix.."ShowSpiral"] = redraw
+    end
+    bindUnit("player", UpdatePlayerAuras)
+    bindUnit("target", UpdateTargetAuras)
+    bindUnit("pet", UpdatePetAuras)
+    bindUnit("party", UpdatePartyAuras)
     -- Buff Bar callbacks
     callbacks.buffBarShowBuffs = function(val)
         if buffBar.buffFrame then
@@ -2549,20 +2579,18 @@ DFUI:NewMod("Auras", 2, function()
             if val then buffBar.weaponFrame:Show() else buffBar.weaponFrame:Hide() end
         end
     end
-    callbacks.buffBarSize = function() BB_Refresh() end
-    callbacks.buffBarPerRow = function() BB_Refresh() end
-    callbacks.buffBarSpacing = function() BB_Refresh() end
-    callbacks.buffBarFrameSpacing = function() BB_Refresh() end
-    callbacks.buffBarTimerInside = function() BB_Refresh() end
-    callbacks.buffBarTimerFontSize = function() BB_Refresh() end
-    callbacks.buffBarTimerStyle = function() BB_Refresh() end
-    callbacks.buffBarSortOrder = function() BB_Refresh() end
-    callbacks.buffBarShowSpiral = function() BB_Refresh() end
-    -- Spiral callbacks
-    callbacks.playerShowSpiral = function() UpdatePlayerAuras() end
-    callbacks.targetShowSpiral = function() UpdateTargetAuras() end
-    callbacks.petShowSpiral = function() UpdatePetAuras() end
-    callbacks.partyShowSpiral = function() UpdatePartyAuras() end
+    local function refreshBar()
+        if not registering then BB_Refresh() end
+    end
+    callbacks.buffBarSize = refreshBar
+    callbacks.buffBarPerRow = refreshBar
+    callbacks.buffBarSpacing = refreshBar
+    callbacks.buffBarFrameSpacing = refreshBar
+    callbacks.buffBarTimerInside = refreshBar
+    callbacks.buffBarTimerFontSize = refreshBar
+    callbacks.buffBarTimerStyle = refreshBar
+    callbacks.buffBarSortOrder = refreshBar
+    callbacks.buffBarShowSpiral = refreshBar
 
     -- 光环位置偏移 callbacks
     callbacks.playerAuraX = function(v) RepositionAnchor(playerAnchor, PlayerFrame, "TOPLEFT", "TOPLEFT", v, DFUI:GetTempDB("Auras", "playerAuraY") or -68) end
@@ -2587,4 +2615,10 @@ DFUI:NewMod("Auras", 2, function()
     end
 
     DFUI:NewCallbacks("Auras", callbacks)
+    registering = false
+    UpdatePlayerAuras()
+    UpdateTargetAuras()
+    UpdatePetAuras()
+    UpdatePartyAuras()
+    BB_Refresh()
 end)

@@ -718,7 +718,18 @@ do
         labels[width.."/"..height]=v
         return left
     end
+    local create,driver=CreateFrame
+    CreateFrame=function(...)
+        local f=create(unpack(arg))
+        local register=f.RegisterEvent
+        function f:RegisterEvent(name)
+            if name=="PARTY_MEMBERS_CHANGED" then driver=self end
+            register(self,name)
+        end
+        return f
+    end
     run("Mini")
+    CreateFrame=create
     DFUI:SetTempDB("Mini","noTotPercent",false)
     local tot=labels["54/13"]
     assert(tot.text=="30%" and tot.dfBarFit.percent=="")
@@ -733,6 +744,67 @@ do
     DFUI:SetTempDB("Mini","noPartyPercent",false)
     assert(labels["63/19"].dfBarFit.percent=="50%" and labels["63/7"].dfBarFit.fitted<=7)
     assert(labels["63/18"].text=="50%")
+    local exists,health,hidden=UnitExists,UnitHealth,DFUI.raidHidesParty
+    local connected=UnitIsConnected
+    local reads,other=0,0
+    UnitExists=function() return true end
+    UnitIsConnected=UnitExists
+    local partyHP=250
+    UnitHealth=function(u)
+        if u=="party1" then reads=reads+1 else other=other+1 end
+        return partyHP
+    end
+    DFUI.raidHidesParty=false
+    for _,hp in ipairs({800,150,650,0,250}) do
+        partyHP=hp
+        fire(driver,"OnEvent","party1",nil,"UNIT_HEALTH")
+        assert(labels["63/18"].text==(hp/10).."%","party health waited for OnUpdate")
+    end
+    reads=0
+    for i=1,10 do
+        fire(driver,"OnEvent","party1",nil,"UNIT_HEALTH")
+        fire(driver,"OnEvent","party1",nil,"UNIT_MAXMANA")
+    end
+    fire(driver,"OnEvent","partypet1",nil,"UNIT_HEALTH")
+    assert(reads==20 and other==0 and labels["63/18"].text=="25%")
+    assert(not driver:GetScript("OnUpdate"))
+    do
+        local get,calls=UnitHealth,0
+        UnitHealth=function(u)
+            calls=calls+1
+            if calls==1 then fire(driver,"OnEvent",u,nil,"UNIT_HEALTH") end
+            return 250
+        end
+        fire(driver,"OnEvent","party1",nil,"UNIT_HEALTH")
+        fire(driver,"OnEvent","party2",nil,"UNIT_HEALTH")
+        assert(calls==2 and driver:GetScript("OnUpdate"),"party health update lost during a paint")
+        fire(driver,"OnUpdate",.016)
+        assert(calls==3 and not driver:GetScript("OnUpdate"))
+        UnitHealth=get
+    end
+    reads,other=0,0
+    fire(driver,"OnEvent","party1",nil,"UNIT_HEALTH")
+    fire(driver,"OnEvent",nil,nil,"PARTY_MEMBERS_CHANGED")
+    assert(reads==2 and other==3)
+    if driver:GetScript("OnUpdate") then fire(driver,"OnUpdate",.016) end
+    assert(reads==2 and other==3)
+    fire(driver,"OnEvent",nil,nil,"PLAYER_LEAVING_WORLD")
+    fire(driver,"OnEvent","party1",nil,"UNIT_HEALTH")
+    assert(not driver:GetScript("OnUpdate") and not DFUI.activeScripts.MiniPartyRetry)
+    fire(driver,"OnEvent",nil,nil,"PLAYER_ENTERING_WORLD")
+    fire(driver,"OnEvent",nil,nil,"PARTY_MEMBERS_CHANGED")
+    fire(driver,"OnEvent",nil,nil,"PARTY_MEMBERS_CHANGED")
+    fire(driver,"OnEvent","party1",nil,"UNIT_MAXHEALTH")
+    assert(reads==6 and DFUI.activeScripts.MiniPartyRetry)
+    fire(driver,"OnUpdate",.016)
+    assert(reads==6 and not driver:GetScript("OnUpdate"))
+    log("PASS: immediate party resources on zone and roster events with late-data retry")
+    DFUI.raidHidesParty=true
+    fire(driver,"OnEvent","party1",nil,"UNIT_MANA")
+    assert(not driver:GetScript("OnUpdate"))
+    UnitExists,UnitHealth,DFUI.raidHidesParty=exists,health,hidden
+    UnitIsConnected=connected
+    log("PASS: immediate mini party resources, intermediate health, nested updates and hidden party")
     DFUI.Typography.Bar=bar
     log("PASS: pet, party and target-of-target text callbacks")
 end

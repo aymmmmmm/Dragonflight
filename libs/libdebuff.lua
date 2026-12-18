@@ -36,11 +36,12 @@ libdebuff.queueFrame.queue = {}
 libdebuff.queueFrame.interval = 0.2
 libdebuff.queueFrame:SetScript('OnUpdate', function()
     this.sinceLast = (this.sinceLast or 0) + arg1
-    while this.sinceLast > this.interval do
+    while this.sinceLast >= this.interval do
         local item = table.remove(this.queue, 1)
-        if item then item() end
         this.sinceLast = this.sinceLast - this.interval
+        if item then item() end
         if table.getn(this.queue) == 0 then
+            this.sinceLast = 0
             this:Hide()
             return
         end
@@ -135,6 +136,12 @@ function libdebuff:UpdateDuration(unit, level, effect, duration)
     end
 end
 
+-- There is only one pending cast. A confirmed or canceled cast must not
+-- leave a timer in front of the next cast's 200 ms fallback.
+local function pendingTimeout()
+    libdebuff:PersistPending(nil,true)
+end
+
 function libdebuff:AddPending(unit, level, effect, duration, caster, guid, rank, points)
     if not unit or not effect or duration <= 0 then return end
     if not FindDebuffEntry(effect) then return end
@@ -157,12 +164,20 @@ function libdebuff:AddPending(unit, level, effect, duration, caster, guid, rank,
                 serial=serial,time=GetTime()}
         end
     end
-    self:QueueFunction(function()
-        if serial==libdebuff.pendingSerial then libdebuff:PersistPending(nil,true) end
-    end)
+    self:QueueFunction(pendingTimeout)
 end
 
 function libdebuff:RemovePending(keepInput)
+    local frame=self.queueFrame
+    if self.pending[3] and frame.queue[1] then
+        for i,fn in ipairs(frame.queue) do
+            if fn==pendingTimeout then
+                table.remove(frame.queue,i)
+                if not frame.queue[1] then frame.sinceLast=0 frame:Hide() end
+                break
+            end
+        end
+    end
     if not keepInput then self.finisher=nil end
     self.pending[1] = nil
     self.pending[2] = nil
@@ -193,8 +208,11 @@ function libdebuff:RevertLastAction()
     lastSpell.startOld = nil
 end
 
+local sweep
 function libdebuff:AddEffect(unit, level, effect, duration, caster, guid)
     if not unit or not effect then return end
+    local now=GetTime()
+    sweep(now)
     level = level or 0
 
     if not self.debuffs[unit] then self.debuffs[unit] = {} end
@@ -205,7 +223,7 @@ function libdebuff:AddEffect(unit, level, effect, duration, caster, guid)
 
     self.debuffs[unit][level][effect].effect = effect
     self.debuffs[unit][level][effect].startOld = self.debuffs[unit][level][effect].start
-    self.debuffs[unit][level][effect].start = GetTime()
+    self.debuffs[unit][level][effect].start = now
     self.debuffs[unit][level][effect].duration = duration or self:GetDuration(effect)
     self.debuffs[unit][level][effect].caster = caster
     self.debuffs[unit][level][effect].guid = guid
@@ -231,6 +249,9 @@ local snapshots,nextSweep={},0
 local snapshotInterval=.35
 function libdebuff:CastEffect(guid,caster,id,name,rank,duration,exact)
     if not guid or guid=="" or not name or not duration or duration<=0 then return end
+    -- Exact casts can be the only traffic while no plates are visible.
+    local now=GetTime()
+    sweep(now)
     local _,player=UnitExists("player")
     local owner=player and player==caster and "player" or caster
     local input=self.finisher
@@ -240,8 +261,8 @@ function libdebuff:CastEffect(guid,caster,id,name,rank,duration,exact)
     local records=self.debuffsByGuid[guid] or {}
     self.debuffsByGuid[guid]=records
     local old=records[name]
-    if old and old.exact and not exact and old.start+.3>GetTime() then return end
-    local record={id=id,effect=name,rank=rank,start=GetTime(),duration=duration,caster=owner,exact=exact}
+    if old and old.exact and not exact and old.start+.3>now then return end
+    local record={id=id,effect=name,rank=rank,start=now,duration=duration,caster=owner,exact=exact}
     records[name]=record
     local oldSnap=snapshots[guid]
     if oldSnap then
@@ -292,7 +313,7 @@ pcall(function()
     end)
 end)
 
-local function sweep(now)
+sweep=function(now)
     if now<nextSweep then return end
     nextSweep=now+10
     for key,snap in pairs(snapshots) do
@@ -303,6 +324,17 @@ local function sweep(now)
             if not r.start or r.start+(r.duration or 0)<=now then records[name]=nil end
         end
         if not next(records) then libdebuff.debuffsByGuid[guid]=nil end
+    end
+    -- Combat log entries for units never inspected by UnitDebuff would
+    -- otherwise keep a name, a level table and each effect indefinitely.
+    for name,levels in pairs(libdebuff.debuffs) do
+        for level,records in pairs(levels) do
+            for effect,r in pairs(records) do
+                if not r.start or r.start+(r.duration or 0)<=now then records[effect]=nil end
+            end
+            if not next(records) then levels[level]=nil end
+        end
+        if not next(levels) then libdebuff.debuffs[name]=nil end
     end
 end
 
@@ -494,7 +526,13 @@ libdebuff:SetScript('OnEvent', function()
         local unit, effect = cmatch(arg1, AURAADDEDOTHERHARMFUL)
         if unit and effect then
             local level = UnitName('target') == unit and UnitLevel('target') or 0
-            if not libdebuff.debuffs[unit] or not libdebuff.debuffs[unit][level] or not libdebuff.debuffs[unit][level][effect] then
+            -- The next application may precede the ten-second cache sweep.
+            -- A duplicate log must not overwrite an active caster or timer.
+            local levels=libdebuff.debuffs[unit]
+            local record=levels and levels[level] and levels[level][effect]
+            -- Zero means unknown. Keep that lookup cached until the sweep.
+            if not record or not record.start or
+                ((record.duration or 0)>0 and record.start+record.duration<=GetTime()) then
                 libdebuff:AddEffect(unit, level, effect)
             end
         end

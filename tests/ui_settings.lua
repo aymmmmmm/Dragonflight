@@ -1677,6 +1677,64 @@ local function previewTests()
 end
 previewTests()
 
+-- Exercise the live range checks with twelve mock buttons. The module's
+-- global hooks, event inputs and settings stay inside this test environment.
+do
+    local settings={indicatorFade=false,indicatorSimple=false,indicatorAlpha=.6,indicatorDark=false}
+    local addon=setmetatable({tempDB={RangeIndicator=settings},callbacks={},activeScripts={}},{__index=DFUI})
+    local button=CreateFrame("Button")
+    function button:IsVisible() return true end
+    local range,driver=0,nil
+    local buttons={ActionButton1=button}
+    for i=2,12 do
+        local b=CreateFrame("Button")
+        b.IsVisible=button.IsVisible
+        buttons["ActionButton"..i]=b
+    end
+    local target,checks,slots=true,0,0
+    local env=setmetatable({
+        DFUI=addon,
+        event="PLAYER_TARGET_CHANGED",
+        CreateFrame=function(kind) driver=CreateFrame(kind) return driver end,
+        getglobal=function(name) return buttons[name] end,
+        ActionButton_GetPagedID=function() slots=slots+1 return 1 end,
+        UnitExists=function() checks=checks+1 return target end,UnitCanAttack=function() return true end,
+        IsActionInRange=function() return range end,
+        UIFrameFadeIn=function(f) f:Show() f.fadeInfo={dir="in"} end,
+        UIFrameFadeOut=function(f) f.fadeInfo={dir="out"} end,
+        UIFrameFadeRemoveFrame=function(f) f.fadeInfo=nil end,
+    },{__index=DFUI:GetEnv()})
+    env._G=env
+    local fn=DFUI.modules.RangeIndicator.func
+    local original=getfenv(fn)
+    setfenv(fn,env)
+    fn()
+    setfenv(fn,original)
+    local dot=button.rangeIndicator
+    dot.useFade=false
+    fire(driver,"OnEvent")
+    assert(dot:IsShown())
+    target,checks,slots=false,0,0
+    fire(driver,"OnEvent")
+    assert(not dot:IsShown() and checks==1 and slots==0)
+    env.arg1=.1
+    fire(driver,"OnUpdate")
+    assert(checks==2 and slots==0)
+    target,env.event,env.arg1=true,"ACTIONBAR_SLOT_CHANGED",.016
+    fire(driver,"OnEvent")
+    assert(dot:IsShown() and checks==3 and slots==12)
+    range,env.event=1,"SPELLS_CHANGED"
+    fire(driver,"OnEvent")
+    assert(not dot:IsShown() and checks==4 and slots==24)
+    range,env.event=0,"ACTIONBAR_SLOT_CHANGED"
+    fire(driver,"OnEvent")
+    assert(dot:IsShown() and checks==5 and slots==36)
+    fire(driver,"OnUpdate")
+    assert(checks==5 and slots==36)
+    log("PASS: immediate range updates on slots and spells, single target check and idle target loss")
+end
+
+
 do
     local sizes=DFUI.Typography.unit
     assert(sizes.healthSize==15 and sizes.nameSize==12 and sizes.manaSize==11 and sizes.levelSize==10)

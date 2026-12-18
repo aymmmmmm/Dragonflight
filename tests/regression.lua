@@ -1,4 +1,50 @@
 return function(frames,runModule,log,locale)
+-- Drive the actual startup loop with deterministic KiB readings. Keep the
+-- fixture's GC, error handler and modules separate from the rest of the UI.
+do
+    local run=DFUI.RunMods
+    local original=getfenv(run)
+    local heap,errors,trace=4000,0,{}
+    local env=setmetatable({
+        SlashCmdList={DFUI=function() end},
+        gcinfo=function() return heap,99999 end,
+        collectgarbage=function()
+            table.insert(trace,"gc")
+            heap=heap-700
+        end,
+        geterrorhandler=function()
+            return function(message)
+                assert(string.find(message,"startup fixture",1,true))
+                errors=errors+1
+            end
+        end
+    },{__index=original})
+    local boot={modules={},tempDB={},defaults={},performance={},GetEnv=function() return env end}
+    local function add(name,priority,delta)
+        boot.tempDB[name]={enabled=name~="off"}
+        boot.modules[name]={priority=priority,func=function()
+            table.insert(trace,name)
+            heap=heap+delta
+            if name=="bad" then error("startup fixture") end
+        end}
+    end
+    add("a",1,1023)
+    add("b",2,1)
+    add("off",3,1024)
+    add("c",4,1023)
+    add("bad",5,1)
+    add("auto",6,-1500)
+    add("d",7,1024)
+    add("e",8,12)
+    setfenv(run,env)
+    local ok,err=pcall(run,boot)
+    setfenv(run,original)
+    assert(ok,err)
+    assert(table.concat(trace,",")=="a,b,gc,c,bad,gc,auto,d,gc,e,gc")
+    assert(errors==1 and not boot.performance.bad and not boot.performance.off)
+    assert(boot.performance.auto.memory==0 and boot.performance.d.memory==1024 and boot.performance.e.memory==12)
+    log("PASS: startup GC threshold, refreshed baseline, automatic collection, module failures and final cleanup")
+end
 local N,db=DFUI.Tweaks,DFUI.tempDB
 local function set(m,k,v)
     DFUI:SetTempDB(m,k,v)
@@ -566,6 +612,17 @@ do
     GetContainerItemInfo=function() return "icon",7 end
     fire(f,"BAG_UPDATE") tick(f)
     assert(data.count.text==7)
+    local slots,reads=GetContainerNumSlots,0
+    GetContainerNumSlots=function(id) reads=reads+1 return slots(id) end
+    line:SetText("ordinary action")
+    fire(f,"ACTIONBAR_SLOT_CHANGED",1) tick(f)
+    for i=1,20 do fire(f,"BAG_UPDATE") end
+    tick(f)
+    assert(reads==0 and not data.count:IsShown())
+    line:SetText(SPELL_REAGENTS.."test")
+    fire(f,"ACTIONBAR_SLOT_CHANGED",1) tick(f)
+    assert(reads==5 and data.count.text==7 and data.count:IsShown())
+    GetContainerNumSlots=slots
     set("Bars","reagentCount",false) tick(f)
     assert(not data.count:IsShown())
     log("PASS: macro icon resolution and fallback, localized reagent text, bag updates and disable")
@@ -916,6 +973,29 @@ do
     HasKey=function() return true end
     runModule("Bags")
     fire(find("Bags","PLAYER_ENTERING_WORLD"),"PLAYER_ENTERING_WORLD")
+    do
+        local refresh=find("Bags","BAG_UPDATE")
+        local texture,icons=GetInventoryItemTexture,0
+        GetInventoryItemTexture=function() icons=icons+1 end
+        for i=1,20 do fire(refresh,"BAG_UPDATE") end
+        assert(icons==0)
+        tick(refresh)
+        assert(icons==4 and not refresh:IsShown())
+        GetInventoryItemTexture=texture
+        local info,reads=GetContainerItemInfo,0
+        GetContainerItemInfo=function() reads=reads+1 end
+        set("Bags","freeSlots",true)
+        local text=MainMenuBarBackpackButton.FreeSlotsText
+        assert(reads==1 and text.text=="1 / 1")
+        DFUI.Inventory:UpdateFreeSlots({{}, {}, free=1})
+        assert(reads==1 and text.text=="1 / 2")
+        set("Bags","freeSlots",false)
+        fire(refresh,"BAG_UPDATE") tick(refresh)
+        assert(reads==1 and not text:IsShown())
+        GetContainerItemInfo=info
+        set("Bags","freeSlots",true)
+        log("PASS: bag icon batching, shared capacity and hidden counter")
+    end
     set("Bags","toggleBags",true)
     set("Bags","showBags",true)
     assert(MainMenuBarBackpackButton:IsShown() and CharacterBag3Slot:IsShown() and KeyRingButton:IsShown())
@@ -978,6 +1058,122 @@ do
     now=201 tick(driver)
     assert(b.flash.text=="" and not next(DFUI.Raid.feedback))
     log("PASS: raid combat event damage, heal, miss, fade and clearing")
+    do
+        local debuff=UnitDebuff
+        UnitDebuff=function(u,i) if u==b.unit and i==1 then return "icon",1,"Curse" end end
+        fire(driver,"UNIT_AURA",b.unit)
+        tick(driver)
+        assert(b.dispel:IsShown(),"raid dispel waited for the fallback sweep")
+        UnitDebuff=debuff
+        fire(driver,"UNIT_AURA",b.unit)
+        tick(driver)
+        assert(not b.dispel:IsShown(),"stale dispel after aura removal")
+    end
+
+    -- Optional replay with fixed resource values. Report time, never gate on host speed.
+    if arg and arg[2]=="raid-bench" then
+        local units={}
+        for i=1,40 do units[i]="raid"..i end
+        local function replay()
+            for frame=1,120 do
+                now=now+.016
+                for i=1,40 do
+                    fire(driver,"UNIT_HEALTH",units[i])
+                    fire(driver,"UNIT_MANA",units[i])
+                    fire(driver,"UNIT_HEALTH",units[i])
+                end
+                this,arg1=driver,.016
+                driver:GetScript("OnUpdate")()
+            end
+        end
+        replay()
+        collectgarbage()
+        local started=os.clock()
+        replay()
+        log("Raid replay (14400 events, 120 frames), ms",1000*(os.clock()-started))
+    end
+
+    local R=DFUI.Raid
+    local update,rename,health,same=R.Update,DFUI.Typography.RaidName,UnitHealth,UnitIsUnit
+    local calls,labels,value=0,0,500
+    function R:Update(cell) calls=calls+1 update(self,cell) end
+    DFUI.Typography.RaidName=function(fs,name,flag,width)
+        labels=labels+1
+        rename(fs,name,flag,width)
+    end
+    UnitHealth=function(u) if u==b.unit then return value end return health(u) end
+    -- No tick between the hit, recovery, death and resurrection.
+    do
+        local dead,maxHealth=UnitIsDeadOrGhost,UnitHealthMax
+        UnitHealthMax=function(u) if u==b.unit then return 1000 end return maxHealth(u) end
+        for _,hp in ipairs({800,150,650}) do
+            value=hp
+            fire(driver,"UNIT_HEALTH",b.unit)
+            assert(b.hp.val==hp,"raid health waited for OnUpdate")
+        end
+        UnitIsDeadOrGhost=function(u) return u==b.unit end
+        fire(driver,"UNIT_HEALTH",b.unit)
+        assert(b.status and b.hp.val==0 and b.flash.text=="","stale live raid cell")
+        UnitIsDeadOrGhost=dead
+        fire(driver,"UNIT_HEALTH",b.unit)
+        assert(not b.status and b.hp.val==650,"stale dead raid cell")
+        UnitHealthMax=maxHealth
+        calls,labels=0,0
+    end
+    for i=1,20 do
+        value=500-i
+        fire(driver,"UNIT_HEALTH",b.unit)
+        assert(b.hp.val==value)
+        fire(driver,"UNIT_MANA",b.unit)
+    end
+    fire(driver,"UNIT_MAXHEALTH","raid2")
+    assert(calls==41 and b.hp.val==480)
+    tick(driver)
+    assert(calls==41 and labels<=20)
+    -- Recover a recursive update, then prove an error cannot lock this cell.
+    do
+        local read,nested=UnitHealth,false
+        UnitHealth=function(u)
+            if u~=b.unit then return read(u) end
+            if not nested then
+                nested=true
+                fire(driver,"UNIT_HEALTH",u)
+                return 300
+            end
+            return 480
+        end
+        fire(driver,"UNIT_HEALTH",b.unit)
+        assert(nested and R.pending[b])
+        tick(driver)
+        assert(b.hp.val==480 and not next(R.pending))
+        UnitHealth=function() error("raid health fixture") end
+        assert(not pcall(fire,driver,"UNIT_HEALTH",b.unit))
+        UnitHealth=read
+        value=350
+        fire(driver,"UNIT_HEALTH",b.unit)
+        assert(b.hp.val==350 and not b.updating)
+    end
+    calls,labels=0,0
+    fire(driver,"UNIT_ENERGY",b.unit)
+    assert(calls==1 and labels==0)
+    tick(driver)
+    assert(calls==1 and labels==0)
+    calls=0
+    UnitIsUnit=function(u,v) return u==b.unit and v=="target" end
+    fire(driver,"PLAYER_TARGET_CHANGED")
+    assert(b.targeted)
+    UnitIsUnit=same
+    fire(driver,"PLAYER_TARGET_CHANGED")
+    fire(driver,"RAID_TARGET_UPDATE")
+    assert(not b.targeted and calls==0)
+    fire(driver,"UNIT_HEALTH",b.unit)
+    assert(calls==1)
+    calls=0
+    for i=1,8 do fire(driver,"RAID_ROSTER_UPDATE") end
+    tick(driver)
+    assert(calls==40 and labels==40 and not next(R.pending))
+    R.Update,DFUI.Typography.RaidName,UnitHealth=update,rename,health
+    log("PASS: immediate raid health, death, resurrection, resources, label reuse, targeting and roster invalidation")
 end
 
 do
@@ -1000,7 +1196,142 @@ do
     CancelPlayerBuff=function(id) cancelled=id end
     local scan=DFUI_Libs.libtipscan.GetScanner
     DFUI_Libs.libtipscan.GetScanner=function() return {SetPlayerBuff=noop,GetLine=noop} end
-    runModule("Auras")
+    do
+        local get,hidden=DFUI.GetTempDB,DFUI.raidHidesParty
+        DFUI.raidHidesParty=false
+        local calls={}
+        DFUI.GetTempDB=function(self,mod,key)
+            if mod=="Auras" then calls[key]=(calls[key] or 0)+1 end
+            return get(self,mod,key)
+        end
+        runModule("Auras")
+        for _,unit in ipairs({"player","target","pet","party"}) do
+            local key=unit.."AuraSize"
+            assert(calls[key]==1,unit.." initial aura refresh count "..tostring(calls[key]))
+            DFUI:TriggerCallback("Auras_"..unit.."ShowBuffTimer_changed",true)
+            assert(calls[key]==2,unit.." timer callback was not restored")
+            DFUI:TriggerCallback("Auras_"..key.."_changed",20)
+            assert(calls[key]==3,unit.." layout callback was not restored")
+        end
+        assert(calls.buffBarFrameSpacing==2)
+        DFUI:TriggerCallback("Auras_buffBarPerRow_changed",8)
+        assert(calls.buffBarFrameSpacing==3)
+        DFUI.GetTempDB,DFUI.raidHidesParty=get,hidden
+        log("PASS: single startup aura paint per unit group, immediate live callbacks")
+    end
+    do
+        local f=find("Auras","UNIT_AURA")
+        local hidden,buff,exists=DFUI.raidHidesParty,UnitBuff,UnitExists
+        local reads,other,snaps=0,0,0
+        DFUI.raidHidesParty=false
+        UnitExists=function(u) return true,u end
+        do
+            local icon,otherIcon
+            for _,btn in ipairs(frames) do
+                if rawget(btn,"debuffIndex")==1 then
+                    if btn.parentUnit=="party2" then icon=btn end
+                    if btn.parentUnit=="party1" then otherIcon=btn end
+                end
+            end
+            assert(icon and otherIcon)
+            local tooltip=scan(DFUI_Libs.libtipscan,"libdebuff")
+            local lines=rawget(tooltip,"NumLines")
+            tooltip.NumLines=function() return 0 end
+            local debuff=UnitDebuff
+            UnitDebuff=function(u,i) if u=="party2" and i==1 then return "icon",2,"Curse" end end
+            fire(DFUI_Libs.libdebuff,"UNIT_AURA","party2")
+            fire(f,"UNIT_AURA","party2")
+            assert(icon:IsShown() and not otherIcon:IsShown(),"missing party debuff in event")
+            UnitDebuff=debuff
+            fire(DFUI_Libs.libdebuff,"UNIT_AURA","party2")
+            fire(f,"UNIT_AURA","party2")
+            assert(not icon:IsShown() and not icon.timerStart,"stale party debuff after dispel")
+            tooltip.NumLines=lines
+        end
+        UnitBuff=function(u,i)
+            if i==1 then snaps=snaps+1 end
+            if i==16 then
+                if u=="party2" then reads=reads+1 else other=other+1 end
+            end
+        end
+        for i=1,10 do fire(f,"UNIT_AURA","party2") end
+        assert(snaps==20 and reads==10 and other==0 and not f:GetScript("OnUpdate"),
+            "party aura snapshot and draw must complete in the event")
+        fire(f,"UNIT_AURA","party2")
+        fire(f,"RAID_ROSTER_UPDATE")
+        assert(reads==12 and other==3 and not f:GetScript("OnUpdate"))
+        -- No GUID on an unmodified client: count only the display passes.
+        do
+            local unit,read=UnitExists,UnitBuff
+            local paints=0
+            UnitExists=function(u) return string.find(u,"^party%d$")~=nil end
+            UnitBuff=function(u,i)
+                if i==16 and string.find(u,"^party%d$") then paints=paints+1 end
+            end
+            fire(f,"PARTY_MEMBERS_CHANGED")
+            assert(paints==4)
+            fire(f,"PLAYER_LEAVING_WORLD")
+            fire(f,"RAID_ROSTER_UPDATE")
+            assert(not f:GetScript("OnUpdate") and paints==4)
+            fire(f,"PLAYER_ENTERING_WORLD")
+            assert(paints==8)
+            fire(f,"PARTY_MEMBERS_CHANGED")
+            assert(paints==12)
+            fire(f,"RAID_ROSTER_UPDATE")
+            assert(paints==16)
+            fire(f,"UNIT_AURA","party2")
+            assert(paints==17 and not f:GetScript("OnUpdate"))
+            paints=0
+            local nested
+            UnitBuff=function(u,i)
+                if i==16 and string.find(u,"^party%d$") then
+                    paints=paints+1
+                    if not nested then
+                        nested=u
+                        fire(f,"UNIT_AURA",u)
+                    end
+                end
+            end
+            fire(f,"UNIT_AURA","party1")
+            fire(f,"UNIT_AURA","party2")
+            assert(paints==2 and f:GetScript("OnUpdate"),"party aura update lost during a paint")
+            tick(f)
+            assert(paints==3 and not f:GetScript("OnUpdate"))
+            UnitExists,UnitBuff=unit,read
+            log("PASS: immediate party aura changes, roster refresh, zone cancellation and nested event recovery")
+        end
+        DFUI.raidHidesParty=true
+        DFUI.RefreshPartyAuras()
+        fire(f,"UNIT_AURA","party2")
+        assert(reads==12 and not f:GetScript("OnUpdate"))
+        -- Inspect the real private cache only in the standalone Lua fixture.
+        local tracker,snapshots
+        for _,frame in ipairs(frames) do
+            local fn=frame.source=="Auras" and frame:GetScript("OnUpdate")
+            if fn then
+                for i=1,60 do
+                    local key,value=debug.getupvalue(fn,i)
+                    if not key then break end
+                    if key=="auraSnapshots" then tracker,snapshots=frame,value break end
+                end
+            end
+        end
+        local field,guid=GetUnitField
+        GetUnitField=function() return {} end
+        UnitExists=function(u) return true,u=="party2" and guid or u end
+        for i=1,200 do
+            guid="test-member-"..i
+            fire(f,"UNIT_AURA","party2")
+        end
+        assert(snapshots["test-member-1"] and snapshots[guid])
+        tick(tracker)
+        assert(snapshots[guid])
+        for i=1,199 do assert(not snapshots["test-member-"..i]) end
+        GetUnitField=field
+        DFUI.raidHidesParty,UnitBuff,UnitExists=hidden,buff,exists
+        DFUI.RefreshPartyAuras()
+        log("PASS: party aura snapshots, single-member redraw, roster refresh and hidden party")
+    end
     local bar,negative,toggle=DFUI_BuffBar_Buffs,DFUI_BuffBar_Debuffs,DFUI_BuffBar_Toggle
     local function click(button)
         this=button

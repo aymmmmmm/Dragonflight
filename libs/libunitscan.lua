@@ -1,6 +1,8 @@
 -- Session-only player identity. Never target, inspect, or query a remote unit.
 local U={players={},npcs={},names={},platesByName={},facts={}}
 DFUI_Libs.libunitscan=U
+local refresh,dirty
+local nextSweep=0
 
 function U:Guid(unit)
     local ok,id=UnitExists(unit)
@@ -20,13 +22,22 @@ function U:Observe(unit)
     if not UnitExists(unit) then return end
     local name=UnitName(unit)
     if not name then return end
+    local now=GetTime()
+    -- Both chat and plates stop using these details after ten minutes.
+    -- Keep NPC collision evidence separate until the next world entry.
+    if now>=nextSweep then
+        nextSweep=now+60
+        for key,info in pairs(self.facts) do
+            if now-info.time>=600 then self.facts[key]=nil end
+        end
+    end
     local player=UnitIsPlayer(unit)
     local level=UnitLevel(unit)
     if level then
         local kind=UnitClassification and UnitClassification(unit)
         if kind=="worldboss" then kind="boss" end
         self.facts[name]={level=level,player=not not player,elite=kind,
-            guild=player and GetGuildInfo and GetGuildInfo(unit),time=GetTime()}
+            guild=player and GetGuildInfo and GetGuildInfo(unit),time=now}
     end
     if player then
         local _,token=UnitClass(unit)
@@ -35,12 +46,14 @@ function U:Observe(unit)
 end
 
 function U:Unique(name)
+    if dirty then refresh() end
     if not name or (self.names[name] or 0)>1 then return false end
     if name==UnitName("target") and name==UnitName("mouseover") and not UnitIsUnit("target","mouseover") then return false end
     return not (self.npcs[name] and self.players[name])
 end
 
 function U:Color(name)
+    if dirty then refresh() end
     local p=self.players[name]
     if p and GetTime()-p.time<600 and self:Unique(name) then return DFUI:GetClassColor(p.class) end
 end
@@ -69,19 +82,11 @@ function U:Friend(name,level,class,online)
 end
 
 local f=CreateFrame("Frame")
-for _,e in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","UPDATE_MOUSEOVER_UNIT",
-    "RAID_ROSTER_UPDATE","PARTY_MEMBERS_CHANGED","FRIENDLIST_UPDATE","GUILD_ROSTER_UPDATE","WHO_LIST_UPDATE"}) do f:RegisterEvent(e) end
-f:SetScript("OnEvent",function()
-    if event=="PLAYER_TARGET_CHANGED" then U:Observe("target") return end
-    if event=="UPDATE_MOUSEOVER_UNIT" then U:Observe("mouseover") return end
-    if event=="WHO_LIST_UPDATE" then
-        for i=1,GetNumWhoResults() do
-            local n,_,_,_,c=GetWhoInfo(i)
-            U:Remember(n,c)
-        end
-        return
+refresh=function(saveFriends)
+    if dirty then
+        dirty=nil
+        f:SetScript("OnUpdate",nil)
     end
-    if event=="PLAYER_ENTERING_WORLD" then U.npcs={} U.facts={} end
     U.players={}
     U:Observe("target")
     U:Observe("player")
@@ -89,7 +94,7 @@ f:SetScript("OnEvent",function()
     for i=1,GetNumPartyMembers() do U:Observe("party"..i) end
     for i=1,GetNumFriends() do
         local n,level,c,_,online=GetFriendInfo(i)
-        if online and (event=="FRIENDLIST_UPDATE" or event=="PLAYER_ENTERING_WORLD") then
+        if online and saveFriends then
             U:Friend(n,level,c,true)
         end
         if online then U:Remember(n,c) end
@@ -98,6 +103,33 @@ f:SetScript("OnEvent",function()
         for i=1,GetNumGuildMembers() do
             local n,_,_,_,c,_,_,_,online=GetGuildRosterInfo(i)
             if online then U:Remember(n,c) end
+        end
+    end
+end
+
+-- Group changes often arrive together. Flush early if a consumer needs the
+-- new identity or an observation would otherwise be erased by the rebuild.
+local function flush() refresh() end
+for _,e in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","PLAYER_TARGET_CHANGED","UPDATE_MOUSEOVER_UNIT",
+    "RAID_ROSTER_UPDATE","PARTY_MEMBERS_CHANGED","FRIENDLIST_UPDATE","GUILD_ROSTER_UPDATE","WHO_LIST_UPDATE"}) do f:RegisterEvent(e) end
+f:SetScript("OnEvent",function()
+    if event=="RAID_ROSTER_UPDATE" or event=="PARTY_MEMBERS_CHANGED" or event=="GUILD_ROSTER_UPDATE" then
+        if not dirty then dirty=true f:SetScript("OnUpdate",flush) end
+    elseif event=="PLAYER_LEAVING_WORLD" then
+        dirty=nil
+        f:SetScript("OnUpdate",nil)
+    elseif event=="PLAYER_ENTERING_WORLD" or event=="FRIENDLIST_UPDATE" then
+        if event=="PLAYER_ENTERING_WORLD" then U.npcs={} U.facts={} end
+        refresh(true)
+    else
+        if dirty then refresh() end
+        if event=="PLAYER_TARGET_CHANGED" then U:Observe("target") return end
+        if event=="UPDATE_MOUSEOVER_UNIT" then U:Observe("mouseover") return end
+        if event=="WHO_LIST_UPDATE" then
+            for i=1,GetNumWhoResults() do
+                local n,_,_,_,c=GetWhoInfo(i)
+                U:Remember(n,c)
+            end
         end
     end
 end)

@@ -7,6 +7,7 @@ DFUI.predictBars = DFUI.predictBars or {}
 local animations = setmetatable({}, { __mode = "k" })
 local pulses = setmetatable({}, { __mode = "k" })
 local cutouts = setmetatable({}, { __mode = "k" })
+local EnsureAnimating
 
 local ANIMATION_RATE = 6
 local PULSE_DURATION = 0.3
@@ -44,6 +45,17 @@ local function ReleaseCutoutTexture(tex)
     tex._inUse = false
     tex:Hide()
     tex:SetAlpha(0)
+end
+
+local function ClearCutouts(bar)
+    local pool = cutoutPools[bar]
+    if not pool then return end
+    for _,tex in ipairs(pool) do
+        if tex._inUse then
+            cutouts[tex] = nil
+            ReleaseCutoutTexture(tex)
+        end
+    end
 end
 
 -- public
@@ -133,28 +145,44 @@ function CreateStatusBar(parent, width, height, animConfig)
         if self.absorb then self:UpdateAbsorb() end
     end
 
+    local lastCutout
     function bar:SetValue(val, instant)
         -- 值变了要处理; max 变了也必须处理。调用方一律"先 bar.max = x 再 :SetValue(y)",
         -- 若只比 val, 则 reload 后的这条时序会让条永久空着:
         --   UnitHealthMax 未就绪返回 0 → max=0 → Update() 走 max<=0 分支 → fill 宽度 0
         --   → 服务器补真 max(UNIT_MAXHEALTH) → 下一个 UNIT_HEALTH 血量没变 → val 相同
         --   → 短路 → Update() 永不执行 → 填充停在 0 宽, 直到血量数值本身再变一次。
-        if self.val ~= val or self.maxPainted ~= self.max then
+        -- An instant write can interrupt a transition to this very value.
+        instant = instant or self.instant
+        if instant and lastCutout then ClearCutouts(self) end
+        if self.val ~= val or self.maxPainted ~= self.max
+            or (instant and (animations[self] or pulses[self])) then
             self.maxPainted = self.max
             local currentTime = GetTime()
             local oldVal = self.val
+            local queued
             if val < oldVal and not instant and self.enableCutout and currentTime > self.cutoutSuppressed and self.max > 0 then
+                -- Contiguous drops in one frame have the same fade. Extend
+                -- the original span instead of growing the texture pool.
+                local data = lastCutout and cutouts[lastCutout]
+                if not data or data.startTime ~= currentTime or data.last ~= oldVal
+                    or data.max ~= self.max or data.duration ~= self.cutoutDuration then
+                    lastCutout = AcquireCutoutTexture(self)
+                    data = {startTime=currentTime, endTime=currentTime+self.cutoutDuration,
+                        duration=self.cutoutDuration, first=oldVal, max=self.max}
+                    cutouts[lastCutout] = data
+                end
+                data.last = val
                 -- calculate old and new percentages (clamped to [0,1] so a power-type
                 -- switch — where oldVal belongs to the previous power and far exceeds the
                 -- new max — can't drive TexCoord/width out of bounds)
-                local oldPct = oldVal / self.max
+                local oldPct = data.first / self.max
                 local newPct = val / self.max
                 if oldPct > 1 then oldPct = 1 elseif oldPct < 0 then oldPct = 0 end
                 if newPct > 1 then newPct = 1 elseif newPct < 0 then newPct = 0 end
                 local cutWidth = self:GetWidth() * (oldPct - newPct)
 
-                -- acquire cutout texture from pool (avoids permanent allocation)
-                local cutout = AcquireCutoutTexture(self)
+                local cutout = lastCutout
                 cutout:SetTexture(self.cutoutTexture)
                 cutout:SetVertexColor(self.cutoutColor[1], self.cutoutColor[2], self.cutoutColor[3], CUTOUT_ALPHA)
                 -- set texture coordinates for cutout portion
@@ -179,22 +207,23 @@ function CreateStatusBar(parent, width, height, animConfig)
                 cutout:SetWidth(cutWidth)
                 cutout:SetHeight(self:GetHeight())
 
-                -- register cutout for fade animation
-                cutouts[cutout] = {endTime = GetTime() + self.cutoutDuration, duration = self.cutoutDuration}
+                queued = true
             end
 
             -- determine if we should use instant update
-            local useInstant = instant or self.instant or (currentTime <= self.cutoutSuppressed)
+            local useInstant = instant or (currentTime <= self.cutoutSuppressed)
             self.val = val
             -- handle animated vs instant updates
             if not useInstant and (self.enableBarAnim or self.enablePulse) then
                 -- register for smooth value animation
                 if self.enableBarAnim then
                     animations[self] = true
+                    queued = true
                 end
                 -- register for pulse color animation (damage only — recovery should not flash)
                 if self.enablePulse and val < oldVal then
                     pulses[self] = GetTime() + PULSE_DURATION
+                    queued = true
                 end
                 -- if no bar animation, update display value immediately
                 if not self.enableBarAnim then
@@ -203,11 +232,13 @@ function CreateStatusBar(parent, width, height, animConfig)
                 end
             else
                 -- instant update - no animations
+                animations[self] = nil
                 pulses[self] = nil
                 self.fill:SetVertexColor(self.baseColor[1], self.baseColor[2], self.baseColor[3], self.baseColor[4])
                 self.val_ = val
                 self:Update()
             end
+            if queued then EnsureAnimating() end
         end
     end
 
@@ -217,20 +248,31 @@ function CreateStatusBar(parent, width, height, animConfig)
 
     function bar:SetBarAnimation(enabled)
         self.enableBarAnim = enabled
-        if not enabled then animations[self] = nil end
+        if not enabled and animations[self] then
+            animations[self] = nil
+            self.val_ = self.val
+            self:Update()
+        end
     end
 
     function bar:SetPulseAnimation(enabled)
         self.enablePulse = enabled
-        if not enabled then pulses[self] = nil end
+        if not enabled and pulses[self] then
+            pulses[self] = nil
+            self.fill:SetVertexColor(unpack(self.baseColor))
+        end
     end
 
     function bar:SetCutoutAnimation(enabled)
         self.enableCutout = enabled
+        if not enabled then ClearCutouts(self) end
     end
 
     function bar:SuppressCutout(duration)
         self.cutoutSuppressed = GetTime() + (duration or 0.1)
+        -- A new target may have exactly the same health and maximum.
+        if animations[self] or pulses[self] then self:SetValue(self.val, true)
+        else ClearCutouts(self) end
     end
 
     function bar:SetTextures(fillTex, bgTex)
@@ -613,15 +655,12 @@ local function UpdateBarAnimations(dt)
     if factor > 1 then factor = 1 end
     for bar in pairs(animations) do
         if bar.enableBarAnim then
-            -- check if animation is complete
-            if bar.instant or bar.val_ == bar.val then
-                -- snap to final value
+            -- Interpolation can stall a few floating-point steps short of the
+            -- target. Finish below one ten-millionth of the bar, including zero.
+            bar.val_ = bar.val_ + (bar.val - bar.val_) * factor
+            if bar.instant or math.abs(bar.val - bar.val_) <= math.max(1,bar.max) * 1e-7 then
                 bar.val_ = bar.val
-                -- remove from animation table
                 animations[bar] = nil
-            else
-                -- lerp current value toward target value
-                bar.val_ = bar.val_ + (bar.val - bar.val_) * factor
             end
             -- update bar visual width
             bar:Update()
@@ -680,6 +719,8 @@ local function UpdateCutoutAnimations(now)
             ReleaseCutoutTexture(cutout)
             cutouts[cutout] = nil
         else
+            -- A coarse client clock can repeat the same timestamp next frame.
+            data.startTime = nil
             -- calculate fade progress
             local progress = (data.endTime - now) / data.duration
             -- apply fading alpha
@@ -704,22 +745,10 @@ local function AnimateOnUpdate()
     end
 end
 
-local function EnsureAnimating()
+EnsureAnimating = function()
     if not animate:GetScript('OnUpdate') then
         -- reset clock so the first frame after idle doesn't snap with a huge dt
         lastUpdate = GetTime()
         animate:SetScript('OnUpdate', AnimateOnUpdate)
     end
-end
-
--- Patch SetValue to re-enable the animation pump
-local origCreateStatusBar = CreateStatusBar
-function CreateStatusBar(parent, width, height, animConfig)
-    local bar = origCreateStatusBar(parent, width, height, animConfig)
-    local origSetValue = bar.SetValue
-    bar.SetValue = function(self, val, instant)
-        origSetValue(self, val, instant)
-        EnsureAnimating()
-    end
-    return bar
 end
