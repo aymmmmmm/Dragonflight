@@ -219,10 +219,12 @@ local function runWithTextures(module)
             end
             function region:SetAlpha(a) self.opacity=a end
             function region:SetGradientAlpha(axis) self.gradient=axis end
+            function region:GetTexture() return self.texture end
+            function region:SetDrawLayer(layer) self.layer=layer end
             function region:SetTexture(path,g,b,a) self.texture,self.fillAlpha=path,a end
             function region:SetBlendMode(mode) self.blend=mode end
             function region:SetVertexColor(r,g,b) self.gold=r==1 and g==0.82 and b==0 end
-            function region:SetTexCoord(l,r,t,b) self.uvTop=t; self.uvLeft=l end
+            function region:SetTexCoord(l,r,t,b) self.uvTop=t; self.uvLeft=l; self.uvRight=r; self.uvBottom=b end
             return region
         end
         return f
@@ -230,7 +232,27 @@ local function runWithTextures(module)
     if type(module)=="function" then module() else run(module) end
     CreateFrame=create
 end
-runWithTextures("SpellBook")
+do
+    local original=UnitClass
+    UnitClass=function() return nil,nil end
+    runWithTextures("SpellBook")
+    local book=DFUI_SpellBookFrame
+    local face=book.portrait
+    assert(not string.find(face.texture or "","UI-Classes-Circles.tga",1,true))
+    UnitClass=function() return "Mage","MAGE" end
+    send(book,"PLAYER_ENTERING_WORLD")
+    assert(face.uvLeft==.25 and face.uvRight==.49609375 and face.uvTop==0 and face.uvBottom==.25)
+    UnitClass=original
+    send(book,"PLAYER_ENTERING_WORLD")
+    log("PASS spellbook: delayed class, safe placeholder and class crop on entry")
+end
+local function checkPortrait(panel,size)
+    local icon,corner=panel.portrait,panel.edges[1]
+    assert(icon.to==corner and icon.layer=="ARTWORK" and corner.layer=="OVERLAY")
+    assert(corner.width==75 and corner.height==75 and icon.width==size and icon.height==size)
+    assert(icon.x==.75 and icon.y==-.75 and corner.x==-13 and corner.y==16)
+end
+checkPortrait(DFUI_SpellBookFrame,56)
 local sb = assert(DFUI_SpellBookFrame)
 local function showBook() sb:Show(); call(sb, "OnShow") end
 showBook()
@@ -335,13 +357,58 @@ function GetCraftNumReagents() return have and 1 or 0 end
 function GetCraftReagentInfo() return "Dust","Icon",2,have end
 GetCraftDescription, GetCraftCooldown = GetTradeSkillDescription, GetTradeSkillCooldown
 function DoCraft(i) crafted = i end
+function SetPortraitToTexture(icon, path) icon:SetTexture(path); icon.round=true end
 runWithTextures("TradeSkill")
 local prof = assert(DFUI_ProfessionFrame)
 send(prof,"TRADE_SKILL_SHOW")
+checkPortrait(prof,58)
 local function row(i) return find(function(x) return x.recipeIndex == i end) end
 local create = labeled("制作")
 local search = find(function(x) return x.kind == "EditBox" and x ~= sb.searchBox and not rawget(x,"ClampCount") and x:GetScript("OnTextChanged") end)
 local list = row(2).parent
+do
+    local b=row(2)
+    local item,skill=b.recipeIcon,b.skillIcon
+    local setItem,setSkill=item.SetTexture,skill.SetTexture
+    local target,key=b._lastIcon,b._lastSkillKey
+    local a,n=0,0
+    assert(target and key)
+    function item:SetTexture(path)
+        if path==target then a=a+1 if a==1 then return 0 end end
+        return setItem(self,path)
+    end
+    function skill:SetTexture(path)
+        if path and string.find(path,key,1,true) then n=n+1 if n==1 then return 0 end end
+        return setSkill(self,path)
+    end
+    item.texture,skill.texture="OldRecipe","OldDifficulty"
+    b._lastIcon,b._lastSkillKey=nil,nil
+    send(prof,"TRADE_SKILL_UPDATE")
+    assert(not b._lastIcon and not b._lastSkillKey)
+    assert(item.texture=="Interface\\Icons\\INV_Misc_QuestionMark" and not skill:IsShown() and not skill.texture)
+    -- Advance past the 100 ms coalescing window between actual redraws.
+    for i=1,2 do
+        send(prof,"TRADE_SKILL_UPDATE")
+        tick(prof,.15)
+    end
+    assert(a==2 and n==2 and b._lastIcon==target and b._lastSkillKey==key,
+        "recipe/difficulty binds: "..a.."/"..n)
+    assert(item.texture==target and skill:IsShown() and string.find(skill.texture,key,1,true))
+    item.SetTexture,skill.SetTexture=setItem,setSkill
+    local mask=SetPortraitToTexture
+    SetPortraitToTexture=function() error("mask unavailable") end
+    send(prof,"TRADE_SKILL_SHOW")
+    assert(prof.portrait.width==58/math.sqrt(2) and prof.portrait.uvLeft==4/64)
+    call(row(2),"OnClick","LeftButton")
+    local out=find(function(t) return t.texture==target and t.width==46/math.sqrt(2) end)
+    assert(out and out.uvLeft==4/64)
+    SetPortraitToTexture=mask
+    send(prof,"TRADE_SKILL_SHOW")
+    call(row(2),"OnClick","LeftButton")
+    assert(prof.portrait.width==58 and out.width==46 and out.uvLeft==0 and out.uvRight==1)
+    call(row(1),"OnClick","LeftButton")
+    log("PASS recipes: stale item and difficulty, retry, successful cache and portrait recovery")
+end
 do
     for _,panel in ipairs({prof,sb}) do
         local close=find(function(f) return f.parent==panel and f.currentType=="close" end)
@@ -986,7 +1053,7 @@ do
     function GetTradeSkillTools() return "Tools",1 end
     cd,profession=35,"Cooking"
     send(prof,"TRADE_SKILL_SHOW")
-    local output=find(function(f) return f.kind=="Button" and f.width==47 and f:GetScript("OnEnter") end)
+    local output=find(function(f) return f.kind=="Button" and f.width==54 and f:GetScript("OnEnter") end)
     local mat=find(function(f) return f.reagentIndex==1 and f.kind=="Button" end)
     local desc=find(function(f) return f.content=="Description" and f.width==460 end)
     assert(desc.y-desc:GetHeight()>=-242 and desc:GetHeight()>0,"description covers materials")
@@ -1547,10 +1614,10 @@ do
             tick(prof,.2)
         end
         refresh()
-        local output=find(function(w) return w.kind=="Button" and w.width==47 and w:GetScript("OnEnter") end)
+        local output=find(function(w) return w.kind=="Button" and w.width==54 and w:GetScript("OnEnter") end)
         local count=find(function(w) return w.parent==output and w.content=="2-4" end)
         local bg=find(function(w) return w.parent==output and w.fillAlpha==.82 end)
-        local edge=find(function(w) return w.parent==output and w.layer=="OVERLAY" and w.uvLeft==12/64 end)
+        local edge=find(function(w) return w.parent==output and w.layer=="OVERLAY" and w.width==68 and w.height==68 and w.uvLeft==0 and w.uvRight==1 end)
         local mat=find(function(w) return w.kind=="Button" and w.reagentIndex==1 end)
         local hover=mat.materialHover
         assert(count:IsVisible() and count.fontSize==14 and count.fontFlags=="OUTLINE")
@@ -1561,7 +1628,8 @@ do
             quality="|cff"..case[1]
             refresh()
             local art="slot_"..case[2]..".tga"
-            assert(string.find(mat.parent.border.texture,art,1,true) and string.find(edge.texture,art,1,true))
+            local round=({neutral="white",epic="purple",legendary="orange"})[case[2]] or case[2]
+            assert(string.find(mat.parent.border.texture,art,1,true) and string.find(edge.texture,"output-"..round..".tga",1,true))
         end
         quality=""
         low,high=100,120

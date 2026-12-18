@@ -16,7 +16,13 @@ local PROF_TEX = TEX .. "panels\\df\\professions\\"
 -- 用 vanilla 问号占位，避免空白/隐藏导致"没图标"观感
 local DEFAULT_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
-local CLASS_ICON_COORDS = DFUI_CLASS_ICON_COORDS
+local ART = PROF_TEX .. "recipe\\"
+local function SetRoundIcon(icon, texture, diameter)
+    local size = DFUI.ItemArt.Portrait(icon, texture or DEFAULT_ICON, diameter)
+    icon:SetWidth(size)
+    icon:SetHeight(size)
+end
+
 
 -- API 专业名/法术名 → 背景画 key（PROF_BG_KEY）
 local PROF_BG_KEY = {
@@ -383,17 +389,10 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- ============================================================
     -- 3. 专业图标 + 标题 + 关闭按钮
     -- ============================================================
-    -- 左上角职业图标 (圆形 UI-Classes-Circles atlas)
-    local profIcon = panel:CreateTexture(nil, "ARTWORK")
-    profIcon:SetTexture(TEX .. "ui\\UI-Classes-Circles.tga")
-    local _, playerClass = UnitClass("player")
-    local coords = CLASS_ICON_COORDS[playerClass]
-    if coords then
-        profIcon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-    end
-    profIcon:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 3)
-    profIcon:SetWidth(52)
-    profIcon:SetHeight(52)
+    panel.portrait:SetDrawLayer("ARTWORK")
+    panel.portrait:ClearAllPoints()
+    panel.portrait:SetPoint("CENTER", panel.edges[1], "CENTER", .75, -.75)
+    local profIcon = panel.portrait
 
     local title = panel:CreateFontString(nil, "OVERLAY")
     local titleLayout = {leftInset=58}
@@ -628,15 +627,14 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- alpha 0.40 暗底, 让专业背景画局部透出, 同时为右侧内容提供凹陷容器边框
     -- V8.7 删除 detailFrame InsetFrame (右侧已有 rightColumn 单层 InsetFrame, 避免"框中框")
 
-    -- 主产物图标 (retail OutputIcon 规格: 47×47 at TOPLEFT 28,-33)
+    -- 产物按钮 54×54，内图和圆形边框共用按钮圆心。
     local detailIconBtn = CreateFrame("Button", nil, detailFrame)
-    detailIconBtn:SetWidth(47)
-    detailIconBtn:SetHeight(47)
+    detailIconBtn:SetWidth(54)
+    detailIconBtn:SetHeight(54)
     detailIconBtn:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", 28, -33)
 
     local detailIcon = detailIconBtn:CreateTexture(nil, "BACKGROUND")
-    detailIcon:SetAllPoints(detailIconBtn)
-    detailIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    detailIcon:SetPoint("CENTER", detailIconBtn, "CENTER", 0, 0)
 
     -- 数量底片在产物图标上方、品质框下方。单件与无产量信息的配方不显示。
     do
@@ -672,13 +670,15 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
 
     -- 主图标边框 (retail Slot-Frame, 按产物品质动态切换 - 见 UpdateDetail)
-    -- TGA 64×64 但实际边框内容在 (12,12)-(50,50)，用 TexCoord 裁掉外围透明 padding
-    -- v5: 比 detailIconBtn 外扩 4px（每边），边框更粗 + 包图标外留间距
+    local OUTPUT_FRAME = {
+        [1]=ART.."output-white.tga",
+        [2]=ART.."output-green.tga", [3]=ART.."output-blue.tga",
+        [4]=ART.."output-purple.tga", [5]=ART.."output-orange.tga",
+    }
     local detailIconBorder = detailIconBtn:CreateTexture(nil, "OVERLAY")
-    detailIconBorder:SetTexture(PROF_TEX .. "slot_blue.tga")
-    detailIconBorder:SetTexCoord(12/64, 51/64, 12/64, 51/64)
-    detailIconBorder:SetPoint("TOPLEFT",     detailIconBtn, "TOPLEFT",     -4,  4)
-    detailIconBorder:SetPoint("BOTTOMRIGHT", detailIconBtn, "BOTTOMRIGHT",  4, -4)
+    detailIconBorder:SetWidth(68)
+    detailIconBorder:SetHeight(68)
+    detailIconBorder:SetPoint("CENTER", detailIconBtn, "CENTER", 0, 0)
 
     -- detailName (retail GameFontHighlightMed2 ≈ 14pt, LEFT icon RIGHT +14,+17)
     -- 加 OUTLINE 因为浮在专业背景画上 (无暗底)
@@ -1080,9 +1080,9 @@ DFUI:NewMod("TradeSkill", 5, function()
                     item.countText = item.numAvail and item.numAvail > 0 and ("[" .. item.numAvail .. "]") or ""
                     -- Layer A: 预计算难度 atlas key（仅 tradeskill 模式）
                     if currentMode == "tradeskill" then
-                        if item.skillType == "optimal" then item.skillKey = "icon-skill-high"
-                        elseif item.skillType == "medium" then item.skillKey = "icon-skill-medium"
-                        elseif item.skillType == "easy" then item.skillKey = "icon-skill-low"
+                        if item.skillType == "optimal" then item.skillKey = "skill-high.tga"
+                        elseif item.skillType == "medium" then item.skillKey = "skill-medium.tga"
+                        elseif item.skillType == "easy" then item.skillKey = "skill-low.tga"
                         else item.skillKey = nil end
                     else
                         item.skillKey = nil
@@ -1453,23 +1453,34 @@ DFUI:NewMod("TradeSkill", 5, function()
                     btn.headerMid:Hide()
                     btn.headerRight:Hide()
                     local texture = item.icon or DEFAULT_ICON  -- A: 预取自 RebuildRecipeData；nil 兜底问号
-                    local skillKey = item.skillKey  -- A: 难度 atlas key，预计算自 RebuildRecipeData
-                    -- B2 难度图标: 仅 skillKey 变化时 ApplyAtlas (同 key 纹理/尺寸不变)
+                    local skillKey = item.skillKey  -- A: 难度图标文件名，预计算自 RebuildRecipeData
+                    -- B2 难度图标: 仅在难度变化时更新贴图
                     if skillKey then
                         if btn._lastSkillKey ~= skillKey then
-                            ApplyAtlas(btn.skillIcon, skillKey, false)
-                            btn.skillIcon:SetWidth(13); btn.skillIcon:SetHeight(15)
-                            btn._lastSkillKey = skillKey
+                            btn._lastSkillKey = nil
+                            if DFUI.TrySetTexture(btn.skillIcon, ART..skillKey) then
+                                btn.skillIcon:SetTexCoord(1/16,14/16,0,15/16)
+                                btn._lastSkillKey = skillKey
+                            else
+                                btn.skillIcon:SetTexture(nil)
+                                skillKey = nil
+                            end
                         end
-                        btn.skillIcon:Show()
+                        if skillKey then btn.skillIcon:Show() else btn.skillIcon:Hide() end
                     else
                         btn.skillIcon:Hide()
                     end
                     -- B1 产物图标: 仅纹理路径变化时 SetTexture (消除重复纹理绑定)
                     if texture then
                         if btn._lastIcon ~= texture then
-                            btn.recipeIcon:SetTexture(texture)
-                            btn._lastIcon = texture
+                            if DFUI.TrySetTexture(btn.recipeIcon, texture) then
+                                btn._lastIcon = texture
+                            else
+                                btn._lastIcon = nil
+                                btn.recipeIcon:SetTexture(nil)
+                                btn.recipeIcon:SetTexture(DEFAULT_ICON)
+                            end
+                            DFUI.ItemArt.Icon(btn.recipeIcon)
                         end
                         btn.recipeIcon:Show()
                     else
@@ -2271,7 +2282,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
         end
 
-        detailIcon:SetTexture(texture or DEFAULT_ICON)
+        SetRoundIcon(detailIcon, texture, 46)
         local subName = recipes.target.subName
         detailName:SetText(DFUI.TruncateToWidth(subName ~= "" and (name .. " (" .. subName .. ")") or name, 440, detailName))
         detailSubText:SetText(""); detailSubText:Hide()
@@ -2296,11 +2307,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 local _, _, _, q = pcall(GetItemInfo, outputLink or name)
                 outputRarity = q
             end
-            local outputTga = QUALITY_TGA[RarityToQuality(outputRarity)]
-            if outputTga then
-                detailIconBorder:SetTexture(outputTga)
-                detailIconBorder:SetTexCoord(12/64, 51/64, 12/64, 51/64)
-            end
+            DFUI.ItemArt.Border(detailIconBorder, outputRarity, OUTPUT_FRAME)
         end
 
         -- ☆ 收藏指示 (跟随 IsFavorite 状态)
@@ -2903,6 +2910,11 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
         end
         activeProfName = profName
+        local profTexture
+        for _, prof in ipairs(knownProfessions) do
+            if prof.name == profName then profTexture = prof.texture break end
+        end
+        SetRoundIcon(profIcon, profTexture, 58)
 
         -- 切换右侧专业背景画（按需加载：只在 Open 时切一次，OnHide 释放）
         -- SetTexCoord 重设保险 (1.12 SetTexture 通常不重置 TexCoord, 但保险起见)

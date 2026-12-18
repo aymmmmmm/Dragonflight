@@ -152,16 +152,25 @@ DFUI:NewMod("SpellBook", 5, function()
     rightStrip:SetHeight(524)  -- 同步 mainPage
 
     -- 4. 职业图标 + 标题
-    local classIcon = spellbook:CreateTexture(nil, "OVERLAY")
-    classIcon:SetTexture(TEX .. "ui\\UI-Classes-Circles.tga")
-    local _, playerClass = UnitClass("player")
-    local coords = CLASS_ICON_COORDS[playerClass]
-    if coords then
-        classIcon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+    spellbook.portrait:SetDrawLayer("ARTWORK")
+    spellbook.portrait:ClearAllPoints()
+    spellbook.portrait:SetPoint("CENTER", spellbook.edges[1], "CENTER", .75, -.75)
+    spellbook.portrait:SetWidth(56)
+    spellbook.portrait:SetHeight(56)
+    local function RefreshClassIcon()
+        local icon = spellbook.portrait
+        local _, playerClass = UnitClass("player")
+        local coords = CLASS_ICON_COORDS[playerClass]
+        if coords and DFUI.TrySetTexture(icon, TEX .. "ui\\UI-Classes-Circles.tga") then
+            icon:SetTexCoord(unpack(coords))
+        else
+            -- Never show the full atlas while the player's class is pending.
+            icon:SetTexture(nil)
+            icon:SetTexCoord(0,1,0,1)
+            if SetPortraitTexture then SetPortraitTexture(icon,"player") end
+        end
     end
-    classIcon:SetPoint("TOPLEFT", spellbook, "TOPLEFT", 0, 3)
-    classIcon:SetWidth(52)
-    classIcon:SetHeight(52)
+    RefreshClassIcon()
 
     local title = spellbook:CreateFontString(nil, "OVERLAY")
     DFUI.StylePanelTitle(spellbook, title, spellbook:GetScale(), {leftInset=58})
@@ -173,6 +182,7 @@ DFUI:NewMod("SpellBook", 5, function()
 
     -- OnShow / OnHide 音效
     spellbook:SetScript("OnShow", function()
+        RefreshClassIcon()
         PlaySound("igSpellBookOpen")
         spellbook.filtered = nil
         if not spellbook.selectedTabIndex then spellbook:CreateDynamicTabs() end
@@ -2094,7 +2104,9 @@ DFUI:NewMod("SpellBook", 5, function()
     spellbook:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
     spellbook:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
     spellbook:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
+    spellbook:RegisterEvent("PLAYER_ENTERING_WORLD")
     spellbook:SetScript("OnEvent", function()
+        if event=="PLAYER_ENTERING_WORLD" then RefreshClassIcon() return end
         if event == "SPELL_UPDATE_COOLDOWN" or event == "CURRENT_SPELL_CAST_CHANGED" then
             if not spellbook:IsShown() then return end
             for _, btn in ipairs(spellbook.spellButtons) do
