@@ -10,7 +10,7 @@
 
 ## 通用结构约定
 
-这 9 个模块都遵循同一套框架（详见 `dragonflight-execution-plan.md` 的核心架构）：
+这 9 个模块都遵循同一套框架（早期设计见[执行方案](_archive/dragonflight-execution-plan.md)）：
 
 - `DFUI:NewDefaults("模块名", {...})` 声明配置项与默认值，每项格式为
   `{默认值, 控件类型, 控件参数, 父依赖项, 分组, 排序, 说明, 警告, nil}`。

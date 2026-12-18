@@ -71,5 +71,5 @@ RelToAbs(pos) -> {x, y}
 1. `DFUI_FRAMEPOS` at runtime is ALWAYS `{x = number, y = number}` (absolute)
 2. `DFUI_PROFILES[*]["_FramePos"]` after save is ALWAYS `{rx, ry, v=2}` (relative)
 3. `frames.lua` (`SaveFramePosition` / `RestoreFramePositions`) is never modified
-4. `serialize.lua` is never modified — it handles the new keys automatically
+4. 档案编码复用 `core/core.lua` 的序列化逻辑。
 5. `GetScreenWidth()`/`GetScreenHeight()` return UI-scaled coordinates, so UI scale changes are handled transparently

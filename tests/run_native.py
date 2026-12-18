@@ -189,6 +189,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
             print(f'[{locale}] {suite.name}')
             print(output, end='')
             assert not result.returncode and 'PASS' in output, (locale, suite)
+        subprocess.run([lua, 'tests/ui_talents.lua', locale, '7', 'missing-mask'], cwd=addon, check=True)
         # Full-size default configuration above, plus all opt-in settings at each font scale.
         for step in range(7, 16):
             font_scale = f"{step / 10:.1f}"

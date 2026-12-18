@@ -7,7 +7,7 @@
 [DFUI 界面优化方案与执行记录](ui-optimization-2026-12-12.md) — 29 项代码调整、回归结果与实机复验范围。
 本轮体验排查见 [界面排查与对齐清单](ui-audit-2026-12-12.md)（2026-12-12）。
 
-dragonflight 是面向中文 Turtle WoW 玩家的 Dragonflight 风格 UI 插件（**DFUI** 命名空间，当前 .toc 版本 **2.1**，约 81 个 Lua 文件、~52K 行）。目标是从 Dragonflight3（DF 命名空间，79 模块，47K 行）和 DragonflightReloaded（DFRL，43 文件）中借鉴优秀功能，分阶段增强 dragonflight。
+dragonflight 是面向中文 Turtle WoW 玩家的 Dragonflight 风格 UI 插件（**DFUI** 命名空间，当前 .toc 版本 **2.1**）。目标是从 Dragonflight3（DF 命名空间，79 模块，47K 行）和 DragonflightReloaded（DFRL，43 文件）中借鉴优秀功能，分阶段增强 dragonflight。
 
 > **注意**：v2.0.0 已将命名空间从 DFRL 重命名为 DFUI，SavedVariables 也相应更名（`DFUI_PROFILES`/`DFUI_DB_SETUP`/`DFUI_BUGS`/`DFUI_HealthDB`/`DFUI_CUR_PROFILE`/`DFUI_FRAMEPOS`）。`core/core.lua` 含一次性命名空间迁移（DFF/DFRL → DFUI）。下文 API 示例已更新。
 
@@ -19,7 +19,7 @@ dragonflight 是面向中文 Turtle WoW 玩家的 Dragonflight 风格 UI 插件�
 - ✅ [第二阶段 · 通用框体](panel-frame-design.md) · 四个主窗共用标题和关闭键布局，滚动条三态、页签与换装按钮已接入，游戏内效果待验。
 - ✅ [巨龙时代 10.1 面板风格与验收](dragonflight-style-design.md) · 角色、专业、法术书、天赋及共用搜索框六项已实现，离线回归通过，游戏内效果待验。
 
-参考文档：`dragonflight-comparison.md`（三仓库对比）、`dfui-vs-df3-comparison.md`（DFUI vs DF3 对比）、`dragonflight-feature-discovery.md`（功能清单）、`dragonflight-optimization-guide.md`（优化路线图）、`dragonflight-execution-plan.md`（执行方案）、`dragonflight-talent-planning.md`（天赋规划设计）；面板/拾取专项见 `panel-skinning-progress.md`、`loot-module-progress.md`
+早期调研与方案已列入[归档索引](INDEX.md)。现行参考见[天赋规划](dragonflight-talent-planning.md)、[面板进度](panel-skinning-progress.md)和[拾取模块](loot-module-progress.md)。
 
 [巨龙时代对齐与《无限》体验改进计划](forever-alignment-execution-plan.md) · 2026-12-18 规划。现有离线基线已核对，首批拟实施编辑吸附、快捷绑定和动作条适配。
 
@@ -40,14 +40,14 @@ dragonflight 是面向中文 Turtle WoW 玩家的 Dragonflight 风格 UI 插件�
 | 9 | **命名空间重构** | ✅ 已完成（计划外） | DFRL → DFUI，SavedVariables 全面更名 |
 | 10 | **天赋描述数据库** | ✅ 已完成（计划外） | `data/talents_desc.lua`，天赋各级效果文字 |
 | 11 | **暗黑血球系统** | ✅ 已完成（计划外） | `modules/bars/orbs.lua`，Diablo 风格 HP/MP 球体 |
-| 12 | **配置导入导出** | ✅ 已完成（计划外） | 序列化+反序列化在 `core/core.lua`（`DFUI:SerializeProfile`/`DFUI:DeserializeProfile`）；磁盘上另有 `core/serialize.lua` 副本但**未加入 .toc**（未使用） |
+| 12 | **配置导入导出** | ✅ 已完成（计划外） | 序列化+反序列化在 `core/core.lua`（`DFUI:SerializeProfile`/`DFUI:DeserializeProfile`） |
 | 13 | **三仓库对比分析** | ✅ 已完成 | 多份对比文档（已更新至 v2.x） |
 | 14 | **拾取模块** | ✅ 已完成（计划外） | `modules/loot/loot.lua` + `roll.lua`，DF 风格拾取/投骰窗口，已入 .toc，详见 `loot-module-progress.md` |
 | 15 | **面板美化批量复刻** | ✅ 已完成（原 Phase 3.4） | `modules/panels/` 共 21 文件（19 个已美化面板 + paperdoll 工厂/scrollbar/questlog_xp），详见 `panel-skinning-progress.md` |
 | 16 | **怪物血量估算库** | ✅ 已完成（原 Phase 2.6 部分） | `libs/libhealth.lua` 已入 .toc，独立 SavedVariables `DFUI_HealthDB` |
 | 17 | **连击点可视化** | ✅ 已完成（原 Phase 2.4） | `modules/ui/combopoints.lua` 已入 .toc |
-| 18 | **任务经验估算** | ✅ 已完成（计划外） | 实际链路 = `data/questxp.lua`（纯数据表，定义全局 `DFUI_QuestXPDB`/`DFUI_QuestXPNames`，已入 .toc）→ `modules/panels/questlog_xp.lua`（直接读 `_G.DFUI_QuestXPDB`/`_G.DFUI_QuestXPNames`，已入 .toc）。注：`libs/LibQuestXP/`（`LibQuestXP-Vanilla.lua` + `db/classic_db.lua`）为磁盘孤立文件，未入 .toc，全仓库无任何 Lua 引用，**未参与运行** |
-| 19 | **sounds.lua** | ⚠️ 半完成 | 存在于磁盘（`modules/menu/sounds.lua`），**未加入 .toc** |
+| 18 | **任务经验估算** | ✅ 已完成（计划外） | 实际链路 = `data/questxp.lua`（纯数据表，定义全局 `DFUI_QuestXPDB`/`DFUI_QuestXPNames`，已入 .toc）→ `modules/panels/questlog_xp.lua`（直接读 `_G.DFUI_QuestXPDB`/`_G.DFUI_QuestXPNames`，已入 .toc）。 |
+| 19 | **菜单音效** | ✅ 已完成 | `modules/menu/menu.lua` 负责打开和关闭音效，已入 TOC |
 
 ---
 
@@ -57,8 +57,6 @@ dragonflight 是面向中文 Turtle WoW 玩家的 Dragonflight 风格 UI 插件�
 
 ~~任务 0.1~~ — .toc 已更新，libs/debuffs/auras 全部加载
 ~~任务 0.2~~ — auras.lua 已中文化，命名空间已迁移至 DFUI
-
-**遗留**：`modules/menu/sounds.lua` 存在磁盘但未加入 .toc
 
 ---
 
@@ -168,35 +166,15 @@ DF.others.superWoW     → (UnitGUID ~= nil)
 DF.others.unitXP       → (UnitXP ~= nil)
 ```
 
-### .toc 当前加载顺序（实测，77 条加载项；磁盘 .lua 总数 81）
+### 加载顺序与旧文件清理
 
-> 实测：`Dragonflight.toc` 中未注释的 `.lua` 加载项共 **77** 条；磁盘 `.lua` 文件总数为 **81**，差额 4 个为未入 .toc 的孤立文件：`core/serialize.lua`、`modules/menu/sounds.lua`、`libs/LibQuestXP/LibQuestXP-Vanilla.lua`、`libs/LibQuestXP/db/classic_db.lua`。
-
-当前 `Dragonflight.toc` 实际结构（以 .toc 为准，下为概览）：
-```
-core\core → error → tools → statusbar → compat → first
-data\tables → debuffs → talents_desc → questxp
-libs\libtipscan → libspell → libdebuff → libguid → libevents → libhealth
-  （libhealcomm / libcast 尚未引入）
-  （另：libs\LibQuestXP\* 为孤立文件，未入 .toc、无任何 Lua 引用，未参与运行；任务经验走 data\questxp.lua 纯数据表）
-modules\bars(bars/range/orbs) → cast → chat → bags → map(map/collect)
-  → menu(menu/addons；sounds.lua 在磁盘但未入 .toc) → micro → frames
-modules\panels\(paperdoll/scrollbar/bank/character/merchant/questframe/gossip/
-  questlog/questlog_xp/social/mail/trade/trainer/tradeskill/dressup/help/
-  openmail/inspect/macro/spellbook/keybinding)
-modules\ui\(ui/tooltip/talents/errorHandler/cooldowns/itemcompare/colors/combopoints)
-modules\unit\(player/target/mini/pvp/auras)
-modules\xprep → track
-modules\loot\(loot/roll)
-modules\gui\(tools/base/elem/home/homeb/info/bugs/prof/mods/shag/superwow)
-```
-> 待加入的未来文件：`nocontrol` / `distance` / `swingtimer` / `libhealcomm` / `libcast` 及 QoL 模块。
+[Dragonflight.toc](../Dragonflight.toc) 列出客户端加载顺序。清理时核对了 198 个 Lua 文件和 Bindings.xml。档案序列化、菜单音效与任务经验的 4 个旧文件均未加载，移除后运行入口保持不变。快捷绑定测试已整合到 `tests/ui_edit_modes.lua`，宏图标重试和天赋图标遮罩回退分别由 `tests/ui_panels.lua` 和 `tests/ui_talents.lua` 覆盖。
 
 ---
 
 ## 四、最终效果
 
-从 v1.3.3 的 **38 文件 / ~20K 行** 已增长到当前 **~81 文件 / ~52K 行**（含面板美化与拾取模块大批量新增）。完成剩余 Phase 后预计继续增长。
+各模块的实现与验收记录见[文档索引](INDEX.md)。
 
 | 维度 | v1.3.3 | 当前现状 | 剩余目标 |
 |------|--------|---------|---------|

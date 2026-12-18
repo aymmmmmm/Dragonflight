@@ -24,7 +24,7 @@ DFUI 的配置分三层：
 | `modules/track/track.lua` | 写 `DFUI_DB_SETUP.lastVersionCheck`（版本检查时间，非档案数据） |
 | `Dragonflight.toc` | 声明 SavedVariables，决定文件加载顺序 |
 
-> ⚠️ 仓库内存在 `core/serialize.lua`，但**未在 .toc 中装载**（.toc 只列 core.lua/error.lua/tools.lua/statusbar.lua/compat.lua/first.lua）。当前生效的序列化逻辑是 `core.lua` 内的 `do...end` 块，serialize.lua 是历史遗留文件。
+> 档案序列化和反序列化由 `core/core.lua` 中的 `DFUI:SerializeProfile` 和 `DFUI:DeserializeProfile` 实现。
 
 ## SavedVariables 结构
 
@@ -181,7 +181,7 @@ UI 侧 `prof.lua` 右区「配置共享」：
 
 4. **`enabled == true` 门控**：`RunMods` 只跑 `tempDB[name].enabled == true` 的模块（`core.lua:112-113`）。若某模块 `NewDefaults` 没声明 `enabled`、或默认为 `false`/被用户关闭，则其 NewMod 函数体不执行。
 
-5. **serialize.lua 未装载**：仓库有 `core/serialize.lua` 但不在 .toc，改它无效；生效代码在 core.lua 内联块。
+5. 修改档案编码时，同步核对 `core/core.lua` 中的导入、导出与校验逻辑。
 
 6. **⚠️ 写进 tempDB 却没注册 defaults 的键，每次登录被清空（未修，2026-07-27 排查发现）**：`SyncProfiles` 第 2 步删掉不在 `DFUI.defaults` 里的整个模块段、第 3 步删掉模块内不在 defaults 的键。以下写入因此**只在当前会话有效，登出落盘、下次登录即被抹掉**；期间还会混进导出串：
 

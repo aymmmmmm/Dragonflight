@@ -47,12 +47,6 @@
 - [DFUI 界面优化方案与执行记录](ui-optimization-2026-12-12.md) — 29 项代码调整、回归结果与实机复验范围。
 - [界面排查与对齐清单](ui-audit-2026-12-12.md) — 2026-12-12 布局、字体和交互问题，附复现条件与验收建议
 - [dragonflight-work-plan.md](dragonflight-work-plan.md) — DFUI 优化总体工作计划：从 DF3 / Reloaded 借鉴功能分阶段增强（命名空间 DFRL→DFUI 迁移见 `core/core.lua`）
-- [dragonflight-execution-plan.md](dragonflight-execution-plan.md) — 优化执行方案 + 待办状态审计（2026-06-01 按当前 `.toc`/`modules/` 复核）
-- [dragonflight-optimization-guide.md](dragonflight-optimization-guide.md) — 优化参考指南：逐项标注从 Reloaded / DF3 借鉴功能的当前完成状态
-- [dragonflight-feature-discovery.md](dragonflight-feature-discovery.md) — 三仓库功能深度挖掘清单（含「隐藏宝石」，已落地项标 ✅）
-- [dragonflight-comparison.md](dragonflight-comparison.md) — DFUI / Reloaded / DF3 三仓库代码架构 + 功能覆盖深度对比
-- [dfui-vs-df3-comparison.md](dfui-vs-df3-comparison.md) — Dragonflight v2.1 vs Dragonflight3 v1.1.5 深度对比报告
-- [dragonflight-review-reflection.md](dragonflight-review-reflection.md) — v2.0.0 全面回顾与反思（对照 4 份 `_dev/` 参考包，Tier 1/2 缺口现状已补注）
 - [modules-overview.md](modules-overview.md) — 其余 P2 模块速览：施法条/背包/地图小地图/微型菜单/经验声望条/提示框/聊天/通用美化/滚动条
 
 ## 二、面板美化（modules/panels/）
@@ -67,7 +61,6 @@
 - [worldmap-panel-design.md](worldmap-panel-design.md) — 地图标点、任务目标高亮、筛选菜单及性能验证
 - [questlog-v2.md](questlog-v2.md) — 独立任务日志、地图联动与验收记录
 - [spellbook-layout-analysis.md](spellbook-layout-analysis.md) — 法术书布局新基线（550×580 / 右侧竖向 Tab / 羊皮纸贴金属内边，`modules/panels/spellbook.lua`）
-- [spellbook-inner-border-problem.md](spellbook-inner-border-problem.md) — 法术书羊皮纸内框排障记录（已放弃独立内框，改 retail 整张拼图直出）
 - [spellbook-comparison.md](spellbook-comparison.md) — D3 SpellBook vs ModernSpellBook 架构对比分析（外部插件调研）
 
 ## 三、单位框体与光环（modules/unit/）
@@ -114,6 +107,10 @@
 - [_archive/loot-module-design.md](_archive/loot-module-design.md) — 拾取模块初版设计稿（已被 `loot-module-progress.md` 取代）
 - [_archive/loot-module-implementation.md](_archive/loot-module-implementation.md) — 拾取模块初版实现细化（已被 `loot-module-progress.md` 取代）
 - [_archive/spellbook-ui-design.md](_archive/spellbook-ui-design.md) — 法术书 UI 旧设计稿（2026-04-11，750×530/28 按钮，已被 `spellbook-layout-analysis.md` 取代）
-
-顶层重定向桩（指向上述 `_archive/` 正文，保留以防外部链接失效）：
-[loot-module-design.md](loot-module-design.md) · [loot-module-implementation.md](loot-module-implementation.md) · [spellbook-ui-design.md](spellbook-ui-design.md)
+- [早期优化执行方案](_archive/dragonflight-execution-plan.md)
+- [早期优化参考指南](_archive/dragonflight-optimization-guide.md)
+- [三仓库功能调研](_archive/dragonflight-feature-discovery.md)
+- [三仓库架构对比](_archive/dragonflight-comparison.md)
+- [DFUI 与 Dragonflight3 早期对比](_archive/dfui-vs-df3-comparison.md)
+- [v2.0.0 评审记录](_archive/dragonflight-review-reflection.md)
+- [法术书旧内框排查记录](_archive/spellbook-inner-border-problem.md)

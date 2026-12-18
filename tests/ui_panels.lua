@@ -3477,17 +3477,26 @@ do
     do
         local slot=MacroButton2Icon
         local orig=slot.SetTexture
-        slot.path="OldMacro"
-        function slot:SetTexture(path)
-            if path=="11" or path=="Interface\\Icons\\Test11" then return 0 end
-            return orig(self,path)
+        MacroFrame.selectedMacro=2
+        for _,failure in ipairs({"zero","nil","false"}) do
+            slot.path="OldMacro"
+            function slot:SetTexture(path)
+                if path=="11" or path=="Interface\\Icons\\Test11" then
+                    if failure=="zero" then return 0 end
+                    if failure=="false" then return false end
+                    return nil
+                end
+                return orig(self,path)
+            end
+            MacroFrame_Update()
+            assert(slot.path=="Interface\\Icons\\INV_Misc_QuestionMark" and slot:IsShown())
+            assert(MacroFrameSelectedMacroButtonIcon.path==slot.path)
+            slot.SetTexture=orig
+            MacroFrame_Update()
+            assert(slot.path=="Interface\\Icons\\Test11" and MacroFrameSelectedMacroButtonIcon.path==slot.path)
         end
-        MacroFrame_Update()
-        assert(slot.path=="Interface\\Icons\\INV_Misc_QuestionMark" and slot:IsShown())
-        slot.SetTexture=orig
-        MacroFrame_Update()
-        assert(slot.path=="Interface\\Icons\\Test11")
-        log("PASS macro: numeric zero fallback and recovery")
+        MacroFrame.selectedMacro=1
+        log("PASS macro: zero, nil and false fallback, selection and recovery")
     end
     savedIcons[3]="Ability_BackStab"
     savedIcons[2]="INTERFACE\\ICONS\\11.blp"

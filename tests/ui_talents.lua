@@ -43,7 +43,12 @@ DFUI:InitTempDB()
 DFUI_CUR_PROFILE = {}
 GameTooltip, TalentMicroButton = CreateFrame(), CreateFrame()
 PlaySound, UpdateMicroButtons = noop, noop
-SetPortraitToTexture = function(tex, path) tex:SetTexture(path); tex.round=true end
+local failMask, failedHeader = arg[3]=="missing-mask", nil
+SetPortraitToTexture = function(tex, path)
+    if failMask and path=="icon2" then failedHeader=tex error("mask unavailable") end
+    tex:SetTexture(path)
+    tex.round=true
+end
 UnitCharacterPoints = function() return unspent end
 IsShiftKeyDown = function() return shift end
 GetTalentTabInfo = function(tab) return "Test"..tab, "icon"..tab, 0, "magefire" end
@@ -100,6 +105,12 @@ local trimPieces = {}
 local tabs, buttons, scale, links = {}, {}, nil, {}
 local close, title
 local headerIcons={}
+if failMask then
+    assert(failedHeader and failedHeader.tex=="icon2" and not failedHeader.round)
+    assert(failedHeader.uv[1]==4/64 and failedHeader.uv[2]==60/64)
+    headerIcons[failedHeader.point[2]]=failedHeader
+    log("PASS: talent header falls back to cropped icon on mask failure")
+end
 for _, f in ipairs(frames) do
     if type(f.tex)=="string" then
         assert(not string.find(f.tex, "talents\\frame_", 1, true))

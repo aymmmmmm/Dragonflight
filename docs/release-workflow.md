@@ -7,7 +7,7 @@
 
 Dragonflight 是纯 Lua/XML 客户端插件，由游戏直接加载，**无构建步骤、无 CI/CD**（仓库内无 `.github/`、`.pkgmeta`、任何 `*.yml`/`*.yaml`）。发版完全手工：改版本号 → 提交 → 打语义化 git tag → 推送 → 在 GitHub 建 Release。分发渠道为 GitHub，非 CurseForge。
 
-版本号采用两段式语义化 tag（`v2.0` / `v2.1` …）。当前仓库已有 tag：`v2.0`、`v2.1`；远端 `origin = https://github.com/aymmmmmm/Dragonflight.git`，分支 `main`（另有 `dev`）。
+版本号采用两段式语义化 tag（`v2.0` / `v2.1` …）。当前仓库已有 tag：`v2.0`、`v2.1`；远端 `origin = https://github.com/aymmmmmm/Dragonflight.git`，分支 `main`。
 
 ## 关键文件
 
@@ -37,11 +37,11 @@ Dragonflight 是纯 Lua/XML 客户端插件，由游戏直接加载，**无构�
 `.gitattributes` 内容：
 
 ```
-art/** export-ignore
+tests/** export-ignore
 *.bak export-ignore
 ```
 
-- 用 `art/**`（递归匹配目录下所有文件）而非 `art/`（目录形不匹配文件，无效）。作用是把 `art/` 下的 AI 设计参考图从 GitHub source archive / `git archive` 产出的 zip 中剔除，**文件仍保留在仓库**，clone 不受影响（注释见 `.gitattributes:1-2`）。
+- `tests/**` 只保留在 Git 工作副本中。旧版设计参考图已从主线移出，仍可从[清理前的 art 目录](https://github.com/aymmmmmm/Dragonflight/tree/6b3adf30335d842db580ba200fad6f858295cbe6/art)获取。运行素材见 `media/`。
 - `*.bak export-ignore` 同理把备份文件踢出 zip；`.gitignore` 则从源头阻止 `*.bak` 被提交。
 
 ### 手工发版 SOP
