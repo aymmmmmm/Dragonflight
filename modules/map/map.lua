@@ -876,6 +876,11 @@ DFUI:NewMod("Map", 1, function()
 
         -- callbacks
         local callbacks = {}
+        -- NewCallbacks 同步回放。等尺寸和显隐全部就绪后，在本次事件内排版一次。
+        local registering = true
+        local function resizeHeader()
+            if not registering then Setup:SizeHeader() end
+        end
 
         local function CalculateTexOffset(size)
             local minSize, maxSize = 140, 350
@@ -932,7 +937,7 @@ DFUI:NewMod("Map", 1, function()
             MinimapToggleButton:SetHeight(48 * pixel)
             Setup.expandArrow:SetWidth(96 * pixel)
             Setup.expandArrow:SetHeight(96 * pixel)
-            Setup:SizeHeader()
+            resizeHeader()
         end
 
         callbacks.mapShadow = function(value)
@@ -974,7 +979,7 @@ DFUI:NewMod("Map", 1, function()
 
         callbacks.showTopPanel = function(value)
             if value then Setup.topPanel:Show() else Setup.topPanel:Hide() end
-            Setup:PositionBelowMap()
+            if not registering then Setup:PositionBelowMap() end
             if value and DFUI:GetTempDB("Map", "mapTime") then
                 Setup.updateTimer.tick = 0
                 Setup.updateTimer:Show()
@@ -984,12 +989,14 @@ DFUI:NewMod("Map", 1, function()
             end
         end
 
-        callbacks.topPanelWidth = function() Setup:SizeHeader() end
+        callbacks.topPanelWidth = resizeHeader
         callbacks.topPanelHeight = callbacks.topPanelWidth
         callbacks.headerBelow = callbacks.topPanelWidth
         callbacks.showPing = makeSignal()
         callbacks.trackWaypoint = function() DFUI.MapNavigation:Refresh() end
-        local function updateHeader() Setup:PositionZoneText() end
+        local function updateHeader()
+            if not registering then Setup:PositionZoneText() end
+        end
         callbacks.zoneTextSize = updateHeader
         callbacks.zoneTextY = updateHeader
         callbacks.zoneTextX = updateHeader
@@ -1008,7 +1015,7 @@ DFUI:NewMod("Map", 1, function()
                 Setup.timeFrame:Hide()
                 Setup.timeText:Hide()
             end
-            callbacks.showTopPanel(DFUI:GetTempDB("Map", "showTopPanel"))
+            if not registering then callbacks.showTopPanel(DFUI:GetTempDB("Map", "showTopPanel")) end
             updateHeader()
         end
 
@@ -1050,6 +1057,8 @@ DFUI:NewMod("Map", 1, function()
 
         -- execute callbacks
         DFUI:NewCallbacks("Map", callbacks)
+        registering = false
+        Setup:SizeHeader()
 
         f:UnregisterEvent("PLAYER_ENTERING_WORLD")
     end)

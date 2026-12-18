@@ -465,7 +465,23 @@ do
     assert(not selected:IsShown())
     DropDownList1,UIDROPDOWNMENU_OPEN_MENU=list,owner
     mapDriver=find("Map","PLAYER_ENTERING_WORLD")
-    fire(mapDriver,"PLAYER_ENTERING_WORLD")
+    do
+        local layout,calls=DFUI.MapHeaderLayout,0
+        DFUI.MapHeaderLayout=function(...)
+            calls=calls+1
+            return layout(unpack(arg))
+        end
+        fire(mapDriver,"PLAYER_ENTERING_WORLD")
+        assert(calls==1,"map header initialization")
+        for _,key in ipairs({"timeX","zoneTextX","mapSize","topPanelWidth","topPanelHeight"}) do
+            local before,old=calls,db.Map[key]
+            set("Map",key,old+1)
+            assert(calls==before+1,key)
+            set("Map",key,old)
+        end
+        DFUI.MapHeaderLayout=layout
+        log("PASS: single map header layout on entry and synchronous edits")
+    end
     assert(toggle:IsShown() and not arrow:IsShown())
     do
         local function verify(r,g,b)
@@ -1367,7 +1383,49 @@ do
         function t:SetTexCoord(...) self.uv=arg end
     end
     runModule("Bars")
-    fire(find("Bars","PLAYER_ENTERING_WORLD"),"PLAYER_ENTERING_WORLD")
+    do
+        local values={hotkeyX=5,hotkeyY=-4,macroX=-3,macroY=6,hotkeyShow=false,macroShow=false,
+            hotkeyScale=1.2,macroScale=1.1,hotkeyColour={.1,.2,.3},macroColour={.4,.5,.6},hotkeyFont="Expressway"}
+        local saved={}
+        for k,v in pairs(values) do saved[k]=db.Bars[k] db.Bars[k]=v end
+        local function observe(t)
+            function t:SetFont(...) self.font=arg self.writes=(self.writes or 0)+1 end
+            function t:SetTextColor(...) self.rgb=arg end
+            return t
+        end
+        local b=ActionButton2
+        local create,point,placed=b.CreateFontString,b.SetPoint,0
+        function b:CreateFontString(...) return observe(create(self,unpack(arg))) end
+        function b:SetPoint(...)
+            if arg[1]=="BOTTOMLEFT" and arg[2]==DFUI.mainBar then placed=placed+1 end
+            point(self,unpack(arg))
+        end
+        local macro=observe(ActionButton2Name)
+        fire(find("Bars","PLAYER_ENTERING_WORLD"),"PLAYER_ENTERING_WORLD")
+        b.CreateFontString,b.SetPoint=create,point
+        local hot=b.DFUI_KeybindText
+        local function check(t,key,anchor,size)
+            local d=db.Bars
+            assert(t.font[1]==DFUI:GetEnv().GetFontPath(d.hotkeyFont) and t.font[2]==size*d[key.."Scale"] and t.font[3]=="OUTLINE")
+            assert(t.point[1]==anchor and t.point[2]==b and t.point[3]==anchor)
+            assert(t.point[4]==d[key.."X"] and t.point[5]==d[key.."Y"] and t:IsShown()==d[key.."Show"])
+            for i=1,3 do assert(t.rgb[i]==d[key.."Colour"][i]) end
+        end
+        assert(placed==1 and hot.writes==1 and macro.writes==1,"repeated bar initialization")
+        check(hot,"hotkey","BOTTOM",10)
+        check(macro,"macro","TOP",9)
+        for k,v in pairs(saved) do set("Bars",k,v) end
+        check(hot,"hotkey","BOTTOM",10)
+        check(macro,"macro","TOP",9)
+        local get=GetBindingKey
+        GetBindingKey=function(key) if key=="ACTIONBUTTON2" then return "SHIFT-2" end end
+        fire(DFUI_HotkeyBinding,"UPDATE_BINDINGS")
+        assert(hot.text=="S-2")
+        GetBindingKey=get
+        fire(DFUI_HotkeyBinding,"UPDATE_BINDINGS")
+        assert(hot.text=="")
+        log("PASS: single bar layout, custom text, immediate settings and binding refresh")
+    end
     for _,prefix in ipairs(families) do
         local t=_G[prefix.."Button1Icon"]
         assert(t.uv and t.uv[1]==4/64 and t.uv[4]==60/64,prefix)

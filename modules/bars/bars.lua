@@ -108,20 +108,7 @@ DFUI:NewMod("Bars", 1, function()
             },
 
             layouts = DFUI.BarLayouts,
-            hightlightColor = {1, 0.82, 0},
-
-            texts = {
-                hotkey = nil,
-                macro = nil,
-                config = {
-                    font = "Fonts\\FRIZQT__.TTF",
-                    hotkeyFontSize = 10,
-                    macroFontSize = 9,
-                    hotkeyColor = {1, 0.82, 0},
-                    macroColor = {1, 1, 1},
-                    outline = "OUTLINE",
-                }
-            }
+            hightlightColor = {1, 0.82, 0}
         }
 
         -- ✅ PATCH: Immersion compat helper (não força alpha quando Immersion estiver ativo)
@@ -472,7 +459,11 @@ DFUI:NewMod("Bars", 1, function()
         end
 
         function Setup:HotkeyMacroText()
-            local config = self.texts.config
+            -- 首次创建时直接应用档案，避免先写默认样式再逐项遍历所有按钮。
+            local d = DFUI.tempDB.Bars
+            local font = GetFontPath(d.hotkeyFont)
+            local kr, kg, kb = unpack(d.hotkeyColour)
+            local mr, mg, mb = unpack(d.macroColour)
 
             local commandMap = DFUI.ActionBindingCommands
 
@@ -510,15 +501,19 @@ DFUI:NewMod("Bars", 1, function()
                         end
 
                         local keybindText = button:CreateFontString(button:GetName() .. "DFUI_KeybindText", "OVERLAY")
-                        keybindText:SetPoint("BOTTOM", button, "BOTTOM", 0, -2)
-                        keybindText:SetFont(config.font, config.hotkeyFontSize, config.outline)
-                        keybindText:SetTextColor(unpack(config.hotkeyColor))
+                        keybindText:SetPoint("BOTTOM", button, "BOTTOM", d.hotkeyX, d.hotkeyY)
+                        keybindText:SetFont(font, 10 * d.hotkeyScale, "OUTLINE")
+                        keybindText:SetTextColor(kr, kg, kb)
+                        if d.hotkeyShow then keybindText:Show() else keybindText:Hide() end
                         button.DFUI_KeybindText = keybindText
 
                         local macroName = _G[button:GetName() .. "Name"]
                         if macroName then
-                            macroName:SetFont(config.font, config.macroFontSize, config.outline)
-                            macroName:SetTextColor(unpack(config.macroColor))
+                            macroName:ClearAllPoints()
+                            macroName:SetPoint("TOP", button, "TOP", d.macroX, d.macroY)
+                            macroName:SetFont(font, 9 * d.macroScale, "OUTLINE")
+                            macroName:SetTextColor(mr, mg, mb)
+                            if d.macroShow then macroName:Show() else macroName:Hide() end
                         end
                     end
                 end
@@ -594,6 +589,8 @@ DFUI:NewMod("Bars", 1, function()
 
         -- callbacks
         local callbacks = {}
+        -- NewCallbacks 同步回放每个设置。只合并这次回放，之后保留即时刷新。
+        local registering = true
         local helpers = {
             iterateButtons = function(callback)
                 for _, buttonType in ipairs(Setup.buttonTypes) do
@@ -660,9 +657,12 @@ DFUI:NewMod("Bars", 1, function()
             if frame then
                 DFUI.PreviewBarLayout[frame]=function(scale, spacing, grid) arrange(scale, spacing, grid, true) end
             end
+            local function resize()
+                if not registering then layoutBar() end
+            end
             callbacks[key .. "Grid"] = layoutBar
-            callbacks[key .. "Scale"] = layoutBar
-            callbacks[key .. "Spacing"] = layoutBar
+            callbacks[key .. "Scale"] = resize
+            callbacks[key .. "Spacing"] = resize
             if not isMain then
                 callbacks[key .. "Alpha"] = function(value)
                     if frame then frame:SetAlpha(value) end
@@ -838,9 +838,13 @@ DFUI:NewMod("Bars", 1, function()
             DFUI.pagingContainer:SetScale(value)
         end
 
+        local function updateTextButtons(callback)
+            if not registering then helpers.iterateButtons(callback) end
+        end
+
         callbacks.hotkeyColour = function(value)
             local r, g, b = unpack(value)
-            helpers.iterateButtons(function(button)
+            updateTextButtons(function(button)
                 if button.DFUI_KeybindText then
                     button.DFUI_KeybindText:SetTextColor(r, g, b)
                 end
@@ -848,7 +852,7 @@ DFUI:NewMod("Bars", 1, function()
         end
 
         callbacks.hotkeyShow = function(value)
-            helpers.iterateButtons(function(button)
+            updateTextButtons(function(button)
                 if button.DFUI_KeybindText then
                     if value then
                         button.DFUI_KeybindText:Show()
@@ -861,7 +865,7 @@ DFUI:NewMod("Bars", 1, function()
 
         callbacks.hotkeyScale = function(value)
             local fontPath = GetFontPath(DFUI:GetTempDB('Bars', 'hotkeyFont'))
-            helpers.iterateButtons(function(button)
+            updateTextButtons(function(button)
                 if button.DFUI_KeybindText then
                     button.DFUI_KeybindText:SetFont(fontPath, 10 * value, 'OUTLINE')
                 end
@@ -870,7 +874,7 @@ DFUI:NewMod("Bars", 1, function()
 
         callbacks.hotkeyX = function(value)
             local yOffset = DFUI.tempDB['Bars']['hotkeyY']
-            helpers.iterateButtons(function(button)
+            updateTextButtons(function(button)
                 if button.DFUI_KeybindText then
                     button.DFUI_KeybindText:ClearAllPoints()
                     button.DFUI_KeybindText:SetPoint('BOTTOM', button, 'BOTTOM', value, yOffset)
@@ -880,7 +884,7 @@ DFUI:NewMod("Bars", 1, function()
 
         callbacks.hotkeyY = function(value)
             local xOffset = DFUI.tempDB['Bars']['hotkeyX']
-            helpers.iterateButtons(function(button)
+            updateTextButtons(function(button)
                 if button.DFUI_KeybindText then
                     button.DFUI_KeybindText:ClearAllPoints()
                     button.DFUI_KeybindText:SetPoint('BOTTOM', button, 'BOTTOM', xOffset, value)
@@ -890,7 +894,7 @@ DFUI:NewMod("Bars", 1, function()
 
         callbacks.macroColour = function(value)
             local r, g, b = unpack(value)
-            helpers.iterateButtons(function(button)
+            updateTextButtons(function(button)
                 local macroName = _G[button:GetName() .. 'Name']
                 if macroName then
                     macroName:SetTextColor(r, g, b)
@@ -899,7 +903,7 @@ DFUI:NewMod("Bars", 1, function()
         end
 
         callbacks.macroShow = function(value)
-            helpers.iterateButtons(function(button)
+            updateTextButtons(function(button)
                 local macroName = _G[button:GetName() .. 'Name']
                 if macroName then
                     if value then
@@ -913,7 +917,7 @@ DFUI:NewMod("Bars", 1, function()
 
         callbacks.macroScale = function(value)
             local fontPath = GetFontPath(DFUI:GetTempDB('Bars', 'hotkeyFont'))
-            helpers.iterateButtons(function(button)
+            updateTextButtons(function(button)
                 local macroName = _G[button:GetName() .. 'Name']
                 if macroName then
                     macroName:SetFont(fontPath, 9 * value, 'OUTLINE')
@@ -923,7 +927,7 @@ DFUI:NewMod("Bars", 1, function()
 
         callbacks.macroX = function(value)
             local yOffset = DFUI.tempDB['Bars']['macroY']
-            helpers.iterateButtons(function(button)
+            updateTextButtons(function(button)
                 local macroName = _G[button:GetName() .. 'Name']
                 if macroName then
                     macroName:ClearAllPoints()
@@ -934,7 +938,7 @@ DFUI:NewMod("Bars", 1, function()
 
         callbacks.macroY = function(value)
             local xOffset = DFUI.tempDB['Bars']['macroX']
-            helpers.iterateButtons(function(button)
+            updateTextButtons(function(button)
                 local macroName = _G[button:GetName() .. 'Name']
                 if macroName then
                     macroName:ClearAllPoints()
@@ -1115,7 +1119,7 @@ DFUI:NewMod("Bars", 1, function()
 
         callbacks.hotkeyFont = function(value)
             local fontPath = GetFontPath(value)
-            helpers.iterateButtons(function(button, buttonType, i)
+            updateTextButtons(function(button, buttonType, i)
                 if button.DFUI_KeybindText then
                     button.DFUI_KeybindText:SetFont(fontPath, 10 * DFUI:GetTempDB('Bars', 'hotkeyScale'), 'OUTLINE')
                 end
@@ -1184,6 +1188,7 @@ DFUI:NewMod("Bars", 1, function()
 
         -- execute callbacks
         DFUI:NewCallbacks("Bars", callbacks)
+        registering = false
 
         _G["MultiActionBar_Update"] = function() end
 
