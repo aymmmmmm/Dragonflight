@@ -353,7 +353,7 @@ log("PASS: above/below, last choice, scale, outside click, tab, Escape and hide"
 
 local main=base.mainFrame
 local cvar=GetCVar
-for _,screen in ipairs({"1024x768","1920x1080","2560x1440"}) do
+for _,screen in ipairs({"1024x768","1366x768","1920x1080","2560x1440","3440x1440"}) do
     for _,scale in ipairs({1,.87,.83}) do
         GetCVar=function(k)
             if k=="gxResolution" then return screen end
@@ -377,7 +377,7 @@ for _,screen in ipairs({"1024x768","1920x1080","2560x1440"}) do
     end
 end
 GetCVar=cvar
-log("PASS: 4:3 and 16:9, UI scales 1, .87 and .83, four corners",GetLocale())
+log("PASS: 4:3, widescreen and ultrawide, UI scales 1, .87 and .83, four corners",GetLocale())
 
 -- Open search before the delayed panel finishes building.
 local S=DFUI.gui.Settings
@@ -2712,7 +2712,7 @@ local function workspaceTests()
     log("PASS: workspace chat confirmation, 6/64pt edit and anchor, same-object search return, empty results")
     local savedCVar=GetCVar
     local savedSmall=DFUI.tempDB["GUI-Dragonflight"].smallerFrame
-    for _,resolution in ipairs({"1024x768","1920x1080","2560x1440"}) do
+    for _,resolution in ipairs({"1024x768","1366x768","1920x1080","2560x1440","3440x1440"}) do
         for _,factor in ipairs({1,.87,.83}) do
             GetCVar=function(k)
                 if k=="gxResolution" then return resolution end

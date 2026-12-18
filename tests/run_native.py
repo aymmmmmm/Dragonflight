@@ -39,6 +39,8 @@ def check_map_art():
         assert 0<l<r<w and 0<t<b<h, rect
     print('PASS: map atlas bounds and 1.12 texture dimensions')
 check_map_art()
+from item_art import check_item_art
+check_item_art(root)
 runtime=[x for x in files if x.suffix=='.lua']
 for f in runtime:
     src=(root/f).read_text('utf-8-sig')
@@ -109,7 +111,7 @@ print('PASS settings: standalone BGRA textures, padded strips and visible alpha'
 print('PASS:',len(runtime),'TOC Lua entries, 107 legacy fields, native renderer and local assets')
 with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     addon=Path(temp)/'Interface'/'AddOns'/root.name
-    ui_suites = [Path('tests/ui_' + name + '.lua') for name in ('interaction', 'settings', 'layout', 'typography', 'mail', 'trade', 'panels', 'social', 'layers', 'inventory', 'character', 'talents')]
+    ui_suites = [Path('tests/ui_' + name + '.lua') for name in ('interaction', 'settings', 'layout', 'typography', 'mail', 'trade', 'panels', 'social', 'layers', 'inventory', 'character', 'talents', 'binding', 'macro_icons')]
     ui_suites.append(Path('tests/ui_questlog.lua'))
     ui_suites.extend([Path('tests/ui_iteminfo.lua'),Path('tests/ui_meter.lua')])
     ui_suites.extend(Path('tests/plate_'+name+'.lua') for name in ('settings','integration','native','render','combat'))
