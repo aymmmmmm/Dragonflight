@@ -16,6 +16,29 @@ assert not any(re.match(r'^##\s*(Dependencies|RequiredDeps|Deps)\s*:\s*\S',s,re.
 assert not any('shagu' in s.lower() for s in lines if 'dep' in s.lower())
 assert all('Shagu' not in x.as_posix() for x in files)
 parse(root/'Bindings.xml')
+# The Turtle client rendered a bright green background and missing controls
+# with 1024-wide journal/rock textures and a 1024-high scrollbar atlas.
+def check_map_art():
+    style=(root/'modules/map/mapstyle.lua').read_text('utf-8')
+    sizes={}
+    for name in set(re.findall(r'"([a-z-]+\.(?:blp|tga))"', style)):
+        data=(root/'media/map'/name).read_bytes()
+        assert data[2]==2 and data[16:18]==bytes((32,40)), name
+        w,h=int.from_bytes(data[12:14],'little'),int.from_bytes(data[14:16],'little')
+        assert all(0<n<=512 and n&(n-1)==0 for n in (w,h)), (name,w,h)
+        assert len(data)==18+w*h*4, name
+        sizes[name]=(w,h)
+    assert len(sizes)>=6
+    pages=re.findall(r'"([a-z-]+\.tga)"', style.split('local atlas={')[1].split('}')[0])
+    rects=re.findall(r'\w+=\{(\d+,\d+,\d+,\d+,\d+)\}', style.split('local uv={')[1].split('function S.Set')[0])
+    assert len(rects)>=46
+    for rect in rects:
+        page,l,r,t,b=map(int,rect.split(','))
+        assert 1<=page<=len(pages)
+        w,h=sizes[pages[page-1]]
+        assert 0<l<r<w and 0<t<b<h, rect
+    print('PASS: map atlas bounds and 1.12 texture dimensions')
+check_map_art()
 runtime=[x for x in files if x.suffix=='.lua']
 for f in runtime:
     src=(root/f).read_text('utf-8-sig')
@@ -87,6 +110,7 @@ print('PASS:',len(runtime),'TOC Lua entries, 107 legacy fields, native renderer 
 with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     addon=Path(temp)/'Interface'/'AddOns'/root.name
     ui_suites = [Path('tests/ui_' + name + '.lua') for name in ('interaction', 'settings', 'layout', 'typography', 'mail', 'trade', 'panels', 'social', 'layers', 'inventory', 'character', 'talents')]
+    ui_suites.append(Path('tests/ui_questlog.lua'))
     ui_suites.extend([Path('tests/ui_iteminfo.lua'),Path('tests/ui_meter.lua')])
     ui_suites.extend(Path('tests/plate_'+name+'.lua') for name in ('settings','integration','native','render','combat'))
     for src in files+ui_suites+[Path("tests/plate_fixture.lua"),Path("tests/plate_trace.lua"),Path('tests/native.lua'),Path('tests/regression.lua'),Path('tests/tweaks_behavior.lua'),Path('docs/native-acceptance.md'),toc.relative_to(root)]:

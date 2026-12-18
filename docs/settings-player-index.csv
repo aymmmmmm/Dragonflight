@@ -321,6 +321,7 @@ SuperWoW,-,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,-,否,增强�
 地图,地区与时间,顶部面板时间,使用 12 小时制,Map.timeFormat12h,Map.mapTime,-,否,顶部面板时间
 地图,小地图,扩展 PizzaWorldBuffs,为 PizzaWorldBuffs 阵营文字着色,Map.textColor,-,-,否,扩展 PizzaWorldBuffs
 地图,小地图,小地图追踪,左键循环追踪范围,Map.trackCycle,-,-,否,小地图追踪
+地图,小地图,小地图追踪,追踪世界地图标点,Map.trackWaypoint,-,-,否,小地图追踪
 地图,世界地图,世界地图,玩家和光标坐标,WorldMap.coordinates,-,地图坐标,否,世界地图
 地图,世界地图,世界地图,标记未探索区域,WorldMap.markers,WorldMap.reveal,-,否,世界地图
 地图,世界地图,世界地图,地图成员职业色,WorldMap.memberColors,-,-,否,世界地图

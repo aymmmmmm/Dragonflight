@@ -614,7 +614,7 @@ DFUI.APPLY_INNER_FRAME_ENABLED = true
 local IF_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
 -- 仅用于物品格。头像、天赋节点、驱散类型等仍使用各自的图集坐标。
 do
-    local art = {lootAlpha = .12}
+    local art = {}
     DFUI.ItemArt = art
     local path = IF_TEX .. "panels\\df\\professions\\slot_"
     local frames = {
@@ -622,41 +622,8 @@ do
         [3] = path .. "blue.tga", [4] = path .. "epic.tga", [5] = path .. "legendary.tga",
     }
 
-    -- 40×40 品质框裁片的内孔是 35×35，中心 (19.5,19.5)。
-    -- 用于普通尺寸方图，保留独立布局的容器格和专业材料格。
-    function art.BorderSize(size)
-        local side = size + 4
-        return side, side/80
-    end
-
-    function art.FitBorder(border, button, size)
-        local side, offset = art.BorderSize(size)
-        border:SetWidth(side)
-        border:SetHeight(side)
-        border:SetPoint("CENTER", button, "CENTER", offset, -offset)
-    end
-
     function art.Icon(tex)
         tex:SetTexCoord(4/64, 60/64, 4/64, 60/64)
-    end
-
-    -- 只在替代边框可见时让出原生普通层，保留按下、锁定和悬停状态。
-    function art.SlotRim(button, border, active)
-        local normal = button:GetNormalTexture()
-        if active then
-            -- 按钮松开时客户端可能重新显示普通层。只改透明度，不接管显隐。
-            if normal and button.dfuiRimAlpha == nil then
-                button.dfuiRimAlpha = normal:GetAlpha()
-                normal:SetAlpha(0)
-            end
-            border:Show()
-        else
-            border:Hide()
-            if normal and button.dfuiRimAlpha ~= nil then
-                normal:SetAlpha(button.dfuiRimAlpha)
-                button.dfuiRimAlpha = nil
-            end
-        end
     end
 
     -- 池化纹理可能刚画过染色图、空槽或发光层。每次重新指定裁剪和颜色。
@@ -686,18 +653,6 @@ do
         end
         tex:SetVertexColor(r, g, b, 1)
         tex:SetAlpha(alpha)
-    end
-
-    -- 角色和观察共用装备专用的加色层，普通物品仅保留原金属槽。
-    function art.Equipment(button, quality)
-        if not button.qualityBorder then return end
-        if quality and quality > 1 then
-            button.qualityBorderTex:SetVertexColor(DFUI.ItemInfo:Color(quality))
-            button.qualityBorder:Show()
-        else
-            button.qualityBorderTex:SetVertexColor(1, 1, 1, 1)
-            button.qualityBorder:Hide()
-        end
     end
 end
 local IF_ATLAS = IF_TEX .. "interface\\uiframe_inner.tga"
