@@ -190,6 +190,38 @@ local function auditSettings()
     log("PASS: switches, rendered settings, intentionally hidden settings",modules,active,hidden)
     return modules+active+hidden,hidden
 end
+-- The cold index must work before any of the optional card tabs are shown.
+do
+    local settings,work=DFUI.gui.Settings,DFUI.gui.Workspace
+    local saved=DFUI.Tweaks.Clone(DFUI.tempDB)
+    local cold={}
+    for id,r in pairs(settings.entries) do
+        if r.tab>=7 and r.tab<=15 and DFUI.tempDB[r.m].enabled then
+            assert(r.pendingKind and not r.widget,id)
+            settings:Describe(r)
+            cold[id]={r.path,r.search,settings:LocalReason(r),work:Prerequisite(r)}
+        end
+    end
+    local target=settings.entries["Player.healthSize"]
+    assert(settings:Find(target.id)[1]==target and not target.widget)
+    assert(not settings:LocalReason(target) and not work:Prerequisite(target))
+    -- The geometry audit below needs the complete, unfiltered scroll children.
+    settings:EnsureSettingsTab(14)
+    assert(target.widget and not controls["Chat.history"] and not controls["Bags.bagScale"])
+    for _,tab in ipairs({11,13,7,9,8,12,10,15}) do settings:EnsureSettingsTab(tab) end
+    for id,old in pairs(cold) do
+        local r=settings.entries[id]
+        assert(r.widget and not r.pendingKind and r.widget.parent.parent==base.scrollChildren[r.tab],id)
+        r.search=nil
+        settings:Describe(r)
+        assert(old[1]==r.path and old[2]==r.search and old[3]==settings:LocalReason(r)
+            and old[4]==work:Prerequisite(r),id)
+    end
+    local count=table.getn(frames)
+    for tab=7,15 do settings:EnsureSettingsTab(tab) end
+    assert(count==table.getn(frames) and work.SameSnapshot(saved,DFUI.tempDB))
+    log("PASS: cold index, nine lazy tabs, no duplicate controls or profile edits")
+end
 local normal,hiddenCount=auditSettings()
 local indexed=normal+34+15+2+109 -- Assist, SuperWoW, diagnostics and the full editor
 local function click(key,on)

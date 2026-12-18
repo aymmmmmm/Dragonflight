@@ -855,6 +855,7 @@ function W:Locate(r)
     self.locating=nil
 end
 function W:Legacy(tab,r)
+    S:EnsureSettingsTab(tab)
     local b=self.base
     self:Clear()
     self.content:Hide()
@@ -903,6 +904,13 @@ function W:Open(name,id,plan)
     if not obj then return end
     local b=self.base
     local full=name=="完整姓名板"
+    -- An object can combine controls from several native settings tabs.
+    for _,group in ipairs(obj.groups) do
+        for _,key in ipairs(group.ids) do
+            local r=S.entries[key]
+            if r and r.pendingKind then S:EnsureSettingsTab(r.tab) end
+        end
+    end
     if not self.current or self.current.name~=name or id then self.confirm=nil end
     local blocked=full and not S:CanEditPlate(S.entries["full.nameplates.width"])
     if blocked then obj=self.objects["姓名板"] name=obj.name full=false id="Nameplates.renderMode" end

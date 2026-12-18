@@ -312,23 +312,61 @@ end
 
 function S:AddTopicCard(tab,panel,category,rows,top,gap)
     local names=topics[tab]
-    if not names and tab~=4 and tab~=17 then return end
-    local topic=names and (names[category] or names[rows[1].m] or "其他") or category
+    if panel and not names and tab~=4 and tab~=17 then return end
+    local topic=names and (names[category] or names[rows[1].m] or "其他") or (panel and category)
     local page=pages[tab] or {cards={},names={},counts={},first={},total=0,gap=gap,top=top}
-    page.bottom=top+panel:GetHeight()+gap
+    if panel then page.bottom=top+panel:GetHeight()+gap else page.pending=true end
     pages[tab]=page
     local card={panel=panel,topic=topic,rows=rows}
     table.insert(page.cards,card)
+    -- The micro menu has cards but no topic picker.
+    if not topic then return card end
     if not page.counts[topic] then
         table.insert(page.names,topic)
         page.counts[topic]=0
     end
     for _,r in ipairs(rows) do
-        r.topic,r.cardOffset,r.search=topic,r.top-top,nil
+        r.topic,r.search=topic,nil
+        if panel then r.cardOffset=r.top-top end
         page.first[topic]=page.first[topic] or r
         page.counts[topic]=page.counts[topic]+1
         page.total=page.total+1
     end
+    return card
+end
+
+-- Keep the index and the tab hint live. Only the first actual visit needs
+-- measured labels, control frames and final scroll offsets.
+function S:EnsureSettingsTab(tab)
+    local page=pages[tab]
+    if not page or not page.pending then return end
+    local y,added=page.top,{}
+    for _,card in ipairs(page.cards) do
+        if card.build then
+            card.panel=card.build(y)
+            card.build=nil
+            for _,r in ipairs(card.rows) do
+                r.pendingKind=nil
+                if card.topic then r.cardOffset=r.top-y end
+                added[r.id]=self.elements.controls[r.id]
+            end
+        end
+        y=y+card.panel:GetHeight()+page.gap
+    end
+    page.bottom=y
+    local child=self.base.scrollChildren[tab]
+    -- The full editor launcher is a footer, outside the topic cards.
+    if tab==9 and self.plateButton then
+        local button=self.plateButton
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT",child,"TOPLEFT",skin.cardInset,-y)
+        y=y+button:GetHeight()+page.gap
+        self:RefreshPlateButton()
+    end
+    child:SetHeight(y+50)
+    self.elements.tabPositions[tab]=-y
+    page.pending=nil
+    self.elements:DependencyHandler(added)
 end
 
 local function updateHeader(page,topic)
@@ -436,6 +474,7 @@ local function selectTopic(page,topic)
 end
 
 function S:ShowTopics(tab)
+    self:EnsureSettingsTab(tab)
     if self.topicPage and self.topicPage.tab~=tab and self.topicPage.narrow then self:PreviewColumns(false,0) end
     if self.topicPage then self.topicPage.header:Hide() end
     self.topicPage=nil
@@ -591,7 +630,7 @@ function S:LocalReason(r)
     elseif r.tab==6 and (r.k=="autoloot" or r.k=="shiftloot") and type(SetAutoloot)~="function" then
         return "当前版本的 SuperWoW 不支持自动拾取"
     elseif r.tab==4 then return self.reasonText.reload
-    elseif not r.widget then
+    elseif not r.widget and not r.pendingKind then
         if self.entries[r.m..".enabled"] then return "请先启用该模块并重载界面" end
         return "面板尚未就绪"
     elseif r.tab==17 and r.k~="masterOn" and not DFUI:GetTempDB("Assist","masterOn") then
@@ -661,6 +700,7 @@ function S:Jump(r)
         end
         r=self.entries["Nameplates.renderMode"]
     end
+    if r.pendingKind then self:EnsureSettingsTab(r.tab) end
     if not r.widget then r=self.entries[r.m..".enabled"] or r end
     if not r.widget then
         if not self.panel then self:Open(r.id) end

@@ -836,7 +836,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             return fs, math.max(h, DFUI.tools.ScaledSize(size) + 3)
         end
 
-        local function addRow(panel, element, y, top, title)
+        local function addRow(panel, element, y, top)
             local m, key, data = element.module, element.name, element.data
             local kind, spec = data.elementType, data.elementTypeMeta
             local raid=m=="Raid"
@@ -875,7 +875,6 @@ DFUI:NewMod("Gui-elem", 3, function()
             if not raid then
                 DFUI.gui.SettingsSkin.PlaceControl(panel,widget,kind,364,y,height)
             end
-            S.entries[m.."."..key].group=title
             S:Bind(m,key,widget,top+y,desc,height)
             self.controls[m.."."..key] = {module=m, key=key, widget=widget, data=data, desc=desc, note=note}
             return height
@@ -927,6 +926,9 @@ DFUI:NewMod("Gui-elem", 3, function()
         for _, moduleInfo in ipairs(sortedModules) do
             local moduleName = moduleInfo.name
             local tabIndex = self.moduleMapping[moduleName][1]
+            -- Regular topic pages share the same card builder. The raid editor
+            -- needs its controls at startup for drafts, presets and previews.
+            local deferred = tabIndex>=7 and tabIndex<=15
             local scrollChild = Base.scrollChildren[tabIndex]
 
             if not self.tabPositions[tabIndex] then
@@ -988,11 +990,7 @@ DFUI:NewMod("Gui-elem", 3, function()
                         elseif catTitle=="功能调整" and moduleName=="Tooltip" then panelTitle="提示框"
                         elseif catTitle=="外观" and moduleName=="Map" then panelTitle="小地图外观"
                         elseif catTitle=="外观" and moduleName=="Collector" then panelTitle="按钮收纳外观" end
-                        local catPanel = CreateCategoryPanel(scrollChild, PANEL_WIDTH, panelHeight)
-                        local inset=moduleName=="Raid" and 25 or DFUI.gui.SettingsSkin.cardInset
-                        catPanel:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", inset, yPos)
                         if moduleName=="Raid" then
-                            raidPanels[catTitle]=catPanel
                             panelTitle="DFUI · "..panelTitle
                         end
 
@@ -1000,43 +998,56 @@ DFUI:NewMod("Gui-elem", 3, function()
                         if moduleName=="Bars" then panelTitle=barHeadings[catTitle] or panelTitle
                         elseif moduleName=="ItemCompare" then panelTitle="装备对比"
                         elseif moduleName=="GUI-Dragonflight" then panelTitle="设置窗口外观" end
-                        AddPanelHeader(catPanel, panelTitle)
-                        if moduleName=="Player" or moduleName=="Target" then
-                            catPanel.fullTitle,catPanel.shortTitle=panelTitle,catTitle
-                        end
-                        if (moduleName=="Player" or moduleName=="Target") and catTitle=="文字" then
-                            addSizePreset(catPanel, moduleName)
-                        end
-
-                        self.headers[categoryKey] = catPanel
-
-                        -- render elements inside panel
+                        -- Register the same titles, aliases and ordering for every tab.
+                        -- Only enabled rows that would actually render are deferred.
+                        local short=moduleName=="Player" or moduleName=="Target"
                         local rows={}
-                        local innerY = HEADER_AREA
-                        for _, element in ipairs(elements) do
-                            local top=-yPos
-                            if moduleName=="Raid" then
-                                S.entries["Raid."..element.name].raidPage=catTitle
-                                top=0
-                            end
-                            innerY = innerY + addRow(catPanel, element, innerY, top, panelTitle)
+                        for _,element in ipairs(elements) do
                             local r=S.entries[element.module.."."..element.name]
+                            r.group=panelTitle
                             if original~=panelTitle then r.oldGroup=original end
+                            if deferred then r.pendingKind=element.data.elementType end
                             table.insert(rows,r)
                         end
-                        if moduleName=="Raid" and catTitle=="八向光环" then
-                            local editor=CreateFrame("Frame",nil,catPanel)
-                            editor:SetPoint("TOPLEFT",catPanel,"TOPLEFT",0,-innerY)
-                            editor:SetWidth(PANEL_WIDTH)
-                            editor:SetHeight(raidRules(editor,0))
-                            catPanel.short,catPanel.editor=innerY+15,editor
+
+                        local function build(top)
+                            local panel=CreateCategoryPanel(scrollChild,PANEL_WIDTH,panelHeight)
+                            local inset=moduleName=="Raid" and 25 or DFUI.gui.SettingsSkin.cardInset
+                            panel:SetPoint("TOPLEFT",scrollChild,"TOPLEFT",inset,-top)
+                            AddPanelHeader(panel,panelTitle)
+                            if short then panel.fullTitle,panel.shortTitle=panelTitle,catTitle end
+                            if (moduleName=="Player" or moduleName=="Target") and catTitle=="文字" then
+                                addSizePreset(panel,moduleName)
+                            end
+                            self.headers[categoryKey]=panel
+                            local innerY=HEADER_AREA
+                            for i,element in ipairs(elements) do
+                                if moduleName=="Raid" then rows[i].raidPage=catTitle end
+                                innerY=innerY+addRow(panel,element,innerY,moduleName=="Raid" and 0 or top)
+                            end
+                            if moduleName=="Raid" then
+                                raidPanels[catTitle]=panel
+                                if catTitle=="八向光环" then
+                                    local editor=CreateFrame("Frame",nil,panel)
+                                    editor:SetPoint("TOPLEFT",panel,"TOPLEFT",0,-innerY)
+                                    editor:SetWidth(PANEL_WIDTH)
+                                    editor:SetHeight(raidRules(editor,0))
+                                    panel.short,panel.editor=innerY+15,editor
+                                end
+                            end
+                            panelHeight=innerY+(moduleName=="Raid" and 15 or PANEL_PAD)
+                            panel:SetHeight(panelHeight)
+                            return panel
                         end
-                        panelHeight = innerY + (moduleName=="Raid" and 15 or PANEL_PAD)
-                        catPanel:SetHeight(panelHeight)
-                        S:AddTopicCard(tabIndex,catPanel,catTitle,rows,-yPos,PANEL_GAP)
+                        if deferred then
+                            local card=S:AddTopicCard(tabIndex,nil,catTitle,rows,-yPos,PANEL_GAP)
+                            card.build=build
+                        else
+                            S:AddTopicCard(tabIndex,build(-yPos),catTitle,rows,-yPos,PANEL_GAP)
+                        end
                     end
 
-                    self.tabPositions[tabIndex] = yPos - panelHeight - PANEL_GAP
+                    if not deferred then self.tabPositions[tabIndex] = yPos - panelHeight - PANEL_GAP end
                 end
             end
         end
@@ -1072,8 +1083,8 @@ DFUI:NewMod("Gui-elem", 3, function()
 
     -- Dependencies affect availability only. Never persist a widget's 1/nil state
     -- or replace a hidden setting with its default. Follow all ancestors.
-    function Setup:RefreshDependencies()
-        for _, row in pairs(self.controls) do
+    function Setup:RefreshDependencies(rows)
+        for _, row in pairs(rows or self.controls) do
             local parent, enabled = row.data.dependency, true
             local seen = parent and {}
             while parent do
@@ -1159,8 +1170,9 @@ DFUI:NewMod("Gui-elem", 3, function()
         end
     end
 
-    function Setup:DependencyHandler()
-        for _, row in pairs(self.controls) do
+    -- Bind new controls once. User edits still refresh all live dependencies.
+    function Setup:DependencyHandler(rows)
+        for _, row in pairs(rows or self.controls) do
             local dep = row.data.dependency
             if row.module=="Raid" and row.key=="height" then dep="compact" end
             if row.module=="Raid" and row.key=="powerSize" then dep="hidePower" end
@@ -1174,7 +1186,7 @@ DFUI:NewMod("Gui-elem", 3, function()
                 end)
             end
         end
-        self:RefreshDependencies()
+        self:RefreshDependencies(rows)
     end
 
     function Setup:UpdateHandler()

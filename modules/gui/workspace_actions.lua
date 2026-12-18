@@ -161,7 +161,7 @@ end
 function W:Prerequisite(r)
     if r.field then
         if r.field.def.mod=="Cooldowns" and not DFUI.Plates.active.config.useSharedTimers then return "full.dfui.useSharedTimers" end
-    elseif r.tab~=4 and S.entries[r.m..".enabled"] and not r.widget then return r.m..".enabled"
+    elseif r.tab~=4 and S.entries[r.m..".enabled"] and not r.widget and not r.pendingKind then return r.m..".enabled"
     elseif r.tab==17 and r.k~="masterOn" and not DFUI:GetTempDB("Assist","masterOn") then return "Assist.masterOn"
     elseif (r.m=="Player" or r.m=="Target") and (r.k=="textColoringHealth" or r.k=="textColoringResource")
         and DFUI.Tweaks:On(22)=="生命渐变与资源色" then return "Colors.statusTextMode"
