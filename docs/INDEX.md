@@ -57,7 +57,8 @@
 - [profession-panel-debug.md](profession-panel-debug.md) — 专业技能面板调试记录（已解决问题 + 选中态/折叠/训练点修复，`tradeskill.lua`）
 - [social-panel-design.md](social-panel-design.md) — 社交面板设计：好友/查找/公会/团队四 tab DF 复刻（`modules/panels/social.lua`，UIPanel 互斥保活）
 - [guild-panel-design.md](guild-panel-design.md) — 公会面板设计：全自制 row 脱钩 vanilla 双 mode 视图（`social.lua` 公会逻辑块）
-- [worldmap-panel-design.md](worldmap-panel-design.md) — 世界地图面板美化方案（设计阶段，首次实施回退；已有 6 模块 hook WorldMapFrame）
+- [worldmap-panel-design.md](worldmap-panel-design.md) — 地图标点、任务目标高亮、筛选菜单及性能验证
+- [questlog-v2.md](questlog-v2.md) — 独立任务日志、地图联动与验收记录
 - [spellbook-layout-analysis.md](spellbook-layout-analysis.md) — 法术书布局新基线（550×580 / 右侧竖向 Tab / 羊皮纸贴金属内边，`modules/panels/spellbook.lua`）
 - [spellbook-inner-border-problem.md](spellbook-inner-border-problem.md) — 法术书羊皮纸内框排障记录（已放弃独立内框，改 retail 整张拼图直出）
 - [spellbook-comparison.md](spellbook-comparison.md) — D3 SpellBook vs ModernSpellBook 架构对比分析（外部插件调研）

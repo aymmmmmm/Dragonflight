@@ -2420,6 +2420,17 @@ local function workspaceTests()
     end
     for key in pairs(S.entries) do n=n+1 assert(seen[key],key) end
     assert(count==n and count==indexed and groups==109)
+    do
+        local id="Map.trackWaypoint"
+        local route=assert(W.routes[id],id)
+        assert(route.object.name=="小地图" and route.name=="按钮与扩展",id)
+        local waypoint=assert(S.entries[id],id)
+        has("追踪世界地图标点",id)
+        local value=DFUI.tempDB.Map.trackWaypoint
+        S:Jump(waypoint)
+        assert(W.current==route.object and W.rows[id] and waypoint.widget:GetParent()==W.rows[id],id)
+        assert(DFUI.tempDB.Map.trackWaypoint==value and writes==initial,id)
+    end
     local rec=S.entries["Auras.targetAuraSize"]
     local original=rec.widget:GetParent()
     S:Jump(rec)

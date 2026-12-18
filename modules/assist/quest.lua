@@ -14,7 +14,6 @@
 local L = DFUI.Assist.L
 
 local completed = {}     -- [questTitle] = true  可交
-local incomplete = {}    -- [questTitle] = true  进行中
 
 local function alt()
     return IsAltKeyDown and IsAltKeyDown()
@@ -30,25 +29,21 @@ local function stripText(text)
 end
 
 local function refreshQuestState()
-    local sel = GetQuestLogSelection()
     local n = GetNumQuestLogEntries()
+    local getTitle = pfQuestCompat and pfQuestCompat.GetQuestLogTitle or GetQuestLogTitle
     completed = {}
-    incomplete = {}
-    if n and n > 0 then
-        for i = 1, n do
-            SelectQuestLogEntry(i)
-            local title, _, _, _, _, _, isComplete = GetQuestLogTitle(i)
-            local noObjectives = GetNumQuestLeaderBoards(i) == 0
-            if title then
-                if isComplete or noObjectives then
-                    completed[title] = true
-                else
-                    incomplete[title] = true
-                end
-            end
+    -- 与地图侧栏共用日志语义。索引查询不会改动玩家正在查看的任务。
+    for i = 1, n or 0 do
+        local title, _, _, header, _, state = getTitle(i)
+        if title and not header then
+            local key = stripText(title)
+            local ready = state == 1 or state == true or (state ~= -1
+                and not DFUI.Tweaks:SkipMapObjectives(nil,title) and GetNumQuestLeaderBoards(i) == 0)
+            -- 同名目标不能凭标题确定交付哪一个。
+            if completed[key] ~= nil then completed[key] = false
+            else completed[key] = ready and true or false end
         end
     end
-    SelectQuestLogEntry(sel)
 end
 
 -- 交还领奖：单一/无奖励自动领，多奖励留给玩家
@@ -89,12 +84,12 @@ local function handleSharedEvent(self)
                     ready = b
                 end
             else
-                local title = stripText(b:GetText())
-                if accept and not completed[title] and not incomplete[title] then
+                -- 原生问候页用数字 0/1 区分可接和已接。折叠分类会隐藏日志里的已接任务。
+                if accept and b.isActive == 0 then
                     b:Click()
                     return
                 end
-                if turnin and not ready and completed[title] then ready = b end
+                if turnin and not ready and b.isActive == 1 and completed[stripText(b:GetText())] then ready = b end
             end
         end
     end

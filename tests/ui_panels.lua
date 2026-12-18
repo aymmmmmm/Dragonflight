@@ -27,6 +27,47 @@ do
     GossipFrame=CreateFrame("Frame","GossipFrame")
     local goodbye=action("GossipFrameGreetingGoodbyeButton",78)
     run("QuestDialog")
+    local oldAlt=IsAltKeyDown
+    IsAltKeyDown=noop
+    do
+        local assist=DFUI.Assist
+        local oldEnabled=assist.IsEnabled
+        local selection,clicked=0,nil
+        local oldTitle,oldSize,oldGoals=GetQuestLogTitle,GetNumQuestLogEntries,GetNumQuestLeaderBoards
+        local oldGet,oldSet,oldEvent=GetQuestLogSelection,SelectQuestLogEntry,event
+        function assist:IsEnabled(key) return key=="autoQuestAccept" or key=="autoQuestTurnin" end
+        function GetQuestLogSelection() return 2 end
+        function SelectQuestLogEntry(i) selection=selection+1 end
+        function GetNumQuestLogEntries() return 4 end
+        function GetQuestLogTitle(i)
+            if i==1 then return "Zone",0,nil,1 end
+            if i==2 then return "Failed",12,nil,nil,nil,-1 end
+            if i==3 then return "Working",12,nil,nil,nil,nil,1 end
+            return "Ready",12,nil,nil,nil,1
+        end
+        function GetNumQuestLeaderBoards(i) return i<=2 and 0 or 2 end
+        local mod=assist.modules.autoQuestAccept
+        event="QUEST_LOG_UPDATE"
+        mod.events[event](mod)
+        assert(selection==0,"automatic turn-in moved the map and log selection")
+        for i,name in ipairs({"Zone","Failed","Working","Ready","Hidden in collapsed log","New"}) do
+            local b=CreateFrame("Button","QuestTitleButton"..i)
+            b.isActive=i==6 and 0 or 1
+            b:SetText(name)
+            function b:Click() clicked=self:GetText() end
+        end
+        event="QUEST_GREETING"
+        mod.events[event](mod)
+        assert(clicked=="New")
+        QuestTitleButton6:Hide()
+        mod.events[event](mod)
+        assert(clicked=="Ready","header, failed or incomplete quest was clicked")
+        for i=1,6 do _G["QuestTitleButton"..i]=nil end
+        assist.IsEnabled=oldEnabled
+        GetQuestLogTitle,GetNumQuestLogEntries,GetNumQuestLeaderBoards=oldTitle,oldSize,oldGoals
+        GetQuestLogSelection,SelectQuestLogEntry,event=oldGet,oldSet,oldEvent
+    end
+    IsAltKeyDown=oldAlt
     run("Gossip")
     cancel:SetPoint("BOTTOMRIGHT",QuestFrame,"BOTTOMRIGHT",-39,73)
     call(QuestFrameProgressPanel,"OnShow")
