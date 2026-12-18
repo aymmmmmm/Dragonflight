@@ -118,7 +118,8 @@ end
 -- 天赋与专业分属不同 strata，后窗节点不能落在石纹与左右栏之间。
 local windowLayers = {
     DFUI_SpellBookFrame  = {"MEDIUM", 25},
-    BLF_TalentFrame      = {"MEDIUM", 45},
+    -- 法术书高亮最高 35，天赋底框从 36 接上，避免置顶时整理两窗之间的空级。
+    BLF_TalentFrame      = {"MEDIUM", 37},
     DFUIInventoryVault   = {"HIGH", 10},
     DFUIInventory        = {"HIGH", 20},
     DFUI_ProfessionFrame = {"HIGH", 35},

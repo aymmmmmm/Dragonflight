@@ -113,6 +113,9 @@ for i,root in ipairs(roots) do
 end
 assert(ranges[talents].lo==talents.level-1 and ranges[talents].hi==talents.level+7)
 assert(ranges[prof].hi>=prof.level+6 and ranges[book].hi>=book.level+10)
+-- Check the complete trees, including hidden glows and the talent backing.
+assert(ranges[book].hi+1==ranges[talents].lo, "unused levels between spellbook and talents")
+assert(ranges[talents].hi<=44, "talent nodes raised the MEDIUM level ceiling")
 log("PASS: disjoint window trees, including talent nodes, recipe columns, bags, roll and menus")
 for _,level in ipairs({0,1,15}) do
     local parent=CreateFrame()
