@@ -356,6 +356,138 @@ function DFUI.tools.LeavePanelTip()
     if GameTooltip and GameTooltip:IsOwned(this) then GameTooltip:Hide() end
 end
 
+-- Owner-local information buttons. Only the pinned copy owns a separate frame.
+do
+    local T, pin = DFUI.tools
+    local function position(b)
+        local scale=(b:GetEffectiveScale() or 1)/(UIParent:GetEffectiveScale() or 1)
+        return (b:GetLeft() or 0)*scale,(b:GetBottom() or 0)*scale,scale
+    end
+    function T.CloseHelp(owner)
+        if pin and pin.owner and (not owner or pin.owner==owner) then
+            if _G.ToggleGameMenu==pin.escape then _G.ToggleGameMenu=pin.previous end
+            pin.owner,pin.previous,pin.escape=nil,nil,nil
+            pin:Hide()
+            return true
+        end
+    end
+    local function content(b)
+        if b.provider then return b.provider() end
+        return b.heading,b.body
+    end
+    local function enter()
+        if pin and pin.owner==this then return end
+        local title,body=content(this)
+        if not body then return end
+        local x=position(this)
+        T.ShowPanelTip(this,x+355>(UIParent:GetWidth() or 0) and "ANCHOR_LEFT" or "ANCHOR_RIGHT",title,body)
+    end
+    local function popupOpen()
+        for i=1,(STATICPOPUP_NUMDIALOGS or 4) do
+            local f=_G["StaticPopup"..i]
+            if f and f:IsVisible() then return true end
+        end
+    end
+    local function toggle()
+        local b=this
+        T.LeavePanelTip()
+        if pin and pin.owner==b then T.CloseHelp() return end
+        T.CloseHelp()
+        local title,body=content(b)
+        if not body then return end
+        if popupOpen() or (T.DropDownOpen and T.DropDownOpen()) then return end
+        if not pin then
+            pin=CreateFrame("Frame",nil,UIParent)
+            pin:SetFrameStrata("TOOLTIP")
+            pin:EnableMouse(false)
+            pin:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=14,
+                insets={left=3,right=3,top=3,bottom=3}})
+            pin:SetBackdropColor(.04,.045,.055,.98)
+            pin:SetBackdropBorderColor(.88,.69,.39,1)
+            pin:SetWidth(312)
+            pin.text=pin:CreateFontString(nil,"OVERLAY")
+            pin.text:SetFont(DFUI.Typography.face,14,"")
+            pin.text:SetWidth(264)
+            local close=CreateFrame("Button",nil,pin)
+            close:SetWidth(24) close:SetHeight(24)
+            close:SetPoint("TOPRIGHT",pin,"TOPRIGHT",-5,-5)
+            close:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
+            close:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
+            close:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight","ADD")
+            close:SetScript("OnClick",function() T.CloseHelp() end)
+            pin.close=close
+            pin.text:SetJustifyH("LEFT")
+            pin.text:SetPoint("TOPLEFT",pin,"TOPLEFT",13,-12)
+            pin:SetScript("OnUpdate",function()
+                local owner=pin.owner
+                if not owner then return end
+                local x,y,scale=position(owner)
+                if x~=pin.x0 or y~=pin.y0 or scale~=pin.scale0 or popupOpen() or (T.DropDownOpen and T.DropDownOpen()) then
+                    T.CloseHelp()
+                end
+            end)
+        end
+        local x,y,scale=position(b)
+        pin.owner,pin.x0,pin.y0,pin.scale0=b,x,y,scale
+        pin.text:SetText("|cffffd064"..title.."|r\n"..body)
+        local h=math.max(54,(pin.text:GetHeight() or 0)+24)
+        pin:SetHeight(h)
+        pin:ClearAllPoints()
+        local w=UIParent:GetWidth() or 0
+        local left=x+24*scale+6
+        if left+312>w then left=x-318 end
+        pin:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",math.max(0,math.min(w-312,left)),
+            math.max(0,math.min((UIParent:GetHeight() or 0)-h,y+12*scale-h/2)))
+        local prior=_G.ToggleGameMenu
+        local function escape()
+            if pin.owner and pin.escape==escape then
+                T.CloseHelp()
+                if not popupOpen() then return end
+            end
+            if prior then return prior() end
+        end
+        pin.previous,pin.escape=prior,escape
+        _G.ToggleGameMenu=escape
+        pin:Show()
+    end
+    function T.HelpButton(parent,title,body,kind)
+        local b=CreateFrame("Button",nil,parent)
+        b:SetWidth(24) b:SetHeight(24)
+        b:SetFrameLevel((parent:GetFrameLevel() or 0)+5)
+        local function art(layer)
+            local t=b:CreateTexture(nil,layer)
+            t:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\ui\\help-"..(kind or "info"))
+            t:SetWidth(kind=="page" and 46 or 16)
+            t:SetHeight(kind=="page" and 46 or kind=="warning" and 14 or 16)
+            return t
+        end
+        local icon,glow=art("ARTWORK"),art("HIGHLIGHT")
+        glow:SetBlendMode("ADD") glow:SetAlpha(.4)
+        local function press(d)
+            icon:ClearAllPoints() icon:SetPoint("CENTER",b,"CENTER",d,-d)
+            glow:ClearAllPoints() glow:SetAllPoints(icon)
+        end
+        press(0)
+        function b:SetHelp(heading,text)
+            if self.heading~=heading or self.body~=text then
+                T.CloseHelp(self)
+                if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+            end
+            self.heading,self.body=heading,text
+            if text or self.provider then self:Show() else self:Hide() end
+        end
+        b:SetScript("OnMouseDown",function() press(1) end)
+        b:SetScript("OnMouseUp",function() press(0) end)
+        b:SetScript("OnEnter",enter)
+        b:SetScript("OnLeave",T.LeavePanelTip)
+        b:SetScript("OnClick",toggle)
+        b:SetScript("OnHide",function() press(0) T.CloseHelp(b) T.LeavePanelTip() end)
+        if type(body)=="function" then b.provider=body body=nil end
+        b:SetHelp(title,body)
+        return b
+    end
+end
+
 -- 只负责显示。页面决定何时显示，以及操作是否可用。
 function DFUI.CreatePanelNotice(parent, scale, parchment)
     local style = DFUI.Typography
@@ -1359,6 +1491,7 @@ DFUI.SocialRowColors = {
 -- 返回：row Frame，含 row.dot / row.title / row.lc / ... 子元素
 -- row:SetSelected(true/false) 切换选中视觉
 -- ============================================================
+local lastSocialRow
 function DFUI.CreateSocialRow(parent, opts)
     opts = opts or {}
     local row = CreateFrame("Button", opts.name, parent)
@@ -1402,6 +1535,7 @@ function DFUI.CreateSocialRow(parent, opts)
     hl:SetAllPoints(row)
     hl:SetAlpha(0.35)
     hl:SetBlendMode("ADD")
+    row.hover = hl
 
     -- selected（蓝半透明 ADD，初始 Hide）
     local sel = row:CreateTexture(nil, "BACKGROUND")
@@ -1458,18 +1592,25 @@ function DFUI.CreateSocialRow(parent, opts)
 
     -- OnClick 分发左/右键 + 自实现双击检测（vanilla 1.12 Button OnDoubleClick 不一定触发，
     -- 用 GetTime 记录上次 LeftButton 时间，<0.4s 内第二次视为双击）
-    local lastLeftClick = 0
+    local lastLeftClick, lastName
+    local function resetClick()
+        if lastSocialRow==row then lastSocialRow=nil end
+        lastLeftClick,lastName=nil,nil
+    end
+    HookScript(row,"OnHide",resetClick)
     row:SetScript("OnClick", function()
         if arg1 == "RightButton" then
+            lastSocialRow=nil
+            resetClick()
             if opts.onRightClick then opts.onRightClick(row) end
         else
             local now = GetTime and GetTime() or 0
-            local dt = now - lastLeftClick
-            lastLeftClick = now
-            if dt > 0 and dt < 0.4 and opts.onDoubleClick then
+            local dt = lastLeftClick and now - lastLeftClick
+            if lastSocialRow==row and dt and dt > 0 and dt < 0.4 and row.name == lastName and opts.onDoubleClick then
+                resetClick()
                 opts.onDoubleClick(row)
-                lastLeftClick = 0  -- 重置避免三击连发
             else
+                lastSocialRow,lastLeftClick,lastName = row,now,row.name
                 if opts.onLeftClick then opts.onLeftClick(row) end
             end
         end

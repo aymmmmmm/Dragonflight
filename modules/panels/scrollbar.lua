@@ -131,6 +131,8 @@ DFUI:NewMod("Scrollbar", 6, function()
     -------------------------------------------------------
     function DFUI.SkinDropDown(dropdown)
         if not dropdown or dropdown._dfScrollSkinned then return end
+        -- Social replaces the Who filter. Keep the native dropdown skin when Social is disabled.
+        if dropdown==WhoFrameDropDown and DFUI_WhoInset then return end
         dropdown._dfScrollSkinned = true
 
         local ddName = dropdown:GetName()

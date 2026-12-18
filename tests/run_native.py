@@ -86,7 +86,7 @@ print('PASS settings: standalone BGRA textures, padded strips and visible alpha'
 print('PASS:',len(runtime),'TOC Lua entries, 107 legacy fields, native renderer and local assets')
 with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     addon=Path(temp)/'Interface'/'AddOns'/root.name
-    ui_suites = [Path('tests/ui_' + name + '.lua') for name in ('interaction', 'settings', 'layout', 'typography', 'mail', 'trade', 'panels', 'layers', 'inventory', 'character', 'talents')]
+    ui_suites = [Path('tests/ui_' + name + '.lua') for name in ('interaction', 'settings', 'layout', 'typography', 'mail', 'trade', 'panels', 'social', 'layers', 'inventory', 'character', 'talents')]
     ui_suites.extend([Path('tests/ui_iteminfo.lua'),Path('tests/ui_meter.lua')])
     ui_suites.extend(Path('tests/plate_'+name+'.lua') for name in ('settings','integration','native','render','combat'))
     for src in files+ui_suites+[Path("tests/plate_fixture.lua"),Path("tests/plate_trace.lua"),Path('tests/native.lua'),Path('tests/regression.lua'),Path('tests/tweaks_behavior.lua'),Path('docs/native-acceptance.md'),toc.relative_to(root)]:

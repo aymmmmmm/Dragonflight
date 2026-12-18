@@ -2618,17 +2618,19 @@ do
     function GetNumFriends() return 20 end
     function GetFriendInfo(i) return "Friend"..i,0,nil,nil,false end
     run("Colors")
+    DFUI_CharacterDB=DFUI_CharacterDB or {}
+    DFUI_CharacterDB.social={guildOffline=1}
     run("Social")
     CreateFrame=create
     assert(DFUI_WhoSearchBox and DFUI_GuildSearchBox and table.getn(DFUI_FriendsBg.Tabs)==4)
-    DFUI_FriendsInset:SetHeight(267)
+    DFUI_FriendsInset:SetHeight(401)
     FriendsList_Update()
     assert(native.alpha==0 and DFUI_FriendRow1.title:GetText()=="Friend1")
-    assert(DFUI_FriendRow1.title.fontSize==13 and DFUI_FriendRow1.zoneText.fontSize==11)
-    assert(DFUI_FriendRow1.y==-4 and DFUI_FriendRow14:IsVisible() and not DFUI_FriendRow15:IsShown())
+    assert(DFUI_FriendRow1.title.fontSize==14 and DFUI_FriendRow1.zoneText.fontSize==13)
+    assert(DFUI_FriendRow1.y==-30 and DFUI_FriendRow14:IsVisible() and not DFUI_FriendRow15:IsShown())
     assert(-DFUI_FriendRow14.y+DFUI_FriendRow14:GetHeight()<=DFUI_FriendsInset:GetHeight()-4)
     for i=1,8 do call(DFUI_FriendRow1,"OnMouseWheel",-1) end
-    assert(DFUI_FriendRow14.title:GetText()=="Friend20" and not DFUI_FriendRow15:IsShown())
+    assert(DFUI_FriendRow15.title:GetText()=="Friend20" and DFUI_FriendRow15:IsShown())
     log("PASS: Social search fonts, four tabs and single-line friend rows inside the inset")
 
     -- ShaguTweaks can colour chat and native buttons, but cannot see custom rows.
@@ -2662,19 +2664,19 @@ do
     check(DFUI_WhoRow1.title,"HUNTER")
     check(DFUI_WhoRow1.class,"HUNTER")
     check(DFUI_GuildRow1.title,"MAGE")
-    check(DFUI_GuildRow2.class,"MAGE",.5)
+    check(DFUI_GuildRow2.class,"MAGE",.8)
     assert(DFUI_WhoRow2.title.r==.94 and DFUI_WhoRow1.lvl.r==0)
     N.state.before.Chat.playerColors=false
     assert(not N:SocialColorsEnabled())
     N.state.before.Chat.playerColors=nil
     DFUI:SetTempDB("Chat","playerColors",true)
     DFUI:SetTempDB("Colors","colorMage",{1,0,0})
-    assert(DFUI_FriendRow1.lc:GetText()=="Lv52 |cffff0000法师|r" and DFUI_FriendRow1.lc.r==0)
+    assert(tonumber(DFUI_FriendRow1.lc:GetText())==52 and DFUI_FriendRow1.icon:IsShown() and DFUI_FriendRow1.lc.r==0)
     check(DFUI_GuildRow1.class,"MAGE")
     online=false
     now=now+1
     FriendsList_Update()
-    check(DFUI_FriendRow1.title,"MAGE",.5)
+    check(DFUI_FriendRow1.title,"MAGE",.8)
     DFUI:SetTempDB("Chat","playerColors",false)
     assert(DFUI_WhoRow1.title.r==.94 and DFUI_GuildRow1.class.r==.94 and DFUI_FriendRow1.title.g==1)
     assert(not N:On(18))

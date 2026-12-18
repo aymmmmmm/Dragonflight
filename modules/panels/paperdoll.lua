@@ -537,6 +537,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
             rightSel:SetVertexColor(1, 1, 1)
             middleSel:SetVertexColor(1, 1, 1)
             if frame.usePanelTabStates then updateState() else label:SetTextColor(1, .82, 0) end
+            tab.dfDisabled = false
             tab:EnableMouse(1)
         end
 
@@ -553,19 +554,21 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
             else
                 label:SetTextColor(.5, .5, .5)
             end
+            tab.dfDisabled = true
             tab:EnableMouse(0)
         end
 
         -- 定位
         local numTabs = table.getn(frame.Tabs)
         if numTabs == 0 then
-            tab:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, -30)
+            tab:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", frame.tabInset or 8, -30)
         else
             tab:SetPoint("BOTTOMLEFT", frame.Tabs[numTabs], "BOTTOMRIGHT", (spacing or 4), 0)
         end
 
         -- 点击处理
         tab:SetScript("OnClick", function()
+            if frame.tabInset and (isSelected or tab.dfDisabled) then return end
             PlaySound("igCharacterInfoTab")
             if frame.selectedTab then
                 frame.selectedTab:SetSelected(false)
@@ -575,6 +578,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
             if onClick then onClick() end
         end)
 
+        tab.dfActivate = onClick
         table.insert(frame.Tabs, tab)
 
         -- 自动选中第一个
@@ -647,6 +651,77 @@ function DFUI.CreateParchment(parent, anchors, opts)
     return parch
 end
 
+
+-- UIFrameTabs (64×256). 顶签从下沿向上绘制，只采样原图下方的 75%。
+-- 法术书保留原有的端片缩放、39 高选中底图和固定文字基线。
+local tabArt = TEX .. "interface\\uiframetabs.blp"
+function DFUI.ApplyPanelTabSkin(tab, label, style)
+    local top,book,system=style=="top",style=="book",style=="system"
+    local function strip(active, hover)
+        local h = active and 42 or 36
+        local function piece(x,y,w)
+            local t=tab:CreateTexture(nil,hover and "HIGHLIGHT" or "BACKGROUND")
+            t:SetTexture(tabArt)
+            t:SetTexCoord(x/64,(x+w)/64,(top and y+h or y)/256,(top and y+h*.25 or y+h)/256)
+            t:SetHeight(top and h*.75 or book and active and 39 or h)
+            t:SetWidth(w)
+            if hover then t:SetBlendMode("ADD") end
+            return t
+        end
+        local left=piece(1,active and 127 or 209,35)
+        local middle=piece(0,active and 1 or 45,1)
+        local right=piece(1,active and 83 or 171,37)
+        local edge=top and "BOTTOM" or "TOP"
+        -- TabSystem（专业和天赋）在左侧不外扩。
+        local xLeft=system and 0 or (active and -1 or -3)
+        local xRight=system and (active and 7 or 6) or (active and 8 or 7)
+        left:SetPoint(edge.."LEFT",tab,edge.."LEFT",xLeft,0)
+        right:SetPoint(edge.."RIGHT",tab,edge.."RIGHT",xRight,0)
+        middle:SetPoint(edge.."LEFT",left,edge.."RIGHT",0,0)
+        middle:SetPoint(edge.."RIGHT",right,edge.."LEFT",0,0)
+        return {left,middle,right}
+    end
+    local idle,active,hover=strip(false),strip(true),strip(false,true)
+    tab.Left,tab.Middle,tab.Right=unpack(idle)
+    tab.LeftActive,tab.MiddleActive,tab.RightActive=unpack(active)
+    function tab:RefreshSubTabWidth()
+        -- 狭窄页签仅在两端将要重叠时缩短，至少留 1 单位中段。
+        local w=self:GetWidth() or 72
+        local scale=math.min(1,(w+(system and 5 or 8))/72)
+        for _,parts in ipairs({idle,active,hover}) do
+            parts[1]:SetWidth(book and w/2 or 35*scale)
+            parts[3]:SetWidth(book and w/2 or 37*scale)
+        end
+    end
+    function tab:SetSelected(selected)
+        self._dfSelState=selected
+        local disabled=self.dfDisabled
+        local shade=disabled and .5 or 1
+        for i=1,3 do
+            if selected then idle[i]:Hide(); active[i]:Show()
+            else idle[i]:Show(); active[i]:Hide() end
+            idle[i]:SetVertexColor(shade,shade,shade)
+            active[i]:SetVertexColor(shade,shade,shade)
+            hover[i]:SetAlpha((selected or disabled) and 0 or .4)
+        end
+        if label then
+            local y=selected and not book and -3 or 2
+            if top then
+                -- 背包和地图菜单保留 24 高的紧凑点击区。
+                y=(selected and -4 or -8)+(32-(self:GetHeight() or 32))/2
+            end
+            label:ClearAllPoints()
+            label:SetPoint("CENTER",self,"CENTER",0,y)
+            if disabled then label:SetTextColor(.5,.5,.5)
+            elseif selected then label:SetTextColor(1,1,1)
+            else label:SetTextColor(1,.82,0) end
+        end
+    end
+    tab.dfArtReady=true
+    tab:RefreshSubTabWidth()
+    tab:SetSelected(false)
+    return tab
+end
 -- ============================================================
 -- DF 子 Tab（缩小版金属 Tab，与 CreatePaperDollFrame 主 Tab 同风格）
 -- 从 character.lua 荣誉/竞技场子 Tab 提升为共享工厂（inspect 天赋树 Tab 复用）

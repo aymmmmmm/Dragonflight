@@ -402,7 +402,7 @@ do
         b:SetScript("OnClick",originals[name])
         env[name]=b
     end
-    local apply=assert(loadstring(source("modules/panels/social.lua","DFUI.SkinActionButtons(","CenterFrame(FriendsFrame)")))
+    local apply=assert(loadstring(source("modules/panels/social.lua","DFUI.SkinActionButtons(\n        FriendsFrameIgnorePlayerButton","CenterFrame(FriendsFrame)")))
     setfenv(apply,env)
     apply()
     for name,fn in pairs(originals) do
