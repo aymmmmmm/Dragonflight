@@ -385,6 +385,7 @@ function S:Bind(m,k,widget,top,desc,height)
     local r=self.entries[m.."."..k]
     if r then
         r.widget,r.top,r.desc,r.rowHeight=widget,top,desc,height
+        if r.pendingKind=="custom" then r.pendingKind=nil end
         if r.tab==4 or r.tab==6 or r.tab==17 then self:BindSettingTip(widget,r) end
         -- Do not let an expanded hit area reach the next column or an inline selector.
         if widget.label and widget.SetChecked and (r.tab==4 or r.tab==6 or r.tab==16 or r.tab==17) then
@@ -439,9 +440,31 @@ local formerTopics={
     ["镜头与外观"]="界面与提醒",["错误与警报"]="界面与提醒",["宏命令"]="界面与提醒",
     ["接受与交还任务"]="接交任务",["危险警报"]="安全模块",
 }
-local pages={}
+local pages,customPanels={},{}
+local function topicFor(tab,category,module)
+    local names=topics[tab]
+    return names and (names[category] or names[module] or "其他") or category
+end
+
+-- 自定义页保留自己的控件、确认流程和布局。搜索只需标题、顺序和依赖，
+-- 不把自定义复选框当作普通的可直接切换项。
+function S:DeferPanel(tab,rows,build)
+    local pending={names={},build=build}
+    customPanels[tab]=pending
+    local last
+    for i,r in ipairs(rows) do
+        r.pendingKind="custom"
+        if r.id~="Assist.masterOn" then
+            r.topic=topicFor(tab,r.group,r.m)
+            r.listOrder=r.listOrder or i
+            if r.topic~=last then table.insert(pending.names,r.topic) last=r.topic end
+        end
+    end
+    if self.panel and self.panel:IsShown() then self:Refresh(true) end
+end
+
 function S:TabHint(tab,button)
-    local page=pages[tab]
+    local page=pages[tab] or customPanels[tab]
     local names=page and page.names
     if tab==5 then names={"小队与宠物","团队布局","治疗与状态","光环追踪","点击施法","框架管理"}
     elseif tab==16 then names={"错误记录","错误通知"} end
@@ -457,7 +480,7 @@ end
 function S:AddTopicCard(tab,panel,category,rows,top,gap)
     local names=topics[tab]
     if not names and tab~=4 and tab~=17 then return end
-    local topic=names and (names[category] or names[rows[1].m] or "其他") or category
+    local topic=topicFor(tab,category,rows[1].m)
     local page=pages[tab] or {cards={},names={},counts={},first={},total=0,gap=gap,top=top}
     if panel then page.bottom=top+panel:GetHeight()+gap end
     pages[tab]=page
@@ -494,6 +517,11 @@ end
 -- Keep the index and the tab hint live. Only the first actual visit needs
 -- measured labels, control frames and final scroll offsets.
 function S:EnsureSettingsTab(tab)
+    local pending=customPanels[tab]
+    if pending then
+        if pending.build() then customPanels[tab]=nil end
+        return
+    end
     local page=pages[tab]
     if not page or not page.pending then return end
     local y,added=page.top,{}

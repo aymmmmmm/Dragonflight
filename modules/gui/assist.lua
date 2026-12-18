@@ -7,7 +7,6 @@ DFUI:NewMod("Gui-assist", 3, function()
     DFUI.Assist.tabIndex = TAB
 
     local SS = DFUI.tools.ScaledSize
-    local fontPath = DFUI:GetInfoOrCons("font")
     local L = DFUI.Assist.L
 
     local DESC_COLOR = DFUI.Typography.hint
@@ -44,7 +43,7 @@ DFUI:NewMod("Gui-assist", 3, function()
     local checks, rollButtons = {}, {}
     local styleButton,paused
 
-    local function AddCheckboxRow(catPanel, innerY, key, label, desc)
+    local function AddCheckboxRow(catPanel, innerY, key, label)
         local cb = DFUI.tools.CreateIndiCheckbox(catPanel, nil, label)
         checks[key] = cb
         cb:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -innerY)
@@ -100,13 +99,44 @@ DFUI:NewMod("Gui-assist", 3, function()
         end
     end
 
+    -- 模块已在加载清单时登记。共用同一份分组，首次访问才测量和创建控件。
+    local index=DFUI.gui.Settings
+    local ordered={index:Add("Assist","masterOn",TAB,"即时开关",L["masterOn"],"临时暂停辅助，不改变各项选择")}
+    for _,grp in ipairs(GROUPS) do
+        grp.members,grp.rows={},{}
+        local function register(key,title,desc,dep,line)
+            local r=index:Add("Assist",key,TAB,grp.title,title,desc,dep)
+            if key=="uiMarkKnown" then r.oldGroup=L.grpUI
+            elseif automation[key] or dep=="autoRoll" then r.oldGroup=L.grpAuto end
+            -- 同一行的控件共用排序位置，与实际排版后的 top 一致。
+            r.listOrder=line or table.getn(ordered)+1
+            table.insert(grp.rows,r)
+            table.insert(ordered,r)
+        end
+        for _,key in ipairs(DFUI.Assist.order) do
+            if automation[key]==grp.prefix or (not automation[key] and string.find(key, "^" .. grp.prefix)) then
+                table.insert(grp.members,key)
+                local mod=DFUI.Assist.modules[key]
+                register(key,(mod and mod.title) or key,mod and mod.desc,"masterOn")
+                if key=="uiTargetArrow" then
+                    register("targetArrowStyle",L.taStyle,nil,key,table.getn(ordered))
+                elseif key=="autoRoll" then
+                    local line=table.getn(ordered)+1
+                    for qi=table.getn(ROLL_Q),1,-1 do
+                        local spec=ROLL_Q[qi]
+                        register(spec.key,L.autoRoll.." / "..L[spec.label],L.autoRollDesc,key,line)
+                    end
+                end
+            end
+        end
+    end
+
     local function BuildPanel()
-        if DFUI.Assist.guiBuilt then return end
+        if DFUI.Assist.guiBuilt then return true end
         local Base = DFUI.gui.Base
         if not Base or not Base.scrollChildren then return end
         local panel = Base.scrollChildren[TAB]
         if not panel then return end
-        DFUI.Assist.guiBuilt = true
 
         -- 页标题由 DFUI base.lua 的 panelTitle 统一显示（SelectTab 设为 tab 名），此处不再自画
         local yPos = 12
@@ -122,8 +152,6 @@ DFUI:NewMod("Gui-assist", 3, function()
         -- 总开关 masterOn
         local master = DFUI.tools.CreateIndiCheckbox(panel, nil, L["masterOn"])
         checks.masterOn = master
-        local index=DFUI.gui.Settings
-        index:Add("Assist","masterOn",TAB,"即时开关",L["masterOn"],"临时暂停辅助，不改变各项选择")
         index:Bind("Assist","masterOn",master,yPos)
         master:SetPoint("TOPLEFT", panel, "TOPLEFT", 60, -yPos)
         master:SetChecked(DFUI:GetTempDB("Assist", "masterOn") ~= false)
@@ -140,14 +168,7 @@ DFUI:NewMod("Gui-assist", 3, function()
         for gi = 1, table.getn(GROUPS) do
             local grp = GROUPS[gi]
 
-            local members = {}
-            for i = 1, table.getn(DFUI.Assist.order) do
-                local key = DFUI.Assist.order[i]
-                if automation[key]==grp.prefix or (not automation[key] and string.find(key, "^" .. grp.prefix)) then
-                    table.insert(members, key)
-                end
-            end
-
+            local members = grp.members
             if table.getn(members) > 0 then
                 local catHeight = 44 + table.getn(members) * ROW_H + 10
                 local catPanel = CreateCategoryPanel(panel, PANEL_WIDTH, catHeight)
@@ -161,22 +182,13 @@ DFUI:NewMod("Gui-assist", 3, function()
 
                 DFUI.gui.SettingsSkin.Divider(catPanel,15,34)
 
-                local rows={}
-                local function register(key,widget,offset,title,desc,dep)
-                    local r=index:Add("Assist",key,TAB,grp.title,title,desc,dep)
-                    if key=="uiMarkKnown" then r.oldGroup=L.grpUI
-                    elseif automation[key] or dep=="autoRoll" then r.oldGroup=L.grpAuto end
-                    index:Bind("Assist",key,widget,yPos+offset)
-                    table.insert(rows,r)
-                end
                 local iy = 44
                 for mi = 1, table.getn(members) do
                     local key = members[mi]
                     local mod = DFUI.Assist.modules[key]
                     local label = (mod and mod.title) or key
-                    local desc = mod and mod.desc
-                    AddCheckboxRow(catPanel, iy, key, label, desc)
-                    register(key,checks[key],iy,label,desc,"masterOn")
+                    AddCheckboxRow(catPanel, iy, key, label)
+                    index:Bind("Assist",key,checks[key],yPos+iy)
                     local height=index:CheckLayout(index.entries["Assist."..key],PANEL_WIDTH)
 
                     -- uiTargetArrow 行右侧：箭头样式循环按钮
@@ -191,7 +203,7 @@ DFUI:NewMod("Gui-assist", 3, function()
                         end)
                         sb.choiceLabel=function(name) return index:DisplayValue("Assist","targetArrowStyle",name) or name end
                         styleButton = sb
-                        register("targetArrowStyle",sb,iy,L.taStyle,nil,key)
+                        index:Bind("Assist","targetArrowStyle",sb,yPos+iy)
                         sb:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -PANEL_INSET, -iy)
                     end
 
@@ -211,7 +223,7 @@ DFUI:NewMod("Gui-assist", 3, function()
                                 end)
                             qb.choiceLabel=function(choice) return rollModeName(tonumber(choice)) end
                             rollButtons[spec.key] = qb
-                            register(spec.key,qb,buttonY,L.autoRoll.." / "..L[spec.label],L.autoRollDesc,key)
+                            index:Bind("Assist",spec.key,qb,yPos+buttonY)
                             qb:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -PANEL_INSET - fromRight * (BW + BG), -buttonY)
                         end
                     end
@@ -242,7 +254,7 @@ DFUI:NewMod("Gui-assist", 3, function()
                         catPanel:SetHeight(y+10)
                     end
                 end
-                index:AddTopicCard(TAB,catPanel,grp.title,rows,yPos,12)
+                index:AddTopicCard(TAB,catPanel,grp.title,grp.rows,yPos,12)
                 yPos = yPos + catHeight + 12
             end
         end
@@ -252,29 +264,9 @@ DFUI:NewMod("Gui-assist", 3, function()
         panel:SetScript("OnShow", function() RefreshPanel() end)
         -- panel 高度 = 实际内容高度，DFUI 滚动条据此自动覆盖（功能增多自动加长）
         panel:SetHeight(yPos + 40)
-        if index.panel and index.panel:IsShown() then index:Refresh(true) end
-
-        -- 若辅助 tab 当前正显示，立即刷新滚动范围，使滚动条即时生效
-        local Base2 = DFUI.gui.Base
-        if Base2 and Base2.selectedTab == TAB and Base2.scrollFrame then
-            index:ShowTopics(TAB)
-            Base2.scrollFrame:UpdateScrollChildRect()
-            Base2:SyncScrollRange(0)
-        end
+        DFUI.Assist.guiBuilt = true
+        return true
     end
 
-    -- 延迟构建（等 base 建好 scrollChildren[17]），仿 superwow.lua
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("VARIABLES_LOADED")
-    f:SetScript("OnEvent", function()
-        local wait = CreateFrame("Frame")
-        wait.elapsed = 0
-        wait:SetScript("OnUpdate", function()
-            this.elapsed = this.elapsed + arg1
-            if this.elapsed > 0.5 then
-                this:SetScript("OnUpdate", nil)
-                BuildPanel()
-            end
-        end)
-    end)
+    index:DeferPanel(TAB,ordered,BuildPanel)
 end)

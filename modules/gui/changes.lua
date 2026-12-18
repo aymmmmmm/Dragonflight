@@ -155,7 +155,8 @@ end
 
 function S:Sync(r)
     local w=r.widget
-    if not w then return end
+    -- 自定义页未创建时仍须同步运行设置，不为此打开整页。
+    if not w and r.pendingKind~="custom" then return end
     local v=DFUI:GetTempDB(r.m,r.k)
     if r.tab==16 then
         w:SetChecked(v)

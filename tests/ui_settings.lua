@@ -426,19 +426,35 @@ end
 GetCVar=cvar
 log("PASS: 4:3, 16:9 and ultrawide, UI scales 1, .87 and .83, four corners",GetLocale())
 
--- Open search before the delayed panel finishes building.
+-- Open search before the delayed controls exist. Also used by plate_release.py.
 local S=DFUI.gui.Settings
 GameTooltip=CreateFrame()
 function GameTooltip:IsOwned(f) return self.owner==f and self:IsShown() end
 function GameTooltip:SetOwner(f) self.owner=f end
 S:Open("Assist.masterOn")
 assert(not S.rows[1].entry)
--- Exercise delayed layout with each supported test font size.
-run("Gui-assist")
-local trigger = frames[table.getn(frames)]
-fire(trigger,"OnEvent")
-arg1=.6
-fire(frames[table.getn(frames)],"OnUpdate")
+-- The open search picks up the cold index, without a timer or any widgets.
+do
+    run("Gui-assist")
+    local master=assert(S.entries["Assist.masterOn"])
+    assert(S.rows[1].entry==master and not master.widget and master.pendingKind=="custom")
+    assert(not S.rows[1].toggle:IsShown() and not DFUI.Assist.guiBuilt)
+    local function order()
+        local ids={}
+        for _,r in ipairs(S:Find("")) do
+            if r.tab==17 then table.insert(ids,r.id) end
+        end
+        assert(table.getn(ids)==34)
+        return table.concat(ids,",")
+    end
+    local cold=order()
+    S:EnsureSettingsTab(17)
+    assert(cold==order(),"assist search order changed on first visit")
+    assert(master.widget and not master.pendingKind and DFUI.Assist.guiBuilt)
+    local count=table.getn(frames)
+    S:EnsureSettingsTab(17)
+    assert(count==table.getn(frames))
+end
 -- Identify all four controls by their settings keys across localized punctuation.
 do
     local right
@@ -481,9 +497,40 @@ do
 end
 run("Gui-bugs")
 run("Gui-superwow")
-assert(S:Reason(S.entries["SuperWoW.fov"]))
-SUPERWOW_VERSION=1
-DFUI.gui.SuperWoW:BuildPanel()
+do
+    local sw=DFUI.gui.SuperWoW
+    local fov=S.entries["SuperWoW.fov"]
+    assert(S:Reason(fov) and fov.pendingKind and not fov.widget)
+    local trigger=frames[table.getn(frames)]
+    fire(trigger,"OnEvent")
+    local timer=frames[table.getn(frames)]
+    local oldCvar,oldClick,oldLoot,oldRef=SetCVar,Clickthrough,SetAutoloot,SetItemRef
+    local calls,cv,click,loot=0,{}
+    SetCVar=function(k,v) calls=calls+1 cv[k]=v end
+    Clickthrough=function(v) click=v end
+    SetAutoloot=function(v) loot=v end
+    SetItemRef=function(link) return link end
+    arg1=.3
+    fire(timer,"OnUpdate")
+    assert(not sw.init and not click and not loot and calls==0)
+    SUPERWOW_VERSION=1
+    fire(timer,"OnUpdate")
+    assert(not timer:GetScript("OnUpdate") and not sw.init and not fov.widget)
+    assert(cv.FoV and cv.SelectionCircleStyle and cv.BackgroundSound and cv.LootSparkle and cv.UncapSounds)
+    assert(click==0 and loot==0 and SetItemRef("spell:1")=="enchant:1")
+    S:Shortcut("SuperWoW","clickthrough",true)
+    assert(click==1 and not sw.init)
+    assert(S:ResetOne(S.entries["SuperWoW.clickthrough"]) and click==0 and not sw.init)
+    local saved,ref=DFUI.Tweaks.Clone(DFUI.tempDB),SetItemRef
+    calls=0
+    S:EnsureSettingsTab(6)
+    assert(fov.widget and sw.init and not fov.pendingKind and SetItemRef==ref and calls==0)
+    local count=table.getn(frames)
+    sw:BuildPanel()
+    assert(count==table.getn(frames) and DFUI.gui.Workspace.SameSnapshot(saved,DFUI.tempDB))
+    SetCVar,Clickthrough,SetAutoloot,SetItemRef=oldCvar,oldClick,oldLoot,oldRef
+    log("PASS: SuperWoW runtime before first visit, cold reset and single panel build")
+end
 local function has(word,id)
     for _,r in ipairs(S:Find(word)) do if r.id==id then return true end end
     error("missing "..word.." / "..id)

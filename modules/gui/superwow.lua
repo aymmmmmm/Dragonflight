@@ -70,15 +70,20 @@ end
 DFUI:NewMod("Gui-superwow", 3, function()
     local Base = DFUI.gui.Base
     local panel = Base.scrollChildren[6]
-    local index,options=DFUI.gui.Settings,{}
-    options.autoloot=index:Add("SuperWoW","autoloot",6,"拾取设置","自动拾取（SuperWoW）","")
-    options.shiftloot=index:Add("SuperWoW","shiftloot",6,"拾取设置","按住 Shift 时手动拾取","按住 Shift 手动拾取，松开时自动拾取。优先于「界面 → 拾取与投骰」中的自动拾取设置。")
-    options.clickthrough=index:Add("SuperWoW","clickthrough",6,"拾取设置","点击穿透尸体","点击重叠的尸体时，可拾取下方尸体上的物品。")
-    options.lootSparkle=index:Add("SuperWoW","lootSparkle",6,"拾取设置","战利品闪光效果","")
-    options.fov=index:Add("SuperWoW","fov",6,"视觉设置","视野范围（需重载）","调整游戏画面的可见范围。")
-    options.selectionCircleStyle=index:Add("SuperWoW","selectionCircleStyle",6,"视觉设置","选择光圈样式","")
-    options.backgroundsound=index:Add("SuperWoW","backgroundsound",6,"声音设置","背景声音","游戏在后台运行时继续播放声音。")
-    options.uncapSounds=index:Add("SuperWoW","uncapSounds",6,"声音设置","增加声音通道数","开启时设为 64 个通道，关闭时设为 12 个通道。")
+    local index,options,ordered=DFUI.gui.Settings,{},{}
+    local function option(key,group,title,desc)
+        local r=index:Add("SuperWoW",key,6,group,title,desc)
+        table.insert(ordered,r)
+        return r
+    end
+    options.autoloot=option("autoloot","拾取设置","自动拾取（SuperWoW）","")
+    options.shiftloot=option("shiftloot","拾取设置","按住 Shift 时手动拾取","按住 Shift 手动拾取，松开时自动拾取。优先于「界面 → 拾取与投骰」中的自动拾取设置。")
+    options.clickthrough=option("clickthrough","拾取设置","点击穿透尸体","点击重叠的尸体时，可拾取下方尸体上的物品。")
+    options.lootSparkle=option("lootSparkle","拾取设置","战利品闪光效果","")
+    options.fov=option("fov","视觉设置","视野范围（需重载）","调整游戏画面的可见范围。")
+    options.selectionCircleStyle=option("selectionCircleStyle","视觉设置","选择光圈样式","")
+    options.backgroundsound=option("backgroundsound","声音设置","背景声音","游戏在后台运行时继续播放声音。")
+    options.uncapSounds=option("uncapSounds","声音设置","增加声音通道数","开启时设为 64 个通道，关闭时设为 12 个通道。")
     local enhFeatures = {
         {key = "castTracking", label = "施法追踪", desc = "按施法者追踪施法和引导进度，重载界面后生效。"},
         {key = "macroExtend",    label = "扩展宏上限至 511 字符",       desc = "将宏编辑框的字符上限从 255 提高至 511。"},
@@ -89,7 +94,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         {key = "chatBubbles",    label = "增强聊天气泡",        desc = "聊天气泡显示密语、小队、团队和战场消息"},
     }
     for _,item in ipairs(enhFeatures) do
-        index:Add("SuperWoW",item.key,6,"增强功能",item.label,item.desc)
+        option(item.key,"增强功能",item.label,item.desc)
     end
     local SS = DFUI.tools.ScaledSize
 
@@ -125,7 +130,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
     end
 
     function Setup:ApplyClickthrough()
-        if not SUPERWOW_VERSION then return end
+        if not SUPERWOW_VERSION or type(Clickthrough)~="function" then return end
         local val = DFUI:GetTempDB("SuperWoW", "clickthrough")
         Clickthrough(val and 1 or 0)
     end
@@ -328,15 +333,41 @@ DFUI:NewMod("Gui-superwow", 3, function()
     -- BUILD PANEL
     --=================
 
-    function Setup:BuildPanel()
-        if self.init then return end
-        self.init = true
+    local circleDescFont
+    local circleStyles = {
+        [1] = "默认不完整圆",
+        [2] = "完整圆形",
+        [3] = "带箭头圆形",
+        [4] = "经典朝向圆形",
+    }
 
+    -- 搜索恢复、撤销和外部快捷设置也会在页面未打开时发生。
+    function Setup:SyncSetting(key,w,v)
+        if not SUPERWOW_VERSION then return end
+        if w then
+            self.syncing=true
+            if key=="fov" or key=="selectionCircleStyle" then
+                w:SetValue(v)
+                w.valueText:SetText(key=="fov" and string.format("%.2f",v) or tostring(v))
+                if key=="selectionCircleStyle" then circleDescFont:SetText(circleStyles[v] or "") end
+            else w:SetChecked(v) end
+            self.syncing=nil
+        end
+        if key=="autoloot" or key=="shiftloot" then self:ApplyAutoloot()
+        elseif key=="selectionCircleStyle" then self:ApplySelectionCircle()
+        elseif key=="clickthrough" then self:ApplyClickthrough()
+        elseif key=="lootSparkle" then self:ApplyLootSparkle()
+        elseif key=="backgroundsound" then self:ApplyBackgroundSound()
+        elseif key=="uncapSounds" then self:ApplyUncapSounds() end
+    end
+
+    local function build()
+        if Setup.init then return true end
         local yPos = 10
         local hasSuperWoW = SUPERWOW_VERSION
-
-        -- Status line
-        local statusFont = DFUI.tools.CreateFont(panel, 13, "", DESC_COLOR, "CENTER")
+        -- 首次进入时扩展可能还没就绪。复用状态行，保留后续构建机会。
+        if Setup.warning and not hasSuperWoW then return end
+        local statusFont = Setup.status or DFUI.tools.CreateFont(panel, 13, "", DESC_COLOR, "CENTER")
         statusFont:SetPoint("TOP", panel, "TOP", 0, -yPos)
         if hasSuperWoW then
             statusFont:SetText("SuperWoW v" .. tostring(SUPERWOW_VERSION) .. " 已检测到")
@@ -347,15 +378,19 @@ DFUI:NewMod("Gui-superwow", 3, function()
         end
         yPos = yPos + 22
 
-        T.GradientLine(panel, "TOP", -yPos, 1, 500)
+        if not Setup.status then T.GradientLine(panel, "TOP", -yPos, 1, 500) end
+        Setup.status=statusFont
         yPos = yPos + 18
 
         if not hasSuperWoW then
             local warnFont = DFUI.tools.CreateFontWarner(panel, 18, "所有功能不可用", {1, 0.5, 0.5}, true)
+            Setup.warning=warnFont
             warnFont:SetPoint("TOP", panel, "TOP", 0, -yPos - 40)
             panel:SetHeight(yPos + 96)
             return
         end
+
+        if Setup.warning then Setup.warning:Hide() end
 
         -- Reload button (top)
         local reloadBtn = DFUI.tools.CreateButton(panel, "重载界面", 160, 28, false, GOLD_COLOR)
@@ -471,15 +506,6 @@ DFUI:NewMod("Gui-superwow", 3, function()
         iy = iy + consumed
 
         -- Selection circle slider
-        local circleStyles = {
-            [1] = "默认不完整圆",
-            [2] = "完整圆形",
-            [3] = "带箭头圆形",
-            [4] = "经典朝向圆形",
-        }
-
-        local circleDescFont -- forward declare
-
         local sliderCircle
         sliderCircle, consumed = AddSliderRow(cat2Panel, iy, "selectionCircleStyle", options.selectionCircleStyle.title, options.selectionCircleStyle.note, 1, 4, 1, "%d")
 
@@ -487,21 +513,6 @@ DFUI:NewMod("Gui-superwow", 3, function()
         circleDescFont = DFUI.tools.CreateFont(cat2Panel, DFUI.Typography.secondary, circleStyles[DFUI:GetTempDB("SuperWoW", "selectionCircleStyle") or 1] or "", DESC_COLOR, "LEFT")
         circleDescFont:SetPoint("TOPLEFT", cat2Panel, "TOPLEFT", PANEL_INSET, -(iy + consumed))
 
-        function Setup:SyncSetting(key,w,v)
-            self.syncing=true
-            if key=="fov" or key=="selectionCircleStyle" then
-                w:SetValue(v)
-                w.valueText:SetText(key=="fov" and string.format("%.2f",v) or tostring(v))
-                if key=="selectionCircleStyle" then circleDescFont:SetText(circleStyles[v] or "") end
-            else w:SetChecked(v) end
-            self.syncing=nil
-            if key=="autoloot" or key=="shiftloot" then self:ApplyAutoloot()
-            elseif key=="selectionCircleStyle" then self:ApplySelectionCircle()
-            elseif key=="clickthrough" and Clickthrough then self:ApplyClickthrough()
-            elseif key=="lootSparkle" then self:ApplyLootSparkle()
-            elseif key=="backgroundsound" then self:ApplyBackgroundSound()
-            elseif key=="uncapSounds" then self:ApplyUncapSounds() end
-        end
         sliderCircle:SetScript("OnValueChanged", function()
             if Setup.syncing then return end
             local newValue = this:GetValue()
@@ -585,13 +596,17 @@ DFUI:NewMod("Gui-superwow", 3, function()
         -- These custom cards retain their status and reload controls above the list.
         for _,card in ipairs({cat1Panel,cat2Panel,cat3Panel,cat4Panel}) do
             local rows={}
-            for _,r in pairs(index.entries) do
-                if r.tab==6 and r.widget and r.widget:GetParent()==card then table.insert(rows,r) end
+            for _,r in ipairs(ordered) do
+                if r.widget:GetParent()==card then table.insert(rows,r) end
             end
-            table.sort(rows,function(a,b) return a.top<b.top end)
             if rows[1] then index:AddTopicCard(6,card,rows[1].group,rows,card.settingsTop,12) end
         end
-        if index.panel and index.panel:IsShown() then index:Refresh(true) end
+        Setup.init=true
+        return true
+    end
+
+    function Setup:BuildPanel()
+        index:EnsureSettingsTab(6)
     end
 
     --=================
@@ -609,9 +624,6 @@ DFUI:NewMod("Gui-superwow", 3, function()
             if this.elapsed > 0.5 then
                 this:SetScript("OnUpdate", nil)
 
-                -- Build GUI panel
-                Setup:BuildPanel()
-
                 -- Apply settings if SuperWoW is present
                 if SUPERWOW_VERSION then
                     Setup:ApplyAutoloot()
@@ -622,8 +634,20 @@ DFUI:NewMod("Gui-superwow", 3, function()
                     Setup:ApplySelectionCircle()
                     Setup:ApplyUncapSounds()
                     Setup:InstallHooks()
+                    -- 只有提前访问过未就绪页面时才需要刷新该页。
+                    if Setup.warning and Base.selectedTab==6 then
+                        if Base.workspace then
+                            Base.workspace:Refresh()
+                        else
+                            index:ShowTopics(6)
+                            index:RefreshConflicts(6)
+                            Base.scrollFrame:UpdateScrollChildRect()
+                            Base:SyncScrollRange(0)
+                        end
+                    end
                 end
 
+                if index.panel and index.panel:IsShown() then index:Refresh(true) end
                 -- Restore tab navigation when SuperWoW becomes available.
                 if DFUI.gui.Base and DFUI.gui.Base.tabButtons and DFUI.gui.Base.tabButtons[6] then
                     local tab = DFUI.gui.Base.tabButtons[6]
@@ -652,4 +676,5 @@ DFUI:NewMod("Gui-superwow", 3, function()
     end)
 
     DFUI.gui.SuperWoW = Setup
+    index:DeferPanel(6,ordered,build)
 end)

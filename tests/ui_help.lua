@@ -45,12 +45,19 @@ function GameTooltip:IsOwned(f) return self.owner==f and self:IsShown() end
 function GameTooltip:SetOwner(f,side) self.owner,self.side=f,side end
 function GameTooltip:AddLine(line) self.body=line end
 run("Gui-assist")
-fire(frames[table.getn(frames)],"OnEvent")
-arg1=.6
-fire(frames[table.getn(frames)],"OnUpdate")
 run("Gui-superwow")
+local sw=DFUI.gui.SuperWoW
+if scale==.8 then
+    -- A direct visit before the extension is detected must not lock out the real page.
+    S:EnsureSettingsTab(6)
+    assert(sw.warning and not sw.init and S:LocalReason(S.entries["SuperWoW.fov"]))
+    local count=table.getn(frames)
+    S:EnsureSettingsTab(6)
+    assert(count==table.getn(frames))
+end
 SUPERWOW_VERSION=1
-DFUI.gui.SuperWoW:BuildPanel()
+-- Indexing, searching and ordinary page visits must not construct these panels.
+assert(not DFUI.Assist.guiBuilt and not DFUI.gui.SuperWoW.init)
 -- Exercise real search handlers before the unit controls exist.
 do
     local master,child=S.entries["Player.textShow"],S.entries["Player.textMaxShow"]
@@ -104,13 +111,14 @@ end
 -- The two scale cases cover direct navigation and jumping from a search.
 do
     local saved=DFUI.Tweaks.Clone(DFUI.tempDB)
-    local ids={"Micro.microScale","Bags.bagScale","Xprep.barFont","Map.mapAlpha",
+    local ids={"Assist.autoRoll","SuperWoW.fov","Micro.microScale","Bags.bagScale","Xprep.barFont","Map.mapAlpha",
         "GUI-Dragonflight.globalFont","Bars.barsColor","Nameplates.renderMode"}
     for _,id in ipairs(ids) do
         local r=assert(S.entries[id],id)
         assert(r.pendingKind and not r.widget,id)
         S:Open(id)
         assert(S.rows[1].entry==r and not r.widget,id)
+        if r.tab==17 or r.tab==6 then assert(not S.rows[1].toggle:IsShown(),id) end
         if scale==1 then
             fire(S.rows[1],"OnClick")
             assert(S.selected==r,id)
@@ -119,6 +127,7 @@ do
             base:SelectTab(r.tab)
         end
         assert(base.selectedTab==r.tab and r.widget and r.top and not r.pendingKind,id)
+        if r.tab==6 then assert(sw.init and (not sw.warning or not sw.warning:IsShown())) end
         local widget=r.widget
         base:SelectTab(10)
         base:SelectTab(r.tab)
