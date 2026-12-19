@@ -174,7 +174,13 @@ for id,r in pairs(S.entries) do
     end
 end
 log("COVERAGE",ordinary,assist,super,modules,info,warn)
-assert(ordinary>=30 and assist==28 and super==12 and modules==65 and info==10 and warn==8)
+assert(ordinary>=30 and assist==27 and super==11 and modules==65 and info==10 and warn==6)
+for _,id in ipairs({"Loot.autoloot","Loot.autopickup_bop"}) do
+    local r=assert(S.entries[id])
+    assert(r.widget.dfItems and table.getn(r.widget.dfItems)==3)
+    checkHover(r,r.widget)
+end
+assert(not S.entries["SuperWoW.shiftloot"] and not S.entries["Assist.autoBoP"])
 for _,id in ipairs({"Shield.shieldSuppressCutout","Loot.extend_quality","Assist.uiAttackBar"}) do
     local r=S.entries[id]
     base:SelectTab(r.tab)

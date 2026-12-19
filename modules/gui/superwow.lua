@@ -77,8 +77,6 @@ DFUI:NewMod("Gui-superwow", 3, function()
         table.insert(ordered,r)
         return r
     end
-    options.autoloot=option("autoloot","拾取设置","自动拾取（SuperWoW）","")
-    options.shiftloot=option("shiftloot","拾取设置","按住 Shift 时手动拾取","按住 Shift 手动拾取，松开时自动拾取。优先于「界面 → 拾取与投骰」中的自动拾取设置。")
     options.clickthrough=option("clickthrough","拾取设置","点击穿透尸体","点击重叠的尸体时，可拾取下方尸体上的物品。")
     options.lootSparkle=option("lootSparkle","拾取设置","战利品闪光效果","")
     options.fov=option("fov","视觉设置","视野范围（需重载）","调整游戏画面的可见范围。")
@@ -118,10 +116,10 @@ DFUI:NewMod("Gui-superwow", 3, function()
 
     function Setup:ApplyAutoloot()
         if self.lootFrame then self.lootFrame:SetScript("OnUpdate", nil) end
-        if not SUPERWOW_VERSION or type(SetAutoloot) ~= "function" then return end
+        if not DFUI:SupportsAutoLoot() then return end
         local last
         local function update()
-            if not SUPERWOW_VERSION or type(SetAutoloot) ~= "function" then return end
+            if not DFUI:SupportsAutoLoot() then return end
             local value = DFUI:ShouldAutoLoot(true) and 1 or 0
             if value ~= last then SetAutoloot(value) last = value end
         end
@@ -460,14 +458,8 @@ DFUI:NewMod("Gui-superwow", 3, function()
             return title
         end
 
-        -- Pre-declare for mutual exclusion
-        local cbAutoloot, cbShiftloot
         local consumed
-
-        -- Calculate panel height: header + 4 items
-        -- autoloot(28) + shiftloot(28+14) + clickthrough(28+14) + sparkle(28) + padding
-        local cat1Height = headerHeight + 28 + 42 + 42 + 28 + 15
-
+        local cat1Height = headerHeight + 120
         local cat1Panel = CreateCategoryPanel(panel, PANEL_WIDTH, cat1Height)
         cat1Panel:SetPoint("TOP", panel, "TOP", 0, -yPos)
 
@@ -476,33 +468,10 @@ DFUI:NewMod("Gui-superwow", 3, function()
 
         local iy = headerHeight
 
-        -- Autoloot
-        cbAutoloot = DFUI.tools.CreateIndiCheckbox(cat1Panel, nil, options.autoloot.title)
-        index:Bind("SuperWoW","autoloot",cbAutoloot,yPos+iy)
-        cbAutoloot:SetPoint("TOPLEFT", cat1Panel, "TOPLEFT", PANEL_INSET, -iy)
-        cbAutoloot:SetChecked(DFUI:GetTempDB("SuperWoW", "autoloot"))
-        iy = iy + ITEM_HEIGHT
-
-        -- Shift loot
-        cbShiftloot, consumed = AddCheckboxRow(cat1Panel, iy, "shiftloot", options.shiftloot.title, options.shiftloot.note)
-        iy = iy + consumed
-
-        -- Mutual exclusion scripts
-        local function chooseLoot(key,other,box,otherBox)
-            local checked=box:GetChecked() and true or false
-            local work=Base.workspace
-            local function apply()
-                if checked then
-                    index:Write("SuperWoW",other,false)
-                    otherBox:SetChecked(false)
-                end
-                index:Write("SuperWoW",key,checked)
-            end
-            if work and work:GuardChoice("SuperWoW",key,checked,apply) then return end
-            apply()
-        end
-        cbAutoloot:SetScript("OnClick",function() chooseLoot("autoloot","shiftloot",cbAutoloot,cbShiftloot) end)
-        cbShiftloot:SetScript("OnClick",function() chooseLoot("shiftloot","autoloot",cbShiftloot,cbAutoloot) end)
+        local lootLink=T.CreateButton(cat1Panel,"前往自动拾取设置",200,30)
+        lootLink:SetPoint("TOPLEFT",cat1Panel,"TOPLEFT",PANEL_INSET,-iy)
+        lootLink:SetScript("OnClick",function() index:Jump(index.entries["Loot.autoloot"]) end)
+        iy=iy+ITEM_HEIGHT+6
 
         -- Clickthrough
         local cbClick

@@ -6,8 +6,8 @@ DFUI:NewDefaults("Loot", {
     -- categoryIndex 必须全模块连续递增：elem.lua 取「分类下首个被 pairs 遍历到的元素」的
     -- categoryIndex 作为该分类的排序值，若各分类都从 1 开始，分类间顺序会随 pairs 随机
     mousecursor       = {true,  "checkbox", nil, nil, "拾取 - 基础", 1, "拾取窗口跟随鼠标光标", nil, nil},
-    autoloot          = {false, "checkbox", nil, nil, "拾取 - 基础", 2, "自动拾取所有物品", "启用 SuperWoW 的 Shift 手动拾取后，优先按 Shift 状态拾取。", nil},
-    autopickup_bop    = {false, "checkbox", nil, nil, "拾取 - 基础", 3, "单人自动确认拾取绑定（独立于辅助总开关）", "辅助功能接管绑定确认时，此项暂不生效。", nil},
+    autoloot          = {false, "checkbox", nil, nil, "拾取 - 基础", 2, "自动拾取", "自动拾取优先使用可用的 SuperWoW。选择「自动，Shift 手动」需要 SuperWoW 支持。", nil},
+    autopickup_bop    = {false, "checkbox", nil, nil, "拾取 - 基础", 3, "拾取绑定确认", "单人确认由拾取模块处理。含组队的确认由辅助功能处理，受辅助总开关控制。", nil},
     scale             = {1.0,   "slider", {0.5, 1.5, 0.05}, nil, "拾取 - 外观", 4, "拾取窗口缩放", nil, nil},
     quality_border    = {true,  "checkbox", nil, nil, "拾取 - 外观", 5, "物品图标边框显示品质颜色", nil, nil},
     quality_glow      = {true,  "checkbox", nil, nil, "拾取 - 外观", 6, "品质物品背景高亮", nil, nil},
@@ -20,10 +20,14 @@ DFUI:NewDefaults("Loot", {
     roll_rarity_timer = {true,  "checkbox", nil, nil, "拾取 - 投骰", 13, "投骰计时条颜色匹配物品品质", nil, nil},
 })
 
+function DFUI:SupportsAutoLoot()
+    return SUPERWOW_VERSION and type(SetAutoloot) == "function"
+end
+
 -- DLL 和 Lua 均先判断 Shift 手动模式，避免 DLL 放行后 Lua 又全拾取。
 function DFUI:ShouldAutoLoot(dll, requested)
     local shift = IsShiftKeyDown()
-    local supported = SUPERWOW_VERSION and type(SetAutoloot) == "function"
+    local supported = self:SupportsAutoLoot()
     if supported and self:GetTempDB("SuperWoW", "shiftloot") then return not shift end
     local auto = supported and self:GetTempDB("SuperWoW", "autoloot")
     if dll then return auto end

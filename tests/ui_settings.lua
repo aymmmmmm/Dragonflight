@@ -238,7 +238,7 @@ do
 end
 local normal,hiddenCount=auditSettings()
 local fullCount=109+1+6 -- original editor, layout and combat options
-local indexed=normal+34+15+2+fullCount -- Assist, SuperWoW, diagnostics and the full editor
+local indexed=normal+33+13+2+fullCount -- Assist, SuperWoW, diagnostics and the full editor
 local function click(key,on)
     local w = assert(controls[key],key)
     w:SetChecked(on)
@@ -444,7 +444,7 @@ do
         for _,r in ipairs(S:Find("")) do
             if r.tab==17 then table.insert(ids,r.id) end
         end
-        assert(table.getn(ids)==34)
+        assert(table.getn(ids)==33)
         return table.concat(ids,",")
     end
     local cold=order()
@@ -589,13 +589,13 @@ do
     end
     assert(count==fullCount and S.entries["full.dfui.plateLayout"])
 end
-has("Shiftloot","SuperWoW.shiftloot")
+has("Shiftloot","Loot.autoloot")
 has("自动拾取","Loot.autoloot")
 has("拾取动画","Loot.no_animation")
 has("拾取动画","Loot.fade_time")
 has("拾取停留","Loot.hold_time")
 has("拾取动画","Loot.extend_quality")
-has("自动拾取","SuperWoW.shiftloot")
+has("拾取绑定","Loot.autopickup_bop")
 has("collector", "Collector.enabled")
 local function browse()
     S:Open("")
@@ -609,7 +609,7 @@ local function browse()
     S:Open("full.")
     assert(table.getn(S.results)==fullCount)
     S:Open("SuperWoW.")
-    assert(table.getn(S.results)==15)
+    assert(table.getn(S.results)==13)
     fire(S.rows[1],"OnEnter")
     fire(S.nextPage,"OnClick")
     assert(S.offset==8 and not S.rows[8].entry,"overlapping final page")
@@ -940,6 +940,69 @@ assert(not controls["Raid.rows"].isDisabled)
 log("PASS search, navigation, compact layout and zero writes",reached)
 
 DFUI_SettingsHistory={}
+do
+    local auto,bind=S.entries["Loot.autoloot"],S.entries["Loot.autopickup_bop"]
+    local original,oldSet,oldShift=DFUI.tempDB,SetAutoloot,IsShiftKeyDown
+    local db=DFUI.Tweaks.Clone(original)
+    DFUI.tempDB=db
+    local calls,setting,shift=0,nil,false
+    SetAutoloot=function(v) calls=calls+1 setting=v end
+    IsShiftKeyDown=function() return shift end
+    local function step(r,delta,confirm)
+        r.widget:StepChoice(delta)
+        if confirm~=nil then
+            assert(S.confirm:IsShown(),r.id)
+            fire(confirm and S.confirm.yes or S.confirm.no,"OnClick")
+        end
+        assert(not S.confirm:IsShown() and r.widget.selectedValue==S:Values(r),r.id)
+    end
+    db.Loot.autoloot,db.SuperWoW.autoloot,db.SuperWoW.shiftloot=true,true,true
+    S:Sync(auto)
+    S:Jump(auto)
+    assert(S:Values(auto)=="自动，Shift 手动" and calls==0 and db.SuperWoW.autoloot and db.Loot.autoloot)
+    step(auto,-1,false)
+    assert(db.SuperWoW.shiftloot and calls==0)
+    step(auto,-1,true)
+    assert(not db.SuperWoW.shiftloot and db.SuperWoW.autoloot and db.Loot.autoloot and calls==1 and setting==1)
+    step(auto,1,true)
+    assert(db.SuperWoW.shiftloot and not db.SuperWoW.autoloot and not db.Loot.autoloot and calls==2)
+    shift=true
+    assert(not DFUI:ShouldAutoLoot(false,1))
+    shift=false
+    step(auto,1)
+    assert(setting==0 and not DFUI:ShouldAutoLoot(false,0) and not S:Different(auto))
+    SetAutoloot=nil
+    step(auto,1,true)
+    assert(db.Loot.autoloot and not db.SuperWoW.autoloot and DFUI:ShouldAutoLoot(false,0))
+    step(auto,1)
+    assert(not db.SuperWoW.shiftloot and db.Loot.autoloot)
+    assert(S:ResetOne(auto,true) and not db.Loot.autoloot)
+    db.SuperWoW.autoloot=true
+    S:Sync(auto)
+    assert(string.find(S:Reason(auto),"SuperWoW 不可用",1,true))
+    assert(S:GuardChoice("Loot","autoloot","自动拾取") and S.confirm:IsShown())
+    fire(S.confirm.yes,"OnClick")
+    assert(db.Loot.autoloot and not db.SuperWoW.autoloot and DFUI:ShouldAutoLoot(false,0))
+    db.Loot.enabled=false
+    assert(S:Prerequisite(auto)=="Loot.enabled")
+    db.Loot.enabled=true
+    assert(S:ResetOne(auto,true))
+    db.Assist.enabled,db.Assist.masterOn=true,true
+    S:Jump(bind)
+    step(bind,1,true)
+    assert(db.Loot.autopickup_bop and not db.Assist.autoBoP)
+    step(bind,1,false)
+    assert(db.Loot.autopickup_bop and not db.Assist.autoBoP)
+    step(bind,1,true)
+    assert(not db.Loot.autopickup_bop and DFUI.Assist:IsEnabled("autoBoP"))
+    db.Assist.masterOn=false
+    assert(S:Prerequisite(bind)=="Assist.masterOn" and not DFUI.Assist:IsEnabled("autoBoP"))
+    assert(S:ResetOne(bind,true) and not db.Assist.autoBoP and not db.Loot.autopickup_bop)
+    DFUI.tempDB,SetAutoloot,IsShiftKeyDown=original,oldSet,oldShift
+    S:Sync(auto) S:Sync(bind)
+    DFUI_SettingsHistory={}
+    log("PASS: unified pickup and bind modes, legacy overlap, Shift, confirmation and reset")
+end
 local function checkReset(id,value)
     local r=assert(S.entries[id])
     S:Write(r.m,r.k,value,r.tab==4)
@@ -2374,7 +2437,7 @@ local function previewTests()
     assert(button.disabled and string.find(button.text:GetText(),"外部插件",1,true))
     P:Select("Plate",1)
     assert(P.factor==1 and P.nt==0 and string.find(P.caption:GetText(),DFUI.PlateSettings:SceneText("external"),1,true))
-    assert(string.find(S:Reason(S.entries["Ui.showPlates"]),"外部插件",1,true))
+    assert(string.find(S:Reason(S.entries["Ui.showPlates"]),"ShaguPlates 接管",1,true))
     ShaguPlates=external
     local old,config=DFUI.Plates.active,DFUI_PlatesCharacter
     local host=DFUI.Plates
@@ -2961,7 +3024,7 @@ local function publicEntryTests()
         local db=DFUI.Tweaks.Clone(DFUI.tempDB)
         local sample=DFUI.gui.Samples
         assert(S.changedButton.text:GetText()=="仅显示已更改项")
-        assert(S.clearButton.text:GetText()=="清除筛选" and S.conflictButton.text:GetText()=="插件冲突")
+        assert(S.clearButton.text:GetText()=="清除筛选" and S.conflictButton.text:GetText()=="插件接管")
         for _,b in ipairs({S.recentButton,S.changedButton,S.clearButton}) do
             fire(b,"OnEnter")
             assert(GameTooltip:IsOwned(b) and GameTooltip:GetText()==b.text:GetText())
@@ -3274,7 +3337,7 @@ do
     S:Open("")
     fire(S.conflictButton,"OnClick")
     S:Refresh()
-    assert(S.edit:GetText()=="冲突" and S.rows[1].path.rgb[1]==1)
+    assert(S.edit:GetText()=="接管" and S.rows[1].path.rgb[1]==1)
     local found={}
     for _,r in ipairs(S.results) do
         assert(r.m~="full" and S:Conflict(r),r.id)
@@ -3289,6 +3352,9 @@ do
         assert(not found[id],id)
     end
     has("冲突 bagshui","Assist.autoBag")
+    has("接管 bagshui","Bags.inventoryMode")
+    S:Jump(S.entries["Bags.inventoryMode"])
+    assert(string.find(S.entries["Bags.inventoryMode"].desc:GetText(),"Bagshui 接管",1,true))
     has("s_itemtip","Items.itemDetails")
     has("ShaguPlates","Ui.showPlates")
     has("冲突 ShaguPlates","Assist.uiTargetArrow")
@@ -3317,6 +3383,8 @@ do
     pfUI,Prat=oldPf,oldPrat
     base:OpenConfig()
     assert(not S.entries["Bags.inventoryMode"].band:IsShown())
+    S:Jump(S.entries["Bags.inventoryMode"])
+    assert(not string.find(S.entries["Bags.inventoryMode"].desc:GetText(),"Bagshui 接管",1,true))
     assert(not next(S:Find("冲突")) and writes==before)
     for _,r in pairs(S.entries) do
         if r.band then
@@ -4171,17 +4239,16 @@ local function workspaceTests()
     S:Jump(S.entries["Cast.barWidth"])
     assert(sample.mode==1)
     log("PASS: workspace independent reset and dependency links, SuperWoW reload, scene return and cast targets")
-    W:Open("SuperWoW")
-    local auto=S.entries["SuperWoW.autoloot"]
-    local shift=S.entries["SuperWoW.shiftloot"]
-    S:Shortcut(auto.m,auto.k,false)
-    S:Shortcut(shift.m,shift.k,true)
-    auto.widget:SetChecked(true) fire(auto.widget,"OnClick")
-    assert(W.modal:IsShown() and S:Values(shift) and not S:Values(auto))
+    W:Open("拾取与投骰")
+    local auto=S.entries["Loot.autoloot"]
+    S:ResetOne(auto,true)
+    auto.widget:StepChoice(1)
+    assert(W.modal:IsShown() and S:Values(auto)=="手动拾取")
     W:Escape()
-    assert(not auto.widget:GetChecked() and shift.widget:GetChecked())
-    auto.widget:SetChecked(true) fire(auto.widget,"OnClick") fire(W.modal.yes,"OnClick")
-    assert(not S:Values(shift) and S:Values(auto) and not shift.widget:GetChecked() and auto.widget:GetChecked())
+    assert(auto.widget.selectedValue=="手动拾取")
+    auto.widget:StepChoice(1) fire(W.modal.yes,"OnClick")
+    assert(S:Values(auto)=="自动拾取" and DFUI.tempDB.Loot.autoloot)
+    S:ResetOne(auto,true)
     W:Open("完整姓名板")
     assert(DFUI.Plates:Edit(list.field,"A#B"))
     local listBox=W.rows[list.id].input
@@ -4234,17 +4301,9 @@ local function workspaceTests()
     W:ClearQuery()
     assert(S:Find("目标 图标大小")[1].id=="Auras.targetAuraSize")
     assert(S:Find("姓名板 宽度")[1].id=="full.nameplates.width")
-    local matches={}
-    for _,r in ipairs(S:Find("自动拾取")) do matches[r.id]=true end
-    for _,key in ipairs({"Loot.autoloot","SuperWoW.autoloot","SuperWoW.shiftloot","Assist.autoBoP","Loot.autopickup_bop"}) do
-        assert(matches[key],key)
-    end
-    local nativeSet=SetAutoloot
-    SetAutoloot=function() end
-    S:Write("SuperWoW","shiftloot",true)
-    assert(W:Prerequisite(S.entries["Loot.autoloot"])=="SuperWoW.shiftloot")
-    assert(S:Find("关闭自动拾取")[1].id=="SuperWoW.shiftloot")
-    SetAutoloot=nativeSet
+    assert(S:Find("关闭自动拾取")[1].id=="Loot.autoloot")
+    assert(S:Find("拾取绑定")[1].id=="Loot.autopickup_bop")
+    assert(not S.entries["SuperWoW.autoloot"] and not S.entries["SuperWoW.shiftloot"] and not S.entries["Assist.autoBoP"])
     W:Open("目标")
     local oldValue=S:Values(rec)
     W:Search("目标 图标大小")

@@ -29,13 +29,86 @@ local function same(a,b)
     return true
 end
 
+-- 两个下拉框沿用旧档案的五个布尔值。读取和打开面板不迁移档案。
+local auto={"手动拾取","自动拾取","自动，Shift 手动"}
+local bind={"每次询问","仅单人自动确认","单人和组队自动确认"}
+S.lootChoices={autoloot=auto,autopickup_bop=bind}
+local function lootValue(key)
+    local db=DFUI.tempDB
+    if key=="autoloot" then
+        if db.SuperWoW.shiftloot then return auto[3] end
+        return (db.SuperWoW.autoloot or db.Loot.autoloot) and auto[2] or auto[1]
+    end
+    if db.Assist.autoBoP then return bind[3] end
+    return db.Loot.autopickup_bop and bind[2] or bind[1]
+end
+
+function S:LootStatus(key)
+    local db=DFUI.tempDB
+    if key=="autoloot" then
+        if DFUI:SupportsAutoLoot() then
+            if db.SuperWoW.shiftloot then return "SuperWoW · 按住 Shift 暂停" end
+            if db.SuperWoW.autoloot then return "SuperWoW 自动拾取" end
+        end
+        if db.SuperWoW.shiftloot or db.SuperWoW.autoloot then
+            if db.Loot.autoloot and db.Loot.enabled then return "SuperWoW 不可用 · DFUI 自动拾取" end
+            return "SuperWoW 不可用 · 当前手动拾取"
+        end
+        if not db.Loot.enabled then return "拾取模块已关闭","Loot.enabled" end
+        if db.Loot.autoloot then return "DFUI 自动拾取" end
+        return "按住 Shift 可快速拾取"
+    end
+    if DFUI.Assist:IsEnabled("autoBoP") then return "辅助功能 · 含组队" end
+    if db.Assist.autoBoP then
+        local status=db.Loot.autopickup_bop and db.Loot.enabled and "辅助已暂停 · 仅单人自动确认" or "辅助已暂停 · 当前每次询问"
+        return status,db.Assist.enabled and "Assist.masterOn" or "Assist.enabled"
+    end
+    if db.Loot.autopickup_bop and not db.Loot.enabled then return "拾取模块已关闭 · 当前每次询问","Loot.enabled" end
+end
+
+-- 迁移旧的扩展专用选择时，同名选项也可能需要切换到可用的拾取方式。
+local function needsFallback(id,choice)
+    return id=="Loot.autoloot" and choice==auto[2] and not DFUI:SupportsAutoLoot()
+        and DFUI.tempDB.SuperWoW.autoloot and not DFUI.tempDB.Loot.autoloot
+end
+
+local function writeLoot(key,choice)
+    local function set(m,k,value)
+        if DFUI:GetTempDB(m,k)==value then return false end
+        DFUI:SetTempDB(m,k,value)
+        return true
+    end
+    if key=="autoloot" then
+        local regular=choice==auto[2]
+        local shift=set("SuperWoW","shiftloot",choice==auto[3])
+        local extension=set("SuperWoW","autoloot",regular and DFUI:SupportsAutoLoot() or false)
+        set("Loot",key,regular)
+        -- 先完成互斥选择，再一次性通知扩展，避免短暂切到另一种模式。
+        if (extension or shift or choice==auto[1]) and DFUI.gui.SuperWoW then
+            DFUI.gui.SuperWoW:ApplyAutoloot()
+        end
+    else
+        set("Assist","autoBoP",choice==bind[3])
+        set("Loot",key,choice==bind[2])
+    end
+end
+
 function S:Write(m,k,v,silent)
-    local before=DFUI:GetTempDB(m,k)
-    if silent then DFUI:SetTempDBNoCallback(m,k,v) else DFUI:SetTempDB(m,k,v) end
-    if not same(before,DFUI:GetTempDB(m,k)) then
+    local mode=m=="Loot" and self.lootChoices[k] and type(v)=="string"
+    local before=mode and lootValue(k) or DFUI:GetTempDB(m,k)
+    if mode then
+        local choices=self.lootChoices[k]
+        if v~=choices[1] and v~=choices[2] and v~=choices[3] then return end
+        if v==before and not needsFallback(m.."."..k,v) then return end
+        if v==auto[3] and not DFUI:SupportsAutoLoot() then self:Sync(self.entries[m.."."..k]) return end
+        writeLoot(k,v)
+    elseif silent then DFUI:SetTempDBNoCallback(m,k,v)
+    else DFUI:SetTempDB(m,k,v) end
+    local after=mode and lootValue(k) or DFUI:GetTempDB(m,k)
+    if mode or not same(before,after) then
         if m=="SuperWoW" and DFUI.gui.SuperWoW then DFUI.gui.SuperWoW:ApplySetting(k) end
         DFUI.tools.CloseHelp()
-        if self.elements and ((m=="Player" and k=="textShow") or (m=="Assist" and (k=="autoBoP" or k=="masterOn"))
+        if self.elements and (mode or (m=="Player" and k=="textShow") or (m=="Assist" and (k=="autoBoP" or k=="masterOn"))
             or (m=="SuperWoW" and (k=="shiftloot" or k=="autoloot")) or (m=="Raid" and k=="compact")
             or (m=="ItemCompare" and k=="enableItemCompare")) then
             self.elements:RefreshHelpLabels()
@@ -61,7 +134,7 @@ function S:Write(m,k,v,silent)
             for _,item in pairs(self.entries) do if item.m=="Colors" then self:Sync(item) end end
         end
         local w=self.base and self.base.workspace
-        if w then w:Changed(self.entries[m.."."..k],before,DFUI:GetTempDB(m,k)) end
+        if w then w:Changed(self.entries[m.."."..k],before,after) end
         if m=="Nameplates" and (k=="renderMode" or k=="enabled") then self:RefreshPlateButton() end
         if self.elements and ((m=="Auras" and k=="buffBarMode") or (m=="Colors" and k=="statusTextMode")) then
             self.elements:RefreshDependencies()
@@ -80,6 +153,7 @@ function S:Shortcut(m,k,v)
 end
 
 function S:Values(r)
+    if r.m=="Loot" and self.lootChoices[r.k] then return lootValue(r.k),self.lootChoices[r.k][1] end
     if r.m=="full" then
         local store,key=self:PlateStore(r)
         return store and store[key],r.default
@@ -145,8 +219,10 @@ function S:PrepareFilter()
     if self.recent then
         for _,r in pairs(self.entries) do r.order=nil end
         for i,id in ipairs(history()) do
+            if id=="SuperWoW.autoloot" or id=="SuperWoW.shiftloot" then id="Loot.autoloot"
+            elseif id=="Assist.autoBoP" then id="Loot.autopickup_bop" end
             local r=self.entries[id]
-            if r then r.order=i end
+            if r and not r.order then r.order=i end
         end
     end
 end
@@ -159,7 +235,9 @@ function S:Sync(r)
     -- 自定义页未创建时仍须同步运行设置，不为此打开整页。
     if not w and r.pendingKind~="custom" then return end
     local v=DFUI:GetTempDB(r.m,r.k)
-    if r.tab==16 then
+    if r.m=="Loot" and self.lootChoices[r.k] then
+        w:RefreshChoice(lootValue(r.k))
+    elseif r.tab==16 then
         w:SetChecked(v)
         r.sync(v)
     elseif r.tab==6 then
@@ -182,12 +260,25 @@ local warnings={
 }
 -- Protect direct edits before writing. Search resets use the same confirmation layer.
 function S:ChoiceWarning(id,value)
+    if id=="Loot.autoloot" then
+        if value==auto[3] then return "松开 Shift 自动拾取，按住 Shift 手动拾取。需要 SuperWoW 支持。" end
+        if value==auto[2] then return DFUI:SupportsAutoLoot() and "启用 SuperWoW 自动拾取。扩展不可用时由 DFUI 拾取。" or "启用 DFUI 自动拾取。" end
+    elseif id=="Loot.autopickup_bop" then
+        if value==bind[3] then return "组队时也将自动确认拾取绑定。需要开启辅助功能及其总开关。" end
+        if value==bind[2] then return "仅在单人时自动确认拾取绑定，不受辅助总开关影响。" end
+    end
     if id=="Chat.history" and not value then return warnings[id] end
     if id=="Colors.colorScheme" then return "切换配色方案会替换当前档案的职业颜色" end
 end
 
 function S:GuardChoice(m,k,value,fromSearch)
     local work=self.base and self.base.workspace
+    if m=="Loot" and k=="autoloot" and value==auto[3] and not DFUI:SupportsAutoLoot() then
+        self:Sync(self.entries["Loot.autoloot"])
+        local msg="当前客户端不支持 Shift 手动模式，请启用支持自动拾取的 SuperWoW。"
+        if work then work:Feedback(msg) else DFUI.Assist.Print(msg) end
+        return true
+    end
     if work then return work:GuardChoice(m,k,value) end
     local id=m.."."..k
     local warning=self:ChoiceWarning(id,value)
@@ -195,7 +286,7 @@ function S:GuardChoice(m,k,value,fromSearch)
     local r=self.entries[id]
     if not r then return false end
     self:Sync(r)
-    if value==self:Values(r) then return true end
+    if value==self:Values(r) and not needsFallback(id,value) then return true end
     self:SizeResults()
     self.panel:Show()
     self:AskChange(r,warning,value)

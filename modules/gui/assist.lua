@@ -19,7 +19,7 @@ DFUI:NewMod("Gui-assist", 3, function()
     local automation={
         autoQuestAccept="quest",autoQuestTurnin="quest",
         autoBag="vendor",autoSell="vendor",autoRepair="vendor",autoUnlock="vendor",
-        autoBoP="loot",autoRoll="loot",
+        autoRoll="loot",
         autoAttack="combat",autoStance="combat",
         autoLearnReplace="learn",uiMarkKnown="learn",
         autoStand="combat",autoDismount="combat",autoRelease="combat",
@@ -114,7 +114,7 @@ DFUI:NewMod("Gui-assist", 3, function()
             table.insert(ordered,r)
         end
         for _,key in ipairs(DFUI.Assist.order) do
-            if automation[key]==grp.prefix or (not automation[key] and string.find(key, "^" .. grp.prefix)) then
+            if key~="autoBoP" and (automation[key]==grp.prefix or (not automation[key] and string.find(key, "^" .. grp.prefix))) then
                 table.insert(grp.members,key)
                 local mod=DFUI.Assist.modules[key]
                 register(key,(mod and mod.title) or key,mod and mod.desc,"masterOn")
@@ -183,6 +183,12 @@ DFUI:NewMod("Gui-assist", 3, function()
                 DFUI.gui.SettingsSkin.Divider(catPanel,15,34)
 
                 local iy = 44
+                if grp.prefix=="loot" then
+                    local link=T.CreateButton(catPanel,zh and "前往拾取绑定设置" or "Bind on pickup settings",220,30)
+                    link:SetPoint("TOPLEFT",catPanel,"TOPLEFT",PANEL_INSET,-iy)
+                    link:SetScript("OnClick",function() index:Jump(index.entries["Loot.autopickup_bop"]) end)
+                    iy=iy+ROW_H+4
+                end
                 for mi = 1, table.getn(members) do
                     local key = members[mi]
                     local mod = DFUI.Assist.modules[key]

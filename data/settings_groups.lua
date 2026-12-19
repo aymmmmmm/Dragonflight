@@ -92,7 +92,7 @@ DFUI.gui.SettingsGroups={
     {"界面与辅助", "辅助功能", "总开关与安全", "Assist.masterOn Assist.safeHealth Assist.safeBreath Assist.safeElite Assist.safeZone"},
     {"界面与辅助", "辅助功能", "任务与物品", "Assist.autoQuestAccept Assist.autoQuestTurnin Assist.autoBag Assist.autoUnlock Assist.autoSell Assist.autoRepair"},
     {"界面与辅助", "辅助功能", "战斗与姿态", "Assist.autoStand Assist.autoAttack Assist.autoRelease Assist.autoDismount Assist.autoStance Assist.autoLearnReplace"},
-    {"界面与辅助", "辅助功能", "拾取与投骰", "Assist.autoBoP Assist.autoRoll Assist.rollBlue Assist.rollEpic Assist.rollGray Assist.rollGreen"},
+    {"界面与辅助", "辅助功能", "拾取与投骰", "Assist.autoRoll Assist.rollBlue Assist.rollEpic Assist.rollGray Assist.rollGreen"},
     {"界面与辅助", "辅助功能", "播报与链接", "Assist.linkItemEnUS Assist.linkPfQuest Assist.guildCombatAlert Assist.guildSimMode"},
     {"界面与辅助", "辅助功能", "界面", "Assist.uiAttackBar Assist.uiQuickMark Assist.uiCombatAlert Assist.uiMarkKnown Assist.targetArrowStyle Assist.uiTargetArrow Assist.uiMobInfo"},
     {"界面与辅助", "鼠标提示", "功能调整", "Tooltip.toolTipMouse Tooltip.toolTipX Tooltip.toolTipY"},
@@ -107,7 +107,7 @@ DFUI.gui.SettingsGroups={
     {"模块与扩展", "模块开关", "角色与技能窗口", "Character.enabled Talents.enabled DressUp.enabled Inspect.enabled KeyBinding.enabled Macros.enabled SpellBook.enabled Tabard.enabled"},
     {"模块与扩展", "SuperWoW", "增强功能", "SuperWoW.castTracking SuperWoW.macroExtend SuperWoW.spellLink SuperWoW.mouseoverCast SuperWoW.guidCombatText SuperWoW.enchantLink SuperWoW.chatBubbles"},
     {"模块与扩展", "SuperWoW", "声音与视觉", "SuperWoW.fov SuperWoW.selectionCircleStyle SuperWoW.backgroundsound SuperWoW.uncapSounds"},
-    {"模块与扩展", "SuperWoW", "拾取设置", "SuperWoW.autoloot SuperWoW.shiftloot SuperWoW.clickthrough SuperWoW.lootSparkle"},
+    {"模块与扩展", "SuperWoW", "拾取设置", "SuperWoW.clickthrough SuperWoW.lootSparkle"},
     {"档案与诊断", "诊断", "错误提示", "Errors.bugAutoToast Errors.bugOnlyDFUI Errors.hideErrors"},
 }
 
@@ -227,8 +227,8 @@ DFUI.gui.SettingTitles={
     ["GUI-Dragonflight.smallerFrame"]="缩小配置窗口（85%）",
     ["HealPredict.predictAlpha"]="预读条不透明度",
     ["Items.bagSearch"]="启用背包和银行搜索",
-    ["Loot.autoloot"]="自动拾取（插件）",
-    ["Loot.autopickup_bop"]="单人时自动确认拾取绑定",
+    ["Loot.autoloot"]="自动拾取",
+    ["Loot.autopickup_bop"]="拾取绑定确认",
     ["Loot.glow_threshold"]="最低高亮品质",
     ["Map.alphaShadow"]="小地图阴影不透明度",
     ["Map.alphaZoom"]="缩放按钮不透明度",

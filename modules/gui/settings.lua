@@ -32,7 +32,7 @@ local tags = {
     ["Assist.masterOn"]="辅助总开关（启用已勾选的功能）",
     ["Assist.targetArrowStyle"]="样式",
     ["Errors.bugAutoToast"]="新错误屏幕弹通知",
-    ["SuperWoW.autoloot"]="自动拾取",
+    ["Loot.autoloot"]="自动拾取 自动摸尸 Shiftloot shift手动拾取 SuperWoW 自动捡取",
     ["SuperWoW.enchantLink"]="Enchant链接转换",
     ["SuperWoW.fov"]="视野范围 (需重载)",
     ["SuperWoW.macroExtend"]="宏框架511字符",
@@ -55,8 +55,8 @@ local tags = {
     ["Player.enableCutout"]="切割动画", ["Target.enableCutout"]="切割动画",
     ["Player.cutoutColor"]="伤害切割效果颜色", ["Target.cutoutColor"]="伤害切割效果颜色",
     ["full.nameplates.showcastbar"]="姓名板施法条",
-    ["Loot.autopickup_bop"]="自动拾取 绑定确认 自动拾取绑定",
-    ["Assist.autoBoP"]="自动拾取 自动拾取绑定 拾取绑定 自动确认 自动确认绑定拾取", ["Assist.autoRoll"]="自动投骰 自动 Roll 拾取 手动投骰 不自动",
+    ["Loot.autopickup_bop"]="拾取绑定 自动确认绑定拾取 单人 组队 Assist.autoBoP",
+    ["Assist.autoRoll"]="自动投骰 自动 Roll 拾取 手动投骰 不自动",
     ["TradeSkill.enabled"]="制造 制造面板 配方 熔炉",
     ["Tooltip.enabled"]="鼠标提示 鼠标悬停",
     ["Items.bagSearch"]="背包搜索 搜索背包",
@@ -77,7 +77,7 @@ local tags = {
     ["Assist.rollGreen"]="自动投骰 / 绿 自动 Roll",
     ["Assist.rollBlue"]="自动投骰 / 蓝 自动 Roll",
     ["Assist.rollEpic"]="自动投骰 / 紫橙 自动 Roll",
-    ["SuperWoW.shiftloot"]="自动拾取 Shift手动拾取模式", ["Ui.showPlates"]="姓名板 战斗",
+    ["Ui.showPlates"]="姓名板 战斗",
     ["Errors.hideErrors"]="隐藏所有Lua错误",
     ["Chat.timestampFormat"]="时间格式", ["Chat.timestampBrackets"]="时间括号",
 }
@@ -196,7 +196,6 @@ end
 -- Keep the complete note and legacy wording in the search index.
 local zh=GetLocale()=="zhCN" or GetLocale()=="zhTW"
 local helpRules={
-    ["SuperWoW.shiftloot"]={status="优先于插件拾取设置"},
     ["SuperWoW.fov"]={status="需重载", title="视野范围"},
     ["SuperWoW.uncapSounds"]={status="关闭时恢复原通道数"},
     ["SuperWoW.castTracking"]={status="需重载"},
@@ -226,7 +225,6 @@ local helpRules={
     ["Assist.autoBag"]={icon="info"},
     ["Assist.autoSell"]={icon="warning", status=zh and "打开商人窗口即出售" or "Sells on vendor open", detail=zh and "跳过受保护的物品和包位。只想手动出售，可在「背包 → 交易与商人」开启出售按钮。" or nil},
     ["Assist.autoRepair"]={icon="warning", status=zh and "会花钱修理全部装备" or "Pays for all repairs"},
-    ["Assist.autoBoP"]={icon="warning", status=zh and "含组队，优先于单人设置" or "Includes group loot", title=zh and "自动确认拾取绑定" or nil},
     ["Assist.autoRoll"]={icon="warning", status=zh and "选「放弃」会自动放弃物品" or "Pass gives up the item", detail=zh and "按品质分别选择。选「手动」时保留投骰窗口，选「放弃」会自动放弃该物品。" or nil},
     ["Assist.autoRelease"]={icon="warning", status=zh and "硬核角色请勿开启" or "Unsafe for Hardcore", title=zh and "死亡 2 秒后自动释放灵魂" or nil, detail=zh and "硬核角色请勿开启。等待期间收到复活请求，会取消本次自动释放。" or nil},
     ["Assist.autoLearnReplace"]={status=zh and "替换动作条上的旧等级" or "Replaces old ranks"},
@@ -280,7 +278,7 @@ local tipKeys={itemDetails=true,stockDetails=true,professionDetails=true}
 local warning={1,.61,.22}
 -- A loaded addon can suppress DFUI without actually providing the same feature.
 local function conflictWith(addon,detail)
-    return "与外部插件 "..addon.." 冲突",detail
+    return addon.." 接管 · DFUI 暂停",detail,addon
 end
 function S:Conflict(r)
     if bagKeys[r.id] and DFUI.Inventory:External() then
@@ -291,7 +289,7 @@ function S:Conflict(r)
     end
     -- The arrow supports pfUI even while the DFUI plate renderer is inactive.
     if ShaguPlates and (r.id=="Assist.uiTargetArrow" or r.id=="Assist.targetArrowStyle") then
-        return conflictWith("ShaguPlates","DFUI 目标箭头暂停显示，设置仍会保存。")
+        return conflictWith("ShaguPlates","DFUI 目标箭头暂停显示，设置仍会保存。停用 ShaguPlates 并重载后生效。")
     end
     if r.m=="Nameplates" or r.id=="Ui.showPlates" or r.m=="full" then
         local plates=DFUI_Libs.libnameplate
@@ -317,7 +315,7 @@ function S:Conflict(r)
             "DFUI 已暂停此功能，设置仍会保存。\n如需使用 DFUI，请关闭重复功能并重载。")
     end
     if r.id=="Chat.playerColors" and Prat then
-        return conflictWith("Prat","DFUI 暂停聊天着色，社交面板着色仍可用。")
+        return conflictWith("Prat","DFUI 暂停聊天着色，社交面板着色仍可用。请在 Prat 调整聊天颜色。")
     end
 end
 
@@ -326,7 +324,11 @@ function S:MarkConflict(r)
     local w=r.widget
     -- The raid page has one owner warning above the entire section.
     if r.raidPage and not self.base.workspace then return end
-    local reason=self:Conflict(r)
+    local reason,_,owner=self:Conflict(r)
+    if r.tab==17 and w.label and not self.base.workspace and owner~=r.ownerLabel then
+        r.ownerLabel=owner
+        self:CheckLayout(r,w:GetParent():GetWidth())
+    end
     if not reason then
         if r.band then r.band:Hide() r.stripe:Hide() end
         return
@@ -578,7 +580,7 @@ local related={
     ["技能与配方"]={{"主动作条","Bars.mainBarScale"},{"材料用途","Items.professionDetails"}},
     ["装备与对比"]={{"物品提示","Items.itemDetails"},{"品质边框","Items.qualityBorders"}},
     ["鼠标提示"]={{"物品提示","Items.itemDetails"},{"装备对比","ItemCompare.enableItemCompare"}},
-    ["拾取与投骰"]={{"自动拾取","Loot.autoloot"},{"自动投骰","Assist.autoRoll"},{"拾取绑定","Assist.autoBoP"}},
+    ["拾取与投骰"]={{"自动拾取","Loot.autoloot"},{"自动投骰","Assist.autoRoll"},{"拾取绑定","Loot.autopickup_bop"}},
     ["拾取与尸体"]={{"拾取窗口","Loot.scale"},{"自动投骰","Assist.autoRoll"}},
     ["玩家头像"]={{"玩家光环","Auras.playerBuffs"},{"治疗预读","HealPredict.predictOverheal"},{"护盾吸收","Shield.shieldShowBar"}},
     ["目标头像"]={{"目标光环","Auras.targetBuffs"},{"目标施法条","TargetCast.showBar"},{"姓名板","Nameplates.renderMode"}},
@@ -943,12 +945,12 @@ task("卖灰 卖垃圾 出售灰色物品","Assist.autoSell Items.sellJunkButton
 task("一键卖灰 一键卖垃圾 手动卖灰","Items.sellJunkButton")
 task("自动卖灰 自动出售 自动卖垃圾","Assist.autoSell")
 task("自动修理 自动修装备","Assist.autoRepair")
-task("拾取","Loot.autoloot SuperWoW.autoloot SuperWoW.shiftloot Loot.autopickup_bop Assist.autoBoP Loot.scale Assist.autoRoll")
+task("拾取","Loot.autoloot Loot.autopickup_bop Loot.scale Assist.autoRoll")
 task("光环","Auras.playerBuffs Auras.targetBuffs Auras.partyBuffs Auras.petBuffs Auras.buffBarMode Raid.tracking")
 task("诊断","Errors.bugOnlyDFUI Errors.bugAutoToast Errors.hideErrors")
-task("自动拾取 自动捡东西 自动捡取 自动摸尸","Loot.autoloot SuperWoW.autoloot SuperWoW.shiftloot")
+task("自动拾取 自动捡东西 自动捡取 自动摸尸","Loot.autoloot")
 task("拾取动画 拾取淡出 拾取停留","Loot.no_animation Loot.hold_time Loot.fade_time Loot.extend_quality")
-task("拾取绑定 自动确认绑定","Loot.autopickup_bop Assist.autoBoP")
+task("拾取绑定 自动确认绑定","Loot.autopickup_bop")
 task("自动投骰 自动roll 自动投点 自动掷骰","Assist.autoRoll Assist.rollGray Assist.rollGreen Assist.rollBlue Assist.rollEpic")
 task("自动接任务","Assist.autoQuestAccept")
 task("自动交任务","Assist.autoQuestTurnin")
@@ -1022,9 +1024,7 @@ function S:Find(query)
     local joined=spoken(compact)
     local order=taskOrder(compact) or (joined~=compact and taskOrder(joined))
     local priority
-    if order and order["Loot.autoloot"] and self.entries["Loot.autoloot"] then
-        priority=self:Prerequisite(self.entries["Loot.autoloot"])
-    elseif order and order["Nameplates.castbar"] and DFUI.Plates.active then
+    if order and order["Nameplates.castbar"] and DFUI.Plates.active then
         priority="full.nameplates.showcastbar"
     end
     for _,r in pairs(self.entries) do
@@ -1033,7 +1033,7 @@ function S:Find(query)
         -- The full editor is inaccessible under external ownership. List its parent once.
         local conflict=words[1] and r.m~="full" and self:Conflict(r)
         for _,word in ipairs(words) do
-            if word=="冲突" or word=="插件冲突" then
+            if word=="冲突" or word=="插件冲突" or word=="接管" or word=="插件接管" then
                 if not conflict then match=false break end
             elseif not string.find(r.search,word,1,true) and not (conflict and string.find(string.lower(conflict),word,1,true)) then
                 match=false break
@@ -1101,9 +1101,6 @@ end
 
 S.reasonText={
     reload="重载后生效",
-    shiftLoot="按住 Shift 时优先手动拾取",
-    autoLoot="SuperWoW 已开启自动拾取",
-    autoBoP="辅助功能已开启自动确认拾取绑定",
 }
 function S:LocalReason(r)
     local mode=self:ModeReason(r.m,r.k)
@@ -1115,8 +1112,6 @@ function S:LocalReason(r)
         if d.mod=="Cooldowns" and not DFUI.Plates.active.config.useSharedTimers then return "请先开启冷却样式共享" end
         return "角色独立设置"
     elseif r.tab==6 and not SUPERWOW_VERSION then return "未检测到 SuperWoW"
-    elseif r.tab==6 and (r.k=="autoloot" or r.k=="shiftloot") and type(SetAutoloot)~="function" then
-        return "当前版本的 SuperWoW 不支持自动拾取"
     elseif r.tab==4 then return self.reasonText.reload
     elseif not r.widget and not r.pendingKind then
         if self.entries[r.m..".enabled"] then return "请先启用该模块并重载界面" end
@@ -1129,11 +1124,8 @@ function S:LocalReason(r)
         return "已关闭 DFUI 错误提示"
     elseif r.id=="Shield.shieldShowText" and not DFUI:GetTempDB("Player","textShow") then
         return "请先开启玩家数值"
-    elseif r.id=="Loot.autopickup_bop" and DFUI.Assist:IsEnabled("autoBoP") then
-        return self.reasonText.autoBoP
-    elseif r.id=="Loot.autoloot" and SUPERWOW_VERSION and type(SetAutoloot)=="function" then
-        if DFUI:GetTempDB("SuperWoW","shiftloot") then return self.reasonText.shiftLoot end
-        if DFUI:GetTempDB("SuperWoW","autoloot") then return self.reasonText.autoLoot end
+    elseif r.m=="Loot" and self.lootChoices[r.k] then
+        return (self:LootStatus(r.k))
     end
     local parent=self:RequiredSetting(r)
     if parent then return "请先开启「"..parent.title.."」" end
@@ -1173,9 +1165,9 @@ function S:Prerequisite(r)
     elseif (r.m=="Player" or r.m=="Target") and (r.k=="textColoringHealth" or r.k=="textColoringResource")
         and DFUI.Tweaks:On(22)=="生命渐变与资源色" then return "Colors.statusTextMode"
     elseif r.id=="Shield.shieldShowText" and not DFUI:GetTempDB("Player","textShow") then return "Player.textShow"
-    elseif r.id=="Loot.autoloot" and S:Reason(r)==S.reasonText.shiftLoot then return "SuperWoW.shiftloot"
-    elseif r.id=="Loot.autoloot" and S:Reason(r)==S.reasonText.autoLoot then return "SuperWoW.autoloot"
-    elseif r.id=="Loot.autopickup_bop" and S:Reason(r)==S.reasonText.autoBoP then return "Assist.autoBoP"
+    elseif r.m=="Loot" and self.lootChoices[r.k] then
+        local _,link=self:LootStatus(r.k)
+        return link
     elseif r.id=="Nameplates.castbar" and DFUI.Plates.active then return "full.nameplates.showcastbar"
     elseif r.id=="Errors.bugAutoToast" and S:Reason(r) then return "Errors.hideErrors"
     elseif r.m=="Raid" and S:ModeReason(r.m,r.k) then
@@ -1228,7 +1220,15 @@ function S:CheckLayout(r,width)
     local cb=r.widget
     local panel=cb:GetParent()
     local label=cb.label
-    label:SetText(r.title)
+    local title=r.title
+    if r.ownerLabel then
+        local suffix="  "..r.ownerLabel.." 接管"
+        local room=width-90-(r.k=="uiTargetArrow" and width>450 and 218 or 0)
+        if DFUI.MeasureWidth(title..suffix,label)<=room then
+            title=title.."|cffffa640"..suffix.."|r"
+        end
+    end
+    label:SetText(title)
     local used=self:InlineHelp(r,panel,label)
     local h=math.max(34,T.ScaledSize(12)+12)
     if r.status then
@@ -1456,6 +1456,10 @@ function S:Draw()
     if self.cursor and (self.cursor<=self.offset or self.cursor>math.min(n,self.offset+self.pageSize)) then self.cursor=nil end
     if not self.base.workspace then
         local title="搜索结果"
+        local query=self.edit:GetText()
+        if query=="接管" or query=="插件接管" or query=="冲突" or query=="插件冲突" then
+            title="插件接管 · 悬停查看恢复方法"
+        end
         if self.recent and self.changed then title="最近修改且尚未恢复默认的设置"
         elseif self.recent then title=self.tabLabels.recent
         elseif self.changed then title="已更改的设置" end
@@ -1469,6 +1473,9 @@ function S:Draw()
         local query=string.gsub(self.edit:GetText(),"%s+","")
         if query=="聊天字体" or query=="聊天字号" or query=="聊天字体大小" then
             message="DFUI 可调整聊天文字描边，未提供聊天字体或字号设置。"
+        elseif (query=="接管" or query=="插件接管" or query=="冲突" or query=="插件冲突")
+            and not self.changed and not self.recent and not self.pendingOnly then
+            message="未检测到由其他插件接管的设置。"
         elseif query=="小地图坐标" then
             message="坐标显示仅适用于世界地图。请搜索「地图坐标」。"
         elseif query=="" then
@@ -1720,7 +1727,7 @@ function S:Build()
     topic("卖灰")
     topic("装备对比",96)
     topic("诊断")
-    self.conflictButton=topic("冲突",96,"插件冲突")
+    self.conflictButton=topic("接管",96,"插件接管")
     self.conflictButton.text:SetTextColor(unpack(warning))
     self.prevPage=right("上一页",103,566,78,function() self.cursor=nil self.offset=self.offset-self.pageSize self:Draw() end)
     self.nextPage=right("下一页",20,566,78,function() self.cursor=nil self.offset=self.offset+self.pageSize self:Draw() end)

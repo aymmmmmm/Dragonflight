@@ -495,7 +495,7 @@ end
 -- Guard user clicks only. Restoring, importing and macros keep their own policies.
 function W:GuardChoice(m,k,value,apply)
     local r=S.entries[m.."."..k]
-    if not r or not r.widget or value==S:Values(r) then return false end
+    if not r or not r.widget or (value==S:Values(r) and m~="Loot") then return false end
     if (m=="Nameplates" or r.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external" then
         S:Sync(r)
         self:Feedback("此设置由外部插件控制","error")
@@ -504,9 +504,7 @@ function W:GuardChoice(m,k,value,apply)
     local text=S:ChoiceWarning(r.id,value)
     if m=="Assist" and value and (k=="masterOn" or k=="enabled") then
         text="启用后，已勾选的辅助功能将恢复运行。"
-    elseif m=="SuperWoW" and value and (k=="autoloot" or k=="shiftloot") then
-        text=k=="shiftloot" and "启用后松开 Shift 自动拾取，同时关闭扩展的常规自动拾取。" or "启用扩展自动拾取，同时关闭 Shift 手动模式。"
-    elseif value and ((m=="Assist" and string.find(k,"^auto")) or r.id=="Loot.autopickup_bop" or r.id=="Loot.autoloot") then
+    elseif value and m=="Assist" and string.find(k,"^auto") then
         text="确认启用这项自动操作？"
     end
     if not text then return false end

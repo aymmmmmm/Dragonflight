@@ -94,8 +94,6 @@
 团队框架,更多设置 / 光环,光环追踪,启用八向光环（成员高度至少 32）,Raid.tracking,-,-,否,DFUI · 八向光环,团队框架 / 更多设置 / 光环
 团队框架,更多设置 / 光环,光环追踪,光环色块大小,Raid.trackSize,Raid.tracking,-,否,DFUI · 八向光环,团队框架 / 更多设置 / 光环
 团队框架,更多设置 / 交互,点击施法,使用 Clique 点击施法（需安装 Clique）,Raid.clique,-,-,否,DFUI · 小队与交互,团队框架 / 更多设置 / 交互
-SuperWoW,拾取与尸体,拾取设置,自动拾取（SuperWoW）,SuperWoW.autoloot,-,-,否,拾取设置,SuperWoW / 拾取与尸体 / 拾取设置
-SuperWoW,拾取与尸体,拾取设置,按住 Shift 时手动拾取,SuperWoW.shiftloot,-,-,否,拾取设置,SuperWoW / 拾取与尸体 / 拾取设置
 SuperWoW,拾取与尸体,拾取设置,点击穿透尸体,SuperWoW.clickthrough,-,-,否,拾取设置,SuperWoW / 拾取与尸体 / 拾取设置
 SuperWoW,拾取与尸体,拾取设置,战利品闪光效果,SuperWoW.lootSparkle,-,-,否,拾取设置,SuperWoW / 拾取与尸体 / 拾取设置
 SuperWoW,视野与光圈,视觉设置,视野范围（需重载）,SuperWoW.fov,-,-,否,视觉设置,SuperWoW / 视野与光圈 / 视觉设置
@@ -280,8 +278,8 @@ SuperWoW,施法与聊天,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,
 界面,装备与对比,角色与观察窗口,角色与观察显示装备品质边框,Character.showItemRarity,-,-,否,面板美化,界面 / 装备与对比 / 角色与观察窗口
 界面,装备与对比,角色与观察窗口,角色与观察显示装等、评分和附魔,Character.showItemLevel,-,-,否,面板美化,界面 / 装备与对比 / 角色与观察窗口
 界面,拾取与投骰,拾取方式,拾取窗口跟随鼠标光标,Loot.mousecursor,-,-,否,拾取 - 基础,界面 / 拾取与投骰 / 拾取方式
-界面,拾取与投骰,拾取方式,自动拾取（插件）,Loot.autoloot,-,-,否,拾取 - 基础,界面 / 拾取与投骰 / 拾取方式
-界面,拾取与投骰,拾取方式,单人时自动确认拾取绑定,Loot.autopickup_bop,-,-,否,拾取 - 基础,界面 / 拾取与投骰 / 拾取方式
+界面,拾取与投骰,拾取方式,自动拾取,Loot.autoloot,-,-,否,拾取 - 基础,界面 / 拾取与投骰 / 拾取方式
+界面,拾取与投骰,拾取方式,拾取绑定确认,Loot.autopickup_bop,-,-,否,拾取 - 基础,界面 / 拾取与投骰 / 拾取方式
 界面,拾取与投骰,拾取窗口与品质提示,拾取窗口缩放,Loot.scale,-,-,否,拾取 - 外观,界面 / 拾取与投骰 / 拾取窗口与品质提示
 界面,拾取与投骰,拾取窗口与品质提示,物品图标边框显示品质颜色,Loot.quality_border,-,-,否,拾取 - 外观,界面 / 拾取与投骰 / 拾取窗口与品质提示
 界面,拾取与投骰,拾取窗口与品质提示,品质物品背景高亮,Loot.quality_glow,-,-,否,拾取 - 外观,界面 / 拾取与投骰 / 拾取窗口与品质提示
@@ -542,7 +540,6 @@ SuperWoW,施法与聊天,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,
 辅助功能,背包与商人,背包与商人,自动开锁（盗贼）,Assist.autoUnlock,Assist.masterOn,-,否,自动化,辅助功能 / 背包与商人
 辅助功能,背包与商人,背包与商人,自动出售灰色物品,Assist.autoSell,Assist.masterOn,-,否,自动化,辅助功能 / 背包与商人
 辅助功能,背包与商人,背包与商人,自动修理,Assist.autoRepair,Assist.masterOn,-,否,自动化,辅助功能 / 背包与商人
-辅助功能,拾取与投骰,拾取与投骰,自动确认拾取绑定（含组队）,Assist.autoBoP,Assist.masterOn,-,否,自动化,辅助功能 / 拾取与投骰
 辅助功能,拾取与投骰,拾取与投骰,自动投骰,Assist.autoRoll,Assist.masterOn,-,否,自动化,辅助功能 / 拾取与投骰
 辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 精良,Assist.rollBlue,Assist.autoRoll,-,否,自动化,辅助功能 / 拾取与投骰
 辅助功能,拾取与投骰,拾取与投骰,自动投骰 / 史诗及以上,Assist.rollEpic,Assist.autoRoll,-,否,自动化,辅助功能 / 拾取与投骰

@@ -674,6 +674,10 @@ DFUI:NewMod("Gui-elem", 3, function()
                     if map then
                         local record=S:Add(moduleName,elementName,map[1],valueTable[5],valueTable[7],valueTable[8],valueTable[4])
                         self.metadata[record.id].description=record.title
+                        if moduleName=="Loot" and S.lootChoices[elementName] then
+                            self.metadata[record.id].elementType="dropdown"
+                            self.metadata[record.id].elementTypeMeta={items=S.lootChoices[elementName]}
+                        end
                     end
                 end
             end
@@ -691,7 +695,7 @@ DFUI:NewMod("Gui-elem", 3, function()
         for moduleName, defaults in pairs(DFUI.defaults) do
             if self.moduleMapping[moduleName] then
                 local enabledValue = DFUI.tempDB[moduleName] and DFUI.tempDB[moduleName].enabled
-                if enabledValue == true or moduleName=="Raid" then
+                if enabledValue == true or moduleName=="Raid" or moduleName=="Loot" then
                 local tabIndex = self.moduleMapping[moduleName][1]
 
                 if not moduleElements[moduleName] then
@@ -704,7 +708,7 @@ DFUI:NewMod("Gui-elem", 3, function()
                         local metaKey = moduleName .. "." .. elementName
                         local data = self.metadata[metaKey]
 
-                        if data then
+                        if data and (moduleName~="Loot" or enabledValue or S.lootChoices[elementName]) then
                             -- 检查分类覆盖：是否需要将此分类渲染到其他模块下
                             local overrideKey = moduleName .. "." .. (data.category or "default")
                             local override = self.categoryOverride and self.categoryOverride[overrideKey]
@@ -873,7 +877,9 @@ DFUI:NewMod("Gui-elem", 3, function()
         local function rowLabel(r)
             local text=r.short or r.title
             local status=r.status
-            if r.id=="Loot.autoloot" or r.id=="Loot.autopickup_bop" or r.id=="Shield.shieldShowText" then
+            if r.m=="Loot" and S.lootChoices[r.k] then
+                status=S:LootStatus(r.k)
+            elseif r.id=="Shield.shieldShowText" then
                 if r.widget then status=S:LocalReason(r) end
             elseif r.id=="ItemCompare.enableItemCompare" and not DFUI:GetTempDB("ItemCompare","enableItemCompare") then
                 status="已关闭 · 子项保留原值"
@@ -881,6 +887,10 @@ DFUI:NewMod("Gui-elem", 3, function()
                 if DFUI:GetTempDB("Raid","compact") then status=r.k=="height" and "固定 12" or "固定 40" end
             end
             if status and not r.icon then text=text.."  |cffffc274"..status.."|r" end
+            if r.tab~=5 and not Base.workspace then
+                local owner=S:Conflict(r)
+                if owner then text=text.."  |cffffa640"..owner.."|r" end
+            end
             return text
         end
         self.rowLabel=rowLabel
@@ -1182,9 +1192,9 @@ DFUI:NewMod("Gui-elem", 3, function()
     function Setup:RefreshHelpLabels(tab)
         local page=S.topicPage
         local reflow
-        for _,id in ipairs({"Loot.autoloot","Loot.autopickup_bop","Shield.shieldShowText","Raid.height","Raid.rows","ItemCompare.enableItemCompare"}) do
+        local function refresh(id)
             local row,r=self.controls[id],S.entries[id]
-            if row and (not tab or r.tab==tab) then
+            if row then
                 local label=self.rowLabel(r)
                 if r.helpDirty and page and page.tab==r.tab then reflow=true end
                 if row.desc:GetText()~=label then
@@ -1194,6 +1204,15 @@ DFUI:NewMod("Gui-elem", 3, function()
                         if page and page.tab==r.tab then reflow=true end
                     end
                 end
+            end
+        end
+        if tab then
+            for id in pairs(self.controls) do
+                if S.entries[id].tab==tab then refresh(id) end
+            end
+        else
+            for _,id in ipairs({"Loot.autoloot","Loot.autopickup_bop","Shield.shieldShowText","Raid.height","Raid.rows","ItemCompare.enableItemCompare"}) do
+                refresh(id)
             end
         end
         if reflow and page.width and not Base.workspace then
@@ -1314,7 +1333,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             if row.data.elementType == "checkbox" then
                 w:SetChecked(value)
             elseif row.data.elementType == "dropdown" then
-                w:RefreshChoice(value)
+                w:RefreshChoice((S:Values(S.entries[row.module.."."..row.key])))
             elseif w.RefreshValue then
                 w:RefreshValue(value)
             end

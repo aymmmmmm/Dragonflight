@@ -826,7 +826,9 @@ function DFUI.tools.CreateColour(parent, name, moduleName, key)
 end
 
 function DFUI.tools.CreateDropDown(parent, name, moduleName, key, items, noCall, h, w)
-    local value = DFUI.tools.FontChoice(DFUI:GetTempDB(moduleName, key), key)
+    local settings=DFUI.gui.Settings
+    local record=moduleName=="Loot" and settings.entries[moduleName.."."..key]
+    local value = DFUI.tools.FontChoice(record and settings:Values(record) or DFUI:GetTempDB(moduleName,key), key)
     local btn = choiceButton(parent, value, w, h)
     if DFUI.tools.FontNote(value, key) then
         btn:SetScript("OnEnter", function()
