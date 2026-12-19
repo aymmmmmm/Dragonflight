@@ -4245,6 +4245,12 @@ do
     W:Open("档案")
     local panel=base.scrollChildren[3]
     local p=panel.profile
+    assert(p.expedition.text:GetText()=="巨龙远征")
+    fire(p.expedition,"OnClick")
+    assert(W.modal:IsShown() and not DFUI_PROFILES["巨龙远征"])
+    W:Escape()
+    assert(W.modal.hidden and not DFUI_PROFILES["巨龙远征"])
+    assert(not DFUI:CreateExpedition() and not DFUI_PROFILES["巨龙远征"])
     assert(p.curText.fontSize>=14 and p.exportBtn.text.fontSize>=11 and p.curText.flags=="")
     assert(panel.w<=W.listWidth and panel.h>=704 and p.switchBtns[1].profName=="Default")
     for i,b in ipairs(p.delBtns) do

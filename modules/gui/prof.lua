@@ -100,6 +100,32 @@ DFUI:NewMod("Gui-prof", 4, function()
         end
     end
 
+    local function offerExpedition()
+        cancelAction()
+        local name=DFUI.expedition.name
+        if DFUI_PROFILES[name] then
+            Setup:ShowWarning("同名档案已存在，请从左侧切换。")
+            return
+        end
+        local plan={profile=DFUI_CUR_PROFILE[UnitName("player")]}
+        pending=plan
+        local function accept()
+            if pending~=plan or committing then return end
+            pending=nil
+            if plan.profile~=DFUI_CUR_PROFILE[UnitName("player")] then return end
+            local ok,err=DFUI:CreateExpedition()
+            if not ok then Setup:ShowWarning(err) return end
+            ReloadUI()
+        end
+        local prompt="新建并切换到「"..name.."」，重载界面？\n包含完整布局、姓名板及统计窗口。\n开启自动卖灰、修理、拾取和攻击。原档案保留。"
+        if Base.workspace then Base.workspace:Ask(nil,prompt,accept) return end
+        StaticPopupDialogs.DFUI_PROFILE_ACTION={
+            text="%s",button1="确认并重载",button2=CANCEL or "取消",
+            timeout=0,whileDead=1,hideOnEscape=1,OnAccept=accept,OnCancel=function() if pending==plan then pending=nil end end,
+        }
+        StaticPopup_Show("DFUI_PROFILE_ACTION",prompt)
+    end
+
     -- 和导入、迁移备份分开，保留本角色上一次操作前的完整档案及其迁移状态。
     local function profileAction(action, name)
         if committing then return end
@@ -448,6 +474,12 @@ DFUI:NewMod("Gui-prof", 4, function()
             cancelAction()
                 DFUI.Tweaks:ShowMigration(DFUI.Tweaks:Preview())
             end)
+            if DFUI.expedition then
+                local expedition=DFUI.tools.CreateButton(panel,DFUI.expedition.name,132,28,true,{1,.82,0})
+                expedition:SetPoint("LEFT",self.ui.migrate,"RIGHT",10,0)
+                expedition:SetScript("OnClick",offerExpedition)
+                self.ui.expedition=expedition
+            end
             if DFUI_CUR_PROFILE.__profileBackup then
                 local undo = DFUI.tools.CreateButton(panel, "撤销上次档案操作", 176, 28, true, {1,.82,0})
                 undo:SetPoint("TOPLEFT",self.ui.migrate,"BOTTOMLEFT",0,-8)
@@ -848,6 +880,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         w:Font(p.curText,17)
         w:Skin(p.exportBtn)
         w:Skin(p.importBtn)
+        if p.expedition then w:Skin(p.expedition) end
         for i,copy in ipairs(p.copyBtns) do
             local switch=p.switchBtns[i+1]
             local y=-10-(6+i)*Setup.grid.LINE_SPACING

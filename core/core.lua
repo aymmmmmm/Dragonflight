@@ -26,7 +26,7 @@ DFUI.unitTexts = {}
 DFUI.DBversion = "2.0"
 
 -- boot flag
-local boot = false
+local boot, profileReady = false, false
 
 -- ============================================================
 -- 框架位置条目（DFUI_FRAMEPOS / 档案里的 _FramePos）
@@ -384,6 +384,28 @@ function DFUI:SyncProfiles()
     return added, removed, fixed
 end
 
+-- Full plates and meter windows are normally shared by all profiles on
+-- this character. Swap only at login, after the previous UI has saved them.
+local function expeditionWindows(name)
+    local record=DFUI_NameplateMigration and DFUI_NameplateMigration[name]
+    -- A cached TOC may not yet include the template. Keep both window sets
+    -- intact until it is available, even if this profile was already active.
+    if not DFUI.expedition and record and record.expedition then return end
+    local enabled=DFUI.expedition and name==DFUI.expedition.name and record and record.expedition
+    local slot=DFUI_CUR_PROFILE.__expeditionWindows
+    if type(slot)~="table" then slot=nil end
+    if enabled then
+        if slot and slot.active then return end
+        local preset=slot or {}
+        DFUI_CUR_PROFILE.__expeditionWindows={active=true,plates=DFUI_PlatesCharacter,meter=DFUI_MeterDB}
+        DFUI_PlatesCharacter=preset.plates or {config=Clone(DFUI.expedition.plates)}
+        DFUI_MeterDB=preset.meter or Clone(DFUI.expedition.meter)
+    elseif slot and slot.active then
+        DFUI_CUR_PROFILE.__expeditionWindows={plates=DFUI_PlatesCharacter,meter=DFUI_MeterDB}
+        DFUI_PlatesCharacter,DFUI_MeterDB=slot.plates,slot.meter
+    end
+end
+
 function DFUI:InitTempDB()
     local char = UnitName("player")
     -- 旧版把角色诊断混在布局里。恢复账号档案前只迁移本角色的日志，
@@ -433,6 +455,8 @@ function DFUI:InitTempDB()
     if not DFUI_PROFILES[cur] then
         DFUI_PROFILES[cur] = {}
     end
+
+    expeditionWindows(cur)
 
     -- copy existing module settings from current profile
     for mod, tbl in pairs(DFUI_PROFILES[cur]) do
@@ -529,6 +553,7 @@ function DFUI:SaveTempDB()
 end
 
 function DFUI:ResetDB()
+    expeditionWindows("Default")
     DFUI_SettingsHistory = {}
     DFUI_NameplateMigration = {}
     DFUI_TweaksMigration = {}
@@ -569,6 +594,30 @@ function DFUI:CreateProfile(name)
             DFUI_PROFILES[name]["_FramePos"][fname] = self:CopyFramePos(pos)
         end
     end
+    return true
+end
+
+-- Install a new account profile only on explicit confirmation. Never
+-- identify an existing player profile by its display name alone.
+function DFUI:CreateExpedition()
+    if not self.expedition then return false,"巨龙远征模板未加载，请重启游戏。" end
+    local name=self.expedition.name
+    if DFUI_PROFILES[name]~=nil then return false,"同名档案已存在，请从左侧切换。" end
+    local count=0
+    for _ in pairs(DFUI_PROFILES) do count=count+1 end
+    if count>=10 then return false,"已达到 10 个档案的上限。" end
+    local profile=self:ImportCandidate(self.expedition.profile,true)
+    local created,err=self:CreateProfile(name)
+    if not created then return false,err end
+    DFUI_PROFILES[name]=profile
+    DFUI_NameplateMigration[name].expedition=true
+    if not self:SwitchProfile(name,true) then
+        DFUI_PROFILES[name],DFUI_NameplateMigration[name],DFUI_TweaksMigration[name]=nil,nil,nil
+        return false,"切换失败，原档案已保留。"
+    end
+    -- A fresh installation must not reuse edits from a deleted copy.
+    local slot=DFUI_CUR_PROFILE.__expeditionWindows
+    if type(slot)=="table" and not slot.active then DFUI_CUR_PROFILE.__expeditionWindows=nil end
     return true
 end
 
@@ -1105,12 +1154,14 @@ DFUI:SetScript("OnEvent", function()
         end
 
         DFUI:InitTempDB()
+        profileReady = true
         DFUI.Tweaks:CheckOwners()
         DFUI:RunMods()
         print("欢迎使用 |cffffd200Dragonflight|r。")
         print("输入 |cffdddddd/dfui|r 或按 |cffddddddEsc|r 选择「Dragonflight」打开设置。")
     end
-    if event == "PLAYER_LOGOUT" then
+    -- Never replace a valid profile with a partial table after failed startup.
+    if event == "PLAYER_LOGOUT" and profileReady then
         DFUI:SaveTempDB()
     end
 end)

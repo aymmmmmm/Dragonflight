@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     ui_suites.append(Path('tests/ui_anchor_safety.lua'))
     ui_suites.extend([Path('tests/ui_iteminfo.lua'),Path('tests/ui_itemcompare.lua'),Path('tests/ui_meter.lua'),Path('tests/ui_battlegrounds.lua')])
     ui_suites.extend(Path('tests/plate_'+name+'.lua') for name in ('settings','integration','native','render','combat'))
-    for src in files+ui_suites+[Path("tests/panel_matrix.lua"),Path("tests/panel_preparation.lua"),Path("tests/plate_fixture.lua"),Path("tests/plate_trace.lua"),Path('tests/native.lua'),Path('tests/regression.lua'),Path('tests/tweaks_behavior.lua'),Path('docs/native-acceptance.md'),toc.relative_to(root)]:
+    for src in files+ui_suites+[Path("tests/expedition.lua"),Path("tests/panel_matrix.lua"),Path("tests/panel_preparation.lua"),Path("tests/plate_fixture.lua"),Path("tests/plate_trace.lua"),Path('tests/native.lua'),Path('tests/regression.lua'),Path('tests/tweaks_behavior.lua'),Path('docs/native-acceptance.md'),toc.relative_to(root)]:
         dest=addon/src
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(root/src,dest)
@@ -157,6 +157,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     from plate_coverage import trace_plates
     trace_plates(addon, lua)
     for locale in langs:
+        subprocess.run([lua,'tests/expedition.lua',locale],cwd=addon,check=True)
         subprocess.run([lua,'tests/tweaks_behavior.lua',locale,'standalone'],cwd=addon,check=True)
     print('PASS: DFUI only, 8 locales, 61 native owners and toggles, no required addon or external media root')
     for locale in ('zhCN','enUS'):

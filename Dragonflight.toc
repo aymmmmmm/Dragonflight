@@ -12,6 +12,7 @@
 # CORE
 core\core.lua
 core\layout.lua
+data\expedition.lua
 core\error.lua
 core\tools.lua
 core\typography.lua
