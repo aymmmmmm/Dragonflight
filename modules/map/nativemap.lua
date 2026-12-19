@@ -76,7 +76,7 @@ function N:MapWindow()
         if not own then return end
         local compact=compactMap()
         local managed=map.dfSidebarWidth~=nil
-        map:SetClampedToScreen(compact or managed)
+        map:SetClampedToScreen(compact or (managed and not windowed))
         if not managed then return end
         local current=map:GetScale()
         local desired
@@ -117,14 +117,10 @@ function N:MapWindow()
         map:SetMovable(true)
         map:SetAlpha(db.windowAlpha)
         local sw,sh=mapScreen(map)
-        local x=math.max(0,(sw+map:GetWidth())/2-110)
+        -- 允许两侧和底部离屏，保留标题中心及可重新拖回的区域。
+        local x=math.max(0,sw/2-110)
         local top=(sh-map:GetHeight())/2
         local bottom=50-(sh+map:GetHeight())/2
-        if map.dfSidebarWidth~=nil then
-            x=math.max(0,(sw-map:GetWidth())/2-4)
-            top=math.max(0,top-4)
-            bottom=-top
-        end
         map:SetPoint("CENTER",UIParent,"CENTER",clamp(db.windowX,-x,x),
             clamp(db.windowY,bottom,top))
     end
@@ -540,6 +536,7 @@ function N:MapLayers(frame,window)
         drag:SetPoint("TOPLEFT",frame,"TOPLEFT",15,0)
         drag:SetPoint("TOPRIGHT",frame,"TOPRIGHT",-60,0)
         drag:SetHeight(22)
+        drag:SetFrameLevel(frame:GetFrameLevel()+2)
         drag:EnableMouse(true)
         drag:RegisterForDrag("LeftButton")
         local dragging=false
@@ -547,10 +544,10 @@ function N:MapLayers(frame,window)
         local function stop()
             if not dragging then return end
             dragging=false
+            local x,y=map:GetCenter()
             map:StopMovingOrSizing()
             map:SetUserPlaced(false)  -- 由档案保存位置，避免引擎重放旧锚点
             if compactMap() then return end
-            local x,y=map:GetCenter()
             if x and y then
                 local sw,sh=mapScreen(map)
                 db.windowX=x-sw/2

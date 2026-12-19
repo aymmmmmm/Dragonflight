@@ -110,11 +110,33 @@ DFUI_QuestXPNames={First=91}
 QuestLogTitle2:SetScript("OnClick",function() QuestLogTitleButton_OnClick() end)
 local abandoned
 QuestLogFrameAbandonButton:SetScript("OnClick",function() abandoned=selection end)
+function UpdateUIPanelPositions() frame.x,frame.y=0,0 end
 run("QuestLog")
 run("QuestLogXP")
 frame:Show()
 call(frame,"OnShow")
 local s=assert(frame.dfJournal)
+do
+    local drag
+    for _,f in ipairs(frames) do
+        if f.parent==frame and f:GetScript("OnDragStart") then drag=f end
+    end
+    assert(drag)
+    local active
+    function frame:StartMoving() active=true end
+    function frame:StopMovingOrSizing() active=false end
+    function frame:GetLeft() return 155 end
+    function frame:GetTop() return 620 end
+    call(drag,"OnDragStart")
+    assert(active)
+    call(drag,"OnDragStop")
+    UpdateUIPanelPositions()
+    assert(not active and frame.x==155 and frame.y==620)
+    call(drag,"OnDragStart")
+    call(frame,"OnHide")
+    assert(not active)
+    call(frame,"OnShow")
+end
 assert(s.total==22 and QUESTS_DISPLAYED==19 and not QuestLogTitle20:IsShown())
 -- 原生刷新和悬停会重新设置颜色。不能靠初始化时设置一次透明度隐藏文字。
 for _,fs in ipairs({QuestLogTitle1NormalText,QuestLogTitle2NormalText,QuestLogTitle5Tag}) do

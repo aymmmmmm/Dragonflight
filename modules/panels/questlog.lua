@@ -245,9 +245,34 @@ DFUI:NewMod("QuestLog", 5, function()
     DFUI.StylePanelTitle(customBg, QuestLogTitleText)
 
     DFUI.SkinActionButtons(QuestLogFrameAbandonButton, QuestFramePushQuestButton, QuestFrameExitButton)
-    CenterFrame(QuestLogFrame)
+    -- 只让标题栏接收拖动，列表、搜索、关闭按钮仍由原控件处理。
+    local drag=CreateFrame("Frame",nil,QuestLogFrame)
+    drag:SetPoint("TOPLEFT",customBg,"TOPLEFT",56,0)
+    drag:SetPoint("TOPRIGHT",customBg,"TOPRIGHT",-28,0)
+    drag:SetHeight(20)
+    drag:SetFrameLevel(QuestLogFrame:GetFrameLevel()+5)
+    drag:EnableMouse(true)
+    QuestLogFrame:SetMovable(true)
+    QuestLogFrame:SetClampedToScreen(true)
+    -- 原生 UpdateUIPanelPositions 会在开关其他窗口时重排日志。仅本次登录记住手动落点。
+    local left,top,moving
+    local function restore()
+        if not left or moving or not QuestLogFrame:IsShown() then return end
+        QuestLogFrame:ClearAllPoints()
+        QuestLogFrame:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",left,top)
+    end
+    DFUI.SetPanelDrag(QuestLogFrame,drag,function(frame)
+        moving=nil
+        local x,y=frame:GetLeft(),frame:GetTop()
+        frame:SetUserPlaced(false)
+        if x and y then left,top=x,y end
+        restore()
+    end)
+    HookScript(drag,"OnDragStart",function() moving=true end)
+    DFUI.Tweaks:After(_G,"UpdateUIPanelPositions",restore)
     HookScript(QuestLogFrame, "OnShow", function()
         customBg:Show()
+        restore()
     end)
 
     -- 顶部木纹已移除：外层统一用 customBg 的岩石底(UI-Background-Rock,同制造面板)

@@ -107,20 +107,22 @@ HookScript = function(f, script, func)
 end
 
 -- Hiding a frame can preempt OnDragStop. A late release must be harmless.
-function DFUI.SetPanelDrag(frame)
+function DFUI.SetPanelDrag(frame,handle,onStop)
+    handle=handle or frame
     local moving
     local function stop()
         if not moving then return end
         moving=nil
         frame:StopMovingOrSizing()
+        if onStop then onStop(frame) end
     end
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart",function()
+    handle:RegisterForDrag("LeftButton")
+    handle:SetScript("OnDragStart",function()
         if moving then return end
         moving,frame.dfMoved=true,true
         frame:StartMoving()
     end)
-    frame:SetScript("OnDragStop",stop)
+    handle:SetScript("OnDragStop",stop)
     HookScript(frame,"OnHide",stop)
 end
 

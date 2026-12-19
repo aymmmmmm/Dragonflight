@@ -18,12 +18,18 @@ local function base(name,width,archive,close)
     w:SetScript("OnDragStart",function() w.moving=true w:StartMoving() end)
     w:SetScript("OnDragStop",function()
         if not w.moving then return end
+        -- StopMovingOrSizing may switch to a right-relative anchor. Capture the
+        -- visible drop before that switch and normalize it before the next render.
+        local left,top
+        if w==I.pack then left,top=w:GetLeft(),w:GetTop() end
         w:StopMovingOrSizing()
         w.moving,w.moved=nil,true
-        if w==I.pack then
-            -- Preserve an explicit right-edge drop through later scale and bank changes.
-            local left=w:GetLeft()
-            w.atRight=left and (left+w:GetWidth())*w:GetScale()>=UIParent:GetWidth()-.01
+        if w==I.pack and left and top then
+            local scale=w:GetScale()
+            local edge=UIParent:GetWidth()/scale-w:GetWidth()
+            w.atRight=(edge-left)*scale*UIParent:GetEffectiveScale()<=1
+            w:ClearAllPoints()
+            w:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",w.atRight and edge or left,top)
         end
         I.dirty=true
     end)

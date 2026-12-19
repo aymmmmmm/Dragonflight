@@ -2359,14 +2359,18 @@ do
             local xy=WorldMapFrame.point
             assert(WorldMapFrame:GetWidth()==1405 and WorldMapFrame:GetHeight()==752)
             assert(WorldMapPositioningGuide.point[4]==1-359/2 and WorldMapPositioningGuide.point[5]==7)
-            assert((math.abs(xy[4])+1405/2)*scale<=size[1]/2+.01)
-            assert((math.abs(xy[5])+752/2)*scale<=size[2]/2+.01)
+            -- 允许窗口越界，但标题中心、拖动区及标题高度仍在屏幕内。
+            near(xy[4],math.min(900,sw/scale/2-110))
+            near(xy[5],math.max(-900,50-(sh/scale+752)/2))
+            assert((xy[5]+752/2-22)*scale>=-sh/2 and (xy[5]+752/2)*scale<=sh/2+.01)
             click(s.toggle)
             scale=WorldMapFrame:GetScale()
             xy=WorldMapFrame.point
             assert(WorldMapFrame:GetWidth()==1046 and not s:IsShown())
-            assert((math.abs(xy[4])+1046/2)*scale<=size[1]/2+.01)
-            assert((math.abs(xy[5])+752/2)*scale<=size[2]/2+.01)
+            -- 允许窗口越界，但标题中心、拖动区及标题高度仍在屏幕内。
+            near(xy[4],math.min(900,sw/scale/2-110))
+            near(xy[5],math.max(-900,50-(sh/scale+752)/2))
+            assert((xy[5]+752/2-22)*scale>=-sh/2 and (xy[5]+752/2)*scale<=sh/2+.01)
             click(s.toggle)
             assert(WorldMapFrame:GetWidth()==1405 and s:IsShown())
             WorldMapFrameMaximizeButton:Show()

@@ -189,8 +189,11 @@ do
     function w:GetLeft() return self.x end
     function w:GetTop() return self.y end
     w:GetScript("OnDragStart")()
-    w.x=UIParent:GetWidth()/w.scale-w.width
+    local oldStop=w.StopMovingOrSizing
+    function w:StopMovingOrSizing() self.x=100 end
+    w.x=(UIParent:GetWidth()-.5)/w.scale-w.width
     w:GetScript("OnDragStop")()
+    w.StopMovingOrSizing=oldStop
     I:Refresh()
     assert(w.atRight and math.abs((w.x+w.width)*w.scale-UIParent:GetWidth())<.01)
     w:GetScript("OnDragStart")()
