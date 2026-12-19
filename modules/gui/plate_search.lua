@@ -104,10 +104,15 @@ end
 local function unsupported(d)
     return D:RequiresEnhanced(d) and not SUPERWOW_VERSION
 end
--- Only explicit choices in the full editor open a draft. Restoring a page,
--- loading a profile and browsing the basic preview must stay read-only.
-function P:OpenScenePreview(index)
-    if not self.active or DFUI_Libs.libnameplate:Mode()~="full" then return end
+-- Only a deliberate menu selection queues a preset. Hover paints a sample
+-- without changing the preview picker, its saved page or combat settings.
+function P:HoverScene(scene)
+    local samples=DFUI.gui.Samples
+    if samples.hoverScene==scene then return end
+    samples.hoverScene=scene
+    if samples.shown and samples.kind=="Plate" then samples:Repaint() end
+end
+function P:SelectScene(index)
     local work=S.base.workspace
     local footer
     if work and work.current and work.current.name=="完整姓名板" and not work.searching then
@@ -117,7 +122,7 @@ function P:OpenScenePreview(index)
         footer=S.detail.footer
         if not footer:IsShown() then footer:Show() S.detail:Layout() end
     end
-    if footer then footer.previewScene(index) return true end
+    if footer then footer.selectScene(index) return true end
 end
 local function createRow(f,field)
     local d,r=field.def,field.record
@@ -130,10 +135,9 @@ local function createRow(f,field)
     local w
     local function commit(value)
         if d.key=="plateLayout" and value=="classicPreview" then
-            -- This menu action is never a saved layout. Reset the control
-            -- even if the preview is cancelled or blocked by invalid fields.
+            -- Keep the layout field tied to the live settings until reload.
             row:Sync(P.active.config)
-            P:OpenScenePreview(1)
+            P:SelectScene(1)
             return
         end
         if d.key=="menuFontSize" then f.focus=field end
@@ -163,9 +167,12 @@ local function createRow(f,field)
         for _,value in ipairs(d.spec) do table.insert(items,tostring(value)) end
         if d.key=="plateLayout" then table.insert(items,2,"classicPreview") end
         w=T.CreateIndiDropDown(row,nil,items,230,30,commit)
+        if d.key=="plateLayout" then
+            w:SetChoiceHover(function(value) P:HoverScene(value=="classicPreview" and "dragonflight" or nil) end)
+        end
         w.choiceLabel=function(value)
             if value=="classicPreview" then
-                return w.selectedValue==value and ui("dragonflight") or ui("dragonflight").." · "..ui("preview")
+                return ui("dragonflight")
             end
             if value=="dragonflight" then return ui("layoutOnly") end
             return D:Text(P.active.config.settingsLanguage,value)
@@ -356,199 +363,40 @@ function P:BuildStyleTools(f,footer)
         table.insert(account,b)
         return b
     end
-    f.status=place(T.CreateFont(footer,13,"",muted),footer,300,11)
-    f.status:SetWidth(490)
-    local draft=CreateFrame("Frame",nil,footer)
-    draft:SetWidth(796) draft:SetHeight(76)
-    place(draft,footer,0,4)
-    draft:Hide()
-    footer.classic=draft
+    f.status=place(T.CreateFont(footer,13,"",muted),footer,168,11)
+    f.status:SetWidth(624)
     local names=D.sceneOrder
-    local function pick(i)
-        footer.index=i
-        footer.picker.selectedValue=names[i]
-        footer.picker.text:SetText(DFUI.TruncateToWidth(ui(names[i]),128,footer.picker.text))
-    end
     local function status(message)
-        f.status:SetText(DFUI.TruncateToWidth(message,488,f.status))
+        f.status:SetText(DFUI.TruncateToWidth(message,622,f.status))
     end
-    local function close()
+    local function pick()
+        local char=DFUI_PlatesCharacter
+        local key=char and char.pendingScene or names[P:SceneIndex() or 0]
+        footer.picker.selectedValue=key
+        footer.picker.text:SetText(DFUI.TruncateToWidth(ui(key or "customScene"),128,footer.picker.text))
+        status(ui(char and char.pendingScene and "reload" or "scope"))
+    end
+    local function selectScene(i)
         f.confirm=nil
-        if not draft.plan then return end
-        if samples.classicPlan==draft.plan then
-            samples.classicPlan,samples.pickScene,P.cancelScene=nil,nil,nil
-        end
-        draft.plan,draft.details,draft.cursor=nil,nil,1
-        draft:Hide()
-        footer.preview:Show()
-        for _,b in ipairs(account) do b:Show() end
-        f.status:Show()
-        status(ui("scope"))
+        local ok,reason=P:QueueScene(names[i])
+        pick()
+        if not ok then status(ui(reason or "failed")) return end
+        if samples.shown then samples:Select("Plate",7+i) end
     end
-    local function cancel()
-        close()
-        if samples.shown and samples.kind=="Plate" then samples:Select("Plate",4) end
-    end
-    footer:SetScript("OnHide",close)
-    footer:SetScript("OnShow",function()
-        footer:SyncLabels()
-        pick(samples.kind=="Plate" and samples.mode>=8 and samples.mode-7 or 1)
-    end)
-    local labels={"layout","borders","combat","options"}
-    local function describe(row)
-        local lang=P.active.config.settingsLanguage
-        local d=row.field.def
-        local function display(v)
-            if d.kind=="boolean" then return D:Text(lang,v=="1" and "yes" or "no") end
-            return D:Text(lang,v)
-        end
-        return D:Label(lang,d).."   "..display(row.old).." → "..display(row.value)
-    end
-    local function sync()
-        local plan=draft.plan
-        local n=table.getn(plan.choices)
-        local count=table.getn(plan.rows)
-        draft.list.text:SetText(draft.details and ui("groups") or ui("items").." "..n)
-        draft.compare.text:SetText(plan.compare and ui("preview") or ui("compare"))
-        draft.apply.text:SetText(count>0 and ui("apply").." "..count or ui("none"))
-        if count>0 and not plan.compare then draft.apply:Enable() else draft.apply:Disable() end
-        if n>0 then draft.list:Enable() else draft.list:Disable() end
-        for i,b in ipairs(draft.options) do
-            local total,selected=0,0
-            for _,row in ipairs(plan.choices) do
-                if row.group==i then
-                    total=total+1
-                    if row.selected then selected=selected+1 end
-                end
-            end
-            local mark=total==0 and "" or selected==0 and "[ ] " or selected==total and "[x] " or "[-] "
-            local tally="  "..selected.."/"..total
-            b.text:SetText(mark..DFUI.TruncateToWidth(ui(labels[i]),180-DFUI.MeasureWidth(mark..tally,b.text),b.text)..tally)
-            if total>0 then b:Enable() else b:Disable() end
-            if draft.details then b:Hide() else b:Show() end
-        end
-        if draft.details and n>0 then
-            local row=plan.choices[draft.cursor]
-            local desc=(row.selected and "[x] " or "[ ] ")..draft.cursor.."/"..n.."  "..describe(row)
-            draft.item.text:SetText(DFUI.TruncateToWidth(desc,654,draft.item.text))
-            draft.item:Show() draft.prev:Show() draft.next:Show()
-        else draft.item:Hide() draft.prev:Hide() draft.next:Hide() end
-    end
-    local function preview(i,groups,excluded)
-        if draft.plan and not P:SceneBound(draft.plan) then
-            cancel()
-            status(ui("stale"))
-            return
-        end
-        local plan,reason,field=P:ScenePreview(D.sceneOrder[i],groups,excluded)
-        if not plan then
-            close()
-            status(field and (ui("fix").."  "..D:Label(D:SceneLanguage(),field.def)) or ui(reason))
-            return
-        end
-        if not groups or draft.cursor>table.getn(plan.choices) then draft.cursor,draft.details=1,nil end
-        f.confirm=nil
-        footer.profile:ClearFocus()
-        if not samples.shown then
-            if f==S.base.workspace then f.hideSample=false f:Refresh() else samples:Toggle() end
-        end
-        pick(i)
-        draft.plan,samples.classicPlan,P.cancelScene=plan,plan,close
-        samples.pickScene=preview
-        footer.preview:Hide() f.status:Hide()
-        for _,b in ipairs(account) do b:Hide() end
-        draft:Show()
-        sync()
-        samples:Select("Plate",7+i)
-    end
-    footer.previewScene=preview
+    footer.selectScene=selectScene
     footer.picker=place(T.CreateIndiDropDown(footer,nil,names,152,30,function(value)
-        for i,label in ipairs(names) do if label==value then preview(i) return end end
+        for i,label in ipairs(names) do if label==value then selectScene(i) return end end
     end),footer,0,4)
     footer.picker.choiceLabel=function(value) return ui(value) end
-    pick(1)
-    footer.preview=button(footer,ui("preview"),162,4,126,function()
-        local mode=samples.kind=="Plate" and samples.mode
-        preview(mode and mode>=8 and mode-7 or footer.index)
-    end)
-    draft.options={}
-    local function option(i)
-        return button(draft,ui(labels[i]),(i-1)*200,38,194,function()
-            local groups,excluded=draft.plan.groups,draft.plan.excluded
-            local any=false
-            for _,row in ipairs(draft.plan.choices) do
-                if row.group==i then
-                    if row.selected then any=true end
-                    excluded[row.field.path]=nil
-                end
-            end
-            groups[i]=not any
-            preview(footer.index,groups,excluded)
-        end)
+    footer.picker:SetChoiceHover(function(value) P:HoverScene(value) end)
+    local step=footer.picker.StepChoice
+    function footer.picker:StepChoice(delta)
+        if not self.selectedValue then self.selectedValue=names[1] end
+        step(self,delta)
+        pick()
     end
-    for i=1,4 do draft.options[i]=option(i) end
-    draft.list=button(draft,ui("items"),162,0,162,function()
-        draft.details=not draft.details
-        sync()
-    end)
-    local function turn(step)
-        local n=table.getn(draft.plan.choices)
-        draft.cursor=math.mod(draft.cursor-1+step+n,n)+1
-        sync()
-    end
-    draft.prev=button(draft,"<",0,38,50,function() turn(-1) end)
-    draft.next=button(draft,">",746,38,50,function() turn(1) end)
-    draft.item=button(draft,"",58,38,680,function()
-        local plan=draft.plan
-        local row=plan.choices[draft.cursor]
-        if not plan.groups[row.group] then
-            for _,other in ipairs(plan.choices) do
-                if other.group==row.group then plan.excluded[other.field.path]=true end
-            end
-            plan.groups[row.group]=true
-        end
-        plan.excluded[row.field.path]=row.selected
-        preview(footer.index,plan.groups,plan.excluded)
-    end)
-    draft.compare=button(draft,ui("compare"),334,0,144,function()
-        draft.plan.compare=not draft.plan.compare
-        sync()
-        samples:Select("Plate",7+footer.index)
-    end)
-    draft.apply=button(draft,ui("apply"),488,0,168,function()
-        local plan=draft.plan
-        if not plan or plan.compare then return end
-        local ok,reason=P:ApplyScene(plan)
-        if reason=="stale" and P:SceneBound(plan) then
-            preview(footer.index,plan.groups,plan.excluded)
-            if draft.plan then draft.apply.text:SetText(ui("review")) end
-            return
-        end
-        close()
-        status(ok and (ui("applied").." · "..ui("scope")) or ui(reason=="noChanges" and "none" or reason or "failed"))
-    end)
-    draft.apply:SetScript("OnEnter",function()
-        if not draft.plan then return end
-        GameTooltip:SetOwner(draft.apply,"ANCHOR_RIGHT")
-        GameTooltip:SetText(ui(names[footer.index]))
-        GameTooltip:AddLine(ui("scope"),1,.82,0)
-        local kept=D:Retained(draft.plan)
-        if kept then GameTooltip:AddLine(kept,1,.82,0) end
-        for _,row in ipairs(draft.plan.rows) do GameTooltip:AddLine(describe(row),1,1,1) end
-        GameTooltip:Show()
-    end)
-    draft.apply:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    draft.cancel=button(draft,ui("cancel"),666,0,130,cancel)
-    local elapsed=0
-    draft:SetScript("OnUpdate",function()
-        elapsed=elapsed+(arg1 or 0)
-        if elapsed<.25 then return end
-        elapsed=0
-        if draft.plan and not P:SceneBound(draft.plan) then
-            cancel()
-            status(ui("stale"))
-        end
-    end)
+    footer:SetScript("OnShow",function() footer:SyncLabels() end)
+    footer:SetScript("OnHide",function() f.confirm=nil P:HoverScene(nil) end)
     local profile=place(T.CreateEditBox(footer,248,30,false,false,64),footer,0,42)
     profile:SetTextInsets(5,5,2,2)
     footer.profile=profile
@@ -567,9 +415,9 @@ function P:BuildStyleTools(f,footer)
     profiles()
     profile:SetScript("OnTextChanged",function() f.confirm=nil end)
     profile:SetScript("OnEscapePressed",function() f.confirm=nil profile:ClearFocus() end)
-    accountButton("next",258,96,function() close() profiles() status(ui("useStyle")) end)
+    accountButton("next",258,96,function() f.confirm=nil profiles() status(ui("useStyle")) end)
     accountButton("save",366,134,function()
-        if draft.plan or not P.active or DFUI_Libs.libnameplate:Mode()~="full" then return end
+        if not P.active or DFUI_Libs.libnameplate:Mode()~="full" then return end
         local name=profile:GetText()
         if not string.find(name,"%S") or string.find(name,"[%c|]") then status(ui("badName")) return end
         local raw=DFUI_PlatesCharacter.config
@@ -586,29 +434,32 @@ function P:BuildStyleTools(f,footer)
         status(ui("saved").."  "..name)
     end)
     accountButton("useStyle",512,136,function()
-        close()
         local ok,reason,bad=P:Apply(DFUI_PlatesAccount.profiles[profile:GetText()])
+        pick()
         if bad then status(ui("fix").."  "..D:Label(D:SceneLanguage(),bad.def)) return end
-        status(ok and (ui("applied").." · "..ui("scope")) or reason=="noChanges" and ui("none") or ui("missing"))
+        status(ok and ui("applied") or reason=="noChanges" and ui("none") or ui("missing"))
     end)
     accountButton("undo",660,136,function()
-        close()
-        local ok,reason,bad=P:Apply(DFUI_PlatesCharacter.previous)
+        local ok,reason,bad=P:UndoSelection()
+        pick()
+        if ok and samples.shown and samples.kind=="Plate" then
+            local mode=4
+            for i,name in ipairs(names) do if name==footer.picker.selectedValue then mode=7+i end end
+            samples:Select("Plate",mode)
+        end
         if bad then status(ui("fix").."  "..D:Label(D:SceneLanguage(),bad.def)) return end
-        status(ui(ok and "undone" or reason=="noChanges" and "none" or "noUndo"))
+        if not ok or not DFUI_PlatesCharacter.pendingScene then
+            status(ui(ok and "undone" or reason=="noChanges" and "none" or "noUndo"))
+        end
     end)
     function footer:SyncLabels()
         local lang=D:SceneLanguage()
+        pick()
         if self.lang==lang then return end
         self.lang=lang
         for _,b in ipairs(account) do
             if b.plateKey then b.text:SetText(DFUI.TruncateToWidth(ui(b.plateKey),b:GetWidth()-12,b.text)) end
         end
-        self.preview.text:SetText(ui("preview"))
-        draft.cancel.text:SetText(ui("cancel"))
-        pick(self.index or 1)
-        if draft.plan then sync() end
-        status(ui("scope"))
     end
     footer:SyncLabels()
 end

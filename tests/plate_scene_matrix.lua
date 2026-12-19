@@ -122,7 +122,10 @@ end
 plan=assert(host:ScenePreview("dragonflight"))
 P.classicPlan=plan
 P:Select("Plate",8)
-assert(contains("carry") and contains("attackMarker") and contains("friendlyNameOnly") and contains("totemIcons"))
+assert(contains("original") and contains("scenePvP") and contains("dragonflight") and contains("preview"))
+assert(not contains("carry") and not plan.config.attackMarker and not plan.config.friendlyNameOnly and not plan.config.totemIcons)
+local retained=host:ScenePreview("dragonflight",{true,true,true,false})
+assert(retained.config.totemIcons and D:Retained(retained))
 plan.compare=true P:Repaint()
 assert(contains("original") and not contains("carry"))
 local tools,bar={},CreateFrame("Frame",nil,P.panel)
@@ -130,8 +133,24 @@ host:BuildStyleTools(tools,bar)
 for _,lang in ipairs({"zhCN","enUS",arg[1]}) do
     host.active.config.settingsLanguage=lang
     bar:SyncLabels()
-    assert(bar.preview.text:GetText()==expected[lang])
+    assert(not bar.preview and not bar.classic)
+    assert(bar.picker.selectedValue=="scenePvP")
+    host.active.config.width=177
+    bar:SyncLabels()
+    assert(not bar.picker.selectedValue and bar.picker.text:GetText()==D:SceneText("customScene"))
+    host.active.config.width=86
     assert(bar.picker.choiceLabel("sceneHeal")==D:Text(lang,"sceneHeal"))
     assert(P.pickers.Plate.choiceLabel(nil,11)==D:Text(lang,"sceneHeal"))
 end
+P.classicPlan=nil
+bar.selectScene(2)
+assert(host:SceneIndex()==5 and bar.picker.selectedValue=="sceneTank" and char.pendingScene=="sceneTank")
+host.active=nil host:Login()
+assert(host:SceneIndex()==2 and not char.pendingScene)
+bar.selectScene(1)
+assert(host:SceneIndex()==2 and char.pendingScene=="dragonflight" and contains("reload"))
+host.active=nil host:Login()
+bar:SyncLabels()
+assert(host:SceneIndex()==1 and bar.picker.selectedValue=="dragonflight")
+assert(not host.active.config.attackMarker and host.active.config.inactiveAlpha==.75)
 log("PASS: plate locale, live visibility, input modes, carried options and original",arg[1])

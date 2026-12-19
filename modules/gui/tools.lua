@@ -409,6 +409,14 @@ local function attachChoices(btn, items, choose)
             selectItem(this.itemText)
         end)
     end
+    function btn:SetChoiceHover(callback)
+        self.onChoiceHover=callback
+        local function hook(entry,index)
+            DFUI.env.HookScript(entry,"OnEnter",function() callback(entry.itemText,index) end)
+            DFUI.env.HookScript(entry,"OnLeave",function() callback(nil) end)
+        end
+        for i,entry in ipairs(entries) do hook(entry,i) end
+    end
     popup:SetWidth(width)
     for _, entry in ipairs(entries) do entry:SetWidth(width - 6) end
     local prev = DFUI.tools.CreateButton(popup, "<", 36, 24)
@@ -418,6 +426,7 @@ local function attachChoices(btn, items, choose)
     prev:SetScript("OnClick", function() showPage(offset-visible) end)
     nextPage:SetScript("OnClick", function() showPage(offset+visible) end)
     popup:SetScript("OnHide", function()
+        if btn.onChoiceHover then btn.onChoiceHover(nil) end
         DFUI.gui.SettingsSkin.MenuOpen(btn,false)
         if popup.query then popup.query:ClearFocus() end
         if openList == popup then

@@ -257,12 +257,6 @@ end
 function P:Select(kind,mode,key)
     if not self.shown or not kind then return end
     if not scenes[kind] or (mode and not scenes[kind].options[mode]) then return end
-    if self.classicPlan and DFUI.Plates.cancelScene then
-        if kind~="Plate" or mode and mode<8 then DFUI.Plates.cancelScene()
-        elseif mode and DFUI.PlateSettings.sceneOrder[mode-7]~=self.classicPlan.scene then
-            return self.pickScene(mode-7)
-        end
-    end
     if self.kind~=kind or (mode and self.mode~=mode) then
         self:ReleasePageInputs()
         self.coolTime,self.coolElapsed=nil,nil
@@ -394,7 +388,7 @@ function P:SyncRaidDock()
     dock.legend:SetText(legend)
 end
 local function chooseSample(key,mode)
-    if key=="Plate" and mode>=8 and not P.classicPlan and DFUI.Plates:OpenScenePreview(mode-7) then return end
+    if key=="Plate" and mode>=8 and DFUI.Plates:SelectScene(mode-7) then return end
     P:Select(key,mode)
     jumpObject()
 end
@@ -408,6 +402,9 @@ function P:EnsurePicker(key)
     end)
     picker.text:SetTextColor(unpack(DFUI.Typography.gold))
     if key=="Plate" then
+        picker:SetChoiceHover(function(_,index)
+            DFUI.Plates:HoverScene(index and DFUI.PlateSettings.sceneOrder[index-7] or nil)
+        end)
         picker.choiceLabel=function(value,index)
             if not index then for i,v in ipairs(options) do if value==v then index=i break end end end
             return index and DFUI.PlateSettings:ModeLabel(index) or value

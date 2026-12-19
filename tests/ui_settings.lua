@@ -455,6 +455,17 @@ do
     S:EnsureSettingsTab(17)
     assert(count==table.getn(frames))
 end
+do
+    local reload,close=base.reloadBtn,base.closeButton
+    assert(reload.parent==base.subFrame and reload.relative==close and reload.point=="LEFT" and reload.x<0)
+    assert(reload.w==close.w and reload.h==close.h and reload.text:GetText()=="重载")
+    local original,calls=ReloadUI,0
+    ReloadUI=function() calls=calls+1 end
+    fire(reload,"OnClick")
+    ReloadUI=original
+    assert(calls==1)
+    log("PASS: settings footer reload beside close",arg[1],fontScale)
+end
 -- Identify all four controls by their settings keys across localized punctuation.
 do
     local right
@@ -2556,45 +2567,30 @@ local function previewTests()
         assert(host.active.config.width==222)
         local footer=gui.footer
         local before,backup=DFUI_PlatesCharacter.config,DFUI_PlatesCharacter.previous
-        -- The picker remembers the most recent scene. Check the Dragonflight plan here.
-        P:Select("Plate",8)
-        fire(footer.preview,"OnClick")
-        local draft=footer.classic
-        assert(draft:IsShown() and P.classicPlan and P.classicGeometry and P.mode==8)
-        assert(P.classicGeometry.important and P.classicPlan.config.prioritizeDebuffs)
-        assert(P.classicGeometry.w==86*(P.classicPlan.config.targetZoom and 1.4 or 1))
-        assert(DFUI_PlatesCharacter.config==before and DFUI_PlatesCharacter.previous==backup)
-        checkBounds("classic preview")
-        fire(draft.options[3],"OnClick")
-        assert(not draft.plan.groups[3])
-        assert(not P.classicGeometry.important and not draft.plan.config.prioritizeDebuffs)
-        fire(draft.cancel,"OnClick")
-        assert(not P.classicPlan and host.active.config.width==222 and DFUI_PlatesCharacter.previous==backup)
+        local char=DFUI_PlatesCharacter
+        assert(not footer.preview and not footer.classic)
+        P:Select("Plate",4)
         for i,key in ipairs(DFUI.PlateSettings.sceneOrder) do
-            P:Select("Plate",7+i)
-            fire(footer.preview,"OnClick")
-            assert(draft.plan.scene==key and footer.profile.hidden and P.mode==7+i)
-            fire(draft.compare,"OnClick")
-            assert(draft.plan.compare and draft.apply.disabled and not P.classicGeometry)
-            checkBounds("compare "..key)
-            fire(draft.compare,"OnClick")
-            assert(P.classicGeometry and not draft.apply.disabled)
-            fire(draft.list,"OnClick")
-            assert(draft.details and draft.item:IsShown())
-            local field=draft.plan.choices[1].field
-            local n=table.getn(draft.plan.rows)
-            fire(draft.item,"OnClick")
-            assert(table.getn(draft.plan.rows)==n-1 and draft.plan.excluded[field.path])
-            assert(draft.plan.config[field.def.key]==draft.plan.original[field.def.key])
-            fire(draft.next,"OnClick") assert(draft.cursor==2)
-            fire(draft.prev,"OnClick") assert(draft.cursor==1)
-            fire(draft.cancel,"OnClick")
-            assert(not P.classicPlan and not footer.profile.hidden and DFUI_PlatesCharacter.config==before)
-            assert(DFUI_PlatesCharacter.previous==backup)
+            local entry
+            for _,widget in ipairs(frames) do
+                if widget.parent==footer.picker.popup and widget.itemText==key then entry=widget end
+            end
+            fire(assert(entry),"OnEnter")
+            assert(P.hoverScene==key and P.classicGeometry and not char.pendingScene)
+            checkBounds("hover "..key)
+            fire(entry,"OnLeave")
+            assert(not P.hoverScene and P.mode==4)
+            fire(entry,"OnClick")
+            assert(char.pendingScene==key and footer.picker.selectedValue==key)
+            assert(char.config==before and char.previous==backup and host.active.config.width==222)
+            fire(actions[DFUI.PlateSettings:SceneText("undo")],"OnClick")
+            assert(not char.pendingScene and char.config==before and char.previous==backup)
         end
-        P:Select("Plate",8)
-        fire(footer.preview,"OnClick")
-        fire(draft.apply,"OnClick")
+        footer.selectScene(1)
+        local editor=host.active.gui
+        host.active=nil host:Login()
+        host.active.gui=editor
+        assert(not char.pendingScene and char.previous==before)
         assert(host.active.config.width==86 and host.active.config.plateLayout=="dragonflight")
         assert(host.active.config.importantCasts and host.active.config.prioritizeDebuffs)
         assert(S:PlateMode("dfui.friendlyNameOnly")==2 and S:PlateMode("dfui.nameOnlyThrough")==2)
@@ -2606,7 +2602,7 @@ local function previewTests()
         checkBounds("friendly name only")
         fire(actions[DFUI.PlateSettings:SceneText("undo")],"OnClick")
         assert(host.active.config.width==222 and host.active.config.plateLayout=="legacyLayout")
-        log("PASS: Classic plate draft, live preview, group toggle, cancel, apply and undo")
+        log("PASS: Plate hover, pending selection, reload and undo")
         -- Applying a profile replaces the live configuration, including its test-only read proxy.
         host.active.config=dofile("tests/plate_trace.lua")(host.active.config)
         assert(host:Edit(width.field,tostring(current)))
@@ -3835,33 +3831,14 @@ local function workspaceTests()
         local before=char.config
         input:StepChoice(-1)
         local bar=assert(W.styleBar)
-        local draft=bar.classic
-        assert(bar:IsShown() and draft.plan and draft.plan.scene=="dragonflight" and sample.mode==8)
-        assert(input.selectedValue=="dragonflight" and char.config==before and char.previous==saved)
-        for i=1,3 do assert(string.sub(draft.options[i].text:GetText(),1,3)=="[x]") end
-        fire(draft.compare,"OnClick")
-        assert(sample.classicGeometry.h==8 and not sample.classicGeometry.above and draft.apply.disabled)
-        fire(draft.cancel,"OnClick")
-        assert(char.config==before and not draft.plan and host.active.config.blizzardBorder)
-        assert(string.find(sample.caption:GetText(),DFUI.PlateSettings:SceneText("original"),1,true))
-        assert(not string.find(sample.caption:GetText(),DFUI.PlateSettings:SceneText("dragonflight"),1,true))
+        assert(bar:IsShown() and char.pendingScene=="dragonflight" and sample.mode==8)
+        assert(char.config==before and char.previous==saved and host.active.config.blizzardBorder)
+        assert(host:UndoSelection() and not char.pendingScene)
         W:Styles(false)
         sample:Select("Plate",7)
         sample.pickers.Plate:StepChoice(1)
-        assert(bar:IsShown() and draft.plan and sample.mode==8 and char.config==before)
-        fire(draft.apply,"OnClick")
-        local c=host.active.config
-        assert(char.previous==before and c.width==86 and c.healthHeight==4 and not c.blizzardBorder)
-        assert(c.borderSize==1 and c.targetHighlight and not c.targetGlow and c.debuffPosition=="TOP")
-        assert(char.config.dfui.plateLayout=="dragonflight" and input.text:GetText()==DFUI.PlateSettings:SceneText("dragonflight"))
-        assert(host:Apply(char.previous) and W.SameSnapshot(char.config,partial))
-        input:StepChoice(1)
-        assert(host.active.config.plateLayout=="legacyLayout" and not draft.plan)
-        input:StepChoice(1)
-        assert(draft.plan and input.selectedValue=="legacyLayout" and host.active.config.plateLayout=="legacyLayout")
-        fire(draft.cancel,"OnClick")
-        input:StepChoice(-1)
-        assert(W.SameSnapshot(char.config,partial) and not draft.plan)
+        assert(bar:IsShown() and char.pendingScene=="dragonflight" and char.config==before)
+        assert(host:UndoSelection())
         assert(host:Apply(saved))
         char.previous=backup
         W:Styles(false)
@@ -3871,38 +3848,20 @@ local function workspaceTests()
     assert(W.styleBar:IsShown() and W.styleBar.profile)
     do
         local bar=W.styleBar
-        local draft=bar.classic
         local char=DFUI_PlatesCharacter
         local old,backup=char.config,char.previous
-        bar.picker:StepChoice(1)
-        assert(draft.plan.scene=="sceneTank" and sample.mode==9)
+        bar.selectScene(2)
+        assert(char.pendingScene=="sceneTank" and sample.mode==9)
         sample.pickers.Plate:StepChoice(1)
-        assert(draft.plan.scene=="sceneDamage" and sample.mode==10)
-        fire(draft.options[1],"OnClick")
-        assert(not draft.plan.groups[1])
-        fire(draft.list,"OnClick")
-        assert(draft.plan.choices[1].group==1 and not draft.plan.choices[1].selected)
-        fire(draft.item,"OnClick")
-        local n=0
-        for _,change in ipairs(draft.plan.rows) do if change.group==1 then n=n+1 end end
-        assert(n==1,"re-enabling a single field also enabled its group")
-        old.testStale="changed"
-        fire(draft.apply,"OnClick")
-        assert(draft.plan and draft.plan.before.testStale=="changed" and char.config==old and char.previous==backup)
-        old.testStale=nil
+        assert(char.pendingScene=="sceneDamage" and sample.mode==10)
+        assert(DFUI.Plates:UndoSelection() and char.pendingScene=="sceneTank")
+        assert(DFUI.Plates:UndoSelection() and not char.pendingScene)
         local was=pfUI
         pfUI={nameplates={}}
-        arg1=.3 fire(draft,"OnUpdate")
-        assert(not draft.plan and not sample.classicPlan and char.config==old and char.previous==backup)
+        bar.selectScene(4)
+        assert(not char.pendingScene and char.config==old and char.previous==backup)
         pfUI=was
-        sample:Select("Plate",11)
-        fire(bar.preview,"OnClick")
-        assert(draft.plan.scene=="sceneHeal" and draft.plan.config.friendlyNameOnly)
-        fire(draft.apply,"OnClick")
-        assert(char.previous==old and DFUI.Plates.active.config.friendlyNameOnly and not draft.plan)
-        assert(DFUI.Plates:Apply(char.previous) and not char.previous and W.SameSnapshot(char.config,old))
-        char.previous=backup
-        log("PASS: workspace scene picker, single-field restore, stale draft, takeover, apply and undo")
+        log("PASS: workspace scene selection, pending undo and external takeover")
     end
     fire(sample.resize,"OnClick")
     assert(not W.side and sample.large and W.styleBar:IsShown())

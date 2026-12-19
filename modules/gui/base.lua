@@ -213,12 +213,18 @@ DFUI:NewMod("Gui-base", 2, function()
             updateProfile()
 
             self.fpsText=T.CreateFont(self.subFrame,12,"",DFUI.Typography.hint)
-            self.fpsText:SetPoint("RIGHT", self.subFrame, "RIGHT", -122, 0)
             local close=T.CreateButton(self.subFrame,"关闭",96,22,true,DFUI.Typography.gold)
             skin.Button(close,true)
             close:SetPoint("BOTTOMRIGHT",self.subFrame,"BOTTOMRIGHT",-6,16)
             close:SetScript("OnClick",function() self.mainFrame:Hide() self.titleFrame:Hide() end)
             self.closeButton=close
+
+            local reload=T.CreateButton(self.subFrame,"重载",96,22,true,DFUI.Typography.gold)
+            skin.Button(reload,true)
+            reload:SetPoint("RIGHT",close,"LEFT",-8,0)
+            reload:SetScript("OnClick",function() ReloadUI() end)
+            self.reloadBtn=reload
+            self.fpsText:SetPoint("RIGHT",reload,"LEFT",-20,0)
 
             self.subFrame:SetScript("OnUpdate", function()
                 if (this.fpsTimer or 0) > GetTime() then return end

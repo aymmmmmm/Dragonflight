@@ -1272,16 +1272,22 @@ local function sceneCaption(scene,style,draft)
     elseif scene=="scenePvP" and not db.classColor then hint=t("colorsOff")
     elseif not style.castbar or style.castTargetOnly then hint=t(style.castbar and "onlyCast" or "castOff")
     elseif not style.showDebuffs then hint=t("debuffOff")
-    elseif not draft then hint=t("applyVia")
+    elseif not draft and not (DFUI_PlatesCharacter and DFUI_PlatesCharacter.pendingScene==scene) then hint=t("applyVia")
     else hint=style.width.." × "..style.healthHeight end
     local kept=draft and not draft.compare and DFUI.PlateSettings:Retained(draft)
-    return t(scene).." · "..status.." · "..hint..(kept and " · "..kept or "")
+    local title=t(scene).." · "..status
+    if DFUI_PlatesCharacter and DFUI_PlatesCharacter.pendingScene==scene and not draft then
+        title=t(scene).." · "..t("reload")
+    elseif draft and not draft.compare and draft.rows[1] then
+        local current=DFUI.PlateSettings.sceneOrder[DFUI.Plates:SceneIndex() or 0]
+        title=t("original").." "..t(current or "customScene").." · "..t("preview").." "..t(scene)
+    end
+    return title.." · "..hint..(kept and " · "..kept or "")
 end
 local function renderScene(self,scene)
     local host=DFUI.Plates
-    local draft=self.classicPlan
+    local draft=self.hoverScene and host:ScenePreview(scene) or self.classicPlan
     if draft and not host:SceneCurrent(draft) then
-        if host.cancelScene then host.cancelScene() end
         draft=nil
     end
     local plan=draft or host:ScenePreview(scene)
@@ -1310,9 +1316,9 @@ function P:Plate(mode,actor,style)
     if not actor then
         self.classicGeometry=nil
         if lib:Mode()=="external" then
-            if DFUI.Plates.cancelScene then DFUI.Plates.cancelScene() end
             return plateText("external")
         end
+        if self.hoverScene then return renderScene(self,self.hoverScene) end
         if mode>=8 then return renderScene(self,DFUI.PlateSettings.sceneOrder[mode-7]) end
         style=DFUI.Plates.active and DFUI.Plates.active.config
     end

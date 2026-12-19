@@ -355,7 +355,7 @@ do
     assert(table.getn(D.sceneOrder)==5)
     local applied=0
     local apply=host.Apply
-    function host:Apply(value) applied=applied+1 return apply(self,value) end
+    function host:Apply(value,overrides) applied=applied+1 return apply(self,value,overrides) end
     for _,scene in ipairs(D.sceneOrder) do
         assert(D:Text(locale,scene)~=scene)
         local char={config=copy(raw),previous={future=3}}
@@ -423,6 +423,65 @@ do
     char.config={}
     assert(host:ApplyScene(host:ScenePreview("sceneTank")))
     local first=copy(char.config)
+    local back=assert(host:ScenePreview("dragonflight"))
+    assert(not back.config.attackMarker and back.config.inactiveAlpha==.75)
+    assert(host:SceneIndex()==2)
+    assert(host:ApplyScene(back) and host:SceneIndex()==1)
+    assert(host:Apply(char.previous) and equal(first,char.config) and host:SceneIndex()==2)
+    for _,key in ipairs(D.sceneOrder) do
+        local slot={config=copy(raw)}
+        login(slot)
+        local base=host:ScenePreview("dragonflight").config
+        assert(host:ApplyScene(host:ScenePreview(key)))
+        login(slot)
+        assert(equal(host:ScenePreview("dragonflight").config,base))
+    end
+    for _,from in ipairs(D.sceneOrder) do
+        for _,to in ipairs(D.sceneOrder) do
+            local slot={config=copy(raw)}
+            login(slot)
+            local expected=host:ScenePreview(to).config
+            assert(host:ApplyScene(host:ScenePreview(from)))
+            local nextPlan=assert(host:ScenePreview(to))
+            assert(equal(nextPlan.config,expected))
+            local live,prior=host.active,copy(slot)
+            assert(host:QueueScene(to))
+            assert(host.active==live and equal(slot.config,prior.config) and equal(slot.previous,prior.previous))
+            local reloaded=copy(slot)
+            login(reloaded)
+            assert(not reloaded.pendingScene and equal(host.active.config,expected))
+            if nextPlan.rows[1] then
+                assert(equal(reloaded.previous,prior.config))
+                assert(host:UndoSelection() and equal(reloaded.config,prior.config))
+            else
+                assert(equal(reloaded.previous,prior.previous))
+            end
+            login(prior)
+            slot=prior
+            if nextPlan.rows[1] then assert(host:ApplyScene(host:ScenePreview(to))) end
+            login(slot)
+            assert(equal(host.active.config,expected))
+        end
+    end
+    log("PASS: 25 pending preset transitions, isolated reload and undo")
+    -- A manual edit after applying Tank must survive a return to Classic.
+    local edited={config=copy(raw)}
+    login(edited)
+    assert(host:ApplyScene(host:ScenePreview("sceneTank")))
+    edited.config.nameplates.notargalpha="0.60"
+    login(edited)
+    local classic=host:ScenePreview("dragonflight")
+    assert(classic.config.inactiveAlpha==.60 and not classic.config.attackMarker)
+    assert(classic.config.castTargetOnly and not host:SceneIndex())
+    local partial=host:ScenePreview("dragonflight",nil,{["dfui.attackMarker"]=true})
+    assert(partial.config.attackMarker and partial.config.castTargetOnly)
+    assert(host:ApplyScene(partial) and host.active.config.attackMarker)
+    assert(not host:ScenePreview("dragonflight").config.attackMarker)
+    login({config=copy(first),previous={unrelated=true}})
+    assert(host:ScenePreview("dragonflight").config.attackMarker)
+    login({config=copy(first),previous={}})
+    assert(not host:ScenePreview("dragonflight").config.attackMarker)
+    login(char)
     assert(host:ApplyScene(host:ScenePreview("sceneHeal")))
     assert(host:Apply(char.previous) and equal(first,char.config) and not char.previous)
     assert(equal(D.scenes,sceneDefaults) and equal(D.dragonflight,baseDefaults) and equal(D.presets,presets))
