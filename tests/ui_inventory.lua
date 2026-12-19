@@ -71,6 +71,9 @@ function UIParent:GetHeight() return 768 end
 function UIParent:GetEffectiveScale() return 1 end
 function UIParent:IsVisible() return true end
 function UIParent:GetWidth() return 1366 end
+local realScreenSize=DFUI.GetScreenSizeFor
+-- Existing fixtures specify logical layout extents directly.
+function DFUI:GetScreenSizeFor() return UIParent:GetWidth(),UIParent:GetHeight() end
 function GetMoney() return 159245 end
 function date() return "2026-12-12" end
 function IsBagOpen() return false end
@@ -188,6 +191,26 @@ do
     local scale=DFUI.tempDB.Bags.inventoryScale
     function w:GetLeft() return self.x end
     function w:GetTop() return self.y end
+    local oldCVar,oldSize,oldScale,oldWidth=GetCVar,DFUI.GetScreenSizeFor,UIParent.GetEffectiveScale,UIParent.GetWidth
+    DFUI.GetScreenSizeFor=realScreenSize
+    function GetCVar(key)
+        if key=="gxResolution" then return "2560x1440" end
+        if key=="uiScale" then return "0.87" end
+        if key=="useUiScale" then return "1" end
+        return oldCVar(key)
+    end
+    function UIParent:GetEffectiveScale() return .87 end
+    function UIParent:GetWidth() return 768*16/9 end
+    local extent=UIParent:GetWidth()/.87
+    assert(math.abs((UIParent:GetWidth()-extent)*.87+177.5)<.01)
+    for _,gap in ipairs({0,40}) do
+        w:GetScript("OnDragStart")()
+        w.x=(extent-gap)/w.scale-w.width
+        w:GetScript("OnDragStop")()
+        I:Refresh()
+        assert(math.abs((w.x+w.width)*w.scale+gap-extent)<.01)
+    end
+    GetCVar,DFUI.GetScreenSizeFor,UIParent.GetEffectiveScale,UIParent.GetWidth=oldCVar,oldSize,oldScale,oldWidth
     w:GetScript("OnDragStart")()
     local oldStop=w.StopMovingOrSizing
     function w:StopMovingOrSizing() self.x=100 end

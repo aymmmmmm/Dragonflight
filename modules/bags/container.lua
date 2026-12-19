@@ -304,6 +304,9 @@ function I:Command(input)
     if not self:Active() then self:Message("请启用 DFUI 背包并关闭 Bagshui 后重载") return end
     local cmd=string.lower(input or "")
     if cmd=="status" then self:SearchStatus()
+    elseif cmd=="drag" then
+        self.traceNextDrag=true
+        self:Message("下次拖动组合背包时记录位移。卡住后继续向右拖，再松手。")
     elseif modes[cmd] then
         if self.job then self:Message("请先停止整理") return end
         if cmd~="separate" then self.managing=nil end

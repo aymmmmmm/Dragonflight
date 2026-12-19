@@ -6,6 +6,37 @@ local function action(w,x,width,title,fn)
     return b
 end
 
+-- One drag only. Compare cursor and frame in the same unscaled coordinates.
+local function traceDrag(w)
+    I.traceNextDrag=nil
+    local probe=w.dragProbe or CreateFrame("Frame",nil,UIParent)
+    w.dragProbe=probe
+    local x=GetCursorPosition()
+    local left=w:GetLeft()*w:GetEffectiveScale()
+    local generation=w.generation or 0
+    local peak,travel,gap,refresh=-1,0,0,0
+    local function sample()
+        local dx=GetCursorPosition()-x
+        if dx<=peak or not w:GetLeft() then return end
+        peak=dx
+        local scale=w:GetEffectiveScale()
+        travel=w:GetLeft()*scale-left
+        gap=DFUI:GetScreenSizeFor(UIParent)*UIParent:GetEffectiveScale()-(w:GetLeft()+w:GetWidth())*scale
+        refresh=(w.generation or 0)-generation
+    end
+    sample()
+    probe:SetScript("OnUpdate",sample)
+    probe:Show()
+    w.finishTrace=function()
+        sample()
+        probe:Hide()
+        probe:SetScript("OnUpdate",nil)
+        w.finishTrace=nil
+        I:Message(string.format("拖动峰值  鼠标 %.1f  背包 %.1f  右侧剩余 %.1f  刷新 %d  缩放 %.3f/%.3f",
+            peak,travel,gap,refresh,UIParent:GetEffectiveScale(),w:GetEffectiveScale()))
+    end
+end
+
 local function base(name,width,archive,close)
     -- Inventory owns a compact portrait. Avoid the equipment panel's large socket.
     local w=DFUI.CreatePaperDollFrame(name,UIParent,width,220,2)
@@ -15,9 +46,14 @@ local function base(name,width,archive,close)
     w:EnableMouse(true)
     w:SetMovable(true)
     w:RegisterForDrag("LeftButton")
-    w:SetScript("OnDragStart",function() w.moving=true w:StartMoving() end)
+    w:SetScript("OnDragStart",function()
+        if w==I.pack and I.traceNextDrag then traceDrag(w) end
+        w.moving=true
+        w:StartMoving()
+    end)
     w:SetScript("OnDragStop",function()
         if not w.moving then return end
+        if w.finishTrace then w.finishTrace() end
         -- StopMovingOrSizing may switch to a right-relative anchor. Capture the
         -- visible drop before that switch and normalize it before the next render.
         local left,top
@@ -26,7 +62,7 @@ local function base(name,width,archive,close)
         w.moving,w.moved=nil,true
         if w==I.pack and left and top then
             local scale=w:GetScale()
-            local edge=UIParent:GetWidth()/scale-w:GetWidth()
+            local edge=DFUI:GetScreenSizeFor(UIParent)/scale-w:GetWidth()
             w.atRight=(edge-left)*scale*UIParent:GetEffectiveScale()<=1
             w:ClearAllPoints()
             w:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",w.atRight and edge or left,top)
@@ -135,10 +171,10 @@ function I:OpenHistory(area)
 end
 
 
--- Keep both live grids inside the viewport. UIParent dimensions
--- are already in UI units. Offsets on scaled frames use the child's scale.
+-- This client reports unscaled UIParent dimensions. Use the same scaled
+-- coordinate extent for layout and drag release, then apply child scale once.
 local function fit(w,height)
-    local width,screen=UIParent:GetWidth(),UIParent:GetHeight()
+    local width,screen=DFUI:GetScreenSizeFor(UIParent)
     local vault=I.bankState and I.vault
     local dual=vault and I:Shown() and not w.archive
     local bank=w==I.vault
