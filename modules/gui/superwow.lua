@@ -8,6 +8,7 @@ DFUI:NewDefaults("SuperWoW", {
     shiftloot = {false},
     clickthrough = {false},
     fov = {1.5},
+    resetFov = {false}, -- 仅在玩家主动恢复默认视野后的下一次重载生效
     backgroundsound = {false},
     lootSparkle = {false},
     selectionCircleStyle = {1},
@@ -83,7 +84,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
     options.fov=option("fov","视觉设置","视野范围（需重载）","调整游戏画面的可见范围。")
     options.selectionCircleStyle=option("selectionCircleStyle","视觉设置","选择光圈样式","")
     options.backgroundsound=option("backgroundsound","声音设置","背景声音","游戏在后台运行时继续播放声音。")
-    options.uncapSounds=option("uncapSounds","声音设置","增加声音通道数","开启时设为 64 个通道，关闭时设为 12 个通道。")
+    options.uncapSounds=option("uncapSounds","声音设置","增加声音通道数","开启时设为 64 个通道，关闭时恢复开启前记录的通道数。")
     local enhFeatures = {
         {key = "castTracking", label = "施法追踪", desc = "按施法者追踪施法和引导进度，重载界面后生效。"},
         {key = "macroExtend",    label = "扩展宏上限至 511 字符",       desc = "将宏编辑框的字符上限从 255 提高至 511。"},
@@ -139,6 +140,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         if not SUPERWOW_VERSION then return end
         local val = DFUI:GetTempDB("SuperWoW", "fov")
         SetCVar("FoV", val or 1.5)
+        self.fovApplied = val ~= DFUI.defaults.SuperWoW.fov[1]
     end
 
     function Setup:ApplyBackgroundSound()
@@ -159,17 +161,67 @@ DFUI:NewMod("Gui-superwow", 3, function()
         SetCVar("SelectionCircleStyle", tostring(val or 1))
     end
 
+    local channels = {"SoundSoftwareChannels", "SoundMaxHardwareChannels"}
+    local function readChannel(key)
+        if not GetCVar then return end
+        local ok, value = pcall(GetCVar, key)
+        if ok and tonumber(value) then return tostring(value) end
+    end
+
     function Setup:ApplyUncapSounds()
         if not SUPERWOW_VERSION then return end
-        local val = DFUI:GetTempDB("SuperWoW", "uncapSounds")
-        if val then
+        local saved = DFUI_DB_SETUP.superwowChannels
+        if DFUI:GetTempDB("SuperWoW", "uncapSounds") then
+            -- 登录或重载时不能用已经放大的通道数覆盖原值。
+            if type(saved) ~= "table" then
+                saved = {}
+                DFUI_DB_SETUP.superwowChannels = saved
+            end
+            for _,key in ipairs(channels) do
+                local value = readChannel(key)
+                if value and tonumber(value) ~= 64 then saved[key] = value end
+            end
             SetCVar("UncapSounds", "1")
-            SetCVar("SoundSoftwareChannels", "64")
-            SetCVar("SoundMaxHardwareChannels", "64")
+            for _,key in ipairs(channels) do SetCVar(key, "64") end
         else
             SetCVar("UncapSounds", "0")
-            SetCVar("SoundSoftwareChannels", "12")
-            SetCVar("SoundMaxHardwareChannels", "12")
+            if type(saved) == "table" then
+                for _,key in ipairs(channels) do
+                    if tonumber(saved[key]) and tonumber(readChannel(key) or "") == 64 then
+                        SetCVar(key, saved[key])
+                    end
+                end
+            end
+            DFUI_DB_SETUP.superwowChannels = nil
+        end
+    end
+
+    -- 旧档案也会补齐所有默认值。只有非默认项代表已有配置。
+    local clientOptions = {
+        autoloot=Setup.ApplyAutoloot, shiftloot=Setup.ApplyAutoloot,
+        clickthrough=Setup.ApplyClickthrough, fov=Setup.ApplyFov,
+        backgroundsound=Setup.ApplyBackgroundSound, lootSparkle=Setup.ApplyLootSparkle,
+        selectionCircleStyle=Setup.ApplySelectionCircle, uncapSounds=Setup.ApplyUncapSounds,
+    }
+    function Setup:ApplySetting(key)
+        if key == "fov" then
+            DFUI:SetTempDBNoCallback("SuperWoW", "resetFov",
+                self.fovApplied == true and DFUI:GetTempDB("SuperWoW", key) == DFUI.defaults.SuperWoW.fov[1])
+            return
+        end
+        local apply = clientOptions[key]
+        if apply and SUPERWOW_VERSION then apply(self) end
+    end
+    function Setup:ApplySavedSettings()
+        local applied = {}
+        for key,apply in pairs(clientOptions) do
+            local value = DFUI:GetTempDB("SuperWoW", key)
+            local reset = key == "fov" and DFUI:GetTempDB("SuperWoW", "resetFov")
+            if value ~= nil and (reset or value ~= DFUI.defaults.SuperWoW[key][1]) and not applied[apply] then
+                apply(self)
+                if reset then DFUI:SetTempDBNoCallback("SuperWoW", "resetFov", false) end
+                applied[apply] = true
+            end
         end
     end
 
@@ -341,7 +393,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         [4] = "经典朝向圆形",
     }
 
-    -- 搜索恢复、撤销和外部快捷设置也会在页面未打开时发生。
+    -- 控件同步只更新显示，打开页面、取消确认都不应写客户端设置。
     function Setup:SyncSetting(key,w,v)
         if not SUPERWOW_VERSION then return end
         if w then
@@ -353,12 +405,6 @@ DFUI:NewMod("Gui-superwow", 3, function()
             else w:SetChecked(v) end
             self.syncing=nil
         end
-        if key=="autoloot" or key=="shiftloot" then self:ApplyAutoloot()
-        elseif key=="selectionCircleStyle" then self:ApplySelectionCircle()
-        elseif key=="clickthrough" then self:ApplyClickthrough()
-        elseif key=="lootSparkle" then self:ApplyLootSparkle()
-        elseif key=="backgroundsound" then self:ApplyBackgroundSound()
-        elseif key=="uncapSounds" then self:ApplyUncapSounds() end
     end
 
     local function build()
@@ -370,7 +416,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         local statusFont = Setup.status or DFUI.tools.CreateFont(panel, 13, "", DESC_COLOR, "CENTER")
         statusFont:SetPoint("TOP", panel, "TOP", 0, -yPos)
         if hasSuperWoW then
-            statusFont:SetText("SuperWoW v" .. tostring(SUPERWOW_VERSION) .. " 已检测到")
+            statusFont:SetText("SuperWoW v" .. tostring(SUPERWOW_VERSION) .. " 已检测到 · 默认项登录时沿用客户端设置")
             statusFont:SetTextColor(0.4, 1, 0.4)
         else
             statusFont:SetText("未检测到 SuperWoW — 请在登录器中开启增强模式")
@@ -454,7 +500,6 @@ DFUI:NewMod("Gui-superwow", 3, function()
             end
             if work and work:GuardChoice("SuperWoW",key,checked,apply) then return end
             apply()
-            Setup:ApplyAutoloot()
         end
         cbAutoloot:SetScript("OnClick",function() chooseLoot("autoloot","shiftloot",cbAutoloot,cbShiftloot) end)
         cbShiftloot:SetScript("OnClick",function() chooseLoot("shiftloot","autoloot",cbShiftloot,cbAutoloot) end)
@@ -464,7 +509,6 @@ DFUI:NewMod("Gui-superwow", 3, function()
         cbClick, consumed = AddCheckboxRow(cat1Panel, iy, "clickthrough", options.clickthrough.title, options.clickthrough.note, function()
             local checked = this:GetChecked() and true or false
             DFUI.gui.Settings:Write("SuperWoW", "clickthrough", checked)
-            Setup:ApplyClickthrough()
         end)
         iy = iy + consumed
 
@@ -473,7 +517,6 @@ DFUI:NewMod("Gui-superwow", 3, function()
         cbSparkle, consumed = AddCheckboxRow(cat1Panel, iy, "lootSparkle", options.lootSparkle.title, options.lootSparkle.note, function()
             local checked = this:GetChecked() and true or false
             DFUI.gui.Settings:Write("SuperWoW", "lootSparkle", checked)
-            Setup:ApplyLootSparkle()
         end)
 
         cat1Height=iy+consumed+15
@@ -519,7 +562,6 @@ DFUI:NewMod("Gui-superwow", 3, function()
             local rounded = math.floor(newValue + 0.5)
             sliderCircle.valueText:SetText(string.format("%d", rounded))
             DFUI.gui.Settings:Write("SuperWoW", "selectionCircleStyle", rounded)
-            Setup:ApplySelectionCircle()
             if circleDescFont then
                 circleDescFont:SetText(circleStyles[rounded] or "")
             end
@@ -546,7 +588,6 @@ DFUI:NewMod("Gui-superwow", 3, function()
         cbBgSound, consumed = AddCheckboxRow(cat3Panel, iy, "backgroundsound", options.backgroundsound.title, options.backgroundsound.note, function()
             local checked = this:GetChecked() and true or false
             DFUI.gui.Settings:Write("SuperWoW", "backgroundsound", checked)
-            Setup:ApplyBackgroundSound()
         end)
         iy = iy + consumed
 
@@ -555,7 +596,6 @@ DFUI:NewMod("Gui-superwow", 3, function()
         cbUncap, consumed = AddCheckboxRow(cat3Panel, iy, "uncapSounds", options.uncapSounds.title, options.uncapSounds.note, function()
             local checked = this:GetChecked() and true or false
             DFUI.gui.Settings:Write("SuperWoW", "uncapSounds", checked)
-            Setup:ApplyUncapSounds()
         end)
 
         cat3Height=iy+consumed+10
@@ -626,13 +666,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
 
                 -- Apply settings if SuperWoW is present
                 if SUPERWOW_VERSION then
-                    Setup:ApplyAutoloot()
-                    Setup:ApplyClickthrough()
-                    Setup:ApplyFov()
-                    Setup:ApplyBackgroundSound()
-                    Setup:ApplyLootSparkle()
-                    Setup:ApplySelectionCircle()
-                    Setup:ApplyUncapSounds()
+                    Setup:ApplySavedSettings()
                     Setup:InstallHooks()
                     -- 只有提前访问过未就绪页面时才需要刷新该页。
                     if Setup.warning and Base.selectedTab==6 then

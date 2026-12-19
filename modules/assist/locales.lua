@@ -99,10 +99,7 @@ local enUS = {
     ["guildCombatAlert"]    = "Guild Combat Broadcast",
     ["guildCombatAlertDesc"]= "Auto-post meme-style alerts to guild chat at 20%/10% HP, on death, and after surviving a dangerous fight. Works for any character.",
     ["guildSimMode"]        = "Simulation Mode (preview only)",
-    ["guildSimModeDesc"]    = "Enable simulation before using /dfgb for a local preview. With simulation off, samples are sent to guild chat.",
-    ["gbTestOn"]            = "Samples queued for guild chat.",
-    ["gbTestLocal"]         = "Samples queued for local preview only.",
-    ["gbTestOff"]           = "Enable 'Guild Combat Broadcast' first (Assist panel).",
+    ["guildSimModeDesc"]    = "Simulation keeps live combat alerts local. /dfgb always previews locally.",
 
     -- messages
     ["learnReplaceFmt"]= "Slot #%s updated to %s (%s)",
@@ -221,10 +218,7 @@ local zhCN = {
     ["guildCombatAlert"]    = "公会战斗播报",
     ["guildCombatAlertDesc"]= "生命值降至 20% 或 10%、阵亡或脱险时，自动向公会频道发送幽默战报。",
     ["guildSimMode"]        = "模拟模式（仅自己可见）",
-    ["guildSimModeDesc"]    = "如需仅在本地预览，请先开启模拟模式，再输入 /dfgb。关闭模拟模式时，样例也会发送到公会频道。",
-    ["gbTestOn"]            = "样例已加入公会播报队列。",
-    ["gbTestLocal"]         = "样例仅在本地预览，不会发送到公会频道。",
-    ["gbTestOff"]           = "请先在「辅助功能」中开启「公会战斗播报」。",
+    ["guildSimModeDesc"]    = "开启后，实际战斗播报也仅自己可见。/dfgb 测试始终只在本地显示。",
 
     -- messages
     ["learnReplaceFmt"]= "动作条第 %s 格已更新为 %s（%s）",

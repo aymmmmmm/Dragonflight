@@ -527,8 +527,32 @@ do
     SUPERWOW_VERSION=1
     fire(timer,"OnUpdate")
     assert(not timer:GetScript("OnUpdate") and not sw.init and not fov.widget)
-    assert(cv.FoV and cv.SelectionCircleStyle and cv.BackgroundSound and cv.LootSparkle and cv.UncapSounds)
-    assert(click==0 and loot==0 and SetItemRef("spell:1")=="enchant:1")
+    assert(calls==0 and not click and not loot and SetItemRef("spell:1")=="enchant:1")
+    S:Sync(S.entries["SuperWoW.backgroundsound"])
+    assert(calls==0)
+    local prefs=DFUI.tempDB.SuperWoW
+    S:Write("SuperWoW","fov",1.8)
+    S:Write("SuperWoW","fov",1.5)
+    sw:ApplySavedSettings()
+    assert(calls==0 and not prefs.resetFov)
+    prefs.fov=1.85
+    sw:ApplySavedSettings()
+    assert(calls==1 and cv.FoV==1.85 and not click and not loot)
+    S:Write("SuperWoW","fov",1.5)
+    assert(calls==1 and prefs.resetFov)
+    sw:ApplySavedSettings()
+    sw:ApplySavedSettings()
+    assert(calls==2 and cv.FoV==1.5 and not prefs.resetFov)
+    local get=GetCVar
+    GetCVar=function(key) return cv[key] end
+    cv.SoundSoftwareChannels,cv.SoundMaxHardwareChannels="24","32"
+    S:Shortcut("SuperWoW","uncapSounds",true)
+    assert(cv.SoundSoftwareChannels=="64" and cv.SoundMaxHardwareChannels=="64")
+    sw:ApplySavedSettings()
+    S:Shortcut("SuperWoW","uncapSounds",false)
+    assert(cv.SoundSoftwareChannels=="24" and cv.SoundMaxHardwareChannels=="32")
+    GetCVar=get
+    log("PASS: SuperWoW respects client defaults, selective startup and sound channel restore")
     S:Shortcut("SuperWoW","clickthrough",true)
     assert(click==1 and not sw.init)
     assert(S:ResetOne(S.entries["SuperWoW.clickthrough"]) and click==0 and not sw.init)

@@ -33,6 +33,7 @@ function S:Write(m,k,v,silent)
     local before=DFUI:GetTempDB(m,k)
     if silent then DFUI:SetTempDBNoCallback(m,k,v) else DFUI:SetTempDB(m,k,v) end
     if not same(before,DFUI:GetTempDB(m,k)) then
+        if m=="SuperWoW" and DFUI.gui.SuperWoW then DFUI.gui.SuperWoW:ApplySetting(k) end
         DFUI.tools.CloseHelp()
         if self.elements and ((m=="Player" and k=="textShow") or (m=="Assist" and (k=="autoBoP" or k=="masterOn"))
             or (m=="SuperWoW" and (k=="shiftloot" or k=="autoloot")) or (m=="Raid" and k=="compact")

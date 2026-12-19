@@ -802,3 +802,86 @@ do
     check(1,1,"native")
     log("PASS: vendor known, quest, stock, pagination and untouched buyback colours")
 end
+
+-- Isolate the command and right-click hooks from the simulated game globals.
+do
+    local env=setmetatable({SlashCmdList={}},{__index=_G})
+    env._G=env
+    local assist={L={}}
+    env.DFUI={Assist=assist,GetEnv=function() return env end}
+    function assist:register(m) self[m.key]=m end
+    local sim,enabled=false,false
+    function assist:IsEnabled(k)
+        if k=="guildSimMode" then return sim end
+        return enabled
+    end
+    local function loadAssist(name)
+        local chunk=assert(loadfile("modules/assist/"..name..".lua"))
+        setfenv(chunk,env)
+        chunk()
+    end
+    local sent,shown=0,0
+    env.DEFAULT_CHAT_FRAME={AddMessage=function() shown=shown+1 end}
+    function env.SendChatMessage(msg,where) assert(where=="GUILD") sent=sent+1 end
+    function env.GetZoneText() return "Fixture" end
+    function env.GetTime() return 100 end
+    function env.IsInGuild() return true end
+    function env.UnitExists() return false end
+    function env.UnitName() return "Fixture" end
+    loadAssist("guildalert")
+    local guild=assist.guildCombatAlert
+    env.SlashCmdList.DFGB()
+    assert(shown==6 and sent==0)
+    enabled=true
+    guild.events.PLAYER_REGEN_DISABLED()
+    guild.events.PLAYER_DEAD()
+    env.SlashCmdList.DFGB()
+    sim=true
+    env.SlashCmdList.DFGB()
+    sim=false
+    for i=1,20 do guild:onUpdate(1.5) end
+    assert(shown==18 and sent==3,"preview must not enter or clear the live queue")
+    sim=true
+    guild.events.PLAYER_REGEN_DISABLED()
+    guild.events.PLAYER_DEAD()
+    for i=1,3 do guild:onUpdate(1.5) end
+    assert(shown==21 and sent==3)
+    log("PASS: guild samples stay local with broadcast disabled, live or simulated")
+
+    local line,click,target,cursor,canCast,casts,picks,index="",nil,false,false,true,0,0,8
+    local scan={}
+    function scan:SetBagItem(b,s) assert(b==0 and s==4) end
+    function scan:FindText(text,exact) assert(exact and text==env.LOCKED) return line==text end
+    env.DFUI_Libs={libtipscan={GetScanner=function() return scan end},
+        libspell={GetSpellIndex=function(_,name) assert(name==env.spell) return index end}}
+    function env.UnitClass() return "Rogue","ROGUE" end
+    function env.hooksecurefunc(k,fn,post) assert(post and k=="ContainerFrameItemButton_OnClick") click=fn end
+    function env.CursorHasItem() return cursor end
+    function env.SpellIsTargeting() return target end
+    function env.CastSpell(i) assert(i==index) casts=casts+1 target=canCast end
+    function env.PickupContainerItem(b,s) assert(target and b==0 and s==4) picks=picks+1 target=false end
+    env.BankFrame=nil
+    env.this={GetParent=function() return {GetID=function() return 0 end} end,GetID=function() return 4 end}
+    for locale,spell in pairs({zhCN="开锁",zhTW="開鎖",enUS="Pick Lock",deDE="Schloss knacken",
+        esES="Ganzúa",frFR="Crochetage",ruRU="Взлом замка",koKR="자물쇠 따기"}) do
+        function env.GetLocale() return locale end
+        env.spell,env.LOCKED=spell,locale=="zhCN" and "已锁" or "Locked"
+        loadAssist("unlock")
+        assist.autoUnlock:load()
+        casts,picks=0,0
+        for _,text in ipairs({"锁甲","未上锁","已锁定","Locked Chest","Not Locked"}) do
+            line=text click("RightButton")
+        end
+        line=env.LOCKED
+        click("LeftButton")
+        target=true click("RightButton") target=false
+        cursor=true click("RightButton") cursor=false
+        assert(casts==0 and picks==0)
+        canCast=false click("RightButton")
+        assert(casts==1 and picks==0)
+        index=index+1
+        canCast=true click("RightButton")
+        assert(casts==2 and picks==1)
+    end
+    log("PASS: exact lock status, eight spell names, targeting and bag slot guards")
+end

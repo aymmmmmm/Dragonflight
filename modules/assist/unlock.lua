@@ -13,15 +13,11 @@ local L = DFUI.Assist.L
 local scanner = DFUI_Libs.libtipscan:GetScanner("DFUIAssistUnlock")
 local _, playerClass = UnitClass("player")
 
--- 缓存“开锁/Pick Lock”法术索引（找不到则下次点击重试）
-local pickIdx
-local function getPickLock()
-    if pickIdx then return pickIdx end
-    local idx = DFUI_Libs.libspell:GetSpellIndex("开锁")
-    if not idx then idx = DFUI_Libs.libspell:GetSpellIndex("Pick Lock") end
-    pickIdx = idx
-    return idx
-end
+-- 法术书变动由 libspell 处理，不能长期缓存旧槽位。
+local pickLock = ({
+    zhCN="开锁", zhTW="開鎖", deDE="Schloss knacken", esES="Ganzúa",
+    frFR="Crochetage", koKR="자물쇠 따기", ruRU="Взлом замка",
+})[GetLocale()] or "Pick Lock"
 
 DFUI.Assist:register({
     key = "autoUnlock",
@@ -43,14 +39,14 @@ DFUI.Assist:register({
             local slot = btn:GetID()
             if not bag or not slot then return end
 
+            if not LOCKED or LOCKED == "" or CursorHasItem() or SpellIsTargeting() then return end
             scanner:SetBagItem(bag, slot)
-            if scanner:FindText("Locked") or scanner:FindText("锁") then
-                local idx = getPickLock()
-                if idx then
-                    CastSpell(idx, BOOKTYPE_SPELL)
-                    PickupContainerItem(bag, slot)
-                end
-            end
+            -- 只认客户端完整状态行，避免把“锁甲”等物品名称当作锁定状态。
+            if not scanner:FindText(LOCKED, true) then return end
+            local idx = DFUI_Libs.libspell:GetSpellIndex(pickLock)
+            if not idx then return end
+            CastSpell(idx, BOOKTYPE_SPELL)
+            if SpellIsTargeting() then PickupContainerItem(bag, slot) end
         end, true)   -- POST-hook：原版默认点击先跑，再施开锁
     end,
 })

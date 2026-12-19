@@ -148,7 +148,7 @@
 | `/dfbags stock` · `/dfbags bank` · `/dfbags status` | 查看背包快照、银行快照或背包搜索状态 |
 | `/dfmeter` · `/dfmeter edit 1` · `/dfmeter add` | 显示统计、用模拟数据编辑 1 号窗口、新建窗口 |
 | `/si` · `/si target` | 查看自身装备或观察选中的玩家。已安装 S_ItemTip 时沿用其命令 |
-| `/dfgb` | 测试公会战斗播报。仅本地预览时，请先开启「辅助功能 → 公会播报 → 模拟模式」。关闭模拟模式时，样例也会发到公会频道。 |
+| `/dfgb` | 仅在本地预览公会战斗播报，无需开启播报或模拟模式。 |
 | `/dfbuffcheck` | 打开诊断页并检查光环 |
 | `/dftrainer rescan` | 在职业训练师窗口打开时重新采集可学习的法术 |
 

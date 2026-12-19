@@ -144,14 +144,15 @@ end
 ----------------------------------------------------------------------
 -- 发送：sim 模式本地预览 / 真发公会（转义 % 与 |，无公会静默）
 ----------------------------------------------------------------------
+local function Preview(msg)
+    if DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffFFD100" .. T.simPrefix .. "|r " .. msg)
+    end
+end
+
 local function Send(msg)
     if not msg then return end
-    if DFUI.Assist:IsEnabled("guildSimMode") then
-        if DEFAULT_CHAT_FRAME then
-            DEFAULT_CHAT_FRAME:AddMessage("|cffFFD100" .. T.simPrefix .. "|r " .. msg)
-        end
-        return
-    end
+    if DFUI.Assist:IsEnabled("guildSimMode") then return Preview(msg) end
     if not IsInGuild() then return end
     local safe = string.gsub(msg, "%%", "％")
     safe = string.gsub(safe, "|", "")
@@ -166,11 +167,11 @@ end
 ----------------------------------------------------------------------
 -- 各类播报生成
 ----------------------------------------------------------------------
-local function FormatAlert(templates, mob)
+local function FormatAlert(templates, mob, pct)
     local loc = GetLocale()
     local first, second = CurZone(), mob
     if loc ~= "zhCN" and loc ~= "zhTW" then first, second = second, first end
-    return string.format(PickRandom(templates), UnitName("player") or "?", first, second, PlayerPctInt())
+    return string.format(PickRandom(templates), UnitName("player") or "?", first, second, pct or PlayerPctInt())
 end
 
 local function FireAlert20()
@@ -190,14 +191,16 @@ local function FireSurvive()
     Queue(FormatAlert(T.surv, mob))
 end
 
+local function DeathMessages(emit, mob, dur, minPct)
+    emit(string.format(T.deathHead, UnitName("player") or "?", CurZone(), PickRandom(T.epitaph)))
+    emit(string.format(T.deathStat, mob, dur, minPct))
+    emit(string.format(T.deathWarn, CurZone(), mob))
+end
+
 local function FireDeath()
-    local mob = GetMob()
     local dur = 0
     if S.combatStartTime > 0 then dur = math.floor(GetTime() - S.combatStartTime) end
-    local minPct = math.floor((S.combatMinHP or 0) * 100)
-    Queue(string.format(T.deathHead, UnitName("player") or "?", CurZone(), PickRandom(T.epitaph)))
-    Queue(string.format(T.deathStat, mob, dur, minPct))
-    Queue(string.format(T.deathWarn, CurZone(), mob))
+    DeathMessages(Queue, GetMob(), dur, math.floor((S.combatMinHP or 0) * 100))
 end
 
 ----------------------------------------------------------------------
@@ -295,24 +298,12 @@ DFUI.Assist:register({
 })
 
 ----------------------------------------------------------------------
--- 测试命令：/dfgb 把四类样例丢进队列，配合模拟模式在聊天框预览
-----------------------------------------------------------------------
+-- 测试不经过真实队列，不改变战斗状态或模拟模式。
 _G["SLASH_DFGB1"] = "/dfgb"
 _G.SlashCmdList["DFGB"] = function()
-    if not DFUI.Assist:IsEnabled("guildCombatAlert") then
-        DFUI.Assist.Print(L["gbTestOff"])
-        return
-    end
-    -- 暂存真实战斗状态，跑完即恢复：避免战斗中测试污染最低血/计时/凶手追踪。
-    -- Fire 函数同步 string.format 把文本固化入队，故恢复 S 不影响已入队消息。
-    local oStart, oMin, oZone, oMob = S.combatStartTime, S.combatMinHP, S.combatZone, S.combatTargetName
-    S.combatStartTime = GetTime() - 12   -- 假装打了 12 秒
-    S.combatMinHP     = 0.07
-    S.combatZone      = GetZoneText() or "?"
-    FireAlert20()
-    FireAlert10()
-    FireDeath()
-    FireSurvive()
-    S.combatStartTime, S.combatMinHP, S.combatZone, S.combatTargetName = oStart, oMin, oZone, oMob
-    DFUI.Assist.Print(DFUI.Assist:IsEnabled("guildSimMode") and L["gbTestLocal"] or L["gbTestOn"])
+    local mob = GetMob()
+    Preview(FormatAlert(T.a20, mob, 20))
+    Preview(FormatAlert(T.a10, mob, 10))
+    DeathMessages(Preview, mob, 12, 7)
+    Preview(FormatAlert(T.surv, mob, 90))
 end

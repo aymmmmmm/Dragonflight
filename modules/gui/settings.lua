@@ -198,7 +198,7 @@ local zh=GetLocale()=="zhCN" or GetLocale()=="zhTW"
 local helpRules={
     ["SuperWoW.shiftloot"]={status="优先于插件拾取设置"},
     ["SuperWoW.fov"]={status="需重载", title="视野范围"},
-    ["SuperWoW.uncapSounds"]={status="开启 64，关闭 12"},
+    ["SuperWoW.uncapSounds"]={status="关闭时恢复原通道数"},
     ["SuperWoW.castTracking"]={status="需重载"},
     ["SuperWoW.macroExtend"]={status="需重载"},
     ["SuperWoW.spellLink"]={status="Shift ＋ 左键", title="插入法术链接"},
@@ -239,7 +239,7 @@ local helpRules={
     ["Assist.linkItemEnUS"]={status=zh and "Alt ＋ 左键" or "Alt + click"},
     ["Assist.linkPfQuest"]={status=zh and "Ctrl ＋ 左键 · 需 pfQuest" or "Ctrl + click · pfQuest"},
     ["Assist.guildCombatAlert"]={icon="warning", status=zh and "发送到公会频道" or "Posts in guild chat"},
-    ["Assist.guildSimMode"]={icon="warning", status=zh and "关闭时 /dfgb 也会发到公会" or "Off: /dfgb posts to guild", title=zh and "模拟模式" or nil, detail=zh and "启用战斗播报后，先开启模拟模式再输入 /dfgb，样例就只对你可见。关闭模拟模式会发到公会频道。" or nil},
+    ["Assist.guildSimMode"]={status=zh and "/dfgb 始终仅本地预览" or "/dfgb always previews locally", title=zh and "模拟模式" or nil, detail=zh and "开启后，实际战斗播报也仅自己可见。" or nil},
     ["Chat.history"]={title="保存聊天记录",status="关闭即清除",detail="每个角色的每个聊天窗口保存最近 30 条消息。关闭时清除记录。"},
     ["Raid.height"]={title="成员高度"},
     ["Raid.rows"]={title="每行或每列人数"},
