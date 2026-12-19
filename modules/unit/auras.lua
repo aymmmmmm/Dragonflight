@@ -1296,7 +1296,7 @@ DFUI:NewMod("Auras", 2, function()
                 data.buffs[i].icon:SetTexture(texture)
                 data.buffs[i]:SetWidth(iconSize)
                 data.buffs[i]:SetHeight(iconSize)
-                DFUI.Typography.CombatFont(data.buffs[i].timer, DFUI.Typography.face, timerFontSize)
+                data.buffs[i].buffTimerSize = timerFontSize
                 ApplyTimerColor(data.buffs[i].timer, timerStyle)
 
                 -- Buff timer resolution cascade
@@ -1373,7 +1373,10 @@ DFUI:NewMod("Auras", 2, function()
                     end -- isPermanentBuff
 
                     if duration and timeleft and timeleft > 0 then
-                        data.buffs[i].timer:SetText(FormatTime(timeleft, timerStyle, true))
+                        local btn = data.buffs[i]
+                        DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, DFUI.Typography.BuffTimerSize(timerFontSize, timeleft))
+                        btn._lastTimerText = FormatTime(timeleft, timerStyle, true)
+                        btn.timer:SetText(btn._lastTimerText)
                         data.buffs[i].timer:Show()
                         data.buffs[i].timerStart = GetTime() + timeleft - duration
                         data.buffs[i].timerDuration = duration
@@ -1564,6 +1567,12 @@ DFUI:NewMod("Auras", 2, function()
         LayoutAuras(data.debuffs, anchor, anchorPoint, relPoint, xOff, yOff, growRight, iconSize, iconSpacing, perRow, extraRowOffset)
     end
 
+    -- Only separate populated groups. Keep the first debuff at the anchor when no buffs are visible.
+    local function DebuffOffset(rows, size, spacing)
+        if rows == 0 then return 0 end
+        return rows * (size + spacing) + math.max(0, 5 - spacing)
+    end
+
     local function CountVisibleBuffRows(data, perRow)
         if not data.buffs then return 0 end
         local count = 0
@@ -1612,7 +1621,6 @@ DFUI:NewMod("Auras", 2, function()
         local sz = GetAuraSize("player")
         local sp = GetAuraSpacing("player")
         local pr = GetAurasPerRow("player")
-        local step = sz + sp
         local tStyle = GetTimerStyle("player")
         local tSize = GetTimerFontSize("player")
 
@@ -1625,7 +1633,7 @@ DFUI:NewMod("Auras", 2, function()
         local buffRows = showBuffs and CountVisibleBuffRows(unitData.player, pr) or 0
 
         if showDebuffs then
-            UpdateDebuffs(unitData.player, playerAnchor, "TOPLEFT", "TOPLEFT", 0, -buffRows * step, growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
+            UpdateDebuffs(unitData.player, playerAnchor, "TOPLEFT", "TOPLEFT", 0, -DebuffOffset(buffRows, sz, sp), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
         else
             for i = 1, 16 do unitData.player.debuffs[i]:Hide() end
         end
@@ -1644,7 +1652,6 @@ DFUI:NewMod("Auras", 2, function()
         local sz = GetAuraSize("target")
         local sp = GetAuraSpacing("target")
         local pr = GetAurasPerRow("target")
-        local step = sz + sp
         local tStyle = GetTimerStyle("target")
         local tSize = GetTimerFontSize("target")
 
@@ -1657,7 +1664,7 @@ DFUI:NewMod("Auras", 2, function()
         local buffRows = showBuffs and CountVisibleBuffRows(unitData.target, pr) or 0
 
         if showDebuffs then
-            UpdateDebuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, -(DFUI.targetCastSpace or 0) - buffRows * step, growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
+            UpdateDebuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, -(DFUI.targetCastSpace or 0) - DebuffOffset(buffRows, sz, sp), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
         else
             for i = 1, 16 do unitData.target.debuffs[i]:Hide() end
         end
@@ -1679,7 +1686,6 @@ DFUI:NewMod("Auras", 2, function()
         local sz = GetAuraSize("pet")
         local sp = GetAuraSpacing("pet")
         local pr = GetAurasPerRow("pet")
-        local step = sz + sp
         local tStyle = GetTimerStyle("pet")
         local tSize = GetTimerFontSize("pet")
 
@@ -1692,7 +1698,7 @@ DFUI:NewMod("Auras", 2, function()
         local buffRows = showBuffs and CountVisibleBuffRows(unitData.pet, pr) or 0
 
         if showDebuffs and UnitExists("pet") then
-            UpdateDebuffs(unitData.pet, petAnchor, "TOPLEFT", "TOPLEFT", 0, -buffRows * step, growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
+            UpdateDebuffs(unitData.pet, petAnchor, "TOPLEFT", "TOPLEFT", 0, -DebuffOffset(buffRows, sz, sp), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
         else
             for i = 1, 16 do unitData.pet.debuffs[i]:Hide() end
         end
@@ -1726,7 +1732,6 @@ DFUI:NewMod("Auras", 2, function()
         local sz = GetAuraSize("party")
         local sp = GetAuraSpacing("party")
         local pr = GetAurasPerRow("party")
-        local step = sz + sp
         local tStyle = GetTimerStyle("party")
         local tSize = GetTimerFontSize("party")
 
@@ -1745,7 +1750,7 @@ DFUI:NewMod("Auras", 2, function()
             local buffRows = showBuffs and CountVisibleBuffRows(partyData[idx], pr) or 0
 
             if showDebuffs and exists then
-                UpdateDebuffs(partyData[idx], partyAnchors[idx], "TOPLEFT", "TOPLEFT", 0, -buffRows * step, growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
+                UpdateDebuffs(partyData[idx], partyAnchors[idx], "TOPLEFT", "TOPLEFT", 0, -DebuffOffset(buffRows, sz, sp), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
             else
                 for i = 1, 16 do
                     if partyData[idx].debuffs[i] then partyData[idx].debuffs[i]:Hide() end
@@ -1816,7 +1821,9 @@ DFUI:NewMod("Auras", 2, function()
                     local remaining = btn.timerDuration - (GetTime() - btn.timerStart)
                     if remaining > 0 then
                         local newText = FormatTime(remaining, btn.timerStyle, true)
-                        if btn.debuffIndex and btn.timerSize then
+                        if btn.buffTimerSize then
+                            DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, DFUI.Typography.BuffTimerSize(btn.buffTimerSize, remaining))
+                        elseif btn.debuffIndex and btn.timerSize then
                             local fitted
                             newText, fitted = DFUI.FitDebuffText(btn.timer, newText, btn:GetWidth(), DFUI.Typography.face, btn.timerSize, "OUTLINE")
                             DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, math.max(5,fitted))
@@ -2123,6 +2130,7 @@ DFUI:NewMod("Auras", 2, function()
             if timeLeft and timeLeft > 0 and timeLeft < PERMANENT_THRESHOLD then
                 local style = BB_GetSetting("buffBarTimerStyle") or "White + Red"
                 local fontSize = BB_GetSetting("buffBarTimerFontSize") or 10
+                if btn.buffFilter == "HELPFUL" then fontSize = DFUI.Typography.BuffTimerSize(fontSize, timeLeft) end
                 DFUI.Typography.CombatFont(btn.duration, DFUI.Typography.face, fontSize)
                 ApplyTimerColor(btn.duration, style)
                 btn.duration:SetText(FormatTime(timeLeft, style))

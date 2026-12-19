@@ -239,7 +239,7 @@ for _,field in ipairs(host.fields) do
         extension=extension+1
     else previousFields=previousFields+1 end
 end
-assert(s.invalid==0 and previousFields==109 and extension==6 and s.config.plateLayout=="legacyLayout")
+assert(s.invalid==0 and previousFields==109 and extension==7 and s.config.debuffSpacing==1 and s.config.plateLayout=="legacyLayout")
 assert(not s.config.importantCasts and not s.config.prioritizeDebuffs and not s.config.friendlyNameOnly
     and not s.config.nameOnlyThrough and not s.config.attackMarker)
 if arg[2]=="import" then assert(s.config.width==142 and s.config.glowColorAlpha==.8) end
@@ -289,7 +289,7 @@ assert(host:Apply(DFUI_PlatesCharacter.previous) and host.active.config.width==1
 assert(host:Apply(original))
 assert(host:Read({appearance={cd={foreign="1"}}}).config.useSharedTimers)
 assert(not host:Read({dfui={useSharedTimers="0"},appearance={cd={foreign="1"}}}).config.useSharedTimers)
-log("PASS: 115 individual edits, reload and resets, style isolation, rollback",locale)
+log("PASS: 116 individual edits, reload and resets, style isolation, rollback",locale)
 do
     local char=DFUI_PlatesCharacter
     local before,undo=char.config,char.previous

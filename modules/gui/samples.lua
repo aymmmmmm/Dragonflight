@@ -393,7 +393,7 @@ local function auraIcons(a,prefix)
                 end
                 count=count+1
             end
-            y=y-math.ceil(total/per)*stepY-(buff and a.buffBarFrameSpacing or 0)
+            y=y-math.ceil(total/per)*stepY-(buff and a.buffBarFrameSpacing or math.max(0,5-gap))
         end
     end
     return count
@@ -462,7 +462,8 @@ local function auraPanel(a,prefix)
                 end
                 if pick then outline(x-1,top+1,size+2,size+2) end
                 if timer then
-                    local f=plainText("",x-1,top-size,size+2,font+3,math.min(font,size))
+                    local fs=group==1 and Type.BuffTimerSize(font,left) or font
+                    local f=plainText("",x-1,top-size,size+2,font+3,math.min(fs,size))
                     local value=Type.AuraTime(left,style,true)
                     if group==2 then
                         local ts=DFUI.DebuffSizes(size,font,8,k==4)
@@ -1484,13 +1485,14 @@ function P:Plate(mode,actor,style)
     end
     if style and style.showDebuffs and (not actor or actor.effects) then
         local s=style.debuffSize
-        local per=math.max(1,math.floor((w+1)/(s+1)))
+        local spacing=style.debuffSpacing or 1
+        local per=math.max(1,math.floor((w+spacing)/(s+spacing)))
         local below=style.debuffPosition~="TOP"
         local gap=style.debuffOffset
         local effects,count,ranks=nil,4,nil
         if actor or style.prioritizeDebuffs then effects,count,ranks=combatSample(lib,style,selected,per,actor) end
         for i=0,count-1 do
-            local x=-w/2+math.mod(i,per)*(s+1)
+            local x=-w/2+math.mod(i,per)*(s+spacing)
             local delta=math.floor(i/per)*(s+1)+gap
             local y=below and bottom-delta or upper+s+delta
             if ranks and ranks[i+1]<=2 then box(x-1,y+1,s+2,s+2,1,.78,.18,1,"BORDER") end

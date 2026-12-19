@@ -207,6 +207,11 @@ end
 
 -- Time formatter: style = "Gold" (solid gold text) or "White + Red" (white number, red suffix)
 -- Long durations (>= 1h) show only hours (ceil) to fit small icons
+function T.BuffTimerSize(size, remaining)
+    if remaining >= 60 then return math.max(6, size - 1) end
+    return size
+end
+
 function T.AuraTime(remaining, style, compact)
     local d = "d"
     local h = "h"

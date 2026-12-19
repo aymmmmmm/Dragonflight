@@ -525,12 +525,14 @@ function P:ClassicGeometry(g,c,pixel,zoom,fs,bar,guild,raid,points,skull,importa
         and g.raid==raid and g.points==points and g.skull==skull and g.offset==c.healthOffset
         and g.raidAnchor==c.raidAnchor and g.raidX==c.raidX and g.raidY==c.raidY and g.raidSize==c.raidSize
         and g.important==important and g.castHeight==c.castHeight and g.showHP==c.showHP and g.hpAlign==c.hpAlign
+        and g.debuffSpacing==c.debuffSpacing
         and g.debuffSize==c.debuffSize and g.debuffOffset==c.debuffOffset and g.debuffPosition==c.debuffPosition then
         return false
     end
     g.w,g.h,g.pixel,g.fs,g.bar,g.guild,g.raid,g.points,g.skull=w,h,pixel,fs,bar,guild,raid,points,skull
     g.offset,g.raidAnchor,g.raidX,g.raidY,g.raidSize=c.healthOffset,c.raidAnchor,c.raidX,c.raidY,c.raidSize
     g.castHeight,g.showHP,g.hpAlign=c.castHeight,c.showHP,c.hpAlign
+    g.debuffSpacing=c.debuffSpacing
     g.debuffSize,g.debuffOffset,g.debuffPosition=c.debuffSize,c.debuffOffset,c.debuffPosition
     g.important=important
     -- Grow downwards so the health and hit edges do not jump on cast changes.
@@ -574,7 +576,9 @@ function P:ClassicGeometry(g,c,pixel,zoom,fs,bar,guild,raid,points,skull,importa
     if points>0 then g.upper=g.comboY+5 end
     g.auraSize=math.max(pixel,snap(c.debuffSize,pixel))
     g.pitch=g.auraSize+math.max(pixel,snap(1,pixel))
-    g.columns=math.max(1,math.floor((g.width+g.pitch-g.auraSize)/g.pitch+.0001))
+    local spacing=c.debuffSpacing or 1
+    g.pitchX=g.auraSize+(spacing==0 and 0 or math.max(pixel,snap(spacing,pixel)))
+    g.columns=math.max(1,math.floor((g.width+g.pitchX-g.auraSize)/g.pitchX+.0001))
     return true
 end
 
@@ -598,7 +602,7 @@ end
 function P:ClassicAura(g,index,count)
     local line=math.floor((index-1)/g.columns)
     local n=math.min(g.columns,count-line*g.columns)
-    local x=(math.mod(index-1,g.columns)-(n-1)/2)*g.pitch
+    local x=(math.mod(index-1,g.columns)-(n-1)/2)*g.pitchX
     return x,g.firstY+(g.above and 1 or -1)*line*g.pitch
 end
 local function hitSize(d,v,c,w,h)

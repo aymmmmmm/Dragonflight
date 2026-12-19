@@ -316,7 +316,8 @@ function P:LayoutDebuffs(d,c,castHeight)
     if v.classic then size=v.classic.auraSize end
     local top=c.debuffPosition=="TOP"
     local gap=c.debuffOffset+(top and (v.topGap or 0) or (v.bottomGap or 0)+castHeight)
-    local columns=v.classic and v.classic.columns or math.max(1,math.floor((v.width+1)/(size+1)))
+    local spacing=c.debuffSpacing or 1
+    local columns=v.classic and v.classic.columns or math.max(1,math.floor((v.width+spacing)/(size+spacing)))
     d.auraColumns=columns
     local icons=d.combatIcons or {}
     d.combatIcons=icons
@@ -326,7 +327,7 @@ function P:LayoutDebuffs(d,c,castHeight)
     for i=1,count do
         if not icons[i] then icons[i]=newIcon(v) end
         local f=icons[i]
-        local x=math.mod(i-1,columns)*(size+1)
+        local x=math.mod(i-1,columns)*(size+spacing)
         local y=gap+math.floor((i-1)/columns)*(size+1)
         if not v.classic and (f.x~=x or f.y~=y or f.top~=top) then
             f.x,f.y,f.top=x,y,top

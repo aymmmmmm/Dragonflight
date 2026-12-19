@@ -967,6 +967,7 @@ task("插件报错 lua错误 报错 错误提示","Errors.hideErrors Errors.bugA
 task("伤害统计 dps统计","Meter.enabled")
 task("姓名板减益 姓名板debuff","full.nameplates.showdebuffs full.nameplates.debuffsize")
 task("姓名板减益大小 姓名板debuff大小","full.nameplates.debuffsize")
+task("姓名板图标间距 姓名板减益横向间距 姓名板debuff间距","full.dfui.debuffSpacing")
 task("姓名板血量 姓名板血量数字","full.nameplates.showhp full.nameplates.hptextformat")
 task("姓名板仇恨颜色 仇恨变色","full.nameplates.barcombatstate full.nameplates.outcombatstate")
 task("物品边框 品质边框 装备边框","Items.qualityBorders Character.showItemRarity Loot.quality_border")

@@ -391,6 +391,13 @@ do
     refresh()
     local view=d.view
     local g=view.classic
+    local pitch=g.pitch
+    for _,gap in ipairs({2,0,1}) do
+        c.debuffSpacing=gap
+        refresh()
+        assert(g.pitch==pitch and g.pitchX==g.auraSize+gap)
+        assert(g.columns==math.floor((g.width+gap)/g.pitchX))
+    end
     assert(g.baseW==110 and g.baseH==45 and view.health.w==86 and view.health.h==4)
     assert(g.castGap==2 and g.castH==8 and g.icon==10 and g.nameBottom==4)
     assert(view.w==88 and view.h==24 and p.w==88 and p.h==24)

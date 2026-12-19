@@ -14,7 +14,7 @@ local groupKeys={1,2,3,"combatColors","casts","plateTimers",7,"nameStyle","barSt
 local editorGroups={
     prioritizeDebuffs=13,
     showHP=12,hpAlign=12,hpFormat=12,estimateHP=12,minImprovements=12,minDamageFraction=12,shortNumbers=12,
-    showDebuffs=13,debuffPosition=13,estimateDebuffs=13,debuffOffset=13,debuffSize=13,debuffStacks=13,
+    showDebuffs=13,debuffPosition=13,estimateDebuffs=13,debuffOffset=13,debuffSize=13,debuffSpacing=13,debuffStacks=13,
     ownDebuffs=13,debuffFilter=13,debuffBlacklist=13,debuffWhitelist=13,useSharedTimers=14,comboPoints=10,
     unitFont=8,unitFontSize=8,fontStyle=8,shortNames=8,useUnitFont=8,friendlyNameClass=8,guildName=8,
     plateLayout=9,width=9,healthOffset=9,healthHeight=9,healthTexture=9,verticalHealth=9,

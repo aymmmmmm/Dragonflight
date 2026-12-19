@@ -60,11 +60,12 @@ field(nil,7,nil,"rightAttack",false)
 field(nil,2,nil,"plateLayout","legacyLayout",{"legacyLayout","dragonflight"})
 field(nil,5,nil,"importantCasts",false)
 field(nil,5,nil,"prioritizeDebuffs",false)
+field(nil,5,nil,"debuffSpacing",1,{0,12,1})
 field(nil,3,nil,"friendlyNameOnly",false)
 field(nil,7,nil,"nameOnlyThrough",false)
 field(nil,4,nil,"attackMarker",false)
 P.extensions={rightAttack=true,useSharedTimers=true,plateLayout=true,importantCasts=true,
-    prioritizeDebuffs=true,friendlyNameOnly=true,nameOnlyThrough=true,attackMarker=true}
+    debuffSpacing=true,prioritizeDebuffs=true,friendlyNameOnly=true,nameOnlyThrough=true,attackMarker=true}
 
 -- New characters and explicit style adoption share these values. Preserve interaction,
 -- visibility, player offsets, zoom, fonts, lists and shared cooldown settings.

@@ -237,7 +237,7 @@ do
     log("PASS: cold index, disabled modules, single construction, no configuration changes")
 end
 local normal,hiddenCount=auditSettings()
-local fullCount=109+1+5 -- original editor, layout and combat options
+local fullCount=109+1+6 -- original editor, layout and combat options
 local indexed=normal+34+15+2+fullCount -- Assist, SuperWoW, diagnostics and the full editor
 local function click(key,on)
     local w = assert(controls[key],key)
@@ -687,6 +687,7 @@ do
         ["Xprep.autoTrack"]="自动切换声望",
         ["full.nameplates.showhp"]="姓名板血量",
         ["full.nameplates.debuffsize"]="姓名板减益大小",
+        ["full.dfui.debuffSpacing"]="姓名板图标间距 姓名板减益横向间距",
         ["full.nameplates.barcombatstate"]="仇恨变色",
         ["Items.itemDetails"]="显示物品ID",
         ["Tooltip.toolTipMouse"]="鼠标提示跟随鼠标",
@@ -1206,7 +1207,7 @@ local function previewTests()
             assert(hasText("66%") and hasText("53%") and hasText("1590/3000") and hasText(hpText) and not hasText("+480"))
             local first=findTexture("FrostBolt02")
             local fourth=findTexture("ShadowBolt")
-            assert(first.x==fourth.x and fourth.y==first.y-a.playerAuraSpacing-a.playerAuraSize)
+            assert(first.x==fourth.x and fourth.y==first.y-math.max(5,a.playerAuraSpacing)-a.playerAuraSize)
             checkBounds(style)
         end
         P:Select("Unit",8)
@@ -2400,7 +2401,7 @@ local function previewTests()
         local row=gui.controls[field]
         assert(row:IsShown() and row.input and S:Values(field.record)~=nil,field.path)
     end
-    assert(plateSections["施法条"]==5 and plateSections["减益与名单"]==11 and plateSections["血量与估算"]==7)
+    assert(plateSections["施法条"]==5 and plateSections["减益与名单"]==12 and plateSections["血量与估算"]==7)
     assert(plateSections["共用冷却样式"]==7 and plateSections["减益倒计时"]==10)
     local language=S.entries["full.global.language"]
     local fontSize=S.entries["full.global.font_size"]
@@ -2636,7 +2637,7 @@ local function previewTests()
     log("PASS: inline plate editor, shared preview, resizing, close, search, tabs and scroll return")
     DFUI.Plates.active,DFUI_PlatesCharacter=old,config
     S:Write("Nameplates","renderMode",mode)
-    log("PASS: 115 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states")
+    log("PASS: 116 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states")
     P:Close()
     log("PASS: preview switching, all modes, 6 grids, isolation, reuse, copy, compact, stop on hide")
 end

@@ -215,6 +215,7 @@ do
     assert(v.text=="死亡 星…")
     style.RaidName(v,"星辰法师",nil,60)
     assert(v.text=="星辰法师")
+    assert(style.BuffTimerSize(9,60)==8 and style.BuffTimerSize(9,59.9)==9 and style.BuffTimerSize(6,3600)==6)
     assert(style.AuraTime(75,"White + Red",true)=="2|cffff0000m|r")
     assert(style.AuraTime(75,"White + Red",false)=="01:15")
     T.TrackFont(v)

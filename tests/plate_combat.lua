@@ -684,6 +684,13 @@ c.debuffTimers=false
 d.view.path,d.view.fontSize,d.view.style="menu",13,"THICKOUTLINE"
 P:UpdateCombat(d,c)
 local second=d.combatIcons[2]
+local baseY=second.y
+for _,spacing in ipairs({2,0,1}) do
+    c.debuffSpacing=spacing
+    P:UpdateCombat(d,c)
+    assert(second.x==c.debuffSize+spacing and second.y==baseY)
+    assert(d.auraColumns==math.floor((d.view.width+spacing)/(c.debuffSize+spacing)))
+end
 assert(second.stack.text=="2" and second.timer.text=="" and second.visible)
 assert(second.stack.font=="menu" and second.stack.fontSize==13 and second.stack.fontStyle=="THICKOUTLINE")
 d.view.fontSize,d.view.style=11,""
@@ -738,6 +745,12 @@ for i=1,20 do active[i]="Spell"..i end
 d.view.width=10 c.debuffPosition="TOP"
 D:Snapshot("A","A",true) P:UpdateCombat(d,c)
 assert(d.visibleDebuffs==16 and d.combatIcons[2].y>d.combatIcons[1].y)
+-- Six 18-unit icons fit the 120-unit bar with 2-unit horizontal gaps.
+d.view.width,c.debuffSize,c.debuffSpacing,c.debuffOffset,c.debuffPosition=120,18,2,5,"BOTTOM"
+P:UpdateCombat(d,c)
+assert(d.auraColumns==6 and d.combatIcons[6].x==100 and d.combatIcons[7].x==0)
+assert(d.combatIcons[7].y==d.combatIcons[1].y-19 and d.combatIcons[13].y==d.combatIcons[1].y-38)
+assert(d.visibleDebuffs==16)
 d.serial=2 d.unit=nil P:UpdateCombat(d,c) assert(d.visibleDebuffs==0)
 d.unit="A" dead=true P:UpdateCombat(d,c) assert(not d.combatRows and not b.visible)
 dead=false

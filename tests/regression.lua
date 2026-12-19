@@ -1797,7 +1797,7 @@ do
     CooldownFrame_SetTimer=noop
     CancelPlayerBuff=function(id) cancelled=id end
     local scan=DFUI_Libs.libtipscan.GetScanner
-    DFUI_Libs.libtipscan.GetScanner=function() return {SetPlayerBuff=noop,GetLine=noop} end
+    DFUI_Libs.libtipscan.GetScanner=function() return {SetPlayerBuff=noop,SetUnitBuff=noop,GetLine=noop} end
     do
         local get,hidden=DFUI.GetTempDB,DFUI.raidHidesParty
         DFUI.raidHidesParty=false
@@ -1844,6 +1844,18 @@ do
             fire(DFUI_Libs.libdebuff,"UNIT_AURA","party2")
             fire(f,"UNIT_AURA","party2")
             assert(icon:IsShown() and not otherIcon:IsShown(),"missing party debuff in event")
+            local firstY=icon.point[5]
+            local size=DFUI:GetTempDB("Auras","partyAuraSize")
+            local gap=DFUI:GetTempDB("Auras","partyAuraSpacing")
+            local per=DFUI:GetTempDB("Auras","partyAurasPerRow")
+            for _,n in ipairs({1,per,per+1,0}) do
+                UnitBuff=function(u,i) if u=="party2" and i<=n then return "buff"..i end end
+                fire(f,"UNIT_AURA","party2")
+                local rows=math.ceil(n/per)
+                local shift=n==0 and 0 or rows*(size+gap)+math.max(0,5-gap)
+                assert(icon.point[5]==firstY-shift,"party debuff group gap")
+            end
+            UnitBuff=buff
             UnitDebuff=debuff
             fire(DFUI_Libs.libdebuff,"UNIT_AURA","party2")
             fire(f,"UNIT_AURA","party2")
@@ -1945,6 +1957,9 @@ do
         end
     end
     assert(toggle:IsShown() and toggle.point[2]==bar and toggle.point[3]=="TOPRIGHT")
+    local timerSize=DFUI:GetTempDB("Auras","buffBarTimerFontSize")
+    assert(bar.buttons[2].duration.dfCombatSize==timerSize-1 and bar.buttons[4].duration.dfCombatSize==timerSize)
+    assert(negative.buttons[2].duration.dfCombatSize==timerSize)
     check(bar,buffs)
     click(toggle)
     check(bar,{22,44})

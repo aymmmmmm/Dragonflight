@@ -606,6 +606,7 @@ P.zhHints={
     rightAttack="开启右键转动视角后，短按右键选中敌人并开始普通攻击。",
     plateLayout="仅改变姓名板元素的排列，保留尺寸、描边及当前预设。切换整套预设请在下方选择后重载。",
     importantCasts="突出已核实的治疗与控制，显示技能名并加高读条。仍遵守施法总开关和仅目标限制。",
+    debuffSpacing="同一行内相邻减益图标的水平间距。与血条或施法条之间的距离由「减益间隔」控制。",
     prioritizeDebuffs="先应用名单和本人过滤，再优先显示控制与本人关键减益。剩余三秒内提前，目标两行，其他一行。",
     friendlyNameOnly="未选中的满血友方玩家仅显示姓名和团标，受伤或选中时展开。仍受客户端友方显隐控制。",
     nameOnlyThrough="友方只名时鼠标穿透，展开后沿用全局穿透设置。需要先启用友方只名。",
@@ -773,8 +774,14 @@ local combatLabels={
     koKR={"중요 시전 강조","주요 약화 효과 우선","생명력이 가득 찬 아군은 이름만","아군 이름 클릭 통과","적의 대상 표시","나","타인"},
     ruRU={"Выделять важные заклинания","Приоритет ослаблений","Только имена здоровых союзников","Щелчок сквозь имена союзников","Показывать цель врага","Я","Другие"},
 }
+local spacingLabels={
+    zhCN="图标横向间距",zhTW="圖示水平間距",enUS="Horizontal icon spacing",
+    deDE="Horizontaler Symbolabstand",frFR="Espacement horizontal des icônes",
+    esES="Espacio horizontal entre iconos",koKR="아이콘 가로 간격",ruRU="Интервал между значками",
+}
 for lang,row in pairs(layouts) do
     local t=regional[lang] or english
+    t.debuffSpacing=spacingLabels[lang]
     t.importantCasts,t.prioritizeDebuffs,t.friendlyNameOnly,t.nameOnlyThrough,t.attackMarker,t.attackMe,t.attackOther=unpack(combatLabels[lang])
     t.plateLayout,t.legacyLayout,t.dragonflight,t.layoutOnly=unpack(row)
     t.sceneTank,t.sceneDamage,t.sceneHeal,t.scenePvP=unpack(sceneLabels[lang])
