@@ -534,8 +534,51 @@ if arg[2]=="pool" then
     assert(L.animations[d])
     a:Hide()
     assert(not next(L.animations))
-    L.Animate,style.targetZoom=animate,zoom
-    a:Show() L:Refresh()
+    L.Animate=animate
+    a:Show()
+    if a:GetScript("OnShow") then a:GetScript("OnShow")() end
+    frame:GetScript("OnUpdate")()
+    assert(d.target and d.view:IsShown() and d.health:GetAlpha()==0)
+    assert(d.view.zoom==1 and not L.animations[d],"reveal replayed target zoom")
+    local tick=frame:GetScript("OnUpdate")
+    a:Hide()
+    local oldEvent=event
+    event="PLAYER_TARGET_CHANGED"
+    frame:GetScript("OnEvent")()
+    event=oldEvent
+    a:Show()
+    a:GetScript("OnShow")()
+    tick()
+    assert(d.target and d.view.zoom==0 and L.animations[d],"new selection lost zoom")
+    style.targetZoom=zoom
+    a:Hide()
+    local new=plate("Twin","G1")
+    children[1]=new
+    tick()
+    assert(L.plates[new] and L.plates[new].target,"same-count replacement")
+    new:Hide()
+    children[1]=a
+    a:Show()
+    d.label:SetText("")
+    a:GetScript("OnShow")()
+    tick()
+    assert(not d.view:IsShown())
+    d.label:SetText("Twin")
+    tick()
+    assert(d.target and d.view:IsShown(),"late name")
+    local twin=plate("Twin","G2")
+    children[41]=twin
+    tick()
+    assert(L.plates[twin] and not d.target,"new twin")
+    twin:Hide()
+    tick()
+    assert(d.target,"hidden twin")
+    children[41]=nil
+    L:Refresh()
+    d.health:SetAlpha(1)
+    d.label:SetAlpha(1)
+    tick()
+    assert(d.view:IsShown() and d.health:GetAlpha()==0 and d.label:GetAlpha()==0)
     log("PASS: 40 plates, idle animation loop, target zoom and hide cleanup")
 end
 do

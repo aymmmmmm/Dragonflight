@@ -28,7 +28,14 @@ local function inspect(p)
         levelIcon=icon,raidIcon=raid,serial=0,scale=p:GetScale(),w=p:GetWidth(),h=p:GetHeight()}
     -- Reuse the hook and overlay after temporary removal from WorldFrame.
     p.dfuiPlateData=d
+    -- Rebind after the client has populated all visible buttons, including twins.
+    DFUI.env.HookScript(p,"OnShow",function()
+        if P.active then P.refreshPending=true end
+    end)
     DFUI.env.HookScript(p,"OnHide",function()
+        -- A different button can replace this one without changing the
+        -- child count. Also reconsider remaining same-name plates immediately.
+        if P.active then P.refreshPending,P.nextScan=true,0 end
         if d.reset then d.reset() end
         if p.Arrow then p.Arrow:Hide() end
     end)

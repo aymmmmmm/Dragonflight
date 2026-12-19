@@ -691,6 +691,12 @@ end
 function P:Render(d,c)
     local v=d.view or create(d)
     local p=d.parent
+    -- Only reuse the visual zoom for the current selection, never unit data.
+    if d.target and c.targetZoom then
+        local key=d.guid or d.name
+        if not v.config and self.zoomedTarget==key then v.zoom=1 end
+        self.zoomedTarget=key
+    end
     v.config=c
     for _,key in ipairs(originals) do muted(v,d[key],true) end
     v.hitScale=c.matchScale and UIParent:GetScale() or 1

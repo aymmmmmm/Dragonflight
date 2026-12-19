@@ -197,6 +197,24 @@ function P:Refresh()
     end
 end
 
+-- A new WorldFrame child has no hooks yet. A recycled one can receive
+-- its name or regain native opacity after OnShow, without another event.
+-- Keep normal combat work on its own schedule while the bindings are stable.
+local function bindingChanged()
+    if P.active~="full" then return false end
+    if WorldFrame:GetNumChildren()~=P.count then return true end
+    for p,d in pairs(P.plates) do
+        if d.mode=="full" then
+            if not p:IsVisible() or d.label:GetText()~=d.name
+                or d.health:GetAlpha()~=0 or d.label:GetAlpha()~=0 then return true end
+        elseif p:IsVisible() then
+            local name=d.label:GetText()
+            if name and name~="" then return true end
+        end
+    end
+    return false
+end
+
 DFUI:NewMod("Nameplates",26,function()
     N:Login(function()
         P:WatchVisibility()
@@ -210,6 +228,7 @@ DFUI:NewMod("Nameplates",26,function()
         pcall(driver.RegisterEvent,driver,"UNIT_COMBO_POINTS")
         driver:SetScript("OnEvent",function()
             nextTick=0
+            if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_TARGET_CHANGED" then P.zoomedTarget=nil end
             if event=="PLAYER_ENTERING_WORLD" then
                 for _,d in pairs(P.plates) do if d.reset then d.reset() end end
             elseif event=="PLAYER_TARGET_CHANGED" then
@@ -226,7 +245,8 @@ DFUI:NewMod("Nameplates",26,function()
                 for d in pairs(P.animations) do P:Animate(d,arg1 or 0) end
             end
             local now=GetTime()
-            if now>=nextTick then
+            if P.refreshPending or now>=nextTick or bindingChanged() then
+                P.refreshPending=nil
                 nextTick=now+.08
                 P:Refresh()
             end
