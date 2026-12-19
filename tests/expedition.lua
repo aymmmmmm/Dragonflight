@@ -1,9 +1,13 @@
 -- Isolated account and character snapshots. No WTF access.
 local log=print
+DFUI_TEST_TOC=arg[2] or "Dragonflight.toc"
 local f=assert(io.open("tests/native.lua"))
 local src=f:read("*a")
 f:close()
 assert(loadstring(string.sub(src,1,assert(string.find(src,"local N=DFUI.Tweaks",1,true))-1)))()
+local installed=string.gsub(DFUI_TEST_TOC,"%.toc$","")
+assert(DFUI:GetInfoOrCons("name")==installed)
+assert(DFUI:GetInfoOrCons("tex")=="Interface\\AddOns\\"..installed.."\\media\\tex\\")
 local function login()
     DFUI.tempDB={}
     DFUI.Plates.active=nil
@@ -33,7 +37,7 @@ local function startup(fail)
     DFUI.modules={}
     DFUI:NewMod("Auras",1,function() ran=true end)
     if fail then DFUI.InitTempDB=function() error("simulated interrupted login") end end
-    event,arg1="ADDON_LOADED","Dragonflight"
+    event,arg1="ADDON_LOADED",installed
     local ok,err=pcall(DFUI:GetScript("OnEvent"))
     if fail then assert(not ok and string.find(err,"simulated interrupted login"))
     else
@@ -47,6 +51,26 @@ local function startup(fail)
     assert(DFUI_PROFILES[name].Auras.playerAuraSize==(fail and 21 or 22))
 end
 local name=DFUI.expedition.name
+do
+    local profiles,states,plates=DFUI_PROFILES,DFUI_TweaksMigration,DFUI_NameplateMigration
+    DFUI_PROFILES={Fix={Chat={enabled=false}},Off={Chat={playerColors=false}},
+        Pending={Chat={playerColors=false}},Edited={Chat={playerColors=false}},
+        [name]={Chat={playerColors=false}},Custom={Social={classColors=false}}}
+    DFUI_TweaksMigration={Pending={pending=true,before={},edits={}},
+        Edited={pending=true,before={},edits={["Chat.playerColors"]=true}},[name]={native=true}}
+    DFUI_NameplateMigration={[name]={expedition=true}}
+    DFUI.Tweaks:BeforeSync()
+    local p=DFUI_PROFILES
+    assert(p.Fix.Social.classColors and p.Fix.Chat.enabled==false and p.Fix.Chat.playerColors==false)
+    assert(p.Off.Social.classColors==false and p.Custom.Social.classColors==false)
+    assert(p.Pending.Social.classColors and p.Edited.Social.classColors==false)
+    assert(p[name].Social.classColors and p[name].Chat.playerColors==false)
+    p[name].Social.classColors=false
+    DFUI.Tweaks:BeforeSync()
+    assert(p[name].Social.classColors==false)
+    DFUI_PROFILES,DFUI_TweaksMigration,DFUI_NameplateMigration=profiles,states,plates
+    DFUI.Tweaks.state=nil
+end
 local oldPlates={config={nameplates={width="153"}},previous={custom=true}}
 local oldMeter={{width=244}}
 DFUI_PlatesCharacter,DFUI_MeterDB=oldPlates,oldMeter
@@ -125,6 +149,56 @@ assert(not DFUI_PROFILES[name] and not DFUI_NameplateMigration[name] and not DFU
 assert(DFUI_CUR_PROFILE.player=="Default" and DFUI_PlatesCharacter==oldPlates and DFUI_MeterDB==oldMeter)
 log("PASS: two characters, pending preset preservation and failed activation",arg[1])
 log("PASS: expedition template, all profile fields, character windows, switching, deletion and name collision",arg[1])
+-- The Fix account and character tables are copied byte for byte by Upgrade.ps1.
+DFUI_PROFILES={Main={Chat={enabled=false},Auras={playerAuraSize=21},
+    ["GUI-Dragonflight"]={guiFontScale=1.3},_FramePos={PlayerFrame={x=123,y=456}}},
+    Alt={Auras={playerAuraSize=22}}}
+DFUI_CUR_PROFILE,DFUI_FRAMEPOS={player="Main"},{}
+DFUI_TweaksMigration,DFUI_NameplateMigration={},{}
+for cycle=1,2 do
+    login()
+    assert(DFUI_CUR_PROFILE.player=="Main" and not DFUI_PROFILES[name])
+    assert(DFUI.tempDB.Chat.enabled==false and DFUI.tempDB.Auras.playerAuraSize==21)
+    assert(DFUI.tempDB["GUI-Dragonflight"].guiFontScale==1.3)
+    assert(DFUI_FRAMEPOS.PlayerFrame.x==123 and DFUI_FRAMEPOS.PlayerFrame.y==456)
+    assert(DFUI_PROFILES.Alt.Auras.playerAuraSize==22)
+    assert(DFUI.tempDB.Social.classColors==(cycle==1))
+    assert(not DFUI_TweaksMigration.Main.before.Social)
+    DFUI:SetTempDB("Social","classColors",false)
+    DFUI:SaveTempDB()
+end
+log("PASS: Fix profile selection, false, layout, font, second profile and repeat login",arg[1])
+local function boot(mode)
+    assert(loadstring(string.sub(src,1,assert(string.find(src,"local N=DFUI.Tweaks",1,true))-1)))()
+    DFUI.modules={}
+    DFUI_TweaksMigration,DFUI_NameplateMigration={},{}
+    if mode=="legacy" then
+        DFUI_PROFILES.Main={Auras={playerAuraSize=22}}
+        DFUI_CUR_PROFILE.player="Main"
+    elseif mode=="alt" or mode=="switched" then
+        DFUI_PROFILES[name]={Auras={playerAuraSize=23}}
+        DFUI_NameplateMigration[name]={version=1,present={},expedition=true,newAccount=true}
+        if mode=="switched" then DFUI_CUR_PROFILE.player="Default" end
+    end
+    event,arg1="ADDON_LOADED",installed
+    DFUI:GetScript("OnEvent")()
+    if mode=="legacy" then
+        assert(DFUI_CUR_PROFILE.player=="Main" and not DFUI_PROFILES[name])
+        assert(DFUI.tempDB.Auras.playerAuraSize==22)
+    elseif mode=="switched" then
+        assert(DFUI_CUR_PROFILE.player=="Default")
+    else
+        assert(DFUI_CUR_PROFILE.player==name and DFUI_NameplateMigration[name].newAccount)
+        assert(DFUI_MeterDB[1].width==190 and DFUI_PlatesCharacter.config.nameplates.width=="120")
+        if mode=="alt" then assert(DFUI.tempDB.Auras.playerAuraSize==23)
+        else
+            assert(DFUI_PROFILES.Default)
+            check(DFUI.expedition.profile,DFUI:ProfileSnapshot(),"first login")
+        end
+    end
+end
+for _,mode in ipairs({"fresh","legacy","alt","switched"}) do boot(mode) end
+log("PASS: fresh account, Fix login, alt and explicit selection",arg[1])
 startup(true)
 startup(false)
 log("PASS: missing template startup and logout after interrupted login",arg[1])

@@ -241,7 +241,8 @@ function FriendsFrame_Update()
 end
 FriendsList_Update,WhoList_Update,RaidFrame_Update,PanelTemplates_SetTab=noop,noop,noop,noop
 DFUI:GetEnv().CenterFrame=noop
-DFUI.Tweaks.SocialColor=noop
+DFUI.tempDB.Social.classColors=true
+DFUI.tempDB.Chat.playerColors=false
 DFUI.Tweaks.SocialMatch=noop
 DFUI_Libs.libunitscan.Friend=function(_,name,level,class) return class,level end
 local function tick()
@@ -845,6 +846,10 @@ do
 end
 assert(DFUI_WhoRow1.guild.x+5==DFUI_WhoHeaderguild.x and DFUI_WhoRow1.zoneText.x+5==DFUI_WhoHeaderzone.x)
 classArt(DFUI_WhoRow1.icon,"MAGE")
+local mageColor=DFUI:GetClassColor("MAGE")
+for _,text in ipairs({DFUI_WhoRow1.title,DFUI_WhoRow1.class}) do
+    assert(text.red==mageColor.r and text.green==mageColor.g and text.blue==mageColor.b,"Who class colour")
+end
 checkLevel(DFUI_WhoRow1.lvl)
 checkRim(DFUI_WhoRow1)
 check(DFUI_WhoRow1.zoneText.width+DFUI_WhoRow1.zoneText.x<DFUI_WhoRow1.guild.x,"Who fields touching")

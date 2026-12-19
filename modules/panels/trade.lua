@@ -3,7 +3,7 @@ setfenv(1, DFUI:GetEnv())
 DFUI:NewDefaults("Trade", { enabled = {true} })
 
 -- Dragonflight 10.1 FrameXML/TradeFrame.xml，尺寸为未缩放的 UI 单位。
-local TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\df\\trade\\"
+local TEX = DFUI:GetInfoOrCons("tex").."panels\\df\\trade\\"
 local WIDTH, HEIGHT = 344, 446
 local ENCHANT = 7
 

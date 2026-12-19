@@ -85,6 +85,10 @@ local P,c={animations={} },{}
 DFUI_Libs={libnameplate=P}
 DFUI={defaults={},tempDB={Nameplates=c},tools={},Assist={L={}}}
 function DFUI.Assist:register(m) self.auto=m end
+function DFUI:GetInfoOrCons(key)
+    local media="Interface\\AddOns\\Dragonflight\\media\\"
+    return media..(({tex="tex\\",font="fnt\\",media=""})[key])
+end
 function DFUI:GetEnv() return _G end
 function DFUI:GetClassColor(key) if key=="MAGE" then return {r=.1,g=.6,b=1} end end
 function DFUI:NewDefaults() end

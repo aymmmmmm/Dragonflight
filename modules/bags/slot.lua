@@ -1,6 +1,6 @@
 local I=DFUI.Inventory
 local art=DFUI.ItemArt
-I.art="Interface\\AddOns\\Dragonflight\\media\\tex\\bags\\"
+I.art=DFUI:GetInfoOrCons("tex").."bags\\"
 local function mark(btn,pos,x,color,y)
     local text=btn:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
     text:SetPoint(pos,btn,pos,x,y or 1)

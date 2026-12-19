@@ -29,7 +29,7 @@ local BAR_WIDTH          = 200
 local BAR_HEIGHT_SINGLE  = 16
 local BAR_HEIGHT_DUAL    = 14
 local BAR_GAP_DUAL       = 2
-local CAST_MEDIA         = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\"
+local CAST_MEDIA         = DFUI:GetInfoOrCons("tex").."castbar\\"
 local art = {
     width = BAR_WIDTH, height = BAR_HEIGHT_SINGLE,
     background = CAST_MEDIA .. "CastingBarBackground.blp",

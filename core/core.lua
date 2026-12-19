@@ -128,7 +128,7 @@ end
 
 -- utility
 function DFUI:GetInfoOrCons(type)
-    local name = "Dragonflight"
+    local name = self.addonName or "Dragonflight"
     if type == "name" then
         return name
     elseif type == "version" then
@@ -1130,7 +1130,7 @@ DFUI:SetScript("OnEvent", function()
     if event == "ADDON_LOADED" then
         DFUI:CheckAddon(arg1)
     end
-    if event == "ADDON_LOADED" and string.lower(arg1) == "dragonflight" then
+    if event == "ADDON_LOADED" and string.lower(arg1) == string.lower(DFUI:GetInfoOrCons("name")) then
         if boot then return end
         boot = true
 
@@ -1153,7 +1153,26 @@ DFUI:SetScript("OnEvent", function()
             if IsAddOnLoaded(name) then DFUI:CheckAddon(name) end
         end
 
+        -- Only an empty account can opt its future, unconfigured characters
+        -- into the template. Never infer this from a player's profile name.
+        local template=DFUI.expedition
+        local untouched=template and not next(DFUI_CUR_PROFILE) and not next(DFUI_FRAMEPOS)
+        local firstInstall=untouched and not next(DFUI_PROFILES) and not next(DFUI_DB_SETUP)
+        local record=untouched and DFUI_NameplateMigration and DFUI_NameplateMigration[template.name]
+        if record and record.expedition and record.newAccount and DFUI_PROFILES[template.name] then
+            DFUI_CUR_PROFILE[UnitName("player")]=template.name
+        end
         DFUI:InitTempDB()
+        if firstInstall then
+            local ok,err=DFUI:CreateExpedition()
+            if ok then
+                DFUI_NameplateMigration[template.name].newAccount=true
+                expeditionWindows(template.name)
+                print("已启用「巨龙远征」，包含自动卖灰、修理、拾取和攻击。可在 /dfui 档案中切换。")
+            else
+                print("巨龙远征初始化失败，已保留默认档案。"..(err or ""))
+            end
+        end
         profileReady = true
         DFUI.Tweaks:CheckOwners()
         DFUI:RunMods()

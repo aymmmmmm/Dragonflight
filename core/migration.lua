@@ -22,8 +22,24 @@ end
 function N:BeforeSync()
     if type(DFUI_TweaksMigration) ~= "table" then DFUI_TweaksMigration = {} end
     for name, data in pairs(DFUI_PROFILES) do
-        if type(data) == "table" and type(DFUI_TweaksMigration[name]) ~= "table" then
-            DFUI_TweaksMigration[name] = {before=clone(data), edits={}, pending=true}
+        -- Split the shared switch before missing chat fields are seeded false.
+        -- The original Fix lists always used class colours. Expedition shipped
+        -- with chat off. Preserve explicit edits and never re-seed a split field.
+        local state = DFUI_TweaksMigration[name]
+        local before=type(data)=="table" and type(state)~="table" and clone(data)
+        if type(data)=="table" and (data.Social==nil or type(data.Social)=="table") then
+            data.Social=data.Social or {}
+            if data.Social.classColors==nil then
+                local plate=DFUI_NameplateMigration and DFUI_NameplateMigration[name]
+                local edited=type(state)=="table" and state.edits and state.edits["Chat.playerColors"]
+                local inherited=type(state)=="table" and state.pending and not state.fresh and state.before
+                    and savedValue(state.before,"Chat","playerColors")==nil
+                data.Social.classColors=savedValue(data,"Chat","playerColors")~=false
+                    or (not edited and (inherited or (plate and plate.expedition))) or false
+            end
+        end
+        if before then
+            DFUI_TweaksMigration[name] = {before=before, edits={}, pending=true}
             -- Keep newly introduced switches dormant on pre-upgrade profiles.
             for _,src in ipairs(self.sources) do
                 local m,k=src[3],src[4]

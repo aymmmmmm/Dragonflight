@@ -74,6 +74,10 @@ do
     assert(not lib:HasAny() and empty==0 and single==1)
     dead=true
 end
+function DFUI:GetInfoOrCons(key)
+    assert(key=="tex")
+    return "Interface\\AddOns\\Dragonflight\\media\\tex\\"
+end
 dofile("core/statusbar.lua")
 local pump=frames[table.getn(frames)]
 local bar=CreateStatusBar(nil,100,10,{pulse=false,cutout=false})

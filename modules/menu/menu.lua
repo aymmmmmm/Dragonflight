@@ -69,7 +69,7 @@ DFUI:NewMod("Menu", 1, function()
                 .69, .57, .39, side < 0 and 1 or 0)
         end
         local diamond = menu:CreateTexture(nil, "OVERLAY")
-        diamond:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\gui\\settings\\thumb")
+        diamond:SetTexture(DFUI:GetInfoOrCons("tex").."gui\\settings\\thumb")
         diamond:SetVertexColor(1, .8, .46)
         diamond:SetWidth(7)
         diamond:SetHeight(7)

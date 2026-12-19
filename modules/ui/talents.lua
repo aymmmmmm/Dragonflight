@@ -27,7 +27,7 @@ DFUI:NewMod("Talents", 1, function()
     local Update                 -- 前向声明，Update 实际定义在后面
 
     -- 保留外框，三张原画共用一个内容区。节点与前置线只用这一套坐标。
-    local TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
+    local TEX = DFUI:GetInfoOrCons("tex")
     -- 模式页签移到框外底部，收回原有顶签空间，三棵天赋树尺寸不变。
     local FRAME_W, FRAME_H = 888, 555
     local MARGIN_X, TREE_TOP, TREE_BOTTOM = 6, 27, 35

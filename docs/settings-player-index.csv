@@ -241,7 +241,7 @@ SuperWoW,施法与聊天,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,
 聊天,聊天窗口,聊天基础,聊天文字在 10 秒后淡出,Chat.fadeChat,-,-,否,聊天基础,聊天 / 聊天窗口 / 聊天基础
 聊天,聊天窗口,消息外观,缩写频道名称（G、P、R 等）,Chat.chatAbbreviate,-,-,否,聊天增强,聊天 / 聊天窗口 / 消息外观
 聊天,聊天窗口,消息外观,文字描边,Chat.outline,-,-,否,聊天交互,聊天 / 聊天窗口 / 消息外观
-聊天,聊天窗口,消息外观,聊天、好友、公会与查询职业色,Chat.playerColors,-,-,否,聊天交互,聊天 / 聊天窗口 / 消息外观
+聊天,聊天窗口,消息外观,聊天玩家职业色,Chat.playerColors,-,-,否,聊天交互,聊天 / 聊天窗口 / 消息外观
 聊天,时间戳,时间戳,显示时间戳,Chat.chatTimestamps,-,-,否,时间戳,聊天 / 时间戳
 聊天,时间戳,时间戳,时间戳颜色,Chat.chatTimestampColor,Chat.chatTimestamps,-,否,时间戳,聊天 / 时间戳
 聊天,时间戳,时间戳,时间戳括号,Chat.timestampBrackets,Chat.chatTimestamps,-,否,时间戳,聊天 / 时间戳
@@ -258,6 +258,7 @@ SuperWoW,施法与聊天,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,
 界面,设置窗口,设置窗口外观,关闭和最小化按钮颜色,GUI-Dragonflight.homeMinMaxColor,-,-,否,主屏幕,界面 / 设置窗口 / 设置窗口外观
 界面,设置窗口,设置窗口外观,首页时钟颜色,GUI-Dragonflight.homeTimeColor,-,-,否,主屏幕,界面 / 设置窗口 / 设置窗口外观
 界面,设置窗口,设置窗口外观,配置文字缩放（需重载）,GUI-Dragonflight.guiFontScale,-,设置字体大小,否,主屏幕,界面 / 设置窗口 / 设置窗口外观
+界面,镜头与外观,社交,好友、公会与查询职业色,Social.classColors,-,-,否,社交,界面 / 镜头与外观 / 社交
 界面,镜头与外观,镜头距离,扩展最大镜头距离,Ui.cameraDistanceFactor,-,-,否,界面调整,界面 / 镜头与外观 / 镜头距离
 界面,镜头与外观,界面增强,统一暗化原生窗口边框,Ui.darkFrames,-,-,否,界面增强,界面 / 镜头与外观 / 界面增强
 界面,镜头与外观,界面增强,暗色边框颜色,Ui.darkTint,-,-,否,界面增强,界面 / 镜头与外观 / 界面增强

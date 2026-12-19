@@ -35,7 +35,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
     }
 
     local function isDFUISrc(src)
-        return src == "Dragonflight" or src == "DFUI"
+        return src == DFUI:GetInfoOrCons("name") or src == "DFUI"
     end
 
     function Setup:GetVisibleList()

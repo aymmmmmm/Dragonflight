@@ -64,11 +64,11 @@ local function newCastBar()
         config = {
             width            = 200,
             height           = 16,
-            bgTexture        = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\CastingBarBackground.blp",
-            barTexture       = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\CastingBarStandard3.tga",
-            dropshadow       = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\CastingBarFrameDropShadow.blp",
-            flashTex         = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\CastingBarFrameFlash.tga",
-            borderframe      = "Interface\\AddOns\\Dragonflight\\media\\tex\\castbar\\CastingBarFrame.blp",
+            bgTexture        = DFUI:GetInfoOrCons("tex").."castbar\\CastingBarBackground.blp",
+            barTexture       = DFUI:GetInfoOrCons("tex").."castbar\\CastingBarStandard3.tga",
+            dropshadow       = DFUI:GetInfoOrCons("tex").."castbar\\CastingBarFrameDropShadow.blp",
+            flashTex         = DFUI:GetInfoOrCons("tex").."castbar\\CastingBarFrameFlash.tga",
+            borderframe      = DFUI:GetInfoOrCons("tex").."castbar\\CastingBarFrame.blp",
             spark            = "Interface\\CastingBar\\UI-CastingBar-Spark",
             barColor         = { r = 1, g = 0.82, b = 0 },
             alphaSpeed       = 3.0,
@@ -668,7 +668,7 @@ DFUI:NewMod("Cast", 1, function()
     Setup.targetIcon:SetWidth(20)
     local rim = Setup.targetIcon:CreateTexture(nil, "OVERLAY")
     rim:SetAllPoints(Setup.targetIcon)
-    rim:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\actionbars\\border.blp")
+    rim:SetTexture(DFUI:GetInfoOrCons("tex").."actionbars\\border.blp")
 
     Setup.targetIcon.texture = Setup.targetIcon:CreateTexture(nil, "BACKGROUND")
     Setup.targetIcon.texture:SetPoint("CENTER", 0, 0)

@@ -51,7 +51,7 @@ GetCVar=function() return "1" end
 UnitLevel=function() return 60 end
 UnitExists=noop
 UISpecialFrames={}
-for line in io.lines("Dragonflight.toc") do
+for line in io.lines(DFUI_TEST_TOC or "Dragonflight.toc") do
     if string.find(line,"%.lua$") and not string.find(line,"^#") then loading=string.gsub(line,"\\","/") dofile(loading) end
 end
 local N=DFUI.Tweaks
@@ -1435,7 +1435,10 @@ arg1="其他错误" react()
 assert(calls==1)
 -- Record a user edit so this is distinct from BeforeSync's placeholder false.
 DFUI:SetTempDB("Chat","playerColors",false)
+assert(N:SocialColor("MAGE"))
+DFUI:SetTempDB("Social","classColors",false)
 assert(not N:SocialColor("MAGE"))
+DFUI:SetTempDB("Social","classColors",true)
 DFUI:SetTempDB("Chat","playerColors",true)
 assert(N:SocialColor("MAGE")==DFUI:GetClassColor("MAGE"))
 assert(not N:SocialColor("UNRECOGNIZED"))
@@ -1451,8 +1454,11 @@ do
     local class,lvl,last=U:Friend("friend",0,nil,false)
     assert(class=="Mage" and lvl==60 and last=="26-12-13" and DFUI_CharacterDB.sets)
     DFUI:SetTempDB("Chat","playerColors",false)
+    assert(U:Friend("friend",0,nil,false)=="Mage")
+    DFUI:SetTempDB("Social","classColors",false)
     assert(not U:Friend("friend",0,nil,false) and not N:SocialMatch("zone","Town"))
     DFUI:SetTempDB("Chat","playerColors",true)
+    DFUI:SetTempDB("Social","classColors",true)
     DFUI_CharacterDB={}
     assert(not U:Friend("friend",0,nil,false))
     DFUI_CharacterDB,date,GetRealZoneText,GetGuildInfo=saved,clock,zone,guild

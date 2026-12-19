@@ -1,7 +1,7 @@
 -- paperdoll.lua — PaperDollFrame 工厂函数 + RedButton
 -- 移植自 D3 ui-tools.lua，适配 DFUI
 
-local TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
+local TEX = DFUI:GetInfoOrCons("tex")
 
 -- 本地 256×128 图集：第 2 行为灰色禁用，第 3 行才是按下。红光位于第 4 列。
 local BUTTON_TEXCOORDS = {

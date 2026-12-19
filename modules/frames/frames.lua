@@ -3525,7 +3525,7 @@ local function unit(s,a,w,h)
     tile(s,1,y-2,w-2,height+4,.025,.06,.095,.94)
     local portrait=icon(s,i,right and w-size-3 or 3,y+(height-size)/2,size)
     if coords then
-        portrait:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\ui\\UI-Classes-Circles.tga")
+        portrait:SetTexture(DFUI:GetInfoOrCons("tex").."ui\\UI-Classes-Circles.tga")
         portrait:SetTexCoord(unpack(coords))
     elseif SetPortraitTexture then
         portrait:SetTexCoord(0,1,0,1) SetPortraitTexture(portrait,"player")

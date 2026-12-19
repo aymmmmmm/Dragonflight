@@ -2,10 +2,11 @@ setfenv(1, DFUI:GetEnv())
 
 DFUI:NewDefaults("Social", {
     enabled = {true},
+    classColors = {true,"checkbox",nil,nil,"社交",1,"好友、公会与查询职业色"},
 })
 
 -- DF Retail InsetFrame nineslice（复制自 tradeskill.lua:146-211，保持单文件零跨依赖）
-local SOCIAL_PROF_TEX     = "Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\df\\professions\\"
+local SOCIAL_PROF_TEX     = DFUI:GetInfoOrCons("tex").."panels\\df\\professions\\"
 local UIFRAME_CORNER_TEX  = SOCIAL_PROF_TEX .. "uiframe_corner.blp"
 local UIFRAME_V_TEX       = SOCIAL_PROF_TEX .. "uiframe_v.blp"
 local UIFRAME_H_TEX       = SOCIAL_PROF_TEX .. "uiframe_h.blp"
@@ -74,7 +75,7 @@ DFUI:NewMod("Social", 5, function()
     local function refreshSocialColors()
         for _,refresh in ipairs(socialRefresh) do refresh() end
     end
-    DFUI:NewCallbacks("Chat",{playerColors=refreshSocialColors})
+    DFUI:NewCallbacks("Social",{classColors=refreshSocialColors})
     local key="Colors_colorRefresh_changed"
     DFUI.callbacks[key]=DFUI.callbacks[key] or {}
     table.insert(DFUI.callbacks[key],refreshSocialColors)

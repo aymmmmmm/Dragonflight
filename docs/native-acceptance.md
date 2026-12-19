@@ -70,7 +70,7 @@ ShaguTweaks 和 Extras 沿用 DFUI 当前的新档默认值。组合功能按 DF
 | 15 | B | `Frames.enabled` | 独立拖动层、撤销和战斗回退 | 按 Ctrl+Shift+Alt 进入编辑模式，移动玩家和目标框并保存，重载、档案切换及缩放后位置正确 | 待测 |
 | 16 | B | `TargetCast.enabled + TargetCast.showBar` | 模拟目标切换、晚到取消、引导与禁用 | 切换两个施法目标立即换条，关闭玩家条仍能用，目标光环不重叠 | 待测 |
 | 17 | C | `Auras.targetShowDebuffTimer` | 中英文减益时长 | 跨目标、同名、刷新、驱散时无串时长；只绘一组数字 | 待测 |
-| 18 | B | `Chat.playerColors` | 玩家链接、Prat 让位、同区同会同阶、好友等级和日期按角色隔离 | 好友、公会、查询和聊天人名同色，未知保持原色，离线缓存不跨服串人 | 待测 |
+| 18 | B | `Chat.playerColors` | 玩家链接、Prat 让位、同区同会同阶、好友等级和日期按角色隔离 | 好友、公会、查询跟随 `Social.classColors`，聊天独立，未知保持原色，离线缓存不跨服串人 | 待测 |
 | 19 | D | `Items.qualityBorders` | 品质变化清除背包边框、原生角色装备槽、保留旧档 false | 背包、银行、观察及临时附魔换物清空无旧边框，角色页继续尊重原设置 | 待测 |
 | 20 | E | `Chat.richLinks + Chat.chatURLDetect` | 混合链接、复制、玩家链接插入、任务委托与回放 | CLINK 物品、任务、玩家链接和 URL 混合消息可点击；不嵌套，不重复打开任务窗口 | 待测 |
 | 21 | B | `Target.textShow + Player.textShow + Mini.miniTextShow` | 真实值、百分比回退和估值置信度门槛 | 无旧缓存时目标可退回百分比，积累伤害后显示估值；自身和宠物真值正常 | 待测 |

@@ -84,7 +84,7 @@ DFUI.gui.SettingsGroups={
     {"地图与聊天", "小地图", "信息栏时间", "Map.mapTime Map.timeSize Map.timeY Map.timeX Map.timeFormat12h"},
     {"地图与聊天", "世界地图", "世界地图", "WorldMap.coordinates WorldMap.markers WorldMap.memberColors WorldMap.reveal WorldMap.windowed"},
     {"地图与聊天", "聊天", "基础与外观", "Chat.dockStyle Chat.dockOpacity Chat.showButtons Chat.chatDarkMode Chat.chatColor Chat.blizzardButtons Chat.fadeChat Chat.largeChat"},
-    {"地图与聊天", "聊天", "聊天交互", "Chat.centerInput Chat.history Chat.outline Chat.playerColors Chat.richLinks Chat.shortcuts Chat.timestampBrackets Chat.timestampFormat"},
+    {"地图与聊天", "聊天", "聊天交互", "Chat.centerInput Chat.history Chat.outline Chat.playerColors Social.classColors Chat.richLinks Chat.shortcuts Chat.timestampBrackets Chat.timestampFormat"},
     {"地图与聊天", "聊天", "聊天增强", "Chat.chatTimestamps Chat.chatTimestampColor Chat.chatURLDetect Chat.chatURLColor Chat.chatAbbreviate Chat.showLevels Chat.doubleClick Chat.copyButton"},
     {"界面与辅助", "配置窗口", "窗口与文字", "GUI-Dragonflight.globalFont GUI-Dragonflight.smallerFrame GUI-Dragonflight.sideView GUI-Dragonflight.homeMinMaxColor GUI-Dragonflight.homeTimeColor GUI-Dragonflight.guiFontScale"},
     {"界面与辅助", "通用界面", "增强与宏", "Ui.darkFrames Ui.darkTint Ui.turtleAdjustments MacroTools.commands"},

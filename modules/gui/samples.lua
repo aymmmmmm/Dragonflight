@@ -2,7 +2,7 @@
 local P={textures={},texts={},spirals={}}
 local Type=DFUI.Typography
 DFUI.gui.Samples=P
-local root="Interface\\AddOns\\Dragonflight\\media\\tex\\"
+local root=DFUI:GetInfoOrCons("tex")
 local white="Interface\\Buttons\\WHITE8X8"
 local icons={"Spell_Frost_FrostBolt02","Spell_Fire_FlameBolt","Spell_Holy_PowerWordShield",
     "Spell_Holy_Renew","Spell_Nature_Lightning","Spell_Arcane_Blink","Spell_Shadow_ShadowBolt",

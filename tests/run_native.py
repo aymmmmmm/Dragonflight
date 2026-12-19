@@ -10,6 +10,12 @@ lua=Path(sys.argv[1]).resolve(strict=True)
 toc=root/'Dragonflight.toc'
 lines=toc.read_text('utf-8-sig').splitlines()
 files=[Path(s.strip().replace('\\','/')) for s in lines if s.strip() and not s.startswith('#')]
+fix_toc=Path('Dragonflight-Fix.toc')
+fix_lines=(root/fix_toc).read_text('utf-8-sig').splitlines()
+fix_files=[Path(s.strip().replace('\\','/')) for s in fix_lines if s.strip() and not s.startswith('#')]
+assert fix_files==files[:1]+[Path('core/fix.lua')]+files[1:]
+for prefix in ('## SavedVariables:', '## SavedVariablesPerCharacter:', '## OptionalDeps:'):
+    assert next(s for s in fix_lines if s.startswith(prefix)).replace('DFUI_QuestXPCache, ','')==next(s for s in lines if s.startswith(prefix))
 assert len(set(files))==len(files)
 assert all(not f.is_absolute() and '..' not in f.parts and (root/f).is_file() for f in files)
 assert not any(re.match(r'^##\s*(Dependencies|RequiredDeps|Deps)\s*:\s*\S',s,re.I) for s in lines)
@@ -132,6 +138,7 @@ for path in settings_art.glob('*.tga'):
 print('PASS settings: standalone BGRA textures, padded strips and visible alpha')
 print('PASS:',len(runtime),'TOC Lua entries, 107 legacy fields, native renderer and local assets')
 with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
+    print('Isolated root:',temp,flush=True)
     addon=Path(temp)/'Interface'/'AddOns'/root.name
     ui_suites = [Path('tests/ui_' + name + '.lua') for name in ('interaction', 'edit_modes', 'roster', 'settings', 'layout', 'typography', 'mail', 'trade', 'panels', 'social', 'layers', 'inventory', 'character', 'talents')]
     ui_suites.append(Path('tests/ui_bag_micro.lua'))
@@ -143,7 +150,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     ui_suites.append(Path('tests/ui_anchor_safety.lua'))
     ui_suites.extend([Path('tests/ui_iteminfo.lua'),Path('tests/ui_itemcompare.lua'),Path('tests/ui_meter.lua'),Path('tests/ui_battlegrounds.lua')])
     ui_suites.extend(Path('tests/plate_'+name+'.lua') for name in ('settings','integration','native','render','combat'))
-    for src in files+ui_suites+[Path("tests/expedition.lua"),Path("tests/panel_matrix.lua"),Path("tests/panel_preparation.lua"),Path("tests/plate_fixture.lua"),Path("tests/plate_trace.lua"),Path('tests/native.lua'),Path('tests/regression.lua'),Path('tests/tweaks_behavior.lua'),Path('docs/native-acceptance.md'),toc.relative_to(root)]:
+    for src in fix_files+[fix_toc]+ui_suites+[Path("tests/expedition.lua"),Path("tests/panel_matrix.lua"),Path("tests/panel_preparation.lua"),Path("tests/plate_fixture.lua"),Path("tests/plate_trace.lua"),Path('tests/native.lua'),Path('tests/regression.lua'),Path('tests/tweaks_behavior.lua'),Path('docs/native-acceptance.md'),toc.relative_to(root)]:
         dest=addon/src
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(root/src,dest)
@@ -157,7 +164,8 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     from plate_coverage import trace_plates
     trace_plates(addon, lua)
     for locale in langs:
-        subprocess.run([lua,'tests/expedition.lua',locale],cwd=addon,check=True)
+        for manifest in (toc.name,fix_toc.name):
+            subprocess.run([lua,'tests/expedition.lua',locale,manifest],cwd=addon,check=True)
         subprocess.run([lua,'tests/tweaks_behavior.lua',locale,'standalone'],cwd=addon,check=True)
     print('PASS: DFUI only, 8 locales, 61 native owners and toggles, no required addon or external media root')
     for locale in ('zhCN','enUS'):

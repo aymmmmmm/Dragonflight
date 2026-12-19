@@ -3,7 +3,7 @@ setfenv(1, DFUI:GetEnv())
 DFUI:NewDefaults("Battlegrounds", {enabled={true}})
 
 local T = DFUI.Typography
-local tex = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
+local tex = DFUI:GetInfoOrCons("tex")
 local art = tex.."panels\\df\\battlegrounds\\"
 local zh = GetLocale()=="zhCN" or GetLocale()=="zhTW"
 local green = {.55,1,.66}

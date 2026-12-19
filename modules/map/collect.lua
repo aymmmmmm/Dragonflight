@@ -6,7 +6,7 @@ DFUI:NewDefaults("Collector", {
 
 DFUI:NewMod("Collector", 1, function()
     local Setup = {
-        texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\minimap\\",
+        texpath = DFUI:GetInfoOrCons("tex").."minimap\\",
         collector = nil,
         toggleButton = nil,
         buttonOrder = {},

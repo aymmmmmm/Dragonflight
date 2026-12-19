@@ -12,7 +12,7 @@ DFUI:NewDefaults("Bags", {
 })
 
 -- The settings canvas also uses these regions when the bag bar is disabled.
-local bagArt = {iconSize=22, slotSize=30.5, path="Interface\\AddOns\\Dragonflight\\media\\tex\\bags\\"}
+local bagArt = {iconSize=22, slotSize=30.5, path=DFUI:GetInfoOrCons("tex").."bags\\"}
 DFUI.BagButtonArt = bagArt
 
 function bagArt.Slot(region, x, y, centerX, centerY)
@@ -30,7 +30,7 @@ DFUI:NewMod("Bags", 1, function()
 
         local Setup = {
             texpath = bagArt.path,
-            fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
+            fontpath = DFUI:GetInfoOrCons("font"),
 
             bagToggleButton = nil,
 

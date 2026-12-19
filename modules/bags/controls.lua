@@ -433,7 +433,7 @@ function I:Menu(w,exclude)
         local line=m.lines[lines]
         if not line then
             line=m:CreateTexture(nil,"ARTWORK")
-            line:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\df\\professions\\divider.tga")
+            line:SetTexture(DFUI:GetInfoOrCons("tex").."panels\\df\\professions\\divider.tga")
             line:SetTexCoord(0,272/512,0,12/16)
             line:SetWidth(230)
             line:SetHeight(8)

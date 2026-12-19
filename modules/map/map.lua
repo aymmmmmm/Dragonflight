@@ -292,7 +292,7 @@ DFUI:NewMod("Map", 1, function()
     f:SetScript("OnEvent", function()
         -- setup
         local Setup = {
-            texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\minimap\\",
+            texpath = DFUI:GetInfoOrCons("tex").."minimap\\",
 
             minimapBorder = nil,
             minimapShadow = nil,
@@ -1132,7 +1132,7 @@ DFUI:NewMod("Map", 1, function()
     tracker:Hide()
 
     -- 沿用动作条的方框与金色高亮，暗底填满图标和金属边之间的缝隙。
-    local actionTex = "Interface\\AddOns\\Dragonflight\\media\\tex\\actionbars\\"
+    local actionTex = DFUI:GetInfoOrCons("tex").."actionbars\\"
     local backing = tracker:CreateTexture(nil, "BACKGROUND")
     backing:SetTexture(0.055, 0.045, 0.03, 1)
     backing:SetPoint("TOPLEFT", tracker, "TOPLEFT", 1, -1)

@@ -104,8 +104,8 @@ end
 --   3) 写入回读测试：两个真实 DF POT 文件(fill-white 声望 / fill-blue 技能)能否写入并回读一致
 --   4) 滚动/切Tab后再 /dfbar 看 fill 是否被 vanilla 改回（验证 hook 是否压住）
 -- ============================================================
-local FILL_REP   = "Interface\\AddOns\\Dragonflight\\media\\tex\\character\\fill-white.tga"
-local FILL_SKILL = "Interface\\AddOns\\Dragonflight\\media\\tex\\character\\fill-blue.tga"
+local FILL_REP   = DFUI:GetInfoOrCons("tex").."character\\fill-white.tga"
+local FILL_SKILL = DFUI:GetInfoOrCons("tex").."character\\fill-blue.tga"
 
 local function dfbar_msg(s) DEFAULT_CHAT_FRAME:AddMessage(s) end
 
@@ -294,7 +294,7 @@ end
 -- 根因背景：未压缩 TGA 偶发解码/上传失败且 set-once 粘滞（BLP 从未失败）；
 -- heal 能否救活 = 二期 TGA→BLP2 ARGB 转换的决策实验
 -- ============================================================
-local TFX_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
+local TFX_TEX = DFUI:GetInfoOrCons("tex")
 local TFX_H   = TFX_TEX .. "panels\\df\\professions\\uiframe_h.blp"
 local TFX_V   = TFX_TEX .. "panels\\df\\professions\\uiframe_v.blp"
 local TFX_C   = TFX_TEX .. "interface\\generalframeinsetborders.blp"

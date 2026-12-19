@@ -209,7 +209,7 @@ P.presets.Legacy={}
 P.presets.Slim={borderColor={0,0,0},backgroundColor={.1,.1,.1},backgroundColorAlpha=.8,useUnitFont=true}
 P.presets.Adapta={borderColor={0,0,0},backgroundColor={.05,.15,.15},backgroundColorAlpha=.75}
 
-P.media="Interface\\AddOns\\Dragonflight\\media\\plates\\img\\"
+P.media=DFUI:GetInfoOrCons("media").."plates\\img\\"
 
 function P:BarPath(id)
     if not includes(textures,id) then id="bar" end

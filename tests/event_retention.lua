@@ -92,6 +92,7 @@ local messages=0
 DEFAULT_CHAT_FRAME={AddMessage=function() messages=messages+1 end}
 SlashCmdList={}
 seterrorhandler=noop
+function DFUI:GetInfoOrCons(key) assert(key=="name") return "Dragonflight" end
 dofile("core/error.lua")
 local errors=DFUI.errors
 for i=1,1000 do errors._handler("different error "..i) end

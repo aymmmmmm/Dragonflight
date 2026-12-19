@@ -87,8 +87,8 @@ DFUI:NewMod("Bars", 1, function()
         f:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
         local Setup = {
-            texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\actionbars\\",
-            fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
+            texpath = DFUI:GetInfoOrCons("tex").."actionbars\\",
+            fontpath = DFUI:GetInfoOrCons("font"),
 
             mainBar = nil,
             actionBarFrame = nil,

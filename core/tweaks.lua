@@ -42,7 +42,7 @@ option("Tooltip", "unitDetails", true, "增强信息", "显示职业、公会、
 option("Bars", "macroIcons", true, "动作信息", "识别宏中的技能图标")
 option("Bars", "reagentCount", true, "动作信息", "显示施法材料数量")
 option("MacroTools", "commands", false, "宏增强", "启用 /equip、/use 及宏指令过滤（重载生效）")
-option("Chat", "playerColors", true, "聊天交互", "聊天、好友、公会与查询职业色")
+option("Chat", "playerColors", true, "聊天交互", "聊天玩家职业色")
 option("Chat", "richLinks", true, "聊天交互", "解析物品、任务和玩家链接")
 option("Chat", "shortcuts", true, "聊天交互", "滚轮翻页、频道记忆和方向键历史")
 option("Chat", "centerInput", false, "聊天交互", "输入框居中并避让动作条")
@@ -152,18 +152,7 @@ end
 -- External chat hooks only colour native widgets. DFUI owns its social rows.
 function N:SocialColorsEnabled()
     if not DFUI:GetTempDB("Social","enabled") then return false end
-    local enabled=DFUI:GetTempDB("Chat","playerColors")
-    -- BeforeSync seeds absent legacy switches with false. Keep the existing
-    -- panel colours until migration, without opting the player into chat hooks.
-    local state=self.state
-    if not enabled and state and state.pending and not state.fresh and state.before
-        and state.edits and not state.edits["Chat.playerColors"] then
-        local old=state.before.Chat
-        if not old or (type(old)=="table" and old.playerColors==nil) then
-            return DFUI.defaults.Chat.playerColors[1]
-        end
-    end
-    return enabled
+    return DFUI:GetTempDB("Social","classColors")
 end
 
 function N:SocialColor(token)

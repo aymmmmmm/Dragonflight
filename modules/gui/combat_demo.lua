@@ -76,7 +76,7 @@ local function healthScene(scene)
     local hp=DFUI.env.CreateStatusBar(scene,300,26,{barAnim=false,pulse=false,cutout=false})
     at(hp,scene,0,151)
     hp.max=100
-    hp:SetTextures("Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\healthDF2.tga",
+    hp:SetTextures(DFUI:GetInfoOrCons("tex").."unitframes\\healthDF2.tga",
         "Interface\\Buttons\\WHITE8X8")
     hp:SetBgColor(.04,.06,.09,1)
     hp:SetFillColor(.12,.74,.31,.82)

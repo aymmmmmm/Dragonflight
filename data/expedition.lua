@@ -1,4 +1,4 @@
--- Opt-in profile template. Only module options, frame anchors, supported
+-- Default for new accounts, opt-in for existing profiles. Only module options, frame anchors, supported
 -- full nameplate fields and meter window preferences belong here.
 DFUI.expedition={
     name="巨龙远征",
@@ -834,7 +834,7 @@ DFUI.expedition={
             shieldTrackWards=true,
             shieldUncertainMark=true,
         },
-        Social={enabled=true},
+        Social={enabled=true,classColors=true},
         SpellBook={enabled=true, showPassive=true, showRanks=false},
         SuperWoW={
             autoloot=true,

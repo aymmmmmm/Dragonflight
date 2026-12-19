@@ -5,7 +5,7 @@
 ----------------------------------------------------------------------
 
 local L = DFUI.Assist.L
-local TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\ui\\CombatBG.tga"
+local TEX = DFUI:GetInfoOrCons("tex").."ui\\CombatBG.tga"
 
 local banner
 local duration, fadeIn, fadeOutStart = 5, .5, 2

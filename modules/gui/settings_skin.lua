@@ -5,7 +5,7 @@ DFUI.gui.SettingsSkin=skin
 -- ScrollFrame starts 10 units inside the page. Align its headings with
 -- the page title and divider at x=23, in both wide and folded layouts.
 skin.cardInset=13
-local root="Interface\\AddOns\\Dragonflight\\media\\tex\\"
+local root=DFUI:GetInfoOrCons("tex")
 local art=root.."gui\\settings\\"
 local scroll=root.."interface\\buttons\\minimal-sb-"
 

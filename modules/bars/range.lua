@@ -12,7 +12,7 @@ DFUI:NewMod("RangeIndicator", 1, function()
     -- SETUP
     -- =================
     local Setup = {
-        texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\actionbars\\",
+        texpath = DFUI:GetInfoOrCons("tex").."actionbars\\",
         rangeIndicatorFrame = nil,
         rangeIndicatorUpdateTimer = 0,
         buttonTypes = {

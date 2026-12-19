@@ -219,7 +219,7 @@ function HookUnitData(unit, func)
 end
 
 -- Font name → path lookup table (shared across all modules)
-local FONT_BASE = "Interface\\AddOns\\Dragonflight\\media\\fnt\\"
+local FONT_BASE = DFUI:GetInfoOrCons("font")
 DFUI_FONT_PATHS = {
     ["FRIZQT__.TTF"]         = "Fonts\\FRIZQT__.TTF",
     ["Expressway"]           = FONT_BASE .. "Expressway.ttf",
@@ -494,7 +494,7 @@ do
         b:SetFrameLevel((parent:GetFrameLevel() or 0)+5)
         local function art(layer)
             local t=b:CreateTexture(nil,layer)
-            t:SetTexture("Interface\\AddOns\\Dragonflight\\media\\tex\\ui\\help-"..(kind or "info"))
+            t:SetTexture(DFUI:GetInfoOrCons("tex").."ui\\help-"..(kind or "info"))
             t:SetWidth(kind=="page" and 46 or 16)
             t:SetHeight(kind=="page" and 46 or kind=="warning" and 14 or 16)
             return t
@@ -649,7 +649,7 @@ end
 -- 返回 borderFrame 挂 .corners={tl,tr,bl,br} / .edges={top,bot,left,right} / .bg
 DFUI.APPLY_INNER_FRAME_ENABLED = true
 
-local IF_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
+local IF_TEX = DFUI:GetInfoOrCons("tex")
 
 -- 客户端 128×64 图集中的驱散框，四边各有 3 像素实边。
 function DFUI.StyleDebuffBorder(border, button)
@@ -992,7 +992,7 @@ end
 --   ⚠ 德鲁伊例外（retail 4 专精）：druid1 上=balance、druid1 下=feralcombat、**druid2 下**=restoration。
 DFUI.DFBG_SRC_W, DFUI.DFBG_SRC_H = 568, 620
 
-local RIT_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\"
+local RIT_TEX = DFUI:GetInfoOrCons("tex")
 
 -- 复用 InputBoxVisualTemplate 的三段贴图。输入事件和清空后的业务由各面板负责。
 -- 调用时 EditBox 已设宽度，左端盖在其左侧多占 5 个单位。
@@ -1188,7 +1188,7 @@ end
 --   })
 --   sb.UpdateThumb(scrollOffset, maxOffset, visibleRows, totalRows)  -- 点调用（非 method，无 self）
 -- ============================================================
-local RSB_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\interface\\buttons\\"
+local RSB_TEX = DFUI:GetInfoOrCons("tex").."interface\\buttons\\"
 -- ui-scrollbar 整图系列：每部件一张独立 TGA，零 UV 切片（根治 atlas 切片显示不全）
 local RSB_UP_UP       = RSB_TEX .. "ui-scrollbar-scrollupbutton-up"
 local RSB_UP_DOWN     = RSB_TEX .. "ui-scrollbar-scrollupbutton-down"
@@ -1691,7 +1691,7 @@ end
 -- DFUI.CreateActionButton — DF 风格文字操作按钮（红金属三段式 + 金色 OUTLINE 文字）
 -- 10.1 UIPanelButton 的四态图集，每行 128×32，使用左上 80×22。
 -- ============================================================
-local AB_TEX = "Interface\\AddOns\\Dragonflight\\media\\tex\\panels\\df\\action_buttons.tga"
+local AB_TEX = DFUI:GetInfoOrCons("tex").."panels\\df\\action_buttons.tga"
 local AB_UP, AB_DOWN, AB_DISABLED, AB_HL = 0, 32, 64, 96
 
 local function setActionFace(parts, row)

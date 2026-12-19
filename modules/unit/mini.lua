@@ -48,7 +48,7 @@ DFUI:NewMod("Mini", 1, function()
 
     -- setup
     local Setup = {
-        path = "Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\",
+        path = DFUI:GetInfoOrCons("tex").."unitframes\\",
         healthPercentText = nil,
         healthValueText = nil,
         manaPercentText = nil,

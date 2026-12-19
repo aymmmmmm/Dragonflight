@@ -197,7 +197,7 @@ function DFUI.errors.GetFiltered(onlyDFUI)
     local out = {}
     local list = DFUI.errors.list
     for i = 1, table.getn(list) do
-        if list[i].src == "Dragonflight" or list[i].src == "DFUI" then
+        if list[i].src == DFUI:GetInfoOrCons("name") or list[i].src == "DFUI" then
             table.insert(out, list[i])
         end
     end
@@ -282,7 +282,7 @@ f:RegisterEvent'PLAYER_ENTERING_WORLD'
 f:RegisterEvent'PLAYER_LOGOUT'
 f:SetScript('OnEvent', function()
     if event == "ADDON_LOADED" then
-        if arg1 and string.lower(arg1) == "dragonflight" then
+        if arg1 and string.lower(arg1) == string.lower(DFUI:GetInfoOrCons("name")) then
             restoreFromSV()
         end
     elseif event == "VARIABLES_LOADED" then

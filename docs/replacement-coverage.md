@@ -7,7 +7,7 @@
 本地主插件 35 项，Extras 26 项。逐一匹配 TOC、模块标题、DFUI 编号和配置键。下表列出主要实现入口，具体行为证据与实机步骤见 [61 项验收](native-acceptance.md)。另见[固定版本对照](tweaks-stock-audit.md)，原版 60 项中 42 项主值相同、9 项主值不同、9 项采用组合设置。保留 DFUI 的默认值和现有交互。
 
 - 主插件 custom.lua 在登记前直接返回。本地 Extras 的第 55 项是团队增益指示器，另有未登记开关的 debug-buffs.lua，已接入「Bug 抓取」中的「增益检查」和 /dfbuffcheck。/buffcheck 空闲时可用。目标优先，无目标时读取自己，不写错误记录。
-- 第 18 项同时控制聊天、好友、公会、查询职业色，社交面板见 [social.lua](../modules/panels/social.lua)。第 32 项开启共享样式后，普通默认按钮和外部按钮都遵守总时长阈值。
+- 第 18 项控制聊天职业色，好友、公会、查询职业色由 `Social.classColors` 控制，社交面板见 [social.lua](../modules/panels/social.lua)。第 32 项开启共享样式后，普通默认按钮和外部按钮都遵守总时长阈值。
 
 | 编号 | 本地源文件 | DFUI 设置 | 主要实现 |
 |---|---|---|---|

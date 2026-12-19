@@ -3290,7 +3290,7 @@ do
     end
     N.state={pending=true,before={Chat={}},edits={}}
     DFUI.tempDB.Chat.playerColors=false
-    DFUI:TriggerCallback("Chat_playerColors_changed",false)
+    DFUI:TriggerCallback("Social_classColors_changed",true)
     assert(not DFUI.tempDB.Chat.playerColors and not N:On(18))
     check(DFUI_FriendRow1.title,"MAGE")
     check(DFUI_WhoRow1.title,"HUNTER")
@@ -3299,7 +3299,7 @@ do
     check(DFUI_GuildRow2.class,"MAGE",.8)
     assert(DFUI_WhoRow2.title.r==.94 and DFUI_WhoRow1.lvl.r==0)
     N.state.before.Chat.playerColors=false
-    assert(not N:SocialColorsEnabled())
+    assert(N:SocialColorsEnabled())
     N.state.before.Chat.playerColors=nil
     DFUI:SetTempDB("Chat","playerColors",true)
     DFUI:SetTempDB("Colors","colorMage",{1,0,0})
@@ -3310,8 +3310,11 @@ do
     FriendsList_Update()
     check(DFUI_FriendRow1.title,"MAGE",.8)
     DFUI:SetTempDB("Chat","playerColors",false)
+    check(DFUI_WhoRow1.title,"HUNTER")
+    DFUI:SetTempDB("Social","classColors",false)
     assert(DFUI_WhoRow1.title.r==.94 and DFUI_GuildRow1.class.r==.94 and DFUI_FriendRow1.title.g==1)
     assert(not N:On(18))
+    DFUI:SetTempDB("Social","classColors",true)
     log("PASS: Social class colours with external chat, difficulty, palette changes, offline friends and opt-out")
 end
 

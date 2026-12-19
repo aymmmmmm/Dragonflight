@@ -26,7 +26,7 @@ local menu = {
     {"wow", region(1,109), region(161,271), region(121,325)},
     {"question", region(201,217), region(121,217), region(161,217)},
 }
-local microPath = "Interface\\AddOns\\Dragonflight\\media\\tex\\micromenu\\"
+local microPath = DFUI:GetInfoOrCons("tex").."micromenu\\"
 local colorUV = {37/128,88/128,29/128,99/128}
 local states = {"regular","faded","highlight","disabled"}
 -- Icons-Classes 的排列与角色面板一致。每列一个职业，前三行为彩色，后三行为灰度。
@@ -88,7 +88,7 @@ DFUI:NewMod("Micro", 1, function()
     -- setup
     local Setup = {
         texpath = microPath,
-        fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
+        fontpath = DFUI:GetInfoOrCons("font"),
 
         buttons = {},
         microMenuContainer = nil,

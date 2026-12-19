@@ -90,9 +90,9 @@ DFUI:NewDefaults("Player", {
 
 DFUI:NewMod("Player", 1, function()
     local Setup = {
-        texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\",
-        texpath2 = "Interface\\AddOns\\Dragonflight\\media\\tex\\ui\\",
-        fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
+        texpath = DFUI:GetInfoOrCons("tex").."unitframes\\",
+        texpath2 = DFUI:GetInfoOrCons("tex").."ui\\",
+        fontpath = DFUI:GetInfoOrCons("font"),
 
         hideFrame = nil,
         combatOverlay = nil,

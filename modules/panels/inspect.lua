@@ -122,7 +122,7 @@ DFUI:NewMod("Inspect", 5, function()
             base = string.gsub(base, "%.tga$", "")
             local _, _, name = string.find(base, "([^\\/]+)%-topleft$")
             if name and name == illustName and illust:GetTexture() then return end
-            if name and DFUI.TrySetTexture(illust, "Interface\\AddOns\\Dragonflight\\media\\tex\\talents\\dfbg_" .. name) then
+            if name and DFUI.TrySetTexture(illust, DFUI:GetInfoOrCons("tex").."talents\\dfbg_" .. name) then
                 illustName = name
                 FitIllust()     -- 换树后重设采样窗口（SetTexture 后一律重设，别赌 texcoord 是否被保留）
                 illust:Show()

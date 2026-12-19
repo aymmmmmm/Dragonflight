@@ -17,7 +17,7 @@ DFUI:NewDefaults("Focus", {
 })
 
 DFUI:NewMod("Focus", 1, function()
-    local path = "Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\"
+    local path = DFUI:GetInfoOrCons("tex").."unitframes\\"
 
     -- ═══ A. debuff 类型边框色（同 auras.lua）+ zhCN 时长表 ═══
     local DEBUFF_COLORS = {

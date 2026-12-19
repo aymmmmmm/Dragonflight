@@ -15,7 +15,7 @@ local PULSE_FADE_IN = 0.1
 local PULSE_CURVE = 0.7
 local CUTOUT_DURATION = .3
 local CUTOUT_ALPHA = 1
-local ABSORB_PATH = 'Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\'
+local ABSORB_PATH = DFUI:GetInfoOrCons("tex")..'unitframes\\'
 local HEALTH_DF = ABSORB_PATH .. 'healthDF2.tga'
 
 -- healthDF2 的 32 行中，主体为第 5 到 24 行（从 0 起算）。

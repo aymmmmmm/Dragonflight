@@ -36,8 +36,8 @@ DFUI:NewDefaults("Xprep", {
 })
 
 local art = {
-    fill = "Interface\\AddOns\\Dragonflight\\media\\tex\\xprep\\main.tga",
-    edge = "Interface\\AddOns\\Dragonflight\\media\\tex\\xprep\\border_half.tga",
+    fill = DFUI:GetInfoOrCons("tex").."xprep\\main.tga",
+    edge = DFUI:GetInfoOrCons("tex").."xprep\\border_half.tga",
 }
 DFUI.XprepArt = art
 
@@ -74,7 +74,7 @@ DFUI:NewMod("Xprep", 1, function()
         f2:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
         local Setup = {
-            fontpath = "Interface\\AddOns\\Dragonflight\\media\\fnt\\",
+            fontpath = DFUI:GetInfoOrCons("font"),
 
             xpBar = nil,
             xpBarBg = nil,

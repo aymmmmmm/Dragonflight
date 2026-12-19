@@ -16,7 +16,7 @@ local bounds = {
 }
 local GAP = 6
 
-local TEX_PATH   = "Interface\\AddOns\\Dragonflight\\media\\tex\\assist\\"
+local TEX_PATH   = DFUI:GetInfoOrCons("tex").."assist\\"
 
 -- 可选样式（第一项为默认，对应原版 STargetMark 的 Arrow2）
 DFUI.Assist.TargetArrowStyles = {

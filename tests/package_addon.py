@@ -25,7 +25,7 @@ def contents(root):
                if line.strip() and not line.lstrip().startswith("#")]
     if not scripts or any(not x.lower().endswith((".lua", ".xml")) for x in scripts):
         raise ValueError("Check Dragonflight.toc")
-    files = scripts + sorted(media) + ["Dragonflight.toc", "README.md",
+    files = scripts + sorted(media) + ["Dragonflight.toc", "Dragonflight-Fix.toc", "core/fix.lua", "README.md",
         "licenses/ShaguPlates.txt", "licenses/ShaguTweaks.txt", "licenses/ShaguTweaks-extras.txt"]
     if len(files) != len({x.casefold() for x in files}):
         raise ValueError("Duplicate addon paths")

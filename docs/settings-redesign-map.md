@@ -114,7 +114,7 @@
 | 小地图 | 顶部面板与区域 | 7 | `Map.showTopPanel`、`Map.topPanelFont`、`Map.topPanelHeight`、`Map.topPanelWidth`、`Map.zoneTextSize`、`Map.zoneTextX`、`Map.zoneTextY` |
 | 小地图 | 顶部面板时间 | 5 | `Map.mapTime`、`Map.timeFormat12h`、`Map.timeSize`、`Map.timeX`、`Map.timeY` |
 | 聊天 | 基础与外观 | 5 | `Chat.blizzardButtons`、`Chat.chatColor`、`Chat.chatDarkMode`、`Chat.fadeChat`、`Chat.showButtons` |
-| 聊天 | 聊天交互 | 8 | `Chat.centerInput`、`Chat.history`、`Chat.outline`、`Chat.playerColors`、`Chat.richLinks`、`Chat.shortcuts`、`Chat.timestampBrackets`、`Chat.timestampFormat` |
+| 聊天 | 聊天交互 | 9 | `Chat.centerInput`、`Chat.history`、`Chat.outline`、`Chat.playerColors`、`Social.classColors`、`Chat.richLinks`、`Chat.shortcuts`、`Chat.timestampBrackets`、`Chat.timestampFormat` |
 | 聊天 | 聊天增强 | 5 | `Chat.chatAbbreviate`、`Chat.chatTimestampColor`、`Chat.chatTimestamps`、`Chat.chatURLColor`、`Chat.chatURLDetect` |
 
 ## 界面与辅助 · 54 项

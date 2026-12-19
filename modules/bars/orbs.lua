@@ -42,7 +42,7 @@ DFUI:NewMod("Orbs", 6, function()
     for _, key in ipairs(staleKeys) do
         setup[key] = nil
     end
-    local texpath = "Interface\\AddOns\\Dragonflight\\media\\tex\\orbs\\"
+    local texpath = DFUI:GetInfoOrCons("tex").."orbs\\"
     local ORB_SIZE = 150
     local FILL_TEX = texpath .. "orb_filling21.tga"
 
