@@ -37,10 +37,10 @@ local function basic(p,d,name,guid)
     if d.bar then d.bar:Bind(cast) end
 end
 
-local function reset(d)
+local function reset(d,keepArt)
     if d.mode=="full" then
         P:ClearCombat(d)
-        P:Release(d)
+        P:Release(d,keepArt)
     end
     restore(d)
     if d.bar then d.bar:Bind(nil) end
@@ -148,9 +148,9 @@ end
 local function bind(p,d,mode,name)
     local level=tonumber(d.levelLabel:GetText()) or -1
     local guid=buttonGuid(p,name,level)
-    if not d.reset then d.reset=function() if d.mode then reset(d) end end end
+    if not d.reset then d.reset=function(keepArt) if d.mode then reset(d,keepArt) end end end
     if mode~=d.mode or name~=d.name or guid~=d.guid or level~=d.level then
-        d.reset()
+        d.reset(mode=="full")
         d.name,d.guid,d.level,d.mode,d.serial=name,guid,level,mode,d.serial+1
         d.scale,d.w,d.h=p:GetScale(),p:GetWidth(),p:GetHeight()
     end
@@ -166,6 +166,7 @@ function P:Refresh()
     local mode=self:Mode()
     if mode=="full" and not DFUI.Plates.active then mode="off" end
     self:Visibility()
+    if mode~="full" then self:CleanReveals() end
     if mode=="external" or mode=="off" then
         if self.active then
             for _,d in pairs(self.plates) do if d.reset then d.reset() end end
@@ -176,6 +177,7 @@ function P:Refresh()
     end
     self.active=mode
     local plates=self:Scan()
+    if mode=="full" then self:CleanReveals(plates) end
     for name in pairs(U.names) do U.names[name],U.platesByName[name]=nil,nil end
     for p,d in pairs(plates) do
         local name=p:IsVisible() and d.label:GetText()
@@ -193,7 +195,10 @@ function P:Refresh()
     for p,d in pairs(plates) do
         if d.currentName and d.currentName~="" then
             bind(p,d,mode,d.currentName)
-        elseif d.reset then d.reset() end
+        else
+            if d.reset then d.reset(mode=="full") end
+            if mode=="full" and p:IsVisible() then self:BeginReveal(d) end
+        end
     end
 end
 
@@ -206,10 +211,11 @@ local function bindingChanged()
     for p,d in pairs(P.plates) do
         if d.mode=="full" then
             if not p:IsVisible() or d.label:GetText()~=d.name
-                or d.health:GetAlpha()~=0 or d.label:GetAlpha()~=0 then return true end
+                or P:NativeExposed(d) then return true end
         elseif p:IsVisible() then
             local name=d.label:GetText()
             if name and name~="" then return true end
+            if P:NativeExposed(d) then P:BeginReveal(d) end
         end
     end
     return false
@@ -230,6 +236,7 @@ DFUI:NewMod("Nameplates",26,function()
             nextTick=0
             if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_TARGET_CHANGED" then P.zoomedTarget=nil end
             if event=="PLAYER_ENTERING_WORLD" then
+                P:CleanReveals()
                 for _,d in pairs(P.plates) do if d.reset then d.reset() end end
             elseif event=="PLAYER_TARGET_CHANGED" then
                 for p,d in pairs(P.plates) do

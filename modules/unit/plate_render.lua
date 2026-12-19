@@ -37,6 +37,79 @@ local function muted(v,obj,mute)
     end
 end
 
+-- The client can restore the name's alpha after OnShow and during target
+-- changes. Keep GetText/GetTextColor live; suppress only the native glyphs.
+local function maskName(d)
+    local label=d.label
+    local width=label:GetWidth()
+    if d.nativeNameShown==nil then d.nativeNameShown=not not label:IsShown() end
+    if label:IsShown() then label:Hide() end
+    -- A native Show can precede our next update. Keep the text box subpixel.
+    if width and width>=1 then
+        d.nativeNameWidth=width
+        label:SetWidth(.001)
+    end
+end
+local function restoreName(d)
+    local label=d.label
+    if d.nativeNameWidth and label:GetWidth()<1 then label:SetWidth(d.nativeNameWidth) end
+    if d.nativeNameShown and not label:IsShown() then label:Show() end
+    d.nativeNameShown,d.nativeNameWidth=nil,nil
+end
+
+-- The client can restore the bar's alpha before OnShow. Suppress the
+-- fill independently without changing the live status bar or its values.
+local function maskArt(d,mask)
+    maskName(d)
+    for _,key in ipairs(originals) do muted(mask,d[key],true) end
+    local hp=d.health
+    local fill=hp.GetStatusBarTexture and hp:GetStatusBarTexture()
+    if fill and type(fill)~="string" and fill.GetAlpha and fill.SetAlpha then
+        if d.nativeFill and d.nativeFill~=fill then muted(mask,d.nativeFill,false) end
+        d.nativeFill=fill
+        muted(mask,fill,true)
+    end
+end
+
+-- OnShow can run after the driver's update, before the client has supplied
+-- the new name. Suppress native art only, never reuse an old unit's view.
+local revealing={}
+function P:BeginReveal(d)
+    if d.mode then return end
+    local mask=revealing[d]
+    if not mask then
+        mask=d.view or {savedAlpha={}}
+        revealing[d]=mask
+    end
+    maskArt(d,mask)
+end
+-- Occlusion releases unit-specific state but does not hand the button
+-- back to the client. Only restore its art on detach or ownership change.
+local function releaseArt(d,mask,keepArt)
+    if keepArt then
+        maskArt(d,mask)
+        revealing[d]=mask
+        return
+    end
+    restoreName(d)
+    for obj in pairs(mask.savedAlpha) do muted(mask,obj,false) end
+    d.nativeFill, revealing[d]=nil,nil
+end
+function P:EndReveal(d,keepArt)
+    local mask=revealing[d]
+    if mask then releaseArt(d,mask,keepArt) end
+end
+function P:CleanReveals(plates)
+    for d in pairs(revealing) do
+        if not plates or plates[d.parent]~=d then self:EndReveal(d) end
+    end
+end
+function P:NativeExposed(d)
+    return d.label:IsShown() or (d.nativeFill and d.nativeFill:GetAlpha()~=0) or d.health:GetAlpha()~=0 or d.label:GetAlpha()~=0 or d.levelLabel:GetAlpha()~=0
+        or d.border:GetAlpha()~=0 or (d.glow and d.glow:GetAlpha()~=0)
+        or (d.levelIcon and d.levelIcon:GetAlpha()~=0)
+end
+
 -- Capture exactly one right press. WorldFrame releases mouselook itself on
 -- button-up in 1.12, so poll only the captured plate in the central driver.
 local captured
@@ -690,6 +763,11 @@ local function layout(d,v,c)
 end
 function P:Render(d,c)
     local v=d.view or create(d)
+    -- Transfer ownership without briefly restoring native art between frames.
+    if revealing[d] then
+        v.savedAlpha=revealing[d].savedAlpha
+        revealing[d]=nil
+    end
     local p=d.parent
     -- Only reuse the visual zoom for the current selection, never unit data.
     if d.target and c.targetZoom then
@@ -698,7 +776,7 @@ function P:Render(d,c)
         self.zoomedTarget=key
     end
     v.config=c
-    for _,key in ipairs(originals) do muted(v,d[key],true) end
+    maskArt(d,v)
     v.hitScale=c.matchScale and UIParent:GetScale() or 1
     local scale=p:GetScale()*v.hitScale
     if v.scale~=scale then
@@ -786,7 +864,7 @@ function P:Animate(d,elapsed)
     if captured==v then poll(d,v) end
     trackAnimation(d,v)
 end
-function P:Release(d)
+function P:Release(d,keepArt)
     local v,p=d.view,d.parent
     if not v or not v.config then return end
     cancel(v)
@@ -796,7 +874,7 @@ function P:Release(d)
     v:Hide()
     if p:GetScript("OnMouseDown")==v.mouseDown then p:SetScript("OnMouseDown",v.previous) end
     if (p:IsMouseEnabled() and true or false)==v.nativeMouse then p:EnableMouse(v.savedMouse) end
-    for obj in pairs(v.savedAlpha) do muted(v,obj,false) end
+    releaseArt(d,v,keepArt)
     if p:GetWidth()==v.actualW then p:SetWidth(d.w) end
     if p:GetHeight()==v.actualH then p:SetHeight(d.h) end
     v.config,v.savedMouse,v.previous,v.hooked,v.look=nil,nil,nil,nil,nil

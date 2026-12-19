@@ -589,7 +589,7 @@ for i=1,100 do
 end
 assert(n==pool and d.view==view)
 a:Hide()
-assert(not view:IsShown() and d.health:GetAlpha()==1 and a:GetWidth()==100 and a:IsMouseEnabled())
+assert(not view:IsShown() and d.health:GetAlpha()==0 and a:GetWidth()==100 and a:IsMouseEnabled())
 a:Show() L:Refresh()
 assert(d.view==view and view:IsShown())
 if arg[2]=="pool" then
@@ -629,12 +629,54 @@ if arg[2]=="pool" then
     assert(not next(L.animations))
     L.Animate=animate
     a:Show()
-    if a:GetScript("OnShow") then a:GetScript("OnShow")() end
+    a:GetScript("OnShow")()
+    -- Inspect before the driver runs: OnShow may follow this frame's OnUpdate.
+    local nativeWidth=100
+    local function resetNativeName()
+        d.label:SetAlpha(1)
+        assert(not d.label:IsShown() and d.label:GetText()=="Twin","native name flashed after alpha reset")
+        d.label:Show()
+        assert(d.label:GetWidth()<1,"client re-show exposed native text")
+    end
+    local setAlpha=d.health.SetAlpha
+    function d.health:SetAlpha(alpha)
+        assert(alpha==0,"native health restored during handoff")
+        setAlpha(self,alpha)
+    end
+    assert(not d.view:IsShown() and d.health:GetAlpha()==0 and d.label:GetAlpha()==0
+        and d.levelLabel:GetAlpha()==0 and d.border:GetAlpha()==0,"native flash on reveal")
+    resetNativeName()
     frame:GetScript("OnUpdate")()
     assert(d.target and d.view:IsShown() and d.health:GetAlpha()==0)
+    assert(d.view.name:GetText()=="Twin" and not d.label:IsShown())
+    resetNativeName()
+    frame:GetScript("OnUpdate")()
+    assert(not d.label:IsShown() and d.label:GetAlpha()==0)
+    d.health.SetAlpha=setAlpha
     assert(d.view.zoom==1 and not L.animations[d],"reveal replayed target zoom")
+    local fill=d.health:CreateTexture()
+    fill:SetAlpha(.8)
+    function d.health:GetStatusBarTexture() return fill end
+    local hp=d.health.GetValue
+    local live=43
+    function d.health:GetValue() return live end
+    L:Refresh()
+    assert(fill:GetAlpha()==0 and d.view.hpValue==43)
+    d.health:SetAlpha(1)
+    assert(fill:GetAlpha()==0,"native fill exposed when client restores bar alpha")
+    live=21
+    L:Refresh()
+    assert(d.view.hpValue==21 and d.health:GetValue()==21)
+    d.health.GetValue=hp
     local tick=frame:GetScript("OnUpdate")
     a:Hide()
+    tick()
+    assert(not d.label:IsShown() and d.label:GetWidth()<1,"occlusion restored native name")
+    assert(d.health:GetAlpha()==0 and d.border:GetAlpha()==0 and d.levelLabel:GetAlpha()==0)
+    d.health:SetAlpha(1)
+    assert(fill:GetAlpha()==0,"native bar leaked before OnShow")
+    assert(not d.unit and not d.guid and not d.view:IsShown())
+    resetNativeName()
     local oldEvent=event
     event="PLAYER_TARGET_CHANGED"
     frame:GetScript("OnEvent")()
@@ -649,13 +691,24 @@ if arg[2]=="pool" then
     children[1]=new
     tick()
     assert(L.plates[new] and L.plates[new].target,"same-count replacement")
+    assert(d.label:IsShown() and d.label:GetWidth()==nativeWidth,"detached plate kept text mask")
+    assert(fill:GetAlpha()==.8 and d.health:GetAlpha()==1,"detached plate kept fill mask")
     new:Hide()
     children[1]=a
     a:Show()
     d.label:SetText("")
     a:GetScript("OnShow")()
     tick()
-    assert(not d.view:IsShown())
+    assert(not d.view:IsShown() and d.health:GetAlpha()==0,"blank name exposed stock health")
+    d.levelLabel:SetAlpha(1)
+    tick()
+    assert(d.levelLabel:GetAlpha()==0)
+    a:Hide()
+    assert(d.health:GetAlpha()==0 and d.levelLabel:GetAlpha()==0,"hidden pending plate exposed stock art")
+    assert(not d.label:IsShown() and d.label:GetWidth()<1,"delayed name lost mask")
+    a:Show()
+    a:GetScript("OnShow")()
+    tick()
     d.label:SetText("Twin")
     tick()
     assert(d.target and d.view:IsShown(),"late name")
@@ -672,6 +725,20 @@ if arg[2]=="pool" then
     d.label:SetAlpha(1)
     tick()
     assert(d.view:IsShown() and d.health:GetAlpha()==0 and d.label:GetAlpha()==0)
+    d.border:SetAlpha(1)
+    tick()
+    assert(d.border:GetAlpha()==0,"stock border returned independently")
+    a:Hide()
+    a:Show()
+    a:GetScript("OnShow")()
+    local enabled=DFUI.tempDB.Nameplates.enabled
+    DFUI.tempDB.Nameplates.enabled=false
+    L:Refresh()
+    assert(d.health:GetAlpha()==1 and d.label:GetAlpha()==1 and d.border:GetAlpha()==1)
+    assert(d.label:IsShown() and d.label:GetWidth()==nativeWidth and fill:GetAlpha()==.8)
+    DFUI.tempDB.Nameplates.enabled=enabled
+    L:Refresh()
+    log("PASS: reveal before tick, delayed identity, alpha repair and owner handoff")
     log("PASS: 40 plates, idle animation loop, target zoom and hide cleanup")
 end
 do

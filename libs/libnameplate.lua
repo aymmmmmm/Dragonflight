@@ -30,13 +30,20 @@ local function inspect(p)
     p.dfuiPlateData=d
     -- Rebind after the client has populated all visible buttons, including twins.
     DFUI.env.HookScript(p,"OnShow",function()
-        if P.active then P.refreshPending=true end
+        if not P.active then return end
+        P.refreshPending=true
+        if P.plates[p]~=d then P.nextScan=0 end
+        if P.active=="full" and P:Mode()=="full" and DFUI.Plates.active then
+            P:BeginReveal(d)
+        end
     end)
     DFUI.env.HookScript(p,"OnHide",function()
         -- A different button can replace this one without changing the
         -- child count. Also reconsider remaining same-name plates immediately.
         if P.active then P.refreshPending,P.nextScan=true,0 end
-        if d.reset then d.reset() end
+        local keepArt=P.active=="full" and P.plates[p]==d and P:Mode()=="full"
+        if P.EndReveal then P:EndReveal(d,keepArt) end
+        if d.reset then d.reset(keepArt) end
         if p.Arrow then p.Arrow:Hide() end
     end)
     return d
