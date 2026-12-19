@@ -100,39 +100,20 @@
 
 ## 安装与升级
 
-[下载最新源码](https://github.com/aymmmmmm/Dragonflight/archive/refs/heads/main.zip)（也可在 GitHub 点击 **Code → Download ZIP**）。新老用户下载同一份文件，只安装一份。**老用户请先查看原插件文件夹名，升级时保持不变。**
-
-| 使用情况 | 放到游戏目录下的文件夹 | 登录后使用的档案 |
-| --- | --- | --- |
-| 首次安装 | `Interface\AddOns\Dragonflight` | 默认启用「巨龙远征」 |
-| 已在使用 Dragonflight | `Interface\AddOns\Dragonflight` | 沿用原账号档案和角色选择 |
-| 已在使用 Dragonflight-Fix | `Interface\AddOns\Dragonflight-Fix` | 沿用原 Fix 档案和角色选择 |
+完全退出游戏，[下载最新版](https://github.com/aymmmmmm/Dragonflight/archive/refs/heads/main.zip)并解压。
 
 ### 首次安装
 
-1. 完全退出游戏，解压下载的源码，把 `Dragonflight-main` 改名为 `Dragonflight`，复制到游戏的 `Interface\AddOns` 下。
-2. 确认能直接找到 `Interface\AddOns\Dragonflight\Dragonflight.toc`。源码中的两个 `.toc` 文件都要保留。
-3. 重启游戏，在角色选择页启用「巨龙时代」。全新账号默认使用「巨龙远征」，会开启自动卖灰、修理、拾取和攻击。输入 `/dfui`，可在「档案」切回 `Default`。
+把 `Dragonflight-main` 文件夹改名为 `Dragonflight`，放进游戏目录的 `Interface\AddOns`。启动游戏，在角色选择页启用「巨龙时代」。
+
+新用户默认使用「巨龙远征」，会自动卖灰、修理、拾取和攻击。输入 `/dfui` 可调整设置。
 
 ### 老用户升级（含 Fix）
 
-1. 完全退出游戏。备份游戏目录中的 `WTF`，保留原件。将旧插件文件夹移到游戏目录外作为备份。
-2. 把解压后的 `Dragonflight-main` 改成**原插件文件夹名**，复制到 `Interface\AddOns`。例如 Fix 用户应能直接找到 `Interface\AddOns\Dragonflight-Fix\Dragonflight-Fix.toc`。
-3. 重启游戏，输入 `/dfui` 核对「档案」。同名升级会自动读取原存档，无需运行脚本、导入配置或重新应用「巨龙远征」。
+1. 备份并保留游戏目录中的 `WTF`，把旧插件文件夹移到游戏目录外。
+2. 把 `Dragonflight-main` 改成**原来的文件夹名**（`Dragonflight` 或 `Dragonflight-Fix`），放回 `Interface\AddOns`。
 
-如果升级后看到了全新布局，先退出游戏，检查插件目录名与旧版是否一致，并确认没有多套一层 `Dragonflight-main`。两个目录名对应不同的存档，恢复原目录名即可重新读取原存档。不要同时安装两份。
-
-### 可选的备份与跨目录迁移
-
-仅在需要额外备份普通版配置，或决定从 Fix 改用 `Dragonflight` 目录时，才需要 Windows 工具。先退出游戏并移出旧插件，安装为 `Dragonflight` 后，在首次登录前双击该目录中的 `Upgrade.cmd`。工具会检查当前游戏的所有账号和角色。已有普通版存档（含 `.lua.bak`）的账号仅备份，不合并；其他账号会复制 Fix 存档并保留原件。
-
-- **回滚**　完全退出游戏，双击游戏目录内本次 `DFUI-backup-时间\Restore.cmd`。它会回滚清单内所有账号的 DFUI 存档，回滚前文件另存到 `DFUI-before-restore-时间`。如要降级，还需换回备份的旧插件目录。工具不处理其他插件、按键绑定文件或游戏文件。
-
-### 其他设置与恢复
-
-- **社交职业色**　搜索「好友、公会与查询职业色」单独调整。旧 Fix 档案默认沿用职业色。已有巨龙远征预设首次拆分时默认开启社交色，原聊天开关不变。
-- **恢复配置**　在新版「档案 → 导入配置」粘贴配置代码，选择「合并到当前」或「整档替换」。先预览设置和布局的变化，再确认导入并重载。无法校验的旧版配置代码只能预览，请保留旧版备份。
-- **从 ShaguTweaks 系列迁移**　需要读取旧开关时，先让旧插件随角色加载，在「档案 → 迁移与恢复」核对选项。多角色共用档案时建议「另存并切换」。迁移完成后停用重复功能，详见[升级与恢复指南](docs/native-tweaks.md)。
+重新进入游戏即可沿用原配置，无需手动导入。
 
 ## 第一次调整界面
 
@@ -172,7 +153,7 @@ DFUI 可独立运行，无需额外安装插件或 DLL。在设置的常用搜�
 
 | 现象 | 检查方法 |
 | --- | --- |
-| 插件列表中找不到 Dragonflight | 检查文件夹和 `.toc` 主文件名是否一致。首次安装、改目录名或新增加载文件后，完整退出并重启客户端。 |
+| 插件列表中找不到 Dragonflight | 确认 `Dragonflight` 或 `Dragonflight-Fix` 文件夹直接放在 `Interface\AddOns` 下，然后完全退出并重启游戏。 |
 | 设置已打开，仍看不到背包、姓名板或团队框架 | Bagshui 可接管背包，ShaguPlates 或 pfUI 可接管姓名板。检查 NotGrid 和 ShaguTweaks-extras 的团队框架是否仍在运行。 |
 | 目标读条带 `~`，部分光环没有倒计时 | `~` 表示估算。普通客户端可能缺少施法和光环事件，无法确认持续时间时会省略计时。SuperWoW 可补充部分事件和单位信息。 |
 | 提示框没有距离 | 需要 UnitXP 提供可用的距离接口。部分版本缺少该接口，开启开关后也不会显示。 |
