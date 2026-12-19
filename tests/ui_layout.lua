@@ -167,6 +167,17 @@ GameTooltip=CreateFrame("Frame")
 function GameTooltip:SetOwner(f) self.owner=f end
 function GameTooltip:IsOwned(f) return self.owner==f end
 
+do
+    for style,scale in pairs({system=.85,book=.9}) do
+        local frame=DFUI.CreatePaperDollFrame(nil,UIParent,400,300)
+        frame.tabStyle=style
+        frame:SetScale(scale)
+        local tab=frame:AddTab("Test",nil,100)
+        local _,size=tab.Text:GetFont()
+        near(size*scale,12*.9)
+    end
+end
+
 -- Titles use the metal frame's center even when the native parent has asymmetric padding.
 do
     local frame,page=CreateFrame("Frame"),CreateFrame("Frame")
@@ -557,6 +568,7 @@ do
         UISpecialFrames={}
         UIPanelWindows.WorldMapFrame={area="full",whileDead=1}
         QuestLogFrame,QuestFrame,GossipFrame=CreateFrame(),CreateFrame(),CreateFrame()
+        for _,p in ipairs({QuestLogFrame,QuestFrame,GossipFrame}) do p:SetFrameStrata("MEDIUM") end
         QuestFrame:Hide()
         GossipFrame:Hide()
         local map=CreateFrame("Frame","WorldMapFrame")
@@ -589,14 +601,15 @@ do
             map.keyboard=true
             ToggleWorldMap()
             assert(UIParent:IsShown() and QuestLogFrame:IsShown(),mode.." closed the UI or quest log")
-            assert(map:IsShown() and map.keyboard==false and map.strata=="LOW")
+            assert(map:IsShown() and map.keyboard==false and map.strata=="FULLSCREEN" and QuestLogFrame.strata=="FULLSCREEN_DIALOG")
             assert(UIPanelWindows.WorldMapFrame.whileDead==1)
             if mode~="external" and area=="full" then
                 near(map:GetWidth(),1046)
                 near(map:GetHeight(),752)
             end
             ToggleWorldMap()
-            assert(not map:IsShown())
+            fire(map,"OnHide")
+            assert(not map:IsShown() and QuestLogFrame.strata=="MEDIUM")
         end
         assert(calls==6 and table.getn(UISpecialFrames)==1 and UISpecialFrames[1]=="WorldMapFrame")
         ToggleWorldMap()
@@ -606,10 +619,10 @@ do
         for _,panel in ipairs({GossipFrame,QuestFrame}) do
             panel:Show()
             fire(panel,"OnShow")
-            assert(map.strata=="LOW")
+            assert(map.strata=="FULLSCREEN" and panel.strata=="FULLSCREEN_DIALOG")
             panel:Hide()
             fire(panel,"OnHide")
-            assert(map.strata=="FULLSCREEN")
+            assert(map.strata=="FULLSCREEN" and panel.strata=="MEDIUM")
         end
     end
     ToggleWorldMap,UISpecialFrames=oldToggle,oldSpecial
@@ -664,6 +677,12 @@ do
     function pin:GetParent() return self.parent end
     pin:SetScript("OnEnter",pfMap.NodeEnter)
     pin:SetFrameLevel(121)
+    pin.worldmap,pin.node,pfMap.pins=true,{}, {pin}
+    function pin:GetName() return "pfMapPin1" end
+    pin:SetScript("OnEnter",function() pfMap.NodeEnter() end)
+    pfMap.pins[1]=nil
+    assert(not DFUI.MapQuestCompat.TooltipOwner(pin))
+    pfMap.pins[1]=pin
     WorldMapTooltip:SetOwner(pin,"ANCHOR_LEFT")
     assert(WorldMapTooltip:GetFrameStrata()=="TOOLTIP" and WorldMapTooltip:GetFrameLevel()>121)
     near(area:GetAlpha(),0)
@@ -1882,6 +1901,12 @@ do
             end
             pfMap.NodeClick=noop
             for i=1,8 do spawn(16+i*.3,26+i*.25) spawn(72+i*.25,87-i*.15) end
+            local function lootClick() error("must not invoke click while drawing") end
+            for i=start+2,start+16,2 do
+                local wrapped=pins[i]
+                wrapped.worldmap,wrapped.spawnid,wrapped.lootPanelOriginalClick=true,123,noop
+                wrapped:SetScript("OnClick",lootClick)
+            end
             local lone,custom=spawn(40,42),spawn(17,27)
             local outside,inside=0,0
             function lone:GetCenter() outside=outside+1 return 400,420 end
@@ -1894,6 +1919,7 @@ do
             flush()
             local reg=assert(a.regions[42])
             assert(table.getn(reg.markers)==2 and reg.number==1 and table.getn(reg.tiles)>0)
+            assert(pins[start+2]:GetScript("OnClick")==lootClick and pins[start+2].tex:GetAlpha()==0)
             assert(lone.tex:GetAlpha()==.7 and custom.tex:GetAlpha()==.7 and p.tex:GetAlpha()==0)
             assert(p:IsShown() and p:GetScript("OnClick")==noop and findRow(42).badge.number==1)
             s:PinHover(p)

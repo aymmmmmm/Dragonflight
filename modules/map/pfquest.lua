@@ -4,6 +4,10 @@ setfenv(1,DFUI:GetEnv())
 local N=DFUI.Tweaks
 local P={}
 DFUI.MapQuestCompat=P
+-- OCTO patch-A 内置 /rested，仍加载旧 QuestLogFrame。原生日志与地图共用此值。
+if _G.SLASH_OCTORESTED1=="/rested" and (_G.MAX_QUESTLOG_QUESTS==20 or _G.MAX_QUESTLOG_QUESTS==25) then
+    _G.MAX_QUESTLOG_QUESTS=40
+end
 local empty={}
 local function tab(t)
     if type(t)=="table" then return t end
@@ -126,8 +130,15 @@ function P.Clickable(pin)
 end
 function P.HasHover() return method(pfMap,"NodeEnter") end
 function P.TooltipOwner(pin)
-    return P.HasHover() and method(pin,"GetParent") and pin:GetParent()==WorldMapButton
-        and method(pin,"GetScript") and pin:GetScript("OnEnter")==pfMap.NodeEnter
+    if not P.HasHover() or not method(pin,"GetParent") or pin:GetParent()~=WorldMapButton
+        or not method(pin,"GetScript") then return false end
+    local enter=pin:GetScript("OnEnter")
+    if enter==pfMap.NodeEnter then return true end
+    -- 新版 BuildNode 动态转发 NodeEnter。只承认 pfMap 自己注册的地图按钮。
+    if type(enter)=="function" and pin.worldmap and tab(pin.node) and method(pin,"GetName") then
+        local _,_,index=string.find(pin:GetName() or "","^pfMapPin(%d+)$")
+        return index and (P.Pins() or empty)[tonumber(index)]==pin
+    end
 end
 
 -- 共享图钉的顶层 questid 只代表其中一个任务。跳过未知节点，保留同组有效条目。
@@ -154,7 +165,11 @@ function P.Texture(pin)
     if method(tex,"GetAlpha") and method(tex,"SetAlpha") then return tex end
 end
 function P.AreaPoint(pin)
-    if not P.Clickable(pin) or not tab(pin.node) or pin.texture or pin.cluster or pin.arrow
+    -- Turtle 掉落面板保存原点击函数。只允许区域绘制，不接管包装器的点击。
+    local loot=method(pfMap,"NodeClick") and tab(pin) and pin.worldmap and pin.spawnid
+        and pin.lootPanelOriginalClick==pfMap.NodeClick and method(pin,"GetScript")
+        and type(pin:GetScript("OnClick"))=="function"
+    if not (loot or P.Clickable(pin)) or not tab(pin.node) or pin.texture or pin.cluster or pin.arrow
         or pin.func or pin.icon or pin:GetAlpha()==0 or not P.Texture(pin)
         or (pin.pic and (not method(pin.pic,"IsShown") or pin.pic:IsShown())) then return end
     local first,meta=next(pin.node)

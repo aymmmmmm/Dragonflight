@@ -49,17 +49,26 @@ function N:MapWindow()
     if not found then table.insert(UISpecialFrames,"WorldMapFrame") end
 
     -- 任务窗口可能先于地图打开，也可能在地图打开后接到 NPC 对话。
-    local strata=map:GetFrameStrata()
-    local function updateStrata()
-        if not map:IsShown() then return end
-        local quest=(QuestLogFrame and QuestLogFrame:IsShown())
-            or (QuestFrame and QuestFrame:IsShown()) or (GossipFrame and GossipFrame:IsShown())
-        map:SetFrameStrata(quest and "LOW" or strata)
+    -- 仅提升任务窗口，避免动作条、小地图穿透大地图。
+    local raised={}
+    local function updateStrata(closing)
+        for _,panel in pairs({QuestLogFrame,QuestFrame,GossipFrame}) do
+            if not closing and map:IsShown() and panel:IsShown() then
+                if not raised[panel] and panel:GetFrameStrata()~="TOOLTIP" then
+                    raised[panel]=panel:GetFrameStrata()
+                    panel:SetFrameStrata("FULLSCREEN_DIALOG")
+                end
+            elseif raised[panel] then
+                if panel:GetFrameStrata()=="FULLSCREEN_DIALOG" then panel:SetFrameStrata(raised[panel]) end
+                raised[panel]=nil
+            end
+        end
     end
     for _,panel in pairs({QuestLogFrame,QuestFrame,GossipFrame}) do
-        hook(panel,"OnShow",updateStrata)
-        hook(panel,"OnHide",updateStrata)
+        hook(panel,"OnShow",function() updateStrata() end)
+        hook(panel,"OnHide",function() updateStrata() end)
     end
+    hook(map,"OnHide",function() updateStrata(true) end)
 
     -- 展开和收起都要把标题栏留在视口内。临时适配不能覆盖用户滚轮设置。
     local compactScale,fixedScale,lastFit

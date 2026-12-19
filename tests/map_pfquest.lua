@@ -1,6 +1,16 @@
 -- Lua 5.0.3, run in the addon root. No game data or other addons required.
 local log=print
 dofile("tests/native.lua")
+for _,case in ipairs({{20,40},{25,40},{40,40},{50,50},{20,20,true},{25,25,true}}) do
+    local globals={MAX_QUESTLOG_QUESTS=case[1]}
+    if not case[3] then globals.SLASH_OCTORESTED1="/rested" end
+    local env=setmetatable({_G=globals},{__index=_G})
+    env.DFUI={GetEnv=function() return env end,Tweaks={}}
+    local loadCompat=assert(loadfile("modules/map/pfquest.lua"))
+    setfenv(loadCompat,env)
+    loadCompat()
+    assert(globals.MAX_QUESTLOG_QUESTS==case[2])
+end
 local N,P=DFUI.Tweaks,DFUI.MapQuestCompat
 local function changed() error("incompatible interface") end
 local selected,reads,clicks=2,0,0
