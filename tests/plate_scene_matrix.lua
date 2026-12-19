@@ -137,7 +137,7 @@ for _,lang in ipairs({"zhCN","enUS",arg[1]}) do
     assert(bar.picker.selectedValue=="scenePvP")
     host.active.config.width=177
     bar:SyncLabels()
-    assert(not bar.picker.selectedValue and bar.picker.text:GetText()==D:SceneText("customScene"))
+    assert(bar.picker.selectedValue=="scenePvP" and bar.picker.text:GetText()==D:SceneText("scenePvP"))
     host.active.config.width=86
     assert(bar.picker.choiceLabel("sceneHeal")==D:Text(lang,"sceneHeal"))
     assert(P.pickers.Plate.choiceLabel(nil,11)==D:Text(lang,"sceneHeal"))

@@ -1279,8 +1279,8 @@ local function sceneCaption(scene,style,draft)
     if DFUI_PlatesCharacter and DFUI_PlatesCharacter.pendingScene==scene and not draft then
         title=t(scene).." · "..t("reload")
     elseif draft and not draft.compare and draft.rows[1] then
-        local current=DFUI.PlateSettings.sceneOrder[DFUI.Plates:SceneIndex() or 0]
-        title=t("original").." "..t(current or "customScene").." · "..t("preview").." "..t(scene)
+        local current=DFUI.PlateSettings.sceneOrder[DFUI.Plates:SceneIndex()]
+        title=t("original").." "..t(current).." · "..t("preview").." "..t(scene)
     end
     return title.." · "..hint..(kept and " · "..kept or "")
 end

@@ -604,7 +604,7 @@ P.zhFormerLabels={
 P.zhHints={
     useSharedTimers="让原生界面和其他插件的冷却数字沿用姓名板的计时样式。",
     rightAttack="开启右键转动视角后，短按右键选中敌人并开始普通攻击。",
-    plateLayout="选「巨龙经典」并重载后，可同时启用细血条、目标白边和上置减益。「仅巨龙布局」保留当前尺寸、描边和减益位置。",
+    plateLayout="仅改变姓名板元素的排列，保留尺寸、描边及当前预设。切换整套预设请在下方选择后重载。",
     importantCasts="突出已核实的治疗与控制，显示技能名并加高读条。仍遵守施法总开关和仅目标限制。",
     prioritizeDebuffs="先应用名单和本人过滤，再优先显示控制与本人关键减益。剩余三秒内提前，目标两行，其他一行。",
     friendlyNameOnly="未选中的满血友方玩家仅显示姓名和团标，受伤或选中时展开。仍受客户端友方显隐控制。",
@@ -749,16 +749,14 @@ local regional={
     zhCN=chinese,
 }
 local layouts={
-    zhCN={"姓名板布局","原有布局","巨龙经典","仅巨龙布局"},zhTW={"名條配置","原有配置","巨龍經典","僅巨龍配置"},
-    enUS={"Nameplate layout","Original","Dragonflight Classic","Dragonflight layout only"},
-    deDE={"Namensplakettenlayout","Original","Dragonflight Klassisch","Nur Dragonflight-Layout"},
-    esES={"Diseño de placas","Original","Dragonflight clásico","Solo diseño Dragonflight"},
-    frFR={"Disposition des barres","Origine","Dragonflight classique","Disposition DF seule"},
-    koKR={"이름표 배치","기존 배치","용군단 클래식","용군단 배치만"},
-    ruRU={"Расположение индикаторов","Исходное","Классика Dragonflight","Только макет Dragonflight"},
+    zhCN={"姓名板布局","原有布局","巨龙经典","巨龙布局"},zhTW={"名條配置","原有配置","巨龍經典","巨龍配置"},
+    enUS={"Nameplate layout","Original","Dragonflight Classic","Dragonflight layout"},
+    deDE={"Namensplakettenlayout","Original","Dragonflight Klassisch","Dragonflight-Layout"},
+    esES={"Diseño de placas","Original","Dragonflight clásico","Diseño Dragonflight"},
+    frFR={"Disposition des barres","Origine","Dragonflight classique","Disposition Dragonflight"},
+    koKR={"이름표 배치","기존 배치","용군단 클래식","용군단 배치"},
+    ruRU={"Расположение индикаторов","Исходное","Классика Dragonflight","Макет Dragonflight"},
 }
-local customScene={zhCN="自定义",zhTW="自訂",enUS="Custom",deDE="Benutzerdefiniert",
-    frFR="Personnalisé",esES="Personalizado",koKR="사용자 지정",ruRU="Свой стиль"}
 local sceneLabels={
     zhCN={"坦克","输出","治疗","PvP"},zhTW={"坦克","輸出","治療","PvP"},
     enUS={"Tank","Damage","Healer","PvP"},deDE={"Tank","Schaden","Heilung","PvP"},
@@ -1118,7 +1116,6 @@ function P:SceneLanguage()
 end
 function P:SceneText(key)
     local lang=self:SceneLanguage()
-    if key=="customScene" then return customScene[lang] end
     return sceneUI[lang][key] or self:Text(lang,key)
 end
 local modes={"enemy","ally","other","hostile","friend","neutral","elite"}

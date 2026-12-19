@@ -28,7 +28,7 @@ for _,field in ipairs(P.fields) do
     local r=S:Add("full",field.path,18,groups[group],D:Label("zhCN",d),D.zhHints[d.id or d.key])
     r.oldGroup=D:Text("zhCN",d.group)
     r.legacy=D:Label("enUS",d).." "..(D.zhFormerLabels[d.id] or "")
-    if d.key=="plateLayout" then r.legacy=r.legacy.." 巨龙经典 Dragonflight Classic" end
+    if d.key=="plateLayout" then r.legacy=r.legacy.." 巨龙布局 Dragonflight layout" end
     r.kind,r.default,r.live,r.field=kind(d),field.default,true,field
     field.record=r
     r.editorGroup=group
@@ -134,12 +134,6 @@ local function createRow(f,field)
     T.UntrackFont(row.label)
     local w
     local function commit(value)
-        if d.key=="plateLayout" and value=="classicPreview" then
-            -- Keep the layout field tied to the live settings until reload.
-            row:Sync(P.active.config)
-            P:SelectScene(1)
-            return
-        end
         if d.key=="menuFontSize" then f.focus=field end
         if r.kind=="list" and S.base.workspace and not string.find(value,"%S") and S:Values(r)~="" then
             w:SetText((S:Values(r)))
@@ -165,15 +159,8 @@ local function createRow(f,field)
     elseif r.kind=="dropdown" then
         local items={}
         for _,value in ipairs(d.spec) do table.insert(items,tostring(value)) end
-        if d.key=="plateLayout" then table.insert(items,2,"classicPreview") end
         w=T.CreateIndiDropDown(row,nil,items,230,30,commit)
-        if d.key=="plateLayout" then
-            w:SetChoiceHover(function(value) P:HoverScene(value=="classicPreview" and "dragonflight" or nil) end)
-        end
         w.choiceLabel=function(value)
-            if value=="classicPreview" then
-                return ui("dragonflight")
-            end
             if value=="dragonflight" then return ui("layoutOnly") end
             return D:Text(P.active.config.settingsLanguage,value)
         end
@@ -279,12 +266,6 @@ local function createRow(f,field)
         elseif r.kind=="dropdown" then
             if value=="1" and (d.key=="showHostile" or d.key=="showFriendly") then value="show"
             elseif value=="0" then value="hide" end
-            -- The saved layout alone cannot identify a complete preset.
-            -- Reuse the editor's exact diff, including retained offsets.
-            if d.key=="plateLayout" and value=="dragonflight" then
-                local plan=P:ClassicPreview()
-                if plan and not plan.choices[1] then value="classicPreview" end
-            end
             w.selectedValue=value
             local display=w.choiceLabel(value)
             local path=T.GUIFont()
@@ -371,9 +352,9 @@ function P:BuildStyleTools(f,footer)
     end
     local function pick()
         local char=DFUI_PlatesCharacter
-        local key=char and char.pendingScene or names[P:SceneIndex() or 0]
+        local key=char and D.scenes[char.pendingScene] and char.pendingScene or names[P:SceneIndex()]
         footer.picker.selectedValue=key
-        footer.picker.text:SetText(DFUI.TruncateToWidth(ui(key or "customScene"),128,footer.picker.text))
+        footer.picker.text:SetText(DFUI.TruncateToWidth(ui(key),128,footer.picker.text))
         status(ui(char and char.pendingScene and "reload" or "scope"))
     end
     local function selectScene(i)

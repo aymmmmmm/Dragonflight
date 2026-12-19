@@ -355,7 +355,7 @@ do
     assert(table.getn(D.sceneOrder)==5)
     local applied=0
     local apply=host.Apply
-    function host:Apply(value,overrides) applied=applied+1 return apply(self,value,overrides) end
+    function host:Apply(value,overrides,scene) applied=applied+1 return apply(self,value,overrides,scene) end
     for _,scene in ipairs(D.sceneOrder) do
         assert(D:Text(locale,scene)~=scene)
         local char={config=copy(raw),previous={future=3}}
@@ -450,9 +450,11 @@ do
             local reloaded=copy(slot)
             login(reloaded)
             assert(not reloaded.pendingScene and equal(host.active.config,expected))
+            assert(D.sceneOrder[host:SceneIndex()]==to)
             if nextPlan.rows[1] then
                 assert(equal(reloaded.previous,prior.config))
                 assert(host:UndoSelection() and equal(reloaded.config,prior.config))
+                assert(D.sceneOrder[host:SceneIndex()]==from)
             else
                 assert(equal(reloaded.previous,prior.previous))
             end
@@ -464,6 +466,38 @@ do
         end
     end
     log("PASS: 25 pending preset transitions, isolated reload and undo")
+    for i,key in ipairs(D.sceneOrder) do
+        local slot={config=copy(raw)}
+        login(slot)
+        assert(host:QueueScene(key))
+        login(slot)
+        assert(host:SceneIndex()==i)
+        for _,field in ipairs(host.fields) do
+            if field.def.key=="width" then assert(host:Edit(field,"142")) end
+            if field.def.key=="plateLayout" then assert(host:Edit(field,"legacyLayout")) end
+        end
+        assert(host:SceneIndex()==i and not slot.pendingScene)
+        login(slot)
+        assert(host:SceneIndex()==i and host.active.config.width==142 and host.active.config.plateLayout=="legacyLayout")
+        assert(slot.config.dfui.future.value==7 and slot.config.global.font_unit=="Expressway")
+    end
+    -- Identical values can belong to different selections. Undo restores
+    -- the selected preset even when no slider or checkbox changed.
+    local labelOnly={config=copy(first),selectedScene="dragonflight"}
+    login(labelOnly)
+    assert(host:QueueScene("sceneTank") and labelOnly.pendingScene=="sceneTank")
+    login(labelOnly)
+    assert(host:SceneIndex()==2 and equal(first,labelOnly.config))
+    assert(host:UndoSelection() and host:SceneIndex()==1 and equal(first,labelOnly.config))
+    local legacy={config=copy(first),previous={}}
+    login(legacy)
+    assert(host:SceneIndex()==2 and equal(first,legacy.config))
+    for _,field in ipairs(host.fields) do
+        if field.def.key=="plateLayout" then assert(host:Edit(field,"legacyLayout")) end
+    end
+    login(legacy)
+    assert(host:SceneIndex()==2 and not host:ScenePreview("dragonflight").config.attackMarker)
+    log("PASS: persistent preset labels, manual layout edits, legacy settings and label-only undo")
     -- A manual edit after applying Tank must survive a return to Classic.
     local edited={config=copy(raw)}
     login(edited)
@@ -472,7 +506,7 @@ do
     login(edited)
     local classic=host:ScenePreview("dragonflight")
     assert(classic.config.inactiveAlpha==.60 and not classic.config.attackMarker)
-    assert(classic.config.castTargetOnly and not host:SceneIndex())
+    assert(classic.config.castTargetOnly and host:SceneIndex()==2)
     local partial=host:ScenePreview("dragonflight",nil,{["dfui.attackMarker"]=true})
     assert(partial.config.attackMarker and partial.config.castTargetOnly)
     assert(host:ApplyScene(partial) and host.active.config.attackMarker)

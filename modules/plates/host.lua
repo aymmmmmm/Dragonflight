@@ -88,27 +88,29 @@ for _,extra in pairs(D.scenes) do
     for key in pairs(extra) do sceneKeys[key]=true end
 end
 
--- Compare only preset-controlled fields. Fonts, click behaviour and other
--- independent preferences do not change the scene shown in the picker.
+-- Old characters have no preset ID. Recognize a unique role signature once,
+-- independently of layout and dimensions. Never apply defaults to migrate it.
+local function savedScene(id,c)
+    if id and D.scenes[id] then return id end
+    local found
+    for _,name in ipairs(D.sceneOrder) do
+        local extra=D.scenes[name]
+        local matches=next(extra)
+        for key,value in pairs(extra) do
+            if c[key]~=value then matches=nil break end
+        end
+        if matches then
+            if found then return "dragonflight" end
+            found=name
+        end
+    end
+    return found or "dragonflight"
+end
+
 function P:SceneIndex()
-    local state=self.active
-    if not state or state.invalid>0 then return end
-    local c=state.config
-    for _,group in ipairs(D.dragonflight) do
-        for key,value in pairs(group) do
-            if key~="raidY" and not same(c[key],value) then return end
-            if type(value)=="table" and c[key.."Alpha"]~=1 then return end
-        end
-    end
-    for i,name in ipairs(D.sceneOrder) do
-        local matches=true
-        for key in pairs(sceneKeys) do
-            local expected=D.scenes[name][key]
-            if expected==nil then expected=D.keys[key].default end
-            if c[key]~=expected then matches=false break end
-        end
-        if matches then return i end
-    end
+    local id=self.active and self.active.scene
+    for i,name in ipairs(D.sceneOrder) do if name==id then return i end end
+    return 1
 end
 
 -- Legacy saves have only a one-step undo. Accept it as evidence only if
@@ -217,7 +219,7 @@ function P:ApplyScene(plan)
     local fresh=self:ScenePreview(plan.scene,plan.groups,plan.excluded)
     if not fresh or not same(fresh.source,plan.source) then return nil,"stale" end
     if not fresh.rows[1] then return nil,"noChanges" end
-    return self:Apply(fresh.source,fresh.overrides)
+    return self:Apply(fresh.source,fresh.overrides,fresh.scene)
 end
 -- Only the scene ID is saved before reload. Live combat and manual edits
 -- continue using the current config until the next full-mode login.
@@ -225,7 +227,7 @@ function P:QueueScene(scene)
     local plan,reason=self:ScenePreview(scene)
     if not plan then return nil,reason end
     local char=DFUI_PlatesCharacter
-    local nextScene=plan.rows[1] and scene or nil
+    local nextScene=(plan.rows[1] or self.active.scene~=scene) and scene or nil
     if nextScene~=char.pendingScene then
         self.sceneUndo={owner=char,scene=char.pendingScene}
         char.pendingScene=nextScene
@@ -254,7 +256,11 @@ function P:Edit(r,raw)
     if v==nil then return false end
     local s=DFUI.gui.Settings
     local previous=s:Values(r.record)
-    local t,k=store(DFUI_PlatesCharacter.config,r,true)
+    local char=DFUI_PlatesCharacter
+    -- Capture legacy undo evidence before the first manual edit changes it.
+    if char.sceneOverrides==nil and char.previous then char.sceneOverrides=sceneOverrides(self,char) end
+    char.selectedScene=state.scene
+    local t,k=store(char.config,r,true)
     local oldValue=state.config[r.def.key]
     t[k]=assign(state,r,v,a)
     local overrides=DFUI_PlatesCharacter.sceneOverrides
@@ -279,23 +285,31 @@ function P:Edit(r,raw)
     if s.panel and s.panel:IsShown() then s:Refresh(true) end
     return true
 end
-function P:Apply(source,overrides)
+function P:Apply(source,overrides,scene)
     if type(source)~="table" or not self.active or L:Mode()~="full" then return end
     local char=DFUI_PlatesCharacter
     if not char or type(char.config)~="table" then return end
-    if same(source,char.config) then return nil,"noChanges" end
+    local undo=source==char.previous
+    if same(source,char.config) and not (undo and char.previousScene and char.previousScene~=self.active.scene) then
+        return nil,"noChanges"
+    end
     local copy=N.Clone(source)
     local state=self:Read(copy)
     local issue=state.firstInvalid or self:Read(char.config).firstInvalid
     if issue then return nil,"invalid",issue end
-    if source==char.previous then
+    if undo then
+        state.scene=savedScene(char.previousScene,state.config)
+        char.previousScene=nil
         char.previous=nil
         char.sceneOverrides,char.previousOverrides=char.previousOverrides,nil
     else
+        char.previousScene=self.active.scene
+        state.scene=scene or self.active.scene
         char.previousOverrides=sceneOverrides(self,char)
         char.sceneOverrides=overrides or {}
         char.previous=char.config
     end
+    char.selectedScene=state.scene
     char.config=copy
     state.gui=self.active.gui
     self.active=state
@@ -357,18 +371,22 @@ function P:Login()
         end
     end
     self.active=self:Read(char.config)
+    self.active.scene=savedScene(char.selectedScene,self.active.config)
     self.sceneUndo=nil
     if char.pendingScene then
         -- Rebuild against the latest character data. Do not run GUI edit
         -- callbacks during login or overwrite an invalid profile.
         local plan=self:ScenePreview(char.pendingScene)
         if plan then
-            if plan.rows[1] then
+            if plan.rows[1] or self.active.scene~=plan.scene then
+                char.previousScene=self.active.scene
                 char.previousOverrides=sceneOverrides(self,char)
                 char.previous,char.config=char.config,plan.source
                 char.sceneOverrides=plan.overrides
                 self.active=self:Read(char.config)
             end
+            self.active.scene=plan.scene
+            char.selectedScene=plan.scene
             char.pendingScene=nil
         end
     end
