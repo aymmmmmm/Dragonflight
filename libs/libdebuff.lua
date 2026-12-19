@@ -8,11 +8,11 @@
 local function cmatch(str, pattern)
     if not str or not pattern then return end
     local fmt=DFUI_Libs.libcast:LogFormat(pattern)
-    local first,_,a,b,c=string.find(str,fmt.pattern)
+    local first,_,a,b,c,d=string.find(str,fmt.pattern)
     if first then
-        if fmt[1]==1 then return a,fmt[2]==3 and c or b end
-        if fmt[1]==2 then return b,fmt[2]==3 and c or a end
-        if fmt[1]==3 then return c,fmt[2]==2 and b or a end
+        if fmt[1]==1 and fmt[2]==2 and (not fmt[3] or fmt[3]==3) then return a,b,c end
+        local values={a,b,c,d}
+        return values[fmt[1]],values[fmt[2]],values[fmt[3]]
     end
 end
 
@@ -441,14 +441,45 @@ libdebuff:RegisterEvent('UNIT_AURA')
 
 if playerClass == 'PALADIN' then
     libdebuff:RegisterEvent('CHAT_MSG_COMBAT_SELF_HITS')
+    libdebuff:RegisterEvent('UNIT_COMBAT')
 end
 
--- A melee line identifies the victim by name only. Refresh the shared,
--- visible record in place so existing timers keep their owner and duration.
-local function refreshJudgement(victim)
-    if not victim or victim~=UnitName("target") or not DFUI_Libs.libunitscan:Unique(victim) then return end
+-- The client appends localized mitigation text after the hit sentence.
+-- Keep the parser anchored and only remove known trailing clauses.
+local trailers={"ABSORB_TRAILER","RESIST_TRAILER","BLOCK_TRAILER","VULNERABLE_TRAILER",
+    "CRUSHING_TRAILER","GLANCING_TRAILER"}
+local function hitText(text)
+    if not text or not (string.find(text,"%)%s*$") or string.find(text,"）%s*$")) then return text end
+    local prior
+    repeat
+        prior=text
+        for _,key in ipairs(trailers) do
+            local fmt=_G[key]
+            if fmt and fmt~="" then
+                local pattern=DFUI_Libs.libcast:LogFormat(fmt).pattern
+                text=string.gsub(text,"%s*"..string.sub(pattern,2,-2).."%s*$","")
+            end
+        end
+    until prior==text
+    return text
+end
+
+-- A self-hit line has no GUID and UNIT_COMBAT has no attacker. For duplicate
+-- names require both observations on the same target, in either event order.
+local pendingHit,wound
+local function refreshJudgement(victim,amount,confirmed)
+    if not victim or victim~=UnitName("target") or (tonumber(amount) or 0)<=0 then return end
     local exists,guid=UnitExists("target")
     if not exists then return end
+    if not confirmed and not DFUI_Libs.libunitscan:Unique(victim) then
+        amount=tonumber(amount)
+        if not guid then return end
+        if not wound or wound.guid~=guid or wound.amount~=amount or GetTime()-wound.time>.1 then
+            pendingHit={guid=guid,amount=amount,time=GetTime(),name=victim}
+            return
+        end
+    end
+    pendingHit,wound=nil,nil
     local rows=libdebuff:Snapshot("target",guid)
     local seals=DFUI_Libs.judgements or DFUI_Judgements
     local byName=libdebuff.debuffs[victim]
@@ -519,8 +550,22 @@ local function shortenImmolate(victim,spell,message)
 end
 
 libdebuff:SetScript('OnEvent', function()
-    if event == 'CHAT_MSG_COMBAT_SELF_HITS' then
-        refreshJudgement(cmatch(arg1,COMBATHITSELFOTHER) or cmatch(arg1,COMBATHITCRITSELFOTHER))
+    if event=="UNIT_COMBAT" then
+        if arg1~="target" or arg2~="WOUND" or not arg4 or arg4<=0 then return end
+        local guid=DFUI_Libs.libunitscan:Guid("target")
+        if not guid then return end
+        if pendingHit and pendingHit.guid==guid and pendingHit.amount==arg4 and GetTime()-pendingHit.time<=.1 then
+            refreshJudgement(pendingHit.name,arg4,true)
+        elseif not DFUI_Libs.libunitscan:Unique(UnitName("target")) then
+            wound={guid=guid,amount=arg4,time=GetTime()}
+        end
+    elseif event == 'CHAT_MSG_COMBAT_SELF_HITS' then
+        local text=hitText(arg1)
+        local victim,amount=cmatch(text,COMBATHITSELFOTHER)
+        if not victim then victim,amount=cmatch(text,COMBATHITCRITSELFOTHER) end
+        if not victim then victim,amount=cmatch(text,COMBATHITSCHOOLSELFOTHER) end
+        if not victim then victim,amount=cmatch(text,COMBATHITCRITSCHOOLSELFOTHER) end
+        refreshJudgement(victim,amount)
 
     elseif event == 'CHAT_MSG_SPELL_PERIODIC_HOSTILEPLAYER_DAMAGE' or event == 'CHAT_MSG_SPELL_PERIODIC_CREATURE_DAMAGE' then
         local unit, effect = cmatch(arg1, AURAADDEDOTHERHARMFUL)
@@ -538,6 +583,7 @@ libdebuff:SetScript('OnEvent', function()
         end
 
     elseif event=="PLAYER_ENTERING_WORLD" then
+        pendingHit,wound=nil,nil
         snapshots={}
         libdebuff.targetEffects,libdebuff.targetCast,libdebuff.debuffsByGuid=nil,nil,{}
         libdebuff:RemovePending()
@@ -547,6 +593,7 @@ libdebuff:SetScript('OnEvent', function()
         local fresh=event=="PLAYER_TARGET_CHANGED"
         local unit=fresh and "target" or arg1
         if fresh then
+            pendingHit,wound=nil,nil
             libdebuff:ForgetUnit("target")
             libdebuff:RemovePending()
         end
@@ -557,11 +604,16 @@ libdebuff:SetScript('OnEvent', function()
         end
 
     elseif event == 'CHAT_MSG_SPELL_FAILED_LOCALPLAYER' or event == 'CHAT_MSG_SPELL_SELF_DAMAGE' then
-        if event=="CHAT_MSG_SPELL_SELF_DAMAGE" and DFUI.Tweaks:Turtle() and arg1 and arg2 then
-            local spell,victim=cmatch(arg1,SPELLLOGSELFOTHER)
-            if not spell then spell,victim=cmatch(arg1,SPELLLOGCRITSELFOTHER) end
-            if spell=="Holy Strike" or spell=="神圣打击" then refreshJudgement(victim)
-            elseif spell=="Conflagrate" or spell=="燃烧" then shortenImmolate(victim,spell,arg1) end
+        if event=="CHAT_MSG_SPELL_SELF_DAMAGE" and arg1 and (playerClass=="PALADIN" or DFUI.Tweaks:Turtle()) then
+            local text=playerClass=="PALADIN" and hitText(arg1) or arg1
+            local spell,victim,amount=cmatch(text,SPELLLOGSELFOTHER)
+            if not spell then spell,victim,amount=cmatch(text,SPELLLOGCRITSELFOTHER) end
+            if playerClass=="PALADIN" and not spell then
+                spell,victim,amount=cmatch(text,SPELLLOGSCHOOLSELFOTHER)
+                if not spell then spell,victim,amount=cmatch(text,SPELLLOGCRITSCHOOLSELFOTHER) end
+            end
+            if spell=="Holy Strike" or spell=="神圣打击" then refreshJudgement(victim,amount)
+            elseif arg2 and (spell=="Conflagrate" or spell=="燃烧") then shortenImmolate(victim,spell,arg1) end
         end
         for _, msg in pairs(REMOVE_PENDING) do
             local effect = cmatch(arg1, msg)
@@ -617,9 +669,16 @@ UseAction = function(slot, target, button)
 end
 
 function libdebuff:TargetTimer(texture)
-    if not self.targetEffects or not DFUI_Libs.libunitscan:Unique(UnitName("target")) then return end
+    if not self.targetEffects then return end
     local record=self.targetEffects[texture]
     if not record or not record.start or not record.duration then return end
+    if not DFUI_Libs.libunitscan:Unique(UnitName("target")) then
+        local guid=DFUI_Libs.libunitscan:Guid("target")
+        local records=guid and self.debuffsByGuid[guid]
+        local seals=DFUI_Libs.judgements or DFUI_Judgements
+        if record.caster~="player" or not (seals[record.effect] or DFUI_Judgements[record.effect])
+            or not records or records[record.effect]~=record then return end
+    end
     local left=record.start+record.duration-GetTime()
     if left>0 then return record.duration,left end
 end

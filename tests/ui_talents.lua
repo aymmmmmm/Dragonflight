@@ -74,13 +74,6 @@ setfenv(init, DFUI:GetEnv())
 init()
 -- First manual open
 do
-    local old=UnitAffectingCombat
-    UnitAffectingCombat=function(unit) assert(unit=="player") return true end
-    ToggleTalentFrame()
-    assert(not BLF_TalentFrame and not DFUI_CUR_PROFILE.TalentPlans,"combat reload opened talents")
-    UnitAffectingCombat=old
-end
-do
     local getTalent=GetTalentInfo
     function GetTalentInfo(tab,id)
         if tab==2 and id==3 then return end
@@ -586,7 +579,7 @@ do
     function main:Show()
         if self:IsVisible() then return end
         show(self)
-        fire(self,"OnShow")
+        if self:GetScript("OnShow") then fire(self,"OnShow") end
     end
     local old,oldTime=UnitAffectingCombat,GetTime
     GetTime=function() return 1000 end
@@ -605,14 +598,10 @@ do
     function main:StopMovingOrSizing() stops=stops+1 end
     fire(main,"OnDragStart","LeftButton")
     send("PLAYER_REGEN_DISABLED")
-    assert(not main:IsVisible() and micro=="NORMAL" and stops==1)
+    assert(main:IsVisible() and stops==0)
     fire(main,"OnDragStop")
-    ToggleTalentFrame()
-    main:Show()
-    assert(stops==1 and not main:IsVisible())
+    assert(stops==1)
     send("PLAYER_REGEN_ENABLED")
-    assert(not main:IsVisible())
-    ToggleTalentFrame()
     fire(buttons[1],"OnClick","LeftButton")
     assert(learned==3,"late mouse release learned a talent")
     fire(buttons[1],"OnMouseDown","LeftButton")
@@ -633,15 +622,20 @@ do
     scale:SetChecked(not small)
     fire(scale,"OnClick")
     send("PLAYER_REGEN_ENABLED")
-    assert(not main:IsVisible() and plans.selectedPlan==selected and plans.plans[selected]==saved)
+    assert(main:IsVisible() and plans.selectedPlan==selected and plans.plans[selected]==saved)
     assert(saved.points==points and saved[1][1]==rank and DFUI_CUR_PROFILE.TalentFrameSmall==small)
-    ToggleTalentFrame()
-    checkTabs("规划","已学")
-    assert(main:IsVisible() and micro=="PUSHED" and main.scale==.8)
+    checkTabs("已学","规划")
     fighting=true
     send("PLAYER_ENTERING_WORLD")
+    assert(main:IsVisible())
+    ToggleTalentFrame()
     assert(not main:IsVisible())
+    ToggleTalentFrame()
+    assert(main:IsVisible() and micro=="PUSHED" and main.scale==.8)
+    fire(buttons[1],"OnMouseDown","LeftButton")
+    fire(buttons[1],"OnClick","LeftButton")
+    assert(learned==4)
     GetTime,UnitAffectingCombat=oldTime,old
-    log("PASS: combat closes talents, cancels stale input and preserves plan, mode and scale")
+    log("PASS: combat allows read-only talents, cancels stale input and preserves plan, mode and scale")
 end
 log("PASS: DFUI talent layout, rank badges, planning and learning, tiers",tiers)

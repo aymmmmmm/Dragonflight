@@ -259,6 +259,45 @@ elseif scenario=="judgement" then
     D:Snapshot("target","A",true)
     fire("CHAT_MSG_COMBAT_SELF_HITS","You hit Wolf for 100.")
     assert(not D.debuffsByGuid.A[seal])
+    active={seal}
+    clock=40
+    D:AddEffect("Wolf",60,seal,10,"player","A")
+    D:Snapshot("target","A",true)
+    local mine=D.debuffsByGuid.A[seal]
+    COMBATHITSELFOTHER="你击中%s造成%d点伤害。"
+    BLOCK_TRAILER="（%d点被格挡）"
+    GLANCING_TRAILER="(偏斜)"
+    local hit="你击中Wolf造成101点伤害。 （3点被格挡） (偏斜)"
+    clock=41
+    fire("CHAT_MSG_COMBAT_SELF_HITS",hit)
+    assert(mine.start==41)
+    U.names.Wolf=2
+    clock=42
+    fire("CHAT_MSG_COMBAT_SELF_HITS",hit)
+    fire("UNIT_COMBAT","target","WOUND",nil,99)
+    assert(mine.start==41)
+    fire("UNIT_COMBAT","target","WOUND",nil,101)
+    assert(mine.start==42 and D:TargetTimer("icon1")==10)
+    clock=43
+    fire("UNIT_COMBAT","target","WOUND",nil,101)
+    fire("CHAT_MSG_COMBAT_SELF_HITS",hit)
+    assert(mine.start==43)
+    clock=44
+    fire("CHAT_MSG_COMBAT_SELF_HITS",hit)
+    target="B" fire("PLAYER_TARGET_CHANGED")
+    target="A" fire("PLAYER_TARGET_CHANGED")
+    fire("UNIT_COMBAT","target","WOUND",nil,101)
+    assert(mine.start==43)
+    clock=45
+    fire("CHAT_MSG_COMBAT_SELF_HITS",hit)
+    assert(mine.start==43)
+    U.names.Wolf=1
+    SPELLLOGSCHOOLSELFOTHER="你的%s击中%s造成%d点%s伤害。"
+    fire("CHAT_MSG_SPELL_SELF_DAMAGE","你的神圣打击击中Wolf造成101点神圣伤害。")
+    assert(mine.start==45)
+    clock=56
+    fire("CHAT_MSG_COMBAT_SELF_HITS",hit)
+    assert(mine.start==45,"expired judgement revived")
     print("PASS: judgement hit, duplicate name, foreign caster and shared timer",locale)
     return
 end

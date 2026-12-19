@@ -4,8 +4,9 @@ DFUI:NewDefaults("Talents", {
 
 DFUI:NewMod("Talents", 1, function()
     local frame
-    -- 进战事件负责收窗。再查即时状态，覆盖战斗中重载和事件到达前的输入。
+    -- 战斗中只读。再查即时状态，覆盖战斗中重载和事件到达前的输入。
     local fighting
+    local combatEpoch=0
     local function InCombat()
         return fighting or (UnitAffectingCombat and UnitAffectingCombat("player"))
     end
@@ -503,7 +504,7 @@ DFUI:NewMod("Talents", 1, function()
         frame.resetBtn = resetBtn
 
         local function SelectMode(mode)
-            if not planData or not CanInteract() then return end
+            if not planData or not frame:IsVisible() then return end
             if learnMode==mode then Update(); return end
             learnMode = mode
             local planned = mode == "planned"
@@ -543,9 +544,6 @@ DFUI:NewMod("Talents", 1, function()
             end
         end)
 
-        frame:SetScript("OnShow", function()
-            if InCombat() then frame:Hide() end
-        end)
         frame:SetScript("OnHide", function()
             if not InCombat() then pcall(PlaySound, "TalentScreenClose") end
             UpdateMicroButtons()
@@ -943,7 +941,7 @@ DFUI:NewMod("Talents", 1, function()
             end
         end)
 
-        DFUI.GuardPanelPress(button,function() return learnMode,GetCurrentPlan() end)
+        DFUI.GuardPanelPress(button,function() return learnMode,GetCurrentPlan(),combatEpoch,InCombat() and 1 or 0 end)
         return button
     end
 
@@ -1383,7 +1381,6 @@ DFUI:NewMod("Talents", 1, function()
             -- until live ranks, prerequisites and the plan can be painted together.
             local retries=0
             local function fill()
-                if InCombat() then frame:Hide() return true end
                 local tree=nextTree
                 local done,incomplete=PrepareTalentStep(true)
                 if incomplete then
@@ -1417,10 +1414,11 @@ DFUI:NewMod("Talents", 1, function()
     eventFrame:SetScript('OnEvent', function()
         if event == 'PLAYER_REGEN_DISABLED' then
             fighting = true
-            if frame then frame:Hide() end
+            -- Keep the viewer open, but invalidate any press crossing a combat boundary.
+            combatEpoch=combatEpoch+1
         elseif event == 'PLAYER_REGEN_ENABLED' or event == 'PLAYER_ENTERING_WORLD' then
             fighting = nil
-            if frame and InCombat() then frame:Hide() end
+            combatEpoch=combatEpoch+1
         else
             Update()
         end
@@ -1431,7 +1429,7 @@ DFUI:NewMod("Talents", 1, function()
 
     -- keybind hook
     _G.ToggleTalentFrame = function()
-        if UnitLevel('player') < 10 or InCombat() then
+        if UnitLevel('player') < 10 then
             return
         end
 

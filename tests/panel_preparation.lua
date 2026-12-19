@@ -243,15 +243,14 @@ elseif case=="instant-talents" or case=="combat-talents" then
             end
             UnitAffectingCombat=function() return true end
             combat("PLAYER_REGEN_DISABLED")
+            assert(BLF_TalentFrame:IsVisible())
+            ToggleTalentFrame()
             assert(not BLF_TalentFrame:IsVisible())
             ToggleTalentFrame()
-            framesElapsed(20)
-            assert(nodes()==3 and not DFUI_CUR_PROFILE.TalentPlans)
+            framesElapsed(30)
+            assert(BLF_TalentFrame:IsVisible() and nodes()==60 and DFUI_CUR_PROFILE.TalentPlans)
             UnitAffectingCombat=noop
             combat("PLAYER_REGEN_ENABLED")
-            framesElapsed(3)
-            assert(not BLF_TalentFrame:IsVisible() and not DFUI_CUR_PROFILE.TalentPlans)
-            ToggleTalentFrame()
         end
         framesElapsed(12)
         assert(nodes()==60 and DFUI_CUR_PROFILE.TalentPlans and BLF_TalentFrame.pointsLeft.content=="8")
