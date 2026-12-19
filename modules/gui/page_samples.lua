@@ -479,7 +479,11 @@ function P:Map(mode)
     end
     if d.mapShadow then rim(d.mapSquare and "map_dragonflight_square_shadow" or "uiminimapshadow","BORDER"):SetAlpha(d.alphaShadow) end
     tint(rim(d.mapSquare and "map_dragonflight_square2" or "uiminimapborder","ARTWORK"),d.mapColor,d.mapDarkMode)
-    tile(-15,15,30,30,"Interface\\Minimap\\MinimapArrow","OVERLAY")
+    if d.playerArrow then
+        tile(-16,16,32,32,mapRoot.."MinimapArrow.blp","OVERLAY")
+    else
+        tile(-15,15,30,30,"Interface\\Minimap\\MinimapArrow","OVERLAY")
+    end
     label("N",-15,r-5,30,gold,"CENTER")
     if mode==2 and d.showPing then
         local y=w*.24+10

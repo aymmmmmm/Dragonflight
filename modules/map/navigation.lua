@@ -19,8 +19,9 @@ function nav:Diameter(zoom)
 end
 
 -- 贴图朝上，使用反向旋转的 UV。内接正方形避免在 45 度时采到纹理外侧。
-function nav:Rotate(texture,x,y)
-    local a,b=(y-x)*.35355339,(y+x)*.35355339
+function nav:Rotate(texture,x,y,half)
+    half=half or .35355339 -- 玩家箭头使用完整贴图，标点箭头使用内接正方形。
+    local a,b=(y-x)*half,(y+x)*half
     texture:SetTexCoord(.5+a,.5+b, .5+b,.5-a, .5-b,.5+a, .5-a,.5-b)
 end
 

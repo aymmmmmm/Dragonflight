@@ -77,7 +77,7 @@ DFUI.gui.SettingsGroups={
     {"背包与拾取", "拾取与投骰", "外观", "Loot.scale Loot.quality_border Loot.quality_glow Loot.glow_threshold Loot.show_item_type Loot.hold_time Loot.fade_time Loot.extend_quality Loot.no_animation"},
     {"背包与拾取", "拾取与投骰", "拾取与投骰", "Loot.mousecursor Loot.autoloot Loot.autopickup_bop Loot.roll_rarity_timer"},
     {"背包与拾取", "装备", "显示与比较", "ItemCompare.enableItemCompare ItemCompare.alwaysCompare ItemCompare.showDelta Character.showItemRarity Character.showItemLevel"},
-    {"地图与聊天", "小地图", "外观与阴影", "Map.mapDarkMode Map.mapColor Map.mapSquare Map.showSunMoon Map.mapSize Map.mapAlpha Map.mapShadow Map.alphaShadow"},
+    {"地图与聊天", "小地图", "外观与阴影", "Map.mapDarkMode Map.mapColor Map.mapSquare Map.playerArrow Map.showSunMoon Map.mapSize Map.mapAlpha Map.mapShadow Map.alphaShadow"},
     {"地图与聊天", "小地图", "地图缩放", "Map.showZoom Map.scaleZoom Map.alphaZoom Map.zoomX Map.zoomY"},
     {"地图与聊天", "小地图", "按钮与扩展", "Map.trackCycle Map.trackWaypoint Map.showPing Collector.collectDarkMode Map.textColor"},
     {"地图与聊天", "小地图", "信息栏与区域", "Map.showTopPanel Map.headerBelow Map.topPanelWidth Map.topPanelHeight Map.topPanelFont Map.zoneTextSize Map.zoneTextY Map.zoneTextX"},

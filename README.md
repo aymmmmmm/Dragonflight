@@ -112,8 +112,6 @@
 2. 把整个文件夹放进游戏目录的 `Interface\AddOns\`。检查路径为 `Interface\AddOns\Dragonflight\Dragonflight.toc`，中间不要多套一层解压目录。
 3. 重新启动客户端，在角色选择页的插件列表中启用「巨龙时代」。进入游戏后输入 `/dfui`，或按 Esc 点击「DFUI 设置」。
 
-可选的小地图箭头贴图在 [1. EXTRAS](1.%20EXTRAS/) 中。需要时先备份同名文件，再把其中的 `Minimap` 文件夹复制到游戏的 `Interface\` 下。
-
 ### 更新与迁移
 
 - **更新现有 Dragonflight**　完全退出游戏，备份 `WTF` 和原插件目录。把旧的 `Dragonflight` 文件夹移出 `AddOns`，再按首次安装步骤放入新版。保留原来的 `WTF` 目录。

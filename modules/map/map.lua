@@ -35,6 +35,7 @@ DFUI:NewDefaults("Map", {
     mapDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "小地图 · 调整深色模式强度", nil, nil},
     mapColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改地图颜色", nil, nil},
     mapSquare = {false, "checkbox", nil, nil, "地图基础", 3, "显示小地图方形设计", nil, nil},
+    playerArrow = {true, "checkbox", nil, nil, "地图基础", 31, "使用巨龙风格玩家箭头"},
     showSunMoon = {false, "checkbox", nil, nil, "地图基础", 4, "显示暴雪的日/月指示器", nil, nil},
     mapSize = {180, "slider", {140, 350, 1}, nil, "地图基础", 5, "调整小地图的整体大小", "调整尺寸后若显示异常，请移动角色刷新。", nil},
     mapAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "地图基础", 6, "调整整个小地图的透明度", nil, nil},
@@ -156,6 +157,65 @@ local function pingSender(sender)
         end
     end
     return lookup("party",GetNumPartyMembers()) or lookup("raid",GetNumRaidMembers())
+end
+
+-- 保留原生模型及其朝向，pfQuest 等插件仍可读取 GetFacing。
+local function makePlayerArrow(path)
+    local model, frame, image, alpha, last
+    local function restore()
+        if alpha then model:SetAlpha(alpha) end
+        alpha, last = nil, nil
+        image:Hide()
+    end
+    local function update()
+        local facing = model:GetFacing()
+        if not facing or not model:IsShown() then
+            if alpha then restore() end
+            return
+        end
+        if facing == last then return end
+        last = facing
+        DFUI.MapNavigation:Rotate(image, -math.sin(facing), -math.cos(facing), .5)
+        if not alpha then
+            alpha = model:GetAlpha()
+            model:SetAlpha(0)
+            image:Show()
+        end
+    end
+    local function disable()
+        if not frame then return end
+        frame:SetScript("OnUpdate", nil)
+        restore()
+        frame:Hide()
+    end
+    return function(enabled)
+        if not enabled then return disable() end
+        if not frame then
+            for _, child in ipairs({Minimap:GetChildren()}) do
+                if child:IsObjectType("Model") and not child:GetName() then
+                    local file = child:GetModel()
+                    if file and string.find(string.lower(file), "interface\\minimap\\minimaparrow", 1, true) == 1 then
+                        model = child
+                        break
+                    end
+                end
+            end
+            if not model then return end
+            frame = CreateFrame("Frame", "DFUI_MinimapPlayerArrow", Minimap)
+            frame:SetWidth(32)
+            frame:SetHeight(32)
+            frame:SetPoint("CENTER", Minimap, "CENTER", 0, 0)
+            frame:SetFrameLevel(math.max(model:GetFrameLevel(), Minimap:GetFrameLevel()+1))
+            image = frame:CreateTexture(nil, "OVERLAY")
+            image:SetAllPoints(frame)
+            image:Hide()
+        end
+        if not image:GetTexture() then image:SetTexture(path) end
+        if not image:GetTexture() then return disable() end
+        update()
+        frame:SetScript("OnUpdate", update)
+        frame:Show()
+    end
 end
 
 local function makeSignal()
@@ -992,6 +1052,7 @@ DFUI:NewMod("Map", 1, function()
         callbacks.topPanelWidth = resizeHeader
         callbacks.topPanelHeight = callbacks.topPanelWidth
         callbacks.headerBelow = callbacks.topPanelWidth
+        callbacks.playerArrow = makePlayerArrow(Setup.texpath.."MinimapArrow.blp")
         callbacks.showPing = makeSignal()
         callbacks.trackWaypoint = function() DFUI.MapNavigation:Refresh() end
         local function updateHeader()

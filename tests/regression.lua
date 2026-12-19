@@ -471,7 +471,54 @@ do
             calls=calls+1
             return layout(unpack(arg))
         end
+        local native=track(create())
+        native:SetAlpha(.8)
+        function native:IsObjectType(kind) return kind=="Model" end
+        function native:GetModel() return "Interface\\MiniMap\\MinimapArrow.m2" end
+        local facing,writes,image=0,0
+        function native:GetFacing() return facing end
+        local children=Minimap.GetChildren
+        function Minimap:GetChildren() return toggle,native end
+        function CreateFrame(kind,name,parent,template)
+            local f=create(kind,name,parent,template)
+            if name=="DFUI_MinimapPlayerArrow" then
+                image=track(create())
+                function image:GetTexture() return self.tex and self.tex[1] end
+                function image:SetTexCoord(...) self.uv=arg writes=writes+1 end
+                function f:CreateTexture() return image end
+            end
+            return f
+        end
         fire(mapDriver,"PLAYER_ENTERING_WORLD")
+        CreateFrame,Minimap.GetChildren=create,children
+        local overlay=DFUI_MinimapPlayerArrow
+        assert(db.Map.playerArrow and native:IsShown() and native:GetAlpha()==0)
+        assert(image:GetTexture()=="Interface\\AddOns\\Dragonflight\\media\\tex\\minimap\\MinimapArrow.blp")
+        assert(image.uv[1]==0 and image.uv[2]==0)
+        local update=overlay:GetScript("OnUpdate")
+        update()
+        assert(writes==1)
+        facing=math.pi/2
+        update()
+        assert(math.abs(image.uv[1]-1)<.0001 and math.abs(image.uv[2])<.0001)
+        facing=nil
+        update()
+        assert(native:GetAlpha()==.8 and not image:IsShown())
+        facing=0
+        update()
+        assert(image:IsShown() and native:GetAlpha()==0)
+        set("Map","playerArrow",false)
+        assert(native:GetAlpha()==.8 and not overlay:GetScript("OnUpdate") and not overlay:IsShown())
+        set("Map","playerArrow",true)
+        assert(overlay:IsShown() and native:GetAlpha()==0)
+        local get=image.GetTexture
+        image.GetTexture=noop
+        DFUI.callbacks.Map_playerArrow_changed[1](true)
+        assert(native:GetAlpha()==.8 and not overlay:IsShown())
+        image.GetTexture=get
+        DFUI.callbacks.Map_playerArrow_changed[1](true)
+        assert(native:GetAlpha()==0 and overlay:IsShown())
+        log("PASS: minimap player arrow facing, fallback and toggle")
         assert(calls==1,"map header initialization")
         for _,key in ipairs({"timeX","zoneTextX","mapSize","topPanelWidth","topPanelHeight"}) do
             local before,old=calls,db.Map[key]
