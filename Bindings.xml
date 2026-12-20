@@ -2,7 +2,7 @@
     <Binding name="DFUI_ASSIST_CONFIG" header="DFUI_ASSIST">
         if DFUI and DFUI.Assist then DFUI.Assist.OpenConfig() end
     </Binding>
-    <Binding name="DFUI_ASSIST_TOGGLE" header="DFUI_ASSIST">
+    <Binding name="DFUI_ASSIST_TOGGLE">
         if DFUI and DFUI.Assist then DFUI.Assist.ToggleMaster() end
     </Binding>
     <Binding name="DFUI_COMPARE_CYCLE" header="DFUI_COMPARE">
