@@ -68,6 +68,16 @@ DFUI:NewMod("Merchant", 5, function()
             if math.mod(i,2) == 0 then
                 move(item, "TOPLEFT", getglobal("MerchantItem"..(i-1)), "TOPRIGHT", 7, 0)
             end
+            -- 原生价格锚在 128×78 的 NameFrame 左下角 (2,31)。换肤后该纹理
+            -- 覆盖整张商品卡，名称和价格必须独立锚到商品行，不能跟着底纹移动。
+            local name = getglobal("MerchantItem"..i.."Name")
+            if name then
+                move(name, "TOPLEFT", item, "TOPLEFT", 45, 3)
+                name:SetWidth(102)
+                name:SetHeight(30)
+                name:SetJustifyV("TOP")
+            end
+            move(getglobal("MerchantItem"..i.."MoneyFrame"), "BOTTOMLEFT", item, "TOPLEFT", 45, -41)
             -- 原生名称底纹继续接受售罄、不可用、已学配方染色。
             local plate = getglobal("MerchantItem"..i.."NameFrame")
             if plate then

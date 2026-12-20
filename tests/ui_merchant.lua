@@ -15,6 +15,13 @@ for name in string.gfind([[MerchantFrame MerchantFrameTab1 MerchantFrameTab2 Mer
 end
 for i=1,12 do
     for _,suffix in ipairs({"","Name","NameFrame","ItemButton","MoneyFrame"}) do CreateFrame("Button","MerchantItem"..i..suffix) end
+    -- Stock MerchantItemTemplate, ItemButtonTemplate and SmallMoneyFrameTemplate.
+    local key="MerchantItem"..i
+    _G[key]:SetWidth(153)
+    _G[key]:SetHeight(44)
+    _G[key.."ItemButton"]:SetWidth(37)
+    _G[key.."MoneyFrame"]:SetHeight(13)
+    _G[key.."MoneyFrame"]:SetPoint("BOTTOMLEFT",_G[key.."NameFrame"],"BOTTOMLEFT",2,31)
 end
 local border=MerchantFrameBottomLeftBorder
 function MerchantFrame:GetRegions() return border,MerchantFramePortrait end
@@ -100,8 +107,21 @@ local activated=0
 MerchantItem1ItemButton:SetScript("OnClick",function() activated=activated+1 end)
 run("Merchant")
 local bg=DFUI_MerchantBg
+local function checkPrices()
+    for i=1,12 do
+        local key="MerchantItem"..i
+        local row,label,money=_G[key],_G[key.."Name"],_G[key.."MoneyFrame"]
+        -- Stretching the background must not move the price back over the icon.
+        assert(money.anchorTarget==row and money.anchorPoint=="BOTTOMLEFT" and money.relativePoint=="TOPLEFT")
+        assert(label.anchorTarget==row and label.anchorPoint=="TOPLEFT" and label.relativePoint=="TOPLEFT")
+        assert(label.x==money.x and money.x>=_G[key.."ItemButton"]:GetWidth()+8)
+        assert(label.x+label.width<=row:GetWidth()-2 and label.height>=28)
+        assert(-label.y+label.height < -money.y-money:GetHeight() and -money.y<=row:GetHeight()-2)
+    end
+end
 local function wheel(delta) call(MerchantFrame,"OnMouseWheel",delta) end
 call(MerchantFrame,"OnShow")
+checkPrices()
 call(quick,"OnMouseDown","RightButton")
 recent=2
 call(quick,"OnClick","RightButton")
@@ -232,6 +252,7 @@ StackSplitFrame:Show()
 call(bg.Tabs[2],"OnClick")
 assert(DFUI_MerchantInset.y==30 and not bg.recentLabel:IsShown())
 assert(bg.buybackCount:IsShown() and bg.buybackCount:GetText()=="1 / 12")
+checkPrices()
 assert(not StackSplitFrame:IsShown() and not MerchantRepairAllButton:IsShown())
 wheel(-1)
 assert(MerchantFrame.page==2 and MerchantFrame.selectedTab==2)
@@ -242,6 +263,7 @@ StackSplitFrame:Show()
 wheel(-1) wheel(-1)
 assert(MerchantFrame.page==3 and StackSplitFrame:IsShown())
 dofile("tests/panel_matrix.lua")(log,"merchant",function(w,h)
+    checkPrices()
     wheel(1) wheel(1) wheel(1)
     assert(MerchantFrame.page==1 and MerchantItem1ItemButton:GetID()==1)
     wheel(-1) wheel(-1) wheel(-1)

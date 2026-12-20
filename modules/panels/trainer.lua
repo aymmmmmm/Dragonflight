@@ -3,8 +3,32 @@ setfenv(1, DFUI:GetEnv())
 local TEX = DFUI:GetInfoOrCons("tex")
 
 local DF_GOLD = {1.00, 0.82, 0.00}        -- 标题金
-local NAME_GUTTER_X = 22                   -- 技能行名字左缘距"行左缘"的留白(留出 header 的 +/− 折叠按钮位;调大=名字更靠右)
-local RANK_GUTTER_X = 6                     -- 等级文字紧跟名字右侧的间隙(px)，游戏内可微调
+local ROW_HEIGHT, VISIBLE_ROWS = 34, 5
+local RANK_GUTTER_X = 6
+
+-- 本机 Spell.dbc 12908、12758 都指向 SpellIcon 1 (Icons\Temp)。
+-- 仅在缺图时使用对应成品的图标，其他配方退回所属专业图标。
+local recipeIcons = {
+    ["地精龙枪"]="Spell_Fire_FlameBolt", ["Goblin Dragon Gun"]="Spell_Fire_FlameBolt",
+    ["地精火箭头盔"]="INV_Helmet_49", ["Goblin Rocket Helmet"]="INV_Helmet_49",
+}
+local function serviceIcon(id, name)
+    local icon = GetTrainerServiceIcon(id)
+    if type(icon)=="string" and icon~="" then
+        local path = string.lower(string.gsub(icon, "/", "\\"))
+        if path~="interface\\icons\\temp" and path~="interface\\icons\\temp.blp" and path~="temp" then
+            return icon
+        end
+    end
+    local replacement = recipeIcons[name]
+    if not replacement and IsTradeskillTrainer() then
+        local skill = GetTrainerServiceSkillReq(id)
+        local key = type(DFUI.SkillLineNames)=="table" and DFUI.SkillLineNames[skill]
+        if key and type(DFUI.SkillLineIcons)=="table" then replacement = DFUI.SkillLineIcons[key] end
+        if not replacement and key=="Engineering" then replacement="Trade_Engineering" end
+    end
+    return "Interface\\Icons\\"..(replacement or "INV_Misc_QuestionMark"), true
+end
 
 DFUI:NewDefaults("Trainer", {
     enabled = {true},
@@ -61,12 +85,16 @@ DFUI:NewMod("Trainer", 5, function()
     -- 1.12 的行按钮会在表头和技能之间复用。保留原生加减号及其高亮。
     local function SkinRow(btn)
         if btn.dfTrainer then return btn.dfTrainer end
-        local row = {header=DFUI.CreatePanelRowHeader(btn, 16)}
+        local row = {header=DFUI.CreatePanelRowHeader(btn, 24)}
         btn.dfTrainer = row
         row.icon = btn:CreateTexture(nil, "ARTWORK")
-        row.icon:SetPoint("LEFT", btn, "LEFT", 4, 0)
-        row.icon:SetWidth(14)
-        row.icon:SetHeight(14)
+        row.icon:SetPoint("LEFT", btn, "LEFT", 8, 0)
+        row.icon:SetWidth(22)
+        row.icon:SetHeight(22)
+        DFUI.ItemArt.Icon(row.icon)
+        row.rim = btn:CreateTexture(nil, "OVERLAY")
+        DFUI.ItemArt.Border(row.rim, 1)
+        DFUI.ItemArt.FitBorder(row.rim, row.icon, 22)
         row.state = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.state:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
         row.state:SetJustifyH("RIGHT")
@@ -155,12 +183,41 @@ DFUI:NewMod("Trainer", 5, function()
             ClassTrainerFrameFilterDropDown:SetPoint("TOPRIGHT", ClassTrainerFrame, "TOPRIGHT", -26, -68)
         end
 
-        -- 原生滚动区高度会在 10/11 行之间切换。首行和详情都跟随它，不改变行高和 offset。
+        -- 原生 Update 每次都恢复 10/11 行。必须在 FauxScrollFrame_Update 和
+        -- 填充按钮之前同步可见数、行高和滚动步长，保留原生服务 ID 和购买逻辑。
+        local function fitList()
+            _G.CLASS_TRAINER_SKILLS_DISPLAYED = VISIBLE_ROWS
+            _G.CLASS_TRAINER_SKILL_HEIGHT = ROW_HEIGHT
+            ClassTrainerListScrollFrame:SetHeight(VISIBLE_ROWS * ROW_HEIGHT + 4)
+            ClassTrainerDetailScrollFrame:SetHeight(126)
+        end
+        if ClassTrainerSkill1 and ClassTrainerSkillHighlightFrame
+            and _G.ClassTrainer_SetToTradeSkillTrainer and _G.ClassTrainer_SetToClassTrainer then
+            for i=1,11 do
+                local b=getglobal("ClassTrainerSkill"..i)
+                if b then
+                    if i<=VISIBLE_ROWS then b:SetHeight(ROW_HEIGHT) else b:Hide() end
+                end
+            end
+            ClassTrainerSkillHighlightFrame:SetHeight(ROW_HEIGHT)
+            hooksecurefunc("ClassTrainer_SetToTradeSkillTrainer", function() fitList() end, true)
+            hooksecurefunc("ClassTrainer_SetToClassTrainer", function() fitList() end, true)
+            -- 原生先读取 offset，之后才更新滚动条范围。收起分类或学完一项时，
+            -- 必须让本次填充就使用有效的服务序号，不能等滑块下一次回调。
+            hooksecurefunc("ClassTrainerFrame_Update", function()
+                local offset = FauxScrollFrame_GetOffset(ClassTrainerListScrollFrame) or 0
+                if offset > 0 then
+                    local last = math.max(0, GetNumTrainerServices() - VISIBLE_ROWS)
+                    if offset > last then FauxScrollFrame_SetOffset(ClassTrainerListScrollFrame, last) end
+                end
+            end)
+            fitList()
+        end
         ClassTrainerListScrollFrame:ClearAllPoints()
         ClassTrainerListScrollFrame:SetPoint("TOPLEFT", customBg, "TOPLEFT", 13, -94)
         if ClassTrainerSkill1 then
             ClassTrainerSkill1:ClearAllPoints()
-            ClassTrainerSkill1:SetPoint("TOPLEFT", ClassTrainerListScrollFrame, "TOPLEFT", 1, -4)
+            ClassTrainerSkill1:SetPoint("TOPLEFT", ClassTrainerListScrollFrame, "TOPLEFT", 1, -2)
         end
 
         -- 5. 凹陷区（CreateRetailInset）
@@ -250,6 +307,12 @@ DFUI:NewMod("Trainer", 5, function()
             })
         end
 
+        local function moveLabel(label, btn, gutter)
+            if not label then return end
+            label:ClearAllPoints()
+            label:SetPoint("LEFT", btn, "LEFT", gutter, 0)
+        end
+
         local function ShiftRow(btn, key, count, selection)
             if not btn or not btn:IsShown() then return end
             local id = btn:GetID()
@@ -263,18 +326,20 @@ DFUI:NewMod("Trainer", 5, function()
             end
             local selected = selection == id
             if selected then row.hover:Hide() else row.hover:Show() end
-            local icon = not header and GetTrainerServiceIcon(id)
-            if icon and icon ~= 0 and icon ~= "" then
+            if not header then
+                local icon = serviceIcon(id, name)
                 row.icon:SetTexture(icon)
                 row.icon:Show()
+                row.rim:Show()
             else
                 row.icon:Hide()
+                row.rim:Hide()
             end
 
             local state = ""
             if not header then
                 if kind == "available" then
-                    state = AVAILABLE or "可学习"
+                    state = GetLocale()=="zhCN" and "可学习" or AVAILABLE or "可学习"
                     row.state:SetTextColor(.92, .87, .74)
                 elseif kind == "used" then
                     state = USED or "已学习"
@@ -282,20 +347,23 @@ DFUI:NewMod("Trainer", 5, function()
                 elseif kind == "unavailable" then
                     state = UNAVAILABLE or "条件不足"
                     local skill, need, met = GetTrainerServiceSkillReq(id)
-                    if skill and need and not met then state = skill.." "..need end
+                    if skill and need and not met then
+                        state = (GetLocale()=="zhCN" and "需要" or "")..skill.." "..need
+                    end
                     row.state:SetTextColor(1, .47, .4)
                 end
                 if kind ~= "used" then btn:SetTextColor(1, .97, .9) end
             end
             local shortState = DFUI.TruncateToWidth(state, 96, row.state)
             row.state:SetText(shortState)
-            -- 原版无滚动条时扩到 323，会盖到内框。保留 16 高和原生服务 ID。
+            -- 原版无滚动条时扩到 323，会盖到内框。
             local width = math.min(btn:GetWidth(), 312)
             btn:SetWidth(width)
             if selected and ClassTrainerSkillHighlightFrame then
                 ClassTrainerSkillHighlightFrame:SetWidth(width)
             end
-            local room = width - NAME_GUTTER_X - 14 - (row.state:GetStringWidth() or 0)
+            local gutter = header and 22 or 39
+            local room = width - gutter - 14 - (row.state:GetStringWidth() or 0)
             local sub = getglobal(key.."SubText")
             local suffix = ""
             if not header and sub and sub:IsShown() and rank and rank ~= "" then
@@ -303,7 +371,7 @@ DFUI:NewMod("Trainer", 5, function()
                 sub:SetText(DFUI.TruncateToWidth(suffix, 75, sub))
                 room = room - RANK_GUTTER_X - sub:GetStringWidth()
             end
-            local label = btn:GetFontString() or getglobal(key.."Text")
+            local label = getglobal(key.."Text") or btn:GetFontString()
             local short = DFUI.TruncateToWidth(name, room, label)
             btn:SetText(short)
             row.tip = nil
@@ -311,8 +379,10 @@ DFUI:NewMod("Trainer", 5, function()
                 row.tip = name.." "..suffix.."  "..state
             end
             if label then
-                label:ClearAllPoints()
-                label:SetPoint("LEFT", btn, "LEFT", NAME_GUTTER_X, 0)
+                -- 原生模板为普通、悬停和禁用文字分别指定了锚点。
+                moveLabel(label, btn, gutter)
+                moveLabel(getglobal(key.."HighlightText"), btn, gutter)
+                moveLabel(getglobal(key.."DisabledText"), btn, gutter)
                 if sub then
                     sub:ClearAllPoints()
                     sub:SetPoint("LEFT", label, "RIGHT", RANK_GUTTER_X, 0)
@@ -368,8 +438,71 @@ DFUI:NewMod("Trainer", 5, function()
             DFUI.ItemArt.FitBorder(b, ClassTrainerSkillIcon, ClassTrainerSkillIcon:GetWidth())
             ClassTrainerSkillIcon._dfBorder = b
         end
-        if ClassTrainerSkillName and ClassTrainerSkillName.SetTextColor then
-            ClassTrainerSkillName:SetTextColor(DF_GOLD[1], DF_GOLD[2], DF_GOLD[3])
+        local child = ClassTrainerDetailScrollChildFrame
+        if child then
+            local scroll, icon = ClassTrainerDetailScrollFrame, ClassTrainerSkillIcon
+            local title, rank = ClassTrainerSkillName, ClassTrainerSubSkillName
+            local req, desc = ClassTrainerSkillRequirements, ClassTrainerSkillDescription
+            local cost, money = ClassTrainerCostLabel, ClassTrainerDetailMoneyFrame
+            local function place(region, x, y)
+                region:ClearAllPoints()
+                region:SetPoint("TOPLEFT", child, "TOPLEFT", x, -y)
+            end
+            -- 详情所有内容随原生 ScrollChild 滚动。左边距含凹框的 4 个单位。
+            place(icon, 10, 13)
+            title:SetTextColor(DF_GOLD[1], DF_GOLD[2], DF_GOLD[3])
+            title:SetWidth(230)
+            rank:Hide()
+            req:SetWidth(230)
+            req:ClearAllPoints()
+            req:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
+            desc:SetWidth(280)
+            local rule = child:CreateTexture(nil, "ARTWORK")
+            rule:SetTexture(.65, .55, .39, .48)
+            rule:SetWidth(280)
+            rule:SetHeight(1)
+            rule:Hide()
+
+            local function textHeight(text, minimum)
+                local value = text:GetText()
+                if not value or value=="" then return 0 end
+                return math.max(minimum, text:GetHeight() or 0, text.GetStringHeight and text:GetStringHeight() or 0)
+            end
+            local previous
+            hooksecurefunc("ClassTrainer_SetSelection", function(id)
+                if not id or ClassTrainerFrame.selectedService~=id or not title:IsShown() then return end
+                local name, sub, kind = GetTrainerServiceInfo(id)
+                if not name or kind=="header" then return end
+                local path, replaced = serviceIcon(id, name)
+                if replaced then icon:SetNormalTexture(path) end
+                -- 原生每次选择都会重填标题。等级与名称一起换行，保留宠物技能后缀。
+                if sub and sub~="" and rank:GetText() then title:SetText(title:GetText().." "..rank:GetText()) end
+                local requirement = textHeight(req, 13)
+                local heading = textHeight(title, 15) + (requirement>0 and 5+requirement or 0)
+                place(title, 60, 13 + math.max(0, math.floor((37-heading)/2)))
+                local lineY = 13 + math.max(37, heading) + 12
+                place(rule, 10, lineY)
+                place(cost, 10, lineY+10)
+                local description = textHeight(desc, 13)
+                local paid = cost:IsShown()
+                if paid or description>0 then rule:Show() else rule:Hide() end
+                -- 原生按免费/收费把说明锚到花费的顶/底，保留该关系。
+                local bottom = lineY + 10 + (paid and math.max(13, cost:GetHeight() or 0) or 0)
+                if description>0 then bottom = bottom + (paid and 10 or 0) + description end
+                child:SetHeight(math.max(scroll:GetHeight(), bottom+12))
+                scroll:UpdateScrollChildRect()
+                if previous~=id then scroll:SetVerticalScroll(0) end
+                previous=id
+            end, true)
+            hooksecurefunc("ClassTrainer_HideSkillDetails", function()
+                rule:Hide()
+                previous=nil
+                child:SetHeight(scroll:GetHeight())
+            end, true)
+            -- 原生刷新会把免费项目的金额框再次显示。
+            hooksecurefunc("ClassTrainer_ShowSkillDetails", function()
+                if not cost:IsShown() then money:Hide() end
+            end, true)
         end
 
         DFUI.SkinActionButtons(ClassTrainerTrainButton, ClassTrainerCancelButton)
