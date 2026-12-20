@@ -87,6 +87,12 @@ function CreateFrame(kind,name,parent)
     function f:GetStringWidth() return width(self:GetText(),self.size or 12) end
     function f:GetFont() return self.font or "font",self.size or 12,self.flags or "" end
     function f:SetFrameLevel(level) self.layer=level end
+    function f:SetFrameStrata(strata) self.strata=strata end
+    function f:GetFrameStrata()
+        if self.strata then return self.strata end
+        if self.parent and self.parent~=UIParent then return self.parent:GetFrameStrata() end
+        return "MEDIUM"
+    end
     function f:GetFrameLevel() return self.layer or (self.parent and self.parent:GetFrameLevel()+1) or 1 end
     function f:GetTop() return self.top or 0 end
     function f:GetBottom() return 0 end
@@ -294,6 +300,10 @@ function bg:GetEffectiveScale() return zoom end
 function bg:GetLeft() return left end
 function bg:GetRight() return left+self.width end
 assert(bg:GetFrameLevel()>FriendsFrame:GetFrameLevel())
+for _,frame in ipairs({FriendsFrame,bg,DFUI_FriendsInset,DFUI_WhoInset,DFUI_GuildInset,
+        DFUI_RaidInset,GuildControlPopupFrame,DFUI_EditFriendNote:GetParent(),DFUI_EditFriendNote}) do
+    assert(frame:GetFrameStrata()=="HIGH","social content below chat shortcuts")
+end
 assert((left-3)*pixels>=0 and (top-9)*pixels>=0)
 assert((bg:GetRight()+258)*pixels<=pxW and (top+bg.height+32)*pixels<=pxH)
 assert(FriendsFrame.width-12-32==bg.width and FriendsFrame.height-12-75==bg.height)
@@ -611,6 +621,7 @@ now=now+.2
 call(row,"OnClick","LeftButton")
 assert(not told and selected==1)
 DFUI_FriendNoteInput:SetText("  Frost spec  ")
+assert(DFUI_FriendNoteEditor:GetFrameStrata()=="DIALOG")
 call(DFUI_FriendNoteInput,"OnEnterPressed")
 assert(db.notes.Friend1=="Frost spec" and not db.notes.Friend3)
 db.notes.Friend1="A\r\nB\tC"

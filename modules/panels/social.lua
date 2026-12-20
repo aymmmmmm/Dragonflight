@@ -69,6 +69,10 @@ local function CreateInsetBackdrop(frame, bgAlpha)
 end
 
 DFUI:NewMod("Social", 5, function()
+    -- Keep the entire window above MEDIUM chat controls even when KeepPanelOrder
+    -- skips the native Raise. GuildControlPopupFrame is parented to UIParent.
+    FriendsFrame:SetFrameStrata("HIGH")
+    if GuildControlPopupFrame then GuildControlPopupFrame:SetFrameStrata("HIGH") end
     DFUI.KeepPanelOrder(FriendsFrame)
     local socialRefresh={}
     -- Register only the lists actually created by this client.
