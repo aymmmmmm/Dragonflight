@@ -14,7 +14,7 @@ for name in string.gfind([[MerchantFrame MerchantFrameTab1 MerchantFrameTab2 Mer
     CreateFrame("Frame",name)
 end
 for i=1,12 do
-    for _,suffix in ipairs({"","Name","ItemButton","MoneyFrame"}) do CreateFrame("Button","MerchantItem"..i..suffix) end
+    for _,suffix in ipairs({"","Name","NameFrame","ItemButton","MoneyFrame"}) do CreateFrame("Button","MerchantItem"..i..suffix) end
 end
 local border=MerchantFrameBottomLeftBorder
 function MerchantFrame:GetRegions() return border,MerchantFramePortrait end
@@ -24,7 +24,8 @@ function border:SetTexture(value) self.cleared=value==nil end
 function PanelTemplates_SetTab(frame,tab) frame.selectedTab=tab end
 function GetMerchantNumItems() return count end
 local price,stock,item,size=10,-1,1,1
-function GetMerchantItemInfo(i) return "Test"..i,"Icon",price,size,stock,true end
+local usable=true
+function GetMerchantItemInfo(i) return "Test"..i,"Icon",price,size,stock,usable end
 function GetMerchantItemLink(i) return "item:"..item end
 function OpenStackSplitFrame(maximum,owner)
     StackSplitFrame.owner=owner
@@ -42,6 +43,12 @@ PlaySound,OpenBackpack,SetPortraitTexture,MoneyFrame_Update=noop,noop,noop,noop
 SetItemButtonCount,SetItemButtonStock,SetItemButtonTexture=noop,noop,noop
 SetItemButtonNameFrameVertexColor,SetItemButtonSlotVertexColor=noop,noop
 SetItemButtonTextureVertexColor,SetItemButtonNormalTextureVertexColor=noop,noop
+function SetItemButtonNameFrameVertexColor(btn,r,g,b)
+    local plate=getglobal(btn:GetName().."NameFrame")
+    plate.r,plate.g,plate.b=r,g,b
+end
+function MerchantItem1NameFrame:GetVertexColor() return self.r,self.g,self.b end
+function SetItemButtonTextureVertexColor(btn,r,g,b) btn.r,btn.g,btn.b=r,g,b end
 format,ceil,MERCHANT_PAGE_NUMBER=string.format,math.ceil,"%d / %d"
 if arg[2] then
     dofile(arg[2])
@@ -128,6 +135,30 @@ MerchantFrame_Update()
 call(MerchantItem1ItemButton,"OnClick","RightButton")
 assert(activated==1)
 assert(border.cleared and bg.selectedTab==bg.Tabs[1] and MerchantRepairAllButton:IsShown())
+assert(DFUI_MerchantInset:IsShown() and DFUI_MerchantInset.y==116 and not bg.recentLabel:IsShown())
+assert(MerchantItem1.y==-69 and MerchantItem2.x==7 and MerchantItem12.x==7)
+assert(MerchantBuyBackItem.y==-368)
+DFUI.tempDB.Items.sellJunkButton=true
+MerchantFrame_Update()
+assert(MerchantNextPageButton.x==-26 and MerchantPageText.y==101)
+DFUI.tempDB.Items.sellJunkButton=false
+MerchantFrame_Update()
+assert(MerchantNextPageButton.x==-65 and MerchantPageText.y==-38)
+if arg[2] then
+    usable=nil
+    MerchantFrame_Update()
+    assert(MerchantItem1ItemButton.g==.42)
+    stock=0
+    MerchantFrame_Update()
+    assert(MerchantItem1ItemButton.g==.21)
+    usable,stock=true,-1
+    MerchantFrame_Update()
+    assert(MerchantItem1ItemButton.g==1)
+end
+repair=false
+MerchantFrame_Update()
+assert(bg.recentLabel:IsShown())
+repair=true
 assert(bg.Tabs[1].x==50 and bg.Tabs[1].y==-15 and bg.Tabs[2].x==3)
 assert(bg.Tabs[1].Text.y==-3 and bg.Tabs[2].Text.y==2)
 damaged=false
@@ -199,6 +230,8 @@ wheel(-1)
 assert(not StackSplitFrame:IsShown() and MerchantItem1ItemButton:GetID()==11)
 StackSplitFrame:Show()
 call(bg.Tabs[2],"OnClick")
+assert(DFUI_MerchantInset.y==30 and not bg.recentLabel:IsShown())
+assert(bg.buybackCount:IsShown() and bg.buybackCount:GetText()=="1 / 12")
 assert(not StackSplitFrame:IsShown() and not MerchantRepairAllButton:IsShown())
 wheel(-1)
 assert(MerchantFrame.page==2 and MerchantFrame.selectedTab==2)

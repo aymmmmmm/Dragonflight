@@ -29,6 +29,120 @@ DFUI:NewMod("Merchant", 5, function()
 
     DFUI.AttachPortrait(customBg, MerchantFramePortrait)
 
+    -- 商品 5 行，回购 6 行。保留原生行距、物品按钮、价格与数量的父子关系。
+    local inset = DFUI.CreateRetailInset(customBg, {
+        name="DFUI_MerchantInset", anchors={9,-58,-9,116}, levelOffset=0,
+    })
+    inset:Show()
+    local divider = customBg:CreateTexture(nil, "ARTWORK")
+    divider:SetTexture(.65, .55, .39, .48)
+    divider:SetHeight(1)
+    divider:SetPoint("LEFT", customBg, "BOTTOMLEFT", 10, 84)
+    divider:SetPoint("RIGHT", customBg, "BOTTOMRIGHT", -10, 84)
+    local function move(region, point, target, edge, x, y)
+        if not region then return end
+        region:ClearAllPoints()
+        region:SetPoint(point, target, edge, x, y)
+    end
+    local function caption(key, x, y, width)
+        local label = customBg:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        label:SetPoint("LEFT", customBg, "TOPLEFT", x, y)
+        label:SetJustifyH("LEFT")
+        label:SetWidth(width)
+        label:SetHeight(18)
+        customBg[key] = label
+        return label
+    end
+    local heading = caption("section", 61, -38, 116)
+    local recentLabel = caption("recentLabel", 14, -386, 138)
+    local count = caption("buybackCount", 232, -38, 94)
+    count:SetJustifyH("RIGHT")
+    count:SetTextColor(.92,.87,.74)
+    local cn = GetLocale() == "zhCN"
+    recentLabel:SetText(cn and "最近售出" or BUYBACK or "Buyback")
+    move(MerchantItem1, "TOPLEFT", customBg, "TOPLEFT", 16, -69)
+    local cards = {}
+    for i = 1, math.max(MERCHANT_ITEMS_PER_PAGE, BUYBACK_ITEMS_PER_PAGE or 12) do
+        local item = getglobal("MerchantItem"..i)
+        if item then
+            if math.mod(i,2) == 0 then
+                move(item, "TOPLEFT", getglobal("MerchantItem"..(i-1)), "TOPRIGHT", 7, 0)
+            end
+            -- 原生名称底纹继续接受售罄、不可用、已学配方染色。
+            local plate = getglobal("MerchantItem"..i.."NameFrame")
+            if plate then
+                plate:SetTexture("Interface\\Buttons\\WHITE8X8")
+                plate:SetTexCoord(0,1,0,1)
+                plate:SetAlpha(.12)
+                move(plate, "TOPLEFT", item, "TOPLEFT", -3, 5)
+                plate:SetPoint("BOTTOMRIGHT", item, "BOTTOMRIGHT", -2, 2)
+                local button = getglobal("MerchantItem"..i.."ItemButton")
+                if button then
+                    local rim = button:CreateTexture(nil, "OVERLAY")
+                    DFUI.ItemArt.Border(rim, 1)
+                    DFUI.ItemArt.FitBorder(rim, button, 36)
+                    DFUI.ItemArt.SlotRim(button, rim, true)
+                    cards[i] = {button=button, plate=plate, rim=rim}
+                end
+            end
+        end
+    end
+    move(MerchantBuyBackItem,"TOPLEFT",customBg,"TOPLEFT",176,-368)
+    move(MerchantMoneyFrame,"BOTTOMRIGHT",customBg,"BOTTOMRIGHT",-13,7)
+
+    -- 仅对原生刚标红的商品降低红色遮罩强度，售罄保留暗色，已学配方仍由助手染色。
+    local function tintCards()
+        for _, card in pairs(cards) do
+            if card.button:IsShown() then
+                local r,g,b = card.plate:GetVertexColor()
+                if r and r > 0 and g == 0 and b == 0 then
+                    SetItemButtonTextureVertexColor(card.button, r, r*.42, r*.36)
+                    card.rim:SetVertexColor(1,.24,.16)
+                else
+                    card.rim:SetVertexColor(1,1,1)
+                end
+            end
+        end
+    end
+    hooksecurefunc("MerchantFrame_Update", tintCards, true)
+
+    local prevTab, prevSeller
+    local function layout(tab)
+        local selling = tab == 1
+        if prevTab ~= tab then
+            prevTab = tab
+            inset:ClearAllPoints()
+            inset:SetPoint("TOPLEFT",customBg,"TOPLEFT",9,-58)
+            inset:SetPoint("BOTTOMRIGHT",customBg,"BOTTOMRIGHT",-9,selling and 116 or 30)
+            heading:SetText(selling and (cn and "出售商品" or MERCHANT or "Merchant") or (BUYBACK or "回购"))
+            if selling then
+                divider:Show()
+                count:Hide()
+            else
+                divider:Hide()
+                count:Show()
+            end
+        end
+        if not selling then count:SetText(GetNumBuybackItems().." / "..(BUYBACK_ITEMS_PER_PAGE or 12)) end
+        if selling and not CanMerchantRepair() and GetNumBuybackItems()>0 then
+            recentLabel:Show()
+        else
+            recentLabel:Hide()
+        end
+        -- 右上角可由卖灰助手占用，启用时将页码留在翻页按钮之间。
+        local seller = DFUI.Tweaks and DFUI.Tweaks:On(7) and true or false
+        if seller == prevSeller then return end
+        prevSeller = seller
+        local side = seller and 26 or 65
+        move(MerchantPrevPageButton,"CENTER",customBg,"BOTTOMLEFT",side,101)
+        move(MerchantNextPageButton,"CENTER",customBg,"BOTTOMRIGHT",-side,101)
+        if seller then
+            move(MerchantPageText,"CENTER",customBg,"BOTTOM",0,101)
+        else
+            move(MerchantPageText,"RIGHT",customBg,"TOPRIGHT",-13,-38)
+        end
+    end
+
     local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(MerchantFrame) end)
     closeButton:SetPoint("TOPRIGHT", customBg, "TOPRIGHT", 0, -1)
     closeButton:SetWidth(20)
@@ -122,6 +236,7 @@ DFUI:NewMod("Merchant", 5, function()
     local lastPage, lastTab
     local function sync()
         local tab = MerchantFrame.selectedTab
+        layout(tab)
         if tab == 1 then
             local pages = math.ceil(GetMerchantNumItems() / MERCHANT_ITEMS_PER_PAGE)
             MerchantFrame.page = math.max(1, math.min(MerchantFrame.page, pages))

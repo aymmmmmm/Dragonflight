@@ -48,17 +48,36 @@ DFUI:NewMod("Trainer", 5, function()
         return o
     end
 
-    -- 列表行换皮：hover/选中共用长条行高亮 UI-QuestLogTitleHighlight(ADD 金，同制造面板行) —— vanilla 选中靠 LockHighlight 常驻显示
+    local function fullText(owner, value)
+        if not value or value == "" then return end
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+        GameTooltip:SetText(value, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end
+    local function clearTip()
+        if GameTooltip:IsOwned(this) then GameTooltip:Hide() end
+    end
+
+    -- 1.12 的行按钮会在表头和技能之间复用。保留原生加减号及其高亮。
     local function SkinRow(btn)
-        if not btn or btn._dfRowSkinned then return end
-        btn._dfRowSkinned = true
-        btn:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-        local hl = btn:GetHighlightTexture()
-        if hl then
-            hl:SetBlendMode("ADD")
-            hl:SetAllPoints(btn)
-            hl:SetVertexColor(1.0, 0.82, 0.0, 0.45)
-        end
+        if btn.dfTrainer then return btn.dfTrainer end
+        local row = {header=DFUI.CreatePanelRowHeader(btn, 16)}
+        btn.dfTrainer = row
+        row.icon = btn:CreateTexture(nil, "ARTWORK")
+        row.icon:SetPoint("LEFT", btn, "LEFT", 4, 0)
+        row.icon:SetWidth(14)
+        row.icon:SetHeight(14)
+        row.state = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.state:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
+        row.state:SetJustifyH("RIGHT")
+        row.hover = btn:CreateTexture(nil, "HIGHLIGHT")
+        row.hover:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
+        row.hover:SetAllPoints(btn)
+        row.hover:SetBlendMode("ADD")
+        row.hover:SetVertexColor(1, .85, .45, .24)
+        HookScript(btn, "OnEnter", function() fullText(btn, row.tip) end)
+        HookScript(btn, "OnLeave", clearTip)
+        return row
     end
 
     -- strip 一个 frame 的直属装饰纹理（只动 Texture，不碰 FontString/子 frame）
@@ -104,17 +123,47 @@ DFUI:NewMod("Trainer", 5, function()
             ClassTrainerNameText:SetParent(customBg)
             DFUI.StylePanelTitle(customBg, ClassTrainerNameText)
         end
-        -- 问候语跟随 NPC 名下方居中限宽（去木纹后否则停 vanilla 旧位置会穿进凹陷区）
-        if ClassTrainerGreetingText then
-            ClassTrainerGreetingText:SetParent(customBg)
-            ClassTrainerGreetingText:SetDrawLayer("OVERLAY", 1)
-            ClassTrainerGreetingText:ClearAllPoints()
-            ClassTrainerGreetingText:SetPoint("TOP", ClassTrainerNameText, "BOTTOM", 0, -4)
-            if ClassTrainerGreetingText.SetWidth then ClassTrainerGreetingText:SetWidth(customBg:GetWidth() - 80) end
-            if ClassTrainerGreetingText.SetJustifyH then ClassTrainerGreetingText:SetJustifyH("CENTER") end
+        -- 头像右缘约为 53，过滤器从 52 附近开始。显式定宽，避免初次布局读到 384。
+        local greeting = ClassTrainerGreetingText
+        if greeting then
+            greeting:SetParent(customBg)
+            greeting:SetDrawLayer("OVERLAY", 1)
+            greeting:ClearAllPoints()
+            greeting:SetPoint("TOPLEFT", customBg, "TOPLEFT", 60, -23)
+            greeting:SetWidth(268)
+            greeting:SetHeight(31)
+            greeting:SetJustifyH("LEFT")
+            greeting:SetJustifyV("MIDDLE")
+            local face, _, flags = greeting:GetFont()
+            if face then greeting:SetFont(face, 12, flags) end
+            local hit = CreateFrame("Frame", nil, ClassTrainerFrame)
+            hit:SetAllPoints(greeting)
+            hit:EnableMouse(true)
+            hit:SetScript("OnEnter", function() fullText(hit, greeting:GetText()) end)
+            hit:SetScript("OnLeave", clearTip)
+        end
+        -- 原生选择函数每次重设红/绿/灰。独立底纹跟随原生选择框的显隐和滚动位置。
+        if ClassTrainerSkillHighlightFrame and ClassTrainerSkillHighlight then
+            ClassTrainerSkillHighlight:SetAlpha(0)
+            local bar = ClassTrainerSkillHighlightFrame:CreateTexture(nil, "BACKGROUND")
+            bar:SetTexture(TEX.."panels\\df\\professions\\recipe\\row-active.tga")
+            bar:SetAllPoints(ClassTrainerSkillHighlightFrame)
+        end
+        StripRegionTextures(ClassTrainerExpandButtonFrame)
+        if ClassTrainerFrameFilterDropDown then
+            ClassTrainerFrameFilterDropDown:ClearAllPoints()
+            ClassTrainerFrameFilterDropDown:SetPoint("TOPRIGHT", ClassTrainerFrame, "TOPRIGHT", -26, -68)
         end
 
-        -- 5. 凹陷区（CreateRetailInset）—— 上=技能列表区(marble 填充), 下=详情区(不填充)。
+        -- 原生滚动区高度会在 10/11 行之间切换。首行和详情都跟随它，不改变行高和 offset。
+        ClassTrainerListScrollFrame:ClearAllPoints()
+        ClassTrainerListScrollFrame:SetPoint("TOPLEFT", customBg, "TOPLEFT", 13, -94)
+        if ClassTrainerSkill1 then
+            ClassTrainerSkill1:ClearAllPoints()
+            ClassTrainerSkill1:SetPoint("TOPLEFT", ClassTrainerListScrollFrame, "TOPLEFT", 1, -4)
+        end
+
+        -- 5. 凹陷区（CreateRetailInset）
         --    parent=customBg + levelOffset=0 → inset.level = customBg.level(=ClassTrainerFrame-1) < 列表行/详情(挂 ClassTrainerFrame)，凹陷底沉底。
         --    左/顶/底跟 vanilla ScrollFrame(自适应真实列表/详情)，右缘锚 customBg 内沿铺满。
         local listInset = DFUI.CreateRetailInset(customBg, {
@@ -130,10 +179,10 @@ DFUI:NewMod("Trainer", 5, function()
             name = "DFUI_TrainerDetailInset", levelOffset = 0,
         })
         detailInset:ClearAllPoints()
-        detailInset:SetPoint("TOPLEFT", ClassTrainerDetailScrollFrame, "TOPLEFT", -4, 4)
+        detailInset:SetPoint("TOPLEFT", ClassTrainerDetailScrollFrame, "TOPLEFT", -4, 0)
         detailInset:SetPoint("BOTTOM",  ClassTrainerDetailScrollFrame, "BOTTOM", 0, -4)
         detailInset:SetPoint("RIGHT",   customBg, "RIGHT", -9, 0)
-        detailInset.bg:Hide()   -- 下面详情区不填充(只留凹陷边框，不铺 marble)
+        detailInset.bg:SetVertexColor(.7, .7, .7)
         detailInset:Show()
 
         -- 6. 按钮重定位 + DF 红色关闭按钮
@@ -147,7 +196,7 @@ DFUI:NewMod("Trainer", 5, function()
         end
         if ClassTrainerMoneyFrame then
             ClassTrainerMoneyFrame:ClearAllPoints()
-            ClassTrainerMoneyFrame:SetPoint("RIGHT", ClassTrainerTrainButton, "LEFT", -10, 1)
+            ClassTrainerMoneyFrame:SetPoint("LEFT", customBg, "BOTTOMLEFT", 10, 17)
         end
 
         local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(ClassTrainerFrame) end)
@@ -201,34 +250,81 @@ DFUI:NewMod("Trainer", 5, function()
             })
         end
 
-        -- 技能列表对齐：用户实测 header 行(如"武器")+技能行(如"冲锋")的"名字"偏右、离 +/− 折叠按钮太远。
-        -- 把每行名字 FontString 的左缘重锚到「行左缘 + NAME_GUTTER_X」，对齐到边框内容左侧。
-        -- ⚠ 只重锚名字 FontString，绝不动行 button / +/− 折叠按钮(它锚点本来是对的)。
-        -- 绝对锚=天然幂等(每次设同一位置)，挂 OnShow + 0.1s OnUpdate 防 Turtle 刷新复位。
-        local function ShiftRow(btn)
-            if not btn or not btn:IsVisible() then return end      -- 行有数据才处理
-            local nameFS = btn.GetFontString and btn:GetFontString()  -- vanilla 行名字由 SetText 设置 = button NormalText
-            -- 先重锚名字(等级要相对它)；绝不动行 button / +/− 折叠按钮
-            if nameFS then
-                nameFS:ClearAllPoints()
-                nameFS:SetPoint("LEFT", btn, "LEFT", NAME_GUTTER_X, 0) -- 左对齐行左缘+留白，竖直居中
+        local function ShiftRow(btn, key, count, selection)
+            if not btn or not btn:IsShown() then return end
+            local id = btn:GetID()
+            if not id or id < 1 or id > count then return end
+            local name, rank, kind = GetTrainerServiceInfo(id)
+            if not name then return end
+            local row = SkinRow(btn)
+            local header = kind == "header"
+            for _, t in ipairs(row.header) do
+                if header then t:Show() else t:Hide() end
             end
-            local regions = {btn:GetRegions()}
-            for i = 1, table.getn(regions) do
-                local r = regions[i]
-                if r.GetObjectType and r:GetObjectType() == "FontString" and r ~= nameFS then
-                    r:ClearAllPoints()
-                    if nameFS then
-                        r:SetPoint("LEFT", nameFS, "RIGHT", RANK_GUTTER_X, 0)  -- 等级紧跟名字右侧
-                    else
-                        r:SetPoint("LEFT", btn, "LEFT", NAME_GUTTER_X, 0)       -- 兜底:无 NormalText 时退回旧行为
-                    end
+            local selected = selection == id
+            if selected then row.hover:Hide() else row.hover:Show() end
+            local icon = not header and GetTrainerServiceIcon(id)
+            if icon and icon ~= 0 and icon ~= "" then
+                row.icon:SetTexture(icon)
+                row.icon:Show()
+            else
+                row.icon:Hide()
+            end
+
+            local state = ""
+            if not header then
+                if kind == "available" then
+                    state = AVAILABLE or "可学习"
+                    row.state:SetTextColor(.92, .87, .74)
+                elseif kind == "used" then
+                    state = USED or "已学习"
+                    row.state:SetTextColor(.67, .67, .67)
+                elseif kind == "unavailable" then
+                    state = UNAVAILABLE or "条件不足"
+                    local skill, need, met = GetTrainerServiceSkillReq(id)
+                    if skill and need and not met then state = skill.." "..need end
+                    row.state:SetTextColor(1, .47, .4)
+                end
+                if kind ~= "used" then btn:SetTextColor(1, .97, .9) end
+            end
+            local shortState = DFUI.TruncateToWidth(state, 96, row.state)
+            row.state:SetText(shortState)
+            -- 原版无滚动条时扩到 323，会盖到内框。保留 16 高和原生服务 ID。
+            local width = math.min(btn:GetWidth(), 312)
+            btn:SetWidth(width)
+            if selected and ClassTrainerSkillHighlightFrame then
+                ClassTrainerSkillHighlightFrame:SetWidth(width)
+            end
+            local room = width - NAME_GUTTER_X - 14 - (row.state:GetStringWidth() or 0)
+            local sub = getglobal(key.."SubText")
+            local suffix = ""
+            if not header and sub and sub:IsShown() and rank and rank ~= "" then
+                suffix = sub:GetText() or ""
+                sub:SetText(DFUI.TruncateToWidth(suffix, 75, sub))
+                room = room - RANK_GUTTER_X - sub:GetStringWidth()
+            end
+            local label = btn:GetFontString() or getglobal(key.."Text")
+            local short = DFUI.TruncateToWidth(name, room, label)
+            btn:SetText(short)
+            row.tip = nil
+            if short ~= name or shortState ~= state or (suffix ~= "" and sub:GetText() ~= suffix) then
+                row.tip = name.." "..suffix.."  "..state
+            end
+            if label then
+                label:ClearAllPoints()
+                label:SetPoint("LEFT", btn, "LEFT", NAME_GUTTER_X, 0)
+                if sub then
+                    sub:ClearAllPoints()
+                    sub:SetPoint("LEFT", label, "RIGHT", RANK_GUTTER_X, 0)
                 end
             end
         end
         local function ShiftAllRows()
+            local count = GetNumTrainerServices()
+            local selection = ClassTrainerFrame.selectedService and GetTrainerSelectionIndex()
             for i = 1, CLASS_TRAINER_SKILLS_DISPLAYED do
-                ShiftRow(getglobal("ClassTrainerSkill" .. i))
+                local key = "ClassTrainerSkill"..i
+                ShiftRow(getglobal(key), key, count, selection)
             end
         end
 
@@ -240,7 +336,6 @@ DFUI:NewMod("Trainer", 5, function()
                 if syncT < 0.1 then return end
                 syncT = 0
                 if not ClassTrainerFrame:IsVisible() then return end
-                ShiftAllRows()
                 if listSB then
                     local total = GetNumTrainerServices()
                     local m = math.max(0, total - CLASS_TRAINER_SKILLS_DISPLAYED)
@@ -266,11 +361,6 @@ DFUI:NewMod("Trainer", 5, function()
             end)
         end
 
-        -- 8. 列表行换皮（hover/选中高亮；不改行数/位置/category 着色）
-        for i = 1, CLASS_TRAINER_SKILLS_DISPLAYED do
-            SkinRow(getglobal("ClassTrainerSkill" .. i))
-        end
-
         -- 9. 详情区换皮：图标加 DF 边框 + 标题转金（不 reparent，保留 ScrollFrame 滚动）
         if ClassTrainerSkillIcon and not ClassTrainerSkillIcon._dfBorder then
             local b = ClassTrainerSkillIcon:CreateTexture(nil, "OVERLAY")
@@ -289,17 +379,11 @@ DFUI:NewMod("Trainer", 5, function()
             ShiftAllRows()
         end)
 
-        -- 选中/翻页/筛选后 Turtle 即时刷新列表并把行 FontString 复位回 vanilla 原位 → 同帧重锚消除抖动
-        -- (原先只靠 0.1s OnUpdate 拉回,刷新与拉回有时间差→肉眼"抖一下",等级锚名字上跟随放大)。OnUpdate 降为兜底。
-        -- ⚠ setfenv 模块改全局函数必须经 _G(裸写落 DFUI env 表 → Blizzard 调的 _G.ClassTrainerFrame_Update 没被换),同 _G.SLASH_xxx 铁律
-        if _G.ClassTrainerFrame_Update and not _G._dfTrainerUpdateHooked then
-            _G._dfTrainerUpdateHooked = true
-            local _origTrainerUpdate = _G.ClassTrainerFrame_Update
-            _G.ClassTrainerFrame_Update = function()
-                _origTrainerUpdate()
-                ShiftAllRows()
-            end
+        -- 选中、翻页、折叠和筛选都由原生刷新重填行，同帧重新绑定图标、状态和名称。
+        if _G.ClassTrainerFrame_Update then
+            hooksecurefunc("ClassTrainerFrame_Update", ShiftAllRows, true)
         end
+        if ClassTrainerFrame:IsVisible() then ShiftAllRows() end
     end
 
     local frame = CreateFrame("Frame")

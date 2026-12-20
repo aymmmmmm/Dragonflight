@@ -2502,14 +2502,17 @@ DFUI:NewMod("Social", 5, function()
                 for _,tex in ipairs({group:GetRegions()}) do
                     if tex:GetObjectType()=="Texture" then tex:Hide() end
                 end
-                CreateInsetBackdrop(group,.63)
+                local stone=group:CreateTexture(nil,"BACKGROUND")
+                stone:SetTexture(DFUI:GetInfoOrCons("tex").."interface\\ui-background-marble.blp")
+                stone:SetAllPoints(group)
+                stone:SetVertexColor(.55,.55,.55)
+                CreateInsetBackdrop(group)
                 local label=_G[key.."Label"]
                 if label then
                     place(label,group,2,1,212,18)
                     label:SetText("第 "..i.." 小队")
                     tooltip(label,function() tip(label,"小队",help.body) end)
-                    local bar=paint(label,"BACKGROUND",1,1,1,1)
-                    bar:SetGradientAlpha("VERTICAL",.15,.12,.09,.96,.32,.26,.19,.96)
+                    DFUI.CreatePanelRowHeader(label,18)
                     local fs=label:GetFontString()
                     if fs then
                         place(fs,label,5,0,153,18)
@@ -2542,7 +2545,7 @@ DFUI:NewMod("Social", 5, function()
                                 slot.dfEmpty=s
                                 s:SetDrawLayer("OVERLAY")
                                 s:SetFont(style.face,style.dense,"")
-                                s:SetTextColor(.68,.63,.52)
+                                s:SetTextColor(.60,.56,.48)
                                 s:SetText("+ 空位")
                             end
                         end

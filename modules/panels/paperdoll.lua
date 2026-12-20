@@ -551,6 +551,25 @@ function DFUI.AttachPortrait(customBg, portrait, x, y)
     end
 end
 
+-- 训练列表和团队分组沿用专业配方的三段金属条，随原生按钮宽度伸缩。
+function DFUI.CreatePanelRowHeader(parent, height)
+    local path = TEX .. "panels\\df\\professions\\hdr_"
+    local function cap(side, file)
+        local t = parent:CreateTexture(nil, "BACKGROUND")
+        t:SetTexture(path .. file .. ".tga")
+        t:SetWidth(14)
+        t:SetHeight(height)
+        t:SetPoint(side, parent, side, 0, 0)
+        return t
+    end
+    local left, right = cap("LEFT", "left"), cap("RIGHT", "right")
+    local mid = parent:CreateTexture(nil, "BACKGROUND")
+    mid:SetTexture(path .. "mid.tga")
+    mid:SetPoint("TOPLEFT", left, "TOPRIGHT", 0, 0)
+    mid:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", 0, 0)
+    return {left, mid, right}
+end
+
 -- 独立金色头环（df_portrait_ring 整图，CENTER 锚头像）。holder 默认 portrait 的父(可传高 level 框盖方角)
 function DFUI.AddPortraitRing(portrait, holder, size)
     if not portrait then return nil end

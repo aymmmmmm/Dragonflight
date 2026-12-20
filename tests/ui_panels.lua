@@ -236,6 +236,57 @@ assert(db["Future4|Rank 1"] and db.example)
 log("PASS: trainer closed, mid-scan failure, complete merge and forced rescan")
 
 local actualUnlearned=DFUI.GetSpellbookUnlearned
+do
+    local oldTabs,oldTab,oldSpell=GetNumSpellTabs,GetSpellTabInfo,GetSpellName
+    local oldTrees,oldTree,oldCount,oldTalent=GetNumTalentTabs,GetTalentTabInfo,GetNumTalents,GetTalentInfo
+    local names={"综合","武器","狂怒","坐骑"}
+    local empty
+    function GetNumSpellTabs() return table.getn(names) end
+    function GetSpellTabInfo(i) return names[i],"tex",i-1,i==empty and 0 or 1 end
+    function GetSpellName(i) return "已学"..i,"1" end
+    function GetNumTalentTabs() return 1 end
+    function GetTalentTabInfo() return "防御" end
+    function GetNumTalents() return 1 end
+    function GetTalentInfo() return "破釜沉舟","icon",3,1,0,1 end
+    local function sample(key,name,cat)
+        db[key]={name=name,rankNum=2,rank="2",levelReq=12,category=cat,icon="Icon"}
+    end
+    sample("bash","盾击"," 防御 ")
+    sample("known","已学1","防御")
+    sample("general","通用技能","综合")
+    sample("mount","收藏","坐骑")
+    sample("unknown","未知",nil)
+    local function verify(index)
+        send(trainer,"SPELLS_CHANGED")
+        local result=DFUI:GetSpellbookUnlearned()
+        assert(result.nextRank["已学1"]==12 and db.bash.name=="盾击")
+        local n=0
+        for ti,list in pairs(result.byTab) do
+            n=n+1
+            if names[ti]=="综合" then
+                assert(table.getn(list)==1 and list[1].name=="通用技能")
+            else
+                assert(ti==index and table.getn(list)==2 and list[1].name=="盾击")
+                assert(list[2].isTalent and list[2].name=="破釜沉舟")
+            end
+        end
+        assert(n==(index and 2 or 1))
+    end
+    verify()
+    names[5],empty="防御",5
+    verify()
+    empty=nil
+    verify(5)
+    names={"武器","防御","综合","坐骑"}
+    verify(2)
+    names={"武器","综合","坐骑"}
+    verify()
+    db.bash,db.known,db.general,db.mount,db.unknown=nil,nil,nil,nil,nil
+    GetNumSpellTabs,GetSpellTabInfo,GetSpellName=oldTabs,oldTab,oldSpell
+    GetNumTalentTabs,GetTalentTabInfo,GetNumTalents,GetTalentInfo=oldTrees,oldTree,oldCount,oldTalent
+    DFUI:InvalidateUnlearnedCache()
+    log("PASS: unlearned trainer and talent entries require a populated matching page across reorder")
+end
 local function runWithTextures(module)
     -- Capture textures at construction, including art shared across spell types.
     local create=CreateFrame
@@ -2111,6 +2162,8 @@ do
     prof:Hide()
     log("PASS: incremental description search, cache reuse and profession discovery outside first tab")
     DFUI.GetSpellbookUnlearned=actualUnlearned
+    -- This tooltip fixture belongs to the current book, which only has General and Utility.
+    db.example.category="General"
     local hasPrereq, spent, free = nil,4,0
     function GetNumTalentTabs() return 1 end
     function GetTalentTabInfo() return "General","tex",spent end

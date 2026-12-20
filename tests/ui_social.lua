@@ -1153,7 +1153,13 @@ assert(calls==0 and RaidFrameConvertToRaidButton.width==134)
 raid=40
 for i=1,8 do
     CreateFrame("Frame","RaidGroup"..i,RaidFrame):SetID(i)
-    CreateFrame("Button","RaidGroup"..i.."Label",RaidFrame)
+    local title=CreateFrame("Button","RaidGroup"..i.."Label",RaidFrame)
+    local make=title.CreateTexture
+    function title:CreateTexture(...)
+        local t=make(self,unpack(arg))
+        if arg[2]=="BACKGROUND" then self.lastBackground=t end
+        return t
+    end
     for j=1,5 do
         local k=(i-1)*5+j
         local slot=CreateFrame("Button","RaidGroup"..i.."Slot"..j,_G["RaidGroup"..i])
@@ -1189,6 +1195,8 @@ RaidGroupButton1Name:SetText(fullName)
 RaidGroupButton1Class:SetText("ОченьДлинныйКласс")
 RaidGroupButton1Class:SetScript("OnDragStart",noop)
 CreateFrame("Button","RaidFrameReadyCheckButton",RaidFrame)
+local readyHandler=function() error("visual refresh must not issue a ready check") end
+RaidFrameReadyCheckButton:SetScript("OnClick",readyHandler)
 CreateFrame("Button","RaidFrameAddMemberButton",RaidFrame)
 RaidFrame_Update()
 tick()
@@ -1205,6 +1213,9 @@ check(RaidGroupButton1Name:GetText()=="Player1" and RaidGroupButton1Class.alpha=
     and RaidGroupButton1.dfState:GetText()=="","recycled raid slot retains truncated label")
 assert(RaidGroup8.dfSocialGrid and RaidGroup8.x+RaidGroup8.width==440 and -RaidGroup8.y+RaidGroup8.height==440)
 assert(RaidFrameRaidInfoButton.x==140 and RaidFrameReadyCheckButton.width==134)
+assert(RaidFrameReadyCheckButton:GetScript("OnClick")==readyHandler)
+assert(RaidGroup8Slot5.dfEmpty.red==.60 and RaidGroup8Slot5.dfEmpty.green==.56)
+assert(string.find(RaidGroup8Label.lastBackground.path,"hdr_mid.tga",1,true))
 assert(RaidGroup8Slot5.y==-88 and RaidGroup8Slot5.width==208.5 and RaidGroup8.dfCount:GetText()=="5 / 5")
 assert(RaidGroupButton39.dfState:GetText()=="离线" and RaidGroupButton40.dfState:GetText()=="阵亡")
 do

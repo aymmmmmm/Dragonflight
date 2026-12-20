@@ -156,14 +156,13 @@ local function ComputeUnlearned()
     -- 1. 已学集合：每个法术名的最高已学 rank；同时建 spell tab 归一名 → index 映射
     local knownHighest = {}
     local tabByNorm = {}
-    local fallbackTab = nil
     local numTabs = GetNumSpellTabs() or 0
     for ti = 1, numTabs do
         local tname, _, offset, num = GetSpellTabInfo(ti)
         if tname and type(offset) == "number" and type(num) == "number" then
-            if not IsRightSideTabName(tname) then
+            -- 与 CreateDynamicTabs 一致。低等级角色可能还没有对应的职业页。
+            if num > 0 and tname ~= "" and not IsRightSideTabName(tname) then
                 tabByNorm[NormName(tname)] = ti
-                if not fallbackTab then fallbackTab = ti end
             end
             for s = 1, num do
                 local sn, sr = GetSpellName(offset + s, BOOKTYPE_SPELL)
@@ -204,8 +203,8 @@ local function ComputeUnlearned()
                 -- 已学但有更高 rank → 标注已学法术的"下一等级所需角色等级"
                 result.nextRank[name] = nextEntry.levelReq
             else
-                -- 完全未学 → 伪记录，归入其分类对应的 tab（匹配不上落 fallback）
-                local ti = tabByNorm[NormName(nextEntry.category)] or fallbackTab
+                -- 缺页只暂缓展示，保留同职业共享的训练记录。
+                local ti = tabByNorm[NormName(nextEntry.category)]
                 if ti then
                     result.byTab[ti] = result.byTab[ti] or {}
                     table.insert(result.byTab[ti], {
@@ -233,7 +232,7 @@ local function ComputeUnlearned()
     if GetNumTalentTabs and GetNumTalents and GetTalentInfo then
         for t = 1, GetNumTalentTabs() do
             local talentTabName = GetTalentTabInfo(t)
-            local ti = (talentTabName and tabByNorm[NormName(talentTabName)]) or fallbackTab
+            local ti = talentTabName and tabByNorm[NormName(talentTabName)]
             if ti then
                 for i = 1, GetNumTalents(t) do
                     local tn, icon, tier, _, currRank, maxRank = GetTalentInfo(t, i)
