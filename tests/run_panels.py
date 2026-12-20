@@ -14,7 +14,7 @@ from pathlib import Path
 from run_character import FONTS, LANGS, SCALES, SIZES
 
 ROOT = Path(__file__).resolve().parents[1]
-SUITES = ("panels", "layers", "inventory", "character", "itemcompare", "talents",
+SUITES = ("panels", "recipetracker", "layers", "inventory", "character", "itemcompare", "talents",
           "talents8", "mail", "merchant", "social", "trade", "layout", "markknown", "markers",
           "questlog", "interaction", "event_safety", "status", "cast_result", "render", "combat_demo", "bag_micro")
 GRIDS = {"inventory": "inventory", "talents": "talents", "talents8": "talents",
@@ -35,7 +35,7 @@ def verify_grid(out, name):
 
 
 def manifest(root):
-    files = [Path(p) for p in ("Dragonflight.toc", "Bindings.xml", "docs/native-acceptance.md")]
+    files = [Path(p) for p in ("Dragonflight.toc", "Dragonflight-Fix.toc", "Bindings.xml", "docs/native-acceptance.md")]
     for directory in ("core", "data", "libs", "licenses", "media", "modules", "tests"):
         for path in (root / directory).rglob("*"):
             if path.is_file() and (directory != "tests" or path.suffix in (".lua", ".py")):
@@ -121,6 +121,8 @@ def main():
                 cmd = [lua, "tests/event_safety.lua", lang]
             elif suite == "questlog_native":
                 cmd = [lua, "tests/ui_questlog.lua", lang, stock / "QuestLogFrame.lua"]
+            elif suite == "recipetracker" and args.framexml:
+                cmd += ["Dragonflight.toc", stock / "QuestLogFrame.lua"]
             elif suite == "merchant" and args.framexml:
                 cmd += [stock / "MerchantFrame.lua", stock / "StackSplitFrame.lua"]
             elif suite == "panel_native":
@@ -131,6 +133,8 @@ def main():
                 ok = ok and f"PASS: panel matrix {GRIDS[suite]} 72".encode() in result.stdout
             elif suite in ("questlog", "questlog_native"):
                 ok = ok and f"PASS: quest journal offline layout\t{lang}\t72".encode() in result.stdout
+            elif suite == "recipetracker":
+                ok = ok and b"PASS: recipe placement matrix\t2304\t" in result.stdout
             (out / f"{suite}-{lang}.log").write_bytes(result.stdout)
             return f"{lang} {suite}", ok
 

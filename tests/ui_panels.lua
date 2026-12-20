@@ -1,5 +1,6 @@
 -- Lua 5.0.3, from the addon root. Exercise full panel callbacks, including the next frame.
 local log = print
+if arg[2]=="Dragonflight-Fix.toc" then DFUI_TEST_TOC=arg[2] end
 local file = assert(io.open("tests/ui_interaction.lua", "r"))
 local src = file:read("*a")
 file:close()
@@ -837,7 +838,8 @@ do
     end
     function GetCursorPosition() return 100,cursor end
     assert(bar.track.width==8 and thumb.width==8 and thumb.hit[1]==-4 and thumb.hit[2]==-4)
-    local stem="Interface\\AddOns\\Dragonflight\\media\\tex\\interface\\buttons\\minimal-sb-thumb"
+    local folder=DFUI_TEST_TOC=="Dragonflight-Fix.toc" and "Dragonflight-Fix" or "Dragonflight"
+    local stem="Interface\\AddOns\\"..folder.."\\media\\tex\\interface\\buttons\\minimal-sb-thumb"
     local function checkArt(suffix)
         for _,part in ipairs({"","-top","-bot"}) do
             local path=stem..part..suffix
@@ -2928,10 +2930,88 @@ do
         GetTradeSkillNumReagents,GetTradeSkillReagentInfo,GetTradeSkillReagentItemLink=oldN,oldInfo,oldLink
         log("PASS: tracker with five materials, snapshot icons, quality, missing texture and footer spacing")
     end
+    do
+        local info,stock,bagLink=GetTradeSkillReagentInfo,GetContainerItemInfo,GetContainerItemLink
+        local have=5
+        function GetContainerItemInfo(_,slot) return "Icon",slot==1 and have-2 or 2 end
+        function GetTradeSkillReagentInfo(i) return "Meat","icon",i==1 and 3 or 4,have end
+        pin(1,1)
+        call(close,"OnMouseDown","LeftButton")
+        pin(2,1)
+        call(close,"OnClick","LeftButton")
+        local summary=assert(prof.materialSummary)
+        assert(box.items[1].need==7 and box.items[1].have==5 and box.lines[1].status.content=="缺 2")
+        assert(string.find(summary.text:GetText(),"3 + 4 = 7",1,true))
+        call(summary,"OnEnter")
+        assert(GameTooltip:IsOwned(summary))
+        call(summary,"OnLeave")
+        local reagent=find(function(f) return f.kind=="Button" and f.reagentIndex==1 and f:IsVisible() end)
+        local oldLine,detail=GameTooltip.AddLine
+        function GameTooltip:AddLine(s)
+            if string.find(s,"Soup",1,true) then detail=s end
+        end
+        call(reagent,"OnEnter")
+        assert(detail and string.find(detail,"Dish2",1,true) and string.find(detail,"5 / 7",1,true))
+        have=7
+        send(box,"BAG_UPDATE") tick(box,.1)
+        assert(string.find(detail,"7 / 7",1,true))
+        call(reagent,"OnLeave")
+        GameTooltip.AddLine=oldLine
+        assert(box.lines[1].status.content=="足够" and string.find(summary.text:GetText(),"足够",1,true))
+        call(box.buttons[2].remove,"OnClick")
+        assert(box.items[1].need==3 and box.items[1].have==7 and not summary:IsShown())
+        have=5
+        pin(2,1)
+        call(box.buttons[1].up,"OnClick")
+        assert(box.items[1].need==10 and box.items[1].have==5 and box.lines[1].status.content=="缺 5")
+        assert(string.find(summary.text:GetText(),"3×2 + 4 = 10",1,true))
+        call(close,"OnClick")
+        id=nil
+        function GetContainerItemLink(_,slot) return link(21+slot,"Meat") end
+        pin(1,1)
+        assert(box.items[1].unknown and box.lines[1].count.content=="?/3")
+        id=22
+        send(prof,"TRADE_SKILL_UPDATE") tick(prof,.2)
+        assert(box.items[1].id=="22" and box.items[1].have==3 and not box.items[1].unknown)
+        function GetTradeSkillReagentInfo() return "Meat","icon",3,nil end
+        send(prof,"TRADE_SKILL_UPDATE") tick(prof,.2)
+        assert(create.disabled and box.items[1].have==3)
+        call(create,"OnClick")
+        assert(submits==0)
+        call(close,"OnClick")
+        GetTradeSkillReagentInfo,GetContainerItemInfo,GetContainerItemLink=info,stock,bagLink
+        local desc=GetTradeSkillDescription
+        function GetTradeSkillDescription() return string.rep("Long effect ",50) end
+        pin(6,1)
+        assert(summary:IsVisible() and summary.at=="LEFT" and summary.edge=="RIGHT" and summary.width==444)
+        call(close,"OnClick")
+        assert(not summary:IsShown())
+        GetTradeSkillDescription=desc
+        log("PASS: shared demand 3+4, bag 5/7, remove, double, late ID and stale clear")
+    end
     pin(1,2)
     pin(2,1)
     assert(table.getn(box.entries)==2 and table.getn(box.items)==1)
     assert(box.items[1].need==7 and box.items[1].have==6 and box.lines[1].count.content=="6/7" and box.lines[1].status.content=="缺 1")
+    do
+        local summary=assert(prof.materialSummary,"missing whole-list material summary")
+        local old=GetContainerItemInfo
+        local function have(n)
+            GetContainerItemInfo=function(_,slot) return "Icon",slot==1 and n-2 or 2 end
+            send(box,"BAG_UPDATE") tick(box,.1)
+        end
+        have(5)
+        assert(summary:IsVisible() and string.find(summary.text:GetText(),"缺 2",1,true))
+        assert(box.lines[1].count.content=="5/7" and box.items[1].need==7)
+        have(7)
+        assert(string.find(summary.text:GetText(),"足够",1,true))
+        GetContainerItemInfo=function() return "Icon",nil end
+        send(box,"BAG_UPDATE") tick(box,.1)
+        assert(box.lines[1].count.content=="?/7" and string.find(summary.text:GetText(),"待确认",1,true))
+        GetContainerItemInfo=old
+        send(box,"BAG_UPDATE") tick(box,.1)
+        assert(box.items[1].have==6 and submits==0)
+    end
     do
         local item,line,row=box.items[1],box.lines[1],box.buttons[1]
         assert(box.width==350 and box.title.fontSize==16 and box.status.fontSize==11)
@@ -3004,7 +3084,68 @@ do
     search:SetText("Dish4");call(search,"OnTextChanged")
     call(one.title,"OnClick")
     assert(not opened and search:GetText()=="" and row(27).selectedOverlay:IsShown())
+    assert(prof.returnButton:IsVisible())
+    call(prof.filterButton,"OnClick")
+    ToggleGameMenu()
+    assert(not prof.filterMenu:IsShown() and prof.returnButton:IsVisible() and search:GetText()=="")
+    do
+        local stop,cancel=SpellStopCasting,SpellStopTargeting
+        function SpellStopCasting() return true end
+        function SpellStopTargeting() error("must cancel the cast first") end
+        ToggleGameMenu()
+        function SpellStopCasting() return false end
+        function SpellStopTargeting() return true end
+        ToggleGameMenu()
+        assert(prof.returnButton:IsVisible() and row(27).selectedOverlay:IsShown())
+        SpellStopCasting,SpellStopTargeting=stop,cancel
+    end
+    ToggleGameMenu()
+    assert(prof:IsShown() and search:GetText()=="Dish4" and row(4).selectedOverlay:IsShown())
+    assert(not prof.returnButton:IsShown() and submits==0)
+    do
+        local read,expand,collapse=GetTradeSkillInfo,ExpandTradeSkillSubClass,CollapseTradeSkillSubClass
+        local expanded=true
+        function GetTradeSkillInfo(i)
+            if i==1 then return "Lunch","header",0,expanded end
+            return read(i)
+        end
+        function ExpandTradeSkillSubClass(i) assert(i==1); expanded=true end
+        function CollapseTradeSkillSubClass(i) assert(i==1); expanded=false end
+        send(prof,"TRADE_SKILL_UPDATE") tick(prof,.2)
+        call(prof.filterButton,"OnClick")
+        call(labeled("有材料"),"OnClick")
+        call(prof.filterMenu,"OnClick")
+        call(one.title,"OnClick")
+        expanded=false
+        call(one.title,"OnClick")
+        call(prof.returnButton,"OnClick")
+        assert(expanded and search:GetText()=="Dish4" and row(4).selectedOverlay:IsShown())
+        assert(labeled("有材料").checked and not prof.returnButton:IsShown())
+        call(labeled("重置筛选"),"OnClick")
+        GetTradeSkillInfo,ExpandTradeSkillSubClass,CollapseTradeSkillSubClass=read,expand,collapse
+        send(prof,"TRADE_SKILL_UPDATE") tick(prof,.2)
+        search:SetText("") call(search,"OnTextChanged")
+        call(list,"OnMouseWheel",-1)
+        call(row(9),"OnClick","LeftButton")
+        local oldTop=row(4)
+        call(one.title,"OnClick")
+        function GetTradeSkillInfo(i)
+            if i==9 then return "Replaced","easy",1 end
+            if i==4 then return read(5) end
+            if i==5 then return read(4) end
+            return read(i)
+        end
+        call(prof.returnButton,"OnClick")
+        assert(create.disabled and not row(9).selectedOverlay:IsShown() and row(5)==oldTop)
+        GetTradeSkillInfo=read
+        send(prof,"TRADE_SKILL_UPDATE") tick(prof,.2)
+        assert(create.disabled and submits==0)
+        log("PASS: chained jumps preserve filters, expansion and scroll keys, removed source cannot craft")
+    end
+    call(one.title,"OnClick")
+    assert(search:GetText()=="" and row(27).selectedOverlay:IsShown())
     send(prof,"TRADE_SKILL_CLOSE")
+    assert(not prof.returnButton:IsShown())
     profession="Alchemy"
     send(prof,"TRADE_SKILL_SHOW")
     pin(1,1)
@@ -3016,6 +3157,27 @@ do
     profession="Cooking"
     send(prof,"TRADE_SKILL_UPDATE");tick(prof,0.2)
     assert(row(27).selectedOverlay:IsShown() and not box.message)
+    assert(prof.returnButton:IsVisible())
+    call(prof.returnButton,"OnClick")
+    assert(opened=="Alchemy")
+    send(prof,"TRADE_SKILL_CLOSE")
+    profession="Alchemy"
+    send(prof,"TRADE_SKILL_SHOW")
+    assert(row(1).selectedOverlay:IsShown() and not prof.returnButton:IsShown() and not box.message)
+    call(one.title,"OnClick")
+    assert(opened=="Cooking")
+    prof:Hide()
+    profession="Cooking"
+    send(prof,"TRADE_SKILL_SHOW")
+    assert(row(1).selectedOverlay:IsShown() and not prof.returnButton:IsShown() and not box.message)
+    send(prof,"TRADE_SKILL_CLOSE")
+    call(one.title,"OnClick")
+    send(prof,"TRADE_SKILL_SHOW")
+    assert(row(27).selectedOverlay:IsShown() and prof.returnButton:IsVisible())
+    call(prof.returnButton,"OnClick")
+    assert(not prof:IsShown() and box:IsShown() and not box.message and submits==0)
+    send(prof,"TRADE_SKILL_SHOW")
+    log("PASS: Escape menu precedence, cross-profession return, explicit hide and detached tracker")
     call(two.title,"OnClick")
     assert(opened=="Alchemy")
     send(prof,"TRADE_SKILL_SHOW")

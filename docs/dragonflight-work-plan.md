@@ -2,6 +2,10 @@
 
 ## Context
 
+✅ 2026-12-20 P2 第二批 [追踪窗避让](profession-panel-design.md#p2-第二批追踪窗避让) 已实施。recipetracker.lua 已入标准版及 Fix 版 TOC，tradeskill.lua 提供清单高度和缺口。自动避让只调整制造窗，手动位置需玩家确认。见[回归与实机待验项](panel-logic-acceptance.md#p2-第二批追踪窗避让)。
+
+✅ 2026-12-20 P2 第一批 [专业与制造追踪](profession-panel-design.md#p2-第一批专业与制造追踪) 已实施。spellbook.lua 保存来源，professionbook.lua 校验技能，tradeskill.lua 增加分层返回、共享材料整单缺口和按压身份校验。三个文件均已入标准版及 Fix 版 TOC，见[面板验收记录](panel-logic-acceptance.md#p2-第一批专业与制造追踪)。游戏内待验。
+
 团队框架 P0 至 P2 已实施，见[现行操作与验收](raid-unification.md)、[原始对照与设计](raid-comparison.md)。按接管方组织首页，增加治疗显示、距离淡化、资源条四边与居中。[NotGrid 迁移](../modules/gui/gridmigration.lua) 已入 TOC，确认后仅另存新档。实机待验。
 
 [DFUI 界面优化方案与执行记录](ui-optimization-2026-12-12.md) — 29 项代码调整、回归结果与实机复验范围。

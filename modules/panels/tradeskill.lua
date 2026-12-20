@@ -1220,7 +1220,8 @@ DFUI:NewMod("TradeSkill", 5, function()
         if not ok or type(n) ~= "number" or n < 0 then return false end
         for i = 1, n do
             local valid, name, _, need, have = pcall(info, index, i)
-            if not valid or not name or not need or (have or 0) < need * count then return false end
+            if not valid or not name or type(need)~="number" or need<=0
+                or type(have)~="number" or have < need * count then return false end
         end
         return true
     end
@@ -1675,6 +1676,7 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     -- A separate scope keeps UpdateDetail under Lua 5.0's 32 upvalue limit.
     function recipes:LayoutInfo(numReagents)
+        self.reagentRows=math.ceil(numReagents/3)
         local y = LAYOUT.DETAIL_INFO_Y
         local function Place(line, height)
             if not line:IsShown() then return end
@@ -1784,8 +1786,91 @@ DFUI:NewMod("TradeSkill", 5, function()
             tip:Show()
         end
         local tracker
+        -- A read-only view of the detached list. It never changes the craft count or availability.
+        local summary=CreateFrame("Frame",nil,detailFrame)
+        panel.materialSummary=summary
+        summary:EnableMouse(true)
+        summary.text=summary:CreateFontString(nil,"OVERLAY")
+        summary.text:SetFont(style.face,panelSize(style.dense),"")
+        style.Shadow(summary.text)
+        summary.text:SetJustifyH("LEFT")
+        summary.text:SetAllPoints(summary)
+        summary:Hide()
+        function summary:Breakdown(slot,name)
+            if not self.entry then return end
+            local lines={}
+            for i,part in ipairs(self.entry.parts) do
+                if not slot or (i==slot and part.name==name) then
+                    local item=part.total
+                    table.insert(lines,item.name.."   "..(item.unknown and "?" or item.have).." / "..item.need)
+                    for _,use in ipairs(item.uses) do
+                        table.insert(lines,"  "..use.name.."   "..use.need.." × "..use.amount)
+                    end
+                end
+            end
+            if lines[1] then return table.concat(lines,"\n") end
+        end
+        function summary:Explain()
+            if not self.entry then return end
+            DFUI.tools.ShowPanelTip(self,"ANCHOR_RIGHT","追踪清单 · 已有 / 需要",self:Breakdown(),
+                "仅统计随身背包，制作次数与追踪次数分别调整。")
+        end
+        summary:SetScript("OnEnter",function() summary:Explain() end)
+        summary:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
+        summary:SetScript("OnHide",DFUI.tools.LeavePanelTip)
+        function recipes:RefreshSummary()
+            if reagentLabel:IsShown() then reagentRule:Show() end
+            local index=self:TrackedIndex(self.target)
+            local entry=index and tracker.entries[index]
+            if not entry or not currentMode or not self.reagentRows or self.reagentRows==0
+                or not detailFrame:IsShown() or not reagentLabel:IsShown() then
+                summary.entry=nil
+                summary:Hide()
+                return
+            end
+            local focus,priority,missing,unknown=nil,0,0,0
+            for _,part in ipairs(entry.parts) do
+                local item=part.total
+                local score=1
+                if item.unknown then unknown=unknown+1; score=5
+                elseif item.have<item.need then missing=missing+1; score=3 end
+                if item.uses[2] then score=score+1 end
+                if score>priority then focus,priority=item,score end
+            end
+            local status=focus.unknown and "库存待确认" or focus.have<focus.need and "缺 "..(focus.need-focus.have) or "足够"
+            local extra=missing+unknown>1 and "  ·  "..(missing+unknown).." 种待备" or ""
+            local suffix="   "..(focus.unknown and "?" or focus.have).." / "..focus.need.."   "..status..extra
+            local full=self.materialY-32-self.reagentRows*LAYOUT.REAGENT_ROW_PITCH>=-442
+            local width=full and 554 or 444
+            local prefix="追踪清单  ·  "
+            if full and focus.uses[2] and not focus.uses[5] then
+                local terms={}
+                for _,use in ipairs(focus.uses) do
+                    table.insert(terms,use.amount==1 and tostring(use.need) or use.need.."×"..use.amount)
+                end
+                local calculation="   "..table.concat(terms," + ").." = "..focus.need.."   背包 "..(focus.unknown and "?" or focus.have).."   "..status..extra
+                if DFUI.MeasureWidth(prefix..focus.name..calculation,summary.text)<=width then suffix=calculation end
+            end
+            local name=DFUI.TruncateToWidth(focus.name,width-DFUI.MeasureWidth(prefix..suffix,summary.text),summary.text)
+            summary.entry=entry
+            summary:ClearAllPoints()
+            summary:SetWidth(width)
+            summary:SetHeight(22)
+            if full then
+                summary:SetPoint("TOPLEFT",reagentLabel,"BOTTOMLEFT",0,-10-self.reagentRows*LAYOUT.REAGENT_ROW_PITCH)
+            else
+                reagentRule:Hide()
+                summary:SetPoint("LEFT",reagentLabel,"RIGHT",22,0)
+            end
+            summary.text:SetText(prefix..name..suffix)
+            if unknown>0 then summary.text:SetTextColor(1,.81,.45)
+            elseif missing>0 then summary.text:SetTextColor(1,.66,.54)
+            else summary.text:SetTextColor(.65,.93,.67) end
+            summary:Show()
+            if GameTooltip:IsOwned(summary) then summary:Explain() end
+        end
         local function itemID(link)
-            if not link then return end
+            if type(link)~="string" then return end
             local _, _, id = string.find(link, "item:(%d+)")
             return id
         end
@@ -1908,20 +1993,28 @@ DFUI:NewMod("TradeSkill", 5, function()
                 for _, entry in ipairs(self.entries) do
                     for _, part in ipairs(entry.parts) do
                         local id = part.id or ids[part.name]
+                        local bagID=self.bagIDs[part.name]
+                        if not part.id and bagID~=nil and (not bagID or (id and bagID~=id)) then id=false end
                         local key = id and ("id:"..id) or ("name:"..part.name)
                         local item = merged[key]
                         if not item then
-                            item = {name=part.name, need=0, have=part.have, id=id}
-                            if id == false then item.unknown = true
+                            item = {name=part.name, need=0, have=part.have, id=id, uses={}}
+                            if id == false or self.incomplete or (self.unread and self.unread[key]) then item.unknown = true
                             elseif self.totals then item.have = self.totals[key] or 0 end
+                            if type(item.have)~="number" then item.unknown=true end
                             merged[key] = item
                             table.insert(self.items, item)
                         end
                         item.icon = item.icon or part.icon
                         if not item.quality or part.linkQuality then item.quality = part.quality end
                         item.need = item.need + part.need*entry.amount
+                        part.total=item
+                        table.insert(item.uses,{name=entry.name,need=part.need,amount=entry.amount})
                     end
                 end
+                recipes.trackedKeys=nil
+                recipes:RefreshSummary()
+                if recipes.hovered and recipes.hovered.reagentIndex then recipes:RefreshTip() end
             end
             function box:Render()
                 local n, m = table.getn(self.entries), table.getn(self.items)
@@ -1937,9 +2030,10 @@ DFUI:NewMod("TradeSkill", 5, function()
                 local hint=missing>0 and "缺 "..missing.." 种材料" or ""
                 if unknown>0 then hint=hint..(missing>0 and " · " or "").."待确认 "..unknown.." 种" end
                 if hint=="" then hint=m>0 and "材料齐全" or "无需材料" end
+                local summaryHint=hint
                 if n>visible or m>capacity then hint=hint.." · 滚轮翻页" end
-                self.status:SetTextColor(unpack((missing>0 or unknown>0 or self.message) and {1,.72,.38} or style.hint))
-                self.status:SetText(DFUI.TruncateToWidth(self.message or hint, width-132, self.status))
+                local statusColor=(missing>0 or unknown>0 or self.message) and {1,.72,.38} or style.hint
+                local status=DFUI.TruncateToWidth(self.message or hint, width-132, self.status)
                 for i, row in ipairs(self.buttons) do
                     local entry = self.entries[self.first+i]
                     local changed = row.entry ~= entry
@@ -1959,11 +2053,21 @@ DFUI:NewMod("TradeSkill", 5, function()
                         row:Show()
                     else row:Hide() end
                 end
-                materials:ClearAllPoints()
                 local top = rowTop+r*rowPitch+5
-                materials:SetPoint("TOPLEFT", self, "TOPLEFT", margin, -top)
-                materials:SetHeight(materialPitch*(h+1))
-                self:SetHeight(top+materials:GetHeight()+6+footer)
+                if materials.rowTop~=top then
+                    materials.rowTop=top
+                    materials:ClearAllPoints()
+                    materials:SetPoint("TOPLEFT", self, "TOPLEFT", margin, -top)
+                end
+                if materials:GetHeight()~=materialPitch*(h+1) then materials:SetHeight(materialPitch*(h+1)) end
+                local height=top+materials:GetHeight()+6+footer
+                if self.placement then
+                    self.placement:Content(height,n,summaryHint,status,statusColor)
+                else
+                    self:SetHeight(height)
+                    self.status:SetTextColor(unpack(statusColor))
+                    self.status:SetText(status)
+                end
                 heading:SetText(sectionTitle("材料合计",self.offset,m,capacity))
                 -- 标题和数值共用列宽。先量整页，再按剩余宽度截断材料名。
                 local statusWidth = math.max(48,DFUI.MeasureWidth("状态",statusTitle)+8)
@@ -2029,32 +2133,47 @@ DFUI:NewMod("TradeSkill", 5, function()
             local function recount()
                 box:SetScript("OnUpdate", nil)
                 if not box.entries[1] then return end
-                box.totals = nil
+                box.totals,box.incomplete,box.unread,box.bagIDs = nil,nil,{},{}
                 if GetContainerNumSlots and GetContainerItemLink and GetContainerItemInfo then
                     local totals = {}
-                    local function add(key,count) totals[key] = (totals[key] or 0) + (count or 1) end
+                    local function add(key,count)
+                        if type(count)~="number" or count<1 then box.unread[key]=true
+                        else totals[key]=(totals[key] or 0)+count end
+                    end
                     for bag = 0, 4 do
-                        for slot = 1, (GetContainerNumSlots(bag) or 0) do
+                        local slots=GetContainerNumSlots(bag)
+                        if not slots then box.incomplete=true end
+                        for slot = 1, (slots or 0) do
                             local link = GetContainerItemLink(bag, slot)
+                            local texture,count = GetContainerItemInfo(bag, slot)
                             if link then
                                 local id = itemID(link)
                                 local _, _, name = string.find(link, "%[(.-)%]")
-                                local _, count = GetContainerItemInfo(bag, slot)
+                                if not id then box.incomplete=true end
                                 if id then add("id:"..id,count) end
-                                if name then add("name:"..name,count) end
+                                if name then
+                                    local previous=box.bagIDs[name]
+                                    if previous==nil then box.bagIDs[name]=id
+                                    elseif previous~=id then box.bagIDs[name]=false end
+                                    add("name:"..name,count)
+                                end
+                            elseif texture or (count and count>0) then
+                                box.incomplete=true
                             end
                         end
                     end
                     box.totals = totals
+                else
+                    box.incomplete=true
                 end
                 box:Merge()
                 box:Render()
             end
             box:SetScript("OnEvent", function() box:SetScript("OnUpdate", recount) end)
-            local timer = CreateFrame("Frame",nil,box)
+            local timer = CreateFrame("Frame",nil,UIParent)
             function box:Notice(message)
                 self.message = message
-                self:Render()
+                if self.items then self:Render() end
                 if recipes.jump then timer:Show() else timer:Hide() end
             end
             timer:Hide()
@@ -2066,15 +2185,19 @@ DFUI:NewMod("TradeSkill", 5, function()
                 end
             end)
             function box:Clear()
+                self.revision=(self.revision or 0)+1
                 recipes.jump = nil
+                timer:Hide()
                 self:UnregisterEvent("BAG_UPDATE")
                 self:SetScript("OnUpdate",nil)
                 self.entries, self.items, self.totals, self.message = {}, nil, nil, nil
+                if self.placement then self.placement:Stop() end
                 for _, row in ipairs(self.buttons) do row.entry = nil end
                 self:Hide()
                 recipes:TrackingChanged()
             end
             function box:Remove(index)
+                self.revision=self.revision+1
                 table.remove(self.entries, index)
                 recipes.jump = nil
                 if not self.entries[1] then self:Clear(); return end
@@ -2084,6 +2207,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 recipes:TrackingChanged()
             end
             function box:Pin(entry, index)
+                self.revision=(self.revision or 0)+1
                 if index then self.entries[index] = entry
                 else
                     table.insert(self.entries,entry)
@@ -2093,7 +2217,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 recipes.jump = nil
                 recount()
                 self:RegisterEvent("BAG_UPDATE")
-                self:Show()
+                if not self.placement or not self.placement.parked then self:Show() end
             end
             local function wheel()
                 box.first = box.first - arg1
@@ -2137,16 +2261,10 @@ DFUI:NewMod("TradeSkill", 5, function()
                 title:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
                 title:SetScript("OnHide",DFUI.tools.LeavePanelTip)
                 local function guard(button, action)
-                    local down, held = button:GetScript("OnMouseDown")
-                    button:SetScript("OnMouseDown",function()
-                        held = row.entry
-                        if down then down() end
-                    end)
                     button:SetScript("OnClick",function()
-                        local old = held
-                        held = nil
-                        if row.entry and not button.dfDisabled and (not old or old == row.entry) then action(row.entry) end
+                        if row.entry and not button.dfDisabled then action(row.entry) end
                     end)
+                    DFUI.GuardPanelPress(button,function() return row.entry,box.revision end)
                 end
                 guard(title,function(entry) recipes:LocateTracked(entry,box) end)
                 local function control(text,x,delta)
@@ -2158,6 +2276,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                     DFUI.env.HookScript(button,"OnLeave",DFUI.tools.LeavePanelTip)
                     DFUI.env.HookScript(button,"OnHide",DFUI.tools.LeavePanelTip)
                     guard(button,function(entry)
+                        box.revision=box.revision+1
                         entry.amount = math.max(1, math.min(math.max(9999,entry.amount),entry.amount + delta*(IsShiftKeyDown() and 10 or 1)))
                         box.message = nil
                         box:Merge()
@@ -2187,6 +2306,8 @@ DFUI:NewMod("TradeSkill", 5, function()
             end)
             cancel:SetScript("OnLeave",function() leave(); DFUI.tools.LeavePanelTip() end)
             cancel:SetScript("OnHide",DFUI.tools.LeavePanelTip)
+            DFUI.GuardPanelPress(cancel,function() return box.revision end)
+            if DFUI.AttachRecipeTracker then box.placement=DFUI.AttachRecipeTracker(box,panel,cancel,materials) end
             return box
         end
         -- 按专业和 API 模式隔离。筛选时只遍历一次清单，列表滚动不访问材料接口。
@@ -2210,11 +2331,15 @@ DFUI:NewMod("TradeSkill", 5, function()
             return self.trackedKeys[item.key]
         end
         -- 链接颜色优先于缓存的临时品质，不改追踪数量或库存。
-        function recipes:FillTrackedArt(link, icon, quality, linkQuality)
+        function recipes:FillTrackedArt(link, icon, quality, linkQuality, slot, name, need)
             local index = self:TrackedIndex(self.target)
             local entry = index and tracker.entries[index]
             local id = entry and itemID(link)
             if not id then return end
+            local saved=entry.parts[slot]
+            if saved and not saved.id and saved.name==name and saved.need==need then
+                saved.id,self.trackArtChanged=id,true
+            end
             for _, part in ipairs(entry.parts) do
                 if part.id == id then
                     if icon and icon ~= DEFAULT_ICON and (not part.icon or part.icon == DEFAULT_ICON) then
@@ -2235,6 +2360,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 tracker:Render()
             end
             local pinned = self:TrackedIndex(self.target)
+            self:RefreshSummary()
             track:SetChecked(pinned ~= nil)
             if not self.target or not reagentSlots[1].need or self:IsTraining() then
                 track:Hide()
@@ -2251,7 +2377,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 UpdateRecipeList(true)
             end
             self:RefreshTrack()
-            if self.hovered and self.hovered.isRecipeRow then self:RefreshTip() end
+            if self.hovered and (self.hovered.isRecipeRow or self.hovered.reagentIndex) then self:RefreshTip() end
         end
         -- 非选中行直接读它自己的材料，不切换详情，也不借用正在编辑的制作次数。
         function recipes:ToggleTracking(item, replace, shortcut)
@@ -2299,12 +2425,12 @@ DFUI:NewMod("TradeSkill", 5, function()
                 local linked, value = pcall(link, item.index, i)
                 local quality, linkQuality = ItemQuality(linked and value,material)
                 table.insert(items, {name=material, icon=icon, quality=quality, linkQuality=linkQuality,
-                    id=linked and itemID(value), need=need, have=have or 0})
+                    id=linked and itemID(value), need=need, have=have})
             end
             if not tracker then tracker = createTracker() end
             tracker:Pin({parts=items, profession=activeProfName, mode=currentMode, key=item.key,
                 -- 制作栏的 0 表示当前不可制作，追踪仍按至少一份计算材料缺口。
-                amount=trade and selected and math.max(1, inputBox:ClampCount()) or 1,
+                amount=trade and selected and math.min(9999,math.max(1, inputBox:ClampCount())) or 1,
                 icon=item.icon, name=name .. (item.suffix or "")}, pinned)
             self:TrackingChanged()
         end
@@ -2326,7 +2452,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 if tooltip then tooltip:AddLine("请先选择有效配方。", 1, .82, 0) end
                 return
             end
-            local reason
+            local reason=self.unknownStock and "库存待确认" or nil
             if not bulk and self.shortages and self.shortages > 0 then
                 reason = "还缺 " .. self.shortages .. " 种材料"
             end
@@ -2345,7 +2471,9 @@ DFUI:NewMod("TradeSkill", 5, function()
             if tooltip then
                 local count = bulk and math.max(1,self.available) or self.previewCount or 1
                 for _, slot in ipairs(reagentSlots) do
-                    if slot.need and slot.have < slot.need*count then
+                    if slot.need and not slot.have then
+                        tooltip:AddLine((slot.iconFrame.reagentName or "材料") .. " · 库存待确认", 1, .8, .4)
+                    elseif slot.need and slot.have < slot.need*count then
                         tooltip:AddLine((slot.iconFrame.reagentName or "材料") .. " · 缺 " ..
                             (slot.need*count-slot.have), 1, .4, .4)
                         reason = reason or "材料不足"
@@ -2398,11 +2526,11 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- 数量和缺口都保留完整数字。过宽时把缺口放到名称行末尾，避免挤进下一格。
     local function ShowReagentCount(slot, total)
         local width = LAYOUT.REAGENT_SLOT_W - 52
-        local count = slot.have .. "/" .. total
+        local count = (slot.have or "?") .. "/" .. total
         slot.countText:SetText(count)
         local nameWidth = width
-        if slot.have < total then
-            local gap = "缺 " .. (total - slot.have)
+        if not slot.have or slot.have < total then
+            local gap = slot.have and "缺 " .. (total - slot.have) or "待确认"
             local reserved = DFUI.MeasureWidth(gap, slot.shortage) + 12
             slot.shortage:ClearAllPoints()
             if DFUI.MeasureWidth(count, slot.countText) + reserved > width then
@@ -2428,17 +2556,19 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         self.previewCount = amount
         local shortages, enoughAll = 0, true
+        self.unknownStock=nil
         for _, slot in ipairs(reagentSlots) do
             if slot.need then
-                if slot.have < slot.need * (self.available or 0) then enoughAll = false end
+                if not slot.have or slot.have < slot.need * (self.available or 0) then enoughAll = false end
                 local total = slot.need * amount
-                if slot.have < total then shortages = shortages + 1 end
+                if not slot.have then self.unknownStock=true
+                elseif slot.have < total then shortages = shortages + 1 end
                 ShowReagentCount(slot, total)
             end
         end
         self.shortages = shortages
         if currentMode == "tradeskill" and self.ready then
-            enableAction(createBtn, shortages == 0)
+            enableAction(createBtn, not self.unknownStock and shortages == 0)
             enableAction(createAllBtn, enoughAll)
         end
         self:UpdateHints()
@@ -2622,12 +2752,12 @@ DFUI:NewMod("TradeSkill", 5, function()
                 local fn = GetCraftReagentInfo
                 if currentMode == "tradeskill" then fn = GetTradeSkillReagentInfo end
                 local valid, rName, rTex, rCount, pCount = pcall(fn, selectedIndex, i)
-                if valid and rName and rCount then
+                if valid and rName and type(rCount)=="number" and rCount>0 then
                     slot.icon:SetTexture(rTex or DEFAULT_ICON)
                     DFUI.ItemArt.Icon(slot.icon)
-                    pCount = pCount or 0
+                    if type(pCount)~="number" or pCount<0 then pCount=nil end
                     slot.need, slot.have = rCount, pCount
-                    local enough = pCount >= rCount
+                    local enough = pCount and pCount >= rCount
                     if not enough then blocked = true end
                     slot.nameText:SetTextColor(1, .98, .92)
                     slot.countText:SetTextColor(.91, .89, .84)
@@ -2644,7 +2774,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                         end
                         local rarity, linkQuality = ItemQuality(itemLink,rName)
                         DFUI.ItemArt.Border(slot.border, rarity)
-                        recipes:FillTrackedArt(itemLink, rTex, rarity, linkQuality)
+                        recipes:FillTrackedArt(itemLink, rTex, rarity, linkQuality, i, rName, rCount)
                     end
                     slot.iconFrame.reagentIndex, slot.iconFrame.reagentName = i, rName
                     slot:ClearAllPoints()
@@ -2719,6 +2849,11 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         if reagent then
             GameTooltip:AddLine("Shift 点击查找制作此材料的配方，聊天框打开时插入链接。", 1, 0.82, 0, 1)
+            local breakdown=panel.materialSummary:Breakdown(reagent,widget.reagentName)
+            if breakdown then
+                GameTooltip:AddLine("追踪清单 · 已有 / 需要",1,.82,0)
+                GameTooltip:AddLine(breakdown,1,1,1,1)
+            end
         elseif row and widget.recipe and not widget.isHeader and currentMode == "tradeskill" then
             local difficulty = self.difficultyText[widget.recipe.skillType]
             if difficulty then GameTooltip:AddLine(difficulty, 1, 0.82, 0, 1) end
@@ -3105,6 +3240,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                     return
                 end
                 recipes:CancelJump()
+                recipes.returnView=nil
                 recipes:UpdateReturn()
                 recipes.switchUntil = GetTime() + 0.5
                 CastSpell(index, BOOKTYPE_SPELL)
@@ -3212,6 +3348,76 @@ DFUI:NewMod("TradeSkill", 5, function()
         SelectTabExclusive(activeTab)
     end
 
+    -- Keep one origin, even when the player follows several tracked links.
+    -- Never restore a numerical recipe index from an old API generation.
+    function recipes:SaveView(box)
+        if self.returnView then return self.returnView end
+        local view={box=box,mode=currentMode,profession=activeProfName,book=self.book,
+            viaOverview=self.viaOverview,overview=panel.overview:IsVisible()}
+        if not currentMode or not activeProfName then return view end
+        view.query,view.filters=searchBox:GetText(),{}
+        for k,v in pairs(self.filters) do view.filters[k]=v end
+        view.selected=self.target and not self.target.ambiguous and self.target.key
+        local first=recipeCache[scrollOffset+1]
+        view.top=first and not first.ambiguous and first.key
+        view.header=first and first.isHeader and first.name
+        view.offset=scrollOffset
+        view.groups={}
+        for _,item in ipairs(self.rows or {}) do
+            if item.isHeader then
+                -- Duplicate header names cannot safely identify a group after a rebuild.
+                if view.groups[item.name]~=nil then view.groups[item.name]="duplicate"
+                else view.groups[item.name]=item.isExpanded and true or false end
+            end
+        end
+        return view
+    end
+
+    function recipes:RestoreView(view)
+        local rows,seen,changed=ReadRows(),{}
+        for _,row in ipairs(rows) do
+            if row.isHeader then seen[row.name]=(seen[row.name] or 0)+1 end
+        end
+        -- Work bottom-up so changing a group cannot shift the indices above it.
+        for i=table.getn(rows),1,-1 do
+            local row=rows[i]
+            local expanded=view.groups[row.name]
+            if row.isHeader and seen[row.name]==1 and type(expanded)=="boolean"
+                and expanded~=(row.isExpanded and true or false) then
+                local name,kind=ReadRecipe(row.index)
+                if name==row.name and kind=="header" then
+                    if currentMode=="tradeskill" then
+                        if expanded then ExpandTradeSkillSubClass(row.index) else CollapseTradeSkillSubClass(row.index) end
+                    else
+                        if expanded then ExpandCraftSkillLine(row.index) else CollapseCraftSkillLine(row.index) end
+                    end
+                    changed=true
+                end
+            end
+        end
+        self.rows=changed and ReadRows() or rows
+        self.returnView,self.book,self.viaOverview=nil,view.book,view.viaOverview
+        self.opening=true
+        searchBox:SetText(view.query or "")
+        self.opening,self.filterChanged=nil,nil
+        self.filters=view.filters
+        self:SyncFilters()
+        self.target,self.needsSelection=nil,true
+        RebuildRecipeData(true)
+        scrollOffset=view.offset
+        for i,row in ipairs(recipeCache) do
+            if (view.top and row.key==view.top and not row.ambiguous) or
+                (row.isHeader and row.name==view.header and seen[row.name]==1) then scrollOffset=i-1 end
+            if view.selected and row.key==view.selected and not row.ambiguous and self:ReadLive(row) then
+                self.target,selectedIndex,self.needsSelection=row,row.index,nil
+            end
+        end
+        RenderRecipeButtons()
+        self:UpdateCategories()
+        UpdateDetail()
+        self:UpdateReturn()
+    end
+
     function recipes:CancelJump()
         local pending=self.jump
         self.jump=nil
@@ -3222,7 +3428,26 @@ DFUI:NewMod("TradeSkill", 5, function()
         if not panel:IsShown() then return end
         if panel.filterMenu:IsShown() then panel.filterMenu:Hide(); return end
         self:CancelJump()
-        if self.viaOverview then
+        local view=self.returnView
+        if view then
+            if view.overview then
+                self.book=view.book
+                DFUI.OpenProfessionOverview()
+            elseif not view.profession then
+                panel:Hide()
+            elseif view.mode==currentMode and view.profession==activeProfName then
+                local api,ok,live=GetCraftName,true
+                if currentMode=="tradeskill" then api=GetTradeSkillLine end
+                if api then ok,live=pcall(api) end
+                if not ok or (live~="" and live or nil)~=self.apiName then
+                    view.box:Notice("专业信息已变化，请重新选择。")
+                    return
+                end
+                self:RestoreView(view)
+            else
+                self:LocateTracked(view,view.box,true)
+            end
+        elseif self.viaOverview then
             DFUI.OpenProfessionOverview()
         elseif self.book and panel.overview:IsShown() then
             local reopen=self.book
@@ -3234,8 +3459,13 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- The filter menu installs its own short-lived Escape handler above this one.
     -- OnHide (including server CLOSE and panel eviction) only releases ownership.
     function recipes:UpdateReturn()
+        local view=self.returnView
         local label
-        if self.viaOverview then label="返回总览"
+        if view then
+            if view.overview then label="返回总览"
+            elseif not view.profession then label="返回追踪窗"
+            else label="返回筛选结果" end
+        elseif self.viaOverview then label="返回总览"
         elseif self.book and panel.overview:IsShown() then label="返回法术书" end
         if not label then
             panel.returnButton:Hide()
@@ -3269,7 +3499,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     panel.returnButton:SetFrameLevel(panel:GetFrameLevel()+5)
     panel.returnButton:Hide()
     DFUI.GuardPanelPress(panel.returnButton,function()
-        return recipes.generation,recipes.book,recipes.viaOverview
+        return recipes.generation,recipes.returnView,recipes.book,recipes.viaOverview
     end)
 
     -- A pin has no live index. Only a matching SHOW can complete a switch.
@@ -3287,6 +3517,15 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         if not activeProfName or not self.rows or not self.rows[1] then return end
         self.jump = nil
+        if jump.returning then
+            self:RestoreView(entry)
+            box:Notice(nil)
+            return
+        end
+        if opened or jump.switched then
+            self.returnView=jump.origin
+            self:UpdateReturn()
+        end
         for _, item in ipairs(self.rows) do
             if item.key == entry.key and not item.ambiguous then
                 local previous, index = self.target, selectedIndex
@@ -3306,6 +3545,8 @@ DFUI:NewMod("TradeSkill", 5, function()
                 RenderRecipeButtons()
                 self:UpdateCategories()
                 UpdateDetail()
+                self.returnView=jump.origin
+                self:UpdateReturn()
                 box:Notice(nil)
                 return
             end
@@ -3313,11 +3554,17 @@ DFUI:NewMod("TradeSkill", 5, function()
         box:Notice("无法确定对应配方，请展开分类后重新选择")
     end
 
-    function recipes:LocateTracked(entry, box)
-        if self.switchUntil and GetTime() < self.switchUntil then return end
-        self.jump = nil
+    function recipes:LocateTracked(entry, box, returning)
+        if not returning and self.switchUntil and GetTime() < self.switchUntil then return end
+        self:CancelJump()
+        local jump={entry=entry,box=box,deadline=GetTime()+3,returning=returning}
+        if not returning then jump.origin=self:SaveView(box) end
+        panel.filterMenu:Hide()
+        searchBox:ClearFocus()
+        inputBox:ClearFocus()
         if panel:IsShown() and currentMode == entry.mode and activeProfName == entry.profession then
-            self.jump = {entry=entry, box=box, deadline=GetTime()+3, opened=true}
+            jump.opened=true
+            self.jump=jump
             box:Notice("正在定位配方…")
             self.bagsOnly = nil
             self:FlushUpdate()
@@ -3325,8 +3572,9 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         RefreshProfessionTabs()
         for _, prof in ipairs(knownProfessions) do
-            if prof.name == entry.profession and GetSpellName(prof.spellIndex, BOOKTYPE_SPELL) == prof.name then
-                self.jump = {entry=entry, box=box, deadline=GetTime()+3}
+            if prof.name == entry.profession and DFUI.IsActiveProfessionSpell(prof.spellIndex,prof.name,prof.rank) then
+                jump.switched=true
+                self.jump=jump
                 box:Notice("正在打开专业…")
                 self.switchUntil = GetTime()+0.5
                 CastSpell(prof.spellIndex, BOOKTYPE_SPELL)
@@ -3363,7 +3611,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         local book=type(reopen)=="function" and reopen or recipes.book
         recipes:CancelJump()
         if currentMode then panel:Hide() end
-        recipes.book,recipes.viaOverview=book,nil
+        recipes.book,recipes.viaOverview,recipes.returnView=book,nil,nil
         panel.filterMenu:Hide()
         panel.filterButton:Hide()
         panel.recipeHelp:Hide()
@@ -3381,6 +3629,7 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     local function OpenProfession(mode)
         recipes.viaOverview=panel.overview:IsVisible() or recipes.viaOverview
+        if not recipes.jump then recipes.returnView=nil end
         panel.filterMenu:Hide()
         panel:ShowRecipes()
         recipes.layoutKey = nil
@@ -3424,8 +3673,9 @@ DFUI:NewMod("TradeSkill", 5, function()
         if isClosing then return end
         isClosing = true
         panel.filterMenu:Hide()
-        recipes.book,recipes.viaOverview=nil,nil
+        recipes.book,recipes.viaOverview,recipes.returnView=nil,nil,nil
         recipes:UpdateReturn()
+        if not recipes.closingForSwitch then recipes:CancelJump() end
         panel.overview:Hide()
         recipes:ClearCast()
         if recipes.hovered then recipes:LeaveTip(recipes.hovered) end
@@ -3539,7 +3789,11 @@ DFUI:NewMod("TradeSkill", 5, function()
         elseif event == "TRADE_SKILL_CLOSE" or event == "CRAFT_CLOSE" then
             if event=="TRADE_SKILL_CLOSE" then tradeSkillOpen=false else craftOpen=false end
             if not isClosing and not panel.overview:IsShown() and not craftOpen and not tradeSkillOpen and panel:IsShown() then
+                -- A server CLOSE may precede the requested SHOW. Explicit hides cancel the request.
+                local jump=recipes.jump
+                recipes.closingForSwitch=jump and jump.switched and not jump.opened and GetTime()<=jump.deadline
                 panel:Hide()
+                recipes.closingForSwitch=nil
             end
         elseif event == "TRADE_SKILL_UPDATE" or event == "CRAFT_UPDATE" then
             -- P0-#3 100ms 节流：合并 BAG_UPDATE/SkillUp/CRAFT_UPDATE 高频连发，避免帧卡顿

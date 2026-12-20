@@ -24,6 +24,10 @@ assert all('Shagu' not in x.as_posix() for x in files)
 parse(root/'Bindings.xml')
 from item_art import check_item_art
 check_item_art(root)
+for sheet in ("overview.tga", "overview2.tga", "overview-secondary.tga"):
+    data = (root / "media/tex/panels/df/professions" / sheet).read_bytes()
+    assert data[2] == 2 and data[12:18] == bytes((0, 2, 0, 2, 32, 8)), sheet
+    assert len(data) == 18 + 512 * 512 * 4, sheet
 # The Turtle client rendered a bright green background and missing controls
 # with 1024-wide journal/rock textures and a 1024-high scrollbar atlas.
 def check_map_art():
