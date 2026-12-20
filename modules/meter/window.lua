@@ -529,9 +529,9 @@ function M:Place(w)
     local h=c.mini and self.editing~=w and (c.height<60 and 24 or headerHeight) or c.height
     f:SetPoint("TOPLEFT",UIParent,"TOPLEFT",max(0,min(sw-c.width,sw-c.width+c.x)),min(0,max(h-sh,c.y)))
 end
-function M:SavePosition(w)
+function M:SavePosition(w,left,top)
     local sw,sh=DFUI:GetScreenSizeFor(UIParent)
-    local left,top=w.frame:GetLeft(),w.frame:GetTop()
+    if not left or not top then left,top=w.frame:GetLeft(),w.frame:GetTop() end
     if not left or not top then return end
     w.cfg.x,w.cfg.y=left+w.cfg.width-sw,top-sh
     w.frame:SetUserPlaced(false)
@@ -598,8 +598,9 @@ function M:MakeWindow()
         if not w.cfg.lock or M.editing==w then M:Dismiss() f:StartMoving() end
     end)
     w.title:SetScript("OnDragStop",function()
+        local left,top=f:GetLeft(),f:GetTop()
         f:StopMovingOrSizing()
-        M:SavePosition(w)
+        M:SavePosition(w,left,top)
         M:Draw(w)
         if M.editing==w then M:PlaceEditor() end
     end)

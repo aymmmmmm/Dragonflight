@@ -125,8 +125,8 @@ do
     local active
     function frame:StartMoving() active=true end
     function frame:StopMovingOrSizing() active=false end
-    function frame:GetLeft() return 155 end
-    function frame:GetTop() return 620 end
+    function frame:GetLeft() return active and 155 or 0 end
+    function frame:GetTop() return active and 620 or 0 end
     call(drag,"OnDragStart")
     assert(active)
     call(drag,"OnDragStop")

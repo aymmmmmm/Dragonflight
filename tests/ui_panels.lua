@@ -3553,3 +3553,15 @@ do
     CreateFrame=create
     log("PASS: legacy macro indices, stale selection, editor layers, grid, character offset, empty slots, picker, cancel and tab locking")
 end
+
+for _,panel in ipairs({sb,prof}) do
+    local moving
+    function panel:StartMoving() moving=true end
+    function panel:GetLeft() return moving and 330 or 0 end
+    function panel:GetTop() return moving and 710 or 0 end
+    function panel:StopMovingOrSizing() moving=false end
+    call(panel,"OnDragStart")
+    call(panel,"OnDragStop")
+    assert(panel.dfMoved and not moving and panel.x==330 and panel.y==710,"native reanchor lost drop")
+end
+log("PASS: spellbook and profession panel drops survive native reanchoring")

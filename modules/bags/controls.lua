@@ -257,7 +257,8 @@ end
 -- so that navigating to a shorter page never moves the title bar.
 local function placeMenu(menu)
     local w=menu.owner
-    local scale=math.min(w:GetScale(),(UIParent:GetHeight()-20)/menu:GetHeight())
+    local _,screenH=DFUI:GetScreenSizeFor(UIParent)
+    local scale=math.min(w:GetScale(),(screenH-20)/menu:GetHeight())
     menu:SetScale(scale)
     menu:ClearAllPoints()
     local pos=w.menuPosition
@@ -315,9 +316,10 @@ local function makeMenu()
     end)
     local function stop()
         if not menu.moving then return end
+        local x,y=menu:GetLeft(),menu:GetTop()
         menu:StopMovingOrSizing()
         menu.moving=nil
-        local x,y=menu:GetLeft(),menu:GetTop()
+        if not x or not y then x,y=menu:GetLeft(),menu:GetTop() end
         if x and y then
             menu.owner.menuPosition={x=x*menu:GetScale(),y=y*menu:GetScale()}
             placeMenu(menu)

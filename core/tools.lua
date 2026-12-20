@@ -113,8 +113,15 @@ function DFUI.SetPanelDrag(frame,handle,onStop)
     local function stop()
         if not moving then return end
         moving=nil
+        -- 1.12 松手时可能切换到最近的屏幕边，先保留玩家看到的落点。
+        local x,y=frame:GetLeft(),frame:GetTop()
         frame:StopMovingOrSizing()
-        if onStop then onStop(frame) end
+        if onStop then
+            onStop(frame,x,y)
+        elseif x and y and (frame:GetLeft()~=x or frame:GetTop()~=y) then
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",x,y)
+        end
     end
     handle:RegisterForDrag("LeftButton")
     handle:SetScript("OnDragStart",function()

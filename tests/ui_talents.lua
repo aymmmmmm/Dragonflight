@@ -595,12 +595,17 @@ do
     fighting=false
     fire(buttons[1],"OnMouseDown","LeftButton")
     local stops=0
+    local oldLeft,oldTop=main.GetLeft,main.GetTop
+    function main:GetLeft() return stops==0 and 412 or 0 end
+    function main:GetTop() return stops==0 and 711 or 0 end
     function main:StopMovingOrSizing() stops=stops+1 end
     fire(main,"OnDragStart","LeftButton")
     send("PLAYER_REGEN_DISABLED")
     assert(main:IsVisible() and stops==0)
     fire(main,"OnDragStop")
     assert(stops==1)
+    assert(main.point[4]==412 and main.point[5]==711,"talent drop lost during combat transition")
+    main.GetLeft,main.GetTop=oldLeft,oldTop
     send("PLAYER_REGEN_ENABLED")
     fire(buttons[1],"OnClick","LeftButton")
     assert(learned==3,"late mouse release learned a talent")

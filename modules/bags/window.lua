@@ -56,16 +56,18 @@ local function base(name,width,archive,close)
         if w.finishTrace then w.finishTrace() end
         -- StopMovingOrSizing may switch to a right-relative anchor. Capture the
         -- visible drop before that switch and normalize it before the next render.
-        local left,top
-        if w==I.pack then left,top=w:GetLeft(),w:GetTop() end
+        local left,top=w:GetLeft(),w:GetTop()
         w:StopMovingOrSizing()
         w.moving,w.moved=nil,true
-        if w==I.pack and left and top then
-            local scale=w:GetScale()
-            local edge=DFUI:GetScreenSizeFor(UIParent)/scale-w:GetWidth()
-            w.atRight=(edge-left)*scale*UIParent:GetEffectiveScale()<=1
+        if left and top then
+            if w==I.pack then
+                local scale=w:GetScale()
+                local edge=DFUI:GetScreenSizeFor(UIParent)/scale-w:GetWidth()
+                w.atRight=(edge-left)*scale*UIParent:GetEffectiveScale()<=1
+                if w.atRight then left=edge end
+            end
             w:ClearAllPoints()
-            w:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",w.atRight and edge or left,top)
+            w:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",left,top)
         end
         I.dirty=true
     end)

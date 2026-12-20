@@ -3,9 +3,11 @@ local N=DFUI.Tweaks
 local hook=DFUI.env.HookScript
 local function clamp(n,a,b) return math.max(a,math.min(n,b)) end
 N.mapInsets={side=22,top=54,bottom=30}
--- 窗口化、切换分辨率后，当前视口可能与配置文件中的分辨率不同。
--- UIParent 完成定位后再取实宽高，登录阶段沿用全局尺寸计算。
-local function mapScreen(map)
+-- 展开地图的拖放、限位和恢复必须使用同一坐标系。1.12 的 UIParent
+-- 即使已经定位也可能返回未缩放的宽高，直接取半会把屏幕中心算偏。
+local function mapScreen(map,compact)
+    if not compact then return DFUI:GetScreenSizeFor(map) end
+    -- 原生缩小态单独适配当前窗口，不参与展开地图的位置存取。
     local w,h=UIParent:GetWidth(),UIParent:GetHeight()
     if UIParent:GetLeft() and w and h and w>0 and h>0 then
         local ratio=DFUI:UIParentToFrameScale(map)
@@ -90,15 +92,25 @@ function N:MapWindow()
             fixedScale=requested or fixedScale or current
             desired=fixedScale
         end
-        local sw,sh=mapScreen(map)
+        local sw,sh=mapScreen(map,compact)
         local fit=math.min(desired,current*sw/(map:GetWidth()+8),current*sh/(map:GetHeight()+8))
         if math.abs(current-fit)>.0001 then map:SetScale(fit) end
         lastFit=compact and map:GetScale() or nil
     end
 
+    -- 切换大小会重挂父框。保持原生 FULLSCREEN 层，保留地图内部的相对层级。
+    local belowMap={BACKGROUND=true,LOW=true,MEDIUM=true,HIGH=true,DIALOG=true}
     local function restore()
         detach()
         map:EnableKeyboard(false)
+        if own then
+            if belowMap[map:GetFrameStrata()] then map:SetFrameStrata("FULLSCREEN") end
+            -- 侧栏标题底图在外框上，列表和关闭按钮在更高的子框上。
+            local bg=DFUI_WorldMapBg
+            if bg and map:GetFrameStrata()=="FULLSCREEN" and belowMap[bg:GetFrameStrata()] then
+                bg:SetFrameStrata("FULLSCREEN")
+            end
+        end
         updateStrata()
         if BlackoutWorld then BlackoutWorld:Hide() end
         if not own then return end

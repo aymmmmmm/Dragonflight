@@ -90,8 +90,15 @@ DFUI:NewMod("Gui-base", 2, function()
         end
     end
 
-    function Setup:ClampWindow()
-        if self.workspace then return self.workspace:Clamp() end
+    function Setup:StopWindowDrag()
+        local main=self.mainFrame
+        local left,bottom=main:GetLeft(),main:GetBottom()
+        main:StopMovingOrSizing()
+        self:ClampWindow(left,bottom)
+    end
+
+    function Setup:ClampWindow(left,bottom)
+        if self.workspace then return self.workspace:Clamp(left,bottom) end
         local main, title, c = self.mainFrame, self.titleFrame, self.CONSTANTS
         local w,h = DFUI:GetScreenSizeFor(UIParent)
         local preferred = DFUI:GetTempDB("GUI-Dragonflight","smallerFrame") and .85 or 1
@@ -102,12 +109,13 @@ DFUI:NewMod("Gui-base", 2, function()
             (h-12)/(c.MAIN_FRAME_HEIGHT+c.TITLE_FRAME_HEIGHT+c.SUB_FRAME_HEIGHT))
         if main:GetScale() ~= scale then main:SetScale(scale) end
         if title:GetScale() ~= scale then title:SetScale(scale) end
-        local left, bottom = main:GetLeft(), main:GetBottom()
+        local currentX,currentY=main:GetLeft(),main:GetBottom()
+        if not left or not bottom then left,bottom=currentX,currentY end
         if not left or not bottom then return end
         w,h = w/scale,h/scale
         local x = math.max(c.TAB_FRAME_WIDTH+4, math.min(w-width-4, left))
         local y = math.max(c.SUB_FRAME_HEIGHT+6, math.min(h-c.TITLE_FRAME_HEIGHT-c.MAIN_FRAME_HEIGHT-6, bottom))
-        if x ~= left or y ~= bottom then
+        if x ~= currentX or y ~= currentY then
             main:ClearAllPoints()
             main:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
         end
@@ -126,7 +134,7 @@ DFUI:NewMod("Gui-base", 2, function()
             self.mainFrame:EnableMouse(true)
             self.mainFrame:SetMovable(true)
             self.mainFrame:SetScript("OnMouseDown", function() this:StartMoving() end)
-            self.mainFrame:SetScript("OnMouseUp", function() this:StopMovingOrSizing() self:ClampWindow() end)
+            self.mainFrame:SetScript("OnMouseUp", function() self:StopWindowDrag() end)
             self.mainFrame:SetScript("OnHide", function()
                 if self.workspace then self.workspace:Closing() end
                 DFUI.gui.Settings:LeavePlate()
@@ -171,7 +179,7 @@ DFUI:NewMod("Gui-base", 2, function()
             skin.Window(self,self.titleFrame,self.frameArt,self.tabFrame,self.CONSTANTS.MAIN_FRAME_HEIGHT)
             self.titleFrame:EnableMouse(true)
             self.titleFrame:SetScript("OnMouseDown",function() self.mainFrame:StartMoving() end)
-            self.titleFrame:SetScript("OnMouseUp",function() self.mainFrame:StopMovingOrSizing() self:ClampWindow() end)
+            self.titleFrame:SetScript("OnMouseUp",function() self:StopWindowDrag() end)
 
             tinsert(UISpecialFrames, self.titleFrame:GetName())
         end
@@ -490,7 +498,7 @@ DFUI:NewMod("Gui-base", 2, function()
 
                 scrollChild:EnableMouse(true)
                 scrollChild:SetScript("OnMouseDown", function() self.mainFrame:StartMoving() end)
-                scrollChild:SetScript("OnMouseUp", function() self.mainFrame:StopMovingOrSizing() self:ClampWindow() end)
+                scrollChild:SetScript("OnMouseUp", function() self:StopWindowDrag() end)
 
                 self.scrollChildren[i] = scrollChild
             end

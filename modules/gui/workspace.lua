@@ -272,7 +272,7 @@ function W:Registered(r)
         end)
     end
 end
-function W:Clamp()
+function W:Clamp(x,y)
     local b=self.base
     local main,title=b.mainFrame,b.titleFrame
     local sw,sh=DFUI:GetScreenSizeFor(UIParent)
@@ -283,7 +283,7 @@ function W:Clamp()
     main:SetScale(scale) title:SetScale(scale)
     main:SetWidth(width) main:SetHeight(612)
     title:SetWidth(width) title:SetHeight(headerHeight)
-    local x,y=main:GetLeft(),main:GetBottom()
+    if not x or not y then x,y=main:GetLeft(),main:GetBottom() end
     if x and y then
         x=math.max(4,math.min(sw/scale-width-4,x))
         y=math.max(4,math.min(sh/scale-612-headerHeight-4,y))
@@ -381,7 +381,7 @@ function W:Attach(base,home)
     title:ClearAllPoints() title:SetPoint("BOTTOM",main,"TOP",0,0)
     title:EnableMouse(true)
     title:SetScript("OnMouseDown",function() main:StartMoving() end)
-    title:SetScript("OnMouseUp",function() main:StopMovingOrSizing() W:Clamp() end)
+    title:SetScript("OnMouseUp",function() base:StopWindowDrag() end)
     base.dragonText:SetText("DFUI 设置选项") base.dragonText:SetAlpha(1)
     base.dragonText:ClearAllPoints()
     base.dragonText:SetPoint("TOP",title,"TOP",0,-5)

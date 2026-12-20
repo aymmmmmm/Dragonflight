@@ -51,6 +51,8 @@ function CreateFrame(kind,name,parent)
 end
 UIParent=CreateFrame("Frame","UIParent")
 UIParent:SetWidth(1366) UIParent:SetHeight(768)
+local screenSize=DFUI.GetScreenSizeFor
+function DFUI:GetScreenSizeFor() return UIParent:GetWidth(),UIParent:GetHeight() end
 NUM_CHAT_WINDOWS=7
 for i=1,NUM_CHAT_WINDOWS do
     local key="ChatFrame"..i
@@ -624,6 +626,23 @@ do
     ChatFrame1:Hide() ChatFrame2:Show() SELECTED_DOCK_FRAME=ChatFrame2
     d:Refresh()
     log("PASS: clipboard button, active tab, 100 rows, plain text, selection, scroll, Esc and cache removal")
+end
+do
+    local old=GetCVar
+    function GetCVar(k)
+        if k=="gxResolution" then return "1366x768" end
+        if k=="uiScale" then return ".8" end
+        if k=="useUiScale" then return "1" end
+        return old(k)
+    end
+    UIParent:SetScale(.8) ChatFrame1:SetScale(.8)
+    DFUI.GetScreenSizeFor=screenSize
+    ChatFrame1:SetWidth(430)
+    place(1366/.8-430)
+    d:Refresh()
+    assert(math.abs(d.holder.point[4]+d.holder:GetWidth())<.01,"chat grip left the right edge")
+    GetCVar=old
+    function DFUI:GetScreenSizeFor() return UIParent:GetWidth(),UIParent:GetHeight() end
 end
 local checks=0
 for _,res in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do

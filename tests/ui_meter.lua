@@ -131,6 +131,19 @@ do
     local sw,sh=DFUI:GetScreenSizeFor(UIParent)
     assert(w.cfg.width==400 and w.cfg.height==140 and w.cfg.x==-96 and w.cfg.y==236-sh)
     assert(w.frame.point[4]==sw-496 and w.frame.point[5]==236-sh)
+    local f=w.frame
+    local left,top,stop=f.GetLeft,f.GetTop,f.StopMovingOrSizing
+    local x,y=w.cfg.x,w.cfg.y
+    local moving=true
+    function f:GetLeft() return moving and sw-400 or 0 end
+    function f:GetTop() return moving and sh-50 or 0 end
+    function f:StopMovingOrSizing() moving=false end
+    fire(w.title,"OnDragStart")
+    fire(w.title,"OnDragStop")
+    assert(not moving and w.cfg.x==0 and w.cfg.y==-50,"meter lost edge drop")
+    f.GetLeft,f.GetTop,f.StopMovingOrSizing=left,top,stop
+    w.cfg.x,w.cfg.y=x,y
+    m:Place(w)
     for id=1,3 do
         local old={width=326,height=166,x=-22,y=-70-176*(id-1),bar=21,gap=3,font=13,mode="hps"}
         local cfg=m:RestoreConfig(id,old)

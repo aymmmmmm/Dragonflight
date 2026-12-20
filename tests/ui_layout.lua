@@ -552,7 +552,40 @@ do
             near(point[5],h-math.max(95,gap))
         end
     end
-    log("PASS 15: map drag, reopen, quick mark corner at scales .87 and 1")
+    -- Once laid out, Turtle still reports the unscaled UIParent rectangle.
+    -- A drop must survive both native reanchoring and the next OnShow.
+    local left,width,height=UIParent.GetLeft,UIParent.GetWidth,UIParent.GetHeight
+    local stop=WorldMapFrame.StopMovingOrSizing
+    function UIParent:GetLeft() return 0 end
+    function UIParent:GetHeight() return 768 end
+    function WorldMapFrame:StopMovingOrSizing() self.x,self.y=0,0 end
+    for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
+        settings.gxResolution=size[1].."x"..size[2]
+        function UIParent:GetWidth() return 768*size[1]/size[2] end
+        for _,scale in ipairs({.64,.87,1}) do
+            settings.uiScale=tostring(scale)
+            UIParent:SetScale(scale)
+            local w,h=DFUI:GetScreenSizeFor(WorldMapFrame)
+            local edge=(w-WorldMapFrame:GetWidth())/2
+            for _,dx in ipairs({edge,-edge,0}) do
+                fire(drag,"OnDragStart")
+                WorldMapFrame.x,WorldMapFrame.y=w/2+dx,h/2-37
+                fire(drag,"OnDragStop")
+                near(db.windowX,dx)
+                near(db.windowY,-37)
+                near(WorldMapFrame.point[4],dx)
+                near(WorldMapFrame.point[5],-37)
+                fire(WorldMapFrame,"OnHide")
+                fire(WorldMapFrame,"OnShow")
+                near(WorldMapFrame.point[4],dx)
+                near(WorldMapFrame.point[5],-37)
+            end
+        end
+    end
+    settings.gxResolution="2560x1440"
+    UIParent.GetLeft,UIParent.GetWidth,UIParent.GetHeight=left,width,height
+    WorldMapFrame.StopMovingOrSizing=stop
+    log("PASS 15: map edge drops and reopen at four resolutions and three UI scales")
 end
 
 -- Native ShowUIPanel closes quest panels for both "full" and "center".
@@ -598,10 +631,16 @@ do
             UIPanelWindows.WorldMapFrame.area=area
             if area=="center" then WorldMapFrameMaximizeButton:Show()
             else WorldMapFrameMaximizeButton:Hide() end
+            -- Simulate a lowered root after reparenting. Level zero alone
+            -- must remain valid, and external window owners keep their strata.
+            map:SetFrameLevel(0)
+            map:SetFrameStrata("MEDIUM")
             map.keyboard=true
             ToggleWorldMap()
             assert(UIParent:IsShown() and QuestLogFrame:IsShown(),mode.." closed the UI or quest log")
-            assert(map:IsShown() and map.keyboard==false and map.strata=="FULLSCREEN" and QuestLogFrame.strata=="FULLSCREEN_DIALOG")
+            local expected=mode=="external" and "MEDIUM" or "FULLSCREEN"
+            assert(map.strata==expected and map:GetFrameLevel()==0,mode.." map strata after "..area)
+            assert(map:IsShown() and map.keyboard==false and QuestLogFrame.strata=="FULLSCREEN_DIALOG")
             assert(UIPanelWindows.WorldMapFrame.whileDead==1)
             if mode~="external" and area=="full" then
                 near(map:GetWidth(),1046)
@@ -612,6 +651,7 @@ do
             assert(not map:IsShown() and QuestLogFrame.strata=="MEDIUM")
         end
         assert(calls==6 and table.getn(UISpecialFrames)==1 and UISpecialFrames[1]=="WorldMapFrame")
+        map:SetFrameStrata("FULLSCREEN")
         ToggleWorldMap()
         QuestLogFrame:Hide()
         fire(QuestLogFrame,"OnHide")
@@ -732,8 +772,11 @@ do
     WorldMapFrame:Hide()
     for i=1,100 do changeMap(1,15,0) end
     assert(zoneReads==0,"unchanged or hidden breadcrumbs rebuilt")
+    WorldMapFrame:SetFrameStrata("FULLSCREEN")
+    DFUI_WorldMapBg:SetFrameStrata("MEDIUM")
     WorldMapFrame:Show()
     fire(WorldMapFrame,"OnShow")
+    assert(DFUI_WorldMapBg:GetFrameStrata()=="FULLSCREEN","map chrome below journal")
     assert(zoneReads==1,"missing deferred navigation")
     changeMap(1,16,0)
     changeMap(2,16,1)

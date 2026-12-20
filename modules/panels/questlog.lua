@@ -261,9 +261,9 @@ DFUI:NewMod("QuestLog", 5, function()
         QuestLogFrame:ClearAllPoints()
         QuestLogFrame:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",left,top)
     end
-    DFUI.SetPanelDrag(QuestLogFrame,drag,function(frame)
+    DFUI.SetPanelDrag(QuestLogFrame,drag,function(frame,x,y)
         moving=nil
-        local x,y=frame:GetLeft(),frame:GetTop()
+        if not x or not y then x,y=frame:GetLeft(),frame:GetTop() end
         frame:SetUserPlaced(false)
         if x and y then left,top=x,y end
         restore()

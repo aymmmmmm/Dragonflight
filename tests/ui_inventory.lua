@@ -754,8 +754,8 @@ do
     local originalScale=w:GetScale()
     function m:StartMoving() starts=starts+1 end
     function m:StopMovingOrSizing() stops=stops+1 end
-    function m:GetLeft() return 210 end
-    function m:GetTop() return 640 end
+    function m:GetLeft() return starts>stops and 210 or 0 end
+    function m:GetTop() return starts>stops and 640 or 0 end
     m.handle:GetScript("OnDragStart")()
     assert(m.moving and not w.moving and starts==1)
     m.handle:GetScript("OnDragStop")()
@@ -962,6 +962,15 @@ do
     MainMenuBarBackpackButton=old
 end
 do
+    local stop=v.StopMovingOrSizing
+    function v:GetLeft() return self.x end
+    function v:GetTop() return self.y end
+    function v:StopMovingOrSizing() self.x,self.y=0,0 end
+    v:GetScript("OnDragStart")()
+    v.x,v.y=75,610
+    v:GetScript("OnDragStop")()
+    assert(v.x==75 and v.y==610,"bank lost drop")
+    v.StopMovingOrSizing=stop
     function v:GetLeft() return 10000 end
     function v:GetTop() return -100 end
     function w:GetLeft() return -500 end

@@ -399,6 +399,20 @@ assert(btn.popup.hidden)
 log("PASS: above/below, last choice, scale, outside click, tab, Escape and hide")
 
 local main=base.mainFrame
+local function checkDrop(handle)
+    local stop=main.StopMovingOrSizing
+    function main:StopMovingOrSizing() self.x,self.y=-500,-500 end
+    fire(handle,"OnMouseDown")
+    main.x,main.y=4000,4000
+    fire(handle,"OnMouseUp")
+    local x,y=main.x,main.y
+    main.StopMovingOrSizing=stop
+    main.x,main.y=4000,4000
+    base:ClampWindow()
+    assert(main.x==x and main.y==y,"settings lost top right drop")
+end
+checkDrop(main)
+checkDrop(base.titleFrame)
 local cvar=GetCVar
 for _,screen in ipairs({"1024x768","1366x768","1920x1080","2560x1440","3440x1440"}) do
     for _,scale in ipairs({1,.87,.83}) do
@@ -4197,6 +4211,7 @@ local function workspaceTests()
     assert(string.find(W.notice:GetText(),DFUI.PlateSettings:SceneText("range").." "..range[1].."–"..range[2],1,true))
     W:Open("概览")
     assert(W.objectTitle:IsShown() and W.objectTitle:GetText()=="概览" and W.objectTitle.fontSize>=14)
+    checkDrop(base.titleFrame)
     local originalScreen=DFUI.GetScreenSizeFor
     DFUI.GetScreenSizeFor=function() return 480,510 end
     W:Clamp()

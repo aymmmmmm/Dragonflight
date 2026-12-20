@@ -38,15 +38,19 @@ assert(doubles==1 and clicks==1)
 local window=CreateFrame()
 local starts,hides=0,0
 function window:StartMoving() starts=starts+1 end
-function window:StopMovingOrSizing() stops=stops+1 end
+function window:GetLeft() return self.x end
+function window:GetTop() return self.y end
+function window:StopMovingOrSizing() stops=stops+1 self.x,self.y=0,0 end
 window:SetScript("OnHide",function() hides=hides+1 end)
 DFUI.SetPanelDrag(window)
 for i=1,30 do
     call(window,"OnDragStart")
     call(window,"OnDragStart")
+    window.x,window.y=741,603
     window:Hide()
     window:Show()
     call(window,"OnDragStop")
     assert(starts==i and stops==i and hides==i)
+    assert(window.x==741 and window.y==603,"interrupted panel drag lost drop")
 end
 log("PASS: reused panel presses, sparse identities, double clicks and 30 interrupted drags")

@@ -315,7 +315,7 @@ local function fitRail(f,enabled)
     if not left or not right or right<=left then return end
     local scale=f:GetEffectiveScale()/UIParent:GetEffectiveScale()
     if not (scale>0) then return end
-    local screen=UIParent:GetWidth()
+    local screen=DFUI:GetScreenSizeFor(UIParent)
     if MOVING_CHATFRAME==f or f.resizing then return screen-right*scale end
 
     -- A new position belongs to the player. A bottom-right resize changes
