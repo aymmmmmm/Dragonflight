@@ -493,7 +493,8 @@ do
         CreateFrame,Minimap.GetChildren=create,children
         local overlay=DFUI_MinimapPlayerArrow
         assert(db.Map.playerArrow and native:IsShown() and native:GetAlpha()==0)
-        assert(image:GetTexture()=="Interface\\AddOns\\Dragonflight\\media\\tex\\minimap\\MinimapArrow.blp")
+        local folder=DFUI_TEST_TOC=="Dragonflight-Fix.toc" and "Dragonflight-Fix" or "Dragonflight"
+        assert(image:GetTexture()=="Interface\\AddOns\\"..folder.."\\media\\tex\\minimap\\MinimapArrow.blp")
         assert(image.uv[1]==0 and image.uv[2]==0)
         local update=overlay:GetScript("OnUpdate")
         update()
