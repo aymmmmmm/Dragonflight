@@ -5,7 +5,7 @@ P.bars={"mainBar","multiBarOne","multiBarTwo","multiBarThree","multiBarFour","pe
 local scenes={
     Raid={tab=5,title="团队",options={"单人","五人队","四十人团"}},
     Cast={tab=9,title="施法条",wide=true,options={"普通施法","引导","中断","目标施法"}},
-    Unit={tab=14,title="单位框架",options={"玩家","目标","宠物","队伍","独立增益栏","目标的目标","焦点","满血护盾","战斗","休息","职业与资源","过量治疗"}},
+    Unit={tab=14,title="单位框体",options={"玩家","目标","宠物","队伍","独立增益栏","目标的目标","焦点","满血护盾","战斗","休息","职业与资源","过量治疗"}},
     Bars={tab=7,title="动作条",wide=true,options={"主动作条","左下动作条","右下动作条","左侧动作条","右侧动作条","宠物动作条","姿态条","血球与蓝球","连击点"}},
     Plate={tab=9,title="姓名板",options={"敌对玩家","友方玩家","未选中","敌对生物","友方生物","中立生物","精英生物"}},
 }
@@ -167,7 +167,10 @@ local function refresh()
     if not P.shown then return end
     clear()
     local info=scenes[P.kind]
-    local caption=P[P.kind](P,P.mode)
+    local ws=S.base.workspace
+    local caption
+    if P.kind=="Plate" and ws and ws.v2 then caption=P:PlateView(P.mode,ws)
+    else caption=P[P.kind](P,P.mode) end
     local plates=P.kind=="Plate" and DFUI.PlateSettings
     if P.pages[P.kind] then caption=(plates and plates:SceneText("mock") or "模拟").."  ·  "..caption end
     if P.pageKind then
@@ -199,7 +202,7 @@ local function refresh()
         P.copy.text:SetText(P.source and (P.source==P.mode and "取消复制" or "应用样式") or "复制样式")
         if P.source then caption="来源  "..info.options[P.source].."    切换对象后应用，仅复制外观与布局" end
     else P.copy:Hide() end
-    if S.base.workspace and P.nt>0 and (P.large or suffix~="") then
+    if S.base.workspace and P.nt>0 and (P.large or suffix~="" or plates and S.base.workspace.v2) then
         local percent=math.floor(P.factor*100+.5)
         local zoom=plates and plates:SceneText("zoom") or "放大"
         local fit=plates and plates:SceneText("fit") or "适配"
@@ -256,6 +259,7 @@ end
 
 function P:Select(kind,mode,key)
     if not self.shown or not kind then return end
+    if kind=="Plate" and S.base.workspace and S.base.workspace.v2 and mode and mode>7 then return end
     if not scenes[kind] or (mode and not scenes[kind].options[mode]) then return end
     if self.kind~=kind or (mode and self.mode~=mode) then
         self:ReleasePageInputs()
@@ -393,8 +397,14 @@ local function chooseSample(key,mode)
     jumpObject()
 end
 function P:EnsurePicker(key)
-    if self.pickers[key] then return self.pickers[key] end
+    local samplesOnly=key=="Plate" and S.base.workspace and S.base.workspace.v2
+    if self.pickers[key] and (not samplesOnly or self.pickers[key].samplesOnly) then return self.pickers[key] end
+    if self.pickers[key] then self.pickers[key]:Hide() end
     local options=scenes[key].options
+    if samplesOnly then
+        options={}
+        for i=1,7 do options[i]=scenes.Plate.options[i] end
+    end
     local picker=T.CreateIndiDropDown(self.panel,nil,options,132,26,function(value)
         for mode,label in ipairs(options) do
             if label==value then chooseSample(key,mode) return end
@@ -411,6 +421,7 @@ function P:EnsurePicker(key)
         end
     end
     self.pickers[key]=picker
+    picker.samplesOnly=samplesOnly
     return picker
 end
 function P:Build()
@@ -438,6 +449,7 @@ function P:Build()
     end
     local function cycle(step)
         local low,high=1,table.getn(scenes[P.kind].options)
+        if P.kind=="Plate" and S.base.workspace and S.base.workspace.v2 then high=7 end
         if P.source then
             if P.kind=="Unit" then high=4 else low,high=2,5 end
         end
@@ -481,6 +493,30 @@ function P:Build()
     cancel:SetPoint("CENTER",ask,"CENTER",70,-22)
     cancel:SetScript("OnClick",function() P.source=nil ask:Hide() refresh() end)
     ask:Hide()
+end
+function P:PreviewGrid(dock,panel,w,h,top,bottom)
+    local gridW,gridH=w-24,h-top-bottom
+    local nx,ny=math.floor(gridW/26),math.floor(gridH/26)
+    dock.lines=dock.lines or {}
+    for i=1,math.max(nx+ny,table.getn(dock.lines)) do
+        local line=dock.lines[i]
+        if not line then
+            line=dock:CreateTexture(nil,"BACKGROUND")
+            line:SetTexture(.86,.74,.52,.032)
+            dock.lines[i]=line
+        end
+        if i>nx+ny then line:Hide()
+        else
+            local vert=i<=nx
+            local x=vert and math.floor((gridW-(nx-1)*26)/2)+(i-1)*26 or 0
+            local y=not vert and math.floor((gridH-(ny-1)*26)/2)+(i-nx-1)*26 or 0
+            line:SetWidth(vert and 1 or gridW)
+            line:SetHeight(vert and gridH or 1)
+            line:ClearAllPoints()
+            line:SetPoint("TOPLEFT",panel,"TOPLEFT",12+x,-top-y)
+            line:Show()
+        end
+    end
 end
 -- One header, grid and sample pool for both orientations.
 function P:PageLayout(kind)
@@ -596,20 +632,7 @@ function P:PageLayout(kind)
             button:Show()
         else button:Hide() end
     end
-    local gridW,gridH=w-24,h-top-bottom
-    local nx,ny=math.floor(gridW/26),math.floor(gridH/26)
-    for i,line in ipairs(dock.lines) do
-        if i>nx+ny then line:Hide()
-        else
-            local vert=i<=nx
-            local x=vert and math.floor((gridW-(nx-1)*26)/2)+(i-1)*26 or 0
-            local y=not vert and math.floor((gridH-(ny-1)*26)/2)+(i-nx-1)*26 or 0
-            line:SetWidth(vert and 1 or gridW)
-            line:SetHeight(vert and gridH or 1)
-            at(line,12+x,top+y)
-            line:Show()
-        end
-    end
+    self:PreviewGrid(dock,panel,w,h,top,bottom)
     if raid then
         if not self.raidDock then self:BuildRaidDock() end
         local combat,legend=self.raidDock.combat,self.raidDock.legend

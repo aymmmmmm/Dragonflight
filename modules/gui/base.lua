@@ -55,7 +55,7 @@ DFUI:NewMod("Gui-base", 2, function()
             [2] = "信息",
             [3] = "档案",
             [4] = "模块",
-            [5] = "团队框架",
+            [5] = "团队框体",
 
             [6] = "SuperWoW",
             [7] = "动作条",
@@ -65,7 +65,7 @@ DFUI:NewMod("Gui-base", 2, function()
             [11] = "界面",
             [12] = "微型菜单",
             [13] = "地图",
-            [14] = "单位框架",
+            [14] = "单位框体",
             [15] = "经验/声望",
             [16] = "诊断",
             [17] = "辅助功能",
@@ -372,7 +372,9 @@ DFUI:NewMod("Gui-base", 2, function()
     -- the thumb and the target to the new range before the next animation tick.
     function Setup:SyncScrollRange(position)
         self:StopScroll()
-        self.scrollRange = math.max(0, self.scrollFrame:GetVerticalScrollRange())
+        local w=self.workspace
+        local measured=w and w.v2 and w.content:IsShown() and w.listRange
+        self.scrollRange = measured or math.max(0, self.scrollFrame:GetVerticalScrollRange())
         self.updatingSlider = true
         self.slider:SetMinMaxValues(0, self.scrollRange)
         self:SetScrollPosition(position)
@@ -386,7 +388,7 @@ DFUI:NewMod("Gui-base", 2, function()
                 self.slider.dfThumb:SetHeight(math.max(16,length-16))
             end
         end
-        if not self.workspace and settings.topicPage then
+        if (measured and not w.sheet and self.scrollFrame:IsShown()) or (not self.workspace and settings.topicPage) then
             if self.scrollRange>0 then self.slider:Show() else self.slider:Hide() end
         end
     end

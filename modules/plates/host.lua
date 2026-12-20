@@ -213,6 +213,129 @@ end
 function P:SceneCurrent(plan)
     return self:SceneBound(plan) and same(plan.before,DFUI_PlatesCharacter.config)
 end
+-- Plans keep runtime identity in memory. Only the validated data is serialized.
+local function character()
+    return UnitName("player").."@"..(GetRealmName and GetRealmName() or "")
+end
+local function snapshot(self,label,count)
+    local c=DFUI_PlatesCharacter
+    return {version=2,player=character(),profile=profileName(),stamp=time and time(),label=label,count=count,
+        config=N.Clone(c.config),scene=c.selectedScene,overrides=N.Clone(sceneOverrides(self,c))}
+end
+local function remember(self,label,count)
+    local c=DFUI_PlatesCharacter
+    local entry=snapshot(self,label,count)
+    if not c.initialStyle then c.initialStyle=N.Clone(entry) end
+    local list=type(c.styleHistory)=="table" and c.styleHistory or {}
+    if not list[1] and type(c.previous)=="table" and not same(c.previous,c.config)
+        and not self:Read(c.previous).firstInvalid then
+        list[1]={version=1,player=character(),profile=profileName(),label="旧版上一次",
+            config=N.Clone(c.previous),scene=c.previousScene,overrides=N.Clone(c.previousOverrides or {})}
+    end
+    table.insert(list,1,entry)
+    while table.getn(list)>10 do table.remove(list) end
+    c.styleHistory=list
+end
+function P:StylePlan(source,label,scene,overrides)
+    local c=DFUI_PlatesCharacter
+    if not self.active or L:Mode()~="full" or type(source)~="table" or not c or type(c.config)~="table" then return end
+    local result=self:Read(source)
+    if result.firstInvalid then return nil,result.firstInvalid end
+    local plan={owner=c,state=self.active,profile=profileName(),before=N.Clone(c.config),source=N.Clone(source),
+        config=result.config,values=result.values,label=label,rows={},scene=scene,overrides=N.Clone(overrides or {})}
+    for _,r in ipairs(self.fields) do
+        local a,k=store(self.active.values,r)
+        local b=store(result.values,r)
+        if a[k]~=b[k] or self.active.repaired[r] then
+            table.insert(plan.rows,{field=r,old=a[k],value=b[k]})
+        end
+    end
+    return plan
+end
+function P:DraftEdit(plan,r,raw)
+    local c=DFUI_PlatesCharacter
+    if plan and not self:SceneCurrent(plan) then return nil,"配置已变化，请放弃草稿后重试" end
+    local v,a=decode(r.def,raw,{})
+    if v==nil then return end
+    local copy=N.Clone(plan and plan.source or c.config)
+    local t,k=store(copy,r,true)
+    local old=store(self.active.values,r)
+    local value=encode(r.def,v,a)
+    if value==old[k] and not self.active.repaired[r] then
+        local before=store(c.config,r)
+        t[k]=before and before[k]
+    else t[k]=value end
+    if r.def.key=="foreignText" or r.def.key=="blizzardText" then
+        copy.dfui=copy.dfui or {}
+        copy.dfui.useSharedTimers=plan and plan.values.dfui.useSharedTimers or self.active.values.dfui.useSharedTimers
+    end
+    local draft=self:StylePlan(copy,"手动调整",nil,sceneOverrides(self,c))
+    if draft then
+        for _,row in ipairs(draft.rows) do draft.overrides[row.field.def.key]=nil end
+    end
+    return draft
+end
+function P:DefaultStyle()
+    local c=DFUI_PlatesCharacter
+    local copy=N.Clone(c.config)
+    for _,r in ipairs(self.fields) do
+        local t,k=store(copy,r,true)
+        t[k]=r.record and r.record.default or r.default
+    end
+    return self:StylePlan(copy,"恢复默认",c.defaultScene)
+end
+function P:RestoreStyle(entry)
+    if type(entry)~="table" or entry.player~=character() or entry.profile~=profileName() then return end
+    return self:StylePlan(entry.config,"恢复记录",entry.scene,entry.overrides)
+end
+local function recent(plan)
+    for _,row in ipairs(plan.rows) do
+        if row.field.record then DFUI.gui.Settings:Remember(row.field.record.id) end
+    end
+end
+function P:CommitStyle(plan,later)
+    local c=DFUI_PlatesCharacter
+    if not self:SceneCurrent(plan) or c.pendingStyle or c.pendingScene or not plan.rows[1]
+        or self:Read(c.config).firstInvalid or self:Read(plan.source).firstInvalid then return end
+    if plan.groups then
+        local fresh=self:ScenePreview(plan.scene,plan.groups,plan.excluded)
+        if not fresh or not same(fresh.source,plan.source) or not same(fresh.overrides,plan.overrides) then return end
+    end
+    if plan.named and not same(DFUI_PlatesAccount.profiles[plan.named],plan.source) then return end
+    if later then
+        c.pendingStyle={version=2,player=character(),profile=profileName(),before=N.Clone(c.config),
+            config=N.Clone(plan.source),scene=plan.scene,label=plan.label,overrides=N.Clone(plan.overrides),named=plan.named,
+            groups=N.Clone(plan.groups),excluded=N.Clone(plan.excluded)}
+        return true
+    end
+    local ok=self:Apply(plan.source,plan.overrides,plan.scene,plan)
+    if ok then recent(plan) end
+    return ok
+end
+function P:CancelStyle()
+    local c=DFUI_PlatesCharacter
+    if c then c.pendingStyle,c.pendingScene,self.sceneUndo=nil,nil,nil end
+end
+local function acceptPending(self,c)
+    local p=c.pendingStyle
+    if type(p)~="table" or p.version~=2 or p.player~=character() or p.profile~=profileName()
+        or not same(p.before,c.config) or self.active.firstInvalid or c.pendingScene
+        or (p.named and not same(DFUI_PlatesAccount.profiles[p.named],p.config)) then return end
+    if p.groups then
+        if type(p.groups)~="table" or type(p.excluded)~="table" then return end
+        local fresh=self:ScenePreview(p.scene,p.groups,p.excluded)
+        if not fresh or not same(fresh.source,p.config) or not same(fresh.overrides,p.overrides) then return end
+    end
+    local plan=self:StylePlan(p.config,p.label,p.scene,p.overrides)
+    if not plan or not plan.rows[1] then return end
+    local state=self:Read(plan.source)
+    state.scene=savedScene(plan.scene,state.config)
+    remember(self,plan.label,table.getn(plan.rows))
+    c.previous,c.previousScene,c.previousOverrides=c.config,self.active.scene,sceneOverrides(self,c)
+    c.config,c.selectedScene,c.sceneOverrides=plan.source,plan.scene,plan.overrides
+    self.active,c.pendingStyle=state,nil
+    recent(plan)
+end
 function P:ApplyScene(plan)
     if not self:SceneCurrent(plan) then return nil,"stale" end
     -- Only commit a fresh reconstruction of the displayed, checked changes.
@@ -252,6 +375,14 @@ P.ApplyClassic=P.ApplyScene
 function P:Edit(r,raw)
     local state=self.active
     if not state or L:Mode()~="full" then return false end
+    local w=DFUI.gui.Settings.base and DFUI.gui.Settings.base.workspace
+    if w and w.v2 and w.base.mainFrame:IsShown() then
+        if not state.firstInvalid then return w:Stage(r,raw) end
+        if not state.repaired[r] then
+            w:Feedback("请先修复 "..state.firstInvalid.record.title,"error")
+            return false
+        end
+    end
     local v,a=decode(r.def,raw,{})
     if v==nil then return false end
     local s=DFUI.gui.Settings
@@ -273,6 +404,7 @@ function P:Edit(r,raw)
     if state.repaired[r] then
         state.repaired[r]=nil
         state.invalid=state.invalid-1
+        state.firstInvalid=next(state.repaired)
     end
     if previous~=t[k] then
         s:Remember(r.record.id)
@@ -285,7 +417,7 @@ function P:Edit(r,raw)
     if s.panel and s.panel:IsShown() then s:Refresh(true) end
     return true
 end
-function P:Apply(source,overrides,scene)
+function P:Apply(source,overrides,scene,plan)
     if type(source)~="table" or not self.active or L:Mode()~="full" then return end
     local char=DFUI_PlatesCharacter
     if not char or type(char.config)~="table" then return end
@@ -297,6 +429,7 @@ function P:Apply(source,overrides,scene)
     local state=self:Read(copy)
     local issue=state.firstInvalid or self:Read(char.config).firstInvalid
     if issue then return nil,"invalid",issue end
+    remember(self,plan and plan.label or "载入样式",plan and table.getn(plan.rows))
     if undo then
         state.scene=savedScene(char.previousScene,state.config)
         char.previousScene=nil
@@ -310,6 +443,7 @@ function P:Apply(source,overrides,scene)
         char.previous=char.config
     end
     char.selectedScene=state.scene
+    if plan then char.selectedScene=plan.scene end
     char.config=copy
     state.gui=self.active.gui
     self.active=state
@@ -373,12 +507,16 @@ function P:Login()
     self.active=self:Read(char.config)
     self.active.scene=savedScene(char.selectedScene,self.active.config)
     self.sceneUndo=nil
-    if char.pendingScene then
+    if char.pendingStyle then
+        acceptPending(self,char)
+        if char.pendingStyle and DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("DFUI 姓名板计划未生效，请在设置中取消并重新核对。") end
+    elseif char.pendingScene then
         -- Rebuild against the latest character data. Do not run GUI edit
         -- callbacks during login or overwrite an invalid profile.
         local plan=self:ScenePreview(char.pendingScene)
         if plan then
             if plan.rows[1] or self.active.scene~=plan.scene then
+                if plan.rows[1] then remember(self,D:SceneText(plan.scene),table.getn(plan.rows)) end
                 char.previousScene=self.active.scene
                 char.previousOverrides=sceneOverrides(self,char)
                 char.previous,char.config=char.config,plan.source

@@ -225,6 +225,10 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
     end
 
     function Base:OpenConfig(tab)
+        if DFUI.Interaction and DFUI.Interaction.mode then return end
+        if self.enableWorkspace and not self.workspace then
+            DFUI.gui.Workspace:Attach(self,Setup,true)
+        end
         reveal(self.mainFrame)
         reveal(self.titleFrame)
         Setup.minBtn.text:SetText("最小化")
@@ -338,6 +342,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
     callbacks.homeMinMaxColor(DFUI:GetTempDB("GUI-Dragonflight","homeMinMaxColor"))
 
     callbacks.smallerFrame = function (value)
+        if Base.workspace then Base.workspace.zoom=nil end
         local x, y = Base.mainFrame:GetLeft(), Base.mainFrame:GetTop()
         local oldScale = Base.mainFrame:GetScale()
 

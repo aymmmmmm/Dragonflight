@@ -259,7 +259,9 @@ I:Close() open() assert(E.party and not E.selected) clean()
 local a=E.byId.PartyMemberFrame2
 assert(a.box:IsShown())
 call(a.box,"OnMouseDown","LeftButton") call(a.box,"OnMouseUp","LeftButton")
-assert(E.tools:GetHeight()==119 and E.selected==a)
+assert(E.tools:GetHeight()==58 and E.selected==a and E.expand:IsShown())
+assert(not E.snapCheck:IsShown() and E.position:IsShown())
+assert(E.previewButton.x+E.previewButton:GetWidth()<=E.back.x)
 E:Key("RIGHT")
 for i=1,4 do near(mates[i]:GetLeft(),21+i*3) end
 E:Undo() checkOriginal()
@@ -289,7 +291,8 @@ E:Key("RIGHT")
 click(E.expand) click(E.choices[4])
 assert(E.raid==20 and not E.party and not E.selected)
 for j,n in ipairs({10,20,25,40}) do
-    click(E.numbers[j])
+    assert(E.raidSize:IsShown())
+    E.raidSize:StepChoice(j==1 and -1 or 1)
     local team=E.byId.DFUIRaidFrame
     assert(E.raid==n and table.getn(team.plan.cells)==n)
     near(team.w,math.ceil(n/10)*87-5)
@@ -297,7 +300,13 @@ for j,n in ipairs({10,20,25,40}) do
 end
 local team=E.byId.DFUIRaidFrame
 E:Select(team)
-assert(E:TeamConflict(team,team)=="玩家头像")
+assert(E:SizeRow().def[1]=="scale")
+local originalScale=E:TeamDB(team).scale
+E:Wheel(team,-1)
+near(E:TeamDB(team).scale,originalScale-.05)
+E:Undo()
+near(E:TeamDB(team).scale,originalScale)
+assert(E:TeamConflict(team,team)=="玩家框体")
 E:FitTeam()
 assert(E.trial and E.trial.kind=="team" and not E:TeamConflict(team,team))
 near(team.h,182) near(team.w,691)

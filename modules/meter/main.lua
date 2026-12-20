@@ -92,7 +92,7 @@ local function resize(w)
     if not top or not left or not scale or scale<=0 then return end
     local width,height=M:ClampSize(x/scale-left,top-y/scale)
     local sw=DFUI:GetScreenSizeFor(UIParent)
-    w.cfg.width,w.cfg.height,w.cfg.x=width,height,left+width-sw
+    w.cfg.width,w.cfg.height,w.cfg.x=width,height,(left+width)*(w.cfg.hudScale or 1)-sw
     if M.editing==w then M:Preview() else M:Place(w) M:Draw(w) end
 end
 

@@ -33,7 +33,7 @@ local specs={
 }
 local locale=GetLocale()
 M.headerFontSize=(locale=="zhCN" or locale=="zhTW") and 14 or 13
-local defaults={style=1,numbers=2,width=400,height=140,bar=16,gap=4,alpha=100,background=50,
+local defaults={hudScale=1,style=1,numbers=2,width=400,height=140,bar=16,gap=4,alpha=100,background=50,
     titleFont=1,titleSize=M.headerFontSize,font=12,visibility=1,icons=true,colors=true,lock=false,pass=false,mini=false,x=-96,y=0,
     mode="damage",overall=false}
 -- Saved positions are relative to the top right. Stack new windows above the bag bar.
@@ -51,6 +51,7 @@ function M:Config(id,saved)
     if type(saved)~="table" then
         c.mode=({"damage","healing","threat"})[id]
     end
+    if c.hudScale<.5 or c.hudScale>2 then c.hudScale=1 end
     if not self.labels[c.mode] then c.mode="damage" end
     for _,spec in ipairs(specs) do
         local key=spec[1]

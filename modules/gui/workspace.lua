@@ -46,16 +46,18 @@ local sample=DFUI.gui.Samples
 local scenes={
     ["玩家"]={"Unit",1},["目标"]={"Unit",2},["宠物"]={"Unit",3},["队伍"]={"Unit",4},
     ["独立增益栏"]={"Unit",5},["目标的目标"]={"Unit",6},["焦点"]={"Unit",7},
-    ["小框架共用"]={"Unit",3},["护盾"]={"Unit",8},["共用配色"]={"Unit",11},
-    ["治疗预读"]={"Unit",12},["团队"]={"Raid",3},["施法条"]={"Cast",1},
+    ["玩家光环"]={"Unit",1},["目标光环"]={"Unit",2},["小队光环"]={"Unit",4},["宠物光环"]={"Unit",3},
+    ["布局"]={"Raid",3},["状态"]={"Raid",3},["光环"]={"Raid",3},["交互"]={"Raid",3},
+    ["小型框体共用"]={"Unit",3},["护盾"]={"Unit",8},["共用配色"]={"Unit",11},
+    ["治疗预读"]={"Unit",12},["团队"]={"Raid",3},["团队工具"]={"Raid",3},["施法条"]={"Cast",1},
     ["姓名板"]={"Plate",1},["完整姓名板"]={"Plate",1},["动作条"]={"Bars",1},
     ["战斗提示"]={"Bars",1},["血球与蓝球"]={"Bars",8},
     ["背包"]={"Bags",1},["小地图"]={"Map",1},["聊天"]={"Chat",1},
     ["经验与声望"]={"Xprep",1},["微型菜单"]={"Micro",1},["辅助功能"]={"Assist",1},
     ["拾取与投骰"]={"Loot",1},["鼠标提示"]={"Tooltip",1},["装备"]={"Tooltip",3},
 }
-local function font(fs,size,width)
-    local path=T.GUIFont()
+local function font(fs,size,width,override)
+    local path=override or T.GUIFont()
     local minimum=size==17 and 14 or size==14 and 12 or 11
     size=math.max(minimum,T.ScaledSize(size))
     if width then size=DFUI.Typography.Fit(fs:GetText() or "",width,path,size,"",minimum) end
@@ -68,7 +70,7 @@ end
 local function style(w,primary)
     skin.Button(w,primary)
     if w.text then
-        font(w.text,13,w:GetWidth()-14)
+        font(w.text,13,w:GetWidth()-14,w.dfMenuFont)
         if w.popup then w.dfWorkspace=true end
     end
 end
@@ -126,8 +128,8 @@ function W:ShowSheet(f)
     f:SetParent(self.body)
     f:SetFrameStrata("DIALOG")
     f:SetFrameLevel(self.body:GetFrameLevel()+2)
-    f:SetScale(1)
-    f:SetPoint("TOP",self.body,"TOP",0,-52)
+    f:SetScale(self.v2 and math.min(1,self.room/math.max(1,f:GetWidth()),540/math.max(1,f:GetHeight())) or 1)
+    f:SetPoint("TOP",self.body,"TOP",0,-52/f:GetScale())
     f:Show()
 end
 function W:ReturnToProfiles()
@@ -146,6 +148,7 @@ function W:ToggleSample()
     end
 end
 function W:Styles(show)
+    if self.v2 then return self:Review(show and "styles" or nil) end
     if not self.styleBar and show then
         local bar=CreateFrame("Frame",nil,self.body)
         bar:SetWidth(796) bar:SetHeight(80)
@@ -166,7 +169,7 @@ function W:Styles(show)
 end
 function W:Preview()
     local name=self.current.name
-    local scene=scenes[name]
+    local scene=scenes[name] or self.v2 and not self.current.tab and self.folders[name] and scenes[self.folders[name][1]]
     local styles=name=="完整姓名板" and self.styleBar and self.styleBar:IsShown()
     if name=="完整姓名板" then
         self.styles.text:SetText(DFUI.PlateSettings:SceneText(styles and "fold" or "styles"))
@@ -179,13 +182,14 @@ function W:Preview()
     local bottom=46+(styles and 84 or 0)
     self.side=false
     self.listWidth=self.room-20
+    local extra=self.categoryHeight or 0
     if scene then
         sample.toggle:Show()
         sample.toggle.text:SetText(self.hideSample and "显示预览" or "收起预览")
     else sample.toggle:Hide() end
     if not scene or self.hideSample then
         sample:Close()
-        return 52,bottom
+        return 52+extra,bottom
     end
     local same=sample.shown and self.sceneName==name
     self.sceneName=name
@@ -195,10 +199,11 @@ function W:Preview()
     local side=not self.compact and self.room>=846 and not sample.large and
         (scene[1]=="Unit" or (page and not page.wide)) or false
     self.side=side
-    local width=side and math.min(340,self.room-562) or self.room
+    local width=side and math.min(340,self.room-562) or self.v2 and scene[1]=="Plate" and 645 or self.room
     -- Reserve six rows in the normal editor. An explicitly opened style bar uses two rows.
     local budget=612-46-60-38-6*44
     local height=side and (page and 464 or 282) or (sample.large and budget or page and not page.wide and 252 or 178)
+    if self.v2 and scene[1]=="Plate" then height=sample.large and 276 or 192 end
     sample.resize.text:SetText(sample.large and "缩小" or "放大")
     font(sample.caption,12)
     font(sample.resize.text,13,48)
@@ -206,7 +211,7 @@ function W:Preview()
     if side then self.listWidth=self.room-width-22 end
     local panel=sample.panel
     panel:SetWidth(width) panel:SetHeight(height)
-    at(panel,self.body,self.room-width,52)
+    at(panel,self.body,self.v2 and 0 or self.room-width,52+extra)
     sample.previous:Show()
     sample.object:Show()
     if not self.previewTitle then
@@ -217,6 +222,7 @@ function W:Preview()
         for _,btn in ipairs({sample.previous,sample.object,sample.copy,sample.resize}) do style(btn) end
     end
     if side then self.previewTitle:Hide() else self.previewTitle:Show() end
+    if self.v2 then self.previewTitle:SetText(scene[1]=="Plate" and "姓名板预览" or "实时预览") end
     local start=side and 8 or math.floor((width-206)/2)
     for _,pick in pairs(sample.pickers) do
         at(pick,panel,start+31,9)
@@ -234,8 +240,10 @@ function W:Preview()
     sample.canvas:ClearAllPoints()
     sample.canvas:SetPoint("CENTER",panel,"CENTER",0,side and -22 or -6)
     if not same then sample.source=nil end
-    sample:Select(scene[1],same and sample.mode or scene[2],same and sample.editKey or nil)
-    return side and 52 or 60+height,bottom
+    local mode=same and sample.mode or scene[2]
+    if self.v2 and scene[1]=="Plate" and not same then mode=self.plateMode or 1 end
+    sample:Select(scene[1],mode,same and sample.editKey or nil)
+    return side and 52 or 60+height+extra,bottom
 end
 local function label(parent,size,color)
     local fs=T.CreateFont(parent,size,"",color or white,"LEFT")
@@ -273,6 +281,7 @@ function W:Registered(r)
     end
 end
 function W:Clamp(x,y)
+    if self.v2 then return self:SizeWindow(x,y) end
     local b=self.base
     local main,title=b.mainFrame,b.titleFrame
     local sw,sh=DFUI:GetScreenSizeFor(UIParent)
@@ -306,6 +315,7 @@ function W:Clamp(x,y)
     elseif self.current then self:Refresh() end
 end
 function W:BuildNavigation()
+    if self.v2 then return self:Navigation() end
     local rail=self.rail
     local scroll=at(CreateFrame("ScrollFrame",nil,rail),rail,2,8)
     self.navScroll,self.navHeight=scroll,558
@@ -355,24 +365,27 @@ function W:BuildNavigation()
     slider:SetValue(0)
 end
 function W:HighlightObject(obj)
-    local target=self.objectButtons[obj.name] or self.buttons[obj.section]
+    if self.v2 and obj.name=="完整姓名板" then obj=self.objects["姓名板"] end
+    local folder=self.v2 and self.folders[obj.name]
+    local target=self.objectButtons[folder and folder[1] or obj.name] or self.buttons[obj.section]
     for _,buttons in ipairs({self.buttons,self.objectButtons}) do
         for _,btn in pairs(buttons) do
             if btn==target then btn.marker:Show() else btn.marker:Hide() end
             btn.text:SetTextColor(unpack((buttons==self.buttons or btn==target) and white or gold))
         end
     end
+    if self.v2 then return end
     local pos=self.navSlider:GetValue()
     if target.navTop<pos or target.navTop+target:GetHeight()>pos+self.navHeight then
         self.navSlider:SetValue(math.min(self.navMax,math.max(0,target.navTop-64)))
     end
 end
-function W:Attach(base,home)
+function W:Attach(base,home,v2)
     if base.workspace then return end
     if not (base.leftTex and home and home.closeBtn and home.minBtn and home.timeText) then return end
     if sample.docked or sample.pageKind then sample:Close() end
     if not self.loaded then self:Baseline() end
-    base.workspace,self.base=self,base
+    base.workspace,self.base,self.v2=self,base,v2
     local main,title=base.mainFrame,base.titleFrame
     base.frameArt:Hide()
     base.tabFrame:Hide() base.pageHelp:Hide() base.panelTitle:Hide() base.wheelHint:Hide() base.subFrame:Hide()
@@ -386,7 +399,7 @@ function W:Attach(base,home)
     base.dragonText:ClearAllPoints()
     base.dragonText:SetPoint("TOP",title,"TOP",0,-5)
     home.closeBtn:ClearAllPoints() home.closeBtn:SetPoint("TOPRIGHT",title,"TOPRIGHT",-6,-2)
-    self.headerHeight=headerHeight
+    self.headerHeight=v2 and 64 or headerHeight
     DFUI.gui.Samples.toggle:Hide()
     self.rail=at(CreateFrame("Frame",nil,main),main,8,0)
     self.rail:SetWidth(202) self.rail:SetHeight(576)
@@ -394,22 +407,24 @@ function W:Attach(base,home)
     self.body:SetHeight(576)
     base.leftTex:ClearAllPoints()
     base.leftTex:SetAllPoints(main)
-    skin.Window(self,title,main,self.rail,574)
-    skin.Divider(self.body,8,48)
+    skin.Window(self,title,main,self.rail,v2 and 616 or 574)
+    skin.Divider(self.body,v2 and 17.5 or 8,v2 and 50 or 48)
     -- The ScrollFrame is a sibling of the toolbar. Keep its entire viewport clear.
     self.body:SetFrameLevel(main:GetFrameLevel()+1)
     base.scrollFrame:SetFrameLevel(main:GetFrameLevel()+2)
     base.slider:SetFrameLevel(main:GetFrameLevel()+3)
-    font(base.dragonText,14)
+    font(base.dragonText,v2 and 15 or 14)
     home.timeText:SetTextColor(unpack(DFUI:GetTempDB("GUI-Dragonflight","homeTimeColor")))
     sample.toggle:SetParent(self.body)
     sample.toggle:ClearAllPoints()
     sample.toggle:SetPoint("TOPRIGHT",self.body,"TOPRIGHT",0,-10)
     sample.toggle:SetHeight(32) sample.toggle:SetWidth(118)
     style(sample.toggle)
-    self.styles=button(self.body,"预设与样式",110,function() W:Styles(not W.styleBar or not W.styleBar:IsShown()) end)
-    self.styles:SetPoint("RIGHT",sample.toggle,"LEFT",-6,0)
-    self.styles:Hide()
+    if not v2 then
+        self.styles=button(self.body,"预设与样式",110,function() W:Styles(not W.styleBar or not W.styleBar:IsShown()) end)
+        self.styles:SetPoint("RIGHT",sample.toggle,"LEFT",-6,0)
+        self.styles:Hide()
+    end
     self.footer=CreateFrame("Frame",nil,main)
     self.footer:SetPoint("BOTTOMLEFT",main,"BOTTOMLEFT",0,0)
     self.footer:SetPoint("BOTTOMRIGHT",main,"BOTTOMRIGHT",0,0)
@@ -427,6 +442,7 @@ function W:Attach(base,home)
     self:BuildNavigation()
     skin.Scrollbar(base.slider,36)
     self:InitActions()
+    if v2 then self:InitV2(home) end
     self:Clamp()
     self:Open("概览")
 end
@@ -437,6 +453,14 @@ function W:Tab(index)
     self:Open(tabs[index] or "概览")
 end
 function W:Closing()
+    if self.v2 then
+        if not self.searching and not self.sheet then self:Remember() end
+        self:LeaveReview()
+        self.restoring=true
+        self.modal:Hide()
+        if self.searching and self.originPosition then self.positions[self.origin]=self.originPosition end
+        if self.searching then self:Clear() end
+    end
     self:DropSheet()
     T.CloseDropDown()
     self.base:StopScroll()
@@ -479,7 +503,7 @@ function W:Header(obj)
         self.objectTitle:Show()
     end
     x=self.compact and x+190 or self.room-506
-    if table.getn(obj.groups)>1 then
+    if table.getn(obj.groups)>1 and not (self.v2 and obj.name=="完整姓名板") then
         if not obj.picker then
             local groups={}
             for _,group in ipairs(obj.groups) do table.insert(groups,group.name) end
@@ -524,6 +548,7 @@ local function release(row)
     local old=row.old
     if not old then return end
     local w=row.input
+    if old.hidden then w:Hide() end
     w:ClearAllPoints()
     w:SetParent(old.parent)
     if w.dfChip then
@@ -543,6 +568,13 @@ local function release(row)
 end
 local function mount(row,w)
     local old={home=w.dfHome,parent=w:GetParent(),width=w:GetWidth(),height=w:GetHeight()}
+    if W.v2 then
+        if not old.home and w:GetNumPoints()==1 then
+            local ok,point,owner,relative,x,y=pcall(w.GetPoint,w,1)
+            if ok and point then old.home={point,owner,relative,x,y} end
+        end
+        if not w:IsShown() and not w.dfChip then old.hidden=true w:Show() end
+    end
     -- Card sliders use the skinned 23-unit gap. Raid sliders retain the
     -- original one-unit gap from CreateSlider/CreateColour.
     if w.valueText then old.valueOffset=w.dfHome and w.dfHome[1]=="TOPLEFT" and 23 or 1 end
@@ -559,6 +591,58 @@ local function mount(row,w)
         w:Show()
     end
 end
+-- These toggles normally live in an inactive topic on tab 9. The legacy
+-- client can cull them after reparenting into the scrolled full-plate list.
+-- Keep the original tab intact and use the same checkbox factory in the row.
+local plateToggles={["Nameplates.castbar"]=true,["Nameplates.classColor"]=true,
+    ["Ui.showPlates"]=true,["Nameplates.matchScale"]=true}
+local function plateToggle(row,r)
+    if not row.plateToggle then
+        local box=T.CreateCheckbox(row,nil,r.m,r.k)
+        local apply=box:GetScript("OnClick")
+        box:SetScript("OnClick",function()
+            if not box.isDisabled and not box.dfExternal then
+                apply()
+                S:Sync(r)
+            end
+            box:SetChecked((S:Values(r)))
+        end)
+        skin.Checkbox(box)
+        row.plateToggle=box
+    end
+    local box=row.plateToggle
+    row.input=box
+    box:SetChecked((S:Values(r)))
+    box.isDisabled=r.widget.isDisabled or (r.id=="Nameplates.castbar" and P.active~=nil)
+    if box.isDisabled then box:Disable() else box:Enable() end
+    box:SetAlpha(box.isDisabled and .55 or 1)
+    box:Show()
+end
+-- On 1.12 a widget moved out of another scroll child can stay culled.
+-- Keep the original tab intact and construct ordinary controls in their final scroll child.
+local function localControl(row,r)
+    local entry=S.elements and S.elements.controls[r.id]
+    if not entry or entry.widget~=r.widget then return end
+    local data=entry.data
+    local kind,spec=data.elementType,data.elementTypeMeta
+    local w=r.workspaceControl
+    if not w then
+        if kind=="slider" then
+            w=T.CreateSlider(row,nil,r.m,r.k,spec.min,spec.max,spec.step)
+        elseif kind=="dropdown" then
+            w=T.CreateDropDown(row,nil,r.m,r.k,spec.items,false,30,222)
+        elseif kind=="checkbox" then
+            w=T.CreateCheckbox(row,nil,r.m,r.k)
+            if w.label then w.label:Hide() end
+        else return end
+        r.workspaceControl=w
+        S:BindSettingTip(w,r)
+    end
+    row.input=w
+    S:SyncWorkspaceControl(r)
+    w:Show()
+    return true
+end
 function W:Clear()
     for _,row in ipairs(self.visible) do
         release(row)
@@ -568,9 +652,10 @@ function W:Clear()
 end
 function W:Place(row,y,h)
     row.yTop=y
-    row:SetWidth(self.listWidth)
+    local inset=self.v2 and self.listWidth==645 and (row.id or row.group) and 10 or 0
+    row:SetWidth(self.listWidth-inset)
     row:SetHeight(h)
-    at(row,self.content,0,y)
+    at(row,self.content,inset,y)
     table.insert(self.visible,row)
     row:Show()
     return y+h
@@ -578,7 +663,7 @@ end
 function W:Heading(g,y)
     if not g.header then
         g.header=CreateFrame("Frame",nil,self.content)
-        local text=at(label(g.header,14,white),g.header,10,9)
+        local text=at(label(g.header,self.v2 and 17 or 14,white),g.header,self.v2 and 7 or 10,self.v2 and 16 or 9)
         text:SetText(g.name)
         g.header.group=g
         if g.object.name=="诊断" then
@@ -596,6 +681,7 @@ function W:Heading(g,y)
         end
     end
     g.top=y
+    if self.v2 then return self:Place(g.header,y,45)+9 end
     return self:Place(g.header,y,38)
 end
 -- Reuse the live widget. Its popup still owns validation and confirmation.
@@ -639,10 +725,13 @@ function W:Row(r,y)
         self.rows[r.id]=row
     end
     if full then
-        row:Sync(P.active.config)
+        row:Sync(self.draft and self.draft.config or P.active.config)
     else
         row.label:SetText(r.title)
-        if r.widget then mount(row,r.widget) end
+        if r.widget then
+            if self.v2 and plateToggles[r.id] then plateToggle(row,r)
+            elseif not self.v2 or not localControl(row,r) then mount(row,r.widget) end
+        end
     end
     local why,conflict=S:Reason(r)
     local hint=(why~="角色独立设置" and why) or (not full and r.tab~=4 and r.note) or ""
@@ -654,14 +743,19 @@ function W:Row(r,y)
     if r.id=="SuperWoW.selectionCircleStyle" and SUPERWOW_VERSION then
         hint=({"默认不完整圆","完整圆形","带箭头圆形","经典朝向圆形"})[DFUI:GetTempDB(r.m,r.k)] or hint
     end
+    if self.v2 and self.searching and self.routes[r.id] then
+        local g=self.routes[r.id]
+        hint=g.object.name.." / "..g.name..(hint~="" and "  ·  "..hint or "")
+    end
+    if self.v2 and full and P.active.repaired[r.field] then hint="存档值无效，应用改动后修复" end
     row.hint:SetTextColor(unpack(conflict or self.pending[r.id] and {.95,.74,.46} or muted))
-    if not full then font(row.label,13) else row.label:SetText(row.fullLabel) end
+    if full then row.label:SetText(row.fullLabel) else font(row.label,self.v2 and 15 or 13) end
     font(row.hint,12)
     local _,size=row.label:GetFont()
     local _,hintSize=row.hint:GetFont()
     local stacked=self.narrow or (full and size>24)
-    local column=math.min(334,self.listWidth-300)
-    local room=stacked and self.listWidth-22 or column-54
+    local column=self.v2 and 237.5 or math.min(334,self.listWidth-300)
+    local room=stacked and self.listWidth-(self.v2 and 56 or 22) or column-(self.v2 and row.chip and 80 or 54)
     row.label:SetWidth(room)
     local long=DFUI.MeasureWidth(hint,row.hint)>room*1.85 or string.find(hint,"\n.*\n")
     if long and not row.expand then
@@ -686,10 +780,10 @@ function W:Row(r,y)
     local height=math.max(row.label:GetHeight() or 0,size+4)
     local note=hint~="" and math.max(row.hint:GetHeight() or 0,hintSize+3) or 0
     local more=long and 29 or 0
-    local controls=W:Prerequisite(r) and 70 or 44
-    local h=math.max(stacked and 0 or controls,height+note+more+16)
+    local controls=W:Prerequisite(r) and 70 or self.v2 and 26 or 44
+    local h=math.max(stacked and 0 or controls,height+note+more+(self.v2 and 6 or 16))
     local top=(h-height-note-more)/2
-    local inset=stacked and 10 or 18
+    local inset=self.v2 and 37 or stacked and 10 or 18
     at(row.label,row,inset,top)
     at(row.hint,row,inset,top+height+2)
     if long then at(row.expand,row,inset,top+height+note+4) end
@@ -721,7 +815,7 @@ function W:Row(r,y)
             w:SetWidth(222) w:SetHeight(30)
             if w.StepChoice and (full or w.dfSettingChoices) then
                 w:ClearAllPoints()
-                w:SetPoint("LEFT",row,"LEFT",x+31,shift)
+                w:SetPoint("LEFT",row,"LEFT",x+(self.v2 and 40 or 31),shift)
                 w:SetWidth(math.min(222,self.listWidth-x-138))
                 self:ChoiceSteps(row,w)
             end
@@ -734,7 +828,7 @@ function W:Row(r,y)
             skin.Slider(w)
             w:ClearAllPoints()
             w:SetPoint("LEFT",row,"LEFT",x+18,shift)
-            w:SetWidth(math.min(212,self.listWidth-x-182)) w:SetHeight(30)
+            w:SetWidth(math.min(self.v2 and 214 or 212,self.listWidth-x-182)) w:SetHeight(30)
             if not row.less then row.less,row.more=skin.Steppers(row) end
             w.valueText:ClearAllPoints()
             w.valueText:SetPoint("LEFT",w,"RIGHT",23,0)
@@ -744,7 +838,11 @@ function W:Row(r,y)
             w:SetWidth(30) w:SetHeight(29)
             if w.SetHitRectInsets then
                 if stacked or long then w:SetHitRectInsets(0,0,0,0)
-                else w:SetHitRectInsets(-x+4,-183,math.min(-2,14-h/2),math.min(-2,14-h/2)) end
+                else
+                    -- Don't extend a 29-unit checkbox into either adjacent row.
+                    local vertical=(29-h)/2
+                    w:SetHitRectInsets(-x+(self.v2 and 38 or 4),-183,vertical,vertical)
+                end
             end
         end
         if full and not w.text and r.kind~="checkbox" then
@@ -783,10 +881,11 @@ function W:Row(r,y)
         end
         row.openMeter:ClearAllPoints()
         row.openMeter:SetPoint("RIGHT",row,"RIGHT",-92,shift)
-        if row.input and row.input.SetHitRectInsets then row.input:SetHitRectInsets(-x+4,-25,-2,-2) end
+        if row.input and row.input.SetHitRectInsets then row.input:SetHitRectInsets(-x+(self.v2 and 38 or 4),-25,-2,-2) end
     end
     self:Actions(row,r)
-    return self:Place(row,y,h)
+    if self.v2 then self:Decorate(row,r,x,shift) end
+    return self:Place(row,y,h)+(self.v2 and 9 or 0)
 end
 function W:Home()
     if not self.home then
@@ -813,9 +912,10 @@ function W:Home()
     return self:Place(self.home,0,350)
 end
 function W:Remember()
-    if not self.current then return end
+    if not self.current or self.review then return end
     local pos=self.base.scrollFrame:GetVerticalScroll()
-    local saved={scroll=pos}
+    local saved={scroll=pos,tab=self.plateTab}
+    if self.v2 and self.current.name=="完整姓名板" then self.plateScroll[self.plateTab]=pos end
     for _,row in ipairs(self.visible) do
         if row.id and row.yTop+row:GetHeight()>pos then
             saved.id,saved.delta=row.id,pos-row.yTop
@@ -862,6 +962,8 @@ function W:Legacy(tab,r)
     self:Clear()
     self.content:Hide()
     local child=b.scrollChildren[tab]
+    if self.v2 and tab==5 and S.raidCard then S.raidCard:Columns(false) S.raidCard:Refresh() end
+    if self.v2 then child:SetScale(math.min(1,self.listWidth/math.max(840,child:GetWidth()))) end
     if child.diagnostics then child.diagnostics:UseWorkspace(self) end
     b.selectedTab=tab
     child:Show()
@@ -873,12 +975,20 @@ function W:Legacy(tab,r)
     if r and r.widget then S:Flash(r.widget) end
 end
 function W:Layout()
+    if self.v2 then self.categoryHeight=self:Categories(self.current.name) end
+    local top,bottom=self:Preview()
+    if self.v2 then top,bottom=self:Toolbar(top) end
+    self:ScrollArea(top,bottom)
+end
+function W:ScrollArea(top,bottom)
     local b=self.base
     local scroll=b.scrollFrame
-    local top,bottom=self:Preview()
+    self.viewportHeight=b.mainFrame:GetHeight()-top-bottom
+    self.listRange=nil
     scroll:ClearAllPoints()
-    scroll:SetPoint("TOPLEFT",b.mainFrame,"TOPLEFT",self.left,-top)
-    scroll:SetPoint("BOTTOMRIGHT",b.mainFrame,"BOTTOMLEFT",self.left+self.listWidth,bottom)
+    local left=self.left+(self.v2 and (self.review=="styles" or self.review=="history") and 188 or 0)
+    scroll:SetPoint("TOPLEFT",b.mainFrame,"TOPLEFT",left,-top)
+    scroll:SetPoint("BOTTOMRIGHT",b.mainFrame,"BOTTOMLEFT",left+self.listWidth,bottom)
     b.slider:ClearAllPoints()
     b.slider:SetPoint("TOP",scroll,"TOPRIGHT",12,0)
     b.slider:SetPoint("BOTTOM",scroll,"BOTTOMRIGHT",12,0)
@@ -886,6 +996,7 @@ function W:Layout()
     scroll:Show()
 end
 function W:Refresh()
+    if self.v2 and self.searching then return self:Results(true) end
     if self.searching then
         at(S.panel,self.base.mainFrame,self.left,6)
         S.panel:SetWidth(self.room)
@@ -902,6 +1013,11 @@ function W:Refresh()
     end
 end
 function W:Open(name,id,plan)
+    if self.v2 then
+        if sample.shown and sample.kind=="Plate" then self.plateMode=sample.mode end
+        if self.review and name~="完整姓名板" then self:LeaveReview() end
+        if name=="姓名板" and S:CanEditPlate(S.entries["full.nameplates.width"]) then name="完整姓名板" end
+    end
     local obj=self.objects[name]
     if not obj then return end
     local b=self.base
@@ -917,7 +1033,12 @@ function W:Open(name,id,plan)
     local blocked=full and not S:CanEditPlate(S.entries["full.nameplates.width"])
     if blocked then obj=self.objects["姓名板"] name=obj.name full=false id="Nameplates.renderMode" end
     self.drag=nil
-    if not self.searching and not self.sheet then self:Remember() end
+    if not self.searching and not self.sheet and not self.restoring then self:Remember() end
+    self.restoring=nil
+    if self.v2 and full and id and S.entries[id] then
+        self.plateTab=id=="Nameplates.renderMode" and 1 or self:GroupFor(S.entries[id])
+    end
+    if self.v2 and not full then self:LeaveReview() end
     self:DropSheet()
     if self.origin and not self.locating and (self.searching or obj~=self.current) then self:ClearQuery() end
     self.searching=nil
@@ -951,7 +1072,16 @@ function W:Open(name,id,plan)
     self.content:SetWidth(self.listWidth)
     self.content:Show()
     b.scrollFrame:SetScrollChild(self.content)
-    local y=0
+    local y=self.v2 and 10 or 0
+    if self.v2 and name=="团队" and S.raidCard then
+        y=self:Line(y,"团队预设、光环追踪与框架管理","打开工具",function() W:Open("团队工具") end)
+    end
+    if self.v2 and name=="姓名板" and not DFUI.tempDB.Nameplates.enabled then
+        y=self:Entry(S.entries["Nameplates.enabled"],y)
+    end
+    if self.v2 and (full or name=="概览" or name=="我的收藏") then
+        return self:ShowRows(name,id)
+    end
     if name=="概览" then y=self:Home() end
     b.selectedTab=1
     for _,g in ipairs(obj.groups) do
@@ -961,6 +1091,7 @@ function W:Open(name,id,plan)
             local d=r and r.field and r.field.def
             local hide=d and DFUI.PlateSettings:RequiresEnhanced(d) and not SUPERWOW_VERSION
                 and not P.active.config.showUnsupported and id~=key
+            if self.v2 and name=="姓名板" and key=="Nameplates.renderMode" and self.modeButton:IsShown() then hide=true end
             if r and not hide then
                 if b.selectedTab==1 then b.selectedTab=full and 9 or r.tab end
                 y=self:Row(r,y)

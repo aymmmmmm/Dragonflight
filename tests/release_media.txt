@@ -7,6 +7,7 @@ media/fnt/Hooge.ttf
 media/fnt/Myriad-Pro.ttf
 media/fnt/PT-Sans-Narrow-Bold.ttf
 media/fnt/PT-Sans-Narrow-Regular.ttf
+media/fnt/PlateLabels.ttf
 media/fnt/Prototype.ttf
 media/fnt/RobotoMono.ttf
 media/map/circleparty.tga
@@ -290,6 +291,17 @@ media/tex/generic/Arrow8.blp
 media/tex/generic/combo_empty.blp
 media/tex/generic/combo_full.blp
 media/tex/gui/dfui_logo.tga
+media/tex/gui/editmode/editmodeui.tga
+media/tex/gui/editmode/editmodeuihighlightbackground.tga
+media/tex/gui/editmode/editmodeuiselectedbackground.tga
+media/tex/gui/editmode/editmodeuivertical.tga
+media/tex/gui/editmode/graphicsectiontabframe.tga
+media/tex/gui/editmode/graphicsectiontabframevertical.tga
+media/tex/gui/editmode/layout-arrow-down.tga
+media/tex/gui/editmode/layout-arrow.tga
+media/tex/gui/editmode/layout-frame.tga
+media/tex/gui/editmode/tutorial-i.tga
+media/tex/gui/editmode/tutorial-ring.tga
 media/tex/gui/settings/active-left.tga
 media/tex/gui/settings/active-middle.tga
 media/tex/gui/settings/active-right.tga
@@ -345,6 +357,7 @@ media/tex/gui/settings/more.tga
 media/tex/gui/settings/next-disabled.tga
 media/tex/gui/settings/next-down.tga
 media/tex/gui/settings/next.tga
+media/tex/gui/settings/options-101.tga
 media/tex/gui/settings/selected.tga
 media/tex/gui/settings/slider-left.tga
 media/tex/gui/settings/slider-middle.tga
@@ -468,6 +481,7 @@ media/tex/micromenu/color_micro/wow-highlight.tga
 media/tex/micromenu/color_micro/wow-regular.tga
 media/tex/micromenu/player-classes.tga
 media/tex/micromenu/uimicromenu2x.tga
+media/tex/minimap/MinimapArrow.blp
 media/tex/minimap/ZoomIn32-disabled.tga
 media/tex/minimap/ZoomIn32-over.tga
 media/tex/minimap/ZoomIn32-push.tga

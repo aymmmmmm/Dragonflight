@@ -693,7 +693,7 @@ function P:Unit(mode)
         local c=DFUI:GetClassColor(class)
         if c then box(nx-7,30,112,16,c.r,c.g,c.b,.48,"BORDER") end
     end
-    text(player and "星辰" or "晨光",nx,31,97,18,d.nameSize,font,nil,""):SetTextColor(unpack(Type.gold))
+    text(player and "玩家" or "目标",nx,31,97,18,d.nameSize,font,nil,""):SetTextColor(unpack(Type.gold))
     text("60",player and bx+102 or bx+3,31,23,18,d.levelSize,font,nil,Type.LevelStyle()):SetTextColor(unpack(Type.gold))
     if d.textShow then
         local hr=overflow and 1 or mode==12 and .94 or .664
@@ -1051,7 +1051,7 @@ end
 local sampleHealth={GetMinMaxValues=function() return 0,5000 end,GetValue=function(self) return self.value end}
 local sampleUnit={health=sampleHealth}
 local plateKinds={"ENEMY_PLAYER","FRIENDLY_PLAYER","ENEMY_PLAYER","ENEMY_NPC","FRIENDLY_NPC","NEUTRAL_NPC","ENEMY_NPC"}
-local plateNames={"敌对玩家","友方玩家","敌对玩家","黑石斥候","暴风城卫兵","森林幼鹿","熔火巨人"}
+local plateNames={"敌对玩家","友方玩家","敌对玩家","敌对生物","友方生物","中立生物","精英生物"}
 local plateLevels={60,60,60,58,60,12,62}
 local plateHP={80,80,80,68,100,94,42}
 local plateFilters={
@@ -1180,13 +1180,13 @@ local function classicSample(lib,c,mode,selected,visible,scale,actor)
         end
     end
     local name=text("",-w/2,g.nameTop,w,g.nameTop-g.nameBottom,fs,font,nil,flags)
-    name:SetText(lib:PlateName(actor and actor.name or mode==4 and "血色牧师" or plateNames[mode],name,c,c.width))
+    name:SetText(lib:PlateName(actor and actor.name or plateNames[mode],name,c,c.width))
     local ally=mode==2 and not selected and c.friendlyNameClass and DFUI.tempDB.Nameplates.classColor and sampleClass(actor)
     if ally then name:SetTextColor(ally.r,ally.g,ally.b) end
     if not selected and c.combatName and mode~=2 and mode~=5 then name:SetTextColor(1,.4,.2) end
     text(plateLevels[mode]..(mode==7 and "+" or ""),g.sideX,g.levelY+(ls+2)/2,ls*4,ls+2,ls,font,"LEFT",flags)
         :SetTextColor(1,.82,0)
-    if guild then text("<星辰>",-w/2,g.guildTop,w,gs+2,gs,font,nil,flags) end
+    if guild then text("<公会名称>",-w/2,g.guildTop,w,gs+2,gs,font,nil,flags) end
     if c.attackMarker and mode==4 and (not actor or actor.victim) then
         sampleMarker(math.max(g.sideX+ls*2+5,raid and g.raidCX+g.mark/2+4 or 0),g.levelY,font,fs,actor and actor.victim=="other")
     end
@@ -1229,29 +1229,29 @@ local healArt="Interface\\Icons\\Spell_Holy_Heal02"
 local channelArt="Interface\\Icons\\Spell_Shadow_SiphonMana"
 local plateScenes={
     dragonflight={
-        {mode=4,name="血色牧师",hp=64,target=true,raid=true,spell="治疗术",art=healArt,major=true,effects="both"},
-        {mode=4,name="血色牧师",hp=47,channel=true,spell="精神鞭笞",art=channelArt,effects="mine"},
+        {mode=4,name="敌人1",hp=64,target=true,raid=true,spell="治疗术",art=healArt,major=true,effects="both"},
+        {mode=4,name="敌人2",hp=47,channel=true,spell="精神鞭笞",art=channelArt,effects="mine"},
     },
     sceneTank={
-        {mode=4,name="血色守卫",hp=83,victim="me",effects="mine"},
-        {mode=4,name="血色牧师",hp=64,target=true,raid=true,spell="治疗术",art=healArt,major=true,effects="both"},
-        {mode=4,name="血色暗法师",hp=47,victim="other",channel=true,spell="精神鞭笞",art=channelArt},
+        {mode=4,name="敌人1",hp=83,victim="me",effects="mine"},
+        {mode=4,name="敌人2",hp=64,target=true,raid=true,spell="治疗术",art=healArt,major=true,effects="both"},
+        {mode=4,name="敌人3",hp=47,victim="other",channel=true,spell="精神鞭笞",art=channelArt},
     },
     sceneDamage={
-        {mode=4,name="血色守卫",hp=83,effects="mine"},
-        {mode=4,name="血色暗法师",hp=47,target=true,raid=true,effects="both"},
-        {mode=4,name="血色牧师",hp=64,spell="治疗术",art=healArt,major=true,effects="mine"},
+        {mode=4,name="敌人1",hp=83,effects="mine"},
+        {mode=4,name="敌人3",hp=47,target=true,raid=true,effects="both"},
+        {mode=4,name="敌人2",hp=64,spell="治疗术",art=healArt,major=true,effects="mine"},
     },
     sceneHeal={
-        {mode=2,name="铁卫·山岚",hp=100,class="WARRIOR",raid=true},
-        {mode=2,name="晨曦",hp=43,class="PRIEST",effects="mine"},
-        {mode=2,name="暮影",hp=100,class="WARLOCK",target=true},
-        {mode=2,name="松风",hp=100,class="DRUID"},
+        {mode=2,name="队友1",hp=100,class="WARRIOR",raid=true},
+        {mode=2,name="队友2",hp=43,class="PRIEST",effects="mine"},
+        {mode=2,name="队友3",hp=100,class="WARLOCK",target=true},
+        {mode=2,name="队友4",hp=100,class="DRUID"},
     },
     scenePvP={
-        {mode=1,name="铁砧",hp=83,class="WARRIOR",target=true,effects="both"},
-        {mode=2,name="白昼",hp=64,class="PRIEST"},
-        {mode=1,name="夜鸦",hp=47,spell="恐惧术",art="Interface\\Icons\\Spell_Shadow_Possession",major=true},
+        {mode=1,name="敌对玩家1",hp=83,class="WARRIOR",target=true,effects="both"},
+        {mode=2,name="友方玩家",hp=64,class="PRIEST"},
+        {mode=1,name="敌对玩家2",hp=47,spell="恐惧术",art="Interface\\Icons\\Spell_Shadow_Possession",major=true},
         {mode=4,name="根基图腾",hp=100,totem=true},
     },
 }
@@ -1312,6 +1312,57 @@ local function renderScene(self,scene)
     end
     return sceneCaption(scene,style,draft)
 end
+function P:PlateView(mode,work)
+    local host=DFUI.Plates
+    local active=host.active
+    if not active or DFUI_Libs.libnameplate:Mode()~="full" then return self:Plate(mode) end
+    local current=active.config
+    local plan=work.candidate
+    local function draw(cfg)
+        self.styleOverride=cfg
+        local caption=self:Plate(mode)
+        self.styleOverride=nil
+        self.requested=self.large and 3 or work.actualSize and 1 or 1.7
+        return caption
+    end
+    local function dimensions(cfg) return cfg.width.." × "..cfg.healthHeight end
+    if plan and work.single then
+        draw(plan.config)
+        return "仅预览 · "..plan.label.." · "..dimensions(plan.config)
+    end
+    if plan then
+        -- Use one canvas and a single FitContent call for both halves.
+        draw(current)
+        local w,h,x,y=bounds(0,0)
+        local nt,nf=self.nt,self.nf
+        draw(plan.config)
+        local w2,h2,x2,y2=bounds(nt,nf)
+        local gap=math.max(94,math.max(w,w2)/2+18)
+        arrange(nt,nf,gap-x2,-y2,1)
+        local endT,endF=self.nt,self.nf
+        self.nt,self.nf=nt,nf
+        arrange(0,0,-gap-x,-y,1)
+        self.nt,self.nf=endT,endF
+        self.canvas:SetAlpha(1)
+        return "左 · 当前 "..dimensions(current).."       右 · "..plan.label.." "..dimensions(plan.config).."  ·  仅预览"
+    end
+    local draft=work.draft
+    local cfg=draft and draft.config or current
+    local caption=draw(cfg)
+    local friendly=mode==2 or mode==5
+    local visible=friendly and cfg.showFriendly or cfg.showHostile
+    -- Legacy scene IDs may have survived manual edits. Verify once per applied state.
+    if self.plateSourceState~=active then
+        local c=DFUI_PlatesCharacter
+        local id=c.selectedScene or c.defaultScene
+        local check=id and host:ScenePreview(id)
+        self.plateSourceState=active
+        self.plateSource=check and not check.rows[1] and id or nil
+    end
+    local source=self.plateSource and plateText(self.plateSource) or "自定义"
+    return (draft and "未应用 · " or "当前生效 · "..source.." · ")..dimensions(cfg)
+        ..((visible=="hide" or string.find(caption or "",plateText("hidden"),1,true)) and " · 已隐藏，仅示例" or "")
+end
 function P:Plate(mode,actor,style)
     local lib=DFUI_Libs.libnameplate
     if not actor then
@@ -1321,7 +1372,7 @@ function P:Plate(mode,actor,style)
         end
         if self.hoverScene then return renderScene(self,self.hoverScene) end
         if mode>=8 then return renderScene(self,DFUI.PlateSettings.sceneOrder[mode-7]) end
-        style=DFUI.Plates.active and DFUI.Plates.active.config
+        style=self.styleOverride or DFUI.Plates.active and DFUI.Plates.active.config
     end
     local d=DFUI.tempDB.Nameplates
     local full=style
@@ -1430,7 +1481,7 @@ function P:Plate(mode,actor,style)
     if not visible then upper=math.max(size,(fontSize-h)/2) lower=upper end
     if style and style.guildName and mode<=3 then
         -- The friendly example represents a guildmate, the hostile one another guild.
-        local guild=text("<星辰>",-w/2,-h-4,w,guildSize+2,guildSize,font,nil,flags)
+        local guild=text("<公会名称>",-w/2,-h-4,w,guildSize+2,guildSize,font,nil,flags)
         guild:SetTextColor(DFUI.PlateSettings:GuildColor(friendly))
         if friendly then caption=caption.."  ·  "..plateText("guild") end
         lower=lower+guildSize+4

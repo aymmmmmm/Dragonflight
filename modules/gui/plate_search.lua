@@ -1,6 +1,13 @@
 -- DFUI native controls use the same typed catalog as the renderer.
 local S,P,D,T=DFUI.gui.Settings,DFUI.Plates,DFUI.PlateSettings,DFUI.tools
 local function ui(key) return D:SceneText(key) end
+-- The selected plate language can differ from both the client and its font pack.
+-- Use the bundled subset only for static translations, never unit names or input.
+local function translatedFont(lang)
+    if lang~=GetLocale() and (lang=="koKR" or lang=="ruRU" or lang=="zhTW") then
+        return DFUI:GetInfoOrCons("font").."PlateLabels.ttf"
+    end
+end
 local groups,sections={},{}
 local function kind(d)
     if d.kind=="boolean" then return "checkbox" end
@@ -28,7 +35,7 @@ for _,field in ipairs(P.fields) do
     local r=S:Add("full",field.path,18,groups[group],D:Label("zhCN",d),D.zhHints[d.id or d.key])
     r.oldGroup=D:Text("zhCN",d.group)
     r.legacy=D:Label("enUS",d).." "..(D.zhFormerLabels[d.id] or "")
-    if d.key=="plateLayout" then r.legacy=r.legacy.." 巨龙布局 Dragonflight layout" end
+    if d.key=="plateLayout" then r.legacy=r.legacy.." 紧凑布局 巨龙布局 Dragonflight layout" end
     r.kind,r.default,r.live,r.field=kind(d),field.default,true,field
     field.record=r
     r.editorGroup=group
@@ -37,6 +44,8 @@ end
 
 function S:PlateStore(r)
     local t=P.active and P.active.values
+    local w=self.base and self.base.workspace
+    if w and w.draft and P:SceneBound(w.draft) then t=w.draft.values end
     local parts=r.field.parts
     if not t then return end
     for i=1,table.getn(parts)-1 do t=t[parts[i]] end
@@ -134,7 +143,7 @@ local function createRow(f,field)
     T.UntrackFont(row.label)
     local w
     local function commit(value)
-        if d.key=="menuFontSize" then f.focus=field end
+        if d.key=="menuFontSize" and not (S.base.workspace and S.base.workspace.v2) then f.focus=field end
         if r.kind=="list" and S.base.workspace and not string.find(value,"%S") and S:Values(r)~="" then
             w:SetText((S:Values(r)))
             S.base.workspace:Ask(r,D:Label(D:SceneLanguage(),d).."\n\n"..ui("clearList"),function() P:Edit(field,"") end)
@@ -184,6 +193,7 @@ local function createRow(f,field)
                 local state=P.active
                 local original=S:Values(r)
                 local work=S.base and S.base.workspace
+                local config=work and work.draft and work.draft.config or state.config
                 local history=work and S:HistoryCopy()
                 local undo=work and work.undo
                 local db=DFUI.tempDB
@@ -199,7 +209,7 @@ local function createRow(f,field)
                     commit(string.format("%.3f,%.3f,%.3f,%.3f",red,green,blue,1-OpacitySliderFrame:GetValue()))
                 end
                 picker.hasOpacity=1
-                picker.opacity=1-state.config[d.key.."Alpha"]
+                picker.opacity=1-config[d.key.."Alpha"]
                 picker.func,picker.opacityFunc=update,update
                 picker.cancelFunc=function()
                     ready=false
@@ -212,7 +222,7 @@ local function createRow(f,field)
                         end
                     end
                 end
-                picker:SetColorRGB(unpack(state.config[d.key]))
+                picker:SetColorRGB(unpack(config[d.key]))
                 ShowUIPanel(picker)
                 ready=true
             end)
@@ -255,7 +265,8 @@ local function createRow(f,field)
         local label=D:Label(c.settingsLanguage,d)
         if unsupported(d) then label=label.." · SuperWoW" end
         if r.kind=="text" and not (S.base.workspace and f==S.base.workspace.content) then label=label.." ("..d.spec[1].."–"..d.spec[2]..")" end
-        local font=D:FontPath(c.menuFont,GetLocale(),c.regionFont)
+        local fallback=translatedFont(c.settingsLanguage)
+        local font=fallback or D:FontPath(c.menuFont,GetLocale(),c.regionFont)
         if S.base.workspace and f==S.base.workspace.content then
             self.label:SetFont(font,c.menuFontSize,"")
             DFUI.Typography.Shadow(self.label)
@@ -268,7 +279,8 @@ local function createRow(f,field)
             elseif value=="0" then value="hide" end
             w.selectedValue=value
             local display=w.choiceLabel(value)
-            local path=T.GUIFont()
+            w.dfMenuFont=fallback
+            local path=fallback or T.GUIFont()
             local size=DFUI.Typography.Fit(display,w:GetWidth()-16,path,T.ScaledSize(12),"OUTLINE",9)
             w.text:SetFont(path,size,"OUTLINE")
             w.text:SetText(display)

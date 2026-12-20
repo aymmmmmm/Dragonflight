@@ -85,7 +85,7 @@ local tags = {
 local shortcuts={
     {"头像大小","Player.frameScale","自己头像 人物头像"},
     {"目标增益与减益","Auras.targetBuffs","目标buff"},
-    {"团队框架大小","Raid.width","团框大小 团队血条"},
+    {"团队框体大小","Raid.width","团框大小 团队血条 团队框架大小"},
     {"姓名板模式","Nameplates.renderMode","头顶血条 敌人血条 姓名版"},
     {"动作条大小","Bars.mainBarScale","技能栏大小 技能条大小"},
     {"背包布局","Bags.inventoryMode","整合背包 合并背包 大背包"},
@@ -304,9 +304,9 @@ function S:Conflict(r)
     if r.m=="Raid" then
         local owner,both=n:RaidOwner()
         if both then
-            return conflictWith(owner,"两套外部团队框架同时启用，DFUI 已暂停。请只保留一套并重载。")
+            return conflictWith(owner,"两套外部团队框体同时启用，DFUI 已暂停。请只保留一套并重载。")
         elseif owner then
-            return conflictWith(owner,"DFUI 团队框架已暂停，设置仍会保存。\n如需使用 DFUI，请关闭外部团队框架并重载。")
+            return conflictWith(owner,"DFUI 团队框体已暂停，设置仍会保存。\n如需使用 DFUI，请关闭外部团队框体并重载。")
         end
         return
     end
@@ -418,7 +418,7 @@ local topics={
     [12]={Micro="按钮与间距",["外观"]="颜色与图标",["功能调整"]="帧率与延迟"},
     [13]={Map="小地图",Collector="缩放与按钮",WorldMap="世界地图",["地图缩放"]="缩放与按钮",
         ["信息栏"]="地区与时间",["小地图文字设置"]="地区与时间",["信息栏区域"]="地区与时间",["信息栏时间"]="地区与时间"},
-    [14]={Player="玩家头像",Target="目标头像",Mini="小队、宠物与目标的目标",Focus="焦点头像",
+    [14]={Player="玩家框体",Target="目标框体",Mini="小队、宠物与目标的目标",Focus="焦点框体",
         ["战斗效果"]="战斗与休息",["休息效果"]="战斗与休息",PVPIcon="战斗与休息",
         ["玩家"]="玩家光环",["目标"]="目标光环",["队伍"]="队伍光环",["宠物"]="宠物光环",
         Auras="独立增益栏",Colors="职业与资源颜色",HealPredict="治疗预读",Shield="护盾吸收"},
@@ -432,7 +432,7 @@ local topicOrder={
     [11]={"设置窗口","镜头与外观","错误与警报","鼠标提示","装备与对比","拾取与投骰","宏命令"},
     [12]={"按钮与间距","颜色与图标","帧率与延迟"},
     [13]={"小地图","世界地图","地区与时间","缩放与按钮"},
-    [14]={"玩家头像","目标头像","焦点头像","小队、宠物与目标的目标","玩家光环","目标光环","队伍光环","宠物光环","独立增益栏","战斗与休息","职业与资源颜色","治疗预读","护盾吸收"},
+    [14]={"玩家框体","目标框体","焦点框体","小队、宠物与目标的目标","玩家光环","目标光环","队伍光环","宠物光环","独立增益栏","战斗与休息","职业与资源颜色","治疗预读","护盾吸收"},
     [15]={"经验条","声望条","外观与字体"},
 }
 local formerTopics={
@@ -582,10 +582,10 @@ local related={
     ["鼠标提示"]={{"物品提示","Items.itemDetails"},{"装备对比","ItemCompare.enableItemCompare"}},
     ["拾取与投骰"]={{"自动拾取","Loot.autoloot"},{"自动投骰","Assist.autoRoll"},{"拾取绑定","Loot.autopickup_bop"}},
     ["拾取与尸体"]={{"拾取窗口","Loot.scale"},{"自动投骰","Assist.autoRoll"}},
-    ["玩家头像"]={{"玩家光环","Auras.playerBuffs"},{"治疗预读","HealPredict.predictOverheal"},{"护盾吸收","Shield.shieldShowBar"}},
-    ["目标头像"]={{"目标光环","Auras.targetBuffs"},{"目标施法条","TargetCast.showBar"},{"姓名板","Nameplates.renderMode"}},
-    ["目标光环"]={{"目标头像","Target.frameScale"},{"独立增益栏","Auras.buffBarMode"}},
-    ["玩家光环"]={{"玩家头像","Player.frameScale"},{"独立增益栏","Auras.buffBarMode"}},
+    ["玩家框体"]={{"玩家光环","Auras.playerBuffs"},{"治疗预读","HealPredict.predictOverheal"},{"护盾吸收","Shield.shieldShowBar"}},
+    ["目标框体"]={{"目标光环","Auras.targetBuffs"},{"目标施法条","TargetCast.showBar"},{"姓名板","Nameplates.renderMode"}},
+    ["目标光环"]={{"目标框体","Target.frameScale"},{"独立增益栏","Auras.buffBarMode"}},
+    ["玩家光环"]={{"玩家框体","Player.frameScale"},{"独立增益栏","Auras.buffBarMode"}},
     ["小队、宠物与目标的目标"]={{"小队光环","Auras.partyBuffs"},{"宠物光环","Auras.petBuffs"},{"团队布局","Raid.width"}},
     ["治疗预读"]={{"团队治疗预读","Raid.prediction"},{"护盾吸收","Shield.shieldShowBar"}},
     ["宏命令"]={{"宏名称","Bars.macroShow"},{"宏字符上限","SuperWoW.macroExtend"}},
@@ -854,7 +854,7 @@ function S:Describe(r)
         r.path=page..(label=="常用" and " / " or " / 更多设置 / ")..label
     end
     if route then
-        r.path=route.object.section.." / "..route.object.name.." / "..route.name
+        r.path=(route.object.breadcrumb or route.object.section.." / "..route.object.name).." / "..route.name
         r.object=route.object.name
     end
     if r.m=="full" and not route then r.path=self.base.tabs[9].." / 姓名板 / "..r.path end
@@ -882,7 +882,7 @@ task("头像文字颜色","Player.textColoringHealth Player.textColoringResource
 task("玩家血量字体 自己血量字体","Player.healthSize Player.frameFont")
 task("目标血量字体","Target.healthSize Target.frameFont")
 task("头像大小 头像缩放","Player.frameScale Target.frameScale Mini.partyFrameScale Mini.petFrameScale Focus.focusFrameScale")
-task("血条大小 血条尺寸","full.nameplates.width full.nameplates.heighthealth Player.frameScale Target.frameScale Raid.width Raid.height")
+task("血条 血条大小 血条尺寸","full.nameplates.width full.nameplates.heighthealth Player.frameScale Target.frameScale Raid.width Raid.height")
 task("头顶血条大小 姓名板大小 敌人血条大小 怪物血条大小","full.nameplates.width full.nameplates.heighthealth Nameplates.renderMode")
 task("血条宽度 姓名板宽度 头顶血条宽度","full.nameplates.width")
 task("血条高度 姓名板高度 头顶血条高度","full.nameplates.heighthealth")
@@ -893,13 +893,13 @@ task("头顶血条 姓名板","Nameplates.renderMode full.nameplates.showhostile
 task("敌人血条","Nameplates.renderMode full.nameplates.showhostile Ui.showPlates")
 task("友方血条 友方姓名板","full.nameplates.showfriendly")
 task("敌方血条 敌方姓名板","full.nameplates.showhostile")
-task("自己头像 玩家头像大小 人物头像大小 自己头像大小 玩家血条大小 自己血条大小","Player.frameScale")
-task("目标头像大小 目标血条大小","Target.frameScale")
+task("玩家框体大小 自己头像 玩家头像大小 人物头像大小 自己头像大小 玩家血条大小 自己血条大小","Player.frameScale")
+task("目标框体大小 目标头像大小 目标血条大小","Target.frameScale")
 task("小队头像 小队头像大小 队伍头像大小 小队血条 小队血条大小","Mini.partyFrameScale Raid.partyMode")
 task("宠物头像 宠物头像大小 宠物血条 宠物血条大小","Mini.petFrameScale")
-task("焦点头像 焦点头像大小 焦点框架大小","Focus.focusFrameScale")
+task("焦点框体大小 焦点头像 焦点头像大小 焦点框架大小","Focus.focusFrameScale")
 task("目标的目标 目标的目标大小","Mini.totFrameScale Tooltip.showTargetTarget")
-task("团框大小 团队框架大小 团框血条 团队血条大小","Raid.width Raid.height Raid.scale")
+task("团框大小 团队框体大小 团队框架大小 团框血条 团队血条大小","Raid.width Raid.height Raid.scale")
 task("团框缩放 团队缩放","Raid.scale")
 task("小队转团队 小队用团框 团队模式","Raid.partyMode Raid.hideParty")
 task("治疗预读 预估治疗","HealPredict.enabled Raid.prediction Raid.healDisplay")
@@ -1303,6 +1303,13 @@ end
 function S:Jump(r)
     if not r then return end
     if r.action then
+        if type(DFUI.Interaction)~="table" or type(DFUI.Interaction.Open)~="function" then
+            local message="编辑与绑定模块未加载，请重启游戏后重试。"
+            if self.base and self.base.workspace and self.base.mainFrame:IsShown() then
+                self.base.workspace:Feedback(message,"error")
+            elseif DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("DFUI "..message) end
+            return
+        end
         if self.edit then self.edit:ClearFocus() end
         DFUI.Interaction:Open(r.action)
         return
@@ -1431,8 +1438,8 @@ end
 local function resultSection(r)
     if r.tab==4 then return "模块开关" end
     if r.field or r.m=="Nameplates" or r.id=="Ui.showPlates" then return "头顶姓名板" end
-    if r.topic=="玩家头像" or r.topic=="目标头像" then return "玩家与目标头像" end
-    if r.tab==5 then return "团队框架" end
+    if r.topic=="玩家框体" or r.topic=="目标框体" then return "玩家和目标框体" end
+    if r.tab==5 then return "团队框体" end
     return r.topic or S.base.tabs[r.tab]
 end
 local function resultHeadings(s,n)
@@ -1786,6 +1793,7 @@ function S:Open(query,typing)
     T.CloseDropDown()
     if self.confirm:IsShown() then self.edit:ClearFocus() return end
     if not self.base.mainFrame:IsShown() and self.base.OpenConfig then self.base:OpenConfig() end
+    if self.base.workspace then return self.base.workspace:Search(query) end
     self:SizeResults()
     self.panel:Show()
     self.edit.hint:Hide()

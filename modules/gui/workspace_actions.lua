@@ -63,15 +63,18 @@ function W:ReloadStatus()
         self.pendingBtn:Hide()
         self.reloadBtn:Hide()
     end
+    if self.bar then self:Footer() end
 end
 function W:Feedback(text,status)
     if self.undo and not valid(self.undo) then self.undo=nil end
-    if self.undo then self.undoBtn:Show() else self.undoBtn:Hide() end
+    if self.undo and not self.v2 then self.undoBtn:Show() else self.undoBtn:Hide() end
     local tint=status=="error" and {1,.58,.55} or status=="ok" and {.5,.85,.73} or {.95,.74,.46}
     self.notice:SetTextColor(unpack(tint))
     self.notice:SetText(DFUI.TruncateToWidth(text or "",self.width-680,self.notice))
+    if self.bar then self:Footer() end
 end
 function W:ProfileChanged()
+    if self.v2 then self.draft=nil self:LeaveReview() end
     self:Invalidate()
     self:Recount()
     S:Dismiss()
@@ -95,6 +98,7 @@ local function safe(r,old)
 end
 function W:Changed(r,before,after)
     if not r then return end
+    if r.workspaceControl then S:Sync(r) end
     if requires(r) then
         self.pending[r.id]=self.loaded[r.id]~=after and true or nil
         self:ReloadStatus()
@@ -242,13 +246,18 @@ function W:UpdateTabs()
 end
 local function filters() W:UpdateTabs() end
 function W:Filter(key)
+    if self.v2 then
+        if key=="recent" then S.changed=nil else S.recent=nil end
+    end
     S.pendingOnly=nil
     S[key]=not S[key]
+    if self.v2 and not S[key] and S.edit:GetText()=="" then return self:ExitSearch() end
     filters()
     self:Search()
 end
 function W:Search(query,keep)
     if self.modal:IsShown() then return end
+    if self.v2 and self.review then self:Review() end
     local b=self.base
     if not b.mainFrame:IsShown() then b:OpenConfig() end
     T.CloseDropDown()
@@ -271,6 +280,7 @@ function W:Search(query,keep)
     self:UpdateTabs()
     self.back:Hide()
     self.placeholder:Hide()
+    if self.v2 then return self:Results(keep) end
     self.body:Hide()
     DFUI.gui.Samples:Close()
     b.scrollFrame:Hide() b.slider:Hide()
@@ -306,6 +316,12 @@ function W:ExitSearch()
         S:Dismiss()
         S.edit:ClearFocus()
         self.body:Show()
+        if self.v2 then
+            self:Clear()
+            self.resultBack:Hide()
+            self:Header(self.current)
+            self:ShowSheet(self.sheet)
+        end
         self:Feedback("")
         return
     end
@@ -323,9 +339,11 @@ function W:ExitSearch()
     if saved and self.current.tab then self.base:SyncScrollRange(saved.scroll) end
 end
 function W:Escape()
-    if self.modal:IsShown() then self.modal:Hide()
+    if self.saveShade and self.saveShade:IsShown() then self.saveShade:Hide()
+    elseif self.modal:IsShown() then self.modal:Hide()
     elseif T.DropDownOpen() then T.CloseDropDown()
     elseif self.searching then self:ExitSearch()
+    elseif self.review then self:Review()
     elseif self.sheet then self:ReturnToProfiles()
     elseif DFUI.gui.Samples.ask and DFUI.gui.Samples.ask:IsShown() then
         DFUI.gui.Samples.source=nil DFUI.gui.Samples.ask:Hide() self:Refresh()
@@ -381,18 +399,63 @@ function W:InitActions()
     end
     self.back=place(button(title,"返回结果",110,function() W:Search(nil,true) end),title,362,35)
     self.back:Hide()
+    -- 1.12 lacks the retail HasFocus API. Mirror SearchBoxTemplate
+    -- from the edit box events without changing the user's query.
+    local focused=false
+    local function updateSearchIcon()
+        local active=edit:GetText()~="" or (W.v2 and focused)
+        if W.v2 then
+            local shade=active and 1 or .6
+            edit.glass:SetVertexColor(shade,shade,shade)
+        end
+        if active then clear:Show() else clear:Hide() end
+    end
     edit:SetScript("OnTextChanged",function()
-        if edit:GetText()=="" then clear:Hide() else clear:Show() end
-        if not W.settingText then S.pendingOnly=nil W:Search() end
+        updateSearchIcon()
+        if not W.settingText then
+            S.pendingOnly=nil
+            if W.v2 and edit:GetText()=="" and not S.recent and not S.changed then
+                if W.origin then W:ExitSearch() end
+            else W:Search() end
+        end
     end)
-    edit:SetScript("OnEditFocusGained",function() W.placeholder:Hide() end)
-    edit:SetScript("OnEditFocusLost",function() if edit:GetText()=="" then W.placeholder:Show() end end)
+    edit:SetScript("OnEditFocusGained",function()
+        focused=true
+        updateSearchIcon()
+        W.placeholder:Hide()
+    end)
+    edit:SetScript("OnEditFocusLost",function()
+        focused=false
+        updateSearchIcon()
+        if edit:GetText()=="" then W.placeholder:Show() end
+    end)
+    if self.v2 then
+        clear:SetScript("OnClick",function() edit:SetText("") edit:ClearFocus() end)
+    end
     edit:SetScript("OnEscapePressed",function()
         edit:ClearFocus()
         if W.origin or W.modal:IsShown() or T.DropDownOpen() then W:Escape() end
     end)
+    if self.v2 then
+        edit:SetScript("OnTabPressed",function()
+            if not W.searching or not S.results[1] then return end
+            local n=table.getn(S.results)
+            local i=(W.resultIndex or (IsShiftKeyDown() and n+1 or 0))+(IsShiftKeyDown() and -1 or 1)
+            if i<1 then i=n elseif i>n then i=1 end
+            if i>(W.limit or 24) then
+                W.limit=math.ceil(i/24)*24
+                W:Results(true)
+            end
+            local row=W.visible[i]
+            if row then
+                W.resultIndex=i
+                W.base:SyncScrollRange(math.max(0,row.yTop-36))
+                S:Flash(row)
+            end
+        end)
+    end
     edit:SetScript("OnEnterPressed",function()
-        if not W.searching then W:Search() else S:Jump(S.rows[1].entry) end
+        if not W.searching then W:Search() elseif W.v2 then S:Jump(S.results[W.resultIndex or 1]) else S:Jump(S.rows[1].entry) end
     end)
     self.settingText=true
     edit:SetText("")
@@ -496,6 +559,13 @@ end
 function W:GuardChoice(m,k,value,apply)
     local r=S.entries[m.."."..k]
     if not r or not r.widget or (value==S:Values(r) and m~="Loot") then return false end
+    local c=DFUI_PlatesCharacter
+    if self.v2 and m=="Nameplates" and (k=="renderMode" or k=="enabled") and
+        (self.draft or c and (c.pendingStyle or c.pendingScene)) then
+        S:Sync(r)
+        self:Feedback("请先处理姓名板草稿或待重载计划")
+        return true
+    end
     if (m=="Nameplates" or r.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external" then
         S:Sync(r)
         self:Feedback("此设置由外部插件控制","error")
@@ -508,7 +578,7 @@ function W:GuardChoice(m,k,value,apply)
         text="确认启用这项自动操作？"
     end
     if not text then return false end
-    if r.widget.text then S:Sync(r) else r.widget:SetChecked((S:Values(r))) end
+    if r.widget.text or r.workspaceControl then S:Sync(r) else r.widget:SetChecked((S:Values(r))) end
     self:Ask(r,r.title.."\n\n"..text,function()
         if apply then apply() else S:Write(m,k,value,r.tab==4) end
         S:Sync(r)

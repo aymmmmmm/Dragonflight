@@ -46,6 +46,53 @@ end
 
 -- The title can stay visible while minimized. Keep the top corners on it,
 -- independent of the lower frame. The inner separator belongs to the rail.
+-- Transient zoom only. The settings title is a sibling, the HUD manager
+-- is a child of the editing overlay. Neither should resize the game UI.
+function skin.WindowGestures(panel,handle,resize,reset)
+    local grip=CreateFrame("Button",nil,panel)
+    grip:SetWidth(16) grip:SetHeight(16)
+    grip:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-5,5)
+    grip:SetFrameLevel(panel:GetFrameLevel()+8)
+    grip:SetNormalTexture(root.."meter\\grip.tga")
+    grip:SetHighlightTexture(root.."meter\\grip-hover.tga")
+    local function stop()
+        grip:SetScript("OnUpdate",nil)
+    end
+    grip:SetScript("OnMouseUp",stop)
+    grip:SetScript("OnHide",stop)
+    grip:SetScript("OnMouseDown",function()
+        if arg1~="LeftButton" then return end
+        local x,y=GetCursorPosition()
+        local start,w,h=panel:GetScale(),panel:GetWidth(),panel:GetHeight()
+        local unit=UIParent:GetEffectiveScale()
+        grip:SetScript("OnUpdate",function()
+            local mx,my=GetCursorPosition()
+            local dx,dy=(mx-x)/w,(y-my)/h
+            resize(start+(math.abs(dx)>math.abs(dy) and dx or dy)/unit)
+        end)
+    end)
+    handle:EnableMouseWheel(true)
+    handle:SetScript("OnMouseWheel",function()
+        if IsControlKeyDown() then resize(panel:GetScale()+arg1*.05) end
+    end)
+    local down=handle:GetScript("OnMouseDown")
+    local last,lx,ly
+    handle:SetScript("OnMouseDown",function()
+        if arg1~="LeftButton" then return end
+        local now=GetTime()
+        local x,y=GetCursorPosition()
+        if last and now-last<.32 and math.abs(x-lx)+math.abs(y-ly)<6 then
+            last=nil
+            panel:StopMovingOrSizing()
+            reset()
+        else
+            last,lx,ly=now,x,y
+            if down then down() end
+        end
+    end)
+    return grip
+end
+
 function skin.Window(work,title,main,rail,height)
     -- The Escape menu has a fixed title and body on the same frame.
     local single=title==main
@@ -76,12 +123,28 @@ function skin.Window(work,title,main,rail,height)
         lower:SetPoint(point,main,point,x,single and -32 or 0)
         lower:SetPoint(bottom,main,bottom,x,27)
     end
-    local pad=single and 10 or work.rail and 8 or 17
+    -- Options_InnerFrame, 10.1.0.50000 atlas 733 / member 14460.
+    -- Its separator and edge gradients are already baked into the image.
+    if work.v2 and not single then
+        local inner=main:CreateTexture(nil,"ARTWORK")
+        if DFUI.TrySetTexture(inner,art.."options-101.tga") then
+            inner:SetTexCoord(1/1024,887/1024,147/1024,765/1024)
+            inner:SetWidth(886) inner:SetHeight(618)
+            inner:SetPoint("TOPLEFT",main,"TOPLEFT",17,0)
+            work.innerFrame=inner
+            return
+        end
+        inner:Hide()
+    end
+    local pad=single and 10 or work.v2 and 17 or work.rail and 8 or 17
     local top=single and -32 or 0
     local l=corner(main,"inner-left","TOPLEFT",pad,top,32,height)
     local r=corner(main,"inner-right","TOPRIGHT",-pad,top,32,height)
     between(main,"inner-fill",l,r)
-    if rail then corner(rail,"inner-rule","TOPRIGHT",0,0,2,height) end
+    if rail then
+        local rule=corner(rail,"inner-rule","TOPRIGHT",0,0,2,height)
+        if work.v2 then rule:SetPoint("BOTTOMRIGHT",rail,"BOTTOMRIGHT",0,0) end
+    end
 end
 
 function skin.Group(parent,width,height)
@@ -167,7 +230,7 @@ function skin.Navigation(b,index)
     skin.ListEntry(b)
     b.marker=texture(b,"selected")
     b.marker:SetAllPoints(b)
-    if not index and b:GetWidth()==199 then
+    if not index and (b:GetWidth()==199 or b:GetWidth()==187) then
         for _,t in ipairs({b.marker,b.dfHighlight}) do
             t:ClearAllPoints()
             t:SetPoint("CENTER",b,"CENTER",0,0)

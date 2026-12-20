@@ -1,0 +1,304 @@
+local log=print
+if arg[4]=="fix" then DFUI_TEST_TOC="Dragonflight-Fix.toc" end
+local f=assert(io.open("tests/ui_settings.lua"))
+local src=f:read("*a") f:close()
+local cut=assert(string.find(src,"-- Enumerate the actual",1,true))
+local base,frames,run,fire=assert(loadstring(string.sub(src,1,cut-1).." return base,frames,run,fire"))()
+GameTooltip=CreateFrame()
+function GameTooltip:IsOwned(f) return self.owner==f and self:IsShown() end
+function GameTooltip:SetOwner(f) self.owner=f end
+GameMenuFrame=CreateFrame()
+local sw,sh,uiScale=1366,768,1
+function GetCVar(k)
+    if k=="gxResolution" then return sw.."x"..sh end
+    if k=="uiScale" then return tostring(uiScale) end
+    return "1"
+end
+function UIParent:GetEffectiveScale() return uiScale*sh/768 end
+function UIParent:GetWidth() return sw end
+function UIParent:GetHeight() return sh end
+run("Gui-assist") run("Gui-bugs") run("Gui-superwow")
+DFUI:SaveTempDB()
+run("Gui-prof")
+run("Gui-home") run("GUI-Dragonflight")
+local P,S,A=DFUI.Plates,DFUI.gui.Settings,DFUI.gui.Samples
+DFUI.tempDB.Nameplates.enabled=true
+DFUI.tempDB.Nameplates.renderMode="full"
+if DFUI_TEST_V2_LOAD then
+    DFUI_TEST_V2_LOAD()
+else
+    DFUI_PlatesCharacter={config={nameplates={width="112",heighthealth="8"},unknown={keep=1}}}
+end
+P:Login()
+base.enableWorkspace=true
+base:OpenConfig()
+local W=assert(base.workspace)
+local function click(b) fire(b,"OnClick") end
+assert(W.v2 and W.current.name=="概览")
+assert(W.innerFrame:GetWidth()==886 and W.innerFrame:GetHeight()==618)
+assert(W.titleClose:GetWidth()==24 and W.titleClose:GetHeight()==24)
+assert(S.edit.glass.rgb[1]==.6 and W.placeholder.rgb[1]==.35)
+fire(S.edit,"OnEditFocusGained")
+assert(S.edit.glass.rgb[1]==1 and S.edit.clearButton:IsShown())
+fire(S.edit,"OnEditFocusLost")
+assert(S.edit.glass.rgb[1]==.6 and not S.edit.clearButton:IsShown())
+assert(base.dragonText:GetText()=="DFUI 选项" and W.placeholder:GetText()=="搜索")
+for _,fill in ipairs({base.titleFill,base.leftTex}) do
+    local c=assert(fill.rgb)
+    assert(c[1]==77/255 and c[2]==76/255 and c[3]==82/255 and c[4]==.82)
+end
+if DFUI_TEST_V2_FIXTURE then return base,W,S,A,P,frames,run,fire end
+click(W.dashboard.links[1])
+local scaleRow=assert(W.rows["Player.frameScale"])
+local scaleEntry=S.entries[scaleRow.id]
+assert(scaleRow.input:GetParent()==scaleRow and scaleRow.input~=scaleEntry.widget)
+assert(scaleEntry.workspaceControl==scaleRow.input)
+local previous=scaleRow.input:GetValue()
+local changed=previous==1 and 1.1 or 1
+scaleRow.input:SetValue(changed)
+assert(math.abs(scaleEntry.widget:GetValue()-changed)<.001)
+S:Shortcut("Player","frameScale",previous)
+assert(math.abs(scaleRow.input:GetValue()-previous)<.001,previous.." -> "..scaleRow.input:GetValue().." db "..DFUI:GetTempDB("Player","frameScale"))
+W:Open("概览")
+click(W.dashboard.links[1])
+assert(W.rows[scaleRow.id].input==scaleRow.input and scaleRow.input:IsShown() and scaleRow:IsShown())
+click(W.objectButtons["姓名板"])
+assert(W.current.name=="完整姓名板" and A.shown)
+local r=S.entries["full.nameplates.width"]
+local row=assert(W.rows[r.id])
+do
+    local c=DFUI.Tweaks.Clone(P.active.config)
+    local previous=row.label:GetFont()
+    for _,lang in ipairs({"zhTW","ruRU","koKR"}) do
+        c.settingsLanguage=lang
+        row:Sync(c)
+        assert(row.fullLabel==DFUI.PlateSettings:Label(lang,r.field.def))
+        if lang~=GetLocale() then
+            assert(row.label:GetFont()==DFUI:GetInfoOrCons("font").."PlateLabels.ttf")
+        end
+    end
+    row:Sync(P.active.config)
+    assert(row.label:GetFont()==previous)
+end
+assert(row.slide.x+row.slide:GetWidth()+24+row.input:GetWidth()<=row:GetWidth()-70)
+assert(row.slide:GetWidth()==214 and row:GetWidth()==635)
+assert(W.routes["Chat.enabled"].object.name=="地图与聊天")
+assert(W.routes["Assist.masterOn"].object==W.objects["辅助功能"])
+row.slide:SetValue(135)
+assert(W.draft.config.width==135 and P.active.config.width==112)
+click(W.bar[1])
+assert(W.review=="draft" and W.candidate)
+click(W.bar[3])
+assert(not W.review and not W.draft)
+click(W.styles)
+W:Compare(P:ScenePreview("dragonflight"),DFUI.PlateSettings:SceneText("dragonflight"))
+assert(W.candidate and W.candidate.config.width==86)
+for i,change in ipairs(W.candidate.rows) do
+    if change.field.def.key=="plateLayout" and change.value=="dragonflight" then
+        assert(W.differences[i+1][3]:GetText()==DFUI.PlateSettings:SceneText("layoutOnly"))
+        assert(W.candidate.label~=W.differences[i+1][3]:GetText())
+    end
+end
+click(W.bar[2])
+click(W.modal.yes)
+assert(DFUI_PlatesCharacter.pendingStyle)
+local c=DFUI_PlatesCharacter
+local function login() P.active=nil P:Login() end
+click(W.bar[2])
+assert(not c.pendingStyle and not c.initialStyle and c.config.nameplates.width=="112")
+for _,key in ipairs({"dragonflight","sceneTank"}) do
+    click(W.styles)
+    W:Compare(P:ScenePreview(key),key)
+    click(W.bar[2]) click(W.modal.yes)
+    assert(c.pendingStyle and c.pendingStyle.scene==key)
+    login()
+    assert(not c.pendingStyle and c.selectedScene==key and P.active.config.width==86)
+    W:Refresh()
+end
+assert(table.getn(c.styleHistory)==2 and c.initialStyle.config.nameplates.width=="112")
+click(W.historyButton)
+assert(W.historyRail:IsShown() and W.candidate.historyKey==c.initialStyle)
+click(W.bar[2]) click(W.modal.yes)
+login() W:Refresh()
+assert(P.active.config.width==112 and c.config.unknown.keep==1 and table.getn(c.styleHistory)==3)
+click(W.bar[1])
+assert(W.saveShade:IsShown() and not W.review)
+W.saveBox:SetText("   ") W:SaveStyle() assert(W.saveShade:IsShown())
+W.saveBox:SetText("副本") W:SaveStyle() assert(W.review=="styles")
+assert(DFUI_PlatesAccount.profiles["副本"].nameplates.width=="112")
+W:Review()
+click(W.tabs[6])
+assert(W.plateTab==6)
+W:Search("血条")
+assert(W.searching and S.results[1]==r and row:IsShown())
+W:Search("full.nameplates.width")
+assert(row:IsShown())
+row.slide:SetValue(136)
+click(row.star)
+W:ExitSearch()
+assert(W.plateTab==6 and W.draft.config.width==136)
+W:Open("我的收藏")
+assert(row:IsShown() and row.input:GetText()=="136")
+click(W.bar[1]) click(W.bar[2]) click(W.modal.yes)
+assert(not W.draft and P.active.config.width==136 and c.initialStyle.config.nameplates.width=="112")
+W:Filter("recent")
+assert(S.results[1]==r)
+W:ExitSearch()
+local original=DFUI.Tweaks.Clone(c)
+local data=DFUI.Tweaks.Clone(DFUI.tempDB)
+local first=DFUI.Tweaks.Clone(DFUI_PROFILES)
+for _,scale in ipairs({1,.8}) do
+uiScale=scale
+for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
+    sw,sh=size[1],size[2]
+    W:Clamp(99999,99999)
+    local main=base.mainFrame
+    local factor=UIParent:GetEffectiveScale()*main:GetScale()
+    assert((main.x+920)*factor<sw and (main.y+724)*factor<sh)
+    W:Clamp(-90,-90)
+    assert(main.x>=4 and main.y>=4)
+    assert(base.mainFrame:GetWidth()==920 and base.mainFrame:GetHeight()==660 and base.titleFrame:GetHeight()==64)
+    assert(W.body.x==233 and W.rail.w==199 and W.rail.x==18 and W.rail.y==-12 and W.rail.h==602 and S.edit.w==350)
+    W:Open("姓名板")
+    assert(A.panel.w==645 and A.panel.h==192)
+    local seen={}
+    for _,tab in ipairs(W.tabs) do
+        click(tab)
+        for _,entry in ipairs(W.visible) do
+            if entry.id then seen[entry.id]=true end
+        end
+    end
+    for _,field in ipairs(P.fields) do assert(seen[field.record.id],field.path) end
+    for i=1,14 do click(A.object) assert(A.mode<=7 and not c.pendingScene and not c.pendingStyle) end
+    click(W.styles)
+    assert(W.library:IsShown() and W.library:GetWidth()==172 and W.listWidth==457)
+    assert(W.library.x+W.library:GetWidth()+16+W.listWidth==645)
+    assert(W.singleButton.x+W.singleButton.w<=W.originalSize.x)
+    assert(W.originalSize.x+W.originalSize.w<=A.resize.x and A.resize.x+A.resize.w<=645)
+    for _,scene in ipairs(DFUI.PlateSettings.sceneOrder) do
+        click(W.choices[scene])
+        assert(W.candidate.scene==scene and W.choices[scene].marker:IsShown())
+        assert(W.candidate.rows[1] and W.differences[2]:IsShown())
+        for _,row in ipairs(W.visible) do assert(row.w==457 and row.yTop+row.h<=W.content.h) end
+    end
+    click(A.resize)
+    assert(-W.library.y+W.library.h<=W.body.h)
+    click(W.reviewBack)
+    assert(not W.library:IsShown() and W.listWidth==645 and not A.large)
+    log(sw,sh,GetLocale(),arg[2],scale,main:GetScale(),factor)
+end
+end
+assert(W.SameSnapshot(c,original))
+assert(W.SameSnapshot(data,DFUI.tempDB) and W.SameSnapshot(first,DFUI_PROFILES))
+if arg[1]=="zhCN" and arg[2]=="1.0" then
+    W:Open("档案")
+    local profile=base.scrollChildren[3].profile
+    click(profile.exportBtn)
+    assert(W.sheet and not base.scrollFrame:IsShown())
+    W:Escape()
+    assert(W.current.name=="档案" and not W.sheet)
+    W:Open("迁移与恢复")
+    assert(W.sheet)
+    W:Escape()
+    local routed={}
+    for name,obj in pairs(W.objects) do
+        local page=W.folders[name]
+        assert(W.objectButtons[page and page[1] or name],name.." has no navigation")
+        for _,group in ipairs(obj.groups) do
+            for _,key in ipairs(group.ids) do
+                assert(not routed[key] and W.routes[key]==group,key.." has ambiguous ownership")
+                routed[key]=true
+            end
+        end
+        if not obj.tab and name~="迁移与恢复" then
+            W:Open(name)
+            for _,group in ipairs(obj.groups) do
+                for _,id in ipairs(group.ids) do assert(S.entries[id],id) end
+            end
+        end
+    end
+    S:Jump(S.entries["Nameplates.renderMode"])
+    assert(W.current.name=="完整姓名板" and W.modeButton:IsShown())
+    W:Search("Nameplates.renderMode")
+    assert(W.rows["Nameplates.renderMode"]:IsShown())
+    W:ExitSearch()
+    local count=0
+    for id in pairs(S.entries) do assert(routed[id] and W.routes[id] and W.rows[id],id) count=count+1 end
+    log("PASS routes",count)
+    W:Open("团队工具")
+    assert(base.selectedTab==5 and base.scrollFrame.child==base.scrollChildren[5])
+    W:Open("姓名板")
+    click(W.tabs[1])
+    assert(not P:Edit(r.field,"99999") and not W.draft)
+    for i=1,12 do
+        assert(P:Edit(r.field,tostring(100+i)))
+        W:Review("draft") W:CommitReview() click(W.modal.yes)
+        assert(P.active.config.width==100+i)
+    end
+    assert(table.getn(c.styleHistory)==10 and c.initialStyle.config.nameplates.width=="112")
+    assert(c.styleHistory[1].config.nameplates.width=="111")
+    click(W.historyButton)
+    local rail=W.historyRail
+    assert(rail.pages==2 and rail.page==1 and rail.rows[3].entry==c.styleHistory[1])
+    click(rail.next) click(rail.rows[7])
+    assert(rail.page==2 and rail.rows[7].marker:IsShown() and W.candidate.historyKey==c.styleHistory[10])
+    click(rail.rows[1])
+    assert(W.candidate.historyKey==c.initialStyle and not c.pendingStyle)
+    local previousOwner=c.styleHistory[10].player
+    c.styleHistory[10].player="other"
+    click(rail.rows[7])
+    assert(not W.candidate and not W.bar[2]:IsShown() and not c.pendingStyle)
+    c.styleHistory[10].player=previousOwner
+    click(rail.prev) click(W.styles)
+    assert(not rail:IsShown() and W.library:IsShown())
+    click(W.reviewBack)
+    local before=DFUI.Tweaks.Clone(c.config)
+    assert(not P:CommitStyle(P:StylePlan(c.config,"相同"),true))
+    local function stage()
+        local plan=assert(P:ScenePreview("sceneTank"))
+        plan.label="坦克"
+        assert(P:CommitStyle(plan,true))
+    end
+    stage()
+    local owner=UnitName("player")
+    local profile=DFUI_CUR_PROFILE[owner]
+    DFUI_CUR_PROFILE[owner]="different"
+    login()
+    assert(c.pendingStyle and W.SameSnapshot(c.config,before))
+    P:CancelStyle()
+    DFUI_CUR_PROFILE[owner]=profile
+    stage()
+    c.pendingStyle.config.nameplates.width="117"
+    login()
+    assert(c.pendingStyle and W.SameSnapshot(c.config,before))
+    P:CancelStyle()
+    stage()
+    c.config.unknown.keep=10
+    login()
+    assert(c.pendingStyle and c.config.unknown.keep==10 and P.active.config.width==112)
+    P:CancelStyle()
+    stage()
+    ShaguPlates={}
+    login()
+    assert(not P.active and c.pendingStyle and c.config.unknown.keep==10)
+    ShaguPlates=nil
+    P:CancelStyle()
+    login()
+    assert(P.active.config.width==112)
+    local orig=DFUI.Tweaks.Clone(c)
+    DFUI_PlatesAccount.profiles["副本"].nameplates.width="122"
+    local plan=P:StylePlan(DFUI_PlatesAccount.profiles["副本"],"副本")
+    assert(plan.rows[1])
+    plan.named="副本"
+    DFUI_PlatesAccount.profiles["副本"].nameplates.width="111"
+    assert(not P:CommitStyle(plan,true) and W.SameSnapshot(c,orig))
+    DFUI.tempDB.Nameplates.renderMode="basic"
+    W:Open("姓名板")
+    assert(W.current.name=="姓名板" and not W.historyButton:IsShown())
+    W.modeButton:StepChoice(-1)
+    assert(W.modal:IsShown())
+    click(W.modal.yes)
+    assert(DFUI.tempDB.Nameplates.renderMode=="full" and W.current.name=="完整姓名板")
+    log("PASS history, pending conflicts, invalid, profile, external ownership and partial mode")
+end
+log("PASS V2")

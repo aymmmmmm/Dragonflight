@@ -193,7 +193,7 @@ local function createDialog(grid)
             title:SetText("NotGrid 迁移预览 · "..p.name)
             hint:SetText("光环按位置迁移名称、反向显示和颜色。")
             foot:SetText("迁移结果会保存为新档案，当前档案和 NotGrid 设置保持不变。待核对的设置保留原值。")
-            help:SetHelp("NotGrid 迁移","点击选择设置，悬停查看数值。切换档案后，若仍显示其他插件的团队框架，请停用对应插件并重载界面。")
+            help:SetHelp("NotGrid 迁移","点击选择设置，悬停查看数值。切换档案后，若仍显示其他插件的团队框体，请停用对应插件并重载界面。")
             self.apply:Hide() self.copy:Hide()
             if p.saved then
                 self.saveGrid:Hide()

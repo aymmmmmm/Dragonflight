@@ -39,8 +39,8 @@ DFUI:NewMod("Menu", 1, function()
     local groups = {
         {
             {"DFUI 设置", settings},
-            {"编辑模式", function() DFUI.Interaction:Open("editor") end},
-            {"快捷绑定", function() DFUI.Interaction:Open("binding") end},
+            {"编辑模式", function() DFUI.gui.Settings:Jump({action="editor"}) end},
+            {"快捷绑定", function() DFUI.gui.Settings:Jump({action="binding"}) end},
             {"插件管理", addons},
         },
         {

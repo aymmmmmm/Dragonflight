@@ -25,9 +25,9 @@ DFUI:NewMod("Gui-mods", 3, function()
     }
 
     local labels = {
-        Player="玩家框架", Target="目标框架", Mini="迷你框架", Auras="光环", PVPIcon="PvP 图标",
-        HealPredict="治疗预读", Shield="护盾吸收", Raid="团队框架", TargetCast="目标施法",
-        Nameplates="姓名板", Focus="焦点框架", Bars="动作条", Orbs="血球与蓝球", RangeIndicator="距离指示",
+        Player="玩家框体", Target="目标框体", Mini="小型框体", Auras="光环", PVPIcon="PvP 图标",
+        HealPredict="治疗预读", Shield="护盾吸收", Raid="团队框体", TargetCast="目标施法",
+        Nameplates="姓名板", Focus="焦点框体", Bars="动作条", Orbs="血球与蓝球", RangeIndicator="距离指示",
         ComboPoints="连击点", Cooldowns="冷却数字", Map="小地图", Cast="施法条", Xprep="经验与声望",
         Micro="微型菜单", Chat="聊天", Tooltip="提示框", Bags="背包", Loot="拾取", Items="物品增强",
         WorldMap="世界地图", MacroTools="宏增强", Collector="按钮收纳", Bank="银行", Character="角色",
@@ -46,7 +46,7 @@ DFUI:NewMod("Gui-mods", 3, function()
     -- 搜索结果只说明当前模块，避免分类介绍把同组开关全部带入结果。
     local descriptions = {
         Player="显示你的头像、生命条和资源条。", Target="显示当前目标的头像和状态。",
-        Mini="显示小队、宠物和目标的目标框架。", Focus="显示焦点的状态与减益效果。",
+        Mini="显示小队、宠物和目标的目标框体。", Focus="显示焦点的状态与减益效果。",
         Auras="显示单位的增益、减益和剩余时间。", PVPIcon="调整玩家对战标记的外观。",
         HealPredict="在生命条上预估即将收到的治疗量。", Shield="在生命条上显示剩余护盾吸收量。",
         Raid="显示团队成员的生命值、状态和指示器。",

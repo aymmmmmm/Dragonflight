@@ -501,12 +501,29 @@ do
         b:SetFrameLevel((parent:GetFrameLevel() or 0)+5)
         local function art(layer)
             local t=b:CreateTexture(nil,layer)
-            t:SetTexture(DFUI:GetInfoOrCons("tex").."ui\\help-"..(kind or "info"))
-            t:SetWidth(kind=="page" and 46 or 16)
-            t:SetHeight(kind=="page" and 46 or kind=="warning" and 14 or 16)
+            local base=DFUI:GetInfoOrCons("tex")
+            local large=kind=="page" or kind=="tutorial"
+            if kind=="tutorial" then
+                if not DFUI.TrySetTexture(t,base.."gui\\editmode\\tutorial-i") then
+                    t:SetTexture(base.."ui\\help-page")
+                end
+            else
+                t:SetTexture(base.."ui\\help-"..(kind or "info"))
+            end
+            t:SetWidth(large and 46 or 16)
+            t:SetHeight(large and 46 or kind=="warning" and 14 or 16)
             return t
         end
-        local icon,glow=art("ARTWORK"),art("HIGHLIGHT")
+        local icon,glow=art(kind=="tutorial" and "BACKGROUND" or "ARTWORK"),art("HIGHLIGHT")
+        if kind=="tutorial" then
+            local ring=b:CreateTexture(nil,"BORDER")
+            if not DFUI.TrySetTexture(ring,DFUI:GetInfoOrCons("tex").."gui\\editmode\\tutorial-ring") then
+                ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+            end
+            ring:SetWidth(64) ring:SetHeight(64)
+            ring:SetPoint("CENTER",b,"CENTER",12,-13)
+            b.tutorialRing=ring
+        end
         glow:SetBlendMode("ADD") glow:SetAlpha(.4)
         local function press(d)
             icon:ClearAllPoints() icon:SetPoint("CENTER",b,"CENTER",d,-d)

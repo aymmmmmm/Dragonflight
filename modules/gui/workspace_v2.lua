@@ -1,0 +1,1117 @@
+-- Dragonflight 10.1 settings shell. All normal controls remain owned by Settings.
+local G,T=DFUI.gui,DFUI.tools
+local W,S,skin,sample=G.Workspace,G.Settings,G.SettingsSkin,G.Samples
+local P,D=DFUI.Plates,DFUI.PlateSettings
+local function at(f,p,x,y,w,h)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y)
+    if w then f:SetWidth(w) end
+    if h then f:SetHeight(h) end
+    return f
+end
+local function action(p,text,x,y,width,fn)
+    local b=at(T.CreateButton(p,text,width,22,true,DFUI.Typography.gold),p,x,y)
+    skin.Button(b,true)
+    b:SetScript("OnClick",fn)
+    return b
+end
+local function set(b,text,fn)
+    b.text:SetText(text)
+    W:Font(b.text,13,b:GetWidth()-12)
+    b:SetScript("OnClick",fn)
+    b:Show()
+end
+local tabs={"常用","血条与文字","施法条","光环与标记","显隐与交互","更多"}
+local common={"width","healthHeight","showHostile","showFriendly","castbar"}
+local function canPlate()
+    return S:CanEditPlate(S.entries["full.nameplates.width"])
+end
+local function pending()
+    local c=DFUI_PlatesCharacter
+    return c and (c.pendingStyle or c.pendingScene)
+end
+function W:SizeWindow(x,y)
+    local b=self.base
+    local main,title=b.mainFrame,b.titleFrame
+    local sw,sh=DFUI:GetScreenSizeFor(UIParent)
+    local preferred=self.zoom or (DFUI:GetTempDB("GUI-Dragonflight","smallerFrame") and .85 or 1)
+    local scale=math.min(preferred,(sw-8)/920,(sh-12)/724)
+    main:SetScale(scale) title:SetScale(scale)
+    main:SetWidth(920) main:SetHeight(660)
+    title:SetWidth(920) title:SetHeight(64)
+    if not self.width then x,y=(sw/scale-920)/2,(sh/scale-724)/2 end
+    x,y=x or main:GetLeft(),y or main:GetBottom()
+    if x and y then
+        main:ClearAllPoints()
+        main:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",math.max(4,math.min(sw/scale-924,x)),math.max(4,math.min(sh/scale-728,y)))
+    end
+    self.width,self.room,self.left=920,665,233
+    at(self.body,main,233,12,665,600)
+    at(self.rail,main,18,12,199,602)
+    at(S.edit,title,552,34,350,22)
+    S.edit.center:SetWidth(339)
+end
+
+-- Keep object IDs stable for saved history, direct jumps and editor return.
+local nav={
+    {"常用","概览","我的收藏","档案","模块开关"},
+    {"界面与功能","玩家","团队","姓名板","动作条","背包","聊天","小地图","微型菜单","经验与声望","通用界面","辅助功能"},
+    {"其他","SuperWoW","诊断","信息"},
+}
+local labels={["概览"]="首页",["玩家"]="单位框体",["团队"]="团队框体",["姓名板"]="施法与姓名板",
+    ["模块开关"]="模块",["小地图"]="地图",["经验与声望"]="经验/声望",["通用界面"]="界面"}
+local folders={{"姓名板","施法条"},{"档案","迁移与恢复"},{"信息","关于"}}
+local caption={["施法条"]="独立施法条"}
+local auxiliary={["团队"]="团队工具",["模块开关"]="批量管理",["SuperWoW"]="扩展状态",["诊断"]="错误列表"}
+-- Reuse existing group labels and widget records. Only the V4.1 presentation
+-- routes change. Unknown future IDs stay available on their original page.
+function W:BuildCategories()
+    local original=self.routes
+    local rebuilt={}
+    local function add(key,obj)
+        local src=original[key]
+        if not src then return end
+        local group=obj.groups[table.getn(obj.groups)]
+        if not group or group.name~=src.name then
+            group={object=obj,name=src.name,ids={}}
+            table.insert(obj.groups,group)
+        end
+        table.insert(group.ids,key)
+        rebuilt[key]=group
+    end
+    for _,page in ipairs(G.SettingsCategories) do
+        local root=page[1]
+        local names={}
+        table.insert(folders,names)
+        for i=2,table.getn(page) do
+            local spec=page[i]
+            local name=spec[1]
+            caption[name]=spec[2]
+            table.insert(names,name)
+            local obj=self.objects[name] or {name=name}
+            obj.section=self.objects[root].section
+            obj.groups={}
+            self.objects[name]=obj
+            for key in string.gfind(spec[3],"%S+") do add(key,obj) end
+        end
+        if auxiliary[root] then table.insert(names,auxiliary[root]) end
+    end
+    for key,g in pairs(original) do
+        if not rebuilt[key] and g.object.name~="姓名板" and g.object.name~="完整姓名板" and g.object.name~="施法条" then
+            add(key,g.object)
+        end
+    end
+    for key,g in pairs(rebuilt) do
+        original[key]=g
+        if S.entries[key] then S.entries[key].search=nil end
+    end
+end
+
+function W:Navigation()
+    self.objects["我的收藏"]={name="我的收藏",section="概览",groups={}}
+    self.objects["团队工具"]={name="团队工具",section="单位与团队",tab=5,groups={}}
+    table.insert(self.sections["单位与团队"],"团队工具")
+    self:BuildCategories()
+    self.objectButtons,self.folders={},{}
+    for _,names in ipairs(folders) do
+        for _,name in ipairs(names) do self.folders[name]=names end
+    end
+    self.folders["完整姓名板"]=self.folders["姓名板"]
+    for name,obj in pairs(self.objects) do
+        local group=self.folders[name]
+        local root=group and group[1] or name
+        local title=labels[root] or root
+        obj.breadcrumb=group and title.." / "..(caption[name] or name) or title
+    end
+    local y=0
+    local function add(name,heading)
+        local h=heading and 30 or 20
+        local b=at(T.CreateButton(self.rail,labels[name] or name,heading and 199 or 187,h,true,DFUI.Typography.gold),self.rail,heading and 0 or 6,y)
+        b.text:ClearAllPoints()
+        b.text:SetPoint("LEFT",b,"LEFT",heading and 20 or 30,0)
+        if heading then
+            self.buttons[name]=b
+            b:EnableMouse(false)
+        else
+            self.objectButtons[name]=b
+            b:SetScript("OnClick",function() W:Open(name) end)
+        end
+        self:Font(b.text,heading and 14 or 15,150)
+        skin.Navigation(b,heading)
+        y=y+h+2
+    end
+    for i,block in ipairs(nav) do
+        add(block[1],i)
+        for j=2,table.getn(block) do add(block[j]) end
+        y=y+22
+    end
+    local bar=at(CreateFrame("Frame",nil,self.body),self.body,0,52,645,32)
+    self.categories=bar
+    bar.buttons={}
+    for i=1,4 do
+        local b=at(T.CreateButton(bar,"",113,28,true),bar,117*(i-1),0)
+        b:SetScript("OnClick",function() W:Open(b.target) end)
+        bar.buttons[i]=b
+    end
+end
+
+function W:Categories(name)
+    local bar=self.categories
+    bar:Hide()
+    if bar.menu then bar.menu:Hide() end
+    local names=self.folders[name]
+    if not names or self.review then return 0 end
+    if name=="完整姓名板" then name="姓名板" end
+    local n=table.getn(names)
+    local selected=1
+    for i,key in ipairs(names) do if key==name then selected=i end end
+    for i,b in ipairs(bar.buttons) do
+        local key=names[i==4 and math.max(4,selected) or i]
+        if key then
+            b.target=key
+            b.text:SetText(caption[key] or key)
+            skin.Tab(b,key==name)
+            self:Font(b.text,14,107)
+            b:Show()
+        else b:Hide() end
+    end
+    if n>4 then
+        if not names.menu then
+            local items,keys={},{}
+            for i,key in ipairs(names) do
+                items[i]=caption[key] or key
+                keys[items[i]]=key
+            end
+            names.menu=T.CreateIndiDropDown(bar,nil,items,165,30,function(v) W:Open(keys[v]) end)
+            self:Skin(names.menu)
+        end
+        bar.menu=at(names.menu,bar,480,0)
+        bar.menu.selectedValue=caption[name] or name
+        bar.menu.text:SetText("全部分类")
+        bar.menu:Show()
+    end
+    bar:Show()
+    return 34
+end
+
+function W:InitV2(home)
+    local b=self.base
+    local title=b.titleFrame
+    b.dragonText:SetText("DFUI 选项")
+    -- Same-scene measurements of the 10.1 FlatPanelBackgroundTemplate.
+    -- Only tint the two background textures. Controls keep full opacity.
+    for _,fill in ipairs({b.titleFill,b.leftTex}) do
+        fill:SetVertexColor(77/255,76/255,82/255,.82)
+    end
+    home.minBtn:Hide()
+    local main=b.mainFrame
+    self.grip=skin.WindowGestures(main,title,function(value)
+        local prev=main:GetScale()
+        local x,y=main:GetLeft(),main:GetBottom()
+        W.zoom=math.max(.7,math.min(1.5,value))
+        W:SizeWindow()
+        local ratio=prev/main:GetScale()
+        if x and y then W:SizeWindow(x*ratio,(y+724)*ratio-724) end
+    end,function()
+        W.zoom,W.width=nil,nil
+        W:SizeWindow()
+    end)
+    at(self.settingsTab,title,32,27,72,37)
+    at(S.recentButton,title,110,27,88,37)
+    at(S.changedButton,title,204,27,134,37)
+    self.editor=action(title,"编辑模式",350,34,96,function() S:Jump({action="editor"}) end)
+    at(self.back,title,451,34,94,22)
+    -- 10.1 UIPanelCloseButtonNoScripts uses a 24-unit square.
+    self.titleClose=home.closeBtn
+    self.titleClose:SetWidth(24) self.titleClose:SetHeight(24)
+    self.titleClose:ClearAllPoints()
+    self.titleClose:SetPoint("TOPRIGHT",title,"TOPRIGHT",1,0)
+    self.placeholder:SetText("搜索")
+    self.placeholder:SetTextColor(.35,.35,.35)
+    S.edit.glass:SetVertexColor(.6,.6,.6)
+    self.footer:SetHeight(44)
+    at(self.closeBtn,self.footer,808,6,96,22)
+    self.bar={}
+    for i=1,4 do self.bar[i]=action(self.footer,"",808-98*i,6,96) end
+    self.plateTab,self.plateScroll=1,{}
+    self.tabStrip=CreateFrame("Frame",nil,self.body)
+    self.tabs={}
+    local x=0
+    for i,name in ipairs(tabs) do
+        local idx=i
+        local w=({72,102,78,104,104,76})[i]
+        local btn=at(T.CreateButton(self.tabStrip,name,w,28,true),self.tabStrip,x,0)
+        btn:SetScript("OnClick",function()
+            W:Remember()
+            W.plateTab=idx
+            W.restoring=true
+            W:Refresh()
+        end)
+        self.tabs[i]=btn
+        x=x+w+5
+    end
+    self.historyButton=action(self.body,"恢复记录",549,15,96,function() W:Review("history") end)
+    self.modeButton=at(T.CreateIndiDropDown(self.body,nil,{"full","basic"},122,24,function(v)
+        if v==DFUI.tempDB.Nameplates.renderMode then return end
+        W.modeButton.selectedValue=DFUI.tempDB.Nameplates.renderMode
+        W.modeButton.text:SetText(W.modeButton.choiceLabel(W.modeButton.selectedValue))
+        if W.review or W.draft or pending() then W:Feedback("请先处理预览或待生效的改动") W:Refresh() return end
+        W:Ask(S.entries["Nameplates.renderMode"],"切换姓名板模式？重载界面后生效。原有样式会保留。",function()
+            if DFUI_Libs.libnameplate:Mode()=="external" then return end
+            S:Write("Nameplates","renderMode",v)
+            S:Sync(S.entries["Nameplates.renderMode"])
+            W:Open("姓名板")
+        end)
+    end),self.body,152,14)
+    self.modeButton.choiceLabel=function(v) return v=="full" and "完整模式" or "基础模式" end
+    self:Skin(self.modeButton)
+    if not self.modeButton.dfMenuArrow then skin.MenuArrow(self.modeButton) end
+    self.styles=action(self.body,"预设与样式",446,15,96,function() W:Review("styles") end)
+    self.reviewBack=action(self.body,"返回",0,15,64,function() W:Review() end)
+    self.reviewBack:Hide()
+    local strip=at(CreateFrame("Frame",nil,self.body),self.body,0,54,645,34)
+    strip:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+    strip:SetBackdropColor(.09,.07,.06,.9)
+    strip:SetBackdropBorderColor(.24,.22,.2,1)
+    strip.text=at(T.CreateFont(strip,13,"",DFUI.Typography.gold),strip,10,9)
+    self.pendingStrip=strip
+    strip:Hide()
+    self.lines={}
+    self.resultBack=action(self.body,"返回设置",541,12,108,function() W:ExitSearch() end)
+    self.resultBack:Hide()
+end
+local reviewTitles={styles="预设与样式",history="恢复记录",pending="待重载",draft="检查改动"}
+-- Keep the scene choices outside the scrolling comparison. Changing the
+-- selection never commits a plan or scrolls the other choices out of view.
+function W:Library(top)
+    if not self.library then
+        local rail=CreateFrame("Frame",nil,self.body)
+        self.library,self.choices=rail,{}
+        local function add(key,label,y,heading,fn)
+            local b=at(T.CreateButton(rail,label,172,heading and 30 or 25,true),rail,0,y)
+            skin.Navigation(b,heading)
+            b.text:ClearAllPoints()
+            b.text:SetPoint("LEFT",b,"LEFT",heading and 14 or 24,0)
+            if fn then b:SetScript("OnClick",fn) self.choices[key]=b
+            else b.text:SetTextColor(unpack(DFUI.Typography.white)) end
+            self:Font(b.text,heading and 14 or 13,142)
+        end
+        add(nil,"内置预设",0,1)
+        for i,id in ipairs(D.sceneOrder) do
+            local key=id
+            add(key,D:SceneText(key),30+(i-1)*25,nil,function()
+                W:Compare(P:ScenePreview(key),D:SceneText(key))
+            end)
+        end
+        add(nil,"我的样式",162,2)
+        add("saved","账号样式",192,nil,function() W.candidate=nil W:Refresh() end)
+        self.saveCurrent=action(rail,"另存当前样式",9,221,154,function() W:Review("save") end)
+    end
+    at(self.library,self.body,0,top-12,172,244):Show()
+    local plan=self.candidate
+    local selected=plan and plan.groups and plan.scene or "saved"
+    for key,b in pairs(self.choices) do
+        if key~="saved" then b.text:SetText(D:SceneText(key)) self:Font(b.text,13,142) end
+        if key==selected then b.marker:Show() else b.marker:Hide() end
+        b.text:SetTextColor(unpack(key==selected and DFUI.Typography.white or DFUI.Typography.gold))
+    end
+    self.listWidth=457
+end
+-- Keep the player's original style and defaults reachable on every history page.
+local function restoreChoice(entry)
+    local c=DFUI_PlatesCharacter
+    if entry=="default" then return P:DefaultStyle() end
+    if entry=="legacy" then return P:StylePlan(c.previous,"旧版上一次",c.previousScene,c.previousOverrides) end
+    return P:RestoreStyle(entry)
+end
+function W:HistoryRail(top)
+    local c=DFUI_PlatesCharacter
+    local rail=self.historyRail
+    if not rail then
+        rail=CreateFrame("Frame",nil,self.body)
+        self.historyRail=rail
+        rail.rows={}
+        local heading=at(T.CreateButton(rail,"角色还原点",172,30,true),rail,0,0)
+        skin.Navigation(heading,1)
+        heading.text:SetTextColor(unpack(DFUI.Typography.white))
+        for i=1,7 do
+            local b=at(T.CreateButton(rail,"",172,25,true),rail,0,30+(i-1)*25)
+            rail.rows[i]=b
+            skin.Navigation(b)
+            b.text:ClearAllPoints()
+            b.text:SetPoint("LEFT",b,"LEFT",12,0)
+            b:SetScript("OnClick",function()
+                local plan=restoreChoice(b.entry)
+                if not plan or not P:SceneCurrent(plan) then
+                    W.candidate=nil
+                    W:Refresh()
+                    W:Feedback("此记录不可用，请核对角色和档案","error")
+                    return
+                end
+                plan.historyKey=b.entry
+                W:Compare(plan,b.title)
+            end)
+        end
+        local function page(delta)
+            rail.page=math.max(1,math.min(rail.pages,rail.page+delta))
+            W:HistoryRail(rail.top)
+        end
+        rail.prev=action(rail,"<",0,211,36,function() page(-1) end)
+        rail.next=action(rail,">",136,211,36,function() page(1) end)
+        rail.count=at(T.CreateFont(rail,13,"",DFUI.Typography.white),rail,40,215,92)
+        rail:EnableMouseWheel(true)
+        rail:SetScript("OnMouseWheel",function() page(arg1>0 and -1 or 1) end)
+    end
+    local list=type(c.styleHistory)=="table" and c.styleHistory or {}
+    rail.top,rail.pages=top,math.max(1,math.ceil(table.getn(list)/5))
+    rail.page=math.min(rail.page or 1,rail.pages)
+    local selected=self.candidate and self.candidate.historyKey
+    local function choice(i,entry,title,caption)
+        local b=rail.rows[i]
+        b.entry,b.title=entry,title
+        b.text:SetText(caption or title)
+        W:Font(b.text,13,150)
+        if entry then b:Enable() b:SetAlpha(1) else b:Disable() b:SetAlpha(.55) end
+        local on=entry and entry==selected
+        b.text:SetTextColor(unpack(on and DFUI.Typography.white or DFUI.Typography.gold))
+        if on then b.marker:Show() else b.marker:Hide() end
+        b:Show()
+    end
+    choice(1,c.initialStyle,"首次调整前")
+    choice(2,"default","恢复默认")
+    for i=1,5 do
+        local n=(rail.page-1)*5+i
+        local e=list[n]
+        if type(e)=="table" and type(e.config)=="table" then
+            local stamp=type(e.stamp)=="number" and date and date("%m-%d %H:%M",e.stamp) or ""
+            choice(i+2,e,(e.label or "调整").." 前  "..stamp.."  "..(e.profile or ""),
+                "第 "..n.." 条  "..stamp)
+        elseif n==1 and not c.styleHistory and type(c.previous)=="table" then
+            choice(3,"legacy","旧版上一次")
+        else rail.rows[i+2]:Hide() end
+    end
+    if rail.pages>1 then
+        rail.prev:Show() rail.next:Show() rail.count:Show()
+        rail.count:SetText(rail.page.." / "..rail.pages)
+        if rail.page==1 then rail.prev:Disable() else rail.prev:Enable() end
+        if rail.page==rail.pages then rail.next:Disable() else rail.next:Enable() end
+    else rail.prev:Hide() rail.next:Hide() rail.count:Hide() end
+    at(rail,self.body,0,top-12,172,244):Show()
+    self.listWidth=457
+end
+function W:Toolbar(top)
+    local name=self.current.name
+    local full=name=="完整姓名板"
+    self.resultBack:Hide()
+    if self.homeFavorites then self.homeFavorites:Hide() end
+    if name=="概览" then
+        if not self.homeFavorites then
+            self.homeFavorites=action(self.body,"我的收藏",549,15,96,function() W:Open("我的收藏") end)
+        end
+        self.homeFavorites:Show()
+    end
+    self.tabStrip:Hide() self.historyButton:Hide() self.modeButton:Hide()
+    self.styles:Hide()
+    self.reviewBack:Hide()
+    self.pendingStrip:Hide()
+    local queued=full and not self.review and pending()
+    local inset=queued and 38 or 0
+    if queued then
+        local title=type(queued)=="table" and queued.label or type(queued)=="string" and D:SceneText(queued) or "姓名板"
+        local fs=self.pendingStrip.text
+        fs:SetText(DFUI.TruncateToWidth(title or "姓名板",278,fs).."  ·  重载后生效")
+        self:Font(fs,13,390)
+        at(self.pendingStrip,self.body,0,54+self.categoryHeight)
+        self.pendingStrip:Show()
+        top=top+inset
+    end
+    for _,b in ipairs({self.styles,self.historyButton,self.modeButton}) do
+        if queued then b:Disable() b:SetAlpha(.55) else b:Enable() b:SetAlpha(1) end
+    end
+    if self.library then self.library:Hide() end
+    if self.historyRail then self.historyRail:Hide() end
+    if self.singleButton then self.singleButton:Hide() end
+    if self.originalSize then self.originalSize:Hide() end
+    local folder=self.folders[name]
+    local root=folder and folder[1] or name
+    self.objectTitle:SetText(labels[root] or root)
+    at(self.objectTitle,self.body,7,22)
+    self:Font(self.objectTitle,20,142)
+    if self.grid then self.grid:Hide() end
+    if full or name=="姓名板" then
+        self.objectTitle:SetText("施法与姓名板")
+        local mode=DFUI.tempDB.Nameplates.renderMode
+        self.modeButton.selectedValue=mode
+        self.modeButton.text:SetText(self.modeButton.choiceLabel(mode))
+        if DFUI_Libs.libnameplate:Mode()~="external" then self.modeButton:Show() end
+        at(sample.toggle,self.body,full and 343 or 549,15,96,22)
+        if full then
+            self:Font(self.styles.text,13,84)
+            self.styles:Show() self.historyButton:Show()
+            if self.review then
+                self.modeButton:Hide()
+                self.styles:Hide()
+                if self.review~="styles" then self.historyButton:Hide() end
+                self.reviewBack:Show()
+                at(self.objectTitle,self.body,72,14)
+                self.objectTitle:SetText(reviewTitles[self.review])
+                self:Font(self.objectTitle,17,238)
+                if self.review=="styles" then self:Library(top+20) end
+                if self.review=="history" then
+                    self:HistoryRail(top+20)
+                    self.styles:Show()
+                end
+            else
+                at(self.tabStrip,self.body,0,top+4,645,28):Show()
+                for i,tab in ipairs(self.tabs) do skin.Tab(tab,i==self.plateTab) end
+                top=top+38
+            end
+        end
+        if sample.shown then
+            at(sample.panel,self.body,0,60+inset+self.categoryHeight,645)
+            if not self.grid then
+                self.grid=CreateFrame("Frame",nil,sample.panel)
+                self.grid:SetFrameLevel(sample.panel:GetFrameLevel())
+                self.grid:SetAllPoints(sample.panel)
+            end
+            self.grid:Show()
+            sample:PreviewGrid(self.grid,sample.panel,645,sample.panel:GetHeight(),38,30)
+            sample.limit=615
+            at(sample.resize,sample.panel,567,9,68,24)
+            if not self.originalSize then
+                self.originalSize=action(sample.panel,"原尺寸",492,10,68,function()
+                    W.actualSize=sample.large or not W.actualSize
+                    sample.large=false
+                    W:Refresh()
+                end)
+                self.singleButton=action(sample.panel,"单独预览",400,10,86,function()
+                    W.single=not W.single
+                    W:Refresh()
+                end)
+            end
+            self.originalSize.text:SetText(self.actualSize and not sample.large and "适配" or "原尺寸")
+            if self.candidate then
+                self.singleButton.text:SetText(self.single and "对比当前" or "单独预览")
+                self.singleButton:Show()
+                at(sample.previous,sample.panel,172,9)
+                at(sample.pickers.Plate,sample.panel,203,9)
+                at(sample.object,sample.panel,351,9)
+            end
+            self.originalSize:Show()
+        end
+        top=top+8
+    else
+        if self.originalSize then self.originalSize:Hide() end
+        at(sample.toggle,self.body,537,10,118,32)
+    end
+    self:Footer()
+    return top+12,48
+end
+
+function W:Decorate(row,r,x,shift)
+    if r.field then self:MarkDraft(row,r) end
+    if not row.star then
+        local b=at(T.CreateButton(row,"☆",26,24,true),row,4,1)
+        row.star=b
+        b:SetScript("OnClick",function()
+            S:Favorite(r.id,true)
+            if (W.current.name=="我的收藏" or W.current.name=="概览") and not W.searching then W:Refresh()
+            else W:Star(row,r) end
+        end)
+        b:SetScript("OnEnter",function()
+            GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+            GameTooltip:SetText(S:Favorite(r.id) and "取消收藏" or "加入我的收藏")
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    end
+    self:Star(row,r)
+    if not r.field or r.kind~="text" then return end
+    local spec=r.field.def.spec
+    local low,high,step=spec[1],spec[2],spec[3] or 1
+    if not row.slide then
+        local f=CreateFrame("Slider",nil,row)
+        f:SetOrientation("HORIZONTAL") f:SetWidth(214) f:SetHeight(26)
+        f:SetMinMaxValues(low,high) f:SetValueStep(step)
+        skin.Slider(f)
+        function f:StepValue(delta)
+            self:SetValue(math.max(low,math.min(high,self:GetValue()+delta*step)))
+        end
+        row.slide=f
+        row.dec,row.inc=skin.Steppers(row,f)
+        f:SetScript("OnValueChanged",function()
+            if row.syncing then return end
+            local value=low+math.floor((f:GetValue()-low)/step+.5)*step
+            if not P:Edit(r.field,tostring(value)) then W:Refresh() end
+        end)
+    end
+    row.range:Hide()
+    row.slide:ClearAllPoints() row.slide:SetPoint("LEFT",row,"LEFT",x+18,shift)
+    row.input:ClearAllPoints() row.input:SetPoint("LEFT",row.slide,"RIGHT",24,0)
+    row.input:SetWidth(64)
+    self:SyncSlider(row,r)
+end
+function W:MarkDraft(row,r)
+    local changed
+    if self.draft then
+        for _,v in ipairs(self.draft.rows) do if v.field==r.field then changed=true break end end
+    end
+    row.label:SetText((changed and "|cff55ddff* |r" or "")..row.fullLabel)
+end
+function W:Star(row,r)
+    local on=S:Favorite(r.id)
+    row.star.text:SetText(on and "★" or "☆")
+    row.star.text:SetTextColor(unpack(on and DFUI.Typography.gold or DFUI.Typography.hint))
+end
+function W:SyncSlider(row,r)
+    if not row.slide then return end
+    row.syncing=true
+    row.slide:SetValue(tonumber((S:Values(r))))
+    row.syncing=nil
+end
+function W:GroupFor(r)
+    local key=r.field and r.field.def.key
+    if key=="showFriendly" or key=="showHostile" then return 5 end
+    return ({6,2,5,2,3,4,5,2,2,4,2,2,4,6})[r.editorGroup] or 6
+end
+function W:EndList(y,pos)
+    local b=self.base
+    self.content:SetHeight(y+10)
+    -- The 1.12 client can report the previous child's range until the next
+    -- layout pass. Both dimensions here are known in the same UI units.
+    self.listRange=math.max(0,y+10-self.viewportHeight)
+    b.scrollFrame:UpdateScrollChildRect()
+    b:SyncScrollRange(pos or 0)
+end
+function W:Line(y,text,caption,fn,second,other)
+    local i=table.getn(self.visible)+1
+    local row=self.lines[i]
+    if not row then
+        row=CreateFrame("Frame",nil,self.content)
+        row.text=at(T.CreateFont(row,13,"",DFUI.Typography.white),row,10,10)
+        row.text:SetJustifyH("LEFT")
+        row.button=action(row,"",522,6,114)
+        row.other=action(row,"",401,6,114)
+        self.lines[i]=row
+    end
+    row.text:SetText(text)
+    local width=self.listWidth
+    at(row.button,row,width-123,6)
+    at(row.other,row,width-244,6)
+    row.text:SetWidth(width-(second and 265 or caption and 145 or 25))
+    if caption then set(row.button,caption,fn) else row.button:Hide() end
+    if second then set(row.other,second,other) else row.other:Hide() end
+    return self:Place(row,y,math.max(40,(row.text:GetHeight() or 0)+20))
+end
+function W:Entry(r,y)
+    if r.action then return self:Line(y,r.title,"打开",function() S:Jump(r) end) end
+    if r.field and not S:CanEditPlate(r) then
+        return self:Line(y,r.title.."  ·  需启用完整模式","查看模式",function() W:Open("姓名板") end)
+    end
+    if r.pendingKind then S:EnsureSettingsTab(r.tab) end
+    if not r.field and not r.widget then
+        return self:Line(y,r.title.."  ·  当前不可用","查看分组",function() S:Jump(r) end)
+    end
+    return self:Row(r,y)
+end
+local shortcuts={
+    {"单位框体","玩家、目标和小队","玩家"},{"姓名板","血条、施法条和光环","姓名板"},
+    {"团队框体","布局、状态和光环","团队"},{"施法条","玩家和目标施法条","施法条"},
+    {"自动拾取","拾取与投骰",nil,"Loot.autoloot"},{"界面与字体","设置字号和界面显示",nil,"GUI-Dragonflight.guiFontScale"},
+    {"动作条","按钮、快捷键和宏","动作条"},{"背包","背包和银行","背包"},
+}
+function W:Dashboard()
+    if not self.dashboard then
+        local panel=CreateFrame("Frame",nil,self.content)
+        self.dashboard=panel
+        panel.links={}
+        self:PageText(panel,"常用设置",7,12,17,200,DFUI.Typography.gold)
+        for i,item in ipairs(shortcuts) do
+            local target,key=item[3],item[4]
+            local b=at(T.CreateButton(panel,item[1],302,47,true,DFUI.Typography.gold),panel,20+math.mod(i-1,2)*310,42+math.floor((i-1)/2)*50)
+            panel.links[i]=b
+            b.text:ClearAllPoints()
+            b.text:SetPoint("TOPLEFT",b,"TOPLEFT",12,-4)
+            self:Font(b.text,15,276)
+            self:PageText(b,item[2],12,24,13,276,{.78,.78,.78})
+            skin.ListEntry(b)
+            b:SetScript("OnClick",function()
+                if key then W:Locate(S.entries[key]) else W:Open(target) end
+            end)
+        end
+    end
+    local y=self:Place(self.dashboard,0,246)
+    y=self:Line(y,"我的收藏","查看全部",function() W:Open("我的收藏") end)
+    local count=0
+    for _,spec in ipairs(G.SettingsGroups) do
+        for key in string.gfind(spec[4],"%S+") do
+            if S:Favorite(key) and S.entries[key] then
+                y=self:Entry(S.entries[key],y)
+                count=count+1
+                if count==2 then break end
+            end
+        end
+        if count==2 then break end
+    end
+    if count==0 then y=self:Line(y,"点击设置旁的 ☆ 即可收藏。") end
+    y=self:Line(y,"最近修改","查看全部",function() S.recent,S.changed,S.pendingOnly=true,nil,nil W:Search("") end)
+    count=0
+    for _,id in ipairs(S:HistoryCopy()) do
+        local r=S.entries[id]
+        if r then
+            y=self:Line(y,r.title,"定位",function() W:Locate(r) end)
+            count=count+1
+            if count==2 then break end
+        end
+    end
+    if count==0 then y=self:Line(y,"尚未修改设置。") end
+    return y
+end
+
+function W:ShowRows(name,id)
+    local full=name=="完整姓名板"
+    self.base.selectedTab=full and 9 or 1
+    if self.review then return self:ReviewRows() end
+    local y=10
+    if name=="概览" then
+        y=self:Dashboard()
+    elseif name=="我的收藏" then
+        for _,spec in ipairs(G.SettingsGroups) do
+            for key in string.gfind(spec[4],"%S+") do
+                if S:Favorite(key) and S.entries[key] then y=self:Entry(S.entries[key],y) end
+            end
+        end
+        if y==0 then y=self:Line(y,"还没有收藏。点击设置左侧的星标即可收藏。") end
+    elseif self.plateTab==1 then
+        for _,key in ipairs(common) do
+            for _,r in ipairs(P.fields) do if r.def.key==key then y=self:Row(r.record,y) end end
+        end
+    else
+        for _,g in ipairs(self.current.groups) do
+            local head
+            for _,key in ipairs(g.ids) do
+                local r=S.entries[key]
+                if r and self:GroupFor(r)==self.plateTab then
+                    if id==key then g.fold=nil end
+                    if not head then
+                        head=true
+                        local group=g
+                        y=self:Line(y,g.name,g.fold and "展开" or "收起",function() group.fold=not group.fold W:Refresh() end)
+                    end
+                    if not g.fold then y=self:Row(r,y) end
+                end
+            end
+        end
+        if self.plateTab==6 then
+            for _,key in ipairs(self.objects["姓名板"].groups[1].ids) do
+                if key~="Nameplates.renderMode" then y=self:Entry(S.entries[key],y) end
+            end
+        end
+    end
+    local saved=self.positions[name] or {}
+    local target=id and self.rows[id]
+    if id=="Nameplates.renderMode" then S:Flash(self.modeButton) target=nil end
+    self:EndList(y,target and target.yTop or full and self.plateScroll[self.plateTab] or not full and saved.scroll or 0)
+    if target and target:IsShown() then S:Flash(target.input or target) end
+end
+
+-- Reuse the actual widgets even when the result is in a different object.
+function W:Results(keep)
+    local b=self.base
+    if sample.shown and sample.kind=="Plate" then self.plateMode=sample.mode end
+    local pos=keep and b.scrollFrame:GetVerticalScroll() or 0
+    self:Clear()
+    S:Dismiss()
+    sample:Close()
+    self.pendingStrip:Hide()
+    self.categories:Hide()
+    if self.homeFavorites then self.homeFavorites:Hide() end
+    self.body:Show()
+    for _,child in pairs(b.scrollChildren) do child:Hide() end
+    for _,f in ipairs({self.tabStrip,self.styles,self.historyButton,self.modeButton,self.reviewBack,sample.toggle,
+        self.prevGroup,self.nextGroup,self.fps,self.groupPicker}) do f:Hide() end
+    if self.sheet then self.sheet:Hide() end
+    self.resultBack:Show()
+    self.listWidth=645
+    S.results=S:Find(S.edit:GetText())
+    local n=table.getn(S.results)
+    at(self.objectTitle,self.body,7,22)
+    self.objectTitle:SetText((S.recent and "最近修改" or S.changed and "已更改项" or S.pendingOnly and "需重载" or "搜索结果").."  ·  "..n)
+    self:Font(self.objectTitle,20,370)
+    self.content:SetWidth(645) self.content:Show()
+    b.scrollFrame:SetScrollChild(self.content)
+    self:ScrollArea(68,48)
+    local y=0
+    if not keep then self.limit,self.resultIndex=24,nil end
+    for i,r in ipairs(S.results) do
+        if i>(self.limit or 24) then
+            y=self:Line(y,"还有 "..(n-i+1).." 项","显示更多",function() W.limit=(W.limit or 24)+24 W:Results(true) end)
+            break
+        end
+        y=self:Entry(r,y)
+    end
+    if n==0 then y=self:Line(y,"没有匹配项，可清空关键词或返回设置。") end
+    self:EndList(y,pos)
+    self:Footer()
+    if not keep then S.edit:SetFocus() end
+end
+
+function W:Stage(field,value)
+    if self.review or pending() then
+        self:Feedback("请先退出预览或取消待重载计划")
+        return false
+    end
+    local plan,reason=P:DraftEdit(self.draft,field,value)
+    if not plan then
+        if reason then self:Feedback(reason,"error") end
+        return false
+    end
+    self.draft=plan.rows[1] and plan or nil
+    local r=field.record
+    local row=self.rows[r.id]
+    if row and row:IsShown() then
+        row:Sync(plan.config)
+        self:MarkDraft(row,r)
+        self:SyncSlider(row,r)
+        self:Actions(row,r)
+    end
+    local key=field.def.key
+    if key=="menuFont" or key=="menuFontSize" or key=="settingsLanguage" or key=="regionFont" or key=="useSharedTimers" then
+        self:Refresh()
+    end
+    if sample.shown and sample.kind=="Plate" then sample:Repaint() end
+    self:Feedback(self.draft and "仅预览，尚未应用" or "")
+    return true
+end
+-- The settings OnHide releases temporary widgets. Restore navigation only,
+-- never execute a pending confirmation or re-apply a stale style plan.
+function W:CaptureEditorOrigin(origin)
+    origin.scroll=self.base.scrollFrame:GetVerticalScroll()
+    origin.limit=self.limit
+    if not self.review then return end
+    origin.review,origin.plan,origin.single=self.review,self.candidate,self.single
+    origin.hidden,origin.large,origin.actual=self.hideSample,sample.large,self.actualSize
+    origin.mode=sample.shown and sample.mode or self.plateMode
+    if self.historyRail and self.review=="history" then origin.historyPage=self.historyRail.page end
+end
+function W:RestoreEditorOrigin(origin)
+    if origin.query then
+        S.recent,S.changed,S.pendingOnly=origin.recent,origin.changed,origin.pendingOnly
+        self.limit=origin.limit
+        self:Search(origin.query,true)
+        S.edit:ClearFocus()
+    elseif origin.review then
+        local kind,plan=origin.review,origin.plan
+        if kind=="draft" and self.draft~=plan or kind=="pending" and not pending() then return end
+        if plan and not P:SceneCurrent(plan) then return end
+        self:Review(kind,kind=="styles" and not plan)
+        if self.review~=kind then return end
+        if kind=="history" or kind=="styles" then self.candidate=plan end
+        self.single,self.hideSample,sample.large,self.actualSize=origin.single,origin.hidden,origin.large,origin.actual
+        if origin.mode then self.plateMode,sample.mode=origin.mode,origin.mode end
+        if origin.historyPage then self.historyRail.page=origin.historyPage end
+        self:Refresh()
+    end
+    if origin.scroll and not self.sheet then self.base:SyncScrollRange(origin.scroll) end
+end
+function W:LeaveReview()
+    if self.saveShade then self.saveShade:Hide() end
+    if not self.review then return end
+    local prev=self.beforeReview
+    self.hideSample,sample.large,self.actualSize,self.single=prev.hidden,prev.large,prev.actual,nil
+    if prev.mode then
+        self.plateMode=prev.mode
+        if sample.kind=="Plate" then sample.mode=prev.mode end
+    end
+    self.restoring=true
+    self.review,self.beforeReview,self.candidate=nil,nil,nil
+end
+function W:Review(kind,savedList)
+    if not kind then
+        self:LeaveReview()
+        self:Refresh()
+        return
+    end
+    if not canPlate() then self:Feedback("请先启用完整模式并重载") return end
+    if self.draft and kind~="draft" then self:Feedback("请先应用或放弃当前草稿") return end
+    if pending() and kind~="pending" then self:Feedback("请先取消待重载计划或重载界面") return end
+    if self.searching then self:ExitSearch() end
+    if self.current.name~="完整姓名板" then self:Open("完整姓名板") end
+    if kind=="save" then return self:ShowSaveDialog() end
+    if not self.review then
+        self:Remember()
+        self.beforeReview={hidden=self.hideSample,large=sample.large,actual=self.actualSize,mode=sample.shown and sample.mode or self.plateMode}
+    end
+    self.notice:SetText("")
+    self.review,self.candidate,self.hideSample=kind,nil,false
+    self.single=nil
+    if kind=="styles" and not savedList then
+        local first=D.sceneOrder[1]
+        self.candidate=P:ScenePreview(first)
+        if self.candidate then self.candidate.label=D:SceneText(first) end
+    end
+    if kind=="draft" then self.candidate=self.draft end
+    if kind=="history" then
+        if self.historyRail then self.historyRail.page=1 end
+        local entry=DFUI_PlatesCharacter.initialStyle
+        local plan=entry and P:RestoreStyle(entry)
+        if plan then
+            plan.label,plan.historyKey="首次调整前",entry
+            self.candidate=plan
+        end
+    end
+    if kind=="pending" then
+        local p=pending()
+        if type(p)=="table" then self.candidate=P:StylePlan(p.config,p.label,p.scene,p.overrides)
+        else self.candidate=P:ScenePreview(p) end
+        if self.candidate then self.candidate.label=self.candidate.label or "待重载" end
+    end
+    self:Refresh()
+end
+function W:Compare(plan,label)
+    if not plan or not P:SceneCurrent(plan) then self:Feedback("当前记录不可用，请核对角色、档案和配置","error") return end
+    plan.label=label or plan.label
+    self.notice:SetText("")
+    self.candidate=plan
+    self:Refresh()
+end
+function W:CommitReview()
+    local plan=self.candidate
+    if not plan or not plan.rows[1] then self:Feedback("没有差异，无需保存") return end
+    local later=self.review~="draft"
+    self:Ask(nil,plan.label.."  ·  当前角色姓名板  ·  "..table.getn(plan.rows).." 项\n\n"..
+        (later and "保存并在下次重载时生效？重载前可以取消。" or "应用这些改动？应用前将备份当前样式。"),function()
+        if W.candidate~=plan then return end
+        if not later then W.draft=nil end
+        if not P:CommitStyle(plan,later) then
+            if not later then W.draft=plan end
+            W:Feedback("配置或来源有变化，请重新核对","error")
+            return
+        end
+        W:Review()
+        W:Feedback(later and "已保存，重载后生效" or "已应用，可从恢复记录撤回","ok")
+    end)
+end
+local function discard()
+    W.draft=nil
+    W:LeaveReview()
+    W:Refresh()
+    W:Feedback("已放弃未应用的改动")
+end
+local function reload()
+    W:Ask(nil,"现在重载界面？",function()
+        if UnitAffectingCombat and UnitAffectingCombat("player") then W:Feedback("请在脱战后重载") return end
+        ReloadUI()
+    end)
+end
+local function cancel()
+    P:CancelStyle()
+    W:LeaveReview()
+    W:Refresh()
+    W:Feedback("已取消计划，当前配置未变化")
+end
+function W:Footer()
+    for i,b in ipairs(self.bar) do
+        b:Hide()
+        if b.inStrip then
+            at(b,self.footer,808-98*i,6,96)
+            b.inStrip=nil
+        end
+    end
+    self.undoBtn:Hide() self.pendingBtn:Hide() self.reloadBtn:Hide()
+    local function button(i,title,fn) set(W.bar[i],title,fn) end
+    local full=self.current and self.current.name=="完整姓名板"
+    if self.review then
+        self.scope:SetText(self.review=="pending" and "已保存 · 重载后生效" or "仅预览 · 不影响战斗")
+        button(1,"返回设置",function() W:Review() end)
+        if self.review=="pending" then button(2,"取消计划",cancel) button(3,"重载界面",reload)
+        elseif self.candidate then
+            if self.candidate.rows[1] then
+                button(2,self.review=="draft" and "应用改动" or "保存计划",function() W:CommitReview() end)
+            end
+            if self.review=="draft" then button(3,"放弃改动",discard) end
+        end
+    elseif self.draft then
+        button(1,"查看差异 "..table.getn(self.draft.rows),function() W:Review("draft") end)
+        button(2,"放弃改动",discard)
+    elseif pending() then
+        self.scope:SetText("姓名板  ·  已保存，待重载")
+        if full and not self.searching and self.pendingStrip:IsShown() then
+            at(self.bar[1],self.pendingStrip,541,6,96)
+            at(self.bar[2],self.pendingStrip,421,6,112)
+            at(self.bar[3],self.footer,670,6,136)
+            for i=1,3 do self.bar[i].inStrip=true end
+        end
+        button(1,"重载界面",reload) button(2,"取消待重载",cancel)
+        button(3,"查看待重载",function() W:Review("pending") end)
+    else
+        if next(self.pending) then
+            button(1,"重载界面",reload)
+            button(2,"查看待重载",self.pendingBtn:GetScript("OnClick"))
+        else
+            if full and not self.searching then button(1,"另存样式",function() W:Review("save") end) end
+            button(2,"查看已改",function() S.changed,S.recent=true,nil W:Search("") end)
+        end
+        if not full and not self.searching then
+            if self.current.name=="概览" then button(1,"档案",function() W:Open("档案") end)
+            else button(1,"返回首页",function() W:Open("概览") end) end
+        end
+        if self.undo then button(3,"撤销",function() W:Undo() end) end
+    end
+end
+
+function W:ShowSaveDialog()
+    T.CloseDropDown()
+    S.edit:ClearFocus()
+    if not self.saveShade then
+        local main=self.base.mainFrame
+        local shade=CreateFrame("Frame",nil,main)
+        self.saveShade=shade
+        shade:SetFrameStrata("FULLSCREEN_DIALOG")
+        shade:SetPoint("TOPLEFT",main,"TOPLEFT",0,64)
+        shade:SetPoint("BOTTOMRIGHT",main,"BOTTOMRIGHT",0,0)
+        shade:EnableMouse(true) shade:EnableMouseWheel(true)
+        local dim=shade:CreateTexture(nil,"BACKGROUND")
+        dim:SetAllPoints(shade) dim:SetTexture(0,0,0,.55)
+        local dialog=CreateFrame("Frame",nil,shade)
+        dialog:SetWidth(448) dialog:SetHeight(192)
+        dialog:SetPoint("CENTER",shade,"CENTER",0,0)
+        dialog:SetFrameLevel(shade:GetFrameLevel()+5)
+        local bg=dialog:CreateTexture(nil,"BACKGROUND")
+        bg:SetAllPoints(dialog) bg:SetTexture(.035,.025,.018,.98)
+        dialog.border=DFUI.ApplyDiamondMetalBorder(dialog,{cornerSize=48,levelOffset=1})
+        local title=at(T.CreateFont(dialog,17,"另存姓名板样式",DFUI.Typography.white),dialog,24,18,400)
+        title:SetJustifyH("CENTER")
+        self:Font(title,17,400)
+        self.saveHint=self:PageText(dialog,"",24,55,13,400)
+        self:PageText(dialog,"样式名称",24,105,13,80)
+        self.saveBox=T.CreateEditBox(dialog,306,28,false,false,64)
+        self:Field(self.saveBox)
+        at(self.saveBox,dialog,112,99)
+        self.saveBox:SetScript("OnEnterPressed",function() W:SaveStyle() end)
+        self.saveBox:SetScript("OnEscapePressed",function() shade:Hide() end)
+        self.saveCancel=action(dialog,"取消",216,147,96,function() shade:Hide() end)
+        self.saveConfirm=action(dialog,"保存样式",322,147,96,function() W:SaveStyle() end)
+        shade:SetScript("OnHide",function()
+            W.saveBox:ClearFocus()
+            shade.source=nil
+        end)
+    end
+    self.saveHint:SetText("保存当前生效的姓名板设置，供账号下其他角色载入。")
+    self.saveHint:SetTextColor(unpack(DFUI.Typography.white))
+    self:Font(self.saveHint,13,400)
+    self.saveShade.source=DFUI.Tweaks.Clone(DFUI_PlatesCharacter.config)
+    self.saveBox:SetText("")
+    self.saveShade:Show()
+    self.saveBox:SetFocus()
+end
+function W:SaveStyle()
+    if not self.saveShade or not self.saveShade:IsShown() then return end
+    local function warn(text)
+        W.saveHint:SetText(text)
+        W.saveHint:SetTextColor(1,.58,.55)
+        W:Font(W.saveHint,13,400)
+    end
+    local name=string.gsub(self.saveBox:GetText(),"^%s*(.-)%s*$","%1")
+    if name=="" or string.find(name,"[%c|]") then return warn("请输入有效的样式名称，例如「副本治疗」。") end
+    if not canPlate() or self.draft or pending() or not self.SameSnapshot(self.saveShade.source,DFUI_PlatesCharacter.config)
+        or P:Read(DFUI_PlatesCharacter.config).firstInvalid then
+        return warn("无法保存，请取消后核对当前生效配置。")
+    end
+    local profiles=DFUI_PlatesAccount.profiles
+    if profiles[name] then return warn("名称已存在，请使用其他名称。") end
+    profiles[name]=DFUI.Tweaks.Clone(DFUI_PlatesCharacter.config)
+    self.saveShade:Hide()
+    self:LeaveReview()
+    self:Review("styles",true)
+    self:Feedback("已另存账号样式 · "..name,"ok")
+end
+local function describe(r,v)
+    if r.field.def.key=="plateLayout" and v=="dragonflight" then return D:SceneText("layoutOnly") end
+    if r.kind=="checkbox" then return v=="1" and "开" or "关" end
+    if r.kind=="dropdown" then
+        if D:SceneLanguage()=="zhCN" then
+            local side=({LEFT="左侧",RIGHT="右侧",CENTER="居中",TOP="上方",BOTTOM="下方",
+                TOPLEFT="左上",TOPRIGHT="右上",BOTTOMLEFT="左下",BOTTOMRIGHT="右下"})[v]
+            if side then return side end
+        end
+        if v=="1" then v="show" elseif v=="0" then v="hide" end
+        return D:Text(D:SceneLanguage(),v) or v
+    end
+    return tostring(v)
+end
+local sceneNotes={
+    dragonflight="血条为 86 × 4，高亮当前目标并显示施法名称。",
+    sceneTank="突出非目标血条，开启攻击标记和非目标施法条。",
+    sceneDamage="显示减益倒计时和非目标施法条。",
+    sceneHeal="友方只显示姓名，生命值按百分比显示。",
+    scenePvP="突出职业颜色、图腾和非目标施法条。",
+}
+-- Separate columns keep localized values aligned and allow long values to wrap.
+function W:Difference(y,index,label,old,value)
+    self.differences=self.differences or {}
+    local row=self.differences[index]
+    if not row then
+        row=CreateFrame("Frame",nil,self.content)
+        self.differences[index]=row
+        for i,color in ipairs({DFUI.Typography.gold,DFUI.Typography.white,{.51,.89,1}}) do
+            row[i]=T.CreateFont(row,13,"",index==1 and DFUI.Typography.hint or color)
+            row[i]:SetJustifyH("LEFT")
+        end
+    end
+    local h,x=26,8
+    for i,text in ipairs({label,old,value}) do
+        local w=math.floor(self.listWidth*(i==1 and .38 or .31))
+        local fs=at(row[i],row,x,5,w-14)
+        fs:SetText(text)
+        self:Font(fs,13,w-14)
+        h=math.max(h,(fs:GetHeight() or 0)+12)
+        x=x+w
+    end
+    return self:Place(row,y,h)
+end
+function W:ReviewRows()
+    local y=0
+    local c=DFUI_PlatesCharacter
+    local function line(text,caption,fn,second,other) y=W:Line(y,text,caption,fn,second,other) end
+    local plan=self.candidate
+    if plan then
+        line(plan.label.."  ·  "..table.getn(plan.rows).." 项差异  ·  只影响当前角色的姓名板")
+        if self.review=="history" then line("恢复前会自动备份。首次记录独立保留，最近记录最多 10 条。") end
+        if plan.named then line("载入账号样式将完整替换角色姓名板配置。") end
+        if plan.groups then line((sceneNotes[plan.scene] or "").."未列出的设置保留原值。") end
+        if not plan.rows[1] then line("与当前生效值相同，无需保存。")
+        else y=self:Difference(y,1,"设置","当前","调整后") end
+        for i,change in ipairs(plan.rows) do
+            local r=change.field.record
+            y=self:Difference(y,i+1,D:Label(D:SceneLanguage(),change.field.def),describe(r,change.old),describe(r,change.value))
+        end
+    elseif self.review=="styles" then
+        line("我的样式  ·  账号共享，载入时仅替换当前角色的姓名板。")
+        local profiles=DFUI_PlatesAccount.profiles
+        local names={}
+        for name,value in pairs(profiles) do
+            if type(name)=="string" and type(value)=="table" then table.insert(names,name) end
+        end
+        table.sort(names)
+        if not names[1] then line("尚未保存任何样式。") end
+        for _,key in ipairs(names) do
+            local name=key
+            line(name,"预览载入",function()
+                local p=P:StylePlan(profiles[name],name)
+                if p then p.named=name end
+                W:Compare(p)
+            end,"删除",function()
+                local before=DFUI.Tweaks.Clone(profiles[name])
+                W:Ask(nil,"删除账号共享样式「"..name.."」？所有角色将无法再载入此样式。",function()
+                    if W.SameSnapshot(before,profiles[name]) then profiles[name]=nil W:Refresh() end
+                end)
+            end)
+        end
+    elseif self.review=="history" then
+        line("当前角色  ·  恢复前会再次备份。首次记录独立保留，最近记录最多 10 条。")
+        if not c.initialStyle then line("暂时没有首次记录。首次应用后自动保留调整前的样式。") end
+        line("从左侧选择还原点，预览后再决定是否保存。")
+    else line("无法载入待重载内容，请取消后重新选择。") end
+    self:EndList(y)
+end

@@ -84,6 +84,65 @@ local function checkCloseButtons()
         assert(b.width==21 and b.height==21 and b.x==-3 and b.y==-2)
     end
 end
+-- Exercise the shared entry with both settings windows independently parented.
+do
+    local oldBase=DFUI.gui.Base
+    local main=CreateFrame("Frame","DFUIMainFrame",UIParent)
+    local title=CreateFrame("Frame","DFUITitleFrame",UIParent)
+    local returns=0
+    DFUI.gui.Base={OpenConfig=function() returns=returns+1 main:Show() title:Show() end}
+    main:Show() title:Show()
+    title.fadeInfo={finishedFunc=title.Hide}
+    combat=true
+    I:Open("editor")
+    assert(not I.mode and main:IsShown() and title:IsShown())
+    combat=false
+    local probe,checked=DFUI.TrySetTexture,0
+    DFUI.TrySetTexture=function(tex,path)
+        if string.find(path,"editmodeui",1,true) then checked=checked+1 return true end
+        return probe(tex,path)
+    end
+    DFUI.gui.Settings:Jump({action="editor"})
+    DFUI.TrySetTexture=probe
+    assert(checked==4 and E.boxes[player].selection:IsVisible())
+    assert(E.boxes[player].selection:GetParent()==E.boxes[player])
+    assert(I.mode==E and not main:IsShown() and not title:IsShown() and not title.fadeInfo)
+    assert(E.tools:GetWidth()==510 and E.layoutRegion:GetWidth()==220)
+    assert(E.layoutButton:GetWidth()==220 and E.layoutButton:GetHeight()==32)
+    assert(E.layoutButton.dfMenuArrow:GetWidth()==24 and E.layoutButton.dfMenuArrow:GetHeight()==24)
+    local help=assert(E.managerHelp)
+    assert(help:IsVisible() and help:GetWidth()==64 and help:GetHeight()==64)
+    assert(help.tutorialRing:GetWidth()==64 and help.tutorialRing:GetHeight()==64)
+    assert(help.x==-20 and help.y==20 and help.body==E.editHelp.body and help.body)
+    call(help,"OnClick")
+    call(I.root,"OnKeyDown","ESCAPE")
+    assert(I.mode==E and not DFUI.tools.CloseHelp(help),"first Escape must only close help")
+    assert(E.tools.dfHeading:GetText()=="HUD编辑模式" and E.saveButton.label:GetText()=="保存并退出")
+    assert(E.choices[1].label:GetText()=="目标和焦点" and E.choices[6].label:GetText()=="增益效果和负面效果")
+    -- The metal edge occupies pixels 16..49 in a 128px tile. A control
+    -- under this strip is clipped in the client even if its text fits.
+    local corner=E.tools.border.corners.tl
+    local inset=corner:GetHeight()*50/128-corner.y
+    assert(-E.tools.dfHeading.y>=inset+2,"metal border covers editor title")
+    for _,button in ipairs({E.back,E.previewButton,E.saveButton}) do
+        assert(E.tools:GetHeight()+button.y-button:GetHeight()>=inset+2,"metal border covers footer")
+    end
+    I:Open("editor")
+    call(I.root,"OnKeyDown","ESCAPE")
+    assert(not I.mode and not I.root:IsShown() and main:IsShown() and title:IsShown() and returns==1)
+    local original=E.Start
+    E.Start=function() error("injected init error") end
+    local ok=pcall(I.Open,I,"editor")
+    E.Start=original
+    assert(not ok and not I.mode and not I.root:IsShown() and main:IsShown() and title:IsShown() and returns==2)
+    I:Open("editor")
+    combat=true fireEvent(I.root,"PLAYER_REGEN_DISABLED")
+    combat=false fireEvent(I.root,"PLAYER_REGEN_ENABLED")
+    assert(not I.mode and not I.root:IsShown() and not main:IsShown() and not title:IsShown() and returns==2)
+    DFUI.gui.Base=oldBase
+    DFUIMainFrame,DFUITitleFrame=nil,nil
+    log("PASS: settings handoff, repeated entry, both windows, ESC, start exception and combat")
+end
 local registered=table.getn(frames)
 SlashCmdList.DFUIEDIT()
 assert(I.mode==E and not n and E.raid==0 and previews==0 and not E.selected and not E.quick:IsShown())
@@ -91,9 +150,52 @@ assert(not E.list:IsShown() and not E.props:IsShown() and E.tools:IsShown())
 checkCloseButtons()
 assert(E.samples[1] and E.boxes[focus]:IsShown() and not focus:IsShown())
 assert(E.snap and E.gridSnap and not E.grid:IsShown() and not DFUI_CUR_PROFILE.__editPreview)
+do
+    local height=E.tools:GetHeight()
+    assert(E.advancedCheck.x==255 and E.snapCheck.x==20 and E.snapCheck.y==-120)
+    assert(E.gridCheck.y==-85 and E.gridCheck:GetWidth()==32 and E.gridCheck.areaGlow:GetWidth()==130)
+    assert(E.gridSlider.x==168 and E.gridSlider:GetWidth()==264 and E.gridSlider:GetValue()==2)
+    assert(E.gridLess.dfBlocked and E.gridMore.dfBlocked)
+    call(E.advancedCheck,"OnClick")
+    assert(height==373 and E.extraChecks[1]:IsShown() and E.tools:GetHeight()==height+96)
+    call(E.advancedCheck,"OnClick")
+    assert(not E.extraChecks[1]:IsShown() and E.tools:GetHeight()==height and not DFUI_CUR_PROFILE.__editPreview)
+    call(E.gridCheck,"OnClick")
+    for _,n in ipairs({64,32,16,32}) do
+        call(n>E.cell and E.gridMore or E.gridLess,"OnClick")
+        call(E.gridSlider,"OnValueChanged")
+        assert(E.cell==n and DFUI_CUR_PROFILE.__editPreview.cell==n and E.gridValue:GetText()==tostring(n))
+        assert(E.gridLess.dfBlocked==(n==16) and E.gridMore.dfBlocked==(n==64))
+    end
+    call(E.gridCheck,"OnClick")
+    assert(not E.grid:IsShown() and E.saveButton.dfDisabled)
+    DFUI_CUR_PROFILE.__editPreview=nil
+end
 call(E.listToggle,"OnClick") call(E.listClose,"OnClick")
 assert(not E.list:IsShown() and I.mode==E)
 E:Select(E.boxes[player].item)
+assert(not E.managerHelp:IsShown())
+assert(E.tools:GetWidth()==416 and E.tools:GetHeight()==58 and E.expand:IsShown() and not E.gridSlider:IsShown())
+assert(E.saveButton.label:GetText()=="保存" and E.boxes[player].selection:IsVisible())
+assert(not E.gridCheck:IsShown() and not E.snapCheck:IsShown() and E.position:IsShown())
+assert(E.expand.x+E.expand:GetWidth()<=E.previewButton.x)
+assert(E.previewButton.x+E.previewButton:GetWidth()<=E.back.x)
+assert(E.back.x+E.back:GetWidth()<=E.saveButton.x)
+do
+    local setLabel=E.back.SetLabel
+    local measured
+    E.back.SetLabel=function(btn,text,size)
+        if text=="撤销所有变更" then measured=btn:GetWidth() end
+        return setLabel(btn,text,size)
+    end
+    call(E.expand,"OnClick")
+    E.back.SetLabel=setLabel
+    assert(measured==220,"full undo label fitted against compact width")
+end
+assert(E.managerHelp:IsVisible())
+assert(E.selected.f==player and E.gridSlider:IsShown() and E.snapCheck.areaGlow:GetWidth()==230)
+assert(E.saveButton.label:GetText()=="保存")
+log("PASS: edit manager, non-overlapping compact controls, grid steps and groups")
 call(E.propsToggle,"OnClick") call(E.propsClose,"OnClick")
 assert(not E.props:IsShown() and E.quick:IsShown())
 call(E.closeQuick,"OnClick") assert(not E.selected and I.mode==E)
@@ -112,7 +214,7 @@ log("PASS: five red close controls, default preview, grid and snap preferences a
 call(E.listToggle,"OnClick")
 assert(E.list:IsShown() and not E.props:IsShown())
 call(E.rows[2],"OnEnter")
-assert(E.hovered.f==target and not E.selected and string.find(E.status:GetText(),"目标头像",1,true))
+assert(E.hovered.f==target and not E.selected and string.find(E.status:GetText(),"目标框体",1,true))
 call(E.rows[2],"OnClick")
 assert(E.selected.f==target and not E.list:IsShown() and not E.hovered)
 call(E.propsToggle,"OnClick")
@@ -216,6 +318,23 @@ do
     UnitExists=function(unit) if unit~="pet" then return exists(unit) end end
     I:Open("editor")
     assert(E.cell==32 and E.dist==7 and E.lastRaidSize==20)
+    do
+        local p=E.byId.PlayerFrame
+        local function near(a,b) assert(math.abs(a-b)<.01,tostring(a).." vs "..tostring(b)) end
+        local saved=DFUI_PlayerAuras
+        local x,y,w,h=p.x,p.y,p.w,p.h
+        local icon=newFrame(nil,x+20,y+h-4,16,16)
+        DFUI_PlayerAuras={GetChildren=function() return icon end}
+        E:Draw(p)
+        near(p.box:GetHeight(),h+14)
+        near(p.box:GetWidth(),w)
+        assert(p.x==x and p.y==y and p.w==w and p.h==h and not p.dirty)
+        icon:Hide()
+        call(E.view,"OnUpdate",.55)
+        near(p.box:GetHeight(),h)
+        DFUI_PlayerAuras=saved
+        log("PASS player aura overflow, expiry and stable layout")
+    end
     assert(E.samples[1] and E.samples[2] and E.samples[5] and E.byId.PetFrame.box:IsShown())
     assert(E.byId.DFUICastbar.box.fill:IsShown() and not bar:IsShown() and not petFrame:IsShown())
     for _,f in ipairs({attack,bar,petFrame,tot,task,timer,focus}) do
@@ -223,12 +342,57 @@ do
         assert(s:IsVisible() and s.art.used>=1 and s.labels.used>=1)
         assert(f==task or not f:IsShown())
     end
+    for _,pair in ipairs({{tot,"totFrameScale"},{petFrame,"petFrameScale"}}) do
+        local a=E.byId[pair[1]:GetName()]
+        E:Select(a)
+        local slider=E.sliders[1]
+        assert(a.scale and a.scale[2]==pair[2] and slider:IsShown() and slider.def[1]=="zoom")
+        assert(slider.def[3]==70 and slider.def[4]==130)
+        assert(slider.def[2]=="框体尺寸" and E.resetOne.text:GetText()=="撤销变更")
+        local before=a.value
+        E:Zoom(1)
+        assert(a.value>before and DFUI.tempDB.Mini[pair[2]]==before)
+        E:Undo()
+        assert(a.value==before and not pair[1]:IsShown())
+        E:ClearSelection()
+    end
+    do
+        local labels=E.boxes[tot].example.labels
+        assert(labels[1]:GetText()=="目标的目标" and labels[1]:GetWidth()>labels[2]:GetWidth()*1.2)
+        local a=E.byId.QuestTimerFrame
+        assert(a.box:GetHeight()==18 and timer:GetHeight()==40)
+        local oldTimers=GetQuestTimers
+        timer:Show()
+        GetQuestTimers=function() return 30 end
+        E:Draw(a)
+        assert(not a.box.example:IsShown() and a.box:GetHeight()==a.h)
+        GetQuestTimers=function() end
+        E:Draw(a)
+        assert(a.box.example:IsShown() and a.box:GetHeight()==18)
+        timer:Hide()
+        GetQuestTimers=oldTimers
+    end
     assert(E.boxes[task]:GetHeight()==52 and task:GetHeight()==5)
     assert(E.choices[8]:IsShown() and E.choices[9]:IsShown())
     E:Preview(true)
     assert(not E.shade:IsShown() and not E.boxes[attack].example:IsVisible())
     E:Preview(false)
     assert(E.shade:IsShown() and E.boxes[attack].example:IsVisible())
+    local clock,tracker=E.byId.QuestTimerFrame,E.byId.DFUI_questframe
+    local tx,ty=tracker.x,tracker.y
+    E:Select(clock)
+    assert(clock.box:GetHeight()==clock.h)
+    E:Change(tx,ty)
+    assert(E.obstacle==tracker and E.suggest:IsShown() and E.keepHere:IsShown())
+    call(E.suggest,"OnClick")
+    assert((clock.x~=tx or clock.y~=ty) and tracker.x==tx and tracker.y==ty)
+    E:Undo()
+    assert(clock.x==tx and clock.y==ty and E.keepHere:IsShown())
+    call(E.keepHere,"OnClick")
+    assert(not E.keepHere:IsShown() and tracker.x==tx and tracker.y==ty)
+    E:Undo()
+    assert(not clock.dirty and not tracker.dirty)
+    log("PASS V4.1 overlap suggestion, keep, undo and stationary target")
     E:Select(E.byId.QuestTimerFrame) call(E.expand,"OnClick")
     call(E.choices[8],"OnClick")
     assert(E.selected==E.byId.QuestTimerFrame)
@@ -239,6 +403,8 @@ do
     E:Select(E.byId.DFUICastbar) call(E.expand,"OnClick")
     call(E.choices[2],"OnClick")
     assert(not E.selected and not E.boxes[bar]:IsShown() and not bar:IsShown())
+    call(E.advancedCheck,"OnClick")
+    assert(E.choices[5]:IsShown())
     call(E.choices[5],"OnClick")
     E:Page("grid")
     call(E.actions[2].inc,"OnClick") call(E.actions[3].btn,"OnClick")
@@ -285,7 +451,8 @@ do
     end
     start()
     for _,k in ipairs({"more","anchor","grid","group","members","mirror","raid","limit","library","pins","save","exit"}) do
-        E:Page(k) assert(E.extra:IsShown() and E.page==k)
+        E:Page(k)
+        assert(E.page==k and (k=="exit" and E.exitShade:IsShown() or k~="exit" and E.extra:IsShown()))
     end
     E:Panel(nil)
     E:Page("grid")
@@ -742,6 +909,33 @@ do
         assert(E.byId.DFUI_MeterWindow3 and not E.byId.BuffButton0)
         assert(meter.box:IsShown() and a.box:IsShown() and hidden.box:IsShown() and not hidden.f:IsShown())
         near(a.w,251) near(a.h,165)
+        do
+            local sample=a.box.example
+            assert(sample.borders.used==3 and sample.art.used==11)
+            local slot=CreateFrame("Button",nil,debuff)
+            debuff.buttons={slot}
+            E:Draw(a)
+            assert(sample.borders.used==2 and not sample.borders[3]:IsShown() and sample.art.used==10)
+            slot:Hide()
+            E:Draw(a)
+            assert(sample.borders.used==3 and sample.borders[3]:IsShown())
+            debuff.buttons=nil
+        end
+        E:Select(a)
+        assert(E.grip:IsVisible() and E.sliders[1].def[1]=="zoom")
+        call(meter.box,"OnMouseWheel",1)
+        near(meter.f:GetScale(),1)
+        call(a.box,"OnMouseWheel",1)
+        near(buff:GetScale(),1.05) near(debuff:GetScale(),1.05) near(weapon:GetScale(),1.05)
+        near(a.box.example.art[1]:GetWidth(),25*1.05)
+        E:Undo()
+        near(buff:GetScale(),1) near(weapon:GetScale(),1)
+        E:Select(meter)
+        call(E.sliders[1],"OnMouseWheel",-1)
+        near(meter.f:GetScale(),.95)
+        E:Undo()
+        near(meter.f:GetScale(),1)
+        E:ClearSelection()
         assert(E.choices[7]:IsShown() and -E.choices[7].y+22<=-E.back.y)
         assert(a.box.placeholder:IsShown() and E.samples[6] and E.samples[7])
         assert(a.box.example.art.used>=4 and meter.box.example.art.used>=1)
@@ -750,6 +944,15 @@ do
         assert(not a.box.placeholder:IsShown())
         E:PreviewChoice(6)
         assert(meter.box.placeholder:IsShown() and hidden.box.placeholder:IsShown())
+        E:Hover(meter)
+        assert(meter.box.placeholder:GetText()==meter.name.." · 示例" and not E.tip:IsShown())
+        E:Hover(nil)
+        E.meta.locks[meter.id]=true
+        E:Hover(meter)
+        assert(meter.box.placeholder:GetText()=="示例" and E.tip:IsShown() and E.status:GetText()==meter.name.." · 已锁定")
+        E.meta.locks[meter.id]=nil
+        E:Hover(nil)
+        log("PASS single hover title for empty meter")
         assert(hidden.box:IsShown() and not hidden.f:IsShown() and hidden.w==200 and hidden.h==104)
         E:PreviewChoice(7)
         assert(not hidden.box:IsShown() and not hidden.f:IsShown())
@@ -833,6 +1036,24 @@ do
                 end
             end
         end
+        mode,value="1280x768",1
+        DFUI:RestoreFramePositions() m:Place(m.windows[1])
+        I:Open("editor")
+        local group=E.byId.DFUI_BuffBar_Buffs
+        E:Select(group)
+        call(group.box,"OnMouseWheel",-1)
+        near(buff:GetScale(),.95)
+        local stats=E.byId.DFUI_MeterWindow1
+        E:Select(stats)
+        call(stats.box,"OnMouseWheel",-1)
+        near(stats.f:GetScale(),.95)
+        E:Commit()
+        assert(not I.mode)
+        near(cfg.hudScale,.95)
+        buff:SetScale(1) weapon:SetScale(1) debuff:SetScale(1) stats.f:SetScale(1)
+        DFUI:RestoreFramePositions() m:Place(m.windows[1])
+        near(buff:GetScale(),.95) near(weapon:GetScale(),.95) near(debuff:GetScale(),.95)
+        near(stats.f:GetScale(),.95)
         log("PASS editor controls + buff + meter",GetLocale(),count)
         ui.guiFontScale=oldFont
         MultiBarLeft,DFUI.PreviewBarLayout=nil,oldLayouts

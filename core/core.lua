@@ -1176,6 +1176,7 @@ DFUI:SetScript("OnEvent", function()
         profileReady = true
         DFUI.Tweaks:CheckOwners()
         DFUI:RunMods()
+        if DFUI.gui.Base then DFUI.gui.Base.enableWorkspace=true end
         print("欢迎使用 |cffffd200Dragonflight|r。")
         print("输入 |cffdddddd/dfui|r 或按 |cffddddddEsc|r 选择「Dragonflight」打开设置。")
     end

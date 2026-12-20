@@ -214,7 +214,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
     local card={checks={},pending={},extra=extra,panels=panels,tabs={},presets=native}
     S.raidCard=card
     card.nav=nav
-    local master=T.CreateIndiCheckbox(nav,nil,"启用 DFUI 团队框架")
+    local master=T.CreateIndiCheckbox(nav,nil,"启用 DFUI 团队框体")
     master:SetPoint("TOPLEFT",nav,"TOPLEFT",17,-13)
     T.CheckboxArea(master,0,235,3)
     card.master=master
@@ -238,7 +238,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
         elseif owner then label=owner.." 接管中，DFUI 仅可预设"
         elseif loaded~=enabled then label=enabled and "重载后启用 DFUI" or "重载后停用 DFUI"
         elseif enabled then label="DFUI · "..(DFUI.tempDB.Raid.collapsed and "已折叠" or groupState())
-        else label="团队框架未启用，可先预览" end
+        else label="团队框体未启用，可先预览" end
         note:SetTextColor(unpack(owner and {1,.61,.22} or DFUI.Typography.hint))
         note:SetText(DFUI.TruncateToWidth(label,nav:GetWidth()-34,note))
     end
@@ -441,23 +441,23 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
             S.base.scrollPositions[5]=0
         end
         if both then
-            steps[1]:SetText("请只保留一套团队框架，完成后重载。")
-            steps[2]:SetText("保留 NotGrid　关闭 Shagu 的团队框架和紧凑布局。")
+            steps[1]:SetText("请只保留一套团队框体，完成后重载。")
+            steps[2]:SetText("保留 NotGrid　关闭 Shagu 的团队框体和紧凑布局。")
             steps[3]:SetText("保留 Shagu　从插件列表停用 NotGrid。")
             steps[4]:SetText("改用 DFUI　关闭上述两套框架，并勾选 DFUI 主开关。")
         else
-            steps[1]:SetText(owner=="NotGrid" and "NotGrid 接管中，输入 /ng 调整外部设置。" or "切换团队框架")
+            steps[1]:SetText(owner=="NotGrid" and "NotGrid 接管中，输入 /ng 调整外部设置。" or "切换团队框体")
             steps[2]:SetText("试用 DFUI 只打开预览。正式使用请勾选 DFUI 主开关。")
-            if owner=="NotGrid" then steps[3]:SetText("在插件列表停用 NotGrid，保持 Shagu 团队框架关闭，再重载。")
-            elseif available then steps[3]:SetText("关闭 Shagu 的团队框架和紧凑布局，在高级选项中确认并重载。")
+            if owner=="NotGrid" then steps[3]:SetText("在插件列表停用 NotGrid，保持 Shagu 团队框体关闭，再重载。")
+            elseif available then steps[3]:SetText("关闭 Shagu 的团队框体和紧凑布局，在高级选项中确认并重载。")
             else steps[3]:SetText("未检测到活动的外部框架，可读取当前角色的 NotGrid 设置。") end
             steps[4]:SetText(available and "Shagu 迁移包含其他模块，请核对选择。" or "NotGrid 仅支持另存，保留当前档案。")
         end
-        details:SetHelp("切换团队框架",steps[2]:GetText().."\n"..steps[3]:GetText().."\n"..steps[4]:GetText())
+        details:SetHelp("切换团队框体",steps[2]:GetText().."\n"..steps[3]:GetText().."\n"..steps[4]:GetText())
         steps[2]:Hide() steps[3]:Hide()
         steps[4]:ClearAllPoints()
         steps[4]:SetPoint("TOPLEFT",manage,"TOPLEFT",18,-99)
-        steps[4]:SetText(both and "先停用重复的团队框架，再选择接管方。" or steps[4]:GetText())
+        steps[4]:SetText(both and "先停用重复的团队框体，再选择接管方。" or steps[4]:GetText())
         if grid then card.importGrid:Show() else card.importGrid:Hide() end
         if available then card.importShagu:Show() else card.importShagu:Hide() end
         self:Layout()
@@ -498,8 +498,8 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
         local duplicate=(both or owner=="NotGrid") and self.checks[50]:GetChecked()
         if count>0 and canEdit and not invalid and not duplicate then review:Enable() else review:Disable() end
         if not canEdit then hint:SetText("外部设置仅供查看，请在高级选项中修改。")
-        elseif invalid then hint:SetText("关闭团队框架时，请同时取消紧凑布局。")
-        elseif duplicate then hint:SetText("请关闭 Shagu 团队框架，或先停用 NotGrid。")
+        elseif invalid then hint:SetText("关闭团队框体时，请同时取消紧凑布局。")
+        elseif duplicate then hint:SetText("请关闭 Shagu 团队框体，或先停用 NotGrid。")
         elseif count>0 then hint:SetText("已改 "..count.." 项，请确认后保存并重载。")
         elseif not self.checks[50]:GetChecked() then hint:SetText("Shagu 已关闭，子选项已保留。")
         else hint:SetText("修改后需在 Shagu 高级选项中确认。") end
@@ -778,13 +778,13 @@ DFUI:NewMod("Gui-elem", 3, function()
 
         -- module display names for tab 14 (unit frames) module headers
         local moduleDisplayNames = {
-            ["Player"]  = "玩家框架",
+            ["Player"]  = "玩家框体",
             ["PVPIcon"] = "PvP 图标",
-            ["Target"]  = "目标框架",
-            ["Mini"]    = "迷你框架",
+            ["Target"]  = "目标框体",
+            ["Mini"]    = "小型框体",
             ["Colors"]  = "配色设置",
             ["Auras"]   = "光环设置",
-            ["Focus"]   = "焦点框架",
+            ["Focus"]   = "焦点框体",
             ["HealPredict"] = "治疗预读",
             ["Shield"]  = "护盾吸收",
             ["Bars"]    = "动作条",
@@ -1080,8 +1080,8 @@ DFUI:NewMod("Gui-elem", 3, function()
                         if moduleName=="Raid" then original="DFUI · "..catTitle
                         elseif moduleName=="Bars" then panelTitle=barHeadings[catTitle] or panelTitle
                         elseif moduleName=="Mini" and catTitle=="队伍文字" then panelTitle="小队框架"
-                        elseif moduleName=="Mini" and catTitle=="宠物文字" then panelTitle="宠物框架"
-                        elseif moduleName=="Mini" and catTitle=="目标的目标文字" then panelTitle="目标的目标框架"
+                        elseif moduleName=="Mini" and catTitle=="宠物文字" then panelTitle="宠物框体"
+                        elseif moduleName=="Mini" and catTitle=="目标的目标文字" then panelTitle="目标的目标框体"
                         elseif moduleName=="Chat" and catTitle=="外观" then panelTitle="聊天按钮"
                         elseif moduleName=="Chat" and catTitle=="聊天交互" then panelTitle="输入框与消息记录"
                         elseif moduleName=="Chat" and catTitle=="聊天增强" then panelTitle="消息外观"
@@ -1182,7 +1182,7 @@ DFUI:NewMod("Gui-elem", 3, function()
         AddPanelHeader(extra,"ShaguTweaks-extras")
         local nav=CreateCategoryPanel(raid,PANEL_WIDTH,104)
         raidPanels.manage=CreateCategoryPanel(raid,PANEL_WIDTH,340)
-        AddPanelHeader(raidPanels.manage,"管理团队框架")
+        AddPanelHeader(raidPanels.manage,"管理团队框体")
         attachRaidSettings(raid,nav,CreateCategoryPanel(raid,PANEL_WIDTH,254),extra,raidPanels,12)
 
     end

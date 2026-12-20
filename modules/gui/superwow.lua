@@ -87,7 +87,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         {key = "castTracking", label = "施法追踪", desc = "按施法者追踪施法和引导进度，重载界面后生效。"},
         {key = "macroExtend",    label = "扩展宏上限至 511 字符",       desc = "将宏编辑框的字符上限从 255 提高至 511。"},
         {key = "spellLink",      label = "按住 Shift 点击法术插入链接",   desc = "打开聊天输入框后，在法术书中按住 Shift 点击法术。无法获取法术编号时插入名称。"},
-        {key = "mouseoverCast",  label = "鼠标指向目标",        desc = "鼠标悬停在单位框架上时，宏可使用 mouseover 指向该单位。"},
+        {key = "mouseoverCast",  label = "鼠标指向目标",        desc = "鼠标悬停在单位框体上时，宏可使用 mouseover 指向该单位。"},
         {key = "guidCombatText", label = "战斗文字显示角色名",        desc = "将战斗文字中的角色编号替换为按职业着色的角色名。"},
         {key = "enchantLink",    label = "转换附魔链接",     desc = "将法术链接转换为附魔链接，以正确显示附魔信息。"},
         {key = "chatBubbles",    label = "增强聊天气泡",        desc = "聊天气泡显示密语、小队、团队和战场消息"},

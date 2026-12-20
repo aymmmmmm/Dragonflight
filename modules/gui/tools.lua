@@ -444,7 +444,9 @@ local function attachChoices(btn, items, choose)
             local listWidth = btn:GetWidth()
             for i, entry in ipairs(entries) do
                 entry.text:SetText(btn.choiceLabel and btn.choiceLabel(items[i],i) or items[i])
-                if btn.dfWorkspace then
+                if btn.dfMenuFont then
+                    entry.text:SetFont(btn.dfMenuFont,DFUI.tools.ScaledSize(13),"")
+                elseif btn.dfWorkspace then
                     DFUI.gui.Workspace:Font(entry.text,13)
                 end
                 local selected=items[i]==(btn.selectedValue or btn.text:GetText())

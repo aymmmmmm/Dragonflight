@@ -9,6 +9,16 @@ local function history()
     if type(DFUI_SettingsHistory[name])~="table" then DFUI_SettingsHistory[name]={} end
     return DFUI_SettingsHistory[name]
 end
+function S:Favorite(id,toggle)
+    local list=DFUI_SettingsHistory and DFUI_SettingsHistory[profile()]
+    local fav=type(list)=="table" and list.favorites
+    if toggle then
+        list=history()
+        if type(fav)~="table" then fav={} list.favorites=fav end
+        fav[id]=not fav[id] or nil
+    end
+    return type(fav)=="table" and fav[id]
+end
 function S:Remember(id)
     local list=history()
     if list[1]==id then return end
@@ -230,7 +240,25 @@ function S:Include(r)
     return (not self.pendingOnly or self.base.workspace.pending[r.id]) and (not self.recent or r.order) and (not self.changed or self:Different(r))
 end
 
+function S:SyncWorkspaceControl(r)
+    local w=r.workspaceControl
+    if not w then return end
+    local v=self:Values(r)
+    w.isDisabled=r.widget.isDisabled
+    w.dfExternal=r.widget.dfExternal
+    local enabled=not (w.isDisabled or w.dfExternal)
+    if enabled and w.Enable then w:Enable()
+    elseif not enabled and w.Disable then w:Disable()
+    else w:EnableMouse(enabled) end
+    if not enabled and w.popup then w.popup:Hide() end
+    w:SetAlpha(enabled and 1 or .55)
+    if w.dfSettingChoices then w:RefreshChoice(v)
+    elseif w.valueText then w:RefreshValue(v)
+    else w:SetChecked(v) end
+end
+
 function S:Sync(r)
+    if r.workspaceControl then self:SyncWorkspaceControl(r) end
     local w=r.widget
     -- 自定义页未创建时仍须同步运行设置，不为此打开整页。
     if not w and r.pendingKind~="custom" then return end

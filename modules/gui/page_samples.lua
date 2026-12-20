@@ -433,17 +433,17 @@ function P:Tooltip(mode)
     if d.toolTipMouse then y=y+h else x=x+42 y=y+15 end
     frame(x,y,w,h)
     local npc=mode==2
-    label(npc and "晨雾守卫" or "霜语",x+10,y-9,w-20,npc and {1,.44,.28} or blue,nil,16)
+    label(npc and "敌对生物" or "玩家",x+10,y-9,w-20,npc and {1,.44,.28} or blue,nil,16)
     label(npc and "58 级  人型生物" or (d.unitDetails and "60 级  人类  法师" or "60 级  人类"),x+10,y-34,w-20)
     local row=y-56
     if d.unitDetails then
-        label(npc and "精英" or "〈银松议会〉 会员",x+10,row,w-20,muted)
+        label(npc and "精英" or "〈公会名称〉 会员",x+10,row,w-20,muted)
         row=row-24
         box(x+10,y-h+25,w-20,16,.09,.12,.13,1,"BORDER")
         box(x+10,y-h+25,(w-20)*.82,16,.13,.51,.29)
         label("3444 / 4200",x+10,y-h+25,w-20,nil,"CENTER",11)
     end
-    if d.showTargetTarget then label(npc and "目标    铁卫" or "目标    晨雾守卫",x+10,row,w-20,gold) row=row-21 end
+    if d.showTargetTarget then label(npc and "目标    玩家" or "目标    敌对生物",x+10,row,w-20,gold) row=row-21 end
     if d.showDistance then label("距离    12 码",x+10,row,w-20,gold) end
     return (d.toolTipMouse and "跟随鼠标" or "固定位置").."  ·  "..d.toolTipX..", "..d.toolTipY..(d.showDistance and "  ·  模拟距离（需 UnitXP）" or "")
 end
@@ -575,7 +575,7 @@ function P:Xprep(mode)
     local xp=d.showXpBar and mode~=5
     local portrait=tile(-147,83,39,39,"Interface\\Icons\\Spell_Frost_FrostArmor02")
     if SetPortraitTexture then SetPortraitTexture(portrait,"player") end
-    label("霜语",-98,82,92,gold)
+    label("玩家",-98,82,92,gold)
     label((mode==5 and "60" or "42").." 级  ·  法师",-98,62,116,muted)
     label(mode==5 and "已满级" or mode==3 and "+2400 经验" or mode==4 and "+500 声望" or xp and "休息充足" or "经验条已隐藏",18,72,129,mode==4 and green or purple,"RIGHT")
     if xp then
@@ -619,12 +619,12 @@ end
 
 local channels={{"综合","1","ffdb9a"},{"队伍","P","90dbff"},{"交易","2","ffb987"}}
 local messages={
-    {"月影","MAGE","暴风城集合，准备出发。","大家都到了吗？","收购一组银叶草。"},
-    {"铁卫","WARRIOR","还缺一个治疗吗？","我来拉第一组。","银行门口交易。"},
-    {"青禾","DRUID","我可以来，马上到。","法力恢复好了。","还需要材料吗？"},
-    {"晨曦","PRIEST","路线发在这里","副本攻略","价格参考"},
-    {"星辰","WARLOCK","这件装备有人要吗？","分给法师","出售"},
-    {"月影","MAGE","可以，稍后见。","准备好了！","已经收到，谢谢！"},
+    {"法师","MAGE","暴风城集合，准备出发。","大家都到了吗？","收购一组银叶草。"},
+    {"战士","WARRIOR","还缺一个治疗吗？","我来拉第一组。","银行门口交易。"},
+    {"德鲁伊","DRUID","我可以来，马上到。","法力恢复好了。","还需要材料吗？"},
+    {"牧师","PRIEST","路线发在这里","副本攻略","价格参考"},
+    {"术士","WARLOCK","这件装备有人要吗？","分给法师","出售"},
+    {"法师","MAGE","可以，稍后见。","准备好了！","已经收到，谢谢！"},
 }
 local chatButtons={{"menu","Chat"},{"up","ScrollUp"},{"down","ScrollDown"},{"down_full","ScrollEnd"}}
 local function hex(c) return string.format("%02x%02x%02x",c[1]*255,c[2]*255,c[3]*255) end
@@ -788,7 +788,7 @@ function P:Assist(mode)
         local size,x,y=DFUI.Assist.TargetArrowLayout()
         tile(center+x-size/2,-106+y+size,size,size,DFUI.Assist.TargetArrowTexture(),"OVERLAY")
     end
-    label("晨雾守卫",0,-106,294,gold,"CENTER",15)
+    label("敌对生物",0,-106,294,gold,"CENTER",15)
     frame(37,-131,220,17)
     local hp=peace and 100 or 76
     box(37,-131,220*hp/100,17,.77,.16,.09)

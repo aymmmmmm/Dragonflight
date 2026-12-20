@@ -527,13 +527,16 @@ function M:Place(w)
     self.screenWidth=sw
     f:ClearAllPoints()
     local h=c.mini and self.editing~=w and (c.height<60 and 24 or headerHeight) or c.height
-    f:SetPoint("TOPLEFT",UIParent,"TOPLEFT",max(0,min(sw-c.width,sw-c.width+c.x)),min(0,max(h-sh,c.y)))
+    local scale=c.hudScale or 1
+    if f:GetScale()~=scale then f:SetScale(scale) end
+    f:SetPoint("TOPLEFT",UIParent,"TOPLEFT",max(0,min(sw-c.width*scale,sw-c.width*scale+c.x))/scale,min(0,max(h*scale-sh,c.y))/scale)
 end
 function M:SavePosition(w,left,top)
     local sw,sh=DFUI:GetScreenSizeFor(UIParent)
     if not left or not top then left,top=w.frame:GetLeft(),w.frame:GetTop() end
     if not left or not top then return end
-    w.cfg.x,w.cfg.y=left+w.cfg.width-sw,top-sh
+    local scale=w.cfg.hudScale or 1
+    w.cfg.x,w.cfg.y=(left+w.cfg.width)*scale-sw,top*scale-sh
     w.frame:SetUserPlaced(false)
     self:Place(w)
 end
