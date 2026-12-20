@@ -48,7 +48,7 @@ function SelectQuestLogEntry(i) selection=i end
 function GetNumQuestLogEntries() return table.getn(entries),20 end
 function GetQuestLogTitle(i)
     local e=entries[i]
-    if e then return e[1],60,nil,e[2],false,e[3] end
+    if e then return e[1],60,nil,e[2],e.folded,e[3] end
 end
 function GetNumQuestLeaderBoards(i)
     assert((i or selection)~=6,"unsafe quest objectives")
@@ -87,6 +87,11 @@ if source then
 else
     QUESTS_DISPLAYED,MAX_OBJECTIVES,MAX_WATCHABLE_QUESTS=24,10,5
     QuestLog_Update,QuestLog_UpdateQuestDetails=noop,noop
+    -- 1.12 找不到任务时返回最后遍历的索引，即最后一个分组标题。
+    function QuestLog_GetFirstSelectableQuest()
+        for i,e in ipairs(entries) do if not e[2] then return i end end
+        return table.getn(entries)
+    end
     function GetDifficultyColor() return HIGHLIGHT_FONT_COLOR end
     function QuestLogTitleButton_OnClick()
         SelectQuestLogEntry(this:GetID()+offset)
@@ -107,7 +112,9 @@ for _,key in ipairs({"buttonShow","buttonHide","buttonClean","buttonReset","butt
 end
 DFUI_QuestXPDB={[91]={100,60,46500}}
 DFUI_QuestXPNames={First=91}
-QuestLogTitle2:SetScript("OnClick",function() QuestLogTitleButton_OnClick() end)
+for _,b in ipairs({QuestLogTitle1,QuestLogTitle2}) do
+    b:SetScript("OnClick",function() QuestLogTitleButton_OnClick(arg1) end)
+end
 local abandoned
 QuestLogFrameAbandonButton:SetScript("OnClick",function() abandoned=selection end)
 function UpdateUIPanelPositions() frame.x,frame.y=0,0 end
@@ -346,9 +353,83 @@ pfQuest=nil
 selection=2
 QuestLog_Update()
 assert(s.locate.dfDisabled and not s.more:IsShown() and not s.watch.dfDisabled)
+-- 无外部 FrameXML 时也验证默认回归中的自动选择边界。
+local smith={"锻造",true,folded=true}
+local forest={"艾尔文森林",true,folded=true}
+selection,entries=0,{smith}
+assert(QuestLog_GetFirstSelectableQuest()==0,"auto-selection reopened the only group")
+entries={smith,forest}
+assert(QuestLog_GetFirstSelectableQuest()==0,"auto-selection reopened the last group")
+forest.folded=nil
+entries[3]={"金牙"}
+assert(QuestLog_GetFirstSelectableQuest()==3,"first visible quest skipped")
+if source then
+    -- 每组一条任务。折叠移除子行并清空选中项，由原生刷新决定是否重选。
+    smith.child={"赤脊山的补给"}
+    local expansions=0
+    function CollapseQuestHeader(index)
+        for i=table.getn(entries),1,-1 do
+            local h=entries[i]
+            if h[2] and not h.folded and (index==0 or index==i) then
+                h.child,h.folded=table.remove(entries,i+1),true
+            end
+        end
+        selection=0
+    end
+    function ExpandQuestHeader(index)
+        expansions=expansions+1
+        selection=0
+        for i=table.getn(entries),1,-1 do
+            local h=entries[i]
+            if h.folded and (index==0 or index==i) then
+                table.insert(entries,i+1,h.child)
+                h.folded=nil
+            end
+        end
+    end
+    local all=QuestLogCollapseAllButton
+    all:SetScript("OnClick",QuestLogCollapseAllButton_OnClick)
+    local function click(b)
+        if b:GetScript("OnMouseDown") then call(b,"OnMouseDown","LeftButton") end
+        call(b,"OnClick","LeftButton")
+        QuestLog_OnEvent("QUEST_LOG_UPDATE")
+        QuestLog_OnEvent("QUEST_LOG_UPDATE")
+    end
+    local function folded(count,expected)
+        assert(expansions==expected and selection==0 and s.total==count and all.collapsed)
+        assert(not QuestLogDetailScrollFrame:IsShown() and not s.index and s.watch.dfDisabled)
+        assert(QuestLogFrameAbandonButton.disabled and QuestFramePushQuestButton.disabled)
+    end
+    entries={smith}
+    QuestLog_Update()
+    folded(1,0)
+    click(QuestLogTitle1)
+    assert(selection==2 and s.name=="赤脊山的补给" and not all.collapsed)
+    click(QuestLogTitle1)
+    folded(1,1)
+    click(all)
+    assert(selection==2 and QuestLogDetailScrollFrame:IsShown() and not QuestLogFrameAbandonButton.disabled)
+    table.insert(entries,forest)
+    table.insert(entries,{"金牙"})
+    QuestLog_Update()
+    click(QuestLogTitle1)
+    assert(selection==3 and s.name=="金牙" and not all.collapsed)
+    click(QuestLogTitle2)
+    folded(2,2)
+    click(all)
+    assert(selection==2 and s.total==4 and not all.collapsed)
+    click(all)
+    folded(2,3)
+    search("艾尔文")
+    assert(QuestLogTitle1:GetID()==2)
+    click(QuestLogTitle1)
+    assert(selection==3 and s.name=="金牙" and s.total==2 and smith.folded)
+    search("")
+end
 selection,entries=0,{}
 QuestLog_Update()
+assert(QuestLog_GetFirstSelectableQuest()==0)
 assert(s.total==0 and s.watch.dfDisabled and QuestLogFrameAbandonButton.disabled)
 frame:Hide()
 assert(not s.lookup and not s.filtered,"closed journal retained its indexes")
-log("PASS: quest log selection, search, scroll, watch, map delegation, protected and empty log",GetLocale())
+log("PASS: quest log selection, collapse, search, scroll, watch, map delegation, protected and empty log",GetLocale())

@@ -175,6 +175,19 @@ local function filter(needle,total)
 end
 
 function DFUI.BuildQuestList(frame,strings)
+    -- 1.12 全部折叠时会返回最后一个标题。自动选中标题会再次展开该组。
+    -- 只校正自动选择，保留手动点击标题时的原生展开/折叠行为。
+    local first=_G.QuestLog_GetFirstSelectableQuest
+    if type(first)=="function" then
+        _G.QuestLog_GetFirstSelectableQuest=function()
+            local index=first()
+            if index and index>0 then
+                local _,_,_,header=GetQuestLogTitle(index)
+                if header then return 0 end
+            end
+            return index
+        end
+    end
     local list,slider=QuestLogListScrollFrame,QuestLogListScrollFrameScrollBar
     local pool={}
     for i=1,QUESTS_DISPLAYED do
