@@ -139,6 +139,8 @@ function CreateStatusBar(parent, width, height, animConfig)
         else
             if self.fillDirection == 'RIGHT_TO_LEFT' then
                 self.fill:SetTexCoord(1-pct, 1, 0, 1)
+            elseif self.fillUV then
+                self.fillUV(self.fill,0,pct)
             else
                 self.fill:SetTexCoord(0, pct, 0, 1)
             end
@@ -198,6 +200,8 @@ function CreateStatusBar(parent, width, height, animConfig)
                 else
                     if self.fillDirection == 'RIGHT_TO_LEFT' then
                         cutout:SetTexCoord(1-oldPct, 1-newPct, 0, 1)
+                    elseif self.fillUV then
+                        self.fillUV(cutout,newPct,oldPct)
                     else
                         cutout:SetTexCoord(newPct, oldPct, 0, 1)
                     end
@@ -417,7 +421,8 @@ function CreateStatusBar(parent, width, height, animConfig)
                 t:SetTexCoord(1 - u2, 1 - u1, 0, 1)
             else
                 t:SetPoint('TOPLEFT', self, 'TOPLEFT', offset, 0)
-                t:SetTexCoord(u1, u2, 0, 1)
+                if self.fillUV then self.fillUV(t,u1,u2)
+                else t:SetTexCoord(u1, u2, 0, 1) end
             end
             t:Show()
         end

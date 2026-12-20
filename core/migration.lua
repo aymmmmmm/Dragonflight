@@ -18,7 +18,38 @@ local function savedValue(db, m, k)
     if db and type(db[m]) == "table" then return db[m][k] end
 end
 
+-- These switches select the default roster. They must not be seeded as
+-- dormant enhancements, or converting a party leaves its portraits visible.
+local raidDefaults={enabled=true,hideParty=true,headers=true}
+local function restoreRaidDefaults(data,state)
+    -- Earlier upgrades seeded enabled and hideParty false. Only repair
+    -- proven placeholders, never an explicit value or a later user edit.
+    if not state.pending or state.fresh or state.native or state.raidRouting
+        or type(state.before)~="table" or type(state.edits)~="table" then return end
+    if type(data.Raid)=="table" then
+        for _,key in ipairs({"enabled","hideParty"}) do
+            if data.Raid[key]==false and savedValue(state.before,"Raid",key)==nil
+                and not state.edits["Raid."..key] then
+                data.Raid[key]=DFUI.defaults.Raid[key][1]
+            end
+        end
+    end
+    state.raidRouting=true
+end
+
 -- Preserve absent fields before SyncProfiles populates them. An explicit false wins.
+-- Missing fields in pre-10.1 profiles used the old layout. Never infer a
+-- preference from a saved dimension or overwrite an explicit false.
+function N:KeepRaidLayout(data)
+    if type(data)~="table" or (data.Raid~=nil and type(data.Raid)~="table") then return end
+    local raid=data.Raid or {}
+    if raid.dragon~=nil then return end
+    data.Raid=raid
+    for k,v in pairs({dragon=false,width=64,height=32,rows=10,gap=1,powerSize=4,nameSize=DFUI.Typography.secondary}) do
+        if raid[k]==nil then raid[k]=v end
+    end
+end
+
 function N:BeforeSync()
     if type(DFUI_TweaksMigration) ~= "table" then DFUI_TweaksMigration = {} end
     for name, data in pairs(DFUI_PROFILES) do
@@ -38,18 +69,22 @@ function N:BeforeSync()
                     or (not edited and (inherited or (plate and plate.expedition))) or false
             end
         end
+        self:KeepRaidLayout(data)
         if before then
-            DFUI_TweaksMigration[name] = {before=before, edits={}, pending=true}
-            -- Keep newly introduced switches dormant on pre-upgrade profiles.
+            DFUI_TweaksMigration[name] = {before=before, edits={}, pending=true, raidRouting=true}
+            -- Allow SyncProfiles to supply the normal raid layout defaults.
             for _,src in ipairs(self.sources) do
                 local m,k=src[3],src[4]
-                if (self.options[m] and self.options[m][k]) or m=="Raid" or m=="TargetCast" or k=="castTracking" then
+                if not (m=="Raid" and raidDefaults[k]) and
+                    ((self.options[m] and self.options[m][k]) or m=="Raid" or m=="TargetCast" or k=="castTracking") then
                     if data[m]==nil then data[m]={} end
                     if type(data[m])=="table" and data[m][k]==nil and DFUI.defaults[m][k][1]==true then
                         data[m][k]=false
                     end
                 end
             end
+        elseif type(state)=="table" and type(data)=="table" then
+            restoreRaidDefaults(data,state)
         end
     end
     local name = profileName()
@@ -287,7 +322,8 @@ function N:Commit(plan, asCopy)
         if not DFUI:CopyProfile(nil,data,plan.isCurrent ~= nil) then return false end
         DFUI_CUR_PROFILE[char]=name
         DFUI_TweaksMigration[name]={native=true,before=old.before, backup=old.backup or back,
-            previous=clone(old.previous or {native=old.native,pending=old.pending,edits=old.edits,fresh=old.fresh})}
+            previous=clone(old.previous or {native=old.native,pending=old.pending,edits=old.edits,
+                fresh=old.fresh,raidRouting=old.raidRouting})}
         DFUI:SaveTempDB()
         if plan.isCurrent and not asCopy then
             DFUI_CUR_PROFILE.__importBackup = { name=name, data=back, state=clone(old) }

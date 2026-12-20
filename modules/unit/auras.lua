@@ -57,7 +57,8 @@ DFUI:NewDefaults("Auras", {
     petAuraX = {30, "slider", {-200, 200, 1}, nil, "宠物", 12, "光环X偏移", nil, nil},
     petAuraY = {-2, "slider", {-200, 200, 1}, nil, "宠物", 13, "光环Y偏移", nil, nil},
     -- 队伍
-    partyBuffs = {true, "checkbox", nil, nil, "队伍", 1, "显示增益", nil, nil},
+    partyEnhanced = {false, "checkbox", nil, nil, "队伍", 0, "增强小队光环", "关闭时使用巨龙头像布局，常驻最多 4 个减益，悬停查看增益和减益。开启后恢复常驻增益、自定义排列和数字计时。两种模式共用增益、减益显隐开关。", nil},
+    partyBuffs = {true, "checkbox", nil, nil, "队伍", 1, "显示增益", "巨龙头像模式下，增益显示在鼠标悬停面板中。", nil},
     partyDebuffs = {true, "checkbox", nil, nil, "队伍", 2, "显示减益", nil, nil},
     partyShowBuffTimer = {true, "checkbox", nil, "partyBuffs", "队伍", 3, "显示增益计时器", nil, nil},
     partyShowDebuffTimer = {true, "checkbox", nil, "partyDebuffs", "队伍", 4, "显示减益计时器", nil, nil},
@@ -1146,19 +1147,33 @@ DFUI:NewMod("Auras", 2, function()
     local tAY = DFUI:GetTempDB("Auras", "targetAuraY") or -68
     local petAX = DFUI:GetTempDB("Auras", "petAuraX") or 30
     local petAY = DFUI:GetTempDB("Auras", "petAuraY") or -2
-    local parAX = DFUI:GetTempDB("Auras", "partyAuraX") or 30
-    local parAY = DFUI:GetTempDB("Auras", "partyAuraY") or -2
 
     local playerAnchor = CreateAuraAnchor(PlayerFrame, "DFUI_AuraAnchor_Player", pAX, pAY, "TOPLEFT", "TOPLEFT")
     local targetAnchor = CreateAuraAnchor(TargetFrame, "DFUI_AuraAnchor_Target", tAX, tAY, "TOPRIGHT", "TOPRIGHT")
     local petAnchor = CreateAuraAnchor(PetFrame, "DFUI_AuraAnchor_Pet", petAX, petAY, "TOPLEFT", "BOTTOMLEFT")
     local partyAnchors = {}
-    for i = 1, 4 do
-        local pf = _G["PartyMemberFrame" .. i]
-        if pf then
-            partyAnchors[i] = CreateAuraAnchor(pf, "DFUI_AuraAnchor_Party" .. i, parAX, parAY, "TOPLEFT", "BOTTOMLEFT")
+    local function PositionPartyAnchors()
+        local x=DFUI:GetTempDB("Auras","partyAuraX") or 30
+        local y=DFUI:GetTempDB("Auras","partyAuraY") or -2
+        local follow
+        if DFUI.PartyArt.active then x,y,follow=DFUI.PartyArt.AuraPoint(x,y) end
+        for i=1,4 do
+            local pf=_G["PartyMemberFrame"..i]
+            if pf then
+                local anchor=partyAnchors[i]
+                if not anchor then
+                    anchor=CreateAuraAnchor(pf,"DFUI_AuraAnchor_Party"..i,x,y,"TOPLEFT","BOTTOMLEFT")
+                    partyAnchors[i]=anchor
+                end
+                -- Only the stock location inherits the member's scale. Keep
+                -- custom offsets and icon sizes in their original UIParent units.
+                local owner=follow and pf or UIParent
+                if anchor:GetParent()~=owner then anchor:SetParent(owner) end
+                RepositionAnchor(anchor,pf,"TOPLEFT","BOTTOMLEFT",x,y)
+            end
         end
     end
+    PositionPartyAnchors()
 
     -- containers for aura buttons (parented to UIParent so strata works)
     local playerAuraContainer = CreateAuraContainer(UIParent, "DFUI_PlayerAuras")
@@ -1705,19 +1720,277 @@ DFUI:NewMod("Auras", 2, function()
         HideBlizzardPetAuras()
     end
 
+    -- Dragonflight 10.1 PartyMemberAuraMixin. Keep original slot indices for
+    -- mouseover even when an effect is moved to the front of the row.
+    local stock={rows={},buffs={},debuffs={}}
+    do
+        local _,class=UnitClass("player")
+        local function enabled()
+            return DFUI.PartyArt and DFUI.PartyArt.active and not DFUI.tempDB.Auras.partyEnhanced
+        end
+        stock.enabled=enabled
+
+        local function closeButton(btn)
+            if GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
+            btn:Hide()
+            btn.cooldown:Hide()
+        end
+        local function clear(pool)
+            for _,btn in ipairs(pool) do closeButton(btn) end
+        end
+        function stock.close()
+            if stock.owner then
+                stock.owner=nil
+                clear(stock.buffs)
+                clear(stock.debuffs)
+                stock.panel:Hide()
+            end
+        end
+        function stock.hide(idx)
+            local row=stock.rows[idx]
+            if row then
+                clear(row)
+                row.status:Hide()
+            end
+            if stock.owner==idx then stock.close() end
+        end
+
+        local function color(region,kind)
+            local c=DebuffTypeColor and DebuffTypeColor[kind or "none"]
+            if c then region:SetVertexColor(c.r,c.g,c.b)
+            else region:SetVertexColor(unpack(DEBUFF_COLORS[kind] or DEBUFF_COLORS.none)) end
+        end
+
+        local function button(pool,n,parent,unit,slot,harmful,dx,dy)
+            local btn=pool[n]
+            if not btn then
+                btn=CreateAuraButton(parent,unit,slot,harmful)
+                pool[n]=btn
+                btn:SetWidth(15) btn:SetHeight(15)
+                if harmful then
+                    btn.border:ClearAllPoints()
+                    btn.border:SetPoint("TOPLEFT",btn,"TOPLEFT",-1,1)
+                    btn.border:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",1,-1)
+                    local path=DFUI:GetInfoOrCons("tex").."unitframes\\raid\\ui-debuff-overlays.tga"
+                    if not DFUI.TrySetTexture(btn.border,path) then
+                        btn.border:SetTexture("Interface\\Buttons\\UI-Debuff-Overlays")
+                    end
+                    btn.border:SetTexCoord(.296875,.5703125,0,.515625)
+                    btn.count:ClearAllPoints()
+                    btn.count:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",5,0)
+                    btn.count:SetTextColor(1,1,1)
+                    btn.cooldown:ClearAllPoints()
+                    btn.cooldown:SetPoint("CENTER",btn,"CENTER",0,-1)
+                    btn.cooldown:SetWidth(15) btn.cooldown:SetHeight(15)
+                end
+            end
+            btn.parentUnit=unit
+            if harmful then btn.debuffIndex=slot else btn.buffIndex=slot end
+            btn:ClearAllPoints()
+            btn:SetPoint("TOPLEFT",parent,"TOPLEFT",dx,dy)
+            btn:Show()
+            if GameTooltip:IsOwned(btn) then
+                if harmful then GameTooltip:SetUnitDebuff(unit,slot)
+                else GameTooltip:SetUnitBuff(unit,slot) end
+            end
+            return btn
+        end
+
+        -- 1.12 exposes its dispel filter, but not retail boss or specialization
+        -- metadata. Match filtered effects to the full list without renumbering it.
+        local function checked(value)
+            return value==1 or value=="1" or value==true
+        end
+        local function collect(unit,guid)
+            local rows,dispels={},{}
+            for i=1,16 do
+                local tex,_,kind=UnitDebuff(unit,i,1)
+                if not tex then break end
+                if kind then
+                    dispels[kind]=dispels[kind] or {}
+                    dispels[kind][tex]=(dispels[kind][tex] or 0)+1
+                end
+            end
+            local only=checked(SHOW_DISPELLABLE_DEBUFFS) and (not UnitCanAssist or UnitCanAssist("player",unit))
+            for i=1,16 do
+                local tex,stacks,kind=UnitDebuff(unit,i)
+                if not tex then break end
+                local cached,_,_,name,record,_,ambiguous=libdebuff:Slot(unit,i)
+                if cached~=tex then record,name=nil,nil end
+                local priority=class=="PALADIN" and ((record and record.id==25771)
+                    or (name and SpellInfo and name==SpellInfo(25771)))
+                local matches=dispels[kind]
+                local dispel=matches and (matches[tex] or 0)>0
+                if dispel then matches[tex]=matches[tex]-1 end
+                if not only or dispel or priority then
+                    table.insert(rows,{slot=i,tex=tex,count=stacks,kind=kind,record=record,
+                        ambiguous=ambiguous,rank=priority and 1 or dispel and 2 or 3})
+                end
+            end
+            table.sort(rows,function(a,b)
+                if a.rank==b.rank then return a.slot<b.slot end
+                return a.rank<b.rank
+            end)
+            local map
+            for i=1,math.min(table.getn(rows),8) do
+                local e=rows[i]
+                local rec=e.record
+                if not e.ambiguous then
+                    if rec and rec.start and rec.duration and rec.duration>0 and rec.start+rec.duration>GetTime() then
+                        e.start,e.duration=rec.start,rec.duration
+                    elseif guid then
+                        map=map or BuildTexToSpellMap(guid)
+                        local key=NormalizeTexture(e.tex)
+                        local duration,left=GetTrackedDuration(guid,map[key])
+                        if not left then duration,left=GetTrackedDuration(guid,"tex:"..key) end
+                        if left then e.start,e.duration=GetTime()+left-duration,duration end
+                    end
+                end
+            end
+            return rows
+        end
+        local function debuffs(pool,parent,unit,rows,limit,x,y)
+            local n=math.min(table.getn(rows),limit)
+            for i=1,n do
+                local e=rows[i]
+                local btn=button(pool,i,parent,unit,e.slot,true,x+17*(i-1),y)
+                btn.icon:SetTexture(e.tex)
+                color(btn.border,e.kind)
+                if e.count and e.count>1 then
+                    btn.count:SetText(e.count>=100 and (BUFF_STACKS_OVERFLOW or "*") or e.count)
+                    btn.count:Show()
+                else btn.count:Hide() end
+                if e.start then CooldownFrame_SetTimer(btn.cooldown,e.start,e.duration,1)
+                else btn.cooldown:Hide() end
+            end
+            for i=n+1,table.getn(pool) do closeButton(pool[i]) end
+            return n
+        end
+
+        local function popup(member,unit,rows)
+            local panel=stock.panel
+            local n=0
+            if DFUI.tempDB.Auras.partyBuffs then
+                local only=checked(SHOW_CASTABLE_BUFFS)
+                local filtered=only and UnitBuff(unit,1,1)
+                for slot=1,32 do
+                    if n==16 or (only and not filtered) then break end
+                    local tex=UnitBuff(unit,slot)
+                    if not tex then break end
+                    if not only or filtered==tex then
+                        local btn=button(stock.buffs,n+1,panel,unit,slot,false,8+17*math.mod(n,8),-8-17*math.floor(n/8))
+                        btn.icon:SetTexture(tex)
+                        n=n+1
+                        if only then filtered=UnitBuff(unit,n+1,1) end
+                    end
+                end
+            end
+            for i=n+1,table.getn(stock.buffs) do closeButton(stock.buffs[i]) end
+            local h=math.ceil(n/8)
+            local m=debuffs(stock.debuffs,panel,unit,rows,8,8,-8-h*17)
+            if n+m==0 then panel:Hide() return end
+            panel:SetWidth(15+17*math.min(8,math.max(m,n)))
+            panel:SetHeight(15+17*(h+(m>0 and 1 or 0)))
+            panel:ClearAllPoints()
+            panel:SetPoint("TOPLEFT",member,"TOPLEFT",47,-25)
+            panel:Show()
+        end
+
+        function stock.paint(idx)
+            local member=_G["PartyMemberFrame"..idx]
+            local unit=partyData[idx].unit
+            local exists,guid=UnitExists(unit)
+            if not member or not exists or not UnitIsConnected(unit) then stock.hide(idx) return end
+            local rows=DFUI.tempDB.Auras.partyDebuffs and collect(unit,guid) or {}
+            local row=stock.rows[idx]
+            if not row and rows[1] then
+                -- Vanilla's OnUpdate hides its Status region every frame.
+                -- Keep our status independent of that native countdown.
+                row={status=member:CreateTexture(nil,"OVERLAY")}
+                stock.rows[idx]=row
+                row.status:SetTexture(DFUI.PartyArt.path.."frame.tga")
+                row.status:SetTexCoord(1/256,121/256,116/256,165/256)
+                row.status:SetWidth(120) row.status:SetHeight(49)
+                row.status:SetPoint("TOPLEFT",member,"TOPLEFT",1,-2)
+            end
+            if row then
+                debuffs(row,member,unit,rows,4,48,-43)
+                if rows[1] then color(row.status,rows[1].kind) row.status:Show()
+                else row.status:Hide() end
+            end
+            if stock.owner==idx then popup(member,unit,rows) end
+        end
+
+        function stock.attach(refresh)
+            local function over(frame)
+                return frame and frame:IsVisible() and MouseIsOver(frame)
+            end
+            local function leave()
+                if stock.owner and not over(_G["PartyMemberFrame"..stock.owner]) and not over(stock.panel) then
+                    stock.close()
+                end
+            end
+            local function enter(idx)
+                if not enabled() or DFUI.raidHidesParty or DFUI.editorHidesParty then return end
+                if not stock.panel then
+                    local panel=CreateFrame("Frame",nil,UIParent)
+                    stock.panel=panel
+                    panel:Hide()
+                    panel:SetFrameStrata("TOOLTIP")
+                    panel:SetClampedToScreen(true)
+                    panel:EnableMouse(true)
+                    panel:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",
+                        edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=14,
+                        insets={left=3,right=3,top=3,bottom=3}})
+                    panel:SetBackdropColor(.035,.04,.055,.96)
+                    panel:SetScript("OnUpdate",leave)
+                end
+                if stock.owner~=idx then stock.close() end
+                stock.owner=idx
+                refresh(idx)
+            end
+            local function attach(member,idx)
+                HookScript(member,"OnEnter",function() enter(idx) end)
+                HookScript(member,"OnLeave",leave)
+                HookScript(member,"OnHide",function() if stock.owner==idx then stock.close() end end)
+            end
+            for i=1,4 do
+                local member=_G["PartyMemberFrame"..i]
+                if member then attach(member,i) end
+            end
+        end
+    end
+
     local function PaintPartyAuras(index)
         if not index then
             for idx in pairs(pendingParty) do pendingParty[idx] = nil end
         end
-        if DFUI.raidHidesParty then
+        if DFUI.raidHidesParty or DFUI.editorHidesParty then
             if index then return end
             for idx = 1, 4 do
+                stock.hide(idx)
                 for i = 1, 16 do
                     if partyData[idx].buffs[i] then partyData[idx].buffs[i]:Hide() end
                     if partyData[idx].debuffs[i] then partyData[idx].debuffs[i]:Hide() end
                 end
             end
             HideBlizzardPartyAuras()
+            return
+        end
+
+        if stock.enabled() then
+            for idx=index or 1,index or 4 do
+                local data=partyData[idx]
+                if not data.stockMode then
+                    for i=1,16 do
+                        if data.buffs[i] then data.buffs[i]:Hide() end
+                        if data.debuffs[i] then data.debuffs[i]:Hide() end
+                    end
+                    data.stockMode=true
+                end
+                stock.paint(idx)
+            end
+            HideBlizzardPartyAuras(index)
             return
         end
 
@@ -1737,6 +2010,10 @@ DFUI:NewMod("Auras", 2, function()
 
         for idx = index or 1, index or 4 do
             if not partyAnchors[idx] then break end
+            if partyData[idx].stockMode then
+                stock.hide(idx)
+                partyData[idx].stockMode=nil
+            end
 
             local exists = (showBuffs or showDebuffs) and UnitExists(partyData[idx].unit)
             if showBuffs and exists then
@@ -1773,6 +2050,7 @@ DFUI:NewMod("Auras", 2, function()
         if not ok then error(err,0) end
     end
     DFUI.RefreshPartyAuras=UpdatePartyAuras
+    stock.attach(UpdatePartyAuras)
 
     -------------------------------------------------------------------
     -- Timer refresh via OnUpdate (timers tick down continuously)
@@ -1920,7 +2198,7 @@ DFUI:NewMod("Auras", 2, function()
             end
         end
         -- Party
-        if DFUI.raidHidesParty then return end
+        if DFUI.raidHidesParty or DFUI.editorHidesParty or stock.enabled() then return end
         for idx = 1, 4 do
             if UnitExists("party" .. idx) then
                 if ts.partyBuffTimer and ts.partyBuffs then
@@ -1945,6 +2223,8 @@ DFUI:NewMod("Auras", 2, function()
     eventFrame:RegisterEvent("PLAYER_LEAVING_WORLD")
     eventFrame:RegisterEvent("UNIT_PET")
     eventFrame:RegisterEvent("PARTY_MEMBERS_CHANGED")
+    eventFrame:RegisterEvent("PARTY_MEMBER_ENABLE")
+    eventFrame:RegisterEvent("PARTY_MEMBER_DISABLE")
     eventFrame:RegisterEvent("RAID_ROSTER_UPDATE")
 
     local auraBatch = {}
@@ -1970,6 +2250,7 @@ DFUI:NewMod("Auras", 2, function()
     eventFrame:SetScript("OnEvent", function()
         if event == "PLAYER_LEAVING_WORLD" then
             leavingWorld = true
+            for i=1,4 do stock.hide(i) end
             eventFrame:SetScript("OnUpdate", nil)
             for idx in pairs(pendingParty) do pendingParty[idx] = nil end
             return
@@ -2027,6 +2308,8 @@ DFUI:NewMod("Auras", 2, function()
         elseif event == "UNIT_PET" then
             SeedUnit("pet")
             UpdatePetAuras()
+        elseif event == "PARTY_MEMBER_ENABLE" or event == "PARTY_MEMBER_DISABLE" then
+            UpdatePartyAuras(partyIndex[arg1])
         elseif event == "RAID_ROSTER_UPDATE" then
             UpdatePartyAuras()
         end
@@ -2563,6 +2846,7 @@ DFUI:NewMod("Auras", 2, function()
     bindUnit("target", UpdateTargetAuras)
     bindUnit("pet", UpdatePetAuras)
     bindUnit("party", UpdatePartyAuras)
+    callbacks.partyEnhanced=function() if not registering then UpdatePartyAuras() end end
     -- Buff Bar callbacks
     callbacks.buffBarShowBuffs = function(val)
         if buffBar.buffFrame then
@@ -2599,20 +2883,8 @@ DFUI:NewMod("Auras", 2, function()
     callbacks.targetAuraY = function(v) RepositionAnchor(targetAnchor, TargetFrame, "TOPRIGHT", "TOPRIGHT", DFUI:GetTempDB("Auras", "targetAuraX") or -100, v) end
     callbacks.petAuraX = function(v) RepositionAnchor(petAnchor, PetFrame, "TOPLEFT", "BOTTOMLEFT", v, DFUI:GetTempDB("Auras", "petAuraY") or -2) end
     callbacks.petAuraY = function(v) RepositionAnchor(petAnchor, PetFrame, "TOPLEFT", "BOTTOMLEFT", DFUI:GetTempDB("Auras", "petAuraX") or 30, v) end
-    callbacks.partyAuraX = function(v)
-        local y = DFUI:GetTempDB("Auras", "partyAuraY") or -2
-        for i = 1, 4 do
-            local pf = _G["PartyMemberFrame" .. i]
-            if pf and partyAnchors[i] then RepositionAnchor(partyAnchors[i], pf, "TOPLEFT", "BOTTOMLEFT", v, y) end
-        end
-    end
-    callbacks.partyAuraY = function(v)
-        local x = DFUI:GetTempDB("Auras", "partyAuraX") or 30
-        for i = 1, 4 do
-            local pf = _G["PartyMemberFrame" .. i]
-            if pf and partyAnchors[i] then RepositionAnchor(partyAnchors[i], pf, "TOPLEFT", "BOTTOMLEFT", x, v) end
-        end
-    end
+    callbacks.partyAuraX = function() if not registering then PositionPartyAnchors() end end
+    callbacks.partyAuraY = callbacks.partyAuraX
 
     DFUI:NewCallbacks("Auras", callbacks)
     registering = false

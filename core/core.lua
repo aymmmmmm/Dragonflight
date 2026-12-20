@@ -1005,6 +1005,7 @@ do
             end
         end
         if not next(result) then return nil, "没有可用的配置项" end
+        if result.Raid then self.Tweaks:KeepRaidLayout(result) end
         info.repaired = info.repaired + NormalizeProfile(result)
         return result, nil, info
     end

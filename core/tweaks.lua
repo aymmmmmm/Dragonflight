@@ -54,23 +54,35 @@ option("Chat", "timestampBrackets", "[]", "时间戳", "时间戳括号", "dropd
 DFUI:NewDefaults("Raid",{collapsed={false}})
 option("Raid", "partyMode", false, "小队与交互", "普通小队使用团队框架")
 option("Raid", "hideParty", true, "小队与交互", "团队框架显示时隐藏原小队框")
-option("Raid", "headers", false, "团队布局", "显示小队标题")
+option("Raid", "headers", true, "团队布局", "显示小队标题")
 option("Raid", "compact", false, "团队布局", "紧凑模式（隐藏资源条）")
-option("Raid", "width", 64, "团队布局", "成员宽度", "slider", {48,160,1})
-option("Raid", "height", 32, "团队布局", "成员高度（紧凑时固定 12）", "slider", {12,64,1})
-option("Raid", "rows", 10, "团队布局", "每行或每列人数（紧凑时固定 40）", "slider", {5,40,5})
+option("Raid","dragon",true,"团队布局","巨龙 10.1 样式","checkbox",nil,nil,
+    "只切换外观，保留尺寸和增益筛选。紧凑、八向追踪或高度不足时使用增强顶栏。")
+option("Raid","greenHealth",false,"团队布局","巨龙样式使用绿色生命条","checkbox",nil,"dragon")
+option("Raid","debuffs",true,"团队指示器","巨龙样式显示减益","checkbox",nil,"dragon","独立于可驱散提示，最多显示三个减益。")
+option("Raid", "width", 72, "团队布局", "成员宽度", "slider", {48,160,1})
+option("Raid", "height", 36, "团队布局", "成员高度（紧凑时固定 12）", "slider", {12,64,1})
+option("Raid", "rows", 5, "团队布局", "每行或每列人数（紧凑时固定 40）", "slider", {5,40,5})
 option("Raid", "scale", 1, "团队布局", "整体缩放", "slider", {.5,2,.05})
 N.raidFlows={"向下，向右换列","向下，向左换列","向上，向右换列","向上，向左换列",
     "向右，向下换行","向左，向下换行","向右，向上换行","向左，向上换行"}
 option("Raid","flow",N.raidFlows[1],"团队布局","成员排列方向","dropdown",N.raidFlows)
-option("Raid","gap",1,"团队布局","成员间距","slider",{0,10,1})
+N.raidSorts={"职责","小队","姓名"}
+N.raidGroupSorts={"姓名","团队名单","职责"}
+option("Raid","combineGroups",false,"团队布局","合并小队","checkbox",nil,nil,
+    "合并后连续排列团队成员，暂时隐藏小队标题。关闭后按小队编号分组，恢复组内排序。")
+option("Raid","groupSortBy",N.raidGroupSorts[1],"团队布局","组内排序","dropdown",N.raidGroupSorts,nil,
+    "分开显示时，先按小队编号，再在各小队内排序。默认按姓名让不同客户端保持相同顺序。团队名单沿用本机索引，职责相同或未知时按姓名排列。")
+option("Raid","sortBy",N.raidSorts[1],"团队布局","成员排序","dropdown",N.raidSorts,"combineGroups",
+    "合并小队时生效。职责相同或未知时按姓名排序。按小队排序时，组内使用本机团队名单顺序。选择姓名可让两端按相同名字排列。")
+option("Raid","gap",0,"团队布局","成员间距","slider",{0,10,1})
 option("Raid","vertical",false,"团队布局","生命条从下往上填充")
 option("Raid","hidePower",false,"团队布局","隐藏资源条")
 N.raidPowerSides={"底部","顶部","左侧","右侧"}
 option("Raid","powerSide","底部","团队布局","资源条位置","dropdown",N.raidPowerSides)
-option("Raid","powerSize",4,"团队布局","资源条厚度","slider",{2,6,1})
+option("Raid","powerSize",8,"团队布局","资源条厚度","slider",{2,8,1})
 option("Raid","smartCenter",false,"团队布局","按满团宽度或高度居中小队")
-option("Raid","nameSize",DFUI.Typography.secondary,"团队布局","成员字号","slider",{8,18,1})
+option("Raid","nameSize",(GetLocale()=="zhCN" or GetLocale()=="zhTW") and 15 or GetLocale()=="koKR" and 11 or 10,"团队布局","成员字号","slider",{8,18,1})
 option("Raid","pets",false,"小队与交互","显示普通小队宠物","checkbox",nil,"partyMode")
 option("Raid","clique",false,"团队交互","使用 Clique 点击施法（需安装 Clique）")
 option("Raid","deficit",0,"团队指示器","生命低于此百分比时显示缺血量（0 关闭）","slider",{0,100,5})
@@ -79,6 +91,8 @@ option("Raid","combat",false,"团队指示器","战斗中显示红色边框")
 option("Raid", "feedback", true, "团队指示器", "战斗反馈数字")
 option("Raid", "dispel", true, "团队指示器", "显示可驱散效果")
 option("Raid", "buffs", true, "团队指示器", "按职业显示重要增益")
+option("Raid","buffLayout","完整优先","团队指示器","增益排布","dropdown",{"完整优先","姓名优先"},"buffs",
+    "完整优先保留最多六个增益。姓名优先在空间不足时收起部分增益。两种方式都保留可驱散提示。")
 option("Raid", "aggro", true, "团队指示器", "成员被攻击提示")
 option("Raid", "prediction", true, "团队指示器", "治疗和复活预读（需启用治疗预读模块）")
 option("Raid","healDisplay","条和数字","团队指示器","治疗预读显示","dropdown",{"条和数字","仅条","仅数字"},"prediction")

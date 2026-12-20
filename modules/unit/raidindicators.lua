@@ -10,7 +10,12 @@ local rules={
 }
 local colors={Magic={.2,.6,1},Poison={0,1,0},Disease={1,1,0},Curse={1,0,1}}
 local buffs={}
-for _,path in ipairs(DFUI_Libs.raidBuffs[class] or {}) do buffs[path]=true end
+R.buffIcons=DFUI_Libs.raidBuffs[class] or {}
+for _,path in ipairs(R.buffIcons) do buffs[path]=true end
+R.dispelColors={}
+for _,kind in ipairs({"Magic","Poison","Disease","Curse"}) do
+    if rules[kind][class] then table.insert(R.dispelColors,colors[kind]) end
+end
 local function tex(b,w,h,x,y)
     local t=b:CreateTexture(nil,"OVERLAY")
     t:SetWidth(w) t:SetHeight(h)
@@ -19,17 +24,23 @@ local function tex(b,w,h,x,y)
     return t
 end
 
+function R:IndicatorLayer(parent)
+    local layer=CreateFrame("Frame",nil,parent)
+    layer:SetAllPoints(parent)
+    layer:SetFrameLevel(parent:GetFrameLevel()+1)
+    layer:EnableMouse(false)
+    return layer
+end
+
 function R:Indicators(b)
-    b.mark=tex(b,11,11,1,0)
+    local layer=self:IndicatorLayer(b)
+    b.mark=tex(layer,11,11,1,0)
     b.dispels={}
-    for _,allowed in pairs(rules) do
-        if allowed[class] then
-            local index=table.getn(b.dispels)+1
-            b.dispels[index]=tex(b,5,8,(index-1)*6,-2)
-        end
+    for i=1,table.getn(self.dispelColors) do
+        b.dispels[i]=tex(layer,5,8,(i-1)*6,-2)
     end
     b.dispel=b.dispels[1]
-    b.threat=tex(b,5,5,0,0)
+    b.threat=tex(layer,5,5,0,0)
     b.threat:ClearAllPoints()
     b.threat:SetPoint("TOPRIGHT",b,"TOPRIGHT",-1,-1)
     b.threat:SetTexture(1,.1,.08,1)
@@ -114,9 +125,364 @@ local function showRules(b,hits)
         elseif dot then dot:Hide() end
     end
 end
+-- Cell-local UI units. Actual spell scans and the preview supply counts independently.
+function R:IndicatorPlan(w,h,font,watch,marked,shown,n,db)
+    local left=marked and 12 or 0
+    local start=math.max(2,left+shown*6)
+    local room=w-start-6
+    local top=math.floor((h-font)/2)
+    local enabled=db.buffs or db.dispel
+    if top==10 and (enabled or marked) then top=11 end
+    local inset,conflict=2,false
+    if watch then
+        local a=watch.area
+        inset=a.inset
+        local lo=watch.slots[2]~=nil and a.top+a.size or 0
+        local hi=(watch.slots[7]~=nil and a.bottom-a.size or h)-font
+        if lo<=hi then top=math.max(lo,math.min(hi,top)) else conflict=true end
+    end
+    local l,r=inset,w-inset
+    if top<11 and marked then l=math.max(l,12) end
+    if top<10 and shown>0 then l=math.max(l,start) end
+    if top<6 then r=math.min(r,w-6) end
+    -- Large side dots can leave less than one glyph beside three dispels.
+    if watch and r-l<font and top<11 and h>=11+font then
+        top,l,r=11,inset,w-inset
+        conflict=true
+    end
+    local space=math.min(10,top-1)
+    local count,cols=n,math.max(1,n)
+    local step=math.min(8,math.floor(room/cols))
+    if step<5 then
+        cols=math.ceil(n/2)
+        step=math.min(5,math.floor(room/cols))
+        if 2*step>space then
+            if room>=4*n then cols,step=n,4
+            else step=math.max(4,math.min(step,math.floor(space/2))) end
+        end
+    end
+    if cols==n and space>=4 then step=math.min(step,space) end
+    if db.buffLayout=="姓名优先" and n>0 and math.ceil(n/cols)*math.min(step,7)>space then
+        local available=room
+        if space<4 then
+            -- A side power bar or tracking dots can reserve more than the threat strip.
+            available=r-l>=2*font and math.min(w-6,r)-start-2*font-1 or 0
+        end
+        count=math.max(0,math.min(n,math.floor(available/4)))
+        cols=math.max(1,count)
+        if count>0 then step=math.min(space<4 and 8 or space,8,math.floor(available/count)) end
+    end
+    local size=math.min(7,step)
+    local dx=space>=4 and room>=cols*size+cols-1 and size+1 or step
+    local overlap=false
+    if count>0 and size+(math.ceil(count/cols)-1)*step>space then
+        local edge=start+(cols-1)*dx+size+1
+        if r-edge>=font then l=math.max(l,edge) else overlap=true end
+    end
+    local half=math.min(w/2-l,r-w/2)
+    if half>=font then l,r=w/2-half,w/2+half end
+    local display=math.min(font,r-l)
+    local center=top==math.floor((h-font)/2) and h/2 or top+display/2
+    -- On odd height differences the natural center adds half a unit to the text bounds.
+    if watch and not conflict and watch.slots[7]~=nil then
+        center=math.min(center,watch.area.bottom-watch.area.size-display/2)
+    end
+    return {w=w,h=h,font=font,watch=watch,marked=marked,shown=shown,n=n,enabled=enabled,mode=db.buffLayout,
+        left=left,start=start,count=count,cols=cols,step=step,dx=dx,size=size,
+        x=l,width=r-l,center=center,display=display,overlap=overlap,conflict=conflict}
+end
+
+function R:BuffPoint(plan,i)
+    return plan.start+math.mod(i-1,plan.cols)*plan.dx,1+math.floor((i-1)/plan.cols)*plan.step
+end
+
+-- 10.1 DefaultCompactUnitFrameSetup. All geometry is in local UI units.
+local art=DFUI:GetInfoOrCons("tex").."unitframes\\raid\\"
+R.art=art
+local roles={TANK={0,22},HEALER={20,1},DAMAGER={20,22}}
+local cleanses={}
+R.dispelKinds={}
+for _,kind in ipairs({"Magic","Poison","Disease","Curse"}) do
+    cleanses[kind]=art.."raid-icon-debuff"..string.lower(kind)..".tga"
+    if rules[kind][class] then table.insert(R.dispelKinds,kind) end
+end
+function R:DragonReady()
+    if self.mediaOK~=nil then return self.mediaOK end
+    local probe=UIParent:CreateTexture(nil,"BACKGROUND")
+    probe:Hide()
+    self.mediaOK=true
+    for _,file in ipairs({"raid-bar-hp-bg","raid-bar-hp-fill","raid-bar-resource-background","raid-bar-resource-fill",
+        "raid-framehighlights","raid-icon-rez","ui-debuff-overlays","ui-lfg-icon-portraitroles","raid-icon-debuffmagic",
+        "raid-icon-debuffcurse","raid-icon-debuffdisease","raid-icon-debuffpoison","readycheck-ready","readycheck-notready","readycheck-waiting"}) do
+        if not DFUI.TrySetTexture(probe,art..file..".tga") then
+            self.mediaOK=false
+            DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00DFUI|r 团队贴图未加载，暂用增强样式。请完全退出并重启游戏。")
+            break
+        end
+    end
+    probe:SetTexture(nil)
+    return self.mediaOK
+end
+function R:RoleArt(t,role)
+    local xy=roles[role]
+    t:SetTexture(art.."ui-lfg-icon-portraitroles.tga")
+    t:SetTexCoord(xy[1]/64,(xy[1]+19)/64,xy[2]/64,(xy[2]+19)/64)
+end
+function R:DispelArt(t,kind)
+    t:SetTexture(cleanses[kind])
+    t:SetTexCoord(.125,.875,.125,.875)
+end
+function R:Highlight(t,target)
+    t:SetTexture(art.."raid-framehighlights.tga")
+    local y=target and 37 or 1
+    t:SetTexCoord(1/128,71/128,y/128,(y+34)/128)
+    t:SetVertexColor(1,target and 1 or 0,target and 1 or 0)
+end
+function R:DebuffArt(t,kind)
+    t:SetTexture(art.."ui-debuff-overlays.tga")
+    t:SetTexCoord(38/128,73/128,0,33/64)
+    local c=DebuffTypeColor and (DebuffTypeColor[kind] or DebuffTypeColor.none)
+    if c then t:SetVertexColor(c.r,c.g,c.b)
+    elseif colors[kind] then t:SetVertexColor(unpack(colors[kind]))
+    else t:SetVertexColor(.8,0,0) end
+end
+-- An inactive member has no aura row. Keep the name above the status
+-- and leave the bottom-right corner free for the resurrection text.
+local function statusLayout(p)
+    local h=math.min(14,math.floor(p.h/3))
+    local name=math.min(p.font,p.h-h-6)
+    local top=name+5
+    -- The 9 pt "复活中" string and right inset span 35.16 UI units on zhCN.
+    local reserve=38
+    local size=math.min(30,math.floor(22*math.min(p.w/72,p.h/36)+.5),p.h-top-1,p.w-reserve-2)
+    return name,math.max(top,p.h*2/3+2-h),h,
+        math.min((p.w-size)/2,p.w-reserve-size),math.max(top,p.h*2/3-2-size/2),size
+end
+function R:DragonPlan(p,role,marked,shown,n,harmful,db,digits,status)
+    local x,y,w,h=p.hx+2,p.hy+1,p.hw-4,p.hp
+    local bottom=math.min(p.hy+h-1,digits and p.h-10 or p.h)
+    local s=math.min(15,math.floor(11*math.min(p.w/72,p.h/36)+.5),bottom-y-12)
+    local count=n
+    local nx=x+(marked and 12 or 0)
+    local ds=math.min(12,math.floor((x+w-nx-10)/math.max(1,shown)))
+    local right=x+w-ds*shown
+    local icon=roles[role] and right-nx>=23
+    local start=nx+(icon and 12 or 1)
+    local display=math.min(p.font,right-start)
+    local statusY,statusH
+    if status then
+        local limit
+        limit,statusY,statusH=statusLayout(p)
+        y=2
+        display=math.min(display,limit)
+    end
+    if db.buffLayout=="姓名优先" and n+harmful>0 then
+        -- The label starts one unit below the top. Debuff borders extend
+        -- another unit above their icons. Keep dispels in their own strip.
+        local edge=harmful>0 and 1 or 0
+        local room=bottom-y-1-display-edge
+        if room<4 and harmful==0 then
+            -- Share a short row only if two full-width glyphs still fit.
+            local available=x+w-start-2*display-1
+            count=math.min(n,math.max(0,math.floor(available/4)))
+            if count>0 then
+                s=math.min(s,math.floor(available/count))
+                right=math.min(right,x+w-count*s-1)
+            end
+        else
+            s=math.min(s,math.max(4,room))
+            display=math.min(display,bottom-y-1-s-edge)
+            count=math.min(n,math.max(0,math.floor(w/s)-harmful))
+        end
+    end
+    s=math.min(s,math.floor(w/math.max(1,count+harmful)))
+    if db.buffLayout~="姓名优先" then
+        -- Keep the full row at its native size. Only a horizontal intersection
+        -- needs vertical clearance, including the one-unit debuff border.
+        local harmOver=harmful>0 and x+harmful*s+1>start
+        if harmOver or (count>0 and x+w-count*s<right) then
+            display=math.min(display,bottom-s-y-1-(harmOver and 1 or 0))
+        end
+    end
+    return {dragon=true,role=icon and role,roleX=nx,top=y,marked=marked,shown=shown,n=n,count=count,
+        harmful=harmful,ds=ds,left=x,right=x+w,size=s,ay=bottom-s,digits=digits,mode=db.buffLayout,
+        status=status,statusY=statusY,statusH=statusH,
+        x=start,width=right-start,display=display,center=y+1+display/2}
+end
+local function anchor(t,parent,x,y,w,h)
+    t:ClearAllPoints()
+    t:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y)
+    t:SetWidth(w) t:SetHeight(h)
+end
+local function dragonRegions(b)
+    local f=b.front
+    b.incomingFont={b.incoming:GetFont()}
+    b.back=b:CreateTexture(nil,"BACKGROUND")
+    b.back:SetAllPoints(b)
+    b.back:SetTexture(art.."raid-bar-hp-bg.tga")
+    b.back:SetTexCoord(0,1,0,.53125)
+    b.selected=tex(f,1,1,0,0)
+    R:Highlight(b.selected,true)
+    b.roleIcon=tex(f,12,12,3,-2)
+    b.state=f:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    b.state:SetTextColor(.72,.72,.72)
+    b.rez=tex(f,22,22,0,0)
+    b.rez:SetTexture(art.."raid-icon-rez.tga")
+    b.ready=tex(f,15,15,0,0)
+    b.harm={}
+    for i=1,3 do
+        local icon=tex(f,11,11,0,0)
+        icon.edge=tex(f,13,13,0,0)
+        icon.stack=f:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        icon.stack:SetTextColor(1,1,1)
+        icon.stack:SetPoint("BOTTOMRIGHT",icon,"BOTTOMRIGHT",1,0)
+        b.harm[i]=icon
+    end
+end
+local function hideHarm(icon)
+    icon:Hide() icon.edge:Hide() icon.stack:Hide()
+end
+function R:Skin(b,p,role)
+    local dragon=p.dragon
+    local previous=b.layout
+    b.layout,b.role=p,role
+    if not dragon and not (previous and previous.dragon) then return end
+    if not b.back then dragonRegions(b) end
+    if dragon then
+        b:SetBackdropColor(0,0,0,0) b:SetBackdropBorderColor(0,0,0,0)
+        b.back:Show()
+        b.hp:SetTextures(art.."raid-bar-hp-fill.tga",nil)
+        b.mp:SetTextures(art.."raid-bar-resource-fill.tga",art.."raid-bar-resource-background.tga")
+        b.mp.bg:SetVertexColor(1,1,1,1)
+        R:Highlight(b.threat,false)
+        anchor(b.threat,b.front,0,0,p.w,p.h)
+        anchor(b.selected,b.front,0,0,p.w,p.h)
+        anchor(b.mark,b.front,p.hx+2,p.hy+1,11,11)
+        b.label:SetJustifyH("LEFT")
+        DFUI.Typography.Shadow(b.label)
+        local _,sy,h,rx,ry,s=statusLayout(p)
+        anchor(b.state,b.front,3,sy,p.w-6,h)
+        b.state:SetFont(DFUI.Typography.face,h,"OUTLINE")
+        anchor(b.rez,b.front,rx,ry,s,s)
+        anchor(b.ready,b.front,(p.w-15)/2,p.h-p.h/3-11,15,15)
+        b.incoming:ClearAllPoints()
+        b.incoming:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-2,0)
+        b.incoming:SetFont(DFUI.Typography.face,9,"OUTLINE")
+    else
+        b.back:Hide()
+        b.incoming:ClearAllPoints()
+        b.incoming:SetPoint("BOTTOMRIGHT",b.front,"BOTTOMRIGHT",-2,0)
+        if b.incomingFont[1] then b.incoming:SetFont(unpack(b.incomingFont)) end
+        b.incoming:SetTextColor(.45,1,.48)
+        b:SetBackdropColor(.035,.04,.06,.92) b:SetBackdropBorderColor(.07,.08,.11,1)
+        for _,bar in ipairs({b.hp,b.mp}) do
+            bar:SetTextures("Interface\\TargetingFrame\\UI-StatusBar","Interface\\Buttons\\WHITE8X8")
+            bar.bg:SetVertexColor(0,0,0,.5)
+        end
+        b.label:SetJustifyH("CENTER") b.label:SetShadowOffset(0,0)
+        b.threat:SetTexture(1,.1,.08,1) b.threat:SetVertexColor(1,1,1)
+        b.threat:SetTexCoord(0,1,0,1)
+        anchor(b.threat,b.front,p.w-6,1,5,5)
+        anchor(b.mark,b.front,1,0,11,11)
+        for _,t in ipairs(b.dispels) do
+            t:SetWidth(5) t:SetHeight(8) t:SetTexCoord(0,1,0,1)
+        end
+    end
+    for _,t in ipairs(b.buffs) do t.buffX,t.buffY,t.buffSize=nil,nil,nil end
+end
+local function arrangeDragon(b,shown,n,harmful,db)
+    local f,old=b.front,b.indicatorPlan
+    local marked=b.mark:IsShown() and true or false
+    if old and old.shown==shown and old.n==n and old.harmful==harmful and old.marked==marked
+        and old.digits==b.digits and old.mode==db.buffLayout and old.status==b.status then return end
+    local p=R:DragonPlan(b.layout,b.role,marked,shown,n,harmful,db,b.digits,b.status)
+    b.indicatorPlan=p
+    if p.role then
+        R:RoleArt(b.roleIcon,p.role)
+        anchor(b.roleIcon,f,p.roleX,p.top,12,12)
+        b.roleIcon:Show()
+    else b.roleIcon:Hide() end
+    anchor(b.label,f,p.x,p.top+1,p.width,p.display)
+    b.label:SetFont(DFUI.Typography.face,p.display,"")
+    if b.lastLabel then DFUI.Typography.RaidName(b.label,b.lastLabel,nil,p.width) end
+    for i=1,shown do anchor(b.dispels[i],f,p.right-i*p.ds,p.top,p.ds,p.ds) end
+    for i,t in ipairs(b.buffs) do
+        if i<=p.count then
+            anchor(t,f,p.right-i*p.size,p.ay,p.size,p.size)
+            t:Show()
+        else t:Hide() end
+    end
+    for i,t in ipairs(b.harm) do
+        if i<=harmful then
+            local x=p.left+(i-1)*p.size
+            anchor(t,f,x,p.ay,p.size,p.size)
+            anchor(t.edge,f,x-1,p.ay-1,p.size+2,p.size+2)
+            t.stack:SetFont(DFUI.Typography.face,math.min(10,p.size),"OUTLINE")
+            t:Show() t.edge:Show()
+        else hideHarm(t) end
+    end
+end
+
+function R:ArrangeIndicators(b,shown,n,harmful)
+    if b.layout and b.layout.dragon then
+        return arrangeDragon(b,shown,n,harmful or 0,DFUI.tempDB.Raid)
+    end
+    local db,old=DFUI.tempDB.Raid,b.indicatorPlan
+    -- The sliders use whole UI units. Scaled frame getters can be just below an integer.
+    local w,h=math.floor(b:GetWidth()+.5),math.floor(b:GetHeight()+.5)
+    local font=math.min(db.nameSize or DFUI.Typography.secondary,h-2)
+    local marked=b.mark:IsShown() and true or false
+    if old and old.w==w and old.h==h and old.font==font and old.watch==self.watch and
+        old.marked==marked and old.shown==shown and old.n==n and old.mode==db.buffLayout and
+        old.enabled==(db.buffs or db.dispel) then return end
+    local p=self:IndicatorPlan(w,h,font,self.watch,marked,shown,n,db)
+    b.indicatorPlan,b.iconStart=p,p.start
+    if not old or old.left~=p.left then
+        for i,icon in ipairs(b.dispels) do
+            icon:ClearAllPoints()
+            icon:SetPoint("TOPLEFT",b.front or b,"TOPLEFT",p.left+(i-1)*6,-2)
+        end
+    end
+    for i=1,p.count do
+        local icon=b.buffs[i]
+        local x,y=self:BuffPoint(p,i)
+        if icon.buffX~=x or icon.buffY~=y then
+            icon:ClearAllPoints()
+            icon:SetPoint("TOPLEFT",b.front or b,"TOPLEFT",x,-y)
+            icon.buffX,icon.buffY=x,y
+        end
+        if icon.buffSize~=p.size then
+            icon:SetWidth(p.size) icon:SetHeight(p.size)
+            icon.buffSize=p.size
+        end
+        icon:Show()
+    end
+    for i=p.count+1,6 do b.buffs[i]:Hide() end
+    if b.label then
+        if not old or old.x~=p.x or old.center~=p.center or old.width~=p.width then
+            b.label:ClearAllPoints()
+            b.label:SetPoint("CENTER",b.front,"TOPLEFT",p.x+p.width/2,-p.center)
+            b.label:SetWidth(p.width)
+        end
+        if not old or old.display~=p.display or old.h~=h then
+            b.label:SetFont(DFUI.Typography.face,p.display,"OUTLINE")
+            b.label:SetHeight(math.min(h,p.display+3))
+        end
+        if b.lastLabel and (not old or old.width~=p.width or old.display~=p.display) then
+            DFUI.Typography.RaidName(b.label,b.lastLabel,b.status,p.width)
+        end
+    end
+end
+
 function R:Clear(b)
     showRules(b)
+    b.indicatorPlan,b.lastLabel,b.digits=nil,nil,nil
     b.status=nil
+    if b.back then
+        b.state:Hide() b.rez:Hide() b.ready:Hide() b.roleIcon:Hide() b.selected:Hide()
+        for _,icon in ipairs(b.harm) do hideHarm(icon) end
+        b.targeted=nil
+    end
     self.feedback[b]=nil
     b.flash:SetText("")
     b.incoming:SetText("")
@@ -127,7 +493,9 @@ function R:Clear(b)
 end
 function R:Auras(b)
     local u=b.unit
-    local n,shown=0,0
+    local n,shown,harmful=0,0,0
+    local dragon=b.layout and b.layout.dragon
+    local debuffs=dragon and DFUI.tempDB.Raid.debuffs
     local hits,names
     if u and self:Valid(b) and UnitIsConnected(u) and not UnitIsDeadOrGhost(u) then
         if self.watch and (not UnitIsVisible or UnitIsVisible(u)) then
@@ -136,20 +504,31 @@ function R:Auras(b)
             if names then b.auraCache=b.auraCache or {} end
         end
         local dispel=N:On(54) and b.dispels[1]
-        if dispel or hits then
+        if dispel or hits or debuffs then
             local seen={}
             for i=1,16 do
-                local icon,_,typ=UnitDebuff(u,i)
+                local icon,stacks,typ=UnitDebuff(u,i)
                 if not icon then break end
+                if debuffs and harmful<3 then
+                    harmful=harmful+1
+                    local t=b.harm[harmful]
+                    t:SetTexture(icon)
+                    self:DebuffArt(t.edge,typ)
+                    if stacks and stacks>1 then
+                        t.stack:SetText(stacks>=100 and "*" or stacks)
+                        t.stack:Show()
+                    else t.stack:Hide() end
+                end
                 if hits then markMatches(hits,self.watch.types[typ]) end
                 if names then readAura(b,hits,-i,icon) end
                 if dispel and rules[typ] and rules[typ][class] and not seen[typ] then
                     seen[typ]=true
                     shown=shown+1
-                    b.dispels[shown]:SetTexture(unpack(colors[typ]))
+                    if dragon then self:DispelArt(b.dispels[shown],typ)
+                    else b.dispels[shown]:SetTexture(unpack(colors[typ])) end
                     b.dispels[shown]:Show()
-                    if not hits and not b.dispels[shown+1] then break end
                 end
+                if not hits and (not dispel or not b.dispels[shown+1]) and (not debuffs or harmful==3) then break end
             end
         end
         local whitelist=N:On(55) and next(buffs)
@@ -162,40 +541,14 @@ function R:Auras(b)
                 if whitelist and n<6 and buffs[string.lower(path)] then
                     n=n+1
                     b.buffs[n]:SetTexture(path)
-                    b.buffs[n]:Show()
                     if n==6 and not names then break end
                 end
             end
         end
     end
     showRules(b,hits)
-    -- Keep simultaneous dispels visible even with raid marks and local buff icons.
-    local left=b.mark:IsShown() and 12 or 0
-    local start=math.max(2,left+shown*6)
-    -- 给右上角仇恨提示留位。拥挤时分两行，紧凑模式下也保留六个正方形图标。
-    local room=math.max(12,b:GetWidth()-start-6)
-    local cols=n>0 and n or 6
-    local step=math.min(8,math.floor(room/cols))
-    if step<5 then
-        cols=math.ceil(cols/2)
-        step=math.min(5,math.floor(room/cols))
-    end
-    if b.iconLeft~=left or b.iconStart~=start or b.iconStep~=step or b.iconCols~=cols then
-        b.iconLeft,b.iconStart,b.iconStep,b.iconCols=left,start,step,cols
-        for i,icon in ipairs(b.dispels) do
-            icon:ClearAllPoints()
-            icon:SetPoint("TOPLEFT",b.front or b,"TOPLEFT",left+(i-1)*6,-2)
-        end
-        for i,icon in ipairs(b.buffs) do
-            icon:ClearAllPoints()
-            local col,row=math.mod(i-1,cols),math.floor((i-1)/cols)
-            icon:SetPoint("TOPLEFT",b.front or b,"TOPLEFT",start+col*step,-1-row*step)
-            icon:SetWidth(math.min(7,step))
-            icon:SetHeight(math.min(7,step))
-        end
-    end
+    self:ArrangeIndicators(b,shown,n,harmful)
     for i=shown+1,table.getn(b.dispels) do b.dispels[i]:Hide() end
-    for i=n+1,6 do b.buffs[i]:Hide() end
 end
 local avoided=GetLocale()=="zhCN"
     and {MISS="未命中",DODGE="躲闪",PARRY="招架",BLOCK="格挡",RESIST="抵抗",IMMUNE="免疫",ABSORB="吸收",EVADE="闪避"}
@@ -285,6 +638,19 @@ function R:Predict(lib,ensure)
         local barAmount=mode=="仅数字" and 0 or amount
         if barAmount>0 then ensure(b.hp) end
         if b.hp.predict then b.hp:SetPrediction(barAmount) end
+        if b.layout and b.layout.dragon then
+            local digits=amount>0 and mode~="仅条" or nil
+            local p=b.indicatorPlan
+            if p and digits~=b.digits then
+                b.digits=digits
+                self:ArrangeIndicators(b,p.shown,p.n,p.harmful)
+            end
+            if res then b.rez:Show() b.state:Hide()
+            else
+                b.rez:Hide()
+                if b.status then b.state:Show() end
+            end
+        end
         b.incoming:SetText(res and "复活中" or mode~="仅条" and amount>0 and "+"..math.floor(amount) or "")
     end
 end

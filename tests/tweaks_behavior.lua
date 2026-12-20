@@ -91,6 +91,8 @@ function CreateFrame(...)
     function obj:SetTexture(path) self.path=path end
     function obj:SetWidth(w) self.width=w end
     function obj:GetWidth() return self.width or 64 end
+    function obj:GetHeight() return self.height or 32 end
+    function obj:GetFrameLevel() return 1 end
     return obj
 end
 local b=CreateFrame()
@@ -168,6 +170,47 @@ if not oracle then
             end
         end
     end
+    local db=DFUI.tempDB.Raid
+    local mode,font=db.buffLayout,db.nameSize
+    db.nameSize=11
+    for _,case in ipairs({
+        {64,32,"完整优先",6,5,3,6},{48,32,"完整优先",6,4,3,4},
+        {64,12,"完整优先",6,4,6,4},{64,12,"姓名优先",1,7,1,7},
+        {48,12,"姓名优先",0},{96,40,"姓名优先",6,7,6,8},
+    }) do
+        b:SetWidth(case[1]) b:SetHeight(case[2])
+        db.buffLayout=case[3]
+        R:Auras(b)
+        local plan=b.indicatorPlan
+        assert(plan.count==case[4] and plan.start==30)
+        if case[5] then assert(plan.size==case[5] and plan.cols==case[6] and plan.dx==case[7]) end
+        for i=1,6 do assert(b.buffs[i].visible==(i<=case[4])) end
+        for i=1,3 do assert(b.dispels[i].visible and b.dispels[i].x==6+i*6) end
+        R:Auras(b)
+        assert(plan==b.indicatorPlan)
+    end
+    -- At zero drawing capacity, keep scanning the last debuff and named buff.
+    b:SetWidth(48) b:SetHeight(12)
+    local area={left=2,right=46,top=11,bottom=27,size=5,inset=8}
+    local scanner=DFUI_Libs.libtipscan.GetScanner
+    local last
+    DFUI_Libs.libtipscan.GetScanner=function() return {
+        SetUnitBuff=function(_,u,i) last=i end,SetUnitDebuff=function(_,u,i) last=-i end,
+        GetLine=function() return last==32 and "Final" or "Other" end} end
+    R.watch={names={final={[1]=true}},types={Disease={[2]=true}},slots={[1]=false,[2]=false},area=area}
+    b.front=b
+    UnitDebuff=function(u,i) return "icon",1,i==16 and "Disease" or i==1 and "Magic" or "Poison" end
+    UnitBuff=function(u,i) return DFUI_Libs.raidBuffs.PALADIN[1] end
+    R:Auras(b)
+    assert(last==32 and b.dots[1].visible and b.dots[2].visible and b.dispels[3].visible)
+    assert(not b.buffs[1].visible and b.indicatorPlan.n==6)
+    DFUI_Libs.libtipscan.GetScanner=scanner
+    R.watch=nil
+    db.buffs=false
+    R:Auras(b)
+    assert(b.dispels[3].visible and not b.buffs[1].visible and not b.dots[1].visible)
+    db.buffs,db.buffLayout,db.nameSize=true,mode,font
+    b:SetHeight(32)
     DFUI.tempDB.Raid.dispel=false
     b.mark:Hide()
     b:SetWidth(64)

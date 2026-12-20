@@ -1824,6 +1824,17 @@ do
     assert(calls==40 and labels==40 and not next(R.pending))
     R.Update,DFUI.Typography.RaidName,UnitHealth=update,rename,health
     log("PASS: immediate raid health, death, resurrection, resources, label reuse, targeting and roster invalidation")
+    do
+        R:SetEditorMuted(true)
+        fire(driver,"RAID_ROSTER_UPDATE")
+        local layout=R.Layout
+        R.Layout=function() error("roster refresh failure") end
+        local err=R:SetEditorMuted(false)
+        assert(err and R.layoutPending and not R.grid:IsShown())
+        R.Layout=layout
+        tick(driver)
+        assert(not R.layoutPending and R.grid:IsShown() and R:Valid(b),"failed roster not recovered")
+    end
 end
 
 do
@@ -1870,6 +1881,43 @@ do
         log("PASS: single startup aura paint per unit group, immediate live callbacks")
     end
     do
+        local art,a=DFUI.PartyArt,DFUI.tempDB.Auras
+        local live,x,y=art.active,a.partyAuraX,a.partyAuraY
+        for i=1,4 do
+            local anchor=_G["DFUI_AuraAnchor_Party"..i]
+            function anchor:SetParent(p) self.partyParent=p end
+            function anchor:GetParent() return self.partyParent end
+        end
+        local function check(px,py,expectedX,expectedY,follow)
+            set("Auras","partyAuraX",px)
+            set("Auras","partyAuraY",py)
+            assert(a.partyAuraX==px and a.partyAuraY==py)
+            for i=1,4 do
+                local anchor=_G["DFUI_AuraAnchor_Party"..i]
+                local member=_G["PartyMemberFrame"..i]
+                local point=anchor.point
+                assert(anchor.partyParent==(follow and member or UIParent))
+                assert(point[1]=="TOPLEFT" and point[2]==member and point[3]=="BOTTOMLEFT")
+                assert(point[4]==expectedX and point[5]==expectedY)
+                if follow then
+                    for _,scale in ipairs({.7,.9,1,1.3}) do
+                        assert((53-point[5])*scale>37*scale+1,"aura covers party power")
+                    end
+                end
+            end
+        end
+        art.active=true
+        check(41,20,48,10,true)
+        check(48,10,48,10,true)
+        check(30,-2,30,-2,false)
+        check(70,4,70,4,false)
+        art.active=false
+        check(41,20,41,20,false)
+        art.active=live
+        set("Auras","partyAuraX",x) set("Auras","partyAuraY",y)
+        log("PASS: party aura anchors at four scales, old and new Expedition, custom and native")
+    end
+    do
         local f=find("Auras","UNIT_AURA")
         local hidden,buff,exists=DFUI.raidHidesParty,UnitBuff,UnitExists
         local reads,other,snaps=0,0,0
@@ -1892,6 +1940,11 @@ do
             fire(DFUI_Libs.libdebuff,"UNIT_AURA","party2")
             fire(f,"UNIT_AURA","party2")
             assert(icon:IsShown() and not otherIcon:IsShown(),"missing party debuff in event")
+            DFUI.editorHidesParty=true DFUI.RefreshPartyAuras()
+            fire(f,"UNIT_AURA","party2")
+            assert(not icon:IsShown(),"floating debuff over editor")
+            DFUI.editorHidesParty=false DFUI.RefreshPartyAuras()
+            assert(icon:IsShown(),"party debuff missing after editor")
             local firstY=icon.point[5]
             local size=DFUI:GetTempDB("Auras","partyAuraSize")
             local gap=DFUI:GetTempDB("Auras","partyAuraSpacing")
@@ -1993,6 +2046,128 @@ do
         DFUI.raidHidesParty,UnitBuff,UnitExists=hidden,buff,exists
         DFUI.RefreshPartyAuras()
         log("PASS: party aura snapshots, single-member redraw, roster refresh and hidden party")
+    end
+    do
+        local function verifyPartyAuras()
+            local f=find("Auras","UNIT_AURA")
+            local art,a=DFUI.PartyArt,DFUI.tempDB.Auras
+            local oldArt,hidden,mode,positive,negative=art.active,DFUI.raidHidesParty,a.partyEnhanced,a.partyBuffs,a.partyDebuffs
+            local px,py,size,timer=a.partyAuraX,a.partyAuraY,a.partyAuraSize,a.partyShowBuffTimer
+            local buff,debuff,connected,canAssist=UnitBuff,UnitDebuff,UnitIsConnected,UnitCanAssist
+            local cast,dispel=SHOW_CASTABLE_BUFFS,SHOW_DISPELLABLE_DEBUFFS
+            local mouse,slot,cd,tip=MouseIsOver,DFUI_Libs.libdebuff.Slot,CooldownFrame_SetTimer,GameTooltip
+            local one,two=PartyMemberFrame1,PartyMemberFrame2
+            local hover,online,nb,nd=one,true,20,10
+            local first=table.getn(frames)+1
+            local function script(frame,key)
+                this=frame
+                assert(frame:GetScript(key),key)()
+            end
+            local function located(parent,x,y)
+                for i=first,table.getn(frames) do
+                    local b=frames[i]
+                    local p=rawget(b,"point")
+                    if p and p[2]==parent and p[4]==x and p[5]==y and b:IsShown() then return b end
+                end
+            end
+            local function refresh() fire(f,"UNIT_AURA","party1") end
+            GameTooltip=CreateFrame()
+            function GameTooltip:SetUnitDebuff(unit,i) self.tip=unit.."D"..i end
+            function GameTooltip:SetUnitBuff(unit,i) self.tip=unit.."B"..i end
+            MouseIsOver=function(frame) return hover==frame end
+            UnitIsConnected=function() return online end
+            UnitCanAssist=function() return true end
+            UnitBuff=function(u,i,filter)
+                if filter then if i>1 then return end i=3 end
+                if (u=="party1" or u=="party2") and i<=nb then return "buff"..i end
+            end
+            UnitDebuff=function(u,i,filter)
+                if filter then if i>1 then return end i=6 end
+                if u=="party1" and i<=nd then
+                    return "debuff"..i,i==6 and 100 or i,i==6 and "Magic" or "Curse"
+                end
+            end
+            DFUI_Libs.libdebuff.Slot=function(self,u,i)
+                local tex,count,kind=UnitDebuff(u,i)
+                return tex,count,kind,nil,i==6 and {start=now-2,duration=10} or nil
+            end
+            CooldownFrame_SetTimer=function(model,start,duration)
+                model.left=duration+start-now
+                model:Show()
+            end
+            SHOW_CASTABLE_BUFFS,SHOW_DISPELLABLE_DEBUFFS=nil,nil
+            art.active,DFUI.raidHidesParty=true,false
+            a.partyEnhanced,a.partyBuffs,a.partyDebuffs=false,true,true
+            one:Show() two:Show()
+            refresh()
+            local row=assert(located(one,48,-43))
+            assert(row.w==15 and row.h==15 and row.debuffIndex==6 and row.count.text==(BUFF_STACKS_OVERFLOW or "*"))
+            assert(row.cooldown.left==8 and not row.timer:IsShown())
+            assert(located(one,65,-43).debuffIndex==1 and not located(one,65,-43).count:IsShown())
+            assert(located(one,82,-43).count.text==2 and located(one,99,-43).debuffIndex==3)
+            assert(not located(one,116,-43) and not located(one,47,-25))
+            script(row,"OnEnter")
+            assert(GameTooltip.tip=="party1D6")
+            script(one,"OnEnter")
+            local panel=assert(located(one,47,-25))
+            assert(panel.w==151 and panel.h==66)
+            assert(located(panel,127,-25).buffIndex==16 and located(panel,127,-42).debuffIndex==8)
+            hover=panel
+            script(one,"OnLeave") tick(panel)
+            assert(panel:IsShown())
+            SHOW_CASTABLE_BUFFS,SHOW_DISPELLABLE_DEBUFFS=1,"1"
+            refresh()
+            assert(panel.w==32 and panel.h==49 and located(panel,8,-25).debuffIndex==6)
+            script(located(panel,8,-8),"OnEnter")
+            assert(GameTooltip.tip=="party1B3" and not located(one,65,-43))
+            SHOW_CASTABLE_BUFFS,SHOW_DISPELLABLE_DEBUFFS=nil,nil
+            nb,nd=0,1
+            refresh()
+            assert(panel.h==32 and row.debuffIndex==1 and not row.cooldown:IsShown() and not row.count:IsShown())
+            nd=0 refresh()
+            assert(not panel:IsShown() and not row:IsShown())
+            hover=one nb=1 refresh()
+            assert(panel:IsShown() and not row:IsShown())
+            hover=two script(two,"OnEnter")
+            assert(panel.point[2]==two and located(panel,8,-8).parentUnit=="party2")
+            hover=nil tick(panel)
+            assert(not panel:IsShown())
+            hover=one nd=2 script(one,"OnEnter")
+            a.partyBuffs=false refresh()
+            assert(located(panel,8,-8).debuffIndex==1)
+            a.partyDebuffs=false refresh()
+            assert(not panel:IsShown() and not row:IsShown())
+            a.partyBuffs,a.partyDebuffs=true,true
+            online=false fire(f,"PARTY_MEMBER_DISABLE","party1")
+            online=true fire(f,"PARTY_MEMBER_ENABLE","party1")
+            assert(row:IsShown() and not panel:IsShown())
+            script(one,"OnEnter")
+            DFUI.editorHidesParty=true DFUI.RefreshPartyAuras()
+            script(one,"OnEnter")
+            assert(not panel:IsShown() and not row:IsShown(),"hover panel survived roster preview")
+            DFUI.editorHidesParty=false DFUI.RefreshPartyAuras()
+            assert(row:IsShown() and not panel:IsShown())
+            script(one,"OnEnter")
+            DFUI.raidHidesParty=true DFUI.RefreshPartyAuras()
+            assert(not panel:IsShown() and not row:IsShown())
+            DFUI.raidHidesParty=false DFUI.RefreshPartyAuras()
+            assert(row:IsShown())
+            script(one,"OnEnter")
+            nb,nd=0,0
+            set("Auras","partyEnhanced",true)
+            assert(not panel:IsShown() and not row:IsShown())
+            nb,nd=1,1
+            set("Auras","partyEnhanced",false)
+            assert(row:IsShown() and a.partyAuraX==px and a.partyAuraY==py and a.partyAuraSize==size and a.partyShowBuffTimer==timer)
+            UnitBuff,UnitDebuff,UnitIsConnected,UnitCanAssist=buff,debuff,connected,canAssist
+            MouseIsOver,DFUI_Libs.libdebuff.Slot,CooldownFrame_SetTimer,GameTooltip=mouse,slot,cd,tip
+            SHOW_CASTABLE_BUFFS,SHOW_DISPELLABLE_DEBUFFS=cast,dispel
+            art.active,DFUI.raidHidesParty=oldArt,hidden
+            a.partyEnhanced,a.partyBuffs,a.partyDebuffs=mode,positive,negative
+            DFUI.RefreshPartyAuras()
+            log("PASS: 10.1 aura caps, hover ownership, native slots, dispels, countdown, roster, visibility and saved options")
+        end
+        verifyPartyAuras()
     end
     local bar,negative,toggle=DFUI_BuffBar_Buffs,DFUI_BuffBar_Debuffs,DFUI_BuffBar_Toggle
     local function click(button)

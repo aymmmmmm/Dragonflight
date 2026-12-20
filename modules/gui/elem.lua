@@ -9,6 +9,13 @@ local function raidPresets(card,parent)
         "smartCenter","nameSize","deficit","lowMana"}
     local classic={}
     for _,k in ipairs(fields) do classic[k]=DFUI.defaults.Raid[k][1] end
+    local dragon=DFUI.Tweaks.Clone(classic)
+    dragon.dragon=true
+    -- A visual preset must not reset the player's combat thresholds.
+    dragon.deficit,dragon.lowMana=nil,nil
+    classic.dragon=false
+    classic.width,classic.height,classic.rows,classic.gap,classic.nameSize,classic.powerSize=64,32,10,1,DFUI.Typography.secondary,4
+    table.insert(fields,"dragon")
     -- These optional switches are editable during a preview, never reset by a preset.
     table.insert(fields,"headers")
     table.insert(fields,"prediction")
@@ -21,6 +28,7 @@ local function raidPresets(card,parent)
     local function name(d)
         if d.compact then return "紧凑" end
         if matches(d,healer) then return "治疗方格" end
+        if matches(d,dragon) then return "巨龙" end
         if matches(d,classic) then return "经典" end
         return "自定义"
     end
@@ -87,6 +95,7 @@ local function raidPresets(card,parent)
         local d=self.draft or db
         local selected=name(d)
         local p=DFUI.gui.Samples
+        p:MarkRaidChoice(self.dragon,selected=="巨龙")
         p:MarkRaidChoice(self.classic,selected=="经典")
         p:MarkRaidChoice(self.compact,selected=="紧凑")
         p:MarkRaidChoice(self.healer,selected=="治疗方格")
@@ -94,7 +103,7 @@ local function raidPresets(card,parent)
         info:SetText(DFUI.TruncateToWidth(text,parent:GetWidth()-32,info))
         self.syncing=true
         for k,w in pairs(quick) do
-            w.isDisabled=d.compact and (k=="height" or k=="hidePower")
+            w.isDisabled=d.compact and (k=="height" or k=="hidePower") or (k=="headers" and d.combineGroups)
             if w.isDisabled then w:Disable() else w:Enable() end
             if w.updateValueText then w:SetValue(w.isDisabled and 12 or d[k])
             elseif k=="hidePower" then w:SetChecked(not d.compact and not d.hidePower)
@@ -136,6 +145,7 @@ local function raidPresets(card,parent)
         self:PresetStatus()
         redraw()
     end
+    card.dragon=button("巨龙",function() preview(dragon) end,true)
     card.classic=button("经典",function() preview(classic) end,true)
     card.compact=button("紧凑",function() preview({compact=not DFUI.tempDB.Raid.compact}) end,true)
     card.healer=button("治疗方格",function() preview(healer) end,true)
@@ -151,10 +161,11 @@ local function raidPresets(card,parent)
     end)
     function card:PresetWidth(width)
         local step=math.floor((width-26)/3)
-        for i,b in ipairs({self.classic,self.compact,self.healer,self.custom,self.apply,self.revert}) do
+        for i,b in ipairs({self.dragon,self.classic,self.compact,self.healer,self.custom,self.apply,self.revert}) do
+            local stride=i<=4 and math.floor((width-26)/4) or step
             b:ClearAllPoints()
-            b:SetWidth(step-6)
-            b:SetPoint("TOPLEFT",parent,"TOPLEFT",16+math.mod(i-1,3)*step,i<=3 and -12 or -213)
+            b:SetWidth(stride-6)
+            b:SetPoint("TOPLEFT",parent,"TOPLEFT",16+(i<=4 and i-1 or i-5)*stride,i<=4 and -12 or -213)
         end
         for i,k in ipairs({"headers","hidePower","prediction"}) do
             quick[k]:ClearAllPoints()
@@ -1000,9 +1011,9 @@ DFUI:NewMod("Gui-elem", 3, function()
 
         local raidPanels={}
         local raidOrder={partyMode=1,hideParty=2,pets=3,clique=4,
-            width=1,height=2,scale=3,gap=4,flow=5,rows=6,smartCenter=7,headers=8,compact=9,nameSize=10,
-            vertical=11,hidePower=12,powerSide=13,powerSize=14,
-            prediction=1,healDisplay=2,deficit=3,lowMana=4,dispel=5,buffs=6,aggro=7,combat=8,feedback=9,rangeAlpha=10,
+            width=1,height=2,scale=3,gap=4,flow=5,combineGroups=6,groupSortBy=7,sortBy=8,rows=9,smartCenter=10,
+            headers=11,compact=12,nameSize=13,vertical=14,hidePower=15,powerSide=16,powerSize=17,dragon=18,greenHealth=19,debuffs=12,
+            prediction=1,healDisplay=2,deficit=3,lowMana=4,dispel=5,buffs=6,buffLayout=7,aggro=8,combat=9,feedback=10,rangeAlpha=11,
             tracking=1,trackSize=2}
         -- process each module in order
         for _, moduleInfo in ipairs(sortedModules) do

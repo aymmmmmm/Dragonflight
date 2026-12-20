@@ -162,6 +162,38 @@ function DFUI.GuardPanelPress(button, identity)
     wrap("OnDragStart")
 end
 
+-- Unit buttons also accept simultaneous mouse buttons (Clique). Remember each
+-- press independently and leave keyboard / programmatic clicks on the old path.
+function DFUI.GuardUnitPress(button,resolve)
+    local original=button:GetScript("OnClick")
+    if not original then return end
+    local held={}
+    local function cancel()
+        for key in pairs(held) do held[key]=false end
+    end
+    HookScript(button,"OnMouseDown",function()
+        local unit=resolve(button)
+        local name=unit and UnitExists(unit) and UnitName(unit)
+        held[arg1]=name and name~="" and {unit=unit,name=name,guid=DFUI_Libs.libunitscan:Guid(unit)} or false
+    end)
+    HookScript(button,"OnHide",cancel)
+    button:SetScript("OnClick",function(...)
+        local press=held[arg1]
+        if press~=nil then
+            held[arg1]=nil
+            local unit=resolve(button)
+            if not press or not button:IsVisible() or not unit or unit~=press.unit or not UnitExists(unit)
+                or UnitName(unit)~=press.name or DFUI_Libs.libunitscan:Guid(unit)~=press.guid then
+                -- Cancelling a pending spell never acts on the replacement unit.
+                if arg1=="RightButton" and SpellIsTargeting() then SpellStopTargeting() end
+                return
+            end
+        end
+        return original(unpack(arg))
+    end)
+    return cancel
+end
+
 function hooksecurefunc(name, func, append)
     if not _G[name] then return end
 

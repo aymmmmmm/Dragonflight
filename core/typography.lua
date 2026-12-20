@@ -200,6 +200,11 @@ function T.RaidName(fs, name, flag, width)
     local prefix = flag and (flag .. " ") or ""
     local budget = width - DFUI.MeasureWidth(prefix, fs)
     local visible = DFUI.TruncateToWidth(name, budget, fs)
+    -- In a compact cell a single complete character identifies more than an ellipsis.
+    if not flag and budget>0 and (visible=="" or visible=="…" or visible=="...") then
+        local _,_,first=string.find(name,"^(.[\128-\191]*)")
+        if first and DFUI.MeasureWidth(first,fs)<=budget then visible=first end
+    end
     -- Measure plain text. Reset the prefix color before the white member name.
     if flag == "离线" then prefix = "|cffb3b3b3离线|r " end
     fs:SetText(prefix .. visible)

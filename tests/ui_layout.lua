@@ -1,6 +1,7 @@
 -- Run in the addon root: lua50.exe tests/ui_layout.lua [zhCN|enUS]
 -- Reuse the offline FrameXML fixtures and loaded modules. No character data is read.
 local log = print
+local missingPartyFile = arg[2]
 dofile("tests/native.lua")
 local function run(key)
     local fn = DFUI.modules[key].func
@@ -915,11 +916,32 @@ do
         _G[key]=CreateFrame(nil,key)
     end
     for i=1,4 do
-        for _,suffix in ipairs({"","Name","HealthBar","ManaBar"}) do
+        for _,suffix in ipairs({"","Name","HealthBar","ManaBar","LeaderIcon","MasterIcon","Portrait","PVPIcon","Disconnect","Status","Texture"}) do
             local name="PartyMemberFrame"..i..suffix
             _G[name]=CreateFrame(nil,name)
         end
     end
+    local member=PartyMemberFrame1
+    member.unit="party1"
+    local textures,newTexture={},member.CreateTexture
+    function member:CreateTexture(name,layer)
+        local texture=newTexture(self,name,layer)
+        table.insert(textures,texture)
+        texture.layer=layer
+        return texture
+    end
+    local clicks={}
+    local function nativeClick() table.insert(clicks,this:GetName()..arg1) end
+    member:SetScript("OnClick",nativeClick)
+    local petButton=CreateFrame("Button","PartyMemberFrame1PetFrame",member)
+    petButton:SetScript("OnClick",nativeClick)
+    function member:SetHitRectInsets(...) self.hit=arg end
+    function member:SetScale(v) self.scale=v end
+    function PartyMemberFrame1Portrait:SetVertexColor(...) self.rgb=arg end
+    local pvp,ffa=PartyMemberFrame_UpdatePvPStatus,UnitIsPVPFreeForAll
+    PartyMemberFrame_UpdatePvPStatus=function() PartyMemberFrame1PVPIcon:Show() end
+    UnitIsPVPFreeForAll=function() return false end
+    local parts={}
     TargetofTargetFrame.name=TargetofTargetName
     TargetofTarget_Update=function() end
     UnitExists=function(u) return u=="pet" or u=="targettarget" or u=="party1" end
@@ -939,6 +961,7 @@ do
     local create,driver=CreateFrame
     CreateFrame=function(...)
         local f=create(unpack(arg))
+        if arg[3]==member then table.insert(parts,f) end
         local register=f.RegisterEvent
         function f:RegisterEvent(name)
             if name=="PARTY_MEMBERS_CHANGED" then driver=self end
@@ -946,14 +969,50 @@ do
         end
         return f
     end
+    local createProbe,probe,attempts=UIParent.CreateTexture,nil,0
+    function UIParent:CreateTexture(name,layer)
+        local t=createProbe(self,name,layer)
+        if not probe then
+            probe=t
+            function t:SetTexture(file)
+                if file then
+                    attempts=attempts+1
+                    if missingPartyFile and file==DFUI.PartyArt.path..missingPartyFile then return end
+                end
+                self.path=file
+            end
+            function t:GetTexture() return self.path end
+        end
+        return t
+    end
     run("Mini")
+    UIParent.CreateTexture=createProbe
     CreateFrame=create
+    local updateBadge=PartyMemberFrame_UpdatePvPStatus
+    PartyMemberFrame_UpdatePvPStatus,UnitIsPVPFreeForAll=pvp,ffa
     assert(PetPortrait.w==36 and PetPortrait.h==36 and PetPortrait.point[2]==PetFrameTexture)
     assert(PetPortrait.point[4]==24.5 and PetPortrait.point[5]==-24)
     assert(TargetofTargetTexture.w==112 and TargetofTargetTexture.h==56)
     near(TargetofTargetTexture.point[4]+24.5*112/128,21.9375)
     near(-TargetofTargetTexture.point[5]+24*56/64,22)
     assert(TargetofTargetPortrait.w==32 and TargetofTargetPortrait.h==32)
+    if missingPartyFile then
+        assert(not DFUI.PartyArt.Ready() and DFUI.PartyArt.missing==missingPartyFile)
+        fire(driver,"OnEvent",nil,nil,"PLAYER_ENTERING_WORLD")
+        fire(driver,"OnEvent","party1",nil,"UNIT_HEALTH")
+        DFUI.RefreshMiniParty()
+        assert(not member.hit and member:GetScript("OnClick")==nativeClick and not textures[1])
+        assert(petButton:GetScript("OnClick")==nativeClick)
+        for i=1,4 do
+            local base="PartyMemberFrame"..i
+            assert(_G[base.."HealthBar"]:IsShown() and _G[base.."ManaBar"]:IsShown())
+            assert(_G[base.."Texture"]:GetAlpha()==1)
+        end
+        log("PASS: missing party art preserves native buttons, health, mana and portrait",missingPartyFile)
+        return
+    end
+    assert(DFUI.PartyArt.Ready() and attempts==10 and not probe:IsShown() and not probe.path)
+    assert(not PartyMemberFrame1HealthBar:IsShown() and not PartyMemberFrame1ManaBar:IsShown())
     DFUI:SetTempDB("Mini","noTotPercent",false)
     local tot=labels["54/13"]
     assert(tot.text=="30%" and tot.dfBarFit.percent=="")
@@ -967,7 +1026,7 @@ do
     DFUI:SetTempDB("Mini","noPetPercent",false)
     DFUI:SetTempDB("Mini","noPartyPercent",false)
     assert(labels["63/19"].dfBarFit.percent=="50%" and labels["63/7"].dfBarFit.fitted<=7)
-    assert(labels["63/18"].text=="50%")
+    assert(labels["68/12"].text=="50%")
     local exists,health,hidden=UnitExists,UnitHealth,DFUI.raidHidesParty
     local connected=UnitIsConnected
     local reads,other=0,0
@@ -982,7 +1041,7 @@ do
     for _,hp in ipairs({800,150,650,0,250}) do
         partyHP=hp
         fire(driver,"OnEvent","party1",nil,"UNIT_HEALTH")
-        assert(labels["63/18"].text==(hp/10).."%","party health waited for OnUpdate")
+        assert(labels["68/12"].text==(hp/10).."%","party health waited for OnUpdate")
     end
     reads=0
     for i=1,10 do
@@ -990,7 +1049,7 @@ do
         fire(driver,"OnEvent","party1",nil,"UNIT_MAXMANA")
     end
     fire(driver,"OnEvent","partypet1",nil,"UNIT_HEALTH")
-    assert(reads==20 and other==0 and labels["63/18"].text=="25%")
+    assert(reads==20 and other==0 and labels["68/12"].text=="25%")
     assert(not driver:GetScript("OnUpdate"))
     do
         local get,calls=UnitHealth,0
@@ -1023,6 +1082,132 @@ do
     fire(driver,"OnUpdate",.016)
     assert(reads==6 and not driver:GetScript("OnUpdate"))
     log("PASS: immediate party resources on zone and roster events with late-data retry")
+    do
+        local hp,mp=DFUI.predictBars.party1
+        for _,v in ipairs(parts) do if v.fill and v~=hp then mp=v end end
+        local portrait=PartyMemberFrame1Portrait
+        local path=DFUI.PartyArt.path
+        local function at(v,x,y,w,h)
+            assert(v.point[2]==member and v.point[1]=="TOPLEFT" and v.point[3]=="TOPLEFT")
+            near(v.point[4],x) near(v.point[5],-y) near(v.w,w) near(v.h,h)
+        end
+        assert(member.w==120 and member.h==53 and member.hit[2]==3)
+        do
+            local exists,name,hidden,spell=UnitExists,UnitName,DFUI.raidHidesParty,SpellIsTargeting
+            local occupant="first"
+            DFUI.raidHidesParty=false
+            UnitExists=function(u) return u=="party1" or u=="partypet1" end
+            UnitName=function(u) return occupant end
+            SpellIsTargeting=noop
+            for _,button in ipairs({member,petButton}) do
+                local count=table.getn(clicks)
+                fire(button,"OnMouseDown","LeftButton")
+                occupant="second"
+                fire(button,"OnClick","LeftButton")
+                fire(button,"OnMouseDown","RightButton")
+                fire(button,"OnHide")
+                fire(button,"OnClick","RightButton")
+                assert(not clicks[count+1],"native click crossed a rebind or hide")
+                for _,key in ipairs({"LeftButton","RightButton"}) do
+                    fire(button,"OnMouseDown",key)
+                    fire(button,"OnClick",key)
+                    count=count+1
+                    assert(clicks[count]==button:GetName()..key)
+                end
+                occupant="first"
+            end
+            UnitExists,UnitName,DFUI.raidHidesParty,SpellIsTargeting=exists,name,hidden,spell
+        end
+        at(textures[1],1,2,120,49)
+        assert(textures[1].tex[1]==path.."frame.tga" and textures[1].layer=="ARTWORK")
+        at(textures[2],1,2,114,47)
+        at(portrait,7,6,37,37)
+        at(PartyMemberFrame1Name,46,(GetLocale()=="zhCN" or GetLocale()=="zhTW") and 4 or 6,57,12)
+        at(PartyMemberFrame1LeaderIcon,42,-10,16,16)
+        at(PartyMemberFrame1Disconnect,-7,-5.5,64,64)
+        local horde=UnitFactionGroup("party1")=="Horde"
+        near(PartyMemberFrame1PVPIcon.w,horde and 26.4 or 16.8)
+        near(PartyMemberFrame1PVPIcon.h,horde and 26.4 or 24.6)
+        this=member
+        UnitIsPVPFreeForAll=function() return true end
+        updateBadge()
+        near(PartyMemberFrame1PVPIcon.w,16.8) near(PartyMemberFrame1PVPIcon.h,26.4)
+        UnitIsPVPFreeForAll=ffa
+        at(hp,45,19,70,10) at(mp,41,30,74,7)
+        function hp.fill:SetTexCoord(...) self.uv=arg end
+        function mp.fill:SetTexCoord(...) self.uv=arg end
+        hp:SetValue(500,true) mp:SetValue(500,true)
+        hp:Update() mp:Update()
+        assert(hp.fill.uv[1]==29/128 and hp.fill.uv[2]==64/128 and hp.fill.uv[4]==13/16)
+        assert(mp.fill.uv[1]==27/128 and mp.fill.uv[2]==64/128 and mp.fill.uv[4]==11/16)
+        assert(hp.fill.tex[1]==path.."health.tga" and hp.cutoutTexture==path.."health-tint.tga")
+        local kind,colors,power,maximum=0,DFUI.powerColors,UnitPowerType,UnitHealthMax
+        local dead,ghost,combat=UnitIsDead,UnitIsGhost,UnitAffectingCombat
+        local id,state="A","alive"
+        UnitAffectingCombat=function() return state=="combat" end
+        UnitExists=function(u) if u=="party1" then return true,id end end
+        UnitIsConnected=function() return state~="offline" end
+        UnitIsGhost=function() return state=="ghost" end
+        UnitIsDead=function() return state=="dead" end
+        UnitPowerType=function() return kind end
+        local function send(e) fire(driver,"OnEvent","party1",nil,e) end
+        state="combat" send("UNIT_FLAGS") assert(textures[2]:IsShown())
+        state="alive" send("UNIT_FLAGS") assert(not textures[2]:IsShown())
+        for _,value in ipairs({800,150,650}) do
+            partyHP=value send("UNIT_HEALTH")
+            assert(hp.val==value and portrait.rgb[2]==(value==150 and 0 or 1),"party health alert lost between ticks")
+        end
+        partyHP=200 send("UNIT_HEALTH")
+        local label=labels["68/12"]
+        assert(label.text=="20%" and portrait.rgb[2]==0 and member.unitHPPercent==.2)
+        partyHP=201 send("UNIT_HEALTH")
+        assert(portrait.rgb[2]==1)
+        hp:EnablePrediction()
+        function hp.predict:SetTexCoord(...) self.uv=arg end
+        hp:SetPrediction(333)
+        near(hp.predict.uv[1],hp.fill.uv[2]) near(hp.predict.uv[4],13/16)
+        send("PARTY_MEMBERS_CHANGED")
+        assert(hp.predictAmount==333)
+        id="B" send("PARTY_MEMBERS_CHANGED")
+        assert(hp.predictAmount==0 and hp.val_==201)
+        for _,s in ipairs({"dead","ghost","offline"}) do
+            state=s send(s=="offline" and "PARTY_MEMBER_DISABLE" or "UNIT_FLAGS")
+            assert(not hp:IsShown() and not mp:IsShown() and labels["68/12"].text=="")
+            assert(PartyMemberFrame1Disconnect:IsShown()==(s=="offline"))
+            assert(member.fonts[1]:IsShown() and member.fonts[1].text~="")
+            if s=="ghost" then near(portrait.rgb[3],.75) elseif s=="dead" then near(portrait.rgb[1],.35) end
+            state="alive" send(s=="offline" and "PARTY_MEMBER_ENABLE" or "UNIT_HEALTH")
+            assert(hp:IsShown() and mp:IsShown() and not PartyMemberFrame1Disconnect:IsShown())
+            assert(not member.fonts[1]:IsShown())
+        end
+        UnitHealthMax=function() return 0 end
+        send("UNIT_MAXHEALTH") assert(not hp:IsShown())
+        UnitHealthMax=maximum send("UNIT_MAXHEALTH") assert(hp:IsShown() and hp.val==201)
+        DFUI.powerColors={}
+        for i,name in ipairs({"mana","rage","focus","energy"}) do
+            kind=i-1 send("UNIT_DISPLAYPOWER")
+            assert(mp.fill.tex[1]==path..name..".tga")
+        end
+        DFUI.powerColors[3]={.6,.7,.8}
+        send("UNIT_ENERGY")
+        assert(mp.fill.tex[1]==path.."power-tint.tga" and mp.baseColor[2]==.7)
+        DFUI.powerColors,UnitPowerType=colors,power
+        DFUI:SetTempDB("Mini","colorClass",true)
+        assert(hp.fill.tex[1]==path.."health-tint.tga")
+        DFUI:SetTempDB("Mini","colorClass",false)
+        DFUI:SetTempDB("Mini","noPartyPercent",true)
+        assert(label.text=="201/1000" and hp.fill.tex[1]==path.."health.tga")
+        DFUI:SetTempDB("Mini","miniPartyTextMaxShow",false) assert(label.text=="201")
+        DFUI:SetTempDB("Mini","miniTextShow",false) assert(not label:IsShown())
+        DFUI:SetTempDB("Mini","miniTextShow",true) assert(label:IsShown())
+        DFUI:SetTempDB("Mini","partyFrameScale",1.3) near(member.scale,1.3)
+        DFUI:SetTempDB("Mini","partyFrameScale",1)
+        DFUI:SetTempDB("Mini","miniPartyTextMaxShow",true)
+        DFUI:SetTempDB("Mini","noPartyPercent",false)
+        UnitIsDead,UnitIsGhost,UnitAffectingCombat=dead,ghost,combat
+        if driver:GetScript("OnUpdate") then fire(driver,"OnUpdate",.016) end
+        log("PASS: 10.1 party geometry, health thresholds, slot reuse, prediction, reconnect, power and settings")
+    end
     DFUI.raidHidesParty=true
     fire(driver,"OnEvent","party1",nil,"UNIT_MANA")
     assert(not driver:GetScript("OnUpdate"))

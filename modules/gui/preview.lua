@@ -82,7 +82,7 @@ local function route(m,k)
     if m=="Raid" then
         if string.find(k,"^track") then return "Raid",1 end
         if k=="partyMode" or k=="hideParty" or k=="pets" or k=="smartCenter" or k=="rangeAlpha" then return "Raid",2 end
-        if k=="flow" or k=="gap" or k=="combat" or k=="lowMana" then return "Raid",3 end
+        if k=="flow" or k=="gap" or k=="combat" or k=="lowMana" or k=="combineGroups" or k=="sortBy" or k=="groupSortBy" then return "Raid",3 end
         return "Raid"
     end
     if m=="Cast" then

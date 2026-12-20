@@ -2149,8 +2149,8 @@ function E:Context()
             elseif a.virtual then
                 local party=a.id=="DFUIPartyGrid"
                 local db=self:TeamDB(a)
-                option(party and "显示小队宠物" or "显示小队标题",party and db.pets or not party and db.headers,function()
-                    local k=party and "pets" or "headers"
+                local k=party and "pets" or db.combineGroups and "combineGroups" or "headers"
+                option(party and "显示小队宠物" or db.combineGroups and "合并小队" or "显示小队标题",db[k],function()
                     E:TeamStep(k,not db[k])
                 end)
                 show(self.major,201,function() if party then E:ChooseParty(false) else E:ChooseRaid(0) end end,"关闭预览")
@@ -3641,7 +3641,7 @@ do
 local I=DFUI.Interaction
 local E=I.editor
 local flows=DFUI.Tweaks.raidFlows
-local fields={Raid={"width","height","gap","rows","flow","headers","smartCenter","compact","scale","partyMode","pets","hideParty"},
+local fields={Raid={"width","height","gap","rows","flow","headers","smartCenter","compact","scale","partyMode","pets","hideParty","combineGroups","sortBy","groupSortBy"},
     Bars={"showGryphoon"},Mini={"partyFrameScale"}}
 local geometry={"width","height","gap","rows","flow","headers","smartCenter","compact","scale"}
 local function clone(t)
@@ -3807,7 +3807,9 @@ end
 function E:SetTeamField(a,key,v)
     if self:TeamDB(a)[key]==v then return end
     local raid=self.prefs.Raid
-    if key=="pets" then raid.pets=v
+    if key=="combineGroups" or key=="sortBy" or key=="groupSortBy" then
+        if a.id=="DFUIRaidFrame" then raid[key]=v end
+    elseif key=="pets" then raid.pets=v
     elseif a.id=="DFUIPartyGrid" then override(self,key,v,raid[key])
     else
         if self.byId.DFUIPartyGrid then
@@ -3821,7 +3823,7 @@ local function plan(a,db)
     if n==0 and a.plan then n=a.plan.previewCount end
     if n==0 then n=math.max(10,GetNumRaidMembers and GetNumRaidMembers() or 0) end
     local groups=DFUI.Raid:SampleGroups(n,db.pets)
-    local p=DFUI.Raid:Plan(db,groups,db.compact,db.headers)
+    local p=DFUI.Raid:Plan(db,groups,db.compact,db.headers,a.id=="DFUIPartyGrid")
     p.scale=db.scale p.previewCount=n
     return p
 end
@@ -3911,6 +3913,8 @@ local function paint(b,p)
         local l=b.headers[g] or I:Text(f,"",0,0,h.w,11,I.gold,"CENTER")
         b.headers[g]=l
         l:ClearAllPoints() l:SetPoint("TOPLEFT",f,"TOPLEFT",h.x,-h.y)
+        l:SetFont(DFUI.Typography.face,p.dragon and DFUI.Typography.dense or 11,p.dragon and "" or "OUTLINE")
+        if p.dragon then DFUI.Typography.Shadow(l) else l:SetShadowOffset(0,0) end
         l:SetWidth(h.w) l:SetHeight(h.h) l:SetText(h.text) l:Show()
     end
     for i,m in ipairs(p.cells) do
@@ -3925,7 +3929,43 @@ local function paint(b,p)
             b.cells[i]=c
         end
         at(c,m.x,m.y) c:SetWidth(p.w) c:SetHeight(p.h)
-        c.hp:SetTexture(unpack(colors[m.slot]))
+        local name=table.getn(p.cells)<10 and i==1 and "自己" or m.member.name
+        c.name:ClearAllPoints()
+        if p.dragon then
+            local raid,db=DFUI.Raid,DFUI.tempDB.Raid
+            local a=raid:DragonPlan(p,m.member.role,false,0,0,0,db)
+            c.bg:SetTexture(raid.art.."raid-bar-hp-bg.tga")
+            c.bg:SetTexCoord(0,1,0,.53125)
+            c.hp:SetTexture(raid.art.."raid-bar-hp-fill.tga")
+            if db.greenHealth then c.hp:SetVertexColor(0,1,0)
+            else c.hp:SetVertexColor(unpack(colors[m.slot])) end
+            c.mp:SetTexture(raid.art.."raid-bar-resource-fill.tga")
+            c.mp:SetVertexColor(0,0,1)
+            if a.role then
+                c.role=c.role or c:CreateTexture(nil,"OVERLAY")
+                c.role:ClearAllPoints()
+                c.role:SetPoint("TOPLEFT",c,"TOPLEFT",a.roleX,-a.top)
+                c.role:SetWidth(12) c.role:SetHeight(12)
+                raid:RoleArt(c.role,a.role) c.role:Show()
+            elseif c.role then c.role:Hide() end
+            c.name:SetPoint("TOPLEFT",c,"TOPLEFT",a.x,-a.top-1)
+            c.name:SetWidth(a.width) c.name:SetHeight(a.display)
+            c.name:SetFont(DFUI.Typography.face,a.display,"")
+            c.name:SetJustifyH("LEFT") DFUI.Typography.Shadow(c.name)
+            DFUI.Typography.RaidName(c.name,name,nil,a.width)
+        else
+            if c.role then c.role:Hide() end
+            c.bg:SetTexture(.04,.07,.1,.96)
+            c.hp:SetVertexColor(1,1,1)
+            c.hp:SetTexture(unpack(colors[m.slot]))
+            c.mp:SetVertexColor(1,1,1)
+            c.mp:SetTexture(.16,.4,.8,1)
+            c.name:SetPoint("CENTER",c,"CENTER",0,0)
+            c.name:SetWidth(p.w-2) c.name:SetHeight(p.h)
+            c.name:SetFont(DFUI.Typography.face,math.min(p.font,13),"OUTLINE")
+            c.name:SetJustifyH("CENTER") c.name:SetShadowOffset(0,0)
+            c.name:SetText(name)
+        end
         c.hp:ClearAllPoints() c.hp:SetPoint("TOPLEFT",c,"TOPLEFT",p.hx,-p.hy)
         c.hp:SetWidth(p.hw) c.hp:SetHeight(p.hp)
         c.mp:Hide()
@@ -3933,9 +3973,6 @@ local function paint(b,p)
             c.mp:ClearAllPoints() c.mp:SetPoint("TOPLEFT",c,"TOPLEFT",p.mx,-p.my)
             c.mp:SetWidth(p.mw) c.mp:SetHeight(p.mh) c.mp:Show()
         end
-        c.name:SetWidth(p.w-2) c.name:SetHeight(p.h)
-        c.name:SetFont(DFUI.Typography.face,math.min(p.font,13),"OUTLINE")
-        c.name:SetText(table.getn(p.cells)<10 and i==1 and "自己" or m.member.name)
         c:Show()
     end
 end
@@ -3995,9 +4032,51 @@ local function samplePortrait(t,i)
         t:SetTexCoord(unpack(coords))
     elseif SetPortraitTexture then SetPortraitTexture(t,"player") end
 end
+local function partySample(s,i,w,pct)
+    local art,d=DFUI.PartyArt,DFUI.tempDB.Mini
+    if not art.Ready() then
+        caption(s,names[i],0,0,w,22,12,"CENTER")
+        return
+    end
+    local k=w/120
+    local function tex(x,y,width,height,path,r,g,b)
+        local t=region(s.art,"ARTWORK",x*k,y*k,width*k,height*k)
+        if path then t:SetTexture(path) end
+        t:SetVertexColor(r or 1,g or 1,b or 1)
+        t:SetTexCoord(0,1,0,1)
+        return t
+    end
+    local portrait=tex(7,6,37,37,"Interface\\Icons\\"..icons[i])
+    samplePortrait(portrait,i)
+    local c=d.miniColor
+    local light=1-d.miniDarkMode
+    local border=tex(1,2,120,49,nil,c[1]*light,c[2]*light,c[3]*light)
+    art.Border(border)
+    if type(UnitGroupRolesAssigned)=="function" then
+        art.Role(tex(103,5,12,12),({"TANK","DAMAGER","HEALER","DAMAGER"})[i])
+    end
+    local color=DFUI:GetClassColor(classes[i])
+    local hp=tex(45,19,70*pct/100,10,art.Health(d.colorClass and color))
+    art.HealthUV(hp,0,pct/100)
+    local mp=tex(41,30,74*.84,7,art.Power(i==1 and 1 or i==4 and 3 or 0))
+    art.PowerUV(mp,0,.84)
+    local font=DFUI.env.GetFontPath(d.frameFont)
+    local name=region(s.labels,"text",46*k,art.nameY*k,57*k,12*k)
+    name:SetFont(font,art.nameSize*k,"")
+    name:SetJustifyH("LEFT") name:SetText(names[i])
+    if DFUI.Tweaks:On(8) and color then name:SetTextColor(color.r,color.g,color.b)
+    else name:SetTextColor(unpack(DFUI.Typography.gold)) end
+    if d.miniTextShow then
+        local label=region(s.labels,"text",46*k,(18-art.textY)*k,68*k,12*k)
+        label:SetFont(font,art.textSize*k,"OUTLINE")
+        label:SetTextColor(1,1,1) label:SetJustifyH("CENTER")
+        label:SetText(d.noPartyPercent and (pct*10)..(d.miniPartyTextMaxShow and "/1000" or "") or pct.."%")
+    end
+end
 local function unit(s,a,w,h)
     local i=a.party or (a.f==TargetFrame and 4 or 2)
     local pct=({98,74,91,100})[i]
+    if a.party and DFUI.tempDB.Mini.enabled then return partySample(s,i,w,pct) end
     -- Match the Target and Mini samples in gui/samples.lua. Only the
     -- editor's texture pool is touched, even if a real unit appears.
     local target,tot=a.f==TargetFrame,a.f==TargetofTargetFrame
@@ -4151,19 +4230,38 @@ function E:PaintSample(a)
     if b.placeholder then b.placeholder:Hide() end
     self:Illustrate(a,sim)
 end
+local function muteMember(saved,f)
+    if not f or saved[f] then return end
+    local mouse=f:IsMouseEnabled()
+    saved[f]={alpha=f:GetAlpha() or 1,mouse=mouse}
+    if f.dfuiCancelPartyPress then f.dfuiCancelPartyPress() end
+    if mouse then f:EnableMouse(false) end
+    f:SetAlpha(0)
+end
 function E:MuteRoster(off)
-    for f,alpha in pairs(self.muted or {}) do
-        f:SetAlpha(alpha)
-    end
-    self.muted={}
-    if off or self.clean or not self.items then return end
-    for _,a in ipairs(self.items) do
-        if (a.virtual and (self.party or self.raid>0)) or
-           (a.party and (self.raid>0 or self.party and self.byId.DFUIPartyGrid and self.prefs.Raid.partyMode)) then
-            self.muted[a.f]=a.f:GetAlpha() or 1
-            a.f:SetAlpha(0)
+    local preview=not off and not self.clean and self.items and (self.party or self.raid>0) or false
+    local rosterError=DFUI.Raid:SetEditorMuted(preview)
+    if preview then
+        self.muted=self.muted or {}
+        for _,a in ipairs(self.items) do
+            if a.party then
+                muteMember(self.muted,a.f)
+                muteMember(self.muted,_G[a.id.."PetFrame"])
+            end
         end
+    else
+        for f,state in pairs(self.muted or {}) do
+            f:SetAlpha(state.alpha)
+            if state.mouse then f:EnableMouse(true) end
+        end
+        self.muted={}
     end
+    -- Enhanced aura rows and the tooltip panel are parented to UIParent.
+    if (DFUI.editorHidesParty or false)~=preview then
+        DFUI.editorHidesParty=preview
+        if DFUI.RefreshPartyAuras then DFUI.RefreshPartyAuras() end
+    end
+    if rosterError then error(rosterError,0) end
 end
 function E:RosterChanged(redrawAll)
     if not self.items or self.clean or self.drag or self.slide then return end
@@ -4782,7 +4880,18 @@ function E:TeamTools(a,row,hint)
     end,true)
     toggle("smartCenter","按满团居中")
     toggle("compact","紧凑模式")
-    toggle("headers","显示小队标题")
+    if a.id=="DFUIRaidFrame" then
+        toggle("combineGroups","合并小队")
+        local key=db.combineGroups and "sortBy" or "groupSortBy"
+        local sorts=DFUI.defaults.Raid[key][3]
+        local count=table.getn(sorts)
+        row(DFUI.defaults.Raid[key][7].." · "..db[key],function(d)
+            for i,v in ipairs(sorts) do
+                if v==db[key] then change(key,sorts[math.mod(i-1+d+count,count)+1]) return end
+            end
+        end,true)
+    end
+    if a.id=="DFUIPartyGrid" or not db.combineGroups then toggle("headers","显示小队标题") end
     if a.id=="DFUIPartyGrid" then toggle("pets","小队宠物") end
     row("精确位置",function() E:Panel("props") E:Refresh() end)
     row("返回",function() E:Panel(nil) E:Refresh() end)
@@ -4819,6 +4928,7 @@ function E:HasOptions(a)
                 if partyValue(self.meta,raid,k)~=partyValue(self.original,base,k) then return true end
             end
         else
+            if raid.combineGroups~=base.combineGroups or raid.sortBy~=base.sortBy or raid.groupSortBy~=base.groupSortBy then return true end
             for _,k in ipairs(geometry) do if raid[k]~=base[k] then return true end end
         end
     end
@@ -4842,6 +4952,8 @@ function E:ResetOptions(a)
             override(self,k,partyValue(self.original,self.basePrefs.Raid,k),t.Raid[k])
         end
     elseif a.virtual then
+        t.Raid.combineGroups,t.Raid.sortBy=self.basePrefs.Raid.combineGroups,self.basePrefs.Raid.sortBy
+        t.Raid.groupSortBy=self.basePrefs.Raid.groupSortBy
         for _,k in ipairs(geometry) do
             if self.byId.DFUIPartyGrid then
                 override(self,k,partyValue(self.meta,t.Raid,k),self.basePrefs.Raid[k])

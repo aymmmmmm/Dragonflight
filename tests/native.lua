@@ -82,7 +82,7 @@ do
     log("PASS: "..n.." checklist rows and "..total.." primary/secondary setting references")
 end
 DFUI:InitTempDB()
-local defaultOn={[1]=false,[6]=true,[7]=true,[8]=false,[9]=true,[10]=true,[11]=true,[13]=true,[14]=true,[16]=true,[18]=true,[19]=true,[20]=true,[23]=false,[24]=false,[25]=true,[27]=true,[29]=true,[33]=true,[34]=true,[36]=true,[37]=false,[40]=true,[42]=true,[43]=false,[44]=true,[45]=true,[46]=false,[47]=false,[48]=false,[50]=true,[51]=false,[52]=false,[53]=true,[54]=true,[55]=true,[56]=true,[57]=true,[58]=false,[59]=true,[60]=true}
+local defaultOn={[1]=false,[6]=true,[7]=true,[8]=false,[9]=true,[10]=true,[11]=true,[13]=true,[14]=true,[16]=true,[18]=true,[19]=true,[20]=true,[23]=false,[24]=false,[25]=true,[27]=true,[29]=true,[33]=true,[34]=true,[36]=true,[37]=false,[40]=true,[42]=true,[43]=false,[44]=true,[45]=true,[46]=false,[47]=false,[48]=false,[50]=true,[51]=false,[52]=true,[53]=true,[54]=true,[55]=true,[56]=true,[57]=true,[58]=false,[59]=true,[60]=true}
 for id,want in pairs(defaultOn) do
     local src=N.sources[id]
     assert(DFUI.tempDB[src[3]][src[4]]==want,src[1])
@@ -101,7 +101,7 @@ do
     assert(stamp[1]==.41 and stamp[2]==.8 and stamp[3]==.94)
     assert(d.Chat.timestampFormat=="时分" and d.Chat.timestampBrackets=="[]")
     assert(d.WorldMap.markers and d.Bags.bagScale==1.5 and d.Micro.microScale==.85)
-    assert(d.Raid.width==64 and d.Raid.height==32 and d.Raid.rows==10 and d.Raid.scale==1)
+    assert(d.Raid.dragon and d.Raid.width==72 and d.Raid.height==36 and d.Raid.rows==5 and d.Raid.scale==1)
     assert(d.Cooldowns.minDuration==1.5)
     log("PASS: DFUI switch defaults, composite mappings and advanced parameters")
 end
@@ -114,6 +114,8 @@ log("PASS: fresh defaults, passive switches and automation opt-in")
 local old={["Gui-shag"]={shaguSnapshot={["Vendor Values"]=0}}, Items={qualityBorders=false}}
 DFUI_PROFILES.Default=old
 DFUI:InitTempDB()
+assert(old.Raid.dragon==false and old.Raid.powerSize==4 and old.Raid.enabled and old.Raid.hideParty and old.Raid.headers and not old.Raid.partyMode)
+assert(not old.Raid.buffs and not old.Raid.dispel,"legacy enhancements must remain dormant")
 ShaguTweaks_config={["Vendor Values"]=1,["售卖价格"]=0,["Show Buff Indicators"]=0,["Item Rarity Borders"]=1,
     ["Auto Stance"]=1,["Sell Junk"]=1,overwrites={["raid.rows"]=11,["raid.width"]=80}}
 ShaguTweaks={mods={["售卖价格"]={enable=noop}},T={["Vendor Values"]="售卖价格"}}
@@ -431,10 +433,19 @@ UnitDebuff=noop
 UnitCanAttack=noop
 CheckInteractDistance=noop
 function UnitLevel() return 60 end
-function PartyMemberFrame_UpdateMember(f) f:Show() end
+function PartyMemberFrame_UpdateMember()
+    local id=this:GetID()
+    assert(id and id>=1 and id<=4 and this==_G["PartyMemberFrame"..id],"Usage: GetPartyMember(1-4)")
+    this:Show()
+end
 for i=1,40 do names["raid"..i]="A"..i end
 names.player="player"
-for i=1,4 do names["party"..i]="P"..i _G["PartyMemberFrame"..i]=CreateFrame() end
+for i=1,4 do
+    names["party"..i]="P"..i
+    local f=CreateFrame("Frame","PartyMemberFrame"..i)
+    f.slot=i
+    function f:GetID() return self.slot end
+end
 GameTooltip=CreateFrame()
 PlayerFrame=CreateFrame()
 TargetFrame=CreateFrame()
@@ -494,8 +505,7 @@ local function runModule(key)
     setfenv(fn,DFUI:GetEnv())
     fn()
 end
-DFUI.tempDB.Raid.enabled=true
-DFUI.tempDB.Raid.hideParty=true
+assert(DFUI.tempDB.Raid.enabled and DFUI.tempDB.Raid.hideParty and not DFUI.tempDB.Raid.partyMode)
 DFUI.tempDB.Raid.prediction=true
 DFUI.tempDB.TargetCast.enabled=true
 DFUI.tempDB.WorldMap.windowed=true
@@ -542,6 +552,355 @@ R:Layout()
 assert(length(R.units)==40 and R:Valid(R.cells[1]) and DFUI.raidHidesParty)
 assert(not PartyMemberFrame1:IsShown())
 do
+    local function verifyPress()
+        -- Exercise a roster slot whose member changes at a fixed index.
+        local groupOrder=DFUI.tempDB.Raid.groupSortBy
+        DFUI.tempDB.Raid.groupSortBy="团队名单"
+        local cell=R.cells[1]
+        local oldThis,oldKey,oldClique,oldDB=this,arg1,Clique,DFUI.tempDB.Raid.clique
+        local old={}
+        local hit,spell,item,who
+        local function capture(kind)
+            return function(u) assert(not hit,"duplicate dispatch") hit,who=kind,u end
+        end
+        local overrides={
+            TargetUnit=capture("target"),SpellTargetUnit=capture("spell"),SpellStopTargeting=capture("stop"),
+            DropItemOnUnit=capture("item"),SpellIsTargeting=function() return spell end,
+            CursorHasItem=function() return item end,HideDropDownMenu=noop,
+            ToggleDropDownMenu=function() capture("menu")(R.menu.unit) end
+        }
+        for k,v in pairs(overrides) do old[k]=_G[k] _G[k]=v end
+        local function send(script,key)
+            this,arg1=cell,key
+            local fn=cell:GetScript(script)
+            if fn then fn() end
+        end
+        local function swap()
+            names.raid1,names.raid2=names.raid2,names.raid1
+            R:Layout()
+        end
+        for _,kind in ipairs({"target","spell","item","menu","clique","stop"}) do
+            local key=kind=="clique" and "Button4" or (kind=="menu" or kind=="stop") and "RightButton" or "LeftButton"
+            spell,item=kind=="spell" or kind=="stop",kind=="item"
+            DFUI.tempDB.Raid.clique=kind=="clique"
+            Clique={OnClick=function(_,button,u) assert(button==key) capture("clique")(u) return true end}
+            R:Layout()
+            send("OnMouseDown",key)
+            swap()
+            send("OnClick",key)
+            assert(hit==(kind=="stop" and "stop" or nil),"recycled cell dispatched "..kind)
+            hit=nil
+            send("OnMouseDown",key) send("OnClick",key)
+            assert(hit==kind and (kind=="stop" or who==cell.unit),"fresh press failed "..kind)
+            hit=nil
+            swap()
+        end
+        spell,item=false,false
+        local key="LeftButton"
+        send("OnMouseDown",key)
+        R:SetEditorMuted(true)
+        send("OnEnter",key) send("OnClick",key)
+        assert(not R.hover and not hit,"hidden grid accepted input")
+        R:SetEditorMuted(false)
+        send("OnMouseDown",key)
+        R:SetEditorMuted(true) R:SetEditorMuted(false)
+        send("OnClick",key)
+        assert(not hit,"old press survived preview")
+        R:SetEditorMuted(true)
+        names.raid1,names.raid2=names.raid2,names.raid1
+        R.RequestLayout()
+        R:SetEditorMuted(false)
+        assert(R:Valid(cell) and cell.member==names.raid1,"old roster exposed before next tick")
+        swap()
+        send("OnMouseDown",key)
+        send("OnMouseDown","RightButton")
+        swap()
+        send("OnClick","RightButton") send("OnClick",key)
+        assert(not hit,"second mouse button overwrote previous press")
+        swap()
+        local exists=UnitExists
+        UnitExists=function(u) return names[u]~=nil end
+        R:Layout()
+        send("OnMouseDown",key) swap() send("OnClick",key)
+        assert(not hit,"missing GUID allowed a different member")
+        send("OnMouseDown",key) send("OnClick",key)
+        assert(hit=="target")
+        hit=nil
+        UnitExists=exists
+        swap()
+        send("OnMouseDown",key)
+        UnitExists=function(u) return true,"another-guid" end
+        R:Layout()
+        send("OnClick",key)
+        assert(not hit,"same name but different GUID")
+        UnitExists=exists
+        for k in pairs(overrides) do _G[k]=old[k] end
+        this,arg1,Clique,DFUI.tempDB.Raid.clique=oldThis,oldKey,oldClique,oldDB
+        DFUI.tempDB.Raid.groupSortBy=groupOrder
+        R:Layout()
+        log("PASS: roster change between press and release, targeting, spell, item, menu, Clique, cancel, preview and GUID")
+    end
+    verifyPress()
+end
+do
+    local function checkSort()
+        local original,roster,roles,oldSize,oldParty=DFUI.tempDB.Raid,GetRaidRosterInfo,UnitGroupRolesAssigned,size,party
+        local d=N.Clone(original)
+        DFUI.tempDB.Raid=d
+        assert(d.combineGroups==false and d.sortBy=="职责" and d.groupSortBy=="姓名")
+        d.headers,d.compact,d.rows,d.gap,d.smartCenter=true,false,5,2,false
+        d.flow,d.prediction,d.healDisplay,d.dispel=N.raidFlows[1],true,"仅数字",true
+        local oldNames=names
+        names=N.Clone(oldNames)
+        size=8
+        local sub={2,1,2,1,3,2,1,1}
+        local assignment={"HEALER","NONE","MAINTANK","MAINASSIST","DAMAGER","HEALER"}
+        for i,v in ipairs({"Zed","Zoey","Bob","Dave","Carl","Amy","Mike","Anna"}) do names["raid"..i]=v end
+        GetRaidRosterInfo=function(i)
+            return names["raid"..i],nil,sub[i],nil,nil,nil,nil,nil,nil,assignment[i],nil,i==7 and "TANK" or nil
+        end
+        local function check(expect)
+            R:Layout()
+            assert(length(R.units)==size)
+            for i,id in ipairs(expect) do
+                local b=R.cells[i]
+                assert(R:Valid(b) and b.unit=="raid"..id and b.member==names[b.unit] and R.units[b.unit]==b,
+                    "raid sort "..i.." expected raid"..id.." got "..tostring(b.unit))
+            end
+        end
+        local groups={2,4,7,8,1,3,6,5}
+        check({8,4,7,2,6,3,1,5})
+        d.groupSortBy="职责"
+        check({4,7,8,2,3,6,1,5})
+        d.groupSortBy="团队名单"
+        check(groups)
+        d.groupSortBy="姓名"
+        assert(R.headers[3]:IsShown())
+        d.combineGroups,d.sortBy=true,"小队"
+        check(groups)
+        assert(not R.headers[1]:IsShown() and not R.headers[3]:IsShown() and d.headers)
+        assert(R.cells[5].point[5]==-4*(d.height+d.gap) and R.cells[6].point[5]==0)
+        d.sortBy="职责"
+        UnitGroupRolesAssigned=nil
+        check({3,4,7,6,1,5,8,2})
+        UnitGroupRolesAssigned=function(u) if u=="raid2" then return "TANK" end end
+        check({3,4,7,2,6,1,5,8})
+        do
+            local driver
+            for _,f in ipairs(frames) do
+                if f.source=="Raid" and rawget(f,"UNIT_COMBAT") then driver=f break end
+            end
+            local before,ev,unit=this,event,arg1
+            local function update(e)
+                this,event,arg1=driver,e,nil
+                driver:GetScript("OnEvent")()
+                this,arg1=driver,.016
+                driver:GetScript("OnUpdate")()
+            end
+            update("RAID_ROSTER_UPDATE")
+            assignment[3],assignment[1]=nil,"MAINTANK"
+            update("PLAYER_ROLES_ASSIGNED")
+            assert(R.cells[1].unit=="raid1")
+            assignment[3],assignment[1]="MAINTANK","HEALER"
+            update("RAID_ROSTER_UPDATE")
+            assert(R.cells[1].unit=="raid3")
+            DFUI:SetTempDB("Raid","combineGroups",false)
+            DFUI:SetTempDB("Raid","groupSortBy","职责")
+            update("RAID_ROSTER_UPDATE")
+            assert(R.cells[1].unit=="raid4")
+            assignment[8]="MAINTANK"
+            update("PLAYER_ROLES_ASSIGNED")
+            assert(R.cells[1].unit=="raid8" and R.cells[5].unit=="raid3")
+            assignment[8]=nil
+            DFUI:SetTempDB("Raid","groupSortBy","姓名")
+            this,arg1=driver,.016
+            driver:GetScript("OnUpdate")()
+            assert(R.cells[1].unit=="raid8" and R.cells[5].unit=="raid6")
+            DFUI:SetTempDB("Raid","combineGroups",true)
+            DFUI:SetTempDB("Raid","sortBy","姓名")
+            this,arg1=driver,.016
+            driver:GetScript("OnUpdate")()
+            assert(R.cells[1].unit=="raid6")
+            this,event,arg1=before,ev,unit
+        end
+        d.sortBy="姓名"
+        local alpha={6,8,3,5,4,7,1,2}
+        check(alpha)
+        local prev,button,target,spell,cursor,cast=this,arg1,TargetUnit,SpellIsTargeting,CursorHasItem,SpellTargetUnit
+        local selected
+        TargetUnit=function(u) selected=u end
+        SpellIsTargeting,CursorHasItem=noop,noop
+        this,arg1=R.cells[1],"LeftButton"
+        this:GetScript("OnClick")()
+        assert(selected=="raid6")
+        names.raid1,names.raid6=names.raid6,names.raid1
+        selected=nil
+        this:GetScript("OnClick")()
+        assert(not selected and not R:Valid(this))
+        check({1,8,3,5,4,7,6,2})
+        SpellIsTargeting=function() return true end
+        SpellTargetUnit=TargetUnit
+        this=R.cells[1] this:GetScript("OnClick")()
+        assert(selected=="raid1" and this.member=="Amy")
+        d.combineGroups=false
+        check({8,4,7,2,1,3,6,5})
+        selected=nil
+        this,arg1=R.cells[5],"LeftButton"
+        this:GetScript("OnMouseDown")()
+        sub[1]=3
+        check({8,4,7,2,3,6,1,5})
+        this,arg1=R.cells[5],"LeftButton"
+        this:GetScript("OnClick")()
+        assert(not selected,"stale press targeted another member after regrouping")
+        this=R.cells[7] this:GetScript("OnMouseDown")() this:GetScript("OnClick")()
+        assert(selected=="raid1" and this.member=="Amy")
+        sub[1]=2
+        check({8,4,7,2,1,3,6,5})
+        this,arg1,TargetUnit,SpellIsTargeting,CursorHasItem,SpellTargetUnit=prev,button,target,spell,cursor,cast
+        local debuff=UnitDebuff
+        UnitDebuff=function(u,i) if u=="raid1" and i==1 then return "icon",1,"Curse" end end
+        local function verifyTargets()
+            R:Predict({UnitGetIncomingHeals=function(_,u) return u=="raid1" and 321 or 0 end},noop)
+            for u,b in pairs(R.units) do
+                R:Auras(b)
+                assert(b.incoming:GetText()==(u=="raid1" and "+321" or ""))
+                assert((b.dispel:IsShown() and true or false)==(u=="raid1"))
+            end
+        end
+        verifyTargets()
+        d.combineGroups=true check({1,8,3,5,4,7,6,2})
+        verifyTargets()
+        d.sortBy="小队" check(groups)
+        verifyTargets()
+        UnitDebuff=debuff
+        d.sortBy="姓名"
+        for _,flow in ipairs(N.raidFlows) do
+            d.flow=flow
+            for _,compact in ipairs({false,true}) do
+                d.compact=compact
+                for _,cap in ipairs({5,10,15,20,25,30,35,40}) do
+                    d.rows=cap
+                    for _,n in ipairs({2,8,40}) do
+                        d.smartCenter=n==8
+                        local plan=R:Plan(d,R:SampleGroups(n),compact,true)
+                        assert(not next(plan.titles) and table.getn(plan.cells)==n)
+                        local seen={}
+                        for i,c in ipairs(plan.cells) do
+                            assert(c.x>=0 and c.y>=0 and c.x+plan.w<=plan.width and c.y+plan.h<=plan.height)
+                            local key=c.x..","..c.y
+                            assert(not seen[key] and (i==1 or plan.cells[i-1].member.name<c.member.name))
+                            seen[key]=true
+                        end
+                    end
+                end
+            end
+        end
+        d.flow,d.compact,d.rows,d.partyMode,d.pets=N.raidFlows[1],false,10,true,true
+        size,party,names.pet=0,4,"Tiger"
+        R:Layout()
+        assert(R.cells[1].unit=="player" and R.units.pet and R.headers[1]:IsShown() and R.headers[9]:IsShown())
+        size,party,names=2,1,N.Clone(oldNames)
+        sub[1],sub[2]=1,1
+        for _,reversed in ipairs({true,false}) do
+            names.raid1,names.raid2=reversed and "Yma" or "Hanli",reversed and "Hanli" or "Yma"
+            local info=GetRaidRosterInfo
+            GetRaidRosterInfo=function(i) return names["raid"..i],nil,1 end
+            UnitGroupRolesAssigned=nil
+            d.sortBy="职责"
+            check(reversed and {2,1} or {1,2})
+            GetRaidRosterInfo=info
+            d.sortBy="姓名"
+            check(reversed and {2,1} or {1,2})
+            assert(R.cells[1].member=="Hanli" and R.cells[2].member=="Yma")
+            d.combineGroups=false check(reversed and {2,1} or {1,2})
+            assert(R.cells[1].member=="Hanli" and R.cells[2].member=="Yma")
+            assert(R.headers[1]:IsShown() and d.sortBy=="姓名")
+            d.groupSortBy="团队名单" check({1,2})
+            d.groupSortBy="姓名"
+            d.combineGroups=true
+        end
+        do
+            -- Same members, different local indices. Preserve sparse subgroup
+            -- numbers, full names (including prefixes), slot IDs and geometry.
+            d.combineGroups=false
+            local list={{8,"Hanli"},{2,"雪山"},{5,"Zoey"},{2,"雪"},{8,"Anna"},{2,"山"},{5,"Amy"},{8,"Yma"}}
+            local expected={"山","雪","雪山","Amy","Zoey","Anna","Hanli","Yma"}
+            size=table.getn(list)
+            local reference={}
+            for round=1,2 do
+                for i=1,size do
+                    local row=list[round==1 and i or size-i+1]
+                    sub[i],names["raid"..i]=row[1],row[2]
+                end
+                R:Layout()
+                assert(R.headers[2]:IsShown() and R.headers[5]:IsShown() and R.headers[8]:IsShown() and not R.headers[1]:IsShown())
+                local members=R:Roster()
+                for _,flow in ipairs(N.raidFlows) do
+                    d.flow=flow
+                    for _,compact in ipairs({false,true}) do
+                        local key=flow..tostring(compact)
+                        local plan=R:Plan(d,members,compact,true)
+                        for i,c in ipairs(plan.cells) do
+                            local b=R.cells[i]
+                            assert(b.member==expected[i] and c.member.name==expected[i] and R:Valid(b))
+                            assert(b.unit==c.member.unit and c.group==sub[tonumber(string.sub(b.unit,5))])
+                            local pos=key.."/"..i
+                            local coords=c.x.."/"..c.y.."/"..c.group.."/"..c.slot
+                            if round==1 then reference[pos]=coords else assert(reference[pos]==coords) end
+                        end
+                        d.groupSortBy="团队名单"
+                        local originalOrder=R:Plan(d,members,compact,true)
+                        assert(originalOrder.cells[1].member.name==(round==1 and "雪山" or "山"))
+                        d.groupSortBy="姓名"
+                    end
+                end
+            end
+            log("PASS: grouped raid opposite indices, sparse groups, UTF-8, eight flows, compact and roster fallback")
+        end
+        DFUI.tempDB.Raid,GetRaidRosterInfo,UnitGroupRolesAssigned,size,party,names=original,roster,roles,oldSize,oldParty,oldNames
+        R:Layout()
+        log("PASS: raid sort, opposite roster indices, role fallback, click, spell, prediction, dispel, pets and 384 flow layouts")
+    end
+    checkSort()
+end
+do
+    local editor=DFUI.Interaction.editor
+    local cell=R.cells[1]
+    local previous=DFUI_FRAMEPOS.DFUIPartyGrid
+    editor.items={{virtual=true,f=R.raidRoot},{virtual=true,f=R.partyRoot}}
+    editor.raid=10
+    editor:MuteRoster()
+    assert(not R.grid:IsShown() and not R.toggle:IsShown(),"live grid remains shown under editor")
+    size=2
+    R:Layout()
+    R:RangeThreat()
+    assert(R.active and R.root:IsShown() and R:Valid(cell) and DFUI.raidHidesParty)
+    assert(not R.grid:IsShown() and not R.toggle:IsShown())
+    local hp=UnitHealth
+    UnitHealth=function() return 123 end
+    R:Update(cell)
+    assert(cell.hp.val==123)
+    UnitHealth=hp
+    size=0
+    DFUI.tempDB.Raid.partyMode=true
+    DFUI_FRAMEPOS.DFUIPartyGrid={point="TOPLEFT",ox=21,oy=-208}
+    R:Layout()
+    assert(R.root==R.partyRoot and R:Valid(cell) and cell.unit=="player" and not R.grid:IsShown())
+    editor:MuteRoster(true)
+    assert(R.grid:IsShown() and R.toggle:IsShown())
+    editor.raid,editor.party=0,true
+    editor:MuteRoster()
+    DFUI.tempDB.Raid.collapsed=true
+    R:Layout()
+    editor:MuteRoster(true)
+    assert(not R.grid:IsShown() and R.toggle:IsShown())
+    DFUI.tempDB.Raid.collapsed,DFUI.tempDB.Raid.partyMode=false,false
+    DFUI_FRAMEPOS.DFUIPartyGrid=previous
+    editor.items,editor.party=nil,nil
+    size=40 R:Layout()
+    log("PASS: live grid hidden through roster, range and root changes, health updates and collapse preserved")
+end
+do
     local old=DFUI.tempDB.Raid
     local d=N.Clone(old)
     DFUI.tempDB.Raid=d
@@ -584,7 +943,7 @@ do
     d.tracking,d.trackSize,d.width=true,10,48
     for _,edge in ipairs(N.raidPowerSides) do
         for _,height in ipairs({12,31,32,33,52,64}) do
-            for thickness=2,6 do
+            for thickness=2,8 do
                 d.powerSide,d.powerSize,d.height=edge,thickness,height
                 local p=R:Plan(d,R:SampleGroups(40),false,true)
                 assert(p.hw*p.hp+p.mw*p.mh==(p.w-2)*(height-2))
@@ -732,8 +1091,44 @@ names.raid1="other"
 assert(not R:Valid(R.cells[1]))
 R:Layout()
 assert(not next(R.feedback) and R:Valid(R.cells[1]))
-DFUI.tempDB.Raid.collapsed=true R:Layout()
-assert(not R.active and not DFUI.raidHidesParty and PartyMemberFrame1:IsShown())
+do
+    local old,update=this,PartyMemberFrame_UpdateMember
+    this=R.root
+    DFUI.tempDB.Raid.collapsed=true R:Layout()
+    assert(not R.active and not DFUI.raidHidesParty and this==R.root)
+    for i=1,4 do assert(_G["PartyMemberFrame"..i]:IsShown()) end
+    DFUI.tempDB.Raid.collapsed=false R:Layout()
+    PartyMemberFrame_UpdateMember=function() error("party hook failure") end
+    R.active=false
+    local ok,err=pcall(R.Party,R)
+    assert(not ok and string.find(err,"party hook failure",1,true) and this==R.root)
+    PartyMemberFrame_UpdateMember=update
+    R:Layout()
+    DFUI.tempDB.Raid.collapsed=true R:Layout()
+    assert(PartyMemberFrame1:IsShown() and this==R.root)
+    this=old
+end
+do
+    local db=DFUI.tempDB.Raid
+    local oldParty,oldRaid,oldHide,oldMode=party,size,db.hideParty,db.partyMode
+    assert(oldHide and not oldMode and db.headers)
+    party,size,db.collapsed=1,0,false
+    R:Layout()
+    assert(not R.active and PartyMemberFrame1:IsShown())
+    size=2 R:Layout()
+    assert(length(R.units)==2 and R:Valid(R.units.raid1) and R:Valid(R.units.raid2))
+    assert(DFUI.raidHidesParty and not PartyMemberFrame1:IsShown())
+    PartyMemberFrame1:Show()
+    PartyMemberFrame1:GetScript("OnShow")()
+    assert(not PartyMemberFrame1:IsShown() and R.headers[1]:IsShown())
+    db.hideParty=false R:Layout()
+    assert(R.active and not DFUI.raidHidesParty and PartyMemberFrame1:IsShown())
+    db.hideParty=true R:Layout()
+    size=0 R:Layout()
+    assert(not R.active and not DFUI.raidHidesParty and PartyMemberFrame1:IsShown())
+    party,size,db.hideParty,db.partyMode=oldParty,oldRaid,oldHide,oldMode
+    log("PASS: two-member party to raid, independent portrait setting and return")
+end
 size=0 DFUI.tempDB.Raid.collapsed=false DFUI.tempDB.Raid.partyMode=true R:Layout()
 assert(length(R.units)==5 and R.units.player)
 DFUI.ShowRaidPreview()
@@ -1377,6 +1772,7 @@ do
     for id=1,8 do
         GetRaidTargetIndex=function() return id end
         R:Update(cell)
+        assert(cell.iconStart==18 and cell.dispel.point[4]==12,"mark must move existing signals immediately")
         R:Auras(cell)
         assert(m:IsShown() and cell.iconStart==18)
         check(m,id)
@@ -1389,12 +1785,40 @@ do
     for _,id in ipairs({0,9}) do
         GetRaidTargetIndex=function() return id end
         R:Update(cell)
+        assert(cell.iconStart==6 and cell.dispel.point[4]==0,"mark removal must reflow immediately")
         R:Auras(cell)
         assert(not m:IsShown() and cell.iconStart==6)
     end
     GetRaidTargetIndex,SetRaidTargetIconTexture=original,coords
     m.SetTexture,m.SetTexCoord=nil,nil
     log("PASS: all eight raid atlas cells, native coordinates, invalid and cleared marks")
+end
+do
+    local width,policy,font,connected,dead=db.width,db.buffLayout,db.nameSize,UnitIsConnected,UnitIsDeadOrGhost
+    local mark=GetRaidTargetIndex
+    GetRaidTargetIndex=function() return 8 end
+    db.width,db.buffLayout,db.nameSize=48,"姓名优先",11
+    UnitBuff=function(u,i) if i<=6 then return DFUI_Libs.raidBuffs.MAGE[1] end end
+    R:Layout()
+    R:Auras(cell)
+    assert(cell.indicatorPlan.count==0 and cell.dispel:IsShown() and not cell.buffs[1]:IsShown())
+    assert(cell.label:GetWidth()==24 and cell.indicatorPlan.x==18)
+    db.buffLayout="完整优先"
+    R:Auras(cell)
+    assert(cell.buffs[6]:IsShown() and cell.indicatorPlan.count==6)
+    for _,state in ipairs({"死亡","离线"}) do
+        UnitIsConnected=function() return state~="离线" end
+        UnitIsDeadOrGhost=function() return state=="死亡" end
+        R:Update(cell)
+        assert(cell.status==state and not cell.dispel:IsShown() and not cell.buffs[1]:IsShown())
+        assert(cell.label:GetWidth()==24 and cell.indicatorPlan.x==12 and cell.indicatorPlan.n==0)
+        UnitIsConnected,UnitIsDeadOrGhost=connected,dead
+        R:Update(cell) R:Auras(cell)
+        assert(cell.dispel:IsShown() and cell.buffs[6]:IsShown() and cell.label:GetWidth()==24)
+    end
+    db.width,db.buffLayout,db.nameSize,GetRaidTargetIndex=width,policy,font,mark
+    R:Layout()
+    log("PASS: compact policy switch, same-icon buffs and recovery after death and disconnect")
 end
 UnitBuff=noop UnitDebuff=noop R:Auras(cell)
 assert(not cell.buffs[1]:IsShown() and not cell.dispel:IsShown())

@@ -6,6 +6,13 @@ local start=assert(string.find(src,"local log=print",1,true))
 local stop=assert(string.find(src,"local function click(label",1,true))
 local prepare=assert(loadstring(string.sub(src,start,stop-1).." return frames,call,run"))
 local frames,call,run=prepare()
+local originalTexture=UIParent.CreateTexture
+function UIParent:CreateTexture(name,layer)
+    local t=originalTexture(self,name,layer)
+    function t:SetTexture(path) self.path=path end
+    function t:GetTexture() return self.path end
+    return t
+end
 DFUI:InitTempDB()
 local I=DFUI.Interaction
 local E,B=I.editor,I.binding
@@ -60,6 +67,8 @@ local function frame(name,x,y,w,h)
 end
 DFUI_CUR_PROFILE={} DFUI_FRAMEPOS={}
 local db=DFUI.tempDB.Raid
+-- Reopen the original 82 x 32 enhanced layout with its extra group gutters.
+db.dragon=false db.powerSize=4 db.nameSize=11
 db.enabled=true db.partyMode=false db.headers=true db.rows=10 db.gap=2 db.width=82 db.height=32
 local R=DFUI.Raid
 R.raidRoot=frame("DFUIRaidFrame",43,151,24,16)
@@ -100,6 +109,137 @@ local function checkOriginal()
 end
 -- Exercise sequences that are easy to miss when testing each control alone.
 -- These cases share only mock frames, never the client's saved variables.
+do
+    local oldParty,oldRaid=GetNumPartyMembers,GetNumRaidMembers
+    local profile=DFUI_CUR_PROFILE
+    local saved={roster="party",raidSize=40}
+    DFUI_CUR_PROFILE={__editPreview=saved}
+    GetNumPartyMembers=function() return 1 end
+    R.root=R.raidRoot R.root:Show()
+    R.grid=CreateFrame("Frame",nil,R.root)
+    R.toggle=CreateFrame("Button",nil,R.root)
+    R.active=true
+    do
+        local f=mates[1]
+        local pet=frame("PartyMemberFrame1PetFrame",43,141,70,12)
+        function f:EnableMouse(on) self.mouse=on end
+        function f:IsMouseEnabled() return self.mouse end
+        pet.EnableMouse,pet.IsMouseEnabled=f.EnableMouse,f.IsMouseEnabled
+        pet:EnableMouse(true) pet:SetAlpha(.82)
+        f:Show() f:EnableMouse(true) f:SetAlpha(.63)
+        GetNumRaidMembers=function() return 2 end
+        open()
+        assert(f:GetAlpha()==0 and not f:IsMouseEnabled(),"transparent party frame accepts mouse")
+        assert(pet:GetAlpha()==0 and not pet:IsMouseEnabled() and DFUI.editorHidesParty)
+        assert(string.find(E.previewLabel:GetText(),"模拟成员",1,true))
+        local box=E.byId.DFUIRaidFrame.box
+        local a=E.byId.DFUIRaidFrame
+        db.dragon=true
+        E:UpdateTeam(a) E:Draw(a)
+        assert(a.plan.dragon and box.cells[1].role:IsShown() and box.cells[1].name:GetWidth()==a.plan.w-18)
+        db.dragon=false
+        E:UpdateTeam(a) E:Draw(a)
+        assert(not a.plan.dragon and not box.cells[1].role:IsShown())
+        call(box,"OnMouseDown","LeftButton")
+        assert(E.drag)
+        cursorX,cursorY=cursorX+45,cursorY-34
+        E:Drag()
+        assert(E.drag.moved)
+        GetNumRaidMembers=function() return 0 end
+        E:RosterChanged()
+        fireEvent(I.root,"PLAYER_REGEN_DISABLED")
+        call(box,"OnMouseUp","LeftButton")
+        assert(not I.mode and not E.drag and not I.root:IsShown() and not box:IsVisible())
+        assert(f:GetAlpha()==.63 and f:IsMouseEnabled() and not R.editorMuted)
+        assert(pet:GetAlpha()==.82 and pet:IsMouseEnabled() and not DFUI.editorHidesParty)
+        assert(not E.paused and not next(DFUI_FRAMEPOS))
+        cursorX,cursorY=0,0
+        fireEvent(I.root,"PLAYER_REGEN_ENABLED")
+        assert(not I.mode)
+        f:EnableMouse(false)
+        open() E:Raid(10) E:Party(true,true)
+        assert(E.byId.PartyMemberFrame1.box.example:IsVisible() and f:GetAlpha()==0)
+        I:Close()
+        assert(not f:IsMouseEnabled() and f:GetAlpha()==.63)
+        f:Hide() f:SetAlpha(1) f:EnableMouse(true)
+        PartyMemberFrame1PetFrame=nil
+        for _,phase in ipairs({"slide","trial","exit","clean"}) do
+            open() E:Raid(10)
+            if phase=="slide" then
+                E:BeginSlide(E.sliders[1],true) E:Slide(85)
+                assert(E.slide and E.prefs.Raid.width==85)
+            elseif phase=="trial" then
+                local layout=E:CopyLayout()
+                layout.options.Raid.width=90
+                E:TryLayout(layout,"preview")
+                assert(E.trial)
+            elseif phase=="exit" then
+                E:Key("RIGHT") E:Exit()
+                assert(E.page=="exit")
+            else E:Preview(true) end
+            combat=true
+            fireEvent(I.root,"PLAYER_REGEN_DISABLED")
+            assert(not I.mode and not E.drag and not E.slide and not E.trial and not E.shield:IsVisible())
+            assert(not R.editorMuted and not DFUI.editorHidesParty and db.width==82 and not next(DFUI_FRAMEPOS))
+            I:Open("editor") assert(not I.mode)
+            combat=false
+            fireEvent(I.root,"PLAYER_REGEN_ENABLED")
+            assert(not I.mode)
+            E.paused=nil
+        end
+        open() E:Raid(10) E:Key("RIGHT")
+        local copy=E.CopyLayout
+        E.CopyLayout=function() error("interrupted draft") end
+        local ok,reason=pcall(fireEvent,I.root,"PLAYER_REGEN_DISABLED")
+        E.CopyLayout=copy event=nil
+        assert(not ok and string.find(reason,"interrupted draft",1,true))
+        assert(not I.mode and not I.root:IsShown() and not R.editorMuted and not DFUI.editorHidesParty,
+            "draft error blocked combat cleanup")
+        assert(not next(DFUI_FRAMEPOS) and f:IsMouseEnabled())
+        open() E:Raid(10)
+        local layout=R.Layout
+        R.layoutPending=true
+        R.Layout=function() error("interrupted roster") end
+        ok,reason=pcall(fireEvent,I.root,"PLAYER_REGEN_DISABLED")
+        R.Layout=layout event=nil
+        assert(not ok and string.find(reason,"interrupted roster",1,true))
+        assert(not I.mode and not R.editorMuted and R.layoutPending and not E.items and f:IsMouseEnabled()
+            and not DFUI.editorHidesParty,"roster error blocked combat cleanup")
+        R.layoutPending=nil
+        log("PASS: combat interruption during drag, slider, proposal, confirmation, clean preview and failed draft or rebind")
+    end
+    for _,pair in ipairs({{2,10},{10,10},{11,20},{20,20},{21,25},{25,25},{26,40},{40,40}}) do
+        GetNumRaidMembers=function() return pair[1] end
+        open()
+        local raid=E.byId.DFUIRaidFrame
+        assert(not E.party and E.raid==pair[2] and raid.box:IsShown())
+        assert(not R.grid:IsShown() and not R.toggle:IsShown())
+        E:Preview(true)
+        assert(R.grid:IsShown() and R.toggle:IsShown())
+        E:Preview(false)
+        assert(not R.grid:IsShown() and not R.toggle:IsShown())
+        call(raid.box,"OnMouseDown","LeftButton")
+        assert(E.drag and E.selected==raid)
+        E:EndDrag(true)
+        E:Party(true,true)
+        assert(E.party and E.selected.party and not raid.box:IsShown())
+        assert(not R.grid:IsShown())
+        if pair[1]==2 then fireEvent(I.root,"PLAYER_REGEN_DISABLED") else I:Close() end
+        assert(not I.mode and R.grid:IsShown() and R.toggle:IsShown())
+        assert(saved.roster=="party" and saved.raidSize==40)
+    end
+    saved.roster="raid"
+    GetNumRaidMembers=function() return 0 end
+    open() assert(E.party and E.raid==0 and saved.roster=="raid") I:Close()
+    saved.roster="off"
+    GetNumRaidMembers=function() return 2 end
+    open() assert(not E.party and E.raid==0 and E.byId.DFUIRaidFrame.box:IsShown()) I:Close()
+    R.root:Hide() R.root=nil
+    R.grid,R.toggle,R.active,R.editorMuted=nil,nil,nil,nil
+    GetNumPartyMembers,GetNumRaidMembers=oldParty,oldRaid
+    DFUI_CUR_PROFILE=profile
+    log("PASS: live party and raid routing, drag, manual switch and saved preview preferences")
+end
 do
     local profile=DFUI_CUR_PROFILE
     DFUI_CUR_PROFILE={}
@@ -155,7 +295,7 @@ do
     open() E:Party(true,true)
     for _,member in ipairs(mates) do
         local visual=E.boxes[member].example
-        assert(not member:IsVisible() and visual:IsVisible() and visual.art.used>=5 and visual.labels.used>=2)
+        assert(not member:IsVisible() and visual:IsVisible() and visual.art.used==4 and visual.labels.used==2)
     end
     E:TeamStep("partyScale",130)
     local list,h,gap=E:RowInfo()
@@ -356,6 +496,31 @@ open() E:Party(true,true) near(E.selected.plan.w,81)
 E:Raid(40) near(E.selected.plan.w,83)
 I:Close()
 log("PASS: external conflict, combat resume, independent raid and party saves, reopen")
+do
+    local savedHeaders,savedWidth=db.headers,E:PartyOptions().width
+    open() E:Raid(10)
+    assert(E.prefs.Raid.groupSortBy=="姓名" and not E:MergeOptions({Raid={groupSortBy="bad"}}))
+    E:TeamStep("groupSortBy","团队名单")
+    E:TeamStep("combineGroups",true) E:TeamStep("sortBy","姓名")
+    assert(E:HasOptions(E.selected) and not E:MergeOptions({Raid={sortBy="unknown"}}))
+    E:Restore(E.selected)
+    assert(not E:HasOptions(E.selected) and E.prefs.Raid.sortBy=="职责" and E.prefs.Raid.groupSortBy=="姓名")
+    E:TeamStep("groupSortBy","团队名单")
+    E:TeamStep("combineGroups",true) E:TeamStep("sortBy","姓名")
+    E:Commit()
+    assert(not I.mode and db.combineGroups and db.sortBy=="姓名" and db.headers==savedHeaders)
+    open() E:Party(true,true)
+    assert(E:PartyOptions().width==savedWidth and E.selected.plan.cells[2].member.name=="成员2")
+    E:Raid(10)
+    assert(E.selected.plan.cells[2].member.name=="成员10")
+    E:TeamStep("sortBy","职责") E:TeamStep("combineGroups",false)
+    assert(E.prefs.Raid.groupSortBy=="团队名单" and E.selected.plan.cells[6].member.name=="成员6")
+    E:TeamStep("groupSortBy","姓名")
+    assert(E.selected.plan.cells[6].member.name=="成员10")
+    E:Commit()
+    assert(not I.mode and not db.combineGroups and db.sortBy=="职责" and db.headers==savedHeaders)
+    log("PASS: raid sort restore, commit, reopen, independent party and saved title")
+end
 open()
 local m=E.byId.DFUI_MainBar
 E:Select(m)
@@ -374,15 +539,59 @@ click(E.decor) assert(E.prefs.Bars.showGryphoon~=old and old==DFUI.tempDB.Bars.s
 I:Close() near(bar:GetScale(),1)
 log("PASS: six grid choices, single step, preserved custom neighbour, staged decoration")
 local count=0
+for i,v in ipairs(mates) do
+    v:SetWidth(120) v:SetHeight(53)
+    v:SetPoint("TOPLEFT",UIParent,"TOPLEFT",23,-(100+(i-1)*63))
+end
 for _,spec in ipairs({{"1366x768",1},{"1920x1080",.8},{"2560x1440",.87},{"3440x1440",.64}}) do
     GetCVar=function(k) return k=="gxResolution" and spec[1] or k=="uiScale" and tostring(spec[2]) or "1" end
     for j=7,15 do
         DFUI.tempDB["GUI-Dragonflight"].guiFontScale=j/10
+        -- Settings text scales independently of the unit's 11-point name and raid scale.
+        for _,policy in ipairs({"完整优先","姓名优先"}) do
+            local config={buffLayout=policy,buffs=true,dispel=true}
+            for _,scale in ipairs({.8,1,1.2}) do
+                local effective=scale*spec[2]
+                local plan=R:IndicatorPlan(64,12,10,nil,true,3,6,config)
+                assert(plan.count==(policy=="完整优先" and 6 or 1))
+                local x=R:BuffPoint(plan,plan.cols)
+                assert((x+plan.size)*effective<=58*effective and plan.x>=30)
+                if plan.count==1 then assert(plan.width>=20 and plan.x>=x+plan.size+1) end
+            end
+        end
         open()
         E:Party(true,true)
         assert(E.quick:GetHeight()<=E.sh and E.quick.x>=0)
+        click(E.pick[1][1])
+        for _,v in ipairs(mates) do
+            local sample=E.boxes[v].example
+            assert(sample:IsVisible() and sample.art.used==4 and sample.labels.used==2)
+            local k=sample.art[2]:GetWidth()/120
+            assert(k>0)
+            near(sample.art[1]:GetWidth(),37*k) near(sample.art[2]:GetHeight(),49*k)
+            near(sample.art[3].x,45*k) near(sample.art[3].y,-19*k)
+            near(sample.art[4].x,41*k) near(sample.art[4].y,-30*k)
+            near(sample.labels[1].x,46*k) near(sample.labels[1].y,-DFUI.PartyArt.nameY*k)
+        end
+        E:Undo() clean()
         E:Raid(40)
         assert(E.quick.x+E.quick:GetWidth()<=E.sw and -E.quick.y+E.quick:GetHeight()<=E.sh)
+        E:Page("teamTools")
+        click(E.actions[6].inc)
+        assert(E.prefs.Raid.groupSortBy=="团队名单" and db.groupSortBy=="姓名")
+        click(E.actions[6].inc)
+        assert(E.prefs.Raid.groupSortBy=="职责" and E.prefs.Raid.sortBy=="职责")
+        E:Panel(nil)
+        E:Undo() E:Undo() clean()
+        E:TeamStep("combineGroups",true)
+        assert(E.prefs.Raid.combineGroups and not db.combineGroups and not next(E.selected.plan.titles))
+        E:Page("teamTools")
+        click(E.actions[6].inc)
+        assert(E.prefs.Raid.sortBy=="小队" and db.sortBy=="职责")
+        click(E.actions[6].inc)
+        assert(E.prefs.Raid.sortBy=="姓名" and E.selected.plan.cells[2].member.name=="成员10")
+        E:Panel(nil)
+        E:Undo() E:Undo() E:Undo() clean()
         E:Key("RIGHT") E:Undo() clean()
         I:Close() count=count+1
     end

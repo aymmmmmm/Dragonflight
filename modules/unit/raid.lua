@@ -1,17 +1,59 @@
 local N,R=DFUI.Tweaks,DFUI.Raid
 local U=DFUI_Libs.libunitscan
-local function group(list,i,u,name)
+local function group(list,i,u,name,role,index)
     if not name or not i or i<1 or i>8 then return end
     list[i]=list[i] or {}
-    if table.getn(list[i])<5 then table.insert(list[i],{unit=u,name=name}) end
+    if table.getn(list[i])<5 then table.insert(list[i],{unit=u,name=name,role=role,index=index}) end
+end
+
+-- Keep the two sort preferences separate. A local raid index is a unit
+-- binding, not a stable ordering key across clients.
+local roleOrder={MAINTANK=1,MAINASSIST=2,TANK=3,HEALER=4,DAMAGER=5,NONE=6}
+local function usesRoles(db)
+    if db.combineGroups then return db.sortBy=="职责" end
+    return db.groupSortBy=="职责"
+end
+local function byName(a,b)
+    local x,y=a.member,b.member
+    -- Lua 5.0 string comparison can use the host locale. Compare full UTF-8
+    -- names bytewise before any frame label is shortened or replaced.
+    if x.name~=y.name then
+        local nx,ny=string.len(x.name),string.len(y.name)
+        for i=1,math.min(nx,ny) do
+            local left,right=string.byte(x.name,i),string.byte(y.name,i)
+            if left~=right then return left<right end
+        end
+        return nx<ny
+    end
+    if a.group~=b.group then return a.group<b.group end
+    return a.slot<b.slot
+end
+local function byRole(a,b)
+    local x,y=roleOrder[a.member.role] or 6,roleOrder[b.member.role] or 6
+    if x~=y then return x<y end
+    return byName(a,b)
+end
+local function rosterRole(unit,assignment,combatRole)
+    if roleOrder[assignment] and assignment~="NONE" then return assignment end
+    if type(UnitGroupRolesAssigned)=="function" then
+        local role=UnitGroupRolesAssigned(unit)
+        if roleOrder[role] and role~="NONE" then return role end
+    end
+    return roleOrder[combatRole] and combatRole or "NONE"
 end
 function R:Dimensions(db,compact)
     return db.width,compact and 12 or db.height,compact and 40 or db.rows
 end
 
 -- Live frames, mover and settings preview all use the same top-left coordinates.
-function R:Plan(db,groups,compact,head)
+function R:Plan(db,groups,compact,head,party)
     local w,h,rows=self:Dimensions(db,compact)
+    local combined=db.combineGroups and not party
+    local groupOrder
+    if not party and not combined and db.groupSortBy~="团队名单" then
+        groupOrder=db.groupSortBy=="职责" and byRole or byName
+    end
+    if combined then head=false end
     local flow=0
     for i,name in ipairs(N.raidFlows) do if db.flow==name then flow=i-1 break end end
     local across,flipX,flipY=flow>=4,math.mod(flow,2)==1,math.mod(flow,4)>=2
@@ -28,6 +70,10 @@ function R:Plan(db,groups,compact,head)
         mx=edge=="右侧" and w-1-size or 1,my=(not vertical and edge~="顶部") and h-1-size or 1,
         mw=vertical and size or w-2,mh=vertical and h-2 or size,mpVertical=vertical,
         font=math.min(db.nameSize or DFUI.Typography.secondary,h-2),width=0,height=0,cells={},titles={}}
+    p.dragon=db.dragon and not compact and p.hp>=19 and self.mediaOK~=false
+    -- Keep a 9-unit band for healing numbers if even the smallest icon row
+    -- would collide with the top signals. No saved dimensions are changed.
+    if db.prediction and db.healDisplay~="仅条" and h-p.hy<27 then p.dragon=false end
     if db.tracking and h>=32 then
         -- Keep the top strip for raid marks and stay inside the health region.
         local bottom=math.min(h-5,p.hy+p.hp)
@@ -36,40 +82,68 @@ function R:Plan(db,groups,compact,head)
         p.aura={left=left,right=right,top=11,bottom=bottom,size=size,
             inset=math.max(left,w-right)+size+1}
     end
+    if p.dragon and p.aura and self:CompileRules(db,p.aura) then p.dragon=false end
+    local colPad,rowPad=p.dragon and 0 or 3,p.dragon and 0 or 2
     local index=0
     for g=1,9 do
         local members=groups[g]
-        if members and members[1] then
+        if combined and members then
+            for j,m in ipairs(members) do
+                table.insert(p.cells,{member=m,slot=j,group=g})
+            end
+        elseif members and members[1] then
             local line=math.floor(index*5/rows)
             local block=math.mod(index,rows/5)
             -- An explicitly edited party layout reserves its own pet lane.
             if g==9 and db.petLane then line,block=1,0 end
-            local x,y=line*(w+side+gap+3),block*((h+gap)*5+extra+2)
+            local x,y=line*(w+side+gap+colPad),block*((h+gap)*5+extra+rowPad)
             if across then
-                x=block*((w+gap)*5+side+2)
-                y=line*(h+extra+gap+3)
+                x=block*((w+gap)*5+side+rowPad)
+                y=line*(h+extra+gap+colPad)
             end
             if head then
                 local label=g==9 and (compact and "宠" or "宠物") or (compact and tostring(g) or "小队 "..g)
+                if p.dragon and g<=8 then
+                    if party then label=PARTY or "小队"
+                    elseif GROUP_NUMBER then label=string.format(GROUP_NUMBER,g) end
+                end
                 p.titles[g]={x=x,y=y,text=label,w=compact and 16 or w,h=compact and 12 or 14}
             end
-            for j,m in ipairs(members) do
-                local cx=x+side+(across and (j-1)*(w+gap) or 0)
-                local cy=y+extra+(across and 0 or (j-1)*(h+gap))
-                table.insert(p.cells,{x=cx,y=cy,member=m,slot=j,group=g})
-                p.width,p.height=math.max(p.width,cx+w),math.max(p.height,cy+h)
+            -- Sort only the layout records. Keep the source roster intact for
+            -- the original order option, and never reorder pets or parties.
+            local cells={}
+            for j,m in ipairs(members) do cells[j]={member=m,slot=j,group=g} end
+            if groupOrder and g<=8 and cells[2] then table.sort(cells,groupOrder) end
+            for j,c in ipairs(cells) do
+                c.slot=j
+                c.x=x+side+(across and (j-1)*(w+gap) or 0)
+                c.y=y+extra+(across and 0 or (j-1)*(h+gap))
+                table.insert(p.cells,c)
+                p.width,p.height=math.max(p.width,c.x+w),math.max(p.height,c.y+h)
             end
             index=index+1
         end
     end
+    if combined then
+        -- The loop above already visits subgroups and roster slots in order.
+        if db.sortBy=="姓名" then table.sort(p.cells,byName)
+        elseif db.sortBy~="小队" then table.sort(p.cells,byRole) end
+        for i,c in ipairs(p.cells) do
+            local line,slot=math.floor((i-1)/rows),math.mod(i-1,rows)
+            c.x=(across and slot or line)*(w+gap)
+            c.y=(across and line or slot)*(h+gap)
+            p.width,p.height=math.max(p.width,c.x+w),math.max(p.height,c.y+h)
+        end
+    end
     -- Center on the cross axis of the 40-player footprint. Never rewrite the mover anchor.
     local dx,dy=0,0
-    if db.smartCenter and index>0 then
-        local used=math.ceil(index*5/rows)
+    if db.smartCenter and p.cells[1] then
+        local used=math.ceil((combined and table.getn(p.cells) or index*5)/rows)
         if db.petLane and groups[9] and groups[9][1] then used=math.max(2,used) end
         local unused=math.max(0,math.ceil(40/rows)-used)
-        if across then dy=unused*(h+extra+gap+3)/2
-        else dx=unused*(w+side+gap+3)/2 end
+        local pad=combined and 0 or colPad
+        if across then dy=unused*(h+extra+gap+pad)/2
+        else dx=unused*(w+side+gap+pad)/2 end
     end
     for _,c in ipairs(p.cells) do
         c.x=dx+(flipX and p.width-c.x-w or c.x)
@@ -84,10 +158,13 @@ function R:Plan(db,groups,compact,head)
     return p
 end
 
-function R:SampleGroups(n,pets)
+local sampleRoles={"TANK","DAMAGER","HEALER","DAMAGER","DAMAGER"}
+function R:SampleGroups(n,pets,names)
     local groups={}
-    for i=1,n do group(groups,math.ceil(i/5),nil,"成员"..i) end
-    if pets and n==5 then groups[9]={{name="白虎"},{name="灰狼"}} end
+    for i=1,n do
+        group(groups,math.ceil(i/5),nil,names and names[i] or "成员"..i,sampleRoles[math.mod(i-1,5)+1],i)
+    end
+    if pets and n==5 then groups[9]={{name="宠物1"},{name="宠物2"}} end
     return groups
 end
 
@@ -96,13 +173,20 @@ function R:Roster()
     if self.preview then
         return self:SampleGroups(self.previewCount or 40)
     elseif GetNumRaidMembers()>0 then
+        local db=DFUI.tempDB.Raid
+        local roles=db.dragon or usesRoles(db)
         for i=1,GetNumRaidMembers() do
-            local name,_,sub=GetRaidRosterInfo(i)
-            if name and name==UnitName("raid"..i) then group(groups,sub,"raid"..i,name) end
+            local name,_,sub,_,_,_,_,_,_,assignment,_,combatRole=GetRaidRosterInfo(i)
+            local unit="raid"..i
+            if name and name==UnitName(unit) then
+                group(groups,sub,unit,name,roles and rosterRole(unit,assignment,combatRole) or nil)
+            end
         end
     elseif N:On(51) and GetNumPartyMembers()>0 then
-        group(groups,1,"player",UnitName("player"))
-        for i=1,GetNumPartyMembers() do group(groups,1,"party"..i,UnitName("party"..i)) end
+        for i=0,GetNumPartyMembers() do
+            local unit=i==0 and "player" or "party"..i
+            group(groups,1,unit,UnitName(unit),DFUI.tempDB.Raid.dragon and rosterRole(unit) or nil)
+        end
         if DFUI.tempDB.Raid.pets then
             local pets={}
             for i=0,GetNumPartyMembers() do
@@ -127,8 +211,11 @@ local function clearHover(b)
     R.hover,b.over=nil,nil
     GameTooltip:Hide()
 end
+local function inputUnit(b)
+    if not R.editorMuted and R:Valid(b) then return b.unit end
+end
 local function enter()
-    if not R:Valid(this) then return end
+    if not inputUnit(this) then return end
     R.hover=this
     if SUPERWOW_VERSION and SetMouseoverUnit and DFUI:GetTempDB("SuperWoW","mouseoverCast") then
         SetMouseoverUnit(this.unit)
@@ -141,8 +228,8 @@ local function enter()
     GameTooltip:Show()
 end
 local function click()
-    if not R:Valid(this) then return end
-    local u=this.unit
+    local u=inputUnit(this)
+    if not u then return end
     if SpellIsTargeting() then
         if arg1=="RightButton" then SpellStopTargeting() else SpellTargetUnit(u) end
     elseif CursorHasItem() then DropItemOnUnit(u)
@@ -177,15 +264,13 @@ local function make(parent,index)
     b.low:SetWidth(10) b.low:SetHeight(3)
     b.low:SetPoint("BOTTOMLEFT",front,"BOTTOMLEFT",2,2)
     b.label=front:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    b.label:SetPoint("CENTER",front,"CENTER",0,0)
-    b.label:SetFont(DFUI.Typography.face, DFUI.Typography.secondary, "OUTLINE")
-    b.label:SetHeight(12)
     b.label:SetTextColor(1,1,1)
     R:Indicators(front)
     for _,key in ipairs({"mark","dispel","dispels","threat","flash","incoming","buffs"}) do b[key]=front[key] end
     b:SetScript("OnEnter",enter)
     b:SetScript("OnLeave",function() clearHover(this) end)
     b:SetScript("OnClick",click)
+    b.cancelPress=DFUI.GuardUnitPress(b,inputUnit)
     b:Hide()
     return b
 end
@@ -194,18 +279,25 @@ local function updateTarget(b)
     local targeted=UnitIsUnit(b.unit,"target") and true or false
     if targeted==b.targeted then return end
     b.targeted=targeted
-    if targeted then b:SetBackdropBorderColor(1,.86,.22,1)
+    if b.layout and b.layout.dragon then
+        if targeted then b.selected:Show() else b.selected:Hide() end
+    elseif targeted then b:SetBackdropBorderColor(1,.86,.22,1)
     else b:SetBackdropBorderColor(.08,.09,.12,1) end
 end
 
 local function updateMark(b)
     local mark=GetRaidTargetIndex and GetRaidTargetIndex(b.unit)
     local marked=mark and mark>=1 and mark<=8 or false
-    if marked~=(b.mark:IsShown() and true or false) then R.dirty[b]=true end
+    local changed=marked~=(b.mark:IsShown() and true or false)
     if marked then
         if b.markIndex~=mark then DFUI.SetRaidMark(b.mark,mark) b.markIndex=mark end
         b.mark:Show()
     else b.mark:Hide() end
+    if changed then
+        local p=b.indicatorPlan
+        if p then R:ArrangeIndicators(b,p.shown,p.n,p.harmful) end
+        R.dirty[b]=true
+    end
 end
 
 local function paintCell(self,b)
@@ -219,9 +311,14 @@ local function paintCell(self,b)
     if statusChanged then
         self:Clear(b)
         b.status=flag
+        self:ArrangeIndicators(b,0,0)
         self.dirty[b]=true
     end
-    if c and not flag then b.hp:SetFillColor(c.r*.79,c.g*.79,c.b*.79,1)
+    local dragon=b.layout.dragon
+    if dragon and not flag then
+        if DFUI.tempDB.Raid.greenHealth or not c then b.hp:SetFillColor(0,1,0,1)
+        else b.hp:SetFillColor(c.r,c.g,c.b,1) end
+    elseif c and not flag then b.hp:SetFillColor(c.r*.79,c.g*.79,c.b*.79,1)
     else b.hp:SetFillColor(.28,.28,.32,1) end
     b.hp.max=math.max(1,UnitHealthMax(u))
     local hp=flag and 0 or UnitHealth(u)
@@ -245,7 +342,10 @@ local function paintCell(self,b)
     local label=b.member
     if not flag and hp>0 and hp*100<b.hp.max*db.deficit then label="-"..(b.hp.max-hp) end
     if statusChanged or b.lastLabel~=label then
-        DFUI.Typography.RaidName(b.label,label,flag,b.label:GetWidth())
+        if dragon then
+            if flag then b.state:SetText(flag) b.state:Show() else b.state:Hide() end
+            DFUI.Typography.RaidName(b.label,label,nil,b.label:GetWidth())
+        else DFUI.Typography.RaidName(b.label,label,flag,b.label:GetWidth()) end
         b.lastLabel=label
     end
     local low=not flag and db.lowMana>0 and kind==0 and mana*100<maximum*db.lowMana
@@ -273,6 +373,17 @@ function R:Update(b)
     if not ok then error(err,0) end
 end
 
+-- Turtle 1.12 reads the slot from the global this, including in nested
+-- UnitFrame updates. Restore the caller's frame even if a hook raises.
+local function restoreMember(f)
+    if not PartyMemberFrame_UpdateMember then f:Show() return end
+    local previous=_G.this
+    _G.this=f
+    local ok,err=pcall(PartyMemberFrame_UpdateMember)
+    _G.this=previous
+    if not ok then error(err,0) end
+end
+
 local function hideParty()
     if not DFUI.raidHidesParty then return end
     for i=1,4 do
@@ -289,7 +400,7 @@ function R:Party()
         for i in pairs(self.hidden) do
             local f=_G["PartyMemberFrame"..i]
             if f and UnitExists("party"..i) then
-                if PartyMemberFrame_UpdateMember then PartyMemberFrame_UpdateMember(f) else f:Show() end
+                restoreMember(f)
             end
         end
         self.hidden={}
@@ -298,13 +409,61 @@ function R:Party()
     if DFUI.RefreshPartyAuras then DFUI.RefreshPartyAuras() end
 end
 
+-- Keep the root visible for party suppression, live events and range checks.
+-- Hide the interactive children themselves, including after a layout rebuild.
+local function syncGrid(self)
+    if self.active and not self.editorMuted then self.grid:Show() else self.grid:Hide() end
+    if self.preview or self.editorMuted then self.toggle:Hide() else self.toggle:Show() end
+end
+local function closeMenu(self)
+    if not self.menu or not self.menu.cell then return end
+    if UIDROPDOWNMENU_OPEN_MENU==self.menu:GetName() then HideDropDownMenu(1) end
+    self.menu.unit,self.menu.cell,self.menu.member=nil,nil,nil
+end
+function R:SetEditorMuted(muted)
+    if not self.grid or self.editorMuted==muted then return end
+    -- A roster event and combat entry can arrive before the next OnUpdate.
+    -- Bind the current roster while the old buttons are still inaccessible.
+    if not muted and self.editorMuted and self.layoutPending then
+        local ok,err=pcall(self.Layout,self)
+        if not ok then
+            -- Keep half-bound cells hidden. The normal driver gets one retry.
+            self.editorMuted,self.layoutPending=false,true
+            return err
+        end
+    end
+    self.editorMuted=muted
+    if muted then
+        if self.hover then clearHover(self.hover) end
+        closeMenu(self)
+        for _,b in ipairs(self.cells) do b.cancelPress() end
+    end
+    syncGrid(self)
+end
+
 -- The original parent remains authoritative until a party layout is saved.
 -- Reuse the unit buttons and their existing click handlers across party changes.
+local readyStates={ready=true,notready=true,waiting=true}
+function R:ReadyCheck()
+    for _,b in pairs(self.units) do
+        if b.layout.dragon then
+            local status=self.readyUntil and self:Valid(b) and GetReadyCheckStatus(b.unit)
+            if readyStates[status] then
+                if status=="waiting" and self.readyUntil~=true then status="notready" end
+                b.ready:SetTexture(self.art.."readycheck-"..status..".tga")
+                b.ready:Show()
+            else b.ready:Hide() end
+        end
+    end
+end
+
 function R:Layout()
     if not self.root then return end
+    self.layoutPending=false
     local db=DFUI.tempDB.Raid
     local root=self.raidRoot
-    if not self.preview and GetNumRaidMembers()==0 and GetNumPartyMembers()>0 and N:On(51) then
+    local party=not self.preview and GetNumRaidMembers()==0 and GetNumPartyMembers()>0 and N:On(51)
+    if party then
         local editor=DFUI.Interaction and DFUI.Interaction.editor
         local custom=editor and editor.PartyOptions and editor:PartyOptions()
         if custom or DFUI_FRAMEPOS.DFUIPartyGrid then
@@ -321,10 +480,7 @@ function R:Layout()
         self.grid:SetAllPoints(root)
         self.toggle:SetParent(root)
     end
-    if self.menu.cell then
-        if UIDROPDOWNMENU_OPEN_MENU==self.menu:GetName() then HideDropDownMenu(1) end
-        self.menu.unit,self.menu.cell,self.menu.member=nil,nil,nil
-    end
+    closeMenu(self)
     self.units,self.dirty,self.pending={},{},{}
     for _,b in ipairs(self.cells) do
         clearHover(b)
@@ -335,10 +491,10 @@ function R:Layout()
         b:Hide()
     end
     local compact=N:Own(58) and db.compact
-    local p=self:Plan(db,self:Roster(),compact,N:Own(52) and db.headers)
+    if db.dragon then self:DragonReady() end
+    local p=self:Plan(db,self:Roster(),compact,N:Own(52) and db.headers,party)
     local w,h=p.w,p.h
     self.watch=self:CompileRules(db,p.aura)
-    local inset=self.watch and p.aura.inset or 2
     local previousScale=root:GetScale()
     root:SetScale(db.scale)
     if root==self.partyRoot or previousScale~=db.scale then
@@ -351,7 +507,8 @@ function R:Layout()
         if t then
             title:ClearAllPoints()
             title:SetPoint("TOPLEFT",root,"TOPLEFT",t.x,-t.y)
-            title:SetFont(DFUI.Typography.face,compact and 10 or DFUI.Typography.dense,"OUTLINE")
+            title:SetFont(DFUI.Typography.face,compact and 10 or DFUI.Typography.dense,p.dragon and "" or "OUTLINE")
+            if p.dragon then DFUI.Typography.Shadow(title) else title:SetShadowOffset(0,0) end
             title:SetWidth(t.w) title:SetHeight(t.h)
             title:SetTextColor(unpack(DFUI.Typography.gold))
             title:SetText(t.text)
@@ -366,9 +523,8 @@ function R:Layout()
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT",root,"TOPLEFT",c.x,-c.y)
         b:SetWidth(w) b:SetHeight(h)
-        b.label:SetWidth(w-2*inset)
-        b.label:SetFont(DFUI.Typography.face,p.font,"OUTLINE")
-        b.label:SetHeight(math.min(h,p.font+3))
+        self:Skin(b,p,m.role)
+        self:ArrangeIndicators(b,0,0)
         b.hp:ClearAllPoints()
         b.hp:SetPoint("TOPLEFT",b,"TOPLEFT",p.hx,-p.hy)
         b.hp:SetWidth(p.hw) b.hp:SetHeight(p.hp)
@@ -389,7 +545,7 @@ function R:Layout()
             self.dirty[b]=true
         else
             b.hp.max=100 b.hp:SetFillColor(.22,.56,.76,1) b.hp:SetValue(85,true)
-            DFUI.Typography.RaidName(b.label,m.name,nil,w-2*inset)
+            DFUI.Typography.RaidName(b.label,m.name,nil,b.label:GetWidth())
             b.mp.max=100 b.mp:SetValue(60,true)
         end
         b.hp:Update()
@@ -403,11 +559,11 @@ function R:Layout()
     self.toggle:ClearAllPoints()
     self.toggle:SetPoint("BOTTOMLEFT",root,"TOPLEFT",p.dx,1-(self.active and p.dy or 0))
     if count>0 then root:Show() else root:Hide() end
-    if self.active then self.grid:Show() else self.grid:Hide() end
     self.toggle:SetText(self.active and "-" or "+")
-    if self.preview then self.toggle:Hide() else self.toggle:Show() end
+    syncGrid(self)
     if self.active and not self.preview then
         for _,b in pairs(self.units) do self:Update(b) end
+        if self.readyUntil then self:ReadyCheck() end
     end
     self:Party()
 end
@@ -438,7 +594,7 @@ DFUI:NewMod("Raid",1,function()
         R.menu.displayMode="MENU"
         R.menu.initialize=function()
             local menu=R.menu
-            if R:Valid(menu.cell) and menu.cell.member==menu.member then UnitPopup_ShowMenu(menu,"PARTY",menu.unit,menu.member) end
+            if inputUnit(menu.cell) and menu.cell.member==menu.member then UnitPopup_ShowMenu(menu,"PARTY",menu.unit,menu.member) end
         end
         for i=1,40 do R.cells[i]=make(grid,i) end
         for i=1,9 do R.headers[i]=grid:CreateFontString(nil,"OVERLAY","GameFontNormalSmall") end
@@ -451,8 +607,8 @@ DFUI:NewMod("Raid",1,function()
             local f=_G["PartyMemberFrame"..i]
             if f then HookScript(f,"OnShow",hideParty) end
         end
-        local layout=true
-        local function request() layout=true end
+        R.layoutPending=true
+        local function request() R.layoutPending=true end
         R.RequestLayout=request
         DFUI.ShowRaidPreview=function(count)
             if count~=10 and count~=20 and count~=25 then count=40 end
@@ -476,7 +632,25 @@ DFUI:NewMod("Raid",1,function()
         driver:RegisterEvent("PARTY_LEADER_CHANGED")
         driver:RegisterEvent("PARTY_LOOT_METHOD_CHANGED")
         pcall(driver.RegisterEvent,driver,"UNIT_AURASTATE")
+        if type(UnitGroupRolesAssigned)=="function" then
+            pcall(driver.RegisterEvent,driver,"PLAYER_ROLES_ASSIGNED")
+            pcall(driver.RegisterEvent,driver,"ROLE_CHANGED_INFORM")
+        end
+        if type(GetReadyCheckStatus)=="function" then
+            for _,e in ipairs({"READY_CHECK","READY_CHECK_CONFIRM","READY_CHECK_FINISHED"}) do
+                pcall(driver.RegisterEvent,driver,e)
+            end
+        end
         driver:SetScript("OnEvent",function()
+            if event=="READY_CHECK" or event=="READY_CHECK_CONFIRM" or event=="READY_CHECK_FINISHED" then
+                R.readyUntil=event=="READY_CHECK_FINISHED" and GetTime()+11 or true
+                R:ReadyCheck()
+                return
+            end
+            if event=="PLAYER_ROLES_ASSIGNED" or event=="ROLE_CHANGED_INFORM" then
+                if DFUI.tempDB.Raid.dragon or usesRoles(DFUI.tempDB.Raid) then request() end
+                return
+            end
             if event=="PARTY_LEADER_CHANGED" or event=="PARTY_LOOT_METHOD_CHANGED" or event=="UNIT_PET"
                 or event=="RAID_ROSTER_UPDATE" or event=="PARTY_MEMBERS_CHANGED" or event=="PLAYER_ENTERING_WORLD"
                 or (event=="UNIT_NAME_UPDATE" and arg1 and (arg1=="pet" or string.find(arg1,"^raid") or string.find(arg1,"^party"))) then
@@ -506,14 +680,18 @@ DFUI:NewMod("Raid",1,function()
             else R:Update(b) end
         end)
         driver:SetScript("OnUpdate",function()
-            local rebuilt=layout
-            if layout then
-                layout=false R:Layout()
+            local rebuilt=R.layoutPending
+            if rebuilt then
+                R:Layout()
                 local i=DFUI.Interaction
                 if i and i.editor and i.mode==i.editor and i.editor.items and i.editor.RosterChanged then i.editor:RosterChanged() end
             end
             if not R.active or R.preview or not R.root:IsVisible() then return end
             local now=GetTime()
+            if type(R.readyUntil)=="number" and now>=R.readyUntil then
+                R.readyUntil=nil
+                R:ReadyCheck()
+            end
             if now>=nextRange then nextRange=now+.4 R:RangeThreat() end
             if rebuilt then
                 nextAura=now+.2

@@ -856,7 +856,9 @@ local function topicTests()
         fire(page.toggle,"OnClick")
         assert(page.current==previous)
     end
-    assert(total==indexed-fullCount-30-2-1-hiddenCount,"missing topic assignment: "..total)
+    local raidRows=0
+    for _,r in pairs(S.entries) do if r.raidPage then raidRows=raidRows+1 end end
+    assert(raidRows==37 and total==indexed-fullCount-raidRows-2-1-hiddenCount,"missing topic assignment: "..total.." raid "..raidRows)
     base:SelectTab(8)
     local bags=S.topicPage
     for i,id in ipairs({"Assist.autoSell","Assist.autoRepair","ItemCompare.enableItemCompare"}) do
@@ -952,6 +954,19 @@ click("Raid.compact",true)
 assert(controls["Raid.rows"].isDisabled and controls["Raid.height"].isDisabled and not controls["Raid.width"].isDisabled)
 click("Raid.compact",false)
 assert(not controls["Raid.rows"].isDisabled)
+do
+    local d=DFUI.tempDB.Raid
+    local combine,headers,order=d.combineGroups,d.headers,d.sortBy
+    click("Raid.combineGroups",false)
+    assert(not controls["Raid.groupSortBy"].isDisabled and d.groupSortBy=="姓名")
+    assert(controls["Raid.sortBy"].isDisabled and not controls["Raid.headers"].isDisabled)
+    click("Raid.combineGroups",true)
+    assert(controls["Raid.groupSortBy"].isDisabled and d.groupSortBy=="姓名")
+    assert(not controls["Raid.sortBy"].isDisabled and controls["Raid.headers"].isDisabled)
+    assert(d.headers==headers and d.sortBy==order)
+    click("Raid.combineGroups",combine)
+    log("PASS: raid sort controls and retained headers")
+end
 log("PASS search, navigation, compact layout and zero writes",reached)
 
 DFUI_SettingsHistory={}
@@ -1213,6 +1228,46 @@ local function previewTests()
         local a=db.Auras
         a.enabled,a.playerBuffs,a.playerDebuffs=true,true,true
         a.playerAurasPerRow=6
+        do
+            local mini=db.Mini
+            local ax,ay,show=a.partyAuraX,a.partyAuraY,a.partyBuffs
+            local enhanced,debuffs=a.partyEnhanced,a.partyDebuffs
+            a.partyEnhanced,a.partyDebuffs=false,true
+            a.partyAuraX,a.partyAuraY,a.partyBuffs=41,20,true
+            db.HealPredict.enabled,db.HealPredict.showParty=true,true
+            mini.miniTextShow,mini.noPartyPercent,mini.miniPartyTextMaxShow=true,true,true
+            mini.colorClass=false
+            P:Select("Unit",4)
+            local negative=assert(findTexture("Spell_Shadow_ShadowBolt"))
+            assert(negative.previewW==15 and negative.previewH==15 and not findTexture("Spell_Frost_FrostBolt02"))
+            a.partyEnhanced=true
+            P:Select("Unit",4)
+            local border=assert(findTexture("party\\frame.tga"))
+            local hp=assert(findTexture("party\\health.tga"))
+            local gain=assert(findTexture("party\\health-tint.tga"))
+            assert(gain.previewH==10 and gain.previewY==hp.previewY and gain.uv[1]==hp.uv[2])
+            assert(hp.uv[1]==29/128 and hp.uv[2]==(29+.66*70)/128 and hp.uv[3]==3/16 and hp.uv[4]==13/16)
+            local power=assert(findTexture("party\\mana.tga") or findTexture("party\\power-tint.tga"))
+            assert(not findTexture("pet.blp") and border.previewW==120 and border.previewH==49)
+            assert(border.uv[1]==123/256 and border.uv[3]==57/256)
+            assert(hp.previewX-border.previewX==44 and hp.previewY-border.previewY==-17 and hp.previewH==10)
+            assert(power.previewX-border.previewX==40 and power.previewY-border.previewY==-28 and power.previewH==7)
+            assert(power.uv[1]==27/128 and power.uv[2]==(27+.53*74)/128 and power.uv[3]==4/16 and power.uv[4]==11/16)
+            local firstAura=assert(findTexture("Spell_Frost_FrostBolt02"))
+            assert(firstAura.previewX-power.previewX==7 and power.previewY-firstAura.previewY==13)
+            assert(power.previewY-power.previewH-firstAura.previewY==6)
+            a.partyAuraX,a.partyAuraY,a.partyBuffs=ax,ay,show
+            a.partyEnhanced,a.partyDebuffs=enhanced,debuffs
+            assert(hasText("660/1000"))
+            mini.noPartyPercent=false
+            P:Select("Unit",4) assert(hasText("66%"))
+            mini.miniTextShow=false
+            P:Select("Unit",4) assert(not hasText("66%"))
+            checkBounds("party portrait")
+            db.Mini=DFUI.Tweaks.Clone(original.Mini)
+            db.HealPredict=DFUI.Tweaks.Clone(original.HealPredict)
+            log("PASS: party preview atlas, bar offsets and text options")
+        end
         local d=db.Player
         d.textShow,d.textMaxShow,d.noPercent=true,true,false
         db.Shield.enabled,db.Shield.shieldShowText=true,true
@@ -1405,6 +1460,7 @@ local function previewTests()
                 else S:RevealTopic(r) end
                 local def=DFUI.defaults[r.m][r.k]
                 local orig=db[r.m][r.k]
+                if id=="Raid.sortBy" then db.Raid.combineGroups=true end
                 local options
                 if def[2]=="checkbox" then options={false,true}
                 elseif def[2]=="slider" then options={def[3][1],def[3][2]}
@@ -1418,6 +1474,7 @@ local function previewTests()
                     last=current
                 end
                 db[r.m][r.k]=orig
+                if id=="Raid.sortBy" then db.Raid.combineGroups=original.Raid.combineGroups end
                 assert(changed,"no preview feedback: "..id)
                 count=count+1
             end
@@ -2299,6 +2356,34 @@ local function previewTests()
             checkBounds(v)
         end
         db.Raid.flow=flow
+        do
+            local order,merge=db.Raid.sortBy,db.Raid.combineGroups
+            local grouped=db.Raid.groupSortBy
+            db.Raid.combineGroups=false
+            for _,v in ipairs(DFUI.Tweaks.raidGroupSorts) do
+                db.Raid.groupSortBy=v
+                S:OnEdit("Raid","groupSortBy")
+                assert(P.hitCount==40 and db.Raid.sortBy==order)
+                for i=1,40 do assert(P.hits[i].index==math.ceil(i/5)) end
+                checkBounds("grouped "..v)
+            end
+            db.Raid.groupSortBy=grouped
+            db.Raid.combineGroups=true
+            for _,v in ipairs(DFUI.Tweaks.raidSorts) do
+                db.Raid.sortBy=v
+                S:OnEdit("Raid","sortBy")
+                assert(P.hitCount==40)
+                local totals={}
+                for i=1,40 do
+                    local g=P.hits[i].index
+                    totals[g]=(totals[g] or 0)+1
+                end
+                for g=1,8 do assert(totals[g]==5) end
+                if v=="职责" then assert(P.hits[1].index~=P.hits[2].index) end
+                checkBounds("combined "..v)
+            end
+            db.Raid.sortBy,db.Raid.combineGroups=order,merge
+        end
         S:OnEdit("Raid","flow")
         local snapshot=DFUI.Tweaks.Clone(db)
         for group=1,8 do
@@ -2315,7 +2400,7 @@ local function previewTests()
         local size=hasText("第 2 小队").fontSize*P.factor
         press(P.resize)
         assert(P.large and P.hitCount==0 and not P.hits[1]:IsShown())
-        assert(hasText("第 2 小队").fontSize*P.factor>size*1.1 and hasText("长夜") and not hasText("铁卫"))
+        assert(hasText("第 2 小队").fontSize*P.factor>size*1.1 and hasText("成员6") and not hasText("成员1"))
         checkBounds("isolated squad")
         press(dock.next)
         assert(P.focusGroup==3 and hasText("离线"))
@@ -3703,6 +3788,15 @@ local function raidOptionsTests()
     fire(card.revert,"OnClick")
     assert(d.powerSide=="右侧" and d.powerSize==5 and d.smartCenter and d.width==77)
     log("PASS: classic resource defaults, manual overrides, undo and hidden pet hit area")
+    local oldSkin=d.dragon
+    fire(card.dragon,"OnClick")
+    assert(card.draft.dragon and card.draft.width==72 and card.draft.height==36 and card.draft.powerSize==8)
+    assert(card.draft.rows==5 and card.draft.gap==0 and d.width==77 and d.powerSize==5)
+    fire(card.apply,"OnClick")
+    assert(d.dragon and d.width==72 and d.height==36 and d.gap==0 and d.powerSize==8)
+    fire(card.revert,"OnClick")
+    assert(d.dragon==oldSkin and d.width==77 and d.powerSide=="右侧" and d.powerSize==5)
+    log("PASS: 10.1 preview, apply and selective undo")
     local initial=writes
     fire(card.healer,"OnClick")
     assert(card.draft and card.draft.vertical and P.shown and P.kind=="Raid" and P.mode==3)
@@ -3729,6 +3823,24 @@ local function raidOptionsTests()
     fire(card.custom,"OnClick")
     assert(S.selected==S.entries["Raid.width"])
     assert(card.page=="团队布局" and card.panels["团队布局"]:IsShown() and not card.presets:IsShown())
+    do
+        local entry=S.entries["Raid.buffLayout"]
+        S:Jump(entry)
+        assert(card.page=="团队指示器" and card.tabs[card.page].text:GetText()=="状态",entry.path)
+        assert(string.find(entry.path,"更多设置 / 状态",1,true),entry.path)
+        click("Raid.buffs",true)
+        local widget=controls["Raid.buffLayout"]
+        assert(not widget.isDisabled)
+        S:Write("Raid","buffLayout","姓名优先")
+        assert(P.editKey=="buffLayout" and P.kind=="Raid","automatic preview did not follow the actual control")
+        assert(string.find(P.caption:GetText(),"姓名优先",1,true),P.caption:GetText())
+        click("Raid.buffs",false)
+        assert(widget.isDisabled and d.buffLayout=="姓名优先")
+        click("Raid.buffs",true)
+        assert(not widget.isDisabled and roundtrip().Raid.buffLayout=="姓名优先")
+        S:Write("Raid","buffLayout","完整优先")
+        log("PASS: raid status page, preview policy, buff dependency and saved choice")
+    end
     S:Jump(S.entries["Raid.trackSize"])
     local aura=card.panels["八向光环"]
     assert(card.page=="八向光环" and aura:IsShown() and not aura.editor:IsShown())

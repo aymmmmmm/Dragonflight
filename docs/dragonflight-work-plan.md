@@ -6,6 +6,10 @@
 
 ✅ 2026-12-20 P2 第一批 [专业与制造追踪](profession-panel-design.md#p2-第一批专业与制造追踪) 已实施。spellbook.lua 保存来源，professionbook.lua 校验技能，tradeskill.lua 增加分层返回、共享材料整单缺口和按压身份校验。三个文件均已入标准版及 Fix 版 TOC，见[面板验收记录](panel-logic-acceptance.md#p2-第一批专业与制造追踪)。游戏内待验。
 
+✅ 2026-12-20 团队增益 P1 已实施。[团队框架](raid-unification.md#增益排布与驱散保护) 增加「完整优先」和「姓名优先」。raidindicators.lua 计算姓名及图标区域，raid.lua 和 samples.lua 共用，标记、驱散与仇恨置于不接收鼠标的上层。沿用现有 TOC。游戏内待验。
+
+✅ 2026-12-20 队伍联动 P0 已实施。[编辑模式](interaction-modes.md)和[团队框架](raid-unification.md)补充验收记录。沿用现有 TOC，core/tools.lua 校验成员按压，mini.lua、raid.lua、auras.lua 与 frames.lua 协同处理模拟预览和进战恢复。游戏内待验。
+
 团队框架 P0 至 P2 已实施，见[现行操作与验收](raid-unification.md)、[原始对照与设计](raid-comparison.md)。按接管方组织首页，增加治疗显示、距离淡化、资源条四边与居中。[NotGrid 迁移](../modules/gui/gridmigration.lua) 已入 TOC，确认后仅另存新档。实机待验。
 
 [DFUI 界面优化方案与执行记录](ui-optimization-2026-12-12.md) — 29 项代码调整、回归结果与实机复验范围。

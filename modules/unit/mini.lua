@@ -34,8 +34,85 @@ DFUI:NewDefaults("Mini", {
     cutoutColor = {{1, 0, 0}, "colour", nil, "enableCutout", "生命值条", 19, "迷你框架生命值损失动画颜色", nil, nil},
 })
 
+-- Dragonflight 10.1.0.50000 PartyMemberFrameTemplate. Keep the live buttons,
+-- settings sample and edit overlay on the same portrait-on geometry.
+local locale = GetLocale()
+local chinese = locale=="zhCN" or locale=="zhTW"
+local party = {
+    path=DFUI:GetInfoOrCons("tex").."unitframes\\party\\",
+    nameY=chinese and 4 or 6, nameSize=chinese and 15 or locale=="koKR" and 11 or 10,
+    textY=locale=="zhCN" and 2 or locale=="koKR" and 1 or 0,
+    textSize=chinese and 12 or 10,
+}
+DFUI.PartyArt=party
+-- Offsets in existing profiles are measured from BOTTOMLEFT. The original
+-- Expedition pair put icons on the new power bar. Resolve only that pair
+-- and its replacement to the 10.1 DebuffFrameContainer anchor (48, -43).
+function party.AuraPoint(x,y)
+    if (x==41 and y==20) or (x==48 and y==10) then return 48,10,true end
+    return x,y,false
+end
+-- A running 1.12 client can read the new Lua while its file index still
+-- lacks the new art. Probe before hiding any part of the native party.
+local sheets={"frame","health","mana","rage","energy","focus","health-tint","power-tint","icons","disconnect"}
+function party.Ready()
+    if party.ready~=nil then return party.ready end
+    local probe=UIParent:CreateTexture(nil,"BACKGROUND")
+    probe:Hide()
+    for _,sheet in ipairs(sheets) do
+        local file=sheet..".tga"
+        if not DFUI.TrySetTexture(probe,party.path..file) then
+            party.missing=file
+            break
+        end
+    end
+    probe:SetTexture(nil)
+    party.ready=not party.missing
+    return party.ready
+end
+party.notice=chinese and "小队贴图未加载，请完全退出并重启游戏。" or "Party textures unavailable. Exit and restart the game."
+local tiny={TANK=37,HEALER=19,DAMAGER=1}
+function party.Role(tex,role)
+    local x=tiny[role]
+    if not x or not DFUI.TrySetTexture(tex,DFUI:GetInfoOrCons("tex").."unitframes\\raid\\roleicons.tga") then tex:Hide() return end
+    tex:SetTexCoord(x/64,(x+16)/64,1/32,17/32)
+    tex:Show()
+end
+function party.Border(tex)
+    tex:SetTexture(party.path.."frame.tga")
+    tex:SetTexCoord(123/256,243/256,57/256,106/256)
+end
+-- 10.1 bars relative to their 128 x 16 masks. Preserve one atlas texel
+-- per UI unit, including the cropped ends of partial fills.
+function party.HealthUV(tex,a,b)
+    tex:SetTexCoord((29+70*a)/128,(29+70*b)/128,3/16,13/16)
+end
+function party.PowerUV(tex,a,b)
+    tex:SetTexCoord((27+74*a)/128,(27+74*b)/128,4/16,11/16)
+end
+local powerKeys={[0]="colorMana","colorRage","colorFocus","colorEnergy"}
+local fills={[0]="mana","rage","focus","energy"}
+function party.Power(kind)
+    local key=powerKeys[kind]
+    local color=DFUI.powerColors and DFUI.powerColors[kind]
+    local def=key and DFUI.defaults.Colors and DFUI.defaults.Colors[key]
+    local base=def and def[1]
+    if color and base and (color[1]~=base[1] or color[2]~=base[2] or color[3]~=base[3]) then
+        return party.path.."power-tint.tga",color[1],color[2],color[3]
+    end
+    return party.path..(fills[kind] or "mana")..".tga",1,1,1
+end
+function party.Health(color)
+    if color then return party.path.."health-tint.tga",color.r,color.g,color.b end
+    return party.path.."health.tga",1,1,1
+end
+
 DFUI:NewMod("Mini", 1, function()
     local mini = DFUI.Typography.mini
+    local useParty=party.Ready()
+    if not useParty and DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00DFUI|r "..party.notice.." ("..party.missing..")")
+    end
     local configCache = {
         noPetPercent = DFUI:GetTempDB("Mini", "noPetPercent"),
         miniPetTextMaxShow = nil,
@@ -55,6 +132,7 @@ DFUI:NewMod("Mini", 1, function()
         manaValueText = nil,
         partyHealthPercentTexts = {},
         partyCustomBorders = {},
+        partyFlash = {}, partyOfflineTexts = {}, partyOfflineBgs = {},
         totHealthPercentText = nil,
         totHealthValueText = nil,
         totManaPercentText = nil,
@@ -113,15 +191,6 @@ DFUI:NewMod("Mini", 1, function()
         end
         TargetofTargetHealthBar:Hide()
         TargetofTargetManaBar:Hide()
-
-        for i = 1, 4 do
-            local healthBar = _G['PartyMemberFrame' .. i .. 'HealthBar']
-            local manaBar = _G['PartyMemberFrame' .. i .. 'ManaBar']
-            local borderTexture = _G['PartyMemberFrame' .. i .. 'Texture']
-            if healthBar then healthBar:Hide() end
-            if manaBar then manaBar:Hide() end
-            if borderTexture then borderTexture:SetAlpha(0) end
-        end
     end
 
     function Setup:PetFrameTexts()
@@ -313,105 +382,151 @@ DFUI:NewMod("Mini", 1, function()
         self.totManaValueText:SetTextColor(1, 1, 1)
     end
 
+    local function place(region,frame,x,y,w,h)
+        region:ClearAllPoints()
+        region:SetPoint("TOPLEFT",frame,"TOPLEFT",x,-y)
+        region:SetWidth(w)
+        region:SetHeight(h)
+    end
+
+    local function symbol(tex,x,w,h)
+        tex:SetTexture(party.path.."icons.tga")
+        tex:SetTexCoord(x/128,(x+w)/128,1/64,(1+h)/64)
+    end
+    local function pvp(frame)
+        if not frame or not frame.unit then return end
+        local icon=_G[frame:GetName().."PVPIcon"]
+        if not icon or not icon:IsShown() then return end
+        local x,w,h=19,28,41
+        if UnitIsPVPFreeForAll(frame.unit) then x,h=95,44
+        elseif UnitFactionGroup(frame.unit)=="Horde" then x,w,h=49,44,44 end
+        symbol(icon,x,w,h)
+        icon:SetWidth(w*.6) icon:SetHeight(h*.6)
+    end
+
+    local function setBarArt(bar,path,r,g,b)
+        if bar.partyPath~=path then
+            bar.partyPath=path
+            -- Keep cutout and prediction neutral so their user-selected tints survive.
+            bar.fill:SetTexture(path)
+            bar.fillUV(bar.fill,0,bar.max>0 and bar.val_/bar.max or 0)
+        end
+        local c=bar.baseColor
+        if c[1]~=r or c[2]~=g or c[3]~=b then bar:SetFillColor(r,g,b,1) end
+    end
+
+    local function guardPartyButton(button,unit)
+        if not button then return end
+        button.dfuiCancelPartyPress=DFUI.GuardUnitPress(button,function()
+            if not DFUI.editorHidesParty and not DFUI.raidHidesParty then return unit end
+        end)
+    end
     function Setup:PartyFramesSetup()
         PartyMemberFrame1:ClearAllPoints()
         PartyMemberFrame1:SetPoint("LEFT", UIParent, "LEFT", 10, 220)
-        for i = 1, 4 do
-            local frame = _G["PartyMemberFrame" .. i]
-            local name = _G["PartyMemberFrame" .. i .. "Name"]
-            local healthBar = _G["PartyMemberFrame" .. i .. "HealthBar"]
-            local manaBar = _G["PartyMemberFrame" .. i .. "ManaBar"]
-
-
-            local customBorder = frame:CreateTexture(nil, "OVERLAY")
-            customBorder:SetTexture(self.path .. "pet")
-            customBorder:SetDrawLayer("BORDER", 1)
-            customBorder:SetPoint("CENTER", frame, 0, 0)
-            customBorder:SetWidth(128)
-            customBorder:SetHeight(64)
-            self.partyCustomBorders[i] = customBorder
-
-            local portrait = _G["PartyMemberFrame" .. i .. "Portrait"]
-            if portrait then
-                portrait:SetHeight(35)
-                portrait:SetWidth(35)
-                portrait:SetDrawLayer("BACKGROUND",1)
-                portrait:ClearAllPoints()
-                portrait:SetPoint("CENTER", frame, -40, 8.25)
+        for i=1,4 do
+            local base="PartyMemberFrame"..i
+            local frame=_G[base]
+            -- Native 1.12 already links each subsequent slot to the preceding
+            -- pet (27 + 26 + 10 when hidden). Saved anchors are restored by Frames.
+            guardPartyButton(frame,"party"..i)
+            guardPartyButton(_G[base.."PetFrame"],"partypet"..i)
+            frame:SetWidth(120) frame:SetHeight(53)
+            frame:SetHitRectInsets(2,3,2,4)
+            local border=frame:CreateTexture(nil,"ARTWORK")
+            party.Border(border)
+            place(border,frame,1,2,120,49)
+            self.partyCustomBorders[i]=border
+            local portrait=_G[base.."Portrait"]
+            if portrait then place(portrait,frame,7,6,37,37) end
+            local name=_G[base.."Name"]
+            if name then
+                place(name,frame,46,party.nameY,57,12)
+                name:SetJustifyH("LEFT")
+                name:SetDrawLayer("ARTWORK")
             end
-
-            if name and frame then
-                name:ClearAllPoints()
-                name:SetPoint("CENTER", frame, "CENTER", 6, 23)
-                name:SetDrawLayer("BORDER", 2)
+            if type(UnitGroupRolesAssigned)=="function" then
+                local role=frame:CreateTexture(nil,"OVERLAY")
+                place(role,frame,103,5,12,12)
+                role:Hide()
+                frame.dfPartyRole=role
             end
-
-            if healthBar and manaBar and frame then
-                healthBar:Hide()
-                manaBar:Hide()
-
-                -- PartyMemberFrame 在某些状态下 GetFrameLevel() 为 0, 直接减 1 会触发
-                -- 引擎硬错误 (Passed negative frame level), 而这一步报错会让整个 Mini
-                -- 模块从这里中止(core.lua 用 pcall 包住模块闭包)。先把父框抬到 >=1 再
-                -- 取 level-1: 既保住"条压在框体贴图之下"的原意, 也不会和父框同层
-                -- (同 strata 同 level 跨 frame 绘制顺序随机互盖)。
-                local baseLevel = frame:GetFrameLevel()
-                if baseLevel < 1 then
-                    frame:SetFrameLevel(1)
-                    baseLevel = 1
-                end
-
-                self.partyHealthBars[i] = CreateStatusBar(frame, 69, 18)
-                self.partyHealthBars[i]:SetPoint('CENTER', frame, 'CENTER', 15, 10)
-                self.partyHealthBars[i]:SetFrameLevel(baseLevel - 1)
-                self.partyHealthBars[i]:SetTextures(self.path .. 'healthDF2.tga')
-                self.partyHealthBars[i]:SetFillColor(0, 1, 0)
-                self.partyHealthBars[i].max = 100
-                DFUI.predictBars['party' .. i] = self.partyHealthBars[i]
-
-                self.partyManaBars[i] = CreateStatusBar(frame, 69, 7)
-                self.partyManaBars[i]:SetPoint('CENTER', frame, 'CENTER', 15, 0.5)
-                self.partyManaBars[i]:SetFrameLevel(baseLevel - 1)
-                self.partyManaBars[i]:SetTextures(self.path .. 'UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp')
-                self.partyManaBars[i]:SetFillColor(0, 0, 1)
-                self.partyManaBars[i].max = 100
-
-                local healthBg = self.partyHealthBars[i]:CreateTexture(nil, 'BACKGROUND')
-                healthBg:SetTexture('Interface\\Buttons\\WHITE8X8')
-                healthBg:SetVertexColor(0, 0, 0, 0.3)
-                healthBg:SetAllPoints()
-
-                local manaBg = self.partyManaBars[i]:CreateTexture(nil, 'BACKGROUND')
-                manaBg:SetTexture('Interface\\Buttons\\WHITE8X8')
-                manaBg:SetVertexColor(0, 0, 0, 0.3)
-                manaBg:SetAllPoints()
-
-                local partyHealthText = self.partyHealthBars[i]:CreateFontString(nil, "OVERLAY")
-                partyHealthText:SetFont(DFUI.Typography.face, mini.health, "OUTLINE")
-                partyHealthText:SetPoint("CENTER", 0, 0)
-                partyHealthText:SetTextColor(1, 1, 1)
-                self.partyHealthPercentTexts[i] = partyHealthText
-
-                local offlineBg = frame:CreateTexture(nil, 'BACKGROUND')
-                offlineBg:SetTexture('Interface\\Buttons\\WHITE8X8')
-                offlineBg:SetVertexColor(0, 0, 0, 0.5)
-                offlineBg:SetPoint('CENTER', frame, 'CENTER', 15, 5.25)
-                offlineBg:SetWidth(69)
-                offlineBg:SetHeight(25)
-                offlineBg:Hide()
-                self.partyOfflineBgs = self.partyOfflineBgs or {}
-                self.partyOfflineBgs[i] = offlineBg
-
-                local offlineText = frame:CreateFontString(nil, 'OVERLAY')
-                offlineText:SetFont('Fonts\\FRIZQT__.TTF', 10, 'OUTLINE')
-                offlineText:SetPoint('CENTER', frame, 'CENTER', 15, 5.25)
-                offlineText:SetTextColor(0.7, 0.7, 0.7)
-                offlineText:SetText(FRIENDS_LIST_OFFLINE or (GetLocale() == "zhCN" and "离线" or "Offline"))
-                offlineText:Hide()
-                self.partyOfflineTexts = self.partyOfflineTexts or {}
-                self.partyOfflineTexts[i] = offlineText
+            local leader=_G[base.."LeaderIcon"]
+            if leader then
+                symbol(leader,1,16,16)
+                place(leader,frame,42,-10,16,16)
             end
+            local master=_G[base.."MasterIcon"]
+            if master then place(master,frame,24,-7,16,16) end
+            local badge=_G[base.."PVPIcon"]
+            if badge then
+                badge:ClearAllPoints()
+                badge:SetPoint("CENTER",frame,"TOPLEFT",14.4,-40.8)
+                pvp(frame)
+            end
+            local disconnect=_G[base.."Disconnect"]
+            if disconnect then
+                disconnect:SetTexture(party.path.."disconnect.tga")
+                place(disconnect,frame,-7,-5.5,64,64)
+            end
+            local status=_G[base.."Status"]
+            if status then
+                status:SetTexture(party.path.."frame.tga")
+                status:SetTexCoord(1/256,121/256,116/256,165/256)
+                place(status,frame,1,2,120,49)
+            end
+            local flash=frame:CreateTexture(nil,"ARTWORK")
+            flash:SetTexture(party.path.."frame.tga")
+            flash:SetTexCoord(123/256,237/256,116/256,163/256)
+            flash:SetVertexColor(1,73/255,56/255)
+            place(flash,frame,1,2,114,47)
+            flash:Hide()
+            self.partyFlash[i]=flash
+
+            local hp=CreateStatusBar(frame,70,10)
+            hp.fillUV=party.HealthUV
+            hp:SetPoint("TOPLEFT",frame,"TOPLEFT",45,-19)
+            hp:SetTextures(party.path.."health-tint.tga")
+            setBarArt(hp,party.Health())
+            hp.max=100
+            self.partyHealthBars[i]=hp
+            DFUI.predictBars["party"..i]=hp
+            local mp=CreateStatusBar(frame,74,7)
+            mp.fillUV=party.PowerUV
+            mp:SetPoint("TOPLEFT",frame,"TOPLEFT",41,-30)
+            mp:SetTextures(party.path.."power-tint.tga")
+            setBarArt(mp,party.Power(0))
+            mp.max=100
+            self.partyManaBars[i]=mp
+
+            local text=hp:CreateFontString(nil,"OVERLAY")
+            text:SetFont(DFUI.Typography.face,party.textSize,"OUTLINE")
+            text:SetPoint("CENTER",hp,"CENTER",0,party.textY)
+            text:SetTextColor(1,1,1)
+            self.partyHealthPercentTexts[i]=text
+
+            local offline=frame:CreateTexture(nil,"ARTWORK")
+            offline:SetTexture(party.path.."health-tint.tga")
+            party.HealthUV(offline,0,1)
+            offline:SetVertexColor(.78,.78,.78)
+            place(offline,frame,45,19,70,10)
+            offline:Hide()
+            self.partyOfflineBgs[i]=offline
+            local label=frame:CreateFontString(nil,"OVERLAY")
+            label:SetPoint("CENTER",offline,"CENTER",0,party.textY)
+            label:SetTextColor(1,1,1)
+            label:Hide()
+            self.partyOfflineTexts[i]=label
         end
+        -- Commit the swap only after all four replacements have been built.
+        for i=1,4 do
+            local base="PartyMemberFrame"..i
+            _G[base.."HealthBar"]:Hide()
+            _G[base.."ManaBar"]:Hide()
+            if _G[base.."Texture"] then _G[base.."Texture"]:SetAlpha(0) end
+        end
+        -- FrameXML selects the correct faction and visibility, then we supply the atlas.
+        hooksecurefunc("PartyMemberFrame_UpdatePvPStatus",function() pvp(this) end,true)
     end
 
     local fontPath = GetFontPath(DFUI:GetTempDB("Mini", "frameFont"))
@@ -459,7 +574,7 @@ DFUI:NewMod("Mini", 1, function()
             text = hide and (hp .. (configCache.miniPartyTextMaxShow and "/" .. maximum or ""))
                 or math.floor(hp / maximum * 100) .. "%"
         end
-        DFUI.Typography.Bar(fs, nil, text, "", 63, 18, mini.health, fontPath)
+        DFUI.Typography.Bar(fs, nil, text, "", 68, 12, party.textSize, fontPath)
     end
 
     function Setup:StateManagement()
@@ -509,17 +624,12 @@ DFUI:NewMod("Mini", 1, function()
         self.framesState.updatePartyColors = function(self, index)
             for i = index or 1, index or 4 do
                 if UnitExists("party" .. i) and Setup.partyHealthBars[i] then
+                    local color
                     if self.colorClass then
-                        local _, class = UnitClass("party" .. i)
-                        local color = DFUI:GetClassColor(class)
-                        if color then
-                            Setup.partyHealthBars[i]:SetFillColor(color.r, color.g, color.b)
-                        else
-                            Setup.partyHealthBars[i]:SetFillColor(0, 1, 0)
-                        end
-                    else
-                        Setup.partyHealthBars[i]:SetFillColor(0, 1, 0)
+                        local _,class=UnitClass("party"..i)
+                        color=DFUI:GetClassColor(class)
                     end
+                    setBarArt(Setup.partyHealthBars[i],party.Health(color))
                 end
             end
         end
@@ -545,7 +655,10 @@ DFUI:NewMod("Mini", 1, function()
         self:PetFrameTexts()
         self:TargetOfTargetSetup()
         self:TargetOfTargetTexts()
-        self:PartyFramesSetup()
+        if useParty then
+            self:PartyFramesSetup()
+            party.active=true
+        end
         self:StateManagement()
         self:HookEvents()
         self.UpdatePetTexts()
@@ -569,9 +682,7 @@ DFUI:NewMod("Mini", 1, function()
             Setup.totManaPercentText:Show()
             Setup.totManaValueText:Show()
 
-            for i = 1, 4 do
-                Setup.partyHealthPercentTexts[i]:Show()
-            end
+            for _,label in ipairs(Setup.partyHealthPercentTexts) do label:Show() end
         else
             Setup.healthPercentText:Hide()
             Setup.healthValueText:Hide()
@@ -583,9 +694,7 @@ DFUI:NewMod("Mini", 1, function()
             Setup.totManaPercentText:Hide()
             Setup.totManaValueText:Hide()
 
-            for i = 1, 4 do
-                Setup.partyHealthPercentTexts[i]:Hide()
-            end
+            for _,label in ipairs(Setup.partyHealthPercentTexts) do label:Hide() end
         end
     end
 
@@ -598,8 +707,8 @@ DFUI:NewMod("Mini", 1, function()
         PetFrameTexture:SetVertexColor(color[1], color[2], color[3])
         TargetofTargetTexture:SetVertexColor(color[1], color[2], color[3])
 
-        for i = 1, 4 do
-            Setup.partyCustomBorders[i]:SetVertexColor(color[1], color[2], color[3])
+        for _,border in ipairs(Setup.partyCustomBorders) do
+            border:SetVertexColor(color[1], color[2], color[3])
         end
     end
 
@@ -610,8 +719,8 @@ DFUI:NewMod("Mini", 1, function()
         PetFrameTexture:SetVertexColor(r, g, b)
         TargetofTargetTexture:SetVertexColor(r, g, b)
 
-        for i = 1, 4 do
-            Setup.partyCustomBorders[i]:SetVertexColor(r, g, b)
+        for _,border in ipairs(Setup.partyCustomBorders) do
+            border:SetVertexColor(r, g, b)
         end
     end
 
@@ -683,10 +792,13 @@ DFUI:NewMod("Mini", 1, function()
         callbacks.miniPartyTextMaxShow(configCache.miniPartyTextMaxShow)
         PetName:SetFont(fontPath, mini.name, "")
         TargetofTargetName:SetFont(fontPath, mini.name, "")
-        for i = 1, 4 do
+        for i,label in ipairs(Setup.partyOfflineTexts) do
             local partyName = getglobal("PartyMemberFrame" .. i .. "Name")
             if partyName then
-                partyName:SetFont(fontPath, mini.name, "")
+                partyName:SetFont(fontPath, party.nameSize, "")
+            end
+            if label:IsShown() then
+                DFUI.Typography.Bar(label,nil,label:GetText(),"",68,12,party.textSize,fontPath)
             end
         end
     end
@@ -758,7 +870,7 @@ DFUI:NewMod("Mini", 1, function()
         if not index then
             for i in pairs(pendingParty) do pendingParty[i] = nil end
         end
-        if DFUI.raidHidesParty then return end
+        if not useParty or DFUI.raidHidesParty then return end
         local now = GetTime()
         if configCache.noPartyPercent == nil or (now - configCache.lastUpdate > 1) then
             configCache.noPartyPercent = DFUI:GetTempDB("Mini", "noPartyPercent")
@@ -769,58 +881,80 @@ DFUI:NewMod("Mini", 1, function()
             local hpBar = Setup.partyHealthBars[i]
             local mpBar = Setup.partyManaBars[i]
             local pctText = Setup.partyHealthPercentTexts[i]
-            local offBg = Setup.partyOfflineBgs and Setup.partyOfflineBgs[i]
-            local offText = Setup.partyOfflineTexts and Setup.partyOfflineTexts[i]
+            local offBg,offText=Setup.partyOfflineBgs[i],Setup.partyOfflineTexts[i]
+            local unit="party"..i
+            local base="PartyMemberFrame"..i
+            local exists,guid=UnitExists(unit)
+            local badge=_G[base].dfPartyRole
+            if badge then
+                local role=exists and UnitGroupRolesAssigned(unit) or "NONE"
+                if badge.dfRole~=role then party.Role(badge,role) badge.dfRole=role end
+            end
+            -- UnitExists also returns a GUID on supported clients. On stock
+            -- 1.12 use the party member's name to detect a replacement.
+            local member=exists and ((type(guid)=="string" and guid~="" and guid) or UnitName(unit))
+            local replaced=member~=hpBar.partyMember
+            hpBar.partyMember=member
+            local offline=exists and not UnitIsConnected(unit)
+            local ghost=exists and not offline and UnitIsGhost(unit)
+            local dead=exists and not offline and (ghost or UnitIsDead(unit))
+            local alive=exists and not offline and not dead
+            local flash=Setup.partyFlash[i]
+            if alive and UnitAffectingCombat and UnitAffectingCombat(unit) then flash:Show() else flash:Hide() end
+            local lost=_G[base.."Disconnect"]
+            if lost then
+                if offline then lost:Show() else lost:Hide() end
+            end
+            if offline then offBg:Show() else offBg:Hide() end
+            if offline or dead then
+                local label=offline and (FRIENDS_LIST_OFFLINE or (chinese and "离线" or "Offline"))
+                    or ghost and (GHOST or (chinese and "灵魂" or "Ghost"))
+                    or DEAD or (chinese and "死亡" or "Dead")
+                DFUI.Typography.Bar(offText,nil,label,"",68,12,party.textSize,fontPath)
+                offText:Show()
+            else offText:Hide() end
 
-            if UnitExists("party" .. i) and hpBar then
-                if not UnitIsConnected("party" .. i) then
-                    hpBar:Hide()
-                    if mpBar then mpBar:Hide() end
-                    if pctText then partyText(pctText, 0, 0, value) end
-                    if offBg then offBg:Show() end
-                    if offText then offText:Show() end
-                else
-                    if offBg then offBg:Hide() end
-                    if offText then offText:Hide() end
-
-                    local health = UnitHealth("party" .. i)
-                    local maxHealth = UnitHealthMax("party" .. i)
-                    -- 只看 maxHealth: health == 0 是死亡队友, 该显示空条而不是整条消失
-                    if maxHealth > 0 then
-                        hpBar:Show()
-                        hpBar.max = maxHealth
-                        hpBar:SetValue(health)
-
-                        local mana = UnitMana("party" .. i)
-                        local maxMana = UnitManaMax("party" .. i)
-                        if mpBar then
-                            if maxMana > 0 then
-                                mpBar:Show()
-                                mpBar.max = maxMana
-                                mpBar:SetValue(mana > 0 and mana or 0.001)
-
-                                local r, g, b = GetPowerColor(UnitPowerType("party" .. i))
-                                mpBar:SetFillColor(r, g, b)
-                            else
-                                mpBar:Hide()
-                            end
-                        end
-
-                        if pctText then partyText(pctText, health, maxHealth, value) end
-                    else
-                        -- 数据还没到位: 藏条但不清空, 等重试帧或 UNIT_MAXHEALTH 补
-                        hpBar:Hide()
-                        if mpBar then mpBar:Hide() end
-                        if pctText then partyText(pctText, 0, 0, value) end
-                    end
+            local health=alive and UnitHealth(unit) or 0
+            local maximum=alive and UnitHealthMax(unit) or 0
+            -- Clear damage trails and incoming heals only for a replacement
+            -- or invalid slot. A roster notification can leave the unit intact.
+            if replaced or maximum<=0 then
+                hpBar:SuppressCutout()
+                if hpBar.predict then hpBar:SetPrediction(0) end
+            end
+            local portrait=_G[base.."Portrait"]
+            if portrait then
+                if SetDesaturation and portrait.dfPartyOffline~=offline then
+                    SetDesaturation(portrait,offline and 1 or nil)
+                    portrait.dfPartyOffline=offline
                 end
+                _G[base].unitHPPercent=maximum>0 and health/maximum or 0
+                if health<=0 or health*5>maximum then portrait:SetAlpha(1) end
+                if ghost then portrait:SetVertexColor(.2,.2,.75)
+                elseif dead then portrait:SetVertexColor(.35,.35,.35)
+                elseif health>0 and health*5<=maximum then portrait:SetVertexColor(1,0,0)
+                else portrait:SetVertexColor(1,1,1) end
+            end
+            if maximum>0 then
+                local fresh=replaced or not hpBar:IsShown()
+                hpBar:Show()
+                hpBar.max=maximum
+                hpBar:SetValue(health,fresh or health==0)
+                local maxMana=UnitManaMax(unit)
+                if maxMana>0 then
+                    local kind=UnitPowerType(unit)
+                    local changed=replaced or mpBar.partyPower~=kind or not mpBar:IsShown()
+                    if changed then mpBar:SuppressCutout() end
+                    mpBar.partyPower=kind
+                    setBarArt(mpBar,party.Power(kind))
+                    mpBar:Show()
+                    mpBar.max=maxMana
+                    mpBar:SetValue(UnitMana(unit),changed)
+                else mpBar:Hide() end
+                partyText(pctText,health,maximum,value)
             else
-                -- 该槽位没人了: 条也要藏, 否则旧名单的填充会残留
-                if hpBar then hpBar:Hide() end
-                if mpBar then mpBar:Hide() end
-                if pctText then partyText(pctText, 0, 0, value) end
-                if offBg then offBg:Hide() end
-                if offText then offText:Hide() end
+                hpBar:Hide() mpBar:Hide()
+                partyText(pctText,0,0,value)
             end
         end
     end
@@ -839,7 +973,10 @@ DFUI:NewMod("Mini", 1, function()
         painting = nil
         if not ok then error(err,0) end
     end
-    DFUI.RefreshMiniParty=RefreshParty
+    DFUI.RefreshMiniParty=function()
+        RefreshParty()
+        Setup.framesState:updatePartyColors()
+    end
 
     -- 在场队友的 UnitHealthMax 是否已经就绪(没组队 = 天然就绪)
     local function PartyDataReady()
@@ -910,11 +1047,18 @@ DFUI:NewMod("Mini", 1, function()
     -- 注意能量/怒气的上限走各自独立的事件, 不会发 UNIT_MAXMANA
     local resources = {
         UNIT_HEALTH=true, UNIT_MANA=true, UNIT_ENERGY=true, UNIT_RAGE=true, UNIT_FOCUS=true,
-        UNIT_MAXHEALTH=true, UNIT_MAXMANA=true, UNIT_MAXRAGE=true, UNIT_MAXENERGY=true
+        UNIT_MAXHEALTH=true, UNIT_MAXMANA=true, UNIT_MAXRAGE=true, UNIT_MAXENERGY=true,
+        UNIT_MAXFOCUS=true, UNIT_DISPLAYPOWER=true, UNIT_FLAGS=true
     }
     for name in pairs(resources) do f:RegisterEvent(name) end
     f:RegisterEvent("UNIT_PET")
     f:RegisterEvent("PARTY_MEMBERS_CHANGED")
+    if useParty and type(UnitGroupRolesAssigned)=="function" then
+        pcall(f.RegisterEvent,f,"PLAYER_ROLES_ASSIGNED")
+        pcall(f.RegisterEvent,f,"ROLE_CHANGED_INFORM")
+    end
+    f:RegisterEvent("PARTY_MEMBER_ENABLE")
+    f:RegisterEvent("PARTY_MEMBER_DISABLE")
     f:RegisterEvent("PLAYER_TARGET_CHANGED")
     f:RegisterEvent("UNIT_TARGET")
     f:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
@@ -945,7 +1089,7 @@ DFUI:NewMod("Mini", 1, function()
             (resources[event] and arg1 == "pet") then
             Setup.UpdatePetTexts()
         end
-        if event == "PLAYER_ENTERING_WORLD" or event == "PARTY_MEMBERS_CHANGED" then
+        if useParty and (event == "PLAYER_ENTERING_WORLD" or event == "PARTY_MEMBERS_CHANGED") then
             local changed = event == "PARTY_MEMBERS_CHANGED"
             RefreshParty()
             if changed then
@@ -956,7 +1100,14 @@ DFUI:NewMod("Mini", 1, function()
                 Setup.framesState:updatePartyColors()
             end
             ArmPartyRetry()
-        elseif resources[event] and not DFUI.raidHidesParty and partyIndex[arg1] then
+        elseif useParty and (event=="PLAYER_ROLES_ASSIGNED" or event=="ROLE_CHANGED_INFORM") then
+            RefreshParty()
+        elseif useParty and (event=="PARTY_MEMBER_ENABLE" or event=="PARTY_MEMBER_DISABLE") then
+            local index=partyIndex[arg1] or tonumber(arg1)
+            if not partyIndex["party"..tostring(index)] then index=nil end
+            RefreshParty(index)
+            Setup.framesState:updatePartyColors(index)
+        elseif useParty and resources[event] and not DFUI.raidHidesParty and partyIndex[arg1] then
             local index = partyIndex[arg1]
             RefreshParty(index)
             if Setup.framesState then Setup.framesState:updatePartyColors(index) end
@@ -973,4 +1124,10 @@ DFUI:NewMod("Mini", 1, function()
 
     -- execute callbacks
     DFUI:NewCallbacks("Mini", callbacks)
+    local key="Colors_colorRefresh_changed"
+    DFUI.callbacks[key]=DFUI.callbacks[key] or {}
+    table.insert(DFUI.callbacks[key],function()
+        RefreshParty()
+        Setup.framesState:updatePartyColors()
+    end)
 end)

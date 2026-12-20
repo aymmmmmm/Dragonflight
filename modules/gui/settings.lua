@@ -900,6 +900,7 @@ task("宠物头像 宠物头像大小 宠物血条 宠物血条大小","Mini.pet
 task("焦点框体大小 焦点头像 焦点头像大小 焦点框架大小","Focus.focusFrameScale")
 task("目标的目标 目标的目标大小","Mini.totFrameScale Tooltip.showTargetTarget")
 task("团框大小 团队框体大小 团队框架大小 团框血条 团队血条大小","Raid.width Raid.height Raid.scale")
+task("团队排序 团框排序 合并小队 组内排序 团队成员顺序 职责排序 姓名排序","Raid.combineGroups Raid.groupSortBy Raid.sortBy")
 task("团框缩放 团队缩放","Raid.scale")
 task("小队转团队 小队用团框 团队模式","Raid.partyMode Raid.hideParty")
 task("治疗预读 预估治疗","HealPredict.enabled Raid.prediction Raid.healDisplay")
@@ -992,7 +993,9 @@ task("视野 视角范围 fov","SuperWoW.fov Ui.cameraDistanceFactor")
 task("宏长度 宏字数","SuperWoW.macroExtend")
 task("鼠标指向 鼠标指向施法","SuperWoW.mouseoverCast")
 task("团框字体 团队名字大小","Raid.nameSize")
-task("团框光环 团队增益","Raid.tracking Raid.trackSize Raid.buffs")
+task("团框光环 团队增益","Raid.tracking Raid.trackSize Raid.buffs Raid.buffLayout")
+task("完整优先 姓名优先 增益排布","Raid.buffLayout")
+task("团队样式 巨龙10.1 小队网格 职业色 减益","Raid.dragon Raid.greenHealth Raid.debuffs")
 task("团框蓝条 团队法力条","Raid.hidePower Raid.powerSize Raid.powerSide")
 task("团框距离 超出距离变暗","Raid.rangeAlpha")
 task("快捷键大小 按键字号","Bars.hotkeyScale")
@@ -1091,6 +1094,10 @@ function S:ModeReason(m,k)
     elseif (m=="Player" or m=="Target") and (k=="textColoringHealth" or k=="textColoringResource")
         and DFUI.Tweaks:On(22)=="生命渐变与资源色" then
         return "请在「职业与资源颜色」中调整状态文字配色"
+    elseif m=="Raid" and k=="groupSortBy" and DFUI:GetTempDB("Raid","combineGroups") then
+        return "关闭「合并小队」后可调整组内排序"
+    elseif m=="Raid" and k=="headers" and DFUI:GetTempDB("Raid","combineGroups") then
+        return "合并小队时隐藏标题，分开后恢复原设置"
     elseif m=="Raid" and (k=="height" or k=="rows") and DFUI:GetTempDB("Raid","compact") then
         return "紧凑模式下无法调整高度和行数"
     elseif m=="Raid" and (k=="powerSize" or k=="powerSide" or k=="hidePower") then
@@ -1171,6 +1178,7 @@ function S:Prerequisite(r)
     elseif r.id=="Nameplates.castbar" and DFUI.Plates.active then return "full.nameplates.showcastbar"
     elseif r.id=="Errors.bugAutoToast" and S:Reason(r) then return "Errors.hideErrors"
     elseif r.m=="Raid" and S:ModeReason(r.m,r.k) then
+        if r.k=="headers" or r.k=="groupSortBy" then return "Raid.combineGroups" end
         return DFUI:GetTempDB("Raid","compact") and "Raid.compact" or "Raid.hidePower"
     end
     local parent=self:RequiredSetting(r)

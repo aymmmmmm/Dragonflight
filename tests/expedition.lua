@@ -51,6 +51,11 @@ local function startup(fail)
     assert(DFUI_PROFILES[name].Auras.playerAuraSize==(fail and 21 or 22))
 end
 local name=DFUI.expedition.name
+local function defaultRoster(d)
+    assert(d.groupSortBy=="姓名")
+    assert(d.enabled and d.hideParty and d.headers)
+    assert(d.partyMode==false and d.collapsed==false and d.combineGroups==false)
+end
 do
     local profiles,states,plates=DFUI_PROFILES,DFUI_TweaksMigration,DFUI_NameplateMigration
     DFUI_PROFILES={Fix={Chat={enabled=false}},Off={Chat={playerColors=false}},
@@ -84,6 +89,11 @@ assert(DFUI_CUR_PROFILE.player==name and DFUI_PlatesCharacter==oldPlates)
 assert(not DFUI:CreateExpedition())
 login()
 check(DFUI.expedition.profile,DFUI:ProfileSnapshot(),"profile")
+assert(DFUI.tempDB.Auras.partyAuraX==48 and DFUI.tempDB.Auras.partyAuraY==10)
+assert(DFUI.tempDB.Auras.partyEnhanced==false)
+assert(DFUI.tempDB.Raid.combineGroups==false and DFUI.tempDB.Raid.sortBy=="职责")
+assert(DFUI.tempDB.Raid.buffLayout=="完整优先" and not DFUI.tempDB.Raid.buffs and not DFUI.tempDB.Raid.dispel)
+defaultRoster(DFUI.tempDB.Raid)
 check(DFUI.expedition.meter,DFUI_MeterDB,"meter")
 check(DFUI.expedition.plates,DFUI_PlatesCharacter.config,"plates")
 local plates=DFUI.Plates:Read(DFUI_PlatesCharacter.config)
@@ -151,6 +161,7 @@ log("PASS: two characters, pending preset preservation and failed activation",ar
 log("PASS: expedition template, all profile fields, character windows, switching, deletion and name collision",arg[1])
 -- The Fix account and character tables are copied byte for byte by Upgrade.ps1.
 DFUI_PROFILES={Main={Chat={enabled=false},Auras={playerAuraSize=21},
+    Raid={headers=true,width=78,rows=15,flow="向左，向上换行",hideParty=false},
     ["GUI-Dragonflight"]={guiFontScale=1.3},_FramePos={PlayerFrame={x=123,y=456}}},
     Alt={Auras={playerAuraSize=22}}}
 DFUI_CUR_PROFILE,DFUI_FRAMEPOS={player="Main"},{}
@@ -159,6 +170,18 @@ for cycle=1,2 do
     login()
     assert(DFUI_CUR_PROFILE.player=="Main" and not DFUI_PROFILES[name])
     assert(DFUI.tempDB.Chat.enabled==false and DFUI.tempDB.Auras.playerAuraSize==21)
+    local raid=DFUI.tempDB.Raid
+    assert(raid.headers and not raid.hideParty and raid.width==78 and raid.rows==15 and raid.flow=="向左，向上换行")
+    assert(raid.combineGroups==(cycle==2) and raid.sortBy==(cycle==1 and "职责" or "姓名"))
+    assert(raid.groupSortBy==(cycle==1 and "姓名" or "团队名单"))
+    -- Sync fills missing defaults on every profile. Main's edits stay local.
+    local alt=DFUI_PROFILES.Alt.Raid
+    assert(alt.buffLayout=="完整优先" and raid.buffLayout==(cycle==1 and "完整优先" or "姓名优先"))
+    DFUI:SetTempDB("Raid","buffLayout","姓名优先")
+    assert(alt.combineGroups==false and alt.sortBy=="职责" and alt.width==64 and alt.groupSortBy=="姓名")
+    DFUI:SetTempDB("Raid","groupSortBy","团队名单")
+    DFUI:SetTempDB("Raid","combineGroups",true)
+    DFUI:SetTempDB("Raid","sortBy","姓名")
     assert(DFUI.tempDB["GUI-Dragonflight"].guiFontScale==1.3)
     assert(DFUI_FRAMEPOS.PlayerFrame.x==123 and DFUI_FRAMEPOS.PlayerFrame.y==456)
     assert(DFUI_PROFILES.Alt.Auras.playerAuraSize==22)
@@ -168,6 +191,39 @@ for cycle=1,2 do
     DFUI:SaveTempDB()
 end
 log("PASS: Fix profile selection, false, layout, font, second profile and repeat login",arg[1])
+do
+    local function oldRaid()
+        return {Raid={enabled=false,hideParty=false,headers=false,width=93,sortBy="姓名"}}
+    end
+    DFUI_PROFILES={Main=oldRaid(),Custom=oldRaid(),Edited=oldRaid(),Partial=oldRaid(),Native=oldRaid(),Fresh=oldRaid()}
+    DFUI_PROFILES.Custom.Raid.partyMode=true
+    DFUI_TweaksMigration={
+        Main={pending=true,before={},edits={}},
+        Custom={pending=true,before=oldRaid(),edits={}},
+        Edited={pending=true,before={},edits={["Raid.enabled"]=true,["Raid.hideParty"]=true}},
+        Partial={pending=true,before={},edits={["Raid.enabled"]=true}},
+        Native={native=true},Fresh={pending=true,fresh=true,before={},edits={}},
+    }
+    DFUI_NameplateMigration={}
+    DFUI_CUR_PROFILE={player="Main"}
+    login()
+    local r=DFUI.tempDB.Raid
+    assert(r.enabled and r.hideParty and not r.partyMode and not r.headers and r.width==93 and r.sortBy=="姓名")
+    for _,key in ipairs({"Custom","Edited","Native","Fresh"}) do
+        local d=DFUI_PROFILES[key].Raid
+        assert(d.enabled==false and d.hideParty==false and d.headers==false,key)
+    end
+    assert(DFUI_PROFILES.Custom.Raid.partyMode)
+    assert(not DFUI_PROFILES.Partial.Raid.enabled and DFUI_PROFILES.Partial.Raid.hideParty)
+    assert(not DFUI_TweaksMigration.Main.before.Raid and not next(DFUI_TweaksMigration.Main.edits))
+    DFUI:SetTempDB("Raid","hideParty",false)
+    DFUI:SaveTempDB()
+    login()
+    assert(DFUI.tempDB.Raid.enabled and not DFUI.tempDB.Raid.hideParty)
+    assert(DFUI:CreateProfile("RaidNew"))
+    defaultRoster(DFUI_PROFILES.RaidNew.Raid)
+    log("PASS: raid default routing, inherited false, explicit overrides, independent profiles, reload")
+end
 local function boot(mode)
     assert(loadstring(string.sub(src,1,assert(string.find(src,"local N=DFUI.Tweaks",1,true))-1)))()
     DFUI.modules={}
@@ -182,6 +238,7 @@ local function boot(mode)
     end
     event,arg1="ADDON_LOADED",installed
     DFUI:GetScript("OnEvent")()
+    defaultRoster(DFUI.tempDB.Raid)
     if mode=="legacy" then
         assert(DFUI_CUR_PROFILE.player=="Main" and not DFUI_PROFILES[name])
         assert(DFUI.tempDB.Auras.playerAuraSize==22)
