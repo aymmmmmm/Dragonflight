@@ -1020,17 +1020,27 @@ end
 -- SkillLine and TalentTab use different names for several skills. Keep
 -- aliases, native icon and scene together for both list and detail regions.
 local skillLines,skillTrees={},{}
+DFUI.ProfessionSpells = {
+    ["Mining"] = "Smelting", ["采矿"] = "熔炼", ["採礦"] = "熔煉",
+    ["Bergbau"] = "Verhüttung", ["Minage"] = "Fondre", ["Minería"] = "Fundición",
+    ["Горное дело"] = "Выплавка металлов", ["채광"] = "제련술",
+    ["生存技能"] = "生存",
+}
+
 DFUI.SkillLineNames={}
+DFUI.SkillLineIcons={}
 local skillGroups={
     ["Weapon Skills"]=6,["무기 숙련"]=6,["Compétences d'armes"]=6,["Waffenfertigkeiten"]=6,["武器技能"]=6,["Оружейные навыки"]=6,["Habilidades de Arma"]=6,
-    ["Class Skills"]=7,["직업 기술"]=7,["Compétences de classe"]=7,["Klassenfertigkeiten"]=7,["职业技能"]=7,["Классовые навыки"]=7,["Habilidades de Clase"]=7,
-    ["Secondary Skills"]=9,["보조 기술"]=9,["Compétences secondaires"]=9,["Sekundäre Fertigkeiten"]=9,["辅助技能"]=9,["Разное"]=9,["Habilidades Secundarias"]=9,
+    ["職業技能"]=7,["Class Skills"]=7,["직업 기술"]=7,["Compétences de classe"]=7,["Klassenfertigkeiten"]=7,["职业技能"]=7,["Классовые навыки"]=7,["Habilidades de Clase"]=7,
+    ["輔助技能"]=9,["Secondary Skills"]=9,["보조 기술"]=9,["Compétences secondaires"]=9,["Sekundäre Fertigkeiten"]=9,["辅助技能"]=9,["Разное"]=9,["Habilidades Secundarias"]=9,
 }
+DFUI.SkillGroups=skillGroups
 do
     -- Scene indices are local to the banner sheets. Badge indices are
     -- independent slots in doll-sym; every line has a native fallback.
     local function line(scene,icon,kind,badge,...)
         local art={scene=scene,icon=icon,kind=kind,badge=badge}
+        if not kind and arg[2] then DFUI.SkillLineIcons[arg[2]]=icon end
         for _,name in ipairs(arg) do
             skillLines[name]=art
             if not kind and arg[2] then DFUI.SkillLineNames[name]=arg[2] end
@@ -1056,7 +1066,7 @@ do
     line(17,"Spell_Holy_SealOfSacrifice",nil,nil,"急救","First Aid","응급치료","Secourisme","Erste Hilfe","Первая помощь","Primeros Auxilios","Primeros auxilios","Premiers soins")
     line(18,"INV_Torch_Lit",nil,1,"生存技能","Survival","生存","Survival Skills","생존","Survie","Überlebenskunst","Выживание","Supervivencia")
     line(19,"Ability_Mount_RidingHorse",nil,nil,"骑术","Riding","骑乘","타기","Monte","Reiten","Верховая езда","Montar")
-    line(20,"Trade_Fishing",nil,nil,"钓鱼","Fishing","낚시","Pêche","Angeln","Рыбная ловля","Pesca")
+    line(20,"Trade_Fishing",nil,nil,"钓鱼","Fishing","釣魚","낚시","Pêche","Angeln","Рыбная ловля","Pesca")
     line(21,"Spell_Nature_MoonKey",nil,nil,"开锁","Lockpicking","Pick Lock","자물쇠 따기","Crochetage","Schlossknacken","Вскрытие замков","Forzar Cerraduras")
     line(22,"Trade_BrewPoison",nil,nil,"毒药","Poisons","독","Gifte","Яды","Venenos")
     -- 23 is the generic book banner for unknown extensions.
@@ -1064,12 +1074,12 @@ do
     line(25,"Trade_BlackSmithing",nil,nil,"锻造","Blacksmithing","대장기술","Forge","Schmiedekunst","Кузнечное дело","Herrería","鍛造")
     line(26,"Trade_Engraving",nil,nil,"附魔","Enchanting","마법부여","Enchantement","Verzauberkunst","Наложение чар","Encantamiento")
     line(27,"Trade_Engineering",nil,nil,"工程学","Engineering","기계공학","Ingénierie","Ingenieurskunst","Инженерное дело","Ingeniería","工程學")
-    line(28,"Spell_Nature_NatureTouchGrow",nil,nil,"草药学","Herbalism","약초 채집","Herboristerie","Kräuterkunde","Травничество","Herboristería")
+    line(28,"Spell_Nature_NatureTouchGrow",nil,nil,"草药学","Herbalism","草藥學","약초 채집","Herboristerie","Kräuterkunde","Травничество","Herboristería")
     line(29,"INV_Scroll_03",nil,2,"铭文","Inscription")
     line(30,"INV_Misc_Gem_01",nil,nil,"珠宝加工","Jewelcrafting","珠宝","보석세공","Joaillerie","Juwelenschleifen","Ювелирное дело","Joyería")
     line(31,"Trade_LeatherWorking",nil,nil,"制皮","Leatherworking","가죽 세공","Travail du cuir","Lederverarbeitung","Кожевничество","Peletería","製皮")
     line(32,"INV_Pick_02",nil,nil,"采矿","Mining","채광","Minage","Bergbau","Горное дело","Minería","採礦")
-    line(33,"INV_Misc_Pelt_Wolf_01",nil,nil,"剥皮","Skinning","무두질","Dépeçage","Kürschnerei","Снятие шкур","Desuello")
+    line(33,"INV_Misc_Pelt_Wolf_01",nil,nil,"剥皮","Skinning","剝皮","무두질","Dépeçage","Kürschnerei","Снятие шкур","Desuello")
     line(34,"Trade_Tailoring",nil,nil,"裁缝","Tailoring","재봉술","Couture","Schneiderei","Портняжное дело","Sastrería","裁縫")
     line(35,"Ability_Hunter_BeastCall",nil,nil,"训练野兽","Beast Training","宠物训练","野兽训练","宠物技能","동물 훈련","Dressage des bêtes","Bestienausbildung","Воспитание питомца","Adiestramiento de Bestias",
         "訓練野獸","야수 조련","Apprivoisement","Wildtierausbildung","Дрессировка","Doma de bestias")

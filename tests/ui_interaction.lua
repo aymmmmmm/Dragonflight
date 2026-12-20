@@ -594,7 +594,7 @@ do
     panel.GetTime=function() return now end
     local file="modules/panels/tradeskill.lua"
     local buttons=source(file,"local createBtn =","local function enableAction")
-    for key,width,text in string.gfind(buttons,'local (%w+) = DFUI%.CreateActionButton%(panel, (%d+), "([^"]+)"%)') do
+    for key,width,text in string.gfind(buttons,'local (%w+) = DFUI%.CreateActionButton%(panel%.recipeHost, (%d+), "([^"]+)"%)') do
         panel[key]=DFUI.CreateActionButton(UIParent,tonumber(width),text)
     end
     assert(panel.cancelBtn and panel.cancelBtn.label.content=="取消")

@@ -546,6 +546,9 @@ media/tex/panels/df/professions/bg_mining.tga
 media/tex/panels/df/professions/bg_skinning.tga
 media/tex/panels/df/professions/bg_survival.tga
 media/tex/panels/df/professions/bg_tailoring.tga
+media/tex/panels/df/professions/overview-secondary.tga
+media/tex/panels/df/professions/overview.tga
+media/tex/panels/df/professions/overview2.tga
 media/tex/panels/df/professions/btn_big.tga
 media/tex/panels/df/professions/btn_down.tga
 media/tex/panels/df/professions/btn_hl.tga

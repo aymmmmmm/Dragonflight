@@ -90,17 +90,25 @@ local function StyleCheckbox(cb)
 end
 
 -- 10.1 ProfessionsRankBar。tests/build_profession_art.js 每套动效取 24 帧，切换或进度变化时播放两秒。
-local function CreateRankBar(panel, fontSize)
+local function RankKit(name)
+    local key=DFUI.SkillLineNames[name] or name
+    -- 急救和生存沿用背景画对应的炼金、铭文动效。
+    return PROF_BG_KEY[key] or PROF_BG_KEY[name] or "default"
+end
+
+local function CreateRankBar(panel, fontSize, width)
     local frame = CreateFrame("Frame", nil, panel)
-    frame:SetPoint("TOP", panel, "TOP", 0, -32)
-    frame:SetWidth(451)
+    -- The 451-wide atlas frame scales with the card, including both 5-unit insets.
+    local inset=width*5/451
+    local trackWidth=width-2*inset
+    frame:SetWidth(width)
     frame:SetHeight(29)
     frame:SetFrameLevel(panel:GetFrameLevel()+2)
     local bg = frame:CreateTexture(nil,"BACKGROUND")
     bg:SetAllPoints(frame)
     bg:SetTexture(ART.."rank-bg.tga")
     local fill = frame:CreateTexture(nil,"BORDER")
-    fill:SetPoint("TOPLEFT",frame,"TOPLEFT",5,-3)
+    fill:SetPoint("TOPLEFT",frame,"TOPLEFT",inset,-3)
     fill:SetHeight(18)
     local flare = frame:CreateTexture(nil,"ARTWORK")
     flare:SetPoint("RIGHT",fill,"RIGHT",0,0)
@@ -114,6 +122,7 @@ local function CreateRankBar(panel, fontSize)
     text:SetPoint("CENTER",frame,"TOP",0,-12)
     text:SetTextColor(1,1,1)
 
+    frame.fill,frame.value=fill,text
     local function draw()
         local now = GetTime()
         local elapsed = now-frame.start
@@ -141,7 +150,7 @@ local function CreateRankBar(panel, fontSize)
         end
         if frame.ratio ~= ratio then
             frame.ratio = ratio
-            local width = 441*ratio
+            local width = trackWidth*ratio
             if width > 0 then fill:SetWidth(width); fill:Show() else fill:Hide() end
             if frame.kit ~= "default" and width > 0 and (ratio < 1 or frame.fading) then
                 local w = math.min(width,53)
@@ -163,7 +172,8 @@ local function CreateRankBar(panel, fontSize)
         flare:SetTexture("")
         self:Hide()
     end
-    function frame:Update(kit, rank, maxRank, caption)
+    function frame:Update(profession, rank, maxRank, caption)
+        local kit=RankKit(profession)
         local ratio = math.max(0,math.min(1,rank/maxRank))
         text:SetText(caption)
         if kit ~= self.kit then
@@ -207,6 +217,8 @@ DFUI:NewDefaults("TradeSkill", {
 })
 
 DFUI:NewMod("TradeSkill", 5, function()
+    -- An incomplete upgrade must leave the native windows usable.
+    if not DFUI.CreateProfessionOverview then return end
 
     -- ============================================================
     -- 状态变量
@@ -241,12 +253,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
 
     -- 技能线与法术书名称不同。用法术名匹配标签和背景，原始 API 名保留给制作校验。
-    local PROF_API_TO_SPELL = {
-        ["Mining"] = "Smelting", ["采矿"] = "熔炼", ["採礦"] = "熔煉",
-        ["Bergbau"] = "Verhüttung", ["Minage"] = "Fondre", ["Minería"] = "Fundición",
-        ["Горное дело"] = "Выплавка металлов", ["채광"] = "제련술",
-        ["生存技能"] = "生存",
-    }
+    local PROF_API_TO_SPELL = DFUI.ProfessionSpells
 
     -- Craft API 名可信任的专业；生存的 GetCraftName() 乱报（"烹饪"/nil），
     -- craft 模式下报了这表以外的名即视为误报，走 knownProfessions 兜底
@@ -330,7 +337,12 @@ DFUI:NewMod("TradeSkill", 5, function()
     --    leftColumn: 274 宽，放配方列表
     --    rightColumn: 650 宽，放详情，底图是专业背景画
     -- ============================================================
-    local leftColumn = CreateFrame("Frame", nil, panel)
+    -- Keep the recipe controls together so the overview cannot expose stale recipes.
+    panel.recipeHost = CreateFrame("Frame",nil,panel)
+    panel.recipeHost:SetAllPoints(panel)
+    panel.recipeHost:SetFrameLevel(panel:GetFrameLevel())
+    panel.overview = DFUI.CreateProfessionOverview(panel, CreateRankBar)
+    local leftColumn = CreateFrame("Frame", nil, panel.recipeHost)
     leftColumn:SetWidth(274)
     leftColumn:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -68)
     leftColumn:SetPoint("BOTTOM", panel, "BOTTOM", 0, 16)
@@ -342,7 +354,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     leftColumnBg:SetTexture(PROF_TEX .. "summarylist_bg.tga")  -- summarylist 独立整图(atlas切片不显示,改整图);retail 暗皮革衬底
     CreateInsetBackdrop(leftColumn)
 
-    local rightColumn = CreateFrame("Frame", nil, panel)
+    local rightColumn = CreateFrame("Frame", nil, panel.recipeHost)
     rightColumn:SetPoint("TOPLEFT", leftColumn, "TOPRIGHT", 8, 0)
     rightColumn:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -16, 50)  -- V9 底部上移 34px 让出按钮区
     rightColumn:SetFrameLevel(panel:GetFrameLevel() + 1)
@@ -381,12 +393,13 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- ============================================================
     -- 4. 熟练度进度条
     -- ============================================================
-    local rankBar = CreateRankBar(panel, panelSize(style.dense))
+    local rankBar = CreateRankBar(panel, panelSize(style.dense), 451)
+    rankBar:SetPoint("TOP",panel,"TOP",0,-32)
 
     -- ============================================================
     -- 5. 左页 — 配方列表
     -- ============================================================
-    local listFrame = CreateFrame("Frame", nil, panel)
+    local listFrame = CreateFrame("Frame", nil, panel.recipeHost)
     -- 574 高的左栏内保留 20 行，行高 20、间隙 4，避开上方筛选和右侧滑块。
     listFrame:SetPoint("TOPLEFT", leftColumn, "TOPLEFT", 12, -48)
     listFrame:SetPoint("BOTTOMRIGHT", leftColumn, "BOTTOMRIGHT", -28, 24)
@@ -551,7 +564,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- ============================================================
     -- 6. 右页 — 配方详情
     -- ============================================================
-    local detailFrame = CreateFrame("Frame", nil, panel)
+    local detailFrame = CreateFrame("Frame", nil, panel.recipeHost)
     detailFrame:SetPoint("TOPLEFT", rightColumn, "TOPLEFT", 20, -18)
     detailFrame:SetPoint("BOTTOMRIGHT", rightColumn, "BOTTOMRIGHT", -18, 48)
     detailFrame:SetFrameLevel(panel:GetFrameLevel() + 3)
@@ -566,10 +579,42 @@ DFUI:NewMod("TradeSkill", 5, function()
     detailIconBtn:SetHeight(54)
     detailIconBtn:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", 28, -33)
 
-    local detailIcon = detailIconBtn:CreateTexture(nil, "BACKGROUND")
-    detailIcon:SetWidth(46)
-    detailIcon:SetHeight(46)
-    detailIcon:SetPoint("CENTER",detailIconBtn,"CENTER",0,0)
+    -- 1.12 has no MaskTexture. The 68-unit quality ring is opaque at radii
+    -- 23..25. Keep every step under that rim, with one continuous 5/64 crop.
+    -- Both anchors use the same center so neighboring strips share pixel edges.
+    do
+        local slices={}
+        local function slice(top,bottom,half)
+            local part=detailIconBtn:CreateTexture(nil,"BACKGROUND")
+            part:SetPoint("TOPLEFT",detailIconBtn,"CENTER",-half,-top)
+            part:SetPoint("BOTTOMRIGHT",detailIconBtn,"CENTER",half,-bottom)
+            local scale=54/(64*46)
+            part:SetTexCoord(.5-half*scale,.5+half*scale,.5+top*scale,.5+bottom*scale)
+            table.insert(slices,part)
+        end
+        slice(-9,9,23)
+        for _,span in ipairs({{9,14,21},{14,18,18},{18,21,14},{21,23,9}}) do
+            slice(span[1],span[2],span[3])
+            slice(-span[2],-span[1],span[3])
+        end
+        local last
+        function detailIconBtn:SetOutputIcon(path)
+            path=path or DEFAULT_ICON
+            if path==last then return end
+            last=nil
+            for _,part in ipairs(slices) do
+                if not DFUI.TrySetTexture(part,path) then
+                    -- Never leave pieces of the previously selected recipe visible.
+                    for _,piece in ipairs(slices) do
+                        piece:SetTexture(nil)
+                        piece:SetTexture(DEFAULT_ICON)
+                    end
+                    return
+                end
+            end
+            last=path
+        end
+    end
     local detailIconBorder = detailIconBtn:CreateTexture(nil, "ARTWORK")
     detailIconBorder:SetWidth(68)
     detailIconBorder:SetHeight(68)
@@ -745,26 +790,26 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- ============================================================
     -- 7. 底部操作区：复用公共红金按钮，保留各专业的操作和数量逻辑。
     -- ============================================================
-    local createBtn = DFUI.CreateActionButton(panel, 160, "制作")
+    local createBtn = DFUI.CreateActionButton(panel.recipeHost, 160, "制作")
     createBtn:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -36, 16)  -- V9 锚 panel 底部固定位置 (不随 rightColumn 上移)
 
-    local cancelBtn = DFUI.CreateActionButton(panel, 70, "取消")
+    local cancelBtn = DFUI.CreateActionButton(panel.recipeHost, 70, "取消")
     cancelBtn:SetPoint("RIGHT", createBtn, "LEFT", -10, 0)
 
     -- 训练点数显示（仅宠物训练模式，在取消按钮左侧）
-    local trainingPointsText = panel:CreateFontString(nil, "OVERLAY")
+    local trainingPointsText = panel.recipeHost:CreateFontString(nil, "OVERLAY")
     trainingPointsText:SetFont(style.face, panelSize(style.body))
     trainingPointsText:SetPoint("RIGHT", cancelBtn, "LEFT", -12, 0)
     trainingPointsText:SetTextColor(0.98, 0.91, 0.58)
     trainingPointsText:Hide()
 
-    local createAllBtn = DFUI.CreateActionButton(panel, 80, "全部")
+    local createAllBtn = DFUI.CreateActionButton(panel.recipeHost, 80, "全部")
     createAllBtn:SetPoint("RIGHT", cancelBtn, "LEFT", -10, 0)
 
-    local incrementBtn = DFUI.CreateActionButton(panel, 20, "+")
+    local incrementBtn = DFUI.CreateActionButton(panel.recipeHost, 20, "+")
     incrementBtn:SetPoint("RIGHT", createAllBtn, "LEFT", -12, 0)
 
-    local inputBoxBg = CreateFrame("Frame", nil, panel)
+    local inputBoxBg = CreateFrame("Frame", nil, panel.recipeHost)
     inputBoxBg:SetWidth(60)
     inputBoxBg:SetHeight(24)
     inputBoxBg:SetPoint("RIGHT", incrementBtn, "LEFT", -3, 0)
@@ -784,12 +829,12 @@ DFUI:NewMod("TradeSkill", 5, function()
     inputBox:SetScript("OnEscapePressed", function() inputBox:ClearFocus() end)
     inputBox:SetScript("OnEnterPressed", function() inputBox:ClearFocus() end)
 
-    local decrementBtn = DFUI.CreateActionButton(panel, 20, "-")
+    local decrementBtn = DFUI.CreateActionButton(panel.recipeHost, 20, "-")
     decrementBtn:SetPoint("RIGHT", inputBoxBg, "LEFT", -3, 0)
 
 
     -- 搜索框 (Frame 容器承载 Backdrop + 裸 EditBox)
-    local searchBg = CreateFrame("Frame", nil, panel)
+    local searchBg = CreateFrame("Frame", nil, panel.recipeHost)
     searchBg:SetWidth(156)
     searchBg:SetHeight(20)
     searchBg:SetPoint("TOPLEFT", leftColumn, "TOPLEFT", 12, -15)
@@ -836,10 +881,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             elseif maxRank >= 225 then rankName = "专家"
             elseif maxRank >= 150 then rankName = "熟练"
             end
-            local kit = PROF_BG_KEY[activeProfName] or "default"
-            if activeProfName == "急救" or activeProfName == "First Aid"
-                or activeProfName == "生存" or activeProfName == "Survival" then kit = "default" end
-            rankBar:Update(kit,rank,maxRank,rankName .. "  " .. rank .. " / " .. maxRank)
+            rankBar:Update(activeProfName,rank,maxRank,rankName .. "  " .. rank .. " / " .. maxRank)
         else
             rankBar:Reset()
         end
@@ -2402,7 +2444,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         self:UpdateHints()
     end
     inputBox:SetScript("OnTextChanged", function() inputBox:UpdateTotals() end)
-    recipes.progress = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    recipes.progress = panel.recipeHost:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     recipes.progress:SetPoint("RIGHT", decrementBtn, "LEFT", -10, 0)
     recipes.progress:Hide()
 
@@ -2484,7 +2526,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
         end
 
-        SetRoundIcon(detailIcon, texture, 46)
+        detailIconBtn:SetOutputIcon(texture)
         local subName = recipes.target.subName
         detailName:SetText(DFUI.TruncateToWidth(subName ~= "" and (name .. " (" .. subName .. ")") or name, description and 390 or 414, detailName))
 
@@ -2501,6 +2543,12 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
             local outputRarity = ItemQuality(outputLink,name)
             DFUI.ItemArt.Border(detailIconBorder, outputRarity, OUTPUT_FRAME)
+            -- Dim the metal itself for common items without making the mask translucent.
+            if not outputRarity or outputRarity<=1 then
+                local shade=outputRarity==0 and .57 or .78
+                detailIconBorder:SetVertexColor(shade,shade,shade)
+                detailIconBorder:SetAlpha(1)
+            end
         end
 
         -- ☆ 收藏指示 (跟随 IsFavorite 状态)
@@ -2955,7 +3003,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 PlaySound("igCharacterInfoTab")
                 if this.dfOnClick then this.dfOnClick(this) end
             end)
-            DFUI.GuardPanelPress(tab,function(b) return b.profName,b.spellIndex end)
+            DFUI.GuardPanelPress(tab,function(b) return b.profName,b.spellIndex,b.spellRank end)
         end
         -- 两条路径统一绑点击 + 复位选中态（后者同时抵消工厂对第 1 个 tab 的自动选中）
         -- OnClick 内一律走 this（1.12 脚本处理器的当前 frame），绝不捕获调用方 for 循环体内的
@@ -3005,25 +3053,29 @@ DFUI:NewMod("TradeSkill", 5, function()
         knownProfessions = {}
         portraitIcons = {}
         local seen = {}
-        for tab = 1, (GetNumSpellTabs() or 0) do
+        local total = GetNumSpellTabs() or 0
+        local ready = total>0
+        for tab = 1, total do
             local _, _, offset, count = GetSpellTabInfo(tab)
             if offset and count then
                 for si = offset + 1, offset + count do
-                    local name = GetSpellName(si, BOOKTYPE_SPELL)
+                    local name,rank = GetSpellName(si, BOOKTYPE_SPELL)
+                    if not name then ready=false end
                     -- 采集等技能可提供头像，但不应额外生成能打开制造窗的标签。
                     if name and PROF_BG_KEY[name] and not portraitIcons[name] then
                         portraitIcons[name] = GetSpellTexture(si, BOOKTYPE_SPELL)
                     end
-                    if name and PROFESSION_SPELLS[name] and not seen[name] then
+                    if name and PROFESSION_SPELLS[name] and not seen[name] and DFUI.IsActiveProfessionSpell(si,name,rank) then
                         if name=="Fundiendo" or name=="Fundición" then PROF_API_TO_SPELL["Minería"]=name end
                         seen[name] = true
                         table.insert(knownProfessions, {
-                            name = name, spellIndex = si, texture = portraitIcons[name] or GetSpellTexture(si, BOOKTYPE_SPELL),
+                            name = name, rank=rank, spellIndex = si, texture = portraitIcons[name] or GetSpellTexture(si, BOOKTYPE_SPELL),
                         })
                     end
                 end
-            end
+            else ready=false end
         end
+        return ready
     end
 
     local RefreshProfessionTabs
@@ -3035,8 +3087,9 @@ DFUI:NewMod("TradeSkill", 5, function()
         currentName = PROF_API_TO_SPELL[currentName] or currentName
 
         local matched
-        local count = table.getn(knownProfessions)
+        local count = table.getn(knownProfessions)+1
         local tabWidth = math.min(100, math.floor((panel:GetWidth()-panel.tabInset-6-count)/math.max(1,count)))
+        panel.overviewTab = AcquireTab(panel.overview.tabLabel, DFUI.OpenProfessionOverview, tabWidth, 1)
         for i, prof in ipairs(knownProfessions) do
             local captured = prof
             local displayName = PROF_DISPLAY_NAME[prof.name] or prof.name
@@ -3047,20 +3100,18 @@ DFUI:NewMod("TradeSkill", 5, function()
                 -- 只在 SHOW 到达后提交高亮。短时间去重，施法失败也允许重试。
                 if activeTab == self or (recipes.switchUntil and GetTime() < recipes.switchUntil) then return end
                 local index = self.spellIndex
-                if not index or GetSpellName(index, BOOKTYPE_SPELL) ~= self.profName then
+                if not DFUI.IsActiveProfessionSpell(index,self.profName,self.spellRank) then
                     RefreshProfessionTabs()
                     return
                 end
-                if recipes.jump then
-                    local box = recipes.jump.box
-                    recipes.jump = nil
-                    box:Notice(nil)
-                end
+                recipes:CancelJump()
+                recipes:UpdateReturn()
                 recipes.switchUntil = GetTime() + 0.5
                 CastSpell(index, BOOKTYPE_SPELL)
             end, tabWidth, 1)
             tab.profName = captured.name
             tab.spellIndex = captured.spellIndex
+            tab.spellRank = captured.rank
             if currentName and prof.name == currentName then
                 matched = tab
                 activeTab = tab
@@ -3068,7 +3119,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         -- 建完再统一排他选中（matched 可为 nil = 全灭）：
         -- 循环里逐个 SetSelected(true) 会与工厂自动选中的第 1 个 tab 叠加成双高亮
-        SelectTabExclusive(matched)
+        SelectTabExclusive(panel.overview:IsShown() and panel.overviewTab or matched)
     end
 
     local function ProfListKey()
@@ -3082,10 +3133,10 @@ DFUI:NewMod("TradeSkill", 5, function()
     RefreshProfessionTabs = function()
         local oldKey = ProfListKey()
         local prev = knownProfessions
-        ScanSpellbookForProfessions()   -- 内部整表重建，prev 仍持有旧表
+        local ready = ScanSpellbookForProfessions()   -- 内部整表重建，prev 仍持有旧表
         -- 法术书数据没就绪（GetSpellTabInfo(1) 返回 nil）时扫描结果为空，
         -- 不能拿它去重建 tab —— 会把已建好的专业 tab 全洗掉
-        if table.getn(knownProfessions) == 0 and table.getn(prev) > 0 then
+        if not ready and table.getn(knownProfessions) == 0 and table.getn(prev) > 0 then
             knownProfessions = prev
             return
         end
@@ -3093,7 +3144,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         if table.getn(panel.Tabs) > 0 and ProfListKey() == oldKey then
             for _, t in ipairs(panel.Tabs) do
                 for _, p in ipairs(knownProfessions) do
-                    if p.name == t.profName then t.spellIndex = p.spellIndex end
+                    if p.name == t.profName then t.spellIndex,t.spellRank = p.spellIndex,p.rank end
                 end
             end
             return
@@ -3104,7 +3155,8 @@ DFUI:NewMod("TradeSkill", 5, function()
         CreateProfessionTabs()   -- 内含 ReleaseAllTabs
         activeTab  = FindTabByProfName(activeName) or activeTab
         local sel = FindTabByProfName(selName)
-        if sel then SelectTabExclusive(sel) end
+        if panel.overview:IsShown() then SelectTabExclusive(panel.overviewTab)
+        elseif sel then SelectTabExclusive(sel) end
     end
 
     -- ============================================================
@@ -3159,6 +3211,66 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         SelectTabExclusive(activeTab)
     end
+
+    function recipes:CancelJump()
+        local pending=self.jump
+        self.jump=nil
+        if pending then pending.box:Notice(nil) end
+    end
+
+    function recipes:Return()
+        if not panel:IsShown() then return end
+        if panel.filterMenu:IsShown() then panel.filterMenu:Hide(); return end
+        self:CancelJump()
+        if self.viaOverview then
+            DFUI.OpenProfessionOverview()
+        elseif self.book and panel.overview:IsShown() then
+            local reopen=self.book
+            panel:Hide()
+            reopen()
+        end
+    end
+
+    -- The filter menu installs its own short-lived Escape handler above this one.
+    -- OnHide (including server CLOSE and panel eviction) only releases ownership.
+    function recipes:UpdateReturn()
+        local label
+        if self.viaOverview then label="返回总览"
+        elseif self.book and panel.overview:IsShown() then label="返回法术书" end
+        if not label then
+            panel.returnButton:Hide()
+            if self.escape and _G.ToggleGameMenu==self.escape then _G.ToggleGameMenu=self.previousEscape end
+            self.escape,self.previousEscape=nil,nil
+            return
+        end
+        panel.returnButton:SetLabel(label)
+        panel.returnButton:Show()
+        if self.escape then return end
+        local prior=_G.ToggleGameMenu
+        local function escape(clicked)
+            if self.escape==escape and panel:IsVisible() and not clicked then
+                if StaticPopup_EscapePressed and StaticPopup_EscapePressed() then return end
+                if (OptionsFrame and OptionsFrame:IsVisible()) or (GameMenuFrame and GameMenuFrame:IsVisible()) then
+                    if prior then return prior(clicked) end
+                    return
+                end
+                -- Keep UIParent's combat cancellation order before consuming a window close.
+                if CloseMenus and CloseMenus() then return end
+                if SpellStopCasting and SpellStopCasting() then return end
+                if SpellStopTargeting and SpellStopTargeting() then return end
+                self:Return()
+            elseif prior then return prior(clicked) end
+        end
+        self.escape,self.previousEscape=escape,prior
+        _G.ToggleGameMenu=escape
+    end
+    panel.returnButton=DFUI.CreateActionButton(panel,130,"返回总览",function() recipes:Return() end,24)
+    panel.returnButton:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-22,-30)
+    panel.returnButton:SetFrameLevel(panel:GetFrameLevel()+5)
+    panel.returnButton:Hide()
+    DFUI.GuardPanelPress(panel.returnButton,function()
+        return recipes.generation,recipes.book,recipes.viaOverview
+    end)
 
     -- A pin has no live index. Only a matching SHOW can complete a switch.
     function recipes:FinishJump(opened)
@@ -3240,7 +3352,37 @@ DFUI:NewMod("TradeSkill", 5, function()
         self:FinishJump()
     end
 
+    function panel:ShowRecipes()
+        self.overview:Hide()
+        self.recipeHost:Show()
+        self.filterButton:Show()
+        self.recipeHelp:Show()
+    end
+
+    function DFUI.OpenProfessionOverview(reopen)
+        local book=type(reopen)=="function" and reopen or recipes.book
+        recipes:CancelJump()
+        if currentMode then panel:Hide() end
+        recipes.book,recipes.viaOverview=book,nil
+        panel.filterMenu:Hide()
+        panel.filterButton:Hide()
+        panel.recipeHelp:Hide()
+        panel.recipeHost:Hide()
+        rankBar:Reset()
+        title:SetText(panel.overview.heading)
+        SetRoundIcon(profIcon, "Interface\\Icons\\Trade_BlackSmithing", 58)
+        panel.overview:Show()
+        RefreshProfessionTabs()
+        SelectTabExclusive(panel.overviewTab)
+        panel.overview:Refresh()
+        panel:Show()
+        recipes:UpdateReturn()
+    end
+
     local function OpenProfession(mode)
+        recipes.viaOverview=panel.overview:IsVisible() or recipes.viaOverview
+        panel.filterMenu:Hide()
+        panel:ShowRecipes()
         recipes.layoutKey = nil
         recipes.generation = recipes.generation + 1
         recipes.bagsOnly = nil
@@ -3274,12 +3416,17 @@ DFUI:NewMod("TradeSkill", 5, function()
         UpdateRecipeList()
         recipes:FinishJump(true)
         panel:Show()
+        recipes:UpdateReturn()
     end
 
     panel:SetScript("OnShow", function() PlaySound("igSpellBookOpen") end)
     panel:SetScript("OnHide", function()
         if isClosing then return end
         isClosing = true
+        panel.filterMenu:Hide()
+        recipes.book,recipes.viaOverview=nil,nil
+        recipes:UpdateReturn()
+        panel.overview:Hide()
         recipes:ClearCast()
         if recipes.hovered then recipes:LeaveTip(recipes.hovered) end
         recipes.progress:Hide()
@@ -3377,6 +3524,8 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- 只听 LEARNED_SPELL_IN_TAB：学专业必然往法术书加条目，必发此事件。
     -- 不听 SKILL_LINES_CHANGED —— 那是技能点上升就发，面板开着制造时高频连发，白扫法术书。
     panel:RegisterEvent("LEARNED_SPELL_IN_TAB")
+    panel:RegisterEvent("SPELLS_CHANGED")
+    panel:RegisterEvent("SKILL_LINES_CHANGED")
 
     panel:SetScript("OnEvent", function()
         if event == "TRADE_SKILL_SHOW" then
@@ -3387,12 +3536,11 @@ DFUI:NewMod("TradeSkill", 5, function()
             craftOpen = true
             tradeSkillOpen = false
             OpenProfession("craft")
-        elseif event == "TRADE_SKILL_CLOSE" then
-            tradeSkillOpen = false
-            if not isClosing and not craftOpen and panel:IsShown() then panel:Hide() end
-        elseif event == "CRAFT_CLOSE" then
-            craftOpen = false
-            if not isClosing and not tradeSkillOpen and panel:IsShown() then panel:Hide() end
+        elseif event == "TRADE_SKILL_CLOSE" or event == "CRAFT_CLOSE" then
+            if event=="TRADE_SKILL_CLOSE" then tradeSkillOpen=false else craftOpen=false end
+            if not isClosing and not panel.overview:IsShown() and not craftOpen and not tradeSkillOpen and panel:IsShown() then
+                panel:Hide()
+            end
         elseif event == "TRADE_SKILL_UPDATE" or event == "CRAFT_UPDATE" then
             -- P0-#3 100ms 节流：合并 BAG_UPDATE/SkillUp/CRAFT_UPDATE 高频连发，避免帧卡顿
             local validMode = (event == "TRADE_SKILL_UPDATE" and currentMode == "tradeskill")
@@ -3430,8 +3578,14 @@ DFUI:NewMod("TradeSkill", 5, function()
             if recipes:IsTraining() and panel:IsShown() then
                 UpdateDetail()
             end
-        elseif event == "LEARNED_SPELL_IN_TAB" then
-            if panel:IsShown() then RefreshProfessionTabs(); UpdatePortrait() end
+        elseif event == "LEARNED_SPELL_IN_TAB" or event == "SPELLS_CHANGED" or event == "SKILL_LINES_CHANGED" then
+            if panel:IsShown() and panel.overview:IsShown() then
+                if event ~= "SKILL_LINES_CHANGED" then RefreshProfessionTabs() end
+                panel.overview:Refresh()
+            elseif event == "LEARNED_SPELL_IN_TAB" and panel:IsShown() then
+                RefreshProfessionTabs()
+                UpdatePortrait()
+            end
         elseif event == "ADDON_LOADED" then
             -- 透明化原生面板 (保持 API 连接，不 Hide)
             if arg1 == "Blizzard_TradeSkillUI" then follow(TradeSkillFrame) end

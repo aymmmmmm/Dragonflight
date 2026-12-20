@@ -1732,6 +1732,28 @@ DFUI:NewMod("SpellBook", 5, function()
         end
 
         local hasPetSpells, petToken = HasPetSpells()
+        self.professionTab = nil
+        if DFUI.CreateProfessionOverview and DFUI:GetTempDB("TradeSkill","enabled") ~= false then
+            self.professionTab = AcquireTab(DFUI.ProfessionEntryLabel, function()
+                -- This shortcut is not a book page. Restore the actual selection before closing.
+                spellbook:CreateDynamicTabs(true)
+                if DFUI.OpenProfessionOverview then
+                    HideUIPanel(SpellBookFrame)
+                    -- OnHide already restored the real category/page behind a search result.
+                    local index,page=spellbook.selectedTabIndex,spellbook.currentPage
+                    local category=spellbook.tabNames[index]
+                    DFUI.OpenProfessionOverview(function()
+                        spellbook:CreateDynamicTabs(true)
+                        if category and spellbook.tabNames[index]==category then
+                            spellbook:SelectBookPage(index)
+                            spellbook.currentPage=page
+                        end
+                        SpellBookFrame.bookType=spellbook.bookType
+                        ShowUIPanel(SpellBookFrame)
+                    end)
+                end
+            end, 90, 2)
+        end
         local petTabText = L.PET
         if petToken then
             local petTypeName = getglobal("PET_TYPE_" .. petToken)
@@ -2129,6 +2151,7 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     if type(DFUI.Interaction)=="table" and type(DFUI.Interaction.Book)=="function" then DFUI.Interaction:Book(spellbook,contentHost) end
+    DFUI.ReadProfessionPassive = ReadPassive
     EnsureBaseline()
     spellbook:CreateDynamicTabs()
     spellbook:Hide()

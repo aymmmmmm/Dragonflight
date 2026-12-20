@@ -335,6 +335,8 @@ local function runWithTextures(module)
             local anchor=region.SetPoint
             function region:SetPoint(side,target,edge,x,y)
                 anchor(self,side,target,edge,x,y)
+                if edge=="CENTER" and side=="TOPLEFT" then self.x1,self.y1=x,-y end
+                if edge=="CENTER" and side=="BOTTOMRIGHT" then self.x2,self.y2=x,-y end
                 self.to=target
             end
             function region:SetAlpha(a) self.opacity=a end
@@ -536,7 +538,196 @@ do
     assert(book.x==8 and book.y==-30 and book.Left.width==book.width/2 and book.Right.width==book.width/2)
     assert(book.LeftActive.height==39 and book.Left.height==36 and book.Text.y==2)
     log("PASS: profession TabSystem layout and preserved spellbook tabs")
+    local num,line,spell,passive,cast,pick=GetNumSkillLines,GetSkillLineInfo,GetSpellName,IsSpellPassive,CastSpell,PickupSpell
+    local mining=({zhCN={"采矿","熔炼"},zhTW={"採礦","熔煉"},enUS={"Mining","Smelting"},
+        deDE={"Bergbau","Verhüttung"},frFR={"Minage","Fondre"},esES={"Minería","Fundición"},
+        ruRU={"Горное дело","Выплавка металлов"},koKR={"채광","제련술"}})[GetLocale()]
+    local lines={"生存","珠宝加工",mining[1],"生存技能","Cooking","Fishing"}
+    local spells={"Cooking","珠宝",mining[2],"寻找矿物","生存","Fishing","Basic Campfire"}
+    local level,clicked,dragged=225
+    function GetNumSkillLines() return table.getn(lines) end
+    function GetSkillLineInfo(i) return lines[i],nil,nil,level,0,0,i==1 and 1 or 300 end
+    function GetSpellName(i) return spells[i] or "Spell"..i end
+    function IsSpellPassive() return false end
+    function CastSpell(i,b) assert(b=="spell"); clicked=i end
+    function PickupSpell(i,b) assert(b=="spell"); dragged=i end
+    local hide,oldIndex,oldPage,show=HideUIPanel,sb.selectedTabIndex,sb.currentPage,ShowUIPanel
+    function HideUIPanel(frame) assert(frame==SpellBookFrame); sb:Hide() end
+    function ShowUIPanel(frame) assert(frame==SpellBookFrame); sb:Show() end
+    local prior=ToggleGameMenu
+    runWithTextures(function() call(sb.professionTab,"OnClick") end)
+    assert(prof.returnButton:IsVisible())
+    ToggleGameMenu()
+    assert(sb:IsShown() and sb.selectedTabIndex==oldIndex and sb.currentPage==oldPage and not prof:IsShown() and ToggleGameMenu==prior)
+    call(sb.professionTab,"OnClick")
+    HideUIPanel,ShowUIPanel=hide,show
+    assert(not sb:IsShown() and sb.selectedTabIndex==oldIndex and sb.selectedTab~=sb.professionTab)
+    local page=prof.overview
+    assert(prof:IsShown() and prof.selectedTab==prof.Tabs[1] and prof.overviewTab==prof.Tabs[1])
+    send(prof,"TRADE_SKILL_CLOSE")
+    send(prof,"CRAFT_CLOSE")
+    assert(prof:IsShown() and not prof.recipeHost:IsShown())
+
+    local rows=page.rows
+    assert(page:IsShown() and not prof.filterButton:IsShown() and sb.filterButton:IsShown())
+    assert(rows[1].name:GetText()=="珠宝加工" and rows[2].name:GetText()==mining[1])
+    assert(rows[6].name:GetText()=="生存技能" and not rows[5].bar:IsShown())
+    call(rows[2].main,"OnClick")
+    call(rows[2].small,"OnDragStart")
+    assert(clicked==3 and dragged==4)
+    call(rows[2].small,"OnClick")
+    assert(clicked==4)
+    call(rows[2].second,"OnClick")
+    assert(clicked==3 and rows[2].second.caption:IsShown())
+    call(rows[3].small,"OnClick")
+    assert(clicked==7)
+    function IsSpellPassive(i) return i==3 end
+    call(rows[2].main,"OnClick")
+    call(rows[2].main,"OnDragStart")
+    assert(clicked==7 and dragged==4)
+    function IsSpellPassive() return false end
+    spells[5]="wrong"
+    call(rows[6].main,"OnClick")
+    assert(clicked==7)
+    spells[5]="生存"
+    send(sb,"SPELLS_CHANGED")
+    send(prof,"SPELLS_CHANGED")
+    assert(prof.selectedTab==prof.overviewTab and page:IsShown())
+    call(rows[6].main,"OnClick")
+    assert(clicked==5)
+    level=226
+    send(prof,"SKILL_LINES_CHANGED")
+    assert(rows[1].value:GetText()=="226 / 300")
+    function GetSkillLineInfo() return "Secondary Skills",1,nil end
+    page:Refresh()
+    assert(not rows[1].bar:IsShown() and rows[1].main.action.name=="珠宝")
+    function GetNumSkillLines() return 0 end
+    function GetSpellName() return nil end
+    page:Refresh()
+    assert(not rows[1].small:IsShown() and not rows[2].main.action and not rows[6].bar:IsShown())
+    lines={"Class Skills","Survival","Professions","炼金术","草药学"}
+    function GetNumSkillLines() return table.getn(lines) end
+    function GetSkillLineInfo(i) return lines[i],i==1 or i==3,1,275,0,5,300 end
+    spells={"炼金术","寻找草药"}
+    function GetSpellName(i) return spells[i] end
+    send(prof,"LEARNED_SPELL_IN_TAB")
+    assert(rows[1].value:GetText()=="275 (+5) / 300" and not rows[6].bar:IsShown())
+    assert(rows[2].small.action.name=="寻找草药")
+    call(rows[2].main,"OnClick")
+    assert(clicked==2)
+    local oldLine=GetSkillLineInfo
+    function GetSkillLineInfo(i) if i==1 then return "Professions",1,nil end end
+    page:Refresh()
+    assert(rows[2].main.action and rows[2].main.action.index==2,"Folded Herbalism lost Find Herbs")
+    assert(DFUI.SkillLineNames[rows[2].name:GetText()]=="Herbalism" and not rows[2].bar:IsShown())
+    GetSkillLineInfo=oldLine
+    page:Refresh()
+    call(rows[1].main,"OnMouseDown")
+    spells[1]="工程学"
+    lines[4]="工程学"
+    send(prof,"SKILL_LINES_CHANGED")
+    call(rows[1].main,"OnClick")
+    assert(clicked==2)
+    -- Vanilla SkillFrame uses header, isExpanded (1/nil). Reproduce the live character.
+    do
+        local missing=({zhCN="尚未学习",zhTW="尚未學習",enUS="Not learned",deDE="Nicht erlernt",
+            frFR="Non appris",esES="Sin aprender",ruRU="Не изучено",koKR="배우지 않음"})[GetLocale()]
+        local skills={{"Professions",1,1},{"工程学",nil,nil,300,0,0,300},{"采矿",nil,nil,300,0,0,300},
+            {"辅助技能",1,1},{"烹饪",nil,nil,279,0,0,300},{"急救",nil,nil,300,0,0,300},{"生存技能",nil,nil,1,0,0,75}}
+        spells={"工程学","寻找矿物","熔炼","烹饪","急救","生存"}
+        function GetNumSkillLines() return table.getn(skills) end
+        function GetSkillLineInfo(i)
+            local v=skills[i]
+            return v[1],v[2],v[3],v[4],v[5],v[6],v[7]
+        end
+        function GetSpellName(i) return spells[i] or "Other"..i end
+        send(prof,"SPELLS_CHANGED")
+        for i,expected in ipairs({"300 / 300","300 / 300","279 / 300",false,"300 / 300","1 / 75"}) do
+            local r=rows[i]
+            if expected then
+                assert(r.bar:IsShown() and r.value:GetText()==expected)
+                local kit=({"engineering","mining","cooking","fishing","alchemy","inscription"})[i]
+                assert(r.bar.kit==kit and string.find(r.fill.texture,"rank-"..kit..".tga",1,true))
+                assert(r.bar:GetHeight()==29 and r.bar:GetWidth()==(i<=2 and 394 or 208))
+                local w=r.bar:GetWidth()
+                local fraction=({1,1,279/300,0,1,1/75})[i]
+                assert(math.abs(r.fill.x/w-5/451)<1e-6)
+                assert(r.fill.uvTop==1/512 and r.fill.uvBottom==19/512)
+                tick(r.bar,.12)
+                assert(r.fill.uvTop>1/512 and r.fill.uvBottom-r.fill.uvTop==18/512)
+                tick(r.bar,2)
+                assert(r.fill.uvTop==461/512 and not r.bar:GetScript("OnUpdate"))
+                assert(math.abs((r.fill.x+r.fill.width)/w-(5+441*fraction)/451)<1e-6,kit)
+            else
+                assert(r.note:GetText()==missing and not r.bar:IsShown() and not r.main.action)
+            end
+        end
+        assert(rows[1].illustration.uvTop~=rows[2].illustration.uvTop)
+        assert(rows[1].main.rim.uvLeft==264/512 and rows[6].bg.uvTop==386/512)
+        skills[4][3]=nil
+        for i=7,5,-1 do table.remove(skills,i) end
+        send(prof,"SKILL_LINES_CHANGED")
+        local unknown=rows[4].note:GetText()
+        assert(unknown and unknown~=missing and not rows[4].bar:IsShown())
+        skills[4][3]=1
+        spells[7]="钓鱼"
+        send(prof,"SPELLS_CHANGED")
+        assert(rows[4].note:GetText()==unknown and rows[4].main.action.index==7)
+        table.insert(skills,{"钓鱼",nil,nil,0,0,0,75})
+        send(prof,"SKILL_LINES_CHANGED")
+        assert(rows[4].bar:IsShown() and not rows[4].fill:IsShown() and rows[4].value:GetText()=="0 / 75")
+        skills[5][4]=75
+        send(prof,"SKILL_LINES_CHANGED")
+        local fish=rows[4]
+        assert(fish.bar.kit=="fishing" and fish.value:GetText()=="75 / 75")
+        tick(fish.bar,.25)
+        local fullWidth=208*441/451
+        assert(fish.fill:IsShown() and fish.fill.width>0 and fish.fill.width<fullWidth)
+        tick(fish.bar,.3)
+        assert(math.abs(fish.fill.width-fullWidth)<1e-6 and fish.bar.fading)
+        page:Refresh()
+        assert(fish.bar.fading and not rows[1].bar:GetScript("OnUpdate"))
+        tick(fish.bar,1.6)
+        assert(not fish.bar.fading and not fish.bar:GetScript("OnUpdate"))
+        table.remove(skills,5)
+        spells[7]=nil
+        send(prof,"SPELLS_CHANGED")
+        assert(rows[4].note:GetText()==missing and not rows[4].bar:IsShown() and not rows[4].main.action)
+        log("PASS: live profession ranks, expanded/closed headers, fishing learn, cap and removal")
+    end
+    -- An empty but fully readable book must remove the last obsolete recipe tab.
+    function GetSpellName(i) return "Other"..i end
+    function GetNumSkillLines() return 1 end
+    function GetSkillLineInfo() return "Languages",1,nil end
+    send(prof,"SPELLS_CHANGED")
+    assert(table.getn(prof.Tabs)==1 and prof.selectedTab==prof.overviewTab)
+    assert(not rows[2].second:IsShown() and not rows[2].second.caption:IsShown())
+    assert(not rows[1].main.action and not rows[1].bar:IsShown() and rows[5].note:IsShown())
+    GetNumSkillLines,GetSkillLineInfo,GetSpellName,IsSpellPassive,CastSpell,PickupSpell=num,line,spell,passive,cast,pick
+    send(prof,"TRADE_SKILL_SHOW")
+    assert(not page:IsShown() and prof.recipeHost:IsShown() and prof.filterButton:IsShown())
+    for _,r in ipairs(rows) do assert(not r.bar:GetScript("OnUpdate") and r.fill.texture=="") end
+    assert(prof.selectedTab==prof.Tabs[2])
+    GetNumSkillLines,GetSkillLineInfo=function() return 1 end,function() return "Cooking",nil,nil,1,0,0,75 end
+    local previousClose,closed=CloseTradeSkill,0
+    function CloseTradeSkill() closed=closed+1 end
+    call(prof.overviewTab,"OnClick")
+    assert(closed==1 and page:IsShown() and prof.selectedTab==prof.overviewTab)
+    send(prof,"TRADE_SKILL_CLOSE")
+    assert(prof:IsShown() and rows[3].value:GetText()=="1 / 75")
+    CloseTradeSkill=previousClose
+    GetNumSkillLines,GetSkillLineInfo=num,line
+    send(prof,"TRADE_SKILL_SHOW")
+    assert(prof.recipeHost:IsShown() and not page:IsShown() and prof.selectedTab==prof.Tabs[2])
+    showBook()
+    call(sb.Tabs[1],"OnClick")
+    log("PASS: profession book, Turtle lines, stale spell, drag, folding and tab recovery")
     dofile("tests/panel_matrix.lua")(log,"spellbook-professions",function(w,h)
+        for i,r in ipairs(rows) do
+            assert(r.x>=16 and r.x+r:GetWidth()<=prof:GetWidth()-16 and -r.y+r:GetHeight()<=prof:GetHeight()-16)
+            if math.mod(i,2)==0 then assert(r.x>rows[i-1].x+rows[i-1]:GetWidth()) end
+            if i>2 then assert(-r.y > -rows[i-2].y+rows[i-2]:GetHeight()) end
+        end
         for _,panel in ipairs({prof,sb}) do
             local scale=panel:GetScale()
             assert(panel:GetWidth()*scale<=w and (panel:GetHeight()+30)*scale<=h)
@@ -586,12 +777,40 @@ do
     send(prof,"TRADE_SKILL_SHOW")
     assert(prof.portrait.width==58/math.sqrt(2) and prof.portrait.uvLeft==4/64)
     call(row(2),"OnClick","LeftButton")
-    local out=find(function(t) return t.texture==target and t.width==46/math.sqrt(2) end)
-    assert(out and out.uvLeft==4/64)
+    local out=find(function(t) return t.texture==target and t.x1==-23 and t.x2==23 end)
+    assert(math.abs(out.uvLeft-5/64)<1e-7 and math.abs(out.uvRight-59/64)<1e-7)
+    local pieces={}
+    for _,part in ipairs(frames) do
+        if part.parent==out.parent and part.layer=="BACKGROUND" then table.insert(pieces,part) end
+    end
+    assert(table.getn(pieces)==9)
+    table.sort(pieces,function(a,b) return a.y1<b.y1 end)
+    local bottom=-23
+    for _,part in ipairs(pieces) do
+        assert(part.texture==target and part.to==out.parent and part.x1==-part.x2 and part.y1==bottom)
+        assert(part.uvLeft==.5+part.x1*(54/(64*46)) and part.uvRight==.5+part.x2*(54/(64*46)))
+        assert(part.uvTop==.5+part.y1*(54/(64*46)) and part.uvBottom==.5+part.y2*(54/(64*46)))
+        for y=part.y1,part.y2 do
+            local r=math.sqrt(y*y+part.x2*part.x2)
+            assert(r>=22.75 and r<=25.5)
+        end
+        bottom=part.y2
+    end
+    assert(bottom==23)
+    local oldBind=pieces[5].SetTexture
+    pieces[5].SetTexture=function(self,path)
+        if path=="MissingRecipe" then return 0 end
+        return oldBind(self,path)
+    end
+    out.parent:SetOutputIcon("MissingRecipe")
+    for _,part in ipairs(pieces) do assert(string.find(part.texture,"QuestionMark",1,true)) end
+    pieces[5].SetTexture=oldBind
+    out.parent:SetOutputIcon(target)
+    for _,part in ipairs(pieces) do assert(part.texture==target) end
     SetPortraitToTexture=mask
     send(prof,"TRADE_SKILL_SHOW")
     call(row(2),"OnClick","LeftButton")
-    assert(prof.portrait.width==58 and out.width==46 and out.uvLeft==0 and out.uvRight==1)
+    assert(prof.portrait.width==58 and out.texture==target and math.abs(out.uvLeft-5/64)<1e-7 and math.abs(out.uvRight-59/64)<1e-7)
     call(row(1),"OnClick","LeftButton")
     log("PASS recipes: stale item and difficulty, retry, successful cache and portrait recovery")
 end
@@ -721,16 +940,16 @@ call(row(1),"OnClick","LeftButton")
 call(create,"OnClick")
 assert(made == 1)
 casts = 0
-call(prof.Tabs[2],"OnMouseDown","LeftButton")
-prof.Tabs[2].spellIndex=1
-call(prof.Tabs[2],"OnClick")
+call(prof.Tabs[3],"OnMouseDown","LeftButton")
+prof.Tabs[3].spellIndex=1
+call(prof.Tabs[3],"OnClick")
 assert(casts==0)
-prof.Tabs[2].spellIndex=2
-call(prof.Tabs[2],"OnClick")
-call(prof.Tabs[2],"OnClick")
+prof.Tabs[3].spellIndex=2
+call(prof.Tabs[3],"OnClick")
+call(prof.Tabs[3],"OnClick")
 assert(casts == 1 and prof.selectedTab.profName == "Cooking")
 tick(prof,0.6)
-call(prof.Tabs[2],"OnClick")
+call(prof.Tabs[3],"OnClick")
 assert(casts == 2 and prof.selectedTab.profName == "Cooking")
 profession = "Alchemy"
 tick(prof,0.6)
@@ -745,7 +964,7 @@ function GetSpellName(i,b)
     if i == 9 then return "Cooking" end
     return oldName(i,b)
 end
-call(prof.Tabs[1],"OnClick")
+call(prof.Tabs[2],"OnClick")
 assert(casts == 2 and prof.selectedTab.profName == "Alchemy")
 GetSpellName = oldName
 log("PASS: live cooldown, expiry, lost selection stays blocked, manual recovery, failed and successful switch")
@@ -755,6 +974,16 @@ send(prof,"TRADE_SKILL_CLOSE")
 CloseTradeSkill=noop
 send(prof,"CRAFT_SHOW")
 call(row(2),"OnClick","LeftButton")
+do
+    local n=0
+    for _,piece in ipairs(frames) do
+        if piece.parent and rawget(piece.parent,"SetOutputIcon") and piece.layer=="BACKGROUND" then
+            assert(piece.texture=="CraftIcon2")
+            n=n+1
+        end
+    end
+    assert(n==9)
+end
 send(prof,"CRAFT_UPDATE")
 table.insert(crafts,1,"Inserted")
 now = now+0.04
@@ -1154,7 +1383,7 @@ do
     end)
     learned = true
     send(prof,"LEARNED_SPELL_IN_TAB")
-    local survival = prof.Tabs[3]
+    local survival = prof.Tabs[4]
     assert(survival.profName=="生存")
     call(survival,"OnClick")
     assert(casts==before+1)
@@ -1171,7 +1400,7 @@ do
     send(prof,"TRADE_SKILL_UPDATE")
     tick(prof,.2)
     assert(not row(1).recipe.isFav and row(2).recipe.isFav)
-    call(prof.Tabs[1],"OnClick")
+    call(prof.Tabs[2],"OnClick")
     assert(casts==before+2)
     profession = "Cooking"
     send(prof,"TRADE_SKILL_SHOW")
@@ -1852,8 +2081,8 @@ do
             assert(w.parent~=output or w.fillAlpha~=.82, "output count covers quality ring")
         end
         local edge=find(function(w) return w.parent==output and w.layer=="ARTWORK" and w.width==68 end)
-        local icon=find(function(w) return w.parent==output and w.round end)
-        assert(icon.width==46 and icon.height==46 and edge.height==68 and edge.to==output)
+        local icon=find(function(w) return w.parent==output and w.x1==-23 and w.x2==23 end)
+        assert(icon.y1==-9 and icon.y2==9 and edge.height==68 and edge.to==output and edge.x==0 and edge.y==0)
         local glow=find(function(w) return w.parent==output and w.layer=="HIGHLIGHT" end)
         assert(glow.width==66 and glow.opacity==.2 and glow.blend=="ADD")
         local mat=find(function(w) return w.kind=="Button" and w.reagentIndex==1 end)
@@ -1875,7 +2104,7 @@ do
             assert(mat.parent.icon.uvLeft==4/64 and mat.parent.icon.uvRight==60/64)
             assert(edge.uvLeft==0 and edge.uvRight==1 and edge.uvTop==0 and edge.uvBottom==1)
             assert(border.opacity==(case[2]=="neutral" and .65 or case[2]=="green" and .90 or 1))
-            assert(edge.opacity==(case[2]=="neutral" and .65 or 1))
+            assert(edge.opacity==1,"output ring must hide crop edges for every quality")
             assert(border.uvLeft==12/64 and border.uvTop==12/64 and border.uvRight==52/64 and border.uvBottom==52/64)
         end
         quality=""
@@ -2158,7 +2387,7 @@ do
     assert(sb.learnedCount==12 and tip.reads==13)
     sb:Hide()
     send(prof,"TRADE_SKILL_SHOW")
-    assert(prof.Tabs[1].profName=="Cooking" and prof.Tabs[1].spellIndex==13)
+    assert(prof.Tabs[2].profName=="Cooking" and prof.Tabs[2].spellIndex==13)
     prof:Hide()
     log("PASS: incremental description search, cache reuse and profession discovery outside first tab")
     DFUI.GetSpellbookUnlearned=actualUnlearned
@@ -2953,7 +3182,7 @@ do
         return row[1],row[2],row[3],row[4]
     end
     send(sb,"SPELLS_CHANGED")
-    assert(table.getn(sb.Tabs)==2 and sb.Tabs[2]==sb.petTab)
+    assert(table.getn(sb.Tabs)==3 and sb.Tabs[2]==sb.professionTab and sb.Tabs[3]==sb.petTab)
     assert(mount.normalIcon=="horse" and mount.tooltip=="Mounts")
     assert(companion.normalIcon=="cat" and companion.to==mount and companion.edge=="BOTTOMLEFT" and companion.y==-17)
     assert(toy.normalIcon=="Interface\\Icons\\INV_Misc_Gift_01" and toy.to==companion and toy.y==-17)
@@ -3382,17 +3611,18 @@ do
     local bar=find(function(w) return w.parent==prof and w.width==451 and w.height==29 end)
     local fill=find(function(w) return w.parent==bar and w.layer=="BORDER" end)
     local flare=find(function(w) return w.parent==bar and w.blend=="ADD" end)
+    local aliases={["First Aid"]="alchemy",["急救"]="alchemy",Survival="inscription",
+        ["生存"]="inscription",["生存技能"]="inscription",["Beast Training"]="default"}
     for _,name in ipairs({"Alchemy","Blacksmithing","Cooking","Enchanting","Engineering",
             "Fishing","Herbalism","Inscription","Jewelcrafting","Leatherworking","Mining",
-            "Skinning","Tailoring","First Aid","生存"}) do
+            "Skinning","Tailoring","First Aid","Survival","急救","生存","Beast Training","生存技能"}) do
         school=name
         send(prof,"TRADE_SKILL_SHOW")
-        local fallback=name=="First Aid" or name=="生存"
-        local kit=fallback and "default" or string.lower(name)
+        local kit=aliases[name] or string.lower(name)
         assert(prof.portrait.round and prof.portrait.texture=="Icon-"..name)
         assert(string.find(fill.texture,"rank-"..kit..".tga",1,true))
-        assert(fill:IsVisible() and math.abs(fill.width-441*.3)<.001 and fill.uvRight==.3)
-        if fallback then
+        assert(fill:IsVisible() and fill.x==5 and math.abs(fill.width-441*.3)<.001 and fill.uvRight==.3)
+        if kit=="default" then
             assert(not bar:GetScript("OnUpdate") and not flare:IsShown() and flare.texture=="")
         else
             assert(flare:IsVisible() and flare.texture==fill.texture and fill.uvTop==1/512)

@@ -3,6 +3,7 @@ local gather, classTrack, racial = "采集与专业", "职业追踪", "种族追
 -- Octo Spell.dbc 的施放名称。首列为稳定的偏好键，不依赖客户端能否返回法术 ID。
 -- 2383/8387、2580/8388 及德鲁伊 5225/猎人 19883 同名，按一项处理。
 local trackingByName = {}
+DFUI.TrackingSpellIDs = {}
 do
     local entries = {
         {2383, gather, "寻找草药", "Find Herbs", "약초 찾기", "Découverte d'herbes", "Kräutersuche", "Поиск трав", "Buscar Hierbas", "Localizar Plantas", "尋找草藥"},
@@ -24,7 +25,10 @@ do
     for order, row in ipairs(entries) do
         local def = {option="trackSpell"..row[1], group=row[2], order=order}
         DFUI:NewDefaults("Map", {[def.option]={false}})
-        for i = 3, table.getn(row) do trackingByName[row[i]] = def end
+        for i = 3, table.getn(row) do
+            trackingByName[row[i]] = def
+            DFUI.TrackingSpellIDs[row[i]] = row[1]
+        end
     end
 end
 

@@ -129,6 +129,7 @@ modules\panels\openmail.lua
 modules\panels\inspect.lua
 modules\panels\macro.lua
 modules\panels\trainerdata.lua
+modules\panels\professionbook.lua
 modules\panels\spellbook.lua
 modules\panels\keybinding.lua
 modules\ui\ui.lua

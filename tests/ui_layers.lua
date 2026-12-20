@@ -317,7 +317,7 @@ do
                 for i=1,2 do
                     if string.find(t.path,"spellbook_retail_page"..i..".tga",1,true) then pages[i]=t end
                 end
-            elseif t.parent and t.parent.parent==prof and t.layer=="BACKGROUND"
+            elseif t.parent and t.parent.parent==prof.recipeHost and t.layer=="BACKGROUND"
                 and (string.find(t.path,"summarylist_bg.tga",1,true) or string.find(t.path,"bg_",1,true)) then
                 columns[t.parent]=t
             end

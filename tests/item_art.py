@@ -42,6 +42,14 @@ def check_item_art(root):
                  for c in ("white", "green", "blue", "purple", "orange", "artifact", "heirloom", "flash"))
     paths.extend(prof / "recipe" / ("output-" + c + ".tga")
                  for c in ("white", "green", "blue", "purple", "orange"))
+    # The output icon's clipped silhouette must stay under all five quality rims.
+    for path in paths[-5:]:
+        data = path.read_bytes()
+        assert data[2] == 2 and struct.unpack_from("<HHB", data, 12) == (128, 128, 32), path
+        for i, alpha in enumerate(data[21::4]):
+            radius2 = ((i % 128 - 63.5)**2 + (i // 128 - 63.5)**2) * (68 / 128)**2
+            if 22.75**2 <= radius2 <= 25.5**2:
+                assert alpha >= 250, (path, i, alpha)
     # A release archive must include the loose textures referenced by generated paths.
     recipe = prof / "recipe"
     paths.extend(recipe / (key + ".tga") for key in (
