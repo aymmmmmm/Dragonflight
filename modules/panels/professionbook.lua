@@ -190,7 +190,25 @@ local function makeButton(parent,x,y,size)
         DFUI.ItemArt.Border(b.rim,1)
         DFUI.ItemArt.FitBorder(b.rim,b,size)
     end
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+    -- 旧端的圆形高亮仍带方形内沿。只调圆章自身的色调，沿用头像遮罩。
+    if parent.primary and not parent.fallback and size>=50 then
+        -- 复用角色头像的透明金环，独立于旧端头像的去色和颜色调制。
+        local ring=b:CreateTexture(nil,"OVERLAY")
+        ring:SetTexture(DFUI:GetInfoOrCons("tex").."unitframes\\df_portrait_ring.tga")
+        ring:SetAllPoints(b)
+        ring:SetBlendMode("ADD")
+        ring:SetAlpha(.85)
+        ring:Hide()
+        b.hoverRing=ring
+        function b:TintStamp(hover)
+            self.stampHovered=hover
+            if hover then ring:Show() else ring:Hide() end
+            if hover then self.icon:SetVertexColor(1,.84,.59)
+            else self.icon:SetVertexColor(.85,.65,.46) end
+        end
+    else
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+    end
     b:RegisterForDrag("LeftButton")
     local function valid()
         local a=b.action
@@ -210,12 +228,16 @@ local function makeButton(parent,x,y,size)
     b:SetScript("OnEnter",function()
         local index=valid()
         if index then
+            if b.TintStamp then b:TintStamp(true) end
             GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
             GameTooltip:SetSpell(index,BOOKTYPE_SPELL)
             GameTooltip:Show()
         end
     end)
-    local function leave() if GameTooltip:IsOwned(b) then GameTooltip:Hide() end end
+    local function leave()
+        if b.stampHovered then b:TintStamp(false) end
+        if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+    end
     b:SetScript("OnLeave",leave)
     b:SetScript("OnHide",leave)
     DFUI.GuardPanelPress(b,function() return valid(),b.action and b.action.name,b.action and b.action.rank end)
@@ -366,7 +388,7 @@ local function render(row,entry,key,name,collapsed)
         local size=DFUI.ItemArt.Portrait(row.main.icon,texture,68)
         -- 旧端职业图标为彩色，直接 ADD 会使图章高光过曝。
         if row.main.icon.SetDesaturated then row.main.icon:SetDesaturated(true) end
-        row.main.icon:SetVertexColor(.85,.65,.46)
+        row.main:TintStamp(action~=nil and row.main.stampHovered)
         row.main.icon:ClearAllPoints()
         row.main.icon:SetWidth(size)
         row.main.icon:SetHeight(size)

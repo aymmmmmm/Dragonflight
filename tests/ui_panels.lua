@@ -306,6 +306,11 @@ local function runWithTextures(module)
             f:SetScript("OnLeave",function() GameTooltip:Hide() end)
         end
         function f:SetHitRectInsets(...) self.hit=arg end
+        local highlight=f.SetHighlightTexture
+        function f:SetHighlightTexture(path)
+            self.hoverPath=path
+            if highlight then return highlight(self,path) end
+        end
         function f:SetChecked(value) self.checked=value end
         local framePoint=f.SetPoint
         function f:SetPoint(side,anchor,relative,x,y)
@@ -345,7 +350,7 @@ local function runWithTextures(module)
             function region:SetTexture(path,g,b,a) self.texture,self.fillAlpha=path,a end
             function region:GetTexture() return self.texture end
             function region:SetBlendMode(mode) self.blend=mode end
-            function region:SetVertexColor(r,g,b) self.gold=r==1 and g==0.82 and b==0 end
+            function region:SetVertexColor(r,g,b) self.tintRed=r; self.gold=r==1 and g==0.82 and b==0 end
             function region:SetTexCoord(l,r,t,b) self.uvTop,self.uvLeft,self.uvRight,self.uvBottom=t,l,r,b end
             return region
         end
@@ -644,6 +649,7 @@ do
             other:Show()
             other:Refresh()
             local first=other.rows[1]
+            assert(first.main.hoverPath=="Interface\\Buttons\\ButtonHilight-Square")
             assert(other.fallback and first.fallback and first.value:GetText()=="225 / 300")
             assert(string.find(first.main.rim.texture,"overview2.tga",1,true) and first.main.rim.uvLeft==264/512)
             assert(string.find(first.fill.texture,"rank-jewelcrafting.tga",1,true) and first.fill.uvTop==1/512)
@@ -666,6 +672,27 @@ do
     end)
     assert(rows[1].name:GetText()=="珠宝加工" and rows[2].name:GetText()==mining[1])
     assert(rows[6].name:GetText()=="生存技能" and not rows[5].bar:IsShown())
+    for i,row in ipairs(rows) do
+        local square="Interface\\Buttons\\ButtonHilight-Square"
+        if i<=2 then assert(not row.main.hoverPath and row.main.icon.tintRed==.85)
+        else assert(row.main.hoverPath==square) end
+        assert(row.small.hoverPath==square and (not row.second or row.second.hoverPath==square))
+    end
+    local ring=rows[2].main.hoverRing
+    assert(not ring:IsShown() and ring.blend=="ADD" and ring.layer=="OVERLAY")
+    assert(string.find(ring.texture,"df_portrait_ring.tga",1,true) and not rows[2].small.hoverRing)
+    call(rows[2].main,"OnEnter")
+    assert(GameTooltip:IsOwned(rows[2].main) and GameTooltip.spell==3)
+    assert(rows[2].main.icon.tintRed==1 and ring:IsVisible() and not rows[1].main.hoverRing:IsShown())
+    page:Refresh()
+    assert(rows[2].main.icon.tintRed==1 and ring:IsVisible() and not rows[1].main.hoverRing:IsShown())
+    call(rows[2].main,"OnLeave")
+    assert(not GameTooltip:IsShown())
+    assert(not ring:IsShown() and rows[2].main.icon.tintRed==.85)
+    call(rows[2].main,"OnEnter")
+    call(rows[2].main,"OnHide")
+    assert(not ring:IsShown() and rows[2].main.icon.tintRed==.85 and not GameTooltip:IsShown())
+    log("PASS: profession round hover, square actions and tooltip leave")
     call(rows[2].main,"OnClick")
     call(rows[2].small,"OnDragStart")
     assert(clicked==3 and dragged==4)
