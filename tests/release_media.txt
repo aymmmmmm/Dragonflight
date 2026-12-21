@@ -574,6 +574,11 @@ media/tex/panels/df/professions/hdr_right.tga
 media/tex/panels/df/professions/leftbg.tga
 media/tex/panels/df/professions/leftcolumn_bg.tga
 media/tex/panels/df/professions/rankbar_fill_blue.tga
+media/tex/panels/df/professions/book-firstaid-source.blp
+media/tex/panels/df/professions/professions-book-left.blp
+media/tex/panels/df/professions/professions-book-right.blp
+media/tex/panels/df/professions/professions-progress-fill.blp
+media/tex/panels/df/professions/professionsbook.blp
 media/tex/panels/df/professions/recipe/checkbox-check-disabled.tga
 media/tex/panels/df/professions/recipe/checkbox-check.tga
 media/tex/panels/df/professions/recipe/checkbox-down.tga

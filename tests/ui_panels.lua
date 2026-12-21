@@ -578,20 +578,92 @@ do
     function ShowUIPanel(frame) assert(frame==SpellBookFrame); sb:Show() end
     local prior=ToggleGameMenu
     runWithTextures(function() call(sb.professionTab,"OnClick") end)
-    assert(prof.returnButton:IsVisible())
-    ToggleGameMenu()
-    assert(sb:IsShown() and sb.selectedTabIndex==oldIndex and sb.currentPage==oldPage and not prof:IsShown() and ToggleGameMenu==prior)
+    local page=assert(sb.professionPage)
+    do
+        local inset=DFUI_SpellBookInset
+        assert(inset:IsVisible() and inset.width==517 and inset.height==473)
+        for _,part in ipairs({"spellbook_retail_page1.tga","spellbook_retail_page2.tga"}) do
+            local paper=find(function(t) return t.parent==inset and t.texture and string.find(t.texture,part,1,true) end)
+            assert(not paper:IsShown())
+        end
+        assert(page.paperInset==inset and inset.corners.bl:IsVisible() and inset.edges.bot:IsVisible())
+        for _,part in ipairs(page.paperParts) do
+            assert(part.parent==inset and part.layer=="ARTWORK" and part:IsVisible())
+        end
+        local spine=find(function(t) return t.parent==inset and t.x==7 and t.y==-27 and t.width==64 end)
+        assert(spine.height==424 and spine.uvTop==0 and spine.uvBottom==459/512)
+        local strips,base=0,0
+        for _,t in ipairs(frames) do
+            if t.parent==inset and t.texture and string.find(t.texture,"professions-book-",1,true) then
+                if t.y==-451 then
+                    assert(t.uvTop==459/512 and t.uvBottom==494/512 and t.height-t.y==494)
+                    base=base+t.width
+                elseif t.x==71 then
+                    assert(t.uvLeft==spine.uvRight)
+                    assert(t.width+spine.width==493 and t.y~=-347)
+                    strips=strips+t.height
+                end
+            end
+        end
+        local aid=find(function(t) return t.parent==inset and t.y==-347 and t.x==71 end)
+        assert(string.find(aid.texture,"book-firstaid-source.blp",1,true) and aid.width==429 and aid.height==52)
+        assert(aid.uvLeft==68/512 and aid.uvRight==1 and aid.uvTop==405/512 and aid.uvBottom==459/512)
+        assert(strips+aid.height==spine.height and base==513)
+        log("PASS: profession ribbon continuous, bottom transparent rows excluded")
+    end
+    assert(sb:IsShown() and sb.inProfessions and page.parent==sb and not prof:IsShown())
+    call(sb,"OnMouseWheel",-1)
+    assert(sb.currentPage==oldPage and not sb.quickBind:IsVisible())
+    assert(sb.selectedTab==sb.professionTab and not sb.filterButton:IsShown() and not sb.searchBox.parent:IsShown())
+    assert(not sb.selectedRightTab and not sb.sideByIndex[1]:IsShown())
+    call(sb.bookTab,"OnClick")
+    assert(DFUI_SpellBookInset:IsVisible())
+    for _,part in ipairs(page.paperParts) do assert(not part:IsShown()) end
+    for _,part in ipairs({"spellbook_retail_page1.tga","spellbook_retail_page2.tga"}) do
+        local paper=find(function(t) return t.parent==DFUI_SpellBookInset and t.texture and string.find(t.texture,part,1,true) end)
+        assert(paper:IsVisible())
+    end
+    assert(not page:IsShown() and sb.selectedTabIndex==oldIndex and sb.currentPage==oldPage and ToggleGameMenu==prior)
+    assert(sb.filterButton:IsShown() and sb.searchBox.parent:IsShown() and sb.sideByIndex[1]:IsShown())
     call(sb.professionTab,"OnClick")
-    HideUIPanel,ShowUIPanel=hide,show
-    assert(not sb:IsShown() and sb.selectedTabIndex==oldIndex and sb.selectedTab~=sb.professionTab)
-    local page=prof.overview
-    assert(prof:IsShown() and prof.selectedTab==prof.Tabs[1] and prof.overviewTab==prof.Tabs[1])
     send(prof,"TRADE_SKILL_CLOSE")
     send(prof,"CRAFT_CLOSE")
-    assert(prof:IsShown() and not prof.recipeHost:IsShown())
+    assert(sb:IsShown() and not prof:IsShown())
 
     local rows=page.rows
-    assert(page:IsShown() and not prof.filterButton:IsShown() and sb.filterButton:IsShown())
+    assert(page:IsShown() and not sb.filterButton:IsShown())
+    runWithTextures(function()
+        local original=DFUI.TrySetTexture
+        for _,missing in ipairs({"professions-book-left.blp","professions-book-right.blp","professionsbook.blp","professions-progress-fill.blp"}) do
+            function DFUI.TrySetTexture(region,path)
+                if string.find(path,missing,1,true) then return false end
+                return original(region,path)
+            end
+            local host=CreateFrame("Frame",nil,UIParent)
+            local other=prof:BookPage(host)
+            other:Show()
+            other:Refresh()
+            local first=other.rows[1]
+            assert(other.fallback and first.fallback and first.value:GetText()=="225 / 300")
+            assert(string.find(first.main.rim.texture,"overview2.tga",1,true) and first.main.rim.uvLeft==264/512)
+            assert(string.find(first.fill.texture,"rank-jewelcrafting.tga",1,true) and first.fill.uvTop==1/512)
+            assert(other.rows[3].name.blackShadow and other.rows[3].description.blackShadow)
+            host:Hide()
+        end
+        function DFUI.TrySetTexture(region,path)
+            if string.find(path,"book-firstaid-source.blp",1,true) then return false end
+            return original(region,path)
+        end
+        local host=CreateFrame("Frame",nil,UIParent)
+        local other=prof:BookPage(host)
+        other:Show()
+        other:Refresh()
+        local aid=find(function(t) return t.parent==other and t.y==-347 and t.x==71 end)
+        assert(not other.fallback and aid.width==429 and aid.uvLeft==68/512 and aid.uvRight==1)
+        host:Hide()
+        DFUI.TrySetTexture=original
+        log("PASS: four missing book assets individually restore coherent legacy art and readable secondary rows")
+    end)
     assert(rows[1].name:GetText()=="珠宝加工" and rows[2].name:GetText()==mining[1])
     assert(rows[6].name:GetText()=="生存技能" and not rows[5].bar:IsShown())
     call(rows[2].main,"OnClick")
@@ -614,7 +686,7 @@ do
     spells[5]="生存"
     send(sb,"SPELLS_CHANGED")
     send(prof,"SPELLS_CHANGED")
-    assert(prof.selectedTab==prof.overviewTab and page:IsShown())
+    assert(sb.selectedTab==sb.professionTab and page:IsShown())
     call(rows[6].main,"OnClick")
     assert(clicked==5)
     level=226
@@ -669,23 +741,27 @@ do
             if expected then
                 assert(r.bar:IsShown() and r.value:GetText()==expected)
                 local kit=({"engineering","mining","cooking","fishing","alchemy","inscription"})[i]
-                assert(r.bar.kit==kit and string.find(r.fill.texture,"rank-"..kit..".tga",1,true))
-                assert(r.bar:GetHeight()==29 and r.bar:GetWidth()==(i<=2 and 394 or 208))
+                assert(r.bar.kit==kit and string.find(r.fill.texture,"professions-progress-fill.blp",1,true))
+                assert(r.bar:GetHeight()==20 and r.bar:GetWidth()==(i<=2 and 127 or 128))
                 local w=r.bar:GetWidth()
+                local left,right=r.bar.capLeft,r.bar.capRight
+                assert(left.x+left.width==r.fill.x and left.uvTop==112/128)
+                assert(right.x==w-16 and right.uvTop==98/128)
                 local fraction=({1,1,279/300,0,1,1/75})[i]
-                assert(math.abs(r.fill.x/w-5/451)<1e-6)
-                assert(r.fill.uvTop==1/512 and r.fill.uvBottom==19/512)
-                tick(r.bar,.12)
-                assert(r.fill.uvTop>1/512 and r.fill.uvBottom-r.fill.uvTop==18/512)
-                tick(r.bar,2)
-                assert(r.fill.uvTop==461/512 and not r.bar:GetScript("OnUpdate"))
-                assert(math.abs((r.fill.x+r.fill.width)/w-(5+441*fraction)/451)<1e-6,kit)
+                assert(r.fill.x==16 and r.fill.height==16 and r.fill.uvTop==0 and r.fill.uvBottom==1)
+                if r.bar:GetScript("OnUpdate") then tick(r.bar,.6) end
+                assert(left:IsShown() and (not not right:IsShown())==(fraction==1))
+                assert(not r.bar:GetScript("OnUpdate") and math.abs(r.fill.width-(w-32)*fraction)<1e-6,kit..":"..tostring(r.fill.width)..":"..tostring(r.bar:GetScript("OnUpdate")))
             else
                 assert(r.note:GetText()==missing and not r.bar:IsShown() and not r.main.action)
             end
         end
-        assert(rows[1].illustration.uvTop~=rows[2].illustration.uvTop)
-        assert(rows[1].main.rim.uvLeft==264/512 and rows[6].bg.uvTop==386/512)
+        assert(rows[1].main.rim.uvLeft==111/256 and rows[1].main.icon.round)
+        for i=1,2 do
+            assert(rows[i].main.icon.blend=="BLEND" and rows[i].main.icon.opacity==.68)
+        end
+        assert(rows[3].main.icon.opacity==1 and rows[4].main.icon.opacity==.55)
+        assert(rows[6].y==-399 and rows[6].main.width==32)
         skills[4][3]=nil
         for i=7,5,-1 do table.remove(skills,i) end
         send(prof,"SKILL_LINES_CHANGED")
@@ -697,18 +773,20 @@ do
         assert(rows[4].note:GetText()==unknown and rows[4].main.action.index==7)
         table.insert(skills,{"钓鱼",nil,nil,0,0,0,75})
         send(prof,"SKILL_LINES_CHANGED")
+        assert(not rows[4].bar.capLeft:IsShown() and not rows[4].bar.capRight:IsShown())
         assert(rows[4].bar:IsShown() and not rows[4].fill:IsShown() and rows[4].value:GetText()=="0 / 75")
         skills[5][4]=75
         send(prof,"SKILL_LINES_CHANGED")
         local fish=rows[4]
         assert(fish.bar.kit=="fishing" and fish.value:GetText()=="75 / 75")
         tick(fish.bar,.25)
-        local fullWidth=208*441/451
+        local fullWidth=128-32
+        assert(fish.bar.capLeft:IsShown() and not fish.bar.capRight:IsShown())
         assert(fish.fill:IsShown() and fish.fill.width>0 and fish.fill.width<fullWidth)
         tick(fish.bar,.3)
-        assert(math.abs(fish.fill.width-fullWidth)<1e-6 and fish.bar.fading)
+        assert(fish.bar.capRight:IsShown() and math.abs(fish.fill.width-fullWidth)<1e-6 and not fish.bar.fading)
         page:Refresh()
-        assert(fish.bar.fading and not rows[1].bar:GetScript("OnUpdate"))
+        assert(not fish.bar.fading and not rows[1].bar:GetScript("OnUpdate"))
         tick(fish.bar,1.6)
         assert(not fish.bar.fading and not fish.bar:GetScript("OnUpdate"))
         table.remove(skills,5)
@@ -722,33 +800,60 @@ do
     function GetNumSkillLines() return 1 end
     function GetSkillLineInfo() return "Languages",1,nil end
     send(prof,"SPELLS_CHANGED")
-    assert(table.getn(prof.Tabs)==1 and prof.selectedTab==prof.overviewTab)
+    assert(sb.inProfessions and sb.selectedTab==sb.professionTab)
     assert(not rows[2].second:IsShown() and not rows[2].second.caption:IsShown())
     assert(not rows[1].main.action and not rows[1].bar:IsShown() and rows[5].note:IsShown())
     GetNumSkillLines,GetSkillLineInfo,GetSpellName,IsSpellPassive,CastSpell,PickupSpell=num,line,spell,passive,cast,pick
     send(prof,"TRADE_SKILL_SHOW")
     assert(not page:IsShown() and prof.recipeHost:IsShown() and prof.filterButton:IsShown())
+    GetNumSkillLines,GetSkillLineInfo=function() return 1 end,function() return "Cooking",nil,nil,1,0,0,75 end
+    assert(not prof.returnButton:IsShown() and prof.overviewTab:IsVisible() and not sb:IsShown() and prof:GetWidth()==964 and prof:GetHeight()==658)
+    call(prof.overviewTab,"OnClick")
+    assert(sb.inProfessions and page:IsVisible() and not prof:IsShown() and ToggleGameMenu==prior)
+    send(prof,"CRAFT_SHOW")
+    assert(not sb:IsShown() and prof:IsShown() and prof.recipeHost:IsVisible() and not prof.returnButton:IsShown() and prof.overviewTab:IsVisible())
+    ToggleGameMenu()
+    assert(sb.inProfessions and page:IsVisible() and not prof:IsShown())
+    send(prof,"CRAFT_CLOSE")
+    assert(sb.inProfessions and sb.selectedTab==sb.professionTab)
+    send(prof,"TRADE_SKILL_SHOW")
+    log("PASS: embedded profession page, manufacture return, enchant Escape and late close")
     for _,r in ipairs(rows) do assert(not r.bar:GetScript("OnUpdate") and r.fill.texture=="") end
     assert(prof.selectedTab==prof.Tabs[2])
-    GetNumSkillLines,GetSkillLineInfo=function() return 1 end,function() return "Cooking",nil,nil,1,0,0,75 end
     local previousClose,closed=CloseTradeSkill,0
     function CloseTradeSkill() closed=closed+1 end
     call(prof.overviewTab,"OnClick")
-    assert(closed==1 and page:IsShown() and prof.selectedTab==prof.overviewTab)
+    assert(closed==1 and page:IsShown() and sb.selectedTab==sb.professionTab)
     send(prof,"TRADE_SKILL_CLOSE")
-    assert(prof:IsShown() and rows[3].value:GetText()=="1 / 75")
+    assert(sb:IsShown() and rows[3].value:GetText()=="1 / 75")
     CloseTradeSkill=previousClose
     GetNumSkillLines,GetSkillLineInfo=num,line
     send(prof,"TRADE_SKILL_SHOW")
     assert(prof.recipeHost:IsShown() and not page:IsShown() and prof.selectedTab==prof.Tabs[2])
+    HideUIPanel,ShowUIPanel=hide,show
     showBook()
     call(sb.Tabs[1],"OnClick")
     log("PASS: profession book, Turtle lines, stale spell, drag, folding and tab recovery")
     dofile("tests/panel_matrix.lua")(log,"spellbook-professions",function(w,h)
         for i,r in ipairs(rows) do
-            assert(r.x>=16 and r.x+r:GetWidth()<=prof:GetWidth()-16 and -r.y+r:GetHeight()<=prof:GetHeight()-16)
-            if math.mod(i,2)==0 then assert(r.x>rows[i-1].x+rows[i-1]:GetWidth()) end
-            if i>2 then assert(-r.y > -rows[i-2].y+rows[i-2]:GetHeight()) end
+            assert(r.x>=16 and r.x+r:GetWidth()<=sb:GetWidth()-16 and -r.y+r:GetHeight()<=sb:GetHeight()-16)
+            if i>1 then assert(-r.y > -rows[i-1].y+rows[i-1]:GetHeight()) end
+            assert(r.bar.x+r.bar:GetWidth()<=r.small.x and -r.bar.y+r.bar:GetHeight()<=r:GetHeight())
+            assert(r.main.x+r.main:GetWidth()<=r.name.x and r.small.x+r.small:GetWidth()<=r:GetWidth())
+            if r.primary then
+                assert(r.small.caption.x+r.small.caption:GetWidth()<=r:GetWidth())
+                assert(r.small.x==r.second.x and -r.second.y+r.second.height<=-r.small.y)
+                for _,btn in ipairs({r.small,r.second}) do
+                    assert(btn.icon.uvLeft==4/64 and btn.icon.uvRight==60/64)
+                    assert(string.find(btn.rim.texture,"slot_neutral.tga",1,true) and btn.rim.width==btn.width+4)
+                end
+            else
+                for _,btn in ipairs({r.main,r.small}) do
+                    assert(btn.icon.uvLeft==4/64 and btn.icon.uvRight==60/64)
+                    assert(string.find(btn.rim.texture,"slot_neutral.tga",1,true) and btn.rim.width==btn.width+4)
+                end
+                assert(r.description:GetText()~="" and r.description.x+r.description:GetWidth()<=r.bar.x)
+            end
         end
         for _,panel in ipairs({prof,sb}) do
             local scale=panel:GetScale()
@@ -845,8 +950,8 @@ do
             local title=find(function(f) return f.parent==sb and f.content=="法术书" and f.y==-11 end)
             assert(title.x==(sb.filterReset:IsShown() and -24 or 0) and sb:GetHeight()==502,tostring(title.x))
         else
-            local title=find(function(f) return f.parent==panel and f.leftInset==58 end)
-            assert(title.x==-24 and title.y==-10.5)
+            local title=find(function(f) return f.parent==panel and f.y==-11 and f.x==0 and f.content end)
+            assert(title.content)
         end
     end
     log("PASS: profession and book title bounds, shared close art and mouse extent")
@@ -1547,7 +1652,7 @@ do
     send(prof,"TRADE_SKILL_SHOW")
     local output=find(function(f) return f.kind=="Button" and f.width==54 and f:GetScript("OnEnter") end)
     local mat=find(function(f) return f.reagentIndex==1 and f.kind=="Button" end)
-    local desc=find(function(f) return f.content=="Description" and f.width==460 end)
+    local desc=find(function(f) return f.content=="Description" and f.width==500 end)
     assert(desc.y-desc:GetHeight()>=-242 and desc:GetHeight()>0,"description covers materials")
     assert(quantity.parent.width>=48 and row(1).countText.content=="[8]")
     local function check(widget,link)
@@ -2155,6 +2260,7 @@ do
         refresh()
         local output=find(function(w) return w.kind=="Button" and w.width==54 and w:GetScript("OnEnter") end)
         local count=find(function(w) return w.parent==output.parent and w.content=="×2-4" end)
+        local heading=find(function(w) return w.parent==output.parent and w.width==440 and w.to==output end)
         for _,w in ipairs(frames) do
             assert(w.parent~=output or w.fillAlpha~=.82, "output count covers quality ring")
         end
@@ -2183,6 +2289,7 @@ do
             assert(edge.uvLeft==0 and edge.uvRight==1 and edge.uvTop==0 and edge.uvBottom==1)
             assert(border.opacity==(case[2]=="neutral" and .65 or case[2]=="green" and .90 or 1))
             assert(edge.opacity==1,"output ring must hide crop edges for every quality")
+            if case[2]=="green" then assert(heading.g==1 and heading.r<.2 and heading.b==0) end
             assert(border.uvLeft==12/64 and border.uvTop==12/64 and border.uvRight==52/64 and border.uvBottom==52/64)
         end
         quality=""
@@ -2235,12 +2342,12 @@ do
         switch()
         local label=find(function(w) return w.content=="材料" and w.x==28 end)
         local divider=find(function(w) return w.to==label and w.gradient=="HORIZONTAL" end)
-        local footer=find(function(w) return w.content=="还缺 1 种材料" and w.edge=="BOTTOMLEFT" end)
-        assert(label.y==-166 and divider:IsVisible() and divider.height==1)
+        local footer=find(function(w) return w.content=="还缺 1 种材料" and w.edge=="RIGHT" end)
+        assert(label.y==-166 and divider:IsVisible() and divider.height==1 and divider.width==380 and footer.to==label)
         assert(status.content=="需要: |cffffce73烹饪用火（待确认）|r" and create.disabled)
         owned=1
         send(prof,"BAG_UPDATE"); tick(prof,.2)
-        assert(footer.content=="请在烹饪用火旁制作" and not create.disabled)
+        assert(footer.content=="请在烹饪用火旁制作" and not create.disabled and footer.edge=="BOTTOMLEFT" and divider.width==502)
         fire=0
         tick(prof,.41)
         assert(footer.content=="请靠近烹饪用火" and create.disabled and label.y==-166)
@@ -2278,10 +2385,18 @@ do
         switch()
         assert(label.y==-250 and footer.content=="还缺 8 种材料")
         local last=find(function(w) return w.reagentIndex==8 end)
-        assert(last.parent.y==-130 and last.parent.x==190)
+        assert(last.parent.y==-62 and last.parent.x==380)
         desc,mats,owned=nil,3,8
         switch()
         assert(label.y==-166 and footer.content=="" and not last.parent:IsShown())
+        local third=find(function(w) return w.reagentIndex==3 and w:IsVisible() end)
+        assert(third.parent.x==0 and third.parent.y==-116)
+        desc="使用：使你的生命值上限提高120点，持续1小时。CD: 3 sec"
+        local effect=find(function(f) return f.parent==label.parent and f.width==500 and f.GetStringHeight end)
+        effect.measuredHeight=0
+        switch()
+        assert(label.y==-166 and effect.height>0 and effect.height<50)
+        effect.measuredHeight=nil
         desc="迟到的说明 30 秒"
         send(prof,"TRADE_SKILL_UPDATE"); tick(prof,.2)
         assert(label.y==-166 and label.parent.info.body==desc and label.parent.info:IsShown())
@@ -2309,8 +2424,8 @@ do
     call(create,"OnClick")
     call(all,"OnClick")
     assert(attempts==0 and line.content=="5/10" and create.disabled and all.disabled)
-    local footer=find(function(w) return w.content=="还缺 1 种材料" and w.edge=="BOTTOMLEFT" end)
-    assert(footer:IsVisible() and footer.to==labeled("追踪配方").to and footer.x==48)
+    local footer=find(function(w) return w.content=="还缺 1 种材料" and w.edge=="RIGHT" end)
+    assert(footer:IsVisible() and footer.to.content=="材料" and footer.x==510)
     assert(slot.shortage.content=="缺 5" and slot.shortage:IsShown() and slot.shortageBg:IsShown())
     assert(slot.nameText.r==1 and slot.shortage.r==1 and slot.shortage.g<.7 and slot.shortage.x==8)
     call(slot.iconFrame,"OnEnter")
@@ -3061,7 +3176,7 @@ do
         local desc=GetTradeSkillDescription
         function GetTradeSkillDescription() return string.rep("Long effect ",50) end
         pin(6,1)
-        assert(summary:IsVisible() and summary.at=="LEFT" and summary.edge=="RIGHT" and summary.width==444)
+        assert(summary:IsVisible() and summary.at=="LEFT" and summary.edge=="RIGHT" and summary.width==362)
         call(close,"OnClick")
         assert(not summary:IsShown())
         GetTradeSkillDescription=desc

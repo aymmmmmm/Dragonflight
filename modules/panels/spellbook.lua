@@ -141,6 +141,7 @@ function I:Book(book,host)
         end
     end)
     worker:SetScript("OnUpdate",function()
+        if book.inProfessions then return end
         local now=GetTime()
         if not drag and (worker.tick or 0)>now then return end
         worker.tick=now+.06
@@ -331,8 +332,11 @@ DFUI:NewMod("SpellBook", 5, function()
     rightStrip:SetHeight(483)
 
     -- 纸页已延伸至标题下沿，头像与外圈须在同一层一起盖过纸页。
-    spellbook.edges[1]:SetParent(contentHost)
-    spellbook.portrait:SetParent(contentHost)
+    local emblem = CreateFrame("Frame",nil,spellbook)
+    emblem:SetAllPoints(spellbook)
+    emblem:SetFrameLevel(contentHost:GetFrameLevel()+1)
+    spellbook.edges[1]:SetParent(emblem)
+    spellbook.portrait:SetParent(emblem)
     local function RefreshBookIcon()
         local icon = spellbook.portrait
         local size = DFUI.ItemArt.Portrait(icon, "Interface\\Icons\\INV_Misc_Book_09", 56)
@@ -386,6 +390,7 @@ DFUI:NewMod("SpellBook", 5, function()
     end)
     spellbook:SetScript("OnHide", function()
         filling=nil
+        spellbook:LeaveProfessionPage()
         if spellbook.filterMenu then spellbook.filterMenu:Hide() end
         if spellbook.hovered then spellbook.hovered:LeaveSpell() end
         spellbook:ClearSearch()
@@ -412,7 +417,7 @@ DFUI:NewMod("SpellBook", 5, function()
     end
     spellbook:EnableMouseWheel(true)
     spellbook:SetScript("OnMouseWheel", function()
-        if arg1 ~= 0 then TurnPage(arg1 > 0 and -1 or 1) end
+        if not spellbook.inProfessions and arg1 ~= 0 then TurnPage(arg1 > 0 and -1 or 1) end
     end)
 
     -- 6. 过滤状态（用 boolean 变量，不依赖 widget GetChecked）
@@ -432,6 +437,7 @@ DFUI:NewMod("SpellBook", 5, function()
     spellbook.pages = {}
     spellbook.tabNames = {}
     function spellbook:SelectBookPage(index)
+        self:LeaveProfessionPage()
         self:ClearSearch()
         self.selectedTabIndex = index
         self.bookType = index == "pet" and BOOKTYPE_PET or BOOKTYPE_SPELL
@@ -1482,6 +1488,7 @@ DFUI:NewMod("SpellBook", 5, function()
     -- 形态仍可施放、拖动，只收起亮金内缘。
     local formNames = {}
     function spellbook:UpdateSpellDisplay()
+        if self.inProfessions then return end
         if filling=="spells" then return end
         if self.ResetActionHover then self:ResetActionHover() end
         if self.locator then self.locator:Hide() end
@@ -1773,7 +1780,11 @@ DFUI:NewMod("SpellBook", 5, function()
             previous = tab
         end
         self.bookTab = AcquireTab(L.TITLE, function()
-            spellbook:SelectBookPage(spellbook:PlayerCategory())
+            local index=spellbook:PlayerCategory()
+            if spellbook.inProfessions and spellbook.bookType==BOOKTYPE_SPELL then
+                index=spellbook.selectedTabIndex
+            end
+            spellbook:SelectBookPage(index)
             spellbook:UpdateSpellDisplay()
         end, 90, 2)
 
@@ -1781,23 +1792,7 @@ DFUI:NewMod("SpellBook", 5, function()
         self.professionTab = nil
         if DFUI.CreateProfessionOverview and DFUI:GetTempDB("TradeSkill","enabled") ~= false then
             self.professionTab = AcquireTab(DFUI.ProfessionEntryLabel, function()
-                -- This shortcut is not a book page. Restore the actual selection before closing.
-                spellbook:CreateDynamicTabs(true)
-                if DFUI.OpenProfessionOverview then
-                    HideUIPanel(SpellBookFrame)
-                    -- OnHide already restored the real category/page behind a search result.
-                    local index,page=spellbook.selectedTabIndex,spellbook.currentPage
-                    local category=spellbook.tabNames[index]
-                    DFUI.OpenProfessionOverview(function()
-                        spellbook:CreateDynamicTabs(true)
-                        if category and spellbook.tabNames[index]==category then
-                            spellbook:SelectBookPage(index)
-                            spellbook.currentPage=page
-                        end
-                        SpellBookFrame.bookType=spellbook.bookType
-                        ShowUIPanel(SpellBookFrame)
-                    end)
-                end
+                if DFUI.OpenProfessionOverview then DFUI.OpenProfessionOverview() end
             end, 90, 2)
         end
         local petTabText = L.PET
@@ -1841,12 +1836,16 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     function spellbook:SyncBookTabs()
-        local selected = self.bookType == BOOKTYPE_PET and self.petTab or self.bookTab
+        local selected = self.inProfessions and self.professionTab
+            or (self.bookType == BOOKTYPE_PET and self.petTab or self.bookTab)
+        if self.inProfessions then
+            for _,tab in ipairs(self.rightTabs) do tab:Hide() end
+        end
         if self.selectedTab and self.selectedTab ~= selected then self.selectedTab:SetSelected(false) end
         self.selectedTab = selected
         selected:SetSelected(true)
         local side = self.sideByIndex[self.selectedTabIndex]
-        self:SelectRightTab(side and side:GetID())
+        self:SelectRightTab(not self.inProfessions and side and side:GetID() or nil)
         SpellBookFrame.bookType = self.bookType
     end
 
@@ -2016,7 +2015,8 @@ DFUI:NewMod("SpellBook", 5, function()
                 toggle:SetPoint("TOPRIGHT", spellbook, "TOPRIGHT", -offset, -1)
                 previousOffset = offset
             end
-            if width ~= previousWidth or moved then
+            if width ~= previousWidth or moved or title.professionTitle then
+                title.professionTitle=nil
                 searchTrim:SetWidth(width)
                 search:SetWidth(width-5)
                 search.center:SetWidth(width-16)
@@ -2150,6 +2150,48 @@ DFUI:NewMod("SpellBook", 5, function()
         end
         spellbook:UpdateSpellDisplay()
     end)
+
+    function spellbook:ShowProfessionPage()
+        local panel=DFUI_ProfessionFrame
+        if not panel or not self.professionTab then return end
+        if self.hovered then self.hovered:LeaveSpell() end
+        self.filterMenu:Hide()
+        self:ClearSearch()
+        local page=panel:BookPage(self)
+        page.paperInset=inset
+        if self.ResetActionHover then self:ResetActionHover() end
+        self.inProfessions=true
+        self:SyncBookTabs()
+        contentHost:Hide()
+        -- 两页共用凹槽，只切换内部纸张，保留四边和角件。
+        mainPage:Hide()
+        rightStrip:Hide()
+        for _,part in ipairs(page.paperParts) do part:Show() end
+        self.filterButton:Hide()
+        searchTrim:Hide()
+        title:ClearAllPoints()
+        title:SetPoint("CENTER",self,"TOP",0,-11)
+        title.professionTitle=true
+        title:SetText(DFUI.ProfessionEntryLabel)
+        page:Show()
+        page:Refresh()
+    end
+
+    function spellbook:LeaveProfessionPage()
+        if not self.inProfessions then return end
+        self.inProfessions=nil
+        self.professionPage:Hide()
+        for _,part in ipairs(self.professionPage.paperParts) do part:Hide() end
+        title:SetText(L.TITLE)
+        self.filterButton:Show()
+        searchTrim:Show()
+        mainPage:Show()
+        rightStrip:Show()
+        contentHost:Show()
+        for _,tab in pairs(self.sideByIndex) do tab:Show() end
+        self:SyncBookTabs()
+        self:SyncFilters()
+    end
 
     -- 9b. 客户端 SpellBookSkillLineTabTemplate 与巨龙共用 32×32 按钮、底纹、提示和高亮。
     spellbook.rightTabs = {}

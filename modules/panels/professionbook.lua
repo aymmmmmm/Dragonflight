@@ -2,15 +2,25 @@ setfenv(1, DFUI:GetEnv())
 
 local root=DFUI:GetInfoOrCons("tex").."panels\\"
 local art=root.."df\\professions\\"
--- C60 artwork is separate from the continuous card background. Each sheet
--- contains five 244x126 illustrations and a spare cell for shared UI textures.
-local sheet1,sheet2=art.."overview.tga",art.."overview2.tga"
-local cards={Alchemy=0,Blacksmithing=1,Enchanting=2,Engineering=3,Herbalism=4,
-    Leatherworking=5,Mining=6,Skinning=7,Tailoring=8,Jewelcrafting=9}
+local sheet2=art.."overview2.tga"
+local atlas=art.."professionsbook.blp"
+local primaryKeys={Alchemy=true,Blacksmithing=true,Enchanting=true,Engineering=true,Herbalism=true,
+    Leatherworking=true,Mining=true,Skinning=true,Tailoring=true,Jewelcrafting=true}
 local secondary={"Cooking","Fishing","First Aid","Survival"}
+local descriptions={
+    zhCN={"制作食物","使用鱼竿钓鱼","制作绷带","学习野外生存技巧"},
+    zhTW={"製作食物","使用釣竿釣魚","製作繃帶","學習野外生存技巧"},
+    enUS={"Prepare food","Catch fish","Make bandages","Learn wilderness skills"},
+    deDE={"Essen zubereiten","Fische fangen","Verbände herstellen","In der Wildnis überleben"},
+    frFR={"Préparer des repas","Pêcher du poisson","Créer des bandages","Survivre en pleine nature"},
+    esES={"Preparar comida","Pescar con caña","Fabricar vendas","Sobrevivir en la naturaleza"},
+    ruRU={"Приготовление пищи","Ловля рыбы","Создание бинтов","Выживание в дикой природе"},
+    koKR={"음식 만들기","물고기 낚기","붕대 만들기","야외 생존 기술 배우기"},
+}
+local notes=descriptions[GetLocale()] or descriptions.enUS
 local supported={}
 for _,key in ipairs(secondary) do supported[key]=true end
-for key in pairs(cards) do supported[key]=true end
+for key in pairs(primaryKeys) do supported[key]=true end
 local labels={
     zhCN={"专业","专业技能","次要专业","主专业","尚未学习","烹饪","钓鱼","急救","生存技能","熟练度未知"},
     zhTW={"專業","專業技能","次要專業","主專業","尚未學習","烹飪","釣魚","急救","生存技能","熟練度未知"},
@@ -71,7 +81,7 @@ local function collect()
     local function add(key,name)
         if not skills[key] then
             skills[key]={key=key,name=name}
-            if cards[key] then table.insert(primary,skills[key]) end
+            if primaryKeys[key] then table.insert(primary,skills[key]) end
         end
         return skills[key]
     end
@@ -142,8 +152,12 @@ local function label(parent,x,y,width,size,dark)
     local fs=place(parent:CreateFontString(nil,"OVERLAY"),parent,x,y,width,math.ceil(size/parent.bookScale)+6)
     fs:SetFont(DFUI.Typography.face,DFUI.Typography.PanelSize(size,parent.bookScale),"")
     fs:SetJustifyH("LEFT")
-    if dark then fs:SetTextColor(.87,.81,.71) else fs:SetTextColor(1,.83,.28) end
-    DFUI.Typography.Shadow(fs)
+    if dark and not parent.fallback then
+        fs:SetTextColor(.19,.09,.035)
+    else
+        fs:SetTextColor(1,.82,0)
+        DFUI.Typography.Shadow(fs)
+    end
     return fs
 end
 
@@ -151,15 +165,31 @@ local function makeButton(parent,x,y,size)
     local b=place(CreateFrame("Button",nil,parent),parent,x,y,size,size)
     b.icon=b:CreateTexture(nil,"ARTWORK")
     b.icon:SetAllPoints(b)
-    b.icon:SetTexCoord(.07,.93,.07,.93)
-    local edge=b:CreateTexture(nil,"OVERLAY")
-    edge:SetTexture(sheet2)
-    edge:SetTexCoord(264/512,384/512,338/512,458/512)
-    local rim=size>=50 and 6 or 4
-    edge:SetWidth(size+2*rim)
-    edge:SetHeight(size+2*rim)
-    b.rim=edge
-    edge:SetPoint("CENTER",b,"CENTER",0,0)
+    -- ProfessionButtonTemplate displays the complete icon, including its own bevel.
+    if parent.fallback or size>=50 then
+        b.icon:SetTexCoord(.07,.93,.07,.93)
+        local edge=b:CreateTexture(nil,"OVERLAY")
+        if parent.fallback then
+            edge:SetTexture(sheet2)
+            edge:SetTexCoord(264/512,384/512,338/512,458/512)
+            local rim=size>=50 and 6 or 4
+            edge:SetWidth(size+2*rim)
+            edge:SetHeight(size+2*rim)
+        else
+            edge:SetTexture(atlas)
+            edge:SetTexCoord(111/256,185/256,19/128,93/128)
+            edge:SetWidth(70)
+            edge:SetHeight(70)
+        end
+        b.rim=edge
+        edge:SetPoint("CENTER",b,"CENTER",0,0)
+    else
+        -- 旧端快捷与副业图标自带的边缘样式不一，沿用专业材料格的中性金属框。
+        DFUI.ItemArt.Icon(b.icon)
+        b.rim=b:CreateTexture(nil,"OVERLAY")
+        DFUI.ItemArt.Border(b.rim,1)
+        DFUI.ItemArt.FitBorder(b.rim,b,size)
+    end
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
     b:RegisterForDrag("LeftButton")
     local function valid()
@@ -192,43 +222,121 @@ local function makeButton(parent,x,y,size)
     return b
 end
 
+-- Keep the 10.1 spine and primary panels continuous across the four secondary rows.
+local warned
+local function paper(page)
+    -- 1.12 热重载可能看不到进程启动后新增的文件。整套验证后才切换 UV。
+    -- 与技能页使用同一个工厂内框和 ARTWORK 层，四角的 OVERLAY 始终在纸张前面。
+    local function sheet(x,y,w,h)
+        local host=page.paperInset or page
+        local part=host:CreateTexture(nil,page.paperInset and "ARTWORK" or "BACKGROUND")
+        if page.paperInset then part:SetDrawLayer("ARTWORK",2) end
+        table.insert(page.paperParts,part)
+        return place(part,page,x,y,w,h)
+    end
+    local probe=page:CreateTexture(nil,"BACKGROUND")
+    probe:Hide()
+    for _,file in ipairs({"professions-book-left.blp","professions-book-right.blp",
+        "professionsbook.blp","professions-progress-fill.blp"}) do
+        probe:SetTexture(nil)
+        if not DFUI.TrySetTexture(probe,art..file) then
+            page.fallback=true
+            if not warned and DEFAULT_CHAT_FRAME then
+                warned=true
+                DEFAULT_CHAT_FRAME:AddMessage("DFUI 专业书页未加载 "..file.."，已使用备用外观。请完全退出游戏后重启客户端。")
+            end
+            sheet(7,27,484,483):SetTexture(root.."spellbook_retail_page1.tga")
+            sheet(491,27,42,483):SetTexture(root.."spellbook_retail_page2.tga")
+            return
+        end
+    end
+    probe:SetTexture(nil)
+    -- 左图前 68 像素含书脊和绿书签，单独连续采样。仅中间的副业纸纹重复。
+    -- 两片均为 512 高，底部 18 行透明。右片有效宽度为 21 / 32。
+    local left=art.."professions-book-left.blp"
+    local right=art.."professions-book-right.blp"
+    local function piece(path,x,y,w,h,u,v,top,bottom)
+        local t=sheet(x,y,w,h)
+        t:SetTexture(path)
+        t:SetTexCoord(u,v,top/512,bottom/512)
+    end
+    local split=68/512
+    piece(left,7,27,64,424,0,split,0,459)
+    piece(right,500,27,20,424,0,21/32,0,459)
+    local function strip(y,h,top,bottom)
+        piece(left,71,y,429,h,split,1,top,bottom)
+    end
+    strip(27,216,0,235)
+    strip(243,52,235,311)
+    strip(295,52,311,387)
+    -- 10.1 已移除急救。旧版书页底行保留血滴图案，横向一次采样，避免跨列拼接。
+    local firstAid=art.."book-firstaid-source.blp"
+    if DFUI.TrySetTexture(probe,firstAid) then
+        piece(firstAid,71,347,429,52,split,1,405,459)
+    else
+        -- 热重载未识别新文件时，保留完整行与边线。
+        strip(347,52,311,387)
+    end
+    probe:SetTexture(nil)
+    strip(399,52,387,459)
+    -- 与法术书共用 inset，底边在 24 + 473 - 3 = 494 处开始。
+    piece(left,7,451,493,43,0,1,459,494)
+    piece(right,500,451,20,43,0,21/32,459,494)
+end
+
 local function makeRow(page,i)
     local main=i<=2
-    local x=26+math.mod(i-1,2)*463
-    local y=main and 94 or (i<=4 and 384 or 510)
-    local row=place(CreateFrame("Frame",nil,page),page,x,y,449,main and 232 or 114)
+    local y=main and (64+(i-1)*86) or (243+(i-3)*52)
+    local row=place(CreateFrame("Frame",nil,page),page,74,y,424,main and 80 or 50)
     row.bookScale=page.bookScale
     row.primary=main
-    row.bg=row:CreateTexture(nil,"BACKGROUND")
-    row.bg:SetAllPoints(row)
+    row.fallback=page.fallback
+    if row.fallback then
+        local bg=row:CreateTexture(nil,"BACKGROUND")
+        bg:SetAllPoints(row)
+        if main then
+            bg:SetTexture(art.."overview.tga")
+            bg:SetTexCoord(260/512,508/512,338/512,492/512)
+        else
+            local top=2+(i-3)*128
+            bg:SetTexture(art.."overview-secondary.tga")
+            bg:SetTexCoord(2/512,452/512,top/512,(top+114)/512)
+        end
+    end
+    row.main=makeButton(row,main and 7 or 14,main and 7 or 10,main and 68 or 32)
+    if main and not row.fallback then
+        row.main.icon:SetBlendMode("BLEND")
+    end
+    row.name=label(row,main and 98 or 62,main and 0 or 3,main and 175 or 168,main and 14 or 13,not main)
+    row.note=label(row,main and 98 or 235,main and 40 or 16,main and 144 or 145,13,not main)
     if main then
-        row.bg:SetTexture(sheet1)
-        row.bg:SetTexCoord(260/512,508/512,338/512,492/512)
-        row.illustration=place(row:CreateTexture(nil,"BORDER"),row,193,15,244,126)
+        row.note:SetTextColor(1,.96,.85)
+        -- PrimaryProfessionTemplate stacks both actions in one right-hand column.
+        local function actionButton(y)
+            local btn=makeButton(row,278,y,38)
+            btn:SetHitRectInsets(0,-104,0,0)
+            btn.caption=label(row,321,y+3,98,12)
+            btn.nameFrame=place(row:CreateTexture(nil,"BORDER"),row,317,y,103,39)
+            if not row.fallback then btn.nameFrame:SetTexture(atlas) end
+            btn.nameFrame:SetTexCoord(1/256,109/256,19/128,60/128)
+            btn.nameFrame:SetAlpha(.8)
+            return btn
+        end
+        row.second=actionButton(2)
+        row.small=actionButton(41)
     else
-        local top=2+(i-3)*128
-        row.bg:SetTexture(art.."overview-secondary.tga")
-        row.bg:SetTexCoord(2/512,452/512,top/512,(top+114)/512)
+        row.small=makeButton(row,378,10,32)
+        row.description=label(row,62,26,171,11,true)
+        row.description:SetText(DFUI.TruncateToWidth(notes[i-2],171,row.description))
+        row.note:SetJustifyH("RIGHT")
     end
-    row.main=makeButton(row,main and 32 or 24,32,main and 66 or 50)
-    local left=main and 118 or 92
-    row.name=label(row,left,main and 29 or 25,main and 298 or 215,main and 23 or 17,not main)
-    row.note=label(row,left,main and 68 or 58,main and 298 or 215,15,true)
-    row.small=makeButton(row,main and 36 or 379,main and 176 or 39,main and 38 or 34)
-    if main then
-        row.second=makeButton(row,242,176,38)
-        row.small:SetHitRectInsets(-3,-149,-4,-4)
-        row.second:SetHitRectInsets(-3,-149,-4,-4)
-        row.small.caption=label(row,87,183,146,14)
-        row.second.caption=label(row,294,183,137,14)
-    end
-    local bar=page.createRankBar(row,DFUI.Typography.PanelSize(13,page.bookScale),main and 394 or 208)
-    bar:SetPoint("TOPLEFT",row,"TOPLEFT",main and 27 or 90,main and -123 or -60)
+    local bar=page.createRankBar(row,DFUI.Typography.PanelSize(11,page.bookScale),main and 127 or 128,true)
+    bar:SetPoint("TOPLEFT",row,"TOPLEFT",main and 97 or 237,main and -60 or -16)
     row.bar,row.fill,row.value=bar,bar.fill,bar.value
     return row
 end
 
-local function bind(btn,action,caption)
+local function bind(btn,action)
     if GameTooltip:IsOwned(btn) and (not action or not btn.action or action.name~=btn.action.name) then
         GameTooltip:Hide()
     end
@@ -237,40 +345,46 @@ local function bind(btn,action,caption)
         btn.icon:SetTexture(action.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
         btn:Show()
         if btn.caption then
-            btn.caption:SetText(DFUI.TruncateToWidth(caption or action.name,136,btn.caption))
+            btn.nameFrame:Show()
+            btn.caption:SetText(DFUI.TruncateToWidth(action.name,btn.caption:GetWidth(),btn.caption))
             btn.caption:Show()
         end
     else
         btn:Hide()
-        if btn.caption then btn.caption:Hide() end
+        if btn.caption then btn.caption:Hide(); btn.nameFrame:Hide() end
     end
 end
 
 local function render(row,entry,key,name,collapsed)
     local main=row.primary
-    if main then
-        local card=cards[key] or 9
-        local slot=math.mod(card,5)
-        local x,y=6+math.mod(slot,2)*256,6+math.floor(slot/2)*166
-        row.illustration:SetTexture(card<5 and sheet1 or sheet2)
-        row.illustration:SetTexCoord(x/512,(x+244)/512,y/512,(y+126)/512)
-        if entry then row.illustration:Show() else row.illustration:Hide() end
-    end
-    row.name:SetText(DFUI.TruncateToWidth(name,main and 298 or 215,row.name))
+    row.name:SetText(DFUI.TruncateToWidth(name,row.name:GetWidth(),row.name))
     local action=entry and entry.action
     if GameTooltip:IsOwned(row.main) and (not action or not row.main.action or action.name~=row.main.action.name) then GameTooltip:Hide() end
     row.main.action=action
-    row.main.icon:SetTexture("Interface\\Icons\\"..(DFUI.SkillLineIcons[key] or "INV_Misc_QuestionMark"))
-    row.main.icon:SetAlpha(entry and 1 or .55)
-    row.main.rim:SetAlpha(entry and 1 or .65)
+    local texture="Interface\\Icons\\"..(DFUI.SkillLineIcons[key] or "INV_Misc_QuestionMark")
+    if main and not row.fallback then
+        local size=DFUI.ItemArt.Portrait(row.main.icon,texture,68)
+        -- 旧端职业图标为彩色，直接 ADD 会使图章高光过曝。
+        if row.main.icon.SetDesaturated then row.main.icon:SetDesaturated(true) end
+        row.main.icon:SetVertexColor(.85,.65,.46)
+        row.main.icon:ClearAllPoints()
+        row.main.icon:SetWidth(size)
+        row.main.icon:SetHeight(size)
+        row.main.icon:SetPoint("CENTER",row.main,"CENTER",0,0)
+    else row.main.icon:SetTexture(texture) end
+    -- 普通混合保留图标明暗，不把皮革底色累加到高光。
+    local stampAlpha=main and not row.fallback and .68 or 1
+    row.main.icon:SetAlpha(stampAlpha*(entry and 1 or .55))
+    if main or row.fallback then row.main.rim:SetAlpha(entry and 1 or .65)
+    else row.main.rim:SetAlpha(entry and .65 or .40) end
     row.main:EnableMouse(action~=nil)
     local shortcut=entry and entry.shortcut
-    local caption
-    if main and shortcut and shortcut.name==name and C[8] and key~="Skinning" and key~="Herbalism" then
-        caption=C[8]..name
+    if main then
+        bind(row.small,shortcut)
+        bind(row.second,entry and entry.second)
+    else
+        bind(row.small,shortcut~=action and shortcut or nil)
     end
-    bind(row.small,shortcut,caption)
-    if main then bind(row.second,entry and entry.second) end
     if entry and entry.rank and entry.cap and entry.cap>0 then
         local tier=math.ceil(entry.cap/75)
         if main and tier>=1 and tier<=5 and math.mod(entry.cap,75)==0 then
@@ -282,7 +396,7 @@ local function render(row,entry,key,name,collapsed)
         row.bar:Update(key,entry.rank,entry.cap,caption)
     else
         row.bar:Reset()
-        row.note:SetText((entry or collapsed) and L[10] or L[5])
+        row.note:SetText(DFUI.TruncateToWidth((entry or collapsed) and L[10] or L[5],row.note:GetWidth(),row.note))
         row.note:Show()
     end
 end
@@ -290,29 +404,20 @@ end
 function DFUI.CreateProfessionOverview(panel,createRankBar)
     local page=CreateFrame("Frame",nil,panel)
     page.bookScale=panel:GetScale()
-    page:SetAllPoints(panel)
+    page:SetWidth(527)
+    page:SetHeight(502)
+    page:SetPoint("CENTER",panel,"CENTER",0,0)
     page:SetFrameLevel(panel:GetFrameLevel()+2)
     page.tabLabel,page.heading=C[1],L[2]
     page:Hide()
     page.rows={}
+    page.paperParts={}
     page.createRankBar=createRankBar
     page:SetScript("OnHide",function()
         for _,row in ipairs(page.rows) do row.bar:Reset() end
     end)
-    local function section(text,y)
-        local heading=label(page,312,y,340,18)
-        heading:SetText(text)
-        heading:SetJustifyH("CENTER")
-        -- Both rules clear the return button vertically, including at its full width.
-        local width=230
-        for _,x in ipairs({307-width,657}) do
-            local rule=place(page:CreateTexture(nil,"ARTWORK"),page,x,y+14,width,1)
-            rule:SetTexture(.82,.61,.28,.65)
-        end
-    end
-    section(C[2],52)
-    section(L[3],341)
     function page:Refresh()
+        if not self.rows[1] then paper(self) end
         local primary,skills,foldedPrimary,foldedSecondary=collect()
         for i=1,6 do
             local row=self.rows[i]
