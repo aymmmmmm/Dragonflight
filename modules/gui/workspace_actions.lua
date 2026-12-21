@@ -70,8 +70,10 @@ function W:Feedback(text,status)
     if self.undo and not self.v2 then self.undoBtn:Show() else self.undoBtn:Hide() end
     local tint=status=="error" and {1,.58,.55} or status=="ok" and {.5,.85,.73} or {.95,.74,.46}
     self.notice:SetTextColor(unpack(tint))
-    self.notice:SetText(DFUI.TruncateToWidth(text or "",self.width-680,self.notice))
     if self.bar then self:Footer() end
+    local width=self.width-680
+    if self.bar and self.bar[4]:IsShown() then width=416-245-10 end
+    self.notice:SetText(DFUI.TruncateToWidth(text or "",width,self.notice))
 end
 function W:ProfileChanged()
     if self.v2 then self.draft=nil self:LeaveReview() end

@@ -9,10 +9,16 @@ local function at(f,p,x,y,w,h)
     if h then f:SetHeight(h) end
     return f
 end
-local function action(p,text,x,y,width,fn)
+local function action(p,text,x,y,width,fn,primary)
     local b=at(T.CreateButton(p,text,width,22,true,DFUI.Typography.gold),p,x,y)
-    skin.Button(b,true)
+    skin.Button(b,primary)
     b:SetScript("OnClick",fn)
+    return b
+end
+-- Align secondary actions with the footer. The extra height is texture padding.
+local function toolbarAction(parent,text,x,width,fn)
+    local b=action(parent,text,x,10,width,fn)
+    b:SetHeight(32)
     return b
 end
 local function set(b,text,fn)
@@ -132,6 +138,7 @@ function W:Navigation()
         if heading then
             self.buttons[name]=b
             b:EnableMouse(false)
+            b.text:SetTextColor(unpack(DFUI.Typography.white))
         else
             self.objectButtons[name]=b
             b:SetScript("OnClick",function() W:Open(name) end)
@@ -198,10 +205,9 @@ function W:InitV2(home)
     local b=self.base
     local title=b.titleFrame
     b.dragonText:SetText("DFUI 选项")
-    -- Same-scene measurements of the 10.1 FlatPanelBackgroundTemplate.
     -- Only tint the two background textures. Controls keep full opacity.
     for _,fill in ipairs({b.titleFill,b.leftTex}) do
-        fill:SetVertexColor(77/255,76/255,82/255,.82)
+        fill:SetVertexColor(32/255,29/255,30/255,.86)
     end
     home.minBtn:Hide()
     local main=b.mainFrame
@@ -219,7 +225,7 @@ function W:InitV2(home)
     at(self.settingsTab,title,32,27,72,37)
     at(S.recentButton,title,110,27,88,37)
     at(S.changedButton,title,204,27,134,37)
-    self.editor=action(title,"编辑模式",350,34,96,function() S:Jump({action="editor"}) end)
+    self.editor=action(title,"编辑模式",350,34,96,function() S:Jump({action="editor"}) end,true)
     at(self.back,title,451,34,94,22)
     -- 10.1 UIPanelCloseButtonNoScripts uses a 24-unit square.
     self.titleClose=home.closeBtn
@@ -232,9 +238,15 @@ function W:InitV2(home)
     self.footer:SetHeight(44)
     at(self.closeBtn,self.footer,808,6,96,22)
     self.bar={}
-    for i=1,4 do self.bar[i]=action(self.footer,"",808-98*i,6,96) end
+    -- The dropdown artwork has 12 pixels of transparent padding on each
+    -- vertical edge. Center its 20-unit face on the 22-unit Close button.
+    for i=1,4 do
+        self.bar[i]=action(self.footer,"",808-98*i,1,96)
+        self.bar[i]:SetHeight(32)
+    end
     self.plateTab,self.plateScroll=1,{}
     self.tabStrip=CreateFrame("Frame",nil,self.body)
+    skin.Divider(self.tabStrip,0,36)
     self.tabs={}
     local x=0
     for i,name in ipairs(tabs) do
@@ -250,8 +262,8 @@ function W:InitV2(home)
         self.tabs[i]=btn
         x=x+w+5
     end
-    self.historyButton=action(self.body,"恢复记录",549,15,96,function() W:Review("history") end)
-    self.modeButton=at(T.CreateIndiDropDown(self.body,nil,{"full","basic"},122,24,function(v)
+    self.historyButton=toolbarAction(self.body,"恢复记录",549,96,function() W:Review("history") end)
+    self.modeButton=at(T.CreateIndiDropDown(self.body,nil,{"full","basic"},122,32,function(v)
         if v==DFUI.tempDB.Nameplates.renderMode then return end
         W.modeButton.selectedValue=DFUI.tempDB.Nameplates.renderMode
         W.modeButton.text:SetText(W.modeButton.choiceLabel(W.modeButton.selectedValue))
@@ -262,12 +274,12 @@ function W:InitV2(home)
             S:Sync(S.entries["Nameplates.renderMode"])
             W:Open("姓名板")
         end)
-    end),self.body,152,14)
+    end),self.body,152,10)
     self.modeButton.choiceLabel=function(v) return v=="full" and "完整模式" or "基础模式" end
     self:Skin(self.modeButton)
     if not self.modeButton.dfMenuArrow then skin.MenuArrow(self.modeButton) end
-    self.styles=action(self.body,"预设与样式",446,15,96,function() W:Review("styles") end)
-    self.reviewBack=action(self.body,"返回",0,15,64,function() W:Review() end)
+    self.styles=toolbarAction(self.body,"预设与样式",446,96,function() W:Review("styles") end)
+    self.reviewBack=toolbarAction(self.body,"返回",0,64,function() W:Review() end)
     self.reviewBack:Hide()
     local strip=at(CreateFrame("Frame",nil,self.body),self.body,0,54,645,34)
     strip:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
@@ -406,7 +418,7 @@ function W:Toolbar(top)
     if self.homeFavorites then self.homeFavorites:Hide() end
     if name=="概览" then
         if not self.homeFavorites then
-            self.homeFavorites=action(self.body,"我的收藏",549,15,96,function() W:Open("我的收藏") end)
+            self.homeFavorites=toolbarAction(self.body,"我的收藏",549,96,function() W:Open("我的收藏") end)
         end
         self.homeFavorites:Show()
     end
@@ -444,7 +456,7 @@ function W:Toolbar(top)
         self.modeButton.selectedValue=mode
         self.modeButton.text:SetText(self.modeButton.choiceLabel(mode))
         if DFUI_Libs.libnameplate:Mode()~="external" then self.modeButton:Show() end
-        at(sample.toggle,self.body,full and 343 or 549,15,96,22)
+        at(sample.toggle,self.body,full and 343 or 549,10,96,32)
         if full then
             self:Font(self.styles.text,13,84)
             self.styles:Show() self.historyButton:Show()
@@ -483,11 +495,13 @@ function W:Toolbar(top)
                     W.actualSize=sample.large or not W.actualSize
                     sample.large=false
                     W:Refresh()
-                end)
+                end,true)
                 self.singleButton=action(sample.panel,"单独预览",400,10,86,function()
                     W.single=not W.single
                     W:Refresh()
                 end)
+                -- The toolbar reset runs before this button exists on first open.
+                self.singleButton:Hide()
             end
             self.originalSize.text:SetText(self.actualSize and not sample.large and "适配" or "原尺寸")
             if self.candidate then
@@ -513,6 +527,9 @@ function W:Decorate(row,r,x,shift)
     if not row.star then
         local b=at(T.CreateButton(row,"☆",26,24,true),row,4,1)
         row.star=b
+        T.UntrackFont(b.text)
+        b.text:SetFont(T.GUIFont(),15,"")
+        DFUI.Typography.Shadow(b.text)
         b:SetScript("OnClick",function()
             S:Favorite(r.id,true)
             if (W.current.name=="我的收藏" or W.current.name=="概览") and not W.searching then W:Refresh()
@@ -561,7 +578,8 @@ end
 function W:Star(row,r)
     local on=S:Favorite(r.id)
     row.star.text:SetText(on and "★" or "☆")
-    row.star.text:SetTextColor(unpack(on and DFUI.Typography.gold or DFUI.Typography.hint))
+    if on then row.star.text:SetTextColor(unpack(DFUI.Typography.gold))
+    else row.star.text:SetTextColor(.98,.77,.39) end
 end
 function W:SyncSlider(row,r)
     if not row.slide then return end
@@ -592,12 +610,13 @@ function W:Line(y,text,caption,fn,second,other)
         row.text:SetJustifyH("LEFT")
         row.button=action(row,"",522,6,114)
         row.other=action(row,"",401,6,114)
+        row.button:SetHeight(32) row.other:SetHeight(32)
         self.lines[i]=row
     end
     row.text:SetText(text)
     local width=self.listWidth
-    at(row.button,row,width-123,6)
-    at(row.other,row,width-244,6)
+    at(row.button,row,width-123,1)
+    at(row.other,row,width-244,1)
     row.text:SetWidth(width-(second and 265 or caption and 145 or 25))
     if caption then set(row.button,caption,fn) else row.button:Hide() end
     if second then set(row.other,second,other) else row.other:Hide() end
@@ -900,6 +919,7 @@ local function discard()
 end
 local function reload()
     W:Ask(nil,"现在重载界面？",function()
+        if W.draft then W:Feedback("请先处理未应用的改动") return end
         if UnitAffectingCombat and UnitAffectingCombat("player") then W:Feedback("请在脱战后重载") return end
         ReloadUI()
     end)
@@ -914,7 +934,7 @@ function W:Footer()
     for i,b in ipairs(self.bar) do
         b:Hide()
         if b.inStrip then
-            at(b,self.footer,808-98*i,6,96)
+            at(b,self.footer,808-98*i,1,96,32)
             b.inStrip=nil
         end
     end
@@ -937,26 +957,28 @@ function W:Footer()
     elseif pending() then
         self.scope:SetText("姓名板  ·  已保存，待重载")
         if full and not self.searching and self.pendingStrip:IsShown() then
-            at(self.bar[1],self.pendingStrip,541,6,96)
-            at(self.bar[2],self.pendingStrip,421,6,112)
-            at(self.bar[3],self.footer,670,6,136)
+            at(self.bar[1],self.pendingStrip,541,6,96,22)
+            at(self.bar[2],self.pendingStrip,421,6,112,22)
+            at(self.bar[3],self.footer,670,1,136,32)
             for i=1,3 do self.bar[i].inStrip=true end
         end
         button(1,"重载界面",reload) button(2,"取消待重载",cancel)
         button(3,"查看待重载",function() W:Review("pending") end)
     else
-        if next(self.pending) then
+        if self.searching then
             button(1,"重载界面",reload)
+        else
+            if full then button(1,"另存样式",function() W:Review("save") end)
+            elseif self.current.name=="概览" then button(1,"档案",function() W:Open("档案") end)
+            else button(1,"返回首页",function() W:Open("概览") end) end
+            button(3,"重载界面",reload)
+        end
+        if next(self.pending) then
             button(2,"查看待重载",self.pendingBtn:GetScript("OnClick"))
         else
-            if full and not self.searching then button(1,"另存样式",function() W:Review("save") end) end
             button(2,"查看已改",function() S.changed,S.recent=true,nil W:Search("") end)
         end
-        if not full and not self.searching then
-            if self.current.name=="概览" then button(1,"档案",function() W:Open("档案") end)
-            else button(1,"返回首页",function() W:Open("概览") end) end
-        end
-        if self.undo then button(3,"撤销",function() W:Undo() end) end
+        if self.undo then button(self.searching and 3 or 4,"撤销",function() W:Undo() end) end
     end
 end
 
@@ -991,7 +1013,7 @@ function W:ShowSaveDialog()
         self.saveBox:SetScript("OnEnterPressed",function() W:SaveStyle() end)
         self.saveBox:SetScript("OnEscapePressed",function() shade:Hide() end)
         self.saveCancel=action(dialog,"取消",216,147,96,function() shade:Hide() end)
-        self.saveConfirm=action(dialog,"保存样式",322,147,96,function() W:SaveStyle() end)
+        self.saveConfirm=action(dialog,"保存样式",322,147,96,function() W:SaveStyle() end,true)
         shade:SetScript("OnHide",function()
             W.saveBox:ClearFocus()
             shade.source=nil

@@ -341,7 +341,8 @@ local function jumpObject()
 end
 
 function P:StylePanel(panel,opacity)
-    panel:SetBackdropColor(.08,.065,.055,opacity or DFUI:GetTempDB("GUI-Dragonflight","sideView") or .3)
+    panel:SetBackdropBorderColor(.46,.38,.28,.14)
+    panel:SetBackdropColor(.13,.115,.105,opacity or DFUI:GetTempDB("GUI-Dragonflight","sideView") or .3)
 end
 -- Raid-specific controls live below the common grid.
 function P:BuildRaidDock()
@@ -429,6 +430,9 @@ function P:Build()
     self.panel=panel
     panel:Hide()
     DFUI.gui.SettingsSkin.Inset(panel,.06)
+    local top=DFUI.gui.SettingsSkin.Divider(panel,1,0)
+    local bottom=DFUI.gui.SettingsSkin.Divider(panel,1,0,nil,true)
+    for _,line in ipairs({top,bottom}) do line:SetVertexColor(.85,.72,.55,.66) end
     self:StylePanel(panel)
     local canvas=CreateFrame("Frame",nil,panel)
     self.canvas=canvas
@@ -783,7 +787,7 @@ function P:Toggle()
 end
 function P:Init(base)
     self.toggle=T.CreateButton(base.mainFrame,"展开预览",96,25,true)
-    DFUI.gui.SettingsSkin.Button(self.toggle,true)
+    DFUI.gui.SettingsSkin.Button(self.toggle,false)
     self.toggle:SetPoint("TOPRIGHT",base.mainFrame,"TOPRIGHT",-41,-20)
     self.toggle:SetScript("OnClick",function() P:Toggle() end)
     self.toggle.text:SetTextColor(unpack(DFUI.Typography.gold))

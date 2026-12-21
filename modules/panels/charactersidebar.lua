@@ -24,16 +24,18 @@ function fonts.Apply(fs,size,color)
     if color then fs:SetTextColor(unpack(color)) end
 end
 
+-- Keep the 18-unit rhythm; leave breathing room above and below CJK labels.
+local statSize=math.min(14,fonts.small)
 local function rowFonts(row,stats,heading,set)
-    local size=heading and fonts.normal or stats and fonts.small or set and T.body or T.dense
+    local size=heading and fonts.normal or stats and statSize or set and T.body or T.dense
     fonts.Apply(row.nameText,size)
     if stats and locale=="zhCN" and not heading then
         -- zhCN Localization.lua overrides CharacterStatFrameTemplate.Value
         -- with TextStatusBarText (SystemFont_Outline_Small).
-        setFace(row.valueText,"Fonts\\ARKai_C.ttf",12,"OUTLINE")
+        setFace(row.valueText,"Fonts\\ARKai_C.ttf",13,"OUTLINE")
         row.valueText:SetShadowOffset(0,0)
     else
-        fonts.Apply(row.valueText,stats and fonts.small or set and T.secondary or T.dense)
+        fonts.Apply(row.valueText,stats and statSize or set and T.secondary or T.dense)
     end
 end
 local LEFT,WIDTH,HEIGHT=338,202,424
@@ -79,7 +81,7 @@ function DFUI.StyleCharacterInset(inset)
     shade:SetAllPoints(inset)
 end
 
-local function raceScene(art,rim,unit)
+local function raceScene(art,rim,unit,muted)
     local _,token=UnitRace(unit)
     local race=string.gsub(string.lower(token or "human"),"[%s_]","")
     if race=="highelf" then race="bloodelf" end
@@ -90,7 +92,16 @@ local function raceScene(art,rim,unit)
     local light=1-shade[race]
     art:SetTexture(DOLL.."scene-"..race..".tga")
     art:SetTexCoord(0,231/256,0,320/512)
-    art:SetVertexColor(light,light,light,1)
+    if muted and art.SetDesaturated then art:SetDesaturated(true) end
+    if muted then
+        -- Some 1.12 clients ignore RGB tint on a desaturated texture.
+        -- Shade the scene in its own frame, below the model and equipment.
+        local wash=art:GetParent():CreateTexture(nil,"BORDER")
+        wash:SetAllPoints(art)
+        wash:SetTexture(0,0,0,shade[race])
+    else
+        art:SetVertexColor(light,light,light,1)
+    end
     local file=classBackground(unit)
     for _,edge in ipairs(rim.trim) do edge:SetTexture(file) end
 end
@@ -164,6 +175,38 @@ local function metalButton(b,glyph,size)
     b:SetHighlightTexture(shine)
 end
 
+-- Use a separate update script only while dragging. Model_OnUpdate still
+-- owns the two native rotation buttons. A full stage width is one turn.
+local function bindModelDrag(model,rim)
+    local origin,yaw,rate
+    local function stop()
+        if not origin then return end
+        origin=nil
+        rim:SetScript("OnUpdate",nil)
+    end
+    local function turn()
+        local x=GetCursorPosition()
+        local angle=yaw+(x-origin)*rate
+        if type(model.rotation)=="number" then model.rotation=angle end
+        model:SetFacing(angle)
+    end
+    model:EnableMouse(true)
+    model:RegisterForDrag("LeftButton")
+    local function start()
+        if origin then return end
+        origin=GetCursorPosition()
+        yaw=model:GetFacing() or tonumber(model.rotation) or 0
+        rate=2*math.pi/(model:GetWidth()*model:GetEffectiveScale())
+        rim:SetScript("OnUpdate",turn)
+    end
+    HookScript(model,"OnMouseDown",function() if arg1=="LeftButton" then start() end end)
+    HookScript(model,"OnDragStart",start)
+    HookScript(model,"OnMouseUp",function() if arg1=="LeftButton" then stop() end end)
+    HookScript(model,"OnDragStop",stop)
+    HookScript(model,"OnHide",stop)
+    return stop
+end
+
 local function setupModel(left,art,inspect)
     local model=inspect and InspectModelFrame or CharacterModelFrame
     local level=inspect and InspectLevelText or CharacterLevelText
@@ -178,10 +221,17 @@ local function setupModel(left,art,inspect)
     level:ClearAllPoints()
     level:SetPoint("CENTER",left,"TOP",0,inspect and -32 or -37)
 
-    local zoom=0
+    local stopDrag=not inspect and bindModelDrag(model,rim)
+    -- Start half a wheel step closer. Preserve the original limits and Inspect camera.
+    local home=inspect and 0 or .5
+    local zoom=home
     local function adjust(direction)
         zoom=math.max(-3,math.min(6,zoom+direction))
         model:SetPosition(zoom*.22,0,-zoom*.035)
+    end
+    if not inspect then
+        HookScript(model,"OnShow",function() adjust(0) end)
+        if model:IsVisible() then adjust(0) end
     end
     model:EnableMouseWheel(true)
     model:SetScript("OnMouseWheel",function() adjust(arg1) end)
@@ -214,7 +264,11 @@ local function setupModel(left,art,inspect)
     buttons[1]:SetScript("OnClick",function() adjust(1) end)
     buttons[2]:SetScript("OnClick",function() adjust(-1) end)
     local function reset()
-        zoom=0
+        if stopDrag then
+            stopDrag()
+            if type(model.rotation)=="number" then model.rotation=0 end
+        end
+        zoom=home
         adjust(0)
         model:SetFacing(0)
     end
@@ -227,7 +281,24 @@ local function setupModel(left,art,inspect)
         HookScript(InspectPaperDollFrame,"OnShow",showTarget)
         if InspectPaperDollFrame:IsVisible() then showTarget() end
     else
-        raceScene(art,rim,"player")
+        raceScene(art,rim,"player",true)
+        -- Moving from the model onto a child button also fires OnLeave.
+        -- Test the whole stage, never replace the native drag/rotation update.
+        local function tools(show)
+            for _,button in ipairs(buttons) do
+                if show then button:Show() else button:Hide() end
+            end
+        end
+        local function out()
+            if not MouseIsOver(model) then tools(false) end
+        end
+        if MouseIsOver then
+            HookScript(model,"OnEnter",function() tools(true) end)
+            HookScript(model,"OnLeave",out)
+            HookScript(model,"OnHide",function() tools(false) end)
+            for _,button in ipairs(buttons) do HookScript(button,"OnLeave",out) end
+            tools(false)
+        end
     end
     return controlsLevel
 end
@@ -563,26 +634,19 @@ local function listShadows(list)
         t:SetTexture("Interface\\Buttons\\WHITE8X8")
         t:SetPoint(point.."LEFT",veil,point.."LEFT",0,0)
         t:SetPoint(point.."RIGHT",veil,point.."RIGHT",0,0)
-        t:SetHeight(22)
+        t:SetHeight(4)
         t:SetGradientAlpha("VERTICAL",.035,.019,.009,low,.035,.019,.009,high)
         return t
     end
-    list.topShadow=edge("TOP",0,.87)
-    list.bottomShadow=edge("BOTTOM",.87,0)
+    list.topShadow=edge("TOP",0,.45)
+    list.bottomShadow=edge("BOTTOM",.45,0)
     return veil
 end
 
 local STATS,TITLES,GEAR=1,2,3
-local STAT_HEIGHT=HEIGHT-64-4-12-22
+local STAT_HEIGHT=HEIGHT-64-4-12
 
-local function profileText()
-    local class,token=UnitClass("player")
-    local color=DFUI:GetClassColor(token)
-    if color then
-        class=string.format("|cff%02x%02x%02x%s|r",color.r*255,color.g*255,color.b*255,class)
-    end
-    return string.format(PLAYER_LEVEL or "%d 级 %s %s",UnitLevel("player"),UnitRace("player"),class)
-end
+local statTitles={itemLevel="物品等级",primary="属性",combat="强化属性"}
 
 local comparisonColors={up={.68,1,.72},down={1,.64,.47},gold=T.gold,hint=T.hint}
 -- The compact design has a 334px card at 16px body text. Use UI units
@@ -758,7 +822,8 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     note.warning=DFUI.tools.HelpButton(inset,nil,nil,"warning")
     note.warning:SetPoint("RIGHT",note,"LEFT",0,0)
     note.help=DFUI.tools.HelpButton(pane)
-    note.help:SetPoint("RIGHT",strip,"LEFT",0,0)
+    -- The open sidebar toggle occupies the gap just left of the ornament.
+    note.help:SetPoint("CENTER",CharacterHandsSlot,"TOP",0,29)
     note:SetTextColor(.94,.8,.52)
     -- Category headings are taller than values. Fit the last page from the bottom.
     local function maxOffset()
@@ -785,6 +850,10 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         onScrollAbs=function(ratio)
             scrollTo(math.floor(ratio*maxOffset()+.5))
         end})
+    -- Narrow only the sidebar art. Keep its 16-unit drag target and arrow centers.
+    scroll.track:SetWidth(6)
+    scroll.thumb:SetWidth(6)
+    scroll.thumb:SetHitRectInsets(-5,-5,0,0)
     scroll:Hide()
     local function choose(set)
         pending=nil
@@ -1081,7 +1150,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         local off=offsets[mode]
         local height=mode==STATS and STAT_HEIGHT or (mode==TITLES and 308 or (selectedSlot and 276 or 264))
         list:ClearAllPoints()
-        list:SetPoint("TOPLEFT",inset,"TOPLEFT",7,mode==STATS and -27 or ((mode==TITLES or selectedSlot) and -31 or -6))
+        list:SetPoint("TOPLEFT",inset,"TOPLEFT",7,mode==STATS and -5 or ((mode==TITLES or selectedSlot) and -31 or -6))
         list:SetHeight(height)
         local used,full=0,false
         if mode==STATS and off>0 then list.topShadow:Show() else list.topShadow:Hide() end
@@ -1130,8 +1199,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 else
                     r.selection:Hide()
                     r.accent:Hide()
-                    if statLine then r.nameText:SetTextColor(unpack(fonts.ivory))
-                    elseif d.item then r.nameText:SetTextColor(unpack(T.gold))
+                    if statLine or d.item then r.nameText:SetTextColor(unpack(T.gold))
                     else r.nameText:SetTextColor(.91,.87,.78) end
                 end
                 r.valueText:SetTextColor(1,1,1)
@@ -1164,10 +1232,17 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 elseif heading then
                     r.stripe:SetTexture(DOLL.."title.tga")
                     r.stripe:SetAlpha(1)
-                    r.nameText:SetTextColor(unpack(T.gold))
-                    r.nameText:SetText(d.label)
+                    r.nameText:SetTextColor(unpack(mode==STATS and T.white or T.gold))
+                    r.nameText:SetText(statTitles[d.group] or d.label)
                     r.nameText:SetPoint("CENTER",r.stripe,"CENTER",0,1)
                     r.valueText:SetText("")
+                elseif statLine and d.gear then
+                    r.stripe:SetTexture(DOLL.."itemlevel.tga")
+                    r.stripe:SetAlpha(.4)
+                    r.nameText:SetPoint("LEFT",r,"LEFT",11,0)
+                    r.nameText:SetText("")
+                    r.valueText:SetPoint("CENTER",r,"CENTER",0,0)
+                    r.valueText:SetText(d.value)
                 else
                     r.stripe:SetTexture(DOLL.."line.tga")
                     if mode==STATS then r.stripe:SetAlpha(d.striped and .3 or 0)
@@ -1205,13 +1280,9 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             note.help:SetHelp("装备管理器","单击选中，双击穿戴，右键编辑名称和图标。点击保存更新套装内容，拖到动作条可创建或复用角色宏。")
         else note.help:SetHelp() end
         note:Hide()
-        CharacterLevelText:SetAlpha(mode==STATS and 0 or 1)
         if mode==STATS then
-            title:SetText(profileText())
-            title:SetWidth(186)
-            title:SetHeight(19)
-            title:Show()
             if scanning then
+                title:Show()
                 title:SetText("正在读取装备…")
                 list:Hide()
                 scroll:Hide()
@@ -1305,7 +1376,6 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     -- Keep the toggle over the right equipment column in both window widths.
     local toggle=CreateFrame("Button",nil,PaperDollFrame)
     metalButton(toggle,"back",13)
-    toggle:SetPoint("CENTER",CharacterHandsSlot,"TOP",0,29)
     toggle:SetFrameLevel(bg:GetFrameLevel()+4)
     toggle:SetScript("OnEnter",function() hint(toggle,toggle.tabName) end)
     toggle:SetScript("OnLeave",leave)
@@ -1315,6 +1385,9 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         toggle.currentType=open and "minimize" or "maximize"
         toggle.tabName=open and "收起详情" or "展开属性、称号与换装"
         toggle.icon:SetTexture(DOLL..(open and "back" or "forward")..".tga")
+        toggle:ClearAllPoints()
+        if open then toggle:SetPoint("CENTER",left,"TOPRIGHT",12,-37)
+        else toggle:SetPoint("CENTER",CharacterHandsSlot,"TOP",0,29) end
         reserve(PaperDollFrame:IsVisible(),open)
         if open then pane:Show() else pane:Hide() end
     end
@@ -1402,7 +1475,6 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     end)
     pane:SetScript("OnHide",function()
         if scanning then opened,scanning=nil,nil end
-        CharacterLevelText:SetAlpha(1)
         dismiss()
         list:Hide()
         scroll:Hide()

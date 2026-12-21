@@ -268,7 +268,18 @@ local function createRow(f,field)
         local fallback=translatedFont(c.settingsLanguage)
         local font=fallback or D:FontPath(c.menuFont,GetLocale(),c.regionFont)
         if S.base.workspace and f==S.base.workspace.content then
-            self.label:SetFont(font,c.menuFontSize,"")
+            local workspace=S.base.workspace
+            local size=c.menuFontSize
+            if workspace.v2 and size==12 then
+                -- Keep explicit profile sizes (including 12) and unsaved choices.
+                local source=workspace.draft and workspace.draft.source or
+                    (DFUI_PlatesCharacter and DFUI_PlatesCharacter.config)
+                local global=source and source.global
+                if type(global)~="table" or global.font_size==nil then
+                    size=math.max(11,T.ScaledSize(14))
+                end
+            end
+            self.label:SetFont(font,size,"")
             DFUI.Typography.Shadow(self.label)
         else self.label:SetFont(font,c.menuFontSize,"OUTLINE") end
         self.fullLabel=label

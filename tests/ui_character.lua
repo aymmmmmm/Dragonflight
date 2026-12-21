@@ -309,6 +309,7 @@ function CreateFrame(kind,name,parent)
     w.SetPushedTexture=recordPushed
     function w:SetTextColor(r,g,b) self.red,self.green,self.blue=r,g,b end
     function w:SetVertexColor(r,g,b,a) self.red,self.green,self.blue,self.tintAlpha=r,g,b,a end
+    function w:SetDesaturated(mute) self.desaturated=mute end
     if DFUICharacterQA and parent and parent==DFUICharacterQA.tip and kind=="FontString" then
         w.GetStringWidth=DFUICharacterQA.measure
     end
@@ -324,7 +325,9 @@ CharacterFrame:Hide()
 for _,name in ipairs(E.slots) do CreateFrame("Button","Character"..name.."Slot") end
 UIPanelWindows={CharacterFrame={}}
 CharacterFrame:SetWidth(384)
-function CharacterModelFrame:SetPosition(x) self.zoom=x end
+function CharacterModelFrame:SetPosition(x,y,z) self.zoom,self.vertical=x,z end
+function CharacterModelFrame:GetFacing() return self.facing or 0 end
+function CharacterModelFrame:SetFacing(v) self.facing=v end
 local function nativeRotate() end
 CharacterModelFrameRotateLeftButton:SetScript("OnClick",nativeRotate)
 CharacterModelFrameRotateRightButton:SetScript("OnClick",nativeRotate)
@@ -515,6 +518,8 @@ do
         CharacterFrame_ShowSubFrame(page)
     end
 end
+local overStage=false
+function MouseIsOver(frame) return overStage and frame==CharacterModelFrame end
 local init=DFUI.modules.Character.func
 setfenv(init,DFUI:GetEnv())
 init()
@@ -574,24 +579,25 @@ local function openCharacter()
     call(PaperDollFrame,"OnShow")
     if pane:IsVisible() then call(pane,"OnShow") end
 end
-local function scrollToEquipment()
+local function scrollToGroup(key)
     for step=0,100 do
         drag(step/100)
         for _,w in ipairs(frames) do
-            if w.data and w.data.group=="itemLevel" and w.y==0 and w:IsVisible() then return end
+            if w.data and w.data.group==key and (w.y==0 or step==100) and w:IsVisible() then return end
         end
     end
-    error("equipment summary not reachable")
+    error("group not reachable: "..key)
 end
+local function scrollToEquipment() scrollToGroup("itemLevel") end
 openCharacter()
 assert(pane:IsVisible() and UIPanelWindows.CharacterFrame.width==586)
 do
-    local first=find(function(w) return w.data and w.data.label=="武器" and w:IsVisible() end)
-    assert(first.y==0 and bg.dfPageTitle.content=="角色")
+    local first=find(function(w) return w.data and w.data.group=="itemLevel" and w:IsVisible() end)
+    assert(first.y==0 and first.nameText.content=="物品等级" and not bg.dfPageTitle:IsShown())
+    assert(CharacterNameText.anchor=="CENTER" and CharacterNameText.relativeTo==bg and CharacterNameText.x==0)
     local hit=find(function(w) return w.data and w.data.label=="近战命中" and w:IsVisible() end)
     assert(hit.data.analysis and string.find(hit.data.detail,"还差 7.0%",1,true))
-    assert(pane.dfHeading:IsVisible() and string.find(pane.dfHeading.content,"法师",1,true))
-    assert(CharacterLevelText.alpha==0 and first.parent.y==-27)
+    assert(not pane.dfHeading:IsVisible() and CharacterLevelText.alpha~=0 and first.parent.y==-5)
     local compare=pane.dfComparison
     call(hit,"OnEnter")
     assert(compare:IsVisible() and compare.width==251)
@@ -604,11 +610,15 @@ do
     assert(compare.lines[1].left.content=="装备加成" and compare.lines[1].right.content=="+2.0%")
     assert(compare.lines[2].rule:IsShown() and compare.lines[4].rule:IsShown())
     assert(compare.lines[5].right.content=="7.0%" and compare.lines[5].right.green==.64)
+    scrollToGroup("melee")
     local weapon=find(function(w) return w.data and w.data.label=="武器技能" and w:IsVisible() end)
     call(weapon,"OnEnter")
     assert(compare.lines[3].right.content=="需 6.0% 命中" and compare.lines[4].right.content=="需 9.0% 命中")
     assert(not compare.lines[5].left:IsShown() and compare.note.spacing==4)
+    scrollToEquipment()
+    assert(hit.data.label=="近战命中")
     call(hit,"OnEnter")
+    shiftTooltip(compare,true)
     assert(compare.lines[5].left:IsShown() and compare.lines[5].right.content=="7.0%")
     shiftTooltip(compare,false)
     assert(tip.scans==scans and not compare.note:IsShown() and not compare.lines[4].rule:IsShown())
@@ -688,7 +698,7 @@ do
     assert(field(d,"敌人未命中")=="8.00%" and field(d,"躲闪")=="12.30%")
     assert(field(d,"四项合计覆盖")=="55.00%" and field(d,"开启后覆盖")=="100.00%")
     assert(field(d,"被碾压几率")=="15.00%" and field(d,"开启后被碾压")=="0%" and field(d,"开启后被暴击")=="0%")
-    drag(.22)
+    scrollToGroup("defense")
     local defense=find(function(w) return w.data and w.data.label=="防御技能" and w:IsVisible() end)
     local panel=pane.dfComparison
     local oldMouse=MouseIsOver
@@ -820,6 +830,9 @@ local function checkScene(model,paper,shell)
     return scene
 end
 local playerScene=checkScene(CharacterModelFrame,PaperDollFrame,bg)
+assert(playerScene.desaturated)
+local wash=find(function(w) return w.allPoints==playerScene and w.parent==playerScene.parent end)
+assert(wash.layer=="BORDER" and wash.fillAlpha==.7)
 do
     local ammo=CharacterAmmoSlot
     assert(ammo:GetFrameLevel()==CharacterRangedSlot:GetFrameLevel() and ammo.relativeTo==CharacterRangedSlot)
@@ -911,6 +924,7 @@ local function checkCharacterFont(fs,role)
     }
     local expected=fonts[GetLocale()] or {DFUI.Typography.face,12,10,10}
     local size=role==5 and math.min(expected[2],12) or expected[role]
+    if role==8 then size=math.min(14,expected[3]) end
     if role==6 then size=GetLocale()=="zhCN" and 11 or expected[4] end
     if role==7 then size=GetLocale()=="zhCN" and 10 or expected[4] end
     assert(fs.fontPath==expected[1] and fs.fontSize==size and fs.fontFlags=="")
@@ -1683,7 +1697,7 @@ assert(not bg.portrait:IsShown() and CharacterFramePortrait.alpha==1)
 assert(not UIPanelWindows.CharacterFrame.width and bg.x==-32 and bg.y==75)
 call(bg.Tabs[1],"OnClick")
 assert(visited=="PaperDollFrame" and pane:IsVisible() and bg.Tabs[1]:IsShown())
-assert(find(function(w) return w.data and w.data.label=="生命值" and w:IsVisible() end))
+assert(find(function(w) return w.data and w.data.label=="力量" and w:IsVisible() end))
 pet=false
 call(bg,"OnEvent")
 event=nil
@@ -1737,6 +1751,11 @@ for _,name in ipairs({"modelcontrol","itemlevel","skills-bar","skills-barborder"
     end
     assert(visible,name)
 end
+assert(not button("放大"):IsShown())
+overStage=true
+call(CharacterModelFrame,"OnEnter")
+call(CharacterModelFrame,"OnLeave")
+assert(button("复位"):IsShown())
 local names={"放大","缩小","向左旋转","向右旋转","复位"}
 for i,glyph in ipairs({"zoomin","zoomout","rotateleft","rotateright","undo"}) do
     local b=button(names[i])
@@ -1752,6 +1771,9 @@ for i,glyph in ipairs({"zoomin","zoomout","rotateleft","rotateright","undo"}) do
         assert(b.icon.x==0 and b.icon.y==0 and b.icon.alpha==.78)
     end
 end
+overStage=false
+call(button("复位"),"OnLeave")
+assert(not button("复位"):IsShown())
 log("PASS character: class scrollwork, ammo and cooldown layers, five neutral controls after release, leave and hide")
 assert(button("向左旋转"):GetScript("OnClick")==nativeRotate and button("向右旋转"):GetScript("OnClick")==nativeRotate)
 assert(button("属性").bg.texture==doll.."tabactive.tga" and button("装备管理器").mask:IsShown())
@@ -1794,25 +1816,71 @@ do
     log("PASS character: stats tab fallback, delayed portrait, reopen, player-only updates and score tooltip")
 end
 assert(button("称号").icon.texture==doll.."titles.tga" and not PaperDollFrameTitlesDropdown:IsVisible())
-local group=find(function(w) return w.data and w.data.label=="综合" end)
+local group=find(function(w) return w.data and w.data.group=="primary" end)
+assert(group.nameText.content=="属性")
 assert(group.stripe.texture==doll.."title.tga" and group.height==30 and group.hover.alpha==0)
 assert(group.stripe.height==30 and group.stripe.width==group.width)
 assert(button("属性").width==33 and button("装备管理器").height==35)
-local health=find(function(w) return w.data and w.data.label=="生命值" end)
-assert(health.stripe.texture==doll.."line.tga" and health.hover.alpha>0 and health.height==18 and health.stripe.alpha==0)
-local power=find(function(w) return w.data and w.data.label=="怒气" end)
-assert(power.stripe.width==157 and power.stripe.alpha==.3)
-assert(health:IsVisible() and tonumber(health.valueText.content)==3456,
+local strength=find(function(w) return w.data and w.data.label=="力量" end)
+assert(strength.stripe.texture==doll.."line.tga" and strength.hover.alpha>0 and strength.height==18 and strength.stripe.alpha==0)
+local agility=find(function(w) return w.data and w.data.label=="敏捷" end)
+assert(agility.stripe.width==157 and agility.stripe.alpha==.3)
+assert(strength:IsVisible() and strength.valueText.content~=nil,
     "character opened with a hidden or empty stats list")
+call(CharacterModelFrame,"OnShow")
+assert(CharacterModelFrame.zoom==.11 and CharacterModelFrame.vertical==-.0175)
 call(CharacterModelFrame,"OnMouseWheel",1)
-assert(CharacterModelFrame.zoom>0)
+call(CharacterModelFrame,"OnShow")
+assert(CharacterModelFrame.zoom==1.5*.22)
+call(CharacterModelFrame,"OnMouseWheel",-20)
+assert(CharacterModelFrame.zoom==-3*.22)
+call(CharacterModelFrame,"OnMouseWheel",20)
+assert(CharacterModelFrame.zoom==6*.22)
 call(button("复位"),"OnClick")
-assert(CharacterModelFrame.zoom==0)
+assert(CharacterModelFrame.zoom==.11)
 local list=group.parent
+assert(list.topShadow.height==4 and list.bottomShadow.height==4)
+do
+    local model=CharacterModelFrame
+    local rim=find(function(w) return w.parent==model and w.trim end)
+    local cursor,x=GetCursorPosition,100
+    local native=model:GetScript("OnUpdate")
+    function GetCursorPosition() return x,50 end
+    model:SetFacing(.4)
+    call(model,"OnMouseDown","RightButton")
+    assert(not rim:GetScript("OnUpdate"))
+    local oldScale=model:GetScale()
+    for i,release in ipairs({"OnMouseUp","OnDragStop","OnHide"}) do
+        model:SetScale(i*.5)
+        x=100
+        call(model,"OnMouseDown","LeftButton")
+        x=100+model:GetWidth()*model:GetEffectiveScale()/4
+        call(model,"OnDragStart","LeftButton")
+        call(rim,"OnUpdate",.016)
+        assert(math.abs(model:GetFacing()-.4-math.pi/2)<.001)
+        call(model,"OnLeave")
+        x=100-model:GetWidth()*model:GetEffectiveScale()/4
+        call(rim,"OnUpdate",.016)
+        assert(math.abs(model:GetFacing()-.4+math.pi/2)<.001)
+        call(model,release,"LeftButton")
+        assert(not rim:GetScript("OnUpdate") and model:GetScript("OnUpdate")==native)
+        model:SetFacing(.4)
+    end
+    model:SetScale(oldScale)
+    call(model,"OnMouseDown","LeftButton")
+    call(model,"OnMouseWheel",1)
+    assert(model.zoom>0)
+    call(button("复位"),"OnClick")
+    assert(model:GetFacing()==0 and model.zoom==.11 and not rim:GetScript("OnUpdate"))
+    GetCursorPosition=cursor
+    log("PASS model: left drag, direction, leave, release, hide, wheel and reset")
+end
 local function checkSidebarSpacing()
     local bar=find(function(w) return w.relativeTo==list and rawget(w,"UpdateThumb") end)
     assert(bar.relativePoint=="BOTTOMRIGHT" and bar.x-bar.width>=3, "scrollbar overlaps sidebar rows")
-    assert(bar.thumb.width==8 and bar.thumb.hit[1]==-4 and bar.thumb.hit[2]==-4)
+    assert(bar.thumb.width==6 and bar.track.width==6)
+    assert(bar.thumb.hit[1]==-5 and bar.thumb.hit[2]==-5)
+    assert(bar.thumb.width-bar.thumb.hit[1]-bar.thumb.hit[2]==16)
     assert(bar.x-bar.width/2-8>=0 and list.x+list.width+bar.x-bar.width/2+8<=pane.width-4)
     assert(list.x+list.width+bar.x<=pane.width-4-3, "scrollbar touches inset edge")
     local y=0
@@ -1838,12 +1906,15 @@ do
     assert(heading.stripe.texture==group.stripe.texture and heading.nameText.fontSize==group.nameText.fontSize)
     call(heading,"OnClick","LeftButton")
     assert(heading.fold.uv[3]==0 and heading.fold:IsShown() and not visible("平均装等") and not visible("权重评分"))
-    assert(visible("综合").y==-30 and visible("生命值"))
+    assert(visible("主属性").y==-30 and visible("力量"))
     call(heading,"OnClick","LeftButton")
     assert(heading.fold.uv[3]==1 and heading.fold:IsShown() and visible("平均装等")==level and visible("权重评分")==score)
     do
         local panel=pane.dfComparison
         local scans=tip.scans
+        scrollToGroup("general")
+        local health,power=visible("生命值"),visible("怒气")
+        assert(health:IsVisible() and tonumber(health.valueText.content)==3456)
         call(health,"OnEnter")
         assert(panel.title.content=="生命值   2300 / 3456" and panel.lines[1].right.content==1156)
         shiftTooltip(panel,true)
@@ -1878,6 +1949,7 @@ do
         call(power,"OnLeave")
         assert(not panel:IsVisible())
         event=nil
+        scrollToEquipment()
         local listFn,listed=DFUI.ItemInfo.List
         function DFUI.ItemInfo:List(gear) listed=gear end
         call(level,"OnEnter")
@@ -1889,27 +1961,28 @@ do
         log("PASS stats: live resources, zero rage, unit filter, hover transfer, gear list and no extra gear scans")
     end
     checkCharacterFont(group.nameText,2)
-    checkCharacterFont(health.nameText,3)
+    checkCharacterFont(strength.nameText,8)
     if GetLocale()=="zhCN" then
-        assert(health.valueText.fontPath=="Fonts\\ARKai_C.ttf" and health.valueText.fontSize==12)
-        assert(health.valueText.fontFlags=="OUTLINE" and health.valueText.shadowX==0 and health.valueText.shadowY==0)
-    else checkCharacterFont(health.valueText,3) end
+        assert(strength.valueText.fontPath=="Fonts\\ARKai_C.ttf" and strength.valueText.fontSize==13)
+        assert(strength.valueText.fontFlags=="OUTLINE" and strength.valueText.shadowX==0 and strength.valueText.shadowY==0)
+    else checkCharacterFont(strength.valueText,8) end
     for _,r in ipairs({level,score}) do
-        assert(r.height==health.height and r.stripe.texture==health.stripe.texture)
+        assert(r.height==strength.height and r.stripe.texture==(r==level and doll.."itemlevel.tga" or strength.stripe.texture))
         for _,key in ipairs({"nameText","valueText"}) do
-            local text,ref=r[key],health[key]
+            local text,ref=r[key],strength[key]
             assert(text.fontSize==ref.fontSize and text.fontFlags==ref.fontFlags)
-            assert(text.anchor==ref.anchor and text.x==ref.x and text.y==ref.y)
-            if key=="nameText" then assert(text.red==.98 and text.green==.957 and ref.green==.957) end
+            if r==level and key=="valueText" then assert(text.anchor=="CENTER" and text.x==0)
+            else assert(text.anchor==ref.anchor and text.x==ref.x and text.y==ref.y) end
+            if key=="nameText" then assert(text.red==1 and text.green==.82 and ref.green==.82) end
         end
     end
-    assert(level.stripe.alpha==health.stripe.alpha and score.stripe.alpha==power.stripe.alpha)
+    assert(level.stripe.alpha==.4 and strength.stripe.alpha==0 and score.stripe.alpha==agility.stripe.alpha)
     assert(not visible("装备评分"))
     local player=DFUI.ItemInfo.player
     DFUI.ItemInfo.player={count=16,total=16,average="64.1",score="58.5"}
     call(pane,"OnShow")
     assert(level.valueText.content=="64.1" and score.valueText.content=="58.5")
-    assert(level.valueText.green==.94 and score.valueText.green==1 and group.nameText.green==.82)
+    assert(level.valueText.green==.94 and score.valueText.green==1 and group.nameText.green==1)
     DFUI.ItemInfo.player={count=15,total=16,average="64.1"}
     call(pane,"OnShow")
     assert(level.valueText.content=="64.1 · 15/16" and score.valueText.content=="—")
@@ -1919,24 +1992,24 @@ do
     assert(string.find(score.data.detail,"尚未获取"))
     DFUI.ItemInfo.player={count=0,total=0}
     call(pane,"OnShow")
-    assert(not visible("装等") and not visible("平均装等") and not visible("权重评分") and visible("综合").y==0)
+    assert(not visible("装等") and not visible("平均装等") and not visible("权重评分") and visible("主属性").y==0)
     checkSidebarSpacing()
     DFUI.ItemInfo.player=player
     E.onLevels()
     call(pane,"OnUpdate",.2)
-    assert(visible("装等").y==0 and visible("综合").y==-66)
+    assert(visible("装等").y==0 and visible("主属性").y==-66)
     assert(score:IsVisible() and score.valueText.content==(player.score or "—"))
     checkSidebarSpacing()
     log("PASS stats: cold layout, delayed item levels, stripe bounds and scrollbar clearance")
     call(list,"OnMouseWheel",-1)
-    assert(not visible("装等") and not visible("平均装等") and visible("权重评分").y==0 and visible("综合").y==-18)
+    assert(not visible("装等") and not visible("平均装等") and visible("权重评分").y==0 and visible("主属性").y==-18)
     scrollToEquipment()
     call(group,"OnClick","LeftButton")
-    assert(E.db.statGroups.general and not visible("生命值") and visible("权重评分") and visible("平均装等"))
+    assert(E.db.statGroups.primary and not visible("力量") and visible("权重评分") and visible("平均装等"))
     call(pane,"OnShow")
-    assert(not visible("生命值") and group.fold.uv[3]==0)
+    assert(not visible("力量") and group.fold.uv[3]==0)
     call(group,"OnClick","LeftButton")
-    assert(visible("生命值") and not E.db.statGroups.general)
+    assert(visible("力量") and not E.db.statGroups.primary)
     tip.pending=true
     event="UNIT_INVENTORY_CHANGED"
     call(pane,"OnEvent","player")
@@ -2362,7 +2435,10 @@ do
     call(pane,"OnShow")
     log("PASS stats: six schools, active sets, enchants, oil, aura gain/loss, talents and live spirit")
 end
-assert(string.find(list.parent.bg.texture,"classbg-mage.tga",1,true) and list.topShadow:IsShown() and list.bottomShadow:IsShown())
+drag(0)
+assert(string.find(list.parent.bg.texture,"classbg-mage.tga",1,true) and not list.topShadow:IsShown() and list.bottomShadow:IsShown())
+drag(.5)
+assert(list.topShadow:IsShown() and list.bottomShadow:IsShown())
 local seen={}
 for step=0,100 do
     drag(step/100)
@@ -2393,14 +2469,14 @@ call(list,"OnMouseWheel",-100)
 local row=find(function(w) return w.data and w.data.label=="奥术抗性" end)
 assert(row:IsVisible() and list.topShadow:IsShown() and not list.bottomShadow:IsShown())
 scrollToEquipment()
-assert(group.data.label=="综合" and (not row:IsVisible() or row.data.label~="奥术抗性"))
+assert(group.data.group=="primary" and (not row:IsVisible() or row.data.label~="奥术抗性"))
 drag(1)
 assert(row.data.label=="奥术抗性")
 local toggle=find(function(w) return w.currentType=="minimize" end)
-assert(toggle.anchor=="CENTER" and toggle.relativeTo==CharacterHandsSlot and toggle.relativePoint=="TOP")
-assert(toggle.x==0 and CharacterHandsSlot.y+toggle.y==CharacterLevelText.y)
+assert(toggle.anchor=="CENTER" and toggle.relativeTo==playerScene.parent and toggle.relativePoint=="TOPRIGHT")
+assert(toggle.x==12 and toggle.y==CharacterLevelText.y)
 call(toggle,"OnClick")
-assert(E.db.collapsed and not row:IsVisible() and not UIPanelWindows.CharacterFrame.width and CharacterLevelText.alpha==1)
+assert(E.db.collapsed and not row:IsVisible() and not UIPanelWindows.CharacterFrame.width and CharacterLevelText.alpha~=0)
 assert(playerScene:IsVisible())
 assert(bg.width==338 and bg.height==424 and CharacterLevelText.y==-37 and toggle.icon.texture==doll.."forward.tga")
 assert(toggle:IsVisible() and toggle.relativeTo==CharacterHandsSlot and toggle.x==0)
@@ -2437,7 +2513,7 @@ function Outfitter_IsInitialized() return true end
 function Outfitter_GetCategoryOrder() error("native list should not mix in Outfitter") end
 click("称号")
 assert(not button("称号").mask:IsShown() and button("属性").mask:IsShown())
-assert(PaperDollFrameTitlesDropdown:IsVisible() and not health:IsVisible())
+assert(PaperDollFrameTitlesDropdown:IsVisible() and not strength:IsVisible())
 local chosen
 function TitlesDropDown_ChangeTitle(id) chosen=id end
 PVP_MEDAL11="幸存者"
@@ -2705,14 +2781,14 @@ assert(setRow(E.db.sets[10]):IsVisible())
 click("属性")
 assert(not arrow:IsShown() and not marker(1):IsVisible())
 scrollToEquipment()
-assert(health:IsVisible() and not button("+ 新建套装"):IsVisible())
+assert(strength:IsVisible() and not button("+ 新建套装"):IsVisible())
 CharacterFrame:Hide()
 call(PaperDollFrame,"OnHide")
 assert(not playerScene:IsVisible())
-assert(bg.x==-32 and bg.y==75 and not UIPanelWindows.CharacterFrame.width and not health:IsVisible())
+assert(bg.x==-32 and bg.y==75 and not UIPanelWindows.CharacterFrame.width and not strength:IsVisible())
 assert(bg.Tabs[1]:IsShown() and not bg.Tabs[2]:IsShown())
 openCharacter()
-assert(health:IsVisible() and playerScene:IsVisible())
+assert(strength:IsVisible() and playerScene:IsVisible())
 DFUI_CharacterDB={sets={{name="old",items={[11]=false}}}}
 E:Init()
 assert(E.db.sets[1].id==1 and E.db.sets[1].items[11]==false)
@@ -2841,14 +2917,14 @@ do
     assert(InspectHeadSlotIconTexture.x==-2 and helm.qualityBorder:IsShown())
     checkItemUV(InspectHeadSlotIconTexture)
     local scene=texture("scene-bloodelf")
-    assert(scene==checkScene(model,paper,DFUI_InspectBg))
+    assert(scene==checkScene(model,paper,DFUI_InspectBg) and not scene.desaturated)
     do
         local face=InspectFramePortrait
         assert(face.anchor=="CENTER" and face.relativeTo==DFUI_InspectBg.edges[1] and face.relativePoint=="CENTER")
         assert(face.x==.75 and face.y==-.75 and face.width==62 and face.height==62)
     end
     call(model,"OnMouseWheel",1)
-    assert(model.zoom>0 and CharacterModelFrame.zoom==0)
+    assert(model.zoom>0 and CharacterModelFrame.zoom==.11)
     local tabs=DFUI_InspectBg.Tabs
     target="party2"
     for i=2,4 do

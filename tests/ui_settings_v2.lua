@@ -35,6 +35,28 @@ base:OpenConfig()
 local W=assert(base.workspace)
 local function click(b) fire(b,"OnClick") end
 assert(W.v2 and W.current.name=="概览")
+do
+    local savedReload,savedCombat=ReloadUI,UnitAffectingCombat
+    local count=0
+    ReloadUI=function() count=count+1 end
+    UnitAffectingCombat=function() return true end
+    local b=W.bar[3]
+    assert(b:IsShown() and b.text:GetText()=="重载界面")
+    W.pending["Chat.enabled"]=true
+    W:ReloadStatus()
+    assert(b:IsShown() and b.text:GetText()=="重载界面")
+    assert(W.bar[2].text:GetText()=="查看待重载" and W.bar[1].text:GetText()=="档案")
+    W.pending["Chat.enabled"]=nil
+    W:ReloadStatus()
+    click(b)
+    assert(W.modal:IsShown() and count==0)
+    click(W.modal.yes)
+    assert(count==0)
+    UnitAffectingCombat=function() return false end
+    click(b) click(W.modal.yes)
+    assert(count==1)
+    ReloadUI,UnitAffectingCombat=savedReload,savedCombat
+end
 assert(W.innerFrame:GetWidth()==886 and W.innerFrame:GetHeight()==618)
 assert(W.titleClose:GetWidth()==24 and W.titleClose:GetHeight()==24)
 assert(S.edit.glass.rgb[1]==.6 and W.placeholder.rgb[1]==.35)
@@ -45,7 +67,7 @@ assert(S.edit.glass.rgb[1]==.6 and not S.edit.clearButton:IsShown())
 assert(base.dragonText:GetText()=="DFUI 选项" and W.placeholder:GetText()=="搜索")
 for _,fill in ipairs({base.titleFill,base.leftTex}) do
     local c=assert(fill.rgb)
-    assert(c[1]==77/255 and c[2]==76/255 and c[3]==82/255 and c[4]==.82)
+    assert(c[1]==32/255 and c[2]==29/255 and c[3]==30/255 and c[4]==.86)
 end
 if DFUI_TEST_V2_FIXTURE then return base,W,S,A,P,frames,run,fire end
 click(W.dashboard.links[1])
@@ -64,8 +86,50 @@ click(W.dashboard.links[1])
 assert(W.rows[scaleRow.id].input==scaleRow.input and scaleRow.input:IsShown() and scaleRow:IsShown())
 click(W.objectButtons["姓名板"])
 assert(W.current.name=="完整姓名板" and A.shown)
+local function checkPreviewTools(compare)
+    assert((not not W.singleButton:IsShown())==compare,"unexpected single preview button")
+    local pick=A.pickers.Plate
+    assert(A.previous.x+A.previous.w<=pick.x and pick.x+pick.w<=A.object.x)
+    assert(A.object.x+A.object.w<=(compare and W.singleButton.x or W.originalSize.x))
+    assert(W.singleButton.x+W.singleButton.w<=W.originalSize.x)
+end
+checkPreviewTools(false)
+click(W.tabs[3]) checkPreviewTools(false)
+click(A.toggle) click(A.toggle) checkPreviewTools(false)
+click(W.tabs[1])
+for _,b in ipairs({A.toggle,W.styles,W.historyButton,W.bar[1],W.bar[2],W.bar[3]}) do
+    assert(string.find(b.dfFace.path,"dropdown$"))
+end
+for _,b in ipairs({W.editor,W.originalSize,A.resize,W.closeBtn}) do
+    assert(string.find(b.dfFace.path,"button$"))
+end
+assert(W.bar[3].text:GetText()=="重载界面")
+for i=1,3 do
+    local b=W.bar[i]
+    assert(b.h==32 and b.y-b.h/2==W.closeBtn.y-W.closeBtn.h/2)
+end
 local r=S.entries["full.nameplates.width"]
 local row=assert(W.rows[r.id])
+do
+    local skin=DFUI.gui.SettingsSkin
+    local test=CreateFrame("CheckButton")
+    local mark=test:CreateTexture()
+    function test:SetCheckedTexture(path) self.gold=path end
+    function test:SetDisabledCheckedTexture(path) self.gray=path end
+    function test:GetCheckedTexture() return mark end
+    skin.Checkbox(test)
+    assert(string.find(test.gold,"check%.tga$") and string.find(test.gray,"check%-off%.tga$"))
+    assert(mark.rgb[1]==1 and mark.rgb[2]==1 and mark.rgb[3]==1 and mark.rgb[4]==1)
+    assert(row.star.text.fontSize==15 and row.star.text.rgb[1]>.9)
+    assert(row.label.fontSize==math.max(11,DFUI.tools.ScaledSize(14)))
+    local cfg=DFUI_PlatesCharacter.config
+    local old=cfg.global
+    cfg.global={font_size="12"}
+    row:Sync(P.active.config)
+    assert(row.label.fontSize==12)
+    cfg.global=old
+    row:Sync(P.active.config)
+end
 do
     local c=DFUI.Tweaks.Clone(P.active.config)
     local previous=row.label:GetFont()
@@ -86,10 +150,14 @@ assert(W.routes["Chat.enabled"].object.name=="地图与聊天")
 assert(W.routes["Assist.masterOn"].object==W.objects["辅助功能"])
 row.slide:SetValue(135)
 assert(W.draft.config.width==135 and P.active.config.width==112)
+assert(not W.bar[3]:IsShown())
 click(W.bar[1])
 assert(W.review=="draft" and W.candidate)
+checkPreviewTools(true)
+click(W.singleButton) checkPreviewTools(true)
 click(W.bar[3])
 assert(not W.review and not W.draft)
+checkPreviewTools(false)
 click(W.styles)
 W:Compare(P:ScenePreview("dragonflight"),DFUI.PlateSettings:SceneText("dragonflight"))
 assert(W.candidate and W.candidate.config.width==86)
@@ -161,9 +229,15 @@ for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
     assert(W.body.x==233 and W.rail.w==199 and W.rail.x==18 and W.rail.y==-12 and W.rail.h==602 and S.edit.w==350)
     W:Open("姓名板")
     assert(A.panel.w==645 and A.panel.h==192)
+    for _,b in ipairs({W.modeButton,A.toggle,W.styles,W.historyButton}) do
+        assert(b.h==32 and b.y==-10 and b.y-b.h>=-50)
+    end
     local seen={}
     for _,tab in ipairs(W.tabs) do
         click(tab)
+        for _,other in ipairs(W.tabs) do
+            assert((not not other.tabAccent:IsShown())==(other==tab))
+        end
         for _,entry in ipairs(W.visible) do
             if entry.id then seen[entry.id]=true end
         end

@@ -1760,10 +1760,18 @@ DFUI:NewMod("Character", 5, function()
         if width then
             customBg:SetWidth(width)
             customBg:SetHeight(height)
-            place(CharacterNameText,"LEFT",customBg,"TOPLEFT",dual and 40 or 50,-11,width/2-105,19)
-            CharacterNameText:SetJustifyH("LEFT")
-            characterText(CharacterNameText,useCompact and rowSize or smallSize,ivory)
-            pageTitle:Show()
+            if not dual and PaperDollFrame:IsVisible() then
+                -- Keep the native name (including titles) in the shared top beam.
+                DFUI.StylePanelTitle(customBg,CharacterNameText,nil,{centerY=11})
+                CharacterNameText:SetWidth(width-120)
+                characterText(CharacterNameText,T.Character.normal,T.white)
+                pageTitle:Hide()
+            else
+                place(CharacterNameText,"LEFT",customBg,"TOPLEFT",dual and 40 or 50,-11,width/2-105,19)
+                CharacterNameText:SetJustifyH("LEFT")
+                characterText(CharacterNameText,useCompact and rowSize or smallSize,ivory)
+                pageTitle:Show()
+            end
         else
             customBg:SetPoint("BOTTOMRIGHT", CharacterFrame, "BOTTOMRIGHT", -32, 75)
             pageTitle:Hide()

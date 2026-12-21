@@ -26,10 +26,12 @@ local function between(f,name,left,right)
     t:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT",0,0)
     return t
 end
-function skin.Divider(parent,inset,y,right)
+function skin.Divider(parent,inset,y,right,bottom)
     local line=texture(parent,"divider")
-    line:SetPoint("TOPLEFT",parent,"TOPLEFT",inset,-y)
-    line:SetPoint("TOPRIGHT",parent,"TOPRIGHT",-(right or inset),-y)
+    local leftPoint=bottom and "BOTTOMLEFT" or "TOPLEFT"
+    local rightPoint=bottom and "BOTTOMRIGHT" or "TOPRIGHT"
+    line:SetPoint(leftPoint,parent,leftPoint,inset,-y)
+    line:SetPoint(rightPoint,parent,rightPoint,-(right or inset),-y)
     line:SetHeight(1)
     return line
 end
@@ -250,11 +252,18 @@ function skin.Tab(b,active)
         b.tabLeft=corner(b,"tab-left","BOTTOMLEFT",0,0,7,23)
         b.tabRight=corner(b,"tab-right","BOTTOMRIGHT",0,0,7,23)
         b.tabMiddle=between(b,"tab-middle",b.tabLeft,b.tabRight)
+        b.tabAccent=skin.Divider(b,4,0,nil,true)
+        b.tabAccent:SetVertexColor(1,.76,.36)
     end
     local prefix=art..(active and "active-" or "tab-")
     b.tabLeft:SetTexture(prefix.."left")
     b.tabRight:SetTexture(prefix.."right")
     b.tabMiddle:SetTexture(prefix.."middle")
+    if active then b.tabAccent:Show() else b.tabAccent:Hide() end
+    local green,blue=active and .83 or 1,active and .59 or 1
+    b.tabLeft:SetVertexColor(1,green,blue)
+    b.tabRight:SetVertexColor(1,green,blue)
+    b.tabMiddle:SetVertexColor(1,green,blue)
     b.tabLeft:SetHeight(active and 26 or 23)
     b.tabRight:SetHeight(active and 26 or 23)
     b.text:ClearAllPoints()
@@ -345,8 +354,11 @@ function skin.Checkbox(w)
     w.dfCheck=true
     w:SetNormalTexture(art.."box")
     w:SetPushedTexture(art.."box")
-    w:SetCheckedTexture(art.."check")
-    if w.SetDisabledCheckedTexture then w:SetDisabledCheckedTexture(art.."check-off") end
+    if w.SetDisabledCheckedTexture then w:SetDisabledCheckedTexture(art.."check-off.tga") end
+    w:SetCheckedTexture(art.."check.tga")
+    -- The template may reuse the original check region. Reset only its tint.
+    local mark=w.GetCheckedTexture and w:GetCheckedTexture()
+    if mark and mark.SetVertexColor then mark:SetVertexColor(1,1,1,1) end
     w:SetHighlightTexture(art.."box","ADD")
 end
 function skin.Scrollbar(slider,height,base)

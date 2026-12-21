@@ -1109,14 +1109,28 @@ function E:Stats()
         if key=="power" or key=="heal" then contextual(entry,b,a,t,key,value) end
         return value
     end
-    group("melee","武器")
-    local low,high,offLow,offHigh=UnitDamage("player")
-    damage("主手伤害",low,high,speed)
-    damage("副手伤害",offLow,offHigh,offSpeed)
-    attackPower("攻击强度","每 14 点约提高 1 点基础武器秒伤，已经计入面板伤害。技能收益另算。",UnitAttackPower("player"))
-    skillDetail(row("武器技能",main),skill,mod)
-    if offSpeed and offSkill and offSkill>0 then
-        skillDetail(row("副手技能",total(offSkill,offMod)),offSkill,offMod)
+    -- Display order only. Keep the same group keys, details and saved folds.
+    local gear=DFUI.ItemInfo.player
+    if gear and DFUI.ItemInfo:Enabled() and gear.total>0 then
+        group("itemLevel","装等")
+        local level=row("平均装等",DFUI.ItemInfo:LevelText(gear))
+        level.gear=gear
+        local line=comparison(level,"按已知物品等级取平均，不计衬衫、战袍和弹药。悬停可查看逐件装备。")
+        line("已识别装备",gear.count.." / "..gear.total)
+        compact(level)("已识别装备",gear.count.." / "..gear.total)
+        local score=row("权重评分",gear.score or "—")
+        line=comparison(score,gear.score and "根据装备等级和品质评分。不同职业和装备部位的权重不同。"
+            or "部分装备信息尚未获取，暂时无法计算评分。")
+        line("平均装等",gear.average or "—")
+        line("已识别装备",gear.count.." / "..gear.total)
+        local brief=compact(score)
+        brief("平均装等",gear.average or "—")
+        brief("已识别装备",gear.count.." / "..gear.total)
+    end
+    group("primary","主属性")
+    for i,name in ipairs(statNames) do
+        local _,effective,pos,neg=UnitStat("player",i)
+        primaryDetail(row(name,buff(effective,pos,neg)),i,effective,pos,neg,class,guidance,t.agiMelee,className)
     end
     group("combat","战斗加成")
     bonus("近战命中","hit","%")
@@ -1145,31 +1159,18 @@ function E:Stats()
     local baseArmor,armor,_,armorUp,armorDown=UnitArmor("player")
     local dr=armorDetail(row("护甲",armor),baseArmor,armor,armorUp,armorDown)
     defenseRows(row,b.shield,a,t)
-    local gear=DFUI.ItemInfo.player
-    if gear and DFUI.ItemInfo:Enabled() and gear.total>0 then
-        group("itemLevel","装等")
-        local level=row("平均装等",DFUI.ItemInfo:LevelText(gear))
-        level.gear=gear
-        local line=comparison(level,"按已知物品等级取平均，不计衬衫、战袍和弹药。悬停可查看逐件装备。")
-        line("已识别装备",gear.count.." / "..gear.total)
-        compact(level)("已识别装备",gear.count.." / "..gear.total)
-        local score=row("权重评分",gear.score or "—")
-        line=comparison(score,gear.score and "根据装备等级和品质评分。不同职业和装备部位的权重不同。"
-            or "部分装备信息尚未获取，暂时无法计算评分。")
-        line("平均装等",gear.average or "—")
-        line("已识别装备",gear.count.." / "..gear.total)
-        local brief=compact(score)
-        brief("平均装等",gear.average or "—")
-        brief("已识别装备",gear.count.." / "..gear.total)
-    end
     group("general","综合")
     resourceDetail(row("生命值",UnitHealthMax("player")),UnitHealth,dr)
     local maxPower=UnitManaMax("player")
     if maxPower>0 then resourceDetail(row(powerNames[UnitPowerType("player")] or "能量",maxPower),UnitMana) end
-    group("primary","主属性")
-    for i,name in ipairs(statNames) do
-        local _,effective,pos,neg=UnitStat("player",i)
-        primaryDetail(row(name,buff(effective,pos,neg)),i,effective,pos,neg,class,guidance,t.agiMelee,className)
+    group("melee","武器")
+    local low,high,offLow,offHigh=UnitDamage("player")
+    damage("主手伤害",low,high,speed)
+    damage("副手伤害",offLow,offHigh,offSpeed)
+    attackPower("攻击强度","每 14 点约提高 1 点基础武器秒伤，已经计入面板伤害。技能收益另算。",UnitAttackPower("player"))
+    skillDetail(row("武器技能",main),skill,mod)
+    if offSpeed and offSkill and offSkill>0 then
+        skillDetail(row("副手技能",total(offSkill,offMod)),offSkill,offMod)
     end
     if GetInventoryItemTexture("player",18) and not UnitHasRelicSlot("player") then
         group("ranged","远程")
