@@ -327,7 +327,7 @@ local function runWithTextures(module)
             end
             function fs:SetTextColor(r,g,b) self.r,self.g,self.b=r,g,b end
             function fs:SetShadowOffset(x,y) self.sx,self.sy=x,y end
-            function fs:SetShadowColor(r,g,b,a) self.blackShadow=r==0 and g==0 and b==0 and a==1 end
+            function fs:SetShadowColor(r,g,b,a) self.shadowAlpha=a; self.blackShadow=r==0 and g==0 and b==0 and a==1 end
             return fs
         end
         function f:CreateTexture(_,layer)
@@ -363,10 +363,10 @@ do
     assert(not string.find(face.texture or "","UI-Classes-Circles.tga",1,true))
     UnitClass=function() return "Mage","MAGE" end
     send(book,"PLAYER_ENTERING_WORLD")
-    assert(face.uvLeft==.25 and face.uvRight==.49609375 and face.uvTop==0 and face.uvBottom==.25)
+    assert(string.find(face.texture,"INV_Misc_Book_09",1,true) and face.width==56/math.sqrt(2))
     UnitClass=original
     send(book,"PLAYER_ENTERING_WORLD")
-    log("PASS spellbook: delayed class, safe placeholder and class crop on entry")
+    log("PASS spellbook: book artwork independent of class, square fallback fits socket")
 end
 local function checkPortrait(panel,size)
     local icon,corner=panel.portrait,panel.edges[1]
@@ -411,8 +411,8 @@ do
     log("PASS: trainer skill icon centered in the full blue item border")
 end
 local sb = assert(DFUI_SpellBookFrame)
-checkPortrait(sb,56)
-assert(string.find(sb.portrait.texture,"UI-Classes-Circles.tga",1,true))
+checkPortrait(sb,56/math.sqrt(2))
+assert(string.find(sb.portrait.texture,"INV_Misc_Book_09",1,true))
 local function showBook()
     sb:Show()
     call(sb, "OnShow")
@@ -495,6 +495,27 @@ function GetBonusBarOffset() return 1 end
 send(sb,"UPDATE_BONUS_ACTIONBAR")
 tick(sb,0.016)
 assert(sb.actionBindMap.Slot73 == "ACTIONBUTTON1")
+do
+    local savedLine, bonus, text = scanner.GetLine, GetBonusBarOffset, GetActionText
+    function scanner:GetLine()
+        if self.slot==88 then return "破釜沉舟" end
+        return savedLine(self)
+    end
+    function GetActionText(slot) if slot==88 then return "" end end
+    send(sb,"ACTIONBAR_SLOT_CHANGED",88)
+    tick(sb,.016)
+    assert(sb.placed["破釜沉舟"] and not sb.actionBindMap["破釜沉舟"])
+    function GetBonusBarOffset() return 2 end
+    send(sb,"UPDATE_BONUS_ACTIONBAR")
+    tick(sb,.016)
+    assert(sb.actionBindMap["破釜沉舟"]=="ACTIONBUTTON4")
+    GetBonusBarOffset=bonus
+    send(sb,"UPDATE_BONUS_ACTIONBAR")
+    tick(sb,.016)
+    assert(sb.placed["破釜沉舟"] and not sb.currentActions["破釜沉舟"] and not sb.actionBindMap["破釜沉舟"])
+    scanner.GetLine,GetActionText=savedLine,text
+    log("PASS spellbook: slot 88 remains placed across stances, binding only on active page")
+end
 BonusActionButton1 = CreateFrame()
 function ActionButton_GetPagedID(btn) assert(btn == BonusActionButton1); return 85 end
 send(sb,"UPDATE_BINDINGS")
@@ -820,8 +841,13 @@ do
         local close=find(function(f) return f.parent==panel and f.currentType=="close" end)
         assert(close.width==20 and close.height==20 and close.x==0 and close.y==-1)
         for i=1,4 do assert(close.hit[i]==-2) end
-        local title=find(function(f) return f.parent==panel and f.leftInset==58 end)
-        assert(title.x==-24 and title.y==-10.5)
+        if panel==sb then
+            local title=find(function(f) return f.parent==sb and f.content=="法术书" and f.y==-11 end)
+            assert(title.x==(sb.filterReset:IsShown() and -24 or 0) and sb:GetHeight()==502,tostring(title.x))
+        else
+            local title=find(function(f) return f.parent==panel and f.leftInset==58 end)
+            assert(title.x==-24 and title.y==-10.5)
+        end
     end
     log("PASS: profession and book title bounds, shared close art and mouse extent")
 end
@@ -1276,7 +1302,7 @@ actions,scans = 0,0
 send(sb,"ACTIONBAR_SLOT_CHANGED",61)
 send(sb,"UPDATE_BINDINGS")
 tick(sb,0.016)
-assert(actions == 60 and scans == 0, "Spell: mixed update batch one full rescan")
+assert(actions == 120 and scans == 0, "Spell: mixed update batch one full rescan")
 assert(sb.actionBindMap.Sample)
 HasAction = function(i) return i ~= 61 end
 send(sb,"ACTIONBAR_SLOT_CHANGED",61)
@@ -1286,7 +1312,7 @@ HasAction = function() return true end
 actions,scans = 0,0
 send(sb,"ACTIONBAR_SLOT_CHANGED",0)
 tick(sb,0.016)
-assert(actions == 60 and scans == 0, "Spell: all-slot update")
+assert(actions == 120 and scans == 0, "Spell: all-slot update")
 pet = 2
 send(sb,"UNIT_PET","player")
 call(sb.petTab,"OnClick")
@@ -1489,7 +1515,7 @@ do
     send(sb,"SPELLS_CHANGED")
     local total=24
     for i,tab in ipairs(sb.Tabs) do total=total+tab:GetWidth()+(i>1 and tab.gap or 0) end
-    assert(total<=sb:GetWidth() and first:GetWidth()==190)
+    assert(total<=sb:GetWidth() and first:GetWidth()==216 and sb.sideByIndex[8]:IsShown())
     assert(sb.Tabs[2]==reused and reused.Text.r==1 and reused.Text.b==(sb.selectedTab==reused and 1 or 0))
     tabs=1
     function IsSpellPassive() error("API unavailable") end
@@ -1774,7 +1800,11 @@ end
 do
     -- Simulate the active, passive and not-yet-learned entries in the same cell.
     local trim=sb.searchBox.parent
-    assert(trim:IsShown() and trim.width==230 and trim.height==20 and trim.x==-4)
+    assert(trim:IsShown() and trim.width==92 and trim.height==20 and trim.x==-7)
+    call(sb.searchBox,"OnEditFocusGained")
+    assert(trim.width==230 and sb.searchBox.center.width==214)
+    call(sb.searchBox,"OnEditFocusLost")
+    assert(trim.width==92)
     assert(search.parent.width==156 and search.parent.height==20)
     for _,input in ipairs({sb.searchBox,search}) do
         assert(input.width+5==input.parent.width and input.height==20 and input.x==0)
@@ -1794,14 +1824,14 @@ do
         assert(fs.r==r and fs.g==g and fs.b==b,"unexpected spellbook text colour")
     end
     local function checkShadow()
-        assert(first.name.blackShadow and first.name.sx==1 and first.name.sy==-1)
+        assert(first.name.shadowAlpha==.8 and first.name.fontSize==14 and first.name.sx==1 and first.name.sy==-1)
         assert(first.textBg1.opacity==1 and first.textBg2.opacity==1)
     end
     function first.icon:SetWidth(w) error("hover resized the icon") end
     local slots={[61]="Renew",[62]="Blast",[63]="Renew",[64]="Renew"}
     local sub="等级 1"
     function HasAction(i) return slots[i]~=nil end
-    function scanner:GetLine() return slots[self.slot], self.slot==62 and sub or nil end
+    function scanner:GetLine() return slots[self.slot], (self.slot==62 or self.slot==88) and sub or nil end
     local bars={}
     for i=1,4 do
         local button=CreateFrame("Button")
@@ -1825,7 +1855,7 @@ do
     local glow=bars[1].dfuiSpellBookGlow
     mouse("OnMouseDown")
     assert(not first.highlight:IsShown() and first.pushedFlash:IsShown())
-    assert(first.border.x==1.95 and first.border.y==.65 and owner:GetWidth()==48)
+    assert(first.border.x==1.5 and first.border.y==0 and owner:GetWidth()==37 and not first.activeRim:IsShown())
     mouse("OnMouseUp")
     assert(first.highlight:IsShown() and not first.pushedFlash:IsShown())
     mouse("OnMouseDown")
@@ -1846,22 +1876,66 @@ do
     mouse("OnEnter")
     query("Blast")
     assert(not marked(bars[4]) and not marked(bars[2]),"wrong rank marked")
-    ink(first.rank,0,0,0)
-    assert(first.rank.content=="2级 · Frost" and first.sourceSpell.nextRankLevel==40)
+    local rim=first.activeRim
+    -- 10.1 SpellButtonMixin:OnLeave removes hover, not the missing-action rim.
+    mouse("OnLeave")
+    for i=1,2 do
+        mouse("OnEnter")
+        assert(rim:IsShown() and first.highlight:IsShown() and GameTooltip:IsOwned(owner))
+        mouse("OnLeave")
+        assert(rim:IsShown() and not first.highlight:IsShown() and not sb.hovered and not GameTooltip:IsOwned(owner))
+    end
+    mouse("OnEnter")
+    assert(rim:IsShown() and rim.width==48 and rim.height==48 and rim.layer=="OVERLAY")
+    assert(string.find(rim.texture,"spellbook_retail_bags.tga",1,true))
+    assert(rim.uvLeft==209/512 and rim.uvRight==253/512 and rim.uvTop==46/256 and rim.uvBottom==90/256)
+    do
+        local count, info = GetNumShapeshiftForms, GetShapeshiftFormInfo
+        function GetNumShapeshiftForms() return 1 end
+        function GetShapeshiftFormInfo() return "icon", first.rawName end
+        sb:UpdateSpellDisplay()
+        assert(first.isForm and not first.isPassive and not first.activeRim:IsShown())
+        GetNumShapeshiftForms, GetShapeshiftFormInfo = count, info
+        sb:UpdateSpellDisplay()
+        assert(first.activeRim:IsShown())
+    end
+    ink(first.rank,.25,.12,0)
+    assert(first.rank.content=="Rank 2 · Frost" and first.sourceSpell.nextRankLevel==40,first.rank.content)
     sub="等级 2"
     dirty(62)
-    assert(marked(bars[2]) and first.spellIndex==20)
+    assert(marked(bars[2]) and first.spellIndex==20 and not first.activeRim:IsShown())
+    mouse("OnLeave")
+    assert(not rim:IsShown() and not first.highlight:IsShown())
+    slots[62]=nil
+    dirty(62)
+    assert(rim:IsShown() and not first.highlight:IsShown() and first.canPlace)
+    -- Changing stance must not make another page look empty or offer its key.
+    slots[88],sub="Blast","等级 2"
+    dirty(88)
+    assert(not rim:IsShown() and not first.canPlace and not first.keyText, "missing off-page slot 88")
+    assert(first.placementHint=="已放在其他动作条分页或姿态栏")
+    call(sb.missingCheckbox,"OnClick")
+    assert(not first:IsShown())
+    call(sb.missingCheckbox,"OnClick")
+    slots[88]=nil
+    dirty(88)
+    assert(first.activeRim:IsShown())
+    slots[62]="Blast"
     sub=nil
     dirty(62)
+    assert(not rim:IsShown())
+    log("PASS spellbook: hover exits twice, matching slot clears gold, removal restores gold, ambiguous rank stays quiet")
+    mouse("OnEnter")
     assert(not marked(bars[2]),"ambiguous rank marked")
     query("Aura")
-    assert(first.border:IsShown() and string.find(first.border.texture,"spellbook_parts.tga",1,true))
+    assert(not first.activeRim:IsShown())
+    assert(first.border:IsShown() and string.find(first.border.texture,"spellbook_retail_parts.blp",1,true))
     ink(first.name,1,.82,0)
-    ink(first.passive,0,0,0)
-    ink(first.racial,0,0,0)
+    ink(first.passive,.25,.12,0)
+    ink(first.racial,.25,.12,0)
     checkShadow()
-    assert(first.border.width==91 and first.border.height==84 and first.border.layer=="ARTWORK")
-    assert(first.border.x==1.95 and first.border.y==.65 and first.border.uvTop==113/256 and first.border.uvLeft==1/256)
+    assert(first.border.width==70 and first.border.height==65 and first.border.layer=="ARTWORK")
+    assert(first.border.x==1.5 and first.border.y==0 and first.border.uvTop==113/256 and first.border.uvLeft==1/256)
     assert(first.highlight.texture=="Interface\\Buttons\\ButtonHilight-Square" and first.textBg2.opacity==1)
     local oldCast, oldPickup, oldInsert = CastSpell, PickupSpell, DFUI.InsertSpellLink
     local function invalid() error("passive entry triggered a spell action") end
@@ -1882,14 +1956,14 @@ do
     ink(first.name,.25,.12,0)
     ink(first.rank,.25,.12,0)
     assert(first.name.sx==0 and first.name.sy==0)
-    assert(first.border:IsShown() and first.border.uvTop==180/256 and first.border.height==77 and first.border.layer=="ARTWORK")
-    assert(first.border.x==3.25 and first.border.y==-3.25 and first.border.width==91 and GameTooltip:IsOwned(owner))
-    assert(string.find(first.border.texture,"spellbook_parts.tga",1,true))
+    assert(first.border:IsShown() and first.border.uvTop==180/256 and first.border.height==59 and not first.activeRim:IsShown() and first.border.layer=="ARTWORK")
+    assert(first.border.x==1.5 and first.border.y==-3 and first.border.width==70 and GameTooltip:IsOwned(owner))
+    assert(string.find(first.border.texture,"spellbook_retail_parts.blp",1,true))
     function UnitLevel() return 30 end
     assert(sb.UNIT_LEVEL)
     send(sb,"UNIT_LEVEL","player")
     ink(first.name,1,1,1)
-    ink(first.rank,0,0,0)
+    ink(first.rank,.25,.12,0)
     checkShadow()
     assert(first.isUnlearned and not first.highlight:IsShown())
     assert(first.rank.content=="未学 · 等级已达标")
@@ -1908,11 +1982,11 @@ do
     UnitLevel=oldLevel
     query("Renew")
     ink(first.name,1,.82,0)
-    ink(first.rank,0,0,0)
+    ink(first.rank,.25,.12,0)
     assert(first.rank.content=="下一级需 35 级")
     checkShadow()
     log("PASS: Dragonflight spell text, paper shading, level transition and button reuse")
-    assert(first.border.uvTop==113/256 and first.border.height==84 and first.border.x==1.95 and first.border.y==.65 and first.border.layer=="ARTWORK")
+    assert(first.border.uvTop==113/256 and first.border.height==65 and first.border.x==1.5 and first.border.y==0 and first.border.layer=="ARTWORK")
     assert(first.textBg2.opacity==1)
     assert(first.highlight.texture=="Interface\\Buttons\\ButtonHilight-Square")
     assert(first.highlight:IsShown() and marked(bars[4]))
@@ -1967,8 +2041,10 @@ do
     call(sb.petTab,"OnClick")
     mouse("OnEnter")
     assert(marked(PetActionButton1) and not marked(PetActionButton2) and not marked(bars[4]))
+    assert(not first.activeRim:IsShown())
     petSlot="Pet2"
     send(sb,"PET_BAR_UPDATE")
+    assert(first.activeRim:IsShown())
     assert(not marked(PetActionButton1))
     petSlot="Pet1"
     send(sb,"PET_BAR_UPDATE")
@@ -2340,6 +2416,7 @@ do
     send(sb,"SPELLS_CHANGED")
     showBook()
     call(sb.Tabs[1],"OnClick")
+    assert(string.find(first.newGlow.texture,"spellbook_retail_highlight.blp",1,true))
     assert(first.newGlow:IsShown() and brightness==0.4 and first.keyText=="MOUSEWHEELUP / CTRL-1")
     call(first.iconBtn,"OnEnter")
     assert(not DFUI_CUR_PROFILE.__spellBook.newSpells[live])
@@ -2485,7 +2562,8 @@ do
     send(sb,"UPDATE_BINDINGS");tick(sb,0.02)
     assert(not low.keyText and low.placementHint=="未设置快捷键")
     assert(low.rank:IsShown() and low.rank.content=="Rank 1" and not low.bindKey:IsShown())
-    assert(sb.quickBind and tooltip=="Alt + 左键设置快捷键",tooltip)
+    assert(labeled("锁定动作条").dfCheck)
+    assert(sb.quickBind and sb.quickBind.dfFace and tooltip=="Alt + 左键设置快捷键",tooltip)
     MultiBarBottomLeftButton1:Hide()
     low:ShowTooltip()
     assert(added==1 and tooltip=="未设置快捷键")
@@ -3279,13 +3357,16 @@ do
     ToggleSpellBook("spell")
     assert(grids==1 and micro==1)
     assert(sb:IsShown() and first.spellIndex==1)
+    assert(first.x==88 and first.y==-59 and sb.spellButtons[6].y==-379 and sb.spellButtons[7].x==304)
+    assert(sb.sideByIndex[1].to==sb and sb.sideByIndex[1].y==-36 and sb.sideByIndex[1].checked)
+    assert(sb.sideByIndex[2].y==-17 and sb.selectedTab==sb.bookTab)
     assert(first.x==sb.spellButtons[6].x and first.y==sb.spellButtons[7].y)
     assert(first.x+49+first.textBg1.width < sb.spellButtons[7].x)
     call(sb,"OnMouseWheel",-1)
-    call(sb.Tabs[2],"OnClick")
+    call(sb.sideByIndex[2],"OnClick")
     call(sb,"OnMouseWheel",-1)
     call(sb,"OnMouseWheel",-1)
-    call(sb.Tabs[1],"OnClick")
+    call(sb.sideByIndex[1],"OnClick")
     assert(first.spellIndex==13)
     if not sb.includeDescription then call(sb.descCheck,"OnClick") end
     if sb.currentPage==1 then call(sb,"OnMouseWheel",-1) end
@@ -3299,12 +3380,12 @@ do
     assert(first.spellIndex==33 and sb.spellButtons[2].spellIndex==2)
     for i=1,12 do if sb.descriptionWorker:IsShown() then tick(sb.descriptionWorker,0.01) end end
     assert(first.spellIndex==33 and sb.spellButtons[2].spellIndex==2 and sb.spellButtons[3].spellIndex==1)
-    call(sb.Tabs[1],"OnMouseDown","LeftButton")
+    call(sb.sideByIndex[1],"OnMouseDown","LeftButton")
     reversed=true; send(sb,"SPELLS_CHANGED")
     call(sb.searchBox,"OnEscapePressed")
-    call(sb.Tabs[1],"OnClick")
+    call(sb.sideByIndex[1],"OnClick")
     assert(first.spellIndex==13 and sb.selectedTabIndex==2)
-    call(sb.Tabs[1],"OnClick")
+    call(sb.sideByIndex[1],"OnClick")
     assert(first.spellIndex==55 and sb.currentPage==3)
     call(sb.rightTabs[1],"OnClick")
     call(sb,"OnMouseWheel",-1)
@@ -3330,11 +3411,11 @@ do
     assert(sb:IsShown() and first.spellIndex==73)
     count=4
     send(sb,"SPELLS_CHANGED")
-    call(sb.Tabs[2],"OnClick")
+    call(sb.sideByIndex[2],"OnClick")
     assert(first.spellIndex==1 and sb.currentPage==1)
     local mount,companion,toy=unpack(sb.rightTabs)
     assert(mount:IsShown() and not companion:IsShown() and not toy:IsShown())
-    assert(mount.to==sb and mount.edge=="TOPRIGHT" and mount.x==0 and mount.y==-36)
+    assert(mount.to==sb.sideByIndex[2] and mount.edge=="BOTTOMLEFT" and mount.x==0 and mount.y==-45)
     assert(mount:GetWidth()==32 and mount:GetHeight()==32 and mount.normalIcon=="tex")
     local extras={{"玩具",nil,60,1},{"ZMounts","horse",61,1},{"小夥伴","cat",62,1}}
     function GetNumSpellTabs() return 4 end
@@ -3364,9 +3445,9 @@ do
     assert(toy.to==mount and toy.normalIcon=="bear" and toy.checked and sb.selectedRightTab==toy)
     extras[2][4]=0
     send(sb,"SPELLS_CHANGED")
-    assert(toy.to==sb and toy.y==-36)
-    call(sb.Tabs[1],"OnClick")
-    assert(first.spellIndex==1 and not toy.checked and not sb.selectedRightTab)
+    assert(toy.to==sb.sideByIndex[1] and toy.y==-45)
+    call(sb.sideByIndex[1],"OnClick")
+    assert(first.spellIndex==1 and not toy.checked and sb.selectedRightTab==sb.sideByIndex[1])
     log("PASS: Dragonflight spellbook icon tabs, compact anchors, tooltip, fallback and selection")
     ToggleSpellBook("spell")
     assert(not sb:IsShown())
@@ -3406,7 +3487,7 @@ do
     assert(button.arrow.width==10 and button.arrow.height==12 and not button.gear and not button.badge)
     assert(reset.width==23 and reset.height==23 and reset.parent==button)
     assert(reset.at=="LEFT" and reset.to==button and reset.edge=="RIGHT" and reset.x==4 and reset.y==0)
-    assert(-button.x-reset.x-reset.width==5 and button.label.fontSize==14 and button.label.blackShadow)
+    assert(button.x==(reset:IsShown() and -57 or -30) and button.y==-1 and button.label.fontSize==14 and button.label.blackShadow)
     function reset:SetParent(parent) self.parent=parent end
     local cap=find(function(f) return f.parent==button and f.layer=="BACKGROUND" and f.x==0 and f.y==0 end)
     assert(cap.width==12 and cap.height==6 and string.find(cap.texture,"filter_up.tga",1,true))
@@ -3445,7 +3526,7 @@ do
         local old,lines=GameTooltip.AddLine,{}
         function GameTooltip:AddLine(s) table.insert(lines,s) end
         call(missing,"OnEnter")
-        assert(GameTooltip:IsOwned(missing) and string.find(lines[2],"当前姿态") and string.find(lines[3],"未设置快捷键"))
+        assert(GameTooltip:IsOwned(missing) and string.find(lines[2],"所有分页、姿态栏") and string.find(lines[3],"未设置快捷键"))
         GameTooltip:SetOwner(button)
         call(missing,"OnHide")
         assert(GameTooltip:IsOwned(button))
@@ -3457,7 +3538,7 @@ do
     call(reset,"OnClick")
     assert(sb.learnedCount==3 and passive.checked and not ranks.checked and not desc.checked and not missing.checked)
     assert(not reset:IsShown() and menu.height==175)
-    assert(first.spellIndex==1 and first.border.width==91 and first.border.layer=="ARTWORK")
+    assert(first.spellIndex==1 and first.border.width==70 and first.border.layer=="ARTWORK")
     assert(first.textBg2.opacity==1 and first.passive.content=="被动 · 种族技能" and first.highlight.opacity==.26 and not first.racial:IsShown())
     local learnedIcon=first.icon
     subtext="等级 2"
@@ -3469,7 +3550,7 @@ do
     subtext=string.rep("寒冰",14)
     send(sb,"SPELLS_CHANGED")
     assert(string.find(first.passive.content,"^被动 · 寒冰") and string.find(first.passive.content,"…",1,true))
-    assert(DFUI.MeasureWidth(first.passive.content,first.passive)<=120)
+    assert(DFUI.MeasureWidth(first.passive.content,first.passive)<=146)
     for _,value in ipairs({"Passive","被动技能","被动"}) do
         subtext=value
         send(sb,"SPELLS_CHANGED")
@@ -3487,7 +3568,7 @@ do
         sb:UpdateSearchControls(sb.learnedCount)
         assert(not empty:IsShown() and sb.pageText:IsShown())
     end
-    assert(first.icon==learnedIcon and first.border.width==91 and first.highlight.opacity==.65)
+    assert(first.icon==learnedIcon and first.border.width==70 and first.highlight.opacity==.65)
     assert(not first.passive:IsShown() and first.highlight.texture=="Interface\\Buttons\\ButtonHilight-Square")
     log("PASS: shared gold spell frames, passive input guard, explicit passive subtitles and hover recovery")
     call(ranks,"OnClick")

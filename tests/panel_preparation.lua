@@ -142,7 +142,7 @@ elseif case=="book" then
         scanner.NumLines=function() return 2 end
         beginPrep()
         finishPrep()
-        assert(actions==60 and scans==120 and not sb:IsShown())
+        assert(actions==120 and scans==120 and not sb:IsShown())
         scans,actions=0,0
         showBook()
         assert(scans==0 and actions==0)
@@ -153,7 +153,7 @@ elseif case=="book" then
         sb:Hide()
         send(sb,"SPELLS_CHANGED")
         showBook()
-        assert(actions==61 and scans==120)
+        assert(actions==121 and scans==120)
     ]])
 elseif case=="gear" then
     fixture("character","openCharacter()",[[
@@ -281,8 +281,8 @@ elseif case=="instant-book" then
         framesElapsed(2)
         assert(actions==16 and not sb:IsShown())
         showBook()
-        framesElapsed(24)
-        assert(actions==60 and scans==120 and sb.spellButtons[1].spellName=="Cooking")
+        framesElapsed(30)
+        assert(actions==120 and scans==120 and sb.spellButtons[1].spellName=="Cooking")
         finishPrep()
     ]])
 elseif case=="native-book" then
@@ -292,8 +292,8 @@ elseif case=="native-book" then
         actions,scans=0,0
         showBook()
         assert(sb.spellButtons[1].spellName=="Cooking" and actions==0 and scans==0)
-        framesElapsed(10)
-        assert(actions==60 and scans==0 and sb.actionBindMap.Slot61=="MULTIACTIONBAR1BUTTON1")
+        framesElapsed(16)
+        assert(actions==120 and scans==0 and sb.actionBindMap.Slot61=="MULTIACTIONBAR1BUTTON1")
         finishPrep()
     ]])
 elseif case=="instant-gear" then

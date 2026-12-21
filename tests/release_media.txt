@@ -652,8 +652,11 @@ media/tex/panels/spellbook_passives_border.blp
 media/tex/panels/spellbook_prevpage_disabled.tga
 media/tex/panels/spellbook_prevpage_down.tga
 media/tex/panels/spellbook_prevpage_up.tga
+media/tex/panels/spellbook_retail_bags.tga
+media/tex/panels/spellbook_retail_highlight.blp
 media/tex/panels/spellbook_retail_page1.tga
 media/tex/panels/spellbook_retail_page2.tga
+media/tex/panels/spellbook_retail_parts.blp
 media/tex/panels/spellbook_right_page.blp
 media/tex/panels/spellbook_top_wood.blp
 media/tex/talents/dfbg256_druidbalance.blp

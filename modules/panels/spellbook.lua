@@ -26,13 +26,19 @@ function I:Book(book,host)
         actions,lookup=I:Actions(),{}
         for _,a in ipairs(actions) do lookup[a.button]=a end
     end
-    local bind=I:Button(host,"快捷绑定",113,522,102,function()
+    local skin, style = DFUI.gui.SettingsSkin, DFUI.Typography
+    local bind=DFUI.tools.CreateButton(host,"快捷绑定",102,26,true,style.gold)
+    bind:SetPoint("BOTTOMLEFT",host,"BOTTOMLEFT",95,28)
+    skin.Button(bind,false)
+    bind:SetScript("OnClick",function()
         if selected and selected:IsShown() and book:BindAction(selected,true) then return end
         I:Open("binding")
-    end,true)
+    end)
     book.quickBind=bind
-    local lock=DFUI.tools.CreateIndiCheckbox(host,nil,"锁定动作条")
-    lock:SetPoint("TOPLEFT",host,"TOPLEFT",223,-525)
+    local lock=CreatePanelCheckbox(host,"锁定动作条",style.PanelSize(style.secondary,book:GetScale()))
+    lock:SetPoint("BOTTOMLEFT",host,"BOTTOMLEFT",207,31)
+    skin.Checkbox(lock)
+    DFUI.tools.CheckboxArea(lock,4,76,3)
     lock:SetScript("OnClick",function() _G.LOCK_ACTIONBAR=lock:GetChecked() and "1" or "0" end)
     local status=DFUI.tools.CreateDFUIFrame(UIParent,430,37,nil,.95)
     status:SetFrameStrata("TOOLTIP")
@@ -182,7 +188,7 @@ end
 
 local TEX = DFUI:GetInfoOrCons("tex")
 
-local CLASS_ICON_COORDS = DFUI_CLASS_ICON_COORDS
+
 
 -- 文案集中表（未来迁移到 locales/ 时按此 key 移植）
 local L = {
@@ -278,11 +284,9 @@ DFUI:NewMod("SpellBook", 5, function()
     if SpellBookPageText then SpellBookPageText:Hide() end
 
     local BUTTONS_PER_PAGE = 12          -- 单页 6 行 × 2 列
-    local COLUMN_SPACING = 190           -- 第二列 x=115+190=305（原225，整列左移35）
-    local ROW_SPACING = 72               -- 容器 60 高 + 行间隙 12
+    local COLUMN_SPACING, ROW_SPACING = 216, 64
 
-    -- 2. 创建 PaperDollFrame 外框
-    local spellbook = DFUI.CreatePaperDollFrame("DFUI_SpellBookFrame", UIParent, 527, 576, 1)  -- 外框收贴凹槽：宽 550→527(右收13)、高 580→576(下收4)
+    local spellbook = DFUI.CreatePaperDollFrame("DFUI_SpellBookFrame", UIParent, 527, 502, 1)
     spellbook:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, -104)
     DFUI.SetWindowLayer(spellbook)
     spellbook:EnableMouse(true)
@@ -293,16 +297,15 @@ DFUI:NewMod("SpellBook", 5, function()
     local style = DFUI.Typography
     local function bookSize(size) return style.PanelSize(size, spellbook:GetScale()) end
 
-    -- 3a. 凹陷画框（DF retail 风格暗岩石凹槽）——固定尺寸精确包住等比羊皮纸（不拉伸、无缝）
-    -- inset 尺寸：游戏内实测逐步收紧贴齐羊皮纸可见纸边（纹理透明边裁掉）→ 504 × 513（右累计收13/下累计收17）
+    -- 工具收进标题栏，书页从标题下沿延伸到底框。
     local inset = DFUI.CreateRetailInset(spellbook, {
         name    = "DFUI_SpellBookInset",
         bg      = "interface\\UI-Background-Rock.blp",  -- 必须 .blp，512² .tga 在 1.12 不加载会露黑
     })
     inset:ClearAllPoints()                               -- 覆盖工厂双锚，改固定尺寸 + TOPLEFT 固定锚
-    inset:SetPoint("TOPLEFT", spellbook, "TOPLEFT", 11, -50)  -- 左11/顶50 留白；固定锚不随缩框漂移（与按钮同坐标系）
-    inset:SetWidth(504)   -- 右内沿累计收 13px 贴羊皮纸可见右边
-    inset:SetHeight(513)  -- 下内沿累计收 17px 贴羊皮纸可见下边（底已离开金属）
+    inset:SetPoint("TOPLEFT", spellbook, "TOPLEFT", 5, -24)
+    inset:SetWidth(517)
+    inset:SetHeight(473)
     inset:Show()                                         -- 法术书常驻显示，不走 followFrame
     inset.bg:SetVertexColor(0.35, 0.32, 0.28)            -- 暗岩石凹槽底（与天赋/声望 inset 统一）
 
@@ -312,41 +315,34 @@ DFUI:NewMod("SpellBook", 5, function()
     contentHost:SetAllPoints(spellbook)
     contentHost:SetFrameLevel(inset:GetFrameLevel() + 2)  -- inset=26 → 28，盖过凹槽底
 
-    -- 3c. 页面纹理（retail DF 10.1，两张拼接）——等比固定尺寸贴 inset 内沿，正好填满（不拉伸）
-    -- 纸页合计 513×524，右、下含透明边。按可见区域对齐 504×513 凹槽。
-    -- DrawLayer ARTWORK sublevel 2：盖住 inset.bg(BACKGROUND)，露出 edges(ARTWORK,0) + corners(OVERLAY)
+    -- 两片共用高度和接缝锚点，右、下包含原图透明边。
     local mainPage = inset:CreateTexture(nil, "ARTWORK")
     mainPage:SetTexture(TEX .. "panels\\spellbook_retail_page1.tga")
     mainPage:SetDrawLayer("ARTWORK", 2)
     mainPage:SetPoint("TOPLEFT", inset, "TOPLEFT", 2, -3)  -- 贴左/顶内沿
-    mainPage:SetWidth(472)   -- 等比缩（514→472，比例 0.90 不变）
-    mainPage:SetHeight(524)  -- 571→524
+    mainPage:SetWidth(484)
+    mainPage:SetHeight(483)
 
     local rightStrip = inset:CreateTexture(nil, "ARTWORK")
     rightStrip:SetTexture(TEX .. "panels\\spellbook_retail_page2.tga")
     rightStrip:SetDrawLayer("ARTWORK", 2)
     rightStrip:SetPoint("TOPLEFT", mainPage, "TOPRIGHT", 0, 0)  -- 紧贴主页右
-    rightStrip:SetWidth(41)   -- 等比缩（45→41）
-    rightStrip:SetHeight(524)  -- 同步 mainPage
+    rightStrip:SetWidth(42)
+    rightStrip:SetHeight(483)
 
-    -- 4. 职业图标 + 标题
-    local function RefreshClassIcon()
+    -- 纸页已延伸至标题下沿，头像与外圈须在同一层一起盖过纸页。
+    spellbook.edges[1]:SetParent(contentHost)
+    spellbook.portrait:SetParent(contentHost)
+    local function RefreshBookIcon()
         local icon = spellbook.portrait
-        local _, playerClass = UnitClass("player")
-        local coords = CLASS_ICON_COORDS[playerClass]
-        if coords and DFUI.TrySetTexture(icon, TEX .. "ui\\UI-Classes-Circles.tga") then
-            icon:SetTexCoord(unpack(coords))
-        else
-            -- Never show the full atlas while the player's class is pending.
-            icon:SetTexture(nil)
-            icon:SetTexCoord(0,1,0,1)
-            if SetPortraitTexture then SetPortraitTexture(icon,"player") end
-        end
+        local size = DFUI.ItemArt.Portrait(icon, "Interface\\Icons\\INV_Misc_Book_09", 56)
+        icon:SetWidth(size)
+        icon:SetHeight(size)
     end
-    RefreshClassIcon()
+    RefreshBookIcon()
 
     local title = spellbook:CreateFontString(nil, "OVERLAY")
-    DFUI.StylePanelTitle(spellbook, title, spellbook:GetScale(), {leftInset=58})
+    DFUI.StylePanelTitle(spellbook, title, spellbook:GetScale(), {centerY=11})
     spellbook.tabStyle = "book"
     title:SetText(L.TITLE)
 
@@ -439,6 +435,7 @@ DFUI:NewMod("SpellBook", 5, function()
         self:ClearSearch()
         self.selectedTabIndex = index
         self.bookType = index == "pet" and BOOKTYPE_PET or BOOKTYPE_SPELL
+        self:SyncBookTabs()
         self.currentPage = self.pages[self.tabNames[index]] or 1
         if self.bookType == BOOKTYPE_SPELL and self.unplaced then self.currentPage = 1 end
     end
@@ -502,6 +499,9 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     -- 实际按钮决定槽位，特别是翻页、姿态和奖励动作条。无原生按钮时按 1.12 页号回退。
+    -- 1.12 的 6 个常规分页和 4 个奖励分页，各 12 格。
+    -- 放置状态覆盖全部分页，快捷键和按钮高亮只从当前按钮解析。
+    local ACTION_SLOTS = 120
     local actionRows = {
         {"ActionButton", 0}, {"MultiBarBottomLeftButton", 60}, {"MultiBarBottomRightButton", 48},
         {"MultiBarRightButton", 24}, {"MultiBarLeftButton", 36},
@@ -573,7 +573,9 @@ DFUI:NewMod("SpellBook", 5, function()
         return slot, btn
     end
     local function ReadAction(slot, reuse, scanner)
-        if not HasAction(slot) or (GetActionText and GetActionText(slot)) then
+        local occupied = HasAction(slot)
+        local macro = occupied and GetActionText and GetActionText(slot)
+        if not occupied or (macro and macro ~= "") then
             actions[slot] = nil
             return
         end
@@ -586,32 +588,35 @@ DFUI:NewMod("SpellBook", 5, function()
     end
     function spellbook:RebuildActionBindMap(changed, reuse)
         local map, seen, placed, placedNames, buttons, keys = {}, {}, {}, {}, {}, {}
-        local ranks = {}
+        local ranks, current = {}, {}
         local scanner = DFUI_Libs.libtipscan:GetScanner("SpellBookActionScan")
+        local function record(slot)
+            if seen[slot] then return actionNames[slot] end
+            seen[slot] = true
+            if not changed or changed[slot] then
+                actionNames[slot] = ReadAction(slot, reuse, scanner)
+            end
+            local key = actionNames[slot]
+            if not key or placed[key] then return key end
+            local sep = string.find(key, "\001", 1, true)
+            local name = sep and string.sub(key, 1, sep-1) or key
+            if sep then
+                ranks[name] = ranks[name] or {}
+                table.insert(ranks[name], key)
+            end
+            placed[key], placedNames[name] = true, true
+            return key
+        end
         for row, spec in ipairs(actionRows) do
             local prefix, base = spec[1], spec[2]
             if row == 1 then prefix, base = MainButton() end
             local command = DFUI.ActionBindingCommands[prefix]
             for i = 1, 12 do
                 local slot, btn = ActionSlot(prefix, base, i)
-                if not seen[slot] and (not changed or changed[slot]) then
-                    actionNames[slot] = ReadAction(slot, reuse, scanner)
-                end
-                seen[slot] = true
-                local key = actionNames[slot]
-                -- Placement and key assignment are independent. A rankless
-                -- action tooltip cannot identify which rank is missing.
+                local key = record(slot)
                 if key then
+                    current[key] = true
                     if btn then buttons[btn] = key end
-                    local sep = string.find(key, "\001", 1, true)
-                    local baseName = sep and string.sub(key, 1, sep-1) or key
-                    if sep and not placed[key] then
-                        ranks[baseName] = ranks[baseName] or {}
-                        table.insert(ranks[baseName], key)
-                    end
-                    placed[key], placedNames[baseName] = true, true
-                end
-                if key then
                     local first, second = GetBindingKey(command .. i)
                     local function add(binding)
                         if not binding or binding == "" then return end
@@ -628,6 +633,10 @@ DFUI:NewMod("SpellBook", 5, function()
                 end
             end
         end
+        for slot = 1, ACTION_SLOTS do
+            if not seen[slot] then record(slot) end
+        end
+        self.currentActions = current
         -- 动作换格时鼠标可能没有移动，原来的反向高亮仍需重新匹配。
         if self.ResetActionHover then self:ResetActionHover() end
         self.actionBindMap, self.actionButtons, self.actionKeys = map, buttons, keys
@@ -639,6 +648,10 @@ DFUI:NewMod("SpellBook", 5, function()
         if btn.bookType ~= BOOKTYPE_SPELL or not btn.spellIndex or btn.isPassive then return end
         local name, id = btn.rawName, btn.bindingID
         if spellbook.placed[id] or spellbook.placed[btn.bindingFallback] then
+            local current = spellbook.currentActions
+            if current and not current[id] and not current[btn.bindingFallback] then
+                return "已放在其他动作条分页或姿态栏"
+            end
             if not btn.keyText then return "未设置快捷键" end
             return
         end
@@ -714,6 +727,25 @@ DFUI:NewMod("SpellBook", 5, function()
         btn.rank:Show()
     end
 
+    -- 10.1 SpellButton_Update：综合与收藏不提示。跨页搜索按技能来源判断。
+    local function NeedsBarHighlight(btn)
+        if not btn.spellIndex or btn.isPassive or btn.isForm or btn.isUnlearned then return false end
+        if btn.bookType == BOOKTYPE_PET then
+            if not GetPetActionInfo then return false end
+            local key = BindingID(btn.spellName, btn.spellRank)
+            for i = 1, (NUM_PET_ACTION_SLOTS or 10) do
+                local name, rank, _, token = GetPetActionInfo(i)
+                if name and not token and BindingID(name, rank) == key then return false end
+            end
+            return true
+        end
+        local index = btn.sourceSpell.tabIndex
+        local tab = spellbook.sideByIndex[index]
+        if not tab or index == 1 or tab.dfuiKind then return false end
+        return not (spellbook.placed[btn.bindingID] or spellbook.placed[btn.bindingFallback]
+            or spellbook.placed[btn.rawName])
+    end
+
     local function UpdateBinding(btn)
         local map = spellbook.actionBindMap
         local key = map[btn.bindingID] or map[btn.bindingFallback]
@@ -721,6 +753,7 @@ DFUI:NewMod("SpellBook", 5, function()
         local list = bindings[btn.bindingID] or bindings[btn.bindingFallback]
         btn.keyText = list and table.concat(list, " / ") or key
         btn.placementHint, btn.canPlace = PlacementHint(btn)
+        if NeedsBarHighlight(btn) then btn.activeRim:Show() else btn.activeRim:Hide() end
         if key then
             local compact = string.gsub(string.gsub(key, "MOUSEWHEELUP", "滚上"), "MOUSEWHEELDOWN", "滚下")
             btn.bindKey:SetText(DFUI.TruncateToWidth(compact, 49, btn.bindKey))
@@ -777,16 +810,11 @@ DFUI:NewMod("SpellBook", 5, function()
         return value
     end
 
-    local row, pos, index, scanningTab = 1, 1, 1
+    local warmSlot, index, scanningTab = 1, 1
     prepareBook = function()
-        local spec = actionRows[row]
-        if spec then
-            local prefix, base = spec[1], spec[2]
-            if row == 1 then prefix, base = MainButton() end
-            local slot = ActionSlot(prefix, base, pos)
-            ReadAction(slot, true)
-            pos = pos + 1
-            if pos > 12 then row, pos = row + 1, 1 end
+        if warmSlot <= ACTION_SLOTS then
+            ReadAction(warmSlot, true)
+            warmSlot = warmSlot + 1
             return
         end
         -- The native passive API needs no tooltip warmup.
@@ -922,11 +950,11 @@ DFUI:NewMod("SpellBook", 5, function()
         if not btn.autoBorder then
             local border = btn.iconBtn:CreateTexture(nil, "OVERLAY")
             border:SetTexture("Interface\\Buttons\\UI-AutoCastableOverlay")
-            border:SetWidth(80); border:SetHeight(80)
+            border:SetWidth(64); border:SetHeight(64)
             border:SetPoint("CENTER", btn.iconBtn, "CENTER", 0, 0)
             local glow = CreateFrame("Model", nil, btn.iconBtn)
             glow:SetModel("Interface\\Buttons\\UI-AutoCastButton.mdx")
-            glow:SetWidth(48); glow:SetHeight(48)
+            glow:SetWidth(38); glow:SetHeight(38)
             glow:SetScale(1.22)
             glow:SetPoint("CENTER", btn.iconBtn, "CENTER", 1, 1)
             btn.autoBorder, btn.autoGlow = border, glow
@@ -994,16 +1022,16 @@ DFUI:NewMod("SpellBook", 5, function()
         btn.artState = state
         local border = btn.border
         border:ClearAllPoints()
-        -- 两张金花纹裁片的内孔中心分别为 (32.5,27) 和 (33.5,33)。
-        border:SetWidth(91)
+        -- 10.1 SpellButtonTemplate 的 SlotFrame / UnlearnedSlotFrame 原始尺寸和锚点。
+        border:SetWidth(70)
         if btn.isUnlearned then
             border:SetTexCoord(1/256, 71/256, 180/256, 239/256)
-            border:SetHeight(77)
-            border:SetPoint("CENTER", btn.iconBtn, "CENTER", 3.25, -3.25)
+            border:SetHeight(59)
+            border:SetPoint("CENTER", btn.iconBtn, "CENTER", 1.5, -3)
         else
             border:SetTexCoord(1/256, 71/256, 113/256, 178/256)
-            border:SetHeight(84)
-            border:SetPoint("CENTER", btn.iconBtn, "CENTER", 1.95, .65)
+            border:SetHeight(65)
+            border:SetPoint("CENTER", btn.iconBtn, "CENTER", 1.5, 0)
         end
     end
 
@@ -1013,11 +1041,11 @@ DFUI:NewMod("SpellBook", 5, function()
         container:SetHeight(60)
 
         local iconBtn = CreateFrame("Button", nil, container)
-        iconBtn:SetWidth(48)
-        iconBtn:SetHeight(48)
+        iconBtn:SetWidth(37)
+        iconBtn:SetHeight(37)
         iconBtn:SetPoint("LEFT", container, "LEFT", 5, 5)
         -- Include the label, leaving 5 UI units on either side of the column.
-        iconBtn:SetHitRectInsets(0, 58 - COLUMN_SPACING, 0, 0)
+        iconBtn:SetHitRectInsets(0, 47 - COLUMN_SPACING, 0, 0)
         container.iconBtn = iconBtn
 
         iconBtn.cooldown = CreateFrame("Model", nil, iconBtn, "CooldownFrameTemplate")
@@ -1030,7 +1058,18 @@ DFUI:NewMod("SpellBook", 5, function()
         container.icon = icon
 
         container.border = iconBtn:CreateTexture(nil, "ARTWORK")
-        container.border:SetTexture(TEX .. "panels\\spellbook_parts.tga")
+        container.border:SetTexture(TEX .. "panels\\spellbook_retail_parts.blp")
+
+        -- 10.1 UiTextureAtlasMember 2673，bags-newitem，原图 969828 仅转封装。
+        local rim = iconBtn:CreateTexture(nil, "OVERLAY")
+        rim:SetTexture(TEX .. "panels\\spellbook_retail_bags.tga")
+        rim:SetTexCoord(209/512, 253/512, 46/256, 90/256)
+        rim:SetBlendMode("ADD")
+        rim:SetWidth(48)
+        rim:SetHeight(48)
+        rim:SetPoint("CENTER", iconBtn, "CENTER", 0, 0)
+        rim:Hide()
+        container.activeRim = rim
 
         local casting = iconBtn:CreateTexture(nil, "OVERLAY")
         casting:SetAllPoints(iconBtn)
@@ -1067,20 +1106,13 @@ DFUI:NewMod("SpellBook", 5, function()
         pushedFlash:Hide()
         container.pushedFlash = pushedFlash
 
-        -- 新学法术的金色光圈。
-        -- （叠层数控制亮度，frame 包让 Show/Hide 联动且层级在最上）
-        local newGlow = CreateFrame("Frame", nil, iconBtn)
-        newGlow:SetPoint("TOPLEFT", iconBtn, "TOPLEFT", -2, 2)          -- 四周外扩 2px，光圈比图标大一圈
-        newGlow:SetPoint("BOTTOMRIGHT", iconBtn, "BOTTOMRIGHT", 2, -2)
-        newGlow:SetFrameLevel(iconBtn:GetFrameLevel() + 5)
-        for _ = 1, 3 do
-            local g = newGlow:CreateTexture(nil, "OVERLAY")
-            g:SetTexture(SQUARE_GLOW)
-            g:SetAllPoints(newGlow)
-            g:SetBlendMode("ADD")
-            g:SetVertexColor(1, 0.82, 0)  -- 去蓝染金，与 hover 蓝白拉开区分
-            g:SetAlpha(0.8)               -- 总亮度 ≈ 2.4 层，落在 2 层(暗)与 3 层(亮)之间；调此值控亮度
-        end
+        -- 10.1 AbilityHighlight 原生蓝光，保留旧端新学提示的显隐时机。
+        local newGlow = iconBtn:CreateTexture(nil, "OVERLAY")
+        newGlow:SetTexture(TEX .. "panels\\spellbook_retail_highlight.blp")
+        newGlow:SetBlendMode("ADD")
+        newGlow:SetWidth(64)
+        newGlow:SetHeight(64)
+        newGlow:SetPoint("CENTER", iconBtn, "CENTER", 0, 0)
         newGlow:Hide()
         container.newGlow = newGlow
 
@@ -1096,18 +1128,17 @@ DFUI:NewMod("SpellBook", 5, function()
         -- 背板从列内 x=49 开始，止于本列文字右缘，避免跨列压到下一枚图标。
         for layer = 1, 2 do
             local textBg = container:CreateTexture(nil, "BACKGROUND")
-            textBg:SetTexture(TEX .. "panels\\spellbook_parts.tga")
+            textBg:SetTexture(TEX .. "panels\\spellbook_retail_parts.blp")
             textBg:SetTexCoord(0.31250, 0.96484, 0.37109, 0.52344)
-            textBg:SetWidth(COLUMN_SPACING - 54)
-            textBg:SetHeight(50)
+            textBg:SetWidth(155)
+            textBg:SetHeight(39)
             textBg:SetPoint("TOPLEFT", iconBtn, "TOPRIGHT", -4, -1)
             container["textBg" .. layer] = textBg
         end
 
         local name = container:CreateFontString(nil, "OVERLAY")
-        name:SetFont(style.face, bookSize(style.section))
-        name:SetPoint("LEFT", iconBtn, "RIGHT", 12, 8)
-        name:SetPoint("RIGHT", container, "RIGHT", -5, 0)
+        name:SetFont(style.face, bookSize(style.body))
+        name:SetWidth(COLUMN_SPACING - 70)
         name:SetJustifyH("LEFT")
         name:SetHeight(18)
         container.name = name
@@ -1115,14 +1146,14 @@ DFUI:NewMod("SpellBook", 5, function()
         local passive = container:CreateFontString(nil, "OVERLAY")
         passive:SetFont(style.face, bookSize(style.secondary))
         passive:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
-        passive:SetTextColor(0, 0, 0)
+        passive:SetTextColor(.25, .12, 0)
         passive:Hide()
         container.passive = passive
 
         local racial = container:CreateFontString(nil, "OVERLAY")
         racial:SetFont(style.face, bookSize(style.secondary))
         racial:SetText(L.RACIAL)
-        racial:SetTextColor(0, 0, 0)
+        racial:SetTextColor(.25, .12, 0)
         racial:Hide()
         container.racial = racial
 
@@ -1131,6 +1162,7 @@ DFUI:NewMod("SpellBook", 5, function()
         rank:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
         rank:SetWidth(COLUMN_SPACING - 70)
         rank:SetJustifyH("LEFT")
+        rank:SetTextColor(.25, .12, 0)
         rank:SetHeight(14)
         rank:Hide()
         container.rank = rank
@@ -1144,11 +1176,10 @@ DFUI:NewMod("SpellBook", 5, function()
             if locked then
                 name:SetTextColor(0.25, 0.12, 0)
                 name:SetShadowOffset(0, 0)
-                rank:SetTextColor(0.25, 0.12, 0)
             else
                 name:SetTextColor(unpack(self.isUnlearned and style.white or style.gold))
-                style.Shadow(name)
-                rank:SetTextColor(0, 0, 0)
+                name:SetShadowColor(0, 0, 0, .8)
+                name:SetShadowOffset(1, -1)
             end
             self.textBg1:SetAlpha(locked and 0 or 1)
             self.textBg2:SetAlpha(locked and 0 or 1)
@@ -1320,8 +1351,7 @@ DFUI:NewMod("SpellBook", 5, function()
         -- Dragonflight SpellButton1/2 的 ID 为 1/7，先向下读完左列再读右列。
         local row = math.mod(i - 1, BUTTONS_PER_PAGE / 2)
         local col = math.floor((i - 1) / (BUTTONS_PER_PAGE / 2))
-        -- 首格 TOPLEFT(115, -75)，COLUMN_SPACING=190 / ROW_SPACING=72 容纳 60 高容器
-        btn:SetPoint("TOPLEFT", spellbook, "TOPLEFT", 115 + col * COLUMN_SPACING, -75 - row * ROW_SPACING)
+        btn:SetPoint("TOPLEFT", spellbook, "TOPLEFT", 88 + col * COLUMN_SPACING, -59 - row * ROW_SPACING)
         table.insert(spellbook.spellButtons, btn)
     end
 
@@ -1449,10 +1479,19 @@ DFUI:NewMod("SpellBook", 5, function()
         return results
     end
 
+    -- 形态仍可施放、拖动，只收起亮金内缘。
+    local formNames = {}
     function spellbook:UpdateSpellDisplay()
         if filling=="spells" then return end
         if self.ResetActionHover then self:ResetActionHover() end
         if self.locator then self.locator:Hide() end
+        for name in pairs(formNames) do formNames[name] = nil end
+        if self.bookType == BOOKTYPE_SPELL and GetNumShapeshiftForms and GetShapeshiftFormInfo then
+            for i = 1, (GetNumShapeshiftForms() or 0) do
+                local _, name = GetShapeshiftFormInfo(i)
+                if name then formNames[name] = true end
+            end
+        end
         local filteredSpells = self:GetFilteredSpells()
         self:UpdateSearchControls(table.getn(filteredSpells))
         spellbook.maxPages = math.ceil(table.getn(filteredSpells) / BUTTONS_PER_PAGE)
@@ -1501,6 +1540,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 else btn.newGlow:Hide() end
 
                 btn.isPassive = spell.isPassive
+                btn.isForm = formNames[btn.rawName]
                 -- 主动和被动共用金框，翻页复用时单独恢复悬停强度。
                 btn.highlight:SetAlpha(btn.isPassive and .26 or .65)
                 btn.bindingID, btn.bindingFallback = spell.bindingID, spell.bindingFallback
@@ -1547,6 +1587,9 @@ DFUI:NewMod("SpellBook", 5, function()
                 else
                     UpdateLearnedSubtitle(btn)
                 end
+                local offset = (btn.passive:IsShown() or btn.racial:IsShown() or btn.rank:IsShown()) and 8 or 0
+                btn.name:ClearAllPoints()
+                btn.name:SetPoint("LEFT", btn.iconBtn, "RIGHT", 7, offset)
 
                 btn:Show()
                 if self.hovered == btn then
@@ -1673,63 +1716,66 @@ DFUI:NewMod("SpellBook", 5, function()
         spellbook:SelectRightTab(nil)
         spellbook.firstTabIndex = nil
         local numTabs = GetNumSpellTabs() or 0
-        local tabMapping, sideIcons = {}, {}
-        for tabIndex = 1, numTabs do
-            local name, texture, offset, numSpells = GetSpellTabInfo(tabIndex)
-            if type(offset) == "number" and type(numSpells) == "number" and numSpells > 0 and name then
-                self.tabNames[tabIndex] = name
-                if prevBookType == BOOKTYPE_SPELL and name == prevName then
-                    if self.returnTab == self.selectedTabIndex then self.returnTab = tabIndex end
-                    prevSelectedIndex = tabIndex
-                end
-                -- 检查是否是右侧 Tab（坐骑/小伙伴/玩具）
-                local rightKind = nil
-                for _, k in ipairs(RIGHT_TAB_KINDS) do
-                    if IsRightTabKind(name, k) then rightKind = k; break end
-                end
-                if rightKind then
-                    spellbook.rightTabIndices[rightKind] = tabIndex
-                    sideIcons[rightKind] = texture
-                else
-                    -- 普通底部 Tab
-                    name = CleanTurtleTabName(name)
-                    name = string.gsub(name, " Combat", "")
-                    spellbook.firstTabIndex = spellbook.firstTabIndex or tabIndex
-                    local capturedIndex = tabIndex
-                    local spacing = 2
-                    if tabIndex == 2 then
-                        spacing = 10
-                    end
-                    local tab = AcquireTab(name, function()
-                        spellbook:SelectBookPage(capturedIndex)
-                        if spellbook.SelectRightTab then spellbook:SelectRightTab(nil) end
-                        spellbook:UpdateSpellDisplay()
-                    end, 90, spacing)
-                    tabMapping[capturedIndex] = tab
-                end
-            end
-        end
-
-        -- 巨龙 10.1 SpellBookSideTabsFrame：首项下移 36，后续间隔 17，只排列有内容的分类。
-        local previous
-        for _, tab in ipairs(spellbook.rightTabs) do
-            local index = spellbook.rightTabIndices[tab.dfuiKind]
+        local ordered, icons = {}, {}
+        self.sideByIndex = {}
+        for _, tab in ipairs(self.rightTabs) do
+            tab:Hide()
             tab:ClearAllPoints()
-            if index then
-                local icon = sideIcons[tab.dfuiKind]
-                tab:SetNormalTexture(icon and icon ~= "" and icon or tab.fallbackIcon)
-                tab.tooltip = CleanTurtleTabName(self.tabNames[index])
-                if previous then
-                    tab:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -17)
-                else
-                    tab:SetPoint("TOPLEFT", spellbook, "TOPRIGHT", 0, -36)
+            tab.bookIndex = nil
+        end
+        for index = 1, numTabs do
+            local name, icon, offset, count = GetSpellTabInfo(index)
+            if name and type(offset) == "number" and type(count) == "number" and count > 0 then
+                self.tabNames[index], icons[index] = name, icon
+                if prevBookType == BOOKTYPE_SPELL and name == prevName then
+                    if self.returnTab == self.selectedTabIndex then self.returnTab = index end
+                    prevSelectedIndex = index
                 end
-                tab:Show()
-                previous = tab
-            else
-                tab:Hide()
+                local special
+                for _, kind in ipairs(RIGHT_TAB_KINDS) do
+                    if IsRightTabKind(name, kind) then special = kind; break end
+                end
+                if special then
+                    self.rightTabIndices[special] = index
+                else
+                    table.insert(ordered, index)
+                    self.sideByIndex[index] = self:SideButton(table.getn(RIGHT_TAB_KINDS) + table.getn(ordered))
+                end
             end
         end
+        -- 固定收藏分类的按钮身份，视觉顺序始终跟在职业技能之后。
+        for i, kind in ipairs(RIGHT_TAB_KINDS) do
+            local index = self.rightTabIndices[kind]
+            if index then
+                table.insert(ordered, index)
+                self.sideByIndex[index] = self.rightTabs[i]
+            end
+        end
+        self.firstTabIndex = ordered[1]
+        local previous
+        local count = table.getn(ordered)
+        -- 右侧第二组固定为坐骑、小伙伴、玩具。拥挤时优先减小组间留白。
+        local room = self:GetHeight() - 78
+        local gap = math.min(28, math.max(0, room - 49 * (count-1)))
+        local step = math.min(49, math.floor(room / math.max(1,count-1)))
+        for _, index in ipairs(ordered) do
+            local tab = self.sideByIndex[index]
+            tab.bookIndex = index
+            tab.tooltip = CleanTurtleTabName(self.tabNames[index])
+            tab:SetNormalTexture(icons[index] and icons[index] ~= "" and icons[index] or tab.fallbackIcon)
+            if previous then
+                local extra = tab.dfuiKind and not previous.dfuiKind and gap or 0
+                tab:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, 32-step-extra)
+            else
+                tab:SetPoint("TOPLEFT", self, "TOPRIGHT", 0, -36)
+            end
+            tab:Show()
+            previous = tab
+        end
+        self.bookTab = AcquireTab(L.TITLE, function()
+            spellbook:SelectBookPage(spellbook:PlayerCategory())
+            spellbook:UpdateSpellDisplay()
+        end, 90, 2)
 
         local hasPetSpells, petToken = HasPetSpells()
         self.professionTab = nil
@@ -1764,7 +1810,6 @@ DFUI:NewMod("SpellBook", 5, function()
 
         spellbook.petTab = AcquireTab(petTabText, function()
             spellbook:SelectBookPage("pet")
-            if spellbook.SelectRightTab then spellbook:SelectRightTab(nil) end
             spellbook:UpdateSpellDisplay()
         end, 50, 10)
 
@@ -1775,48 +1820,34 @@ DFUI:NewMod("SpellBook", 5, function()
             prevSelectedIndex = nil
             self.returnPage, self.returnTab = nil, nil
         end
-        local restored = false
-        if prevBookType == BOOKTYPE_PET and spellbook.petTab:IsShown() then
-            spellbook.petTab:SetSelected(true)
-            spellbook.selectedTab = spellbook.petTab
-            spellbook.bookType = BOOKTYPE_PET
-            spellbook.selectedTabIndex = "pet"
-            restored = true
-        elseif prevBookType == BOOKTYPE_SPELL and type(prevSelectedIndex) == "number" and tabMapping[prevSelectedIndex] then
-            tabMapping[prevSelectedIndex]:SetSelected(true)
-            spellbook.selectedTab = tabMapping[prevSelectedIndex]
-            spellbook.bookType = BOOKTYPE_SPELL
-            spellbook.selectedTabIndex = prevSelectedIndex
-            restored = true
-        elseif (prevBookType == BOOKTYPE_SPELL) and type(prevSelectedIndex) == "number" and not tabMapping[prevSelectedIndex] then
-            -- 之前停在右侧 Tab（已被过滤出底部 Tab），bookType 仍是 BOOKTYPE_SPELL
-            -- 检查 prevSelectedIndex 是否对应某个右侧 kind，并恢复右侧 Tab 视觉
-            local sideName = self.tabNames[prevSelectedIndex]
-            if sideName and spellbook.rightTabs then
-                for _, k in ipairs(RIGHT_TAB_KINDS) do
-                    if IsRightTabKind(sideName, k) and spellbook.rightTabIndices[k] then
-                        spellbook.bookType = BOOKTYPE_SPELL
-                        spellbook.selectedTabIndex = spellbook.rightTabIndices[k]
-                        for ridx, rtab in ipairs(spellbook.rightTabs) do
-                            if rtab.dfuiKind == k then
-                                spellbook:SelectRightTab(ridx)
-                                break
-                            end
-                        end
-                        restored = true
-                        break
-                    end
-                end
+        if prevBookType == BOOKTYPE_PET and self.petTab:IsShown() then
+            self.selectedTabIndex = "pet"
+        elseif prevBookType == BOOKTYPE_SPELL and self.sideByIndex[prevSelectedIndex] then
+            self.selectedTabIndex = prevSelectedIndex
+        else
+            self.selectedTabIndex = self.firstTabIndex
+            self.bookType, self.currentPage = BOOKTYPE_SPELL, 1
+        end
+        self:SyncBookTabs()
+    end
+
+    function spellbook:PlayerCategory()
+        if self.bookType == BOOKTYPE_PET then
+            for index, name in pairs(self.tabNames) do
+                if type(index) == "number" and name == self.playerTab then return index end
             end
         end
+        return self.firstTabIndex
+    end
 
-        if not restored then
-            spellbook.selectedTabIndex = spellbook.firstTabIndex
-            spellbook.selectedTab = tabMapping[spellbook.firstTabIndex]
-            if spellbook.selectedTab then spellbook.selectedTab:SetSelected(true) end
-            spellbook.bookType = BOOKTYPE_SPELL
-            spellbook.currentPage = 1
-        end
+    function spellbook:SyncBookTabs()
+        local selected = self.bookType == BOOKTYPE_PET and self.petTab or self.bookTab
+        if self.selectedTab and self.selectedTab ~= selected then self.selectedTab:SetSelected(false) end
+        self.selectedTab = selected
+        selected:SetSelected(true)
+        local side = self.sideByIndex[self.selectedTabIndex]
+        self:SelectRightTab(side and side:GetID())
+        SpellBookFrame.bookType = self.bookType
     end
 
     function spellbook:UpdatePetTab()
@@ -1831,12 +1862,9 @@ DFUI:NewMod("SpellBook", 5, function()
             -- 如果当前正在查看宠物标签，切回第一个法术标签
             if spellbook.bookType == BOOKTYPE_PET then
                 spellbook:ClearSearch()
-                spellbook.petTab:SetSelected(false)
-                spellbook.selectedTab = spellbook.firstTabIndex and spellbook.Tabs[1]
-                if spellbook.selectedTab then spellbook.selectedTab:SetSelected(true) end
                 spellbook.selectedTabIndex = spellbook.firstTabIndex
                 spellbook.bookType = BOOKTYPE_SPELL
-                SpellBookFrame.bookType = BOOKTYPE_SPELL
+                self:SyncBookTabs()
                 spellbook.currentPage = 1
             end
         end
@@ -1851,7 +1879,7 @@ DFUI:NewMod("SpellBook", 5, function()
     nextBtn:SetPoint("BOTTOMRIGHT", spellbook, "BOTTOMRIGHT", -31, 26)  -- retail 精确
     nextBtn:SetScript("OnClick", function() TurnPage(1) end)
 
-    -- 标题下方的工具行。搜索保留当前标签和原始页码。
+    -- 空闲时收起搜索，编辑和显示结果时为长查询留足空间。
     spellbook.query = ""
     local searchTrim = CreateFrame("Frame", nil, spellbook)
     searchTrim:SetFrameLevel(spellbook:GetFrameLevel() + 4)
@@ -1874,11 +1902,10 @@ DFUI:NewMod("SpellBook", 5, function()
 
     -- 同一个菜单承载显示偏好、临时筛选和搜索范围。勾选后立即刷新，允许连续多选。
     do
-        -- DF 10.1 ProfessionsRecipeList：搜索框与 90×20 的 UIResettableDropdownButton 相隔 4。
+        -- 标题栏为搜索框和筛选按钮留出 7 个 UI 单位的间距。
         local art = TEX .. "panels\\spellbook_filter_"
         local toggle, cover, menu = DFUI.CreatePanelFilter(spellbook, "SpellFilter", bookSize(style.body), 210)
-        toggle:SetPoint("TOPRIGHT", spellbook, "TOPRIGHT", -32, -26)
-        searchTrim:SetPoint("RIGHT", toggle, "LEFT", -4, 0)
+        searchTrim:SetPoint("RIGHT", toggle, "LEFT", -7, 0)
 
         local function heading(text, y)
             local label = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1934,7 +1961,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 spellbook.currentPage = spellbook.pages[spellbook.tabNames[spellbook.selectedTabIndex]] or 1
             end
             return spellbook.unplaced
-        end, "检查当前主动作条（含当前姿态）和四条附加动作条。", "已放入的技能即使未设置快捷键也会排除。未检查宏和其他分页。")
+        end, "检查主动作条所有分页、姿态栏和附加动作条。", "已放入的技能即使未设置快捷键也会排除。不检查宏内的技能。")
         local desc = option("同时搜索技能说明", -142,
             "搜索时也匹配已学技能的提示文字。例如，输入“减速”可以找到说明中含有“减速”的技能。", function()
             spellbook.includeDescription = not spellbook.includeDescription
@@ -1947,7 +1974,7 @@ DFUI:NewMod("SpellBook", 5, function()
         spellbook.missingCheckbox, spellbook.descCheck = missing, desc
         local reset = CreateFrame("Button", nil, toggle)
         reset:SetWidth(23); reset:SetHeight(23)
-        -- 右侧预留 32，重置键 23 + 间距 4，避免覆盖展开箭头。
+        -- 重置键出现时整组左移，避开关闭键。
         reset:SetPoint("LEFT", toggle, "RIGHT", 4, 0)
         reset:SetNormalTexture(art .. "reset.tga")
         local resetGlow = reset:CreateTexture(nil, "HIGHLIGHT")
@@ -1978,6 +2005,33 @@ DFUI:NewMod("SpellBook", 5, function()
             if spellbook.hovered then spellbook.hovered:LeaveSpell() end
         end
 
+        local focused, previousWidth, previousOffset
+        local function LayoutHeader()
+            local wide = focused or spellbook.query ~= ""
+            local width = wide and 230 or 92
+            local offset = reset:IsShown() and 57 or 30
+            local moved = offset ~= previousOffset
+            if moved then
+                toggle:ClearAllPoints()
+                toggle:SetPoint("TOPRIGHT", spellbook, "TOPRIGHT", -offset, -1)
+                previousOffset = offset
+            end
+            if width ~= previousWidth or moved then
+                searchTrim:SetWidth(width)
+                search:SetWidth(width-5)
+                search.center:SetWidth(width-16)
+                title:ClearAllPoints()
+                title:SetPoint("CENTER", spellbook, "TOP", wide and -166 or (offset == 57 and -24 or 0), -11)
+                previousWidth = width
+            end
+            local pet = spellbook.bookType == BOOKTYPE_PET
+            if not wide then hint:SetText(pet and "搜索宠物" or "搜索法术")
+            elseif spellbook.includeDescription then hint:SetText(pet and "搜索宠物技能及说明" or "搜索全部分类及技能说明")
+            else hint:SetText(pet and "搜索宠物技能" or "搜索全部分类") end
+        end
+        HookScript(search, "OnEditFocusGained", function() focused = true; LayoutHeader() end)
+        HookScript(search, "OnEditFocusLost", function() focused = nil; LayoutHeader() end)
+
         function spellbook:SyncFilters()
             local pet = self.bookType == BOOKTYPE_PET
             if menu.pet ~= pet then
@@ -2002,6 +2056,7 @@ DFUI:NewMod("SpellBook", 5, function()
             else
                 reset:Hide()
             end
+            LayoutHeader()
         end
     end
 
@@ -2010,9 +2065,6 @@ DFUI:NewMod("SpellBook", 5, function()
     function spellbook:UpdateSearchControls(count)
         local pet = self.bookType == BOOKTYPE_PET
         self:SyncFilters()
-        if self.includeDescription then
-            hint:SetText(pet and "搜索宠物技能及说明" or "搜索全部分类及技能说明")
-        else hint:SetText(pet and "搜索宠物技能" or "搜索全部分类") end
         if self.query == "" then hint:Show(); clear:Hide() else hint:Hide(); clear:Show() end
         if count == 0 and (self.query ~= "" or (not pet and self.unplaced) or not filterShowPassive) then
             if self.descriptionWorker:IsShown() then
@@ -2109,46 +2161,33 @@ DFUI:NewMod("SpellBook", 5, function()
         self.selectedRightTab = idx and self.rightTabs[idx] or nil
     end
 
-    local ok, err = pcall(function()
-        local fallback = {
-            MOUNT = "Interface\\Icons\\Ability_Mount_RidingHorse",
-            COMPANION = "Interface\\Icons\\Ability_Hunter_Pet_Cat",
-            TOY = "Interface\\Icons\\INV_Misc_Gift_01",
-        }
-        for i, kind in ipairs(RIGHT_TAB_KINDS) do
-            local tab = CreateFrame("CheckButton", nil, spellbook, "SpellBookSkillLineTabTemplate")
-            tab:SetID(i)
-            tab.dfuiKind = kind
-            tab.fallbackIcon = fallback[kind]
-            tab:SetScript("OnHide", function()
-                if GameTooltip:IsOwned(this) then GameTooltip:Hide() end
-            end)
-            -- 只替换原生点击路径，仍由 DFUI 管理分页和互斥选中。
-            tab:SetScript("OnClick", function()
-                local tabIdx = spellbook.rightTabIndices[this.dfuiKind]
-                if not tabIdx then
-                    this:SetChecked(false)
-                    if DEFAULT_CHAT_FRAME then
-                        DEFAULT_CHAT_FRAME:AddMessage(L.ERR_PREFIX .. string.format(L.ERR_NO_RIGHT_TAB, L[this.dfuiKind]))
-                    end
-                    return
-                end
-                local capturedIndex = this:GetID()
-                PlaySound("igCharacterInfoTab")
-                if spellbook.selectedTab then
-                    spellbook.selectedTab:SetSelected(false)
-                    spellbook.selectedTab = nil
-                end
-                spellbook:SelectBookPage(tabIdx)
-                spellbook:SelectRightTab(capturedIndex)
-                spellbook:UpdateSpellDisplay()
-            end)
-            table.insert(spellbook.rightTabs, tab)
-        end
-    end)
-    if not ok and DEFAULT_CHAT_FRAME then
-        DEFAULT_CHAT_FRAME:AddMessage(L.ERR_PREFIX_RED .. L.ERR_RIGHT_TAB_FAIL .. tostring(err))
+    function spellbook:SideButton(i, kind, fallback)
+        if self.rightTabs[i] then return self.rightTabs[i] end
+        local tab = CreateFrame("CheckButton", nil, self, "SpellBookSkillLineTabTemplate")
+        self.rightTabs[i] = tab
+        tab:SetWidth(32)
+        tab:SetHeight(32)
+        tab:SetID(i)
+        tab.dfuiKind = kind
+        tab.fallbackIcon = fallback or "Interface\\Icons\\INV_Misc_Book_09"
+        tab:SetScript("OnHide", function()
+            if GameTooltip:IsOwned(this) then GameTooltip:Hide() end
+        end)
+        tab:SetScript("OnClick", function()
+            if not this.bookIndex then return end
+            PlaySound("igCharacterInfoTab")
+            spellbook:SelectBookPage(this.bookIndex)
+            spellbook:UpdateSpellDisplay()
+        end)
+        DFUI.GuardPanelPress(tab, function(b) return b.bookIndex, b.tooltip end)
+        return tab
     end
+    local fallback = {
+        MOUNT = "Interface\\Icons\\Ability_Mount_RidingHorse",
+        COMPANION = "Interface\\Icons\\Ability_Hunter_Pet_Cat",
+        TOY = "Interface\\Icons\\INV_Misc_Gift_01",
+    }
+    for i, kind in ipairs(RIGHT_TAB_KINDS) do spellbook:SideButton(i, kind, fallback[kind]) end
 
     if type(DFUI.Interaction)=="table" and type(DFUI.Interaction.Book)=="function" then DFUI.Interaction:Book(spellbook,contentHost) end
     DFUI.ReadProfessionPassive = ReadPassive
@@ -2174,9 +2213,9 @@ DFUI:NewMod("SpellBook", 5, function()
         -- Invalidate even while hidden, including changes queued just before closing.
         if event == "PLAYER_ENTERING_WORLD" or event == "SPELLS_CHANGED" then
             actions, passives = {}, {}
-            if not ready then row,pos,index=1,1,1 end
+            if not ready then warmSlot,index=1,1 end
             if event == "PLAYER_ENTERING_WORLD" then
-                RefreshClassIcon()
+                RefreshBookIcon()
                 return
             end
         elseif event == "ACTIONBAR_SLOT_CHANGED" then
@@ -2258,12 +2297,7 @@ DFUI:NewMod("SpellBook", 5, function()
         end
         if bookType ~= spellbook.bookType then
             local index = "pet"
-            if bookType ~= BOOKTYPE_PET then
-                index = spellbook.firstTabIndex
-                for i, name in pairs(spellbook.tabNames) do
-                    if type(i) == "number" and name == spellbook.playerTab then index = i; break end
-                end
-            end
+            if bookType ~= BOOKTYPE_PET then index = spellbook:PlayerCategory() end
             spellbook:SelectBookPage(index)
             spellbook:CreateDynamicTabs()
         end
@@ -2277,7 +2311,7 @@ DFUI:NewMod("SpellBook", 5, function()
     -- 11b. 可见 panel 跟随原生 SpellBookFrame 显隐（覆盖 toggle / close / ESC / 互斥自动关闭所有路径）
     -- 只在原生窗口实际显隐时配对操作动作条，切换玩家/宠物页不重复计数。
     HookScript(SpellBookFrame, "OnShow", function()
-        RefreshClassIcon()
+        RefreshBookIcon()
         spellbook:Show()
         if MultiActionBar_ShowAllGrids then MultiActionBar_ShowAllGrids() end
         if UpdateMicroButtons then UpdateMicroButtons() end
