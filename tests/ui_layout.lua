@@ -169,7 +169,7 @@ function GameTooltip:SetOwner(f) self.owner=f end
 function GameTooltip:IsOwned(f) return self.owner==f end
 
 do
-    for style,scale in pairs({system=.85,book=.9}) do
+    for style,scale in pairs({system=.85,book=.9,character=1}) do
         local frame=DFUI.CreatePaperDollFrame(nil,UIParent,400,300)
         frame.tabStyle=style
         frame:SetScale(scale)

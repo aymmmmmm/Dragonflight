@@ -1714,6 +1714,7 @@ DFUI:NewMod("Character", 5, function()
 
 
     local customBg = DFUI.CreatePaperDollFrame("DFUI_CharacterBg", CharacterFrame, 384, 512, 1)
+    customBg.tabStyle = "character"
     -- Only resize the shell. Other pages still use the 1.12 frame dimensions.
     local _, class = UnitClass("player")
     local coords = DFUI_CLASS_ICON_COORDS[class]
@@ -1744,9 +1745,6 @@ DFUI:NewMod("Character", 5, function()
         if useCompact~=compactFonts then
             compactFonts=useCompact
             characterText(pageTitle,useCompact and T.section or T.title)
-            for _,tab in ipairs(customBg.Tabs) do
-                characterText(tab.Text,useCompact and rowSize or smallSize)
-            end
         end
         if coords then
             if dual then
@@ -2107,7 +2105,6 @@ DFUI:NewMod("Character", 5, function()
             CharacterFrame_ShowSubFrame(page)
             PanelTemplates_SetTab(CharacterFrame,index)
         end,width)
-        characterText(tab.Text,smallSize,tab==customBg.selectedTab and T.white or T.gold)
         tab:SetFrameLevel(navLevel)
         -- Native hotkeys already switch pages and play a sound.
         HookScript(getglobal(page),"OnShow",function()

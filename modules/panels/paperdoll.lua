@@ -414,8 +414,8 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
         local book = frame.tabStyle == "book"
         local top = frame.tabStyle == "top"
         local label = tab:CreateFontString(nil, "BORDER", "GameFontNormalSmall")
-        -- 专业和法术书共用同一实际字号，测宽前消除父面板缩放差异。
-        if (book or frame.tabStyle=="system") and label.GetFont then
+        -- 角色、专业和法术书共用同一实际字号，测宽前消除父面板缩放差异。
+        if (book or frame.tabStyle=="system" or frame.tabStyle=="character") and label.GetFont then
             local face,size,flags=label:GetFont()
             if face and size then label:SetFont(face,size*.9/frame:GetScale(),flags or "") end
         end

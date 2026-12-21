@@ -246,7 +246,15 @@ local function recordPushed(self,t) self.pushed=t end
 local createWidget=CreateFrame
 function CreateFrame(kind,name,parent)
     local w=createWidget(kind,name,parent)
-    function w:CreateFontString(key) return CreateFrame("FontString",key,self) end
+    function w:GetScale() return 1 end
+    function w:CreateFontString(key,layer,template)
+        local fs=CreateFrame("FontString",key,self)
+        if template=="GameFontNormalSmall" then
+            fs:SetFont(template,12,"")
+            function fs:GetFont() return self.fontPath,self.fontSize,self.fontFlags end
+        end
+        return fs
+    end
     function w:CreateTexture(key,layer)
         local t=CreateFrame("Texture",key,self)
         t.layer=layer
@@ -893,6 +901,9 @@ local function checkNavigation(page)
         assert(tab:GetFrameLevel()>page:GetFrameLevel() and tab:GetScript("OnClick"))
     end
 end
+local function checkTabFont(fs)
+    assert(fs.fontPath=="GameFontNormalSmall" and fs.fontSize==12*.9)
+end
 local function checkCharacterFont(fs,role)
     local fonts={
         zhCN={"Fonts\\ARKai_T.ttf",15,15,12}, zhTW={"Fonts\\blei00d.TTF",15,15,13},
@@ -910,7 +921,7 @@ local function checkUV(tex,left,right,top,bottom)
     local uv=tex.uv
     assert(uv[1]==left and uv[2]==right and uv[3]==top and uv[4]==bottom)
 end
-for _,tab in ipairs(bg.Tabs) do checkCharacterFont(tab.Text,3) end
+for _,tab in ipairs(bg.Tabs) do checkTabFont(tab.Text) end
 local function checkSceneUV(tex,id,prefix)
     local page=id<12 and math.floor(id/4)+1 or math.floor((id-12)/8)+4
     local file=missingAtlas and string.sub(prefix,1,1)..page..".blp" or prefix..page..".tga"
@@ -937,7 +948,7 @@ assert(visited=="SkillFrame" and not pane:IsVisible() and bg.Tabs[1]:IsVisible()
 assert(bg.dfCompact:IsVisible() and not bg.portrait:IsVisible() and CharacterNameText.x==40)
 if GetLocale()=="zhCN" then
     checkCharacterFont(CharacterNameText,6)
-    for _,tab in ipairs(bg.Tabs) do checkCharacterFont(tab.Text,6) end
+    for _,tab in ipairs(bg.Tabs) do checkTabFont(tab.Text) end
     assert(bg.dfPageTitle.fontSize==DFUI.Typography.section and bg.Tabs[4].Text.blue==1)
 end
 checkUV(bg.edges[1],1/512,151/512,1/512,151/512)
@@ -1320,7 +1331,7 @@ do
     assert(bg.width==540 and ReputationListScrollFrame.width==278 and ReputationBar1.y==-12)
     assert(bg.dfCompact:IsVisible() and not bg.portrait:IsVisible())
     if GetLocale()=="zhCN" then
-        checkCharacterFont(bg.Tabs[3].Text,6)
+        checkTabFont(bg.Tabs[3].Text)
         assert(bg.Tabs[3].Text.blue==1 and bg.Tabs[4].Text.green==.82)
     end
     local b=ReputationBar1
@@ -1555,7 +1566,7 @@ do
     assert(not arena:IsVisible() and HonorFrame:IsVisible())
     assert(not bg.dfCompact:IsShown())
     assert(bg.dfPageTitle.fontSize==DFUI.Typography.title)
-    for _,tab in ipairs(bg.Tabs) do checkCharacterFont(tab.Text,3) end
+    for _,tab in ipairs(bg.Tabs) do checkTabFont(tab.Text) end
     checkUV(bg.edges[1],1/512,151/512,153/512,303/512)
     call(arena,"OnClick")
     assert(HonorFrame:IsVisible())
