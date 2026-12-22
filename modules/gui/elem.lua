@@ -1102,7 +1102,6 @@ DFUI:NewMod("Gui-elem", 3, function()
                         elseif moduleName=="Loot" then
                             panelTitle=({["拾取 - 基础"]="拾取方式",["拾取 - 外观"]="拾取窗口与品质提示",["拾取 - 投骰"]="投骰计时条"})[catTitle] or panelTitle
                         elseif moduleName=="Bags" and catTitle=="背包基础" then panelTitle="按钮栏"
-                        elseif moduleName=="Bags" and catTitle=="功能调整" then panelTitle="剩余空间"
                         elseif moduleName=="Bags" and catTitle=="物品窗口" then panelTitle="布局与显示"
                         elseif moduleName=="Items" and catTitle=="背包与银行" then panelTitle="搜索与识别"
                         elseif moduleName=="Micro" then

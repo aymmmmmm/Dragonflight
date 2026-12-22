@@ -295,11 +295,6 @@ function I:SyncBagBar(w)
             self:Menu(w)
         end
     end
-    if main and main.FreeSlotsText then
-        -- The window footer already shows the total. Leave the native
-        -- counter and its visibility setting intact while it updates.
-        main.FreeSlotsText:SetAlpha(expanded and 0 or 1)
-    end
     local height=expanded and math.max(30,main:GetHeight()*main:GetScale())
     for id,button in pairs(self.hud) do
         local overlay=button.dfBagInfo

@@ -162,7 +162,6 @@ function I:Refresh()
     if rescan or not self.packList then
         self.cursorPending,self.pendingData=nil,nil
         self.packList=self:Scan(self.bags)
-        if self.UpdateFreeSlots then self:UpdateFreeSlots(self.packList) end
         self:Record(self.packList,"bags")
     end
     if self.atBank then self:PaintBank(self.BankView,self,rescan) end

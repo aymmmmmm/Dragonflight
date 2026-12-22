@@ -706,7 +706,6 @@ do
         ["Map.mapAlpha"]="地图透明度",
         ["Xprep.repBarWidth"]="声望条宽度",
         ["Bags.bagAlpha"]="背包按钮透明度",
-        ["Bags.freeSlots"]="背包格子数",
         ["Chat.history"]="聊天记录",
         ["Chat.chatTimestampColor"]="聊天时间颜色",
         ["Chat.timestampFormat"]="聊天时间格式",

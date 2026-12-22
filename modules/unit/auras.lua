@@ -2581,6 +2581,9 @@ DFUI:NewMod("Auras", 2, function()
             frame.toggle:ClearAllPoints()
             frame.toggle:SetPoint("LEFT", frame, "TOPRIGHT", 0, -size / 2)
             frame.toggle:SetHeight(size)
+            frame.toggle:SetWidth(size / 2)
+            frame.toggle.arrow:SetWidth(size * 10 / 30)
+            frame.toggle.arrow:SetHeight(size * 16 / 30)
         end
     end
 
@@ -2625,16 +2628,23 @@ DFUI:NewMod("Auras", 2, function()
     local function BB_CreateToggle(frame)
         local toggle = CreateFrame("Button", "DFUI_BuffBar_Toggle", frame)
         frame.toggle = toggle
-        toggle:SetWidth(16)
         toggle:RegisterForClicks("LeftButtonUp")
+        -- 10.1 BuffFrame.xml: bag-arrow (2x), 10x16 inside a 15x30 button.
+        local atlas = DFUI:GetInfoOrCons("tex").."bags\\bagslots2x.blp"
         local arrow = toggle:CreateTexture(nil, "ARTWORK")
-        arrow:SetTexture(DFUI:GetInfoOrCons("tex").."minimap\\dfui_collector_toggle.tga")
-        arrow:SetWidth(16)
-        arrow:SetHeight(20)
+        toggle.arrow = arrow
+        arrow:SetTexture(atlas)
         arrow:SetPoint("CENTER", toggle, "CENTER", 0, 0)
+        local highlight = toggle:CreateTexture(nil, "HIGHLIGHT")
+        highlight:SetTexture(atlas)
+        highlight:SetAllPoints(arrow)
+        highlight:SetBlendMode("ADD")
+        highlight:SetAlpha(.4)
         local function updateArrow()
-            if frame.collapsed then arrow:SetTexCoord(0, 1, 0, 1)
-            else arrow:SetTexCoord(1, 0, 0, 1) end
+            local l, r, t, b = 484/512, 504/512, 1/128, 33/128
+            if not frame.collapsed then l, r, t, b = r, l, b, t end
+            arrow:SetTexCoord(l, r, t, b)
+            highlight:SetTexCoord(l, r, t, b)
         end
         local function tooltip()
             GameTooltip:SetOwner(toggle, "ANCHOR_BOTTOMLEFT")
@@ -2642,8 +2652,8 @@ DFUI:NewMod("Auras", 2, function()
             GameTooltip:AddLine("收起后保留剩余 " .. BB_WARNING_TIME .. " 秒以内的增益和所有减益。", 1, 1, 1)
             GameTooltip:Show()
         end
-        toggle:SetScript("OnEnter", function() arrow:SetBlendMode("ADD") tooltip() end)
-        toggle:SetScript("OnLeave", function() arrow:SetBlendMode("BLEND") GameTooltip:Hide() end)
+        toggle:SetScript("OnEnter", tooltip)
+        toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
         toggle:SetScript("OnClick", function()
             frame.collapsed = not frame.collapsed
             updateArrow()

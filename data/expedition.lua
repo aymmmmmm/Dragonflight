@@ -249,7 +249,6 @@ DFUI.expedition={
             bagDarkMode=0,
             bagScale=1.5,
             enabled=true,
-            freeSlots=true,
             hoverShow=false,
             inventoryMode="组合",
             inventoryScale=1,

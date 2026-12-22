@@ -70,8 +70,7 @@
 - `Setup:BagToggleButton()` bags.lua:195 — 建 `DFUIBagToggleButton`（暴露为 `DFUI.bagToggleButton`），点击翻转 `toggleBags`。
 - `Setup:UpdateBagSlotIcons()` bags.lua:219 / `Setup:UpdateKeyRingButtonVisibility()` bags.lua:234 — 刷新背包槽图标与钥匙环可见性。
 - `Setup:KeyRingHook()` bags.lua:247 — `hooksecurefunc("MainMenuBar_UpdateKeyRing", ...)` 防 vanilla 重新显示钥匙环。
-- 回调集 bags.lua:272-580：`bagDarkMode`/`bagColor`/`toggleBags`/`bagScale`/`bagAlpha`/`showBags`/`freeSlots`/`showToggle`/`hoverShow`（`hoverShow` 在 bags.lua:486-580，为该回调集末项）。
-- `freeSlots` bags.lua:432 — 内部 `GetBagFreeAndTotal` 遍历 `0..NUM_BAG_SLOTS`，注册 `BAG_UPDATE` 刷新空位文字。
+- 回调集 bags.lua:272-580：`bagDarkMode`/`bagColor`/`toggleBags`/`bagScale`/`bagAlpha`/`showBags`/`showToggle`/`hoverShow`（`hoverShow` 在 bags.lua:486-580，为该回调集末项）。
 - 覆写 `SetItemButtonCount` bags.lua:582 — 修正背包按钮数字层级。
 
 ### 已知坑或限制

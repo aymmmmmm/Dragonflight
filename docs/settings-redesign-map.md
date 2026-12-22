@@ -98,7 +98,7 @@
 | 拾取与投骰 | 外观 | 9 | `Loot.extend_quality`、`Loot.fade_time`、`Loot.glow_threshold`、`Loot.hold_time`、`Loot.no_animation`、`Loot.quality_border`、`Loot.quality_glow`、`Loot.scale`、`Loot.show_item_type` |
 | 拾取与投骰 | 拾取与投骰 | 4 | `Loot.autoloot`、`Loot.autopickup_bop`、`Loot.mousecursor`、`Loot.roll_rarity_timer` |
 | 物品与商人 | 物品与商人 | 8 | `Items.bagRightClick`、`Items.bagSearch`、`Items.itemDetails`、`Items.professionDetails`、`Items.qualityBorders`、`Items.sellJunkButton`、`Items.stockDetails`、`Items.vendorPrice` |
-| 背包 | 基础与功能 | 6 | `Bags.bagAlpha`、`Bags.bagScale`、`Bags.freeSlots`、`Bags.hoverShow`、`Bags.showToggle`、`Bags.toggleBags` |
+| 背包 | 基础与功能 | 5 | `Bags.bagAlpha`、`Bags.bagScale`、`Bags.hoverShow`、`Bags.showToggle`、`Bags.toggleBags` |
 | 背包 | 外观 | 3 | `Bags.bagColor`、`Bags.bagDarkMode`、`Bags.showBags` |
 | 背包 | 物品窗口 | 5 | `Bags.inventoryMode`、`Bags.inventoryScale`、`Bags.markNew`、`Bags.mergeBank`、`Bags.rememberStock` |
 | 装备 | 显示与比较 | 3 | `Character.showItemLevel`、`Character.showItemRarity`、`ItemCompare.enableItemCompare` |

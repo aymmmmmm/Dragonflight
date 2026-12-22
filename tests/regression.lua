@@ -1575,17 +1575,10 @@ do
         for i=0,3 do assert(not _G["CharacterBag"..i.."SlotIconTexture"]:IsShown()) end
         local info,reads=GetContainerItemInfo,0
         GetContainerItemInfo=function() reads=reads+1 end
-        set("Bags","freeSlots",true)
-        local text=MainMenuBarBackpackButton.FreeSlotsText
-        assert(reads==1 and text.text=="1 / 1")
-        DFUI.Inventory:UpdateFreeSlots({{}, {}, free=1})
-        assert(reads==1 and text.text=="1 / 2")
-        set("Bags","freeSlots",false)
         fire(refresh,"BAG_UPDATE") tick(refresh)
-        assert(reads==1 and not text:IsShown())
+        assert(reads==0 and not MainMenuBarBackpackButton.FreeSlotsText)
         GetContainerItemInfo=info
-        set("Bags","freeSlots",true)
-        log("PASS: bag icon batching, shared capacity and hidden counter")
+        log("PASS: bag icon batching without a capacity counter or extra scan")
         SetPortraitToTexture=oldPortrait
         log("PASS: round keyring and four bag slots, aligned states and bag updates")
     end
@@ -2208,7 +2201,11 @@ do
     click(toggle)
     check(bar,buffs)
     set("Auras","buffBarSize",40)
-    assert(toggle.point[5]==-20 and toggle.h==40)
+    assert(toggle.point[5]==-20 and toggle.h==40 and toggle.w==20)
+    set("Auras","buffBarSize",30)
+    assert(toggle.w==15 and toggle.h==30 and toggle.point[5]==-15)
+    assert(toggle.arrow.w==10 and toggle.arrow.h==16)
+    set("Auras","buffBarSize",40)
     local total=table.getn(frames)
     for i=1,10 do click(toggle) check(bar,{44}) click(toggle) check(bar,buffs) end
     assert(table.getn(frames)==total)

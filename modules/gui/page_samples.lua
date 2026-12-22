@@ -188,9 +188,6 @@ function P:Bags(mode)
         end
         tile(w-b,-268,b,b,money.."bigbag.blp"):SetAlpha(d.bagAlpha)
         decorate(tile(w-b,-268,b,b,money.."bagslotCutout.blp","OVERLAY"))
-        if d.freeSlots then
-            label(bank and "6" or (40-used).."",w-1.5*b,cy+9,2*b,nil,"CENTER",12):SetAlpha(d.bagAlpha)
-        end
         -- Small buttons stay at scale 1 when only the main backpack is resized.
         local function slotLayer(cx,y,layer)
             local size=bag.slotSize*scale

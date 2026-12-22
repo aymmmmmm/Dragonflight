@@ -8,7 +8,6 @@ DFUI:NewDefaults("Bags", {
     showToggle = {true, "checkbox", nil, "showBags", "背包基础", 7, "显示或隐藏背包切换按钮", nil, nil},
     bagScale = {1.5, "slider", {0.5, 2.5, 0.1}, "showBags", "背包基础", 8, "调整主背包的缩放", nil, nil},
     bagAlpha = {1, "slider", {0.1, 1, 0.1}, "showBags", "背包基础", 9, "调整所有背包的透明度", nil, nil},
-    freeSlots = {true, "checkbox", nil, "showBags", "功能调整", 10, "显示或隐藏空闲背包栏位", nil, nil},
 })
 
 -- The settings canvas also uses these regions when the bag bar is disabled.
@@ -363,31 +362,10 @@ DFUI:NewMod("Bags", 1, function()
             DFUI.bagToggleButton:SetAlpha(value)
         end
 
-        -- Use the inventory scan when DFUI owns it. The native/Bagshui path
-        -- and a newly enabled counter can still read capacity independently.
-        function DFUI.Inventory:UpdateFreeSlots(list)
-            local text=MainMenuBarBackpackButton.FreeSlotsText
-            if not text or not text:IsShown() or not MainMenuBarBackpackButton:IsShown() then return end
-            local free,total=0,0
-            if list then
-                free,total=list.free,table.getn(list)
-            else
-                for bag=0,NUM_BAG_SLOTS do
-                    local n=GetContainerNumSlots(bag) or 0
-                    total=total+n
-                    for slot=1,n do
-                        if not GetContainerItemInfo(bag,slot) then free=free+1 end
-                    end
-                end
-            end
-            text:SetText(free.." / "..total)
-        end
-
         callbacks.showBags = function (value)
             if DFUI.Inventory:Shown() then DFUI.Inventory.dirty=true end
             if value then
                 MainMenuBarBackpackButton:Show()
-                DFUI.Inventory:UpdateFreeSlots()
                 Setup:UpdateBagSlotIcons()
                 callbacks.showToggle(DFUI:GetTempDB("Bags", "showToggle"))
 
@@ -428,25 +406,6 @@ DFUI:NewMod("Bags", 1, function()
                     KeyRingButton:Hide()
                 end
                 DFUI.bagToggleButton:Hide()
-            end
-        end
-
-        callbacks.freeSlots = function(value)
-            if DFUI.Inventory:Shown() then DFUI.Inventory.dirty=true end
-            if value then
-                if not MainMenuBarBackpackButton.FreeSlotsText then
-                    local text = MainMenuBarBackpackButton:CreateFontString(nil, "OVERLAY")
-                    text:SetFont(Setup.fontpath .. "Myriad-Pro.ttf", 10, "OUTLINE")
-                    text:SetPoint("TOP", MainMenuBarBackpackButton, "BOTTOM", 0, 2)
-                    text:SetTextColor(1, 1, 1)
-                    MainMenuBarBackpackButton.FreeSlotsText = text
-                end
-                MainMenuBarBackpackButton.FreeSlotsText:Show()
-                DFUI.Inventory:UpdateFreeSlots()
-            else
-                if MainMenuBarBackpackButton.FreeSlotsText then
-                    MainMenuBarBackpackButton.FreeSlotsText:Hide()
-                end
             end
         end
 
@@ -597,7 +556,6 @@ DFUI:NewMod("Bags", 1, function()
             f2:Hide()
             if MainMenuBarBackpackButton:IsShown() then
                 Setup:UpdateBagSlotIcons()
-                if not DFUI.Inventory:Active() then DFUI.Inventory:UpdateFreeSlots() end
             end
             Setup:UpdateKeyRingButtonVisibility()
         end)

@@ -1466,6 +1466,7 @@ do
     end
     local main=hud[0]
     main.FreeSlotsText=CreateFrame()
+    main.FreeSlotsText:SetAlpha(1)
     local overlay=main.dfBagInfo
     local function info(id) return hud[id].dfBagInfo end
     local function left(btn)
@@ -1479,7 +1480,7 @@ do
     click(main) assert(original==1 and not overlay:IsShown())
     I:Open() I:Refresh()
     local base=scans
-    assert(I:HudExpanded() and w.hudExpanded and main.FreeSlotsText.alpha==0)
+    assert(I:HudExpanded() and w.hudExpanded and main.FreeSlotsText.alpha==1)
     assert(overlay:IsShown() and overlay.scale==1/1.5 and overlay.height==55.5)
     assert(info(1).height==overlay.height and info(1):GetScale()==1 and info(4).space.text=="+")
     assert(overlay.space.text=="0/16" and info(1).space.text=="0/18")

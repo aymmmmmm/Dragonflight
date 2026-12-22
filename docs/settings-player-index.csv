@@ -210,7 +210,6 @@ SuperWoW,施法与聊天,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,
 背包,背包按钮,按钮栏,显示背包切换按钮,Bags.showToggle,Bags.showBags,-,否,背包基础,背包 / 背包按钮 / 按钮栏
 背包,背包按钮,按钮栏,背包按钮缩放,Bags.bagScale,Bags.showBags,-,否,背包基础,背包 / 背包按钮 / 按钮栏
 背包,背包按钮,按钮栏,背包按钮不透明度,Bags.bagAlpha,Bags.showBags,-,否,背包基础,背包 / 背包按钮 / 按钮栏
-背包,背包按钮,剩余空间,显示剩余格数和总格数,Bags.freeSlots,Bags.showBags,-,否,功能调整,背包 / 背包按钮 / 剩余空间
 背包,物品提示,物品提示,物品提示框显示商人收购价,Items.vendorPrice,-,-,否,物品与商人,背包 / 物品提示
 背包,物品提示,物品提示,提示框显示装等、附魔、物品编号和堆叠,Items.itemDetails,-,-,否,物品与商人,背包 / 物品提示
 背包,物品提示,物品提示,提示框显示各角色背包与银行库存,Items.stockDetails,-,-,否,物品与商人,背包 / 物品提示
