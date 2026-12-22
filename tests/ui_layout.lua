@@ -151,6 +151,9 @@ function CreateFrame(kind,name,parent,template)
     function f:CreateFontString()
         local fs=CreateFrame("FontString",nil,self)
         table.insert(self.fonts,fs)
+        function fs:SetTextColor(...) self.inkRGB=arg end
+        function fs:SetShadowColor(...) self.inkShadow=arg end
+        function fs:SetShadowOffset(...) self.inkOffset=arg end
         return fs
     end
     function f:SetJustifyH(v) self.justify=v end
@@ -1266,6 +1269,50 @@ do
     log("PASS: target portrait, classification and challenge frame UVs")
 end
 
+-- Exercise both atlas paths. The base fixture has no client texture loader.
+do
+    local loader=DFUI.TrySetTexture
+    local function holder()
+        local h=CreateFrame("Frame")
+        h.parts={}
+        function h:CreateTexture(_,layer)
+            local t=CreateFrame("Texture",nil,self)
+            function t:SetTexCoord(...) self.coords=arg end
+            function t:SetTexture(file) self.path=file return true end
+            self.parts[layer]=t
+            return t
+        end
+        return h
+    end
+    local h=holder()
+    DFUI.Tweaks:QuestBadge(h,32)
+    local p=h.parts
+    assert(string.find(p.BORDER.path,"ui-questpoi-numbericons.blp",1,true))
+    h:PaintBadge(1,false,false,false)
+    assert(p.BORDER.coords[3]==.875 and p.OVERLAY.coords[3]==.5 and not p.BACKGROUND:IsShown())
+    h:PaintBadge(25,true,true,true)
+    assert(p.BORDER.coords[1]==.375 and p.OVERLAY.coords[3]==.375 and p.ARTWORK:IsShown())
+    assert(p.BACKGROUND:IsShown() and p.BACKGROUND.w==50)
+    h:PaintBadge(26,true,false,false)
+    assert(not p.OVERLAY:IsShown() and h.fonts[1].text=="26" and h.fonts[1]:IsShown())
+    h:PaintBadge(2,false,false,false)
+    assert(p.OVERLAY:IsShown() and p.OVERLAY.coords[1]==.125 and not h.fonts[1]:IsShown())
+    local path=holder()
+    assert(DFUI.MapStyle.NavPath(path))
+    DFUI.MapStyle.NavSegment(path,true)
+    path.navPaint(false,false)
+    assert(path.parts.BACKGROUND.coords[3]==1/128 and path.navArrow.w==14)
+    path.navPaint(true,true)
+    assert(path.parts.BACKGROUND.coords[3]==33/128)
+    DFUI.TrySetTexture=function() return false end
+    local fallback=holder()
+    DFUI.Tweaks:QuestBadge(fallback,32)
+    fallback:PaintBadge(7,true,false,false)
+    assert(fallback.fonts[1].text=="7" and not DFUI.MapStyle.NavPath(holder()))
+    DFUI.TrySetTexture=loader
+    log("PASS: regular quest circles, numeric overflow, navigation states and unavailable artwork")
+end
+
 -- Exercise actual map controls against native mouse-up and recycled pfQuest pins.
 do
     local now,continent,zone,alt,shift,ctrl=10,1,1,false,false,false
@@ -1322,7 +1369,15 @@ do
         end
         if type(withQuest)=="function" then withQuest() end
         local start=table.getn(created)
+        local loader=DFUI.TrySetTexture
+        if withQuest then
+            DFUI.TrySetTexture=function(region,file)
+                if string.find(file,"cs_helptextures",1,true) then return true end
+                return loader(region,file)
+            end
+        end
         DFUI.Tweaks:MapTools(host)
+        DFUI.TrySetTexture=loader
         local eventFrame,checks=nil,{}
         for i=start+1,table.getn(created) do
             local f=created[i]
@@ -1412,6 +1467,18 @@ do
     assert(chat=="draft Valley (25.0, 75.0)")
     host,b,checks,watch=setup(true)
     assert(DFUI_MapWaypoint:IsShown() and host.filterButton.point[4]==-166)
+    near(DFUI_WorldMapCrumb.rail.w,1000)
+    do
+        local footer=host.mapFooter
+        footer.explore=true
+        footer:LayoutCenter(700)
+        near(footer.centerWidth,324)
+        near(footer.summary.point[4],52)
+        near(footer.task.point[4],footer.status.point[4])
+        footer.explore=nil
+        footer:LayoutCenter(1000)
+        near(footer.summary.point[4],0)
+    end
     click(DFUI_MapPinButton,"RightButton")
     assert(not DFUI_CharacterDB.mapWaypoint and not DFUI_MapWaypoint:IsShown())
     click(DFUI_MapPinButton) mapClick()
@@ -1470,6 +1537,7 @@ do
         pfQuestMapDropdown:SetWidth(248)
         update()
         assert(DFUI_WorldMapCrumb.w>120 and DFUI_WorldMapCrumb.w<200)
+        near(DFUI_WorldMapCrumb.rail.w+DFUI_WorldMapCrumb.point[4],700)
         assert(host.filterButton.point[4]<=-(248-14)*.7)
         -- Wide pfQuest menus leave room for the current zone only.
         pfQuestMapDropdown:SetWidth(420)
@@ -1479,6 +1547,7 @@ do
             if f.parent==DFUI_WorldMapCrumb and f.kind=="Button" and f:IsShown() then
                 visible=visible+1
                 assert(f.dfDisabled and f.point[2]==DFUI_WorldMapCrumb)
+                assert(f.navArrow and f.w+(f.navArrow:IsShown() and 14 or 0)<=DFUI_WorldMapCrumb.w)
             end
         end
         assert(visible==1)
@@ -1695,7 +1764,7 @@ do
     click(checks.questLevel)
     assert(title.text=="Treasure")
     click(checks.questPulse)
-    assert(not layer:IsShown() and not layer:GetScript("OnUpdate") and checks.questDifficulty.disabled)
+    assert(not layer:IsShown() and not layer:GetScript("OnUpdate") and checks.questLevel.disabled and not checks.questDifficulty.disabled)
     click(checks.questPulse)
     ToggleGameMenu()
     assert(not host.filterMenu:IsShown())
@@ -1845,10 +1914,47 @@ do
         assert(s.rows[1]:GetHeight()==31 and s.rows[2]:GetHeight()==23 and s.rows[2].rowTop==31)
         assert(r.prefix.text=="[18]" and r.textLabel.text=="Treasure" and findRow(42,true).textLabel.text=="Collect")
         local goal=findRow(42,true)
+        do
+            local old=GetDifficultyColor
+            local yellow={r=1,g=1,b=0}
+            GetDifficultyColor=function(level,isQuest)
+                assert(isQuest)
+                if level==20 then return yellow end
+                if level==18 then return {r=.25,g=.75,b=.25} end
+                return {r=.5,g=.5,b=.5,font="QuestDifficulty_Trivial"}
+            end
+            local normal=DFUI.MapStyle.QuestColor(20)
+            local hover=DFUI.MapStyle.QuestColor(20,true)
+            assert(normal.r==1 and normal.g==.82 and normal.b==0 and yellow.g==1)
+            assert(hover.r==1 and hover.g==1 and hover.b==.1 and yellow.b==0)
+            local header=s.rows[1]
+            assert(header.textLabel.inkRGB[1]==.7 and header.textLabel.inkRGB[3]==.7)
+            fire(header,"OnEnter")
+            assert(header.textLabel.inkRGB[1]==1 and header.textLabel.inkRGB[3]==1)
+            fire(header,"OnLeave")
+            assert(header.textLabel.inkRGB[2]==.7)
+            click(checks.questPulse)
+            assert(not db.questPulse and not checks.questDifficulty.disabled)
+            click(checks.questDifficulty) flush()
+            assert(r.textLabel.inkRGB[2]==.82 and r.prefix.inkRGB[2]==.659)
+            click(checks.questDifficulty) flush()
+            assert(not db.questPulse and r.textLabel.inkRGB[1]==.25 and r.prefix.inkRGB[2]==.659)
+            click(checks.questPulse)
+            assert(findRow(84).textLabel.inkRGB[1]==.5)
+            assert(goal.count.inkRGB[1]==.8 and goal.textLabel.inkRGB[3]==.8)
+            s:AreaHover(42)
+            assert(r.textLabel.inkRGB[2]==.93 and goal.count.inkRGB[1]==1 and r.prefix.inkRGB[2]==.827)
+            s:AreaHover(nil)
+            assert(r.textLabel.inkRGB[2]==.75 and goal.count.inkRGB[1]==.8 and r.prefix.inkRGB[2]==.659)
+            GetDifficultyColor=old
+        end
         assert(s.rows[1].count.point[2]==s.rows[1] and s.rows[1].count.point[4]==90.5)
         assert(s.rows[3].count.point[2]==s.rows[3] and s.rows[3].count.point[4]==76.5)
         near(r.textLabel.point[4],45.5)
-        near(goal.textLabel.point[4],46.5)
+        near(goal.textLabel.point[4],57.5)
+        near(goal.prefix.point[4],r.textLabel.point[4])
+        near(s.rows[1].icon.point[4],r.check.point[4])
+        near(s.rows[1].icon.point[5],s.rows[1].fold.point[5])
         near(goal.count.point[4],-5)
         near(goal.textLabel.font[2],12)
         near(r.textLabel.font[2],13)
@@ -1904,8 +2010,11 @@ do
         fire(r,"OnEnter")
         assert(DFUI_MapQuestFocus:IsShown() and position==4 and s.tip:IsShown() and r.glow:IsShown())
         assert(r.selection:IsShown() and findRow(42,true).wash:IsShown() and s.tip:GetWidth()==269)
+        local wash=findRow(42,true).wash
+        assert(wash.point[1]=="BOTTOMRIGHT" and wash.point[4]==2 and wash.point[5]==0)
         unrelated.IsShown=shown
         fire(r,"OnLeave")
+        assert(not wash:IsShown())
         assert(not DFUI_MapQuestFocus:IsShown() and not s.tip:IsShown() and not r.selection:IsShown())
         click(r)
         assert(position==3 and host.mapFooter.summary.id==42 and DFUI_MapQuestFocus:IsShown())
@@ -1997,6 +2106,17 @@ do
             fire(d.rewardRows[2],"OnEnter") assert(item=="reward1")
             fire(d.rewardRows[3],"OnEnter") assert(item=="spell")
             GameTooltip.SetQuestLogItem,GameTooltip.SetQuestLogRewardSpell=oldItem,oldSpell
+            assert(d.paper and d.fields[1].font[3]=="" and d.rewardRows[1].backing)
+            for _,i in ipairs({1,3,4,5}) do
+                local f=d.fields[i]
+                assert(f.inkRGB[1]==0 and f.inkRGB[2]==0 and f.inkRGB[3]==0)
+                if i==1 or i==3 then
+                    assert(f.inkShadow[1]==.49 and f.inkShadow[2]==.35 and f.inkShadow[3]==.05)
+                    assert(f.inkOffset[1]==1 and f.inkOffset[2]==-1)
+                else
+                    assert(f.inkShadow[4]==0 and f.inkOffset[1]==0 and f.inkOffset[2]==0)
+                end
+            end
             assert(d.fields[5].text=="·  Collect" and d.goals[1].count.text=="2/7")
             do
                 local oldHeight=s.height
@@ -2155,7 +2275,34 @@ do
             s:PinHover(nil)
             assert(p.tex:GetAlpha()==0)
             local marker=reg.markers[1]
+            near(findRow(42).textLabel.point[4],findRow(52).textLabel.point[4])
+            near(findRow(42,true).prefix.point[4],findRow(52).textLabel.point[4])
+            local oldX,oldY=marker.cx,marker.cy
+            local turn=spawn(oldX*100/b:GetWidth(),oldY*100/b:GetHeight())
+            turn.node.Treasure.QTYPE="NPC_END"
+            pfMap:UpdateNodes() flush()
+            reg=a.regions[42]
+            assert(reg.number==1 and reg.markers[2].number==1)
+            assert(math.abs(marker.cx-oldX)>=23 or math.abs(marker.cy-oldY)>=27)
+            assert(turn.tex:GetAlpha()==.7 and turn:GetScript("OnClick")==noop)
+            table.remove(pins)
+            pfMap:UpdateNodes() flush()
+            reg=a.regions[42]
+            near(marker.cx,oldX) near(marker.cy,oldY)
+            log("PASS: align mixed journal rows and avoid visible turn-in pins")
+            local other=reg.markers[2]
+            local match=assert(reg.byPin[p])
+            local sibling=match==marker and other or marker
+            a:Focus(42,true,{p})
+            assert(match.hovered and match.lit and not sibling.hovered and not sibling.lit)
+            assert(reg.tiles[match.tileFirst].lit and not reg.tiles[sibling.tileFirst].lit)
+            a:Focus(42,true,{lone})
+            assert(not marker.lit and not other.lit,"isolated objective lit unrelated areas")
+            a:Focus(42,true)
+            assert(marker.lit and other.lit)
+            a:Focus(nil)
             fire(marker,"OnEnter")
+            assert(marker.lit and not other.lit and not other.hovered)
             assert(findRow(42).glow:IsShown() and marker.hovered and findRow(42).badge.hovered)
             assert(s.tip:IsShown() and s.areaTip==marker and s.tip.point[2]==marker)
             fire(marker,"OnMouseDown")
@@ -2172,6 +2319,11 @@ do
             assert(s.detail.quest.id==42 and s.detail.number==1 and reg.lit and marker.chosen)
             click(s.detail.back)
             assert(marker.chosen and not marker.hovered and findRow(42).badge.chosen)
+            fire(other,"OnEnter")
+            assert(other.hovered and other.lit and not marker.lit and marker.chosen)
+            fire(other,"OnLeave")
+            assert(other.lit and marker.lit and not other.hovered)
+            log("PASS: objective-specific area focus, sibling restoration and persistent selection")
             outside,inside=0,0
             fire(findRow(42),"OnEnter")
             assert(marker.hovered and marker.chosen)
@@ -2391,7 +2543,13 @@ do
         flush()
         assert(s.detail.quest.id==84 and not s.detail.buttons.watch:IsShown() and position==3)
         click(s.detail.back)
-        assert(reads==n+1 and findRow(84).glow:IsShown() and DFUI_MapQuestFocus:IsShown())
+        local picked=findRow(84)
+        assert(reads==n+1 and picked.chosen and picked.selection:IsShown() and DFUI_MapQuestFocus:IsShown())
+        assert(not picked.glow:IsShown(),"return must not fake mouse hover")
+        fire(findRow(42),"OnEnter")
+        assert(picked.selection:IsShown() and findRow(42).glow:IsShown() and position==3)
+        fire(findRow(42),"OnLeave")
+        assert(picked.selection:IsShown() and not findRow(42).glow:IsShown())
         for i=1,38 do pin.node[i]={questid=100+i,quest="New "..i,qlvl=15,QTYPE="NPC_START"} end
         pfMap:UpdateNodes() flush()
         do
@@ -2430,6 +2588,19 @@ do
         assert(s.list.scrollbar:IsShown())
         do
             local sb=s.list.scrollbar
+            local function checkPage()
+                local top=0
+                for _,row in ipairs(s.rows) do
+                    if row.line then
+                        near(row.rowTop,top)
+                        local h=row:GetHeight()
+                        if row.line.group then near(h,31) else assert(h>=23 and h<=25) end
+                        top=top+h
+                    end
+                end
+                assert(top<=s.height-57 and s.height-57-top<1,"journal page gap")
+            end
+            checkPage()
             local oldCursor,y=GetCursorPosition,900
             function sb.track:GetTop() return 640 end
             function sb.track:GetBottom() return 40 end
@@ -2440,6 +2611,7 @@ do
             y=0
             fire(sb.thumb,"OnUpdate",.05)
             assert(sb.lastOffset==sb.lastMaxOffset and sb.lastOffset>0)
+            checkPage()
             near(-sb.thumb.point[5]+sb.thumb:GetHeight(),600)
             fire(sb.thumb,"OnMouseUp","LeftButton")
             assert(not sb.thumb:GetScript("OnUpdate"))
@@ -2633,6 +2805,16 @@ do
             local sb=s.list.scrollbar
             s:Populate(groups,true)
             assert(not sb:IsShown() and findRow(802,true).count.text=="11/12")
+            -- One unit of overflow still requires a whole line of thumb travel.
+            local fullHeight=s.height
+            s.height=57+3*31+18*23-1
+            s:Populate(groups,true)
+            assert(sb:IsShown() and sb.lastMaxOffset==1 and sb.thumb:GetHeight()<580)
+            fire(sb,"OnMouseWheel",-1)
+            assert(sb.lastOffset==1 and s.rows[20].line.group==3)
+            s.height=fullHeight
+            s:Populate(groups,true)
+            assert(not sb:IsShown())
             fire(s,"OnMouseWheel",-1)
             assert(s.rows[1].line.group==1 and s.rows[21].line.group==3)
             WorldMapFrameMaximizeButton:Show()

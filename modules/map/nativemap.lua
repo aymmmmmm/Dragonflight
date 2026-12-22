@@ -413,10 +413,19 @@ function N:MapFooter(frame)
         fs:SetTextColor(1,.827,.42)
         return fs
     end
-    bar.cursor,bar.player=label("LEFT",6.5),label("RIGHT",-6.5)
+    bar.cursor,bar.player=label("LEFT",10),label("RIGHT",-10)
     bar.status=label("CENTER",0)
     bar.task=label("CENTER",0)
     bar.task:Hide()
+    -- 左右坐标各保留 136，未探索按钮另占 96 和 8 间隔。
+    -- 摘要、临时高亮标题和标点提示共用剩余区域，避免小窗挤压坐标。
+    function bar:LayoutCenter(width)
+        local extra=self.explore and 104 or 0
+        self.centerWidth=math.max(1,width-272-extra)
+        self.status:SetPoint("CENTER",self,"CENTER",extra/2,-.5)
+        self.task:SetPoint("CENTER",self,"CENTER",extra/2,-.5)
+        if self.summary then self.summary:SetPoint("CENTER",self,"CENTER",extra/2,0) end
+    end
     function bar:UpdateCenter()
         -- 放置期间让出底栏。摘要已包含任务名和难度色，无需重复显示高亮标题。
         local summary=self.summary
@@ -441,18 +450,21 @@ end
 -- 使用客户端已探索图块与本区数据的交集，预览贴图不会计入角色进度。
 local function explorationButton(bar)
     local b=CreateFrame("Button","DFUI_MapUnexplored",bar)
-    b:SetWidth(92) b:SetHeight(19)
-    b:SetPoint("LEFT",bar,"LEFT",122,0)
+    b:SetWidth(96) b:SetHeight(19)
+    b:SetPoint("LEFT",bar,"LEFT",136,0)
     local bg=b:CreateTexture(nil,"BACKGROUND")
     bg:SetAllPoints(b)
     local icon=b:CreateTexture(nil,"ARTWORK")
     icon:SetTexture("Interface\\WorldMap\\WorldMap-MagnifyingGlass")
     icon:SetWidth(14) icon:SetHeight(14)
-    icon:SetPoint("LEFT",b,"LEFT",1,0)
+    icon:SetPoint("LEFT",b,"LEFT",5,0)
     local text=b:CreateFontString(nil,"OVERLAY")
     b.label=text
     text:SetFont(DFUI.Typography.face,DFUI.Typography.dense,"OUTLINE")
-    text:SetPoint("LEFT",b,"LEFT",18,-.5)
+    local function position(pressed)
+        text:SetPoint("LEFT",b,"LEFT",pressed and 24 or 23,pressed and -1.5 or -.5)
+    end
+    position(false)
     local function paint()
         if not b.available then text:SetTextColor(.67,.64,.59)
         elseif b.over then text:SetTextColor(1,1,1)
@@ -513,16 +525,16 @@ local function explorationButton(bar)
     b:SetScript("OnEnter",function() b.over=true paint() tip() end)
     local function leave()
         b.over=nil
-        text:SetPoint("LEFT",b,"LEFT",18,-.5)
+        position(false)
         paint()
         DFUI.tools.LeavePanelTip()
     end
     b:SetScript("OnLeave",leave)
     b:SetScript("OnHide",function() undock() leave() end)
     b:SetScript("OnMouseDown",function()
-        if b.available then text:SetPoint("LEFT",b,"LEFT",19,-1.5) end
+        if b.available then position(true) end
     end)
-    b:SetScript("OnMouseUp",function() text:SetPoint("LEFT",b,"LEFT",18,-.5) end)
+    b:SetScript("OnMouseUp",function() position(false) end)
     b:SetScript("OnClick",function()
         if not b.available then return end
         N:ToggleMapReveal()

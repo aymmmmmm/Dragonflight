@@ -247,7 +247,7 @@ local function makeSummary(map,bar,preview,leave)
         local width=math.min(420,bar.centerWidth or 380)
         b:SetWidth(width)
         local d=DFUI.tempDB.WorldMap
-        local color=d.questPulse and d.questDifficulty and b.level and b.level>0 and GetDifficultyColor and GetDifficultyColor(b.level)
+        local color=d.questDifficulty and S.QuestColor(b.level)
         if color then label:SetTextColor(color.r,color.g,color.b)
         else label:SetTextColor(unpack(T.gold)) end
         local prefix=d.questPulse and d.questLevel and b.level and b.level>0 and ("["..b.level.."] ") or ""
@@ -380,14 +380,15 @@ local function makeFocus(map,button,bar,host)
         if not P.Pins() or not here(active) or not DFUI.tempDB.WorldMap.questPulse then stop() return end
         local d=DFUI.tempDB.WorldMap
         local level=active.level
-        local color=d.questDifficulty and level and level>0 and GetDifficultyColor and GetDifficultyColor(level)
+        local color=d.questDifficulty and S.QuestColor(level)
         local r,g,b=1,.82,.18
         if color then r,g,b=color.r,color.g,color.b end
         local n,checked=0,0
         local areas=host.journal and host.journal.areas
-        if areas then areas:Focus(active.id,active.preview) end
         local region=areas and areas.regions[active.id]
         local targets=goalPins(active)
+        -- 区域与光圈共用同一次目标匹配。没有明细时维持整项任务预览。
+        if areas then areas:Focus(active.id,active.preview,targets~=active.pins and targets or nil) end
         local markers=region and targets==active.pins and region.markers
         -- 整项任务先画编号，再补没有合并的独立点。单项目标只画命中的编号和点。
         local seen=region and {}
@@ -675,6 +676,19 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
     path:SetFrameLevel(host:GetFrameLevel()+6)
     path:SetHeight(23)
     path:EnableMouse(false)
+    -- 10.1 仅在缩小模式展示任务书徽章。复用任务面板工厂，避开地图点击区。
+    local emblem=CreateFrame("Frame",nil,host)
+    emblem:SetFrameLevel(host:GetFrameLevel()+7)
+    emblem:SetWidth(50) emblem:SetHeight(50)
+    emblem:SetPoint("TOPLEFT",host,"TOPLEFT",1,0)
+    local book=emblem:CreateTexture(nil,"ARTWORK")
+    DFUI.SetQuestBookIcon(book)
+    book:SetWidth(46) book:SetHeight(46)
+    book:SetPoint("CENTER",emblem,"CENTER",0,0)
+    DFUI.AddPortraitRing(book,emblem,50)
+    emblem:Hide()
+    local rail=S.NavPath(path,host)
+    path.rail=rail
     local crumbs,seps={},{}
     local function up(btn)
         reset()
@@ -683,7 +697,8 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
     for i=1,3 do
         local b=travelTip(S.Button(path,100,"",up,"crumb"))
         crumbs[i]=b
-        if i>1 then
+        if rail then S.NavSegment(b,i==1)
+        elseif i>1 then
             local sep=path:CreateFontString(nil,"OVERLAY")
             sep:SetFont(T.face,17,"OUTLINE")
             sep:SetTextColor(1,.827,.42)
@@ -734,6 +749,14 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         host.locatePin:SetWidth(actionWidth)
         local tools=toggle:GetWidth()+pin:GetWidth()+2*actionWidth+switch:GetWidth()
         local space=math.max(0,width-reserve-tools-35-(fold and 31 or 0))
+        local portrait=button:GetEffectiveScale()/scale<.9 and space>=190
+        local shift=portrait and 34 or 0
+        if portrait then emblem:Show() else emblem:Hide() end
+        path:SetPoint("LEFT",button,"TOPLEFT",shift,16.5)
+        if host.revealToggle then
+            host.revealToggle:SetPoint("TOPLEFT",host,"TOPLEFT",portrait and 56 or 12,-2)
+        end
+        space=space-shift
         path:SetWidth(math.max(1,space))
         local level=c and c>0 and (z and z>0 and 3 or 2) or 1
         local labels={"世界"}
@@ -742,7 +765,12 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         -- 小窗收起侧栏时按钮回到工具条。优先留出当前区域，再按空间保留上级。
         local first=1
         while first<level and space<38+52*(level-first) do first=first+1 end
+        -- 原图末尾也有箭头。极窄窗口隐藏装饰，优先保留当前区域名。
         local available=space-14*(level-first)
+        local tail=rail and available>=38*(level-first+1)+14
+        if tail then available=available-14 end
+        -- 导航底槽延伸至地图右沿，侧栏开合不改变工具条的鼠标范围。
+        if rail then rail:SetWidth(width-shift) end
         for i,b in ipairs(crumbs) do
             if i>=first and i<=level and space>=38 then
                 b:ClearAllPoints()
@@ -750,8 +778,13 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
                 else b:SetPoint("LEFT",crumbs[i-1],"RIGHT",14,0) end
                 -- 前两段尾部已经有分隔符留白，避免重复计入按钮的内边距。
                 local padding=i==1 and 10 or i==2 and 14 or 16
+                if rail then
+                    if i<level or tail then b.navArrow:Show() else b.navArrow:Hide() end
+                    padding=math.min(padding+10,math.max(10,math.floor(available/(level-i+1))-28))
+                end
                 local w=DFUI.MeasureWidth(labels[i],T.face,T.body,"OUTLINE")+padding
-                w=math.min(math.max(38,w),math.floor(available/(level-i+1)))
+                local minimum=rail and not compact and (i==1 and 66 or 104) or 38
+                w=math.min(math.max(minimum,w),math.floor(available/(level-i+1)))
                 b.continent=i==1 and 0 or c
                 fitLabel(b,labels[i],w,padding)
                 b:SetEnabledDF(i<level)
@@ -767,7 +800,7 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
             end
         end
         local previous=bar.centerWidth
-        bar.centerWidth=math.max(1,width-(bar.explore and 440 or 312))
+        bar:LayoutCenter(width)
         if previous and previous~=bar.centerWidth then bar.summary:Refresh() end
         refresh()
     end
@@ -934,6 +967,7 @@ function N:MapTools(host)
             if key~="questPulse" and key~="questAreas" and key~="questLevel" and key~="questDifficulty" then return end
             if journal and key=="questPulse" then journal:RefreshActions() end
             if journal and key=="questAreas" then journal:Schedule(true) end
+            if journal and key=="questDifficulty" then journal:Schedule(false) end
             if key=="questLevel" or key=="questDifficulty" then summary:Refresh() end
             redraw()
         end)
@@ -956,7 +990,7 @@ function N:MapTools(host)
         if journal and journal.areas then add("questAreas","任务区域显示",nil,true) end
         add("questPulse","任务目标高亮",nil,true)
         add("questLevel","高亮时显示任务等级","questPulse",true)
-        add("questDifficulty","按任务难度着色","questPulse",true)
+        add("questDifficulty","按任务难度着色",nil,true)
     end
     local reset=DFUI.CreateActionButton(menu,80,"重置筛选",function()
         for _,cb in ipairs(options) do
@@ -994,6 +1028,7 @@ function N:MapTools(host)
     local events=CreateFrame("Frame",nil,map)
     events:RegisterEvent("WORLD_MAP_UPDATE")
     events:RegisterEvent("QUEST_LOG_UPDATE")
+    events:RegisterEvent("PLAYER_LEVEL_UP")
     events:RegisterEvent("QUEST_WATCH_UPDATE")
     if journal then events:RegisterEvent("PARTY_MEMBERS_CHANGED") end
     local function refreshQuest()

@@ -8,8 +8,59 @@ local neighbors={-1,1,-128,128,-129,-127,127,129}
 local maxTiles,maxRegions=512,32
 local function clamp(v,a,b) return math.min(b,math.max(a,v)) end
 
--- 10.1 UiTextureAtlas 1555，普通、按下和选中任务编号的盾牌。
+-- 10.1 QuestPOI_UpdateNumericStyleTextures：普通任务使用圆形底和两套数字。
+-- 本地编号可超过图集的 25 个数字，此时保留同一个编号并用文字绘制。
+local function numericBadge(parent,size)
+    local sheet=art.."ui-questpoi-numbericons.blp"
+    local icon=parent:CreateTexture(nil,"BORDER")
+    local glow=parent:CreateTexture(nil,"BACKGROUND")
+    if not DFUI.TrySetTexture(icon,sheet) or not DFUI.TrySetTexture(glow,art.."ui-questpoi-iconglow.blp") then
+        icon:Hide() glow:Hide()
+        return false
+    end
+    local digits=parent:CreateTexture(nil,"OVERLAY")
+    local inner=parent:CreateTexture(nil,"ARTWORK")
+    digits:SetTexture(sheet) inner:SetTexture(sheet)
+    inner:SetTexCoord(.625,.75,.375,.5)
+    inner:SetBlendMode("ADD")
+    glow:SetBlendMode("ADD")
+    for _,part in ipairs({icon,glow,digits,inner}) do
+        local w=part==glow and size*50/32 or size
+        part:SetWidth(w) part:SetHeight(w)
+        part:SetPoint("CENTER",parent,"CENTER",0,0)
+        part:Hide()
+    end
+    local text=parent:CreateFontString(nil,"OVERLAY")
+    text:SetFont(T.face,size>=34 and 11 or 10,"")
+    text:Hide()
+    function parent:PaintBadge(number,active,down,hover)
+        if self.badgeNumber==number and self.chosen==active and self.down==down and self.hovered==hover then return end
+        self.badgeNumber,self.chosen,self.down,self.hovered=number,active,down,hover
+        local u,v=down and .375 or .5,active and .375 or .875
+        icon:SetTexCoord(u,u+.125,v,v+.125)
+        icon:Show()
+        if active then glow:Show() else glow:Hide() end
+        if hover then inner:Show() else inner:Hide() end
+        local x,y=down and 1 or 0,down and -1 or 0
+        if number>=1 and number<=25 then
+            u=math.mod(number-1,8)/8
+            v=math.floor((number-1)/8)/8+(active and 0 or .5)
+            digits:SetTexCoord(u,u+.125,v,v+.125)
+            digits:SetPoint("CENTER",parent,"CENTER",x,y)
+            text:Hide() digits:Show()
+        else
+            text:SetText(tostring(number))
+            if active then text:SetTextColor(.12,.06,.02) else text:SetTextColor(1,.84,.18) end
+            text:SetPoint("CENTER",parent,"CENTER",x,y)
+            digits:Hide() text:Show()
+        end
+    end
+    return true
+end
+
 function N:QuestBadge(parent,size)
+    -- 热重载尚未识别新文件时仍保留原来的图钉与任务联动。
+    if numericBadge(parent,size) then return end
     local function sprite(level,w,x,y,len)
         local t=parent:CreateTexture(nil,level)
         t:SetTexture(art.."quest-poi.tga")
@@ -49,6 +100,7 @@ end
 function N:QuestAreaTile(t,m,lit)
     if t.mask==m and t.lit==lit then return end
     t.mask,t.lit=m,lit
+    t:SetAlpha(lit and 1 or .78)
     local x=math.mod(m,32)*16+1.5
     local y=math.floor(m/32)*16+1.5+(lit and 256 or 0)
     t:SetTexCoord(x/512,(x+13)/512,y/512,(y+13)/512)
@@ -93,7 +145,7 @@ function N:MapQuestAreas(button,side)
     layer:SetFrameLevel(button:GetFrameLevel()+2)
     layer:EnableMouse(false)
     local tiles,badges,muted={},{},{}
-    local sets,focus,over,hoverPin,hoverID
+    local sets,focus,over,hoverPin,hoverID,questPins
     local used,count=0,0
     layer.badges,layer.regions=badges,{}
     local function restore(texture,alpha)
@@ -105,19 +157,34 @@ function N:MapQuestAreas(button,side)
         for i=1,used do tiles[i]:Hide() end
         for i=1,count do badges[i]:Hide() end
         used,count,muted,sets,over,hoverPin=0,0,{},nil,nil,nil
-        self.regions,focus,hoverID={},nil,nil
+        self.regions,focus,hoverID,questPins={},nil,nil,nil
     end
     function layer:Begin()
         self:Clear()
         if DFUI.tempDB.WorldMap.questAreas and P.Log() and (GetCurrentMapZone() or 0)>0 then
-            sets={}
+            sets,questPins={},{}
             return true
         end
     end
     function layer:Add(pin)
         if not sets then return end
         local id,index,title,x,y=P.AreaPoint(pin)
-        if not id then return end
+        if not id then
+            -- 交接任务图标保留原始位置与点击权，只在本轮布局中避让。
+            if pin:GetAlpha()~=0 then
+                for _,_,meta in P.Nodes(pin) do
+                    local kind=meta.QTYPE
+                    if kind=="NPC_START" or kind=="NPC_END" or kind=="OBJECT_START" or kind=="OBJECT_END" then
+                        local px,py=tonumber(meta.x),tonumber(meta.y)
+                        if px and py and px>=0 and px<=100 and py>=0 and py<=100 then
+                            table.insert(questPins,{x=px*button:GetWidth()/100,y=py*button:GetHeight()/100})
+                            break
+                        end
+                    end
+                end
+            end
+            return
+        end
         local set=sets[id]
         if not set then
             set={id=id,index=index,title=title,cells={},vertices={},seeds={},n=0}
@@ -146,13 +213,25 @@ function N:MapQuestAreas(button,side)
         local region=layer.regions[id]
         if not region then return end
         local chosen=layer.selected==id
-        local lit=chosen or focus==id
-        local hover=focus==id and (over or hoverID or layer.preview) and true or false
-        if region.lit~=lit then
-            region.lit=lit
-            for _,t in ipairs(region.tiles) do N:QuestAreaTile(t,t.mask,lit) end
+        local focused=focus==id
+        local hover=focused and (over or hoverID or layer.preview) and true or false
+        -- 同一编号可以包含多块区域。选中保留金色编号，目标预览只点亮命中的轮廓。
+        local pointed=focused and (over or (hoverPin and region.byPin[hoverPin]))
+        local filtered=focused and layer.active==id and not over and not hoverID and region.filtered
+        region.lit=false
+        for _,b in ipairs(region.markers) do
+            local match=(not pointed or pointed==b) and (not filtered or b.matches)
+            local lit=(chosen or focused) and match or false
+            if b.lit~=lit then
+                b.lit=lit
+                for i=b.tileFirst,b.tileLast do
+                    local t=region.tiles[i]
+                    N:QuestAreaTile(t,t.mask,lit)
+                end
+            end
+            if lit then region.lit=true end
+            b:PaintBadge(region.number,chosen,b.pressed,hover and match or false)
         end
-        for _,b in ipairs(region.markers) do b:PaintBadge(region.number,chosen,b.pressed,hover) end
     end
     local function highlight()
         local prev=focus
@@ -164,7 +243,18 @@ function N:MapQuestAreas(button,side)
         if prev then state(prev) end
         if focus then state(focus) end
     end
-    function layer:Focus(id,preview)
+    function layer:Focus(id,preview,targets)
+        local region=self.regions[id]
+        if region then
+            region.filtered=targets~=nil
+            if targets then
+                for _,b in ipairs(region.markers) do b.matches=false end
+                for _,pin in ipairs(targets) do
+                    local marker=region.byPin[pin]
+                    if marker then marker.matches=true end
+                end
+            end
+        end
         self.active,self.preview=id,preview
         highlight()
     end
@@ -237,6 +327,14 @@ function N:MapQuestAreas(button,side)
                     break
                 end
             end
+            if free then
+                for _,p in ipairs(questPins) do
+                    if math.abs(x-p.x)<23 and math.abs(y-p.y)<27 then
+                        free=false
+                        break
+                    end
+                end
+            end
             if free then return x,y end
         end
     end
@@ -276,6 +374,7 @@ function N:MapQuestAreas(button,side)
             region={number=number,tiles={},markers={},byPin={},lit=false}
             layer.regions[set.id]=region
         end
+        local first=table.getn(region.tiles)+1
         for _,s in ipairs(spans) do
             used=used+1
             local t=tiles[used]
@@ -293,6 +392,7 @@ function N:MapQuestAreas(button,side)
         count=count+1
         local b=badges[count] or marker()
         badges[count]=b
+        b.tileFirst,b.tileLast,b.lit,b.matches=first,table.getn(region.tiles),false,false
         b.cx,b.cy,b.id,b.title,b.number=x,y,set.id,set.title,number
         b:SetPoint("CENTER",button,"TOPLEFT",x,-y)
         b.pressed=nil
@@ -325,7 +425,7 @@ function N:MapQuestAreas(button,side)
             end
             if self.regions[set.id] then number=number+1 end
         end
-        sets=nil
+        sets,questPins=nil,nil
         focus=nil
         if self.selected then state(self.selected) end
         highlight()

@@ -11,6 +11,10 @@ media/fnt/PlateLabels.ttf
 media/fnt/Prototype.ttf
 media/fnt/RobotoMono.ttf
 media/map/circleparty.tga
+media/map/cs_helptextures.blp
+media/map/cs_helptextures_tile.blp
+media/map/ui-questpoi-iconglow.blp
+media/map/ui-questpoi-numbericons.blp
 media/map/circleraid.tga
 media/map/journal-main.tga
 media/map/journal-parts.tga

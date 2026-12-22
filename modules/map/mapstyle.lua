@@ -3,6 +3,31 @@ setfenv(1,DFUI:GetEnv())
 local P=DFUI.MapQuestCompat
 local S={}
 DFUI.MapStyle=S
+
+-- 1.12 按任务等级判定，返回的颜色表通常没有 font。只在地图内替换旧端纯黄。
+-- 常态与悬停取自 10.1 Constants.lua 的 QuestDifficultyColors / QuestDifficultyHighlightColors。
+local questGold={r=1,g=.82,b=0}
+local questTones={
+    {1,.10,.10, "QuestDifficulty_Impossible",    {r=1,g=.40,b=.40}},
+    {1,.50,.25, "QuestDifficulty_VeryDifficult", {r=1,g=.75,b=.44}},
+    {1,.82,0,   "QuestDifficulty_Difficult",     {r=1,g=1,b=.10}},
+    {.25,.75,.25,"QuestDifficulty_Standard",     {r=.43,g=.93,b=.43}},
+    {.50,.50,.50,"QuestDifficulty_Trivial",      {r=.70,g=.70,b=.70}},
+}
+function S.QuestColor(level,hover)
+    if not level or level<=0 or not GetDifficultyColor then return end
+    local c=GetDifficultyColor(level,true)
+    if not c then return end
+    if c.r==1 and c.g==1 and c.b==0 then c=questGold end
+    if not hover then return c end
+    for _,tone in ipairs(questTones) do
+        if c.font==tone[4] or (c.r==tone[1] and c.g==tone[2] and c.b==tone[3]) then
+            return tone[5]
+        end
+    end
+    return {r=math.min(1,c.r+.2),g=math.min(1,c.g+.2),b=math.min(1,c.b+.2)}
+end
+
 local T=DFUI.Typography
 local media=DFUI:GetInfoOrCons("media").."map\\"
 -- 1.12 实机无法显示 1024 宽的整张图集。两页原尺寸裁片，格式为页号、左右、上下。
@@ -108,6 +133,51 @@ local function backing(b)
     end
 end
 
+-- 10.1 NavigationBar.xml 的 30 高箭头与横向底纹，压入旧端 33 高的工具区。
+-- 地图选择仍由切换区域菜单处理，不给路径增加无功能的下拉箭头。
+function S.NavPath(path,host)
+    -- 底槽属于外框，层级低于工具按钮和 pfQuest 下拉。路径自身只负责可点击区。
+    local bg=(host or path):CreateTexture(nil,"ARTWORK")
+    local probe=path:CreateTexture(nil,"BACKGROUND")
+    probe:Hide()
+    if not DFUI.TrySetTexture(bg,media.."cs_helptextures_tile.blp") or
+        not DFUI.TrySetTexture(probe,media.."cs_helptextures.blp") then
+        bg:Hide()
+        return
+    end
+    bg:SetTexCoord(0,1,96/512,130/512)
+    bg:SetPoint("LEFT",path,"LEFT",0,0)
+    bg:SetHeight(31)
+    return bg
+end
+
+function S.NavSegment(b,home)
+    local body=b:CreateTexture(nil,"BACKGROUND")
+    local arrow=b:CreateTexture(nil,"ARTWORK")
+    body:SetPoint("LEFT",b,"LEFT",0,0)
+    body:SetPoint("RIGHT",b,"RIGHT",0,0)
+    body:SetHeight(26)
+    body:SetTexture(media..(home and "cs_helptextures.blp" or "cs_helptextures_tile.blp"))
+    arrow:SetTexture(media.."cs_helptextures.blp")
+    arrow:SetPoint("LEFT",b,"RIGHT",0,0)
+    arrow:SetWidth(14) arrow:SetHeight(26)
+    b.navArrow=arrow
+    b.navPaint=function(down,over)
+        if home then
+            local y=down and 33 or 1
+            body:SetTexCoord(232/512,337/512,y/128,(y+30)/128)
+            arrow:SetTexCoord(337/512,360/512,y/128,(y+30)/128)
+        else
+            local y=down and 64 or 32
+            body:SetTexCoord(0,1,y/512,(y+30)/512)
+            local x=down and 324 or 455
+            local top=down and 97 or 38
+            arrow:SetTexCoord(x/512,(x+21)/512,top/128,(top+30)/128)
+        end
+        body:SetAlpha(over and 1 or .9)
+    end
+end
+
 function S.Button(parent,width,text,click,kind)
     local b=CreateFrame("Button",nil,parent)
     b:SetFrameLevel(parent:GetFrameLevel()+5)
@@ -124,10 +194,12 @@ function S.Button(parent,width,text,click,kind)
     b.label=label
     local over,down
     local function paint()
+        if b.navPaint then b.navPaint(down,over) end
         if face then face(down and "push" or over and "over" or "up") end
         if b.dfDisabled and not crumb then label:SetTextColor(.69,.65,.57)
         elseif b.dfDisabled then label:SetTextColor(unpack(T.gold))
         elseif over then label:SetTextColor(1,1,1)
+        elseif crumb then label:SetTextColor(1,.82,0)
         elseif b.action=="abandon" then label:SetTextColor(1,.44,.31)
         elseif drop then label:SetTextColor(.933,.902,.851)
         else label:SetTextColor(.957,.878,.718) end
