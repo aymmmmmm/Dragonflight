@@ -5,26 +5,34 @@ DFUI:NewDefaults("Gossip", {
 })
 
 DFUI:NewMod("Gossip", 5, function()
-    -- 原生材质四角（按 region 对象直接隐藏，比按贴图名可靠）
-    if GossipFrameGreetingPanelMaterialTopLeft then GossipFrameGreetingPanelMaterialTopLeft:Hide() end
-    if GossipFrameGreetingPanelMaterialTopRight then GossipFrameGreetingPanelMaterialTopRight:Hide() end
-    if GossipFrameGreetingPanelMaterialBotLeft then GossipFrameGreetingPanelMaterialBotLeft:Hide() end
-    if GossipFrameGreetingPanelMaterialBotRight then GossipFrameGreetingPanelMaterialBotRight:Hide() end
-
+    DFUI.HideQuestMaterial(GossipFrameGreetingPanel)
     -- 共通换皮（与接任务/任务日志同款，视觉统一）
     local customBg = DFUI.SkinQuestStyleFrame(GossipFrame, {
         name     = "DFUI_GossipBg",
         buttonBar = true,
+        greeting = true,
         panels   = {GossipFrameGreetingPanel, GossipFrame},
         portrait = GossipFramePortrait,
         nameText = GossipFrameNpcNameText,
         onClose  = function() HideUIPanel(GossipFrame) end,
     })
+    DFUI.StyleQuestInk(GossipGreetingText)
+    DFUI.StyleQuestOptions("GossipTitleButton", "GossipIcon", NUMGOSSIPBUTTONS or 32)
+    -- 客户端在任务组之间插入隐藏的按钮。复用时它可能仍有上次长选项的高度。
+    hooksecurefunc("GossipFrameUpdate", function()
+        for i = 1, GossipFrame.buttonIndex - 1 do
+            local row = getglobal("GossipTitleButton" .. i)
+            if row then
+                row:SetHeight(row:IsShown() and math.max(20, row:GetTextHeight() + 5) or 12)
+            end
+        end
+        GossipGreetingScrollFrame:UpdateScrollChildRect()
+    end, true)
 
     -- minimal 滚动条接管闲聊内容 ScrollFrame（GossipGreetingScrollFrame 普通 ScrollFrame）
     DFUI.AttachMinimalScrolls(GossipFrame, {
         {sf = "GossipGreetingScrollFrame", sb = "GossipGreetingScrollFrameScrollBar"},
-    })
+    }, customBg)
 
     -- 告别按钮重定位（选项按钮 GossipTitleButton* 在 scrollchild 内随 scroll，不动）
     local gb = getglobal("GossipFrameGreetingGoodbyeButton")

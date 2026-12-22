@@ -71,6 +71,20 @@ log("PASS: native UIPanel replacement, fit and reflow")
 dofile(base.."QuestFrame.lua")
 QuestFrame=CreateFrame("Frame","QuestFrame")
 QuestFrameRewardPanel=CreateFrame("Frame","QuestFrameRewardPanel")
+local selected=CreateFrame("Frame","QuestRewardItemHighlight",QuestFrameRewardPanel)
+function selected:CreateTexture() return CreateFrame("Texture",nil,self) end
+selected:Hide()
+local function choice(index,kind)
+    local name="QuestRewardItem"..index
+    local button=CreateFrame("Button",name,QuestFrameRewardPanel)
+    button:SetID(index)
+    button.type,button.rewardType=kind,"item"
+    CreateFrame("Texture",name.."IconTexture",button)
+    CreateFrame("FontString",name.."Name",button)
+    button:SetScript("OnClick",QuestRewardItem_OnClick)
+    return button
+end
+local first,second,fixed=choice(1,"choice"),choice(2,"choice"),choice(3,"reward")
 QuestFrameCompleteQuestButton=CreateFrame("Button","QuestFrameCompleteQuestButton")
 function QuestFrameCompleteQuestButton:Click() QuestRewardCompleteButton_OnClick() end
 local choices,cost,popup,reward,errors=1,100,nil,nil,0
@@ -94,7 +108,44 @@ choices,cost,reward=2,0,nil
 QuestFrameRewardPanel.itemChoice=0
 QuestFrameCompleteQuestButton:Click()
 assert(errors==1 and not reward)
-QuestFrameRewardPanel.itemChoice=2
+do
+    local oldShift,oldCtrl,oldThis,oldDecline=IsShiftKeyDown,IsControlKeyDown,this,DeclineQuest
+    local shift,ctrl,declined=nil,nil,0
+    function IsShiftKeyDown() return shift end
+    function IsControlKeyDown() return ctrl end
+    function DeclineQuest() declined=declined+1 end
+    local oldChat,oldLink,oldDress=ChatFrameEditBox,GetQuestItemLink,DressUpItemLink
+    ChatFrameEditBox=CreateFrame("EditBox")
+    local dressed
+    function GetQuestItemLink(kind,id) return kind..id end
+    function DressUpItemLink(link) dressed=link end
+    local function click(b)
+        this=b
+        b:GetScript("OnMouseDown")()
+        b:GetScript("OnClick")()
+    end
+    click(fixed)
+    assert(not selected:IsShown() and QuestFrameRewardPanel.itemChoice==0)
+    click(first)
+    assert(selected.dfCheck:IsVisible() and selected.anchorTarget==first)
+    shift=true
+    click(second)
+    assert(ChatFrameEditBox:GetText()=="choice2" and selected.anchorTarget==first)
+    shift,ctrl=nil,true
+    click(second)
+    assert(dressed=="choice2" and QuestFrameRewardPanel.itemChoice==1)
+    ctrl=nil
+    click(second)
+    assert(selected.anchorTarget==second and QuestFrameRewardPanel.itemChoice==2)
+    QuestRewardCancelButton_OnClick()
+    assert(declined==1 and not reward)
+    selected:Hide()
+    assert(not selected.dfCheck:IsVisible())
+    QuestFrameRewardPanel.itemChoice=0
+    click(second)
+    IsShiftKeyDown,IsControlKeyDown,this,DeclineQuest=oldShift,oldCtrl,oldThis,oldDecline
+    ChatFrameEditBox,GetQuestItemLink,DressUpItemLink=oldChat,oldLink,oldDress
+end
 QuestFrameCompleteQuestButton:Click()
 assert(reward==2)
 reward=nil

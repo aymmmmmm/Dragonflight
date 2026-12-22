@@ -27,6 +27,49 @@ function DFUI.ResetQuestSpellArt(state)
     end
 end
 
+-- 原生 QuestFont 保留客户端选用的字形，和地图详情共用黑墨与标题阴影。
+function DFUI.StyleQuestInk(text, heading)
+    if not text then return end
+    local font = text:GetFont()
+    local reading = DFUI.Typography.reading
+    text:SetFont(font or DFUI.Typography.face, heading and reading.header or reading.body, "")
+    text:SetTextColor(0, 0, 0)
+    text:SetShadowOffset(0, heading and -1 or 0)
+    text:SetShadowColor(0, 0, 0, heading and .32 or 0)
+end
+
+-- 两种问候页沿用原生按钮、图标、选项顺序和点击脚本。先定字宽，再由客户端量行。
+function DFUI.StyleQuestOptions(prefix, iconSuffix, count)
+    for i = 1, count do
+        local button = getglobal(prefix .. i)
+        if button then
+            local label = button:GetFontString()
+            if label then
+                DFUI.StyleQuestInk(label)
+                label:SetWidth(275)
+                label:ClearAllPoints()
+                label:SetPoint("TOPLEFT", button, "TOPLEFT", 20, -2)
+            end
+            local icon = getglobal(prefix .. i .. iconSuffix)
+            if icon then
+                icon:ClearAllPoints()
+                icon:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -1)
+            end
+            button:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        end
+    end
+end
+
+-- 原生 SetMaterial 在每次 OnShow 时都可能重新铺回 1.12 的四角。
+local materialCorners = {"MaterialTopLeft", "MaterialTopRight", "MaterialBotLeft", "MaterialBotRight"}
+function DFUI.HideQuestMaterial(panel)
+    if not panel then return end
+    for _, suffix in ipairs(materialCorners) do
+        local tex = getglobal(panel:GetName() .. suffix)
+        if tex then tex:Hide() end
+    end
+end
+
 -- 共通换皮，返回 customBg（caller 用来接 minimal 滚动条 / 定位底部按钮）
 function DFUI.SkinQuestStyleFrame(frame, opts)
     if not frame then return nil end
@@ -42,17 +85,22 @@ function DFUI.SkinQuestStyleFrame(frame, opts)
     if vClose then vClose:Hide() end
 
     -- 2. 青铜金属框 + 岩石底（frameStyle=1，同任务日志）
+    local bar = opts.buttonBar
+    -- 保留 1.12 的 384 宽面板槽和底部 70 的命中留白，金属框实际为 338×496。
+    if bar then frame:SetHeight(12 + 496 + 70) end
     local customBg = DFUI.CreatePaperDollFrame(opts.name, frame, opts.width or 384, opts.height or 384, 1, -1)
     customBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -12)
-    customBg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -32, 70)
+    customBg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", bar and -34 or -32, 70)
     frame.dfCustomBg = customBg
     HookScript(frame, "OnShow", function() customBg:Show() end)
 
     -- 任务与闲聊按 DF ButtonFrameTemplate 留 26 高的岩石底栏。
     -- 正文右侧仍留出原生滚动条的宽度，凹槽包住整个内容区。
-    local bar = opts.buttonBar
     if not opts.skipParchment then
-        DFUI.CreateParchment(customBg, {6, -60, -24, bar and 26 or 6})
+        -- questlog_right_bg 高 512，纸边止于第 347 行（从 0 起）。
+        -- 取末行中心，避免线性采样混入下方透明区，露出底栏上方的黑带。
+        DFUI.CreateParchment(customBg, bar and {7, -62, -32, 27} or {6, -60, -24, 6},
+            bar and {texcoord = {0, 1, 0, 347.5/512}})
     end
 
     local inset = DFUI.CreateRetailInset(customBg, {
@@ -75,10 +123,11 @@ function DFUI.SkinQuestStyleFrame(frame, opts)
         DFUI.AttachPortrait(customBg, opts.portrait)
     end
 
-    -- 6. NPC 名字居中顶部（金色）
+    -- 6. NPC 名字在头像与关闭按钮之间居中。
     if opts.nameText then
         opts.nameText:SetParent(customBg)
-        DFUI.StylePanelTitle(customBg, opts.nameText)
+        DFUI.StylePanelTitle(customBg, opts.nameText, nil, bar and {leftInset=60})
+        if opts.greeting then opts.nameText:SetTextColor(1, 1, 1) end
     end
 
     -- 7. 红关闭
@@ -114,13 +163,21 @@ local function keepArrowsHideTrack(sbName)
     if dn then dn._dfScrollSkinned = true; dn:SetAlpha(0); dn:EnableMouse(false) end
 end
 
-function DFUI.AttachMinimalScrolls(ownerFrame, specs)
+function DFUI.AttachMinimalScrolls(ownerFrame, specs, dialog)
     if ownerFrame._dfMinimalScrolls then return end   -- 守护：reload 不重建滚动条/OnUpdate frame
     ownerFrame._dfMinimalScrolls = true
     local minis = {}
+    local dialogX = ownerFrame == GossipFrame and 8 or 5
     for i = 1, table.getn(specs) do
         local sf = getglobal(specs[i].sf)
         local sb = getglobal(specs[i].sb)
+        if dialog and sf then
+            -- 10.1 QuestScrollFrameTemplate / GossipFrame.GreetingPanel.ScrollBox
+            sf:ClearAllPoints()
+            sf:SetPoint("TOPLEFT", dialog, "TOPLEFT", dialogX, -65)
+            sf:SetWidth(300)
+            sf:SetHeight(403)
+        end
         if sf and sb then
             keepArrowsHideTrack(specs[i].sb)
             local sbName = specs[i].sb
@@ -131,8 +188,10 @@ function DFUI.AttachMinimalScrolls(ownerFrame, specs)
                 if v < 0 then v = 0 elseif v > range then v = range end
                 thisSf:SetVerticalScroll(v)
             end
-            local mini = DFUI.CreateMinimalScrollbar(sf, sb, {
-                xOffset = specs[i].xOffset or 2, scale = 0.8, topInset = 8, botInset = 8, gap = 7,
+            -- 原生滑轨上下已各缩进 16，直接相对正文定位可避免二次缩进。
+            local mini = DFUI.CreateMinimalScrollbar(sf, dialog and sf or sb, {
+                xOffset = dialog and (338 - 9 - 300 - dialogX) or specs[i].xOffset or 2, scale = 0.8,
+                topInset = 8, botInset = 8, gap = 7, slim = dialog ~= nil,
                 onScrollDelta = function(d) setScroll(thisSf:GetVerticalScroll() + d * 24) end,
                 onScrollAbs   = function(r) setScroll(r * thisSf:GetVerticalScrollRange()) end,
             })

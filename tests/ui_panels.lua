@@ -9,9 +9,18 @@ local frames, run, call = assert(loadstring(prefix.."\nreturn frames,run,call"))
 -- Match the 1.12 quest/gossip XML and run the actual skin and panel callbacks.
 do
     local oldParchment=DFUI.CreateParchment
-    DFUI.CreateParchment=function(parent,anchors)
+    DFUI.CreateParchment=function(parent,anchors,opts)
         parent.paperBottom=anchors[4]
-        return oldParchment(parent,anchors)
+        local create=parent.CreateTexture
+        function parent:CreateTexture(...)
+            local tex=create(self,unpack(arg))
+            function tex:SetTexture(path) self.path=path return true end
+            function tex:SetTexCoord(...) self.uv=arg end
+            return tex
+        end
+        parent.paper=oldParchment(parent,anchors,opts)
+        parent.CreateTexture=create
+        return parent.paper
     end
     local function action(name,width)
         local b=CreateFrame("Button",name)
@@ -22,12 +31,35 @@ do
         return b
     end
     QuestFrame=CreateFrame("Frame","QuestFrame")
+    QuestFrameDetailPanel=CreateFrame("Frame","QuestFrameDetailPanel")
+    local title=CreateFrame("FontString","QuestTitleText",QuestFrameDetailPanel)
+    local detail=CreateFrame("FontString","QuestDescription",QuestFrameDetailPanel)
+    function detail:SetSpacing(value) self.spacing=value end
     QuestFrameProgressPanel=CreateFrame("Frame","QuestFrameProgressPanel")
+    local corner=CreateFrame("Texture","QuestFrameProgressPanelMaterialBotRight")
+    local progress=CreateFrame("FontString","QuestProgressText",QuestFrameProgressPanel)
+    function progress:SetTextColor(r,g,b) self.ink=r+g+b end
+    QuestFrameProgressPanel:SetScript("OnShow",function() corner:Show() progress:SetTextColor(1,1,1) end)
+    local viewports={}
+    for _,state in ipairs({"QuestDetail","QuestReward","QuestProgress","QuestGreeting","GossipGreeting"}) do
+        table.insert(viewports,CreateFrame("ScrollFrame",state.."ScrollFrame"))
+    end
     local continue=action("QuestFrameCompleteButton",120)
     local cancel=action("QuestFrameGoodbyeButton",78)
     GossipFrame=CreateFrame("Frame","GossipFrame")
     local goodbye=action("GossipFrameGreetingGoodbyeButton",78)
     local reward=CreateFrame("Button","QuestRewardItem1")
+    local heading=CreateFrame("FontString","QuestRewardRewardTitleText",QuestRewardScrollFrame)
+    local selected=CreateFrame("Frame","QuestRewardItemHighlight",QuestRewardScrollFrame)
+    local glow=CreateFrame("Texture",nil,selected)
+    function glow:GetObjectType() return "Texture" end
+    function selected:GetRegions() return glow end
+    local plate=CreateFrame("Texture","QuestRewardItem1NameFrame")
+    local oldInfo,quality=GetQuestItemInfo,2
+    function GetQuestItemInfo(kind,id)
+        assert(kind=="choice" and id==2)
+        return "Leggings","Icon",1,quality,nil
+    end
     local rewardIcon=CreateFrame("Texture","QuestRewardItem1IconTexture")
     function rewardIcon:SetTexCoord(...) self.uv=arg end
     QuestFrameRewardPanel=CreateFrame("Frame","QuestFrameRewardPanel")
@@ -49,9 +81,35 @@ do
     function SetItemButtonTextureVertexColor(b,r,g,blue) assert(g==1 and blue==1) b.tint=r end
     function SetItemButtonNameFrameVertexColor(b,r,g,blue) assert(g==1 and blue==1) b.nameTint=r end
     run("QuestDialog")
+    title:SetText("通缉：霍格")
+    local function offer(input,expected)
+        detail:SetText(input)
+        call(QuestFrameDetailPanel,"OnShow")
+        assert(detail:GetText()==expected and title:GetText()=="通缉：霍格")
+    end
+    offer("通缉：霍格\n\n巨型豺狼人霍格","巨型豺狼人霍格")
+    offer("通缉：霍格\r\n正文\n\n下一段","正文\n\n下一段")
+    offer("通缉：霍格\n\n","通缉：霍格\n\n")
+    offer("通缉：霍格！\n正文","通缉：霍格！\n正文")
+    offer("战士的训练","战士的训练")
+    assert(detail.spacing==2 and detail:GetWidth()==265)
+    assert(selected.dfCheck and selected.dfCheck.anchorTarget==selected and reward.dfQuestRim)
+    assert(glow:GetWidth()*152/256-8<reward:GetWidth())
+    assert(reward:GetWidth()==141 and reward:GetHeight()==45 and plate:GetWidth()==119)
+    function reward.dfQuestRim:SetTexture(path) self.path=path end
     QuestFrameItems_Update("QuestReward","item")
+    assert(heading.dfRewardLine:IsShown() and heading.dfRewardLine:GetHeight()==1)
+    assert(string.find(reward.dfQuestRim.path,"slot_green.tga",1,true))
+    quality=nil
+    QuestFrameItems_Update("QuestReward","item")
+    assert(string.find(reward.dfQuestRim.path,"slot_neutral.tga",1,true))
+    quality=2
+    heading:Hide()
+    QuestFrameItems_Update("QuestReward","item")
+    assert(not heading.dfRewardLine:IsShown())
     assert(reward.tint==.9 and reward.nameTint==.9)
     QuestFrameItems_Update("QuestReward","spell")
+    assert(string.find(reward.dfQuestRim.path,"slot_neutral.tga",1,true))
     call(reward,"OnClick")
     assert(clicks==0 and not reward.type and reward:GetID()==0 and reward.tint==1 and reward.nameTint==1)
     call(reward,"OnMouseDown","LeftButton")
@@ -60,7 +118,9 @@ do
     assert(clicks==0,"reward changed under the pointer")
     call(reward,"OnClick")
     assert(clicks==1 and reward.type=="choice" and reward:GetID()==2 and reward.tint==.9)
+    GetQuestItemInfo=oldInfo
     QuestFrameItems_Update,SetItemButtonTextureVertexColor,SetItemButtonNameFrameVertexColor=oldUpdate,oldIcon,oldName
+    log("PASS: quest heading deduplication, text spacing, card geometry and reward quality reset")
     log("PASS: reused quest spell resets tint and choice, next item remains clickable")
     QuestFrameRewardPanel.itemChoice=0
     complete:Click()
@@ -124,9 +184,27 @@ do
     end
     IsAltKeyDown=oldAlt
     assert(rewardIcon.uv[1]==4/64 and rewardIcon.uv[4]==60/64)
+    local oldGossip=GossipFrameUpdate
+    local row,spacer,service=action("GossipTitleButton1",300),action("GossipTitleButton2",300),action("GossipTitleButton3",300)
+    function row:GetTextHeight() return 32 end
+    function service:GetTextHeight() return 14 end
+    local hit
+    service:SetScript("OnClick",function() hit=this:GetID() end)
+    function GossipFrameUpdate()
+        GossipFrame.buttonIndex=4
+        spacer:SetHeight(60)
+        spacer:Hide()
+        service:SetID(1)
+    end
     run("Gossip")
+    GossipFrameUpdate()
+    call(service,"OnClick")
+    assert(row:GetHeight()==37 and spacer:GetHeight()==12 and service:GetHeight()==20 and hit==1)
+    GossipFrameUpdate=oldGossip
+    GossipTitleButton1,GossipTitleButton2,GossipTitleButton3=nil,nil,nil
     cancel:SetPoint("BOTTOMRIGHT",QuestFrame,"BOTTOMRIGHT",-39,73)
     call(QuestFrameProgressPanel,"OnShow")
+    assert(not corner:IsShown() and progress.ink==0)
     for _,b in ipairs({continue,cancel,goodbye}) do
         assert(b._dfActionSkin and b.x==(b==continue and 6 or -6) and b.y==4)
         assert(b.y+b:GetHeight()==26)
@@ -134,11 +212,23 @@ do
     for _,owner in ipairs({QuestFrame,GossipFrame}) do
         local bg=owner.dfCustomBg
         local inset=getglobal(bg:GetName().."Inset")
-        assert(bg.paperBottom==26 and inset.y==26 and inset.x==-6)
-        assert(512-81-334-70>=bg.paperBottom) -- native scroll view clears the bar
+        assert(bg.paperBottom==27 and inset.y==26 and inset.x==-6)
+        assert(owner:GetHeight()-70-12==496 and bg.x==-34)
+        assert(bg.paper.path==DFUI:GetInfoOrCons("tex").."panels\\questlog_right_bg.blp")
+        local uv=bg.paper.uv
+        assert(uv[1]==0 and uv[2]==1 and uv[3]==0 and uv[4]*512==347.5)
+        assert(bg.paperBottom>=inset.y and bg.paperBottom<=inset.y+3)
     end
+    dofile("tests/panel_matrix.lua")(log,"quest dialogs",function(w,h,px)
+        assert(384<=w and 104+578<=h)
+        for _,sf in ipairs(viewports) do
+            assert(sf:GetWidth()==300 and sf:GetHeight()==403 and sf.y==-65)
+            assert(sf.x==(sf==GossipGreetingScrollFrame and 8 or 5))
+            assert((496+sf.y-sf:GetHeight()-26)*px>=1)
+        end
+    end)
     local book=DFUI.SkinQuestStyleFrame(CreateFrame("Frame","DFTestBook"),{name="DFTestBookBg"})
-    assert(book.paperBottom==6 and DFTestBookBgInset.y==12)
+    assert(book.paperBottom==6 and DFTestBookBgInset.y==12 and book.paper.uv[4]==.70)
     DFUI.CreateParchment=oldParchment
     log("PASS: Quest and Gossip footer, native re-anchoring, scroll clearance and unchanged book layout")
 end
