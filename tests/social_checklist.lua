@@ -39,8 +39,7 @@ return function(h)
     end
     local a,b=DFUI_FriendRow1,DFUI_FriendRow2
     local search=DFUI_FriendSearchBox
-    local holder
-    for _,f in ipairs(h.frames) do if f.label and f.label.content=="删除好友" then holder=f.parent end end
+    local holder=DFUI_FriendMore.parent
     local function tellName()
         return h.told()
     end
@@ -61,7 +60,7 @@ return function(h)
         tab(1)
     end)
     test("C02",function()
-        assert(h.bg.width==460 and h.bg.height==575 and h.bg.dfCompact.ring.width==40)
+        assert(h.bg.width==460 and h.bg.height==575 and h.bg.dfEmblem.ring.width==78)
         for _,f in ipairs({F,W,G,R}) do
             local p=f.panelAnchors
             assert(p.TOPLEFT.x==10 and p.BOTTOMRIGHT.x==-10 and -p.TOPLEFT.y+f.top<=530)
@@ -154,6 +153,26 @@ return function(h)
         FriendsList_Update()
     end
     test("F01",function()
+        -- Mixed roster from screenshot feedback: three known classes and nine missing.
+        function GetNumFriends() return 12 end
+        function GetFriendInfo(i)
+            if i==1 or i==3 or i==5 then return h.friend[i],60,h.mage,"",nil,"" end
+            return h.friend[i],0,"未知","",nil,""
+        end
+        FriendsList_Update()
+        for i=1,9 do
+            local r=_G["DFUI_FriendRow"..i]
+            assert(r:IsVisible() and r.icon:IsVisible() and r.iconRim:IsVisible())
+            assert(r.title.height==19 and r.title.x==44 and r.zoneText.y==-18 and r.zoneText:GetText()=="离线")
+            assert(r.job:GetText()==((i==1 or i==3 or i==5) and h.mage or ""))
+        end
+        for _,r in ipairs({a,DFUI_FriendRow4,DFUI_FriendRow5}) do
+            h.advance(1)
+            click(r)
+            assert(F.card.face:IsVisible() and F.card.face.path==r.icon.path and F.card.faceRim:IsVisible())
+            assert(F.card.heading.x==58 and F.card.note.x==58 and contains(F.card.heading,r.name))
+        end
+        GetNumFriends=origNum
         offline()
         for i=1,10 do
             h.advance(1)
@@ -167,7 +186,9 @@ return function(h)
     test("F02",function()
         function GetNumFriends() return 0 end
         FriendsList_Update()
-        assert(F.empty:IsVisible() and not a:IsVisible() and not F.card.face:IsVisible())
+        assert(not F.empty:IsVisible() and not a:IsVisible() and not F.card:IsVisible())
+        assert(F.top==428 and button(holder,"添加好友"):IsVisible() and not button(holder,"添加好友").dfDisabled)
+        assert(DFUI_FriendMore.disabled and button(holder,"发送信息").dfDisabled)
         GetNumFriends=origNum
         local flag=""
         function GetFriendInfo(i) return h.friend[i],60,h.mage,"Town",true,flag end
@@ -288,11 +309,11 @@ return function(h)
         input(search,"OfflineOnly")
         assert(a.name=="Friend2" and not a.online)
         h.advance(1);click(a)
-        assert(button(holder,"发送信息").dfDisabled and button(holder,"组队邀请").dfDisabled)
-        local remove=button(holder,"删除好友")
-        click(remove);h.cancel()
+        click(DFUI_FriendMore)
+        assert(button(holder,"发送信息").dfDisabled and h.menu()[2].disabled)
+        h.menu()[4].func();h.cancel()
         assert(not h.removed())
-        click(remove);h.accept("Friend2","remove")
+        click(DFUI_FriendMore);h.menu()[4].func();h.accept("Friend2","remove")
         assert(h.removed()=="Friend2")
         input(search,"")
         click(DFUI_FriendSub2);tick()
@@ -605,12 +626,12 @@ return function(h)
         h.resetReads()
         for i=1,25 do fire("GUILD_ROSTER_UPDATE") end
         tick()
-        assert(h.reads()==879)
+        assert(h.reads()==868+13)
         h.resetReads()
         for i=1,100 do call(ga,"OnMouseWheel",-10) end
-        assert(DFUI_GuildRow11.name=="Guild868")
+        assert(DFUI_GuildRow13.name=="Guild868")
         for i=1,100 do call(ga,"OnMouseWheel",10) end
-        assert(h.reads()==2200)
+        assert(h.reads()==200*13)
         tab(4);h.resetReads();roster()
         assert(h.reads()==0)
     end)
@@ -725,7 +746,7 @@ return function(h)
         tab(1);tab(4)
         counts(5,5,5)
         layout(0)
-        counts(0,0,0)
+        assert(findText(R,"团队 |cffffd1610 / 40|r") and DFUI_RaidClassMAGE:IsVisible())
         assert(R.hint:GetText()=="" and DFUI_RaidClassMAGE.count:GetText()==0)
     end)
     test("R02",function()

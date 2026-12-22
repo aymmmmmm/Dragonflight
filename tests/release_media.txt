@@ -635,6 +635,8 @@ media/tex/panels/df/professions/uiframe_h.blp
 media/tex/panels/df/professions/uiframe_neutral.tga
 media/tex/panels/df/professions/uiframe_neutral_v.tga
 media/tex/panels/df/professions/uiframe_v.blp
+media/tex/panels/df/social/battlenet-portrait.blp
+media/tex/panels/df/social/ui-lfr-portrait.blp
 media/tex/panels/df/trade/corner.tga
 media/tex/panels/df/trade/divider.tga
 media/tex/panels/df/trade/money.tga

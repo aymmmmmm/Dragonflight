@@ -153,26 +153,31 @@ DFUI:NewMod("Social", 5, function()
     customBg:SetFrameLevel(FriendsFrame:GetFrameLevel() + 1)
     customBg.Bg:SetDrawLayer("BACKGROUND", -1)
 
-    -- The first toolbar starts at y=33. Leave the scroll clear of all four pages.
-    local regions = {FriendsFrame:GetRegions()}
-    for i = 1, table.getn(regions) do
-        local region = regions[i]
-        if region:GetObjectType() == "Texture" then
-            local texture = region:GetTexture()
-            if texture and string.find(texture, "FriendsFrameScrollIcon") then
-                local compact=CreateFrame("Frame",nil,customBg)
-                compact:SetWidth(36); compact:SetHeight(36)
-                compact:SetPoint("CENTER",customBg,"TOPLEFT",17,-11)
-                region:SetParent(compact)
-                region:SetDrawLayer("ARTWORK")
-                region:ClearAllPoints()
-                region:SetAllPoints(compact)
-                customBg.dfCompact=compact
-                compact.ring=DFUI.AddPortraitRing(region,compact,40)
-                break
-            end
+    -- 老客户端可能尚未索引新 BLP。保留原生卷轴作底图，避免金环内只剩黑底。
+    local scrollIcon="Interface\\FriendsFrame\\FriendsFrameScrollIcon"
+    for _,region in ipairs({FriendsFrame:GetRegions()}) do
+        if region:GetObjectType()=="Texture" and string.find(region:GetTexture() or "","FriendsFrameScrollIcon") then
+            scrollIcon=region:GetTexture()
+            region:Hide()
+            region:SetAlpha(0)
         end
     end
+    local emblem=CreateFrame("Frame",nil,customBg)
+    emblem:SetWidth(70); emblem:SetHeight(70)
+    -- 金环压住方形窗角，避免左上方露出金属尖角。
+    emblem:SetPoint("CENTER",customBg,"TOPLEFT",26,-21)
+    local disk=emblem:CreateTexture(nil,"BACKGROUND")
+    disk:SetTexture(DFUI:GetInfoOrCons("media").."map\\circleraid.tga")
+    disk:SetVertexColor(0,0,0)
+    disk:SetAllPoints(emblem)
+    emblem.fallback=emblem:CreateTexture(nil,"BORDER")
+    emblem.fallback:SetTexture(scrollIcon)
+    emblem.fallback:SetWidth(62); emblem.fallback:SetHeight(62)
+    emblem.fallback:SetPoint("CENTER",emblem,"CENTER",0,0)
+    emblem.icon=emblem:CreateTexture(nil,"ARTWORK")
+    emblem.icon:SetAllPoints(emblem)
+    emblem.ring=DFUI.AddPortraitRing(emblem.icon,emblem,78)
+    customBg.dfEmblem=emblem
 
     if GuildInfoFrame then
         DFUI.StylePanelTitle(GuildInfoFrame, GuildInfoTitle, nil, {centerY = 21})
@@ -180,7 +185,7 @@ DFUI:NewMod("Social", 5, function()
     if FriendsFrameTitleText then FriendsFrameTitleText:Hide() end
     local title = customBg:CreateFontString(nil, "OVERLAY")
     DFUI.StylePanelTitle(customBg, title)
-    title:SetText("社交")
+    title:SetText("好友名单")
 
     local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(FriendsFrame) end)
     closeButton:SetPoint("TOPRIGHT", customBg, "TOPRIGHT", 0, -1)
@@ -190,13 +195,13 @@ DFUI:NewMod("Social", 5, function()
 
     local friendsInset = DFUI.CreateRetailInset(customBg, {
         name         = "DFUI_FriendsInset",
-        anchors      = {10, -71, -10, 103},
+        anchors      = {10, -102, -10, 103},
         followFrames = IgnoreListFrame and {FriendsListFrame, IgnoreListFrame} or {FriendsListFrame},
     })
 
     local whoInset = DFUI.CreateRetailInset(customBg, {
         name        = "DFUI_WhoInset",
-        anchors     = {10, -110, -10, 70},
+        anchors     = {10, -68, -10, 112},
         followFrame = WhoFrame,
     })
     -- 仅接管本页提交的请求，保留聊天命令和其他插件的路由。
@@ -240,19 +245,28 @@ DFUI:NewMod("Social", 5, function()
     -- Tab 切换显隐兜底：显式 Show 本页 inset / Hide 其余，不纯依赖 vanilla OnShow/OnHide hook 链
     -- （hook 前段报错或被其他插件覆盖时 inset 会滞留错误状态）。幂等、仅点 tab 时执行
     local socialInsets = {friendsInset, whoInset, guildInset, raidInset}
-    local titles={"好友","查找","公会","团队"}
+    local titles={"好友名单","名单列表","公会","团队"}
+    local function setPage(index)
+        title:SetText(titles[index])
+        local art=index==4 and "ui-lfr-portrait" or "battlenet-portrait"
+        if emblem.art~=art then
+            emblem.icon:SetTexture(DFUI:GetInfoOrCons("tex").."panels\\df\\social\\"..art..".blp")
+            emblem.art=art
+        end
+    end
+    setPage(1)
     for _,inset in ipairs(socialInsets) do
         inset.bg:SetVertexColor(.65,.74,.82)
     end
     for i,ins in ipairs(socialInsets) do
-        local label=titles[i]
-        HookScript(ins,"OnShow",function() title:SetText(label) end)
+        local index=i
+        HookScript(ins,"OnShow",function() setPage(index) end)
     end
     local function showOnlyInset(active)
         for i = 1, 4 do
             local ins = socialInsets[i]
             if ins then
-                if ins == active then ins:Show(); title:SetText(titles[i]) else ins:Hide() end
+                if ins == active then ins:Show(); setPage(i) else ins:Hide() end
             end
         end
     end
@@ -349,7 +363,7 @@ DFUI:NewMod("Social", 5, function()
     end
     HookScript(FriendsFrame,"OnHide",hideDropDown)
 
-    -- Match the 460 x 575 design canvas. Native siblings still anchor to FriendsFrame.
+    -- 四页固定使用 460 × 575，原生控件仍以 FriendsFrame 为父级。
     local style = DFUI.Typography
     local art = SOCIAL_PROF_TEX
     local recipe = art.."recipe\\"
@@ -577,24 +591,22 @@ DFUI:NewMod("Social", 5, function()
     local function search(parent,name,x,y,w,hint,changed,h)
         h=h or 27
         local frame=place(CreateFrame("Frame",nil,parent),customBg,x,y,w,h)
-        CreateInsetBackdrop(frame,.8)
-        local edit=place(CreateFrame("EditBox",name,frame),frame,3,2,w-6,h-4)
-        edit:SetTextInsets(27,23,0,0)
+        local edit=place(CreateFrame("EditBox",name,frame),frame,5,0,w-5,h)
         edit:SetAutoFocus(false)
-        local lens=icon(frame,8,(h-15)/2,15)
-        lens:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
-        lens:SetVertexColor(1,.85,.5)
-        local ghost=text(frame,30,0,w-38,h,style.body)
-        DFUI.Typography.Search(edit,ghost,style.body)
-        ghost:SetText(hint)
+        local ghost,clear=DFUI.StylePanelSearch(edit,style.body)
+        edit:SetTextInsets(19,23,0,0)
+        for _,part in ipairs({edit.capLeft,edit.center,edit.capRight}) do part:SetHeight(h) end
+        edit.glass:SetWidth(13); edit.glass:SetHeight(13)
+        ghost:ClearAllPoints()
+        ghost:SetPoint("LEFT",edit,"LEFT",19,0)
+        ghost:SetWidth(w-47)
+        ghost:SetJustifyH("LEFT")
+        fit(ghost,hint,w-47)
         local function clearSearch()
             if edit:GetText()~="" then edit:SetText("") end
             edit:ClearFocus()
         end
-        local clear=DFUI.CreateRedButton(frame,"close",clearSearch)
-        place(clear,frame,w-21,(h-16)/2,16,16)
-        clear:SetFrameLevel(edit:GetFrameLevel()+2)
-        clear:Hide()
+        clear:SetScript("OnClick",clearSearch)
         edit:SetScript("OnTextChanged",function()
             local q=edit:GetText() or ""
             display(ghost,q=="")
@@ -662,7 +674,7 @@ DFUI:NewMod("Social", 5, function()
     end
     local function skinRow(row)
         DFUI.GuardPanelPress(row,function(b) return b.name end)
-        local stripe=paint(row,"BACKGROUND",.6,.68,.78,.04)
+        local stripe=paint(row,"BACKGROUND",.6,.68,.78,.027)
         row.stripe=stripe
         row.edge=selection(row,row.sel)
         hoverFill(row,row.hover,row.sel)
@@ -697,12 +709,8 @@ DFUI:NewMod("Social", 5, function()
         level=tonumber(level)
         fs:SetText(level and level>0 and level or "")
         if not online then fs:SetTextColor(.76,.72,.64); return end
-        local c=level and level>0 and GetDifficultyColor and GetDifficultyColor(level)
-        if not c then fs:SetTextColor(1,.84,.44)
-        elseif c.r==c.g and c.g==c.b and c.r<.75 then
-            -- Keep low-level players legible against the dark and gold rows.
-            fs:SetTextColor(.88,.82,.69)
-        else fs:SetTextColor(c.r,c.g,c.b) end
+        -- A roster level is a player attribute, independent of quest difficulty.
+        fs:SetTextColor(.94,.87,.72)
     end
     local function titleCell(row,name,class,online,w,friend)
         local r,g,b=getClassColor(class,friend)
@@ -745,10 +753,6 @@ DFUI:NewMod("Social", 5, function()
         place(edge,bar,0,24,434,1)
     end
     local function caption(parent,txt)
-        local t=text(parent,47,1,80,21,style.dense)
-        t:ClearAllPoints()
-        t:SetPoint("LEFT",customBg,"TOPLEFT",48,-11)
-        t:SetText("社交")
         local right=text(parent,0,0,144,21,style.dense,"RIGHT")
         right:ClearAllPoints()
         right:SetPoint("RIGHT",customBg,"TOPRIGHT",-30,-11)
@@ -786,16 +790,16 @@ DFUI:NewMod("Social", 5, function()
         FriendsFrame_Update()
         showOnlyInset(friendsInset)
         -- 覆盖"重复点同一 Tab，inset 已 Show 不再触发 OnShow"路径
-    end, 78, 3)
+    end, 104, 10)
 
-    customBg:AddTab("查找", function()
+    customBg:AddTab("查询", function()
         hideDropDown()
         FriendsFrame.selectedTab = 2
         FriendsFrame_ShowSubFrame("WhoFrame")
         PanelTemplates_SetTab(FriendsFrame, 2)
         FriendsFrame_Update()
         showOnlyInset(whoInset)
-    end, 78, 3)
+    end, 104, 10)
 
     guildTab = customBg:AddTab("公会", function()
         hideDropDown()
@@ -804,7 +808,7 @@ DFUI:NewMod("Social", 5, function()
         PanelTemplates_SetTab(FriendsFrame, 3)
         FriendsFrame_Update()
         showOnlyInset(guildInset)
-    end, 78, 3)
+    end, 104, 10)
 
     local function UpdateGuildTab()
         if IsInGuild() then
@@ -938,6 +942,8 @@ DFUI:NewMod("Social", 5, function()
         local selected,chosen,render,scroll,refresh,editor,friendWorker
         local initialSelection=true
         local count=caption(parent)
+        place(count,customBg,345,33,99,28)
+        count:SetTextColor(.89,.84,.74)
         local empty=emptyMessage(parent)
         local holder=CreateFrame("Frame",nil,parent)
         holder:SetAllPoints(parent)
@@ -1015,7 +1021,12 @@ DFUI:NewMod("Social", 5, function()
         editNote:SetScript("OnClick",showEditor)
         HookScript(parent,"OnHide",function() if editor then editor:Hide() end end)
 
-        local add=action(holder,1,"添加好友",function()
+        local function primary(x,label,fn)
+            local b=DFUI.CreateActionButton(holder,164,label,fn,27)
+            b:SetPoint("BOTTOM",customBg,"BOTTOM",x,10)
+            return b
+        end
+        local add=primary(-136,"添加好友",function()
             if recent and selected then AddFriend(selected)
             elseif StaticPopup_Show then StaticPopup_Show("ADD_FRIEND") end
         end)
@@ -1027,15 +1038,20 @@ DFUI:NewMod("Social", 5, function()
             end
             fn(selected)
         end
-        local send=action(holder,2,"发送信息",function() contact(ChatFrame_SendTell) end)
-        local inviteBtn=action(holder,3,"组队邀请",function() contact(invite) end)
-        local remove=action(holder,4,"删除好友",function()
-            if not selected then return end
-            if recent then confirm("ignore",selected)
-            elseif findFriend(selected) then confirm("remove",selected) end
+        local send=primary(136,"发送信息",function() contact(ChatFrame_SendTell) end)
+        local more=box(holder,"DFUI_FriendMore",184,538,92,27)
+        more.label:SetText("更多")
+        place(more.label,more,4,0,66,27)
+        arrowFor(more,74)
+        more:SetScript("OnClick",function()
+            if not chosen or chosen.name~=selected or ignoreMode() then return end
+            local index,online=findFriend(selected)
+            if not recent and not index then refresh(); return end
+            -- 菜单捕获姓名。翻页或重新排序后仍只操作打开菜单时选中的玩家。
+            playerMenu(selected,online or recent,not recent)
         end)
         local function contactTarget() return selected,recent,ignoreMode() end
-        for _,control in ipairs({add,send,inviteBtn,remove,editNote}) do
+        for _,control in ipairs({add,send,more,editNote}) do
             DFUI.GuardPanelPress(control,contactTarget)
         end
         local function selectEntry(row)
@@ -1067,27 +1083,29 @@ DFUI:NewMod("Social", 5, function()
             render()
         end
         local function wheel() move(-(arg1 or 0)) end
+        local rowH=36
         local function newRow(i)
             local row=DFUI.CreateSocialRow(parent,{name="DFUI_FriendRow"..i,frameLevel=parent:GetFrameLevel()+5,
                 onLeftClick=selectEntry,onRightClick=context,onWheel=wheel,onDoubleClick=function(b)
                     if b.item and not b.item.ignore and selectEntry(b) then contact(ChatFrame_SendTell) end
                 end})
             skinRow(row)
-            row.icon,row.iconRim=framedIcon(row,34,3,20)
-            row.title=text(row,60,0,94,26,style.section)
-            row.lc=text(row,158,0,30,26)
-            row.zoneText=text(row,192,0,92,26,style.body)
-            row.note=text(row,288,0,102,26,style.dense)
+            row.icon,row.iconRim=framedIcon(row,7,4,28)
+            row.title=text(row,44,0,151,19,style.section)
+            row.lc=text(row,200,0,28,19)
+            row.job=text(row,232,0,124,19)
+            row.zoneText=text(row,44,18,151,17,style.dense)
+            row.note=text(row,200,18,156,17,style.dense)
             row.note:SetTextColor(.77,.71,.61)
             -- Already round with an opaque centre and a dark rim. Keep the
             -- status glyphs on top without using the client's portrait renderer.
-            row.dot=icon(row,395,6,14)
+            row.dot=icon(row,395,11,14)
             row.dot:SetTexture(presenceTexture)
-            local star=place(CreateFrame("Button","DFUI_FriendStar"..i,row),row,8,1,22,24)
+            local star=place(CreateFrame("Button","DFUI_FriendStar"..i,row),row,363,6,22,24)
             row.star=star
             row.watchSocialHover(star)
-            row.clockV=place(row:CreateTexture(nil,"OVERLAY"),row,401,10,1,4)
-            row.clockH=place(row:CreateTexture(nil,"OVERLAY"),row,401,13,4,1)
+            row.clockV=place(row:CreateTexture(nil,"OVERLAY"),row,401,15,1,4)
+            row.clockH=place(row:CreateTexture(nil,"OVERLAY"),row,401,18,4,1)
             row.clockV:SetTexture(.18,.1,0)
             row.clockH:SetTexture(.18,.1,0)
             star.pic=icon(star,2.5,3,17)
@@ -1103,7 +1121,7 @@ DFUI:NewMod("Social", 5, function()
             tooltip(star,function() tip(star,db.stars[row.name] and "取消星标" or "加入星标",row.name,"星标好友会置顶。") end)
             return row
         end
-        for i=1,15 do rows[i]=newRow(i) end
+        for i=1,11 do rows[i]=newRow(i) end
         local function group(key)
             local b=CreateFrame("Button","DFUI_FriendGroup"..key,parent)
             local function slice(k,x,w)
@@ -1138,16 +1156,17 @@ DFUI:NewMod("Social", 5, function()
             if not seen or not today then return "离线" end
             if seen==today then return "离线 · 今天" end
             local _,_,month,day=string.find(seen,"^%d%d%-(%d%d)%-(%d%d)$")
-            if month and string.sub(seen,1,2)==string.sub(today,1,2) then
-                return "离线 · "..month.."/"..day
-            end
-            return "离线"
+            if not month then return "离线" end
+            if string.sub(seen,1,2)==string.sub(today,1,2) then return "离线 · "..month.."/"..day end
+            return "离线 · "..seen
         end
         local function renderFriend(row,item,i,y)
-            place(row,parent,5,y,420,26)
+            place(row,parent,5,y,420,rowH)
             row.item,row.friendID=item,item.index
             local online=item.online or item.recent or item.ignore
-            titleCell(row,item.name,item.class,online,92,true)
+            local r,g,b=titleCell(row,item.name,item.class,online,151,true)
+            fit(row.job,item.class,124)
+            if online then row.job:SetTextColor(r,g,b) else row.job:SetTextColor(.62,.62,.62) end
             display(row.star,not item.recent and not item.ignore)
             local marked=db.stars[item.name]
             display(row.star.inside,not marked)
@@ -1158,10 +1177,11 @@ DFUI:NewMod("Social", 5, function()
             if not online then loc=item.lastSeen or "离线" end
             if item.recent and loc=="" then loc="上次组队" end
             if item.ignore then loc="已屏蔽" end
-            fit(row.zoneText,loc,92)
-            local same=DFUI.Tweaks:SocialMatch("zone",item.zone)
+            fit(row.zoneText,loc,151)
+            local same=online and DFUI.Tweaks:SocialMatch("zone",item.zone)
             row.zoneText:SetTextColor(same and .5 or .86,same and 1 or .83,same and 1 or .76,online and 1 or offlineAlpha)
-            fit(row.note,item.ignore and "" or item.recent and item.date or db.notes[item.name],102)
+            local note=item.ignore and "" or item.recent and item.date or db.notes[item.name] or ""
+            fit(row.note,note,156)
             display(row.dot,not item.recent and not item.ignore)
             local flag=item.status or ""
             local busy=(CHAT_FLAG_DND and flag==CHAT_FLAG_DND) or string.find(flag,"DND") or string.find(flag,"勿扰")
@@ -1172,12 +1192,12 @@ DFUI:NewMod("Social", 5, function()
             elseif flag=="" then row.dot:SetVertexColor(.16,.81,.16)
             elseif busy then
                 row.dot:SetVertexColor(1,.22,.16)
-                place(row.clockH,row,399,12,6,2)
+                place(row.clockH,row,399,17,6,2)
             else
                 row.dot:SetVertexColor(1,.75,.12)
-                place(row.clockH,row,401,13,4,1)
+                place(row.clockH,row,401,18,4,1)
             end
-            row.detail=(item.class or "").."  "..loc.."  "..flag
+            row.detail=(item.class or "").."  "..(online and loc or "离线").."  "..flag
             row.extra=nil
             if item.recent then row.extra="上次组队  "..(item.date or "")
             elseif not item.ignore then row.extra=db.notes[item.name] end
@@ -1205,11 +1225,14 @@ DFUI:NewMod("Social", 5, function()
                 place(cardName,card,showProfile and 58 or 10,showProfile and 5 or 15.5,showProfile and 294 or 420,20)
                 cardName:SetJustifyH(showProfile and "LEFT" or "CENTER")
             end
+            display(card,showProfile)
             if showProfile then
                 FriendsFrame.selectedFriend=chosen.index
                 if SetSelectedFriend and (not GetSelectedFriend or GetSelectedFriend()~=chosen.index) then SetSelectedFriend(chosen.index) end
                 if card.person~=chosen then
                     portrait(face,chosen.name,chosen.class,chosen.online)
+                    if face.SetDesaturated then face:SetDesaturated(not chosen.online) end
+                    faceRim:SetAlpha(chosen.online and .96 or .55)
                     card.person=chosen
                 end
                 local r,g,b=getClassColor(chosen.class,true)
@@ -1219,7 +1242,7 @@ DFUI:NewMod("Social", 5, function()
                 local detail=lvl..(lvl~="" and job~="" and " · " or "")..job
                 local name=DFUI.TruncateToWidth(selected,166,cardName)
                 local room=cardName:GetWidth()-DFUI.MeasureWidth(name.."   ",cardName)
-                cardName:SetText(name.."   |cfff6efdf"..DFUI.TruncateToWidth(detail,room,cardName).."|r")
+                cardName:SetText(detail=="" and name or name.."   |cfff6efdf"..DFUI.TruncateToWidth(detail,room,cardName).."|r")
                 local state=chosen.online and (chosen.status~="" and chosen.status or "在线") or "离线"
                 local suffix="  ·  "..DFUI.TruncateToWidth(state,132,cardNote)
                 room=cardNote:GetWidth()-DFUI.MeasureWidth(suffix,cardNote)
@@ -1232,23 +1255,30 @@ DFUI:NewMod("Social", 5, function()
             end
             local can=chosen and (chosen.online or chosen.recent)
             send:SetEnabledDF(can)
-            inviteBtn:SetEnabledDF(can)
-            remove:SetLabel(recent and "屏蔽玩家" or "删除好友")
-            remove:SetEnabledDF(chosen)
+            if chosen then more:Enable(); more:SetAlpha(1)
+            else more:Disable(); more:SetAlpha(.5) end
             add:SetEnabledDF(not recent or chosen)
         end
         render=function()
             local blocked=ignoreMode()
             local native=blocked and query==""
             local n=table.getn(entries)
-            maxOff=math.max(0,n-15)
+            -- 屏蔽与近期没有资料卡。保留原生屏蔽页按实际视口计算的行数。
+            local expanded=blocked or recent or n==0
+            if parent.expanded~=expanded then
+                parent.expanded=expanded
+                parent:SetPoint("BOTTOMRIGHT",customBg,"BOTTOMRIGHT",-10,expanded and 45 or 103)
+                if native then fitButtonHeights() end
+            end
+            local visible=expanded and 11 or 10
+            maxOff=math.max(0,n-visible)
             offset=math.min(offset,maxOff)
             for _,b in pairs(groups) do b:Hide() end
             local used=0
-            for i=1,15 do
+            local y=4
+            for i=1,visible do
                 local item=entries[i+offset]
                 if item then
-                    local y=4+(i-1)*26
                     if item.group then
                         local b=groups[item.group]
                         place(b,parent,5,y+2,420,22)
@@ -1256,27 +1286,26 @@ DFUI:NewMod("Social", 5, function()
                         b.glyph:SetTexture(recipe..((query=="" and db.folded[item.group]) and "expand" or "collapse")..".tga")
                         display(b.glyph,query=="")
                         b:Show()
+                        y=y+26
                     else
                         used=used+1
                         renderFriend(rows[used],item,i,y)
+                        y=y+rowH
                     end
                 end
             end
-            for i=used+1,15 do rows[i].item=nil; rows[i]:Hide() end
+            for i=used+1,11 do rows[i].item=nil; rows[i]:Hide() end
             display(scroll,not native and maxOff>0)
-            if not native then scroll.UpdateThumb(offset,maxOff,15,n) end
+            if not native then scroll.UpdateThumb(offset,maxOff,visible,n) end
             if ignoreScrollbar then display(ignoreScrollbar,native and GetNumIgnores()>(IGNORES_TO_DISPLAY or 20)) end
             display(holder,not blocked)
-            display(card,not blocked and not recent)
             for i,b in ipairs(tabs) do
                 local on=i==(blocked and 3 or recent and 2 or 1)
                 b:SetSelected(on)
-                -- Align both tab states with the search field on this toolbar.
-                b.label:SetPoint("CENTER",b,"CENTER",0,0)
             end
             empty:SetText(query~="" and "没有符合条件的角色" or recent and "暂无最近队友" or "暂无好友")
             if native then empty:SetText("暂无屏蔽的角色") end
-            display(empty,(native and GetNumIgnores()==0) or (not native and n==0))
+            display(empty,(native and GetNumIgnores()==0) or (not native and n==0 and (query~="" or recent or blocked)))
             display(parent.emptyReset,query~="" and n==0)
             updateActions(blocked,native)
         end
@@ -1307,6 +1336,9 @@ DFUI:NewMod("Social", 5, function()
                 if name and not blocked and not recent and (matches(query,name) or matches(query,db.notes[name])) then
                     local seen
                     class,level,seen=DFUI_Libs.libunitscan:Friend(name,level,class,online)
+                    -- Only discard client placeholders after trying the character's own cache.
+                    if not online and (class==UNKNOWN or class==UNKNOWNOBJECT or class=="" or class=="未知"
+                        or class=="Unknown" or class=="UNKNOWN" or class=="?") then class=nil end
                     table.insert(db.stars[name] and stars or online and on or off,
                         {name=name,index=i,level=tonumber(level),class=class,zone=zone,online=online,status=status or "",seen=seen,
                          lastSeen=not online and lastSeen(seen,today)})
@@ -1348,12 +1380,12 @@ DFUI:NewMod("Social", 5, function()
             end
             render()
         end
-        local find=search(parent,"DFUI_FriendSearchBox",215,35,235,"搜索姓名或备注",function(q)
+        local find=search(parent,"DFUI_FriendSearchBox",86,33,254,"搜索姓名或备注",function(q)
             query=q; offset=0; refresh()
         end)
         parent.emptyReset:SetScript("OnClick",find:GetScript("OnEscapePressed"))
         local function sub(i,label,x,w)
-            local b=place(CreateFrame("Button","DFUI_FriendSub"..i,parent),customBg,x,33.5,w,30)
+            local b=place(CreateFrame("Button","DFUI_FriendSub"..i,parent),customBg,x,72,w,30)
             b.label=text(b,0,0,w-6,18,style.body,"CENTER")
             b.label:SetText(label)
             DFUI.ApplyPanelTabSkin(b,b.label,"top")
@@ -1373,7 +1405,7 @@ DFUI:NewMod("Social", 5, function()
             end)
             tabs[i]=b
         end
-        sub(1,"好友列表",21,70); sub(2,"最近队友",93,70); sub(3,"屏蔽",165,41)
+        sub(1,"好友",22,86); sub(3,"屏蔽",114,86); sub(2,"最近队友",206,107)
         local queue
         queue,friendWorker=queueVisible(parent,refresh)
         table.insert(socialRefresh,refresh)
@@ -1486,10 +1518,10 @@ DFUI:NewMod("Social", 5, function()
         local empty=emptyMessage(parent)
         local receivedResults,pending=false,false
         local totals=text(parent,0,0,247,23)
-        place(totals,customBg,15,512,247,18)
+        place(totals,customBg,15,467,247,20)
         totals:SetTextColor(.8,.75,.66)
         local hint=text(parent,0,0,183,23,style.dense,"RIGHT")
-        place(hint,customBg,262,512,183,18)
+        place(hint,customBg,262,467,183,20)
         parent.hint=hint
         local resultHint="悬停查看资料 · 双击密语"
         hint:SetText("")
@@ -1503,11 +1535,11 @@ DFUI:NewMod("Social", 5, function()
         mute(WhoFrameGroupInviteButton); mute(WhoFrameAddFriendButton); mute(WhoFrameWhoButton)
         for i=1,5 do mute(_G["WhoFrameColumnHeader"..i]) end
         for i=1,(WHOS_TO_DISPLAY or 17) do mute(_G["WhoFrameButton"..i]) end
-        local searchBox=search(parent,"DFUI_WhoSearchBox",22,35,254,"查找玩家、地区或公会",nil,30)
-        local history=box(parent,"DFUI_WhoHistory",282,36.5,57,27)
-        place(history.label,history,3,0,37,27)
+        local searchBox=search(parent,"DFUI_WhoSearchBox",10,495,270,"查找玩家、地区或公会",nil,30)
+        local history=box(parent,"DFUI_WhoHistory",285,496.5,70,27)
+        place(history.label,history,6,0,42,27)
         history.label:SetText("历史")
-        arrowFor(history,42)
+        arrowFor(history,53)
         local jobs=classOptions()
         local levels={"全部等级","60 级","50-59","40-49","30-39","20-29","10-19","1-9"}
         local zones={"全部地区"}
@@ -1524,13 +1556,13 @@ DFUI:NewMod("Social", 5, function()
         end
         local function filtersChanged() hint:SetText("点击查找应用筛选条件") end
         local gap,resetWidth=5,52
-        local filterWidth=(440-resetWidth-3*gap)/3
+        local filterWidth=(366-resetWidth-3*gap)/3
         local step=filterWidth+gap
-        local job=choice(parent,"DFUI_WhoClass",10,74,filterWidth,jobs,filtersChanged)
-        local level=choice(parent,"DFUI_WhoLevel",10+step,74,filterWidth,levels,filtersChanged)
-        local zone=choice(parent,"DFUI_WhoZone",10+2*step,74,filterWidth,zones,filtersChanged)
+        local job=choice(parent,"DFUI_WhoClass",84,33,filterWidth,jobs,filtersChanged)
+        local level=choice(parent,"DFUI_WhoLevel",84+step,33,filterWidth,levels,filtersChanged)
+        local zone=choice(parent,"DFUI_WhoZone",84+2*step,33,filterWidth,zones,filtersChanged)
         zone.beforeOpen=function() if GetRealZoneText then addZone(GetRealZoneText()) end end
-        local reset=box(parent,"DFUI_WhoReset",10+3*step,74,resetWidth,27)
+        local reset=box(parent,"DFUI_WhoReset",84+3*step,33,resetWidth,27)
         reset.label:SetText("重置")
         local function clearFilters()
             job:Select(jobs[1],true); level:Select(levels[1],true); zone:Select(zones[1],true)
@@ -1580,7 +1612,7 @@ DFUI:NewMod("Social", 5, function()
             searchBox:ClearFocus()
         end
         searchBox:SetScript("OnEnterPressed",submit)
-        whoQueryButton=place(DFUI.CreateActionButton(parent,104,"查找",submit,27),customBg,345,36.5,104,27)
+        whoQueryButton=place(DFUI.CreateActionButton(parent,90,"查找",submit,27),customBg,360,496.5,90,27)
         whoBtnRefresh=action(parent,1,"刷新",submit)
         HookScript(parent,"OnShow",updateWhoCooldown)
         local function contact(fn)
@@ -1648,20 +1680,22 @@ DFUI:NewMod("Social", 5, function()
         help:SetPoint("LEFT",DFUI_WhoHeadername,"RIGHT",1,0)
         col("level","等级",134,40); col("class","职业",178,61)
         col("zone","地区",243,96); col("guild","公会",343,74)
-        for i=1,12 do
+        local visibleRowsWho=14
+        local whoRowHeight=(395-30-5)/visibleRowsWho
+        for i=1,visibleRowsWho do
             local row=DFUI.CreateSocialRow(parent,{name="DFUI_WhoRow"..i,frameLevel=parent:GetFrameLevel()+5,
                 onLeftClick=click,onRightClick=function(b) if click(b) then playerMenu(b.name,true) end end,
                 onDoubleClick=function(b) if click(b) then contact(ChatFrame_SendTell) end end,
                 onWheel=function() move(-(arg1 or 0)) end})
             rows[i]=row
-            place(row,parent,5,30+(i-1)*30,420,30)
+            place(row,parent,5,30+(i-1)*whoRowHeight,420,whoRowHeight)
             skinRow(row)
-            row.icon,row.iconRim=framedIcon(row,8,5,20)
-            row.title=text(row,34,0,91,30,style.section)
-            row.lvl=text(row,129,0,40,30)
-            row.class=text(row,173,0,61,30)
-            row.zoneText=text(row,238,0,96,30)
-            row.guild=text(row,338,0,74,30,style.dense)
+            row.icon,row.iconRim=framedIcon(row,8,(whoRowHeight-20)/2,20)
+            row.title=text(row,34,0,91,whoRowHeight,style.section)
+            row.lvl=text(row,129,0,40,whoRowHeight)
+            row.class=text(row,173,0,61,whoRowHeight)
+            row.zoneText=text(row,238,0,96,whoRowHeight)
+            row.guild=text(row,338,0,74,whoRowHeight,style.dense)
             row:Hide()
         end
         scroll=newScrollbar(parent,move)
@@ -1681,7 +1715,7 @@ DFUI:NewMod("Social", 5, function()
             n=n or 0
             if n>0 and hint:GetText()=="" then hint:SetText(resultHint)
             elseif n==0 and hint:GetText()==resultHint then hint:SetText("") end
-            maxOff=math.max(0,n-12)
+            maxOff=math.max(0,n-visibleRowsWho)
             offset=math.min(offset,maxOff)
             if selected and (not WhoFrame.selectedWho or GetWhoInfo(WhoFrame.selectedWho)~=selected) then selectWho(nil,nil) end
             for i,row in ipairs(rows) do
@@ -1712,7 +1746,7 @@ DFUI:NewMod("Social", 5, function()
             display(empty,n==0)
             display(parent.emptyReset,n==0 and receivedResults)
             display(scroll,maxOff>0)
-            scroll.UpdateThumb(offset,maxOff,12,n)
+            scroll.UpdateThumb(offset,maxOff,visibleRowsWho,n)
         end
         local queue=queueVisible(parent,refresh)
         hooksecurefunc("WhoList_Update",queue,true)
@@ -1961,28 +1995,28 @@ DFUI:NewMod("Social", 5, function()
             local updateGuildButtons  -- forward decl：底部三按钮 enable 镜像，按钮创建后赋值
             local filtered, dirty = {}, true
 
-            local visibleRowsGuild=11
+            local visibleRowsGuild=13
             local guildRowHeight=(360-30-5)/visibleRowsGuild
             local guildCount=caption(guildInset)
             local notice=emptyMessage(guildInset)
             local guildTotalsText=text(guildInset,0,0,307,27)
             guildTotalsText:SetTextColor(.8,.75,.66)
             place(guildTotalsText,customBg,15,503,307,27)
-            local banner=place(CreateFrame("Frame",nil,guildInset),customBg,10,33,440,58)
+            local banner=place(CreateFrame("Frame",nil,guildInset),customBg,84,33,366,58)
             CreateInsetBackdrop(banner,.5)
-            paint(banner,"BACKGROUND",.08,.17,.28,.45)
+            paint(banner,"BACKGROUND",.05,.08,.12,.32)
             local crest=icon(banner,10,7,44)
             crest:SetTexture("Interface\\Icons\\INV_BannerPVP_0"..(UnitFactionGroup("player")=="Horde" and "1" or "2"))
             DFUI.ItemArt.Icon(crest)
-            local guildName=text(banner,64,6,365,23,style.title)
+            local guildName=text(banner,64,6,293,23,style.title)
             guildName:SetTextColor(1,.83,.32)
-            local message=text(banner,64,30,364,20,style.dense)
+            local message=text(banner,64,30,293,20,style.dense)
             local function motd()
                 return (GetGuildRosterMOTD and GetGuildRosterMOTD()) or CURRENT_GUILD_MOTD or ""
             end
             if GuildFrameNotesLabel then GuildFrameNotesLabel:Hide() end
             if GuildFrameNotesText then GuildFrameNotesText:Hide() end
-            local motdHit=place(CreateFrame("Button","DFUI_GuildMOTD",banner),banner,58,0,382,58)
+            local motdHit=place(CreateFrame("Button","DFUI_GuildMOTD",banner),banner,58,0,308,58)
             mute(GuildMOTDEditButton)
             motdHit:SetScript("OnClick",function()
                 if CanEditMOTD and CanEditMOTD() and GuildMOTDEditButton then GuildMOTDEditButton:Click() end
@@ -1991,9 +2025,9 @@ DFUI:NewMod("Social", 5, function()
                 tip(motdHit,"今日公告",motd(),CanEditMOTD and CanEditMOTD() and "点击编辑公告" or nil)
             end)
             local function updateBanner()
-                fit(guildName,GetGuildInfo and GetGuildInfo("player") or "公会",362)
+                fit(guildName,GetGuildInfo and GetGuildInfo("player") or "公会",293)
                 local m=motd()
-                fit(message,"今日公告    "..(m=="" and "暂无公告" or m),361)
+                fit(message,"今日公告    "..(m=="" and "暂无公告" or m),293)
             end
             local function changeFilter()
                 guildOffset=0
@@ -2376,16 +2410,17 @@ DFUI:NewMod("Social", 5, function()
                     if not dead[i] then alive=alive+1 end
                 end
             end
+            if total==0 then summary:SetText("团队 |cffffd1610 / 40|r"); return end
             summary:SetText(string.format("团队 |cffffd161%d / 40|r   在线 |cffffd161%d|r   存活 |cffffd161%d|r",total,online,alive))
         end
         local function classButton(i,cn)
             local key=token(cn)
-            local b=place(CreateFrame("Button","DFUI_RaidClass"..key,raidInset),customBg,19+(i-1)*48,33,46,29)
-            b.icon=framedIcon(b,3,4.5,20)
+            local b=place(CreateFrame("Button","DFUI_RaidClass"..key,raidInset),customBg,84+(i-1)*41,33,40,29)
+            b.icon=framedIcon(b,1,5.5,18)
             classIcon(b.icon,cn)
-            b.count=text(b,26,0,20,29,style.body)
+            b.count=text(b,20,0,20,29,style.dense,"CENTER")
             b.count:SetTextColor(.95,.84,.47)
-            b.mark=place(b:CreateTexture(nil,"ARTWORK"),b,1,27,42,2)
+            b.mark=place(b:CreateTexture(nil,"ARTWORK"),b,1,27,38,2)
             b.mark:SetTexture(1,.8,.25)
             controlFeedback(b)
             b:SetScript("OnClick",function()
@@ -2638,9 +2673,11 @@ DFUI:NewMod("Social", 5, function()
             raidButton(RaidFrameReadyCheckButton,0)
             raidButton(RaidFrameRaidInfoButton,ready and 140 or 70)
             if RaidFrameRaidDescription then
-                place(RaidFrameRaidDescription,raidInset,32,95,376,250)
+                place(RaidFrameRaidDescription,raidInset,16,14,408,404)
                 RaidFrameRaidDescription:SetFont(style.face,style.body,"")
-                RaidFrameRaidDescription:SetJustifyV("MIDDLE")
+                RaidFrameRaidDescription:SetJustifyV("TOP")
+                RaidFrameRaidDescription:SetJustifyH("LEFT")
+                if RaidFrameRaidDescription.SetSpacing then RaidFrameRaidDescription:SetSpacing(4) end
             end
             fit(location,total>0 and GetRealZoneText and GetRealZoneText() or "",144)
             if drag and not validDrag() then finishDrag(true) end
@@ -2744,7 +2781,7 @@ DFUI:NewMod("Social", 5, function()
         PanelTemplates_SetTab(FriendsFrame, 4)
         FriendsFrame_Update()
         showOnlyInset(raidInset)
-    end, 78, 3)
+    end, 104, 10)
 
     for _,tab in ipairs(customBg.Tabs) do tab.Text:SetFont(style.face,style.body,"") end
 

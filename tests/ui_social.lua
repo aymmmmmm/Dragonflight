@@ -47,6 +47,9 @@ function CreateFrame(kind,name,parent)
         if relative==DFUI_FriendsBg and relative then
             self.panelAnchors=self.panelAnchors or {}
             self.panelAnchors[point]={x=x,y=y}
+            if self==DFUI_FriendsInset and point=="BOTTOMRIGHT" and self.panelAnchors.TOPLEFT then
+                self.top=relative.height+self.panelAnchors.TOPLEFT.y-y
+            end
         end
         setPoint(self,point,relative,other,x,y)
     end
@@ -172,7 +175,7 @@ for i=1,500 do
     if i<=40 then friend[i]="Friend"..i who[i]="Who"..i end
 end
 function GetTime() return now end
-function GetDifficultyColor() return {r=.5,g=.5,b=.5} end
+function GetDifficultyColor() return {r=1,g=0,b=0} end
 function GetNumFriends() return table.getn(friend) end
 function GetFriendInfo(i) return friend[i],60,mage,"Town",friend[i]~="Friend2","" end
 function GetSelectedFriend() return selected end
@@ -304,13 +307,13 @@ for _,frame in ipairs({FriendsFrame,bg,DFUI_FriendsInset,DFUI_WhoInset,DFUI_Guil
         DFUI_RaidInset,GuildControlPopupFrame,DFUI_EditFriendNote:GetParent(),DFUI_EditFriendNote}) do
     assert(frame:GetFrameStrata()=="HIGH","social content below chat shortcuts")
 end
-assert((left-3)*pixels>=0 and (top-9)*pixels>=0)
+assert((left-13)*pixels>=0 and (top-18)*pixels>=0)
 assert((bg:GetRight()+258)*pixels<=pxW and (top+bg.height+32)*pixels<=pxH)
 assert(FriendsFrame.width-12-32==bg.width and FriendsFrame.height-12-75==bg.height)
 assert(guildBanner and guildBanner.uv and guildBanner.uv[1]==4/64 and guildBanner.uv[2]==60/64
     and guildBanner.uv[3]==4/64 and guildBanner.uv[4]==60/64)
 -- Measured against the 460 x 575 prototype, in logical pixels before UI scale.
-for _,spec in ipairs({{DFUI_FriendsInset,71,401},{DFUI_WhoInset,110,395},
+for _,spec in ipairs({{DFUI_FriendsInset,102,370},{DFUI_WhoInset,68,395},
     {DFUI_GuildInset,136,360},{DFUI_RaidInset,90,440}}) do
     local inset=spec[1]
     local tl,br=inset.panelAnchors.TOPLEFT,inset.panelAnchors.BOTTOMRIGHT
@@ -321,6 +324,8 @@ end
 local function tab(i)
     call(DFUI_FriendsBg.Tabs[i],"OnClick")
     tick()
+    assert(bg.dfEmblem.art==(i==4 and "ui-lfr-portrait" or "battlenet-portrait"))
+    assert(string.find(bg.dfEmblem.icon.path,bg.dfEmblem.art..".blp",1,true))
     for j,panel in ipairs({DFUI_FriendsInset,DFUI_WhoInset,DFUI_GuildInset,DFUI_RaidInset}) do
         assert(panel:IsVisible()==(i==j),panel:GetName())
     end
@@ -361,7 +366,7 @@ if arg[6]=="checklist" then
     return
 end
 local function checkLevel(fs)
-    check(fs.red and fs.red>=.8 and fs.green>=.75 and fs.blue>=.6,"low contrast level")
+    check(fs.red==.94 and fs.green==.87 and fs.blue==.72,"roster level must stay warm white")
 end
 checkLevel(DFUI_FriendRow1.lc)
 for _,edit in ipairs({DFUI_FriendSearchBox,DFUI_WhoSearchBox,DFUI_GuildSearchBox}) do
@@ -374,19 +379,23 @@ for _,b in ipairs({DFUI_WhoClass,DFUI_WhoLevel,DFUI_WhoZone,DFUI_WhoHistory,DFUI
 end
 assert(DFUI_FriendRow1:GetFrameLevel()>DFUI_FriendsInset:GetFrameLevel())
 assert(DFUI_FriendRow1.title.size==DFUI.Typography.section)
-local compact=DFUI_FriendsBg.dfCompact
-assert(compact and parchment:GetParent()==compact and compact.ring.width==40)
-assert(-compact.y+compact.ring.height/2<32 and compact.x+compact.ring.width/2<45)
+local emblem=DFUI_FriendsBg.dfEmblem
+assert(emblem and not parchment:IsShown() and emblem.ring.width==78 and emblem.art=="battlenet-portrait")
+assert(emblem.fallback.path==parchment:GetTexture() and emblem.fallback.drawLayer=="BORDER")
+assert(emblem.icon.drawLayer=="ARTWORK" and emblem.fallback.width<emblem.width)
+assert(-emblem.y+emblem.ring.height/2<72 and emblem.x+emblem.ring.width/2<84)
+assert(emblem.x==26 and emblem.y==-21 and emblem.x^2+emblem.y^2<(emblem.width/2)^2)
 assert(DFUI_FriendsInset.scrollbar:IsVisible())
-assert(DFUI_FriendSearchBox:GetParent().width==235 and DFUI_FriendSearchBox:GetParent().x==215)
-assert(DFUI_FriendSub3.x+DFUI_FriendSub3.width<DFUI_FriendSearchBox:GetParent().x)
-assert(DFUI_FriendsBg.Tabs[1].x==5 and DFUI_FriendsBg.Tabs[2].x==3)
+assert(DFUI_FriendSearchBox:GetParent().width==254 and DFUI_FriendSearchBox:GetParent().x==86)
+assert(DFUI_FriendsBg.Tabs[1].x==5 and DFUI_FriendsBg.Tabs[2].x==10)
 assert(DFUI_FriendSub1.LeftActive.height==31.5 and DFUI_FriendSub2.Left.height==27)
 local function tabCenters()
     local box=DFUI_FriendSearchBox:GetParent()
-    for _,tab in ipairs({DFUI_FriendSub1,DFUI_FriendSub2,DFUI_FriendSub3}) do
-        check(math.abs(tab.height/2-tab.y-tab.label.y-(box.height/2-box.y))<.01,"friend tab baseline")
-        check(tab.height-tab.y<71 and tab.x+tab.width+8<=box.x,"friend tab overlaps next control")
+    local last=0
+    for _,tab in ipairs({DFUI_FriendSub1,DFUI_FriendSub3,DFUI_FriendSub2}) do
+        check(tab.height-tab.y==102 and tab.label.y==(tab._dfSelState and -3 or -7),"friend tab baseline")
+        check(tab.x>=last and -tab.y>=box.height-box.y,"friend tabs overlap search or each other")
+        last=tab.x+tab.width+6
     end
 end
 tabCenters()
@@ -405,6 +414,52 @@ local function classArt(tex,class)
     for i=1,4 do assert(tex.uv[i]==DFUI:GetEnv().DFUI_CLASS_ICON_COORDS[class][i]) end
 end
 classArt(DFUI_FriendRow1.icon,"MAGE")
+do
+    -- Recycle the same selected row across uncached, cached and live data.
+    local info,calendar,lookup,unknown=GetFriendInfo,date,DFUI_Libs.libunitscan.Friend,UNKNOWN
+    local notes=DFUI_CharacterDB.social.notes
+    local r,card=DFUI_FriendRow1,DFUI_FriendsInset.card
+    local placeholder,seen
+    UNKNOWN="Unbekannt"
+    date=function() return "26-12-22" end
+    function GetFriendInfo(i) return friend[i],0,placeholder,"",nil,"" end
+    for _,v in ipairs({"未知",UNKNOWN,"?","",false}) do
+        placeholder=v or nil
+        FriendsList_Update()
+        assert(r.name=="Friend1" and r.icon:IsShown() and r.iconRim:IsShown())
+        assert(r.icon.path=="Interface\\CharacterFrame\\TempPortrait" and r.icon.desat)
+        assert(r.title.height==19 and r.job:GetText()=="" and r.lc:GetText()=="" and r.zoneText:GetText()=="离线")
+        assert(r.dot:IsShown() and r.star:IsShown() and r.title.x==44)
+        assert(card.face:IsShown() and card.faceRim:IsShown() and card.heading.x==58 and card.note.x==58)
+        assert(card.face.path==r.icon.path and card.face.desat)
+        assert(card.heading:GetText()=="Friend1" and string.find(card.note:GetText(),"离线",1,true))
+        assert(DFUI_EditFriendNote:IsVisible() and button(DFUI_FriendMore.parent,"发送信息").dfDisabled)
+    end
+    notes.Friend1="Offline note"
+    FriendsList_Update()
+    assert(r.title.height==19 and r.note.x==200 and r.note.width==156 and r.note:GetText()==notes.Friend1)
+    placeholder=UNKNOWN
+    DFUI_Libs.libunitscan.Friend=function(_,name,level,class)
+        if name=="Friend1" then return mage,60,seen end
+        return class,level
+    end
+    seen="26-12-20"
+    FriendsList_Update()
+    assert(r.icon:IsShown() and r.iconRim:IsShown() and r.icon.desat and r.job:GetText()==mage)
+    assert(r.note.x==200 and r.note.width==156 and r.zoneText:GetText()=="离线 · 12/20")
+    assert(r.hint=="上次见到  26-12-20")
+    classArt(r.icon,"MAGE")
+    classArt(card.face,"MAGE")
+    assert(card.face:IsShown() and card.face.desat and card.faceRim:IsShown() and card.heading.x==58)
+    seen="26-12-22"
+    FriendsList_Update()
+    assert(r.zoneText:GetText()=="离线 · 今天")
+    notes.Friend1=nil
+    GetFriendInfo,date,DFUI_Libs.libunitscan.Friend,UNKNOWN=info,calendar,lookup,unknown
+    FriendsList_Update()
+    assert(r.zoneText:GetText()=="Town" and not r.icon.desat and not card.face.desat)
+    assert(card.faceRim.alpha==.96 and r.note:GetText()=="" and r.job.height==19)
+end
 -- Relative edges of the static HTML reference, calibrated at 460 x 575.
 -- This checks projection math only. Actual texture edges require a client capture.
 local function edges(f,x,y,w,h)
@@ -413,13 +468,19 @@ local function edges(f,x,y,w,h)
     end
 end
 edges(DFUI_FriendGrouponline,5,6,420,22)
-edges(DFUI_FriendRow1,5,30,420,26)
-edges(DFUI_FriendStar1,8,1.09,22,23.8)
+edges(DFUI_FriendRow1,5,30,420,36)
+edges(DFUI_FriendStar1,363,6,22,24)
+edges(DFUI_FriendRow1.icon,7,4,28,28)
+edges(DFUI_FriendRow1.job,232,0,124,19)
+edges(DFUI_FriendRow1.note,200,18,156,17)
+edges(DFUI_FriendRow1.zoneText,44,18,151,17)
+assert(DFUI_FriendRow1.job:GetText()==mage)
+assert(DFUI_FriendMore.x>=230-136+82 and DFUI_FriendMore.x+DFUI_FriendMore.width<=230+136-82)
 edges(DFUI_FriendsInset.card,10,479,440,51)
 local function inside(row,last)
     assert(row.x==5 and row.width==420 and -row.y+row.height<=last)
 end
-inside(DFUI_FriendRow14,401)
+inside(DFUI_FriendRow9,370)
 do
     local exists,player,visible,portrait,unitName=UnitExists,UnitIsPlayer,UnitIsVisible,SetPortraitTexture,UnitName
     local seen=true
@@ -440,7 +501,7 @@ do
     local r=DFUI_FriendRow1
     check(not r.dot.portraitInput and r.dot.path==DFUI:GetInfoOrCons("media").."map\\circleraid.tga",
         "presence dot must use a dedicated texture without portrait conversion")
-    check(r.dot.x+r.dot.width/2==402 and -r.dot.y+r.dot.height/2==13 and r.dot.width==14 and r.dot.height==14,
+    check(r.dot.x+r.dot.width/2==402 and -r.dot.y+r.dot.height/2==18 and r.dot.width==14 and r.dot.height==14,
         "presence dot geometry")
     check(r.dot.green>r.dot.red and not r.clockH:IsShown() and not r.clockV:IsShown(),"online dot")
     function GetFriendInfo(i)
@@ -469,16 +530,16 @@ do
     FriendsList_Update()
     tick()
 end
-log("PASS: Social initialized, compact scroll clears title and all four toolbars")
+log("PASS: Social initialized, shared portrait clears title and all four toolbars")
 local db=DFUI_CharacterDB.social
 local row=DFUI_FriendRow1
-local holder
-for _,f in ipairs(frames) do
-    if f.label and f.label.content=="删除好友" then holder=f.parent end
+local more=DFUI_FriendMore
+local tell=button(more.parent,"发送信息")
+local function removeFriend()
+    call(more,"OnClick","LeftButton")
+    assert(menu[4] and not menu[4].disabled)
+    menu[4].func()
 end
-local remove=button(holder,"删除好友")
-local tell=button(holder,"发送信息")
-local invite=button(holder,"组队邀请")
 call(row,"OnClick","LeftButton")
 call(tell,"OnMouseDown","LeftButton")
 now=now+.05
@@ -489,7 +550,8 @@ now=now+.05
 call(row,"OnClick","LeftButton")
 assert(not told,"A-B-A was treated as a double click")
 now=now+1
-assert(selected==1 and row.sel:IsShown() and not invite.dfDisabled)
+call(more,"OnClick","LeftButton")
+assert(selected==1 and row.sel:IsShown() and not menu[2].disabled)
 call(row.star,"OnMouseDown","LeftButton")
 call(row,"OnMouseDown","LeftButton")
 friend[1],friend[3]=friend[3],friend[1]
@@ -597,11 +659,11 @@ do
     call(row.star,"OnLeave")
     GameTooltip,DFUI.tools.ShowPanelTip=oldTip,show
 end
-call(remove,"OnClick")
+removeFriend()
 assert(not removed and popup.name=="Friend1")
 popup=nil -- cancel
 assert(not removed)
-call(remove,"OnClick")
+removeFriend()
 call(row,"OnMouseWheel",-2)
 accept("Friend1","remove")
 assert(removed=="Friend1")
@@ -611,7 +673,7 @@ local function search(edit,value)
     call(edit,"OnTextChanged")
 end
 assert(DFUI_FriendsBg.width==460 and DFUI_FriendsBg.height==575)
-assert(row.y==-30 and DFUI_FriendRow14:IsVisible() and not DFUI_FriendRow15:IsVisible())
+assert(row.y==-30 and DFUI_FriendRow9:IsVisible() and not DFUI_FriendRow10:IsVisible())
 call(DFUI_EditFriendNote,"OnClick")
 assert(not DFUI_FriendNoteInput,"a hidden note button retained its previous press")
 call(DFUI_EditFriendNote,"OnMouseDown","LeftButton")
@@ -647,7 +709,8 @@ check(row.dot:IsShown() and row.dot.red==row.dot.green and row.dot.green==row.do
     and not row.clockH:IsShown() and not row.clockV:IsShown(),"offline dot after recycling")
 now=now+.2
 call(row,"OnClick","LeftButton")
-assert(tell.dfDisabled and invite.dfDisabled and not remove.dfDisabled and not told)
+call(more,"OnClick","LeftButton")
+assert(tell.dfDisabled and menu[2].disabled and not menu[4].disabled and not told)
 call(row,"OnClick","RightButton")
 assert(menu[1].disabled and menu[2].disabled)
 call(DFUI_FriendGrouponline,"OnClick")
@@ -660,7 +723,7 @@ assert(removed=="Friend2")
 table.remove(friend,2)
 FriendsList_Update()
 tick()
-assert(remove.dfDisabled)
+assert(more.disabled)
 call(DFUI_FriendSub2,"OnClick")
 tick()
 assert(row.name=="PartyMate" and row.item.recent and not row.star:IsVisible())
@@ -687,7 +750,8 @@ assert(ignored=="PartyMate")
 call(DFUI_FriendSub3,"OnClick")
 tick()
 assert(not row:IsVisible() and FriendsFrameIgnoreButton20:IsVisible())
-assert(math.abs(FriendsFrameIgnoreButton20.y-FriendsFrameIgnoreButton20.height+393)<.01)
+assert(DFUI_FriendsInset.top==428)
+assert(math.abs(FriendsFrameIgnoreButton20.y-FriendsFrameIgnoreButton20.height+420)<.01)
 do
     local a,b=FriendsFrameIgnoreButton1,FriendsFrameIgnoreButton2
     for i=3,22 do ignores[i]="Ignore"..i end
@@ -840,14 +904,20 @@ call(DFUI_WhoRow1,"OnClick","RightButton")
 call(DFUI_WhoRow1,"OnMouseWheel",-1)
 menu[1].func()
 assert(told=="Who7" and not add.dfDisabled)
-assert(DFUI_WhoRow12:IsVisible() and not DFUI_WhoRow13)
-inside(DFUI_WhoRow12,395)
-edges(DFUI_WhoRow1,5,30,420,30)
-assert(DFUI_WhoSearchBox:GetParent().height==30)
+assert(DFUI_WhoRow14:IsVisible() and not DFUI_WhoRow15)
+inside(DFUI_WhoRow14,395)
+for i=1,14 do edges(_G["DFUI_WhoRow"..i],5,30+(i-1)*360/14,420,360/14) end
+call(DFUI_WhoRow1,"OnMouseWheel",-100)
+assert(DFUI_WhoRow14.name=="Who40" and DFUI_WhoRow14.whoIdx==40)
+call(DFUI_WhoRow1,"OnMouseWheel",19)
+assert(DFUI_WhoRow1.name=="Who8")
+edges(DFUI_WhoSearchBox:GetParent(),10,495,270,30)
+edges(DFUI_WhoHistory,285,496.5,70,27)
+edges(button(DFUI_WhoInset,"查找"),360,496.5,90,27)
 -- The reference distributes the spare unit across all three filters.
-edges(DFUI_WhoClass,10,74,124.33,27)
-edges(DFUI_WhoLevel,139.33,74,124.34,27)
-edges(DFUI_WhoZone,268.67,74,124.33,27)
+edges(DFUI_WhoClass,84,33,99.67,27)
+edges(DFUI_WhoLevel,188.67,33,99.66,27)
+edges(DFUI_WhoZone,293.33,33,99.67,27)
 do
     local prev=DFUI_WhoClass
     for _,b in ipairs({DFUI_WhoLevel,DFUI_WhoZone,DFUI_WhoReset}) do
@@ -918,7 +988,7 @@ tick()
 assert(DFUI_WhoInset.empty:IsVisible() and not DFUI_WhoRow1:IsShown())
 check(DFUI_WhoInset.hint and DFUI_WhoInset.hint:GetText()=="","no results must not offer whisper")
 assert(string.find(DFUI_WhoInset.empty:GetText(),"没有符合",1,true))
-assert(DFUI_WhoInset.emptyReset:IsVisible() and DFUI_WhoHistory.y==-36.5)
+assert(DFUI_WhoInset.emptyReset:IsVisible() and DFUI_WhoHistory.y==-496.5)
 call(DFUI_WhoInset.emptyReset,"OnClick")
 assert(sends==3 and not DFUI_WhoInset.emptyReset:IsShown() and DFUI_WhoSearchBox:GetText()=="")
 log("PASS: Who cooldown, reset, selection and external query routing")
@@ -933,10 +1003,12 @@ local function aligned(row,w1,w2,w3)
     assert(row.title.x+row.title.width<=row.lvl.x and row.lvl.x+w1<=row.class.x and row.class.x+w2<=row.zoneText.x)
     assert(row.zoneText.x+w3<=row.width)
 end
+edges(DFUI_GuildMOTD:GetParent(),84,33,366,58)
+edges(DFUI_GuildMOTD,58,0,308,58)
 aligned(DFUI_GuildRow1,42,75,145)
-inside(DFUI_GuildRow11,360)
-assert(math.abs(DFUI_GuildRow11.height-DFUI_GuildRow11.y-355)<.01)
-for i=1,11 do edges(_G["DFUI_GuildRow"..i],5,30+(i-1)*29.546875,420,29.546875) end
+inside(DFUI_GuildRow13,360)
+assert(math.abs(DFUI_GuildRow13.height-DFUI_GuildRow13.y-355)<.01)
+for i=1,13 do edges(_G["DFUI_GuildRow"..i],5,30+(i-1)*25,420,25) end
 classArt(DFUI_GuildRow1.icon,"MAGE")
 hoverCheck(DFUI_GuildRow1,DFUI_GuildRow1.hover,false)
 controlCheck(GuildFrameColumnHeader1)
@@ -976,7 +1048,7 @@ call(button(DFUI_GuildInset,"添加成员"),"OnClick")
 assert(GuildFrameAddMemberButton.clicked==1 and button(DFUI_GuildInset,"公会控制").dfDisabled)
 calls=0
 call(DFUI_GuildRow1,"OnMouseWheel",-2)
-assert(DFUI_GuildRow1.name=="Guild3" and calls==11)
+assert(DFUI_GuildRow1.name=="Guild3" and calls==13)
 call(DFUI_GuildRow1,"OnClick","RightButton")
 assert(DFUI_GuildRow1.sel:IsShown() and DFUI_GuildRow1.edge:IsShown())
 call(DFUI_GuildRow1,"OnMouseWheel",1)
@@ -993,7 +1065,7 @@ assert(GuildFrameColumnHeader2.width==72 and GuildFrameColumnHeader2.sortType=="
 assert(GuildFrameColumnHeader3.sortType=="rank" and GuildFrameColumnHeader4.sortType=="note")
 calls=0
 tick()
-assert(calls==511)
+assert(calls==513)
 do
     local prev,n=GetGuildRosterLastOnline,0
     GetGuildRosterLastOnline=function() n=n+1;return 0,0,2,0 end
@@ -1015,7 +1087,7 @@ assert(DFUI_GuildClass.value=="全部职业" and DFUI_GuildRow1:IsVisible() and 
 assert(not DFUI_GuildInset.emptyReset:IsShown())
 DFUI_GuildClass:Select("法师")
 search(DFUI_GuildSearchBox,"RANK")
-assert(DFUI_GuildRow11:IsVisible() and not DFUI_GuildRow12)
+assert(DFUI_GuildRow13:IsVisible() and not DFUI_GuildRow14)
 search(DFUI_GuildSearchBox,"note")
 assert(DFUI_GuildRow1.name=="Guild1")
 DFUI_GuildSearchBox:SetText("guild2")
@@ -1155,12 +1227,21 @@ assert(nativeRefreshes==1 and bg.selectedTab==bg.Tabs[2] and DFUI_WhoInset:IsVis
 inGuild=true
 fire("PLAYER_GUILD_UPDATE")
 assert(bg.Tabs[3].mouse==1)
-log("PASS: guild mode sort keys, header width, single scan per change, 11 reads per scroll, selection and filters")
+log("PASS: guild mode sort keys, header width, single scan per change, 13 reads per scroll, selection and filters")
 tab(4)
 calls=0
 GuildStatus_Update()
 tick()
 assert(calls==0 and RaidFrameConvertToRaidButton.width==134)
+edges(RaidFrameRaidDescription,16,14,408,404)
+assert(RaidFrameRaidInfoButton.x==70 and RaidFrameConvertToRaidButton.x==-70)
+for i,key in ipairs({"WARRIOR","MAGE","PRIEST","ROGUE","HUNTER","PALADIN","DRUID","WARLOCK","SHAMAN"}) do
+    local b=_G["DFUI_RaidClass"..key]
+    edges(b,84+(i-1)*41,33,40,29)
+    assert(b:IsVisible() and b.count:GetText()==0 and not b.hasMembers and not b.mark:IsShown())
+    call(b,"OnClick")
+    assert(not b.mark:IsShown())
+end
 raid=40
 for i=1,8 do
     CreateFrame("Frame","RaidGroup"..i,RaidFrame):SetID(i)
@@ -1401,7 +1482,7 @@ for _,f in ipairs(frames) do
         footers=footers+1
     end
 end
-assert(footers>=15)
+assert(footers>=13 and more.x==184 and more.width==92)
 log("PASS: hidden roster idle, all 40 raid slots, footer bounds and leader/member buttons")
 
 assert(RaidGroupButton1:GetFrameLevel()>RaidFrame:GetFrameLevel())
@@ -1419,7 +1500,7 @@ check(RaidGroupButton1.alpha==1 and not DFUI_RaidClassPRIEST.mark:IsShown(),"cla
 raid=0
 fire("RAID_ROSTER_UPDATE")
 tick()
-assert(DFUI_RaidClassMAGE.count:GetText()==0 and not DFUI_RaidClassMAGE.mark:IsShown())
+assert(DFUI_RaidClassMAGE:IsVisible() and DFUI_RaidClassMAGE.count:GetText()==0 and not DFUI_RaidClassMAGE.mark:IsShown())
 check(DFUI_RaidInset.hint and DFUI_RaidInset.hint:GetText()=="","raid hint retained after leaving")
 assert(table.getn(failures)==0,table.concat(failures,", "))
 assert(DFUI_CharacterDB.unrelated==saved and saved.layout.x==39 and saved.font=="custom"
