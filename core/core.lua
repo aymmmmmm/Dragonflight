@@ -737,12 +737,26 @@ function DFUI:TriggerCallback(cb, value)
     end
 end
 
+-- 模块名和键名都可能含下划线，按已有的设置项确定分界。
+local function SplitCallbackName(name, settings)
+    for mod, keys in pairs(settings) do
+        local len = string.len(mod)
+        if type(keys) == "table" and string.sub(name, 1, len + 1) == mod .. "_" then
+            local key = string.sub(name, len + 2)
+            if keys[key] ~= nil then return mod, key end
+        end
+    end
+end
+
 function DFUI:TriggerAllCallbacks()
     for cb, callbacks in pairs(self.callbacks) do
         local name = string.gsub(cb, "_changed$", "")
-        local pos = string.find(name, "_[^_]*$")
-        local mod = string.sub(name, 1, pos - 1)
-        local key = string.sub(name, pos + 1)
+        local mod, key = SplitCallbackName(name, self.defaults)
+        if not mod then mod, key = SplitCallbackName(name, self.tempDB) end
+        if not mod then
+            local pos = string.find(name, "_[^_]*$")
+            mod, key = string.sub(name, 1, pos - 1), string.sub(name, pos + 1)
+        end
         local value = self.tempDB[mod] and self.tempDB[mod][key]
 
         for _, func in ipairs(callbacks) do

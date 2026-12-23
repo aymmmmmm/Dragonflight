@@ -25,29 +25,33 @@ local Setup = {
     welcomeFrame = nil,
 }
 
+-- 预设值可能是颜色等表，按内容比较。
+local function SameValue(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for key, value in pairs(a) do
+        if not SameValue(value, b[key]) then return false end
+    end
+    for key in pairs(b) do
+        if a[key] == nil then return false end
+    end
+    return true
+end
+
 function Setup:TempDBForSwitching(isDarkMode)
-    DFUI.tempDB = {}
-
     local src = isDarkMode and DFUI.profiles.darkMode or DFUI.profiles.lightMode
-    if not src then return end
+    local other = isDarkMode and DFUI.profiles.lightMode or DFUI.profiles.darkMode
+    if not src or not other then return end
 
+    -- 档案由账号内角色共用，只写入两份预设取值不同的主题键，其余设置保持当前值。
+    -- 预设中没有默认值声明的键已停用，不写入。
     for moduleName, moduleTable in pairs(src) do
-        if moduleTable then
-            DFUI.tempDB[moduleName] = {}
+        local defaults = DFUI.defaults[moduleName]
+        if defaults and DFUI.tempDB[moduleName] then
+            local otherTable = other[moduleName] or {}
             for key, value in pairs(moduleTable) do
-                if value ~= nil then
+                if defaults[key] and not SameValue(value, otherTable[key]) then
                     DFUI.tempDB[moduleName][key] = value
                 end
-            end
-        end
-    end
-
-    -- 套用 profile 后补全未覆盖的 key，防止 profile 表漏掉的模块/key 变 nil（如 Auras/Cooldowns）
-    for moduleName, defaults in pairs(DFUI.defaults) do
-        DFUI.tempDB[moduleName] = DFUI.tempDB[moduleName] or {}
-        for key, valueTable in pairs(defaults) do
-            if DFUI.tempDB[moduleName][key] == nil then
-                DFUI.tempDB[moduleName][key] = valueTable[1]
             end
         end
     end

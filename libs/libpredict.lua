@@ -12,8 +12,8 @@
 --       复活的 UI 显示, 但保留复活消息的接收记账以维持协议兼容。
 -- ═══════════════════════════════════════════════════════════════
 -- ⚠ 与其他 libs 一致, 本文件不做 setfenv, 直接跑在真正的 _G。
--- 这不是风格问题而是必需: 下面要替换 CastSpell/CastSpellByName/UseAction 三个
--- 全局函数, 若在 setfenv 环境里赋值, 只会写进 DFUI.env 表, 真正的全局函数
+-- 这不是风格问题而是必需: 下面要替换 CastSpell/CastSpellByName/UseAction/
+-- SpellTargetUnit 四个全局函数, 若在 setfenv 环境里赋值, 只会写进 DFUI.env 表, 真正的全局函数
 -- 根本不会被 hook 到, 施法记录会静默失效。
 DFUI_Libs = DFUI_Libs or {}
 
@@ -402,6 +402,15 @@ UseAction = function(slot, target, selfcast)
     scanner:SetAction(slot)
     local effect, rank = scanner:GetLine(1)
     QueueSpell(effect, rank, selfcast and UnitName("player") or DefaultTarget())
+end
+
+-- 先施法、后点单位框体时, 目标在点击时才确定, 用被点的单位替换施法时推定的目标
+local origSpellTargetUnit = SpellTargetUnit
+SpellTargetUnit = function(unit)
+    if libpredict.sender.enabled and SpellIsTargeting() then
+        spell_queue[3] = UnitName(unit) or spell_queue[3]
+    end
+    return origSpellTargetUnit(unit)
 end
 
 libpredict.sender:RegisterEvent("CHAT_MSG_SPELL_SELF_BUFF")

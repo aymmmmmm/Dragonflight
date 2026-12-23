@@ -38,7 +38,7 @@ local accPerc   = 0     -- 自切目标累计百分比降(仅计入"看到伤害
 
 -- ═══════════════════════════════════════════════════════════════
 -- 目标合法性检查
--- 排除:玩家、友方、死尸、玩家控制的兽/恶魔(宠物)
+-- 排除:玩家、友方、死尸、玩家控制的单位(宠物等)
 -- ═══════════════════════════════════════════════════════════════
 local function IsValidEstimateTarget(unit)
     if not UnitExists(unit) then return false end
@@ -46,10 +46,7 @@ local function IsValidEstimateTarget(unit)
     if UnitIsDead(unit) then return false end
     if UnitIsFriend("player", unit) then return false end
     if UnitIsPlayer(unit) then return false end   -- 玩家血变化大,不可靠
-    local ct = UnitCreatureType(unit)
-    if (ct == "Beast" or ct == "Demon") and UnitPlayerControlled(unit) then
-        return false   -- 玩家宠物,跳过
-    end
+    if UnitPlayerControlled(unit) then return false end   -- 玩家宠物等受控单位,跳过
     return true
 end
 

@@ -381,8 +381,7 @@ end
 -- 四、实测校准存储 (_G.DFUI_ShieldDB)
 -- ═══════════════════════════════════════════════════════════════
 
-local db = nil                -- 当前角色的 { learned = {}, keyver = N }
-local gearString = nil
+local db = nil                -- 当前角色的 { learned = {}, keyver = N, gear = 装备链接串 }
 
 -- key 用【这个盾自己的基准吸收值】, 不用施法者等级, 更不用"我自己法术书的最高等级"。
 --
@@ -567,14 +566,22 @@ f:SetScript("OnEvent", function()
     end
 
     -- 装备/天赋变了, 校准值失效。装备走内容比对, 免得每次背包动一下就清。
+    -- 装备串随角色存档保存, 登录和重载后仍与上次的装备比较。
     if event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
         if arg1 and arg1 ~= "player" then return end
+        if not db then return end
         local gear = ""
         for id = 1, 18 do
-            gear = gear .. (GetInventoryItemLink("player", id) or "")
+            local link = GetInventoryItemLink("player", id)
+            -- 有图标却没有链接, 说明物品信息还没加载完, 等下次装备事件再比较
+            if not link and GetInventoryItemTexture("player", id) then return end
+            gear = gear .. (link or "")
         end
-        if gear == gearString then return end
-        gearString = gear
+        if gear == "" or gear == db.gear then return end
+        local known = db.gear
+        db.gear = gear
+        -- 存档里没有装备记录时无从比较, 只补记当前装备
+        if not known then return end
     end
 
     if db and db.learned then
