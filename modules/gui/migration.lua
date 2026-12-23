@@ -132,7 +132,8 @@ local function createDialog(grid)
             local plates=DFUI.PlateSettings
             if plates and f.plan.plateSource then
                 local backup=DFUI_CUR_PROFILE.__importBackup
-                if not copy and backup then backup.plate=DFUI_NameplateMigration[f.plan.name] end
+                -- 合并会直接改写当前记录，备份须保存独立副本。
+                if not copy and backup then backup.plate=N.Clone(DFUI_NameplateMigration[f.plan.name]) end
                 plates:Copied(f.plan.plateSource,not f.plan.plateReplace and not copy)
             end
             ReloadUI()

@@ -123,7 +123,7 @@ $files | ForEach-Object {
     "$hash $_"
 } | Set-Content -LiteralPath "$backup\files.txt" -Encoding UTF8
 Copy-Verified $PSCommandPath "$backup\Upgrade.ps1"
-@('@echo off','powershell.exe -NoProfile -File "%~dp0Upgrade.ps1" -Restore','pause') |
+@('@echo off','powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Upgrade.ps1" -Restore','pause') |
     Set-Content -LiteralPath "$backup\Restore.cmd" -Encoding ASCII
 # Stage and verify every file on this volume before publishing any of them.
 foreach ($dir in $plan) {

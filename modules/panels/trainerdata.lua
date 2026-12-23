@@ -50,6 +50,35 @@ local function IsRightSideTabName(name)
         or string.find(name, "玩具") or string.find(name, "[Tt]oy")
 end
 
+-- =================== 过滤器 ===================================
+-- 读取玩家当前的勾选，供采集后还原。没有读取接口时返回 vanilla 默认值（仅显示"可学"）。
+local function SaveTrainerFilters()
+    local saved = { available = 1 }
+    if GetTrainerServiceTypeFilter then
+        for _, kind in ipairs({"available", "unavailable", "used"}) do
+            local on = GetTrainerServiceTypeFilter(kind)
+            saved[kind] = on and on ~= 0 and 1 or nil
+        end
+    end
+    return saved
+end
+
+-- 全部打开才能枚举完整列表。
+local function OpenTrainerFilters()
+    if not SetTrainerServiceTypeFilter then return end
+    SetTrainerServiceTypeFilter("available", 1, 0)
+    SetTrainerServiceTypeFilter("unavailable", 1, 0)
+    SetTrainerServiceTypeFilter("used", 1, 0)
+end
+
+-- 关项必须传 nil（WoW C 端 lua_toboolean：0 也算真）。
+local function RestoreTrainerFilters(saved)
+    if not SetTrainerServiceTypeFilter then return end
+    SetTrainerServiceTypeFilter("available", saved.available)
+    SetTrainerServiceTypeFilter("unavailable", saved.unavailable)
+    SetTrainerServiceTypeFilter("used", saved.used)
+end
+
 -- =================== 采集 =====================================
 local function CaptureTrainerData(force)
     if not trainerDB then return end
@@ -91,12 +120,9 @@ local function CaptureTrainerData(force)
     -- 只在完整读到职业训练师记录后合并。失败时不能破坏同职业角色共享的旧数据。
     local staged = {}
     local captured, newCount = 0, 0
+    local filters = SaveTrainerFilters()
     local ok = pcall(function()
-        if SetTrainerServiceTypeFilter then
-            SetTrainerServiceTypeFilter("available", 1, 0)
-            SetTrainerServiceTypeFilter("unavailable", 1, 0)
-            SetTrainerServiceTypeFilter("used", 1, 0)
-        end
+        OpenTrainerFilters()
         local category
         for i = 1, GetNumTrainerServices() do
             local name, rank = GetTrainerServiceInfo(i)
@@ -118,15 +144,8 @@ local function CaptureTrainerData(force)
         end
     end)
 
-    -- 还原成 vanilla 默认过滤（仅显示"可学"）：消除原生训练师窗口被强制列出"已学/等级不够"的污染。
-    -- 关项用 nil/false（WoW C 端 lua_toboolean：0 也算真，必须传 nil 才是关）。
-    pcall(function()
-        if SetTrainerServiceTypeFilter then
-            SetTrainerServiceTypeFilter("available", 1)
-            SetTrainerServiceTypeFilter("unavailable", nil)
-            SetTrainerServiceTypeFilter("used", nil)
-        end
-    end)
+    -- 读取失败也要还原，原生训练师窗口继续按玩家的勾选显示。
+    pcall(RestoreTrainerFilters, filters)
 
     if not ok or captured == 0 then return end
     for key, entry in pairs(staged) do trainerDB[key] = entry end
@@ -313,13 +332,8 @@ _G.SlashCmdList["DFTRAINER"] = function(cmdArg)
         end
         for i = 1, (GetNumSpellTabs() or 0) do local n = GetSpellTabInfo(i); if n then classCats[Trim(n)] = true end end
         classCats[GENERAL or "General"] = true
-        pcall(function()
-            if SetTrainerServiceTypeFilter then
-                SetTrainerServiceTypeFilter("available", 1, 0)
-                SetTrainerServiceTypeFilter("unavailable", 1, 0)
-                SetTrainerServiceTypeFilter("used", 1, 0)
-            end
-        end)
+        local filters = SaveTrainerFilters()
+        pcall(OpenTrainerFilters)
         num = GetNumTrainerServices()
         local curValid = true
         local kept, skipped = 0, 0
@@ -346,14 +360,8 @@ _G.SlashCmdList["DFTRAINER"] = function(cmdArg)
             end
         end
         Msg("  小计：采集=" .. kept .. " 跳过=" .. skipped)
-        -- 诊断同样会翻全过滤器，dump 完还原默认，避免污染原生训练师窗口
-        pcall(function()
-            if SetTrainerServiceTypeFilter then
-                SetTrainerServiceTypeFilter("available", 1)
-                SetTrainerServiceTypeFilter("unavailable", nil)
-                SetTrainerServiceTypeFilter("used", nil)
-            end
-        end)
+        -- 诊断同样会打开全部过滤器，输出完按玩家原来的勾选还原
+        pcall(RestoreTrainerFilters, filters)
     else
         Msg("  (不在训练师窗口，跳过原始列表)")
     end

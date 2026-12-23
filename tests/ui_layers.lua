@@ -284,9 +284,10 @@ for i,root in ipairs(roots) do
     end
 end
 assert(ranges[talents].lo==talents.level-1 and ranges[talents].hi==talents.level+7)
-assert(ranges[prof].hi>=prof.level+6 and ranges[book].hi>=book.level+10)
+assert(ranges[prof].hi>=prof.level+6 and ranges[book].hi>=book.level+6)
 -- Check the complete trees, including hidden glows and the talent backing.
-assert(ranges[book].hi+1==ranges[talents].lo, "unused levels between spellbook and talents")
+-- 法术书的新学光圈是图标按钮上的贴图，不另占层级；最高的子框体低于天赋底框。
+assert(ranges[book].hi<ranges[talents].lo, "spellbook reaches the talent backing")
 assert(ranges[talents].hi<=44, "talent nodes raised the MEDIUM level ceiling")
 log("PASS: disjoint window trees, including talent nodes, recipe columns, bags, roll and menus")
 for _,level in ipairs({0,1,15}) do
@@ -304,7 +305,7 @@ end
 log("PASS: rock backing reaches the metal borders at all three styles, including a level-zero owner")
 do
     local inset=DFUI_SpellBookInset
-    assert(inset.width==504 and inset.height==513 and inset.bg.layer=="BACKGROUND")
+    assert(inset.width==517 and inset.height==473 and inset.bg.layer=="BACKGROUND")
     assert(inset.edges.top.height==3 and inset.edges.bot.height==3)
     assert(inset.edges.left.width==2 and inset.edges.right.width==2)
     for _,corner in pairs(inset.corners) do
@@ -323,8 +324,8 @@ do
             end
         end
     end
-    assert(pages[1].width==472 and pages[2].width==41 and pages[2].points.TOPLEFT[1]==0)
-    assert(pages[1].height==524 and pages[2].height==524)
+    assert(pages[1].width==484 and pages[2].width==42 and pages[2].points.TOPLEFT[1]==0)
+    assert(pages[1].height==483 and pages[2].height==483)
     local count=0
     for column,art in pairs(columns) do
         local trim

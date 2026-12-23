@@ -2374,8 +2374,9 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     -- 13. 调试 slash 命令：列出所有 SpellTab 名称，方便确认坐骑/小伙伴/玩具的实际 tab 名
-    SLASH_DFSBTABS1 = "/dfsbtabs"
-    SlashCmdList["DFSBTABS"] = function()
+    -- setfenv 环境里裸写的全局不会进入真实全局，斜杠命令必须经 _G 登记。
+    _G.SLASH_DFSBTABS1 = "/dfsbtabs"
+    _G.SlashCmdList["DFSBTABS"] = function()
         local count = GetNumSpellTabs() or 0
         DEFAULT_CHAT_FRAME:AddMessage("|cFF00FF00[DFUI]|r SpellTabs (" .. count .. "):")
         for i = 1, count do
@@ -2385,8 +2386,8 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     -- 调试：切换实时显示计数打印（开后切 tab 会打 [SBDBG] 已学/未学/页数）
-    SLASH_DFSBDBG1 = "/sbdbg"
-    SlashCmdList["DFSBDBG"] = function()
+    _G.SLASH_DFSBDBG1 = "/sbdbg"
+    _G.SlashCmdList["DFSBDBG"] = function()
         _G.DFUI_SBDBG = not _G.DFUI_SBDBG
         DEFAULT_CHAT_FRAME:AddMessage("|cFF00FF00[DFUI]|r SBDBG=" .. tostring(_G.DFUI_SBDBG))
         if _G.DFUI_SBDBG and spellbook:IsShown() then spellbook:UpdateSpellDisplay() end
