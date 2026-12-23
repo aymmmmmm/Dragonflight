@@ -621,7 +621,8 @@ DFUI:NewMod("Talents", 1, function()
             illust:SetVertexColor(0.58, 0.55, 0.52)
             inset.illust, inset.illustPath = illust, illustPath
             Shade(inset, "TOP", TREE_W, 174, "VERTICAL", 0, 0.78)
-            Shade(inset, "BOTTOM", TREE_W, 105, "VERTICAL", 0.68, 0)
+            local bottom = Gradient(inset, "ARTWORK", TREE_W, 105, "VERTICAL", 0.10, 0.085, 0.07, 0.50, 0)
+            bottom:SetPoint("BOTTOM", inset, "BOTTOM", 0, 0)
             Shade(inset, "LEFT", 60, TREE_H, "HORIZONTAL", 0.70, 0)
             Shade(inset, "RIGHT", 60, TREE_H, "HORIZONTAL", 0, 0.70)
             if i > 1 then
