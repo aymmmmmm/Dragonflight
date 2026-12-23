@@ -160,6 +160,10 @@ function DFUI.SetupMailBatch(bg, layout)
             picked = bagItem(bag, slot)
         end
     end)
+    -- 拆分和从角色面板拿起的物品不是完整的背包格，清除之前记录的那组。
+    -- hooksecurefunc 按函数地址保存原函数，两个挂钩不能共用同一个函数。
+    hooksecurefunc("SplitContainerItem", function() picked = nil end)
+    hooksecurefunc("PickupInventoryItem", function() picked = nil end)
     _G.ClickSendMailItemButton = function()
         if SendMailFrame:IsVisible() then
             if batch then return end

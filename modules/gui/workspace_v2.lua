@@ -695,12 +695,13 @@ function W:ShowRows(name,id)
     if name=="概览" then
         y=self:Dashboard()
     elseif name=="我的收藏" then
+        local top=y
         for _,spec in ipairs(G.SettingsGroups) do
             for key in string.gfind(spec[4],"%S+") do
                 if S:Favorite(key) and S.entries[key] then y=self:Entry(S.entries[key],y) end
             end
         end
-        if y==0 then y=self:Line(y,"还没有收藏。点击设置左侧的星标即可收藏。") end
+        if y==top then y=self:Line(y,"还没有收藏。点击设置左侧的星标即可收藏。") end
     elseif self.plateTab==1 then
         for _,key in ipairs(common) do
             for _,r in ipairs(P.fields) do if r.def.key==key then y=self:Row(r.record,y) end end
