@@ -237,6 +237,9 @@ case("absorb calibration",function()
     login(saved)
     same(A:GetLearned(key),1180,"links not loaded")
     same(saved.gear,full,"stored gear kept")
+    fire(src,"UNIT_INVENTORY_CHANGED","player")
+    same(A:GetLearned(key),1180,"empty event while loading")
+    same(saved.gear,full,"loading event keeps stored gear")
     links={}
     for i=1,9 do links[i]=all[i] end
     GetInventoryItemTexture=function(_,id) return all[id] and "icon" end
@@ -247,6 +250,20 @@ case("absorb calibration",function()
     fire(src,"UNIT_INVENTORY_CHANGED","player")
     same(A:GetLearned(key),1180,"links loaded later")
     GetInventoryItemTexture=noop
+
+    links={}
+    fire(src,"UNIT_INVENTORY_CHANGED","party1")
+    same(A:GetLearned(key),1180,"ignore other unit")
+    fire(src,"UNIT_INVENTORY_CHANGED","player")
+    same(A:GetLearned(key),nil,"last item removed")
+    same(saved.gear,"","record empty gear")
+    A:Learn(key,900)
+    fire(src,"UNIT_INVENTORY_CHANGED","player")
+    same(A:GetLearned(key),900,"no change while unequipped")
+    links=all
+    fire(src,"UNIT_INVENTORY_CHANGED","player")
+    same(A:GetLearned(key),nil,"re-equipped after empty gear")
+    A:Learn(key,1180)
 
     links[16]="item:99"
     fire(src,"UNIT_INVENTORY_CHANGED","player")

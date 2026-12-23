@@ -541,6 +541,7 @@ end
 -- 六、生命周期
 -- ═══════════════════════════════════════════════════════════════
 
+local gearReady = false
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("LEARNED_SPELL_IN_TAB")
@@ -548,6 +549,7 @@ f:RegisterEvent("CHARACTER_POINTS_CHANGED")
 f:RegisterEvent("UNIT_INVENTORY_CHANGED")
 f:SetScript("OnEvent", function()
     if event == "PLAYER_ENTERING_WORLD" then
+        gearReady = false
         -- setfenv 与否都写 _G, 保证 SavedVariable 真正落盘
         local realm = GetRealmName()
         local player = UnitName("player")
@@ -577,7 +579,10 @@ f:SetScript("OnEvent", function()
             if not link and GetInventoryItemTexture("player", id) then return end
             gear = gear .. (link or "")
         end
-        if gear == "" or gear == db.gear then return end
+        -- 进世界后首次读到完整装备前，全空可能是载入中。之后全空表示卸下最后一件。
+        if gear == "" and not gearReady then return end
+        gearReady = true
+        if gear == db.gear then return end
         local known = db.gear
         db.gear = gear
         -- 存档里没有装备记录时无从比较, 只补记当前装备
