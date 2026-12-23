@@ -127,6 +127,11 @@ DFUI:NewMod("Bars", 1, function()
             PetActionBarFrame:EnableMouse(false)
 
             KillFrame(_G.ExhaustionTick)
+            -- 原生声望条刷新时会再次 Show 满级条，替换 Show 使其保持隐藏。
+            if MainMenuBarMaxLevelBar then
+                KillFrame(MainMenuBarMaxLevelBar)
+                MainMenuBarMaxLevelBar.Show = function() end
+            end
 
             SlidingActionBarTexture0:SetTexture(nil)
             SlidingActionBarTexture1:SetTexture(nil)
@@ -213,22 +218,26 @@ DFUI:NewMod("Bars", 1, function()
                 end
             end
 
-            local updateTimer = 0
-            local barPositionFrame = CreateFrame("Frame")
-            barPositionFrame:RegisterEvent("CVAR_UPDATE")
-            barPositionFrame:SetScript("OnEvent", function()
-                updateTimer = 1
-                barPositionFrame:SetScript("OnUpdate", function()
-                    updateTimer = updateTimer - arg1
-                    if updateTimer <= 0 then
-                        RepositionBars()
-                        barPositionFrame:SetScript("OnUpdate", nil)
-                        DFUI.activeScripts["BarRepositionScript"] = false
-                    else
-                        DFUI.activeScripts["BarRepositionScript"] = true
-                    end
+            -- 本函数会被多个回调反复调用，事件框体只创建一次。
+            if not self.barPositionFrame then
+                local updateTimer = 0
+                local barPositionFrame = CreateFrame("Frame")
+                self.barPositionFrame = barPositionFrame
+                barPositionFrame:RegisterEvent("CVAR_UPDATE")
+                barPositionFrame:SetScript("OnEvent", function()
+                    updateTimer = 1
+                    barPositionFrame:SetScript("OnUpdate", function()
+                        updateTimer = updateTimer - arg1
+                        if updateTimer <= 0 then
+                            RepositionBars()
+                            barPositionFrame:SetScript("OnUpdate", nil)
+                            DFUI.activeScripts["BarRepositionScript"] = false
+                        else
+                            DFUI.activeScripts["BarRepositionScript"] = true
+                        end
+                    end)
                 end)
-            end)
+            end
 
             RepositionBars()
         end
@@ -408,6 +417,7 @@ DFUI:NewMod("Bars", 1, function()
             bonusBarWatcher:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
             bonusBarWatcher:SetScript("OnEvent", function()
                 local bonusBarActive = GetBonusBarOffset() > 0
+                local alpha = DFUI:GetTempDB("Bars", "mainBarAlpha")
                 for i = 1, 12 do
                     if bonusBarActive then
                         _G["ActionButton"..i]:SetAlpha(0)
@@ -415,7 +425,7 @@ DFUI:NewMod("Bars", 1, function()
                     else
                         -- ✅ PATCH: não forçar alpha quando Immersion estiver carregado
                         if not DFUI_IsImmersionLoaded() then
-                            _G["ActionButton"..i]:SetAlpha(1)
+                            _G["ActionButton"..i]:SetAlpha(alpha)
                         end
                         _G["ActionButton"..i]:EnableMouse(true)
                     end
@@ -1086,9 +1096,12 @@ DFUI:NewMod("Bars", 1, function()
             DFUI.mainBar:SetAlpha(value)
             DFUI.actionBarFrame:SetAlpha(value)
 
+            -- 姿态条激活时主条按钮由 BonusBarWatcher 隐藏，离开姿态时再按设置恢复。
+            local bonusBarActive = GetBonusBarOffset and GetBonusBarOffset() > 0
             for i = 1, 12 do
-                local button = _G["ActionButton"..i]
-                button:SetAlpha(value)
+                if not bonusBarActive then
+                    _G["ActionButton"..i]:SetAlpha(value)
+                end
 
                 local bonusButton = _G["BonusActionButton"..i]
                 bonusButton:SetAlpha(value)

@@ -139,6 +139,11 @@ DFUI:NewMod("Xprep", 1, function()
             KillFrame(MainMenuBarPerformanceBarFrame)
             KillFrame(MainMenuExpBar)
             KillFrame(ReputationWatchBar)
+            -- 原生声望条刷新时会再次 Show 满级条，替换 Show 使其保持隐藏。
+            if MainMenuBarMaxLevelBar then
+                KillFrame(MainMenuBarMaxLevelBar)
+                MainMenuBarMaxLevelBar.Show = function() end
+            end
         end
 
         function Setup:XPBar()
@@ -168,10 +173,11 @@ DFUI:NewMod("Xprep", 1, function()
             self.xpBarText:Hide()
         end
 
-        function Setup:UpdateXPBar()
+        -- level：升级事件带来的新等级，此时 UnitLevel 可能还是旧值
+        function Setup:UpdateXPBar(level)
             local currXP = UnitXP("player")
             local maxXP = UnitXPMax("player")
-            local playerLevel = UnitLevel("player")
+            local playerLevel = level or UnitLevel("player")
             local restXP = GetXPExhaustion()
 
             if playerLevel >= 60 or not DFUI:GetTempDB("Xprep", "showXpBar") then
@@ -451,7 +457,7 @@ DFUI:NewMod("Xprep", 1, function()
             elseif event == "CHAT_MSG_COMBAT_FACTION_CHANGE" then
                 TrackGain(arg1)
             else
-                Setup:UpdateXPBar()
+                Setup:UpdateXPBar(event == "PLAYER_LEVEL_UP" and arg1 or nil)
                 if event == "PLAYER_XP_UPDATE" then Setup.refreshXP(true) end
             end
         end)

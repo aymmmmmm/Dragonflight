@@ -76,6 +76,12 @@ DFUI.Assist:register({
     events = {
         UNIT_HEALTH = function(self)
             if arg1 ~= "player" then return end
+            -- 灵魂状态血量为 1，不属于低血量危险。
+            if UnitIsDeadOrGhost("player") then
+                hp.crit = false
+                DFUI.Assist.SetDangerFlash("health", false)
+                return
+            end
             local cur = UnitHealth("player")
             local max = UnitHealthMax("player")
             if not max or max <= 0 then return end

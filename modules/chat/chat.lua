@@ -239,7 +239,8 @@ DFUI:NewMod("Chat", 1, function()
         '^%d%d?%d?%.%d%d?%d?%.%d%d?%d?%.%d%d?%d?$',
         '^%a+%.%a+/%S+$',
         '^[_A-Za-z0-9-]+%.[_A-Za-z0-9-]+%.%S+%:[_0-9-]+$',
-        '^[_A-Za-z0-9-]+%.[_A-Za-z0-9-]+%.%S+$',
+        -- 域名后缀须以两个字母开头，排除 1.18.1、a.b.c 等版本号和缩写。
+        '^[_A-Za-z0-9-]+%.[_A-Za-z0-9-][_A-Za-z0-9-%.]*%.%a%a%S*$',
     }
     local function linkToken(token)
         if not string.find(token, '.', 1, true) and not string.find(token, '://', 1, true) then return token end

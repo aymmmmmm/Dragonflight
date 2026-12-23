@@ -516,12 +516,13 @@ do
         pin:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",math.max(0,math.min(w-312,left)),
             math.max(0,math.min((UIParent:GetHeight() or 0)-h,y+12*scale-h/2)))
         local prior=_G.ToggleGameMenu
-        local function escape()
+        -- clicked 为真表示点了主菜单按钮，关掉提示后照常交给主菜单
+        local function escape(clicked)
             if pin.owner and pin.escape==escape then
                 T.CloseHelp()
-                if not popupOpen() then return end
+                if not clicked and not popupOpen() then return end
             end
-            if prior then return prior() end
+            if prior then return prior(clicked) end
         end
         pin.previous,pin.escape=prior,escape
         _G.ToggleGameMenu=escape

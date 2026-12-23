@@ -159,15 +159,18 @@ DFUI:NewMod("Orbs", 6, function()
     -- ================================================================
     -- Create orbs
     -- ================================================================
-    local actionBar = _G["DFUI_ActionBar"] or MainMenuBar
+    -- DFUI_ActionBar 在进入世界后才由 Bars 创建，每次定位时现查。
+    local function GetActionBar()
+        return _G["DFUI_ActionBar"] or MainMenuBar
+    end
 
     local healthOrb = CreateOrb("DFUI_HealthOrb", "left")
-    healthOrb:SetPoint("RIGHT", actionBar, "LEFT", 45 + (setup.orbXOffset or 0), 10 + (setup.orbYOffset or 0))
+    healthOrb:SetPoint("RIGHT", GetActionBar(), "LEFT", 45 + (setup.orbXOffset or 0), 10 + (setup.orbYOffset or 0))
     healthOrb.fill:SetVertexColor(0.8, 0.1, 0.1, 1)
     healthOrb.tipTitle = "生命值"
 
     local manaOrb = CreateOrb("DFUI_ManaOrb", "right")
-    manaOrb:SetPoint("LEFT", actionBar, "RIGHT", -45 - (setup.orbXOffset or 0), 10 + (setup.orbYOffset or 0))
+    manaOrb:SetPoint("LEFT", GetActionBar(), "RIGHT", -45 - (setup.orbXOffset or 0), 10 + (setup.orbYOffset or 0))
     manaOrb.tipTitle = "法力值"
 
     -- initial visibility
@@ -179,6 +182,7 @@ DFUI:NewMod("Orbs", 6, function()
     -- shared reposition function (used by callbacks and PLAYER_ENTERING_WORLD)
     local function RepositionOrbs()
         local db = DFUI.tempDB.Orbs
+        local actionBar = GetActionBar()
         local xOff = db.orbXOffset or 0
         local yOff = db.orbYOffset or 0
         healthOrb:ClearAllPoints()

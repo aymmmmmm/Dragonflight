@@ -44,7 +44,7 @@ DFUI:NewMod("Menu", 1, function()
             {"插件管理", addons},
         },
         {
-            {"捐赠奖励", function() close() ShopFrame_Toggle() end},
+            {"捐赠奖励", function() close() if ShopFrame_Toggle then ShopFrame_Toggle() end end},
         },
         {
             {"界面选项", function() close() ShowUIPanel(OptionsFrame) end},
@@ -169,12 +169,29 @@ DFUI:NewMod("Menu", 1, function()
 
     DFUI.menuframe = menu
     KillFrame(GameMenuFrame)
-    _G.ToggleGameMenu = function()
+    -- 通过取消按钮关闭选项窗口，未保存的改动随之还原。
+    local function cancelOptions()
+        if type(OptionsFrame) ~= "table" or not OptionsFrame:IsVisible() then return end
+        OptionsFrameCancel:Click()
+        return true
+    end
+    -- clicked 由微型菜单按钮传入，此时直接开关菜单。按 ESC 时按原生顺序逐级处理。
+    _G.ToggleGameMenu = function(clicked)
+        if clicked then
+            cancelOptions()
+            if menu:IsVisible() then close() return end
+            CloseMenus()
+            CloseAllWindows()
+            menu:Show()
+            return
+        end
         if StaticPopup_EscapePressed() then return end
+        if cancelOptions() then return end
         if menu:IsVisible() then close() return end
-        local closedMenus = CloseMenus()
-        local closedWindows = CloseAllWindows()
-        if closedMenus or closedWindows then return end
+        if CloseMenus() then return end
+        if SpellStopCasting and SpellStopCasting() then return end
+        if SpellStopTargeting and SpellStopTargeting() then return end
+        if CloseAllWindows() then return end
         if UnitExists("target") then ClearTarget() else menu:Show() end
     end
 

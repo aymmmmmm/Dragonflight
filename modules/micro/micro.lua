@@ -67,8 +67,8 @@ function DFUI.MicroButtonAvailable(index)
     return true
 end
 
-function DFUI.MicroTalentLocked()
-    return UnitLevel("player") < 10
+function DFUI.MicroTalentLocked(level)
+    return (level or UnitLevel("player")) < 10
 end
 
 local function styleButton(button,index,color)
@@ -235,8 +235,8 @@ DFUI:NewMod("Micro", 1, function()
 
             DFUI.lowLevelTalentsButton = lowLevelTalentsButton
 
-            local function UpdateTalentButtonVisibility()
-                if DFUI.MicroTalentLocked() then
+            local function UpdateTalentButtonVisibility(level)
+                if DFUI.MicroTalentLocked(level) then
                     lowLevelTalentsButton:Show()
                     Setup.buttons[3]:Hide()
                 else
@@ -249,7 +249,8 @@ DFUI:NewMod("Micro", 1, function()
             talentVisibilityFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
             talentVisibilityFrame:RegisterEvent("PLAYER_LEVEL_UP")
             talentVisibilityFrame:SetScript("OnEvent", function()
-                UpdateTalentButtonVisibility()
+                -- 升级事件触发时 UnitLevel 可能仍是旧等级，以事件参数为准。
+                UpdateTalentButtonVisibility(event == "PLAYER_LEVEL_UP" and arg1 or nil)
                 talentVisibilityFrame:UnregisterEvent("PLAYER_ENTERING_WORLD")
             end)
 
@@ -380,8 +381,8 @@ DFUI:NewMod("Micro", 1, function()
 
         self.netStatsFrame:Hide()
 
+        local checkTimer = CreateFrame("Frame")
         hooksecurefunc("ToggleFramerate", function()
-            local checkTimer = CreateFrame("Frame")
             checkTimer:SetScript("OnUpdate", function()
                 if (this.tick or 0) > GetTime() then return end
                 this.tick = GetTime() + 0.1

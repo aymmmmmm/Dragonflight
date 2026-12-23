@@ -347,9 +347,13 @@ local function makeMenu()
     cover:SetScript("OnShow",function()
         local previous=ToggleGameMenu
         menu.previous=previous
-        menu.escape=function()
-            if cover:IsShown() then cover:Hide()
-            elseif previous then return previous() end
+        -- clicked 为真表示点了主菜单按钮，收起本菜单后照常交给主菜单
+        menu.escape=function(clicked)
+            if cover:IsShown() then
+                cover:Hide()
+                if not clicked then return end
+            end
+            if previous then return previous(clicked) end
         end
         ToggleGameMenu=menu.escape
     end)

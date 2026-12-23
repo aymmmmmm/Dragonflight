@@ -35,6 +35,8 @@ DFUI.Assist:register({
         end
         if GetTime() - pendingAt < DELAY then return end
         cancelRelease()
+        -- 可用灵魂石或萨满复生时，由玩家在死亡弹窗中选择。
+        if HasSoulstone and HasSoulstone() then return end
         RepopMe()
     end,
 })

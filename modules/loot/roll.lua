@@ -132,9 +132,16 @@ DFUI.InitLootRoll = function()
     ---------------------------------------------------------------------------
     -- Simplify WoW format patterns: collapse item link into single %s
     local ITEM_LINK_PAT = "%%s|Hitem:%%d:%%d:%%d:%%d|h%[%%s%]|h%%s"
-    local PAT_GREED  = string.gsub(LOOT_ROLL_GREED  or "", ITEM_LINK_PAT, "%%s")
-    local PAT_NEED   = string.gsub(LOOT_ROLL_NEED   or "", ITEM_LINK_PAT, "%%s")
-    local PAT_PASSED = string.gsub(LOOT_ROLL_PASSED or "", ITEM_LINK_PAT, "%%s")
+    -- 本地化文本可用 %1$s 指定参数位置。先归一成 %s，并记录物品是否写在玩家之前。
+    local function ReadFormat(fmt)
+        local _, _, first = string.find(fmt, "%%(%d+)%$")
+        local plain = string.gsub(fmt, "%%%d+%$([sd])", "%%%1")
+        plain = string.gsub(plain, ITEM_LINK_PAT, "%%s")
+        return plain, first ~= nil and first ~= "1"
+    end
+    local PAT_GREED, GREED_ITEM_FIRST   = ReadFormat(LOOT_ROLL_GREED or "")
+    local PAT_NEED, NEED_ITEM_FIRST     = ReadFormat(LOOT_ROLL_NEED or "")
+    local PAT_PASSED, PASSED_ITEM_FIRST = ReadFormat(LOOT_ROLL_PASSED or "")
 
     -- Convert WoW format string to Lua pattern: %s → (.+), %d → (%d+), escape specials
     local function SimplifyPattern(pat)
@@ -149,12 +156,18 @@ DFUI.InitLootRoll = function()
     local RE_NEED   = SimplifyPattern(PAT_NEED)
     local RE_PASSED = SimplifyPattern(PAT_PASSED)
 
+    -- 按玩家、物品的顺序返回捕获结果。
+    local function MatchRoll(text, pattern, itemFirst)
+        local _, _, player, item = string.find(text, pattern)
+        if itemFirst then return item, player end
+        return player, item
+    end
+
     -- Blacklist: filter non-player names like "You" / "everyone"
     local rollBlacklist = {}
     if YOU then rollBlacklist[YOU] = true end
     if LOOT_ROLL_ALL_PASSED and PAT_PASSED ~= "" then
-        local _, _, everyoneStr = string.find(
-            LOOT_ROLL_ALL_PASSED or "", SimplifyPattern(PAT_PASSED))
+        local everyoneStr = MatchRoll(LOOT_ROLL_ALL_PASSED, RE_PASSED, PASSED_ITEM_FIRST)
         if everyoneStr then rollBlacklist[everyoneStr] = true end
     end
 
@@ -567,19 +580,19 @@ DFUI.InitLootRoll = function()
     rollScanner:SetScript("OnEvent", function()
         local player, item
 
-        _, _, player, item = string.find(arg1, RE_NEED)
+        player, item = MatchRoll(arg1, RE_NEED, NEED_ITEM_FIRST)
         if player and item then
             AddCache(item, player, "NEED")
             return
         end
 
-        _, _, player, item = string.find(arg1, RE_GREED)
+        player, item = MatchRoll(arg1, RE_GREED, GREED_ITEM_FIRST)
         if player and item then
             AddCache(item, player, "GREED")
             return
         end
 
-        _, _, player, item = string.find(arg1, RE_PASSED)
+        player, item = MatchRoll(arg1, RE_PASSED, PASSED_ITEM_FIRST)
         if player and item then
             AddCache(item, player, "PASS")
             return

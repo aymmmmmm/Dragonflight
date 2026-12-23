@@ -122,14 +122,15 @@ DFUI:NewMod("Ui", 5, function()
                 local healthPercent = UnitHealth("player") / UnitHealthMax("player") * 100
 
                 local threshold = DFUI:GetTempDB("Ui", "lowHpThreshold")
-                if healthPercent <= threshold then
+                -- 死亡和灵魂状态不提示低血量。
+                if healthPercent <= threshold and not UnitIsDeadOrGhost("player") then
                     DFUI.lowHpWarnFrame:Show()
                     DFUI.activeScripts["LowHpWarnScript"] = true
 
                     -- calculate alpha
-                    -- at 45% hp: alpha = 0.1, at 0% hp: alpha = 1.0
-                    local warningRange = threshold * 0.9  -- start fading at 90% of threshold
-                    local alphaMultiplier = (warningRange - healthPercent) / warningRange
+                    -- at threshold: alpha = 0.1, at 0% hp: alpha = 1.0
+                    local alphaMultiplier = (threshold - healthPercent) / threshold
+                    alphaMultiplier = math.max(0, math.min(1, alphaMultiplier))
                     local baseAlpha = 0.1 + (0.9 * alphaMultiplier)
 
                     -- calculate pulse speed
