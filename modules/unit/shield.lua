@@ -74,6 +74,8 @@ DFUI:NewMod("Shield", 2, function()
     -- cast:  SuperWoW 捕获到的【他人】对我施放的护盾 → { [法术名] = {t=} }
     -- slots: 贴图 → GetPlayerBuff 槽位, 每轮 Rescan 重建一次(见 BuildSlots)
     -- settle: 光环刚变动后的"沉淀窗口"截止时间, 见 SETTLE_WINDOW
+    -- entering: 进入世界后的沉淀窗口截止时间, 窗口过后由轮询器清空。期间扫到的盾
+    --           可能进世界前就有、已经消耗过一部分, 累计扣减量不等于真实初始值
     local Q = {list = {}, total = 0, uncertain = false, spill = 0, settle = 0,
                skipped = {}, nskip = 0, skipLog = {}, cast = {}, slots = {}}
     local UI = {}           -- 控件引用
@@ -202,6 +204,17 @@ DFUI:NewMod("Shield", 2, function()
             DFUI.activeScripts["ShieldPoller"] = true
             poller:Show()
         end
+    end
+
+    -- 打脏 = 不许进校准学习库。三种情况:
+    --  1) 天赋修正被用户关掉 → 校准值会偏离"含天赋的真值"
+    --  2) 【确证他人施放】→ 学到的是对方的法强/天赋/套装, 而 key
+    --     只按基准值(等级)生成, 你自己放同一等级的盾会读到
+    --     对方的高值。别人的盾破得再多也不该记进你的账本。
+    --  3) 进入世界时扫到 → 见 Q.entering
+    --  4) 切换设置后重扫到 → 盾早已在身上, 可能已被打掉一部分
+    local function Tainted(foreign)
+        return ((foreign or not S.talentFix or Q.entering or Q.existing) and true) or nil
     end
 
     local function FindByTex(tex, name)
@@ -363,12 +376,7 @@ DFUI:NewMod("Shield", 2, function()
                                 initial = amount, remaining = amount, deducted = 0,
                                 source = source, manaPerPoint = lib:ManaPerPoint(name),
                                 foreign = foreign,
-                                -- 打脏 = 不许进校准学习库。两种情况:
-                                --  1) 天赋修正被用户关掉 → 校准值会偏离"含天赋的真值"
-                                --  2) 【确证他人施放】→ 学到的是对方的法强/天赋/套装, 而 key
-                                --     只按基准值(等级)生成, 你自己放同一等级的盾会读到
-                                --     对方的高值。别人的盾破得再多也不该记进你的账本。
-                                tainted = ((foreign or not S.talentFix) and true) or nil,
+                                tainted = Tainted(foreign),
                                 lastTL = nil, firstSeen = GetTime(),
                             }
                             Dbg("新增 " .. name .. " = " .. amount .. " (" .. source .. ")")
@@ -400,7 +408,7 @@ DFUI:NewMod("Shield", 2, function()
                             s.source = source or s.source
                             s.foreign = foreign
                             -- 重施 = 全新一轮记账, 上一轮因归因失败打的脏标记不该顺延
-                            s.tainted = ((foreign or not S.talentFix) and true) or nil
+                            s.tainted = Tainted(foreign)
                             Dbg("刷新 " .. s.name .. " -> " .. s.initial)
                         end
                         s.lastTL = tl
@@ -596,6 +604,7 @@ DFUI:NewMod("Shield", 2, function()
             -- 进世界/reload 后光环表要过一会儿才齐, 这里最需要沉淀窗口:
             -- 身上本来就有的盾全靠这一次扫, 扫空了没有第二次机会
             Q.settle = GetTime() + SETTLE_WINDOW
+            Q.entering = Q.settle
             Rescan()
             return
         end
@@ -732,6 +741,8 @@ DFUI:NewMod("Shield", 2, function()
         acc = 0
         NewFrame()
         Rescan()
+        -- 扫描之后才结束: 载入卡顿时, 首次轮询可能已经晚于截止时间
+        if Q.entering and GetTime() >= Q.entering then Q.entering = nil end
         -- 队列空【且】沉淀窗口也过了才睡回去
         if table.getn(Q.list) == 0 and GetTime() >= Q.settle then
             if Q.uncertain then
@@ -769,8 +780,15 @@ DFUI:NewMod("Shield", 2, function()
     callbacks.shieldUncertainMark = function(v) S.uncertain = v; RefreshText() end
     callbacks.shieldSuppressCutout = function(v) S.suppressCut = v end
     callbacks.shieldDebug        = function(v) S.debug = v end
-    callbacks.shieldTalentFix    = function(v) S.talentFix = v; Wipe(); Rescan() end
-    callbacks.shieldTrackWards   = function(v) S.trackWards = v; Wipe(); Rescan() end
+    -- 清空后重扫到的盾按满值入队, 已消耗的量读不到, 所以不参与校准
+    local function RescanExisting()
+        Wipe()
+        Q.existing = true
+        Rescan()
+        Q.existing = nil
+    end
+    callbacks.shieldTalentFix    = function(v) S.talentFix = v; RescanExisting() end
+    callbacks.shieldTrackWards   = function(v) S.trackWards = v; RescanExisting() end
     callbacks.shieldAutoCalibrate = function(v)
         S.calibrate = v
         if not v then lib:ForgetAll() end

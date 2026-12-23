@@ -715,10 +715,8 @@ DFUI:NewMod("Auras", 2, function()
                     empty = false
                 end
             end
-            if empty then
-                auraDurations[guid] = nil
-                auraSnapshots[guid] = nil
-            end
+            -- 快照由下面按单位是否在场统一释放：在场单位要保留它来区分新旧光环
+            if empty then auraDurations[guid] = nil end
         end
         -- A unit with only permanent or unknown auras never enters auraDurations.
         -- Keep the current diff baselines, release snapshots left by old targets.
@@ -1053,8 +1051,13 @@ DFUI:NewMod("Auras", 2, function()
     end
 
     -- Disable the default party buff refresh (creates default buff icons on party frames)
-    if RefreshBuffs then
-        RefreshBuffs = function() end
+    -- 目标的目标、宠物和队友宠物也用这个原生函数，只跳过队友
+    if _G.RefreshBuffs then
+        local origRefreshBuffs = _G.RefreshBuffs
+        _G.RefreshBuffs = function(button, showBuffs, unit)
+            if partyIndex[unit] then return end
+            origRefreshBuffs(button, showBuffs, unit)
+        end
     end
 
     -- Hide default party member buff/debuff frames
@@ -2282,11 +2285,14 @@ DFUI:NewMod("Auras", 2, function()
             UpdatePlayerAuras()
         elseif event == "PLAYER_TARGET_CHANGED" then
             local _, g = UnitExists("target")
-            for i=1,16 do
-                local btn=unitData.target.debuffs[i]
-                if btn then
-                    btn.timerStart,btn.timerDuration=nil,nil
-                    if btn.timer then btn.timer:Hide() end
+            -- 新目标同一格可能是同图标的光环，增益和减益的计时都不能沿用
+            for _,row in ipairs({unitData.target.buffs,unitData.target.debuffs}) do
+                for i=1,16 do
+                    local btn=row[i]
+                    if btn then
+                        btn.timerStart,btn.timerDuration=nil,nil
+                        if btn.timer then btn.timer:Hide() end
+                    end
                 end
             end
             if g then SeedSnapshot(g, "target") end

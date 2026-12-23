@@ -573,6 +573,14 @@ DFUI:NewMod("Target", 1, function()
     f:RegisterEvent("UNIT_MAXMANA")
     f:RegisterEvent("UNIT_MAXRAGE")
     f:RegisterEvent("UNIT_MAXENERGY")
+    -- 德鲁伊变形会改变资源类型，颜色要跟着更新
+    f:RegisterEvent("UNIT_DISPLAYPOWER")
+
+    local function UpdatePowerColor()
+        local r, g, b = GetPowerColor(UnitPowerType('target'))
+        Setup.manaBar:SetFillColor(r, g, b, 1)
+    end
+
     f:SetScript("OnEvent", function()
         if event == "PLAYER_TARGET_CHANGED" then
             if Setup.healthBar then Setup.healthBar:SuppressCutout() end
@@ -600,8 +608,7 @@ DFUI:NewMod("Target", 1, function()
                     Setup.manaBar.max = maxMana
                     local mana = UnitMana('target')
                     Setup.manaBar:SetValue(mana > 0 and mana or 0.001)
-                    local r, g, b = GetPowerColor(UnitPowerType('target'))
-                    Setup.manaBar:SetFillColor(r, g, b, 1)
+                    UpdatePowerColor()
                 else
                     Setup.manaBar:Hide()
                 end
@@ -627,6 +634,7 @@ DFUI:NewMod("Target", 1, function()
                     Setup.manaBar.max = maxMana
                     local mana = UnitMana('target')
                     Setup.manaBar:SetValue(mana > 0 and mana or 0.001)
+                    if event == "UNIT_DISPLAYPOWER" then UpdatePowerColor() end
                 else
                     Setup.manaBar:Hide()
                 end
