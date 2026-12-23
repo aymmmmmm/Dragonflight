@@ -7,7 +7,7 @@ local prefix=string.sub(source,1,assert(string.find(source,"DFUI.gui.Base=",1,tr
 local run,call=assert(loadstring(prefix.."\nreturn run,call"))()
 local count,repair,damaged=23,true,true
 for name in string.gfind([[MerchantFrame MerchantFrameTab1 MerchantFrameTab2 MerchantFrameCloseButton
-    MerchantNameText MerchantFramePortrait MerchantPrevPageButton MerchantNextPageButton MerchantPageText
+    MerchantNameText MerchantFramePortrait MerchantPrevPageButton MerchantNextPageButton MerchantPageText MerchantMoneyFrame
     MerchantRepairText MerchantRepairAllButton MerchantRepairAllIcon MerchantRepairItemButton MerchantBuyBackItem MerchantBuyBackItemName
     MerchantBuyBackItemItemButton MerchantBuyBackItemMoneyFrame MerchantFrameBottomLeftBorder MerchantFrameBottomRightBorder
     BuybackFrameTopLeft BuybackFrameTopRight BuybackFrameBotLeft BuybackFrameBotRight StackSplitFrame GameTooltip]],"%w+") do
@@ -22,7 +22,20 @@ for i=1,12 do
     _G[key.."ItemButton"]:SetWidth(37)
     _G[key.."MoneyFrame"]:SetHeight(13)
     _G[key.."MoneyFrame"]:SetPoint("BOTTOMLEFT",_G[key.."NameFrame"],"BOTTOMLEFT",2,31)
+    local plate=_G[key.."NameFrame"]
+    function plate:SetTexture() error("stock merchant label texture replaced") end
+    function plate:SetVertexColor(r,g,b) self.r,self.g,self.b=r,g,b end
+    function plate:GetVertexColor() return self.r,self.g,self.b end
 end
+ITEM_QUALITY_COLORS={[2]={hex="|cff1eff00"}}
+local function captureColor(self,r,g,b) self.r,self.g,self.b=r,g,b end
+MerchantItem1Name.SetTextColor=captureColor
+MerchantBuyBackItemName.SetTextColor=captureColor
+local normal=CreateFrame()
+normal.alpha=.9
+function normal:GetAlpha() return self.alpha end
+function normal:SetAlpha(a) self.alpha=a end
+function MerchantItem1ItemButton:GetNormalTexture() return normal end
 local border=MerchantFrameBottomLeftBorder
 function MerchantFrame:GetRegions() return border,MerchantFramePortrait end
 function border:GetObjectType() return "Texture" end
@@ -33,7 +46,9 @@ function GetMerchantNumItems() return count end
 local price,stock,item,size=10,-1,1,1
 local usable=true
 function GetMerchantItemInfo(i) return "Test"..i,"Icon",price,size,stock,usable end
-function GetMerchantItemLink(i) return "item:"..item end
+function GetMerchantItemLink(i) return (i==1 and "|cff1eff00" or "").."item:"..item end
+function GetBuybackItemLink(i) return "item:"..(100+i) end
+function GetItemInfo(key) if key=="item:101" then return "Rare",key,3 end end
 function OpenStackSplitFrame(maximum,owner)
     StackSplitFrame.owner=owner
     StackSplitFrame:Show()
@@ -43,6 +58,21 @@ function GetRepairAllCost() return damaged and 10 or 0,damaged end
 function SetDesaturation(icon,flag) icon.gray=flag end
 local recent,returned=1,0
 function GetNumBuybackItems() return recent end
+-- Stock 1.12 exposes SetBuybackItem but no GetBuybackItemLink.
+local scan=DFUI_Libs.libtipscan:GetScanner("MerchantBuyback")
+local title=CreateFrame("FontString",scan:GetName().."TextLeft1")
+local scanned,lines,tipQuality=0,0,0
+function scan:SetBuybackItem(id)
+    assert(id>=1 and id<=recent,"attempt to scan an empty buyback slot")
+    scanned=id
+    lines=tipQuality and 2 or 0
+    title:SetText("Test"..id)
+end
+function scan:NumLines() return lines end
+function title:GetTextColor()
+    if tipQuality==0 then return 157/255,157/255,157/255 end
+    return DFUI.ItemInfo:Color(tipQuality)
+end
 local quick=MerchantBuyBackItemItemButton
 quick:SetScript("OnClick",function() returned=GetNumBuybackItems() end)
 GetBuybackItemInfo=GetMerchantItemInfo
@@ -54,7 +84,6 @@ function SetItemButtonNameFrameVertexColor(btn,r,g,b)
     local plate=getglobal(btn:GetName().."NameFrame")
     plate.r,plate.g,plate.b=r,g,b
 end
-function MerchantItem1NameFrame:GetVertexColor() return self.r,self.g,self.b end
 function SetItemButtonTextureVertexColor(btn,r,g,b) btn.r,btn.g,btn.b=r,g,b end
 format,ceil,MERCHANT_PAGE_NUMBER=string.format,math.ceil,"%d / %d"
 if arg[2] then
@@ -111,7 +140,7 @@ local function checkPrices()
     for i=1,12 do
         local key="MerchantItem"..i
         local row,label,money=_G[key],_G[key.."Name"],_G[key.."MoneyFrame"]
-        -- Stretching the background must not move the price back over the icon.
+        -- The label and price stay inside the native recessed plate.
         assert(money.anchorTarget==row and money.anchorPoint=="BOTTOMLEFT" and money.relativePoint=="TOPLEFT")
         assert(label.anchorTarget==row and label.anchorPoint=="TOPLEFT" and label.relativePoint=="TOPLEFT")
         assert(label.x==money.x and money.x>=_G[key.."ItemButton"]:GetWidth()+8)
@@ -122,6 +151,17 @@ end
 local function wheel(delta) call(MerchantFrame,"OnMouseWheel",delta) end
 call(MerchantFrame,"OnShow")
 checkPrices()
+assert(MerchantItem1Name.r==.12 and normal.alpha==0)
+assert(MerchantBuyBackItemName.b==.87)
+assert(scanned==0)
+GetBuybackItemLink=nil
+MerchantFrame_Update()
+assert(scanned==1 and MerchantBuyBackItemName.r==.62)
+recent,tipQuality=3,2
+MerchantFrame_Update()
+assert(scanned==3 and MerchantBuyBackItemName.r==.12)
+recent,tipQuality=1,0
+MerchantFrame_Update()
 call(quick,"OnMouseDown","RightButton")
 recent=2
 call(quick,"OnClick","RightButton")
@@ -142,6 +182,7 @@ local function press()
 end
 press()
 wheel(-1)
+assert(MerchantItem1Name.r==1 and normal.alpha==.9)
 call(MerchantItem1ItemButton,"OnClick","RightButton")
 assert(activated==0,"page change transferred the click to another item")
 wheel(1)
@@ -155,19 +196,21 @@ MerchantFrame_Update()
 call(MerchantItem1ItemButton,"OnClick","RightButton")
 assert(activated==1)
 assert(border.cleared and bg.selectedTab==bg.Tabs[1] and MerchantRepairAllButton:IsShown())
-assert(DFUI_MerchantInset:IsShown() and DFUI_MerchantInset.y==116 and not bg.recentLabel:IsShown())
-assert(MerchantItem1.y==-69 and MerchantItem2.x==7 and MerchantItem12.x==7)
-assert(MerchantBuyBackItem.y==-368)
+assert(DFUI_MerchantInset:IsShown() and DFUI_MerchantInset.y==77 and not bg.recentLabel:IsShown())
+assert(MerchantItem1.x==11 and MerchantItem1.y==-69 and MerchantItem2.x==12 and MerchantItem12.x==12)
+assert(MerchantBuyBackItem.y==-374 and MerchantMoneyFrame.x==-4 and MerchantMoneyFrame.y==8 and MerchantRepairAllButton.y==32)
+assert(MerchantBuyBackItemName.height < -MerchantBuyBackItemMoneyFrame.y-13)
 DFUI.tempDB.Items.sellJunkButton=true
 MerchantFrame_Update()
-assert(MerchantNextPageButton.x==-26 and MerchantPageText.y==101)
+assert(MerchantNextPageButton.x==-26 and MerchantPageText.y==86 and not bg.buybackCount:IsShown())
 DFUI.tempDB.Items.sellJunkButton=false
 MerchantFrame_Update()
-assert(MerchantNextPageButton.x==-65 and MerchantPageText.y==-38)
+assert(MerchantNextPageButton.x==-26 and MerchantPageText.y==86 and bg.buybackCount:IsShown())
+assert(string.find(bg.buybackCount:GetText(),"^23"))
 if arg[2] then
     usable=nil
     MerchantFrame_Update()
-    assert(MerchantItem1ItemButton.g==.42)
+    assert(MerchantItem1ItemButton.g==.42 and MerchantItem1NameFrame.g==.16)
     stock=0
     MerchantFrame_Update()
     assert(MerchantItem1ItemButton.g==.21)
@@ -250,8 +293,28 @@ wheel(-1)
 assert(not StackSplitFrame:IsShown() and MerchantItem1ItemButton:GetID()==11)
 StackSplitFrame:Show()
 call(bg.Tabs[2],"OnClick")
-assert(DFUI_MerchantInset.y==30 and not bg.recentLabel:IsShown())
-assert(bg.buybackCount:IsShown() and bg.buybackCount:GetText()=="1 / 12")
+assert(DFUI_MerchantInset.y==26 and not bg.recentLabel:IsShown() and not bg.section:IsShown())
+assert(bg.buybackCount:IsShown() and string.find(bg.buybackCount:GetText(),"1 / 12$"))
+assert(MerchantItem1Name.r==.62 and normal.alpha==.9)
+tipQuality=2
+MerchantFrame_Update()
+assert(MerchantItem1Name.r==.12 and normal.alpha==0)
+tipQuality=nil
+MerchantFrame_Update()
+assert(MerchantItem1Name.r==1 and normal.alpha==.9)
+tipQuality=1
+recent=12
+MerchantFrame_Update()
+if arg[2] then assert(scanned==12 and MerchantItem1Name.r==1) end
+assert(string.find(bg.buybackCount:GetText(),"12 / 12$"))
+recent=0
+MerchantFrame_Update()
+assert(string.find(bg.buybackCount:GetText(),"0 / 12$"))
+if arg[2] then
+    assert(not MerchantItem1ItemButton:IsShown() and not MerchantItem12MoneyFrame:IsShown())
+end
+recent=1
+MerchantFrame_Update()
 checkPrices()
 assert(not StackSplitFrame:IsShown() and not MerchantRepairAllButton:IsShown())
 wheel(-1)
