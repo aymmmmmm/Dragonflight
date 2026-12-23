@@ -602,6 +602,24 @@ local r,page,pages=I:HistoryPage(other,"bags","",2)
 assert(table.getn(r)==8 and page==2 and pages==2)
 assert(table.getn(I:HistoryPage(other,"bags","item68",1))==1)
 assert(table.getn(I:HistoryKeys())==2)
+do
+    local sound=PlaySound
+    PlaySound=noop
+    local a=I.archive
+    assert(a.selectedTab==a.bankTab and a.rockBackdrop and not a.avatar)
+    a.switch:GetScript("OnClick")() I:Refresh()
+    assert(a.key==other and a.stamp.text=="尚无快照")
+    a.packTab:GetScript("OnClick")() I:Refresh()
+    assert(a.area=="bags" and a.pages.text=="1 / 2" and a.buttons.Record60:IsShown())
+    a.next:GetScript("OnClick")() I:Refresh()
+    assert(a.buttons.Record8.record.name=="Item68" and not a.buttons.Record9:IsShown() and not a.buttons.Record9.record)
+    a.filter:SetText("Item68") I:Refresh()
+    assert(a.page==1 and not a.buttons.Record2:IsShown() and a.buttons.Record1.record.name=="Item68")
+    I.repo[other].bank={slots={}}
+    a.bankTab:GetScript("OnClick")() I:Refresh()
+    PlaySound=sound
+    assert(a.stamp.text=="记录时间未知" and not a.buttons.Record1:IsShown())
+end
 DFUI:SetTempDB("Bags","rememberStock",false)
 assert(not I.owner.bags and not I.owner.bank and not I.archive:IsShown() and I.repo[other].bags)
 log("PASS inventory: bank overlay, native restore, immutable offline controls, character search, pagination and opt-out")
@@ -824,14 +842,47 @@ log("PASS inventory: 84 slots, 13 free, top-left grid and physical IDs, search g
 
 I:Event("BANKFRAME_OPENED") I:Refresh()
 local v=I.vault
-local last=v.buttons.Bag9Item16
-assert(v.width==514 and v.height==563 and not v.tabs and visible(v)==118)
-assert(v.filter.width==404 and v.filter.x==62 and v.filter.y==-37)
-assert(v.buttons.Bag0Item1.x==8 and v.buttons.Bag0Item1.y==-68)
-assert(last.x==134 and last.y==-362 and last:GetParent():GetID()==8 and last.id==16)
-assert(not v.fold and not w.fold and not v.bagSlots[-1] and v.stripPanel.y==32)
+assert(not v.Bg:IsShown() and v.rockBackdrop and v.rockBackdrop:IsShown())
+assert(w.Bg:IsShown() and not w.rockBackdrop and string.find(w.Bg.r,"UI-Background-Rock.blp",1,true))
+assert(v.width==638 and v.height==478 and visible(v)==52)
+assert(v.buttons.Bag0Item12.x==570 and v.buttons.Bag0Item12.y==-92)
+assert(v.buttons.Bag0Item13.x==31 and v.buttons.Bag0Item13.y==-136)
+do
+    local sample={sizes={[-1]=24,[5]=6,[6]=14}}
+    for _,id in ipairs({-1,5,6}) do
+        for slot=1,sample.sizes[id] do table.insert(sample,{bag=id,slot=slot}) end
+    end
+    local layout=I:BankLayout(sample,"",1)
+    assert(layout.maxScrollRow==1 and table.getn(layout.positions)==44)
+    assert(layout.positions[44].data.bag==6 and layout.positions[44].data.slot==14)
+end
+assert(v.filter.width==110 and v.filter.x==-46 and v.filter.y==-34)
+assert(v.buttons.Bag0Item1.x==31 and v.buttons.Bag0Item1.y==-92)
+assert(not v.fold and not w.fold and not v.bagSlots[-1] and v.stripPanel.y==34)
 assert(v.bagSlots[10]:GetParent()==v.stripPanel and v.bagSlots[10].space.text=="")
-assert(v.bagSlots[10].owned and v.sort and v.sort.x==-9 and v.buttons.Bag10Item1)
+assert(v.bagSlots[10].owned and v.sort.x==-12 and not v.purchase:IsShown())
+I:UpdateMoneyBar(w,999999999)
+assert(w.money.gold.text=="99,999" and w.money.silver.text==99 and w.money.copper.text==99)
+assert(I:FormatGold(99999)=="99,999" and I:FormatGold(1234567)=="1,234,567")
+do
+    local seen,n={},0
+    local old=arg1
+    arg1=-1
+    for row=1,v.maxScrollRow do
+        assert(v.scrollRow==row and visible(v)<=72)
+        for key,b in pairs(v.buttons) do
+            if b:IsShown() then
+                assert(b.record and b:GetParent():GetID()==b.record.bag and b:GetID()==b.record.slot)
+                if not seen[key] then seen[key]=true n=n+1 end
+            else assert(not b.record) end
+        end
+        v:GetScript("OnMouseWheel")() I:Update(0)
+    end
+    arg1=old
+    assert(n==118 and not v.buttons.Bag0Item1:IsShown() and v.buttons.Bag11Item14:IsShown())
+    log("PASS inventory: every bank address reachable by wheel, hidden slots inactive")
+end
+local last=v.buttons.Bag9Item16
 local full=I.owner.bank
 assert(table.getn(full.slots)==118 and full.slots[89].bag==9 and full.slots[89].slot==1)
 baseline=scans
@@ -848,6 +899,7 @@ do
     for i=1,20 do I:Event("PLAYER_MONEY") I:Event("BAG_UPDATE_COOLDOWN") end
     I:Update(.016)
     assert(reads==1 and tonumber(w.money.gold.text)==12 and tonumber(w.money.copper.text)==56)
+    assert(v.money.gold.text==12 and v.money.copper.text==56)
     assert(w.generation==pack and v.generation==bank and scans==baseline)
     for _,window in ipairs({w,v}) do
         for _,btn in pairs(window.buttons) do
@@ -862,25 +914,31 @@ do
 end
 cursor={2,1} I:ToggleBagBar() assert(I:BarExpanded()) cursor=nil
 StackSplitFrame=CreateFrame() StackSplitFrame:Hide()
+assert(v.buttons.Bag10Item1:IsShown() and v.buttons.Bag10Item1.alpha==1)
+assert(v.scrollRow==v.maxScrollRow)
+assert(last:IsShown())
 last:GetScript("OnDragStart")() I:ToggleBagBar() assert(I:BarExpanded()) last:GetScript("OnDragStop")()
 local scale=v.scale
 local nextSlot=v.buttons.Bag10Item1
-assert(nextSlot.x==176 and nextSlot.y==-362 and nextSlot.alpha==1 and last:IsShown())
-assert(nextSlot:GetParent():GetID()==9 and nextSlot.id==1 and v.buttons.Bag11Item14.x==386)
+assert(nextSlot.x==31 and nextSlot.y==-158 and nextSlot.alpha==1 and last:IsShown())
+assert(nextSlot:GetParent():GetID()==9 and nextSlot.id==1 and v.buttons.Bag11Item14.x==80)
 local count=clicks
 click(last) click(nextSlot) assert(clicks==count+2)
 v.filter:SetText("missing") I:Update(0) assert(v.hits==0)
 v.filter:SetText("") I:Update(0)
-click(v.bagSlots[9]) assert(v.selectedBag==9 and last.alpha==.32 and nextSlot.alpha==1)
+click(v.bagSlots[9]) I:Update(0)
+assert(v.selectedBag==9 and v.scrollRow==math.min(v.maxScrollRow,v.bagEntry[9]) and nextSlot:IsShown() and nextSlot.alpha==1)
+click(v.up) I:Update(0)
+assert(last.alpha==.32)
 assert(v.bagSlots[9].check:IsShown())
 click(v.avatar) assert(m.rows[4].title=="显示包栏" and m.rows[1].y==-28)
 assert(m.title.text=="银行管理" and m.x==12 and not v.menuPosition)
 assert(m.proxy.allPoints==v.avatar and v.avatar.menuActive and not w.avatar.menuActive)
 click(m.rows[4]) I:Update(0) click(m.close)
 assert(not I:BarExpanded() and not v.stripPanel:IsShown() and not w.stripPanel:IsShown())
-assert(v.height==517 and v.buttons.Bag0Item1.y==-68 and not v.selectedBag and last.alpha==1)
+assert(v.height==400 and v.buttons.Bag0Item1.y==-92 and not v.selectedBag and last.alpha==1)
 assert(not v.bagSlots[9].check:IsShown())
-click(v.bagSlots[9]) assert(not v.selectedBag and visible(v)==118)
+click(v.bagSlots[9]) assert(not v.selectedBag and visible(v)>0 and visible(v)<=72)
 do
     local oldScans=scans
     w.bagSlots[1].title=nil
@@ -890,7 +948,7 @@ do
 end
 click(w.avatar) assert(w.stripPanel:IsShown() and m.rows[1].y==-100 and m.rows[10].title=="显示包栏")
 click(m.rows[10]) I:Update(0) click(m.close)
-assert(I:BarExpanded() and v.stripPanel:IsShown() and not w.stripPanel:IsShown() and v.height==563)
+assert(I:BarExpanded() and v.stripPanel:IsShown() and not w.stripPanel:IsShown() and v.height==478)
 local function buttonCount()
     local n=0
     for _,b in pairs(v.buttons) do n=n+1 end
@@ -909,11 +967,14 @@ local function screen(width,height)
     for _,s in ipairs({.6,1,1.3}) do
         DFUI:SetTempDB("Bags","inventoryScale",s)
         I:Refresh()
+        assert(I.archive.scale<=s and (I.archive.height+60)*I.archive.scale<=height+.01)
+        assert(I.archive.selectedTab==I.archive.bankTab and visible(I.archive)==60)
         assert(w.scale<=s and v.scale<=s and v.scale*v.height<=height-51.99)
         assert((v.x+v.width+18)*v.scale<=w.x*w.scale+.01 and (w.x+430)*w.scale<=width)
         assert((w.y-w.height)*w.scale>=19.99 and v.y*v.scale<=height)
     end
 end
+I:OpenHistory("bank") I:Refresh()
 dofile("tests/panel_matrix.lua")(log,"inventory",screen)
 -- Simulate StartMoving returning coordinates in the scaled child's space.
 do
@@ -948,6 +1009,7 @@ do
     log("PASS: right-edge pack drag and release, manual gap, default margin and bank separation, 12 layouts")
 end
 screen(1024,768) screen(1366,768) screen(1920,1080)
+I.archive:Hide()
 assert(v.scale==1.3 and w.scale==1.3)
 do
     local old=MainMenuBarBackpackButton
@@ -984,16 +1046,23 @@ do
 end
 sizes[9],sizes[10]=1,0
 I:Event("PLAYERBANKBAGSLOTS_CHANGED") I:Refresh()
-assert(visible(v)==89 and nextSlot:IsShown() and not v.buttons.Bag11Item14:IsShown())
+assert(table.getn(I.bankList)==89 and nextSlot:IsShown() and not v.buttons.Bag11Item14:IsShown())
 sizes[9]=0
 I:Event("PLAYERBANKBAGSLOTS_CHANGED") I:Refresh()
-assert(visible(v)==88 and not nextSlot:IsShown())
+assert(table.getn(I.bankList)==88 and not nextSlot:IsShown())
 count=clicks click(nextSlot) assert(count==clicks)
 for id=5,8 do sizes[id]=0 end
 function GetNumBankSlots() return 1 end
 I:Event("PLAYERBANKBAGSLOTS_CHANGED") I:Refresh()
-assert(visible(v)==24 and v.height==227 and v.bagSlots[5].owned and not v.bagSlots[6].owned)
-assert(v.bagSlots[5].space.text=="空位" and v.bagSlots[6].space.text=="购买" and v.bagSlots[7].space.text=="未购买")
+assert(visible(v)==24 and v.height==355 and v.bagSlots[5].owned and not v.bagSlots[6].owned)
+assert(v.bagSlots[5].emptyBag:IsShown() and v.bagSlots[6].red:IsShown())
+assert(v.bagSlots[5].symbol.text=="" and v.bagSlots[6].symbol.text=="+" and v.bagSlots[7].lock:IsShown())
+for id=6,10 do
+    local b=v.bagSlots[id]
+    assert(b.red.width==b.width-4 and b.red.height==b.height-4 and b.red.x==0 and b.red.y==0)
+    assert(b.testPressed.allPoints==b.red)
+end
+assert(v.purchase:IsShown() and v.rivets[11]:IsShown() and not v.rivets[12]:IsShown() and not v.down:IsShown())
 do
     local calls,put=0
     function GetBankSlotCost(n) assert(n==1) return 1000 end
@@ -1004,7 +1073,11 @@ do
     cursor={11,1} function PutItemInBag(id) put=id end
     v.bagSlots[6]:GetScript("OnReceiveDrag")() assert(not put and calls==1)
     v.bagSlots[5]:GetScript("OnReceiveDrag")() assert(put==25)
-    cursor=nil PutItemInBag=nil StaticPopupDialogs=nil StaticPopup_Show=nil GetBankSlotCost=nil
+    cursor=nil
+    I:Refresh()
+    assert(string.find(v.purchase.cost.text,"10 银"))
+    click(v.purchase.buy) assert(calls==2)
+    PutItemInBag=nil StaticPopupDialogs=nil StaticPopup_Show=nil GetBankSlotCost=nil
 end
 click(v.avatar) click(m.rows[5]) I:Refresh() assert(I.archive.area=="bank") I.archive:Hide()
 click(v.bagSlots[6]) I:Refresh()
@@ -1016,7 +1089,7 @@ for i=1,5 do
     I:Event("BANKFRAME_CLOSED") I:Refresh()
     assert(BankFrame.scale==.85 and BankFrame.alpha==.9 and buttonCount()==total)
 end
-log("PASS inventory: continuous bank 24/88/89/118, folded strips, empty slot, purchase confirmation, restore and scaling")
+log("PASS inventory: scrollable bank 24/88/89/118, folded strips, empty slot, purchase confirmation, restore and scaling")
 do
     I:Event("BANKFRAME_OPENED") I:Refresh()
     assert(I:BankActive())
@@ -1656,7 +1729,7 @@ do
     end
     local function open()
         BankFrame:Show() I:Event("BANKFRAME_OPENED") I:Refresh()
-        assert(I:BankActive() and visible(v)==120)
+        assert(I:BankActive() and table.getn(I.bankList)==120 and visible(v)==52)
     end
     local function close()
         I:Event("BANKFRAME_CLOSED") BankFrame:Hide() I:Refresh()
@@ -1679,7 +1752,7 @@ do
     locked=true click(v.sort) assert(not I.job) locked=nil
     cursor={1,1} click(v.sort) assert(not I.job) cursor=nil
     StackSplitFrame:Show() click(v.sort) assert(not I.job) StackSplitFrame:Hide()
-    start() assert(visible(v)==120)
+    start() assert(table.getn(I.bankList)==120 and visible(v)==52)
     click(v.sort) assert(not I.job)
     start() bagids[5]=12 run() bagids[5]=11
     start() UnitAffectingCombat=function() return true end run() UnitAffectingCombat=noop
@@ -1689,7 +1762,7 @@ do
     open() start() I:Step(3.1) assert(not I.job and n==moves)
     local before=I:Scan(I.bank)
     start() run() I:Refresh()
-    assert(visible(v)==120 and moves>n and data[0][1]==pack and not cursor)
+    assert(table.getn(I.bankList)==120 and visible(v)==52 and moves>n and data[0][1]==pack and not cursor)
     assert(data[-1][1][1]==1 and data[-1][2][1]==3)
     assert(data[-1][3][2]==20 and data[-1][4][2]==3 and not data[9][1])
     assert(data[6][1][2]==14 and data[7][1][2]==3 and data[10][1][2]==5)
@@ -1746,7 +1819,7 @@ do
             I:Open() I:Event("BAG_UPDATE") I:Refresh() assert(visible(w)==84)
         else
             BankFrame:Show() I:Event("BANKFRAME_OPENED") I:Refresh()
-            assert(visible(v)==118)
+            assert(table.getn(I.bankList)==118 and visible(v)==52)
         end
         local before=I:Scan(ids)
         local base=moves

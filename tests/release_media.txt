@@ -59,6 +59,7 @@ media/tex/assist/Arrow3.tga
 media/tex/assist/Arrow4.tga
 media/tex/assist/Arrow6.tga
 media/tex/bags/KeyRing-Bag-Icon.blp
+media/tex/bags/archive-rock.tga
 media/tex/bags/bag-highlight.tga
 media/tex/bags/bag-round-active.tga
 media/tex/bags/bag-round.tga
@@ -67,7 +68,16 @@ media/tex/bags/baghighlight2.blp
 media/tex/bags/bags-atlas.tga
 media/tex/bags/bagslotCutout.blp
 media/tex/bags/bagslots2x.blp
+media/tex/bags/bank-bag-bg.tga
+media/tex/bags/bank-bag-frame.tga
+media/tex/bags/bank-divider-left.tga
+media/tex/bags/bank-divider-mid.tga
+media/tex/bags/bank-divider-right.tga
 media/tex/bags/bank-empty.tga
+media/tex/bags/bank-lock.tga
+media/tex/bags/bank-rivet.tga
+media/tex/bags/bank-rock.tga
+media/tex/bags/bank-slot-bg.tga
 media/tex/bags/bigbag.blp
 media/tex/bags/bigbagHighlight.blp
 media/tex/bags/coin-left.tga

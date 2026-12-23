@@ -170,14 +170,94 @@ function I:Layout(list,grouped)
     return layout,headers,math.max(0,y+(col>0 and 42 or 0)-5)
 end
 
--- The live bank has one continuous grid. Only the read-only archive pages.
+-- 12-column bank grid: primary 12x2 slots first, then equipped
+-- bank bags grouped by bag ID and scrollable by whole rows.
 I.bankColumns=12
-function I:BankLayout(list,query)
+I.bankGridWidth=(I.bankColumns-1)*49+37
+function I:BankLayout(list,query,scrollRow)
     local columns=self.bankColumns
-    local view={positions={},hits=0,height=math.max(1,math.ceil(table.getn(list)/columns))*42-5}
-    for i,s in ipairs(list) do
-        view.positions[i]={data=s,x=math.mod(i-1,columns)*42,y=math.floor((i-1)/columns)*42}
-        if query and query~="" and s.icon and self:Matches(s,query) then view.hits=view.hits+1 end
+    local entries,bagEntry,byBag,hits={},{},{},0
+    local sizes=list.sizes or {}
+    for _,s in ipairs(list) do
+        byBag[s.bag]=byBag[s.bag] or {}
+        table.insert(byBag[s.bag],s)
+    end
+    local hasExtra,firstHit=false,nil
+    for _,bag in ipairs(self.bank) do
+        local cells=byBag[bag]
+        if cells and table.getn(cells)>0 then
+            if bag>=5 then
+                hasExtra=true
+                local name=GetBagName and GetBagName(bag)
+                local title="银行包 "..(bag-4)..(name and name~="" and ("  ·  "..name) or "")
+                table.insert(entries,{kind="header",bag=bag,h=18,gap=4,text=title})
+                bagEntry[bag]=table.getn(entries)
+            else
+                bagEntry[bag]=1
+            end
+            local row
+            for i,s in ipairs(cells) do
+                if math.mod(i-1,columns)==0 then
+                    row={kind="slots",bag=bag,h=37,gap=7,cells={}}
+                    table.insert(entries,row)
+                end
+                if query and query~="" and s.icon and self:Matches(s,query) then
+                    hits=hits+1
+                    firstHit=firstHit or table.getn(entries)
+                end
+                table.insert(row.cells,s)
+            end
+        end
+    end
+    local totalRows=table.getn(entries)
+    for i=1,totalRows do
+        local cur,nxt=entries[i],entries[i+1]
+        if cur.kind=="slots" and nxt and nxt.kind=="slots" and nxt.bag==cur.bag then
+            cur.rivets=math.max(0,math.min(table.getn(cur.cells),table.getn(nxt.cells))-1)
+        else
+            cur.rivets=0
+        end
+    end
+    local baseRows=math.max(1,math.ceil((sizes[-1] or 24)/columns))
+    local viewportH=hasExtra and 264 or (baseRows*44-7)
+    local maxScrollRow=1
+    if hasExtra and totalRows>1 then
+        local acc=0
+        maxScrollRow=totalRows
+        for i=totalRows,1,-1 do
+            local e=entries[i]
+            local add=e.h+(acc>0 and e.gap or 0)
+            if acc+add>viewportH and acc>0 then break end
+            acc=acc+add
+            maxScrollRow=i
+        end
+    end
+    if not scrollRow and firstHit then scrollRow=firstHit end
+    scrollRow=math.max(1,math.min(maxScrollRow,scrollRow or 1))
+    local view={
+        positions={},headers={},rivets={},hits=hits,height=viewportH,
+        hasExtra=hasExtra,scrollRow=scrollRow,maxScrollRow=maxScrollRow,
+        totalRows=math.max(1,totalRows),visibleRows=0,bagEntry=bagEntry,
+    }
+    local y=0
+    for i=scrollRow,totalRows do
+        local e=entries[i]
+        if y>0 and y+e.h>viewportH then break end
+        view.visibleRows=view.visibleRows+1
+        if e.kind=="header" then
+            table.insert(view.headers,{text=e.text,y=y+2})
+        else
+            for col,s in ipairs(e.cells) do
+                table.insert(view.positions,{data=s,x=(col-1)*49,y=y})
+            end
+            local nxt=entries[i+1]
+            if e.rivets>0 and nxt and (y+e.h+e.gap+nxt.h)<=viewportH then
+                for c=1,e.rivets do
+                    table.insert(view.rivets,{x=(c-1)*49+37,y=y+35})
+                end
+            end
+        end
+        y=y+e.h+e.gap
     end
     return view
 end

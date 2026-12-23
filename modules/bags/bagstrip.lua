@@ -94,6 +94,10 @@ function I:ToggleBagPin(w,id)
     if w.selectedBag==id then w.selectedBag=nil else w.selectedBag=id end
     -- Consume the hover preview on click. Unpinning must restore the grid
     -- immediately, even while the cursor is still over the same button.
+    if w==self.vault and w.selectedBag and w.bagEntry[id] then
+        w.scrollRow=w.bagEntry[id]
+        self.dirty=true
+    end
     self:HighlightBag(w)
     if PlaySound then PlaySound("BAGMENUBUTTONPRESS") end
 end
@@ -133,11 +137,32 @@ local function bagButton(w,id)
     bg:SetHeight(frame)
     bg:SetPoint("TOP",b,"TOP",0,0)
     bg:SetTexture(I.art.."bank-empty.tga")
+    if bank then
+        bg:SetTexture(I.art.."bank-bag-bg.tga")
+        b.emptyBag=b:CreateTexture(nil,"ARTWORK")
+        b.emptyBag:SetTexture("Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag")
+        b.emptyBag:SetAllPoints(bg)
+        b.emptyBag:SetAlpha(.65)
+        b.emptyBag:Hide()
+        b.red=b:CreateTexture(nil,"BORDER")
+        b.red:SetTexture(.65,.025,.025,.42)
+        -- Keep solid overlays inside the transparent corners of the metal rim.
+        b.red:SetWidth(frame-4)
+        b.red:SetHeight(frame-4)
+        b.red:SetPoint("CENTER",bg,"CENTER",0,0)
+        b.red:Hide()
+        b.lock=b:CreateTexture(nil,"ARTWORK")
+        b.lock:SetTexture(I.art.."bank-lock.tga")
+        b.lock:SetWidth(24)
+        b.lock:SetHeight(24)
+        b.lock:SetPoint("CENTER",b,"CENTER",0,0)
+        b.lock:Hide()
+    end
     b.icon:SetPoint("TOPLEFT",bg,"TOPLEFT",2,-2)
     b.icon:SetPoint("BOTTOMRIGHT",bg,"BOTTOMRIGHT",-2,2)
     local border=b:CreateTexture(nil,"OVERLAY")
     border:SetAllPoints(bg)
-    DFUI.ItemArt.Border(border,nil)
+    if bank then border:SetTexture(I.art.."bank-bag-frame.tga") else DFUI.ItemArt.Border(border,nil) end
     b.hover=b:CreateTexture(nil,"HIGHLIGHT")
     b.hover:SetAllPoints(bg)
     b.hover:SetTexture(DFUI:GetInfoOrCons("tex").."actionbars\\uiactionbariconframehighlight.tga")
@@ -146,7 +171,7 @@ local function bagButton(w,id)
     local pressed=b:CreateTexture(nil,"OVERLAY")
     pressed:SetTexture(0,0,0,.45)
     b:SetPushedTexture(pressed)
-    pressed:SetAllPoints(bg)
+    pressed:SetAllPoints(bank and b.red or bg)
     b.active=b:CreateTexture(nil,"OVERLAY")
     b.active:SetAllPoints(bg)
     b.active:SetTexture(DFUI:GetInfoOrCons("tex").."actionbars\\uiactionbariconframehighlight.tga")
@@ -156,6 +181,12 @@ local function bagButton(w,id)
     b.check=pinCheck(b,bg)
     b.space=text(b,"BOTTOM",0,1)
     b.symbol=I.Label(b,"TOP",0,-6)
+    if bank then
+        b.symbol:ClearAllPoints()
+        b.symbol:SetPoint("CENTER",b,"CENTER",0,0)
+        b.symbol:SetTextColor(1,.82,.2)
+        b.symbol:SetFontObject(GameFontNormalLarge)
+    end
     b:SetScript("OnEnter",function()
         if b.summary and b.summary.size>0 then I:HighlightBag(w,id) end
         w.hoveredBag=b
@@ -234,16 +265,7 @@ function I:CreateBagStrip(w)
     panel:SetWidth(bank and 287 or 230)
     panel:SetHeight(bank and 41 or 72)
     if bank then
-        panel:SetPoint("BOTTOM",w,"BOTTOM",0,32)
-        local bg=panel:CreateTexture(nil,"BACKGROUND")
-        bg:SetTexture(.04,.033,.025,.85)
-        bg:SetAllPoints(panel)
-        local divider=panel:CreateTexture(nil,"ARTWORK")
-        divider:SetTexture(DFUI:GetInfoOrCons("tex").."panels\\df\\professions\\divider.tga")
-        divider:SetTexCoord(0,272/512,0,12/16)
-        divider:SetWidth(390)
-        divider:SetHeight(10)
-        divider:SetPoint("BOTTOM",panel,"TOP",0,-2)
+        panel:SetWidth(282)
     else
         panel:SetPoint("TOP",panel:GetParent(),"TOP",0,-28)
         w.bagCount=text(panel,"TOPLEFT",5,-2)
@@ -260,7 +282,7 @@ function I:CreateBagStrip(w)
         if id~=-1 then
             local b=bagButton(w,id)
             w.bagSlots[id]=b
-            if bank then b:SetPoint("TOPLEFT",panel,"TOPLEFT",5+(id-5)*48,-2)
+            if bank then b:SetPoint("TOPLEFT",panel,"TOPLEFT",(id-5)*49,-2)
             else b:SetPoint("TOPLEFT",panel,"TOPLEFT",1+id*46,-18) end
         end
     end
@@ -398,7 +420,7 @@ function I:UpdateBagStrip(w,list,query)
     local purchased,full
     if bank then
         if GetNumBankSlots then purchased,full=GetNumBankSlots() end
-        w.purchased=purchased
+        w.purchased,w.full=purchased,full or (purchased and purchased>=6)
         w.equipped=w.numBags-(w.summaries[-1].size>0 and 1 or 0)
         w.barShown=self:BarExpanded()
         if not w.barShown then
@@ -424,6 +446,12 @@ function I:UpdateBagStrip(w,list,query)
         local bag=b.summary
         b.owned=not bank or bag.size>0 or (purchased and id<=purchased+4)
         b.buy=not b.owned and not full and purchased and id==purchased+5
+        if bank then
+            b:SetAlpha(1)
+            b.lock:Hide()
+            if b.owned then b.red:Hide() else b.red:Show() end
+            if b.owned and bag.size==0 then b.emptyBag:Show() else b.emptyBag:Hide() end
+        end
         if bag.size>0 then
             local inv=id>0 and inventorySlot(id)
             local path=(inv and GetInventoryItemTexture("player",inv)) or "Interface\\Icons\\INV_Misc_Bag_08"
@@ -441,13 +469,19 @@ function I:UpdateBagStrip(w,list,query)
                 b.space:SetText(b.capacity)
             end
             if b.hits then b.space:SetTextColor(.58,1,.7) else b.space:SetTextColor(.95,.91,.78) end
+        elseif bank then
+            b.icon:Hide()
+            b.hits,b.capacity=nil,nil
+            b.space:SetText("")
+            b.symbol:SetText(b.buy and "+" or "")
+            if not b.owned and not b.buy then b.lock:Show() end
         else
             b.icon:Hide()
             b.hits,b.capacity=nil,nil
-            b.symbol:SetText((b.owned or b.buy) and "+" or "-")
-            b.space:SetText(b.owned and "空位" or (b.buy and "购买" or "未购买"))
-            if b.owned then b.space:SetTextColor(.6,.85,1) else b.space:SetTextColor(1,.82,.25) end
-            b:SetAlpha((b.owned or b.buy) and 1 or .55)
+            b.symbol:SetText("+")
+            b.space:SetText("空位")
+            b.space:SetTextColor(.6,.85,1)
+            b:SetAlpha(1)
         end
         if w.hoveredBag==b then details(w,b) end
     end
@@ -457,5 +491,4 @@ function I:UpdateBagStrip(w,list,query)
         elseif GameTooltip:IsOwned(w.hudBag) then details(w,w.bagSlots[w.hudId],w.hudBag) end
     end
     self:UpdateBagRings(w)
-    return bank and 46 or 0
 end

@@ -116,6 +116,9 @@ function I:BankView(rescan)
         for id=5,10 do
             if IsBagOpen(id) then self.nativeClose(id) end
         end
+        w.scrollRow,w.lastQuery=1,nil
+        self:SetLargePortrait(w,"npc","Interface\\Icons\\INV_Box_01")
+        w.title:SetText((UnitExists and UnitExists("npc") and UnitName("npc")) or "银行")
         self.bankState={frame=BankFrame,scale=BankFrame:GetScale(),alpha=BankFrame:GetAlpha()}
         BankFrame:SetAlpha(0)
         BankFrame:SetScale(.001)
@@ -222,7 +225,11 @@ function I:Update(dt)
     elseif self.moneyDirty or self.cooldownsDirty then
         local money,items=self.moneyDirty,self.cooldownsDirty
         self.moneyDirty,self.cooldownsDirty=nil,nil
-        if money and self:Shown() then self:UpdatePack(self.pack) end
+        if money and (self:Shown() or self.bankState) then
+            local value=GetMoney() or 0
+            if self:Shown() then self:UpdateMoneyBar(self.pack,value) end
+            if self.bankState then self:UpdateMoneyBar(self.vault,value) end
+        end
         if items then
             cooldowns(self.pack)
             if self.bankState then self:PaintBank(cooldowns,self.vault) end

@@ -141,17 +141,19 @@ function I:HistoryKeys()
 end
 function I:HistoryPage(key,area,query,page)
     local snap=self.repo[key] and self.repo[key][area]
-    local items={}
-    if snap then
+    local items,total={},0
+    if snap and snap.slots then
+        total=table.getn(snap.slots)
         for _,s in ipairs(snap.slots) do
             if self:Matches(s,query) then table.insert(items,s) end
         end
     end
-    local pages=math.max(1,math.ceil(table.getn(items)/60))
+    local matched=table.getn(items)
+    local pages=math.max(1,math.ceil(matched/60))
     page=math.min(pages,math.max(1,page))
     local results={}
-    for i=(page-1)*60+1,math.min(page*60,table.getn(items)) do
+    for i=(page-1)*60+1,math.min(page*60,matched) do
         table.insert(results,items[i])
     end
-    return results,page,pages,snap and snap.stamp
+    return results,page,pages,snap and snap.stamp,snap~=nil,total,matched
 end

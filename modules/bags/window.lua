@@ -1,11 +1,5 @@
 local I=DFUI.Inventory
 local label=I.Label
-local function action(w,x,width,title,fn)
-    local b=DFUI.CreateActionButton(w,width,title,fn,21)
-    b:SetPoint("TOPLEFT",w,"TOPLEFT",x,-33)
-    return b
-end
-
 -- One drag only. Compare cursor and frame in the same unscaled coordinates.
 local function traceDrag(w)
     I.traceNextDrag=nil
@@ -38,8 +32,7 @@ local function traceDrag(w)
 end
 
 local function base(name,width,archive,close)
-    -- Inventory owns a compact portrait. Avoid the equipment panel's large socket.
-    local w=DFUI.CreatePaperDollFrame(name,UIParent,width,220,2)
+    local w=DFUI.CreatePaperDollFrame(name,UIParent,width,220,(archive or close) and 1 or 2)
     w:Hide()
     DFUI.SetWindowLayer(w)
     w:SetClampedToScreen(true)
@@ -73,13 +66,9 @@ local function base(name,width,archive,close)
     end)
     w.title=label(w,"TOP",0,-6)
     DFUI.StylePanelTitle(w,w.title)
-    w.title:SetWidth(archive and 350 or 300)
+    w.title:SetWidth(width-112)
     local exit=DFUI.CreateRedButton(w,"close",close or function() w:Hide() end)
     exit:SetPoint("TOPRIGHT",w,"TOPRIGHT",-3,-2)
-    if close or archive then
-        w.left=label(w,"BOTTOMLEFT",15,13)
-        w.right=label(w,"BOTTOMRIGHT",-15,13)
-    end
     w.parents,w.buttons,w.headers={},{},{}
     w:SetScript("OnHide",function()
         if w.moving then w:GetScript("OnDragStop")() end
@@ -128,12 +117,12 @@ function I:MakePack(oneStep)
     return w
 end
 function I:MakeVault()
-    local w=base("DFUIInventoryVault",self.bankColumns*42+10,false,function() CloseBankFrame() end)
+    local w=base("DFUIInventoryVault",self.bankGridWidth+62,false,function() CloseBankFrame() end)
     self.vault=w
     w:SetPoint("TOPLEFT",UIParent,"TOPLEFT",20,-32)
     w.title:SetText("银行")
-    self:Portrait(w,"Interface\\Icons\\INV_Box_01")
-    self:Search(w,w:GetWidth()-110,18,"TOPLEFT",62,-37)
+    self:Portrait(w,"Interface\\Icons\\INV_Box_01",true)
+    self:Search(w,110,20,"TOPRIGHT",-46,-34)
     self:VaultControls(w)
     return w
 end
@@ -142,22 +131,37 @@ function I:MakeArchive()
     self.archive=w
     w.archive=true
     w:SetPoint("CENTER",UIParent,"CENTER",0,0)
-    self:Search(w,127,20,"TOPLEFT",15,-33)
-    action(w,153,72,"换角色",function()
+    self:Portrait(w,"Interface\\Icons\\INV_Misc_Bag_08",true,true)
+    self:CreateRockBackdrop(w,"archive-rock")
+    self:Search(w,110,20,"TOPRIGHT",-14,-34)
+    label(w,"TOP",0,-36):SetText("历史记录 · 只读")
+    w.count=label(w,"TOPLEFT",14,-65)
+    w.character=label(w,"TOP",0,-87)
+    w.character:SetWidth(360)
+    w.character:SetHeight(16)
+    local switch=DFUI.CreateActionButton(w,96,"切换角色",function()
         local keys=self:HistoryKeys()
         for i,key in ipairs(keys) do
             if key==w.key then w.key=keys[i+1] or keys[1] break end
         end
         w.page=1
         self.dirty=true
-    end)
-    w.areaButton=action(w,231,64,"银行",function()
-        w.area=w.area=="bank" and "bags" or "bank"
-        w.page=1
-        self.dirty=true
-    end)
-    w.prev=action(w,301,54,"上页",function() w.page=w.page-1 self.dirty=true end)
-    w.next=action(w,361,54,"下页",function() w.page=w.page+1 self.dirty=true end)
+    end,21)
+    switch:SetPoint("TOPRIGHT",w,"TOPRIGHT",-14,-61)
+    w.switch=switch
+    local divider=self:CreateDivider(w,408,10,.75)
+    divider:SetPoint("BOTTOM",w,"BOTTOM",0,61)
+    w.prev=DFUI.CreateActionButton(w,64,"上页",function() w.page=w.page-1 self.dirty=true end,21)
+    w.next=DFUI.CreateActionButton(w,64,"下页",function() w.page=w.page+1 self.dirty=true end,21)
+    w.prev:SetPoint("BOTTOM",w,"BOTTOM",-90,34)
+    w.next:SetPoint("BOTTOM",w,"BOTTOM",90,34)
+    w.pages=label(w,"BOTTOM",0,38)
+    w.stamp=label(w,"BOTTOM",0,11)
+    local function tab(area,title)
+        return w:AddTab(title,function() w.area,w.page=area,1 self.dirty=true end,88)
+    end
+    w.bankTab=tab("bank","银行")
+    w.packTab=tab("bags","背包")
     return w
 end
 function I:OpenHistory(area)
@@ -167,6 +171,9 @@ function I:OpenHistory(area)
     end
     local w=self.archive or self:MakeArchive()
     w.key,w.area,w.page=self.key,area,1
+    w.selectedTab:SetSelected(false)
+    w.selectedTab=area=="bank" and w.bankTab or w.packTab
+    w.selectedTab:SetSelected(true)
     w.filter:SetText("")
     w:Show()
     self.dirty=true
@@ -182,7 +189,7 @@ local function fit(w,height)
     local bank=w==I.vault
     local span=w:GetWidth()
     if dual then span=vault:GetWidth()+18+430 end
-    local bottom=w==I.pack and 88 or 20
+    local bottom=w==I.pack and 88 or (w.archive and 36 or 20)
     local hud=MainMenuBarBackpackButton
     if w==I.pack and not w.moved and hud and hud:IsVisible() then
         -- The HUD can be scaled and moved independently of the inventory.
@@ -196,7 +203,16 @@ local function fit(w,height)
     if dual and not bank then scale=math.min(scale,(screen-52)/vault:GetHeight()) end
     w:SetHeight(height)
     w:SetScale(scale)
-    if w.archive or w.moving then return end
+    if w.moving then return end
+    if w.archive then
+        -- Bottom tabs extend 30 units beyond the draggable frame.
+        if w.moved and w:GetBottom() and w:GetBottom()<32 then
+            local left=w:GetLeft()
+            w:ClearAllPoints()
+            w:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",left,32)
+        end
+        return
+    end
     local left,top
     if w.moved then left,top=w:GetLeft(),w:GetTop() end
     -- The 20-unit default margin must not push a manually placed pack back.
@@ -227,12 +243,14 @@ function I:Render(w,list)
     local positions,headers,height
     local x,y=8,pack and 75 or 64
     if w.archive then
-        local pages,stamp
-        list,w.page,pages,stamp=self:HistoryPage(w.key,w.area,query,w.page)
-        w.title:SetText(w.key.." · "..(w.area=="bank" and "银行" or "背包"))
-        w.areaButton:SetLabel(w.area=="bank" and "背包" or "银行")
-        w.left:SetText(stamp and ("只读 · "..stamp) or "尚无快照")
-        w.right:SetText(w.page.." / "..pages)
+        local pages,stamp,exists,total,matched
+        list,w.page,pages,stamp,exists,total,matched=self:HistoryPage(w.key,w.area,query,w.page)
+        w.title:SetText((w.area=="bank" and "银行" or "背包").." · 历史库存")
+        w.character:SetText(w.key)
+        w.count:SetText("已记录 "..total.." 件"..(query~="" and ("  ·  匹配 "..matched.." 件") or ""))
+        w.stamp:SetText(not exists and "尚无快照" or (stamp and stamp~="" and ("记录时间  "..stamp) or "记录时间未知"))
+        w.pages:SetText(w.page.." / "..pages)
+        y=110
         w.prev:SetEnabledDF(w.page>1)
         w.next:SetEnabledDF(w.page<pages)
         query=""
@@ -244,23 +262,32 @@ function I:Render(w,list)
         end
     end
     if w==self.vault then
-        local view=self:BankLayout(list,query)
-        positions,headers=view.positions,{}
-        y=68
-        height=y+view.height+34+self:UpdateBagStrip(w,list,query)
-        self:UpdateVault(w,view,query)
+        self:UpdateBagStrip(w,list,query)
+        if query~=w.lastQuery then w.lastQuery,w.scrollRow=query,nil end
+        local view=self:BankLayout(list,query,w.scrollRow)
+        positions,headers=view.positions,view.headers
+        x,y=(w:GetWidth()-self.bankGridWidth)/2,92
+        height=self:UpdateVault(w,view,query,x,y)
     else
         positions,headers,height=self:Layout(list,grouped)
         if pack then self:UpdateBagStrip(w,list,query) end
-        height=math.max(height,37)+(pack and (75+12+w.money:GetHeight()) or 100)
+        if w.archive then
+            -- Keep paging controls stationary even on an empty or partial page.
+            height=y+6*42-5+80
+        else
+            height=math.max(height,37)+y+12+w.money:GetHeight()
+            w.specialBags={}
+        end
     end
     fit(w,height)
+    if w.rockBackdrop then w.rockBackdrop:SyncSize(w:GetWidth(),height) end
     for _,h in ipairs(w.headers) do h:Hide() end
     for i,group in ipairs(headers) do
         local h=w.headers[i] or label(w,"TOPLEFT",x,-y)
         w.headers[i]=h
         h:ClearAllPoints()
         h:SetPoint("TOPLEFT",w,"TOPLEFT",x,-y-group.y)
+        if w==self.vault then h:SetWidth(self.bankGridWidth) h:SetHeight(16) h:SetJustifyH("LEFT") end
         h:SetText(group.text)
         h:Show()
     end

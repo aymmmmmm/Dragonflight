@@ -158,10 +158,12 @@ local function createArchive(window,name)
         local s=btn.record
         if not s then return end
         GameTooltip:SetOwner(btn,"ANCHOR_RIGHT")
-        local _,_,item=string.find(s.link,"(item:[^|]+)")
-        if item then GameTooltip:SetHyperlink(item) else GameTooltip:SetText(s.name) end
+        local _,_,item=string.find(s.link or "","(item:[^|]+)")
+        if item then GameTooltip:SetHyperlink(item) else GameTooltip:SetText(s.name or "?") end
         itemDetails(s)
-        GameTooltip:AddLine("只读快照  "..s.bag.." / "..s.slot,.6,.8,1)
+        if s.bag and s.slot then
+            GameTooltip:AddLine("历史位置  "..s.bag.." / "..s.slot,.6,.8,1)
+        end
         GameTooltip:Show()
     end)
     btn:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -188,11 +190,20 @@ function I:Slot(window,s,index,lookupOnly)
         DFUI.Typography.Count(count)
     end
     btn:SetNormalTexture("")
+    local bankStyle=window==self.vault or window.archive
+    if bankStyle then
+        local well=btn:CreateTexture(nil,"BACKGROUND")
+        well:SetTexture(self.art.."bank-slot-bg.tga")
+        well:SetPoint("TOPLEFT",btn,"TOPLEFT",-6,5)
+        well:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",6,-7)
+        btn.slotWell=well
+    end
     local bg=btn:CreateTexture(nil,"BORDER")
-    bg:SetTexture(self.art..(window==self.vault and "bank-empty.tga" or "empty.tga"))
+    bg:SetTexture(self.art..(bankStyle and "bank-bag-bg.tga" or "empty.tga"))
     -- 框角本身带透明过渡。底纹与图标同样内收一格，避免实色方底露出四角。
     bg:SetPoint("TOPLEFT",btn,"TOPLEFT",1,-1)
     bg:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",-1,1)
+    btn.bg=bg
     btn.iconDF:ClearAllPoints()
     btn.iconDF:SetPoint("TOPLEFT",btn,"TOPLEFT",1,-1)
     btn.iconDF:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",-1,1)
@@ -245,7 +256,19 @@ function I:Paint(window,btn,s,query)
     if s.icon then
         art.Icon(btn.iconDF)
         btn.iconDF:Show()
-    else btn.iconDF:Hide() end
+        if btn.bg then btn.bg:SetVertexColor(1,1,1) end
+    else
+        btn.iconDF:Hide()
+        if btn.bg then
+            local special=false
+            if window==self.pack and s.bag and s.bag>0 then
+                local cache=window.specialBags
+                if cache[s.bag]==nil then cache[s.bag]=(self:BagFamily(s.bag) or 0)~=0 end
+                special=cache[s.bag]
+            end
+            if special then btn.bg:SetVertexColor(.72,.86,1) else btn.bg:SetVertexColor(1,1,1) end
+        end
+    end
     local quality=s.icon and self:Enhance("qualityBorders") and s.quality or nil
     -- 空槽、未识别和关闭品质时共用中性框。首次创建也要绘制。
     if not btn.trimReady or btn.trimQuality~=quality then

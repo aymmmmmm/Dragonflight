@@ -56,6 +56,103 @@ function I:UpdateReturnButton()
     self.returnButton:Show()
 end
 
+function I:FormatGold(n)
+    local s=tostring(math.floor(tonumber(n) or 0))
+    local k
+    while true do
+        s,k=string.gsub(s,"^(%d+)(%d%d%d)","%1,%2")
+        if k==0 then break end
+    end
+    return s
+end
+
+function I:CreateDivider(parent,width,height,alpha)
+    local h=height or 10
+    local f=CreateFrame("Frame",nil,parent)
+    f:SetWidth(width)
+    f:SetHeight(h)
+    local function piece(name)
+        local t=f:CreateTexture(nil,"ARTWORK")
+        t:SetTexture(self.art.."bank-divider-"..name..".tga")
+        if alpha then t:SetAlpha(alpha) end
+        return t
+    end
+    local left,mid,right=piece("left"),piece("mid"),piece("right")
+    left:SetWidth(h) left:SetHeight(h)
+    left:SetPoint("LEFT",f,"LEFT",0,0)
+    right:SetWidth(h) right:SetHeight(h)
+    right:SetPoint("RIGHT",f,"RIGHT",0,0)
+    mid:SetHeight(h)
+    mid:SetPoint("LEFT",left,"RIGHT",0,0)
+    mid:SetPoint("RIGHT",right,"LEFT",0,0)
+    f.left,f.mid,f.right=left,mid,right
+    return f
+end
+
+-- Tile a 256x256 seamless stone texture strictly inside [0,1] UVs so 1.12/DXVK
+-- never clamps edges or shows rectangular patch seams as the window resizes.
+function I:CreateRockBackdrop(w,file,topInset,bottomInset)
+    if w.Bg then w.Bg:Hide() end
+    local holder=CreateFrame("Frame",nil,w)
+    holder:SetFrameLevel(w:GetFrameLevel())
+    local topY=topInset or 20
+    local botY=bottomInset or 4
+    holder:SetPoint("TOPLEFT",w,"TOPLEFT",2,-topY)
+    holder:SetPoint("BOTTOMRIGHT",w,"BOTTOMRIGHT",-3,botY)
+    local tiles={}
+    local columns=math.ceil((w:GetWidth()-5)/256)
+    for row=1,3 do
+        tiles[row]={}
+        for col=1,columns do
+            local t=holder:CreateTexture(nil,"BACKGROUND")
+            t:SetTexture(self.art..file..".tga")
+            tiles[row][col]=t
+        end
+    end
+    local function shade(point,rel,wSize,hSize,horiz,a1,a2)
+        local s=holder:CreateTexture(nil,"BORDER")
+        s:SetTexture("Interface\\Buttons\\WHITE8X8")
+        if wSize then s:SetWidth(wSize) end
+        if hSize then s:SetHeight(hSize) end
+        s:SetPoint(point,holder,point,0,0)
+        s:SetPoint(rel,holder,rel,0,0)
+        s:SetGradientAlpha(horiz and "HORIZONTAL" or "VERTICAL",0,0,0,a1,0,0,0,a2)
+    end
+    shade("TOPLEFT","TOPRIGHT",nil,16,false,0,.52)
+    shade("BOTTOMLEFT","BOTTOMRIGHT",nil,16,false,.52,0)
+    shade("TOPLEFT","BOTTOMLEFT",16,nil,true,.48,0)
+    shade("TOPRIGHT","BOTTOMRIGHT",16,nil,true,0,.48)
+    function holder:SyncSize(winW,winH)
+        local innerW=math.max(1,(winW or w:GetWidth())-5)
+        local innerH=math.max(1,(winH or w:GetHeight())-topY-botY)
+        local y=0
+        for row=1,3 do
+            local remH=innerH-y
+            local th=math.min(256,math.max(0,remH))
+            local x=0
+            for col=1,columns do
+                local t=tiles[row][col]
+                local remW=innerW-x
+                local tw=math.min(256,math.max(0,remW))
+                if tw>0 and th>0 then
+                    t:ClearAllPoints()
+                    t:SetPoint("TOPLEFT",holder,"TOPLEFT",x,-y)
+                    t:SetWidth(tw)
+                    t:SetHeight(th)
+                    t:SetTexCoord(0,tw/256,0,th/256)
+                    t:Show()
+                else
+                    t:Hide()
+                end
+                x=x+256
+            end
+            y=y+256
+        end
+    end
+    w.rockBackdrop=holder
+    return holder
+end
+
 function I:Search(w,width,height,point,x,y)
     local e=CreateFrame("EditBox",w:GetName().."Filter",w)
     w.filter=e
@@ -67,7 +164,7 @@ function I:Search(w,width,height,point,x,y)
     e:SetAutoFocus(false)
     local hint,clear=DFUI.StylePanelSearch(e,DFUI.Typography.body)
     e.clear=clear
-    hint:SetText(width>120 and "搜索物品" or "搜索")
+    hint:SetText("搜索")
     local function reset()
         e:ClearFocus()
         e:SetText("")
@@ -127,7 +224,7 @@ function I:SortButton(w,bank)
     w.sort=b
     b:SetWidth(28)
     b:SetHeight(26)
-    b:SetPoint("TOPRIGHT",w,"TOPRIGHT",-9,-34)
+    b:SetPoint("TOPRIGHT",w,"TOPRIGHT",bank and -12 or -9,bank and -31 or -34)
     b:SetNormalTexture(self.art.."sort-up.tga")
     b:SetPushedTexture(self.art.."sort-down.tga")
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
@@ -142,45 +239,66 @@ function I:SortButton(w,bank)
     b:SetScript("OnLeave",leave)
     b:SetScript("OnClick",function() I:StartSort(false,nil,nil,bank) end)
 end
-function I:PackControls(w)
-    self:SortButton(w)
+function I:CreateCoinStrip(w)
     local bar=CreateFrame("Frame",nil,w)
     bar:SetPoint("BOTTOMLEFT",w,"BOTTOMLEFT",8,8)
     bar:SetPoint("BOTTOMRIGHT",w,"BOTTOMRIGHT",-8,8)
     bar:SetHeight(18)
+    local leftCap=texture(bar,"BACKGROUND","coin-left",8,18,"LEFT",0,0)
+    local rightCap=texture(bar,"BACKGROUND","coin-right",8,18,"RIGHT",0,0)
+    local midCap=bar:CreateTexture(nil,"BACKGROUND")
+    midCap:SetTexture(self.art.."coin-middle.tga")
+    midCap:SetHeight(18)
+    midCap:SetPoint("LEFT",leftCap,"RIGHT",0,0)
+    midCap:SetPoint("RIGHT",rightCap,"LEFT",0,0)
+    bar.leftCap,bar.midCap,bar.rightCap=leftCap,midCap,rightCap
+    return bar
+end
+function I:CreateMoneyBar(w,withCapacity)
+    local bar=self:CreateCoinStrip(w)
     w.money=bar
-    texture(bar,"BACKGROUND","coin-left",8,18,"LEFT",0,0)
-    texture(bar,"BACKGROUND","coin-middle",398,18,"CENTER",0,0)
-    texture(bar,"BACKGROUND","coin-right",8,18,"RIGHT",0,0)
-    w.left=label(bar,"LEFT",8,0)
-    -- Use the space between capacity and money only while a bag is pinned.
-    local unpin=CreateFrame("Button",nil,bar)
-    w.unpin=unpin
-    unpin:SetWidth(104)
-    unpin:SetHeight(18)
-    unpin:SetPoint("CENTER",bar,"CENTER",-17,0)
-    unpin.caption=unpin:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    unpin.caption:SetPoint("CENTER",unpin,"CENTER",-7,0)
-    texture(unpin,"ARTWORK","search-clear",10,10,"RIGHT",-4,0)
-    unpin:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight","ADD")
-    unpin:SetScript("OnEnter",function() tooltip(unpin,"取消固定高亮","保留当前搜索条件") end)
-    unpin:SetScript("OnLeave",leave)
-    unpin:SetScript("OnClick",function()
-        if w.selectedBag then leave() I:ToggleBagPin(w,w.selectedBag) end
-    end)
-    unpin:Hide()
+    if withCapacity then
+        w.left=label(bar,"LEFT",8,0)
+        -- Use the space between capacity and money only while a bag is pinned.
+        local unpin=CreateFrame("Button",nil,bar)
+        w.unpin=unpin
+        unpin:SetWidth(104)
+        unpin:SetHeight(18)
+        unpin:SetPoint("CENTER",bar,"CENTER",-36,0)
+        unpin.caption=unpin:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        unpin.caption:SetPoint("CENTER",unpin,"CENTER",-7,0)
+        texture(unpin,"ARTWORK","search-clear",10,10,"RIGHT",-4,0)
+        unpin:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight","ADD")
+        unpin:SetScript("OnEnter",function() tooltip(unpin,"取消固定高亮","保留当前搜索条件") end)
+        unpin:SetScript("OnLeave",leave)
+        unpin:SetScript("OnClick",function()
+            if w.selectedBag then leave() I:ToggleBagPin(w,w.selectedBag) end
+        end)
+        unpin:Hide()
+    end
     for i,key in ipairs({"copper","silver","gold"}) do
-        local x=-6-(i-1)*48
+        local x=-6-(i-1)*44
         texture(bar,"ARTWORK",key,14,14,"RIGHT",x,0)
         bar[key]=label(bar,"RIGHT",x-17,0)
         bar[key]:SetTextColor(1,.97,.9)
     end
+    return bar
 end
-function I:UpdatePack(w)
-    local v=GetMoney()
-    w.money.gold:SetText(math.floor(v/10000))
+function I:UpdateMoneyBar(w,value)
+    if not w or not w.money then return end
+    local v=value or GetMoney() or 0
+    local g=math.floor(v/10000)
+    w.money.rawGold=g
+    w.money.gold:SetText(g>=1000 and self:FormatGold(g) or g)
     w.money.silver:SetText(math.mod(math.floor(v/100),100))
     w.money.copper:SetText(math.mod(v,100))
+end
+function I:PackControls(w)
+    self:SortButton(w)
+    self:CreateMoneyBar(w,true)
+end
+function I:UpdatePack(w)
+    self:UpdateMoneyBar(w)
     w.sort.stop:SetText(self.job and "停" or "")
 end
 
@@ -543,23 +661,68 @@ function I:Menu(w,exclude)
     if not m.moving then placeMenu(m) end
     m.cover:Show()
 end
-function I:Portrait(w,icon)
-    -- HeldBagLayout: use the small socket built into the metal corner.
-    -- This is the 512x512 atlas already bound by CreatePaperDollFrame.
-    w.edges[1]:SetTexCoord(1/512,151/512,305/512,455/512)
-    local portrait=w:CreateTexture(nil,"ARTWORK")
-    w.portrait=portrait
-    local size=DFUI.ItemArt.Portrait(portrait,icon,36)
-    portrait:SetWidth(size)
-    portrait:SetHeight(size)
-    -- 小金圈圆心在裁片 (54,67)，相对窗口左上角为 (14,17.5)。
-    portrait:SetPoint("TOPLEFT",w,"TOPLEFT",14-size/2,size/2-17.5)
+function I:SetLargePortrait(w,unit,fallback)
+    local p=w.portrait
+    if not p then return end
+    local usedUnit=false
+    if unit and SetPortraitTexture and UnitExists and UnitExists(unit) then
+        p:SetTexCoord(0,1,0,1)
+        local ok,res=pcall(SetPortraitTexture,p,unit)
+        usedUnit=ok and res~=false and res~=0 and p:GetTexture()~=nil
+    end
+    local size=56
+    if not usedUnit then
+        size=DFUI.ItemArt.Portrait(p,fallback,56)
+    end
+    p:SetWidth(size)
+    p:SetHeight(size)
+    p:ClearAllPoints()
+    p:SetPoint("CENTER",w.edges[1],"CENTER",.75,-.75)
+    p.isUnitPortrait=usedUnit
+end
+function I:Portrait(w,icon,largeSocket,readOnly)
+    local portrait=w.portrait
+    if largeSocket then
+        if not portrait then
+            portrait=w:CreateTexture(nil,"ARTWORK")
+            w.portrait=portrait
+        end
+        self:SetLargePortrait(w,nil,icon)
+    else
+        -- HeldBagLayout: use the small socket built into the metal corner.
+        -- This is the 512x512 atlas already bound by CreatePaperDollFrame.
+        w.edges[1]:SetTexCoord(1/512,151/512,305/512,455/512)
+        portrait=w:CreateTexture(nil,"ARTWORK")
+        w.portrait=portrait
+        local size=DFUI.ItemArt.Portrait(portrait,icon,36)
+        portrait:SetWidth(size)
+        portrait:SetHeight(size)
+        -- 小金圈圆心在裁片 (54,67)，相对窗口左上角为 (14,17.5)。
+        portrait:SetPoint("TOPLEFT",w,"TOPLEFT",14-size/2,size/2-17.5)
+    end
+    if readOnly then
+        local title=CreateFrame("Button",nil,w)
+        w.titleButton=title
+        title:SetPoint("TOPLEFT",w,"TOPLEFT",52,-1)
+        title:SetPoint("TOPRIGHT",w,"TOPRIGHT",-24,-1)
+        title:SetHeight(20)
+        title:RegisterForDrag("LeftButton")
+        title:SetScript("OnDragStart",w:GetScript("OnDragStart"))
+        title:SetScript("OnDragStop",w:GetScript("OnDragStop"))
+        return
+    end
 
     local b=CreateFrame("Button",nil,w)
     w.avatar=b
-    b:SetWidth(50)
-    b:SetHeight(40)
-    b:SetPoint("CENTER",portrait,"CENTER",3,-3)
+    if largeSocket then
+        b:SetWidth(58)
+        b:SetHeight(58)
+        b:SetPoint("CENTER",w.edges[1],"CENTER",.75,-.75)
+    else
+        b:SetWidth(50)
+        b:SetHeight(40)
+        b:SetPoint("CENTER",portrait,"CENTER",3,-3)
+    end
     -- bags-roundhighlight (element 3841). Use the coordinates of the
     -- bundled 969828 atlas, not the differently packed Camelot build.
     -- Keep the additive light inside the OVERLAY corner, above the icon.
@@ -567,9 +730,11 @@ function I:Portrait(w,icon)
     b.glow=glow
     glow:SetTexture(self.art.."bags-atlas.tga")
     glow:SetTexCoord(209/512,245/512,212/256,248/256)
-    glow:SetWidth(36)
-    glow:SetHeight(36)
-    glow:SetPoint("CENTER",b,"CENTER",-3,3)
+    local glowSize=largeSocket and 54 or 36
+    glow:SetWidth(glowSize)
+    glow:SetHeight(glowSize)
+    if largeSocket then glow:SetPoint("CENTER",b,"CENTER",0,0)
+    else glow:SetPoint("CENTER",b,"CENTER",-3,3) end
     glow:SetBlendMode("ADD")
     function b:SetMenuActive(active)
         self.menuActive=active
@@ -596,7 +761,7 @@ function I:Portrait(w,icon)
         local pack=w==I.pack
         GameTooltip:SetOwner(b,pack and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
         local key=pack and GetBindingKey and GetBindingKey("TOGGLEBACKPACK")
-        local name=pack and (BACKPACK_TOOLTIP or "行囊") or "银行"
+        local name=pack and (BACKPACK_TOOLTIP or "行囊") or (w.title and w.title:GetText() or "银行")
         GameTooltip:SetText(name..(key and (" |cffffd200("..key..")|r") or ""),1,1,1)
         GameTooltip:AddLine(pack and (CLICK_BAG_SETTINGS or "点击打开背包设置") or "点击管理银行包位",1,.82,0)
         GameTooltip:Show()
@@ -605,7 +770,7 @@ function I:Portrait(w,icon)
     -- the close button. A release after dragging must not open the menu.
     local title=CreateFrame("Button",nil,w)
     w.titleButton=title
-    title:SetPoint("TOPLEFT",w,"TOPLEFT",35,-1)
+    title:SetPoint("TOPLEFT",w,"TOPLEFT",largeSocket and 52 or 35,-1)
     title:SetPoint("TOPRIGHT",w,"TOPRIGHT",-24,-1)
     title:SetHeight(20)
     local function bind(button)
