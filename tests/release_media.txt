@@ -248,6 +248,16 @@ media/tex/character/doll-undo.tga
 media/tex/character/doll-up.tga
 media/tex/character/doll-zoomin.tga
 media/tex/character/doll-zoomout.tga
+media/tex/character/dress-druid.tga
+media/tex/character/dress-hunter.tga
+media/tex/character/dress-mage.tga
+media/tex/character/dress-paladin.tga
+media/tex/character/dress-panel.tga
+media/tex/character/dress-priest.tga
+media/tex/character/dress-rogue.tga
+media/tex/character/dress-shaman.tga
+media/tex/character/dress-warlock.tga
+media/tex/character/dress-warrior.tga
 media/tex/character/fill-blue.tga
 media/tex/character/fill-green.tga
 media/tex/character/fill-red.tga

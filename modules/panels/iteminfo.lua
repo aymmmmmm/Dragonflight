@@ -217,7 +217,7 @@ function T:Bind(paper,inspect)
         f.summary:SetShadowOffset(1,-1)
         f:SetWidth(208)
         local shade=f:CreateTexture(nil,"BACKGROUND")
-        shade:SetTexture(0,0,0,.58)
+        shade:SetTexture(0,0,0,.16)
         shade:SetAllPoints(f)
         f.shade=shade
         f:SetHeight(18)

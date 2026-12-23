@@ -41,6 +41,7 @@ end
 local LEFT,WIDTH,HEIGHT=338,202,424
 local slotLabels={"头部","颈部","肩部","衬衫","胸部","腰部","腿部","脚部","手腕","手套",
     "戒指 1","戒指 2","饰品 1","饰品 2","披风","主手","副手","远程 / 圣物","战袍"}
+E.slotLabels=slotLabels
 
 local function label(parent,size)
     local text=parent:CreateFontString(nil,"OVERLAY")
@@ -81,7 +82,7 @@ function DFUI.StyleCharacterInset(inset)
     shade:SetAllPoints(inset)
 end
 
-local function raceScene(art,rim,unit,muted)
+local function raceScene(art,rim,unit)
     local _,token=UnitRace(unit)
     local race=string.gsub(string.lower(token or "human"),"[%s_]","")
     if race=="highelf" then race="bloodelf" end
@@ -89,19 +90,16 @@ local function raceScene(art,rim,unit,muted)
     local shade={human=.7,dwarf=.7,gnome=.7,nightelf=.6,orc=.6,scourge=.3,
         tauren=.7,troll=.6,goblin=.6,bloodelf=.8}
     if not shade[race] then race="human" end
-    local light=1-shade[race]
     art:SetTexture(DOLL.."scene-"..race..".tga")
     art:SetTexCoord(0,231/256,0,320/512)
-    if muted and art.SetDesaturated then art:SetDesaturated(true) end
-    if muted then
-        -- Some 1.12 clients ignore RGB tint on a desaturated texture.
-        -- Shade the scene in its own frame, below the model and equipment.
-        local wash=art:GetParent():CreateTexture(nil,"BORDER")
-        wash:SetAllPoints(art)
-        wash:SetTexture(0,0,0,shade[race])
-    else
-        art:SetVertexColor(light,light,light,1)
+    if art.SetDesaturated then art:SetDesaturated(true) end
+    -- 10.1 InspectPaperDollFrame also desaturates the race scene. Reuse the
+    -- shade across target swaps; only the background is below the 3D model.
+    if not rim.sceneShade then
+        rim.sceneShade=art:GetParent():CreateTexture(nil,"BORDER")
+        rim.sceneShade:SetAllPoints(art)
     end
+    rim.sceneShade:SetTexture(0,0,0,shade[race])
     local file=classBackground(unit)
     for _,edge in ipairs(rim.trim) do edge:SetTexture(file) end
 end
@@ -207,38 +205,22 @@ local function bindModelDrag(model,rim)
     return stop
 end
 
-local function setupModel(left,art,inspect)
-    local model=inspect and InspectModelFrame or CharacterModelFrame
-    local level=inspect and InspectLevelText or CharacterLevelText
-    model:ClearAllPoints()
-    model:SetWidth(231)
-    model:SetHeight(320)
-    model:SetPoint("TOP",left,"TOP",0,-66)
-    model:SetFrameLevel(left:GetFrameLevel()+1)
-    art:SetAllPoints(model)
-    local rim=modelBorder(model)
+function DFUI.BindModelControls(model,rim,home)
     local controlsLevel=rim:GetFrameLevel()+1
-    level:ClearAllPoints()
-    level:SetPoint("CENTER",left,"TOP",0,inspect and -32 or -37)
-
-    local stopDrag=not inspect and bindModelDrag(model,rim)
-    -- Start half a wheel step closer. Preserve the original limits and Inspect camera.
-    local home=inspect and 0 or .5
+    local stopDrag=bindModelDrag(model,rim)
     local zoom=home
     local function adjust(direction)
         zoom=math.max(-3,math.min(6,zoom+direction))
         model:SetPosition(zoom*.22,0,-zoom*.035)
     end
-    if not inspect then
-        HookScript(model,"OnShow",function() adjust(0) end)
-        if model:IsVisible() then adjust(0) end
-    end
+    HookScript(model,"OnShow",function() adjust(0) end)
+    if model:IsVisible() then adjust(0) end
     model:EnableMouseWheel(true)
     model:SetScript("OnMouseWheel",function() adjust(arg1) end)
     -- Keep both original button parents and click handlers for Model_OnUpdate.
     local buttons={CreateFrame("Button",nil,model),CreateFrame("Button",nil,model),
-        inspect and InspectModelFrameRotateLeftButton or CharacterModelFrameRotateLeftButton,
-        inspect and InspectModelFrameRotateRightButton or CharacterModelFrameRotateRightButton,CreateFrame("Button",nil,model)}
+        getglobal(model:GetName().."RotateLeftButton"),getglobal(model:GetName().."RotateRightButton"),
+        CreateFrame("Button",nil,model)}
     local function control(b,index,name,glyph)
         b.tabName=name
         b:ClearAllPoints()
@@ -264,26 +246,15 @@ local function setupModel(left,art,inspect)
     buttons[1]:SetScript("OnClick",function() adjust(1) end)
     buttons[2]:SetScript("OnClick",function() adjust(-1) end)
     local function reset()
-        if stopDrag then
-            stopDrag()
-            if type(model.rotation)=="number" then model.rotation=0 end
-        end
+        stopDrag()
+        if type(model.rotation)=="number" then model.rotation=0 end
         zoom=home
         adjust(0)
         model:SetFacing(0)
     end
     buttons[5]:SetScript("OnClick",reset)
-    if inspect then
-        local function showTarget()
-            raceScene(art,rim,InspectFrame.unit or "target")
-            reset()
-        end
-        HookScript(InspectPaperDollFrame,"OnShow",showTarget)
-        if InspectPaperDollFrame:IsVisible() then showTarget() end
-    else
-        raceScene(art,rim,"player",true)
-        -- Moving from the model onto a child button also fires OnLeave.
-        -- Test the whole stage, never replace the native drag/rotation update.
+    -- Moving from the model onto a child button also fires OnLeave.
+    if MouseIsOver then
         local function tools(show)
             for _,button in ipairs(buttons) do
                 if show then button:Show() else button:Hide() end
@@ -292,13 +263,37 @@ local function setupModel(left,art,inspect)
         local function out()
             if not MouseIsOver(model) then tools(false) end
         end
-        if MouseIsOver then
-            HookScript(model,"OnEnter",function() tools(true) end)
-            HookScript(model,"OnLeave",out)
-            HookScript(model,"OnHide",function() tools(false) end)
-            for _,button in ipairs(buttons) do HookScript(button,"OnLeave",out) end
-            tools(false)
+        HookScript(model,"OnEnter",function() tools(true) end)
+        HookScript(model,"OnLeave",out)
+        HookScript(model,"OnHide",function() tools(false) end)
+        for _,button in ipairs(buttons) do HookScript(button,"OnLeave",out) end
+        tools(false)
+    end
+    return reset,controlsLevel
+end
+
+local function setupModel(left,art,inspect)
+    local model=inspect and InspectModelFrame or CharacterModelFrame
+    local level=inspect and InspectLevelText or CharacterLevelText
+    model:ClearAllPoints()
+    model:SetWidth(231)
+    model:SetHeight(320)
+    model:SetPoint("TOP",left,"TOP",0,-66)
+    model:SetFrameLevel(left:GetFrameLevel()+1)
+    art:SetAllPoints(model)
+    local rim=modelBorder(model)
+    level:ClearAllPoints()
+    level:SetPoint("CENTER",left,"TOP",0,inspect and -32 or -37)
+    local reset,controlsLevel=DFUI.BindModelControls(model,rim,inspect and 0 or .5)
+    if inspect then
+        local function showTarget()
+            raceScene(art,rim,InspectFrame.unit or "target")
+            reset()
         end
+        HookScript(InspectPaperDollFrame,"OnShow",showTarget)
+        if InspectPaperDollFrame:IsVisible() then showTarget() end
+    else
+        raceScene(art,rim,"player")
     end
     return controlsLevel
 end

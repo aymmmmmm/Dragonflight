@@ -2856,6 +2856,8 @@ do
     CreateFrame("Frame","InspectLevelText",paper)
     local model=CreateFrame("Frame","InspectModelFrame",paper)
     function model:SetPosition(x) self.zoom=x end
+    model.GetFacing=CharacterModelFrame.GetFacing
+    model.SetFacing=CharacterModelFrame.SetFacing
     local rotate=CreateFrame("Button","InspectModelFrameRotateLeftButton",model)
     rotate:SetScript("OnClick",nativeRotate)
     CreateFrame("Button","InspectModelFrameRotateRightButton",model)
@@ -2911,13 +2913,38 @@ do
     assert(model.width==231 and model.height==320 and model.y==-66)
     local rim=checkRim(model,main,rotate)
     assert(tracker.y==-51 and InspectLevelText.y==-32 and tracker.y-tracker.height/2>model.y)
+    dofile("tests/panel_matrix.lua")(log,"inspect",function(w,h,pixels)
+        local width=paper.dfLayout.width
+        assert(width<=w and paper.dfLayout.height+34<=h)
+        assert((width-model.width)/2>=helm.x+helm.width)
+        assert((tracker.y-tracker.height/2-model.y)*pixels>=1)
+        assert(-InspectWristSlot.y+helm.height<=paper.dfLayout.height)
+    end)
     assert(rotate.width==22 and rotate.icon.texture==doll.."rotateleft.tga" and rotate:GetScript("OnClick")==nativeRotate)
     assert(helm:GetScript("OnClick")==inspectClick and helm.width==37 and helm.x==8)
     assert(InspectWristSlot.y==-353 and InspectHandsSlot.x==-8 and main.x==-42 and main.y==16)
     assert(InspectHeadSlotIconTexture.x==-2 and helm.qualityBorder:IsShown())
     checkItemUV(InspectHeadSlotIconTexture)
     local scene=texture("scene-bloodelf")
-    assert(scene==checkScene(model,paper,DFUI_InspectBg) and not scene.desaturated)
+    assert(scene==checkScene(model,paper,DFUI_InspectBg) and scene.desaturated)
+    local shade=rim.sceneShade
+    assert(shade.allPoints==scene and shade.fillAlpha==.8 and not rotate:IsShown())
+    do
+        local cursor,over,x=GetCursorPosition,MouseIsOver,100
+        function GetCursorPosition() return x,0 end
+        function MouseIsOver(frame) return frame==model end
+        call(model,"OnEnter")
+        call(model,"OnLeave")
+        assert(rotate:IsShown())
+        call(model,"OnMouseDown","LeftButton")
+        x=x+model:GetWidth()*model:GetEffectiveScale()/4
+        call(rim,"OnUpdate",.016)
+        assert(math.abs(model:GetFacing()-math.pi/2)<.001)
+        call(model,"OnMouseUp","LeftButton")
+        GetCursorPosition,MouseIsOver=cursor,over
+        call(rotate,"OnLeave")
+        assert(not rotate:IsShown() and not rim:GetScript("OnUpdate"))
+    end
     do
         local face=InspectFramePortrait
         assert(face.anchor=="CENTER" and face.relativeTo==DFUI_InspectBg.edges[1] and face.relativePoint=="CENTER")
@@ -3204,6 +3231,7 @@ do
     InspectFrame.unit="party2"
     call(paper,"OnShow")
     assert(scene.texture==doll.."scene-orc.tga" and not helm.qualityBorder:IsShown() and main.qualityBorder:IsShown())
+    assert(rim.sceneShade==shade and shade.fillAlpha==.6 and model:GetFacing()==0)
     event="PLAYER_TARGET_CHANGED" call(tracker,"OnEvent")
     assert(not helm.dfLevel:IsShown() and not helm.dfLevelBG:IsShown() and main.dfLevel.content=="88")
     checkItemUV(InspectHeadSlotIconTexture,true)
