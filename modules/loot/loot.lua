@@ -45,7 +45,6 @@ DFUI:NewMod("Loot", 1, function()
     local FRAME_MAX_WIDTH = 350
     local PADDING = 12
     local SLOT_SPACING = 6
-    local FONT_PATH = DFUI.Typography.face
     local FADE_IN = 0.1
 
     -- 顶部标题栏占用
@@ -217,14 +216,13 @@ DFUI:NewMod("Loot", 1, function()
         slot.count:Hide()
 
         slot.name = slot:CreateFontString(nil, "OVERLAY")
-        slot.name:SetFont(FONT_PATH, DFUI.Typography.section, "OUTLINE")
+        DFUI.Typography.Apply(slot.name, "rowMain")
         slot.name:SetJustifyH("LEFT")
         slot.name:SetPoint("LEFT", slot.iconFrame, "RIGHT", 8, 0)
         slot.name:SetPoint("RIGHT", slot, "RIGHT", -6, 0)
 
         slot.info = slot:CreateFontString(nil, "OVERLAY")
-        slot.info:SetFont(FONT_PATH, DFUI.Typography.secondary, "OUTLINE")
-        slot.info:SetTextColor(0.7, 0.7, 0.7, 0.9)
+        DFUI.Typography.Apply(slot.info, "rowSub")
         slot.info:SetJustifyH("LEFT")
         slot.info:SetPoint("TOPLEFT", slot.name, "BOTTOMLEFT", 0, -1)
         slot.info:SetPoint("RIGHT", slot, "RIGHT", -6, 0)

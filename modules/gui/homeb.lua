@@ -1,6 +1,6 @@
 DFUI:NewDefaults("GUI-Dragonflight", {
     enabled = {true},
-    globalFont = {"FRIZQT__.TTF", "dropdown", {
+    globalFont = {"BigNoodleTitling", "dropdown", {
         "FRIZQT__.TTF",
         "Expressway",
         "Homespun",
@@ -13,7 +13,7 @@ DFUI:NewDefaults("GUI-Dragonflight", {
         "BigNoodleTitling",
         "Continuum",
         "DieDieDie"
-    }, nil, "主屏幕", 1, "配置界面字体（预览：巨龙时代 Dragonflight 123）", nil, nil},
+    }, nil, "主屏幕", 1, "界面字体，更换后需重载UI（预览：巨龙时代 Dragonflight 123）", nil, nil},
     smallerFrame = {true, "checkbox", nil, nil, "主屏幕", 2, "更改主框架的缩放", nil, nil},
     sideView = {.3, "slider", {.1, .8, 0.1}, nil, "主屏幕", 3, "预览区背景不透明度", "", nil},
     homeMinMaxColor = {{1, .82, 0}, "colour", nil, nil, "主屏幕", 4, "更改关闭和最小化按钮的颜色", nil, nil},
@@ -58,7 +58,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
             self.timeText = DFUI.tools.CreateFont(Base.scrollChildren[1], 24, "")
             self.timeText:SetPoint("CENTER", Base.scrollChildren[1], "BOTTOM", 2, 90)
             self.timeText:SetAlpha(0)
-            self.dateText = DFUI.tools.CreateFont(Base.scrollChildren[1], 12, "")
+            self.dateText = DFUI.tools.CreateText(Base.scrollChildren[1], "note")
             self.dateText:SetPoint("TOP", self.timeText, "BOTTOM", 0, -10)
             self.dateText:SetAlpha(0)
             self.frame:Hide()
@@ -266,7 +266,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         end
 
         if not self.closeBtn then
-            self.closeBtn = DFUI.tools.CreateButton(Base.titleFrame, "关闭", 56, 24, true, {1,0,0})
+            self.closeBtn = DFUI.tools.CreateButton(Base.titleFrame, "关闭", 56, 24, true, DFUI.Typography.gold)
             self.closeBtn:SetPoint("TOPRIGHT", Base.titleFrame, "TOPRIGHT", -3, -1)
             DFUI.gui.SettingsSkin.WindowButton(self.closeBtn,"exit")
             self.closeBtn:SetScript("OnClick", function()
@@ -275,7 +275,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         end
 
         if not self.minBtn then
-            self.minBtn = DFUI.tools.CreateButton(Base.titleFrame, "最小化", 72, 24, true, {1,0,0})
+            self.minBtn = DFUI.tools.CreateButton(Base.titleFrame, "最小化", 72, 24, true, DFUI.Typography.gold)
             self.minBtn:SetPoint("RIGHT", self.closeBtn, "LEFT", -2, 0)
             DFUI.gui.SettingsSkin.WindowButton(self.minBtn,"minicondense")
             self.minBtn:SetScript("OnClick", function()
@@ -368,6 +368,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
     end
 
     callbacks.globalFont = function()
+        DFUI.Typography.Sync()
         T.RefreshFonts()
     end
 

@@ -8,7 +8,7 @@ DFUI:NewDefaults("Target", {
     noPercent = {true, "checkbox", nil, "textShow", "文字", 6, "仅显示当前数值，不显示百分比", nil, nil},
     textColoringHealth = {false, "checkbox", nil, "textShow", "文字", 7, "根据生命值百分比着色文字", nil, nil},
     textColoringResource = {false, "checkbox", nil, "textShow", "文字", 8, "根据资源(法力/怒气/能量)百分比着色文字", nil, nil},
-    frameFont = {"FRIZQT__.TTF", "dropdown", {
+    frameFont = {"BigNoodleTitling", "dropdown", {
         "FRIZQT__.TTF",
         "Expressway",
         "Homespun",
@@ -60,7 +60,7 @@ DFUI:NewMod("Target", 1, function()
             manaValue = nil,
             manaPercentShow = true,
             config = {
-                font = "Fonts\\FRIZQT__.TTF",
+                font = DFUI.Typography.face,
                 healthFontSize = DFUI.Typography.unit.healthSize,
                 manaFontSize = DFUI.Typography.unit.manaSize,
                 nameFontSize = DFUI.Typography.unit.nameSize,
@@ -320,7 +320,8 @@ DFUI:NewMod("Target", 1, function()
             originalCheckDead()
             if TargetDeadText then
                 TargetDeadText:SetFont(Setup.texts.config.font, 12, 'OUTLINE')
-                TargetDeadText:SetTextColor(0.7, 0.7, 0.7)
+                TargetDeadText:SetShadowOffset(0, 0)
+                TargetDeadText:SetTextColor(.8, .8, .8)
                 TargetDeadText:ClearAllPoints()
                 TargetDeadText:SetPoint('CENTER', Setup.healthBar, 'CENTER', 0, 0)
             end
@@ -501,7 +502,7 @@ DFUI:NewMod("Target", 1, function()
         Setup:LevelText()
         if TargetDeadText then
             TargetDeadText:SetFont(fontPath, 12, 'OUTLINE')
-            TargetDeadText:SetTextColor(0.7, 0.7, 0.7)
+            TargetDeadText:SetTextColor(.8, .8, .8)
         end
     end
 

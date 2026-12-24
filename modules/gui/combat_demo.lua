@@ -8,10 +8,8 @@ local function at(obj,parent,x,y)
     obj:SetPoint("CENTER",parent,"TOP",x,-y)
     return obj
 end
-local function label(parent,y,size,text,x)
-    local fs=parent:CreateFontString(nil,"OVERLAY")
-    fs:SetFont(DFUI.Typography.face,size,"OUTLINE")
-    fs:SetTextColor(1,.89,.68)
+local function label(parent,y,role,text,x)
+    local fs=DFUI.Typography.Apply(parent:CreateFontString(nil,"OVERLAY"),role)
     fs:SetText(text or "")
     return at(fs,parent,x or 0,y)
 end
@@ -26,7 +24,7 @@ end
 local function bannerScene(scene)
     local art=A.CombatAlertArt
     local banner=at(art.Create(scene),scene,0,144)
-    local caption=label(scene,216,15)
+    local caption=label(scene,216,"body")
     local phases={
         L("进入战斗","Enter combat"), L("脱离战斗","Leave combat"),
         L("重新触发","Retrigger"), L("模拟关闭提示","Simulated disable")
@@ -46,15 +44,15 @@ end
 local function targetScene(scene)
     local list=A.TargetArrowStyles
     local arrow=scene:CreateTexture(nil,"OVERLAY")
-    local name=label(scene,151,15,L("晨雾守卫","Mistguard"))
-    local caption=label(scene,102,14,nil,-175)
+    local name=label(scene,151,"body",L("晨雾守卫","Mistguard"))
+    local caption=label(scene,102,"body",nil,-175)
     rect(scene,204,18,173,.09,.07,.05)
     local plate=rect(scene,200,14,173,.61,.12,.08)
     plate:SetTexture(DFUI.PlateSettings:BarPath(1))
     plate:SetVertexColor(.80,.18,.13)
-    label(scene,173,12,"100%")
+    label(scene,173,"barValue","100%")
     local attack=at(A.AttackBarArt.CreateSample(scene),scene,0,214)
-    label(scene,214,13,L("主手","Main hand"),-175)
+    label(scene,214,"body",L("主手","Main hand"),-175)
     -- Same anchor convention as the live nameplate.
     arrow.dfAnchor=name
     arrow.dfRise=0
@@ -83,8 +81,8 @@ local function healthScene(scene)
     hp:SetPulseColor(1,1,1,1)
     hp:EnableAbsorb()
     hp:SetPredictionColor(.43,1,.59,.68)
-    local text=label(scene,108,15)
-    local values=label(scene,200,14)
+    local text=label(scene,108,"body")
+    local values=label(scene,200,"body")
     local stages={
         {40,0,30,L("基础护盾","Shield")},
         {40,20,30,L("治疗预读推移护盾","Incoming heal moves the shield")},
@@ -112,8 +110,8 @@ end
 local function castScene(scene)
     local cast=DFUI.CreateCastSample(scene)
     at(cast.frame,scene,0,150)
-    local text=label(scene,101,15)
-    local result=label(scene,207,15)
+    local text=label(scene,101,"body")
+    local result=label(scene,207,"body")
     local cases={
         {"left","SPELLCAST_STOP",L("向右填充","Left to right"),L("成功","Success")},
         {"right","SPELLCAST_FAILED",L("向左填充","Right to left"),L("失败","Failed")},
@@ -213,12 +211,11 @@ local function create()
     DFUI.StylePanelTitle(f,title,nil,{font=DFUI.Typography.face})
     title:SetText(L("DFUI  ·  战斗效果演示","DFUI  ·  Combat preview"))
     f.close=DFUI.CreateRedButton(f,"close",function() f:Hide() end,f)
-    f.heading=label(f,53,17)
-    f.hint=label(f,251,13)
+    f.heading=label(f,53,"groupTitle")
+    f.hint=label(f,251,"note")
     f.hint:SetWidth(540)
     f.hint:SetHeight(40)
-    f.hint:SetTextColor(.83,.85,.9)
-    f.clock=label(f,53,12,nil,217)
+    f.clock=label(f,53,"note",nil,217)
     rect(f,520,3,282,.18,.17,.15)
     f.progress=f:CreateTexture(nil,"ARTWORK")
     f.progress:SetTexture(.98,.76,.23,1)

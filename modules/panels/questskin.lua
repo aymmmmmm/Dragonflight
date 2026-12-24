@@ -27,15 +27,9 @@ function DFUI.ResetQuestSpellArt(state)
     end
 end
 
--- 原生 QuestFont 保留客户端选用的字形，和地图详情共用黑墨与标题阴影。
-function DFUI.StyleQuestInk(text, heading)
-    if not text then return end
-    local font = text:GetFont()
-    local reading = DFUI.Typography.reading
-    text:SetFont(font or DFUI.Typography.face, heading and reading.header or reading.body, "")
-    text:SetTextColor(0, 0, 0)
-    text:SetShadowOffset(0, heading and -1 or 0)
-    text:SetShadowColor(0, 0, 0, heading and .32 or 0)
+-- 羊皮纸底上的文字。role 取角色表的 inkTitle、inkSection、inkBody、inkState，缺省为正文。
+function DFUI.StyleQuestInk(text, role)
+    if text then DFUI.Typography.Apply(text, role or "inkBody") end
 end
 
 -- 两种问候页沿用原生按钮、图标、选项顺序和点击脚本。先定字宽，再由客户端量行。
@@ -127,7 +121,6 @@ function DFUI.SkinQuestStyleFrame(frame, opts)
     if opts.nameText then
         opts.nameText:SetParent(customBg)
         DFUI.StylePanelTitle(customBg, opts.nameText, nil, bar and {leftInset=60})
-        if opts.greeting then opts.nameText:SetTextColor(1, 1, 1) end
     end
 
     -- 7. 红关闭

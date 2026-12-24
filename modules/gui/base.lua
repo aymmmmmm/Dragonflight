@@ -21,7 +21,7 @@ DFUI:NewMod("Gui-base", 2, function()
             TAB_BUTTON_HEIGHT = 22,
             TAB_BUTTON_WIDTH = 199,
 
-            TITLE_FONT_SIZE = 14,
+            TITLE_FONT_SIZE = DFUI.Typography.style.windowTitle.size,
             TAB_FONT_SIZE = 13,
 
             SCROLL_SPEED = 15,
@@ -347,7 +347,7 @@ DFUI:NewMod("Gui-base", 2, function()
             tabChild:SetHeight(y)
             tabScroll:SetScrollChild(tabChild)
             self.tabButtons[6]:Disable()
-            self.tabButtons[6]:GetFontString():SetTextColor(.4, .4, .4, 1)
+            self.tabButtons[6]:GetFontString():SetTextColor(.5, .5, .5, 1)
             self.tabsCreated = true
         end
     end
@@ -414,7 +414,7 @@ DFUI:NewMod("Gui-base", 2, function()
             tab.label:SetTextColor(unpack(i==6 and not tab:IsEnabled() and DFUI.Typography.disabled or DFUI.Typography.gold))
         end
         self.tabButtons[tabIndex].highlight:Show()
-        self.tabButtons[tabIndex].label:SetTextColor(1,1,1)
+        self.tabButtons[tabIndex].label:SetTextColor(1, 1, 1)
         self.selectedTab = tabIndex
         self.panelTitle:SetText(tabIndex == 4 and "模块管理" or self.tabs[tabIndex])
         DFUI.gui.Settings:ShowTopics(tabIndex)
@@ -565,9 +565,9 @@ DFUI:NewMod("Gui-base", 2, function()
         Setup:TabButtons()
         Setup:Panels()
         Setup:PanelTitles()
-        local hint = DFUI.tools.CreateFont(self.subFrame, 11,
+        local hint = DFUI.tools.CreateFont(self.subFrame, DFUI.Typography.style.note.size,
             GetLocale() == "zhCN" and "滚轮翻页，Shift + 滚轮调值" or "Scroll page · Shift + wheel adjusts values",
-            {.8,.78,.72}, "RIGHT")
+            DFUI.Typography.hint, "RIGHT")
         hint:SetPoint("CENTER", self.subFrame, "CENTER", 0, 0)
         self.wheelHint = hint
 

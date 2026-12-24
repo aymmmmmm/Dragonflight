@@ -13,8 +13,8 @@ local art = {width=200, height=70, texture=TEX}
 DFUI.Assist.CombatAlertArt = art
 
 function art.Label(peace)
-    if peace then return L["combatLeave"], 0, 1, 0 end
-    return L["combatEnter"], 1, 0, 0
+    local color = peace and DFUI.Typography.green or DFUI.Typography.red
+    return L[peace and "combatLeave" or "combatEnter"], unpack(color)
 end
 
 function art.Create(parent, name)
@@ -28,8 +28,8 @@ function art.Create(parent, name)
     bg:SetVertexColor(1, 1, 0, 0.6)
     f.bg = bg
 
-    local text = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    text:SetFont(STANDARD_TEXT_FONT, 20)
+    local text = f:CreateFontString(nil, "ARTWORK")
+    DFUI.Typography.Apply(text, "alert", nil, nil, 20)
     text:SetPoint("CENTER", f, "CENTER", 0, 2.5)
     f.text = text
 

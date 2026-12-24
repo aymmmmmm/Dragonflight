@@ -263,8 +263,8 @@ local function make(parent,index)
     b.low:SetTexture(.22,.62,1,1)
     b.low:SetWidth(10) b.low:SetHeight(3)
     b.low:SetPoint("BOTTOMLEFT",front,"BOTTOMLEFT",2,2)
-    b.label=front:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    b.label:SetTextColor(1,1,1)
+    b.label=DFUI.Typography.New(front, nil,"OVERLAY", "GameFontNormalSmall")
+    b.label:SetTextColor(1, 1, 1)
     R:Indicators(front)
     for _,key in ipairs({"mark","dispel","dispels","threat","flash","incoming","buffs"}) do b[key]=front[key] end
     b:SetScript("OnEnter",enter)
@@ -507,10 +507,8 @@ function R:Layout()
         if t then
             title:ClearAllPoints()
             title:SetPoint("TOPLEFT",root,"TOPLEFT",t.x,-t.y)
-            title:SetFont(DFUI.Typography.face,compact and 10 or DFUI.Typography.dense,p.dragon and "" or "OUTLINE")
-            if p.dragon then DFUI.Typography.Shadow(title) else title:SetShadowOffset(0,0) end
+            DFUI.Typography.Apply(title,"barName",nil,nil,compact and DFUI.Typography.small)
             title:SetWidth(t.w) title:SetHeight(t.h)
-            title:SetTextColor(unpack(DFUI.Typography.gold))
             title:SetText(t.text)
             title:Show()
         else title:Hide() end
@@ -559,7 +557,7 @@ function R:Layout()
     self.toggle:ClearAllPoints()
     self.toggle:SetPoint("BOTTOMLEFT",root,"TOPLEFT",p.dx,1-(self.active and p.dy or 0))
     if count>0 then root:Show() else root:Hide() end
-    self.toggle:SetText(self.active and "-" or "+")
+    self.toggle.label:SetText(self.active and "-" or "+")
     syncGrid(self)
     if self.active and not self.preview then
         for _,b in pairs(self.units) do self:Update(b) end
@@ -597,9 +595,20 @@ DFUI:NewMod("Raid",1,function()
             if inputUnit(menu.cell) and menu.cell.member==menu.member then UnitPopup_ShowMenu(menu,"PARTY",menu.unit,menu.member) end
         end
         for i=1,40 do R.cells[i]=make(grid,i) end
-        for i=1,9 do R.headers[i]=grid:CreateFontString(nil,"OVERLAY","GameFontNormalSmall") end
+        for i=1,9 do R.headers[i]=DFUI.Typography.New(grid, nil,"OVERLAY", "GameFontNormalSmall") end
         R.toggle=CreateFrame("Button",nil,root,"UIPanelButtonTemplate")
         R.toggle:SetWidth(20) R.toggle:SetHeight(16)
+        -- 模板文字会随客户端字体模板变化，符号改用自己的文字对象。
+        local symbol=R.toggle:CreateFontString(nil,"OVERLAY")
+        symbol:SetPoint("CENTER",R.toggle,"CENTER",0,0)
+        DFUI.Typography.Apply(symbol,"button",nil,nil,DFUI.Typography.dense)
+        R.toggle.label=symbol
+        local function paint(state)
+            return function() symbol:SetTextColor(DFUI.Typography.Color("button",state)) end
+        end
+        R.toggle:SetScript("OnEnter",paint("hover"))
+        R.toggle:SetScript("OnLeave",paint())
+        R.toggle:SetScript("OnHide",paint())
         R.toggle:SetScript("OnClick",function() DFUI:SetTempDB("Raid","collapsed",not DFUI.tempDB.Raid.collapsed) end)
         root:SetScript("OnShow",function() R:Party() end)
         root:SetScript("OnHide",function() R:Party() end)

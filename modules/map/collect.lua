@@ -172,8 +172,7 @@ DFUI:NewMod("Collector", 1, function()
 
         -- 数字取实际收纳列表，不包含尚未加载的历史排序项。
         local badge=toggleButton:CreateFontString(nil,"OVERLAY")
-        badge:SetFont(DFUI.Typography.face,DFUI.Typography.dense,"OUTLINE")
-        badge:SetTextColor(unpack(DFUI.Typography.gold))
+        DFUI.Typography.Apply(badge,"count")
         badge:SetPoint("TOP",toggleButton,"BOTTOM",0,0)
         toggleButton.countLabel=badge
         toggleButton:SetHitRectInsets(-2,-2,0,-14)

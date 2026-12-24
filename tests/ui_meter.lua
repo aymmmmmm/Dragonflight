@@ -609,7 +609,8 @@ do
     w.cfg.mode,w.cfg.numbers="damage",3
     local measure=DFUI.MeasureWidth
     DFUI.MeasureWidth=function(value,font,n,flags)
-        if n and font==DFUI.env.DFUI_FONT_PATHS["PT-Sans-Narrow-Bold"] then return string.len(value)*n*.5 end
+        -- 排行的名字和数字都用界面字体，其数字字宽是字号的 0.7 倍。
+        if n and font==DFUI.Typography.face and not strfind(value,"[\128-\255]") then return string.len(value)*n*.7 end
         return measure(value,font,n,flags)
     end
     local active=m.fighting

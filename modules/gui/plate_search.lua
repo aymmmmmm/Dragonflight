@@ -276,12 +276,12 @@ local function createRow(f,field)
                     (DFUI_PlatesCharacter and DFUI_PlatesCharacter.config)
                 local global=source and source.global
                 if type(global)~="table" or global.font_size==nil then
-                    size=math.max(11,T.ScaledSize(14))
+                    size=math.max(11,T.ScaledSize(DFUI.Typography.style.body.size))
                 end
             end
             self.label:SetFont(font,size,"")
             DFUI.Typography.Shadow(self.label)
-        else self.label:SetFont(font,c.menuFontSize,"OUTLINE") end
+        else self.label:SetFont(font,c.menuFontSize,"") end
         self.fullLabel=label
         self.label:SetText(DFUI.TruncateToWidth(label,394,self.label))
         if r.kind=="checkbox" then w:SetChecked(value=="1")
@@ -292,8 +292,8 @@ local function createRow(f,field)
             local display=w.choiceLabel(value)
             w.dfMenuFont=fallback
             local path=fallback or T.GUIFont()
-            local size=DFUI.Typography.Fit(display,w:GetWidth()-16,path,T.ScaledSize(12),"OUTLINE",9)
-            w.text:SetFont(path,size,"OUTLINE")
+            local size=DFUI.Typography.Fit(display,w:GetWidth()-16,path,T.ScaledSize(DFUI.Typography.style.value.size),"",10)
+            w.text:SetFont(path,size,"")
             w.text:SetText(display)
         else
             w:SetText(value)
@@ -304,7 +304,7 @@ local function createRow(f,field)
         end
         if S:Different(r) or P.active.repaired[field] then
             self.reset:Show()
-            self.reset.text:SetTextColor(unpack(DFUI.Typography.selected))
+            T.ButtonRole(self.reset,"danger")
         else
             self.reset:Hide()
         end
@@ -367,7 +367,7 @@ function P:BuildStyleTools(f,footer)
         table.insert(account,b)
         return b
     end
-    f.status=place(T.CreateFont(footer,13,"",muted),footer,168,11)
+    f.status=place(T.CreateText(footer,"note"),footer,168,11)
     f.status:SetWidth(624)
     local names=D.sceneOrder
     local function status(message)
@@ -477,14 +477,13 @@ function P:CreateEditor()
     DFUI.gui.SettingsSkin.Inset(f,.07)
     f.controls,f.group,f.page={},1,1
     divider(f,15,44,f:GetWidth()-30)
-    f.count=T.CreateFont(f,13,"",muted)
+    f.count=T.CreateText(f,"note")
     f.count:SetPoint("LEFT",f,"TOPLEFT",252,-25)
     local picker=place(T.CreateIndiDropDown(f,nil,groups,218,30,function(value)
         for i,group in ipairs(groups) do if value==group then f.group=i end end
         f.page,f.focus=1,nil
         f:Refresh()
     end),f,20,10)
-    picker.text:SetTextColor(unpack(DFUI.Typography.gold))
     picker.choiceLabel=function(value,i) return D:Text(P.active.config.settingsLanguage,groupKeys[i]) end
     f.picker=picker
     local function turn(n)
@@ -495,7 +494,7 @@ function P:CreateEditor()
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel",function() turn(arg1>0 and -1 or 1) end)
     f.prev=button(f,"<",338,10,38,function() turn(-1) end)
-    local page=T.CreateFont(f,13,"")
+    local page=T.CreateText(f,"body")
     page:SetPoint("CENTER",f,"TOP",0,-25)
     f.next=button(f,">",464,10,38,function() turn(1) end)
     f.back=button(f,"返回施法与姓名板",648,10,172,function() S:LeavePlate() end)
@@ -512,8 +511,8 @@ function P:CreateEditor()
     end)
     function f:Count(text,warning)
         local path=T.GUIFont()
-        self.count:SetFont(path,DFUI.Typography.Fit(text,80,path,T.ScaledSize(13),"OUTLINE",9),"OUTLINE")
-        if warning then self.count:SetTextColor(1,.67,.47) else self.count:SetTextColor(unpack(muted)) end
+        self.count:SetFont(path,DFUI.Typography.Fit(text,80,path,T.ScaledSize(13),"",10),"")
+        if warning then self.count:SetTextColor(1, .6, .2) else self.count:SetTextColor(unpack(muted)) end
         self.count:SetText(text)
     end
     function f:Layout()
@@ -550,7 +549,7 @@ function P:CreateEditor()
         picker.selectedValue=groups[self.group]
         local group=D:Text(c.settingsLanguage,groupKeys[self.group])
         local path=T.GUIFont()
-        picker.text:SetFont(path,DFUI.Typography.Fit(group,198,path,T.ScaledSize(14),"OUTLINE",9),"OUTLINE")
+        picker.text:SetFont(path,DFUI.Typography.Fit(group,198,path,T.ScaledSize(DFUI.Typography.style.value.size),"",10),"")
         picker.text:SetText(DFUI.TruncateToWidth(group,198,picker.text))
         page:SetText(self.page.." / "..self.pages)
         if self.page>1 then self.prev:Enable() else self.prev:Disable() end

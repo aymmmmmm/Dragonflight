@@ -5,6 +5,38 @@ function DFUI.tools.ScaledSize(size)
     return DFUI.Typography.GuiSize(size, scale)
 end
 local SS = DFUI.tools.ScaledSize
+local Type = DFUI.Typography
+
+-- 设置窗口和编辑模式的文字按角色表取字号、字效和颜色。
+-- 这里另用设置里的界面字体和设置窗口字号缩放，登记后更换字体时可即时刷新。
+function DFUI.tools.StyleText(fs, role, state, size)
+    local spec = Type.style[role]
+    fs:SetFont(DFUI.tools.GUIFont(), SS(size or spec.size), spec.effect == "outline" and "OUTLINE" or "")
+    if spec.effect == "outline" then fs:SetShadowOffset(0, 0) else Type.Shadow(fs) end
+    fs:SetTextColor(Type.Color(role, state))
+    DFUI.tools.TrackFont(fs)
+    return fs
+end
+
+function DFUI.tools.CreateText(parent, role, text, align)
+    local fs = DFUI.tools.StyleText(parent:CreateFontString(nil, "OVERLAY"), role)
+    fs:SetText(text or "")
+    fs.align = align or "CENTER"
+    return fs
+end
+
+local function paintButton(b)
+    if not b.dfRole then return end
+    local state = b.dfOff and "disabled" or b.dfSelected and "selected" or b.dfHover and "hover" or nil
+    b.dfTint(b.text, Type.Color(b.dfRole, state))
+end
+
+-- 指定按钮文字的角色和选中状态。悬停、禁用时的颜色由 CreateButton 按角色表维护。
+function DFUI.tools.ButtonRole(b, role, selected)
+    b.dfRole, b.dfBaseRole, b.dfSelected = role, role, selected and true or nil
+    paintButton(b)
+end
+
 DFUI.tools.CATEGORY_FONT_SIZE = DFUI.Typography.section
 
 -- 设置窗口保留用户选择的字体和缩放，标题的颜色、阴影、居中规则与游戏面板共用。
@@ -18,8 +50,8 @@ function DFUI.tools.CreatePanelTitle(parent, text, centerY)
     return title
 end
 
-function DFUI.tools.CreateGroupTitle(parent, text, inset, size)
-    local title = DFUI.tools.CreateFont(parent, size or DFUI.tools.CATEGORY_FONT_SIZE, text, DFUI.Typography.white)
+function DFUI.tools.CreateGroupTitle(parent, text, inset)
+    local title = DFUI.tools.CreateText(parent, "groupTitle", text)
     title:SetPoint("TOPLEFT", parent, "TOPLEFT", inset, -10)
     return title
 end
@@ -115,11 +147,10 @@ DFUI.tools.CreateDFUIFrameName = DFUI.tools.CreateDFUIFrame
 
 function DFUI.tools.CreateFont(parent, size, text, colour, align)
     local font = parent:CreateFontString(nil, "OVERLAY")
-    local settings=DFUI.gui.SettingsSkin.Contains(parent)
-    font:SetFont(DFUI.tools.GUIFont(), SS(size or 14), settings and "" or "OUTLINE")
-    if settings then DFUI.Typography.Shadow(font) end
+    font:SetFont(DFUI.tools.GUIFont(), SS(size or Type.body), "")
+    Type.Shadow(font)
     DFUI.tools.TrackFont(font)
-    colour = colour or {1, 1, 1}
+    colour = colour or DFUI.Typography.white
     font:SetTextColor(colour[1], colour[2], colour[3])
     font:SetText(text)
     font.align = align or "CENTER"
@@ -128,7 +159,6 @@ end
 
 function DFUI.tools.CreateButton(parent, text, width, height, noBackdrop, textColor)
     local panel=not noBackdrop and DFUI.gui.SettingsSkin.Contains(parent)
-    if panel and not textColor then textColor=DFUI.Typography.gold end
     local btn = CreateFrame("Button", nil, parent or UIParent)
     btn:SetWidth(width or 140)
     btn:SetHeight(height or 30)
@@ -144,18 +174,38 @@ function DFUI.tools.CreateButton(parent, text, width, height, noBackdrop, textCo
     end
 
     local btnTxt = btn:CreateFontString(nil, "OVERLAY")
-    btnTxt:SetFont(DFUI.tools.GUIFont(), SS(12), "OUTLINE")
+    btnTxt:SetFont(DFUI.tools.GUIFont(), SS(btn:GetHeight() < 22 and Type.dense or Type.body), "")
+    Type.Shadow(btnTxt)
     DFUI.tools.TrackFont(btnTxt)
     btnTxt:SetPoint("CENTER", btn, "CENTER", 0, 0)
     btnTxt:SetText(text)
-
-    if textColor then
-        btnTxt:SetTextColor(textColor[1], textColor[2], textColor[3])
-    else
-        btnTxt:SetTextColor(1, 1, 1)
-    end
-
     btn.text = btnTxt
+
+    -- 调用方直接给文字设色后，悬停颜色改由调用方负责，直到下次启用、禁用或指定角色。
+    btn.dfTint = btnTxt.SetTextColor
+    btnTxt.SetTextColor = function(self, red, green, blue, alpha)
+        btn.dfRole = nil
+        btn.dfTint(self, red, green, blue, alpha)
+    end
+    -- 供 DFUI.SetButtonRole 使用，两类按钮可用同一方式指定角色。
+    btn.dfPaintLabel = function() DFUI.tools.ButtonRole(btn, btn.dfRole, btn.dfSelected) end
+    DFUI.tools.ButtonRole(btn, textColor == Type.red and "danger" or "button")
+    local custom = textColor and textColor ~= Type.red and textColor ~= Type.gold
+    if custom then btnTxt:SetTextColor(textColor[1], textColor[2], textColor[3]) end
+
+    -- 调用方会用 SetScript 设置提示，包一层以保留悬停变色。
+    local setScript = btn.SetScript
+    local hover = {OnEnter = true, OnLeave = false, OnHide = false}
+    function btn:SetScript(event, fn)
+        local over = hover[event]
+        if over == nil then return setScript(self, event, fn) end
+        setScript(self, event, function()
+            btn.dfHover = over
+            paintButton(btn)
+            if fn then fn() end
+        end)
+    end
+    for event in pairs(hover) do btn:SetScript(event, nil) end
 
     local origEnable = btn.Enable
     local origDisable = btn.Disable
@@ -163,17 +213,19 @@ function DFUI.tools.CreateButton(parent, text, width, height, noBackdrop, textCo
     btn.Enable = function(self)
         origEnable(self)
         if self.PaintPanel then self:PaintPanel("") end
-        if textColor then
-            btnTxt:SetTextColor(textColor[1], textColor[2], textColor[3])
+        self.dfOff = nil
+        if custom then btnTxt:SetTextColor(textColor[1], textColor[2], textColor[3])
         else
-            btnTxt:SetTextColor(1, 1, 1)
+            self.dfRole = self.dfBaseRole
+            paintButton(self)
         end
     end
 
     btn.Disable = function(self)
         origDisable(self)
         if self.PaintPanel then self:PaintPanel("-disabled") end
-        btnTxt:SetTextColor(0.5, 0.5, 0.5)
+        self.dfOff, self.dfHover, self.dfRole = true, nil, self.dfBaseRole
+        paintButton(self)
     end
 
     local highlight = btn:CreateTexture(nil, "HIGHLIGHT")
@@ -192,12 +244,9 @@ function DFUI.tools.CreateIndiCheckbox(parent, name, text)
     checkbox:SetWidth(20)
     checkbox:SetHeight(20)
 
-    local label = checkbox:CreateFontString(nil, "BACKGROUND")
-    label:SetFont(DFUI.tools.GUIFont(), SS(12), "OUTLINE")
-    DFUI.tools.TrackFont(label)
+    local label = DFUI.tools.StyleText(checkbox:CreateFontString(nil, "BACKGROUND"), "check")
     label:SetPoint("LEFT", checkbox, "RIGHT", 5, 0)
     label:SetText(text or "Checkbox")
-    label:SetTextColor(.9,.9,.9)
     checkbox.label = label
 
     checkbox:SetChecked(false)
@@ -208,12 +257,12 @@ function DFUI.tools.CreateIndiCheckbox(parent, name, text)
 
     checkbox.Enable = function(self)
         origEnable(self)
-        self.label:SetTextColor(.9,.9,.9)
+        self.label:SetTextColor(Type.Color("check"))
     end
 
     checkbox.Disable = function(self)
         origDisable(self)
-        self.label:SetTextColor(0.5, 0.5, 0.5)
+        self.label:SetTextColor(Type.Color("check", "disabled"))
     end
 
     return checkbox
@@ -259,19 +308,15 @@ function DFUI.tools.CreateIndiSlider(parent, name, text, minVal, maxVal, step)
     slider:SetMinMaxValues(minVal or 0, maxVal or 5)
     slider:SetValueStep(step or 0.1)
 
-    local label = slider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local label = DFUI.Typography.New(slider, nil, "OVERLAY", "GameFontNormal")
     label:SetPoint("BOTTOMLEFT", slider, "TOPLEFT", 0, -0)
     label:SetText(text or "Slider")
-    label:SetFont(DFUI.tools.GUIFont(), SS(12), "OUTLINE")
-    DFUI.tools.TrackFont(label)
-    label:SetTextColor(.9,.9,.9)
+    DFUI.tools.StyleText(label, "body")
     slider.label = label
 
-    local valueText = slider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local valueText = DFUI.Typography.New(slider, nil, "OVERLAY", "GameFontNormal")
     valueText:SetPoint("LEFT", slider, "RIGHT", 1, -0)
-    valueText:SetTextColor(1, 1, 1)
-    valueText:SetFont(DFUI.tools.GUIFont(), SS(DFUI.Typography.number), "OUTLINE")
-    DFUI.tools.TrackFont(valueText)
+    DFUI.tools.StyleText(valueText, "value")
     slider.valueText = valueText
 
     slider:SetValue(minVal or 0)
@@ -291,15 +336,15 @@ function DFUI.tools.CreateIndiSlider(parent, name, text, minVal, maxVal, step)
     slider.Enable = function(self)
         self.isDisabled = false
         if nativeToggle then origEnable(self) else self:EnableMouse(true) end
-        self.label:SetTextColor(.9,.9,.9)
-        self.valueText:SetTextColor(1, 1, 1)
+        self.label:SetTextColor(Type.Color("body"))
+        self.valueText:SetTextColor(Type.Color("value"))
     end
 
     slider.Disable = function(self)
         self.isDisabled = true
         if nativeToggle then origDisable(self) else self:EnableMouse(false) end
-        self.label:SetTextColor(0.5, 0.5, 0.5)
-        self.valueText:SetTextColor(0.5, 0.5, 0.5)
+        self.label:SetTextColor(Type.Color("body", "disabled"))
+        self.valueText:SetTextColor(Type.Color("value", "disabled"))
     end
 
     return slider
@@ -315,13 +360,14 @@ end
 
 local function choiceButton(parent,text,width,height)
     local settings=DFUI.gui.SettingsSkin.Contains(parent)
-    local b=DFUI.tools.CreateButton(parent,text,width,height,settings,settings and DFUI.Typography.gold)
+    local b=DFUI.tools.CreateButton(parent,text,width,height,settings)
+    DFUI.tools.ButtonRole(b,"value")
     if settings then DFUI.gui.SettingsSkin.Button(b,false) end
     return b
 end
 
 local function attachChoices(btn, items, choose)
-    local rowHeight = math.max(24, SS(12) + 9)
+    local rowHeight = math.max(24, SS(Type.body) + 9)
     local popup = CreateFrame("Frame", nil, UIParent)
     btn.popup = popup
     btn.dfSettingsPopup=DFUI.gui.SettingsSkin.Contains(btn)
@@ -399,6 +445,7 @@ local function attachChoices(btn, items, choose)
     local width = btn:GetWidth()
     for i, item in ipairs(items) do
         local entry = DFUI.tools.CreateButton(popup, item, width, rowHeight-2, true)
+        DFUI.tools.ButtonRole(entry, "option")
         if btn.dfSettingsPopup then DFUI.gui.SettingsSkin.MenuEntry(entry) end
         entries[i] = entry
         entry.itemText = item
@@ -450,12 +497,9 @@ local function attachChoices(btn, items, choose)
                     DFUI.gui.Workspace:Font(entry.text,13)
                 end
                 local selected=items[i]==(btn.selectedValue or btn.text:GetText())
-                local typeface=DFUI.Typography
+                DFUI.tools.ButtonRole(entry,"option",selected)
                 if entry.dfMenuCheck then
-                    entry.text:SetTextColor(unpack(selected and typeface.white or typeface.hint))
                     if selected then entry.dfMenuCheck:Show() else entry.dfMenuCheck:Hide() end
-                else
-                    entry.text:SetTextColor(unpack(selected and typeface.selected or typeface.white))
                 end
                 listWidth = math.max(listWidth, (entry.text:GetStringWidth() or 0) + (entry.dfMenuCheck and 52 or 24))
             end
@@ -484,9 +528,9 @@ local function attachChoices(btn, items, choose)
                 popup.query=q
                 q:SetPoint("TOPLEFT",popup,"TOPLEFT",56,-6)
                 DFUI.gui.Workspace:Font(q,13)
-                local title=t.CreateFont(popup,12,"筛选")
+                local title=t.CreateText(popup,"body","筛选")
                 title:SetPoint("LEFT",q,"LEFT",-43,0)
-                popup.empty=t.CreateFont(popup,12,"没有匹配组")
+                popup.empty=t.CreateText(popup,"note","没有匹配组")
                 popup.empty:SetPoint("TOP",popup,"TOP",0,-44)
                 q:SetScript("OnTextChanged",function() filter() end)
                 q:SetScript("OnEscapePressed",function() popup:Hide() end)
@@ -536,19 +580,6 @@ function DFUI.tools.CreateIndiDropDown(parent, text, items, width, height, onSel
         if onSelect then onSelect(value) end
     end)
 
-    local origEnable = btn.Enable
-    local origDisable = btn.Disable
-
-    btn.Enable = function(self)
-        origEnable(self)
-        self.text:SetTextColor(unpack(self.dfSettingsPopup and DFUI.Typography.gold or DFUI.Typography.white))
-    end
-
-    btn.Disable = function(self)
-        origDisable(self)
-        self.text:SetTextColor(0.5, 0.5, 0.5)
-    end
-
     return btn
 end
 
@@ -562,9 +593,8 @@ function DFUI.tools.CreateEditBox(parent, width, height, letters, numbers, max)
     })
     box:SetBackdropColor(0, 0, 0, 0.8)
     box:SetBackdropBorderColor(0.5, 0.5, 0.5, 1)
-    box:SetFont(DFUI.tools.GUIFont(), SS(14), "OUTLINE")
+    Type.SearchInput(box, DFUI.tools.GUIFont(), SS(Type.style.input.size))
     DFUI.tools.TrackFont(box)
-    box:SetTextColor(1, 1, 1)
     box:SetTextInsets(5, 5, 5, 5)
     box:SetAutoFocus(false)
     box:SetMaxLetters(max or 33)
@@ -596,7 +626,7 @@ function DFUI.tools.CreateEditBox(parent, width, height, letters, numbers, max)
     return box
 end
 
-function DFUI.tools.CreateCategoryHeader(parent, categoryName, noBG, width, height, txtSize)
+function DFUI.tools.CreateCategoryHeader(parent, categoryName, noBG, width, height)
     local categoryBg = CreateFrame("Frame", nil, parent)
     categoryBg:SetWidth(width or 180)
     categoryBg:SetHeight(height or 25)
@@ -612,9 +642,7 @@ function DFUI.tools.CreateCategoryHeader(parent, categoryName, noBG, width, heig
         categoryBg:SetBackdropBorderColor(0.1, 0.1, 0.1, 0.5)
     end
 
-    local categoryTitle = categoryBg:CreateFontString(nil, "OVERLAY")
-    categoryTitle:SetFont(DFUI.tools.GUIFont(), SS(txtSize or DFUI.tools.CATEGORY_FONT_SIZE), "OUTLINE")
-    DFUI.tools.TrackFont(categoryTitle)
+    local categoryTitle = DFUI.tools.CreateText(categoryBg, "groupTitle")
     categoryTitle:SetPoint("CENTER", categoryBg, "CENTER", 0, 1)
     local words = string.gfind(categoryName, "%S+")
     local capitalizedWords = {}
@@ -626,7 +654,6 @@ function DFUI.tools.CreateCategoryHeader(parent, categoryName, noBG, width, heig
     else
         categoryTitle:SetText(table.concat(capitalizedWords, " "))
     end
-    categoryTitle:SetTextColor(1, 0.82, 0)
 
     return categoryBg
 end
@@ -639,7 +666,7 @@ function DFUI.tools.CreateCheckbox(parent, name, moduleName, key, noCall)
     -- The module grid supplies its own localized name. Settings rows already
     -- have a separate description and need no generated key label.
     if key == "enabled" then
-        local label = DFUI.tools.CreateFont(checkbox, 12, "", {.9,.9,.9}, "LEFT")
+        local label = DFUI.tools.CreateText(checkbox, "check", "", "LEFT")
         label:SetPoint("LEFT", checkbox, "RIGHT", 5, 0)
         checkbox.label = label
     end
@@ -680,11 +707,9 @@ function DFUI.tools.CreateSlider(parent, name, moduleName, key, minVal, maxVal, 
     step = step or .1
     local fmt = sliderFormat(step)
 
-    local valueText = slider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local valueText = DFUI.Typography.New(slider, nil, "OVERLAY", "GameFontNormal")
     valueText:SetPoint("LEFT", slider, "RIGHT", 1, -0)
-    valueText:SetTextColor(1, 1, 1)
-    valueText:SetFont(DFUI.tools.GUIFont(), SS(DFUI.Typography.number), "OUTLINE")
-    DFUI.tools.TrackFont(valueText)
+    DFUI.tools.StyleText(valueText, "value")
     slider.valueText = valueText
 
     slider.moduleName = moduleName
@@ -777,11 +802,9 @@ function DFUI.tools.CreateColour(parent, name, moduleName, key)
     slider:SetMinMaxValues(1, COLOR_COUNT)
     slider:SetValueStep(1)
 
-    local valueText = slider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local valueText = DFUI.Typography.New(slider, nil, "OVERLAY", "GameFontNormal")
     valueText:SetPoint("LEFT", slider, "RIGHT", 1, -0)
-    valueText:SetTextColor(1, 1, 1)
-    valueText:SetFont(DFUI.tools.GUIFont(), SS(DFUI.Typography.number), "OUTLINE")
-    DFUI.tools.TrackFont(valueText)
+    DFUI.tools.StyleText(valueText, "value")
     slider.valueText = valueText
 
     slider.moduleName = moduleName
@@ -841,7 +864,7 @@ function DFUI.tools.CreateDropDown(parent, name, moduleName, key, items, noCall,
         btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
     if name then
-        local label = DFUI.tools.CreateFont(parent, 12, name)
+        local label = DFUI.tools.CreateText(parent, "body", name)
         label:SetPoint("RIGHT", btn, "LEFT", -5, 0)
     end
     btn.dfSettingChoices=true
@@ -920,14 +943,11 @@ end
 
 function DFUI.tools.CreateFontWarner(parent, size, text, colour, pulse, time)
     local fontString = parent:CreateFontString(nil, "OVERLAY")
-    fontString:SetFont(DFUI.tools.GUIFont(), SS(size or 14), "OUTLINE")
+    fontString:SetFont(DFUI.tools.GUIFont(), SS(size or Type.style.alert.size), "OUTLINE")
     DFUI.tools.TrackFont(fontString)
 
-    if colour then
-        fontString:SetTextColor(colour[1], colour[2], colour[3])
-    else
-        fontString:SetTextColor(1, 1, 1)
-    end
+    colour = colour or Type.style.alert.color
+    fontString:SetTextColor(colour[1], colour[2], colour[3])
 
     fontString:SetText(text)
 

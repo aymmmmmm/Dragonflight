@@ -111,7 +111,7 @@ DFUI:NewMod("Social", 5, function()
         local c = DFUI.Tweaks:SocialColor(token)
         if c then return c.r, c.g, c.b, c end
         if friend then return 1, 1, 1 end
-        return 0.94, 0.75, 0.38
+        return unpack(DFUI.Typography.pale)
     end
     -- 包装 _G.UnitPopup_OnUpdate 加 nil unit 守卫
     -- 根因 1：vanilla UnitPopup_OnUpdate 内部 CheckInteractDistance(unit,...)，unit=nil 时报 Usage 错
@@ -374,10 +374,8 @@ DFUI:NewMod("Social", 5, function()
         f:SetHeight(h)
         return f
     end
-    local function text(parent,x,y,w,h,size,align)
-        local fs=parent:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-        fs:SetFont(style.face,size or style.body,"")
-        style.Shadow(fs)
+    local function text(parent,x,y,w,h,role,align,size)
+        local fs=style.Apply(parent:CreateFontString(nil,"OVERLAY"),role,nil,nil,size)
         fs:SetJustifyH(align or "LEFT")
         fs:SetJustifyV("MIDDLE")
         if fs.SetNonSpaceWrap then fs:SetNonSpaceWrap(false) end
@@ -526,7 +524,7 @@ DFUI:NewMod("Social", 5, function()
         place(b,customBg,x,y,w,h)
         CreateInsetBackdrop(b,.66)
         controlFeedback(b)
-        b.label=text(b,4,0,w-8,h,style.body,"CENTER")
+        b.label=text(b,4,0,w-8,h,"value","CENTER")
         return b
     end
     local function menu(owner,items,selected,choose)
@@ -708,9 +706,8 @@ DFUI:NewMod("Social", 5, function()
     local function levelCell(fs,level,online)
         level=tonumber(level)
         fs:SetText(level and level>0 and level or "")
-        if not online then fs:SetTextColor(.76,.72,.64); return end
         -- A roster level is a player attribute, independent of quest difficulty.
-        fs:SetTextColor(.94,.87,.72)
+        fs:SetTextColor(style.Color("rowSub",not online and "disabled" or nil))
     end
     local function titleCell(row,name,class,online,w,friend)
         local r,g,b=getClassColor(class,friend)
@@ -753,27 +750,24 @@ DFUI:NewMod("Social", 5, function()
         place(edge,bar,0,24,434,1)
     end
     local function caption(parent,txt)
-        local right=text(parent,0,0,144,21,style.dense,"RIGHT")
+        local right=text(parent,0,0,144,21,"note","RIGHT")
         right:ClearAllPoints()
         right:SetPoint("RIGHT",customBg,"TOPRIGHT",-30,-11)
-        right:SetTextColor(.61,.9,.42)
         right:SetText(txt or "")
         return right
     end
     local function emptyMessage(parent)
-        local msg=text(parent,0,0,393,40,style.body,"CENTER")
+        local msg=text(parent,0,0,393,40,"note","CENTER")
         msg:ClearAllPoints()
         msg:SetPoint("CENTER",parent,"CENTER",0,0)
-        msg:SetTextColor(.77,.73,.64)
         msg:Hide()
         parent.empty=msg
         local reset=CreateFrame("Button",nil,parent)
         reset:SetWidth(96); reset:SetHeight(24)
         reset:SetPoint("TOP",msg,"BOTTOM",0,0)
         reset:SetFrameLevel(parent:GetFrameLevel()+6)
-        local label=text(reset,0,0,96,24,style.body,"CENTER")
+        local label=text(reset,0,0,96,24,"subTab","CENTER")
         label:SetText("重置筛选")
-        label:SetTextColor(1,.82,.25)
         controlFeedback(reset)
         reset:Hide()
         parent.emptyReset=reset
@@ -943,19 +937,17 @@ DFUI:NewMod("Social", 5, function()
         local initialSelection=true
         local count=caption(parent)
         place(count,customBg,345,33,99,28)
-        count:SetTextColor(.89,.84,.74)
         local empty=emptyMessage(parent)
         local holder=CreateFrame("Frame",nil,parent)
         holder:SetAllPoints(parent)
         local card=place(CreateFrame("Frame",nil,parent),customBg,10,479,440,51)
         CreateInsetBackdrop(card,.48)
         local face,faceRim=framedIcon(card,10,6.5,38)
-        local cardName=text(card,58,5,294,20,style.section)
-        local cardNote=text(card,58,26,254,18,style.dense)
-        cardNote:SetTextColor(.82,.77,.67)
+        local cardName=text(card,58,5,294,20,"groupTitle")
+        local cardNote=text(card,58,26,254,18,"note")
         local editNote=box(card,"DFUI_EditFriendNote",372,491,68,27)
         editNote.label:SetText("编辑备注")
-        editNote.label:SetTextColor(.94,.81,.52)
+        style.Apply(editNote.label,"subTab")
         card.heading,card.note,card.face,card.faceRim=cardName,cardNote,face,faceRim
         parent.card=card
         local function ignoreMode() return IgnoreListFrame and IgnoreListFrame:IsShown() and not FriendsListFrame:IsShown() end
@@ -986,14 +978,13 @@ DFUI:NewMod("Social", 5, function()
                 editor:SetFrameStrata("DIALOG")
                 editor:EnableMouse(true)
                 CreateInsetBackdrop(editor,1)
-                editor.head=text(editor,10,9,340,22,style.section,"CENTER")
-                editor.head:SetTextColor(1,.82,0)
+                editor.head=text(editor,10,9,340,22,"groupTitle","CENTER")
                 local bg=place(CreateFrame("Frame",nil,editor),editor,15,38,330,30)
                 CreateInsetBackdrop(bg,.9)
                 local input=place(CreateFrame("EditBox","DFUI_FriendNoteInput",bg),bg,6,3,318,24)
                 input:SetAutoFocus(false)
                 input:SetMaxLetters(64)
-                DFUI.Typography.SearchInput(input,style.face,style.body)
+                DFUI.Typography.SearchInput(input,style.face,style.style.input.size)
                 editor.input=input
                 local function cancel() editor:Hide() end
                 local function save()
@@ -1091,12 +1082,11 @@ DFUI:NewMod("Social", 5, function()
                 end})
             skinRow(row)
             row.icon,row.iconRim=framedIcon(row,7,4,28)
-            row.title=text(row,44,0,151,19,style.section)
-            row.lc=text(row,200,0,28,19)
-            row.job=text(row,232,0,124,19)
-            row.zoneText=text(row,44,18,151,17,style.dense)
-            row.note=text(row,200,18,156,17,style.dense)
-            row.note:SetTextColor(.77,.71,.61)
+            row.title=text(row,44,0,151,19,"rowMain")
+            row.lc=text(row,200,0,28,19,"rowSub")
+            row.job=text(row,232,0,124,19,"rowSub")
+            row.zoneText=text(row,44,18,151,17,"rowSub")
+            row.note=text(row,200,18,156,17,"rowSub")
             -- Already round with an opaque centre and a dark rim. Keep the
             -- status glyphs on top without using the client's portrait renderer.
             row.dot=icon(row,395,11,14)
@@ -1129,8 +1119,7 @@ DFUI:NewMod("Social", 5, function()
                 t:SetTexture(art.."hdr_"..k..".tga")
             end
             slice("left",0,14); slice("mid",14,392); slice("right",406,14)
-            b.label=text(b,12,0,360,22)
-            b.label:SetTextColor(1,.82,.23)
+            b.label=text(b,12,0,360,22,"groupTitle")
             b.glyph=icon(b,395,6.5,13)
             b.glyph:SetHeight(9)
             b:EnableMouseWheel(true)
@@ -1166,7 +1155,7 @@ DFUI:NewMod("Social", 5, function()
             local online=item.online or item.recent or item.ignore
             local r,g,b=titleCell(row,item.name,item.class,online,151,true)
             fit(row.job,item.class,124)
-            if online then row.job:SetTextColor(r,g,b) else row.job:SetTextColor(.62,.62,.62) end
+            if online then row.job:SetTextColor(r,g,b) else row.job:SetTextColor(.5, .5, .5) end
             display(row.star,not item.recent and not item.ignore)
             local marked=db.stars[item.name]
             display(row.star.inside,not marked)
@@ -1179,7 +1168,8 @@ DFUI:NewMod("Social", 5, function()
             if item.ignore then loc="已屏蔽" end
             fit(row.zoneText,loc,151)
             local same=online and DFUI.Tweaks:SocialMatch("zone",item.zone)
-            row.zoneText:SetTextColor(same and .5 or .86,same and 1 or .83,same and 1 or .76,online and 1 or offlineAlpha)
+            local tone=same and style.blue or style.style.rowSub.color
+            row.zoneText:SetTextColor(tone[1],tone[2],tone[3],online and 1 or offlineAlpha)
             local note=item.ignore and "" or item.recent and item.date or db.notes[item.name] or ""
             fit(row.note,note,156)
             display(row.dot,not item.recent and not item.ignore)
@@ -1250,7 +1240,7 @@ DFUI:NewMod("Social", 5, function()
             else
                 card.person=nil
                 cardName:SetText("选择好友查看资料")
-                cardName:SetTextColor(.8,.76,.68)
+                cardName:SetTextColor(.78, .74, .65)
                 cardNote:SetText("")
             end
             local can=chosen and (chosen.online or chosen.recent)
@@ -1386,7 +1376,7 @@ DFUI:NewMod("Social", 5, function()
         parent.emptyReset:SetScript("OnClick",find:GetScript("OnEscapePressed"))
         local function sub(i,label,x,w)
             local b=place(CreateFrame("Button","DFUI_FriendSub"..i,parent),customBg,x,72,w,30)
-            b.label=text(b,0,0,w-6,18,style.body,"CENTER")
+            b.label=text(b,0,0,w-6,18,"subTab","CENTER")
             b.label:SetText(label)
             DFUI.ApplyPanelTabSkin(b,b.label,"top")
             b:SetScript("OnClick",function()
@@ -1517,15 +1507,13 @@ DFUI:NewMod("Social", 5, function()
         local column,offset,maxOff,selected="zone",0,0,nil
         local empty=emptyMessage(parent)
         local receivedResults,pending=false,false
-        local totals=text(parent,0,0,247,23)
+        local totals=text(parent,0,0,247,23,"note")
         place(totals,customBg,15,467,247,20)
-        totals:SetTextColor(.8,.75,.66)
-        local hint=text(parent,0,0,183,23,style.dense,"RIGHT")
+        local hint=text(parent,0,0,183,23,"note","RIGHT")
         place(hint,customBg,262,467,183,20)
         parent.hint=hint
         local resultHint="悬停查看资料 · 双击密语"
         hint:SetText("")
-        hint:SetTextColor(.78,.72,.63)
         if WhoFrameTotals then WhoFrameTotals:Hide() end
         -- Leave the stock lookup and selection state in place for /who and other addons.
         -- Keep native OnShow/selectedID for WhoList_Update. A pre-existing
@@ -1655,8 +1643,9 @@ DFUI:NewMod("Social", 5, function()
         headerLine(parent)
         local function col(key,label,x,w)
             local b=place(CreateFrame("Button","DFUI_WhoHeader"..key,parent),parent,x,2,w,25)
-            b.label=text(b,0,0,w,25,style.dense)
-            b.label:SetText(label); b.label:SetTextColor(.91,.79,.5)
+            -- 列头和列表次文字同为 12，列宽才放得下
+            b.label=text(b,0,0,w,25,"groupTitle",nil,style.dense)
+            b.label:SetText(label)
             controlFeedback(b)
             b:RegisterForClicks("LeftButtonUp","RightButtonUp")
             b:SetScript("OnClick",function()
@@ -1691,11 +1680,11 @@ DFUI:NewMod("Social", 5, function()
             place(row,parent,5,30+(i-1)*whoRowHeight,420,whoRowHeight)
             skinRow(row)
             row.icon,row.iconRim=framedIcon(row,8,(whoRowHeight-20)/2,20)
-            row.title=text(row,34,0,91,whoRowHeight,style.section)
-            row.lvl=text(row,129,0,40,whoRowHeight)
-            row.class=text(row,173,0,61,whoRowHeight)
-            row.zoneText=text(row,238,0,96,whoRowHeight)
-            row.guild=text(row,338,0,74,whoRowHeight,style.dense)
+            row.title=text(row,34,0,91,whoRowHeight,"rowMain")
+            row.lvl=text(row,129,0,40,whoRowHeight,"rowSub")
+            row.class=text(row,173,0,61,whoRowHeight,"rowSub")
+            row.zoneText=text(row,238,0,96,whoRowHeight,"rowSub")
+            row.guild=text(row,338,0,74,whoRowHeight,"rowSub")
             row:Hide()
         end
         scroll=newScrollbar(parent,move)
@@ -1731,9 +1720,8 @@ DFUI:NewMod("Social", 5, function()
                     if column=="race" then field=race
                     elseif column=="guild" then field,last=guild,z end
                     fit(row.zoneText,field and field~="" and field or (column=="guild" and "无公会" or "—"),96)
-                    row.zoneText:SetTextColor(DFUI.Tweaks:SocialMatch(column,field) and .5 or 1,1,1)
+                    row.zoneText:SetTextColor(unpack(DFUI.Tweaks:SocialMatch(column,field) and style.blue or style.style.rowSub.color))
                     fit(row.guild,last and last~="" and last or (column=="guild" and "—" or "无公会"),74)
-                    row.guild:SetTextColor(.8,.75,.66)
                     row.detail=(lvl or "").." 级  "..(race or "").."  "..(class or "")
                     row.extra=(z or "").."  "..(guild or "")
                     row.hint="双击密语"
@@ -1823,17 +1811,15 @@ DFUI:NewMod("Social", 5, function()
                 CreateInsetBackdrop(hero,.5)
                 paint(hero,"BACKGROUND",.08,.17,.28,.45)
                 panel.face=framedIcon(hero,8,7,40)
-                panel.member=text(hero,56,5,168,23,style.title)
-                panel.level=text(hero,56,28,168,19,style.dense)
-                panel.level:SetTextColor(.89,.85,.75)
+                panel.member=text(hero,56,5,168,23,"groupTitle")
+                panel.level=text(hero,56,28,168,19,"note")
 
                 local info=place(CreateFrame("Frame",nil,panel),panel,10,93,232,76)
                 CreateInsetBackdrop(info,.48)
                 local function field(y,title,width)
-                    local label=text(info,9,y,64,22,style.dense)
+                    local label=text(info,9,y,64,22,"note")
                     label:SetText(title)
-                    label:SetTextColor(.93,.78,.45)
-                    return text(info,77,y,width,22,style.body)
+                    return text(info,77,y,width,22,"body")
                 end
                 panel.zone=field(5,"地区",146)
                 panel.rank=field(27,"官阶",98)
@@ -1850,18 +1836,16 @@ DFUI:NewMod("Social", 5, function()
 
                 local function noteBox(target,fs,y,title)
                     if not target or not fs then return end
-                    local label=text(panel,14,y,220,20,style.dense)
+                    local label=text(panel,14,y,220,20,"note")
                     label:SetText(title)
-                    label:SetTextColor(.93,.78,.45)
                     place(target,panel,10,y+21,232,43)
                     target:SetFrameLevel(layer)
                     target:SetBackdrop(nil)
                     CreateInsetBackdrop(target,.72)
                     place(fs,target,8,5,216,33)
-                    fs:SetFont(style.face,style.dense,"")
+                    style.Apply(fs,"body")
                     fs:SetJustifyH("LEFT")
                     fs:SetJustifyV("MIDDLE")
-                    style.Shadow(fs)
                     -- The native frame disables mouse input for read-only notes.
                     -- Only use the child hit area in that case, so editing stays native.
                     local reader=CreateFrame("Frame",nil,target)
@@ -1912,10 +1896,10 @@ DFUI:NewMod("Social", 5, function()
                 end
                 if fs.dfFullNote then
                     fs:SetText(value)
-                    fs:SetTextColor(.94,.92,.86)
+                    fs:SetTextColor(1, 1, 1)
                 else
                     fs:SetText(canEdit and "点击添加备注" or "暂无备注")
-                    fs:SetTextColor(.72,.68,.6)
+                    fs:SetTextColor(.78, .74, .65)
                 end
             end
             local function updateMemberDetail()
@@ -1945,8 +1929,8 @@ DFUI:NewMod("Social", 5, function()
                 fit(panel.rank,rank,rankWidth)
                 local last=GuildMemberDetailOnlineText and GuildMemberDetailOnlineText:GetText()
                 fit(panel.online,online and "在线" or last and last~="" and last or "离线",146)
-                if online then panel.online:SetTextColor(.59,.89,.4)
-                else panel.online:SetTextColor(.77,.74,.67) end
+                if online then panel.online:SetTextColor(.4, 1, .4)
+                else panel.online:SetTextColor(style.Color("body","disabled")) end
                 fillNote(PersonalNoteText,note,CanEditPublicNote and CanEditPublicNote())
                 if canView then
                     fillNote(OfficerNoteText,officerNote,CanEditOfficerNote and CanEditOfficerNote())
@@ -1998,9 +1982,9 @@ DFUI:NewMod("Social", 5, function()
             local visibleRowsGuild=13
             local guildRowHeight=(360-30-5)/visibleRowsGuild
             local guildCount=caption(guildInset)
+            guildCount:SetTextColor(.4, 1, .4)
             local notice=emptyMessage(guildInset)
-            local guildTotalsText=text(guildInset,0,0,307,27)
-            guildTotalsText:SetTextColor(.8,.75,.66)
+            local guildTotalsText=text(guildInset,0,0,307,27,"note")
             place(guildTotalsText,customBg,15,503,307,27)
             local banner=place(CreateFrame("Frame",nil,guildInset),customBg,84,33,366,58)
             CreateInsetBackdrop(banner,.5)
@@ -2008,9 +1992,8 @@ DFUI:NewMod("Social", 5, function()
             local crest=icon(banner,10,7,44)
             crest:SetTexture("Interface\\Icons\\INV_BannerPVP_0"..(UnitFactionGroup("player")=="Horde" and "1" or "2"))
             DFUI.ItemArt.Icon(crest)
-            local guildName=text(banner,64,6,293,23,style.title)
-            guildName:SetTextColor(1,.83,.32)
-            local message=text(banner,64,30,293,20,style.dense)
+            local guildName=text(banner,64,6,293,23,"groupTitle")
+            local message=text(banner,64,30,293,20,"body")
             local function motd()
                 return (GetGuildRosterMOTD and GetGuildRosterMOTD()) or CURRENT_GUILD_MOTD or ""
             end
@@ -2073,10 +2056,10 @@ DFUI:NewMod("Social", 5, function()
                 place(row,guildInset,5,30+(i-1)*guildRowHeight,420,guildRowHeight)
                 skinRow(row)
                 row.icon,row.iconRim=framedIcon(row,8,(guildRowHeight-20)/2,20)
-                row.title=text(row,34,0,104,guildRowHeight,style.section)
-                row.lvl=text(row,142,0,42,guildRowHeight)
-                row.class=text(row,188,0,75,guildRowHeight)
-                row.zoneText=text(row,267,0,145,guildRowHeight)
+                row.title=text(row,34,0,104,guildRowHeight,"rowMain")
+                row.lvl=text(row,142,0,42,guildRowHeight,"rowSub")
+                row.class=text(row,188,0,75,guildRowHeight,"rowSub")
+                row.zoneText=text(row,267,0,145,guildRowHeight,"rowSub")
                 row:Hide()
             end
 
@@ -2147,7 +2130,7 @@ DFUI:NewMod("Social", 5, function()
                     h:SetWidth(width); h:SetHeight(24)
                     local fs = h:GetFontString()
                     if fs then
-                        fs:SetText(label); fs:SetFont(style.face,style.dense,""); fs:SetTextColor(.91,.79,.5)
+                        fs:SetText(label); style.Apply(fs,"groupTitle",nil,nil,style.dense)
                         fs:ClearAllPoints()
                         fs:SetPoint("LEFT", h, "LEFT", 0, 0)
                         fs:SetJustifyH("LEFT")
@@ -2200,18 +2183,19 @@ DFUI:NewMod("Social", 5, function()
                             row.hint=note and note~="" and note or nil
                             if gMode then
                                 fit(row.lvl,rank,63)
-                                if DFUI.Tweaks:SocialMatch("rank",rankIndex) then row.lvl:SetTextColor(.5,1,1,alpha)
-                                else row.lvl:SetTextColor(.88,.84,.74,alpha) end
+                                if DFUI.Tweaks:SocialMatch("rank",rankIndex) then row.lvl:SetTextColor(.6, .85, 1,alpha)
+                                else row.lvl:SetTextColor(.78, .74, .65,alpha) end
                                 fit(row.class,note,133)
-                                row.class:SetTextColor(.82,.78,.69,alpha)
+                                row.class:SetTextColor(.78, .74, .65,alpha)
                                 fit(row.zoneText,activity,72)
-                                if online then row.zoneText:SetTextColor(.5,.92,.38)
-                                else row.zoneText:SetTextColor(.68,.66,.62) end
+                                if online then row.zoneText:SetTextColor(.4, 1, .4)
+                                else row.zoneText:SetTextColor(style.Color("rowSub","disabled")) end
                             else
                                 levelCell(row.lvl,level,online)
                                 fit(row.class,class,75); row.class:SetTextColor(cr,cg,cb,alpha)
                                 fit(row.zoneText,online and zone or "离线",145)
-                                row.zoneText:SetTextColor(DFUI.Tweaks:SocialMatch("zone",zone) and .5 or .91,.9,.84,alpha)
+                                local tone=DFUI.Tweaks:SocialMatch("zone",zone) and style.blue or style.style.rowSub.color
+                                row.zoneText:SetTextColor(tone[1],tone[2],tone[3],alpha)
                             end
                             finishRow(row,fidx,selectedGuildName==name)
 
@@ -2311,7 +2295,7 @@ DFUI:NewMod("Social", 5, function()
             offline = GuildFrameLFGButton
             if GuildFrameLFGFrame then GuildFrameLFGFrame:Hide() end
             if not offline then
-                offline = CreatePanelCheckbox(guildInset, "显示离线", DFUI.Typography.secondary)
+                offline = CreatePanelCheckbox(guildInset, "显示离线")
             else
                 offline:SetParent(guildInset)
                 offline:Show()
@@ -2322,7 +2306,7 @@ DFUI:NewMod("Social", 5, function()
             if offlineLabel then
                 offlineLabel:ClearAllPoints()
                 offlineLabel:SetPoint("LEFT",offline,"RIGHT",3,0)
-                offlineLabel:SetFont(style.face,style.body,"")
+                style.Apply(offlineLabel,"check")
                 offlineLabel:SetText("显示离线")
             end
             offline:SetWidth(20)
@@ -2391,11 +2375,9 @@ DFUI:NewMod("Social", 5, function()
     if RaidFrame then
         RaidFrame:SetFrameLevel(raidInset:GetFrameLevel()+1)
         local location=caption(raidInset)
-        local summary=text(raidInset,0,0,285,20)
+        local summary=text(raidInset,0,0,285,20,"note")
         place(summary,customBg,15,67,285,18)
-        summary:SetTextColor(.8,.75,.66)
-        local hint=place(text(raidInset,0,0,114,18,style.dense,"RIGHT"),customBg,302,67,114,18)
-        hint:SetTextColor(.78,.72,.63)
+        local hint=place(text(raidInset,0,0,114,18,"note","RIGHT"),customBg,302,67,114,18)
         raidInset.hint=hint
         local help=DFUI.tools.HelpButton(raidInset)
         help:SetPoint("TOPLEFT",customBg,"TOPLEFT",421,-64)
@@ -2418,8 +2400,7 @@ DFUI:NewMod("Social", 5, function()
             local b=place(CreateFrame("Button","DFUI_RaidClass"..key,raidInset),customBg,84+(i-1)*41,33,40,29)
             b.icon=framedIcon(b,1,5.5,18)
             classIcon(b.icon,cn)
-            b.count=text(b,20,0,20,29,style.dense,"CENTER")
-            b.count:SetTextColor(.95,.84,.47)
+            b.count=text(b,20,0,20,29,"value","CENTER")
             b.mark=place(b:CreateTexture(nil,"ARTWORK"),b,1,27,38,2)
             b.mark:SetTexture(1,.8,.25)
             controlFeedback(b)
@@ -2555,13 +2536,12 @@ DFUI:NewMod("Social", 5, function()
                     local fs=label:GetFontString()
                     if fs then
                         place(fs,label,5,0,153,18)
-                        fs:SetFont(style.face,style.dense,"")
+                        style.Apply(fs,"groupTitle")
                         fs:SetJustifyH("LEFT")
                     end
-                    label:SetTextColor(1,.81,.35)
+                    label:SetTextColor(style.Color("groupTitle"))
                 end
-                group.dfCount=text(label or group,163,0,43,18,style.dense,"RIGHT")
-                group.dfCount:SetTextColor(.88,.83,.71)
+                group.dfCount=text(label or group,163,0,43,18,"note","RIGHT")
                 for j=1,5 do
                     local slot=_G[key.."Slot"..j]
                     if slot then
@@ -2583,8 +2563,7 @@ DFUI:NewMod("Social", 5, function()
                             if s:GetObjectType()=="FontString" then
                                 slot.dfEmpty=s
                                 s:SetDrawLayer("OVERLAY")
-                                s:SetFont(style.face,style.dense,"")
-                                s:SetTextColor(.60,.56,.48)
+                                style.Apply(s,"note")
                                 s:SetText("+ 空位")
                             end
                         end
@@ -2617,17 +2596,17 @@ DFUI:NewMod("Social", 5, function()
                 b.dfIcon,b.dfIconRim=framedIcon(b,7,1.5,14)
                 protectDrag(b)
                 nativeRowFeedback(b,job)
-                b.dfState=text(b,148,0,59,17,style.dense,"RIGHT")
-                if name then place(name,b,26,0,82,17); name:SetFont(style.face,style.dense,"") end
+                b.dfState=text(b,148,0,59,17,"rowSub","RIGHT")
+                if name then place(name,b,26,0,82,17); DFUI.SetRoleFont(name,"rowMain") end
                 if rank then place(rank,b,109,1,15,15) end
-                if level then place(level,b,125,0,21,17); level:SetFont(style.face,style.dense,"") end
+                if level then place(level,b,125,0,21,17); DFUI.SetRoleFont(level,"rowSub") end
                 if job then
                     place(job,b,148,0,59,17)
                     local fs=job:GetFontString()
                     if fs then
                         place(fs,job,0,0,59,17)
                         fs:SetJustifyH("RIGHT")
-                        fs:SetFont(style.face,style.dense,"")
+                        DFUI.SetRoleFont(fs,"rowSub")
                     end
                 end
             end
@@ -2647,8 +2626,8 @@ DFUI:NewMod("Social", 5, function()
             if b.dfIcon.SetDesaturated then b.dfIcon:SetDesaturated(not online) end
             -- Native dark grey is barely visible at the offline row alpha.
             if not online then
-                if name then name:SetTextColor(.83,.80,.74) end
-                if level then level:SetTextColor(.83,.80,.74) end
+                if name then name:SetTextColor(.78, .74, .65) end
+                if level then level:SetTextColor(.78, .74, .65) end
             end
             b.dfRosterAlpha=filter and filter~=cls and .28 or online and 1 or .6
             markTarget(b)
@@ -2660,9 +2639,8 @@ DFUI:NewMod("Social", 5, function()
             end
             if job then job:SetAlpha(state and 0 or 1) end
             b.dfState:SetText(state or "")
-            if not online then b.dfState:SetTextColor(1,1,1)
-            elseif isDead then b.dfState:SetTextColor(1,.42,.28)
-            elseif state then b.dfState:SetTextColor(.93,.89,.79) end
+            if online and isDead then b.dfState:SetTextColor(1, .4, .4)
+            else b.dfState:SetTextColor(style.Color("rowSub")) end
         end
         layoutRaid=function()
             if not raidInset:IsVisible() then return end
@@ -2674,7 +2652,7 @@ DFUI:NewMod("Social", 5, function()
             raidButton(RaidFrameRaidInfoButton,ready and 140 or 70)
             if RaidFrameRaidDescription then
                 place(RaidFrameRaidDescription,raidInset,16,14,408,404)
-                RaidFrameRaidDescription:SetFont(style.face,style.body,"")
+                style.Apply(RaidFrameRaidDescription,"body")
                 RaidFrameRaidDescription:SetJustifyV("TOP")
                 RaidFrameRaidDescription:SetJustifyH("LEFT")
                 if RaidFrameRaidDescription.SetSpacing then RaidFrameRaidDescription:SetSpacing(4) end
@@ -2782,8 +2760,6 @@ DFUI:NewMod("Social", 5, function()
         FriendsFrame_Update()
         showOnlyInset(raidInset)
     end, 104, 10)
-
-    for _,tab in ipairs(customBg.Tabs) do tab.Text:SetFont(style.face,style.body,"") end
 
     -- 快捷键和 ShowWhoPanel 都会刷新原生页。只同步已生效的选择，
     -- 不重放点击、查询或音效，也不改变客户端拒绝的公会切页。

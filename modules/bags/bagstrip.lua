@@ -1,8 +1,7 @@
 local I=DFUI.Inventory
-local function text(parent,point,x,y)
-    local label=parent:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+local function text(parent,point,x,y,role)
+    local label=DFUI.Typography.Apply(parent:CreateFontString(nil,"OVERLAY"),role)
     label:SetPoint(point,parent,point,x,y)
-    label:SetShadowOffset(1,-1)
     return label
 end
 
@@ -179,13 +178,11 @@ local function bagButton(w,id)
     b.active:Hide()
     -- A check is readable even on gold bag icons, where the two glows look alike.
     b.check=pinCheck(b,bg)
-    b.space=text(b,"BOTTOM",0,1)
-    b.symbol=I.Label(b,"TOP",0,-6)
+    b.space=text(b,"BOTTOM",0,1,"count")
+    b.symbol=I.Label(b,"TOP",0,-6,"windowTitle")
     if bank then
         b.symbol:ClearAllPoints()
         b.symbol:SetPoint("CENTER",b,"CENTER",0,0)
-        b.symbol:SetTextColor(1,.82,.2)
-        b.symbol:SetFontObject(GameFontNormalLarge)
     end
     b:SetScript("OnEnter",function()
         if b.summary and b.summary.size>0 then I:HighlightBag(w,id) end
@@ -268,9 +265,8 @@ function I:CreateBagStrip(w)
         panel:SetWidth(282)
     else
         panel:SetPoint("TOP",panel:GetParent(),"TOP",0,-28)
-        w.bagCount=text(panel,"TOPLEFT",5,-2)
-        w.bagLegend=text(panel,"TOPRIGHT",-5,-2)
-        w.bagLegend:SetTextColor(.82,.78,.66)
+        w.bagCount=text(panel,"TOPLEFT",5,-2,"body")
+        w.bagLegend=text(panel,"TOPRIGHT",-5,-2,"note")
         local line=panel:CreateTexture(nil,"ARTWORK")
         line:SetTexture(.52,.42,.24,.65)
         line:SetWidth(219)
@@ -329,10 +325,10 @@ function I:SyncBagBar(w)
             if overlay:GetHeight()~=height then overlay:SetHeight(height) end
             local label=overlay.space
             label:SetText(b.capacity or "+")
-            if b.hits==0 then label:SetTextColor(.55,.55,.55)
-            elseif b.hits then label:SetTextColor(.58,1,.7)
-            elseif b.summary.size==0 then label:SetTextColor(.6,.85,1)
-            else label:SetTextColor(1,.9,.65) end
+            if b.hits==0 then label:SetTextColor(.5, .5, .5)
+            elseif b.hits then label:SetTextColor(.4, 1, .4)
+            elseif b.summary.size==0 then label:SetTextColor(.6, .85, 1)
+            else label:SetTextColor(1, 1, 1) end
             overlay:Show()
         else overlay:Hide() end
     end
@@ -345,8 +341,7 @@ local function bindHud(button,id)
     overlay:SetPoint("CENTER",button,"CENTER",0,0)
     overlay:SetWidth(30)
     overlay.check=pinCheck(overlay,button)
-    overlay.space=overlay:CreateFontString(nil,"OVERLAY")
-    overlay.space:SetFont(DFUI:GetInfoOrCons("font").."Myriad-Pro.ttf",10,"OUTLINE")
+    overlay.space=DFUI.Typography.Apply(overlay:CreateFontString(nil,"OVERLAY"),"stack")
     overlay.space:SetPoint("TOP",overlay,"BOTTOM",0,-1)
     overlay:Hide()
     -- Both stock templates register left and right releases. Keep the
@@ -468,7 +463,7 @@ function I:UpdateBagStrip(w,list,query)
                 b.capacity=(b.hits or bag.free).."/"..bag.size
                 b.space:SetText(b.capacity)
             end
-            if b.hits then b.space:SetTextColor(.58,1,.7) else b.space:SetTextColor(.95,.91,.78) end
+            if b.hits then b.space:SetTextColor(.4, 1, .4) else b.space:SetTextColor(1, 1, 1) end
         elseif bank then
             b.icon:Hide()
             b.hits,b.capacity=nil,nil
@@ -480,7 +475,7 @@ function I:UpdateBagStrip(w,list,query)
             b.hits,b.capacity=nil,nil
             b.symbol:SetText("+")
             b.space:SetText("空位")
-            b.space:SetTextColor(.6,.85,1)
+            b.space:SetTextColor(.6, .85, 1)
             b:SetAlpha(1)
         end
         if w.hoveredBag==b then details(w,b) end

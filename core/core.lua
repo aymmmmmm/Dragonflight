@@ -236,6 +236,8 @@ end
 
 function DFUI:RunMods()
     NormalizeProfile(self.tempDB, self.defaults)
+    -- 各模块创建文字前，先按存档确定界面字体
+    if self.Typography then self.Typography.Sync() end
     -- 正常启动后由 homeb.lua 接管。基础界面初始化异常时仍可诊断。
     if SlashCmdList and not SlashCmdList["DFUI"] then
         SLASH_DFUI1 = "/dfui"

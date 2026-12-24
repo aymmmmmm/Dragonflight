@@ -1,52 +1,19 @@
 setfenv(1,DFUI:GetEnv())
 local E=DFUI.Equipment
 local T=DFUI.Typography
--- SharedFonts.xml (Shadow_Med1, Shadow_Small, Shadow_Small2) and
--- Fonts.xml (ReputationDetailFont). The 1.12 templates use different defaults.
-local locale=GetLocale()
-local fonts=({
-    zhCN={face="Fonts\\ARKai_T.ttf",normal=15,small=15,level=13,detail=12},
-    zhTW={face="Fonts\\blei00d.TTF",normal=15,small=15,level=15,detail=13},
-    koKR={face="Fonts\\2002.TTF",normal=12,small=11,level=11,detail=11},
-    ruRU={face="Fonts\\FRIZQT___CYR.TTF",normal=12,small=10,level=11,detail=10},
-})[locale] or {face=T.face,normal=12,small=10,level=11,detail=10}
-fonts.ivory={.98,.957,.91}
-T.Character=fonts
-local function setFace(fs,path,size,flags)
-    -- 1.12 can leave the previous font in place when a local file is missing.
-    if path~=T.face then fs:SetFont(T.face,size,flags) end
-    fs:SetFont(path,size,flags)
-end
-function fonts.Apply(fs,size,color)
-    if not fs then return end
-    setFace(fs,fonts.face,size,"")
-    T.Shadow(fs)
-    if color then fs:SetTextColor(unpack(color)) end
-end
-
--- Keep the 18-unit rhythm; leave breathing room above and below CJK labels.
-local statSize=math.min(14,fonts.small)
-local function rowFonts(row,stats,heading,set)
-    local size=heading and fonts.normal or stats and statSize or set and T.body or T.dense
-    fonts.Apply(row.nameText,size)
-    if stats and locale=="zhCN" and not heading then
-        -- zhCN Localization.lua overrides CharacterStatFrameTemplate.Value
-        -- with TextStatusBarText (SystemFont_Outline_Small).
-        setFace(row.valueText,"Fonts\\ARKai_C.ttf",13,"OUTLINE")
-        row.valueText:SetShadowOffset(0,0)
-    else
-        fonts.Apply(row.valueText,stats and statSize or set and T.secondary or T.dense)
-    end
-end
 local LEFT,WIDTH,HEIGHT=338,202,424
 local slotLabels={"头部","颈部","肩部","衬衫","胸部","腰部","腿部","脚部","手腕","手套",
     "戒指 1","戒指 2","饰品 1","饰品 2","披风","主手","副手","远程 / 圣物","战袍"}
 E.slotLabels=slotLabels
 
-local function label(parent,size)
-    local text=parent:CreateFontString(nil,"OVERLAY")
-    fonts.Apply(text,size)
-    return text
+local function label(parent,role,size)
+    return T.Apply(parent:CreateFontString(nil,"OVERLAY"),role,nil,nil,size)
+end
+-- 行控件在标题、属性、套装和称号之间复用，每次重设角色。
+-- 属性行高 18，名称用次文字，数值用数值角色。
+local function rowRoles(row,stats,heading,chosen)
+    T.Apply(row.nameText,heading and "groupTitle" or stats and "note" or "rowMain",chosen and "selected" or nil)
+    T.Apply(row.valueText,stats and "value" or "rowSub")
 end
 local function hint(frame,title,body,action)
     DFUI.tools.ShowPanelTip(frame,"ANCHOR_RIGHT",title,body,action)
@@ -459,7 +426,7 @@ local function createEditor(parent,mask,updateSlots,done)
     input:SetHeight(28)
     input:SetAutoFocus(false)
     input:SetMaxLetters(24)
-    fonts.Apply(input,T.section)
+    T.Apply(input,"input")
     input:SetTextInsets(7,7,0,0)
     input:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=10})
     input:SetBackdropColor(.04,.03,.02,.9)
@@ -471,7 +438,7 @@ local function createEditor(parent,mask,updateSlots,done)
     preview:SetHeight(28)
     local action=DFUI.CreateActionButton
     local icons,page,index={},1,nil
-    local number=label(editor,DFUI.Typography.number)
+    local number=label(editor,"note")
     number:SetPoint("TOP",editor,"TOP",0,-211)
     local function showPage(n)
         local count=GetNumMacroIcons()
@@ -499,9 +466,8 @@ local function createEditor(parent,mask,updateSlots,done)
     action(editor,50,"下页",function() showPage(page+1) end,21):SetPoint("TOPRIGHT",editor,"TOPRIGHT",-15,-207)
     editor:EnableMouseWheel(true)
     editor:SetScript("OnMouseWheel",function() showPage(page-arg1) end)
-    local note=label(editor,DFUI.Typography.dense)
+    local note=label(editor,"note")
     note:SetPoint("TOP",editor,"TOP",0,-235)
-    note:SetTextColor(1,.83,.49)
     local function markAll(include)
         for id=1,19 do mask[id]=include end
         updateSlots()
@@ -529,6 +495,7 @@ local function createEditor(parent,mask,updateSlots,done)
         pending=editor.current
         StaticPopup_Show("DFUI_DELETE_OUTFIT",pending.name)
     end,23)
+    DFUI.SetButtonRole(del,"danger")
     del:SetPoint("BOTTOMLEFT",editor,"BOTTOMLEFT",12,12)
     action(editor,54,"取消",function() done() end,23):SetPoint("BOTTOMRIGHT",editor,"BOTTOMRIGHT",-12,12)
     action(editor,54,"确定",save,23):SetPoint("BOTTOM",editor,"BOTTOM",0,12)
@@ -643,12 +610,10 @@ local STAT_HEIGHT=HEIGHT-64-4-12
 
 local statTitles={itemLevel="物品等级",primary="属性",combat="强化属性"}
 
-local comparisonColors={up={.68,1,.72},down={1,.64,.47},gold=T.gold,hint=T.hint}
+local comparisonColors={up=T.green,down=T.red,gold=T.gold,hint=T.hint}
 -- The compact design has a 334px card at 16px body text. Use UI units
 -- and allow longer localized values to widen the card.
 local comparisonWidth=251
-local comparisonTitle=locale=="zhCN" and 14 or fonts.normal
-local comparisonTag=locale=="zhCN" and 11 or fonts.detail
 local function layoutComparison(tip,lines)
     local colors=comparisonColors
     local width=math.max(comparisonWidth,tip.title:GetStringWidth()+26)
@@ -663,7 +628,8 @@ local function layoutComparison(tip,lines)
     for i,line in ipairs(lines) do
         local cell=tip.lines[i]
         if not cell then
-            cell={left=label(tip,fonts.detail),right=label(tip,fonts.detail),rule=tip:CreateTexture(nil,"BORDER")}
+            -- 卡片行距 18，数值降到 12
+            cell={left=label(tip,"note"),right=label(tip,"value",T.dense),rule=tip:CreateTexture(nil,"BORDER")}
             cell.rule:SetTexture(.51,.45,.35,.45)
             cell.rule:SetHeight(1)
             tip.lines[i]=cell
@@ -680,10 +646,10 @@ local function layoutComparison(tip,lines)
         cell.right:SetPoint("TOPRIGHT",tip,"TOPRIGHT",-13,-y)
         cell.left:SetText(DFUI.TruncateToWidth(line.label,164,cell.left))
         cell.right:SetText(line.value)
-        cell.left:SetTextColor(unpack(colors[line.leftTone] or line.tone=="gold" and T.gold or fonts.ivory))
+        cell.left:SetTextColor(unpack(colors[line.leftTone] or line.tone=="gold" and T.gold or T.hint))
         cell.right:SetTextColor(unpack(colors[line.tone] or T.white))
         if line.middle then
-            if not cell.middle then cell.middle=label(tip,fonts.detail) end
+            if not cell.middle then cell.middle=label(tip,"value",T.dense) end
             cell.middle:SetText(line.middle)
             cell.middle:SetTextColor(unpack(colors[line.midTone] or T.white))
             cell.middle:Show()
@@ -770,10 +736,9 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     local mode,offsets,rows,data=STATS,{0,0,0},{},{}
     local selectedSlot,slotButtons=nil,{}
     local selected,mask,pending=nil,{},nil
-    local title=label(inset,DFUI.Typography.section)
+    local title=label(inset,"groupTitle")
     pane.dfHeading=title
     title:SetPoint("TOP",inset,"TOP",0,-7)
-    title:SetTextColor(unpack(T.gold))
     local titleArt=inset:CreateTexture(nil,"BORDER")
     titleArt:SetTexture(DOLL.."title.tga")
     titleArt:SetWidth(169)
@@ -783,7 +748,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     local fallback=CreateFrame("Frame",nil,inset)
     fallback:SetAllPoints(inset)
     fallback:Hide()
-    local fallbackText=label(fallback,DFUI.Typography.dense)
+    local fallbackText=label(fallback,"note")
     fallbackText:SetPoint("TOP",fallback,"TOP",0,-38)
     fallbackText:SetText("暂无可选称号")
     local dropdown=PaperDollFrameTitlesDropdown
@@ -805,21 +770,18 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     emptyGear:SetAllPoints(list)
     emptyGear:Hide()
     sprite(emptyGear,"ARTWORK","gear",32,32,"CENTER","CENTER",0,23)
-    emptyGear.heading=label(emptyGear,DFUI.Typography.section)
+    emptyGear.heading=label(emptyGear,"groupTitle")
     emptyGear.heading:SetPoint("CENTER",emptyGear,"CENTER",0,-7)
-    emptyGear.heading:SetTextColor(unpack(DFUI.Typography.gold))
-    emptyGear.detail=label(emptyGear,DFUI.Typography.dense)
+    emptyGear.detail=label(emptyGear,"note")
     emptyGear.detail:SetPoint("CENTER",emptyGear,"CENTER",0,-28)
-    emptyGear.detail:SetTextColor(.91,.87,.78)
     local veil=listShadows(list)
     local scroll,editor,draw,refresh
-    local note=label(inset,DFUI.Typography.secondary)
+    local note=label(inset,"note")
     note.warning=DFUI.tools.HelpButton(inset,nil,nil,"warning")
     note.warning:SetPoint("RIGHT",note,"LEFT",0,0)
     note.help=DFUI.tools.HelpButton(pane)
     -- The open sidebar toggle occupies the gap just left of the ornament.
     note.help:SetPoint("CENTER",CharacterHandsSlot,"TOP",0,29)
-    note:SetTextColor(.94,.8,.52)
     -- Category headings are taller than values. Fit the last page from the bottom.
     local function maxOffset()
         local n=table.getn(data)
@@ -989,18 +951,15 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
     tip:SetBackdropColor(.06,.07,.09,.98)
     tip:SetBackdropBorderColor(.53,.51,.47,1)
-    local tipTitle,body=label(tip,comparisonTitle),label(tip,fonts.detail)
+    local tipTitle,body=label(tip,"groupTitle"),label(tip,"note")
     tip.title=tipTitle
-    tip.tag=label(tip,comparisonTag)
+    tip.tag=label(tip,"note")
     tip.tag:SetPoint("TOPRIGHT",tip,"TOPRIGHT",-13,-15)
-    tip.tag:SetTextColor(unpack(T.hint))
     tipTitle:SetPoint("TOPLEFT",tip,"TOPLEFT",12,-13)
-    tipTitle:SetTextColor(unpack(T.gold))
     tip.note=body
     if body.SetSpacing then body:SetSpacing(4) end
     body:SetWidth(comparisonWidth-26)
     body:SetJustifyH("LEFT")
-    body:SetTextColor(unpack(T.hint))
     local function dismiss()
         tip.hover,tip.entry=nil,nil
         tip:Hide()
@@ -1014,8 +973,8 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         if d.analysis.read and tip.expanded then title=title.."上限" end
         local value=lines.value or (d.gear and (d.gear.average or "—") or d.value)
         tipTitle:SetText(title.."   "..value)
-        fonts.Apply(tipTitle,comparisonTitle)
-        if tipTitle:GetStringWidth()>comparisonWidth-26 then fonts.Apply(tipTitle,fonts.detail) end
+        T.Apply(tipTitle,"groupTitle")
+        if tipTitle:GetStringWidth()>comparisonWidth-26 then T.Apply(tipTitle,"groupTitle",nil,nil,T.dense) end
         layoutComparison(tip,lines)
         tip:Show()
     end
@@ -1065,8 +1024,8 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     end
     for i=1,math.floor(STAT_HEIGHT/18) do
         local r=CreateFrame("Button",nil,list)
-        r.nameText=label(r,DFUI.Typography.dense)
-        r.valueText=label(r,DFUI.Typography.dense)
+        r.nameText=label(r,"rowMain")
+        r.valueText=label(r,"rowSub")
         r.fold=sprite(r,"ARTWORK","forward",14,14,"RIGHT","RIGHT",-17,0)
         r.accent=r:CreateTexture(nil,"ARTWORK")
         r.accent:SetTexture(1,.85,.5,.9)
@@ -1116,7 +1075,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             local d=this.data
             if d and d.titleID and not d.active then
                 this.valueText:SetText("可切换")
-                this.valueText:SetTextColor(.68,.89,1)
+                this.valueText:SetTextColor(.6, .85, 1)
             end
             if d and d.analysis then
                 tip.hover=d.label
@@ -1169,7 +1128,6 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 r.valueText:ClearAllPoints()
                 -- Rows are reused for group headings, stats and equipment sets.
                 local heading=d.value==nil
-                rowFonts(r,mode==STATS,heading,d.set)
                 if d.group then
                     if d.closed then r.fold:SetTexCoord(0,1,0,1)
                     else r.fold:SetTexCoord(0,1,1,1,0,0,1,0) end
@@ -1183,6 +1141,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 r.stripe:SetHeight(h)
                 r.hover:SetTexture(DOLL.."hover.tga")
                 local chosen=(d.set and selected==d.set) or (d.titleID and d.active)
+                rowRoles(r,mode==STATS,heading,chosen)
                 if d.analysis and tip.hover==d.label and MouseIsOver and MouseIsOver(r) then
                     compare(d)
                 end
@@ -1190,23 +1149,16 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 if chosen then
                     r.selection:Show()
                     r.accent:Show()
-                    r.nameText:SetTextColor(1,.82,0)
                 else
                     r.selection:Hide()
                     r.accent:Hide()
-                    if statLine or d.item then r.nameText:SetTextColor(unpack(T.gold))
-                    else r.nameText:SetTextColor(.91,.87,.78) end
                 end
-                r.valueText:SetTextColor(1,1,1)
-                if d.gear then
-                    if d.gear.count<d.gear.total then r.valueText:SetTextColor(1,.81,.5)
-                    else r.valueText:SetTextColor(1,.94,.75) end
-                elseif d.titleID and d.active then
-                    r.valueText:SetTextColor(.48,1,.5)
+                if d.titleID and d.active then
+                    r.valueText:SetTextColor(.4, 1, .4)
                     r.check:ClearAllPoints()
                     r.check:SetPoint("RIGHT",r.valueText,"LEFT",0,0)
                     r.check:Show()
-                elseif statLine and d.value=="—" then r.valueText:SetTextColor(.71,.73,.76) end
+                elseif statLine and d.value=="—" then r.valueText:SetTextColor(T.Color("value","disabled")) end
                 if d.set then
                     setOutfitIcon(r.icon,d.set.icon)
                     r.icon:Show()
@@ -1217,17 +1169,16 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                     r.valueText:SetPoint("LEFT",r,"LEFT",46,-9)
                     r.nameText:SetText(DFUI.TruncateToWidth(d.label,width-74,r.nameText))
                     r.valueText:SetText(d.value)
-                    if d.lost>0 then r.valueText:SetTextColor(1,.46,.4)
+                    if d.lost>0 then r.valueText:SetTextColor(1, .4, .4)
                     elseif d.active then
                         r.check:ClearAllPoints()
                         r.check:SetPoint("BOTTOMRIGHT",r.icon,"BOTTOMRIGHT",3,-3)
                         r.check:Show()
-                        r.valueText:SetTextColor(.48,1,.5)
+                        r.valueText:SetTextColor(.4, 1, .4)
                     end
                 elseif heading then
                     r.stripe:SetTexture(DOLL.."title.tga")
                     r.stripe:SetAlpha(1)
-                    r.nameText:SetTextColor(unpack(mode==STATS and T.white or T.gold))
                     r.nameText:SetText(statTitles[d.group] or d.label)
                     r.nameText:SetPoint("CENTER",r.stripe,"CENTER",0,1)
                     r.valueText:SetText("")

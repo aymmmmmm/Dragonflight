@@ -17,8 +17,9 @@ P.pages={
     Assist={tab=17,title="战斗",options={"进入战斗","脱离战斗","低血量","呼吸不足","精英目标","危险区域"}},
 }
 local function pct(v) return math.floor(v*100+.5).."%" end
-local function label(s,x,y,w,c,align,size)
-    local f=text(tostring(s),x,y,w,(size or 13)+5,size or 13,nil,align or "LEFT")
+-- 面板上的文字用阴影；over 为真表示文字叠在图标、状态条或地图上，改用描边。
+local function label(s,x,y,w,c,align,size,over)
+    local f=text(tostring(s),x,y,w,(size or 13)+5,size or 13,nil,align or "LEFT",over and "OUTLINE" or "",over)
     if c then f:SetTextColor(unpack(c)) end
     return f
 end
@@ -46,7 +47,9 @@ local function item(name,x,y,size,outer,quality,layer)
     art.Border(tile(x-pad,y+pad,outer,outer,nil,"OVERLAY"),quality)
     return icon
 end
-local purple,blue,green={.76,.48,1},{.32,.69,1},{.35,.94,.43}
+-- epic、rare 是物品品质色，其余文字颜色取自统一色板。
+local epic,rare={.76,.48,1},{.32,.69,1}
+local blue,green=DFUI.Typography.blue,DFUI.Typography.green
 local stock={
     {"INV_Jewelry_Ring_15","紫晶戒指",4,"手指",1},
     {"INV_Misc_Gem_Crystal_02","寒冰水晶",3,"宝石",2},
@@ -157,7 +160,7 @@ function P:Bags(mode)
             end
             local dim=query~="" and not string.find(v[2],query,1,true)
             if v[5]>1 then
-                label(v[5].."",x,y-17,31,nil,"RIGHT",11):SetAlpha(dim and .2 or 1)
+                label(v[5].."",x,y-17,31,nil,"RIGHT",12,true):SetAlpha(dim and .2 or 1)
             end
             if dim then box(left,top,34,34,0,0,0,.8,"OVERLAY") end
         else
@@ -221,7 +224,7 @@ function P:Loot(mode)
     local roll=mode==2
     if not roll then
         frame(0,0,258,254)
-        label("战利品",0,-8,258,gold,"CENTER",15)
+        label("战利品",0,-8,258,gold,"CENTER",16)
         if d.mousecursor then tile(-17,-254,28,28,"Interface\\Cursor\\Point") end
     end
     for i=1,(roll and 2 or 4) do
@@ -235,9 +238,9 @@ function P:Loot(mode)
         item(v[1],14,y-5,roll and 40 or 36,nil,(roll or d.quality_border) and v[3] or nil)
         label(v[2],65,y-((roll or d.show_item_type) and 5 or 15),146,c)
         if roll then
-            label(i==1 and "拾取绑定" or "装备绑定",65,y-25,146,i==1 and {1,.3,.3} or {.3,1,.3},nil,11)
-        elseif d.show_item_type then label(v[4],65,y-25,146,muted,nil,11) end
-        if v[5]>1 then label("× "..v[5],200,y-15,41,nil,"RIGHT") end
+            label(i==1 and "拾取绑定" or "装备绑定",65,y-25,146,i==1 and DFUI.Typography.orange or muted,nil,12)
+        elseif d.show_item_type then label(v[4],65,y-25,146,muted,nil,12) end
+        if v[5]>1 then label("× "..v[5],200,y-15,41,nil,"RIGHT",12) end
         if roll then
             local bar=d.roll_rarity_timer and c or {.8,.8,.8}
             local seconds=i==1 and 21 or 12
@@ -247,7 +250,7 @@ function P:Loot(mode)
         end
     end
     return pct(d.scale).."  ·  "..(roll and (d.roll_rarity_timer and "品质色计时" or "统一计时") or
-        d.quality_glow and "高亮 ≥ "..({"灰","白","绿","蓝","紫","橙"})[d.glow_threshold+1] or "背景高亮关闭")
+        d.quality_glow and "高亮不低于 "..({"灰","白","绿","蓝","紫","橙"})[d.glow_threshold+1] or "背景高亮关闭")
 end
 
 -- Sample data only. No inventory scans or calls into live tooltip hooks.
@@ -273,7 +276,7 @@ function P:Tips(mode)
         local x=117+(i-2)*51
         if mode==i then box(x-4,4,44,44,1,.81,.22,1,"BORDER") end
         local tex=item(t[1],x,0,36,42,t[3])
-        if i>1 then label(t[7],x,-20,34,nil,"RIGHT",11) end
+        if i>1 then label(t[7],x,-20,34,nil,"RIGHT",12,true) end
         self:Hit(tex,i,selectMode)
     end
     local lines={}
@@ -283,13 +286,13 @@ function P:Tips(mode)
     if d.enabled and d.itemDetails then
         add("物品 ID",v[4],blue)
         if v[10] then add("堆叠上限",v[10])
-        else add("装备等级",63,purple) add("附魔","+4 智力",green) end
+        else add("装备等级",63,epic) add("附魔","+4 智力",green) end
     end
     if d.enabled and mode==2 and d.professionDetails then add("材料用途","炼金术",blue) end
     if d.enabled and d.stockDetails then add("库存合计","背包 "..v[7].."    银行 "..v[8],blue) end
     if d.enabled and d.vendorPrice then add("单件售价",v[9],gold) end
     frame(0,-56,270,94+table.getn(lines)*24)
-    label(v[2],15,-68,240,mode==1 and purple or nil,nil,16)
+    label(v[2],15,-68,240,mode==1 and epic or nil,nil,16)
     label(v[5],15,-96,240)
     label(v[6],15,-117,240,green)
     if lines[1] then box(15,-143,240,1,.42,.36,.26) end
@@ -316,9 +319,9 @@ local function ringComparison()
         local x=stacked and (i==3 and 162 or 0) or (i-1)*(w+10)
         local y=stacked and worn and -104 or 0
         local h=wide and 92 or worn and not compare.showDelta and 100 or 152
-        frame(x,y,w,h,worn and muted or purple)
+        frame(x,y,w,h,worn and muted or epic)
         item("INV_Jewelry_Ring_"..id,x+12,y-13,32,40,worn and 3 or 4)
-        label(name,x+53,y-9,w-58,worn and blue or purple,nil,14)
+        label(name,x+53,y-9,w-58,worn and rare or epic,nil,14)
         if worn then
             tile(x+49,y-28,98,21,DFUI.ItemCompare.texture)
             label("已装备 · 戒指 "..(i-1),x+49,y-29,98,gold,"CENTER",11)
@@ -336,7 +339,7 @@ local function ringComparison()
                 label("替换戒指 "..(i-1).." 后",x+10,line-6,w-20,gold,nil,12)
                 local rows=DFUI.ItemCompare:Delta({values={int=rings[1][3],sta=rings[1][4]}},{values={int=int,sta=sta}})
                 for j,row in ipairs(rows) do
-                    label(row[1],x+10+(j-1)*(w-20)/2,line-26,(w-20)/2,row[2]>0 and green or {1,.41,.38},nil,12)
+                    label(row[1],x+10+(j-1)*(w-20)/2,line-26,(w-20)/2,row[2]>0 and green or DFUI.Typography.red,nil,12)
                 end
             end
         end
@@ -396,7 +399,7 @@ local function characterGear()
         if idx==i and not P.hideGearFocus then box(x-3,y+3,30,30,1,.84,.22,1,"BORDER") end
         local art=item("INV_"..slot[2],x,y,24,28,q)
         P:Hit(art,i,gearPick)
-        if levels and slot[3]>0 then label(slot[3],x,y-10,23,nil,"RIGHT",10) end
+        if levels and slot[3]>0 then label(slot[3],x,y-10,23,nil,"RIGHT",10,true) end
     end
     if not P.hideGearStats then
         local stats=inspect and {3050,4900,294,172,387,"15%"} or {3444,5240,312,184,426,"16%"}
@@ -438,7 +441,7 @@ function P:Tooltip(mode)
         row=row-24
         box(x+10,y-h+25,w-20,16,.09,.12,.13,1,"BORDER")
         box(x+10,y-h+25,(w-20)*.82,16,.13,.51,.29)
-        label("3444 / 4200",x+10,y-h+25,w-20,nil,"CENTER",11)
+        label("3444 / 4200",x+10,y-h+25,w-20,nil,"CENTER",12,true)
     end
     if d.showTargetTarget then label(npc and "目标    玩家" or "目标    敌对生物",x+10,row,w-20,gold) row=row-21 end
     if d.showDistance then label("距离    12 码",x+10,row,w-20,gold) end
@@ -481,18 +484,18 @@ function P:Map(mode)
     else
         tile(-15,15,30,30,"Interface\\Minimap\\MinimapArrow","OVERLAY")
     end
-    label("N",-15,r-5,30,gold,"CENTER")
+    label("N",-15,r-5,30,gold,"CENTER",nil,true)
     if mode==2 and d.showPing then
         local y=w*.24+10
         box(-45,y,90,20,.04,.028,.018,.82,"ARTWORK")
         box(-45,y-19,90,1,.87,.63,.24,.72,"ARTWORK")
-        label("信号 · 星河",-45,y-1,90,{.41,.8,.94},"CENTER",12)
+        label("信号 · 星河",-45,y-1,90,gold,"CENTER",13,true)
     end
     if d.trackWaypoint then
         local x=(r-13)*(d.mapSquare and 1 or .8)
         local arrow=tile(x-13.5,x*.75+13.5,27,27,DFUI:GetInfoOrCons("media").."map\\navigation.tga","OVERLAY")
         DFUI.MapNavigation:Rotate(arrow,.8,-.6)
-        label("236 码",-32,-r+28,64,gold,"CENTER",12)
+        label("236 码",-32,-r+28,64,gold,"CENTER",13,true)
     end
     if d.showSunMoon then
         tile(r-10,r-2,28,28,"Interface\\Minimap\\HumanUITile-TimeIndicator","OVERLAY"):SetTexCoord(.5,1,0,1)
@@ -574,7 +577,7 @@ function P:Xprep(mode)
     if SetPortraitTexture then SetPortraitTexture(portrait,"player") end
     label("玩家",-98,82,92,gold)
     label((mode==5 and "60" or "42").." 级  ·  法师",-98,62,116,muted)
-    label(mode==5 and "已满级" or mode==3 and "+2400 经验" or mode==4 and "+500 声望" or xp and "休息充足" or "经验条已隐藏",18,72,129,mode==4 and green or purple,"RIGHT")
+    label(mode==5 and "已满级" or mode==3 and "+2400 经验" or mode==4 and "+500 声望" or xp and "休息充足" or "经验条已隐藏",18,72,129,mode==4 and green or blue,"RIGHT")
     if xp then
         bar("xp",0,mode==3 and "经验  ·  +2400" or "经验  ·  42 级",mode==3 and 39200 or 36800,56000,
             visible(d.showXpText,d.hoverXP,d.showXpOnGain,mode==3),{.52,.23,.9})
@@ -607,10 +610,10 @@ function P:Micro(mode)
         t:SetAlpha(d.microAlpha)
         if i==4 and mode==2 then
             frame(x+w/2-52,25,104,21,nil,"OVERLAY")
-            label("任务日志 (L)",x+w/2-52,23,104,gold,"CENTER",11)
+            label("任务日志 (L)",x+w/2-52,23,104,gold,"CENTER",12)
         end
     end
-    label(d.smallFPS and "60 / 42 ms" or "帧率 60 FPS    延迟 42 ms",-109,-h-6,218,green,"CENTER",d.smallFPS and 10 or 12)
+    label(d.smallFPS and "60 / 42 ms" or "帧率 60 FPS    延迟 42 ms",-109,-h-6,218,nil,"CENTER",10)
     return (d.switchColor and "彩色" or "灰度").."  ·  缩放 "..pct(d.microScale).."  ·  间距 "..d.microSpacing.."  ·  不透明度 "..pct(d.microAlpha)
 end
 
@@ -681,7 +684,7 @@ function P:Chat(mode)
             local link=text(row.link,start+offset,y,math.max(row.linkWidth+2,1),19,size,nil,"LEFT",flags)
             local enabled=i==4 and d.chatURLDetect or i==5 and d.richLinks
             if enabled then
-                link:SetTextColor(unpack(i==4 and d.chatURLColor or purple))
+                link:SetTextColor(unpack(i==4 and d.chatURLColor or epic))
                 self:Hit(link,i-3,chatLink)
             else link:SetTextColor(unpack(muted)) end
         end
@@ -729,7 +732,7 @@ local function warningScene(mode,active,d)
     local critical=hp and value<=25 or mode==4 and value<33
     local normal=hp and value>40 or mode==4 and value>=50
     local danger=enabled and not normal
-    local color=not enabled and muted or normal and green or critical and {1,.32,.2} or gold
+    local color=not enabled and muted or normal and green or critical and DFUI.Typography.red or gold
     local title=hp and (critical and "生命垂危" or "生命值过低") or mode==4 and not critical and "呼吸不足" or data[2]
     local hint=hp and "请及时治疗" or mode==4 and "请尽快上浮" or mode==5 and "黑石督军  ·  60 级精英" or "燃烧平原  ·  建议等级 50–58"
     local bg=tile(0,0,294,174,D.root.."character\\doll-scene-human.tga","BACKGROUND")
@@ -765,7 +768,7 @@ local function warningScene(mode,active,d)
         P.syncAlert=nil
         slider.valueText:SetText(value.."%")
         slider:Show()
-        label(hp and "≤ 25% 危急    ≤ 40% 警告" or "低于 33% 危急    低于 50% 警告",0,-241,294,muted,"CENTER",12)
+        label(hp and "不高于 25% 危急    不高于 40% 警告" or "低于 33% 危急    低于 50% 警告",0,-241,294,muted,"CENTER",12)
     end
     return (active and data[2] or "辅助总开关已关闭").." · 仅模拟画面"
 end
@@ -785,11 +788,11 @@ function P:Assist(mode)
         local size,x,y=DFUI.Assist.TargetArrowLayout()
         tile(center+x-size/2,-106+y+size,size,size,DFUI.Assist.TargetArrowTexture(),"OVERLAY")
     end
-    label("敌对生物",0,-106,294,gold,"CENTER",15)
+    label("敌对生物",0,-106,294,gold,"CENTER",14)
     frame(37,-131,220,17)
     local hp=peace and 100 or 76
     box(37,-131,220*hp/100,17,.77,.16,.09)
-    label(hp.."%",37,-131,220,nil,"CENTER",12)
+    label(hp.."%",37,-131,220,nil,"CENTER",12,true)
     label("58 级    人型生物    精英",0,-155,294,muted,"CENTER",12)
     if active and d.uiMobInfo then label("护甲 2850    攻速 2.0 秒",0,-176,294,nil,"CENTER",12) end
     if active and d.uiAttackBar and not peace then

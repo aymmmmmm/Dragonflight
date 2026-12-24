@@ -38,9 +38,9 @@ local function at(w,owner,x,y)
     return w
 end
 local skin=DFUI.gui.SettingsSkin
-local gold={1,.82,0}
-local white={1,1,1}
-local muted={.74,.74,.74}
+local gold=DFUI.Typography.gold
+local white=DFUI.Typography.white
+local muted=DFUI.Typography.hint
 local headerHeight=72
 local sample=DFUI.gui.Samples
 local scenes={
@@ -58,7 +58,7 @@ local scenes={
 }
 local function font(fs,size,width,override)
     local path=override or T.GUIFont()
-    local minimum=size==17 and 14 or size==14 and 12 or 11
+    local minimum=size==16 and 14 or size==14 and 12 or 11
     size=math.max(minimum,T.ScaledSize(size))
     if width then size=DFUI.Typography.Fit(fs:GetText() or "",width,path,size,"",minimum) end
     fs:SetFont(path,size,"")
@@ -79,6 +79,12 @@ function W:Skin(w,primary)
 end
 function W:Field(w)
     skin.Inset(w,.03)
+end
+-- 新版工作区的文字按角色表取字号和颜色，沿用本窗口的最小字号和按宽度缩小的规则。
+function W:Style(fs,role,state,width)
+    font(fs,DFUI.Typography.style[role].size,width)
+    fs:SetTextColor(DFUI.Typography.Color(role,state))
+    return fs
 end
 -- Shared presentation for profile, migration and diagnostics. Business handlers
 -- stay with their original modules. Coordinates use the same 820-wide safe area.
@@ -215,8 +221,8 @@ function W:Preview()
     sample.previous:Show()
     sample.object:Show()
     if not self.previewTitle then
-        self.previewTitle=at(T.CreateFont(panel,13,"实时预览",white),panel,16,14)
-        font(self.previewTitle,13)
+        self.previewTitle=at(T.CreateText(panel,"groupTitle","实时预览"),panel,16,14)
+        W:Style(self.previewTitle,"groupTitle")
         sample.caption:SetTextColor(unpack(muted))
         sample:StylePanel(panel)
         for _,btn in ipairs({sample.previous,sample.object,sample.copy,sample.resize}) do style(btn) end
@@ -245,10 +251,8 @@ function W:Preview()
     sample:Select(scene[1],mode,same and sample.editKey or nil)
     return side and 52 or 60+height+extra,bottom
 end
-local function label(parent,size,color)
-    local fs=T.CreateFont(parent,size,"",color or white,"LEFT")
-    font(fs,size)
-    return fs
+local function label(parent,role)
+    return W:Style(T.CreateText(parent,role,"","LEFT"),role)
 end
 local function button(parent,text,width,fn)
     local b=T.CreateButton(parent,text,width,32)
@@ -345,6 +349,7 @@ function W:BuildNavigation()
             self.objectButtons[name]=btn
             btn:SetScript("OnClick",function() W:Open(name) end)
         end
+        T.ButtonRole(btn,heading and "groupTitle" or "subTab")
         font(btn.text,heading and 14 or 13,heading and 158 or 146)
         skin.Navigation(btn,heading)
         y=y+h
@@ -371,7 +376,7 @@ function W:HighlightObject(obj)
     for _,buttons in ipairs({self.buttons,self.objectButtons}) do
         for _,btn in pairs(buttons) do
             if btn==target then btn.marker:Show() else btn.marker:Hide() end
-            btn.text:SetTextColor(unpack((buttons==self.buttons or btn==target) and white or gold))
+            if buttons==self.objectButtons then T.ButtonRole(btn,"subTab",btn==target) end
         end
     end
     if self.v2 then return end
@@ -413,7 +418,7 @@ function W:Attach(base,home,v2)
     self.body:SetFrameLevel(main:GetFrameLevel()+1)
     base.scrollFrame:SetFrameLevel(main:GetFrameLevel()+2)
     base.slider:SetFrameLevel(main:GetFrameLevel()+3)
-    font(base.dragonText,v2 and 15 or 14)
+    self:Style(base.dragonText,"windowTitle")
     home.timeText:SetTextColor(unpack(DFUI:GetTempDB("GUI-Dragonflight","homeTimeColor")))
     sample.toggle:SetParent(self.body)
     sample.toggle:ClearAllPoints()
@@ -430,12 +435,12 @@ function W:Attach(base,home,v2)
     self.footer:SetPoint("BOTTOMRIGHT",main,"BOTTOMRIGHT",0,0)
     self.footer:SetHeight(36)
     self.footer:SetFrameLevel(main:GetFrameLevel()+4)
-    self.scope=at(label(self.footer,12,muted),self.footer,16,9)
-    self.notice=at(label(self.footer,12,gold),self.footer,245,9)
+    self.scope=at(label(self.footer,"note"),self.footer,16,9)
+    self.notice=at(label(self.footer,"note"),self.footer,245,9)
     self.content=CreateFrame("Frame",nil,base.scrollFrame)
     self.content.Count=function(_,text,bad) W:Feedback(text,bad and "error" or nil) end
     self.content.Refresh=function() W:Refresh() end
-    self.objectTitle=label(self.body,17)
+    self.objectTitle=label(self.body,"headline")
     self.prevGroup=button(self.body,"<",30,function() W:StepGroup(-1) end)
     self.nextGroup=button(self.body,">",30,function() W:StepGroup(1) end)
     self.sectionPicker=picker(self.body,self.names,152,function(v) W:Section(v) end)
@@ -494,12 +499,12 @@ function W:Header(obj)
     if self.compact and table.getn(names)>1 then
         if not names.picker then names.picker=picker(self.body,names,180,function(name) W:Open(name) end) end
         self.objPicker=at(names.picker,self.body,x,10)
-        self.objPicker.roleSize=17
+        self.objPicker.roleSize=16
         choose(self.objPicker,obj.name)
     else
         at(self.objectTitle,self.body,x+8,14)
         self.objectTitle:SetText(obj.name)
-        font(self.objectTitle,17,174)
+        font(self.objectTitle,16,174)
         self.objectTitle:Show()
     end
     x=self.compact and x+190 or self.room-506
@@ -522,7 +527,7 @@ function W:Header(obj)
         choose(obj.picker,obj.groups[1].name)
     end
     if not self.fps then
-        self.fps=label(self.body,12,muted)
+        self.fps=label(self.body,"note")
         self.fps:SetPoint("TOPRIGHT",self.body,"TOPRIGHT",-14,-17)
     end
     if obj.name=="错误列表" or obj.name=="诊断" then
@@ -663,7 +668,7 @@ end
 function W:Heading(g,y)
     if not g.header then
         g.header=CreateFrame("Frame",nil,self.content)
-        local text=at(label(g.header,self.v2 and 17 or 14,white),g.header,self.v2 and 7 or 10,self.v2 and 16 or 9)
+        local text=at(label(g.header,"groupTitle"),g.header,self.v2 and 7 or 10,self.v2 and 16 or 9)
         text:SetText(g.name)
         g.header.group=g
         if g.object.name=="诊断" then
@@ -697,7 +702,6 @@ function W:ChoiceSteps(row,w)
         row.stepForward=button(row,">",27,function() step(1) end)
         for _,b in ipairs({row.stepBack,row.stepForward}) do
             b:SetHeight(26)
-            b.text:SetTextColor(unpack(gold))
         end
     end
     row.stepBack:Show() row.stepForward:Show()
@@ -712,7 +716,7 @@ function W:Row(r,y)
         if full then row=P:CreateSettingsRow(self.content,r.field)
         else
             row=CreateFrame("Frame",nil,self.content)
-            row.label=label(row,13)
+            row.label=label(row,"body")
             row.label:SetJustifyH("LEFT")
         end
         row.id=r.id
@@ -720,7 +724,7 @@ function W:Row(r,y)
         hover:SetTexture(1,1,1,.1)
         hover:SetAllPoints(row)
         row:EnableMouse(true)
-        row.hint=label(row,12,muted)
+        row.hint=label(row,"note")
         row.hint:SetJustifyH("LEFT")
         self.rows[r.id]=row
     end
@@ -748,8 +752,8 @@ function W:Row(r,y)
         hint=g.object.name.." / "..g.name..(hint~="" and "  ·  "..hint or "")
     end
     if self.v2 and full and P.active.repaired[r.field] then hint="存档值无效，应用改动后修复" end
-    row.hint:SetTextColor(unpack(conflict or self.pending[r.id] and {.95,.74,.46} or muted))
-    if full then row.label:SetText(row.fullLabel) else font(row.label,self.v2 and 15 or 13) end
+    row.hint:SetTextColor(unpack(conflict or self.pending[r.id] and DFUI.Typography.orange or muted))
+    if full then row.label:SetText(row.fullLabel) else font(row.label,DFUI.Typography.style.body.size) end
     font(row.hint,12)
     local _,size=row.label:GetFont()
     local _,hintSize=row.hint:GetFont()
@@ -853,7 +857,7 @@ function W:Row(r,y)
                 w:SetWidth(110)
                 local range=r.field.def.spec
                 if not row.range then
-                    row.range=label(row,12,muted)
+                    row.range=label(row,"note")
                     row.range:SetPoint("LEFT",w,"RIGHT",10,0)
                 end
                 row.range:SetText(range[1].." – "..range[2])
@@ -890,7 +894,7 @@ end
 function W:Home()
     if not self.home then
         self.home=CreateFrame("Frame",nil,self.content)
-        at(label(self.home,17,gold),self.home,16,10):SetText("常用设置")
+        at(label(self.home,"groupTitle"),self.home,16,10):SetText("常用设置")
         local actions={"玩家","目标","团队","动作条","姓名板","完整姓名板","背包","配置窗口","档案"}
         for i,name in ipairs(actions) do
             local target=name

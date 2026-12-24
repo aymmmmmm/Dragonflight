@@ -102,7 +102,7 @@ DFUI:NewMod("Orbs", 6, function()
         orb.lowGlow:Hide()
 
         orb.text = orb:CreateFontString(nil, "OVERLAY")
-        orb.text:SetFont("Fonts\\FRIZQT__.TTF", setup.textSize or 12, "OUTLINE")
+        orb.text:SetFont(DFUI.Typography.face, setup.textSize or 12, "OUTLINE")
         orb.text:SetPoint("CENTER", orb, "CENTER", 0, 0)
         orb.text:SetTextColor(1, 1, 1, 1)
         if not setup.showText then orb.text:Hide() end
@@ -373,8 +373,8 @@ DFUI:NewMod("Orbs", 6, function()
     end
 
     callbacks.textSize = function(v)
-        healthOrb.text:SetFont("Fonts\\FRIZQT__.TTF", v, "OUTLINE")
-        manaOrb.text:SetFont("Fonts\\FRIZQT__.TTF", v, "OUTLINE")
+        healthOrb.text:SetFont(DFUI.Typography.face, v, "OUTLINE")
+        manaOrb.text:SetFont(DFUI.Typography.face, v, "OUTLINE")
     end
 
     callbacks.textFormat = function()

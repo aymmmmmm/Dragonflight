@@ -10,13 +10,12 @@ local function setupRow(b,i)
     b:SetWidth(width)
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT",QuestLogListScrollFrame,"TOPLEFT",0,-(i-1)*pitch)
-    local function label(size)
-        local f=b:CreateFontString(nil,"OVERLAY","GameFontNormal")
-        f:SetFont(T.face,size,"")
+    local function label(role)
+        local f=T.Apply(b:CreateFontString(nil,"OVERLAY"),role)
         f:SetJustifyH("LEFT")
         return f
     end
-    local r={button=b,name=label(T.body),reward=label(T.dense),status=label(T.dense),
+    local r={button=b,name=label("rowMain"),reward=label("rowSub"),status=label("rowSub"),
         check=_G[key.."Check"],party=_G[key.."GroupMates"],plus=_G[key.."Highlight"]}
     -- 1.12 选中、悬停及 QuestLog_Update 都会重写文字颜色和透明度。
     -- 隐藏原生文字区域，保留按钮文本供任务链接和原生回调读取。
@@ -25,7 +24,6 @@ local function setupRow(b,i)
     r.party:SetPoint("LEFT",b,"LEFT",0,0)
     r.check:ClearAllPoints()
     r.check:SetPoint("LEFT",b,"LEFT",16,0)
-    r.reward:SetTextColor(.95,.88,.71)
     r.complete=b:CreateTexture(nil,"OVERLAY")
     r.complete:SetTexture(DFUI:GetInfoOrCons("tex").."panels\\df\\professions\\recipe\\checkbox-check.tga")
     r.complete:SetWidth(16) r.complete:SetHeight(16)
@@ -100,17 +98,18 @@ local function draw(r,index,offset,selected,lookup)
     local text=title
     if header then
         b.r,b.g,b.b=1,.81,.43
-        r.name:SetTextColor(1,.81,.43)
+        T.Apply(r.name,"groupTitle")
     else
         if DFUI.MapQuestCompat.LogLevels() then
             text="["..(level or "??")..(tag and "+" or "").."] "..title
         end
         local c=GetDifficultyColor(level or 0,true)
         b.r,b.g,b.b=c.r,c.g,c.b
+        T.Apply(r.name,"rowMain")
         r.name:SetTextColor(c.r,c.g,c.b)
         if selected==index then
             r.selected:Show()
-            r.name:SetTextColor(1,1,1)
+            r.name:SetTextColor(1, 1, 1)
         end
         if IsQuestWatched(index) then r.check:Show() end
         local n=0
@@ -120,12 +119,12 @@ local function draw(r,index,offset,selected,lookup)
         if n>0 then r.party:SetText("["..n.."]") end
         if done==1 or done==true then
             tag=COMPLETE
-            r.status:SetTextColor(.38,1,.24)
+            r.status:SetTextColor(.4, 1, .4)
             r.complete:Show()
         elseif done==-1 then
             tag=FAILED
-            r.status:SetTextColor(1,.3,.21)
-        else r.status:SetTextColor(1,.85,.05) end
+            r.status:SetTextColor(1, .4, .4)
+        else r.status:SetTextColor(T.Color("rowSub")) end
         local reward=DFUI.QuestRewardText and DFUI.QuestRewardText(index,title,level,lookup)
         local tagWidth=0
         if tag and tag~="" then
@@ -212,7 +211,7 @@ function DFUI.BuildQuestList(frame,strings)
     search:SetPoint("TOPLEFT",frame,"TOPLEFT",140,-41)
     local hint,clear=DFUI.StylePanelSearch(search,T.body)
     hint:SetText(strings.search)
-    local empty=frame:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    local empty=T.Apply(frame:CreateFontString(nil,"OVERLAY"),"note")
     empty:SetPoint("TOP",list,"TOP",0,-28)
     empty:SetText(strings.empty)
     empty:Hide()

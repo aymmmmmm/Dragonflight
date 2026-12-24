@@ -68,7 +68,7 @@ end
 function W:Feedback(text,status)
     if self.undo and not valid(self.undo) then self.undo=nil end
     if self.undo and not self.v2 then self.undoBtn:Show() else self.undoBtn:Hide() end
-    local tint=status=="error" and {1,.58,.55} or status=="ok" and {.5,.85,.73} or {.95,.74,.46}
+    local tint=status=="error" and DFUI.Typography.red or status=="ok" and DFUI.Typography.green or DFUI.Typography.style.note.color
     self.notice:SetTextColor(unpack(tint))
     if self.bar then self:Footer() end
     local width=self.width-680
@@ -190,7 +190,8 @@ function W:Actions(row,r)
     b:SetWidth(66)
     b.text:SetText(b.destination and "前往" or "恢复")
     self:Font(b.text,13,54)
-    b.text:SetTextColor(1,.82,.35)
+    -- 只恢复这一项设置，不算危险操作
+    T.ButtonRole(b,"button")
     local external=(r.m=="Nameplates" or r.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external"
     if row.alsoReset then row.alsoReset:Hide() end
     if external then
@@ -204,6 +205,7 @@ function W:Actions(row,r)
             if not row.alsoReset then
                 local reset=button(row,"恢复",66,function() W:Reset(r) end)
                 self:Font(reset.text,13,54)
+                T.ButtonRole(reset,"button")
                 reset:SetScript("OnEnter",function()
                     GameTooltip:SetOwner(reset,"ANCHOR_RIGHT")
                     GameTooltip:SetText("默认值  "..S:DefaultText(r))
@@ -218,7 +220,7 @@ function W:Actions(row,r)
         end
     end
     local disabled=w and (w.isDisabled or w.dfExternal or w.dfChoiceDisabled)
-    row.label:SetTextColor(unpack(disabled and {.62,.58,.52} or {1,.82,0}))
+    row.label:SetTextColor(DFUI.Typography.Color("body",disabled and "disabled"))
     if row.stepBack or row.less then
         for _,step in ipairs({row.stepBack or row.less,row.stepForward or row.more}) do
             if disabled then step:Disable()
@@ -242,7 +244,6 @@ function W:UpdateTabs()
         local b=key=="settings" and self.settingsTab or S[key.."Button"]
         local active=key=="settings" and not self.searching or S[key]
         b.text:SetText(title)
-        b.text:SetTextColor(unpack(active and {1,1,1} or {1,.82,0}))
         skin.Tab(b,active)
     end
 end
@@ -467,7 +468,7 @@ function W:InitActions()
     S.clearButton:SetScript("OnClick",function() S.recent,S.changed,S.pendingOnly=nil,nil,nil filters() W:Search("") end)
     S.closeButton.text:SetText("返回")
     S.closeButton:SetScript("OnClick",function() W:ExitSearch() end)
-    local hint=T.CreateFont(S.panel,14,"搜索结果",DFUI.Typography.gold)
+    local hint=T.CreateText(S.panel,"groupTitle","搜索结果")
     self:Font(hint,14)
     place(hint,S.panel,26,22)
     for _,control in ipairs({S.clearButton,S.closeButton,S.prevPage,S.nextPage}) do
@@ -496,7 +497,7 @@ function W:InitActions()
     m:SetPoint("BOTTOMRIGHT",b.mainFrame,"BOTTOMRIGHT",0,0)
     m:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
     m:SetBackdropColor(.08,.08,.08,.98)
-    m.text=T.CreateFont(m,14,"",DFUI.Typography.selected)
+    m.text=T.CreateText(m,"body")
     m.text:SetWidth(680)
     m.text:SetPoint("CENTER",m,"CENTER",0,48)
     m.yes=button(m,"确认",124,function()
@@ -508,7 +509,7 @@ function W:InitActions()
     button(m,"取消",124,function() m:Hide() end):SetPoint("CENTER",m,"CENTER",72,-40)
     m:SetScript("OnHide",function() m.action,m.guard=nil,nil end)
     m:Hide()
-    self:Font(m.text,14,680)
+    self:Style(m.text,"body",nil,680)
     self.undoBtn=button(self.footer,"撤销",74,function() W:Undo() end)
     self.undoBtn:SetPoint("RIGHT",self.footer,"RIGHT",-332,0)
     self.pendingBtn=button(self.footer,"需重载",116,function()

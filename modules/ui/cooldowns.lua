@@ -110,13 +110,13 @@ end
 -- 颜色阈值：根据剩余时间着色
 local function GetColor(remaining)
     if remaining < 10 then
-        return 1, 0.1, 0.1      -- <10秒: 红色
+        return unpack(DFUI.Typography.red)      -- <10秒: 红色
     elseif remaining < 60 then
-        return 1, 0.82, 0         -- <1分钟: 黄色
+        return unpack(DFUI.Typography.gold)         -- <1分钟: 黄色
     elseif remaining < 300 then
-        return 0.4, 1, 0.1        -- <5分钟: 绿色
+        return unpack(DFUI.Typography.green)        -- <5分钟: 绿色
     else
-        return 0.6, 0.6, 0.6      -- 5分钟+: 灰色
+        return unpack(DFUI.Typography.disabled)      -- 5分钟+: 灰色
     end
 end
 
@@ -143,7 +143,7 @@ end
 
 function P:OrdinaryTimer(text,left,db)
     if text.dfSize~=db.fontSize or text.dfFont then
-        text:SetFont("Fonts\\FRIZQT__.TTF",db.fontSize,"OUTLINE")
+        text:SetFont(DFUI.Typography.face,db.fontSize,"OUTLINE")
         text.dfSize,text.dfFont=db.fontSize,nil
     end
     text:SetText(FormatTime(left))

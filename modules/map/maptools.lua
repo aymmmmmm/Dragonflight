@@ -210,7 +210,7 @@ local function makeSummary(map,bar,preview,leave)
     local setOpen=DFUI.MapButtonFeedback(b,"BORDER")
     local label=b:CreateFontString(nil,"OVERLAY")
     label:SetPoint("CENTER",b,"CENTER",0,-.5)
-    label:SetFont(T.face,T.dense,"OUTLINE")
+    T.Apply(label,"rowMain",nil,nil,T.dense)
     b.label=label
     local panel=DFUI.CreateRetailInset(b,{levelOffset=12})
     panel:ClearAllPoints()
@@ -224,13 +224,11 @@ local function makeSummary(map,bar,preview,leave)
         local fs=rows[i]
         if not fs then
             fs=panel:CreateFontString(nil,"OVERLAY")
-            fs:SetFont(T.face,T.body,"OUTLINE")
+            T.Apply(fs,i==1 and "groupTitle" or "body",nil,nil,T.body)
             fs:SetPoint("TOPLEFT",panel,"TOPLEFT",12,-10-(i-1)*20)
             rows[i]=fs
         end
-        if i==1 then fs:SetTextColor(unpack(T.gold))
-        elseif done then fs:SetTextColor(.44,1,.47)
-        else fs:SetTextColor(.98,.96,.89) end
+        if i>1 then fs:SetTextColor(unpack(done and T.green or T.white)) end
         local available=panel:GetWidth()-24
         if ratio and DFUI.MeasureWidth(text,fs)>available then
             -- 长目标截断时，保留计数。
@@ -243,13 +241,13 @@ local function makeSummary(map,bar,preview,leave)
     end
     local function render()
         if not b.name then return end
-        local suffix="  ·  "..b.progress..(panel:IsShown() and "  −" or "  +")
+        local suffix="  ·  "..b.progress..(panel:IsShown() and "  -" or "  +")
         local width=math.min(420,bar.centerWidth or 380)
         b:SetWidth(width)
         local d=DFUI.tempDB.WorldMap
         local color=d.questDifficulty and S.QuestColor(b.level)
         if color then label:SetTextColor(color.r,color.g,color.b)
-        else label:SetTextColor(unpack(T.gold)) end
+        else label:SetTextColor(T.Color("rowMain")) end
         local prefix=d.questPulse and d.questLevel and b.level and b.level>0 and ("["..b.level.."] ") or ""
         label:SetText(DFUI.TruncateToWidth(prefix..b.name,width-DFUI.MeasureWidth(suffix,label)-8,label)..suffix)
     end
@@ -381,7 +379,7 @@ local function makeFocus(map,button,bar,host)
         local d=DFUI.tempDB.WorldMap
         local level=active.level
         local color=d.questDifficulty and S.QuestColor(level)
-        local r,g,b=1,.82,.18
+        local r,g,b=unpack(T.selected)
         if color then r,g,b=color.r,color.g,color.b end
         local n,checked=0,0
         local areas=host.journal and host.journal.areas
@@ -568,8 +566,7 @@ local function makeSwitcher(host,reset)
     local slots,tabs={},{}
     local count=18
     local caption=menu:CreateFontString(nil,"OVERLAY")
-    caption:SetFont(T.face,T.body,"OUTLINE")
-    caption:SetTextColor(unpack(T.gold))
+    T.Apply(caption,"note")
     caption:SetPoint("BOTTOM",menu,"BOTTOM",0,16)
     local back,nextPage,showPage
     local function wheel() showPage(page-arg1) end
@@ -593,7 +590,7 @@ local function makeSwitcher(host,reset)
                     b=DFUI.CreateSocialRow(menu,{onLeftClick=choose,onWheel=wheel,
                         columns={{name="label",offsetX=8}}})
                     b:SetHeight(23)
-                    b.label:SetFont(T.face,T.body,"OUTLINE")
+                    T.Apply(b.label,"rowMain")
                     b.sel:SetVertexColor(.86,.57,.16,.34)
                     b:SetPoint("TOPLEFT",menu,"TOPLEFT",12+math.mod(i-1,2)*200,-44-math.floor((i-1)/2)*24)
                     travelTip(b)
@@ -603,7 +600,7 @@ local function makeSwitcher(host,reset)
                 fitLabel(b,zones[z],196)
                 b.current=z==current
                 b:SetSelected(b.current)
-                b.label:SetTextColor(unpack(b.current and T.gold or T.white))
+                b.label:SetTextColor(T.Color("rowMain",b.current and "selected"))
                 b:Show()
             elseif b then b:Hide() end
         end
@@ -638,7 +635,6 @@ local function makeSwitcher(host,reset)
             if not b then
                 b=DFUI.CreateSubTab(menu,"",step-8)
                 b.label=b._label
-                b.label:SetFont(T.face,T.body,"OUTLINE")
                 b.continent=i
                 b:SetScript("OnClick",function() selectContinent(this) end)
                 tabs[i]=travelTip(b)
@@ -700,8 +696,7 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         if rail then S.NavSegment(b,i==1)
         elseif i>1 then
             local sep=path:CreateFontString(nil,"OVERLAY")
-            sep:SetFont(T.face,17,"OUTLINE")
-            sep:SetTextColor(1,.827,.42)
+            T.Apply(sep,"note",nil,nil,T.title)
             sep:SetText("›")
             sep:SetPoint("LEFT",crumbs[i-1],"RIGHT",3,1)
             seps[i]=sep
@@ -788,7 +783,6 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
                 b.continent=i==1 and 0 or c
                 fitLabel(b,labels[i],w,padding)
                 b:SetEnabledDF(i<level)
-                if i==level then b.label:SetTextColor(unpack(T.gold)) end
                 b:Show()
                 if seps[i] then
                     if i==first then seps[i]:Hide() else seps[i]:Show() end
@@ -814,7 +808,7 @@ local function makeLegend(menu,cover,options,reset,supported)
     local y=12
     local function entry(text,asset,r,g,b)
         local label=page:CreateFontString(nil,"OVERLAY")
-        label:SetFont(T.face,T.body,"OUTLINE")
+        T.Apply(label,asset and "body" or "groupTitle")
         label:SetText(text)
         label:SetPoint("TOPLEFT",page,"TOPLEFT",asset and 46 or 15,-y-3)
         if asset then
@@ -824,7 +818,7 @@ local function makeLegend(menu,cover,options,reset,supported)
             icon:SetTexture(asset)
             if asset==ART.."quest-areas.tga" then N:QuestAreaTile(icon,27,false) end
             if r then icon:SetVertexColor(r,g,b) end
-        else label:SetTextColor(unpack(T.gold)) end
+        end
         y=y+26
     end
     entry("标点与导航")
@@ -860,6 +854,7 @@ local function makeLegend(menu,cover,options,reset,supported)
             HookScript(b,"OnHide",DFUI.tools.LeavePanelTip)
         end
         marker("buttonClean","清空标记","LEFT","清空所有 pfQuest 任务标记")
+        DFUI.SetButtonRole(markers.buttonClean,"danger")
         marker("buttonReset","重建标记","RIGHT","按当前追踪设置重建所有 pfQuest 任务标记")
     end
     local toggle
@@ -907,7 +902,7 @@ function N:MapTools(host)
         return cb
     end
     -- 放在标题栏，避开第二行的地名、侧栏开关和 pfQuest 下拉菜单。
-    local reveal=mapCheck(host,"显示未探索区域",T.dense)
+    local reveal=mapCheck(host,"显示未探索区域",T.style.check.size)
     host.revealToggle=reveal
     reveal:SetWidth(18) reveal:SetHeight(18)
     reveal:SetFrameLevel(host:GetFrameLevel()+9)
@@ -954,7 +949,7 @@ function N:MapTools(host)
         bar.syncReveal()
     end
     local function add(key,label,parentKey,localOption,module)
-        local cb=mapCheck(menu,label,T.body)
+        local cb=mapCheck(menu,label,T.style.check.size)
         cb:SetPoint("TOPLEFT",menu,"TOPLEFT",14,-12-26*table.getn(options))
         DFUI.tools.CheckboxArea(cb,6,140,2)
         cb.key,cb.parentKey,cb.localOption,cb.module=key,parentKey,localOption,module or "WorldMap"
@@ -1002,6 +997,7 @@ function N:MapTools(host)
         summary:Refresh()
         redraw()
     end)
+    DFUI.SetButtonRole(reset,"danger")
     reset:SetPoint("BOTTOMRIGHT",menu,"BOTTOMRIGHT",-11,10)
     local legend=makeLegend(menu,cover,options,reset,supported)
     function cover:BeforeOpen()

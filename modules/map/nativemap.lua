@@ -409,8 +409,7 @@ function N:MapFooter(frame)
     local function label(side,dx)
         local fs=bar:CreateFontString(nil,"OVERLAY")
         fs:SetPoint(side,bar,side,dx,-.5)
-        fs:SetFont(DFUI.Typography.face,DFUI.Typography.dense,"OUTLINE")
-        fs:SetTextColor(1,.827,.42)
+        DFUI.Typography.Apply(fs,"note")
         return fs
     end
     bar.cursor,bar.player=label("LEFT",10),label("RIGHT",-10)
@@ -460,16 +459,15 @@ local function explorationButton(bar)
     icon:SetPoint("LEFT",b,"LEFT",5,0)
     local text=b:CreateFontString(nil,"OVERLAY")
     b.label=text
-    text:SetFont(DFUI.Typography.face,DFUI.Typography.dense,"OUTLINE")
     local function position(pressed)
         text:SetPoint("LEFT",b,"LEFT",pressed and 24 or 23,pressed and -1.5 or -.5)
     end
     position(false)
     local function paint()
-        if not b.available then text:SetTextColor(.67,.64,.59)
-        elseif b.over then text:SetTextColor(1,1,1)
-        elseif b.revealing then text:SetTextColor(.35,1,.82)
-        else text:SetTextColor(1,.827,.42) end
+        local T=DFUI.Typography
+        T.Apply(text,"button",not b.available and "disabled" or b.over and "hover" or nil,nil,T.dense)
+        -- 绿色表示正在显示未探索地形
+        if b.available and b.revealing and not b.over then text:SetTextColor(unpack(T.green)) end
         if b.revealing then bg:SetTexture(.08,.38,.32,b.over and .8 or .46)
         else bg:SetTexture(.5,.35,.12,b.over and .5 or .2) end
     end

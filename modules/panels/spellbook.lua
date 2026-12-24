@@ -35,7 +35,7 @@ function I:Book(book,host)
         I:Open("binding")
     end)
     book.quickBind=bind
-    local lock=CreatePanelCheckbox(host,"锁定动作条",style.PanelSize(style.secondary,book:GetScale()))
+    local lock=CreatePanelCheckbox(host,"锁定动作条",style.style.check.size/book:GetScale())
     lock:SetPoint("BOTTOMLEFT",host,"BOTTOMLEFT",207,31)
     skin.Checkbox(lock)
     DFUI.tools.CheckboxArea(lock,4,76,3)
@@ -44,7 +44,7 @@ function I:Book(book,host)
     status:SetFrameStrata("TOOLTIP")
     status:SetPoint("TOP",UIParent,"TOP",0,-58)
     status:Hide()
-    local hint=I:Text(status,"",9,11,412,13,I.gold,"CENTER")
+    local hint=I:Text(status,"",9,11,412,"alert",nil,"CENTER")
     local function clear()
         for _,box in pairs(boxes) do box:Hide() end
         drag,hit,worker.flash=nil,nil,nil
@@ -103,7 +103,7 @@ function I:Book(book,host)
         clear() index() resetReverse()
         drag=true
         hint:SetText("拖到动作条上，按 Esc 取消")
-        hint:SetTextColor(unpack(I.gold))
+        hint:SetTextColor(style.Color("alert"))
         status:Show()
         for _,a in ipairs(actions) do
             if a.slot and a.slot>0 and a.button:IsVisible() and not HasAction(a.slot) then mark(a,green) end
@@ -163,12 +163,12 @@ function I:Book(book,host)
                 local name=I:ActionName(a)
                 local color=name and amber or green
                 mark(a,color,true)
-                hint:SetTextColor(unpack(color))
+                hint:SetTextColor(unpack(name and style.orange or style.green))
                 if name then
                     hint:SetText("松开将替换「"..DFUI.TruncateToWidth(name,283,hint).."」")
                 else hint:SetText(a.label.."  ·  松开放入技能") end
             else
-                hint:SetTextColor(unpack(I.gold))
+                hint:SetTextColor(style.Color("alert"))
                 hint:SetText("拖到动作条上，按 Esc 取消")
             end
             return
@@ -296,7 +296,9 @@ DFUI:NewMod("SpellBook", 5, function()
     spellbook:SetScale(.9)
     DFUI.FollowUIPanel(spellbook, SpellBookFrame, 575, 0) -- 10.1 布局宽度含右侧分类
     local style = DFUI.Typography
-    local function bookSize(size) return style.PanelSize(size, spellbook:GetScale()) end
+    -- 书页自带固定缩放，字号除以缩放后，屏幕上的大小才和其他面板一致。
+    local bookScale = spellbook:GetScale()
+    local function bookSize(role) return style.style[role].size / bookScale end
 
     -- 工具收进标题栏，书页从标题下沿延伸到底框。
     local inset = DFUI.CreateRetailInset(spellbook, {
@@ -1124,8 +1126,7 @@ DFUI:NewMod("SpellBook", 5, function()
 
         -- 键位绑定提示（右下角小字，描边方便在任意图标底色上可读）
         local bindKey = container:CreateFontString(nil, "OVERLAY")
-        bindKey:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
-        bindKey:SetTextColor(1, 1, 0.6)
+        style.Apply(bindKey, "stack", nil, bookScale)
         bindKey:SetJustifyH("RIGHT")
         bindKey:SetPoint("BOTTOMRIGHT", iconBtn, "BOTTOMRIGHT", -1, 2)
         bindKey:Hide()
@@ -1143,32 +1144,29 @@ DFUI:NewMod("SpellBook", 5, function()
         end
 
         local name = container:CreateFontString(nil, "OVERLAY")
-        name:SetFont(style.face, bookSize(style.body))
+        style.Apply(name, "rowMain", nil, bookScale)
         name:SetWidth(COLUMN_SPACING - 70)
         name:SetJustifyH("LEFT")
         name:SetHeight(18)
         container.name = name
 
         local passive = container:CreateFontString(nil, "OVERLAY")
-        passive:SetFont(style.face, bookSize(style.secondary))
+        style.Apply(passive, "inkBody", nil, bookScale, style.dense)
         passive:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
-        passive:SetTextColor(.25, .12, 0)
         passive:Hide()
         container.passive = passive
 
         local racial = container:CreateFontString(nil, "OVERLAY")
-        racial:SetFont(style.face, bookSize(style.secondary))
+        style.Apply(racial, "inkBody", nil, bookScale, style.dense)
         racial:SetText(L.RACIAL)
-        racial:SetTextColor(.25, .12, 0)
         racial:Hide()
         container.racial = racial
 
         local rank = container:CreateFontString(nil, "OVERLAY")
-        rank:SetFont(style.face, bookSize(style.secondary))
+        style.Apply(rank, "inkBody", nil, bookScale, style.dense)
         rank:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
         rank:SetWidth(COLUMN_SPACING - 70)
         rank:SetJustifyH("LEFT")
-        rank:SetTextColor(.25, .12, 0)
         rank:SetHeight(14)
         rank:Hide()
         container.rank = rank
@@ -1180,12 +1178,12 @@ DFUI:NewMod("SpellBook", 5, function()
                 and playerLevel and playerLevel >= self.levelReq
             local locked = self.isUnlearned and not meetsLevel
             if locked then
-                name:SetTextColor(0.25, 0.12, 0)
+                name:SetTextColor(style.Color("inkBody"))
                 name:SetShadowOffset(0, 0)
             else
+                -- 已学会的技能用金色，可以学习但还没学的用白色
                 name:SetTextColor(unpack(self.isUnlearned and style.white or style.gold))
-                name:SetShadowColor(0, 0, 0, .8)
-                name:SetShadowOffset(1, -1)
+                style.Shadow(name)
             end
             self.textBg1:SetAlpha(locked and 0 or 1)
             self.textBg2:SetAlpha(locked and 0 or 1)
@@ -1362,8 +1360,7 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     -- 8. 翻页系统
-    local pageText = contentHost:CreateFontString(nil, "OVERLAY", "GameFontBlack")
-    pageText:SetTextColor(0.25, 0.12, 0)
+    local pageText = style.Apply(contentHost:CreateFontString(nil, "OVERLAY"), "inkBody", nil, bookScale)
     pageText:SetJustifyH("RIGHT")
     pageText:SetPoint("BOTTOMRIGHT", spellbook, "BOTTOMRIGHT", -110, 38)  -- retail 精确
     spellbook.pageText = pageText
@@ -1663,6 +1660,7 @@ DFUI:NewMod("SpellBook", 5, function()
             end, tabWidth, spacing)
             tabPool[tabPoolSize] = tab
             tab:SetScript("OnEnter", function()
+                tab:PaintLabel(true)
                 if this.fullLabel ~= this.Text:GetText() then
                     GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
                     GameTooltip:SetText(this.fullLabel)
@@ -1670,6 +1668,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 end
             end)
             local function leave()
+                tab:PaintLabel()
                 if GameTooltip:IsOwned(this) then GameTooltip:Hide() end
             end
             tab:SetScript("OnLeave", leave)
@@ -1889,7 +1888,7 @@ DFUI:NewMod("SpellBook", 5, function()
     search:SetBackdrop(nil)
     search:SetPoint("RIGHT", searchTrim, "RIGHT", 0, 0)
     search:SetFrameLevel(spellbook:GetFrameLevel() + 5)
-    local hint, clear = DFUI.StylePanelSearch(search, bookSize(style.body))
+    local hint, clear = DFUI.StylePanelSearch(search, bookSize("input"))
 
     search:SetScript("OnEnter", function()
         DFUI.tools.ShowPanelTip(this, "ANCHOR_RIGHT", "搜索技能",
@@ -1903,14 +1902,11 @@ DFUI:NewMod("SpellBook", 5, function()
     do
         -- 标题栏为搜索框和筛选按钮留出 7 个 UI 单位的间距。
         local art = TEX .. "panels\\spellbook_filter_"
-        local toggle, cover, menu = DFUI.CreatePanelFilter(spellbook, "SpellFilter", bookSize(style.body), 210)
+        local toggle, cover, menu = DFUI.CreatePanelFilter(spellbook, "SpellFilter", bookSize("value"), 210)
         searchTrim:SetPoint("RIGHT", toggle, "LEFT", -7, 0)
 
         local function heading(text, y)
-            local label = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            label:SetFont(style.face, bookSize(style.section), "")
-            label:SetTextColor(unpack(style.gold))
-            style.Shadow(label)
+            local label = style.Apply(menu:CreateFontString(nil, "OVERLAY"), "groupTitle", nil, bookScale)
             label:SetPoint("TOPLEFT", menu, "TOPLEFT", 14, y)
             label:SetText(text)
             return label
@@ -1925,7 +1921,7 @@ DFUI:NewMod("SpellBook", 5, function()
 
         local leave = DFUI.tools.LeavePanelTip
         local function option(text, y, tip, apply, action, note)
-            local cb = CreateCheckbox(menu, text, bookSize(style.body))
+            local cb = CreateCheckbox(menu, text, bookSize("check"))
             cb:SetPoint("TOPLEFT", menu, "TOPLEFT", 14, y)
             DFUI.tools.CheckboxArea(cb,6,166,3)
             cb:SetScript("OnEnter", function()

@@ -28,9 +28,9 @@ local function createDialog(grid)
     f:SetBackdropColor(.045,.055,.075,1)
     f:EnableMouse(true)
     table.insert(UISpecialFrames,f:GetName())
-    local function label(x,y,size,txt)
-        local t=T.CreateFont(f,size,txt,nil,"LEFT")
-        if work then work:Font(t,size) end
+    local function label(x,y,role,txt)
+        local t=T.CreateText(f,role,txt,"LEFT")
+        if work then work:Style(t,role) end
         t:SetPoint("TOPLEFT",f,"TOPLEFT",x,-y)
         return t
     end
@@ -42,15 +42,15 @@ local function createDialog(grid)
     end
     local title=T.CreatePanelTitle(f,"",21)
     title:SetWidth(f:GetWidth()-36)
-    local hint=label(18,43,12,"")
+    local hint=label(18,43,"note","")
     -- 表头、内容和按钮共用列起点，字体变化时不靠空格对齐。
     local x={group=18,name=82,owner=250,source=356,change=468,action=620}
-    local function cell(col, y, value)
-        return label(x[col],y,12,value or "")
+    local function cell(col, y, value, role)
+        return label(x[col],y,role or "rowSub",value or "")
     end
     for key,caption in pairs({group="分组", name="功能", owner="执行方", source="来源",
         change="当前值 → 新值", action="操作"}) do
-        cell(key,68,caption):SetTextColor(1,.82,0)
+        cell(key,68,caption,"note")
     end
     local function swatch(offset, y)
         local t=f:CreateTexture(nil,"ARTWORK")
@@ -70,8 +70,8 @@ local function createDialog(grid)
     local lines={}
     for i=1,perPage do
         local y=90+(i-1)*26
-        local line={y=y,group=cell("group",y),name=cell("name",y),owner=cell("owner",y),
-            source=cell("source",y),change=cell("change",y),
+        local line={y=y,group=cell("group",y),name=cell("name",y,nil,"rowMain"),owner=cell("owner",y),
+            source=cell("source",y),change=cell("change",y,nil,"rowMain"),
             before=swatch(x.change,y),after=swatch(x.change+88,y)}
         local function details()
             local r=line.row
@@ -117,8 +117,8 @@ local function createDialog(grid)
         end)
         lines[i]=line
     end
-    local status=label(18,355,12,"")
-    local page=label(549,355,12,"")
+    local status=label(18,355,"note","")
+    local page=label(549,355,"note","")
     f.lines,f.status=lines,status
     f.prev=btn(461,350,75,"上一页",function() f.page=math.max(1,f.page-1) f:Refresh() end)
     f.next=btn(621,350,90,"下一页",function() f.page=math.min(f.pages,f.page+1) f:Refresh() end)
@@ -175,10 +175,12 @@ local function createDialog(grid)
             f:Refresh()
         end
     end)
+    T.ButtonRole(restore,"danger")
+    T.ButtonRole(clean,"danger")
     f.back=btn(628,385,80,"取消",function()
         if work and not grid then work:ReturnToProfiles() else f:Hide() end
     end)
-    local foot=label(18,426,12,"")
+    local foot=label(18,426,"note","")
     local help=T.HelpButton(f)
     help:SetPoint("LEFT",hint,"RIGHT",4,0)
     function f:Refresh()

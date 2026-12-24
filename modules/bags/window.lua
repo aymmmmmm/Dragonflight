@@ -64,7 +64,7 @@ local function base(name,width,archive,close)
         end
         I.dirty=true
     end)
-    w.title=label(w,"TOP",0,-6)
+    w.title=label(w,"TOP",0,-6,"windowTitle")
     DFUI.StylePanelTitle(w,w.title)
     w.title:SetWidth(width-112)
     local exit=DFUI.CreateRedButton(w,"close",close or function() w:Hide() end)
@@ -134,9 +134,9 @@ function I:MakeArchive()
     self:Portrait(w,"Interface\\Icons\\INV_Misc_Bag_08",true,true)
     self:CreateRockBackdrop(w,"archive-rock")
     self:Search(w,110,20,"TOPRIGHT",-14,-34)
-    label(w,"TOP",0,-36):SetText("历史记录 · 只读")
-    w.count=label(w,"TOPLEFT",14,-65)
-    w.character=label(w,"TOP",0,-87)
+    label(w,"TOP",0,-36,"note"):SetText("历史记录 · 只读")
+    w.count=label(w,"TOPLEFT",14,-65,"body")
+    w.character=label(w,"TOP",0,-87,"groupTitle")
     w.character:SetWidth(360)
     w.character:SetHeight(16)
     local switch=DFUI.CreateActionButton(w,96,"切换角色",function()
@@ -283,7 +283,7 @@ function I:Render(w,list)
     if w.rockBackdrop then w.rockBackdrop:SyncSize(w:GetWidth(),height) end
     for _,h in ipairs(w.headers) do h:Hide() end
     for i,group in ipairs(headers) do
-        local h=w.headers[i] or label(w,"TOPLEFT",x,-y)
+        local h=w.headers[i] or label(w,"TOPLEFT",x,-y,"groupTitle")
         w.headers[i]=h
         h:ClearAllPoints()
         h:SetPoint("TOPLEFT",w,"TOPLEFT",x,-y-group.y)

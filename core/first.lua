@@ -81,10 +81,10 @@ function Setup:WelcomePage()
     T.GradientLine(self.welcomeFrame, "TOP", -290, nil, 200)
     T.GradientLine(self.welcomeFrame, "BOTTOM", -1, 3)
 
-    local title = DFUI.tools.CreateFont(self.welcomeFrame, 18, "|cFFFFFFFF欢迎使用|r |cFFFFD700巨龙时代|r")
+    local title = DFUI.tools.CreateText(self.welcomeFrame, "windowTitle", "欢迎使用 巨龙时代")
     title:SetPoint("TOP", 0, -25)
 
-    local text = DFUI.tools.CreateFont(self.welcomeFrame, 15, "输入 |cFFFFD700/dfui|r 打开设置。\n按 Ctrl+Shift+Alt 进入编辑模式。\n\n遇到问题时，可暂时停用其他插件，\n检查问题是否仍然出现。\n\n输入 |cFFFFD700/dfbug|r 查看错误记录。\n反馈时请附上操作步骤和错误提示。")
+    local text = DFUI.tools.CreateText(self.welcomeFrame, "body", "输入 |cFFFFD700/dfui|r 打开设置。\n按 Ctrl+Shift+Alt 进入编辑模式。\n\n遇到问题时，可暂时停用其他插件，\n检查问题是否仍然出现。\n\n输入 |cFFFFD700/dfbug|r 查看错误记录。\n反馈时请附上操作步骤和错误提示。")
     text:SetPoint("TOP", title, "BOTTOM", 0, -40)
     text:SetWidth(380)
 
@@ -173,7 +173,7 @@ function Setup:PatchWarning()
     T.GradientLine(patchFrame, "TOP", -0)
     T.GradientLine(patchFrame, "BOTTOM", 0)
 
-    local title = DFUI.tools.CreateFont(patchFrame, 18, self.patchConfig.title)
+    local title = DFUI.tools.CreateText(patchFrame, "windowTitle", self.patchConfig.title)
     title:SetPoint("TOP", 0, -20)
 
     local fullText = self.patchConfig.text
@@ -181,7 +181,7 @@ function Setup:PatchWarning()
         fullText = fullText .. "\n\n|cFFFF0000" .. self.patchConfig.additionalText .. "|r"
     end
 
-    local text = DFUI.tools.CreateFont(patchFrame, 15, fullText)
+    local text = DFUI.tools.CreateText(patchFrame, "body", fullText)
     text:SetPoint("TOP", title, "BOTTOM", 0, -16)
     text:SetWidth(380)
 

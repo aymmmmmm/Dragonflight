@@ -93,7 +93,7 @@ function DFUI.StylePanelTitle(frame, title, fixedScale, layout)
     -- 仅补偿面板内置的固定缩放，用户主动调整的窗口比例仍作用于标题。
     local color = DFUI.PANEL_TITLE_COLOR
     local size = (layout and layout.size) or DFUI.PANEL_TITLE_SIZE / (fixedScale or 1)
-    title:SetFont((layout and layout.font) or "Fonts\\FRIZQT__.TTF", size)
+    title:SetFont((layout and layout.font) or DFUI.Typography.face, size)
     title:SetTextColor(color.r, color.g, color.b)
     DFUI.Typography.Shadow(title)
     title:SetDrawLayer("OVERLAY", 1)
@@ -230,9 +230,7 @@ local function createFilterToggle(parent, fontSize)
     glow:SetAllPoints(toggle)
     glow:SetTexCoord(0, 1, 0.03, 0.7175)
     glow:SetBlendMode("ADD")
-    local label = toggle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    label:SetFont(style.face, fontSize, "")
-    style.Shadow(label)
+    local label = style.Apply(toggle:CreateFontString(nil, "OVERLAY"), "value", nil, nil, fontSize)
     label:SetText("筛选")
     local arrow = toggle:CreateTexture(nil, "ARTWORK")
     arrow:SetTexture(art .. "expand.tga")
@@ -413,12 +411,11 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
         local tab = CreateFrame("Button", nil, frame)
         local book = frame.tabStyle == "book"
         local top = frame.tabStyle == "top"
-        local label = tab:CreateFontString(nil, "BORDER", "GameFontNormalSmall")
-        -- 角色、专业和法术书共用同一实际字号，测宽前消除父面板缩放差异。
-        if (book or frame.tabStyle=="system" or frame.tabStyle=="character") and label.GetFont then
-            local face,size,flags=label:GetFont()
-            if face and size then label:SetFont(face,size*.9/frame:GetScale(),flags or "") end
-        end
+        local style = DFUI.Typography
+        local label = tab:CreateFontString(nil, "BORDER")
+        -- 各面板底部页签共用同一实际字号，测宽前消除父面板缩放差异。
+        local scale = frame:GetScale()
+        style.Apply(label, top and "subTab" or "tab", nil, scale)
         tab.Text = label
         tab:SetHeight(32)
         if not book then tab:SetFrameLevel(frame:GetFrameLevel()+5) end
@@ -436,16 +433,15 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
             if tab.dfArtReady then tab:RefreshSubTabWidth() end
         end
         tab:SetLabel(text, tabWidth)
-        DFUI.ApplyPanelTabSkin(tab, label, frame.tabStyle)
+        DFUI.ApplyPanelTabSkin(tab, label, frame.tabStyle, scale)
         if not book then
             tab:SetScript("OnEnter", function()
                 if label:GetText() ~= tab.fullLabel then
                     GameTooltip:SetOwner(tab, "ANCHOR_RIGHT")
                     GameTooltip:SetText(tab.fullLabel)
                     GameTooltip:Show()
-                elseif not tab._dfSelState and not tab.dfDisabled then
-                    label:SetTextColor(1,1,1)
                 end
+                tab:PaintLabel(true)
             end)
             local function leave()
                 if GameTooltip:IsOwned(tab) then GameTooltip:Hide() end
@@ -597,8 +593,16 @@ end
 -- UIFrameTabs (64×256). 顶签从下沿向上绘制，只采样原图下方的 75%。
 -- 法术书保留原有的端片缩放、39 高选中底图和固定文字基线。
 local tabArt = TEX .. "interface\\uiframetabs.blp"
-function DFUI.ApplyPanelTabSkin(tab, label, style)
+function DFUI.ApplyPanelTabSkin(tab, label, style, scale)
     local top,book,system=style=="top",style=="book",style=="system"
+    local T,role=DFUI.Typography,style=="top" and "subTab" or "tab"
+    if label then T.Apply(label,role,nil,scale) end
+    -- 选中和禁用优先于悬停
+    function tab:PaintLabel(hover)
+        if not label then return end
+        label:SetTextColor(T.Color(role,self.dfDisabled and "disabled"
+            or self._dfSelState and "selected" or hover and "hover" or nil))
+    end
     local function strip(active, hover)
         local h = active and 42 or 36
         local function piece(x,y,w)
@@ -654,11 +658,11 @@ function DFUI.ApplyPanelTabSkin(tab, label, style)
             end
             label:ClearAllPoints()
             label:SetPoint("CENTER",self,"CENTER",0,y)
-            if disabled then label:SetTextColor(.5,.5,.5)
-            elseif selected then label:SetTextColor(1,1,1)
-            else label:SetTextColor(1,.82,0) end
+            self:PaintLabel()
         end
     end
+    DFUI.env.HookScript(tab,"OnEnter",function() tab:PaintLabel(true) end)
+    DFUI.env.HookScript(tab,"OnLeave",function() tab:PaintLabel() end)
     tab.dfArtReady=true
     tab:RefreshSubTabWidth()
     tab:SetSelected(false)
@@ -674,7 +678,8 @@ function DFUI.CreateSubTab(parent, text, tabWidth)
     local tab=CreateFrame("Button",nil,parent)
     tab:SetWidth(tabWidth or 55)
     tab:SetHeight(24)
-    tab._label=tab:CreateFontString(nil,"BORDER","GameFontNormalSmall")
+    tab._label=tab:CreateFontString(nil,"BORDER")
+    DFUI.Typography.Apply(tab._label,"subTab")
     tab._label:SetText(text)
     return DFUI.ApplySubTabSkin(tab)
 end

@@ -386,7 +386,7 @@ function S:BuildActions()
     confirm:EnableMouseWheel(true)
     confirm:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
     confirm:SetBackdropColor(.055,.042,.034,1)
-    local text=T.CreateFont(confirm,14,"",{1,.82,.35})
+    local text=T.CreateText(confirm,"body")
     confirm.message=text
     text:SetPoint("CENTER",confirm,"CENTER",0,36)
     local yes=T.CreateButton(confirm,"确认恢复",128,32)
@@ -434,6 +434,7 @@ function S:BuildActions()
     end)
     for _,row in ipairs(self.rows) do
         local reset=T.CreateButton(row,"恢复默认",104,24)
+        T.ButtonRole(reset,"danger")
         row.reset=reset
         reset:SetPoint("RIGHT",row,"RIGHT",-6,0)
         function reset:showTip()

@@ -36,7 +36,7 @@ DFUI:NewMod("Gui-prof", 4, function()
             return sanitized
         end)(),
 
-        TEXT_SIZE = 14,
+        TEXT_SIZE = DFUI.Typography.style.rowMain.size,
 
         ui = {
             leftFrame = nil,
@@ -302,7 +302,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         local char = UnitName("player")
         local curProf = self.curProf[char] or "Default"
         if not self.ui.curText then
-            self.ui.curText = DFUI.tools.CreateFont(panel, self.TEXT_SIZE, "", {0.5, 1, 0.5}, "LEFT")
+            self.ui.curText = DFUI.tools.CreateFont(panel, self.TEXT_SIZE, "", DFUI.Typography.green, "LEFT")
             self.grid:AddElement(1, 5, self.ui.curText)
         end
         self.ui.curText:SetText("当前:  |cff80ff80" .. curProf .. "|r")
@@ -328,7 +328,7 @@ DFUI:NewMod("Gui-prof", 4, function()
             table.insert(self.ui.texts, text)
 
             -- Default 允许切回，但仍然不能删除或作为复制源覆盖当前档。
-            local switchBtn = DFUI.tools.CreateButton(panel, "切换", 50, 20, true, {0.5, 1, 0.5})
+            local switchBtn = DFUI.tools.CreateButton(panel, "切换", 50, 20, true)
             self.grid:AddElement(2, line, switchBtn)
             switchBtn.profName = name
             if name == curProf then switchBtn:Disable() end
@@ -346,6 +346,8 @@ DFUI:NewMod("Gui-prof", 4, function()
 
             if name ~= "Default" then
                 local copyBtn = DFUI.tools.CreateButton(panel, "覆盖当前档", 96, 20, true)
+                -- 会改写当前档案
+                DFUI.tools.ButtonRole(copyBtn, "danger")
                 copyBtn.profName = name
                 if name == curProf then copyBtn:Disable() end
                 copyBtn:SetScript("OnClick", function()
@@ -353,7 +355,7 @@ DFUI:NewMod("Gui-prof", 4, function()
                 end)
                 table.insert(self.ui.copyBtns, copyBtn)
 
-                local delBtn = DFUI.tools.CreateButton(panel, "删除", 50, 20, true, {1, 0.5, 0.5})
+                local delBtn = DFUI.tools.CreateButton(panel, "删除", 50, 20, true, DFUI.Typography.red)
                 delBtn.profName = name
                 delBtn:SetScript("OnClick", function()
                     profileAction("delete", this.profName)
@@ -382,13 +384,13 @@ DFUI:NewMod("Gui-prof", 4, function()
                 local count = 0
                 for _ in pairs(Setup.allProf) do count = count + 1 end
                 if count >= 10 then
-                    Setup:ShowWarning("已达到 10 个档案的上限。", {1, 0, 0})
+                    Setup:ShowWarning("已达到 10 个档案的上限。", DFUI.Typography.red)
                     return
                 end
                 if not Setup.ui.editBox then
                     Setup.ui.editBox = DFUI.tools.CreateEditBox(panel, 200, 26, nil, nil, 40)
                     Setup.ui.editBox:SetPoint("TOPLEFT", Setup.ui.newProfileBtn, "BOTTOMLEFT", 0, -8)
-                    Setup.ui.editBoxLabel = DFUI.tools.CreateFont(panel, 11, "最多 10 个字符，回车创建，Esc 取消", {0.8, 0.8, 0.8}, "LEFT")
+                    Setup.ui.editBoxLabel = T.CreateText(panel, "note", "最多 10 个字符，回车创建，Esc 取消", "LEFT")
                     Setup.ui.editBoxLabel:SetPoint("TOPLEFT", Setup.ui.editBox, "BOTTOMLEFT", 0, -4)
                     Setup.ui.editBox:SetScript("OnEscapePressed", function()
                         this:ClearFocus()
@@ -420,7 +422,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         end
 
         if not self.ui.resetBtn then
-            self.ui.resetBtn = DFUI.tools.CreateButton(panel, "重置为默认", 90, 26, true, {1, 0.5, 0.5})
+            self.ui.resetBtn = DFUI.tools.CreateButton(panel, "重置为默认", 90, 26, true, DFUI.Typography.red)
             self.ui.resetBtn:SetPoint("LEFT", self.ui.newProfileBtn, "RIGHT", 10, 0)
             self.ui.resetBtn:SetScript("OnClick", function()
                 profileAction("reset")
@@ -451,7 +453,7 @@ DFUI:NewMod("Gui-prof", 4, function()
             self.ui.shareHelp:SetPoint("CENTER",self.ui.rightFrame,"TOP",80,20)
 
             -- 导出按钮
-            self.ui.exportBtn = DFUI.tools.CreateButton(panel, "导出配置", 100, 30, true, {0.6, 0.8, 1})
+            self.ui.exportBtn = DFUI.tools.CreateButton(panel, "导出配置", 100, 30, true)
             self.grid:AddElement(4, 4, self.ui.exportBtn)
             self.ui.exportBtn:SetScript("OnClick", function()
             cancelAction()
@@ -459,29 +461,29 @@ DFUI:NewMod("Gui-prof", 4, function()
             end)
 
             -- 导入按钮
-            self.ui.importBtn = DFUI.tools.CreateButton(panel, "导入配置", 100, 30, true, {1, 0.9, 0.5})
+            self.ui.importBtn = DFUI.tools.CreateButton(panel, "导入配置", 100, 30, true)
             self.ui.importBtn:SetPoint("LEFT", self.ui.exportBtn, "RIGHT", 10, 0)
             self.ui.importBtn:SetScript("OnClick", function()
             cancelAction()
                 Setup:ShowImportDialog()
             end)
 
-            self.grid:AddElement(4,6,T.CreateFont(panel,11,"确认导入后自动重载界面",{1,.76,.38},"LEFT"))
+            self.grid:AddElement(4,6,T.CreateText(panel,"note","确认导入后自动重载界面","LEFT"))
 
-            self.ui.migrate = DFUI.tools.CreateButton(panel, "迁移与恢复", 132, 28, true, {1,.82,0})
+            self.ui.migrate = DFUI.tools.CreateButton(panel, "迁移与恢复", 132, 28, true, DFUI.Typography.gold)
             self.ui.migrate:SetPoint("TOPLEFT",self.ui.exportBtn,"BOTTOMLEFT",0,-72)
             self.ui.migrate:SetScript("OnClick", function()
             cancelAction()
                 DFUI.Tweaks:ShowMigration(DFUI.Tweaks:Preview())
             end)
             if DFUI.expedition then
-                local expedition=DFUI.tools.CreateButton(panel,DFUI.expedition.name,132,28,true,{1,.82,0})
+                local expedition=DFUI.tools.CreateButton(panel,DFUI.expedition.name,132,28,true,DFUI.Typography.gold)
                 expedition:SetPoint("LEFT",self.ui.migrate,"RIGHT",10,0)
                 expedition:SetScript("OnClick",offerExpedition)
                 self.ui.expedition=expedition
             end
             if DFUI_CUR_PROFILE.__profileBackup then
-                local undo = DFUI.tools.CreateButton(panel, "撤销上次档案操作", 176, 28, true, {1,.82,0})
+                local undo = DFUI.tools.CreateButton(panel, "撤销上次档案操作", 176, 28, true, DFUI.Typography.gold)
                 undo:SetPoint("TOPLEFT",self.ui.migrate,"BOTTOMLEFT",0,-8)
                 undo:SetScript("OnClick", function() profileAction("restore") end)
             end
@@ -493,9 +495,9 @@ DFUI:NewMod("Gui-prof", 4, function()
     -- 工具函数
     --=================
     function Setup:ShowWarning(msg, color)
-        color = color or {1, 0, 0}
+        color = color or DFUI.Typography.red
         if not self.ui.warner then
-            self.ui.warner = DFUI.tools.CreateFontWarner(panel, 14, "", color, true, 3)
+            self.ui.warner = DFUI.tools.CreateFontWarner(panel, nil, "", color, true, 3)
             self.ui.warner:SetPoint("BOTTOM", self.ui.leftFrame, "BOTTOM", 0, -60)
         end
         self.ui.warner:SetTextColor(color[1], color[2], color[3])
@@ -691,18 +693,15 @@ DFUI:NewMod("Gui-prof", 4, function()
         title:SetWidth(dialog:GetWidth() - 80)
         dialog.title = title
 
-        local closeBtn = DFUI.tools.CreateButton(dialog, "X", 24, 24, true, {1, 0.4, 0.4})
+        local closeBtn = DFUI.tools.CreateButton(dialog, "X", 24, 24, true)
         closeBtn:SetPoint("TOPRIGHT", dialog, "TOPRIGHT", -6, -6)
         local function closeShare()
             if Base.workspace then Base.workspace:ReturnToProfiles() else dialog:Hide() end
         end
         closeBtn:SetScript("OnClick",closeShare)
 
-        local hint = dialog:CreateFontString(nil, "OVERLAY")
-        hint:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(12), "OUTLINE")
-        DFUI.tools.TrackFont(hint)
+        local hint = DFUI.tools.CreateText(dialog, "note")
         hint:SetPoint("TOP", title, "BOTTOM", 0, -6)
-        hint:SetTextColor(0.7, 0.7, 0.7)
         dialog.hint = hint
 
         -- 输入区边框 + 暗底（同时充当点击聚焦捕捉器）
@@ -733,9 +732,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         editBox:SetHeight(210)
         editBox:SetMultiLine(true)
         editBox:SetAutoFocus(false)
-        editBox:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(11), "OUTLINE")
-        DFUI.tools.TrackFont(editBox)
-        editBox:SetTextColor(0.9, 0.9, 0.9)
+        DFUI.tools.StyleText(editBox, "input")
         editBox:SetTextInsets(4, 4, 4, 4)
         editBox:SetMaxLetters(99999)
         editBox:SetScript("OnEscapePressed",closeShare)
@@ -749,9 +746,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         scrollFrame:SetScrollChild(editBox)
         dialog.editBox = editBox
 
-        local status = dialog:CreateFontString(nil, "OVERLAY")
-        status:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(12), "OUTLINE")
-        DFUI.tools.TrackFont(status)
+        local status = DFUI.tools.CreateText(dialog, "note")
         status:SetPoint("BOTTOM", dialog, "BOTTOM", 0, 46)
         status:SetWidth(492)
         dialog.status = status
@@ -765,6 +760,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         local sync = action("跳过旧选项", 124, 110)
         local undo = action("恢复备份", 241, 110)
         local submit = action("预览导入", 358, 150)
+        DFUI.tools.ButtonRole(undo, "danger")
         dialog.importBtn, dialog.modeBtn, dialog.syncBtn, dialog.undoBtn = submit, mode, sync, undo
         local function resetPreview()
             dialog.preview = nil
@@ -798,13 +794,13 @@ DFUI:NewMod("Gui-prof", 4, function()
                 err = "应用失败，已恢复导入前的配置"
             elseif plan then
                 dialog.preview = plan
-                status:SetTextColor(1, 0.82, 0)
+                status:SetTextColor(unpack(DFUI.Typography.blue))
                 status:SetText(plan.summary)
                 if restore then undo.text:SetText("确认恢复")
                 else submit.text:SetText(plan.migration and "核对迁移选项" or "确认导入并重载") end
                 return
             end
-            status:SetTextColor(1, 0.4, 0.4)
+            status:SetTextColor(1, .4, .4)
             status:SetText(err)
         end
         submit:SetScript("OnClick", function() confirm(false) end)
@@ -823,7 +819,7 @@ DFUI:NewMod("Gui-prof", 4, function()
 
         local exported = DFUI:SerializeProfile(curProf)
         if not exported then
-            self:ShowWarning("导出失败：档案不存在", {1, 0, 0})
+            self:ShowWarning("导出失败：档案不存在", DFUI.Typography.red)
             return
         end
 
@@ -833,7 +829,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         dialog.modeBtn:Hide()
         dialog.syncBtn:Hide()
         dialog.undoBtn:Hide()
-        dialog.status:SetTextColor(0.5, 1, 0.5)
+        dialog.status:SetTextColor(.4, 1, .4)
         dialog.status:SetText("共 " .. string.len(exported) .. " 字符")
         dialog.editBox:SetText(exported)
         if Base.workspace then Base.workspace:ShowSheet(dialog) else dialog:Show() end
@@ -877,7 +873,7 @@ DFUI:NewMod("Gui-prof", 4, function()
     if Base.workspace then
         local w,p=Base.workspace,Setup.ui
         panel:SetHeight(math.max(704,340+table.getn(p.switchBtns)*32))
-        w:Font(p.curText,17)
+        w:Font(p.curText,DFUI.Typography.style.rowMain.size)
         w:Skin(p.exportBtn)
         w:Skin(p.importBtn)
         if p.expedition then w:Skin(p.expedition) end

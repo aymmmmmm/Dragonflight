@@ -35,7 +35,7 @@ DFUI:NewMod("Gui-info", 5, function()
         spacesAdded = false,
 
         UPDATE_INTERVAL = 0.1,
-        TEXT_SIZE = 14,
+        TEXT_SIZE = DFUI.Typography.style.body.size,
     }
 
     function Setup:DFInfo()
@@ -48,30 +48,30 @@ DFUI:NewMod("Gui-info", 5, function()
             self.grid:AddElement(1, 3, DFUI.tools.CreateCategoryHeader(nil, "系统", nil, 100))
             self.grid:AddElement(3, 3, DFUI.tools.CreateCategoryHeader(nil, "信息", nil, 100))
             self.grid:AddElement(1, 5, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, "插件版本:", nil, "LEFT"))
-            self.grid:AddElement(3, 5, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, DFUI:GetInfoOrCons("version"), {0.5, 1, 0.5}))
+            self.grid:AddElement(3, 5, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, DFUI:GetInfoOrCons("version")))
             self.grid:AddElement(1, 6, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, "数据库版本:", nil, "LEFT"))
-            self.grid:AddElement(3, 6, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, DFUI.DBversion, {0.5, 1, 0.5}))
+            self.grid:AddElement(3, 6, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, DFUI.DBversion))
             local total = 0
             for _ in pairs(DFUI.performance) do
                 total = total + 1
             end
             self.grid:AddElement(1, 7, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, "上次更新:", nil, "LEFT"))
-            self.grid:AddElement(3, 7, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, (DFUI_DB_SETUP and DFUI_DB_SETUP.lastVersionCheck and DFUI_DB_SETUP.lastVersionCheck.date) or "从未", {0.5, 1, 0.5}))
+            self.grid:AddElement(3, 7, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, (DFUI_DB_SETUP and DFUI_DB_SETUP.lastVersionCheck and DFUI_DB_SETUP.lastVersionCheck.date) or "从未"))
             self.grid:AddElement(1, 8, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, "活跃模块:", nil, "LEFT"))
-            self.grid:AddElement(3, 8, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, total, {0.5, 1, 0.5}))
+            self.grid:AddElement(3, 8, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, total))
 
             local clientVersion, buildNumber, _, _ = GetBuildInfo()
             local locale = GetLocale()
             local realm = GetRealmName()
 
             self.grid:AddElement(1, 10, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, "客户端版本:", nil, "LEFT"))
-            self.grid:AddElement(3, 10, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, clientVersion, {0.5, 0.5, 0.5}))
+            self.grid:AddElement(3, 10, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, clientVersion))
             self.grid:AddElement(1, 11, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, "构建号:", nil, "LEFT"))
-            self.grid:AddElement(3, 11, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, buildNumber, {0.5, 0.5, 0.5}))
+            self.grid:AddElement(3, 11, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, buildNumber))
             self.grid:AddElement(1, 12, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, "语言:", nil, "LEFT"))
-            self.grid:AddElement(3, 12, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, locale, {0.5, 0.5, 0.5}))
+            self.grid:AddElement(3, 12, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, locale))
             self.grid:AddElement(1, 13, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, "服务器:", nil, "LEFT"))
-            self.grid:AddElement(3, 13, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, realm, {0.5, 0.5, 0.5}))
+            self.grid:AddElement(3, 13, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, realm))
             T.GradientLine(self.dfFrame, "TOP", 35)
             T.GradientLine(self.dfFrame, "TOP", -5)
             self.dfinfo = true
@@ -88,7 +88,7 @@ DFUI:NewMod("Gui-info", 5, function()
             self.grid:AddElement(4, 3, DFUI.tools.CreateCategoryHeader(nil, "插件", nil, 100))
             self.grid:AddElement(6, 3, DFUI.tools.CreateCategoryHeader(nil, "状态", nil, 100))
             self.grid:AddElement(4, 7, DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, "Bagshui", nil, "LEFT"))
-            self.grid:AddElement(6, 7, DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, DFUI.addon3 and "已安装" or "未安装", DFUI.addon3 and {0.5, 1, 0.5} or {0.5, 0.5, 0.5}))
+            self.grid:AddElement(6, 7, DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, DFUI.addon3 and "已安装" or "未安装", DFUI.addon3 and DFUI.Typography.green or DFUI.Typography.disabled))
 
 self.grid:AddElement(4, 8,
     DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, "Immersion", nil, "LEFT")
@@ -99,7 +99,7 @@ self.grid:AddElement(6, 8,
         self.addonsFrame,
         self.TEXT_SIZE,
         DFUI.addon4 and "已安装" or "未安装",
-        DFUI.addon4 and {0.5, 1, 0.5} or {0.5, 0.5, 0.5}
+        DFUI.addon4 and DFUI.Typography.green or DFUI.Typography.disabled
     )
 )
 
@@ -145,9 +145,9 @@ self.grid:AddElement(6, 8,
 
         local line = 20 + self.AREA_LINE
         if not self.perfTexts[1] then
-            self.perfTexts[1] = DFUI.tools.CreateFont(self.perfFrame, self.TEXT_SIZE, "合计", {1, 0.5, 0.5}, "LEFT")
-            self.perfTexts[2] = DFUI.tools.CreateFont(self.perfFrame, self.TEXT_SIZE, "", {0.5, 1, 0.5})
-            self.perfTexts[3] = DFUI.tools.CreateFont(self.perfFrame, self.TEXT_SIZE, "", {0.5, 1, 0.5})
+            self.perfTexts[1] = DFUI.tools.CreateFont(self.perfFrame, self.TEXT_SIZE, "合计", nil, "LEFT")
+            self.perfTexts[2] = DFUI.tools.CreateFont(self.perfFrame, self.TEXT_SIZE, "")
+            self.perfTexts[3] = DFUI.tools.CreateFont(self.perfFrame, self.TEXT_SIZE, "")
             self.grid:AddElement(1, line, self.perfTexts[1])
             self.grid:AddElement(2, line, self.perfTexts[2])
             self.grid:AddElement(3, line, self.perfTexts[3])
@@ -221,11 +221,11 @@ self.grid:AddElement(6, 8,
 
         local line = 20 + self.AREA_LINE
         if not self.totalText then
-            self.totalText = DFUI.tools.CreateFont(self.scriptsFrame, self.TEXT_SIZE, "合计", {1, 0.5, 0.5}, "LEFT")
+            self.totalText = DFUI.tools.CreateFont(self.scriptsFrame, self.TEXT_SIZE, "合计", nil, "LEFT")
             self.grid:AddElement(4, line, self.totalText)
         end
         if not self.totalCountText then
-            self.totalCountText = DFUI.tools.CreateFont(self.scriptsFrame, self.TEXT_SIZE, "", {0.5, 1, 0.5})
+            self.totalCountText = DFUI.tools.CreateFont(self.scriptsFrame, self.TEXT_SIZE, "")
             self.grid:AddElement(6, line, self.totalCountText)
         end
         self.totalCountText:SetText(activeCount .. " / " .. totalScripts)
@@ -269,7 +269,7 @@ self.grid:AddElement(6, 8,
             scriptText:SetTextColor(1, 1, 1)
 
             statusText:SetText(DFUI.activeScripts[scriptName] and "开启" or "关闭")
-            statusText:SetTextColor(DFUI.activeScripts[scriptName] and 0 or 0.5, DFUI.activeScripts[scriptName] and 1 or 0.5, DFUI.activeScripts[scriptName] and 0 or 0.5)
+            statusText:SetTextColor(unpack(DFUI.activeScripts[scriptName] and DFUI.Typography.green or DFUI.Typography.disabled))
 
             index = index + 1
             line = line + 1
@@ -299,7 +299,7 @@ self.grid:AddElement(6, 8,
             scriptText:SetTextColor(1, 1, 1)
 
             statusText:SetText(DFUI.activeScripts[scriptName] and "开启" or "关闭")
-            statusText:SetTextColor(DFUI.activeScripts[scriptName] and 0 or 0.5, DFUI.activeScripts[scriptName] and 1 or 0.5, DFUI.activeScripts[scriptName] and 0 or 0.5)
+            statusText:SetTextColor(unpack(DFUI.activeScripts[scriptName] and DFUI.Typography.green or DFUI.Typography.disabled))
 
             index = index + 1
             line = line + 1

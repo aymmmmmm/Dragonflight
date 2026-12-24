@@ -135,9 +135,9 @@ local function QM_CreateMenu()
     end
 
     -- Title
-    local title = qmMenu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local title = DFUI.Typography.Apply(qmMenu:CreateFontString(nil, "OVERLAY"), "groupTitle")
     title:SetPoint("BOTTOM", qmMenu, "BOTTOM", 0, 6)
-    title:SetText("|c" .. DFUI.Assist.GetAccentHex() .. "快速标记|r")
+    title:SetText("快速标记")
     qmMenu.titleText = title
 
     -- 8 marker buttons arranged in a circle (clockwise from top)

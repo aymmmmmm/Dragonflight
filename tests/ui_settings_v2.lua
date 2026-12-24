@@ -59,7 +59,7 @@ do
 end
 assert(W.innerFrame:GetWidth()==886 and W.innerFrame:GetHeight()==618)
 assert(W.titleClose:GetWidth()==24 and W.titleClose:GetHeight()==24)
-assert(S.edit.glass.rgb[1]==.6 and W.placeholder.rgb[1]==.35)
+assert(S.edit.glass.rgb[1]==.6 and W.placeholder.rgb[1]==DFUI.Typography.style.placeholder.color[1])
 fire(S.edit,"OnEditFocusGained")
 assert(S.edit.glass.rgb[1]==1 and S.edit.clearButton:IsShown())
 fire(S.edit,"OnEditFocusLost")
@@ -120,8 +120,8 @@ do
     skin.Checkbox(test)
     assert(string.find(test.gold,"check%.tga$") and string.find(test.gray,"check%-off%.tga$"))
     assert(mark.rgb[1]==1 and mark.rgb[2]==1 and mark.rgb[3]==1 and mark.rgb[4]==1)
-    assert(row.star.text.fontSize==15 and row.star.text.rgb[1]>.9)
-    assert(row.label.fontSize==math.max(11,DFUI.tools.ScaledSize(14)))
+    assert(row.star.text.fontSize==14 and row.star.text.rgb[1]==DFUI.Typography[S:Favorite(r.id) and "gold" or "hint"][1])
+    assert(row.label.fontSize==math.max(11,DFUI.tools.ScaledSize(DFUI.Typography.style.body.size)))
     local cfg=DFUI_PlatesCharacter.config
     local old=cfg.global
     cfg.global={font_size="12"}

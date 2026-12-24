@@ -36,7 +36,7 @@ DFUI:NewMod("Gui-home", 3, function()
         frame:SetHeight(150)
         frame:SetPoint("TOP", panel, "TOP", 0, -150)
 
-        Setup.logoText = DFUI.tools.CreateFont(frame, 14, Setup.HOME_TEXTS[1], {1, 1, 1}, "CENTER")
+        Setup.logoText = DFUI.tools.CreateFont(frame, 14, Setup.HOME_TEXTS[1], DFUI.Typography.white, "CENTER")
         Setup.logoText:SetPoint("CENTER", frame, "CENTER", 0, 0)
         Setup.logoText:SetTextColor(1, 1, 1, 0)
 
@@ -94,7 +94,7 @@ DFUI:NewMod("Gui-home", 3, function()
                         accumulatedTime = 0
                     end
                     if cur == 1 then
-                        Setup.logoText:SetTextColor(1, 0.82, 0, a)
+                        Setup.logoText:SetTextColor(1, .82, 0, a)
                     else
                         Setup.logoText:SetTextColor(1, 1, 1, a)
                     end
@@ -111,7 +111,7 @@ DFUI:NewMod("Gui-home", 3, function()
                         accumulatedTime = 0
                     end
                     if cur == 1 then
-                        Setup.logoText:SetTextColor(1, 0.82, 0, a)
+                        Setup.logoText:SetTextColor(1, .82, 0, a)
                     else
                         Setup.logoText:SetTextColor(1, 1, 1, a)
                     end

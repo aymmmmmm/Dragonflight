@@ -57,21 +57,13 @@ local function collect(zone,targets,offers,follow)
     return groups,total or visible,detached
 end
 
-local function label(parent,size)
-    local fs=parent:CreateFontString(nil,"OVERLAY")
-    fs:SetFont(T.face,size,"OUTLINE")
-    fs:SetTextColor(unpack(T.gold))
-    return fs
+local function label(parent,role)
+    return T.Apply(parent:CreateFontString(nil,"OVERLAY"),role)
 end
 
 local names={"可接任务","进行中","可交付"}
 local icons={"offer","active","ready"}
--- 1.12 的描边 FontString 两端有额外留白。按可见字形对齐设计稿，单位为 UI 坐标。
-local textInset=1.5
-local dim={.761,.714,.62}
-local locale=GetLocale()
-local compactGoal=(locale=="zhCN" or locale=="zhTW") and T.dense-.5 or T.dense
--- 组名和数量分别锚定在行上，避免描边、括号及数位变化累加间距。
+-- 组名和数量分别锚定在行上，避免括号及数位变化累加间距。
 local countLeft={92,78,78}
 local function caption(q)
     return (q.level>0 and ("["..q.level.."] ") or "")..q.name
@@ -115,18 +107,21 @@ local function makeTip(side)
         edge:SetPoint(v[2],tip,v[2],dx,-dy)
         edge:SetPoint(v[3],tip,v[3],-dx,dy)
     end
+    -- 提示框浮在地图上，文字用描边。1.12 的描边文字两端约有 1.5 个单位留白，锚点相应左移。
+    local textInset=1.5
     local lines,n,y={}
-    local function add(text,size,r,g,b,space)
+    local function add(text,color,space,size)
         n=n+1
         local fs=lines[n]
         if not fs then
-            fs=label(tip,size)
+            fs=label(tip,"alert")
             fs:SetJustifyH("LEFT")
             fs:SetWidth(243)
             lines[n]=fs
         end
-        fs:SetFont(T.face,size,"OUTLINE")
-        fs:SetTextColor(r,g,b)
+        size=size or T.style.alert.size
+        T.Apply(fs,"alert",nil,nil,size)
+        fs:SetTextColor(unpack(color))
         fs:SetText(text)
         fs:SetPoint("TOPLEFT",tip,"TOPLEFT",13-textInset,-y)
         fs:Show()
@@ -137,21 +132,21 @@ local function makeTip(side)
         tip:ClearAllPoints()
         if pin then tip:SetPoint("TOPLEFT",row,"TOPRIGHT",5,2)
         else tip:SetPoint("TOPRIGHT",side,"TOPLEFT",-3,12-49-row.rowTop) end
-        add(caption(q),T.section,1,.82,0,10)
-        if q.detail then add(q.detail,T.body,1,.94,.78,6) end
+        add(caption(q),T.gold,10)
+        if q.detail then add(q.detail,T.white,6) end
         for _,goal in ipairs(q.goals or {}) do
-            if not goal.done then add(goal.text,T.body,.933,.902,.851,6)
-            elseif not pin then add(goal.text,T.body,.44,1,.47,6) end
+            if not goal.done then add(goal.text,T.white,6)
+            elseif not pin then add(goal.text,T.green,6) end
         end
-        if q.failed then add("任务失败",T.body,1,.32,.24,6)
-        elseif q.ready then add("可交付",T.body,.44,1,.47,6) end
+        if q.failed then add("任务失败",T.red,6)
+        elseif q.ready then add("可交付",T.green,6) end
         y=y+7
         if pin then
-            add("左键查看详情  ·  右键更多操作",T.dense,1,.827,.42,0)
-            if q.index then add("Shift + 左键切换追踪",T.dense,1,.827,.42,0) end
+            add("左键查看详情  ·  右键更多操作",T.hint,0,T.dense)
+            if q.index then add("Shift + 左键切换追踪",T.hint,0,T.dense) end
         elseif q.pinned and DFUI.tempDB.WorldMap.questPulse then
-            add("左键查看详情并定位  ·  右键更多操作",T.dense,1,.827,.42,0)
-        else add("左键查看详情  ·  右键更多操作",T.dense,.75,.75,.75,0) end
+            add("左键查看详情并定位  ·  右键更多操作",T.hint,0,T.dense)
+        else add("左键查看详情  ·  右键更多操作",T.hint,0,T.dense) end
         for i=n+1,table.getn(lines) do lines[i]:Hide() end
         tip:SetHeight(y+14)
         tip:Show()
@@ -385,39 +380,26 @@ local function makeDetails(side,perform,actions)
     local fields={}
     panel.fields=fields
     local width,y,n
-    -- 10.1 QuestTitleFont / QuestFont：黑色墨迹，仅标题继承 QuestFont_Shadow_Huge。
-    local heading={0,0,0,shadow=true}
-    local ink={0,0,0}
-    local note={.30,.18,0}
-    local done={.12,.32,.07}
-    local failed={.58,.05,.02}
-    local function line(text,size,color,gap,indent,right)
+    -- 羊皮纸底上用深色字，不加描边和阴影。color 只用于已完成和失败。
+    local function line(text,role,gap,indent,right,color)
         if not text or text=="" then return end
         n=n+1
         local fs=fields[n]
         if not fs then
-            fs=label(page,size)
+            fs=label(page,role)
             fs:SetJustifyH("LEFT")
             fs:SetJustifyV("TOP")
             if fs.SetSpacing then fs:SetSpacing(4) end
             fields[n]=fs
         end
         y=y+gap
-        fs:SetFont(T.face,size,"")
+        T.Apply(fs,role)
+        if color then fs:SetTextColor(unpack(color)) end
         fs:SetWidth(width-6-(indent or 0)-(right or 0))
         fs:SetPoint("TOPLEFT",page,"TOPLEFT",indent or 0,-y)
-        fs:SetTextColor(unpack(color))
-        -- 同一字段切换任务后可由标题变为正文。
-        if color.shadow then
-            fs:SetShadowColor(.49,.35,.05,1)
-            fs:SetShadowOffset(1,-1)
-        else
-            fs:SetShadowOffset(0,0)
-            fs:SetShadowColor(0,0,0,0)
-        end
         fs:SetText(text)
         fs:Show()
-        y=y+math.max(size,fs.GetStringHeight and fs:GetStringHeight() or 0,fs:GetHeight() or 0)+6
+        y=y+math.max(T.style[role].size,fs.GetStringHeight and fs:GetStringHeight() or 0,fs:GetHeight() or 0)+6
     end
     -- 目标热区随多行文字实高变化，保留滚轮交给父级 ScrollFrame。
     local goals={}
@@ -427,8 +409,7 @@ local function makeDetails(side,perform,actions)
         if not row then
             row=CreateFrame("Button",nil,page)
             row:RegisterForClicks("LeftButtonUp","RightButtonUp")
-            row.count=label(row,T.body)
-            row.count:SetFont(T.face,T.body,"")
+            row.count=label(row,"inkState")
             row.count:SetPoint("TOPRIGHT",row,"TOPRIGHT",-1,-3)
             local shine=S.Image(row,"shine","HIGHLIGHT")
             shine:SetAllPoints(row)
@@ -461,11 +442,11 @@ local function makeDetails(side,perform,actions)
         local reserve=ratio and DFUI.MeasureWidth(ratio,row.count)+12 or 0
         row.count:SetText(ratio or "")
         if goal.done then
-            row.count:SetTextColor(unpack(done))
-            line("√  "..text,T.body,done,3,0,reserve)
+            row.count:SetTextColor(unpack(T.moss))
+            line("●  "..text,"inkState",3,0,reserve,T.moss)
         else
-            row.count:SetTextColor(unpack(note))
-            line("·  "..text,T.body,ink,3,0,reserve)
+            row.count:SetTextColor(T.Color("inkState"))
+            line("·  "..text,"inkBody",3,0,reserve)
         end
         row:SetPoint("TOPLEFT",page,"TOPLEFT",0,-top)
         row:SetWidth(width-6) row:SetHeight(y-top)
@@ -488,7 +469,7 @@ local function makeDetails(side,perform,actions)
             row.border=row:CreateTexture(nil,"OVERLAY")
             DFUI.ItemArt.FitBorder(row.border,row.icon,25)
             row.icon:SetPoint("LEFT",row,"LEFT",0,0)
-            row.nameText=label(row,T.body)
+            row.nameText=label(row,"rowMain")
             row.nameText:SetPoint("LEFT",row,"LEFT",34,0)
             row:SetScript("OnEnter",function()
                 local q=panel.quest
@@ -517,15 +498,15 @@ local function makeDetails(side,perform,actions)
         DFUI.ItemArt.Border(row.border,item.quality)
         local color=ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[item.quality]
         if color then row.nameText:SetTextColor(color.r,color.g,color.b)
-        else row.nameText:SetTextColor(1,.94,.78) end
+        else row.nameText:SetTextColor(T.Color("rowMain")) end
         row.nameText:SetText(DFUI.TruncateToWidth(item.text,width-42,row.nameText))
         row:Show()
         y=y+34
     end
     local function section(title,text)
         if not text or text=="" then return end
-        line(title,T.section,heading,11)
-        line(text,T.body,ink,2)
+        line(title,"inkSection",11)
+        line(text,"inkBody",2)
     end
     function panel:RefreshActions()
         local q=self.quest
@@ -561,10 +542,10 @@ local function makeDetails(side,perform,actions)
         page:SetWidth(width)
         self.number=number
         if number then badge:PaintBadge(number,true) badge:Show() else badge:Hide() end
-        line(caption(q),T.title,heading,4,number and 28 or 0)
-        if q.failed then line("任务失败",T.body,failed,2)
-        elseif q.ready then line("可交付",T.body,done,2)
-        else line(q.index and "进行中" or "可接任务",T.body,note,2) end
+        line(caption(q),"inkTitle",4,number and 28 or 0)
+        if q.failed then line("任务失败","inkState",2,0,0,T.crimson)
+        elseif q.ready then line("可交付","inkState",2,0,0,T.moss)
+        else line(q.index and "进行中" or "可接任务","inkState",2) end
         if fresh or self.dirty or (prior and (prior.index~=q.index or prior.detail~=q.detail)) then
             self.body,self.objective,self.rewards=detailText(q)
             self.dirty=nil
@@ -582,7 +563,7 @@ local function makeDetails(side,perform,actions)
             if kind~=item.kind then
                 kind=item.kind
                 local title=kind=="choice" and "奖励物品（任选一件）" or kind=="spell" and "学会法术" or "奖励物品"
-                line(title,T.section,heading,11)
+                line(title,"inkSection",11)
             end
             rewardRow(i,item)
         end
@@ -590,11 +571,11 @@ local function makeDetails(side,perform,actions)
             rewardRows[i]:Hide()
             rewardRows[i].item=nil
         end
-        if rewards.money then line("奖励  "..rewards.money,T.body,heading,9) end
+        if rewards.money then line("奖励  "..rewards.money,"inkBody",9) end
         if not q.pinned then
-            line("当前地图没有可见的匹配点",T.dense,note,10)
+            line("当前地图没有可见的匹配点","inkState",10)
         elseif not body and not objective and not (q.goals and q.goals[1]) then
-            line("暂无任务说明，可在地图上查看位置。",T.dense,note,10)
+            line("暂无任务说明，可在地图上查看位置。","inkState",10)
         end
         for i=n+1,table.getn(fields) do fields[i]:Hide() end
         page:SetHeight(math.max(height,y+5))
@@ -630,9 +611,8 @@ local function makeQuestMenu(side,perform)
     toggle:Hide()
     S.Inset(menu)
     cover.BeforeOpen=function() end
-    local title=label(menu,T.body)
+    local title=label(menu,"groupTitle")
     title:SetPoint("TOPLEFT",menu,"TOPLEFT",12,-11)
-    title:SetTextColor(1,.827,.42)
     local pool,n={},0
     menu.items=pool
     local function release(b)
@@ -702,7 +682,7 @@ local function makeQuestMenu(side,perform)
                     self.next=S.Button(self,68,"下页 ›",function() turn(8) end)
                     self.prev:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",8,8)
                     self.next:SetPoint("BOTTOMRIGHT",self,"BOTTOMRIGHT",-8,8)
-                    self.page=label(self,T.dense)
+                    self.page=label(self,"note")
                     self.page:SetPoint("BOTTOM",self,"BOTTOM",0,13)
                 end
                 self.prev:SetEnabledDF(first>1)
@@ -765,11 +745,10 @@ local function makeList(side,actions)
     side.rows=pool
 
     local function titleColor(q,hover)
-        if q.failed then return 1,.32,.24 end
+        if q.failed then return unpack(T.red) end
         local c=DFUI.tempDB.WorldMap.questDifficulty and S.QuestColor(q.level,hover)
         if c then return c.r,c.g,c.b end
-        if hover then return 1,1,.1 end
-        return 1,.82,0
+        return T.Color("rowMain")
     end
     local function mark()
         local focus=hot and hot.line and hot.line.q or selected
@@ -789,15 +768,12 @@ local function makeList(side,actions)
                     b.selection:SetAlpha(chosen and .82 or .38)
                     if hover then b.glow:Show() else b.glow:Hide() end
                     -- 旧端等级是辅助信息，任务名独立表达难度和失败状态。
-                    if hover then b.prefix:SetTextColor(1,.827,.42)
-                    else b.prefix:SetTextColor(.773,.659,.431) end
+                    b.prefix:SetTextColor(T.Color("rowSub"))
                     b.textLabel:SetTextColor(titleColor(q,hover))
                 else
                     b.glow:Hide() b.selection:Hide()
                     if q and b.line.goal then
-                        local v=hover and 1 or .8
-                        local red,green,blue=v,v,v
-                        if b.line.goal.done then red,green,blue=.44,1,.47 end
+                        local red,green,blue=unpack(b.line.goal.done and T.green or T.style.rowSub.color)
                         b.prefix:SetTextColor(red,green,blue)
                         b.textLabel:SetTextColor(red,green,blue)
                         b.count:SetTextColor(red,green,blue)
@@ -996,12 +972,10 @@ local function makeList(side,actions)
         local d=down and 1 or 0
         b.textLabel:SetPoint("LEFT",b,"LEFT",b.textX+d,b.textY-d)
     end
-    -- 对应 10.1 QuestDifficultyColors.header 与 QuestDifficultyHighlightColors.header。
+    -- 悬停只提亮折叠图标。行会复用，每次都重设文字颜色。
     local function paintHeader(b,hover)
-        local v=hover and 1 or .7
-        b.textLabel:SetTextColor(v,v,v)
-        if hover then b.count:SetTextColor(1,.827,.42)
-        else b.count:SetTextColor(unpack(dim)) end
+        b.textLabel:SetTextColor(T.Color("groupTitle"))
+        b.count:SetTextColor(T.Color("note"))
         b.fold:SetAlpha(hover and 1 or .8)
     end
     local function create(i)
@@ -1030,9 +1004,9 @@ local function makeList(side,actions)
         b.fold=b:CreateTexture(nil,"ARTWORK")
         b.fold:SetWidth(16) b.fold:SetHeight(16)
         b.fold:SetPoint("LEFT",b,"LEFT",4,2)
-        b.textLabel=label(b,T.body)
-        b.prefix=label(b,T.dense)
-        b.count=label(b,T.dense)
+        b.textLabel=label(b,"rowMain")
+        b.prefix=label(b,"rowSub")
+        b.count=label(b,"rowSub")
         local check=CreateFrame("CheckButton",nil,b)
         check:SetWidth(21) check:SetHeight(21)
         check:SetPoint("RIGHT",b,"RIGHT",-3,0)
@@ -1127,8 +1101,8 @@ local function makeList(side,actions)
         b.check:Hide()
         local text,x,right=line.message,9,6
         local fs=b.textLabel
-        local size=g and T.section or goal and side.goalSize or T.body
-        if b.fontSize~=size then fs:SetFont(T.face,size,"OUTLINE") b.fontSize=size end
+        local role=g and "groupTitle" or goal and "rowSub" or q and "rowMain" or "note"
+        if b.role~=role then T.Apply(fs,role) b.role=role end
         b.count:ClearAllPoints()
         if g then
             b.bg:Show()
@@ -1141,11 +1115,11 @@ local function makeList(side,actions)
             b.icon:Show()
             b.fold:Show()
             paintHeader(b,false)
-            b.count:SetPoint("LEFT",b,"LEFT",countLeft[g]-textInset,2.5)
+            b.count:SetPoint("LEFT",b,"LEFT",countLeft[g],2.5)
             b.count:SetText("("..line.n..")")
             text,x,right=names[g],30,70
         elseif goal then
-            b.prefix:SetPoint("LEFT",b,"LEFT",47+indent-textInset,-.5)
+            b.prefix:SetPoint("LEFT",b,"LEFT",47+indent,-.5)
             b.prefix:SetText("-")
             text,x=goal.text,59+indent
             local ratio
@@ -1156,15 +1130,15 @@ local function makeList(side,actions)
                 right=DFUI.MeasureWidth(ratio,b.count)+16
             end
         elseif q then
-            b.prefix:SetPoint("LEFT",b,"LEFT",11+indent-textInset,-.5)
+            b.prefix:SetPoint("LEFT",b,"LEFT",11+indent,-.5)
             b.prefix:SetText(q.level>0 and ("["..q.level.."]") or "")
             text,x,right=q.name,47+indent,33
             if q.ready then
                 b.count:SetPoint("CENTER",b,"RIGHT",-13.5,-.5)
-                b.count:SetText("|cff66ff77√|r")
+                b.count:SetText("|cff66ff77●|r")
             else updateWatchCheck(b.check,q) end
-        else fs:SetTextColor(unpack(T.hint)) end
-        b.textX,b.textY=x-textInset,g and 2 or -.5
+        else fs:SetTextColor(T.Color("note")) end
+        b.textX,b.textY=x,g and 2 or -.5
         fs:SetPoint("LEFT",b,"LEFT",b.textX,b.textY)
         fs:SetText(DFUI.TruncateToWidth(text,side:GetWidth()-33-x-right,fs))
         b:Show()
@@ -1442,14 +1416,12 @@ function N:MapQuestSidebar(host,actions)
     local trim=S.Image(side,"trim","ARTWORK",nil,17)
     trim:SetPoint("TOPLEFT",side,"TOPLEFT",10,-33)
     trim:SetPoint("TOPRIGHT",side,"TOPRIGHT",-10,-33)
-    local heading=label(side,T.title)
+    local heading=label(side,"windowTitle")
     side.heading=heading
-    heading:SetTextColor(1,.93,.76)
-    heading:SetPoint("LEFT",side,"TOPLEFT",19-textInset,-22.5)
-    local pinHint=label(side,T.dense)
+    heading:SetPoint("LEFT",side,"TOPLEFT",19,-22.5)
+    local pinHint=label(side,"note")
     side.pinHint=pinHint
     pinHint:SetPoint("RIGHT",side,"TOPRIGHT",-16,-22.5)
-    pinHint:SetTextColor(1,.827,.42)
     pinHint:SetText("右键查看关联任务")
     pinHint:Hide()
     local hintWidth=DFUI.MeasureWidth("右键查看关联任务",pinHint)+8
@@ -1463,7 +1435,7 @@ function N:MapQuestSidebar(host,actions)
     search:SetMaxLetters(64)
     search:SetWidth(222) search:SetHeight(21)
     search:SetPoint("BOTTOMLEFT",side,"TOPLEFT",35,4)
-    local hint,clear=DFUI.StylePanelSearch(search,T.body)
+    local hint,clear=DFUI.StylePanelSearch(search)
     search:SetTextInsets(20,20,0,0)
     S.Set(search.capLeft,"searchL"):SetHeight(21)
     S.Set(search.center,"searchM"):SetHeight(21)
@@ -1472,14 +1444,10 @@ function N:MapQuestSidebar(host,actions)
     search.center:SetPoint("LEFT",search,"LEFT",8,0)
     S.Set(search.glass,"glass"):SetPoint("LEFT",search,"LEFT",3,0)
     search.glass:SetWidth(13) search.glass:SetHeight(13)
-    hint:SetFont(T.face,T.body,"OUTLINE")
-    hint:SetShadowOffset(0,0)
-    hint:SetPoint("LEFT",search,"LEFT",21-textInset,-.5)
-    hint:SetTextColor(unpack(dim))
+    hint:SetPoint("LEFT",search,"LEFT",21,-.5)
     hint:SetText("搜索任务或目标")
-    local total=label(side,T.body)
-    total:SetTextColor(1,.827,.42)
-    total:SetPoint("RIGHT",side,"TOPRIGHT",-5+textInset,14)
+    local total=label(side,"note")
+    total:SetPoint("RIGHT",side,"TOPRIGHT",-5,14)
     local toggle=CreateFrame("Button",nil,host)
     toggle:SetFrameLevel(host:GetFrameLevel()+9)
     toggle:SetWidth(25) toggle:SetHeight(25)
@@ -1506,7 +1474,6 @@ function N:MapQuestSidebar(host,actions)
         -- 10.1 缩小窗口的 questLogWidth 为 290，计入地图与书页间的 6 单位间隙。
         local gap=compact and 6 or 9
         side:SetPoint("TOPLEFT",button,"TOPRIGHT",gap,2)
-        side.goalSize=compact and compactGoal or T.dense
         local extra=db.questSidebar and w+gap or 0
         host:ClearAllPoints()
         host:SetPoint("TOPLEFT",button,"TOPLEFT",-N.mapInsets.side,N.mapInsets.top)

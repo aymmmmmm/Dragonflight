@@ -39,9 +39,9 @@ DFUI:NewMod("RangeIndicator", 1, function()
     end
 
     local function colorMark(mark, dark)
-        local v = dark and 0 or 1
-        if mark.isSimple then mark:SetTextColor(v, v * .2, v * .2)
-        else mark:SetVertexColor(v, 0, 0) end
+        local T = DFUI.Typography
+        if mark.isSimple then mark:SetTextColor(unpack(dark and T.black or T.red))
+        else mark:SetVertexColor(dark and 0 or 1, 0, 0) end
     end
 
     -- Regions cannot be destroyed in this client. Keep at most one of each
@@ -56,7 +56,7 @@ DFUI:NewMod("RangeIndicator", 1, function()
         if not mark then
             if db.indicatorSimple then
                 mark = button:CreateFontString(nil, "OVERLAY")
-                mark:SetFont(DFUI.Typography.face, 12, "OUTLINE")
+                DFUI.Typography.Apply(mark, "count")
                 mark:SetText("●")
                 mark:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 3)
             else

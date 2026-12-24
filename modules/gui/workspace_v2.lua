@@ -21,7 +21,8 @@ local function toolbarAction(parent,text,x,width,fn)
     b:SetHeight(32)
     return b
 end
-local function set(b,text,fn)
+local function set(b,text,fn,danger)
+    T.ButtonRole(b,danger and "danger" or "button")
     b.text:SetText(text)
     W:Font(b.text,13,b:GetWidth()-12)
     b:SetScript("OnClick",fn)
@@ -138,12 +139,13 @@ function W:Navigation()
         if heading then
             self.buttons[name]=b
             b:EnableMouse(false)
-            b.text:SetTextColor(unpack(DFUI.Typography.white))
         else
             self.objectButtons[name]=b
             b:SetScript("OnClick",function() W:Open(name) end)
         end
-        self:Font(b.text,heading and 14 or 15,150)
+        local role=heading and "groupTitle" or "subTab"
+        T.ButtonRole(b,role)
+        self:Font(b.text,DFUI.Typography.style[role].size,150)
         skin.Navigation(b,heading)
         y=y+h+2
     end
@@ -178,7 +180,7 @@ function W:Categories(name)
             b.target=key
             b.text:SetText(caption[key] or key)
             skin.Tab(b,key==name)
-            self:Font(b.text,14,107)
+            self:Font(b.text,DFUI.Typography.style.subTab.size,107)
             b:Show()
         else b:Hide() end
     end
@@ -233,7 +235,6 @@ function W:InitV2(home)
     self.titleClose:ClearAllPoints()
     self.titleClose:SetPoint("TOPRIGHT",title,"TOPRIGHT",1,0)
     self.placeholder:SetText("搜索")
-    self.placeholder:SetTextColor(.35,.35,.35)
     S.edit.glass:SetVertexColor(.6,.6,.6)
     self.footer:SetHeight(44)
     at(self.closeBtn,self.footer,808,6,96,22)
@@ -285,7 +286,8 @@ function W:InitV2(home)
     strip:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
     strip:SetBackdropColor(.09,.07,.06,.9)
     strip:SetBackdropBorderColor(.24,.22,.2,1)
-    strip.text=at(T.CreateFont(strip,13,"",DFUI.Typography.gold),strip,10,9)
+    strip.text=at(T.CreateText(strip,"note"),strip,10,9)
+    strip.text:SetTextColor(unpack(DFUI.Typography.orange))
     self.pendingStrip=strip
     strip:Hide()
     self.lines={}
@@ -304,8 +306,8 @@ function W:Library(top)
             skin.Navigation(b,heading)
             b.text:ClearAllPoints()
             b.text:SetPoint("LEFT",b,"LEFT",heading and 14 or 24,0)
-            if fn then b:SetScript("OnClick",fn) self.choices[key]=b
-            else b.text:SetTextColor(unpack(DFUI.Typography.white)) end
+            T.ButtonRole(b,fn and "subTab" or "groupTitle")
+            if fn then b:SetScript("OnClick",fn) self.choices[key]=b end
             self:Font(b.text,heading and 14 or 13,142)
         end
         add(nil,"内置预设",0,1)
@@ -325,7 +327,7 @@ function W:Library(top)
     for key,b in pairs(self.choices) do
         if key~="saved" then b.text:SetText(D:SceneText(key)) self:Font(b.text,13,142) end
         if key==selected then b.marker:Show() else b.marker:Hide() end
-        b.text:SetTextColor(unpack(key==selected and DFUI.Typography.white or DFUI.Typography.gold))
+        T.ButtonRole(b,"subTab",key==selected)
     end
     self.listWidth=457
 end
@@ -345,7 +347,8 @@ function W:HistoryRail(top)
         rail.rows={}
         local heading=at(T.CreateButton(rail,"角色还原点",172,30,true),rail,0,0)
         skin.Navigation(heading,1)
-        heading.text:SetTextColor(unpack(DFUI.Typography.white))
+        T.ButtonRole(heading,"groupTitle")
+        self:Font(heading.text,DFUI.Typography.style.groupTitle.size,150)
         for i=1,7 do
             local b=at(T.CreateButton(rail,"",172,25,true),rail,0,30+(i-1)*25)
             rail.rows[i]=b
@@ -370,7 +373,7 @@ function W:HistoryRail(top)
         end
         rail.prev=action(rail,"<",0,211,36,function() page(-1) end)
         rail.next=action(rail,">",136,211,36,function() page(1) end)
-        rail.count=at(T.CreateFont(rail,13,"",DFUI.Typography.white),rail,40,215,92)
+        rail.count=at(T.CreateText(rail,"body"),rail,40,215,92)
         rail:EnableMouseWheel(true)
         rail:SetScript("OnMouseWheel",function() page(arg1>0 and -1 or 1) end)
     end
@@ -385,7 +388,7 @@ function W:HistoryRail(top)
         W:Font(b.text,13,150)
         if entry then b:Enable() b:SetAlpha(1) else b:Disable() b:SetAlpha(.55) end
         local on=entry and entry==selected
-        b.text:SetTextColor(unpack(on and DFUI.Typography.white or DFUI.Typography.gold))
+        T.ButtonRole(b,"subTab",on)
         if on then b.marker:Show() else b.marker:Hide() end
         b:Show()
     end
@@ -432,7 +435,7 @@ function W:Toolbar(top)
         local title=type(queued)=="table" and queued.label or type(queued)=="string" and D:SceneText(queued) or "姓名板"
         local fs=self.pendingStrip.text
         fs:SetText(DFUI.TruncateToWidth(title or "姓名板",278,fs).."  ·  重载后生效")
-        self:Font(fs,13,390)
+        self:Font(fs,DFUI.Typography.style.note.size,390)
         at(self.pendingStrip,self.body,0,54+self.categoryHeight)
         self.pendingStrip:Show()
         top=top+inset
@@ -448,7 +451,7 @@ function W:Toolbar(top)
     local root=folder and folder[1] or name
     self.objectTitle:SetText(labels[root] or root)
     at(self.objectTitle,self.body,7,22)
-    self:Font(self.objectTitle,20,142)
+    self:Font(self.objectTitle,DFUI.Typography.style.headline.size,142)
     if self.grid then self.grid:Hide() end
     if full or name=="姓名板" then
         self.objectTitle:SetText("施法与姓名板")
@@ -467,7 +470,7 @@ function W:Toolbar(top)
                 self.reviewBack:Show()
                 at(self.objectTitle,self.body,72,14)
                 self.objectTitle:SetText(reviewTitles[self.review])
-                self:Font(self.objectTitle,17,238)
+                self:Font(self.objectTitle,DFUI.Typography.style.headline.size,238)
                 if self.review=="styles" then self:Library(top+20) end
                 if self.review=="history" then
                     self:HistoryRail(top+20)
@@ -528,7 +531,7 @@ function W:Decorate(row,r,x,shift)
         local b=at(T.CreateButton(row,"☆",26,24,true),row,4,1)
         row.star=b
         T.UntrackFont(b.text)
-        b.text:SetFont(T.GUIFont(),15,"")
+        b.text:SetFont(T.GUIFont(),DFUI.Typography.style.groupTitle.size,"")
         DFUI.Typography.Shadow(b.text)
         b:SetScript("OnClick",function()
             S:Favorite(r.id,true)
@@ -578,8 +581,7 @@ end
 function W:Star(row,r)
     local on=S:Favorite(r.id)
     row.star.text:SetText(on and "★" or "☆")
-    if on then row.star.text:SetTextColor(unpack(DFUI.Typography.gold))
-    else row.star.text:SetTextColor(.98,.77,.39) end
+    row.star.text:SetTextColor(unpack(on and DFUI.Typography.gold or DFUI.Typography.hint))
 end
 function W:SyncSlider(row,r)
     if not row.slide then return end
@@ -606,7 +608,7 @@ function W:Line(y,text,caption,fn,second,other)
     local row=self.lines[i]
     if not row then
         row=CreateFrame("Frame",nil,self.content)
-        row.text=at(T.CreateFont(row,13,"",DFUI.Typography.white),row,10,10)
+        row.text=at(T.CreateText(row,"body"),row,10,10)
         row.text:SetJustifyH("LEFT")
         row.button=action(row,"",522,6,114)
         row.other=action(row,"",401,6,114)
@@ -619,7 +621,7 @@ function W:Line(y,text,caption,fn,second,other)
     at(row.other,row,width-244,1)
     row.text:SetWidth(width-(second and 265 or caption and 145 or 25))
     if caption then set(row.button,caption,fn) else row.button:Hide() end
-    if second then set(row.other,second,other) else row.other:Hide() end
+    if second then set(row.other,second,other,true) else row.other:Hide() end
     return self:Place(row,y,math.max(40,(row.text:GetHeight() or 0)+20))
 end
 function W:Entry(r,y)
@@ -644,15 +646,16 @@ function W:Dashboard()
         local panel=CreateFrame("Frame",nil,self.content)
         self.dashboard=panel
         panel.links={}
-        self:PageText(panel,"常用设置",7,12,17,200,DFUI.Typography.gold)
+        self:PageText(panel,"常用设置",7,12,DFUI.Typography.style.groupTitle.size,200,DFUI.Typography.gold)
         for i,item in ipairs(shortcuts) do
             local target,key=item[3],item[4]
             local b=at(T.CreateButton(panel,item[1],302,47,true,DFUI.Typography.gold),panel,20+math.mod(i-1,2)*310,42+math.floor((i-1)/2)*50)
             panel.links[i]=b
             b.text:ClearAllPoints()
             b.text:SetPoint("TOPLEFT",b,"TOPLEFT",12,-4)
-            self:Font(b.text,15,276)
-            self:PageText(b,item[2],12,24,13,276,{.78,.78,.78})
+            T.ButtonRole(b,"rowMain")
+            self:Font(b.text,DFUI.Typography.style.rowMain.size,276)
+            self:PageText(b,item[2],12,24,DFUI.Typography.style.rowSub.size,276,DFUI.Typography.hint)
             skin.ListEntry(b)
             b:SetScript("OnClick",function()
                 if key then W:Locate(S.entries[key]) else W:Open(target) end
@@ -757,7 +760,7 @@ function W:Results(keep)
     local n=table.getn(S.results)
     at(self.objectTitle,self.body,7,22)
     self.objectTitle:SetText((S.recent and "最近修改" or S.changed and "已更改项" or S.pendingOnly and "需重载" or "搜索结果").."  ·  "..n)
-    self:Font(self.objectTitle,20,370)
+    self:Font(self.objectTitle,DFUI.Typography.style.headline.size,370)
     self.content:SetWidth(645) self.content:Show()
     b.scrollFrame:SetScrollChild(self.content)
     self:ScrollArea(68,48)
@@ -940,7 +943,7 @@ function W:Footer()
         end
     end
     self.undoBtn:Hide() self.pendingBtn:Hide() self.reloadBtn:Hide()
-    local function button(i,title,fn) set(W.bar[i],title,fn) end
+    local function button(i,title,fn,danger) set(W.bar[i],title,fn,danger) end
     local full=self.current and self.current.name=="完整姓名板"
     if self.review then
         self.scope:SetText(self.review=="pending" and "已保存 · 重载后生效" or "仅预览 · 不影响战斗")
@@ -950,11 +953,11 @@ function W:Footer()
             if self.candidate.rows[1] then
                 button(2,self.review=="draft" and "应用改动" or "保存计划",function() W:CommitReview() end)
             end
-            if self.review=="draft" then button(3,"放弃改动",discard) end
+            if self.review=="draft" then button(3,"放弃改动",discard,true) end
         end
     elseif self.draft then
         button(1,"查看差异 "..table.getn(self.draft.rows),function() W:Review("draft") end)
-        button(2,"放弃改动",discard)
+        button(2,"放弃改动",discard,true)
     elseif pending() then
         self.scope:SetText("姓名板  ·  已保存，待重载")
         if full and not self.searching and self.pendingStrip:IsShown() then
@@ -1003,9 +1006,9 @@ function W:ShowSaveDialog()
         local bg=dialog:CreateTexture(nil,"BACKGROUND")
         bg:SetAllPoints(dialog) bg:SetTexture(.035,.025,.018,.98)
         dialog.border=DFUI.ApplyDiamondMetalBorder(dialog,{cornerSize=48,levelOffset=1})
-        local title=at(T.CreateFont(dialog,17,"另存姓名板样式",DFUI.Typography.white),dialog,24,18,400)
+        local title=at(T.CreateText(dialog,"windowTitle","另存姓名板样式"),dialog,24,18,400)
         title:SetJustifyH("CENTER")
-        self:Font(title,17,400)
+        self:Font(title,16,400)
         self.saveHint=self:PageText(dialog,"",24,55,13,400)
         self:PageText(dialog,"样式名称",24,105,13,80)
         self.saveBox=T.CreateEditBox(dialog,306,28,false,false,64)
@@ -1032,7 +1035,7 @@ function W:SaveStyle()
     if not self.saveShade or not self.saveShade:IsShown() then return end
     local function warn(text)
         W.saveHint:SetText(text)
-        W.saveHint:SetTextColor(1,.58,.55)
+        W.saveHint:SetTextColor(1, .4, .4)
         W:Font(W.saveHint,13,400)
     end
     local name=string.gsub(self.saveBox:GetText(),"^%s*(.-)%s*$","%1")
@@ -1077,7 +1080,7 @@ function W:Difference(y,index,label,old,value)
     if not row then
         row=CreateFrame("Frame",nil,self.content)
         self.differences[index]=row
-        for i,color in ipairs({DFUI.Typography.gold,DFUI.Typography.white,{.51,.89,1}}) do
+        for i,color in ipairs({DFUI.Typography.white,DFUI.Typography.white,DFUI.Typography.blue}) do
             row[i]=T.CreateFont(row,13,"",index==1 and DFUI.Typography.hint or color)
             row[i]:SetJustifyH("LEFT")
         end
@@ -1087,7 +1090,7 @@ function W:Difference(y,index,label,old,value)
         local w=math.floor(self.listWidth*(i==1 and .38 or .31))
         local fs=at(row[i],row,x,5,w-14)
         fs:SetText(text)
-        self:Font(fs,13,w-14)
+        self:Font(fs,index==1 and DFUI.Typography.style.note.size or 13,w-14)
         h=math.max(h,(fs:GetHeight() or 0)+12)
         x=x+w
     end

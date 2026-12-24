@@ -43,14 +43,8 @@ DFUI:NewMod("Talents", 1, function()
         return TREE_W / 2 + (column - 2.5) * STEP_X, -FIRST_Y - (tier - 1) * stepY
     end
 
-    local TALENT_FONT_SIZE = {
-        tree = DFUI.Typography.section, label = DFUI.Typography.dense, secondary = DFUI.Typography.secondary,
-        total = DFUI.Typography.title, node = DFUI.Typography.number, planned = 10,
-    }
-    local function SetTalentFont(fs, role)
-        if not fs then return end
-        fs:SetFont('Fonts\\FRIZQT__.TTF', TALENT_FONT_SIZE[role] or 13)
-        DFUI.Typography.Shadow(fs)
+    local function NewText(parent, role, size)
+        return DFUI.Typography.Apply(parent:CreateFontString(nil, "OVERLAY"), role, nil, nil, size)
     end
 
     local TALENT_ARROW_TEXTURECOORDS = {
@@ -386,23 +380,16 @@ DFUI:NewMod("Talents", 1, function()
         local backing = Trim(total, "ARTWORK", "stone", boxW - 9, boxH - 10)
         backing:SetPoint("CENTER", total, "CENTER", 0, 0)
         backing:SetVertexColor(0.31, 0.29, 0.28)
-        total.text = total:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        SetTalentFont(total.text, "total")
+        total.text = NewText(total, "windowTitle")
         total.text:SetPoint("CENTER", total, "CENTER", 0, 0)
         frame.pointsLeft = total.text
-        frame.pointsLabel = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        SetTalentFont(frame.pointsLabel, "secondary")
+        frame.pointsLabel = NewText(bar, "note")
         frame.pointsLabel:SetPoint("RIGHT", total, "LEFT", -7, 0)
-        frame.pointsLabel:SetTextColor(0.91, 0.89, 0.82)
-        frame.planSummary = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        SetTalentFont(frame.planSummary, "secondary")
+        frame.planSummary = NewText(bar, "note")
         frame.planSummary:SetPoint("RIGHT", frame.pointsLabel, "LEFT", -14, 0)
-        frame.planSummary:SetTextColor(0.80, 0.73, 0.59)
         frame.planSummary:Hide()
-        frame.planHint = bar:CreateFontString(nil, "OVERLAY")
-        SetTalentFont(frame.planHint, "label")
+        frame.planHint = NewText(bar, "note")
         frame.planHint:SetPoint("LEFT", bar, "LEFT", 14, 0)
-        frame.planHint:SetTextColor(.93, .83, .63)
         frame.planHint:SetText("左键加点 · 右键减点 · 滚轮调整")
         frame.planHint:Hide()
     end
@@ -412,8 +399,7 @@ DFUI:NewMod("Talents", 1, function()
         local tab=CreateFrame("Button",nil,frame)
         tab:SetWidth(100)
         tab:SetHeight(32)
-        tab._label=tab:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-        SetTalentFont(tab._label,"label")
+        tab._label=NewText(tab, "tab")
         tab._label:SetText(text)
         return DFUI.ApplyPanelTabSkin(tab,tab._label,"system")
     end
@@ -466,11 +452,10 @@ DFUI:NewMod("Talents", 1, function()
         end)
         prevPlanBtn:Hide()
 
-        local planLabel = frame:CreateFontString(nil, 'OVERLAY', 'GameFontNormalSmall')
+        local planLabel = NewText(frame, "note")
         planLabel:SetPoint('LEFT', prevPlanBtn, 'RIGHT', 5, 0)
         planLabel:SetText('方案 1/' .. MAX_PLANS)
-        SetTalentFont(planLabel, 'label')
-        planLabel:SetTextColor(0, 1, 1)
+        planLabel:SetTextColor(.6, .85, 1)
         planLabel:Hide()
 
         local nextPlanBtn = CreateFrame('Button', nil, frame)
@@ -489,7 +474,7 @@ DFUI:NewMod("Talents", 1, function()
             ResetPlan(nil)
         end, 22)
         resetBtn:SetPoint('CENTER', frame, 'BOTTOM', 0, FOOTER_Y)
-        SetTalentFont(resetBtn.label, 'label')
+        DFUI.SetButtonRole(resetBtn, "danger")
         resetBtn:SetScript('OnEnter', function()
             DFUI.tools.ShowPanelTip(this, 'ANCHOR_TOP', '重置规划', '清空当前方案的全部规划点。',
                 '按住 Shift 点击即可重置。', '已学天赋和其他方案不受影响。')
@@ -522,7 +507,7 @@ DFUI:NewMod("Talents", 1, function()
         learnedTab:SetSelected(true)
         plannedTab:SetSelected(false)
 
-        local scaleCheckbox = CreatePanelCheckbox(frame, '缩小面板', TALENT_FONT_SIZE.label)
+        local scaleCheckbox = CreatePanelCheckbox(frame, '缩小面板')
         scaleCheckbox:SetPoint('CENTER', frame, 'BOTTOMRIGHT', -79, FOOTER_Y)
         DFUI.tools.CheckboxArea(scaleCheckbox,0,57,2)
         scaleCheckbox:SetChecked(DFUI_CUR_PROFILE['TalentFrameSmall'])
@@ -565,17 +550,12 @@ DFUI:NewMod("Talents", 1, function()
         -- 原图自带银边，图标压入 36 的金圈，让内沿盖住银线。
         icon:SetWidth(32)
         icon:SetHeight(32)
-        local name = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        SetTalentFont(name, "tree")
-        name:SetTextColor(1, 0.97, 0.92)
+        local name = NewText(holder, "groupTitle")
         icon:SetPoint("RIGHT", name, "LEFT", -10, 0)
-        local spent = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        SetTalentFont(spent, "tree")
+        local spent = NewText(holder, "groupTitle")
         spent:SetPoint("LEFT", name, "RIGHT", 9, 0)
-        local learned = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        SetTalentFont(learned, "secondary")
+        local learned = NewText(holder, "note")
         learned:SetPoint("LEFT", spent, "RIGHT", 9, 0)
-        learned:SetTextColor(0.80, 0.73, 0.59)
         learned:Hide()
         if DFUI.ItemArt.TryPortrait(icon, iconPath) then
             local ring = DFUI.AddPortraitRing(icon, holder, 36)
@@ -704,13 +684,6 @@ DFUI:NewMod("Talents", 1, function()
         end
     end
 
-    local function NodeNumber(button, size)
-        local text = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        text:SetFont("Fonts\\FRIZQT__.TTF", size, "THICKOUTLINE")
-        DFUI.Typography.Shadow(text)
-        return text
-    end
-
     -- 只给相关节点和现有依赖线着色，不修改解锁状态或鼠标区域。
     local focus = {segments={}}
     local function TintSegment(tex, state)
@@ -816,13 +789,12 @@ DFUI:NewMod("Talents", 1, function()
         button.relationBorder:Hide()
 
         -- 数字用黑色描边贴在图标内侧，完整等级由天赋提示显示。
-        button.rankText = NodeNumber(button, TALENT_FONT_SIZE.node)
+        button.rankText = NewText(button, "count")
         button.rankText:SetPoint("CENTER", button, "BOTTOMRIGHT", -7, 8)
         -- 已学页左上显示方案目标，不是待加点数。底片与文字都不接管鼠标。
-        local goal = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        goal:SetFont(DFUI.Typography.face, TALENT_FONT_SIZE.planned, "OUTLINE")
+        local goal = NewText(button, "stack")
         goal:SetPoint("TOPLEFT", button, "TOPLEFT", -1, 1)
-        goal:SetTextColor(.60, .95, 1)
+        goal:SetTextColor(.6, .85, 1)
         button.plannedRank = goal
         button.planBacking = button:CreateTexture(nil, "ARTWORK")
         button.planBacking:SetTexture(.02, .12, .18, .94)
@@ -1117,13 +1089,13 @@ DFUI:NewMod("Talents", 1, function()
             button.lockShade:Hide()
             button.rankText:SetText(tostring(rank))
             if planned and rank > 0 then
-                button.rankText:SetTextColor(0, 1, 1)
+                button.rankText:SetTextColor(.6, .85, 1)
             elseif selectable then
-                button.rankText:SetTextColor(0.13, 1, 0.13)
+                button.rankText:SetTextColor(.4, 1, .4)
             elseif state == "gray" then
-                button.rankText:SetTextColor(1, .96, .87)
+                button.rankText:SetTextColor(1, 1, 1)
             else
-                button.rankText:SetTextColor(1, 0.82, 0.05)
+                button.rankText:SetTextColor(1, .82, 0)
             end
             button.rankText:Show()
         end
@@ -1148,10 +1120,10 @@ DFUI:NewMod("Talents", 1, function()
                 if isPlanned and plan then
                     tree.learned:SetText("已学 " .. realPointsSpent)
                     tree.learned:Show()
-                    tree.pointsText:SetTextColor(0, 1, 1)
+                    tree.pointsText:SetTextColor(.6, .85, 1)
                 else
                     tree.learned:Hide()
-                    tree.pointsText:SetTextColor(1, 0.82, 0.15)
+                    tree.pointsText:SetTextColor(1, .82, 0)
                 end
             end
 
@@ -1272,12 +1244,12 @@ DFUI:NewMod("Talents", 1, function()
             frame.planSummary:Show()
             frame.pointsLabel:SetText("剩余点数")
             frame.pointsLeft:SetText(tostring(MAX_TALENT_POINTS - plan.points))
-            frame.pointsLeft:SetTextColor(0, 1, 1)
+            frame.pointsLeft:SetTextColor(.6, .85, 1)
         else
             frame.planSummary:Hide()
             frame.pointsLabel:SetText("可用天赋点")
             frame.pointsLeft:SetText(tostring(UnitCharacterPoints("player")))
-            frame.pointsLeft:SetTextColor(0.35, 1, 0.28)
+            frame.pointsLeft:SetTextColor(.4, 1, .4)
         end
 
         if focus.owner and focus.owner.hovered and GameTooltip:IsOwned(focus.owner) then

@@ -242,11 +242,11 @@ local function create(d)
     v.background:SetAllPoints(v.health)
     v.background:SetTexture(white)
     v.outline=CreateFrame("Frame",nil,v.health)
-    v.hp=v.health:CreateFontString(nil,"OVERLAY","GameFontNormal")
-    v.hp:SetTextColor(1,1,1)
-    v.name=v:CreateFontString(nil,"OVERLAY","GameFontNormal")
-    v.guild=v:CreateFontString(nil,"OVERLAY","GameFontNormal")
-    v.level=v:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    v.hp=DFUI.Typography.New(v.health, nil,"OVERLAY", "GameFontNormal")
+    v.hp:SetTextColor(1, 1, 1)
+    v.name=DFUI.Typography.New(v, nil,"OVERLAY", "GameFontNormal")
+    v.guild=DFUI.Typography.New(v, nil,"OVERLAY", "GameFontNormal")
+    v.level=DFUI.Typography.New(v, nil,"OVERLAY", "GameFontNormal")
     v.skull=v:CreateTexture(nil,"OVERLAY")
     v.totem=v:CreateTexture(nil,"ARTWORK")
     v.totem:SetPoint("CENTER",v,"CENTER",0,0)
@@ -472,7 +472,7 @@ local function attackMarker(d,v,c)
         return
     end
     if not v.attacker then
-        v.attacker=v.markers:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        v.attacker=DFUI.Typography.Apply(v.markers:CreateFontString(nil,"OVERLAY"),"alert")
         v.attackShape=v.markers:CreateTexture(nil,"OVERLAY")
         anchor(v.attackShape,"RIGHT",v.attacker,"LEFT",-2,0)
     end
@@ -486,10 +486,11 @@ local function attackMarker(d,v,c)
     end
     if v.attackKey~=state or v.attackPath~=v.path or v.attackSize~=v.fontSize then
         v.attackKey,v.attackPath,v.attackSize=state,v.path,v.fontSize
-        label:SetFont(v.path,math.min(12,v.fontSize),"OUTLINE")
+        label:SetFont(v.path,math.min(DFUI.Typography.style.alert.size,v.fontSize),"OUTLINE")
         label:SetText(settings:Text(GetLocale(),state))
-        label:SetTextColor(1,me and .9 or .5,.22)
-        v.attackShape:SetTexture(1,me and .9 or .5,.22,1)
+        local color=me and DFUI.Typography.gold or DFUI.Typography.orange
+        label:SetTextColor(unpack(color))
+        v.attackShape:SetTexture(color[1],color[2],color[3],1)
         size(v.attackShape,me and 4 or 8,me and 8 or 4)
     end
     label:Show() v.attackShape:Show()
@@ -507,12 +508,12 @@ local function paint(d,v,c)
     elseif base then v.health:SetStatusBarColor(unpack(base))
     else v.health:SetStatusBarColor(d.health:GetStatusBarColor()) end
     local r,g,b=d.label:GetTextColor()
-    if d.target and c.plateLayout=="dragonflight" then v.name:SetTextColor(1,1,1)
-    elseif c.combatName and r>.9 and g<.2 and b<.2 then v.name:SetTextColor(1,.4,.2)
+    if d.target and c.plateLayout=="dragonflight" then v.name:SetTextColor(1, 1, 1)
+    elseif c.combatName and r>.9 and g<.2 and b<.2 then v.name:SetTextColor(unpack(DFUI.Typography.red))
     elseif class and c.friendlyNameClass and d.kind=="FRIENDLY_PLAYER" then
         v.name:SetTextColor(class.r,class.g,class.b)
     elseif c.combatName then v.name:SetTextColor(r,g,b)
-    else v.name:SetTextColor(1,1,1) end
+    else v.name:SetTextColor(1, 1, 1) end
 end
 
 -- Dragonflight 10.1 CompactUnitFrame. Coordinates are relative to the top

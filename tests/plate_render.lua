@@ -72,6 +72,8 @@ function M:SetText(s) self.text=s end
 function M:GetStringWidth() return string.len(self.text)*5 end
 function M:GetFont() return self.font,self.fs,self.style end
 function M:SetFont(font,fs,style) self.font,self.fs,self.style=font,fs,style end
+function M:SetShadowColor() end
+function M:SetShadowOffset() end
 function M:GetTextColor() return unpack(self.color) end
 function M:SetTextColor(r,g,b,a) self.color={r,g,b,a} end
 M.GetStatusBarColor,M.SetStatusBarColor,M.SetVertexColor=M.GetTextColor,M.SetTextColor,M.SetTextColor
@@ -98,6 +100,7 @@ function P:CombatColors() return cb,cf end
 function P:OwnsButton(d,style) return style==c and d.health:GetValue()>0 end
 function P:HPText() return "80%" end
 dofile("core/tools.lua")
+dofile("core/typography.lua")
 dofile("data/plate_settings.lua")
 dofile("data/plate_data.lua")
 for k,def in pairs(DFUI.PlateSettings.keys) do c[k]=def.default end

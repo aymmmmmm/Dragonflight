@@ -89,10 +89,8 @@ DFUI:NewMod("QuestLogXP", 6, function()
     local function ensureFS(button)
         local fs = button.dfuiXP
         if not fs then
-            fs = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            fs = DFUI.Typography.Apply(button:CreateFontString(nil, "OVERLAY"), "rowSub")
             fs:SetJustifyH("LEFT")
-            local bf = button:GetFontString() -- 字体与该行文字一致
-            if bf then fs:SetFont(bf:GetFont()) end
             button.dfuiXP = fs
         end
         return fs
@@ -121,7 +119,7 @@ DFUI:NewMod("QuestLogXP", 6, function()
 
                     -- 难度色（按任务等级）
                     local c = level and level > 0 and GetDifficultyColor and GetDifficultyColor(level)
-                    if c then fs:SetTextColor(c.r, c.g, c.b) else fs:SetTextColor(1, 0.82, 0) end
+                    if c then fs:SetTextColor(c.r, c.g, c.b) else fs:SetTextColor(1, .82, 0) end
 
                     -- 紧跟任务名结尾：锚到行文字 fontstring 的 LEFT + 文字宽 + 2px
                     fs:ClearAllPoints()

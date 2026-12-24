@@ -44,6 +44,14 @@ DFUI:NewMod("OpenMail", 5, function()
     })
 
     DFUI.SkinActionButtons(OpenMailReplyButton, OpenMailDeleteButton, OpenMailCancelButton)
+    -- 删除和退回共用同一个按钮，只有删除是危险操作。
+    local function markDelete()
+        local id = InboxFrame and InboxFrame.openMailID
+        DFUI.SetButtonRole(OpenMailDeleteButton,
+            id and InboxItemCanDelete and not InboxItemCanDelete(id) and "button" or "danger")
+    end
+    markDelete()
+    if _G.OpenMail_Update then hooksecurefunc("OpenMail_Update", markDelete, true) end
     CenterFrame(OpenMailFrame)
     HookScript(OpenMailFrame, "OnShow", function()
         customBg:Show()

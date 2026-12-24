@@ -24,7 +24,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         detailFrame = nil,
 
         rowPool = {},
-        ROW_HEIGHT = math.max(20, SS(11) + 6),
+        ROW_HEIGHT = math.max(20, SS(DFUI.Typography.style.rowMain.size) + 6),
         MAX_ROWS_VISIBLE = 15,
         page = 1,
 
@@ -91,12 +91,11 @@ DFUI:NewMod("Gui-bugs", 5, function()
         hover:SetBlendMode("ADD")
 
         for _, col in ipairs(columns) do
-            local fs = T.CreateFont(row, 11, "")
+            local fs = T.CreateText(row, col.key == "msgFS" and "rowMain" or "rowSub")
             fs:SetPoint("LEFT", row, "LEFT", col.x, 0)
             fs:SetJustifyH("LEFT")
             row[col.key] = fs
         end
-        row.msgFS:SetTextColor(0.7, 0.7, 0.7)
 
         return row
     end
@@ -134,18 +133,11 @@ DFUI:NewMod("Gui-bugs", 5, function()
                     local fs = row[col.key]
                     fs:SetText(DFUI.TruncateToWidth(values[col.key], col.width, fs))
                 end
-                if entry.old then
-                    row.timeFS:SetTextColor(0.5, 0.5, 0.5)   -- 上次会话遗留：置灰
-                    row.countFS:SetTextColor(0.5, 0.5, 0.5)
-                else
-                    row.timeFS:SetTextColor(1, 1, 1)
-                    row.countFS:SetTextColor(1, 1, 1)
-                end
-                if isDFUISrc(entry.src) then
-                    row.srcFS:SetTextColor(1, 0.4, 0.4)
-                else
-                    row.srcFS:SetTextColor(0.7, 0.7, 0.7)
-                end
+                local style = DFUI.Typography
+                local state = entry.old and "disabled" or nil   -- 上次会话遗留：置灰
+                row.timeFS:SetTextColor(style.Color("rowSub", state))
+                row.countFS:SetTextColor(style.Color("rowSub", state))
+                row.srcFS:SetTextColor(unpack(isDFUISrc(entry.src) and style.red or style.hint))
                 if self.selected == entry then
                     row.selected:Show()
                 else
@@ -192,14 +184,13 @@ DFUI:NewMod("Gui-bugs", 5, function()
         title:SetParent(self.toolbarFrame)
         title:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, 0)
 
-        local hint = DFUI.tools.CreateFont(self.toolbarFrame, 11,
-            "保留最近 50 条错误。清空全部含筛选隐藏的记录。",
-            {0.7, 0.7, 0.7}, "LEFT")
+        local hint = T.CreateText(self.toolbarFrame, "note",
+            "保留最近 50 条错误。清空全部含筛选隐藏的记录。", "LEFT")
         hint:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, -28)
 
         -- ============ 第一行：主要操作 ============
         local ROW1_Y = -50
-        local btnClear = DFUI.tools.CreateButton(self.toolbarFrame, "清空全部", 90, 22, true, {1, 0.5, 0.5})
+        local btnClear = DFUI.tools.CreateButton(self.toolbarFrame, "清空全部", 90, 22, true, DFUI.Typography.red)
         btnClear:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, ROW1_Y)
         local help=DFUI.tools.HelpButton(self.toolbarFrame,"清空全部","同时删除筛选隐藏的错误记录。","warning")
         help:SetPoint("LEFT",hint,"RIGHT",0,0)
@@ -216,7 +207,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
             else clear() end
         end)
 
-        local btnCopyAll = DFUI.tools.CreateButton(self.toolbarFrame, "选中结果", 90, 22, true, {0.7, 1, 0.7})
+        local btnCopyAll = DFUI.tools.CreateButton(self.toolbarFrame, "选中结果", 90, 22, true)
         self.copy=btnCopyAll
         btnCopyAll:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 100, ROW1_Y)
         btnCopyAll:SetScript("OnClick", function()
@@ -276,15 +267,15 @@ DFUI:NewMod("Gui-bugs", 5, function()
             DFUI.errors.prefs.autoToast = v
         end)
 
-        self.countText = DFUI.tools.CreateFont(self.toolbarFrame, 12, "", {0.7, 0.7, 0.7}, "LEFT")
+        self.countText = T.CreateText(self.toolbarFrame, "note", "", "LEFT")
         self.countText:SetPoint("TOPRIGHT", self.toolbarFrame, "TOPRIGHT", -10, -5)
 
         -- ============ 第二行：诊断 ============
         local ROW2_Y = -78
-        local diagLabel = DFUI.tools.CreateFont(self.toolbarFrame, 11, "诊断:", {1, 0.82, 0}, "LEFT")
+        local diagLabel = T.CreateText(self.toolbarFrame, "note", "诊断:", "LEFT")
         diagLabel:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, ROW2_Y - 4)
 
-        local btnTestReal = DFUI.tools.CreateButton(self.toolbarFrame, "测试捕获", 90, 22, true, {0.7, 0.9, 1})
+        local btnTestReal = DFUI.tools.CreateButton(self.toolbarFrame, "测试捕获", 90, 22, true)
         btnTestReal:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 40, ROW2_Y)
         btnTestReal:SetScript("OnClick", function()
             local stamp = GetTime()
@@ -294,7 +285,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
             if h then h("DFUI 错误捕获测试 " .. stamp) end
         end)
 
-        local btnTestDirect = DFUI.tools.CreateButton(self.toolbarFrame, "写入样例", 90, 22, true, {1, 0.9, 0.5})
+        local btnTestDirect = DFUI.tools.CreateButton(self.toolbarFrame, "写入样例", 90, 22, true)
         btnTestDirect:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 140, ROW2_Y)
         btnTestDirect:SetScript("OnClick", function()
             if DFUI.errors.TestRecord then
@@ -302,7 +293,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
             end
         end)
 
-        local btnReclaim = DFUI.tools.CreateButton(self.toolbarFrame, "恢复错误捕获", 100, 22, true, {1, 0.5, 0.5})
+        local btnReclaim = DFUI.tools.CreateButton(self.toolbarFrame, "恢复错误捕获", 100, 22, true)
         btnReclaim:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 240, ROW2_Y)
         btnReclaim:SetScript("OnClick", function()
             if DFUI.errors.Reclaim then
@@ -311,7 +302,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
             end
         end)
 
-        local buffs=DFUI.tools.CreateButton(self.toolbarFrame,"增益检查",116,22,true,{.7,1,.7})
+        local buffs=DFUI.tools.CreateButton(self.toolbarFrame,"增益检查",116,22,true)
         buffs:SetPoint("TOPLEFT",self.toolbarFrame,"TOPLEFT",356,ROW2_Y)
         buffs:SetScript("OnClick",buffCheck)
         T.GradientLine(self.toolbarFrame, "BOTTOM", -5)
@@ -347,10 +338,10 @@ DFUI:NewMod("Gui-bugs", 5, function()
         self.next = T.CreateButton(container, "下一页", 76, 24)
         self.next:SetPoint("TOPRIGHT", container, "TOPRIGHT", 0, 0)
         self.next:SetScript("OnClick", function() turn(1) end)
-        self.pageLabel = T.CreateFont(container, 12, "")
+        self.pageLabel = T.CreateText(container, "body")
         self.pageLabel:SetPoint("TOP", container, "TOPLEFT", 305, -4)
         for _, col in ipairs(columns) do
-            local title = T.CreateFont(container, 11, col.title, {1, .82, 0})
+            local title = T.CreateText(container, "note", col.title)
             title:SetPoint("TOPLEFT", container, "TOPLEFT", col.x, -32)
         end
 
@@ -394,9 +385,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         edit:SetMaxLetters(99999)
         edit:SetWidth(360)
         edit:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE + 26)
-        edit:SetFont(T.GUIFont(), SS(12), "")
-        T.TrackFont(edit)
-        edit:SetTextColor(1, 1, 1)
+        T.StyleText(edit, "input")
         edit:SetAutoFocus(false)
         edit:SetScript("OnEscapePressed", function() this:ClearFocus() end)
         edit:SetScript("OnTextChanged", function()
@@ -453,9 +442,9 @@ DFUI:NewMod("Gui-bugs", 5, function()
         panel:SetHeight(h+204)
         work:Skin(self.clear)
         work:Skin(self.copy)
-        work:Font(self.detailEdit,12)
-        work:Font(self.cbOnlyDFUI.label,12)
-        work:Font(self.cbAutoToast.label,12)
+        work:Font(self.detailEdit,13)
+        work:Font(self.cbOnlyDFUI.label,13)
+        work:Font(self.cbAutoToast.label,13)
         self.settings=work:PageButton(self.toolbarFrame,"通知设置",665,43,125,function() work:Open("诊断") end)
         self:RefreshList()
     end

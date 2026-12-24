@@ -133,7 +133,15 @@ assert(T.FontChoice("LEFT","textAlign")=="LEFT")
 assert(T.FontChoice("Prototype","globalFont")=="BigNoodleTitling")
 assert(string.find(T.FontNote("Prototype","globalFont"),"Prototype.ttf",1,true))
 assert(string.find(T.FontNote("Expressway","globalFont"),"BigNoodleTitling.ttf",1,true))
-assert(env.GetFontPath("Expressway")==env.DFUI_FONT_PATHS[T.FontChoice("Expressway","frameFont")])
+-- 随附字体没有韩文和俄文字形，这两种语言回到客户端字体
+if locale=="koKR" or locale=="ruRU" then
+    assert(env.GetFontPath("BigNoodleTitling")==(STANDARD_TEXT_FONT or env.DFUI_FONT_PATHS["FRIZQT__.TTF"]))
+    assert(env.GetFontPath("Prototype")==env.GetFontPath("BigNoodleTitling"))
+    assert(env.GetFontPath("Hooge")==env.DFUI_FONT_PATHS.Hooge)
+else
+    assert(env.GetFontPath("Expressway")==env.DFUI_FONT_PATHS[T.FontChoice("Expressway","frameFont")])
+    assert(env.GetFontPath("BigNoodleTitling")==env.DFUI_FONT_PATHS.BigNoodleTitling)
+end
 local early=T.CreateFont(UIParent,12,"中文 abc")
 local pageTitle=T.CreatePanelTitle(UIParent,"设置",42)
 local groupTitle=T.CreateGroupTitle(UIParent,"分组",15)
@@ -145,14 +153,14 @@ local function checkTitle(title,y)
 end
 checkTitle(pageTitle,42)
 assert(groupTitle.size==T.ScaledSize(14) and groupTitle.x==15)
-assert(early.font==env.DFUI_FONT_PATHS.BigNoodleTitling)
+assert(early.font==env.GetFontPath("BigNoodleTitling"))
 run("GUI-Dragonflight")
 assert(B.clamped)
 DFUI:SetTempDB("GUI-Dragonflight","globalFont","Prototype")
 local late=T.CreateFont(UIParent,12,"中文 abc")
 assert(pageTitle.font==late.font and groupTitle.font==late.font)
 checkTitle(pageTitle,42)
-assert(early.font==late.font and late.font==env.DFUI_FONT_PATHS.Prototype and early.size==18)
+assert(early.font==late.font and late.font==env.GetFontPath("Prototype") and early.size==18)
 local fs=UIParent:CreateFontString()
 fs:SetFont(early.font,9,"")
 for _,v in ipairs({"小明","小明哥","Fireball"}) do assert(env.AbbreviateName(v,fs)==v) end
@@ -173,7 +181,7 @@ do
         for i=1,100 do style.CombatFont(fs,style.face,10) end
         assert(writes==1)
         style.CombatFont(fs,style.face,11)
-        style.CombatFont(fs,early.font,11)
+        style.CombatFont(fs,env.DFUI_FONT_PATHS.Expressway,11)
         assert(writes==3)
     end
     local roles={style.title,style.section,style.body,style.dense,style.secondary}
@@ -612,4 +620,228 @@ do
     assert(DFUI.Typography.UpgradeUnitSizes({},fresh)==0 and fresh.unitSizesV1)
     assert(DFUI.Typography.UpgradeUnitSizes({Import={Player={nameSize=9}}},fresh)==0)
     log("PASS: one-time unit text migration, partial overrides, history, reload and fresh accounts")
+end
+
+-- 角色表：字号、颜色都取自统一档位，T.Apply 和 T.Color 在各状态下给出表中的取值。
+do
+    local style=DFUI.Typography
+    local fixed={
+        windowTitle={16,"shadow","gold"}, headline={20,"shadow","white"}, groupTitle={14,"shadow","gold"},
+        body={13,"shadow","white"}, note={12,"shadow","hint"}, button={14,"both","gold"}, danger={14,"both","red"},
+        tab={12,"shadow","gold"}, subTab={13,"shadow","gold"}, check={13,"shadow","white"}, value={13,"shadow","white"},
+        option={13,"shadow","hint"}, input={13,"shadow","white"}, placeholder={13,"shadow","hint"},
+        rowMain={13,"shadow","white"}, rowSub={12,"shadow","hint"}, count={12,"outline","white"},
+        stack={10,"outline","white"}, barValue={12,"outline","white"}, barName={12,"shadow","gold"},
+        alert={13,"outline","gold"}, inkTitle={16,"none","black"}, inkSection={14,"none","black"},
+        inkBody={13,"none","black"}, inkState={13,"none","ink"},
+    }
+    local states={"hover","selected","disabled"}
+    local function known(color)
+        for _,c in ipairs(style.palette) do if c==color then return true end end
+    end
+    local function same(fs,c)
+        return fs.color[1]==c[1] and fs.color[2]==c[2] and fs.color[3]==c[3]
+    end
+    for role in pairs(fixed) do assert(style.style[role],role) end
+    for role,spec in pairs(style.style) do
+        local want=assert(fixed[role],"未登记的角色 "..role)
+        assert(spec.size==want[1] and spec.effect==want[2] and spec.color==style[want[3]],role)
+        local allowed=spec.size>=18
+        for _,size in ipairs(style.roles) do allowed=allowed or size==spec.size end
+        assert(allowed and known(spec.color),role)
+        for _,state in ipairs(states) do assert(not spec[state] or known(spec[state]),role.." "..state) end
+        for i=0,3 do
+            local state=states[i]
+            local color=state and spec[state] or spec.color
+            local r,g,b=style.Color(role,state)
+            assert(r==color[1] and g==color[2] and b==color[3],role)
+            local outline=spec.effect=="outline" or spec.effect=="both" and state~="disabled"
+            local shadow=spec.effect=="shadow" or spec.effect=="both"
+            local fs=UIParent:CreateFontString()
+            assert(style.Apply(fs,role,state)==fs)
+            assert(fs.font==style.face and fs.size==spec.size and fs.flags==(outline and "OUTLINE" or ""),role)
+            assert(fs.shadow[1]==(shadow and 1 or 0) and fs.shadow[2]==(shadow and -1 or 0),role)
+            assert(same(fs,color),role)
+            -- 面板自带 0.5 缩放时字号加倍，size 覆盖后同样折算。
+            style.Apply(fs,role,state,.5)
+            assert(fs.size==spec.size*2 and same(fs,color),role)
+            style.Apply(fs,role,state,.5,11)
+            assert(fs.size==22 and fs.flags==(outline and "OUTLINE" or ""),role)
+            style.Apply(fs,role,state,nil,11)
+            assert(fs.size==11,role)
+        end
+    end
+    -- 设置窗口的按钮用阴影，悬停、选中、禁用按角色表变色，调用方的脚本照常执行。
+    local calls=0
+    local b=T.CreateButton(UIParent,"测试",80,24,true)
+    local button,sub=style.style.button,style.style.subTab
+    b:SetScript("OnEnter",function() calls=calls+1 end)
+    assert(b.text.flags=="" and b.text.shadow[2]==-1 and b.text.size==T.ScaledSize(style.body) and same(b.text,button.color))
+    b:GetScript("OnEnter")()
+    assert(calls==1 and same(b.text,button.hover))
+    b:Disable()
+    assert(same(b.text,button.disabled))
+    b:Enable()
+    assert(same(b.text,button.color))
+    T.ButtonRole(b,"subTab",true)
+    assert(same(b.text,sub.selected))
+    b:GetScript("OnEnter")() b:GetScript("OnLeave")()
+    assert(same(b.text,sub.selected))
+    T.ButtonRole(b,"danger")
+    assert(same(b.text,style.style.danger.color))
+    b.text:SetTextColor(.4,1,.4)
+    b:GetScript("OnEnter")()
+    assert(same(b.text,style.green))
+    log("PASS: text roles, sizes, effects, colours, states, panel scale and settings buttons")
+end
+
+-- 源码检查：文字只能使用统一的字体、字号、颜色和 T.New，防止再写出分散的取值。
+-- 文件清单取自两份 toc，run_native.py 会把 toc 和清单里的文件一起复制到隔离目录。
+do
+    local style=DFUI.Typography
+    -- 去掉注释并保留换行，字符串原样保留，行号不变。
+    local function strip(src)
+        local out,pos={},1
+        while true do
+            local at,_,char=string.find(src,"([\"'%-%[])",pos)
+            if not at then break end
+            local stop,comment=at,nil
+            if char=="-" then
+                if string.sub(src,at,at+3)=="--[[" then
+                    local _,last=string.find(src,"]]",at+4,true)
+                    stop,comment=last or string.len(src),true
+                elseif string.sub(src,at,at+1)=="--" then
+                    stop,comment=(string.find(src,"\n",at,true) or string.len(src)+1)-1,true
+                end
+            elseif char=="[" then
+                if string.sub(src,at,at+1)=="[[" then
+                    local _,last=string.find(src,"]]",at+2,true)
+                    stop=last or string.len(src)
+                end
+            else
+                stop=at+1
+                while stop<=string.len(src) and string.sub(src,stop,stop)~=char do
+                    stop=stop+(string.sub(src,stop,stop)=="\\" and 2 or 1)
+                end
+            end
+            table.insert(out,string.sub(src,pos,at-1))
+            local part=string.sub(src,at,stop)
+            table.insert(out,comment and string.gsub(part,"[^\n]","") or part)
+            pos=stop+1
+        end
+        table.insert(out,string.sub(src,pos))
+        return table.concat(out)
+    end
+    -- 从左括号之后读出各个实参，括号和字符串里的逗号不分隔。
+    local function arguments(src,pos)
+        local list,depth,start={},0,pos
+        while true do
+            local at,_,char=string.find(src,"([%(%){}%[%]\"',])",pos)
+            if not at then return list end
+            pos=at+1
+            if char=="\"" or char=="'" then
+                while pos<=string.len(src) and string.sub(src,pos,pos)~=char do
+                    pos=pos+(string.sub(src,pos,pos)=="\\" and 2 or 1)
+                end
+                pos=pos+1
+            elseif char=="(" or char=="{" or char=="[" then depth=depth+1
+            elseif char=="," then
+                if depth==0 then table.insert(list,string.sub(src,start,at-1)) start=pos end
+            elseif depth==0 then
+                table.insert(list,string.sub(src,start,at-1))
+                return list
+            else depth=depth-1 end
+        end
+    end
+    local function number(value)
+        local _,_,digits=string.find(value or "","^%s*([%d%.]+)%s*$")
+        return digits and tonumber(digits)
+    end
+    local function inPalette(r,g,b)
+        for _,c in ipairs(style.palette) do
+            if c[1]==r and c[2]==g and c[3]==b then return true end
+        end
+    end
+    local function allowedSize(size)
+        if size>=18 then return true end
+        for _,role in ipairs(style.roles) do if role==size then return true end end
+    end
+    local function scan(file,src)
+        src=strip(src)
+        local found={}
+        local function report(at,rule,detail)
+            local _,line=string.gsub(string.sub(src,1,at),"\n","")
+            table.insert(found,file..":"..(line+1).." "..rule.." "..detail)
+        end
+        local function calls(method,check)
+            local pos=1
+            while true do
+                local at,last=string.find(src,method.."%s*%(",pos)
+                if not at then return end
+                check(at,arguments(src,last+1))
+                pos=last+1
+            end
+        end
+        local pos,exempt=1,0
+        while true do
+            local at,last=string.find(src,"[\"'][Ff][Oo][Nn][Tt][Ss][\\/]",pos)
+            if not at then break end
+            -- core/tools.lua 的字体表和找不到字体时的回退各保留一处。
+            if file=="core/tools.lua" and exempt<2 and string.find(src,"^\"Fonts\\\\FRIZQT__%.TTF\"",at) then exempt=exempt+1
+            else report(at,"(a)",string.sub(src,at,at+28)) end
+            pos=last+1
+        end
+        calls(":CreateFontString",function(at,args)
+            local template=args[3] or ""
+            for _,family in ipairs({"GameFont","NumberFont","QuestFont"}) do
+                if string.find(template,"[\"']"..family) then report(at,"(b)",template) end
+            end
+        end)
+        calls(":SetTextColor",function(at,args)
+            local r,g,b=number(args[1]),number(args[2]),number(args[3])
+            if r and g and b and not inPalette(r,g,b) then report(at,"(c)",r..","..g..","..b) end
+        end)
+        calls(":SetFont",function(at,args)
+            local size=number(args[2])
+            if size and not allowedSize(size) then report(at,"(d)",tostring(size)) end
+        end)
+        return found
+    end
+    -- 先确认四条规则都能识别违例，且不会误报注释、动态取值和合规写法。
+    local bad=scan("sample.lua",[[
+        fs:SetFont("Fonts\\ARIALN.TTF",13,"")
+        f:CreateFontString(nil,"OVERLAY",col.font or "GameFontNormal")
+        fs:SetTextColor(.9, .9, .9, 1)
+        fs:SetFont(path(a,b),15,"")
+    ]])
+    assert(table.getn(bad)==4,table.concat(bad,"\n"))
+    for i,rule in ipairs({"(a)","(b)","(c)","(d)"}) do
+        assert(string.find(bad[i],"sample.lua:"..i.." "..rule,1,true),bad[i])
+    end
+    local good=scan("sample.lua",[[
+        -- fs:SetFont("Fonts\\ARIALN.TTF",15,"")
+        T.New(f,nil,"OVERLAY","GameFontNormal")
+        fs:SetTextColor(1,.82,0,a) fs:SetTextColor(r,.3,.3)
+        fs:SetFont(T.face,13,"") fs:SetFont(T.face,21) fs:SetFont(T.face,size*.9)
+    ]])
+    assert(table.getn(good)==0,table.concat(good,"\n"))
+
+    local seen,count,found={},0,{}
+    for _,toc in ipairs({"Dragonflight.toc","Dragonflight-Fix.toc"}) do
+        for line in io.lines(toc) do
+            local file=string.gsub(string.gsub(line,"%s+$",""),"\\","/")
+            local _,_,folder=string.find(file,"^(%a+)/.*%.lua$")
+            if (folder=="core" or folder=="libs" or folder=="modules") and not seen[file] then
+                seen[file]=true
+                count=count+1
+                local handle=assert(io.open(file,"rb"))
+                local src=handle:read("*a")
+                handle:close()
+                for _,item in ipairs(scan(file,src)) do table.insert(found,item) end
+            end
+        end
+    end
+    assert(count>100 and seen["core/typography.lua"] and seen["core/fix.lua"] and seen["modules/gui/tools.lua"])
+    assert(table.getn(found)==0,table.getn(found).." 处文字没有使用统一标准：\n"..table.concat(found,"\n"))
+    log("PASS: "..count.." source files use the shared font, sizes, palette and text factory")
 end

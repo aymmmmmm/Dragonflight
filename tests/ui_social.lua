@@ -366,7 +366,8 @@ if arg[6]=="checklist" then
     return
 end
 local function checkLevel(fs)
-    check(fs.red==.94 and fs.green==.87 and fs.blue==.72,"roster level must stay warm white")
+    local r,g,b=DFUI.Typography.Color("rowSub")
+    check(fs.red==r and fs.green==g and fs.blue==b,"roster level must use the secondary row colour")
 end
 checkLevel(DFUI_FriendRow1.lc)
 for _,edit in ipairs({DFUI_FriendSearchBox,DFUI_WhoSearchBox,DFUI_GuildSearchBox}) do
@@ -378,7 +379,7 @@ for _,b in ipairs({DFUI_WhoClass,DFUI_WhoLevel,DFUI_WhoZone,DFUI_WhoHistory,DFUI
         and math.abs(-a.y+a.height/2-b.height/2)<=.5,"dropdown arrow padding")
 end
 assert(DFUI_FriendRow1:GetFrameLevel()>DFUI_FriendsInset:GetFrameLevel())
-assert(DFUI_FriendRow1.title.size==DFUI.Typography.section)
+assert(DFUI_FriendRow1.title.size==DFUI.Typography.style.rowMain.size)
 local emblem=DFUI_FriendsBg.dfEmblem
 assert(emblem and not parchment:IsShown() and emblem.ring.width==78 and emblem.art=="battlenet-portrait")
 assert(emblem.fallback.path==parchment:GetTexture() and emblem.fallback.drawLayer=="BORDER")
@@ -1306,7 +1307,7 @@ check(RaidGroupButton1Name:GetText()=="Player1" and RaidGroupButton1Class.alpha=
 assert(RaidGroup8.dfSocialGrid and RaidGroup8.x+RaidGroup8.width==440 and -RaidGroup8.y+RaidGroup8.height==440)
 assert(RaidFrameRaidInfoButton.x==140 and RaidFrameReadyCheckButton.width==134)
 assert(RaidFrameReadyCheckButton:GetScript("OnClick")==readyHandler)
-assert(RaidGroup8Slot5.dfEmpty.red==.60 and RaidGroup8Slot5.dfEmpty.green==.56)
+assert(RaidGroup8Slot5.dfEmpty.red==.78 and RaidGroup8Slot5.dfEmpty.green==.74)
 assert(string.find(RaidGroup8Label.lastBackground.path,"hdr_mid.tga",1,true))
 assert(RaidGroup8Slot5.y==-88 and RaidGroup8Slot5.width==208.5 and RaidGroup8.dfCount:GetText()=="5 / 5")
 assert(RaidGroupButton39.dfState:GetText()=="离线" and RaidGroupButton40.dfState:GetText()=="阵亡")
@@ -1362,7 +1363,7 @@ do
     local leader,over,online=true,true,false
     function IsRaidLeader() return leader end
     function MouseIsOver(f) return over and f==slot end
-    assert(RaidGroupButton39.dfIcon.desat and RaidGroupButton39Name.red>.8)
+    assert(RaidGroupButton39.dfIcon.desat and RaidGroupButton39Name.red==DFUI.Typography.style.rowSub.color[1])
     function GetRaidRosterInfo(i)
         if i==39 then return "Player39",0,8,60,"Mage","MAGE","City",online,false end
         return info(i)

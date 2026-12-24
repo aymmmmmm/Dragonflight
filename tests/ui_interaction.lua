@@ -594,8 +594,10 @@ do
     panel.GetTime=function() return now end
     local file="modules/panels/tradeskill.lua"
     local buttons=source(file,"local createBtn =","local function enableAction")
-    for key,width,text in string.gfind(buttons,'local (%w+) = DFUI%.CreateActionButton%(panel%.recipeHost, (%d+), "([^"]+)"%)') do
-        panel[key]=DFUI.CreateActionButton(UIParent,tonumber(width),text)
+    for key,width,text,extra in string.gfind(buttons,'local (%w+) = DFUI%.CreateActionButton%(panel%.recipeHost, (%d+), "([^"]+)"([^)]*)%)') do
+        -- 面板自带 0.85 缩放，按钮字号按缩放折算
+        assert(extra==", nil, nil, LAYOUT.PANEL_SCALE",key)
+        panel[key]=DFUI.CreateActionButton(UIParent,tonumber(width),text,nil,nil,.85)
     end
     assert(panel.cancelBtn and panel.cancelBtn.label.content=="取消")
     local function checkCancel(enabled)

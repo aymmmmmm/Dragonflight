@@ -3,8 +3,9 @@ setfenv(1, DFUI:GetEnv())
 local TEX = DFUI:GetInfoOrCons("tex")
 local professionAtlas = TEX.."panels\\df\\professions\\atlas_main.tga"
 local T = DFUI.Typography
-local characterText=T.Character.Apply
-local normalSize,smallSize,detailSize=T.Character.normal,T.Character.small,T.Character.detail
+local function characterText(fs,role,state,size)
+    if fs then T.Apply(fs,role,state,nil,size) end
+end
 
 local function stripe(parent,alpha)
     local t=parent:CreateTexture(nil,"BACKGROUND")
@@ -53,8 +54,8 @@ function DFUI.SkinHonorPage(prefix,inset)
         local badge=part("PvPIcon")
         anchor(badge,"CENTER",-130,20)
         anchor(rank,"RIGHT",143,20)
-        characterText(rank,smallSize,T.gold)
-        characterText(title,normalSize,T.white)
+        characterText(rank,"value")
+        characterText(title,"groupTitle")
         title:SetWidth(0)
         local reserve=math.max(60,rank:GetStringWidth()+6)
         title:SetWidth(math.min(math.max(1,title:GetStringWidth()),math.max(1,246-reserve)))
@@ -62,8 +63,8 @@ function DFUI.SkinHonorPage(prefix,inset)
         for _,suffix in ipairs({"CurrentDKValue","LifeTimeDKValue"}) do
             local dk=part(suffix)
             if dk then
-                if tonumber(dk:GetText())==0 then dk:SetTextColor(.85,.82,.78)
-                else dk:SetTextColor(1,.42,.36) end
+                if tonumber(dk:GetText())==0 then dk:SetTextColor(T.Color("value","disabled"))
+                else dk:SetTextColor(1, .4, .4) end
             end
         end
     end
@@ -88,7 +89,7 @@ function DFUI.SkinHonorPage(prefix,inset)
         local y=centers[index]
         local heading=part(group[1])
         anchor(heading,"LEFT",-140,y)
-        characterText(heading,normalSize,T.gold)
+        characterText(heading,"groupTitle")
         for i=2,table.getn(group) do
             local row=part(group[i])
             anchor(row,"CENTER",0,y+(i-1)*(index<4 and 14 or 15))
@@ -96,10 +97,11 @@ function DFUI.SkinHonorPage(prefix,inset)
                 row:SetWidth(278)
                 if math.mod(i,2)==0 then stripe(row,.23) end
                 local label=part(group[i].."Text")
-                characterText(label,math.min(smallSize,13),T.gold)
+                characterText(label,"note")
                 local value=part(group[i].."Value")
-                characterText(value,math.min(smallSize,13))
-                if value and not string.find(group[i],"[HD]K$") then value:SetTextColor(unpack(T.white)) end
+                -- 荣誉和非荣誉击杀由客户端着色，只统一字号和字效。
+                if string.find(group[i],"[HD]K$") then DFUI.SetRoleFont(value,"value")
+                else characterText(value,"value") end
             end
         end
     end
@@ -130,8 +132,8 @@ local function arenaColumns(details,key,bracket)
         rank:SetWidth(52)
         rank:ClearAllPoints()
         rank:SetPoint("LEFT",wl,"RIGHT",50,0)
-        local label=details:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-        label:SetTextColor(.84,.8,.74)
+        for _,fs in ipairs({week,games,wl,rank,getglobal(key.."SeasonLabel")}) do characterText(fs,"note") end
+        local label=T.Apply(details:CreateFontString(nil,"OVERLAY"),"note")
         label:SetText(GetLocale()=="zhCN" and "胜率" or "Win %")
         label:SetPoint("LEFT",wl,"RIGHT",0,0)
         label:SetWidth(50)
@@ -142,16 +144,22 @@ local function arenaColumns(details,key,bracket)
         tint:SetHeight(16)
         tint:SetAlpha(.25)
     end
-    local kind=details:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    local kind=T.Apply(details:CreateFontString(nil,"OVERLAY"),"groupTitle")
     kind:SetPoint("TOP",details,"TOPLEFT",162,-16)
     kind:SetText(bracket)
     local rating=getglobal(key.."Rating")
-    if rating then rating:SetTextColor(1,.95,.76) end
+    characterText(rating,"value")
+    -- 战绩数字原本继承客户端模板，字号会随汉化包变化。
+    for _,period in ipairs({"Week","Season"}) do
+        for _,column in ipairs({"Games","Wins","Separator","Losses","Rank"}) do
+            DFUI.SetRoleFont(getglobal(key..period..column),"value")
+        end
+    end
     local rates={}
     for _,period in ipairs({"Week","Season"}) do
         local sep=getglobal(key..period.."Separator")
         if sep and wl then
-            local rate=details:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+            local rate=T.Apply(details:CreateFontString(nil,"OVERLAY"),"value")
             rate:SetPoint("CENTER",sep,"CENTER",61,0)
             rates[period]=rate
         end
@@ -169,7 +177,7 @@ function DFUI.SkinArenaTeams(prefix,inset)
     local inspecting=prefix=="InspectArenaFrame"
     if inspecting then
         -- Inspect has no honor/arena subtabs or personal points above the inset.
-        local title=page:CreateFontString(nil,"OVERLAY","GameFontNormal")
+        local title=T.Apply(page:CreateFontString(nil,"OVERLAY"),"groupTitle")
         title:SetPoint("CENTER",inset,"TOP",0,13)
         title:SetText(GetLocale()=="zhCN" and "竞技场战队" or "Arena Teams")
     end
@@ -192,6 +200,7 @@ function DFUI.SkinArenaTeams(prefix,inset)
                 if t then t:SetTexture(TEX.."character\\doll-pvp-elements.tga") end
             end
             local teamName=getglobal(name.."DetailsName")
+            characterText(teamName,"groupTitle")
             local teamDetails=getglobal(name.."Details")
             if teamDetails then
                 local bracket=({"2v2","3v3","5v5"})[i]
@@ -228,8 +237,7 @@ function DFUI.SkinArenaTeams(prefix,inset)
                 for period,label in pairs(row.rates) do
                     local text=winRate(row.key,period)
                     label:SetText(text)
-                    if text=="—" then label:SetTextColor(.8,.8,.8)
-                    else label:SetTextColor(.52,.94,.62) end
+                    label:SetTextColor(T.Color("value",text=="—" and "disabled" or nil))
                 end
             elseif row.empty then
                 local note=cn and "等待数据" or "Waiting"
@@ -238,7 +246,7 @@ function DFUI.SkinArenaTeams(prefix,inset)
                     else note=cn and "未加入战队" or "No team" end
                 end
                 row.empty:SetText(row.bracket.."  "..note)
-                row.empty:SetTextColor(1,.95,.84)
+                characterText(row.empty,"note")
             end
             -- Both native handlers write a literal 0 here. Leave actual ranks alone.
             if occupied and row.weekRank and tonumber(row.weekRank:GetText())==0 then
@@ -266,6 +274,7 @@ function DFUI.SkinArenaTeams(prefix,inset)
         details:SetBackdrop({bgFile=TEX.."interface\\UI-Background-Rock.blp"})
         DFUI.ApplyDiamondMetalBorder(details,{cornerSize=30})
         local heading=getglobal(prefix.."DetailsFrameTitle")
+        characterText(heading,"groupTitle")
         if heading and not inspecting then
             local function rosterTitle()
                 local team=page.currentTeam and getglobal(prefix.."Team"..page.currentTeam.."DetailsName")
@@ -281,17 +290,17 @@ function DFUI.SkinArenaTeams(prefix,inset)
                 local captain=getglobal(key.."CaptainIcon")
                 local kick=getglobal(key.."KickButton")
                 if member and captain and kick then
-                    local label=member:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+                    local label=T.Apply(member:CreateFontString(nil,"OVERLAY"),"rowSub")
                     local name=getglobal(key.."Name")
                     label:SetPoint("RIGHT",kick,"LEFT",2,0)
-                    if name then name:SetWidth(85) end
+                    if name then name:SetWidth(85) DFUI.SetRoleFont(name,"rowMain") end
                     local function role()
                         if captain:IsShown() then
                             label:SetText(GetLocale()=="zhCN" and "队长" or "Leader")
-                            label:SetTextColor(1,.85,.5)
+                            label:SetTextColor(T.Color("rowSub"))
                         elseif kick:IsShown() then
                             label:SetText(GetLocale()=="zhCN" and "移除" or "Remove")
-                            label:SetTextColor(1,.52,.47)
+                            label:SetTextColor(1, .4, .4)
                         else label:SetText("") end
                     end
                     table.insert(updates,role)
@@ -310,19 +319,8 @@ end
 
 -- Keep the two lists on the same grid, independent of the native scroll steps.
 local dollTex=TEX.."character\\doll-"
-local ivory=T.Character.ivory
 local cn=GetLocale()=="zhCN"
--- Only these two pages use the compact list and illustrated headers.
-local groupSize=math.min(normalSize,12)
-local rowSize=cn and 11 or detailSize
-local subSize=cn and 10 or detailSize
-local colors={
-    name={247/255,242/255,231/255}, selected={1,226/255,117/255},
-    title={1,218/255,70/255}, sub={237/255,225/255,197/255},
-    body={241/255,233/255,218/255}, tracked={244/255,220/255,138/255},
-    learned={166/255,223/255,171/255}, learnedActive={247/255,223/255,155/255},
-    muted={200/255,191/255,171/255}, blue={52/255,117/255,169/255},
-}
+local skillBlue={52/255,117/255,169/255} -- 进度条底色，不是文字颜色
 local function wash(parent,layer,axis,r,g,b,a,r2,g2,b2,a2)
     local t=parent:CreateTexture(nil,layer)
     t:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -340,9 +338,8 @@ local function place(widget,point,parent,relative,x,y,width,height)
     if height then widget:SetHeight(height) end
 end
 
-local function caption(parent,x,y,width,size,color,align)
-    local label=parent:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-    characterText(label,size or detailSize,color or ivory)
+local function caption(parent,x,y,width,role,align,size)
+    local label=T.Apply(parent:CreateFontString(nil,"OVERLAY"),role,nil,nil,size)
     place(label,"TOPLEFT",parent,"TOPLEFT",x,-y,width,19)
     label:SetJustifyH(align or "LEFT")
     return label
@@ -357,7 +354,7 @@ local function section(parent,y)
     light:SetBlendMode("ADD")
     light:SetVertexColor(.35,.46,.60,.92)
     light:SetAllPoints(art)
-    local title=caption(parent,0,0,178,groupSize,T.gold,"CENTER")
+    local title=caption(parent,0,0,178,"groupTitle","CENTER")
     place(title,"CENTER",art,"CENTER",0,1)
     title.dfArt=art
     return title
@@ -382,7 +379,6 @@ local function icon(parent,size,x,y)
 end
 
 local recipe=TEX.."panels\\df\\professions\\recipe\\"
-local paleGold,positive={240/255,223/255,186/255},{158/255,223/255,174/255}
 local function percent(n,d)
     return math.max(0,math.min(100,math.floor(n*100/d+.5))).."%"
 end
@@ -614,7 +610,7 @@ end
 local function listHeader(header,label,list,y)
     if not header then return end
     place(header,"LEFT",list,"TOPLEFT",0,y,278,21)
-    characterText(label,groupSize,T.gold)
+    characterText(label,"groupTitle")
     place(label,"LEFT",header,"LEFT",10,0,240,19)
     local function part(name)
         local t=header:CreateTexture(nil,"BACKGROUND")
@@ -767,7 +763,7 @@ end
 local function reputationPanel(bg)
     local inset,right=dualInsets(bg,ReputationFrame,"Reputation")
     local dialog=ReputationDetailFrame
-    local prompt=caption(right,0,183,221,rowSize,T.hint,"CENTER")
+    local prompt=caption(right,0,183,221,"note","CENTER")
     prompt:SetText(cn and "选择一个阵营查看详情" or "Select a faction")
     if ReputationFrameFactionLabel then ReputationFrameFactionLabel:Hide() end
     if ReputationFrameStandingLabel then ReputationFrameStandingLabel:Hide() end
@@ -792,16 +788,17 @@ local function reputationPanel(bg)
             stripeRow(bar,-159,278,24,i)
             bar.dfIcon,bar.dfIconBorder=icon(bar,17,-142,-7)
             local name=getglobal(key.."FactionName")
-            characterText(name,rowSize,colors.name)
+            characterText(name,"rowMain")
             place(name,"LEFT",bar,"LEFT",-125,0,119,18)
             name:SetJustifyH("LEFT")
             name:SetDrawLayer("OVERLAY")
             local standing=getglobal(key.."FactionStanding")
-            characterText(standing,subSize,T.white)
+            -- 进度条高 14，数值降到 11
+            characterText(standing,"barValue",nil,T.secondary)
             place(standing,"CENTER",bar,"CENTER",0,0,0,19)
             standing:SetJustifyH("CENTER")
             standing:SetDrawLayer("OVERLAY")
-            bar.dfWatch=caption(bar,0,0,0,subSize,colors.tracked)
+            bar.dfWatch=caption(bar,0,0,0,"rowSub")
             bar.dfWatch:SetText(cn and "追踪中" or "Tracked")
             bar.dfWatch:Hide()
             local check=getglobal(key.."Check")
@@ -842,25 +839,25 @@ local function reputationPanel(bg)
     local image,trim=icon(dialog,32,31,-39)
     dialog.dfIcon,dialog.dfIconBorder=image,trim
     local title=ReputationDetailFactionName
-    characterText(title,normalSize,colors.title)
+    characterText(title,"groupTitle")
     place(title,"TOPLEFT",dialog,"TOPLEFT",58,-14,149,32)
-    local subtitle=caption(dialog,58,41,149,subSize,colors.sub)
-    local rankLabel=caption(dialog,14,81,132,detailSize,colors.name)
-    local fraction=caption(dialog,149,81,58,rowSize,paleGold,"RIGHT")
+    local subtitle=caption(dialog,58,41,149,"note")
+    local rankLabel=caption(dialog,14,81,132,"body")
+    local fraction=caption(dialog,149,81,58,"value","RIGHT")
     dialog.dfPercent,dialog.dfRank=fraction,rankLabel
     local progress=CreateFrame("Frame",nil,dialog)
     place(progress,"TOPLEFT",dialog,"TOPLEFT",15,-107,191,17)
     styleProgress(progress,true)
-    dialog.dfProgress=caption(progress,0,0,191,rowSize,T.white,"CENTER")
+    dialog.dfProgress=caption(progress,0,0,191,"barValue","CENTER")
     place(dialog.dfProgress,"CENTER",progress,"CENTER",0,0)
-    local remaining=caption(dialog,124,132,83,rowSize,positive,"RIGHT")
-    local nextLabel=caption(dialog,14,132,109,rowSize,colors.name)
+    local remaining=caption(dialog,124,132,83,"value","RIGHT")
+    local nextLabel=caption(dialog,14,132,109,"note")
     dialog.dfNextLabel=nextLabel
     dialog.dfRemaining=remaining
     section(dialog,164):SetText(cn and "阵营介绍" or "Description")
     -- Keep the original XML text as the native update target. The copy scrolls
     -- independently of the fixed action area, including off-screen factions.
-    characterText(ReputationDetailFactionDescription,rowSize,colors.body)
+    characterText(ReputationDetailFactionDescription,"body")
     ReputationDetailFactionDescription:Hide()
     local scroll=CreateFrame("ScrollFrame",nil,dialog)
     place(scroll,"TOPLEFT",dialog,"TOPLEFT",14,-205,193,81)
@@ -868,7 +865,7 @@ local function reputationPanel(bg)
     child:SetWidth(193)
     child:SetHeight(81)
     scroll:SetScrollChild(child)
-    local body=caption(child,0,0,193,rowSize,colors.body)
+    local body=caption(child,0,0,193,"body")
     body:SetHeight(0)
     body:SetJustifyV("TOP")
     spaceDescription(body)
@@ -892,7 +889,7 @@ local function reputationPanel(bg)
     for i,key in ipairs({"Inactive","AtWar","MainScreen"}) do
         local box=getglobal("ReputationDetail"..key.."CheckBox")
         local text=getglobal("ReputationDetail"..key.."CheckBoxText")
-        characterText(text,rowSize,colors.name)
+        characterText(text,"check")
         box:SetFrameLevel(dialog:GetFrameLevel()+1)
         if i==3 then box:Hide() text:Hide()
         else
@@ -938,7 +935,7 @@ local function reputationPanel(bg)
                 local tag=bar.dfWatch
                 local chosen=active and bar.id==selected
                 bar:SelectRow(chosen)
-                label:SetTextColor(unpack(chosen and colors.selected or colors.name))
+                label:SetTextColor(T.Color("rowMain",chosen and "selected" or nil))
                 local rowName,rank
                 if valid and bar.id==selected then
                     rowName,rank=name,standing
@@ -1008,9 +1005,9 @@ local function reputationPanel(bg)
         last=name
         ReputationDetailAtWarCheckBox:SetChecked(war)
         if toggle then ReputationDetailAtWarCheckBox:Enable() else ReputationDetailAtWarCheckBox:Disable() end
-        ReputationDetailAtWarCheckBoxText:SetTextColor(unpack(toggle and colors.name or T.disabled))
+        ReputationDetailAtWarCheckBoxText:SetTextColor(T.Color("check",not toggle and "disabled" or nil))
         if IsFactionInactive then ReputationDetailInactiveCheckBox:SetChecked(IsFactionInactive(selected)) end
-        watch:SetLabel(watched and (cn and "取消追踪" or "Untrack") or (cn and "追踪声望" or "Track"),cn and 10 or nil)
+        watch:SetLabel(watched and (cn and "取消追踪" or "Untrack") or (cn and "追踪声望" or "Track"))
     end
     HookScript(dialog,"OnShow",update)
     HookScript(dialog,"OnHide",update)
@@ -1279,28 +1276,28 @@ local function skillAnalysis(child)
     layer:SetPoint("BOTTOM",child,"BOTTOM",0,0)
     local heading=section(layer,163)
     local fields={}
-    local function field(index,x,y,width,align,color)
-        local fs=caption(layer,x,y,width,index=="progressLabel" and detailSize or rowSize,color or colors.name,align)
+    local function field(index,x,y,width,role,align)
+        local fs=caption(layer,x,y,width,role,align)
         fields[index]=fs
         return fs
     end
-    field("effectiveLabel",0,80,116)
-    field("effective",118,80,74,"RIGHT",{.68,1,.72})
-    field("limitLabel",0,131,110)
-    field("limit",110,131,82,"RIGHT",positive)
+    field("effectiveLabel",0,80,116,"note")
+    field("effective",118,80,74,"value","RIGHT")
+    field("limitLabel",0,131,110,"note")
+    field("limit",110,131,82,"value","RIGHT")
     local grid=CreateFrame("Frame",nil,layer)
     grid:SetAllPoints(layer)
-    local sameLabel=caption(grid,0,199,110,rowSize,colors.name)
+    local sameLabel=caption(grid,0,199,110,"note")
     sameLabel:SetText(cn and "同级怪物" or "Same level")
-    local same=caption(grid,110,199,82,rowSize,T.white,"RIGHT")
-    local higherLabel=caption(grid,0,222,110,rowSize,colors.name)
-    local higher=caption(grid,110,222,82,rowSize,T.white,"RIGHT")
-    local note=caption(grid,0,249,192,rowSize,colors.muted)
+    local same=caption(grid,110,199,82,"value","RIGHT")
+    local higherLabel=caption(grid,0,222,110,"note")
+    local higher=caption(grid,110,222,82,"value","RIGHT")
+    local note=caption(grid,0,249,192,"note")
     note:SetHeight(0)
     note:SetJustifyV("TOP")
     spaceDescription(note)
-    local progress=field("progress",102,80,90,"RIGHT",paleGold)
-    local progressLabel=field("progressLabel",0,80,102)
+    local progress=field("progress",102,80,90,"value","RIGHT")
+    local progressLabel=field("progressLabel",0,80,102,"note")
     progressLabel:SetText(cn and "熟练度" or "Proficiency")
     local help=DFUI.tools.HelpButton(grid)
     help:SetPoint("RIGHT",heading.dfArt,"RIGHT",-10,0)
@@ -1313,7 +1310,7 @@ local function skillAnalysis(child)
         fields.effectiveLabel:SetText(defense and (cn and "总防御" or "Total defense")
             or kind and (cn and "武器技能" or "Weapon skill") or (cn and "当前等级" or "Current rank"))
         fields.effective:SetText(effective)
-        fields.effective:SetTextColor(unpack((modifier or 0)>0 and {.68,1,.72} or T.white))
+        fields.effective:SetTextColor(unpack((modifier or 0)>0 and T.green or T.white))
         local trained=value>=maximum
         fields.limitLabel:SetText(trained and (cn and "练习进度" or "Training") or (cn and "距上限还差" or "To skill cap"))
         fields.limit:SetText(trained and (cn and "已练满" or "Max")
@@ -1384,7 +1381,7 @@ local function skillExtras(child)
         local row=CreateFrame("Frame",nil,related)
         place(row,"TOPLEFT",related,"TOPLEFT",0,-35-(i-1)*31,188,30)
         row.image=icon(row,21,12,-15)
-        row.label=caption(row,32,5,154,rowSize,colors.name)
+        row.label=caption(row,32,5,154,"rowMain")
         rows[i]=row
     end
     local hint=CreateFrame("Frame",nil,child)
@@ -1392,8 +1389,8 @@ local function skillExtras(child)
     rule:SetTexture(.78,.74,.65,.32)
     place(rule,"TOP",hint,"TOP",0,0,192,1)
     local fire=icon(hint,23,12,-25)
-    caption(hint,32,6,156,rowSize,colors.tracked):SetText(cn and "烹饪条件" or "Cooking")
-    local tip=caption(hint,32,24,156,subSize,colors.muted)
+    caption(hint,32,6,156,"body"):SetText(cn and "烹饪条件" or "Cooking")
+    local tip=caption(hint,32,24,156,"note")
     tip:SetText(cn and "需营火或炉火" or "Requires a cooking fire.")
     child.dfRelated,child.dfCooking,child.dfLearned=related,hint,learned
     return function(single,entries,cooking,y,view)
@@ -1443,11 +1440,10 @@ local function paintSkill(bar,silver,purchase,selected,value,maximum,modifier,le
     bar:ShowProgress(not single and (not detail or ranked))
     bar:ShadeProgress(ranked and value or nil,maximum)
     if not purchase then
-        local r,g,b=unpack(colors.blue)
+        local r,g,b=unpack(skillBlue)
         if silver then r,g,b=.46,.47,.48 end
         bar:SetStatusBarColor(r,g,b,single and 0 or 1)
-        name:SetTextColor(unpack(detail and colors.title or selected and colors.selected or colors.name))
-        rank:SetTextColor(unpack(single and (detail and colors.learned or selected and colors.learnedActive or colors.muted) or T.white))
+        name:SetTextColor(T.Color(detail and "groupTitle" or "rowMain",selected and "selected" or nil))
         if single then
             rank:SetText(learned and (cn and "已学会" or "Learned") or "")
         end
@@ -1469,13 +1465,16 @@ local function paintSkill(bar,silver,purchase,selected,value,maximum,modifier,le
     end
     name:SetJustifyH("LEFT")
     rank:SetJustifyH("CENTER")
-    characterText(rank,detail and rowSize or subSize)
+    -- 列表进度条高 14，数值降到 11。单级技能没有进度条，按次文字显示。
+    local role=single and "rowSub" or "barValue"
+    characterText(rank,role,nil,not detail and not single and T.secondary or nil)
+    if single and detail then rank:SetTextColor(unpack(T.green)) end
     rank:SetWidth(0)
     local width,x=bar:GetWidth()-2,0
     if not detail and bar.dfMax:IsShown() and rank:GetStringWidth()>width-29 then
         width,x=width-15,-7
     end
-    if rank:GetStringWidth()>width then characterText(rank,math.max(9,subSize-1)) end
+    if rank:GetStringWidth()>width then characterText(rank,role,nil,T.small) end
     if x~=0 and rank:GetStringWidth()>width then
         bar.dfMax:Hide()
         width,x=bar:GetWidth()-2,0
@@ -1732,20 +1731,13 @@ DFUI:NewMod("Character", 5, function()
         DFUI.AddPortraitRing(face,compact,40)
         customBg.dfCompact=compact
     end
-    local pageTitle=caption(customBg,0,0,112,T.title,T.gold,"CENTER")
+    local pageTitle=caption(customBg,0,0,112,"windowTitle","CENTER")
     place(pageTitle,"CENTER",customBg,"TOP",0,-11)
     customBg.dfPageTitle=pageTitle
-    local compactFonts=false
     local function sizeBackground(width, height)
         customBg:ClearAllPoints()
         customBg:SetPoint("TOPLEFT", CharacterFrame, "TOPLEFT", 12, -12)
         local dual=compact and (ReputationFrame:IsVisible() or SkillFrame:IsVisible())
-        -- The shared tabs keep their original hit areas and selection colours.
-        local useCompact=cn and dual and true or false
-        if useCompact~=compactFonts then
-            compactFonts=useCompact
-            characterText(pageTitle,useCompact and T.section or T.title)
-        end
         if coords then
             if dual then
                 customBg.edges[1]:SetTexCoord(1/512,151/512,1/512,151/512)
@@ -1764,12 +1756,11 @@ DFUI:NewMod("Character", 5, function()
                 -- Keep the native name (including titles) in the shared top beam.
                 DFUI.StylePanelTitle(customBg,CharacterNameText,nil,{centerY=11})
                 CharacterNameText:SetWidth(width-120)
-                characterText(CharacterNameText,T.Character.normal,T.white)
                 pageTitle:Hide()
             else
                 place(CharacterNameText,"LEFT",customBg,"TOPLEFT",dual and 40 or 50,-11,width/2-105,19)
                 CharacterNameText:SetJustifyH("LEFT")
-                characterText(CharacterNameText,useCompact and rowSize or smallSize,ivory)
+                characterText(CharacterNameText,"body")
                 pageTitle:Show()
             end
         else
@@ -1777,11 +1768,10 @@ DFUI:NewMod("Character", 5, function()
             pageTitle:Hide()
             CharacterNameText:SetWidth(0)
             DFUI.StylePanelTitle(customBg, CharacterNameText, nil, {leftInset=58})
-            characterText(CharacterNameText,T.title)
         end
     end
     sizeBackground()
-    characterText(CharacterLevelText,T.Character.level,T.gold)
+    characterText(CharacterLevelText,"body")
     customBg:SetFrameLevel(CharacterFrame:GetFrameLevel() + 1)
     if compact then compact:SetFrameLevel(customBg:GetFrameLevel()+2) end
     customBg.Bg:SetDrawLayer("BACKGROUND", -1)
@@ -1801,7 +1791,10 @@ DFUI:NewMod("Character", 5, function()
     PetPaperDollFrame:SetFrameLevel(petInset:GetFrameLevel()+1)
     -- ChangeCharacterFrameEra uses the visible metal frame for these offsets.
     -- PetModelFrame keeps Model_OnUpdate and its original rotation buttons.
-    place(PetNameText,"CENTER",customBg,"TOP",0,-11,216,14)
+    characterText(PetNameText,"windowTitle")
+    characterText(PetLevelText,"note")
+    characterText(PetLoyaltyText,"note")
+    place(PetNameText,"CENTER",customBg,"TOP",0,-11,216,18)
     place(PetLevelText,"TOP",customBg,"TOP",0,-27)
     place(PetLoyaltyText,"TOP",PetLevelText,"BOTTOM",0,-2)
     place(PetModelFrame,"TOPLEFT",customBg,"TOPLEFT",9,-66,318,224)
@@ -1820,8 +1813,7 @@ DFUI:NewMod("Character", 5, function()
             local art=attributes:CreateTexture(nil,"BACKGROUND")
             art:SetTexture(TEX.."character\\doll-title.tga")
             place(art,"TOPLEFT",attributes,"TOPLEFT",x,0,154,20)
-            local title=attributes:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-            characterText(title,normalSize,T.gold)
+            local title=T.Apply(attributes:CreateFontString(nil,"OVERLAY"),"groupTitle")
             title:SetText(caption)
             title:SetPoint("CENTER",art,"CENTER",0,0)
             for i=1,5 do
@@ -1831,8 +1823,10 @@ DFUI:NewMod("Character", 5, function()
                     place(stat,"TOPLEFT",attributes,"TOPLEFT",x+6,-20-(i-1)*13,142,13)
                     if math.mod(i,2)==0 then stripe(stat,.27) end
                     local label=getglobal(key.."Label")
-                    characterText(label,math.min(smallSize,T.dense),T.gold)
-                    characterText(getglobal(key.."Value"),math.min(smallSize,T.dense))
+                    characterText(label,"note")
+                    -- 行高 13，数值降到 12。颜色含客户端的增减益着色，不改。
+                    local value=getglobal(key.."Value")
+                    DFUI.SetRoleFont(value,"rowSub")
                 end
             end
         end
@@ -1899,15 +1893,14 @@ DFUI:NewMod("Character", 5, function()
 
     local resizeReputation=reputationPanel(customBg)
     local skillInset,skillDetailInset=dualInsets(customBg,SkillFrame,"Skill")
-    local emptySkill=skillDetailInset:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    characterText(emptySkill,smallSize,T.gold)
+    local emptySkill=T.Apply(skillDetailInset:CreateFontString(nil,"OVERLAY"),"note")
     emptySkill:SetPoint("CENTER",skillDetailInset,"CENTER",0,0)
     emptySkill:SetText(GetLocale()=="zhCN" and "选择一项技能查看详情" or "Select a skill to view details")
     emptySkill:Hide()
     if SkillFrameCollapseAllButton and SkillFrameExpandButtonFrame then
         local text=SkillFrameCollapseAllButton.GetFontString and SkillFrameCollapseAllButton:GetFontString()
         -- Preserve the native expand-all action without consuming a separate row.
-        characterText(text,subSize,colors.sub)
+        characterText(text,"note")
         local width=math.min(136,math.max(50,text and text:GetStringWidth()+22 or 50))
         SkillFrameExpandButtonFrame:SetFrameLevel(SkillFrame:GetFrameLevel()+1)
         SkillFrameCollapseAllButton:SetFrameLevel(SkillFrame:GetFrameLevel()+2)
@@ -1926,8 +1919,8 @@ DFUI:NewMod("Character", 5, function()
     if SkillDetailScrollFrame then SkillDetailScrollFrame:SetFrameLevel(SkillFrame:GetFrameLevel()+1) end
     place(SkillDetailScrollFrame,"TOPLEFT",skillDetailInset,"TOPLEFT",2,-1,216,378)
     place(SkillDetailCostText,"TOP",SkillDetailScrollChildFrame,"TOP",0,-90,188)
-    characterText(SkillDetailCostText,detailSize,T.gold)
-    characterText(SkillDetailDescriptionText,rowSize,colors.body)
+    characterText(SkillDetailCostText,"body")
+    characterText(SkillDetailDescriptionText,"body")
     spaceDescription(SkillDetailDescriptionText)
     if SkillDetailDescriptionText then SkillDetailDescriptionText:SetWidth(192) end
 
@@ -2214,9 +2207,9 @@ DFUI:NewMod("Character", 5, function()
 
     local function styleSkill(bar)
         local key=bar:GetName()
-        characterText(getglobal(key.."SkillName"),bar==SkillDetailStatusBar and normalSize or rowSize,colors.title)
+        characterText(getglobal(key.."SkillName"),bar==SkillDetailStatusBar and "groupTitle" or "rowMain")
         local rank=getglobal(key.."SkillRank")
-        characterText(rank,detailSize,T.white)
+        characterText(rank,"barValue",nil,bar~=SkillDetailStatusBar and T.secondary or nil)
         rank:SetDrawLayer("OVERLAY")
         local bg=getglobal(key.."Background")
         if bg then bg:Hide() end
@@ -2297,7 +2290,7 @@ DFUI:NewMod("Character", 5, function()
         end)
     end
     local analyze=child and skillAnalysis(child)
-    local category=child and caption(child,54,40,145,subSize,colors.sub)
+    local category=child and caption(child,54,40,145,"note")
     local paintScene=child and skillBanner(child)
     local extras=child and skillExtras(child)
     local spells,related,trees

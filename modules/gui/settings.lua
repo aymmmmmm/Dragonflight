@@ -275,7 +275,7 @@ local bagKeys={
     ["Bags.markNew"]=true,["Items.bagSearch"]=true,["Items.bagRightClick"]=true,["Assist.autoBag"]=true,
 }
 local tipKeys={itemDetails=true,stockDetails=true,professionDetails=true}
-local warning={1,.61,.22}
+local warning=DFUI.Typography.orange
 -- A loaded addon can suppress DFUI without actually providing the same feature.
 local function conflictWith(addon,detail)
     return addon.." 接管 · DFUI 暂停",detail,addon
@@ -776,7 +776,6 @@ function S:ShowTopics(tab)
             page.picker=picker
             skin.MenuArrow(picker)
             picker:SetPoint("TOPLEFT",header,"TOPLEFT",0,2)
-            picker.text:SetTextColor(unpack(DFUI.Typography.gold))
             picker.choiceLabel=function(name) return name.."  ("..page.counts[name]..")" end
             toggle=T.CreateButton(picker.popup,"",menuWidth-6,28,true,DFUI.Typography.gold)
             skin.ListEntry(toggle)
@@ -1237,11 +1236,11 @@ function S:CheckLayout(r,width)
     end
     label:SetText(title)
     local used=self:InlineHelp(r,panel,label)
-    local h=math.max(34,T.ScaledSize(12)+12)
+    local h=math.max(34,T.ScaledSize(DFUI.Typography.style.check.size)+12)
     if r.status then
         if not r.caption then
-            local color=r.icon=="warning" and {1,.51,.23} or DFUI.Typography.hint
-            r.caption=T.CreateFont(panel,DFUI.Typography.secondary,r.status,color,"LEFT")
+            local color=r.icon=="warning" and DFUI.Typography.orange or DFUI.Typography.hint
+            r.caption=T.CreateFont(panel,DFUI.Typography.style.note.size,r.status,color,"LEFT")
         end
         local t=r.caption
         t:SetJustifyH("LEFT")
@@ -1250,7 +1249,7 @@ function S:CheckLayout(r,width)
         if used+10+DFUI.MeasureWidth(r.status,t)>room then
             t:SetWidth(room)
             t:SetPoint("TOPLEFT",cb,"TOPLEFT",25,-h+6)
-            h=h+math.max(T.ScaledSize(DFUI.Typography.secondary)+4,t:GetHeight() or 0)
+            h=h+math.max(T.ScaledSize(DFUI.Typography.style.note.size)+4,t:GetHeight() or 0)
         else
             t:SetWidth(math.max(1,room-used-10))
             t:SetPoint("LEFT",label,"LEFT",used+10,0)
@@ -1374,7 +1373,7 @@ local function label(parent,x,y,size,color)
     fs:SetJustifyH("LEFT")
     return fs
 end
-local gold=DFUI.Typography.selected
+local gold=DFUI.Typography.gold
 local muted=DFUI.Typography.hint
 function S:StepResult(delta)
     local n=table.getn(self.results)
@@ -1528,7 +1527,7 @@ function S:Draw()
             b.parentLink.entry=nil
             b.parentLink:Hide() b.reset:Hide() b.toggle:Hide() b.value:Hide()
             b.title:SetText(r.title)
-            b.title:SetTextColor(unpack(gold))
+            b.title:SetTextColor(DFUI.Typography.Color("rowMain"))
             b.path:SetText(r.path)
             b.path:SetTextColor(unpack(muted))
             b.go:SetText("打开 ›") b.go:Show()
@@ -1574,7 +1573,7 @@ function S:Draw()
                     b.value:Show()
                 end
                 b.title:SetText(DFUI.TruncateToWidth(name,space,b.title))
-                b.title:SetTextColor(unpack(b.marker:IsShown() and DFUI.Typography.white or gold))
+                b.title:SetTextColor(DFUI.Typography.Color("rowMain"))
             end
             if not self.base.workspace and not b.parentLink:IsShown() and not b.reset:IsShown() then
                 b.go:SetText(r.field and not self:CanEditPlate(r) and "选择模式 ›" or "前往设置 ›")
@@ -1713,11 +1712,11 @@ function S:Build()
     self.closeButton=right("返回",20,17,72,function() p:Hide() end)
     self.heading=label(p,22,17,21,DFUI.Typography.white)
     self.heading:SetText("搜索结果")
-    self.empty=T.CreateFont(p,14,"",muted)
+    self.empty=T.CreateText(p,"note")
     self.empty:SetPoint("CENTER",p,"CENTER",0,0)
     self.empty:Hide()
-    self.status=label(p,23,573,12,gold)
-    self.keyHint=T.CreateFont(p,11,"Tab 切换   Enter 定位   Esc 返回",muted)
+    self.status=label(p,23,573,DFUI.Typography.style.note.size,muted)
+    self.keyHint=T.CreateText(p,"note","Tab 切换   Enter 定位   Esc 返回")
     self.keyHint:SetPoint("TOP",p,"TOP",-20,-573)
     self.quickLabel=label(p,23,70,13,muted)
     self.quickLabel:SetText("常用搜索")
@@ -1757,8 +1756,8 @@ function S:Build()
         b.go=T.CreateFont(b,12,"",DFUI.Typography.gold)
         b.go:SetPoint("RIGHT",b,"RIGHT",-14,0)
         b.go:Hide()
-        b.title=label(b,12,5,DFUI.Typography.body,gold)
-        b.path=label(b,12,29,DFUI.Typography.secondary,muted)
+        b.title=label(b,12,5,DFUI.Typography.style.rowMain.size,DFUI.Typography.white)
+        b.path=label(b,12,29,DFUI.Typography.style.rowSub.size,muted)
         b.value=T.CreateFont(b,13,"",DFUI.Typography.white)
         b.value:SetPoint("RIGHT",b,"RIGHT",-122,0)
         b.toggle=resultCheckbox(b)

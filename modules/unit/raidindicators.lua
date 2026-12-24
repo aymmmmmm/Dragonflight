@@ -44,11 +44,11 @@ function R:Indicators(b)
     b.threat:ClearAllPoints()
     b.threat:SetPoint("TOPRIGHT",b,"TOPRIGHT",-1,-1)
     b.threat:SetTexture(1,.1,.08,1)
-    b.flash=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    b.flash=DFUI.Typography.Apply(b:CreateFontString(nil,"OVERLAY"),"alert")
     b.flash:SetPoint("CENTER",b,"CENTER",0,1)
-    b.incoming=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    b.incoming=DFUI.Typography.Apply(b:CreateFontString(nil,"OVERLAY"),"barValue",nil,nil,DFUI.Typography.small)
     b.incoming:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-2,0)
-    b.incoming:SetTextColor(.45,1,.48)
+    b.incoming:SetTextColor(.4, 1, .4)
     b.buffs={}
     for i=1,6 do b.buffs[i]=tex(b,7,7,i*8-6,-1) end
 end
@@ -252,9 +252,9 @@ local function statusLayout(p)
     local h=math.min(14,math.floor(p.h/3))
     local name=math.min(p.font,p.h-h-6)
     local top=name+5
-    -- The 9 pt "复活中" string and right inset span 35.16 UI units on zhCN.
-    local reserve=38
-    local size=math.min(30,math.floor(22*math.min(p.w/72,p.h/36)+.5),p.h-top-1,p.w-reserve-2)
+    -- The 10 pt "复活中" string and right inset span 38.84 UI units on zhCN.
+    local reserve=39
+    local size=math.min(30,math.floor(22*math.min(p.w/72,p.h/36)+.5),p.h-top-1,p.w-reserve-1)
     return name,math.max(top,p.h*2/3+2-h),h,
         math.min((p.w-size)/2,p.w-reserve-size),math.max(top,p.h*2/3-2-size/2),size
 end
@@ -316,7 +316,6 @@ local function anchor(t,parent,x,y,w,h)
 end
 local function dragonRegions(b)
     local f=b.front
-    b.incomingFont={b.incoming:GetFont()}
     b.back=b:CreateTexture(nil,"BACKGROUND")
     b.back:SetAllPoints(b)
     b.back:SetTexture(art.."raid-bar-hp-bg.tga")
@@ -324,8 +323,8 @@ local function dragonRegions(b)
     b.selected=tex(f,1,1,0,0)
     R:Highlight(b.selected,true)
     b.roleIcon=tex(f,12,12,3,-2)
-    b.state=f:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    b.state:SetTextColor(.72,.72,.72)
+    b.state=DFUI.Typography.Apply(f:CreateFontString(nil,"OVERLAY"),"barValue")
+    b.state:SetTextColor(.8, .8, .8)
     b.rez=tex(f,22,22,0,0)
     b.rez:SetTexture(art.."raid-icon-rez.tga")
     b.ready=tex(f,15,15,0,0)
@@ -333,8 +332,7 @@ local function dragonRegions(b)
     for i=1,3 do
         local icon=tex(f,11,11,0,0)
         icon.edge=tex(f,13,13,0,0)
-        icon.stack=f:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-        icon.stack:SetTextColor(1,1,1)
+        icon.stack=DFUI.Typography.Apply(f:CreateFontString(nil,"OVERLAY"),"stack")
         icon.stack:SetPoint("BOTTOMRIGHT",icon,"BOTTOMRIGHT",1,0)
         b.harm[i]=icon
     end
@@ -362,18 +360,15 @@ function R:Skin(b,p,role)
         DFUI.Typography.Shadow(b.label)
         local _,sy,h,rx,ry,s=statusLayout(p)
         anchor(b.state,b.front,3,sy,p.w-6,h)
-        b.state:SetFont(DFUI.Typography.face,h,"OUTLINE")
+        b.state:SetFont(DFUI.Typography.face,math.min(h,DFUI.Typography.style.barValue.size),"OUTLINE")
         anchor(b.rez,b.front,rx,ry,s,s)
         anchor(b.ready,b.front,(p.w-15)/2,p.h-p.h/3-11,15,15)
         b.incoming:ClearAllPoints()
         b.incoming:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-2,0)
-        b.incoming:SetFont(DFUI.Typography.face,9,"OUTLINE")
     else
         b.back:Hide()
         b.incoming:ClearAllPoints()
         b.incoming:SetPoint("BOTTOMRIGHT",b.front,"BOTTOMRIGHT",-2,0)
-        if b.incomingFont[1] then b.incoming:SetFont(unpack(b.incomingFont)) end
-        b.incoming:SetTextColor(.45,1,.48)
         b:SetBackdropColor(.035,.04,.06,.92) b:SetBackdropBorderColor(.07,.08,.11,1)
         for _,bar in ipairs({b.hp,b.mp}) do
             bar:SetTextures("Interface\\TargetingFrame\\UI-StatusBar","Interface\\Buttons\\WHITE8X8")
@@ -417,7 +412,7 @@ local function arrangeDragon(b,shown,n,harmful,db)
             local x=p.left+(i-1)*p.size
             anchor(t,f,x,p.ay,p.size,p.size)
             anchor(t.edge,f,x-1,p.ay-1,p.size+2,p.size+2)
-            t.stack:SetFont(DFUI.Typography.face,math.min(10,p.size),"OUTLINE")
+            t.stack:SetFont(DFUI.Typography.face,math.min(DFUI.Typography.style.stack.size,p.size),"OUTLINE")
             t:Show() t.edge:Show()
         else hideHarm(t) end
     end
@@ -558,12 +553,12 @@ function R:Combat(b,kind,amount,flag)
     if amount and amount>0 then
         local heal=kind=="HEAL"
         b.flash:SetText((heal and "+" or "-")..amount)
-        b.flash:SetTextColor(heal and .3 or 1,heal and 1 or .25,.25)
+        b.flash:SetTextColor(unpack(heal and DFUI.Typography.green or DFUI.Typography.red))
     else
         local label=avoided[kind] or avoided[flag]
         if not label then return end
         b.flash:SetText(label)
-        b.flash:SetTextColor(1,1,1)
+        b.flash:SetTextColor(1, 1, 1)
     end
     b.flash:SetAlpha(1)
     self.feedback[b]=GetTime()+.8

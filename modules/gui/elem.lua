@@ -36,7 +36,7 @@ local function raidPresets(card,parent)
         local w,h,rows=DFUI.Raid:Dimensions(d,d.compact)
         return name(d).." "..w.."×"..h.." · "..rows.."人"..(d.vertical and " · 纵向" or " · 横向")
     end
-    local info=T.CreateFont(parent,11,"",DFUI.Typography.hint)
+    local info=T.CreateText(parent,"note")
     info:SetPoint("TOPLEFT",parent,"TOPLEFT",16,-50)
     local function button(label,fn,tab)
         local b=T.CreateButton(parent,label,116,30,tab)
@@ -182,13 +182,13 @@ local function raidRules(panel,y)
     local S,T=DFUI.gui.Settings,DFUI.tools
     local rows={}
     S.raidRules=rows
-    local help=T.CreateFont(panel,11,"光环名称用 / 分隔，回车保存。勾选缺失时，全部未命中才显示。",DFUI.Typography.hint,"LEFT")
+    local help=T.CreateText(panel,"note","光环名称用 / 分隔，回车保存。勾选缺失时，全部未命中才显示。","LEFT")
     help:SetWidth(354)
     help:SetPoint("TOPLEFT",panel,"TOPLEFT",18,-y-4)
     y=y+60
     for i,title in ipairs({"左上","上方","右上","左侧","右侧","左下","下方","右下"}) do
         local spell,missing,tint="trackSpell"..i,"trackMissing"..i,"trackTint"..i
-        local label=T.CreateFont(panel,12,title,DFUI.Typography.gold)
+        local label=T.CreateText(panel,"body",title)
         label:SetPoint("TOPLEFT",panel,"TOPLEFT",18,-y-6)
         local input=T.CreateEditBox(panel,288,28,nil,nil,80)
         input:SetPoint("TOPLEFT",panel,"TOPLEFT",83,-y)
@@ -229,7 +229,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
     master:SetPoint("TOPLEFT",nav,"TOPLEFT",17,-13)
     T.CheckboxArea(master,0,235,3)
     card.master=master
-    local note=T.CreateFont(nav,12,"",DFUI.Typography.hint)
+    local note=T.CreateText(nav,"note")
     card.note=note
     local function groupState()
         if GetNumRaidMembers and GetNumRaidMembers()>0 then return "团队 "..GetNumRaidMembers().." 人" end
@@ -250,7 +250,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
         elseif loaded~=enabled then label=enabled and "重载后启用 DFUI" or "重载后停用 DFUI"
         elseif enabled then label="DFUI · "..(DFUI.tempDB.Raid.collapsed and "已折叠" or groupState())
         else label="团队框体未启用，可先预览" end
-        note:SetTextColor(unpack(owner and {1,.61,.22} or DFUI.Typography.hint))
+        note:SetTextColor(unpack(owner and DFUI.Typography.orange or DFUI.Typography.hint))
         note:SetText(DFUI.TruncateToWidth(label,nav:GetWidth()-34,note))
     end
     master:SetScript("OnClick",function()
@@ -262,7 +262,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
     nav:SetScript("OnEvent",function() if nav:IsVisible() then card:SyncMaster() end end)
     nav:SetScript("OnShow",function() card:SyncMaster() end)
 
-    local hint=T.CreateFont(extra,11,"",DFUI.Typography.hint)
+    local hint=T.CreateText(extra,"note")
     hint:SetPoint("BOTTOMLEFT",extra,"BOTTOMLEFT",17,52)
     local reset=T.CreateButton(extra,"撤销勾选",115,29)
     local review=T.CreateButton(extra,"前往确认",130,29)
@@ -309,7 +309,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
     local details=T.HelpButton(manage)
     details:SetPoint("TOPRIGHT",manage,"TOPRIGHT",-14,-10)
     for i=1,4 do
-        local line=T.CreateFont(manage,12,"",i==1 and DFUI.Typography.gold or DFUI.Typography.white,"LEFT")
+        local line=T.CreateText(manage,"body","","LEFT")
         line:SetPoint("TOPLEFT",manage,"TOPLEFT",18,-53-(i-1)*58)
         steps[i]=line
     end
@@ -497,7 +497,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
             if canEdit and (value==1 or value==0) then cb:Enable() else cb:Disable() end
             if self.pending[id] then
                 count=count+1
-                cb.label:SetTextColor(unpack(DFUI.Typography.gold))
+                cb.label:SetTextColor(unpack(DFUI.Typography.blue))
             end
         end
         local owner,both=N:RaidOwner()
@@ -563,8 +563,8 @@ DFUI:NewMod("Gui-elem", 3, function()
         headers = {},
         tabPositions = {},
 
-        DESCRIPTION_FONT_SIZE = DFUI.Typography.reading.body,
-        EXTRA_DESCRIPTION_FONT_SIZE = DFUI.Typography.secondary,
+        DESCRIPTION_FONT_SIZE = DFUI.Typography.style.body.size,
+        EXTRA_DESCRIPTION_FONT_SIZE = DFUI.Typography.style.note.size,
 
         moduleMapping = {
             ["Raid"] = {5, 1},
@@ -826,7 +826,7 @@ DFUI:NewMod("Gui-elem", 3, function()
         local CreateCategoryPanel = DFUI.gui.SettingsSkin.Group
 
         local function AddPanelHeader(panel,title)
-            local heading=DFUI.tools.CreateGroupTitle(panel,title,0,DFUI.Typography.reading.header)
+            local heading=DFUI.tools.CreateGroupTitle(panel,title,0)
             panel.heading=heading
             local line=DFUI.gui.SettingsSkin.Divider(panel,PANEL_INSET,20)
             panel.rule=line
@@ -918,7 +918,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             if r.icon then
                 S:InlineHelp(r,panel,desc,col-24)
                 if r.status then
-                    local t=DFUI.tools.CreateFont(panel,self.EXTRA_DESCRIPTION_FONT_SIZE,r.status,{1,.51,.23},"LEFT")
+                    local t=DFUI.tools.CreateFont(panel,self.EXTRA_DESCRIPTION_FONT_SIZE,r.status,DFUI.Typography.orange,"LEFT")
                     r.caption=t
                     t:SetPoint("LEFT",r.help,"RIGHT",2,0)
                 end
@@ -977,7 +977,7 @@ DFUI:NewMod("Gui-elem", 3, function()
                     fs:SetWidth(col)
                     return math.max(fs:GetHeight() or 0,DFUI.tools.ScaledSize(size)+3)
                 end
-                local size=r.labelIndent>0 and DFUI.Typography.dense or self.DESCRIPTION_FONT_SIZE
+                local size=self.DESCRIPTION_FONT_SIZE
                 row.desc:SetFont(DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(size),"")
                 local lines=place(row.desc,y+5,size)
                 if r.icon then
@@ -1293,8 +1293,8 @@ DFUI:NewMod("Gui-elem", 3, function()
                 if enabled and w.Enable then w:Enable()
                 elseif not enabled and w.Disable then w:Disable()
                 else w:EnableMouse(enabled) end
-                local color = enabled and DFUI.Typography.gold or DFUI.Typography.disabled
-                row.desc:SetTextColor(unpack(color))
+                local state = not enabled and "disabled" or nil
+                row.desc:SetTextColor(DFUI.Typography.Color("body", state))
                 DFUI.gui.SettingsSkin.UpdateSteps(w)
                 if w.dfCheck and w.areaGlow and row.module~="Raid" then
                     w.areaGlow:SetAlpha(enabled and 1 or 0)
@@ -1308,8 +1308,7 @@ DFUI:NewMod("Gui-elem", 3, function()
                     end
                     w.dfChip:SetAlpha(enabled and 1 or .45)
                 end
-                local label = w.valueText or w.text
-                if label then label:SetTextColor(unpack(enabled and w.valueText and DFUI.Typography.white or color)) end
+                if w.valueText then w.valueText:SetTextColor(DFUI.Typography.Color("value", state)) end
                 if w.popup and not enabled then w.popup:Hide() end
             end
         end
