@@ -513,6 +513,7 @@ DFUI:NewMod("Mini", 1, function()
             offline:Hide()
             self.partyOfflineBgs[i]=offline
             local label=frame:CreateFontString(nil,"OVERLAY")
+            label:SetFont(GetFontPath(DFUI:GetTempDB("Mini","frameFont")),party.textSize,"OUTLINE")
             label:SetPoint("CENTER",offline,"CENTER",0,party.textY)
             label:SetTextColor(.8, .8, .8)
             label:Hide()

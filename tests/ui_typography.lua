@@ -22,10 +22,18 @@ end
 function methods:SetTexCoord(l,r,t,b) self.uv={l,r,t,b} end
 function methods:SetGradientAlpha(direction,...) self.gradient=direction end
 function methods:SetBlendMode(mode) self.blend=mode end
-function methods:CreateFontString() return CreateFrame("FontString",nil,self) end
-function methods:SetText(s) self.text=s end
+function methods:CreateFontString(_,_,template)
+    local fs=CreateFrame("FontString",nil,self)
+    fs._needsFont=template==nil or template==""
+    return fs
+end
+function methods:SetText(s)
+    if self._needsFont then error("<unnamed>:SetText(): Font not set",2) end
+    self.text=s
+end
 function methods:GetText() return self.text end
-function methods:SetFont(path,size,flags) self.font=path self.size=size self.flags=flags end
+function methods:SetFont(path,size,flags) if path~=nil and size~=nil then self._needsFont=false end; self.font=path self.size=size self.flags=flags end
+function methods:SetFontObject(o) if o~=nil then self._needsFont=false end end
 function methods:SetTextColor(r,g,b) self.color={r,g,b} end
 function methods:SetShadowOffset(x,y) self.shadow={x,y} end
 function methods:SetShadowColor(r,g,b,a) self.shadowColor={r,g,b,a} end
@@ -175,6 +183,7 @@ do
         local fs=UIParent:CreateFontString()
         local writes=0
         function fs:SetFont(path,size,flags)
+            if path~=nil and size~=nil then self._needsFont=false end
             assert(flags=="OUTLINE")
             writes=writes+1
         end

@@ -487,7 +487,7 @@ fire(width,"OnMouseWheel",1)
 assert(w.cfg.width==400)
 local titleSize=m.editor.fields.titleSize
 local actualFace,actualSize
-function w.title.text:SetFont(face,n) actualFace,actualSize=face,n end
+function w.title.text:SetFont(face,n) if face~=nil and n~=nil then self._needsFont=false end; actualFace,actualSize=face,n end
 assert(table.getn(m.editor.fields.titleFont.spec[3])==((zh or GetLocale()=="zhTW") and 3 or 6))
 selectChoice(m.editor.fields.titleFont,3)
 titleSize:SetValue(16)

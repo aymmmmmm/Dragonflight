@@ -24,7 +24,7 @@ function CreateFrame(kind,name,parent)
     function f:SetAlpha(a) self.alpha=a end
     function f:GetAlpha() return self.alpha or 1 end
     function f:SetTexture(...) self.tex=arg end
-    function f:SetFont(p,s,k) self.font={p,s,k} end
+    function f:SetFont(p,s,k) if p~=nil and s~=nil then self._needsFont=false end; self.font={p,s,k} end
     function f:GetFont() return unpack(self.font or {"User.ttf",14,""}) end
     function f:SetFocus() self.focused=true end
     function f:ClearFocus() self.focused=false end

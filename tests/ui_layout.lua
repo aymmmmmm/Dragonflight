@@ -157,7 +157,7 @@ function CreateFrame(kind,name,parent,template)
         return fs
     end
     function f:SetJustifyH(v) self.justify=v end
-    function f:SetFont(path,size,flags) self.font={path,size,flags} end
+    function f:SetFont(path,size,flags) if path~=nil and size~=nil then self._needsFont=false end; self.font={path,size,flags} end
     function f:GetFont() return unpack(self.font or {"TestFont",12,""}) end
     function f:GetStringWidth()
         local _,size=self:GetFont()

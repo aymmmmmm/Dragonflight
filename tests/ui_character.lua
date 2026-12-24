@@ -301,7 +301,7 @@ function CreateFrame(kind,name,parent)
     function w:SetSpacing(n) self.spacing=n end
     function w:SetHighlightTexture(t) self.highlight=t end
     function w:SetStatusBarTexture(t) self.barTexture=t end
-    function w:SetFont(path,size,flags) self.fontPath,self.fontSize,self.fontFlags=path,size,flags end
+    function w:SetFont(path,size,flags) if path~=nil and size~=nil then self._needsFont=false end; self.fontPath,self.fontSize,self.fontFlags=path,size,flags end
     function w:SetShadowOffset(x,y) self.shadowX,self.shadowY=x,y end
     function w:SetShadowColor(r,g,b,a) self.shadow={r,g,b,a} end
     function w:EnableMouseWheel(on) self.wheel=on end

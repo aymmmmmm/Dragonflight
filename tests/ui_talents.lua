@@ -7,7 +7,8 @@ file:close()
 local stop = assert(string.find(source, "local N=DFUI.Tweaks", 1, true))
 assert(loadstring(string.sub(source, 1, stop-1)))()
 local base, frames = CreateFrame, {}
-function CreateFrame(kind, name, parent)
+local makeTalentFrame
+function makeTalentFrame(kind, name, parent)
     local f = base(kind, name)
     table.insert(frames, f)
     f.parent, f.kind = parent, kind
@@ -29,13 +30,23 @@ function CreateFrame(kind, name, parent)
     function f:SetVertexColor(r,g,b) self.tint={r,g,b} end
     function f:SetTextColor(r,g,b) self.color={r,g,b} end
     function f:SetHitRectInsets(...) self.hit=arg end
-    function f:SetText(s) self.content = s end
-    function f:SetFont(path, size, flags) self.fontSize, self.fontFlags = size, flags end
+    function f:CreateFontString(n,_,template)
+        local fs=makeTalentFrame("FontString",n,self)
+        fs._needsFont=template==nil or template==""
+        return fs
+    end
+    function f:SetText(s)
+        if self._needsFont then error("<unnamed>:SetText(): Font not set",2) end
+        self.content = s
+    end
+    function f:SetFont(path, size, flags) if path~=nil and size~=nil then self._needsFont=false end; self.fontSize, self.fontFlags = size, flags end
+    function f:SetFontObject(o) if o~=nil then self._needsFont=false end end
     function f:SetScale(scale) self.scale = scale end
     function f:SetChecked(v) self.checked = v end
     function f:GetChecked() return self.checked end
     return f
 end
+CreateFrame = makeTalentFrame
 local tiers = tonumber(arg[2]) or 7
 local learned, shift = 0, false
 local unspent, ranks = 8, {}

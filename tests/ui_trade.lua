@@ -30,7 +30,7 @@ function CreateFrame(kind, name, parent)
     function f:SetDrawLayer(layer) self.layer=layer end
     function f:SetTexCoord(l,r,t,b) self.uv={l,r,t,b} end
     function f:SetTextInsets(l,r,t,b) self.insets={l,r,t,b} end
-    function f:SetFont(path,size,flags) self.size,self.flags=size,flags end
+    function f:SetFont(path,size,flags) if path~=nil and size~=nil then self._needsFont=false end; self.size,self.flags=size,flags end
     function f:IsEnabled() if not self.disabled then return 1 end end
     function f:GetFontString() return self.label end
     return f

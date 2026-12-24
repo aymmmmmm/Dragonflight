@@ -412,7 +412,7 @@ local function runWithTextures(module)
         function f:CreateFontString(...)
             local fs=font(self,unpack(arg))
             fs.parent=self
-            function fs:SetFont(path,size,flags) self.fontSize,self.fontFlags=size,flags end
+            function fs:SetFont(path,size,flags) if path~=nil and size~=nil then self._needsFont=false end; self.fontPath,self.fontSize,self.fontFlags=path,size,flags end
             function fs:GetStringHeight() return self.measuredHeight or self.fontSize end
             local point=fs.SetPoint
             function fs:SetPoint(side,anchor,relative,x,y)

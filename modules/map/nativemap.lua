@@ -514,9 +514,9 @@ local function explorationButton(bar)
         end
         self.found,self.total,self.revealing,self.external=found,total,enabled,cb
         self.available=total or cb
+        paint() -- 首次刷新时先由 T.Apply 为无模板的文字设置字体。
         text:SetText(total and ("未探索 "..(total-found)) or "未探索")
         if bar.syncReveal then bar.syncReveal() end
-        paint()
         self:Show()
         if self.over then tip() end
     end

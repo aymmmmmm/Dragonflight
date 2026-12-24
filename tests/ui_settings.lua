@@ -10,6 +10,7 @@ local stop = assert(string.find(src, "local N=DFUI.Tweaks", 1, true))
 assert(loadstring(string.sub(src, 1, stop-1)))()
 DFUI:InitTempDB()
 local rawCreate, controls, frames = CreateFrame, {}, {}
+local makeWidget
 local nativeSliderMethods=false
 function UIParent:GetEffectiveScale() return 1 end
 local function fire(widget, script)
@@ -18,7 +19,7 @@ local function fire(widget, script)
     if widget:GetScript(script) then widget:GetScript(script)() end
     this = was
 end
-function CreateFrame(kind, name, parent)
+function makeWidget(kind, name, parent)
     local f = rawCreate(kind,name)
     table.insert(frames,f)
     f.kind, f.parent = kind, parent
@@ -50,8 +51,19 @@ function CreateFrame(kind, name, parent)
     function f:SetVertexColor(...) self.rgb=arg end
     function f:SetBackdropColor(...) self.bgColor=arg end
     function f:SetBackdropBorderColor(...) self.borderColor=arg end
+    function f:CreateFontString(n,_,template)
+        local fs=makeWidget("FontString",n,self)
+        fs._needsFont=template==nil or template==""
+        return fs
+    end
+    function f:SetText(s)
+        if self._needsFont then error("<unnamed>:SetText(): Font not set",2) end
+        self.text=s
+    end
+    function f:GetText() return self.text or "" end
     function f:SetTextColor(...) self.rgb=arg end
-    function f:SetFont(path,size,flags) self.fontPath,self.fontSize,self.flags=path,size,flags end
+    function f:SetFont(path,size,flags) if path~=nil and size~=nil then self._needsFont=false end; self.fontPath,self.fontSize,self.flags=path,size,flags end
+    function f:SetFontObject(o) if o~=nil then self._needsFont=false end end
     function f:GetFont() return self.fontPath,self.fontSize,self.flags end
     function f:SetShadowOffset(x,y) self.shadowX,self.shadowY=x,y end
     function f:SetShadowColor(...) self.shadowColor=arg end
@@ -87,7 +99,10 @@ function CreateFrame(kind, name, parent)
         if self.v ~= v then self.v=v fire(self,"OnValueChanged") end
     end
     function f:GetValue() return self.v end
-    function f:SetText(t) self.textValue=t end
+    function f:SetText(t)
+        if self._needsFont then error("<unnamed>:SetText(): Font not set",2) end
+        self.textValue=t
+    end
     function f:GetText() return self.textValue end
     function f:SetChecked(v) if v then self.checked=1 else self.checked=nil end end
     function f:GetChecked() return self.checked end
@@ -105,6 +120,7 @@ function CreateFrame(kind, name, parent)
     end
     return f
 end
+CreateFrame = makeWidget
 local function run(name)
     local fn = DFUI.modules[name].func
     setfenv(fn,DFUI:GetEnv())

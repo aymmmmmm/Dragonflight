@@ -10,9 +10,9 @@ local function source(file, first, last)
 end
 -- Reuse the TOC loader and client API stubs, without running unrelated scenarios.
 assert(loadstring(source("tests/native.lua","local log=print","local N=DFUI.Tweaks")))()
-local frames,create={},CreateFrame
-function CreateFrame(kind,name,parent)
-    local f=create(kind,name)
+local frames,create,newWidget={},{},CreateFrame
+function create(kind,name,parent)
+    local f=newWidget(kind,name)
     f.kind,f.parent=kind,parent
     function f:GetParent() return self.parent end
     table.insert(frames,f)
@@ -47,8 +47,19 @@ function CreateFrame(kind,name,parent)
     function f:SetScale(s) self.scale=s end
     function f:GetScale() return self.scale or 1 end
     f.GetEffectiveScale=f.GetScale
-    function f:SetText(s) self.content=s end
-    f.Insert=f.SetText
+    function f:CreateFontString(name,_,template)
+        local fs=CreateFrame("FontString",name,self)
+        fs._needsFont=template==nil or template==""
+        return fs
+    end
+    function f:SetFont(p,s,fl) if p~=nil and s~=nil then self._needsFont=false end; self.fontPath,self.fontSize,self.fontFlags=p,s,fl end
+    function f:SetFontObject(o) if o~=nil then self._needsFont=false end end
+    function f:GetFont() return self.fontPath,self.fontSize,self.fontFlags end
+    function f:SetText(s)
+        if self._needsFont then error("<unnamed>:SetText(): Font not set",2) end
+        self.content=s
+    end
+    f.Insert=function(self,s) self.content=s end
     function f:GetText() return self.content or "" end
     function f:SetValue(v) self.value=v end
     function f:GetValue() return self.value end
@@ -56,6 +67,7 @@ function CreateFrame(kind,name,parent)
     function f:SetPoint(a,b,c,x,y) self.anchorPoint,self.anchorTarget,self.relativePoint,self.x,self.y=a,b,c,x,y end
     return f
 end
+CreateFrame=create
 UIParent=CreateFrame()
 local function run(name)
     local fn=DFUI.modules[name].func

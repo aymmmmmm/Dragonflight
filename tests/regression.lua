@@ -1437,7 +1437,7 @@ do
         local saved={}
         for k,v in pairs(values) do saved[k]=db.Bars[k] db.Bars[k]=v end
         local function observe(t)
-            function t:SetFont(...) self.font=arg self.writes=(self.writes or 0)+1 end
+            function t:SetFont(...) if arg[1]~=nil and arg[2]~=nil then self._needsFont=false end; self.font=arg self.writes=(self.writes or 0)+1 end
             function t:SetTextColor(...) self.rgb=arg end
             return t
         end

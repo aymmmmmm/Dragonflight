@@ -25,6 +25,11 @@ function CreateFrame(kind,name,parent)
     function f:SetFrameStrata(s) self.strata=s end
     function f:GetFrameStrata() return self.strata or self.parent and self.parent:GetFrameStrata() or "MEDIUM" end
     function f:Raise() error("root-only raise: "..tostring(name)) end
+    function f:CreateFontString(n,_,template)
+        local fs=base("FontString",n,self)
+        fs._needsFont=template==nil or template==""
+        return fs
+    end
     function f:CreateTexture(_,layer)
         local t=base("Texture",nil,self)
         t.layer,t.points=layer,{}

@@ -11,7 +11,18 @@ function CreateFrame(_,name)
     function f:GetScript(k) return self._scripts[k] end
     function f:GetName() return self._name end
     function f:CreateTexture() return CreateFrame() end
-    function f:CreateFontString() return CreateFrame() end
+    function f:CreateFontString(name,_,template)
+        local fs=CreateFrame("FontString",name)
+        fs._needsFont=template==nil or template==""
+        function fs:SetFont(p,s,fl) if p~=nil and s~=nil then self._needsFont=false end; self._font,self._size,self._flags=p,s,fl end
+        function fs:SetFontObject(o) if o~=nil then self._needsFont=false end end
+        function fs:GetFont() return self._font,self._size,self._flags end
+        function fs:SetText(s)
+            if self._needsFont then error("<unnamed>:SetText(): Font not set",2) end
+            self.text=s
+        end
+        return fs
+    end
     if name then _G[name]=f end
     return setmetatable(f,{__index=function(t,k)
         if string.find(k,"^[A-Z]") and k~="Arrow" and k~="PWBtoggleButton" and k~="PWB_Panel" then return noop end
@@ -1341,6 +1352,10 @@ local begin=table.getn(frames)
 local mapHost=CreateFrame()
 N:MapLayers(mapHost,window)
 local explore=assert(mapHost.mapFooter.explore)
+do
+    local filter=DFUI.MapStyle.Button(mapHost,82,"筛选",nil,"drop")
+    assert(filter.label.text=="筛选")
+end
 local built=table.getn(frames)
 local function visible()
     local n=0
@@ -1352,6 +1367,8 @@ local function render() DFUI:TriggerCallback("WorldMap_reveal_changed",true) end
 num=table.getn(DFUI_Libs.mapVanilla.Durotar)
 render()
 local bare=visible()
+assert(explore.label.text=="未探索 0")
+log("PASS: map filter and exploration fonts before first SetText")
 assert(max>bare and explore:IsShown() and explore.found==num and explore.total==num)
 num=0
 for i=1,20 do

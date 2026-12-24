@@ -86,7 +86,7 @@ function CreateFrame(kind,name,parent)
     function f:SetParent(v) self.parent=v end
     function f:GetObjectType() return self.kind end
     function f:GetFontString() return self.label end
-    function f:SetFont(path,size,flags) self.font,self.size,self.flags=path,size,flags end
+    function f:SetFont(path,size,flags) if path~=nil and size~=nil then self._needsFont=false end; self.font,self.size,self.flags=path,size,flags end
     function f:GetStringWidth() return width(self:GetText(),self.size or 12) end
     function f:GetFont() return self.font or "font",self.size or 12,self.flags or "" end
     function f:SetFrameLevel(level) self.layer=level end
@@ -107,7 +107,7 @@ function CreateFrame(kind,name,parent)
         self.hidden=false
         if self:GetScript("OnShow") then call(self,"OnShow") end
     end
-    if kind=="Button" then f.label=f:CreateFontString() end
+    if kind=="Button" then f.label=f:CreateFontString(nil,"OVERLAY","GameFontNormal") end
     return f
 end
 for name in string.gfind([[

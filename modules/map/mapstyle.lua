@@ -223,8 +223,8 @@ function S.Button(parent,width,text,click,kind)
     b:SetScript("OnLeave",leave)
     b:SetScript("OnHide",leave)
     if click then b:SetScript("OnClick",function() if not b.dfDisabled then click(b) end end) end
+    paint() -- 无模板的标签必须先由 T.Apply 设置字体，再写入首个标题。
     b:SetLabel(text)
-    paint()
     return b
 end
 function S.Filter(parent,width,text,menuWidth)
