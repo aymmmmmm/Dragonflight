@@ -41,13 +41,13 @@ DFUI:NewMod("Addons", 1, function()
         local loaded = IsAddOnLoaded(i)
         if pending ~= nil then
             item.status:SetText(enabled and "重载后启用" or "重载后禁用")
-            item.status:SetTextColor(1, .82, 0)
+            item.status:SetTextColor(1, .6, .2)
         elseif loaded then
             item.status:SetText(enabled and "已加载" or "已禁用，仍在运行")
-            item.status:SetTextColor(.5, 1, .5)
+            item.status:SetTextColor(.4, 1, .4)
         else
             item.status:SetText(enabled and "已启用，尚未加载" or "已禁用")
-            item.status:SetTextColor(.8, .8, .8)
+            item.status:SetTextColor(.78, .74, .65)
         end
         local font = DFUI.tools.GUIFont()
         item.status:SetFont(font, DFUI.Typography.Fit(item.status:GetText(), columns[4].width, font,
@@ -97,7 +97,7 @@ DFUI:NewMod("Addons", 1, function()
 
         local left = 20
         for _, col in ipairs(columns) do
-            local header = DFUI.tools.CreateFont(frame, 13, col.title, gold)
+            local header = DFUI.tools.CreateFont(frame, DFUI.Typography.dense, col.title, gold)
             header:SetPoint("LEFT", frame, "TOPLEFT", left+col.x, -46)
         end
         skin.Divider(frame, left, 59)
@@ -157,8 +157,7 @@ DFUI:NewMod("Addons", 1, function()
                 local displayTitle = self:ColorDragonflightText(title or name)
                 local checkbox = DFUI.tools.CreateIndiCheckbox(row, nil, displayTitle)
                 checkbox:SetPoint("LEFT", row, "LEFT", 0, 0)
-                checkbox.label:SetFont(DFUI.tools.GUIFont(), DFUI.tools.ScaledSize(12), "")
-                DFUI.Typography.Shadow(checkbox.label)
+                DFUI.tools.StyleText(checkbox.label, "rowMain")
                 checkbox:SetID(i)
                 local shortTitle = DFUI.TruncateToWidth(plain(displayTitle), columns[1].width, checkbox.label)
                 if shortTitle ~= plain(displayTitle) then checkbox.label:SetText(shortTitle) end
@@ -194,14 +193,14 @@ DFUI:NewMod("Addons", 1, function()
                     if next(Setup.pending) then Setup.reloadBtn:Enable() else Setup.reloadBtn:Disable() end
                 end)
 
-                local function cell(col, value, color)
-                    local text = DFUI.tools.CreateFont(row, 12, "", color)
+                local function cell(col, value)
+                    local text = DFUI.tools.StyleText(row:CreateFontString(nil, "OVERLAY"), "rowSub")
                     text:SetPoint("LEFT", row, "LEFT", col.x, 0)
                     text:SetText(DFUI.TruncateToWidth(plain(value), col.width, text))
                     return text
                 end
-                local authorText = cell(columns[2], author, DFUI.Typography.hint)
-                local versionText = cell(columns[3], version, version=="未知" and DFUI.Typography.hint or nil)
+                local authorText = cell(columns[2], author)
+                local versionText = cell(columns[3], version)
                 local status = cell(columns[4], "")
                 self.list[i] = {row = row, checkbox = checkbox, version = versionText, author = authorText, status = status}
             end

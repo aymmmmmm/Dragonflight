@@ -42,10 +42,6 @@ function DFUI.Assist.Print(msg)
     end
 end
 
-function DFUI.Assist.GetAccentHex()
-    return "ffffd200"
-end
-
 ----------------------------------------------------------------------
 -- 警报：RaidWarning 文字 + 分级声音（安全模块共用）
 ----------------------------------------------------------------------

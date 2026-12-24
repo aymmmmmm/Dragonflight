@@ -178,7 +178,7 @@ do
         frame:SetScale(scale)
         local tab=frame:AddTab("Test",nil,100)
         local _,size=tab.Text:GetFont()
-        near(size*scale,12*.9)
+        near(size*scale,DFUI.Typography.dense)
     end
 end
 
@@ -1928,36 +1928,46 @@ do
             assert(normal.r==1 and normal.g==.82 and normal.b==0 and yellow.g==1)
             assert(hover.r==1 and hover.g==1 and hover.b==.1 and yellow.b==0)
             local header=s.rows[1]
-            assert(header.textLabel.inkRGB[1]==.7 and header.textLabel.inkRGB[3]==.7)
+            local role=DFUI.Typography.style
+            local function styled(fs,name,color)
+                local c=color or role[name].color
+                assert(fs.font[2]==role[name].size and fs.font[3]=="" and fs.inkOffset[1]==1 and fs.inkOffset[2]==-1,name)
+                assert(fs.inkRGB[1]==c[1] and fs.inkRGB[2]==c[2] and fs.inkRGB[3]==c[3],name)
+            end
+            styled(header.textLabel,"groupTitle") styled(header.count,"note")
+            styled(goal.textLabel,"rowSub") styled(goal.count,"rowSub") styled(r.prefix,"rowSub")
+            styled(s.heading,"windowTitle") styled(s.pinHint,"note")
             fire(header,"OnEnter")
-            assert(header.textLabel.inkRGB[1]==1 and header.textLabel.inkRGB[3]==1)
+            styled(header.textLabel,"groupTitle") styled(header.count,"note")
             fire(header,"OnLeave")
-            assert(header.textLabel.inkRGB[2]==.7)
+            styled(header.textLabel,"groupTitle")
             click(checks.questPulse)
             assert(not db.questPulse and not checks.questDifficulty.disabled)
             click(checks.questDifficulty) flush()
-            assert(r.textLabel.inkRGB[2]==.82 and r.prefix.inkRGB[2]==.659)
+            styled(r.textLabel,"rowMain") styled(r.prefix,"rowSub")
             click(checks.questDifficulty) flush()
-            assert(not db.questPulse and r.textLabel.inkRGB[1]==.25 and r.prefix.inkRGB[2]==.659)
+            assert(not db.questPulse and r.textLabel.inkRGB[1]==.25 and r.prefix.inkRGB[2]==.74)
             click(checks.questPulse)
             assert(findRow(84).textLabel.inkRGB[1]==.5)
-            assert(goal.count.inkRGB[1]==.8 and goal.textLabel.inkRGB[3]==.8)
+            styled(goal.count,"rowSub") styled(goal.textLabel,"rowSub")
             s:AreaHover(42)
-            assert(r.textLabel.inkRGB[2]==.93 and goal.count.inkRGB[1]==1 and r.prefix.inkRGB[2]==.827)
+            assert(r.textLabel.inkRGB[2]==.93)
+            styled(goal.count,"rowSub") styled(r.prefix,"rowSub")
             s:AreaHover(nil)
-            assert(r.textLabel.inkRGB[2]==.75 and goal.count.inkRGB[1]==.8 and r.prefix.inkRGB[2]==.659)
+            assert(r.textLabel.inkRGB[2]==.75)
+            styled(goal.count,"rowSub") styled(r.prefix,"rowSub")
             GetDifficultyColor=old
         end
-        assert(s.rows[1].count.point[2]==s.rows[1] and s.rows[1].count.point[4]==90.5)
-        assert(s.rows[3].count.point[2]==s.rows[3] and s.rows[3].count.point[4]==76.5)
-        near(r.textLabel.point[4],45.5)
-        near(goal.textLabel.point[4],57.5)
+        assert(s.rows[1].count.point[2]==s.rows[1] and s.rows[1].count.point[4]==92)
+        assert(s.rows[3].count.point[2]==s.rows[3] and s.rows[3].count.point[4]==78)
+        near(r.textLabel.point[4],47)
+        near(goal.textLabel.point[4],59)
         near(goal.prefix.point[4],r.textLabel.point[4])
         near(s.rows[1].icon.point[4],r.check.point[4])
         near(s.rows[1].icon.point[5],s.rows[1].fold.point[5])
         near(goal.count.point[4],-5)
-        near(goal.textLabel.font[2],12)
-        near(r.textLabel.font[2],13)
+        near(goal.textLabel.font[2],DFUI.Typography.style.rowSub.size)
+        near(r.textLabel.font[2],DFUI.Typography.style.rowMain.size)
         assert(not r.glow:IsShown() and not s.tip:IsShown())
         -- Overlapping points share the decoration only. A distant objective keeps its own ring.
         do
@@ -2042,9 +2052,9 @@ do
             ChatFrameEditBox=chat
             pfQuestCompat.InsertQuestLink=nil
             fire(r,"OnMouseDown")
-            near(r.textLabel.point[4],46.5)
+            near(r.textLabel.point[4],48)
             fire(r,"OnLeave")
-            near(r.textLabel.point[4],45.5)
+            near(r.textLabel.point[4],47)
         end
         flush()
         do
@@ -2110,12 +2120,27 @@ do
             for _,i in ipairs({1,3,4,5}) do
                 local f=d.fields[i]
                 assert(f.inkRGB[1]==0 and f.inkRGB[2]==0 and f.inkRGB[3]==0)
-                if i==1 or i==3 then
-                    assert(f.inkShadow[1]==.49 and f.inkShadow[2]==.35 and f.inkShadow[3]==.05)
-                    assert(f.inkOffset[1]==1 and f.inkOffset[2]==-1)
-                else
-                    assert(f.inkShadow[4]==0 and f.inkOffset[1]==0 and f.inkOffset[2]==0)
+                local role=DFUI.Typography.style[i==1 and "inkTitle" or i==3 and "inkSection" or "inkBody"]
+                assert(f.font[2]==role.size and f.font[3]=="" and f.inkOffset[1]==0 and f.inkOffset[2]==0)
+            end
+            do
+                -- 按钮四种状态：默认、悬停、禁用，以及放弃任务的危险色。
+                local T=DFUI.Typography
+                local function check(b,role,state,flags)
+                    local x,y,z=T.Color(role,state)
+                    local c,font=b.label.inkRGB,b.label.font
+                    assert(c[1]==x and c[2]==y and c[3]==z and font[2]==T.body and font[3]==flags,role..(state or ""))
+                    assert(b.label.inkOffset[1]==1)
                 end
+                check(d.back,"button",nil,"OUTLINE")
+                fire(d.back,"OnEnter") check(d.back,"button","hover","OUTLINE")
+                fire(d.back,"OnLeave") check(d.back,"button",nil,"OUTLINE")
+                check(d.buttons.abandon,"danger",nil,"OUTLINE")
+                d.buttons.abandon:SetEnabledDF(false) check(d.buttons.abandon,"danger","disabled","")
+                d.buttons.abandon:SetEnabledDF(true) check(d.buttons.abandon,"danger",nil,"OUTLINE")
+                check(host.filterButton,"value",nil,"")
+                assert(fs.font[2]==T.style.value.size and fs.font[3]=="" and fs.inkRGB[1]==1)
+                assert(menu.items[1].label.font[3]=="" and menu.items[1].label.inkRGB[3]==1)
             end
             assert(d.fields[5].text=="·  Collect" and d.goals[1].count.text=="2/7")
             do
@@ -2736,7 +2761,7 @@ do
             s:Populate(groups,true)
             assert(findRow(605) and not findRow(606))
             local zh=GetLocale()=="zhCN" or GetLocale()=="zhTW"
-            near(findRow(601,true).textLabel.font[2],zh and 11.5 or 12)
+            near(findRow(601,true).textLabel.font[2],DFUI.Typography.style.rowSub.size)
             assert(findRow(601,true).count.text=="7/12" and findRow(601,true).textLabel.text=="Collect")
             fire(s.list,"OnMouseWheel",-1)
             assert(findRow(606) and findRow(606,true))

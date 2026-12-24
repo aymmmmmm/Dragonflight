@@ -193,7 +193,7 @@ function skin.ListEntry(b)
 end
 function skin.MenuEntry(b)
     skin.ListEntry(b)
-    b.text:SetFont(DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(DFUI.Typography.dense),"")
+    b.text:SetFont(DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(DFUI.Typography.style.option.size),"")
     DFUI.Typography.Shadow(b.text)
     b.dfMenuCheck=corner(b,"menu-check","LEFT",6,0,15,14)
     b.dfMenuCheck:Hide()
@@ -268,7 +268,7 @@ function skin.Tab(b,active)
     b.tabRight:SetHeight(active and 26 or 23)
     b.text:ClearAllPoints()
     b.text:SetPoint("CENTER",b,"BOTTOM",0,active and 13 or 11)
-    b.text:SetTextColor(unpack(active and DFUI.Typography.white or DFUI.Typography.gold))
+    DFUI.tools.ButtonRole(b,"subTab",active)
 end
 
 function skin.WindowButton(b,name)
@@ -431,7 +431,7 @@ function skin.Slider(w)
     if w.dfThumb then return end
     w:SetBackdrop(nil)
     if w.valueText then
-        w.valueText:SetFont(DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(DFUI.Typography.number),"")
+        w.valueText:SetFont(DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(DFUI.Typography.style.value.size),"")
         DFUI.Typography.Shadow(w.valueText)
     end
     local left=corner(w,"slider-left","LEFT",0,0,11,17)

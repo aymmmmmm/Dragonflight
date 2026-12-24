@@ -77,7 +77,7 @@ local function update(btn,data,icons,reagents)
     if item and not A.counts then countBags() end
     if item and A.counts[item]~=false then
         if not data.count then
-            data.count=btn:CreateFontString(nil,"OVERLAY","NumberFontNormal")
+            data.count=DFUI.Typography.Apply(btn:CreateFontString(nil,"OVERLAY"),"count")
             data.count:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",-2,2)
         end
         data.count:SetText(A.counts[item] or 0)

@@ -2042,11 +2042,12 @@ do
         call(sb.searchBox,"OnTextChanged")
     end
     local function mouse(event) call(owner,event,"LeftButton") end
-    local function ink(fs,r,g,b)
+    local function ink(fs,role)
+        local r,g,b=DFUI.Typography.Color(role)
         assert(fs.r==r and fs.g==g and fs.b==b,"unexpected spellbook text colour")
     end
     local function checkShadow()
-        assert(first.name.shadowAlpha==.8 and first.name.fontSize==14 and first.name.sx==1 and first.name.sy==-1)
+        assert(first.name.shadowAlpha==1 and math.abs(first.name.fontSize-DFUI.Typography.style.rowMain.size/.9)<.01 and first.name.sx==1 and first.name.sy==-1)
         assert(first.textBg1.opacity==1 and first.textBg2.opacity==1)
     end
     function first.icon:SetWidth(w) error("hover resized the icon") end
@@ -2121,7 +2122,7 @@ do
         sb:UpdateSpellDisplay()
         assert(first.activeRim:IsShown())
     end
-    ink(first.rank,.25,.12,0)
+    ink(first.rank,"inkBody")
     assert(first.rank.content=="Rank 2 · Frost" and first.sourceSpell.nextRankLevel==40,first.rank.content)
     sub="等级 2"
     dirty(62)
@@ -2152,9 +2153,11 @@ do
     query("Aura")
     assert(not first.activeRim:IsShown())
     assert(first.border:IsShown() and string.find(first.border.texture,"spellbook_retail_parts.blp",1,true))
-    ink(first.name,1,.82,0)
-    ink(first.passive,.25,.12,0)
-    ink(first.racial,.25,.12,0)
+    -- 已学会的技能名金色，可学未学的白色
+    do local c=first.isUnlearned and DFUI.Typography.white or DFUI.Typography.gold
+        assert(first.name.r==c[1] and first.name.g==c[2] and first.name.b==c[3],"unexpected spellbook name colour") end
+    ink(first.passive,"inkBody")
+    ink(first.racial,"inkBody")
     checkShadow()
     assert(first.border.width==70 and first.border.height==65 and first.border.layer=="ARTWORK")
     assert(first.border.x==1.5 and first.border.y==0 and first.border.uvTop==113/256 and first.border.uvLeft==1/256)
@@ -2175,8 +2178,8 @@ do
     assert(not first.highlight:IsShown() and not first.pushedFlash:IsShown())
     assert(first.textBg1.opacity==0 and first.textBg2.opacity==0)
     assert(first.rank.content=="未学 · 需 30 级")
-    ink(first.name,.25,.12,0)
-    ink(first.rank,.25,.12,0)
+    ink(first.name,"inkBody")
+    ink(first.rank,"inkBody")
     assert(first.name.sx==0 and first.name.sy==0)
     assert(first.border:IsShown() and first.border.uvTop==180/256 and first.border.height==59 and not first.activeRim:IsShown() and first.border.layer=="ARTWORK")
     assert(first.border.x==1.5 and first.border.y==-3 and first.border.width==70 and GameTooltip:IsOwned(owner))
@@ -2184,8 +2187,10 @@ do
     function UnitLevel() return 30 end
     assert(sb.UNIT_LEVEL)
     send(sb,"UNIT_LEVEL","player")
-    ink(first.name,1,1,1)
-    ink(first.rank,.25,.12,0)
+    -- 已学会的技能名金色，可学未学的白色
+    do local c=first.isUnlearned and DFUI.Typography.white or DFUI.Typography.gold
+        assert(first.name.r==c[1] and first.name.g==c[2] and first.name.b==c[3],"unexpected spellbook name colour") end
+    ink(first.rank,"inkBody")
     checkShadow()
     assert(first.isUnlearned and not first.highlight:IsShown())
     assert(first.rank.content=="未学 · 等级已达标")
@@ -2199,12 +2204,14 @@ do
     first.sourceSpell.levelReq=0
     sb:UpdateSpellDisplay()
     assert(first.rank.content=="未学习")
-    ink(first.name,.25,.12,0)
+    ink(first.name,"inkBody")
     first.sourceSpell.levelReq=30
     UnitLevel=oldLevel
     query("Renew")
-    ink(first.name,1,.82,0)
-    ink(first.rank,.25,.12,0)
+    -- 已学会的技能名金色，可学未学的白色
+    do local c=first.isUnlearned and DFUI.Typography.white or DFUI.Typography.gold
+        assert(first.name.r==c[1] and first.name.g==c[2] and first.name.b==c[3],"unexpected spellbook name colour") end
+    ink(first.rank,"inkBody")
     assert(first.rank.content=="下一级需 35 级")
     checkShadow()
     log("PASS: Dragonflight spell text, paper shading, level transition and button reuse")
@@ -2388,7 +2395,7 @@ do
         assert(glow.width==66 and glow.opacity==.2 and glow.blend=="ADD")
         local mat=find(function(w) return w.kind=="Button" and w.reagentIndex==1 end)
         local hover=mat.materialHover
-        assert(count:IsVisible() and count.fontSize==14 and count.fontFlags=="OUTLINE")
+        assert(count:IsVisible() and math.abs(count.fontSize-DFUI.Typography.style.value.size/.85)<.01 and count.fontFlags=="")
         assert(count.at=="TOPLEFT" and count.edge=="BOTTOMLEFT")
         assert(count.to.to==output and count.to.edge=="RIGHT" and count.x==0 and count.y==-3)
         assert(hover.layer=="BACKGROUND" and not hover.blend and hover.opacity==.5 and string.find(hover.texture,"row-hover.tga",1,true) and not hover:IsShown())
@@ -2412,10 +2419,10 @@ do
         quality=""
         low,high=100,120
         refresh()
-        assert(count.content=="×100-120" and count.fontSize==14 and count:IsVisible())
+        assert(count.content=="×100-120" and math.abs(count.fontSize-DFUI.Typography.style.value.size/.85)<.01 and count:IsVisible())
         low,high=3,3
         refresh()
-        assert(count.content=="×3" and count.fontSize==14 and count:IsVisible())
+        assert(count.content=="×3" and math.abs(count.fontSize-DFUI.Typography.style.value.size/.85)<.01 and count:IsVisible())
         low,high=1,1
         refresh()
         assert(not count:IsShown())
@@ -2685,7 +2692,7 @@ do
     assert(not first:IsShown() and tip.reads==0)
     local empty=find(function(w) return w.parent==sb.pageText.parent and w.heading and w.detail end)
     assert(empty:IsShown() and empty.heading.content=="没有匹配的技能" and not sb.pageText:IsShown())
-    assert(empty.heading.fontSize==16 and empty.detail.fontSize==14 and string.find(empty.detail.content,"保留筛选"))
+    assert(math.abs(empty.heading.fontSize-DFUI.Typography.style.inkSection.size/.9)<.01 and math.abs(empty.detail.fontSize-DFUI.Typography.style.inkBody.size/.9)<.01 and string.find(empty.detail.content,"保留筛选"))
     call(sb.descCheck,"OnClick")
     assert(empty.heading.content=="正在搜索技能说明…" and empty.detail.content=="")
     tick(sb.descriptionWorker,0.016)
@@ -2723,7 +2730,7 @@ do
     query("New talent")
     assert(first.talent and first.levelReq==15 and first.talent.pointsInTree==5)
     assert(first.rank.content=="本系还需投入 1 点" and not first.meetsLevel)
-    assert(first.name.r==.25 and first.name.g==.12 and first.name.sx==0 and first.textBg1.opacity==0)
+    assert(first.name.r==DFUI.Typography.style.inkBody.color[1] and first.name.g==DFUI.Typography.style.inkBody.color[2] and first.name.sx==0 and first.textBg1.opacity==0)
     call(first.iconBtn,"OnEnter")
     assert(lines["先将「Root」加满"] and not lines["可用天赋点 0"])
     hasPrereq=1
@@ -3324,8 +3331,8 @@ do
     end
     do
         local item,line,row=box.items[1],box.lines[1],box.buttons[1]
-        assert(box.width==350 and box.title.fontSize==16 and box.status.fontSize==11)
-        assert(line.fontSize==13 and line.count.fontSize==12 and line.status.fontSize==11)
+        assert(box.width==350 and box.title.fontSize==DFUI.Typography.style.windowTitle.size and box.status.fontSize==DFUI.Typography.style.note.size)
+        assert(line.fontSize==DFUI.Typography.style.rowMain.size and line.count.fontSize==DFUI.Typography.style.rowSub.size and line.status.fontSize==DFUI.Typography.style.rowSub.size)
         assert(line.count.at=="RIGHT" and line.count.to==line.status and line.count.edge=="LEFT")
         assert(box.title.content=="追踪配方（2）" and box.heading.content=="材料合计（1）")
         assert(row.count.at=="CENTER" and row.count.to==row.count.parent and row.count.parent.bg.fillAlpha==.85)
@@ -3351,7 +3358,7 @@ do
         assert(GameTooltip.content==item.name and line.nameHit:GetScript("OnDragStart")==box:GetScript("OnDragStart"))
         item.name,item.need,row.entry.amount=name,6,amount
         box:Render()
-        assert(not line.nameHit:IsShown() and not GameTooltip:IsShown() and row.count.fontSize==12)
+        assert(not line.nameHit:IsShown() and not GameTooltip:IsShown() and row.count.fontSize==DFUI.Typography.style.value.size)
         assert(line.status.content=="足够" and line.status.g>line.status.r and line.statusBg:IsShown())
         item.need=need
         box:Render()
@@ -3719,7 +3726,7 @@ do
     assert(button.arrow.width==10 and button.arrow.height==12 and not button.gear and not button.badge)
     assert(reset.width==23 and reset.height==23 and reset.parent==button)
     assert(reset.at=="LEFT" and reset.to==button and reset.edge=="RIGHT" and reset.x==4 and reset.y==0)
-    assert(button.x==(reset:IsShown() and -57 or -30) and button.y==-1 and button.label.fontSize==14 and button.label.blackShadow)
+    assert(button.x==(reset:IsShown() and -57 or -30) and button.y==-1 and math.abs(button.label.fontSize-DFUI.Typography.style.value.size/.9)<.01 and button.label.blackShadow)
     function reset:SetParent(parent) self.parent=parent end
     local cap=find(function(f) return f.parent==button and f.layer=="BACKGROUND" and f.x==0 and f.y==0 end)
     assert(cap.width==12 and cap.height==6 and string.find(cap.texture,"filter_up.tga",1,true))
@@ -3729,7 +3736,7 @@ do
     assert(menu.parent==cover and ranks.parent==menu and desc.parent==menu and missing.parent==menu)
     do
         local mats=labeled("有材料")
-        assert(mats.hit[2]==-122 and mats.hit[3]==-3 and mats.hit[4]==-3 and mats.label.fontSize==15)
+        assert(mats.hit[2]==-122 and mats.hit[3]==-3 and mats.hit[4]==-3 and math.abs(mats.label.fontSize-DFUI.Typography.style.check.size/.85)<.01)
         assert(mats.areaGlow.width==148 and mats.areaGlow.height==26)
         for _,cb in ipairs({mats,passive}) do
             assert(cb.label.fontFlags=="" and cb.label.blackShadow and cb.label.sy==-1)
@@ -3740,7 +3747,7 @@ do
         end
     end
     for _,cb in ipairs({passive,ranks,desc,missing}) do
-        assert(cb.areaGlow.width==192 and cb.areaGlow.height==26 and cb.label.fontSize==14)
+        assert(cb.areaGlow.width==192 and cb.areaGlow.height==26 and math.abs(cb.label.fontSize-DFUI.Typography.style.check.size/.9)<.01)
         function cb:SetChecked(value) self.checked=value end
     end
     send(sb,"SPELLS_CHANGED")
@@ -3925,7 +3932,7 @@ do
         local expand,reset,mats=labeled("展开全部"),labeled("清除筛选"),labeled("有材料")
         local notice=reset.to
         assert(expands==0 and toggle:IsShown() and reset:IsShown() and expand:IsShown())
-        assert(notice:IsShown() and notice.heading.fontSize==16 and notice.detail.fontSize==15)
+        assert(notice:IsShown() and math.abs(notice.heading.fontSize-DFUI.Typography.style.groupTitle.size/.85)<.01 and math.abs(notice.detail.fontSize-DFUI.Typography.style.body.size/.85)<.01)
         assert(string.find(notice.detail.content,"保留搜索词") and reset.x-expand.x-expand.width==8)
         if mode=="TRADE_SKILL" then
             call(mats,"OnClick")
@@ -4018,7 +4025,7 @@ do
     assert(DFUI_FriendRow1.icon:IsShown() and DFUI_FriendRow1.iconRim:IsShown())
     assert(DFUI_FriendRow1.title:GetHeight()==19 and DFUI_FriendRow1.job:GetText()=="")
     assert(DFUI_FriendRow1.zoneText:GetText()=="离线")
-    assert(DFUI_FriendRow1.title.fontSize==14 and DFUI_FriendRow1.zoneText.fontSize==DFUI.Typography.dense)
+    assert(DFUI_FriendRow1.title.fontSize==DFUI.Typography.style.rowMain.size and DFUI_FriendRow1.zoneText.fontSize==DFUI.Typography.style.rowSub.size)
     assert(DFUI_FriendRow1.y==-30 and DFUI_FriendRow9:IsVisible() and not DFUI_FriendRow10:IsShown())
     assert(-DFUI_FriendRow9.y+DFUI_FriendRow9:GetHeight()<=DFUI_FriendsInset:GetHeight()-4)
     for i=1,11 do call(DFUI_FriendRow1,"OnMouseWheel",-1) end
@@ -4057,13 +4064,13 @@ do
     check(DFUI_WhoRow1.class,"HUNTER")
     check(DFUI_GuildRow1.title,"MAGE")
     check(DFUI_GuildRow2.class,"MAGE",.8)
-    assert(DFUI_WhoRow2.title.r==.94 and DFUI_WhoRow1.lvl.r==.94 and DFUI_WhoRow1.lvl.g==.87)
+    assert(DFUI_WhoRow2.title.r==1 and DFUI_WhoRow2.title.g==.83 and DFUI_WhoRow1.lvl.r==DFUI.Typography.style.rowSub.color[1] and DFUI_WhoRow1.lvl.g==DFUI.Typography.style.rowSub.color[2])
     N.state.before.Chat.playerColors=false
     assert(N:SocialColorsEnabled())
     N.state.before.Chat.playerColors=nil
     DFUI:SetTempDB("Chat","playerColors",true)
     DFUI:SetTempDB("Colors","colorMage",{1,0,0})
-    assert(tonumber(DFUI_FriendRow1.lc:GetText())==52 and DFUI_FriendRow1.icon:IsShown() and DFUI_FriendRow1.lc.r==.94)
+    assert(tonumber(DFUI_FriendRow1.lc:GetText())==52 and DFUI_FriendRow1.icon:IsShown() and DFUI_FriendRow1.lc.r==DFUI.Typography.style.rowSub.color[1])
     check(DFUI_GuildRow1.class,"MAGE")
     online=false
     now=now+1
@@ -4073,7 +4080,7 @@ do
     DFUI:SetTempDB("Chat","playerColors",false)
     check(DFUI_WhoRow1.title,"HUNTER")
     DFUI:SetTempDB("Social","classColors",false)
-    assert(DFUI_WhoRow1.title.r==.94 and DFUI_GuildRow1.class.r==.94 and DFUI_FriendRow1.title.g==1)
+    assert(DFUI_WhoRow1.title.g==.83 and DFUI_GuildRow1.class.g==.83 and DFUI_FriendRow1.title.g==1)
     assert(not N:On(18))
     DFUI:SetTempDB("Social","classColors",true)
     log("PASS: Social class colours with external chat, neutral levels, palette changes, offline friends and opt-out")

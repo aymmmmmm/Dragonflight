@@ -98,6 +98,9 @@ local config={
 local N={Own=function() return true end,On=function() return true end,Turtle=function() return turtle end}
 function N:Login(fn) self.run=fn end
 DFUI={Tweaks=N,tempDB={Nameplates=config},PlateSettings={FontPath=noop,BarPath=noop},NewDefaults=noop,NewMod=noop}
+DFUI_FONT_PATHS={BigNoodleTitling="Interface\\AddOns\\Dragonflight\\media\\fnt\\BigNoodleTitling.ttf"}
+function DFUI:GetEnv() return _G end
+dofile("core/typography.lua")
 DFUI.ItemArt={Icon=function(t) t:SetTexCoord(4/64,60/64,4/64,60/64) end}
 DFUI.MeasureWidth=function(value,font,size) return string.len(value)*size*.5 end
 DFUI_Libs={libtipscan={GetScanner=function() return scan end}}

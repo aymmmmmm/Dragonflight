@@ -113,18 +113,13 @@ DFUI:NewMod("Menu", 1, function()
             b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
             b.dfHighlight:SetAlpha(spec[3] and 1 or .65)
         end
-        local function normal()
-            b.text:SetTextColor(unpack(typeface.gold))
-            release()
-        end
-        b:SetScript("OnEnter", function() b.text:SetTextColor(1, .94, .72) end)
-        b:SetScript("OnLeave", normal)
+        b:SetScript("OnLeave", release)
         HookScript(b, "OnMouseDown", function()
             b.text:SetPoint("CENTER", b, "CENTER", 1, -1)
             b.dfHighlight:SetAlpha(.15)
         end)
         HookScript(b, "OnMouseUp", release)
-        HookScript(b, "OnHide", normal)
+        HookScript(b, "OnHide", release)
         b:SetScript("OnClick", spec[2])
         return b
     end
@@ -154,8 +149,8 @@ DFUI:NewMod("Menu", 1, function()
 
     menu:SetScript("OnShow", function()
         local font = T.GUIFont()
-        local size = math.min(18, math.max(11, T.ScaledSize(typeface.dense)))
-        title:SetFont(font, math.min(16, math.max(12, T.ScaledSize(typeface.body))), "")
+        local size = math.min(18, math.max(11, T.ScaledSize(typeface.body)))
+        title:SetFont(font, math.min(16, math.max(12, T.ScaledSize(typeface.title))), "")
         for _, b in ipairs(buttons) do
             b.text:SetFont(font, typeface.Fit(b.text:GetText(), b:GetWidth()-12, font, size, "", 11), "")
         end

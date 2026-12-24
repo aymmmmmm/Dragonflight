@@ -10,7 +10,7 @@ DFUI:NewMod("Gui-assist", 3, function()
     local L = DFUI.Assist.L
 
     local DESC_COLOR = DFUI.Typography.hint
-    local GOLD = { 1, 0.82, 0 }
+    local GOLD = DFUI.Typography.gold
     local PANEL_WIDTH = 680
     local PANEL_INSET = 15
     local ROW_H = math.max(34, SS(12)+12)
@@ -160,7 +160,7 @@ DFUI:NewMod("Gui-assist", 3, function()
             if work and work:GuardChoice("Assist","masterOn",this:GetChecked() and true or false) then return end
             DFUI.Assist:SetEnabled("masterOn", this:GetChecked())
         end)
-        paused=T.CreateFont(panel,12,"",{1,.65,.27},"LEFT")
+        paused=T.CreateFont(panel,12,"",DFUI.Typography.orange,"LEFT")
         paused:SetPoint("LEFT",master.label,"RIGHT",16,0)
         yPos = yPos + 36
 
@@ -176,7 +176,7 @@ DFUI:NewMod("Gui-assist", 3, function()
 
                 local heading=T.CreateGroupTitle(catPanel,grp.title,PANEL_INSET)
                 if grp.prefix=="quest" then
-                    local alt=T.CreateFont(catPanel,12,zh and "按住 Alt 暂停" or "Hold Alt to pause",DESC_COLOR,"LEFT")
+                    local alt=T.CreateText(catPanel,"note",zh and "按住 Alt 暂停" or "Hold Alt to pause","LEFT")
                     alt:SetPoint("LEFT",heading,"RIGHT",12,0)
                 end
 

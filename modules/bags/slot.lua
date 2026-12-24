@@ -2,10 +2,9 @@ local I=DFUI.Inventory
 local art=DFUI.ItemArt
 I.art=DFUI:GetInfoOrCons("tex").."bags\\"
 local function mark(btn,pos,x,color,y)
-    local text=btn:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    local text=DFUI.Typography.Apply(btn:CreateFontString(nil,"OVERLAY"),"count")
     text:SetPoint(pos,btn,pos,x,y or 1)
     text:SetTextColor(unpack(color))
-    text:SetShadowOffset(1,-1)
     return text
 end
 
@@ -152,8 +151,7 @@ local function createArchive(window,name)
     local btn=CreateFrame("Button",name,window)
     btn.iconDF=btn:CreateTexture(nil,"ARTWORK")
     btn.iconDF:SetAllPoints(btn)
-    btn.amount=mark(btn,"BOTTOMRIGHT",-2,{1,1,1},2)
-    DFUI.Typography.Count(btn.amount)
+    btn.amount=mark(btn,"BOTTOMRIGHT",-2,DFUI.Typography.white,2)
     btn:SetScript("OnEnter",function()
         local s=btn.record
         if not s then return end
@@ -208,8 +206,8 @@ function I:Slot(window,s,index,lookupOnly)
     btn.zone:SetBlendMode("ADD")
     btn.zone:Hide()
     self:CreateMarkers(window,btn)
-    if window==self.pack then btn.unknownPrice=mark(btn,"TOPLEFT",2,{1,.83,.18}) end
-    btn.guard=mark(btn,"TOPRIGHT",-1,{.45,.8,1})
+    if window==self.pack then btn.unknownPrice=mark(btn,"TOPLEFT",2,DFUI.Typography.selected) end
+    btn.guard=mark(btn,"TOPRIGHT",-1,DFUI.Typography.blue)
     window.buttons[key]=btn
     return btn
 end

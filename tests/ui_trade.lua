@@ -219,19 +219,19 @@ for _,btn in ipairs({TradeFrameTradeButton,TradeFrameCancelButton}) do
     btn:Enable()
     call(btn,"OnUpdate",.01)
     assert(hover.alpha==1)
-    assert(btn.label.size==14 and btn.label.flags=="")
+    assert(btn.label.size==13 and btn.label.flags=="OUTLINE")
     local original=btn:GetText()
     btn:SetText("较长交易文字")
     call(btn,"OnUpdate",.01)
-    assert(btn.label.size<14 and btn.label.flags=="")
+    assert(btn.label.size<13 and btn.label.flags=="OUTLINE")
     btn:SetText(original)
     call(btn,"OnUpdate",.01)
-    assert(btn.label.size==14 and btn.label.flags=="")
+    assert(btn.label.size==13 and btn.label.flags=="OUTLINE")
 end
 for _,side in ipairs({"Player","Recipient"}) do
     local player=side=="Player"
     local first="Trade"..side.."Item"
-    assert(_G["TradeFrame"..side.."EnchantText"].size==13)
+    assert(_G["TradeFrame"..side.."EnchantText"].size==DFUI.Typography.style.note.size)
     top(_G[first..1],player and 14 or 182,-89)
     top(_G["TradeHighlight"..side],player and 6 or 176,-85)
     local highlight=_G["TradeHighlight"..side.."Enchant"]
@@ -298,7 +298,7 @@ link,target,enchant="|cff0070dd|Hitem:100|h[Mine]|h|r",2,"Enchant"
 refresh()
 assert(TradePlayerItem1Name.color[3]==1 and TradeRecipientItem1Name.color[1]==.1)
 assert(not TradePlayerItem1ItemButton.dfuiBorder.hidden and not TradeRecipientItem1ItemButton.dfuiBorder.hidden)
-assert(not TradePlayerItem7Name.color and not TradePlayerItem7ItemButton.dfuiBorder.hidden)
+assert(TradePlayerItem7Name.color[1]==DFUI.Typography.style.rowMain.color[1] and TradePlayerItem7Name.color[3]==DFUI.Typography.style.rowMain.color[3] and not TradePlayerItem7ItemButton.dfuiBorder.hidden)
 local function checkSlot(id,key)
     local t=_G[id.."ItemButton"].dfuiBorder
     assert(_G[id.."ItemButton"].normal:GetAlpha()==0)

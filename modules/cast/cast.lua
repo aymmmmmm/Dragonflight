@@ -6,7 +6,7 @@ DFUI:NewDefaults("Cast", {
     showShadow = {true, "checkbox", nil, nil, "施法条基础", 4, "显示施法条下方的阴影", nil, nil},
     barWidth = {200, "slider", {120, 350, 1}, nil, "施法条基础", 5, "更改施法条宽度", nil, nil},
     barHeight = {16, "slider", {10, 30, 1}, nil, "施法条基础", 6, "更改施法条高度", nil, nil},
-    castFont = {"FRIZQT__.TTF", "dropdown", {
+    castFont = {"BigNoodleTitling", "dropdown", {
         "FRIZQT__.TTF",
         "Expressway",
         "Homespun",
@@ -74,7 +74,7 @@ local function newCastBar()
             alphaSpeed       = 3.0,
             flashSpeed       = 5.0,
             holdTimeDuration = 1,
-            font             = "Fonts\\FRIZQT__.TTF",
+            font             = DFUI.Typography.face,
             fontSizeName     = 12,
             fontSizeTime     = 12,
             textColorName    = { r = 1, g = 1, b = 1 },

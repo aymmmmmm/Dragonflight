@@ -35,8 +35,8 @@ function qa.bind(pane,bg)
         assert(pane.width==202 and self.anchor=="RIGHT" and self.relativeTo==pane and self.relativePoint=="LEFT")
         assert(self.x==-6 and self.y==0 and not self.mouse and self.level==pane.level+8)
         assert(self.title.x==12 and self.title.y==-13 and self.title.red==1 and self.title.green==.82)
-        local font=DFUI.Typography.Character
-        assert(self.tag.fontSize==(GetLocale()=="zhCN" and 11 or font.detail) and self.title.fontPath==font.face)
+        local size=DFUI.Typography.style.note.size
+        assert(self.tag.fontSize==size and self.title.fontPath==DFUI.Typography.face)
         assert(self.width>=251 and self.width<=338-6 and height<=UIParent:GetHeight(),d.label.." size "..self.width.."x"..height)
         assert(bg.width<=UIParent:GetWidth() and bg.height<=UIParent:GetHeight())
         -- All offsets are logical. Round only after projecting onto the display.
@@ -55,7 +55,7 @@ function qa.bind(pane,bg)
             end
             assert(c.rule:IsShown()==(line.divider and true or false))
             assert(c.left.x==13 and c.right.x==-13 and c.left.y==-y and c.right.y==-y)
-            assert(c.left.fontSize==font.detail and c.right.fontSize==font.detail)
+            assert(c.left.fontSize==size and c.right.fontSize==size)
             local room=self.width-26-c.left:GetStringWidth()-c.right:GetStringWidth()
             if line.middle then
                 local gap=-c.middle.x
@@ -94,7 +94,7 @@ function qa.design(p,data,on)
     local safe=on and current or other
     local risk=on and other or current
     assert(safe.middle.content=="免暴" and safe.right.content=="免碾压" and safe.right.green==1)
-    assert(risk.middle.content=="2%" and risk.right.content=="15%" and risk.right.green==.64)
+    assert(risk.middle.content=="2%" and risk.right.content=="15%" and risk.right.green==.4)
     assert(rows[4].rule:IsShown() and rows[4].left.content=="防御免暴需 440 点" and rows[4].right.content=="还差 50 点")
     local armor,hit,block,hp=data["护甲"].summary,data["近战命中"].summary,data["格挡"].summary,data["生命值"].summary
     assert(armor[1].value=="56.45%" and armor[2].value=="57.57%" and armor[3].value=="约掉 4355 血")

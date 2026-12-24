@@ -15,11 +15,12 @@ local body = {
     "QuestDetailItemChooseText", "QuestDetailItemReceiveText", "QuestDetailSpellLearnText",
     "QuestRewardItemChooseText", "QuestRewardItemReceiveText", "QuestRewardSpellLearnText",
 }
+local titles = {QuestTitleText = true, QuestRewardTitleText = true, QuestProgressTitleText = true}
 local function prepareText()
     for _, name in ipairs(headings) do
         local title = getglobal(name)
         if title then
-            DFUI.StyleQuestInk(title, true)
+            DFUI.StyleQuestInk(title, titles[name] and "inkTitle" or "inkSection")
             title:SetWidth(285)
             title:SetHeight(0)
         end
@@ -108,8 +109,7 @@ local function styleItem(item)
     local label = getglobal(item:GetName() .. "Name")
     if label then
         label:SetWidth(89)
-        label:SetTextColor(1, 1, 1)
-        DFUI.Typography.Shadow(label)
+        DFUI.Typography.Apply(label, "rowMain")
     end
 end
 

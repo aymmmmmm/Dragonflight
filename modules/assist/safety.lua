@@ -5,7 +5,7 @@
 -- 呼吸沿用游戏原生 MirrorTimer 条，只追加阈值警报。
 ----------------------------------------------------------------------
 
-local L = DFUI.Assist.L
+local L, T = DFUI.Assist.L, DFUI.Typography
 
 ----------------------------------------------------------------------
 -- 区域推荐等级表（英文区域名，源自 Hardcore.lua HC_ZONE_LEVELS）
@@ -92,7 +92,7 @@ DFUI.Assist:register({
             elseif pct <= 0.25 then
                 if not hp.crit then
                     hp.crit = true
-                    DFUI.Assist.Alert(L["aHP25"], 1, 0.1, 0.1, "critical")
+                    DFUI.Assist.Alert(L["aHP25"], T.red[1], T.red[2], T.red[3], "critical")
                     DFUI.Assist.SetDangerFlash("health", true)
                 end
             else
@@ -100,7 +100,7 @@ DFUI.Assist:register({
                 local now = GetTime()
                 if now - hp.last40 > 5 then
                     hp.last40 = now
-                    DFUI.Assist.Alert(L["aHP40"], 1, 0.2, 0.2, "warning")
+                    DFUI.Assist.Alert(L["aHP40"], T.orange[1], T.orange[2], T.orange[3], "warning")
                 end
                 if hp.crit then hp.crit = false; DFUI.Assist.SetDangerFlash("health", false) end
             end
@@ -156,7 +156,7 @@ DFUI.Assist:register({
         if pct < 0.33 then
             if not br.crit then
                 br.crit = true
-                DFUI.Assist.Alert(L["aBreathCrit"], 1, 0.3, 0, "critical")
+                DFUI.Assist.Alert(L["aBreathCrit"], T.red[1], T.red[2], T.red[3], "critical")
                 DFUI.Assist.SetDangerFlash("breath", true)
             end
             br.critT = br.critT + 0.1
@@ -167,7 +167,7 @@ DFUI.Assist:register({
         elseif pct < 0.5 then
             if not br.half then
                 br.half = true
-                DFUI.Assist.Alert(L["aBreathHalf"], 1, 0.8, 0, "warning")
+                DFUI.Assist.Alert(L["aBreathHalf"], T.gold[1], T.gold[2], T.gold[3], "warning")
             end
             DFUI.Assist.SetDangerFlash("breath", false)
         else
@@ -209,7 +209,7 @@ DFUI.Assist:register({
                     else tag = L["tagElite"] end
                     DFUI.Assist.Alert(
                         string.format(L["aEliteFmt"], UnitName("target") or "?", tag),
-                        1, 0.5, 0, "warning")
+                        T.orange[1], T.orange[2], T.orange[3], "warning")
                 end
             end
         end,
@@ -237,7 +237,7 @@ local function CheckZone()
         lastZoneAlert = now
         DFUI.Assist.Alert(
             string.format(L["aZoneFmt"], zone, info.min, info.max),
-            1, 0.5, 0, "warning")
+            T.orange[1], T.orange[2], T.orange[3], "warning")
     end
 end
 

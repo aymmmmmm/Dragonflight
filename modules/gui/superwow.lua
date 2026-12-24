@@ -328,7 +328,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
     local PANEL_INSET = 15
     local ITEM_HEIGHT = 34
     local DESC_COLOR = DFUI.Typography.hint
-    local GOLD_COLOR = {1, 0.82, 0}
+    local GOLD_COLOR = DFUI.Typography.gold
 
     local CreateCategoryPanel = DFUI.gui.SettingsSkin.Group
 
@@ -355,7 +355,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
     -- Create a slider row inside a category panel, returns slider and inner yOffset consumed
     local function AddSliderRow(catPanel, innerY, key, label, desc, minVal, maxVal, step, fmt, onChanged)
         -- label space above slider
-        local labelGap = math.max(18,SS(12)+3)
+        local labelGap = math.max(18,SS(DFUI.Typography.style.body.size)+3)
         local slider = DFUI.tools.CreateIndiSlider(catPanel, nil, label, minVal, maxVal, step)
         slider:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -(innerY + labelGap))
         slider:SetValue(DFUI:GetTempDB("SuperWoW", key) or minVal)
@@ -368,7 +368,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         local consumed = labelGap + 28
         local r=index.entries["SuperWoW."..key]
         if r.status then
-            r.caption=T.CreateFont(catPanel,12,r.status,GOLD_COLOR,"LEFT")
+            r.caption=T.CreateText(catPanel,"note",r.status,"LEFT")
             r.caption:SetPoint("LEFT",slider.label,"RIGHT",10,0)
         end
         local hover=CreateFrame("Frame",nil,catPanel)
@@ -411,14 +411,14 @@ DFUI:NewMod("Gui-superwow", 3, function()
         local hasSuperWoW = SUPERWOW_VERSION
         -- 首次进入时扩展可能还没就绪。复用状态行，保留后续构建机会。
         if Setup.warning and not hasSuperWoW then return end
-        local statusFont = Setup.status or DFUI.tools.CreateFont(panel, 13, "", DESC_COLOR, "CENTER")
+        local statusFont = Setup.status or T.CreateText(panel, "body")
         statusFont:SetPoint("TOP", panel, "TOP", 0, -yPos)
         if hasSuperWoW then
             statusFont:SetText("SuperWoW v" .. tostring(SUPERWOW_VERSION) .. " 已检测到 · 默认项登录时沿用客户端设置")
-            statusFont:SetTextColor(0.4, 1, 0.4)
+            statusFont:SetTextColor(.4, 1, .4)
         else
             statusFont:SetText("未检测到 SuperWoW — 请在登录器中开启增强模式")
-            statusFont:SetTextColor(1, 0.4, 0.4)
+            statusFont:SetTextColor(1, .4, .4)
         end
         yPos = yPos + 22
 
@@ -427,7 +427,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         yPos = yPos + 18
 
         if not hasSuperWoW then
-            local warnFont = DFUI.tools.CreateFontWarner(panel, 18, "所有功能不可用", {1, 0.5, 0.5}, true)
+            local warnFont = DFUI.tools.CreateFontWarner(panel, 18, "所有功能不可用", DFUI.Typography.red, true)
             Setup.warning=warnFont
             warnFont:SetPoint("TOP", panel, "TOP", 0, -yPos - 40)
             panel:SetHeight(yPos + 96)
@@ -522,7 +522,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         sliderCircle, consumed = AddSliderRow(cat2Panel, iy, "selectionCircleStyle", options.selectionCircleStyle.title, options.selectionCircleStyle.note, 1, 4, 1, "%d")
 
         -- Replace the desc with a dynamic style name
-        circleDescFont = DFUI.tools.CreateFont(cat2Panel, DFUI.Typography.secondary, circleStyles[DFUI:GetTempDB("SuperWoW", "selectionCircleStyle") or 1] or "", DESC_COLOR, "LEFT")
+        circleDescFont = T.CreateText(cat2Panel, "note", circleStyles[DFUI:GetTempDB("SuperWoW", "selectionCircleStyle") or 1] or "", "LEFT")
         circleDescFont:SetPoint("TOPLEFT", cat2Panel, "TOPLEFT", PANEL_INSET, -(iy + consumed))
 
         sliderCircle:SetScript("OnValueChanged", function()
@@ -584,12 +584,9 @@ DFUI:NewMod("Gui-superwow", 3, function()
         cat4Panel:SetPoint("TOP", panel, "TOP", 0, -yPos)
 
         local cat4Title = groupHeader(cat4Panel, "增强功能", "宏、法术链接、鼠标指向目标等客户端增强")
-        local cat4Count = cat4Panel:CreateFontString(nil, "OVERLAY")
-        cat4Count:SetFont(DFUI.tools.GUIFont(), SS(11), "OUTLINE")
-        DFUI.tools.TrackFont(cat4Count)
+        local cat4Count = T.CreateText(cat4Panel, "note")
         cat4Count:SetPoint("LEFT", cat4Panel.groupHelp, "RIGHT", 8, 0)
         cat4Count:SetText("(" .. enhCount .. ")")
-        cat4Count:SetTextColor(DESC_COLOR[1], DESC_COLOR[2], DESC_COLOR[3])
 
         iy = headerHeight
         for _, feat in ipairs(enhFeatures) do

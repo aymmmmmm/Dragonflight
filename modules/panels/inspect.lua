@@ -152,9 +152,12 @@ DFUI:NewMod("Inspect", 5, function()
                 end
                 local hl = tab.GetHighlightTexture and tab:GetHighlightTexture()
                 if hl then hl:SetTexture(nil) end
+                tab._label = tab:GetFontString()
                 DFUI.ApplySubTabSkin(tab)
-                if tab.SetTextColor then tab:SetTextColor(1, 0.82, 0) end
-                if tab.SetDisabledTextColor then tab:SetDisabledTextColor(1, 1, 1) end
+                local style = DFUI.Typography
+                if tab.SetTextColor then tab:SetTextColor(style.Color("subTab")) end
+                if tab.SetHighlightTextColor then tab:SetHighlightTextColor(style.Color("subTab", "hover")) end
+                if tab.SetDisabledTextColor then tab:SetDisabledTextColor(style.Color("subTab", "selected")) end
             end
         end
 
@@ -285,7 +288,7 @@ DFUI:NewMod("Inspect", 5, function()
         local status=CreateFrame("Frame",nil,customBg)
         status:SetAllPoints(customBg)
         status:SetFrameLevel(customBg:GetFrameLevel()+5)
-        local waiting=status:CreateFontString(nil,"OVERLAY","GameFontNormal")
+        local waiting=DFUI.Typography.Apply(status:CreateFontString(nil,"OVERLAY"),"body")
         waiting:SetPoint("CENTER",status,"CENTER",0,0)
         waiting:SetWidth(278)
         waiting:Hide()

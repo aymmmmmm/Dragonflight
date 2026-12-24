@@ -34,7 +34,8 @@ local function mouse(f,on) if on then f:EnableMouse(true) else f:EnableMouse(fal
 local function size(f,w,h) f:SetWidth(w) f:SetHeight(h) end
 local function text(f,value,n,align,color)
     local fs=T.CreateFont(f,n,value,color or P.white,align)
-    fs:SetFont(T.GUIFont(),n,"OUTLINE")
+    fs:SetFont(T.GUIFont(),n,"")
+    P.Shadow(fs)
     fs:SetJustifyH(align or "LEFT")
     fs:SetHeight(n+4)
     return fs
@@ -85,7 +86,8 @@ function M:Panel(parent)
 end
 local function button(f,title,w,h)
     local b=T.CreateButton(f,title,w,h,true,gold)
-    b.text:SetFont(T.GUIFont(),13,"OUTLINE")
+    b.text:SetFont(T.GUIFont(),P.body,"OUTLINE")
+    P.Shadow(b.text)
     return b
 end
 local function updateFace(b)
@@ -194,7 +196,7 @@ local function createRow(w,parent,detail)
     M:Skin(b.bar,"fill")
     b.icon=b:CreateTexture(nil,"ARTWORK")
     b.icon:SetPoint("LEFT",b,"LEFT",0,0)
-    -- The row renderer owns both fonts, including changes of locale and size.
+    -- The row renderer owns the font of both texts, including changes of locale and size.
     b.nameFS=b:CreateFontString(nil,"OVERLAY")
     b.amount=b:CreateFontString(nil,"OVERLAY")
     b.nameFS:SetJustifyH("LEFT")
@@ -279,7 +281,6 @@ local function paint(w,pane,rows,total,seconds,detail)
         end
     end
     local font=T.GUIFont()
-    local numberFont=DFUI_FONT_PATHS["PT-Sans-Narrow-Bold"]
     for i=1,min(limit,count) do
         local index=(i==1 and pinTop) or (i==limit and pinBottom) or i+offset
         local row=rows[index]
@@ -329,33 +330,32 @@ local function paint(w,pane,rows,total,seconds,detail)
         local room=barWidth-5
         local maxValueWidth=min(floor(room*.66),room-38)
         -- Drop optional fields before clipping the primary number. Hover still shows everything.
-        local measured=math.ceil(DFUI.MeasureWidth(amount,numberFont,sizePx,"OUTLINE"))+3
+        local measured=math.ceil(DFUI.MeasureWidth(amount,font,sizePx,"OUTLINE"))+3
         while measured>maxValueWidth and (format>1 or c.mode=="threat") do
-            if DFUI.MeasureWidth(amount,numberFont,9,"OUTLINE")+3<=maxValueWidth then break end
+            if DFUI.MeasureWidth(amount,font,9,"OUTLINE")+3<=maxValueWidth then break end
             if c.mode=="threat" then
                 amount=number(row.value)
             else
                 format=format-1
                 amount=M:Value(c.mode,row,seconds,total,format)
             end
-            measured=math.ceil(DFUI.MeasureWidth(amount,numberFont,sizePx,"OUTLINE"))+3
+            measured=math.ceil(DFUI.MeasureWidth(amount,font,sizePx,"OUTLINE"))+3
             if c.mode=="threat" then break end
         end
         local valueWidth=min(maxValueWidth,measured)
         if valueWidth<6 then valueWidth=floor(room*.48) end
         local labelWidth=room-valueWidth-min(25,max(5,room-valueWidth-95))
-        local amountSize=P.Fit(amount,valueWidth,numberFont,sizePx,"OUTLINE",9)
+        local amountSize=P.Fit(amount,valueWidth,font,sizePx,"OUTLINE",9)
         local y=thin and math.floor((barHeight+1)/2) or 0
-        local titleFont=not string.find(title,"[\128-\255]") and numberFont or font
         b.nameFS:ClearAllPoints()
         b.nameFS:SetPoint("LEFT",b,"LEFT",indent+2,y)
-        P.CombatFont(b.nameFS,titleFont,P.Fit(title,labelWidth,titleFont,sizePx,"OUTLINE",10))
+        P.CombatFont(b.nameFS,font,P.Fit(title,labelWidth,font,sizePx,"OUTLINE",10))
         size(b.nameFS,labelWidth,rh)
         local shownTitle=DFUI.TruncateToWidth(title,labelWidth,b.nameFS)
         if b.nameFS:GetText()~=shownTitle then b.nameFS:SetText(shownTitle) end
         b.amount:ClearAllPoints()
         b.amount:SetPoint("RIGHT",b,"RIGHT",thin and -3 or -7,y)
-        P.CombatFont(b.amount,numberFont,amountSize)
+        P.CombatFont(b.amount,font,amountSize)
         size(b.amount,valueWidth,rh)
         if b.amount:GetText()~=amount then b.amount:SetText(amount) end
         b.tip,b.note=title.."   "..fullAmount,nil
@@ -562,10 +562,8 @@ function M:MakeWindow()
         edge:SetHeight(1)
         edge:SetTexture(.65,.46,.2,.95)
     end
-    local n=self.headerFontSize
+    local n=P.style.groupTitle.size
     w.timer=text(f,"",n,"LEFT",gold)
-    w.timer:SetFont(T.GUIFont(),n,"")
-    P.Shadow(w.timer)
     w.timer:SetPoint("LEFT",top,"LEFT",1,1)
     local function control(label,hint)
         local b=button(f,label,18,18)
@@ -581,7 +579,6 @@ function M:MakeWindow()
     w.title.text:ClearAllPoints()
     w.title.text:SetPoint("LEFT",w.title,"LEFT",0,0)
     w.title.text:SetJustifyH("LEFT")
-    P.Shadow(w.title.text)
     w.fold=control("")
     M:Face(w.fold,"minus")
     w.gear=control("",L("设置","Settings"))
@@ -590,9 +587,8 @@ function M:MakeWindow()
     w.time=control("C")
     w.time:SetPoint("RIGHT",w.gear,"LEFT",-2,3)
     w.time.text:SetFont(T.GUIFont(),n,"")
-    P.Shadow(w.time.text)
     M:Face(w.time,"socket")
-    w.empty=text(f,"",12,"CENTER",P.hint)
+    w.empty=text(f,"",P.style.note.size,"CENTER",P.style.note.color)
     w.empty:SetPoint("CENTER",f,"CENTER",0,-headerHeight/2)
     w.type:SetScript("OnClick",function() M:Menu(w,"category") end)
     w.title:SetScript("OnClick",w.type:GetScript("OnClick"))

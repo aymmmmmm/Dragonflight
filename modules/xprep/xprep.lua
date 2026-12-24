@@ -11,7 +11,7 @@ DFUI:NewDefaults("Xprep", {
     xpBarHeight = {12, "slider", {5, 20, 1}, "showXpBar", "经验条", 9, "调整经验条的高度", nil, nil},
     xpBarWidth = {400, "slider", {200, 700, 1}, "showXpBar", "经验条", 10, "调整经验条的宽度", nil, nil},
     xpBarAlpha = {1, "slider", {0.1, 1, 0.1}, "showXpBar", "经验条", 11, "调整经验条的透明度", nil, nil},
-    barFont = {"FRIZQT__.TTF", "dropdown", {
+    barFont = {"BigNoodleTitling", "dropdown", {
         "FRIZQT__.TTF",
         "Expressway",
         "Homespun",
@@ -169,7 +169,7 @@ DFUI:NewMod("Xprep", 1, function()
         function Setup:XpBarText()
             self.xpBarText = self.xpBar:CreateFontString(nil, "OVERLAY")
             self.xpBarText:SetPoint("CENTER", self.xpBar, "CENTER", 0, 1)
-            self.xpBarText:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+            self.xpBarText:SetFont(DFUI.Typography.face, 10, "OUTLINE")
             self.xpBarText:Hide()
         end
 
@@ -288,7 +288,7 @@ DFUI:NewMod("Xprep", 1, function()
             -- 先创建文字再注册回调，字号、字体和悬停不再依赖 pairs 的顺序。
             self.repBarText = self.repBar:CreateFontString(nil, "OVERLAY")
             self.repBarText:SetPoint("CENTER", self.repBar, "CENTER", 0, 1)
-            self.repBarText:SetFont("Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+            self.repBarText:SetFont(DFUI.Typography.face, 10, "OUTLINE")
             self.refreshXP = BindText(self.xpBar, self.xpBarText, f,
                 "showXpText", "hoverXP", "showXpOnGain", "XpGainTimerScript")
             -- 进入世界的事件已注销，复用该帧作为独立的声望计时器。
@@ -361,7 +361,7 @@ DFUI:NewMod("Xprep", 1, function()
             end
             if Setup.repBarText then
                 local _, size = Setup.repBarText:GetFont()
-                size = size or 9
+                size = size or 10
                 Setup.repBarText:SetFont(fontPath, size, "OUTLINE")
             end
         end

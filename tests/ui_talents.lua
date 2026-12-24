@@ -146,14 +146,14 @@ assert(bar.w==main.w-12 and bar.point[5]==-27 and bar.h==34)
 assert(total.w==37 and total.h==26 and total.point[5]==0)
 assert(tabs["已学"].point[3]=="BOTTOMLEFT" and tabs["已学"].point[4]==22 and tabs["已学"].point[5]==2)
 assert(tabs["规划"].point[2]==tabs["已学"] and tabs["规划"].point[4]==1)
-assert(main.pointsLabel.fontSize==11 and main.pointsLeft.fontSize==16)
-assert(main.planHint.hidden and main.planHint.fontSize==12 and main.planHint.point[4]==14)
+assert(main.pointsLabel.fontSize==DFUI.Typography.style.note.size and main.pointsLeft.fontSize==DFUI.Typography.style.windowTitle.size)
+assert(main.planHint.hidden and main.planHint.fontSize==DFUI.Typography.style.note.size and main.planHint.point[4]==14)
 assert(main.planSummary.hidden and main.pointsLabel.content=="可用天赋点")
 assert(tabs["已学"]._label.fontSize==12 and tabs["规划"]._label.fontSize==12)
-assert(scale.label.fontSize==12 and main.planLabel.fontSize==12 and main.resetBtn.label.fontSize==12)
+assert(scale.label.fontSize==DFUI.Typography.style.check.size and main.planLabel.fontSize==DFUI.Typography.style.note.size and main.resetBtn.label.fontSize==13)
 assert(scale.w==20 and scale.h==20 and scale.hit[2]==-57 and scale.hit[3]==-2 and scale.hit[4]==-2)
 assert(scale.areaGlow.w==77 and scale.areaGlow.h==24 and scale.label.fontFlags=="")
-assert(buttons[1].rankText.fontSize==12 and buttons[1].rankText.fontFlags=="THICKOUTLINE")
+assert(buttons[1].rankText.fontSize==DFUI.Typography.style.count.size and buttons[1].rankText.fontFlags=="OUTLINE")
 assert(close.w==20 and close.h==20 and close.hit[1]==-2 and close.point[2]==DFUI_TalentBg)
 assert(close.point[4]==0 and close.point[5]==-1 and title.point[4]==-24)
 local function checkTabs(selected,idle)
@@ -210,7 +210,7 @@ do
     fire(main.resetBtn,"OnEnter")
     assert(GameTooltip.content=="重置规划" and owner==main.resetBtn and table.getn(lines)==3)
     assert(string.find(lines[1][1],"当前方案") and string.find(lines[2][1],"Shift") and string.find(lines[3][1],"已学"))
-    assert(lines[1][3]==1 and lines[2][3]==.91 and lines[3][3]==.74)
+    assert(lines[1][3]==1 and lines[2][3]==DFUI.Typography.pale[2] and lines[3][3]==.74)
     owner=scale
     fire(main.resetBtn,"OnLeave")
     fire(main.resetBtn,"OnHide")
@@ -227,7 +227,7 @@ fire(buttons[1],"OnClick","LeftButton")
 assert(main.planHint.hidden and plans.plans[1].points==1)
 fire(buttons[1],"OnClick","RightButton")
 assert(main.planHint:IsVisible() and plans.plans[1].points==0)
-assert(main.pointsLabel.content=="剩余点数" and main.planSummary.fontSize==11)
+assert(main.pointsLabel.content=="剩余点数" and main.planSummary.fontSize==DFUI.Typography.style.note.size)
 local learnedLabels = {}
 for _, f in ipairs(frames) do
     if f.content=="已学 0" then
@@ -235,8 +235,8 @@ for _, f in ipairs(frames) do
         local header=spent.point[2]
         assert(headerIcons[header] and header.point[4]==-16)
         assert(f.point[3]=="RIGHT" and spent.point[1]=="LEFT" and spent.point[3]=="RIGHT")
-        assert(spent.content=="0" and spent.fontSize==14 and spent.color[1]==0 and spent.color[2]==1)
-        assert(f.fontSize==11 and header.fontSize==14 and string.find(header.content, "^Test%d$"))
+        assert(spent.content=="0" and spent.fontSize==14 and spent.color[1]==.6 and spent.color[2]==.85 and spent.color[3]==1)
+        assert(f.fontSize==DFUI.Typography.style.note.size and header.fontSize==DFUI.Typography.style.groupTitle.size and string.find(header.content, "^Test%d$"))
         assert(f:IsVisible())
         table.insert(learnedLabels, f)
     end
@@ -423,7 +423,7 @@ assert(buttons[3].rankText.hidden and count==table.getn(frames))
 local partial=buttons[2]
 assert(buttons[1].nodeState=="yellow" and buttons[1].rankText.color[2]==.82)
 assert(partial.nodeState=="gray" and partial.border.uv[1]==2/256 and partial.glow.hidden)
-assert(partial.rankText.color[2]==.96 and not partial.icon.desaturated)
+assert(partial.rankText.color[1]==DFUI.Typography.style.count.color[1] and partial.rankText.color[3]==DFUI.Typography.style.count.color[3] and not partial.icon.desaturated)
 fire(partial,"OnEnter")
 fire(partial,"OnUpdate",.1)
 assert(partial.hoverBorder.alpha==1)
@@ -444,9 +444,9 @@ local plan=plans.plans[1]
 plan.points,plan[1].points,plan[1][1],plan[1][2]=51,7,5,2
 fire(tabs["规划"],"OnClick")
 assert(main.pointsLeft.content=="0" and buttons[1].nodeState=="yellow" and partial.nodeState=="gray")
-assert(partial.rankText.color[1]==0 and partial.rankText.color[3]==1 and partial.rankText.content=="2")
+assert(partial.rankText.color[1]==.6 and partial.rankText.color[3]==1 and partial.rankText.content=="2")
 fire(tabs["已学"],"OnClick")
-assert(partial.nodeState=="green" and partial.plannedRank.content=="拟2" and partial.rankText.color[3]==.13)
+assert(partial.nodeState=="green" and partial.plannedRank.content=="拟2" and partial.rankText.color[3]==.4)
 log("PASS: partial, capped, gray reuse under hover, point recovery and exhausted plan")
 do
     local owner,lines

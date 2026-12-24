@@ -368,11 +368,11 @@ function P:BuildRaidDock()
         return b
     end
     dock.prev,dock.next=step(-1,-85),step(1,85)
-    dock.group=T.CreateFont(dock,12,"",DFUI.Typography.gold)
+    dock.group=T.CreateText(dock,"body")
     dock.group:SetPoint("TOP",dock,"TOP",0,-50)
     local path=T.GUIFont()
-    dock.group:SetFont(path,DFUI.Typography.Fit("第 8 小队 / 共 8 队",136,path,T.ScaledSize(12),"",10),"")
-    dock.legend=T.CreateFont(dock,11,"",DFUI.Typography.hint)
+    dock.group:SetFont(path,DFUI.Typography.Fit("第 8 小队 / 共 8 队",136,path,T.ScaledSize(13),"",10),"")
+    dock.legend=T.CreateText(dock,"note")
     dock:Hide()
 end
 function P:MarkRaidChoice(b,selected)
@@ -411,7 +411,6 @@ function P:EnsurePicker(key)
             if label==value then chooseSample(key,mode) return end
         end
     end)
-    picker.text:SetTextColor(unpack(DFUI.Typography.gold))
     if key=="Plate" then
         picker:SetChoiceHover(function(_,index)
             DFUI.Plates:HoverScene(index and DFUI.PlateSettings.sceneOrder[index-7] or nil)
@@ -442,7 +441,7 @@ function P:Build()
     self.labels:SetAllPoints(canvas)
     self.labels:SetFrameLevel(canvas:GetFrameLevel()+3)
     self.labels:EnableMouse(false)
-    self.caption=T.CreateFont(panel,11,"",DFUI.Typography.hint)
+    self.caption=T.CreateText(panel,"note")
     self.caption:SetPoint("BOTTOM",panel,"BOTTOM",0,8)
     self.pickers={}
     local function button(name,w,fn)
@@ -488,7 +487,7 @@ function P:Build()
     ask:EnableMouse(true)
     ask:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
     ask:SetBackdropColor(.055,.042,.034,1)
-    self.question=T.CreateFont(ask,14,"",{1,.82,.3})
+    self.question=T.CreateText(ask,"body")
     self.question:SetPoint("CENTER",ask,"CENTER",0,25)
     local yes=T.CreateButton(ask,"确认复制",120,28)
     yes:SetPoint("CENTER",ask,"CENTER",-70,-22)
@@ -529,7 +528,7 @@ function P:PageLayout(kind)
         local dock=CreateFrame("Frame",nil,panel)
         self.pageDock=dock
         dock:SetAllPoints(panel)
-        dock.title=T.CreateFont(dock,15,"",DFUI.Typography.white)
+        dock.title=T.CreateText(dock,"groupTitle")
         dock.title:SetPoint("TOPLEFT",dock,"TOPLEFT",15,-17)
         dock.rule=DFUI.gui.SettingsSkin.Divider(dock,15,25)
         dock.rule:ClearAllPoints()
@@ -614,7 +613,7 @@ function P:PageLayout(kind)
     if self.detailView=="warning" then title="危险警报预览" end
     if raid then title=DFUI.Tweaks:Own(50) and "DFUI 预览" or "DFUI 模拟预览" end
     if unit then dock.rule:Show() else dock.rule:Hide() end
-    fit(dock.title,title,unit and 15 or 13,side and (raid and 125 or 144) or 222)
+    fit(dock.title,title,14,side and (raid and 125 or 144) or 222)
     if n>3 then
         local x,y=math.floor((w-194)/2),second and 46 or 11
         at(self.previous,x,y)
@@ -652,7 +651,7 @@ function P:PageLayout(kind)
         self.raidDock:Show()
     elseif self.raidDock then self.raidDock:Hide() end
     if side and (group or self.detailView=="gear") then
-        if not dock.hint then dock.hint=T.CreateFont(dock,11,"",DFUI.Typography.hint) end
+        if not dock.hint then dock.hint=T.CreateText(dock,"note") end
         dock.hint:ClearAllPoints()
         dock.hint:SetPoint("BOTTOM",panel,"BOTTOM",0,bottom+6)
         fit(dock.hint,group and "点击成员查看所在小队" or "调整设置时，预览会切换到对应的装备",11,w-34)
@@ -790,7 +789,7 @@ function P:Init(base)
     DFUI.gui.SettingsSkin.Button(self.toggle,false)
     self.toggle:SetPoint("TOPRIGHT",base.mainFrame,"TOPRIGHT",-41,-20)
     self.toggle:SetScript("OnClick",function() P:Toggle() end)
-    self.toggle.text:SetTextColor(unpack(DFUI.Typography.gold))
+    T.ButtonRole(self.toggle,"button")
     self:Tab(base.selectedTab)
 end
 

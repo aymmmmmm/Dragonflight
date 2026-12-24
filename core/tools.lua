@@ -313,9 +313,15 @@ function DFUI.tools.FontNote(value, key)
         .. "\n随附的 Prototype 与 BigNoodleTitling 字形相同，合并显示。"
 end
 
+-- 随附的含中文字体没有韩文和俄文字形，这两种语言的客户端改用客户端自己的字体。
+-- 繁体客户端沿用随附字体，其中缺少一部分繁体专用字。
+local bundledGaps = {koKR=true, ruRU=true}
 function GetFontPath(fontName, fallback)
     if needsChinese() and DFUI_FONT_PATHS[fontName] and not chineseFonts[fontName] then
-        return DFUI_FONT_PATHS.BigNoodleTitling
+        fontName = "BigNoodleTitling"
+    end
+    if bundledGaps[GetLocale()] and (fontName == "BigNoodleTitling" or fontName == "Prototype") then
+        return STANDARD_TEXT_FONT or DFUI_FONT_PATHS["FRIZQT__.TTF"]
     end
     return DFUI_FONT_PATHS[fontName] or fallback or "Fonts\\FRIZQT__.TTF"
 end
@@ -424,7 +430,7 @@ function DFUI.tools.ShowPanelTip(owner, anchor, title, body, action, note)
     GameTooltip:SetOwner(owner, anchor)
     GameTooltip:SetText(title, 1, .82, 0)
     if body then GameTooltip:AddLine(body, 1, 1, 1, 1) end
-    if action then GameTooltip:AddLine(action, 1, .91, .62, 1) end
+    if action then GameTooltip:AddLine(action, 1, .83, .42, 1) end
     if note then GameTooltip:AddLine(note, .78, .74, .65, 1) end
     GameTooltip:Show()
 end
@@ -483,7 +489,7 @@ do
             pin:SetBackdropBorderColor(.88,.69,.39,1)
             pin:SetWidth(312)
             pin.text=pin:CreateFontString(nil,"OVERLAY")
-            pin.text:SetFont(DFUI.Typography.face,14,"")
+            DFUI.Typography.Apply(pin.text,"body")
             pin.text:SetWidth(264)
             local close=CreateFrame("Button",nil,pin)
             close:SetWidth(24) close:SetHeight(24)
@@ -590,15 +596,11 @@ function DFUI.CreatePanelNotice(parent, scale, parchment)
     box:SetWidth(420)
     box:SetHeight(54)
     box:Hide()
-    local function text(size, color)
-        local fs = box:CreateFontString(nil, "OVERLAY")
-        fs:SetFont(style.face, style.PanelSize(size, scale), "")
-        fs:SetTextColor(unpack(color))
-        if not parchment then style.Shadow(fs) end
-        return fs
+    local function text(role)
+        return style.Apply(box:CreateFontString(nil, "OVERLAY"), role, nil, scale)
     end
-    box.heading = text(style.section, parchment and {.28,.15,.06} or style.gold)
-    box.detail = text(style.body, parchment and {.35,.21,.10} or {.94,.90,.81})
+    box.heading = text(parchment and "inkSection" or "groupTitle")
+    box.detail = text(parchment and "inkBody" or "body")
     box.detail:SetPoint("CENTER", box, "CENTER", 0, -16)
     local rule = CreateFrame("Frame", nil, box)
     rule:SetWidth(146)
@@ -648,31 +650,24 @@ function DFUI.tools.CheckboxArea(cb,left,right,vertical)
     cb.areaGlow=glow
 end
 
--- 指定字号时使用面板字体。未指定的背包、统计等入口保留原有样式。
+-- size 只用于抵消面板自带的缩放，或放不下时降一档，缺省取角色表的字号。
 function CreatePanelCheckbox(parent, text, size)
     local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     cb:SetWidth(20)
     cb:SetHeight(20)
     local label = cb:CreateFontString(nil, "OVERLAY")
-    if size then
-        local style=DFUI.Typography
-        label:SetFont(style.face, size, "")
-        style.Shadow(label)
-        local enable,disable=cb.Enable,cb.Disable
-        function cb:Enable()
-            enable(self)
-            label:SetTextColor(.96,.95,.91)
-            if self.areaGlow then self.areaGlow:SetAlpha(.38) end
-        end
-        function cb:Disable()
-            disable(self)
-            label:SetTextColor(unpack(style.disabled))
-            if self.areaGlow then self.areaGlow:SetAlpha(0) end
-        end
-        label:SetTextColor(.96,.95,.91)
-    else
-        label:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
-        label:SetTextColor(.9,.9,.9)
+    local style = DFUI.Typography
+    style.Apply(label, "check", nil, nil, size)
+    local enable,disable=cb.Enable,cb.Disable
+    function cb:Enable()
+        enable(self)
+        label:SetTextColor(style.Color("check"))
+        if self.areaGlow then self.areaGlow:SetAlpha(.38) end
+    end
+    function cb:Disable()
+        disable(self)
+        label:SetTextColor(style.Color("check", "disabled"))
+        if self.areaGlow then self.areaGlow:SetAlpha(0) end
     end
     label:SetPoint("LEFT", cb, "RIGHT", 5, 0)
     label:SetText(text)
@@ -1067,9 +1062,9 @@ function DFUI.StylePanelSearch(input, size, face)
     input.center = part(input, "BACKGROUND", "center", input:GetWidth()-11, 20, "LEFT", 3, 0)
     input.capRight = part(input, "BACKGROUND", "right", 8, 20, "RIGHT", 0, 0)
     input.glass = part(input, "OVERLAY", "glass", 10, 10, "LEFT", 1, -1)
-    local hint = input:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local hint = input:CreateFontString(nil, "OVERLAY")
     hint:SetPoint("LEFT", input, "LEFT", 16, 0)
-    DFUI.Typography.Search(input, hint, size, face)
+    DFUI.Typography.Search(input, hint, size or DFUI.Typography.style.input.size, face)
     local clear = CreateFrame("Button", nil, input)
     clear:SetWidth(17)
     clear:SetHeight(17)
@@ -1568,15 +1563,16 @@ DFUI.ResolveToTrueUnit = ResolveToTrueUnit
 -- ============================================================
 -- 列表 row 字体配色（与 vanilla FriendsList + 项目其他面板对齐）
 -- 注意：之前"主金/次金/暗金"是 DF 面板背景羊皮纸配色，不是列表字体规范
--- vanilla FriendsList 字体：name = 白/职业色，info = 灰；与项目内其他 panel 默认色一致
+-- 主文字和次文字的字号、字效见角色表 rowMain、rowSub；这里只列颜色
+-- 值是 DFUI.Typography 色板中的名字，创建 row 时才取颜色（本文件先于 typography.lua 载入）
 DFUI.SocialRowColors = {
-    main    = {1.00, 1.00, 1.00},   -- 白色（name 在线时被职业色覆盖，离线 fallback 白）
-    next_   = {0.60, 0.60, 0.60},   -- 灰（FRIENDS_GRAY_COLOR 风格：info/zone/lc 次要文字）
-    dim     = {0.50, 0.50, 0.50},   -- 离线灰
-    online  = {0.20, 0.85, 0.20},   -- status 在线绿
-    offline = {0.45, 0.45, 0.45},   -- status 离线灰
-    afk     = {1.00, 0.82, 0.00},   -- status AFK 黄
-    dnd     = {0.85, 0.20, 0.20},   -- status DND 红
+    main    = "white",      -- 白色（name 在线时被职业色覆盖，离线 fallback 白）
+    next_   = "hint",       -- 次要文字（info/zone/lc）
+    dim     = "disabled",   -- 离线灰
+    online  = "green",      -- status 在线绿
+    offline = "disabled",   -- status 离线灰
+    afk     = "gold",       -- status AFK 黄
+    dnd     = "red",        -- status DND 红
 }
 
 -- ============================================================
@@ -1593,16 +1589,16 @@ DFUI.SocialRowColors = {
 --           anchor="LEFT", offsetX=4,
 --           texture="Interface\\Buttons\\WHITE8X8" },
 --         { name="title",  type="fontstring", width=100,
---           font="GameFontNormal",      color="main",
+--           color="main",
 --           anchor="LEFT", offsetX=5 },
 --         { name="lc",     type="fontstring", width=80,
---           font="GameFontNormalSmall", color="next_",
+--           color="next_",
 --           anchor="LEFT", offsetX=4 },
 --         { name="status", type="fontstring", width=40,
---           font="GameFontNormalSmall", color="next_",
+--           color="next_",
 --           anchor="RIGHT", offsetX=-6 },
 --         { name="zone",   type="fontstring", width=80,
---           font="GameFontNormalSmall", color="next_",
+--           color="next_",
 --           anchor="RIGHT", offsetX=-8 },
 --     },
 --     onLeftClick  = function(row) ... end,
@@ -1679,17 +1675,14 @@ function DFUI.CreateSocialRow(parent, opts)
             if col.width  then element:SetWidth(col.width)  end
             if col.height then element:SetHeight(col.height) end
         else
-            element = row:CreateFontString(nil, "OVERLAY", col.font or "GameFontNormalSmall")
+            element = row:CreateFontString(nil, "OVERLAY")
             -- Give names priority over level, class, status and location.
-            local path = element:GetFont()
             local style = DFUI.Typography
-            element:SetFont(path or style.face, col.name == "title" and style.body or style.secondary, "")
+            style.Apply(element, col.name == "title" and "rowMain" or "rowSub")
             if col.width then element:SetWidth(col.width) end
             element:SetJustifyH(col.justifyH or (col.anchor == "RIGHT" and "RIGHT" or "LEFT"))
             if element.SetNonSpaceWrap then element:SetNonSpaceWrap(false) end
-            local cname = col.color or "main"
-            local c = DFUI.SocialRowColors[cname] or DFUI.SocialRowColors.main
-            element:SetTextColor(c[1], c[2], c[3])
+            element:SetTextColor(unpack(style[DFUI.SocialRowColors[col.color] or "white"]))
         end
 
         local anchor = col.anchor or "LEFT"
@@ -1786,6 +1779,23 @@ local function actionTextures(btn)
     return {left, middle, right}, hl
 end
 
+-- 原生文字的颜色由客户端按阵营、职业或状态刷新时，只固定字体、字号和字效。
+function DFUI.SetRoleFont(fs, role)
+    if not fs then return end
+    local style = DFUI.Typography
+    local spec = style.style[role]
+    fs:SetFont(style.face, spec.size, spec.effect == "outline" and "OUTLINE" or "")
+    if spec.effect == "shadow" then style.Shadow(fs) else fs:SetShadowOffset(0, 0) end
+end
+
+-- 按钮文字按角色表 button 取色，危险操作（删除、放弃、清空、重置）用 danger。
+-- 两种按钮都可以在创建前后调用。
+function DFUI.SetButtonRole(btn, role)
+    if not btn or btn.dfRole == role then return end
+    btn.dfRole = role
+    if btn.dfPaintLabel then btn.dfPaintLabel() end
+end
+
 -- 原位换肤，保留 FrameXML 的点击、快捷键、动态文案和启禁逻辑。
 local function skinActionButton(btn)
     if not btn or btn._dfActionSkin then return end
@@ -1811,9 +1821,13 @@ local function skinActionButton(btn)
 
     -- 原版图集的透明留边已为相邻按钮留出间距。
     local normal, hl = actionTextures(btn)
-    btn:SetTextColor(unpack(DFUI.Typography.gold))
-    if btn.SetHighlightTextColor then btn:SetHighlightTextColor(unpack(DFUI.Typography.white)) end
-    if btn.SetDisabledTextColor then btn:SetDisabledTextColor(unpack(DFUI.Typography.disabled)) end
+    function btn.dfPaintLabel()
+        local style, role = DFUI.Typography, btn.dfRole or "button"
+        btn:SetTextColor(style.Color(role))
+        if btn.SetHighlightTextColor then btn:SetHighlightTextColor(style.Color(role, "hover")) end
+        if btn.SetDisabledTextColor then btn:SetDisabledTextColor(style.Color(role, "disabled")) end
+    end
+    btn.dfPaintLabel()
 
     local row, text, width, height
     local function refresh()
@@ -1832,7 +1846,7 @@ local function skinActionButton(btn)
         if availabilityChanged or value ~= text or w ~= width or h ~= height then
             if w ~= width then sizeActionCaps(normal, w) end
             text, width, height = value, w, h
-            DFUI.Typography.ActionLabel(label, value, w, h, btn.dfQuietLabel, nil, not on)
+            DFUI.Typography.ActionLabel(label, value, w, h, false, nil, not on)
         end
     end
     -- 仅在可见时读取状态，变化时才重绘，不接管 Enable/Disable 或 OnClick。
@@ -1845,7 +1859,8 @@ function DFUI.SkinActionButtons(...)
     for i = 1, arg.n do skinActionButton(arg[i]) end
 end
 
-function DFUI.CreateActionButton(parent, width, text, onClick, height)
+-- scale 是所在面板自带的固定缩放，字号按缩放后的实际高度取档，再除以缩放。
+function DFUI.CreateActionButton(parent, width, text, onClick, height, scale)
     local btn = CreateFrame("Button", nil, parent)
     local h = height or 24
     btn:SetWidth(width)
@@ -1867,12 +1882,21 @@ function DFUI.CreateActionButton(parent, width, text, onClick, height)
 
     local label = btn:CreateFontString(nil, "OVERLAY")
     label:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    label:SetTextColor(unpack(DFUI.Typography.gold))
     btn.label = label
+    scale = scale or 1
+    local target = label
+    if scale ~= 1 then
+        target = {
+            SetFont = function(_, path, size, flags) label:SetFont(path, size/scale, flags) end,
+            SetShadowColor = function(_, r, g, b, a) label:SetShadowColor(r, g, b, a) end,
+            SetShadowOffset = function(_, x, y) label:SetShadowOffset(x, y) end,
+        }
+    end
     local lastText, lastSize, lastWidth, lastHeight
     local function styleLabel(value, maxSize, w, h)
         lastText, lastSize, lastWidth, lastHeight = value, maxSize, w, h
-        DFUI.Typography.ActionLabel(label, value, w, h, false, maxSize, btn.dfDisabled)
+        -- ActionLabel 从宽度里扣除 16 个单位的内边距，先补回缩放后多扣的部分。
+        DFUI.Typography.ActionLabel(target, value, w*scale + 16*(1 - scale), h*scale, false, maxSize, btn.dfDisabled)
     end
     function btn:SetLabel(value, maxSize)
         local w, h = self:GetWidth(), self:GetHeight()
@@ -1891,10 +1915,11 @@ function DFUI.CreateActionButton(parent, width, text, onClick, height)
 
     local hovered = false
     local function updateLabel()
-        if btn.dfDisabled then label:SetTextColor(unpack(DFUI.Typography.disabled))
-        elseif hovered then label:SetTextColor(unpack(DFUI.Typography.white))
-        else label:SetTextColor(unpack(DFUI.Typography.gold)) end
+        label:SetTextColor(DFUI.Typography.Color(btn.dfRole or "button",
+            btn.dfDisabled and "disabled" or hovered and "hover" or nil))
     end
+    btn.dfPaintLabel = updateLabel
+    updateLabel()
     btn:SetScript("OnEnter", function() hovered = true; updateLabel() end)
     btn:SetScript("OnLeave", function() hovered = false; updateLabel() end)
 
@@ -1917,7 +1942,7 @@ end
 -- 1.12 无原生省略号截断。手动按 UTF-8 字符边界步进，用隐藏 FontString 测宽
 -- （复用本项目已验证的 FontString:GetStringWidth，参考 tradeskill.lua / loot.lua）。
 -- text 渲染宽 ≤ maxW → 原样返回；否则截到「再加一字符就超 maxW−省略号宽」并接 …
--- 客户端中文为 UTF-8（汉字 3 字节，lead byte 0xE0-0xEF）；font 缺省与 social row 一致。
+-- 客户端中文为 UTF-8（汉字 3 字节，lead byte 0xE0-0xEF）；font 缺省为界面字体的正文字号。
 local _dfuiMeasureFS = {}   -- 按 font 缓存测量 FontString（不同字体/字号宽度不同）
 local function dfuiGetMeasureFS(font, size, flags)
     local path
@@ -1926,7 +1951,9 @@ local function dfuiGetMeasureFS(font, size, flags)
         path, size, flags = font:GetFont()
         font = nil
     end
-    font = font or "GameFontNormalSmall"
+    if not font and not (path and size) then
+        path, size, flags = DFUI.Typography.face, DFUI.Typography.body, ""
+    end
     local key = path and size and (path .. ":" .. size .. ":" .. (flags or "")) or font
     local fs = _dfuiMeasureFS[key]
     if not fs then
@@ -2125,8 +2152,8 @@ end
 --   height (默认 40)            标题座高
 --   capWidth (默认 h*128/156)   端帽宽(保持钻石 aspect，勿令 2*capWidth>width)
 --   text (默认无)               居中标题文字；返回的 .text 可后续 SetText 改
---   font (默认 GameFontNormalLarge) 字体对象名(字符串)或字体对象
---   textColor (默认 DF 暖金)     {r,g,b,a}
+--   标题文字用界面字体的标题字号
+--   textColor (默认色板 pale)    {r,g,b,a}
 --   tint (默认 {1,1,1,1}) / blendMode("BLEND") / drawLayer("OVERLAY")
 --   levelOffset (默认 6)        层级 = parent 层级 + 此值(比主边框 5 高一层叠顶部)
 --   yOffset (默认 0)            垂直微调(默认 header 中心骑 parent 顶边)
@@ -2177,12 +2204,10 @@ function DFUI.CreateDiamondMetalHeader(parent, opts)
     hdr.left, hdr.tile, hdr.right = left, tile, right
 
     -- 内置居中标题文字（落在 tile 凹暗区）
-    local fontObj = opts.font
-    if type(fontObj) == "string" then fontObj = _G[fontObj] end
     local fs = hdr:CreateFontString(nil, "OVERLAY")
-    fs:SetFontObject(fontObj or GameFontNormalLarge)
-    local tc = opts.textColor or {0.95, 0.85, 0.55}
-    fs:SetTextColor(tc[1], tc[2], tc[3], tc[4] or 1)
+    DFUI.Typography.Apply(fs, "windowTitle")
+    local tc = opts.textColor
+    if tc then fs:SetTextColor(tc[1], tc[2], tc[3], tc[4] or 1) end
     fs:SetPoint("CENTER", hdr, "CENTER", 0, 0)
     if opts.text then fs:SetText(opts.text) end
     hdr.text = fs

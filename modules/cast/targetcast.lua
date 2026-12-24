@@ -3,7 +3,7 @@ DFUI:NewMod("TargetCast",25,function()
     N:Login(function()
         if not N:Own(16) then return end
         local bar=C:Bar(TargetFrame,126,14,true)
-        bar.label:SetFont(DFUI.Typography.face,DFUI.Typography.secondary,"OUTLINE")
+        DFUI.Typography.Apply(bar.label,"barValue",nil,nil,DFUI.Typography.secondary)
         if DFUI_AuraAnchor_Target then
             bar:SetPoint("TOPRIGHT",DFUI_AuraAnchor_Target,"TOPRIGHT",0,0)
         else

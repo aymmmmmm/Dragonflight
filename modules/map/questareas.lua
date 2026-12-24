@@ -31,7 +31,8 @@ local function numericBadge(parent,size)
         part:Hide()
     end
     local text=parent:CreateFontString(nil,"OVERLAY")
-    text:SetFont(T.face,size>=34 and 11 or 10,"")
+    -- 与 1 到 25 的数字贴图同色同样式：未选中为金色，选中时底图变亮，改用黑色。
+    text:SetFont(T.face,size>=34 and T.secondary or T.small,"")
     text:Hide()
     function parent:PaintBadge(number,active,down,hover)
         if self.badgeNumber==number and self.chosen==active and self.down==down and self.hovered==hover then return end
@@ -50,7 +51,7 @@ local function numericBadge(parent,size)
             text:Hide() digits:Show()
         else
             text:SetText(tostring(number))
-            if active then text:SetTextColor(.12,.06,.02) else text:SetTextColor(1,.84,.18) end
+            if active then text:SetTextColor(0, 0, 0) else text:SetTextColor(1, .82, .24) end
             text:SetPoint("CENTER",parent,"CENTER",x,y)
             digits:Hide() text:Show()
         end
@@ -78,7 +79,7 @@ function N:QuestBadge(parent,size)
     local icon=sprite("BORDER",size)
     local inner=sprite("ARTWORK",size,1,67,32)
     local text=parent:CreateFontString(nil,"OVERLAY")
-    text:SetFont(T.face,size>=32 and 12 or 10,"OUTLINE")
+    T.Apply(text,size>=32 and "count" or "stack")
     function parent:PaintBadge(number,active,down,hover)
         if self.badgeNumber~=number then
             text:SetText(tostring(number))
@@ -92,7 +93,6 @@ function N:QuestBadge(parent,size)
         text:SetPoint("CENTER",parent,"CENTER",down and 1 or 0,down and 0 or 1)
         if active then outer:Show() else outer:Hide() end
         if hover then inner:Show() else inner:Hide() end
-        if active or hover then text:SetTextColor(1,1,.85) else text:SetTextColor(1,.86,.38) end
     end
 end
 

@@ -1,17 +1,104 @@
 -- Shared text rules. All measurements are in the owning frame's coordinates.
 setfenv(1, DFUI:GetEnv())
 local T = {
-    face = DFUI_FONT_PATHS["FRIZQT__.TTF"],
+    -- 插件文字统一使用“界面字体”设置，存档载入后由 T.Sync 写入。
+    -- 载入前先用随附的含中文字体，不依赖客户端或汉化包的字体文件。
+    face = GetFontPath and GetFontPath("BigNoodleTitling") or DFUI_FONT_PATHS.BigNoodleTitling,
+    -- 写死的文字颜色只能取 T.palette 中的值，tests/ui_typography.lua 会检查源码。
     gold = {1, .82, 0}, selected = {1, .82, .24},
     white = {1, 1, 1}, disabled = {.5, .5, .5}, hint = {.78, .74, .65},
+    pale = {1, .83, .42}, warm = {1, .96, .86}, soft = {.93, .88, .76},
+    light = {.8, .8, .8}, ink = {.25, .12, 0}, black = {0, 0, 0},
+    red = {1, .4, .4}, orange = {1, .6, .2}, green = {.4, 1, .4}, blue = {.6, .85, 1},
+    moss = {.12, .32, .07}, crimson = {.58, .05, .02}, -- 羊皮纸底上的已完成项和失败项
     -- Logical sizes before user zoom. Only cancel a panel's built-in scale.
-    title = 16, section = 14, body = 13, dense = 12, secondary = 11, number = 12,
+    -- 固定字号只取这六档；可由用户设置的字号和按宽度缩放的字号除外。
+    title = 16, section = 14, body = 13, dense = 12, secondary = 11, small = 10, number = 12,
     -- Forever UserScaledFontHeader / Body for settings cards with wrapping rows.
     reading = {header = 16, body = 14},
     unit = {healthSize = 15, nameSize = 12, manaSize = 11, levelSize = 10},
     mini = {name = 11, health = 10, level = 9, mana = 7},
 }
 DFUI.Typography = T
+T.palette = {T.gold, T.selected, T.white, T.disabled, T.hint, T.pale, T.warm, T.soft,
+    T.light, T.ink, T.black, T.red, T.orange, T.green, T.blue, T.moss, T.crimson}
+T.roles = {T.small, T.secondary, T.dense, T.body, T.section, T.title}
+
+function T.Sync()
+    T.face = DFUI.tools.GUIFont()
+end
+
+-- 客户端字体模板的字号随补丁和汉化包变化（同一模板有 10、13、15 三种）。
+-- 这里给出固定的字号、颜色和字效，插件文字不再继承模板。
+local native = {
+    GameFontNormalSmall = {T.body, T.gold},
+    GameFontHighlightSmall = {T.body, T.white},
+    GameFontNormal = {T.section, T.gold},
+    GameFontWhite = {T.section, T.white},
+    GameFontBlack = {T.section, T.black},
+    NumberFontNormal = {T.number, T.white, "OUTLINE"},
+    QuestFontNormalSmall = {T.body, T.ink},
+}
+function T.New(parent, name, layer, template)
+    local fs = parent:CreateFontString(name, layer)
+    local spec = native[template] or native.GameFontNormal
+    fs:SetFont(T.face, spec[1], spec[3] or "")
+    fs:SetTextColor(spec[2][1], spec[2][2], spec[2][3])
+    -- 深色字用在浅色底上，不加黑色阴影
+    if not spec[3] and spec[2] ~= T.black and spec[2] ~= T.ink then T.Shadow(fs) end
+    return fs
+end
+
+-- 文字角色表：同一类文字在所有面板用同一组字号、字效和颜色。
+-- effect: "shadow" 用于有底板的面板文字，"outline" 用于叠在游戏画面或图标上的文字，
+-- "both" 只用于按钮，"none" 用于浅色底上的深色字。
+-- hover、selected、disabled 缺省时表示该状态下文字颜色不变。
+-- 例外：设置窗口内的按钮统一用 13 号阴影（modules/gui/tools.lua 的 CreateButton），颜色和状态仍按 button、danger。
+T.style = {
+    windowTitle = {size = T.title, effect = "shadow", color = T.gold},
+    headline    = {size = 20, effect = "shadow", color = T.white},      -- 设置窗口的页面大标题
+    groupTitle  = {size = T.section, effect = "shadow", color = T.gold},
+    body        = {size = T.body, effect = "shadow", color = T.white, disabled = T.disabled},
+    note        = {size = T.dense, effect = "shadow", color = T.hint, disabled = T.disabled},
+    button      = {size = T.section, effect = "both", color = T.gold, hover = T.white, disabled = T.disabled},
+    danger      = {size = T.section, effect = "both", color = T.red, hover = T.white, disabled = T.disabled},
+    tab         = {size = T.dense, effect = "shadow", color = T.gold, hover = T.white, selected = T.white, disabled = T.disabled},
+    subTab      = {size = T.body, effect = "shadow", color = T.gold, hover = T.white, selected = T.white, disabled = T.disabled},
+    check       = {size = T.body, effect = "shadow", color = T.white, disabled = T.disabled},
+    value       = {size = T.body, effect = "shadow", color = T.white, disabled = T.disabled},   -- 下拉框当前值、滑块数值
+    option      = {size = T.body, effect = "shadow", color = T.hint, selected = T.white, disabled = T.disabled},
+    input       = {size = T.body, effect = "shadow", color = T.white},
+    placeholder = {size = T.body, effect = "shadow", color = T.hint},
+    rowMain     = {size = T.body, effect = "shadow", color = T.white, selected = T.white, disabled = T.disabled},
+    rowSub      = {size = T.dense, effect = "shadow", color = T.hint, disabled = T.disabled},
+    count       = {size = T.number, effect = "outline", color = T.white},    -- 图标上的数量
+    stack       = {size = T.small, effect = "outline", color = T.white},     -- 层数和小图标上的数字
+    barValue    = {size = T.dense, effect = "outline", color = T.white},     -- 状态条上的数值
+    barName     = {size = T.dense, effect = "shadow", color = T.gold},       -- 状态条上的名字
+    alert       = {size = T.body, effect = "outline", color = T.gold},
+    inkTitle    = {size = T.title, effect = "none", color = T.black},
+    inkSection  = {size = T.section, effect = "none", color = T.black},
+    inkBody     = {size = T.body, effect = "none", color = T.black},
+    inkState    = {size = T.body, effect = "none", color = T.ink},
+}
+
+-- state: nil、"hover"、"selected"、"disabled"
+function T.Color(role, state)
+    local spec = T.style[role]
+    local c = state and spec[state] or spec.color
+    return c[1], c[2], c[3]
+end
+
+-- size 可覆盖角色字号（按钮按高度取值、状态条等）；scale 是面板自带的固定缩放，用来折算。
+function T.Apply(fs, role, state, scale, size)
+    local spec = T.style[role]
+    local effect = spec.effect
+    local outline = effect == "outline" or (effect == "both" and state ~= "disabled")
+    fs:SetFont(T.face, (size or spec.size) / (scale or 1), outline and "OUTLINE" or "")
+    if effect == "shadow" or effect == "both" then T.Shadow(fs) else fs:SetShadowOffset(0, 0) end
+    fs:SetTextColor(T.Color(role, state))
+    return fs
+end
 
 -- Account setup is outside the shareable profile. Run once even on a new
 -- account, so a later manual choice of 9 or an imported preset stays intact.
@@ -259,7 +346,7 @@ end
 -- Apply timer color based on style
 function T.AuraColor(fontString, style)
     if style == "Gold" then
-        fontString:SetTextColor(1.0, 0.82, 0)
+        fontString:SetTextColor(1, .82, 0)
     else
         fontString:SetTextColor(1, 1, 1)
     end

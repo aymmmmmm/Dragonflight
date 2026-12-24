@@ -144,7 +144,7 @@ local function item(panel,title,action,value,selected,disabled,divider)
         b.text:ClearAllPoints()
         b.text:SetJustifyH("LEFT")
         b.text:SetHeight(18)
-        b.text:SetFont(T.GUIFont(),12,"")
+        b.text:SetFont(T.GUIFont(),P.style.option.size,"")
         P.Shadow(b.text)
         b.mark=b:CreateTexture(nil,"ARTWORK")
         b.mark:SetWidth(18) b.mark:SetHeight(18)
@@ -175,9 +175,12 @@ local function item(panel,title,action,value,selected,disabled,divider)
     else b.mark:Hide() end
     if action=="group" then b.arrow:Show() else b.arrow:Hide() end
     if disabled then b:Disable() else b:Enable() end
-    b.text:SetTextColor(unpack(disabled and P.disabled or P.white))
+    -- 有选中标记的是选项，其余是操作，按列表行取色。删除和重置用危险色。
+    local role=selected~=nil and "option" or "rowMain"
+    if not disabled and (action=="reset" or action=="delete") then role="danger" end
+    b.text:SetTextColor(P.Color(role,disabled and "disabled" or selected and "selected" or nil))
     b.caption=title
-    local measured=DFUI.MeasureWidth(title,T.GUIFont(),12,"")
+    local measured=DFUI.MeasureWidth(title,T.GUIFont(),P.style.option.size,"")
     panel.width=math.max(panel.width,math.ceil(measured)+b.indent+b.pad+12)
     panel.y=panel.y+20
 end
@@ -323,12 +326,9 @@ local function texture(parent,layer,file,width,height)
     t:SetWidth(width) t:SetHeight(height)
     return t
 end
-local function label(parent,title,size,color)
-    local fs=parent:CreateFontString(nil,"OVERLAY")
-    fs:SetFont(P.face,size,"")
-    fs:SetTextColor(unpack(color or P.white))
+local function label(parent,title,role)
+    local fs=P.Apply(parent:CreateFontString(nil,"OVERLAY"),role)
     fs:SetText(title)
-    P.Shadow(fs)
     return fs
 end
 local function stepButton(slider,delta)
@@ -363,7 +363,7 @@ local function slider(parent,spec,y)
     tick:SetTexture(1,.82,.25,1)
     tick:SetWidth(2) tick:SetHeight(7)
     tick:SetPoint("CENTER",thumb,"CENTER",0,0)
-    b.valueText=label(parent,"",13)
+    b.valueText=label(parent,"","value")
     b.valueText:SetPoint("RIGHT",parent,"TOPRIGHT",-12,-y)
     b.valueText:SetJustifyH("RIGHT")
     b.less=stepButton(b,-1)
@@ -384,7 +384,7 @@ local function picker(parent,y)
         edgeSize=10,insets={left=2,right=2,top=2,bottom=2}})
     b:SetBackdropColor(.045,.038,.03,.95)
     b:SetBackdropBorderColor(.58,.51,.4,1)
-    b.text=label(b,"",13)
+    b.text=label(b,"","value")
     b.text:SetJustifyH("LEFT")
     b.text:SetWidth(166)
     b.text:SetPoint("LEFT",b,"LEFT",10,0)
@@ -429,12 +429,12 @@ local function editor()
         if groups[key] then
             local header=texture(body,"ARTWORK","doll-title",166,30)
             header:SetPoint("CENTER",body,"TOP",0,-y)
-            local caption=label(body,groups[key],13)
+            local caption=label(body,groups[key],"groupTitle")
             caption:SetPoint("CENTER",header,"CENTER",0,1)
             y=y+28
         end
         if choices then
-            local name=label(body,spec[2],13,P.gold)
+            local name=label(body,spec[2],"body")
             name:SetPoint("LEFT",body,"TOPLEFT",13,-y)
         end
         local b
@@ -443,10 +443,8 @@ local function editor()
         elseif choices then
             b=picker(body,y)
         else
-            b=CreatePanelCheckbox(body,spec[2])
+            b=CreatePanelCheckbox(body,spec[2],P.style.check.size)
             b:SetPoint("LEFT",body,"TOPLEFT",key=="icons" and 12 or 190,-y)
-            b.label:SetFont(P.face,13,"")
-            P.Shadow(b.label)
             DFUI.tools.CheckboxArea(b,0,key=="icons" and 147 or 111,0)
             b:SetScript("OnClick",editValue)
         end
@@ -472,6 +470,8 @@ local function editor()
         M:Preview()
         M:PlaceEditor()
     end)
+    DFUI.SetButtonRole(panel.position,"danger")
+    DFUI.SetButtonRole(panel.defaults,"danger")
     panel.cancel=action(L("撤销更改","Revert"),183,function() M:EndEdit(true) end)
     panel.apply=action(L("完成","Done"),269,function() M:EndEdit(false) end)
     return panel

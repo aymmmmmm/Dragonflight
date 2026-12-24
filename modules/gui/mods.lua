@@ -105,7 +105,7 @@ DFUI:NewMod("Gui-mods", 3, function()
         local yPos = 10
 
         -- 描述
-        local descFont = DFUI.tools.CreateFont(panel, 13, "模块开关在重载界面后生效", {1, 0.82, 0}, "CENTER")
+        local descFont = T.CreateText(panel, "note", "模块开关在重载界面后生效")
         descFont:SetPoint("TOP", panel, "TOP", 0, -yPos)
         yPos = yPos + SS(13) + 9
 
@@ -114,7 +114,7 @@ DFUI:NewMod("Gui-mods", 3, function()
         yPos = yPos + 18
 
         -- 重载按钮
-        local reloadBtn = DFUI.tools.CreateButton(panel, "重载界面", 160, 28, false, {1, 0.82, 0})
+        local reloadBtn = DFUI.tools.CreateButton(panel, "重载界面", 160, 28, false, DFUI.Typography.gold)
         reloadBtn:SetPoint("TOP", panel, "TOP", 0, -yPos)
         reloadBtn:SetScript("OnClick", function()
             ReloadUI()
@@ -173,14 +173,14 @@ DFUI:NewMod("Gui-mods", 3, function()
                 local headerFont = T.CreateGroupTitle(catPanel, cat.name, 15)
 
                 -- 模块数量标签
-                local countFont = T.CreateFont(catPanel, 11, "(" .. modCount .. ")", {1, 0.82, 0})
+                local countFont = T.CreateText(catPanel, "note", "(" .. modCount .. ")")
                 local help=DFUI.gui.Settings:GroupHelp(catPanel,headerFont,cat.name,cat.desc)
                 countFont:SetPoint("LEFT", help, "RIGHT", 8, 0)
 
                 -- 全选/全不选按钮
 
                 if cat.hasSelectAll then
-                    local toggleBtn = DFUI.tools.CreateButton(catPanel, "全选/取消全部面板皮肤", 240, 24, false, {0.91, 0.84, 0.64})
+                    local toggleBtn = DFUI.tools.CreateButton(catPanel, "全选/取消全部面板皮肤", 240, 24)
                     toggleBtn:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -12, -9)
                     toggleBtn:SetScript("OnClick", function()
                         local allChecked = true
@@ -214,7 +214,6 @@ DFUI:NewMod("Gui-mods", 3, function()
 
                     local checkbox = DFUI.tools.CreateCheckbox(catPanel, nil, modName, "enabled", true)
                     checkbox.label:SetText(labels[modName] or modName)
-                    checkbox.label:SetTextColor(.9,.9,.9)
                     checkbox.labelLimit=self.CHECKBOX_H_SPACING-26
 
                     local xPos = self.CHECKBOX_LEFT_PAD + col * self.CHECKBOX_H_SPACING

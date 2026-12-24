@@ -1,6 +1,6 @@
 local I=DFUI.Inventory
-local function label(w,at,x,y)
-    local l=w:CreateFontString(nil,"OVERLAY","GameFontNormal")
+local function label(w,at,x,y,role)
+    local l=DFUI.Typography.Apply(w:CreateFontString(nil,"OVERLAY"),role or "body")
     l:SetPoint(at,w,at,x,y)
     return l
 end
@@ -131,9 +131,8 @@ function I:SortButton(w,bank)
     b:SetNormalTexture(self.art.."sort-up.tga")
     b:SetPushedTexture(self.art.."sort-down.tga")
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
-    b.stop=label(b,"CENTER",0,0)
-    b.stop:SetTextColor(1,.33,.18)
-    b.stop:SetShadowOffset(1,-1)
+    b.stop=label(b,"CENTER",0,0,"alert")
+    b.stop:SetTextColor(1, .4, .4)
     b:SetScript("OnEnter",function()
         tooltip(b,I.job and "停止整理" or (bank and "整理银行" or "整理背包"),
             bank and "合堆并整理银行全部物品，不移动随身物品。再次点击停止。"
@@ -159,7 +158,7 @@ function I:PackControls(w)
     unpin:SetWidth(104)
     unpin:SetHeight(18)
     unpin:SetPoint("CENTER",bar,"CENTER",-17,0)
-    unpin.caption=unpin:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    unpin.caption=DFUI.Typography.Apply(unpin:CreateFontString(nil,"OVERLAY"),"option","selected")
     unpin.caption:SetPoint("CENTER",unpin,"CENTER",-7,0)
     texture(unpin,"ARTWORK","search-clear",10,10,"RIGHT",-4,0)
     unpin:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight","ADD")
@@ -173,7 +172,6 @@ function I:PackControls(w)
         local x=-6-(i-1)*48
         texture(bar,"ARTWORK",key,14,14,"RIGHT",x,0)
         bar[key]=label(bar,"RIGHT",x-17,0)
-        bar[key]:SetTextColor(1,.97,.9)
     end
 end
 function I:UpdatePack(w)
@@ -229,10 +227,9 @@ local function menuRow(menu,kind,title)
                 icon:SetPoint("RIGHT",b,"RIGHT",-4,0)
             end
         end
-        b.textLabel=label(b,"LEFT",indent,0)
+        b.textLabel=label(b,"LEFT",indent,0,"option")
         b.textLabel:SetWidth(197)
         b.textLabel:SetJustifyH("LEFT")
-        DFUI.Typography.Shadow(b.textLabel)
     end
     b.kind=kind
     DFUI.env.HookScript(b,"OnEnter",function()
@@ -291,7 +288,7 @@ local function makeMenu()
     menu:SetClampedToScreen(true)
     menu:SetMovable(true)
     menu:EnableMouse(true)
-    menu.title=label(menu,"TOP",0,0)
+    menu.title=label(menu,"TOP",0,0,"windowTitle")
     DFUI.StylePanelTitle(menu,menu.title)
     menu.title:SetWidth(menuWidth-58)
     menu.close=DFUI.CreateRedButton(menu,"close",function() cover:Hide() end)
@@ -470,9 +467,9 @@ function I:Menu(w,exclude)
         else
             if b.check then b.check:SetChecked(o.checked and true or false) end
             local t=DFUI.Typography
-            b.textLabel:SetFont(t.face,t.Fit(title,197,t.face,t.body,"",t.secondary),"")
+            b.textLabel:SetFont(t.face,t.Fit(title,197,t.face,t.style.option.size,"",t.secondary),"")
             b.textLabel:SetText(title)
-            b.textLabel:SetTextColor(unpack(b.disabled and t.disabled or (o.checked and t.selected or t.white)))
+            b.textLabel:SetTextColor(t.Color("option",b.disabled and "disabled" or o.checked and "selected" or nil))
             if b.icon then b.icon:SetAlpha(b.disabled and .4 or 1) end
         end
         b:ClearAllPoints()

@@ -99,7 +99,6 @@ DFUI.InitLootRoll = function()
     local ROLL_SPACING = 8
     local ICON_SIZE = 40
     local BUTTON_SIZE = 26
-    local FONT_PATH = DFUI.Typography.face
 
     local BACKDROP_MAIN = {
         bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -392,11 +391,11 @@ DFUI.InitLootRoll = function()
         end)
 
         frame.bindText = frame:CreateFontString(nil, "OVERLAY")
-        frame.bindText:SetFont(FONT_PATH, DFUI.Typography.secondary, "OUTLINE")
+        DFUI.Typography.Apply(frame.bindText, "rowSub")
         frame.bindText:SetJustifyH("LEFT")
 
         frame.itemName = frame:CreateFontString(nil, "OVERLAY")
-        frame.itemName:SetFont(FONT_PATH, DFUI.Typography.section, "OUTLINE")
+        DFUI.Typography.Apply(frame.itemName, "rowMain")
         frame.itemName:SetJustifyH("LEFT")
         frame.itemName:SetPoint("TOPLEFT", frame.iconFrame, "TOPRIGHT", 10, -2)
         frame.itemName:SetPoint("RIGHT", frame, "RIGHT", -24, 0)
@@ -506,10 +505,10 @@ DFUI.InitLootRoll = function()
             frame.bindText:SetText("")
         elseif bop then
             frame.bindText:SetText("拾取绑定")
-            frame.bindText:SetTextColor(1, 0.3, 0.3, 1)
+            frame.bindText:SetTextColor(1, .6, .2)
         else
             frame.bindText:SetText("装备绑定")
-            frame.bindText:SetTextColor(0.3, 1, 0.3, 1)
+            frame.bindText:SetTextColor(.78, .74, .65)
         end
 
         -- init roll tracking counts from cache
@@ -616,9 +615,8 @@ DFUI.InitLootRoll = function()
         DFUI.ItemArt.Border(rf.iconBorder, 5)
         rf:SetBackdropBorderColor(1, 0.82, 0, 0.6)
         rf.itemName:SetText("拾取面板（示例）")
-        rf.itemName:SetTextColor(1, 0.82, 0)
         rf.bindText:SetText("拖动此框调整掷骰窗口的位置")
-        rf.bindText:SetTextColor(0.8, 0.8, 0.8, 1)
+        rf.bindText:SetTextColor(.78, .74, .65)
         rf.timer:SetMinMaxValues(0, 1)
         rf.timer:SetValue(1)
         rf.needBtn.count:SetText("")

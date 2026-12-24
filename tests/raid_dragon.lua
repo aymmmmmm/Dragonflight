@@ -143,8 +143,8 @@ do
                         local edge=-b.label.point[5]+b.label.h
                         assert(b.label.h>=8 and -b.state.point[5]>=edge+1 and -b.rez.point[5]>=edge+1)
                         assert(-b.state.point[5]+b.state.h<=height and -b.rez.point[5]+b.rez.h<=height)
-                        -- 012F measured the left edge 35.1553 units from the right of the cell.
-                        assert(b.rez.point[4]>=1 and b.rez.w>=8 and width-35.16-(b.rez.point[4]+b.rez.w)>=1)
+                        -- 012F measured 35.1553 units at 9 pt. The 10 pt text scales to 38.84.
+                        assert(b.rez.point[4]>=1 and b.rez.w>=8 and width-38.84-(b.rez.point[4]+b.rez.w)>=0)
                         assert(-b.state.point[5]==b.indicatorPlan.statusY and b.state.h==b.indicatorPlan.statusH)
                         b.status=nil
                         R:ArrangeIndicators(b,0,0,0)

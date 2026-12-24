@@ -71,7 +71,7 @@ local function base(name,width,archive,close)
         end
         I.dirty=true
     end)
-    w.title=label(w,"TOP",0,-6)
+    w.title=label(w,"TOP",0,-6,"windowTitle")
     DFUI.StylePanelTitle(w,w.title)
     w.title:SetWidth(archive and 350 or 300)
     local exit=DFUI.CreateRedButton(w,"close",close or function() w:Hide() end)
@@ -257,7 +257,7 @@ function I:Render(w,list)
     fit(w,height)
     for _,h in ipairs(w.headers) do h:Hide() end
     for i,group in ipairs(headers) do
-        local h=w.headers[i] or label(w,"TOPLEFT",x,-y)
+        local h=w.headers[i] or label(w,"TOPLEFT",x,-y,"groupTitle")
         w.headers[i]=h
         h:ClearAllPoints()
         h:SetPoint("TOPLEFT",w,"TOPLEFT",x,-y-group.y)

@@ -294,7 +294,9 @@ end)
 -- 交互入口放在原有加载单元中，兼容客户端尚未识别新文件时的 /reload。
 do
 -- All input belonging to an edit session lives on this temporary layer.
-local I={editor={},binding={},gold={1,.82,.32},blue={.51,.89,1}}
+local I={editor={},binding={},gold=DFUI.Typography.gold,blue=DFUI.Typography.blue,
+    -- 选框和按钮底色，不用于文字。
+    goldTint={1,.82,.32},blueTint={.51,.89,1}}
 DFUI.Interaction=I
 function I:Busy()
     return UnitAffectingCombat("player") or (CursorHasSpell and CursorHasSpell())
@@ -324,7 +326,7 @@ function I:Panel(parent,title,w,h,point,x,y,metal)
     p:SetScript("OnDragStop",function() this:StopMovingOrSizing() end)
     -- With 48-unit tiles and the default overhang the visible edge ends
     -- 12.75 units inside the panel. Keep text and controls beyond it.
-    local heading=self:Text(p,title,0,metal and 17 or 11,w,15,self.gold,"CENTER")
+    local heading=self:Text(p,title,0,metal and 17 or 11,w,"windowTitle",nil,"CENTER")
     if metal then p.border=DFUI.ApplyDiamondMetalBorder(p,{cornerSize=48,levelOffset=1})
     else DFUI.StylePanelTitle(p,heading) end
     p.dfHeading=heading
@@ -337,8 +339,11 @@ function I:PanelClose(panel,fn)
     button:SetHitRectInsets(-2,-2,-2,-2)
     return button
 end
-function I:Text(p,t,x,y,w,size,color,align)
-    local l=DFUI.tools.CreateFont(p,size or 13,t,color)
+-- role 取角色表的键，此时不需要 color。也接受字号加颜色的写法。
+function I:Text(p,t,x,y,w,role,color,align)
+    local l
+    if type(role)=="number" then l=DFUI.tools.CreateFont(p,role,t,color)
+    else l=DFUI.tools.CreateText(p,role or "body",t) end
     l:SetWidth(w)
     l:SetJustifyH(align or "LEFT")
     l:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y)
@@ -1035,7 +1040,7 @@ function E:BuildExtra()
     local p=I:Panel(self.view,"布局工具",260,430,"RIGHT",-12,0)
     self.extra=p
     self.extraClose=I:PanelClose(p,function() E:Panel(nil) E:Refresh() end)
-    self.caption=I:Text(p,"",15,42,232,14,I.gold,"CENTER")
+    self.caption=I:Text(p,"",15,42,232,"groupTitle",nil,"CENTER")
     self.actions={}
     for i=1,10 do
         local y=66+(i-1)*31
@@ -1046,7 +1051,7 @@ function E:BuildExtra()
         r.inc=I:Button(p,"+",214,y,32,function() r.fn(1) end)
         self.actions[i]=r
     end
-    self.info=I:Text(p,"",15,378,231,12,I.blue)
+    self.info=I:Text(p,"",15,378,231,"note")
     self.returnBtn=I:Button(self.view,"返回编辑",0,0,96,function() E:Preview(false) end)
     self.returnBtn:ClearAllPoints() self.returnBtn:SetPoint("TOP",UIParent,"TOP",0,-22)
     self.returnBtn:SetFrameStrata("DIALOG") self.returnBtn:SetFrameLevel(170) self.returnBtn:Hide()
@@ -1060,7 +1065,7 @@ function E:BuildExtra()
     self.markX=self.marks:CreateTexture(nil,"OVERLAY")
     self.markY=self.marks:CreateTexture(nil,"OVERLAY")
     for _,line in ipairs({self.markX,self.markY}) do line:SetTexture(.48,.92,1,.9) line:Hide() end
-    self.measure=I:Text(self.marks,"",0,0,190,13,I.gold,"CENTER")
+    self.measure=I:Text(self.marks,"",0,0,190,"alert",nil,"CENTER")
     self.measure:Hide()
 end
 function E:Marks()
@@ -1108,14 +1113,14 @@ function E:Page(k)
             local dialog=I:Panel(shade,"你有未保存的改动",480,180,"CENTER",0,0,true)
             dialog:SetFrameStrata("FULLSCREEN_DIALOG")
             dialog:SetFrameLevel(shade:GetFrameLevel()+5)
-            dialog.dfHeading:SetTextColor(1,1,1)
             dialog:SetMovable(false)
             dialog:SetScript("OnDragStart",nil)
             dialog:SetScript("OnDragStop",nil)
             self.exitShade,self.exitDialog=shade,dialog
-            self.exitHint=I:Text(dialog,"",30,60,420,13,nil,"CENTER")
+            self.exitHint=I:Text(dialog,"",30,60,420,"body",nil,"CENTER")
             self.continueEdit=I:Button(dialog,"取消",154,126,96,function() E:Panel(nil) E:Refresh() end,true)
             self.discardEdit=I:Button(dialog,"放弃更改",258,126,96,function() I:Close() end,true)
+            DFUI.SetButtonRole(self.discardEdit,"danger")
             self.saveEdit=I:Button(dialog,"保存并退出",362,126,96,function()
                 E:Panel(nil)
                 E:Commit()
@@ -1555,7 +1560,7 @@ end
 -- The editor owns only the temporary panel. No settings callbacks while dragging.
 function E:CheckBox(p,label,x,y,w,fn)
     local manager=p==self.tools
-    local b=DFUI.env.CreatePanelCheckbox(p,label,manager and 14 or 13)
+    local b=DFUI.env.CreatePanelCheckbox(p,label,DFUI.Typography.style.check.size)
     if manager then
         -- EditModeCheckButtonTemplate uses the native 32px checkbox.
         b:SetWidth(32) b:SetHeight(32)
@@ -1721,7 +1726,7 @@ function E:BuildPosition(p)
     self.position=row
     row:SetWidth(310) row:SetHeight(60)
     local function axis(k,title,y)
-        I:Text(row,title,3,y+5,103,14)
+        I:Text(row,title,3,y+5,103)
         local input=I:Input(row,145,y,116,true)
         row[k.."Input"]=input
         input:SetScript("OnEnterPressed",function()
@@ -1806,10 +1811,10 @@ function E:BuildContext()
     for i=1,4 do
         local r=CreateFrame("Frame",nil,p)
         r:SetWidth(150) r:SetHeight(26) r:EnableMouse(true)
-        r.label=I:Text(r,"",-109,5,78,13)
+        r.label=I:Text(r,"",-109,5,78)
         r.less=I:Button(r,"-", -27,0,24,function() E:Step(r,-1) end)
         r.more=I:Button(r,"+",151,0,24,function() E:Step(r,1) end)
-        r.number=I:Text(r,"",176,5,39,12,I.gold,"CENTER")
+        r.number=I:Text(r,"",176,5,39,"value",nil,"CENTER")
         local rail=stripe(r,146,6,{.06,.06,.06})
         point(rail,2,10,r)
         r.fill=stripe(r,1,4,{.74,.55,.22}) point(r.fill,2,11,r)
@@ -1831,14 +1836,14 @@ function E:BuildContext()
     self.grip=I:Box(self.view) self.grip:SetFrameLevel(130)
     self.grip:EnableMouseWheel(true)
     self.grip:SetScript("OnMouseWheel",function() E:Wheel(E.selected,arg1) end)
-    self.grip:SetWidth(14) self.grip:SetHeight(14) I:Tint(self.grip,I.gold,.94)
+    self.grip:SetWidth(14) self.grip:SetHeight(14) I:Tint(self.grip,I.goldTint,.94)
     for i=1,3 do
         local line=stripe(self.grip,3*i,1,{.27,.17,.03}) point(line,12-3*i,3*i,self.grip)
     end
     self.grip:SetScript("OnMouseDown",function() if arg1=="LeftButton" then E:BeginSlide(E:SizeRow(),true) end end)
     self.grip:SetScript("OnMouseUp",self.sliders[1]:GetScript("OnMouseUp"))
     self.grip:Hide()
-    self.note=I:Text(p,"",17,43,302,13,I.blue)
+    self.note=I:Text(p,"",17,43,302,"note")
     self.option=self:CheckBox(p,"",16,0,184,function() E.option.fn() end)
     self.minor=I:Button(p,"",16,0,140,function() E.minor.fn() end)
     self.major=I:Button(p,"",170,0,148,function() E.major.fn() end)
@@ -2602,7 +2607,7 @@ function E:Build()
     self.tools=t
     self.tip=CreateFrame("Frame",nil,v)
     self.tip:SetFrameLevel(135) self.tip:SetWidth(300) self.tip:SetHeight(25)
-    self.status=I:Text(self.tip,"",0,4,300,13,I.gold,"CENTER")
+    self.status=I:Text(self.tip,"",0,4,300,"alert",nil,"CENTER")
     self:BuildManager()
     self:BuildContext()
     self:BuildExtra()
@@ -2619,6 +2624,7 @@ function E:Build()
             E:Panel(nil)
             E:Select(a)
         end)
+        DFUI.tools.ButtonRole(row,"rowMain")
         row:SetScript("OnEnter",function() E:Hover(row.item) end)
         local function leave() if E.hovered==row.item then E:Hover(nil) end end
         row:SetScript("OnLeave",leave)
@@ -2630,16 +2636,16 @@ function E:Build()
     end
     I:Button(l,"上一页",13,292,60,function() page(-8) end)
     I:Button(l,"下一页",129,292,60,function() page(8) end)
-    self.count=I:Text(l,"",73,298,56,12,nil,"CENTER")
+    self.count=I:Text(l,"",73,298,56,"note",nil,"CENTER")
     l:EnableMouseWheel(true)
     l:SetScript("OnMouseWheel",function() page(arg1>0 and -8 or 8) end)
-    I:Text(l,"团队预览人数",14,329,170,13,I.gold)
+    I:Text(l,"团队预览人数",14,329,170,"groupTitle")
     self.sizes={}
     for i,n in ipairs({0,10,20,25,40}) do
         local b=I:Button(l,n==0 and "关" or n,13+(i-1)*36,353,34,function() local count=this.n E:Panel(nil) E:ChooseRaid(count) end)
         b.n=n self.sizes[i]=b
     end
-    self.hint=I:Text(l,"编辑帮助",14,386,80,12,I.blue)
+    self.hint=I:Text(l,"编辑帮助",14,386,80,"note")
     self.editHelp=DFUI.tools.HelpButton(l,"编辑帮助",self.managerHelp.body)
     self.editHelp:SetPoint("LEFT",self.hint,"RIGHT",0,0)
     self.category=I:Button(l,"全部框体",12,409,178,function()
@@ -2651,7 +2657,7 @@ function E:Build()
     local r=I:Panel(v,"更多设置",209,474,"RIGHT",-12,0)
     self.propsClose=I:PanelClose(r,function() E:Panel(nil) E:Refresh() end)
     self.props=r
-    self.title=I:Text(r,"",16,42,180,16,I.gold)
+    self.title=I:Text(r,"",16,42,180,"groupTitle")
     self.dim=I:Text(r,"",16,67,179)
     for i,k in ipairs({"x","y"}) do
         local y=92+(i-1)*32
@@ -2668,7 +2674,7 @@ function E:Build()
     end
     self.less=I:Button(r,"-",14,160,33,function() E:Zoom(-1) end)
     self.more=I:Button(r,"+",160,160,33,function() E:Zoom(1) end)
-    self.size=I:Text(r,"",48,166,111,13,I.gold,"CENTER")
+    self.size=I:Text(r,"",48,166,111,"value",nil,"CENTER")
     I:Button(r,"水平居中",12,202,90,function()
         if E.selected then E:Change((E.sw-E.selected.w)/2,E.selected.y) end
     end)
@@ -2689,11 +2695,11 @@ function E:Build()
         local line={}
         line.left=I:Button(r,"-",14,y,33,function() line.fn(-1) end)
         line.right=I:Button(r,"+",160,y,33,function() line.fn(1) end)
-        line.value=I:Text(r,"",48,y+6,111,12,I.gold,"CENTER")
+        line.value=I:Text(r,"",48,y+6,111,"value",nil,"CENTER")
         self.details[i]=line
     end
     self.link=I:Button(r,"相对锚定",12,397,184,function() E:Page("anchor") end)
-    self.helper=I:Text(r,"",14,430,181,11,I.blue)
+    self.helper=I:Text(r,"",14,430,181,"note")
     self.boxes={}
     local timer=0
     v:SetScript("OnUpdate",function()
@@ -2735,8 +2741,8 @@ function E:Panel(kind)
     if kind=="list" then self.offset=0 self:Filter() end
     if not kind and self.items then self:Context() end
     self:Marks()
-    self.listToggle.text:SetTextColor(unpack(kind=="list" and DFUI.Typography.white or DFUI.Typography.gold))
-    I:Tint(self.propsToggle,kind=="props" and I.gold or I.blue,kind=="props" and .20 or .07)
+    DFUI.tools.ButtonRole(self.listToggle,"subTab",kind=="list")
+    I:Tint(self.propsToggle,kind=="props" and I.goldTint or I.blueTint,kind=="props" and .20 or .07)
 end
 function E:Hover(a)
     if self.drag or self.slide or self.trial or not self.items or self.hovered==a then return end
@@ -2804,7 +2810,7 @@ function E:Raid(n,quiet)
     self:MuteRoster()
     for _,b in ipairs(self.sizes) do
         if DFUI.ShowRaidPreview then b:Enable() else b:Disable() end
-        b.text:SetTextColor(1,b.n==n and .8 or 1,b.n==n and .2 or 1)
+        DFUI.tools.ButtonRole(b,"subTab",b.n==n)
     end
     if self.items then
         for _,a in ipairs(self.items) do
@@ -2973,12 +2979,12 @@ function E:Draw(a)
     local warning=outside(a)>.01
     if warning or locked(a) or not self:SelectionArt(b,selected,hover or selected) then
         if b.selection then b.selection:Hide() end
-        I:Tint(b,warning and {1,.42,.21} or selected and I.gold or locked(a) and {.6,.6,.6} or I.blue,
+        I:Tint(b,warning and {1,.42,.21} or selected and I.goldTint or locked(a) and {.6,.6,.6} or I.blueTint,
             hover and .19 or selected and .15 or .055)
     end
     if locked(a) then
         if not b.lock then
-            b.lock=I:Text(b,"锁",0,1,18,11,I.gold,"CENTER")
+            b.lock=I:Text(b,"锁",0,1,18,"alert",nil,"CENTER")
         end
         b.lock:Show()
     elseif b.lock then b.lock:Hide() end
@@ -3355,7 +3361,7 @@ function E:Start()
     self.lib=copy(self.lib)
     local label=self.profileName=="Default" and "默认" or self.profileName
     local face=DFUI.tools.GUIFont()
-    local size=DFUI.Typography.Fit(label,132,face,DFUI.tools.ScaledSize(14),"",10)
+    local size=DFUI.Typography.Fit(label,132,face,DFUI.tools.ScaledSize(DFUI.Typography.style.value.size),"",10)
     self.layoutButton.text:SetFont(face,size,"")
     self.layoutButton.text:SetText(DFUI.TruncateToWidth(label,132,self.layoutButton.text))
     self.positions,self.oldPos=DFUI_FRAMEPOS,copy(DFUI_FRAMEPOS)
@@ -3685,7 +3691,7 @@ function E:OutlineParty()
         self.partyBorder=I:Box(self.view)
         self.partyBorder:SetFrameLevel(102)
         self.partyBorder:EnableMouse(false)
-        I:Tint(self.partyBorder,I.gold,0)
+        I:Tint(self.partyBorder,I.goldTint,0)
     end
     local b=self.partyBorder
     b:ClearAllPoints()
@@ -3910,11 +3916,12 @@ local function paint(b,p)
     for _,c in ipairs(b.cells) do c:Hide() end
     for _,l in pairs(b.headers) do l:Hide() end
     for g,h in pairs(p.titles) do
-        local l=b.headers[g] or I:Text(f,"",0,0,h.w,11,I.gold,"CENTER")
+        local l=b.headers[g] or I:Text(f,"",0,0,h.w,"note",nil,"CENTER")
+        l:SetTextColor(unpack(I.gold))
         b.headers[g]=l
         l:ClearAllPoints() l:SetPoint("TOPLEFT",f,"TOPLEFT",h.x,-h.y)
-        l:SetFont(DFUI.Typography.face,p.dragon and DFUI.Typography.dense or 11,p.dragon and "" or "OUTLINE")
-        if p.dragon then DFUI.Typography.Shadow(l) else l:SetShadowOffset(0,0) end
+        l:SetFont(DFUI.Typography.face,(E.prefs or DFUI.tempDB).Raid.compact and 10 or DFUI.Typography.dense,"")
+        DFUI.Typography.Shadow(l)
         l:SetWidth(h.w) l:SetHeight(h.h) l:SetText(h.text) l:Show()
     end
     for i,m in ipairs(p.cells) do
@@ -3996,7 +4003,7 @@ local function region(pool,kind,x,y,w,h)
     local n=pool.used+1
     local r=pool[n]
     if not r then
-        if kind=="text" then r=I:Text(pool.frame,"",0,0,10,11,I.gold)
+        if kind=="text" then r=I:Text(pool.frame,"",0,0,10,"barName")
         else r=pool.frame:CreateTexture(nil,kind) end
         pool[n]=r
     end
@@ -4022,6 +4029,8 @@ end
 local function caption(s,text,x,y,w,h,size,align)
     local l=region(s.labels,"text",x,y,w,h)
     l:SetFont(DFUI.Typography.face,math.max(7,math.min(h,size)),"OUTLINE")
+    l:SetShadowOffset(0,0)
+    l:SetTextColor(unpack(I.gold))
     l:SetJustifyH(align or "LEFT") l:SetText(text)
     return l
 end
@@ -4063,13 +4072,15 @@ local function partySample(s,i,w,pct)
     local font=DFUI.env.GetFontPath(d.frameFont)
     local name=region(s.labels,"text",46*k,art.nameY*k,57*k,12*k)
     name:SetFont(font,art.nameSize*k,"")
+    DFUI.Typography.Shadow(name)
     name:SetJustifyH("LEFT") name:SetText(names[i])
     if DFUI.Tweaks:On(8) and color then name:SetTextColor(color.r,color.g,color.b)
     else name:SetTextColor(unpack(DFUI.Typography.gold)) end
     if d.miniTextShow then
         local label=region(s.labels,"text",46*k,(18-art.textY)*k,68*k,12*k)
         label:SetFont(font,art.textSize*k,"OUTLINE")
-        label:SetTextColor(1,1,1) label:SetJustifyH("CENTER")
+        label:SetShadowOffset(0,0)
+        label:SetTextColor(1, 1, 1) label:SetJustifyH("CENTER")
         label:SetText(d.noPartyPercent and (pct*10)..(d.miniPartyTextMaxShow and "/1000" or "") or pct.."%")
     end
 end
@@ -4177,21 +4188,21 @@ function E:Illustrate(a,sim)
         local size=math.min(h-2,18)
         if cast then icon(s,5,1,(h-size)/2,size) end
         local x=cast and size+4 or 5
-        caption(s,cast and "寒冰箭" or "普通攻击",x,0,w-x-34,h,11)
-        caption(s,"1.2",w-33,0,28,h,11,"RIGHT")
+        caption(s,cast and "寒冰箭" or "普通攻击",x,0,w-x-34,h,12)
+        caption(s,"1.2",w-33,0,28,h,12,"RIGHT")
     elseif quest then
         local timer=a.f==QuestTimerFrame
         s.timerSample=timer and (not a.f:IsVisible() or GetQuestTimers~=nil)
         local sy=not timer and a.y+58>self.sh and -54 or 0
         if not timer and QuestWatchFrame and QuestWatchFrame:IsVisible() and GetNumQuestWatches and GetNumQuestWatches()>0 then
             sy=a.y>20 and -19 or 0
-            caption(s,"目标追踪栏",3,sy,w-6,17,11)
+            caption(s,"目标追踪栏",3,sy,w-6,17,12)
         else
             tile(s,0,sy,w,timer and 18 or 52,.025,.06,.095,.88)
-            caption(s,timer and "任务计时   02:30" or "目标追踪栏 · 示例",5,sy+1,w-10,16,11)
+            caption(s,timer and "任务计时   02:30" or "目标追踪栏 · 示例",5,sy+1,w-10,16,12)
             if not timer then
-                caption(s,"|cffffffff任务目标1   4/8|r",8,sy+18,w-12,15,11)
-                caption(s,"|cffffffff任务目标2   0/1|r",8,sy+33,w-12,15,11)
+                caption(s,"|cffffffff任务目标1   4/8|r",8,sy+18,w-12,15,12)
+                caption(s,"|cffffffff任务目标2   0/1|r",8,sy+33,w-12,15,12)
             end
         end
     elseif aura then
@@ -4203,8 +4214,8 @@ function E:Illustrate(a,sim)
             if y+row+14<=h then
                 local c=colors[i]
                 tile(s,4,y,(w-8)*(1-(i-1)*.22),row,c[1],c[2],c[3],.84)
-                caption(s,"|cffffffff"..names[i].."|r",7,y,w-14,row,11)
-                caption(s,"|cffffffff"..(1420-310*i).."|r",4,y,w-10,row,11,"RIGHT")
+                caption(s,"|cffffffff"..names[i].."|r",7,y,w-14,row,12)
+                caption(s,"|cffffffff"..(1420-310*i).."|r",4,y,w-10,row,12,"RIGHT")
                 y=y+row+2
             end
         end
@@ -4214,7 +4225,7 @@ function E:Illustrate(a,sim)
         for j=pool.used+1,table.getn(pool) do pool[j]:Hide() end
     end
     if tag then
-        if not b.placeholder then b.placeholder=I:Text(s,"",2,2,w,11,I.blue,"CENTER") end
+        if not b.placeholder then b.placeholder=I:Text(s,"",2,2,w,"alert",nil,"CENTER") end
         local l=b.placeholder
         l:ClearAllPoints() l:SetPoint("BOTTOM",s,"BOTTOM",0,1)
         l:SetWidth(math.max(10,w-4)) l:SetHeight(14) l:SetText(tag) l:Show()
@@ -4566,23 +4577,19 @@ function E:BuildManager()
     end)
     local function link(title,w,fn)
         local b=DFUI.tools.CreateButton(t,title,w,26,true,DFUI.Typography.gold)
-        b.text:SetFont(DFUI.tools.GUIFont(),13,"")
-        DFUI.Typography.Shadow(b.text)
         b:SetScript("OnClick",fn)
         return b
     end
     local title=t.dfHeading
     title:ClearAllPoints()
     title:SetPoint("TOP",t,"TOP",0,-15)
-    title:SetTextColor(1,1,1)
-    title:SetFont(DFUI.tools.GUIFont(),17,"")
-    DFUI.Typography.Shadow(title)
     self.optionsBorder=managerOptionsBorder(t)
-    self.managerLabel=I:Text(t,"布局：",25,35,208,13,I.gold)
+    self.managerLabel=I:Text(t,"布局：",25,35,208)
     self.layoutRegion=CreateFrame("Frame",nil,t)
     self.layoutRegion:SetWidth(220) self.layoutRegion:SetHeight(50)
     self.layoutRegion:SetPoint("TOPLEFT",t,"TOPLEFT",20,-35)
-    local layout=DFUI.tools.CreateButton(t,"我的布局",220,32,true,DFUI.Typography.white)
+    local layout=DFUI.tools.CreateButton(t,"我的布局",220,32,true)
+    DFUI.tools.ButtonRole(layout,"value")
     self.layoutButton=layout
     layoutMenuArt(layout)
     self.managerLabel:ClearAllPoints()
@@ -4617,7 +4624,7 @@ function E:BuildManager()
     slider:SetMinMaxValues(1,3) slider:SetValueStep(1)
     skin.Slider(slider)
     self.gridLess,self.gridMore=skin.Steppers(t,slider)
-    self.gridValue=I:Text(t,"32",450,93,40,14,I.gold,"CENTER")
+    self.gridValue=I:Text(t,"32",450,93,40,"value",nil,"CENTER")
     function slider:StepValue(delta)
         if E.grid:IsShown() then self:SetValue(math.max(1,math.min(3,self:GetValue()+delta))) end
     end
@@ -4646,6 +4653,7 @@ function E:BuildManager()
     end
     self.resumeMoves=link("继续战斗前的调整",144,function() E:ResumeMoves() end)
     self.dropMoves=link("放弃调整",82,function() E.paused=nil E:Refresh() end)
+    DFUI.tools.ButtonRole(self.dropMoves,"danger")
     self.stepUndo=link("撤销",72,function() E:Undo() end)
     self.raidSize=DFUI.tools.CreateIndiDropDown(t,nil,{"10 人","20 人","25 人","40 人"},102,26,function(v)
         local size=tonumber(string.sub(v,1,2))
@@ -4653,7 +4661,7 @@ function E:BuildManager()
     end)
     skin.Button(self.raidSize,false)
     if not self.raidSize.dfMenuArrow then skin.MenuArrow(self.raidSize) end
-    self.previewLabel=I:Text(t,"模拟成员不可选中",255,55,225,12,DFUI.Typography.hint,"RIGHT")
+    self.previewLabel=I:Text(t,"模拟成员不可选中",255,55,225,"note",nil,"RIGHT")
     self.choices={}
     for i,v in ipairs(choices) do
         local index=i
@@ -4763,7 +4771,7 @@ function E:BuildChoices(p)
     self.pick={}
     self.labels={}
     for i=1,5 do
-        self.labels[i]=I:Text(p,"",16,0,90,12,I.blue)
+        self.labels[i]=I:Text(p,"",16,0,90)
         local row={}
         self.pick[i]=row
         for j=1,4 do
@@ -4772,7 +4780,7 @@ function E:BuildChoices(p)
             row[j]=b
         end
     end
-    self.summary=I:Text(p,"",16,0,300,12,I.blue)
+    self.summary=I:Text(p,"",16,0,300,"note")
     self.decor=self:CheckBox(p,"显示装饰",16,0,140,function()
         local s=E:Checkpoint()
         E.prefs.Bars.showGryphoon=not E.prefs.Bars.showGryphoon
@@ -4790,8 +4798,8 @@ function E:Controls(a,y)
         for j,v in ipairs(options) do
             local b=row[j]
             show(b,103+(j-1)*w,y,w-4) b.text:SetText(v)
-            b.text:SetTextColor(1,j==index and .8 or 1,j==index and .2 or 1)
-            I:Tint(b,j==index and I.gold or I.blue,j==index and .22 or .04)
+            DFUI.tools.ButtonRole(b,"subTab",j==index)
+            I:Tint(b,j==index and I.goldTint or I.blueTint,j==index and .22 or .04)
         end
         y=y+33
     end
@@ -4842,7 +4850,7 @@ function E:Controls(a,y)
                 E:TeamStep("flow",flows[math.mod(flow-1,4)+1+4*(i-1)])
             end)
             if not db.compact and not party then
-                line(h and "每行人数" or "每列人数",{"−",db.rows.." 人","+"},2,function(i)
+                line(h and "每行人数" or "每列人数",{"-",db.rows.." 人","+"},2,function(i)
                     E:TeamStep("rows",math.min(40,math.max(5,db.rows+5*(i-2))))
                 end)
             end

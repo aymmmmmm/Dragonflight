@@ -540,7 +540,7 @@ do
     for i=1,4 do assert(close.hit[i]==-2) end
     local first=bg.Tabs[1]
     assert(first.Text.blue==1 and bg.Tabs[3].Text.green==.82)
-    assert(CharacterLevelText.fontSize==(GetLocale()=="zhCN" and 13 or GetLocale()=="zhTW" and 15 or 11))
+    assert(CharacterLevelText.fontSize==DFUI.Typography.style.body.size)
     local hl=find(function(w) return w.parent==first and w.layer=="HIGHLIGHT" end)
     first:Disable()
     first:SetSelected(true)
@@ -609,7 +609,7 @@ do
     assert(compare.note:IsVisible() and not compare.tag:IsShown())
     assert(compare.lines[1].left.content=="装备加成" and compare.lines[1].right.content=="+2.0%")
     assert(compare.lines[2].rule:IsShown() and compare.lines[4].rule:IsShown())
-    assert(compare.lines[5].right.content=="7.0%" and compare.lines[5].right.green==.64)
+    assert(compare.lines[5].right.content=="7.0%" and compare.lines[5].right.green==.4)
     scrollToGroup("melee")
     local weapon=find(function(w) return w.data and w.data.label=="武器技能" and w:IsVisible() end)
     call(weapon,"OnEnter")
@@ -915,19 +915,13 @@ local function checkNavigation(page)
     end
 end
 local function checkTabFont(fs)
-    assert(fs.fontPath=="GameFontNormalSmall" and fs.fontSize==12*.9)
+    assert(fs.fontPath==DFUI.Typography.face and fs.fontSize==DFUI.Typography.dense)
 end
-local function checkCharacterFont(fs,role)
-    local fonts={
-        zhCN={"Fonts\\ARKai_T.ttf",15,15,12}, zhTW={"Fonts\\blei00d.TTF",15,15,13},
-        koKR={"Fonts\\2002.TTF",12,11,11}, ruRU={"Fonts\\FRIZQT___CYR.TTF",12,10,10},
-    }
-    local expected=fonts[GetLocale()] or {DFUI.Typography.face,12,10,10}
-    local size=role==5 and math.min(expected[2],12) or expected[role]
-    if role==8 then size=math.min(14,expected[3]) end
-    if role==6 then size=GetLocale()=="zhCN" and 11 or expected[4] end
-    if role==7 then size=GetLocale()=="zhCN" and 10 or expected[4] end
-    assert(fs.fontPath==expected[1] and fs.fontSize==size and fs.fontFlags=="")
+local function checkCharacterFont(fs,role,size)
+    local spec=DFUI.Typography.style[role]
+    assert(fs.fontPath==DFUI.Typography.face and fs.fontSize==(size or spec.size)
+        and fs.fontFlags==(spec.effect=="outline" and "OUTLINE" or ""),role)
+    if spec.effect~="shadow" then return end
     assert(fs.shadowX==1 and fs.shadowY==-1 and fs.shadow[4]==1)
     assert(fs.shadow[1]==0 and fs.shadow[2]==0 and fs.shadow[3]==0)
 end
@@ -936,6 +930,16 @@ local function checkUV(tex,left,right,top,bottom)
     assert(uv[1]==left and uv[2]==right and uv[3]==top and uv[4]==bottom)
 end
 for _,tab in ipairs(bg.Tabs) do checkTabFont(tab.Text) end
+-- 各面板底部页签折算面板缩放后同为一档字号，顶签用正文字号。
+for _,style in ipairs({"plain","book","system","character","top"}) do
+    local panel=DFUI.CreatePaperDollFrame(nil,UIParent,384,512,2)
+    panel.tabStyle=style~="plain" and style or nil
+    function panel:GetScale() return .86 end
+    local text=panel:AddTab("页签").Text
+    local role=DFUI.Typography.style[style=="top" and "subTab" or "tab"].size/.86
+    assert(text.fontPath==DFUI.Typography.face and math.abs(text.fontSize-role)<.001,style)
+    panel:Hide()
+end
 local function checkSceneUV(tex,id,prefix)
     local page=id<12 and math.floor(id/4)+1 or math.floor((id-12)/8)+4
     local file=missingAtlas and string.sub(prefix,1,1)..page..".blp" or prefix..page..".tga"
@@ -961,9 +965,9 @@ call(bg.Tabs[4],"OnClick")
 assert(visited=="SkillFrame" and not pane:IsVisible() and bg.Tabs[1]:IsVisible())
 assert(bg.dfCompact:IsVisible() and not bg.portrait:IsVisible() and CharacterNameText.x==40)
 if GetLocale()=="zhCN" then
-    checkCharacterFont(CharacterNameText,6)
+    checkCharacterFont(CharacterNameText,"body")
     for _,tab in ipairs(bg.Tabs) do checkTabFont(tab.Text) end
-    assert(bg.dfPageTitle.fontSize==DFUI.Typography.section and bg.Tabs[4].Text.blue==1)
+    assert(bg.dfPageTitle.fontSize==DFUI.Typography.style.windowTitle.size and bg.Tabs[4].Text.blue==1)
 end
 checkUV(bg.edges[1],1/512,151/512,1/512,151/512)
 assert(not playerScene:IsVisible())
@@ -982,13 +986,13 @@ do
     assert(SkillRankFrame2Border.hit[3]==0 and SkillRankFrame2Border.hit[4]==0)
     assert(SkillDetailStatusBarBorder.allPoints==SkillDetailStatusBar and SkillDetailStatusBarBorder.alpha==0)
     assert(SkillDetailScrollFrame.relativeTo==DFUI_SkillDetailInset and SkillDetailScrollFrame.width==216)
-    checkCharacterFont(SkillTypeLabel1:GetFontString(),5)
-    checkCharacterFont(SkillDetailStatusBarSkillName,2)
-    checkCharacterFont(SkillDetailStatusBarSkillRank,6)
-    checkCharacterFont(SkillRankFrame2SkillName,6)
-    checkCharacterFont(SkillRankFrame2SkillRank,7)
-    checkCharacterFont(SkillDetailDescriptionText,6)
-    checkCharacterFont(SkillDetailCostText,4)
+    checkCharacterFont(SkillTypeLabel1:GetFontString(),"groupTitle")
+    checkCharacterFont(SkillDetailStatusBarSkillName,"groupTitle")
+    checkCharacterFont(SkillDetailStatusBarSkillRank,"barValue")
+    checkCharacterFont(SkillRankFrame2SkillName,"rowMain")
+    checkCharacterFont(SkillRankFrame2SkillRank,"barValue",11)
+    checkCharacterFont(SkillDetailDescriptionText,"body")
+    checkCharacterFont(SkillDetailCostText,"body")
     assert(SkillDetailDescriptionText.spacing==(GetLocale()=="zhCN" and 8 or 5))
     local header=SkillTypeLabel1.dfHeader
     for i,part in ipairs({"left","mid","right"}) do
@@ -1142,7 +1146,7 @@ do
         assert(child.dfCooking:IsVisible() and not child.dfLearned:IsVisible())
         assert(child.dfScene.allPoints.height==75 and child.dfScene.allPoints.width==216)
         assert(analysis.heading.dfArt.width==208 and analysis.heading.dfArt.height==29)
-        assert(SkillDetailStatusBarSkillName.green==218/255 and SkillDetailDescriptionText.blue==218/255)
+        assert(SkillDetailStatusBarSkillName.green==.82 and SkillDetailDescriptionText.blue==DFUI.Typography.style.body.color[3])
         assert(bar.dfTrough.layer=="OVERLAY" and bar.dfTrough.parent==bar.dfSelected.parent)
         assert(math.abs(bar.dfShine.width-111*137/225)<.01 and bar.dfShine:IsShown())
         assert(SkillDetailStatusBar.dfShine.width==fill.width)
@@ -1265,7 +1269,7 @@ do
         assert(bar.sa==0 and SkillDetailStatusBar.sa==0 and not fill:IsShown() and not bar.dfMax:IsShown())
         assert(text.content==(GetLocale()=="zhCN" and "已学会" or "Learned"))
         assert(child.dfLearned:IsVisible() and child.dfRelated:IsVisible() and not child.dfCooking:IsShown())
-        assert(text.anchor=="LEFT" and text.x==33 and text.green==223/255)
+        assert(text.anchor=="LEFT" and text.x==33 and text.green==1)
         assert(not bar.dfShine:IsShown() and not bar.dfTrough:IsShown())
         -- A populated spellbook tab confirms a class proficiency at rank zero.
         value=0
@@ -1377,21 +1381,21 @@ do
     assert(ReputationBar1FactionName.x==-125 and ReputationHeader1.width==278 and b.hit[1]==-159)
     assert(ReputationBar1Highlight1.alpha==0 and ReputationBar1Highlight2.alpha==0)
     assert(ReputationHeader1.dfHeader and not ReputationFrameFactionLabel:IsShown())
-    checkCharacterFont(ReputationHeader1NormalText,5)
+    checkCharacterFont(ReputationHeader1NormalText,"groupTitle")
     assert(ReputationDetailFrame.dfBody.spacing==(GetLocale()=="zhCN" and 8 or 5))
     assert(ReputationHeader1.dfHeader[2].texture==SkillTypeLabel1.dfHeader[2].texture)
-    checkCharacterFont(ReputationDetailFactionName,2)
-    checkCharacterFont(ReputationBar1FactionStanding,7)
+    checkCharacterFont(ReputationDetailFactionName,"groupTitle")
+    checkCharacterFont(ReputationBar1FactionStanding,"barValue",11)
     for _,fs in ipairs({ReputationBar1FactionName,ReputationDetailAtWarCheckBoxText,
-        ReputationDetailInactiveCheckBoxText,ReputationDetailMainScreenCheckBoxText}) do checkCharacterFont(fs,6) end
-    checkCharacterFont(ReputationDetailFactionDescription,6)
-    checkCharacterFont(b.dfWatch,7)
+        ReputationDetailInactiveCheckBoxText,ReputationDetailMainScreenCheckBoxText}) do checkCharacterFont(fs,"check") end
+    checkCharacterFont(ReputationDetailFactionDescription,"body")
+    checkCharacterFont(b.dfWatch,"rowSub")
     local dialog=ReputationDetailFrame
     assert(dialog.width==221 and dialog.height==386 and dialog.relativeTo==DFUI_ReputationDetailInset)
     local rock=DFUI_ReputationDetailInset.bg
     assert(string.find(rock.texture,"UI-Background-Rock.blp",1,true) and rock.blue==1 and not ReputationDetailDivider:IsShown())
     assert(string.find(DFUI_SkillDetailInset.bg.texture,"classbg-mage.tga",1,true))
-    assert(ReputationDetailFactionName.green==218/255 and dialog.dfBody.blue==218/255)
+    assert(ReputationDetailFactionName.green==.82 and dialog.dfBody.blue==DFUI.Typography.style.body.color[3])
     assert(not ReputationDetailMainScreenCheckBox:IsShown() and dialog.dfTrack:IsShown())
     local oldSelect,oldInfo=GetSelectedFaction,GetFactionInfo
     function GetSelectedFaction() return 1 end
@@ -1412,9 +1416,9 @@ do
     function GetFactionInfo() return "暴风城","",6,9000,21000,19560 end
     ReputationFrame_Update()
     assert(dialog.dfPercent.content=="88%" and dialog.dfProgress.content=="10,560 / 12,000")
-    assert(ReputationBar1FactionName.green==226/255 and dialog.dfProgress.parent.width==191)
+    assert(ReputationBar1FactionName.green==DFUI.Typography.style.rowMain.selected[2] and dialog.dfProgress.parent.width==191)
     assert(dialog.dfTrack.height==22 and dialog.dfTrack.y==16)
-    if GetLocale()=="zhCN" then assert(dialog.dfTrack.label.fontSize==10) end
+    if GetLocale()=="zhCN" then assert(dialog.dfTrack.label.fontSize==13) end
     local meter=dialog.dfProgress.parent
     assert(meter.dfFill.layer=="ARTWORK" and meter.dfShine.layer=="OVERLAY")
     assert(meter.dfFill.green==.506 and meter.dfFill.height==17)
@@ -1960,12 +1964,9 @@ do
         DFUI.ItemInfo.List=listFn
         log("PASS stats: live resources, zero rage, unit filter, hover transfer, gear list and no extra gear scans")
     end
-    checkCharacterFont(group.nameText,2)
-    checkCharacterFont(strength.nameText,8)
-    if GetLocale()=="zhCN" then
-        assert(strength.valueText.fontPath=="Fonts\\ARKai_C.ttf" and strength.valueText.fontSize==13)
-        assert(strength.valueText.fontFlags=="OUTLINE" and strength.valueText.shadowX==0 and strength.valueText.shadowY==0)
-    else checkCharacterFont(strength.valueText,8) end
+    checkCharacterFont(group.nameText,"groupTitle")
+    checkCharacterFont(strength.nameText,"note")
+    checkCharacterFont(strength.valueText,"value")
     for _,r in ipairs({level,score}) do
         assert(r.height==strength.height and r.stripe.texture==(r==level and doll.."itemlevel.tga" or strength.stripe.texture))
         for _,key in ipairs({"nameText","valueText"}) do
@@ -1973,7 +1974,7 @@ do
             assert(text.fontSize==ref.fontSize and text.fontFlags==ref.fontFlags)
             if r==level and key=="valueText" then assert(text.anchor=="CENTER" and text.x==0)
             else assert(text.anchor==ref.anchor and text.x==ref.x and text.y==ref.y) end
-            if key=="nameText" then assert(text.red==1 and text.green==.82 and ref.green==.82) end
+            if key=="nameText" then assert(text.red==DFUI.Typography.style.note.color[1] and text.green==DFUI.Typography.style.note.color[2] and ref.green==text.green) end
         end
     end
     assert(level.stripe.alpha==.4 and strength.stripe.alpha==0 and score.stripe.alpha==agility.stripe.alpha)
@@ -1982,11 +1983,11 @@ do
     DFUI.ItemInfo.player={count=16,total=16,average="64.1",score="58.5"}
     call(pane,"OnShow")
     assert(level.valueText.content=="64.1" and score.valueText.content=="58.5")
-    assert(level.valueText.green==.94 and score.valueText.green==1 and group.nameText.green==1)
+    assert(level.valueText.green==DFUI.Typography.style.value.color[2] and score.valueText.green==1 and group.nameText.green==DFUI.Typography.style.groupTitle.color[2])
     DFUI.ItemInfo.player={count=15,total=16,average="64.1"}
     call(pane,"OnShow")
     assert(level.valueText.content=="64.1 · 15/16" and score.valueText.content=="—")
-    assert(level.valueText.green==.81 and score.valueText.red==.71)
+    assert(level.valueText.green==DFUI.Typography.style.value.color[2] and score.valueText.red==DFUI.Typography.style.value.disabled[1])
     assert(string.find(DFUI.ItemInfo:LevelText(level.data.gear,true),"已识别 15/16"))
     assert(string.find(DFUI.ItemInfo:LevelText({count=1,total=1,average="65.0"},true),"评分|r —",1,true))
     assert(string.find(score.data.detail,"尚未获取"))
@@ -2541,7 +2542,7 @@ call(nextTitle,"OnClick","LeftButton")
 assert(chosen=="12" and not nextTitle.selection:IsShown())
 titleEvent("TWT_TITLES","TW_AVAILABLE_TITLES:0:0 11:0 12:1")
 assert(nextTitle.selection:IsShown() and not current.selection:IsShown())
-assert(nextTitle.accent:IsShown() and not current.accent:IsShown() and nextTitle.valueText.red==.48)
+assert(nextTitle.accent:IsShown() and not current.accent:IsShown() and nextTitle.valueText.red==.4)
 local noTitle=find(function(w) return w.data and w.data.titleID=="0" end)
 call(noTitle,"OnClick","LeftButton")
 assert(chosen=="0")
@@ -2717,12 +2718,12 @@ do
     assert(missing.warning:IsVisible() and string.find(missing.content,"缺少 1 件"))
     assert(missing.help:IsVisible() and string.find(missing.help.body,"双击穿戴"))
 end
-assert(setRow(third).nameText.green==.82 and setRow(third).valueText.content=="缺少 1 件")
-assert(setRow(third).valueText.green==.46 and not setRow(third).check:IsShown())
+assert(setRow(third).nameText.green==DFUI.Typography.style.rowMain.selected[2] and setRow(third).valueText.content=="缺少 1 件")
+assert(setRow(third).valueText.green==.4 and not setRow(third).check:IsShown())
 bags[1]=key(1)
 event="BAG_UPDATE" call(pane,"OnEvent",0) update()
 assert(not button("穿戴").dfDisabled)
-assert(setRow(third).valueText.green==1 and setRow(third).valueText.red==1)
+assert(setRow(third).valueText.green==DFUI.Typography.style.rowSub.color[2] and setRow(third).valueText.red==DFUI.Typography.style.rowSub.color[1])
 do
     local status=find(function(w) return w.warning and w.help and w.help.heading=="装备管理器" end)
     assert(not status.warning:IsVisible() and status.content=="")
@@ -2730,7 +2731,7 @@ end
 click("穿戴")
 update()
 assert(worn[1]==key(1))
-assert(setRow(third).check:IsShown() and setRow(third).valueText.red==.48)
+assert(setRow(third).check:IsShown() and setRow(third).valueText.red==.4)
 log("PASS character: select, double click, icons, ignored shirt/tabard, metadata, stale confirmation, lost and equip")
 
 local picked,created,body=nil,0,nil

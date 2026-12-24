@@ -2,7 +2,7 @@ setfenv(1, DFUI:GetEnv())
 
 local TEX = DFUI:GetInfoOrCons("tex")
 
-local DF_GOLD = {1.00, 0.82, 0.00}        -- 标题金
+local T = DFUI.Typography
 local ROW_HEIGHT, VISIBLE_ROWS = 34, 5
 local RANK_GUTTER_X = 6
 
@@ -95,7 +95,7 @@ DFUI:NewMod("Trainer", 5, function()
         row.rim = btn:CreateTexture(nil, "OVERLAY")
         DFUI.ItemArt.Border(row.rim, 1)
         DFUI.ItemArt.FitBorder(row.rim, row.icon, 22)
-        row.state = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.state = T.Apply(btn:CreateFontString(nil, "OVERLAY"), "rowSub")
         row.state:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
         row.state:SetJustifyH("RIGHT")
         row.hover = btn:CreateTexture(nil, "HIGHLIGHT")
@@ -162,8 +162,7 @@ DFUI:NewMod("Trainer", 5, function()
             greeting:SetHeight(31)
             greeting:SetJustifyH("LEFT")
             greeting:SetJustifyV("MIDDLE")
-            local face, _, flags = greeting:GetFont()
-            if face then greeting:SetFont(face, 12, flags) end
+            T.Apply(greeting, "note")
             local hit = CreateFrame("Frame", nil, ClassTrainerFrame)
             hit:SetAllPoints(greeting)
             hit:EnableMouse(true)
@@ -340,20 +339,28 @@ DFUI:NewMod("Trainer", 5, function()
             if not header then
                 if kind == "available" then
                     state = GetLocale()=="zhCN" and "可学习" or AVAILABLE or "可学习"
-                    row.state:SetTextColor(.92, .87, .74)
+                    row.state:SetTextColor(T.Color("rowSub"))
                 elseif kind == "used" then
                     state = USED or "已学习"
-                    row.state:SetTextColor(.67, .67, .67)
+                    row.state:SetTextColor(T.Color("rowSub", "disabled"))
                 elseif kind == "unavailable" then
                     state = UNAVAILABLE or "条件不足"
                     local skill, need, met = GetTrainerServiceSkillReq(id)
                     if skill and need and not met then
                         state = (GetLocale()=="zhCN" and "需要" or "")..skill.." "..need
                     end
-                    row.state:SetTextColor(1, .47, .4)
+                    row.state:SetTextColor(1, .4, .4)
                 end
-                if kind ~= "used" then btn:SetTextColor(1, .97, .9) end
             end
+            -- 行按钮在表头和技能之间复用，原生刷新只改颜色，字号和字效每次一并设置。
+            local label = getglobal(key.."Text") or btn:GetFontString()
+            local role, look = header and "groupTitle" or "rowMain", kind == "used" and "disabled" or nil
+            for _, text in ipairs({"HighlightText", "DisabledText"}) do
+                local fs = getglobal(key..text)
+                if fs then T.Apply(fs, role) end
+            end
+            if label then T.Apply(label, role, look) end
+            btn:SetTextColor(T.Color(role, look))
             local shortState = DFUI.TruncateToWidth(state, 96, row.state)
             row.state:SetText(shortState)
             -- 原版无滚动条时扩到 323，会盖到内框。
@@ -365,13 +372,13 @@ DFUI:NewMod("Trainer", 5, function()
             local gutter = header and 22 or 39
             local room = width - gutter - 14 - (row.state:GetStringWidth() or 0)
             local sub = getglobal(key.."SubText")
+            if sub then T.Apply(sub, "rowSub", look) end
             local suffix = ""
             if not header and sub and sub:IsShown() and rank and rank ~= "" then
                 suffix = sub:GetText() or ""
                 sub:SetText(DFUI.TruncateToWidth(suffix, 75, sub))
                 room = room - RANK_GUTTER_X - sub:GetStringWidth()
             end
-            local label = getglobal(key.."Text") or btn:GetFontString()
             local short = DFUI.TruncateToWidth(name, room, label)
             btn:SetText(short)
             row.tip = nil
@@ -450,7 +457,10 @@ DFUI:NewMod("Trainer", 5, function()
             end
             -- 详情所有内容随原生 ScrollChild 滚动。左边距含凹框的 4 个单位。
             place(icon, 10, 13)
-            title:SetTextColor(DF_GOLD[1], DF_GOLD[2], DF_GOLD[3])
+            T.Apply(title, "groupTitle")
+            T.Apply(req, "note")
+            T.Apply(desc, "body")
+            T.Apply(cost, "body")
             title:SetWidth(230)
             rank:Hide()
             req:SetWidth(230)

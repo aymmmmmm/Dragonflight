@@ -148,17 +148,14 @@ local function place(widget,parent,x,y,w,h)
     return widget
 end
 
-local function label(parent,x,y,width,size,dark)
-    local fs=place(parent:CreateFontString(nil,"OVERLAY"),parent,x,y,width,math.ceil(size/parent.bookScale)+6)
-    fs:SetFont(DFUI.Typography.face,DFUI.Typography.PanelSize(size,parent.bookScale),"")
+-- ink 是羊皮纸底上的角色，缺少书页贴图时底色较深，改用 role。
+local function label(parent,x,y,width,role,ink,size)
+    local style=DFUI.Typography
+    if ink and not parent.fallback then role=ink end
+    local fs=place(parent:CreateFontString(nil,"OVERLAY"),parent,x,y,width,
+        math.ceil((size or style.style[role].size)/parent.bookScale)+6)
     fs:SetJustifyH("LEFT")
-    if dark and not parent.fallback then
-        fs:SetTextColor(.19,.09,.035)
-    else
-        fs:SetTextColor(1,.82,0)
-        DFUI.Typography.Shadow(fs)
-    end
-    return fs
+    return style.Apply(fs,role,nil,parent.bookScale,size)
 end
 
 local function makeButton(parent,x,y,size)
@@ -329,15 +326,14 @@ local function makeRow(page,i)
     if main and not row.fallback then
         row.main.icon:SetBlendMode("BLEND")
     end
-    row.name=label(row,main and 98 or 62,main and 0 or 3,main and 175 or 168,main and 14 or 13,not main)
-    row.note=label(row,main and 98 or 235,main and 40 or 16,main and 144 or 145,13,not main)
+    row.name=label(row,main and 98 or 62,main and 0 or 3,main and 175 or 168,"groupTitle",not main and "inkSection")
+    row.note=label(row,main and 98 or 235,main and 40 or 16,main and 144 or 145,"note",not main and "inkState",DFUI.Typography.dense)
     if main then
-        row.note:SetTextColor(1,.96,.85)
         -- PrimaryProfessionTemplate stacks both actions in one right-hand column.
         local function actionButton(y)
             local btn=makeButton(row,278,y,38)
             btn:SetHitRectInsets(0,-104,0,0)
-            btn.caption=label(row,321,y+3,98,12)
+            btn.caption=label(row,321,y+3,98,"rowMain",nil,DFUI.Typography.dense)
             btn.nameFrame=place(row:CreateTexture(nil,"BORDER"),row,317,y,103,39)
             if not row.fallback then btn.nameFrame:SetTexture(atlas) end
             btn.nameFrame:SetTexCoord(1/256,109/256,19/128,60/128)
@@ -348,11 +344,11 @@ local function makeRow(page,i)
         row.small=actionButton(41)
     else
         row.small=makeButton(row,378,10,32)
-        row.description=label(row,62,26,171,11,true)
+        row.description=label(row,62,26,171,"note","inkBody",DFUI.Typography.dense)
         row.description:SetText(DFUI.TruncateToWidth(notes[i-2],171,row.description))
         row.note:SetJustifyH("RIGHT")
     end
-    local bar=page.createRankBar(row,DFUI.Typography.PanelSize(11,page.bookScale),main and 127 or 128,true)
+    local bar=page.createRankBar(row,page.bookScale,main and 127 or 128,true)
     bar:SetPoint("TOPLEFT",row,"TOPLEFT",main and 97 or 237,main and -60 or -16)
     row.bar,row.fill,row.value=bar,bar.fill,bar.value
     return row

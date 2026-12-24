@@ -150,21 +150,19 @@ DFUI:NewMod("Focus", 1, function()
         focusFrame._dfPortrait = portrait
 
         local nameText = art:CreateFontString(nil, "OVERLAY")
-        nameText:SetFont(DFUI.Typography.face, DFUI.Typography.mini.name, "")
+        DFUI.Typography.Apply(nameText, "barName", nil, nil, DFUI.Typography.mini.name)
         -- 头像止于 x=42；名字、等级和关闭按钮分别占 43–85、87–103、106–126。
         nameText:SetPoint("LEFT", art, "LEFT", 43, 23)
         nameText:SetWidth(42)
         nameText:SetHeight(13)
         nameText:SetJustifyH("LEFT")
-        nameText:SetTextColor(1, 0.82, 0)
         focusFrame._dfName = nameText
 
         local levelText = art:CreateFontString(nil, "OVERLAY")
-        levelText:SetFont(DFUI.Typography.face, DFUI.Typography.mini.level, "")
+        DFUI.Typography.Apply(levelText, "barName", nil, nil, DFUI.Typography.small)
         levelText:SetPoint("RIGHT", art, "RIGHT", -25, 23)
         levelText:SetWidth(16)
         levelText:SetJustifyH("RIGHT")
-        levelText:SetTextColor(1, 0.82, 0)
         focusFrame._dfLevel = levelText
 
         local hpBar = CreateStatusBar(focusFrame, 69, 18)
@@ -195,9 +193,8 @@ DFUI:NewMod("Focus", 1, function()
         mpBg:SetAllPoints()
 
         local hpText = hpBar:CreateFontString(nil, "OVERLAY")
-        hpText:SetFont(DFUI.Typography.face, DFUI.Typography.mini.health, "OUTLINE")
+        DFUI.Typography.Apply(hpText, "barValue", nil, nil, DFUI.Typography.mini.health)
         hpText:SetPoint("CENTER", 0, 0)
-        hpText:SetTextColor(1, 1, 1)
         focusFrame._dfHpText = hpText
 
         local offlineBg = focusFrame:CreateTexture(nil, "BACKGROUND")
@@ -210,9 +207,9 @@ DFUI:NewMod("Focus", 1, function()
         focusFrame._dfOfflineBg = offlineBg
 
         local offlineText = focusFrame:CreateFontString(nil, "OVERLAY")
-        offlineText:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+        DFUI.Typography.Apply(offlineText, "barValue", nil, nil, DFUI.Typography.small)
         offlineText:SetPoint("CENTER", art, "CENTER", 15, 5.25)
-        offlineText:SetTextColor(0.7, 0.7, 0.7)
+        offlineText:SetTextColor(.8, .8, .8)
         offlineText:SetText(FRIENDS_LIST_OFFLINE or (GetLocale() == "zhCN" and "离线" or "Offline"))
         offlineText:Hide()
         focusFrame._dfOfflineText = offlineText
@@ -236,8 +233,7 @@ DFUI:NewMod("Focus", 1, function()
             btn.border = btn:CreateTexture(nil, "OVERLAY")
             DFUI.StyleDebuffBorder(btn.border, btn)
             btn.timer = btn:CreateFontString(nil, "OVERLAY")
-            btn.timer:SetFont("Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
-            btn.timer:SetTextColor(1, 1, 1)
+            DFUI.Typography.Apply(btn.timer, "stack")
             btn.timer:SetPoint("BOTTOM", btn, "BOTTOM", 0, 0)
             btn.timer:Hide()
             -- 层数抬独立子帧：1.12 同帧同层 FontString 绘制顺序无保证
@@ -245,7 +241,7 @@ DFUI:NewMod("Focus", 1, function()
             countFrame:SetAllPoints(btn)
             countFrame:SetFrameLevel(btn:GetFrameLevel() + 2)
             btn.count = countFrame:CreateFontString(nil, "OVERLAY")
-            btn.count:SetFont("Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
+            DFUI.Typography.Apply(btn.count, "stack")
             btn.count:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, 0)
             btn.count:Hide()
             btn.debuffIndex = i
@@ -419,7 +415,7 @@ DFUI:NewMod("Focus", 1, function()
                 local c = DEBUFF_COLORS[dtype] or DEBUFF_COLORS.none
                 btn.border:SetVertexColor(c[1], c[2], c[3])
                 local size = btn:GetWidth()
-                local ts, cs = DFUI.DebuffSizes(size, 8, 8, stacks and stacks > 1)
+                local ts, cs = DFUI.DebuffSizes(size, DFUI.Typography.small, DFUI.Typography.small, stacks and stacks > 1)
                 if stacks and stacks > 1 then
                     DFUI.Typography.CombatFont(btn.count, DFUI.Typography.face, cs)
                     btn.count:SetText(stacks)

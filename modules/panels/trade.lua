@@ -26,20 +26,23 @@ end
 
 -- 短名保留原来的中心。长名先用满头像和关闭按钮之间的空间，再按实际字宽缩小。
 local function nameLayout(label, x, width, maxWidth)
-    local path, size, flags = label:GetFont()
+    local style = DFUI.Typography
+    -- 标题条要并排放下双方名字，比窗口标题降一档。
+    local path, size, flags = style.face, style.section, ""
+    style.Apply(label, "windowTitle", nil, nil, size)
     place(label, x, -4, width, 12)
     local last
     return function()
         local name = label:GetText()
-        if not path or not size or name == last then return end
+        if name == last then return end
         last = name
-        label:SetFont(path, size, flags or "")
+        label:SetFont(path, size, flags)
         local length = DFUI.MeasureWidth(name, label)
         label:SetWidth(length > width - 2 and maxWidth or width)
         local fitted = size
         while length > maxWidth - 2 and fitted > 10 do
             fitted = fitted - 1
-            label:SetFont(path, fitted, flags or "")
+            label:SetFont(path, fitted, flags)
             length = DFUI.MeasureWidth(name, label)
         end
     end
@@ -183,11 +186,11 @@ local function setupColumn(bg, side, left, right, firstX, highlightX, alpha)
         border:SetAllPoints(button)
         border:Hide()
         button.dfuiBorder = border
+        DFUI.Typography.Apply(getglobal(prefix .. i .. "Name"), "rowMain")
     end
     -- 标签底边与第七槽的可见上沿（行顶向上约 2）之间留 2 个单位。
     local label = getglobal("TradeFrame" .. side .. "EnchantText")
-    local path, size, flags = label:GetFont()
-    if path and size then label:SetFont(path, size + 1, flags or "") end
+    DFUI.Typography.Apply(label, "note")
     anchor(label, "BOTTOMLEFT", previous, "TOPLEFT", 0, 4)
 end
 
@@ -212,8 +215,9 @@ local function updateQuality(prefix, i, quality, filled)
     local border = button.dfuiBorder
     local color = ITEM_QUALITY_COLORS[quality]
     if i ~= ENCHANT then
-        local c = color or DFUI.PANEL_TITLE_COLOR
-        getglobal(id .. "Name"):SetTextColor(c.r, c.g, c.b)
+        local name = getglobal(id .. "Name")
+        if color then name:SetTextColor(color.r, color.g, color.b)
+        else name:SetTextColor(DFUI.Typography.Color("rowMain")) end
     end
     local icon = getglobal(id .. "ItemButtonIconTexture")
     if icon then
@@ -245,9 +249,6 @@ DFUI:NewMod("Trade", 5, function()
 
     anchor(TradeFrameTradeButton, "BOTTOMRIGHT", TradeFrame, "BOTTOMRIGHT", -85, 5)
     anchor(TradeFrameCancelButton, "TOPLEFT", TradeFrameTradeButton, "TOPRIGHT", 3, 0)
-    -- Keep the 22-high trade buttons legible even after a native label refresh.
-    TradeFrameTradeButton.dfQuietLabel = true
-    TradeFrameCancelButton.dfQuietLabel = true
     DFUI.SkinActionButtons(TradeFrameTradeButton, TradeFrameCancelButton)
     CenterFrame(TradeFrame)
     DFUI:NewCallbacks("Trade", {})

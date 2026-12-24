@@ -1205,7 +1205,7 @@ DFUI:NewMod("Auras", 2, function()
         btn.cooldown.noCooldownCount = true
         btn.cooldown:Hide()
         btn.timer = btn:CreateFontString(nil, "OVERLAY")
-        DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, 8)
+        DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, DFUI.Typography.small)
         btn.timer:SetTextColor(1, 1, 1)
         btn.timer:SetPoint("BOTTOM", btn, "BOTTOM", 0, isDebuff and 0 or -2)
         btn.timer:SetJustifyH("CENTER")
@@ -1217,7 +1217,7 @@ DFUI:NewMod("Auras", 2, function()
             countFrame:SetAllPoints(btn)
             countFrame:SetFrameLevel(btn:GetFrameLevel() + 2)
             btn.count = countFrame:CreateFontString(nil, "OVERLAY")
-            btn.count:SetFont("Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
+            DFUI.Typography.Apply(btn.count, "stack")
             btn.count:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, 0)
             btn.count:Hide()
             btn.debuffIndex = index
@@ -1473,13 +1473,12 @@ DFUI:NewMod("Auras", 2, function()
                 -- stack count
                 if stacks and stacks > 1 then
                     data.debuffs[i].count:SetText(stacks)
-                    data.debuffs[i].count:SetTextColor(0, 1, 0)
                     data.debuffs[i].count:Show()
                 else
                     data.debuffs[i].count:Hide()
                 end
                 local btn = data.debuffs[i]
-                local ts, cs = DFUI.DebuffSizes(iconSize, timerFontSize, 8, showTimer and stacks and stacks > 1)
+                local ts, cs = DFUI.DebuffSizes(iconSize, timerFontSize, DFUI.Typography.style.stack.size, showTimer and stacks and stacks > 1)
                 btn.timerSize = ts
                 DFUI.Typography.CombatFont(btn.count, DFUI.Typography.face, math.max(5,cs))
                 ApplyTimerColor(data.debuffs[i].timer, timerStyle)
@@ -1781,7 +1780,7 @@ DFUI:NewMod("Auras", 2, function()
                     btn.border:SetTexCoord(.296875,.5703125,0,.515625)
                     btn.count:ClearAllPoints()
                     btn.count:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",5,0)
-                    btn.count:SetTextColor(1,1,1)
+                    btn.count:SetTextColor(1, 1, 1)
                     btn.cooldown:ClearAllPoints()
                     btn.cooldown:SetPoint("CENTER",btn,"CENTER",0,-1)
                     btn.cooldown:SetWidth(15) btn.cooldown:SetHeight(15)
@@ -2360,9 +2359,8 @@ DFUI:NewMod("Auras", 2, function()
         btn.cooldown:Hide()
 
         btn.count = btn:CreateFontString(nil, "OVERLAY")
-        btn.count:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+        DFUI.Typography.Apply(btn.count, "stack")
         btn.count:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
-        btn.count:SetTextColor(1, 1, 1, 1)
 
         btn.duration = btn:CreateFontString(nil, "OVERLAY")
         DFUI.Typography.CombatFont(btn.duration, DFUI.Typography.face, 10)

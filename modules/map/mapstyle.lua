@@ -190,22 +190,26 @@ function S.Button(parent,width,text,click,kind)
         b.arrow:SetPoint("RIGHT",b,"RIGHT",-7,0)
     end
     local label=b:CreateFontString(nil,"OVERLAY")
-    label:SetFont(T.face,T.body,"OUTLINE")
     b.label=label
-    local over,down
+    local over,down,styled
+    -- 菜单项是列表行，下拉框显示当前值，其余为按钮，23 高的按钮取正文字号。
+    local role=menu and "rowMain" or drop and "value" or "button"
     local function paint()
         if b.navPaint then b.navPaint(down,over) end
         if face then face(down and "push" or over and "over" or "up") end
-        if b.dfDisabled and not crumb then label:SetTextColor(.69,.65,.57)
-        elseif b.dfDisabled then label:SetTextColor(unpack(T.gold))
-        elseif over then label:SetTextColor(1,1,1)
-        elseif crumb then label:SetTextColor(1,.82,0)
-        elseif b.action=="abandon" then label:SetTextColor(1,.44,.31)
-        elseif drop then label:SetTextColor(.933,.902,.851)
-        else label:SetTextColor(.957,.878,.718) end
+        -- 导航路径的当前一级不可点击，但不是不可用，保持默认色。
+        local state=b.dfDisabled and not crumb and "disabled" or over and "hover" or nil
+        local danger=b.dfRole=="danger" or b.action=="abandon"
+        local key=(danger and "danger" or role)..(state or "")
+        if styled~=key then
+            styled=key
+            T.Apply(label,danger and not menu and "danger" or role,state,nil,T.body)
+            if danger and menu and state~="disabled" then label:SetTextColor(unpack(T.red)) end
+        end
         if menu then label:SetPoint("LEFT",b,"LEFT",down and 9 or 8,down and -1.5 or -.5)
         else label:SetPoint("CENTER",b,"CENTER",(drop and -7 or 0)+(down and 1 or 0),down and -1.5 or -.5) end
     end
+    b.dfPaintLabel=paint
     function b:SetLabel(value) label:SetText(value) end
     function b:SetEnabledDF(v)
         self.dfDisabled=not v
@@ -263,10 +267,7 @@ function S.QuestDrop(drop,width,ratio)
     fs:SetPoint("CENTER",bg,"CENTER",-7/ratio,-.5/ratio)
     fs:SetWidth((width-26)/ratio)
     fs:SetJustifyH("CENTER")
-    -- 原生模板会保留一层黑色投影，和地图按钮统一为单层描边。
-    fs:SetFont(T.face,T.body/ratio,"OUTLINE")
-    fs:SetShadowOffset(0,0)
-    fs:SetTextColor(.933,.902,.851)
+    T.Apply(fs,"value",nil,ratio)
     return true
 end
 

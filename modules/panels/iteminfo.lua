@@ -193,9 +193,9 @@ function T:List(snap)
             if s.quality==3 or s.quality==4 then
                 r,g,b=r+(1-r)*.48,g+(1-g)*.48,b+(1-b)*.48
             end
-            GameTooltip:AddDoubleLine(s.name,tostring(s.level or "未知"),r,g,b,1,.9,.6)
+            GameTooltip:AddDoubleLine(s.name,tostring(s.level or "未知"),r,g,b,1,.83,.42)
             if s.effect then
-                GameTooltip:AddLine("    "..(s.stone and "宝石  " or "附魔  ")..s.effect,.52,.9,.61)
+                GameTooltip:AddLine("    "..(s.stone and "宝石  " or "附魔  ")..s.effect,.4,1,.4)
             end
         end
     end
@@ -213,8 +213,7 @@ function T:Bind(paper,inspect)
     end
     if inspect then
         f.summary=f:CreateFontString(nil,"OVERLAY")
-        f.summary:SetFont("Fonts\\FRIZQT__.TTF",12,"OUTLINE")
-        f.summary:SetShadowOffset(1,-1)
+        DFUI.Typography.Apply(f.summary,"count")
         f:SetWidth(208)
         local shade=f:CreateTexture(nil,"BACKGROUND")
         shade:SetTexture(0,0,0,.58)

@@ -146,9 +146,7 @@ DFUI:NewMod("Macros", 5, function()
         local limit = MAX_MACROS or 18
         local count = customBg:CreateFontString(nil, "OVERLAY")
         count:SetPoint("TOPRIGHT", customBg, "TOPRIGHT", -14, -38)
-        count:SetFont(DFUI.Typography.face, DFUI.Typography.body, "")
-        count:SetTextColor(unpack(DFUI.Typography.gold))
-        DFUI.Typography.Shadow(count)
+        DFUI.Typography.Apply(count, "note")
         for i=1,limit do
             local button = getglobal("MacroButton"..i)
             if button then
@@ -162,8 +160,8 @@ DFUI:NewMod("Macros", 5, function()
                     name:SetPoint("TOP", button, "BOTTOM", 0, -1)
                     name:SetWidth(47)
                     name:SetHeight(13)
-                    name:SetFont(DFUI.Typography.face, 11, "")
-                    DFUI.Typography.Shadow(name)
+                    -- 图标间距只有 49，宏名降到 11
+                    DFUI.Typography.Apply(name, "rowMain", nil, nil, DFUI.Typography.secondary)
                 end
             end
         end
@@ -234,6 +232,7 @@ DFUI:NewMod("Macros", 5, function()
             if btn and btn.SetFrameLevel then btn:SetFrameLevel(boostLvl) end
         end
 
+        DFUI.SetButtonRole(MacroDeleteButton, "danger")
         DFUI.SkinActionButtons(MacroNewButton, MacroEditButton, MacroDeleteButton, MacroExitButton)
         if MacroFrameTextBackground then
             MacroFrameTextBackground:SetBackdrop(nil)

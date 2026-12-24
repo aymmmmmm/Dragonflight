@@ -109,11 +109,11 @@ local function details(state)
     place(sf,"TOPLEFT",QuestLogFrame,"TOPLEFT",348,-69)
     local title,summary,body=QuestLogQuestTitle,QuestLogObjectivesText,QuestLogQuestDescription
     local desc,rewards=QuestLogDescriptionTitle,QuestLogRewardTitleText
-    local goals=page:CreateFontString(nil,"OVERLAY","QuestTitleFont")
+    local goals=page:CreateFontString(nil,"OVERLAY")
     local function heading(f,text)
+        DFUI.StyleQuestInk(f,"inkSection")
         f:SetText(text)
         f:SetWidth(0) f:SetHeight(18)
-        f:SetTextColor(.2,.09,.025)
         local line=page:CreateTexture(nil,"ARTWORK")
         line:SetTexture(.36,.17,.05,.52)
         line:SetHeight(1)
@@ -124,10 +124,14 @@ local function details(state)
     local goalLine=heading(goals,L[8])
     heading(desc,L[9])
     local rewardLine=heading(rewards,L[10])
-    title:SetTextColor(.18,.065,.01)
+    DFUI.StyleQuestInk(title,"inkTitle")
+    -- 原生模板的字号随汉化包变化，同页的计时、金钱和奖励说明一并固定。
+    for _,key in ipairs({"TimerText","RequiredMoneyText","ItemChooseText","ItemReceiveText","SpellLearnText"}) do
+        DFUI.StyleQuestInk(_G["QuestLog"..key])
+    end
     for _,f in ipairs({summary,body}) do
         f:SetWidth(283)
-        f:SetTextColor(.13,.065,.018)
+        DFUI.StyleQuestInk(f)
         if f.SetSpacing then f:SetSpacing(3) end
     end
     -- pfQuest 的四个按钮原先向描述标题借了 30 高度。保留实例供两边调用。
@@ -154,7 +158,9 @@ local function details(state)
         local mark=page:CreateTexture(nil,"OVERLAY")
         mark:SetWidth(16) mark:SetHeight(16)
         mark:SetPoint("TOPRIGHT",row,"TOPLEFT",-2,1)
-        local value=page:CreateFontString(nil,"OVERLAY","QuestFontNormalSmall")
+        local value=page:CreateFontString(nil,"OVERLAY")
+        DFUI.StyleQuestInk(value,"inkState")
+        DFUI.StyleQuestInk(row,"inkState")
         marks[i]={row=row,mark=mark,value=value}
     end
     local function update()
@@ -199,7 +205,7 @@ local function details(state)
                 m.value:SetText(ratio or "")
                 place(m.value,"TOPRIGHT",row,"TOPLEFT",264,0)
                 for _,f in ipairs({row,m.value}) do
-                    if g.done then f:SetTextColor(.12,.32,.07) else f:SetTextColor(.13,.065,.018) end
+                    f:SetTextColor(unpack(g.done and T.moss or T.style.inkState.color))
                     f:Show()
                 end
                 anchor=row
@@ -244,6 +250,7 @@ DFUI:NewMod("QuestLog", 5, function()
     customBg:SetPoint("BOTTOMRIGHT", QuestLogFrame, "BOTTOMRIGHT", -91, 50)
     DFUI.StylePanelTitle(customBg, QuestLogTitleText)
 
+    DFUI.SetButtonRole(QuestLogFrameAbandonButton, "danger")
     DFUI.SkinActionButtons(QuestLogFrameAbandonButton, QuestFramePushQuestButton, QuestFrameExitButton)
     -- 只让标题栏接收拖动，列表、搜索、关闭按钮仍由原控件处理。
     local drag=CreateFrame("Frame",nil,QuestLogFrame)

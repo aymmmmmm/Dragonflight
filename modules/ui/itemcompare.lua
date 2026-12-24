@@ -31,9 +31,8 @@ local function header(t)
     h.bg=h:CreateTexture(nil,"BACKGROUND")
     h.bg:SetAllPoints(h)
     h.bg:SetTexture(C.texture)
-    h.text=h:CreateFontString(nil,"ARTWORK","GameTooltipText")
+    h.text=DFUI.Typography.Apply(h:CreateFontString(nil,"ARTWORK"),"groupTitle")
     h.text:SetPoint("CENTER",h,"CENTER",0,0)
-    h.text:SetTextColor(1,.84,.36)
     return h
 end
 local function label(t,title)

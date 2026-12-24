@@ -54,7 +54,7 @@ local function text(s,x,y,w,h,size,font,align,flags,raw)
     P.nf=P.nf+1
     local f=P.texts[P.nf]
     if not f then
-        f=P.labels:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        f=DFUI.Typography.New(P.labels, nil,"OVERLAY", "GameFontNormalSmall")
         P.texts[P.nf]=f
     end
     -- A pooled timer may previously have been a name, and vice versa.
@@ -63,7 +63,7 @@ local function text(s,x,y,w,h,size,font,align,flags,raw)
     f:SetFont(font or Type.face,size,flags or "OUTLINE")
     f:SetAlpha(1)
     f:SetJustifyH(align or "CENTER")
-    f:SetTextColor(1,1,1)
+    f:SetTextColor(1, 1, 1)
     place(f,x,y,w,h)
     f:SetText(DFUI.TruncateToWidth(s,w,f))
     f:Show()
@@ -134,7 +134,7 @@ local function outline(x,y,w,h)
     edge(x,y,1.5,h) edge(x+w-1.5,y,1.5,h)
 end
 local function heading(value,x,y,w)
-    text(value,x,y,w,19,13):SetTextColor(unpack(Type.gold))
+    text(value,x,y,w,19,14,nil,nil,""):SetTextColor(unpack(Type.gold))
 end
 
 local function tint(t,rgb,dark)
@@ -162,7 +162,7 @@ function P:Raid(mode)
     local editing=self.editKey and string.find(self.editKey,"^track")
     local hint=""
     if editing or d.tracking then
-        hint=(not d.tracking and "光环已关闭" or h<32 and "光环需高度 ≥ 32" or
+        hint=(not d.tracking and "光环已关闭" or h<32 and "光环需高度不低于 32" or
             watch and "光环位置示例" or "尚未填写光环").." · "..d.trackSize.."  ·  "
     end
     if self.editKey=="combineGroups" or self.editKey=="sortBy" or self.editKey=="groupSortBy" then
@@ -187,7 +187,7 @@ function P:Raid(mode)
     end
     if not only then
         for _,t in pairs(p.titles) do
-            local title=text(t.text,t.x-p.width/2,p.height/2-t.y,t.w,t.h,d.compact and 10 or Type.dense,nil,nil,p.dragon and "" or "OUTLINE")
+            local title=text(t.text,t.x-p.width/2,p.height/2-t.y,t.w,t.h,d.compact and Type.small or Type.style.barName.size,nil,nil,"")
             title:SetTextColor(unpack(Type.gold))
         end
     end
@@ -242,8 +242,8 @@ function P:Raid(mode)
                 else box(fx+fw,fy,p.hw*.18,hp,rgb[1],rgb[2],rgb[3],db.predictAlpha) end
             end
             if d.healDisplay~="仅条" then
-                local line=p.dragon and 9 or 11
-                text("+540",x+1,y-h+line,w-3,line,9,nil,"RIGHT"):SetTextColor(.45,1,.48)
+                local line=p.dragon and 10 or 11
+                plainText("+540",x+1,y-h+line,w-3,line,10,nil,"RIGHT"):SetTextColor(.4, 1, .4)
             end
         end
         if active and d.combat and j==2 then
@@ -269,7 +269,7 @@ function P:Raid(mode)
             local member=text("",x+plan.x,y-plan.top-1,plan.width,plan.display,plan.display,nil,"LEFT","")
             Type.RaidName(member,name,nil,plan.width)
             if flag then
-                text(flag,x+3,y-plan.statusY,w-6,plan.statusH,plan.statusH):SetTextColor(.72,.72,.72)
+                plainText(flag,x+3,y-plan.statusY,w-6,plan.statusH,math.min(plan.statusH,Type.style.barValue.size)):SetTextColor(.8, .8, .8)
             end
             for k=1,shown do
                 raid:DispelArt(tile(x+plan.right-k*plan.ds,y-plan.top,plan.ds,plan.ds,nil,"RAID"),raid.dispelKinds[k])
@@ -299,7 +299,7 @@ function P:Raid(mode)
                 tile(x+dx,y-dy,plan.size,plan.size,raid.buffIcons[math.mod(k-1,icons)+1],"OVERLAY")
             end
         end
-        if active and d.feedback and j==1 and hp>=20 then text("+86",x,y-1,w,9,8):SetTextColor(.3,1,.25) end
+        if active and d.feedback and j==1 and hp>=20 then plainText("+86",x,y-h/2+8,w,14,Type.style.alert.size):SetTextColor(.4, 1, .4) end
         if cell==p.cells[1] and p.aura then
             for i=1,8 do
                 if (watch and watch.slots[i]~=nil) or (not watch and editing) then
@@ -342,7 +342,7 @@ function P:Raid(mode)
                 local nt,nf=self.nt,self.nf
                 local status=member(i,cell,0,0)
                 fitBlock(nt,nf,x+width/2,y,width,42)
-                text(status,x+width+3,y+9,39,18,12,nil,"RIGHT")
+                text(status,x+width+3,y+9,39,18,12,nil,"RIGHT",""):SetTextColor(unpack(Type.hint))
             end
         end
         hint="第 "..group.." 小队  ·  "..hint
@@ -391,7 +391,7 @@ function P:Cast(mode)
     end
     local time
     local title=stopped and "已中断" or (reverse and "奥术飞弹" or "寒冰箭")
-    if target then text(title,x+1,7,w-2,14,Type.secondary)
+    if target then plainText(title,x+1,7,w-2,14,Type.secondary)
     else
         time=plainText("3.0",x,0,w,size+3,size,font,"RIGHT")
         local _,reserve,right,start,stop=DFUI.CastTextBounds(d,time,"3.0")
@@ -485,7 +485,7 @@ local function auraIcons(a,prefix)
                 local art=tile(dx,dy,size,size,icon(index))
                 local seconds=total-j+2
                 if group==2 and (stock or a[prefix.."ShowSpiral"]) then swipe(art,seconds) end
-                if stock and i==4 then plainText("3",dx+5,dy-size+8,size,8,8,nil,"RIGHT") end
+                if stock and i==4 then plainText("3",dx+5,dy-size+10,size,10,10,nil,"RIGHT") end
                 if buff or not stock and a[prefix.."Show"..kind.."Timer"] then
                     local style=a[prefix.."TimerStyle"]
                     local f=plainText("",dx,outside and dy-size or dy,size,outside and fontSize+2 or size,fontSize)
@@ -560,10 +560,11 @@ local function auraPanel(a,prefix)
                     box(x-1,top+1,size+2,size+2,.83,.12,.09,1,"BORDER")
                     if stock or a[prefix.."ShowSpiral"] then swipe(art,math.min(10,left)) end
                     if stock and k==4 then
-                        plainText("3",x+5,top-size+8,size,8,8,nil,"RIGHT")
+                        plainText("3",x+5,top-size+10,size,10,10,nil,"RIGHT")
                     elseif k==4 then
-                        local _,cs=DFUI.DebuffSizes(size,font,8,timer)
-                        plainText("3",x,top,size,cs,cs,nil,"RIGHT"):SetTextColor(0,1,0)
+                        local _,cs=DFUI.DebuffSizes(size,font,Type.style.stack.size,timer)
+                        cs=math.max(5,cs)
+                        plainText("3",x,top,size,cs,cs,nil,"RIGHT")
                     end
                 end
                 if pick then outline(x-1,top+1,size+2,size+2) end
@@ -572,7 +573,7 @@ local function auraPanel(a,prefix)
                     local f=plainText("",x-1,top-size,size+2,font+3,math.min(fs,size))
                     local value=Type.AuraTime(left,style,true)
                     if group==2 then
-                        local ts=DFUI.DebuffSizes(size,font,8,k==4)
+                        local ts=DFUI.DebuffSizes(size,font,Type.style.stack.size,k==4)
                         value,ts=DFUI.FitDebuffText(f,value,size,Type.face,ts,"OUTLINE")
                         if ts>0 then
                             place(f,x,top-size+ts,size,ts)
@@ -590,9 +591,9 @@ local function auraPanel(a,prefix)
     if selected then
         box(-half,y,span,1,.55,.44,.26,.65)
         tile(-78,y-9,28,28,auraIcon(selected))
-        text(auraExamples[selected][1],-40,y-7,130,17,13,nil,"LEFT"):SetTextColor(unpack(Type.gold))
+        text(auraExamples[selected][1],-40,y-7,130,17,13,nil,"LEFT",""):SetTextColor(unpack(Type.gold))
         local remaining=seconds>=60 and (seconds/60).." 分" or seconds.." 秒"
-        text("剩余 "..remaining.."  ·  "..(selected==12 and 3 or 1).." 层",-40,y-24,140,15,11,nil,"LEFT")
+        text("剩余 "..remaining.."  ·  "..(selected==12 and 3 or 1).." 层",-40,y-24,140,17,12,nil,"LEFT",""):SetTextColor(unpack(Type.hint))
     end
     P.requested=1.16
     if stock then return "巨龙小队  ·  悬停最多 16 个增益、8 个减益" end
@@ -1054,10 +1055,10 @@ function P:Cooldown(mode)
     for i=1,6 do draw(i,(i-1)*50,0,39) end
     heading("技能特写",0,-66,289)
     draw(focus,38,-99,80)
-    text(spells[skills[focus]],140,-106,144,22,17,nil,"LEFT"):SetTextColor(unpack(Type.gold))
-    text("按键 "..focus,140,-132,142,18,13,nil,"LEFT")
+    text(spells[skills[focus]],140,-106,144,22,16,nil,"LEFT",""):SetTextColor(unpack(Type.gold))
+    text("按键 "..focus,140,-132,142,18,13,nil,"LEFT","")
     local status=mode==3 and "冷却结束" or mode==2 and (r.enabled and "距离过远" or "距离提示已关闭") or "剩余 "..left.." 秒"
-    text(status,140,-155,149,19,13,nil,"LEFT"):SetTextColor(mode==2 and 1 or .48,mode==2 and .4 or 1,.44)
+    text(status,140,-155,149,19,13,nil,"LEFT",""):SetTextColor(unpack(mode==2 and Type.red or Type.green))
     box(35,-200,220,5,.22,.19,.13,1,"BORDER")
     box(35,-200,220*(1-left/10),5,.95,.71,.25)
     local hit=box(81,-222,128,27,.27,.18,.09)
@@ -1145,7 +1146,7 @@ function P:Bars(mode)
             end
         elseif i==4 and d.macroShow then
             text("宏",x+d.macroX,y+d.macroY,size,9*d.macroScale+2,9*d.macroScale,font):SetTextColor(unpack(d.macroColour))
-        elseif i==5 and d.reagentCount then text("5",x,y,size-2,12,10,font,"RIGHT") end
+        elseif i==5 and d.reagentCount then plainText("5",x,y,size-2,14,Type.style.count.size,nil,"RIGHT") end
         if detail then
             -- Keep the preview instructions readable at minimum bar opacity.
             for j=nt+1,self.nt do
@@ -1183,10 +1184,10 @@ function P:Bars(mode)
             local nt,nf=self.nt,self.nf
             button(i,0,0)
             fitBlock(nt,nf,left+size/2,y,size,size)
-            text(spells[i],left+size+10,y+18,87,18,13,nil,"LEFT")
-            text("按键 "..sampleKeys[i],left+size+10,y-2,87,17,12,nil,"LEFT"):SetTextColor(unpack(Type.gold))
+            text(spells[i],left+size+10,y+18,87,18,13,nil,"LEFT","")
+            text("按键 "..sampleKeys[i],left+size+10,y-2,87,17,12,nil,"LEFT",""):SetTextColor(unpack(Type.gold))
         end
-        local hint=text("点击按钮切换特写",left,top-(self.large and 123 or 214),size+95,17,11)
+        local hint=text("点击按钮切换特写",left,top-(self.large and 123 or 214),size+95,17,12,nil,nil,"")
         hint:SetTextColor(unpack(Type.hint))
     end
     if fading then
@@ -1261,11 +1262,11 @@ local function combatSample(lib,c,selected,columns,actor)
     return sample.sortedRows,count,sample.ranks
 end
 local function sampleMarker(x,y,font,fs,other)
-    local size=math.min(12,fs)
-    local green=other and .5 or .9
-    box(x,y+(other and 2 or 4),other and 8 or 4,other and 4 or 8,1,green,.22)
-    text(DFUI.PlateSettings:Text(GetLocale(),other and "attackOther" or "attackMe"),x+10,y+size/2+1,5*size,size+2,size,font,"LEFT")
-        :SetTextColor(1,green,.22)
+    local size=math.min(Type.style.alert.size,fs)
+    local color=other and Type.orange or Type.gold
+    box(x,y+(other and 2 or 4),other and 8 or 4,other and 4 or 8,color[1],color[2],color[3])
+    plainText(DFUI.PlateSettings:Text(GetLocale(),other and "attackOther" or "attackMe"),x+10,y+size/2+1,5*size,size+2,size,font,"LEFT")
+        :SetTextColor(unpack(color))
 end
 local function sampleClass(actor)
     if actor then return DFUI:GetClassColor(actor.class) end
@@ -1340,9 +1341,9 @@ local function classicSample(lib,c,mode,selected,visible,scale,actor)
     name:SetText(lib:PlateName(actor and actor.name or plateNames[mode],name,c,c.width))
     local ally=mode==2 and not selected and c.friendlyNameClass and DFUI.tempDB.Nameplates.classColor and sampleClass(actor)
     if ally then name:SetTextColor(ally.r,ally.g,ally.b) end
-    if not selected and c.combatName and mode~=2 and mode~=5 then name:SetTextColor(1,.4,.2) end
+    if not selected and c.combatName and mode~=2 and mode~=5 then name:SetTextColor(unpack(Type.red)) end
     text(plateLevels[mode]..(mode==7 and "+" or ""),g.sideX,g.levelY+(ls+2)/2,ls*4,ls+2,ls,font,"LEFT",flags)
-        :SetTextColor(1,.82,0)
+        :SetTextColor(1, .82, 0)
     if guild then text("<公会名称>",-w/2,g.guildTop,w,gs+2,gs,font,nil,flags) end
     if c.attackMarker and mode==4 and (not actor or actor.victim) then
         sampleMarker(math.max(g.sideX+ls*2+5,raid and g.raidCX+g.mark/2+4 or 0),g.levelY,font,fs,actor and actor.victim=="other")
@@ -1629,7 +1630,7 @@ function P:Plate(mode,actor,style)
     local title=actor and actor.name or plateNames[mode]
     local nameWidth=math.max(w,(mode==5 and 5 or 4)*fontSize)
     local name=text(title,-nameWidth/2,nameTop,nameWidth,fontSize+3,fontSize,font,nil,flags)
-    if style and style.combatName and not friendly then name:SetTextColor(1,.4,.2)
+    if style and style.combatName and not friendly then name:SetTextColor(unpack(Type.red))
     elseif style and mode==2 and style.friendlyNameClass and d.classColor then
         local class=sampleClass(actor)
         if class then name:SetTextColor(class.r,class.g,class.b) end
@@ -1708,7 +1709,7 @@ function P:Plate(mode,actor,style)
             local stacked=not effects and i==0 and style.debuffStacks
             local _,cs=DFUI.DebuffSizes(s,style.timerSize,fontSize,stacked and style.debuffTimers)
             if stacked and cs>=5 then
-                plainText("3",x,y,s,cs,cs,font,"RIGHT",flags):SetTextColor(.2,1,.2)
+                plainText("3",x,y,s,cs,cs,font,"RIGHT",flags)
             end
             if style.debuffTimers then
                 local timer=plainText("",x,y,s,s,style.timerSize)

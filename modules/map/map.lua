@@ -56,7 +56,7 @@ DFUI:NewDefaults("Map", {
     trackWaypoint = {true, "checkbox", nil, nil, "小地图追踪", 29, "追踪世界地图标点", "Alt + 左键点击世界地图空白处标点。小地图显示同大陆目标的方向和直线距离。"},
     topPanelWidth = {180, "slider", {100, 600, 1}, nil, "信息栏", 15, "调整信息栏的宽度", nil, nil},
     topPanelHeight = {12, "slider", {5, 50, 1}, nil, "信息栏", 16, "调整信息栏的高度", nil, nil},
-    topPanelFont = {"FRIZQT__.TTF", "dropdown", {
+    topPanelFont = {"BigNoodleTitling", "dropdown", {
         "FRIZQT__.TTF",
         "Expressway",
         "Homespun",
@@ -237,7 +237,7 @@ local function makeSignal()
     trim:SetTexture(.87,.63,.24,.72)
     local label=f:CreateFontString(nil,"OVERLAY")
     label:SetPoint("CENTER",f,"CENTER",0,0)
-    label:SetFont(DFUI.Typography.face,DFUI.Typography.dense,"OUTLINE")
+    DFUI.Typography.Apply(label,"alert")
     f.label=label
     local finish
     local function clear()
@@ -428,7 +428,7 @@ DFUI:NewMod("Map", 1, function()
             MinimapZoneText:SetPoint("LEFT", MinimapZoneTextButton, "LEFT", 0, 0)
             MinimapZoneText:SetJustifyH("LEFT")
             self:ZoneButton()
-            MinimapZoneText:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
+            MinimapZoneText:SetFont(DFUI.Typography.face, 11, "")
 
             self.timeFrame = CreateFrame("Frame", "MinimapTimeFrame", self.topPanel)
             self.timeFrame:SetWidth(40)
@@ -436,9 +436,9 @@ DFUI:NewMod("Map", 1, function()
             self.timeFrame:SetPoint("RIGHT", self.topPanel, "RIGHT", -4, -2)
             self.timeFrame:EnableMouse(true)
 
-            self.timeText = self.timeFrame:CreateFontString("MinimapTimeText", "OVERLAY", "GameFontNormal")
+            self.timeText = DFUI.Typography.New(self.timeFrame, "MinimapTimeText", "OVERLAY", "GameFontNormal")
             self.timeText:SetPoint("RIGHT", self.timeFrame, "RIGHT", -2, 0)
-            self.timeText:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
+            self.timeText:SetFont(DFUI.Typography.face, 11, "")
             self.timeText:SetTextColor(1, 1, 1, 1)
 
             self.updateTimer = CreateFrame("Frame")
@@ -716,7 +716,7 @@ DFUI:NewMod("Map", 1, function()
                         x_offset = -0,
                         y_offset = -10,
 
-                        font_path = "Fonts\\FRIZQT__.TTF",
+                        font_path = DFUI.Typography.face,
                         font_flags = "OUTLINE",
                         font_custom = 13,
                         font_size = 10,
@@ -744,7 +744,7 @@ DFUI:NewMod("Map", 1, function()
                         PWB_txt1 = CreateFrame("Frame", "DFUICustomBuffText", PizzaWorldBuffs.frame)
                         PWB_txt1:SetWidth(CONTROL.frame_width)
                         PWB_txt1:SetHeight(CONTROL.frame_height)
-                        PWB_txt1.text = PWB_txt1:CreateFontString(nil, "MEDIUM", "GameFontWhite")
+                        PWB_txt1.text = DFUI.Typography.New(PWB_txt1, nil, "MEDIUM", "GameFontWhite")
                         PWB_txt1.text:SetPoint("BOTTOM", 0, 0)
                     end
 
@@ -753,7 +753,7 @@ DFUI:NewMod("Map", 1, function()
                         PWB_txt2 = CreateFrame("Frame", "DFUICustomBuffText2", PizzaWorldBuffs.frame)
                         PWB_txt2:SetWidth(CONTROL.frame_width)
                         PWB_txt2:SetHeight(CONTROL.frame_height)
-                        PWB_txt2.text = PWB_txt2:CreateFontString(nil, "MEDIUM", "GameFontWhite")
+                        PWB_txt2.text = DFUI.Typography.New(PWB_txt2, nil, "MEDIUM", "GameFontWhite")
                         PWB_txt2.text:SetPoint("BOTTOM", 0, 0)
                     end
 
@@ -762,7 +762,7 @@ DFUI:NewMod("Map", 1, function()
                         PWB_txt3 = CreateFrame("Frame", "DFUICustomBuffText3", PizzaWorldBuffs.frame)
                         PWB_txt3:SetWidth(CONTROL.frame_width)
                         PWB_txt3:SetHeight(CONTROL.frame_height)
-                        PWB_txt3.text = PWB_txt3:CreateFontString(nil, "MEDIUM", "GameFontWhite")
+                        PWB_txt3.text = DFUI.Typography.New(PWB_txt3, nil, "MEDIUM", "GameFontWhite")
                         PWB_txt3.text:SetPoint(CONTROL.anchor_point, 0, 0)
                     end
 

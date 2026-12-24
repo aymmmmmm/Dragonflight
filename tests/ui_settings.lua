@@ -507,7 +507,7 @@ do
     assert(box.shadowX==1 and box.shadowY==-1 and box.shadowColor[1]==0)
     assert(result.marker:IsShown() and result.title.rgb[3]==style.white[3] and result.path.rgb[3]==style.hint[3])
     assert(result.value:GetText()==S:ValueText(result.entry))
-    assert(result.title.fontSize==box.fontSize and result.path.fontSize==tools.ScaledSize(style.secondary))
+    assert(result.title.fontSize==box.fontSize and result.path.fontSize==tools.ScaledSize(style.style.rowSub.size))
     local cfg=DFUI.tempDB["GUI-Dragonflight"]
     local saved=cfg.globalFont
     cfg.globalFont="BigNoodleTitling"
@@ -517,9 +517,13 @@ do
     cfg.globalFont=saved
     tools.RefreshFonts()
     local row=S.entries["Raid.width"]
-    assert(row.desc.rgb[1]==1 and row.desc.fontSize==tools.ScaledSize(style.reading.body))
-    assert(row.desc.fontSize>box.fontSize and row.desc.flags=="" and row.desc.shadowY==-1)
-    assert(row.widget.valueText.fontSize<box.fontSize and row.widget.valueText.fontSize>result.path.fontSize)
+    local roles=style.style
+    assert(row.desc.rgb[1]==roles.body.color[1] and row.desc.rgb[3]==roles.body.color[3])
+    assert(row.desc.fontSize==tools.ScaledSize(roles.body.size))
+    assert(row.desc.fontSize==box.fontSize and row.desc.flags=="" and row.desc.shadowY==-1)
+    local value=row.widget.valueText
+    assert(value.fontSize==tools.ScaledSize(roles.value.size) and value.fontSize>result.path.fontSize)
+    assert(value.flags=="" and value.shadowY==-1)
 end
 run("Gui-bugs")
 run("Gui-superwow")
@@ -1336,7 +1340,7 @@ local function previewTests()
         local red=0
         for i=1,P.nf do
             local label=P.texts[i]
-            if (label:GetText()=="8" or label:GetText()=="2") and label.rgb[2]==.1 then
+            if (label:GetText()=="8" or label:GetText()=="2") and label.rgb[2]==DFUI.Typography.red[2] then
                 assert(label.flags=="OUTLINE" and label.fontSize==db.Cooldowns.fontSize)
                 red=red+1
             end
@@ -2677,7 +2681,7 @@ local function previewTests()
         local name,guild=hasText("敌对玩家"),hasText("<公会名称>")
         assert(name.fontSize==6 and name.flags=="" and guild.fontSize==6 and guild.flags=="")
         assert(guild.previewY<name.previewY and hasText("60").flags=="")
-        assert(hasText("3").flags=="" and hasText("3").rgb[1]==.2)
+        assert(hasText("3").flags=="" and hasText("3").rgb[1]==DFUI.Typography.style.stack.color[1] and hasText("3").rgb[3]==DFUI.Typography.style.stack.color[3])
         local hp=hasText("4000 | 80%")
         assert(hp.fontSize==6 and hp.flags=="OUTLINE")
         set("name.fontstyle","THICKOUTLINE")
@@ -3001,7 +3005,7 @@ local function publicEntryTests()
             assert(base.panelTitle:GetText()==base.tabs[pair[2]] and p.kind~=old and p.kind==p.pageKind)
             assert(p.pageSide and p.nt>0 and base.scrollFrame.topOffset==-60 and base.scrollFrame.x==-414)
             assert(dest.widget.parent.w==475 and dest.widget.x+dest.widget.w<475)
-            assert(dest.desc.rgb[2]==DFUI.Typography.gold[2])
+            assert(dest.desc.rgb[2]==DFUI.Typography.style.body.color[2] and dest.desc.rgb[3]==DFUI.Typography.style.body.color[3])
             assert(base.mainFrame.w+base.scrollFrame.x+14 < base.mainFrame.w+p.panel.x-p.panel.w)
         end
         assert(DFUI.gui.Workspace.SameSnapshot(saved,DFUI.tempDB))
@@ -3180,11 +3184,11 @@ local function publicEntryTests()
             local parent=S.entries["Player.textShow"]
             local sub=S.entries["Player.textMaxShow"]
             local heading=parent.widget.parent.heading
-            assert(heading.fontSize==DFUI.tools.ScaledSize(16) and heading.flags=="" and heading.shadowY==-1)
-            assert(parent.desc.fontSize==DFUI.tools.ScaledSize(14) and heading.fontSize>parent.desc.fontSize)
+            assert(heading.fontSize==DFUI.tools.ScaledSize(DFUI.Typography.style.groupTitle.size) and heading.flags=="" and heading.shadowY==-1)
+            assert(parent.desc.fontSize==DFUI.tools.ScaledSize(DFUI.Typography.style.body.size) and heading.fontSize>parent.desc.fontSize)
             assert(10+parent.widget.parent.x==base.panelTitle.x)
-            assert(sub.desc.x==parent.desc.x+15 and sub.desc.fontSize==DFUI.tools.ScaledSize(DFUI.Typography.dense))
-            assert(sub.desc.fontSize<parent.desc.fontSize)
+            assert(sub.desc.x==parent.desc.x+15 and sub.desc.fontSize==DFUI.tools.ScaledSize(DFUI.Typography.style.body.size))
+            assert(sub.desc.fontSize==parent.desc.fontSize)
             local slider=S.entries["Player.healthSize"].widget
             local tip=S.elements.controls["Player.healthSize"].reason
             local enabled=DFUI.tempDB.Player.textShow
@@ -4461,7 +4465,7 @@ do
     W:Escape()
     assert(W.modal.hidden and not DFUI_PROFILES["巨龙远征"])
     assert(not DFUI:CreateExpedition() and not DFUI_PROFILES["巨龙远征"])
-    assert(p.curText.fontSize>=14 and p.exportBtn.text.fontSize>=11 and p.curText.flags=="")
+    assert(p.curText.fontSize==math.max(11,DFUI.tools.ScaledSize(DFUI.Typography.style.rowMain.size)) and p.exportBtn.text.fontSize>=11 and p.curText.flags=="")
     assert(panel.w<=W.listWidth and panel.h>=704 and p.switchBtns[1].profName=="Default")
     for i,b in ipairs(p.delBtns) do
         assert(b.x+b.w<=panel.w and -b.y+b.h<=panel.h and b.x>=p.copyBtns[i].x+p.copyBtns[i].w)
@@ -4679,7 +4683,7 @@ local function gameMenuTests()
         bottom=-b.y+b.h
         assert(b.text:GetText()==labels[i] and b.text.fontSize>=11 and b.text.fontSize<=18)
         assert(b.text.rgb[2]==.82 and b.text.shadowY==-1 and b.text.flags=="")
-        fire(b,"OnEnter") assert(b.text.rgb[2]==.94)
+        fire(b,"OnEnter") assert(b.text.rgb[2]==DFUI.Typography.style.button.hover[2] and b.text.rgb[3]==DFUI.Typography.style.button.hover[3])
         fire(b,"OnMouseDown") assert(b.text.y==-1 and b.dfHighlight:GetAlpha()==.15)
         if i==11 then
             assert(b.dfPanelState=="-down" and b.dfFace.relative.h==b.h)

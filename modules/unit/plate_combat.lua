@@ -129,9 +129,9 @@ local function castBar(d,c)
         b=C:Bar(v,w,h,false,true)
         d.combatCast=b
         b.icon:ClearAllPoints()
-        b.clock=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        b.clock=DFUI.Typography.New(b, nil,"OVERLAY", "GameFontNormalSmall")
         b.clock:SetPoint("RIGHT",b,"LEFT",-4,0)
-        b.clock:SetTextColor(1,1,1)
+        b.clock:SetTextColor(1, 1, 1)
     end
     if v.classic then
         if not b.classic or b.texture~=c.healthTexture then
@@ -206,11 +206,11 @@ local function newIcon(v)
     f.icon:SetTexCoord(.07,.93,.07,.93)
     -- Vanilla ShaguPlates intentionally suppresses the rotating sweep.
     -- Our shared timer can draw directly, so no Model or global cooldown hook.
-    f.timer=f:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    f.timer=DFUI.Typography.New(f, nil,"OVERLAY", "GameFontNormalSmall")
     f.timer:SetPoint("CENTER",f,"CENTER",0,0)
-    f.stack=f:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    f.stack=DFUI.Typography.New(f, nil,"OVERLAY", "GameFontNormalSmall")
     f.stack:SetPoint("TOPRIGHT",f,"TOPRIGHT",0,0)
-    f.stack:SetTextColor(.2,1,.2)
+    f.stack:SetTextColor(DFUI.Typography.Color("stack"))
     return f
 end
 

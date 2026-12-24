@@ -308,11 +308,11 @@ DFUI:NewMod("Micro", 1, function()
         if FramerateLabel then
             FramerateLabel:ClearAllPoints()
             FramerateLabel:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-            FramerateLabel:SetFont("Fonts\\FRIZQT__.TTF", 9, "")
+            FramerateLabel:SetFont(DFUI.Typography.face, 10, "")
             FramerateLabel:SetTextColor(1, 1, 1, 0)
         end
         if FramerateText then
-            FramerateText:SetFont("Fonts\\FRIZQT__.TTF", 9, "")
+            FramerateText:SetFont(DFUI.Typography.face, 10, "")
             FramerateText:SetTextColor(1, 1, 1, 0)
         end
     end
@@ -328,22 +328,20 @@ DFUI:NewMod("Micro", 1, function()
         self.netStatsFrameBG:SetAllPoints(self.netStatsFrame)
         self.netStatsFrameBG:SetTexture(0, 0, 0, 0.3)
 
-        local size = 9
+        -- 两行共用 26 高的底板，只放得下 10 号字
+        local size = DFUI.Typography.small
 
         self.msText = self.netStatsFrame:CreateFontString(nil, "OVERLAY")
         self.msText:SetPoint("TOPRIGHT", self.netStatsFrame, "TOPRIGHT", -8, -2)
-        self.msText:SetFont("Fonts\\FRIZQT__.TTF", size, "")
-        self.msText:SetTextColor(1, 1, 1, 1)
+        DFUI.Typography.Apply(self.msText, "body", nil, nil, size)
 
         self.bwText = self.netStatsFrame:CreateFontString(nil, "OVERLAY")
         self.bwText:SetPoint("TOPRIGHT", self.msText, "BOTTOMRIGHT", 0, -3)
-        self.bwText:SetFont("Fonts\\FRIZQT__.TTF", size, "")
-        self.bwText:SetTextColor(1, 1, 1, 1)
+        DFUI.Typography.Apply(self.bwText, "body", nil, nil, size)
 
         self.fpsText = self.netStatsFrame:CreateFontString(nil, "OVERLAY")
         self.fpsText:SetPoint("RIGHT", self.msText, "LEFT", -10, 0)
-        self.fpsText:SetFont("Fonts\\FRIZQT__.TTF", size, "")
-        self.fpsText:SetTextColor(1, 1, 1, 1)
+        DFUI.Typography.Apply(self.fpsText, "body", nil, nil, size)
 
         self.latencyIndicator = CreateFrame("Frame", "DFUI_LatencyIndicator", UIParent)
         self.latencyIndicator:SetPoint("TOP", HelpMicroButton, "BOTTOM", 0, 7)
@@ -506,9 +504,8 @@ DFUI:NewMod("Micro", 1, function()
     callbacks.smallFPS = function(value)
         if not Setup.netStatsFrame or not Setup.fpsText or not Setup.msText or not Setup.bwText then return end
 
-        local smallFontSize = 8
-        local normalFontSize = 9
-        local fontPath = "Fonts\\FRIZQT__.TTF"
+        local size = DFUI.Typography.small
+        local fontPath = DFUI.Typography.face
 
         if value then
             Setup.bwText:SetAlpha(0)
@@ -517,8 +514,8 @@ DFUI:NewMod("Micro", 1, function()
             Setup.msText:ClearAllPoints()
             Setup.msText:SetPoint("TOPRIGHT", Setup.netStatsFrame, "TOPRIGHT", -6, -14)
 
-            Setup.fpsText:SetFont(fontPath, smallFontSize, "")
-            Setup.msText:SetFont(fontPath, smallFontSize, "")
+            Setup.fpsText:SetFont(fontPath, size, "")
+            Setup.msText:SetFont(fontPath, size, "")
 
             Setup.netStatsFrame:SetWidth(45)
             Setup.netStatsFrame:SetHeight(25)
@@ -529,8 +526,8 @@ DFUI:NewMod("Micro", 1, function()
             Setup.fpsText:ClearAllPoints()
             Setup.fpsText:SetPoint("RIGHT", Setup.msText, "LEFT", -10, 0)
 
-            Setup.fpsText:SetFont(fontPath, normalFontSize, "")
-            Setup.msText:SetFont(fontPath, normalFontSize, "")
+            Setup.fpsText:SetFont(fontPath, size, "")
+            Setup.msText:SetFont(fontPath, size, "")
 
             Setup.netStatsFrame:SetWidth(98)
             Setup.netStatsFrame:SetHeight(26)

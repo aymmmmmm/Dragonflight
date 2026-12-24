@@ -269,10 +269,10 @@ function C:Bar(parent,w,h,showSpark,full)
     bg:SetAllPoints(b) bg:SetTexture(0,0,0,.85)
     local icon=b:CreateTexture(nil,"ARTWORK")
     icon:SetWidth(h) icon:SetHeight(h) icon:SetPoint("RIGHT",b,"LEFT",-1,0)
-    local text=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    local text=DFUI.Typography.New(b, nil,"OVERLAY", "GameFontNormalSmall")
     text:SetPoint("CENTER",b,"CENTER",0,0)
     text:SetWidth(w-2) text:SetHeight(h)
-    text:SetTextColor(1,1,1)
+    text:SetTextColor(1, 1, 1)
     b.label,b.icon=text,icon
     if showSpark then
         local spark=b:CreateTexture(nil,"OVERLAY")

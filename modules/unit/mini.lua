@@ -6,7 +6,7 @@ DFUI:NewDefaults("Mini", {
     totFrameScale = {1, "slider", {0.7, 1.3, 0.1}, nil, "外观", 4, "调整目标的目标框架大小", nil, nil},
     partyFrameScale = {1, "slider", {0.7, 1.3, 0.1}, nil, "外观", 5, "调整队伍框架大小", nil, nil},
     miniTextShow = {true, "checkbox", nil, nil, "文字", 6, "显示宠物/目标的目标/队伍生命值和法力值文字", "队伍成员显示生命值。宠物与「目标的目标」同时显示生命值和资源值。", nil},
-    frameFont = {"FRIZQT__.TTF", "dropdown", {
+    frameFont = {"BigNoodleTitling", "dropdown", {
         "FRIZQT__.TTF",
         "Expressway",
         "Homespun",
@@ -40,7 +40,7 @@ local locale = GetLocale()
 local chinese = locale=="zhCN" or locale=="zhTW"
 local party = {
     path=DFUI:GetInfoOrCons("tex").."unitframes\\party\\",
-    nameY=chinese and 4 or 6, nameSize=chinese and 15 or locale=="koKR" and 11 or 10,
+    nameY=chinese and 4 or 6, nameSize=chinese and DFUI.Typography.section or locale=="koKR" and 11 or 10,
     textY=locale=="zhCN" and 2 or locale=="koKR" and 1 or 0,
     textSize=chinese and 12 or 10,
 }
@@ -502,7 +502,7 @@ DFUI:NewMod("Mini", 1, function()
             local text=hp:CreateFontString(nil,"OVERLAY")
             text:SetFont(DFUI.Typography.face,party.textSize,"OUTLINE")
             text:SetPoint("CENTER",hp,"CENTER",0,party.textY)
-            text:SetTextColor(1,1,1)
+            text:SetTextColor(1, 1, 1)
             self.partyHealthPercentTexts[i]=text
 
             local offline=frame:CreateTexture(nil,"ARTWORK")
@@ -514,7 +514,7 @@ DFUI:NewMod("Mini", 1, function()
             self.partyOfflineBgs[i]=offline
             local label=frame:CreateFontString(nil,"OVERLAY")
             label:SetPoint("CENTER",offline,"CENTER",0,party.textY)
-            label:SetTextColor(1,1,1)
+            label:SetTextColor(.8, .8, .8)
             label:Hide()
             self.partyOfflineTexts[i]=label
         end
@@ -785,17 +785,24 @@ DFUI:NewMod("Mini", 1, function()
         Setup.framesState:updateAllColors()
     end
 
+    -- 名字的字体由玩家设置，字效和颜色按角色表，不沿用客户端。
+    local function nameText(label, size)
+        label:SetFont(fontPath, size, "")
+        DFUI.Typography.Shadow(label)
+        label:SetTextColor(DFUI.Typography.Color("barName"))
+    end
+
     callbacks.frameFont = function(value)
         fontPath = GetFontPath(value)
         Setup.UpdatePetTexts()
         Setup:UpdateTargetOfTargetTexts()
         callbacks.miniPartyTextMaxShow(configCache.miniPartyTextMaxShow)
-        PetName:SetFont(fontPath, mini.name, "")
-        TargetofTargetName:SetFont(fontPath, mini.name, "")
+        nameText(PetName, mini.name)
+        nameText(TargetofTargetName, mini.name)
         for i,label in ipairs(Setup.partyOfflineTexts) do
             local partyName = getglobal("PartyMemberFrame" .. i .. "Name")
             if partyName then
-                partyName:SetFont(fontPath, party.nameSize, "")
+                nameText(partyName, party.nameSize)
             end
             if label:IsShown() then
                 DFUI.Typography.Bar(label,nil,label:GetText(),"",68,12,party.textSize,fontPath)

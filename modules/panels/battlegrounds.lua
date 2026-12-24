@@ -6,7 +6,7 @@ local T = DFUI.Typography
 local tex = DFUI:GetInfoOrCons("tex")
 local art = tex.."panels\\df\\battlegrounds\\"
 local zh = GetLocale()=="zhCN" or GetLocale()=="zhTW"
-local green = {.55,1,.66}
+local green = T.green
 local function point(o, a, parent, b, x, y)
     o:ClearAllPoints()
     o:SetPoint(a,parent,b,x,y)
@@ -15,11 +15,9 @@ local function size(o,w,h)
     o:SetWidth(w)
     o:SetHeight(h)
 end
-local function label(parent, fontSize, color)
-    local f=parent:CreateFontString(nil,"OVERLAY")
-    f:SetFont(T.face,fontSize,"")
-    f:SetTextColor(unpack(color or T.white))
-    T.Shadow(f)
+local function label(parent, role, color)
+    local f=T.Apply(parent:CreateFontString(nil,"OVERLAY"),role)
+    if color then f:SetTextColor(unpack(color)) end
     return f
 end
 local function strip(parent,layer,r,g,b,a)
@@ -77,9 +75,9 @@ local function row(parent,height)
     trim:SetTexture(tex.."character\\doll-trim.tga")
     size(trim,32,32)
     trim:SetPoint("CENTER",r.icon,"CENTER",0,0)
-    r.nameText=label(r,T.body)
+    r.nameText=label(r,"rowMain")
     r.nameText:SetJustifyH("LEFT")
-    r.state=label(r,T.dense,T.selected)
+    r.state=label(r,"rowSub")
     r.state:SetJustifyH("RIGHT")
     return r
 end
@@ -123,7 +121,7 @@ local function quickMenu()
                 end
             end
             if busy then r.line:Show() else r.line:Hide() end
-            r.state:SetTextColor(unpack(busy and green or T.selected))
+            r.state:SetTextColor(unpack(busy and green or T.style.rowSub.color))
             r.state:SetText(state)
         end
     end
@@ -150,7 +148,7 @@ local function quickMenu()
         if not skin then
             skin=panel(list,w,h,0)
             skin:SetAllPoints(list)
-            skin.count=label(skin,T.dense,T.hint)
+            skin.count=label(skin,"note")
             skin.count:SetPoint("BOTTOMRIGHT",skin,"BOTTOMRIGHT",-12,6)
             skin:SetScript("OnUpdate",function()
                 if saved and GetTime()>=skin.nextTick then
@@ -227,9 +225,9 @@ local function queueTip()
     tip:SetFrameStrata("TOOLTIP")
     tip:SetClampedToScreen(true)
     tip:SetPoint("TOPRIGHT",icon,"TOPLEFT",-6,0)
-    local title=label(tip,T.section,T.gold)
+    local title=label(tip,"groupTitle")
     title:SetPoint("TOP",tip,"TOP",0,-6)
-    local hint=label(tip,T.dense,T.hint)
+    local hint=label(tip,"note")
     hint:SetPoint("BOTTOM",tip,"BOTTOM",0,7)
     hint:SetText(zh and "右键查看队列选项" or "Right-click for queue options")
     local rows={}
@@ -248,9 +246,9 @@ local function queueTip()
                     size(r.nameText,190,18)
                     r.state:SetPoint("TOPRIGHT",r,"TOPRIGHT",-8,-7)
                     r.state:SetTextColor(unpack(green))
-                    r.average=label(r,T.dense,T.hint)
+                    r.average=label(r,"rowSub")
                     r.average:SetPoint("BOTTOMLEFT",r,"BOTTOMLEFT",46,7)
-                    r.elapsed=label(r,T.dense)
+                    r.elapsed=label(r,"rowSub")
                     r.elapsed:SetPoint("BOTTOMRIGHT",r,"BOTTOMRIGHT",-8,7)
                 end
                 local r=rows[n]
@@ -308,7 +306,7 @@ local function invitations()
             timer:SetHeight(30)
             timer.bg=timer:CreateTexture(nil,"BACKGROUND")
             timer.bg:SetAllPoints(timer)
-            timer.label=label(timer,T.section,T.selected)
+            timer.label=label(timer,"groupTitle")
             timer.label:SetPoint("CENTER",timer,"CENTER",0,0)
             function timer:Refresh()
                 local index=dialog.data
@@ -361,9 +359,9 @@ local function officer()
     local desc=BattlefieldFrameZoneDescription
     point(desc,"TOPLEFT",bg,"TOPLEFT",18,-35)
     size(desc,314,106)
-    desc:SetTextColor(.22,.11,.04)
+    DFUI.StyleQuestInk(desc)
     point(BattlefieldFrameNameHeader,"LEFT",bg,"TOPLEFT",18,-159)
-    BattlefieldFrameNameHeader:SetTextColor(unpack(T.gold))
+    T.Apply(BattlefieldFrameNameHeader,"groupTitle")
     local scroll=BattlefieldListScrollFrame
     point(scroll,"TOPRIGHT",bg,"TOPRIGHT",-38,-171)
     size(scroll,296,216)
@@ -377,10 +375,12 @@ local function officer()
         b.dfSelected:Hide()
         local status=getglobal(b:GetName().."Status")
         status:SetDrawLayer("OVERLAY")
+        T.Apply(status,"rowSub")
         status:SetTextColor(unpack(green))
+        DFUI.SetRoleFont(b.GetFontString and b:GetFontString(),"rowMain")
         getglobal(b:GetName().."Highlight"):SetAlpha(.28)
     end
-    local hint=label(f,T.dense,T.selected)
+    local hint=label(f,"note")
     hint:SetPoint("CENTER",bg,"TOP",0,-400)
     local group,join,cancel=BattlefieldFrameGroupJoinButton,BattlefieldFrameJoinButton,BattlefieldFrameCancelButton
     point(cancel,"BOTTOMRIGHT",bg,"BOTTOMRIGHT",-9,8)
@@ -424,7 +424,7 @@ local function scoreBoard()
     bg:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-30,4)
     f:SetHitRectInsets(0,30,0,4)
     point(WorldStateScoreFrameCloseButton,"TOPRIGHT",bg,"TOPRIGHT",2,3)
-    local title=label(f,T.section,T.selected)
+    local title=label(f,"windowTitle")
     title:SetPoint("TOP",bg,"TOP",0,-10)
     title:SetWidth(225)
     title:SetHeight(17)
@@ -441,7 +441,7 @@ local function scoreBoard()
         badge:SetTexture(art..key.."-icon.tga")
         size(badge,28,28)
         badge:SetPoint("CENTER",bg,"TOP"..side,dir*38,-25)
-        local text=label(f,T.body,color)
+        local text=label(f,"body",color)
         text:SetPoint(side,badge,dir==1 and "RIGHT" or "LEFT",dir*4,0)
         text:SetText(team)
         return {text=text,badge=badge,bg=t,team=team}
@@ -497,7 +497,7 @@ local function scoreBoard()
     timer:Hide()
     size(timer,72,19)
     timer:SetPoint("LEFT",WorldStateScoreFrameTimerLabel,"RIGHT",5,0)
-    local remaining=label(timer,T.body,T.selected)
+    local remaining=label(timer,"body")
     remaining:SetPoint("LEFT",timer,"LEFT",0,0)
     local function tick()
         local ms=GetBattlefieldInstanceExpiration()
@@ -525,7 +525,8 @@ local function scoreBoard()
         size(c,70,30)
         local text=getglobal(name.."Text")
         size(text,69,29)
-        text:SetTextColor(1,.85,.55)
+        -- 列宽 69，分组标题降到 12 才放得下长列名
+        T.Apply(text,"groupTitle",nil,nil,T.dense)
     end
     for i=1,3 do column(cols[i],209+71*(i-1)) end
     for j=1,MAX_NUM_STAT_COLUMNS do column("WorldStateScoreColumn"..j,351+77*j) end
@@ -547,11 +548,15 @@ local function scoreBoard()
         getglobal(key.."FactionLeft"):SetAlpha(.56)
         getglobal(key.."FactionRight"):SetAlpha(.56)
         r.gold=strip(b,"BORDER",1,.65,.1,.32)
-        r.mark=label(b,T.secondary,T.selected)
+        r.mark=label(b,"rowSub")
         r.mark:SetPoint("RIGHT",b,"LEFT",158,0)
         r.mark:SetText(zh and "我" or "Me")
         r.name=getglobal(key.."NameButtonName")
         r.name:SetWidth(119)
+        DFUI.SetRoleFont(r.name,"rowMain")
+        for j=1,3 do DFUI.SetRoleFont(r.cells[j],"rowMain") end
+        DFUI.SetRoleFont(r.honor,"rowMain")
+        for j=1,MAX_NUM_STAT_COLUMNS do T.Apply(r.stats[j],"rowMain") end
         r.gold:Hide(); r.mark:Hide()
     end
     local function refresh()
@@ -583,9 +588,8 @@ local function scoreBoard()
                         local value=GetBattlefieldStatData(index,j)
                         r.icons[j]:Hide()
                         text:SetText(value or "")
-                        if value==0 then text:SetTextColor(.65,.64,.6)
-                        else text:SetTextColor(1,.82,.49) end
-                    else text:SetTextColor(unpack(T.gold)) end
+                        text:SetTextColor(T.Color("rowMain",value==0 and "disabled" or nil))
+                    else text:SetTextColor(T.Color("rowMain")) end
                 end
             end
         end
