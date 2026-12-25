@@ -300,8 +300,12 @@ DFUI:NewMod("Chat", 1, function()
 
     -- 频道缩写系统
     local channelOriginals = {}
+    local abbreviated
 
     local function AbbreviateChannels()
+        -- 回调可能重复以开启状态触发，已缩写时不能把缩写当作原文保存。
+        if abbreviated then return end
+        abbreviated = true
         local left = '|r['
         local right = ']|r'
         local fmt = ' %s|r: '
@@ -328,10 +332,11 @@ DFUI:NewMod("Chat", 1, function()
         _G.CHAT_SAY_GET = left .. 'S' .. right .. fmt
         _G.CHAT_YELL_GET = left .. 'Y' .. right .. fmt
         _G.CHAT_WHISPER_GET = left .. 'W' .. right .. fmt
-        _G.CHAT_WHISPER_INFORM_GET = left .. 'W' .. right .. fmt
+        _G.CHAT_WHISPER_INFORM_GET = left .. '>W' .. right .. fmt
     end
 
     local function RestoreChannels()
+        abbreviated = nil
         for k, v in pairs(channelOriginals) do
             _G[k] = v
         end

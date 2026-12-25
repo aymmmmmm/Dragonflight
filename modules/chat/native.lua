@@ -115,7 +115,8 @@ function C:Click(link,text)
     if name and IsShiftKeyDown() and ChatFrameEditBox:IsVisible() then
         local _,_,player=string.find(name,"([^%s%[%]]+)%s*$")
         if not player then return end
-        ChatFrameEditBox:Insert("|cffffffff|Hplayer:"..player.."|h["..player.."]|h|r")
+        -- 只插入纯名字，/invite、/w、/who 等命令才能识别。
+        ChatFrameEditBox:Insert(player)
         return true
     end
     local _,_,id=string.find(link,"^quest:(%d+):")

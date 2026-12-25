@@ -875,7 +875,10 @@ local function makeList(side,actions)
                 elseif UIErrorsFrame then UIErrorsFrame:AddMessage("当前任务无法共享",1,.25,.2) end
             elseif action=="abandon" and canAbandon(q) then
                 SetAbandonQuest()
-                StaticPopup_Show("ABANDON_QUEST",GetAbandonQuestName())
+                -- 与原版一致：会销毁任务物品时，用列出物品的确认框。
+                local items=GetAbandonQuestItems and GetAbandonQuestItems()
+                if items then StaticPopup_Show("ABANDON_QUEST_WITH_ITEMS",GetAbandonQuestName(),items)
+                else StaticPopup_Show("ABANDON_QUEST",GetAbandonQuestName()) end
             end
             side:Schedule(false,DFUI.tempDB.WorldMap.questSummary)
             return

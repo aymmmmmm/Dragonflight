@@ -39,13 +39,21 @@ local function ensureAttack()
 end
 DFUI.Assist.EnsureAttack = ensureAttack
 
+-- 切换目标或进入战斗时的自动触发只针对已在战斗中的敌对目标，中立目标由玩家自己开打。
+-- 右键姓名板是玩家的明确操作，直接走 EnsureAttack，不受此限制。
+local function autoAttack()
+    if not UnitAffectingCombat("target") then return end
+    if not UnitIsEnemy("player", "target") then return end
+    ensureAttack()
+end
+
 DFUI.Assist:register({
     key = "autoAttack",
     title = L["autoAttack"],
     desc = L["autoAttackDesc"],
     default = false,
     events = {
-        PLAYER_TARGET_CHANGED = function(self) ensureAttack() end,
-        PLAYER_REGEN_DISABLED = function(self) ensureAttack() end,
+        PLAYER_TARGET_CHANGED = function(self) autoAttack() end,
+        PLAYER_REGEN_DISABLED = function(self) autoAttack() end,
     },
 })

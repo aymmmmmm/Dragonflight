@@ -261,7 +261,7 @@ DFUI:NewMod("QuestLog", 5, function()
     drag:EnableMouse(true)
     QuestLogFrame:SetMovable(true)
     QuestLogFrame:SetClampedToScreen(true)
-    -- 原生 UpdateUIPanelPositions 会在开关其他窗口时重排日志。仅本次登录记住手动落点。
+    -- 原生面板管理器会在开关其他窗口时重排日志。仅本次登录记住手动落点。
     local left,top,moving
     local function restore()
         if not left or moving or not QuestLogFrame:IsShown() then return end
@@ -276,7 +276,7 @@ DFUI:NewMod("QuestLog", 5, function()
         restore()
     end)
     HookScript(drag,"OnDragStart",function() moving=true end)
-    DFUI.Tweaks:After(_G,"UpdateUIPanelPositions",restore)
+    DFUI.AfterPanelLayout(restore)
     HookScript(QuestLogFrame, "OnShow", function()
         customBg:Show()
         restore()

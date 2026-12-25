@@ -379,7 +379,12 @@ do
     DFUI.UpdatePortraits(PlayerFrame)
     assert(PlayerFrame.portrait.tex[1]=="player")
     UnitClass=prev
-    local energy=find("Player","UNIT_DISPLAYPOWER")
+    -- 主事件框也注册了 UNIT_DISPLAYPOWER，能量计时框不监听血量
+    local energy
+    for _,f in ipairs(frames) do
+        if f.source=="Player" and rawget(f,"UNIT_DISPLAYPOWER") and not rawget(f,"UNIT_HEALTH") then energy=f break end
+    end
+    assert(energy,"missing energy tick frame")
     set("Player","energyTick",true)
     fire(energy,"PLAYER_ENTERING_WORLD")
     local power,mana=UnitPowerType,UnitMana
@@ -955,7 +960,7 @@ do
     function ChatFrameEditBox:Insert(s) self.link=s end
     IsShiftKeyDown=function() return true end
     SetItemRef("player:Alice:99","[Alice]","LeftButton")
-    assert(ChatFrameEditBox.link=="|cffffffff|Hplayer:Alice|h[Alice]|h|r","Shift-click lost player hyperlink")
+    assert(ChatFrameEditBox.link=="Alice","Shift-click must insert the plain player name")
     IsShiftKeyDown=noop
     log("PASS: mixed URL, quest and player links, copy, delegation and replay")
     log("PASS: chat wheel, sticky whisper, font flags, centered edit box and reset")

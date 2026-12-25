@@ -109,7 +109,9 @@ DFUI.Assist:register({
         QUEST_GREETING = handleSharedEvent,
         QUEST_LOG_UPDATE = handleSharedEvent,
         QUEST_DETAIL = function(self)
-            if not alt() then AcceptQuest() end
+            -- 只接 NPC 给出的任务。队友共享时 npc 是玩家，物品触发时该单位不存在。
+            if alt() or not UnitExists("npc") or UnitIsPlayer("npc") then return end
+            AcceptQuest()
         end,
     },
 })

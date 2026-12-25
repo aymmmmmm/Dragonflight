@@ -49,15 +49,16 @@ local function findMaxRank(name)
     return bestIdx, bestStr
 end
 
--- 把动作条上同名旧等级按钮替换成新学最高等级
-local function replaceOnBars(name)
+-- 只替换学习前最高等级的按钮，玩家特意放的更低等级保持不变
+local function replaceOnBars(name, oldNum)
     local newIdx, newStr = findMaxRank(name)
     if not newIdx then return end
     for btn = 1, 120 do
         if HasAction(btn) and not GetActionText(btn) then
             scanner:SetAction(btn)
             local bname, brank = scanner:GetLine(1)
-            if bname == name and (brank or "") ~= (newStr or "") then
+            local _, _, n = string.find(brank or "", "(%d+)$")
+            if bname == name and (tonumber(n) or 1) == oldNum and (brank or "") ~= (newStr or "") then
                 PickupSpell(newIdx, BOOKTYPE_SPELL)
                 PlaceAction(btn)
                 if CursorHasSpell() or CursorHasItem() then ClearCursor() end
@@ -81,8 +82,9 @@ DFUI.Assist:register({
             local current = buildSnapshot()
             if not snapshot then snapshot = current; return end
             for name, num in pairs(current) do
-                if num > (snapshot[name] or 0) then
-                    replaceOnBars(name)
+                local old = snapshot[name]
+                if old and num > old then
+                    replaceOnBars(name, old)
                 end
             end
             snapshot = current

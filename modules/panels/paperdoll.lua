@@ -171,6 +171,17 @@ function DFUI.KeepPanelOrder(frame)
         if not ok then error(err) end
     end
 end
+-- 面板管理器排好位置后执行 fn。有 UpdateUIPanelPositions 的客户端只挂它。
+-- 1.12 原版没有这个函数，由下面几个函数直接设置锚点（SetCenterFrame 先 Show 再定位）。
+function DFUI.AfterPanelLayout(fn)
+    if UpdateUIPanelPositions then
+        DFUI.Tweaks:After(_G, "UpdateUIPanelPositions", fn)
+        return
+    end
+    for _, name in ipairs({"SetLeftFrame", "SetCenterFrame", "SetDoublewideFrame", "MovePanelToLeft", "MovePanelToCenter"}) do
+        DFUI.Tweaks:After(_G, name, fn)
+    end
+end
 function DFUI.FollowUIPanel(panel, native, width, inset)
     if not native or panelPositions[native] then return end
     local info = UIPanelWindows and UIPanelWindows[native:GetName()]
@@ -192,7 +203,7 @@ function DFUI.FollowUIPanel(panel, native, width, inset)
         DFUI.env.SoftHideFrame(native)
     end
     if not next(panelPositions) then
-        DFUI.Tweaks:After(_G, "UpdateUIPanelPositions", function()
+        DFUI.AfterPanelLayout(function()
             for frame, update in pairs(panelPositions) do
                 if frame:IsShown() then update() end
             end

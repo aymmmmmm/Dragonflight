@@ -749,10 +749,14 @@ DFUI:NewMod("Loot", 1, function()
         end
     end
 
+    -- 只在玩家把选项从关改为开时清除保存的位置。登录时的首次回调和切换档案
+    -- （位置表会换成另一份）都不是玩家改动，须保留编辑模式保存的位置。
+    local wasFollowing, positions
     callbacks.mousecursor = function(value)
-        if value and DFUI_FRAMEPOS then
+        if value and wasFollowing == false and positions == DFUI_FRAMEPOS then
             DFUI_FRAMEPOS["DFUILootFrame"] = nil
         end
+        wasFollowing, positions = value and true or false, DFUI_FRAMEPOS
     end
 
     DFUI:NewCallbacks("Loot", callbacks)

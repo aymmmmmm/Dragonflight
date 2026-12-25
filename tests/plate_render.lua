@@ -18,6 +18,7 @@ function UnitName() return current end
 function UnitIsUnit(a,b) return a==b end
 function UnitAffectingCombat() return fighting end
 function UnitCanAttack() return true end
+function UnitIsEnemy() return true end
 function UnitIsDeadOrGhost() return false end
 function AttackTarget() attacks=attacks+1 end
 local count,writes=0,0

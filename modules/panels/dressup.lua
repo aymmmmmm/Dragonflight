@@ -216,9 +216,12 @@ local function createDetails(bg,model,scene,class)
         local right=bg:GetRight()
         local scale=bg:GetEffectiveScale()/UIParent:GetEffectiveScale()
         local room=right~=nil and UIParent:GetWidth()-right*scale>=304*scale
-        if room and GetUIPanel then
+        if room then
             local nextPanel
-            if GetUIPanel("left")==DressUpFrame then nextPanel=GetUIPanel("center")
+            if not GetUIPanel then
+                -- 1.12 原版只有左、中两个位置。
+                if GetLeftFrame and GetLeftFrame()==DressUpFrame then nextPanel=GetCenterFrame() end
+            elseif GetUIPanel("left")==DressUpFrame then nextPanel=GetUIPanel("center")
             elseif GetUIPanel("center")==DressUpFrame then nextPanel=GetUIPanel("right") end
             if nextPanel and nextPanel:IsShown() then room=false end
         end
@@ -242,7 +245,7 @@ local function createDetails(bg,model,scene,class)
         layout()
     end)
     HookScript(DressUpFrame,"OnHide",function() overlay=false side:Hide() end)
-    hooksecurefunc("UpdateUIPanelPositions",layout,true)
+    DFUI.AfterPanelLayout(layout)
     return snapshot,layout
 end
 

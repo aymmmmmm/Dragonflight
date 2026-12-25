@@ -146,9 +146,11 @@ DFUI.Assist:register({
         if not br.active then return end
         br.elapsed = br.elapsed + dt
         if br.elapsed < 0.1 then return end
+        -- 按实际经过的时间扣减，超出 0.1 秒的部分也要计入。
+        local passed = br.elapsed
         br.elapsed = 0
 
-        br.val = br.val + (br.scale * 100)
+        br.val = br.val + br.scale * passed * 1000
         if br.val < 0 then br.val = 0 end
         if br.val > br.max then br.val = br.max end
         local pct = br.val / br.max
@@ -159,7 +161,7 @@ DFUI.Assist:register({
                 DFUI.Assist.Alert(L["aBreathCrit"], T.red[1], T.red[2], T.red[3], "critical")
                 DFUI.Assist.SetDangerFlash("breath", true)
             end
-            br.critT = br.critT + 0.1
+            br.critT = br.critT + passed
             if br.critT >= 2 then
                 br.critT = 0
                 if PlaySound then PlaySound("RaidWarning") end

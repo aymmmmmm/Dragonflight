@@ -80,11 +80,24 @@ function rolls:Submit(round, mode, automatic)
     return ok
 end
 
+-- 拾取绑定物品要先在原版确认框点确定，投骰才会发出。玩家取消时客户端不发事件，
+-- 所以弹框时就把轮次改回可选，并停止对该轮次自动投骰，避免确认框反复弹出。
+-- 点确定后客户端发出投骰并触发 CANCEL_LOOT_ROLL，轮次随即结束，不会重复投骰。
+function rolls:NeedConfirm(id)
+    local round = active[id]
+    if not round then return end
+    cancelAuto(id)
+    round.autoSeen = true
+    round.submitted = nil
+end
+
 lifecycle:RegisterEvent("CANCEL_LOOT_ROLL")
+lifecycle:RegisterEvent("CONFIRM_LOOT_ROLL")
 lifecycle:RegisterEvent("PLAYER_LEAVING_WORLD")
 lifecycle:RegisterEvent("PLAYER_ENTERING_WORLD")
 lifecycle:SetScript("OnEvent", function()
     if event == "CANCEL_LOOT_ROLL" then rolls:Cancel(arg1)
+    elseif event == "CONFIRM_LOOT_ROLL" then rolls:NeedConfirm(arg1)
     elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_ENTERING_WORLD" then rolls:Reset() end
 end)
 
