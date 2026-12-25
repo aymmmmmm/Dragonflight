@@ -320,6 +320,9 @@ function lib:GetUnitHealth(unit)
     if max < 100 and max > 0 then return cur, max, true end
     if max == 0 then return 0, 0, false end
 
+    -- 玩家宠物等受控单位不参与学习, 也不能套用同名同级野怪的估算值
+    if UnitPlayerControlled and UnitPlayerControlled(unit) then return cur, max, false end
+
     -- max == 100 → 走估算
     local name, level = UnitName(unit), UnitLevel(unit)
     if not name or not level or level <= 0 then return cur, max, false end   -- ?? 怪不给绝对值,回退%

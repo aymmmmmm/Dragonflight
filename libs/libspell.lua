@@ -85,7 +85,9 @@ function libspell:GetSpellIndex(name, rank)
 end
 
 function libspell:GetSpellInfo(index, bookType)
-    local cache = spellinfo[index]
+    -- 玩家和宠物法术书的格子号会重复, 按法术书类型分开缓存
+    local book = bookType or BOOKTYPE_SPELL
+    local cache = spellinfo[book] and spellinfo[book][index]
     if cache then return cache[1], cache[2], cache[3], cache[4], cache[5], cache[6], cache[7], cache[8] end
 
     local name, rank, id
@@ -131,7 +133,8 @@ function libspell:GetSpellInfo(index, bookType)
     end
 
     if spells and id then
-        spellinfo[index] = {name, rank, icon, castingTime, minRange, maxRange, id, bookType}
+        spellinfo[book] = spellinfo[book] or {}
+        spellinfo[book][index] = {name, rank, icon, castingTime, minRange, maxRange, id, bookType}
     end
     return name, rank, icon, castingTime, minRange, maxRange, id, bookType
 end

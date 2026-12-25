@@ -25,18 +25,19 @@ local spell_queue = { "DUMMY", "DUMMYRank 9", "TARGET" }
 local realm = GetRealmName()
 local player = UnitName("player")
 local cache = {}
+-- 治疗量存档的版本。版本不符时清空已学到的治疗量并重新学习
+local CACHE_VERSION = 2
 local gear_string = ""
 
--- cmatch: 战斗日志格式串匹配, 把 %s/%d (含 %1$s 索引形式) 转成捕获组
--- 基于 libdebuff.lua:9, 但 %d 用 (%d+) 而不是 (.+):
--- 治疗量必须精确提取成数字, 用贪婪的 (.+) 在某些格式串下会把数字连同后缀一起吃进来。
--- (替换串里要写 "(%%d+)" 才能产出字面的 (%d+))
+-- cmatch: 战斗日志格式串匹配。复用 libcast 的格式编译: 转义字面字符, %s 用非贪婪匹配,
+-- 按位置参数还原顺序。中文格式里目标名和数字之间没有分隔, 贪婪匹配会吃掉治疗量的前几位。
 local function cmatch(str, pattern)
-    if not str or not pattern then return end
-    local pat = string.gsub(pattern, "%%%d?%$?s", "(.+)")
-    pat = string.gsub(pat, "%%%d?%$?d", "(%%d+)")
-    local a1, _, a3, a4, a5 = string.find(str, pat)
-    if a1 then return a3, a4, a5 end
+    local fmt = str and DFUI_Libs.libcast:LogFormat(pattern)
+    if not fmt then return end
+    local first, _, a, b, c = string.find(str, fmt.pattern)
+    if not first then return end
+    local values = { a, b, c }
+    return values[fmt[1]], values[fmt[2]], values[fmt[3]]
 end
 
 -- SplitMsg: 1.12 没有 strsplit, 这里做保留空段的精确切分
@@ -303,8 +304,12 @@ resetcache:SetScript("OnEvent", function()
         _G.DFUI_PredictDB = _G.DFUI_PredictDB or {}
         _G.DFUI_PredictDB[realm] = _G.DFUI_PredictDB[realm] or {}
         _G.DFUI_PredictDB[realm][player] = _G.DFUI_PredictDB[realm][player] or {}
-        _G.DFUI_PredictDB[realm][player].heals = _G.DFUI_PredictDB[realm][player].heals or {}
-        cache = _G.DFUI_PredictDB[realm][player].heals
+        local saved = _G.DFUI_PredictDB[realm][player]
+        if not saved.heals or saved.ver ~= CACHE_VERSION then
+            saved.heals = {}
+            saved.ver = CACHE_VERSION
+        end
+        cache = saved.heals
     end
 
     -- 原版 pfUI 这里写成 `event == "X" or "Y"` (后半恒真), 是个 bug, 这里修正
@@ -363,6 +368,24 @@ local function QueueSpell(effect, rank, target)
     spell_queue[3] = target
 end
 
+-- 当前读条(以及刚读完、等待战斗日志)的法术名和带等级的缓存键, 在 SPELLCAST_START 时确定。
+-- 读条期间再次调用施法函数会改写 spell_queue, 学习治疗量时以这里的记录为准。
+local locked = {}
+-- 正在执行原版施法函数。读条期间在这里面触发的失败事件属于被拒绝的新调用, 不是当前读条失败
+local calling
+
+local function UnlockCast()
+    locked.spell, locked.key, locked.casting = nil, nil, nil
+end
+
+local function LearnHeal(spell, heal, crit)
+    if spell == locked.spell then
+        UpdateCache(locked.key, heal, crit)
+    elseif spell == spell_queue[1] then
+        UpdateCache(spell_queue[2], heal, crit)
+    end
+end
+
 local function DefaultTarget()
     return UnitName("target") and UnitCanAssist("player", "target") and UnitName("target")
         or UnitName("player")
@@ -370,7 +393,9 @@ end
 
 local origCastSpell = CastSpell
 CastSpell = function(id, bookType)
+    calling = true
     origCastSpell(id, bookType)
+    calling = nil
     if not libpredict.sender.enabled then return end
     local effect, rank = DFUI_Libs.libspell:GetSpellInfo(id, bookType)
     QueueSpell(effect, rank, DefaultTarget())
@@ -378,7 +403,9 @@ end
 
 local origCastSpellByName = CastSpellByName
 CastSpellByName = function(spellName, target)
+    calling = true
     origCastSpellByName(spellName, target)
+    calling = nil
     if not libpredict.sender.enabled then return end
     local effect, rank = DFUI_Libs.libspell:GetSpellInfo(spellName)
 
@@ -396,7 +423,9 @@ end
 local scanner = DFUI_Libs.libtipscan:GetScanner("prediction")
 local origUseAction = UseAction
 UseAction = function(slot, target, selfcast)
+    calling = true
     origUseAction(slot, target, selfcast)
+    calling = nil
     if not libpredict.sender.enabled then return end
     if GetActionText(slot) or not IsCurrentAction(slot) then return end
     scanner:SetAction(slot)
@@ -422,33 +451,25 @@ libpredict.sender:RegisterEvent("SPELLCAST_DELAYED")
 
 libpredict.sender:SetScript("OnEvent", function()
     if event == "CHAT_MSG_SPELL_SELF_BUFF" then
-        -- 从战斗日志回填真实治疗量
-        local spell, _, heal = cmatch(arg1, HEALEDSELFOTHER)   -- 你的 %s 治疗 %s %d 点
-        if spell and heal then
-            if spell == spell_queue[1] then UpdateCache(spell_queue[2], heal) end
-            return
-        end
+        -- 从战斗日志回填真实治疗量。先匹配暴击: 英文的普通格式也能匹配暴击文本,
+        -- 会把 "critically" 并进法术名
+        local spell, _, heal = cmatch(arg1, HEALEDCRITSELFOTHER)
+        if spell and heal then LearnHeal(spell, heal, true) return end
 
-        local spell2, heal2 = cmatch(arg1, HEALEDSELFSELF)     -- 你的 %s 治疗你 %d 点
-        if spell2 and heal2 then
-            if spell2 == spell_queue[1] then UpdateCache(spell_queue[2], heal2) end
-            return
-        end
+        spell, heal = cmatch(arg1, HEALEDCRITSELFSELF)
+        if spell and heal then LearnHeal(spell, heal, true) return end
 
-        local spell3, _, heal3 = cmatch(arg1, HEALEDCRITSELFOTHER)
-        if spell3 and heal3 then
-            if spell3 == spell_queue[1] then UpdateCache(spell_queue[2], heal3, true) end
-            return
-        end
+        spell, _, heal = cmatch(arg1, HEALEDSELFOTHER)         -- 你的 %s 治疗 %s %d 点
+        if spell and heal then LearnHeal(spell, heal) return end
 
-        local spell4, heal4 = cmatch(arg1, HEALEDCRITSELFSELF)
-        if spell4 and heal4 then
-            if spell4 == spell_queue[1] then UpdateCache(spell_queue[2], heal4, true) end
-            return
-        end
+        spell, heal = cmatch(arg1, HEALEDSELFSELF)             -- 你的 %s 治疗你 %d 点
+        if spell and heal then LearnHeal(spell, heal) return end
 
     elseif event == "SPELLCAST_START" then
         local spell, casttime = arg1, arg2
+        -- 记录对不上时等级未知, key 留空, 这次治疗不参与学习
+        locked.spell, locked.casting = spell, true
+        locked.key = spell_queue[1] == spell and spell_queue[2] or nil
         if spell_queue[1] ~= spell or not cache[spell_queue[2]] then return end
 
         local amount = math.floor(cache[spell_queue[2]][1] or 0)
@@ -478,6 +499,7 @@ libpredict.sender:SetScript("OnEvent", function()
         end
 
     elseif event == "SPELLCAST_FAILED" or event == "SPELLCAST_INTERRUPTED" then
+        if event == "SPELLCAST_INTERRUPTED" or not calling then UnlockCast() end
         if libpredict.sender.healing then
             libpredict:HealStop(player)
             -- 注意: 协议里停止消息是 "Healstop"(小写 s)。pfUI 发的是 "HealStop",
@@ -496,6 +518,9 @@ libpredict.sender:SetScript("OnEvent", function()
         -- 施法结束, 治疗已落地, 停止预读
         libpredict:HealStop(player)
         libpredict.sender.healing = nil
+        -- 治疗日志可能晚于本事件, 读条结束后保留记录; 没有读条就收到 STOP 的是瞬发法术,
+        -- 它的等级在 spell_queue 里
+        if locked.casting then locked.casting = nil else UnlockCast() end
     end
 end)
 
