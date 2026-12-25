@@ -28,6 +28,9 @@ local REMOVE_PENDING = {
     SPELLPARRIEDSELFOTHER, SPELLLOGABSORBSELFOTHER, SPELLFAILCASTSELF
 }
 
+-- 伤害被完全吸收时减益仍会命中；施法失败时法术没有放出，不能撤销之前已命中的那一次。
+local KEEPS_AURA = {[SPELLLOGABSORBSELFOTHER or 1]=true, [SPELLFAILCASTSELF or 2]=true}
+
 libdebuff.debuffs = {}
 libdebuff.debuffsByGuid = {}
 libdebuff.pending = {}
@@ -237,6 +240,8 @@ function libdebuff:AddEffect(unit, level, effect, duration, caster, guid)
         -- An input hook cannot supersede an observed cast from another player.
         local recent=self.debuffsByGuid[guid][effect]
         if recent.id and recent.start+recent.duration>GetTime() then return end
+        -- 按键产生的估计，属于尚未确认的这一次施法
+        recent.input=true
         recent.effect,recent.start=effect,lastSpell.start
         recent.duration,recent.caster=lastSpell.duration,caster
         recent.lastBurn,recent.burnLog,recent.burnCooldown=nil,nil,nil
@@ -247,6 +252,8 @@ end
 -- a prior mouseover to populate libguid.guidMap.
 local snapshots,nextSweep={},0
 local snapshotInterval=.35
+-- 玩家最近一次施法覆盖的记录，被抵抗、未命中或免疫时用它恢复
+local castUndo
 function libdebuff:CastEffect(guid,caster,id,name,rank,duration,exact)
     if not guid or guid=="" or not name or not duration or duration<=0 then return end
     -- Exact casts can be the only traffic while no plates are visible.
@@ -264,16 +271,55 @@ function libdebuff:CastEffect(guid,caster,id,name,rank,duration,exact)
     if old and old.exact and not exact and old.start+.3>now then return end
     local record={id=id,effect=name,rank=rank,start=now,duration=duration,caster=owner,exact=exact}
     records[name]=record
+    local undo,first
+    if owner=="player" then
+        undo=castUndo
+        -- UNIT_CASTEVENT 和 AURA_CAST 会先后报告同一次施法，保留最早的旧记录
+        first=not (undo and old and undo.record==old and now-undo.time<1)
+        if first then
+            undo={guid=guid,effect=name,time=now,victim=UnitName(guid),old=not (old and old.input) and old or nil}
+            castUndo=undo
+        end
+        undo.record=record
+    end
     local oldSnap=snapshots[guid]
     if oldSnap then
         for _,row in ipairs(oldSnap) do
             if row.effect==name and not row.ambiguous then
+                if first and row.record and not row.record.input then undo.shown=row.record end
                 row.record=record
                 oldSnap.effects[row.texture]=record
                 if self.targetEffects==oldSnap.effects then self.targetTimerChanged=true end
             end
         end
     end
+end
+
+-- 只撤销玩家刚才那一次施法：法术名和目标名都要与战斗记录一致
+local function revertCast(effect,victim)
+    local undo,now=castUndo,GetTime()
+    if not undo or undo.effect~=effect or now-undo.time>3
+        or (victim and undo.victim and undo.victim~=victim) then return end
+    castUndo=nil
+    local function live(r)
+        if r and r.start and r.start+(r.duration or 0)>now then return r end
+    end
+    local old=live(undo.old)
+    local records=libdebuff.debuffsByGuid[undo.guid]
+    if records and records[effect]==undo.record then records[effect]=old end
+    local shown=old or live(undo.shown)
+    local snap=snapshots[undo.guid]
+    if snap then
+        for _,row in ipairs(snap) do
+            if row.record==undo.record then
+                row.record=shown
+                snap.effects[row.texture]=shown
+                if libdebuff.targetEffects==snap.effects then libdebuff.targetTimerChanged=true end
+            end
+        end
+    end
+    if libdebuff.onCastReverted then libdebuff.onCastReverted(undo.guid,effect) end
+    return undo.guid
 end
 
 DFUI_Libs.libcast:Listen(function(caster,guid,kind,id)
@@ -308,7 +354,7 @@ pcall(function()
         if not id or not guid or type(ms)~="number" or ms<=0 or ms>=86400000 then return end
         local name,rank
         if type(SpellInfo)=="function" then name,rank=SpellInfo(id) end
-        if libdebuff.onExactAura then libdebuff.onExactAura(guid,id,ms/1000,name) end
+        if libdebuff.onExactAura then libdebuff.onExactAura(guid,id,ms/1000,name,caster) end
         libdebuff:CastEffect(guid,caster,id,name,rank,ms/1000,true)
     end)
 end)
@@ -584,7 +630,7 @@ libdebuff:SetScript('OnEvent', function()
 
     elseif event=="PLAYER_ENTERING_WORLD" then
         pendingHit,wound=nil,nil
-        snapshots={}
+        snapshots,castUndo={},nil
         libdebuff.targetEffects,libdebuff.targetCast,libdebuff.debuffsByGuid=nil,nil,{}
         libdebuff:RemovePending()
     elseif event=="UPDATE_MOUSEOVER_UNIT" then
@@ -616,7 +662,8 @@ libdebuff:SetScript('OnEvent', function()
             elseif arg2 and (spell=="Conflagrate" or spell=="燃烧") then shortenImmolate(victim,spell,arg1) end
         end
         for _, msg in pairs(REMOVE_PENDING) do
-            local effect = cmatch(arg1, msg)
+            local effect, victim = cmatch(arg1, msg)
+            local reverted = effect and not KEEPS_AURA[msg] and revertCast(effect,victim)
             if effect and libdebuff.finisher and libdebuff.finisher.effect==effect then
                 libdebuff.finisher=nil
             end
@@ -625,6 +672,10 @@ libdebuff:SetScript('OnEvent', function()
                 return
             elseif effect and lastSpell and lastSpell.startOld and lastSpell.effect == effect then
                 libdebuff:RevertLastAction()
+                return
+            elseif reverted and lastSpell and lastSpell.effect==effect and lastSpell.guid==reverted then
+                -- 首次施放就没有命中，按名字存的记录没有旧值可恢复
+                lastSpell.start=nil
                 return
             end
         end

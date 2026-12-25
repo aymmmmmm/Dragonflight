@@ -576,6 +576,8 @@ DFUI:NewMod("Target", 1, function()
     f:RegisterEvent("UNIT_MAXENERGY")
     -- 德鲁伊变形会改变资源类型，颜色要跟着更新
     f:RegisterEvent("UNIT_DISPLAYPOWER")
+    -- 目标由友好或中立变为敌对时血量可能不变，颜色要跟着更新
+    f:RegisterEvent("UNIT_FACTION")
 
     local function UpdatePowerColor()
         local r, g, b = GetPowerColor(UnitPowerType('target'))
@@ -617,6 +619,11 @@ DFUI:NewMod("Target", 1, function()
             Setup:CheckTargetTapped()
             Setup:UpdateTexts()
             Setup:UpdateBarColor()
+        elseif event == "UNIT_FACTION" then
+            if arg1 == "target" or arg1 == "player" then
+                Setup:CheckTargetTapped()
+                Setup:UpdateBarColor()
+            end
         elseif arg1 == "target" then
             if Setup.healthBar and UnitExists('target') then
                 local health, maxHealth, status = GetUnitRealHealth('target')

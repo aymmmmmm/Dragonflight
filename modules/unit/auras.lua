@@ -522,20 +522,37 @@ DFUI:NewMod("Auras", 2, function()
         return nil
     end
 
+    -- 过期记录要到 60 秒一次的清理才删除，判断时不能只看是否存在
+    local function HasActiveDuration(guid, key)
+        local data = auraDurations[guid] and auraDurations[guid][key]
+        return data and data.start + data.duration > GetTime()
+    end
+
+    -- 玩家最近一次施法覆盖的计时，没有命中时恢复
+    local castUndo
+
     -- Record a duration for a spell on a target
-    local function TrackDuration(targetGuid, spellId, durationSec)
+    local function TrackDuration(targetGuid, spellId, durationSec, ownName)
         if not targetGuid or not spellId or not durationSec or durationSec <= 0 then return end
         if not auraDurations[targetGuid] then auraDurations[targetGuid] = {} end
         local data = {
             start = GetTime(),
             duration = durationSec,
         }
-        auraDurations[targetGuid][spellId] = data
+        local spells = auraDurations[targetGuid]
         -- Also store by normalized texture as fallback key (in case BuildTexToSpellMap fails)
         local tex = CachedGetSpellIcon(spellId)
-        if tex then
-            auraDurations[targetGuid]["tex:" .. NormalizeTexture(tex)] = data
+        local texKey = tex and "tex:" .. NormalizeTexture(tex)
+        if ownName then
+            -- UNIT_CASTEVENT 和 AURA_CAST 报告同一次施法时，保留最早的旧计时
+            if not (castUndo and castUndo.data == spells[spellId] and data.start - castUndo.data.start < 1) then
+                castUndo = { guid = targetGuid, name = ownName, spellId = spellId, texKey = texKey,
+                    old = spells[spellId], oldTex = texKey and spells[texKey] }
+            end
+            castUndo.data = data
         end
+        spells[spellId] = data
+        if texKey then spells[texKey] = data end
     end
 
     -- Get tracked duration for a spell
@@ -682,16 +699,18 @@ DFUI:NewMod("Auras", 2, function()
             end
             local dur = LookupDuration(name,rank)
             if dur then
-                TrackDuration(targetGuid, spellId, dur)
+                local _, pg = UnitExists("player")
+                TrackDuration(targetGuid, spellId, dur, pg and casterGuid == pg and name)
             end
         end
     end)
 
     -- Feed exact Nampower durations into both consumers from one registration.
-    libdebuff.onExactAura=function(targetGuid,spellId,duration,name)
+    libdebuff.onExactAura=function(targetGuid,spellId,duration,name,caster)
         name=name or CachedGetSpellName(spellId)
         if duration>=PERMANENT_THRESHOLD or (name and buffDurations[name]==0) then return end
-        TrackDuration(targetGuid,spellId,duration)
+        local _,pg=UnitExists("player")
+        TrackDuration(targetGuid,spellId,duration,pg and caster==pg and name)
         if name then learnedDurations[name]=duration end
     end
 
@@ -917,7 +936,7 @@ DFUI:NewMod("Auras", 2, function()
                     if spellId and spellId > 0 then
                         newSnap[spellId] = true
                         if not oldSnap[spellId] then
-                            if not (auraDurations[guid] and auraDurations[guid][spellId]) then
+                            if not HasActiveDuration(guid, spellId) then
                                 local name = CachedGetSpellName(spellId)
                                 local dur = LookupDuration(name)
                                 if dur and dur > 0 then
@@ -944,7 +963,7 @@ DFUI:NewMod("Auras", 2, function()
                 if not oldTexSnap[normTex] then
                     -- New buff appeared — try to find duration by tooltip name
                     local texKey = "tex:" .. normTex
-                    if not (auraDurations[guid] and auraDurations[guid][texKey]) then
+                    if not HasActiveDuration(guid, texKey) then
                         local tipScanner = DFUI_Libs and DFUI_Libs.libtipscan and DFUI_Libs.libtipscan:GetScanner("aura_snap")
                         if tipScanner then
                             tipScanner:SetUnitBuff(unit, i)
@@ -968,7 +987,7 @@ DFUI:NewMod("Auras", 2, function()
                 local normTex = NormalizeTexture(tex)
                 newTexSnap[normTex] = true
                 local texKey = "tex:" .. normTex
-                if not oldTexSnap[normTex] and not (auraDurations[guid] and auraDurations[guid][texKey]) then
+                if not oldTexSnap[normTex] and not HasActiveDuration(guid, texKey) then
                     local dur = record and record.duration or LookupDuration(effect)
                     if dur and dur>0 then
                         auraDurations[guid]=auraDurations[guid] or {}
@@ -1691,6 +1710,25 @@ DFUI:NewMod("Auras", 2, function()
 
     DFUI.RefreshTargetAuras = UpdateTargetAuras
 
+    -- 玩家的施法被抵抗、未命中或免疫：恢复被它覆盖的计时并让目标框重画
+    libdebuff.onCastReverted = function(guid, name)
+        local undo = castUndo
+        if undo and undo.guid == guid and undo.name == name then
+            castUndo = nil
+            local spells = auraDurations[guid]
+            if spells and spells[undo.spellId] == undo.data then spells[undo.spellId] = undo.old end
+            if spells and undo.texKey and spells[undo.texKey] == undo.data then spells[undo.texKey] = undo.oldTex end
+        end
+        local _, target = UnitExists("target")
+        if target ~= guid then return end
+        for i = 1, 16 do
+            local btn = unitData.target.debuffs[i]
+            local _, _, _, effect = libdebuff:Slot("target", i)
+            if btn and effect == name then btn.timerStart, btn.timerDuration = nil, nil end
+        end
+        libdebuff.targetTimerChanged = true
+    end
+
     local function UpdatePetAuras()
         local showBuffs = DFUI:GetTempDB("Auras", "petBuffs")
         local showDebuffs = DFUI:GetTempDB("Auras", "petDebuffs")
@@ -2015,6 +2053,19 @@ DFUI:NewMod("Auras", 2, function()
             if partyData[idx].stockMode then
                 stock.hide(idx)
                 partyData[idx].stockMode=nil
+            end
+
+            -- 队伍变化后同一格可能换了人，同图标的光环不能沿用上一个人的计时
+            local data = partyData[idx]
+            local _, guid = UnitExists(data.unit)
+            local member = guid or UnitName(data.unit)
+            if data.member ~= member then
+                data.member = member
+                for i = 1, 16 do
+                    for _, btn in ipairs({ data.buffs[i], data.debuffs[i] }) do
+                        btn.timerStart, btn.timerDuration = nil, nil
+                    end
+                end
             end
 
             local exists = (showBuffs or showDebuffs) and UnitExists(partyData[idx].unit)

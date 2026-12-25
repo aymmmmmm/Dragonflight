@@ -907,6 +907,8 @@ DFUI:NewMod("Player", 1, function()
     f:RegisterEvent("UNIT_MAXMANA")
     f:RegisterEvent("UNIT_MAXRAGE")
     f:RegisterEvent("UNIT_MAXENERGY")
+    -- 德鲁伊变形会改变资源类型，颜色和上限要立即更新
+    f:RegisterEvent("UNIT_DISPLAYPOWER")
     f:RegisterEvent("PLAYER_REGEN_ENABLED")
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
     f:SetScript("OnEvent", function()

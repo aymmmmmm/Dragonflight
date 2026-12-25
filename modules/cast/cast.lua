@@ -474,9 +474,10 @@ local function newCastBar()
             end
 
         elseif event == "SPELLCAST_FAILED" or event == "SPELLCAST_INTERRUPTED" then
+            -- 引导期间也会收到这两个事件，引导只由 SPELLCAST_CHANNEL_STOP 结束
+            if s.channeling then return end
             self:UpdateIcon(nil)
             if self.frame:IsShown() then
-            s.channeling=false
             s.currentProgress = 1
             self:UpdateBarVisual(1)
             self.barTexture:SetVertexColor(1, 0, 0)

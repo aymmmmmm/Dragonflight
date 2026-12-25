@@ -1,0 +1,442 @@
+-- 在插件根目录用 Lua 5.0.3 运行：lua tests/fix2_unit.lua [zhCN|enUS]
+-- 覆盖施法被抵抗后的减益计时、触发类增益、小队换人、玩家变形、宠物上限、目标阵营和引导条。
+local log=print
+SUPERWOW_VERSION="1.5"
+SPELLRESISTSELFOTHER="Your %s was resisted by %s."
+SPELLMISSSELFOTHER="Your %s missed %s."
+SPELLIMMUNESELFOTHER="Your %s failed. %s is immune."
+SPELLLOGABSORBSELFOTHER="Your %s is absorbed by %s."
+SPELLFAILCASTSELF="You fail to cast %s: %s."
+FAILED,INTERRUPTED="Failed","Interrupted"
+SpellInfo=function() end
+local file=assert(io.open("tests/ui_layout.lua"))
+local source=file:read("*a") file:close()
+local cut=assert(string.find(source,"-- 07:",1,true))
+local run,fire=assert(loadstring(string.sub(source,1,cut-1).."\nreturn run,fire"))()
+
+local now=1000
+GetTime=function() return now end
+local L=DFUI_Libs.libdebuff
+
+local created={}
+local create=CreateFrame
+function CreateFrame(kind,name,parent,template)
+    local f=create(kind,name,parent,template)
+    table.insert(created,f)
+    function f:SetTexture(path) self.texture=path end
+    function f:GetTexture() return self.texture end
+    return f
+end
+-- 只派发已注册的事件，与客户端一致
+local function send(f,ev,...)
+    if not rawget(f,ev) then return end
+    this,event=f,ev
+    arg1,arg2,arg3,arg4,arg5,arg6,arg7,arg8=unpack(arg)
+    f:GetScript("OnEvent")()
+end
+local function tick(f,elapsed)
+    this,arg1=f,elapsed
+    f:GetScript("OnUpdate")()
+end
+local function find(...)
+    for _,f in ipairs(created) do
+        local all=f:GetScript("OnEvent")
+        for i=1,table.getn(arg) do if not rawget(f,arg[i]) then all=nil end end
+        if all then return f end
+    end
+    error("event frame not found: "..arg[1])
+end
+local function upvalue(fn,want)
+    local i=1
+    while true do
+        local name,value=debug.getupvalue(fn,i)
+        if not name then return nil end
+        if name==want then return value end
+        i=i+1
+    end
+end
+local passed,failed=0,{}
+local function check(label,fn)
+    local ok,err=pcall(fn)
+    if ok then passed=passed+1 else table.insert(failed,label..": "..tostring(err)) end
+end
+
+local guid={player="P"}
+local names={P="Me",M="Mob",N="Other"}
+local buffs,debuffs={},{}
+local spells={
+    [1]={"Power Word: Fortitude","Icons\\Fort"},
+    [60]={"Inspiration","Icons\\Insp"},
+    [100]={"Corruption","Icons\\Corr"},
+    [101]={"Immolate","Icons\\Immo"},
+}
+UnitExists=function(u)
+    if guid[u] then return 1,guid[u] end
+    if names[u] then return 1,u end
+end
+UnitName=function(u) return names[guid[u] or u] end
+UnitLevel=function() return 60 end
+UnitIsUnit=function(a,b) return guid[a]~=nil and guid[a]==guid[b] end
+SpellInfo=function(id) if spells[id] then return spells[id][1],"Rank 7",spells[id][2] end end
+GetSpellRecField=function(id,field) if field=="spellIconID" then return id end end
+GetSpellIconTexture=function(id) return spells[id] and spells[id][2] end
+GetUnitField=function(g)
+    local list={}
+    for _,id in ipairs(buffs[g] or {}) do table.insert(list,id) end
+    for _,id in ipairs(debuffs[g] or {}) do table.insert(list,id) end
+    return list
+end
+UnitBuff=function(u,i)
+    local list=buffs[guid[u] or u]
+    return list and list[i] and spells[list[i]][2]
+end
+UnitDebuff=function(u,i)
+    local list=debuffs[guid[u] or u]
+    if list and list[i] then return spells[list[i]][2],1,"Magic" end
+end
+GetPlayerBuff=function() return -1 end
+GetPlayerBuffTexture=function() end
+GetPlayerBuffTimeLeft=function() return 0 end
+CooldownFrame_SetTimer=function() end
+DFUI_Libs.libtipscan.GetScanner=function()
+    return {SetUnitBuff=function() end,SetPlayerBuff=function() end,GetLine=function() end}
+end
+local scanner=assert(upvalue(L.Snapshot,"scanner"))
+function scanner:SetUnitDebuff(u,i) self.row=debuffs[guid[u] or u][i] end
+function scanner:GetLine() if self.row then return spells[self.row][1],"Rank 7" end end
+
+PetFrame=PetFrame or CreateFrame("Frame","PetFrame")
+for key,value in pairs({targetBuffs=true,targetDebuffs=true,targetShowBuffTimer=true,targetShowDebuffTimer=true,
+    partyEnhanced=true,partyBuffs=true,partyShowBuffTimer=true}) do DFUI.tempDB.Auras[key]=value end
+created={}
+run("Auras")
+local events=find("UNIT_AURA","PLAYER_TARGET_CHANGED","PARTY_MEMBER_ENABLE")
+local target=assert(upvalue(events:GetScript("OnEvent"),"unitData")).target
+local timers
+for _,f in ipairs(created) do
+    local fn=f:GetScript("OnUpdate")
+    if fn and upvalue(fn,"timerSettings") then timers=f end
+end
+assert(timers)
+send(events,"PLAYER_ENTERING_WORLD")
+local function left(b) return b.timerStart and b.timerDuration-(now-b.timerStart) end
+
+-- UNIT_CASTEVENT 由 libcast 统一注册并转发给各监听者
+local consumers=assert(upvalue(DFUI_Libs.libcast.Listen,"consumers"))
+assert(table.getn(consumers)>1)
+local function cast(caster,victim,id)
+    for _,fn in ipairs(consumers) do fn(caster,victim,"CAST",id,0) end
+end
+local exact=assert(L.onExactAura) and function(caster,victim,id,ms)
+    L.onExactAura(victim,id,ms/1000,spells[id][1],caster)
+    L:CastEffect(victim,caster,id,spells[id][1],"Rank 7",ms/1000,true)
+end
+local function combat(text) send(L,"CHAT_MSG_SPELL_SELF_DAMAGE",text) end
+local function press(name) L:AddPending(UnitName("target"),60,name,L:GetDuration(name,"Rank 7"),"player",guid.target) end
+local function select(g)
+    guid.target=g
+    send(L,"PLAYER_TARGET_CHANGED") send(events,"PLAYER_TARGET_CHANGED")
+end
+local function aura(unit) send(L,"UNIT_AURA",unit) send(events,"UNIT_AURA",unit) end
+local function near(got,want,label)
+    if (want==nil and got~=nil) or (want and (not got or math.abs(got-want)>.01)) then
+        error(label..": 应为 "..tostring(want).."，实际 "..tostring(got),2)
+    end
+end
+-- 目标框图标、libdebuff 按单位和按 GUID（姓名板）三处的剩余时间
+local function shown(want,label,slot)
+    slot=slot or 1
+    timers.elapsed=1 tick(timers,.1)
+    near(left(target.debuffs[slot]),want,label.."（目标框）")
+    assert((target.debuffs[slot].timer:IsShown() and true or false)==(want~=nil),label.."（目标框数字显隐）")
+    for from,row in pairs({["按单位"]={L:UnitDebuff("target",slot)},["姓名板"]={L:UnitDebuffByGuid(guid.target,slot)}}) do
+        local tl=row[7]
+        if tl==-1 then tl=nil end
+        near(tl,want,label.."（"..from.."）")
+    end
+end
+-- 目标 M 身上已有自己 16 秒前施放的腐蚀术，总时长 18 秒
+local function begin()
+    now=now+100
+    debuffs.M,debuffs.N={},{}
+    select("M")
+    press("Corruption") cast("P","M",100) send(L,"SPELLCAST_STOP")
+    debuffs.M={100} aura("target")
+    shown(18,"首次命中")
+    now=now+16
+    shown(2,"16 秒后")
+end
+
+for label,text in pairs({["抵抗"]="Your Corruption was resisted by Mob.",["未命中"]="Your Corruption missed Mob.",
+    ["免疫"]="Your Corruption failed. Mob is immune."}) do
+    check("6 补施法"..label.."后恢复剩余时间",function()
+        begin()
+        press("Corruption") cast("P","M",100) send(L,"SPELLCAST_STOP")
+        shown(18,"消息到达前")
+        combat(text)
+        shown(2,"撤销后")
+        now=now+.5 aura("target")
+        shown(1.5,"下一次光环事件后")
+    end)
+end
+check("6 抵抗消息早于 SPELLCAST_STOP",function()
+    begin()
+    press("Corruption") cast("P","M",100)
+    combat("Your Corruption was resisted by Mob.")
+    send(L,"SPELLCAST_STOP")
+    shown(2,"撤销后")
+end)
+check("6 同一次施法有 CAST 和 AURA_CAST 两个事件",function()
+    begin()
+    press("Corruption") cast("P","M",100) exact("P","M",100,18000) send(L,"SPELLCAST_STOP")
+    shown(18,"消息到达前")
+    combat("Your Corruption was resisted by Mob.")
+    shown(2,"撤销后")
+end)
+check("6 别的目标、别的法术、吸收和施法失败不撤销",function()
+    begin()
+    press("Corruption") cast("P","M",100) send(L,"SPELLCAST_STOP")
+    combat("Your Corruption was resisted by Other.") shown(18,"别的目标")
+    combat("Your Immolate was resisted by Mob.") shown(18,"别的法术")
+    -- 施法失败和伤害吸收不代表减益没有命中，按 GUID 的记录要保留
+    combat("Your Corruption is absorbed by Mob.") shown(18,"伤害被吸收")
+    send(L,"CHAT_MSG_SPELL_FAILED_LOCALPLAYER","You fail to cast Corruption: Not ready.") shown(18,"再次按键失败")
+end)
+check("6 只撤销最近一次施法的目标",function()
+    begin()
+    select("N")
+    press("Corruption") cast("P","N",100) send(L,"SPELLCAST_STOP")
+    debuffs.N={100} aura("target") shown(18,"N 命中")
+    now=now+1.5
+    press("Corruption") cast("P","N",100) send(L,"SPELLCAST_STOP")
+    combat("Your Corruption was resisted by Other.")
+    shown(16.5,"N 恢复")
+    now=now-1.5
+    near(L.debuffsByGuid.M.Corruption.start+18-now,2,"M 不受影响")
+end)
+check("6 首次施放未命中时不留下计时",function()
+    now=now+100
+    -- 目标身上是别人的腐蚀术，选中时已存在，剩余时间未知
+    debuffs.M={100} select("M")
+    shown(nil,"施法前")
+    press("Corruption") cast("P","M",100) send(L,"SPELLCAST_STOP")
+    shown(18,"消息到达前")
+    combat("Your Corruption was resisted by Mob.")
+    shown(nil,"撤销后")
+end)
+check("6 其他人的施法不被撤销",function()
+    begin()
+    press("Corruption") cast("P","M",100) send(L,"SPELLCAST_STOP")
+    now=now+.2
+    cast("X","M",100)
+    combat("Your Corruption was resisted by Mob.")
+    shown(18,"他人的新记录")
+end)
+
+check("11 触发类增益过期后再次触发",function()
+    now=now+100
+    debuffs.M={} buffs.M={} select("M")
+    buffs.M={60} aura("target")
+    near(left(target.buffs[1]),15,"第一次触发")
+    now=now+15 buffs.M={} aura("target")
+    now=now+5 buffs.M={60} aura("target")
+    near(left(target.buffs[1]),15,"第二次触发")
+    assert(target.buffs[1].timer:IsShown())
+end)
+check("11 只有图标可用时触发类增益再次触发",function()
+    local field,scan=GetUnitField,DFUI_Libs.libtipscan.GetScanner
+    GetUnitField=nil
+    DFUI_Libs.libtipscan.GetScanner=function()
+        return {SetUnitBuff=function() end,SetPlayerBuff=function() end,GetLine=function() return "Inspiration" end}
+    end
+    local ok,err=pcall(function()
+        now=now+100
+        buffs.M={} select("M")
+        buffs.M={60} aura("target") near(left(target.buffs[1]),15,"第一次触发")
+        now=now+15 buffs.M={} aura("target")
+        now=now+5 buffs.M={60} aura("target") near(left(target.buffs[1]),15,"第二次触发")
+    end)
+    GetUnitField,DFUI_Libs.libtipscan.GetScanner=field,scan
+    if not ok then error(err,0) end
+end)
+check("11 减益过期后再次出现",function()
+    -- 去掉按法术编号的路径，单独检查按图标的记录
+    local field=GetUnitField
+    GetUnitField=nil
+    local ok,err=pcall(function()
+    now=now+100
+    names.Q="Fresh"
+    buffs.Q={} debuffs.Q={} select("Q")
+    local records=upvalue(L.onExactAura,"TrackDuration")
+    records=upvalue(records,"auraDurations")
+    debuffs.Q={100} aura("target")
+    near(left(target.debuffs[1]),18,"第一次出现")
+    now=now+18 debuffs.Q={} aura("target")
+    now=now+5 debuffs.Q={100} aura("target")
+    local r=records.Q["tex:icons\\corr"]
+    near(r.start+r.duration-now,18,"第二次出现")
+    end)
+    GetUnitField=field
+    if not ok then error(err,0) end
+end)
+
+check("20 队友补位不沿用离队者的计时",function()
+    DFUI.raidHidesParty,DFUI.editorHidesParty=nil,nil
+    local party=assert(upvalue(upvalue(DFUI.RefreshPartyAuras,"PaintPartyAuras"),"partyData"))
+    guid.party1,guid.party2="A","B" names.A,names.B="Ann","Bob"
+    buffs.A,buffs.B={},{1}
+    send(events,"PARTY_MEMBERS_CHANGED")
+    buffs.A={1} send(events,"UNIT_AURA","party1")
+    local b=party[1].buffs[1]
+    near(left(b),1800,"A 的增益")
+    now=now+10
+    -- 队伍成员没变时保留计时
+    send(events,"PARTY_MEMBERS_CHANGED")
+    near(left(b),1790,"成员未变")
+    now=now+590 guid.party1,guid.party2="B",nil
+    send(events,"PARTY_MEMBERS_CHANGED")
+    assert(b:IsShown() and not b.timer:IsShown(),"B 显示了 A 的剩余时间")
+    near(left(b),nil,"B 的增益")
+    guid.party1=nil
+end)
+
+-- 玩家主框体
+for name in string.gfind("PlayerFrameBackground PlayerStatusTexture PlayerAttackGlow PlayerAttackIcon PlayerRestGlow PlayerRestIcon PlayerLevelText PlayerFrameHealthBar PlayerFrameHealthBarText PlayerFrameManaBar PlayerFrameManaBarText PlayerFrameTexture","%S+") do
+    _G[name]=_G[name] or CreateFrame("Frame",name)
+end
+PlayerFrame.name,PlayerFrame.portrait=CreateFrame("Frame"),CreateFrame("Frame")
+UnitAffectingCombat=function() end
+IsResting=function() end
+local kind,mana,manaMax=0,4000,4000
+UnitPowerType=function() return kind end
+UnitMana=function() return mana end
+UnitManaMax=function() return manaMax end
+created={}
+run("Player")
+local playerEvents=find("UNIT_HEALTH","UNIT_MAXHEALTH","PLAYER_REGEN_ENABLED")
+send(playerEvents,"PLAYER_ENTERING_WORLD","player")
+check("16 玩家变形后立即更新资源条",function()
+    local bar=upvalue(playerEvents:GetScript("OnEvent"),"Setup").manaBar
+    local color
+    function bar:SetFillColor(r,g,b) color={r,g,b} end
+    local function colored(k)
+        local r,g,b=DFUI:GetEnv().GetPowerColor(k)
+        return color and color[1]==r and color[2]==g and color[3]==b
+    end
+    send(playerEvents,"UNIT_MANA","player")
+    assert(colored(0) and bar.max==4000)
+    kind,mana,manaMax=3,0,100
+    send(playerEvents,"UNIT_DISPLAYPOWER","target")
+    assert(colored(0),"其他单位的事件改变了玩家资源条")
+    send(playerEvents,"UNIT_DISPLAYPOWER","player")
+    assert(colored(3) and bar.max==100,"变形后颜色或上限没有更新")
+    kind,mana,manaMax=0,4000,4000
+    send(playerEvents,"UNIT_DISPLAYPOWER","player")
+    assert(colored(0) and bar.max==4000,"取消变形后颜色或上限没有更新")
+end)
+
+-- 目标框
+for name in string.gfind("TargetFrame TargetFrameHealthBar TargetFrameNameBackground TargetFrameTexture TargetFrameBackground TargetFrameManaBar TargetLevelText TargetDeadText","%S+") do
+    _G[name]=CreateFrame("Frame",name)
+end
+TargetFrame.name,TargetFrame.portrait=CreateFrame(),CreateFrame()
+TargetHPText,TargetHPPercText=nil,nil
+UnitClassification=function() return "normal" end
+TargetFrame_CheckDead=function() end
+UnitIsDead=function() end
+UnitIsPlayer=function() end
+UnitIsTapped=function() end
+UnitIsTappedByPlayer=function() end
+local reaction=5
+UnitReaction=function() return reaction end
+DFUI.tempDB.Target.colorReaction=true
+created={}
+run("Target")
+local targetEvents=find("PLAYER_TARGET_CHANGED","UNIT_MAXENERGY")
+check("23 目标变为敌对后更新血条颜色",function()
+    local bar=upvalue(targetEvents:GetScript("OnEvent"),"Setup").healthBar
+    local color
+    function bar:SetFillColor(r,g,b) color=r..","..g..","..b end
+    guid.target="M"
+    send(targetEvents,"PLAYER_TARGET_CHANGED")
+    assert(color=="0,1,0",color)
+    reaction=2
+    send(targetEvents,"UNIT_FACTION","party1")
+    assert(color=="0,1,0","其他单位的事件改变了目标颜色")
+    send(targetEvents,"UNIT_FACTION","target")
+    assert(color=="1,0,0","目标阵营变化后颜色没有更新："..color)
+    reaction=4
+    send(targetEvents,"UNIT_FACTION","player")
+    assert(color=="1,1,0","玩家阵营变化后颜色没有更新："..color)
+end)
+
+check("22 宠物上限变化后更新血条",function()
+    local path=assert(io.open("modules/unit/mini.lua"))
+    local text=path:read("*a") path:close()
+    -- 只取宠物框的事件部分运行，其余小框体需要的原生控件与本用例无关
+    local first=assert(string.find(text,"        local petEventFrame = CreateFrame('Frame')",1,true))
+    local last=assert(string.find(text,"        -- pet.blp 的内孔中心",first,true))
+    local function bar() return {SetValue=function(self,v) self.value=v end,Show=function() end,Hide=function() end} end
+    local Setup={petHealthBar=bar(),petManaBar=bar()}
+    created={}
+    assert(loadstring("return function(Setup)\n"..string.sub(text,first,last-1).."\nend"))()(Setup)
+    local f=find("UNIT_HEALTH","UNIT_FOCUS")
+    local hp,hpMax=500,1000
+    UnitHealth=function() return hp end
+    UnitHealthMax=function() return hpMax end
+    guid.pet="PET" mana,manaMax=50,100
+    send(f,"UNIT_HEALTH","pet")
+    assert(Setup.petHealthBar.max==1000 and Setup.petManaBar.max==100)
+    hpMax=2000 send(f,"UNIT_MAXHEALTH","pet")
+    assert(Setup.petHealthBar.max==2000 and Setup.petHealthBar.value==500,"血量上限没有更新")
+    manaMax=200 send(f,"UNIT_MAXMANA","pet")
+    assert(Setup.petManaBar.max==200,"法力上限没有更新")
+    manaMax=120 send(f,"UNIT_MAXFOCUS","pet")
+    assert(Setup.petManaBar.max==120,"集中值上限没有更新")
+    guid.pet=nil
+end)
+
+-- 施法条
+CastingBarFrame=CreateFrame("Frame")
+run("Cast")
+local bar=DFUI.castbar
+local update=bar:GetScript("OnUpdate")
+check("引导条在引导中忽略失败和打断事件",function()
+    assert(update)
+    local setup=assert(upvalue(bar:GetScript("OnEvent"),"self") or upvalue(bar:GetScript("OnEvent"),"Setup"))
+    local tint
+    function setup.barTexture:SetVertexColor(r,g,b) tint=r..","..g..","..b end
+    local fill
+    local visual=setup.UpdateBarVisual
+    function setup:UpdateBarVisual(p) fill=p visual(self,p) end
+    -- 模拟框体默认不保存透明度，淡出需要它
+    local alpha=1
+    function bar:SetAlpha(v) alpha=v end
+    function bar:GetAlpha() return alpha end
+    for _,ev in ipairs({"SPELLCAST_FAILED","SPELLCAST_INTERRUPTED"}) do
+        fire(bar,"OnEvent",10000,"Drain","SPELLCAST_CHANNEL_START")
+        local color=tint
+        now=now+5 fire(bar,"OnUpdate",5)
+        fire(bar,"OnEvent",nil,nil,ev)
+        assert(tint==color and setup.label=="Drain",ev.." 让引导条变成失败状态")
+        fire(bar,"OnEvent",4000,nil,"SPELLCAST_CHANNEL_UPDATE")
+        now=now+1 fire(bar,"OnUpdate",1)
+        assert(math.abs(fill-.3)<.01,ev.." 之后引导条不再更新："..fill)
+        -- 引导被真正打断时由 CHANNEL_STOP 结束
+        fire(bar,"OnEvent",nil,nil,"SPELLCAST_CHANNEL_STOP")
+        assert(fill==1 and tint=="0,1,0")
+        for i=1,100 do now=now+.1 fire(bar,"OnUpdate",.1) end
+        assert(not bar:IsShown(),"引导结束后施法条没有隐藏")
+        -- 普通施法仍显示失败
+        fire(bar,"OnEvent","Bolt",3000,"SPELLCAST_START")
+        fire(bar,"OnEvent",nil,nil,ev)
+        local want=ev=="SPELLCAST_FAILED" and FAILED or INTERRUPTED
+        assert(tint=="1,0,0" and setup.label==want,"普通施法失败的显示："..tostring(tint).." "..tostring(setup.label))
+    end
+end)
+
+if table.getn(failed)>0 then
+    for _,s in ipairs(failed) do log("FAIL: "..s) end
+    error(table.getn(failed).." 项失败，"..passed.." 项通过",0)
+end
+log("PASS: resisted recasts, procs, party slots, shapeshift, pet caps, target faction and channel bar ("..passed..")")

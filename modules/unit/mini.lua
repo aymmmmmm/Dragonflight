@@ -231,6 +231,10 @@ DFUI:NewMod("Mini", 1, function()
         petEventFrame:RegisterEvent('UNIT_ENERGY')
         petEventFrame:RegisterEvent('UNIT_RAGE')
         petEventFrame:RegisterEvent('UNIT_FOCUS')
+        -- 只有上限变化时不会触发当前值事件
+        petEventFrame:RegisterEvent('UNIT_MAXHEALTH')
+        petEventFrame:RegisterEvent('UNIT_MAXMANA')
+        petEventFrame:RegisterEvent('UNIT_MAXFOCUS')
         petEventFrame:SetScript('OnEvent', function()
             if arg1 == 'pet' and UnitExists('pet') then
                 local health, maxHealth = UnitHealth('pet'), UnitHealthMax('pet')
