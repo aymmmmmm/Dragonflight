@@ -19,7 +19,8 @@ SCALES = ("1.0", "0.8")
 def snapshot(addon):
     toc = Path("Dragonflight.toc")
     files = [toc, Path("tests/native.lua"), Path("tests/ui_interaction.lua"), Path("tests/ui_character.lua"), Path("tests/character_acceptance.lua"),
-             Path("tests/ui_itemcompare.lua"), Path("tests/ui_iteminfo.lua")]
+             Path("tests/ui_itemcompare.lua"), Path("tests/ui_iteminfo.lua"),
+             Path("tests/panel_matrix.lua")]
     for line in (ROOT / toc).read_text("utf-8-sig").splitlines():
         name = line.strip().replace("\\", "/")
         if name and not name.startswith("#"):

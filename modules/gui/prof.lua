@@ -145,6 +145,7 @@ DFUI:NewMod("Gui-prof", 4, function()
                 plate=DFUI_NameplateMigration and DFUI_NameplateMigration[target],
                 sourceState=DFUI_TweaksMigration[name], fallbackState=DFUI_TweaksMigration.Default,
                 undo=DFUI_CUR_PROFILE.__profileBackup, import=DFUI_CUR_PROFILE.__importBackup,
+                layout=DFUI:ProfileLayout(target),
             })
         end
         local plan = snapshot()
@@ -169,12 +170,15 @@ DFUI:NewMod("Gui-prof", 4, function()
                 end
                 DFUI_TweaksMigration[target] = clone(restore.state)
                 if DFUI_NameplateMigration then DFUI_NameplateMigration[target]=clone(restore.plate) end
+                -- 旧版恢复点没有编辑器附加设置，此时保留现有内容。
+                if restore.hasLayout then DFUI:SetProfileLayout(target, restore.layout) end
                 DFUI_CUR_PROFILE.__profileBackup = nil
             else
                 local before = target == cur and DFUI:ProfileSnapshot() or clone(DFUI_PROFILES[target])
                 if not before then return false end
                 local backup = {name=target, data=before, saved=plan.target, state=clone(DFUI_TweaksMigration[target])}
                 backup.plate=plan.plate
+                backup.hasLayout, backup.layout = true, plan.layout
                 if action == "delete" then
                     backup.deleted = true
                     local import = DFUI_CUR_PROFILE.__importBackup
@@ -188,9 +192,11 @@ DFUI:NewMod("Gui-prof", 4, function()
                         if action=="reset" then DFUI.PlateSettings:NewProfile(target)
                         else DFUI.PlateSettings:Copied(source) end
                     end
+                    if action == "reset" then DFUI:SetProfileLayout(target, nil) end
                     local state = DFUI_TweaksMigration[target]
                     -- 复制执行策略，不把来源档的历史备份误作当前档恢复点。
                     state.backup = backup.state and clone(backup.state.backup)
+                    state.backupAt = backup.state and backup.state.backupAt
                     state.previous = backup.state and clone(backup.state.previous)
                     if state.backup then state.before = clone(backup.state.before) end
                 end
@@ -222,6 +228,7 @@ DFUI:NewMod("Gui-prof", 4, function()
                 DFUI_PROFILES[cur], DFUI_PROFILES[target], DFUI_PROFILES.Default = current, saved, fallback
                 DFUI_TweaksMigration[target], DFUI_TweaksMigration.Default = targetState, fallbackState
                 if DFUI_NameplateMigration then DFUI_NameplateMigration[target]=plan.plate end
+                DFUI:SetProfileLayout(target, plan.layout)
                 DFUI.Tweaks.state = oldState
                 DFUI_CUR_PROFILE[char] = plan.selected
                 DFUI_CUR_PROFILE.__profileBackup, DFUI_CUR_PROFILE.__importBackup = restore, import

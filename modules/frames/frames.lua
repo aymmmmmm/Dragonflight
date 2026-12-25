@@ -2055,7 +2055,9 @@ end
 function E:Step(row,direction)
     local d=row.def
     if not d or self.slide or self.drag or self.clean then return end
-    local n=clamp(d[5]+direction,d[3],d[4])
+    local n=d[5]+direction
+    if d[8] then n=round((d[5]+(direction>0 and d[8] or -d[8]))/d[8])*d[8] end
+    n=clamp(n,d[3],d[4])
     if n==d[5] then return end
     self:BeginSlide(row,true)
     if self.slide then self:Slide(n) self:EndSlide(false) end
@@ -2260,6 +2262,8 @@ function E:Slide(forced)
             n=d[5]+dx/self.pixel/cols
         else n=d[5]*(1+dx/math.max(1,s.width)) end
     else n=d[3]+(x/s.scale-s.left)*(d[4]-d[3])/142 end
+    -- d[8] 为该项的档位，与设置校验一致，否则保存会被拒绝。
+    if d[8] then n=round(n/d[8])*d[8] end
     n=forced or clamp(round(n),d[3],d[4])
     if n==(s.last or d[5]) then return end
     s.last=n
@@ -4858,7 +4862,8 @@ function E:Controls(a,y)
             if not db.compact then table.insert(def,{"height","成员高度",12,64,db.height,nil,true}) end
             table.insert(def,{"gap","成员间距",0,10,db.gap,nil,true})
             local pct=math.floor(db.scale*100+.5)
-            table.insert(def,{"scale","框体尺寸",50,200,pct,pct.."%",true})
+            local step=math.floor(DFUI.defaults.Raid.scale[3][3]*100+.5)
+            table.insert(def,{"scale","框体尺寸",50,200,pct,pct.."%",true,step})
             local why=self:TeamConflict(a,a)
             if why and why~=a.keep then
                 line("空间不足",why=="屏幕边缘" and {"预览调整"} or {"预览调整","保留重叠"},nil,function(i)

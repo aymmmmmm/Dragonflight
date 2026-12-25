@@ -102,7 +102,9 @@ end
 
 -- Account setup is outside the shareable profile. Run once even on a new
 -- account, so a later manual choice of 9 or an imported preset stays intact.
-function T.UpgradeUnitSizes(profiles, setup, history)
+-- 修改记录按角色保存。只处理本角色正在使用或有修改记录的档案，
+-- 其余档案可能由其他角色主动设为 9 号，无法确认，保持原值。
+function T.UpgradeUnitSizes(profiles, setup, history, current)
     if setup.unitSizesV1 then return 0 end
     local changed = 0
     local keys = {"nameSize", "manaSize", "levelSize"}
@@ -112,8 +114,9 @@ function T.UpgradeUnitSizes(profiles, setup, history)
         if type(recent) == "table" then
             for _, id in ipairs(recent) do edited[id] = true end
         end
+        local known = name == current or type(recent) == "table"
         for _, mod in ipairs({"Player", "Target"}) do
-            local unit = type(profile) == "table" and profile[mod]
+            local unit = known and type(profile) == "table" and profile[mod]
             if type(unit) == "table" then
                 for _, key in ipairs(keys) do
                     if unit[key] == 9 and not edited[mod .. "." .. key] then

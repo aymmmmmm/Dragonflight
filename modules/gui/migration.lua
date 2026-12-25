@@ -165,11 +165,15 @@ local function createDialog(grid)
         f:Refresh()
     end)
     local restore=btn(270,385,108,"恢复备份",function()
-        if confirm("restore","覆盖当前档并重载") and N:Restore() then ReloadUI() end
+        -- 旧版备份没有记录时间，保存的是首次操作之前的设置。
+        local at=N.state.backupAt
+        local msg="恢复到首次迁移或导入之前的设置（备份时间未记录）并重载"
+        if type(at)=="number" then msg="恢复到 "..date("%Y-%m-%d %H:%M",at).." 迁移或导入之前的设置并重载" end
+        if confirm("restore",msg) and N:Restore() then ReloadUI() end
     end)
     local clean=btn(525,385,100,"清理备份",function()
         if confirm("clear","删除本档迁移备份") then
-            N.state.backup=nil
+            N.state.backup,N.state.backupAt=nil,nil
             N.state.before=nil
             N.state.previous=nil
             f:Refresh()

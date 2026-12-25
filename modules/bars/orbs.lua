@@ -4,6 +4,7 @@
 
 DFUI:NewDefaults("Orbs", {
     enabled = {false},
+    positionsChecked = {false},   -- 旧版遗留的球体位置已清理，之后保留编辑器保存的位置
     showOrbs = {true, "checkbox", nil, nil, "通用", 1, "显示血球/蓝球", nil, nil},
     orbScale = {0.6, "slider", {0.3, 1.5, 0.1}, "showOrbs", "通用", 2, "球体大小", nil, nil},
     orbAlpha = {1, "slider", {0.1, 1, 0.1}, "showOrbs", "通用", 3, "球体透明度", nil, nil},
@@ -179,16 +180,43 @@ DFUI:NewMod("Orbs", 6, function()
         manaOrb:Hide()
     end
 
+    -- 编辑器保存的位置由 Frames 模块在进入世界时恢复，优先于偏移滑条（与宠物、焦点框体一致）。
+    local function SavedPosition(orb)
+        local frames = DFUI.tempDB.Frames
+        return frames and frames.enabled and DFUI_FRAMEPOS and DFUI_FRAMEPOS[orb:GetName()]
+    end
+
+    -- 早期版本的位置会盖过偏移滑条，每份档案只清理一次。
+    -- 当前编辑器保存时会在 __layouts 中登记同样的坐标，这些位置要保留。
+    local function DropLegacyPositions()
+        local db = DFUI.tempDB.Orbs
+        if db.positionsChecked then return end
+        db.positionsChecked = true
+        local layout = DFUI:ProfileLayout(DFUI_CUR_PROFILE[UnitName("player")] or "Default")
+        local known = type(layout) == "table" and type(layout.positions) == "table" and layout.positions or {}
+        for _, name in ipairs({"DFUI_HealthOrb", "DFUI_ManaOrb"}) do
+            local pos, saved = DFUI_FRAMEPOS[name], known[name]
+            if pos and not (type(saved) == "table" and pos.point and saved.point == pos.point
+                and saved.ox == pos.ox and saved.oy == pos.oy) then
+                DFUI_FRAMEPOS[name] = nil
+            end
+        end
+    end
+
     -- shared reposition function (used by callbacks and PLAYER_ENTERING_WORLD)
     local function RepositionOrbs()
         local db = DFUI.tempDB.Orbs
         local actionBar = GetActionBar()
         local xOff = db.orbXOffset or 0
         local yOff = db.orbYOffset or 0
-        healthOrb:ClearAllPoints()
-        healthOrb:SetPoint("RIGHT", actionBar, "LEFT", 45 + xOff, 10 + yOff)
-        manaOrb:ClearAllPoints()
-        manaOrb:SetPoint("LEFT", actionBar, "RIGHT", -45 - xOff, 10 + yOff)
+        if not SavedPosition(healthOrb) then
+            healthOrb:ClearAllPoints()
+            healthOrb:SetPoint("RIGHT", actionBar, "LEFT", 45 + xOff, 10 + yOff)
+        end
+        if not SavedPosition(manaOrb) then
+            manaOrb:ClearAllPoints()
+            manaOrb:SetPoint("LEFT", actionBar, "RIGHT", -45 - xOff, 10 + yOff)
+        end
     end
 
     -- ================================================================
@@ -254,12 +282,8 @@ DFUI:NewMod("Orbs", 6, function()
 
     eventFrame:SetScript("OnEvent", function()
         if event == "PLAYER_ENTERING_WORLD" then
-            -- clear stale DFUI_FRAMEPOS entries to prevent Frames module from overriding orb positions
-            if DFUI_FRAMEPOS then
-                DFUI_FRAMEPOS["DFUI_HealthOrb"] = nil
-                DFUI_FRAMEPOS["DFUI_ManaOrb"] = nil
-            end
-            -- re-apply orb positions (Frames module's RestoreFramePositions may have cleared them)
+            DropLegacyPositions()
+            -- 动作条此时才创建，没有保存位置的球重新锚定到它
             RepositionOrbs()
             UpdatePowerColor()
             lastHP, lastHPMax, lastMP, lastMPMax = -1, -1, -1, -1
@@ -320,7 +344,14 @@ DFUI:NewMod("Orbs", 6, function()
     -- ================================================================
     local callbacks = {}
 
-    callbacks.orbScale = function(v) local s = v or 0.6; healthOrb:SetScale(s); manaOrb:SetScale(s) end
+    callbacks.orbScale = function(v)
+        for _, orb in ipairs({healthOrb, manaOrb}) do
+            orb:SetScale(v or 0.6)
+            -- 保存的偏移按屏幕坐标记录，缩放变化后要重新换算。
+            local pos = SavedPosition(orb)
+            if pos then DFUI:ApplyFramePos(orb, pos) end
+        end
+    end
     callbacks.orbAlpha = function(v) local a = v or 1; healthOrb:SetAlpha(a); manaOrb:SetAlpha(a) end
 
     callbacks.orbXOffset = function() RepositionOrbs() end

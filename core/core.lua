@@ -290,7 +290,9 @@ end
 
 -- database
 
--- 同步所有档案的配置结构：合并新增项、清理废弃项、修正类型不匹配
+-- 同步所有档案的配置结构：合并新增项、修正类型不匹配。
+-- 没有默认值声明的模块和键原样保留：同一模块的键可能由多个文件分别声明，
+-- 某个文件漏拷或加载报错时，无法与已删除的设置区分，删除会丢失玩家设置。
 -- 每次登录自动运行，幂等操作，无需手动改版本号
 -- 旧版依赖控件在父项重新勾选时把 GetChecked() 的数字 1 写入存档。
 -- 只修正这一种历史格式，其他布尔选项和导入值仍严格校验。
@@ -325,10 +327,12 @@ function DFUI:SyncProfiles()
             profileData._FramePos = nil
             fixed = fixed + 1
         end
-        -- 旧 pwb 段不在 defaults，清理前把显示开关迁至 Map，不能丢掉 false。
+        -- 旧 pwb 段的显示开关迁至 Map 后移除，不能丢掉 false。
         if type(profileData.pwb) == "table" and type(profileData.pwb.visible) == "boolean" then
             if type(profileData.Map) ~= "table" then profileData.Map = {} end
             if profileData.Map.pwbVisible == nil then profileData.Map.pwbVisible = profileData.pwb.visible end
+            profileData.pwb = nil
+            removed = removed + 1
         end
 
         -- 1) 合并新增模块和新增配置项
@@ -353,32 +357,14 @@ function DFUI:SyncProfiles()
             end
         end
 
-        -- 2) 清理已删除模块的残留数据
-        local staleMods = {}
-        for mod, _ in pairs(profileData) do
-            if mod ~= "_FramePos" and not self.defaults[mod] then
-                table.insert(staleMods, mod)
-            end
+        -- 2) 模块数据必须是表。其他类型不是设置，留下会使切换和复制档案失败。
+        local invalid = {}
+        for mod, data in pairs(profileData) do
+            if type(data) ~= "table" then table.insert(invalid, mod) end
         end
-        for _, mod in ipairs(staleMods) do
+        for _, mod in ipairs(invalid) do
             profileData[mod] = nil
             removed = removed + 1
-        end
-
-        -- 3) 清理已删除配置项的残留数据
-        for mod, def in pairs(self.defaults) do
-            if profileData[mod] then
-                local staleKeys = {}
-                for key, _ in pairs(profileData[mod]) do
-                    if def[key] == nil then
-                        table.insert(staleKeys, key)
-                    end
-                end
-                for _, key in ipairs(staleKeys) do
-                    profileData[mod][key] = nil
-                    removed = removed + 1
-                end
-            end
         end
         fixed = fixed + NormalizeProfile(profileData, self.defaults)
     end
@@ -435,7 +421,8 @@ function DFUI:InitTempDB()
     if self.PlateSettings then self.PlateSettings:BeforeSync() end
     self.Tweaks:BeforeSync()
     -- Migrate only saved values, after the legacy snapshot and before filling missing defaults.
-    local sizes = self.Typography.UpgradeUnitSizes(DFUI_PROFILES, DFUI_DB_SETUP, DFUI_SettingsHistory)
+    local sizes = self.Typography.UpgradeUnitSizes(DFUI_PROFILES, DFUI_DB_SETUP, DFUI_SettingsHistory,
+        DFUI_CUR_PROFILE[char] or "Default")
     local added, removed, fixed = self:SyncProfiles()
     fixed = fixed + sizes
     if added + removed + fixed > 0 then
@@ -567,6 +554,23 @@ function DFUI:ResetDB()
     ReloadUI()
 end
 
+-- 编辑器的附加设置（小队框、关联和布局副本）按档案名存放在档案之外。
+-- 取出独立副本供恢复点保存。
+function DFUI:ProfileLayout(name)
+    local all = DFUI_CUR_PROFILE.__layouts
+    return type(all) == "table" and Clone(all[name]) or nil
+end
+
+function DFUI:SetProfileLayout(name, layout)
+    local all = DFUI_CUR_PROFILE.__layouts
+    if type(all) ~= "table" then
+        if layout == nil then return end
+        all = {}
+        DFUI_CUR_PROFILE.__layouts = all
+    end
+    all[name] = Clone(layout)
+end
+
 -- profiles
 function DFUI:CreateProfile(name)
     if type(name) ~= "string" or not string.find(name, "%S") then
@@ -582,6 +586,8 @@ function DFUI:CreateProfile(name)
     if DFUI_PROFILES[name] ~= nil then return false, "档案名已存在" end
     self.Tweaks:ProfileUpdated(name)
     if self.PlateSettings then self.PlateSettings:NewProfile(name) end
+    -- 同名旧档案可能由其他角色删除，本角色仍留有它的附加设置。
+    self:SetProfileLayout(name, nil)
     DFUI_PROFILES[name] = {}
     for mod, def in pairs(self.defaults) do
         DFUI_PROFILES[name][mod] = {}
@@ -714,6 +720,7 @@ function DFUI:DeleteProfile(name, deferRefresh)
     if type(DFUI_SettingsHistory)=='table' then DFUI_SettingsHistory[name]=nil end
     DFUI_TweaksMigration[name] = nil
     if DFUI_NameplateMigration then DFUI_NameplateMigration[name] = nil end
+    self:SetProfileLayout(name, nil)
     return true
 end
 
@@ -911,7 +918,8 @@ do
         local modules = {}
         local modNames = {}
         for mod in pairs(profile) do
-            if mod ~= "Gui-shag" then table.insert(modNames, mod) end
+            -- 存档可能保留未声明的旧数据。导入端不接受它，其中的特殊字符还会破坏整串。
+            if mod ~= "Gui-shag" and (mod == "_FramePos" or self.defaults[mod]) then table.insert(modNames, mod) end
         end
         table.sort(modNames)
         for _, mod in ipairs(modNames) do
@@ -920,7 +928,9 @@ do
                 local kvPairs = {}
                 local keys = {}
                 for k in pairs(data) do
-                    if mod ~= "_FramePos" or k ~= "__poslog" then table.insert(keys, k) end
+                    if mod == "_FramePos" then
+                        if k ~= "__poslog" then table.insert(keys, k) end
+                    elseif self.defaults[mod][k] then table.insert(keys, k) end
                 end
                 table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
                 for _, key in ipairs(keys) do

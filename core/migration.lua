@@ -321,8 +321,9 @@ function N:Commit(plan, asCopy)
         if asCopy then DFUI:SaveTempDB() end
         if not DFUI:CopyProfile(nil,data,plan.isCurrent ~= nil) then return false end
         DFUI_CUR_PROFILE[char]=name
-        DFUI_TweaksMigration[name]={native=true,before=old.before, backup=old.backup or back,
-            previous=clone(old.previous or {native=old.native,pending=old.pending,edits=old.edits,
+        -- 备份始终是本次提交之前的设置，迁移状态与它对应。
+        DFUI_TweaksMigration[name]={native=true,before=old.before, backup=back, backupAt=time and time(),
+            previous=clone({native=old.native,pending=old.pending,edits=old.edits,
                 fresh=old.fresh,raidRouting=old.raidRouting})}
         DFUI:SaveTempDB()
         if plan.isCurrent and not asCopy then
