@@ -2129,9 +2129,10 @@ DFUI:NewMod("Auras", 2, function()
                     local filter = isDebuff and "HARMFUL" or "HELPFUL"
                     local tex = btn.icon and btn.icon:GetTexture()
                     local bIdx = FindPlayerBuffIndex(tex, filter)
-                    if bIdx and bIdx >= 0 and not IsPermanentPlayerBuff(bIdx) then
+                    if bIdx and bIdx >= 0 then
                         local tl = GetPlayerBuffTimeLeft(bIdx)
-                        if tl and tl > 0 and tl < PERMANENT_THRESHOLD then
+                        -- 先看剩余时间，无时长的光环就不用每次扫描提示框
+                        if tl and tl > 0 and tl < PERMANENT_THRESHOLD and not IsPermanentPlayerBuff(bIdx) then
                             -- maxdurations 缓存获取真实总持续时间
                             local normTex = tex and NormalizeTexture(tex)
                             local dur = tl

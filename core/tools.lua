@@ -1505,6 +1505,9 @@ local function ResolveToTrueUnit(unit)
     if not UnitExists(unit) then return nil end
     if UnitIsUnit(unit, "player") then return "player" end
     if UnitIsUnit(unit, "pet") then return "pet" end
+    -- 小队和团队成员都是玩家，视野内的非玩家单位不必逐个比对。
+    -- 视野外的队友不一定能正确判断是否为玩家，仍走下面的比对。
+    if UnitIsVisible and UnitIsVisible(unit) and not UnitIsPlayer(unit) then return nil end
     for i = 1, 4 do
         if UnitExists("party" .. i) and UnitIsUnit(unit, "party" .. i) then
             return "party" .. i

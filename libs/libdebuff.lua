@@ -391,6 +391,28 @@ function libdebuff:ForgetUnit(unit,guid)
     if unit=="target" then self.targetEffects,self.targetCast,self.targetTimerChanged=nil,nil,nil end
 end
 
+-- 重建快照的结果是否会与上次完全相同。拿不准时返回 false，由 Snapshot 照常重建。
+local function unchanged(unit,previous,records,now)
+    local effects=previous.effects
+    for i=1,16 do
+        local texture,stacks,dtype=UnitDebuff(unit,i)
+        local row=previous[i]
+        if not texture then return row==nil end
+        if not row or row.texture~=texture or row.stacks~=stacks or row.dtype~=dtype
+            or not row.effect or row.effect=="" or effects[texture]~=row.record then return false end
+        local record=records and records[row.effect]
+        if row.ambiguous then
+            -- 同名减益分不清施法者，重建时会清掉按名称存的记录
+            if record then return false end
+        else
+            record=record or row.record
+            if record and not (record.start and record.start+(record.duration or 0)>now) then record=nil end
+            if record~=row.record then return false end
+        end
+    end
+    return true
+end
+
 -- UNIT_AURA invalidates on change. A low-rate fallback covers GUIDs that
 -- receive no unit-token events. The target frame and plates read the same rows.
 function libdebuff:Snapshot(unit,guid,force,fresh)
@@ -405,8 +427,16 @@ function libdebuff:Snapshot(unit,guid,force,fresh)
         return previous
     end
     if fresh and not guid then previous=nil end
-    local rows={time=now,name=name}
     local records=guid and self.debuffsByGuid[guid]
+    -- 减益和计时都没变时沿用上次的表，避免每个姓名板反复新建。
+    -- 没有 GUID 时，目标上待确认的施法要在重建中认领，不能跳过。
+    if previous and not force and (guid or unit~="target" or not self.targetCast)
+        and unchanged(unit,previous,records,now) then
+        previous.time=now
+        if unit=="target" then self.targetEffects=previous.effects end
+        return previous
+    end
+    local rows={time=now,name=name}
     local old,seen={},{}
     if previous then
         for _,row in ipairs(previous) do

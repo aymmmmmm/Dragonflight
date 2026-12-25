@@ -156,8 +156,9 @@ end
 function C:Log(msg)
     if not msg then return end
     for _,p in ipairs(self.patterns) do
-        local values={string.find(msg,p[1])}
-        if values[1] then
+        -- 多数日志不匹配，先判断再建表
+        if string.find(msg,p[1]) then
+            local values={string.find(msg,p[1])}
             local mob,spell=values[p[2]],values[p[3]]
             local key="n:"..mob
             if p[4]=="interrupt" then
