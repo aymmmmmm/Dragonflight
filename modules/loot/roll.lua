@@ -136,7 +136,7 @@ DFUI.InitLootRoll = function()
     ---------------------------------------------------------------------------
     local rollFrames = {}
     local preview
-    local rollCache = {}
+    local history = {}
     local anchor  -- 拾取框堆叠基准；在 Setup 区赋值，供 RelayoutRolls/预览共享
 
     ---------------------------------------------------------------------------
@@ -233,55 +233,61 @@ DFUI.InitLootRoll = function()
         return ITEM_QUALITY_COLORS[quality] or ITEM_QUALITY_COLORS[0]
     end
 
-    -- Refresh count text on all visible roll frames matching an item
-    local function RefreshCounts(itemname)
-        if not itemname then return end
-        local data = rollCache[itemname]
-        local cNeed  = data and table.getn(data.NEED) or 0
-        local cGreed = data and table.getn(data.GREED) or 0
-        local cPass  = data and table.getn(data.PASS) or 0
-
-        for i = 1, table.getn(rollFrames) do
-            if rollFrames[i]:IsShown()
-               and rollFrames[i].itemname == itemname then
-                rollFrames[i].needBtn.count:SetText(cNeed > 0 and cNeed or "")
-                rollFrames[i].greedBtn.count:SetText(cGreed > 0 and cGreed or "")
-                rollFrames[i].passBtn.count:SetText(cPass > 0 and cPass or "")
+    -- CHAT_MSG_LOOT has a link but no roll ID. Only attribute a message
+    -- to a unique round. A player may roll on both copies of the same item.
+    local function itemKey(link)
+        local _,_,key=string.find(link or "","(item:[%d:%-]+)")
+        return key
+    end
+    local function counts(frame)
+        local data=frame.round and frame.round.record
+        local function text(kind)
+            if data and data.ambiguous then return "?" end
+            local n=data and table.getn(data[kind]) or 0
+            return n>0 and n or ""
+        end
+        frame.needBtn.count:SetText(text("NEED"))
+        frame.greedBtn.count:SetText(text("GREED"))
+        frame.passBtn.count:SetText(text("PASS"))
+    end
+    local function AddCache(link, player, kind)
+        local key=itemKey(link)
+        if not key or rollBlacklist[player] then return end
+        local name=GetItemInfo(key)
+        local matches={}
+        for _,round in pairs(active) do
+            local data=round.record
+            if data and (data.key==key or (not data.key and name and data.name==name)) then
+                table.insert(matches,round)
             end
         end
+        for _,round in ipairs(matches) do
+            local data=round.record
+            if table.getn(matches)>1 then
+                data.ambiguous=true
+            elseif not data.ambiguous then
+                for _,n in ipairs(data[kind]) do if n==player then return end end
+                table.insert(data[kind],player)
+            end
+            if round.frame then counts(round.frame) end
+        end
     end
-
-    -- Add a player's roll choice to the cache
-    local function AddCache(itemHyperlink, playerName, rollType)
-        -- blacklist filter
-        if rollBlacklist[playerName] then return end
-
-        -- extract item name from hyperlink
-        local _, _, itemLink = string.find(itemHyperlink, "(item:%d+:%d+:%d+:%d+)")
-        local itemname = itemLink and GetItemInfo(itemLink)
-        if not itemname then return end
-
-        -- expire old data (60 seconds)
-        if rollCache[itemname] and rollCache[itemname].TIMESTAMP < GetTime() - 60 then
-            rollCache[itemname] = nil
+    _G.SLASH_DFROLLS1="/dfrolls"
+    SlashCmdList.DFROLLS=function()
+        DEFAULT_CHAT_FRAME:AddMessage("DFUI  最近投骰（仅记录本次登录收到的选择消息）")
+        for _,data in ipairs(history) do
+            local label="#"..data.id.." "..(data.link or data.name or "?")
+            if data.ambiguous then label=label.." · 同物品多轮投骰，无法区分"
+            else
+                local function summary(kind,title)
+                    if data[kind][1] then label=label.." · "..title.." "..table.concat(data[kind],"、") end
+                end
+                summary("NEED","需求")
+                summary("GREED","贪婪")
+                summary("PASS","放弃")
+            end
+            DEFAULT_CHAT_FRAME:AddMessage(label)
         end
-
-        -- init table
-        if not rollCache[itemname] then
-            rollCache[itemname] = {
-                NEED = {}, GREED = {}, PASS = {},
-                TIMESTAMP = GetTime()
-            }
-        end
-
-        -- deduplicate
-        local list = rollCache[itemname][rollType]
-        for i = 1, table.getn(list) do
-            if list[i] == playerName then return end
-        end
-
-        table.insert(list, playerName)
-        RefreshCounts(itemname)
     end
 
     ---------------------------------------------------------------------------
@@ -310,8 +316,12 @@ DFUI.InitLootRoll = function()
             GameTooltip:SetText(tooltipText or "")
             -- show player list from cache
             local frame = this:GetParent()
-            if frame.itemname and this.rollType and rollCache[frame.itemname] then
-                local players = rollCache[frame.itemname][this.rollType]
+            local data=frame.round and frame.round.record
+            GameTooltip:AddLine("/dfrolls 查看最近投骰",.6,.82,1)
+            if data and data.ambiguous then
+                GameTooltip:AddLine("同物品多轮投骰，无法区分选择人数。",1,.65,.2)
+            elseif data and this.rollType then
+                local players = data[this.rollType]
                 if players then
                     for i = 1, table.getn(players) do
                         GameTooltip:AddLine(players[i])
@@ -495,7 +505,7 @@ DFUI.InitLootRoll = function()
         if name == "" then name = nil end
         local color = SafeQualityColor(quality)
 
-        frame.itemname = name  -- cache key for roll tracking
+        frame.itemname = name
         frame.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
         DFUI.ItemArt.Icon(frame.icon)
         DFUI.ItemArt.Border(frame.iconBorder, quality)
@@ -524,14 +534,15 @@ DFUI.InitLootRoll = function()
             frame.bindText:SetTextColor(.78, .74, .65)
         end
 
-        -- init roll tracking counts from cache
-        local data = rollCache[name]
-        local cNeed  = data and table.getn(data.NEED) or 0
-        local cGreed = data and table.getn(data.GREED) or 0
-        local cPass  = data and table.getn(data.PASS) or 0
-        frame.needBtn.count:SetText(cNeed > 0 and cNeed or "")
-        frame.greedBtn.count:SetText(cGreed > 0 and cGreed or "")
-        frame.passBtn.count:SetText(cPass > 0 and cPass or "")
+        local data=frame.round and frame.round.record
+        if data then
+            data.name=name
+            if name and GetLootRollItemLink then
+                data.link=GetLootRollItemLink(frame.rollID)
+                data.key=itemKey(data.link)
+            end
+        end
+        counts(frame)
 
         return texture and name and quality ~= nil and bop ~= nil
     end
@@ -542,12 +553,13 @@ DFUI.InitLootRoll = function()
         local round = rolls:Start(id, rollTime)
         if not rolls:IsOpen(round) or round.frame then return end
         if preview then preview:Hide() end
-        local frame, anyLive
-        for _, rf in ipairs(rollFrames) do
-            if rf.round then anyLive = true
-            elseif not frame then frame = rf end
+        local frame
+        for _,rf in ipairs(rollFrames) do
+            if not rf.round then frame=rf break end
         end
-        if not anyLive then rollCache = {} end
+        round.record={id=id,NEED={},GREED={},PASS={}}
+        table.insert(history,1,round.record)
+        if table.getn(history)>10 then table.remove(history) end
         if not frame then
             local index = table.getn(rollFrames) + 1
             frame = CreateRollFrame(index)

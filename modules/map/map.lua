@@ -35,7 +35,7 @@ end
 DFUI:NewDefaults("Map", {
     enabled = {true},
     pwbVisible = {true},
-    trackCycle = {cycleModes[1], "dropdown", cycleModes, nil, "小地图追踪", 27, "左键循环范围", "右键点击追踪按钮可编辑自定义列表。Shift + 左键取消追踪。"},
+    trackCycle = {cycleModes[1], "dropdown", cycleModes, nil, "小地图追踪", 27, "Ctrl + 左键循环范围", "右键点击追踪按钮可编辑自定义列表。Shift + 左键取消追踪。"},
     mapDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "小地图 · 调整深色模式强度", nil, nil},
     mapColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改地图颜色", nil, nil},
     mapSquare = {false, "checkbox", nil, nil, "地图基础", 3, "显示小地图方形设计", nil, nil},
@@ -1240,14 +1240,14 @@ DFUI:NewMod("Map", 1, function()
         GameTooltip:SetText(name and ("正在追踪 · " .. name) or "未开启追踪")
         local nextSpell = NextTracking(active)
         if nextSpell and nextSpell ~= active then
-            GameTooltip:AddLine("左键切换至 " .. nextSpell.name, 1, 1, 1)
+            GameTooltip:AddLine("Ctrl + 左键切换至 " .. nextSpell.name, 1, 1, 1)
         elseif nextSpell then
-            GameTooltip:AddLine("左键取消追踪", 1, 1, 1)
+            GameTooltip:AddLine("Ctrl + 左键取消追踪", 1, 1, 1)
         elseif table.getn(spells) > 0 then
             GameTooltip:AddLine("当前循环为空，左键打开菜单", 1, 1, 1)
         end
         if table.getn(spells) > 0 then
-            GameTooltip:AddLine("右键选择追踪 · " .. CycleLabel(CycleMode()), 1, 1, 1)
+            GameTooltip:AddLine("左键或右键选择追踪 · " .. CycleLabel(CycleMode()), 1, 1, 1)
         end
         if texture then GameTooltip:AddLine("Shift + 左键取消追踪", 1, 1, 1) end
         if tracker._dfMovableInit then
@@ -1353,7 +1353,7 @@ DFUI:NewMod("Map", 1, function()
         end
         if custom then return end
         if table.getn(spells) > 0 then
-            UIDropDownMenu_AddButton({text="左键循环 · "..CycleLabel(mode), value="cycle", hasArrow=1, notCheckable=1})
+            UIDropDownMenu_AddButton({text="Ctrl + 左键循环 · "..CycleLabel(mode), value="cycle", hasArrow=1, notCheckable=1})
             if mode == cycleModes[4] then
                 UIDropDownMenu_AddButton({text="编辑自定义列表", value="custom", hasArrow=1, notCheckable=1})
             end
@@ -1387,6 +1387,7 @@ DFUI:NewMod("Map", 1, function()
                 if not IsControlKeyDown() and not IsAltKeyDown() and texture then SelectTracking(nil) end
                 return
             end
+            if not IsControlKeyDown() or IsAltKeyDown() then return OpenTrackingMenu() end
             local nextSpell = NextTracking(active)
             if not nextSpell then
                 OpenTrackingMenu()

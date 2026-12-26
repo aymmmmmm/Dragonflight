@@ -393,6 +393,7 @@ DFUI:NewMod("SpellBook", 5, function()
         finishOpen()
     end)
     spellbook:SetScript("OnHide", function()
+        if DFUI.Raid then DFUI.Raid.bindUntil=nil end
         filling=nil
         spellbook:LeaveProfessionPage()
         if spellbook.filterMenu then spellbook.filterMenu:Hide() end
@@ -1253,6 +1254,13 @@ DFUI:NewMod("SpellBook", 5, function()
         iconBtn:SetScript("OnMouseUp", function() container:UpdateFeedback(false) end)
 
         iconBtn:SetScript("OnClick", function()
+            if arg1=="RightButton" and container.bookType==BOOKTYPE_SPELL and DFUI.Raid and DFUI.Raid.bindUntil then
+                if GetTime()<=DFUI.Raid.bindUntil then
+                    if container:IsCurrentEntry() then DFUI.Raid:BindClick(container) end
+                    return
+                end
+                DFUI.Raid.bindUntil=nil
+            end
             if arg1=="RightButton" and (IsShiftKeyDown() or (IsAltKeyDown and IsAltKeyDown())
                 or (IsControlKeyDown and IsControlKeyDown())) then return end
             local locate = arg1 == "RightButton" and container.category and container.bookType == BOOKTYPE_SPELL
@@ -1361,6 +1369,9 @@ DFUI:NewMod("SpellBook", 5, function()
             else
                 GameTooltip:SetSpell(container.spellIndex, container.bookType)
                 hint = SpellHint(container)
+                if SUPERWOW_VERSION and DFUI.Raid and DFUI.Raid.BindClick and not container.isPassive and container.bookType==BOOKTYPE_SPELL then
+                    GameTooltip:AddLine("/dfcast bind 设置团队点击施法",.53,.92,.98,1)
+                end
             end
             if hint then GameTooltip:AddLine(hint, .53, .92, .98, 1) end
             GameTooltip:Show()

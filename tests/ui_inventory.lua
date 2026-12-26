@@ -1559,7 +1559,10 @@ do
     assert(put==21 and not I.dragging and not m.cover:IsShown())
     click(w.avatar)
     IsShiftKeyDown=function() return true end
-    click(strip[1]) assert(taken==21 and cursor and not m.cover:IsShown())
+    this,arg1=strip[1],"LeftButton"
+    strip[1]:GetScript("OnClick")()
+    assert(not taken and not cursor and not m.cover:IsShown() and not I:Shown())
+    I:Open() I:Refresh()
     IsShiftKeyDown=oldShift cursor=nil
     click(w.avatar)
     strip[2]:GetScript("OnDragStart")()

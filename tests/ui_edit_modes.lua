@@ -1186,8 +1186,22 @@ call(B.boxes[a2],"OnEnter")
 assert(B.current.button==a2 and B.clear.disabled)
 a2:Hide() B:Key("Z") assert(B.pending.ACTIONBUTTON2[1]=="")
 a2:Show() B:Key("Z") assert(B.pending.ACTIONBUTTON2[1]=="Z" and not B.save.dfDisabled)
-B:Capture("") assert(B.save.dfDisabled and B.clear.disabled)
+call(B.full,"OnClick") assert(I.mode==B)
+B:Key("ESCAPE") assert(I.mode==B and B.save.dfDisabled and B.clear.disabled)
+call(B.boxes[a2],"OnLeave")
+B:Key("Z") assert(B.pending.ACTIONBUTTON2[1]=="")
+call(B.columns[2],"OnClick") B:Key("Z") assert(B.pending.ACTIONBUTTON2[2]=="Z")
 call(I.root,"OnKeyDown","ESCAPE") assert(not I.mode and writes==0)
+do
+    local frame,load,show=KeyBindingFrame,KeyBindingFrame_LoadUI,ShowUIPanel
+    local shown
+    KeyBindingFrame_LoadUI=function() KeyBindingFrame={} end
+    ShowUIPanel=function(p) shown=p end
+    I:Open("binding",a1)
+    call(B.full,"OnClick")
+    assert(not I.mode and shown and shown==KeyBindingFrame and writes==0)
+    KeyBindingFrame,KeyBindingFrame_LoadUI,ShowUIPanel=frame,load,show
+end
 log("PASS: explicit target, search preview, input focus, hidden target and save/clear states")
 I:Open("binding",a1)
 slots[1]="冰霜新星"

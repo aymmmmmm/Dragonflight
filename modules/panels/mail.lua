@@ -9,7 +9,42 @@ local function anchor(frame, point, relative, other, x, y)
     frame:SetPoint(point, relative, other, x, y)
 end
 
+local function mailIdentity(i)
+    if not i or i<1 or i>GetInboxNumItems() then return end
+    local icon,_,sender,subject,cash,cod,_,item,_,_,_,_,gm=GetInboxHeaderInfo(i)
+    local name,texture,count=GetInboxItem(i)
+    return i,sender,subject,icon,cash,cod,item,gm,name,texture,count,GetInboxNumItems()
+end
+
+-- Some 1.12 builds expose the display name but no attachment link. Never
+-- delegate a failed modified click to the stock TakeInboxItem branch.
+local function protectAttachment()
+    local b=OpenMailPackageButton
+    if not b or b.dfMailGuard then return end
+    local click=b:GetScript("OnClick")
+    if not click then return end
+    b.dfMailGuard=true
+    b:SetScript("OnClick",function()
+        local i=InboxFrame.openMailID
+        if not i or i<1 or i>GetInboxNumItems() then return end
+        local ctrl,shift,alt=IsControlKeyDown(),IsShiftKeyDown(),IsAltKeyDown()
+        if not (ctrl or shift or alt) then return click() end
+        if arg1~="LeftButton" then return end
+        local link=GetInboxItemLink and GetInboxItemLink(i)
+        if ctrl then
+            if link then DressUpItemLink(link)
+            else DFUI.Inventory:Message("邮件附件缺少物品链接，无法试穿。") end
+        elseif shift and ChatFrameEditBox and ChatFrameEditBox:IsVisible() then
+            local text=link or GetInboxItem(i)
+            if text then ChatFrameEditBox:Insert(text) end
+        elseif alt then DFUI.HandleAltItemLink(arg1,link) end
+    end)
+    DFUI.GuardPanelPress(b,function() return mailIdentity(InboxFrame.openMailID) end)
+end
+DFUI.ProtectMailAttachment=protectAttachment
+
 local function setupInbox(bg)
+    protectAttachment()
     DFUI.AttachPageWheel(InboxFrame, InboxPrevPageButton, InboxNextPageButton)
     -- 删除或领取最后一封信可能使末页消失。原生绘制从 pageNum 直接计算下标。
     hooksecurefunc("InboxFrame_Update", function()
@@ -29,16 +64,16 @@ local function setupInbox(bg)
     local worker = CreateFrame("Frame", nil, InboxFrame)
     worker:RegisterEvent("MAIL_FAILED")
     worker:RegisterEvent("MAIL_CLOSED")
-    local button, index, pending, nextTime
+    local button, index, pending, nextTime, single
     local function previousMail(i)
         if i<2 then return end
         local _,_,sender,subject,money,cod,_,item=GetInboxHeaderInfo(i-1)
         return sender,subject,money,cod,item
     end
     local function stop(reason, keepPending)
-        if not keepPending then pending = nil end
+        if single or not keepPending then pending = nil end
         if not index then return end
-        index = nil
+        index, single = nil, nil
         worker:SetScript("OnUpdate", nil)
         button:SetLabel("全部打开")
         if reason then DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00DFUI 邮箱：|r"..reason) end
@@ -49,6 +84,18 @@ local function setupInbox(bg)
         nextTime = now + 0.3
         if OpenMailFrame:IsVisible() then return stop("请先关闭读信窗口。", true) end
         local count = GetInboxNumItems()
+        if single then
+            if count~=single.count then return stop() end
+            local _,_,sender,subject,money,cod,_,item,_,_,_,_,gm=GetInboxHeaderInfo(index)
+            local name,tex,n=GetInboxItem(index)
+            if name~=single.name or tex~=single.tex or n~=single.n then return stop() end
+            if gm or (cod or 0)>0 or sender~=single.sender or subject~=single.subject
+                or item~=single.item or (money or 0)>single.money then return stop() end
+            if pending and not pending.cash then
+                if now>pending.deadline then stop("领取超时，请检查背包空间。") end
+                return
+            end
+        end
         if pending then
             if count == pending.count - 1 then
                 -- A different letter can disappear and shift the outstanding request down.
@@ -83,6 +130,7 @@ local function setupInbox(bg)
                 if cash then TakeInboxMoney(index) else TakeInboxItem(index) end
                 return
             end
+            if single then return stop() end
             index = index - 1
         end
         if InboxFrame.pageNum > 1 then InboxFrame.pageNum = 1; InboxFrame_Update() end
@@ -97,6 +145,39 @@ local function setupInbox(bg)
         worker:SetScript("OnUpdate", step)
     end, 24)
     button:SetPoint("CENTER", bg, "BOTTOM", 0, 26)
+    local function bindMail(b)
+        local click=b:GetScript("OnClick")
+        b:SetScript("OnClick",function()
+            if not IsShiftKeyDown() or arg1~="LeftButton" then return click() end
+            local i=b.index
+            if index or (pending and GetTime()<=pending.deadline) then
+                b:SetChecked(InboxFrame.openMailID==i and 1 or nil)
+                return
+            end
+            if not i or i<1 or i>GetInboxNumItems() then return end
+            local _,_,sender,subject,money,cod,_,item,_,_,_,_,gm=GetInboxHeaderInfo(i)
+            if gm or (cod or 0)>0 or (not (item and item~=0) and (money or 0)==0) then return click() end
+            if OpenMailFrame:IsVisible() then HideUIPanel(OpenMailFrame) end
+            b:SetChecked(nil)
+            local name,tex,n=GetInboxItem(i)
+            single={name=name,tex=tex,n=n,sender=sender,subject=subject,money=money or 0,item=item,count=GetInboxNumItems()}
+            index,nextTime,pending=i,0,nil
+            button:SetLabel("停止领取")
+            worker:SetScript("OnUpdate",step)
+            step()
+        end)
+        DFUI.GuardPanelPress(b,function() return mailIdentity(b.index) end)
+        HookScript(b,"OnEnter",function()
+            if GameTooltip:IsOwned(b) and not b.cod then
+                GameTooltip:AddLine("Shift + 左键领取本封附件和金币",1,.82,0)
+                GameTooltip:Show()
+            end
+        end)
+    end
+    for i=1,INBOXITEMS_TO_DISPLAY do
+        local b=_G["MailItem"..i.."Button"]
+        if b and b:GetScript("OnClick") then bindMail(b) end
+    end
     worker:SetScript("OnHide", function() stop(nil, true) end)
     worker:SetScript("OnEvent", function()
         if event == "MAIL_FAILED" then stop("领取失败，已停止。") else stop(nil,true) end

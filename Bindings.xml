@@ -8,4 +8,25 @@
     <Binding name="DFUI_COMPARE_CYCLE" header="DFUI_COMPARE">
         if DFUI and DFUI.ItemCompare and DFUI.ItemCompare.Cycle then DFUI.ItemCompare:Cycle() end
     </Binding>
+    <Binding name="DFUI_FOCUS_SET" header="DFUI_UNITS">
+        if SlashCmdList.DFFOCUS then SlashCmdList.DFFOCUS() end
+    </Binding>
+    <Binding name="DFUI_FOCUS_TARGET">
+        if SlashCmdList.DFTARGETFOCUS then SlashCmdList.DFTARGETFOCUS() end
+    </Binding>
+    <Binding name="DFUI_FOCUS_CLEAR">
+        if SlashCmdList.DFCLEARFOCUS then SlashCmdList.DFCLEARFOCUS() end
+    </Binding>
+    <Binding name="DFUI_ROLLS">
+        if SlashCmdList.DFROLLS then SlashCmdList.DFROLLS() end
+    </Binding>
+    <Binding name="DFUI_HOVER_CTRL">
+        if SlashCmdList.DFUICAST then SlashCmdList.DFUICAST("ctrl") end
+    </Binding>
+    <Binding name="DFUI_HOVER_SHIFT">
+        if SlashCmdList.DFUICAST then SlashCmdList.DFUICAST("shift") end
+    </Binding>
+    <Binding name="DFUI_HOVER_ALT">
+        if SlashCmdList.DFUICAST then SlashCmdList.DFUICAST("alt") end
+    </Binding>
 </Bindings>

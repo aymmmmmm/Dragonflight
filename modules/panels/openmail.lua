@@ -5,6 +5,7 @@ DFUI:NewDefaults("OpenMail", {
 })
 
 DFUI:NewMod("OpenMail", 5, function()
+    DFUI.ProtectMailAttachment()
     -- 隐藏所有暴雪纹理
     local regions = {OpenMailFrame:GetRegions()}
     for i = 1, table.getn(regions) do

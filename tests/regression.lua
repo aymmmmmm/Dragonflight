@@ -147,6 +147,51 @@ do
         if v.text=="玩家 15.0, 43.0" then player=v end
     end
     assert(cursor and player)
+    do
+        local over,p,alpha,ctrl,shift=MouseIsOver,GetPlayerMapPosition,WorldMapFrame.SetAlpha,IsControlKeyDown,IsShiftKeyDown
+        local hit,opacity,x=false,nil,.15
+        MouseIsOver=function() return hit end
+        GetPlayerMapPosition=function() return x,.43 end
+        WorldMapFrame.SetAlpha=function(_,a) opacity=a end
+        db.WorldMap.mapFade=true
+        tick(f) x=.16 tick(f)
+        assert(opacity==db.WorldMap.windowAlpha*.45)
+        hit=true tick(f)
+        assert(opacity==db.WorldMap.windowAlpha)
+        hit=false x=.17 tick(f)
+        x=0 tick(f)
+        assert(opacity==db.WorldMap.windowAlpha)
+        db.WorldMap.mapFade=false
+        local count,overlays,tile,detail=NUM_WORLDMAP_DETAIL_TILES,NUM_WORLDMAP_OVERLAYS,WorldMapDetailTile1,WorldMapDetailFrame
+        WorldMapDetailFrame=CreateFrame()
+        WorldMapDetailTile1=CreateFrame()
+        WorldMapDetailTile1.GetLeft,WorldMapDetailTile1.GetTop=WorldMapButton.GetLeft,WorldMapButton.GetTop
+        function WorldMapDetailTile1:GetTexture() return "terrain" end
+        function WorldMapDetailTile1:GetTexCoord() return 0,0,0,1,1,0,1,1 end
+        NUM_WORLDMAP_DETAIL_TILES,NUM_WORLDMAP_OVERLAYS=1,0
+        local before=db.WorldMap.windowScale
+        hit,db.WorldMap.terrainZoom=true,true
+        IsControlKeyDown,IsShiftKeyDown=noop,noop
+        local start=table.getn(frames)
+        arg1=2 WorldMapFrame:GetScript("OnMouseWheel")()
+        local view=frames[start+1]
+        assert(view:IsShown() and db.WorldMap.windowScale==before)
+        tick(f)
+        assert(cursor.text=="光标 50.0, 25.0")
+        arg1="LeftButton" view:GetScript("OnMouseDown")()
+        local position=GetCursorPosition
+        GetCursorPosition=function() return 52,55 end
+        tick(view)
+        view:GetScript("OnMouseUp")()
+        GetCursorPosition=position
+        tick(f) assert(cursor.text=="光标 40.0, 25.0")
+        arg1="RightButton" view:GetScript("OnMouseUp")()
+        tick(f) assert(not view:IsShown() and cursor.text=="光标 50.0, 25.0")
+        db.WorldMap.terrainZoom=false
+        NUM_WORLDMAP_DETAIL_TILES,NUM_WORLDMAP_OVERLAYS,WorldMapDetailTile1,WorldMapDetailFrame=count,overlays,tile,detail
+        MouseIsOver,GetPlayerMapPosition,WorldMapFrame.SetAlpha,IsControlKeyDown,IsShiftKeyDown=over,p,alpha,ctrl,shift
+        log("PASS: movement fade, hover, invalid coordinate restore, terrain zoom, drag and reset")
+    end
     assert(WorldMapRaid1Icon.alpha==0 and strfind(WorldMapRaid1.last.tex[1],"circleraid"))
     do
         local cls,name,party,exists=UnitClass,UnitName,GetNumPartyMembers,UnitExists
@@ -781,6 +826,10 @@ do
     assert(b:IsShown() and strfind(icon.tex[1],"WHITE8X8") and reads==6)
     b:GetScript("OnShow")()
     assert(MinimapZoneTextButton.point[4]==b.point[4]+3)
+    IsControlKeyDown,IsAltKeyDown=noop,noop
+    click("LeftButton")
+    assert(trackingMenu and not cast)
+    IsControlKeyDown=function() return true end
     click("LeftButton")
     assert(cast==names[1])
     active="interface/icons/inv_misc_flower_02.blp"

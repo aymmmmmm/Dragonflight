@@ -1095,6 +1095,35 @@ do
     assert(not R:Valid(pet))
     this,arg1=first,"LeftButton"
     local action=first:GetScript("OnClick")
+    do
+        local db,sw,over,cast,combat=DFUI_CharacterDB,SUPERWOW_VERSION,SetMouseoverUnit,CastSpellByName,UnitAffectingCombat
+        local ctrl,shift,alt,spellName,setting=IsControlKeyDown,IsShiftKeyDown,IsAltKeyDown,GetSpellName,DFUI.GetTempDB
+        DFUI_CharacterDB,SUPERWOW_VERSION,SetMouseoverUnit,UnitAffectingCombat={},"test",noop,noop
+        IsControlKeyDown,IsShiftKeyDown,IsAltKeyDown=function() return true end,noop,noop
+        local casts={}
+        CastSpellByName=function(s,u) assert(s=="Heal(Rank 1)") table.insert(casts,u) end
+        GetSpellName=function(i) assert(i==2) return "Heal","Rank 1" end
+        SlashCmdList.DFUICAST("bind")
+        R:BindClick({spellIndex=2,rawName="Heal",spellRank="Rank 1"})
+        assert(DFUI_CharacterDB.raidClicks.ctrl)
+        action() assert(not casts[1] and called==1)
+        action() assert(casts[1]=="player" and not selected)
+        GetSpellName=function() return "Other" end
+        action() assert(not casts[2] and not selected)
+        GetSpellName=function() return "Heal","Rank 1" end
+        SUPERWOW_VERSION=nil
+        action() assert(not casts[2] and not selected)
+        SUPERWOW_VERSION="test"
+        DFUI.GetTempDB=function() return true end
+        SlashCmdList.DFUICAST("ctrl") assert(not casts[2])
+        names.mouseover="Hover"
+        SlashCmdList.DFUICAST("ctrl") assert(casts[2]=="mouseover")
+        names.mouseover=nil
+        SlashCmdList.DFUICAST("clear ctrl") assert(not DFUI_CharacterDB.raidClicks.ctrl)
+        DFUI_CharacterDB,SUPERWOW_VERSION,SetMouseoverUnit,CastSpellByName,UnitAffectingCombat=db,sw,over,cast,combat
+        IsControlKeyDown,IsShiftKeyDown,IsAltKeyDown,GetSpellName,DFUI.GetTempDB=ctrl,shift,alt,spellName,setting
+        called=0
+    end
     action() assert(called==1 and not selected)
     action() assert(called==2 and selected=="player")
     Clique,selected=nil,nil

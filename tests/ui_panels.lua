@@ -112,6 +112,15 @@ do
     assert(string.find(reward.dfQuestRim.path,"slot_neutral.tga",1,true))
     call(reward,"OnClick")
     assert(clicks==0 and not reward.type and reward:GetID()==0 and reward.tint==1 and reward.nameTint==1)
+    do
+        local chat,shift,spell=ChatFrameEditBox,IsShiftKeyDown,GetRewardSpell
+        ChatFrameEditBox={IsVisible=function() return true end,Insert=function(s,text) s.link=text end}
+        IsShiftKeyDown=function() return true end
+        GetRewardSpell=function() return "tex","Fixture Spell",true end
+        call(reward,"OnClick","LeftButton")
+        assert(ChatFrameEditBox.link=="Fixture Spell" and clicks==0)
+        ChatFrameEditBox,IsShiftKeyDown,GetRewardSpell=chat,shift,spell
+    end
     call(reward,"OnMouseDown","LeftButton")
     QuestFrameItems_Update("QuestReward","item")
     call(reward,"OnClick","LeftButton")
@@ -1712,6 +1721,15 @@ do
     sb:Hide()
     showBook()
     assert(sb.x==45 and sb.y==-147 and scans==0, "keep dragged position on reopen")
+    do
+        local prev,bound=DFUI.Raid
+        DFUI.Raid={bindUntil=GetTime()+10,BindClick=function(self,b) bound=b end}
+        call(sb.spellButtons[2].iconBtn,"OnClick","RightButton")
+        assert(not bound)
+        call(first.iconBtn,"OnClick","RightButton")
+        assert(bound==first)
+        DFUI.Raid=prev
+    end
     call(sb.spellButtons[2].iconBtn,"OnClick","LeftButton")
     call(first.iconBtn,"OnClick","RightButton")
     shift=true

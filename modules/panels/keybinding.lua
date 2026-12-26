@@ -190,9 +190,14 @@ local modifier={SHIFT=true,ALT=true,CTRL=true,LSHIFT=true,RSHIFT=true,LALT=true,
 function B:Key(key)
     if key=="ESCAPE" then
         if self.conflict then self:Confirm(false)
-        elseif not DFUI.tools.CloseHelp(self.help) then I:Close() end
+        elseif DFUI.tools.CloseHelp(self.help) then return
+        elseif self.hover and self.hover==self.current then
+            self.col=1
+            self:Capture("")
+            self:Refresh()
+        else I:Close() end
     elseif key and not modifier[key] and key~="UNKNOWN" and key~="ENTER" and not self.conflict then
-        self:Capture(prefix()..key)
+        if not self.hoverOnly or self.hover==self.current then self:Capture(prefix()..key) end
     end
 end
 function B:Build()
@@ -206,7 +211,7 @@ function B:Build()
     self.columns={}
     for j=1,2 do
         local b=I:Button(p,"",16+(j-1)*193,94,186,function()
-            I:Blur() B.col=this.column B:Refresh()
+            I:Blur() B.hoverOnly=nil B.col=this.column B:Refresh()
         end)
         b.column=j self.columns[j]=b
         DFUI.tools.ButtonRole(b,"value")
@@ -222,6 +227,12 @@ function B:Build()
     self.help:SetPoint("TOPRIGHT",p,"TOPRIGHT",-14,-126)
     self.scopeText=I:Text(p,"",17,182,380,"note")
     self.clear=I:Button(p,"清除按键",15,212,96,function() I:Blur() B:Capture("") end)
+    self.full=I:Button(p,"按键设置",116,212,92,function()
+        if B.changes>0 then B.info:SetText("切换方案或恢复默认前，请先保存或取消改动。") return end
+        if I:Busy() then return end
+        KeyBindingFrame_LoadUI()
+        if KeyBindingFrame then I:Close() ShowUIPanel(KeyBindingFrame) end
+    end)
     I:Button(p,"取消",214,212,85,function() I:Close() end)
     self.save=I:Button(p,"保存",306,212,90,function() B:Commit() end,true)
     local s=I:Panel(v,"查找按键",316,300,"TOP",207,-55)
@@ -231,7 +242,7 @@ function B:Build()
     self.rows={}
     for i=1,7 do
         local r=I:Button(s,"",12,69+(i-1)*27,292,function()
-            I:Blur() B:Choose(this.action)
+            I:Blur() B.hoverOnly=nil B:Choose(this.action)
         end)
         r:SetScript("OnEnter",function() B:Preview(r.action) end)
         local function leave() if B.preview==r.action then B:Preview(nil) end end
@@ -321,7 +332,7 @@ function B:Choose(a)
         self.help:SetHelp("按键范围",string.find(a.command,"^ACTIONBUTTON") and
             "主动作条的其他分页和姿态也会使用这个按键。更换技能后，按键仍留在这一格。" or "更换技能后，按键仍留在这一格。")
     else self.help:SetHelp() end
-    self.info:SetText(self.hint)
+    self.info:SetText(self.hover and "悬停按 Esc 清除第一键，移开后按 Esc 取消。" or self.hint)
     self:Status()
 end
 function B:Filter()
@@ -350,7 +361,7 @@ function B:Filter()
     self.count:SetText(n==0 and "没有匹配的按键" or (1+self.offset/7).." / "..math.ceil(n/7))
 end
 function B:Status()
-    local status=self.changes>0 and self.changes.." 项更改待保存" or (self.current and "等待按键" or "等待选择")
+    local status=self.changes>0 and self.changes.." 项更改待保存" or (self.current and (not self.hoverOnly or self.hover) and "等待按键" or "等待选择")
     self.scopeText:SetText((self.scope==2 and "当前角色" or "账号通用").."  ·  "..status)
 end
 function B:Refresh()
@@ -369,13 +380,24 @@ function B:Overlay(a)
         self.boxes[a.button]=b
         b:SetAllPoints(a.button)
         b:EnableMouseWheel(true)
-        b:SetScript("OnEnter",function() if not I.editing then B:Choose(this.action) end end)
+        local function point()
+            if I.editing or B.conflict or not B.actions then return end
+            B.hover,B.hoverOnly=b.action,true
+            B:Choose(b.action)
+        end
+        b:SetScript("OnEnter",point)
+        b:SetScript("OnLeave",function()
+            if B.hover~=b.action then return end
+            B.hover=nil
+            B.info:SetText("指向按钮后按键，或点选按键列。Esc 取消。")
+            B:Status()
+        end)
         b:SetScript("OnMouseDown",function()
-            I:Blur() B:Choose(this.action)
+            I:Blur() point()
             if mouse[arg1] then B:Key(mouse[arg1]) end
         end)
         b:SetScript("OnMouseWheel",function()
-            B:Choose(this.action) B:Key(arg1>0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")
+            point() B:Key(arg1>0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")
         end)
     end
     a.box=b b.action=a
@@ -383,6 +405,7 @@ function B:Overlay(a)
 end
 function B:Start(button,choices)
     self.actions,self.byCommand,self.before,self.pending,self.owner={},{},{},{},{}
+    self.hover,self.hoverOnly=nil,nil
     self.changes=0
     self.scope=GetCurrentBindingSet()
     self.col,self.offset=1,0
@@ -406,7 +429,7 @@ function B:Start(button,choices)
             local cmd=GetBinding(i)
             if cmd and cmd~="" and not self.byCommand[cmd] and not string.find(cmd,"^HEADER") then
                 local ks=self:Track(cmd)
-                if ks[1]~="" or ks[2]~="" then
+                if ks[1]~="" or ks[2]~="" or string.find(cmd,"^DFUI_") then
                     table.insert(self.actions,{command=cmd,name=self:Describe(cmd)})
                 end
             end
@@ -438,6 +461,7 @@ function B:Start(button,choices)
     end
 end
 function B:Finish()
+    self.hover,self.hoverOnly=nil,nil
     self.modal:Hide()
     for _,b in pairs(self.boxes) do b:Hide() end
     self.actions,self.current,self.conflict,self.preview,self.hint=nil,nil,nil,nil,nil

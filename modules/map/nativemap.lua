@@ -551,6 +551,106 @@ local function overlaps(a,b)
     return l*s<y and r*s>x and d*s<u and t*s>v
 end
 
+-- 1.12 anchors both the HUD and third party pins to WorldMapButton.
+-- Render a read-only detail view without moving or reparenting that button.
+local function terrainView(b)
+    local view,tiles,source,drag
+    local zoom,dx,dy=1,0,0
+    local function reset()
+        zoom,dx,dy,drag=1,0,0,nil
+        if view then
+            view:Hide()
+            view:SetScript("OnUpdate",nil)
+            for _,t in ipairs(tiles) do t:Hide() t:SetTexture(nil) end
+        end
+        source=nil
+    end
+    local function position()
+        local x,y=GetCursorPosition()
+        local s=b:GetEffectiveScale()
+        return x/s-b:GetLeft(),b:GetTop()-y/s
+    end
+    local function draw()
+        local w,h=b:GetWidth(),b:GetHeight()
+        dx,dy=clamp(dx,0,w*(zoom-1)),clamp(dy,0,h*(zoom-1))
+        for i,a in ipairs(source) do
+            local x,y=a.x*zoom-dx,a.y*zoom-dy
+            local tw,th=a.w*zoom,a.h*zoom
+            local l,r,t,d=math.max(0,x),math.min(w,x+tw),math.max(0,y),math.min(h,y+th)
+            local tile=tiles[i]
+            if r>l and d>t then
+                tile:ClearAllPoints()
+                tile:SetPoint("TOPLEFT",view,"TOPLEFT",l,-t)
+                tile:SetWidth(r-l) tile:SetHeight(d-t)
+                tile:SetTexCoord(a.u+(l-x)*a.du/tw,a.u+(r-x)*a.du/tw,a.v+(t-y)*a.dv/th,a.v+(d-y)*a.dv/th)
+                tile:Show()
+            else tile:Hide() end
+        end
+    end
+    local function start()
+        if not WorldMapDetailFrame or not WorldMapDetailTile1 or not WorldMapDetailTile1.GetTexCoord then return end
+        if not view then
+            view=CreateFrame("Frame",nil,b)
+            view:Hide()
+            view:SetAllPoints(b)
+            view:SetFrameLevel(b:GetFrameLevel()+18)
+            view:EnableMouse(true)
+            tiles={}
+            local label=view:CreateFontString(nil,"OVERLAY","GameFontNormal")
+            label:SetPoint("TOP",view,"TOP",0,-8)
+            label:SetText("地形预览  ·  左键拖动  ·  右键返回原图")
+            view:SetScript("OnMouseDown",function()
+                if arg1~="LeftButton" then return end
+                local x,y=position()
+                drag={x=x+dx,y=y+dy}
+                view:SetScript("OnUpdate",function()
+                    local u,v=position()
+                    dx,dy=drag.x-u,drag.y-v
+                    draw()
+                end)
+            end)
+            view:SetScript("OnMouseUp",function()
+                if arg1=="RightButton" then reset() return end
+                drag=nil view:SetScript("OnUpdate",nil)
+            end)
+        end
+        source={}
+        local function add(t)
+            if not t or not t:IsShown() or not t:GetTexture() or not t:GetLeft() or not t:GetTop() then return end
+            local u,v,_,bottom,right=t:GetTexCoord()
+            if not right then return end
+            local i=table.getn(source)+1
+            source[i]={x=t:GetLeft()-b:GetLeft(),y=b:GetTop()-t:GetTop(),w=t:GetWidth(),h=t:GetHeight(),
+                u=u,v=v,du=right-u,dv=bottom-v}
+            local tile=tiles[i] or view:CreateTexture(nil,"ARTWORK")
+            tiles[i]=tile
+            tile:SetTexture(t:GetTexture())
+            tile:SetAlpha(t:GetAlpha())
+        end
+        for i=1,NUM_WORLDMAP_DETAIL_TILES do add(_G["WorldMapDetailTile"..i]) end
+        if table.getn(source)~=NUM_WORLDMAP_DETAIL_TILES then reset() return end
+        for i=1,NUM_WORLDMAP_OVERLAYS do add(_G["WorldMapOverlay"..i]) end
+        for _,t in ipairs(pool) do if not t.label then add(t) end end
+        view:Show()
+        return true
+    end
+    local function wheel(delta)
+        local z=clamp(zoom+delta*.5,1,4)
+        if z==1 then reset() return true end
+        if drag or not b:GetLeft() or not b:GetTop() then return true end
+        if not source and not start() then return end
+        local x,y=position()
+        dx,dy=(x+dx)*z/zoom-x,(y+dy)*z/zoom-y
+        zoom=z
+        draw()
+        return true
+    end
+    local function coords(x,y)
+        return (x+dx/b:GetWidth())/zoom,(y+dy/b:GetHeight())/zoom
+    end
+    return wheel,reset,coords,function() return zoom>1 end
+end
+
 function N:MapLayers(frame,window)
     local map,b,db=WorldMapFrame,WorldMapButton,DFUI.tempDB.WorldMap
     if window then
@@ -580,11 +680,30 @@ function N:MapLayers(frame,window)
         drag:SetScript("OnDragStop",stop)
         hook(map,"OnHide",stop)
     end
+    local zoom,resetZoom,viewCoords,zoomed=terrainView(b)
+    local lastX,lastY,movingUntil,faded
+    local function fade(active)
+        if active and not faded then
+            faded=true
+            map:SetAlpha(db.windowAlpha*.45)
+        elseif not active and faded then
+            faded=nil
+            map:SetAlpha(db.windowAlpha)
+        end
+    end
+    local function resetView()
+        resetZoom()
+        lastX,lastY,movingUntil=nil,nil,nil
+        fade(false)
+    end
     map:EnableMouseWheel(1)
     hook(map,"OnMouseWheel",function()
         if window and IsShiftKeyDown() then
+            fade(false)
             db.windowAlpha=clamp(db.windowAlpha+arg1*.1,.25,1)
             map:SetAlpha(db.windowAlpha)
+        elseif db.terrainZoom and MouseIsOver(b) and not IsControlKeyDown() and not IsShiftKeyDown() and zoom(arg1) then
+            leaveMarker()
         elseif window or (not IsShiftKeyDown() and not IsControlKeyDown()) then
             local scale=clamp(map:GetScale()+arg1*.1,.5,1.6)
             -- 缩小态有独立的原生比例，滚轮只改变本次显示。
@@ -668,11 +787,22 @@ function N:MapLayers(frame,window)
         if enabled and db.cursorCoords and b:GetLeft() and b:GetTop() and b:GetWidth()>0 and b:GetHeight()>0 then
             local x,y=GetCursorPosition()
             local s=b:GetEffectiveScale()
-            coords(cursor,"光标 ",(x/s-b:GetLeft())/b:GetWidth(),(b:GetTop()-y/s)/b:GetHeight())
+            coords(cursor,"光标 ",viewCoords((x/s-b:GetLeft())/b:GetWidth(),(b:GetTop()-y/s)/b:GetHeight()))
         else coords(cursor) end
-        if enabled and db.playerCoords then coords(player,"玩家 ",GetPlayerMapPosition("player"))
-        else coords(player) end
-        checkMarker(f)
+        local x,y
+        if (enabled and db.playerCoords) or (window and db.mapFade) then x,y=GetPlayerMapPosition("player") end
+        if enabled and db.playerCoords then coords(player,"玩家 ",x,y) else coords(player) end
+        if window and db.mapFade and x and y and x>0 and y>0 and x<=1 and y<=1 then
+            if lastX and (x~=lastX or y~=lastY) then movingUntil=GetTime()+.4 end
+            lastX,lastY=x,y
+            fade(movingUntil and GetTime()<movingUntil and not MouseIsOver(map))
+        else
+            lastX,lastY,movingUntil=nil,nil,nil
+            fade(false)
+        end
+        if zoomed() then
+            if not db.terrainZoom then resetZoom() end
+        else checkMarker(f) end
         members("WorldMap")
     end)
     local battle
@@ -690,9 +820,10 @@ function N:MapLayers(frame,window)
     f:RegisterEvent("ADDON_LOADED")
     f:RegisterEvent("WORLD_MAP_UPDATE")
     f:SetScript("OnEvent",function()
-        if event=="ADDON_LOADED" then setupBattle() else refreshExploration() end
+        if event=="ADDON_LOADED" then setupBattle() else resetView() refreshExploration() end
     end)
     hook(map,"OnHide",function()
+        resetView()
         parentW,parentH=nil,nil
         releaseTracker()
         bar.explore:Hide()

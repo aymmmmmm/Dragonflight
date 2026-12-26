@@ -838,6 +838,12 @@ end
 
 do
     UnitPopupButtons={}
+    local menus,shown,level,init,hide=UnitPopupMenus,UnitPopupShown,UIDROPDOWNMENU_MENU_LEVEL,UIDROPDOWNMENU_INIT_MENU,UnitPopup_HideButtons
+    UnitPopupMenus={PLAYER={"CANCEL"}}
+    UnitPopupShown={{1,1,1},{1,1,1}}
+    UIDROPDOWNMENU_MENU_LEVEL,UIDROPDOWNMENU_INIT_MENU=1,"FixtureUnitMenu"
+    FixtureUnitMenu={which="PLAYER"}
+    UnitPopup_HideButtons=noop
     DFUI.Focus={} -- prevent the generic fixture from treating Focus as a frame API
     FRIENDS_LIST_OFFLINE=GetLocale()=="zhCN" and "离线" or "Offline"
     SetPortraitTexture=noop
@@ -851,6 +857,11 @@ do
         return {SetUnitDebuff=noop,GetLine=function() return effect end}
     end}
     run("Focus")
+    assert(SLASH_DFFOCUS1=="/dffocus")
+    UnitPopup_HideButtons()
+    assert(UnitPopupShown[1][2]==0 and UnitPopupShown[2][2]==1)
+    UnitPopupMenus,UnitPopupShown,UIDROPDOWNMENU_MENU_LEVEL,UIDROPDOWNMENU_INIT_MENU,UnitPopup_HideButtons=menus,shown,level,init,hide
+    FixtureUnitMenu=nil
     DFUI_Libs.libtipscan=scan
     DFUI.Focus:SetFocusUnit("party1")
     local f=DFUIFocusFrame
@@ -895,6 +906,40 @@ do
     assert(not f._dfPortrait:IsShown())
     UnitExists,SUPERWOW_VERSION,SetPortraitTexture=exists,version,draw
     log("PASS: focus identity, portrait changes, clear and preview")
+    do
+        local name,time,target,byName,players=UnitName,GetTime,TargetUnit,TargetByName,UnitIsPlayer
+        local slots,called,now
+        UnitIsPlayer=function() return true end
+        GetTime=function() return now end
+        UnitName=function(u) return slots[u] end
+        UnitExists=function(u) if slots[u] then return true,SUPERWOW_VERSION and "guid"..slots[u] end end
+        TargetUnit=function(u) called=u end
+        TargetByName=function() error("unverified name fallback") end
+        for _,guidMode in ipairs({false,true}) do
+            SUPERWOW_VERSION=guidMode and "fixture" or nil
+            now,slots=10,{party1="Alice",party2="Bob",player="Self"}
+            DFUI.Focus:SetFocusUnit("party1")
+            fire(f,"OnUpdate",.01)
+            slots.party1,slots.party2="Bob","Alice"
+            for _,dt in ipairs({.02,.19,.21}) do
+                now,called=10+dt,nil
+                fire(f,"OnUpdate",.01)
+                fire(f,"OnClick","LeftButton")
+                assert(called=="party2","focus selected the former roster slot")
+            end
+            called,slots.party2=nil,nil
+            fire(f,"OnClick","LeftButton")
+            assert(not called)
+            slots.target="Claire"
+            SlashCmdList.DFFOCUS()
+            SlashCmdList.DFTARGETFOCUS()
+            assert(called=="target")
+            SlashCmdList.DFCLEARFOCUS()
+        end
+        UnitName,GetTime,TargetUnit,TargetByName,UnitIsPlayer=name,time,target,byName,players
+        UnitExists,SUPERWOW_VERSION=exists,version
+        log("PASS: live focus after roster changes, both identity modes, lost unit and target shortcuts")
+    end
     local dead,ghost,health=UnitIsDead,UnitIsGhost,UnitHealth
     UnitIsDead,UnitIsGhost,UnitHealth=noop,noop,function() return 75 end
     local debuff,connected,hp,mana=UnitDebuff,UnitIsConnected,UnitHealthMax,UnitManaMax

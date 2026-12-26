@@ -9,7 +9,7 @@ local T = DFUI.Typography
 local S = DFUI.MapStyle
 DFUI:NewDefaults("WorldMap", {
     questSummary={true},questAreas={true},questPulse={true},questLevel={true},questDifficulty={true},
-    cursorCoords={true},playerCoords={true},wholeCoords={false},
+    cursorCoords={true},playerCoords={true},wholeCoords={false},mapFade={false},terrainZoom={false},
 })
 
 local function mapKey()
@@ -987,6 +987,8 @@ function N:MapTools(host)
         add("questLevel","高亮时显示任务等级","questPulse",true)
         add("questDifficulty","按任务难度着色",nil,true)
     end
+    add("terrainZoom","滚轮放大地形",nil,true)
+    if DFUI.tempDB.WorldMap.windowed then add("mapFade","移动时淡出地图",nil,true) end
     local reset=DFUI.CreateActionButton(menu,80,"重置筛选",function()
         for _,cb in ipairs(options) do
             local value=DFUI.defaults[cb.module][cb.key][1]

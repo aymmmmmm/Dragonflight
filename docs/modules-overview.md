@@ -101,7 +101,7 @@
 - `Setup:PizzaWorldBuffs()` map.lua:264 / 内部 `PWBInit(color)` map.lua:267 — 建 `DFUI_PWB_Panel`，hook PWB `updateFrames` 重排联盟/部落文字行并可选着色，附带小地图折叠按钮。
 - 回调集 map.lua:513-721：`mapSize`/`mapAlpha`/`mapShadow`/`showZoom`/`mapSquare`/`topPanel*`/`zoneText*`/`time*`/`timeFormat12h`/`showSunMoon`/`textColor` 等；`mapSquare` 切换圆/方遮罩（`SetMaskTexture`）。
 - `DFUI_TrackBtn` 默认跟随地名栏左侧。未学会追踪技能时隐藏，未开启时显示放大镜，开启后显示技能图标。悬停可查看当前追踪及左键操作。按住 Ctrl + Alt + Shift 拖动可另存位置。
-- 左键按法术书顺序循环切换，只有一种技能时左键开启或取消。右键和 `/track` 共用 `OpenTrackingMenu()`，菜单勾选当前技能，并提供取消追踪选项。
+- Ctrl + 左键按配置循环切换，Shift + 左键取消追踪。左键、右键和 `/track` 共用 `OpenTrackingMenu()`，菜单勾选当前技能，并提供取消追踪选项。
 - `ScanTrackingSpells()` 在进入世界、学会技能或法术书变化时重建列表。追踪或光环变化仅调用 `RefreshTracking()`，无需重扫法术书。
 
 ### 已知坑或限制

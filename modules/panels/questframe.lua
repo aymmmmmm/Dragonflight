@@ -248,9 +248,19 @@ DFUI:NewMod("QuestDialog", 5, function()
                 if click then
                     item:SetScript("OnClick", function()
                         if this.rewardType ~= "spell" then return click() end
+                        if arg1=="LeftButton" and IsShiftKeyDown() and ChatFrameEditBox and ChatFrameEditBox:IsVisible()
+                            and GetRewardSpell then
+                            local _,name=GetRewardSpell()
+                            if name and name~="" then ChatFrameEditBox:Insert(name) end
+                        end
                     end)
                     DFUI.GuardPanelPress(item,function(b)
                         local id=b:GetID()
+                        if b.rewardType=="spell" then
+                            if not GetRewardSpell then return b.rewardType,id end
+                            local _,name=GetRewardSpell()
+                            return b.rewardType,id,GetTitleText and GetTitleText(),name
+                        end
                         local link=b.type and id>0 and GetQuestItemLink and GetQuestItemLink(b.type,id)
                         return b.rewardType,b.type,id,GetTitleText and GetTitleText(),link
                     end)

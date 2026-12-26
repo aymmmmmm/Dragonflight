@@ -111,6 +111,11 @@ OpenMailFrame:Hide()
 InboxPrevPageButton,InboxNextPageButton=CreateFrame(),CreateFrame()
 INBOXITEMS_TO_DISPLAY=7
 function InboxFrame_Update() InboxFrame.drawn=InboxFrame.pageNum end
+local nativeRead,received=0,0
+MailItem1Button=CreateFrame("CheckButton","MailItem1Button")
+MailItem1Button:SetScript("OnClick",function() nativeRead=nativeRead+1 end)
+OpenMailPackageButton=CreateFrame("Button","OpenMailPackageButton")
+OpenMailPackageButton:SetScript("OnClick",function() received=received+1 end)
 DFUI.modules.Mail.func()
 do
     local count=15
@@ -315,6 +320,61 @@ function GetInboxHeaderInfo(i)
 end
 function TakeInboxMoney(i) table.insert(claims,"money"..i) end
 function TakeInboxItem(i) table.insert(claims,"item"..i) end
+do
+    local shift,ctrl,alt,preview=true,false,false
+    function IsShiftKeyDown() return shift end
+    function IsControlKeyDown() return ctrl end
+    function IsAltKeyDown() return alt end
+    function GetInboxItem() return "Gloves","icon",1 end
+    function GetInboxItemLink() return "item:123" end
+    ChatFrameEditBox={IsVisible=function() return true end,Insert=function(s,v) s.link=v end}
+    function DressUpItemLink(v) preview=v end
+    local function click(b)
+        this,arg1=b,"LeftButton"
+        b:GetScript("OnClick")()
+    end
+    InboxFrame.openMailID=5
+    click(OpenMailPackageButton)
+    assert(received==0 and ChatFrameEditBox.link=="item:123")
+    shift,ctrl=false,true
+    click(OpenMailPackageButton)
+    assert(received==0 and preview=="item:123")
+    local link=GetInboxItemLink
+    GetInboxItemLink=nil
+    preview=nil
+    click(OpenMailPackageButton)
+    assert(received==0 and not preview)
+    shift,ctrl=true,false
+    click(OpenMailPackageButton)
+    assert(received==0 and ChatFrameEditBox.link=="Gloves")
+    GetInboxItemLink,shift=link,false
+    ctrl,alt=false,true
+    click(OpenMailPackageButton)
+    assert(received==0)
+    alt=false
+    click(OpenMailPackageButton)
+    assert(received==1)
+    shift=true
+    InboxFrame.openMailID=0
+    for _,i in ipairs({2,3,5}) do
+        MailItem1Button.index=i
+        click(MailItem1Button)
+    end
+    assert(nativeRead==2 and table.concat(claims,",")=="money5")
+    mail[5].money=0
+    tick(inbox)
+    mail[5].item=nil
+    tick(inbox)
+    assert(table.concat(claims,",")=="money5,item5" and not inbox:GetScript("OnUpdate"))
+    mail[5].item,mail[5].money,claims=true,20,{}
+    click(MailItem1Button)
+    mail[5].money=0
+    function GetInboxItem() return "Boots","other",1 end
+    tick(inbox)
+    assert(table.concat(claims,",")=="money5" and not inbox:GetScript("OnUpdate"))
+    mail[5].money,claims=20,{}
+    shift=false
+end
 buttons["全部打开"]()
 tick(inbox)
 tick(inbox)

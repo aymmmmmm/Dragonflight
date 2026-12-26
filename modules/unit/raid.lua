@@ -1,4 +1,13 @@
 local N,R=DFUI.Tweaks,DFUI.Raid
+local cn=GetLocale()=="zhCN" or GetLocale()=="zhTW"
+BINDING_HEADER_DFUI_UNITS=cn and "DFUI 焦点、投骰与指向施法" or "DFUI Focus, Rolls and Mouseover"
+BINDING_NAME_DFUI_FOCUS_SET=cn and "设置当前目标为焦点" or "Set current target as focus"
+BINDING_NAME_DFUI_FOCUS_TARGET=cn and "选中焦点" or "Target focus"
+BINDING_NAME_DFUI_FOCUS_CLEAR=cn and "取消焦点" or "Clear focus"
+BINDING_NAME_DFUI_ROLLS=cn and "查看最近投骰" or "Show recent rolls"
+BINDING_NAME_DFUI_HOVER_CTRL=cn and "鼠标指向施法（Ctrl 栏）" or "Cast on mouseover (Ctrl slot)"
+BINDING_NAME_DFUI_HOVER_SHIFT=cn and "鼠标指向施法（Shift 栏）" or "Cast on mouseover (Shift slot)"
+BINDING_NAME_DFUI_HOVER_ALT=cn and "鼠标指向施法（Alt 栏）" or "Cast on mouseover (Alt slot)"
 local U=DFUI_Libs.libunitscan
 local function group(list,i,u,name,role,index)
     if not name or not i or i<1 or i>8 then return end
@@ -214,6 +223,71 @@ end
 local function inputUnit(b)
     if not R.editorMuted and R:Valid(b) then return b.unit end
 end
+-- Only SuperWoW understands a unit as CastSpellByName's second argument.
+-- On stock 1.12 this argument means "cast on self".
+local function message(text)
+    DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00DFUI|r "..text)
+end
+local function modifier()
+    local c,s,a=IsControlKeyDown(),IsShiftKeyDown(),IsAltKeyDown()
+    if c and not s and not a then return "ctrl" end
+    if s and not c and not a then return "shift" end
+    if a and not c and not s then return "alt" end
+end
+local function available()
+    return SUPERWOW_VERSION and SetMouseoverUnit and CastSpellByName
+end
+local function cast(unit,key)
+    local slots=DFUI_CharacterDB and DFUI_CharacterDB.raidClicks
+    local slot=slots and key and slots[key]
+    if not slot then return end
+    if not available() or not UnitExists(unit) then return true end
+    local ok,name,rank=pcall(GetSpellName,slot.index,BOOKTYPE_SPELL)
+    if not ok or not name or name~=slot.name or rank~=slot.rank then
+        message("法术书已变化，请用 /dfcast bind 重新绑定。")
+        return true
+    end
+    CastSpellByName(name..(rank and rank~="" and "("..rank..")" or ""),unit)
+    return true
+end
+function R:BindClick(entry)
+    if not self.bindUntil or GetTime()>self.bindUntil or not available() then return end
+    local key=modifier()
+    if not key or UnitAffectingCombat("player") then return end
+    self.bindUntil=nil
+    _G.DFUI_CharacterDB=DFUI_CharacterDB or {}
+    local db=DFUI_CharacterDB
+    db.raidClicks=db.raidClicks or {}
+    db.raidClicks[key]={name=entry.rawName,rank=entry.spellRank,index=entry.spellIndex}
+    message(key.." + 团队格左键  "..entry.rawName.." "..(entry.spellRank or "").."   解除 /dfcast clear "..key)
+end
+if SlashCmdList then
+    _G.SLASH_DFUICAST1="/dfcast"
+    SlashCmdList.DFUICAST=function(msg)
+        local _,_,op,key=string.find(string.lower(msg or ""),"^%s*(%a*)%s*(%a*)%s*$")
+        local slots=DFUI_CharacterDB and DFUI_CharacterDB.raidClicks
+        if op~="ctrl" and op~="alt" and op~="shift" then R.bindUntil=nil end
+        if op=="clear" and (key=="ctrl" or key=="alt" or key=="shift") then
+            if slots and not UnitAffectingCombat("player") then slots[key]=nil message("已解除 "..key) end
+            return
+        end
+        if not available() then return message("指定单位施法需要已启用的 SuperWoW。") end
+        if op=="bind" and not UnitAffectingCombat("player") then
+            R.bindUntil=GetTime()+30
+            return message("30 秒内在法术书用 Ctrl、Shift 或 Alt + 右键选法术。团队格用同一修饰键 + 左键施放。")
+        end
+        if op=="ctrl" or op=="alt" or op=="shift" then
+            if not SpellIsTargeting() and not CursorHasItem() and UnitExists("mouseover")
+                and DFUI:GetTempDB("SuperWoW","mouseoverCast") then
+                if R.hover and (not inputUnit(R.hover) or not UnitIsUnit("mouseover",R.hover.unit)) then return end
+                cast("mouseover",op)
+            end
+            return
+        end
+        message("/dfcast bind 绑定  ·  /dfcast clear ctrl 解除  ·  /dfcast ctrl 对鼠标指向施放")
+        for k,v in pairs(slots or {}) do message(k.."  "..v.name.." "..(v.rank or "")) end
+    end
+end
 local function enter()
     if not inputUnit(this) then return end
     R.hover=this
@@ -235,7 +309,9 @@ local function click()
     elseif CursorHasItem() then DropItemOnUnit(u)
     elseif DFUI.tempDB.Raid.clique and Clique and type(Clique.OnClick)=="function" and Clique:OnClick(arg1,u) then
         return
-    elseif arg1=="LeftButton" then TargetUnit(u)
+    elseif arg1=="LeftButton" then
+        if DFUI_CharacterDB and DFUI_CharacterDB.raidClicks and cast(u,modifier()) then return end
+        TargetUnit(u)
     elseif arg1=="RightButton" then
         HideDropDownMenu(1)
         R.menu.unit,R.menu.member,R.menu.cell=u,this.member,this

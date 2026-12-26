@@ -1,6 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════
 -- Focus 焦点框体模块（1.12 无原生 focus API，全模拟）
--- 入口：小队/团队成员右键菜单"设置焦点"（UnitPopupMenus 注入）
+-- 入口：玩家和队伍菜单、/dffocus、/dftargetfocus、/dfclearfocus。
 -- 身份：SuperWoW GUID 优先（GUID 即合法 unit token，零扫描）；
 --       无 SuperWoW 按名字扫 player/party/raid/target/mouseover
 -- 刷新：0.2s 热档（血/蓝/debuff）+ ~3s 冷档（名字/等级/头像），
@@ -94,10 +94,11 @@ DFUI:NewMod("Focus", 1, function()
             local _, g = UnitExists(t)
             return g == state.guid
         end
-        return UnitName(t) == state.name
+        if state.pet then return t=="pet" and UnitName(t)==state.name end
+        return (not UnitIsPlayer or UnitIsPlayer(t)) and UnitName(t) == state.name
     end
 
-    -- 便宜路径优先：缓存 token → GUID 直用 → 全池重扫（一次 tick 扫完）
+    -- 便宜路径优先：缓存 token → 全池重扫 → GUID 直用（一次 tick 扫完）
     local function ResolveUnit()
         local t = state.token
         if t and UnitExists(t) and SameIdentity(t) then return t end
@@ -110,7 +111,7 @@ DFUI:NewMod("Focus", 1, function()
             t = "raid" .. i
             if UnitExists(t) and SameIdentity(t) then state.token = t; return t end
         end
-        for _, extra in ipairs({"player", "target", "mouseover"}) do
+        for _, extra in ipairs({"player", "target", "mouseover", "pet"}) do
             if UnitExists(extra) and SameIdentity(extra) then state.token = extra; return extra end
         end
         state.token = nil
@@ -321,9 +322,18 @@ DFUI:NewMod("Focus", 1, function()
     end)
 
     function DFUI.Focus:SetFocusUnit(unit)
-        if not unit or not UnitExists(unit) then return end
+        if not unit or not UnitExists(unit) or not UnitName(unit) then return end
+        -- A same-name creature is not a reliable substitute for a lost GUID.
+        if UnitIsPlayer and not UnitIsPlayer(unit) and unit~="pet" then
+            local _,guid=UnitExists(unit)
+            if not (SUPERWOW_VERSION and guid) then
+                DEFAULT_CHAT_FRAME:AddMessage("DFUI  无法可靠识别此单位，未更改焦点。")
+                return
+            end
+        end
         ResetPortrait()
         HideAllDebuffs()
+        state.pet = unit=="pet"
         state.name = UnitName(unit)
         state.token = unit
         state.guid = nil
@@ -355,16 +365,46 @@ DFUI:NewMod("Focus", 1, function()
         DFUI.Focus:ClearFocus()
     end)
 
-    -- 左键点焦点框选中焦点
-    focusFrame:RegisterForClicks("LeftButtonUp")
+    -- Rendering uses cached units. A click must resolve the saved identity again,
+    -- including after a roster shuffle and before the next 0.2 s update.
+    local function targetFocus()
+        if not state.name then return end
+        local unit=ResolveUnit()
+        if unit and SameIdentity(unit) then
+            TargetUnit(unit)
+        elseif DEFAULT_CHAT_FRAME then
+            DEFAULT_CHAT_FRAME:AddMessage("DFUI  找不到原焦点，未切换目标。")
+        end
+    end
+    local function clearFocus() DFUI.Focus:ClearFocus() end
+    _G.SLASH_DFFOCUS1="/dffocus"
+    _G.SLASH_DFTARGETFOCUS1="/dftargetfocus"
+    _G.SLASH_DFCLEARFOCUS1="/dfclearfocus"
+    SlashCmdList.DFFOCUS=function() DFUI.Focus:SetFocusUnit("target") end
+    SlashCmdList.DFTARGETFOCUS=targetFocus
+    SlashCmdList.DFCLEARFOCUS=clearFocus
+    local menu
+    focusFrame:RegisterForClicks("LeftButtonUp","RightButtonUp")
     focusFrame:SetScript("OnClick", function()
         if not state.name then return end
-        if curUnit then
-            TargetUnit(curUnit)
-        else
-            TargetByName(state.name, true)
+        if arg1~="RightButton" then return targetFocus() end
+        if not menu then
+            menu=CreateFrame("Frame","DFUIFocusMenu",UIParent,"UIDropDownMenuTemplate")
+            menu.displayMode="MENU"
+            menu.initialize=function()
+                local name,guid,pet=state.name,state.guid,state.pet
+                local function action(title,fn)
+                    UIDropDownMenu_AddButton({text=title,notCheckable=1,func=function()
+                        if name==state.name and guid==state.guid and pet==state.pet then fn() end
+                    end})
+                end
+                action("选中焦点",targetFocus)
+                action("取消焦点",clearFocus)
+            end
         end
+        ToggleDropDownMenu(1,nil,menu,"cursor")
     end)
+    DFUI.GuardPanelPress(focusFrame,function() return state.name,state.guid,state.pet end)
 
     local function SetFocusName(name)
         local displayed = DFUI.TruncateToWidth(name, ui.name:GetWidth(), ui.name)
@@ -385,7 +425,7 @@ DFUI:NewMod("Focus", 1, function()
     for i = 1, 8 do
         local btn = ui.debuffs[i]
         btn:SetScript("OnEnter", function()
-            if not curUnit then return end
+            if not curUnit or not UnitExists(curUnit) or not SameIdentity(curUnit) then return end
             GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
             GameTooltip:SetUnitDebuff(curUnit, this.debuffIndex)
             GameTooltip:Show()
@@ -588,14 +628,12 @@ DFUI:NewMod("Focus", 1, function()
     UnitPopupButtons["DFUI_SET_FOCUS"]   = { text = "设置焦点", dist = 0 }
     UnitPopupButtons["DFUI_CLEAR_FOCUS"] = { text = "取消焦点", dist = 0 }
 
-    -- PARTY 覆盖 vanilla 小队框 + ShaguTweaks 团队格；RAID 覆盖名册按钮
-    if UnitPopupMenus and UnitPopupMenus["PARTY"] then
-        InsertBeforeCancel(UnitPopupMenus["PARTY"], "DFUI_SET_FOCUS")
-        InsertBeforeCancel(UnitPopupMenus["PARTY"], "DFUI_CLEAR_FOCUS")
-    end
-    if UnitPopupMenus and UnitPopupMenus["RAID"] then
-        InsertBeforeCancel(UnitPopupMenus["RAID"], "DFUI_SET_FOCUS")
-        InsertBeforeCancel(UnitPopupMenus["RAID"], "DFUI_CLEAR_FOCUS")
+    for _,kind in ipairs({"PARTY","RAID","PLAYER","SELF"}) do
+        local list=UnitPopupMenus and UnitPopupMenus[kind]
+        if list then
+            InsertBeforeCancel(list,"DFUI_SET_FOCUS")
+            InsertBeforeCancel(list,"DFUI_CLEAR_FOCUS")
+        end
     end
 
     -- 点击处理（DFUI 版 hooksecurefunc 默认新先旧后，append=true 才是原函数先跑）
@@ -618,7 +656,7 @@ DFUI:NewMod("Focus", 1, function()
                 end
             end
         end
-        if unit and UnitExists(unit) then
+        if unit and UnitExists(unit) and (not dropdown.name or dropdown.name==UnitName(unit)) then
             DFUI.Focus:SetFocusUnit(unit)
         end
     end, true)
@@ -629,10 +667,12 @@ DFUI:NewMod("Focus", 1, function()
         local dropdown = _G[UIDROPDOWNMENU_INIT_MENU]
         if not dropdown or not dropdown.which then return end
         local menu = UnitPopupMenus[dropdown.which]
-        if not menu then return end
+        local shown=UnitPopupShown and UnitPopupShown[UIDROPDOWNMENU_MENU_LEVEL]
+        if type(shown)~="table" then shown=UnitPopupShown end
+        if not menu or not shown then return end
         for index = 1, table.getn(menu) do
             if menu[index] == "DFUI_CLEAR_FOCUS" then
-                UnitPopupShown[index] = 0
+                shown[index] = 0
             end
         end
     end, true)

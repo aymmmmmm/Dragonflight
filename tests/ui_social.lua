@@ -1070,7 +1070,7 @@ calls=0
 call(DFUI_GuildRow1,"OnMouseWheel",-2)
 assert(DFUI_GuildRow1.name=="Guild3" and calls==13)
 call(DFUI_GuildRow1,"OnClick","RightButton")
-assert(DFUI_GuildRow1.sel:IsShown() and DFUI_GuildRow1.edge:IsShown())
+assert(member==0 and not detail:IsVisible() and not DFUI_GuildRow1.sel:IsShown())
 call(DFUI_GuildRow1,"OnMouseWheel",1)
 menu[1].func()
 assert(told=="Guild3")
@@ -1216,6 +1216,34 @@ call(DFUI_GuildRow1,"OnClick","LeftButton")
 assert(detail.x==6 and (bg:GetRight()+258)*pixels<=pxW)
 assert(member==20 and side.member:GetText()=="Guild20")
 do
+    local row=DFUI_GuildRow1
+    local function closed()
+        assert(not detail:IsShown() and member==0 and GuildFrame.selectedGuildMember==0 and not GuildFrame.selectedName)
+        assert(not row.sel:IsShown() and not row.edge:IsShown() and not PersonalNoteText.dfFullNote)
+    end
+    told=nil
+    now=now+.1
+    call(row,"OnClick","LeftButton")
+    assert(not told,"rapid guild clicks must never whisper")
+    closed()
+    call(row,"OnClick","LeftButton")
+    assert(member==20 and side:IsVisible() and row.sel:IsShown() and row.edge:IsShown())
+    call(DFUI_GuildRow2,"OnClick","RightButton")
+    assert(member==20 and side.member:GetText()=="Guild20" and row.sel:IsShown() and not told)
+    menu[1].func()
+    assert(told=="Guild21" and GuildFrame.selectedName=="Guild20")
+    now=now+1
+    call(row,"OnClick","LeftButton")
+    closed()
+    call(row,"OnClick","LeftButton")
+    for _,b in ipairs(frames) do
+        if b.parent==side and b.currentType=="close" then call(b,"OnClick","LeftButton") end
+    end
+    closed()
+    call(row,"OnClick","LeftButton")
+    assert(member==20 and side:IsVisible())
+end
+do
     local previous=GetGuildRosterInfo
     told=nil
     function GetGuildRosterInfo(i)
@@ -1224,8 +1252,10 @@ do
     end
     now=now+.1
     call(DFUI_GuildRow1,"OnClick","LeftButton")
-    assert(not told,"offline guild member whispered from a cached row")
+    assert(not told and not detail:IsShown() and member==0,"offline guild member click did not close detail safely")
     GetGuildRosterInfo=previous
+    call(DFUI_GuildRow1,"OnClick","LeftButton")
+    assert(member==20 and side:IsVisible())
 end
 log("PASS: guild detail layout, side placement, officer permissions, native actions, note reset and member switch")
 guild[20]="Other"

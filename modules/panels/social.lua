@@ -1764,15 +1764,18 @@ DFUI:NewMod("Social", 5, function()
             for i = 1, GUILD_ROWS do hideVanillaGuildBtn(i) end
 
             local selectedGuildName
-            local function clearGuildSelection()
+            local function resetGuildSelection()
                 selectedGuildName = nil
                 GuildFrame.selectedGuildMember, GuildFrame.selectedName = 0, nil
                 if SetGuildRosterSelection then SetGuildRosterSelection(0) end
+            end
+            local function clearGuildSelection()
+                resetGuildSelection()
                 if GuildMemberDetailFrame then GuildMemberDetailFrame:Hide() end
             end
             local function selectMember(row)
                 selectedGuildName = row.name
-                GuildFrame.selectedGuildMember = row.guildIdx
+                GuildFrame.selectedGuildMember, GuildFrame.selectedName = row.guildIdx, row.name
                 if SetGuildRosterSelection then SetGuildRosterSelection(row.guildIdx) end
                 if GuildStatus_Update then GuildStatus_Update() end
             end
@@ -1863,6 +1866,11 @@ DFUI:NewMod("Social", 5, function()
                 footer(GuildMemberRemoveButton,-59)
                 footer(GuildMemberGroupInviteButton,59)
                 HookScript(gmd,"OnHide",function()
+                    -- The close button and the other native side panels also hide this card.
+                    if selectedGuildName then
+                        resetGuildSelection()
+                        refreshGuildRows()
+                    end
                     for _,fs in ipairs({PersonalNoteText,OfficerNoteText}) do
                         fs.dfFullNote=nil
                         if fs.dfReader then fs.dfReader:Hide() end
@@ -1878,6 +1886,8 @@ DFUI:NewMod("Social", 5, function()
                 local canEdit=editable==true or editable==1
                 fs.dfFullNote=value and value~="" and value or nil
                 if fs.dfReader then
+                    -- A roster event can change permissions before the native panel refreshes.
+                    fs.dfReader:GetParent():EnableMouse(canEdit)
                     display(fs.dfReader,fs.dfFullNote and not canEdit)
                     fs.dfReader.updateTip()
                     fs.dfReader:GetParent().updateTip()
@@ -1929,9 +1939,13 @@ DFUI:NewMod("Social", 5, function()
             end
             local function onGuildLeftClick(row)
                 if not row.guildIdx or GetGuildRosterInfo(row.guildIdx) ~= row.name then return end
+                local gmd=GuildMemberDetailFrame
+                if gmd and gmd:IsVisible() and selectedGuildName==row.name then
+                    gmd:Hide()
+                    return
+                end
                 selectMember(row)
-                if GuildMemberDetailFrame then
-                    local gmd=GuildMemberDetailFrame
+                if gmd then
                     local scale=customBg:GetEffectiveScale()/UIParent:GetEffectiveScale()
                     local right,left=customBg:GetRight(),customBg:GetLeft()
                     gmd:ClearAllPoints()
@@ -1953,8 +1967,7 @@ DFUI:NewMod("Social", 5, function()
                 if not row.guildIdx then return end
                 local name, _, _, _, _, _, _, _, online = GetGuildRosterInfo(row.guildIdx)
                 if name ~= row.name then return end
-                selectMember(row)
-                refreshGuildRows()
+                -- Keep native detail actions bound to the member opened with the left button.
                 playerMenu(name, online)
             end
             local guildOffset = 0
@@ -2007,6 +2020,9 @@ DFUI:NewMod("Social", 5, function()
             end
             local jobs=classOptions()
             local classFilter=choice(guildInset,"DFUI_GuildClass",281,100,88,jobs,changeFilter)
+            HookScript(guildInset,"OnHide",function()
+                if selectedGuildName then clearGuildSelection() end
+            end)
             if GuildFrameSearchBox then GuildFrameSearchBox:Hide() end
             local guildSearch=search(guildInset,"DFUI_GuildSearchBox",10,100,265,"成员、官阶或注释",function(q)
                 guildSearchText=q
@@ -2035,11 +2051,6 @@ DFUI:NewMod("Social", 5, function()
             local function newGuildRow(i)
                 local row=DFUI.CreateSocialRow(guildInset,{name="DFUI_GuildRow"..i,frameLevel=guildInset:GetFrameLevel()+5,
                     onLeftClick=onGuildLeftClick,onRightClick=onGuildRightClick,
-                    onDoubleClick=function(b)
-                        if not b.guildIdx then return end
-                        local name,_,_,_,_,_,_,_,online=GetGuildRosterInfo(b.guildIdx)
-                        if online and name==b.name then ChatFrame_SendTell(name) end
-                    end,
                     onWheel=function() guildMove(-(arg1 or 0)) end})
                 guildRows[i]=row
                 place(row,guildInset,5,30+(i-1)*guildRowHeight,420,guildRowHeight)

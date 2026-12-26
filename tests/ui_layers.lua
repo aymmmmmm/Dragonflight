@@ -156,6 +156,7 @@ function I:Option() return true end
 function GetContainerNumSlots() return 0 end
 I:Open()
 I:OpenHistory("bank")
+LOOT_ROLL_NEED="%s needs %s"
 run("Loot")
 local events=frames[table.getn(frames)]
 event="PLAYER_LOGIN"
@@ -174,6 +175,39 @@ do
     local q
     function GetLootRollItemInfo(id) return "icon","item",1,q,false end
     local roll=DFUIRollFrame1
+    do
+        local old,link,info=GetLootRollItemInfo,GetLootRollItemLink,GetItemInfo
+        local scan
+        for _,f in ipairs(frames) do
+            if rawget(f,"CHAT_MSG_LOOT") and f:GetScript("OnEvent") then scan=f end
+        end
+        q=4
+        function GetLootRollItemInfo() return "icon","Gloves",1,q,false end
+        function GetItemInfo() return "Gloves" end
+        local function read(b) return tostring(b.needBtn.count:GetText()) end
+        for mode=1,3 do
+            local first=150+mode*2
+            function GetLootRollItemLink(id)
+                if mode==1 then return nil end
+                return "|Hitem:"..((id==first or mode==2) and 100 or 200)..":0:0:0|h[Gloves]|h"
+            end
+            GroupLootFrame_OpenNewFrame(first,30000)
+            GroupLootFrame_OpenNewFrame(first+1,30000)
+            event="CHAT_MSG_LOOT"
+            for i=1,2 do call(scan,"OnEvent","Alice needs |Hitem:100:0:0:0|h[Gloves]|h") end
+            assert(read(roll)==(mode==3 and "1" or "?") and read(DFUIRollFrame2)==(mode==3 and "" or "?"))
+            DFUI.LootRoll:Cancel(first)
+            DFUI.LootRoll:Cancel(first+1)
+        end
+        local chat,lines=DEFAULT_CHAT_FRAME,{}
+        DEFAULT_CHAT_FRAME={AddMessage=function(_,s) table.insert(lines,s) end}
+        assert(SLASH_DFROLLS1=="/dfrolls")
+        SlashCmdList.DFROLLS()
+        assert(table.getn(lines)==7 and string.find(lines[3],"Alice") and string.find(lines[4],"无法区分"))
+        DEFAULT_CHAT_FRAME=chat
+        GetLootRollItemInfo,GetLootRollItemLink,GetItemInfo=old,link,info
+        log("PASS: ambiguous rolls, identical names with different links, duplicate loot messages")
+    end
     for _,quality in ipairs({4,6,1,4}) do
         q=quality
         GroupLootFrame_OpenNewFrame(77,30000)

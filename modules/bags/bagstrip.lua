@@ -78,7 +78,8 @@ local function details(w,b,anchor)
         if b.bag>0 then GameTooltip:AddLine("拖入新包替换 · 清空后拖出取下",.8,.8,.8,1) end
     elseif not anchor then
         GameTooltip:AddLine(w.selectedBag==b.bag and "已固定 · 再次点击取消" or "左键固定本包高亮",.58,.82,1)
-        if b.bag>0 then GameTooltip:AddLine("拖入新包替换 · 清空后拖出或 Shift + 点击取下",.8,.8,.8,1) end
+        if b.bag<5 then GameTooltip:AddLine("Shift + 左键开关全部背包",.8,.8,.8,1) end
+        if b.bag>0 then GameTooltip:AddLine(b.bag<5 and "拖入新包替换 · 清空后拖出取下" or "拖入新包替换 · 清空后拖出或 Shift + 点击取下",.8,.8,.8,1) end
     end
     GameTooltip:Show()
 end
@@ -227,7 +228,14 @@ local function bagButton(w,id)
             if b.transfer then b.transfer(true) end
             return
         end
-        if b.buy then I:BuyBankBag(id) return end
+        if IsShiftKeyDown() and not bank then
+            if arg1=="LeftButton" and b.summary.size>0 then I.menu.cover:Hide() I:Toggle() end
+            return
+        end
+        if b.buy then
+            if not IsShiftKeyDown() and not IsControlKeyDown() and not IsAltKeyDown() then I:BuyBankBag(id) end
+            return
+        end
         if not b.owned then I:Message("请先购买前一个银行包位") return end
         if b.summary.size==0 then I:Message("将背包拖到空位即可装备") return end
         if IsShiftKeyDown() and b.transfer then b.transfer(false) return end
@@ -345,6 +353,8 @@ local function bindHud(button,id)
     local original=button:GetScript("OnClick")
     button:SetScript("OnClick",function()
         local w=I.pack
+        if arg1=="LeftButton" and IsShiftKeyDown() and I:Combined() and not CursorHasItem()
+            and not I.dragging and (id==0 or GetContainerNumSlots(id)>0) then return I:Toggle() end
         if arg1=="RightButton" and I:Shown() and w.hudExpanded and I:Combined()
             and not CursorHasItem() and not I.dragging and not IsShiftKeyDown()
             and not IsControlKeyDown() and not IsAltKeyDown() then
