@@ -75,6 +75,7 @@ function CreateFrame(kind,name,parent)
     function f:SetTextColor(r,g,b) self.red,self.green,self.blue=r,g,b end
     function f:SetTextInsets(l,r,t,b) self.rightInset=r end
     function f:EnableMouse(v) self.mouse=v end
+    function f:EnableMouseWheel(v) self.wheel=v end
     function f:SetAlpha(a) self.alpha=a end
     function f:Click()
         if not self.disabled then
@@ -1104,11 +1105,95 @@ assert(DFUI_GuildMode.label:GetText()=="玩家状态")
 aligned(DFUI_GuildRow1,42,75,145)
 tick()
 assert(GuildFrameColumnHeader2.sortType=="zone" and GuildFrameColumnHeader3.sortType=="level")
-DFUI_GuildClass:Select("牧师")
+do
+    local filter=DFUI_GuildClass
+    local popup=filter.popup
+    local function open()
+        call(filter,"OnClick","LeftButton")
+        assert(popup:IsVisible() and DFUIChoiceDismiss:IsVisible())
+        assert(popup:GetFrameStrata()=="FULLSCREEN_DIALOG" and popup.mouse and popup.wheel)
+    end
+    local function closed()
+        assert(not popup:IsShown() and not DFUIChoiceDismiss:IsShown() and not DFUI.tools.DropDownOpen())
+    end
+    local function entry(value)
+        for _,f in ipairs(frames) do
+            if f.parent==popup and f.itemText==value then
+                assert(f:IsVisible() and f.wheel and f.height>=22)
+                assert(f.text:GetStringWidth()<=f.width and f.text.size<=f.height)
+                return f
+            end
+        end
+        error("Missing guild class "..value)
+    end
+    function filter:GetTop() return 638 end
+    function filter:GetBottom() return 611 end
+    local first,prior,selection=DFUI_GuildRow1.name,menu,member
+    open()
+    assert(popup.anchorPoint=="TOP" and popup.anchorTarget==filter)
+    call(filter,"OnClick","LeftButton")
+    closed()
+    open()
+    call(DFUIChoiceDismiss,"OnMouseDown","LeftButton")
+    closed()
+    open()
+    call(entry("法师"),"OnMouseWheel",-1)
+    assert(DFUI_GuildRow1.name==first and member==selection and prior==menu)
+    fire("GUILD_ROSTER_UPDATE")
+    tick()
+    assert(popup:IsVisible())
+    call(entry("法师"),"OnClick","LeftButton")
+    closed()
+    assert(filter.value=="法师" and DFUI_GuildRow1:IsVisible() and menu==prior)
+    open()
+    assert(entry("法师").dfSelected)
+    call(entry("全部职业"),"OnClick","LeftButton")
+    closed()
+    assert(filter.value=="全部职业" and db.guildOffline==1)
+    -- Drive the real buttons for all nine classes, not just :Select on the trigger.
+    local original=GetGuildRosterInfo
+    local names={"战士","法师","牧师","盗贼","猎人","圣骑士","德鲁伊","术士","萨满祭司"}
+    function GetGuildRosterInfo(i)
+        return guild[i],"Rank",1,60,names[math.mod(i-1,9)+1],"Town","Note","",i~=2
+    end
+    for i,name in ipairs(names) do
+        open()
+        call(entry(name),"OnClick","LeftButton")
+        closed()
+        assert(filter.value==name and filter.selectedValue==name)
+        assert(DFUI_GuildRow1.name==guild[i] and DFUI_GuildRow2.name==guild[i+9])
+    end
+    search(DFUI_GuildSearchBox,"Guild2")
+    open()
+    call(entry("法师"),"OnClick","LeftButton")
+    assert(DFUI_GuildRow1.name=="Guild2" and DFUI_GuildSearchBox:GetText()=="Guild2")
+    GuildFrameLFGButton:SetChecked(false)
+    call(GuildFrameLFGButton,"OnClick")
+    assert(DFUI_GuildRow1.name=="Guild20" and filter.value=="法师")
+    GuildFrameLFGButton:SetChecked(1)
+    call(GuildFrameLFGButton,"OnClick")
+    assert(DFUI_GuildRow1.name=="Guild2")
+    GetGuildRosterInfo=original
+    search(DFUI_GuildSearchBox,"")
+    function filter:GetTop() return 120 end
+    function filter:GetBottom() return 93 end
+    open()
+    assert(popup.anchorPoint=="BOTTOM")
+    tab(1)
+    closed()
+    tab(3)
+    tick()
+    open()
+    call(entry("牧师"),"OnClick","LeftButton")
+    closed()
+    assert(filter.value=="牧师")
+    log("PASS: guild class popup toggles, consumes wheel, survives roster update, selects, resets and closes on tab switch")
+end
 assert(not DFUI_GuildRow1:IsShown())
 assert(DFUI_GuildInset.emptyReset:IsVisible())
 call(DFUI_GuildInset.emptyReset,"OnClick")
-assert(DFUI_GuildClass.value=="全部职业" and DFUI_GuildRow1:IsVisible() and db.guildOffline==1)
+assert(DFUI_GuildClass.value=="全部职业" and DFUI_GuildClass.selectedValue=="全部职业")
+assert(DFUI_GuildRow1:IsVisible() and db.guildOffline==1)
 assert(not DFUI_GuildInset.emptyReset:IsShown())
 DFUI_GuildClass:Select("法师")
 search(DFUI_GuildSearchBox,"RANK")

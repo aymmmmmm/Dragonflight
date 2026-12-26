@@ -355,11 +355,16 @@ DFUI:NewMod("Social", 5, function()
     nukeScrollFrameRegions(WhoListScrollFrame)
     nukeScrollFrameRegions(GuildListScrollFrame)
 
-    local function hideDropDown()
+    local function hideNativeMenu()
         -- 1.12 的一级菜单在各面板之间共用，快捷键切页不能关闭其他窗口的菜单。
         if HideDropDownMenu and UIDROPDOWNMENU_OPEN_MENU=="FriendsDropDown" then
             HideDropDownMenu(1)
         end
+    end
+    local guildChoices
+    local function hideDropDown()
+        if guildChoices then guildChoices:Hide() end
+        hideNativeMenu()
     end
     HookScript(FriendsFrame,"OnHide",hideDropDown)
 
@@ -564,13 +569,13 @@ DFUI:NewMod("Social", 5, function()
         arrow:SetTexCoord(0,29/32,0,1)
         b.arrow=arrow
     end
-    local function choice(parent,name,x,y,w,items,changed)
-        local b=box(parent,name,x,y,w,27)
+    local function choiceLabel(b,w,items,changed)
         b.label:SetJustifyH("LEFT")
         place(b.label,b,8,0,w-29,27)
         arrowFor(b,w-17)
         function b:Select(v,silent)
             self.value=v
+            if self.popup then self.selectedValue=v end
             fit(self.label,v,w-29)
             if self.updateTip then self.updateTip() end
             if not silent then changed(v) end
@@ -580,6 +585,10 @@ DFUI:NewMod("Social", 5, function()
             if b.label:GetText()~=b.value then tip(b,b.value)
             elseif GameTooltip and GameTooltip:IsOwned(b) then GameTooltip:Hide() end
         end)
+    end
+    local function choice(parent,name,x,y,w,items,changed)
+        local b=box(parent,name,x,y,w,27)
+        choiceLabel(b,w,items,changed)
         b:SetScript("OnClick",function()
             if b.beforeOpen then b.beforeOpen() end
             menu(b,items,b.value,function(v) b:Select(v) end)
@@ -2019,14 +2028,36 @@ DFUI:NewMod("Social", 5, function()
                 refreshGuildRows()
             end
             local jobs=classOptions()
-            local classFilter=choice(guildInset,"DFUI_GuildClass",281,100,88,jobs,changeFilter)
+            -- Use an independent picker so the roster and its native player menu
+            -- cannot receive a click or wheel event meant for the class list.
+            local classFilter
+            classFilter=DFUI.tools.CreateIndiDropDown(guildInset,nil,jobs,88,27,function(value)
+                classFilter:Select(value)
+            end)
+            _G.DFUI_GuildClass=classFilter
+            place(classFilter,customBg,281,100,88,27)
+            classFilter:SetBackdrop(nil)
+            CreateInsetBackdrop(classFilter,.66)
+            classFilter.label=style.Apply(classFilter.text,"value")
+            choiceLabel(classFilter,88,jobs,changeFilter)
+            guildChoices=classFilter.popup
+            CreateInsetBackdrop(guildChoices,1)
             HookScript(guildInset,"OnHide",function()
+                guildChoices:Hide()
                 if selectedGuildName then clearGuildSelection() end
             end)
+            classFilter.choiceLabel=function(value)
+                if value==classFilter.value then return "|cffffd161"..value.."|r" end
+                return value
+            end
             if GuildFrameSearchBox then GuildFrameSearchBox:Hide() end
             local guildSearch=search(guildInset,"DFUI_GuildSearchBox",10,100,265,"成员、官阶或注释",function(q)
                 guildSearchText=q
                 changeFilter()
+            end)
+            HookScript(guildChoices,"OnShow",function()
+                hideNativeMenu()
+                guildSearch:ClearFocus()
             end)
             guildInset.emptyReset:SetScript("OnClick",function()
                 classFilter:Select(jobs[1],true)
