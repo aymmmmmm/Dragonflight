@@ -101,14 +101,7 @@ function I:CreateRockBackdrop(w,file,topInset,bottomInset)
     holder:SetPoint("BOTTOMRIGHT",w,"BOTTOMRIGHT",-3,botY)
     local tiles={}
     local columns=math.ceil((w:GetWidth()-5)/256)
-    for row=1,3 do
-        tiles[row]={}
-        for col=1,columns do
-            local t=holder:CreateTexture(nil,"BACKGROUND")
-            t:SetTexture(self.art..file..".tga")
-            tiles[row][col]=t
-        end
-    end
+    local texture=self.art..file..".tga"
     local function shade(point,rel,wSize,hSize,horiz,a1,a2)
         local s=holder:CreateTexture(nil,"BORDER")
         s:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -126,7 +119,16 @@ function I:CreateRockBackdrop(w,file,topInset,bottomInset)
         local innerW=math.max(1,(winW or w:GetWidth())-5)
         local innerH=math.max(1,(winH or w:GetHeight())-topY-botY)
         local y=0
-        for row=1,3 do
+        -- Large banks can grow past three texture rows. Reuse rows on shrink.
+        for row=1,math.max(table.getn(tiles),math.ceil(innerH/256)) do
+            if not tiles[row] then
+                tiles[row]={}
+                for col=1,columns do
+                    local t=holder:CreateTexture(nil,"BACKGROUND")
+                    t:SetTexture(texture)
+                    tiles[row][col]=t
+                end
+            end
             local remH=innerH-y
             local th=math.min(256,math.max(0,remH))
             local x=0
@@ -647,8 +649,16 @@ function I:Menu(w,exclude)
         toggle("显示搜索框",self:Enhance("bagSearch"),function() toggleEnhancement("bagSearch") end,
             "可搜索名称、分类、类型、子类型或物品 ID。")
         toggle("物品品质边框",self:Enhance("qualityBorders"),function() toggleEnhancement("qualityBorders") end)
-        toggle("显示包栏",self:BarExpanded(),function() I:ToggleBagBar() end,
-            "同时展开随身包和银行包位。右键随身包或左键银行包可固定高亮。收起后可在背包头像菜单查看随身包。")
+        if pack then
+            toggle("显示包栏",self:BarExpanded(),function() I:ToggleBagBar() end,
+                "展开随身附加背包。收起后可在背包头像菜单查看随身包。")
+        else
+            toggle("显示银行包位",w.barShown,function()
+                if I.dragging or CursorHasItem() then return end
+                w.barShown=not w.barShown
+                I.dirty=true
+            end,"查看已购包位和已装备的银行包。左键固定高亮，重载界面后默认展开。")
+        end
         divider()
         row("action","角色库存",function() I:OpenHistory(pack and "bags" or "bank") end,
             {tip=self:Option("rememberStock") and "查看只读快照" or "请先开启库存快照",disabled=not self:Option("rememberStock")})

@@ -116,7 +116,6 @@ function I:BankView(rescan)
         for id=5,10 do
             if IsBagOpen(id) then self.nativeClose(id) end
         end
-        w.scrollRow,w.lastQuery=1,nil
         self:SetLargePortrait(w,"npc","Interface\\Icons\\INV_Box_01")
         w.title:SetText((UnitExists and UnitExists("npc") and UnitName("npc")) or "银行")
         self.bankState={frame=BankFrame,scale=BankFrame:GetScale(),alpha=BankFrame:GetAlpha()}
@@ -196,7 +195,6 @@ function I:Update(dt)
     if self:Shown() or self.bankState then
         local enabled=self:Enhance("bagSearch")
         if enabled~=self.searchEnabled then self.searchEnabled,self.dirty=enabled,true end
-        if self.bankState and self.vault.barShown~=self:BarExpanded() then self.dirty=true end
     end
     if self.incoming then self:DispatchIncoming(dt) end
     if self.job then self:Step(dt) end

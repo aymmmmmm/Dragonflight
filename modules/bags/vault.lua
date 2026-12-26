@@ -19,6 +19,8 @@ end
 function I:VaultControls(w)
     self:CreateRockBackdrop(w,"bank-rock")
     self:SortButton(w,true)
+    -- Keep bank equipment visible even when the HUD's extra bags are folded.
+    w.barShown=true
     self:CreateBagStrip(w)
     self:CreateMoneyBar(w,false)
     local label=self.Label
@@ -44,50 +46,15 @@ function I:VaultControls(w)
         if w.purchased then I:BuyBankBag(w.purchased+5) end
     end,23)
     p.buy:SetPoint("BOTTOMRIGHT",p,"BOTTOMRIGHT",0,1)
-    w.rivets={}
-    local function scroll(delta)
-        if not I:BankActive() or not w.maxScrollRow then return end
-        local row=math.max(1,math.min(w.maxScrollRow,w.scrollRow+delta))
-        if row~=w.scrollRow then w.scrollRow=row I.dirty=true end
-    end
-    w:EnableMouseWheel(true)
-    w:SetScript("OnMouseWheel",function() scroll(arg1>0 and -1 or 1) end)
-    w.up=DFUI.CreateActionButton(w,20,"▲",function() scroll(-1) end,18)
-    w.down=DFUI.CreateActionButton(w,20,"▼",function() scroll(1) end,18)
-    w.up:SetPoint("TOPRIGHT",w,"TOPRIGHT",-36,-62)
-    w.down:SetPoint("TOPRIGHT",w,"TOPRIGHT",-12,-62)
 end
 
-function I:UpdateVault(w,view,query,x,y)
+function I:UpdateVault(w,query)
     w.sort.stop:SetText(self.job and "停" or "")
     self:UpdateMoneyBar(w)
-    w.hits=view.hits
     local message=""
     if self.job and self.job.bank then message="已移动 "..self.job.moves.." 次"
-    elseif query~="" then message=view.hits==0 and "未找到物品" or ("匹配 "..view.hits.." 格") end
+    elseif query~="" then message=w.hits==0 and "未找到物品" or ("匹配 "..w.hits.." 格") end
     w.notice:SetText(message)
-    w.scrollRow,w.maxScrollRow,w.bagEntry=view.scrollRow,view.maxScrollRow,view.bagEntry
-    if view.maxScrollRow>1 then
-        w.up:Show() w.down:Show()
-        w.up:SetEnabledDF(view.scrollRow>1)
-        w.down:SetEnabledDF(view.scrollRow<view.maxScrollRow)
-    else
-        w.up:Hide() w.down:Hide()
-    end
-    for i,t in ipairs(w.rivets) do t:Hide() end
-    for i,pos in ipairs(view.rivets) do
-        local t=w.rivets[i]
-        if not t then
-            t=w:CreateTexture(nil,"ARTWORK")
-            w.rivets[i]=t
-            t:SetTexture(self.art.."bank-rivet.tga")
-            t:SetWidth(12)
-            t:SetHeight(12)
-        end
-        t:ClearAllPoints()
-        t:SetPoint("TOPLEFT",w,"TOPLEFT",x+pos.x,-y-pos.y)
-        t:Show()
-    end
     local bottom=34
     if w.barShown then
         if w.purchased and not w.full then
@@ -110,5 +77,5 @@ function I:UpdateVault(w,view,query,x,y)
         w.purchase:Hide()
         w.divider:Hide()
     end
-    return y+view.height+10+bottom
+    return 10+bottom
 end

@@ -193,8 +193,10 @@ function I:Slot(window,s,index,lookupOnly)
     if bankStyle then
         local well=btn:CreateTexture(nil,"BACKGROUND")
         well:SetTexture(self.art.."bank-slot-bg.tga")
-        well:SetPoint("TOPLEFT",btn,"TOPLEFT",-6,5)
-        well:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",6,-7)
+        -- Keep the live bank shadow within the gap, clear of adjacent buttons.
+        local inset=window==self.vault and 4 or 6
+        well:SetPoint("TOPLEFT",btn,"TOPLEFT",-inset,inset-1)
+        well:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",inset,-inset-1)
         btn.slotWell=well
     end
     local bg=btn:CreateTexture(nil,"BORDER")

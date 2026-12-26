@@ -93,10 +93,6 @@ function I:ToggleBagPin(w,id)
     if w.selectedBag==id then w.selectedBag=nil else w.selectedBag=id end
     -- Consume the hover preview on click. Unpinning must restore the grid
     -- immediately, even while the cursor is still over the same button.
-    if w==self.vault and w.selectedBag and w.bagEntry[id] then
-        w.scrollRow=w.bagEntry[id]
-        self.dirty=true
-    end
     self:HighlightBag(w)
     if PlaySound then PlaySound("BAGMENUBUTTONPRESS") end
 end
@@ -412,12 +408,22 @@ function I:UpdateBagStrip(w,list,query)
             if id>0 and b.summary.size>0 then b.title=b.title.."  ·  "..(GetBagName(id) or "背包") end
         end
     end
+    -- The bank's search count stays visible when the bag strip is folded.
+    local hits,total={},0
+    if query~="" then
+        for _,s in ipairs(list) do
+            if s.icon and self:Matches(s,query) then
+                hits[s.bag]=(hits[s.bag] or 0)+1
+                total=total+1
+            end
+        end
+    end
     local purchased,full
     if bank then
+        w.hits=total
         if GetNumBankSlots then purchased,full=GetNumBankSlots() end
         w.purchased,w.full=purchased,full or (purchased and purchased>=6)
         w.equipped=w.numBags-(w.summaries[-1].size>0 and 1 or 0)
-        w.barShown=self:BarExpanded()
         if not w.barShown then
             if w.hoveredBag then w.hoveredBag=nil GameTooltip:Hide() end
             if w.selectedBag or w.highlightBag then w.selectedBag=nil self:HighlightBag(w) end
@@ -431,12 +437,6 @@ function I:UpdateBagStrip(w,list,query)
     end
     if w.selectedBag and w.summaries[w.selectedBag].size==0 then w.selectedBag=nil end
     if w.highlightBag and w.summaries[w.highlightBag].size==0 then w.highlightBag=nil end
-    local hits={}
-    if query~="" then
-        for _,s in ipairs(list) do
-            if s.icon and self:Matches(s,query) then hits[s.bag]=(hits[s.bag] or 0)+1 end
-        end
-    end
     for id,b in pairs(w.bagSlots) do
         local bag=b.summary
         b.owned=not bank or bag.size>0 or (purchased and id<=purchased+4)

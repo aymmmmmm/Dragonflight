@@ -240,7 +240,6 @@ function I:Render(w,list)
     local pack=w==self.pack
     local grouped=pack and self:Option("inventoryMode")=="分类"
     local query=self:Query(w)
-    local positions,headers,height
     local x,y=8,pack and 75 or 64
     if w.archive then
         local pages,stamp,exists,total,matched
@@ -261,23 +260,18 @@ function I:Render(w,list)
             self:UpdatePack(w)
         end
     end
-    if w==self.vault then
-        self:UpdateBagStrip(w,list,query)
-        if query~=w.lastQuery then w.lastQuery,w.scrollRow=query,nil end
-        local view=self:BankLayout(list,query,w.scrollRow)
-        positions,headers=view.positions,view.headers
+    local bank=w==self.vault
+    local positions,headers,height=self:Layout(list,grouped,bank and self.bankColumns)
+    if not w.archive then self:UpdateBagStrip(w,list,query) end
+    if bank then
         x,y=(w:GetWidth()-self.bankGridWidth)/2,92
-        height=self:UpdateVault(w,view,query,x,y)
+        height=math.max(height,37)+y+self:UpdateVault(w,query)
+    elseif w.archive then
+        -- Keep paging controls stationary even on an empty or partial page.
+        height=y+6*42-5+80
     else
-        positions,headers,height=self:Layout(list,grouped)
-        if pack then self:UpdateBagStrip(w,list,query) end
-        if w.archive then
-            -- Keep paging controls stationary even on an empty or partial page.
-            height=y+6*42-5+80
-        else
-            height=math.max(height,37)+y+12+w.money:GetHeight()
-            w.specialBags={}
-        end
+        height=math.max(height,37)+y+12+w.money:GetHeight()
+        w.specialBags={}
     end
     fit(w,height)
     if w.rockBackdrop then w.rockBackdrop:SyncSize(w:GetWidth(),height) end
@@ -287,7 +281,6 @@ function I:Render(w,list)
         w.headers[i]=h
         h:ClearAllPoints()
         h:SetPoint("TOPLEFT",w,"TOPLEFT",x,-y-group.y)
-        if w==self.vault then h:SetWidth(self.bankGridWidth) h:SetHeight(16) h:SetJustifyH("LEFT") end
         h:SetText(group.text)
         h:Show()
     end
