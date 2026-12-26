@@ -49,6 +49,7 @@ media/tex/actionbars/page_down_pushed.tga
 media/tex/actionbars/page_up_highlight.tga
 media/tex/actionbars/page_up_normal.tga
 media/tex/actionbars/page_up_pushed.tga
+media/tex/actionbars/profile-dropdown.blp
 media/tex/actionbars/uiactionbariconframehighlight.tga
 media/tex/assist/Arrow.tga
 media/tex/assist/Arrow1.tga

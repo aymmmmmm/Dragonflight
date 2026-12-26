@@ -147,6 +147,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     ui_suites = [Path('tests/ui_' + name + '.lua') for name in ('interaction', 'edit_modes', 'roster', 'settings', 'layout', 'typography', 'mail', 'trade', 'panels', 'social', 'layers', 'inventory', 'character', 'talents')]
     ui_suites.append(Path('tests/raid_dragon.lua'))
     ui_suites.append(Path('tests/ui_bag_micro.lua'))
+    ui_suites.extend([Path('tests/actionprofiles.lua'), Path('tests/ui_actionprofiles.lua')])
     ui_suites.append(Path('tests/event_safety.lua'))
     ui_suites.append(Path('tests/event_retention.lua'))
     ui_suites.append(Path('tests/ui_merchant.lua'))

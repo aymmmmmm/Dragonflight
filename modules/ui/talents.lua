@@ -488,6 +488,7 @@ DFUI:NewMod("Talents", 1, function()
         frame.nextPlanBtn = nextPlanBtn
         frame.resetBtn = resetBtn
 
+        local actions = DFUI.ActionProfiles.Attach(frame, DFUI, FOOTER_Y)
         local function SelectMode(mode)
             if not planData or not frame:IsVisible() then return end
             if learnMode==mode then Update(); return end
@@ -500,6 +501,7 @@ DFUI:NewMod("Talents", 1, function()
             planLabel[fn](planLabel)
             nextPlanBtn[fn](nextPlanBtn)
             resetBtn[fn](resetBtn)
+            if planned then actions:Hide() else actions:Show() end
             Update()
         end
         learnedTab:SetScript("OnClick", function() SelectMode("learned") end)

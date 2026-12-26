@@ -5,9 +5,9 @@
 ## Notes-zhCN: 巨龙时代 UI 中文版 (Turtle WoW 1.18.1)
 ## Version: 2.1
 ## Author: Guzruul - Reforged by Stormhand
-## SavedVariables: DFUI_PROFILES, DFUI_DB_SETUP, DFUI_BUGS, DFUI_HealthDB, DFUI_TrainerSpells, DFUI_ShieldDB, DFUI_PredictDB, DFUI_TweaksMigration, DFUI_NameplateMigration, DFUI_PlatesAccount, DFUI_InventoryDB
+## SavedVariables: DFUI_PROFILES, DFUI_DB_SETUP, DFUI_BUGS, DFUI_HealthDB, DFUI_TrainerSpells, DFUI_ShieldDB, DFUI_PredictDB, DFUI_TweaksMigration, DFUI_NameplateMigration, DFUI_PlatesAccount, DFUI_InventoryDB, DFUI_ActionLayouts
 ## OptionalDeps: pfQuest, pfQuest-turtle
-## SavedVariablesPerCharacter: DFUI_CUR_PROFILE, DFUI_FRAMEPOS, DFUI_ChatHistory, DFUI_PlatesCharacter, DFUI_CharacterDB, DFUI_SettingsHistory, DFUI_MeterDB
+## SavedVariablesPerCharacter: DFUI_CUR_PROFILE, DFUI_FRAMEPOS, DFUI_ChatHistory, DFUI_PlatesCharacter, DFUI_CharacterDB, DFUI_SettingsHistory, DFUI_MeterDB, DFUI_TalentBars
 
 # CORE
 core\core.lua
@@ -54,6 +54,9 @@ libs\libabsorb.lua
 # MODULES
 modules\bars\bars.lua
 modules\bars\actioninfo.lua
+modules\bars\profiles.lua
+modules\bars\talentswitch.lua
+modules\bars\profilepanel.lua
 modules\bars\macrotools.lua
 modules\bars\range.lua
 modules\bars\orbs.lua
