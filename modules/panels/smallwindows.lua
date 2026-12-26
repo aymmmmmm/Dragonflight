@@ -139,113 +139,177 @@ DFUI.Tweaks:Login(function()
         f.dfSmallTip=true
     end
     DFUI.StyleSmallTooltip=tooltip
-    -- 10.1 ChatFrameEditBoxTemplate. Keep the two sets of caps and tiled
-    -- middles in lockstep. The edit box, not its backdrop, owns the height.
-    local function chatInput(f)
-        local baseHeight=f:GetHeight()
-        local normal,focus={},{}
-        for i,k in ipairs({"L","M","R"}) do
-            normal[i]=part(f,"chat"..k)
-            focus[i]=part(f,"focus"..k,"BORDER")
-            if not normal[i] or not focus[i] then
-                for _,set in ipairs({normal,focus}) do
-                    for _,t in ipairs(set) do t:Hide() end
-                end
-                return
-            end
-        end
-        for _,set in ipairs({normal,focus}) do
-            local l,m,r=set[1],set[2],set[3]
-            l:SetWidth(32) r:SetWidth(32)
-            l:SetPoint("LEFT",f,"LEFT",0,0)
-            r:SetPoint("RIGHT",f,"RIGHT",0,0)
-            m:SetPoint("TOPLEFT",l,"TOPRIGHT",0,0)
-            m:SetPoint("BOTTOMRIGHT",r,"BOTTOMLEFT",0,0)
-        end
-        local function tint(edit)
-            if edit~=f then return end
-            local header=ChatFrameEditBoxHeader
-            if not header or not header.GetTextColor then return end
-            local r,g,b=header:GetTextColor()
-            if r then for _,t in ipairs(focus) do t:SetVertexColor(r,g,b) end end
-        end
-        local function focused()
-            tint(f)
-            for _,t in ipairs(focus) do t:Show() end
-        end
-        local function blur()
-            for _,t in ipairs(focus) do t:Hide() end
-        end
-        local applied,lastFont,lastHeader
-        local function tile()
-            local repeats=math.max(1,(f:GetWidth() or 0)-64)/32
-            normal[2]:SetTexCoord(0,repeats,0,1)
-            focus[2]:SetTexCoord(0,repeats,0,1)
-        end
-        local function layout()
-            local _,font=f:GetFont()
-            local header=ChatFrameEditBoxHeader
-            local _,label
-            if header then _,label=header:GetFont() end
-            lastFont,lastHeader=font,label
-            -- ChatFontNormal is 14 in both 10.1 Chinese alphabets. Preserve
-            -- the 32x32 original end caps at that size, including focus.
-            local glyph=math.ceil(math.max(font or 0,label or 0))
-            local height=glyph<=14 and 32 or 2*(glyph+4)
-            if header then
-                header:SetHeight(math.max(14,label or 0))
-                header:SetJustifyV("MIDDLE")
-            end
-            if applied and f:GetHeight()~=applied then baseHeight=f:GetHeight() end
-            applied=math.max(baseHeight or 0,height)
-            if f:GetHeight()~=applied then f:SetHeight(applied) end
-            for _,set in ipairs({normal,focus}) do
-                set[1]:SetHeight(height) set[3]:SetHeight(height)
-            end
-            tile()
+    -- 10.1 InputBoxTemplate: two fixed caps and a stretched middle.
+    local function input(f,height)
+        if not f or f.dfSmallInput then return end
+        local l,m,r=part(f,"editL"),part(f,"editM"),part(f,"editR")
+        if not (l and m and r) then
+            if l then l:Hide() end
+            if m then m:Hide() end
+            if r then r:Hide() end
+            return
         end
         regions(f,function(t,p)
-            if string.find(p,"ui-chatinputborder-",1,true) then t:Hide() end
+            if string.find(p,"ui-inputbox-",1,true) or string.find(p,"ui-chatinputborder-",1,true) then t:Hide() end
         end)
-        blur()
-        if ChatFrameEditBoxHeader then
-            ChatFrameEditBoxHeader:ClearAllPoints()
-            ChatFrameEditBoxHeader:SetPoint("LEFT",f,"LEFT",15,0)
+        local h=height or 20
+        size(l,8,h) size(r,8,h) m:SetHeight(h)
+        l:SetPoint("LEFT",f,"LEFT",0,0) r:SetPoint("RIGHT",f,"RIGHT",0,0)
+        m:SetPoint("LEFT",l,"RIGHT",0,0) m:SetPoint("RIGHT",r,"LEFT",0,0)
+        f.dfSmallInput=true
+        return l,m,r
+    end
+
+    local function chatInput(f)
+        -- Keep the native edit area and cursor. Only the backing is slimmer.
+        local left,middle,right=input(f,24)
+        if not left then return end
+        local baseHeight=f:GetHeight()
+        local header=ChatFrameEditBoxHeader
+        -- Give the label its own draw surface outside the edit text's insets.
+        -- Keep the native Header intact for ChatEdit_UpdateHeader and other addons.
+        local layer=CreateFrame("Frame",nil,f)
+        layer:SetAllPoints(f)
+        layer:SetFrameLevel(f:GetFrameLevel()+1)
+        layer:EnableMouse(false)
+        local prefix=layer:CreateFontString(nil,"OVERLAY","ChatFontNormal")
+        prefix:SetPoint("LEFT",layer,"LEFT",15,0)
+        prefix:SetJustifyH("LEFT")
+        prefix:SetJustifyV("MIDDLE")
+        f.dfChatPrefix=prefix
+
+        local function span()
+            -- FloatingChatFrame.xml starts at width 5 and stretches between anchors.
+            local l,r=f:GetLeft(),f:GetRight()
+            if l and r and r>l then return r-l end
+            return f:GetWidth() or 0
+        end
+        local function target()
+            if f.chatType=="WHISPER" then return f.tellTarget end
+            if f.chatType=="CHANNEL" then return f.channelTarget end
+        end
+        -- Use the same destination as ChatEdit_SendText. A nonempty Header can
+        -- still describe the previous whisper or a channel we have just left.
+        local function channelText(kind,to,fmt,native)
+            if kind=="WHISPER" then
+                if not to or to=="" then return "" end
+                return fmt and string.format(fmt,to) or to..": "
+            elseif kind=="CHANNEL" then
+                if not to then return "" end
+                local id,name,instance=GetChannelName(to)
+                if not name or not id or id==0 then return "["..to.."] ",nil,true end
+                if instance and instance>0 then name=name.." "..instance end
+                return string.format(fmt or "[%d. %s]: ",id,name),"CHANNEL"..id
+            elseif kind=="SAY" or kind=="PARTY" or kind=="RAID" or kind=="GUILD" then
+                if fmt then return fmt end
+                local label=_G["CHAT_MSG_"..kind]
+                return label and label..": " or native or ""
+            elseif kind=="EMOTE" and fmt then
+                return string.format(fmt,UnitName("player"))
+            end
+            if native and native~="" then return native end
+            return fmt or ""
+        end
+        local lastText,lastType,lastTarget,lastSpan,inset,retry
+        local function syncHeader()
+            lastText=header and header:GetText()
+            lastType,lastTarget,lastSpan=f.chatType,target(),span()
+            local fmt=lastType and _G["CHAT_"..lastType.."_SEND"]
+            if fmt and (string.find(fmt,"^%s*:?%s*$") or string.find(fmt,"^%s*：%s*$")) then fmt=nil end
+            local text,key,pending=channelText(lastType,lastTarget,fmt,lastText)
+            if text=="" then
+                retry,inset=false,nil
+                prefix:Hide()
+                if header then header:SetAlpha((lastType=="WHISPER" or lastType=="CHANNEL") and 0 or 1) end
+                f:SetTextInsets(15,13,0,0)
+                return
+            end
+            local path,points,flags=(header or f):GetFont()
+            if path and points then prefix:SetFont(path,points,flags or "") end
+            local info=ChatTypeInfo and ChatTypeInfo[key or lastType]
+            if info and info.r then
+                prefix:SetTextColor(info.r,info.g,info.b)
+            elseif header and header.GetTextColor then
+                local r,g,b=header:GetTextColor()
+                prefix:SetTextColor(r,g,b)
+            end
+            -- Never truncate against a placeholder width. Measure unconstrained
+            -- text before assigning explicit bounds to the visible label.
+            local limit=lastSpan>15+13 and math.floor(lastSpan/2) or nil
+            prefix:SetWidth(0)
+            prefix:SetHeight(f:GetHeight())
+            prefix:SetText(text)
+            prefix:Show()
+            local width=prefix:GetStringWidth() or 0
+            if width<=0 then width=DFUI.MeasureWidth(text,prefix) end
+            if limit and width>limit then
+                local tail=""
+                if fmt then
+                    local _,_,ending=string.find(fmt,"%%s([^%%]*)$")
+                    if ending and ending~="" and string.sub(text,-string.len(ending))==ending then
+                        tail=ending
+                        text=string.sub(text,1,string.len(text)-string.len(tail))
+                    end
+                end
+                local short=DFUI.TruncateToWidth(text,limit-DFUI.MeasureWidth(tail,prefix),prefix)
+                if short=="" then text=DFUI.TruncateToWidth(text,limit,prefix)
+                else text=short..tail end
+                prefix:SetText(text)
+                width=DFUI.MeasureWidth(text,prefix)
+            end
+            retry=pending or not limit or width<=0
+            local reserved=width>0 and math.ceil(width)+2 or limit or 0
+            prefix:SetWidth(reserved)
+            -- If only the native label can be measured, leave it visible until
+            -- the replacement is ready. Never reveal a stale recipient.
+            if header then
+                local native=width<=0 and lastText==text and (header:GetWidth() or 0)>0
+                if native then
+                    prefix:Hide()
+                    reserved=math.ceil(header:GetWidth())+2
+                end
+                header:SetAlpha(native and 1 or 0)
+            end
+            inset=15+reserved
+            f:SetTextInsets(inset,13,0,0)
+        end
+        local applied,lastFont,lastHeader,lastPath,lastFlags,lastScale
+        local function layout(onlyChanged)
+            local _,font=f:GetFont()
+            local path,label,flags=(header or f):GetFont()
+            local scale=f:GetEffectiveScale()
+            if onlyChanged and font==lastFont and label==lastHeader and path==lastPath
+                and flags==lastFlags and scale==lastScale then
+                local current=f.GetTextInsets and f:GetTextInsets()
+                if retry or lastType~=f.chatType or lastTarget~=target() or lastSpan~=span()
+                    or lastText~=(header and header:GetText())
+                    or (inset and current and math.abs(current-inset)>.5) then syncHeader() end
+                return
+            end
+            lastFont,lastHeader,lastPath,lastFlags,lastScale=font,label,path,flags,scale
+            local height=math.max(24,math.ceil(math.max(font or 0,label or 0))+10)
+            if applied and f:GetHeight()~=applied then baseHeight=f:GetHeight() end
+            applied=math.max(baseHeight or 0,32,height)
+            if f:GetHeight()~=applied then f:SetHeight(applied) end
+            left:SetHeight(height) middle:SetHeight(height) right:SetHeight(height)
+            syncHeader()
         end
         if f.SetClampedToScreen then f:SetClampedToScreen(true) end
         layout()
-        HookScript(f,"OnShow",layout)
-        -- Font settings can change during composition without a resize.
-        -- Only observe visible edits and never rebind focus or rewrite text.
+        HookScript(f,"OnShow",function() layout() end)
+        -- Fonts can change while composing. Never write the edit text or focus.
         local elapsed=0
         HookScript(f,"OnUpdate",function()
             elapsed=elapsed+(tonumber(arg1) or 0)
             if elapsed<.1 then return end
             elapsed=0
-            local _,font=f:GetFont()
-            local _,label
-            if ChatFrameEditBoxHeader then _,label=ChatFrameEditBoxHeader:GetFont() end
-            if lastFont~=font or lastHeader~=label then layout() end
+            layout(true)
         end)
-        HookScript(f,"OnSizeChanged",tile)
-        HookScript(f,"OnEditFocusGained",focused)
-        HookScript(f,"OnEditFocusLost",blur)
-        HookScript(f,"OnHide",blur)
-        N:After(_G,"ChatEdit_UpdateHeader",tint)
-        f.dfSmallInput=true
-    end
-    local function input(f)
-        if not f or f.dfSmallInput then return end
-        local l,m,r=part(f,"editL"),part(f,"editM"),part(f,"editR")
-        if not (l and m and r) then return end
-        regions(f,function(t,p)
-            if string.find(p,"ui-inputbox-",1,true) or string.find(p,"ui-chatinputborder-",1,true) then t:Hide() end
+        HookScript(f,"OnSizeChanged",syncHeader)
+        HookScript(f,"OnEditFocusGained",syncHeader)
+        N:After(_G,"ChatEdit_UpdateHeader",function(edit)
+            if edit==f then syncHeader() end
         end)
-        local w,h=8,20
-        size(l,w,h) size(r,w,h) m:SetHeight(h)
-        l:SetPoint("LEFT",f,"LEFT",0,0) r:SetPoint("RIGHT",f,"RIGHT",0,0)
-        m:SetPoint("LEFT",l,"RIGHT",0,0) m:SetPoint("RIGHT",r,"LEFT",0,0)
-        f.dfSmallInput=true
     end
     function DFUI.StyleSmallURL(f)
         dialog(f)

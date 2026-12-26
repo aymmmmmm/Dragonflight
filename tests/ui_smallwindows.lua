@@ -8,11 +8,24 @@ local call=assert(loadstring(string.sub(code,1,assert(string.find(code,"DFUI.gui
 DFUI:InitTempDB()
 local old=CreateFrame
 local made={}
+local pendingGlyphs=false
+local function chatWidth(fs)
+    if pendingGlyphs then return 0 end
+    local _,glyphs=string.gsub(fs:GetText(),"[^\128-\191]","")
+    return glyphs*fs.fontSize
+end
 function CreateFrame(kind,name,parent,template)
     local f=old(kind,name,parent)
     table.insert(made,f)
     f.parts={}
     function f:GetRegions() return unpack(self.parts) end
+    if kind=="FontString" then
+        local previous=f.GetStringWidth
+        function f:GetStringWidth()
+            if self.fontPath=="chat-test" or self.fontPath=="chat-new" then return chatWidth(self) end
+            return previous(self)
+        end
+    end
     function f:GetObjectType() return self.kind end
     function f:SetTexture(p) self.path=p return true end
     function f:GetTexture() return self.path end
@@ -20,6 +33,10 @@ function CreateFrame(kind,name,parent,template)
     function f:SetVertexColor(...) self.tint=arg end
     function f:SetTextColor(...) self.color=arg end
     function f:SetTextInsets(...) self.insets=arg end
+    function f:GetTextInsets() if self.insets then return unpack(self.insets) end end
+    function f:SetAllPoints(owner) self.allPoints=owner end
+    function f:SetFrameLevel(level) self.level=level end
+    function f:EnableMouse(enabled) self.mouse=enabled end
     function f:SetScrollChild(child) self.child=child end
     function f:SetVerticalScroll(y) self.scroll=y end
     function f:GetVerticalScroll() return self.scroll end
@@ -101,9 +118,58 @@ local chat=ChatFrameEditBox:CreateTexture("ChatFrameEditBoxLeft")
 ChatFrameEditBox.fontSize=14
 ChatFrameEditBox:SetHeight(32)
 local header=CreateFrame("FontString","ChatFrameEditBoxHeader",ChatFrameEditBox)
-function header:GetTextColor() return .4,.9,.2 end
+ChatFrameEditBox:CreateTexture("ChatFrameEditBoxRight"):SetTexture("Interface\\ChatFrame\\UI-ChatInputBorder-Right")
+ChatFrameEditBox:CreateTexture():SetTexture("Interface\\ChatFrame\\UI-ChatInputBorder-Right")
+local focusLost=function() end
+ChatFrameEditBox:SetScript("OnEditFocusLost",focusLost)
+ChatFrameEditBox:SetPoint("BOTTOM",UIParent,"BOTTOM",0,80)
+header:SetFont("chat-test",14)
+function header:GetTextColor()
+    if self.color then return unpack(self.color) end
+    return .4,.9,.2
+end
+-- The native header has text but no usable bounds.
+function header:GetStringWidth() return 0 end
+function header:GetWidth() return 0 end
+CHAT_SAY_SEND="说： "
+CHAT_RAID_SEND="团队： "
+CHAT_PARTY_SEND="小队： "
+CHAT_GUILD_SEND="公会： "
 local updates=0
-function ChatEdit_UpdateHeader(f) updates=updates+1 end
+local nativeHeader,nativeChat
+CHAT_WHISPER_SEND="告诉%s： "
+CHAT_CHANNEL_SEND="[%d. %s]： "
+local world="世界"
+function GetChannelName(to)
+    if to==4 or to=="4" or to=="world" then return 4,world,0 end
+    if to==2 or to=="2" then return 2,"综合",1 end
+    return 0,nil,0
+end
+do
+    local file=io.open(stock.."/ChatFrame.lua","r")
+    if file then
+        local s=file:read("*a") file:close()
+        local i=assert(string.find(s,"function ChatEdit_GetLastTellTarget(",1,true))
+        local j=assert(string.find(s,"function ChatMenu_SetChatType(",i,true))
+        local env={format=string.format,CHAT_WHISPER_SEND=CHAT_WHISPER_SEND,CHAT_CHANNEL_SEND=CHAT_CHANNEL_SEND,
+            ChatTypeInfo={SAY={r=.4,g=.9,b=.2},WHISPER={r=1,g=.5,b=1},CHANNEL4={r=1,g=.7,b=.5},
+                RAID={r=1,g=.5,b=0},PARTY={r=.67,g=.67,b=1},GUILD={r=.25,g=1,b=.25}},
+            GetChannelName=GetChannelName,strlen=string.len,strsub=string.sub,strupper=string.upper,
+            gsub=string.gsub,NUM_REMEMBERED_TELLS=2,SLASH_CHANNEL1="/c",SLASH_SAY1="/s",
+            SLASH_PARTY1="/p",SLASH_RAID1="/团队",SLASH_WHISPER1="/w",SLASH_GUILD1="/g",SLASH_REPLY1="/r"}
+        env.ChatTypeInfo.REPLY={}
+        env.ChatTypeInfo.CHANNEL={}
+        env._G=setmetatable(env,{__index=_G})
+        local run=assert(loadstring(string.sub(s,i,j-1)))
+        setfenv(run,env) run()
+        nativeHeader=env.ChatEdit_UpdateHeader
+        nativeChat=env
+    end
+end
+function ChatEdit_UpdateHeader(f)
+    updates=updates+1
+    if nativeHeader then nativeHeader(f) end
+end
 local splitBG=StackSplitFrame:CreateTexture()
 local coinBG=CoinPickupFrame:CreateTexture()
 coinBG:SetTexture("Interface\\MoneyFrame\\UI-MoneyFrame")
@@ -327,16 +393,159 @@ for _,unit in ipairs({1,100,10000}) do
     assert(coinAmount==2*unit and wallet.hasPickup==0)
 end
 local parts=ChatFrameEditBox.parts
-assert(table.getn(parts)==7 and parts[2]:GetHeight()==32 and parts[3].hidden)
-assert(header.x==15 and header:GetHeight()==14 and header.jv=="MIDDLE")
-call(ChatFrameEditBox,"OnEditFocusGained")
-ChatEdit_UpdateHeader(ChatFrameEditBox)
-assert(updates==1 and not parts[3].hidden and parts[5].tint[2]==.9)
+local function checkInput(height)
+    assert(table.getn(parts)==6 and parts[1].hidden and parts[2].hidden and parts[3].hidden)
+    for i,key in ipairs({"editL","editM","editR"}) do
+        local t,uv=parts[i+3],DFUI.SmallWindowArt[key]
+        asset(t,key)
+        assert(not t.hidden and t:GetHeight()==height and uv[1]=="3281887")
+        for j=1,4 do assert(t.uv[j]==uv[j+1]) end
+    end
+    assert(parts[4]:GetWidth()==8 and parts[6]:GetWidth()==8)
+    assert(ChatFrameEditBox.anchorPoint=="BOTTOM" and ChatFrameEditBox.y==80)
+end
+checkInput(24)
+assert(StaticPopup1EditBox.parts[1]:GetHeight()==20)
+do
+    local edit=ChatFrameEditBox
+    local prefix=assert(edit.dfChatPrefix)
+    local layer=prefix:GetParent()
+    assert(layer:GetParent()==edit and layer.allPoints==edit and layer.mouse==false)
+    assert(layer.level>edit:GetFrameLevel())
+    local function checkPrefix(expected)
+        assert(prefix:IsVisible() and prefix.anchorTarget==layer and prefix.x==15 and prefix.jh=="LEFT")
+        assert(prefix:GetText()==expected and header:GetAlpha()==0)
+        assert(prefix.width>=chatWidth(prefix) and prefix.height==edit:GetHeight())
+        assert(edit.insets[1]==17+math.ceil(chatWidth(prefix)) and edit.insets[2]==13)
+        assert(chatWidth(prefix)<=edit:GetWidth()/2)
+    end
+    edit.chatType="SAY"
+    call(edit,"OnEditFocusGained")
+    ChatEdit_UpdateHeader(edit)
+    assert(updates==1 and edit:GetScript("OnEditFocusLost")==focusLost)
+    checkPrefix("说： ")
+    checkInput(24)
+    -- FloatingChatFrame.xml declares width 5, with the usable span set by two anchors.
+    edit:SetWidth(5)
+    function edit:GetRight() return self:GetLeft()+300 end
+    call(edit,"OnShow")
+    assert(prefix:GetText()=="说： ","template width erased the prefix")
+    checkInput(24)
+    edit.GetRight=nil
+    call(edit,"OnShow")
+    assert(prefix:GetText()=="说： " and edit.insets[1]>17)
+    edit:SetWidth(300)
+    call(edit,"OnUpdate",.11)
+    checkPrefix("说： ")
+    edit:SetTextInsets(15,13,0,0)
+    call(edit,"OnUpdate",.11)
+    checkPrefix("说： ")
+    edit:SetText("打字输入")
+    edit.chatType="WHISPER" edit.tellTarget="LongRecipient"
+    ChatEdit_UpdateHeader(edit)
+    assert(string.find(prefix:GetText(),"^告诉.+…： $") and chatWidth(prefix)<=150)
+    assert(edit.tellTarget=="LongRecipient")
+    if nativeHeader then assert(header:GetText()=="告诉LongRecipient： " and prefix.color[2]==.5) end
+    edit.tellTarget="艾琳"
+    call(edit,"OnUpdate",.11)
+    assert(prefix:GetText()=="告诉艾琳： ","old whisper recipient still visible")
+    edit.tellTarget="LongRecipient"
+    edit:SetWidth(340) call(edit,"OnSizeChanged")
+    assert(chatWidth(prefix)>150 and chatWidth(prefix)<=170)
+    edit.chatType="CHANNEL" edit.channelTarget="world"
+    if not nativeHeader then header:SetText("[4. 世界]： ") end
+    ChatEdit_UpdateHeader(edit)
+    checkPrefix("[4. 世界]： ")
+    if nativeHeader then assert(edit.channelTarget==4 and edit.color[2]==.7) end
+    edit.channelTarget=2
+    call(edit,"OnUpdate",.11)
+    checkPrefix("[2. 综合 1]： ")
+    edit.channelTarget=4
+    world=nil
+    call(edit,"OnUpdate",.11)
+    checkPrefix("[4] ")
+    world="世界频道 · 艾泽拉斯冒险者"
+    call(edit,"OnUpdate",.11)
+    assert(string.find(prefix:GetText(),"^%[4%. .+…%]： $") and chatWidth(prefix)<=170)
+    header:SetFont("chat-new",24)
+    call(edit,"OnUpdate",.11)
+    assert(prefix.fontPath=="chat-new" and prefix.fontSize==24 and parts[4]:GetHeight()==34)
+    assert(edit:GetHeight()==34 and edit:GetText()=="打字输入" and updates==3)
+    world="世界"
+    header:SetFont("chat-test",14)
+    edit:SetWidth(300) call(edit,"OnSizeChanged")
+    edit.tellTarget="艾琳"
+    for _,row in ipairs({{"WHISPER","告诉艾琳： "},{"RAID","团队： "},
+        {"PARTY","小队： "},{"GUILD","公会： "},{"SAY","说： "}}) do
+        edit.chatType=row[1]
+        edit:SetText("")
+        if not nativeHeader then header:SetText("") end
+        ChatEdit_UpdateHeader(edit)
+        checkPrefix(row[2])
+        if nativeHeader then
+            assert(header:GetText()==row[2])
+            for i=1,3 do assert(edit.color[i]==prefix.color[i]) end
+        end
+        header:SetText(row[1]=="WHISPER" and "： " or "")
+        edit:SetText("打") call(edit,"OnEditFocusGained")
+        checkPrefix(row[2])
+        assert(edit:GetText()=="打" and edit.tellTarget=="艾琳")
+    end
+    pendingGlyphs=true
+    call(edit,"OnShow")
+    assert(edit.insets[1]==165 and prefix:GetText()=="说： ")
+    local previousWidth=header.GetWidth
+    function header:GetWidth() return 33 end
+    header:SetText("说： ")
+    call(edit,"OnUpdate",.11)
+    assert(header:GetAlpha()==1 and not prefix:IsShown() and edit.insets[1]==50)
+    header:SetText("公会： ")
+    call(edit,"OnUpdate",.11)
+    assert(header:GetAlpha()==0 and prefix:IsShown() and prefix:GetText()=="说： ")
+    header.GetWidth=previousWidth
+    pendingGlyphs=false
+    call(edit,"OnUpdate",.11)
+    checkPrefix("说： ")
+    local say,label=CHAT_SAY_SEND,CHAT_MSG_SAY
+    CHAT_SAY_SEND,CHAT_MSG_SAY="： ","说"
+    header:SetText("： ")
+    call(edit,"OnShow")
+    checkPrefix("说: ")
+    CHAT_SAY_SEND,CHAT_MSG_SAY=say,label
+    if nativeHeader then
+        -- Replay real commands through the hooked native path. No network or history.
+        local sent
+        nativeChat.ChatEdit_UpdateHeader=ChatEdit_UpdateHeader
+        nativeChat.SendChatMessage=function(body,kind,language,to) sent={body,kind,to} end
+        edit.lastTell={"艾琳","林风"}
+        for _,row in ipairs({{"/s","SAY","说： "},{"/g","GUILD","公会： "},
+            {"/团队","RAID","团队： "},{"/p","PARTY","小队： "},
+            {"/w 艾琳","WHISPER","告诉艾琳： ","艾琳"},{"/r","WHISPER","告诉艾琳： ","艾琳"},
+            {"/4","CHANNEL","[4. 世界]： ",4},{"/c world","CHANNEL","[4. 世界]： ",4}}) do
+            sent=nil
+            edit:SetText(row[1].." test")
+            nativeChat.ChatEdit_ParseText(edit,0)
+            assert(not sent and edit:GetText()=="test" and edit.chatType==row[2],row[1])
+            checkPrefix(row[3])
+            nativeChat.ChatEdit_SendText(edit,false)
+            assert(sent[1]=="test" and sent[2]==row[2] and sent[3]==row[4])
+            if row[1]=="/r" then
+                nativeChat.this=edit
+                nativeChat.ChatEdit_OnTabPressed()
+                checkPrefix("告诉林风： ")
+                assert(edit.tellTarget=="林风" and edit:GetText()=="test")
+            end
+        end
+        edit.chatType="SAY"
+        ChatEdit_UpdateHeader(edit)
+        log("PASS: native chat commands, reply, Tab, destinations, body, width, clipping and delayed measurements")
+    end
+end
 call(ChatFrameEditBox,"OnEditFocusLost")
-assert(parts[7].hidden and parts[5].hidden and not parts[4].hidden)
 ChatFrameEditBox.fontSize=20
 call(ChatFrameEditBox,"OnUpdate",.11)
-assert(parts[7]:GetHeight()==48 and parts[4].uv[2]==236/32 and table.getn(parts)==7)
+checkInput(30)
+assert(ChatFrameEditBox:GetHeight()==32)
 local ordered=0
 local owner={SplitStack=function(self,n) ordered=ordered+n end}
 local function splitTest()
@@ -515,15 +724,46 @@ do
     QuestWatch_Update()
     assert(shade:IsShown())
 end
+-- Locale fixtures exercise formatting and spacing, not the client's glyph metrics.
+local labels=({
+    zhCN={"说： ","告诉%s： ","团队： ","小队： ","公会： ","[%d. %s]： "},
+    zhTW={"說： ","告訴%s： ","團隊： ","小隊： ","公會： ","[%d. %s]： "},
+    enUS={"Say: ","Tell %s: ","Raid: ","Party: ","Guild: ","[%d. %s]: "},
+    deDE={"Sagen: ","Flüstern %s: ","Schlachtzug: ","Gruppe: ","Gilde: ","[%d. %s]: "},
+    esES={"Decir: ","Decir a %s: ","Banda: ","Grupo: ","Hermandad: ","[%d. %s]: "},
+    frFR={"Dire : ","À %s : ","Raid : ","Groupe : ","Guilde : ","[%d. %s] : "},
+    ruRU={"Сказать: ","Шепнуть %s: ","Рейд: ","Группа: ","Гильдия: ","[%d. %s]: "},
+    koKR={"일반: ","%s에게 귓속말: ","공격대: ","파티: ","길드: ","[%d. %s]: "}
+})[GetLocale()]
+local kinds={"SAY","WHISPER","RAID","PARTY","GUILD","CHANNEL"}
+for i,kind in ipairs(kinds) do _G["CHAT_"..kind.."_SEND"]=labels[i] end
+world="World"
+local edit=ChatFrameEditBox
+edit.tellTarget,edit.channelTarget="Ada",4
+edit:SetText("test")
+function edit:GetEffectiveScale() return UIParent:GetEffectiveScale() end
 local before=table.getn(made)
-dofile("tests/panel_matrix.lua")(log,"small-windows",function()
+dofile("tests/panel_matrix.lua")(log,"small-windows",function(w)
     verify()
     splitTest()
     local h=DFUI.tools.ScaledSize(14)
-    ChatFrameEditBox.fontSize=h
-    call(ChatFrameEditBox,"OnShow")
-    assert(parts[7]:GetHeight()==(h<=14 and 32 or 2*math.ceil(h+4)))
-    assert(parts[2]:GetHeight()==parts[7]:GetHeight() and ChatFrameEditBox:GetHeight()==parts[2]:GetHeight())
+    edit.fontSize=h
+    edit:SetWidth(math.floor(w/2))
+    header:SetFont("chat-test",h)
+    local prefix=edit.dfChatPrefix
+    for i,kind in ipairs(kinds) do
+        edit.chatType=kind
+        call(edit,"OnShow")
+        local expected=labels[i]
+        if kind=="WHISPER" then expected=string.format(expected,"Ada") end
+        if kind=="CHANNEL" then expected=string.format(expected,4,world) end
+        assert(prefix:GetText()==expected and prefix.fontSize==h and prefix:IsVisible(),kind)
+        assert(edit.insets[1]==17+math.ceil(chatWidth(prefix)) and edit.insets[2]==13)
+        assert(chatWidth(prefix)<=edit:GetWidth()/2 and edit:GetText()=="test")
+        assert(edit.channelTarget==4 and edit.tellTarget=="Ada" and header:GetAlpha()==0)
+    end
+    checkInput(math.max(24,math.ceil(h)+10))
+    assert(ChatFrameEditBox:GetHeight()==math.max(32,math.ceil(h)+10))
 end)
 assert(table.getn(made)==before)
 log("PASS: small windows",GetLocale(),DFUI_TEST_TOC)

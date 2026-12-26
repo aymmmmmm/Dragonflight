@@ -101,8 +101,9 @@ def main():
                      "CoinPickupFrame.lua", "LFT/LFT.lua")
             if all((args.framexml / name).is_file() for name in extra):
                 (stock / "LFT").mkdir()
-                if (args.framexml / "StaticPopup.lua").is_file():
-                    shutil.copyfile(args.framexml / "StaticPopup.lua", stock / "StaticPopup.lua")
+                for name in ("StaticPopup.lua", "ChatFrame.lua"):
+                    if (args.framexml / name).is_file():
+                        shutil.copyfile(args.framexml / name, stock / name)
                 for name in extra:
                     shutil.copyfile(args.framexml / name, stock / name)
                 suites += ("smallwindows", "smallwindows_fix")
