@@ -233,6 +233,41 @@ check("6 其他人的施法不被撤销",function()
     shown(18,"他人的新记录")
 end)
 
+check("6 换目标后收到上一个目标的抵抗",function()
+    begin()
+    press("Corruption") cast("P","M",100) send(L,"SPELLCAST_STOP")
+    now=now+1.5
+    select("N")
+    press("Corruption") cast("P","N",100) send(L,"SPELLCAST_STOP")
+    debuffs.N={100} aura("target")
+    combat("Your Corruption was resisted by Mob.")
+    shown(18,"新目标不受影响")
+    select("M") shown(.5,"恢复旧目标")
+end)
+check("6 同名不同 GUID 的抵抗无法归属时不撤销新目标",function()
+    begin()
+    names.N="Mob"
+    debuffs.N={100}
+    select("N")
+    press("Corruption") cast("P","N",100) send(L,"SPELLCAST_STOP")
+    now=now+1.5
+    select("M")
+    press("Corruption") cast("P","M",100) send(L,"SPELLCAST_STOP")
+    combat("Your Corruption was resisted by Mob.")
+    names.N="Other"
+    shown(18,"不能凭名字回滚当前目标")
+end)
+check("6 旧目标的抵抗不取消新目标的待确认施法",function()
+    begin()
+    press("Corruption") cast("P","M",100) send(L,"SPELLCAST_STOP")
+    now=now+1.5
+    select("N") press("Corruption")
+    combat("Your Corruption was resisted by Mob.")
+    local pending=L.pending[6]
+    send(L,"SPELLCAST_STOP")
+    assert(pending=="N","新目标待确认施法被误删")
+end)
+
 check("11 触发类增益过期后再次触发",function()
     now=now+100
     debuffs.M={} buffs.M={} select("M")
@@ -401,7 +436,7 @@ CastingBarFrame=CreateFrame("Frame")
 run("Cast")
 local bar=DFUI.castbar
 local update=bar:GetScript("OnUpdate")
-check("引导条在引导中忽略失败和打断事件",function()
+check("引导忽略无关失败，打断即时显示，确认仍在引导时恢复",function()
     assert(update)
     local setup=assert(upvalue(bar:GetScript("OnEvent"),"self") or upvalue(bar:GetScript("OnEvent"),"Setup"))
     local tint
@@ -413,16 +448,24 @@ check("引导条在引导中忽略失败和打断事件",function()
     local alpha=1
     function bar:SetAlpha(v) alpha=v end
     function bar:GetAlpha() return alpha end
+    fire(bar,"OnEvent",10000,"Drain","SPELLCAST_CHANNEL_START")
+    now=now+1 fire(bar,"OnUpdate",1)
+    fire(bar,"OnEvent",nil,nil,"SPELLCAST_INTERRUPTED")
+    assert(tint=="1,0,0" and setup.label==INTERRUPTED,"明确打断未立即显示")
+    fire(bar,"OnEvent",nil,nil,"SPELLCAST_CHANNEL_STOP")
+    assert(tint=="1,0,0" and setup.label==INTERRUPTED,"尾随停止把打断显示成成功")
     for _,ev in ipairs({"SPELLCAST_FAILED","SPELLCAST_INTERRUPTED"}) do
         fire(bar,"OnEvent",10000,"Drain","SPELLCAST_CHANNEL_START")
         local color=tint
         now=now+5 fire(bar,"OnUpdate",5)
         fire(bar,"OnEvent",nil,nil,ev)
-        assert(tint==color and setup.label=="Drain",ev.." 让引导条变成失败状态")
+        if ev=="SPELLCAST_FAILED" then assert(tint==color and setup.label=="Drain")
+        else assert(tint=="1,0,0" and setup.label==INTERRUPTED) end
         fire(bar,"OnEvent",4000,nil,"SPELLCAST_CHANNEL_UPDATE")
         now=now+1 fire(bar,"OnUpdate",1)
         assert(math.abs(fill-.3)<.01,ev.." 之后引导条不再更新："..fill)
-        -- 引导被真正打断时由 CHANNEL_STOP 结束
+        assert(tint==color and setup.label=="Drain","确认仍在引导后应恢复法术")
+        -- 正常结束显示成功
         fire(bar,"OnEvent",nil,nil,"SPELLCAST_CHANNEL_STOP")
         assert(fill==1 and tint=="0,1,0")
         for i=1,100 do now=now+.1 fire(bar,"OnUpdate",.1) end

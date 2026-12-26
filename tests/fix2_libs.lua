@@ -230,7 +230,10 @@ case("rank during cast",function()
         cast(R4)
         fire(P,"SPELLCAST_START",HEAL,2500)
         same(L:UnitGetIncomingHeals("player"),1200,"prediction")
+        local before=table.getn(sent)
         rejected()
+        same(L:UnitGetIncomingHeals("player"),1200,"prediction after rejected input")
+        same(table.getn(sent),before,"no premature Healstop")
         if logFirst then healedSelf(1300) end
         fire(P,"SPELLCAST_STOP")
         if not logFirst then healedSelf(1300) end

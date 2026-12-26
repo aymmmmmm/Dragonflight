@@ -424,6 +424,7 @@ local function newCastBar()
         local s = self.state
         local c = self.config
 
+        if event ~= "SPELLCAST_CHANNEL_UPDATE" then s.interruptedChannel = nil end
         if event == "SPELLCAST_START" then
             self:UpdateIcon(arg1)
             s.startTime = GetTime()
@@ -474,8 +475,12 @@ local function newCastBar()
             end
 
         elseif event == "SPELLCAST_FAILED" or event == "SPELLCAST_INTERRUPTED" then
-            -- 引导期间也会收到这两个事件，引导只由 SPELLCAST_CHANNEL_STOP 结束
-            if s.channeling then return end
+            -- 另一次尝试失败不结束引导。明确打断则立即提示，后续停止不能显示成功。
+            if s.channeling then
+                if event == "SPELLCAST_FAILED" then return end
+                s.interruptedChannel = self.spellName
+                s.channeling = false
+            end
             self:UpdateIcon(nil)
             if self.frame:IsShown() then
             s.currentProgress = 1
@@ -529,6 +534,15 @@ local function newCastBar()
 
         elseif event == "SPELLCAST_CHANNEL_UPDATE" then
             if self.frame:IsShown() then
+            -- 客户端仍报告正剩余时间时，恢复原引导及图标。
+            if s.interruptedChannel and arg1>0 and s.mode=="hold" then
+                self:UpdateIcon(s.interruptedChannel)
+                self:SetLabel(s.interruptedChannel)
+                self.barTexture:SetVertexColor(c.barColor.r, c.barColor.g, c.barColor.b)
+                self.frame:SetAlpha(1)
+                s.channeling, s.fadeOut, s.holdTime = true, false, 0
+            end
+            s.interruptedChannel = nil
             if not s.channeling then return end
             if arg1==0 then self:UpdateIcon(nil) end
             local origDur = s.endTime - s.startTime

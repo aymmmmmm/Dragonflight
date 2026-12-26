@@ -499,7 +499,9 @@ libpredict.sender:SetScript("OnEvent", function()
         end
 
     elseif event == "SPELLCAST_FAILED" or event == "SPELLCAST_INTERRUPTED" then
-        if event == "SPELLCAST_INTERRUPTED" or not calling then UnlockCast() end
+        -- 读条中再次按键被同步拒绝，原治疗仍在读条，不能向队友广播停止。
+        if event == "SPELLCAST_FAILED" and calling and locked.casting then return end
+        UnlockCast()
         if libpredict.sender.healing then
             libpredict:HealStop(player)
             -- 注意: 协议里停止消息是 "Healstop"(小写 s)。pfUI 发的是 "HealStop",

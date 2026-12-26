@@ -252,8 +252,25 @@ end
 -- a prior mouseover to populate libguid.guidMap.
 local snapshots,nextSweep={},0
 local snapshotInterval=.35
--- 玩家最近一次施法覆盖的记录，被抵抗、未命中或免疫时用它恢复
-local castUndo
+-- 战斗日志可能晚于下一次施法。两处计时共用同一条撤销记录，
+-- CAST 和 AURA_CAST 的先后顺序不影响保存的旧值。
+local recentCasts={}
+function libdebuff:CastUndo(guid,name,now)
+    local match
+    for i=table.getn(recentCasts),1,-1 do
+        local entry=recentCasts[i]
+        if now-entry.time>3 then
+            table.remove(recentCasts,i)
+        elseif entry.guid==guid and entry.effect==name then
+            if now-entry.time<1 then match=entry else table.remove(recentCasts,i) end
+        end
+    end
+    if match then return match end
+    local entry={guid=guid,effect=name,time=now,victim=UnitName(guid)}
+    table.insert(recentCasts,entry)
+    return entry
+end
+
 function libdebuff:CastEffect(guid,caster,id,name,rank,duration,exact)
     if not guid or guid=="" or not name or not duration or duration<=0 then return end
     -- Exact casts can be the only traffic while no plates are visible.
@@ -273,12 +290,11 @@ function libdebuff:CastEffect(guid,caster,id,name,rank,duration,exact)
     records[name]=record
     local undo,first
     if owner=="player" then
-        undo=castUndo
-        -- UNIT_CASTEVENT 和 AURA_CAST 会先后报告同一次施法，保留最早的旧记录
-        first=not (undo and old and undo.record==old and now-undo.time<1)
+        undo=self:CastUndo(guid,name,now)
+        first=not old or undo.record~=old
         if first then
-            undo={guid=guid,effect=name,time=now,victim=UnitName(guid),old=not (old and old.input) and old or nil}
-            castUndo=undo
+            undo.old=not (old and old.input) and old or nil
+            undo.shown=nil
         end
         undo.record=record
     end
@@ -295,12 +311,18 @@ function libdebuff:CastEffect(guid,caster,id,name,rank,duration,exact)
     end
 end
 
--- 只撤销玩家刚才那一次施法：法术名和目标名都要与战斗记录一致
+-- 日志没有 GUID。同名目标均可能命中时不猜测，也不能清除另一目标的待确认输入。
 local function revertCast(effect,victim)
-    local undo,now=castUndo,GetTime()
-    if not undo or undo.effect~=effect or now-undo.time>3
-        or (victim and undo.victim and undo.victim~=victim) then return end
-    castUndo=nil
+    local undo,index,now=nil,nil,GetTime()
+    for i,entry in ipairs(recentCasts) do
+        if entry.record and entry.effect==effect and now-entry.time<=3
+            and (not victim or not entry.victim or entry.victim==victim) then
+            if undo then return nil,true end
+            undo,index=entry,i
+        end
+    end
+    if not undo then return end
+    table.remove(recentCasts,index)
     local function live(r)
         if r and r.start and r.start+(r.duration or 0)>now then return r end
     end
@@ -318,7 +340,7 @@ local function revertCast(effect,victim)
             end
         end
     end
-    if libdebuff.onCastReverted then libdebuff.onCastReverted(undo.guid,effect) end
+    if libdebuff.onCastReverted then libdebuff.onCastReverted(undo.guid,effect,undo.aura) end
     return undo.guid
 end
 
@@ -660,7 +682,7 @@ libdebuff:SetScript('OnEvent', function()
 
     elseif event=="PLAYER_ENTERING_WORLD" then
         pendingHit,wound=nil,nil
-        snapshots,castUndo={},nil
+        snapshots,recentCasts={},{}
         libdebuff.targetEffects,libdebuff.targetCast,libdebuff.debuffsByGuid=nil,nil,{}
         libdebuff:RemovePending()
     elseif event=="UPDATE_MOUSEOVER_UNIT" then
@@ -693,14 +715,22 @@ libdebuff:SetScript('OnEvent', function()
         end
         for _, msg in pairs(REMOVE_PENDING) do
             local effect, victim = cmatch(arg1, msg)
-            local reverted = effect and not KEEPS_AURA[msg] and revertCast(effect,victim)
-            if effect and libdebuff.finisher and libdebuff.finisher.effect==effect then
+            local reverted,ambiguous
+            if effect and not KEEPS_AURA[msg] then
+                reverted,ambiguous=revertCast(effect,victim)
+                if ambiguous then return end
+            end
+            local pending=libdebuff.pending
+            if effect and libdebuff.finisher and libdebuff.finisher.effect==effect
+                and (not reverted or libdebuff.finisher.guid==reverted) then
                 libdebuff.finisher=nil
             end
-            if effect and libdebuff.pending[3] == effect then
+            if effect and pending[3]==effect and (not reverted or pending[6]==reverted)
+                and (KEEPS_AURA[msg] or not victim or pending[1]==victim) then
                 libdebuff:RemovePending()
                 return
-            elseif effect and lastSpell and lastSpell.startOld and lastSpell.effect == effect then
+            elseif effect and lastSpell and lastSpell.effect==effect
+                and (not reverted or lastSpell.guid==reverted) and lastSpell.startOld then
                 libdebuff:RevertLastAction()
                 return
             elseif reverted and lastSpell and lastSpell.effect==effect and lastSpell.guid==reverted then

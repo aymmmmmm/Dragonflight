@@ -181,11 +181,15 @@ case("10 Shift 点击玩家名插入纯名字",function()
     ChatFrameEditBox=CreateFrame("EditBox","ChatFrameEditBox")
     ChatFrameEditBox.IsVisible=function() return visible end
     ChatFrameEditBox.Insert=function(_,t) typed=typed..t end
+    ChatFrameEditBox.GetText=function() return typed end
     local C=DFUI.Tweaks.Chat
     for link,name in pairs({["player:Bob"]="Bob",["player:Alice:99"]="Alice",["player:小明"]="小明"}) do
         typed="/invite "
         assert(C:Click(link,"["..name.."]"))
         same(typed,"/invite "..name)
+        typed="hello "
+        assert(C:Click(link,"["..name.."]"))
+        same(typed,"hello |cffffffff|Hplayer:"..name.."|h["..name.."]|h|r")
     end
     -- 物品链接、未按 Shift 和输入框关闭时交给原版处理。
     typed=""

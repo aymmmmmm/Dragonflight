@@ -382,15 +382,14 @@ local function at(orb,pos)
     equal(p[1],pos.point,"球的锚点")
     assert(math.abs(p[4]*s-pos.ox)<.001 and math.abs(p[5]*s-pos.oy)<.001,"球的偏移 "..p[4].."，"..p[5])
 end
-local function reset(orbs,layouts)
+local function reset(layouts)
     DFUI_FRAMEPOS={DFUI_HealthOrb=health,DFUI_ManaOrb=mana}
     DFUI_CUR_PROFILE={__layouts=layouts}
-    DFUI.tempDB.Orbs.positionsChecked=orbs
     DFUI.tempDB.Orbs.enabled=true
 end
 case("15 编辑器保存的血球位置每次进入世界都保留",function()
     for _,first in ipairs({false,true}) do
-        reset(true)
+        reset()
         local b=enter(first)
         for zone=1,3 do
             fire(b,"PLAYER_ENTERING_WORLD")
@@ -408,22 +407,25 @@ case("15 编辑器保存的血球位置每次进入世界都保留",function()
         equal(DFUI_PROFILES.Default._FramePos.DFUI_ManaOrb.oy,54,"存档中的法力球位置")
     end
 end)
-case("15 旧版遗留位置只清理一次，当前编辑器登记过的位置保留",function()
-    reset(false)
-    enter()
-    equal(DFUI_FRAMEPOS.DFUI_HealthOrb,nil,"旧版遗留位置")
-    equal(DFUI_HealthOrb.pt[2],MainMenuBar,"没有保存位置时锚定到动作条")
-    equal(DFUI_HealthOrb.pt[4],45,"默认水平偏移")
-    DFUI:SaveTempDB()
-    equal(DFUI_PROFILES.Default.Orbs.positionsChecked,true,"清理标记")
-    DFUI_FRAMEPOS.DFUI_HealthOrb=health
+case("15 共享档案没有本角色的布局副本时保留坐标",function()
+    reset()
     enter()
     at(DFUI_HealthOrb,health)
+    at(DFUI_ManaOrb,mana)
+end)
+case("15 旧坐标由 Frames 迁移，无位置时跟随动作条",function()
+    reset()
+    DFUI_FRAMEPOS.DFUI_HealthOrb={x=10,y=20}
+    DFUI_FRAMEPOS.DFUI_ManaOrb=nil
+    enter()
+    assert(DFUI_FRAMEPOS.DFUI_HealthOrb.point,"未完成旧坐标迁移")
+    at(DFUI_HealthOrb,DFUI_FRAMEPOS.DFUI_HealthOrb)
     equal(DFUI_ManaOrb.pt[2],MainMenuBar,"未移动的法力球")
-    reset(false,{Default={positions={DFUI_HealthOrb={point="BOTTOM",ox=-333,oy=44}}}})
+    equal(DFUI_ManaOrb.pt[4],-45,"默认水平偏移")
+    reset({Default={positions={DFUI_HealthOrb={point="BOTTOM",ox=-333,oy=44}}}})
     enter()
     at(DFUI_HealthOrb,health)
-    equal(DFUI_FRAMEPOS.DFUI_ManaOrb,nil,"未登记的法力球位置")
+    at(DFUI_ManaOrb,mana)
 end)
 
 ---------------------------------------------------------------------------

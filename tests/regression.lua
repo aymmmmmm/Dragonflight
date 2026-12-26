@@ -960,7 +960,7 @@ do
     function ChatFrameEditBox:Insert(s) self.link=s end
     IsShiftKeyDown=function() return true end
     SetItemRef("player:Alice:99","[Alice]","LeftButton")
-    assert(ChatFrameEditBox.link=="Alice","Shift-click must insert the plain player name")
+    assert(ChatFrameEditBox.link=="|cffffffff|Hplayer:Alice|h[Alice]|h|r","Shift-click lost player hyperlink")
     IsShiftKeyDown=noop
     log("PASS: mixed URL, quest and player links, copy, delegation and replay")
     log("PASS: chat wheel, sticky whisper, font flags, centered edit box and reset")

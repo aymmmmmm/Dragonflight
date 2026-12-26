@@ -528,9 +528,6 @@ DFUI:NewMod("Auras", 2, function()
         return data and data.start + data.duration > GetTime()
     end
 
-    -- 玩家最近一次施法覆盖的计时，没有命中时恢复
-    local castUndo
-
     -- Record a duration for a spell on a target
     local function TrackDuration(targetGuid, spellId, durationSec, ownName)
         if not targetGuid or not spellId or not durationSec or durationSec <= 0 then return end
@@ -544,12 +541,12 @@ DFUI:NewMod("Auras", 2, function()
         local tex = CachedGetSpellIcon(spellId)
         local texKey = tex and "tex:" .. NormalizeTexture(tex)
         if ownName then
-            -- UNIT_CASTEVENT 和 AURA_CAST 报告同一次施法时，保留最早的旧计时
-            if not (castUndo and castUndo.data == spells[spellId] and data.start - castUndo.data.start < 1) then
-                castUndo = { guid = targetGuid, name = ownName, spellId = spellId, texKey = texKey,
+            local entry = libdebuff:CastUndo(targetGuid, ownName, data.start)
+            if not entry.aura or entry.aura.data ~= spells[spellId] then
+                entry.aura = { spellId = spellId, texKey = texKey,
                     old = spells[spellId], oldTex = texKey and spells[texKey] }
             end
-            castUndo.data = data
+            entry.aura.data = data
         end
         spells[spellId] = data
         if texKey then spells[texKey] = data end
@@ -1711,10 +1708,8 @@ DFUI:NewMod("Auras", 2, function()
     DFUI.RefreshTargetAuras = UpdateTargetAuras
 
     -- 玩家的施法被抵抗、未命中或免疫：恢复被它覆盖的计时并让目标框重画
-    libdebuff.onCastReverted = function(guid, name)
-        local undo = castUndo
-        if undo and undo.guid == guid and undo.name == name then
-            castUndo = nil
+    libdebuff.onCastReverted = function(guid, name, undo)
+        if undo then
             local spells = auraDurations[guid]
             if spells and spells[undo.spellId] == undo.data then spells[undo.spellId] = undo.old end
             if spells and undo.texKey and spells[undo.texKey] == undo.data then spells[undo.texKey] = undo.oldTex end

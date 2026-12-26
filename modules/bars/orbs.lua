@@ -4,7 +4,6 @@
 
 DFUI:NewDefaults("Orbs", {
     enabled = {false},
-    positionsChecked = {false},   -- 旧版遗留的球体位置已清理，之后保留编辑器保存的位置
     showOrbs = {true, "checkbox", nil, nil, "通用", 1, "显示血球/蓝球", nil, nil},
     orbScale = {0.6, "slider", {0.3, 1.5, 0.1}, "showOrbs", "通用", 2, "球体大小", nil, nil},
     orbAlpha = {1, "slider", {0.1, 1, 0.1}, "showOrbs", "通用", 3, "球体透明度", nil, nil},
@@ -186,23 +185,8 @@ DFUI:NewMod("Orbs", 6, function()
         return frames and frames.enabled and DFUI_FRAMEPOS and DFUI_FRAMEPOS[orb:GetName()]
     end
 
-    -- 早期版本的位置会盖过偏移滑条，每份档案只清理一次。
-    -- 当前编辑器保存时会在 __layouts 中登记同样的坐标，这些位置要保留。
-    local function DropLegacyPositions()
-        local db = DFUI.tempDB.Orbs
-        if db.positionsChecked then return end
-        db.positionsChecked = true
-        local layout = DFUI:ProfileLayout(DFUI_CUR_PROFILE[UnitName("player")] or "Default")
-        local known = type(layout) == "table" and type(layout.positions) == "table" and layout.positions or {}
-        for _, name in ipairs({"DFUI_HealthOrb", "DFUI_ManaOrb"}) do
-            local pos, saved = DFUI_FRAMEPOS[name], known[name]
-            if pos and not (type(saved) == "table" and pos.point and saved.point == pos.point
-                and saved.ox == pos.ox and saved.oy == pos.oy) then
-                DFUI_FRAMEPOS[name] = nil
-            end
-        end
-    end
-
+    -- 档案跨角色共享，旧版 x/y 坐标也由 Frames 统一迁移。
+    -- 不能因当前角色缺少 __layouts 副本而删除其他角色保存的位置。
     -- shared reposition function (used by callbacks and PLAYER_ENTERING_WORLD)
     local function RepositionOrbs()
         local db = DFUI.tempDB.Orbs
@@ -282,7 +266,6 @@ DFUI:NewMod("Orbs", 6, function()
 
     eventFrame:SetScript("OnEvent", function()
         if event == "PLAYER_ENTERING_WORLD" then
-            DropLegacyPositions()
             -- 动作条此时才创建，没有保存位置的球重新锚定到它
             RepositionOrbs()
             UpdatePowerColor()
