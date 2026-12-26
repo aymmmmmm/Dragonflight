@@ -48,7 +48,8 @@ DFUI:NewMod("Collector", 1, function()
 
     function Setup:IsValidButton(frame)
         local name = frame:GetName()
-        if not name or isQuestPin(name) or not frame:IsVisible() then return false end
+        -- 微菜单未接管时，电台的原生按钮及其菜单锚点留在小地图上。
+        if not name or name=="EBC_Minimap" or isQuestPin(name) or not frame:IsVisible() then return false end
         if frame:GetHeight() > 40 or frame:GetWidth() > 40 then return false end
         if not frame:IsObjectType("Button") and not frame:IsObjectType("Frame") then return false end
 

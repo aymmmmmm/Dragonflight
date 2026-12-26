@@ -15,6 +15,8 @@ function CreateFrame(kind,name,parent)
     function t:SetPoint(a,b,c,x,y) self.anchor=b self.x=x self.y=y end
     function t:SetWidth(w) self.w=w end
     function t:SetHeight(h) self.h=h end
+    function t:GetWidth() return self.w end
+    function t:GetHeight() return self.h end
     function t:SetTexture(path) self.path=path end
     function t:SetTexCoord(...) self.uv=arg end
     function t:GetRegions() end
@@ -71,6 +73,97 @@ level=10
 fireEvent("PLAYER_LEVEL_UP")
 assert(not low:IsShown() and TalentMicroButton:IsShown())
 log("PASS micro: low level, four gaps, optional buttons and level transition")
+
+-- Legacy EBC uses OnMouseUp. Octo later binds OnClick and turns the old
+-- dropdown's Show into a no-op. Counted calls alone cannot catch this.
+do
+    local button=DFUIEBCMicroButton
+    local oldWidth,oldHeight,oldScale=UIParent.GetWidth,UIParent.GetHeight,UIParent.GetEffectiveScale
+    function UIParent:GetWidth() return 1366 end
+    function UIParent:GetHeight() return 768 end
+    function UIParent:GetEffectiveScale() return .8 end
+    function button:GetEffectiveScale() return .4 end
+    function button:GetTop() return 50 end
+    function button:GetLeft() return 0 end
+    GameTooltip=CreateFrame("GameTooltip")
+    EBC_Minimap=CreateFrame("Button","EBC_Minimap")
+    EBC_Minimap:Hide()
+    EBCMinimapDropdown=CreateFrame("Frame","EBCMinimapDropdown")
+    EBCMinimapDropdown:SetWidth(205) EBCMinimapDropdown:SetHeight(130)
+    EBCMinimapDropdown:Hide()
+    local legacy=0
+    function ShowEBCMinimapDropdown()
+        legacy=legacy+1
+        if EBCMinimapDropdown:IsShown() then EBCMinimapDropdown:Hide() else EBCMinimapDropdown:Show() end
+    end
+    EBC_Minimap:SetScript("OnMouseUp",ShowEBCMinimapDropdown)
+    local function click()
+        this,arg1=button,"LeftButton"
+        button:GetScript("OnClick")()
+        assert(this==button and arg1=="LeftButton")
+    end
+    click()
+    assert(EBCMinimapDropdown:IsShown() and EBCMinimapDropdown.anchor==button)
+    click()
+    assert(not EBCMinimapDropdown:IsShown() and legacy==2)
+    EBCMinimapDropdown.Show=noop
+    local note=CreateFrame("FontString")
+    function note:GetObjectType() return "FontString" end
+    function note:GetText() return "No stations on air yet" end
+    local stopped=0
+    local function stop() stopped=stopped+1 OctoRadioRadial:Hide() end
+    EBC_Minimap:SetScript("OnClick",function()
+        assert(this==EBC_Minimap)
+        if not OctoRadioRadial then
+            local r=CreateFrame("Frame","OctoRadioRadial")
+            r:Hide()
+            function r:GetRegions() return note end
+            local off=CreateFrame("Button","OctoRadioBtn1",r)
+            function off:GetParent() return r end
+            off:SetWidth(120) off:SetHeight(22)
+            off.octoIsOff=true
+            off.label=off:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+            off.label:SetText("Off")
+            off:SetScript("OnClick",stop)
+        end
+        if OctoRadioRadial:IsShown() then OctoRadioRadial:Hide() else OctoRadioRadial:Show() end
+    end)
+    EBCMinimapDropdown.CheckButton1,EBCMinimapDropdown.CheckButton2={},{}
+    EBCMinimapDropdown.slider,EBCMinimapDropdown.MuteButton={},{}
+    EBCMinimapDropdown.dfRadioPanel=true
+    click()
+    assert(EBCMinimapDropdown:IsShown() and not OctoRadioRadial and EBCMinimapDropdown.Show==noop)
+    click()
+    assert(not EBCMinimapDropdown:IsShown() and legacy==2 and stopped==0)
+    EBCMinimapDropdown.slider=nil
+    click()
+    local r=assert(OctoRadioRadial,"DFUI did not open the Octo radio")
+    assert(r:IsShown() and r.anchor==button and legacy==2 and not EBCMinimapDropdown:IsShown())
+    assert(r.x==r.w/2+6-5 and r.y==6)
+    assert(OctoRadioBtn1.anchor==r and note.anchor==r and OctoRadioBtn1:GetScript("OnClick")==stop)
+    local total=table.getn(frames)
+    click()
+    assert(not r:IsShown() and stopped==0)
+    EBCMinimapDropdown,ShowEBCMinimapDropdown=nil,nil
+    menu.microSpacing(3)
+    assert(button:IsShown())
+    function button:GetTop() return 1536 end
+    function button:GetLeft() return 2712 end
+    click()
+    assert(r:IsShown() and table.getn(frames)==total and legacy==2)
+    assert(r.x==5-r.w/2-6 and r.y==-6)
+    OctoRadioBtn1:GetScript("OnClick")()
+    assert(stopped==1 and not r:IsShown())
+    EBC_Minimap:SetScript("OnClick",function() error("native radio error") end)
+    local success=pcall(click)
+    assert(not success and this==button)
+    EBC_Minimap=nil
+
+    UIParent.GetWidth,UIParent.GetHeight,UIParent.GetEffectiveScale=oldWidth,oldHeight,oldScale
+    menu.microSpacing(3)
+    assert(not button:IsShown())
+    log("PASS radio: legacy toggle, late Octo takeover, empty state, native Off, reuse and missing entry")
+end
 
 for i=0,3 do
     CreateFrame("Button","CharacterBag"..i.."Slot")

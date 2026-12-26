@@ -137,7 +137,7 @@
 ### 已知坑或限制
 
 - `switchColor` 假设 `Setup.buttons` 索引 2..11 存在并大量硬编码 TexCoord（micro.lua:431-618）；按钮顺序依赖 `ArrangeButtons` 插入逻辑。
-- 自建按钮（PvP/LFT/EBC）调用 `ShowTWBGQueueMenu`/`LFT_Toggle`/`ShowEBCMinimapDropdown` 等 Turtle/第三方全局函数，缺失时**点击行为待游戏内实证**。
+- PvP 和组队按钮分别调用 `ShowTWBGQueueMenu` 和 `LFT_Toggle`。广播按钮优先打开双频道 EBC，启用界面美化时使用[巨龙头像面板](small-windows.md#octo-广播)。旧版入口使用 `ShowEBCMinimapDropdown`。若缺少双频道控件且存在 Octo 入口，转交 `EBC_Minimap` 当前的 `OnClick`。两种入口都缺失时隐藏广播按钮。微菜单未启用时，小地图和按钮收纳模块保留原生广播入口。
 - NetStats / 延迟指示灯仅在按 CTRL+R（`ToggleFramerate`）后显示（micro.lua:325）。
 
 ---

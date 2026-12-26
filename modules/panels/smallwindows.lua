@@ -132,6 +132,7 @@ DFUI.Tweaks:Login(function()
         center:SetVertexColor(.09,.09,.12,1)
         f.dfSmallMenu=true
     end
+    DFUI.StyleSmallMenu=menu
     -- Preserve dynamic SetBackdropBorderColor calls (quality, reactions).
     local function tooltip(f)
         if not f or f.dfSmallTip then return end
@@ -316,10 +317,11 @@ DFUI.Tweaks:Login(function()
             if edit==f then syncHeader() end
         end)
     end
-    function DFUI.StyleSmallURL(f)
+    function DFUI.StyleSmallURL(f,edit)
+        edit=edit or f.editBox
         dialog(f)
-        input(f.editBox)
-        f.editBox:SetTextInsets(8,8,0,0)
+        input(edit)
+        edit:SetTextInsets(8,8,0,0)
     end
     for i=1,4 do
         local n="StaticPopup"..i
@@ -651,9 +653,187 @@ DFUI.Tweaks:Login(function()
             i=i+1
         end
     end
-    menu(EBCMinimapDropdown)
-    checkbox(EBCMinimapDropdownCheckButton1)
-    checkbox(EBCMinimapDropdownCheckButton2)
+    -- patch-4 / patch-9 共用双频道 EBC。原生按钮负责选台和声音，皮肤只跟读状态。
+    local function radioPanel(f)
+        if not f or not f.slider or not f.title or not f.title.text then return end
+        if f.dfRadioPanel then return true end
+        if not (f.CheckButton1 and f.CheckButton2 and f.RaidoText and f.RaidoText.text
+            and f.RaidoText2 and f.RaidoText2.text and f.MuteButton and f.VolText and f.VolText.text) then return end
+
+        local style,skin=DFUI.Typography,DFUI.gui.SettingsSkin
+        local labels=({
+            zhCN={"音量","加入电台 Discord","按 Ctrl+C 复制网址"},
+            zhTW={"音量","加入電臺 Discord","按 Ctrl+C 複製網址"},
+            deDE={"Lautstärke","Radio-Discord beitreten"},
+            frFR={"Volume","Discord de la radio"},
+            esES={"Volumen","Discord de la radio"},
+            ruRU={"Громкость","Войти в Discord радио"},
+            koKR={"음량","라디오 Discord 참여"},
+        })[GetLocale()] or {"Volume","Join the Radio Discord!"}
+        local art=DFUI:GetInfoOrCons("tex")
+        local profession=art.."panels\\df\\professions\\"
+        local function place(t,point,owner,anchor,x,y)
+            t:ClearAllPoints()
+            t:SetPoint(point,owner,anchor,x,y)
+        end
+        local height=f.discordBtn and 200 or 164
+        size(f,278,height)
+        f:SetBackdrop(nil)
+        f:EnableMouse(true)
+        local bg=DFUI.CreatePaperDollFrame(nil,f,278,height,1,0)
+        bg:SetPoint("TOPLEFT",f,"TOPLEFT",0,0)
+        f.dfRadioPanel=bg
+        local d=DFUI.ItemArt.Portrait(bg.portrait,"Interface\\Icons\\INV_Gizmo_GoblinBoomBox_01",56)
+        size(bg.portrait,d,d)
+        local hero=bg:CreateTexture(nil,"BORDER")
+        hero:SetTexture(profession.."bg_engineering.tga")
+        hero:SetPoint("TOPLEFT",bg,"TOPLEFT",3,-22)
+        hero:SetPoint("BOTTOMRIGHT",bg,"BOTTOMRIGHT",-4,6)
+        local crop=337*(height-28)/271
+        local top=1+(273-crop)*.53
+        hero:SetTexCoord(1/512,338/512,top/512,(top+crop)/512)
+        hero:SetAlpha(.94)
+        local shade=bg:CreateTexture(nil,"BORDER")
+        shade:SetTexture("Interface\\Buttons\\WHITE8X8")
+        shade:SetAllPoints(hero)
+        shade:SetGradientAlpha("HORIZONTAL",.06,.06,.05,.84,.08,.06,.04,.12)
+        local title=f.title.text
+        local titleSize=style.Fit(title:GetText(),192,style.face,style.title,"",style.small)
+        DFUI.StylePanelTitle(f,title,nil,{leftInset=47,centerY=11.5,size=titleSize})
+        title:SetText(DFUI.TruncateToWidth(title:GetText(),192,title))
+        bg.close=DFUI.CreateRedButton(f,"close",function() f:Hide() end,f)
+        local name=f:GetName()
+        if name and UISpecialFrames then
+            local found
+            for _,key in ipairs(UISpecialFrames) do if key==name then found=true break end end
+            if not found then table.insert(UISpecialFrames,name) end
+        end
+
+        -- 两个原生 CheckButton 的父级不同。统一相对面板定位，整行仍由原按钮命中。
+        local function station(button,label,y)
+            checkbox(button)
+            size(button,25,25)
+            place(button,"TOPLEFT",f,"TOPLEFT",26,-y-3)
+            button:SetHitRectInsets(-9,-210,-3,-3)
+            local hover=button:CreateTexture(nil,"HIGHLIGHT")
+            hover:SetTexture(art.."gui\\settings\\hover")
+            hover:SetPoint("CENTER",button,"LEFT",113,0)
+            size(hover,244,29)
+            local mark=CreateFrame("Frame",nil,f.title)
+            mark:SetFrameLevel(f.title:GetFrameLevel())
+            mark:SetPoint("CENTER",button,"LEFT",113,0)
+            size(mark,244,29)
+            local selected=mark:CreateTexture(nil,"BACKGROUND")
+            selected:SetTexture(art.."gui\\settings\\selected")
+            selected:SetAllPoints(mark)
+            for i,h in ipairs({6,11,8,13,5}) do
+                local bar=mark:CreateTexture(nil,"ARTWORK")
+                size(bar,2,h)
+                bar:SetPoint("BOTTOMLEFT",mark,"BOTTOMLEFT",208+4*i,8)
+                bar:SetTexture("Interface\\Buttons\\WHITE8X8")
+                bar:SetGradientAlpha("VERTICAL",.91,.61,.10,.92,1,.92,.66,.92)
+            end
+            local text=string.gsub(label:GetText() or "","^|c%x%x%x%x%x%x%x%x","")
+            local _,_,prefix,code=string.find(text,"^(.+)%s+(%a%a%d%d)$")
+            local fontSize=style.Fit(text,161,style.face,style.section,"",style.small)
+            style.Apply(label,"rowMain",nil,nil,fontSize)
+            place(label,"LEFT",button,"RIGHT",7,0)
+            local available=168
+            if code then
+                local id=style.Apply(button:CreateFontString(nil,"OVERLAY"),"rowMain",nil,nil,fontSize)
+                id:SetTextColor(unpack(style.pale))
+                id:SetPoint("LEFT",label,"RIGHT",8,0)
+                id:SetText(code)
+                available=available-8-DFUI.MeasureWidth(code,id)
+            end
+            label:SetText(DFUI.TruncateToWidth(prefix or text,available,label))
+            return function()
+                local checked=button:GetChecked()
+                if checked and checked~=0 then
+                    mark:Show()
+                    label:SetTextColor(unpack(style.gold))
+                else
+                    mark:Hide()
+                    label:SetTextColor(unpack(style.white))
+                end
+            end
+        end
+        local first=station(f.CheckButton1,f.RaidoText.text,52)
+        local second=station(f.CheckButton2,f.RaidoText2.text,83)
+        skin.Divider(bg,17,84):SetAlpha(.42)
+        local line=bg:CreateTexture(nil,"ARTWORK")
+        line:SetTexture(profession.."divider.tga")
+        line:SetTexCoord(0,272/512,0,12/16)
+        line:SetPoint("TOP",bg,"TOP",0,-118)
+        size(line,244,5)
+        line:SetAlpha(.86)
+
+        local slider,value,mute=f.slider,f.VolText.text,f.MuteButton
+        local volumeSize=style.Fit(labels[1],76,style.face,style.body,"",style.small)
+        local volume=style.Apply(f:CreateFontString(nil,"OVERLAY"),"body",nil,nil,volumeSize)
+        volume:SetTextColor(unpack(style.warm))
+        volume:SetPoint("LEFT",f,"TOPLEFT",25,-139.5)
+        volume:SetText(labels[1])
+        local start=32+math.min(76,DFUI.MeasureWidth(labels[1],volume))
+        place(slider,"LEFT",f,"TOPLEFT",start,-139.5)
+        size(slider,189-start,24)
+        skin.Slider(slider)
+        style.Apply(value,"value")
+        value:SetTextColor(unpack(style.gold))
+        place(value,"CENTER",f,"TOPLEFT",213.5,-139.5)
+        local function percent() value:SetText(math.floor(slider:GetValue()+.5).."%") end
+        HookScript(slider,"OnValueChanged",percent)
+        place(mute,"CENTER",f,"TOPLEFT",242,-139.5)
+        mute:SetHitRectInsets(-3,-3,-3,-3)
+        local slash=style.Apply(mute:CreateFontString(nil,"OVERLAY"),"danger",nil,nil,style.title)
+        slash:SetPoint("CENTER",mute,"CENTER",0,0)
+        slash:SetText("/")
+        local function refresh()
+            if GetCVar("EnableMusic")=="1" then slash:Hide() else slash:Show() end
+            first()
+            second()
+            percent()
+        end
+        HookScript(f.CheckButton1,"OnClick",refresh)
+        HookScript(f.CheckButton2,"OnClick",refresh)
+        HookScript(mute,"OnMouseDown",refresh)
+        HookScript(f,"OnShow",refresh)
+        refresh()
+
+        -- patch-4 没有 Discord。较新客户端继续由 EBC_ShowURL 提供地址和选中逻辑。
+        if f.discordBtn then
+            local b=f.discordBtn
+            size(b,178,24)
+            place(b,"BOTTOM",f,"BOTTOM",0,15)
+            b:SetText(labels[2])
+            DFUI.SkinActionButtons(b)
+            HookScript(b,"OnClick",function()
+                local box,edit=EBCURLFrame,EBCURLEditBox
+                if not box or not edit or box.dfSmallMetal then return end
+                DFUI.StyleSmallURL(box,edit)
+                style.SearchInput(edit,style.face,style.body)
+                for _,r in ipairs({box:GetRegions()}) do
+                    if r:GetObjectType()=="FontString" then
+                        style.Apply(r,"groupTitle")
+                        if labels[3] then r:SetText(labels[3]) end
+                    end
+                end
+                for _,child in ipairs({box:GetChildren()}) do
+                    if child:GetObjectType()=="Button" then
+                        child:SetText(CLOSE or child:GetText())
+                        DFUI.SkinActionButtons(child)
+                    end
+                end
+            end)
+        end
+        return true
+    end
+    if not radioPanel(EBCMinimapDropdown) then
+        menu(EBCMinimapDropdown)
+        -- 本机 patch-9 的首个复选框全局名没有数字后缀，面板字段是 CheckButton1。
+        checkbox(EBCMinimapDropdownCheckButton or EBCMinimapDropdownCheckButton1)
+        checkbox(EBCMinimapDropdownCheckButton2)
+    end
     for i=1,3 do
         local n="DropDownList"..i
         menu(_G[n.."Backdrop"]) menu(_G[n.."MenuBackdrop"])

@@ -662,11 +662,9 @@ DFUI:NewMod("Map", 1, function()
         end
 
         function Setup:EBC()
-            if _G.EBC_Minimap then
+            -- 微菜单停用或客户端仅有原生入口时，保留小地图按钮。
+            if _G.EBC_Minimap and _G.DFUIEBCMicroButton and DFUI.MicroButtonAvailable(8) then
                 _G.EBC_Minimap:Hide()
-                _G.EBC_Minimap.Show = function() end
-
-                self.ebcMinimap = _G.EBC_Minimap
             end
         end
 

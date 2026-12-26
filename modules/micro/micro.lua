@@ -59,11 +59,24 @@ local function microArt(index,state,color)
 end
 DFUI.MicroArt = microArt
 
+-- 旧版 EBC 在 OnMouseUp 打开下拉框。Octo 登录时将旧框的 Show 置空，
+-- 在小地图按钮上另绑 OnClick。每次取当前脚本，不能缓存登录前的结果。
+local _G=getfenv(0)
+local function radioClick()
+    return EBC_Minimap and EBC_Minimap:GetScript("OnClick")
+end
+
+-- 与 Octo 入口共存时，只有客户端仍提供完整的双频道控件才使用 EBC。
+local function dualRadio()
+    local f=EBCMinimapDropdown
+    return f and ShowEBCMinimapDropdown and f.CheckButton1 and f.CheckButton2 and f.slider and f.MuteButton
+end
+
 -- Keep the atlas index stable even when optional client buttons are absent.
 function DFUI.MicroButtonAvailable(index)
     if index==6 then return ShowTWBGQueueMenu end
     if index==7 then return LFT_Toggle end
-    if index==8 then return EBCMinimapDropdown and ShowEBCMinimapDropdown end
+    if index==8 then return radioClick() or (EBCMinimapDropdown and ShowEBCMinimapDropdown) end
     return true
 end
 
@@ -81,6 +94,146 @@ local function styleButton(button,index,color)
     path,uv = microArt(index,3,color)
     button:SetHighlightTexture(path)
     button:GetHighlightTexture():SetTexCoord(unpack(uv))
+end
+
+-- 菜单留在 UIParent 坐标系，微菜单的缩放不应改变文字或按钮尺寸。
+local function anchorRadio(frame,button)
+    local left,top=button:GetLeft(),button:GetTop()
+    local scale=DFUI:UIParentToFrameScale(button)
+    local dx=0
+    if left then
+        local center=(left+button:GetWidth()/2)/scale
+        local margin=frame:GetWidth()/2+(frame.dfRadioPanel and 13 or 6)
+        dx=math.max(margin,math.min(center,UIParent:GetWidth()-margin))-center
+    end
+    frame:ClearAllPoints()
+    frame:SetClampedToScreen(true)
+    local overhang=frame.dfRadioPanel and 16 or 0
+    if top and top/scale+frame:GetHeight()+6+overhang>UIParent:GetHeight() then
+        frame:SetPoint("TOP",button,"BOTTOM",dx,-6-overhang)
+    else
+        frame:SetPoint("BOTTOM",button,"TOP",dx,6)
+    end
+end
+
+local radioText=({
+    zhCN={"藏宝海湾海盗电台","暂无电台播出","关闭广播","打开电台菜单。"},
+    zhTW={"Booty Bay Pirate Radio","目前尚未播出","停止播放","按一下查看播放列表。"},
+    deDE={"Booty Bay Pirate Radio","Kein Sender auf Sendung","Radio aus","Radiomenü öffnen."},
+    frFR={"Booty Bay Pirate Radio","Aucune station en direct","Éteindre","Ouvrir le menu radio."},
+    esES={"Booty Bay Pirate Radio","No hay emisoras al aire","Apagar radio","Abrir el menú de radio."},
+    ruRU={"Booty Bay Pirate Radio","Нет станций в эфире","Выключить","Открыть меню радио."},
+    koKR={"Booty Bay Pirate Radio","방송 중인 채널이 없습니다","라디오 끄기","라디오 메뉴를 엽니다."},
+})[GetLocale()] or {"Booty Bay Pirate Radio","No stations on air yet","Radio off","Open the radio menu."}
+
+-- Octo 首次打开时才创建整屏容器。只排版已知的原生按钮，保留其点击、
+-- 悬停、选台边框和播放状态。空台提示是容器上的匿名 FontString。
+local function styleRadio(frame)
+    local buttons={}
+    local n=0
+    while _G["OctoRadioBtn"..(n+1)] do
+        local b=_G["OctoRadioBtn"..(n+1)]
+        if b:GetParent()~=frame or not b.label or b.octoIsOff==nil then return end
+        n=n+1
+        buttons[n]=b
+    end
+    if n==0 or not buttons[n].octoIsOff then return end
+    local style=DFUI.Typography
+    local empty=n==1
+    if empty then
+        for _,t in ipairs({frame:GetRegions()}) do
+            if t:GetObjectType()=="FontString" and t:GetText()=="No stations on air yet" then
+                t:ClearAllPoints()
+                t:SetPoint("TOP",frame,"TOP",0,-39)
+                style.Apply(t,"note")
+                t:SetText(radioText[2])
+            end
+        end
+    end
+    -- 有频道时沿用原生顺序，从下方起环形排列，给长方形按钮预留横向间距。
+    -- 超过八个按钮时改为四列，避免大环超出窄屏或盖住微菜单。
+    local rows=n>8 and math.ceil(n/4)
+    local rx=n<=2 and 0 or math.max(84,n*24)
+    local ry=math.max(38,n*8)
+    frame:ClearAllPoints()
+    frame:SetWidth(rows and 528 or math.max(240,rx*2+148))
+    frame:SetHeight(rows and rows*28+48 or empty and 100 or ry*2+80)
+    frame:EnableMouse(true)
+    if DFUI.StyleSmallMenu then DFUI.StyleSmallMenu(frame) end
+    if not frame.dfSmallMenu then
+        frame:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",
+            edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=16,tile=true,tileSize=32,
+            insets={left=4,right=4,top=4,bottom=4}})
+    end
+    local icon=frame:CreateTexture(nil,"ARTWORK")
+    local path,uv=microArt(8,1,DFUI:GetTempDB("Micro","switchColor"))
+    icon:SetTexture(path)
+    icon:SetTexCoord(unpack(uv))
+    icon:SetWidth(18) icon:SetHeight(25)
+    icon:SetPoint("TOPLEFT",frame,"TOPLEFT",10,-6)
+    local size=style.Fit(radioText[1],frame:GetWidth()-68,style.face,style.section,"",style.small)
+    local title=style.Apply(frame:CreateFontString(nil,"OVERLAY"),"groupTitle",nil,nil,size)
+    title:SetPoint("LEFT",icon,"RIGHT",6,0)
+    title:SetText(radioText[1])
+    local close=DFUI.CreateRedButton(frame,"close",function() frame:Hide() end)
+    close:SetPoint("TOPRIGHT",frame,"TOPRIGHT",-7,-7)
+    for i,b in ipairs(buttons) do
+        b:ClearAllPoints()
+        if empty then
+            b:SetPoint("BOTTOM",frame,"BOTTOM",0,12)
+        elseif rows then
+            local row=math.floor((i-1)/4)
+            local cols=math.min(4,n-4*row)
+            b:SetPoint("CENTER",frame,"CENTER",(i-row*4-(cols+1)/2)*126,(rows-1-2*row)*14-14)
+        else
+            local angle=-(math.pi/2+(i-1)*2*math.pi/n)
+            b:SetPoint("CENTER",frame,"CENTER",rx*math.cos(angle),ry*math.sin(angle)-14)
+        end
+        if DFUI.StyleSmallTooltip and b.GetBackdropBorderColor then DFUI.StyleSmallTooltip(b) end
+        -- 按钮只显示一行，完整台名由原生悬停提示提供。
+        b.label:SetWidth(b:GetWidth()-12)
+        b.label:SetHeight(b:GetHeight()-4)
+        if b.octoIsOff then b.label:SetText(radioText[3]) end
+        style.Apply(b.label,b.octoIsOff and "danger" or "button",nil,nil,style.dense)
+    end
+    table.insert(UISpecialFrames,frame:GetName())
+    -- 停用 DFUI 小地图时，仍可从原生按钮打开，不能沿用微菜单的锚点。
+    DFUI.env.HookScript(frame,"OnShow",function()
+        if EBC_Minimap and EBC_Minimap:IsVisible() then anchorRadio(frame,EBC_Minimap) end
+    end)
+    frame.dfRadio=true
+end
+
+local function toggleRadio(button)
+    if GameTooltip then GameTooltip:Hide() end
+    if dualRadio() and radioClick() then
+        local menu=EBCMinimapDropdown
+        if menu:IsShown() then menu:Hide() return end
+        if OctoRadioRadial and OctoRadioRadial:IsShown() then OctoRadioRadial:Hide() end
+        anchorRadio(menu,button)
+        -- Octo 只覆盖了旧面板实例的 Show。借用同类型 Frame 的方法，不改写原脚本。
+        DFUI.microMenuContainer.Show(menu)
+        return
+    end
+    local click=radioClick()
+    if not click then
+        if EBCMinimapDropdown and ShowEBCMinimapDropdown then
+            anchorRadio(EBCMinimapDropdown,button)
+            ShowEBCMinimapDropdown()
+        end
+        return
+    end
+    -- 向隐藏的小地图按钮转交左击，不触发旧版 XML 的 OnMouseUp。
+    local previous=_G.this
+    _G.this=EBC_Minimap
+    local ok,err=pcall(click)
+    _G.this=previous
+    if not ok then error(err,0) end
+    local frame=OctoRadioRadial
+    if frame and frame:IsShown() then
+        if not frame.dfRadio then styleRadio(frame) end
+        if frame.dfRadio then anchorRadio(frame,button) end
+    end
 end
 
 DFUI:NewMod("Micro", 1, function()
@@ -195,16 +348,12 @@ DFUI:NewMod("Micro", 1, function()
         self.ebcButton:SetHitRectInsets(0, 0, 0, 0)
         self.ebcButton:Show()
         self.ebcButton:Enable()
-        self.ebcButton:SetScript("OnClick", function()
-            if not EBCMinimapDropdown or not ShowEBCMinimapDropdown then return end
-            EBCMinimapDropdown:ClearAllPoints()
-            EBCMinimapDropdown:SetPoint("CENTER", self.ebcButton, 0, 65)
-            ShowEBCMinimapDropdown()
-        end)
+        self.ebcButton:SetScript("OnClick", function() toggleRadio(self.ebcButton) end)
         self.ebcButton:SetScript("OnEnter", function()
             GameTooltip:SetOwner(self.ebcButton, "ANCHOR_RIGHT")
-            GameTooltip:SetText("Everlook Broadcasting Co.", 1, 1, 1, 1, true)
-            GameTooltip:AddLine(zh and "打开广播菜单，收听游戏电台。" or "Open the radio menu.", nil, nil, nil, true)
+            local octo=radioClick() and not dualRadio()
+            GameTooltip:SetText(octo and radioText[1] or EBC_TITLE or "Everlook Broadcasting Co.", 1, 1, 1, 1, true)
+            GameTooltip:AddLine(radioText[4], nil, nil, nil, true)
             GameTooltip:Show()
         end)
         self.ebcButton:SetScript("OnLeave", function()

@@ -266,7 +266,9 @@ function StationeryPopupButton_OnClick(name)
     right:SetTexture("Interface\\Stationery\\"..name.."2")
     left:SetTexCoord(0,1,0,198/256)
 end
-for n in string.gfind([[ScriptErrorsButton EBCMinimapDropdownCheckButton1 EBCMinimapDropdownCheckButton2
+local radioFirst=CreateFrame("Button",DFUI_TEST_TOC=="Dragonflight.toc" and "EBCMinimapDropdownCheckButton"
+    or "EBCMinimapDropdownCheckButton1",EBCMinimapDropdown)
+for n in string.gfind([[ScriptErrorsButton EBCMinimapDropdownCheckButton2
     GuildInfoSaveButton GuildInfoCancelButton GuildControlPopupFrameCheckbox1 GuildControlPopupAcceptButton
     TutorialFrameAlertButton1 TutorialFrameCheckButton StationeryPopupButton1 StationeryPopupOkayButton
     ChatMenuButton1 EmoteMenuButton1 LanguageMenuButton1 VoiceMacroMenuButton1 QuestTimer1]],"%S+") do
@@ -307,6 +309,28 @@ LFTGroupReadyFrame:SetWidth(308)
 LFTGroupReadyFrame:CreateFontString("LFTGroupReadyFrameInstanceName","ARTWORK","GameFontNormalLarge")
 ScriptErrors:SetWidth(384)
 TutorialFrameAlertButton1.normal:SetTexCoord(0,34/64,0,44/64)
+-- Load the complete native controls and a variant with only the global checkbox names.
+if DFUI_TEST_TOC=="Dragonflight.toc" then
+    local r=EBCMinimapDropdown
+    r.title=CreateFrame("Frame",nil,r)
+    r.CheckButton1,r.CheckButton2=radioFirst,EBCMinimapDropdownCheckButton2
+    r.MuteButton=CreateFrame("Frame",nil,r)
+    r.slider=CreateFrame("Slider",nil,r)
+    r.slider:SetValue(20)
+    r.discordBtn=CreateFrame("Button",nil,r)
+    r.RaidoText=CreateFrame("Frame",nil,r.CheckButton1)
+    r.RaidoText2=CreateFrame("Frame",nil,r.CheckButton2)
+    r.VolText=CreateFrame("Frame",nil,r)
+    for holder,name in pairs({[r.title]="Everlook",[r.RaidoText]="|cffffffffTower NX78",
+        [r.RaidoText2]="|cffffffffTower LG87",[r.VolText]="20"}) do
+        holder.text=holder:CreateFontString(nil,"OVERLAY","GameFontNormal")
+        holder.text:SetText(name)
+    end
+    function radioFirst:GetChecked() return self.selected end
+    radioFirst:SetScript("OnClick",function() this.selected=1 end)
+    r.MuteButton:SetScript("OnMouseDown",function() radioFirst.selected=nil end)
+    r.slider:SetScript("OnValueChanged",function() r.VolText.text:SetText(this:GetValue()) end)
+end
 local oldLogin=DFUI.Tweaks.Login
 local login
 DFUI.Tweaks.Login=function(self,fn) login=fn end
@@ -505,7 +529,7 @@ assert(tank:GetWidth()==24 and tank.anchorTarget==LFTGroupReadyStatusFrameTankCh
 assert(DropDownList2Backdrop.dfSmallMenu and DropDownList3Backdrop.dfSmallMenu)
 asset(DropDownList1Button1ExpandArrow.normal,"arrow")
 for _,b in ipairs({ChatMenuButton1,EmoteMenuButton1,LanguageMenuButton1,VoiceMacroMenuButton1}) do asset(b.highlight,"hilite") end
-asset(EBCMinimapDropdownCheckButton1.checked,"check") asset(EBCMinimapDropdownCheckButton2.pushed,"checkDown")
+asset(radioFirst.checked,"check") asset(EBCMinimapDropdownCheckButton2.pushed,"checkDown")
 assert(QuestTimer1Text.jv=="MIDDLE" and QuestTimerHeader:GetHeight()==38)
 assert(GameTooltip.dfSmallTip and ShoppingTooltip2.dfSmallTip and DFUICompareTooltip2.dfSmallTip)
 assert(AlwaysUpFrame1.dfSmallScore)
@@ -762,7 +786,22 @@ do
     assert(this.split==10 and StackSplitRightButton.disabled)
     StackSplitFrameCancel_Click()
 end
-assert(DropDownList1MenuBackdrop.dfSmallMenu and EBCMinimapDropdown.dfSmallMenu and ChatMenu.dfSmallMenu)
+assert(DropDownList1MenuBackdrop.dfSmallMenu and ChatMenu.dfSmallMenu)
+if DFUI_TEST_TOC=="Dragonflight.toc" then
+    local r=EBCMinimapDropdown
+    assert(r.dfRadioPanel and not r.dfSmallMenu and r:GetWidth()==278 and r:GetHeight()==200)
+    assert(r.slider.dfThumb and r.VolText.text:GetText()=="20%")
+    r.slider:SetValue(38)
+    assert(r.VolText.text:GetText()=="38%")
+    call(radioFirst,"OnClick")
+    assert(radioFirst.selected and r.RaidoText.text.color[2]==DFUI.Typography.gold[2])
+    call(r.MuteButton,"OnMouseDown")
+    assert(not radioFirst.selected and r.RaidoText.text.color[2]==1)
+    call(r.dfRadioPanel.close,"OnClick")
+    assert(not r:IsShown())
+else
+    assert(EBCMinimapDropdown.dfSmallMenu and not EBCMinimapDropdown.dfRadioPanel)
+end
 assert(DFUICompareTooltip1.edge[3]==.8 and ItemRefTooltip.back.edgeFile)
 local url=CreateFrame("Frame","DFUI_URLCopyDialog")
 url:SetWidth(350) url:SetHeight(80)
