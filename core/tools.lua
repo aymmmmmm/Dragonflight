@@ -57,11 +57,19 @@ function SoftHideFrame(frame)
     frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10000, 10000)
 end
 
--- Some 1.12 clients return nil on a successful bind. A failed bind may
--- retain the old texture, so only accept a matching readback in that case.
+-- A nil result is ambiguous on 1.12. Only accept a readback of the same
+-- asset. Some clients change slash direction and case, or omit the suffix.
+local function textureKey(path)
+    return (string.gsub(string.lower(path),"\\","/"))
+end
 function DFUI.TrySetTexture(region, path)
     local ok = region:SetTexture(path)
-    return (ok and ok ~= 0) or (ok == nil and region:GetTexture() == path)
+    if ok ~= nil then return ok and ok ~= 0 end
+    local read = region:GetTexture()
+    if type(read) ~= "string" or type(path) ~= "string" then return false end
+    if read == path then return true end
+    local a,b = textureKey(read),textureKey(path)
+    return a==b or a..".blp"==b or a..".tga"==b
 end
 
 function HideFrameTextures(frame)
