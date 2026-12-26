@@ -334,12 +334,26 @@ end
 call(FriendsFrame,"OnShow")
 tab(1)
 assert(DFUI_FriendRow1.name=="Friend1")
+local friendFooter
+for _,f in ipairs(frames) do
+    if f.parent and f.parent.parent==DFUI_FriendsInset and f.label and f.label.content=="发送信息" then
+        friendFooter=f.parent
+    end
+end
+assert(friendFooter and not DFUI_FriendMore)
+local tell=button(friendFooter,"发送信息")
+do
+    local add=button(friendFooter,"添加好友")
+    assert(add.width==214 and tell.width==add.width and add.height==27 and tell.height==27)
+    assert(add.panelAnchors.BOTTOM.x==-110 and tell.panelAnchors.BOTTOM.x==110)
+    assert(add.panelAnchors.BOTTOM.y==10 and tell.panelAnchors.BOTTOM.y==10)
+end
 -- Optional checklist runner uses the same frame stubs and native hooks as the matrix.
 if arg[6]=="checklist" then
     local suite=dofile("tests/social_checklist.lua")
     suite({
         call=call,tab=tab,tick=tick,fire=fire,button=button,log=log,frames=frames,
-        bg=bg,saved=saved,mage=mage,friend=friend,who=who,guild=guild,ignores=ignores,
+        friendFooter=friendFooter,bg=bg,saved=saved,mage=mage,friend=friend,who=who,guild=guild,ignores=ignores,
         ignoreSlider=ignoreSlider,accept=accept,detail=detail,
         advance=function(t) now=now+t end,
         setRaid=function(n) raid=n end,
@@ -434,7 +448,7 @@ do
         assert(card.face:IsShown() and card.faceRim:IsShown() and card.heading.x==58 and card.note.x==58)
         assert(card.face.path==r.icon.path and card.face.desat)
         assert(card.heading:GetText()=="Friend1" and string.find(card.note:GetText(),"离线",1,true))
-        assert(DFUI_EditFriendNote:IsVisible() and button(DFUI_FriendMore.parent,"发送信息").dfDisabled)
+        assert(DFUI_EditFriendNote:IsVisible() and tell.dfDisabled)
     end
     notes.Friend1="Offline note"
     FriendsList_Update()
@@ -476,7 +490,6 @@ edges(DFUI_FriendRow1.job,232,0,124,19)
 edges(DFUI_FriendRow1.note,200,18,156,17)
 edges(DFUI_FriendRow1.zoneText,44,18,151,17)
 assert(DFUI_FriendRow1.job:GetText()==mage)
-assert(DFUI_FriendMore.x>=230-136+82 and DFUI_FriendMore.x+DFUI_FriendMore.width<=230+136-82)
 edges(DFUI_FriendsInset.card,10,479,440,51)
 local function inside(row,last)
     assert(row.x==5 and row.width==420 and -row.y+row.height<=last)
@@ -534,10 +547,8 @@ end
 log("PASS: Social initialized, shared portrait clears title and all four toolbars")
 local db=DFUI_CharacterDB.social
 local row=DFUI_FriendRow1
-local more=DFUI_FriendMore
-local tell=button(more.parent,"发送信息")
 local function removeFriend()
-    call(more,"OnClick","LeftButton")
+    call(DFUI_FriendRow2,"OnClick","RightButton")
     assert(menu[4] and not menu[4].disabled)
     menu[4].func()
 end
@@ -551,7 +562,7 @@ now=now+.05
 call(row,"OnClick","LeftButton")
 assert(not told,"A-B-A was treated as a double click")
 now=now+1
-call(more,"OnClick","LeftButton")
+call(row,"OnClick","RightButton")
 assert(selected==1 and row.sel:IsShown() and not menu[2].disabled)
 call(row.star,"OnMouseDown","LeftButton")
 call(row,"OnMouseDown","LeftButton")
@@ -710,10 +721,8 @@ check(row.dot:IsShown() and row.dot.red==row.dot.green and row.dot.green==row.do
     and not row.clockH:IsShown() and not row.clockV:IsShown(),"offline dot after recycling")
 now=now+.2
 call(row,"OnClick","LeftButton")
-call(more,"OnClick","LeftButton")
-assert(tell.dfDisabled and menu[2].disabled and not menu[4].disabled and not told)
 call(row,"OnClick","RightButton")
-assert(menu[1].disabled and menu[2].disabled)
+assert(tell.dfDisabled and menu[1].disabled and menu[2].disabled and not menu[4].disabled and not told)
 call(DFUI_FriendGrouponline,"OnClick")
 call(row,"OnMouseWheel",-2)
 assert(row.name=="Friend1" and row.iconRim.alpha==.96)
@@ -724,7 +733,7 @@ assert(removed=="Friend2")
 table.remove(friend,2)
 FriendsList_Update()
 tick()
-assert(more.disabled)
+assert(tell.dfDisabled and not DFUI_FriendsInset.card:IsVisible())
 call(DFUI_FriendSub2,"OnClick")
 tick()
 assert(row.name=="PartyMate" and row.item.recent and not row.star:IsVisible())
@@ -1483,7 +1492,7 @@ for _,f in ipairs(frames) do
         footers=footers+1
     end
 end
-assert(footers>=13 and more.x==184 and more.width==92)
+assert(footers>=13)
 log("PASS: hidden roster idle, all 40 raid slots, footer bounds and leader/member buttons")
 
 assert(RaidGroupButton1:GetFrameLevel()>RaidFrame:GetFrameLevel())

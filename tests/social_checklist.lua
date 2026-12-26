@@ -39,7 +39,7 @@ return function(h)
     end
     local a,b=DFUI_FriendRow1,DFUI_FriendRow2
     local search=DFUI_FriendSearchBox
-    local holder=DFUI_FriendMore.parent
+    local holder=h.friendFooter
     local function tellName()
         return h.told()
     end
@@ -188,7 +188,7 @@ return function(h)
         FriendsList_Update()
         assert(not F.empty:IsVisible() and not a:IsVisible() and not F.card:IsVisible())
         assert(F.top==428 and button(holder,"添加好友"):IsVisible() and not button(holder,"添加好友").dfDisabled)
-        assert(DFUI_FriendMore.disabled and button(holder,"发送信息").dfDisabled)
+        assert(button(holder,"发送信息").dfDisabled)
         GetNumFriends=origNum
         local flag=""
         function GetFriendInfo(i) return h.friend[i],60,h.mage,"Town",true,flag end
@@ -309,11 +309,11 @@ return function(h)
         input(search,"OfflineOnly")
         assert(a.name=="Friend2" and not a.online)
         h.advance(1);click(a)
-        click(DFUI_FriendMore)
+        click(a,"RightButton")
         assert(button(holder,"发送信息").dfDisabled and h.menu()[2].disabled)
         h.menu()[4].func();h.cancel()
         assert(not h.removed())
-        click(DFUI_FriendMore);h.menu()[4].func();h.accept("Friend2","remove")
+        click(a,"RightButton");h.menu()[4].func();h.accept("Friend2","remove")
         assert(h.removed()=="Friend2")
         input(search,"")
         click(DFUI_FriendSub2);tick()

@@ -1013,11 +1013,11 @@ DFUI:NewMod("Social", 5, function()
         HookScript(parent,"OnHide",function() if editor then editor:Hide() end end)
 
         local function primary(x,label,fn)
-            local b=DFUI.CreateActionButton(holder,164,label,fn,27)
+            local b=DFUI.CreateActionButton(holder,214,label,fn,27)
             b:SetPoint("BOTTOM",customBg,"BOTTOM",x,10)
             return b
         end
-        local add=primary(-136,"添加好友",function()
+        local add=primary(-110,"添加好友",function()
             if recent and selected then AddFriend(selected)
             elseif StaticPopup_Show then StaticPopup_Show("ADD_FRIEND") end
         end)
@@ -1029,20 +1029,9 @@ DFUI:NewMod("Social", 5, function()
             end
             fn(selected)
         end
-        local send=primary(136,"发送信息",function() contact(ChatFrame_SendTell) end)
-        local more=box(holder,"DFUI_FriendMore",184,538,92,27)
-        more.label:SetText("更多")
-        place(more.label,more,4,0,66,27)
-        arrowFor(more,74)
-        more:SetScript("OnClick",function()
-            if not chosen or chosen.name~=selected or ignoreMode() then return end
-            local index,online=findFriend(selected)
-            if not recent and not index then refresh(); return end
-            -- 菜单捕获姓名。翻页或重新排序后仍只操作打开菜单时选中的玩家。
-            playerMenu(selected,online or recent,not recent)
-        end)
+        local send=primary(110,"发送信息",function() contact(ChatFrame_SendTell) end)
         local function contactTarget() return selected,recent,ignoreMode() end
-        for _,control in ipairs({add,send,more,editNote}) do
+        for _,control in ipairs({add,send,editNote}) do
             DFUI.GuardPanelPress(control,contactTarget)
         end
         local function selectEntry(row)
@@ -1244,8 +1233,6 @@ DFUI:NewMod("Social", 5, function()
             end
             local can=chosen and (chosen.online or chosen.recent)
             send:SetEnabledDF(can)
-            if chosen then more:Enable(); more:SetAlpha(1)
-            else more:Disable(); more:SetAlpha(.5) end
             add:SetEnabledDF(not recent or chosen)
         end
         render=function()
