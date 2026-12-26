@@ -7,23 +7,31 @@ local function message(text)
 end
 
 local function bagItem(bag, slot)
-    if not bag or bag < 0 or bag > 4 or not slot or slot < 1 then return end
+    if not bag or bag < 0 or bag > 4 or not slot or slot < 1 then return nil, "背包位置无效" end
     local texture, count, locked = GetContainerItemInfo(bag, slot)
+    if locked then return nil, "背包格锁定", true end
     local link = GetContainerItemLink(bag, slot)
-    if not link or not texture or locked then return end
+    if not link then return nil, "原格无物品链接" end
+    if not texture or not count or count == 0 then return nil, "原格物品信息不完整" end
     local _, _, name = string.find(link, "%[(.-)%]")
-    if not name then return end
+    if not name then return nil, "物品链接无名称" end
     return {bag=bag, slot=slot, link=link, name=name, texture=texture, count=count}
 end
 
 local function unchanged(item)
-    local current = bagItem(item.bag, item.slot)
-    return current and current.link == item.link and current.count == item.count
+    local current, reason, locked = bagItem(item.bag, item.slot)
+    if not current then return false, reason, locked end
+    if current.link ~= item.link then return false, "物品链接改变" end
+    if current.count ~= item.count then return false, "物品数量改变" end
+    if current.texture ~= item.texture then return false, "物品图标改变" end
+    return true
 end
 
 local function attached(item)
     local name, texture, count = GetSendMailItem()
-    return name == item.name and texture == item.texture and count == item.count
+    if name ~= item.name or texture ~= item.texture or count ~= item.count then return false end
+    -- 原版 1.12 只有名称、图标、数量。提供附件链接的客户端还需匹配完整链接。
+    return type(GetSendMailItemLink) ~= "function" or GetSendMailItemLink() == item.link
 end
 
 local function hasPayment()
@@ -237,6 +245,13 @@ function DFUI.SetupMailBatch(bg, layout)
     local function finish(reason)
         if not batch then return end
         local done, total = batch.done, batch.total
+        if done < total then
+            local item = batch.items[done + 1]
+            local phase = batch.waiting and "等待回执" or (batch.loaded and "核对附件" or "准备附件")
+            if batch.receipt then phase = "等待清空附件" end
+            local pos = item.bag and "，背包 "..item.bag.." 第 "..item.slot.." 格" or ""
+            reason = reason.."（第 "..(done + 1).." 封"..phase..pos.."），已提交 "..batch.sent.." 封"
+        end
         batch = nil
         worker:SetScript("OnUpdate", nil)
         shield:Hide()
@@ -255,37 +270,114 @@ function DFUI.SetupMailBatch(bg, layout)
     end)
     cancel:SetPoint("CENTER", shield, "CENTER", 0, 0)
 
-    local function validPrice(plan)
-        return not hasPayment() and quote() == plan.price and GetMoney() >= plan.price
+    local function validDraft(plan)
+        local name = SendMailNameEditBox:GetText()
+        -- 原生界面在成功后清空草稿，挂件时重填主题。后续邮件仍使用确认时的快照。
+        if plan.done > 0 then return name == "" or name == plan.to end
+        return name == plan.to and SendMailSubjectEditBox:GetText() == plan.subject
+            and SendMailBodyEditBox:GetText() == plan.body
+    end
+    local function received(plan)
+        local confirmed = plan.receipt or GetTime()
+        outstanding = nil
+        plan.done = plan.done + 1
+        plan.waiting, plan.loaded, plan.receipt = nil, nil, nil
+        if plan.done == plan.total then return finish("寄送完成") end
+        if plan.stopping then return finish("已停止后续寄送") end
+        plan.ready = confirmed + 0.6
+        plan.deadline = confirmed + 10
+    end
+    local function sendProblem(plan, item)
+        if not SendMailFrame:IsVisible() then return "发件箱已关闭" end
+        if CursorHasItem() then return "鼠标正持有物品，已停止" end
+        if not validDraft(plan) then return "邮件内容已变化，请重新确认" end
+        if hasPayment() then return "寄送金额或付款方式变化，已停止" end
+        -- 空附件格的报价不能用来核对带附件的邮资。
+        if not plan.loaded then return end
+        if not attached(item) then return "实际附件不符，已停止" end
+        if quote() ~= plan.price then return "邮资变化或无法确认，已停止" end
+        if GetMoney() < plan.price then return "邮资不足，已停止" end
     end
     local function sendNext()
         local plan = batch
+        if not plan then return end
         local now = GetTime()
-        if now > plan.deadline then return finish("等待超时，请核对已寄邮件，未自动重试") end
+        if now > plan.deadline then
+            if plan.receipt then return finish("回执后附件未清空，已停止，请核对已寄邮件") end
+            if plan.waiting then return finish("回执超时，请核对已寄邮件，未自动重试") end
+            return finish(plan.locked and "等待背包格解锁超时，已停止" or "准备附件超时，已停止")
+        end
+        if plan.receipt then
+            -- 回执可能先于原生格清空。此前有超时未决的请求时，不能把迟到回执归给新附件。
+            if not GetSendMailItem() then return received(plan) end
+            if plan.uncertain or not attached(plan.items[plan.done + 1]) then
+                return finish("寄送结果与当前附件不符，已停止，请核对已寄邮件")
+            end
+            return
+        end
         if plan.waiting or now < plan.ready then return end
-        if not SendMailFrame:IsVisible() or CursorHasItem() then return finish("窗口或鼠标状态变化，已停止") end
         local item = plan.items[plan.done + 1]
+        local problem = sendProblem(plan, item)
+        if batch ~= plan then return end
+        if problem then return finish(problem) end
         if not plan.loaded then
-            if GetSendMailItem() then return end
-            if not unchanged(item) then return finish("背包物品发生变化，已停止") end
+            if GetSendMailItem() then return finish("附件格被占用，已停止") end
+            -- 只等明确的锁定状态，不重置本封期限。解锁后重读原格，不按名称寻找替代品。
+            local same, reason, locked = unchanged(item)
+            if locked then
+                if not plan.locked then cancel:SetLabel("停止寄送 · 等待解锁") end
+                plan.locked = true
+                return
+            end
+            plan.locked = nil
+            if not same then return finish(reason.."，已停止") end
             PickupContainerItem(item.bag, item.slot)
+            if batch ~= plan then
+                if CursorHasItem() then ClearCursor() end
+                return
+            end
             if not CursorHasItem() then return finish("无法拾取附件，已停止") end
+            if GetSendMailItem() then ClearCursor(); return finish("附件格被占用，已停止") end
             nativeClick()
+            if batch ~= plan then return end
             if CursorHasItem() then ClearCursor(); return finish("无法添加附件，已停止") end
             plan.loaded = true
             plan.ready = now + 0.2
             return
         end
-        if not attached(item) or not validPrice(plan) then return finish("附件、邮资或金额变化，已停止") end
         -- 清掉上次单封寄送失败时客户端可能保留的付款状态。
         SetSendMailCOD(0)
+        if batch ~= plan then return end
         SetSendMailMoney(0)
         if batch ~= plan then return end
+        cancel:SetLabel("停止寄送 "..(plan.done + 1).."/"..plan.total)
+        problem = sendProblem(plan, item)
+        if batch ~= plan then return end
+        if problem then return finish(problem) end
+        -- 先登记再调用。回执只推进当前等待中的一封，异常和超时都不重发。
+        plan.sent = plan.sent + 1
+        plan.uncertain = outstanding ~= nil
         plan.waiting = true
         plan.deadline = now + 12
         outstanding = plan.deadline
-        cancel:SetLabel("停止寄送 "..(plan.done + 1).."/"..plan.total)
         SendMail(plan.to, plan.subject, plan.body)
+    end
+    -- 拾取、挂件和金额重置都可能触发其他插件的同步回调。
+    local updating
+    local function guardedSend()
+        if updating then return end
+        updating = true
+        local ok, err = pcall(sendNext)
+        updating = nil
+        if not ok then
+            finish("寄送异常，已停止，请核对已寄邮件")
+            if DFUI.ReportError then
+                DFUI:ReportError("Mail/Send", err)
+            else
+                local handler = DFUI.errors.GetHandler()
+                if handler then pcall(handler, "[DFUI Mail/Send] "..tostring(err)) end
+            end
+        end
     end
     local function checkAttachments(bag)
         if batch then return end
@@ -304,17 +396,18 @@ function DFUI.SetupMailBatch(bg, layout)
         if event == "BAG_UPDATE" then return checkAttachments(arg1) end
         if event == "ITEM_LOCK_CHANGED" then return checkAttachments() end
         -- 切换标签只能停止后续寄送，不能撤回客户端已经发出的那封。
-        if event == "MAIL_SEND_SUCCESS" or event == "MAIL_FAILED" then outstanding = nil end
+        if event == "MAIL_CLOSED" then invalidate() end
+        if event == "MAIL_FAILED" or (event == "MAIL_SEND_SUCCESS" and not batch) then outstanding = nil end
         if not batch then return end
         if event ~= "MAIL_SEND_SUCCESS" then
-            finish("寄送中断")
+            finish(event == "MAIL_FAILED" and "客户端报告寄送失败 MAIL_FAILED" or "邮箱已关闭")
         elseif batch.waiting then
-            batch.done = batch.done + 1
-            if batch.done == batch.total then return finish("寄送完成") end
-            if batch.stopping then return finish("已停止后续寄送") end
-            batch.waiting, batch.loaded = nil, nil
-            batch.ready = GetTime() + 0.6
-            batch.deadline = GetTime() + 10
+            if GetTime() > batch.deadline then return finish("回执超时，请核对已寄邮件，未自动重试") end
+            if GetSendMailItem() then
+                batch.receipt = batch.receipt or GetTime()
+            else
+                received(batch)
+            end
         end
     end)
     HookScript(SendMailFrame, "OnHide", function()
@@ -337,15 +430,14 @@ function DFUI.SetupMailBatch(bg, layout)
             local plan = proposal
             proposal = nil
             if not plan or batch or not SendMailFrame:IsVisible() then return end
-            if plan.to ~= SendMailNameEditBox:GetText() or plan.subject ~= SendMailSubjectEditBox:GetText()
-                or plan.body ~= SendMailBodyEditBox:GetText() or not attached(plan.items[1])
-                or not validPrice(plan) or GetMoney() < plan.price * plan.total then
-                return message("邮件内容或邮资发生变化，请重新确认。")
-            end
+            local problem = sendProblem(plan, plan.items[1])
+            if problem then return message(problem.."。") end
+            if GetMoney() < plan.price * plan.total then return message("整批邮资不足，请重新确认。") end
             for i = 2, plan.total do
-                if not unchanged(plan.items[i]) then
+                local same, reason = unchanged(plan.items[i])
+                if not same then
                     checkAttachments()
-                    return message("背包物品发生变化，请重新添加附件。")
+                    return message("第 "..i.." 封"..reason.."，请检查后重新确认。")
                 end
             end
             SendMailFrame.sendMode = "send"
@@ -355,7 +447,7 @@ function DFUI.SetupMailBatch(bg, layout)
             batch = plan
             batch.ready, batch.deadline = 0, GetTime() + 10
             shield:Show()
-            worker:SetScript("OnUpdate", sendNext)
+            worker:SetScript("OnUpdate", guardedSend)
         end,
     }
     SendMailMailButton:SetScript("OnClick", function()
@@ -364,10 +456,16 @@ function DFUI.SetupMailBatch(bg, layout)
         if table.getn(queue) == 0 then return nativeSend() end
         local name, texture, count = GetSendMailItem()
         if not name then return message("请先在首格添加附件。") end
+        local link
+        if type(GetSendMailItemLink) == "function" then
+            link = GetSendMailItemLink()
+            if not link then return message("无法核对首格附件链接，请重新添加附件。") end
+        end
         if hasPayment() then return message("批量寄送不能寄钱或付款取信。") end
         local plan = {to=SendMailNameEditBox:GetText(), subject=SendMailSubjectEditBox:GetText(),
-            body=SendMailBodyEditBox:GetText(), price=quote(), done=0, loaded=true,
-            items={{name=name, texture=texture, count=count}}, total=table.getn(queue)+1}
+            body=SendMailBodyEditBox:GetText(), price=quote(), done=0, sent=0, loaded=true,
+            items={{name=name, texture=texture, count=count, link=link}},
+            total=table.getn(queue)+1}
         if not plan.price then return message("暂时无法确认邮资，请稍后重试。") end
         if plan.to == "" or plan.subject == "" then return message("请填写收件人和主题。") end
         for _, item in ipairs(queue) do table.insert(plan.items, item) end

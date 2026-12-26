@@ -280,9 +280,9 @@ buttons["停止寄送"]()
 tick(sender)
 assert(sent==16 and sender:GetScript("OnUpdate"))
 fire(sender,"MAIL_SEND_SUCCESS")
+actual=nil -- Native cleanup can run after the receipt, before the next update.
 tick(sender)
 assert(sent==16 and not sender:GetScript("OnUpdate"))
-actual=nil
 batch()
 SendMailFrame:GetScript("OnHide")()
 tick(sender)
@@ -309,6 +309,214 @@ this=slots[2]
 this:GetScript("OnClick")()
 assert(tostring(slots[2].count:GetText())=="33","removed the replacement attachment")
 SendMailFrame:GetScript("OnHide")()
+
+-- A successful first letter does not mean the next physical slot is unlocked.
+-- Count real calls, not just UI progress. Keep assertions outside guardedSend.
+do
+    local pickup,submit,chat=PickupContainerItem,SendMail,DEFAULT_CHAT_FRAME.AddMessage
+    local calls,takes,last
+    function DEFAULT_CHAT_FRAME:AddMessage(text) last=text end
+    function SendMail(to,subject,body)
+        table.insert(calls,{item=actual,to=to,subject=subject,body=body})
+    end
+    function PickupContainerItem(bag,slot)
+        if table.getn(calls)>0 then table.insert(takes,bag..":"..slot) end
+        pickup(bag,slot)
+    end
+    local function check(text)
+        assert(last and string.find(last,text,1,true),text.." / "..tostring(last))
+        assert(not string.find(last,"Receiver") and not string.find(last,"Message"))
+    end
+    local function startPair()
+        actual,cursor,calls,takes,last=nil,nil,{},{},nil
+        draft()
+        add(1) add(2)
+        click()
+    end
+    local function begin()
+        startPair()
+        popup.OnAccept()
+        popup.OnAccept()
+        tick(sender,.01)
+        assert(table.getn(calls)==1 and calls[1].item==inventory[1])
+        actual=nil
+        SendMailNameEditBox:SetText("")
+        fire(sender,"MAIL_SEND_SUCCESS")
+        fire(sender,"MAIL_SEND_SUCCESS")
+        inventory[2].locked=1
+        tick(sender,.61)
+        assert(sender:GetScript("OnUpdate"),"temporary lock discarded the rest of the batch")
+        assert(not actual and not cursor and table.getn(takes)==0 and table.getn(calls)==1)
+        return inventory[2]
+    end
+    local function unlock(item)
+        item.locked=nil
+        fire(sender,"ITEM_LOCK_CHANGED")
+        fire(sender,"BAG_UPDATE")
+        assert(table.getn(takes)==0 and table.getn(calls)==1)
+        tick(sender,.02)
+    end
+    local function stopped(reason)
+        assert(not sender:GetScript("OnUpdate"))
+        check(reason)
+        check("1/2")
+        check("已提交 1")
+        fire(sender,"MAIL_SEND_SUCCESS")
+        tick(sender,15)
+        assert(not sender:GetScript("OnUpdate") and table.getn(calls)==1)
+    end
+    local item=begin()
+    tick(sender,2)
+    unlock(item)
+    assert(actual==item and table.concat(takes,",")=="0:2")
+    tick(sender,.1)
+    assert(table.getn(calls)==1)
+    tick(sender,.11)
+    click()
+    tick(sender,2)
+    assert(table.getn(calls)==2 and calls[2].item==item and calls[2].to=="Receiver")
+    assert(calls[2].subject=="Test" and calls[2].body=="Message")
+    actual=nil
+    fire(sender,"MAIL_SEND_SUCCESS")
+    fire(sender,"MAIL_SEND_SUCCESS")
+    tick(sender,15)
+    check("2/2")
+    assert(not sender:GetScript("OnUpdate") and table.getn(calls)==2 and table.getn(takes)==1)
+
+    -- A synchronous callback while clearing money must not submit twice.
+    item=begin()
+    unlock(item)
+    local reset=SetSendMailMoney
+    SetSendMailMoney=function(n)
+        SetSendMailMoney=reset
+        reset(n)
+        tick(sender,0)
+    end
+    tick(sender,.21)
+    assert(SetSendMailMoney==reset and table.getn(calls)==2 and calls[2].item==item)
+    actual=nil
+    fire(sender,"MAIL_SEND_SUCCESS")
+    check("2/2")
+
+    -- Keep confirmation strict. A lock is only waitable after the batch was accepted.
+    startPair()
+    inventory[2].locked=1
+    popup.OnAccept()
+    tick(sender)
+    check("背包格锁定")
+    assert(table.getn(calls)==0 and not sender:GetScript("OnUpdate"))
+    SendMailFrame:GetScript("OnHide")()
+
+    for _,test in ipairs({
+        {"链接改变",function(it) it.link="|Hitem:2:99|h[Item2]|h" end},
+        {"数量改变",function(it) it.count=1 end},
+        {"图标改变",function(it) it.texture="other" end},
+        {"无物品链接",function() inventory[2]=nil end},
+    }) do
+        item=begin()
+        test[2](item)
+        unlock(item)
+        stopped(test[1])
+        assert(table.getn(takes)==0 and not actual and not cursor)
+    end
+    item=begin()
+    tick(sender,9.3)
+    assert(sender:GetScript("OnUpdate") and table.getn(takes)==0)
+    tick(sender,.1)
+    stopped("解锁超时")
+    item.locked=nil
+    fire(sender,"ITEM_LOCK_CHANGED")
+    tick(sender)
+    assert(table.getn(takes)==0)
+    for _,stop in ipairs({"停止寄送","切页","关闭邮箱","鼠标物品"}) do
+        item=begin()
+        if stop=="停止寄送" then buttons[stop]()
+        elseif stop=="切页" then SendMailFrame:GetScript("OnHide")()
+        elseif stop=="关闭邮箱" then fire(sender,"MAIL_CLOSED")
+        else cursor={}; tick(sender,.1) end
+        unlock(item)
+        stopped(stop=="鼠标物品" and "鼠标" or "已确认寄出")
+        assert(table.getn(takes)==0 and (stop~="鼠标物品" or cursor))
+    end
+    item=begin()
+    unlock(item)
+    actual={name="Wrong",texture=item.texture,count=item.count}
+    tick(sender,.21)
+    stopped("附件不符")
+    local link=GetSendMailItemLink
+    function GetSendMailItemLink() return actual and actual.link end
+    item=begin()
+    unlock(item)
+    actual={name=item.name,texture=item.texture,count=item.count,link="|Hitem:2:99|h[Item2]|h"}
+    tick(sender,.21)
+    stopped("附件不符")
+    GetSendMailItemLink=link
+
+    -- A synchronous close from a pickup hook must not attach or submit anything.
+    local observed=PickupContainerItem
+    item=begin()
+    PickupContainerItem=function(b,s)
+        observed(b,s)
+        fire(sender,"MAIL_CLOSED")
+    end
+    unlock(item)
+    PickupContainerItem=observed
+    stopped("邮箱已关闭")
+    assert(not cursor and not actual and table.getn(takes)==1)
+
+    -- A receipt alone cannot advance an occupied native slot, even on duplicate delivery.
+    startPair()
+    popup.OnAccept()
+    tick(sender,.01)
+    fire(sender,"MAIL_SEND_SUCCESS")
+    tick(sender,.7)
+    fire(sender,"MAIL_SEND_SUCCESS")
+    assert(table.getn(calls)==1 and table.getn(takes)==0 and sender:GetScript("OnUpdate"))
+    actual=nil
+    tick(sender,.02)
+    tick(sender,.02)
+    tick(sender,.21)
+    assert(table.getn(calls)==2 and calls[2].item==inventory[2] and table.getn(takes)==1)
+    fire(sender,"MAIL_FAILED")
+    check("MAIL_FAILED")
+    check("已提交 2")
+    check("1/2")
+    assert(not sender:GetScript("OnUpdate"))
+
+    item=begin()
+    unlock(item)
+    tick(sender,.21)
+    assert(table.getn(calls)==2)
+    tick(sender,13)
+    check("回执超时")
+    check("已提交 2")
+    check("1/2")
+    actual=nil
+    fire(sender,"MAIL_SEND_SUCCESS")
+    tick(sender)
+    assert(not sender:GetScript("OnUpdate") and table.getn(calls)==2 and table.getn(takes)==1)
+    -- The stock error handler must also work without the optional core reporter.
+    local reporter,getHandler,send,reported=rawget(DFUI,"ReportError"),DFUI.errors.GetHandler,SendMail
+    DFUI.ReportError=false -- nil resolves to a dummy method on simulated frames.
+    DFUI.errors.GetHandler=function() return function(text) reported=text end end
+    SendMail=function(...)
+        send(unpack(arg))
+        error("mail submission fault")
+    end
+    startPair()
+    popup.OnAccept()
+    tick(sender,.01)
+    tick(sender,1)
+    assert(reported and string.find(reported,"mail submission fault",1,true))
+    assert(not sender:GetScript("OnUpdate") and table.getn(calls)==1)
+    check("已提交 1")
+    check("0/2")
+    actual=nil
+    fire(sender,"MAIL_SEND_SUCCESS")
+    DFUI.ReportError,DFUI.errors.GetHandler=reporter,getHandler
+    PickupContainerItem,SendMail,DEFAULT_CHAT_FRAME.AddMessage=pickup,submit,chat
+    log("PASS: mail waits for unlock, rejects replacements, diagnoses timeouts and never resubmits")
+end
 
 local mail={{money=10},{cod=50,item=true},{gm=true,item=true},{},{item=true,money=20}}
 local claims={}
