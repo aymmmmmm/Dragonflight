@@ -65,6 +65,30 @@ end)
 -- DFUI.env 的 metatable 没有 __newindex，必须显式 _G.XXX 写全局。
 --=================
 do
+    -- Turtle_General 只在 VARIABLES_LOADED 初始化当时的服务器。
+    -- patch-9 查询和回包均直接索引两层缓存，保留原生版本号、请求去重及挑战数据。
+    local function guardChallenges(name)
+        local original = _G[name]
+        if type(original) ~= "function" then return end
+        _G[name] = function(value)
+            local realm = GetRealmName()
+            if type(realm) ~= "string" or realm == "" then return end
+            local cache = _G.Turtle_ChallengesCache
+            if cache == nil then
+                cache = {}
+                _G.Turtle_ChallengesCache = cache
+            end
+            if type(cache) ~= "table" then return end
+            if cache[realm] == nil then cache[realm] = {} end
+            if type(cache[realm]) ~= "table" then return end
+            return original(value)
+        end
+    end
+    guardChallenges("TargetFrame_CheckChallenges")
+    guardChallenges("TargetFrame_HandleChallenges")
+end
+
+do
     -- 当前生效的 patch-9（最高优先级，覆盖 patch-8/patch/interface）UIDropDownMenu 的模板
     -- 静态建有限个按钮（$parentButtonN，实测约 38，随 patch 版本浮动），且无 CreateFrames
     -- 不能动态扩建。Atlas（Atlas.lua:35）却把全局 UIDROPDOWNMENU_MAXBUTTONS 顶到 48 且不还原，
