@@ -447,7 +447,20 @@ local function runWithTextures(module)
         return f
     end
     if type(module)=="function" then module() else run(module) end
+    local decorated=CreateFrame
     CreateFrame=create
+    -- Keep the same texture and font instrumentation for lazily allocated rows.
+    if module=="SpellBook" or module=="TradeSkill" then
+        local owner=module=="SpellBook" and DFUI_SpellBookFrame or DFUI_ProfessionFrame
+        function CreateFrame(kind,name,parent,template)
+            local p=parent
+            while p do
+                if p==owner then return decorated(kind,name,parent,template) end
+                p=p.parent
+            end
+            return create(kind,name,parent,template)
+        end
+    end
 end
 do
     local original=UnitClass
@@ -4017,7 +4030,6 @@ do
     DFUI_CharacterDB=DFUI_CharacterDB or {}
     DFUI_CharacterDB.social={guildOffline=1}
     run("Social")
-    CreateFrame=create
     assert(DFUI_WhoSearchBox and DFUI_GuildSearchBox and table.getn(DFUI_FriendsBg.Tabs)==4)
     DFUI_FriendsInset:SetHeight(370)
     FriendsList_Update()
@@ -4026,7 +4038,7 @@ do
     assert(DFUI_FriendRow1.title:GetHeight()==19 and DFUI_FriendRow1.job:GetText()=="")
     assert(DFUI_FriendRow1.zoneText:GetText()=="离线")
     assert(DFUI_FriendRow1.title.fontSize==DFUI.Typography.style.rowMain.size and DFUI_FriendRow1.zoneText.fontSize==DFUI.Typography.style.rowSub.size)
-    assert(DFUI_FriendRow1.y==-30 and DFUI_FriendRow9:IsVisible() and not DFUI_FriendRow10:IsShown())
+    assert(DFUI_FriendRow1.y==-30 and DFUI_FriendRow9:IsVisible() and not DFUI_FriendRow10)
     assert(-DFUI_FriendRow9.y+DFUI_FriendRow9:GetHeight()<=DFUI_FriendsInset:GetHeight()-4)
     for i=1,11 do call(DFUI_FriendRow1,"OnMouseWheel",-1) end
     assert(DFUI_FriendRow10.title:GetText()=="Friend20" and DFUI_FriendRow10:IsShown())
@@ -4083,6 +4095,7 @@ do
     assert(DFUI_WhoRow1.title.g==.83 and DFUI_GuildRow1.class.g==.83 and DFUI_FriendRow1.title.g==1)
     assert(not N:On(18))
     DFUI:SetTempDB("Social","classColors",true)
+    CreateFrame=create
     log("PASS: Social class colours with external chat, neutral levels, palette changes, offline friends and opt-out")
 end
 

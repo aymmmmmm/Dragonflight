@@ -77,6 +77,25 @@ def talents(source):
     return result.replace(header, MARK+'local function talent(name,rank,desc) return {name=name,rank=rank,desc=desc} end\n'+header)
 
 
+def defer_tables(name, packed):
+    if name == 'plate_data.lua':
+        return packed
+    helper = 'local deferred=DFUI and DFUI.DeferredData or function(build) return build() end\n'
+    packed = packed.replace(MARK, MARK+helper)
+    if name == 'questxp.lua':
+        packed = packed.replace('local rewards={', 'DFUI_QuestXPDB = deferred(function()\nlocal rewards={')
+        packed = packed.replace('DFUI_QuestXPDB = rewards\nDFUI_QuestXPNames = {',
+                                'return rewards\nend)\nDFUI_QuestXPNames = deferred(function()\nreturn {')
+    else:
+        packed = packed.replace('local function talent(', 'DFUI_TalentDescriptions = deferred(function()\nlocal function talent(')
+        packed = packed.replace('DFUI_TalentDescriptions = {', 'return {')
+        packed = packed.replace('\n}\n\n-- Key:', '\n}\nend)\n\n-- Key:')
+        packed = packed.replace('DFUI_TalentSpellMap = {', 'DFUI_TalentSpellMap = deferred(function()\nreturn {')
+    if packed.count(' = deferred(function()') != 2 or packed.count('\nend)\n') != 1:
+        raise ValueError('Unrecognized data boundaries: '+name)
+    return packed.rstrip()+'\nend)\n'
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
@@ -89,4 +108,4 @@ if __name__ == '__main__':
         src = (args.source/name).read_text('utf8')
         if MARK in src:
             raise ValueError('Already packed: '+name)
-        (args.output/name).write_bytes(pack(src).encode('utf8'))
+        (args.output/name).write_bytes(defer_tables(name, pack(src)).encode('utf8'))

@@ -1111,7 +1111,6 @@ DFUI:NewMod("Social", 5, function()
             tooltip(star,function() tip(star,db.stars[row.name] and "取消星标" or "加入星标",row.name,"星标好友会置顶。") end)
             return row
         end
-        for i=1,11 do rows[i]=newRow(i) end
         local function group(key)
             local b=CreateFrame("Button","DFUI_FriendGroup"..key,parent)
             local function slice(k,x,w)
@@ -1279,12 +1278,13 @@ DFUI:NewMod("Social", 5, function()
                         y=y+26
                     else
                         used=used+1
+                        if not rows[used] then rows[used]=newRow(used) end
                         renderFriend(rows[used],item,i,y)
                         y=y+rowH
                     end
                 end
             end
-            for i=used+1,11 do rows[i].item=nil; rows[i]:Hide() end
+            for i=used+1,table.getn(rows) do rows[i].item=nil; rows[i]:Hide() end
             display(scroll,not native and maxOff>0)
             if not native then scroll.UpdateThumb(offset,maxOff,visible,n) end
             if ignoreScrollbar then display(ignoreScrollbar,native and GetNumIgnores()>(IGNORES_TO_DISPLAY or 20)) end
@@ -1671,7 +1671,7 @@ DFUI:NewMod("Social", 5, function()
         col("zone","地区",243,96); col("guild","公会",343,74)
         local visibleRowsWho=14
         local whoRowHeight=(395-30-5)/visibleRowsWho
-        for i=1,visibleRowsWho do
+        local function newWhoRow(i)
             local row=DFUI.CreateSocialRow(parent,{name="DFUI_WhoRow"..i,frameLevel=parent:GetFrameLevel()+5,
                 onLeftClick=click,onRightClick=function(b) if click(b) then playerMenu(b.name,true) end end,
                 onDoubleClick=function(b) if click(b) then contact(ChatFrame_SendTell) end end,
@@ -1707,6 +1707,7 @@ DFUI:NewMod("Social", 5, function()
             maxOff=math.max(0,n-visibleRowsWho)
             offset=math.min(offset,maxOff)
             if selected and (not WhoFrame.selectedWho or GetWhoInfo(WhoFrame.selectedWho)~=selected) then selectWho(nil,nil) end
+            for i=table.getn(rows)+1,math.min(visibleRowsWho,n) do newWhoRow(i) end
             for i,row in ipairs(rows) do
                 local idx=i+offset
                 local name,guild,lvl,race,class,z
@@ -2044,7 +2045,8 @@ DFUI:NewMod("Social", 5, function()
                 refreshGuildRows()
             end
             guildScrollbar=newScrollbar(guildInset,guildMove)
-            for i=1,visibleRowsGuild do
+            local guildRows={}
+            local function newGuildRow(i)
                 local row=DFUI.CreateSocialRow(guildInset,{name="DFUI_GuildRow"..i,frameLevel=guildInset:GetFrameLevel()+5,
                     onLeftClick=onGuildLeftClick,onRightClick=onGuildRightClick,
                     onDoubleClick=function(b)
@@ -2053,6 +2055,7 @@ DFUI:NewMod("Social", 5, function()
                         if online and name==b.name then ChatFrame_SendTell(name) end
                     end,
                     onWheel=function() guildMove(-(arg1 or 0)) end})
+                guildRows[i]=row
                 place(row,guildInset,5,30+(i-1)*guildRowHeight,420,guildRowHeight)
                 skinRow(row)
                 row.icon,row.iconRim=framedIcon(row,8,(guildRowHeight-20)/2,20)
@@ -2120,6 +2123,12 @@ DFUI:NewMod("Social", 5, function()
             end
 
             -- 原生 GuildStatus_Update 改写区域列宽和切换按钮锚点，等它执行完再校正。
+            local function alignGuildRow(row,mode)
+                place(row.title,row,34,0,mode and 98 or 104,guildRowHeight)
+                place(row.lvl,row,mode and 136 or 142,0,mode and 63 or 42,guildRowHeight)
+                place(row.class,row,mode and 203 or 188,0,mode and 133 or 75,guildRowHeight)
+                place(row.zoneText,row,mode and 340 or 267,0,mode and 72 or 145,guildRowHeight)
+            end
             local function alignGuildHeader()
                 local mode = isGuildStatusMode()
                 local function column(h, x, width, label, key)
@@ -2144,13 +2153,7 @@ DFUI:NewMod("Social", 5, function()
                 if toggle.statusMode~=mode then
                     -- Rank and public note need more room than level and class.
                     toggle.statusMode=mode
-                    for i=1,visibleRowsGuild do
-                        local row=_G["DFUI_GuildRow"..i]
-                        place(row.title,row,34,0,mode and 98 or 104,guildRowHeight)
-                        place(row.lvl,row,mode and 136 or 142,0,mode and 63 or 42,guildRowHeight)
-                        place(row.class,row,mode and 203 or 188,0,mode and 133 or 75,guildRowHeight)
-                        place(row.zoneText,row,mode and 340 or 267,0,mode and 72 or 145,guildRowHeight)
-                    end
+                    for _,row in ipairs(guildRows) do alignGuildRow(row,mode) end
                     toggle.label:SetText(mode and "公会状态" or "玩家状态")
                 end
             end
@@ -2167,8 +2170,11 @@ DFUI:NewMod("Social", 5, function()
                 local maxOff = math.max(0, guildNumShown - visibleRowsGuild)
                 if off > maxOff then off = maxOff end
                 guildOffset = off
-                for i = 1, visibleRowsGuild do
-                    local row = _G["DFUI_GuildRow"..i]
+                for i=table.getn(guildRows)+1,math.min(visibleRowsGuild,guildNumShown) do
+                    newGuildRow(i)
+                    alignGuildRow(guildRows[i],gMode)
+                end
+                for i,row in ipairs(guildRows) do
                     local fidx = off + i
                     if fidx <= guildNumShown then
                         local idx = filtered[fidx]  -- 原始 roster idx（点选/详情用对索引）

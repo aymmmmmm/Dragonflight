@@ -110,7 +110,7 @@ function I:Record(list,area)
         if s.unresolved then list.pendingInfo=true end
     end
     if area=="bags" then
-        rememberStacks(self,list)
+        if self.previous~=list.counts or not self.previousSlots then rememberStacks(self,list) end
         self.bankChanges=nil
     end
     -- Amounts are reliable before GetItemInfo is ready. Retry the metadata
@@ -121,14 +121,37 @@ end
 
 function I:SaveStock(owner,list,area)
     if not self:Option("rememberStock") then return end
-    local snap={stamp=date("%Y-%m-%d %H:%M"),slots={}}
+    -- Keep published snapshots intact on changes. A repeated event can
+    -- refresh the timestamp without copying every item back into SavedVariables.
+    local snap=owner[area]
+    local stamp=date("%Y-%m-%d %H:%M")
+    local old=type(snap)=="table" and snap.slots
+    -- On recovery from a partial bank read publish a fresh snapshot even
+    -- if its contents happen to match the last known complete visit.
+    if type(old)=="table" and (area~="bank" or self.bankList==list) then
+        local n=0
+        for _,s in ipairs(list) do
+            if s.link then
+                n=n+1
+                local p=old[n]
+                if type(p)~="table" or p.link~=s.link or p.icon~=s.icon or p.count~=s.count
+                    or p.id~=s.id or p.name~=s.name or p.kind~=s.kind or p.sub~=s.sub
+                    or p.quality~=s.quality or p.group~=s.group or p.bag~=s.bag or p.slot~=s.slot then
+                    n=-1
+                    break
+                end
+            end
+        end
+        if n==table.getn(old) then snap.stamp=stamp return end
+    end
+    local slots={}
     for _,s in ipairs(list) do
         if s.link then
-            table.insert(snap.slots,{link=s.link,icon=s.icon,count=s.count,id=s.id,name=s.name,
+            table.insert(slots,{link=s.link,icon=s.icon,count=s.count,id=s.id,name=s.name,
                 kind=s.kind,sub=s.sub,quality=s.quality,group=s.group,bag=s.bag,slot=s.slot})
         end
     end
-    owner[area]=snap
+    owner[area]={stamp=stamp,slots=slots}
 end
 
 function I:HistoryKeys()

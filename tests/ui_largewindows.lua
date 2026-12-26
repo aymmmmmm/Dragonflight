@@ -87,6 +87,57 @@ DFUI.Tweaks.Login=function(self,fn) login=fn end
 dofile("modules/panels/largewindows.lua")
 DFUI.Tweaks.Login=save
 local first=table.getn(created)
+if arg[4]=="hidden" or arg[4]=="failed" then
+    local calls={}
+    for name,row in pairs(roots) do
+        row[1]:Hide()
+        row[1]:SetScript("OnShow",function() calls[this]=(calls[this] or 0)+1 end)
+    end
+    DFUI.tempDB.Ui.enabled=true
+    login() login()
+    assert(table.getn(created)==first,"hidden login allocated art")
+    event="PLAYER_ENTERING_WORLD"
+    call(DFUI,"OnEvent")
+    event=nil
+    local function tick()
+        if DFUI:GetScript("OnUpdate") then call(DFUI,"OnUpdate",.016) end
+    end
+    local f=GuildBankFrame
+    local function open(panel)
+        panel:Show()
+        call(panel,"OnShow")
+    end
+    open(f)
+    assert(calls[f]==1 and f.dfLargeArt and f.dfLargeSlots)
+    local n=table.getn(created)
+    tick()
+    assert(table.getn(created)>n and table.getn(created)<=n+8)
+    assert(not GuildBankFrameSlotsBagCol1.hidden)
+    f:Hide() tick()
+    for i=1,5 do tick() end
+    assert(not GuildBankFrameSlotsBagCol1.hidden)
+    open(f)
+    if arg[4]=="failed" then broken=".tga" end
+    for i=1,50 do tick() end
+    assert(calls[f]==2 and not f.dfLargeSlots)
+    local success=not broken
+    for i=1,7 do assert((not _G["GuildBankFrameSlotsBagCol"..i].hidden)~=success) end
+    for i=n+1,table.getn(created) do assert((not created[i].hidden)==success) end
+    if success then assert(table.getn(created)==n+98) end
+    n=table.getn(created)
+    f:Hide() open(f) tick()
+    assert(calls[f]==3 and table.getn(created)==n)
+    broken=nil
+    for name,row in pairs(roots) do
+        if row[1]~=f then
+            open(row[1])
+            assert(calls[row[1]]==1,name)
+            assert(row[1].dfLargeArt,name)
+        end
+    end
+    log("PASS: hidden windows, native callbacks and atomic bank slots",arg[4],table.getn(created)-first)
+    return
+end
 DFUI.tempDB.Ui.enabled=false login()
 assert(table.getn(created)==first and not loader)
 DFUI.tempDB.Ui.enabled=true

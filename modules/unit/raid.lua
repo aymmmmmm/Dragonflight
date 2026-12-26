@@ -300,6 +300,15 @@ local function updateMark(b)
     end
 end
 
+-- Raid bars have no pulse. Only skip the redundant tint, never the unit read,
+-- value, status transition or indicator refresh.
+local function raidColor(bar,r,g,b)
+    local color=bar.baseColor
+    if bar.raidTinted and color and color[1]==r and color[2]==g and color[3]==b and color[4]==1 then return end
+    bar:SetFillColor(r,g,b,1)
+    bar.raidTinted=true
+end
+
 local function paintCell(self,b)
     if not self:Valid(b) then return end
     local u=b.unit
@@ -316,10 +325,10 @@ local function paintCell(self,b)
     end
     local dragon=b.layout.dragon
     if dragon and not flag then
-        if DFUI.tempDB.Raid.greenHealth or not c then b.hp:SetFillColor(0,1,0,1)
-        else b.hp:SetFillColor(c.r,c.g,c.b,1) end
-    elseif c and not flag then b.hp:SetFillColor(c.r*.79,c.g*.79,c.b*.79,1)
-    else b.hp:SetFillColor(.28,.28,.32,1) end
+        if DFUI.tempDB.Raid.greenHealth or not c then raidColor(b.hp,0,1,0)
+        else raidColor(b.hp,c.r,c.g,c.b) end
+    elseif c and not flag then raidColor(b.hp,c.r*.79,c.g*.79,c.b*.79)
+    else raidColor(b.hp,.28,.28,.32) end
     b.hp.max=math.max(1,UnitHealthMax(u))
     local hp=flag and 0 or UnitHealth(u)
     b.hp:SetValue(hp,true)
@@ -335,7 +344,7 @@ local function paintCell(self,b)
     end
     if showPower then
         local power=DFUI.powerColors and DFUI.powerColors[kind]
-        if power then b.mp:SetFillColor(power[1],power[2],power[3],1) end
+        if power then raidColor(b.mp,power[1],power[2],power[3]) end
         b.mp.max=math.max(1,maximum)
         b.mp:SetValue(mana,true)
     end

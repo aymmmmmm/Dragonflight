@@ -112,7 +112,7 @@ end
 do
     local saved=DFUI.Tweaks.Clone(DFUI.tempDB)
     local ids={"Assist.autoRoll","SuperWoW.fov","Micro.microScale","Bags.bagScale","Xprep.barFont","Map.mapAlpha",
-        "GUI-Dragonflight.globalFont","Bars.barsColor","Nameplates.renderMode"}
+        "GUI-Dragonflight.globalFont","Bars.barsColor","Nameplates.renderMode","GuildRegistrar.enabled"}
     for _,id in ipairs(ids) do
         local r=assert(S.entries[id],id)
         assert(r.pendingKind and not r.widget,id)

@@ -133,9 +133,12 @@ DFUI:NewMod("Gui-home", 3, function()
             end
         end
 
-        local animationFrame = CreateFrame("Frame")
+        local animationFrame = CreateFrame("Frame",nil,panel)
+        animationFrame:SetScript("OnHide",function()
+            wasVisible=false
+            DFUI.activeScripts["GUI HomeAnimation"]=false
+        end)
         animationFrame:SetScript("OnUpdate", updateScript)
-        DFUI.activeScripts["GUI HomeAnimation"] = true
 
         panel:EnableMouseWheel(true)
         panel:SetScript("OnMouseWheel", function() end)
@@ -183,13 +186,20 @@ DFUI:NewMod("Gui-home", 3, function()
             if prog >= 1 then
                 prog = 1
                 done = true
+                this:SetScript("OnUpdate",nil)
+                DFUI.activeScripts["GUI LinesAnimation"]=false
             end
             local width = 2 + prog * 150
             Setup.leftLine:SetWidth(width)
             Setup.rightLine:SetWidth(width)
         end
 
-        CreateFrame("Frame"):SetScript("OnUpdate", script)
+        local lines=CreateFrame("Frame",nil,panel)
+        lines:SetScript("OnHide",function()
+            wasVisible=false
+            DFUI.activeScripts["GUI LinesAnimation"]=false
+        end)
+        lines:SetScript("OnUpdate", script)
     end
 
     Setup:Logo()

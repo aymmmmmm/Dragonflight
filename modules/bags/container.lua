@@ -100,7 +100,7 @@ function I:BankView(rescan)
     -- A later bank event can fail during the scan, while the stock frame
     -- is already hidden. Keep both the read and the paint inside PaintBank.
     if self.atBank and (rescan or not self.bankList) then
-        local list=self:Scan(self.bank)
+        local list=self:Scan(self.bank,self.bankList)
         self:Record(list,"bank")
         self.bankList=list
     end
@@ -163,7 +163,7 @@ function I:Refresh()
     self.stockDirty=nil
     if rescan or not self.packList then
         self.cursorPending,self.pendingData=nil,nil
-        self.packList=self:Scan(self.bags)
+        self.packList=self:Scan(self.bags,self.packList)
         self:Record(self.packList,"bags")
     end
     if self.atBank then self:PaintBank(self.BankView,self,rescan) end
@@ -183,6 +183,22 @@ local function cooldowns(w)
             ContainerFrame_UpdateCooldown(s.bag,btn)
         end
     end
+end
+
+-- Only poll missing metadata between physical updates. A real event, a
+-- partial/locked scan, a cursor release or the final retry always scans live.
+local function waitingForInfo(self)
+    local list=self.packList
+    if self.stockDirty or self.cursorPending or self.atBank or self.retries>=10
+        or not list or not list.pendingInfo or not list.complete then return false end
+    for _,s in ipairs(list) do
+        if s.locked then return false end
+        if s.unresolved then
+            local name,_,_,_,kind,_,limit=GetItemInfo(s.item)
+            if name and kind and limit then return false end
+        end
+    end
+    return true
 end
 
 -- A drop or a late item response need not generate another BAG_UPDATE.
@@ -205,7 +221,7 @@ function I:Update(dt)
             if not CursorHasItem() and not self.job then
                 self.retries=(self.retries or 0)+1
                 if self.cursorPending or self.retries<=10 then
-                    self.stockDirty,self.dirty=true,true
+                    if not waitingForInfo(self) then self.stockDirty,self.dirty=true,true end
                 else self.pendingData=nil end
             end
         end
@@ -271,6 +287,7 @@ function I:Event(e)
     elseif e=="PLAYER_ENTERING_WORLD" then
         self.hints=nil
         self.previous=nil
+        self.packList=nil
         self.previousSlots,self.incoming,self.questItems=nil,nil,nil
         self.fresh={}
     end

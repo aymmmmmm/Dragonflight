@@ -430,6 +430,8 @@ T.CreateCheckbox=function(parent,name,mod,key,noCall)
     return f
 end
 run("Gui-mods")
+assert(not next(controls))
+DFUI.gui.Settings:EnsureSettingsTab(4)
 for k in pairs(DFUI.modules) do
     if not string.find(string.upper(k),"^GUI%-") then
         local cb=assert(controls[k],k)

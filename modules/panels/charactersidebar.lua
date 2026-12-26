@@ -442,6 +442,13 @@ local function createEditor(parent,mask,updateSlots,done)
         page=math.max(1,math.min(n,pages))
         number:SetText(page.." / "..pages)
         setOutfitIcon(preview,index)
+        for i=table.getn(icons)+1,math.min(30,count) do
+            local b=iconButton(editor,28)
+            b:SetPoint("TOPLEFT",editor,"TOPLEFT",10+math.mod(i-1,6)*30,-44-math.floor((i-1)/6)*32)
+            b:SetScript("OnClick",function() index=this.iconIndex showPage(page) end)
+            DFUI.GuardPanelPress(b,function(button) return button.iconIndex end)
+            icons[i]=b
+        end
         for i,b in ipairs(icons) do
             b.iconIndex=(page-1)*30+i
             if b.iconIndex<=count then
@@ -450,13 +457,6 @@ local function createEditor(parent,mask,updateSlots,done)
                 b:Show()
             else b:Hide() end
         end
-    end
-    for i=1,30 do
-        local b=iconButton(editor,28)
-        b:SetPoint("TOPLEFT",editor,"TOPLEFT",10+math.mod(i-1,6)*30,-44-math.floor((i-1)/6)*32)
-        b:SetScript("OnClick",function() index=this.iconIndex showPage(page) end)
-        DFUI.GuardPanelPress(b,function(button) return button.iconIndex end)
-        icons[i]=b
     end
     action(editor,50,"上页",function() showPage(page-1) end,21):SetPoint("TOPLEFT",editor,"TOPLEFT",15,-207)
     action(editor,50,"下页",function() showPage(page+1) end,21):SetPoint("TOPRIGHT",editor,"TOPRIGHT",-15,-207)

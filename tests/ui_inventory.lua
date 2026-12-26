@@ -186,6 +186,16 @@ I:Init()
 assert(I:Combined())
 ToggleBackpack() I:Refresh()
 assert(I:Shown() and not next(I.fresh))
+do
+    local list,snap=I.packList,assert(I.owner.bags)
+    local info,n=GetItemInfo,0
+    function GetItemInfo(item) n=n+1 return info(item) end
+    local again=I:Scan(I.bags,list)
+    assert(again==list and n==0,"unchanged physical slots rebuilt item metadata")
+    I:Record(again,"bags")
+    assert(I.owner.bags==snap,"unchanged inventory rebuilt saved stock")
+    GetItemInfo=info
+end
 local w=I.pack
 do
     local scale=DFUI.tempDB.Bags.inventoryScale
@@ -643,7 +653,7 @@ populate(I.bank,118)
 data[9][1]={3,1}
 function GetNumBankSlots() return 6 end
 local scans,scan=0,I.Scan
-function I:Scan(ids) scans=scans+1 return scan(self,ids) end
+function I:Scan(ids,previous) scans=scans+1 return scan(self,ids,previous) end
 local function visible(window)
     local n=0
     for _,btn in pairs(window.buttons) do
@@ -1110,12 +1120,12 @@ do
     I:Event("BANKFRAME_OPENED") I:Refresh()
     assert(I:BankActive())
     local scan,prior,attempts=I.Scan,I.owner.bank,0
-    function I:Scan(ids)
+    function I:Scan(ids,previous)
         if ids==self.bank then
             attempts=attempts+1
             error("simulated bank scan failure")
         end
-        return scan(self,ids)
+        return scan(self,ids,previous)
     end
     I:Event("PLAYERBANKSLOTS_CHANGED")
     local ok=pcall(I.Refresh,I)
@@ -1668,7 +1678,9 @@ do
     data[0][7]={4,3}
     stock()
     assert(I.pendingData and I.owner.bags==prior and I.packList[7].unresolved)
+    local pending=I.packList
     I:Update(.6) assert(not I.job and data[0][7][2]==3)
+    assert(I.packList==pending and I.owner.bags==prior,"unresolved metadata forced a full inventory redraw")
     GetItemInfo=info
     I:Update(.3)
     assert(I:Matches(I.packList[7],"材料") and w.summaries[0].byID["4"].count==3)

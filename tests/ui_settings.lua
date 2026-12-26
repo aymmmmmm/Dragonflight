@@ -161,6 +161,23 @@ do
     assert(not slider.disabled and not slider.isDisabled)
     log("PASS: raid startup without Slider.Enable/Disable and native slider toggles")
 end
+do
+    local index=DFUI.gui.Settings
+    local master=index.raidCard.master
+    local enabled=DFUI.tempDB.Raid.enabled
+    for _,value in ipairs({not enabled,enabled}) do
+        master:SetChecked(value)
+        fire(master,"OnClick")
+        assert(DFUI.tempDB.Raid.enabled==value and not controls["Raid.enabled"])
+    end
+    local r=assert(index.entries["GuildRegistrar.enabled"])
+    assert(r.topic=="面板皮肤" and r.pendingKind and not r.widget and not controls[r.id])
+    index:EnsureSettingsTab(4)
+    local widget=assert(r.widget)
+    assert((not not controls["Raid.enabled"]:GetChecked())==enabled)
+    index:EnsureSettingsTab(4)
+    assert(widget==r.widget and not r.pendingKind)
+end
 -- Enumerate the actual generated controls, including opt-in modules.
 local function auditSettings()
     local modules, active, hidden = 0, 0, 0

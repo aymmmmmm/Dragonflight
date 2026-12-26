@@ -2,8 +2,10 @@
 -- Do not edit manually
 
 -- Packed by tests/compact_data.py. Records remain independent Lua tables.
+local deferred=DFUI and DFUI.DeferredData or function(build) return build() end
+DFUI_TalentDescriptions = deferred(function()
 local function talent(name,rank,desc) return {name=name,rank=rank,desc=desc} end
-DFUI_TalentDescriptions = {
+return {
 [11069]=talent("强化火球术","等级 1","使你的火球术的施法时间减少0.1秒。"),
 [12338]=talent("强化火球术","等级 2","使你的火球术的施法时间减少0.2秒。"),
 [12339]=talent("强化火球术","等级 3","使你的火球术的施法时间减少0.3秒。"),
@@ -1352,10 +1354,12 @@ DFUI_TalentDescriptions = {
 [51345]=talent("正义打击","等级 5","神圣打击的伤害提高25%且造成25%的额外威胁值。十字军打击使你获得狂热防御，下一次格挡的攻击伤害降低30%。"),
 [51346]=talent("正义壁垒","等级 1","用盾牌猛击目标，造成274神圣伤害并使你受到的伤害减少30%，持续12秒。"),
 }
+end)
 
 -- Key: "classMask_tabOrder_tier_col" (all 0-based from DBC)
 -- Value: { spellID_rank1, spellID_rank2, ... }
-DFUI_TalentSpellMap = {
+DFUI_TalentSpellMap = deferred(function()
+return {
   ["128_1_0_1"] = { 11069, 12338, 12339, 12340, 12341 },
   ["128_1_0_2"] = { 11103, 12357, 12358, 12359, 12360 },
   ["128_1_1_0"] = { 11119, 11120, 12846, 12847, 12848 },
@@ -1833,3 +1837,4 @@ DFUI_TalentSpellMap = {
   ["2_1_5_2"] = { 51341, 51342, 51343, 51344, 51345 },
   ["2_1_6_1"] = { 51346 },
 }
+end)

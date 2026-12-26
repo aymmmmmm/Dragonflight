@@ -22,6 +22,20 @@ DFUI.gui = {}
 -- (与 DFUI.predictBars 同性质: 这些都存在各模块 NewMod 闭包内的 local Setup 里)
 DFUI.unitTexts = {}
 
+-- These private data files are indexed by ID or title, never enumerated
+-- during startup. Keep the original table identity even for early consumers
+-- which captured it in a local. Drop both the loader and metatable after use.
+function DFUI.DeferredData(build)
+    return setmetatable({}, {__index=function(t,key)
+        local values=build()
+        for k,v in pairs(values) do
+            if rawget(t,k)==nil then rawset(t,k,v) end
+        end
+        setmetatable(t,nil)
+        return t[key]
+    end})
+end
+
 -- db version
 DFUI.DBversion = "2.0"
 
@@ -312,6 +326,10 @@ function DFUI:SyncProfiles()
         self.legacySpellBook = { knownSpells = book.knownSpells, newSpells = book.newSpells }
     end
 
+    -- The schema is fixed for this synchronous pass. Reuse successful
+    -- validations for identical scalar values only, never for mutable tables.
+    local first=next(DFUI_PROFILES)
+    local checked=next(DFUI_PROFILES,first) and {}
     for profileName, profileData in pairs(DFUI_PROFILES) do
         if type(profileData) ~= "table" then
             profileData = {}
@@ -341,18 +359,29 @@ function DFUI:SyncProfiles()
                 profileData[mod] = {}
                 added = added + 1
             end
+            local values=profileData[mod]
+            local valid
+            if checked then
+                valid=checked[mod] or {}
+                checked[mod]=valid
+            end
             for key, val in pairs(def) do
                 local defaultVal = val[1]
-                local savedVal = profileData[mod][key]
+                local savedVal = values[key]
                 if savedVal == nil then
-                    profileData[mod][key] = Clone(defaultVal)
+                    values[key] = Clone(defaultVal)
                     added = added + 1
                 elseif legacyChecked(val, savedVal) then
-                    profileData[mod][key] = true
+                    values[key] = true
                     fixed = fixed + 1
-                elseif defaultVal ~= nil and (type(savedVal) ~= type(defaultVal) or not self.Tweaks:CheckValue(mod,key,savedVal)) then
-                    profileData[mod][key] = Clone(defaultVal)
-                    fixed = fixed + 1
+                elseif defaultVal ~= nil and not (valid and valid[key]==savedVal) then
+                    local kind=type(savedVal)
+                    if kind ~= type(defaultVal) or not self.Tweaks:CheckValue(mod,key,savedVal) then
+                        values[key] = Clone(defaultVal)
+                        fixed = fixed + 1
+                    elseif valid and (kind=="boolean" or kind=="number" or kind=="string") then
+                        valid[key]=savedVal
+                    end
                 end
             end
         end
@@ -1037,7 +1066,7 @@ do
     end
 end
 
--- Startup only. A visible panel can promote unfinished work without forcing
+-- A visible panel can promote unfinished work without forcing
 -- the other panels to load or waiting for the background grace period.
 local foreground = {}
 local activePanelJob
@@ -1059,11 +1088,7 @@ local function sampleClock(elapsed)
         if rate > 2 then ticksPerMS = rate end
     end
 end
-function DFUI:PreparePanel(step)
-    table.insert(preparation, step)
-end
-
-local inWorld
+local inWorld, firstWorldFrame
 local function finishPreparation()
     DFUI:SetScript("OnUpdate", nil)
     lifetime = 0
@@ -1089,8 +1114,12 @@ end
 local function prepareOne()
     local elapsed = arg1
     sampleClock(elapsed)
-    lifetime = lifetime - elapsed
-    delay = delay - elapsed
+    -- Loading screens can account for the entire first interval. Preserve
+    -- the real interval for the visible job cap, but not the idle timers.
+    local live = firstWorldFrame and elapsed > .1 and 0 or elapsed
+    firstWorldFrame = nil
+    lifetime = lifetime - live
+    delay = delay - live
     if foreground[1] then
         local job = table.remove(foreground, 1)
         activePanelJob = job
@@ -1121,6 +1150,20 @@ local function prepareOne()
     if not ok then geterrorhandler()(done) end
 end
 
+-- A cache invalidation may arrive after the original startup worker stopped.
+-- Coalesce repeated notifications and never extend another job's deadline.
+function DFUI:PreparePanel(step,refresh)
+    if refresh then
+        for _,pending in ipairs(preparation) do if pending==step then return end end
+        if not preparation[1] and lifetime<=0 then
+            cursor,lifetime=1,45
+            if inWorld and not firstWorldFrame then delay=.5 end
+        end
+        if inWorld and not self:GetScript("OnUpdate") then self:SetScript("OnUpdate",prepareOne) end
+    end
+    table.insert(preparation,step)
+end
+
 -- Replace a pending snapshot when a panel is reopened or its data changes.
 function DFUI:StagePanel(owner, step)
     -- The 45-second deadline applies to hidden work only. A cold first
@@ -1143,7 +1186,7 @@ DFUI:RegisterEvent("ADDON_LOADED")
 DFUI:RegisterEvent("PLAYER_LOGOUT")
 DFUI:SetScript("OnEvent", function()
     if event == "PLAYER_ENTERING_WORLD" then
-        inWorld = true
+        inWorld, firstWorldFrame = true, true
         delay = 4
         sampleStart, sampleSeconds = nil, 0
         if preparation[1] or foreground[1] then DFUI:SetScript("OnUpdate", prepareOne)

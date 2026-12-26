@@ -98,6 +98,43 @@ DFUI:NewMod("Gui-mods", 3, function()
     -- 创建分类背景面板
     local CreateCategoryPanel = DFUI.gui.SettingsSkin.Group
 
+    local index=DFUI.gui.Settings
+    local function moduleIndex()
+        -- 兜底：未归类模块
+        local categorized = {}
+        for _, cat in ipairs(categories) do
+            for _, modName in ipairs(cat.modules) do
+                categorized[modName] = true
+            end
+        end
+        local uncategorized = {}
+        for modName, _ in pairs(DFUI.modules) do
+            if not categorized[modName] and not string.find(string.upper(modName), "^GUI%-") then
+                table.insert(uncategorized, modName)
+            end
+        end
+        if table.getn(uncategorized) > 0 then
+            table.sort(uncategorized)
+            table.insert(categories, {name = "其他", desc = "未分类的模块", modules = uncategorized})
+        end
+
+        local ordered={}
+        for _,cat in ipairs(categories) do
+            cat.rows={}
+            for _,id in ipairs(cat.modules) do
+                if DFUI.modules[id] then
+                    local r=index:Add(id,"enabled",4,cat.name,labels[id] or id,
+                        descriptions[id] or ("为「"..(labels[id] or id).."」窗口应用巨龙时代外观。"))
+                    r.panelTopic=cat.topic
+                    r.oldGroup=former[id] or (cat.name=="头像与团队" and "单位框架" or nil)
+                    table.insert(cat.rows,r)
+                    table.insert(ordered,r)
+                end
+            end
+        end
+        return ordered
+    end
+
     function Setup:Modules()
         if self.init then return end
         self.init = true
@@ -125,41 +162,15 @@ DFUI:NewMod("Gui-mods", 3, function()
         T.GradientLine(panel, "TOP", -yPos, 1, 500)
         yPos = yPos + 8
 
-        -- 兜底：未归类模块
-        local categorized = {}
-        for _, cat in ipairs(categories) do
-            for _, modName in ipairs(cat.modules) do
-                categorized[modName] = true
-            end
-        end
-        local uncategorized = {}
-        for modName, _ in pairs(DFUI.modules) do
-            if not categorized[modName] and not string.find(string.upper(modName), "^GUI%-") then
-                table.insert(uncategorized, modName)
-            end
-        end
-        if table.getn(uncategorized) > 0 then
-            table.sort(uncategorized)
-            table.insert(categories, {name = "其他", desc = "未分类的模块", modules = uncategorized})
-        end
-
         -- One batch action still covers all four skin sections.
         local catCheckboxes,catModuleNames={},{}
         -- 渲染各分类
         for catIdx, cat in ipairs(categories) do
             yPos = yPos + self.CAT_GAP
 
-            -- 计算该分类有多少个有效模块
-            local validModules = {}
-            for mi = 1, table.getn(cat.modules) do
-                if DFUI.modules[cat.modules[mi]] then
-                    table.insert(validModules, cat.modules[mi])
-                end
-            end
-            local modCount = table.getn(validModules)
-            if modCount == 0 then
-                -- 跳过空分类
-            else
+            local rows=cat.rows
+            local modCount=table.getn(rows)
+            if modCount>0 then
                 local totalRows = math.ceil(modCount / self.CHECKBOXES_PER_ROW)
 
                 local descY = 12 + SS(T.CATEGORY_FONT_SIZE)
@@ -206,9 +217,8 @@ DFUI:NewMod("Gui-mods", 3, function()
                 DFUI.gui.SettingsSkin.Divider(catPanel,15,sepY)
 
                 -- 渲染 checkbox（在面板内部定位）
-                local rows={}
                 for ci = 1, modCount do
-                    local modName = validModules[ci]
+                    local modName = rows[ci].m
                     local col = math.mod(ci - 1, self.CHECKBOXES_PER_ROW)
                     local row = math.floor((ci - 1) / self.CHECKBOXES_PER_ROW)
 
@@ -219,10 +229,6 @@ DFUI:NewMod("Gui-mods", 3, function()
                     local xPos = self.CHECKBOX_LEFT_PAD + col * self.CHECKBOX_H_SPACING
                     local yOffset = cbStartY + row * self.CHECKBOX_V_SPACING
                     DFUI.gui.SettingsSkin.AnchorControl(checkbox,catPanel,"TOPLEFT",xPos,-yOffset)
-                    local r=DFUI.gui.Settings:Add(modName,"enabled",4,cat.name,labels[modName] or modName,
-                        descriptions[modName] or ("为「"..(labels[modName] or modName).."」窗口应用巨龙时代外观。"))
-                    r.oldGroup=former[modName] or (cat.name=="头像与团队" and "单位框架" or nil)
-                    table.insert(rows,r)
                     DFUI.gui.Settings:Bind(modName,"enabled",checkbox,yPos+yOffset)
 
                     if cat.topic=="面板皮肤" then
@@ -238,12 +244,10 @@ DFUI:NewMod("Gui-mods", 3, function()
         panel:SetHeight(yPos + 24)
     end
 
-    --=================
-    -- INIT
-    --=================
-    function Setup:Run()
+    -- Search and dependencies need the full index before any controls exist.
+    local ordered=moduleIndex()
+    index:DeferPanel(4,ordered,function()
         Setup:Modules()
-    end
-
-    Setup:Run()
+        return true
+    end)
 end)

@@ -36,7 +36,21 @@ local function records(path)
     v[k]=old
     return {v,t,DFUI_QuestXPDB,DFUI_QuestXPNames,DFUI_TalentDescriptions,DFUI_TalentSpellMap}
 end
-local before,after=records(ref),records("data")
+local before=records(ref)
+-- Exercise the addon loader, not just the eager standalone export fallback.
+local noop=function() end
+CreateFrame=function() return {SetScript=noop,RegisterEvent=noop} end
+local log=print
+dofile("core/core.lua")
+print=log
+local after=records("data")
+for i=3,6 do
+    local t=after[i]
+    assert(next(t)==nil and getmetatable(t))
+    local k=next(before[i])
+    assert(t[k]~=nil and not getmetatable(t))
+    for j=i+1,6 do assert(not next(after[j])) end
+end
 equal(before,after)
 for i,name in ipairs({"vanilla","turtle","rewards","names","descriptions","ranks"}) do
     print("PASS",name,count(after[i]))

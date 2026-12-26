@@ -1754,17 +1754,21 @@ do
     do
         local dead,maxHealth=UnitIsDeadOrGhost,UnitHealthMax
         UnitHealthMax=function(u) if u==b.unit then return 1000 end return maxHealth(u) end
+        local tint=b.hp.baseColor
         for _,hp in ipairs({800,150,650}) do
             value=hp
             fire(driver,"UNIT_HEALTH",b.unit)
             assert(b.hp.val==hp,"raid health waited for OnUpdate")
         end
+        assert(b.hp.baseColor==tint,"health-only events recreated the raid tint")
         UnitIsDeadOrGhost=function(u) return u==b.unit end
         fire(driver,"UNIT_HEALTH",b.unit)
+        assert(b.hp.baseColor~=tint and b.hp.baseColor[1]==.28)
+        tint=b.hp.baseColor
         assert(b.status and b.hp.val==0 and b.flash.text=="","stale live raid cell")
         UnitIsDeadOrGhost=dead
         fire(driver,"UNIT_HEALTH",b.unit)
-        assert(not b.status and b.hp.val==650,"stale dead raid cell")
+        assert(not b.status and b.hp.val==650 and b.hp.baseColor~=tint,"stale dead raid cell")
         UnitHealthMax=maxHealth
         calls,labels=0,0
     end

@@ -3,6 +3,8 @@
 --   满额经验=0 = 已知无经验；不在表中 = 未知；满级时改用金币显示
 -- DFUI_QuestXPNames[任务名(中/英)] = questID 或 {questID,...}（pfQuest 解析失败时按名兜底，同名按等级区分）
 -- Packed by tests/compact_data.py. Records remain independent Lua tables.
+local deferred=DFUI and DFUI.DeferredData or function(build) return build() end
+DFUI_QuestXPDB = deferred(function()
 local rewards={
 [55]={3850,32,2340},
 [98]={4100,35,2460},
@@ -1518,8 +1520,10 @@ add(1417,35,8502,{80381,80382,80383})
 add(1517,46,9102,{80407,80409})
 add(0,63,0,{80735,80736})
 add(4400,60,2640,{140821,1140820})
-DFUI_QuestXPDB = rewards
-DFUI_QuestXPNames = {
+return rewards
+end)
+DFUI_QuestXPNames = deferred(function()
+return {
 ["\"Pretty Boy\" Duncan"]=610,
 ["'Fair Trade' Is Not Legally Defined in Azeroth"]={41269,41272},
 ["... and Bugs"]=1258,
@@ -11048,3 +11052,4 @@ DFUI_QuestXPNames = {
 ["龙骨试炼，索姆努斯"]=6583,
 ["龙鳞制皮"]={5141,5145},
 }
+end)

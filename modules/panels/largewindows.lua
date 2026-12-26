@@ -103,8 +103,33 @@ do
             if source(col)~="guildbankframe/ui-guildbankframe-slots" then return end
         end
         for i=1,98 do if not _G["GuildBankFrameItem"..i] then return end end
-        for i=1,7 do table.insert(c.old,_G["GuildBankFrameSlotsBagCol"..i]) end
-        for i=1,98 do fit(c,"fBag",slots,_G["GuildBankFrameItem"..i],2) end
+        if not c.frame.dfLargeHook then
+            for i=1,7 do table.insert(c.old,_G["GuildBankFrameSlotsBagCol"..i]) end
+            for i=1,98 do fit(c,"fBag",slots,_G["GuildBankFrameItem"..i],2) end
+            return
+        end
+        -- The seven native columns stay usable while the 98 backgrounds bind.
+        -- Hiding cancels the job. Reopening resumes the same hidden regions.
+        local f,work=c.frame,{parts={}}
+        local function step()
+            if _G.GuildBankFrame~=f or _G.GuildBankFrameSlots~=slots
+                or not DFUI:GetTempDB("Ui","enabled") then return true end
+            local i=table.getn(work.parts)+1
+            local anchor=_G["GuildBankFrameItem"..i]
+            if not anchor or not pcall(fit,work,"fBag",slots,anchor,2) then
+                f.dfLargeSlots=nil
+                return true
+            end
+            if i<98 then return end
+            f.dfLargeSlots=nil
+            for j=1,7 do
+                if source(_G["GuildBankFrameSlotsBagCol"..j])~="guildbankframe/ui-guildbankframe-slots" then return true end
+            end
+            for j=1,7 do _G["GuildBankFrameSlotsBagCol"..j]:Hide() end
+            for _,t in ipairs(work.parts) do t:Show() end
+            return true
+        end
+        c.slots=step
     end
     local function looking(c)
         -- Static fallback for older LFT templates without Octo's controls.
@@ -271,8 +296,31 @@ do
         for _,t in ipairs(old) do t:Hide() end
         for _,t in ipairs(c.parts) do t:Show() end
         f.dfLargeArt=true
+        f.dfLargeSlots=c.slots
         details(name)
         if spec.buttons then for _,id in ipairs(spec.buttons) do button(id) end end
+    end
+
+    local function watch(name,spec)
+        local f=_G[name]
+        if not f or f.dfLargeArt or f.dfLargeHook then return end
+        if f:IsShown() then apply(name,spec) return end
+        local attempted
+        local function onShow()
+            if f~=_G[name] or not f:IsShown() or not DFUI:GetTempDB("Ui","enabled") then return end
+            if not attempted then
+                -- Native OnShow runs first. Never stack partial skins after a failed bind.
+                attempted=true
+                if name=="LFTFrame" and f.dfFinderHook then return end
+                apply(name,spec)
+            end
+            if f.dfLargeSlots and not DFUI:StagePanel(f,f.dfLargeSlots) then
+                -- Before entering the world the shared worker is unavailable.
+                for i=1,98 do if f.dfLargeSlots() then break end end
+            end
+        end
+        f.dfLargeHook=true
+        HookScript(f,"OnShow",onShow)
     end
 
     -- FrameXML can finish building the Octo rows after the addon's login pass.
@@ -309,7 +357,7 @@ do
         if not DFUI:GetTempDB("Ui","enabled") then return end
         local octo=watchFinder()
         for name,spec in pairs(panels) do
-            if name~="LFTFrame" or not octo then apply(name,spec) end
+            if name~="LFTFrame" or not octo then watch(name,spec) end
         end
         if not _G.AuctionFrame or not _G.AuctionDressUpFrame then
             local loader=CreateFrame("Frame")
@@ -317,8 +365,8 @@ do
             loader:SetScript("OnEvent",function()
                 if arg1~="Blizzard_AuctionUI" then return end
                 loader:UnregisterAllEvents()
-                apply("AuctionFrame",panels.AuctionFrame)
-                apply("AuctionDressUpFrame",panels.AuctionDressUpFrame)
+                watch("AuctionFrame",panels.AuctionFrame)
+                watch("AuctionDressUpFrame",panels.AuctionDressUpFrame)
             end)
         end
     end)

@@ -341,6 +341,7 @@ local function hideHarm(icon)
     icon:Hide() icon.edge:Hide() icon.stack:Hide()
 end
 function R:Skin(b,p,role)
+    b.hp.raidTinted,b.mp.raidTinted=nil,nil
     local dragon=p.dragon
     local previous=b.layout
     b.layout,b.role=p,role
@@ -470,6 +471,7 @@ function R:ArrangeIndicators(b,shown,n,harmful)
 end
 
 function R:Clear(b)
+    b.hp.raidTinted,b.mp.raidTinted=nil,nil
     showRules(b)
     b.indicatorPlan,b.lastLabel,b.digits=nil,nil,nil
     b.status=nil

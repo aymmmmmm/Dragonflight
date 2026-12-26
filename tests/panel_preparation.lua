@@ -155,6 +155,46 @@ elseif case=="book" then
         showBook()
         assert(actions==121 and scans==120)
     ]])
+elseif case=="long-load" then
+    fixture("panels","showBook()",[[
+        beginPrep()
+        framesElapsed(1,46)
+        framesElapsed(245)
+        assert(actions==0 and scans==0 and DFUI:GetScript("OnUpdate"))
+        finishPrep()
+        assert(actions==120 and scans==120)
+    ]])
+elseif case=="rewarm" or case=="rewarm-native" then
+    fixture("panels","showBook()",[[
+        if arg[2]=="rewarm-native" then IsSpellPassive=function() return false end end
+        scanner.NumLines=function() return 2 end
+        beginPrep() finishPrep()
+        showBook() sb:Hide()
+        local old=sb.CreateDynamicTabs
+        local tabs=0
+        function sb:CreateDynamicTabs(flag) tabs=tabs+1 return old(self,flag) end
+        actions,scans=0,0
+        for i=1,20 do send(sb,"SPELLS_CHANGED") end
+        assert(tabs==0)
+        UnitAffectingCombat=function() return true end
+        framesElapsed(100)
+        assert(actions==0 and scans==0)
+        UnitAffectingCombat=noop
+        finishPrep()
+        assert(actions==120 and scans==(IsSpellPassive and 0 or 120))
+        actions,scans=0,0
+        showBook()
+        assert(actions==0 and scans==0 and sb.spellButtons[1].spellName=="Cooking")
+        sb:Hide()
+        world("PLAYER_LEAVING_WORLD") world("PLAYER_ENTERING_WORLD")
+        send(sb,"PLAYER_ENTERING_WORLD")
+        framesElapsed(1,5) framesElapsed(200)
+        assert(actions==0 and scans==0)
+        finishPrep()
+        actions,scans=0,0
+        showBook()
+        assert(actions==0 and scans==0 and sb.spellButtons[1].spellName=="Cooking")
+    ]])
 elseif case=="gear" then
     fixture("character","openCharacter()",[[
         local original,scans=tip.SetInventoryItem,0
@@ -285,6 +325,19 @@ elseif case=="instant-book" then
         assert(actions==120 and scans==120 and sb.spellButtons[1].spellName=="Cooking")
         finishPrep()
     ]])
+elseif case=="book-churn" then
+    fixture("panels","showBook()",[[
+        scanner.NumLines=function() return 2 end
+        beginPrep()
+        showBook()
+        for i=1,30 do
+            send(sb,"UPDATE_SHAPESHIFT_FORM")
+            framesElapsed(1)
+        end
+        framesElapsed(1)
+        assert(sb.spellButtons[1].spellName=="Cooking" and scans==120)
+        finishPrep()
+    ]])
 elseif case=="native-book" then
     fixture("panels","showBook()",[[
         IsSpellPassive=function() return false end
@@ -371,6 +424,7 @@ elseif case=="social" then
     fixture("social",'call(FriendsFrame,"OnShow")',[[
         local get,reads=GetFriendInfo,0
         function GetFriendInfo(i) reads=reads+1 return get(i) end
+        assert(not DFUI_FriendRow1 and not DFUI_WhoRow1 and not DFUI_GuildRow1)
         call(FriendsFrame,"OnShow")
         tick()
         assert(reads==GetNumFriends() and DFUI_FriendRow1.name=="Friend1")

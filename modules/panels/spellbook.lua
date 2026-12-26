@@ -450,18 +450,33 @@ DFUI:NewMod("SpellBook", 5, function()
 
     -- 已学表按原名记最高数字等级，无等级技能沿用 true，兼容原有角色存档。
     -- 由 UpdateSpellDisplay/SPELLS_CHANGED 首次触发时 lazy 建立 → 首次安装时所有 spell 都算"已知"不闪。
+    -- Read every slot on every notification, including same-size upgrades.
+    -- Repeated identical snapshots need neither rank parsing nor a new set.
+    local lastNames,lastRanks,lastSet={},{},nil
     local function BuildKnownSpellSet()
-        local set = {}
+        local total,changed=0,not lastSet
         for tab = 1, (GetNumSpellTabs() or 0) do
             local _, _, offset, num = GetSpellTabInfo(tab)
-            if type(offset) ~= "number" or type(num) ~= "number" then return {} end
+            if type(offset) ~= "number" or type(num) ~= "number" then lastSet=nil return {} end
             for i = 1, num do
                 local n, rank = GetSpellName(offset + i, BOOKTYPE_SPELL)
-                if not n then return {} end
-                local _, _, level = string.find(rank or "", "(%d+)%s*$")
-                set[n] = level and math.max(tonumber(set[n]) or 0, tonumber(level)) or set[n] or true
+                if not n then lastSet=nil return {} end
+                total=total+1
+                if lastNames[total]~=n or lastRanks[total]~=rank then
+                    changed=true
+                    lastNames[total],lastRanks[total]=n,rank
+                end
             end
         end
+        if not changed and total==table.getn(lastNames) then return lastSet end
+        for i=table.getn(lastNames),total+1,-1 do lastNames[i],lastRanks[i]=nil,nil end
+        local set={}
+        for i=1,total do
+            local n=lastNames[i]
+            local _,_,level=string.find(lastRanks[i] or "", "(%d+)%s*$")
+            set[n]=level and math.max(tonumber(set[n]) or 0,tonumber(level)) or set[n] or true
+        end
+        lastSet=set
         return set
     end
 
@@ -837,11 +852,23 @@ DFUI:NewMod("SpellBook", 5, function()
         if name then ReadPassive(id, BOOKTYPE_SPELL, rank, name) end
         index = index + 1
     end
-    DFUI:PreparePanel(function()
-        if opened then return true end
-        ready = prepareBook()
-        return ready
-    end)
+    local function prepareHiddenBook()
+        if spellbook:IsShown() or (opened and not ready) then return true end
+        -- A previously usable book stays immediately usable if opened mid-scan.
+        if table.getn(spellbook.spellButtons)<BUTTONS_PER_PAGE then
+            spellbook:AddPageButton()
+            return
+        end
+        if prepareBook() then ready=true return true end
+    end
+    DFUI:PreparePanel(prepareHiddenBook)
+    local function resetWarmup(spellsChanged)
+        -- Page/form churn must never restart a cold foreground scan. A
+        -- cleared action cache is rechecked when the binding map is built.
+        if not spellsChanged and not ready then return end
+        warmSlot,index=1,1
+        if ready and not spellbook:IsShown() then DFUI:PreparePanel(prepareHiddenBook,true) end
+    end
 
     -- 收集技能数据
     function spellbook:CollectSpells(tabIndex, bookType)
@@ -1350,8 +1377,10 @@ DFUI:NewMod("SpellBook", 5, function()
         return container
     end
 
-    for i = 1, BUTTONS_PER_PAGE do
-        local btn = spellbook:CreateSpellButton(contentHost)
+    function spellbook:AddPageButton()
+        local i=table.getn(self.spellButtons)+1
+        local btn = self:CreateSpellButton(contentHost)
+        btn:Hide()
         -- Dragonflight SpellButton1/2 的 ID 为 1/7，先向下读完左列再读右列。
         local row = math.mod(i - 1, BUTTONS_PER_PAGE / 2)
         local col = math.floor((i - 1) / (BUTTONS_PER_PAGE / 2))
@@ -1519,6 +1548,7 @@ DFUI:NewMod("SpellBook", 5, function()
         if self.bookType == BOOKTYPE_SPELL then self.playerTab = key end
         local startIndex = (spellbook.currentPage - 1) * BUTTONS_PER_PAGE + 1
         local playerLevel = UnitLevel("player")
+        for i=table.getn(self.spellButtons)+1,BUTTONS_PER_PAGE do self:AddPageButton() end
         for i, btn in ipairs(spellbook.spellButtons) do
             local spell = filteredSpells[startIndex + i - 1]
             if spell then
@@ -1708,6 +1738,22 @@ DFUI:NewMod("SpellBook", 5, function()
         tabPoolSize = 0
     end
 
+    local tabLayout={}
+    local function sameTabLayout()
+        local count=GetNumSpellTabs() or 0
+        local pet,token=HasPetSpells()
+        if count~=tabLayout.count or pet~=tabLayout.pet or token~=tabLayout.token
+            or tabLayout.height~=spellbook:GetHeight()
+            or tabLayout.profession~=(DFUI.CreateProfessionOverview and DFUI:GetTempDB("TradeSkill","enabled")~=false) then
+            return false
+        end
+        for i=1,count do
+            local name,icon,offset,n=GetSpellTabInfo(i)
+            local prior=tabLayout[i]
+            if not prior or name~=prior[1] or icon~=prior[2] or offset~=prior[3] or n~=prior[4] then return false end
+        end
+        return true
+    end
     function spellbook:CreateDynamicTabs(restoreName)
         local prevSelectedIndex = spellbook.selectedTabIndex
         local prevBookType = spellbook.bookType
@@ -1722,6 +1768,8 @@ DFUI:NewMod("SpellBook", 5, function()
         spellbook:SelectRightTab(nil)
         spellbook.firstTabIndex = nil
         local numTabs = GetNumSpellTabs() or 0
+        tabLayout={count=numTabs,height=self:GetHeight(),
+            profession=DFUI.CreateProfessionOverview and DFUI:GetTempDB("TradeSkill","enabled")~=false}
         local ordered, icons = {}, {}
         self.sideByIndex = {}
         for _, tab in ipairs(self.rightTabs) do
@@ -1731,6 +1779,7 @@ DFUI:NewMod("SpellBook", 5, function()
         end
         for index = 1, numTabs do
             local name, icon, offset, count = GetSpellTabInfo(index)
+            tabLayout[index]={name,icon,offset,count}
             if name and type(offset) == "number" and type(count) == "number" and count > 0 then
                 self.tabNames[index], icons[index] = name, icon
                 if prevBookType == BOOKTYPE_SPELL and name == prevName then
@@ -1788,8 +1837,9 @@ DFUI:NewMod("SpellBook", 5, function()
         end, 90, 2)
 
         local hasPetSpells, petToken = HasPetSpells()
+        tabLayout.pet,tabLayout.token=hasPetSpells,petToken
         self.professionTab = nil
-        if DFUI.CreateProfessionOverview and DFUI:GetTempDB("TradeSkill","enabled") ~= false then
+        if tabLayout.profession then
             self.professionTab = AcquireTab(DFUI.ProfessionEntryLabel, function()
                 if DFUI.OpenProfessionOverview then DFUI.OpenProfessionOverview() end
             end, 90, 2)
@@ -2251,16 +2301,18 @@ DFUI:NewMod("SpellBook", 5, function()
         -- Invalidate even while hidden, including changes queued just before closing.
         if event == "PLAYER_ENTERING_WORLD" or event == "SPELLS_CHANGED" then
             actions, passives = {}, {}
-            if not ready then warmSlot,index=1,1 end
+            resetWarmup(true)
             if event == "PLAYER_ENTERING_WORLD" then
                 RefreshBookIcon()
                 return
             end
         elseif event == "ACTIONBAR_SLOT_CHANGED" then
-            if type(arg1) == "number" and arg1 > 0 then actions[arg1] = nil else actions = {} end
+            if type(arg1) == "number" and arg1 > 0 then actions[arg1] = nil
+            else actions = {} resetWarmup() end
         elseif event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR"
             or event == "UPDATE_SHAPESHIFT_FORM" then
             actions = {}
+            resetWarmup()
         end
         if event == "SPELL_UPDATE_COOLDOWN" or event == "CURRENT_SPELL_CAST_CHANGED" then
             if not spellbook:IsShown() then return end
@@ -2283,7 +2335,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 EnsureBaseline()
             else
                 local currentSet = BuildKnownSpellSet()
-                if next(currentSet) then  -- 仅 API 就绪时 diff，避免空集把全部误判为新学
+                if currentSet~=knownSpells and next(currentSet) then  -- 仅 API 就绪时 diff，避免空集把全部误判为新学
                     for name in pairs(currentSet) do
                         local old, level = knownSpells[name], currentSet[name]
                         if not old or (type(old) == "number" and type(level) == "number" and level > old) then
@@ -2294,7 +2346,7 @@ DFUI:NewMod("SpellBook", 5, function()
                     charSpells.knownSpells = knownSpells
                 end
             end
-            spellbook:CreateDynamicTabs(true)
+            if spellbook:IsShown() or not sameTabLayout() then spellbook:CreateDynamicTabs(true) end
             if spellbook:IsShown() then
                 spellbook:UpdateSpellDisplay()
             end

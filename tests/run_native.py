@@ -165,7 +165,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
         shutil.copytree(root/name,addon/name)
     assert list(addon.parent.iterdir())==[addon]
     assert not (Path(temp)/'WTF').exists()
-    for case in ('idle','talents','partial','bags','early','external','book','gear','social',
+    for case in ('long-load','rewarm','rewarm-native','book-churn','idle','talents','partial','bags','early','external','book','gear','social',
                  'priority','replace','ticks','instant-bags','instant-talents','combat-talents','instant-book','native-book','instant-gear'):
         subprocess.run([lua,'tests/panel_preparation.lua','zhCN',case],cwd=addon,check=True)
     from plate_coverage import trace_plates

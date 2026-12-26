@@ -457,7 +457,7 @@ function S:DeferPanel(tab,rows,build)
     for i,r in ipairs(rows) do
         r.pendingKind="custom"
         if r.id~="Assist.masterOn" then
-            r.topic=topicFor(tab,r.group,r.m)
+            r.topic=topicFor(tab,r.panelTopic or r.group,r.m)
             r.listOrder=r.listOrder or i
             if r.topic~=last then table.insert(pending.names,r.topic) last=r.topic end
         end
@@ -1337,7 +1337,10 @@ function S:Jump(r)
     end
     -- Resolve the full-editor fallback before testing module availability.
     if r.pendingKind then self:EnsureSettingsTab(r.tab) end
-    if not r.widget then r=self.entries[r.m..".enabled"] or r end
+    if not r.widget then
+        r=self.entries[r.m..".enabled"] or r
+        if r.pendingKind then self:EnsureSettingsTab(r.tab) end
+    end
     if not r.widget then
         if not self.panel or not self.panel:IsShown() then self:Open(r.id) end
         self.status:SetText(r.tab==6 and "需要 SuperWoW" or "面板尚未就绪")

@@ -262,7 +262,9 @@ function S:Sync(r)
     if r.workspaceControl then self:SyncWorkspaceControl(r) end
     local w=r.widget
     -- 自定义页未创建时仍须同步运行设置，不为此打开整页。
-    if not w and r.pendingKind~="custom" then return end
+    -- The raid editor can toggle its module before the switch grid exists.
+    -- Its checkbox reads the current profile when first constructed.
+    if not w and (r.tab==4 or r.pendingKind~="custom") then return end
     local v=DFUI:GetTempDB(r.m,r.k)
     if r.m=="Loot" and self.lootChoices[r.k] then
         w:RefreshChoice(lootValue(r.k))

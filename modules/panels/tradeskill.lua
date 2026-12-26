@@ -579,18 +579,6 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
     end
 
-    for i = 1, MAX_RECIPE_BUTTONS do
-        local btn = CreateRecipeButton(listFrame)
-        btn:SetHeight(20)
-        if i == 1 then
-            btn:SetPoint("TOPLEFT", collapseAllBtn, "BOTTOMLEFT", 0, -4)
-        else
-            btn:SetPoint("TOPLEFT", recipeButtons[i - 1], "BOTTOMLEFT", 0, -4)
-        end
-        btn:SetPoint("RIGHT", listFrame, "RIGHT", -2, 0)  -- V21 listFrame 已收窄, 内边距 -2
-        table.insert(recipeButtons, btn)
-    end
-
     -- ============================================================
     -- 6. 右页 — 配方详情
     -- ============================================================
@@ -803,14 +791,6 @@ DFUI:NewMod("TradeSkill", 5, function()
         local _, _, _, quality = pcall(GetItemInfo, link or name)
         return quality
     end
-    for i = 1, MAX_REAGENTS do
-        local slot = CreateReagentSlot(detailFrame)
-        slot:Hide()
-        -- P1-D2: 不再按 slot index 硬编码循环色 (与材料品质无关), 由 UpdateDetail 动态切换
-        table.insert(reagentSlots, slot)
-    end
-
-
     -- ============================================================
     -- 7. 底部操作区：复用公共红金按钮，保留各专业的操作和数量逻辑。
     -- ============================================================
@@ -1399,8 +1379,8 @@ DFUI:NewMod("TradeSkill", 5, function()
         if scrollOffset > maxOffset then scrollOffset = maxOffset end
         if scrollOffset < 0 then scrollOffset = 0 end
 
-        for i = 1, MAX_RECIPE_BUTTONS do
-            local btn = recipeButtons[i]
+        recipes:EnsureRows(math.min(MAX_RECIPE_BUTTONS,table.getn(recipeCache)))
+        for i,btn in ipairs(recipeButtons) do
             local item = recipeCache[scrollOffset + i]
             btn.recipe = item
             if item then
@@ -2388,7 +2368,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             local pinned = self:TrackedIndex(self.target)
             self:RefreshSummary()
             track:SetChecked(pinned ~= nil)
-            if not self.target or not reagentSlots[1].need or self:IsTraining() then
+            if not self.target or not reagentSlots[1] or not reagentSlots[1].need or self:IsTraining() then
                 track:Hide()
                 update:Hide()
                 return
@@ -2444,7 +2424,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 local ok, material, icon, need, have = pcall(info, item.index, i)
                 local slot = reagentSlots[i]
                 if not ok or not material or type(need) ~= "number" or need <= 0
-                    or (selected and (not slot.need or material ~= slot.iconFrame.reagentName)) then
+                    or (selected and (not slot or not slot.need or material ~= slot.iconFrame.reagentName)) then
                     if selected then UpdateDetail() end
                     return
                 end
@@ -2772,8 +2752,8 @@ DFUI:NewMod("TradeSkill", 5, function()
 
         recipes:LayoutInfo(numReagents)
 
-        for i = 1, MAX_REAGENTS do
-            local slot = reagentSlots[i]
+        recipes:EnsureMaterials(math.min(MAX_REAGENTS,numReagents))
+        for i,slot in ipairs(reagentSlots) do
             slot.need, slot.have = nil, nil
             slot.iconFrame.reagentIndex, slot.iconFrame.reagentName = nil, nil
             if i <= numReagents then
@@ -2953,7 +2933,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- ============================================================
 
     -- 配方按钮点击 (WoW 1.12: 用 this 代替循环变量，避免闭包捕获问题)
-    for _, btn in ipairs(recipeButtons) do
+    local function bindRecipe(btn)
         btn:SetScript("OnClick", function()
             if this.isHeader then
                 if currentMode == "tradeskill" then
@@ -3001,9 +2981,31 @@ DFUI:NewMod("TradeSkill", 5, function()
         recipes:GuardPress(btn, true)
     end
 
-    for _, slot in ipairs(reagentSlots) do
-        BindTip(slot.iconFrame)
-        slot.iconFrame:SetScript("OnClick", ItemShortcut)
+    -- Grow these two pools only to the visible high-water mark. All handlers
+    -- are installed before a row can be painted or receive input.
+    function recipes:EnsureRows(count)
+        for i=table.getn(recipeButtons)+1,count do
+            local btn = CreateRecipeButton(listFrame)
+            btn:SetHeight(20)
+            if i == 1 then
+                btn:SetPoint("TOPLEFT", collapseAllBtn, "BOTTOMLEFT", 0, -4)
+            else
+                btn:SetPoint("TOPLEFT", recipeButtons[i - 1], "BOTTOMLEFT", 0, -4)
+            end
+            btn:SetPoint("RIGHT", listFrame, "RIGHT", -2, 0)  -- V21 listFrame 已收窄, 内边距 -2
+            bindRecipe(btn)
+            recipeButtons[i]=btn
+        end
+    end
+
+    function recipes:EnsureMaterials(count)
+        for i=table.getn(reagentSlots)+1,count do
+            local slot=CreateReagentSlot(detailFrame)
+            slot:Hide()
+            BindTip(slot.iconFrame)
+            slot.iconFrame:SetScript("OnClick",ItemShortcut)
+            reagentSlots[i]=slot
+        end
     end
     BindTip(descHover)
     BindTip(detailIconBtn)
@@ -3743,8 +3745,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         detailBg:SetTexture("")
         rankBar:Reset()
         -- B 缓存失效: 重开绝不脏值 (Layer C 的 iconKeep/warmDone/warmQueue 跨开关持久保留，使图标常驻不重复解码)
-        for i = 1, MAX_RECIPE_BUTTONS do
-            local b = recipeButtons[i]
+        for _,b in ipairs(recipeButtons) do
             b._lastIcon = nil; b._lastSkillKey = nil; b._lastFontSize = nil; b._lastLayoutMode = nil
         end
         isClosing = false

@@ -89,10 +89,17 @@ local function category(kind,quality,equip)
     if kind=="商品" or kind=="材料" or kind=="Trade Goods" or kind=="Reagent" or kind=="施法材料" then return 4 end
     return 5
 end
-function I:Read(bag,slot)
+function I:Read(bag,slot,prior)
     local icon,count,locked,q,readable=GetContainerItemInfo(bag,slot)
-    local s={bag=bag,slot=slot,icon=icon,count=0,group=7,locked=locked}
     local link=GetContainerItemLink(bag,slot)
+    -- Only the display scan supplies a previous record. Always verify the live
+    -- slot and the full link (including random properties), never just the ID.
+    if prior and prior.bag==bag and prior.slot==slot and not prior.unresolved
+        and prior.link==link and prior.icon==icon and prior.locked==locked
+        and prior.rawCount==count and prior.rawQuality==q and prior.readable==readable then
+        return prior
+    end
+    local s={bag=bag,slot=slot,icon=icon,count=0,group=7,locked=locked,rawCount=count,rawQuality=q}
     if not icon and not link then return s end
     s.icon=icon or "Interface\\Icons\\INV_Misc_QuestionMark"
     local _,_,item=string.find(link or "","(item:[^|]+)")
@@ -110,7 +117,8 @@ function I:Read(bag,slot)
     s.group=category(kind,s.quality,equip)
     return s
 end
-function I:Scan(ids)
+function I:Scan(ids,previous)
+    local unchanged=previous and previous.complete and not previous.pendingInfo
     local list={free=0,counts={},sizes={},complete=true}
     for _,bag in ipairs(ids) do
         local n=GetContainerNumSlots(bag) or 0
@@ -119,9 +127,12 @@ function I:Scan(ids)
         if (bag==0 and n==0) or (bag==-1 and n<(NUM_BANKGENERIC_SLOTS or 1)) then
             list.complete=false
         end
+        if unchanged and n~=previous.sizes[bag] then unchanged=false end
         list.sizes[bag]=n
         for slot=1,n do
-            local s=self:Read(bag,slot)
+            local prior=previous and previous[table.getn(list)+1]
+            local s=self:Read(bag,slot,prior)
+            if s~=prior then unchanged=false end
             table.insert(list,s)
             if s.incomplete then list.complete=false end
             if not s.icon then list.free=list.free+1
@@ -129,6 +140,7 @@ function I:Scan(ids)
             else list.complete=false end
         end
     end
+    if unchanged then return previous end
     return list
 end
 function I:Matches(s,query)
