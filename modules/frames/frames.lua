@@ -240,7 +240,7 @@ DFUI:NewMod("Frames", 2, function()
                 if not pos or not DFUI:IsFramePositionTarget(name)
                     or string.find(name, "DFUI_AuraAnchor_") then
                     DFUI_FRAMEPOS[name] = nil
-                else
+                elseif name~="ChatFrame1" then
                     local frame = _G[name]
                     if frame then
                         if pos.point then
@@ -629,7 +629,7 @@ local function validMeta(m,positions)
             or not bounded(b.value,0,4) or not bounded(b.spacing,0,40) then t.scaleBase[id]=nil end
     end
     for id,l in pairs(t.links) do
-        if type(l)~="table" or type(l.parent)~="string" or not bounded(l.side,1,4)
+        if id=="ChatFrame1" or type(l)~="table" or l.parent=="ChatFrame1" or type(l.parent)~="string" or not bounded(l.side,1,4)
             or l.side~=math.floor(l.side) or not bounded(l.gap,-32768,32768)
             or not bounded(l.offset or 0,-32768,32768) or not matches(id) or not matches(l.parent)
             or t.group[id] or t.mirror and (id=="PlayerFrame" or id=="TargetFrame") then
@@ -688,6 +688,7 @@ local function snapshot(a)
     return {a=a,x=a.x,y=a.y,w=a.w,h=a.h,pin=a.pin,value=a.value,gap=a.gap,grid=a.grid,height=a.height,cols=a.cols,dirty=a.dirty,detached=a.detached,raised=a.raised}
 end
 local function restoreAnchors(a)
+    if a.chat then DFUI.ChatDock:FinishHUD(false) return end
     a.f:ClearAllPoints()
     for _,pt in ipairs(a.anchors) do a.f:SetPoint(pt[1],pt[2],pt[3],pt[4],pt[5]) end
 end
@@ -719,6 +720,13 @@ local function applyScale(f,value)
     end
 end
 local function resize(a,v)
+    if a.chat then
+        local m=a.chat
+        if v.chatWidth then
+            a.w,a.h=v.chatWidth*m.scale+m.extraW,v.chatHeight*m.scale+m.extraH
+        else a.w,a.h=v.w,v.h end
+        return
+    end
     if not a.scale or (a.localScale and v.value==nil) or (v.value==a.value and v.gap==a.gap and v.grid==a.grid and v.height==a.height and v.cols==a.cols) then return end
     local f=a.f
     if a.prefix and type(DFUI.PreviewBarLayout)=="table" and DFUI.PreviewBarLayout[f] then
@@ -735,6 +743,7 @@ function E:Place(a,x,y)
     a.x,a.y=x,y
     a.raised=nil
     a.dirty=true
+    if a.chat then DFUI.ChatDock:PreviewHUD(a,self.sh) return end
     if a.virtual then a.keep=nil return end
     local ratio=DFUI:UIParentToFrameScale(a.f)
     point(a.f,(x-(a.dx or 0))*ratio,(y-(a.dy or 0))*ratio)
@@ -776,6 +785,7 @@ function E:Undo(again)
 end
 local function changed(a)
     local v=a.initial
+    if a.chat and (math.abs(a.w-v.w)>.001 or math.abs(a.h-v.h)>.001) then return true end
     if a.virtual then
         local x,y=factors(a.pin)
         return a.pin~=v.pin or math.abs(a.x-v.x+(a.w-v.w)*x)>.001 or math.abs(a.y-v.y+(a.h-v.h)*y)>.001
@@ -1162,7 +1172,7 @@ local function toggle(v) return v and "开" or "关" end
 local function cycle(v,n) return math.mod(v-1+n,n)+1 end
 function E:Pin(i)
     local a=self.selected
-    if a.meter then return end
+    if a.meter or a.chat then return end
     if locked(a) or parent(a) or group(a) or (self.meta.mirror and a.id=="TargetFrame") then I:Say("请先解锁或解除联动。") return end
     if a.pin==pins[i] then return end
     remember(capture(a))
@@ -1171,6 +1181,7 @@ function E:Pin(i)
 end
 function E:Link(a,p,side,gap)
     if not p or depends(p,a) then I:Say("不能相互跟随，请换一个框体。") return end
+    if a.chat or p.chat then I:Say("聊天窗口按角色保存位置，可用多选一起移动。") return end
     if a.meter or p.meter then I:Say("战斗统计按角色保存位置，可用多选一起移动。") return end
     if locked(a) or group(a) or self.meta.mirror and (a.id=="TargetFrame" or a.id=="PlayerFrame") then
         I:Say("请先解锁或解除联动。") return
@@ -1288,7 +1299,7 @@ function E:Options()
         row("返回",function() E:Panel(nil) E:Refresh() end)
     elseif k=="more" then
         hint("更多工具",a and "仅在主动选择后建立关联。" or "先选中框体，可调整跟随和组合。")
-        if a and not a.meter then go("指定跟随框体","anchor") end
+        if a and not a.meter and not a.chat then go("指定跟随框体","anchor") end
         if a then go("底部组合","group") go("对称布局","mirror") end
         go("网格与对齐","grid")
         if self.redo[1] then row("重做",function() E:Undo(true) end) end
@@ -1637,7 +1648,30 @@ local function barInfo(a)
     local space=a.gap*factor(a)
     return (a.w-(cols-1)*space)/math.max(1,cols),space,cols,n
 end
+-- FloatingChatFrameTemplate limits apply to the text area. Preserve existing
+-- custom dimensions outside those limits, including fractional UI units.
+local function chatParams(a)
+    local m=a.chat
+    local function axis(key,label,size,base,pad,lo,hi,room)
+        local v=(size-pad)/m.scale
+        local start=(base-pad)/m.scale
+        local limit=math.floor((room-pad)/m.scale+.001)
+        return {key,label,math.min(lo,start),math.max(v,math.min(math.max(hi,start),limit)),v,round(v)}
+    end
+    return {axis("chatWidth","正文宽度",a.w,a.initial.w,m.extraW,296,608,E.sw-a.x),
+        axis("chatHeight","正文高度",a.h,a.initial.h,m.extraH,75,400,E.sh-a.y)}
+end
+function E:DefaultChat(a)
+    if locked(a) then return end
+    local s,m=capture(a),a.chat
+    local w,h=430*m.scale+m.extraW,120*m.scale+m.extraH
+    if w>self.sw or h>self.sh then I:Say("当前屏幕放不下默认聊天窗口。") return end
+    a.w,a.h=w,h
+    self:Place(a,clamp(32*m.scale-m.left,0,self.sw-w),clamp(self.sh-h-95*m.scale+m.bottom,0,self.sh-h))
+    self:Complete(s)
+end
 local function params(a)
+    if a.chat then return chatParams(a) end
     local r=a.range
     if not r then return {} end
     if a.gap then
@@ -2150,7 +2184,10 @@ function E:Context()
         y=y+34
     elseif not self.multi then
         if not locked(a) then
-            if a.party then
+            if a.chat then
+                show(self.minor,16,function() E:DefaultChat(a) end,"恢复默认布局")
+                y=y+34
+            elseif a.party then
                 show(self.minor,16,function() E.single=not E.single E:Select(a) end,self.single and "返回整队" or "单独微调…")
                 y=y+34
             elseif a.virtual then
@@ -2234,9 +2271,13 @@ function E:Context()
 end
 -- A gesture has one immutable origin, even if it crosses multiple grid sizes.
 function E:BeginSlide(row,grip)
-    if self.drag or self.slide or not row.def or not self.selected or self.clean then return end
+    if self.drag or self.slide or not row.def or not self.selected or self.clean or locked(self.selected) then return end
     local a=self.selected
     local s={before=capture(),a=a,def=row.def,grip=grip,start=GetCursorPosition(),width=a.w}
+    if a.chat then
+        s.axes=chatParams(a)
+        s.start,s.startY=GetCursorPosition()
+    end
     if not grip then
         local left=row:GetLeft()
         if not left then return end
@@ -2253,8 +2294,31 @@ end
 function E:Slide(forced)
     local s=self.slide
     local d,a=s.def,s.a
-    local x=GetCursorPosition()
+    local x,y=GetCursorPosition()
     local n
+    if s.axes then
+        local w,h=s.axes[1],s.axes[2]
+        local u,v=w[5],h[5]
+        if forced or not s.grip then
+            n=forced or round(d[3]+(x/s.scale-s.left)*(d[4]-d[3])/142)
+            if d[1]=="chatWidth" then u=n else v=n end
+        else
+            u=u+round((x-s.start)*self.cursor/a.chat.scale)
+            v=v+round((s.startY-y)*self.cursor/a.chat.scale)
+        end
+        u,v=clamp(u,w[3],w[4]),clamp(v,h[3],h[4])
+        if u==(s.u or w[5]) and v==(s.v or h[5]) then return end
+        s.u,s.v=u,v
+        s.last=u~=w[5] or v~=h[5]
+        if not s.last then self:Apply(s.before)
+        else
+            resize(a,{chatWidth=u,chatHeight=v})
+            self:Place(a,a.x,a.y)
+            self:Draw(a)
+        end
+        self:Context() self:Status()
+        return
+    end
     if s.grip then
         local dx=(x-s.start)*self.cursor
         if d[1]=="icon" then
@@ -2831,6 +2895,14 @@ end
 function E:Read(a)
     if a.virtual and a.plan then return true end
     local x,r,t,b=self.bounds(a.f)
+    if a.chat then
+        if not bounded(x,-32768,32768) or not bounded(r,-32768,32768) or not bounded(t,-32768,32768)
+            or not bounded(b,-32768,32768) or r<=x or t<=b then return end
+        local m=a.chat
+        a.x,a.y=x-m.left,self.sh-t-m.top
+        a.w,a.h=r-x+m.extraW,t-b+m.extraH
+        return true
+    end
     if not x then return end
     local l,right,top,bot=content(a)
     a.dx,a.dy=0,0
@@ -2954,7 +3026,7 @@ function E:Draw(a)
         or a.f==DFUIRaidFrame and not sim and not a.virtual and not hover and not (GetNumRaidMembers and GetNumRaidMembers()>0) then
         b:Hide() return
     end
-    if not sim and not active and not hover and not (group(a) and self.page=="group" and self.meta.stack) and not (self.page=="mirror" and a.f==TargetFrame) and not (a.dirty and outside(a)>.01) and not (E.meta.links[a.id] and E.selected and depends(a,E.selected)) and (not a.f:IsVisible() or a.f==DFUIRollAnchor) then b:Hide() return end
+    if not a.chat and not sim and not active and not hover and not (group(a) and self.page=="group" and self.meta.stack) and not (self.page=="mirror" and a.f==TargetFrame) and not (a.dirty and outside(a)>.01) and not (E.meta.links[a.id] and E.selected and depends(a,E.selected)) and (not a.f:IsVisible() or a.f==DFUIRollAnchor) then b:Hide() return end
     self:PaintSample(a)
     if a.f==DFUI.castbar and not a.f:IsVisible() then
         if not b.fill then
@@ -3013,7 +3085,7 @@ function E:Filter()
             count=count+1
             local b=self.rows[count-self.offset]
             if b then
-                b.item=a b.text:SetText((self.selected==a and "|cffffcd55" or "|cffffffff")..(a.party==1 and "小队框体" or a.name).."|r"..(locked(a) and " · 已锁" or not a.f:IsVisible() and " · 预览" or ""))
+                b.item=a b.text:SetText((self.selected==a and "|cffffcd55" or "|cffffffff")..(a.party==1 and "小队框体" or a.name).."|r"..(locked(a) and " · 已锁" or not a.chat and not a.f:IsVisible() and " · 预览" or ""))
                 b:Show()
             end
         end
@@ -3072,10 +3144,10 @@ function E:Refresh()
     for i,p in ipairs(pins) do if p==a.pin then idx=i end end
     self.pinBtn.text:SetText("屏幕锚点 · "..pinNames[idx])
     -- Meter slots belong to the character, not the shared frame-position registry.
-    if a.meter then self.pinBtn:Disable() self.link:Disable()
+    if a.meter or a.chat then self.pinBtn:Disable() self.link:Disable()
     else self.pinBtn:Enable() self.link:Enable() end
     self.lockBtn.text:SetText(locked(a) and "解锁位置" or "锁定位置")
-    self.helper:SetText("选中后滚轮缩放，方向键移动，Shift 加速。")
+    self.helper:SetText(a.chat and "拖动右下角调整宽高，方向键移动。" or "选中后滚轮缩放，方向键移动，Shift 加速。")
     self.link.text:SetText(parent(a) and "调整跟随位置" or "相对锚定")
     if self.props:IsShown() and not self.drag then
         local x,y=factors(a.pin)
@@ -3121,7 +3193,7 @@ function E:Refresh()
     if (a.scale or linkedScale) and not locked(a) then
         self.less:Enable() self.more:Enable()
         self.size:SetText((a.id=="DFUICastbar" or a.id=="Minimap") and "宽度 "..round(a.w/self.pixel) or "缩放 "..round((linkedScale or a.value)*100).."%")
-    else self.less:Disable() self.more:Disable() self.size:SetText(locked(a) and "已锁定" or "仅移动位置") end
+    else self.less:Disable() self.more:Disable() self.size:SetText(locked(a) and "已锁定" or a.chat and "单独调整宽高" or "仅移动位置") end
     if a.dirty and not locked(a) then self.restore:Enable() else self.restore:Disable() end
     self:Status()
 end
@@ -3187,7 +3259,7 @@ function E:BeginDrag(a)
     s.mx,s.my=GetCursorPosition()
     s.targets={}
     for _,b in ipairs(self.items) do
-        if not s.moving[b] and b.box:IsShown() and b.f:IsVisible() then table.insert(s.targets,b) end
+        if not s.moving[b] and b.box:IsShown() and (b.chat or b.f:IsVisible()) then table.insert(s.targets,b) end
     end
     self.drag=s
 end
@@ -3255,8 +3327,15 @@ end
 function E:Add(f,label,meter)
     -- The meter pools anonymous frames. Slot IDs are only used inside the editor.
     local name=meter and "DFUI_MeterWindow"..meter.id or f:GetName()
-    if not name or not DFUI:IsFramePositionTarget(name) or not f.GetNumPoints or f:GetNumPoints()<1 then return end
+    if not name or not DFUI:IsFramePositionTarget(name) then return end
     local a={f=f,id=name,name=label,anchors={},meter=meter}
+    if f==ChatFrame1 or name=="ChatFrame1" then
+        -- Native #132 may occur before GetPoint even returns. Do not enter
+        -- the normal anchor, scale, login or profile position paths.
+        if f~=ChatFrame1 or name~="ChatFrame1" then return end
+        a.chat=DFUI.ChatDock:HUDMetrics()
+        if not a.chat then return end
+    elseif not f.GetNumPoints or f:GetNumPoints()<1 then return end
     if meter then
         a.meterConfig=meter.cfg
         a.meterX,a.meterY=meter.cfg.x,meter.cfg.y
@@ -3269,7 +3348,9 @@ function E:Add(f,label,meter)
         if f~=DFUIRaidFrame and f~=DFUIPartyGrid then return end
         a.x,a.y,a.w,a.h=0,0,1,1
     end
-    for i=1,f:GetNumPoints() do table.insert(a.anchors,{f:GetPoint(i)}) end
+    if not a.chat then
+        for i=1,f:GetNumPoints() do table.insert(a.anchors,{f:GetPoint(i)}) end
+    end
     local spec=scales[name]
     if spec and DFUI.defaults[spec[1]] then
         local def=DFUI.defaults[spec[1]][spec[2]]
@@ -3277,7 +3358,7 @@ function E:Add(f,label,meter)
         if def and def[3] and type(value)=="number" then a.scale,a.range,a.value=spec,def[3],value end
     end
     self.byId[name]=a
-    local pos=DFUI:CopyFramePos(DFUI_FRAMEPOS[name])
+    local pos=not a.chat and DFUI:CopyFramePos(DFUI_FRAMEPOS[name])
     a.pin=pos and pos.point
     if not a.pin then
         local p=a.anchors[1]
@@ -3291,7 +3372,7 @@ function E:Add(f,label,meter)
         a.virtual=true a.scale=nil a.value=nil a.range=nil
     end
     a.category=7 a.alias=""
-    if not a.scale and not a.virtual and not a.party and f.SetScale and f.GetScale then
+    if not a.chat and not a.scale and not a.virtual and not a.party and f.SetScale and f.GetScale then
         local scale=f:GetScale()
         if bounded(scale,.01,10) then
             a.localScale=true
@@ -3323,6 +3404,7 @@ function E:Add(f,label,meter)
         a.alias="伤害治疗仇恨统计dps meter"
     end
     if a.party then a.alias=a.alias.."小队队伍队友 "..a.party end
+    if a.chat then a.pin="BOTTOMLEFT" a.common=true a.alias="聊天框频道综合战斗记录chat" end
     if a.virtual then a.alias=a.alias.."团框团队" end
     a.initial=snapshot(a)
     if bottom(a) or a.id=="DFUICastbar" or a.id=="DFUIAssistAttackBar" then a.nativeBottom=nativeBottom(a) end
@@ -3396,6 +3478,7 @@ function E:Start()
             self:Add(f,labels[f])
         end
     end
+    if ChatFrame1 and DFUI.ChatDock then self:Add(ChatFrame1,"聊天窗口") end
     if DFUI.Meter and DFUI.Meter.windows[1] then
         DFUI.Meter:Dismiss()
         for _,w in ipairs(DFUI.Meter.windows) do
@@ -3413,6 +3496,11 @@ end
 -- 副本只收集当前注册的几何字段，不复制技能、按键或其他设置。
 local function portable(a,v)
     local fx,fy=factors(v.pin)
+    if a.chat then
+        local m=a.chat
+        return {pin="BOTTOMLEFT",x=v.x+m.left,y=v.y+v.h-E.sh-m.bottom,
+            chatWidth=(v.w-m.extraW)/m.scale,chatHeight=(v.h-m.extraH)/m.scale}
+    end
     return {pin=v.pin,x=v.x-(E.sw-v.w)*fx,y=v.y-(E.sh-v.h)*fy,
         value=v.value,height=v.height,grid=v.grid,gap=v.gap,cols=v.cols}
 end
@@ -3420,7 +3508,7 @@ function E:CopyLayout(initial,onlyChanged)
     local d={items={},meta=copy(initial and self.original or self.meta),options=self:OptionCopy(initial,initial or onlyChanged)}
     for _,a in ipairs(self.items) do
         if ((initial or onlyChanged) and a.dirty and changed(a)) or (not initial and not onlyChanged and a.w>1 and a.h>1 and
-            (a.dirty or a.f:IsVisible() or DFUI_FRAMEPOS[a.id]) and (a.f~=DFUIRaidFrame or a.dirty or self.raid==0)) then
+            (a.dirty or a.chat or a.f:IsVisible() or DFUI_FRAMEPOS[a.id]) and (a.f~=DFUIRaidFrame or a.dirty or self.raid==0)) then
             d.items[a.id]=portable(a,initial and a.initial or a)
         end
     end
@@ -3439,6 +3527,12 @@ function E:Duplicate()
 end
 local function validate(a,v)
     if type(v)~="table" or not DFUI:CopyFramePos({point=v.pin,ox=v.x,oy=v.y}) then return end
+    if a.chat then
+        return v.pin=="BOTTOMLEFT" and bounded(v.chatWidth,1,32768) and bounded(v.chatHeight,1,32768)
+            and bounded(v.x,-32768,32768) and bounded(v.y,-32768,32768)
+            and v.chatWidth*a.chat.scale+a.chat.extraW<=E.sw+.01
+            and v.chatHeight*a.chat.scale+a.chat.extraH<=E.sh+.01
+    end
     for _,field in ipairs({"value","height","grid","gap","cols"}) do
         if not (a.localScale and field=="value" and v.value==nil) and (a[field]~=nil or v[field]~=nil) then
             local r={0,20}
@@ -3470,7 +3564,9 @@ function E:Load(d,preview)
         if v then
             a.pin=v.pin a.dirty=true resize(a,v)
             local fx,fy=factors(v.pin)
-            self:Place(a,v.x+(self.sw-a.w)*fx,v.y+(self.sh-a.h)*fy)
+            if a.chat then
+                self:Place(a,clamp(v.x-a.chat.left,0,self.sw-a.w),clamp(v.y+self.sh-a.h+a.chat.bottom,0,self.sh-a.h))
+            else self:Place(a,v.x+(self.sw-a.w)*fx,v.y+(self.sh-a.h)*fy) end
         end
     end
     -- 副本与登录走相同的几何顺序，使用当前屏幕宽度和像素间距。
@@ -3512,9 +3608,11 @@ function E:Commit()
         I:Say("布局已在其他位置修改，请取消后重新打开编辑器。") return
     end
     if not edits or UnitName("player")~=self.character or name~=self.profileName or self.positions~=DFUI_FRAMEPOS then I:Say("配置已变化，请取消后重新打开编辑器。") return end
-    local draft,old,meters={},{},{}
+    local draft,old,meters,chat={},{},{}
     for _,a in ipairs(self.items) do
-        if a.meter and a.dirty and changed(a) then
+        if a.chat and a.dirty and changed(a) then
+            chat=a
+        elseif a.meter and a.dirty and changed(a) then
             local w=a.meter
             if DFUI.Meter.windows[w.id]~=w or w.cfg~=a.meterConfig or a.id~="DFUI_MeterWindow"..w.id
                 or w.cfg.x~=a.meterX or w.cfg.y~=a.meterY then
@@ -3566,6 +3664,19 @@ function E:Commit()
             end
             DFUI_FRAMEPOS[id]=pos
         end
+        if chat then
+            local dock=DFUI.ChatDock
+            local actual={f=chat.f,chat=dock:HUDMetrics()}
+            if not dock.hud or dock.hud.f~=chat.f or not same(actual.chat,chat.chat) or not E:Read(actual)
+                or math.max(math.abs(actual.x-chat.x),math.abs(actual.y-chat.y),
+                    math.abs(actual.w-chat.w),math.abs(actual.h-chat.h))>E.pixel+.01 then
+                error("聊天窗口位置或尺寸已变化")
+            end
+            -- Native character layout owns ChatFrame1. Mark it only after all
+            -- geometry checks and callbacks have succeeded.
+            if FCF_DockUpdate then FCF_DockUpdate() end
+            chat.f:SetUserPlaced(true)
+        end
     end)
     if not ok then
         for id in pairs(draft) do DFUI_FRAMEPOS[id]=old[id] end
@@ -3588,7 +3699,7 @@ function E:Commit()
         if a.localScale and type(self.lib.hudScales)=="table" and not same(self.lib.positions[a.id],self.oldPos[a.id]) then
             self.lib.hudScales[a.id]=nil
         end
-        self.lib.positions[a.id]=p
+        if not a.chat then self.lib.positions[a.id]=p end
         if a.localScale and not a.meter and a.dirty and a.value~=a.initial.value then
             self.appliedSizes=self.appliedSizes or {}
             local prev=self.appliedSizes[a.f]
@@ -3618,6 +3729,8 @@ function E:Finish(saved)
     if self.exitShade then self.exitShade:Hide() end
     self.tools:StopMovingOrSizing()
     self:EndDrag(true)
+    local chat=self.byId and self.byId.ChatFrame1
+    if chat then DFUI.ChatDock:FinishHUD(saved and chat.dirty and changed(chat)) end
     if saved and DFUI.Raid.RequestLayout then DFUI.Raid.RequestLayout() end
     local restored,reason=pcall(self.MuteRoster,self,true)
     if self.items and self.prefs and not saved then
@@ -3631,7 +3744,7 @@ function E:Finish(saved)
     self.slide,self.trial,self.multi=nil,nil,nil
     if self.quick then self.shield:Hide() self.quick:Hide() self.grip:Hide() self.tip:Hide() end
     for _,a in ipairs(self.items or {}) do
-        if a.dirty and (not saved or not changed(a)) then resize(a,a.initial) restoreAnchors(a) end
+        if not a.chat and a.dirty and (not saved or not changed(a)) then resize(a,a.initial) restoreAnchors(a) end
         a.box:Hide()
     end
     if self.selected and self.selected.f==DFUIFocusFrame and DFUI.HideFocusPreview then DFUI.HideFocusPreview() end

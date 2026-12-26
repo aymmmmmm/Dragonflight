@@ -309,6 +309,60 @@ end
 -- resolved bounds and the same UIParent origin as FCF_UpdateDockPosition.
 -- Keep the pre-inset coordinates in memory, never in the player's profile.
 local inset
+-- #132: never enumerate the native dock's anchors, even inside pcall.
+-- The HUD owns the outer selection rectangle. Only the message area is
+-- written back to the client, in its own units relative to UIParent.
+local function usable(f)
+    return not D.loggingOut and f and f==ChatFrame1 and f==DEFAULT_CHAT_FRAME and SIMPLE_CHAT~="1"
+        and not MOVING_CHATFRAME and not f.resizing and f.SetUserPlaced
+end
+function D:HUDMetrics()
+    local f=ChatFrame1
+    if not usable(f) or not self:Active() then return end
+    local scale=f:GetEffectiveScale()
+    local parent=UIParent:GetEffectiveScale()
+    if not scale or not parent or not (scale>0 and parent>0) then return end
+    local k=scale/parent
+    if not (k>.01 and k<10) then return end
+    local d=DFUI.tempDB.Chat
+    local controls=self.rail and d and d.dockStyle and d.showButtons and not d.blizzardButtons
+    local left=controls and self.rail:GetWidth()+2 or 2*k
+    local right=controls and self.holder:GetWidth()+2 or 3*k
+    local tab=ChatFrame1Tab
+    local top=3*k+(tab and tab:GetHeight() or 0)
+    return {scale=k,left=left,top=top,bottom=6*k,extraW=left+right,extraH=top+6*k}
+end
+local function placeDock(f,x,y,w,h)
+    -- Width/height may be unresolved between clearing a dual anchor and
+    -- setting its replacement. Do not query the frame in that interval.
+    local width,height=f:GetWidth(),f:GetHeight()
+    f:ClearAllPoints()
+    if not width or math.abs(width-w)>.001 then f:SetWidth(w) end
+    if not height or math.abs(height-h)>.001 then f:SetHeight(h) end
+    f:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",x,y)
+end
+function D:PreviewHUD(a,screenH)
+    local f,m=a.f,a.chat
+    if not usable(f) then return end
+    local k=m.scale
+    local w,h=(a.w-m.extraW)/k,(a.h-m.extraH)/k
+    local x,y=(a.x+m.left)/k,(screenH-a.y-a.h+m.bottom)/k
+    if not (w>0 and w<32768 and h>0 and h<32768 and math.abs(x)<32768 and math.abs(y)<32768) then return end
+    if not self.hud then
+        local l,b,r,t=f:GetLeft(),f:GetBottom(),f:GetRight(),f:GetTop()
+        if not l or not b or not r or not t or not (r>l and t>b and math.abs(l)<32768
+            and math.abs(b)<32768 and r-l<32768 and t-b<32768) then return end
+        self.hud={f=f,x=l,y=b,w=r-l,h=t-b}
+    end
+    placeDock(f,x,y,w,h)
+end
+function D:FinishHUD(save)
+    local old=self.hud
+    if not old then return end
+    self.hud=nil
+    if save then inset=nil
+    else placeDock(old.f,old.x,old.y,old.w,old.h) end
+end
 local function fitRail(f,enabled)
     if not enabled and not inset then return end
     local left,right=f:GetLeft(),f:GetRight()
@@ -316,7 +370,7 @@ local function fitRail(f,enabled)
     local scale=f:GetEffectiveScale()/UIParent:GetEffectiveScale()
     if not (scale>0) then return end
     local screen=DFUI:GetScreenSizeFor(UIParent)
-    if MOVING_CHATFRAME==f or f.resizing then return screen-right*scale end
+    if D.hud or MOVING_CHATFRAME==f or f.resizing then return screen-right*scale end
 
     -- A new position belongs to the player. A bottom-right resize changes
     -- width and bottom independently of the space reserved on the left.
@@ -419,6 +473,8 @@ function D:Start()
     driver:SetScript("OnEvent",function()
         driver:SetScript("OnUpdate",nil)
         stopResize()
+        D.loggingOut=true
+        D:FinishHUD(false)
         fitRail(ChatFrame1,false)
     end)
     local elapsed=0

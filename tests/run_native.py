@@ -152,6 +152,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     ui_suites.append(Path('tests/ui_merchant.lua'))
     ui_suites.append(Path('tests/ui_questlog.lua'))
     ui_suites.append(Path('tests/ui_chat.lua'))
+    ui_suites.append(Path('tests/ui_chat_hud.lua'))
     ui_suites.append(Path('tests/ui_anchor_safety.lua'))
     ui_suites.extend([Path('tests/ui_iteminfo.lua'),Path('tests/ui_itemcompare.lua'),Path('tests/ui_meter.lua'),Path('tests/ui_battlegrounds.lua')])
     ui_suites.extend(Path('tests/plate_'+name+'.lua') for name in ('settings','integration','native','render','combat'))

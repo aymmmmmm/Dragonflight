@@ -676,9 +676,31 @@ for _,res in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
     end
 end
 place(5) d:Refresh() checkControls(28)
+-- The dock refresh must not forget the original left inset during a HUD
+-- preview, including when its logout handler runs before the editor's.
+do
+    local f=ChatFrame1
+    function f:GetTop() return self:GetBottom()+self:GetHeight() end
+    local m=assert(d:HUDMetrics())
+    local a={f=f,chat=m,x=80,y=0,w=420*m.scale+m.extraW,h=165*m.scale+m.extraH}
+    a.y=768-a.h-95*m.scale+m.bottom
+    for pass=1,2 do
+        d:PreviewHUD(a,768)
+        for i=1,60 do d:Refresh() end
+        assert(d.hud and f:GetWidth()==420 and f:GetHeight()==165 and anchorCalls==0)
+        checkControls(108)
+        if pass==1 then
+            d:FinishHUD(false)
+            d:Refresh()
+            checkControls(28)
+            set("showButtons",false) assert(f:GetLeft()==5)
+            set("showButtons",true) checkControls(28)
+        end
+    end
+end
 event="PLAYER_LOGOUT"
 for _,f in ipairs(frames) do
     if rawget(f,event) and f:GetScript("OnUpdate") then call(f,"OnEvent") end
 end
-assert(ChatFrame1:GetLeft()==5 and ChatFrame1.point[5]==95 and anchorCalls==0)
+assert(not d.hud and ChatFrame1:GetLeft()==5 and ChatFrame1.point[5]==95 and anchorCalls==0)
 log("PASS: chat "..arg[1].." native border, text, tabs, left rail, logout restore without anchor reads and "..checks.." geometry checks")
