@@ -142,8 +142,12 @@ function N:CheckValue(mod, key, value)
     return true
 end
 
+function N:TurtleClient()
+    return TargetHPText and TargetHPPercText
+end
+
 function N:Turtle()
-    return TargetHPText and TargetHPPercText and self:On(33)
+    return self:TurtleClient() and self:On(33)
 end
 
 -- The legacy owner is selected once at login. Never switch hooks in mid-session.

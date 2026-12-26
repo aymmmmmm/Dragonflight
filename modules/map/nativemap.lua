@@ -19,6 +19,31 @@ local function compactMap()
     return WorldMapFrameMaximizeButton and WorldMapFrameMaximizeButton:IsShown()
 end
 
+-- 原生 WORLDMAP_WINDOWED 按角色保存大小模式。只为保持出厂窗口布局的
+-- 远征角色初始化一次，此后包括手动选回的 0 都以客户端为准。
+local function compactPreferences(map,db)
+    if not WorldMapFrameMaximizeButton or not WorldMapFrameMinimizeButton
+        or type(WorldMapFrame_Minimize)~="function" or type(WorldMapFrame_Maximize)~="function"
+        or not DFUI_CUR_PROFILE or WORLDMAP_WINDOWED==nil then return end
+    local saved=DFUI_CUR_PROFILE.__mapCompact
+    if type(saved)=="table" then return saved end
+    local slot=DFUI_CUR_PROFILE.__expeditionWindows
+    local preset=DFUI.expedition and DFUI.expedition.profile.WorldMap
+    if type(slot)=="table" and slot.active and preset and WORLDMAP_WINDOWED==0
+        and not compactMap() and not map:IsShown() and not (map.IsUserPlaced and map:IsUserPlaced())
+        and db.windowed==preset.windowed and db.questSidebar==preset.questSidebar
+        and db.windowX==preset.windowX and db.windowY==preset.windowY
+        and db.windowScale==preset.windowScale and db.windowAlpha==preset.windowAlpha then
+        -- 与 patch-9 VARIABLES_LOADED 同一路径，避免原生按钮开关两次地图。
+        WORLDMAP_WINDOWED=1
+        WorldMapFrame_Minimize()
+        if not compactMap() then WORLDMAP_WINDOWED=0 end
+    end
+    saved={}
+    DFUI_CUR_PROFILE.__mapCompact=saved
+    return saved
+end
+
 -- 进入世界时原生光标更新可能早于登录后的地图皮肤初始化。
 local function guardMapCenter(button)
     local update=_G.WorldMapButton_OnUpdate
@@ -42,6 +67,7 @@ function N:MapWindow()
     -- ShowUIPanel 在 OnShow 之前就会关闭任务窗口，full 还会隐藏 UIParent。
     -- Turtle 切换大小时会重写 area 再调用 ToggleWorldMap，保留表和原开关。
     UIPanelWindows.WorldMapFrame=UIPanelWindows.WorldMapFrame or {}
+    local small=own and compactPreferences(map,db)
     local function detach()
         UIPanelWindows.WorldMapFrame.area=nil
     end
@@ -74,6 +100,45 @@ function N:MapWindow()
 
     -- 展开和收起都要把标题栏留在视口内。临时适配不能覆盖用户滚轮设置。
     local compactScale,fixedScale,lastFit
+    if small then
+        fixedScale=map:GetScale()
+        if self:CheckValue("WorldMap","windowScale",small.scale) then
+            compactScale=small.scale
+        elseif compactMap() then
+            compactScale=map:GetScale()
+        end
+        local function position()
+            if self:CheckValue("WorldMap","windowX",small.x) and self:CheckValue("WorldMap","windowY",small.y) then
+                map:ClearAllPoints()
+                map:SetPoint("CENTER",UIParent,"CENTER",small.x,small.y)
+            end
+        end
+        function map.dfSaveCompactPosition(x,y)
+            if not compactMap() or not x or not y then return end
+            -- 存位置与大图共用终态屏幕坐标，不能把 UIParent 未缩放的宽高直接取半。
+            local sw,sh=mapScreen(map)
+            small.x,small.y=x-sw/2,y-sh/2
+            map:SetUserPlaced(false)
+            position()
+        end
+        local dragStop
+        local function afterMinimize()
+            if not compactMap() then return end
+            -- 原生缩小时会重设拖动脚本，并在 OnShow 之后重新居中。
+            local previous=map:GetScript("OnDragStop")
+            if previous and previous~=dragStop then
+                dragStop=function()
+                    local x,y=map:GetCenter()
+                    previous()
+                    map.dfSaveCompactPosition(x,y)
+                end
+                map:SetScript("OnDragStop",dragStop)
+            end
+            position()
+        end
+        afterMinimize()
+        self:After(_G,"WorldMapFrame_Minimize",afterMinimize)
+    end
     function map.dfLimitJournal(requested)
         if not own then return end
         local compact=compactMap()
@@ -83,8 +148,12 @@ function N:MapWindow()
         local current=map:GetScale()
         local desired
         if compact then
-            -- 原生缩小会重新设置比例。仅当当前比例是上次适配的结果时才还原。
-            compactScale=requested or (current==lastFit and compactScale) or current
+            if small then
+                if requested then small.scale=requested end
+                compactScale=requested or compactScale or 1
+            else
+                compactScale=requested or (current==lastFit and compactScale) or current
+            end
             desired=compactScale
         elseif windowed then
             desired=db.windowScale
@@ -193,6 +262,23 @@ local function overlayKey(path)
     return (string.gsub(key,"%.blp$",""))
 end
 
+local function overlayPath(prefix,asset)
+    if string.sub(asset,1,1)=="|" then return string.sub(asset,2) end
+    return prefix..asset
+end
+
+-- 同一路径在两版客户端中可能使用不同裁切和偏移。优先匹配客户端
+-- 已探索图块的实际几何；完全未探索时再用客户端特征，不依赖功能开关。
+local function indexOverlays(prefix,rows)
+    local index={}
+    for _,row in ipairs(rows) do index[overlayKey(overlayPath(prefix,row[1]))]=row end
+    return index
+end
+local function matchesOverlay(row,w,h,x,y)
+    return row and row[2]==w and row[3]==h and row[4]==x and row[5]==y or false
+end
+local indexedZone,vanillaIndex,turtleIndex
+
 -- ShaguTweaks-extras 的开关只维护模块内的局部状态，不能通过写 DFUI 的配置替代。
 function N:MapRevealControl()
     local cb=_G.shagutweaks_mapreveal_onmap
@@ -218,23 +304,41 @@ local function reveal(explore)
         return
     end
     local zone=GetMapInfo()
-    local vanilla,turtle=DFUI_Libs.mapVanilla,DFUI_Libs.mapTurtle
-    local rows=(N:Turtle() and turtle and turtle[zone]) or (vanilla and vanilla[zone]) or (turtle and turtle[zone])
-    if not WorldMapDetailFrame or not rows or not rows[1] then
+    local vanilla=DFUI_Libs.mapVanilla and DFUI_Libs.mapVanilla[zone]
+    local turtle=DFUI_Libs.mapTurtle and DFUI_Libs.mapTurtle[zone]
+    if not WorldMapDetailFrame or not (vanilla or turtle) then
         explore:Update()
         return clear()
     end
+    local prefix="Interface\\WorldMap\\"..zone.."\\"
+    local rows
+    if not vanilla or not turtle then rows=vanilla or turtle end
     -- 同区探索也会改变图块。逐项比对路径，不能只看区域或数量。
     local enabled=DFUI.tempDB.WorldMap.enabled~=false and DFUI.tempDB.WorldMap.reveal and true or false
     local count,showMarkers=GetNumMapOverlays(),enabled and DFUI.tempDB.WorldMap.markers
-    local same=drawn and drawn.rows==rows and drawn.count==count
+    local same=drawn and drawn.count==count
         and drawn.markers==showMarkers and drawn.enabled==enabled
     for i=1,count do
-        local path=GetMapOverlayInfo(i)
+        local path,w,h,x,y=GetMapOverlayInfo(i)
         if paths[i]~=path then same=false end
         paths[i]=path
+        if not rows and path and w and h and x and y then
+            if indexedZone~=zone then
+                indexedZone=zone
+                vanillaIndex=indexOverlays(prefix,vanilla)
+                turtleIndex=indexOverlays(prefix,turtle)
+            end
+            local key=overlayKey(path)
+            local old=matchesOverlay(vanillaIndex[key],w,h,x,y)
+            local modern=matchesOverlay(turtleIndex[key],w,h,x,y)
+            if old~=modern then rows=modern and turtle or vanilla end
+        end
     end
-    if same then return end
+    if not rows then
+        local modern=N:TurtleClient() or (WORLDMAP_WINDOWED_SCALE and WorldMapFrame_Minimize)
+        rows=modern and turtle or vanilla
+    end
+    if same and drawn.rows==rows then return end
     clear()
     drawn={rows=rows,count=count,markers=showMarkers,enabled=enabled}
     local known={}
@@ -243,7 +347,7 @@ local function reveal(explore)
     end
     local used,found=0,0
     -- patch-9 的边缘 BLP 最小为 8 像素，普通客户端为 16。
-    local modern=turtle and rows==turtle[zone]
+    local modern=rows==turtle
     local minimum=modern and 8 or 16
     local function tile(path,x,y,w,h,marker)
         used=used+1
@@ -265,11 +369,9 @@ local function reveal(explore)
         t:SetAlpha(marker and 1 or .72)
         t:Show()
     end
-    local prefix="Interface\\WorldMap\\"..zone.."\\"
     for _,row in ipairs(rows) do
         local asset,w,h,x,y=unpack(row)
-        local path=prefix..asset
-        if string.sub(asset,1,1)=="|" then path=string.sub(asset,2) end
+        local path=overlayPath(prefix,asset)
         if known[overlayKey(path)] then
             found=found+1
         elseif enabled then
@@ -669,7 +771,10 @@ function N:MapLayers(frame,window)
             local x,y=map:GetCenter()
             map:StopMovingOrSizing()
             map:SetUserPlaced(false)  -- 由档案保存位置，避免引擎重放旧锚点
-            if compactMap() then return end
+            if compactMap() then
+                if map.dfSaveCompactPosition then map.dfSaveCompactPosition(x,y) end
+                return
+            end
             if x and y then
                 local sw,sh=mapScreen(map)
                 db.windowX=x-sw/2
@@ -706,7 +811,7 @@ function N:MapLayers(frame,window)
             leaveMarker()
         elseif window or (not IsShiftKeyDown() and not IsControlKeyDown()) then
             local scale=clamp(map:GetScale()+arg1*.1,.5,1.6)
-            -- 缩小态有独立的原生比例，滚轮只改变本次显示。
+            -- 缩小态的滚轮比例单独保存，不能改写大图偏好。
             if window and not compactMap() then
                 db.windowScale=scale
                 window()

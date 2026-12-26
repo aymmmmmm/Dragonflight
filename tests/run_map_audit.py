@@ -37,7 +37,8 @@ def cases(group):
                     "PASS: delegated map filter", "PASS: resize fit",
                     "PASS: exploration fallback", "PASS: title reveal control", "PASS: patch-9 terrain",
                     "PASS: journal scrollbar", "PASS: map journal with pfQuest and missing area module",
-                    "PASS: partial pfQuest runtime", "PASS: single native taxi"))
+                    "PASS: partial pfQuest runtime", "PASS: single native taxi",
+                    "PASS: Wetlands geometry", "PASS: compact first map"))
             yield (f"journal {lang}", ADDON, [LUA, "tests/ui_questlog.lua", lang],
                    ("PASS: quest log selection",))
         yield ("area atlas", ADDON, ["node", "tests/build_quest_areas.js", "--verify"],

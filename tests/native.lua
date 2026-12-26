@@ -1574,7 +1574,8 @@ end
 log("PASS: map difference, 20 zone cycles, stable pool, scaled marker tooltip, external tooltip ownership")
 log("PASS: Elwynn exploration button, preview toggle and unique discovered overlays")
 do
-    local oldTurtle,oldMarkers,oldGet=N.Turtle,DFUI.tempDB.WorldMap.markers,GetMapOverlayInfo
+    local oldHP,oldPct,oldAdjust=TargetHPText,TargetHPPercText,DFUI.tempDB.Ui.turtleAdjustments
+    local oldMarkers,oldGet=DFUI.tempDB.WorldMap.markers,GetMapOverlayInfo
     local detail=WorldMapDetailFrame
     local oldCreate,patched=detail.CreateTexture,{}
     local tiles,count={},0
@@ -1590,7 +1591,9 @@ do
     end
     for i=begin+1,table.getn(frames) do record(frames[i]) end
     function detail:CreateTexture() return record(oldCreate(self)) end
-    N.Turtle=function() return true end
+    TargetHPText,TargetHPPercText={},{}
+    DFUI.tempDB.Ui.turtleAdjustments=false
+    assert(not N:Turtle() and N:TurtleClient())
     DFUI.tempDB.WorldMap.markers=false
     local function check(zone)
         tiles={}
@@ -1623,10 +1626,45 @@ do
     assert(tiles[path.."WEBWINDERPATH3"] and not tiles[path.."WEBWINDERPATH2"])
     path=check("Icepoint")
     assert(tiles[path.."KANEQNUUN5"] and not tiles[path.."KANEQNUUN3"])
+    path=check("Wetlands")
+    local function ridge(modern)
+        local t=assert(tiles[path.."RAPTORRIDGE1"])
+        if modern then
+            assert(t.w==159 and t.h==115 and t.point[4]==640 and t.point[5]==-191)
+            assert(t.u==159/256 and t.v==115/128 and explore.total==17)
+            assert(tiles[path.."GRIMBATOL2"].u==61/64)
+        else
+            assert(t.w==190 and t.h==160 and t.point[4]==628 and t.point[5]==-176)
+            assert(t.u==190/256 and t.v==160/256 and explore.total==15)
+        end
+    end
+    ridge(true)
+    TargetHPText,TargetHPPercText=nil,nil
+    tiles={} render() ridge(false)
+    -- Same paths and count. Native geometry overrides both missing and misleading client flags.
+    local modern=true
+    num=2
+    GetMapOverlayInfo=function(i)
+        if i==1 then return path.."custom",20,20,0,0 end
+        local asset="Interface/WorldMap/Wetlands/DunModr.blp"
+        if modern then return asset,173,147,419,42 end
+        return asset,205,180,401,21
+    end
+    tiles={} render() ridge(true)
+    assert(explore.found==1 and not tiles[path.."DUNMODR1"])
+    before=count
+    render() assert(count==before)
+    TargetHPText,TargetHPPercText={},{}
+    modern=false
+    tiles={} render() ridge(false)
+    num=0
+    tiles={} render() ridge(true)
+    log("PASS: Wetlands geometry, client fallback, same-path changes and independent Turtle options")
     area="unknown" render()
     for t,methods in pairs(patched) do t.SetTexture,t.SetTexCoord=unpack(methods) end
     detail.CreateTexture=oldCreate
-    N.Turtle,DFUI.tempDB.WorldMap.markers,GetMapOverlayInfo=oldTurtle,oldMarkers,oldGet
+    TargetHPText,TargetHPPercText,DFUI.tempDB.Ui.turtleAdjustments=oldHP,oldPct,oldAdjust
+    DFUI.tempDB.WorldMap.markers,GetMapOverlayInfo=oldMarkers,oldGet
     log("PASS: patch-9 terrain, Northwind placement, discovered overlays, thin edges and padding")
 end
 local oldInfo=GetItemInfo

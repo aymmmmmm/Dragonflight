@@ -3092,3 +3092,104 @@ do
     CreateFrame=create
     log("PASS: single native taxi NPC portrait, late loading and target changes")
 end
+
+-- patch-9 loads the saved mode before PLAYER_LOGIN. Its minimize handler resets
+-- the position after OnShow, and must not toggle a hidden map at login.
+do
+    local N=DFUI.Tweaks
+    local function preset() return N.Clone(DFUI.expedition.profile.WorldMap) end
+    local function character() return {__expeditionWindows={active=true}} end
+    local function login(char,db,mode,external)
+        DFUI_CUR_PROFILE,DFUI.tempDB.WorldMap=char,db
+        N.external[11]=external
+        local map=CreateFrame("Frame","WorldMapFrame")
+        map:Hide()
+        WorldMapButton=CreateFrame("Button",nil,map)
+        WorldMapButton:SetWidth(1002) WorldMapButton:SetHeight(668)
+        WorldMapDetailFrame=CreateFrame("Frame",nil,map)
+        WorldMapPositioningGuide=CreateFrame("Frame",nil,map)
+        WorldMapPositioningGuide:SetHeight(768)
+        WorldMapFrameMinimizeButton=CreateFrame("Button",nil,map)
+        WorldMapFrameMaximizeButton=CreateFrame("Button",nil,map)
+        WorldMapFrameMaximizeButton:Hide()
+        UIPanelWindows.WorldMapFrame={area="full"}
+        WORLDMAP_WINDOWED=mode
+        local calls=0
+        function ToggleWorldMap()
+            calls=calls+1
+            local script=map:IsShown() and "OnHide" or "OnShow"
+            if map:IsShown() then map:Hide() else map:Show() end
+            if map:GetScript(script) then fire(map,script) end
+        end
+        function WorldMapFrame_Minimize()
+            if WORLDMAP_WINDOWED==0 then ToggleWorldMap() end
+            map:SetParent(UIParent)
+            map:SetScript("OnDragStop",function() map:StopMovingOrSizing() end)
+            WorldMapButton:SetScale(.7) WorldMapDetailFrame:SetScale(.7)
+            WorldMapFrameMaximizeButton:Show()
+            if WORLDMAP_WINDOWED==0 then ToggleWorldMap() end
+            WORLDMAP_WINDOWED=1
+            map:SetPoint("CENTER",UIParent,"CENTER",0,20)
+        end
+        function WorldMapFrame_Maximize()
+            ToggleWorldMap()
+            map:SetParent(nil)
+            map:SetScript("OnDragStop",nil)
+            WorldMapButton:SetScale(1) WorldMapDetailFrame:SetScale(1)
+            WorldMapFrameMaximizeButton:Hide()
+            WORLDMAP_WINDOWED=0
+            ToggleWorldMap()
+        end
+        if mode==1 then WorldMapFrame_Minimize() end
+        local window=N:MapWindow()
+        assert(calls==0 and not map:IsShown(),"login flashed the map")
+        return map,window
+    end
+    function UIParent:GetLeft() return 0 end
+    function UIParent:GetWidth() return 1600 end
+    function UIParent:GetHeight() return 900 end
+    function DFUI:GetScreenSizeFor(f) return 1600/f:GetScale(),900/f:GetScale() end
+    for key,value in pairs({windowed=true,windowX=48,windowY=-16,windowScale=1.1,windowAlpha=.8,questSidebar=false}) do
+        local db=preset()
+        db[key]=value
+        login(character(),db,0)
+        assert(WORLDMAP_WINDOWED==0 and db[key]==value,key)
+    end
+    login({},preset(),0)
+    assert(WORLDMAP_WINDOWED==0,"unrelated profile")
+    login(character(),preset(),0,true)
+    assert(WORLDMAP_WINDOWED==0 and not DFUI_CUR_PROFILE.__mapCompact,"external ownership")
+    local char,db=character(),preset()
+    local map,window=login(char,db,0)
+    assert(WORLDMAP_WINDOWED==1 and not window and db.questSidebar)
+    local host=CreateFrame("Frame",nil,map)
+    IsShiftKeyDown,IsControlKeyDown=noop,noop
+    GetNumQuestLogEntries,GetQuestLogSelection=function() return 0 end,noop
+    GetMapInfo=function() return "unknown" end
+    N:MapLayers(host,window)
+    local side=N:MapQuestSidebar(host,{})
+    ToggleWorldMap()
+    near(map:GetWidth(),1035.4) near(map:GetHeight(),551.6)
+    assert(side:IsShown() and side:GetWidth()==284)
+    fire(map,"OnMouseWheel",1)
+    near(map:GetScale(),1.1)
+    function map:StopMovingOrSizing() self.x,self.y=0,0 end
+    function UIParent:GetWidth() return 1366 end
+    function UIParent:GetHeight() return 768 end
+    map.x,map.y=800/1.1+40,450/1.1-20
+    fire(map,"OnDragStop")
+    assert(map.x==0 and map.y==0,"native drag stop was skipped")
+    WorldMapFrame_Maximize()
+    near(map:GetScale(),1) near(map:GetWidth(),1405)
+    assert(side:GetWidth()==350)
+    WorldMapFrame_Minimize()
+    near(map:GetScale(),1.1) near(map.point[4],40) near(map.point[5],-20)
+    assert(db.windowX==0 and db.windowY==30 and db.windowScale==.85)
+    map=login(char,db,1)
+    map.dfSidebarWidth=290
+    map.dfLimitJournal()
+    near(map:GetScale(),1.1) near(map.point[4],40) near(map.point[5],-20)
+    login(char,db,0)
+    assert(WORLDMAP_WINDOWED==0,"manual maximize lost after reload")
+    log("PASS: compact first map, old layouts, native toggles, separate zoom and position after reload")
+end
