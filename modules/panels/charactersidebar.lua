@@ -378,11 +378,7 @@ end
 local function showDetail(button)
     local d=button.data
     if not d or not d.value then return end
-    if d.item then
-        GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
-        GameTooltip:SetHyperlink(d.item)
-        GameTooltip:Show()
-    elseif d.set then
+    if d.set then
         hint(button,d.label,"单击选中，双击穿戴，右键编辑。","拖到动作条可创建或复用角色宏。")
         for id,name in ipairs(slotLabels) do
             local key=d.set.items[id]
@@ -734,7 +730,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     local tabs={sidebarTab(strip,"属性",STATS),sidebarTab(strip,"称号",TITLES,"titles"),
         sidebarTab(strip,"装备管理器",GEAR,"gear")}
     local mode,offsets,rows,data=STATS,{0,0,0},{},{}
-    local selectedSlot,slotButtons=nil,{}
+    local markers={}
     local selected,mask,pending=nil,{},nil
     local title=label(inset,"groupTitle")
     pane.dfHeading=title
@@ -786,7 +782,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     local function maxOffset()
         local n=table.getn(data)
         if mode==TITLES then return math.max(0,n-14) end
-        if mode==GEAR then return math.max(0,n-(selectedSlot and 12 or 6)) end
+        if mode==GEAR then return math.max(0,n-6) end
         local height=0
         for i=n,1,-1 do
             height=height+statHeight(data[i])
@@ -827,18 +823,15 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         end
         return false
     end
+    local popouts
     local function updateSlots()
-        for _,b in ipairs(slotButtons) do
-            b:Hide()
-            b.mark:Hide()
-            if mode==GEAR then
-                if not editor:IsShown() then b:Show() end
-                if (selected or editor:IsShown()) and not (editor:IsShown() and editor.current) then
-                    b.mark.icon:SetTexture(mask[b.slotID] and "Interface\\Buttons\\UI-CheckBox-Check" or "Interface\\Buttons\\UI-GroupLoot-Pass-Up")
-                    b.mark:SetSelected(mask[b.slotID])
-                    b.mark:Show()
-                end
-            end
+        if mode==GEAR and not editor:IsShown() then popouts:Show() else popouts:Hide() end
+        for _,mark in ipairs(markers) do
+            if mode==GEAR and (selected or editor:IsShown()) and not (editor:IsShown() and editor.current) then
+                mark.icon:SetTexture(mask[mark.ignoreID] and "Interface\\Buttons\\UI-CheckBox-Check" or "Interface\\Buttons\\UI-GroupLoot-Pass-Up")
+                mark:SetSelected(mask[mark.ignoreID])
+                mark:Show()
+            else mark:Hide() end
         end
     end
     local action=DFUI.CreateActionButton
@@ -886,57 +879,32 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         if deleted then choose(nil) else choose(saved or selected) end
         refresh(saved)
     end)
-    newButton=action(inset,180,"+ 新建套装",function()
-        if selectedSlot then selectedSlot=nil offsets[GEAR]=0 refresh()
-        else edit() end
-    end,25)
+    newButton=action(inset,180,"+ 新建套装",function() edit() end,25)
+    popouts=DFUI.CreateEquipmentFlyout(pane,editor)
     note:SetPoint("BOTTOM",newButton,"TOP",0,4)
     newButton:Hide()
     -- Keep the stock item buttons intact. Ignore markers only edit the draft.
     for id,name in ipairs(E.slots) do
         local slot=_G["Character"..name.."Slot"]
         if slot then
-            local b=CreateFrame("Button",nil,pane)
-            b:SetWidth(16)
-            b:SetHeight(18)
-            local left=slot.dfDollSide=="left"
-            if id>=16 and id<=18 then b:SetPoint("BOTTOM",slot,"TOP",0,1)
-            elseif left then b:SetPoint("LEFT",slot,"RIGHT",1,0)
-            else b:SetPoint("RIGHT",slot,"LEFT",-1,0) end
-            local path="Interface\\Buttons\\UI-SpellbookIcon-"..(left and "Next" or "Prev").."Page-"
-            b:SetNormalTexture(path.."Up")
-            b:SetPushedTexture(path.."Down")
-            b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Round")
-            b.slotID=id
-            b:SetScript("OnEnter",function() hint(this,"更换"..slotLabels[this.slotID],"查看背包内同部位装备") end)
-            b:SetScript("OnLeave",leave)
-            b:SetScript("OnHide",leave)
-            b:SetScript("OnClick",function()
-                if E.job then return end
-                pending=nil
-                if selectedSlot==this.slotID then selectedSlot=nil else selectedSlot=this.slotID end
-                offsets[GEAR]=0
-                refresh()
-            end)
-            b.mark=iconButton(pane,17)
-            b.mark:SetFrameLevel(slot:GetFrameLevel()+2)
-            b.mark:SetPoint("TOPRIGHT",slot,"TOPRIGHT",2,2)
-            b.mark.ignoreID=id
-            b.mark:SetScript("OnEnter",function()
+            local mark=iconButton(pane,17)
+            mark:SetFrameLevel(slot:GetFrameLevel()+2)
+            mark:SetPoint("TOPRIGHT",slot,"TOPRIGHT",2,2)
+            mark.ignoreID=id
+            mark:SetScript("OnEnter",function()
                 hint(this,slotLabels[this.ignoreID],mask[this.ignoreID] and "当前会保存，点击忽略此部位" or "当前已忽略，点击加入套装")
             end)
-            b.mark:SetScript("OnLeave",leave)
-            b.mark:SetScript("OnHide",leave)
-            b.mark:SetScript("OnClick",function()
+            mark:SetScript("OnLeave",leave)
+            mark:SetScript("OnHide",leave)
+            mark:SetScript("OnClick",function()
                 if E.job then return end
                 pending=nil
                 mask[this.ignoreID]=not mask[this.ignoreID]
                 updateSlots()
                 if not editor:IsShown() then refresh() end
             end)
-            b.mark:Hide()
-            b:Hide()
-            table.insert(slotButtons,b)
+            mark:Hide()
+            table.insert(markers,mark)
         end
     end
     -- Only refresh the hovered stat while rows are recycled.
@@ -1004,8 +972,6 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             if arg1=="LeftButton" and not d.active and TitlesDropDown_ChangeTitle then
                 TitlesDropDown_ChangeTitle(d.titleID)
             end
-        elseif d.choice and arg1=="LeftButton" then
-            E:Wear(d.choice)
         elseif d.set then
             if arg1=="RightButton" then edit(d.set)
             else choose(d.set) refresh() end
@@ -1095,23 +1061,23 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         r:SetScript("OnHide",leave)
         DFUI.GuardPanelPress(r,function(b)
             local d=b.data
-            if d then return mode,selectedSlot,d.set,d.group,d.titleID,d.item,d.label end
+            if d then return mode,d.set,d.group,d.titleID,d.label end
         end)
         rows[i]=r
     end
     draw=function(limit)
         tip:Hide()
         local off=offsets[mode]
-        local height=mode==STATS and STAT_HEIGHT or (mode==TITLES and 308 or (selectedSlot and 276 or 264))
+        local height=mode==STATS and STAT_HEIGHT or (mode==TITLES and 308 or 264)
         list:ClearAllPoints()
-        list:SetPoint("TOPLEFT",inset,"TOPLEFT",7,mode==STATS and -5 or ((mode==TITLES or selectedSlot) and -31 or -6))
+        list:SetPoint("TOPLEFT",inset,"TOPLEFT",7,mode==STATS and -5 or (mode==TITLES and -31 or -6))
         list:SetHeight(height)
         local used,full=0,false
         if mode==STATS and off>0 then list.topShadow:Show() else list.topShadow:Hide() end
         if mode==STATS and off<limit then list.bottomShadow:Show() else list.bottomShadow:Hide() end
         for i,r in ipairs(rows) do
             local d=data[off+i]
-            local h=d and mode==STATS and statHeight(d) or (mode==TITLES and 22 or (selectedSlot and 23 or 44))
+            local h=d and mode==STATS and statHeight(d) or (mode==TITLES and 22 or 44)
             if GameTooltip:IsOwned(r) then GameTooltip:Hide() end
             if full or not d or used+h>height then
                 full=true
@@ -1222,8 +1188,8 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         equip:Hide()
         save:Hide()
         note.warning:SetHelp()
-        if mode==GEAR and not selectedSlot then
-            note.help:SetHelp("装备管理器","单击选中，双击穿戴，右键编辑名称和图标。点击保存更新套装内容，拖到动作条可创建或复用角色宏。")
+        if mode==GEAR then
+            note.help:SetHelp("装备管理器","按住 Alt 悬停装备槽可临时展开，点击槽旁箭头可固定展开。单击选中套装，双击穿戴，右键编辑名称和图标。点击保存更新套装内容，拖到动作条可创建或复用角色宏。")
         else note.help:SetHelp() end
         note:Hide()
         if mode==STATS then
@@ -1253,45 +1219,40 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             end
             newButton:Hide()
         else
-            if selectedSlot then title:SetText("更换"..slotLabels[selectedSlot]) title:Show() end
-            data=selectedSlot and E:Choices(selectedSlot) or setRows()
+            data=setRows()
             newButton:ClearAllPoints()
-            newButton:SetPoint("BOTTOM",inset,"BOTTOM",0,selectedSlot and 12 or 43)
+            newButton:SetPoint("BOTTOM",inset,"BOTTOM",0,43)
             newButton:Show()
-            newButton:SetLabel(selectedSlot and "返回套装" or "+ 新建套装")
             newButton:SetEnabledDF(not E.job)
-            if not selectedSlot then
-                local current
-                for i,d in ipairs(data) do
-                    if d.set==selected then current=d end
-                    if saved and d.set==saved then offsets[GEAR]=i-1 end
-                end
-                equip:Show()
-                save:Show()
-                equip:SetEnabledDF(not E.job and current and not current.active and current.lost==0)
-                save:SetEnabledDF(not E.job and current and (not current.active or changed()))
-                if data[1] then
-                    if selected and changed() then note:SetText("部位已修改，点击保存生效")
-                    elseif current and current.lost>0 and not E.job then
-                        note:SetText("|cffff8579缺少 "..current.lost.." 件，无法穿戴|r")
-                        note.warning:SetHelp("无法穿戴","请先找回缺少的装备，或核对套装内容后重新保存。")
-                    else note:SetText("") end
-                    note:Show()
-                end
+            local current
+            for i,d in ipairs(data) do
+                if d.set==selected then current=d end
+                if saved and d.set==saved then offsets[GEAR]=i-1 end
+            end
+            equip:Show()
+            save:Show()
+            equip:SetEnabledDF(not E.job and current and not current.active and current.lost==0)
+            save:SetEnabledDF(not E.job and current and (not current.active or changed()))
+            if data[1] then
+                if selected and changed() then note:SetText("部位已修改，点击保存生效")
+                elseif current and current.lost>0 and not E.job then
+                    note:SetText("|cffff8579缺少 "..current.lost.." 件，无法穿戴|r")
+                    note.warning:SetHelp("无法穿戴","请先找回缺少的装备，或核对套装内容后重新保存。")
+                else note:SetText("") end
+                note:Show()
             end
             if E.job then
                 note:SetText("正在换装…")
                 note:Show()
             elseif not data[1] then
-                emptyGear.heading:SetText(selectedSlot and "背包内没有同部位装备" or "尚未保存套装")
-                emptyGear.detail:SetText(selectedSlot and "可切换其他装备部位" or "用当前装备创建第一套")
+                emptyGear.heading:SetText("尚未保存套装")
+                emptyGear.detail:SetText("用当前装备创建第一套")
                 emptyGear:Show()
             end
         end
         scrollTo(offsets[mode])
     end
     local function selectPage(page)
-        if selectedSlot then selectedSlot=nil offsets[GEAR]=0 end
         mode=page
         choose(nil)
         editor:Hide()
@@ -1420,6 +1381,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         selectPage(mode)
     end)
     pane:SetScript("OnHide",function()
+        popouts:Hide()
         if scanning then opened,scanning=nil,nil end
         dismiss()
         list:Hide()

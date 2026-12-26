@@ -323,6 +323,9 @@ OutfitterFrame:Hide()
 PaperDollFrame.parent=CharacterFrame
 CharacterFrame:Hide()
 for _,name in ipairs(E.slots) do CreateFrame("Button","Character"..name.."Slot") end
+CharacterFeetSlot:SetScript("OnClick",function() this.nativeClick=arg1 end)
+CharacterFeetSlot:SetScript("OnDragStart",function() this.dragged=true end)
+CharacterFeetSlot:SetScript("OnReceiveDrag",function() this.received=true end)
 UIPanelWindows={CharacterFrame={}}
 CharacterFrame:SetWidth(384)
 function CharacterModelFrame:SetPosition(x,y,z) self.zoom,self.vertical=x,z end
@@ -2587,15 +2590,22 @@ do
     popup.OnAccept()
     assert(empty:IsVisible() and not note:IsVisible() and not E.db.sets[1])
     local priorBags,head=bags,worn[1]
+    local fly=DFUI_EquipmentFlyout
+    local watch=fly:GetParent()
     bags={}
-    local arrow=find(function(w) return w.slotID==1 end)
-    call(arrow,"OnClick")
-    assert(not empty:IsVisible() and find(function(w) return w.data and w.data.label=="卸下当前装备" end):IsVisible())
+    call(CharacterHeadSlot,"OnEnter")
+    assert(not fly:IsShown())
+    IsAltKeyDown=function() return 1 end
+    call(watch,"OnUpdate",.016)
+    assert(fly:IsVisible() and fly.buttons[1].choice.items[1]==false and empty:IsVisible())
     worn[1]=nil
     event="UNIT_INVENTORY_CHANGED"
-    call(pane,"OnEvent","player")
-    update()
-    assert(empty:IsVisible() and empty.heading.content=="背包内没有同部位装备" and button("返回套装"):IsVisible())
+    call(watch,"OnEvent","player")
+    call(watch,"OnUpdate",.016)
+    assert(not fly:IsShown() and empty:IsVisible())
+    call(CharacterHeadSlot,"OnLeave")
+    IsAltKeyDown=noop
+    assert(not watch:GetScript("OnUpdate"))
     E.job={}
     E.onChanged()
     assert(not empty:IsVisible() and note:IsVisible() and note.content=="正在换装…")
@@ -2603,9 +2613,7 @@ do
     bags,worn[1]=priorBags,head
     E.onChanged()
     update()
-    assert(not empty:IsVisible() and not note:IsShown())
-    click("返回套装")
-    assert(empty:IsVisible() and empty.heading.content=="尚未保存套装")
+    assert(empty:IsVisible() and not note:IsShown() and empty.heading.content=="尚未保存套装")
     click("属性")
     assert(not empty:IsVisible())
     E.db.sets,E.db.lastID=sets,id
@@ -2659,15 +2667,149 @@ assert(marker(11):IsVisible() and marker(12):IsVisible())
 call(r,"OnDoubleClick","LeftButton")
 update()
 assert(E:Status(rings)==2 and r.check:IsVisible() and button("穿戴").dfDisabled)
-local arrow=find(function(w) return w.slotID==1 end)
-assert(arrow:IsVisible())
-call(arrow,"OnClick")
-assert(worn[1]==key(1) and bags[1]==key(4))
-local choice=find(function(w) return w.data and w.data.choice and w.data.item==key(4) end)
-call(choice,"OnClick","LeftButton")
-update()
-assert(worn[1]==key(4) and not E.job)
-click("返回套装")
+do
+    local fly=DFUI_EquipmentFlyout
+    local watch=fly:GetParent()
+    local function tick() call(watch,"OnUpdate",.016) end
+    local function changed()
+        event="BAG_UPDATE"
+        call(watch,"OnEvent",0)
+        tick()
+    end
+    local oldBags,oldMain,oldOff,oldSize=bags,worn[16],worn[17],GetContainerNumSlots
+    do
+        local feet=CharacterFeetSlot
+        local priorInfo,priorFeet=GetItemInfo,worn[8]
+        function GetItemInfo(item)
+            if item==key(90) then return "Boots",item,3,55,"Armor","Plate",1,"INVTYPE_FEET" end
+            return priorInfo(item)
+        end
+        bags,worn[8]={key(90)},key(89)
+        local before=moves
+        call(feet,"OnEnter")
+        call(feet,"OnClick","LeftButton")
+        assert(feet.nativeClick=="LeftButton" and not fly:IsShown())
+        call(feet,"OnLeave")
+        local arrow=feet.dfPopout
+        local blade=CharacterMainHandSlot.dfPopout
+        assert(arrow:IsVisible() and arrow.width==16 and arrow.height==38 and arrow.x==-8)
+        assert(arrow.anchor=="LEFT" and arrow.relativeTo==feet and arrow.relativePoint=="RIGHT")
+        assert(blade:IsVisible() and blade.width==38 and blade.height==16 and blade.y==4)
+        assert(blade.anchor=="TOP" and blade.relativePoint=="BOTTOM" and not CharacterAmmoSlot.dfPopout)
+        assert(arrow.normal.uv[2]==.5 and blade.normal.uv[3]==.5)
+        call(arrow,"OnClick","LeftButton")
+        assert(fly:IsVisible() and fly.slotID==8 and fly.pinned==feet)
+        assert(moves==before and not cursor and fly.buttons[2].choice.items[8]==key(90))
+        assert(arrow.normal.uv[2]==0 and arrow.highlight.uv[2]==.5)
+        call(watch,"OnUpdate",2)
+        assert(fly:IsVisible())
+        call(arrow,"OnClick","LeftButton")
+        assert(not fly:IsShown() and not fly.pinned and arrow.normal.uv[2]==.5)
+        call(arrow,"OnClick","LeftButton")
+        call(blade,"OnClick","LeftButton")
+        assert(fly.pinned==CharacterMainHandSlot and blade.normal.uv[3]==0 and arrow.normal.uv[2]==.5)
+        call(arrow,"OnClick","LeftButton")
+        assert(blade.normal.uv[3]==.5)
+        call(fly.buttons[2],"OnClick","LeftButton")
+        update()
+        assert(worn[8]==key(90) and bags[1]==key(89) and not fly:IsShown() and not cursor)
+        assert(not fly.pinned and arrow.normal.uv[2]==.5)
+        call(arrow,"OnClick","LeftButton")
+        click("属性")
+        assert(not arrow:IsVisible() and not fly:IsShown() and not watch:GetScript("OnUpdate"))
+        click("装备管理器")
+        call(arrow,"OnClick","LeftButton")
+        IsAltKeyDown=function() return 1 end
+        call(CharacterHeadSlot,"OnEnter")
+        assert(not fly.pinned and fly.slotID==1 and fly:IsVisible())
+        call(CharacterHeadSlot,"OnLeave")
+        IsAltKeyDown=noop
+        tick()
+        assert(not fly:IsShown())
+        call(feet,"OnClick","RightButton")
+        assert(feet.nativeClick=="RightButton")
+        for _,modifier in ipairs({"IsShiftKeyDown","IsControlKeyDown","IsAltKeyDown"}) do
+            feet.nativeClick=nil
+            _G[modifier]=function() return 1 end
+            call(feet,"OnClick","LeftButton")
+            _G[modifier]=noop
+            assert(feet.nativeClick=="LeftButton" and not fly:IsShown())
+        end
+        feet.nativeClick,cursor=nil,key(91)
+        call(feet,"OnClick","LeftButton")
+        assert(feet.nativeClick=="LeftButton" and not fly:IsShown())
+        cursor=nil
+        call(feet,"OnDragStart")
+        call(feet,"OnReceiveDrag")
+        assert(feet.dragged and feet.received)
+        bags,worn[8],GetItemInfo=oldBags,priorFeet,priorInfo
+        log("PASS Dragonflight popouts: arrow directions, pin, switch, equip, tab, Alt, native clicks and drag")
+    end
+    call(toggle,"OnClick")
+    assert(not pane:IsVisible() and not CharacterMainHandSlot.dfPopout:IsVisible())
+    bags,worn[16],worn[17]={key(33),key(4),nil,key(33)},key(444),nil
+    IsAltKeyDown=function() return 1 end
+    call(CharacterMainHandSlot,"OnEnter")
+    assert(fly:IsVisible() and fly.relativeTo==CharacterMainHandSlot and fly.relativePoint=="BOTTOMLEFT")
+    local weapon=fly.buttons[3]
+    assert(weapon.width==37 and weapon.height==37 and weapon.choice.items[16]==key(33))
+    assert(fly.buttons[1].choice.items[16]==false and table.getn(fly.choices)==3)
+    call(CharacterMainHandSlot,"OnLeave")
+    tick()
+    assert(fly:IsVisible() and I:MovementBlocked() and E:Blocked())
+    combat=true
+    call(weapon,"OnClick","LeftButton")
+    combat=nil
+    assert(not E.job and worn[16]==key(444))
+    call(weapon,"OnClick","LeftButton")
+    update()
+    assert(worn[16]==key(33) and bags[1]==key(33) and bags[4]==key(444) and not E.job)
+    bags[1]=key(4)
+    changed()
+    assert(not weapon:IsVisible() and fly.width==40)
+    call(fly.buttons[1],"OnClick","LeftButton")
+    update()
+    assert(not worn[16] and bags[3]==key(33))
+    IsAltKeyDown=noop
+    tick()
+    assert(not fly:IsVisible() and not watch:GetScript("OnUpdate"))
+    bags={}
+    for i=1,22 do bags[i]=key(100+i) end
+    function GetContainerNumSlots(id) return id==0 and 22 or 0 end
+    IsAltKeyDown=function() return 1 end
+    call(CharacterHeadSlot,"OnEnter")
+    assert(fly.nav:IsVisible() and fly.page==1 and fly.buttons[20]:IsVisible())
+    assert(fly.relativePoint=="TOPRIGHT" and fly.buttons[6].y==-45)
+    call(fly.next,"OnClick")
+    assert(fly.page==2 and fly.buttons[1].choice.items[1]==key(120) and not fly.buttons[4]:IsVisible())
+    call(fly.prev,"OnClick")
+    call(CharacterHeadSlot,"OnLeave")
+    call(watch,"OnHide")
+    assert(not fly:IsShown() and not watch:GetScript("OnUpdate"))
+    bags,worn[16],worn[17],GetContainerNumSlots=oldBags,oldMain,oldOff,oldSize
+    call(toggle,"OnClick")
+    call(pane,"OnShow")
+    call(CharacterHeadSlot,"OnEnter")
+    call(CharacterHeadSlot,"OnLeave")
+    assert(worn[1]==key(1) and bags[1]==key(4) and fly.page==1)
+    local choice=fly.buttons[2]
+    assert(choice.choice.items[1]==key(4))
+    call(choice,"OnMouseDown","LeftButton")
+    bags[1]=key(8)
+    changed()
+    call(choice,"OnClick","LeftButton")
+    assert(worn[1]==key(1) and not E.job)
+    bags[1]=key(4)
+    call(choice,"OnClick","LeftButton")
+    assert(worn[1]==key(1) and not E.job)
+    tick()
+    call(choice,"OnClick","LeftButton")
+    IsAltKeyDown=noop
+    tick()
+    update()
+    assert(worn[1]==key(4) and not E.job and not fly:IsVisible())
+    log("PASS equipment flyout: both Alt orders, collapsed, weapon, unequip, paging, stale press and combat")
+end
 click("+ 新建套装")
 click("全不选")
 call(marker(11),"OnClick")
@@ -2780,7 +2922,7 @@ click("装备管理器")
 drag(1)
 assert(setRow(E.db.sets[10]):IsVisible())
 click("属性")
-assert(not arrow:IsShown() and not marker(1):IsVisible())
+assert(not DFUI_EquipmentFlyout:IsShown() and not marker(1):IsVisible())
 scrollToEquipment()
 assert(strength:IsVisible() and not button("+ 新建套装"):IsVisible())
 CharacterFrame:Hide()

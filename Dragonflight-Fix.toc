@@ -103,6 +103,7 @@ data\iteminfo.lua
 modules\panels\iteminfo.lua
 modules\bags\itemtips.lua
 modules\panels\characterstats.lua
+modules\panels\equipmentflyout.lua
 modules\panels\charactersidebar.lua
 modules\panels\character.lua
 modules\panels\battlegrounds.lua

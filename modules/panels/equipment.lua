@@ -21,17 +21,18 @@ E.equipSlot=equipSlot
 
 function E:Choices(id)
     local choices={}
+    local current=GetInventoryItemLink("player",id)
+    if current then
+        table.insert(choices,{name="卸下当前装备",items={[id]=false},current=current})
+    end
     for _,s in ipairs(I:Scan(I.bags)) do
         local target=equipSlot[s.equip]
         if target==id or (target==11 and id==12) or (target==13 and id==14)
             or (s.equip=="INVTYPE_WEAPON" and id==17) then
             local items={[id]=s.item}
             if s.equip=="INVTYPE_2HWEAPON" then items[17]=false end
-            table.insert(choices,{label=s.name,value="穿戴",item=s.item,choice={name=s.name,items=items}})
+            table.insert(choices,{name=s.name,items=items,source=s,current=current})
         end
-    end
-    if GetInventoryItemLink("player",id) then
-        table.insert(choices,{label="卸下当前装备",value="卸下",choice={name="卸下装备",items={[id]=false}}})
     end
     return choices
 end
@@ -142,15 +143,15 @@ function E:Status(set,counts)
     return matched,total,missing
 end
 
-function E:Blocked(ownPickup)
+function E:Blocked(ownPickup,fromFlyout)
     if UnitAffectingCombat("player") or UnitIsDeadOrGhost("player") then return "战斗或死亡时无法换装" end
     if I.job then return "请先停止整理背包" end
-    if I:MovementBlocked(nil,ownPickup) then return "请关闭交易等窗口，松开组合键并清空鼠标" end
+    if I:MovementBlocked(nil,ownPickup,fromFlyout) then return "请关闭交易等窗口，松开组合键并清空鼠标" end
 end
 
 -- Rebuild the plan from live slots after each confirmed move. Reserve matches
 -- first, including identical rings. Never take an item from an ignored slot.
-local function plan(set)
+local function plan(set,source)
     local worn, sources, empty, needed = {}, {}, {}, 0
     local function add(key,location)
         sources[key]=sources[key] or {}
@@ -188,7 +189,17 @@ local function plan(set)
         local key=set.items[id]
         if key~=nil and worn[id]~=key then
             if key then
-                local src=sources[key] and table.remove(sources[key],1)
+                -- A flyout click identifies a specific bag slot, even when
+                -- another copy has the same link. Recheck after clearing offhand.
+                local src
+                if source then
+                    for _,candidate in ipairs(sources[key] or {}) do
+                        if candidate.bag==source.bag and candidate.slot==source.slot then
+                            src=candidate
+                            break
+                        end
+                    end
+                elseif sources[key] then src=table.remove(sources[key],1) end
                 if not src then
                     local name=GetItemInfo(key)
                     return nil,"未找到 "..(name or key).."，请检查背包、附魔和忽略部位"
@@ -221,11 +232,11 @@ function E:Finish(message)
     if self.onChanged then self.onChanged() end
 end
 
-function E:Wear(set)
+function E:Wear(set,fromFlyout)
     if self.job then return end
-    local reason=self:Blocked()
+    local reason=self:Blocked(nil,fromFlyout)
     if reason then I:Message(reason) return end
-    self.job={set=set,elapsed=0,steps=0,delay=0}
+    self.job={set=set,elapsed=0,steps=0,delay=0,fromFlyout=fromFlyout}
     I.equipping=true
     self:Step(.16)
     if self.job then
@@ -275,14 +286,14 @@ function E:Step(dt)
     job.delay=job.delay+dt
     if job.delay<.15 then return end
     job.delay=0
-    local reason=self:Blocked()
+    local reason=self:Blocked(nil,job.fromFlyout)
     if reason then self:Finish("已停止换装，"..reason) return end
     local last=job.last
     if last and (IsInventoryItemLocked(last.id) or equipped(last.id)~=last.key) then
         if job.elapsed>3 then self:Finish("换装未完成，请检查装备限制和背包") end
         return
     end
-    local move,err,wait=plan(job.set)
+    local move,err,wait=plan(job.set,job.fromFlyout and job.set.source)
     if err then
         if wait and last and job.elapsed<=3 then return end
         self:Finish("换装停止，"..err)
@@ -295,7 +306,7 @@ function E:Step(dt)
     elseif src.inventorySlot then PickupInventoryItem(src.inventorySlot)
     else PickupContainerItem(src.bag,src.slot) end
     if not CursorHasItem() then self:Finish("无法拾取装备，已停止换装") return end
-    reason=self:Blocked(true)
+    reason=self:Blocked(true,job.fromFlyout)
     if self.job~=job or reason then
         ClearCursor()
         if self.job==job then self:Finish("已停止换装，"..reason) end

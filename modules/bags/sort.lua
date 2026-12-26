@@ -1,15 +1,15 @@
 local I=DFUI.Inventory
-local function interactionBlocked(allowShift)
+local function interactionBlocked(allowShift,allowAlt)
     return CursorHasSpell() or (CursorHasMoney and CursorHasMoney())
-        or SpellIsTargeting() or (not allowShift and IsShiftKeyDown()) or IsAltKeyDown() or IsControlKeyDown()
+        or SpellIsTargeting() or (not allowShift and IsShiftKeyDown()) or (not allowAlt and IsAltKeyDown()) or IsControlKeyDown()
         or (StackSplitFrame and StackSplitFrame:IsShown())
         or (MerchantFrame and MerchantFrame:IsVisible())
         or (TradeFrame and TradeFrame:IsVisible())
         or (MailFrame and MailFrame:IsVisible())
         or (AuctionFrame and AuctionFrame:IsVisible())
 end
-function I:MovementBlocked(allowShift,ownPickup)
-    return (not ownPickup and CursorHasItem()) or interactionBlocked(allowShift)
+function I:MovementBlocked(allowShift,ownPickup,allowAlt)
+    return (not ownPickup and CursorHasItem()) or interactionBlocked(allowShift,allowAlt)
 end
 
 -- In 1.12 class 3 is Container. Only its first localized subclass is unrestricted.

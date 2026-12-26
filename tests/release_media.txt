@@ -150,6 +150,8 @@ media/tex/character/doll-decorleft.tga
 media/tex/character/doll-decorright.tga
 media/tex/character/doll-down.tga
 media/tex/character/doll-factions.tga
+media/tex/character/doll-flyout.tga
+media/tex/character/doll-flyoutbutton.tga
 media/tex/character/doll-forward.tga
 media/tex/character/doll-fx.tga
 media/tex/character/doll-gear.tga
@@ -162,6 +164,8 @@ media/tex/character/doll-inner-right.tga
 media/tex/character/doll-inner-tl.tga
 media/tex/character/doll-inner-top.tga
 media/tex/character/doll-inner-tr.tga
+media/tex/character/doll-itembutton-highlight.tga
+media/tex/character/doll-itemintobag.tga
 media/tex/character/doll-itemlevel.tga
 media/tex/character/doll-landscapes.tga
 media/tex/character/doll-left.tga

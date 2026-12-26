@@ -39,15 +39,26 @@
 - 法术命中先列通用缺口，再列已识别的法系或法术专属缺口。火焰、冰霜等享受相同额外命中的法系合并显示。痛苦法术的命中天赋仅对痛苦法术生效。各系法伤总值包含通用法伤。按住 Shift 查看六系法伤和治疗加成的来源及系数示例。
 - 使用法力的职业在识别到固定加成时会多出「法术暴击加成」和「每5秒回蓝」。前者只汇总已识别的通用加成，后者不含精神回复。智力单列按职业、等级估算的法术暴击贡献，精神单列停止消耗法力 5 秒后的基础回蓝。估算参考 [OctoSim 的法术模型](https://octowow.st/git/Hapto/OctoSim/src/branch/main/web/js/core/caster.js#L129-L171)及[武器油数据](https://octowow.st/git/Hapto/OctoSim/src/branch/main/web/js/core/common.js#L59-L60)。
 
+### 单件换装
+
+左键点击装备槽拿起装备，右键使用装备。拖拽、放入物品和修饰键点击沿用客户端原生逻辑。
+
+- 按住 Alt 悬停装备槽，保持按住 Alt 并点击候选图标换装。也可先悬停再按 Alt。松开 Alt 即收起，右栏折叠时也可用。
+- 打开「装备管理器」后，点击装备槽右侧或武器槽下方的箭头固定展开，无需按住 Alt。移开鼠标仍保持展开。选择候选、再次点该箭头或离开装备管理器即可收起。
+
+[换装浮窗](../modules/panels/equipmentflyout.lua)沿用 [Dragonflight 10.1 的布局](../../../../_references/dragonflight_ui/_wtl_extract/interface/framexml/equipmentflyout.lua)。主手、副手和远程槽向下展开，其他槽向右展开。图标宽高均为 37 UI 单位，每行 5 格，每页最多 20 格。已装备的部位首格可卸下，空槽没有候选时不展开。按装备部位列出随身背包中的物品，能否穿戴仍由客户端判定。弹药保留原生操作。
+
+### 装备管理器
+
 1. 右栏依次为「属性」「称号」「装备管理器」。点卷轴选择称号，点盔甲管理套装，点头像返回属性。
 2. 穿好装备，点「+ 新建套装」，填写名称，选择图标，点「确定」。可滚轮翻页选图标。默认忽略衬衫和战袍。点左侧装备角标切换勾选和忽略。勾选空位会在换装时卸下该部位，忽略部位保持原样。
-3. 单击套装显示金色高亮条，双击套装或点「穿戴」换装。选中套装使用金色名称和左侧金线，绿色勾表示已穿戴。缺件时第二行显示红色「缺少 N 件」，操作区提示无法穿戴。点装备槽旁的小箭头可更换单件。
+3. 单击套装显示金色高亮条，双击套装或点「穿戴」换装。选中套装使用金色名称和左侧金线，绿色勾表示已穿戴。缺件时第二行显示红色「缺少 N 件」，操作区提示无法穿戴。
 4. 选中套装后，调整部位角标，点「保存」并确认，用当前身上的装备更新套装。右键或点击齿轮进入编辑，只修改名称和图标。删除须确认。
 5. 拖动套装到动作条时，会为该套装创建或复用一个角色宏。宏名为 DFSet 加套装编号，角色宏满时不覆盖。改名不影响绑定，删除套装后旧宏不再穿戴任何物品，宏保留供自行清理。
 
 ## 设计与适配
 
-以本地 [Dragonflight 10.1.0.50000](../../../../_references/dragonflight_ui/INDEX.md) 的 [角色框架](../../../../_references/dragonflight_ui/_wtl_extract/interface/framexml/characterframe.xml)、[装备与侧栏](../../../../_references/dragonflight_ui/_wtl_extract/interface/framexml/paperdollframe.xml)和[模型控制条](../../../../_references/dragonflight_ui/_wtl_extract/interface/sharedxml/modelscenetemplates.xml)为外观依据。分组属性和换装交互参考[无限 Camelot](../../../../_references/forever_ui/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrame.lua)。
+以本地 [Dragonflight 10.1.0.50000](../../../../_references/dragonflight_ui/INDEX.md) 的 [角色框架](../../../../_references/dragonflight_ui/_wtl_extract/interface/framexml/characterframe.xml)、[装备与侧栏](../../../../_references/dragonflight_ui/_wtl_extract/interface/framexml/paperdollframe.xml)和[模型控制条](../../../../_references/dragonflight_ui/_wtl_extract/interface/sharedxml/modelscenetemplates.xml)为外观依据。分组属性和套装管理参考[无限 Camelot](../../../../_references/forever_ui/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrame.lua)。
 
 | 区域 | Dragonflight 外观 | Turtle 1.12 适配 |
 |---|---|---|
