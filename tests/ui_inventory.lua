@@ -1234,6 +1234,25 @@ do
     end
     DFUI:SetTempDB("Bags","markNew",false) I:Refresh() assert(not a.newGlow:IsShown() and not next(I.glowing))
     DFUI:SetTempDB("Bags","markNew",true) I:Refresh()
+    -- Hover acknowledges only the displayed stack, even without tooltip ownership.
+    data[1][2][2]=16
+    I:Event("BAG_UPDATE") I:Refresh()
+    assert(a.newGlow:IsShown() and b.flash:IsShown())
+    data[1][2]={3,1}
+    b:GetScript("OnEnter")()
+    assert(b.newGlow:IsShown(),"stale button acknowledged a different item")
+    data[1][2]={2,16}
+    b:GetScript("OnEnter")()
+    assert(not b.newGlow:IsShown() and not b.flash:IsShown() and not I.glowing[b],"hover left the new item flashing")
+    I:Pulse(.1) I:Refresh()
+    I:Event("BAG_UPDATE") I:Refresh()
+    assert(a.newGlow:IsShown() and not b.newGlow:IsShown() and not b.flash:IsShown())
+    a:GetScript("OnEnter")()
+    assert(not next(I.fresh) and not next(I.glowing))
+    data[1][2][2]=17
+    I:Event("BAG_UPDATE") I:Refresh()
+    assert(b.newGlow:IsShown() and b.flash:IsShown() and not a.newGlow:IsShown())
+    log("PASS inventory: hover clears only the current stack until its next gain")
     I:Close() I:Open() I:Refresh() assert(not next(I.glowing))
     data[0][2][2]=13 data[0][4]={2,1}
     I:Event("BAG_UPDATE") I:Refresh() assert(not next(I.fresh))

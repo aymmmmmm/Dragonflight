@@ -129,6 +129,7 @@ local function createLive(window,bag,slot,name)
     local enter=btn:GetScript("OnEnter")
     btn:SetScript("OnEnter",function()
         if enter then enter() end
+        if I.glowing[btn] and available() then I:DismissNewItem(btn) end
         local link=GetContainerItemLink(bag,slot)
         if link and GameTooltip:IsOwned(btn) then
             if btn.record and btn.record.link==link then itemDetails(btn.record) end

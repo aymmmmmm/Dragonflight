@@ -88,6 +88,23 @@ function I:Pulse(dt)
     self.pulseTime=0
 end
 
+local function hideGlow(self,btn)
+    self.glowing[btn]=nil
+    btn.newGlow:Hide()
+    btn.flash:Hide()
+end
+
+function I:DismissNewItem(btn)
+    local s=btn.record
+    local marks=self.fresh[s.id]
+    local key=s.bag..":"..s.slot
+    if marks and marks[key]==self.glowing[btn] then
+        marks[key]=nil
+        if not next(marks) then self.fresh[s.id]=nil end
+    end
+    hideGlow(self,btn)
+end
+
 function I:PaintMarkers(w,btn,s)
     if not w.archive and not self.questItems then self.questItems=objectives() end
     local active=s.icon and not w.archive and self.questItems[s.name]
@@ -115,8 +132,6 @@ function I:PaintMarkers(w,btn,s)
         btn.newGlow:Show()
         animate(btn,mark.age or 0)
     else
-        self.glowing[btn]=nil
-        btn.newGlow:Hide()
-        btn.flash:Hide()
+        hideGlow(self,btn)
     end
 end
