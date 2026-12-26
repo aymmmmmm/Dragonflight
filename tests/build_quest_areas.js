@@ -60,6 +60,20 @@ for(let m=0;m<512;m++) for(let y=0;y<16;y++) for(let x=0;x<16;x++){
     b.set([bl,g,r,a],offset(m+512*selected,x,y))
   }
 }
+// questareas.lua stretches straight edges and omits the outermost fringe.
+// Check both states against the sampled pixels, excluding the extruded gutter.
+for (const state of [0,512]) {
+  for (const m of [1,4,64,256,7,56,63,448,504,511,73,146,219,292,438]) {
+    let alpha=0
+    for(let y=1;y<=14;y++) for(let x=1;x<=14;x++) {
+      const pixel=(i,j)=>b.readUInt32LE(offset(state+m,i,j))
+      if ([1,4,64,256].includes(m)) alpha+=pixel(x,y)>>>24
+      else if ([73,146,219,292,438].includes(m)) assert.strictEqual(pixel(x,y),pixel(x,1))
+      else assert.strictEqual(pixel(x,y),pixel(1,y))
+    }
+    assert(alpha<=(state ? 6 : 0))
+  }
+}
 // Adjacent masks share six bits. Every possible matching edge must be identical.
 const edges=new Map()
 function check(key,m,point){

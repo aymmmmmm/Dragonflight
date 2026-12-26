@@ -8,60 +8,8 @@ local neighbors={-1,1,-128,128,-129,-127,127,129}
 local maxTiles,maxRegions=512,32
 local function clamp(v,a,b) return math.min(b,math.max(a,v)) end
 
--- 10.1 QuestPOI_UpdateNumericStyleTextures：普通任务使用圆形底和两套数字。
--- 本地编号可超过图集的 25 个数字，此时保留同一个编号并用文字绘制。
-local function numericBadge(parent,size)
-    local sheet=art.."ui-questpoi-numbericons.blp"
-    local icon=parent:CreateTexture(nil,"BORDER")
-    local glow=parent:CreateTexture(nil,"BACKGROUND")
-    if not DFUI.TrySetTexture(icon,sheet) or not DFUI.TrySetTexture(glow,art.."ui-questpoi-iconglow.blp") then
-        icon:Hide() glow:Hide()
-        return false
-    end
-    local digits=parent:CreateTexture(nil,"OVERLAY")
-    local inner=parent:CreateTexture(nil,"ARTWORK")
-    digits:SetTexture(sheet) inner:SetTexture(sheet)
-    inner:SetTexCoord(.625,.75,.375,.5)
-    inner:SetBlendMode("ADD")
-    glow:SetBlendMode("ADD")
-    for _,part in ipairs({icon,glow,digits,inner}) do
-        local w=part==glow and size*50/32 or size
-        part:SetWidth(w) part:SetHeight(w)
-        part:SetPoint("CENTER",parent,"CENTER",0,0)
-        part:Hide()
-    end
-    local text=parent:CreateFontString(nil,"OVERLAY")
-    -- 与 1 到 25 的数字贴图同色同样式：未选中为金色，选中时底图变亮，改用黑色。
-    text:SetFont(T.face,size>=34 and T.secondary or T.small,"")
-    text:Hide()
-    function parent:PaintBadge(number,active,down,hover)
-        if self.badgeNumber==number and self.chosen==active and self.down==down and self.hovered==hover then return end
-        self.badgeNumber,self.chosen,self.down,self.hovered=number,active,down,hover
-        local u,v=down and .375 or .5,active and .375 or .875
-        icon:SetTexCoord(u,u+.125,v,v+.125)
-        icon:Show()
-        if active then glow:Show() else glow:Hide() end
-        if hover then inner:Show() else inner:Hide() end
-        local x,y=down and 1 or 0,down and -1 or 0
-        if number>=1 and number<=25 then
-            u=math.mod(number-1,8)/8
-            v=math.floor((number-1)/8)/8+(active and 0 or .5)
-            digits:SetTexCoord(u,u+.125,v,v+.125)
-            digits:SetPoint("CENTER",parent,"CENTER",x,y)
-            text:Hide() digits:Show()
-        else
-            text:SetText(tostring(number))
-            if active then text:SetTextColor(0, 0, 0) else text:SetTextColor(1, .82, .24) end
-            text:SetPoint("CENTER",parent,"CENTER",x,y)
-            digits:Hide() text:Show()
-        end
-    end
-    return true
-end
-
+-- 10.1 QuestCampaignMapIcons。地图和侧栏使用同一个任务编号。
 function N:QuestBadge(parent,size)
-    -- 热重载尚未识别新文件时仍保留原来的图钉与任务联动。
-    if numericBadge(parent,size) then return end
     local function sprite(level,w,x,y,len)
         local t=parent:CreateTexture(nil,level)
         t:SetTexture(art.."quest-poi.tga")
@@ -93,6 +41,7 @@ function N:QuestBadge(parent,size)
         text:SetPoint("CENTER",parent,"CENTER",down and 1 or 0,down and 0 or 1)
         if active then outer:Show() else outer:Hide() end
         if hover then inner:Show() else inner:Hide() end
+        if active or hover then text:SetTextColor(1,1,.85) else text:SetTextColor(1,.86,.38) end
     end
 end
 
@@ -339,6 +288,11 @@ function N:MapQuestAreas(button,side)
         end
     end
 
+    -- 相同的直边沿其不变轴合并。四个孤角在普通图块完全透明，
+    -- 高亮也仅有一个采样点的 alpha 为 6/255，不为它们单独占用纹理。
+    local horizontal={[7]=true,[56]=true,[63]=true,[448]=true,[504]=true,[511]=true}
+    local vertical={[73]=true,[146]=true,[219]=true,[292]=true,[438]=true}
+    local fringe={[1]=true,[4]=true,[64]=true,[256]=true}
     -- 图形超出预算时保留整组原始点，不留下只有部分轮廓的区域。
     local function draw(set,points,masks,number)
         local sx,sy=button:GetWidth()/cols,button:GetHeight()/rows
@@ -351,11 +305,13 @@ function N:MapQuestAreas(button,side)
                     if y<top then top,left,right=y,x,x
                     elseif y==top then left,right=math.min(left,x),math.max(right,x) end
                 end
-                local flat=m==511 or m==7 or m==56 or m==63 or m==448 or m==504
-                if not flat or x==0 or masks[k-1]~=m then
-                    local span=1
-                    while flat and x+span<cols and masks[k+span]==m do span=span+1 end
-                    table.insert(spans,{x=x,y=y,w=span,m=m})
+                local across,down=horizontal[m],vertical[m]
+                if not fringe[m] and not (across and x>0 and masks[k-1]==m)
+                    and not (down and y>0 and masks[k-stride]==m) then
+                    local w,h=1,1
+                    while across and x+w<cols and masks[k+w]==m do w=w+1 end
+                    while down and y+h<rows and masks[k+h*stride]==m do h=h+1 end
+                    table.insert(spans,{x=x,y=y,w=w,h=h,m=m})
                     if used+table.getn(spans)>maxTiles then return end
                 end
             end
@@ -385,7 +341,7 @@ function N:MapQuestAreas(button,side)
             end
             N:QuestAreaTile(t,s.m,false)
             t:SetPoint("TOPLEFT",button,"TOPLEFT",s.x*sx,-s.y*sy)
-            t:SetWidth(s.w*sx) t:SetHeight(sy)
+            t:SetWidth(s.w*sx) t:SetHeight(s.h*sy)
             t:Show()
             table.insert(region.tiles,t)
         end

@@ -1316,7 +1316,7 @@ do
     log("PASS: target portrait, classification and challenge frame UVs")
 end
 
--- Exercise both atlas paths. The base fixture has no client texture loader.
+-- Map and sidebar share the campaign shield and keep numeric labels above 25.
 do
     local loader=DFUI.TrySetTexture
     local function holder()
@@ -1334,16 +1334,17 @@ do
     local h=holder()
     DFUI.Tweaks:QuestBadge(h,32)
     local p=h.parts
-    assert(string.find(p.BORDER.path,"ui-questpoi-numbericons.blp",1,true))
-    h:PaintBadge(1,false,false,false)
-    assert(p.BORDER.coords[3]==.875 and p.OVERLAY.coords[3]==.5 and not p.BACKGROUND:IsShown())
-    h:PaintBadge(25,true,true,true)
-    assert(p.BORDER.coords[1]==.375 and p.OVERLAY.coords[3]==.375 and p.ARTWORK:IsShown())
-    assert(p.BACKGROUND:IsShown() and p.BACKGROUND.w==50)
+    assert(string.find(p.BORDER.path,"quest-poi.tga",1,true))
+    h:PaintBadge(3,false,false,false)
+    assert(h.fonts[1].text=="3" and p.BORDER.coords[1]==67/256 and p.BORDER.coords[3]==69/128)
+    assert(not p.BACKGROUND:IsShown() and not p.ARTWORK:IsShown())
+    h:PaintBadge(3,true,true,true)
+    assert(p.BORDER.coords[1]==101/256 and p.BORDER.coords[3]==35/128)
+    assert(p.BACKGROUND:IsShown() and p.ARTWORK:IsShown())
     h:PaintBadge(26,true,false,false)
-    assert(not p.OVERLAY:IsShown() and h.fonts[1].text=="26" and h.fonts[1]:IsShown())
-    h:PaintBadge(2,false,false,false)
-    assert(p.OVERLAY:IsShown() and p.OVERLAY.coords[1]==.125 and not h.fonts[1]:IsShown())
+    assert(h.fonts[1].text=="26" and p.BORDER.coords[3]==69/128 and not p.ARTWORK:IsShown())
+    h:PaintBadge(2,false,true,false)
+    assert(h.fonts[1].text=="2" and p.BORDER.coords[3]==1/128 and not p.BACKGROUND:IsShown())
     local path=holder()
     assert(DFUI.MapStyle.NavPath(path))
     DFUI.MapStyle.NavSegment(path,true)
@@ -1357,7 +1358,7 @@ do
     fallback:PaintBadge(7,true,false,false)
     assert(fallback.fonts[1].text=="7" and not DFUI.MapStyle.NavPath(holder()))
     DFUI.TrySetTexture=loader
-    log("PASS: regular quest circles, numeric overflow, navigation states and unavailable artwork")
+    log("PASS: quest shields, numeric overflow, navigation states and unavailable artwork")
 end
 
 -- Exercise actual map controls against native mouse-up and recycled pfQuest pins.
@@ -2434,6 +2435,66 @@ do
             p.texture="recycled"
             pfMap:UpdateNodes() flush()
             assert(p.tex:GetAlpha()==.7)
+            -- Hillsbrad (267), pfQuest 7.0.1 + Turtle 7.0.2. With 555 and 562
+            -- drawn first, only the eastern cluster of 564 used to fit.
+            do
+                local coords={
+                    [555]={
+                        {55.9,53.9},{55.9,57.1},{56.4,50.6},{56.8,47.2},{59.2,45.1},{61.7,42.8},
+                        {63.9,39.7},{66.1,38.3},{67.8,32},{67.8,35.3},{68,23},{68.1,19.2},
+                        {68.1,28.9},{68.3,16.9},{68.4,25.7},{69.1,13.6},{72.3,8.4},{72.5,8},
+                        {73.3,6.3},{74.5,5.3},{75.7,4.5},{76.4,3.7},{77.8,3.2},
+                    },
+                    [562]={
+                        {51.7,66.1},{52.7,65.5},{53.2,64.2},{53.7,63.5},{53.7,66.8},{54.4,62},
+                        {54.5,64.4},{54.7,68.4},{55.2,61.4},{55.3,63.8},{55.9,66.6},{55.9,72.3},
+                        {56,69.9},{56.3,65},{56.5,66.2},{56.9,71.1},{56.9,73.8},{57,77.3},
+                        {57.2,68.3},{57.7,66.3},{57.8,69.1},{57.8,75.9},{57.9,65},{58.2,70},
+                        {58.3,72.6},{58.4,68.6},{58.6,66.5},{58.7,66},{58.7,74},{58.9,70.2},
+                        {58.9,77.6},{59,71.5},{59.8,72},{60.1,73.3},{60.6,74.7},{61.7,81.8},
+                    },
+                    [564]={
+                        {34.6,10},{34.8,13.7},{34.8,22.6},{34.9,24.2},{35,15.9},{35.6,17.5},
+                        {35.6,25.7},{35.9,22.6},{36.1,11.6},{36.6,19.4},{37,20.9},{37.3,18},
+                        {37.7,18.5},{38.3,21.8},{38.8,24.6},{38.9,21},{39.7,22.1},{40.3,22.6},
+                        {41.2,24},{41.3,27.3},{41.7,26},{42.3,28.9},{43.3,25.5},{43.5,29.2},
+                        {43.7,22.5},{44.2,28.8},{46.3,17.2},{47.1,19.1},{47.5,15.5},{48.8,16.4},
+                        {51.6,21.1},{51.8,14.2},{73.7,0.8},{81.6,1.9},{81.7,5.2},
+                    },
+                }
+                local targets={}
+                assert(a:Begin())
+                for _,id in ipairs({555,562,564}) do
+                    pfQuest.questlog[id]={title="Hillsbrad"..id,qlogid=id}
+                    for _,xy in ipairs(coords[id]) do
+                        local p=spawn(xy[1],xy[2])
+                        p.node.Treasure.questid=id
+                        if id==564 then table.insert(targets,p) end
+                        a:Add(p)
+                    end
+                end
+                a:Finish()
+                local n=0
+                for _,id in ipairs({555,562,564}) do
+                    n=n+table.getn(assert(a.regions[id]).tiles)
+                    pfQuest.questlog[id]=nil
+                end
+                local q=a.regions[564]
+                assert(q.number==3 and table.getn(q.markers)==2,"lost a Hillsbrad lion area")
+                assert(n<=512 and q.markers[1].cx<q.markers[2].cx)
+                local west,east=0,0
+                for _,pin in ipairs(targets) do
+                    local mark=q.byPin[pin]
+                    if mark then
+                        assert(pin.tex:GetAlpha()==0 and mark.number==3)
+                        if mark==q.markers[1] then west=west+1 else east=east+1 end
+                    else assert(pin.tex:GetAlpha()==.7) end
+                end
+                assert(west==26 and east==6)
+                a:Clear()
+                for _,pin in ipairs(targets) do assert(pin.tex:GetAlpha()==.7) end
+                log("PASS: Hillsbrad shield 3, both patches, isolated pins and restore",n)
+            end
             -- All four anchors clamp to the same bottom corner before collision resolution.
             assert(a:Begin())
             for id=101,104 do
