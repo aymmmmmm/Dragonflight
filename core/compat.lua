@@ -79,9 +79,15 @@ do
     -- 直接触发，没有全局函数可 hook，临时钳位够不着（本次 DropDownList1:OnShow:4 即此）→ 见下方 ddlPin，
     -- 改在 PLAYER_LOGIN 把 MAXBUTTONS **永久**钳到实测真值。永久钳安全（旧注释"会污染分页"判断有误）：
     -- 第 39+ 号按钮本就不存在、48 是虚高错值，Atlas 33≤真值不受影响，Bagshui 按真值分页（多翻页不填 nil）。
-    if _G.UIDROPDOWNMENU_OPEN_MENU == nil then
-        _G.UIDROPDOWNMENU_OPEN_MENU = ""
+    -- Preserve FrameXML's nil until a real menu opens. AddButton reads
+    -- _G[UIDROPDOWNMENU_OPEN_MENU] before falling back to INIT_MENU. An
+    -- empty string forced a global empty-key lookup during /reload (#132).
+    local function normalizeMenuOwner()
+        if _G.UIDROPDOWNMENU_OPEN_MENU == "" then
+            _G.UIDROPDOWNMENU_OPEN_MENU = nil
+        end
     end
+    normalizeMenuOwner()
 
     local function ddlGetLevels()
         local n = _G.UIDROPDOWNMENU_MAXLEVELS
@@ -105,9 +111,7 @@ do
     end
 
     local function ddlGuardBefore()
-        if _G.UIDROPDOWNMENU_OPEN_MENU == nil then
-            _G.UIDROPDOWNMENU_OPEN_MENU = ""
-        end
+        normalizeMenuOwner()
         local savedMax = _G.UIDROPDOWNMENU_MAXBUTTONS
         if type(savedMax) == "number" and savedMax > 1 then
             local safe = ddlSafeMax(savedMax)

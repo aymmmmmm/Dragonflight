@@ -4,8 +4,11 @@ local file=assert(io.open("tests/ui_interaction.lua","r"))
 local src=file:read("*a")
 file:close()
 local prefix=string.sub(src,1,assert(string.find(src,"DFUI.gui.Base=",1,true))-1)
-local frames,run,call=assert(loadstring(prefix.."\nreturn frames,run,call"))()
 local client=arg[2]
+-- Match /reload: FrameXML defines the menu functions before core/compat.lua.
+if client then dofile(client.."/UIDropDownMenu.lua") end
+local frames,run,call=assert(loadstring(prefix.."\nreturn frames,run,call"))()
+if client then assert(UIDROPDOWNMENU_OPEN_MENU==nil,"compat invented a menu owner at load") end
 local create=CreateFrame
 function CreateFrame(kind,name,parent)
     local f=create(kind,name,parent)
@@ -146,6 +149,7 @@ end
 for i,text in ipairs({BATTLEFIELDS,"",ARENA,wsg,ab,MINIMAP_BATTLEGROUND_THORNGORGE,MINIMAP_BATTLEGROUND_ALTERAC}) do button(i,text) end
 list.numButtons=7
 if client then
+    local makeInfo,addButton=UIDropDownMenu_CreateInfo,UIDropDownMenu_AddButton
     local items,level={},29
     function UnitLevel() return level end
     function UIDropDownMenu_CreateInfo() return {} end
@@ -164,6 +168,7 @@ if client then
         assert(item.text==b:GetText())
         b.func,b.arg1=item.func,item.arg1
     end
+    UIDropDownMenu_CreateInfo,UIDropDownMenu_AddButton=makeInfo,addButton
 end
 local officer=widget("BattlefieldFrame")
 for _,s in ipairs({"FrameLabel","NameHeader","ZoneDescription","CloseButton","JoinButton","GroupJoinButton","CancelButton"}) do
@@ -464,7 +469,7 @@ assert(before==table.getn(frames))
 if client then
     -- Replay the actual shared menu builder and its XML OnShow callback. Geometry
     -- used for edge detection must include the new rows before ToggleDropDownMenu returns.
-    dofile(client.."/UIDropDownMenu.lua")
+    UIDROPDOWNMENU_OPEN_MENU=nil
     local xml=assert(io.open(client.."/UIDropDownMenuTemplates.xml","r"))
     local _,_,script=strfind(xml:read("*a"),"<OnShow>(.-)</OnShow>")
     xml:close()
@@ -510,6 +515,26 @@ if client then
         end
     end
     for level=1,UIDROPDOWNMENU_MAXLEVELS do setup(level) end
+    -- AddButton looks up the owner before INIT_MENU. Never supply "" for
+    -- the first title, including a stale empty owner from another add-on.
+    local init=widget("DFUITestChatMenu")
+    local count,cap=0,UIDROPDOWNMENU_MAXBUTTONS
+    for _,owner in ipairs({false,"","DFUITestChatMenu"}) do
+        UIDROPDOWNMENU_OPEN_MENU=owner or nil
+        UIDROPDOWNMENU_MAXBUTTONS=cap+8
+        local _,err=UIDropDownMenu_Initialize(init,function()
+            assert(UIDROPDOWNMENU_OPEN_MENU==(owner=="DFUITestChatMenu" and owner or nil))
+            assert(UIDROPDOWNMENU_MAXBUTTONS==cap)
+            UIDropDownMenu_AddButton({text="Channels",isTitle=true,notCheckable=true})
+            count=count+1
+        end)
+        assert(not err,err)
+        assert(UIDROPDOWNMENU_MAXBUTTONS==cap+8 and DropDownList1.numButtons==1)
+    end
+    assert(count==3 and UIDROPDOWNMENU_OPEN_MENU==init:GetName())
+    UIDROPDOWNMENU_OPEN_MENU=nil
+    UIDROPDOWNMENU_MAXBUTTONS=cap
+    log("PASS dropdown reload: nil, empty, named owner and button cap")
     local sends=0
     function SendAddonMessage(prefix,body,channel)
         assert(prefix=="TW_BGQueue" and body=="Alterac" and channel=="GUILD")
