@@ -318,6 +318,10 @@ do
     assert(second.rarity:IsShown() and second.rarity.opacity==.12 and not DFUILootSlot1.rarity:IsShown())
     call(DFUILootSlot1,"OnClick")
     assert(taken==0 and ChatFrameEditBox.content=="item:1")
+    ChatFrameEditBox:Hide()
+    call(DFUILootSlot1,"OnClick","LeftButton")
+    assert(taken==0,"Shift without chat fell through to loot")
+    ChatFrameEditBox:Show()
     shift,ctrl=false,true
     call(DFUILootSlot1,"OnClick")
     assert(taken==0 and preview==1)
@@ -549,6 +553,13 @@ do
     call(env.iconBtn,"OnClick")
     assert(cast==0 and MacroFrameText.content=="Fire(Rank 1)")
     shift=false
+    env.IsControlKeyDown=function() return true end
+    call(env.iconBtn,"OnClick","LeftButton")
+    env.IsControlKeyDown=noop
+    env.IsAltKeyDown=function() return true end
+    call(env.iconBtn,"OnClick","LeftButton")
+    env.IsAltKeyDown=noop
+    assert(cast==0 and pickup==0)
     call(env.iconBtn,"OnClick")
     call(env.iconBtn,"OnDragStart")
     assert(cast==1 and pickup==1)

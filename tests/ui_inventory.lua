@@ -336,6 +336,11 @@ do
         StackSplitFrame:Show()
     end
     IsShiftKeyDown=function() return true end
+    MerchantFrame:Hide()
+    click(button)
+    assert(clicks==1 and StackSplitFrame:IsShown(),"normal bag split unexpectedly used the item")
+    StackSplitFrame:Hide()
+    MerchantFrame:Show()
     MerchantFrame.selectedTab=2
     click(button)
     assert(clicks==1 and not StackSplitFrame:IsShown(),"buyback tab accepted Shift right-click sale")

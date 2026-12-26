@@ -85,6 +85,8 @@ option("Raid","smartCenter",false,"团队布局","按满团宽度或高度居中
 option("Raid","nameSize",(GetLocale()=="zhCN" or GetLocale()=="zhTW") and 15 or GetLocale()=="koKR" and 11 or 10,"团队布局","成员字号","slider",{8,18,1})
 option("Raid","pets",false,"小队与交互","显示普通小队宠物","checkbox",nil,"partyMode")
 option("Raid","clique",false,"团队交互","使用 Clique 点击施法（需安装 Clique）")
+option("Raid","clickOnDown",false,"团队交互","按下鼠标时触发团队框点击","checkbox",nil,nil,
+    "仅影响 DFUI 团队成员格，包括选人、右键菜单和点击施法。开启后按下即生效，移开鼠标不能撤销。")
 option("Raid","deficit",0,"团队指示器","生命低于此百分比时显示缺血量（0 关闭）","slider",{0,100,5})
 option("Raid","lowMana",0,"团队指示器","法力低于此百分比时显示蓝色提示（0 关闭）","slider",{0,100,5})
 option("Raid","combat",false,"团队指示器","战斗中显示红色边框")

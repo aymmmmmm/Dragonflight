@@ -416,7 +416,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     panel.tabStyle = "system"
     panel.tabInset = 22
     title:SetText("专业技能")
-    panel.recipeHelp=DFUI.tools.HelpButton(panel,"专业技能","右键配方可收藏或取消收藏。Shift 点击配方可追踪，Shift 点击材料可查找来源配方。聊天框打开时优先插入链接。","page")
+    panel.recipeHelp=DFUI.tools.HelpButton(panel,"专业技能","右键打开收藏和追踪菜单。Shift 点击配方可追踪，Shift 点击材料可查找来源配方。聊天框打开时优先插入链接。","page")
     panel.recipeHelp:SetPoint("TOPLEFT",panel,"TOPLEFT",57,-1)
 
     DFUI.CreateRedButton(panel, "close", function() panel:Hide() end, panel)
@@ -899,6 +899,13 @@ DFUI:NewMod("TradeSkill", 5, function()
         if self.UpdateTotals then self:UpdateTotals() end
         return count
     end
+    inputBox:EnableMouseWheel(true)
+    inputBox:SetScript("OnMouseWheel", function()
+        if currentMode=="tradeskill" and inputBox.ready and selectedIndex and arg1~=0 then
+            local step=IsShiftKeyDown() and 10 or 1
+            inputBox:ClampCount((tonumber(inputBox:GetText()) or 1)+(arg1>0 and step or -step))
+        end
+    end)
     inputBox:SetScript("OnEditFocusLost", function()
         if selectedIndex and currentMode == "tradeskill" then inputBox:ClampCount() end
     end)
@@ -1380,8 +1387,10 @@ DFUI:NewMod("TradeSkill", 5, function()
         if scrollOffset < 0 then scrollOffset = 0 end
 
         recipes:EnsureRows(math.min(MAX_RECIPE_BUTTONS,table.getn(recipeCache)))
+        local context = panel.recipeMenu
         for i,btn in ipairs(recipeButtons) do
             local item = recipeCache[scrollOffset + i]
+            if context and context.row == btn and context.item ~= item then context:Hide() end
             btn.recipe = item
             if item then
                 btn.recipeIndex = item.index
@@ -2869,7 +2878,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             local tip = self:TrackedIndex(widget.recipe) and "Shift 点击取消追踪" or "Shift 点击追踪配方"
             if ChatFrameEditBox and ChatFrameEditBox:IsVisible() then tip = "Shift 点击插入物品链接" end
             GameTooltip:AddLine(tip, 1, .82, 0, 1)
-            GameTooltip:AddLine("右键收藏或取消收藏",1,.82,0,1)
+            GameTooltip:AddLine("右键打开收藏和追踪菜单",1,.82,0,1)
         end
         GameTooltip:Show()
     end
@@ -2933,6 +2942,57 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- ============================================================
 
     -- 配方按钮点击 (WoW 1.12: 用 this 代替循环变量，避免闭包捕获问题)
+    -- Anchor to the clicked row, without changing the selected recipe.
+    function recipes:OpenActions(row)
+        if not panel.recipeMenu then
+            local toggle, cover, menu = DFUI.CreatePanelFilter(panel.recipeHost, "RecipeFilter", panelSize("value"), 166)
+            toggle:Hide()
+            panel.recipeMenu = cover
+            function cover:BeforeOpen() end
+            local function apply(track)
+                local owner, current = cover.row, cover.item
+                cover:Hide()
+                if not current or not currentMode or not owner:IsVisible() or owner.recipe ~= current then return end
+                if panel.pendingUpdate then recipes:FlushUpdate() end
+                if owner.recipe ~= current or not recipes:ReadLive(current) then return end
+                if track then
+                    recipes:ToggleTracking(current, false)
+                    return
+                end
+                ToggleFavorite(current)
+                current.isFav = IsFavorite(current)
+                if recipes.filters.favorite then
+                    recipes.filterChanged = true
+                    UpdateRecipeList(true)
+                else
+                    RenderRecipeButtons()
+                    if recipes.target == current then UpdateDetail() end
+                end
+            end
+            cover.favorite = DFUI.CreateActionButton(menu,150,"收藏",function() apply(false) end)
+            cover.favorite:SetPoint("TOP",menu,"TOP",0,-8)
+            cover.track = DFUI.CreateActionButton(menu,150,"追踪配方",function() apply(true) end)
+            cover.track:SetPoint("TOP",cover.favorite,"BOTTOM",0,-4)
+            cover.body = menu
+            DFUI.env.HookScript(cover,"OnHide",function() cover.row,cover.item=nil,nil end)
+        end
+        local cover = panel.recipeMenu
+        if cover:IsShown() then cover:Hide() end
+        cover.row, cover.item = row, row.recipe
+        cover.body:ClearAllPoints()
+        cover.body:SetPoint("TOPLEFT",row,"TOPRIGHT",2,0)
+        cover.favorite:SetLabel(row.recipe.isFav and "取消收藏" or "收藏")
+        local training = self:IsTraining()
+        cover.body:SetHeight(training and 40 or 68)
+        if training then cover.track:Hide()
+        else
+            cover.track:SetLabel(self:TrackedIndex(row.recipe) and "取消追踪" or "追踪配方")
+            cover.track:Show()
+        end
+        GameTooltip:Hide()
+        cover:Open()
+    end
+
     local function bindRecipe(btn)
         btn:SetScript("OnClick", function()
             if this.isHeader then
@@ -2954,16 +3014,11 @@ DFUI:NewMod("TradeSkill", 5, function()
             else
                 if not this.recipe then return end
                 if arg1 == "RightButton" then
-                    local current = this.recipe
-                    ToggleFavorite(current)
-                    current.isFav = IsFavorite(current)
-                    if recipes.filters.favorite then
-                        recipes.filterChanged = true
-                        UpdateRecipeList(true)
-                    else
-                        RenderRecipeButtons()
-                        if recipes.target == current then UpdateDetail() end
+                    if this.recipe.ambiguous then
+                        DFUI.Inventory:Message("无法区分同名同等级配方，未更改收藏或追踪。")
+                        return
                     end
+                    recipes:OpenActions(this)
                 elseif IsShiftKeyDown() then
                     recipes:ToggleTracking(this.recipe, false, true)
                 else
@@ -3455,6 +3510,7 @@ DFUI:NewMod("TradeSkill", 5, function()
 
     function recipes:Return()
         if not panel:IsShown() then return end
+        if panel.recipeMenu and panel.recipeMenu:IsShown() then panel.recipeMenu:Hide(); return end
         if panel.filterMenu:IsShown() then panel.filterMenu:Hide(); return end
         self:CancelJump()
         local view=self.returnView
@@ -3589,6 +3645,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         self:CancelJump()
         local jump={entry=entry,box=box,deadline=GetTime()+3,returning=returning}
         if not returning then jump.origin=self:SaveView(box) end
+        if panel.recipeMenu then panel.recipeMenu:Hide() end
         panel.filterMenu:Hide()
         searchBox:ClearFocus()
         inputBox:ClearFocus()
@@ -3650,6 +3707,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         recipes:CancelJump()
         if currentMode then panel:Hide() end
         recipes.book,recipes.viaOverview,recipes.returnView=book,nil,nil
+        if panel.recipeMenu then panel.recipeMenu:Hide() end
         panel.filterMenu:Hide()
         panel.filterButton:Hide()
         panel.recipeHelp:Hide()
@@ -3671,6 +3729,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         recipes.viaOverview=fromBook or panel.overview:IsVisible() or recipes.viaOverview
         if fromBook then HideUIPanel(SpellBookFrame) end
         if not recipes.jump then recipes.returnView=nil end
+        if panel.recipeMenu then panel.recipeMenu:Hide() end
         panel.filterMenu:Hide()
         panel:ShowRecipes()
         recipes.layoutKey = nil
@@ -3713,6 +3772,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     panel:SetScript("OnHide", function()
         if isClosing then return end
         isClosing = true
+        if panel.recipeMenu then panel.recipeMenu:Hide() end
         panel.filterMenu:Hide()
         recipes.book,recipes.viaOverview,recipes.returnView=nil,nil,nil
         recipes:UpdateReturn()

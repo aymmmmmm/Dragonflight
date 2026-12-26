@@ -287,7 +287,7 @@ function DFUI.CreatePanelFilter(parent, role, fontSize, width, toggle)
         if _G.ToggleGameMenu == escape then _G.ToggleGameMenu = previous end
         if parent.filterReset then parent.filterReset:SetParent(toggle) end
     end)
-    toggle:SetScript("OnClick", function()
+    function cover:Open()
         DFUI.tools.LeavePanelTip()
         if cover:IsShown() then cover:Hide(); return end
         cover:BeforeOpen()
@@ -300,7 +300,8 @@ function DFUI.CreatePanelFilter(parent, role, fontSize, width, toggle)
         _G.ToggleGameMenu = escape
         if parent.filterReset then parent.filterReset:SetParent(cover) end
         cover:Show()
-    end)
+    end
+    toggle:SetScript("OnClick",function() cover:Open() end)
     return toggle, cover, menu
 end
 

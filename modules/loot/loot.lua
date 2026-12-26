@@ -302,6 +302,8 @@ DFUI:NewMod("Loot", 1, function()
                 return
             end
 
+            -- A failed chat/preview shortcut must never become a loot action.
+            if IsShiftKeyDown() or (IsAltKeyDown and IsAltKeyDown()) then return end
             StaticPopup_Hide("CONFIRM_LOOT_DISTRIBUTION")
             DFUI.lootSelectedSlot = this:GetID()
             LootFrame.selectedSlot = this:GetID()

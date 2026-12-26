@@ -1434,7 +1434,10 @@ do
         assert(ToggleGameMenu==prior and native==0)
     end
     mapClick() mapClick("RightButton")
-    ctrl=true mapClick() ctrl=false
+    ctrl,alt=true,true mapClick() alt=false
+    assert(native==3 and not DFUI_CharacterDB.mapWaypoint)
+    mapClick() ctrl=false
+    assert(native==3 and DFUI_CharacterDB.mapWaypoint)
     alt=true mapClick() alt=false
     local point=DFUI_CharacterDB.mapWaypoint
     assert(native==3 and point.name=="Valley" and DFUI_CharacterDB.sets)

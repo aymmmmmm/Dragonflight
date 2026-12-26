@@ -294,25 +294,157 @@ DFUI:NewMod("Merchant", 5, function()
         local name, icon, price, size, stock = GetMerchantItemInfo(id)
         return tab,id,name,icon,price,size,GetMerchantItemLink(id),stock
     end
+    -- Vanilla does not always expose a buyback link. Only use an unambiguous
+    -- name / icon match from items observed in this merchant session.
+    local seen={}
+    local function remember(link,icon)
+        local _,_,name=string.find(link or "","%[(.-)%]")
+        if not name or not icon then return end
+        local key=name.."\n"..icon
+        if seen[key]==nil then seen[key]=link
+        elseif seen[key]~=link then seen[key]=false end
+    end
+    local function snapshot()
+        seen={}
+        if GetContainerNumSlots and GetContainerItemLink and GetContainerItemInfo then
+            for bag=0,4 do
+                for s=1,GetContainerNumSlots(bag) or 0 do
+                    remember(GetContainerItemLink(bag,s),GetContainerItemInfo(bag,s))
+                end
+            end
+        end
+        if GetInventoryItemLink and GetInventoryItemTexture then
+            for s=1,19 do remember(GetInventoryItemLink("player",s),GetInventoryItemTexture("player",s)) end
+        end
+    end
+    local function buybackLink(id,name,icon)
+        local link=GetBuybackItemLink and GetBuybackItemLink(id)
+        if link then return link end
+        return name and icon and seen[name.."\n"..icon] or nil
+    end
+    local popup="DFUI_CONFIRM_EXPENSIVE_ITEM"
+    local pending
+    local function dismiss()
+        if not pending then return end
+        pending=nil
+        StaticPopup_Hide(popup)
+    end
+    local function details(id,buyback)
+        if buyback then
+            local n,tex,p,q=GetBuybackItemInfo(id)
+            return n,tex,p,q,buybackLink(id,n,tex)
+        end
+        local n,tex,p,q,stock=GetMerchantItemInfo(id)
+        return n,tex,p,q,GetMerchantItemLink(id),stock
+    end
+    StaticPopupDialogs[popup]={
+        text="%s",button1="确认",button2=CANCEL,timeout=0,hideOnEscape=1,
+        OnCancel=function() pending=nil end,
+        OnAccept=function()
+            local v=pending
+            pending=nil
+            if not v or not MerchantFrame:IsVisible() or MerchantFrame.selectedTab~=v.tab
+                or MerchantFrame.page~=v.page or (CursorHasItem and CursorHasItem()) then return end
+            if v.id<1 or v.id>(v.buyback and GetNumBuybackItems() or GetMerchantNumItems()) then return end
+            local name,icon,price,size,link,stock=details(v.id,v.buyback)
+            if name~=v.name or icon~=v.icon or price~=v.price or size~=v.size or link~=v.link
+                or (stock and stock>=0 and stock<v.packs) or GetMoney()<v.total then
+                DFUI.Inventory:Message("商品、库存或余额已变化，请重新确认。")
+                return
+            end
+            if v.buyback then BuybackItem(v.id) else BuyMerchantItem(v.id,v.packs) end
+        end,
+    }
+    local function confirm(id,buyback,packs,drag)
+        local name,icon,price,size,link,stock=details(id,buyback)
+        if not name or not price then return true end
+        local total=price*packs
+        if total<500000 then return false end
+        if drag then
+            DFUI.Inventory:Message("单次总价达到 50 金，请右键购买并确认。")
+            return true
+        end
+        if stock and stock>=0 and stock<packs then return true end
+        dismiss()
+        pending={id=id,tab=MerchantFrame.selectedTab,page=MerchantFrame.page,buyback=buyback,
+            name=name,icon=icon,price=price,size=size,link=link,packs=packs,total=total}
+        local cost=string.format("%d 金 %d 银 %d 铜",math.floor(total/10000),math.mod(math.floor(total/100),100),math.mod(total,100))
+        local prompt=string.format("确认%s「%s」×%d？\n总价 %s",buyback and "回购" or "购买",name,(size or 1)*packs,cost)
+        if not StaticPopup_Show(popup,prompt) then pending=nil end
+        return true
+    end
+    local function protect(button,recent)
+        local click=button:GetScript("OnClick")
+        if not click then return end
+        button:SetScript("OnClick",function()
+            if recent and MerchantFrame.selectedTab~=1 then return end
+            local back=recent or MerchantFrame.selectedTab==2
+            local id=recent and GetNumBuybackItems() or button:GetID()
+            if not id or id<1 or id>(back and GetNumBuybackItems() or GetMerchantNumItems()) then return end
+            local ctrl=IsControlKeyDown and IsControlKeyDown()
+            local shift=IsShiftKeyDown and IsShiftKeyDown()
+            local alt=IsAltKeyDown and IsAltKeyDown()
+            if alt or ctrl or shift then
+                local name,_,price,size,link,stock=details(id,back)
+                if not name then return end
+                if ctrl then
+                    if arg1=="LeftButton" then
+                        if link then DressUpItemLink(link)
+                        else DFUI.Inventory:Message("无法获取物品链接，未购买或回购。") end
+                    end
+                elseif alt then DFUI.HandleAltItemLink(arg1,link)
+                elseif arg1=="LeftButton" and ChatFrameEditBox and ChatFrameEditBox:IsVisible() then
+                    if link then ChatFrameEditBox:Insert(link) end
+                elseif not back then
+                    -- Native Shift-click falls back to buying a single item when it cannot split.
+                    size=size or 1
+                    if size<1 or size~=(button.count or 1) or stock==0 then return end
+                    local limit
+                    if size>1 then
+                        local _,_,item=string.find(link or "","item:(%d+)")
+                        if not item then return end
+                        local _,_,_,_,_,_,n=GetItemInfo(item)
+                        limit=n
+                    else limit=GetMerchantItemMaxStack(id) end
+                    if not limit or limit<=1 then return end
+                    local packs=math.floor(limit/size)
+                    if price and price>0 then packs=math.min(packs,math.floor(GetMoney()/price)) end
+                    if stock and stock>0 then packs=math.min(packs,stock) end
+                    if packs>0 then OpenStackSplitFrame(packs*size,button,"BOTTOMLEFT","TOPLEFT",size) end
+                end
+                return
+            end
+            if not confirm(id,back,1,not back and arg1=="LeftButton") then return click() end
+        end)
+        local drag=button:GetScript("OnDragStart")
+        if drag then
+            button:SetScript("OnDragStart",function()
+                if (IsAltKeyDown and IsAltKeyDown()) or (IsControlKeyDown and IsControlKeyDown())
+                    or (IsShiftKeyDown and IsShiftKeyDown()) then return end
+                if not recent and MerchantFrame.selectedTab==1 and not confirm(button:GetID(),false,1,true) then return drag() end
+            end)
+        end
+    end
     local recent=MerchantBuyBackItemItemButton
     local quick=recent and recent:GetScript("OnClick")
     if quick then
         recent:SetScript("OnClick",function()
             if MerchantFrame.selectedTab==1 and GetNumBuybackItems()>0 then return quick() end
         end)
+        protect(recent,true)
         DFUI.GuardPanelPress(recent,function() return buybackIdentity(GetNumBuybackItems()) end)
     end
     -- 数量框确认可能早于 MERCHANT_UPDATE。只包装商品按钮，保留原生每组换算和购买流程。
     for i = 1, math.max(MERCHANT_ITEMS_PER_PAGE, BUYBACK_ITEMS_PER_PAGE or 0) do
         local button = getglobal("MerchantItem"..i.."ItemButton")
-        if button then DFUI.GuardPanelPress(button,itemIdentity) end
+        if button then protect(button,false) DFUI.GuardPanelPress(button,itemIdentity) end
         local split = button and button.SplitStack
         if split then
             button.SplitStack = function(owner, amount)
                 if owner ~= quantityOwner() or not offer or not MerchantFrame:IsVisible()
                     or MerchantFrame.selectedTab ~= 1 or offerChanged(amount) then return end
                 offer = nil
-                return split(owner, amount)
+                if not confirm(owner:GetID(),false,amount/(owner.count or 1)) then return split(owner, amount) end
             end
         end
     end
@@ -344,6 +476,7 @@ DFUI:NewMod("Merchant", 5, function()
             end
         end
         if lastPage ~= MerchantFrame.page or lastTab ~= tab or offerChanged() then cancelQuantity() end
+        if pending and (pending.page~=MerchantFrame.page or pending.tab~=tab) then dismiss() end
         lastPage, lastTab = MerchantFrame.page, tab
         local selected = customBg.Tabs[tab]
         if selected and selected ~= customBg.selectedTab then
@@ -353,11 +486,12 @@ DFUI:NewMod("Merchant", 5, function()
         end
     end
     hooksecurefunc("MerchantFrame_Update", sync)
-    HookScript(MerchantFrame, "OnHide", cancelQuantity)
+    HookScript(MerchantFrame, "OnHide", function() cancelQuantity() dismiss() seen={} end)
     DFUI.AttachPageWheel(MerchantFrame, MerchantPrevPageButton, MerchantNextPageButton)
 
     CenterFrame(MerchantFrame)
     HookScript(MerchantFrame, "OnShow", function()
+        snapshot()
         customBg:Show()
     end)
 

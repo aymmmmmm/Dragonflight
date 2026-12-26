@@ -132,6 +132,8 @@ if arg[3] then
     this=MerchantItem1ItemButton
     MerchantItemButton_OnLoad()
 end
+local shiftAtLoad=IsShiftKeyDown
+IsShiftKeyDown=noop
 local activated=0
 MerchantItem1ItemButton:SetScript("OnClick",function() activated=activated+1 end)
 run("Merchant")
@@ -195,6 +197,104 @@ press()
 MerchantFrame_Update()
 call(MerchantItem1ItemButton,"OnClick","RightButton")
 assert(activated==1)
+do
+    local btn=MerchantItem1ItemButton
+    local oldShow,oldHide,oldBuy,oldBack,oldDress,oldCtrl,oldInv,oldMax=StaticPopup_Show,StaticPopup_Hide,
+        BuyMerchantItem,BuybackItem,DressUpItemLink,IsControlKeyDown,DFUI.Inventory,GetMerchantItemMaxStack
+    local prompt,accepted,spent,preview,warning
+    DFUI.Inventory={Message=function(_,s) warning=s end}
+    function StaticPopup_Show(key,text)
+        prompt,accepted=text,StaticPopupDialogs[key].OnAccept
+        return true
+    end
+    function StaticPopup_Hide() prompt=nil end
+    function BuyMerchantItem(id,n) assert(id==1); spent=n end
+    function BuybackItem(id) returned=id end
+    function DressUpItemLink(link) preview=link end
+    cash,price=1000000,499999
+    call(btn,"OnClick","RightButton")
+    assert(activated==2 and not prompt)
+    price=500000
+    call(btn,"OnClick","RightButton")
+    assert(activated==2 and not spent and string.find(prompt,"50 金",1,true))
+    accepted(); accepted()
+    assert(spent==1)
+    spent=nil
+    call(btn,"OnClick","RightButton")
+    price=500001
+    accepted()
+    assert(not spent and warning)
+    warning=nil
+    price=250000
+    OpenStackSplitFrame(20,btn,"BOTTOMLEFT","TOPLEFT",1)
+    btn:SplitStack(2)
+    StackSplitFrame:Hide()
+    assert(not bought and not spent and string.find(prompt,"×2",1,true))
+    accepted()
+    assert(spent==2)
+    local oldInfo,oldCount=GetItemInfo,btn.count
+    function GetItemInfo() return "Test1","item:1",1,1,"Test","Group",20 end
+    spent,size,btn.count=nil,5,5
+    IsShiftKeyDown=function() return true end
+    call(btn,"OnClick","RightButton")
+    assert(StackSplitFrame:IsShown())
+    IsShiftKeyDown=noop
+    if arg[3] then
+        arg1=1
+        StackSplitFrame_OnMouseWheel()
+        assert(StackSplitFrame.split==10)
+        StackSplitFrameOkay_Click()
+    else
+        btn:SplitStack(10)
+        StackSplitFrame:Hide()
+    end
+    assert(not spent and string.find(prompt,"×10",1,true) and string.find(prompt,"50 金",1,true))
+    cash=499999
+    accepted()
+    assert(not spent)
+    cash=1000000
+    OpenStackSplitFrame(20,btn,"BOTTOMLEFT","TOPLEFT",5)
+    btn:SplitStack(10)
+    StackSplitFrame:Hide()
+    accepted()
+    assert(spent==2)
+    GetItemInfo,btn.count,size=oldInfo,oldCount,1
+    spent=nil
+    price=500000
+    IsShiftKeyDown=function() return true end
+    function GetMerchantItemMaxStack() return 1 end
+    call(btn,"OnClick","RightButton")
+    assert(activated==2 and not spent and not StackSplitFrame:IsShown())
+    IsShiftKeyDown=noop
+    IsControlKeyDown=function() return true end
+    call(quick,"OnClick","LeftButton")
+    assert(warning and not preview and returned==0)
+    local oldSlots,oldLink,oldInfo=GetContainerNumSlots,GetContainerItemLink,GetContainerItemInfo
+    function GetContainerNumSlots(bag) return bag==0 and 1 or 0 end
+    function GetContainerItemLink(_,slot) return "|Hitem:"..slot.."|h[Test1]|h" end
+    function GetContainerItemInfo() return "Icon",1 end
+    call(MerchantFrame,"OnShow")
+    call(quick,"OnClick","LeftButton")
+    assert(preview==GetContainerItemLink(0,1) and returned==0)
+    preview,warning=nil,nil
+    function GetContainerNumSlots(bag) return bag==0 and 2 or 0 end
+    call(MerchantFrame,"OnShow")
+    call(quick,"OnClick","LeftButton")
+    assert(not preview and warning and returned==0)
+    GetContainerNumSlots,GetContainerItemLink,GetContainerItemInfo=oldSlots,oldLink,oldInfo
+    function GetBuybackItemLink() return "item:101" end
+    call(quick,"OnClick","LeftButton")
+    assert(preview=="item:101" and returned==0)
+    IsControlKeyDown=noop
+    call(quick,"OnClick","RightButton")
+    assert(returned==0)
+    accepted()
+    assert(returned==1)
+    GetBuybackItemLink,returned,cash,price=nil,0,1000,10
+    StaticPopup_Show,StaticPopup_Hide,BuyMerchantItem,BuybackItem,DressUpItemLink,IsControlKeyDown,
+        DFUI.Inventory,GetMerchantItemMaxStack=oldShow,oldHide,oldBuy,oldBack,oldDress,oldCtrl,oldInv,oldMax
+    log("PASS merchant: threshold, stale offer, quantity, single/preview/buyback and modifier safety")
+end
 assert(border.cleared and bg.selectedTab==bg.Tabs[1] and MerchantRepairAllButton:IsShown())
 assert(DFUI_MerchantInset:IsShown() and DFUI_MerchantInset.y==77 and not bg.recentLabel:IsShown())
 assert(MerchantItem1.x==11 and MerchantItem1.y==-69 and MerchantItem2.x==12 and MerchantItem12.x==12)
@@ -233,6 +333,7 @@ assert(not MerchantRepairAllButton.disabled and not MerchantRepairAllIcon.gray)
 wheel(1) wheel(0)
 assert(MerchantFrame.page==1)
 if arg[3] then
+    IsShiftKeyDown=shiftAtLoad
     this,arg1=MerchantItem1ItemButton,"RightButton"
     MerchantItemButton_OnClick("RightButton")
     assert(StackSplitFrame:IsShown() and StackSplitFrame.maxStack==20)

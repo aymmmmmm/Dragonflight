@@ -1010,7 +1010,7 @@ DFUI:NewMod("Gui-elem", 3, function()
         end
 
         local raidPanels={}
-        local raidOrder={partyMode=1,hideParty=2,pets=3,clique=4,
+        local raidOrder={partyMode=1,hideParty=2,pets=3,clique=4,clickOnDown=5,
             width=1,height=2,scale=3,gap=4,flow=5,combineGroups=6,groupSortBy=7,sortBy=8,rows=9,smartCenter=10,
             headers=11,compact=12,nameSize=13,vertical=14,hidePower=15,powerSide=16,powerSize=17,dragon=18,greenHealth=19,debuffs=12,
             prediction=1,healDisplay=2,deficit=3,lowMana=4,dispel=5,buffs=6,buffLayout=7,aggro=8,combat=9,feedback=10,rangeAlpha=11,

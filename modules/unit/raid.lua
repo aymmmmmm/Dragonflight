@@ -524,9 +524,10 @@ function R:Layout()
     end
     for i,c in ipairs(p.cells) do
         local b,m=self.cells[i],c.member
+        local suffix=db.clickOnDown and "Down" or "Up"
         if db.clique and Clique and type(Clique.OnClick)=="function" then
-            b:RegisterForClicks("LeftButtonUp","RightButtonUp","MiddleButtonUp","Button4Up","Button5Up")
-        else b:RegisterForClicks("LeftButtonUp","RightButtonUp") end
+            b:RegisterForClicks("LeftButton"..suffix,"RightButton"..suffix,"MiddleButton"..suffix,"Button4"..suffix,"Button5"..suffix)
+        else b:RegisterForClicks("LeftButton"..suffix,"RightButton"..suffix) end
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT",root,"TOPLEFT",c.x,-c.y)
         b:SetWidth(w) b:SetHeight(h)

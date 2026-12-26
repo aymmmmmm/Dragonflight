@@ -102,6 +102,7 @@ function I:Book(book,host)
     local function showTargets()
         clear() index() resetReverse()
         drag=true
+        worker.outside=nil
         hint:SetText("拖到动作条上，按 Esc 取消")
         hint:SetTextColor(style.Color("alert"))
         status:Show()
@@ -153,7 +154,8 @@ function I:Book(book,host)
         local a=lookup[GetMouseFocus()]
         if drag then
             if not CursorHasSpell() then clear() return end
-            if hit==a then return end
+            if hit==a and (a or worker.outside) then return end
+            worker.outside=not a
             if hit and boxes[hit.button] then
                 if HasAction(hit.slot) then boxes[hit.button]:Hide() else mark(hit,green) end
             end
@@ -169,7 +171,7 @@ function I:Book(book,host)
                 else hint:SetText(a.label.."  ·  松开放入技能") end
             else
                 hint:SetTextColor(style.Color("alert"))
-                hint:SetText("拖到动作条上，按 Esc 取消")
+                hint:SetText("这里不是动作格，请拖到动作条或按 Esc 取消")
             end
             return
         end
@@ -395,11 +397,9 @@ DFUI:NewMod("SpellBook", 5, function()
         spellbook:LeaveProfessionPage()
         if spellbook.filterMenu then spellbook.filterMenu:Hide() end
         if spellbook.hovered then spellbook.hovered:LeaveSpell() end
-        spellbook:ClearSearch()
-        if spellbook.unplaced and spellbook.bookType == BOOKTYPE_SPELL then
-            spellbook.currentPage = spellbook.pages[spellbook.tabNames[spellbook.selectedTabIndex]] or 1
-        end
-        spellbook.unplaced = false
+        -- Keep the current tab, filtered page and query for this session.
+        -- A deliberate book/tab switch still resets incompatible filters.
+        spellbook.searchBox:ClearFocus()
         spellbook.filtered, spellbook.tabCache = nil, nil
         if spellbook.descriptionWorker then spellbook.descriptionWorker:Reset() end
         spellbook:SetScript("OnUpdate", nil)
@@ -1253,6 +1253,8 @@ DFUI:NewMod("SpellBook", 5, function()
         iconBtn:SetScript("OnMouseUp", function() container:UpdateFeedback(false) end)
 
         iconBtn:SetScript("OnClick", function()
+            if arg1=="RightButton" and (IsShiftKeyDown() or (IsAltKeyDown and IsAltKeyDown())
+                or (IsControlKeyDown and IsControlKeyDown())) then return end
             local locate = arg1 == "RightButton" and container.category and container.bookType == BOOKTYPE_SPELL
             if not container:IsCurrentEntry(locate) then return end
             if locate then
@@ -1280,6 +1282,7 @@ DFUI:NewMod("SpellBook", 5, function()
                     if spellbook.PickupAction then spellbook:PickupAction(container) else PickupSpell(container.spellIndex, container.bookType) end
                     return
                 end
+                if (IsControlKeyDown and IsControlKeyDown()) or (IsAltKeyDown and IsAltKeyDown()) then return end
                 CastSpell(container.spellIndex, container.bookType)
             end
             ClearNewSpellMark(container.markName)

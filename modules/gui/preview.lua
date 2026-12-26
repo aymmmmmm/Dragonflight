@@ -182,7 +182,9 @@ local function refresh()
         caption=caption..(raid.partyMode and "  ·  小队启用" or "  ·  小队未启用")..(raid.hideParty and "  ·  隐藏原生队伍" or "")
         if P.editKey=="pets" then caption=(raid.pets and "宠物格开启" or "宠物格关闭").."  ·  "..caption end
     end
-    if P.kind=="Raid" and P.editKey=="clique" then
+    if P.kind=="Raid" and P.editKey=="clickOnDown" then
+        caption=(DFUI.tempDB.Raid.clickOnDown and "按下触发" or "松开触发").."  ·  "..caption
+    elseif P.kind=="Raid" and P.editKey=="clique" then
         caption=(not DFUI.tempDB.Raid.clique and "默认点击" or
             Clique and type(Clique.OnClick)=="function" and "Clique 已接入" or "未检测到 Clique，保留默认点击").."  ·  "..caption
     end

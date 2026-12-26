@@ -1081,6 +1081,15 @@ do
     names.pet,names.partypet3="白虎","灰狼"
     R:Layout()
     assert(length(R.units)==7 and R:Valid(R.units.pet) and R:Valid(R.units.partypet3) and not first.dots[8]:IsShown())
+    local register=first.RegisterForClicks
+    function first:RegisterForClicks(...) self.testClicks=arg end
+    d.clickOnDown=true
+    R:Layout()
+    assert(first.testClicks[1]=="LeftButtonDown" and first.testClicks[5]=="Button5Down")
+    d.clickOnDown=false
+    R:Layout()
+    assert(first.testClicks[1]=="LeftButtonUp" and first.testClicks[5]=="Button5Up")
+    first.RegisterForClicks=register
     local pet=R.units.pet
     names.pet="雪豹"
     assert(not R:Valid(pet))

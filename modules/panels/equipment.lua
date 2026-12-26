@@ -236,6 +236,14 @@ function E:Wear(set,fromFlyout)
     if self.job then return end
     local reason=self:Blocked(nil,fromFlyout)
     if reason then I:Message(reason) return end
+    if fromFlyout and set.source then
+        for id,key in pairs(set.items) do
+            if key and equipped(id)==key then
+                I:Message("物品链接相同，未更换装备。")
+                return
+            end
+        end
+    end
     self.job={set=set,elapsed=0,steps=0,delay=0,fromFlyout=fromFlyout}
     I.equipping=true
     self:Step(.16)
@@ -299,7 +307,10 @@ function E:Step(dt)
         self:Finish("换装停止，"..err)
         return
     end
-    if not move then self:Finish("换装完成 · "..job.set.name) return end
+    if not move then
+        self:Finish((job.steps==0 and "无需换装 · " or "换装完成 · ")..job.set.name)
+        return
+    end
     if job.steps>=38 then self:Finish("装备持续变化，已停止换装") return end
     local src=move.src
     if not src then PickupInventoryItem(move.id)

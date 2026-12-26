@@ -47,12 +47,77 @@ local function layout(f,n,pages)
     for i=used+1,table.getn(f.parts) do f.parts[i]:Hide() end
 end
 
+local function anchor(owner)
+    local x=owner:GetCenter()
+    if x and x*owner:GetEffectiveScale()>UIParent:GetWidth()*UIParent:GetEffectiveScale()*.5 then
+        return "ANCHOR_LEFT"
+    end
+    return "ANCHOR_RIGHT"
+end
+
+local function broken(s)
+    if not DURABILITY_TEMPLATE or not DFUI_Libs or not DFUI_Libs.libtipscan then return end
+    local tip=DFUI_Libs.libtipscan:GetScanner("EquipmentFlyout")
+    tip:SetBagItem(s.bag,s.slot)
+    local _,max=tip:FindText("0%s*/%s*(%d+)")
+    if max and tonumber(max)>0 then
+        return tip:FindText(string.format(DURABILITY_TEMPLATE,0,tonumber(max)),true)
+    end
+end
+
+local function cooldown(b)
+    local s=b.choice and b.choice.source
+    if s and GetContainerItemCooldown and CooldownFrame_SetTimer then
+        local start,duration,enabled=GetContainerItemCooldown(s.bag,s.slot)
+        if start and duration and duration>0 and enabled==1 then
+            if not b.cooldown then
+                b.cooldown=CreateFrame("Model",nil,b,"CooldownFrameTemplate")
+                b.cooldown:SetAllPoints(b)
+            end
+            CooldownFrame_SetTimer(b.cooldown,start,duration,enabled)
+            return
+        end
+    end
+    if b.cooldown then b.cooldown:Hide() end
+end
+
+local function decorate(b,level)
+    local s=b.choice.source
+    b.broken=s and broken(s)
+    b.icon:SetVertexColor(1,b.broken and .2 or 1,b.broken and .2 or 1)
+    local other=s and level and DFUI.ItemInfo:Level(tonumber(s.id))
+    b.gain=other and other>level and other-level or nil
+    if b.gain then
+        if not b.up then
+            b.up=b:CreateTexture(nil,"OVERLAY")
+            b.up:SetTexture(DFUI:GetInfoOrCons("tex").."interface\\buttons\\minimal-sb-arrow-up.tga")
+            b.up:SetPoint("TOPLEFT",b,"TOPLEFT",1,-1)
+            b.up:SetWidth(17)
+            b.up:SetHeight(11)
+            b.up:SetVertexColor(.2,1,.2)
+        end
+        b.up:Show()
+    elseif b.up then b.up:Hide() end
+    cooldown(b)
+end
+
 local function tooltip(b)
     local choice=b.choice
     if not choice then return end
-    GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+    local f=b:GetParent()
+    local side=anchor(f)
+    local follow=DFUI:GetTempDB("Tooltip","enabled") and DFUI:GetTempDB("Tooltip","toolTipMouse")
+    GameTooltip:SetOwner(b,follow and side or "ANCHOR_NONE")
+    if not follow then
+        GameTooltip:ClearAllPoints()
+        if side=="ANCHOR_LEFT" then GameTooltip:SetPoint("TOPRIGHT",f,"TOPLEFT",-8,0)
+        else GameTooltip:SetPoint("TOPLEFT",f,"TOPRIGHT",8,0) end
+    end
     local s=choice.source
-    if s then GameTooltip:SetBagItem(s.bag,s.slot)
+    if s then
+        GameTooltip:SetBagItem(s.bag,s.slot)
+        if b.broken then GameTooltip:AddLine("装备已损坏",1,.2,.2) end
+        if b.gain then GameTooltip:AddLine("物品等级 +"..b.gain.."（仅比较装等）",.3,1,.3) end
     else GameTooltip:SetText(choice.name,1,.82,0) end
     GameTooltip:Show()
 end
@@ -82,6 +147,12 @@ local function createButton(f,i)
             f.dirty=true
             return
         end
+        if choice.draft then
+            local include,draft=f.draft(f.slotID)
+            if draft==choice.draft and include==choice.include then f.draft(f.slotID,true) end
+            f.close()
+            return
+        end
         if f.pinned then f.close() end
         E:Wear(choice,true)
     end)
@@ -89,7 +160,7 @@ local function createButton(f,i)
         local choice=b.choice
         if choice then
             local s=choice.source
-            return f.slotID,choice.current,s and s.bag,s and s.slot,s and s.item
+            return f.slotID,choice.current,s and s.bag,s and s.slot,s and s.item,choice.draft,choice.include
         end
     end)
     return b
@@ -103,14 +174,17 @@ local function draw(f,page)
     local offset=(f.page-1)*PAGE
     local n=math.min(count-offset,PAGE)
     layout(f,pages>1 and PAGE or n,pages)
+    local id=DFUI.Inventory:ItemId(f.choices[1].current)
+    local level=id and DFUI.ItemInfo and DFUI.ItemInfo:Enabled() and DFUI.ItemInfo:Level(tonumber(id))
     for i=1,n do
         local b=f.buttons[i] or createButton(f,i)
         f.buttons[i]=b
         b.choice=f.choices[offset+i]
         local s=b.choice.source
-        b.icon:SetTexture(s and s.icon or DOLL.."itemintobag.tga")
+        b.icon:SetTexture(s and s.icon or b.choice.icon or DOLL.."itemintobag.tga")
         if s then DFUI.ItemArt.Icon(b.icon) else b.icon:SetTexCoord(0,1,0,1) end
         DFUI.ItemArt.Border(b.border,s and s.quality)
+        decorate(b,level)
         b:Show()
         if GameTooltip:IsOwned(b) then tooltip(b) end
     end
@@ -154,10 +228,12 @@ local function createPopout(parent,slot)
     local vertical=slot.dfDollSide=="bottom"
     b:SetFrameLevel(slot:GetFrameLevel()+1)
     if vertical then
+        b:SetHitRectInsets(-1,-1,0,-5)
         b:SetWidth(38)
         b:SetHeight(16)
         b:SetPoint("TOP",slot,"BOTTOM",0,4)
     else
+        b:SetHitRectInsets(0,-5,-1,-1)
         b:SetWidth(16)
         b:SetHeight(38)
         b:SetPoint("LEFT",slot,"RIGHT",-8,0)
@@ -186,7 +262,7 @@ local function createPopout(parent,slot)
     return b
 end
 
-function DFUI.CreateEquipmentFlyout(pane,editor)
+function DFUI.CreateEquipmentFlyout(pane,editor,draft)
     -- The sidebar may be collapsed. Only the player's paper doll owns this UI.
     local watcher=CreateFrame("Frame",nil,PaperDollFrame)
     local f=CreateFrame("Frame","DFUI_EquipmentFlyout",watcher)
@@ -195,6 +271,7 @@ function DFUI.CreateEquipmentFlyout(pane,editor)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     f.buttons,f.parts={},{}
+    f.draft=draft
     navigation(f)
     local glow=f:CreateTexture(nil,"OVERLAY")
     glow:SetTexture(DOLL.."itembutton-highlight.tga")
@@ -205,7 +282,10 @@ function DFUI.CreateEquipmentFlyout(pane,editor)
     local popouts=CreateFrame("Frame",nil,pane)
     popouts:SetAllPoints(pane)
     popouts:Hide()
-    local hovered,active
+    local hovered,active,escape,prior
+    function popouts:RefreshDraft()
+        if active then f.dirty=true end
+    end
     local function pin(slot)
         if f.pinned then f.pinned.dfPopout:Reverse(false) end
         f.pinned=slot
@@ -216,10 +296,14 @@ function DFUI.CreateEquipmentFlyout(pane,editor)
         for _,b in ipairs(f.buttons) do
             if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
         end
+        if escape and _G.ToggleGameMenu==escape then _G.ToggleGameMenu=prior end
+        escape,prior=nil,nil
         f:Hide()
         f.choices,f.slotID,f.dirty,active=nil,nil,nil,nil
         pin(nil)
         watcher:UnregisterEvent("BAG_UPDATE")
+        watcher:UnregisterEvent("BAG_UPDATE_COOLDOWN")
+        watcher:UnregisterEvent("UPDATE_INVENTORY_ALERTS")
         watcher:UnregisterEvent("UNIT_INVENTORY_CHANGED")
         if not hovered then watcher:SetScript("OnUpdate",nil) end
     end
@@ -227,23 +311,40 @@ function DFUI.CreateEquipmentFlyout(pane,editor)
     popouts:SetScript("OnHide",function()
         if f.pinned then close() end
     end)
+    local function hint(slot)
+        if not CursorHasItem() and not SpellIsTargeting() and GameTooltip:IsOwned(slot) then
+            GameTooltip:AddLine("按住 Alt 查看可替换装备",.5,.85,1)
+            GameTooltip:Show()
+        end
+    end
+    -- The stock OnUpdate calls the global enter routine again each frame,
+    -- replacing the tooltip contents. Append to each native rebuild just once.
+    local nativeHint=type(PaperDollItemSlotButton_OnEnter)=="function"
+    if nativeHint then
+        hooksecurefunc("PaperDollItemSlotButton_OnEnter",function()
+            if this and this.dfFlyoutID and not IsAltKeyDown() then hint(this) end
+        end,true)
+    end
     local function restore()
         close()
         if hovered then
-            GameTooltip:SetOwner(hovered,"ANCHOR_RIGHT")
+            GameTooltip:SetOwner(hovered,anchor(hovered))
             if not GameTooltip:SetInventoryItem("player",hovered.dfFlyoutID) then
                 GameTooltip:SetText(E.slotLabels[hovered.dfFlyoutID])
             end
+            hint(hovered)
         end
     end
     watcher:SetScript("OnHide",function() hovered=nil close() end)
     watcher:SetScript("OnEvent",function()
-        if event=="BAG_UPDATE" or arg1=="player" then f.dirty=true end
+        if event=="BAG_UPDATE_COOLDOWN" then
+            for _,b in ipairs(f.buttons) do if b.choice then cooldown(b) end end
+        elseif event~="UNIT_INVENTORY_CHANGED" or arg1=="player" then f.dirty=true end
     end)
     -- 1.12 has no MODIFIER_STATE_CHANGED. Poll only while over a slot or
     -- holding its flyout. Crossing the gap to a candidate must keep it open.
     local function update()
-        if CursorHasItem() or SpellIsTargeting() or editor:IsVisible() then
+        if CursorHasItem() or SpellIsTargeting() or (editor:IsVisible() and editor.current) then
             if active then close() end
             return
         end
@@ -259,6 +360,8 @@ function DFUI.CreateEquipmentFlyout(pane,editor)
             active=target
             f.slotID,f.page,f.dirty=active.dfFlyoutID,1,true
             watcher:RegisterEvent("BAG_UPDATE")
+            watcher:RegisterEvent("BAG_UPDATE_COOLDOWN")
+            watcher:RegisterEvent("UPDATE_INVENTORY_ALERTS")
             watcher:RegisterEvent("UNIT_INVENTORY_CHANGED")
             glow:ClearAllPoints()
             glow:SetPoint("CENTER",active,"CENTER",0,0)
@@ -272,13 +375,30 @@ function DFUI.CreateEquipmentFlyout(pane,editor)
         if active and f.dirty then
             f.dirty=nil
             f.choices=E:Choices(f.slotID)
+            local include,context=draft(f.slotID)
+            if context then
+                local current=GetInventoryItemLink("player",f.slotID)
+                table.insert(f.choices,current and 2 or 1,{draft=context,include=include,current=current,
+                    name=include and "在套装中忽略此部位" or "将此部位加入套装",
+                    icon=include and "Interface\\Buttons\\UI-GroupLoot-Pass-Up" or "Interface\\Buttons\\UI-CheckBox-Check"})
+            end
             draw(f,f.page)
-            if not f:IsShown() and (f.pinned or not hovered) then close() end
+            if f:IsShown() and not escape then
+                local previous=_G.ToggleGameMenu
+                prior=previous
+                local function dismiss(clicked)
+                    if escape==dismiss and f:IsShown() then hovered=nil close()
+                    elseif previous then return previous(clicked) end
+                end
+                escape=dismiss
+                _G.ToggleGameMenu=dismiss
+            end
+            if not f:IsShown() and (escape or f.pinned or not hovered) then close() end
         end
         -- The native OnUpdate reanchors any tooltip owned by the slot.
         -- Give the open flyout ownership so the icon row stays unobscured.
         if hovered and hovered==active and f:IsShown() and GameTooltip:IsOwned(hovered) then
-            GameTooltip:SetOwner(f,"ANCHOR_RIGHT")
+            GameTooltip:SetOwner(f,anchor(f))
             if not GameTooltip:SetInventoryItem("player",f.slotID) then
                 GameTooltip:SetText(E.slotLabels[f.slotID])
             end
@@ -288,18 +408,31 @@ function DFUI.CreateEquipmentFlyout(pane,editor)
         local slot=_G["Character"..name.."Slot"]
         if slot then
             slot.dfFlyoutID=id
-            -- Leave the slot's XML click and drag scripts entirely native.
+            local click=slot:GetScript("OnClick")
+            if click then
+                slot:SetScript("OnClick",function()
+                    if not CursorHasItem() and not SpellIsTargeting() then
+                        if IsAltKeyDown() then
+                            DFUI.HandleAltItemLink(arg1,GetInventoryItemLink("player",slot.dfFlyoutID))
+                            return
+                        end
+                        if arg1=="RightButton" and (IsControlKeyDown() or IsShiftKeyDown()) then return end
+                    end
+                    return click()
+                end)
+            end
             local arrow=createPopout(popouts,slot)
             slot.dfPopout=arrow
             arrow:SetScript("OnClick",function()
                 if f.pinned==slot then close() return end
-                if CursorHasItem() or SpellIsTargeting() or editor:IsVisible() then return end
+                if CursorHasItem() or SpellIsTargeting() or (editor:IsVisible() and editor.current) then return end
                 pin(slot)
                 watcher:SetScript("OnUpdate",update)
                 update()
             end)
             HookScript(slot,"OnEnter",function()
                 hovered=slot
+                if not nativeHint and not IsAltKeyDown() then hint(slot) end
                 watcher:SetScript("OnUpdate",update)
                 update()
             end)

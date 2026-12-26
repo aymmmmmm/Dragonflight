@@ -122,7 +122,7 @@ local function makeWaypoints(host, button, bar)
     HookScript(locate,"OnLeave",DFUI.tools.LeavePanelTip)
     local function tip()
         DFUI.tools.ShowPanelTip(toggle,"ANCHOR_LEFT","地图标点",p and location() or "尚未标点",
-            "左键选择位置，或 Alt + 左键点击地图空白处。",
+            "左键选择位置，或按 Ctrl / Alt 左键点击地图空白处。",
             p and "Shift + 左键将坐标填入聊天框，右键清除标点。",
             p and DFUI.tempDB.Map.trackWaypoint and (p.paused and "左键点击地图上的标点恢复导航。" or "左键点击地图上的标点暂停导航。"))
     end
@@ -168,7 +168,7 @@ local function makeWaypoints(host, button, bar)
                 end
             end
         end
-        if arg1=="LeftButton" and (armed or (IsAltKeyDown() and not IsShiftKeyDown() and not IsControlKeyDown())) then
+        if arg1=="LeftButton" and (armed or (not IsShiftKeyDown() and ((IsControlKeyDown() and not IsAltKeyDown()) or (IsAltKeyDown() and not IsControlKeyDown())))) then
             local c,z,file=mapKey()
             local left,top,w,h=button:GetLeft(),button:GetTop(),button:GetWidth(),button:GetHeight()
             if c and c>=0 and z and z>=0 and left and top and w>0 and h>0 then

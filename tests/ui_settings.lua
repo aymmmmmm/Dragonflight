@@ -894,7 +894,7 @@ local function topicTests()
     end
     local raidRows=0
     for _,r in pairs(S.entries) do if r.raidPage then raidRows=raidRows+1 end end
-    assert(raidRows==37 and total==indexed-fullCount-raidRows-2-1-hiddenCount,"missing topic assignment: "..total.." raid "..raidRows)
+    assert(raidRows==38 and total==indexed-fullCount-raidRows-2-1-hiddenCount,"missing topic assignment: "..total.." raid "..raidRows)
     base:SelectTab(8)
     local bags=S.topicPage
     for i,id in ipairs({"Assist.autoSell","Assist.autoRepair","ItemCompare.enableItemCompare"}) do

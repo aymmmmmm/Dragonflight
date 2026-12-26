@@ -92,11 +92,18 @@ local function createLive(window,bag,slot,name)
         if not valid then return end
         if I.job then I:Stop("整理已停止，请再次点击") return end
         if arg1=="RightButton" and not link then return end
-        if arg1=="RightButton" and link and bag>=0 and bag<=4 then
-            -- 1.12 的 Shift 右键回调会在确认时重新调用商人点击，切到回购页后会误买。
-            -- 10.1 只拆分到鼠标，出售仍需玩家另行操作。
-            if MerchantFrame and MerchantFrame:IsVisible() and IsShiftKeyDown() and not IsControlKeyDown() then
-                if MerchantFrame.selectedTab~=1 or CursorHasItem() or not split then return end
+        if IsAltKeyDown() then
+            if IsControlKeyDown() or IsShiftKeyDown() or CursorHasItem() then return end
+            if arg1=="RightButton" and bag>=0 and bag<=4 then I:ToggleProtection(link)
+            else DFUI.HandleAltItemLink(arg1,link) end
+            return
+        end
+        if arg1=="RightButton" then
+            if IsControlKeyDown() then return end
+            -- Never forward a split gesture to UseContainerItem or a merchant sale.
+            if IsShiftKeyDown() then
+                if MerchantFrame and MerchantFrame:IsVisible() and MerchantFrame.selectedTab~=1 then return end
+                if CursorHasItem() or not split then return end
                 local _,count,locked=GetContainerItemInfo(bag,slot)
                 if not locked and count and count>1 and count==btn.count then
                     submitted=nil
@@ -105,10 +112,8 @@ local function createLive(window,bag,slot,name)
                 end
                 return
             end
-            if IsAltKeyDown() and not IsControlKeyDown() and not IsShiftKeyDown() and not CursorHasItem() then
-                I:ToggleProtection(link)
-                return
-            end
+        end
+        if arg1=="RightButton" and link and bag>=0 and bag<=4 then
             if MerchantFrame and MerchantFrame:IsVisible() and I:Protected(link,bag) then
                 I:Message(I:BagProtected(bag) and "此包位已启用出售保护，请在背包头像菜单中解除" or "物品已保护，Alt + 右键解除保护")
                 return

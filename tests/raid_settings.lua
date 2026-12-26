@@ -9,6 +9,7 @@ local stop=assert(string.find(source,"local function auditSettings()",1,true))
 local controls=assert(loadstring(string.sub(source,1,stop-1).."return controls"))()
 local card=DFUI.gui.Settings.raidCard
 local db=DFUI.tempDB.Raid
+assert(controls["Raid.clickOnDown"] and not db.clickOnDown)
 assert(db.dragon and controls["Raid.dragon"] and controls["Raid.debuffs"] and controls["Raid.greenHealth"])
 assert(DFUI.tempDB["GUI-Dragonflight"].guiFontScale==tonumber(arg[2]))
 local combos=0

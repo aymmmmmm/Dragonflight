@@ -2692,7 +2692,19 @@ call(r,"OnClick","LeftButton")
 assert(r.selection:IsShown() and r.selection.texture==doll.."selected.tga" and not r.check:IsShown())
 assert(r.hover.alpha==0)
 assert(moves==before and not E.job and not button("穿戴").dfDisabled)
-assert(marker(11):IsVisible() and marker(12):IsVisible())
+assert(not marker(11):IsVisible() and not marker(12):IsVisible() and marker(5):IsVisible())
+local function togglePart(id)
+    local fly=DFUI_EquipmentFlyout
+    call(_G["Character"..E.slots[id].."Slot"].dfPopout,"OnClick","LeftButton")
+    for _,b in ipairs(fly.buttons) do
+        if b.choice and b.choice.draft then
+            call(b,"OnClick","LeftButton")
+            assert(not fly:IsShown())
+            return
+        end
+    end
+    error("missing equipment set action")
+end
 call(r,"OnDoubleClick","LeftButton")
 update()
 assert(E:Status(rings)==2 and r.check:IsVisible() and button("穿戴").dfDisabled)
@@ -2726,9 +2738,38 @@ do
         assert(blade:IsVisible() and blade.width==38 and blade.height==16 and blade.y==4)
         assert(blade.anchor=="TOP" and blade.relativePoint=="BOTTOM" and not CharacterAmmoSlot.dfPopout)
         assert(arrow.normal.uv[2]==.5 and blade.normal.uv[3]==.5)
+        do
+            local oldLevel,oldTemplate,oldTimer,oldCD,oldScanner,oldMenu=DFUI.ItemInfo.Level,DURABILITY_TEMPLATE,
+                CooldownFrame_SetTimer,GetContainerItemCooldown,DFUI_Libs.libtipscan.GetScanner,ToggleGameMenu
+            function DFUI.ItemInfo:Level(id) return id end
+            DURABILITY_TEMPLATE="Durability %d / %d"
+            function DFUI_Libs.libtipscan:GetScanner(name)
+                if name~="EquipmentFlyout" then return oldScanner(self,name) end
+                return {SetBagItem=function(_,bag,s) assert(bag==0 and s==1) end,
+                    FindText=function(_,text,exact)
+                        if exact then return text=="Durability 0 / 65" end
+                        return 2,"65"
+                    end}
+            end
+            function GetContainerItemCooldown() return 4,10,1 end
+            function CooldownFrame_SetTimer(m,start,duration) assert(start==4 and duration==10); m:Show() end
+            call(arrow,"OnClick","LeftButton")
+            local b=fly.buttons[3]
+            assert(b.gain==1 and b.up:IsShown() and b.broken and b.cooldown:IsShown())
+            ToggleGameMenu()
+            assert(ToggleGameMenu==oldMenu and not fly:IsShown() and pane:IsVisible())
+            DFUI.ItemInfo.Level,DURABILITY_TEMPLATE,CooldownFrame_SetTimer,GetContainerItemCooldown,
+                DFUI_Libs.libtipscan.GetScanner=oldLevel,oldTemplate,oldTimer,oldCD,oldScanner
+            worn[8]=key(90)
+            call(arrow,"OnClick","LeftButton")
+            assert(not b.broken and not b.cooldown:IsShown() and not b.up:IsShown())
+            call(b,"OnClick","LeftButton")
+            assert(not E.job and moves==before and string.find(message,"未更换",1,true))
+            worn[8]=key(89)
+        end
         call(arrow,"OnClick","LeftButton")
         assert(fly:IsVisible() and fly.slotID==8 and fly.pinned==feet)
-        assert(moves==before and not cursor and fly.buttons[2].choice.items[8]==key(90))
+        assert(moves==before and not cursor and fly.buttons[3].choice.items[8]==key(90))
         assert(arrow.normal.uv[2]==0 and arrow.highlight.uv[2]==.5)
         call(watch,"OnUpdate",2)
         assert(fly:IsVisible())
@@ -2739,7 +2780,7 @@ do
         assert(fly.pinned==CharacterMainHandSlot and blade.normal.uv[3]==0 and arrow.normal.uv[2]==.5)
         call(arrow,"OnClick","LeftButton")
         assert(blade.normal.uv[3]==.5)
-        call(fly.buttons[2],"OnClick","LeftButton")
+        call(fly.buttons[3],"OnClick","LeftButton")
         update()
         assert(worn[8]==key(90) and bags[1]==key(89) and not fly:IsShown() and not cursor)
         assert(not fly.pinned and arrow.normal.uv[2]==.5)
@@ -2762,7 +2803,8 @@ do
             _G[modifier]=function() return 1 end
             call(feet,"OnClick","LeftButton")
             _G[modifier]=noop
-            assert(feet.nativeClick=="LeftButton" and not fly:IsShown())
+            assert(not fly:IsShown())
+            if modifier=="IsAltKeyDown" then assert(not feet.nativeClick) else assert(feet.nativeClick=="LeftButton") end
         end
         feet.nativeClick,cursor=nil,key(91)
         call(feet,"OnClick","LeftButton")
@@ -2821,7 +2863,7 @@ do
     call(CharacterHeadSlot,"OnEnter")
     call(CharacterHeadSlot,"OnLeave")
     assert(worn[1]==key(1) and bags[1]==key(4) and fly.page==1)
-    local choice=fly.buttons[2]
+    local choice=fly.buttons[fly.buttons[2].choice.draft and 3 or 2]
     assert(choice.choice.items[1]==key(4))
     call(choice,"OnMouseDown","LeftButton")
     bags[1]=key(8)
@@ -2841,13 +2883,13 @@ do
 end
 click("+ 新建套装")
 click("全不选")
-call(marker(11),"OnClick")
+togglePart(11)
 click("取消")
 assert(table.getn(E.db.sets)==2)
 click("+ 新建套装")
 local input=find(function(w) return w.kind=="EditBox" end)
 assert(input:IsVisible() and not r:IsVisible() and not button("穿戴"):IsVisible())
-assert(marker(1):IsVisible())
+assert(not marker(1):IsVisible() and marker(4):IsVisible())
 input:SetText("new")
 local firstIcon=find(function(w) return w.iconIndex==1 end)
 click("下页")
@@ -2870,14 +2912,14 @@ click("上页")
 call(firstIcon,"OnClick")
 click("确定")
 assert(third.name=="changed" and third.icon==1 and third.items==original and third.items[1]==key(4))
-call(marker(5),"OnClick")
+togglePart(5)
 click("保存")
 assert(third.items==original)
 call(setRow(rings),"OnClick","LeftButton")
 popup.OnAccept()
 assert(third.items==original and rings.items[1]==nil)
 call(setRow(third),"OnClick","LeftButton")
-call(marker(5),"OnClick")
+togglePart(5)
 click("保存")
 popup.OnAccept()
 assert(third.items[1]==key(1) and third.items[5]==nil and third.icon==1)

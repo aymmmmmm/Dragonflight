@@ -190,7 +190,7 @@ WoW 1.12 Lua 5.0 的 for-in 循环变量在 SetScript 闭包中捕获不可靠�
 
 ### 1.20 配方收藏 (本轮后续新增)
 
-右键配方行切换收藏，持久化到 `DFUI_CUR_PROFILE.TradeSkillFavorites[专业名][配方名]=true`（L413-435）。配方行左侧 8px ☆ 星标（`btn.favStar`，ReputationStar 纹理染金），详情区产物名右侧 ☆（`detailFavStar`）。
+右键配方行打开操作菜单，选择收藏或取消收藏，持久化到 `DFUI_CUR_PROFILE.TradeSkillFavorites[专业名][配方名]=true`（L413-435）。配方行左侧 8px ☆ 星标（`btn.favStar`，ReputationStar 纹理染金），详情区产物名右侧 ☆（`detailFavStar`）。
 
 **要点**: 收藏态在 `RebuildRecipeData` 中预计算进 `item.isFav`（L1187），渲染只读缓存；右键 OnClick 调 `ToggleFavorite` + `UpdateRecipeList`（走 Rebuild 刷新缓存）。
 

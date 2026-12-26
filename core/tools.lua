@@ -141,6 +141,14 @@ function DFUI.SetPanelDrag(frame,handle,onStop)
     HookScript(frame,"OnHide",stop)
 end
 
+-- Handle Alt links without first picking up the item (or buying it back).
+function DFUI.HandleAltItemLink(button,link)
+    if button=="LeftButton" and link and ChatFrameEditBox and ChatFrameEditBox:IsVisible()
+        and DFUI.Assist and DFUI.Assist.InsertEnUS and DFUI.Assist:IsEnabled("linkItemEnUS") then
+        DFUI.Assist.InsertEnUS(link,true)
+    end
+end
+
 -- Recycled buttons can change targets between mouse-down and release.
 -- Keep native/programmatic clicks that did not begin with a mouse press.
 function DFUI.GuardPanelPress(button, identity)

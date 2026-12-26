@@ -504,7 +504,7 @@ local function createEditor(parent,mask,updateSlots,done)
         if set then all:Hide() none:Hide() else all:Show() none:Show() end
         input:SetText(set and set.name or "")
         note:SetText(set and "仅修改名称和图标" or
-            "点击装备角标切换保存部位\n勾选的空位会在穿戴时清空")
+            "展开装备槽可忽略或恢复部位\n勾选的空位会在穿戴时清空")
         self:Show()
         input:SetFocus()
         input:HighlightText()
@@ -824,14 +824,14 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     end
     local popouts
     local function updateSlots()
-        if mode==GEAR and not editor:IsShown() then popouts:Show() else popouts:Hide() end
+        local editing=editor:IsShown()
+        local available=mode==GEAR and not (editing and editor.current)
+        if available then popouts:Show() else popouts:Hide() end
         for _,mark in ipairs(markers) do
-            if mode==GEAR and (selected or editor:IsShown()) and not (editor:IsShown() and editor.current) then
-                mark.icon:SetTexture(mask[mark.ignoreID] and "Interface\\Buttons\\UI-CheckBox-Check" or "Interface\\Buttons\\UI-GroupLoot-Pass-Up")
-                mark:SetSelected(mask[mark.ignoreID])
-                mark:Show()
+            if available and (selected or editing) and not mask[mark.ignoreID] then mark:Show()
             else mark:Hide() end
         end
+        popouts:RefreshDraft()
     end
     local action=DFUI.CreateActionButton
     local equip=action(inset,88,"穿戴",function()
@@ -845,6 +845,17 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         end
     end)
     save:SetPoint("BOTTOM",inset,"BOTTOM",47,12)
+    local function explainDisabled(b,title)
+        HookScript(b,"OnEnter",function()
+            if not b.dfDisabled then return end
+            local reason=E.job and "正在换装，请稍候。" or not selected and "请先选中一个套装。" or b.reason
+            if reason then hint(b,title,reason) end
+        end)
+        HookScript(b,"OnLeave",leave)
+        HookScript(b,"OnHide",leave)
+    end
+    explainDisabled(equip,"无法穿戴")
+    explainDisabled(save,"无法保存")
     equip:Hide()
     save:Hide()
     StaticPopupDialogs.DFUI_SAVE_EQUIPMENT_SET={text="用当前装备覆盖「%s」？\n已勾选的空位会在穿戴时清空。",button1="保存",button2="取消",
@@ -879,29 +890,32 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         refresh(saved)
     end)
     newButton=action(inset,180,"+ 新建套装",function() edit() end,25)
-    popouts=DFUI.CreateEquipmentFlyout(pane,editor)
+    popouts=DFUI.CreateEquipmentFlyout(pane,editor,function(id,toggle)
+        if not popouts:IsVisible() or not (selected or editor:IsShown()) then return end
+        if toggle then
+            pending=nil
+            mask[id]=not mask[id]
+            updateSlots()
+            if not editor:IsShown() then refresh() end
+        end
+        return mask[id],editor:IsShown() and editor or selected
+    end)
     note:SetPoint("BOTTOM",newButton,"TOP",0,4)
     newButton:Hide()
-    -- Keep the stock item buttons intact. Ignore markers only edit the draft.
+    -- Keep the stock item buttons intact. Ignored slots have passive markers.
     for id,name in ipairs(E.slots) do
         local slot=_G["Character"..name.."Slot"]
         if slot then
-            local mark=iconButton(pane,17)
+            local mark=CreateFrame("Frame",nil,pane)
             mark:SetFrameLevel(slot:GetFrameLevel()+2)
-            mark:SetPoint("TOPRIGHT",slot,"TOPRIGHT",2,2)
+            mark:SetPoint("TOPLEFT",slot,"TOPLEFT",0,0)
+            mark:SetWidth(17)
+            mark:SetHeight(17)
+            mark:EnableMouse(false)
             mark.ignoreID=id
-            mark:SetScript("OnEnter",function()
-                hint(this,slotLabels[this.ignoreID],mask[this.ignoreID] and "当前会保存，点击忽略此部位" or "当前已忽略，点击加入套装")
-            end)
-            mark:SetScript("OnLeave",leave)
-            mark:SetScript("OnHide",leave)
-            mark:SetScript("OnClick",function()
-                if E.job then return end
-                pending=nil
-                mask[this.ignoreID]=not mask[this.ignoreID]
-                updateSlots()
-                if not editor:IsShown() then refresh() end
-            end)
+            mark.icon=mark:CreateTexture(nil,"OVERLAY")
+            mark.icon:SetAllPoints(mark)
+            mark.icon:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
             mark:Hide()
             table.insert(markers,mark)
         end
@@ -1188,7 +1202,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         save:Hide()
         note.warning:SetHelp()
         if mode==GEAR then
-            note.help:SetHelp("装备管理器","按住 Alt 悬停装备槽可临时展开，点击槽旁箭头可固定展开。单击选中套装，双击穿戴，右键编辑名称和图标。点击保存更新套装内容，拖到动作条可创建或复用角色宏。")
+            note.help:SetHelp("装备管理器","按住 Alt 悬停装备槽可临时展开，点击槽旁箭头可固定展开。单击选中套装，双击穿戴，右键编辑名称和图标。在展开列表中忽略或恢复部位，点击保存更新套装内容，拖到动作条可创建或复用角色宏。")
         else note.help:SetHelp() end
         note:Hide()
         if mode==STATS then
@@ -1230,6 +1244,8 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             end
             equip:Show()
             save:Show()
+            equip.reason=current and current.lost>0 and "背包和身上缺少套装所需的装备。" or "已穿戴这套装备。"
+            save.reason="装备和保存部位均未变化。"
             equip:SetEnabledDF(not E.job and current and not current.active and current.lost==0)
             save:SetEnabledDF(not E.job and current and (not current.active or changed()))
             if data[1] then

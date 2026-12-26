@@ -132,7 +132,7 @@ local function hint(t,bag,slot)
 end
 
 local function consume(btn)
-    if not N:On(43) or not bagsOwned() or IsShiftKeyDown() or not btn or not btn.GetParent then return end
+    if not N:On(43) or not bagsOwned() or IsShiftKeyDown() or (IsControlKeyDown and IsControlKeyDown()) or (IsAltKeyDown and IsAltKeyDown()) or not btn or not btn.GetParent then return end
     local f=btn:GetParent()
     if not f or not f:IsVisible() or not (f.dfInventory or string.find(f:GetName() or "","^ContainerFrame%d+$")) then return end
     local trade,auction,browse,sell=context()
