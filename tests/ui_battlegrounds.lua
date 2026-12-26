@@ -292,6 +292,9 @@ local function show(slot)
     StaticPopup_Resize(d,pop)
     StaticPopup_Resize(d,pop)
     assert(d.height==104)
+    local timer=d.dfBGTimer
+    assert(timer.pt=="BOTTOMRIGHT" and timer.x==-16 and timer.y==42)
+    assert(timer.y>16+21 and d.height-timer.y-timer.height>16+9)
     return d
 end
 local a,c=show(1),show(3)

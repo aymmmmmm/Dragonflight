@@ -66,33 +66,38 @@ DFUI.Tweaks:Login(function()
         end
         if bind(t,"hilite") then t:SetBlendMode("ADD") t:SetAlpha(.55) end
     end
-    local function dialog(f)
+    local function dialog(f,compact)
         if not f or f.dfSmallMetal then return end
-        -- DialogBorderDarkTemplate uses 64-unit corners, no overhang and
-        -- seven-unit insets. Clip the straight inner runs on short dialogs
-        -- instead of shrinking the four diamonds with the height of the text.
-        local border=DFUI.ApplyDiamondMetalBorder(f,{cornerSize=64,overhang=0,levelOffset=0})
+        -- StaticPopup reserves 16 units. Older utility frames leave as little
+        -- as 8. Keep even the corner shadow (58/128) inside that smaller budget
+        -- without moving the frame, its hit rect or its neighbours.
+        local c=compact and 24 or 36
+        local overhang=compact and 3 or 0
+        local inset=compact and 2 or 7
+        local border=DFUI.ApplyDiamondMetalBorder(f,{cornerSize=c,overhang=overhang,levelOffset=0})
         f.dfSmallMetal=border
         local lastW,lastH
         local function fit()
-            local w=math.min(64,math.max(1,math.floor(((f:GetWidth() or 0)-1)/2)))
-            local h=math.min(64,math.max(1,math.floor(((f:GetHeight() or 0)-1)/2)))
+            -- Crop only the straight inner runs on very short windows.
+            local w=math.min(c,math.max(1,math.floor(((f:GetWidth() or 0)+2*overhang-1)/2)))
+            local h=math.min(c,math.max(1,math.floor(((f:GetHeight() or 0)+2*overhang-1)/2)))
             if lastW==w and lastH==h then return end
             lastW,lastH=w,h
+            local du,dv=w/c,h/c
             for k,t in pairs(border.corners) do
-                local u=(k=="tl" or k=="bl") and 0 or 1-w/64
-                local v=(k=="tl" or k=="tr") and 0 or 1-h/64
+                local u=(k=="tl" or k=="bl") and 0 or 1-du
+                local v=(k=="tl" or k=="tr") and 0 or 1-dv
                 size(t,w,h)
-                t:SetTexCoord(u,u+w/64,v,v+h/64)
+                t:SetTexCoord(u,u+du,v,v+dv)
             end
             local e=border.edges
-            e.top:SetHeight(h) e.top:SetTexCoord(0,1,0,h/64)
-            e.bot:SetHeight(h) e.bot:SetTexCoord(0,1,1-h/64,1)
-            e.left:SetWidth(w) e.left:SetTexCoord(0,w/64,0,1)
-            e.right:SetWidth(w) e.right:SetTexCoord(1-w/64,1,0,1)
+            e.top:SetHeight(h) e.top:SetTexCoord(0,1,0,dv)
+            e.bot:SetHeight(h) e.bot:SetTexCoord(0,1,1-dv,1)
+            e.left:SetWidth(w) e.left:SetTexCoord(0,du,0,1)
+            e.right:SetWidth(w) e.right:SetTexCoord(1-du,1,0,1)
         end
         f:SetBackdrop({bgFile=file("dark"),tile=true,tileSize=64,
-            insets={left=7,right=7,top=7,bottom=7}})
+            insets={left=inset,right=inset,top=inset,bottom=inset}})
         fit()
         HookScript(f,"OnSizeChanged",fit)
         regions(f,function(t,p)
@@ -319,8 +324,17 @@ DFUI.Tweaks:Login(function()
     for i=1,4 do
         local n="StaticPopup"..i
         if _G[n] then
-            dialog(_G[n])
-            bind(_G[n.."AlertIcon"],"alert")
+            local popup=_G[n]
+            dialog(popup)
+            -- The native 64x64 alert can be as tall as the whole prompt.
+            -- Its 420-wide layout leaves a 65-unit gutter before the text.
+            local alert=_G[n.."AlertIcon"]
+            if alert then
+                bind(alert,"alert")
+                size(alert,32,32)
+                alert:ClearAllPoints()
+                alert:SetPoint("LEFT",popup,"LEFT",22,-2)
+            end
             buttons(n.."Button1 "..n.."Button2 "..n.."Button3")
             for j=1,3 do
                 local b=_G[n.."Button"..j]
@@ -334,8 +348,18 @@ DFUI.Tweaks:Login(function()
                     end
                 end
             end
-            input(_G[n.."EditBox"])
-            input(_G[n.."WideEditBox"])
+            local edit,wide=_G[n.."EditBox"],_G[n.."WideEditBox"]
+            if input(edit) then edit:SetTextInsets(8,8,0,0) end
+            if input(wide) then
+                -- StaticPopup_Resize budgets the normal edit height even for
+                -- guild notes. Align the wide hit area with that same row.
+                wide:SetTextInsets(8,8,0,0)
+                if edit then
+                    wide:SetHeight(edit:GetHeight())
+                    wide:ClearAllPoints()
+                    wide:SetPoint("BOTTOM",popup,"BOTTOM",0,45)
+                end
+            end
         end
     end
     -- Reuse the native background region below both BACKGROUND font strings.
@@ -460,9 +484,14 @@ DFUI.Tweaks:Login(function()
     if StackSplitFrame then moneyFrame(StackSplitFrame) end
     if CoinPickupFrame then moneyFrame(CoinPickupFrame) end
     for name in string.gfind([[ColorPickerFrame OpacityFrame
-        RaidInfoFrame ScriptErrors LFTGroupReadyFrame LFTGroupReadyStatusFrame LFTRoleCheckFrame
+        RaidInfoFrame LFTGroupReadyFrame LFTGroupReadyStatusFrame LFTRoleCheckFrame
         TutorialFrame TicketStatusFrame GuildInfoFrame GuildControlPopupFrame StationeryPopupFrame]],"%S+") do
-        dialog(_G[name])
+        dialog(_G[name],true)
+    end
+    dialog(ScriptErrors)
+    -- The stock instance name has only four units on either side.
+    if LFTGroupReadyFrame and LFTGroupReadyFrameInstanceName then
+        LFTGroupReadyFrameInstanceName:SetWidth(LFTGroupReadyFrame:GetWidth()-20)
     end
     buttons([[StackSplitOkayButton StackSplitCancelButton CoinPickupOkayButton CoinPickupCancelButton
         ColorPickerOkayButton ColorPickerCancelButton ScriptErrorsButton TutorialFrameOkayButton
@@ -525,6 +554,7 @@ DFUI.Tweaks:Login(function()
     end
     if ScriptErrors and ScriptErrors_Message and ScriptErrorsButton then
         ScriptErrorsButton:SetHeight(21)
+        ScriptErrors_Message:SetWidth(ScriptErrors:GetWidth()-32)
         local scroll,body,detail
         local function restore()
             if scroll and scroll:IsShown() then
@@ -578,11 +608,30 @@ DFUI.Tweaks:Login(function()
             TicketStatusTime:SetWidth(width)
         end
     end
-    if TutorialFrameTitle and TutorialFrameText then
-        N:After(_G,"TutorialFrame_Update",function()
-            local height=textHeight(TutorialFrameTitle)+textHeight(TutorialFrameText)+50
+    if TutorialFrame and TutorialFrameTitle and TutorialFrameText then
+        -- The stock checkbox and OK button sit only 5 and 7 from the edge.
+        -- Leave a separate row for translated checkbox labels that wrap.
+        local function layoutTutorial()
+            local row=24
+            if TutorialFrameCheckboxText then
+                TutorialFrameCheckboxText:SetWidth(TutorialFrame:GetWidth()-10-24-6-76-10)
+                row=math.max(row,math.ceil(textHeight(TutorialFrameCheckboxText)))
+            end
+            local y=10+math.ceil((row-24)/2)
+            if TutorialFrameCheckButton then
+                TutorialFrameCheckButton:ClearAllPoints()
+                TutorialFrameCheckButton:SetPoint("BOTTOMLEFT",TutorialFrame,"BOTTOMLEFT",10,y)
+            end
+            if TutorialFrameOkayButton then
+                TutorialFrameOkayButton:ClearAllPoints()
+                TutorialFrameOkayButton:SetPoint("BOTTOMRIGHT",TutorialFrame,"BOTTOMRIGHT",-10,y+1)
+            end
+            -- Title at 9, text gap 2, row gap 6, bottom margin 10.
+            local height=textHeight(TutorialFrameTitle)+textHeight(TutorialFrameText)+27+row
             if height>TutorialFrame:GetHeight() then TutorialFrame:SetHeight(math.ceil(height)) end
-        end)
+        end
+        N:After(_G,"TutorialFrame_Update",layoutTutorial)
+        if TutorialFrame:IsShown() then layoutTutorial() end
     end
     checkbox(TutorialFrameCheckButton)
     for i=1,13 do checkbox(_G["GuildControlPopupFrameCheckbox"..i]) end
@@ -840,7 +889,7 @@ DFUI.Tweaks:Login(function()
     end
     watch()
     if QuestTimerFrame and QuestTimerHeader then
-        dialog(QuestTimerFrame)
+        dialog(QuestTimerFrame,true)
         if bind(QuestTimerHeader,"quest") then
             size(QuestTimerHeader,QuestTimerFrame:GetWidth(),38)
             QuestTimerHeader:ClearAllPoints()
@@ -1051,7 +1100,7 @@ DFUI.Tweaks:Login(function()
             ReadyCheckFrame.dfSmallReady=true
         end
         if GMSurveyFrame and not GMSurveyFrame.dfSmallMetal then
-            dialog(GMSurveyFrame)
+            dialog(GMSurveyFrame,true)
             buttons("GMSurveyCancelButton GMSurveySubmitButton")
             thumb(GMSurveyScrollFrameScrollBar,"scroll")
             thumb(GMSurveyCommentScrollFrameScrollBar,"scroll")

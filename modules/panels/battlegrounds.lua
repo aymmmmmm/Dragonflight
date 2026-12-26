@@ -301,8 +301,9 @@ local function invitations()
         if not timer then
             timer=CreateFrame("Frame",nil,dialog)
             dialog.dfBGTimer=timer
-            timer:SetPoint("BOTTOMLEFT",dialog,"BOTTOMLEFT",14,42)
-            timer:SetPoint("BOTTOMRIGHT",dialog,"BOTTOMRIGHT",-14,42)
+            -- Match the native popup's 16-unit inset, clear of the metal shadow.
+            timer:SetPoint("BOTTOMLEFT",dialog,"BOTTOMLEFT",16,42)
+            timer:SetPoint("BOTTOMRIGHT",dialog,"BOTTOMRIGHT",-16,42)
             timer:SetHeight(30)
             timer.bg=timer:CreateTexture(nil,"BACKGROUND")
             timer.bg:SetAllPoints(timer)

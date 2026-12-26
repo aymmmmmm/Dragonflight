@@ -101,7 +101,7 @@ GetInventoryAlertStatus=function(i) if broken and i==9 then return 4 end return 
 MAINHANDSLOT="Weapon"
 GetNumGuildMembers=function() return 8 end
 GetGuildRosterInfo=function(i) return "name",nil,nil,nil,nil,nil,nil,nil,i<3 end
-for n in string.gfind([[StaticPopup1 StaticPopup1EditBox StaticPopup1WideEditBox StackSplitFrame CoinPickupFrame
+for n in string.gfind([[StaticPopup1 StaticPopup2 StaticPopup3 StaticPopup4 StaticPopup1EditBox StaticPopup1WideEditBox StackSplitFrame CoinPickupFrame
     ColorPickerFrame OpacityFrame RaidInfoFrame ScriptErrors LFTGroupReadyFrame LFTGroupReadyStatusFrame
     LFTRoleCheckFrame DropDownList1Backdrop DropDownList1MenuBackdrop ChatMenu EmoteMenu LanguageMenu
     VoiceMacroMenu EBCMinimapDropdown ChatFrameEditBox QuestTimerFrame QuestWatchFrame GameTooltip
@@ -110,10 +110,26 @@ for n in string.gfind([[StaticPopup1 StaticPopup1EditBox StaticPopup1WideEditBox
     local f=CreateFrame("Frame",n,UIParent)
     f:SetWidth(300) f:SetHeight(88)
 end
+for i=1,4 do
+    local p=_G["StaticPopup"..i]
+    p:CreateTexture(p:GetName().."AlertIcon")
+end
+StaticPopup1EditBox.parent=StaticPopup1
+StaticPopup1EditBox:SetHeight(32)
+StaticPopup1WideEditBox:SetHeight(64)
+function StaticPopup1EditBox:SetFocus() self.focused=true end
+function StaticPopup1EditBox:SetMaxLetters(n) self.maxLetters=n end
+for _,key in ipairs({"CloseButton","MoneyFrame","MoneyInputFrame","ItemFrame"}) do
+    CreateFrame("Frame","StaticPopup1"..key,StaticPopup1)
+end
 local onClick=function() error("skin dispatched a click") end
 local popupText=StaticPopup1:CreateFontString("StaticPopup1Text","ARTWORK","GameFontHighlight")
 local button=CreateFrame("Button","StaticPopup1Button1",StaticPopup1)
 button:SetScript("OnClick",onClick)
+for i=1,3 do
+    local b=i==1 and button or CreateFrame("Button","StaticPopup1Button"..i,StaticPopup1)
+    function b:GetTextWidth() return 50 end
+end
 local chat=ChatFrameEditBox:CreateTexture("ChatFrameEditBoxLeft")
 ChatFrameEditBox.fontSize=14
 ChatFrameEditBox:SetHeight(32)
@@ -283,7 +299,13 @@ function GetNumSavedInstances() return 2 end
 function GetSavedInstanceInfo(i) return "name",i,resets[i] end
 function RaidInfoFrame_Update() return 7 end
 function TutorialFrame_Update() TutorialFrame:SetHeight(88) end
-TicketStatusFrame:SetWidth(208)
+TicketStatusFrame:SetWidth(208) TicketStatusFrame:SetHeight(52)
+TutorialFrame:SetWidth(230)
+CreateFrame("Button","TutorialFrameOkayButton",TutorialFrame)
+TutorialFrame:CreateFontString("TutorialFrameCheckboxText","ARTWORK","GameFontNormalSmall")
+LFTGroupReadyFrame:SetWidth(308)
+LFTGroupReadyFrame:CreateFontString("LFTGroupReadyFrameInstanceName","ARTWORK","GameFontNormalLarge")
+ScriptErrors:SetWidth(384)
 TutorialFrameAlertButton1.normal:SetTexCoord(0,34/64,0,44/64)
 local oldLogin=DFUI.Tweaks.Login
 local login
@@ -299,40 +321,164 @@ end
 assert(button:GetHeight()==21)
 asset(button.pushed,"push") asset(button.disabledArt,"disabled") asset(button.highlight,"over")
 StaticPopup1:SetHeight(138) call(StaticPopup1,"OnSizeChanged")
-assert(StaticPopup1.back.insets.left==7 and StaticPopup1.dfSmallMetal.corners.tl:GetWidth()==64)
-StaticPopup1:SetHeight(88) call(StaticPopup1,"OnSizeChanged")
+assert(StaticPopup1.back.insets.left==7 and StaticPopup1.dfSmallMetal.corners.tl:GetWidth()==36)
+StaticPopup1:SetHeight(68) call(StaticPopup1,"OnSizeChanged")
 local corner=StaticPopup1.dfSmallMetal.corners.tl
-assert(corner:GetWidth()==64 and corner:GetHeight()==43 and corner.uv[4]==43/64)
-assert(StaticPopup1.dfSmallMetal.edges.bot.uv[3]==1-43/64 and StaticPopup1.back.insets.bottom==7)
+assert(corner:GetWidth()==36 and corner:GetHeight()==33 and corner.uv[4]==33/36)
+assert(StaticPopup1.dfSmallMetal.edges.bot.uv[3]==1-33/36 and StaticPopup1.back.insets.bottom==7)
+local function checkPopupBorders(lineHeight)
+    for i=1,4 do
+        local p=_G["StaticPopup"..i]
+        local border=p.dfSmallMetal
+        local height=32+lineHeight+8+21
+        p:SetHeight(height)
+        local alert=_G[p:GetName().."AlertIcon"]
+        asset(alert,"alert")
+        assert(alert.anchorTarget==p and alert.x==22 and alert:GetWidth()==32 and alert:GetHeight()==32)
+        assert(36*53/128<16 and (height-32)/2-math.abs(alert.y)>=16)
+        for _,kind in ipairs({"CAMP","QUIT","CONFIRM_BATTLEFIELD_ENTRY","DELETE_ITEM","DELETE_GOOD_ITEM","LOOT_BIND"}) do
+            p.which=kind
+            call(p,"OnSizeChanged")
+            local c=36
+            local h=math.min(c,math.floor((height-1)/2))
+            assert(p:GetHeight()==height and p:GetWidth()==300)
+            for _,t in pairs(border.corners) do
+                assert(t:GetHeight()==h and t:GetWidth()==c)
+            end
+            assert(border.edges.top:GetHeight()==h and border.edges.bot:GetHeight()==h)
+            assert(border.edges.top.uv[4]==h/c and border.edges.bot.uv[3]==1-h/c)
+            assert(border.edges.left:GetWidth()==c and border.edges.right:GetWidth()==c)
+        end
+        p.which=nil
+        p:SetHeight(88) call(p,"OnSizeChanged")
+    end
+end
+local function checkUtilityBorders()
+    for _,f in ipairs({ColorPickerFrame,OpacityFrame,RaidInfoFrame,LFTGroupReadyFrame,
+        LFTGroupReadyStatusFrame,LFTRoleCheckFrame,TutorialFrame,TicketStatusFrame,
+        GuildInfoFrame,GuildControlPopupFrame,StationeryPopupFrame,QuestTimerFrame,GMSurveyFrame}) do
+        local tl=f.dfSmallMetal.corners.tl
+        assert(tl:GetWidth()==24 and tl.x==-3 and tl.y==3 and f.back.insets.top==2,f:GetName())
+        assert(tl:GetWidth()*58/128+tl.x<8,f:GetName())
+    end
+    -- The client resizes a ticket to the measured title plus 20 on survey.
+    local f=TicketStatusFrame
+    for _,height in ipairs({32,41,52,78,32,52}) do
+        f:SetHeight(height) call(f,"OnSizeChanged")
+        local metal=f.dfSmallMetal
+        local h=metal.corners.tl:GetHeight()
+        assert(h==math.min(24,math.floor((height+6-1)/2)))
+        assert(metal.edges.top.uv[4]==h/24 and metal.edges.bot.uv[3]==1-h/24)
+        assert(2*h<height+6)
+    end
+end
+checkPopupBorders(10)
 local popupSource=io.open(stock.."/StaticPopup.lua","r")
 if popupSource then
     local script=popupSource:read("*a") popupSource:close()
-    local function section(a,b)
-        local i=assert(string.find(script,a,1,true))
-        return string.sub(script,i,assert(string.find(script,b,i+1,true))-1)
-    end
-    local scope={StaticPopupDialogs={},CAMP_TIMER="%d seconds",CANCEL="cancel",
-        ceil=math.ceil,GetText=function() return "s" end}
+    local scope={CAMP_TIMER="%d seconds",QUIT_TIMER="%d seconds",QUIT_NOW="quit",CANCEL="cancel",
+        REMOVE_GUILDMEMBER_LABEL="%s",ceil=math.ceil,GetText=function() return "s" end}
     setmetatable(scope,{__index=_G})
-    local run=assert(loadstring(section('StaticPopupDialogs["CAMP"]','StaticPopupDialogs["QUIT"]')..
-        section("function StaticPopup_Resize(","function StaticPopup_Show(")..
-        section("function StaticPopup_OnUpdate(","function StaticPopup_EditBoxOnEnterPressed(")))
+    local run=assert(loadstring(script))
     setfenv(run,scope) run()
     local camp=scope.StaticPopupDialogs.CAMP
     assert(camp.timeout==20 and camp.button1=="cancel" and not camp.button2)
     local cancel=0
     scope.CancelLogout=function() cancel=cancel+1 end
     local p=StaticPopup1
-    p.which="CAMP" p.timeleft=20
-    popupText:SetText("20 seconds") popupText:SetHeight(15)
-    scope.StaticPopup_Resize(p,"CAMP") call(p,"OnSizeChanged")
-    scope.StaticPopup_OnUpdate(p,1)
-    assert(popupText:GetText()=="19 seconds" and p:GetWidth()==320 and p:GetHeight()==76)
-    assert(corner:GetHeight()==37 and corner.uv[4]==37/64 and corner:GetWidth()==64)
-    camp.OnAccept() assert(cancel==1)
+    local quit=scope.StaticPopupDialogs.QUIT
+    assert(quit.timeout==20 and quit.button1=="quit" and quit.button2=="cancel")
+    for _,kind in ipairs({"CAMP","QUIT"}) do
+        p.which=kind p.timeleft=20
+        popupText:SetText("20 seconds") popupText:SetHeight(15)
+        scope.StaticPopup_Resize(p,kind) call(p,"OnSizeChanged")
+        for _,seconds in ipairs({19,10,1}) do
+            scope.StaticPopup_OnUpdate(p,p.timeleft-seconds)
+            assert(popupText:GetText()==seconds.." seconds" and p:GetWidth()==320 and p:GetHeight()==76)
+            assert(corner:GetHeight()==36 and corner.uv[4]==1 and corner:GetWidth()==36)
+        end
+        if kind=="CAMP" then camp.OnAccept() assert(cancel==1) end
+    end
+    -- Exercise the client sizing code for every local definition. No dialog
+    -- handler is invoked during enumeration. Include add-on layout flags too.
+    local total,alerts=0,0
+    local function checkSize(kind,info)
+        for _,lines in ipairs({1,4}) do
+            local h=lines*15
+            popupText:SetHeight(h)
+            p.which=kind p.maxHeightSoFar=nil p.maxWidthSoFar=nil
+            scope.StaticPopup_Resize(p,kind) call(p,"OnSizeChanged")
+            local w=p:GetWidth()
+            assert(p:GetHeight()-16-button:GetHeight()>=16+h+8,kind)
+            assert(p.dfSmallMetal.edges.top:GetHeight()<=36 and corner:GetWidth()==36,kind)
+            if info.showAlert then
+                local a=StaticPopup1AlertIcon
+                assert(a.x+a:GetWidth()<(w-290)/2,kind)
+                assert((p:GetHeight()-a:GetHeight())/2-math.abs(a.y)>=16,kind)
+            end
+            if info.hasWideEditBox then
+                local wide=StaticPopup1WideEditBox
+                assert(wide.y>=16+button:GetHeight()+8 and p:GetHeight()-wide.y-wide:GetHeight()>=16+h+8)
+            end
+        end
+    end
+    for kind,info in pairs(scope.StaticPopupDialogs) do
+        total=total+1
+        if info.showAlert then alerts=alerts+1 end
+        checkSize(kind,info)
+    end
+    -- Same two-button layout as the add-on's confirmations, without calling
+    -- the actual profile, equipment, mail or social callbacks.
+    for _,kind in ipairs({"DFUI_DELETE_OUTFIT","DFUI_SAVE_EQUIPMENT_SET","DFUI_PROFILE_ACTION",
+        "DFUI_SEND_MAIL_BATCH","DFUI_SOCIAL_CONFIRM"}) do
+        scope.StaticPopupDialogs[kind]={button1="yes",button2="no"}
+        checkSize(kind,scope.StaticPopupDialogs[kind])
+    end
+    for _,flag in ipairs({"button3","hasItemFrame","hasMoneyInputFrame"}) do
+        scope.StaticPopupDialogs.TEST={[flag]=1}
+        checkSize("TEST",scope.StaticPopupDialogs.TEST)
+    end
+    assert(total>0 and alerts>0)
+    log("PASS: native popup sizing",total,"definitions",alerts,"alerts")
+    -- Reuse one slot for ordinary and typed destruction. Only simulate
+    -- the text-change gate. Fail immediately on a destructive action.
+    scope.DeleteCursorItem=onClick
+    scope.UnitIsDeadOrGhost=noop scope.InCinematic=noop scope.PlaySound=noop
+    scope.tContains=function() return false end
+    scope.tinsert=table.insert scope.getn=table.getn
+    scope.format=string.format scope.strupper=string.upper
+    scope.DELETE_ITEM_CONFIRM_STRING="DELETE"
+    for i=1,4 do _G["StaticPopup"..i]:Hide() end
+    for _,kind in ipairs({"DELETE_ITEM","DELETE_GOOD_ITEM","LOOT_BIND"}) do
+        local info=scope.StaticPopupDialogs[kind]
+        info.text="Confirm %s?" info.button1="Yes" info.button2="No"
+        scope.StaticPopup_DisplayedFrames={}
+        popupText:SetHeight(15)
+        assert(scope.StaticPopup_Show(kind,"item")==p)
+        call(p,"OnSizeChanged")
+        assert(button.y==16 and button:GetScript("OnClick")==onClick)
+        assert((not not StaticPopup1AlertIcon:IsShown())==(not not info.showAlert))
+        if kind=="DELETE_GOOD_ITEM" then
+            local edit=StaticPopup1EditBox
+            assert(edit:IsShown() and not StaticPopup1WideEditBox:IsShown())
+            scope.this=p scope.StaticPopup_OnShow()
+            assert(button.disabled and edit.focused)
+            scope.this=edit
+            edit:SetText("wrong") scope.StaticPopup_EditBoxOnTextChanged() assert(button.disabled)
+            edit:SetText("delete") scope.StaticPopup_EditBoxOnTextChanged() assert(not button.disabled)
+            edit:SetText("") scope.StaticPopup_EditBoxOnTextChanged() assert(button.disabled)
+        else
+            assert(not StaticPopup1EditBox:IsShown())
+        end
+        p:Hide()
+    end
+    assert(not StaticPopup1AlertIcon:IsShown())
+    log("PASS: DELETE_ITEM, DELETE_GOOD_ITEM input gate, LOOT_BIND slot reuse")
+    p:Show()
     p.which=nil p.timeleft=nil p.maxHeightSoFar=nil p.maxWidthSoFar=nil
+    p.data=nil
     p:SetWidth(300) p:SetHeight(88) call(p,"OnSizeChanged")
-    log("PASS: CAMP 20 to 19, cancel, original resize and cropped diamond UV")
+    log("PASS: CAMP and QUIT 20/19/10/1, CAMP cancel, native size, 36-unit corners and slot reuse")
 end
 asset(StackSplitLeftButton.disabledArt,"leftOff") asset(CoinPickupRightButton.pushed,"rightDown")
 asset(OpacityFrameSlider.thumb,"slider") assert(OpacitySliderFrame.thumb:GetWidth()==32)
@@ -364,7 +510,16 @@ assert(QuestTimer1Text.jv=="MIDDLE" and QuestTimerHeader:GetHeight()==38)
 assert(GameTooltip.dfSmallTip and ShoppingTooltip2.dfSmallTip and DFUICompareTooltip2.dfSmallTip)
 assert(AlwaysUpFrame1.dfSmallScore)
 TutorialFrameTitle.fontSize=50 TutorialFrame_Update()
-assert(TutorialFrame:GetHeight()==112 and TutorialFrameAlertButton1.normal.uv[2]==34/64)
+assert(TutorialFrame:GetHeight()==113 and TutorialFrameAlertButton1.normal.uv[2]==34/64)
+assert(TutorialFrameCheckButton.x==10 and TutorialFrameCheckButton.y==10)
+assert(TutorialFrameOkayButton.x==-10 and TutorialFrameOkayButton.y==11)
+assert(TutorialFrameCheckboxText:GetWidth()==104)
+TutorialFrameCheckboxText.fontSize=44 TutorialFrame_Update()
+assert(TutorialFrame:GetHeight()==133 and TutorialFrameCheckButton.y==20 and TutorialFrameOkayButton.y==21)
+TutorialFrameCheckboxText.fontSize=12 TutorialFrameTitle.fontSize=12 TutorialFrame_Update()
+assert(TutorialFrame:GetHeight()==88 and TutorialFrameCheckButton.y==10)
+assert(ScriptErrors_Message:GetWidth()==352 and ScriptErrors.dfSmallMetal.corners.tl:GetWidth()==36)
+assert(LFTGroupReadyFrameInstanceName:GetWidth()==288)
 assert(TicketStatusTime:GetWidth()==160 and TicketStatusTitleText:GetWidth()==160)
 asset(GuildInfoSaveButton.normal,"btn") asset(GuildControlPopupFrameCheckbox1.checked,"check")
 assert(GuildControlPopupFrameEditBox.dfSmallInput and GuildControlPopupFrameEditBox.insets[1]==8)
@@ -610,9 +765,10 @@ end
 assert(DropDownList1MenuBackdrop.dfSmallMenu and EBCMinimapDropdown.dfSmallMenu and ChatMenu.dfSmallMenu)
 assert(DFUICompareTooltip1.edge[3]==.8 and ItemRefTooltip.back.edgeFile)
 local url=CreateFrame("Frame","DFUI_URLCopyDialog")
+url:SetWidth(350) url:SetHeight(80)
 url.editBox=CreateFrame("EditBox",nil,url)
 DFUI.StyleSmallURL(url)
-assert(url.dfSmallMetal and url.editBox.dfSmallInput and url.editBox.insets[1]==8)
+assert(url.dfSmallMetal.edges.top:GetHeight()==36 and url.editBox.dfSmallInput and url.editBox.insets[1]==8)
 local ready=CreateFrame("Frame","ReadyCheckFrame")
 CreateFrame("Button","ReadyCheckFrameYesButton",ready)
 CreateFrame("Button","ReadyCheckFrameNoButton",ready)
@@ -622,6 +778,7 @@ CreateFrame("Texture","BattlefieldMinimapCorner")
 local back=ready:CreateTexture()
 back:SetTexture("Interface\\RaidFrame\\UI-ReadyCheckFrame")
 CreateFrame("Frame","GMSurveyFrame")
+GMSurveyFrame:SetWidth(645) GMSurveyFrame:SetHeight(562)
 CreateFrame("Texture","BattlefieldMinimapBackground")
 local count=table.getn(made)
 for i=1,count do
@@ -747,6 +904,8 @@ dofile("tests/panel_matrix.lua")(log,"small-windows",function(w)
     verify()
     splitTest()
     local h=DFUI.tools.ScaledSize(14)
+    checkPopupBorders(h)
+    checkUtilityBorders()
     edit.fontSize=h
     edit:SetWidth(math.floor(w/2))
     header:SetFont("chat-test",h)
