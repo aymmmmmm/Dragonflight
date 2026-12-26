@@ -86,6 +86,35 @@ local login,save=nil,DFUI.Tweaks.Login
 DFUI.Tweaks.Login=function(self,fn) login=fn end
 dofile("modules/panels/largewindows.lua")
 DFUI.Tweaks.Login=save
+-- Sample native art before login, including the normally hidden tab textures.
+local native,art={},{}
+local function keep(t)
+    art[t]={path=t.path,hidden=t.hidden,layer=t.layer}
+end
+for _,name in ipairs({"OptionsFrame","ShopFrame","ShopDressUpFrame","AuctionFrame","AuctionDressUpFrame",
+    "AuctionFrameBrowse","AuctionFrameBid","AuctionFrameAuctions"}) do
+    local panel=widgets[name]
+    native[name]=table.getn(panel.parts)
+    for _,part in ipairs(panel.parts) do keep(part) end
+end
+for _,name in ipairs({"OptionsFrameOkay","OptionsFrameCancel","ShopFrameClaimButton",
+    "ShopDressUpFrameResetButton","ShopDressUpFrameUndressButton","AuctionDressUpFrameResetButton",
+    "BrowseSearchButton","BidBidButton","AuctionsCreateAuctionButton"}) do
+    local b=CreateFrame("Button",name)
+    local t=b:CreateTexture()
+    t:SetTexture("Interface\\Buttons\\UI-Panel-Button-Up")
+    function b:GetNormalTexture() return t end
+    keep(t)
+end
+local function verifyNative()
+    for name,count in pairs(native) do
+        local panel=widgets[name]
+        assert(not panel.dfLargeArt and not panel.dfLargeHook and table.getn(panel.parts)==count,name)
+    end
+    for t,orig in pairs(art) do
+        assert(t.path==orig.path and t.hidden==orig.hidden and t.layer==orig.layer and not t.uv,orig.path)
+    end
+end
 local first=table.getn(created)
 if arg[4]=="hidden" or arg[4]=="failed" then
     local calls={}
@@ -132,9 +161,10 @@ if arg[4]=="hidden" or arg[4]=="failed" then
         if row[1]~=f then
             open(row[1])
             assert(calls[row[1]]==1,name)
-            assert(row[1].dfLargeArt,name)
+            if not native[name] then assert(row[1].dfLargeArt,name) end
         end
     end
+    verifyNative()
     log("PASS: hidden windows, native callbacks and atomic bank slots",arg[4],table.getn(created)-first)
     return
 end
@@ -142,25 +172,26 @@ DFUI.tempDB.Ui.enabled=false login()
 assert(table.getn(created)==first and not loader)
 DFUI.tempDB.Ui.enabled=true
 if late then AuctionFrame=nil AuctionDressUpFrame=nil end
-local top=OptionsFrameTopLeft.path
-OptionsFrameTopLeft.path="custom"
-ShopFrame:SetWidth(710)
+local top=PetStableFrameBottomLeft.path
+PetStableFrameBottomLeft.path="custom"
+CustomMerchantFrame:SetWidth(390)
 -- Simulate missing atlases for all panels, including the borderless barber.
 broken=".tga"
 login()
-assert(not OptionsFrame.dfLargeArt and not ShopFrame.dfLargeArt)
+verifyNative()
+assert(not CustomMerchantFrame.dfLargeArt)
 assert(not PetStableFrame.dfLargeArt and not PetStableFrameBottomLeft.hidden)
 assert(not join.dfLargeArt and not normal.uv)
 for i=first+1,table.getn(created) do assert(created[i].hidden) end
-OptionsFrameTopLeft.path=top
-ShopFrame:SetWidth(700)
+PetStableFrameBottomLeft.path=top
+CustomMerchantFrame:SetWidth(384)
 broken=nil
 login()
 if late then
-    assert(loader)
-    AuctionFrame=widgets.AuctionFrame AuctionDressUpFrame=widgets.AuctionDressUpFrame
+    assert(loader and not loader.removed)
     call(loader,"OnEvent","Other")
-    assert(not AuctionFrame.dfLargeArt and not loader.removed)
+    assert(not loader.removed)
+    AuctionFrame=widgets.AuctionFrame AuctionDressUpFrame=widgets.AuctionDressUpFrame
     call(loader,"OnEvent","Blizzard_AuctionUI")
     assert(loader.removed)
 else assert(not loader) end
@@ -169,10 +200,13 @@ login()
 assert(total==table.getn(created))
 local count=0
 for name,r in pairs(roots) do
-    assert(r[1].dfLargeArt,name)
-    count=count+1
+    if not native[name] then
+        assert(r[1].dfLargeArt,name)
+        count=count+1
+    end
 end
-assert(count==13)
+assert(count==8)
+verifyNative()
 assert(normal.uv and not private.hidden and private.path=="OtherAddon/Shop")
 assert(not TransmogFrameRaceBackground.hidden and not TransmogFrameSplash.hidden)
 assert(not AuctionDressUpBackgroundTop.hidden and not AuctionDressUpBackgroundBot.hidden)
@@ -182,8 +216,8 @@ for _,t in ipairs(GuildBankFrameSlots.parts) do
 end
 assert(GuildBankFrameSlotsBagCol7.hidden and bags==98)
 assert(PetStableFramePortrait.layer=="BORDER" and not PetStableFramePortrait.hidden)
-assert(ShopDressUpBorder.hidden and AuctionFrameTopLeft.hidden)
-assert(AuctionFrameTab2Left.uv and AuctionFrameTab2LeftDisabled.uv and AuctionFrameTab2LeftDisabled.hidden)
+assert(not ShopDressUpBorder.hidden and not AuctionFrameTopLeft.hidden)
+assert(not AuctionFrameTab2Left.uv and not AuctionFrameTab2LeftDisabled.uv and AuctionFrameTab2LeftDisabled.hidden)
 assert(GuildBankFrameTab3Middle.uv and GuildBankFrameTab3RightDisabled.hidden)
 assert(texture==LFTFrameRole2Icon and texture.uv and texture.desaturated and ArenaQueueFrameButton3Highlight.uv)
 local function stock(path,start,stop,prefix)
@@ -214,6 +248,7 @@ LFTFrameRole2=CreateFrame("Button","LFTFrameRole2")
 LFTFrameRole2CheckButton=CreateFrame("CheckButton")
 function texture:SetDesaturated(off) self.desaturated=off end
 local function verify()
+    assert(not ShopDressUpBorder.hidden and not ShopFrame.dfLargeArt)
     popup=nil this=claim ShopFrame_Claim()
     assert(popup[1]=="SHOP_CONFIRMATION" and popup[2]==claim.name and popup[3]==claim.price)
     CustomMerchantFrame.page=1 CustomMerchantNextPageButton_OnClick() assert(refresh==2)
@@ -232,7 +267,12 @@ local function verify()
     end
     for i,tab in ipairs({AuctionFrameBrowse,AuctionFrameBid,AuctionFrameAuctions}) do
         AuctionFrameTab_OnClick(i)
-        assert(AuctionFrame.tab==i and tab:IsShown() and AuctionFrameTopLeft.hidden)
+        assert(AuctionFrame.tab==i and tab:IsShown())
+        local prefix="Interface\\AuctionFrame\\UI-AuctionFrame-"..({"Browse","Bid","Auction"})[i].."-"
+        for _,suffix in ipairs({"TopLeft","Top","TopRight","BotLeft","Bot","BotRight"}) do
+            local t=_G["AuctionFrame"..suffix]
+            assert(t:IsShown() and t.path==prefix..suffix and not t.uv,suffix)
+        end
     end
     for _,b in ipairs({ArenaQueueFrameButton1,ArenaQueueFrameSkirmishButton,ArenaQueueFrameButton3}) do
         this=b ArenaQueueButton_OnClick()
@@ -248,4 +288,4 @@ local function verify()
     end
 end
 dofile("tests/panel_matrix.lua")(log,"large-windows",verify)
-log("PASS: 13 frames",GetLocale(),DFUI_TEST_TOC,arg[3])
+log("PASS: 8 skins, incomplete auction fallback, native shop, previews and options",GetLocale(),DFUI_TEST_TOC,arg[3])
