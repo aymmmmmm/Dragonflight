@@ -526,9 +526,10 @@ local function sidebarTab(parent,name,index,icon)
         -- The player model may not be ready when the module loads. Keep the
         -- class art behind the portrait until the client supplies its texture.
         b.icon=b:CreateTexture(nil,"ARTWORK")
-        b.icon:SetWidth(33)
-        b.icon:SetHeight(35)
-        b.icon:SetPoint("BOTTOM",b,"BOTTOM",1,-2)
+        -- PaperDollSidebarTab1 overrides the template so the portrait ends at the mask.
+        b.icon:SetWidth(29)
+        b.icon:SetHeight(31)
+        b.icon:SetPoint("BOTTOM",b,"BOTTOM",1,0)
         local _,class=UnitClass("player")
         local coords=DFUI_CLASS_ICON_COORDS[class]
         if coords then
@@ -603,6 +604,9 @@ end
 
 local STATS,TITLES,GEAR=1,2,3
 local STAT_HEIGHT=HEIGHT-64-4-12
+-- The tab art and the inset border extend 3 units into the pane.
+local TITLE_TOP,TITLE_HEIGHT=5,32
+local TITLE_LIST_TOP=TITLE_TOP+TITLE_HEIGHT+1
 
 local statTitles={itemLevel="物品等级",primary="属性",combat="强化属性"}
 
@@ -734,24 +738,19 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     local selected,mask,pending=nil,{},nil
     local title=label(inset,"groupTitle")
     pane.dfHeading=title
-    title:SetPoint("TOP",inset,"TOP",0,-7)
-    local titleArt=inset:CreateTexture(nil,"BORDER")
-    titleArt:SetTexture(DOLL.."title.tga")
-    titleArt:SetWidth(169)
-    titleArt:SetHeight(32)
-    titleArt:SetPoint("CENTER",title,"CENTER",0,0)
+    local titleArt=sprite(inset,"BORDER","title",169,TITLE_HEIGHT,"TOP","TOP",0,-TITLE_TOP)
     local titles={}
     local fallback=CreateFrame("Frame",nil,inset)
     fallback:SetAllPoints(inset)
     fallback:Hide()
     local fallbackText=label(fallback,"note")
-    fallbackText:SetPoint("TOP",fallback,"TOP",0,-38)
+    fallbackText:SetPoint("TOP",fallback,"TOP",0,-TITLE_LIST_TOP-4)
     fallbackText:SetText("暂无可选称号")
     local dropdown=PaperDollFrameTitlesDropdown
     if dropdown then
         dropdown:SetParent(fallback)
         dropdown:ClearAllPoints()
-        dropdown:SetPoint("TOP",fallback,"TOP",0,-34)
+        dropdown:SetPoint("TOP",fallback,"TOP",0,-TITLE_LIST_TOP)
         HookScript(dropdown,"OnShow",function() fallbackText:Hide() end)
         HookScript(dropdown,"OnHide",function() fallbackText:Show() end)
     end
@@ -1070,7 +1069,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         local off=offsets[mode]
         local height=mode==STATS and STAT_HEIGHT or (mode==TITLES and 308 or 264)
         list:ClearAllPoints()
-        list:SetPoint("TOPLEFT",inset,"TOPLEFT",7,mode==STATS and -5 or (mode==TITLES and -31 or -6))
+        list:SetPoint("TOPLEFT",inset,"TOPLEFT",7,mode==STATS and -5 or (mode==TITLES and -TITLE_LIST_TOP or -6))
         list:SetHeight(height)
         local used,full=0,false
         if mode==STATS and off>0 then list.topShadow:Show() else list.topShadow:Hide() end
@@ -1254,6 +1253,9 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     end
     local function selectPage(page)
         mode=page
+        title:ClearAllPoints()
+        if mode==TITLES then title:SetPoint("CENTER",titleArt,"CENTER",0,0)
+        else title:SetPoint("TOP",inset,"TOP",0,-7) end
         choose(nil)
         editor:Hide()
         for i,tab in ipairs(tabs) do tab:SetSelected(mode==i) end

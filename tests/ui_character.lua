@@ -1788,7 +1788,15 @@ do
     local tab=button("属性")
     assert(tab.classIcon:IsShown() and tab.classIcon.texture==DFUI:GetInfoOrCons("tex").."ui\\UI-Classes-Circles.tga")
     assert(tab.classIcon.uv[1]==.25 and tab.classIcon.uv[2]==.49609375)
-    assert(tab.icon.width==33 and tab.icon.height==35 and tab.icon.x==1 and tab.icon.y==-2)
+    -- The portrait has no transparent padding below it, unlike the two atlas icons.
+    assert(tab.width==33 and tab.height==35 and tab.classIcon.allPoints==tab.icon)
+    assert(tab.icon.width==29 and tab.icon.height==31 and tab.icon.x==1 and tab.icon.y==0,
+        "player portrait must fit above the sidebar seam")
+    assert(tab.icon.anchor=="BOTTOM" and tab.icon.relativeTo==tab and tab.icon.relativePoint=="BOTTOM")
+    for _,name in ipairs({"称号","装备管理器"}) do
+        local icon=button(name).icon
+        assert(icon.width==33 and icon.height==35 and icon.x==1 and icon.y==-2)
+    end
     assert(tab.PLAYER_ENTERING_WORLD and tab.UNIT_PORTRAIT_UPDATE)
     event="PLAYER_ENTERING_WORLD"
     call(tab,"OnEvent")
@@ -2517,7 +2525,25 @@ function Outfitter_IsInitialized() return true end
 function Outfitter_GetCategoryOrder() error("native list should not mix in Outfitter") end
 click("称号")
 assert(not button("称号").mask:IsShown() and button("属性").mask:IsShown())
+assert(button("属性").icon.y==button("属性").mask.y and button("属性").icon.texture=="player portrait")
 assert(PaperDollFrameTitlesDropdown:IsVisible() and not strength:IsVisible())
+do
+    local heading,inset=pane.dfHeading,list.parent
+    local art=find(function(w) return w.parent==inset and w.texture==doll.."title.tga" end)
+    local tab=button("称号")
+    local tabBottom=-tab.parent.y-tab.y-tab.bg.y
+    assert(art.anchor=="TOP" and art.relativeTo==inset and art.relativePoint=="TOP",
+        "title backing must not follow font height")
+    assert(art:IsVisible() and -art.y>=math.max(tabBottom,inset.edges.top.height)+2,
+        "title backing intersects sidebar tabs or inset border")
+    assert(heading.relativeTo==art and heading.anchor=="CENTER" and heading.relativePoint=="CENTER")
+    assert(-list.y>=-art.y+art.height+1 and list.height==14*22 and -list.y+list.height<=356)
+    assert(PaperDollFrameTitlesDropdown.y<=list.y)
+    click("属性")
+    assert(not art:IsShown() and heading.relativeTo==inset and heading.y==-7 and list.y==-5)
+    click("称号")
+    assert(art:IsVisible() and heading.relativeTo==art and list.y==-38 and PaperDollFrameTitlesDropdown:IsVisible())
+end
 local chosen
 function TitlesDropDown_ChangeTitle(id) chosen=id end
 PVP_MEDAL11="幸存者"
@@ -2560,12 +2586,15 @@ assert(not pane:IsVisible())
 call(toggle,"OnClick")
 call(pane,"OnShow")
 assert(noTitle.selection:IsShown() and noTitle:IsVisible())
+assert(list.y==-38 and find(function(w) return w.data and w.data.titleID=="13" and w:IsVisible() end).y==-13*22)
 drag(1)
 assert(find(function(w) return w.data and w.data.titleID=="20" and w:IsVisible() end))
 checkSidebarSpacing()
 click("装备管理器")
 checkSidebarSpacing()
+assert(pane.dfHeading.relativeTo==list.parent and pane.dfHeading.y==-7 and list.y==-6)
 assert(button("属性").mask:IsShown() and not button("装备管理器").mask:IsShown())
+assert(button("属性").icon.y==button("属性").mask.y and button("属性").icon.height==31)
 assert(not list.topShadow:IsShown() and not list.bottomShadow:IsShown())
 log("PASS character: CommonIcons controls, three masked tabs, native titles and acknowledgement, stats and shadows")
 do
