@@ -2019,13 +2019,12 @@ DFUI:NewMod("Social", 5, function()
                 else changeFilter() end
                 guildSearch:ClearFocus()
             end)
-            local toggle=box(guildInset,"DFUI_GuildMode",357,503,88,27)
-            place(toggle.label,toggle,4,0,62,27)
-            arrowFor(toggle,71)
             mute(GuildFrameGuildListToggleButton)
-            toggle:SetScript("OnClick",function()
+            local toggle=DFUI.CreateActionButton(guildInset,88,"玩家状态",function()
                 if GuildFrameGuildListToggleButton then GuildFrameGuildListToggleButton:Click() end
-            end)
+            end,27)
+            toggle:SetPoint("TOPLEFT",customBg,"TOPLEFT",357,-503)
+            _G.DFUI_GuildMode=toggle
             headerLine(guildInset)
             local function guildMove(d,r)
                 guildOffset=pageOffset(guildOffset,d,r,math.max(0,guildNumShown-visibleRowsGuild))
@@ -2141,7 +2140,7 @@ DFUI:NewMod("Social", 5, function()
                     -- Rank and public note need more room than level and class.
                     toggle.statusMode=mode
                     for _,row in ipairs(guildRows) do alignGuildRow(row,mode) end
-                    toggle.label:SetText(mode and "公会状态" or "玩家状态")
+                    toggle:SetLabel(mode and "公会状态" or "玩家状态")
                 end
             end
 

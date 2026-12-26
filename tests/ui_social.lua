@@ -387,7 +387,7 @@ checkLevel(DFUI_FriendRow1.lc)
 for _,edit in ipairs({DFUI_FriendSearchBox,DFUI_WhoSearchBox,DFUI_GuildSearchBox}) do
     check(edit.rightInset and edit.rightInset>=22,"search text touches clear button")
 end
-for _,b in ipairs({DFUI_WhoClass,DFUI_WhoLevel,DFUI_WhoZone,DFUI_WhoHistory,DFUI_GuildClass,DFUI_GuildMode}) do
+for _,b in ipairs({DFUI_WhoClass,DFUI_WhoLevel,DFUI_WhoZone,DFUI_WhoHistory,DFUI_GuildClass}) do
     local a=b.arrow
     check(a and a.x>=b.label.x+b.label.width+2 and a.x+a.width<=b.width-4
         and math.abs(-a.y+a.height/2-b.height/2)<=.5,"dropdown arrow padding")
@@ -1022,7 +1022,17 @@ for i=1,13 do edges(_G["DFUI_GuildRow"..i],5,30+(i-1)*25,420,25) end
 classArt(DFUI_GuildRow1.icon,"MAGE")
 hoverCheck(DFUI_GuildRow1,DFUI_GuildRow1.hover,false)
 controlCheck(GuildFrameColumnHeader1)
-controlCheck(DFUI_GuildMode)
+do
+    local toggle,info=DFUI_GuildMode,button(DFUI_GuildInset,"公会信息")
+    edges(toggle,357,503,88,27)
+    assert(not toggle.arrow and toggle.SetLabel and toggle.SetEnabledDF)
+    assert(toggle.label:GetText()=="玩家状态" and toggle.label:GetStringWidth()<=toggle.width-16)
+    for _,event in ipairs({"OnEnter","OnMouseDown","OnMouseUp","OnLeave"}) do
+        call(toggle,event,"LeftButton")
+        call(info,event,"LeftButton")
+        assert(toggle.label.red==info.label.red and toggle.label.green==info.label.green and toggle.label.blue==info.label.blue)
+    end
+end
 check(GuildFrameLFGButton.areaGlow.drawLayer=="BORDER" and GuildFrameLFGButton.areaGlow.blend=="BLEND","offline checkbox covers its label")
 if GuildFrameLFGButton.dfFeedback then controlCheck(GuildFrameLFGButton) end
 do
@@ -1064,8 +1074,12 @@ assert(DFUI_GuildRow1.sel:IsShown() and DFUI_GuildRow1.edge:IsShown())
 call(DFUI_GuildRow1,"OnMouseWheel",1)
 menu[1].func()
 assert(told=="Guild3")
-call(DFUI_GuildMode,"OnClick")
-assert(GuildStatusFrame:IsShown())
+do
+    local prior=menu
+    call(DFUI_GuildMode,"OnClick","LeftButton")
+    assert(menu==prior and GuildFrameGuildListToggleButton.clicked==1)
+end
+assert(GuildStatusFrame:IsShown() and DFUI_GuildMode.label:GetText()=="公会状态")
 aligned(DFUI_GuildRow1,63,133,72)
 assert(GuildFrameColumnHeader1.x+GuildFrameColumnHeader1.width<GuildFrameColumnHeader3.x)
 GuildStatus_Update()
@@ -1084,8 +1098,9 @@ do
     assert(n==1 and DFUI_GuildRow2.zoneText:GetText()=="2 天前")
     GetGuildRosterLastOnline=prev
 end
-call(DFUI_GuildMode,"OnClick")
-assert(not GuildStatusFrame:IsShown())
+call(DFUI_GuildMode,"OnClick","LeftButton")
+assert(GuildFrameGuildListToggleButton.clicked==2 and not GuildStatusFrame:IsShown())
+assert(DFUI_GuildMode.label:GetText()=="玩家状态")
 aligned(DFUI_GuildRow1,42,75,145)
 tick()
 assert(GuildFrameColumnHeader2.sortType=="zone" and GuildFrameColumnHeader3.sortType=="level")
