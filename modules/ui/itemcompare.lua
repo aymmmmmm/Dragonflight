@@ -204,6 +204,7 @@ DFUI:NewMod("ItemCompare",5,function()
     local tips={}
     for i=1,2 do
         local t=CreateFrame("GameTooltip","DFUICompareTooltip"..i,UIParent,"ShoppingTooltipTemplate")
+        if DFUI.StyleSmallTooltip then DFUI.StyleSmallTooltip(t) end
         tips[i]=t
         t:SetFrameStrata("TOOLTIP")
         t:EnableMouse(false)

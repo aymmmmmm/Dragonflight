@@ -155,7 +155,7 @@ case("9 呼吸提醒时刻不受帧率影响",function()
         local t,at,beeps=0,{},0
         DFUI.Assist.Alert=function(_,_,_,_,kind) at[kind]=t end
         PlaySound=function() beeps=beeps+1 end
-        arg1,arg2,arg3,arg4="BREATH",60000,60000,-1
+        arg1,arg2,arg3,arg4,arg5="BREATH",60000,60000,-1,0
         m.events.MIRROR_TIMER_START(m)
         while t<60 do t=t+1/fps m.onUpdate(m,1/fps) end
         -- 每满 0.1 秒检查一次，所以最多晚 0.1 秒加一帧。
@@ -167,6 +167,22 @@ case("9 呼吸提醒时刻不受帧率影响",function()
         -- 危急后约 19.8 秒，每 2 秒响一次。每次最多晚一个检查间隔。
         assert(beeps>=8 and beeps<=9,fps.." 帧危急提示音 "..beeps.." 次")
     end
+    local saved,critical=MirrorTimer1,0
+    DFUI.Assist.Alert=function(_,_,_,_,kind) if kind=="critical" then critical=critical+1 end end
+    arg1,arg2,arg3,arg4,arg5="BREATH",34000,100000,-1,1
+    m.events.MIRROR_TIMER_START(m)
+    m.onUpdate(m,2)
+    assert(critical==0,"paused start advanced")
+    MirrorTimer1={timer="BREATH",paused=1,IsShown=function() return true end}
+    arg5=0 m.events.MIRROR_TIMER_START(m)
+    m.onUpdate(m,2)
+    assert(critical==0,"native pause advanced")
+    MirrorTimer1.paused=nil
+    m.onUpdate(m,2)
+    assert(critical==1,"resume did not cross threshold")
+    m.events.PLAYER_ENTERING_WORLD(m)
+    MirrorTimer1=saved
+    arg5=nil
     DFUI.Assist.Alert,DFUI.Assist.SetDangerFlash,PlaySound=alert,flash,sound
     arg1,arg2,arg3,arg4=nil,nil,nil,nil
 end)

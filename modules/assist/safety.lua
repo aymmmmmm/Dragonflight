@@ -117,6 +117,13 @@ DFUI.Assist:register({
 ----------------------------------------------------------------------
 local br = { active = false, val = 0, max = 1, scale = -1, elapsed = 0, half = false, crit = false, critT = 0 }
 
+local function stopBreath()
+    br.active=false
+    br.paused=false
+    br.elapsed=0
+    DFUI.Assist.SetDangerFlash("breath",false)
+end
+
 DFUI.Assist:register({
     key = "safeBreath",
     title = L["safeBreath"],
@@ -127,8 +134,10 @@ DFUI.Assist:register({
             if arg1 == "BREATH" then
                 br.active = true
                 br.val = arg2 or 0
-                br.max = arg3 or 1
+                br.max = math.max(1,arg3 or 1)
                 br.scale = arg4 or -1
+                br.paused = (tonumber(arg5) or 0)>0
+                if br.val>=br.max*.33 then DFUI.Assist.SetDangerFlash("breath",false) end
                 br.half = false
                 br.crit = false
                 br.critT = 0
@@ -136,14 +145,23 @@ DFUI.Assist:register({
             end
         end,
         MIRROR_TIMER_STOP = function(self)
-            if arg1 == "BREATH" then
-                br.active = false
-                DFUI.Assist.SetDangerFlash("breath", false)
-            end
+            if arg1 == "BREATH" then stopBreath() end
         end,
+        PLAYER_ENTERING_WORLD = stopBreath,
     },
+    cancel = stopBreath,
     onUpdate = function(self, dt)
         if not br.active then return end
+        -- UIParent passes arg5 to MirrorTimer_Show. After START the stock
+        -- frame owns pause/resume. Do not infer it from unrelated timers.
+        for i=1,(MIRRORTIMER_NUMTIMERS or 3) do
+            local timer=_G["MirrorTimer"..i]
+            if timer and timer.timer=="BREATH" and timer:IsShown() then
+                br.paused=timer.paused==1 or timer.paused==true
+                break
+            end
+        end
+        if br.paused then return end
         br.elapsed = br.elapsed + dt
         if br.elapsed < 0.1 then return end
         -- 按实际经过的时间扣减，超出 0.1 秒的部分也要计入。

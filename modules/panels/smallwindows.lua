@@ -1,0 +1,1019 @@
+-- 1.12 retains ownership of events, input, layout and hit testing.
+setfenv(1, DFUI:GetEnv())
+DFUI.Tweaks:Login(function()
+    if not DFUI:GetTempDB("Ui","enabled") then return end
+    local A, N = DFUI.SmallWindowArt, DFUI.Tweaks
+    local root = DFUI:GetInfoOrCons("tex").."small\\"
+    local function file(key) return root..A[key][1]..".tga" end
+    local function bind(t,key,keep)
+        if not t or not DFUI.TrySetTexture(t,file(key)) then return end
+        local a=A[key]
+        if not keep then t:SetTexCoord(a[2],a[3],a[4],a[5]) end
+        return t
+    end
+    local function part(f,key,layer)
+        local t=f:CreateTexture(nil,layer or "BACKGROUND")
+        return bind(t,key)
+    end
+    local function regions(f,fn)
+        if not f or not f.GetRegions then return end
+        for _,t in ipairs({f:GetRegions()}) do
+            if t:GetObjectType()=="Texture" then
+                local path=t:GetTexture()
+                if type(path)=="string" then fn(t,string.lower(path)) end
+            end
+        end
+    end
+    local function size(t,w,h) t:SetWidth(w) t:SetHeight(h) end
+    local function textHeight(t)
+        return t.GetStringHeight and t:GetStringHeight() or t:GetHeight() or 0
+    end
+    local function cover(t,f,x,y)
+        t:SetPoint("TOPLEFT",f,"TOPLEFT",-x,y)
+        t:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",x,-y)
+    end
+    local function buttons(names)
+        for name in string.gfind(names,"%S+") do
+            local b=_G[name]
+            if b then
+                bind(b:GetNormalTexture(),"btn")
+                bind(b:GetPushedTexture(),"push")
+                local hi=bind(b:GetHighlightTexture(),"over")
+                if hi then hi:SetBlendMode("ADD") end
+                if b.GetDisabledTexture then bind(b:GetDisabledTexture(),"disabled") end
+            end
+        end
+    end
+    local function checkbox(b)
+        if not b then return end
+        bind(b:GetNormalTexture(),"square")
+        bind(b:GetPushedTexture(),"checkDown")
+        bind(b:GetHighlightTexture(),"checkOver")
+        if b.GetCheckedTexture then bind(b:GetCheckedTexture(),"check") end
+        if b.GetDisabledCheckedTexture then bind(b:GetDisabledCheckedTexture(),"checkOff") end
+    end
+    local function thumb(b,key)
+        if not b or not b.GetThumbTexture then return end
+        local t=b:GetThumbTexture()
+        if t and t:GetTexture() and bind(t,key,true) and key=="slider" then size(t,32,32) end
+    end
+    local function highlight(b)
+        if not b or not b.GetHighlightTexture then return end
+        local t=b:GetHighlightTexture()
+        if not t and b.SetHighlightTexture then
+            b:SetHighlightTexture(file("hilite"),"ADD")
+            t=b:GetHighlightTexture()
+        end
+        if bind(t,"hilite") then t:SetBlendMode("ADD") t:SetAlpha(.55) end
+    end
+    local function dialog(f)
+        if not f or f.dfSmallMetal then return end
+        -- DialogBorderDarkTemplate uses 64-unit corners, no overhang and
+        -- seven-unit insets. Clip the straight inner runs on short dialogs
+        -- instead of shrinking the four diamonds with the height of the text.
+        local border=DFUI.ApplyDiamondMetalBorder(f,{cornerSize=64,overhang=0,levelOffset=0})
+        f.dfSmallMetal=border
+        local lastW,lastH
+        local function fit()
+            local w=math.min(64,math.max(1,math.floor(((f:GetWidth() or 0)-1)/2)))
+            local h=math.min(64,math.max(1,math.floor(((f:GetHeight() or 0)-1)/2)))
+            if lastW==w and lastH==h then return end
+            lastW,lastH=w,h
+            for k,t in pairs(border.corners) do
+                local u=(k=="tl" or k=="bl") and 0 or 1-w/64
+                local v=(k=="tl" or k=="tr") and 0 or 1-h/64
+                size(t,w,h)
+                t:SetTexCoord(u,u+w/64,v,v+h/64)
+            end
+            local e=border.edges
+            e.top:SetHeight(h) e.top:SetTexCoord(0,1,0,h/64)
+            e.bot:SetHeight(h) e.bot:SetTexCoord(0,1,1-h/64,1)
+            e.left:SetWidth(w) e.left:SetTexCoord(0,w/64,0,1)
+            e.right:SetWidth(w) e.right:SetTexCoord(1-w/64,1,0,1)
+        end
+        f:SetBackdrop({bgFile=file("dark"),tile=true,tileSize=64,
+            insets={left=7,right=7,top=7,bottom=7}})
+        fit()
+        HookScript(f,"OnSizeChanged",fit)
+        regions(f,function(t,p)
+            if string.find(p,"macropopup-",1,true)
+                or string.find(p,"mailpopup-",1,true) or string.find(p,"helpframe\\helpframe-",1,true)
+                or string.find(p,"ui-dialogbox-corner",1,true) then t:Hide() end
+            if string.find(p,"ui-dialogbox-header",1,true) then bind(t,"header",true) end
+        end)
+    end
+
+    -- Menu backdrops are separate children. The queue skin can still fade its
+    -- own backdrop; never replace DropDownList scripts or its button pool.
+    local function menu(f)
+        if not f or f.dfSmallMenu then return end
+        local tl,tr,bl,br=part(f,"ttl"),part(f,"ttr"),part(f,"tbl"),part(f,"tbr")
+        local top,bot,left,right=part(f,"ttop"),part(f,"tbot"),part(f,"tleft"),part(f,"tright")
+        local center=part(f,"tc")
+        if not (tl and tr and bl and br and top and bot and left and right and center) then return end
+        f:SetBackdrop(nil)
+        local function corner(t,point)
+            size(t,7,7)
+            t:SetPoint(point,f,point,0,0)
+        end
+        corner(tl,"TOPLEFT") corner(tr,"TOPRIGHT")
+        corner(bl,"BOTTOMLEFT") corner(br,"BOTTOMRIGHT")
+        top:SetHeight(7) bot:SetHeight(7) left:SetWidth(7) right:SetWidth(7)
+        top:SetPoint("TOPLEFT",tl,"TOPRIGHT",0,0) top:SetPoint("TOPRIGHT",tr,"TOPLEFT",0,0)
+        bot:SetPoint("BOTTOMLEFT",bl,"BOTTOMRIGHT",0,0) bot:SetPoint("BOTTOMRIGHT",br,"BOTTOMLEFT",0,0)
+        left:SetPoint("TOPLEFT",tl,"BOTTOMLEFT",0,0) left:SetPoint("BOTTOMLEFT",bl,"TOPLEFT",0,0)
+        right:SetPoint("TOPRIGHT",tr,"BOTTOMRIGHT",0,0) right:SetPoint("BOTTOMRIGHT",br,"TOPRIGHT",0,0)
+        cover(center,f,-7,-7)
+        center:SetVertexColor(.09,.09,.12,1)
+        f.dfSmallMenu=true
+    end
+    -- Preserve dynamic SetBackdropBorderColor calls (quality, reactions).
+    local function tooltip(f)
+        if not f or f.dfSmallTip then return end
+        local r,g,b,a
+        if f.GetBackdropBorderColor then r,g,b,a=f:GetBackdropBorderColor() end
+        f:SetBackdrop({bgFile=file("tipFill"),edgeFile=file("border"),tile=true,tileSize=64,
+            edgeSize=16,insets={left=4,right=4,top=4,bottom=4}})
+        f:SetBackdropColor(.08,.08,.12,.96)
+        if r then f:SetBackdropBorderColor(r,g,b,a or 1) end
+        f.dfSmallTip=true
+    end
+    DFUI.StyleSmallTooltip=tooltip
+    -- 10.1 ChatFrameEditBoxTemplate. Keep the two sets of caps and tiled
+    -- middles in lockstep. The edit box, not its backdrop, owns the height.
+    local function chatInput(f)
+        local baseHeight=f:GetHeight()
+        local normal,focus={},{}
+        for i,k in ipairs({"L","M","R"}) do
+            normal[i]=part(f,"chat"..k)
+            focus[i]=part(f,"focus"..k,"BORDER")
+            if not normal[i] or not focus[i] then
+                for _,set in ipairs({normal,focus}) do
+                    for _,t in ipairs(set) do t:Hide() end
+                end
+                return
+            end
+        end
+        for _,set in ipairs({normal,focus}) do
+            local l,m,r=set[1],set[2],set[3]
+            l:SetWidth(32) r:SetWidth(32)
+            l:SetPoint("LEFT",f,"LEFT",0,0)
+            r:SetPoint("RIGHT",f,"RIGHT",0,0)
+            m:SetPoint("TOPLEFT",l,"TOPRIGHT",0,0)
+            m:SetPoint("BOTTOMRIGHT",r,"BOTTOMLEFT",0,0)
+        end
+        local function tint(edit)
+            if edit~=f then return end
+            local header=ChatFrameEditBoxHeader
+            if not header or not header.GetTextColor then return end
+            local r,g,b=header:GetTextColor()
+            if r then for _,t in ipairs(focus) do t:SetVertexColor(r,g,b) end end
+        end
+        local function focused()
+            tint(f)
+            for _,t in ipairs(focus) do t:Show() end
+        end
+        local function blur()
+            for _,t in ipairs(focus) do t:Hide() end
+        end
+        local applied,lastFont,lastHeader
+        local function tile()
+            local repeats=math.max(1,(f:GetWidth() or 0)-64)/32
+            normal[2]:SetTexCoord(0,repeats,0,1)
+            focus[2]:SetTexCoord(0,repeats,0,1)
+        end
+        local function layout()
+            local _,font=f:GetFont()
+            local header=ChatFrameEditBoxHeader
+            local _,label
+            if header then _,label=header:GetFont() end
+            lastFont,lastHeader=font,label
+            -- ChatFontNormal is 14 in both 10.1 Chinese alphabets. Preserve
+            -- the 32x32 original end caps at that size, including focus.
+            local glyph=math.ceil(math.max(font or 0,label or 0))
+            local height=glyph<=14 and 32 or 2*(glyph+4)
+            if header then
+                header:SetHeight(math.max(14,label or 0))
+                header:SetJustifyV("MIDDLE")
+            end
+            if applied and f:GetHeight()~=applied then baseHeight=f:GetHeight() end
+            applied=math.max(baseHeight or 0,height)
+            if f:GetHeight()~=applied then f:SetHeight(applied) end
+            for _,set in ipairs({normal,focus}) do
+                set[1]:SetHeight(height) set[3]:SetHeight(height)
+            end
+            tile()
+        end
+        regions(f,function(t,p)
+            if string.find(p,"ui-chatinputborder-",1,true) then t:Hide() end
+        end)
+        blur()
+        if ChatFrameEditBoxHeader then
+            ChatFrameEditBoxHeader:ClearAllPoints()
+            ChatFrameEditBoxHeader:SetPoint("LEFT",f,"LEFT",15,0)
+        end
+        if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+        layout()
+        HookScript(f,"OnShow",layout)
+        -- Font settings can change during composition without a resize.
+        -- Only observe visible edits and never rebind focus or rewrite text.
+        local elapsed=0
+        HookScript(f,"OnUpdate",function()
+            elapsed=elapsed+(tonumber(arg1) or 0)
+            if elapsed<.1 then return end
+            elapsed=0
+            local _,font=f:GetFont()
+            local _,label
+            if ChatFrameEditBoxHeader then _,label=ChatFrameEditBoxHeader:GetFont() end
+            if lastFont~=font or lastHeader~=label then layout() end
+        end)
+        HookScript(f,"OnSizeChanged",tile)
+        HookScript(f,"OnEditFocusGained",focused)
+        HookScript(f,"OnEditFocusLost",blur)
+        HookScript(f,"OnHide",blur)
+        N:After(_G,"ChatEdit_UpdateHeader",tint)
+        f.dfSmallInput=true
+    end
+    local function input(f)
+        if not f or f.dfSmallInput then return end
+        local l,m,r=part(f,"editL"),part(f,"editM"),part(f,"editR")
+        if not (l and m and r) then return end
+        regions(f,function(t,p)
+            if string.find(p,"ui-inputbox-",1,true) or string.find(p,"ui-chatinputborder-",1,true) then t:Hide() end
+        end)
+        local w,h=8,20
+        size(l,w,h) size(r,w,h) m:SetHeight(h)
+        l:SetPoint("LEFT",f,"LEFT",0,0) r:SetPoint("RIGHT",f,"RIGHT",0,0)
+        m:SetPoint("LEFT",l,"RIGHT",0,0) m:SetPoint("RIGHT",r,"LEFT",0,0)
+        f.dfSmallInput=true
+    end
+    function DFUI.StyleSmallURL(f)
+        dialog(f)
+        input(f.editBox)
+        f.editBox:SetTextInsets(8,8,0,0)
+    end
+    for i=1,4 do
+        local n="StaticPopup"..i
+        if _G[n] then
+            dialog(_G[n])
+            bind(_G[n.."AlertIcon"],"alert")
+            buttons(n.."Button1 "..n.."Button2 "..n.."Button3")
+            for j=1,3 do
+                local b=_G[n.."Button"..j]
+                if b then
+                    -- StaticPopup_Show owns width, including long translated labels.
+                    b:SetHeight(21)
+                    local label=_G[n.."Button"..j.."Text"]
+                    if label then
+                        label:ClearAllPoints()
+                        label:SetPoint("CENTER",b,"CENTER",0,1)
+                    end
+                end
+            end
+            input(_G[n.."EditBox"])
+            input(_G[n.."WideEditBox"])
+        end
+    end
+    -- Reuse the native background region below both BACKGROUND font strings.
+    -- The native confirmation handler always submits f.split.
+    local splitLabels={
+        zhCN={"%d 组","总计 %d"},zhTW={"%d 組","總計 %d"},
+        enUS={"%d stacks","Total: %d"},deDE={"%d Stapel","Gesamt: %d"},
+        frFR={"%d piles","Total : %d"},esES={"%d lotes","Total: %d"},
+        ruRU={"Стопки: %d","Всего: %d"},koKR={"%d 묶음","총 %d개"},
+    }
+    local function arrows(prefix)
+        for _,side in ipairs({"Left","Right"}) do
+            local b=_G[prefix..side.."Button"]
+            if b then
+                local key=string.lower(side)
+                size(b,16,16)
+                bind(b:GetNormalTexture(),key.."Up")
+                bind(b:GetPushedTexture(),key.."Down")
+                if b.GetDisabledTexture then bind(b:GetDisabledTexture(),key.."Off") end
+            end
+        end
+    end
+    local function moneyFrame(f)
+        local bg
+        regions(f,function(t,p)
+            if string.find(p,"ui-moneyframe",1,true) then bg=t end
+        end)
+        local styled=bind(bg,"split")
+        if styled then
+            bg:ClearAllPoints()
+            cover(bg,f,0,0)
+        end
+        if f==CoinPickupFrame then
+            if not styled then return end
+            arrows("CoinPickup")
+            size(f,172,96)
+            return
+        end
+        if styled then arrows("StackSplit") end
+        local labels=splitLabels[GetLocale()] or splitLabels.enUS
+        local function amount()
+            if not f.isMultiStack or not f.split or not f.minSplit or f.minSplit<=1 then return end
+            -- The legacy backspace handler drops a digit from the total
+            -- instead of the group count (65 -> 6). Restore whole groups
+            -- before any later click can subtract the group size again.
+            local step=f.minSplit
+            local limit=math.floor(f.maxStack/step)
+            if limit<1 then f:Hide() return end
+            local count=math.max(1,math.min(limit,math.floor(f.split/step)))
+            f.split=count*step
+            if count==1 then StackSplitLeftButton:Disable() else StackSplitLeftButton:Enable() end
+            if count==limit then StackSplitRightButton:Disable() else StackSplitRightButton:Enable() end
+            if not styled then
+                StackSplitText:SetText(f.split)
+                StackItemCountText:SetText(string.format("%dx%d",count,step))
+                return
+            end
+            StackSplitText:SetText(string.format(labels[1],count))
+            StackItemCountText:SetText(string.format(labels[2],f.split))
+            if StackSplitText:GetStringWidth()>108 then StackSplitText:SetText(count) end
+            if StackItemCountText:GetStringWidth()>136 then StackItemCountText:SetText(f.split) end
+            StackItemCountText:Show()
+        end
+        if styled then DFUI.Typography.Apply(StackItemCountText,"tab") end
+        N:After(_G,"StackSplitFrame_UpdateText",amount)
+        N:After(_G,"UpdateStackSplitFrame",function() if f:IsShown() then amount() end end)
+        -- Native key handlers set button states again after UpdateText.
+        N:After(_G,"StackSplitFrame_OnKeyDown",function()
+            if this==f and f:IsShown() and (arg1=="BACKSPACE" or arg1=="DELETE") then amount() end
+        end)
+        N:After(_G,"StackSplitFrame_OnChar",function()
+            if this~=f or not f:IsShown() then return end
+            if f.isMultiStack then amount() end
+            -- For a new single-stack entry the stock Lua clears split
+            -- before rejecting a digit larger than maxStack (e.g. 9/5).
+            -- The still-visible number is the last accepted value.
+            if not f.isMultiStack and f.split==0 then
+                f.split=math.min(f.maxStack,math.max(1,tonumber(StackSplitText:GetText()) or 1))
+                f.typing=0
+                StackSplitFrame_UpdateText()
+                return
+            end
+            if arg1~="0" then return end
+            -- A leading zero resets the pending value but stock skips its
+            -- display refresh. Keep the next digit a fresh entry.
+            if f.split==f.minSplit then
+                f.typing=0
+                StackSplitFrame_UpdateText()
+                StackSplitLeftButton:Disable()
+                if f.split+f.minSplit<=f.maxStack then StackSplitRightButton:Enable() end
+            end
+        end)
+        if not styled then return end
+        local function place(t,point,relative,x,y)
+            t:ClearAllPoints()
+            t:SetPoint(point,f,relative,x,y)
+        end
+        local function layout()
+            local many=f.isMultiStack
+            if not bind(bg,many and "splitMany" or "split") then return end
+            size(f,172,many and 120 or 96)
+            local row=many and 30 or 18
+            if many then
+                place(StackSplitText,"CENTER","CENTER",5,row)
+                StackItemCountText:ClearAllPoints()
+                StackItemCountText:SetPoint("BOTTOM",StackSplitText,"BOTTOM",0,-25)
+                amount()
+            else
+                place(StackSplitText,"RIGHT","RIGHT",-50,row)
+            end
+            -- Both arrow centers stay 30 units below the top in either mode.
+            place(StackSplitLeftButton,"RIGHT","CENTER",-59,row)
+            place(StackSplitRightButton,"LEFT","CENTER",64,row)
+            place(StackSplitOkayButton,"RIGHT","BOTTOM",-3,many and 40 or 32)
+            place(StackSplitCancelButton,"LEFT","BOTTOM",5,many and 40 or 32)
+            size(StackSplitOkayButton,64,24)
+            size(StackSplitCancelButton,64,24)
+        end
+        N:After(_G,"OpenStackSplitFrame",layout)
+        if f:IsShown() then layout() end
+    end
+    if StackSplitFrame then moneyFrame(StackSplitFrame) end
+    if CoinPickupFrame then moneyFrame(CoinPickupFrame) end
+    for name in string.gfind([[ColorPickerFrame OpacityFrame
+        RaidInfoFrame ScriptErrors LFTGroupReadyFrame LFTGroupReadyStatusFrame LFTRoleCheckFrame
+        TutorialFrame TicketStatusFrame GuildInfoFrame GuildControlPopupFrame StationeryPopupFrame]],"%S+") do
+        dialog(_G[name])
+    end
+    buttons([[StackSplitOkayButton StackSplitCancelButton CoinPickupOkayButton CoinPickupCancelButton
+        ColorPickerOkayButton ColorPickerCancelButton ScriptErrorsButton TutorialFrameOkayButton
+        GuildInfoSaveButton GuildInfoCancelButton GuildControlPopupFrameCancelButton GuildControlPopupAcceptButton
+        StationeryPopupOkayButton StationeryPopupCancelButton
+        LFTGroupReadyFrameConfirmButton LFTGroupReadyFrameDeclineButton
+        LFTRoleCheckFrameConfirmButton LFTRoleCheckFrameDeclineButton]])
+    for _,coin in ipairs({"Gold","Silver","Copper"}) do
+        bind(_G["CoinPickup"..coin.."Icon"],string.lower(coin))
+    end
+    -- Only replace the matching stationery pair. Other stationery IDs are
+    -- server-selected, and the attachment layout owns the vertical UV crop.
+    local function stationery()
+        local l,r=StationeryBackgroundLeft,StationeryBackgroundRight
+        if not l or not r then return end
+        local a,b=l:GetTexture(),r:GetTexture()
+        if type(a)=="string" and type(b)=="string"
+            and string.lower(a)=="interface\\stationery\\stationerytest1"
+            and string.lower(b)=="interface\\stationery\\stationerytest2" then
+            bind(l,"paper",true)
+            bind(r,"paperR",true)
+        end
+    end
+    N:After(_G,"StationeryPopupButton_OnClick",stationery)
+    stationery()
+    bind(RaidInfoDetailHeader,"raidHeader",true)
+    -- Keep IDs, order and localized reset strings from RaidInfoFrame_Update.
+    local function resets()
+        if not RaidInfoFrame or not GetNumSavedInstances or not GetSavedInstanceInfo then return end
+        local count=math.min(MAX_RAID_INFOS or 0,GetNumSavedInstances() or 0)
+        local soonest,rows=nil,{}
+        for i=1,count do
+            local _,_,seconds=GetSavedInstanceInfo(i)
+            if seconds and seconds>=0 then
+                rows[i]=seconds
+                if not soonest or seconds<soonest then soonest=seconds end
+            end
+        end
+        for i=1,count do
+            local t=_G["RaidInfoInstance"..i.."Reset"]
+            if t then
+                if soonest and rows[i]==soonest then t:SetTextColor(1,.82,0)
+                else t:SetTextColor(1,1,1) end
+            end
+        end
+    end
+    N:After(_G,"RaidInfoFrame_Update",resets)
+    if RaidInfoFrame and RaidInfoFrame:IsShown() then resets() end
+    thumb(OpacitySliderFrame,"slider")
+    thumb(OpacityFrameSlider,"slider")
+    for _,name in ipairs({"RaidInfoScrollFrame","StationeryPopupScrollFrame","GuildInfoFrameScrollFrame"}) do
+        thumb(_G[name.."ScrollBar"],"scroll")
+    end
+    input(GuildControlPopupFrameEditBox)
+    if GuildControlPopupFrameEditBox then GuildControlPopupFrameEditBox:SetTextInsets(8,8,0,0) end
+    for i=1,5 do
+        local name="StationeryPopupButton"..i
+        bind(_G[name.."NameFrame"],"paperName",true)
+        highlight(_G[name])
+    end
+    if ScriptErrors and ScriptErrors_Message and ScriptErrorsButton then
+        ScriptErrorsButton:SetHeight(21)
+        local scroll,body,detail
+        local function restore()
+            if scroll and scroll:IsShown() then
+                scroll:Hide()
+                ScriptErrors_Message:Show()
+            end
+        end
+        HookScript(ScriptErrors,"OnHide",restore)
+        HookScript(ScriptErrors,"OnShow",function()
+            restore()
+            local available=UIParent:GetHeight() or 0
+            local need=math.max(128,math.ceil(textHeight(ScriptErrors_Message))+68)
+            if available<=160 then return end
+            local height=math.min(need,available-32)
+            ScriptErrors:SetHeight(height)
+            if need<=height then return end
+            -- Clip the message, never the native dismiss button. Leave the
+            -- client's original message intact when recycling the dialog.
+            if not scroll then
+                scroll=CreateFrame("ScrollFrame",nil,ScriptErrors)
+                scroll:SetPoint("TOPLEFT",ScriptErrors,"TOPLEFT",16,-16)
+                scroll:SetPoint("BOTTOMRIGHT",ScriptErrors,"BOTTOMRIGHT",-16,52)
+                body=CreateFrame("Frame",nil,scroll)
+                detail=DFUI.Typography.Apply(body:CreateFontString(nil,"ARTWORK"),"body")
+                detail:SetPoint("TOPLEFT",body,"TOPLEFT",0,0)
+                detail:SetJustifyH("LEFT")
+                detail:SetTextColor(1,.4,.4)
+                if detail.SetNonSpaceWrap then detail:SetNonSpaceWrap(true) end
+                scroll:SetScrollChild(body)
+                scroll:EnableMouseWheel(true)
+                scroll:SetScript("OnMouseWheel",function()
+                    local limit=math.max(0,body:GetHeight()-scroll:GetHeight())
+                    scroll:SetVerticalScroll(math.max(0,math.min(limit,scroll:GetVerticalScroll()-arg1*36)))
+                end)
+            end
+            local width=math.max(1,ScriptErrors:GetWidth()-32)
+            body:SetWidth(width)
+            detail:SetWidth(width)
+            detail:SetText(ScriptErrors_Message:GetText())
+            body:SetHeight(math.max(1,textHeight(detail)))
+            scroll:Show()
+            scroll:SetVerticalScroll(0)
+            ScriptErrors_Message:Hide()
+        end)
+    end
+    if TicketStatusFrame and TicketStatusTitleText and TicketStatusTime then
+        -- The ticket icon occupies the rightmost 35 units.
+        local width=TicketStatusFrame:GetWidth()-48
+        if width>0 then
+            TicketStatusTitleText:SetWidth(width)
+            TicketStatusTime:SetWidth(width)
+        end
+    end
+    if TutorialFrameTitle and TutorialFrameText then
+        N:After(_G,"TutorialFrame_Update",function()
+            local height=textHeight(TutorialFrameTitle)+textHeight(TutorialFrameText)+50
+            if height>TutorialFrame:GetHeight() then TutorialFrame:SetHeight(math.ceil(height)) end
+        end)
+    end
+    checkbox(TutorialFrameCheckButton)
+    for i=1,13 do checkbox(_G["GuildControlPopupFrameCheckbox"..i]) end
+    for i=1,10 do
+        local b=_G["TutorialFrameAlertButton"..i]
+        if b then
+            bind(b:GetNormalTexture(),"tutorial",true)
+            bind(b:GetHighlightTexture(),"tutorial",true)
+        end
+    end
+    for _,n in ipairs({"GameTooltip","ShoppingTooltip1","ShoppingTooltip2","DFUICompareTooltip1","DFUICompareTooltip2","ItemRefTooltip"}) do tooltip(_G[n]) end
+    for _,n in ipairs({"ChatMenu","EmoteMenu","LanguageMenu","VoiceMacroMenu"}) do
+        menu(_G[n])
+        local i=1
+        while _G[n.."Button"..i] do
+            highlight(_G[n.."Button"..i])
+            i=i+1
+        end
+    end
+    menu(EBCMinimapDropdown)
+    checkbox(EBCMinimapDropdownCheckButton1)
+    checkbox(EBCMinimapDropdownCheckButton2)
+    for i=1,3 do
+        local n="DropDownList"..i
+        menu(_G[n.."Backdrop"]) menu(_G[n.."MenuBackdrop"])
+        local j=1
+        while _G[n.."Button"..j] do
+            local key=n.."Button"..j
+            local hi=bind(_G[key.."Highlight"],"hilite")
+            if hi then hi:SetBlendMode("ADD") end
+            bind(_G[key.."Check"],"check")
+            local arrow=_G[key.."ExpandArrow"]
+            if arrow then bind(arrow:GetNormalTexture(),"arrow") end
+            j=j+1
+        end
+    end
+    if ChatFrameEditBox and not ChatFrameEditBox.dfSmallInput then chatInput(ChatFrameEditBox) end
+
+    local roles={"Tank","Healer","Damage1","Damage2","Damage3"}
+    local readyCount
+    local function readyIcons()
+        local total,done=0,0
+        for _,role in ipairs(roles) do
+            local icon=_G["LFTGroupReadyStatusFrame"..role.."Check"]
+            local path=icon and icon:GetTexture()
+            if type(path)=="string" then
+                local _,_,state=string.find(string.lower(path),"readycheck%-(%a+)")
+                if state=="ready" then bind(icon,"yes")
+                elseif state=="waiting" then bind(icon,"wait")
+                elseif state=="notready" then bind(icon,"no") end
+                total=total+1
+                if icon:GetTexture()==file("yes") then done=done+1 end
+            end
+        end
+        if LFTGroupReadyStatusFrame and total==5 then
+            if not readyCount then
+                readyCount=DFUI.Typography.Apply(LFTGroupReadyStatusFrame:CreateFontString(nil,"OVERLAY"),"barName")
+                -- 360-wide status dialog. The native 250x10 timer is
+                -- reparented to its bottom center at y=18 after accepting.
+                readyCount:SetPoint("RIGHT",LFTGroupReadyStatusFrame,"BOTTOMRIGHT",-9,23)
+            end
+            readyCount:SetText(done.."/"..total)
+        end
+    end
+    local function roleIcons(f)
+        local damage=0
+        regions(f,function(t,path)
+            for _,k in ipairs({"tank","healer","damage"}) do
+                if string.find(path,"\\images\\"..k.."2",1,true) and bind(t,k) then
+                    if f==LFTGroupReadyStatusFrame then
+                        if k=="damage" then damage=damage+1 end
+                        local role=k=="tank" and "Tank" or k=="healer" and "Healer" or "Damage"..damage
+                        local check=_G["LFTGroupReadyStatusFrame"..role.."Check"]
+                        if check then
+                            -- 16px source icons used to be stretched to 64 and overlap the checks.
+                            size(t,24,24)
+                            t:ClearAllPoints()
+                            t:SetPoint("BOTTOM",check,"TOP",0,4)
+                        end
+                    end
+                end
+            end
+        end)
+    end
+    roleIcons(LFTGroupReadyStatusFrame)
+    readyIcons()
+    N:After(_G,"LFT_GroupReadyShow",function() roleIcons(LFTGroupReadyFrame) end)
+    N:After(_G,"LFT_GroupReadyClick",readyIcons)
+    N:After(_G,"LFT_GroupReadyStatusUpdate",readyIcons)
+
+    -- Leave the native status bar, countdown and safety events intact. Draw
+    -- only the visible portion of the original atlas above the native fill.
+    local mirrors={}
+    local function mirror(i)
+        local n="MirrorTimer"..i
+        local f,bar,text,border=_G[n],_G[n.."StatusBar"],_G[n.."Text"],_G[n.."Border"]
+        if not (f and bar and text and border) then return end
+        local bg=part(f,"barbg","BORDER")
+        local fill=part(f,"fatigue","ARTWORK")
+        local plate=part(f,"bartxt")
+        if not (bg and fill and plate and bind(border,"barframe")) then return end
+        border:ClearAllPoints()
+        cover(border,bar,2,2)
+        cover(bg,bar,1,1)
+        -- SharedFonts.xml, SystemFont_Shadow_Small. The Chinese font
+        -- needs the three spare units below the original 12-unit caption.
+        local T=DFUI.Typography
+        local locale=GetLocale()
+        local caption=(locale=="zhCN" or locale=="zhTW") and 15 or locale=="koKR" and T.secondary or T.small
+        plate:SetPoint("TOPLEFT",bar,"TOPLEFT",0,0)
+        plate:SetPoint("BOTTOMRIGHT",bar,"BOTTOMRIGHT",0,-math.max(14,caption+2))
+        fill:SetPoint("TOPLEFT",bar,"TOPLEFT",0,0)
+        fill:SetHeight(13)
+        size(f,206,32)
+        size(bar,195,13)
+        bar:ClearAllPoints()
+        bar:SetPoint("TOP",f,"TOP",0,-2)
+        text:ClearAllPoints()
+        T.Apply(text,"body",nil,nil,caption)
+        text:SetJustifyV("MIDDLE")
+        text:SetJustifyH("CENTER")
+        text:SetPoint("TOPLEFT",bar,"BOTTOMLEFT",0,0)
+        -- At 12 and 15 physical pixels the bundled Chinese glyphs can
+        -- exceed the nominal em by one pixel. Use the full plate height.
+        local inset=caption==15 and 0 or 2
+        text:SetPoint("BOTTOMRIGHT",plate,"BOTTOMRIGHT",0,inset)
+        local clock=T.Apply(f:CreateFontString(nil,"OVERLAY"),"body",nil,nil,caption)
+        clock:SetJustifyV("MIDDLE")
+        clock:SetJustifyH("RIGHT")
+        clock:SetPoint("TOPRIGHT",bar,"BOTTOMRIGHT",-4,0)
+        clock:SetPoint("BOTTOMRIGHT",plate,"BOTTOMRIGHT",-4,inset)
+        local lastSecond,lastWidth,lastState
+        local function refresh()
+            local low,high=bar:GetMinMaxValues()
+            local value=bar:GetValue()
+            if not value or not high or high<=low then
+                fill:Hide() clock:Hide() lastWidth=nil lastSecond=nil
+                return
+            end
+            local ratio=math.max(0,math.min(1,(value-low)/(high-low)))
+            local width=math.floor(bar:GetWidth()*ratio+.5)
+            local state="fatigue"
+            if f.timer=="BREATH" then
+                if ratio<.33 then state="critical"
+                elseif ratio<.5 then state="low"
+                else state="breath" end
+            elseif f.timer=="FEIGNDEATH" then state="feign" end
+            if lastWidth~=width or lastState~=state then
+                local a=A[state] or A.fatigue
+                if width>0 then
+                    fill:SetWidth(width)
+                    fill:SetTexCoord(a[2],a[2]+(a[3]-a[2])*ratio,a[4],a[5])
+                    fill:Show()
+                else fill:Hide() end
+                if state~=lastState then
+                    if state=="critical" then fill:SetVertexColor(1,.18,.12)
+                    elseif state=="low" then fill:SetVertexColor(1,.55,.18)
+                    else fill:SetVertexColor(1,1,1) end
+                end
+                lastWidth,lastState=width,state
+            end
+            local second=math.ceil(math.max(0,value))
+            if second~=lastSecond then
+                clock:SetText(string.format("%d:%02d",math.floor(second/60),math.mod(second,60)))
+                if text:GetStringWidth()+2*(clock:GetStringWidth()+7)<=bar:GetWidth() then
+                    clock:Show()
+                else clock:Hide() end
+                lastSecond=second
+            end
+        end
+        mirrors[i]=function() lastSecond=nil refresh() end
+        HookScript(f,"OnShow",mirrors[i])
+        HookScript(bar,"OnValueChanged",refresh)
+        if f:IsShown() then refresh() end
+    end
+    for i=1,3 do mirror(i) end
+    -- Reusing a visible timer with the same value need not fire OnShow or OnValueChanged.
+    N:After(_G,"MirrorTimer_Show",function(timer)
+        for i=1,3 do
+            local f=_G["MirrorTimer"..i]
+            if mirrors[i] and f.timer==timer and f:IsShown() then mirrors[i]() end
+        end
+    end)
+
+    -- QuestWatchFrame can be a 170 x 5 layout handle. Anchor decoration to
+    -- the actual font strings and never resize, reparent or rewrite objectives.
+    local banners,folded,restore={},false,{}
+    local toggle,mark
+    -- The first 13 units are reserved for the stock heading. Only use the
+    -- empty slot; don't overlay another tracker's heading or take its clicks.
+    if QuestWatchFrame and QuestWatchQuestName and (QuestWatchQuestName:GetText() or "")=="" then
+        toggle=CreateFrame("Button",nil,QuestWatchFrame)
+        size(toggle,15,13)
+        toggle:SetPoint("TOPLEFT",QuestWatchFrame,"TOPLEFT",0,0)
+        local label=DFUI.Typography.Apply(toggle:CreateFontString(nil,"OVERLAY"),"barName")
+        label:SetPoint("TOPLEFT",QuestWatchFrame,"TOPLEFT",18,0)
+        label:SetText(QUESTS_COLON or QUEST_LOG or "")
+        local art=part(toggle,"quest")
+        if art then
+            size(art,170,24)
+            art:SetPoint("TOPLEFT",QuestWatchFrame,"TOPLEFT",0,3)
+        end
+        mark=part(toggle,"collapse","ARTWORK")
+        if mark then mark:SetAllPoints(toggle) else toggle:Hide() end
+    end
+    local function watch()
+        if not QuestWatchFrame then return end
+        if toggle and mark then
+            if QuestWatchLine1 and QuestWatchLine1:IsShown() and (QuestWatchLine1:GetText() or "")~="" then toggle:Show() else toggle:Hide() end
+        end
+        for i=1,(MAX_QUESTWATCH_LINES or 30) do
+            local line=_G["QuestWatchLine"..i]
+            if not line then break end
+            if folded and line:IsShown() then
+                if not restore[i] then restore[i]=line:GetAlpha() end
+                line:SetAlpha(0)
+            elseif not folded and restore[i] then
+                line:SetAlpha(restore[i])
+                restore[i]=nil
+            end
+            local title=not folded and line:IsShown() and line:GetText()
+            local shade=banners[i]
+            if title and title~="" and string.sub(title,1,3)~=" - " then
+                if not shade then
+                    shade=part(QuestWatchFrame,"secondary")
+                    if not shade then return end
+                    banners[i]=shade
+                    shade:SetPoint("LEFT",line,"LEFT",-5,0)
+                end
+                shade:SetHeight(math.max(15,textHeight(line)+2))
+                local width=math.max(115,line:GetStringWidth()+15)
+                if line.GetLeft and line:GetLeft() then
+                    local screen=UIParent:GetWidth()
+                    local scale=line.GetEffectiveScale and line:GetEffectiveScale() or QuestWatchFrame:GetEffectiveScale()
+                    if screen and screen>0 and scale and scale>0 then
+                        width=math.min(width,screen*UIParent:GetEffectiveScale()/scale-line:GetLeft()+5)
+                    end
+                end
+                if width>=1 then shade:SetWidth(width) shade:Show() else shade:Hide() end
+            elseif shade then shade:Hide() end
+        end
+    end
+    if mark then
+        toggle:SetScript("OnClick",function()
+            folded=not folded
+            bind(mark,folded and "expand" or "collapse")
+            watch()
+        end)
+    end
+    N:After(_G,"QuestWatch_Update",watch)
+    if QuestWatchFrame then
+        HookScript(QuestWatchFrame,"OnShow",watch)
+        HookScript(QuestWatchFrame,"OnSizeChanged",watch)
+        HookScript(QuestWatchFrame,"OnDragStop",watch)
+    end
+    watch()
+    if QuestTimerFrame and QuestTimerHeader then
+        dialog(QuestTimerFrame)
+        if bind(QuestTimerHeader,"quest") then
+            size(QuestTimerHeader,QuestTimerFrame:GetWidth(),38)
+            QuestTimerHeader:ClearAllPoints()
+            QuestTimerHeader:SetPoint("TOP",QuestTimerFrame,"TOP",0,7)
+        end
+        for i=1,(MAX_QUESTS or 20) do
+            local b,t=_G["QuestTimer"..i],_G["QuestTimer"..i.."Text"]
+            if b and t then
+                t:ClearAllPoints()
+                t:SetPoint("TOPLEFT",b,"TOPLEFT",0,0)
+                t:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",0,0)
+                t:SetJustifyV("MIDDLE")
+                t:SetJustifyH("CENTER")
+            end
+        end
+    end
+    for _,body in ipairs({"Head","Shoulders","Chest","Wrists","Hands","Waist",
+        "Legs","Feet","Weapon","Shield","OffWeapon","Ranged"}) do
+        bind(_G["Durability"..body],"dur",true)
+    end
+
+    -- Use the same visible roster that the social panel uses. No extra
+    -- GuildRoster request, no changes to the offline filter or selection.
+    if GuildInfoFrame and GetNumGuildMembers and GetGuildRosterInfo then
+        local ratio=part(GuildInfoFrame,"feign","ARTWORK")
+        if ratio then
+            ratio:SetPoint("TOPLEFT",GuildInfoFrame,"TOPLEFT",15,-30)
+            ratio:SetHeight(2)
+            local function online()
+                if not GuildInfoFrame:IsVisible() then return end
+                local total=GetNumGuildMembers() or 0
+                local count=0
+                for i=1,total do
+                    local name,rank,idx,level,class,zone,note,officer,on=GetGuildRosterInfo(i)
+                    if on then count=count+1 end
+                end
+                if total>0 and count>0 then
+                    ratio:SetWidth(math.max(1,(GuildInfoFrame:GetWidth()-30)*count/total))
+                    ratio:Show()
+                else ratio:Hide() end
+            end
+            HookScript(GuildInfoFrame,"OnShow",online)
+            local roster=CreateFrame("Frame",nil,GuildInfoFrame)
+            roster:RegisterEvent("GUILD_ROSTER_UPDATE")
+            roster:SetScript("OnEvent",online)
+            online()
+        end
+    end
+    -- Localized slot names, using the client's mapping (including offhands).
+    -- Labels share the native parent and never acquire a mouse region.
+    if DurabilityFrame and INVENTORY_ALERT_STATUS_SLOTS and GetInventoryAlertStatus then
+        local names={Head=HEADSLOT,Shoulders=SHOULDERSLOT,Chest=CHESTSLOT,Waist=WAISTSLOT,
+            Legs=LEGSSLOT,Feet=FEETSLOT,Wrists=WRISTSLOT,Hands=HANDSSLOT,
+            Weapon=MAINHANDSLOT,Shield=SECONDARYHANDSLOT,Ranged=RANGEDSLOT}
+        local labels={}
+        local function damage()
+            local n,maxWidth,offsetY=0,0,0
+            for i,entry in ipairs(INVENTORY_ALERT_STATUS_SLOTS) do
+                local color=INVENTORY_ALERT_COLORS[GetInventoryAlertStatus(i)]
+                local name=names[entry.slot]
+                if color and name then
+                    n=n+1
+                    if not labels[n] then
+                        local label=DFUI.Typography.Apply(DurabilityFrame:CreateFontString(nil,"OVERLAY"),"barValue")
+                        labels[n]=label
+                    end
+                    local label=labels[n]
+                    label:SetText(name)
+                    label:SetTextColor(color.r,color.g,color.b)
+                    local col=math.floor((n-1)/6)
+                    local offset=col==0 and 5 or 12+maxWidth
+                    if col==0 then maxWidth=math.max(maxWidth,label:GetStringWidth()) end
+                    label:ClearAllPoints()
+                    if n==7 then offsetY=0 end
+                    label:SetPoint("TOPRIGHT",DurabilityFrame,"TOPLEFT",-offset,-offsetY)
+                    offsetY=offsetY+math.max(12,math.ceil(textHeight(label))+2)
+                    if DurabilityFrame:GetLeft() and DurabilityFrame:GetLeft()>label:GetStringWidth()+offset then
+                        label:Show()
+                    else label:Hide() end
+                end
+            end
+            for i=n+1,table.getn(labels) do labels[i]:Hide() end
+        end
+        N:After(_G,"DurabilityFrame_SetAlerts",damage)
+        if DurabilityFrame:IsShown() then damage() end
+    end
+
+    -- Keep the server-supplied flag icons, value direction, spark position and
+    -- native highlight visibility. The faction artwork uses identical 173x26 bounds.
+    local function capture(id)
+        local name="WorldStateCaptureBar"..id
+        local f=_G[name]
+        if not f or f.dfSmallCapture then return end
+        f.dfSmallCapture=true
+        bind(_G[name.."LeftBar"],"captL")
+        bind(_G[name.."MiddleBar"],"neutral")
+        bind(_G[name.."RightBar"],"captR")
+        bind(_G[name.."LeftIconHighlight"],"glowL")
+        bind(_G[name.."RightIconHighlight"],"glowR")
+        regions(f,function(t,p)
+            if string.find(p,"worldstate-capturebar",1,true) then
+                if t:GetWidth()==173 then bind(t,"capt")
+                elseif t:GetWidth()==3 then bind(t,"separator") end
+            end
+        end)
+        regions(_G[name.."Indicator"],function(t,p)
+            if string.find(p,"worldstate-capturebar",1,true) then
+                if t:GetWidth()==5 then bind(t,"spark")
+                elseif t==_G[name.."IndicatorLeft"] and bind(t,"pointer") then size(t,9,15)
+                elseif t==_G[name.."IndicatorRight"] and bind(t,"pointer") then
+                    size(t,9,15)
+                    local a=A.pointer
+                    t:SetTexCoord(a[3],a[2],a[4],a[5])
+                end
+            end
+        end)
+    end
+    local function scores()
+        for i=1,(NUM_ALWAYS_UP_UI_FRAMES or 0) do
+            local n="AlwaysUpFrame"..i
+            local f,text=_G[n],_G[n.."Text"]
+            if f and text and not f.dfSmallScore then
+                local bg=part(f,"score")
+                if bg then
+                    cover(bg,text,7,3)
+                    bg:SetAlpha(.7)
+                    if text.SetDrawLayer then text:SetDrawLayer("OVERLAY") end
+                    f.dfSmallScore=bg
+                end
+            end
+        end
+    end
+    -- FrameXML stores the factory in ExtendedUI before addons load.
+    if ExtendedUI and ExtendedUI.CAPTUREPOINT then
+        N:After(ExtendedUI.CAPTUREPOINT,"create",capture)
+    else
+        N:After(_G,"CaptureBar_Create",capture)
+    end
+    N:After(_G,"WorldStateAlwaysUpFrame_Update",scores)
+    for i=1,(NUM_EXTENDED_UI_FRAMES or 0) do capture(i) end
+    scores()
+
+    local rarity={[0]="lootGray",[2]="lootGreen",[3]="lootBlue",[4]="lootPurple",[5]="lootOrange"}
+    local function appearance()
+        local items=Transmog.newTransmogAlert and Transmog.newTransmogAlert.wonItems
+        if not items then return end
+        for i,f in ipairs(items) do
+            local bg=_G["NewTransmogAlertFrame"..i.."Backdrop"]
+            if f.active and bg and not f.dfSmallToast then
+                local key=UnitFactionGroup("player")=="Horde" and "horde" or "toast"
+                local toast=part(f,key)
+                if toast then
+                    local a=A[key]
+                    size(toast,(a[3]-a[2])*1024,(a[5]-a[4])*512)
+                    toast:SetPoint("CENTER",f,"CENTER",0,-6)
+                    local name="NewTransmogAlertFrame"..i
+                    local icon,label=_G[name.."Icon"],_G[name.."ItemName"]
+                    if icon and label then
+                        local quality=part(icon,"lootGray","OVERLAY")
+                        if quality then
+                            size(quality,58,58)
+                            quality:SetPoint("CENTER",icon,"CENTER",0,0)
+                            quality:Hide()
+                            f.dfSmallQuality=quality
+                        end
+                        label:ClearAllPoints()
+                        label:SetPoint("LEFT",icon,"RIGHT",12,0)
+                        label:SetJustifyV("MIDDLE")
+                    end
+                    bg:Hide()
+                    f.dfSmallToast=toast
+                end
+            end
+            -- Transmog recycles frames. Do not carry another item's quality
+            -- onto a common item or onto an unresolved link.
+            if f.active and f.dfSmallQuality then
+                local key
+                if f.itemLink and GetItemInfo then
+                    local _,_,quality=GetItemInfo(f.itemLink)
+                    key=rarity[quality]
+                end
+                if key and bind(f.dfSmallQuality,key) then f.dfSmallQuality:Show()
+                else f.dfSmallQuality:Hide() end
+            end
+        end
+    end
+    local function late()
+        if ReadyCheckFrame and not ReadyCheckFrame.dfSmallReady then
+            regions(ReadyCheckFrame,function(t,p)
+                if string.find(p,"ui-readycheckframe",1,true) then bind(t,"ready") end
+            end)
+            buttons("ReadyCheckFrameYesButton ReadyCheckFrameNoButton")
+            size(ReadyCheckFrame,323,100)
+            if ReadyCheckFrameText then
+                ReadyCheckFrameText:SetWidth(240)
+                ReadyCheckFrameText:SetJustifyV("MIDDLE")
+                ReadyCheckFrameText:ClearAllPoints()
+                ReadyCheckFrameText:SetPoint("CENTER",ReadyCheckFrame,"TOP",20,-35)
+            end
+            for _,key in ipairs({"Yes","No"}) do
+                local b=_G["ReadyCheckFrame"..key.."Button"]
+                if b then
+                    size(b,119,24)
+                    b:ClearAllPoints()
+                    b:SetPoint(key=="Yes" and "TOPRIGHT" or "TOPLEFT",ReadyCheckFrame,"TOP",key=="Yes" and 13 or 17,-55)
+                end
+            end
+            ReadyCheckFrame.dfSmallReady=true
+        end
+        if GMSurveyFrame and not GMSurveyFrame.dfSmallMetal then
+            dialog(GMSurveyFrame)
+            buttons("GMSurveyCancelButton GMSurveySubmitButton")
+            thumb(GMSurveyScrollFrameScrollBar,"scroll")
+            thumb(GMSurveyCommentScrollFrameScrollBar,"scroll")
+            for i=1,10 do
+                for j=0,5 do
+                    local b=_G["GMSurveyQuestion"..i.."RadioButton"..j]
+                    if b then
+                        bind(b:GetNormalTexture(),"radio",true)
+                        bind(b:GetHighlightTexture(),"radio",true)
+                        if b.GetCheckedTexture then bind(b:GetCheckedTexture(),"radio",true) end
+                    end
+                end
+            end
+        end
+        if BattlefieldMinimapBackground and not BattlefieldMinimapBackground.dfSmallEdge then
+            BattlefieldMinimapBackground.dfSmallEdge=bind(BattlefieldMinimapBackground,"mapEdge",true)
+            bind(BattlefieldMinimapCorner,"mapCorner",true)
+        end
+        if Transmog and Transmog.AddWonItem and not Transmog.dfSmallHook then
+            Transmog.dfSmallHook=true
+            N:After(Transmog,"AddWonItem",appearance)
+            appearance()
+        end
+    end
+    late()
+    local loader=CreateFrame("Frame")
+    loader:RegisterEvent("ADDON_LOADED")
+    loader:SetScript("OnEvent",late)
+end)

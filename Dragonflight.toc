@@ -133,6 +133,8 @@ modules\panels\trainerdata.lua
 modules\panels\professionbook.lua
 modules\panels\spellbook.lua
 modules\panels\keybinding.lua
+modules\panels\smallart.lua
+modules\panels\smallwindows.lua
 modules\ui\ui.lua
 modules\ui\tooltip.lua
 modules\ui\talents.lua

@@ -18,6 +18,7 @@ SUITES = ("panels", "recipetracker", "layers", "inventory", "character", "itemco
           "talents8", "mail", "merchant", "social", "trade", "layout", "markknown", "markers",
           "questlog", "interaction", "event_safety", "status", "cast_result", "render", "combat_demo", "bag_micro")
 GRIDS = {"inventory": "inventory", "talents": "talents", "talents8": "talents",
+         "smallwindows": "small-windows", "smallwindows_fix": "small-windows",
          "panels": "spellbook-professions", "mail": "mail", "merchant": "merchant",
          "panel_native": "windows"}
 STOCK = ("UIParent.lua", "QuestFrame.lua", "QuestLogFrame.lua", "BankFrame.lua", "MerchantFrame.lua", "StackSplitFrame.lua")
@@ -96,6 +97,17 @@ def main():
             for name in STOCK:
                 shutil.copyfile(args.framexml / name, stock / name)
             suites += ("panel_native", "questlog_native")
+            extra = ("MirrorTimer.lua", "WorldStateFrame.lua", "DurabilityFrame.lua",
+                     "CoinPickupFrame.lua", "LFT/LFT.lua")
+            if all((args.framexml / name).is_file() for name in extra):
+                (stock / "LFT").mkdir()
+                if (args.framexml / "StaticPopup.lua").is_file():
+                    shutil.copyfile(args.framexml / "StaticPopup.lua", stock / "StaticPopup.lua")
+                for name in extra:
+                    shutil.copyfile(args.framexml / name, stock / name)
+                suites += ("smallwindows", "smallwindows_fix")
+            else:
+                print("Partial FrameXML tree. Small window integration skipped.")
         else:
             print("No local FrameXML supplied. Native script integration skipped.")
         encoded = json.dumps(files, sort_keys=True, indent=2).encode()
@@ -127,6 +139,9 @@ def main():
                 cmd += [stock / "MerchantFrame.lua", stock / "StackSplitFrame.lua"]
             elif suite == "panel_native":
                 cmd.append(stock)
+            elif suite in ("smallwindows", "smallwindows_fix"):
+                toc = "Dragonflight.toc" if suite == "smallwindows" else "Dragonflight-Fix.toc"
+                cmd = [lua, "tests/ui_smallwindows.lua", lang, stock, toc]
             result = subprocess.run(cmd, cwd=addon, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             ok = result.returncode == 0 and b"PASS" in result.stdout and b"stack traceback" not in result.stdout
             if suite in GRIDS:

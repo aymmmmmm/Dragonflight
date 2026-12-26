@@ -288,6 +288,7 @@ DFUI:NewMod("Chat", 1, function()
                 DFUI.Typography.SearchInput(eb, DFUI.Typography.face, DFUI.Typography.style.input.size)
                 eb:SetScript('OnEscapePressed', function() f:Hide() end)
                 f.editBox = eb
+                if DFUI.StyleSmallURL then DFUI.StyleSmallURL(f) end
             end
             DFUI_URLCopyDialog.editBox:SetText(url)
             DFUI_URLCopyDialog.editBox:HighlightText()
