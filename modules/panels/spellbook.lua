@@ -209,10 +209,10 @@ local L = {
     ERR_NO_RIGHT_TAB = " 服务端没有 %s SpellTab",
     ERR_RIGHT_TAB_FAIL = " 右侧 Tab 创建失败：",
     PAGE_FMT = "第 %d / %d 页",
-    LEARN_AT_LEVEL = "未学 · 需 %d 级",
+    LEARN_AT_LEVEL = "未学 · 需%d级",
     LEVEL_MET = "未学 · 等级已达标",
-    LEARN_AT_LEVEL_TALENT = "天赋 · 最早 %d 级",
-    NEXT_RANK_AT = "下一级需 %d 级",
+    LEARN_AT_LEVEL_TALENT = "天赋 · 最早%d级",
+    NEXT_RANK_AT = "下一级需%d级",
     NEXT_RANK_REQUIREMENT = "下一级需角色达到 %d 级",
     REQUIRES_LEVEL = "需要等级 %d",
 }
@@ -698,7 +698,7 @@ DFUI:NewMod("SpellBook", 5, function()
         if key and not btn.isPassive then
             -- 多个位置、双键都在快捷绑定面板中查看，悬停只给出常用按键。
             local keys = spellbook.actionKeys[btn.bindingID] or spellbook.actionKeys[btn.bindingFallback]
-            if keys and (keys[3] or DFUI.MeasureWidth(key,btn.rank)>160) then key=keys[1] end
+            if keys and (keys[3] or DFUI.MeasureWidth(key,style.face,style.dense/bookScale)>160) then key=keys[1] end
             return "快捷键  " .. key
         end
         if visible then return "Alt + 左键设置快捷键" end
@@ -714,16 +714,24 @@ DFUI:NewMod("SpellBook", 5, function()
         return btn.placementHint
     end
 
+    -- 只压紧显示用的中文等级，施法校验和快捷键匹配仍使用原始等级。
+    local function SubtitleRank(rank)
+        if not rank then return nil end
+        rank = string.gsub(rank, "等级%s+(%d+)", "等级%1")
+        rank = string.gsub(rank, "等級%s+(%d+)", "等級%1")
+        return rank
+    end
+
     -- 副标题只显示技能信息。动作条位置与快捷键状态留在悬停提示中。
     local function LearnedSubtitle(btn)
         local spell = btn.sourceSpell
         if spell.isPassive then return end
         if spell.variant then return spell.variant end
-        local rank = spell.rank
+        local rank = SubtitleRank(spell.rank)
         if rank == "" or rank == "Passive" or rank == "Racial" or rank == "Racial Passive" then rank = nil end
         if spell.nextRankLevel then
             local nextLevel = string.format(L.NEXT_RANK_AT, spell.nextRankLevel)
-            local text = rank and (rank .. "  " .. nextLevel) or nextLevel
+            local text = rank and (rank .. " " .. nextLevel) or nextLevel
             if DFUI.MeasureWidth(text, btn.rank) <= COLUMN_SPACING - 70 then return text end
         end
         if btn.bookType ~= BOOKTYPE_SPELL then return rank end
@@ -1039,7 +1047,7 @@ DFUI:NewMod("SpellBook", 5, function()
     local SQUARE_GLOW = "Interface\\Buttons\\ButtonHilight-Square"
 
     local function PassiveSubtitle(spell)
-        local text = spell.rank
+        local text = SubtitleRank(spell.rank)
         if text == "Racial Passive" or text == "Racial" then
             text = L.RACIAL
         elseif not text or text == "" or text == "Passive" or text == L.PASSIVE or text == "被动技能" then
@@ -1179,19 +1187,19 @@ DFUI:NewMod("SpellBook", 5, function()
         container.name = name
 
         local passive = container:CreateFontString(nil, "OVERLAY")
-        style.Apply(passive, "inkBody", nil, bookScale, style.dense)
+        style.Apply(passive, "inkBody", nil, bookScale, style.small)
         passive:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
         passive:Hide()
         container.passive = passive
 
         local racial = container:CreateFontString(nil, "OVERLAY")
-        style.Apply(racial, "inkBody", nil, bookScale, style.dense)
+        style.Apply(racial, "inkBody", nil, bookScale, style.small)
         racial:SetText(L.RACIAL)
         racial:Hide()
         container.racial = racial
 
         local rank = container:CreateFontString(nil, "OVERLAY")
-        style.Apply(rank, "inkBody", nil, bookScale, style.dense)
+        style.Apply(rank, "inkBody", nil, bookScale, style.small)
         rank:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
         rank:SetWidth(COLUMN_SPACING - 70)
         rank:SetJustifyH("LEFT")
@@ -1622,7 +1630,7 @@ DFUI:NewMod("SpellBook", 5, function()
                     elseif spell.isTalent then
                         local _, _, gap = btn:TalentCost()
                         if gap and gap > 0 and playerLevel and playerLevel >= spell.levelReq then
-                            btn.rank:SetText("本系还需投入 " .. gap .. " 点")
+                            btn.rank:SetText("本系还需投入" .. gap .. "点")
                         else
                             btn.rank:SetText(string.format(L.LEARN_AT_LEVEL_TALENT, spell.levelReq))
                         end

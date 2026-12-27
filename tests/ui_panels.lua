@@ -974,6 +974,12 @@ do
     call(sb.Tabs[1],"OnClick")
     log("PASS: profession book, Turtle lines, stale spell, drag, folding and tab recovery")
     dofile("tests/panel_matrix.lua")(log,"spellbook-professions",function(w,h)
+        for _,btn in ipairs(sb.spellButtons) do
+            assert(math.abs(btn.name.fontSize*sb:GetScale()-13)<.01)
+            for _,line in ipairs({btn.rank,btn.passive,btn.racial}) do
+                assert(math.abs(line.fontSize*sb:GetScale()-10)<.01)
+            end
+        end
         for i,r in ipairs(rows) do
             assert(r.x>=16 and r.x+r:GetWidth()<=sb:GetWidth()-16 and -r.y+r:GetHeight()<=sb:GetHeight()-16)
             if i>1 then assert(-r.y > -rows[i-1].y+rows[i-1]:GetHeight()) end
@@ -1926,12 +1932,12 @@ do
         if i==17 then return name end
         if i==18 then return "Aura" end
         if i==19 or i==20 then return "Blast","Rank "..(i-18) end
-        if i==21 then return "法术测试" end
+        if i==21 then return "法术测试","等级 2" end
         if i==22 then return "Horse" end
         return "Fire"..i
     end
     function DFUI:GetSpellbookUnlearned()
-        return {nextRank={Blast=40,Renew=35}, byTab={[2]={{name="Future",tabIndex=2,isUnlearned=true,levelReq=30}}}}
+        return {nextRank={Blast=40,Renew=35,["法术测试"]=34}, byTab={[2]={{name="Future",tabIndex=2,isUnlearned=true,levelReq=30}}}}
     end
     function IsSpellPassive(i) return i==18 end
     function IsShiftKeyDown() return false end
@@ -1975,7 +1981,8 @@ do
     reads,actions,scans=0,0,0
     query("[Nova]")
     query("测试")
-    assert(first.spellIndex==21)
+    assert(first.spellIndex==21 and first.spellRank=="等级 2" and first.sourceSpell.rank=="等级 2")
+    assert(first.rank.content=="等级2 下一级需34级",first.rank.content)
     query("Horse")
     assert(first.spellIndex==22)
     query("ice")
@@ -2158,7 +2165,7 @@ do
         assert(first.activeRim:IsShown())
     end
     ink(first.rank,"inkBody")
-    assert(first.rank.content=="Rank 2 · Frost" and first.sourceSpell.nextRankLevel==40,first.rank.content)
+    assert(first.rank.content=="Rank 2 下一级需40级" and first.sourceSpell.nextRankLevel==40,first.rank.content)
     sub="等级 2"
     dirty(62)
     assert(marked(bars[2]) and first.spellIndex==20 and not first.activeRim:IsShown())
@@ -2212,7 +2219,7 @@ do
     query("Future")
     assert(not first.highlight:IsShown() and not first.pushedFlash:IsShown())
     assert(first.textBg1.opacity==0 and first.textBg2.opacity==0)
-    assert(first.rank.content=="未学 · 需 30 级")
+    assert(first.rank.content=="未学 · 需30级")
     ink(first.name,"inkBody")
     ink(first.rank,"inkBody")
     assert(first.name.sx==0 and first.name.sy==0)
@@ -2247,7 +2254,7 @@ do
     do local c=first.isUnlearned and DFUI.Typography.white or DFUI.Typography.gold
         assert(first.name.r==c[1] and first.name.g==c[2] and first.name.b==c[3],"unexpected spellbook name colour") end
     ink(first.rank,"inkBody")
-    assert(first.rank.content=="下一级需 35 级")
+    assert(first.rank.content=="下一级需35级")
     checkShadow()
     log("PASS: Dragonflight spell text, paper shading, level transition and button reuse")
     assert(first.border.uvTop==113/256 and first.border.height==65 and first.border.x==1.5 and first.border.y==0 and first.border.layer=="ARTWORK")
@@ -2775,7 +2782,7 @@ do
     call(sb.Tabs[1],"OnClick")
     query("New talent")
     assert(first.talent and first.levelReq==15 and first.talent.pointsInTree==5)
-    assert(first.rank.content=="本系还需投入 1 点" and not first.meetsLevel)
+    assert(first.rank.content=="本系还需投入1点" and not first.meetsLevel)
     assert(first.name.r==DFUI.Typography.style.inkBody.color[1] and first.name.g==DFUI.Typography.style.inkBody.color[2] and first.name.sx==0 and first.textBg1.opacity==0)
     call(first.iconBtn,"OnEnter")
     assert(lines["先将「Root」加满"] and not lines["可用天赋点 0"])
@@ -2786,7 +2793,7 @@ do
     spent,free,hasPrereq=5,0,1
     lines={}
     send(sb,"CHARACTER_POINTS_CHANGED")
-    assert(first.rank.content=="天赋 · 最早 15 级" and lines["还需 1 个天赋点"])
+    assert(first.rank.content=="天赋 · 最早15级" and lines["还需 1 个天赋点"])
     assert(not lines["先将「Root」加满"])
     spent,free,hasPrereq=5,1,1
     lines={}
@@ -2796,7 +2803,7 @@ do
     spent,free=nil,nil
     lines={}
     send(sb,"CHARACTER_POINTS_CHANGED")
-    assert(first.rank.content=="天赋 · 最早 15 级" and lines["请在天赋面板查看学习条件"])
+    assert(first.rank.content=="天赋 · 最早15级" and lines["请在天赋面板查看学习条件"])
     query("Example")
     assert(first.isUnlearned and not first.talent and lines["向职业训练师确认学习条件"])
     spent,free=5,1
@@ -3841,10 +3848,10 @@ do
     local learnedIcon=first.icon
     subtext="等级 2"
     send(sb,"SPELLS_CHANGED")
-    assert(first.passive.content=="被动 · 等级 2" and not first.rank:IsShown())
+    assert(first.passive.content=="被动 · 等级2" and not first.rank:IsShown())
     subtext="被动 · 等级 2"
     send(sb,"SPELLS_CHANGED")
-    assert(first.passive.content==subtext)
+    assert(first.passive.content=="被动 · 等级2" and first.spellRank==subtext)
     subtext=string.rep("寒冰",14)
     send(sb,"SPELLS_CHANGED")
     assert(string.find(first.passive.content,"^被动 · 寒冰") and string.find(first.passive.content,"…",1,true))
