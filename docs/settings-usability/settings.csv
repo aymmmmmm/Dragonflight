@@ -1,0 +1,700 @@
+﻿数据版本,设置 ID,当前路径,来源页面,命中常用白名单,本次前置项,样例状态说明,zhCN,zhTW,enUS,deDE,frFR,esES,ruRU,koKR
+3877301,Addons.enabled,模块 / 系统 / 系统与辅助,系统,0,,重载后生效,插件管理,插件管理,Add-ons,Addons,Extensions,Accesorios,Модификации,애드온
+3877301,Assist.autoAttack,辅助功能 / 战斗与移动 / 战斗与姿态,战斗与移动,1,,,自动攻击（仅战斗中）,自動攻擊（僅戰鬥中）,Auto Attack (in combat only),Im Kampf angreifen,Attaquer en combat,Atacar en combate,Атака в бою,전투 중 자동 공격
+3877301,Assist.autoBag,辅助功能 / 背包与商人 / 任务与物品,背包与商人,0,,,自动打开背包,自動開啟背包,Auto Open Bags,Taschen automatisch öffnen,Ouvrir les sacs automatiquement,Abrir bolsas automáticamente,Автооткрытие сумок,가방 자동 열기
+3877301,Assist.autoDismount,辅助功能 / 战斗与移动 / 战斗与姿态,战斗与移动,0,,,自动下马或解除形态,自動下馬或解除形態,Auto Dismount / Unshift,Automatisch absteigen / zurückverwandeln,Descente ou fin de forme auto,Desmontar o salir de forma,Автоспешивание и выход из формы,자동 하차 및 변신 해제
+3877301,Assist.autoLearnReplace,辅助功能 / 技能与配方 / 战斗与姿态,技能与配方,0,,,自动更新动作条技能等级,自動更新快捷列技能等級,Auto Upgrade Action Bars,Zauberränge ersetzen,Remplacer les rangs,Actualizar rangos,Обновлять ранги,기술 등급 자동 갱신
+3877301,Assist.autoQuestAccept,辅助功能 / 接受与交还任务 / 任务与物品,接受与交还任务,0,,,自动接受任务,自動接受任務,Auto Accept Quests,Quests annehmen,Acceptation auto des quêtes,Aceptar misiones automáticamente,Автоприём заданий,퀘스트 자동 수락
+3877301,Assist.autoQuestTurnin,辅助功能 / 接受与交还任务 / 任务与物品,接受与交还任务,0,,,自动交还任务,自動交還任務,Auto Turn-In Quests,Quests abgeben,Rendre les quêtes automatiquement,Entregar misiones automáticamente,Автосдача заданий,퀘스트 자동 완료
+3877301,Assist.autoRelease,辅助功能 / 战斗与移动 / 战斗与姿态,战斗与移动,0,,,死亡 2 秒后自动释放灵魂,死亡 2 秒後自動釋放靈魂,Auto Release Spirit,Nach 2 s Geist freilassen,Libération auto après 2 s,Liberar espíritu tras 2 s,Освободить дух через 2 с,사망 2초 후 영혼 자동 해방
+3877301,Assist.autoRepair,辅助功能 / 背包与商人 / 任务与物品,背包与商人,1,,,自动修理,自動修理,Auto Repair,Ausrüstung reparieren,Réparer l’équipement,Reparar equipo,Авторемонт,자동 수리
+3877301,Assist.autoRoll,辅助功能 / 拾取与投骰 / 拾取与投骰,辅助拾取,0,,,自动投骰,自動投骰,Auto Roll,Automatisch würfeln,Jets automatiques,Dados automáticos,Автобросок,자동 주사위
+3877301,Assist.autoSell,辅助功能 / 背包与商人 / 任务与物品,背包与商人,1,,,自动出售灰色物品,自動出售灰色物品,Auto Sell Grays,Graues verkaufen,Vendre les objets gris,Vender objetos grises,Продажа серых вещей,회색 아이템 판매
+3877301,Assist.autoStance,辅助功能 / 战斗与移动 / 战斗与姿态,战斗与移动,0,,,自动切换姿态,自動切換姿態,Switch stance automatically,Automatischer Haltungswechsel,Posture automatique,Actitud automática,Автосмена стойки,자동 태세 전환
+3877301,Assist.autoStand,辅助功能 / 战斗与移动 / 战斗与姿态,战斗与移动,0,,,自动站立,自動站立,Auto Stand,Automatisch aufstehen,Se relever,Levantarse,Вставать,자동 일어서기
+3877301,Assist.autoUnlock,辅助功能 / 背包与商人 / 任务与物品,背包与商人,0,,,自动开锁（盗贼）,自動開鎖（盜賊）,Auto Lockpick (Rogue),Schlösser knacken (Schurke),Crochetage auto (voleur),Forzar cerraduras (pícaro),Автовзлом (разбойник),자동 자물쇠 따기 (도적)
+3877301,Assist.enabled,模块 / 辅助功能 / 系统与辅助,辅助模块,0,,重载后生效,辅助功能,輔助功能,Utilities,Hilfen,Utilitaires,Utilidades,Помощники,편의 기능
+3877301,Assist.guildCombatAlert,辅助功能 / 公会播报 / 播报与链接,公会播报,0,,,公会战斗播报,公會戰鬥播報,Guild Combat Broadcast,Gilden-Kampfmeldungen,Alertes de combat de guilde,Avisos de combate de hermandad,Оповещения гильдии о бое,길드 전투 알림
+3877301,Assist.guildSimMode,辅助功能 / 公会播报 / 播报与链接,公会播报,0,,,模拟模式,模擬模式,Simulation Mode (preview only),Simulation,Simulation,Simulación,Симуляция,모의 모드
+3877301,Assist.linkItemEnUS,辅助功能 / 英文链接 / 播报与链接,英文链接,0,,,插入英文物品链接,插入英文物品連結,Alt-Click Item -> English,Englische Gegenstandslinks,Liens d’objets en anglais,Enlaces de objetos en inglés,Английские ссылки предметов,영어 아이템 링크
+3877301,Assist.linkPfQuest,辅助功能 / 英文链接 / 播报与链接,英文链接,0,,,插入英文任务链接,插入英文任務連結,Ctrl-Click Quest -> English,Englische Questlinks,Liens de quêtes en anglais,Enlaces de misiones en inglés,Английские ссылки заданий,영어 퀘스트 링크
+3877301,Assist.masterOn,辅助功能 / 所有分类常驻 / 总开关与安全,辅助功能,0,,,启用已勾选的辅助功能,啟用已勾選的輔助功能,Assist Master Switch (enable checked),Gewählte Hilfen aktivieren,Activer les aides cochées,Activar utilidades marcadas,Включить выбранную помощь,선택한 편의 기능 사용
+3877301,Assist.rollBlue,辅助功能 / 拾取与投骰 / 拾取与投骰,辅助拾取,0,Assist.autoRoll,请先开启「自动投骰」,自动投骰 / 精良,自動投骰 / 精良,Auto Roll / Blue,Automatisch würfeln / Selten,Jets automatiques / Rare,Dados automáticos / Raro,Автобросок / Редкое,자동 주사위 / 희귀
+3877301,Assist.rollEpic,辅助功能 / 拾取与投骰 / 拾取与投骰,辅助拾取,0,Assist.autoRoll,请先开启「自动投骰」,自动投骰 / 史诗及以上,自動投骰 / 史詩及以上,Auto Roll / Epic+,Automatisch würfeln / Ab episch,Jets automatiques / Épique ou plus,Dados automáticos / Épico o superior,Автобросок / От эпического,자동 주사위 / 영웅 이상
+3877301,Assist.rollGray,辅助功能 / 拾取与投骰 / 拾取与投骰,辅助拾取,0,Assist.autoRoll,请先开启「自动投骰」,自动投骰 / 粗糙与普通,自動投骰 / 粗糙與普通,Auto Roll / Junk,Automatisch würfeln / Schlecht · Gewöhnlich,Jets automatiques / Médiocre · Classique,Dados automáticos / Pobre · Común,Автобросок / Низкое · Обычное,자동 주사위 / 하급 · 일반
+3877301,Assist.rollGreen,辅助功能 / 拾取与投骰 / 拾取与投骰,辅助拾取,0,Assist.autoRoll,请先开启「自动投骰」,自动投骰 / 优秀,自動投骰 / 優秀,Auto Roll / Green,Automatisch würfeln / Ungewöhnlich,Jets automatiques / Inhabituel,Dados automáticos / Poco común,Автобросок / Необычное,자동 주사위 / 고급
+3877301,Assist.safeBreath,辅助功能 / 危险警报 / 总开关与安全,危险警报,0,,,呼吸/溺水监控,呼吸/溺水監控,Breath / Drowning Monitor,Atem und Ertrinken,Souffle et noyade,Aire y ahogo,Дыхание и утопление,호흡 및 익사
+3877301,Assist.safeElite,辅助功能 / 危险警报 / 总开关与安全,危险警报,0,,,精英目标警告,精英目標警告,Elite Target Warning,Elitewarnung,Alerte cible élite,Alerta de objetivo élite,Предупреждение об элите,정예 대상 경고
+3877301,Assist.safeHealth,辅助功能 / 危险警报 / 总开关与安全,危险警报,0,,,低生命值警报,低生命值警報,Low-Health Alert,Lebenswarnung,Alerte de vie faible,Aviso de salud baja,Мало здоровья,낮은 생명력 경고
+3877301,Assist.safeZone,辅助功能 / 危险警报 / 总开关与安全,危险警报,0,,,区域危险检查,區域危險檢查,Zone Danger Check,Gebietsgefahr prüfen,Danger de la zone,Peligro de zona,Опасность зоны,지역 위험 확인
+3877301,Assist.targetArrowStyle,辅助功能 / 战斗提示与标记 / 界面,战斗提示与标记,0,Assist.uiTargetArrow,请先开启「目标箭头标记」,目标箭头样式,目標箭頭樣式,Target arrow style,Zielpfeil · Stil,Flèche de cible · Style,Flecha de objetivo · Estilo,Стрелка цели · Стиль,대상 화살표 · 스타일
+3877301,Assist.uiAttackBar,辅助功能 / 战斗提示与标记 / 界面,战斗提示与标记,0,,,攻击计时条,攻擊計時條,Attack Swing Timer,Schlagtimer,Minuteur d’attaque,Tiempo de ataque,Таймер атаки,공격 타이머
+3877301,Assist.uiCombatAlert,辅助功能 / 战斗提示与标记 / 界面,战斗提示与标记,0,,,战斗状态提示,戰鬥狀態提示,Combat Banner,Kampfhinweise,Alertes de combat,Avisos de combate,Сигналы боя,전투 상태 알림
+3877301,Assist.uiMarkKnown,辅助功能 / 技能与配方 / 界面,技能与配方,0,,,标记已学配方,標記已學配方,Mark Known Recipes,Bekannte Rezepte markieren,Marquer les recettes apprises,Marcar recetas conocidas,Отметить изученные рецепты,배운 제조법 표시
+3877301,Assist.uiMobInfo,辅助功能 / 战斗提示与标记 / 界面,战斗提示与标记,0,,,怪物属性提示,怪物屬性提示,Mob Attributes Tooltip,Kreaturenwerte,Stats des créatures,Atributos de criaturas,Параметры существ,몬스터 능력치
+3877301,Assist.uiQuickMark,辅助功能 / 战斗提示与标记 / 界面,战斗提示与标记,0,,,快速标记,快速標記,Quick Mark,Schnellmarkierung,Marques rapides,Marcas rápidas,Быстрые метки,빠른 징표
+3877301,Assist.uiTargetArrow,辅助功能 / 战斗提示与标记 / 界面,战斗提示与标记,0,,,目标箭头标记,目標箭頭標記,Target Arrow Marker,Zielpfeil,Flèche de cible,Flecha de objetivo,Стрелка цели,대상 화살표
+3877301,Auras.buffBarFrameSpacing,单位框体 / 独立增益栏 / 光环排列,独立增益栏,0,,,分区间距,區塊間距,Section gap,Bereichsabstand,Écart des sections,Espacio secciones,Отступ блоков,영역 간격
+3877301,Auras.buffBarMode,单位框体 / 独立增益栏 / 光环排列,独立增益栏,0,,,玩家增益显示方式,玩家增益顯示方式,Player buff display,Eigene Stärkungen,Bonus du joueur,Beneficios propios,Свои усиления,플레이어 강화 효과
+3877301,Auras.buffBarPerRow,单位框体 / 独立增益栏 / 光环排列,独立增益栏,0,,,每行图标数,每行圖示數,Icons per row,Symbole pro Zeile,Icônes par ligne,Iconos por fila,Значков в ряду,줄당 아이콘
+3877301,Auras.buffBarShowBuffs,单位框体 / 独立增益栏 / 光环显隐与计时,独立增益栏,0,,,显示增益,顯示增益,Show buffs,Stärkungen zeigen,Afficher les bonus,Mostrar beneficios,Показать усиления,강화 효과 표시
+3877301,Auras.buffBarShowDebuffs,单位框体 / 独立增益栏 / 光环显隐与计时,独立增益栏,0,,,显示减益,顯示減益,Show debuffs,Schwächungen zeigen,Afficher les malus,Mostrar perjuicios,Показать ослабления,약화 효과 표시
+3877301,Auras.buffBarShowSpiral,单位框体 / 独立增益栏 / 光环显隐与计时,独立增益栏,0,,,显示减益旋转动画,顯示減益旋轉動畫,Debuff sweep,Debuff-Spirale,Balayage des malus,Espiral de perjuicios,Спираль ослаблений,약화 효과 회전
+3877301,Auras.buffBarShowWeapons,单位框体 / 独立增益栏 / 光环显隐与计时,独立增益栏,0,,,显示武器附魔,顯示武器附魔,Weapon imbues,Waffenbuff,Arme enchantée,Encantamiento,Чары оружия,무기 강화
+3877301,Auras.buffBarSize,单位框体 / 独立增益栏 / 光环排列,独立增益栏,0,,,图标大小,圖示大小,Icon size,Symbolgröße,Taille des icônes,Tamaño de iconos,Размер значков,아이콘 크기
+3877301,Auras.buffBarSortOrder,单位框体 / 独立增益栏 / 光环排列,独立增益栏,0,,,排序方式,排序方式,Sorting,Sortierung,Tri,Orden,Сортировка,정렬
+3877301,Auras.buffBarSpacing,单位框体 / 独立增益栏 / 光环排列,独立增益栏,0,,,图标间距,圖示間距,Icon spacing,Symbolabstand,Écart des icônes,Espacio entre iconos,Интервал значков,아이콘 간격
+3877301,Auras.buffBarTimerFontSize,单位框体 / 独立增益栏 / 光环显隐与计时,独立增益栏,0,,,计时器字号,計時器字級,Timer font size,Timer-Schriftgröße,Taille du minuteur,Tamaño del contador,Шрифт таймера,타이머 글자 크기
+3877301,Auras.buffBarTimerInside,单位框体 / 独立增益栏 / 光环显隐与计时,独立增益栏,0,,,计时器显示在图标内,計時器顯示在圖示內,Timer inside,Timer innen,Durée interne,Tiempo interior,Таймер внутри,내부 타이머
+3877301,Auras.buffBarTimerStyle,单位框体 / 独立增益栏 / 光环显隐与计时,独立增益栏,0,,,计时器颜色风格,計時器顏色風格,Timer colors,Timerfarben,Couleurs du minuteur,Colores del contador,Цвета таймера,타이머 색상
+3877301,Auras.enabled,模块 / 单位与团队 / 单位框体,模块开关,0,,重载后生效,光环,光環,Auras,Auren,Auras,Auras,Ауры,오라
+3877301,Auras.partyAuraSize,单位框体 / 小队光环 / 光环排列,小队光环,0,,,图标大小,圖示大小,Icon size,Symbolgröße,Taille des icônes,Tamaño de iconos,Размер значков,아이콘 크기
+3877301,Auras.partyAuraSpacing,单位框体 / 小队光环 / 光环排列,小队光环,0,,,图标间距,圖示間距,Icon spacing,Symbolabstand,Écart des icônes,Espacio entre iconos,Интервал значков,아이콘 간격
+3877301,Auras.partyAuraX,单位框体 / 小队光环 / 光环排列,小队光环,0,,,光环水平偏移,光環水平偏移,X offset,X-Versatz,Décalage X,Despl. X,Сдвиг X,가로 위치
+3877301,Auras.partyAuraY,单位框体 / 小队光环 / 光环排列,小队光环,0,,,光环垂直偏移,光環垂直偏移,Y offset,Y-Versatz,Décalage Y,Despl. Y,Сдвиг Y,세로 위치
+3877301,Auras.partyAurasPerRow,单位框体 / 小队光环 / 光环排列,小队光环,0,,,每行图标数,每行圖示數,Icons per row,Symbole pro Zeile,Icônes par ligne,Iconos por fila,Значков в ряду,줄당 아이콘
+3877301,Auras.partyBuffs,单位框体 / 小队光环 / 光环显隐与计时,小队光环,0,,,显示增益,顯示增益,Show buffs,Stärkungen zeigen,Afficher les bonus,Mostrar beneficios,Показать усиления,강화 효과 표시
+3877301,Auras.partyDebuffs,单位框体 / 小队光环 / 光环显隐与计时,小队光环,0,,,显示减益,顯示減益,Show debuffs,Schwächungen zeigen,Afficher les malus,Mostrar perjuicios,Показать ослабления,약화 효과 표시
+3877301,Auras.partyEnhanced,单位框体 / 小队光环 / 光环显隐与计时,小队光环,0,,,增强小队光环,強化小隊光環,Enhanced party auras,Gruppenauren erweitern,Auras de groupe étendues,Auras de grupo mejoradas,Расширенные ауры группы,파티 오라 확장
+3877301,Auras.partyGrowRight,单位框体 / 小队光环 / 光环排列,小队光环,0,,,图标向右增长,圖示向右增長,Grow right,Nach rechts,Vers la droite,Hacia la derecha,Вправо,오른쪽으로
+3877301,Auras.partyShowBuffTimer,单位框体 / 小队光环 / 光环显隐与计时,小队光环,0,,,显示增益计时器,顯示增益計時器,Buff timers,Bufftimer,Durée des bonus,Duración de beneficios,Таймеры усилений,강화 타이머
+3877301,Auras.partyShowDebuffTimer,单位框体 / 小队光环 / 光环显隐与计时,小队光环,0,,,显示减益计时器,顯示減益計時器,Debuff timers,Debufftimer,Durée des malus,Duración de perjuicios,Таймеры ослаблений,약화 타이머
+3877301,Auras.partyShowSpiral,单位框体 / 小队光环 / 光环显隐与计时,小队光环,0,,,显示减益旋转动画,顯示減益旋轉動畫,Debuff sweep,Debuff-Spirale,Balayage des malus,Espiral de perjuicios,Спираль ослаблений,약화 효과 회전
+3877301,Auras.partyTimerFontSize,单位框体 / 小队光环 / 光环显隐与计时,小队光环,0,,,计时器字号,計時器字級,Timer font size,Timer-Schriftgröße,Taille du minuteur,Tamaño del contador,Шрифт таймера,타이머 글자 크기
+3877301,Auras.partyTimerStyle,单位框体 / 小队光环 / 光环显隐与计时,小队光环,0,,,计时器颜色风格,計時器顏色風格,Timer colors,Timerfarben,Couleurs du minuteur,Colores del contador,Цвета таймера,타이머 색상
+3877301,Auras.petAuraSize,单位框体 / 宠物光环 / 光环排列,宠物光环,0,,,图标大小,圖示大小,Icon size,Symbolgröße,Taille des icônes,Tamaño de iconos,Размер значков,아이콘 크기
+3877301,Auras.petAuraSpacing,单位框体 / 宠物光环 / 光环排列,宠物光环,0,,,图标间距,圖示間距,Icon spacing,Symbolabstand,Écart des icônes,Espacio entre iconos,Интервал значков,아이콘 간격
+3877301,Auras.petAuraX,单位框体 / 宠物光环 / 光环排列,宠物光环,0,,,光环水平偏移,光環水平偏移,X offset,X-Versatz,Décalage X,Despl. X,Сдвиг X,가로 위치
+3877301,Auras.petAuraY,单位框体 / 宠物光环 / 光环排列,宠物光环,0,,,光环垂直偏移,光環垂直偏移,Y offset,Y-Versatz,Décalage Y,Despl. Y,Сдвиг Y,세로 위치
+3877301,Auras.petAurasPerRow,单位框体 / 宠物光环 / 光环排列,宠物光环,0,,,每行图标数,每行圖示數,Icons per row,Symbole pro Zeile,Icônes par ligne,Iconos por fila,Значков в ряду,줄당 아이콘
+3877301,Auras.petBuffs,单位框体 / 宠物光环 / 光环显隐与计时,宠物光环,0,,,显示增益,顯示增益,Show buffs,Stärkungen zeigen,Afficher les bonus,Mostrar beneficios,Показать усиления,강화 효과 표시
+3877301,Auras.petDebuffs,单位框体 / 宠物光环 / 光环显隐与计时,宠物光环,0,,,显示减益,顯示減益,Show debuffs,Schwächungen zeigen,Afficher les malus,Mostrar perjuicios,Показать ослабления,약화 효과 표시
+3877301,Auras.petGrowRight,单位框体 / 宠物光环 / 光环排列,宠物光环,0,,,图标向右增长,圖示向右增長,Grow right,Nach rechts,Vers la droite,Hacia la derecha,Вправо,오른쪽으로
+3877301,Auras.petShowBuffTimer,单位框体 / 宠物光环 / 光环显隐与计时,宠物光环,0,,,显示增益计时器,顯示增益計時器,Buff timers,Bufftimer,Durée des bonus,Duración de beneficios,Таймеры усилений,강화 타이머
+3877301,Auras.petShowDebuffTimer,单位框体 / 宠物光环 / 光环显隐与计时,宠物光环,0,,,显示减益计时器,顯示減益計時器,Debuff timers,Debufftimer,Durée des malus,Duración de perjuicios,Таймеры ослаблений,약화 타이머
+3877301,Auras.petShowSpiral,单位框体 / 宠物光环 / 光环显隐与计时,宠物光环,0,,,显示减益旋转动画,顯示減益旋轉動畫,Debuff sweep,Debuff-Spirale,Balayage des malus,Espiral de perjuicios,Спираль ослаблений,약화 효과 회전
+3877301,Auras.petTimerFontSize,单位框体 / 宠物光环 / 光环显隐与计时,宠物光环,0,,,计时器字号,計時器字級,Timer font size,Timer-Schriftgröße,Taille du minuteur,Tamaño del contador,Шрифт таймера,타이머 글자 크기
+3877301,Auras.petTimerStyle,单位框体 / 宠物光环 / 光环显隐与计时,宠物光环,0,,,计时器颜色风格,計時器顏色風格,Timer colors,Timerfarben,Couleurs du minuteur,Colores del contador,Цвета таймера,타이머 색상
+3877301,Auras.playerAuraSize,单位框体 / 玩家光环 / 光环排列,玩家光环,0,,,图标大小,圖示大小,Icon size,Symbolgröße,Taille des icônes,Tamaño de iconos,Размер значков,아이콘 크기
+3877301,Auras.playerAuraSpacing,单位框体 / 玩家光环 / 光环排列,玩家光环,0,,,图标间距,圖示間距,Icon spacing,Symbolabstand,Écart des icônes,Espacio entre iconos,Интервал значков,아이콘 간격
+3877301,Auras.playerAuraX,单位框体 / 玩家光环 / 光环排列,玩家光环,0,,,光环水平偏移,光環水平偏移,X offset,X-Versatz,Décalage X,Despl. X,Сдвиг X,가로 위치
+3877301,Auras.playerAuraY,单位框体 / 玩家光环 / 光环排列,玩家光环,0,,,光环垂直偏移,光環垂直偏移,Y offset,Y-Versatz,Décalage Y,Despl. Y,Сдвиг Y,세로 위치
+3877301,Auras.playerAurasPerRow,单位框体 / 玩家光环 / 光环排列,玩家光环,0,,,每行图标数,每行圖示數,Icons per row,Symbole pro Zeile,Icônes par ligne,Iconos por fila,Значков в ряду,줄당 아이콘
+3877301,Auras.playerBuffs,单位框体 / 玩家光环 / 光环显隐与计时,玩家光环,0,,,显示增益,顯示增益,Show buffs,Stärkungen zeigen,Afficher les bonus,Mostrar beneficios,Показать усиления,강화 효과 표시
+3877301,Auras.playerDebuffs,单位框体 / 玩家光环 / 光环显隐与计时,玩家光环,1,,,显示减益,顯示減益,Show debuffs,Schwächungen zeigen,Afficher les malus,Mostrar perjuicios,Показать ослабления,약화 효과 표시
+3877301,Auras.playerGrowRight,单位框体 / 玩家光环 / 光环排列,玩家光环,0,,,图标向右增长,圖示向右增長,Grow right,Nach rechts,Vers la droite,Hacia la derecha,Вправо,오른쪽으로
+3877301,Auras.playerShowBuffTimer,单位框体 / 玩家光环 / 光环显隐与计时,玩家光环,0,Auras.playerBuffs,请先开启「显示增益」,显示增益计时器,顯示增益計時器,Buff timers,Bufftimer,Durée des bonus,Duración de beneficios,Таймеры усилений,강화 타이머
+3877301,Auras.playerShowDebuffTimer,单位框体 / 玩家光环 / 光环显隐与计时,玩家光环,0,Auras.playerDebuffs,请先开启「显示减益」,显示减益计时器,顯示減益計時器,Debuff timers,Debufftimer,Durée des malus,Duración de perjuicios,Таймеры ослаблений,약화 타이머
+3877301,Auras.playerShowSpiral,单位框体 / 玩家光环 / 光环显隐与计时,玩家光环,0,,,显示减益旋转动画,顯示減益旋轉動畫,Debuff sweep,Debuff-Spirale,Balayage des malus,Espiral de perjuicios,Спираль ослаблений,약화 효과 회전
+3877301,Auras.playerTimerFontSize,单位框体 / 玩家光环 / 光环显隐与计时,玩家光环,0,,,计时器字号,計時器字級,Timer font size,Timer-Schriftgröße,Taille du minuteur,Tamaño del contador,Шрифт таймера,타이머 글자 크기
+3877301,Auras.playerTimerStyle,单位框体 / 玩家光环 / 光环显隐与计时,玩家光环,0,,,计时器颜色风格,計時器顏色風格,Timer colors,Timerfarben,Couleurs du minuteur,Colores del contador,Цвета таймера,타이머 색상
+3877301,Auras.targetAuraSize,单位框体 / 目标光环 / 光环排列,目标光环,0,,,图标大小,圖示大小,Icon size,Symbolgröße,Taille des icônes,Tamaño de iconos,Размер значков,아이콘 크기
+3877301,Auras.targetAuraSpacing,单位框体 / 目标光环 / 光环排列,目标光环,0,,,图标间距,圖示間距,Icon spacing,Symbolabstand,Écart des icônes,Espacio entre iconos,Интервал значков,아이콘 간격
+3877301,Auras.targetAuraX,单位框体 / 目标光环 / 光环排列,目标光环,0,,,光环水平偏移,光環水平偏移,X offset,X-Versatz,Décalage X,Despl. X,Сдвиг X,가로 위치
+3877301,Auras.targetAuraY,单位框体 / 目标光环 / 光环排列,目标光环,0,,,光环垂直偏移,光環垂直偏移,Y offset,Y-Versatz,Décalage Y,Despl. Y,Сдвиг Y,세로 위치
+3877301,Auras.targetAurasPerRow,单位框体 / 目标光环 / 光环排列,目标光环,0,,,每行图标数,每行圖示數,Icons per row,Symbole pro Zeile,Icônes par ligne,Iconos por fila,Значков в ряду,줄당 아이콘
+3877301,Auras.targetBuffs,单位框体 / 目标光环 / 光环显隐与计时,目标光环,0,,,显示增益,顯示增益,Show buffs,Stärkungen zeigen,Afficher les bonus,Mostrar beneficios,Показать усиления,강화 효과 표시
+3877301,Auras.targetDebuffs,单位框体 / 目标光环 / 光环显隐与计时,目标光环,0,,,显示减益,顯示減益,Show debuffs,Schwächungen zeigen,Afficher les malus,Mostrar perjuicios,Показать ослабления,약화 효과 표시
+3877301,Auras.targetGrowRight,单位框体 / 目标光环 / 光环排列,目标光环,0,,,图标向右增长,圖示向右增長,Grow right,Nach rechts,Vers la droite,Hacia la derecha,Вправо,오른쪽으로
+3877301,Auras.targetShowBuffTimer,单位框体 / 目标光环 / 光环显隐与计时,目标光环,0,,,显示增益计时器,顯示增益計時器,Buff timers,Bufftimer,Durée des bonus,Duración de beneficios,Таймеры усилений,강화 타이머
+3877301,Auras.targetShowDebuffTimer,单位框体 / 目标光环 / 光环显隐与计时,目标光环,0,,,显示减益计时器,顯示減益計時器,Debuff timers,Debufftimer,Durée des malus,Duración de perjuicios,Таймеры ослаблений,약화 타이머
+3877301,Auras.targetShowSpiral,单位框体 / 目标光环 / 光环显隐与计时,目标光环,0,,,显示减益旋转动画,顯示減益旋轉動畫,Debuff sweep,Debuff-Spirale,Balayage des malus,Espiral de perjuicios,Спираль ослаблений,약화 효과 회전
+3877301,Auras.targetTimerFontSize,单位框体 / 目标光环 / 光环显隐与计时,目标光环,0,,,计时器字号,計時器字級,Timer font size,Timer-Schriftgröße,Taille du minuteur,Tamaño del contador,Шрифт таймера,타이머 글자 크기
+3877301,Auras.targetTimerStyle,单位框体 / 目标光环 / 光环显隐与计时,目标光环,0,,,计时器颜色风格,計時器顏色風格,Timer colors,Timerfarben,Couleurs du minuteur,Colores del contador,Цвета таймера,타이머 색상
+3877301,Bags.bagAlpha,背包 / 背包按钮 / 基础与功能,背包按钮,0,,,背包按钮不透明度,背包按鈕不透明度,Bag buttons · Opacity,Taschensymbole · Deckkraft,Boutons des sacs · Opacité,Botones de bolsas · Opacidad,Кнопки сумок · Непрозрачность,가방 버튼 · 불투명도
+3877301,Bags.bagColor,背包 / 背包按钮 / 外观,背包按钮,0,,,背包颜色,背包顏色,Bags · Color,Taschen · Farbe,Sacs · Couleur,Bolsas · Color,Сумки · Цвет,가방 · 색상
+3877301,Bags.bagDarkMode,背包 / 背包按钮 / 外观,背包按钮,0,,,深色模式强度,深色模式強度,Darkening,Abdunklung,Assombrissement,Oscurecimiento,Затемнение,어둡기
+3877301,Bags.bagScale,背包 / 背包按钮 / 基础与功能,背包按钮,0,,,背包按钮缩放,背包按鈕縮放,Bag buttons · Scale,Taschensymbole · Skalierung,Boutons des sacs · Échelle,Botones de bolsas · Escala,Кнопки сумок · Масштаб,가방 버튼 · 배율
+3877301,Bags.enabled,模块 / 背包与拾取 / 常驻UI,背包与拾取,0,,重载后生效,背包,背包,Bags,Taschen,Sacs,Bolsas,Сумки,가방
+3877301,Bags.hoverShow,背包 / 背包按钮 / 基础与功能,背包按钮,0,,,仅悬停时显示背包按钮,僅懸停時顯示背包按鈕,Bag buttons · On hover,Taschensymbole · Bei Mauszeiger,Boutons des sacs · Au survol,Botones de bolsas · Al pasar el ratón,Кнопки сумок · При наведении,가방 버튼 · 마우스 오버
+3877301,Bags.inventoryMode,背包 / 背包与银行 / 物品窗口,背包,1,,,背包布局（Bagshui 启用时由其接管）,背包布局（Bagshui 啟用時由其接管）,Bag layout (Bagshui takes priority),Taschenlayout (Bagshui hat Vorrang),Sacs (priorité à Bagshui),Bolsas (prioridad a Bagshui),Сумки (приоритет Bagshui),가방 배치 (Bagshui 우선)
+3877301,Bags.inventoryScale,背包 / 背包与银行 / 物品窗口,背包,1,,,背包与银行窗口缩放,背包與銀行視窗縮放,Bags and bank · Scale,Taschen und Bank · Skalierung,Sacs et banque · Échelle,Bolsas y banco · Escala,Сумки и банк · Масштаб,가방 및 은행 · 배율
+3877301,Bags.markNew,背包 / 背包与银行 / 物品窗口,背包,0,,,标记数量增加的物品,標記數量增加的物品,Mark increased stacks,Größere Stapel markieren,Signaler les piles augmentées,Marcar pilas aumentadas,Отмечать рост стопок,수량 증가 표시
+3877301,Bags.mergeBank,背包 / 背包与银行 / 物品窗口,背包,1,,,合并银行窗口,合並銀行視窗,Combined bank,Gemeinsame Bankansicht,Banque unifiée,Banco unificado,Единый банк,은행 통합
+3877301,Bags.rememberStock,背包 / 背包与银行 / 物品窗口,背包,0,,,记录各角色的背包与银行物品,記錄各角色的背包與銀行物品,Record bags and bank per character,Taschen und Bank je Charakter speichern,Mémoriser sacs et banque par personnage,Guardar bolsas y banco por personaje,Учёт сумок и банка персонажей,캐릭터별 가방과 은행 기록
+3877301,Bags.showBags,背包 / 背包按钮 / 外观,背包按钮,0,,,显示背包按钮栏,顯示背包按鈕欄,Bag buttons,Taschensymbole,Boutons des sacs,Botones de bolsas,Кнопки сумок,가방 버튼
+3877301,Bags.showToggle,背包 / 背包按钮 / 基础与功能,背包按钮,0,,,显示背包切换按钮,顯示背包切換按鈕,Bag toggle,Taschenumschalter,Sélecteur de sacs,Alternar bolsas,Переключатель сумок,가방 전환 버튼
+3877301,Bags.toggleBags,背包 / 背包按钮 / 基础与功能,背包按钮,0,,,显示随身附加背包,顯示隨身附加背包,Extra bags,Zusatztaschen,Sacs en plus,Bolsas extra,Доп. сумки,추가 가방
+3877301,Bank.enabled,模块 / 面板皮肤 / 交易与服务窗口,面板皮肤,0,,重载后生效,银行,銀行,Bank,Bank,Banque,Banco,Банк,은행
+3877301,Bars.altGryphoon,动作条 / 装饰与翻页 / 主动作条装饰,装饰与翻页,0,,,使用备选狮鹫/双足飞龙材质,使用備選獅鷲/雙足飛龍材質,Alternate gryphon / wyvern,Anderer Greif / Wyvern,Autre griffon ou wyverne,Grifo o dracoleón alternativo,Другой грифон или виверна,다른 그리핀 및 와이번
+3877301,Bars.barsColor,动作条 / 主动作条 / 外观与信息,动作条,0,,,动作条颜色,快捷列顏色,Action bars · Color,Aktionsleisten · Farbe,Barres d’action · Couleur,Barras de acción · Color,Панели команд · Цвет,행동 단축바 · 색상
+3877301,Bars.barsDarkMode,动作条 / 主动作条 / 外观与信息,动作条,0,,,深色模式强度,深色模式強度,Darkening,Abdunklung,Assombrissement,Oscurecimiento,Затемнение,어둡기
+3877301,Bars.enabled,模块 / 动作条与战斗 / 动作条,动作条与战斗,0,,重载后生效,动作条,快捷列,Action bars,Aktionsleisten,Barres d’action,Barras de acción,Панели команд,행동 단축바
+3877301,Bars.flipGryphoon,动作条 / 装饰与翻页 / 主动作条装饰,装饰与翻页,0,,,翻转狮鹫/双足飞龙材质,翻轉獅鷲/雙足飛龍材質,Mirror gryphon / wyvern,Verzierung spiegeln,Inverser les ornements,Invertir adornos,Отразить украшения,장식 반전
+3877301,Bars.gryphoonAlpha,动作条 / 装饰与翻页 / 主动作条装饰,装饰与翻页,0,,,狮鹫/双足飞龙装饰不透明度,獅鷲/雙足飛龍裝飾不透明度,Gryphons · Opacity,Greifen · Deckkraft,Griffons · Opacité,Grifos · Opacidad,Грифоны · Непрозрачность,장식 · 불투명도
+3877301,Bars.gryphoonScale,动作条 / 装饰与翻页 / 主动作条装饰,装饰与翻页,0,,,狮鹫/双足飞龙装饰的大小,獅鷲/雙足飛龍裝飾的大小,Gryphons · Size,Greifen · Größe,Griffons · Taille,Grifos · Tamaño,Грифоны · Размер,장식 · 크기
+3877301,Bars.gryphoonX,动作条 / 装饰与翻页 / 主动作条装饰,装饰与翻页,0,,,狮鹫/双足飞龙装饰的水平位置,獅鷲/雙足飛龍裝飾的水平位置,Gryphons · X offset,Greifen · X-Versatz,Griffons · Décalage X,Grifos · Despl. X,Грифоны · Сдвиг X,장식 · 가로 위치
+3877301,Bars.gryphoonY,动作条 / 装饰与翻页 / 主动作条装饰,装饰与翻页,0,,,狮鹫/双足飞龙装饰的垂直位置,獅鷲/雙足飛龍裝飾的垂直位置,Gryphons · Y offset,Greifen · Y-Versatz,Griffons · Décalage Y,Grifos · Despl. Y,Грифоны · Сдвиг Y,장식 · 세로 위치
+3877301,Bars.highlightColor,动作条 / 主动作条 / 主动作条,动作条,0,,,动作按钮高亮颜色,動作按鈕高亮顏色,Button highlight,Tastenlicht,Surbrillance des boutons,Resaltado de botones,Подсветка кнопок,버튼 강조색
+3877301,Bars.hotkeyColour,动作条 / 快捷键与宏 / 快捷键文字,快捷键与宏,0,,,快捷键文字颜色,快速鍵文字顏色,Hotkeys · Color,Tasten · Farbe,Raccourcis · Couleur,Teclas · Color,Клавиши · Цвет,단축키 · 색상
+3877301,Bars.hotkeyFont,动作条 / 快捷键与宏 / 快捷键文字,快捷键与宏,0,,,快捷键与宏字体,快速鍵與巨集字型,Hotkey and macro font,Tasten- und Makroschrift,Police des touches et macros,Fuente de teclas y macros,Шрифт клавиш и макросов,단축키와 매크로 글꼴
+3877301,Bars.hotkeyScale,动作条 / 快捷键与宏 / 快捷键文字,快捷键与宏,0,,,快捷键文字缩放,快速鍵文字縮放,Hotkeys · Scale,Tasten · Skalierung,Raccourcis · Échelle,Teclas · Escala,Клавиши · Масштаб,단축키 · 배율
+3877301,Bars.hotkeyShow,动作条 / 快捷键与宏 / 快捷键文字,快捷键与宏,0,,,显示快捷键文字,顯示快速鍵文字,Visibility · Hotkeys,Sichtbarkeit · Tasten,Visibilité · Raccourcis,Visibilidad · Teclas,Видимость · Клавиши,표시 · 단축키
+3877301,Bars.hotkeyX,动作条 / 快捷键与宏 / 快捷键文字,快捷键与宏,0,,,快捷键文字的水平位置,快速鍵文字的水平位置,Hotkeys · X offset,Tasten · X-Versatz,Raccourcis · Décalage X,Teclas · Despl. X,Клавиши · Сдвиг X,단축키 · 가로 위치
+3877301,Bars.hotkeyY,动作条 / 快捷键与宏 / 快捷键文字,快捷键与宏,0,,,快捷键文字的垂直位置,快速鍵文字的垂直位置,Hotkeys · Y offset,Tasten · Y-Versatz,Raccourcis · Décalage Y,Teclas · Despl. Y,Клавиши · Сдвиг Y,단축키 · 세로 위치
+3877301,Bars.macroColour,动作条 / 快捷键与宏 / 宏文字,快捷键与宏,0,,,宏文字颜色,巨集文字顏色,Macro names · Color,Makronamen · Farbe,Noms des macros · Couleur,Nombres de macros · Color,Названия макросов · Цвет,매크로 이름 · 색상
+3877301,Bars.macroIcons,动作条 / 快捷键与宏 / 外观与信息,快捷键与宏,0,,,识别宏中的技能图标,識別巨集中的技能圖示,Detect macro spell icons,Makro-Zaubersymbole,Détecter les icônes de macro,Detectar iconos de macros,Значки заклинаний в макросах,매크로 주문 아이콘 감지
+3877301,Bars.macroScale,动作条 / 快捷键与宏 / 宏文字,快捷键与宏,0,,,宏文字缩放,巨集文字縮放,Macro names · Scale,Makronamen · Skalierung,Noms des macros · Échelle,Nombres de macros · Escala,Названия макросов · Масштаб,매크로 이름 · 배율
+3877301,Bars.macroShow,动作条 / 快捷键与宏 / 宏文字,快捷键与宏,0,,,显示宏文字,顯示巨集文字,Visibility · Macro names,Sichtbarkeit · Makronamen,Visibilité · Noms des macros,Visibilidad · Nombres de macros,Видимость · Названия макросов,표시 · 매크로 이름
+3877301,Bars.macroX,动作条 / 快捷键与宏 / 宏文字,快捷键与宏,0,,,宏文字的水平位置,巨集文字的水平位置,Macro names · X offset,Makronamen · X-Versatz,Noms des macros · Décalage X,Nombres de macros · Despl. X,Названия макросов · Сдвиг X,매크로 이름 · 가로 위치
+3877301,Bars.macroY,动作条 / 快捷键与宏 / 宏文字,快捷键与宏,0,,,宏文字的垂直位置,巨集文字的垂直位置,Macro names · Y offset,Makronamen · Y-Versatz,Noms des macros · Décalage Y,Nombres de macros · Despl. Y,Названия макросов · Сдвиг Y,매크로 이름 · 세로 위치
+3877301,Bars.mainBarAlpha,动作条 / 主动作条 / 主动作条,动作条,0,,,主动作条不透明度,主快捷列不透明度,Main bar · Opacity,Hauptleiste · Deckkraft,Barre principale · Opacité,Barra principal · Opacidad,Главная панель · Непрозрачность,주 단축바 · 불투명도
+3877301,Bars.mainBarBG,动作条 / 主动作条 / 主动作条,动作条,0,,,显示主动作条背景,顯示主快捷列背景,Main bar · Background,Hauptleiste · Hintergrund,Barre principale · Fond,Barra principal · Fondo,Главная панель · Фон,주 단축바 · 배경
+3877301,Bars.mainBarGrid,动作条 / 主动作条 / 主动作条,动作条,0,,,主动作条布局,主快捷列布局,Main bar · Layout,Hauptleiste · Layout,Barre principale · Disposition,Barra principal · Diseño,Главная панель · Макет,주 단축바 · 배치
+3877301,Bars.mainBarScale,动作条 / 主动作条 / 主动作条,动作条,1,,,主动作条缩放,主快捷列縮放,Main bar · Scale,Hauptleiste · Skalierung,Barre principale · Échelle,Barra principal · Escala,Главная панель · Масштаб,주 단축바 · 배율
+3877301,Bars.mainBarSpacing,动作条 / 主动作条 / 主动作条,动作条,0,,,主动作条按钮间距,主快捷列按鈕間距,Main bar · Button gap,Hauptleiste · Tastenabstand,Barre principale · Écart des boutons,Barra principal · Espacio entre botones,Главная панель · Интервал кнопок,주 단축바 · 버튼 간격
+3877301,Bars.multiBarFourAlpha,动作条 / 侧边动作条 / 多功能条 4,侧边动作条,0,,,右侧动作条不透明度,右側快捷列不透明度,Right bar · Opacity,Rechte Leiste · Deckkraft,Barre droite · Opacité,Barra derecha · Opacidad,Правая панель · Непрозрачность,오른쪽 바 · 불투명도
+3877301,Bars.multiBarFourGrid,动作条 / 侧边动作条 / 多功能条 4,侧边动作条,0,,,右侧动作条布局,右側快捷列布局,Right bar · Layout,Rechte Leiste · Layout,Barre droite · Disposition,Barra derecha · Diseño,Правая панель · Макет,오른쪽 바 · 배치
+3877301,Bars.multiBarFourScale,动作条 / 侧边动作条 / 多功能条 4,侧边动作条,0,,,右侧动作条缩放,右側快捷列縮放,Right bar · Scale,Rechte Leiste · Skalierung,Barre droite · Échelle,Barra derecha · Escala,Правая панель · Масштаб,오른쪽 바 · 배율
+3877301,Bars.multiBarFourShow,动作条 / 侧边动作条 / 多功能条 4,侧边动作条,0,,,显示右侧动作条,顯示右側快捷列,Visibility · Right bar,Sichtbarkeit · Rechte Leiste,Visibilité · Barre droite,Visibilidad · Barra derecha,Видимость · Правая панель,표시 · 오른쪽 바
+3877301,Bars.multiBarFourSpacing,动作条 / 侧边动作条 / 多功能条 4,侧边动作条,0,,,右侧动作条按钮间距,右側快捷列按鈕間距,Right bar · Button gap,Rechte Leiste · Tastenabstand,Barre droite · Écart des boutons,Barra derecha · Espacio entre botones,Правая панель · Интервал кнопок,오른쪽 바 · 버튼 간격
+3877301,Bars.multiBarOneAlpha,动作条 / 下方动作条 / 多功能条 1,下方动作条,0,,,左下动作条不透明度,左下快捷列不透明度,Bottom left bar · Opacity,Unten links · Deckkraft,Barre en bas à gauche · Opacité,Barra inferior izquierda · Opacidad,Слева внизу · Непрозрачность,왼쪽 하단 바 · 불투명도
+3877301,Bars.multiBarOneGrid,动作条 / 下方动作条 / 多功能条 1,下方动作条,0,,,左下动作条布局,左下快捷列布局,Bottom left bar · Layout,Unten links · Layout,Barre en bas à gauche · Disposition,Barra inferior izquierda · Diseño,Слева внизу · Макет,왼쪽 하단 바 · 배치
+3877301,Bars.multiBarOneScale,动作条 / 下方动作条 / 多功能条 1,下方动作条,0,,,左下动作条缩放,左下快捷列縮放,Bottom left bar · Scale,Unten links · Skalierung,Barre en bas à gauche · Échelle,Barra inferior izquierda · Escala,Слева внизу · Масштаб,왼쪽 하단 바 · 배율
+3877301,Bars.multiBarOneShow,动作条 / 下方动作条 / 多功能条 1,下方动作条,0,,,显示左下动作条,顯示左下快捷列,Visibility · Bottom left bar,Sichtbarkeit · Unten links,Visibilité · Barre en bas à gauche,Visibilidad · Barra inferior izquierda,Видимость · Слева внизу,표시 · 왼쪽 하단 바
+3877301,Bars.multiBarOneSpacing,动作条 / 下方动作条 / 多功能条 1,下方动作条,0,,,左下动作条按钮间距,左下快捷列按鈕間距,Bottom left bar · Button gap,Unten links · Tastenabstand,Barre en bas à gauche · Écart des boutons,Barra inferior izquierda · Espacio entre botones,Слева внизу · Интервал кнопок,왼쪽 하단 바 · 버튼 간격
+3877301,Bars.multiBarThreeAlpha,动作条 / 侧边动作条 / 多功能条 3,侧边动作条,0,,,左侧动作条不透明度,左側快捷列不透明度,Left bar · Opacity,Linke Leiste · Deckkraft,Barre gauche · Opacité,Barra izquierda · Opacidad,Левая панель · Непрозрачность,왼쪽 바 · 불투명도
+3877301,Bars.multiBarThreeGrid,动作条 / 侧边动作条 / 多功能条 3,侧边动作条,0,,,左侧动作条布局,左側快捷列布局,Left bar · Layout,Linke Leiste · Layout,Barre gauche · Disposition,Barra izquierda · Diseño,Левая панель · Макет,왼쪽 바 · 배치
+3877301,Bars.multiBarThreeScale,动作条 / 侧边动作条 / 多功能条 3,侧边动作条,0,,,左侧动作条缩放,左側快捷列縮放,Left bar · Scale,Linke Leiste · Skalierung,Barre gauche · Échelle,Barra izquierda · Escala,Левая панель · Масштаб,왼쪽 바 · 배율
+3877301,Bars.multiBarThreeShow,动作条 / 侧边动作条 / 多功能条 3,侧边动作条,0,,,显示左侧动作条,顯示左側快捷列,Visibility · Left bar,Sichtbarkeit · Linke Leiste,Visibilité · Barre gauche,Visibilidad · Barra izquierda,Видимость · Левая панель,표시 · 왼쪽 바
+3877301,Bars.multiBarThreeSpacing,动作条 / 侧边动作条 / 多功能条 3,侧边动作条,0,,,左侧动作条按钮间距,左側快捷列按鈕間距,Left bar · Button gap,Linke Leiste · Tastenabstand,Barre gauche · Écart des boutons,Barra izquierda · Espacio entre botones,Левая панель · Интервал кнопок,왼쪽 바 · 버튼 간격
+3877301,Bars.multiBarTwoAlpha,动作条 / 下方动作条 / 多功能条 2,下方动作条,0,,,右下动作条不透明度,右下快捷列不透明度,Bottom right bar · Opacity,Unten rechts · Deckkraft,Barre en bas à droite · Opacité,Barra inferior derecha · Opacidad,Справа внизу · Непрозрачность,오른쪽 하단 바 · 불투명도
+3877301,Bars.multiBarTwoGrid,动作条 / 下方动作条 / 多功能条 2,下方动作条,0,,,右下动作条布局,右下快捷列布局,Bottom right bar · Layout,Unten rechts · Layout,Barre en bas à droite · Disposition,Barra inferior derecha · Diseño,Справа внизу · Макет,오른쪽 하단 바 · 배치
+3877301,Bars.multiBarTwoScale,动作条 / 下方动作条 / 多功能条 2,下方动作条,0,,,右下动作条缩放,右下快捷列縮放,Bottom right bar · Scale,Unten rechts · Skalierung,Barre en bas à droite · Échelle,Barra inferior derecha · Escala,Справа внизу · Масштаб,오른쪽 하단 바 · 배율
+3877301,Bars.multiBarTwoShow,动作条 / 下方动作条 / 多功能条 2,下方动作条,0,,,显示右下动作条,顯示右下快捷列,Visibility · Bottom right bar,Sichtbarkeit · Unten rechts,Visibilité · Barre en bas à droite,Visibilidad · Barra inferior derecha,Видимость · Справа внизу,표시 · 오른쪽 하단 바
+3877301,Bars.multiBarTwoSpacing,动作条 / 下方动作条 / 多功能条 2,下方动作条,0,,,右下动作条按钮间距,右下快捷列按鈕間距,Bottom right bar · Button gap,Unten rechts · Tastenabstand,Barre en bas à droite · Écart des boutons,Barra inferior derecha · Espacio entre botones,Справа внизу · Интервал кнопок,오른쪽 하단 바 · 버튼 간격
+3877301,Bars.pagingScale,动作条 / 装饰与翻页 / 主动作条翻页,装饰与翻页,0,,,翻页按钮缩放,翻頁按鈕縮放,Paging · Scale,Blättern · Skalierung,Pages · Échelle,Páginas · Escala,Страницы · Масштаб,페이지 · 배율
+3877301,Bars.pagingShow,动作条 / 装饰与翻页 / 主动作条翻页,装饰与翻页,0,,,显示动作条翻页按钮,顯示快捷列翻頁按鈕,Paging,Blättern,Pages,Páginas,Страницы,페이지
+3877301,Bars.pagingSwap,动作条 / 装饰与翻页 / 主动作条翻页,装饰与翻页,0,,,交换翻页按钮的锚点,交換翻頁按鈕的錨點,Swap paging anchors,Seitenanker tauschen,Permuter les ancrages,Invertir anclajes de página,Поменять привязки страниц,페이지 버튼 위치 교체
+3877301,Bars.pagingX,动作条 / 装饰与翻页 / 主动作条翻页,装饰与翻页,0,,,翻页按钮的水平位置,翻頁按鈕的水平位置,Paging · X offset,Blättern · X-Versatz,Pages · Décalage X,Páginas · Despl. X,Страницы · Сдвиг X,페이지 · 가로 위치
+3877301,Bars.petbarAlpha,动作条 / 宠物与姿态 / 宠物与变形,宠物与姿态,0,,,宠物动作条不透明度,寵物快捷列不透明度,Pet bar · Opacity,Begleiterleiste · Deckkraft,Barre du familier · Opacité,Barra de mascota · Opacidad,Панель питомца · Непрозрачность,소환수 바 · 불투명도
+3877301,Bars.petbarScale,动作条 / 宠物与姿态 / 宠物与变形,宠物与姿态,1,,,宠物动作条缩放,寵物快捷列縮放,Pet bar · Scale,Begleiterleiste · Skalierung,Barre du familier · Échelle,Barra de mascota · Escala,Панель питомца · Масштаб,소환수 바 · 배율
+3877301,Bars.petbarSpacing,动作条 / 宠物与姿态 / 宠物与变形,宠物与姿态,0,,,宠物动作条按钮间距,寵物快捷列按鈕間距,Pet bar · Button gap,Begleiterleiste · Tastenabstand,Barre du familier · Écart des boutons,Barra de mascota · Espacio entre botones,Панель питомца · Интервал кнопок,소환수 바 · 버튼 간격
+3877301,Bars.reagentCount,动作条 / 快捷键与宏 / 外观与信息,快捷键与宏,0,,,显示施法材料数量,顯示施法材料數量,Reagent count,Reagenzienzahl,Quantité de composants,Cantidad de componentes,Число реагентов,재료 수량
+3877301,Bars.shapeshiftAlpha,动作条 / 宠物与姿态 / 宠物与变形,宠物与姿态,0,,,姿态条不透明度,姿態條不透明度,Stance bar · Opacity,Haltungsleiste · Deckkraft,Barre de posture · Opacité,Barra de actitud · Opacidad,Панель стоек · Непрозрачность,태세 바 · 불투명도
+3877301,Bars.shapeshiftScale,动作条 / 宠物与姿态 / 宠物与变形,宠物与姿态,1,,,姿态条缩放,姿態條縮放,Stance bar · Scale,Haltungsleiste · Skalierung,Barre de posture · Échelle,Barra de actitud · Escala,Панель стоек · Масштаб,태세 바 · 배율
+3877301,Bars.shapeshiftSpacing,动作条 / 宠物与姿态 / 宠物与变形,宠物与姿态,0,,,姿态按钮间距,姿態按鈕間距,Stance bar · Button gap,Haltungsleiste · Tastenabstand,Barre de posture · Écart des boutons,Barra de actitud · Espacio entre botones,Панель стоек · Интервал кнопок,태세 바 · 버튼 간격
+3877301,Bars.showGryphoon,动作条 / 装饰与翻页 / 主动作条装饰,装饰与翻页,0,,,显示狮鹫/双足飞龙装饰,顯示獅鷲/雙足飛龍裝飾,Gryphons / wyverns,Greifen / Wyvern,Griffons / wyvernes,Grifos y dracoleones,Грифоны и виверны,그리핀 및 와이번
+3877301,Battlegrounds.enabled,模块 / 面板皮肤 / 任务与其他窗口,面板皮肤,0,,重载后生效,战场排队与计分板,戰場排隊與計分板,Battlegrounds,Schlachtfelder,Champs de bataille,Campos de batalla,Поля боя,전장
+3877301,Cast.barHeight,施法与姓名板 / 独立施法条 / 玩家与目标,施法条,1,,,施法条高度,施法條高度,Cast bars · Height,Zauberleisten · Höhe,Barres d’incantation · Hauteur,Barras de lanzamiento · Alto,Полосы заклинаний · Высота,시전 바 · 높이
+3877301,Cast.barWidth,施法与姓名板 / 独立施法条 / 玩家与目标,施法条,1,,,施法条宽度,施法條寬度,Cast bars · Width,Zauberleisten · Breite,Barres d’incantation · Largeur,Barras de lanzamiento · Ancho,Полосы заклинаний · Ширина,시전 바 · 너비
+3877301,Cast.castColor,施法与姓名板 / 独立施法条 / 玩家与目标,施法条,0,,,施法条颜色,施法條顏色,Cast bars · Color,Zauberleisten · Farbe,Barres d’incantation · Couleur,Barras de lanzamiento · Color,Полосы заклинаний · Цвет,시전 바 · 색상
+3877301,Cast.castDarkMode,施法与姓名板 / 独立施法条 / 玩家与目标,施法条,0,,,深色模式强度,深色模式強度,Darkening,Abdunklung,Assombrissement,Oscurecimiento,Затемнение,어둡기
+3877301,Cast.castFont,施法与姓名板 / 独立施法条 / 文字设置,施法条,0,,,施法条字体,施法條字型,Cast bars · Font,Zauberleisten · Schrift,Barres d’incantation · Police,Barras de lanzamiento · Fuente,Полосы заклинаний · Шрифт,시전 바 · 글꼴
+3877301,Cast.enabled,模块 / 施法与姓名板 / 常驻UI,施法与姓名板,0,,重载后生效,施法条,施法條,Cast bars,Zauberleisten,Barres d’incantation,Barras de lanzamiento,Полосы заклинаний,시전 바
+3877301,Cast.fontSize,施法与姓名板 / 独立施法条 / 文字设置,施法条,0,,,施法文字字号,施法文字字級,Cast text · Font,Zaubertext · Schrift,Texte d’incantation · Texte,Texto de lanzamiento · Letra,Текст заклинания · Шрифт,시전 글자 · 글꼴
+3877301,Cast.fontY,施法与姓名板 / 独立施法条 / 文字设置,施法条,0,,,施法文字垂直偏移,施法文字垂直偏移,Cast text · Y offset,Zaubertext · Y-Versatz,Texte d’incantation · Décalage Y,Texto de lanzamiento · Despl. Y,Текст заклинания · Сдвиг Y,시전 글자 · 세로 위치
+3877301,Cast.setFillDirection,施法与姓名板 / 独立施法条 / 玩家与目标,施法条,0,,,施法条填充方向,施法條填充方向,Fill direction,Füllrichtung,Sens de remplissage,Dirección de llenado,Направление заполнения,채우기 방향
+3877301,Cast.showIcon,施法与姓名板 / 独立施法条 / 文字设置,施法条,0,,,显示施法法术图标,顯示施法法術圖示,Spell icon,Zaubersymbol,Icône du sort,Icono de hechizo,Значок заклинания,주문 아이콘
+3877301,Cast.showShadow,施法与姓名板 / 独立施法条 / 玩家与目标,施法条,0,,,显示施法条下方的阴影,顯示施法條下方的陰影,Shadow,Schatten,Ombre,Sombra,Тень,그림자
+3877301,Cast.showSpell,施法与姓名板 / 独立施法条 / 文字设置,施法条,0,,,显示法术名称文字,顯示法術名稱文字,Spell name,Zaubername,Nom du sort,Nombre del hechizo,Название заклинания,주문 이름
+3877301,Cast.showTime,施法与姓名板 / 独立施法条 / 文字设置,施法条,0,,,显示施法时间,顯示施法時間,Cast time,Zauberzeit,Temps d’incantation,Tiempo de lanzamiento,Время произнесения,시전 시간
+3877301,Cast.spellX,施法与姓名板 / 独立施法条 / 文字设置,施法条,0,,,法术名水平偏移,法術名水平偏移,Spell name · X offset,Zaubername · X-Versatz,Nom du sort · Décalage X,Nombre del hechizo · Despl. X,Название заклинания · Сдвиг X,주문 이름 · 가로 위치
+3877301,Cast.textAlign,施法与姓名板 / 独立施法条 / 文字设置,施法条,0,,,法术名对齐方式,法術名對齊方式,Spell name · Alignment,Zaubername · Ausrichtung,Nom du sort · Alignement,Nombre del hechizo · Alineación,Название заклинания · Выравнивание,주문 이름 · 정렬
+3877301,Cast.timeX,施法与姓名板 / 独立施法条 / 文字设置,施法条,0,,,施法时间水平偏移,施法時間水平偏移,Cast time · X offset,Zauberzeit · X-Versatz,Temps d’incantation · Décalage X,Tiempo de lanzamiento · Despl. X,Время произнесения · Сдвиг X,시전 시간 · 가로 위치
+3877301,Character.enabled,模块 / 面板皮肤 / 角色与技能窗口,面板皮肤,0,,重载后生效,角色,角色,Character,Charakter,Personnage,Personaje,Персонаж,캐릭터
+3877301,Character.showItemLevel,界面 / 装备与对比 / 显示与比较,装备,0,,,角色与观察显示装等、评分和附魔,角色與觀察顯示裝等、評分和附魔,"Item level, score and enchants","Stufe, Wertung und Verzauberung","Niveau d’objet, score et enchantements","Nivel de objeto, puntos y encantamientos","Уровень, рейтинг и чары","아이템 레벨, 점수 및 마법부여"
+3877301,Character.showItemRarity,界面 / 装备与对比 / 显示与比较,装备,0,,,角色与观察显示装备品质边框,角色與觀察顯示裝備品質邊框,Item quality borders,Qualitätsrahmen,Bordures selon la qualité,Bordes por calidad,Рамки по качеству,등급별 테두리
+3877301,Chat.blizzardButtons,聊天 / 聊天窗口 / 基础与外观,聊天,0,,,使用暴雪原版聊天按钮,使用暴雪原版聊天按鈕,Blizzard chat buttons,Blizzard-Chattasten,Boutons de chat Blizzard,Botones de chat de Blizzard,Кнопки чата Blizzard,블리자드 대화 버튼
+3877301,Chat.centerInput,聊天 / 输入与交互 / 聊天交互,输入与交互,0,,,输入框居中并避让动作条,輸入框居中並避讓快捷列,Center input clear of bars,Eingabe mittig neben Leisten,Saisie centrée hors des barres,Centrar entrada sin tapar barras,Поле по центру вне панелей,단축바를 피해 입력창 중앙 배치
+3877301,Chat.chatAbbreviate,聊天 / 聊天窗口 / 聊天增强,聊天,0,,,缩写频道名称（G、P、R 等）,縮寫頻道名稱（G、P、R 等）,Short channel names,Kurze Kanalnamen,Noms de canaux abrégés,Nombres de canal cortos,Сократить каналы,채널 이름 축약
+3877301,Chat.chatColor,聊天 / 聊天窗口 / 基础与外观,聊天,1,,,聊天按钮颜色,聊天按鈕顏色,Chat buttons · Color,Chattasten · Farbe,Boutons du chat · Couleur,Botones de chat · Color,Кнопки чата · Цвет,대화 버튼 · 색상
+3877301,Chat.chatDarkMode,聊天 / 聊天窗口 / 基础与外观,聊天,0,,,深色模式强度,深色模式強度,Darkening,Abdunklung,Assombrissement,Oscurecimiento,Затемнение,어둡기
+3877301,Chat.chatTimestampColor,聊天 / 时间戳 / 聊天增强,时间戳,0,Chat.chatTimestamps,请先开启「显示时间戳」,时间戳颜色,時間戳顏色,Timestamps · Color,Zeitstempel · Farbe,Horodatage · Couleur,Hora de mensajes · Color,Время сообщений · Цвет,시간 표시 · 색상
+3877301,Chat.chatTimestamps,聊天 / 时间戳 / 聊天增强,时间戳,1,,,显示时间戳,顯示時間戳,Timestamps,Zeitstempel,Horodatage,Hora de mensajes,Время сообщений,시간 표시
+3877301,Chat.chatURLColor,聊天 / 网址与链接 / 聊天增强,网址与链接,0,,,网址颜色,網址顏色,URL color,Linkfarbe,Couleur URL,Color de URL,Цвет ссылок,URL 색상
+3877301,Chat.chatURLDetect,聊天 / 网址与链接 / 聊天增强,网址与链接,0,,,识别可点击的网址,識別可點選的網址,Clickable URLs,Anklickbare URLs,URL cliquables,URL pulsables,Активные ссылки,URL 클릭
+3877301,Chat.copyButton,聊天 / 聊天窗口 / 聊天增强,聊天,0,,,显示聊天复制按钮,顯示聊天複製按鈕,Copy chat button,Kopiertaste,Bouton de copie,Botón de copiar,Кнопка копирования,대화 복사 버튼
+3877301,Chat.dockOpacity,聊天 / 聊天窗口 / 基础与外观,聊天,0,,,底板不透明度,底板不透明度,Background · Opacity,Hintergrund · Deckkraft,Fond · Opacité,Fondo · Opacidad,Фон · Непрозрачность,배경 · 불투명도
+3877301,Chat.dockStyle,聊天 / 聊天窗口 / 基础与外观,聊天,0,,,巨龙风格聊天窗口,巨龍風格聊天視窗,Dragonflight chat,Dragonflight-Chat,Chat Dragonflight,Chat Dragonflight,Чат Dragonflight,용군단 대화창
+3877301,Chat.doubleClick,聊天 / 聊天窗口 / 聊天增强,聊天,0,,,双击聊天窗口选取文字,雙擊聊天視窗選取文字,Double-click to select text,Text per Doppelklick,Double-clic pour sélectionner,Doble clic para seleccionar,Выделять двойным щелчком,더블 클릭으로 글자 선택
+3877301,Chat.enabled,模块 / 地图与聊天 / 常驻UI,地图与聊天,0,,重载后生效,聊天,聊天,Chat,Chat,Discussion,Chat,Чат,대화
+3877301,Chat.fadeChat,聊天 / 聊天窗口 / 基础与外观,聊天,0,,,聊天文字在 10 秒后淡出,聊天文字在 10 秒後淡出,Fade after 10 s,Nach 10 s ausblenden,Estomper après 10 s,Desvanecer tras 10 s,Скрывать через 10 с,10초 후 사라짐
+3877301,Chat.history,聊天 / 输入与交互 / 聊天交互,输入与交互,0,,,保存聊天记录,儲存聊天紀錄,Save chat history,Chatverlauf speichern,Enregistrer le chat,Guardar historial,Сохранить историю чата,대화 기록 저장
+3877301,Chat.largeChat,聊天 / 聊天窗口 / 基础与外观,聊天,0,,,放大聊天文字,放大聊天文字,Large chat text,Großer Chattext,Agrandir le texte,Texto grande,Крупный текст,대화 글자 확대
+3877301,Chat.outline,聊天 / 聊天窗口 / 聊天交互,聊天,0,,,文字描边,文字描邊,Text outline,Textkontur,Contour du texte,Contorno de texto,Контур текста,글자 외곽선
+3877301,Chat.playerColors,聊天 / 聊天窗口 / 聊天交互,聊天,0,,,聊天玩家职业色,聊天玩家職業色,Class colors,Klassenfarben,Couleurs de classe,Colores de clase,Цвета классов,직업 색상
+3877301,Chat.richLinks,聊天 / 网址与链接 / 聊天交互,网址与链接,0,,,解析物品、任务和玩家链接,解析物品、任務和玩家連結,"Item, quest and player links","Gegenstands-, Quest- und Spielerlinks","Liens d’objets, quêtes et joueurs","Enlaces de objetos, misiones y jugadores","Ссылки предметов, заданий и игроков","아이템, 퀘스트, 플레이어 링크"
+3877301,Chat.shortcuts,聊天 / 输入与交互 / 聊天交互,输入与交互,0,,,滚轮翻页、频道记忆和方向键历史,滾輪翻頁、頻道記憶和方向鍵歷史,"Scroll, remember channel and history","Scrollen, Kanal merken und Verlauf","Molette, mémoire du canal et historique","Rueda, recordar canal e historial","Прокрутка, память канала и история","휠 스크롤, 채널 기억, 화살표 기록"
+3877301,Chat.showButtons,聊天 / 聊天窗口 / 基础与外观,聊天,0,,,显示聊天按钮,顯示聊天按鈕,Chat buttons,Chattasten,Boutons du chat,Botones de chat,Кнопки чата,대화 버튼
+3877301,Chat.showLevels,聊天 / 聊天窗口 / 聊天增强,聊天,0,,,显示已知玩家等级,顯示已知玩家等級,Known player levels,Bekannte Spielerstufen,Niveaux des joueurs connus,Niveles conocidos,Известные уровни игроков,알려진 플레이어 레벨
+3877301,Chat.timestampBrackets,聊天 / 时间戳 / 聊天交互,时间戳,0,Chat.chatTimestamps,请先开启「显示时间戳」,时间戳括号,時間戳括號,Time brackets,Zeitklammern,Délimiteurs de l’heure,Corchetes de hora,Скобки времени,시간 괄호
+3877301,Chat.timestampFormat,聊天 / 时间戳 / 聊天交互,时间戳,0,Chat.chatTimestamps,请先开启「显示时间戳」,时间戳格式,時間戳格式,Time format,Zeitformat,Format de l’heure,Formato de hora,Формат времени,시간 형식
+3877301,Collector.collectDarkMode,地图 / 缩放与按钮 / 按钮与扩展,缩放与按钮,0,,,按钮收纳 · 调整深色模式强度,按鈕收納 · 調整深色模式強度,Darkening,Abdunklung,Assombrissement,Oscurecimiento,Затемнение,어둡기
+3877301,Collector.enabled,模块 / 地图与聊天 / 常驻UI,地图与聊天,0,,重载后生效,按钮收纳,按鈕收納,Button tray,Tastenleiste,Boutons,Botones,Панель кнопок,버튼 모음
+3877301,Colors.colorDruid,单位框体 / 职业与资源颜色 / 职业颜色,共用配色,0,,,德鲁伊,德魯伊,Druid,Druide,Druide,Druida,Друид,드루이드
+3877301,Colors.colorEnergy,单位框体 / 职业与资源颜色 / 能量颜色,共用配色,0,,,能量,能量,Energy,Energie,Énergie,Energía,Энергия,기력
+3877301,Colors.colorFocus,单位框体 / 职业与资源颜色 / 能量颜色,共用配色,0,,,集中,集中,Focus power,Fokus,Focalisation,Enfoque,Концентрация,집중
+3877301,Colors.colorHunter,单位框体 / 职业与资源颜色 / 职业颜色,共用配色,0,,,猎人,獵人,Hunter,Jäger,Chasseur,Cazador,Охотник,사냥꾼
+3877301,Colors.colorMage,单位框体 / 职业与资源颜色 / 职业颜色,共用配色,0,,,法师,法師,Mage,Magier,Mage,Mago,Маг,마법사
+3877301,Colors.colorMana,单位框体 / 职业与资源颜色 / 能量颜色,共用配色,0,,,法力,法力,Mana,Mana,Mana,Maná,Мана,마나
+3877301,Colors.colorPaladin,单位框体 / 职业与资源颜色 / 职业颜色,共用配色,0,,,圣骑士,聖騎士,Paladin,Paladin,Paladin,Paladín,Паладин,성기사
+3877301,Colors.colorPriest,单位框体 / 职业与资源颜色 / 职业颜色,共用配色,0,,,牧师,牧師,Priest,Priester,Prêtre,Sacerdote,Жрец,사제
+3877301,Colors.colorRage,单位框体 / 职业与资源颜色 / 能量颜色,共用配色,0,,,怒气,怒氣,Rage,Wut,Rage,Ira,Ярость,분노
+3877301,Colors.colorRogue,单位框体 / 职业与资源颜色 / 职业颜色,共用配色,0,,,盗贼,盜賊,Rogue,Schurke,Voleur,Pícaro,Разбойник,도적
+3877301,Colors.colorScheme,单位框体 / 职业与资源颜色 / 配色与文字,共用配色,0,,,职业颜色预设,職業顏色預設,Class colors · Preset,Klassenfarben · Vorlage,Couleurs de classe · Préréglage,Colores de clase · Preajuste,Цвета классов · Набор,직업 색상 · 프리셋
+3877301,Colors.colorShaman,单位框体 / 职业与资源颜色 / 职业颜色,共用配色,0,,,萨满,薩滿,Shaman,Schamane,Chaman,Chamán,Шаман,주술사
+3877301,Colors.colorWarlock,单位框体 / 职业与资源颜色 / 职业颜色,共用配色,0,,,术士,術士,Warlock,Hexenmeister,Démoniste,Brujo,Чернокнижник,흑마법사
+3877301,Colors.colorWarrior,单位框体 / 职业与资源颜色 / 职业颜色,共用配色,0,,,战士,戰士,Warrior,Krieger,Guerrier,Guerrero,Воин,전사
+3877301,Colors.enabled,模块 / 全局设置 / 全局设置,全局设置,0,,重载后生效,配色设置,配色設定,Color,Farbe,Couleur,Color,Цвет,색상
+3877301,Colors.statusTextMode,单位框体 / 职业与资源颜色 / 配色与文字,共用配色,0,,,状态文字配色,狀態文字配色,Status text colors,Statustextfarben,Couleurs du texte d’état,Colores de estado,Цвет текста статуса,상태 글자색
+3877301,Colors.unitNameClass,单位框体 / 职业与资源颜色 / 配色与文字,共用配色,0,,,按职业着色姓名背景和队友姓名,按職業著色姓名背景和隊友姓名,Class colors for names and backdrops,Namen und Hintergrund nach Klasse,Noms et fonds par classe,Nombres y fondo por clase,Имена и фон по классу,이름과 배경에 직업 색상
+3877301,ComboPoints.color,动作条 / 连击点 / 连击点,连击点,0,,,连击点颜色,連擊點顏色,Combo · Color,Combopunkte · Farbe,Combo · Couleur,Puntos · Color,Серия · Цвет,연계 점수 · 색상
+3877301,ComboPoints.enabled,模块 / 动作条与战斗 / 动作条,动作条与战斗,0,,重载后生效,连击点,連擊點,Combo,Combopunkte,Combo,Puntos,Серия,연계 점수
+3877301,ComboPoints.scale,动作条 / 连击点 / 连击点,连击点,0,,,连击点缩放,連擊點縮放,Combo · Scale,Combopunkte · Skalierung,Combo · Échelle,Puntos · Escala,Серия · Масштаб,연계 점수 · 배율
+3877301,ComboPoints.yOffset,动作条 / 连击点 / 连击点,连击点,0,,,垂直偏移,垂直偏移,Y offset,Y-Versatz,Décalage Y,Despl. Y,Сдвиг Y,세로 위치
+3877301,Cooldowns.enabled,模块 / 动作条与战斗 / 动作条,动作条与战斗,0,,重载后生效,冷却数字,冷卻數字,Cooldown · Numbers,Abklingzeit · Zahlen,Recharge · Nombres,Reutilización · Números,Восстановление · Цифры,재사용 대기 · 숫자
+3877301,Cooldowns.fontSize,动作条 / 冷却数字 / 冷却,战斗提示,0,,,字号,字級,Font,Schrift,Texte,Letra,Шрифт,글꼴
+仅原调研,Cooldowns.lastSecondTenths,动作条 / 冷却数字 / 冷却,战斗提示,0,,,最后 1 秒显示小数,最後 1 秒顯示小數,Decimals in last second,Dezimalen in letzter Sekunde,Décimales à la dernière seconde,Decimales en último segundo,Доли последней секунды,마지막 1초 소수점
+3877301,Cooldowns.minDuration,动作条 / 冷却数字 / 冷却,战斗提示,0,,,剩余时间低于此值时隐藏（秒）,剩餘時間低於此值時隱藏（秒）,Hide below remaining time (s),Unter Restzeit ausblenden (Sek.),Masquer sous ce temps restant (s),Ocultar por debajo del tiempo restante (s),"Скрывать, если осталось меньше (с)",남은 시간이 이 값보다 작으면 숨기기(초)
+3877301,Cooldowns.showText,动作条 / 冷却数字 / 冷却,战斗提示,0,,,显示冷却数字,顯示冷卻數字,Cooldown · Numbers,Abklingzeit · Zahlen,Recharge · Nombres,Reutilización · Números,Восстановление · Цифры,재사용 대기 · 숫자
+3877301,DressUp.enabled,模块 / 面板皮肤 / 角色与技能窗口,面板皮肤,0,,重载后生效,试衣间,試衣間,Dressing room,Anprobe,Cabine d’essayage,Probador,Примерочная,미리보기
+3877301,Errors.bugAutoToast,诊断 / 错误通知 / 错误提示,诊断,0,,,有新错误时弹出通知,有新錯誤時彈出通知,New error popup,Neue Fehler melden,Alerte de nouvelle erreur,Avisar de errores nuevos,Окно новой ошибки,새 오류 알림
+3877301,Errors.bugOnlyDFUI,诊断 / 错误记录 / 错误提示,错误记录,0,,,仅显示 DFUI 错误,僅顯示 DFUI 錯誤,DFUI errors only,Nur DFUI-Fehler,Erreurs DFUI seules,Solo errores de DFUI,Только ошибки DFUI,DFUI 오류만
+3877301,Errors.enabled,模块 / 全局设置 / 全局设置,全局设置,0,,重载后生效,错误提示,錯誤提示,Error alerts,Fehlerhinweise,Alertes d’erreur,Avisos de error,Сообщения об ошибках,오류 알림
+3877301,Errors.hideErrors,界面 / 错误与警报 / 错误提示,错误与警报,0,,,静默 DFUI 错误提示,靜默 DFUI 錯誤提示,Silence DFUI errors,DFUI-Fehler stummschalten,Masquer les erreurs DFUI,Silenciar errores de DFUI,Без уведомлений DFUI,DFUI 오류 알림 끄기
+3877301,Focus.enabled,模块 / 单位与团队 / 单位框体,模块开关,0,,重载后生效,焦点框体,焦點框架,Focus,Fokus,Focalisation,Foco,Фокус,주시 대상
+3877301,Focus.focusDebuffSize,单位框体 / 焦点框体 / 外观,焦点,0,,,减益图标大小,減益圖示大小,Debuffs · Icon size,Schwächungen · Symbolgröße,Affaiblissements · Taille des icônes,Perjuicios · Tamaño de iconos,Ослабления · Размер значков,약화 효과 · 아이콘 크기
+3877301,Focus.focusFrameScale,单位框体 / 焦点框体 / 外观,焦点,0,,,焦点框体缩放,焦點框架縮放,Focus · Scale,Fokus · Skalierung,Focalisation · Échelle,Foco · Escala,Фокус · Масштаб,주시 대상 · 배율
+3877301,Focus.focusShowDebuffs,单位框体 / 焦点框体 / 外观,焦点,0,,,显示焦点减益图标,顯示焦點減益圖示,Focus · Debuffs · Icons,Fokus · Schwächungen · Symbole,Focalisation · Affaiblissements · Icônes,Foco · Perjuicios · Iconos,Фокус · Ослабления · Значки,주시 대상 · 약화 효과 · 아이콘
+3877301,Frames.enabled,模块 / 全局设置 / 全局设置,全局设置,0,,重载后生效,框体布局,框架布局,Layout,Layout,Disposition,Diseño,Макет,배치
+3877301,GUI-Dragonflight.globalFont,界面 / 设置窗口 / 窗口与文字,配置窗口,1,,,界面字体,介面字型,UI · Font,Anzeige · Schrift,Affichage · Police,Pantalla · Fuente,Вид · Шрифт,화면 · 글꼴
+3877301,GUI-Dragonflight.guiFontScale,界面 / 设置窗口 / 窗口与文字,配置窗口,1,,,配置文字缩放（需重载）,配置文字縮放（需重載）,Font size · Reload required,Schriftgröße · Neu laden,Taille du texte · Recharger,Tamaño letra · Recargar,Шрифт · Перезагрузка,글꼴 크기 · 새로고침 필요
+3877301,GUI-Dragonflight.homeMinMaxColor,界面 / 设置窗口 / 窗口与文字,配置窗口,0,,,关闭和最小化按钮颜色,關閉和最小化按鈕顏色,Close / minimize colors,Schließen / Minimieren,Couleur fermer / réduire,Color cerrar / minimizar,Цвет закрытия и свёртывания,닫기 및 최소화 색상
+3877301,GUI-Dragonflight.homeTimeColor,界面 / 设置窗口 / 窗口与文字,配置窗口,0,,,首页时钟颜色,首頁時鐘顏色,Home · Time · Color,Start · Zeit · Farbe,Accueil · Heure · Couleur,Inicio · Hora · Color,Главная · Время · Цвет,홈 · 시간 · 색상
+3877301,GUI-Dragonflight.sideView,界面 / 设置窗口 / 窗口与文字,配置窗口,0,,,预览区背景不透明度,預覽區背景不透明度,Preview · Background · Opacity,Vorschau · Hintergrund · Deckkraft,Aperçu · Fond · Opacité,Vista previa · Fondo · Opacidad,Просмотр · Фон · Непрозрачность,미리보기 · 배경 · 불투명도
+3877301,GUI-Dragonflight.smallerFrame,界面 / 设置窗口 / 窗口与文字,配置窗口,1,,,缩小配置窗口（85%）,縮小配置視窗（85%）,Compact settings (85%),Kleine Optionen (85%),Réglages réduits (85%),Opciones reducidas (85%),Малое окно (85%),설정 창 축소 (85%)
+3877301,Gossip.enabled,模块 / 面板皮肤 / 任务与其他窗口,面板皮肤,0,,重载后生效,对话选项,對話選項,Dialogue,Dialog,Dialogue,Diálogo,Диалог,대화
+3877301,GuildRegistrar.enabled,模块 / 面板皮肤 / 任务与其他窗口,面板皮肤,0,,重载后生效,公会注册员,公會注冊員,Guild registrar,Gildenmeister,Maître de guilde,Maestro de hermandad,Регистратор гильдий,길드 등록
+3877301,HealPredict.enabled,模块 / 单位与团队 / 单位框体,模块开关,0,,重载后生效,治疗预读,預計治療,Incoming heals,Heilprognose,Soins prévus,Sanación prevista,Ожидаемое лечение,예상 치유
+3877301,HealPredict.predictAlpha,单位框体 / 治疗预读 / 范围与外观,治疗预读,0,,,预读条不透明度,預讀條不透明度,Incoming heals · Opacity,Heilprognose · Deckkraft,Soins prévus · Opacité,Sanación prevista · Opacidad,Ожидаемое лечение · Непрозрачность,예상 치유 · 불투명도
+3877301,HealPredict.predictColor,单位框体 / 治疗预读 / 范围与外观,治疗预读,0,,,预读条颜色,預讀條顏色,Incoming heals · Color,Heilprognose · Farbe,Soins prévus · Couleur,Sanación prevista · Color,Ожидаемое лечение · Цвет,예상 치유 · 색상
+3877301,HealPredict.predictOverheal,单位框体 / 治疗预读 / 范围与外观,治疗预读,0,,,过量治疗显示上限（%）,過量治療顯示上限（%）,Overheal limit (%),Überheilungsgrenze (%),Limite de soins excessifs (%),Límite de sobresanación (%),Предел избытка лечения (%),초과 치유 한도 (%)
+3877301,HealPredict.showFocus,单位框体 / 治疗预读 / 范围与外观,治疗预读,0,,,在焦点框架显示治疗预读,在焦點框架顯示預計治療,Focus · Incoming heals,Fokus · Heilprognose,Focalisation · Soins prévus,Foco · Sanación prevista,Фокус · Ожидаемое лечение,주시 대상 · 예상 치유
+3877301,HealPredict.showParty,单位框体 / 治疗预读 / 范围与外观,治疗预读,0,,,在小队框架显示治疗预读,在小隊框架顯示預計治療,Party · Incoming heals,Gruppe · Heilprognose,Groupe · Soins prévus,Grupo · Sanación prevista,Группа · Ожидаемое лечение,파티 · 예상 치유
+3877301,HealPredict.showPlayer,单位框体 / 治疗预读 / 范围与外观,治疗预读,0,,,在玩家框架显示治疗预读,在玩家框架顯示預計治療,Player · Incoming heals,Spieler · Heilprognose,Joueur · Soins prévus,Jugador · Sanación prevista,Игрок · Ожидаемое лечение,플레이어 · 예상 치유
+3877301,HealPredict.showTarget,单位框体 / 治疗预读 / 范围与外观,治疗预读,0,,,在目标框架显示治疗预读,在目標框架顯示預計治療,Target · Incoming heals,Ziel · Heilprognose,Cible · Soins prévus,Objetivo · Sanación prevista,Цель · Ожидаемое лечение,대상 · 예상 치유
+3877301,Help.enabled,模块 / 面板皮肤 / 任务与其他窗口,面板皮肤,0,,重载后生效,帮助,幫助,Help,Hilfe,Aide,Ayuda,Помощь,도움말
+3877301,Inspect.enabled,模块 / 面板皮肤 / 角色与技能窗口,面板皮肤,0,,重载后生效,观察,觀察,Inspect,Betrachten,Inspecter,Inspeccionar,Осмотр,살펴보기
+3877301,ItemCompare.alwaysCompare,界面 / 装备与对比 / 显示与比较,装备,0,,,悬停装备时自动对比,懸停裝備時自動對比,Compare on hover,Bei Mauszeiger vergleichen,Comparer au survol,Comparar al pasar el ratón,Сравнить при наведении,마우스 오버 비교
+3877301,ItemCompare.enableItemCompare,界面 / 装备与对比 / 显示与比较,装备,0,,,启用装备对比,啟用裝備對比,Compare gear,Ausrüstung vergleichen,Comparer l’équipement,Comparar equipo,Сравнение экипировки,장비 비교
+3877301,ItemCompare.enabled,模块 / 背包与拾取 / 全局设置,背包与拾取,0,,重载后生效,装备对比,裝備對比,Compare gear,Ausrüstung vergleichen,Comparer l’équipement,Comparar equipo,Сравнение экипировки,장비 비교
+3877301,ItemCompare.showDelta,界面 / 装备与对比 / 显示与比较,装备,0,,,显示装备属性变化,顯示裝備屬性變化,Stat differences,Wertänderungen,Différences de stats,Diferencia de atributos,Разница параметров,능력치 변화
+3877301,ItemText.enabled,模块 / 面板皮肤 / 任务与其他窗口,面板皮肤,0,,重载后生效,物品文本,物品文本,Item text,Gegenstandstext,Texte d’objet,Texto de objeto,Текст предмета,아이템 설명
+3877301,Items.bagRightClick,背包 / 交易与商人 / 物品与商人,物品与商人,0,,,右键添加交易或拍卖物品,右鍵添加交易或拍賣物品,Right-click to trade or auction,Rechtsklick für Handel / Auktion,Clic droit pour échange ou vente,Clic derecho para comerciar o subastar,ПКМ для обмена или аукциона,우클릭으로 거래 또는 경매
+3877301,Items.bagSearch,背包 / 背包与银行 / 物品与商人,背包,1,,,启用背包和银行搜索,啟用背包和銀行搜尋,Bags and bank · Search,Taschen und Bank · Suchen,Sacs et banque · Rechercher,Bolsas y banco · Buscar,Сумки и банк · Поиск,가방 및 은행 · 검색
+3877301,Items.enabled,模块 / 背包与拾取 / 常驻UI,背包与拾取,0,,重载后生效,物品增强,物品強化,Item tools,Gegenstandshilfen,Outils d’objets,Utilidades de objetos,Инструменты предметов,아이템 도구
+3877301,Items.itemDetails,背包 / 物品提示 / 物品与商人,物品提示,0,,,提示框显示装等、附魔、物品编号和堆叠,提示框顯示裝等、附魔、物品編號和堆疊,"Level, enchant, ID and stack","Stufe, Verzauberung, ID, Stapel","Niveau, enchantement, ID, pile","Nivel, encanto, ID y pila","Уровень, чары, ID и стопка","레벨, 마법부여, ID 및 묶음"
+3877301,Items.professionDetails,背包 / 物品提示 / 物品与商人,物品提示,0,,,提示框显示材料用途和采集需求,提示框顯示材料用途和採集需求,Reagent uses and gathering requirements,Verwendung und Sammelbedarf,Usages et prérequis de récolte,Usos y requisitos de recolección,Применение и условия сбора,재료 용도 및 채집 조건
+3877301,Items.qualityBorders,背包 / 背包与银行 / 物品与商人,背包,0,,,按物品品质显示边框,按物品品質顯示邊框,Item quality borders,Qualitätsrahmen,Bordures selon la qualité,Bordes por calidad,Рамки по качеству,등급별 테두리
+3877301,Items.sellJunkButton,背包 / 交易与商人 / 物品与商人,物品与商人,0,,,在商人窗口显示「出售灰色物品」,在商人視窗顯示「出售灰色物品」,Junk button,Plunderverkauf,Bouton rebuts,Botón de grises,Кнопка хлама,잡동사니 버튼
+3877301,Items.stockDetails,背包 / 物品提示 / 物品与商人,物品提示,0,,,提示框显示各角色背包与银行库存,提示框顯示各角色背包與銀行庫存,Stock per character,Bestand je Charakter,Stock par personnage,Existencias por personaje,Запасы персонажей,캐릭터별 보유량
+3877301,Items.vendorPrice,背包 / 物品提示 / 物品与商人,物品提示,0,,,物品提示框显示商人收购价,物品提示框顯示商人收購價,Vendor price,Verkaufspreis,Prix de vente,Precio de venta,Цена продажи,판매 가격
+3877301,KeyBinding.enabled,模块 / 面板皮肤 / 角色与技能窗口,面板皮肤,0,,重载后生效,按键设置界面外观,按鍵設定介面外觀,Key bindings,Tastenbelegung,Raccourcis,Asignación de teclas,Назначение клавиш,단축키 설정
+3877301,Loot.autoloot,界面 / 拾取与投骰 / 拾取与投骰,拾取与投骰,1,,按住 Shift 可快速拾取,自动拾取,自動拾取,Auto loot,Automatisch plündern,Butin automatique,Despojo automático,Автосбор добычи,자동 획득
+3877301,Loot.autopickup_bop,界面 / 拾取与投骰 / 拾取与投骰,拾取与投骰,1,,,拾取绑定确认,拾取綁定確認,Bind on pickup confirmation,Aufheben bestätigen,Confirmer la liaison au ramassage,Confirmar al ligar al recoger,Подтверждать привязку,획득 시 귀속 확인
+3877301,Loot.enabled,模块 / 背包与拾取 / 常驻UI,背包与拾取,0,,重载后生效,拾取,拾取,Loot,Beute,Butin,Botín,Добыча,전리품
+3877301,Loot.extend_quality,界面 / 拾取与投骰 / 外观,拾取与投骰,0,,,高品质物品延长展示,高品質物品延長展示,Keep quality items longer,Hochwertige Beute länger zeigen,Prolonger les butins de qualité,Prolongar objetos de calidad,Дольше показывать ценную добычу,고급 아이템 오래 표시
+3877301,Loot.fade_time,界面 / 拾取与投骰 / 外观,拾取与投骰,0,,,拾取窗口淡出时间,拾取視窗淡出時間,Loot fade time,Ausblenddauer,Durée du fondu,Tiempo de fundido,Время исчезания,사라지는 시간
+3877301,Loot.glow_threshold,界面 / 拾取与投骰 / 外观,拾取与投骰,0,,,最低高亮品质,最低高亮品質,Minimum highlight quality,Mindestqualität für Leuchten,Qualité minimale en surbrillance,Calidad mínima a destacar,Мин. качество подсветки,최소 강조 등급
+3877301,Loot.hold_time,界面 / 拾取与投骰 / 外观,拾取与投骰,0,,,拾取结束停留时间,拾取結束停留時間,Hold time after loot,Nachlaufzeit,Délai après butin,Espera tras recoger,Задержка после добычи,획득 후 유지 시간
+3877301,Loot.mousecursor,界面 / 拾取与投骰 / 拾取与投骰,拾取与投骰,0,,,拾取窗口跟随鼠标光标,拾取視窗跟隨滑鼠游標,Loot at cursor,Beute am Mauszeiger,Butin au curseur,Botín en cursor,Добыча у курсора,커서에 전리품 표시
+3877301,Loot.no_animation,界面 / 拾取与投骰 / 外观,拾取与投骰,0,,,禁用拾取动画,禁用拾取動畫,Disable loot animation,Beuteanimation aus,Désactiver l’animation du butin,Desactivar animación de botín,Отключить анимацию добычи,획득 효과 끄기
+3877301,Loot.quality_border,界面 / 拾取与投骰 / 外观,拾取与投骰,0,,,物品图标边框显示品质颜色,物品圖示邊框顯示品質顏色,Item quality borders,Qualitätsrahmen,Bordures selon la qualité,Bordes por calidad,Рамки по качеству,등급별 테두리
+3877301,Loot.quality_glow,界面 / 拾取与投骰 / 外观,拾取与投骰,0,,,品质物品背景高亮,品質物品背景高亮,Quality backdrop,Qualitätshintergrund,Fond selon la qualité,Fondo por calidad,Фон по качеству,등급별 배경
+3877301,Loot.roll_rarity_timer,界面 / 拾取与投骰 / 拾取与投骰,拾取与投骰,0,,,投骰计时条颜色匹配物品品质,投骰計時條顏色匹配物品品質,Roll bars by quality,Würfelbalken nach Qualität,Barres de jet par qualité,Barras de dados por calidad,Полосы розыгрыша по качеству,등급별 주사위 바
+3877301,Loot.scale,界面 / 拾取与投骰 / 外观,拾取与投骰,0,,,拾取窗口缩放,拾取視窗縮放,Loot · Scale,Beute · Skalierung,Butin · Échelle,Botín · Escala,Добыча · Масштаб,전리품 · 배율
+3877301,Loot.show_item_type,界面 / 拾取与投骰 / 外观,拾取与投骰,0,,,显示物品类型信息,顯示物品類型資訊,Item types,Gegenstandstypen,Types d’objets,Tipos de objetos,Типы предметов,아이템 종류
+3877301,MacroTools.commands,界面 / 宏命令 / 增强与宏,宏命令,0,,,启用 /equip、/use 及宏指令过滤（重载生效）,啟用 /equip、/use 及巨集指令過濾（重載生效）,"/equip, /use and macro filters (reload)","/equip, /use und Makrofilter (Neuladen)","/equip, /use et filtres (recharger)","/equip, /use y filtros (recargar)","/equip, /use и фильтры (перезагрузка)","/equip, /use 및 매크로 필터 (새로고침)"
+3877301,MacroTools.enabled,模块 / 动作条与战斗 / 常驻UI,动作条与战斗,0,,重载后生效,宏增强,巨集強化,Macros,Makros,Macros,Macros,Макросы,매크로
+3877301,Macros.enabled,模块 / 面板皮肤 / 角色与技能窗口,面板皮肤,0,,重载后生效,宏面板,巨集面板,Macros,Makros,Macros,Macros,Макросы,매크로
+3877301,Mail.enabled,模块 / 面板皮肤 / 交易与服务窗口,面板皮肤,0,,重载后生效,邮箱,信箱,Mail,Post,Courrier,Correo,Почта,우편
+3877301,Map.alphaShadow,地图 / 小地图 / 外观与阴影,小地图,0,,,小地图阴影不透明度,小地圖陰影不透明度,Shadow · Opacity,Schatten · Deckkraft,Ombre · Opacité,Sombra · Opacidad,Тень · Непрозрачность,그림자 · 불투명도
+3877301,Map.alphaZoom,地图 / 缩放与按钮 / 地图缩放,缩放与按钮,0,,,缩放按钮不透明度,縮放按鈕不透明度,Zoom buttons · Opacity,Zoomtasten · Deckkraft,Boutons de zoom · Opacité,Botones de zoom · Opacidad,Кнопки масштаба · Непрозрачность,확대 버튼 · 불투명도
+3877301,Map.enabled,模块 / 地图与聊天 / 常驻UI,地图与聊天,0,,重载后生效,小地图,小地圖,Minimap,Minikarte,Minicarte,Minimapa,Миникарта,미니맵
+3877301,Map.headerBelow,地图 / 地区与时间 / 信息栏与区域,地区与时间,0,,,信息栏放在小地图下方,資訊欄放在小地圖下方,Info below minimap,Infos unter Minikarte,Infos sous la minicarte,Datos bajo el minimapa,Данные под миникартой,미니맵 아래 정보
+3877301,Map.mapAlpha,地图 / 小地图 / 外观与阴影,小地图,0,,,小地图不透明度,小地圖不透明度,Minimap · Opacity,Minikarte · Deckkraft,Minicarte · Opacité,Minimapa · Opacidad,Миникарта · Непрозрачность,미니맵 · 불투명도
+3877301,Map.mapColor,地图 / 小地图 / 外观与阴影,小地图,0,,,小地图颜色,小地圖顏色,Minimap · Color,Minikarte · Farbe,Minicarte · Couleur,Minimapa · Color,Миникарта · Цвет,미니맵 · 색상
+3877301,Map.mapDarkMode,地图 / 小地图 / 外观与阴影,小地图,0,,,小地图 · 调整深色模式强度,小地圖 · 調整深色模式強度,Darkening,Abdunklung,Assombrissement,Oscurecimiento,Затемнение,어둡기
+3877301,Map.mapShadow,地图 / 小地图 / 外观与阴影,小地图,0,,,显示小地图内的阴影,顯示小地圖內的陰影,Shadow,Schatten,Ombre,Sombra,Тень,그림자
+3877301,Map.mapSize,地图 / 小地图 / 外观与阴影,小地图,0,,,小地图尺寸,小地圖尺寸,Minimap · Size,Minikarte · Größe,Minicarte · Taille,Minimapa · Tamaño,Миникарта · Размер,미니맵 · 크기
+3877301,Map.mapSquare,地图 / 小地图 / 外观与阴影,小地图,0,,,使用方形小地图,使用方形小地圖,Square map,Eckige Karte,Carte carrée,Mapa cuadrado,Квадратная карта,사각 지도
+3877301,Map.mapTime,地图 / 地区与时间 / 信息栏时间,地区与时间,0,,,显示时间,顯示時間,Time,Zeit,Heure,Hora,Время,시간
+3877301,Map.playerArrow,地图 / 小地图 / 外观与阴影,小地图,0,,,使用巨龙风格玩家箭头,使用巨龍風格玩家箭頭,Dragonflight player arrow,Dragonflight-Spielerpfeil,Flèche Dragonflight,Flecha Dragonflight,Стрелка Dragonflight,용군단 플레이어 화살표
+3877301,Map.scaleZoom,地图 / 缩放与按钮 / 地图缩放,缩放与按钮,0,,,缩放按钮的大小,縮放按鈕的大小,Zoom buttons · Size,Zoomtasten · Größe,Boutons de zoom · Taille,Botones de zoom · Tamaño,Кнопки масштаба · Размер,확대 버튼 · 크기
+3877301,Map.showPing,地图 / 小地图 / 按钮与扩展,小地图,0,,,显示队友地图信号,顯示隊友地圖信號,Party map pings,Gruppensignale,Signaux de groupe,Avisos del grupo,Сигналы группы,파티 지도 신호
+3877301,Map.showSunMoon,地图 / 小地图 / 外观与阴影,小地图,0,,,显示暴雪的日/月指示器,顯示暴雪的日/月指示器,Sun and moon indicator,Sonne und Mond,Soleil et lune,Sol y luna,Солнце и луна,해와 달 표시
+3877301,Map.showTopPanel,地图 / 地区与时间 / 信息栏与区域,地区与时间,0,,,显示小地图信息栏,顯示小地圖資訊欄,Info bar,Infoleiste,Barre d’info,Barra de datos,Панель данных,정보 바
+3877301,Map.showZoom,地图 / 缩放与按钮 / 地图缩放,缩放与按钮,0,,,显示缩放按钮,顯示縮放按鈕,Zoom buttons,Zoomtasten,Boutons de zoom,Botones de zoom,Кнопки масштаба,확대 버튼
+3877301,Map.textColor,地图 / 小地图 / 按钮与扩展,小地图,0,,,为 PizzaWorldBuffs 阵营文字着色,為 PizzaWorldBuffs 陣營文字著色,PizzaWorldBuffs faction tint,PizzaWorldBuffs Fraktionsfarbe,Couleur de faction PizzaWorldBuffs,Color de facción PizzaWorldBuffs,Цвет фракции PizzaWorldBuffs,PizzaWorldBuffs 진영 색
+3877301,Map.timeFormat12h,地图 / 地区与时间 / 信息栏时间,地区与时间,0,,,使用 12 小时制,使用 12 小時制,12-hour clock,12-Stunden-Uhr,Horloge 12 h,Reloj de 12 horas,12-часовой формат,12시간 형식
+3877301,Map.timeSize,地图 / 地区与时间 / 信息栏时间,地区与时间,0,,,时间字号,時間字級,Time · Font,Zeit · Schrift,Heure · Texte,Hora · Letra,Время · Шрифт,시간 · 글꼴
+3877301,Map.timeX,地图 / 地区与时间 / 信息栏时间,地区与时间,0,,,时间显示的水平位置,時間顯示的水平位置,Time · X offset,Zeit · X-Versatz,Heure · Décalage X,Hora · Despl. X,Время · Сдвиг X,시간 · 가로 위치
+3877301,Map.timeY,地图 / 地区与时间 / 信息栏时间,地区与时间,0,,,时间显示的垂直位置,時間顯示的垂直位置,Time · Y offset,Zeit · Y-Versatz,Heure · Décalage Y,Hora · Despl. Y,Время · Сдвиг Y,시간 · 세로 위치
+3877301,Map.topPanelFont,地图 / 地区与时间 / 信息栏与区域,地区与时间,0,,,小地图字体,小地圖字型,Minimap · Font,Minikarte · Schrift,Minicarte · Police,Minimapa · Fuente,Миникарта · Шрифт,미니맵 · 글꼴
+3877301,Map.topPanelHeight,地图 / 地区与时间 / 信息栏与区域,地区与时间,0,,,信息栏高度,資訊欄高度,Info bar · Height,Infoleiste · Höhe,Barre d’info · Hauteur,Barra de datos · Alto,Панель данных · Высота,정보 바 · 높이
+3877301,Map.topPanelWidth,地图 / 地区与时间 / 信息栏与区域,地区与时间,0,,,信息栏宽度,資訊欄寬度,Info bar · Width,Infoleiste · Breite,Barre d’info · Largeur,Barra de datos · Ancho,Панель данных · Ширина,정보 바 · 너비
+3877301,Map.trackCycle,地图 / 小地图 / 按钮与扩展,小地图,0,,,左键循环追踪范围,左鍵循環追蹤範圍,Left-click tracking cycle,Suche per Linksklick wechseln,Suivi au clic gauche,Alternar rastreo con clic izq.,Смена поиска левой кнопкой,왼쪽 클릭 추적 전환
+3877301,Map.trackWaypoint,地图 / 小地图 / 按钮与扩展,小地图,0,,,追踪世界地图标点,追蹤世界地圖示點,Track map pins,Kartenpunkte verfolgen,Suivre les repères,Seguir marcas del mapa,Следить за метками карты,지도 핀 추적
+3877301,Map.zoneTextSize,地图 / 地区与时间 / 信息栏与区域,地区与时间,0,,,区域名字号,區域名字級,Zone · Font,Gebiet · Schrift,Zone · Texte,Zona · Letra,Зона · Шрифт,지역 · 글꼴
+3877301,Map.zoneTextX,地图 / 地区与时间 / 信息栏与区域,地区与时间,0,,,区域文字的水平位置,區域文字的水平位置,Zone · X offset,Gebiet · X-Versatz,Zone · Décalage X,Zona · Despl. X,Зона · Сдвиг X,지역 · 가로 위치
+3877301,Map.zoneTextY,地图 / 地区与时间 / 信息栏与区域,地区与时间,0,,,区域文字的垂直位置,區域文字的垂直位置,Zone · Y offset,Gebiet · Y-Versatz,Zone · Décalage Y,Zona · Despl. Y,Зона · Сдвиг Y,지역 · 세로 위치
+3877301,Map.zoomX,地图 / 缩放与按钮 / 地图缩放,缩放与按钮,0,,,缩放按钮的水平位置,縮放按鈕的水平位置,Zoom buttons · X offset,Zoomtasten · X-Versatz,Boutons de zoom · Décalage X,Botones de zoom · Despl. X,Кнопки масштаба · Сдвиг X,확대 버튼 · 가로 위치
+3877301,Map.zoomY,地图 / 缩放与按钮 / 地图缩放,缩放与按钮,0,,,缩放按钮的垂直位置,縮放按鈕的垂直位置,Zoom buttons · Y offset,Zoomtasten · Y-Versatz,Boutons de zoom · Décalage Y,Botones de zoom · Despl. Y,Кнопки масштаба · Сдвиг Y,확대 버튼 · 세로 위치
+3877301,Menu.enabled,模块 / 系统 / 系统与辅助,系统,0,,重载后生效,游戏菜单,遊戲選單,Game menu,Spielmenü,Menu de jeu,Menú de juego,Меню игры,게임 메뉴
+3877301,Merchant.enabled,模块 / 面板皮肤 / 交易与服务窗口,面板皮肤,0,,重载后生效,商人,商人,Merchant,Händler,Marchand,Vendedor,Торговец,상인
+3877301,Meter.enabled,模块 / 动作条与战斗 / 常驻UI,动作条与战斗,0,,重载后生效,战斗统计,戰鬥統計,Meters,Kampfstatistik,Compteurs,Medidores,Счётчики,통계창
+3877301,Micro.enabled,模块 / 地图与聊天 / 常驻UI,地图与聊天,0,,重载后生效,微型菜单,微型選單,Micro menu,Mikromenü,Micro menu,Micromenú,Микроменю,마이크로 메뉴
+3877301,Micro.microAlpha,微型菜单 / 按钮与间距 / 显示与外观,微型菜单,0,,,微型菜单不透明度,微型選單不透明度,Micro menu · Opacity,Mikromenü · Deckkraft,Micro menu · Opacité,Micromenú · Opacidad,Микроменю · Непрозрачность,마이크로 메뉴 · 불투명도
+3877301,Micro.microColor,微型菜单 / 颜色与图标 / 显示与外观,颜色与图标,0,,,微型菜单颜色,微型選單顏色,Micro menu · Color,Mikromenü · Farbe,Micro menu · Couleur,Micromenú · Color,Микроменю · Цвет,마이크로 메뉴 · 색상
+3877301,Micro.microDarkMode,微型菜单 / 颜色与图标 / 显示与外观,颜色与图标,0,,,深色模式强度,深色模式強度,Darkening,Abdunklung,Assombrissement,Oscurecimiento,Затемнение,어둡기
+3877301,Micro.microScale,微型菜单 / 按钮与间距 / 显示与外观,微型菜单,0,,,微型菜单缩放,微型選單縮放,Micro menu · Scale,Mikromenü · Skalierung,Micro menu · Échelle,Micromenú · Escala,Микроменю · Масштаб,마이크로 메뉴 · 배율
+3877301,Micro.microSpacing,微型菜单 / 按钮与间距 / 显示与外观,微型菜单,0,,,微型菜单按钮间距,微型選單按鈕間距,Micro menu · Button gap,Mikromenü · Tastenabstand,Micro menu · Écart des boutons,Micromenú · Espacio entre botones,Микроменю · Интервал кнопок,마이크로 메뉴 · 버튼 간격
+3877301,Micro.smallFPS,微型菜单 / 帧率与延迟 / 显示与外观,帧率与延迟,0,,,精简帧率和延迟显示,精簡幀率和延遲顯示,Compact FPS / latency,FPS / Latenz kompakt,IPS et latence réduites,FPS y latencia compactos,Кратко FPS и задержка,간략 FPS 및 지연 시간
+3877301,Micro.switchColor,微型菜单 / 颜色与图标 / 显示与外观,颜色与图标,0,,,使用彩色微型菜单图标,使用彩色微型選單圖示,Colored menu icons,Farbige Menüsymbole,Icônes de menu colorées,Iconos de menú en color,Цветные значки меню,색상 메뉴 아이콘
+3877301,Mini.colorClass,单位框体 / 共用设置 / 生命值条,小型框体共用,0,,,根据职业着色目标的目标和队伍生命值条,根據職業著色目標的目標和隊伍生命值條,Health by class,Leben nach Klasse,Vie par classe,Salud por clase,Здоровье по классу,직업별 생명력 색상
+3877301,Mini.colorReaction,单位框体 / 共用设置 / 生命值条,小型框体共用,0,,,根据目标的目标反应着色生命值条,根據目標的目標反應著色生命值條,Health by reaction,Leben nach Reaktion,Vie selon la réaction,Salud por reacción,Цвет по отношению,반응별 생명력 색상
+3877301,Mini.cutoutColor,单位框体 / 共用设置 / 生命值条,小型框体共用,0,,,迷你框架生命值损失动画颜色,迷你框架生命值損失動畫顏色,Health loss animation · Color,Lebensverlust animieren · Farbe,Animation de perte de vie · Couleur,Animar pérdida de salud · Color,Анимация потери здоровья · Цвет,생명력 손실 효과 · 색상
+3877301,Mini.enableCutout,单位框体 / 共用设置 / 生命值条,小型框体共用,0,,,在迷你框架显示生命值损失动画,在迷你框架顯示生命值損失動畫,Health loss animation,Lebensverlust animieren,Animation de perte de vie,Animar pérdida de salud,Анимация потери здоровья,생명력 손실 효과
+3877301,Mini.enablePulse,单位框体 / 共用设置 / 生命值条,小型框体共用,0,,,启用所有迷你框架低血量脉冲动画,啟用所有迷你框架低血量脈沖動畫,Low health pulse,Puls bei wenig Leben,Pulsation de vie faible,Pulso de salud baja,Пульс при низком здоровье,낮은 생명력 점멸
+3877301,Mini.enabled,模块 / 单位与团队 / 单位框体,模块开关,0,,重载后生效,小型框体,小型框架,Small frames,Kleine Fenster,Petits cadres,Marcos pequeños,Малые рамки,소형 창
+3877301,Mini.frameFont,单位框体 / 共用设置 / 外观与文字,小型框体共用,0,,,小型框体字体,小型框架字型,Small frames · Font,Kleine Fenster · Schrift,Petits cadres · Police,Marcos pequeños · Fuente,Малые рамки · Шрифт,소형 창 · 글꼴
+3877301,Mini.miniColor,单位框体 / 共用设置 / 外观与文字,小型框体共用,0,,,小型框体颜色,小型框架顏色,Small frames · Color,Kleine Fenster · Farbe,Petits cadres · Couleur,Marcos pequeños · Color,Малые рамки · Цвет,소형 창 · 색상
+3877301,Mini.miniDarkMode,单位框体 / 共用设置 / 外观与文字,小型框体共用,0,,,深色模式强度,深色模式強度,Darkening,Abdunklung,Assombrissement,Oscurecimiento,Затемнение,어둡기
+3877301,Mini.miniPartyTextMaxShow,单位框体 / 小队框体 / 文字,队伍,0,,,显示队伍成员的最大生命值,顯示隊伍成員的最大生命值,Party · Show maximum values,Gruppe · Höchstwerte zeigen,Groupe · Afficher les maximums,Grupo · Mostrar máximos,Группа · Показать максимумы,파티 · 최댓값 표시
+3877301,Mini.miniPetTextMaxShow,单位框体 / 宠物框体 / 文字,宠物,0,,,显示宠物的最大生命值和资源值,顯示寵物的最大生命值和資源值,Pet · Show maximum values,Begleiter · Höchstwerte zeigen,Familier · Afficher les maximums,Mascota · Mostrar máximos,Питомец · Показать максимумы,소환수 · 최댓값 표시
+3877301,Mini.miniTextShow,单位框体 / 共用设置 / 外观与文字,小型框体共用,0,,,显示小型框体数值,顯示小型框架數值,Health and power values,Lebens- und Ressourcenwerte,Valeurs de vie et de ressource,Cifras de salud y recurso,Здоровье и ресурс числами,생명력 및 자원 수치
+3877301,Mini.miniTotTextMaxShow,单位框体 / 目标的目标 / 文字,目标的目标,0,,,显示「目标的目标」的最大生命值和资源值,顯示「目標的目標」的最大生命值和資源值,Target of target · Show maximum values,Ziel des Ziels · Höchstwerte zeigen,Cible de la cible · Afficher les maximums,Objetivo del objetivo · Mostrar máximos,Цель цели · Показать максимумы,대상의 대상 · 최댓값 표시
+3877301,Mini.noPartyPercent,单位框体 / 小队框体 / 文字,队伍,0,,,隐藏队伍成员的生命值百分比,隱藏隊伍成員的生命值百分比,Party · Hide percent,Gruppe · Prozent aus,Groupe · Masquer %,Grupo · Ocultar %,Группа · Скрыть проценты,파티 · 백분율 숨기기
+3877301,Mini.noPetPercent,单位框体 / 宠物框体 / 文字,宠物,0,,,隐藏宠物生命值和资源值的百分比,隱藏寵物生命值和資源值的百分比,Pet · Hide percent,Begleiter · Prozent aus,Familier · Masquer %,Mascota · Ocultar %,Питомец · Скрыть проценты,소환수 · 백분율 숨기기
+3877301,Mini.noTotPercent,单位框体 / 目标的目标 / 文字,目标的目标,0,,,隐藏「目标的目标」的生命值和资源值百分比,隱藏「目標的目標」的生命值和資源值百分比,Target of target · Hide percent,Ziel des Ziels · Prozent aus,Cible de la cible · Masquer %,Objetivo del objetivo · Ocultar %,Цель цели · Скрыть проценты,대상의 대상 · 백분율 숨기기
+3877301,Mini.partyFrameScale,单位框体 / 小队框体 / 外观与文字,队伍,0,,,小队框体缩放,小隊框架縮放,Party · Scale,Gruppe · Skalierung,Groupe · Échelle,Grupo · Escala,Группа · Масштаб,파티 · 배율
+3877301,Mini.petFrameScale,单位框体 / 宠物框体 / 外观与文字,宠物,0,,,宠物框体缩放,寵物框架縮放,Pet · Scale,Begleiter · Skalierung,Familier · Échelle,Mascota · Escala,Питомец · Масштаб,소환수 · 배율
+3877301,Mini.pulseColor,单位框体 / 共用设置 / 生命值条,小型框体共用,0,,,所有迷你框架脉冲动画颜色,所有迷你框架脈沖動畫顏色,Pulse · Color,Puls · Farbe,Pulsation · Couleur,Pulso · Color,Пульсация · Цвет,점멸 · 색상
+3877301,Mini.totFrameScale,单位框体 / 目标的目标 / 外观与文字,目标的目标,0,,,目标的目标框体缩放,目標的目標框架縮放,Target of target · Scale,Ziel des Ziels · Skalierung,Cible de la cible · Échelle,Objetivo del objetivo · Escala,Цель цели · Масштаб,대상의 대상 · 배율
+3877301,Nameplates.castbar,施法与姓名板 / 姓名板 / 模式与通用设置,姓名板,1,full.nameplates.showcastbar,请在「完整姓名板」中设置施法条,基础姓名板施法条,基礎名條施法條,Basic · Cast bars,Einfach · Zauberleisten,Simple · Barres d’incantation,Básico · Barras de lanzamiento,Базовые · Полосы заклинаний,기본 · 시전 바
+3877301,Nameplates.classColor,施法与姓名板 / 姓名板 / 模式与通用设置,姓名板,1,,,玩家姓名板职业色,玩家名條職業色,Nameplates · Class colors,Namensplaketten · Klassenfarben,Barres d’info · Couleurs de classe,Placas de nombre · Colores de clase,Индикаторы · Цвета классов,이름표 · 직업 색상
+3877301,Nameplates.enabled,模块 / 施法与姓名板 / 单位框体,施法与姓名板,0,,重载后生效,姓名板,名條,Nameplates,Namensplaketten,Barres d’info,Placas de nombre,Индикаторы,이름표
+3877301,Nameplates.matchScale,施法与姓名板 / 姓名板 / 模式与通用设置,姓名板,0,,,姓名板跟随界面缩放,名條跟隨介面縮放,Match UI scale,UI-Skalierung übernehmen,Suivre l’échelle de l’interface,Usar escala de interfaz,Масштаб интерфейса,UI 배율 따름
+3877301,Nameplates.renderMode,施法与姓名板 / 姓名板 / 模式与通用设置,姓名板,0,,,姓名板模式,名條模式,Nameplates · Mode,Namensplaketten · Modus,Barres d’info · Mode,Placas de nombre · Modo,Индикаторы · Режим,이름표 · 모드
+3877301,OpenMail.enabled,模块 / 面板皮肤 / 交易与服务窗口,面板皮肤,0,,重载后生效,阅读邮件,閱讀郵件,Read mail,Post lesen,Lire le courrier,Leer correo,Чтение почты,우편 읽기
+3877301,Orbs.enabled,模块 / 动作条与战斗 / 动作条,动作条与战斗,0,,重载后生效,血球与蓝球,血球與法力球,Orbs,Kugeln,Orbes,Orbes,Сферы,구슬
+3877301,Orbs.frameLX,动作条 / 血球与蓝球 / 边框与外观,血球与蓝球,0,,,左边框水平偏移,左邊框水平偏移,Left border · X offset,Linker Rand · X-Versatz,Bord gauche · Décalage X,Borde izquierdo · Despl. X,Левая рамка · Сдвиг X,왼쪽 테두리 · 가로 위치
+3877301,Orbs.frameLY,动作条 / 血球与蓝球 / 边框与外观,血球与蓝球,0,,,左边框垂直偏移,左邊框垂直偏移,Left border · Y offset,Linker Rand · Y-Versatz,Bord gauche · Décalage Y,Borde izquierdo · Despl. Y,Левая рамка · Сдвиг Y,왼쪽 테두리 · 세로 위치
+3877301,Orbs.frameRX,动作条 / 血球与蓝球 / 边框与外观,血球与蓝球,0,,,右边框水平偏移,右邊框水平偏移,Right border · X offset,Rechter Rand · X-Versatz,Bord droit · Décalage X,Borde derecho · Despl. X,Правая рамка · Сдвиг X,오른쪽 테두리 · 가로 위치
+3877301,Orbs.frameRY,动作条 / 血球与蓝球 / 边框与外观,血球与蓝球,0,,,右边框垂直偏移,右邊框垂直偏移,Right border · Y offset,Rechter Rand · Y-Versatz,Bord droit · Décalage Y,Borde derecho · Despl. Y,Правая рамка · Сдвиг Y,오른쪽 테두리 · 세로 위치
+3877301,Orbs.frameScale,动作条 / 血球与蓝球 / 边框与外观,血球与蓝球,0,,,边框大小,邊框大小,Border · Size,Rahmen · Größe,Bordure · Taille,Borde · Tamaño,Рамка · Размер,테두리 · 크기
+3877301,Orbs.lowHealthAlert,动作条 / 血球与蓝球 / 显示与位置,血球与蓝球,0,,,球体低生命值阈值（%）,球體低生命值閾值（%）,Low health threshold (%),Lebensschwelle (%),Seuil de vie faible (%),Umbral de salud baja (%),Порог здоровья (%),낮은 생명력 기준 (%)
+3877301,Orbs.orbAlpha,动作条 / 血球与蓝球 / 显示与位置,血球与蓝球,0,,,球体不透明度,球體不透明度,Orbs · Opacity,Kugeln · Deckkraft,Orbes · Opacité,Orbes · Opacidad,Сферы · Непрозрачность,구슬 · 불투명도
+3877301,Orbs.orbScale,动作条 / 血球与蓝球 / 显示与位置,血球与蓝球,0,,,球体大小,球體大小,Orbs · Size,Kugeln · Größe,Orbes · Taille,Orbes · Tamaño,Сферы · Размер,구슬 · 크기
+3877301,Orbs.orbXOffset,动作条 / 血球与蓝球 / 显示与位置,血球与蓝球,0,,,水平偏移,水平偏移,X offset,X-Versatz,Décalage X,Despl. X,Сдвиг X,가로 위치
+3877301,Orbs.orbYOffset,动作条 / 血球与蓝球 / 显示与位置,血球与蓝球,0,,,垂直偏移,垂直偏移,Y offset,Y-Versatz,Décalage Y,Despl. Y,Сдвиг Y,세로 위치
+3877301,Orbs.showFrame,动作条 / 血球与蓝球 / 边框与外观,血球与蓝球,0,,,显示球体边框,顯示球體邊框,Orbs · Border,Kugeln · Rahmen,Orbes · Bordure,Orbes · Borde,Сферы · Рамка,구슬 · 테두리
+3877301,Orbs.showGloss,动作条 / 血球与蓝球 / 边框与外观,血球与蓝球,0,,,显示高光反射,顯示高光反射,Reflections,Lichtreflexe,Reflets,Reflejos,Блики,반사광
+3877301,Orbs.showOrbs,动作条 / 血球与蓝球 / 显示与位置,血球与蓝球,0,,,显示血球/蓝球,顯示血球/法力球,Orbs,Kugeln,Orbes,Orbes,Сферы,구슬
+3877301,Orbs.showText,动作条 / 血球与蓝球 / 显示与位置,血球与蓝球,0,,,显示数值,顯示數值,Show values,Werte zeigen,Voir valeurs,Mostrar valores,Показ значений,수치 표시
+3877301,Orbs.textFormat,动作条 / 血球与蓝球 / 显示与位置,血球与蓝球,0,,,数值格式,數值格式,Number format,Zahlenformat,Format des nombres,Formato numérico,Формат чисел,수치 형식
+3877301,Orbs.textSize,动作条 / 血球与蓝球 / 显示与位置,血球与蓝球,0,,,文字大小,文字大小,Font,Schrift,Texte,Letra,Шрифт,글꼴
+3877301,PVPIcon.enabled,模块 / 单位与团队 / 单位框体,模块开关,0,,重载后生效,PvP 图标,PvP 圖示,PvP · Icons,PvP · Symbole,JcJ · Icônes,JcJ · Iconos,PvP · Значки,PvP · 아이콘
+3877301,PVPIcon.pvpDark,单位框体 / 战斗与休息 / 配色与文字,战斗与休息,0,,,使用深色 PvP 图标,使用深色 PvP 圖示,PvP · Icons · Dark,PvP · Symbole · Dunkel,JcJ · Icônes · Sombre,JcJ · Iconos · Oscuro,PvP · Значки · Тёмная,PvP · 아이콘 · 어둡게
+3877301,Petition.enabled,模块 / 面板皮肤 / 任务与其他窗口,面板皮肤,0,,重载后生效,签名登记,簽名登記,Charter,Satzung,Charte,Estatutos,Хартия,서명 명부
+3877301,Player.classColor,单位框体 / 玩家框体 / 生命值条,玩家,1,,,根据职业着色生命值条,根據職業著色生命值條,Health by class,Leben nach Klasse,Vie par classe,Salud por clase,Здоровье по классу,직업별 생명력 색상
+3877301,Player.classPortrait,单位框体 / 玩家框体 / 外观,玩家,0,,,启用2D职业头像图标,啟用2D職業頭像圖示,Class portrait,Klassenporträt,Portrait de classe,Retrato de clase,Портрет класса,직업 초상화
+3877301,Player.combatGlow,单位框体 / 战斗与休息 / 战斗效果,战斗与休息,0,,,启用战斗脉冲动画,啟用戰鬥脈沖動畫,Combat pulse,Kampfpuls,Pulsation,Pulso de combate,Пульсация в бою,전투 점멸
+3877301,Player.cutoutColor,单位框体 / 玩家框体 / 生命值条,玩家,0,,,生命值损失动画颜色,生命值損失動畫顏色,Health loss animation · Color,Lebensverlust animieren · Farbe,Animation de perte de vie · Couleur,Animar pérdida de salud · Color,Анимация потери здоровья · Цвет,생명력 손실 효과 · 색상
+3877301,Player.eliteBorder,单位框体 / 玩家框体 / 外观,玩家,0,,,玩家头像边框样式,玩家頭像邊框樣式,Portrait · Border · Style,Porträt · Rahmen · Stil,Portrait · Bordure · Style,Retrato · Borde · Estilo,Портрет · Рамка · Стиль,초상화 · 테두리 · 스타일
+3877301,Player.enableCutout,单位框体 / 玩家框体 / 生命值条,玩家,0,,,显示生命值损失动画,顯示生命值損失動畫,Health loss animation,Lebensverlust animieren,Animation de perte de vie,Animar pérdida de salud,Анимация потери здоровья,생명력 손실 효과
+3877301,Player.enablePulse,单位框体 / 玩家框体 / 生命值条,玩家,0,,,启用生命值条脉冲动画,啟用生命值條脈沖動畫,Low health pulse,Puls bei wenig Leben,Pulsation de vie faible,Pulso de salud baja,Пульс при низком здоровье,낮은 생명력 점멸
+3877301,Player.enabled,模块 / 单位与团队 / 单位框体,模块开关,0,,重载后生效,玩家框体,玩家框架,Player,Spieler,Joueur,Jugador,Игрок,플레이어
+3877301,Player.energyTick,单位框体 / 玩家框体 / 生命值条,玩家,0,,,显示能量与法力回复节拍,顯示能量與法力回復節拍,Energy and mana ticks,Energie- und Manaticks,Gains d’énergie et de mana,Pulsos de energía y maná,Такты энергии и маны,기력 및 마나 회복 주기
+3877301,Player.frameFont,单位框体 / 玩家框体 / 文字,玩家,0,,,玩家框体字体,玩家框架字型,Player · Font,Spieler · Schrift,Joueur · Police,Jugador · Fuente,Игрок · Шрифт,플레이어 · 글꼴
+3877301,Player.frameHide,单位框体 / 玩家框体 / 外观,玩家,0,,,满血且非战斗时隐藏框架,滿血且非戰鬥時隱藏框架,Hide at full health out of combat,Außer Kampf bei vollem Leben ausblenden,Masquer à vie pleine hors combat,Ocultar con salud plena fuera de combate,Скрыть вне боя при полном здоровье,비전투 시 생명력이 가득 차면 숨김
+3877301,Player.frameScale,单位框体 / 玩家框体 / 外观,玩家,1,,,玩家框体缩放,玩家框架縮放,Player · Scale,Spieler · Skalierung,Joueur · Échelle,Jugador · Escala,Игрок · Масштаб,플레이어 · 배율
+3877301,Player.glowAlpha,单位框体 / 战斗与休息 / 战斗效果,战斗与休息,0,,,战斗脉冲最大不透明度,戰鬥脈沖最大不透明度,Combat pulse · Max opacity,Kampfpuls · Max. Deckkraft,Pulsation · Opacité max.,Pulso de combate · Opacidad máx.,Пульсация в бою · Макс. непрозрачность,전투 점멸 · 최대 불투명도
+3877301,Player.glowSpeed,单位框体 / 战斗与休息 / 战斗效果,战斗与休息,0,,,战斗脉冲速度,戰鬥脈沖速度,Combat pulse · Speed,Kampfpuls · Tempo,Pulsation · Vitesse,Pulso de combate · Velocidad,Пульсация в бою · Скорость,전투 점멸 · 속도
+3877301,Player.healthSize,单位框体 / 玩家框体 / 文字,玩家,1,,,生命值字号,生命值字級,Health · Font,Leben · Schrift,Vie · Texte,Salud · Letra,Здоровье · Шрифт,생명력 · 글꼴
+3877301,Player.levelSize,单位框体 / 玩家框体 / 文字,玩家,0,,,等级字号,等級字級,Level · Font,Stufe · Schrift,Niveau · Texte,Nivel · Letra,Уровень · Шрифт,레벨 · 글꼴
+3877301,Player.manaSize,单位框体 / 玩家框体 / 文字,玩家,0,,,资源值字号,資源值字級,Power · Font,Ressource · Schrift,Ressource · Texte,Recurso · Letra,Ресурс · Шрифт,자원 · 글꼴
+3877301,Player.nameSize,单位框体 / 玩家框体 / 文字,玩家,0,,,姓名字号,姓名字級,Name · Font,Name · Schrift,Nom · Texte,Nombre · Letra,Имя · Шрифт,이름 · 글꼴
+3877301,Player.noPercent,单位框体 / 玩家框体 / 文字,玩家,0,,,隐藏百分比,隱藏百分比,Hide percent,Prozent aus,Masquer %,Ocultar %,Скрыть проценты,백분율 숨기기
+3877301,Player.playerColor,单位框体 / 玩家框体 / 外观,玩家,0,,,玩家框体颜色,玩家框架顏色,Player · Color,Spieler · Farbe,Joueur · Couleur,Jugador · Color,Игрок · Цвет,플레이어 · 색상
+3877301,Player.playerDarkMode,单位框体 / 玩家框体 / 外观,玩家,0,,,深色模式强度,深色模式強度,Darkening,Abdunklung,Assombrissement,Oscurecimiento,Затемнение,어둡기
+3877301,Player.pulseColor,单位框体 / 玩家框体 / 生命值条,玩家,0,,,脉冲动画颜色,脈沖動畫顏色,Pulse · Color,Puls · Farbe,Pulsation · Couleur,Pulso · Color,Пульсация · Цвет,점멸 · 색상
+3877301,Player.restingAlpha,单位框体 / 战斗与休息 / 休息效果,战斗与休息,0,,,休息脉冲最大不透明度,休息脈沖最大不透明度,Rest glow · Max opacity,Ruheleuchten · Max. Deckkraft,Lueur au repos · Opacité max.,Brillo en descanso · Opacidad máx.,Свечение отдыха · Макс. непрозрачность,휴식 발광 · 최대 불투명도
+3877301,Player.restingColor,单位框体 / 战斗与休息 / 休息效果,战斗与休息,0,,,休息发光动画的颜色,休息發光動畫的顏色,Rest color,Ruhefarbe,Couleur repos,Color descanso,Цвет отдыха,휴식 색상
+3877301,Player.restingGlow,单位框体 / 战斗与休息 / 休息效果,战斗与休息,0,,,启用休息发光动画,啟用休息發光動畫,Rest glow,Ruheleuchten,Lueur au repos,Brillo en descanso,Свечение отдыха,휴식 발광
+3877301,Player.restingSpeed,单位框体 / 战斗与休息 / 休息效果,战斗与休息,0,,,休息脉冲速度,休息脈沖速度,Rest glow · Speed,Ruheleuchten · Tempo,Lueur au repos · Vitesse,Brillo en descanso · Velocidad,Свечение отдыха · Скорость,휴식 발광 · 속도
+3877301,Player.textColoringHealth,单位框体 / 玩家框体 / 文字,玩家,0,,,按生命值比例着色,按生命值比例著色,Text by health %,Text nach Leben in %,Texte selon % de vie,Texto según % de salud,Текст по % здоровья,생명력 비율별 글자색
+3877301,Player.textColoringResource,单位框体 / 玩家框体 / 文字,玩家,0,,,按资源比例着色,按資源比例著色,Text by power %,Text nach Ressource in %,Texte selon % de ressource,Texto según % de recurso,Текст по % ресурса,자원 비율별 글자색
+3877301,Player.textMaxShow,单位框体 / 玩家框体 / 文字,玩家,0,,,显示最大生命值和资源值,顯示最大生命值和資源值,Show maximum values,Höchstwerte zeigen,Afficher les maximums,Mostrar máximos,Показать максимумы,최댓값 표시
+3877301,Player.textShow,单位框体 / 玩家框体 / 文字,玩家,0,,,显示生命值和资源值,顯示生命值和資源值,Health and power values,Lebens- und Ressourcenwerte,Valeurs de vie et de ressource,Cifras de salud y recurso,Здоровье и ресурс числами,생명력 및 자원 수치
+3877301,QuestDialog.enabled,模块 / 面板皮肤 / 任务与其他窗口,面板皮肤,0,,重载后生效,任务对话,任務對話,Dialogue,Dialog,Dialogue,Diálogo,Диалог,대화
+3877301,QuestLog.enabled,模块 / 面板皮肤 / 任务与其他窗口,面板皮肤,0,,重载后生效,任务日志,任務日志,Quest log,Questlog,Journal des quêtes,Registro de misiones,Журнал заданий,퀘스트 목록
+3877301,QuestLogXP.enabled,模块 / 面板皮肤 / 任务与其他窗口,面板皮肤,0,,重载后生效,任务经验,任務經驗,Quests · Experience,Quests · Erfahrung,Quêtes · Expérience,Misiones · Experiencia,Задания · Опыт,퀘스트 · 경험치
+3877301,Raid.aggro,团队框体 / 状态 / 指示器,状态,0,,,成员被攻击提示,成員被攻擊提示,Member under attack,Mitglied angegriffen,Membre attaqué,Miembro bajo ataque,Участник под атакой,공격받는 대원
+3877301,Raid.buffLayout,团队框体 / 状态 / 指示器,状态,0,,,增益排布,增益排布,Buffs · Layout,Stärkungen · Layout,Améliorations · Disposition,Beneficios · Diseño,Усиления · Макет,강화 효과 · 배치
+3877301,Raid.buffs,团队框体 / 状态 / 指示器,状态,1,,,按职业显示重要增益,按職業顯示重要增益,Key class buffs,Wichtige Klassenbuffs,Bonus de classe essentiels,Beneficios clave de clase,Важные усиления класса,직업별 주요 강화
+3877301,Raid.clickOnDown,团队框体 / 交互 / 布局与小队,交互,0,,,按下鼠标时触发团队框点击,按下滑鼠時觸發團隊框點選,Trigger on mouse down,Bei Tastendruck auslösen,Au clic enfoncé,Al pulsar el ratón,При нажатии мыши,마우스를 누를 때 실행
+3877301,Raid.clique,团队框体 / 交互 / 布局与小队,交互,0,,,使用 Clique 点击施法（需安装 Clique）,使用 Clique 點選施法（需安裝 Clique）,Click casting via Clique,Klickzauber mit Clique,Sorts au clic avec Clique,Lanzar al pulsar con Clique,Чары по щелчку через Clique,Clique 클릭 시전
+3877301,Raid.combat,团队框体 / 状态 / 指示器,状态,0,,,战斗中显示红色边框,戰鬥中顯示紅色邊框,Red border in combat,Roter Kampfrand,Bord rouge en combat,Borde rojo en combate,Красная рамка в бою,전투 중 빨간 테두리
+3877301,Raid.combineGroups,团队框体 / 布局 / 布局与小队,布局,0,,,合并小队,合併隊伍,Merge groups,Gruppen vereinen,Fusion de groupes,Unir grupos,Объединить группы,파티 통합
+3877301,Raid.compact,团队框体 / 布局 / 布局与小队,布局,1,,,紧凑模式（隐藏资源条）,緊湊模式（隱藏資源條）,Compact (hide power),Kompakt (ohne Ressource),Compact (sans ressource),Compacto (sin recurso),Компактно (без ресурса),간략히 (자원 숨김)
+3877301,Raid.debuffs,团队框体 / 光环 / 指示器,光环,0,,,巨龙样式显示减益,巨龍樣式顯示減益,Dragonflight debuffs,Dragonflight-Debuffs,Malus Dragonflight,Perjuicios Dragonflight,Ослабления Dragonflight,용군단 약화 효과
+3877301,Raid.deficit,团队框体 / 状态 / 指示器,状态,0,,,生命低于此百分比时显示缺血量（0 关闭）,生命低於此百分比時顯示缺血量（0 關閉）,Show deficit below % (0 off),Defizit unter % (0 aus),Déficit sous % (0 désactivé),Déficit bajo % (0 desactiva),Нехватка ниже % (0 выкл.),생명력 결손 기준 % (0 끔)
+3877301,Raid.dispel,团队框体 / 状态 / 指示器,状态,1,,,显示可驱散效果,顯示可驅散效果,Dispellable effects,Bannbare Effekte,Effets dissipables,Efectos disipables,Снимаемые эффекты,해제 가능한 효과
+3877301,Raid.dragon,团队框体 / 常用 / 布局与小队,团队,1,,,巨龙 10.1 样式,巨龍 10.1 樣式,Dragonflight 10.1,Dragonflight 10.1,Dragonflight 10.1,Dragonflight 10.1,Dragonflight 10.1,용군단 10.1
+3877301,Raid.enabled,模块 / 单位与团队 / 单位框体,模块开关,0,,重载后生效,团队框体,團隊框架,Raid frames,Schlachtzug,Cadres de raid,Marcos de banda,Рамки рейда,공격대 창
+3877301,Raid.feedback,团队框体 / 状态 / 指示器,状态,0,,,战斗反馈数字,戰鬥反饋數字,Combat feedback · Numbers,Kampfanzeige · Zahlen,Infos de combat · Nombres,Avisos de combate · Números,События боя · Цифры,전투 알림 · 숫자
+3877301,Raid.flow,团队框体 / 布局 / 布局与小队,布局,0,,,成员排列方向,成員排列方向,Member flow,Anordnung,Sens de placement,Dirección de miembros,Порядок размещения,대원 배치 방향
+3877301,Raid.gap,团队框体 / 布局 / 布局与小队,布局,0,,,成员间距,成員間距,Member spacing,Mitgliederabstand,Écart des membres,Espacio entre miembros,Интервал рамок,대원 간격
+3877301,Raid.greenHealth,团队框体 / 状态 / 布局与小队,状态,0,,,巨龙样式使用绿色生命条,巨龍樣式使用綠色生命條,Green Dragonflight health bars,Grüne Dragonflight-Balken,Vie en vert (Dragonflight),Salud verde (Dragonflight),Зелёные полосы Dragonflight,용군단 녹색 생명력 바
+3877301,Raid.groupSortBy,团队框体 / 布局 / 布局与小队,布局,0,,,组内排序,組內排序,Sort within groups,Innerhalb der Gruppe sortieren,Tri dans le groupe,Orden dentro del grupo,Сортировка внутри группы,파티 내 정렬
+3877301,Raid.headers,团队框体 / 布局 / 布局与小队,布局,0,,,显示小队标题,顯示小隊標題,Group titles,Gruppentitel,Titres de groupe,Títulos de grupo,Заголовки групп,파티 제목
+3877301,Raid.healDisplay,团队框体 / 状态 / 指示器,状态,0,,,治疗预读显示,預計治療顯示,Heal display,Heilanzeige,Affichage soins,Vista de sanación,Показ лечения,치유 표시
+3877301,Raid.height,团队框体 / 布局 / 布局与小队,布局,1,,,成员高度,成員高度,Frame height,Rahmenhöhe,Hauteur du cadre,Altura del marco,Высота рамки,창 높이
+3877301,Raid.hideParty,团队框体 / 常用 / 布局与小队,团队,0,,,团队框架显示时隐藏原小队框,團隊框架顯示時隱藏原小隊框,Hide party when raid frames show,Gruppe bei Schlachtzug ausblenden,Masquer le groupe si raid visible,Ocultar grupo si se ve la banda,Скрыть группу при показе рейда,공격대 표시 시 파티 창 숨김
+3877301,Raid.hidePower,团队框体 / 布局 / 布局与小队,布局,0,,,隐藏资源条,隱藏資源條,Hide power,Ressource aus,Masquer ressource,Ocultar recurso,Скрыть ресурс,자원 숨김
+3877301,Raid.lowMana,团队框体 / 状态 / 指示器,状态,0,,,法力低于此百分比时显示蓝色提示（0 关闭）,法力低於此百分比時顯示藍色提示（0 關閉）,Blue alert below mana % (0 off),Blaue Warnung unter Mana-% (0 aus),Alerte bleue sous % de mana (0 non),Aviso azul bajo % de maná (0 no),Синий сигнал ниже % маны (0 выкл.),마나 기준 % 미만 파란 경고 (0 끔)
+3877301,Raid.nameSize,团队框体 / 布局 / 布局与小队,布局,0,,,成员字号,成員字級,Font,Schrift,Texte,Letra,Шрифт,글꼴
+3877301,Raid.partyMode,团队框体 / 常用 / 布局与小队,团队,0,,,普通小队使用团队框架,普通小隊使用團隊框架,Raid frames for parties,Schlachtzugsfenster für Gruppen,Cadres de raid en groupe,Marcos de banda en grupo,Рамки рейда для группы,파티에 공격대 창 사용
+3877301,Raid.pets,团队框体 / 常用 / 布局与小队,团队,0,Raid.partyMode,请先开启「普通小队使用团队框架」,显示普通小队宠物,顯示普通小隊寵物,Party pets,Gruppenbegleiter,Familiers du groupe,Mascotas del grupo,Питомцы группы,파티 소환수
+3877301,Raid.powerSide,团队框体 / 布局 / 布局与小队,布局,0,,,资源条位置,資源條位置,Power · Position,Ressource · Position,Ressource · Position,Recurso · Posición,Ресурс · Положение,자원 · 위치
+3877301,Raid.powerSize,团队框体 / 布局 / 布局与小队,布局,0,,,资源条厚度,資源條厚度,Power bar size,Ressourcenleiste,Barre de ressource,Barra de recurso,Размер ресурса,자원 바 크기
+3877301,Raid.prediction,团队框体 / 状态 / 指示器,状态,1,,,治疗和复活预读（需启用治疗预读模块）,治療和復活預讀（需啟用預計治療模組）,Incoming heals and revives (HealPredict),Heilung und Wiederbelebung (HealPredict),Soins et résurrections (HealPredict),Curas y resurrecciones (HealPredict),Лечение и воскрешения (HealPredict),치유 및 부활 예측 (HealPredict)
+3877301,Raid.rangeAlpha,团队框体 / 状态 / 指示器,状态,0,,,确认超出 40 码时的不透明度（%）,確認超出 40 碼時的不透明度（%）,Opacity beyond 40 yd (%),Deckkraft über 40 m (%),Opacité au-delà de 40 m (%),Opacidad a más de 40 m (%),Непрозрачность за 40 м (%),40미터 밖 불투명도 (%)
+3877301,Raid.rows,团队框体 / 布局 / 布局与小队,布局,0,,,每行或每列人数,每行或每列人數,Members per row or column,Mitglieder pro Zeile / Spalte,Membres par ligne ou colonne,Miembros por fila o columna,Участников в ряду или столбце,줄 또는 열당 대원 수
+3877301,Raid.scale,团队框体 / 布局 / 布局与小队,布局,0,,,整体缩放,整體縮放,Scale,Skalierung,Échelle,Escala,Масштаб,배율
+3877301,Raid.smartCenter,团队框体 / 布局 / 布局与小队,布局,0,,,按满团宽度或高度居中小队,按滿團寬度或高度居中小隊,Center for a full raid,Für vollen Schlachtzug zentrieren,Centrer sur un raid complet,Centrar para banda completa,По центру полного рейда,전체 공격대 기준 중앙 정렬
+3877301,Raid.sortBy,团队框体 / 布局 / 布局与小队,布局,0,Raid.combineGroups,请先开启「合并小队」,成员排序,成員排序,Sorting,Sortierung,Tri,Orden,Сортировка,정렬
+3877301,Raid.trackSize,团队框体 / 光环 / 指示器,光环,0,Raid.tracking,请先开启「启用八向光环（成员高度至少 32）」,光环色块大小,光環色塊大小,Aura square size,Größe der Aurafelder,Taille des carrés d’aura,Tamaño de marcas de aura,Размер меток аур,오라 표시 크기
+3877301,Raid.tracking,团队框体 / 光环 / 指示器,光环,0,,,启用八向光环（成员高度至少 32）,啟用八向光環（成員高度至少 32）,8 aura slots (height ≥32),8 Auraplätze (Höhe ≥32),8 auras (hauteur ≥32),8 auras (altura ≥32),8 аур (высота ≥32),오라 8개 (높이 32 이상)
+3877301,Raid.vertical,团队框体 / 布局 / 布局与小队,布局,0,,,生命条从下往上填充,生命條從下往上填充,Fill health upwards,Leben nach oben füllen,Vie de bas en haut,Salud ascendente,Здоровье снизу вверх,생명력 위로 채우기
+3877301,Raid.width,团队框体 / 布局 / 布局与小队,布局,1,,,成员宽度,成員寬度,Frame width,Rahmenbreite,Largeur du cadre,Ancho del marco,Ширина рамки,창 너비
+3877301,RangeIndicator.enabled,模块 / 动作条与战斗 / 动作条,动作条与战斗,0,,重载后生效,距离指示,距離指示,Range indicator,Reichweite,Portée,Alcance,Дальность,사거리 표시
+3877301,RangeIndicator.indicatorAlpha,动作条 / 距离提示 / 距离,距离提示,0,,,距离指示器不透明度,距離指示器不透明度,Range indicator · Opacity,Reichweite · Deckkraft,Portée · Opacité,Alcance · Opacidad,Дальность · Непрозрачность,사거리 표시 · 불투명도
+3877301,RangeIndicator.indicatorDark,动作条 / 距离提示 / 距离,距离提示,0,,,使用暗色替代红色,使用暗色替代紅色,Dim instead of red,Dunkel statt Rot,Assombrir au lieu de rougir,Oscurecer en vez de rojo,Затемнение вместо красного,빨간색 대신 어둡게
+3877301,RangeIndicator.indicatorFade,动作条 / 距离提示 / 距离,距离提示,0,,,启用淡入/淡出动画,啟用淡入/淡出動畫,Fade animation,Überblenden,Fondu,Fundido,Плавный переход,서서히 표시
+3877301,RangeIndicator.indicatorSimple,动作条 / 距离提示 / 距离,距离提示,0,,,使用圆点代替图案,使用圓點代替圖案,Use dots,Punkte verwenden,Utiliser des points,Usar puntos,Использовать точки,점 사용
+3877301,Scrollbar.enabled,模块 / 面板皮肤 / 任务与其他窗口,面板皮肤,0,,重载后生效,滚动条,滾動條,Scroll bar,Bildlaufleiste,Barre de défilement,Barra de desplazamiento,Прокрутка,스크롤 바
+3877301,Shield.enabled,模块 / 单位与团队 / 单位框体,模块开关,0,,重载后生效,护盾吸收,護盾吸收,Absorbs,Absorption,Absorption,Absorción,Поглощение,피해 흡수
+3877301,Shield.shieldAlpha,单位框体 / 护盾吸收 / 显示,护盾,0,,,护盾段不透明度,護盾段不透明度,Absorbs · Opacity,Absorption · Deckkraft,Absorption · Opacité,Absorción · Opacidad,Поглощение · Непрозрачность,피해 흡수 · 불투명도
+3877301,Shield.shieldAutoCalibrate,单位框体 / 护盾吸收 / 数值与行为,护盾,0,,,按实际吸收量自动校准,按實際吸收量自動校準,Calibrate on actual absorbs,Nach Absorption kalibrieren,Calibrer sur les absorptions réelles,Calibrar con absorciones reales,Калибровать по поглощению,실제 흡수량으로 보정
+3877301,Shield.shieldDebug,单位框体 / 护盾吸收 / 数值与行为,护盾,0,,,输出护盾调试日志,輸出護盾偵錯日志,Shield debug log,Schild-Debugprotokoll,Journal de débogage du bouclier,Depurar escudos,Журнал отладки щитов,보호막 디버그 기록
+3877301,Shield.shieldGlow,单位框体 / 护盾吸收 / 显示,护盾,0,,,护盾溢出时显示光柱,護盾溢出時顯示光柱,Overflow beam,Überlauflicht,Rayon de dépassement,Haz de exceso,Луч переполнения,초과 흡수 빛줄기
+3877301,Shield.shieldGlowOffset,单位框体 / 护盾吸收 / 显示,护盾,0,,,溢出光柱水平偏移,溢出光柱水平偏移,Overflow beam · X offset,Überlauflicht · X-Versatz,Rayon de dépassement · Décalage X,Haz de exceso · Despl. X,Луч переполнения · Сдвиг X,초과 흡수 빛줄기 · 가로 위치
+3877301,Shield.shieldGlowWidth,单位框体 / 护盾吸收 / 显示,护盾,0,,,溢出光柱宽度,溢出光柱寬度,Overflow beam · Width,Überlauflicht · Breite,Rayon de dépassement · Largeur,Haz de exceso · Ancho,Луч переполнения · Ширина,초과 흡수 빛줄기 · 너비
+3877301,Shield.shieldOverlay,单位框体 / 护盾吸收 / 显示,护盾,0,,,护盾段叠加斜纹（巨龙时代原版效果）,護盾段疊加斜紋（巨龍時代原版效果）,Dragonflight shield stripes,Dragonflight-Schildstreifen,Hachures Dragonflight,Rayas de escudo Dragonflight,Штриховка щита Dragonflight,용군단 보호막 빗금
+3877301,Shield.shieldShowBar,单位框体 / 护盾吸收 / 显示,护盾,1,,,在生命条上显示护盾吸收段,在生命條上顯示護盾吸收段,Absorbs on health bar,Absorption im Lebensbalken,Absorption sur la barre de vie,Absorciones en barra de salud,Поглощение на здоровье,생명력 바에 흡수량 표시
+3877301,Shield.shieldShowText,单位框体 / 护盾吸收 / 文字,护盾,0,,,生命值后显示护盾总量,生命值後顯示護盾總量,Total shield after health,Gesamtschild nach Leben,Bouclier total après la vie,Escudo total tras la salud,Сумма щитов после здоровья,생명력 뒤에 총 보호막 표시
+3877301,Shield.shieldSuppressCutout,单位框体 / 护盾吸收 / 数值与行为,护盾,0,,,有护盾时关闭生命值损失动画,有護盾時關閉生命值損失動畫,Skip loss animation while shielded,Mit Schild kein Lebensverlusteffekt,Sans animation de perte sous bouclier,Sin animación de pérdida con escudo,Без анимации потерь под щитом,보호막 중 손실 효과 끔
+3877301,Shield.shieldTalentFix,单位框体 / 护盾吸收 / 数值与行为,护盾,0,,,按天赋等级修正护盾数值,按天賦等級修正護盾數值,Adjust for talent ranks,Talentstufen einrechnen,Tenir compte des talents,Ajustar por talentos,Учитывать ранги талантов,특성 등급으로 보정
+3877301,Shield.shieldTextColor,单位框体 / 护盾吸收 / 文字,护盾,0,,,护盾数字颜色,護盾數字顏色,Text color,Textfarbe,Couleur texte,Color de texto,Цвет текста,글자 색상
+3877301,Shield.shieldTextFormat,单位框体 / 护盾吸收 / 文字,护盾,0,,,护盾数字的格式,護盾數字的格式,Number format,Zahlenformat,Format des nombres,Formato numérico,Формат чисел,수치 형식
+3877301,Shield.shieldTextShort,单位框体 / 护盾吸收 / 文字,护盾,0,,,护盾值达到 1 万时缩写,護盾值達到 1 萬時縮寫,"Abbreviate from 10,000",Ab 10.000 kürzen,Abréger dès 10 000,Abreviar desde 10 000,Сокращать от 10 000,1만부터 축약
+3877301,Shield.shieldTint,单位框体 / 护盾吸收 / 显示,护盾,0,,,护盾颜色,護盾顏色,Shield · Color,Schild · Farbe,Bouclier · Couleur,Escudo · Color,Щит · Цвет,보호막 · 색상
+3877301,Shield.shieldTrackWards,单位框体 / 护盾吸收 / 数值与行为,护盾,0,,,追踪单属性防护结界,追蹤單屬性防護結界,Track school-specific wards,Schutz nach Magieschule,Suivre les gardes par école,Rastrear protecciones por escuela,Учитывать защиту по школам,계열별 수호 추적
+3877301,Shield.shieldUncertainMark,单位框体 / 护盾吸收 / 数值与行为,护盾,0,,,估算值前显示 ~,估算值前顯示 ~,Prefix estimates with ~,Schätzung mit ~,Préfixer les estimations par ~,Anteponer ~ a estimaciones,Метка ~ для оценок,추정치 앞에 ~ 표시
+3877301,Social.classColors,界面 / 镜头与外观 / 聊天交互,通用界面,0,,,好友、公会与查询职业色,好友、公會與查詢職業色,Class colors,Klassenfarben,Couleurs de classe,Colores de clase,Цвета классов,직업 색상
+3877301,Social.enabled,模块 / 面板皮肤 / 任务与其他窗口,面板皮肤,0,,重载后生效,社交,社交,Social,Kontakte,Social,Social,Общение,커뮤니티
+3877301,SpellBook.enabled,模块 / 面板皮肤 / 角色与技能窗口,面板皮肤,0,,重载后生效,法术书,法術書,Spellbook,Zauberbuch,Grimoire,Libro de hechizos,Книга заклинаний,마법책
+3877301,SuperWoW.backgroundsound,SuperWoW / 声音 / 声音与视觉,声音,0,,未检测到 SuperWoW,背景声音,背景聲音,Background audio,Hintergrundton,Son en arrière-plan,Sonido de fondo,Фоновый звук,백그라운드 소리
+3877301,SuperWoW.castTracking,SuperWoW / 施法与聊天 / 增强功能,施法与聊天,0,,未检测到 SuperWoW,施法追踪,施法追蹤,Cast tracking,Zauberverfolgung,Suivi des sorts,Rastreo de hechizos,Отслеживание чар,시전 추적
+3877301,SuperWoW.chatBubbles,SuperWoW / 施法与聊天 / 增强功能,施法与聊天,0,,未检测到 SuperWoW,增强聊天气泡,強化聊天氣泡,Enhanced chat bubbles,Erweiterte Sprechblasen,Bulles améliorées,Bocadillos mejorados,Улучшенные облачка,말풍선 개선
+3877301,SuperWoW.clickthrough,SuperWoW / 拾取与尸体 / 拾取设置,SuperWoW,0,,未检测到 SuperWoW,点击穿透尸体,點選穿透尸體,Click through corpses,Leichen durchklicken,Traverser les cadavres au clic,Clic a través de cadáveres,Щелчки сквозь трупы,시체 클릭 통과
+3877301,SuperWoW.enchantLink,SuperWoW / 施法与聊天 / 增强功能,施法与聊天,0,,未检测到 SuperWoW,转换附魔链接,轉換附魔連結,Convert enchant links,Verzauberungslinks umwandeln,Convertir les liens d’enchantement,Convertir enlaces de encantamiento,Преобразовать ссылки чар,마법부여 링크 변환
+3877301,SuperWoW.fov,SuperWoW / 视野与光圈 / 声音与视觉,视野与光圈,0,,未检测到 SuperWoW,视野范围,視野範圍,Field of view,Sichtfeld,Champ de vision,Campo visual,Угол обзора,시야각
+3877301,SuperWoW.guidCombatText,SuperWoW / 施法与聊天 / 增强功能,施法与聊天,0,,未检测到 SuperWoW,战斗文字显示角色名,戰鬥文字顯示角色名稱,Names in combat text,Namen im Kampftext,Noms dans le texte de combat,Nombres en texto de combate,Имена в тексте боя,전투 메시지에 이름
+3877301,SuperWoW.lootSparkle,SuperWoW / 拾取与尸体 / 拾取设置,SuperWoW,0,,未检测到 SuperWoW,战利品闪光效果,戰利品閃光效果,Loot sparkle,Beutefunkeln,Scintillement du butin,Destello del botín,Сияние добычи,전리품 반짝임
+3877301,SuperWoW.macroExtend,SuperWoW / 施法与聊天 / 增强功能,施法与聊天,0,,未检测到 SuperWoW,扩展宏上限至 511 字符,擴展巨集上限至 511 字元,511-character macros,Makros mit 511 Zeichen,Macros de 511 caractères,Macros de 511 caracteres,Макросы до 511 знаков,매크로 511자 확장
+3877301,SuperWoW.mouseoverCast,SuperWoW / 施法与聊天 / 增强功能,施法与聊天,0,,未检测到 SuperWoW,鼠标指向目标,滑鼠指向目標,Mouseover target,Mausziel,Cible survolée,Objetivo bajo el ratón,Цель под курсором,마우스오버 대상
+3877301,SuperWoW.selectionCircleStyle,SuperWoW / 视野与光圈 / 声音与视觉,视野与光圈,0,,未检测到 SuperWoW,选择光圈样式,選擇光圈樣式,Selection circle,Auswahlkreis,Cercle de sélection,Círculo de selección,Круг выделения,선택 원 모양
+3877301,SuperWoW.spellLink,SuperWoW / 施法与聊天 / 增强功能,施法与聊天,0,,未检测到 SuperWoW,插入法术链接,插入法術連結,Insert spell links,Zauber verlinken,Insérer des liens de sorts,Insertar enlaces de hechizo,Ссылки на заклинания,주문 링크 삽입
+3877301,SuperWoW.uncapSounds,SuperWoW / 声音 / 声音与视觉,声音,0,,未检测到 SuperWoW,增加声音通道数,增加聲音通道數,More sound channels,Mehr Tonkanäle,Plus de canaux audio,Más canales de sonido,Больше звуковых каналов,소리 채널 추가
+3877301,Tabard.enabled,模块 / 面板皮肤 / 角色与技能窗口,面板皮肤,0,,重载后生效,公会战袍,公會戰袍,Guild tabard,Gildenwappenrock,Tabard de guilde,Tabardo de hermandad,Гербовая накидка,길드 휘장
+3877301,Talents.enabled,模块 / 面板皮肤 / 角色与技能窗口,面板皮肤,0,,重载后生效,天赋,天賦,Talents,Talente,Talents,Talentos,Таланты,특성
+3877301,Target.colorClass,单位框体 / 目标框体 / 生命值条,目标,0,,,根据目标职业着色生命值条,根據目標職業著色生命值條,Health by class,Leben nach Klasse,Vie par classe,Salud por clase,Здоровье по классу,직업별 생명력 색상
+3877301,Target.colorReaction,单位框体 / 目标框体 / 生命值条,目标,0,,,根据目标反应着色生命值条,根據目標反應著色生命值條,Health by reaction,Leben nach Reaktion,Vie selon la réaction,Salud por reacción,Цвет по отношению,반응별 생명력 색상
+3877301,Target.cutoutColor,单位框体 / 目标框体 / 生命值条,目标,0,,,生命值损失动画颜色,生命值損失動畫顏色,Health loss animation · Color,Lebensverlust animieren · Farbe,Animation de perte de vie · Couleur,Animar pérdida de salud · Color,Анимация потери здоровья · Цвет,생명력 손실 효과 · 색상
+3877301,Target.enableCutout,单位框体 / 目标框体 / 生命值条,目标,0,,,显示生命值损失动画,顯示生命值損失動畫,Health loss animation,Lebensverlust animieren,Animation de perte de vie,Animar pérdida de salud,Анимация потери здоровья,생명력 손실 효과
+3877301,Target.enablePulse,单位框体 / 目标框体 / 生命值条,目标,0,,,启用生命值条脉冲动画,啟用生命值條脈沖動畫,Low health pulse,Puls bei wenig Leben,Pulsation de vie faible,Pulso de salud baja,Пульс при низком здоровье,낮은 생명력 점멸
+3877301,Target.enabled,模块 / 单位与团队 / 单位框体,模块开关,0,,重载后生效,目标框体,目標框架,Target frame,Zielfenster,Cadre de cible,Marco del objetivo,Рамка цели,대상 프레임
+3877301,Target.frameFont,单位框体 / 目标框体 / 文字,目标,0,,,目标框体字体,目標框架字型,Target frame · Font,Zielfenster · Schrift,Cadre de cible · Police,Marco del objetivo · Fuente,Рамка цели · Шрифт,대상 프레임 · 글꼴
+3877301,Target.frameScale,单位框体 / 目标框体 / 外观,目标,1,,,目标框体缩放,目標框架縮放,Target frame · Scale,Zielfenster · Skalierung,Cadre de cible · Échelle,Marco del objetivo · Escala,Рамка цели · Масштаб,대상 프레임 · 배율
+3877301,Target.healthSize,单位框体 / 目标框体 / 文字,目标,0,,,生命值字号,生命值字級,Health · Font,Leben · Schrift,Vie · Texte,Salud · Letra,Здоровье · Шрифт,생명력 · 글꼴
+3877301,Target.levelSize,单位框体 / 目标框体 / 文字,目标,0,,,等级字号,等級字級,Level · Font,Stufe · Schrift,Niveau · Texte,Nivel · Letra,Уровень · Шрифт,레벨 · 글꼴
+3877301,Target.manaSize,单位框体 / 目标框体 / 文字,目标,0,,,资源值字号,資源值字級,Power · Font,Ressource · Schrift,Ressource · Texte,Recurso · Letra,Ресурс · Шрифт,자원 · 글꼴
+3877301,Target.nameSize,单位框体 / 目标框体 / 文字,目标,0,,,姓名字号,姓名字級,Name · Font,Name · Schrift,Nom · Texte,Nombre · Letra,Имя · Шрифт,이름 · 글꼴
+3877301,Target.noPercent,单位框体 / 目标框体 / 文字,目标,0,,,隐藏百分比,隱藏百分比,Hide percent,Prozent aus,Masquer %,Ocultar %,Скрыть проценты,백분율 숨기기
+3877301,Target.pulseColor,单位框体 / 目标框体 / 生命值条,目标,0,,,脉冲动画颜色,脈沖動畫顏色,Pulse · Color,Puls · Farbe,Pulsation · Couleur,Pulso · Color,Пульсация · Цвет,점멸 · 색상
+3877301,Target.targetColor,单位框体 / 目标框体 / 外观,目标,0,,,目标框体颜色,目標框架顏色,Target frame · Color,Zielfenster · Farbe,Cadre de cible · Couleur,Marco del objetivo · Color,Рамка цели · Цвет,대상 프레임 · 색상
+3877301,Target.targetDarkMode,单位框体 / 目标框体 / 外观,目标,0,,,深色模式强度,深色模式強度,Darkening,Abdunklung,Assombrissement,Oscurecimiento,Затемнение,어둡기
+3877301,Target.textColoringHealth,单位框体 / 目标框体 / 文字,目标,0,,,按生命值比例着色,按生命值比例著色,Text by health %,Text nach Leben in %,Texte selon % de vie,Texto según % de salud,Текст по % здоровья,생명력 비율별 글자색
+3877301,Target.textColoringResource,单位框体 / 目标框体 / 文字,目标,0,,,按资源比例着色,按資源比例著色,Text by power %,Text nach Ressource in %,Texte selon % de ressource,Texto según % de recurso,Текст по % ресурса,자원 비율별 글자색
+3877301,Target.textMaxShow,单位框体 / 目标框体 / 文字,目标,0,,,显示最大生命值和资源值,顯示最大生命值和資源值,Show maximum values,Höchstwerte zeigen,Afficher les maximums,Mostrar máximos,Показать максимумы,최댓값 표시
+3877301,Target.textShow,单位框体 / 目标框体 / 文字,目标,0,,,显示生命值和资源值,顯示生命值和資源值,Health and power values,Lebens- und Ressourcenwerte,Valeurs de vie et de ressource,Cifras de salud y recurso,Здоровье и ресурс числами,생명력 및 자원 수치
+3877301,TargetCast.enabled,模块 / 施法与姓名板 / 单位框体,施法与姓名板,0,,重载后生效,目标施法,目標施法,Target cast,Zielzauber,Sort de la cible,Hechizo del objetivo,Заклинание цели,대상 시전
+3877301,TargetCast.showBar,施法与姓名板 / 独立施法条 / 玩家与目标,施法条,1,,,显示目标施法和引导进度,顯示目標施法和引導進度,Target casts and channels,Zauber und Kanäle des Ziels,Sorts et canalisations de la cible,Lanzamientos y canales del objetivo,Заклинания и каналы цели,대상 시전 및 정신 집중
+3877301,Taxi.enabled,模块 / 面板皮肤 / 交易与服务窗口,面板皮肤,0,,重载后生效,飞行路线,飛行路線,Flight paths,Flugrouten,Trajets aériens,Rutas de vuelo,Маршруты полётов,비행 경로
+3877301,Tooltip.enabled,模块 / 背包与拾取 / 常驻UI,背包与拾取,0,,重载后生效,提示框,提示框,Tooltip,Tooltip,Infobulle,Descripción,Подсказка,툴팁
+3877301,Tooltip.showDistance,界面 / 鼠标提示 / 增强信息,鼠标提示,0,,,显示距离（需 UnitXP）,顯示距離（需 UnitXP）,Range (UnitXP required),Reichweite (UnitXP nötig),Distance (UnitXP requis),Distancia (requiere UnitXP),Расстояние (нужен UnitXP),거리 (UnitXP 필요)
+3877301,Tooltip.showTargetTarget,界面 / 鼠标提示 / 增强信息,鼠标提示,0,,,显示目标的目标,顯示目標的目標,Target of target,Ziel des Ziels,Cible de la cible,Objetivo del objetivo,Цель цели,대상의 대상
+3877301,Tooltip.toolTipMouse,界面 / 鼠标提示 / 功能调整,鼠标提示,0,,,在光标上方显示提示信息,在游標上方顯示提示資訊,Above cursor,Über Mauszeiger,Au-dessus du curseur,Sobre el cursor,Над курсором,커서 위
+3877301,Tooltip.toolTipX,界面 / 鼠标提示 / 功能调整,鼠标提示,0,,,提示框水平偏移,提示框水平偏移,Tooltip · X offset,Tooltip · X-Versatz,Infobulle · Décalage X,Descripción · Despl. X,Подсказка · Сдвиг X,툴팁 · 가로 위치
+3877301,Tooltip.toolTipY,界面 / 鼠标提示 / 功能调整,鼠标提示,0,,,提示框垂直偏移,提示框垂直偏移,Tooltip · Y offset,Tooltip · Y-Versatz,Infobulle · Décalage Y,Descripción · Despl. Y,Подсказка · Сдвиг Y,툴팁 · 세로 위치
+3877301,Tooltip.unitDetails,界面 / 鼠标提示 / 增强信息,鼠标提示,0,,,显示职业、公会、会阶和生命值,顯示職業、公會、會階和生命值,"Class, guild, rank and health","Klasse, Gilde, Rang und Leben","Classe, guilde, rang et vie","Clase, hermandad, rango y salud","Класс, гильдия, ранг и здоровье","직업, 길드, 등급, 생명력"
+3877301,Trade.enabled,模块 / 面板皮肤 / 交易与服务窗口,面板皮肤,0,,重载后生效,交易,交易,Trade,Handel,Échange,Comercio,Обмен,거래
+3877301,TradeSkill.enabled,模块 / 面板皮肤 / 交易与服务窗口,面板皮肤,0,,重载后生效,专业技能,專業技能,Professions,Berufe,Métiers,Profesiones,Профессии,전문 기술
+3877301,Trainer.enabled,模块 / 面板皮肤 / 交易与服务窗口,面板皮肤,0,,重载后生效,训练师,訓練師,Trainer,Lehrer,Maître,Instructor,Наставник,전문가
+3877301,Ui.cameraDistanceFactor,界面 / 镜头与外观 / 界面调整,通用界面,0,,,扩展最大镜头距离,擴展最大鏡頭距離,Extend camera distance,Kameradistanz erhöhen,Augmenter le recul,Ampliar distancia de cámara,Увеличить дальность камеры,시야 거리 확장
+3877301,Ui.darkFrames,界面 / 镜头与外观 / 增强与宏,通用界面,0,,,统一暗化原生窗口边框,統一暗化原生視窗邊框,Darken native borders,Standardränder abdunkeln,Assombrir les bordures natives,Oscurecer bordes originales,Затемнить стандартные рамки,기본 테두리 어둡게
+3877301,Ui.darkTint,界面 / 镜头与外观 / 增强与宏,通用界面,0,,,暗色边框颜色,暗色邊框顏色,Dark border color,Dunkle Randfarbe,Couleur du bord sombre,Color de borde oscuro,Цвет тёмных рамок,어두운 테두리 색상
+3877301,Ui.enabled,模块 / 全局设置 / 全局设置,全局设置,0,,重载后生效,界面,介面,UI,Anzeige,Affichage,Pantalla,Вид,화면
+3877301,Ui.hideErrorMessage,界面 / 错误与警报 / 界面调整,错误与警报,0,,,隐藏屏幕顶部的游戏错误消息,隱藏螢幕頂部的遊戲錯誤訊息,Hide error text at top,Fehler oben ausblenden,Masquer les erreurs en haut,Ocultar errores arriba,Скрыть ошибки вверху,상단 오류 숨김
+3877301,Ui.lowHpThreshold,界面 / 错误与警报 / 界面调整,错误与警报,0,,,红色边框触发阈值（%）,紅色邊框觸發閾值（%）,Low health threshold (%),Lebensschwelle (%),Seuil de vie faible (%),Umbral de salud baja (%),Порог здоровья (%),낮은 생명력 기준 (%)
+3877301,Ui.lowHpWarn,界面 / 错误与警报 / 界面调整,错误与警报,0,,,低血量时显示红色边框,低血量時顯示紅色邊框,Red border at low health,Roter Rand bei wenig Leben,Bord rouge si vie faible,Borde rojo con poca salud,Красная рамка при низком здоровье,생명력 낮을 때 빨간 테두리
+3877301,Ui.showPlates,施法与姓名板 / 姓名板 / 模式与通用设置,姓名板,0,,,仅在战斗中显示姓名板,僅在戰鬥中顯示名條,Nameplates · In combat,Namensplaketten · Im Kampf,Barres d’info · En combat,Placas de nombre · En combate,Индикаторы · В бою,이름표 · 전투 중
+3877301,Ui.turtleAdjustments,界面 / 镜头与外观 / 增强与宏,通用界面,0,,,乌龟服适配,烏龜服適配,Turtle WoW,Turtle WoW,Turtle WoW,Turtle WoW,Turtle WoW,터틀 와우
+3877301,UpdateNotifier.enabled,模块 / 系统 / 系统与辅助,系统,0,,重载后生效,更新提醒,更新提醒,Update alerts,Updatehinweise,Avis de mise à jour,Avisos de versión,Уведомления о версиях,업데이트 알림
+3877301,WorldMap.coordinates,地图 / 世界地图 / 世界地图,世界地图,0,,,玩家和光标坐标,玩家和游標坐標,Player and cursor coordinates,Spieler- und Mauskoordinaten,Coordonnées du joueur et du curseur,Coordenadas del jugador y cursor,Координаты игрока и курсора,플레이어 및 커서 좌표
+3877301,WorldMap.enabled,模块 / 地图与聊天 / 常驻UI,地图与聊天,0,,重载后生效,世界地图,世界地圖,World map,Weltkarte,Carte du monde,Mapa del mundo,Карта мира,세계 지도
+3877301,WorldMap.markers,地图 / 世界地图 / 世界地图,世界地图,0,,,标记未探索区域,標記未探索區域,Mark unexplored areas,Unbekannte Gebiete markieren,Marquer les zones inexplorées,Marcar zonas sin explorar,Отмечать неизведанные зоны,미탐험 지역 표시
+3877301,WorldMap.memberColors,地图 / 世界地图 / 世界地图,世界地图,0,,,地图成员职业色,地圖成員職業色,Map · Class colors,Karte · Klassenfarben,Carte · Couleurs de classe,Mapa · Colores de clase,Карта · Цвета классов,지도 · 직업 색상
+3877301,WorldMap.reveal,地图 / 世界地图 / 世界地图,世界地图,0,,,显示未探索区域,顯示未探索區域,Reveal unexplored areas,Unbekannte Gebiete zeigen,Révéler les zones inexplorées,Revelar zonas sin explorar,Открыть неизведанные зоны,미탐험 지역 공개
+3877301,WorldMap.windowed,地图 / 世界地图 / 世界地图,世界地图,0,,,世界地图窗口模式,世界地圖視窗模式,World map · Windowed,Weltkarte · Fenstermodus,Carte du monde · Fenêtré,Mapa del mundo · En ventana,Карта мира · В окне,세계 지도 · 창 모드
+3877301,Xprep.autoTrack,经验/声望 / 声望条 / 声望条,声望条,0,,,自动追踪获得声望的阵营,自動追蹤獲得聲望的陣營,Track last reputation gain,Letzten Rufgewinn verfolgen,Suivre le dernier gain de réputation,Seguir la última reputación ganada,Следить за последним ростом репутации,최근 평판 획득 진영 추적
+3877301,Xprep.barFont,经验/声望 / 外观与字体 / 外观与字体,外观与字体,0,,,经验和声望条字体,經驗和聲望條字型,XP / Rep · Font,EP / Ruf · Schrift,XP / Réput. · Police,EXP / Reput. · Fuente,Опыт / Реп. · Шрифт,경험치 / 평판 · 글꼴
+3877301,Xprep.bgAlpha,经验/声望 / 外观与字体 / 外观与字体,外观与字体,0,,,经验和声望条的背景不透明度,經驗和聲望條的背景不透明度,Background · Opacity,Hintergrund · Deckkraft,Fond · Opacité,Fondo · Opacidad,Фон · Непрозрачность,배경 · 불투명도
+3877301,Xprep.enabled,模块 / 地图与聊天 / 常驻UI,地图与聊天,0,,重载后生效,经验与声望,經驗與聲望,XP / Rep,EP / Ruf,XP / Réput.,EXP / Reput.,Опыт / Реп.,경험치 / 평판
+3877301,Xprep.hoverRep,经验/声望 / 声望条 / 声望条,声望条,0,,,悬停声望条时显示声望文字,懸停聲望條時顯示聲望文字,Reputation · On hover,Ruf · Bei Mauszeiger,Réputation · Au survol,Reputación · Al pasar el ratón,Репутация · При наведении,평판 · 마우스 오버
+3877301,Xprep.hoverXP,经验/声望 / 经验条 / 经验条,经验与声望,0,,,悬停经验条时显示经验文字,懸停經驗條時顯示經驗文字,Experience · On hover,Erfahrung · Bei Mauszeiger,Expérience · Au survol,Experiencia · Al pasar el ratón,Опыт · При наведении,경험치 · 마우스 오버
+3877301,Xprep.repBarAlpha,经验/声望 / 声望条 / 声望条,声望条,0,,,声望条不透明度,聲望條不透明度,Reputation · Opacity,Ruf · Deckkraft,Réputation · Opacité,Reputación · Opacidad,Репутация · Непрозрачность,평판 · 불투명도
+3877301,Xprep.repBarHeight,经验/声望 / 声望条 / 声望条,声望条,0,,,声望条的高度,聲望條的高度,Reputation · Height,Ruf · Höhe,Réputation · Hauteur,Reputación · Alto,Репутация · Высота,평판 · 높이
+3877301,Xprep.repBarTextSize,经验/声望 / 声望条 / 声望条,声望条,0,,,声望条字号,聲望條字級,Reputation · Font,Ruf · Schrift,Réputation · Texte,Reputación · Letra,Репутация · Шрифт,평판 · 글꼴
+3877301,Xprep.repBarWidth,经验/声望 / 声望条 / 声望条,声望条,0,,,声望条的宽度,聲望條的寬度,Reputation · Width,Ruf · Breite,Réputation · Largeur,Reputación · Ancho,Репутация · Ширина,평판 · 너비
+3877301,Xprep.showRepOnGain,经验/声望 / 声望条 / 声望条,声望条,0,,,获得声望后显示声望值 5 秒,獲得聲望後顯示聲望值 5 秒,Reputation · 5 s after gain,Ruf · 5 s nach Gewinn,Réputation · 5 s après gain,Reputación · 5 s tras ganar,Репутация · 5 с после получения,평판 · 획득 후 5초
+3877301,Xprep.showRepText,经验/声望 / 声望条 / 声望条,声望条,0,,,显示声望文字,顯示聲望文字,Reputation · Text,Ruf · Text,Réputation · Texte,Reputación · Texto,Репутация · Текст,평판 · 글자
+3877301,Xprep.showXpBar,经验/声望 / 经验条 / 经验条,经验与声望,0,,,显示经验条,顯示經驗條,Experience · Visibility,Erfahrung · Sichtbarkeit,Expérience · Visibilité,Experiencia · Visibilidad,Опыт · Видимость,경험치 · 표시
+3877301,Xprep.showXpOnGain,经验/声望 / 经验条 / 经验条,经验与声望,0,,,获得经验后显示经验值 5 秒,獲得經驗後顯示經驗值 5 秒,Experience · 5 s after gain,Erfahrung · 5 s nach Gewinn,Expérience · 5 s après gain,Experiencia · 5 s tras ganar,Опыт · 5 с после получения,경험치 · 획득 후 5초
+3877301,Xprep.showXpText,经验/声望 / 经验条 / 经验条,经验与声望,0,,,显示经验文字,顯示經驗文字,Experience · Text,Erfahrung · Text,Expérience · Texte,Experiencia · Texto,Опыт · Текст,경험치 · 글자
+3877301,Xprep.xpBarAlpha,经验/声望 / 经验条 / 经验条,经验与声望,0,,,经验条不透明度,經驗條不透明度,Experience · Opacity,Erfahrung · Deckkraft,Expérience · Opacité,Experiencia · Opacidad,Опыт · Непрозрачность,경험치 · 불투명도
+3877301,Xprep.xpBarHeight,经验/声望 / 经验条 / 经验条,经验与声望,0,,,经验条的高度,經驗條的高度,Experience · Height,Erfahrung · Höhe,Expérience · Hauteur,Experiencia · Alto,Опыт · Высота,경험치 · 높이
+3877301,Xprep.xpBarTextSize,经验/声望 / 经验条 / 经验条,经验与声望,0,,,经验条字号,經驗條字級,Experience · Font,Erfahrung · Schrift,Expérience · Texte,Experiencia · Letra,Опыт · Шрифт,경험치 · 글꼴
+3877301,Xprep.xpBarWidth,经验/声望 / 经验条 / 经验条,经验与声望,0,,,经验条的宽度,經驗條的寬度,Experience · Width,Erfahrung · Breite,Expérience · Largeur,Experiencia · Ancho,Опыт · Ширина,경험치 · 너비
+3877301,Xprep.xprepColor,经验/声望 / 外观与字体 / 外观与字体,外观与字体,0,,,经验/声望颜色,經驗/聲望顏色,XP / Rep · Color,EP / Ruf · Farbe,XP / Réput. · Couleur,EXP / Reput. · Color,Опыт / Реп. · Цвет,경험치 / 평판 · 색상
+3877301,Xprep.xprepDarkMode,经验/声望 / 外观与字体 / 外观与字体,外观与字体,0,,,深色模式强度,深色模式強度,Darkening,Abdunklung,Assombrissement,Oscurecimiento,Затемнение,어둡기
+3877301,full.appearance.border.background,施法与姓名板 / 完整姓名板 / 边框与轮廓,完整姓名板,0,,角色独立设置,背景色,背景色,Background Color,Hintergrund · Farbe,Fond · Couleur,Fondo · Color,Фон · Цвет,배경 · 색상
+3877301,full.appearance.border.color,施法与姓名板 / 完整姓名板 / 边框与轮廓,完整姓名板,0,,角色独立设置,边框色,邊框色,Border Color,Rahmen · Farbe,Bordure · Couleur,Borde · Color,Рамка · Цвет,테두리 · 색상
+3877301,full.appearance.border.force_blizz,施法与姓名板 / 完整姓名板 / 边框与轮廓,完整姓名板,0,,角色独立设置,边框样式,邊框樣式,Use Blizzard Borders,Rahmen · Stil,Bordure · Style,Borde · Estilo,Рамка · Стиль,테두리 · 스타일
+3877301,full.appearance.border.hidpi,施法与姓名板 / 完整姓名板 / 边框与轮廓,完整姓名板,0,,角色独立设置,高分屏边框,高分屏邊框,Scale Border On HiDPI Displays,HiDPI-Ränder,Bordures HiDPI,Bordes HiDPI,Рамки HiDPI,고해상도 테두리
+3877301,full.appearance.border.nameplates,施法与姓名板 / 完整姓名板 / 边框与轮廓,完整姓名板,0,,角色独立设置,边框宽度,邊框寬度,Border Size,Rahmen · Breite,Bordure · Largeur,Borde · Ancho,Рамка · Ширина,테두리 · 너비
+3877301,full.appearance.border.pixelperfect,施法与姓名板 / 完整姓名板 / 边框与轮廓,完整姓名板,0,,角色独立设置,像素对齐,像素對齊,Enable Pixel Perfect Borders,Pixelraster,Alignement au pixel,Ajuste a píxeles,По пикселям,픽셀 정렬
+3877301,full.appearance.cd.blizzard,施法与姓名板 / 完整姓名板 / 共享冷却,完整姓名板,0,full.dfui.useSharedTimers,请先开启冷却样式共享,原生冷却文字,原生冷卻文字,Enable Durations On Blizzard Frames,Blizzard-Timer · Text,Minuteurs Blizzard · Texte,Contadores Blizzard · Texto,Таймеры Blizzard · Текст,기본 타이머 · 글자
+3877301,full.appearance.cd.daycolor,施法与姓名板 / 完整姓名板 / 倒计时外观,完整姓名板,0,,角色独立设置,按天显示时的文字颜色,按天顯示時的文字顏色,Cooldown Color (Days),Tagesfarbe,Couleur des jours,Color de días,Цвет дней,일 색상
+3877301,full.appearance.cd.debuffs,施法与姓名板 / 完整姓名板 / 倒计时外观,完整姓名板,0,,角色独立设置,减益倒计时,減益倒計時,Display Debuff Durations,Debufftimer,Durée des malus,Duración de perjuicios,Таймеры ослаблений,약화 타이머
+3877301,full.appearance.cd.dynamicsize,施法与姓名板 / 完整姓名板 / 倒计时外观,完整姓名板,0,,角色独立设置,按尺寸缩放字号,按尺寸縮放字級,Use Dynamic Font Size,Schrift an Größe anpassen,Adapter la police,Ajustar tamaño de letra,Масштабировать шрифт,크기에 맞게 글꼴 조절
+3877301,full.appearance.cd.font,施法与姓名板 / 完整姓名板 / 倒计时外观,完整姓名板,0,,角色独立设置,计时字体,計時字型,Cooldown Text Font,Timer · Schrift,Minuteur · Police,Temporizador · Fuente,Таймер · Шрифт,타이머 · 글꼴
+3877301,full.appearance.cd.font_size,施法与姓名板 / 完整姓名板 / 倒计时外观,完整姓名板,0,,角色独立设置,姓名板计时字号,名條計時字級,Cooldown Text Font Size,Namensplaketten · Timer-Schriftgröße,Barres d’info · Taille du minuteur,Placas de nombre · Tamaño del contador,Индикаторы · Шрифт таймера,이름표 · 타이머 글자 크기
+3877301,full.appearance.cd.font_size_blizz,施法与姓名板 / 完整姓名板 / 共享冷却,完整姓名板,0,full.dfui.useSharedTimers,请先开启冷却样式共享,原生冷却字号,原生冷卻字級,Cooldown Text Font Size (Blizzard Frames),Blizzard-Timer · Schriftgröße,Minuteurs Blizzard · Taille du texte,Contadores Blizzard · Tamaño de letra,Таймеры Blizzard · Кегль,기본 타이머 · 글자 크기
+3877301,full.appearance.cd.font_size_foreign,施法与姓名板 / 完整姓名板 / 共享冷却,完整姓名板,0,full.dfui.useSharedTimers,请先开启冷却样式共享,其他插件冷却字号,其他插件冷卻字級,Cooldown Text Font Size (Foreign Frames),Addon-Timer · Schriftgröße,Minuteurs d’extensions · Taille du texte,Contadores de accesorios · Tamaño de letra,Таймеры модификаций · Кегль,애드온 타이머 · 글자 크기
+3877301,full.appearance.cd.foreign,施法与姓名板 / 完整姓名板 / 共享冷却,完整姓名板,0,full.dfui.useSharedTimers,请先开启冷却样式共享,其他插件冷却文字,其他插件冷卻文字,Enable Durations On Foreign Frames,Addon-Timer · Text,Minuteurs d’extensions · Texte,Contadores de accesorios · Texto,Таймеры модификаций · Текст,애드온 타이머 · 글자
+3877301,full.appearance.cd.hideanim,施法与姓名板 / 完整姓名板 / 共享冷却,完整姓名板,0,full.dfui.useSharedTimers,请先开启冷却样式共享,隐藏其他插件的冷却动画,隱藏其他插件的冷卻動畫,Hide Foreign Cooldown Animations,Addon-Spiralen aus,Masquer le balayage des extensions,Ocultar espiral de accesorios,Скрыть спирали модификаций,애드온 회전 효과 숨김
+3877301,full.appearance.cd.hourcolor,施法与姓名板 / 完整姓名板 / 倒计时外观,完整姓名板,0,,角色独立设置,按小时显示时的文字颜色,按小時顯示時的文字顏色,Cooldown Color (Hours),Stundenfarbe,Couleur des heures,Color de horas,Цвет часов,시간 색상
+3877301,full.appearance.cd.lowcolor,施法与姓名板 / 完整姓名板 / 倒计时外观,完整姓名板,0,,角色独立设置,最后 5 秒的文字颜色,最後 5 秒的文字顏色,Cooldown color (5s or less),Farbe der letzten 5 s,Couleur des 5 dernières s,Color últimos 5 s,Цвет последних 5 с,마지막 5초 색상
+3877301,full.appearance.cd.milliseconds,施法与姓名板 / 完整姓名板 / 倒计时外观,完整姓名板,0,,角色独立设置,最后 5 秒显示一位小数,最後 5 秒顯示一位小數,Show tenths during the last 5 seconds,Dezimalen in letzten 5 s,Décimales dans les 5 dernières s,Decimales en últimos 5 s,Доли последних 5 с,마지막 5초 소수점
+3877301,full.appearance.cd.minutecolor,施法与姓名板 / 完整姓名板 / 倒计时外观,完整姓名板,0,,角色独立设置,按分钟显示时的文字颜色,按分鐘顯示時的文字顏色,Cooldown Color (Minutes),Minutenfarbe,Couleur des minutes,Color de minutos,Цвет минут,분 색상
+3877301,full.appearance.cd.normalcolor,施法与姓名板 / 完整姓名板 / 倒计时外观,完整姓名板,0,,角色独立设置,按秒显示时的文字颜色,按秒顯示時的文字顏色,Cooldown Color (Seconds),Sekundenfarbe,Couleur des secondes,Color de segundos,Цвет секунд,초 색상
+3877301,full.appearance.cd.threshold,施法与姓名板 / 完整姓名板 / 共享冷却,完整姓名板,0,full.dfui.useSharedTimers,请先开启冷却样式共享,最短冷却时长（秒）,最短冷卻時長（秒）,Cooldown Text Threshold,Min. Abklingzeit (s),Recharge minimale (s),Reutilización mínima (s),Мин. откат (с),최소 재사용 시간 (초)
+3877301,full.dfui.attackMarker,施法与姓名板 / 完整姓名板 / 战斗颜色,完整姓名板,0,,需要 SuperWoW,显示敌人攻击对象,顯示敵人攻擊對象,Show enemy target,Gegnerziel anzeigen,Afficher la cible ennemie,Mostrar objetivo enemigo,Показывать цель врага,적의 대상 표시
+3877301,full.dfui.debuffSpacing,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,图标横向间距,圖示水平間距,Horizontal icon spacing,Horizontaler Symbolabstand,Espacement horizontal des icônes,Espacio horizontal entre iconos,Интервал между значками,아이콘 가로 간격
+3877301,full.dfui.friendlyNameOnly,施法与姓名板 / 完整姓名板 / 过滤,完整姓名板,0,,角色独立设置,满血友方玩家只显示姓名,滿血友方玩家只顯示姓名,Names only for healthy allies,Gesunde Verbündete nur mit Namen,Nom seul si allié en pleine vie,Solo nombres de aliados sanos,Только имена здоровых союзников,생명력이 가득 찬 아군은 이름만
+3877301,full.dfui.importantCasts,施法与姓名板 / 完整姓名板 / 板上施法,完整姓名板,0,,角色独立设置,突出重要施法,強調重要施法,Highlight important casts,Wichtige Zauber betonen,Signaler les sorts clés,Destacar hechizos clave,Выделять важные заклинания,중요 시전 강조
+3877301,full.dfui.nameOnlyThrough,施法与姓名板 / 完整姓名板 / 交互,完整姓名板,0,,角色独立设置,友方只名时鼠标穿透,友方只名時滑鼠穿透,Click through friendly names,Klicks durch Namen zulassen,Clic à travers les noms alliés,Clic a través de nombres aliados,Щелчок сквозь имена союзников,아군 이름 클릭 통과
+3877301,full.dfui.plateLayout,施法与姓名板 / 完整姓名板 / 血条外观,完整姓名板,0,,角色独立设置,姓名板布局,名條配置,Nameplate layout,Namensplakettenlayout,Disposition des barres,Diseño de placas,Расположение индикаторов,이름표 배치
+3877301,full.dfui.prioritizeDebuffs,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,优先显示关键减益,優先顯示關鍵減益,Prioritize key debuffs,Schwächungen priorisieren,Prioriser les affaiblissements,Priorizar perjuicios,Приоритет ослаблений,주요 약화 효과 우선
+3877301,full.dfui.rightAttack,施法与姓名板 / 完整姓名板 / 交互,完整姓名板,0,,角色独立设置,短按右键时自动攻击,短按右鍵時自動攻擊,Short right click also starts auto attack (opt in),Kurzer Rechtsklick greift an,Clic droit bref pour attaquer,Clic derecho breve para atacar,Атака коротким ПКМ,짧은 우클릭 공격
+3877301,full.dfui.useSharedTimers,施法与姓名板 / 完整姓名板 / 共享冷却,完整姓名板,0,,角色独立设置,将姓名板计时样式用于原生和第三方冷却,將名條計時樣式用於原生和第三方冷卻,Use nameplate timer styles on Blizzard and third-party cooldowns,Timerstil für Blizzard und Addons,Style commun à Blizzard et aux extensions,Compartir estilo con Blizzard y accesorios,Общий стиль таймеров Blizzard и модов,기본 및 애드온 타이머와 스타일 공유
+3877301,full.global.font_default,施法与姓名板 / 完整姓名板 / 总览与显隐,完整姓名板,0,,角色独立设置,菜单字体,選單字型,Menu Font,Menü · Schrift,Menu · Police,Menú · Fuente,Меню · Шрифт,메뉴 · 글꼴
+3877301,full.global.font_size,施法与姓名板 / 完整姓名板 / 总览与显隐,完整姓名板,0,,角色独立设置,菜单字号,選單字級,Menu Font Size,Menü · Schriftgröße,Menu · Taille du texte,Menú · Tamaño de letra,Меню · Кегль,메뉴 · 글자 크기
+3877301,full.global.font_unit,施法与姓名板 / 完整姓名板 / 姓名与字体,完整姓名板,0,,角色独立设置,单位字体,單位字型,Standard Text Font,Einheit · Schrift,Unité · Police,Unidad · Fuente,Существо · Шрифт,유닛 · 글꼴
+3877301,full.global.font_unit_size,施法与姓名板 / 完整姓名板 / 姓名与字体,完整姓名板,0,,角色独立设置,单位字号,單位字級,Standard Text Font Size,Einheit · Schriftgröße,Unité · Taille du texte,Unidad · Tamaño de letra,Существо · Кегль,유닛 · 글자 크기
+3877301,full.global.force_region,施法与姓名板 / 完整姓名板 / 总览与显隐,完整姓名板,0,,角色独立设置,地区兼容字体,地區兼容字型,Enable Region Compatible Font,Regionale Schrift,Police régionale,Fuente regional,Региональный шрифт,지역 글꼴
+3877301,full.global.language,施法与姓名板 / 完整姓名板 / 总览与显隐,完整姓名板,0,,角色独立设置,设置语言,設定語言,Language,Menüsprache,Langue des réglages,Idioma de ajustes,Язык настроек,설정 언어
+3877301,full.global.libhealth,施法与姓名板 / 完整姓名板 / 生命文字与估算,完整姓名板,0,,角色独立设置,生命估算,生命估算,Estimate Enemy Health Points,Leben schätzen,Estimation de vie,Estimar salud,Оценка здоровья,생명력 추정
+3877301,full.global.libhealth_dmg,施法与姓名板 / 完整姓名板 / 生命文字与估算,完整姓名板,0,,角色独立设置,估算所需的生命值损失比例,估算所需的生命值損失比例,Required Damage In Percent,Mindestverlust für Schätzung,Perte minimale pour estimer,Pérdida mínima para estimar,Мин. потери для оценки,추정 최소 손실 비율
+3877301,full.global.libhealth_hit,施法与姓名板 / 完整姓名板 / 生命文字与估算,完整姓名板,0,,角色独立设置,可信样本阈值,可信樣本閾值,Threshold To Trust Health Estimation,Nötige Stichproben,Échantillons requis,Muestras necesarias,Мин. число замеров,필요 표본 수
+3877301,full.gui.reloadmarker,施法与姓名板 / 完整姓名板 / 总览与显隐,完整姓名板,0,,角色独立设置,模式切换时标注重载提示,模式切換時標注重載提示,Highlight Settings That Require Reload,Neuladen bei Moduswechsel anzeigen,Signaler la recharge du mode,Avisar de recarga al cambiar modo,Подсказка при смене режима,모드 변경 시 새로고침 안내
+3877301,full.gui.showdisabled,施法与姓名板 / 完整姓名板 / 总览与显隐,完整姓名板,0,,角色独立设置,显示当前不可用的设置,顯示目前不可用的設定,Show Incompatible Config Entries,Inaktive Optionen zeigen,Afficher les options indisponibles,Mostrar opciones no disponibles,Показать недоступные параметры,사용 불가 설정 표시
+3877301,full.nameplates.barcombatstate,施法与姓名板 / 完整姓名板 / 战斗颜色,完整姓名板,0,,需要 SuperWoW,战斗色覆盖血条,戰鬥色覆寫血條,Overwrite Health Color With Combat State,Kampffarben für Leben,Couleurs de combat sur la vie,Salud por estado de combate,Цвет боя на здоровье,전투색 생명력 바
+3877301,full.nameplates.ccombatcasting,施法与姓名板 / 完整姓名板 / 战斗颜色,完整姓名板,0,,需要 SuperWoW,施法时使用独立颜色,施法時使用獨立顏色,Overwrite If Unit Is Casting,Eigene Zauberfarbe,Couleur d’incantation distincte,Color propio al lanzar,Отдельный цвет заклинаний,별도 시전 색상
+3877301,full.nameplates.ccombatnothreat,施法与姓名板 / 完整姓名板 / 战斗颜色,完整姓名板,0,,需要 SuperWoW,正在攻击他人,正在攻擊他人,Overwrite If Unit Is Attacking Others,Greift andere an,Attaque autrui,Ataca a otros,Атакует других,다른 대상 공격
+3877301,full.nameplates.ccombatstun,施法与姓名板 / 完整姓名板 / 战斗颜色,完整姓名板,0,,需要 SuperWoW,敌方 NPC 无目标,敵方 NPC 無目標,Enemy NPC without a target,Kein Ziel,Sans cible,Sin objetivo,Нет цели,대상 없음
+3877301,full.nameplates.ccombatthreat,施法与姓名板 / 完整姓名板 / 战斗颜色,完整姓名板,0,,需要 SuperWoW,正在攻击自己,正在攻擊自己,Overwrite If Unit Is Attacking You,Greift mich an,M’attaque,Me ataca,Атакует меня,나를 공격
+3877301,full.nameplates.clickthreshold,施法与姓名板 / 完整姓名板 / 交互,完整姓名板,0,,角色独立设置,右键短按时限（秒）,右鍵短按時限（秒）,Short right-click threshold (seconds),Rechtsklickdauer (s),Durée du clic droit (s),Límite clic derecho (s),Порог ПКМ (с),우클릭 제한 (초)
+3877301,full.nameplates.clickthrough,施法与姓名板 / 完整姓名板 / 交互,完整姓名板,0,,角色独立设置,鼠标穿透,滑鼠穿透,Enable Clickthrough,Durchklicken,Clic traversant,Clic a través,Пропуск кликов,클릭 통과
+3877301,full.nameplates.combatcasting,施法与姓名板 / 完整姓名板 / 战斗颜色,完整姓名板,0,,需要 SuperWoW,施法状态色,施法狀態色,Unit Is Casting Color,Zauberleisten · Farbe,Barres d’incantation · Couleur,Barras de lanzamiento · Color,Полосы заклинаний · Цвет,시전 바 · 색상
+3877301,full.nameplates.combatnothreat,施法与姓名板 / 完整姓名板 / 战斗颜色,完整姓名板,0,,需要 SuperWoW,攻击他人颜色,攻擊他人顏色,Unit Is Attacking Others Color,Greift andere an · Farbe,Attaque autrui · Couleur,Ataca a otros · Color,Атакует других · Цвет,다른 대상 공격 · 색상
+3877301,full.nameplates.combatstun,施法与姓名板 / 完整姓名板 / 战斗颜色,完整姓名板,0,,需要 SuperWoW,无目标颜色,無目標顏色,No target color,Kein Ziel · Farbe,Sans cible · Couleur,Sin objetivo · Color,Нет цели · Цвет,대상 없음 · 색상
+3877301,full.nameplates.combatthreat,施法与姓名板 / 完整姓名板 / 战斗颜色,完整姓名板,0,,需要 SuperWoW,攻击自己颜色,攻擊自己顏色,Unit Is Attacking You Color,Greift mich an · Farbe,M’attaque · Couleur,Me ataca · Color,Атакует меня · Цвет,나를 공격 · 색상
+3877301,full.nameplates.cpdisplay,施法与姓名板 / 完整姓名板 / 生命文字与估算,完整姓名板,0,,角色独立设置,目标连击点,目標連擊點,Enable Combo Point Display,Ziel · Combopunkte,Cible · Combo,Objetivo · Puntos,Цель · Серия,대상 · 연계 점수
+3877301,full.nameplates.critters,施法与姓名板 / 完整姓名板 / 过滤,完整姓名板,0,,角色独立设置,隐藏小动物血条,隱藏小動物血條,Hide Healthbar On Critters,Kleintiere ausblenden,Masquer les bestioles,Ocultar alimañas,Скрыть зверьков,동물 숨김
+3877301,full.nameplates.debuffoffset,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,减益间隔,減益間隔,Debuff Icon Offset,Schwächungen · Abstand,Affaiblissements · Espacement,Perjuicios · Espaciado,Ослабления · Интервал,약화 효과 · 간격
+3877301,full.nameplates.debuffs.blacklist,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,黑名单,黑名單,Blacklist,Sperrliste,Liste d’exclusion,Lista de bloqueo,Чёрный список,차단 목록
+3877301,full.nameplates.debuffs.filter,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,筛选模式,篩選模式,Filter Mode,Filter · Modus,Filtres · Mode,Filtros · Modo,Фильтры · Режим,필터 · 모드
+3877301,full.nameplates.debuffs.position,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,减益方向,減益方向,Debuff Position,Schwächungen · Richtung,Affaiblissements · Sens,Perjuicios · Dirección,Ослабления · Направление,약화 효과 · 방향
+3877301,full.nameplates.debuffs.showstacks,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,层数,層數,Show Debuff Stacks,Stapel,Cumuls,Acumulaciones,Стаки,중첩
+3877301,full.nameplates.debuffs.whitelist,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,白名单,白名單,Whitelist,Zulassungsliste,Liste autorisée,Lista permitida,Белый список,허용 목록
+3877301,full.nameplates.debuffsize,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,图标大小,圖示大小,Debuff Icon Size,Symbolgröße,Taille des icônes,Tamaño de iconos,Размер значков,아이콘 크기
+3877301,full.nameplates.enemyclassc,施法与姓名板 / 完整姓名板 / 血条外观,完整姓名板,0,,角色独立设置,敌方职业色,敵方職業色,Enable Class Colors On Enemies,Feind · Klassenfarben,Ennemi · Couleurs de classe,Enemigo · Colores de clase,Противник · Цвета классов,적 · 직업 색상
+3877301,full.nameplates.enemynpc,施法与姓名板 / 完整姓名板 / 过滤,完整姓名板,0,,角色独立设置,隐藏敌对 NPC 血条,隱藏敵對 NPC 血條,Hide Healthbar On Enemy NPCs,Feindlicher NSC · Verborgen,PNJ ennemi · Masqué,PNJ enemigo · Oculto,Вражеский НИП · Скрыто,적 NPC · 숨김
+3877301,full.nameplates.enemyplayer,施法与姓名板 / 完整姓名板 / 过滤,完整姓名板,0,,角色独立设置,隐藏敌方玩家血条,隱藏敵方玩家血條,Hide Healthbar On Enemy Players,Feind · Verborgen,Ennemi · Masqué,Enemigo · Oculto,Противник · Скрыто,적 · 숨김
+3877301,full.nameplates.friendclassc,施法与姓名板 / 完整姓名板 / 血条外观,完整姓名板,0,,角色独立设置,友方职业色,友方職業色,Enable Class Colors On Friends,Freundlich · Klassenfarben,Allié · Couleurs de classe,Aliado · Colores de clase,Союзник · Цвета классов,아군 · 직업 색상
+3877301,full.nameplates.friendclassnamec,施法与姓名板 / 完整姓名板 / 姓名与字体,完整姓名板,0,,角色独立设置,友方玩家姓名职业色,友方玩家姓名職業色,Class color for friendly names,Freundlich · Name · Klassenfarben,Allié · Nom · Couleurs de classe,Aliado · Nombre · Colores de clase,Союзник · Имя · Цвета классов,아군 · 이름 · 직업 색상
+3877301,full.nameplates.friendlynpc,施法与姓名板 / 完整姓名板 / 过滤,完整姓名板,0,,角色独立设置,隐藏友方 NPC 血条,隱藏友方 NPC 血條,Hide Healthbar On Friendly NPCs,Freundlicher NSC · Verborgen,PNJ allié · Masqué,PNJ aliado · Oculto,Союзный НИП · Скрыто,아군 NPC · 숨김
+3877301,full.nameplates.friendlyplayer,施法与姓名板 / 完整姓名板 / 过滤,完整姓名板,0,,角色独立设置,隐藏友方玩家血条,隱藏友方玩家血條,Hide Healthbar On Friendly Players,Freundlich · Verborgen,Allié · Masqué,Aliado · Oculto,Союзник · Скрыто,아군 · 숨김
+3877301,full.nameplates.fullhealth,施法与姓名板 / 完整姓名板 / 过滤,完整姓名板,0,,角色独立设置,生命值未满时显示血条,生命值未滿時顯示血條,Always Show On Units With Missing HP,Bei Verletzung zeigen,Afficher si blessé,Mostrar al estar herido,При потере здоровья,부상 시 표시
+3877301,full.nameplates.glowcolor,施法与姓名板 / 完整姓名板 / 目标强调,完整姓名板,0,,角色独立设置,光晕色,光暈色,Glow Color Around Target Nameplate,Leuchten · Farbe,Lueur · Couleur,Brillo · Color,Свечение · Цвет,빛 효과 · 색상
+3877301,full.nameplates.guessdebuffs,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,估算减益剩余时间,估算減益剩餘時間,Estimate Debuffs,Debuffdauer schätzen,Estimer la durée des malus,Estimar duración de perjuicios,Оценить время ослаблений,약화 효과 시간 추정
+3877301,full.nameplates.health.offset,施法与姓名板 / 完整姓名板 / 血条外观,完整姓名板,0,,角色独立设置,血条纵向偏移,血條縱向偏移,Healthbar Vertical Offset,Lebensbalken · Y-Versatz,Barre de vie · Décalage Y,Barra de salud · Despl. Y,Полоса здоровья · Сдвиг Y,생명력 바 · 세로 위치
+3877301,full.nameplates.healthtexture,施法与姓名板 / 完整姓名板 / 血条外观,完整姓名板,0,,角色独立设置,生命条材质,生命條材質,Healthbar Texture,Lebenstextur,Texture de vie,Textura de salud,Текстура здоровья,생명력 무늬
+3877301,full.nameplates.heightcast,施法与姓名板 / 完整姓名板 / 板上施法,完整姓名板,0,,角色独立设置,施法条高度,施法條高度,Castbar Height,Zauberleisten · Höhe,Barres d’incantation · Hauteur,Barras de lanzamiento · Alto,Полосы заклинаний · Высота,시전 바 · 높이
+3877301,full.nameplates.heighthealth,施法与姓名板 / 完整姓名板 / 血条外观,完整姓名板,0,,角色独立设置,血条高度,血條高度,Healthbar Height,Lebensbalken · Höhe,Barre de vie · Hauteur,Barra de salud · Alto,Полоса здоровья · Высота,생명력 바 · 높이
+3877301,full.nameplates.highlightcolor,施法与姓名板 / 完整姓名板 / 目标强调,完整姓名板,0,,角色独立设置,目标边框色,目標邊框色,Border Color Around Target Unit,Ziel · Rahmen · Farbe,Cible · Bordure · Couleur,Objetivo · Borde · Color,Цель · Рамка · Цвет,대상 · 테두리 · 색상
+3877301,full.nameplates.hptextformat,施法与姓名板 / 完整姓名板 / 生命文字与估算,完整姓名板,0,,角色独立设置,生命值格式,生命值格式,Health Text Format,Leben · Zahlenformat,Vie · Format des nombres,Salud · Formato numérico,Здоровье · Формат чисел,생명력 · 수치 형식
+3877301,full.nameplates.hptextpos,施法与姓名板 / 完整姓名板 / 生命文字与估算,完整姓名板,0,,角色独立设置,生命值对齐方式,生命值對齊方式,Health Text Position,Leben · Ausrichtung,Vie · Alignement,Salud · Alineación,Здоровье · Выравнивание,생명력 · 정렬
+3877301,full.nameplates.name.fontstyle,施法与姓名板 / 完整姓名板 / 姓名与字体,完整姓名板,0,,角色独立设置,字体样式,字型樣式,Font Style,Schrift · Stil,Police · Style,Fuente · Estilo,Шрифт · Стиль,글꼴 · 스타일
+3877301,full.nameplates.namefightcolor,施法与姓名板 / 完整姓名板 / 生命文字与估算,完整姓名板,0,,角色独立设置,按战斗状态为姓名着色,按戰鬥狀態為姓名著色,Red Name Text On Infight Units,Name nach Kampfstatus,Nom selon l’état de combat,Nombre según combate,Имя по статусу боя,전투 상태별 이름
+3877301,full.nameplates.neutralnpc,施法与姓名板 / 完整姓名板 / 过滤,完整姓名板,0,,角色独立设置,隐藏中立血条,隱藏中立血條,Hide Healthbar On Neutral NPCs,Neutral · Verborgen,Neutre · Masqué,Neutral · Oculto,Нейтральный · Скрыто,중립 · 숨김
+3877301,full.nameplates.notargalpha,施法与姓名板 / 完整姓名板 / 目标强调,完整姓名板,0,,角色独立设置,未选中的姓名板不透明度,未選中的名條不透明度,Inactive Nameplate Alpha,Deckkraft inaktiver Plaketten,Opacité hors cible,Opacidad sin seleccionar,Непрозрачность вне цели,비선택 이름표 불투명도
+3877301,full.nameplates.outcombatstate,施法与姓名板 / 完整姓名板 / 战斗颜色,完整姓名板,0,,需要 SuperWoW,战斗色覆盖边框,戰鬥色覆寫邊框,Overwrite Border Color With Combat State,Kampfrandfarben,Bordures selon le combat,Borde según combate,Цвет рамки в бою,전투색 테두리
+3877301,full.nameplates.outenemy,施法与姓名板 / 完整姓名板 / 边框与轮廓,完整姓名板,0,,角色独立设置,敌方边框,敵方邊框,Red Border On Enemy Units,Feind · Rahmen,Ennemi · Bordure,Enemigo · Borde,Противник · Рамка,적 · 테두리
+3877301,full.nameplates.outfriendly,施法与姓名板 / 完整姓名板 / 边框与轮廓,完整姓名板,0,,角色独立设置,友方玩家边框,友方玩家邊框,Blue Border On Friendly Players,Freundlich · Rahmen,Allié · Bordure,Aliado · Borde,Союзник · Рамка,아군 · 테두리
+3877301,full.nameplates.outfriendlynpc,施法与姓名板 / 完整姓名板 / 边框与轮廓,完整姓名板,0,,角色独立设置,友方 NPC 边框,友方 NPC 邊框,Green Border On Friendly NPCs,Freundlicher NSC · Rahmen,PNJ allié · Bordure,PNJ aliado · Borde,Союзный НИП · Рамка,아군 NPC · 테두리
+3877301,full.nameplates.outneutral,施法与姓名板 / 完整姓名板 / 边框与轮廓,完整姓名板,0,,角色独立设置,中立边框,中立邊框,Yellow Border On Neutral Units,Neutral · Rahmen,Neutre · Bordure,Neutral · Borde,Нейтральный · Рамка,중립 · 테두리
+3877301,full.nameplates.overlap,施法与姓名板 / 完整姓名板 / 交互,完整姓名板,0,,角色独立设置,允许姓名板重叠,允許名條重疊,Enable Overlap,Überlappung erlauben,Autoriser le chevauchement,Permitir solapamiento,Разрешить перекрытие,겹치기 허용
+3877301,full.nameplates.raidiconoffx,施法与姓名板 / 完整姓名板 / 团队标记与图腾,完整姓名板,0,,角色独立设置,标记水平偏移,標記水平偏移,Raid Icon X-Offset,Markierung · X-Versatz,Marque · Décalage X,Marca · Despl. X,Метка · Сдвиг X,징표 · 가로 위치
+3877301,full.nameplates.raidiconoffy,施法与姓名板 / 完整姓名板 / 团队标记与图腾,完整姓名板,0,,角色独立设置,标记垂直偏移,標記垂直偏移,Raid Icon Y-Offset,Markierung · Y-Versatz,Marque · Décalage Y,Marca · Despl. Y,Метка · Сдвиг Y,징표 · 세로 위치
+3877301,full.nameplates.raidiconpos,施法与姓名板 / 完整姓名板 / 团队标记与图腾,完整姓名板,0,,角色独立设置,标记锚点,標記錨點,Raid Icon Position,Markierung · Anker,Marque · Ancrage,Marca · Anclaje,Метка · Привязка,징표 · 기준점
+3877301,full.nameplates.raidiconsize,施法与姓名板 / 完整姓名板 / 团队标记与图腾,完整姓名板,0,,角色独立设置,标记尺寸,標記尺寸,Raid Icon Size,Markierung · Größe,Marque · Taille,Marca · Tamaño,Метка · Размер,징표 · 크기
+3877301,full.nameplates.rightclick,施法与姓名板 / 完整姓名板 / 交互,完整姓名板,0,,角色独立设置,按住右键转动视角,按住右鍵轉動視角,Enable Mouselook With Right Click,Rechts halten zum Drehen,Maintenir le clic droit pour tourner,Mantener clic derecho para girar,Поворот при зажатой ПКМ,우클릭 유지로 회전
+3877301,full.nameplates.selfdebuff,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,仅显示自己的减益（试验）,僅顯示自己的減益（試驗）,Only Show Own Debuffs (|cffffaaaaExperimental|r),Nur eigene Debuffs (Beta),Mes malus seuls (bêta),Solo perjuicios propios (beta),Только свои эффекты (бета),내 약화 효과만 (시험)
+3877301,full.nameplates.showcastbar,施法与姓名板 / 完整姓名板 / 板上施法,完整姓名板,0,,角色独立设置,完整姓名板施法条,完整名條施法條,Enable Castbars,Voll · Zauberleisten,Complet · Barres d’incantation,Completo · Barras de lanzamiento,Полностью · Полосы заклинаний,전체 · 시전 바
+3877301,full.nameplates.showdebuffs,施法与姓名板 / 完整姓名板 / 减益与名单,完整姓名板,0,,角色独立设置,减益图标,減益圖示,Enable Debuffs,Schwächungen · Symbole,Affaiblissements · Icônes,Perjuicios · Iconos,Ослабления · Значки,약화 효과 · 아이콘
+3877301,full.nameplates.showfriendly,施法与姓名板 / 完整姓名板 / 总览与显隐,完整姓名板,0,,角色独立设置,友方姓名板显示方式,友方名條顯示方式,Show On Friendly Units,Freundlich · Namensplaketten · Modus,Allié · Barres d’info · Mode,Aliado · Placas de nombre · Modo,Союзник · Индикаторы · Режим,아군 · 이름표 · 모드
+3877301,full.nameplates.showguildname,施法与姓名板 / 完整姓名板 / 姓名与字体,完整姓名板,0,,角色独立设置,公会名,公會名,Show guild name,Gilde,Guilde,Hermandad,Гильдия,길드
+3877301,full.nameplates.showhostile,施法与姓名板 / 完整姓名板 / 总览与显隐,完整姓名板,0,,角色独立设置,敌方姓名板显示方式,敵方名條顯示方式,Show On Hostile Units,Feind · Namensplaketten · Modus,Ennemi · Barres d’info · Mode,Enemigo · Placas de nombre · Modo,Противник · Индикаторы · Режим,적 · 이름표 · 모드
+3877301,full.nameplates.showhp,施法与姓名板 / 完整姓名板 / 生命文字与估算,完整姓名板,0,,角色独立设置,显示生命值,顯示生命值,Show Health Points,Leben,Vie,Salud,Здоровье,생명력
+3877301,full.nameplates.spellname,施法与姓名板 / 完整姓名板 / 板上施法,完整姓名板,0,,角色独立设置,法术名,法術名,Enable Spellname,Zaubername,Nom du sort,Nombre del hechizo,Название заклинания,주문 이름
+3877301,full.nameplates.target,施法与姓名板 / 完整姓名板 / 过滤,完整姓名板,0,,角色独立设置,始终显示目标血条,始終顯示目標血條,Always Show On Target Units,Zielleben immer zeigen,Toujours afficher la vie de la cible,Mostrar siempre salud del objetivo,Всегда показывать здоровье цели,대상 생명력 항상 표시
+3877301,full.nameplates.targetcastbar,施法与姓名板 / 完整姓名板 / 板上施法,完整姓名板,0,,角色独立设置,仅显示目标施法条,僅顯示目標施法條,Only Show Target Castbar,Nur Zielzauber,Sorts de la cible uniquement,Solo hechizos del objetivo,Заклинания только цели,대상 시전만
+3877301,full.nameplates.targetglow,施法与姓名板 / 完整姓名板 / 目标强调,完整姓名板,0,,角色独立设置,目标发光,目標發光,Draw Glow Around Target Nameplate,Ziel · Leuchten,Cible · Lueur,Objetivo · Brillo,Цель · Свечение,대상 · 빛 효과
+3877301,full.nameplates.targethighlight,施法与姓名板 / 完整姓名板 / 目标强调,完整姓名板,0,,角色独立设置,目标边框,目標邊框,Border Around Target Unit,Ziel · Rahmen,Cible · Bordure,Objetivo · Borde,Цель · Рамка,대상 · 테두리
+3877301,full.nameplates.targetzoom,施法与姓名板 / 完整姓名板 / 目标强调,完整姓名板,0,,角色独立设置,目标缩放,目標縮放,Zoom Target Nameplate,Ziel · Skalierung,Cible · Échelle,Objetivo · Escala,Цель · Масштаб,대상 · 배율
+3877301,full.nameplates.targetzoomval,施法与姓名板 / 完整姓名板 / 目标强调,完整姓名板,0,,角色独立设置,目标放大比例,目標放大比例,Target Nameplate Zoom Factor,Zielvergrößerung,Zoom de la cible,Factor de zoom,Увеличение цели,대상 확대 비율
+3877301,full.nameplates.totemicons,施法与姓名板 / 完整姓名板 / 团队标记与图腾,完整姓名板,0,,角色独立设置,图腾图标,圖騰圖示,Replace Totems With Icons,Totem · Symbole,Totem · Icônes,Tótem · Iconos,Тотем · Значки,토템 · 아이콘
+3877301,full.nameplates.totems,施法与姓名板 / 完整姓名板 / 过滤,完整姓名板,0,,角色独立设置,隐藏图腾血条,隱藏圖騰血條,Hide Healthbar On Totems,Totem · Verborgen,Totem · Masqué,Tótem · Oculto,Тотем · Скрыто,토템 · 숨김
+3877301,full.nameplates.use_unitfonts,施法与姓名板 / 完整姓名板 / 姓名与字体,完整姓名板,0,,角色独立设置,使用单位字体,使用單位字型,Use unit font,Einheit · Schrift,Unité · Police,Unidad · Fuente,Существо · Шрифт,유닛 · 글꼴
+3877301,full.nameplates.vertical_offset,施法与姓名板 / 完整姓名板 / 交互,完整姓名板,0,,角色独立设置,姓名板垂直偏移（试验）,名條垂直偏移（試驗）,Vertical Offset (|cffffaaaaExperimental|r),Y-Versatz (Beta),Décalage Y (bêta),Despl. Y (beta),Сдвиг Y (бета),세로 위치 (시험)
+3877301,full.nameplates.verticalhealth,施法与姓名板 / 完整姓名板 / 血条外观,完整姓名板,0,,角色独立设置,垂直填充生命条,垂直填充生命條,Vertical Healthbar,Vertikales Leben,Vie verticale,Salud vertical,Вертикальная полоса,세로 생명력 바
+3877301,full.nameplates.width,施法与姓名板 / 完整姓名板 / 血条外观,完整姓名板,0,,角色独立设置,姓名板宽度,名條寬度,Nameplate Width,Namensplaketten · Breite,Barres d’info · Largeur,Placas de nombre · Ancho,Индикаторы · Ширина,이름표 · 너비
+3877301,full.unitframes.abbrevname,施法与姓名板 / 完整姓名板 / 姓名与字体,完整姓名板,0,,角色独立设置,姓名缩写,姓名縮寫,Abbreviate Unit Names,Kurznamen,Noms courts,Nombres cortos,Короткие имена,짧은 이름
+3877301,full.unitframes.abbrevnum,施法与姓名板 / 完整姓名板 / 生命文字与估算,完整姓名板,0,,角色独立设置,数字缩写,數字縮寫,Abbreviate Numbers (4200 -> 4.2k),Kurzwerte,Valeurs courtes,Cifras cortas,Краткие числа,값 축약

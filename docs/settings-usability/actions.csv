@@ -1,0 +1,65 @@
+﻿语言,首页操作,本地化检索词,结果数,首个结果 ID,原调研结果数,原调研首项
+zhCN,安装向导,安装向导,0,-,0,-
+zhCN,切换预设,切换预设,0,-,0,-
+zhCN,我的预设,我的预设,0,-,0,-
+zhCN,导入配置,导入配置,0,-,0,-
+zhCN,导出配置,导出配置,0,-,0,-
+zhCN,兼容检查,兼容检查,0,-,0,-
+zhCN,恢复配置,恢复配置,0,-,0,-
+zhCN,快捷绑定,快捷绑定,1,open.binding,1,open.binding
+zhTW,安装向导,安裝精靈,0,-,0,-
+zhTW,切换预设,切換預設,1,full.dfui.plateLayout,0,-
+zhTW,我的预设,我的預設,0,-,0,-
+zhTW,导入配置,匯入設定,0,-,0,-
+zhTW,导出配置,匯出設定,0,-,0,-
+zhTW,兼容检查,相容檢查,0,-,0,-
+zhTW,恢复配置,還原設定,0,-,0,-
+zhTW,快捷绑定,快速綁定,0,-,0,-
+enUS,安装向导,Setup,0,-,0,-
+enUS,切换预设,Presets,1,full.dfui.plateLayout,0,-
+enUS,我的预设,Saved,0,-,0,-
+enUS,导入配置,Import,1,full.dfui.importantCasts,1,full.dfui.importantCasts
+enUS,导出配置,Export,0,-,0,-
+enUS,兼容检查,Check,2,Assist.safeZone,2,Assist.safeZone
+enUS,恢复配置,Restore,1,SuperWoW.uncapSounds,1,SuperWoW.uncapSounds
+enUS,快捷绑定,Quick bind,0,-,0,-
+deDE,安装向导,Einrichten,0,-,0,-
+deDE,切换预设,Vorlagen,0,-,0,-
+deDE,我的预设,Vorlagen,0,-,0,-
+deDE,导入配置,Importieren,0,-,0,-
+deDE,导出配置,Exportieren,0,-,0,-
+deDE,兼容检查,Prüfen,1,Assist.safeZone,1,Assist.safeZone
+deDE,恢复配置,Wiederherstellen,0,-,0,-
+deDE,快捷绑定,Tasten,41,Bars.petbarSpacing,41,Bars.petbarSpacing
+frFR,安装向导,Assistant,0,-,0,-
+frFR,切换预设,Préréglages,0,-,0,-
+frFR,我的预设,Préréglages,0,-,0,-
+frFR,导入配置,Importer,0,-,0,-
+frFR,导出配置,Exporter,0,-,0,-
+frFR,兼容检查,Vérifier,0,-,0,-
+frFR,恢复配置,Restaurer,0,-,0,-
+frFR,快捷绑定,Raccourcis,15,Bars.macroIcons,15,Bars.macroIcons
+esES,安装向导,Asistente,0,-,0,-
+esES,切换预设,Ajustes,22,Cast.castFont,22,Cast.castFont
+esES,我的预设,Mis ajustes,0,-,0,-
+esES,导入配置,Importar,0,-,0,-
+esES,导出配置,Exportar,0,-,0,-
+esES,兼容检查,Revisar,0,-,0,-
+esES,恢复配置,Restaurar,0,-,0,-
+esES,快捷绑定,Teclas,15,Bars.macroIcons,15,Bars.macroIcons
+ruRU,安装向导,Установка,0,-,0,-
+ruRU,切换预设,Наборы,0,-,0,-
+ruRU,我的预设,Мои наборы,0,-,0,-
+ruRU,导入配置,Импорт,0,-,0,-
+ruRU,导出配置,Экспорт,0,-,0,-
+ruRU,兼容检查,Проверить,0,-,0,-
+ruRU,恢复配置,Восстановить,0,-,0,-
+ruRU,快捷绑定,Клавиши,14,Bars.macroIcons,14,Bars.macroIcons
+koKR,安装向导,설치 마법사,0,-,0,-
+koKR,切换预设,프리셋,2,Colors.colorScheme,1,Colors.colorScheme
+koKR,我的预设,내 프리셋,0,-,0,-
+koKR,导入配置,가져오기,0,-,0,-
+koKR,导出配置,설정 내보내기,0,-,0,-
+koKR,兼容检查,호환성 확인,0,-,0,-
+koKR,恢复配置,설정 복원,0,-,0,-
+koKR,快捷绑定,단축키,15,KeyBinding.enabled,15,KeyBinding.enabled
