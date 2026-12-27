@@ -30,10 +30,16 @@ end
 
 local T=DFUI.Typography
 local media=DFUI:GetInfoOrCons("media").."map\\"
--- 1.12 实机无法显示 1024 宽的整张图集。两页原尺寸裁片，格式为页号、左右、上下。
-local atlas={media.."journal-main.tga",media.."journal-parts.tga"}
-local heights={512,256}
+-- 1.12 实机无法显示 1024 宽的整张图集。原尺寸裁片，格式为页号、左右、上下。
+local atlas={media.."journal-main.tga",media.."journal-parts.tga",media.."journal-details.tga",media.."journal-rewards.tga"}
+local heights={512,256,512,512}
 local uv={
+    -- QuestMapLogAtlas 904010，保留原始像素和一像素护边。
+    detailPaper={3,1,288,1,465},
+    detailTop={4,1,288,278,329},
+    rewardEdge={4,1,288,363,409},
+    rewardItem={4,1,103,331,361},
+    rewardPaper={4,1,288,1,276},
     book={1,1,288,1,511},
     insetSide={1,290,293,1,257},
     metalTL={1,295,445,1,151},
@@ -81,12 +87,22 @@ local uv={
     insetT={2,1,257,180,183},
     insetB={2,1,257,185,188},
 }
-function S.Set(t,id)
-    local r=uv[id]
+local function crop(t,r)
     local h=heights[r[1]]
-    t:SetTexture(atlas[r[1]])
     t:SetTexCoord(r[2]/512,r[3]/512,r[4]/h,r[5]/h)
     return t
+end
+function S.Set(t,id)
+    local r=uv[id]
+    t:SetTexture(atlas[r[1]])
+    return crop(t,r)
+end
+-- 旧客户端启动后新增的图集页可能在 /reload 后仍不可读。失败时不要套用新页的 UV。
+function S.TryImage(frame,id,layer)
+    local r=uv[id]
+    local t=frame:CreateTexture(nil,layer)
+    if DFUI.TrySetTexture(t,atlas[r[1]]) then return crop(t,r) end
+    t:Hide()
 end
 function S.Image(frame,id,layer,w,h)
     local t=S.Set(frame:CreateTexture(nil,layer),id)

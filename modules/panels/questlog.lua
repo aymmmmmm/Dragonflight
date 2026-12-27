@@ -97,10 +97,58 @@ local function footer(frame,state)
             QuestLogFrameAbandonButton:Disable()
             QuestFramePushQuestButton:Disable()
         elseif q.protected then
-            -- pfQuest 对特殊任务跳过原生 Update，不能继承前一个任务的共享状态。
+            -- pfQuest 对特殊任务跳过原生 Update，不能沿用空列表的禁用状态。
+            QuestLogFrameAbandonButton:Enable()
             QuestFramePushQuestButton:Disable()
         end
     end
+end
+
+-- 沿用原生按钮、编号和同组的两列锚点。每组从上一行左格下方开始，
+-- 避免偶数个可选奖励把后续法术和固定奖励推到右列。
+local function layoutRewards()
+    local anchor=QuestLogRewardTitleText
+    if not anchor:IsShown() then return end
+    anchor:SetTextColor(T.Color("inkSection"))
+    local index=1
+    local function section(text,kind,info)
+        if not text or not text:IsShown() then return end
+        place(text,"TOPLEFT",anchor,"BOTTOMLEFT",0,-7)
+        text:SetTextColor(T.Color("inkBody"))
+        text:SetWidth(283)
+        anchor=text
+        local money=QuestLogMoneyFrame
+        if kind=="reward" and money:IsShown() then
+            -- MoneyFrame_Update 已按实际币种计算宽度。长译文容不下时另起一行。
+            local x=DFUI.MeasureWidth(text:GetText(),text)+6
+            if x+money:GetWidth()<=283 then
+                place(money,"LEFT",text,"LEFT",x,0)
+            else
+                place(money,"TOPLEFT",text,"BOTTOMLEFT",0,-2)
+                anchor=money
+            end
+        end
+        local first=index
+        while index<=(MAX_NUM_ITEMS or 10) do
+            local item=_G["QuestLogItem"..index]
+            if not item or not item:IsShown() or (item.type or item.rewardType)~=kind then break end
+            if index==first then place(item,"TOPLEFT",anchor,"BOTTOMLEFT",0,-9) end
+            if math.mod(index-first,2)==0 then anchor=item end
+            local quality=1
+            if info then
+                local _,_,_,q=info(item:GetID())
+                if type(q)=="number" and q>=0 then quality=q end
+            end
+            if item.dfQuestRim then DFUI.ItemArt.Border(item.dfQuestRim,quality) end
+            local name=_G[item:GetName().."Name"]
+            if name then name:SetTextColor(DFUI.ItemInfo:Color(quality)) end
+            index=index+1
+        end
+    end
+    section(QuestLogItemChooseText,"choice",GetQuestLogChoiceInfo)
+    section(QuestLogSpellLearnText,"spell")
+    section(QuestLogItemReceiveText,"reward",GetQuestLogRewardInfo)
+    place(QuestLogSpacerFrame,"TOP",anchor,"BOTTOM",0,0)
 end
 
 local function details(state)
@@ -337,6 +385,16 @@ DFUI:NewMod("QuestLog", 5, function()
         state.listUpdated=true
     end
     hooksecurefunc("QuestLog_Update",refresh,true)
+    P.BindJournal(function()
+        if not QuestLogFrame:IsVisible() or not state:RefreshIDs() then return end
+        -- 不改变原生选中项。同步当前详情的目标按钮，防止旧 ID 留在点击回调里。
+        local current=N:JournalSelection(state.lookup)
+        if current and current.index==state.index and current.name==state.name
+            and current.level==state.level and current.id~=state.id then
+            state:Actions()
+            updateDetails()
+        end
+    end)
     HookScript(QuestLogFrame,"OnShow",function()
         -- 原生 OnShow 通常已调用两项 Update。仅为没有走完整原生路径的客户端补绘。
         if not state.listUpdated then refresh() end
@@ -349,15 +407,16 @@ DFUI:NewMod("QuestLog", 5, function()
     end)
 
     hooksecurefunc("QuestFrameItems_Update", function(state)
-        if state == "QuestLog" then DFUI.ResetQuestSpellArt(state) end
+        if state ~= "QuestLog" then return end
+        DFUI.ResetQuestSpellArt(state)
+        layoutRewards()
     end, true)
 
     -- 物品栏 hover：retail 极简思路，hover 时不显示任何高亮（Hide 原生 layer=HIGHLIGHT region）
     for i = 1, 10 do
         local item = getglobal("QuestLogItem" .. i)
         if item then
-            local icon = getglobal(item:GetName() .. "IconTexture")
-            if icon then DFUI.ItemArt.Icon(icon) end
+            DFUI.StyleQuestItem(item)
             for _, region in ipairs({item:GetRegions()}) do
                 if region.GetDrawLayer and region:GetDrawLayer() == "HIGHLIGHT" then
                     region:SetTexture(nil)

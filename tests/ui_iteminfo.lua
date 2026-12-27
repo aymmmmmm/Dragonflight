@@ -45,8 +45,19 @@ function GameTooltip:AddDoubleLine(k,v)
 end
 function GameTooltip:SetInventoryItem() self.n=1 return 1,nil,3 end
 function GameTooltip:SetBagItem() self.n=1 end
+function GameTooltip:AddLine(text)
+    self.n=self.n+1
+    local key="GameTooltipTextLeft"..self.n
+    local row=_G[key] or CreateFrame(nil,key)
+    function row:GetText() return text end
+end
 function GameTooltip:SetQuestLogItem() self.n=1 end
 function GameTooltip:SetQuestItem() self.n=1 end
+function GetQuestLogRewardInfo(i) assert(i==1) return "Gear","icon",1,4,true end
+function GetQuestLogItemLink(kind,i)
+    assert(kind=="reward" and i==1)
+    return "|cffabcdef|Hitem:16963:0:0:0|h[Gear]|h|r"
+end
 local function dispatch(f,ev)
     event=ev
     f:GetScript("OnEvent")()
@@ -81,7 +92,22 @@ assert(lines["库存合计"]=="26" and lines["物品 ID"]=="765" and not lines["
 local a,b,c=GameTooltip:SetInventoryItem("target",1)
 assert(a==1 and b==nil and c==3)
 assert(lines["装备等级"]=="76" and lines["附魔"]=="十字军")
+GameTooltip:SetQuestLogItem("reward",1)
+assert(GameTooltipTextLeft2:GetText()==DFUI.L("装等").."  76")
+assert(GameTooltipTextLeft3:GetText()==DFUI.L("物品 ID").."  16963")
+T:Append(GameTooltip,GetQuestLogItemLink("reward",1),"SetQuestLogItem")
+assert(GameTooltip:NumLines()==3)
+uncached=true
+GameTooltip:SetQuestLogItem("reward",1)
+assert(GameTooltip:NumLines()==2 and GameTooltipTextLeft2:GetText()==DFUI.L("物品 ID").."  16963")
+uncached=false
+T.externalTips=true
+GameTooltip:SetQuestLogItem("reward",1)
+assert(GameTooltip:NumLines()==1)
+T.externalTips=nil
 prefs.itemDetails=false
+GameTooltip:SetQuestLogItem("reward",1)
+assert(GameTooltip:NumLines()==1)
 lines={}
 GameTooltip:SetInventoryItem("target",1)
 assert(not lines["物品 ID"] and not lines["附魔"] and not lines["装备等级"])

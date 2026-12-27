@@ -393,7 +393,7 @@ function N:ShowGoalLocation(q,target,g)
     return true
 end
 
-local function makeSummary(map,bar,preview,leave)
+local function makeSummary(map,bar,preview,leave,host)
     local b=CreateFrame("Button",nil,bar)
     bar.summary=b
     b:SetPoint("CENTER",bar,"CENTER",0,0)
@@ -476,7 +476,10 @@ local function makeSummary(map,bar,preview,leave)
         local q
         if map:IsShown() and DFUI.tempDB.WorldMap.questSummary and GetNumQuestLeaderBoards and GetQuestLogLeaderBoard then
             -- 摘要复用本轮侧栏读取的目标。折叠侧栏或选中跨区任务时只读单条。
-            q=entry or N:JournalSelection(nil,"goals")
+            -- 可接预览不改变原生选中项。布局、筛选和图钉刷新都要保留预览身份。
+            local detail=host.journal and host.journal.detail
+            local offer=detail and detail.quest
+            q=entry or (offer and not offer.index and offer) or N:JournalSelection(nil,"goals")
         end
         local index,name,level=q and q.index,q and q.name,q and q.level
         local changed=self.name~=name or self.index~=index or self.level~=level or self.id~=(q and q.id)
@@ -489,11 +492,12 @@ local function makeSummary(map,bar,preview,leave)
         self.index,self.name,self.level=index,name,level
         if name then
             self.id=q.id
-            local count=table.getn(q.goals)
+            local goals=q.goals or {}
+            local count=table.getn(goals)
             local done,ratio=0,nil
             panel:SetWidth(math.min(420,bar.centerWidth or 380))
             row(1,name)
-            for i,goal in ipairs(q.goals) do
+            for i,goal in ipairs(goals) do
                 local text,finished=goal.text,goal.done
                 if finished then done=done+1 end
                 local _,value=N:JournalProgress(text)
@@ -503,7 +507,10 @@ local function makeSummary(map,bar,preview,leave)
             local cleared=q.ready or (count>0 and done==count)
             self.progress=q.failed and DFUI.L("失败") or cleared and DFUI.L("已完成") or ratio
                 or (count>0 and (done.."/"..count)) or DFUI.L("进行中")
-            if count==0 then
+            if not index then
+                self.progress=DFUI.L("可接任务")
+                row(2,P.Giver(q.id) or q.detail or self.progress)
+            elseif count==0 then
                 local objective
                 if not q.protected and GetQuestLogQuestText then
                     local _,goal=GetQuestLogQuestText()
@@ -687,7 +694,7 @@ local function makeFocus(map,button,bar,host)
         highlight(id,name,level,true,pins,goal)
     end
     local function leave() if active and active.preview then stop() end end
-    local summary=makeSummary(map,bar,preview,leave)
+    local summary=makeSummary(map,bar,preview,leave,host)
     local journal=N:MapQuestSidebar(host,{
         preview=preview,leave=leave,stop=stop,
         summary=function(q) summary:Refresh(q) end,
@@ -703,7 +710,7 @@ local function makeFocus(map,button,bar,host)
         select=function(q,goal)
             N:ClearGoalLocation()
             stop()
-            if q.index then summary:Refresh(q) end
+            summary:Refresh(q)
             if q.pinned then highlight(q.id,q.name,q.level,false,q.pinned,goal) end
         end,
     })
@@ -1246,12 +1253,26 @@ function N:MapTools(host)
     events:RegisterEvent("QUEST_LOG_UPDATE")
     events:RegisterEvent("PLAYER_LEVEL_UP")
     events:RegisterEvent("QUEST_WATCH_UPDATE")
-    if journal then events:RegisterEvent("PARTY_MEMBERS_CHANGED") end
+    if journal then
+        events:RegisterEvent("PARTY_MEMBERS_CHANGED")
+        events:RegisterEvent("UNIT_QUEST_LOG_CHANGED")
+        events:RegisterEvent("UPDATE_FACTION")
+    end
     local function refreshQuest()
         events:SetScript("OnUpdate",nil)
         summary:Refresh()
     end
     events:SetScript("OnEvent",function()
+        -- 原生 QuestLog_OnEvent 也会在这两个事件中重读详情。仅同步已打开的日志任务。
+        if event=="UNIT_QUEST_LOG_CHANGED" or event=="UPDATE_FACTION" then
+            if event=="UNIT_QUEST_LOG_CHANGED" and arg1~="player" then return end
+            local detail=journal and journal.detail
+            if map:IsShown() and detail and detail.quest and detail.quest.index then
+                detail.dirty=true
+                journal:Schedule(false,DFUI.tempDB.WorldMap.questSummary)
+            end
+            return
+        end
         -- 没有 UpdateNodes 的版本只能在现有地图/任务事件上重新取图钉。
         if journal and map:IsShown() and (event=="WORLD_MAP_UPDATE" or event=="QUEST_LOG_UPDATE")
             and P.HasMap() and not P.HasUpdates() then journal:Schedule(true) end
@@ -1261,7 +1282,7 @@ function N:MapTools(host)
         elseif map:IsShown() then
             local db=DFUI.tempDB.WorldMap
             if journal and db.questSidebar then
-                if event=="QUEST_LOG_UPDATE" and journal.detail then journal.detail.dirty=true end
+                if (event=="QUEST_LOG_UPDATE" or event=="PLAYER_LEVEL_UP") and journal.detail then journal.detail.dirty=true end
                 events:SetScript("OnUpdate",nil)
                 journal:Schedule(false,db.questSummary)
             elseif db.questSummary then events:SetScript("OnUpdate",refreshQuest) end

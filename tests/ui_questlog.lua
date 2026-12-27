@@ -1,4 +1,4 @@
--- Lua 5.0.3. Optional second argument: extracted 1.12 QuestLogFrame.lua.
+-- Lua 5.0.3. Optional extracted 1.12 QuestLogFrame.lua and QuestFrame.lua.
 local log,source=print,arg[2]
 local file=assert(io.open("tests/ui_interaction.lua","r"))
 local code=file:read("*a")
@@ -79,6 +79,31 @@ HIGHLIGHT_FONT_COLOR={r=1,g=1,b=1}
 strlen=string.len
 if source then
     dofile(source)
+    if arg[3] then
+        dofile(arg[3])
+        for _,key in ipairs({"ItemChooseText","SpellLearnText","ItemReceiveText"}) do widget(key,page) end
+        for i=1,10 do
+            local key="Item"..i
+            local item=_G["QuestLog"..key]
+            widget(key.."IconTexture",item)
+            local plate=widget(key.."NameFrame",item)
+            function plate:SetTexCoord(...) self.uv=arg end
+            function item:CreateTexture()
+                local rim=CreateFrame("Texture",nil,self)
+                function rim:SetTexCoord(...) self.uv=arg end
+                return rim
+            end
+            local name=widget(key.."Name",item)
+            function name:SetTextColor(r,g,b) self.rgb={r,g,b} end
+        end
+        GetQuestBackgroundMaterial,GetQuestLogRewardSpell=noop,noop
+        function GetMaterialTextColors() return {1,1,1},{1,1,1} end
+        SetItemButtonCount,SetItemButtonTexture=noop,noop
+        function SetItemButtonTextureVertexColor(b,r,g) b.iconGreen=g end
+        function SetItemButtonNameFrameVertexColor(b,r,g) b.plateGreen=g end
+        function MoneyFrame_Update(key) _G[key]:SetWidth(100) end
+        REWARD_ITEMS_ONLY,REWARD_ITEMS,REWARD_SPELL="Receive","Also receive","Learn"
+    end
     -- pfQuest 拦截特殊任务，跳过客户端的目标与物品查询。
     local original=QuestLog_UpdateQuestDetails
     function QuestLog_UpdateQuestDetails(keepScroll)
@@ -101,6 +126,15 @@ else
 end
 QuestWatch_Update=noop
 pfQuest={questlog={},TurtleSafeQuestID=function(_,id,name) return name=="Protected" end}
+-- pfQuest 在原生事件之后才发布新的任务序号。扫描本身不触发 QuestLog_Update。
+function pfQuest:UpdateQuestlog()
+    local nextLog={}
+    for i,e in ipairs(entries) do
+        if e.id then nextLog[e.id]={title=e[1],qlogid=i} end
+    end
+    self.questlog=nextLog
+    return true
+end
 pfDatabase={GetQuestIDs=function() error("read-only refresh selected a quest") end}
 local clicked={}
 for _,key in ipairs({"buttonShow","buttonHide","buttonClean","buttonReset","buttonOnline","buttonLanguage"}) do
@@ -112,11 +146,14 @@ for _,key in ipairs({"buttonShow","buttonHide","buttonClean","buttonReset","butt
 end
 DFUI_QuestXPDB={[91]={100,60,46500}}
 DFUI_QuestXPNames={First=91}
-for _,b in ipairs({QuestLogTitle1,QuestLogTitle2}) do
+for _,b in ipairs({QuestLogTitle1,QuestLogTitle2,QuestLogTitle3,QuestLogTitle4}) do
     b:SetScript("OnClick",function() QuestLogTitleButton_OnClick(arg1) end)
 end
-local abandoned
-QuestLogFrameAbandonButton:SetScript("OnClick",function() abandoned=selection end)
+local abandoned,confirmations=nil,0
+QuestLogFrameAbandonButton:SetScript("OnClick",function()
+    abandoned=selection
+    confirmations=confirmations+1
+end)
 function UpdateUIPanelPositions() frame.x,frame.y=0,0 end
 run("QuestLog")
 run("QuestLogXP")
@@ -203,6 +240,53 @@ assert(DFUI.Tweaks:JournalProgress("Deliver a letter")=="Deliver a letter")
 local saved={font="custom",profile="test",hotkey="L",x=42}
 DFUI_CharacterDB={unrelated=saved}
 local checks=0
+local function checkRewards()
+    if not arg[3] then return end
+    local b=QuestLogItem1
+    local quality=2
+    function GetNumQuestLogRewards() return 1 end
+    function GetQuestLogRewardMoney() return 44600 end
+    function GetQuestLogRewardInfo(i) assert(i==1) return "Blade","icon",1,quality,nil end
+    function b.dfQuestRim:SetTexture(path) self.path=path end
+    function QuestLogItem4.dfQuestRim:SetTexture(path) self.path=path end
+    QuestFrameItems_Update("QuestLog")
+    assert(b:GetWidth()*2+1==283 and b:GetHeight()==45 and QuestLogItem1NameFrame:GetWidth()==119)
+    assert(QuestLogItem1IconTexture:GetWidth()==35 and b.dfQuestRim:GetWidth()==39)
+    local plate,rim=QuestLogItem1NameFrame,b.dfQuestRim
+    assert(plate.anchorTarget==rim and plate.anchorPoint=="LEFT" and plate.relativePoint=="RIGHT" and plate.y==0)
+    assert(plate:GetHeight()==rim:GetHeight() and plate.uv[1]==0 and plate.uv[2]==1)
+    -- 比较实际描边所在的纹素中心，等高的控件也可能有不同的透明留白。
+    local function edge(tex,row)
+        return tex:GetHeight()*((row+.5)/64-tex.uv[3])/(tex.uv[4]-tex.uv[3])
+    end
+    assert(math.abs(edge(plate,11)-edge(rim,13))<.001)
+    assert(math.abs(edge(plate,51)-edge(rim,49))<.001)
+    assert(QuestLogItem1IconTexture.x==2 and QuestLogItem1IconTexture.y==-2)
+    assert(b.anchorTarget==QuestLogItemReceiveText and b.x==0 and b.y==-9)
+    assert(QuestLogItemReceiveText.x==0 and QuestLogMoneyFrame.anchorPoint=="LEFT" and QuestLogMoneyFrame.x==41)
+    assert(string.find(b.dfQuestRim.path,"slot_green.tga",1,true) and QuestLogItem1Name.rgb[1]==.12)
+    assert(b.iconGreen==0 and b.plateGreen==0)
+    quality=nil
+    QuestFrameItems_Update("QuestLog")
+    assert(string.find(b.dfQuestRim.path,"slot_neutral.tga",1,true) and QuestLogItem1Name.rgb[1]==1)
+    quality=3
+    function GetNumQuestLogChoices() return 2 end
+    function GetQuestLogChoiceInfo(i) assert(i<=2) return "Choice","icon",1,2,true end
+    function GetQuestLogRewardSpell() return "icon","Spell" end
+    REWARD_ITEMS=string.rep("W",40)
+    QuestFrameItems_Update("QuestLog")
+    assert(QuestLogSpellLearnText.anchorTarget==b and QuestLogItem3.anchorTarget==QuestLogSpellLearnText)
+    assert(QuestLogItemReceiveText.anchorTarget==QuestLogItem3 and QuestLogMoneyFrame.anchorPoint=="TOPLEFT")
+    assert(QuestLogItem4.anchorTarget==QuestLogMoneyFrame and QuestLogItem4:GetID()==1)
+    assert(string.find(QuestLogItem4.dfQuestRim.path,"slot_blue.tga",1,true))
+    GetNumQuestLogChoices,GetNumQuestLogRewards=GetNumPartyMembers,GetNumPartyMembers
+    QuestFrameItems_Update("QuestLog")
+    assert(not b.type and b:GetID()==0 and b.iconGreen==1 and b.plateGreen==1 and QuestLogItem1Name.rgb[1]==1)
+    assert(QuestLogSpacerFrame.anchorTarget==QuestLogMoneyFrame)
+    GetQuestLogRewardSpell,GetQuestLogRewardMoney=noop,GetNumPartyMembers
+    QuestFrameItems_Update("QuestLog")
+    assert(not b:IsShown() and not QuestLogRewardTitleText:IsShown())
+end
 for _,screen in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
     for _,zoom in ipairs({.8,1}) do
         local pixels=screen[2]/768*zoom
@@ -214,6 +298,7 @@ for _,screen in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
             assert(DFUI.tools.ScaledSize(20)==scale*2)
             QuestLog_Update()
             QuestLog_UpdateQuestDetails(true)
+            checkRewards()
             assert(frame:GetWidth()<=UIParent:GetWidth() and frame:GetHeight()<=UIParent:GetHeight())
             assert(s.search.x+s.search.width<=frame.width/2)
             local edge=0
@@ -352,6 +437,90 @@ QuestLog_UpdateQuestDetails(true)
 QuestLog_Update()
 assert(s.locate.dfDisabled and not QuestLogObjective1:IsShown() and not QuestLogRewardTitleText:IsShown())
 assert(not s.goalRows[1].hit.quest and not s.goalRows[1].hit:IsShown())
+do
+    local original,oldLog=entries,pfQuest.questlog
+    local button=QuestLogFrameAbandonButton
+    -- pfQuest 特殊任务跳过原生 QuestLog_Update，不能继承折叠时的禁用状态。
+    selection=1
+    s:Actions()
+    assert(button.disabled)
+    selection=6
+    s:Actions()
+    assert(not button.disabled and QuestFramePushQuestButton.disabled)
+    local function click(b)
+        call(b,"OnMouseDown","LeftButton")
+        b:Click()
+    end
+    local function confirm(id)
+        assert(abandoned==selection and entries[abandoned].id==id)
+        table.remove(entries,abandoned)
+        abandoned=nil
+        if source then
+            selection=0
+            QuestLog_OnEvent("QUEST_LOG_UPDATE")
+        else
+            selection=2
+            QuestLog_Update()
+            QuestLog_UpdateQuestDetails(true)
+        end
+    end
+    entries={{"Group",true},{"One",id=101},{"Two",id=102},{"Three",id=103},{"Four",id=104}}
+    selection,abandoned,limit=2,nil,0
+    pfQuest:UpdateQuestlog()
+    QuestLog_Update()
+    local before=confirmations
+    click(button)
+    assert(abandoned==2 and confirmations==before+1)
+    abandoned=nil -- 取消确认后重试
+    click(button)
+    assert(confirmations==before+2)
+    confirm(101)
+    assert(not s.id and s.name=="Two")
+    assert(pfQuest:UpdateQuestlog())
+    assert(selection==2 and s.id==102 and s.goalRows[1].hit.quest.id==102)
+    click(button)
+    assert(abandoned==2,"the reselected quest did not accept a new press")
+    abandoned=nil
+    click(QuestLogTitle3)
+    assert(selection==3 and s.name=="Three","shifted quest was unclickable after abandon")
+    click(button)
+    confirm(103)
+    search("Four")
+    pfQuest:UpdateQuestlog()
+    click(QuestLogTitle2)
+    assert(selection==3 and s.id==104 and s.goalRows[1].hit.quest.id==104)
+    search("")
+    click(button)
+    confirm(104)
+    pfQuest:UpdateQuestlog()
+    assert(s.id==102 and s.goalRows[1].hit.quest.id==102)
+    local revision=s.revision
+    pfQuest:UpdateQuestlog()
+    assert(revision==s.revision,"unchanged ID scan repainted the list")
+    click(s.watch)
+    assert(watched==2)
+    click(s.watch)
+    assert(not watched)
+    click(s.locate)
+    assert(clicked.buttonShow==2)
+    call(button,"OnMouseDown","LeftButton")
+    entries[2].id=202
+    pfQuest:UpdateQuestlog()
+    button:Click()
+    assert(not abandoned,"a replacement inherited a pending abandon")
+    click(button)
+    assert(abandoned==2 and s.id==202,"new press did not recover")
+    revision=s.revision
+    frame:Hide()
+    entries[2].id=203
+    pfQuest:UpdateQuestlog()
+    assert(not s.lookup and revision==s.revision,"pfQuest repainted a hidden log")
+    frame:Show()
+    call(frame,"OnShow")
+    assert(s.id==203)
+    entries,pfQuest.questlog,abandoned=original,oldLog,nil
+    log("PASS: abandon, cancel, delayed pfQuest reindex, filtered rows and held presses",GetLocale())
+end
 pfQuest=nil
 selection=2
 QuestLog_Update()

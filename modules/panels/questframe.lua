@@ -88,31 +88,6 @@ local function rewardHeading(state)
     line:Show()
 end
 
-local function styleItem(item)
-    local icon = getglobal(item:GetName() .. "IconTexture")
-    if not icon or item.dfQuestRim then return end
-    -- 两列共用原生 UI-QuestItemNameFrame，保留客户端不可用时给底板和图标的红色。
-    -- 原生按前一格右沿 +1、上行底沿 +2 排版，额外的高度留在图标下方。
-    item:SetWidth(141)
-    item:SetHeight(45)
-    local plate = getglobal(item:GetName() .. "NameFrame")
-    if plate then plate:SetWidth(119) end
-    DFUI.ItemArt.Icon(icon)
-    icon:ClearAllPoints()
-    icon:SetPoint("TOPLEFT", item, "TOPLEFT", 2, -2)
-    icon:SetWidth(35)
-    icon:SetHeight(35)
-    local rim = item:CreateTexture(nil, "BORDER")
-    item.dfQuestRim = rim
-    DFUI.ItemArt.FitBorder(rim, icon, 35)
-    DFUI.ItemArt.Border(rim, 1)
-    local label = getglobal(item:GetName() .. "Name")
-    if label then
-        label:SetWidth(89)
-        DFUI.Typography.Apply(label, "rowMain")
-    end
-end
-
 -- 物品信息异步到达时也会触发 Items_Update。只更新边框，不碰原生可用性染色。
 local function updateRims(state)
     for i = 1, MAX_NUM_ITEMS or 10 do
@@ -242,7 +217,7 @@ DFUI:NewMod("QuestDialog", 5, function()
         for i = 1, 10 do
             local item = getglobal(prefix .. i)
             if item then
-                styleItem(item)
+                DFUI.StyleQuestItem(item)
                 -- 1.12 的 Shift 分支会对法术调用物品链接接口。
                 local click = prefix == "QuestRewardItem" and item:GetScript("OnClick")
                 if click then

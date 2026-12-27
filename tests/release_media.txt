@@ -16,8 +16,10 @@ media/map/cs_helptextures_tile.blp
 media/map/ui-questpoi-iconglow.blp
 media/map/ui-questpoi-numbericons.blp
 media/map/circleraid.tga
+media/map/journal-details.tga
 media/map/journal-main.tga
 media/map/journal-parts.tga
+media/map/journal-rewards.tga
 media/map/journal-rock.tga
 media/map/map-buttons.tga
 media/map/navigation.tga

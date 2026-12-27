@@ -28,14 +28,14 @@ local function objectives(q,complete,countsOnly,watch)
     end
 end
 
-local function collect(zone,targets,offers,follow)
-    local groups,detached={{},{},{}}
+local function collect(zone,targets,offers)
+    local groups={{},{},{},{}}
     local entries,total=GetNumQuestLogEntries()
     local header,used,names=nil,{},{}
     local lookup=N:JournalIDs()
     local visible=0
     for index=1,entries or 0 do
-        local name,level,_,isHeader,_,complete=titleAt(index)
+        local name,level,tag,isHeader,_,complete=titleAt(index)
         if isHeader then header=name
         elseif name then
             visible=visible+1
@@ -43,40 +43,35 @@ local function collect(zone,targets,offers,follow)
             if id then used[id]=true else names[name]=true end
             -- 已完成后 pfQuest 可能只在交付区保留图钉。临时定位期间在来源区保留这条任务。
             local inZone=not zone or header==zone or targets[id] or N:IsLocatedQuest(index,id,name)
-            if inZone or (follow and id==follow.id and name==follow.name) then
-                local q={index=index,name=name,id=id,level=tonumber(level) or 0,pinned=targets[id]}
-                objectives(q,complete)
-                -- pfQuest 切图后可能下一帧才发布节点，详情不应因此关闭或污染本区列表。
-                if inZone then table.insert(groups[q.ready and 3 or 2],q) else detached=q end
-            end
+            local q={index=index,name=name,id=id,level=tonumber(level) or 0,pinned=targets[id],zone=header,tag=tag}
+            objectives(q,complete)
+            -- 异区日志仍可搜索和展开，不能在原生日志中切换选中项来读取正文。
+            table.insert(groups[not inZone and 4 or q.ready and 3 or 2],q)
         end
     end
     for id,meta in pairs(offers) do
         local q=not used[id] and P.Offer(id,meta,targets[id])
         if q and not names[q.name] then table.insert(groups[1],q) end
     end
-    for _,list in ipairs(groups) do table.sort(list,byLevel) end
-    return groups,total or visible,detached
+    table.sort(groups[1],byLevel)
+    return groups,total or visible,lookup
 end
 
 local function label(parent,role)
     return T.Apply(parent:CreateFontString(nil,"OVERLAY"),role)
 end
 
-local names={DFUI.L("可接任务"),DFUI.L("进行中"),DFUI.L("可交付")}
-local icons={"offer","active","ready"}
--- 组名和数量分别锚定在行上，避免括号及数位变化累加间距。
-local countLeft={92,78,78}
+local offerHeader=DFUI.L("可接任务")
 local function caption(q)
     return (q.level>0 and ("["..q.level.."] ") or "")..q.name
 end
-local function valid(q)
+local function valid(q,strictID)
     if not q.index then return true end
     if q.index<1 or (GetNumQuestLogEntries and q.index>GetNumQuestLogEntries()) then return false end
     local title,level,_,header,_,complete=titleAt(q.index)
     if header or not title or title~=q.name then return false end
     if q.level and q.level>0 and tonumber(level)~=q.level then return false end
-    return not q.id or journalID(q.index,title)==q.id,complete
+    return (not strictID and not q.id) or journalID(q.index,title)==q.id,complete
 end
 
 -- 独立的任务提示，避免接管 pfQuest 的 WorldMapTooltip 或改变全局 GameTooltip。
@@ -133,7 +128,7 @@ local function makeTip(side)
         n,y=0,11
         tip:ClearAllPoints()
         if pin then tip:SetPoint("TOPLEFT",row,"TOPRIGHT",5,2)
-        else tip:SetPoint("TOPRIGHT",side,"TOPLEFT",-3,12-49-row.rowTop) end
+        else tip:SetPoint("TOPRIGHT",side,"TOPLEFT",-3,3-row.rowTop) end
         add(caption(q),T.gold,10)
         if q.detail then add(q.detail,T.white,6) end
         for _,goal in ipairs(q.goals or {}) do
@@ -272,20 +267,25 @@ local function updateWatchCheck(check,q)
     elseif check:IsShown() then check:Hide() end
 end
 
--- 仅在用户打开详情时读取当前选中的原生日志，候选任务只按 ID 取本地文本。
+local function selectedEntry(q)
+    return GetQuestLogSelection()==q.index and valid(q,true)
+end
+
+-- 原生接口都依赖全局选中行。取正文、取奖励、提交显示前分别复核，预览只取本地文本。
 local function detailText(q)
     local body,objective
     local protected=N:SkipMapObjectives(q.id,q.name)
-    if q.index and not protected and GetQuestLogQuestText then body,objective=GetQuestLogQuestText() end
-    body,objective=P.Detail(q.id,body,objective)
     local rewards={}
     if q.index and not protected then
+        if not selectedEntry(q) then return end
+        if GetQuestLogQuestText then body,objective=GetQuestLogQuestText() end
+        if not selectedEntry(q) then return end
         local function items(count,info,kind)
             if not count or not info then return end
             for i=1,count() or 0 do
                 local name,icon,amount,quality=info(i)
                 local text=(name or DFUI.L("物品"))..(amount and amount>1 and (" × "..amount) or "")
-                table.insert(rewards,{kind=kind,index=i,text=text,icon=icon,quality=quality})
+                table.insert(rewards,{kind=kind,index=i,text=text,name=name,amount=amount,icon=icon,quality=quality})
             end
         end
         items(GetNumQuestLogChoices,GetQuestLogChoiceInfo,"choice")
@@ -295,8 +295,12 @@ local function detailText(q)
             if icon and name then table.insert(rewards,{kind="spell",text=name,icon=icon}) end
         end
         local money=GetQuestLogRewardMoney and GetQuestLogRewardMoney()
-        if money and money>0 then rewards.money=DFUI.Inventory:VendorMoney(money) end
+        if money and money>0 then rewards.money=money end
+        local cost=GetQuestLogRequiredMoney and GetQuestLogRequiredMoney()
+        if cost and cost>0 then rewards.cost=DFUI.Inventory:VendorMoney(cost) end
     end
+    body,objective=P.Detail(q.id,body,objective)
+    if q.index and not selectedEntry(q) then return end
     return body or q.detail,objective,rewards
 end
 
@@ -424,27 +428,107 @@ local function goalCheck(row,done,x,y)
     mark:Show()
 end
 
+-- 对应 10.1 的 SmallItemButtonTemplate。图标、名称框共用同一高度和中心线。
+local rewardSize,rewardStep=30,36
+local function rewardFace(row)
+    row:SetHeight(rewardSize)
+    row.backing=S.TryImage(row,"rewardItem","BACKGROUND") or S.Image(row,"story","BACKGROUND")
+    row.backing:SetPoint("TOPLEFT",row,"TOPLEFT",rewardSize+2,0)
+    row.backing:SetPoint("BOTTOMRIGHT",row,"BOTTOMRIGHT",0,0)
+    row.icon=row:CreateTexture(nil,"ARTWORK")
+    row.icon:SetWidth(rewardSize) row.icon:SetHeight(rewardSize)
+    row.icon:SetPoint("LEFT",row,"LEFT",0,0)
+    DFUI.ItemArt.Icon(row.icon)
+    row.border=row:CreateTexture(nil,"OVERLAY")
+    DFUI.ItemArt.FitBorder(row.border,row.icon,rewardSize)
+end
+
+-- 旧端没有行内贴图，按实际字宽拼接金额。金币奖励不能占用物品的索引或点击热区。
+local function makeMoneyRow(sheet)
+    local row=CreateFrame("Frame",nil,sheet)
+    rewardFace(row)
+    row.icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
+    DFUI.ItemArt.Border(row.border,1)
+    local units={}
+    for i,key in ipairs({"gold","silver","copper"}) do
+        local coin=row:CreateTexture(nil,"ARTWORK")
+        coin:SetTexture(DFUI.Inventory.art..key..".tga")
+        coin:SetWidth(13) coin:SetHeight(13)
+        units[i]={coin=coin,value=label(row,"rowMain")}
+    end
+    row.units=units
+    function row:Layout(amount)
+        local x=rewardSize+6
+        for i,unit in ipairs(units) do
+            local v=math.floor(amount/10000)
+            if i==2 then v=math.mod(math.floor(amount/100),100)
+            elseif i==3 then v=math.mod(amount,100) end
+            local fs,coin=unit.value,unit.coin
+            if v>0 then
+                fs:SetText(tostring(v))
+                fs:SetPoint("LEFT",self,"LEFT",x,0)
+                fs:Show()
+                x=x+math.ceil(fs:GetStringWidth())+2
+                coin:SetPoint("LEFT",self,"LEFT",x,0)
+                coin:Show()
+                x=x+17
+            else
+                fs:Hide() coin:Hide()
+            end
+        end
+        return x
+    end
+    return row
+end
+
 local function makeDetails(side,perform,actions)
     local panel=CreateFrame("Frame",nil,side)
     panel:SetAllPoints(side)
-    -- 10.1 详情采用纸面正文。1.12 沿用独立任务日志的羊皮纸，保留顶栏和操作区。
-    panel.paper=DFUI.CreateParchment(panel,{3,-44,-3,36})
+    -- 黑字必须有独立的浅色底。即使客户端回读了文件名却没绘出贴图，也不能透出列表书页。
+    local base=panel:CreateTexture(nil,"BACKGROUND")
+    base:SetTexture(.93,.77,.52,1)
+    base:SetPoint("TOPLEFT",panel,"TOPLEFT",3,-43)
+    base:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-3,3)
+    panel.paper=S.TryImage(panel,"detailPaper","BORDER")
+    if panel.paper then
+        panel.paper:SetPoint("TOPLEFT",panel,"TOPLEFT",3,-39)
+        panel.paper:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-3,3)
+    else
+        panel.paper=DFUI.CreateParchment(panel,{3,-39,-3,3})
+        panel.paper:SetDrawLayer("BORDER")
+    end
+    local top=S.TryImage(panel,"detailTop","ARTWORK") or S.Image(panel,"story","ARTWORK")
+    top:SetHeight(51)
+    top:SetPoint("TOPLEFT",panel,"TOPLEFT",3,-2)
+    top:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-3,-2)
     local back=S.Button(panel,90,DFUI.L("‹  返回列表"),function() side:Back() end)
-    back:SetPoint("BOTTOMLEFT",side,"TOPLEFT",35,3)
+    back:SetHeight(22)
+    back:SetPoint("TOPLEFT",panel,"TOPLEFT",13,-17)
     panel.back=back
     local view=CreateFrame("ScrollFrame",nil,panel)
-    view:SetPoint("TOPLEFT",panel,"TOPLEFT",18,-51)
-    view:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-24,43)
+    view:SetPoint("TOPLEFT",panel,"TOPLEFT",14,-49)
+    view:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-22,-49)
     local page=CreateFrame("Frame",nil,view)
     page:SetWidth(230) page:SetHeight(1)
     view:SetScrollChild(page)
     local offset,limit,height,scroll=0,0,0
+    local headings={}
     local function move(value)
         offset=math.max(0,math.min(limit,value))
         view:SetVerticalScroll(offset)
+        -- 分节标题与分隔线一起进出视口，避免留下半行墨迹。正文仍可逐像素滚动。
+        for _,fs in ipairs(headings) do
+            if fs.sectionTop>=offset and fs.sectionBottom<=offset+height then
+                fs:Show()
+                if fs.hasRule then fs.rule:Show() end
+            else
+                fs:Hide()
+                fs.rule:Hide()
+            end
+        end
         scroll(offset,limit,height,height+limit)
     end
-    scroll=journalScroll(panel,view,1,
+    scroll=journalScroll(panel,view,5,
         function(d) move(offset+d*23) end,
         function(r) move(math.floor(limit*r+.5)) end,
         function() if limit>0 then move(offset-arg1*46) end end)
@@ -459,6 +543,7 @@ local function makeDetails(side,perform,actions)
         buttons[key]=b
     end
     action("locate",DFUI.L("定位"))
+    buttons.locate:SetHeight(22)
     buttons.locate:SetPoint("LEFT",back,"RIGHT",5,0)
     action("watch",DFUI.L("追踪"))
     action("share",DFUI.L("共享"))
@@ -474,9 +559,11 @@ local function makeDetails(side,perform,actions)
     HookScript(buttons.locate,"OnLeave",DFUI.tools.LeavePanelTip)
     HookScript(buttons.locate,"OnHide",DFUI.tools.LeavePanelTip)
     panel.buttons=buttons
-    local footer=S.Image(panel,"trim","ARTWORK",nil,16)
-    footer:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",10,31)
-    footer:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-10,31)
+    local footer=panel:CreateTexture(nil,"ARTWORK")
+    footer:SetTexture(.09,.07,.05,1)
+    footer:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",3,3)
+    footer:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-3,3)
+    footer:SetHeight(27)
     local badge=CreateFrame("Frame",nil,page)
     badge:SetWidth(24) badge:SetHeight(24)
     badge:SetPoint("TOPLEFT",page,"TOPLEFT",0,-4)
@@ -503,7 +590,24 @@ local function makeDetails(side,perform,actions)
         fs:SetPoint("TOPLEFT",page,"TOPLEFT",indent or 0,-y)
         fs:SetText(text)
         fs:Show()
-        y=y+math.max(T.style[role].size,fs.GetStringHeight and fs:GetStringHeight() or 0,fs:GetHeight() or 0)+6
+        local textHeight=math.max(T.style[role].size,fs.GetStringHeight and fs:GetStringHeight() or 0,fs:GetHeight() or 0)
+        if role=="inkSection" then
+            fs.sectionTop,fs.sectionBottom=y,y+textHeight
+            table.insert(headings,fs)
+            local start=DFUI.MeasureWidth(text,fs)+8
+            if not fs.rule then
+                fs.rule=page:CreateTexture(nil,"ARTWORK")
+                fs.rule:SetTexture(.36,.17,.05,.52)
+                fs.rule:SetHeight(1)
+            end
+            fs.hasRule=start<width-20
+            if fs.hasRule then
+                fs.rule:SetPoint("TOPLEFT",page,"TOPLEFT",start,-y-textHeight/2)
+                fs.rule:SetWidth(width-6-start)
+                fs.rule:Show()
+            else fs.rule:Hide() end
+        elseif fs.rule then fs.rule:Hide() end
+        y=y+textHeight+6
     end
     -- 目标热区随多行文字实高变化，保留滚轮交给父级 ScrollFrame。
     local goals={}
@@ -572,56 +676,182 @@ local function makeDetails(side,perform,actions)
         row:SetWidth(width-6) row:SetHeight(y-top)
         row:Show()
     end
-    local rewardRows={}
-    panel.rewardRows=rewardRows
-    local function rewardRow(i,item)
+    local dock=CreateFrame("Frame",nil,panel)
+    dock:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",3,30)
+    dock:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-3,30)
+    -- 接取人和奖励用浅色字，底色与正文分开。上盖、纸面、奖励分别处理缺图。
+    local backing=dock:CreateTexture(nil,"BACKGROUND")
+    backing:SetTexture(.18,.105,.06,1)
+    local bg=S.TryImage(dock,"rewardPaper","BORDER")
+    -- 原图上沿 10 点为羊皮纸到奖励栏的过渡，标题带在第 12～41 行。
+    backing:SetPoint("TOPLEFT",dock,"TOPLEFT",0,bg and -10 or 0)
+    backing:SetPoint("BOTTOMRIGHT",dock,"BOTTOMRIGHT",0,0)
+    if bg then
+        bg:SetAllPoints(dock)
+        local edge=S.TryImage(dock,"rewardEdge","ARTWORK")
+        if edge then
+            edge:SetHeight(46)
+            edge:SetPoint("BOTTOMLEFT",dock,"BOTTOMLEFT",0,0)
+            edge:SetPoint("BOTTOMRIGHT",dock,"BOTTOMRIGHT",0,0)
+        end
+    else
+        local ribbon=S.Image(dock,"story","BORDER",nil,38)
+        ribbon:SetPoint("TOPLEFT",dock,"TOPLEFT",0,0)
+        ribbon:SetPoint("TOPRIGHT",dock,"TOPRIGHT",0,0)
+    end
+    local title=label(dock,"groupTitle")
+    title:SetPoint("CENTER",dock,"TOP",0,bg and -26 or -19)
+    dock.title=title
+    title:SetTextColor(unpack(T.rewardTitle))
+    local items=CreateFrame("ScrollFrame",nil,dock)
+    items:SetPoint("TOPLEFT",dock,"TOPLEFT",10,-44)
+    items:SetPoint("TOPRIGHT",dock,"TOPRIGHT",-22,-44)
+    local sheet=CreateFrame("Frame",nil,items)
+    sheet:SetWidth(230) sheet:SetHeight(1)
+    items:SetScrollChild(sheet)
+    local pos,maximum,visible,scrollItems=0,0,0
+    local function moveItems(value)
+        pos=math.max(0,math.min(maximum,value))
+        items:SetVerticalScroll(pos)
+        scrollItems(pos,maximum,visible,visible+maximum)
+    end
+    scrollItems=journalScroll(dock,items,1,
+        function(d) moveItems(pos+d*rewardStep) end,
+        function(r) moveItems(math.floor(maximum*r+.5)) end,
+        function() if maximum>0 then moveItems(pos-arg1*rewardStep) else move(offset-arg1*46) end end)
+    local moneyRow=makeMoneyRow(sheet)
+    panel.moneyRow=moneyRow
+    local rewardRows,captions={},{}
+    panel.rewardRows,panel.dock,panel.items=rewardRows,dock,items
+    local function rewardButton(i)
         local row=rewardRows[i]
         if not row then
-            row=CreateFrame("Button",nil,page)
-            row:SetHeight(31)
-            -- 深色衬底保留原物品品质色，普通、绿色和白色物品不会融入纸张。
-            row.backing=S.Image(row,"story","BACKGROUND")
-            row.backing:SetPoint("TOPLEFT",row,"TOPLEFT",10,0)
-            row.backing:SetPoint("BOTTOMRIGHT",row,"BOTTOMRIGHT",0,0)
-            row.icon=row:CreateTexture(nil,"ARTWORK")
-            row.icon:SetWidth(25) row.icon:SetHeight(25)
-            DFUI.ItemArt.Icon(row.icon)
-            row.border=row:CreateTexture(nil,"OVERLAY")
-            DFUI.ItemArt.FitBorder(row.border,row.icon,25)
-            row.icon:SetPoint("LEFT",row,"LEFT",0,0)
+            row=CreateFrame("Button",nil,sheet)
+            rewardFace(row)
             row.nameText=label(row,"rowMain")
-            row.nameText:SetPoint("LEFT",row,"LEFT",34,0)
+            row.nameText:SetPoint("LEFT",row,"LEFT",rewardSize+6,0)
+            row.count=label(row,"stack")
+            row.count:SetPoint("BOTTOMRIGHT",row.icon,"BOTTOMRIGHT",-1,1)
             row:SetScript("OnEnter",function()
                 local q=panel.quest
-                if not row.item or not q or GetQuestLogSelection()~=q.index or not valid(q) then return end
+                if not row.item or not q or not selectedEntry(q) then return end
                 GameTooltip:SetOwner(row,"ANCHOR_LEFT")
                 if row.item.kind=="spell" then GameTooltip:SetQuestLogRewardSpell()
                 else GameTooltip:SetQuestLogItem(row.item.kind,row.item.index) end
             end)
             row:SetScript("OnClick",function()
                 local q=panel.quest
-                if q and GetQuestLogSelection()==q.index and valid(q) and QuestLogRewardItem_OnClick then
+                if row.item and q and selectedEntry(q) and QuestLogRewardItem_OnClick then
                     QuestLogRewardItem_OnClick()
                 end
             end)
+            DFUI.GuardPanelPress(row,function() return panel.quest,row.item end)
             row:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
             row:SetScript("OnHide",DFUI.tools.LeavePanelTip)
             rewardRows[i]=row
         end
+        return row
+    end
+    local function rewardRow(i,item,x,at,w)
+        local row=rewardButton(i)
         row.item=item
         row.rewardType=item.kind=="spell" and "spell" or "item"
         row.type=item.kind
         row:SetID(item.index or 1)
-        row:SetWidth(width-6)
-        row:SetPoint("TOPLEFT",page,"TOPLEFT",0,-y)
+        row:SetWidth(w)
+        row:SetPoint("TOPLEFT",sheet,"TOPLEFT",x,-at-3)
         row.icon:SetTexture(item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
         DFUI.ItemArt.Border(row.border,item.quality)
         local color=ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[item.quality]
         if color then row.nameText:SetTextColor(color.r,color.g,color.b)
         else row.nameText:SetTextColor(T.Color("rowMain")) end
-        row.nameText:SetText(DFUI.TruncateToWidth(item.text,width-42,row.nameText))
+        row.nameText:SetText(DFUI.TruncateToWidth(item.name or item.text,w-40,row.nameText))
+        row.count:SetText(item.amount and item.amount>1 and tostring(item.amount) or "")
         row:Show()
-        y=y+34
+    end
+    -- 10.1 奖励区最高 275。小窗口给正文保留空间，溢出的奖励独立滚动。
+    local function layoutDock(q,rewards,giver,turnIn,location,fresh)
+        local w=side:GetWidth()-40
+        local bodyHeight,used=0,0
+        local function note(text)
+            used=used+1
+            local fs=captions[used] or label(sheet,"rowMain")
+            captions[used]=fs
+            fs:SetPoint("TOPLEFT",sheet,"TOPLEFT",0,-bodyHeight)
+            fs:SetWidth(w)
+            fs:SetJustifyH("LEFT")
+            fs:SetText(text)
+            fs:Show()
+            bodyHeight=bodyHeight+math.max(T.body,fs:GetHeight() or 0,fs.GetStringHeight and fs:GetStringHeight() or 0)+5
+        end
+        sheet:SetWidth(w)
+        moneyRow:Hide()
+        if q.index then
+            title:SetText(REWARDS or DFUI.L("任务奖励"))
+            local beside
+            if rewards.money then
+                local mw=moneyRow:Layout(rewards.money)
+                local only=rewards[1]
+                if only and not rewards[2] and only.kind=="reward" then
+                    -- 用即将显示的名称测宽。未测到有效字宽时保留整行。
+                    local name=rewardButton(1).nameText
+                    name:SetText(only.name or only.text)
+                    local measured=math.ceil(name:GetStringWidth() or 0)
+                    local need=measured+40
+                    if measured>0 and mw+8+need<=w then
+                        mw=math.max(mw,math.min(math.floor((w-8)/2),w-8-need))
+                        beside=mw+8
+                    end
+                end
+                moneyRow:SetPoint("TOPLEFT",sheet,"TOPLEFT",0,-3)
+                moneyRow:SetWidth(beside and mw or math.max(mw,math.min(134,w)))
+                moneyRow:Show()
+                if not beside then bodyHeight=rewardStep end
+            end
+            local kind,second
+            for i,item in ipairs(rewards) do
+                if kind~=item.kind then
+                    kind,second=item.kind,false
+                    if kind=="choice" then note(DFUI.L("奖励物品（任选一件）"))
+                    elseif kind=="spell" then note(DFUI.L("学会法术"))
+                    elseif i>1 then note(DFUI.L("奖励物品")) end
+                end
+                local nextItem=rewards[i+1]
+                local pair=second or (w>=272 and nextItem and nextItem.kind==kind)
+                local cell=pair and math.floor((w-6)/2) or w
+                if second then rewardRow(i,item,cell+6,bodyHeight-rewardStep,cell)
+                else
+                    local x=beside or 0
+                    rewardRow(i,item,x,bodyHeight,cell-x)
+                    bodyHeight=bodyHeight+rewardStep
+                end
+                second=pair and not second
+            end
+        elseif giver or location then
+            title:SetText(giver and giver==turnIn and DFUI.L("接取与交付") or DFUI.L("接取人"))
+            if giver then note(giver) end
+            if location then note((side.zoneLabel or "").."  "..location) end
+        end
+        for i=used+1,table.getn(captions) do captions[i]:Hide() end
+        for i=table.getn(rewards)+1,table.getn(rewardRows) do
+            rewardRows[i]:Hide()
+            rewardRows[i].item=nil
+        end
+        local bottom=q.index and 30 or 3
+        if bodyHeight==0 then dock:Hide() return bottom end
+        local h=math.min(275,math.max(90,side.height-bottom-165),bodyHeight+49)
+        dock:SetHeight(h)
+        dock:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",3,bottom)
+        dock:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-3,bottom)
+        if bg then bg:SetTexCoord(1/512,288/512,1/512,(1+h)/512) end
+        dock:Show()
+        visible=h-49
+        maximum=math.max(0,bodyHeight-visible)
+        items:SetHeight(visible)
+        sheet:SetHeight(math.max(bodyHeight,visible))
+        items:UpdateScrollChildRect()
+        moveItems(fresh and 0 or pos)
+        return bottom+h
     end
     local function section(title,text)
         if not text or text=="" then return end
@@ -632,6 +862,7 @@ local function makeDetails(side,perform,actions)
         local q=self.quest
         if not q then return end
         updateWatchButton(buttons.watch,q)
+        if canLocate(q) then buttons.locate:Show() else buttons.locate:Hide() end
         buttons.locate:SetEnabledDF(canLocate(q) and DFUI.tempDB.WorldMap.questPulse)
         buttons.share:SetEnabledDF(shareable(q))
         buttons.abandon:SetEnabledDF(canAbandon(q))
@@ -639,16 +870,32 @@ local function makeDetails(side,perform,actions)
     function panel:Display(q,fresh)
         local prior=self.quest
         local language=P.Language()
-        if self.language~=language or (prior and prior.protected~=q.protected) then self.dirty=true end
+        if self.language~=language or not prior or prior.index~=q.index or prior.id~=q.id
+            or prior.name~=q.name or prior.level~=q.level or prior.protected~=q.protected then
+            self.dirty=true
+        end
         self.language=language
         local region=questRegion(side,q.id)
         local number=region and region.number
         self.quest=q
+        if side.areas then side.areas:Detail(q.id) end
+        if fresh or self.dirty or prior.detail~=q.detail then
+            local body,objective,rewards=detailText(q)
+            -- 读取期间日志切换或索引移位时丢弃整批数据，不能把新奖励配给旧标题。
+            if not rewards then
+                side:Back(true)
+                side:Schedule(false,true)
+                return
+            end
+            self.body,self.objective,self.rewards=body,objective,rewards
+        end
+        local location=not q.index and P.OfferLocation(q)
         -- 同区图钉池更新常常只换了按钮对象，保留正文、滚动位置和奖励控件。
         if not fresh and not self.dirty and prior and prior.index==q.index and number==self.number
             and (prior.pinned==nil)==(q.pinned==nil) and prior.level==q.level
             and prior.ready==q.ready and prior.failed==q.failed and prior.detail==q.detail
-            and width==side:GetWidth()-42 and height==side.height-94 then
+            and prior.tag==q.tag and prior.minLevel==q.minLevel and self.location==location
+            and width==side:GetWidth()-36 and self.lastHeight==side.height then
             local same=table.getn(prior.goals or {})==table.getn(q.goals or {})
             for i,goal in ipairs(q.goals or {}) do
                 if not same or prior.goals[i].text~=goal.text or prior.goals[i].done~=goal.done
@@ -657,41 +904,47 @@ local function makeDetails(side,perform,actions)
             if same then self:RefreshGoalRows() self:RefreshActions() return end
         end
         self:Show()
-        width,y,n=side:GetWidth()-42,0,0
-        height=side.height-94
+        width,y,n=side:GetWidth()-36,0,0
+        headings={}
+        self.lastHeight,self.location=side.height,location
         page:SetWidth(width)
         self.number=number
         if number then badge:PaintBadge(number,true) badge:Show() else badge:Hide() end
         line(caption(q),"inkTitle",4,number and 28 or 0)
         if q.failed then line(DFUI.L("任务失败"),"inkState",2,0,0,T.crimson)
         elseif q.ready then line(DFUI.L("可交付"),"inkState",2,0,0,T.moss)
-        else line(q.index and DFUI.L("进行中") or DFUI.L("可接任务"),"inkState",2) end
-        if fresh or self.dirty or (prior and (prior.index~=q.index or prior.detail~=q.detail)) then
-            self.body,self.objective,self.rewards=detailText(q)
-            self.dirty=nil
+        elseif q.index then line(q.tag and q.tag~="" and q.tag or DFUI.L("进行中"),"inkState",2)
+        else
+            local requirement=q.minLevel and ("  ·  "..format(DFUI.L("需要等级 %d"),q.minLevel)) or ""
+            line(DFUI.L("可接任务")..requirement,"inkState",2)
         end
+        self.dirty=nil
         local body,objective,rewards=self.body,self.objective,self.rewards
+        local giver=not q.index and P.Giver(q.id)
+        local turnIn=P.TurnIn(q.id)
+        if (q.ready or not q.index) and turnIn and giver~=turnIn then
+            line(DFUI.L("交付人").."  "..turnIn,"inkState",4)
+        end
         section(DFUI.L("任务目标"),objective)
+        self.timer=nil
+        if q.index and not q.protected and GetQuestLogTimeLeft and SecondsToTime then
+            local seconds=GetQuestLogTimeLeft()
+            if seconds and seconds>0 then
+                line(TIME_REMAINING.." "..SecondsToTime(seconds),"inkState",3,0,0,T.crimson)
+                self.timer=fields[n]
+            end
+        end
+        self:SetScript("OnUpdate",self.timer and self.Tick or nil)
         for i,goal in ipairs(q.goals or {}) do goalRow(i,goal) end
         for i=table.getn(q.goals or {})+1,table.getn(goals) do
             goals[i]:Hide()
             goals[i].goal=nil
         end
-        section(DFUI.L("任务描述"),body)
-        local kind
-        for i,item in ipairs(rewards) do
-            if kind~=item.kind then
-                kind=item.kind
-                local title=kind=="choice" and DFUI.L("奖励物品（任选一件）") or kind=="spell" and DFUI.L("学会法术") or DFUI.L("奖励物品")
-                line(title,"inkSection",11)
-            end
-            rewardRow(i,item)
-        end
-        for i=table.getn(rewards)+1,table.getn(rewardRows) do
-            rewardRows[i]:Hide()
-            rewardRows[i].item=nil
-        end
-        if rewards.money then line(DFUI.L("奖励").."  "..rewards.money,"inkBody",9) end
+        if rewards.cost then line(DFUI.L("所需金钱").."  "..rewards.cost,"inkState",4) end
+        if body~=giver then section(DFUI.L("任务描述"),body) end
+        local bottom=layoutDock(q,rewards,giver,turnIn,location,fresh)
+        height=math.max(1,side.height-49-bottom-6)
+        view:SetHeight(height)
         self.noPins=nil
         if not q.pinned then
             line(DFUI.L("当前地图没有可见的匹配点"),"inkState",10)
@@ -699,24 +952,51 @@ local function makeDetails(side,perform,actions)
         elseif not body and not objective and not (q.goals and q.goals[1]) then
             line(DFUI.L("暂无任务说明，可在地图上查看位置。"),"inkState",10)
         end
-        for i=n+1,table.getn(fields) do fields[i]:Hide() end
+        for i=n+1,table.getn(fields) do
+            fields[i]:Hide()
+            if fields[i].rule then fields[i].rule:Hide() end
+        end
         self:RefreshGoalRows()
         page:SetHeight(math.max(height,y+5))
         view:UpdateScrollChildRect()
         limit=math.max(0,y+5-height)
         move(fresh and 0 or offset)
         -- 10.1 的地图操作在返回键旁，日志操作按放弃、共享、追踪排列。
-        local w=math.floor((side:GetWidth()-30)/3)
+        local w=math.floor((side:GetWidth()-14)/3)
         for i,key in ipairs({"abandon","share","watch"}) do
             local b=buttons[key]
-            b:SetWidth(w)
-            b:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",11+(i-1)*(w+4),10)
+            b:SetWidth(i==2 and side:GetWidth()-14-2*w or w)
+            b:SetHeight(22)
+            local left=5+(i-1)*(w+2)
+            if i==3 then left=side:GetWidth()-5-w end
+            b:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",left,5.5)
             if q.index then b:Show() else b:Hide() end
         end
         if q.index then footer:Show() else footer:Hide() end
         self:RefreshActions()
     end
+    function panel.Tick()
+        panel.elapsed=(panel.elapsed or 0)+arg1
+        if panel.elapsed<1 then return end
+        panel.elapsed=0
+        local q=panel.quest
+        if not q or not selectedEntry(q) then
+            panel:SetScript("OnUpdate",nil)
+            side:Schedule()
+            return
+        end
+        local seconds=GetQuestLogTimeLeft()
+        if seconds and seconds>0 then panel.timer:SetText(TIME_REMAINING.." "..SecondsToTime(seconds))
+        else
+            panel:SetScript("OnUpdate",nil)
+            panel.dirty=true
+            side:Schedule()
+        end
+    end
     function panel:Release()
+        self:SetScript("OnUpdate",nil)
+        self.timer,self.elapsed=nil,nil
+        if side.areas then side.areas:Detail(nil) end
         self.quest,self.body,self.objective,self.rewards=nil,nil,nil,nil
         self:Hide()
         for _,row in ipairs(goals) do row.goal=nil end
@@ -855,7 +1135,7 @@ local function makeQuestMenu(side,perform,tracker)
     return menu
 end
 
-local function selectEntry(q,explicit)
+local function selectEntry(q,explicit,strictID)
     if not q.index then return true end
     local changed=GetQuestLogSelection()~=q.index
     local open=QuestLogFrame and QuestLogFrame:IsShown()
@@ -867,11 +1147,11 @@ local function selectEntry(q,explicit)
     end
     if open and (changed or stale) then
         QuestLog_Update()
-        if GetQuestLogSelection()~=q.index or not valid(q) then return false end
+        if GetQuestLogSelection()~=q.index or not valid(q,strictID) then return false end
         QuestLog_UpdateQuestDetails()
     end
     if journal and (changed or explicit) then journal:Reveal(q.index) end
-    return (not changed and not stale) or (GetQuestLogSelection()==q.index and valid(q))
+    return (not changed and not stale) or (GetQuestLogSelection()==q.index and valid(q,strictID))
 end
 
 local function partyAction(action,q)
@@ -926,7 +1206,7 @@ end
 local function makeList(side,actions)
     local tooltip=makeTip(side)
     local list=CreateFrame("Frame",nil,side)
-    list:SetPoint("TOPLEFT",side,"TOPLEFT",9,-49)
+    list:SetPoint("TOPLEFT",side,"TOPLEFT",9,-9)
     list:SetPoint("BOTTOMRIGHT",side,"BOTTOMRIGHT",-24,8)
     local pool,folded,lines={},{},{}
     local offset,limit,totalHeight,pageHeight=0,0,0,0
@@ -1019,12 +1299,30 @@ local function makeList(side,actions)
     end
     function side:Back(skipRender)
         if not self.detail or not self.detail.quest then return end
+        local preview=not self.detail.quest.index
         local trip=self.trip
         self.trip=nil
         self.detail.back:SetLabel(DFUI.L("‹  返回列表"))
         self.detail:Release()
+        self.heading:Hide()
         self.search:Show()
         list:Show()
+        if preview then
+            actions.stop()
+            -- 预览没有改动日志选中项。返回列表时同一帧恢复高亮与底栏。
+            if not skipRender then
+                selected=nil
+                local index=GetQuestLogSelection()
+                for _,group in ipairs(self.groups or {}) do
+                    for _,q in ipairs(group) do
+                        if q.index and q.index==index then selected=q break end
+                    end
+                    if selected then break end
+                end
+                if self.areas then self.areas:Select(selected and selected.id) end
+            end
+            if DFUI.tempDB.WorldMap.questSummary then actions.summary(not skipRender and selected or nil) end
+        end
         if skipRender then return end
         if trip and atMap(trip.c,trip.z,trip.file) then
             self.returning=trip
@@ -1048,8 +1346,12 @@ local function makeList(side,actions)
             if canWatch(q) then toggleWatch(q) end
             return
         end
-        if not valid(q) or not selectEntry(q,action=="details") then side:Schedule() return end
-        if action=="share" or action=="abandon" then
+        local party=action=="abandon" or action=="share"
+        if not valid(q,party) or not selectEntry(q,action=="details",party) then
+            side:Schedule()
+            return
+        end
+        if party then
             partyAction(action,q)
             side:Schedule(false,DFUI.tempDB.WorldMap.questSummary)
             return
@@ -1088,6 +1390,7 @@ local function makeList(side,actions)
             end
             side.search:ClearFocus()
             side.search:Hide()
+            side.heading:Show()
             list:Hide()
             if not side.detail then side.detail=makeDetails(side,perform,actions) end
             side.detail:Display(q,true)
@@ -1248,7 +1551,7 @@ local function makeList(side,actions)
             local line=b.line
             if not line then return end
             if line.group and arg1~="RightButton" then
-                folded[line.group]=not folded[line.group]
+                folded[line.foldKey]=not line.collapsed
                 rebuild()
             elseif line.q then choose(b,line.q,arg1) end
         end)
@@ -1290,18 +1593,17 @@ local function makeList(side,actions)
         b.count:ClearAllPoints()
         if g then
             b.bg:Show()
-            if b.iconGroup~=g then S.Set(b.icon,icons[g]) b.iconGroup=g end
-            local foldID=folded[g] and "plus" or "minus"
+            local foldID=line.collapsed and "plus" or "minus"
             if b.foldID~=foldID then
                 b.fold:SetTexture(DFUI:GetInfoOrCons("tex").."meter\\"..foldID..".tga")
                 b.foldID=foldID
             end
-            b.icon:Show()
+            if g==1 then S.Set(b.icon,"offer") b.icon:Show() end
             b.fold:Show()
             paintHeader(b,false)
-            b.count:SetPoint("LEFT",b,"LEFT",countLeft[g],2.5)
+            b.count:SetPoint("RIGHT",b,"RIGHT",g==1 and -29 or -5,2)
             b.count:SetText("("..line.n..")")
-            text,x,right=names[g],30,70
+            text,x,right=line.title,26,DFUI.MeasureWidth(b.count:GetText(),b.count)+(g==1 and 36 or 12)
         elseif goal then
             b.prefix:SetPoint("LEFT",b,"LEFT",47+indent,-.5)
             if not goal.done then b.prefix:SetText("-") end
@@ -1318,8 +1620,8 @@ local function makeList(side,actions)
             b.prefix:SetText(q.level>0 and ("["..q.level.."]") or "")
             text,x,right=q.name,47+indent,33
             if q.ready then
-                b.count:SetPoint("CENTER",b,"RIGHT",-13.5,-.5)
-                b.count:SetText("|cff66ff77●|r")
+                S.Set(b.icon,"ready")
+                b.icon:Show()
             else updateWatchCheck(b.check,q) end
         else fs:SetTextColor(T.Color("note")) end
         b.textX,b.textY=x,g and 2 or -.5
@@ -1341,7 +1643,7 @@ local function makeList(side,actions)
         return needed
     end
     render=function(value)
-        local available,n=side.height-57,table.getn(lines)
+        local available,n=side.height-17,table.getn(lines)
         offset=math.max(0,math.min(limit,value))
         local used,visible,regular=0,0,0
         while visible+offset<n do
@@ -1431,7 +1733,35 @@ local function makeList(side,actions)
         lines={}
         local headings=0
         local needle=string.lower(side.search:GetText() or "")
-        for g,group in ipairs(side.groups or {}) do
+        -- 按原生日志标题及行号排列，进行中和可交付共用一个地区。
+        -- 地图独立折叠，不能调用原生折叠接口改变 QuestLog 的序号。
+        local sections,byZone={},{}
+        local groups=side.groups or {}
+        for i=2,4 do
+            for _,q in ipairs(groups[i] or {}) do
+                local zone=q.zone or side.zoneLabel or DFUI.L("任务日志")
+                local section=byZone[zone]
+                if not section then
+                    section={title=zone,key=zone,first=q.index or 0,away=i==4}
+                    byZone[zone]=section
+                    table.insert(sections,section)
+                end
+                section.first=math.min(section.first,q.index or 0)
+                table.insert(section,q)
+            end
+        end
+        table.sort(sections,function(a,b)
+            if a.away~=b.away then return not a.away end
+            return a.first<b.first
+        end)
+        local nextGroup=1
+        for _,group in ipairs(sections) do
+            table.sort(group,function(a,b) return (a.index or a.id)<(b.index or b.id) end)
+            if not group.away then nextGroup=nextGroup+1 end
+        end
+        if groups[1] then table.insert(sections,nextGroup,groups[1]) end
+        for _,group in ipairs(sections) do
+            local g=group.key or 1
             local matches=group
             if needle~="" then
                 matches={}
@@ -1440,10 +1770,14 @@ local function makeList(side,actions)
                 end
             end
             local n=table.getn(matches)
-            if n>0 or (needle=="" and (g~=1 or P.Available())) then
+            if n>0 or (needle=="" and g==1 and P.GiversOff()) then
                 headings=headings+1
-                table.insert(lines,{group=g,n=n})
-                if not folded[g] then
+                -- 远区收起不影响该区后来出现本图目标时的展开状态。
+                local foldKey=group.away and ("remote\031"..g) or g
+                local collapsed=folded[foldKey]
+                if collapsed==nil then collapsed=group.away and needle=="" end
+                table.insert(lines,{group=g,n=n,title=group.title or offerHeader,collapsed=collapsed,foldKey=foldKey})
+                if not collapsed then
                     -- 同一组共享编号列，滚动或搜索时不随可见行改变缩进。
                     local indent=0
                     local regions=side.areas and side.areas.regions
@@ -1454,8 +1788,11 @@ local function makeList(side,actions)
                     end
                     for _,q in ipairs(matches) do
                         table.insert(lines,{q=q,indent=indent})
-                        if g==2 or g==3 then
-                            for _,goal in ipairs(q.goals) do table.insert(lines,{q=q,goal=goal,indent=indent}) end
+                        if g~=1 then
+                            for _,goal in ipairs(q.goals or {}) do
+                                -- 旧端可回查已完成目标的来源，保留对应的点击行。
+                                table.insert(lines,{q=q,goal=goal,indent=indent})
+                            end
                         end
                     end
                     if n==0 and g==1 and P.GiversOff() then
@@ -1464,11 +1801,11 @@ local function makeList(side,actions)
                 end
             end
         end
-        if not lines[1] then table.insert(lines,{message=DFUI.L("没有匹配的任务")}) end
+        if not lines[1] then table.insert(lines,{message=needle=="" and DFUI.L("本区暂无任务") or DFUI.L("没有匹配的任务")}) end
         limit=table.getn(lines)
         totalHeight=limit*23+headings*(31-23)
         local used=0
-        while limit>0 and used+rowHeight(lines[limit])<=side.height-57 do
+        while limit>0 and used+rowHeight(lines[limit])<=side.height-17 do
             used=used+rowHeight(lines[limit])
             limit=limit-1
         end
@@ -1491,7 +1828,7 @@ local function makeList(side,actions)
         self:SetScript("OnUpdate",nil)
         self:ClearInteraction()
         self:Back(true)
-        self.groups,self.byID,self.targets,self.returning=nil,nil,nil,nil
+        self.groups,self.byID,self.targets,self.returning,self.lookup=nil,nil,nil,nil,nil
         self.summaryPending=nil
         selected,lastSelection,renderedGroups,followIndex=nil,nil,nil,nil
         lines={}
@@ -1536,7 +1873,7 @@ local function makeList(side,actions)
         end
         rebuild()
     end
-    function side:Populate(groups,reset,detached)
+    function side:Populate(groups,reset)
         local follow=followIndex
         followIndex=nil
         local detail=self.detail and self.detail.quest
@@ -1556,10 +1893,6 @@ local function makeList(side,actions)
                 elseif not selected and q.index and q.index==current then selected=q end
             end
         end
-        if detached and detached.index==current then
-            self.byID[detached.id]=detached
-            selected=detached
-        end
         self.groups=groups
         if self.areaTip then
             local q=self.byID[self.areaTip.id]
@@ -1567,10 +1900,24 @@ local function makeList(side,actions)
             else self.tip:Hide() self.areaTip=nil end
         end
         if self.areas then self.areas:Select(selected and selected.id) end
+        if self.context and self.context.choices then
+            for _,q in ipairs(self.context.choices) do
+                if not valid(q,true) then
+                    self.context.cover:Hide()
+                    self.context:Release()
+                    break
+                end
+            end
+        end
         if detail and not reset and selected and selected.name==detail.name
-            and selected.id==detail.id and (selected.index==nil)==(detail.index==nil) then
-            self.detail:Display(selected,false)
-            return selected
+            and (selected.index==nil)==(detail.index==nil) then
+            -- 扫描前打开的详情还没有 ID，只在同一行、同名同等级时补齐。
+            if (detail.id and selected.id==detail.id)
+                or (not detail.id and detail.index==selected.index and detail.level==selected.level) then
+                if selected.id~=detail.id then self.detail.dirty=true end
+                self.detail:Display(selected,false)
+                return selected
+            end
         end
         self:Back(true)
         rebuild()
@@ -1593,27 +1940,26 @@ function N:MapQuestSidebar(host,actions)
     side:EnableMouse(true)
     S.Inset(side)
     S.Set(side.bg,"book")
-    local banner=S.Image(side,"story","BORDER",nil,45)
-    banner:SetAlpha(.44)
-    banner:SetPoint("TOPLEFT",side,"TOPLEFT",3,-3)
-    banner:SetPoint("TOPRIGHT",side,"TOPRIGHT",-3,-3)
-    local trim=S.Image(side,"trim","ARTWORK",nil,17)
-    trim:SetPoint("TOPLEFT",side,"TOPLEFT",10,-33)
-    trim:SetPoint("TOPRIGHT",side,"TOPRIGHT",-10,-33)
     local heading=label(side,"windowTitle")
     side.heading=heading
-    heading:SetPoint("LEFT",side,"TOPLEFT",19,-22.5)
+    heading:SetPoint("LEFT",side,"TOPLEFT",35,14)
+    heading:Hide()
+    local search=CreateFrame("EditBox",nil,side)
     local pinHint=label(side,"note")
     side.pinHint=pinHint
-    pinHint:SetPoint("RIGHT",side,"TOPRIGHT",-16,-22.5)
-    pinHint:SetText(DFUI.L("右键查看关联任务"))
+    pinHint:SetPoint("LEFT",side,"TOPLEFT",35,14)
     pinHint:Hide()
-    local hintWidth=DFUI.MeasureWidth(DFUI.L("右键查看关联任务"),pinHint)+8
     function side:SetPinHint(linked)
-        if linked then pinHint:Show() else pinHint:Hide() end
-        heading:SetText(linked and self.shortZone or self.zoneLabel or "")
+        if linked then
+            pinHint:SetText(DFUI.TruncateToWidth(DFUI.L("右键查看关联任务"),search:GetWidth(),pinHint))
+            pinHint:Show()
+            heading:Hide()
+            search:Hide()
+        else
+            pinHint:Hide()
+            if self.detail and self.detail.quest then heading:Show() else search:Show() end
+        end
     end
-    local search=CreateFrame("EditBox",nil,side)
     side.search=search
     search:SetAutoFocus(false)
     search:SetMaxLetters(64)
@@ -1732,12 +2078,13 @@ function N:MapQuestSidebar(host,actions)
         side.returning=nil
         if trip and not atMap(trip.c,trip.z,trip.file) then side.trip,trip=nil,nil end
         local restored=back and atMap(back.fromC,back.fromZ,back.fromFile)
-        local groups,n,detached=collect(zone,side.targets,offers,trip and side.detail.quest)
-        side.zoneLabel=DFUI.TruncateToWidth(zone or DFUI.L("任务日志"),side:GetWidth()-44,heading)
-        side.shortZone=DFUI.TruncateToWidth(zone or DFUI.L("任务日志"),side:GetWidth()-44-hintWidth,heading)
+        local groups,n,lookup=collect(zone,side.targets,offers)
+        side.lookup=lookup
+        side.zoneLabel=zone or DFUI.L("任务日志")
+        heading:SetText(DFUI.TruncateToWidth(side.zoneLabel,search:GetWidth(),heading))
         side:SetPinHint(not changed and pinHint:IsShown())
         total:SetText(DFUI.L("任务 ")..n..(MAX_QUESTLOG_QUESTS and ("/"..MAX_QUESTLOG_QUESTS) or ""))
-        local current=side:Populate(groups,changed and not trip and not restored,detached)
+        local current=side:Populate(groups,changed and not trip and not restored)
         if side.summaryPending then
             side.summaryPending=nil
             actions.summary(current and current.index and current or nil)
@@ -1786,6 +2133,12 @@ function N:MapQuestSidebar(host,actions)
             self:SetScript("OnUpdate",refresh)
         end
     end
+    -- 手动追踪模式下 pfQuest 更新序号后可能不刷新图钉，跨区任务也要重新关联。
+    P.BindJournal(function()
+        if db.questSidebar and map:IsShown() and side.lookup and N:ChangedJournalIDs(side.lookup) then
+            side:Schedule(true,db.questSummary)
+        end
+    end)
     toggle:SetScript("OnClick",function()
         DFUI.tools.LeavePanelTip()
         DFUI:SetTempDB("WorldMap","questSidebar",not db.questSidebar)

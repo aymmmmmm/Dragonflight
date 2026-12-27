@@ -216,7 +216,7 @@ function DFUI.BuildQuestList(frame,strings)
     empty:SetText(strings.empty)
     empty:Hide()
     local state={search=search,total=0}
-    function state:Refresh()
+    function state:Refresh(lookup)
         -- 修正滚动条数值可能同步进入 QuestLog_Update。外层在归位后统一绘制。
         if self.refreshing then return end
         local count=GetNumQuestLogEntries()
@@ -232,7 +232,7 @@ function DFUI.BuildQuestList(frame,strings)
         end
         if filtered and self.total==0 and count>0 then empty:Show() else empty:Hide() end
         local selected=GetQuestLogSelection()
-        self.lookup=N:JournalIDs()
+        self.lookup=lookup or N:JournalIDs()
         self.filtered=filtered
         for i,r in ipairs(pool) do
             local slot=i+offset
@@ -240,6 +240,14 @@ function DFUI.BuildQuestList(frame,strings)
             else r.index=nil r.button:SetID(i) r.button:Hide() end
         end
         self.revision=(self.revision or 0)+1
+    end
+    function state:RefreshIDs()
+        local old=self.lookup
+        if not old or self.refreshing then return end
+        local lookup=N:ChangedJournalIDs(old)
+        if not lookup then return end
+        self:Refresh(lookup)
+        return true
     end
     function state:RefreshWatch(index)
         for _,r in ipairs(pool) do

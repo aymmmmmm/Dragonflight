@@ -60,7 +60,7 @@ local function stock(t,id)
     end
 end
 
-function T:Append(t,link)
+function T:Append(t,link,method)
     local details,uses,counts=on("itemDetails"),on("professionDetails"),on("stockDetails")
     if not (details or uses or counts) then return end
     local code=I:ItemId(link)
@@ -71,19 +71,26 @@ function T:Append(t,link)
         local s=left(t,i)
         if s then lines[s]=true end
     end
-    if details and not lines["物品 ID"] then
+    -- 任务物品的长说明会撑宽提示框，数值跟随标签，避免被推到最右端。
+    local quest=method=="SetQuestLogItem" or method=="SetQuestItem"
+    local idLine=quest and (DFUI.L("物品 ID").."  "..id)
+    if details and not lines["物品 ID"] and not lines[idLine] then
         local _,_,item=string.find(link,"(item:[^|]+)")
         local _,_,q,_,_,_,limit,equip=GetItemInfo(item)
         if equip and equip~="" and equip~="INVTYPE_BAG" and equip~="INVTYPE_AMMO" then
             local level=self:Level(id)
-            if level then add(t,"装备等级",level,self:Color(q)) end
+            if level then
+                if quest then t:AddLine(DFUI.L("装等").."  "..level,.98,.82,.48)
+                else add(t,"装备等级",level,self:Color(q)) end
+            end
         end
         local effect,stone=self:Effect(link)
         if effect and not lines[effect] then
             add(t,stone and "附魔 / 宝石效果" or "附魔",effect,.42,1,.55)
         end
         if limit and limit>1 then add(t,"堆叠上限",limit) end
-        add(t,"物品 ID",id,.7,.76,.85)
+        if quest then t:AddLine(idLine,.98,.82,.48)
+        else add(t,"物品 ID",id,.7,.76,.85) end
     end
     local groups=uses and self.uses[id]
     if groups then

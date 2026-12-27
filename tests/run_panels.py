@@ -134,7 +134,7 @@ def main():
             elif suite == "event_safety":
                 cmd = [lua, "tests/event_safety.lua", lang]
             elif suite == "questlog_native":
-                cmd = [lua, "tests/ui_questlog.lua", lang, stock / "QuestLogFrame.lua"]
+                cmd = [lua, "tests/ui_questlog.lua", lang, stock / "QuestLogFrame.lua", stock / "QuestFrame.lua"]
             elif suite == "recipetracker" and args.framexml:
                 cmd += ["Dragonflight.toc", stock / "QuestLogFrame.lua"]
             elif suite == "merchant" and args.framexml:

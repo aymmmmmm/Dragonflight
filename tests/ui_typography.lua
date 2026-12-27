@@ -693,6 +693,10 @@ do
     local function known(color)
         for _,c in ipairs(style.palette) do if c==color then return true end end
     end
+    for key,rgb in pairs({rewardTitle={.902,.788,.671},previewTitle={.91,.86,.73},previewNote={.86,.81,.71}}) do
+        local c=style[key]
+        assert(known(c) and c[1]==rgb[1] and c[2]==rgb[2] and c[3]==rgb[3],key)
+    end
     local function same(fs,c)
         return fs.color[1]==c[1] and fs.color[2]==c[2] and fs.color[3]==c[3]
     end

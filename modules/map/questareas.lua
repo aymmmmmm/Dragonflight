@@ -46,10 +46,10 @@ function N:QuestBadge(parent,size)
 end
 
 -- 3×3 邻域的 512 种二次样条拼片，采样端点位于像素中心，避免相邻图块串色。
-function N:QuestAreaTile(t,m,lit)
-    if t.mask==m and t.lit==lit then return end
-    t.mask,t.lit=m,lit
-    t:SetAlpha(lit and 1 or .78)
+function N:QuestAreaTile(t,m,lit,dim)
+    if t.mask==m and t.lit==lit and t.dim==dim then return end
+    t.mask,t.lit,t.dim=m,lit,dim
+    t:SetAlpha(dim and .22 or lit and 1 or .78)
     local x=math.mod(m,32)*16+1.5
     local y=math.floor(m/32)*16+1.5+(lit and 256 or 0)
     t:SetTexCoord(x/512,(x+13)/512,y/512,(y+13)/512)
@@ -175,7 +175,7 @@ function N:MapQuestAreas(button,side)
                 b.lit=lit
                 for i=b.tileFirst,b.tileLast do
                     local t=region.tiles[i]
-                    N:QuestAreaTile(t,t.mask,lit)
+                    N:QuestAreaTile(t,t.mask,lit,layer.detailID and layer.detailID~=id and not focused)
                 end
             end
             if lit then region.lit=true end
@@ -213,6 +213,18 @@ function N:MapQuestAreas(button,side)
         self.selected=id
         if prev then state(prev) end
         if id then state(id) end
+    end
+    -- 只弱化其他任务的自绘轮廓和编号，不改变 pfQuest 图钉的点击区域。
+    function layer:Detail(id)
+        if self.detailID==id then return end
+        self.detailID=id
+        for key,region in pairs(self.regions) do
+            for _,marker in ipairs(region.markers) do
+                marker:SetAlpha(id and id~=key and .42 or 1)
+                marker.lit=nil
+            end
+            state(key)
+        end
     end
     function layer:Hover(pin)
         local prior=hoverPin and P.Texture(hoverPin)
@@ -383,7 +395,11 @@ function N:MapQuestAreas(button,side)
         end
         sets,questPins=nil,nil
         focus=nil
+        local detailID=self.detailID
+        self.detailID=nil
+        for i=1,count do badges[i]:SetAlpha(1) end
         if self.selected then state(self.selected) end
+        if detailID then self:Detail(detailID) end
         highlight()
     end
     return layer

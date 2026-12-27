@@ -75,6 +75,17 @@ function N:JournalIDs()
     return lookup
 end
 
+-- 日志和地图各自保留上次绘制的快照。只比较内容，包含任务被移除的情况。
+function N:ChangedJournalIDs(old)
+    local lookup=self:JournalIDs()
+    for i,name in pairs(lookup.names) do
+        if old[i]~=lookup[i] or old.names[i]~=name then return lookup end
+    end
+    for i in pairs(old.names) do
+        if not lookup[i] then return lookup end
+    end
+end
+
 function N.JournalID(index,name,lookup)
     if lookup then return lookup.names[index]==name and lookup[index] or nil end
     for id,q in pairs(P.Log() or empty) do
@@ -254,7 +265,7 @@ function P.Offer(id,meta,pins)
     if (tab(pfQuest_history) and pfQuest_history[id]) or (P.Log() or empty)[id]
         or type(meta.quest)~="string" then return end
     local detail=type(meta.description)=="string" and meta.description or meta.spawn
-    return {id=id,name=meta.quest,level=tonumber(meta.qlvl) or 0,
+    return {id=id,name=meta.quest,level=tonumber(meta.qlvl) or 0,minLevel=idOf(meta.qmin),
         detail=type(detail)=="string" and detail or nil,pinned=pins}
 end
 
@@ -279,6 +290,12 @@ function P.Click(key)
     local b=P.Button(key)
     local ok=pcall(b.Click,b)
     return ok
+end
+
+-- 原生 QUEST_LOG_UPDATE 早于 pfQuest 的延迟扫描。pfQuest 每轮交换两张表，
+-- 即使内容不变也会换表，不能用表地址判断任务序号是否变化。
+function P.BindJournal(refresh)
+    if method(pfQuest,"UpdateQuestlog") then N:After(pfQuest,"UpdateQuestlog",refresh) end
 end
 
 function P.BindMap(focus,refresh)
@@ -362,10 +379,10 @@ local function dbRow(kind,id,field)
     return rows and rows[id]
 end
 
--- 1.12 没有 GetQuestLogCompletionText。仅使用当前日志匹配到的唯一交付人或物件。
-function P.TurnIn(id)
+-- 接取和交付共用同一套名称解析。没有唯一人名或物件名时不猜测。
+local function endpoint(id,field)
     local quest=id and tab(dbRow("quests",id))
-    local ends=quest and tab(quest["end"])
+    local ends=quest and tab(quest[field])
     if not ends then return end
     local name
     for kind,targets in pairs(ends) do
@@ -379,6 +396,25 @@ function P.TurnIn(id)
         end
     end
     return name
+end
+function P.TurnIn(id) return endpoint(id,"end") end
+function P.Giver(id) return endpoint(id,"start") end
+
+-- 只显示当前地图实际发布的接取点。多个不同位置不擅自选取其中一个。
+function P.OfferLocation(q)
+    local x,y
+    for _,pin in ipairs(q.pinned or empty) do
+        for _,id,m in P.Nodes(pin) do
+            if id==q.id and (m.QTYPE=="NPC_START" or m.QTYPE=="OBJECT_START") then
+                local a,b=tonumber(m.x),tonumber(m.y)
+                if a and b and a>=0 and a<=100 and b>=0 and b<=100 then
+                    if x and (x~=a or y~=b) then return end
+                    x,y=a,b
+                end
+            end
+        end
+    end
+    if x then return format("%.1f, %.1f",x,y) end
 end
 local function objectiveName(goal)
     local pattern=goal.kind=="monster" and QUEST_MONSTERS_KILLED or goal.kind=="item" and QUEST_OBJECTS_FOUND

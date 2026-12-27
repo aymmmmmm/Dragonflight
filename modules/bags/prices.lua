@@ -84,7 +84,7 @@ local function install(tip,key,resolve)
         if not ok or type(link)~="string" then DFUI.ItemCompare:Capture(t) return end
         DFUI.ItemCompare:Capture(t,link,key,a,b)
         local before=t:NumLines()
-        DFUI.ItemInfo:Append(t,link)
+        DFUI.ItemInfo:Append(t,link,key)
         if t:NumLines()>before and t:IsShown() then t:Show() end
         if not prices or not N:On(9) then return end
         local _,_,id=string.find(link,"item:(%d+)")

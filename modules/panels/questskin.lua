@@ -14,6 +14,41 @@ function DFUI.SetQuestBookIcon(icon)
     icon:SetHeight(60)
 end
 
+function DFUI.StyleQuestItem(item)
+    local icon = getglobal(item:GetName() .. "IconTexture")
+    if not icon or item.dfQuestRim then return end
+    -- 两列共用原生 UI-QuestItemNameFrame，保留客户端不可用时给底板和图标的红色。
+    -- 原生按前一格右沿 +1、上行底沿 +2 排版，额外的高度留在图标下方。
+    item:SetWidth(141)
+    item:SetHeight(45)
+    DFUI.ItemArt.Icon(icon)
+    icon:ClearAllPoints()
+    icon:SetPoint("TOPLEFT", item, "TOPLEFT", 2, -2)
+    icon:SetWidth(35)
+    icon:SetHeight(35)
+    local rim = item:CreateTexture(nil, "BORDER")
+    item.dfQuestRim = rim
+    DFUI.ItemArt.FitBorder(rim, icon, 35)
+    DFUI.ItemArt.Border(rim, 1)
+    local plate = getglobal(item:GetName() .. "NameFrame")
+    if plate then
+        -- 两张贴图的实线中心分别在 11.5、51.5 和 13.5、49.5。
+        -- 品质框采样第 12 到 52 像素。让底板的实线落在相同高度，保留两端阴影。
+        local span = 40 * (51.5 - 11.5) / (49.5 - 13.5)
+        local top = 11.5 - (13.5 - 12) * span / 40
+        plate:SetTexCoord(0, 1, top/64, (top + span)/64)
+        plate:SetWidth(119)
+        plate:SetHeight(rim:GetHeight())
+        plate:ClearAllPoints()
+        plate:SetPoint("LEFT", rim, "RIGHT", -12.5, 0)
+    end
+    local label = getglobal(item:GetName() .. "Name")
+    if label then
+        label:SetWidth(89)
+        DFUI.Typography.Apply(label, "rowMain")
+    end
+end
+
 -- 原生物品与法术共用奖励格，法术分支不重置物品的红色和选择状态。
 function DFUI.ResetQuestSpellArt(state)
     for i = 1, MAX_NUM_ITEMS or 10 do
