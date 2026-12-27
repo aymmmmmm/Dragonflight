@@ -274,6 +274,11 @@ end
 function skin.WindowButton(b,name)
     b:SetWidth(18) b:SetHeight(19)
     b.text:Hide()
+    -- 图标按钮不显示文字，保留完整操作名，避免沿用创建时的截断标题。
+    if b.text.dfClipped and b.text:GetText()==b.text.dfClipped then
+        b.text:SetText(b.text.dfFullCaption)
+    end
+    b.text.dfClipped,b.text.dfFullCaption=nil,nil
     b:SetNormalTexture(art..name)
     b:SetPushedTexture(art..name.."-pressed")
     b.dfHighlight:ClearAllPoints()

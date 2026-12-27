@@ -3389,6 +3389,7 @@ do
         GetContainerItemInfo=function() return "Icon",nil end
         send(box,"BAG_UPDATE") tick(box,.1)
         assert(box.lines[1].count.content=="?/7" and string.find(summary.text:GetText(),"待确认",1,true))
+        assert(box.lines[1].content~="" and box.lines[1].content~="…")
         GetContainerItemInfo=old
         send(box,"BAG_UPDATE") tick(box,.1)
         assert(box.items[1].have==6 and submits==0)
@@ -3414,6 +3415,7 @@ do
         box:Render()
         assert(row.count.content=="1200" and row.count.fontSize==10)
         assert(line.content~=item.name and line.count.content=="6/1200" and line.status.content=="缺 1194")
+        assert(line.content~="" and line.content~="…")
         assert(line.status.width>=60 and line.status.r>line.status.g and line.nameHit:IsVisible())
         call(line.nameHit,"OnEnter")
         assert(GameTooltip:IsOwned(line.nameHit) and GameTooltip.content==item.name)
@@ -3452,7 +3454,10 @@ do
     pin(4,1)
     assert(box.lines[1].status.width==box.lines[3].status.width and box.lines[3].status.width>=58)
     assert(box.help:IsVisible() and string.find(box.help.body,"Shift") and string.find(box.status.content,"待确认"))
-    assert(box.items[3].unknown and box.lines[3].status.content=="库存待确认" and box.lines[3].count.content=="?/"..box.items[3].need)
+    local stock="库存待确认"
+    if DFUI.MeasureWidth(stock,box.lines[3].status)+8+box.lines[3].count.width>210 then stock="待确认" end
+    assert(box.items[3].unknown and box.lines[3].status.content==stock and box.lines[3].count.content=="?/"..box.items[3].need)
+    assert(box.lines[3].content~="" and box.lines[3].content~="…")
     call(box.buttons[3].remove,"OnClick")
     assert(table.getn(box.items)==1 and box.items[1].need==12)
     assert(box.lines[3].status.content=="" and not box.lines[3].statusBg:IsShown())

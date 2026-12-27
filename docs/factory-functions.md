@@ -126,17 +126,15 @@ function CreateStatusBar(parent, width, height, animConfig)
 ### 3.5 DFUI.TruncateToWidth / DFUI.MeasureWidth —— 文本测宽与截断
 
 ```lua
--- core/tools.lua:1036
+-- core/tools.lua
 function DFUI.TruncateToWidth(text, maxW, font)
--- core/tools.lua:1072
-function DFUI.MeasureWidth(text, font)
+function DFUI.MeasureWidth(text, font, size, flags)
 ```
 
-- 1.12 无原生省略号截断，靠**隐藏 FontString 实测 `GetStringWidth`**（`dfuiGetMeasureFS`，`:1024-1033`，按 font 缓存测量 FontString，缺省 `GameFontNormalSmall`）。
-- 截断按 **UTF-8 字符边界**逐字符步进（lead byte：≥240→4 字节、≥224→3 字节即中文 BMP、≥192→2 字节，`:1056-1058`）；预算 = `maxW - 省略号宽`。
-- 省略号优先单字符 `…`（U+2026），若字体缺字形（测宽 0）退回三点 `...`（`:1046-1049`）。
-- 结果缓存 `truncCache`（key=`text\1maxW\1font`，`:1035-1044`），切 tab / 列表反复刷新可跳过整个逐字符循环。
-- `MeasureWidth` 复用同一测量 FontString，颜色码 `|cff..|r` 不计宽（`:1072-1077`）；典型用于给可变后缀（如 status 列）预留宽度。
+- 两个函数共用隐藏的 FontString，通过 `GetStringWidth` 测宽。优先传入实际标签，缺省使用界面正文字体和字号。宽度按 UI 单位计算。
+- 全文放得下时原样返回。超宽时按 UTF-8 字符边界步进，闭合颜色码，连同省略号一起测宽。单字符 `…` 测宽为零时改用 `...`。
+- 若首字和省略号放不下，保留能放下的完整首字。连首字也放不下时返回空串。布局应优先给主要信息留宽，原文另存供悬停提示使用。
+- `truncCache` 按原文、宽度和字体参数缓存结果，最多保留 2048 项。
 
 ### 3.6 FormatNumber —— 数字缩写
 

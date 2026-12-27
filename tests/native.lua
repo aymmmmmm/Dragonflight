@@ -1435,10 +1435,20 @@ do
     area="Durotar"
     DFUI.tempDB.WorldMap.markers=true
     render()
+    local tinted,previousTint={},{}
+    local function tint(self,r,g,b)
+        if r==1 and g==1 and b==1 then tinted[self]=nil else tinted[self]=true end
+    end
+    for i=begin+1,built do
+        previousTint[i]=rawget(frames[i],"SetVertexColor")
+        frames[i].SetVertexColor=tint
+    end
     watch:GetScript("OnUpdate")()
     assert(tip:IsShown() and strfind(tip.line,row[1],1,true),"missing exploration marker tooltip")
+    assert(tip.owner==mapHost.exploreOwner and next(tinted))
     num=1 render()
-    assert(not tip:IsShown())
+    assert(not tip:IsShown() and not next(tinted))
+    for i=begin+1,built do frames[i].SetVertexColor=previousTint[i] end
     local oldOverlay,writes=GetMapOverlayInfo,0
     for i=begin+1,built do
         frames[i].SetTexCoord=function() writes=writes+1 end

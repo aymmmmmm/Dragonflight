@@ -56,17 +56,25 @@ DFUI:NewMod("WorldMap", 6, function()
         end
     end
 
-    -- pfQuest 和原生队友共用 WorldMapTooltip。SetOwner 和原生缩放可能重置层级。
-    local function styleQuestPins(frame)
+    -- 探索点和任务点共用底色与层级，只有任务点联动任务日志。
+    local function styleMapPins(frame)
         local tip = WorldMapTooltip
-        if not tip or not P.HasHover() then return end
+        if not tip then return end
         local shade = tip:CreateTexture(nil, "BACKGROUND")
         shade:SetTexture(.035, .029, .022, 1)
         shade:SetPoint("TOPLEFT", tip, "TOPLEFT", 5, -5)
         shade:SetPoint("BOTTOMRIGHT", tip, "BOTTOMRIGHT", -5, 5)
         shade:Hide()
 
-        local pin, priorStrata, priorLevel, areaAlpha
+        local pin, questPin, priorStrata, priorLevel, areaAlpha
+        local function exploration(owner)
+            if not owner then return false end
+            if owner==frame.exploreOwner then return true end
+            -- ShaguTweaks-extras 接管探索时，只匹配详情层的探索放大镜。
+            return type(owner.tex)=="table" and owner.tex.GetTexture and owner.GetParent
+                and owner:GetParent()==WorldMapDetailFrame and DFUI.Tweaks:MapRevealControl()
+                and owner.tex:GetTexture()=="Interface\\WorldMap\\WorldMap-MagnifyingGlass"
+        end
         local area = WorldMapFrameAreaFrame
         local function raise()
             if not pin then return end
@@ -83,10 +91,12 @@ DFUI:NewMod("WorldMap", 6, function()
             if area and areaAlpha then area:SetAlpha(areaAlpha) end
             if priorStrata and tip:GetFrameStrata() ~= priorStrata then tip:SetFrameStrata(priorStrata) end
             if tip:GetFrameLevel() ~= priorLevel then tip:SetFrameLevel(priorLevel) end
-            if frame.journal then frame.journal:PinHover(nil) end
+            if questPin and frame.journal then frame.journal:PinHover(nil) end
+            questPin = nil
         end
         DFUI.Tweaks:After(tip, "SetOwner", function(_, owner)
-            if not P.TooltipOwner(owner) then
+            local quest = P.TooltipOwner(owner)
+            if not quest and not exploration(owner) then
                 release()
                 return
             end
@@ -98,7 +108,8 @@ DFUI:NewMod("WorldMap", 6, function()
             pin = owner
             raise()
             shade:Show()
-            if frame.journal then frame.journal:PinHover(owner) end
+            if frame.journal and (quest or questPin) then frame.journal:PinHover(quest and owner or nil) end
+            questPin = quest
         end)
         HookScript(tip, "OnShow", raise)
         HookScript(tip, "OnHide", release)
@@ -235,7 +246,7 @@ DFUI:NewMod("WorldMap", 6, function()
 
         DFUI.Tweaks:MapLayers(frame,window)
         DFUI.Tweaks:MapTools(frame)
-        styleQuestPins(frame)
+        styleMapPins(frame)
     end
     DFUI.Tweaks:Login(ApplyWorldMapSkin)
 end)

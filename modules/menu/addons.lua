@@ -71,7 +71,14 @@ DFUI:NewMod("Addons", 1, function()
         self.frame = frame
         frame:Hide()
         frame.dfSettingsRoot = true
-        frame:SetWidth(600)
+        -- 按最小可读字号预留完整状态，保持插件、作者、版本列和滚动条间距。
+        local font=DFUI.tools.GUIFont()
+        local status=columns[4]
+        for _,key in ipairs({"已启用，尚未加载","已禁用，仍在运行","重载后启用","重载后禁用","已加载","已禁用"}) do
+            status.width=math.max(status.width,math.ceil(DFUI.MeasureWidth(key,font,11,"")))
+        end
+        self.WIDTH=status.x+status.width
+        frame:SetWidth(self.WIDTH+56)
         frame:SetHeight(510)
         frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
         frame:SetFrameStrata("DIALOG")
@@ -89,7 +96,8 @@ DFUI:NewMod("Addons", 1, function()
         closeBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -2)
         closeBtn:SetScript("OnClick", function() frame:Hide() end)
 
-        self.reloadBtn = DFUI.tools.CreateButton(frame, "重载界面", 110, 25, true, gold)
+        local reloadWidth=math.max(110,math.ceil(DFUI.MeasureWidth("重载界面",font,10,""))+12)
+        self.reloadBtn = DFUI.tools.CreateButton(frame, "重载界面", reloadWidth, 25, true, gold)
         skin.Button(self.reloadBtn, true, true)
         self.reloadBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 9)
         self.reloadBtn:SetScript("OnClick", function() ReloadUI() end)

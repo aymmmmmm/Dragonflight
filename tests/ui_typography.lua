@@ -175,7 +175,31 @@ for _,v in ipairs({"小明","小明哥","Fireball"}) do assert(env.AbbreviateNam
 assert(DFUI.TruncateToWidth("小明哥ABC",30,fs)=="小明…")
 fs:SetFont(early.font,15,"")
 assert(DFUI.TruncateToWidth("小明哥ABC",30,fs)=="小…")
-assert(DFUI.TruncateToWidth("小明哥",0,fs)=="" and DFUI.TruncateToWidth("ABC",10,fs)=="")
+assert(DFUI.TruncateToWidth("小明哥",0,fs)=="" and DFUI.TruncateToWidth("ABC",10,fs)=="A")
+do
+    local original=methods.GetStringWidth
+    function methods:GetStringWidth()
+        local text=self.text
+        self.text=string.gsub(string.gsub(text,"|c%x%x%x%x%x%x%x%x",""),"|r","")
+        local w=original(self)
+        self.text=text
+        return w+4
+    end
+    fs:SetFont("OutlineProbe",13,"OUTLINE")
+    for _,name in ipairs({"东部王国","銀松森林","별빛마을","Étoile","Алексей","Quest"}) do
+        local _,_,first=string.find(name,"^(.[\128-\191]*)")
+        local w=DFUI.MeasureWidth(first,fs)
+        assert(DFUI.TruncateToWidth(name,w-1,fs)=="")
+        assert(DFUI.TruncateToWidth(name,w,fs)==first)
+        local limit=DFUI.MeasureWidth(first.."…",fs)
+        local short=DFUI.TruncateToWidth(name,limit,fs)
+        assert(short==first.."…")
+    end
+    assert(DFUI.TruncateToWidth("|cff00ff00银松森林|r",30,fs)=="|cff00ff00银|r…")
+    assert(DFUI.TruncateToWidth("银松森林",30,fs)=="银…")
+    assert(DFUI.TruncateToWidth("银松森林",56,fs)=="银松森林")
+    methods.GetStringWidth=original
+end
 log("PASS: font coverage, late creation, switching, UTF-8 truncation and font-size cache")
 do
     local style=DFUI.Typography

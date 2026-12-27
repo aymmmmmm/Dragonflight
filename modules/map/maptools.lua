@@ -757,13 +757,17 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         local labels={"世界"}
         if level>=2 then labels[2]=({GetMapContinents()})[c] or "大陆" end
         if level==3 then labels[3]=({GetMapZones(c)})[z] or "区域" end
-        -- 小窗收起侧栏时按钮回到工具条。优先留出当前区域，再按空间保留上级。
-        local first=1
-        while first<level and space<38+52*(level-first) do first=first+1 end
-        -- 原图末尾也有箭头。极窄窗口隐藏装饰，优先保留当前区域名。
-        local available=space-14*(level-first)
-        local tail=rail and available>=38*(level-first+1)+14
-        if tail then available=available-14 end
+        -- 先为当前地名留出全宽，再从近到远保留能完整显示的上级。
+        local widths,first,used={},level,0
+        for i=level,1,-1 do
+            local w=math.max(38,math.ceil(DFUI.MeasureWidth(labels[i],crumbs[i].label))+10)
+            if i<level and used+14+w>space then break end
+            first=i
+            widths[i]=math.min(space,w)
+            used=used+widths[i]+(i<level and 14 or 0)
+        end
+        local tail=rail and space-used>=14
+        local spare=space-used-(tail and 14 or 0)
         -- 导航底槽延伸至地图右沿，侧栏开合不改变工具条的鼠标范围。
         if rail then rail:SetWidth(width-shift) end
         for i,b in ipairs(crumbs) do
@@ -771,23 +775,22 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
                 b:ClearAllPoints()
                 if i==first then b:SetPoint("LEFT",path,"LEFT",0,0)
                 else b:SetPoint("LEFT",crumbs[i-1],"RIGHT",14,0) end
-                -- 前两段尾部已经有分隔符留白，避免重复计入按钮的内边距。
-                local padding=i==1 and 10 or i==2 and 14 or 16
+                -- 仅用剩余宽度补足原版箭头留白和常规模式的按钮宽度。
+                local w=widths[i]
+                local padding=(i==1 and 10 or i==2 and 14 or 16)+(rail and 10 or 0)
+                local minimum=rail and not compact and (i==1 and 66 or 104) or 38
+                local extra=math.min(spare,math.max(padding-10,minimum-w))
+                spare=spare-extra
                 if rail then
                     if i<level or tail then b.navArrow:Show() else b.navArrow:Hide() end
-                    padding=math.min(padding+10,math.max(10,math.floor(available/(level-i+1))-28))
                 end
-                local w=DFUI.MeasureWidth(labels[i],T.face,T.body,"OUTLINE")+padding
-                local minimum=rail and not compact and (i==1 and 66 or 104) or 38
-                w=math.min(math.max(minimum,w),math.floor(available/(level-i+1)))
                 b.continent=i==1 and 0 or c
-                fitLabel(b,labels[i],w,padding)
+                fitLabel(b,labels[i],w+extra,10)
                 b:SetEnabledDF(i<level)
                 b:Show()
                 if seps[i] then
                     if i==first then seps[i]:Hide() else seps[i]:Show() end
                 end
-                available=available-w
             else
                 b:Hide()
                 if seps[i] then seps[i]:Hide() end

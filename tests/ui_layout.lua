@@ -738,6 +738,25 @@ do
     assert(WorldMapTooltip:GetFrameLevel()>121)
     WorldMapTooltip:SetOwner(pin,"ANCHOR_LEFT")
     assert(shade:IsShown() and WorldMapTooltip.owner==pin and WorldMapTooltip.anchor=="ANCHOR_LEFT")
+    do
+        local owner=assert(DFUI_WorldMapBg.exploreOwner)
+        local journal=DFUI_WorldMapBg.journal
+        local last=pin
+        DFUI_WorldMapBg.journal={PinHover=function(_,v) last=v end}
+        WorldMapTooltip:SetOwner(owner,"ANCHOR_CURSOR")
+        assert(not last and shade:IsShown() and WorldMapTooltip:GetFrameStrata()=="TOOLTIP")
+        WorldMapTooltip:SetOwner(pin,"ANCHOR_LEFT")
+        assert(last==pin and shade:IsShown())
+        fire(WorldMapTooltip,"OnHide")
+        local saved=pfMap
+        pfMap=nil
+        WorldMapTooltip:SetOwner(owner,"ANCHOR_CURSOR")
+        fire(WorldMapTooltip,"OnShow")
+        assert(not last and shade:IsShown() and WorldMapTooltip:GetFrameLevel()>20)
+        near(area:GetAlpha(),0)
+        pfMap=saved
+        DFUI_WorldMapBg.journal=journal
+    end
     WorldMapTooltip:SetOwner(WorldMapButton,"ANCHOR_CURSOR")
     near(area:GetAlpha(),.72)
     assert(WorldMapTooltip:GetFrameStrata()=="FULLSCREEN" and WorldMapTooltip:GetFrameLevel()==2)
@@ -1938,6 +1957,27 @@ do
         fire(drop,"OnShow")
         assert(btn:GetWidth()==146 and fs.justify=="CENTER" and fs:GetText()=="Tracked quests")
         assert(btn:GetScript("OnClick")==noop and skin==drop._dfMapSkin)
+        do
+            local gc,gz,oldC,oldZ,scale=GetMapContinents,GetMapZones,continent,zone,host:GetScale()
+            GetMapContinents=function() return "东部王国" end
+            GetMapZones=function() return "希尔斯布莱德丘陵" end
+            continent,zone=1,1
+            host:SetScale(.4/.7)
+            fire(drop,"OnShow")
+            local current,used=nil,0
+            for _,f in ipairs(created) do
+                if f.parent==DFUI_WorldMapCrumb and f.kind=="Button" and f:IsShown() then
+                    used=used+f.w+(f.navArrow:IsShown() and 14 or 0)
+                    assert(not f.fullName and f.label:GetText()~="…")
+                    if f.dfDisabled then current=f.label:GetText() end
+                end
+            end
+            assert(current=="希尔斯布莱德丘陵" and used<=DFUI_WorldMapCrumb.w)
+            GetMapContinents,GetMapZones,continent,zone=gc,gz,oldC,oldZ
+            host:SetScale(scale)
+            fire(drop,"OnShow")
+            log("PASS: compact navigation prioritizes the complete zone name")
+        end
         fire(btn,"OnEnter") fire(btn,"OnMouseDown") fire(btn,"OnMouseUp") fire(btn,"OnLeave")
         local oldScreen,oldScale=DFUI.GetScreenSizeFor,db.windowScale
         local oldWindow,oldToggle,oldSpecial=db.windowed,ToggleWorldMap,UISpecialFrames

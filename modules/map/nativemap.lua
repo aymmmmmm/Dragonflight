@@ -219,12 +219,21 @@ end
 
 local pool,markers={},{}
 local drawn,paths=nil,{}
-local hoverOwner,hoverLabel
+local hoverOwner,hoverMarker
+local function highlightMarker(mark,lit)
+    -- 沿原探索图块的透明边缘着色，不在任务点上方增设鼠标热区。
+    for i=mark.firstTile,mark.lastTile do
+        local t=pool[i]
+        t:SetVertexColor(lit and .55 or 1,lit and .82 or 1,1)
+        t:SetAlpha(lit and 1 or .72)
+    end
+end
 local function leaveMarker()
     if hoverOwner and WorldMapTooltip and WorldMapTooltip:IsOwned(hoverOwner) then
         WorldMapTooltip:Hide()
     end
-    hoverOwner,hoverLabel=nil,nil
+    if hoverMarker then highlightMarker(hoverMarker,false) end
+    hoverOwner,hoverMarker=nil,nil
 end
 -- Hit-test the existing textures without placing mouse-enabled frames over quest pins.
 local function checkMarker(owner)
@@ -238,8 +247,10 @@ local function checkMarker(owner)
     x,y=x/scale-left,top-y/scale
     for _,mark in ipairs(markers) do
         if math.abs(mark.x-x)<=8 and math.abs(mark.y-y)<=8 then
-            if hoverLabel==mark.label and tip:IsShown() then return end
-            hoverOwner,hoverLabel=owner,mark.label
+            if hoverMarker==mark and tip:IsShown() then return end
+            if hoverMarker then highlightMarker(hoverMarker,false) end
+            hoverOwner,hoverMarker=owner,mark
+            highlightMarker(mark,true)
             tip:SetOwner(owner,"ANCHOR_CURSOR")
             tip:ClearLines()
             tip:AddLine(GetLocale()=="zhCN" and "探索点" or "Exploration Point",.3,1,.8)
@@ -349,7 +360,7 @@ local function reveal(explore)
     -- patch-9 的边缘 BLP 最小为 8 像素，普通客户端为 16。
     local modern=rows==turtle
     local minimum=modern and 8 or 16
-    local function tile(path,x,y,w,h,marker)
+    local function tile(path,x,y,w,h,marker,firstTile)
         used=used+1
         local t=pool[used]
         if not t then
@@ -362,8 +373,10 @@ local function reveal(explore)
         t:SetTexture(path)
         t:SetTexCoord(0,fraction(w,minimum),0,fraction(h,minimum))
         t:SetDrawLayer(marker and "OVERLAY" or "ARTWORK")
+        t.label=marker
         if marker then
-            t.x,t.y,t.label=x+w/2,y+h/2,marker
+            t.x,t.y=x+w/2,y+h/2
+            t.firstTile,t.lastTile=firstTile,used-1
             table.insert(markers,t)
         end
         t:SetAlpha(marker and 1 or .72)
@@ -379,7 +392,7 @@ local function reveal(explore)
                 if zone=="Tirisfal" and asset=="BRIGHTWATERLAKE" and x==587 then x=584 end
                 if zone=="Silverpine" and asset=="BERENSPERIL" and y==417 then y=415 end
             end
-            local n=0
+            local n,firstTile=0,used+1
             for dy=0,h-1,256 do
                 for dx=0,w-1,256 do
                     n=n+1
@@ -389,7 +402,7 @@ local function reveal(explore)
                 if modern and math.mod(w,256)==0 then n=n+1 end
             end
             if showMarkers then
-                tile("Interface\\WorldMap\\WorldMap-MagnifyingGlass",x+w/2-8,y+h/2-8,16,16,zone.." ("..asset..")")
+                tile("Interface\\WorldMap\\WorldMap-MagnifyingGlass",x+w/2-8,y+h/2-8,16,16,zone.." ("..asset..")",firstTile)
             end
         end
     end
@@ -822,6 +835,7 @@ function N:MapLayers(frame,window)
         end
     end)
     local f=CreateFrame("Frame",nil,b)
+    frame.exploreOwner=f
     f:SetAllPoints(b)
     f:SetFrameLevel(b:GetFrameLevel()+5)
     local bar=self:MapFooter(frame)

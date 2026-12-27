@@ -1960,7 +1960,7 @@ end
 -- ============================================================
 -- 1.12 无原生省略号截断。手动按 UTF-8 字符边界步进，用隐藏 FontString 测宽
 -- （复用本项目已验证的 FontString:GetStringWidth，参考 tradeskill.lua / loot.lua）。
--- text 渲染宽 ≤ maxW → 原样返回；否则截到「再加一字符就超 maxW−省略号宽」并接 …
+-- 对最终显示的整串测宽，避免重复计算描边和取整。极窄时优先保留可读字符。
 -- 客户端中文为 UTF-8（汉字 3 字节，lead byte 0xE0-0xEF）；font 缺省为界面字体的正文字号。
 local _dfuiMeasureFS = {}   -- 按 font 缓存测量 FontString（不同字体/字号宽度不同）
 local function dfuiGetMeasureFS(font, size, flags)
@@ -2002,27 +2002,32 @@ function DFUI.TruncateToWidth(text, maxW, font)
     -- 省略号：优先单字符 …（U+2026），字体缺字形(测宽 0)则退回三点 ...
     local ell = "…"
     fs:SetText(ell)
-    local ellW = fs:GetStringWidth() or 0
-    if ellW <= 0 then ell = "..."; fs:SetText(ell); ellW = fs:GetStringWidth() or 0 end
-    local budget = maxW - ellW
-    if budget <= 0 then
-        truncCache[key] = budget == 0 and ell or ""
-        return truncCache[key]
-    end
-    local out, i, n = "", 1, string.len(text)
+    if (fs:GetStringWidth() or 0) <= 0 then ell = "..." end
+    local result, i, n, reset = "", 1, string.len(text), ""
     while i <= n do
         local b = string.byte(text, i)
-        local clen = 1                          -- UTF-8 lead byte → 字符字节数
-        if     b >= 240 then clen = 4
-        elseif b >= 224 then clen = 3           -- 中文 BMP
-        elseif b >= 192 then clen = 2 end
-        local ch = string.sub(text, i, i + clen - 1)
-        fs:SetText(out .. ch)
-        if (fs:GetStringWidth() or 0) > budget then break end
-        out = out .. ch
-        i = i + clen
+        local pair = b == 124 and string.sub(text,i,i+1)
+        if pair == "|c" and string.find(string.sub(text,i+2,i+9),"^%x%x%x%x%x%x%x%x$") then
+            reset, i = "|r", i+10
+        elseif pair == "|r" then
+            reset, i = "", i+2
+        else
+            i = i + (pair == "||" and 2 or b >= 240 and 4 or b >= 224 and 3 or b >= 192 and 2 or 1)
+            if b > 32 then
+                local prefix = string.sub(text,1,i-1)..reset
+                local candidate = prefix..ell
+                fs:SetText(candidate)
+                if (fs:GetStringWidth() or 0) > maxW then
+                    if result ~= "" then break end
+                    -- 延用团队窄格的首字策略，保留可辨认的完整字符。
+                    fs:SetText(prefix)
+                    if (fs:GetStringWidth() or 0) <= maxW then result=prefix end
+                    break
+                end
+                result = candidate
+            end
+        end
     end
-    local result = (out == "") and ell or (out .. ell)
     truncCache[key] = result
     return result
 end

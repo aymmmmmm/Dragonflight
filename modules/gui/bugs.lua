@@ -302,7 +302,9 @@ DFUI:NewMod("Gui-bugs", 5, function()
             end
         end)
 
-        local buffs=DFUI.tools.CreateButton(self.toolbarFrame,"增益检查",116,22,true)
+        -- 最后一项可使用右侧空位，给长译名留出最小可读字号的宽度。
+        local buffWidth=math.ceil(DFUI.MeasureWidth("增益检查",T.GUIFont(),10,""))+12
+        local buffs=DFUI.tools.CreateButton(self.toolbarFrame,"增益检查",math.min(280,math.max(116,buffWidth)),22,true)
         buffs:SetPoint("TOPLEFT",self.toolbarFrame,"TOPLEFT",356,ROW2_Y)
         buffs:SetScript("OnClick",buffCheck)
         T.GradientLine(self.toolbarFrame, "BOTTOM", -5)

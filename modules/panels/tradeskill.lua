@@ -2086,7 +2086,9 @@ DFUI:NewMod("TradeSkill", 5, function()
                 heading:SetText(sectionTitle("材料合计",self.offset,m,capacity))
                 -- 标题和数值共用列宽。先量整页，再按剩余宽度截断材料名。
                 local statusWidth = math.max(48,DFUI.MeasureWidth("状态",statusTitle)+8)
-                local countWidth = math.max(60,DFUI.MeasureWidth("已有/需要",countTitle)+4)
+                -- 两列已有独立间距，标题不再额外挤占材料名。长状态优先用短译文。
+                local countWidth = math.max(60,math.ceil(DFUI.MeasureWidth("已有/需要",countTitle)))
+                local columns = inner-24-12-8
                 for i, line in ipairs(self.lines) do
                     local item = self.items[self.offset+i]
                     if item then
@@ -2098,6 +2100,9 @@ DFUI:NewMod("TradeSkill", 5, function()
                         local status
                         if item.unknown then
                             status = "库存待确认"
+                            if DFUI.MeasureWidth(status,line.status)+8+countWidth>columns-60 then
+                                status="待确认"
+                            end
                             line.status:SetTextColor(.78, .74, .65)
                             line.statusBg:SetTexture(.22,.17,.09,.65)
                         elseif item.need > item.have then
@@ -2125,7 +2130,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 end
                 statusTitle:SetWidth(statusWidth)
                 countTitle:SetWidth(countWidth)
-                local nameWidth = math.max(1,inner-24-statusWidth-countWidth-12-8)
+                local nameWidth = math.max(1,columns-statusWidth-countWidth)
                 for i, line in ipairs(self.lines) do
                     local item, hit = self.items[self.offset+i], line.nameHit
                     line.status:SetWidth(statusWidth)
