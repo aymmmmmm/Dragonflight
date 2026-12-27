@@ -5,6 +5,7 @@ local T = {
     -- 载入前先用随附的含中文字体，不依赖客户端或汉化包的字体文件。
     face = GetFontPath and GetFontPath("BigNoodleTitling") or DFUI_FONT_PATHS.BigNoodleTitling,
     -- 写死的文字颜色只能取 T.palette 中的值，tests/ui_typography.lua 会检查源码。
+    rollCount = {1, .886, .596}, legendary = {1, .5, 0},
     gold = {1, .82, 0}, selected = {1, .82, .24},
     white = {1, 1, 1}, disabled = {.5, .5, .5}, hint = {.78, .74, .65},
     pale = {1, .83, .42}, warm = {1, .96, .86}, soft = {.93, .88, .76},
@@ -21,7 +22,7 @@ local T = {
 }
 DFUI.Typography = T
 T.palette = {T.gold, T.selected, T.white, T.disabled, T.hint, T.pale, T.warm, T.soft,
-    T.light, T.ink, T.black, T.red, T.orange, T.green, T.blue, T.moss, T.crimson}
+    T.light, T.ink, T.black, T.red, T.orange, T.green, T.blue, T.moss, T.crimson, T.rollCount, T.legendary}
 T.roles = {T.small, T.secondary, T.dense, T.body, T.section, T.title}
 
 function T.Sync()

@@ -458,9 +458,12 @@ do
         now=now+100
         local from=count()+1
         DFUI.InitLootRoll()
+        GetLootRollItemInfo=function() return "texture","测试剑",1,2,false end
+        GetLootRollItemLink=function() return link end
+        GetLootRollTimeLeft=function() return 20000 end
+        GroupLootFrame_OpenNewFrame(from,30000)
         local row=DFUIRollFrame1
-        row.itemname="测试剑"
-        row:Show()
+        assert(row.round and row.rollID==from and row:IsShown())
         for _,message in ipairs({need,greed,pass,everyone}) do fire("CHAT_MSG_LOOT",message,from) end
         for _,button in ipairs({row.needBtn,row.greedBtn,row.passBtn}) do
             assert(button.count:GetText()==1,"统计人数 "..tostring(button.count:GetText()))
@@ -468,8 +471,10 @@ do
             GameTooltip.AddLine=function(_,text) table.insert(names,text) end
             call(button,"OnEnter")
             GameTooltip.AddLine=nil
-            assert(table.concat(names,",")=="鲍勃","玩家名 "..table.concat(names,","))
+            assert(table.getn(names)==2 and string.find(names[1],"/dfrolls",1,true) and names[2]=="鲍勃",
+                "玩家名 "..table.concat(names,","))
         end
+        DFUI.LootRoll:Cancel(from)
     end
     local item="%s|Hitem:%d:%d:%d:%d|h[%s]|h%s"
     local numbered="%2$s|Hitem:%3$d:%4$d:%5$d:%6$d|h[%7$s]|h%8$s"

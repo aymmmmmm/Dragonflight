@@ -60,6 +60,6 @@ DFUI.defaultFramePos = {
         point = "TOPRIGHT", ox = -100.4634437004625, oy = -265.9182158513565,
     },
     ["DFUIRollAnchor"] = {
-        point = "RIGHT", ox = -211.966123301062, oy = -19.25675484675151,
+        point = "BOTTOM", ox = 0, oy = 45,
     },
 }

@@ -461,6 +461,11 @@ media/tex/large/8.tga
 media/tex/large/9.tga
 media/tex/large/refresh.tga
 media/tex/large/rock.blp
+media/tex/loot/roll-bar.tga
+media/tex/loot/roll-buttons.tga
+media/tex/loot/roll-dice.tga
+media/tex/loot/roll-rings.tga
+media/tex/loot/roll-toast.tga
 media/tex/meter/arrow-down.tga
 media/tex/meter/arrow-hover.tga
 media/tex/meter/arrow-open.tga

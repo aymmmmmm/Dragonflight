@@ -167,6 +167,7 @@ modules\unit\focus.lua
 modules\xprep\xprep.lua
 modules\track\track.lua
 modules\loot\loot.lua
+data\roll_fonts.lua
 modules\loot\roll.lua
 modules\meter\model.lua
 modules\meter\log.lua

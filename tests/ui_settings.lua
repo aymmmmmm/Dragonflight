@@ -1850,9 +1850,19 @@ local function previewTests()
             rim("neutral",40)
             assert(not findTexture("slot_epic") and backgrounds()==2)
             P:Select("Loot",2)
-            rim("epic",44)
-            assert(backgrounds()==0 and findTexture("INV_Jewelry_Ring_15").previewW==40)
-            for j=1,P.nt do assert(P.textures[j].blend=="BLEND","bag glow leaked into roll preview") end
+            local ring=assert(findTexture("roll-rings.tga"))
+            assert(ring.previewW==42 and ring.uv[1]==279/1024 and ring.uv[3]==360/512)
+            assert(backgrounds()==0 and findTexture("INV_Jewelry_Ring_15").previewW==34)
+            local count=0
+            for j=1,P.nt do
+                local t=P.textures[j]
+                assert(t.blend=="BLEND","bag glow leaked into roll preview")
+                if t.path==DFUI.LootRoll.art.buttons then
+                    count=count+1
+                    assert(t.previewW==32 and t.previewH==32 and t.uv[2]-t.uv[1]==32/512)
+                end
+            end
+            assert(count==6 and findTexture("roll-bar.tga").previewH==8)
             loot.quality_border,loot.quality_glow,loot.glow_threshold=border,glow,threshold
             P:Select("Bags",1)
             log("PASS: item preview crop, glow, empty bags, quality toggles and independent roll state")

@@ -7,8 +7,92 @@
 local rolls, active = {}, {}
 DFUI.LootRoll = rolls
 local lifecycle = CreateFrame("Frame")
-local releaseFrame
+local releaseFrame, fillSlots, resetting
 local elapsed = 0
+
+-- 10.1 GroupLootFrameTemplate. Atlas coordinates are source pixels,
+-- not UI coordinates. The settings sample uses these same slices.
+local path = DFUI:GetInfoOrCons("tex") .. "loot\\roll-"
+local art = {
+    toast = path.."toast.tga", rings = path.."rings.tga", buttons = path.."buttons.tga",
+    bar = path.."bar.tga", dice = path.."dice.tga",
+    -- left, top, normal XY, highlight XY, pushed XY, count inset XY
+    NEED  = {201, 6, 65,237, 65,203,  1,465,  1,1},
+    PASS  = {239, 4, 65,339, 65,305, 65,271,  0,0},
+    GREED = {201,33,  1,431,  1,397,  1,363,  1,3},
+}
+rolls.art = art
+local rims = { [2]={867,218}, [3]={747,218}, [4]={279,360},
+               [5]={279,300}, [6]={687,218}, [7]={927,218} }
+
+function art.Background(t)
+    t:SetTexture(art.toast)
+    t:SetTexCoord(289/1024,566/1024,79/256,146/256)
+end
+
+function art.Border(t,r,g,b)
+    t:SetTexture(art.toast)
+    t:SetTexCoord(1/1024,287/1024,112/256,188/256)
+    t:SetVertexColor(r,g,b)
+end
+
+function art.Rim(t,quality)
+    local p = rims[quality] or rims[2]
+    t:SetTexture(art.rings)
+    t:SetTexCoord(p[1]/1024,(p[1]+58)/1024,p[2]/512,(p[2]+58)/512)
+end
+
+function art.Button(t,spec,index)
+    local x,y = spec[index],spec[index+1]
+    t:SetTexture(art.buttons)
+    t:SetTexCoord(x/512,(x+32)/512,y/512,(y+32)/512)
+end
+
+local fonts = DFUI.RollFonts
+function art.Font(fs,number,size)
+    local f = fonts[GetLocale()] or fonts.enUS
+    local font = number and f[3] or f[1]
+    local selected = DFUI:GetTempDB("GUI-Dragonflight","globalFont")
+    if selected and selected ~= "BigNoodleTitling" then font = DFUI.Typography.face end
+    size = size or (number and f[4] or f[2])
+    local flags = number and "OUTLINE" or ""
+    fs:SetFont(font,size,flags)
+    if not fs:GetFont() then fs:SetFont(DFUI.Typography.face,size,flags) end
+    if number then fs:SetShadowOffset(0,0) else DFUI.Typography.Shadow(fs) end
+end
+
+-- The 290x666 flipbook is stored at the top left of a power-of-two TGA.
+local function diceFrame(btn,n)
+    local row = math.floor(n/5)
+    local x,y = (n-row*5)*58,row*74
+    btn.dice:SetTexCoord(x/512,(x+58)/512,y/1024,(y+74)/1024)
+    btn.diceIndex = n
+end
+
+local function stopDice(btn)
+    if not btn or not btn.diceTime then return end
+    btn.diceTime = nil
+    btn.dice:Hide()
+    btn.normal:SetAlpha(1)
+    btn.pushed:SetAlpha(1)
+    btn.light:SetAlpha(1)
+end
+
+local function playDice(btn)
+    btn.diceTime = 0
+    btn.normal:SetAlpha(0)
+    btn.pushed:SetAlpha(0)
+    btn.light:SetAlpha(0)
+    diceFrame(btn,0)
+    btn.dice:Show()
+end
+
+local function updateDice(btn,dt)
+    btn.diceTime = btn.diceTime + dt
+    if btn.diceTime >= 1.47 then stopDice(btn) return end
+    local n = math.floor(btn.diceTime*44/1.47)
+    if btn.diceIndex ~= n then diceFrame(btn,n) end
+end
 
 local function cancelAuto(id)
     if DFUI.Assist and DFUI.Assist.CancelAutoRoll then DFUI.Assist:CancelAutoRoll(id) end
@@ -30,11 +114,13 @@ function rolls:Cancel(id)
 end
 
 function rolls:Reset()
+    resetting = true
     for id in pairs(active) do self:Cancel(id) end
+    resetting = nil
     if DFUI.HideRollPreview then DFUI.HideRollPreview() end
 end
 
--- 面板禁用或手动关窗后没有可见计时条，仍须回收已结束的轮次。
+-- 面板禁用或四个位置都被占用时，没有可见计时条的轮次也要按时回收。
 local function expireHidden()
     elapsed = elapsed + (arg1 or 0)
     if elapsed < 0.25 then return end
@@ -49,6 +135,13 @@ end
 
 function rolls:Start(id, duration)
     if type(id) ~= "number" or id ~= id then return nil end
+    if not lifecycle.started then
+        lifecycle.started=true
+        lifecycle:RegisterEvent("CANCEL_LOOT_ROLL")
+        lifecycle:RegisterEvent("CONFIRM_LOOT_ROLL")
+        lifecycle:RegisterEvent("PLAYER_LEAVING_WORLD")
+        lifecycle:RegisterEvent("PLAYER_ENTERING_WORLD")
+    end
     local round = active[id]
     if not round then
         if not next(active) then lifecycle:SetScript("OnUpdate", expireHidden) end
@@ -77,6 +170,8 @@ function rolls:Submit(round, mode, automatic)
     if not ok then
         DEFAULT_CHAT_FRAME:AddMessage("|cffff6060[DFUI]|r 投骰请求出错，未重试：" .. tostring(err))
     end
+    -- CANCEL and CONFIRM may have fired synchronously inside RollOnLoot.
+    if ok and mode == 1 and round.submitted and round.frame then playDice(round.frame.needBtn) end
     return ok
 end
 
@@ -87,14 +182,12 @@ function rolls:NeedConfirm(id)
     local round = active[id]
     if not round then return end
     cancelAuto(id)
+    if round.frame then stopDice(round.frame.needBtn) end
     round.autoSeen = true
     round.submitted = nil
+    if round.record and not round.frame and fillSlots then fillSlots() end
 end
 
-lifecycle:RegisterEvent("CANCEL_LOOT_ROLL")
-lifecycle:RegisterEvent("CONFIRM_LOOT_ROLL")
-lifecycle:RegisterEvent("PLAYER_LEAVING_WORLD")
-lifecycle:RegisterEvent("PLAYER_ENTERING_WORLD")
 lifecycle:SetScript("OnEvent", function()
     if event == "CANCEL_LOOT_ROLL" then rolls:Cancel(arg1)
     elseif event == "CONFIRM_LOOT_ROLL" then rolls:NeedConfirm(arg1)
@@ -106,38 +199,10 @@ DFUI.InitLootRoll = function()
     ---------------------------------------------------------------------------
     -- Constants
     ---------------------------------------------------------------------------
-    local INITIAL_ROLLS = 4
-    local ROLL_WIDTH = 330
-    local ROLL_HEIGHT = 104
-    local ROLL_SPACING = 8
-    local ICON_SIZE = 40
-    local BUTTON_SIZE = 26
-
-    local BACKDROP_MAIN = {
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 16,
-        insets = {left = 4, right = 4, top = 4, bottom = 4}
-    }
-
-    local BACKDROP_ICON = {
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-    }
-
-    local BACKDROP_TIMER = {
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 8,
-        insets = {left = 1, right = 1, top = 1, bottom = 1}
-    }
-
-    ---------------------------------------------------------------------------
-    -- State
-    ---------------------------------------------------------------------------
-    local rollFrames = {}
-    local preview
-    local history = {}
-    local anchor  -- 拾取框堆叠基准；在 Setup 区赋值，供 RelayoutRolls/预览共享
+    local SLOT_HEIGHT = 100
+    local rollFrames,history = {},{}
+    local preview,anchor,container
+    local bottomBars = {"DFUI_MainBar","MultiBarBottomLeft","MultiBarBottomRight","DFUI_ShapeshiftBar","DFUI_PetBar"}
 
     ---------------------------------------------------------------------------
     -- Chat message pattern matching (for roll tracking)
@@ -186,43 +251,67 @@ DFUI.InitLootRoll = function()
     ---------------------------------------------------------------------------
     -- Helpers
     ---------------------------------------------------------------------------
-    -- 每列保留原来的四个位置，额外框横向换列。靠边时将整组移回屏内。
-    local function RelayoutRolls()
-        local count = 0
-        for _, rf in ipairs(rollFrames) do
-            if rf:IsShown() then count = count + 1 end
-        end
-        if count == 0 then return end
-        local dx, dy = ROLL_WIDTH + ROLL_SPACING, ROLL_HEIGHT + ROLL_SPACING
-        local x, y = 0, 0
-        local left = anchor.GetLeft and anchor:GetLeft()
-        local bottom = anchor.GetBottom and anchor:GetBottom()
-        if left and bottom and GetScreenWidth and GetScreenHeight then
-            local scale = anchor:GetEffectiveScale() or 1
-            local w = math.ceil(count / INITIAL_ROLLS) * dx - ROLL_SPACING
-            local h = math.min(count, INITIAL_ROLLS) * dy - ROLL_SPACING
-            x = math.max(-left, math.min(0, GetScreenWidth() / scale - left - w))
-            y = math.max(-bottom, math.min(0, GetScreenHeight() / scale - bottom - h))
-        end
-        local shown = 0
-        for _, rf in ipairs(rollFrames) do
-            if rf:IsShown() then
-                local col = math.floor(shown / INITIAL_ROLLS)
-                rf:ClearAllPoints()
-                rf:SetPoint("BOTTOM", anchor, "BOTTOM",
-                    x + col * dx, y + (shown - col * INITIAL_ROLLS) * dy)
-                shown = shown + 1
+    -- The movable anchor stays the size of the first slot. Only the visible
+    -- container grows. Changing its height must not move a saved RIGHT anchor.
+    local offsetX,offsetY
+    local function PositionContainer(height)
+        local x,y = 0,0
+        local left,bottom = anchor:GetLeft(),anchor:GetBottom()
+        local sw,sh = UIParent:GetWidth(),UIParent:GetHeight()
+        if left and bottom and sw and sw>0 and sh and sh>0 then
+            -- The editor can scale the drag handle separately from UIParent.
+            local ratio = DFUI:UIParentToFrameScale(anchor)
+            left,bottom = (left+128)/ratio-128,bottom/ratio
+            -- 286-wide trim extends 15 units beyond the 256-wide container.
+            x = math.max(15-left,math.min(0,sw-left-271))
+            -- Only the default bottom position follows the bars. Never save
+            -- this adjustment to the user's layout.
+            if math.abs(bottom-45)<1 and math.abs(left+128-sw/2)<1 then
+                for _,key in ipairs(bottomBars) do
+                    local bar = _G[key]
+                    if bar and bar:IsVisible() then
+                        local scale = bar:GetEffectiveScale()/UIParent:GetEffectiveScale()
+                        local l,r,t = bar:GetLeft(),bar:GetRight(),bar:GetTop()
+                        if l and r and t and l*scale<left+271 and r*scale>left-15 and t*scale<sh/2 then
+                            y = math.max(y,t*scale-bottom)
+                        end
+                    end
+                end
             end
+            y = math.max(-bottom,math.min(y,sh-bottom-height))
         end
+        -- The anchor already follows dragging. Re-anchor only when the
+        -- correction for the screen edges or action bars actually changes.
+        if offsetX~=x or offsetY~=y then
+            container:ClearAllPoints()
+            container:SetPoint("BOTTOM",anchor,"BOTTOM",x,y)
+            offsetX,offsetY = x,y
+        end
+    end
+
+    local function RelayoutRolls()
+        local last = preview and preview:IsShown() and 1 or 0
+        for i,rf in ipairs(rollFrames) do
+            if rf.round then last = i end
+        end
+        if last == 0 then container:Hide() return end
+        local height = last * SLOT_HEIGHT
+        container:SetHeight(height)
+        PositionContainer(height)
+        container:Show()
     end
 
     releaseFrame = function(round)
         local frame = round.frame
         round.frame = nil
+        stopDice(frame.needBtn)
+        if GameTooltip.IsOwned and (GameTooltip:IsOwned(frame.iconBtn) or
+           GameTooltip:IsOwned(frame.needBtn) or GameTooltip:IsOwned(frame.greedBtn) or
+           GameTooltip:IsOwned(frame.passBtn)) then GameTooltip:Hide() end
         frame.round, frame.rollID, frame.rollTime, frame.itemname = nil, nil, nil, nil
         frame.artRetries = nil
         frame:Hide()
-        RelayoutRolls()
+        if resetting then RelayoutRolls() else fillSlots() end
     end
 
     local function GetDB(key)
@@ -239,6 +328,16 @@ DFUI.InitLootRoll = function()
         local _,_,key=string.find(link or "","(item:[%d:%-]+)")
         return key
     end
+    local function rememberItem(round,name)
+        local data = round.record
+        if name and name ~= "" then data.name = name end
+        local link = GetLootRollItemLink and GetLootRollItemLink(round.id)
+        -- A missing link must not erase history or be passed to item actions.
+        if not link or link == "" then return end
+        data.link = link
+        data.key = itemKey(link)
+        return link
+    end
     local function counts(frame)
         local data=frame.round and frame.round.record
         local function text(kind)
@@ -246,9 +345,14 @@ DFUI.InitLootRoll = function()
             local n=data and table.getn(data[kind]) or 0
             return n>0 and n or ""
         end
-        frame.needBtn.count:SetText(text("NEED"))
-        frame.greedBtn.count:SetText(text("GREED"))
-        frame.passBtn.count:SetText(text("PASS"))
+        for _,btn in ipairs(frame.actions) do
+            btn.count:SetText(text(btn.rollType))
+            if data and data.ambiguous then btn.count:SetTextColor(unpack(DFUI.Typography.rollCount))
+            else btn.count:SetTextColor(1,1,1) end
+        end
+        local need = frame.needBtn
+        need.dice:ClearAllPoints()
+        need.dice:SetPoint("CENTER",need,"CENTER",text("NEED")~="" and -3.2 or 0,0)
     end
     local function AddCache(link, player, kind)
         local key=itemKey(link)
@@ -257,6 +361,9 @@ DFUI.InitLootRoll = function()
         local matches={}
         for _,round in pairs(active) do
             local data=round.record
+            -- Name and icon can arrive before the link. Check unresolved
+            -- rounds again before declaring same-name drops ambiguous.
+            if data and not data.key then rememberItem(round) end
             if data and (data.key==key or (not data.key and name and data.name==name)) then
                 table.insert(matches,round)
             end
@@ -293,22 +400,36 @@ DFUI.InitLootRoll = function()
     ---------------------------------------------------------------------------
     -- CreateRollButton
     ---------------------------------------------------------------------------
-    local function CreateRollButton(parent, normalTex, highlightTex, onClick, tooltipText, rollType)
+    local function CreateRollButton(parent, rollType, mode, tooltipText)
+        local spec = art[rollType]
         local btn = CreateFrame("Button", nil, parent)
-        btn:SetWidth(BUTTON_SIZE)
-        btn:SetHeight(BUTTON_SIZE)
-        btn:SetNormalTexture(normalTex)
-        if highlightTex then
-            btn:SetHighlightTexture(highlightTex)
-        else
-            -- 原生 Pass-Highlight 带方形底色。用按钮本身的透明轮廓叠加高光。
-            local light = btn:CreateTexture(nil, "HIGHLIGHT")
-            light:SetAllPoints(btn)
-            light:SetTexture(normalTex)
-            light:SetBlendMode("ADD")
-            light:SetAlpha(.45)
+        btn:SetWidth(32)
+        btn:SetHeight(32)
+        btn:SetPoint("TOPLEFT",parent,"TOPLEFT",spec[1],-spec[2])
+        local function state(layer,index)
+            local t = btn:CreateTexture(nil,layer)
+            t:SetAllPoints(btn)
+            art.Button(t,spec,index)
+            return t
         end
-        btn:SetScript("OnClick", onClick)
+        btn.normal = state("ARTWORK",3)
+        btn.light = state("HIGHLIGHT",5)
+        btn.pushed = state("ARTWORK",7)
+        btn.light:SetBlendMode("ADD")
+        btn:SetNormalTexture(btn.normal)
+        btn:SetPushedTexture(btn.pushed)
+        btn:SetHighlightTexture(btn.light)
+        if mode == 1 then
+            btn.dice = btn:CreateTexture(nil,"ARTWORK")
+            btn.dice:SetTexture(art.dice)
+            btn.dice:SetWidth(58*32/74)
+            btn.dice:SetHeight(32)
+            btn.dice:SetPoint("CENTER",btn,"CENTER",0,0)
+            btn.dice:Hide()
+        end
+        btn:SetScript("OnClick",function()
+            if parent.round then rolls:Submit(parent.round,mode) end
+        end)
         btn.rollType = rollType
 
         btn:SetScript("OnEnter", function()
@@ -336,8 +457,8 @@ DFUI.InitLootRoll = function()
 
         -- count overlay
         btn.count = btn:CreateFontString(nil, "OVERLAY")
-        DFUI.Typography.Count(btn.count)
-        btn.count:SetPoint("CENTER", btn, "CENTER", 0, 0)
+        art.Font(btn.count,true,12)
+        btn.count:SetPoint("BOTTOMRIGHT",btn,"BOTTOMRIGHT",spec[9],spec[10])
         btn.count:SetTextColor(1, 1, 1, 1)
         btn.count:SetText("")
 
@@ -348,52 +469,44 @@ DFUI.InitLootRoll = function()
     -- CreateRollFrame
     ---------------------------------------------------------------------------
     local PaintRollItem
+    local function positionBinding(frame)
+        local title = frame.itemName
+        local height = title.GetStringHeight and title:GetStringHeight()
+        local tall = (height or 0)>20 or (title:GetStringWidth() or 0)>125
+        local label = frame.bindText
+        label:ClearAllPoints()
+        label:SetPoint("TOPLEFT",frame,"TOPLEFT",60,tall and -48 or -38)
+        label:SetHeight(tall and 9 or 10)
+        art.Font(label,false,tall and 9 or 10)
+    end
+
     local function CreateRollFrame(id)
         local frame = CreateFrame("Frame", id and ("DFUIRollFrame" .. id) or "DFUIRollPreview", UIParent)
-        frame:SetWidth(ROLL_WIDTH)
-        frame:SetHeight(ROLL_HEIGHT)
+        frame:SetWidth(277)
+        frame:SetHeight(67)
         DFUI.SetWindowLayer(frame, "LootRoll")
+        local bg = frame:CreateTexture(nil,"BACKGROUND")
+        bg:SetAllPoints(frame)
+        art.Background(bg)
+        frame.border = frame:CreateTexture(nil,"BORDER")
+        frame.border:SetWidth(286)
+        frame.border:SetHeight(76)
+        frame.border:SetPoint("CENTER",frame,"CENTER",0,0)
 
-        frame:SetBackdrop(BACKDROP_MAIN)
-        frame:SetBackdropColor(0.04, 0.04, 0.04, 0.88)
-        frame:SetBackdropBorderColor(0.35, 0.35, 0.35, 0.9)
-
-        DFUI.tools.GradientLine(frame, "TOP", -1, 2)
-        DFUI.tools.GradientLine(frame, "BOTTOM", 1, 2)
-
-        local innerShadow = frame:CreateTexture(nil, "ARTWORK")
-        innerShadow:SetTexture("Interface\\Buttons\\WHITE8X8")
-        innerShadow:SetPoint("TOPLEFT", frame, "TOPLEFT", 4, -4)
-        innerShadow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -4)
-        innerShadow:SetHeight(8)
-        innerShadow:SetGradientAlpha("VERTICAL", 0, 0, 0, 0, 0, 0, 0, 0.3)
-
-        local iconShadow = frame:CreateTexture(nil, "ARTWORK")
-        iconShadow:SetTexture("Interface\\Buttons\\WHITE8X8")
-        iconShadow:SetVertexColor(0, 0, 0, 0.6)
-        iconShadow:SetWidth(ICON_SIZE + 6)
-        iconShadow:SetHeight(ICON_SIZE + 6)
-        iconShadow:SetPoint("TOPLEFT", frame, "TOPLEFT", 14 - 3, -(14 - 3))
-
-        frame.iconFrame = CreateFrame("Frame", nil, frame)
-        frame.iconFrame:SetWidth(ICON_SIZE)
-        frame.iconFrame:SetHeight(ICON_SIZE)
-        frame.iconFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -14)
-        frame.iconFrame:SetBackdrop(BACKDROP_ICON)
-        frame.iconFrame:SetBackdropColor(0, 0, 0, 0.8)
-        frame.iconFrame:EnableMouse(false)
-
-        frame.icon = frame.iconFrame:CreateTexture(nil, "ARTWORK")
-        frame.icon:SetAllPoints(frame.iconFrame)
-
-        -- 掷骰与拾取共用品质框，不继承拾取窗口的显示开关。
-        frame.iconBorder = frame.iconFrame:CreateTexture(nil, "OVERLAY")
-        DFUI.ItemArt.FitBorder(frame.iconBorder, frame.iconFrame, ICON_SIZE)
-
-        frame.iconBtn = CreateFrame("Button", nil, frame)
-        frame.iconBtn:SetWidth(ICON_SIZE)
-        frame.iconBtn:SetHeight(ICON_SIZE)
-        frame.iconBtn:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -14)
+        frame.iconBtn = CreateFrame("Button",nil,frame)
+        frame.iconBtn:SetWidth(34)
+        frame.iconBtn:SetHeight(34)
+        frame.iconBtn:SetPoint("TOPLEFT",frame,"TOPLEFT",10,-13)
+        frame.icon = frame.iconBtn:CreateTexture(nil,"ARTWORK")
+        frame.icon:SetAllPoints(frame.iconBtn)
+        frame.iconBorder = frame.iconBtn:CreateTexture(nil,"OVERLAY")
+        frame.iconBorder:SetWidth(42)
+        frame.iconBorder:SetHeight(42)
+        frame.iconBorder:SetPoint("CENTER",frame.iconBtn,"CENTER",0,0)
+        frame.quantity = frame.iconBtn:CreateFontString(nil,"OVERLAY")
+        art.Font(frame.quantity,true)
+        frame.quantity:SetPoint("BOTTOMRIGHT",frame.iconBtn,"BOTTOMRIGHT",-5,2)
+        frame.quantity:SetTextColor(1,1,1)
         frame.iconBtn:SetScript("OnEnter", function()
             if not frame.rollID then return end
             GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
@@ -403,43 +516,42 @@ DFUI.InitLootRoll = function()
             GameTooltip:Hide()
         end)
         frame.iconBtn:SetScript("OnClick", function()
-            if not frame.rollID then return end
-            if IsControlKeyDown() then
-                DressUpItemLink(GetLootRollItemLink(frame.rollID))
-            elseif IsShiftKeyDown() then
-                if ChatFrameEditBox and ChatFrameEditBox:IsVisible() then
-                    ChatFrameEditBox:Insert(GetLootRollItemLink(frame.rollID))
-                end
-            end
+            if not frame.round then return end
+            local dress = IsControlKeyDown()
+            if not dress and not (IsShiftKeyDown() and ChatFrameEditBox and ChatFrameEditBox:IsVisible()) then return end
+            local link = rememberItem(frame.round)
+            if not link then return end
+            if dress then DressUpItemLink(link) else ChatFrameEditBox:Insert(link) end
         end)
 
         frame.bindText = frame:CreateFontString(nil, "OVERLAY")
-        DFUI.Typography.Apply(frame.bindText, "rowSub")
         frame.bindText:SetJustifyH("LEFT")
+        frame.bindText:SetWidth(125)
 
-        frame.itemName = frame:CreateFontString(nil, "OVERLAY")
-        DFUI.Typography.Apply(frame.itemName, "rowMain")
+        frame.itemName = frame:CreateFontString(nil, "ARTWORK")
+        art.Font(frame.itemName,false)
         frame.itemName:SetJustifyH("LEFT")
-        frame.itemName:SetPoint("TOPLEFT", frame.iconFrame, "TOPRIGHT", 10, -2)
-        frame.itemName:SetPoint("RIGHT", frame, "RIGHT", -24, 0)
+        frame.itemName:SetJustifyV("MIDDLE")
+        frame.itemName:SetWidth(125)
+        frame.itemName:SetHeight(30)
+        frame.itemName:SetPoint("TOPLEFT",frame,"TOPLEFT",60,-15)
+        if frame.itemName.SetNonSpaceWrap then frame.itemName:SetNonSpaceWrap(true) end
 
-        frame.timerFrame = CreateFrame("Frame", nil, frame)
-        frame.timerFrame:SetPoint("TOPLEFT", frame.bindText, "BOTTOMLEFT", 0, -8)
-        frame.timerFrame:SetPoint("RIGHT", frame, "RIGHT", -14, 0)
-        frame.timerFrame:SetHeight(10)
-        frame.timerFrame:SetBackdrop(BACKDROP_TIMER)
-        frame.timerFrame:SetBackdropColor(0, 0, 0, 0.6)
-        frame.timerFrame:SetBackdropBorderColor(0.25, 0.25, 0.25, 0.6)
-        frame.timerFrame:EnableMouse(false)
-
-        frame.timer = CreateFrame("StatusBar", nil, frame.timerFrame)
-        frame.timer:SetPoint("TOPLEFT", frame.timerFrame, "TOPLEFT", 2, -2)
-        frame.timer:SetPoint("BOTTOMRIGHT", frame.timerFrame, "BOTTOMRIGHT", -2, 2)
-        frame.timer:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-        frame.timer:SetStatusBarColor(0.8, 0.8, 0.8, 0.8)
-        frame.timer:SetMinMaxValues(0, 1)
+        frame.timer = CreateFrame("StatusBar",nil,frame)
+        frame.timer:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",3,2)
+        frame.timer:SetWidth(190)
+        frame.timer:SetHeight(8)
+        frame.timer:SetFrameLevel(frame:GetFrameLevel()-1)
+        frame.timer:EnableMouse(false)
+        local track = frame.timer:CreateTexture(nil,"BACKGROUND")
+        track:SetAllPoints(frame.timer)
+        track:SetTexture(0,0,0,1)
+        frame.timer:SetStatusBarTexture(art.bar)
+        frame.timer:SetStatusBarColor(1,1,0)
+        frame.timer:SetMinMaxValues(0,1)
 
         frame.timer:SetScript("OnUpdate", function()
+            if frame.needBtn.diceTime then updateDice(frame.needBtn,arg1) end
             if not frame.round then return end
             local left = rolls:TimeLeft(frame.round)
             if left and left <= 0 then rolls:Cancel(frame.rollID) return end
@@ -454,44 +566,13 @@ DFUI.InitLootRoll = function()
             end
         end)
 
-        -- Buttons positioned independently (pfUI approach)
-        -- Each has its own Y offset to compensate for inconsistent texture padding
-        local btnLeft = ICON_SIZE + 22
-        local btnSpacing = BUTTON_SIZE + 6
-
-        frame.needBtn = CreateRollButton(frame,
-            "Interface\\Buttons\\UI-GroupLoot-Dice-Up",
-            "Interface\\Buttons\\UI-GroupLoot-Dice-Highlight",
-            function() rolls:Submit(frame.round, 1) end,
-            NEED or "Need", "NEED")
-        frame.needBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", btnLeft, 10)
-
-        frame.greedBtn = CreateRollButton(frame,
-            "Interface\\Buttons\\UI-GroupLoot-Coin-Up",
-            "Interface\\Buttons\\UI-GroupLoot-Coin-Highlight",
-            function() rolls:Submit(frame.round, 2) end,
-            GREED or "Greed", "GREED")
-        frame.greedBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", btnLeft + btnSpacing, 9)
-
-        frame.passBtn = CreateRollButton(frame,
-            "Interface\\Buttons\\UI-GroupLoot-Pass-Up", nil,
-            function() rolls:Submit(frame.round, 0) end,
-            PASS or "Pass", "PASS")
-        frame.passBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", btnLeft + btnSpacing * 2, 12)
-
-        frame.bindText:SetPoint("TOPLEFT", frame.itemName, "BOTTOMLEFT", 0, -4)
-
-        -- Close button — DFUI red button style, pass and hide
-        frame.closeBtn = DFUI.CreateRedButton(frame, "close", function()
-            if frame == preview then DFUI.HideRollPreview() return end
-            local round = frame.round
-            if not round then return end
-            rolls:Submit(round, 0)
-            if round.frame == frame then releaseFrame(round) end
-        end)
-        frame.closeBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -4)
-        frame.closeBtn:SetWidth(18)
-        frame.closeBtn:SetHeight(18)
+        -- Same creation order and full hit rectangles as GroupLootFrame.xml.
+        frame.needBtn = CreateRollButton(frame,"NEED",1,NEED or "Need")
+        frame.passBtn = CreateRollButton(frame,"PASS",0,PASS or "Pass")
+        frame.greedBtn = CreateRollButton(frame,"GREED",2,GREED or "Greed")
+        frame.actions = {frame.needBtn,frame.passBtn,frame.greedBtn}
+        -- The editor sample occupies the same position as the first live roll.
+        frame:SetPoint("CENTER",container,"BOTTOM",0,((id or 1)-.5)*SLOT_HEIGHT)
 
         return frame
     end
@@ -507,16 +588,13 @@ DFUI.InitLootRoll = function()
 
         frame.itemname = name
         frame.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
-        DFUI.ItemArt.Icon(frame.icon)
-        DFUI.ItemArt.Border(frame.iconBorder, quality)
-
-        local displayName = name or UNKNOWN or "?"
-        if name and count and count > 1 then
-            displayName = count .. "x " .. name
-        end
-        frame.itemName:SetText(displayName)
-        frame.itemName:SetTextColor(color.r, color.g, color.b)
-        frame:SetBackdropBorderColor(color.r, color.g, color.b, 0.6)
+        frame.icon:SetTexCoord(0,1,0,1)
+        art.Rim(frame.iconBorder,quality)
+        art.Border(frame.border,color.r,color.g,color.b)
+        frame.quantity:SetText(count and count>1 and count or "")
+        frame.itemName:SetText(name or UNKNOWN or "?")
+        frame.itemName:SetTextColor(color.r,color.g,color.b)
+        positionBinding(frame)
 
         if GetDB("roll_rarity_timer") then
             frame.timer:SetStatusBarColor(color.r, color.g, color.b, 0.8)
@@ -534,42 +612,23 @@ DFUI.InitLootRoll = function()
             frame.bindText:SetTextColor(.78, .74, .65)
         end
 
-        local data=frame.round and frame.round.record
-        if data then
-            data.name=name
-            if name and GetLootRollItemLink then
-                data.link=GetLootRollItemLink(frame.rollID)
-                data.key=itemKey(data.link)
-            end
-        end
+        rememberItem(frame.round,name)
         counts(frame)
 
         return texture and name and quality ~= nil and bop ~= nil
     end
 
     ---------------------------------------------------------------------------
-    -- 同一 ID 的重复通知不新建框，也不重置计时或重新打开已关闭的框。
-    local function OnStartRoll(id, rollTime)
-        local round = rolls:Start(id, rollTime)
-        if not rolls:IsOpen(round) or round.frame then return end
-        if preview then preview:Hide() end
-        local frame
-        for _,rf in ipairs(rollFrames) do
-            if not rf.round then frame=rf break end
-        end
-        round.record={id=id,NEED={},GREED={},PASS={}}
-        table.insert(history,1,round.record)
-        if table.getn(history)>10 then table.remove(history) end
-        if not frame then
-            local index = table.getn(rollFrames) + 1
-            frame = CreateRollFrame(index)
-            rollFrames[index] = frame
-        end
+    -- Only real START notifications create records. More than four can
+    -- already be active on 1.12. Reuse those rounds, including elapsed time,
+    -- without resending a roll, inventing drops or touching the other slots.
+    local sequence = 0
+    local function openFrame(frame,round,left)
         frame.round, round.frame = round, frame
-        frame.rollID = id
-        frame.rollTime = round.duration or math.max(rolls:TimeLeft(round) or 0, 1)
-        frame.timer:SetMinMaxValues(0, frame.rollTime)
-        frame.timer:SetValue(frame.rollTime)
+        frame.rollID = round.id
+        frame.rollTime = round.duration or math.max(left or 0,1)
+        frame.timer:SetMinMaxValues(0,frame.rollTime)
+        frame.timer:SetValue(math.min(left or frame.rollTime,frame.rollTime))
         frame.needBtn:Enable()
         frame.greedBtn:Enable()
         frame.passBtn:Enable()
@@ -577,22 +636,61 @@ DFUI.InitLootRoll = function()
             frame.artRetries, frame.artElapsed = 20, 0
         end
         frame:Show()
+    end
+
+    fillSlots = function()
+        for _,frame in ipairs(rollFrames) do
+            if not frame.round then
+                local first
+                for _,r in pairs(active) do
+                    if r.sequence and not r.frame and rolls:IsOpen(r)
+                       and (not first or r.sequence < first.sequence) then first = r end
+                end
+                if not first then break end
+                local left = rolls:TimeLeft(first)
+                if left and left <= 0 then
+                    rolls:Cancel(first.id)
+                    return fillSlots()
+                end
+                openFrame(frame,first,left)
+            end
+        end
         RelayoutRolls()
+    end
+
+    local function OnStartRoll(id, rollTime)
+        local round = rolls:Start(id, rollTime)
+        if not rolls:IsOpen(round) or round.record then return end
+        if preview then preview:Hide() end
+        sequence = sequence + 1
+        round.sequence = sequence
+        round.record = {id=id,NEED={},GREED={},PASS={}}
+        table.insert(history,1,round.record)
+        if table.getn(history)>10 then table.remove(history) end
+        fillSlots()
+        if not round.frame and active[id]==round then
+            -- Keep the chat attribution and /dfrolls history while all slots are in use.
+            local _,name = GetLootRollItemInfo(id)
+            rememberItem(round,name)
+        end
     end
 
     ---------------------------------------------------------------------------
     -- Setup
     ---------------------------------------------------------------------------
     anchor = CreateFrame("Frame", "DFUIRollAnchor", UIParent)
-    anchor:SetWidth(ROLL_WIDTH)
-    anchor:SetHeight(ROLL_HEIGHT)
-    anchor:SetPoint("CENTER", UIParent, "CENTER", 0, -120)
-    anchor:Show()  -- overlay 是 anchor 的子框，父须 shown 子才可见（布局模式金色框依赖此）
+    anchor:SetWidth(256)
+    anchor:SetHeight(SLOT_HEIGHT)
+    anchor:SetPoint("BOTTOM",UIParent,"BOTTOM",0,45)
+    anchor:Show() -- The layout editor owns this anchor even when the container is empty.
     DFUI.rollAnchor = anchor
 
-    for i = 1, INITIAL_ROLLS do
+    container = CreateFrame("Frame",nil,UIParent)
+    container:SetWidth(256)
+    container:Hide()
+    for i=1,4 do
         rollFrames[i] = CreateRollFrame(i)
-        rollFrames[i]:Hide()  -- 锚定交给 RelayoutRolls（向上堆叠、紧凑重排）
+        rollFrames[i]:Hide()
     end
 
     -- Replace global function (pfUI approach) — handles START_LOOT_ROLL
@@ -632,22 +730,29 @@ DFUI.InitLootRoll = function()
         end
         if not preview then
             preview = CreateRollFrame(nil)
-            preview:SetPoint("BOTTOM", anchor, "BOTTOM", 0, 0)
+            preview:SetScript("OnUpdate",function() PositionContainer(SLOT_HEIGHT) end)
+            preview:SetScript("OnHide",function()
+                stopDice(preview.needBtn)
+                RelayoutRolls()
+            end)
         end
         local rf = preview
         rf.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-        DFUI.ItemArt.Icon(rf.icon)
-        DFUI.ItemArt.Border(rf.iconBorder, 5)
-        rf:SetBackdropBorderColor(1, 0.82, 0, 0.6)
+        art.Rim(rf.iconBorder,5)
+        art.Border(rf.border,1,.5,0)
         rf.itemName:SetText("拾取面板（示例）")
+        rf.itemName:SetTextColor(unpack(DFUI.Typography.legendary))
+        positionBinding(rf)
         rf.bindText:SetText("拖动此框调整掷骰窗口的位置")
-        rf.bindText:SetTextColor(.78, .74, .65)
+        rf.bindText:SetTextColor(.78,.74,.65)
         rf.timer:SetMinMaxValues(0, 1)
         rf.timer:SetValue(1)
         rf.needBtn.count:SetText("")
         rf.greedBtn.count:SetText("")
         rf.passBtn.count:SetText("")
         rf:Show()
+        RelayoutRolls()
+        playDice(rf.needBtn)
     end
 
     function DFUI.HideRollPreview()

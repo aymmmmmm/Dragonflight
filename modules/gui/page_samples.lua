@@ -218,39 +218,57 @@ function P:Bags(mode)
     return (DFUI.Inventory:External() and "Bagshui 接管  ·  " or "")..layout.."  ·  "..pct(a)..(not d.showBags and "  ·  按钮栏隐藏" or d.hoverShow and "  ·  模拟悬停" or "")
 end
 
+-- Use the live atlas slices, with inert sample data on the settings canvas.
+local function rollSample(v,y,bound,ratio,qualityTimer)
+    local a = DFUI.LootRoll.art
+    local r,g,b = DFUI.ItemInfo:Color(v[3])
+    box(3,y-57,190,8,0,0,0,1,"BACKGROUND")
+    local fill = tile(3,y-57,190*ratio,8,a.bar,"BORDER")
+    fill:SetTexCoord(0,ratio,0,1)
+    if qualityTimer then fill:SetVertexColor(r,g,b,.8)
+    else fill:SetVertexColor(.8,.8,.8,.8) end
+    a.Background(tile(0,y,277,67,nil,"ARTWORK"))
+    a.Border(tile(-4.5,y+4.5,286,76,nil,"OVERLAY"),r,g,b)
+    tile(10,y-13,34,34,"Interface\\Icons\\"..v[1])
+    a.Rim(tile(6,y-9,42,42,nil,"OVERLAY"),v[3])
+    if v[5]>1 then
+        a.Font(text(tostring(v[5]),10,y-31,29,14,12,nil,"RIGHT","OUTLINE",true),true)
+    end
+    local title = text(v[2],60,y-15,125,30,15,nil,"LEFT","")
+    a.Font(title,false)
+    title:SetTextColor(r,g,b)
+    local bind = text(bound and "拾取绑定" or "装备绑定",60,y-38,125,10,10,nil,"LEFT","")
+    a.Font(bind,false,10)
+    if bound then bind:SetTextColor(1,.6,.2) else bind:SetTextColor(.78,.74,.65) end
+    for _,spec in ipairs({a.NEED,a.PASS,a.GREED}) do
+        a.Button(tile(spec[1],y-spec[2],32,32,nil,"OVERLAY"),spec,3)
+    end
+end
+
 function P:Loot(mode)
     local d=DFUI.tempDB.Loot
     self.requested=d.scale
-    local roll=mode==2
-    if not roll then
-        frame(0,0,258,254)
-        label("战利品",0,-8,258,gold,"CENTER",16)
-        if d.mousecursor then tile(-17,-254,28,28,"Interface\\Cursor\\Point") end
+    if mode==2 then
+        rollSample(stock[1],0,true,21/30,d.roll_rarity_timer)
+        rollSample(stock[2],-100,false,12/30,d.roll_rarity_timer)
+        return pct(d.scale).."  ·  "..(d.roll_rarity_timer and "品质色计时" or "统一计时")
     end
-    for i=1,(roll and 2 or 4) do
+    frame(0,0,258,254)
+    label("战利品",0,-8,258,gold,"CENTER",16)
+    if d.mousecursor then tile(-17,-254,28,28,"Interface\\Cursor\\Point") end
+    for i=1,4 do
         local v=stock[i]
         local c={DFUI.ItemInfo:Color(v[3])}
-        local y=roll and -(i-1)*105 or -36-(i-1)*53
-        if roll then frame(0,y+8,258,88) end
-        if not roll and d.quality_glow and v[3]>=d.glow_threshold then
+        local y=-36-(i-1)*53
+        if d.quality_glow and v[3]>=d.glow_threshold then
             box(8,y,242,49,c[1],c[2],c[3],art.lootAlpha,"BORDER")
         end
-        item(v[1],14,y-5,roll and 40 or 36,nil,(roll or d.quality_border) and v[3] or nil)
-        label(v[2],65,y-((roll or d.show_item_type) and 5 or 15),146,c)
-        if roll then
-            label(i==1 and "拾取绑定" or "装备绑定",65,y-25,146,i==1 and DFUI.Typography.orange or muted,nil,12)
-        elseif d.show_item_type then label(v[4],65,y-25,146,muted,nil,12) end
+        item(v[1],14,y-5,36,nil,d.quality_border and v[3] or nil)
+        label(v[2],65,y-(d.show_item_type and 5 or 15),146,c)
+        if d.show_item_type then label(v[4],65,y-25,146,muted,nil,12) end
         if v[5]>1 then label("× "..v[5],200,y-15,41,nil,"RIGHT",12) end
-        if roll then
-            local bar=d.roll_rarity_timer and c or {.8,.8,.8}
-            local seconds=i==1 and 21 or 12
-            box(14,y-58,184,9,.16,.15,.13,1,"BORDER")
-            box(14,y-58,184*seconds/30,9,bar[1],bar[2],bar[3],.8)
-            label(seconds.." 秒",198,y-54,46,nil,"RIGHT",12)
-        end
     end
-    return pct(d.scale).."  ·  "..(roll and (d.roll_rarity_timer and "品质色计时" or "统一计时") or
-        d.quality_glow and "高亮不低于 "..({"灰","白","绿","蓝","紫","橙"})[d.glow_threshold+1] or "背景高亮关闭")
+    return pct(d.scale).."  ·  "..(d.quality_glow and "高亮不低于 "..({"灰","白","绿","蓝","紫","橙"})[d.glow_threshold+1] or "背景高亮关闭")
 end
 
 -- Sample data only. No inventory scans or calls into live tooltip hooks.

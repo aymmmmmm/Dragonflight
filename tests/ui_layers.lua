@@ -212,17 +212,33 @@ do
         q=quality
         GroupLootFrame_OpenNewFrame(77,30000)
         local edge=roll.iconBorder
-        assert(roll:IsShown() and edge.parent==roll.iconFrame and edge.layer=="OVERLAY")
-        assert(edge.points.CENTER[1]==.55 and edge.points.CENTER[2]==-.55)
-        assert(edge.width==44 and edge.height==44 and roll.iconFrame.width==40 and roll.icon.uv[1]==4/64 and roll.icon.uv[2]==60/64)
-        assert(string.find(edge.path,q==4 and "slot_epic.tga" or "slot_neutral.tga",1,true))
-        assert(edge.uv[1]==12/64 and edge.uv[2]==52/64 and edge.alpha==(q==1 and .65 or 1))
-        assert(edge.color[1]==(q==6 and .9 or 1))
+        assert(roll:IsShown() and edge.parent==roll.iconBtn and edge.layer=="OVERLAY")
+        assert(edge.points.CENTER[1]==0 and edge.points.CENTER[2]==0)
+        assert(edge.width==42 and edge.height==42 and roll.iconBtn.width==34 and roll.icon.uv[1]==0 and roll.icon.uv[2]==1)
+        assert(string.find(edge.path,"roll-rings.tga",1,true))
+        local x,y=q==4 and 279 or q==6 and 687 or 867,q==4 and 360 or 218
+        assert(edge.uv[1]==x/1024 and edge.uv[2]==(x+58)/1024 and edge.uv[3]==y/512 and edge.uv[4]==(y+58)/512)
+        assert(roll.border.color[1]==ITEM_QUALITY_COLORS[q].r)
         DFUI.LootRoll:Cancel(77)
         assert(not roll:IsShown())
     end
-    local light=roll.passBtn.highlightRegion
-    assert(light and light.path=="Interface\\Buttons\\UI-GroupLoot-Pass-Up" and light.alpha==.45)
+    assert(roll.width==277 and roll.height==67 and not roll.closeBtn and not DFUIRollFrame5)
+    assert(roll.border.width==286 and roll.border.height==76 and roll.border.uv[1]==1/1024)
+    assert(roll.itemName.width==125 and roll.itemName.height==30 and roll.itemName.x==60 and roll.itemName.y==-15)
+    assert(roll.timer.width==190 and roll.timer.height==8 and roll.timer.x==3 and roll.timer.y==2 and roll.timer.level==roll.level-1)
+    local function button(b,x,y,upX,upY,overX,overY,downX,downY)
+        assert(b.width==32 and b.height==32 and b.x==x and b.y==-y and b.light==b.highlightRegion)
+        local function slice(t,l,top)
+            assert(string.find(t.path,"roll-buttons.tga",1,true))
+            assert(t.uv[1]==l/512 and t.uv[2]==(l+32)/512 and t.uv[3]==top/512 and t.uv[4]==(top+32)/512)
+        end
+        slice(b.normal,upX,upY)
+        slice(b.light,overX,overY)
+        slice(b.pushed,downX,downY)
+    end
+    button(roll.needBtn,201,6,65,237,65,203,1,465)
+    button(roll.greedBtn,201,33,1,431,1,397,1,363)
+    button(roll.passBtn,239,4,65,339,65,305,65,271)
     local oldTime=GetLootRollTimeLeft
     local ready,reads,left=false,0,30000
     function GetLootRollTimeLeft() return left end
@@ -235,7 +251,8 @@ do
     roll.needBtn:Disable()
     ready,left=true,29500
     call(roll.timer,"OnUpdate",.25)
-    assert(roll.icon.path=="loaded" and string.find(roll.iconBorder.path,"slot_epic.tga",1,true))
+    assert(roll.icon.path=="loaded" and roll.iconBorder.uv[1]==279/1024 and roll.iconBorder.uv[3]==360/512)
+    assert(roll.itemName:GetText()=="epic" and tostring(roll.quantity:GetText())=="2")
     assert(roll.bindText:GetText()=="拾取绑定" and roll.needBtn.disabled and roll.timer.value==29500)
     GroupLootFrame_OpenNewFrame(78,30000)
     call(roll.timer,"OnUpdate",.25)
@@ -259,6 +276,7 @@ do
     ready=true
     call(roll.timer,"OnUpdate",.25)
     assert(roll.icon.path=="resolved" and not roll.artRetries and roll.bindText:GetText()=="装备绑定")
+    assert(roll.quantity:GetText()=="")
     DFUI.LootRoll:Cancel(81)
     GetLootRollTimeLeft=oldTime
     log("PASS: delayed roll art, preserved time and controls, bounded retries, release and pass highlight")
