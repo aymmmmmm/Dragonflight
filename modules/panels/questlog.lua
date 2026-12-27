@@ -161,13 +161,22 @@ local function details(state)
         local value=page:CreateFontString(nil,"OVERLAY")
         DFUI.StyleQuestInk(value,"inkState")
         DFUI.StyleQuestInk(row,"inkState")
-        marks[i]={row=row,mark=mark,value=value}
+        -- 原生 FontString 保留排版，按钮从勾选区覆盖到计数，随换行自动增高。
+        local hit=N:JournalGoalButton(page)
+        hit:SetPoint("TOPLEFT",row,"TOPLEFT",-18,2)
+        hit:SetPoint("BOTTOMRIGHT",row,"BOTTOMLEFT",264,-2)
+        marks[i]={row=row,mark=mark,value=value,hit=hit}
     end
+    state.goalRows=marks
+    local function clear()
+        for _,m in ipairs(marks) do m.hit:Bind() end
+    end
+    HookScript(QuestLogFrame,"OnHide",clear)
     local function update()
         if not QuestLogFrame:IsVisible() then return end
         local q=N:JournalSelection(nil,"goals")
         state.detailUpdated=true
-        if not q then sf:Hide() return end
+        if not q then clear() sf:Hide() return end
         local side=N.journalSidebar
         if side and side.detail and side.detail.quest and side.detail.language~=P.Language() then
             side:Schedule()
@@ -208,8 +217,9 @@ local function details(state)
                     f:SetTextColor(unpack(g.done and T.moss or T.style.inkState.color))
                     f:Show()
                 end
+                m.hit:Bind(q,g)
                 anchor=row
-            else row:Hide() m.value:Hide() m.mark:Hide() end
+            else row:Hide() m.value:Hide() m.mark:Hide() m.hit:Bind() end
         end
         local indent=table.getn(q.goals)>0 and -18 or 0
         if QuestLogRequiredMoneyText:IsShown() then

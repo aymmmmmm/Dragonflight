@@ -353,3 +353,127 @@ function P.GoalPins(active,kind,name)
     end
     return matched[1] and matched or active.pins
 end
+
+-- 单项目标查询只读数据库。SearchQuestID 会过滤完成项、加入交付点并改写共享图钉。
+local sources={I="items",U="units",O="objects",A="areatrigger",Z="zones",IR="items"}
+local function dbRow(kind,id,field)
+    local db=tab(pfDB) and tab(pfDB[kind])
+    local rows=db and tab(db[field or "data"])
+    return rows and rows[id]
+end
+local function objectiveName(goal)
+    local pattern=goal.kind=="monster" and QUEST_MONSTERS_KILLED or goal.kind=="item" and QUEST_OBJECTS_FOUND
+    local name=P.GoalName(goal.text,pattern)
+    if type(name)~="string" or name=="" then name=N:JournalProgress(goal.text) end
+    return (string.gsub(name,"^%s*(.-)%s*$","%1"))
+end
+
+-- 完成后日志序号仍有效，任务目标在数据库中的顺序却未必与客户端一致。
+-- 优先按同一任务内的名称匹配，只有同类目标唯一时才允许用类型消歧。
+local function matchGoal(q,goal,id,name)
+    local quest=tab(dbRow("quests",id))
+    local obj=quest and tab(quest.obj)
+    if not obj then return end
+    local best,score,tied
+    for kind,db in pairs(sources) do
+        for _,key in pairs(tab(obj[kind]) or empty) do
+            local key=idOf(key)
+            if key then
+                local loc=dbRow(db,key,"loc")
+                local native=dbRow(db,key,GetLocale())
+                local item=kind=="I" or kind=="IR"
+                local sameType=goal.kind=="item" and item or goal.kind=="monster" and (kind=="U" or kind=="O")
+                    or goal.kind=="object" and (kind=="O" or item)
+                    or goal.kind=="event" and (kind=="A" or kind=="Z")
+                local exact=loc==name or native==name or dbRow(db,key,"enUS")==name
+                local embedded=type(loc)=="string" and loc~="" and string.find(goal.text,loc,1,true)
+                local rank=(exact and 8 or embedded and 4 or 0)+(sameType and 2 or 0)
+                if goal.kind=="item" and kind=="I" then rank=rank+1 end
+                if not best or rank>score then
+                    best,score,tied={kind=kind,id=key},rank,false
+                elseif rank==score and (best.kind~=kind or best.id~=key) then tied=true end
+            end
+        end
+    end
+    if not best or tied then return end
+    if score<4 then
+        for _,other in ipairs(q.goals or empty) do
+            if other.slot~=goal.slot and (score==0 or other.kind==goal.kind) then return end
+        end
+    end
+    return best
+end
+
+-- 41642 的物品 41687 在本地 Turtle 库只有名称。来源为 OctoWoW 任务页的实测坐标。
+-- https://octowow.st/db/?quest=41642  仅补这一目标，不伪造掉落率或改写同名 NPC。
+local function locket(q,id,goal)
+    return (id==41642 or (not id and (q.name=="孤单的阿诺德" or q.name=="Lonesome Arnold")))
+        and (goal.kind=="item" or goal.kind=="object") and goal.slot==1
+        and table.getn(q.goals)==1
+end
+
+function P.GoalTarget(q,goal,click)
+    local id=q.id
+    if not id and click then id=P.SelectedID(q.index) end
+    if N:SkipMapObjectives(id,q.name) then return end
+    local name=objectiveName(goal)
+    local target=matchGoal(q,goal,id,name)
+    if locket(q,id,goal) and (not target or target.id==41687) then
+        target={kind="I",id=41687,point={35.9,43.3,5581}}
+    end
+    if target then
+        target.name=name
+        if target.kind=="I" or target.kind=="IR" then target.item=target.id end
+    end
+    return target
+end
+
+function P.GoalZone(zone)
+    local name=dbRow("zones",zone,"loc")
+    if type(name)=="string" then return name end
+    if zone==5581 then return GetLocale()=="zhCN" and "北风领" or "Northwind" end
+end
+
+-- 仅在点击时展开坐标。按区去重，区内先保留直接命中的来源，排除零掉率。
+function P.GoalLocations(target)
+    local zones,seen={},{}
+    local function add(x,y,z)
+        if not idOf(z) or type(x)~="number" or type(y)~="number"
+            or x<0 or x>100 or y<0 or y>100 or (x==0 and y==0) then return end
+        local key=z..":"..x..":"..y
+        if seen[key] then return end
+        seen[key]=true
+        if not zones[z] then zones[z]={} end
+        table.insert(zones[z],{x,y})
+    end
+    local function spawn(kind,id)
+        local data=tab(dbRow(sources[kind],id))
+        if not data then return end
+        if kind=="Z" then add(data[4],data[5],data[1]) return end
+        for _,pos in pairs(tab(data.coords) or empty) do
+            if tab(pos) then add(pos[1],pos[2],pos[3]) end
+        end
+    end
+    local function loot(data,ref)
+        if not tab(data) then return end
+        for _,kind in ipairs({"U","O"}) do
+            for id,chance in pairs(tab(data[kind]) or empty) do
+                if ref or (tonumber(chance) or 0)>0 then spawn(kind,id) end
+            end
+        end
+    end
+    if target.point then add(unpack(target.point))
+    elseif target.kind=="I" then
+        local item=tab(dbRow("items",target.id)) or empty
+        loot(item)
+        for ref,chance in pairs(tab(item.R) or empty) do
+            if (tonumber(chance) or 0)>0 then loot(dbRow("refloot",ref),true) end
+        end
+        for vendor in pairs(tab(item.V) or empty) do spawn("U",vendor) end
+    elseif target.kind=="IR" then
+        for key in pairs(tab(dbRow("quests-itemreq",target.id)) or empty) do
+            if type(key)=="number" then spawn(key<0 and "O" or "U",math.abs(key)) end
+        end
+    else spawn(target.kind,target.id) end
+    return zones
+end

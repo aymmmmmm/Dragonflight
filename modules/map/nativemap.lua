@@ -531,6 +531,9 @@ function N:MapFooter(frame)
     bar.status=label("CENTER",0)
     bar.task=label("CENTER",0)
     bar.task:Hide()
+    local goal=label("CENTER",0)
+    goal:SetTextColor(1,.82,0)
+    goal:Hide()
     -- 左右坐标各保留 136，未探索按钮另占 96 和 8 间隔。
     -- 摘要、临时高亮标题和标点提示共用剩余区域，避免小窗挤压坐标。
     function bar:LayoutCenter(width)
@@ -538,11 +541,22 @@ function N:MapFooter(frame)
         self.centerWidth=math.max(1,width-272-extra)
         self.status:SetPoint("CENTER",self,"CENTER",extra/2,-.5)
         self.task:SetPoint("CENTER",self,"CENTER",extra/2,-.5)
+        goal:SetPoint("CENTER",self,"CENTER",extra/2,-.5)
+        if self.goalText then self:UpdateCenter() end
         if self.summary then self.summary:SetPoint("CENTER",self,"CENTER",extra/2,0) end
     end
     function bar:UpdateCenter()
         -- 放置期间让出底栏。摘要已包含任务名和难度色，无需重复显示高亮标题。
         local summary=self.summary
+        if self.goalText and not self.placing then
+            self.task:Hide()
+            self.status:Hide()
+            if summary then summary:Hide() end
+            goal:SetText(DFUI.TruncateToWidth(self.goalText,self.centerWidth or 380,goal))
+            goal:Show()
+            return
+        end
+        goal:Hide()
         if summary and summary.name and not self.placing and (not self.focused or self.focusID==summary.id) then
             self.task:Hide()
             self.status:Hide()

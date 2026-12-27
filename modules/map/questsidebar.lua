@@ -23,7 +23,7 @@ local function objectives(q,complete,countsOnly)
     q.goals={}
     for i=1,count do
         local text,kind,done=GetQuestLogLeaderBoard(i,q.index)
-        q.goals[i]={text=text and text~="" and text or kind or ("目标 "..i),kind=kind,done=done and done~=0}
+        q.goals[i]={text=text and text~="" and text or kind or ("目标 "..i),kind=kind,slot=i,done=done and done~=0}
     end
 end
 
@@ -40,7 +40,8 @@ local function collect(zone,targets,offers,follow)
             visible=visible+1
             local id=journalID(index,name,lookup)
             if id then used[id]=true else names[name]=true end
-            local inZone=not zone or header==zone or targets[id]
+            -- 已完成后 pfQuest 可能只在交付区保留图钉。临时定位期间在来源区保留这条任务。
+            local inZone=not zone or header==zone or targets[id] or N:IsLocatedQuest(index,id,name)
             if inZone or (follow and id==follow.id and name==follow.name) then
                 local q={index=index,name=name,id=id,level=tonumber(level) or 0,pinned=targets[id]}
                 objectives(q,complete)
@@ -141,7 +142,10 @@ local function makeTip(side)
         if q.failed then add("任务失败",T.red,6)
         elseif q.ready then add("可交付",T.green,6) end
         y=y+7
-        if pin then
+        if not pin and row.line and row.line.goal then
+            add("左键查看详情并定位  ·  右键更多操作",T.hint,0,T.dense)
+            add("Shift + 左键切换追踪",T.hint,0,T.dense)
+        elseif pin then
             add("左键查看详情  ·  右键更多操作",T.hint,0,T.dense)
             if q.index then add("Shift + 左键切换追踪",T.hint,0,T.dense) end
         elseif q.pinned and DFUI.tempDB.WorldMap.questPulse then
@@ -294,7 +298,86 @@ end
 
 -- 独立滚动区复用侧栏书页和 10.1 滚动条，底部操作不随正文移动。
 local function pressKey(q,goal)
-    if q then return q.index,q.id,q.name,q.level,goal and goal.text end
+    if q then return q.index,q.id,q.name,q.level,goal and goal.text,goal and goal.slot,goal and goal.kind end
+end
+
+local function questRegion(side,id)
+    return side.areas and side.areas.regions[id] or (side.goalRegion and side.goalRegion.id==id and side.goalRegion)
+end
+
+local prompts={
+    zhCN={"左键点击，在地图上查看","暂无该目标的位置数据","任务物品"},
+    zhTW={"左鍵點擊，在地圖上查看","尚無此目標的位置資料","任務物品"},
+    enUS={"Click to show on map","No location data for this objective","Quest item"},
+    deDE={"Klicken, um das Ziel auf der Karte anzuzeigen","Keine Position für dieses Ziel verfügbar","Questgegenstand"},
+    frFR={"Cliquez pour afficher sur la carte","Position de cet objectif inconnue","Objet de quête"},
+    esES={"Haz clic para ver en el mapa","No hay ubicación para este objetivo","Objeto de misión"},
+    ruRU={"Нажмите, чтобы показать на карте","Нет данных о местоположении цели","Предмет задания"},
+    koKR={"클릭하여 지도에 표시","이 목표의 위치 정보가 없습니다","퀘스트 아이템"},
+}
+local hint=prompts[GetLocale()] or prompts.enUS
+
+local function goalTip(owner,q,g,anchor)
+    if not q or not g or not GameTooltip then return end
+    local target=P.GoalTarget(q,g)
+    local item=target and target.item
+    local tip=GameTooltip
+    tip:SetOwner(owner,anchor or "ANCHOR_RIGHT")
+    if item and GetItemInfo and GetItemInfo(item) and tip.SetHyperlink then
+        tip:SetHyperlink("item:"..item..":0:0:0")
+    else
+        tip:SetText(N:JournalProgress(g.text),1,.82,0)
+        if item or g.kind=="item" then tip:AddLine(hint[3],1,1,1) end
+    end
+    local pos=target and target.point
+    if pos then tip:AddLine(string.format("%s  %.1f, %.1f",P.GoalZone(pos[3]),pos[1],pos[2]),1,1,1) end
+    tip:AddLine(hint[1],1,.83,.42,1)
+    tip:Show()
+end
+
+-- 点击时只核对当前这一行。不要因完成而改查交任务 NPC，也不要按旧索引跳图。
+function N:LocateJournalGoal(q,g)
+    if not q or not g or not q.index or not g.slot or GetQuestLogSelection()~=q.index
+        or not valid(q) or self:SkipMapObjectives(q.id,q.name) then return end
+    if g.slot>(GetNumQuestLeaderBoards(q.index) or 0) then return end
+    local text,kind=GetQuestLogLeaderBoard(g.slot,q.index)
+    if text~=g.text or kind~=g.kind then return end
+    local target=P.GoalTarget(q,g,true)
+    if GetQuestLogSelection()~=q.index or not valid(q) then return end
+    self:ClearGoalLocation()
+    if target and self:ShowGoalLocation(q,target,g) then return true end
+    if UIErrorsFrame then UIErrorsFrame:AddMessage(hint[2],1,.75,.25)
+    elseif DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(hint[2]) end
+end
+
+function N:JournalGoalButton(parent)
+    local b=CreateFrame("Button",nil,parent)
+    b:RegisterForClicks("LeftButtonUp")
+    local shine=S.Image(b,"shine","HIGHLIGHT")
+    shine:SetAllPoints(b)
+    shine:SetBlendMode("ADD")
+    shine:SetAlpha(.24)
+    b:SetScript("OnEnter",function() goalTip(b,b.quest,b.goal) end)
+    b:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
+    b:SetScript("OnHide",DFUI.tools.LeavePanelTip)
+    b:SetScript("OnClick",function()
+        if arg1 and arg1~="LeftButton" then return end
+        DFUI.tools.LeavePanelTip()
+        local q=b.quest
+        if not N:LocateJournalGoal(q,b.goal) then return end
+        local side=N.journalSidebar
+        if side and side:IsShown() then side:FollowSelection(q) end
+        if QuestLogFrame and QuestLogFrame:IsShown() then HideUIPanel(QuestLogFrame) end
+    end)
+    DFUI.GuardPanelPress(b,function() return pressKey(b.quest,b.goal) end)
+    function b:Bind(q,g)
+        if self.goal and (not g or self.goal.text~=g.text or self.quest.index~=q.index or self.quest.id~=q.id)
+            and GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+        self.quest,self.goal=q,g
+        if g then self:Show() else self:Hide() end
+    end
+    b:Hide()
+    return b
 end
 
 -- 共用 10.1 小滚动条。列表、正文和右侧空隙都消费滚轮，避免指针靠边时缩放地图。
@@ -318,6 +401,23 @@ local function journalScroll(parent,view,bottomInset,delta,absolute,wheel)
         if not sb:IsShown() then sb:Show() end
         sb.UpdateThumb(offset,limit,visible,total)
     end
+end
+
+-- 复用日志的完成勾，不使用字体中可能缺失的勾号，也不增加可点击控件。
+local function goalCheck(row,done,x,y)
+    if not done then
+        if row.doneMark then row.doneMark:Hide() end
+        return
+    end
+    local mark=row.doneMark
+    if not mark then
+        mark=row:CreateTexture(nil,"ARTWORK")
+        mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+        mark:SetWidth(16) mark:SetHeight(16)
+        row.doneMark=mark
+    end
+    mark:SetPoint("TOPLEFT",row,"TOPLEFT",x,y)
+    mark:Show()
 end
 
 local function makeDetails(side,perform,actions)
@@ -404,6 +504,15 @@ local function makeDetails(side,perform,actions)
     -- 目标热区随多行文字实高变化，保留滚轮交给父级 ScrollFrame。
     local goals={}
     panel.goals=goals
+    function panel:RefreshGoalRows()
+        local slot=N:LocatedJournalGoal(self.quest)
+        for i,row in ipairs(goals) do
+            if row.goal and slot==i then row.located:Show() else row.located:Hide() end
+        end
+        if self.noPins then
+            if slot then self.noPins:Hide() else self.noPins:Show() end
+        end
+    end
     local function goalRow(i,goal)
         local row=goals[i]
         if not row then
@@ -411,18 +520,24 @@ local function makeDetails(side,perform,actions)
             row:RegisterForClicks("LeftButtonUp","RightButtonUp")
             row.count=label(row,"inkState")
             row.count:SetPoint("TOPRIGHT",row,"TOPRIGHT",-1,-3)
+            row.located=S.Image(row,"shine","BACKGROUND")
+            row.located:SetAllPoints(row)
+            row.located:SetAlpha(.4)
+            row.located:Hide()
             local shine=S.Image(row,"shine","HIGHLIGHT")
             shine:SetAllPoints(row)
             shine:SetBlendMode("ADD")
             shine:SetAlpha(.24)
             row:SetScript("OnEnter",function()
                 local q=panel.quest
-                if q and q.pinned then
+                goalTip(row,q,row.goal,"ANCHOR_LEFT")
+                if q and q.pinned and row.goal and not row.goal.done then
                     row.preview=true
                     actions.preview(q.id,q.name,q.level,q.pinned,row.goal)
                 end
             end)
             local function leave()
+                DFUI.tools.LeavePanelTip()
                 if row.preview then row.preview=nil actions.leave() end
             end
             row:SetScript("OnLeave",leave)
@@ -431,7 +546,7 @@ local function makeDetails(side,perform,actions)
                 local q=panel.quest
                 if not q then return end
                 if arg1=="RightButton" then side:OpenMenu(row,{q},row.goal)
-                elseif canLocate(q) then perform("locate",q,row.goal) end
+                else perform("goal",q,row.goal) end
             end)
             DFUI.GuardPanelPress(row,function() return pressKey(panel.quest,row.goal) end)
             goals[i]=row
@@ -441,9 +556,10 @@ local function makeDetails(side,perform,actions)
         local text,ratio=N:JournalProgress(goal.text)
         local reserve=ratio and DFUI.MeasureWidth(ratio,row.count)+12 or 0
         row.count:SetText(ratio or "")
+        goalCheck(row,goal.done,0,-2)
         if goal.done then
             row.count:SetTextColor(unpack(T.moss))
-            line("●  "..text,"inkState",3,0,reserve,T.moss)
+            line(text,"inkState",3,17,reserve,T.moss)
         else
             row.count:SetTextColor(T.Color("inkState"))
             line("·  "..text,"inkBody",3,0,reserve)
@@ -521,7 +637,7 @@ local function makeDetails(side,perform,actions)
         local language=P.Language()
         if self.language~=language or (prior and prior.protected~=q.protected) then self.dirty=true end
         self.language=language
-        local region=side.areas and side.areas.regions[q.id]
+        local region=questRegion(side,q.id)
         local number=region and region.number
         self.quest=q
         -- 同区图钉池更新常常只换了按钮对象，保留正文、滚动位置和奖励控件。
@@ -534,7 +650,7 @@ local function makeDetails(side,perform,actions)
                 if not same or prior.goals[i].text~=goal.text or prior.goals[i].done~=goal.done
                     or prior.goals[i].kind~=goal.kind then same=false break end
             end
-            if same then self:RefreshActions() return end
+            if same then self:RefreshGoalRows() self:RefreshActions() return end
         end
         self:Show()
         width,y,n=side:GetWidth()-42,0,0
@@ -572,12 +688,15 @@ local function makeDetails(side,perform,actions)
             rewardRows[i].item=nil
         end
         if rewards.money then line("奖励  "..rewards.money,"inkBody",9) end
+        self.noPins=nil
         if not q.pinned then
             line("当前地图没有可见的匹配点","inkState",10)
+            self.noPins=fields[n]
         elseif not body and not objective and not (q.goals and q.goals[1]) then
             line("暂无任务说明，可在地图上查看位置。","inkState",10)
         end
         for i=n+1,table.getn(fields) do fields[i]:Hide() end
+        self:RefreshGoalRows()
         page:SetHeight(math.max(height,y+5))
         view:UpdateScrollChildRect()
         limit=math.max(0,y+5-height)
@@ -694,8 +813,8 @@ local function makeQuestMenu(side,perform)
             local q=choices[1]
             title:SetText(DFUI.TruncateToWidth(caption(q),184,title))
             add("details","任务详情",q,true)
-            add("locate",(q.pinned or not P.Available()) and "高亮地图位置" or "用 pfQuest 定位",q,
-                canLocate(q) and DFUI.tempDB.WorldMap.questPulse)
+            add("locate",(self.goal or q.pinned or not P.Available()) and "高亮地图位置" or "用 pfQuest 定位",q,
+                self.goal~=nil or (canLocate(q) and DFUI.tempDB.WorldMap.questPulse))
             if q.index then
                 local enabled,watched=canWatch(q)
                 add("watch",watchLabel(watched),q,enabled)
@@ -752,15 +871,19 @@ local function makeList(side,actions)
     end
     local function mark()
         local focus=hot and hot.line and hot.line.q or selected
+        local previous,slot
         for _,b in ipairs(pool) do
             local q=b.line and b.line.q
+            if previous~=q then previous,slot=q,N:LocatedJournalGoal(q) end
+            local goal=b.line and b.line.goal
+            local located=slot and goal and goal.slot==slot or false
             local active=q and ((hovered and q.id and hovered[q.id]) or (not hovered and q==focus))
             active=active and true or false
             local chosen=q and q==selected or false
             local hover=active and (hot or hovered) and true or false
-            if b.active~=active or b.chosen~=chosen or b.hovered~=hover then
-                b.active,b.chosen,b.hovered=active,chosen,hover
-                if active and b.line.goal then b.wash:Show() else b.wash:Hide() end
+            if b.active~=active or b.chosen~=chosen or b.hovered~=hover or b.located~=located or b.focusSlot~=slot then
+                b.active,b.chosen,b.hovered,b.located,b.focusSlot=active,chosen,hover,located,slot
+                if located or (goal and active and not slot) then b.wash:Show() else b.wash:Hide() end
                 if q and not b.line.goal then
                     if b.badge and b.badge:IsShown() then b.badge:PaintBadge(b.badge.number,chosen,false,hover) end
                     -- 选中底纹与指针亮边分别维护，浏览其他任务时仍可定位当前任务。
@@ -771,7 +894,8 @@ local function makeList(side,actions)
                     b.prefix:SetTextColor(T.Color("rowSub"))
                     b.textLabel:SetTextColor(titleColor(q,hover))
                 else
-                    b.glow:Hide() b.selection:Hide()
+                    if located then b.glow:Show() else b.glow:Hide() end
+                    b.selection:Hide()
                     if q and b.line.goal then
                         local red,green,blue=unpack(b.line.goal.done and T.green or T.style.rowSub.color)
                         b.prefix:SetTextColor(red,green,blue)
@@ -781,6 +905,10 @@ local function makeList(side,actions)
                 end
             end
         end
+    end
+    function side:RefreshGoalRows()
+        if self.detail and self.detail.quest then self.detail:RefreshGoalRows()
+        elseif self.list:IsShown() then mark() end
     end
     function side:AreaHover(id,pin)
         if self.areaTip then self.tip:Hide() self.areaTip=nil end
@@ -857,7 +985,7 @@ local function makeList(side,actions)
     local function perform(action,q,goal)
         if not q then return end
         DFUI.tools.LeavePanelTip()
-        if action=="locate" and not DFUI.tempDB.WorldMap.questPulse then return end
+        if action=="locate" and not goal and not DFUI.tempDB.WorldMap.questPulse then return end
         if q.id then
             local live=side.byID[q.id]
             if not live or live.name~=q.name or live.index~=q.index then side:Schedule() return end
@@ -888,10 +1016,16 @@ local function makeList(side,actions)
         if side.areas then side.areas:Select(q.id) end
         lastSelection=GetQuestLogSelection()
         mark()
-        if action=="locate" and not q.pinned and canLocate(q) then
+        -- 右键菜单的「高亮地图位置」仍可预览现有图钉。已完成行始终回查来源。
+        local source=goal and (action=="goal" or (action=="locate" and (q.ready or goal.done
+            or not q.pinned or not DFUI.tempDB.WorldMap.questPulse)))
+        if source or (action=="locate" and not q.pinned and canLocate(q)) then
             -- 只有显式请求定位才交给 pfQuest 搜索、切图。普通详情不重建路线。
             local c,z,file=GetCurrentMapContinent(),GetCurrentMapZone(),GetMapInfo()
-            if not N:LocateJournalQuest(q) then side:Schedule() return end
+            if goal then
+                if actions.stop then actions.stop() end
+                if not N:LocateJournalGoal(q,goal) then return end
+            elseif not N:LocateJournalQuest(q) then side:Schedule() return end
             -- 原版返回按钮恢复来源地图。只记住详情里主动定位产生的同步切图。
             if side.detail and side.detail.quest==q and q.id and c and c>=0 and z and z>=0
                 and SetMapZoom and not atMap(c,z,file) then
@@ -934,7 +1068,10 @@ local function makeList(side,actions)
                     ChatFrameEditBox:Insert("["..q.name.."]")
                 end
             elseif canWatch(q) then toggleWatch(q) end
-        else perform("details",q,goal) end
+        else
+            perform("details",q,goal)
+            if goal and side.detail and side.detail.quest==q then perform("goal",q,goal) end
+        end
     end
     function side:AreaClick(owner,id,button)
         if self.areaTip then self.tip:Hide() self.areaTip=nil end
@@ -1085,7 +1222,7 @@ local function makeList(side,actions)
             b:SetPoint("TOPRIGHT",list,"TOPRIGHT",0,-top)
         end
         if b:GetHeight()~=h then b:SetHeight(h) end
-        local region=q and side.areas and side.areas.regions[q.id]
+        local region=q and questRegion(side,q.id)
         local indent=line.indent or 0
         if region and not goal then
             if not b.badge then
@@ -1102,6 +1239,7 @@ local function makeList(side,actions)
         b.count:SetText("")
         b.prefix:SetText("")
         b.check:Hide()
+        goalCheck(b,goal and goal.done,44+indent,-math.floor((h-16)/2))
         local text,x,right=line.message,9,6
         local fs=b.textLabel
         local role=g and "groupTitle" or goal and "rowSub" or q and "rowMain" or "note"
@@ -1123,7 +1261,7 @@ local function makeList(side,actions)
             text,x,right=names[g],30,70
         elseif goal then
             b.prefix:SetPoint("LEFT",b,"LEFT",47+indent,-.5)
-            b.prefix:SetText("-")
+            if not goal.done then b.prefix:SetText("-") end
             text,x=goal.text,59+indent
             local ratio
             text,ratio=N:JournalProgress(text)
@@ -1268,12 +1406,12 @@ local function makeList(side,actions)
                     local regions=side.areas and side.areas.regions
                     if regions then
                         for _,q in ipairs(group) do
-                            if regions[q.id] then indent=20 break end
+                            if questRegion(side,q.id) then indent=20 break end
                         end
                     end
                     for _,q in ipairs(matches) do
                         table.insert(lines,{q=q,indent=indent})
-                        if g==2 then
+                        if g==2 or g==3 then
                             for _,goal in ipairs(q.goals) do table.insert(lines,{q=q,goal=goal,indent=indent}) end
                         end
                     end

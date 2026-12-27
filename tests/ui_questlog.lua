@@ -32,7 +32,7 @@ CreateFrame("Button","QuestFrameExitButton",frame)
 local page=QuestLogDetailScrollChildFrame
 for _,name in ipairs({"QuestTitle","ObjectivesText","TimerText","DescriptionTitle","QuestDescription",
     "RewardTitleText","RequiredMoneyText","RequiredMoneyFrame","MoneyFrame","SpacerFrame"}) do widget(name,page) end
-for i=1,10 do widget("Objective"..i,page) widget("Item"..i,page) end
+for i=1,10 do CreateFrame("FontString","QuestLogObjective"..i,page) widget("Item"..i,page) end
 QuestLogRequiredMoneyText:Hide()
 QuestLogTimerText:Hide()
 for i=1,24 do
@@ -276,8 +276,10 @@ goalCount=2
 QuestLog_UpdateQuestDetails(true)
 assert(QuestLogObjective2:GetText()=="Found" and QuestLogObjective2.anchorTarget==QuestLogObjective1)
 assert(QuestLogDescriptionTitle.anchorTarget==QuestLogObjective2)
+dofile("tests/quest_targets.lua")(s,entries[4],frames,call,log)
 goalCount=0
 QuestLog_UpdateQuestDetails(true)
+assert(not s.goalRows[1].hit:IsShown() and not s.goalRows[2].hit.goal)
 assert(not QuestLogObjective1:IsShown() and not QuestLogObjective2:IsShown())
 goalCount=1
 QuestLog_UpdateQuestDetails(true)
@@ -349,6 +351,7 @@ selection=6
 QuestLog_UpdateQuestDetails(true)
 QuestLog_Update()
 assert(s.locate.dfDisabled and not QuestLogObjective1:IsShown() and not QuestLogRewardTitleText:IsShown())
+assert(not s.goalRows[1].hit.quest and not s.goalRows[1].hit:IsShown())
 pfQuest=nil
 selection=2
 QuestLog_Update()

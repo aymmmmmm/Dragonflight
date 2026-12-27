@@ -202,6 +202,197 @@ local function makeWaypoints(host, button, bar)
     return toggle,reset,refresh
 end
 
+-- 手动回看目标使用独立的临时层，避免 pfQuest 下次刷新时删掉已完成目标。
+-- 不写入个人标点，不接管图钉点击。所有点与地图同缩放，切区和关图都释放数据。
+local goalLayer,goalBar
+-- 只保存目标身份，不保留侧栏行、任务对象或 pfQuest 图钉。进度变更后仍能识别同一目标。
+function N:IsLocatedQuest(index,id,name)
+    local layer=goalLayer
+    return layer and layer.points and index and id==layer.id and name==layer.questName
+        and (id~=nil or index==layer.index)
+end
+
+function N:LocatedJournalGoal(q)
+    if not q or not self:IsLocatedQuest(q.index,q.id,q.name) then return end
+    local layer=goalLayer
+    local goal=q.goals and q.goals[layer.slot]
+    if goal and goal.kind==layer.kind and self:JournalProgress(goal.text)==layer.label then return goal.slot end
+end
+
+local function refreshGoalRows()
+    local side=N.journalSidebar
+    if side and side:IsShown() and side.RefreshGoalRows then side:RefreshGoalRows() end
+end
+
+local function createGoalLayer(map,button)
+    local layer=CreateFrame("Frame",nil,button)
+    layer:SetAllPoints(button)
+    layer:SetFrameLevel(button:GetFrameLevel()+10)
+    layer:EnableMouse(false)
+    local icons={}
+    -- 有原区域时沿用它的编号。单点任务临时使用下一个编号，不改区域索引。
+    local function numberFor(id,reindexing)
+        local side=N.journalSidebar
+        if not side or not side.areas then return end
+        local regions=side.areas.regions
+        local region=regions[id]
+        local number
+        if id and not region then
+            number=1
+            for _,entry in pairs(regions) do number=math.max(number,entry.number+1) end
+        end
+        local old=side.goalRegion
+        if (old and (not number or old.id~=id or old.number~=number)) or (number and not old) then
+            side.goalRegion=number and {id=id,number=number} or nil
+            -- 重建索引后侧栏会立即读取新编号，避免跨区返回时再排一次刷新。
+            if reindexing~=true and map:IsShown() and side:IsShown() then side:Schedule() end
+        end
+        return number or (region and region.number)
+    end
+    local function releaseCaption()
+        if goalBar and goalBar.goalText then
+            goalBar.goalText=nil
+            goalBar:UpdateCenter()
+        end
+    end
+    local function stop(reindexing)
+        if not layer.points then return end
+        layer:SetScript("OnUpdate",nil)
+        layer:UnregisterEvent("WORLD_MAP_UPDATE")
+        layer.points,layer.id,layer.c,layer.zone,layer.file=nil,nil,nil,nil,nil
+        layer.count=0
+        layer.questName,layer.index,layer.slot,layer.kind,layer.label=nil,nil,nil,nil,nil
+        numberFor(nil,reindexing)
+        layer:Hide()
+        releaseCaption()
+        if reindexing~=true then refreshGoalRows() end
+    end
+    layer.Clear=stop
+    local function marker(i)
+        local pin=CreateFrame("Frame",nil,layer)
+        pin:EnableMouse(false)
+        pin:SetWidth(24) pin:SetHeight(24)
+        if N.QuestBadge then N:QuestBadge(pin,34) end
+        pin.ping=pin:CreateTexture(nil,"OVERLAY")
+        pin.ping:SetTexture(ART.."quest-ping.tga")
+        pin.ping:SetPoint("CENTER",pin,"CENTER",0,0)
+        pin.ping:SetAlpha(0)
+        icons[i]=pin
+        return pin
+    end
+    local function draw(reindexing)
+        if not layer.points then return end
+        if layer.c~=GetCurrentMapContinent() or layer.zone~=GetCurrentMapZone()
+            or (layer.file and GetMapInfo()~=layer.file) then stop(reindexing) return end
+        local w,h=button:GetWidth(),button:GetHeight()
+        if not w or not h or w<=0 or h<=0 then return end
+        local number=numberFor(layer.id,reindexing)
+        local n=0
+        for _,pos in ipairs(layer.points) do
+            local x,y=pos[1]*w/100,pos[2]*h/100
+            local near=false
+            for j=1,n do
+                local dx,dy=icons[j].cx-x,icons[j].cy-y
+                if dx*dx+dy*dy<24*24 then near=true break end
+            end
+            if not near then
+                n=n+1
+                local pin=icons[n] or marker(n)
+                pin.cx,pin.cy=x,y
+                pin:ClearAllPoints()
+                pin:SetPoint("CENTER",button,"TOPLEFT",x,-y)
+                if pin.PaintBadge then pin:PaintBadge(number or "",true)
+                else pin.ping:SetWidth(30) pin.ping:SetHeight(30) pin.ping:SetAlpha(1) end
+                pin:Show()
+                if n==32 then break end
+            end
+        end
+        for i=n+1,table.getn(icons) do
+            icons[i].ping:SetAlpha(0)
+            icons[i]:Hide()
+        end
+        layer.count=n
+    end
+    local function pulse()
+        local elapsed=GetTime()-layer.start
+        if elapsed<layer.next then return end
+        layer.next=elapsed+.04
+        local phase=math.mod(elapsed,.8)/.8
+        if elapsed>=2.4 then
+            layer:SetScript("OnUpdate",nil)
+            releaseCaption()
+        end
+        for i=1,layer.count do
+            local pin=icons[i]
+            local size=30+phase*24
+            pin.ping:SetWidth(size) pin.ping:SetHeight(size)
+            if elapsed<2.4 and DFUI.tempDB.WorldMap.questPulse then pin.ping:SetAlpha(1-phase)
+            elseif pin.PaintBadge then pin.ping:SetAlpha(0)
+            else pin.ping:SetWidth(30) pin.ping:SetHeight(30) pin.ping:SetAlpha(1) end
+        end
+    end
+    function layer:Display(q,g,c,z,points,text)
+        self.id,self.c,self.zone,self.points=q.id,c,z,points
+        self.file=GetMapInfo and GetMapInfo()
+        self.questName,self.index,self.slot,self.kind=q.name,q.index,g and g.slot,g and g.kind
+        self.label=g and N:JournalProgress(g.text)
+        self.start,self.next,self.count=GetTime(),0,0
+        self:RegisterEvent("WORLD_MAP_UPDATE")
+        self:Show()
+        draw()
+        refreshGoalRows()
+        if goalBar then goalBar.goalText=text goalBar:UpdateCenter() end
+        self:SetScript("OnUpdate",pulse)
+        pulse()
+    end
+    layer.Draw=draw
+    layer:SetScript("OnEvent",draw)
+    layer:SetScript("OnSizeChanged",draw)
+    HookScript(map,"OnHide",stop)
+    layer:Hide()
+    return layer
+end
+
+function N:ClearGoalLocation()
+    if goalLayer and goalLayer.points then goalLayer:Clear() end
+end
+
+function N:ShowGoalLocation(q,target,g)
+    local map,button=WorldMapFrame,WorldMapButton
+    if not map or not button or not GetMapZones or not GetMapContinents or not SetMapZoom then return end
+    local zones=P.GoalLocations(target)
+    local names={}
+    for id in pairs(zones) do
+        local name=P.GoalZone(id)
+        if name then names[string.gsub(name,"%s+$","")]=id end
+    end
+    if not next(names) then return end
+    local c,z,points,label,preferred
+    local currentC,currentZ=GetCurrentMapContinent(),GetCurrentMapZone()
+    for continent in ipairs({GetMapContinents()}) do
+        for zone,name in ipairs({GetMapZones(continent)}) do
+            local id=names[string.gsub(name,"%s+$","")]
+            local list=zones[id]
+            local current=continent==currentC and zone==currentZ
+            if list and not preferred and (current or not points or table.getn(list)>table.getn(points)) then
+                c,z,points,label,preferred=continent,zone,list,name,current
+            end
+        end
+    end
+    if not points then return end
+    if not map:IsShown() then
+        if ToggleWorldMap then ToggleWorldMap() else map:Show() end
+    end
+    if not map:IsShown() then return end
+    if GetCurrentMapContinent()~=c or GetCurrentMapZone()~=z then SetMapZoom(c,z) end
+    if GetCurrentMapContinent()~=c or GetCurrentMapZone()~=z then return end
+    if not goalLayer or goalLayer:GetParent()~=button then goalLayer=createGoalLayer(map,button) end
+    local text=target.name.."  ·  "..label
+    if not points[2] then text=text..string.format("  %.1f, %.1f",points[1][1],points[1][2]) end
+    goalLayer:Display(q,g,c,z,points,text)
+    return true
+end
+
 local function makeSummary(map,bar,preview,leave)
     local b=CreateFrame("Button",nil,bar)
     bar.summary=b
@@ -220,7 +411,11 @@ local function makeSummary(map,bar,preview,leave)
     panel:Hide()
     b.panel=panel
     local rows={}
-    local function row(i,text,done,ratio)
+    local function releaseGoals()
+        for _,fs in ipairs(rows) do if fs.hit then fs.hit:Bind() end end
+    end
+    HookScript(map,"OnHide",releaseGoals)
+    local function row(i,text,done,ratio,q,goal)
         local fs=rows[i]
         if not fs then
             fs=panel:CreateFontString(nil,"OVERLAY")
@@ -237,6 +432,14 @@ local function makeSummary(map,bar,preview,leave)
             text=DFUI.TruncateToWidth(goal,available-DFUI.MeasureWidth(suffix,fs),fs)..suffix
         end
         fs:SetText(DFUI.TruncateToWidth(text,available,fs))
+        if goal then
+            if not fs.hit then
+                fs.hit=N:JournalGoalButton(panel)
+                fs.hit:SetPoint("TOPLEFT",panel,"TOPLEFT",6,-8-(i-1)*20)
+                fs.hit:SetPoint("BOTTOMRIGHT",panel,"TOPRIGHT",-6,-28-(i-1)*20)
+            end
+            fs.hit:Bind(q,goal)
+        elseif fs.hit then fs.hit:Bind() end
         fs:Show()
     end
     local function render()
@@ -294,7 +497,7 @@ local function makeSummary(map,bar,preview,leave)
                 local text,finished=goal.text,goal.done
                 if finished then done=done+1 end
                 local _,value=N:JournalProgress(text)
-                row(i+1,(finished and "已完成  " or "·  ")..text,finished,value)
+                row(i+1,(finished and "已完成  " or "·  ")..text,finished,value,q,goal)
                 if count==1 then ratio=value end
             end
             local cleared=q.ready or (count>0 and done==count)
@@ -309,10 +512,13 @@ local function makeSummary(map,bar,preview,leave)
                 row(2,objective and objective~="" and objective or self.progress,cleared)
             end
             local n=math.max(count,1)+1
-            for i=n+1,table.getn(rows) do rows[i]:Hide() end
+            for i=n+1,table.getn(rows) do
+                rows[i]:Hide()
+                if rows[i].hit then rows[i].hit:Bind() end
+            end
             panel:SetHeight(20+n*20)
             render()
-        end
+        else releaseGoals() end
         bar:UpdateCenter()
     end
     b:Hide()
@@ -325,7 +531,12 @@ local function goalPins(active)
     local goal=active.goal
     if not goal or not active.pins then return active.pins end
     local pattern=goal.kind=="monster" and QUEST_MONSTERS_KILLED or goal.kind=="item" and QUEST_OBJECTS_FOUND
-    local name=P.GoalName(goal.text,pattern)
+    local name=P.GoalName(goal.text,pattern) or N:JournalProgress(goal.text)
+    -- 已完成后，pfQuest 可能只留下交付点，不允许把它高亮为采集位置。
+    if goal.done then
+        local byName=active.pins[goal.kind]
+        return byName and byName[name] or {}
+    end
     if not name then return active.pins end
     local byName=active.pins[goal.kind]
     if byName then return byName[name] or active.pins end
@@ -478,10 +689,11 @@ local function makeFocus(map,button,bar,host)
     local function leave() if active and active.preview then stop() end end
     local summary=makeSummary(map,bar,preview,leave)
     local journal=N:MapQuestSidebar(host,{
-        preview=preview,leave=leave,
+        preview=preview,leave=leave,stop=stop,
         summary=function(q) summary:Refresh(q) end,
         close=function() if active and active.pins then stop() end end,
         reindex=function(targets)
+            if goalLayer and goalLayer.points then goalLayer.Draw(true) end
             if active then
                 active.pins,active.redraw=targets[active.id] or {},nil
                 draw()
@@ -489,12 +701,14 @@ local function makeFocus(map,button,bar,host)
             end
         end,
         select=function(q,goal)
+            N:ClearGoalLocation()
             stop()
             if q.index then summary:Refresh(q) end
             if q.pinned then highlight(q.id,q.name,q.level,false,q.pinned,goal) end
         end,
     })
     local function focus(quiet)
+        N:ClearGoalLocation()
         stop()
         if not map:IsShown() then return end
         local db=DFUI.tempDB.WorldMap
@@ -890,6 +1104,7 @@ function N:MapTools(host)
     local map,button=WorldMapFrame,WorldMapButton
     local toggle,cover,menu=S.Filter(host,82,"筛选",188)
     local bar=self:MapFooter(host)
+    goalBar=bar
     local pinButton,resetPin,refresh=makeWaypoints(host,button,bar)
     local layout,regionMenu=makeHeader(host,button,bar,toggle,pinButton,resetPin,refresh)
     host.layoutMapHeader=layout

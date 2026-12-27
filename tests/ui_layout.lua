@@ -2630,6 +2630,104 @@ do
             log("PASS: map detail round trip, delayed nodes, manual switch and objective search")
         end
         do
+            local oldDB,zoom,oldGoal,oldPulse=pfDB,SetMapZoom,GetQuestLogLeaderBoard,db.questPulse
+            pfDB={quests={data={[42]={obj={I={11}}}}},items={data={[11]={O={[9]=100}}},loc={[11]="Collect"}},
+                objects={data={[9]={coords={{35.9,43.3,10}}}}},zones={loc={[10]="Valley"}}}
+            local done=entries[3][4]
+            entries[3][4]=1
+            GetQuestLogLeaderBoard=function(i,index)
+                if index==3 then return "Collect 7/7","item",1 end
+                return oldGoal(i,index)
+            end
+            SetMapZoom=function() error("goal already on current map") end
+            db.questPulse=false
+            s:Schedule(true,true) flush()
+            local completed=assert(findRow(42,true))
+            assert(completed.line.q.ready and completed.line.goal.done)
+            assert(completed.doneMark:IsShown() and completed.prefix.text=="")
+            click(completed) flush()
+            assert(s.detail.quest.id==42 and s.goalRegion and s.detail.number==s.goalRegion.number)
+            assert(s.detail.goals[1].doneMark:IsShown() and s.detail.goals[1].located:IsShown())
+            assert(not s.detail.noPins or not s.detail.noPins:IsShown())
+            assert(string.find(host.mapFooter.goalText,"35.9, 43.3",1,true))
+            click(s.detail.goals[1]) flush()
+            assert(s.goalRegion and s.goalRegion.id==42 and not DFUI_MapQuestFocus:IsShown())
+            click(s.detail.back)
+            assert(findRow(42).badge.number==s.goalRegion.number)
+            assert(findRow(42,true).located and findRow(42,true).glow:IsShown())
+            DFUI.Tweaks:ClearGoalLocation() flush()
+            assert(not s.goalRegion and not host.mapFooter.goalText)
+            assert(not findRow(42,true).located and not findRow(42,true).glow:IsShown())
+            local oldNum=GetNumQuestLeaderBoards
+            pfDB.quests.data[42].obj={U={62135,62136}}
+            pfDB.units={loc={[62135]="Amberfin Murloc",[62136]="Amberfin Lakestalker"},
+                data={[62135]={coords={{70.6,84.2,10},{29.3,57.6,10}}},[62136]={coords={{69.8,83.4,10}}}}}
+            GetNumQuestLeaderBoards=function(index)
+                if index==3 then return 2 end
+                return oldNum(index)
+            end
+            GetQuestLogLeaderBoard=function(i,index)
+                if index~=3 then return oldGoal(i,index) end
+                if i==1 then return "Amberfin Lakestalker slain: 4/4","monster",1 end
+                return "Amberfin Murloc slain: 6/6","monster",1
+            end
+            s:Schedule(true,true) flush()
+            local savedWaypoint,savedPins=DFUI_CharacterDB.mapWaypoint,pfMap.pins
+            click(assert(findRow(42,true))) flush()
+            assert(string.find(host.mapFooter.goalText,"69.8, 83.4",1,true))
+            local first,second=s.detail.goals[1],s.detail.goals[2]
+            assert(first.located:IsShown() and not second.located:IsShown())
+            click(s.detail.goals[2]) flush()
+            assert(string.find(host.mapFooter.goalText,"Amberfin Murloc",1,true))
+            assert(not string.find(host.mapFooter.goalText,"69.8",1,true))
+            assert(not first.located:IsShown() and second.located:IsShown())
+            pfMap:UpdateNodes() flush()
+            assert(not first.located:IsShown() and second.located:IsShown())
+            assert(savedWaypoint==DFUI_CharacterDB.mapWaypoint and savedPins==pfMap.pins)
+            click(s.detail.back)
+            local marked=0
+            for _,row in ipairs(s.rows) do
+                if row.line and row.line.goal and row.line.q.id==42 then
+                    if row.located then
+                        assert(row.line.goal.slot==2 and row.wash:IsShown() and row.glow:IsShown())
+                        marked=marked+1
+                    else assert(not row.wash:IsShown() and not row.glow:IsShown()) end
+                end
+            end
+            assert(marked==1,"only the located monster should stay highlighted")
+            DFUI.Tweaks:ClearGoalLocation() flush()
+            -- 来源跨区、没有原始图钉。详情可返回原图，且不会夺取放置个人标点的操作。
+            pin:Hide() pfMap:UpdateNodes() flush()
+            pfDB.zones.loc[11]="Hills"
+            pfDB.units.data[62136].coords={{69.8,83.4,11}}
+            SetMapZoom=function(c,z) continent,zone=c,z update() end
+            db.questPulse=true
+            local mouseUp=b:GetScript("OnMouseUp")
+            local pinClick=pin:GetScript("OnClick")
+            click(findRow(42,true)) flush()
+            assert(zone==2 and s.trip and s.detail.quest.id==42 and not s.detail.quest.pinned)
+            assert(s.groups[3][1] and s.groups[3][1].id==42,"source map lost the completed quest")
+            assert(s.detail.goals[1].located:IsShown() and not s.detail.noPins:IsShown())
+            assert(s.detail.back.label.text=="‹  返回原图")
+            click(DFUI_MapPinButton)
+            assert(host.mapFooter.placing and host.mapFooter.status:IsShown())
+            mapClick("RightButton")
+            assert(not host.mapFooter.placing and s.detail.goals[1].located:IsShown())
+            click(s.detail.back) flush()
+            assert(zone==1 and s.list:IsShown() and not s.trip and not s.goalRegion)
+            assert(not host.mapFooter.goalText and not findRow(42,true).located)
+            assert(b:GetScript("OnMouseUp")==mouseUp and pin:GetScript("OnClick")==pinClick)
+            assert(DFUI_CharacterDB.mapWaypoint==savedWaypoint and pfMap.pins==savedPins)
+            pin:Show() pfMap:UpdateNodes() flush()
+            log("PASS: cross-zone objective, return map, pin handlers and waypoint placement")
+            GetNumQuestLeaderBoards=oldNum
+            log("PASS: two completed monster goals in the map list and detail")
+            entries[3][4]=done
+            pfDB,SetMapZoom,GetQuestLogLeaderBoard,db.questPulse=oldDB,zoom,oldGoal,oldPulse
+            s:Schedule(true,true) flush()
+            log("PASS: completed sidebar goal and badge, direct click with animation off")
+        end
+        do
             local oldFrame,oldUpdate,oldDetails=QuestLogFrame,QuestLog_Update,QuestLog_UpdateQuestDetails
             local oldSelect=SelectQuestLogEntry
             local updates,details,selections,reveals=0,0,0,0
