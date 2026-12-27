@@ -73,8 +73,71 @@ DFUI:NewDefaults("Auras", {
     partyAuraY = {-2, "slider", {-200, 200, 1}, nil, "队伍", 13, "光环Y偏移", nil, nil},
 })
 
-DFUI:NewMod("Auras", 2, function()
-    -- requires SuperWoW for UNIT_AURA event and GUID-based debuff tracking
+-- Only root frames and event drivers need explicit cleanup. Children inherit
+-- visibility from those roots. Do not publish a failed anchor to TargetCast.
+local function discard(roots)
+    for _,frame in ipairs(roots) do
+        frame:UnregisterAllEvents()
+        frame:SetScript("OnUpdate",nil)
+        frame:SetScript("OnEvent",nil)
+        frame:Hide()
+        local name=frame:GetName()
+        if name and _G[name]==frame then _G[name]=nil end
+    end
+end
+
+-- Keep pure helpers out of the large initialization frame on Lua 5.0.
+local function auraFields(guid)
+    if not guid or type(GetUnitField)~="function" then return end
+    local ok,slots=pcall(GetUnitField,guid,"aura")
+    if ok and type(slots)=="table" then return slots end
+end
+local function validSpell(id)
+    return type(id)=="number" and id>0 and id-id==0
+end
+-- A cast or an exact duration can arrive before its aura. Retire only the
+-- record observed in the old slot. Never erase the incoming replacement.
+local function retireMissing(records,old,new)
+    if not records or not old then return end
+    for key,entry in pairs(old) do
+        if not new[key] and entry~=true then
+            if records[entry.spellId]==entry then records[entry.spellId]=nil end
+            if records[entry.texKey]==entry then records[entry.texKey]=nil end
+        end
+    end
+end
+local function resetBinding(data,hide)
+    for _,row in ipairs({data.buffs,data.debuffs}) do
+        for i=1,16 do
+            local btn=row[i]
+            if btn then
+                btn.timerStart,btn.timerDuration,btn._lastTimerText,btn.timerSpell=nil,nil,nil,nil
+                if btn.timer then btn.timer:Hide() end
+                if btn.cooldown then btn.cooldown:Hide() end
+                if hide then btn:Hide() end
+            end
+        end
+    end
+end
+
+-- UnitIsUnit has already verified the alias. Only a matching, nonempty
+-- GUID guarantees both tokens share the snapshot just updated by libdebuff.
+local function syncAlias(lib,unit,source)
+    local guid=DFUI_Libs.libunitscan:Guid(unit)
+    if guid and guid~="" then
+        local other=DFUI_Libs.libunitscan:Guid(source)
+        if guid==other then return guid,true end
+    end
+    lib:Snapshot(unit,guid,true)
+    return guid
+end
+
+local function buildAuras(roots)
+    local function createRoot(name,parent)
+        local f=CreateFrame("Frame",name,parent)
+        if roots then table.insert(roots,f) end
+        return f
+    end
 
     local DEBUFF_COLORS = {
         none    = {0.8, 0.0, 0.0},
@@ -124,13 +187,13 @@ DFUI:NewMod("Auras", 2, function()
     -- Spell icon cache
     local iconCache = {}
     local function CachedGetSpellIcon(spellId)
-        if not spellId or spellId <= 0 then return nil end
+        if not validSpell(spellId) then return nil end
         if iconCache[spellId] then return iconCache[spellId] end
-        if GetSpellRecField and GetSpellIconTexture then
-            local iconId = GetSpellRecField(spellId, "spellIconID")
-            if iconId and type(iconId) == "number" and iconId > 0 then
-                local tex = GetSpellIconTexture(iconId)
-                if tex then
+        if type(GetSpellRecField)=="function" and type(GetSpellIconTexture)=="function" then
+            local ok,iconId = pcall(GetSpellRecField,spellId,"spellIconID")
+            if ok and validSpell(iconId) then
+                local found,tex = pcall(GetSpellIconTexture,iconId)
+                if found and type(tex)=="string" and tex~="" then
                     if not string.find(tex, "\\") then
                         tex = "Interface\\Icons\\" .. tex
                     end
@@ -145,14 +208,11 @@ DFUI:NewMod("Auras", 2, function()
     -- Spell name cache
     local nameCache = {}
     local function CachedGetSpellName(spellId)
-        if not spellId or spellId <= 0 then return nil end
+        if not validSpell(spellId) then return nil end
         if nameCache[spellId] then return nameCache[spellId] end
-        if SpellInfo then
-            local name = SpellInfo(spellId)
-            if name then nameCache[spellId] = name end
-            return name
-        end
-        return nil
+        local name = DFUI_Libs.libcast.SpellInfo(spellId)
+        if name then nameCache[spellId] = name end
+        return name
     end
 
     -- Common buff durations (libdebuff only covers debuffs)
@@ -535,11 +595,13 @@ DFUI:NewMod("Auras", 2, function()
         local data = {
             start = GetTime(),
             duration = durationSec,
+            effect = ownName or CachedGetSpellName(spellId),
         }
         local spells = auraDurations[targetGuid]
         -- Also store by normalized texture as fallback key (in case BuildTexToSpellMap fails)
         local tex = CachedGetSpellIcon(spellId)
         local texKey = tex and "tex:" .. NormalizeTexture(tex)
+        data.spellId,data.texKey=spellId,texKey
         if ownName then
             local entry = libdebuff:CastUndo(targetGuid, ownName, data.start)
             if not entry.aura or entry.aura.data ~= spells[spellId] then
@@ -553,10 +615,11 @@ DFUI:NewMod("Auras", 2, function()
     end
 
     -- Get tracked duration for a spell
-    local function GetTrackedDuration(guid, spellId)
+    local function GetTrackedDuration(guid, spellId, effect)
         if not guid or not spellId then return nil, nil end
         if auraDurations[guid] and auraDurations[guid][spellId] then
             local data = auraDurations[guid][spellId]
+            if effect and data.effect and effect~=data.effect then return nil,nil end
             local remaining = (data.start + data.duration) - GetTime()
             if remaining > 0 then
                 return data.duration, remaining
@@ -570,16 +633,15 @@ DFUI:NewMod("Auras", 2, function()
     -- Build texture->spellId map from GetUnitField for a unit's auras
     local function BuildTexToSpellMap(guid)
         local map = {}
-        if not guid then return map end
-        if not GetUnitField then return map end
-        local auras = GetUnitField(guid, "aura")
+        local auras = auraFields(guid)
         if not auras then return map end
         for slot = 1, 48 do
             local spellId = auras[slot]
-            if spellId and spellId > 0 then
+            if validSpell(spellId) then
                 local tex = CachedGetSpellIcon(spellId)
                 if tex then
-                    map[NormalizeTexture(tex)] = spellId
+                    local key=NormalizeTexture(tex)
+                    map[key]=map[key]==nil and spellId or false
                 end
             end
         end
@@ -674,11 +736,13 @@ DFUI:NewMod("Auras", 2, function()
         pendingLearn = nil
     end
 
-    local castTracker = CreateFrame("Frame")
-    DFUI_Libs.libcast:Listen(function(casterGuid,targetGuid,eventType,spellId)
+    local leavingWorld
+    local castTracker = createRoot()
+    local function onCast(casterGuid,targetGuid,eventType,spellId)
+        if leavingWorld then return end
         -- 自施 buff：排队真值学习（空 targetGuid 视为自身目标）
         if eventType == "CAST" and spellId and casterGuid then
-            local _, pg = UnitExists("player")
+            local pg = DFUI_Libs.libunitscan:Guid("player")
             if pg and casterGuid == pg and (not targetGuid or targetGuid == "" or targetGuid == pg) then
                 local lname = CachedGetSpellName(spellId)
                 if lname then
@@ -691,28 +755,31 @@ DFUI:NewMod("Auras", 2, function()
             local name = CachedGetSpellName(spellId)
             local rank
             if (name=="Moonfire" or name=="月火术") and DFUI.Tweaks:Turtle() then
-                local _,r=SpellInfo(spellId)
+                local _,r=DFUI_Libs.libcast.SpellInfo(spellId)
                 rank=r
             end
             local dur = LookupDuration(name,rank)
             if dur then
-                local _, pg = UnitExists("player")
+                local pg = DFUI_Libs.libunitscan:Guid("player")
                 TrackDuration(targetGuid, spellId, dur, pg and casterGuid == pg and name)
             end
         end
-    end)
+    end
 
     -- Feed exact Nampower durations into both consumers from one registration.
-    libdebuff.onExactAura=function(targetGuid,spellId,duration,name,caster)
+    local function trackExact(targetGuid,spellId,duration,name,caster)
+        if leavingWorld then return end
         name=name or CachedGetSpellName(spellId)
         if duration>=PERMANENT_THRESHOLD or (name and buffDurations[name]==0) then return end
-        local _,pg=UnitExists("player")
+        local pg=DFUI_Libs.libunitscan:Guid("player")
         TrackDuration(targetGuid,spellId,duration,pg and caster==pg and name)
         if name then learnedDurations[name]=duration end
     end
 
     -- Aura snapshots table (declared early so cleanup can reference it)
-    local auraSnapshots = {}  -- [guid] = { [spellId] = true, ... }
+    -- Store the observed record, true if untimed, or false for a missing
+    -- field sample. Recovery establishes a baseline without restarting timers.
+    local auraSnapshots,textureSnapshots = {},{}
     local snapshotUnits = {"player","target","pet","party1","party2","party3","party4"}
 
     -- Periodic cleanup of expired durations (every 60s)
@@ -739,11 +806,13 @@ DFUI:NewMod("Auras", 2, function()
         if next(auraSnapshots) then
             local live = {}
             for _,unit in ipairs(snapshotUnits) do
-                local _,guid = UnitExists(unit)
+                local guid = DFUI_Libs.libunitscan:Guid(unit)
                 if guid then live[guid] = true end
             end
             for guid in pairs(auraSnapshots) do
-                if not live[guid] and not auraDurations[guid] then auraSnapshots[guid] = nil end
+                if not live[guid] and not auraDurations[guid] then
+                    auraSnapshots[guid],textureSnapshots[guid]=nil,nil
+                end
             end
         end
     end)
@@ -877,24 +946,25 @@ DFUI:NewMod("Auras", 2, function()
     -------------------------------------------------------------------
 
     -- Texture-based snapshots for units (fallback when GetUnitField unavailable)
-    local textureSnapshots = {}  -- [unit] = { [normalizedTex] = true, ... }
 
     -- Seed snapshot for a unit (pure snapshot, no timer creation)
     -- Only records current aura state for diff detection by SnapshotAndDetectNewAuras
     local function SeedSnapshot(guid, unit)
         -- SpellId-based snapshot (requires GetUnitField / SuperWoW)
-        if guid and GetUnitField then
-            local auras = GetUnitField(guid, "aura")
+        local records=auraDurations[guid]
+        if guid then
+            local auras = auraFields(guid)
             if auras then
                 local snap = {}
                 for slot = 1, 48 do
                     local spellId = auras[slot]
-                    if spellId and spellId > 0 then
-                        snap[spellId] = true
+                    if validSpell(spellId) then
+                        snap[spellId] = records and records[spellId] or true
                     end
                 end
+                retireMissing(records,auraSnapshots[guid],snap)
                 auraSnapshots[guid] = snap
-            end
+            else auraSnapshots[guid]=false end
         end
         -- Texture-based snapshot (always works, as fallback)
         if unit then
@@ -907,7 +977,13 @@ DFUI:NewMod("Auras", 2, function()
                 local tex,_,_,effect = libdebuff:Slot(unit,i)
                 if tex then texSnap[NormalizeTexture(tex)] = true end
             end
-            textureSnapshots[unit] = texSnap
+            -- The same token may now be a different player. Compare this
+            -- GUID to its own previous sample, even after a target switch.
+            retireMissing(records,textureSnapshots[guid],texSnap)
+            if records then
+                for key in pairs(texSnap) do texSnap[key]=records["tex:"..key] or true end
+            end
+            textureSnapshots[guid] = texSnap
         end
     end
 
@@ -923,16 +999,16 @@ DFUI:NewMod("Auras", 2, function()
         end
 
         -- === SpellId-based detection (GetUnitField available) ===
-        if GetUnitField then
-            local auras = GetUnitField(guid, "aura")
+        do
+            local auras = auraFields(guid)
             if auras then
+                local recovering=auraSnapshots[guid]==false
                 local oldSnap = auraSnapshots[guid] or {}
                 local newSnap = {}
                 for slot = 1, 48 do
                     local spellId = auras[slot]
-                    if spellId and spellId > 0 then
-                        newSnap[spellId] = true
-                        if not oldSnap[spellId] then
+                    if validSpell(spellId) then
+                        if not recovering and not oldSnap[spellId] then
                             if not HasActiveDuration(guid, spellId) then
                                 local name = CachedGetSpellName(spellId)
                                 local dur = LookupDuration(name)
@@ -941,15 +1017,17 @@ DFUI:NewMod("Auras", 2, function()
                                 end
                             end
                         end
+                        newSnap[spellId]=auraDurations[guid] and auraDurations[guid][spellId] or true
                     end
                 end
+                retireMissing(auraDurations[guid],oldSnap,newSnap)
                 auraSnapshots[guid] = newSnap
-            end
+            else auraSnapshots[guid]=false end
         end
 
         -- === Texture-based detection (always works as fallback) ===
         if unit then
-            local oldTexSnap = textureSnapshots[unit] or {}
+            local oldTexSnap = textureSnapshots[guid] or {}
             local newTexSnap = {}
             -- Scan buffs
             for i = 1, 16 do
@@ -969,7 +1047,7 @@ DFUI:NewMod("Auras", 2, function()
                                 local dur = LookupDuration(name)
                                 if dur and dur > 0 then
                                     if not auraDurations[guid] then auraDurations[guid] = {} end
-                                    local d = { start = GetTime(), duration = dur }
+                                    local d = { start = GetTime(), duration = dur, effect = name, texKey=texKey }
                                     auraDurations[guid][texKey] = d
                                 end
                             end
@@ -988,11 +1066,16 @@ DFUI:NewMod("Auras", 2, function()
                     local dur = record and record.duration or LookupDuration(effect)
                     if dur and dur>0 then
                         auraDurations[guid]=auraDurations[guid] or {}
-                        auraDurations[guid][texKey]={start=record and record.start or GetTime(),duration=dur}
+                        auraDurations[guid][texKey]={start=record and record.start or GetTime(),duration=dur,effect=effect,texKey=texKey}
                     end
                 end
             end
-            textureSnapshots[unit] = newTexSnap
+            local records=auraDurations[guid]
+            retireMissing(records,oldTexSnap,newTexSnap)
+            if records then
+                for key in pairs(newTexSnap) do newTexSnap[key]=records["tex:"..key] or true end
+            end
+            textureSnapshots[guid] = newTexSnap
         end
     end
 
@@ -1020,7 +1103,9 @@ DFUI:NewMod("Auras", 2, function()
         if button:IsShown() then button:Hide() end
         if button:GetScript("OnShow") ~= HideOnShow then button:SetScript("OnShow", HideOnShow) end
     end
+    local acquired=false
     local function HideBlizzardTargetAuras()
+        if not acquired then return end
         -- Turtle 客户端把 TargetFrameBuff/Debuff 扩展到了 32 个槽（vanilla 只有 16）。
         -- 不隐藏 17-32 会在目标框下方留下 8+ 个空白框。
         for i = 1, 32 do
@@ -1040,44 +1125,9 @@ DFUI:NewMod("Auras", 2, function()
         end
     end
 
-    HideBlizzardTargetAuras()
-
-    -- also hook TargetFrame_UpdateAuras to keep them hidden
-    if _G.TargetFrame_UpdateAuras then
-        local origTargetFrame_UpdateAuras = _G.TargetFrame_UpdateAuras
-        _G.TargetFrame_UpdateAuras = function(a1, a2, a3, a4, a5)
-            origTargetFrame_UpdateAuras(a1, a2, a3, a4, a5)
-            HideBlizzardTargetAuras()
-        end
-    end
-
-    -- 彻底禁用暴雪原生 debuff 按钮更新（同时切断 ShaguTweaks Debuff Timer 的 hook 链）
-    if _G.TargetDebuffButton_Update then
-        _G.TargetDebuffButton_Update = function() end
-    end
-
-    -------------------------------------------------------------------
-    -- Hide default Blizzard party buff tooltip & icons
-    -------------------------------------------------------------------
-
-    -- Suppress the party member buff tooltip that appears on hover
-    if PartyMemberBuffTooltip then
-        PartyMemberBuffTooltip:Hide()
-        PartyMemberBuffTooltip.Show = function(self) self:Hide() end
-    end
-
-    -- Disable the default party buff refresh (creates default buff icons on party frames)
-    -- 目标的目标、宠物和队友宠物也用这个原生函数，只跳过队友
-    if _G.RefreshBuffs then
-        local origRefreshBuffs = _G.RefreshBuffs
-        _G.RefreshBuffs = function(button, showBuffs, unit)
-            if partyIndex[unit] then return end
-            origRefreshBuffs(button, showBuffs, unit)
-        end
-    end
-
     -- Hide default party member buff/debuff frames
     local function HideBlizzardPartyAuras(index)
+        if not acquired then return end
         for p = index or 1, index or 4 do
             for i = 1, 4 do
                 local buff = _G["PartyMemberFrame" .. p .. "Buff" .. i]
@@ -1094,10 +1144,9 @@ DFUI:NewMod("Auras", 2, function()
         end
     end
 
-    HideBlizzardPartyAuras()
-
     -- Hide default pet buff/debuff frames
     local function HideBlizzardPetAuras()
+        if not acquired then return end
         for i = 1, 4 do
             local buff = _G["PetFrameBuff" .. i]
             if buff then
@@ -1110,23 +1159,26 @@ DFUI:NewMod("Auras", 2, function()
         end
     end
 
-    HideBlizzardPetAuras()
-
-    -- Re-hide after Blizzard updates party frames
-    if _G.PartyMemberFrame_UpdateMember then
-        local origPartyUpdate = _G.PartyMemberFrame_UpdateMember
-        _G.PartyMemberFrame_UpdateMember = function(a1, a2, a3, a4, a5)
-            origPartyUpdate(a1, a2, a3, a4, a5)
-            HideBlizzardPartyAuras()
+    local function takeUnitAuras()
+        acquired=true
+        HideBlizzardTargetAuras()
+        HideBlizzardPartyAuras()
+        HideBlizzardPetAuras()
+        if PartyMemberBuffTooltip then
+            PartyMemberBuffTooltip:Hide()
+            PartyMemberBuffTooltip.Show = function(self) self:Hide() end
         end
-    end
-
-    if _G.PetFrame_Update then
-        local origPetUpdate = _G.PetFrame_Update
-        _G.PetFrame_Update = function(a1, a2, a3, a4, a5)
-            origPetUpdate(a1, a2, a3, a4, a5)
-            HideBlizzardPetAuras()
+        -- Only party unit icons are replaced. Keep native pet and ToT results.
+        local refresh=_G.RefreshBuffs
+        if type(refresh)=="function" then
+            _G.RefreshBuffs=function(...)
+                if not partyIndex[arg[3]] then return refresh(unpack(arg)) end
+            end
         end
+        if _G.TargetDebuffButton_Update then _G.TargetDebuffButton_Update=function() end end
+        hooksecurefunc("TargetFrame_UpdateAuras",HideBlizzardTargetAuras,true)
+        hooksecurefunc("PartyMemberFrame_UpdateMember",function() HideBlizzardPartyAuras() end,true)
+        hooksecurefunc("PetFrame_Update",HideBlizzardPetAuras,true)
     end
 
     -------------------------------------------------------------------
@@ -1136,7 +1188,7 @@ DFUI:NewMod("Auras", 2, function()
     -- create a high-level container for aura buttons so they render above pet/party frames
     -- 头像光环放在 LOW，避免法术书等 MEDIUM 窗口层级变化时被图标遮挡。
     local function CreateAuraContainer(parent, name)
-        local container = CreateFrame("Frame", name, parent)
+        local container = createRoot(name,parent)
         container:SetAllPoints(parent)
         container:SetFrameStrata("LOW")
         container:SetFrameLevel(10)
@@ -1145,7 +1197,7 @@ DFUI:NewMod("Auras", 2, function()
 
     -- Aura anchor: positioned relative to parent unit frame, offset via settings sliders
     local function CreateAuraAnchor(parent, name, xOffset, yOffset, anchorPoint, relPoint)
-        local anchor = CreateFrame("Frame", name, UIParent)
+        local anchor = createRoot(name,UIParent)
         anchor:SetWidth(16)
         anchor:SetHeight(16)
         anchor:SetFrameStrata("LOW")
@@ -1159,17 +1211,18 @@ DFUI:NewMod("Auras", 2, function()
         anchor:SetPoint(anchorPoint, parent, relPoint, xOffset, yOffset)
     end
 
-    -- 从设置读取偏移值
-    local pAX = DFUI:GetTempDB("Auras", "playerAuraX") or 100
-    local pAY = DFUI:GetTempDB("Auras", "playerAuraY") or -68
-    local tAX = DFUI:GetTempDB("Auras", "targetAuraX") or -100
-    local tAY = DFUI:GetTempDB("Auras", "targetAuraY") or -68
-    local petAX = DFUI:GetTempDB("Auras", "petAuraX") or 30
-    local petAY = DFUI:GetTempDB("Auras", "petAuraY") or -2
-
-    local playerAnchor = CreateAuraAnchor(PlayerFrame, "DFUI_AuraAnchor_Player", pAX, pAY, "TOPLEFT", "TOPLEFT")
-    local targetAnchor = CreateAuraAnchor(TargetFrame, "DFUI_AuraAnchor_Target", tAX, tAY, "TOPRIGHT", "TOPRIGHT")
-    local petAnchor = CreateAuraAnchor(PetFrame, "DFUI_AuraAnchor_Pet", petAX, petAY, "TOPLEFT", "BOTTOMLEFT")
+    local playerAnchor, targetAnchor, petAnchor
+    do
+        local pAX = DFUI:GetTempDB("Auras", "playerAuraX") or 100
+        local pAY = DFUI:GetTempDB("Auras", "playerAuraY") or -68
+        local tAX = DFUI:GetTempDB("Auras", "targetAuraX") or -100
+        local tAY = DFUI:GetTempDB("Auras", "targetAuraY") or -68
+        local petAX = DFUI:GetTempDB("Auras", "petAuraX") or 30
+        local petAY = DFUI:GetTempDB("Auras", "petAuraY") or -2
+        playerAnchor = CreateAuraAnchor(PlayerFrame, "DFUI_AuraAnchor_Player", pAX, pAY, "TOPLEFT", "TOPLEFT")
+        targetAnchor = CreateAuraAnchor(TargetFrame, "DFUI_AuraAnchor_Target", tAX, tAY, "TOPRIGHT", "TOPRIGHT")
+        petAnchor = CreateAuraAnchor(PetFrame, "DFUI_AuraAnchor_Pet", petAX, petAY, "TOPLEFT", "BOTTOMLEFT")
+    end
     local partyAnchors = {}
     local function PositionPartyAnchors()
         local x=DFUI:GetTempDB("Auras","partyAuraX") or 30
@@ -1193,18 +1246,6 @@ DFUI:NewMod("Auras", 2, function()
         end
     end
     PositionPartyAnchors()
-
-    -- containers for aura buttons (parented to UIParent so strata works)
-    local playerAuraContainer = CreateAuraContainer(UIParent, "DFUI_PlayerAuras")
-    local targetAuraContainer = CreateAuraContainer(UIParent, "DFUI_TargetAuras")
-    local petAuraContainer = CreateAuraContainer(UIParent, "DFUI_PetAuras")
-    local partyAuraContainers = {}
-    for i = 1, 4 do
-        local pf = _G["PartyMemberFrame" .. i]
-        if pf then
-            partyAuraContainers[i] = CreateAuraContainer(UIParent, "DFUI_PartyAuras" .. i)
-        end
-    end
 
     local function CreateAuraButton(parent, unit, index, isDebuff)
         local btn = CreateFrame("Button", nil, parent)
@@ -1259,14 +1300,6 @@ DFUI:NewMod("Auras", 2, function()
         return btn
     end
 
-    local function CreateAuraRow(parent, unit, isDebuff)
-        local btns = {}
-        for i = 1, 16 do
-            btns[i] = CreateAuraButton(parent, unit, i, isDebuff)
-        end
-        return btns
-    end
-
     -------------------------------------------------------------------
     -- Layout helpers (compact - no gaps between visible icons)
     -------------------------------------------------------------------
@@ -1301,16 +1334,16 @@ DFUI:NewMod("Auras", 2, function()
         -- Build texture-to-spellId map if we need timers
         if showTimer then
             if data.unit == "player" then
-                local _, g = UnitExists("player")
+                local g = DFUI_Libs.libunitscan:Guid("player")
                 guid = g
             elseif data.unit == "target" then
-                local _, g = UnitExists("target")
+                local g = DFUI_Libs.libunitscan:Guid("target")
                 guid = g
             elseif data.unit == "pet" then
-                local _, g = UnitExists("pet")
+                local g = DFUI_Libs.libunitscan:Guid("pet")
                 guid = g
             elseif string.find(data.unit, "party") then
-                local _, g = UnitExists(data.unit)
+                local g = DFUI_Libs.libunitscan:Guid(data.unit)
                 guid = g
             end
             if guid then
@@ -1318,15 +1351,24 @@ DFUI:NewMod("Auras", 2, function()
             end
         end
 
+        local seen=showTimer and {}
         for i = 1, 16 do
             local texture = UnitBuff(data.unit, i)
             if texture then
+                local key=showTimer and NormalizeTexture(texture)
+                local id=key and texToSpell[key]
+                local other=seen and seen[key]
+                if other then
+                    other.timerStart,other.timerDuration=nil,nil
+                    other.timer:Hide()
+                elseif seen then seen[key]=data.buffs[i] end
                 -- 检测 buff 变化，清除残留计时器
                 local oldTex = data.buffs[i].icon:GetTexture()
-                if oldTex and oldTex ~= texture then
+                if oldTex and oldTex ~= texture or id and data.buffs[i].timerSpell and id~=data.buffs[i].timerSpell then
                     data.buffs[i].timerStart = nil
                     data.buffs[i].timerDuration = nil
                 end
+                data.buffs[i].timerSpell=id
                 data.buffs[i].icon:SetTexture(texture)
                 data.buffs[i]:SetWidth(iconSize)
                 data.buffs[i]:SetHeight(iconSize)
@@ -1334,12 +1376,12 @@ DFUI:NewMod("Auras", 2, function()
                 ApplyTimerColor(data.buffs[i].timer, timerStyle)
 
                 -- Buff timer resolution cascade
-                if showTimer then
+                if showTimer and not other and id~=false then
                     local duration, timeleft = nil, nil
 
                     -- Check if this buff is a permanent aura (should never show timer)
                     local isPermanentBuff = false
-                    local playerBIdx = nil
+                    local playerBIdx,buffName
                     local tipScanner = DFUI_Libs and DFUI_Libs.libtipscan and DFUI_Libs.libtipscan:GetScanner("aura_timer")
                     if tipScanner then
                         if data.unit == "player" then
@@ -1351,7 +1393,8 @@ DFUI:NewMod("Auras", 2, function()
                         else
                             tipScanner:SetUnitBuff(data.unit, i)
                         end
-                        local buffName = tipScanner:GetLine(1)
+                        buffName = tipScanner:GetLine(1)
+                        if buffName=="" then buffName=nil end
                         if buffName and buffDurations[buffName] ~= nil and buffDurations[buffName] == 0 then
                             isPermanentBuff = true
                         end
@@ -1381,10 +1424,9 @@ DFUI:NewMod("Auras", 2, function()
 
                     -- 2) GUID-based tracking (UNIT_CASTEVENT / Nampower)
                     if not timeleft and guid then
-                        local spellId = texToSpell[NormalizeTexture(texture)]
-                        duration, timeleft = GetTrackedDuration(guid, spellId)
+                        duration, timeleft = GetTrackedDuration(guid, id)
                         if not timeleft then
-                            duration, timeleft = GetTrackedDuration(guid, "tex:" .. NormalizeTexture(texture))
+                            duration, timeleft = GetTrackedDuration(guid, "tex:" .. key, buffName)
                         end
                     end
 
@@ -1404,6 +1446,8 @@ DFUI:NewMod("Auras", 2, function()
                             end
                         end
                     end
+                    else
+                        data.buffs[i].timerStart,data.buffs[i].timerDuration=nil,nil
                     end -- isPermanentBuff
 
                     if duration and timeleft and timeleft > 0 then
@@ -1454,16 +1498,16 @@ DFUI:NewMod("Auras", 2, function()
         -- Build texture-to-spellId map for debuff timers too
         if showTimer then
             if data.unit == "player" then
-                local _, g = UnitExists("player")
+                local g = DFUI_Libs.libunitscan:Guid("player")
                 guid = g
             elseif data.unit == "target" then
-                local _, g = UnitExists("target")
+                local g = DFUI_Libs.libunitscan:Guid("target")
                 guid = g
             elseif data.unit == "pet" then
-                local _, g = UnitExists("pet")
+                local g = DFUI_Libs.libunitscan:Guid("pet")
                 guid = g
             elseif string.find(data.unit, "party") then
-                local _, g = UnitExists(data.unit)
+                local g = DFUI_Libs.libunitscan:Guid(data.unit)
                 guid = g
             end
             if guid then
@@ -1473,13 +1517,13 @@ DFUI:NewMod("Auras", 2, function()
 
         for i = 1, 16 do
             local texture, stacks, debuffType, debuffName, observed, _, ambiguous = libdebuff:Slot(data.unit,i)
+            local btn=data.debuffs[i]
             if texture then
-                -- 检测 debuff 变化，清除残留计时器
-                local oldTex = data.debuffs[i].icon:GetTexture()
-                if oldTex and oldTex ~= texture then
-                    data.debuffs[i].timerStart = nil
-                    data.debuffs[i].timerDuration = nil
+                -- The same slot and texture may represent a different effect.
+                if btn.icon:GetTexture()~=texture or btn.debuffName~=debuffName then
+                    btn.timerStart,btn.timerDuration=nil,nil
                 end
+                btn.debuffName=debuffName
                 data.debuffs[i].icon:SetTexture(texture)
                 data.debuffs[i]:SetWidth(iconSize)
                 data.debuffs[i]:SetHeight(iconSize)
@@ -1493,7 +1537,6 @@ DFUI:NewMod("Auras", 2, function()
                 else
                     data.debuffs[i].count:Hide()
                 end
-                local btn = data.debuffs[i]
                 local ts, cs = DFUI.DebuffSizes(iconSize, timerFontSize, DFUI.Typography.style.stack.size, showTimer and stacks and stacks > 1)
                 btn.timerSize = ts
                 DFUI.Typography.CombatFont(btn.count, DFUI.Typography.face, math.max(5,cs))
@@ -1523,28 +1566,24 @@ DFUI:NewMod("Auras", 2, function()
                         end
                     end
 
-                    -- Share confirmed reapplications and melee refreshes with the plate.
-                    if not timeleft and guid and observed and observed.start and (observed.id or observed.caster) then
+                    -- Prefer the current named slot over a texture estimate from
+                    -- before a dispel. The plate consumes the same record.
+                    if not timeleft and guid and observed and observed.start then
                         duration=observed.duration
                         timeleft=observed.start+duration-GetTime()
                     end
                     -- 2) GUID-based tracking (UNIT_CASTEVENT / Nampower)
                     if not timeleft and guid then
                         local spellId = texToSpell[NormalizeTexture(texture)]
-                        duration, timeleft = GetTrackedDuration(guid, spellId)
-                        if not timeleft then
-                            duration, timeleft = GetTrackedDuration(guid, "tex:" .. NormalizeTexture(texture))
+                        duration, timeleft = GetTrackedDuration(guid, spellId, debuffName)
+                        if not timeleft and spellId~=false then
+                            duration, timeleft = GetTrackedDuration(guid, "tex:" .. NormalizeTexture(texture), debuffName)
                         end
                     end
 
-                    if not timeleft and guid and observed and observed.start then
-                        duration=observed.duration
-                        timeleft=observed.start+duration-GetTime()
-                    end
-
                     -- Ordinary clients can only estimate a newly observed effect.
-                    if not timeleft and not guid and data.unit=="target" and libdebuff then
-                        local dur,tl=libdebuff:TargetTimer(texture)
+                    if not timeleft and not guid and data.unit=="target" and observed then
+                        local dur,tl=libdebuff:TargetTimer(texture,observed)
                         if tl then duration,timeleft=dur,tl end
                     end
                     -- 3) libdebuff name-based tracking (player/pet only)
@@ -1591,10 +1630,11 @@ DFUI:NewMod("Auras", 2, function()
                 end
                 data.debuffs[i]:Show()
             else
-                data.debuffs[i]:Hide()
-                data.debuffs[i].timer:Hide()
-                data.debuffs[i].timerStart = nil
-                data.debuffs[i].timerDuration = nil
+                btn:Hide()
+                btn.timer:Hide()
+                btn.count:Hide()
+                btn.cooldown:Hide()
+                btn.debuffName,btn.timerStart,btn.timerDuration=nil,nil,nil
             end
         end
         LayoutAuras(data.debuffs, anchor, anchorPoint, relPoint, xOff, yOff, growRight, iconSize, iconSpacing, perRow, extraRowOffset)
@@ -1622,19 +1662,25 @@ DFUI:NewMod("Auras", 2, function()
     -- Create aura buttons (parented to high-level containers)
     -------------------------------------------------------------------
 
-    unitData.player.buffs = CreateAuraRow(playerAuraContainer, "player", false)
-    unitData.player.debuffs = CreateAuraRow(playerAuraContainer, "player", true)
-
-    unitData.target.buffs = CreateAuraRow(targetAuraContainer, "target", false)
-    unitData.target.debuffs = CreateAuraRow(targetAuraContainer, "target", true)
-
-    unitData.pet.buffs = CreateAuraRow(petAuraContainer, "pet", false)
-    unitData.pet.debuffs = CreateAuraRow(petAuraContainer, "pet", true)
-
-    for i = 1, 4 do
-        if partyAuraContainers[i] then
-            partyData[i].buffs = CreateAuraRow(partyAuraContainers[i], "party" .. i, false)
-            partyData[i].debuffs = CreateAuraRow(partyAuraContainers[i], "party" .. i, true)
+    do
+        local player = CreateAuraContainer(UIParent, "DFUI_PlayerAuras")
+        local target = CreateAuraContainer(UIParent, "DFUI_TargetAuras")
+        local pet = CreateAuraContainer(UIParent, "DFUI_PetAuras")
+        local party = {}
+        for i = 1, 4 do
+            if _G["PartyMemberFrame" .. i] then
+                party[i] = CreateAuraContainer(UIParent, "DFUI_PartyAuras" .. i)
+            end
+        end
+        local function createRows(data, parent)
+            for i = 1, 16 do data.buffs[i] = CreateAuraButton(parent, data.unit, i, false) end
+            for i = 1, 16 do data.debuffs[i] = CreateAuraButton(parent, data.unit, i, true) end
+        end
+        createRows(unitData.player, player)
+        createRows(unitData.target, target)
+        createRows(unitData.pet, pet)
+        for i = 1, 4 do
+            if party[i] then createRows(partyData[i], party[i]) end
         end
     end
 
@@ -1672,7 +1718,23 @@ DFUI:NewMod("Auras", 2, function()
         end
     end
 
-    local function UpdateTargetAuras()
+    local function UpdateTargetAuras(rosterOnly)
+        local data=unitData.target
+        local exists,guid=DFUI_Libs.libunitscan.UnitExists("target")
+        if exists and (rosterOnly or data.offline or not UnitIsConnected("target")) then
+            local unit=DFUI.ResolveToTrueUnit("target")
+            if unit and unit~="player" and unit~="pet" and not UnitIsConnected(unit) then
+                if not data.offline then resetBinding(data,true) end
+                data.offline=true
+                libdebuff.targetTimerChanged=nil
+                HideBlizzardTargetAuras()
+                return
+            end
+        end
+        if data.offline then
+            data.offline=nil
+            if exists then libdebuff:Snapshot("target",guid,true,true) end
+        elseif rosterOnly then return end
         libdebuff.targetTimerChanged=nil
         local showBuffs = DFUI:GetTempDB("Auras", "targetBuffs")
         local showDebuffs = DFUI:GetTempDB("Auras", "targetDebuffs")
@@ -1705,16 +1767,15 @@ DFUI:NewMod("Auras", 2, function()
         HideBlizzardTargetAuras()
     end
 
-    DFUI.RefreshTargetAuras = UpdateTargetAuras
 
     -- 玩家的施法被抵抗、未命中或免疫：恢复被它覆盖的计时并让目标框重画
-    libdebuff.onCastReverted = function(guid, name, undo)
+    local function onCastReverted(guid, name, undo)
         if undo then
             local spells = auraDurations[guid]
             if spells and spells[undo.spellId] == undo.data then spells[undo.spellId] = undo.old end
             if spells and undo.texKey and spells[undo.texKey] == undo.data then spells[undo.texKey] = undo.oldTex end
         end
-        local _, target = UnitExists("target")
+        local target = DFUI_Libs.libunitscan:Guid("target")
         if target ~= guid then return end
         for i = 1, 16 do
             local btn = unitData.target.debuffs[i]
@@ -1853,12 +1914,12 @@ DFUI:NewMod("Auras", 2, function()
                 local cached,_,_,name,record,_,ambiguous=libdebuff:Slot(unit,i)
                 if cached~=tex then record,name=nil,nil end
                 local priority=class=="PALADIN" and ((record and record.id==25771)
-                    or (name and SpellInfo and name==SpellInfo(25771)))
+                    or (name and name==CachedGetSpellName(25771)))
                 local matches=dispels[kind]
                 local dispel=matches and (matches[tex] or 0)>0
                 if dispel then matches[tex]=matches[tex]-1 end
                 if not only or dispel or priority then
-                    table.insert(rows,{slot=i,tex=tex,count=stacks,kind=kind,record=record,
+                    table.insert(rows,{slot=i,tex=tex,count=stacks,kind=kind,record=record,effect=name,
                         ambiguous=ambiguous,rank=priority and 1 or dispel and 2 or 3})
                 end
             end
@@ -1876,8 +1937,8 @@ DFUI:NewMod("Auras", 2, function()
                     elseif guid then
                         map=map or BuildTexToSpellMap(guid)
                         local key=NormalizeTexture(e.tex)
-                        local duration,left=GetTrackedDuration(guid,map[key])
-                        if not left then duration,left=GetTrackedDuration(guid,"tex:"..key) end
+                        local duration,left=GetTrackedDuration(guid,map[key],e.effect)
+                        if not left and map[key]~=false then duration,left=GetTrackedDuration(guid,"tex:"..key,e.effect) end
                         if left then e.start,e.duration=GetTime()+left-duration,duration end
                     end
                 end
@@ -1934,7 +1995,7 @@ DFUI:NewMod("Auras", 2, function()
         function stock.paint(idx)
             local member=_G["PartyMemberFrame"..idx]
             local unit=partyData[idx].unit
-            local exists,guid=UnitExists(unit)
+            local exists,guid=DFUI_Libs.libunitscan.UnitExists(unit)
             if not member or not exists or not UnitIsConnected(unit) then stock.hide(idx) return end
             local rows=DFUI.tempDB.Auras.partyDebuffs and collect(unit,guid) or {}
             local row=stock.rows[idx]
@@ -2052,18 +2113,15 @@ DFUI:NewMod("Auras", 2, function()
 
             -- 队伍变化后同一格可能换了人，同图标的光环不能沿用上一个人的计时
             local data = partyData[idx]
-            local _, guid = UnitExists(data.unit)
-            local member = guid or UnitName(data.unit)
+            local present, guid = DFUI_Libs.libunitscan.UnitExists(data.unit)
+            local online=present and UnitIsConnected(data.unit)
+            local member = online and (guid or UnitName(data.unit))
             if data.member ~= member then
                 data.member = member
-                for i = 1, 16 do
-                    for _, btn in ipairs({ data.buffs[i], data.debuffs[i] }) do
-                        btn.timerStart, btn.timerDuration = nil, nil
-                    end
-                end
+                resetBinding(data,not online)
             end
 
-            local exists = (showBuffs or showDebuffs) and UnitExists(partyData[idx].unit)
+            local exists = (showBuffs or showDebuffs) and online
             if showBuffs and exists then
                 UpdateBuffs(partyData[idx], partyAnchors[idx], "TOPLEFT", "TOPLEFT", 0, 0, growRight, showBuffTimer, sz, sp, pr, tStyle, tSize)
             else
@@ -2097,7 +2155,6 @@ DFUI:NewMod("Auras", 2, function()
         paintingParty = nil
         if not ok then error(err,0) end
     end
-    DFUI.RefreshPartyAuras=UpdatePartyAuras
     stock.attach(UpdatePartyAuras)
 
     -------------------------------------------------------------------
@@ -2203,7 +2260,7 @@ DFUI:NewMod("Auras", 2, function()
     end
     RefreshTimerSettings()
 
-    local timerFrame = CreateFrame("Frame")
+    local timerFrame = createRoot()
     timerFrame.elapsed = 0
     timerFrame.settingsElapsed = 0
     timerFrame:SetScript("OnUpdate", function()
@@ -2261,14 +2318,12 @@ DFUI:NewMod("Auras", 2, function()
     end)
 
     -------------------------------------------------------------------
-    -- Event handling (requires SuperWoW for UNIT_AURA)
+    -- libdebuff delivers UNIT_AURA, target changes and world entry after
+    -- refreshing the shared snapshot. This frame owns the other events.
     -------------------------------------------------------------------
 
-    eventFrame = CreateFrame("Frame")
-    eventFrame:RegisterEvent("UNIT_AURA")
+    eventFrame = createRoot()
     eventFrame:RegisterEvent("PLAYER_AURAS_CHANGED")
-    eventFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
-    eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
     eventFrame:RegisterEvent("PLAYER_LEAVING_WORLD")
     eventFrame:RegisterEvent("UNIT_PET")
     eventFrame:RegisterEvent("PARTY_MEMBERS_CHANGED")
@@ -2291,56 +2346,95 @@ DFUI:NewMod("Auras", 2, function()
     end
 
     local function SeedUnit(unit)
-        local exists,guid = UnitExists(unit)
+        local exists,guid = DFUI_Libs.libunitscan.UnitExists(unit)
         if exists and guid then SeedSnapshot(guid,unit) end
     end
 
-    local leavingWorld
-    eventFrame:SetScript("OnEvent", function()
+    local function onAuraEvent()
         if event == "PLAYER_LEAVING_WORLD" then
             leavingWorld = true
-            for i=1,4 do stock.hide(i) end
+            pendingLearn=nil
+            auraDurations,auraSnapshots,textureSnapshots={},{},{}
+            resetBinding(unitData.target,true)
+            resetBinding(unitData.player,true)
+            resetBinding(unitData.pet,true)
+            for i=1,4 do stock.hide(i) resetBinding(partyData[i],true) end
             eventFrame:SetScript("OnUpdate", nil)
             for idx in pairs(pendingParty) do pendingParty[idx] = nil end
             return
         end
         if event == "PLAYER_ENTERING_WORLD" then leavingWorld = nil end
-        -- Even during transit the old target's timers must be cleared.
-        if leavingWorld and event ~= "PLAYER_TARGET_CHANGED" then return end
+        if leavingWorld then return end
         if event == "UNIT_AURA" then
             if arg1 == "player" then
                 UpdatePlayerAuras()
             elseif arg1 == "target" then
-                local _, g = UnitExists("target")
+                local g = DFUI_Libs.libunitscan:Guid("target")
                 if g then SnapshotAndDetectNewAuras(g, "target") end
                 UpdateTargetAuras()
             elseif arg1 == "pet" then
-                local _, g = UnitExists("pet")
+                local g = DFUI_Libs.libunitscan:Guid("pet")
                 if g then SnapshotAndDetectNewAuras(g, "pet") end
                 UpdatePetAuras()
             elseif partyIndex[arg1] then
                 -- Capture duration and draw the affected row in this event.
                 local index = partyIndex[arg1]
-                local _, g = UnitExists(arg1)
+                local g = DFUI_Libs.libunitscan:Guid(arg1)
                 if g then SnapshotAndDetectNewAuras(g, arg1) end
                 if not DFUI.raidHidesParty then
                     UpdatePartyAuras(index)
                 end
             end
-        elseif event == "PLAYER_AURAS_CHANGED" then
-            UpdatePlayerAuras()
-        elseif event == "PLAYER_TARGET_CHANGED" then
-            local _, g = UnitExists("target")
-            -- 新目标同一格可能是同图标的光环，增益和减益的计时都不能沿用
-            for _,row in ipairs({unitData.target.buffs,unitData.target.debuffs}) do
-                for i=1,16 do
-                    local btn=row[i]
-                    if btn then
-                        btn.timerStart,btn.timerDuration=nil,nil
-                        if btn.timer then btn.timer:Hide() end
+            -- A single event may be the only notification for both frames.
+            -- A GUID already shares the freshly scanned rows. Stock tokens
+            -- have separate snapshots and must bypass their time cache here.
+            -- A mouseover, target-of-target or raid token can be the only
+            -- source. Check just the player, pet and up to four party rows.
+            local scanned
+            if arg1 and arg1~="player" and arg1~="pet" and not partyIndex[arg1] then
+                local unit
+                if (timerSettings.playerBuffs or timerSettings.playerDebuffs) and UnitIsUnit(arg1,"player") then unit="player"
+                elseif (timerSettings.petBuffs or timerSettings.petDebuffs) and UnitIsUnit(arg1,"pet") then unit="pet"
+                elseif not DFUI.raidHidesParty and GetNumPartyMembers()>0 then
+                    for i=1,4 do
+                        local slot=partyData[i].unit
+                        if UnitIsUnit(arg1,slot) then unit=slot break end
                     end
                 end
+                if unit then
+                    local g,shared=syncAlias(libdebuff,unit,arg1)
+                    if g and (not shared or arg1~="target") then
+                        SnapshotAndDetectNewAuras(g,unit)
+                        scanned=g
+                    end
+                    if unit=="player" then UpdatePlayerAuras()
+                    elseif unit=="pet" then UpdatePetAuras()
+                    else UpdatePartyAuras(partyIndex[unit]) end
+                end
             end
+            if arg1 and arg1~="target" and UnitIsUnit(arg1,"target") then
+                local g,shared=syncAlias(libdebuff,"target",arg1)
+                if g and g~=scanned and (not shared or not partyIndex[arg1] and arg1~="pet") then
+                    SnapshotAndDetectNewAuras(g,"target")
+                end
+                UpdateTargetAuras()
+            end
+        elseif event == "PLAYER_AURAS_CHANGED" then
+            local selected=UnitIsUnit("target","player")
+            local guid=DFUI_Libs.libunitscan:Guid("player")
+            if DFUI:GetTempDB("Auras","playerDebuffs") or (selected and guid) then
+                libdebuff:Snapshot("player",guid,true)
+            end
+            UpdatePlayerAuras()
+            if selected then
+                syncAlias(libdebuff,"target","player")
+                UpdateTargetAuras()
+            end
+        elseif event == "PLAYER_TARGET_CHANGED" then
+            local g = DFUI_Libs.libunitscan:Guid("target")
+            -- 新目标同一格可能是同图标的光环，增益和减益的计时都不能沿用
+            unitData.target.offline=nil
+            resetBinding(unitData.target)
             if g then SeedSnapshot(g, "target") end
             UpdateTargetAuras()
         elseif event == "PLAYER_ENTERING_WORLD" or event == "PARTY_MEMBERS_CHANGED" then
@@ -2355,17 +2449,34 @@ DFUI:NewMod("Auras", 2, function()
                 UpdatePlayerAuras()
                 UpdateTargetAuras()
                 UpdatePetAuras()
-            end
+            else UpdateTargetAuras(true) end
             UpdatePartyAuras()
         elseif event == "UNIT_PET" then
+            if arg1 and arg1~="player" and arg1~="pet" and not UnitIsUnit(arg1,"player") then return end
+            resetBinding(unitData.pet,true)
+            libdebuff:ForgetUnit("pet")
             SeedUnit("pet")
             UpdatePetAuras()
         elseif event == "PARTY_MEMBER_ENABLE" or event == "PARTY_MEMBER_DISABLE" then
-            UpdatePartyAuras(partyIndex[arg1])
+            local index=partyIndex[arg1] or tonumber(arg1)
+            if not partyData[index] then index=nil end
+            for i=index or 1,index or 4 do
+                local unit=partyData[i].unit
+                local exists,g=DFUI_Libs.libunitscan.UnitExists(unit)
+                local online=exists and UnitIsConnected(unit)
+                if online then libdebuff:Snapshot(unit,g,true,true) end
+                if UnitIsUnit(unit,"target") then
+                    if online and not unitData.target.offline then syncAlias(libdebuff,"target",unit) end
+                    UpdateTargetAuras()
+                end
+            end
+            UpdatePartyAuras(index)
         elseif event == "RAID_ROSTER_UPDATE" then
+            UpdateTargetAuras(true)
             UpdatePartyAuras()
         end
-    end)
+    end
+    eventFrame:SetScript("OnEvent", onAuraEvent)
 
     -------------------------------------------------------------------
     -- Buff Bar (top-right player buffs/debuffs/weapons, replaces Blizzard BuffFrame)
@@ -2715,7 +2826,7 @@ DFUI:NewMod("Auras", 2, function()
     end
 
     local function BB_CreateBuffFrame(name, count, buffFilter, perRow)
-        local frame = CreateFrame("Frame", name, UIParent)
+        local frame = createRoot(name,UIParent)
         frame.buttons, frame.cache, frame.visibleAuras = {}, {}, {}
         frame.buffFilter, frame.baseSlots = buffFilter, count
         frame:SetFrameStrata("LOW")
@@ -2734,7 +2845,7 @@ DFUI:NewMod("Auras", 2, function()
     end
 
     local function BB_CreateWeaponFrame(name, perRow)
-        local frame = CreateFrame("Frame", name, UIParent)
+        local frame = createRoot(name,UIParent)
         frame.buttons = {}
         frame:SetFrameStrata("LOW")
 
@@ -2803,21 +2914,6 @@ DFUI:NewMod("Auras", 2, function()
             return
         end
 
-        -- mode == "Buff Bar": kill defaults and create custom
-        if BuffFrame then
-            BuffFrame:Hide()
-            BuffFrame:UnregisterAllEvents()
-            BuffFrame:SetScript("OnUpdate", nil)
-            BuffFrame:SetScript("OnEvent", nil)
-            BuffFrame:SetScript("OnShow", function() this:Hide() end)
-        end
-        if TemporaryEnchantFrame then
-            TemporaryEnchantFrame:Hide()
-            TemporaryEnchantFrame:UnregisterAllEvents()
-            TemporaryEnchantFrame:SetScript("OnUpdate", nil)
-            TemporaryEnchantFrame:SetScript("OnShow", function() this:Hide() end)
-        end
-
         local perRow = BB_GetSetting("buffBarPerRow") or 8
         local frameSpacing = BB_GetSetting("buffBarFrameSpacing") or 15
 
@@ -2869,9 +2965,6 @@ DFUI:NewMod("Auras", 2, function()
             buffBar.weaponFrame:SetPoint("TOPRIGHT", buffBar.debuffFrame, "BOTTOMRIGHT", 0, -frameSpacing)
         end
     end
-
-    -- Initialize buff bar on login
-    BB_Init()
 
     -------------------------------------------------------------------
     -- Callbacks for config changes
@@ -2947,11 +3040,58 @@ DFUI:NewMod("Auras", 2, function()
     callbacks.partyAuraX = function() if not registering then PositionPartyAnchors() end end
     callbacks.partyAuraY = callbacks.partyAuraX
 
-    DFUI:NewCallbacks("Auras", callbacks)
-    registering = false
+    -- Anchors already use the saved offsets. A failed first scan must not
+    -- leave callbacks, CastSpell hooks or an active collector behind.
     UpdatePlayerAuras()
     UpdateTargetAuras()
     UpdatePetAuras()
     UpdatePartyAuras()
-    BB_Refresh()
+    DFUI:NewCallbacks("Auras", callbacks)
+    registering = false
+    libdebuff:Start()
+    takeUnitAuras()
+    DFUI_Libs.libcast:Listen(onCast)
+    libdebuff.onAuraUpdate=onAuraEvent
+    libdebuff.onCastReverted=onCastReverted
+    libdebuff.onExactAura=trackExact
+    DFUI.RefreshTargetAuras=UpdateTargetAuras
+    DFUI.RefreshPartyAuras=UpdatePartyAuras
+
+    -- The independent top-right rows must finish their first paint before
+    -- taking either stock bar away. Failure here must not disable unit auras.
+    roots={}
+    local ok,err=pcall(function()
+        BB_Init()
+        BB_Refresh()
+    end)
+    if not ok then
+        discard(roots)
+        buffBar={}
+        DFUI:ReportError("Auras/BuffBar",err)
+    elseif buffBar.active then
+        if BuffFrame then
+            BuffFrame:Hide()
+            BuffFrame:UnregisterAllEvents()
+            BuffFrame:SetScript("OnUpdate", nil)
+            BuffFrame:SetScript("OnEvent", nil)
+            BuffFrame:SetScript("OnShow", function() this:Hide() end)
+        end
+        if TemporaryEnchantFrame then
+            TemporaryEnchantFrame:Hide()
+            TemporaryEnchantFrame:UnregisterAllEvents()
+            TemporaryEnchantFrame:SetScript("OnUpdate", nil)
+            TemporaryEnchantFrame:SetScript("OnShow", function() this:Hide() end)
+        end
+    end
+    roots=nil
+end
+
+DFUI:NewMod("Auras", 2, function()
+    local roots={}
+    setfenv(buildAuras,DFUI:GetEnv())
+    local ok,err=pcall(buildAuras,roots)
+    if not ok then
+        discard(roots)
+        error(err,0)
+    end
 end)

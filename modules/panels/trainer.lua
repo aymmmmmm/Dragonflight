@@ -34,7 +34,10 @@ DFUI:NewDefaults("Trainer", {
     enabled = {true},
 })
 
+local initialized
 DFUI:NewMod("Trainer", 5, function()
+    -- Both the lazy loader and the login command outlive this initializer.
+    if initialized then return end
     -- 原生滑杆继续驱动 FauxScrollFrame，外观与交互交给巨龙滚动条。
     local function hideSlider(bar)
         bar._dfScrollSkinned=true
@@ -787,9 +790,7 @@ DFUI:NewMod("Trainer", 5, function()
     -- 诊断：开训练师面板后 /trdump [行号]，dump 该行(默认1)的真实结构——
     --   regions(FontString 名字/Texture) 各自 类型/文字/边界/左缘 + 子 frame(如 +/− 折叠按钮) 左缘，
     --   用来精确量"名字 vs +/−"间距、确认名字是不是 button 的 FontString region。
-    -- ⚠ setfenv 模块必须用 _G 注册斜杠命令(裸写 SLASH_xxx 落 DFUI env 表→_G 读不到→命令失效)，照 trainerdata.lua 范式
-    _G.SLASH_DFTRDUMP1 = "/trdump"
-    _G.SlashCmdList["DFTRDUMP"] = function(msg)
+    local function dumpTrainer(msg)
         local function p(s) DEFAULT_CHAT_FRAME:AddMessage(s) end
         local function n(v) return v and string.format("%.0f", v) or "?" end
         local function bounds(o)
@@ -819,6 +820,10 @@ DFUI:NewMod("Trainer", 5, function()
         end
     end
 
+    DFUI.Tweaks:Login(function()
+        DFUI.Tweaks:RegisterCommand("/trdump","DFTRDUMP",dumpTrainer,true)
+    end)
     local callbacks = {}
     DFUI:NewCallbacks("Trainer", callbacks)
+    initialized=true
 end)

@@ -544,30 +544,42 @@ function DFUI.Assist.CreateAttackBar()
     end)
     rangedFrame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    UpdateWeaponCache()
-
-    ----------------------------------------------------------------
-    -- Events
-    ----------------------------------------------------------------
-    f:RegisterEvent("PLAYER_REGEN_ENABLED")
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:RegisterEvent("CHAT_MSG_COMBAT_SELF_HITS")
-    f:RegisterEvent("CHAT_MSG_COMBAT_SELF_MISSES")
-    f:RegisterEvent("CHAT_MSG_SPELL_SELF_DAMAGE")
-    f:RegisterEvent("CHAT_MSG_SPELL_SELF_MISSES")
-    f:RegisterEvent("CHAT_MSG_SPELL_SELF_BUFF")
-    f:RegisterEvent("CHAT_MSG_SPELL_PERIODIC_SELF_BUFFS")
-    f:RegisterEvent("CHAT_MSG_SPELL_AURA_GONE_SELF")
-    f:RegisterEvent("CHAT_MSG_SPELL_PERIODIC_SELF_DAMAGE")
-    f:RegisterEvent("CHAT_MSG_COMBAT_CREATURE_VS_SELF_MISSES")
-    f:RegisterEvent("UNIT_INVENTORY_CHANGED")
-    f:RegisterEvent("START_AUTOREPEAT_SPELL")
-    f:RegisterEvent("STOP_AUTOREPEAT_SPELL")
-    f:RegisterEvent("ITEM_LOCK_CHANGED")
-    f:RegisterEvent("SPELLCAST_STOP")
-    f:RegisterEvent("SPELLCAST_START")
-    f:RegisterEvent("SPELLCAST_FAILED")
-    f:RegisterEvent("SPELLCAST_INTERRUPTED")
+    function f:RefreshEvents()
+        local active = DFUI.Assist:IsEnabled("uiAttackBar") and true or false
+        if self.watching == active then return end
+        if not active then
+            self:UnregisterAllEvents()
+            self:SetScript("OnUpdate",nil)
+            self:Hide()
+            self.ohFrame:Hide()
+            self.rangedFrame:Hide()
+            DFUI.Assist.ResetAttackBarState()
+            self.watching=false
+            return
+        end
+        UpdateWeaponCache()
+        self:RegisterEvent("PLAYER_REGEN_ENABLED")
+        self:RegisterEvent("PLAYER_ENTERING_WORLD")
+        self:RegisterEvent("CHAT_MSG_COMBAT_SELF_HITS")
+        self:RegisterEvent("CHAT_MSG_COMBAT_SELF_MISSES")
+        self:RegisterEvent("CHAT_MSG_SPELL_SELF_DAMAGE")
+        self:RegisterEvent("CHAT_MSG_SPELL_SELF_MISSES")
+        self:RegisterEvent("CHAT_MSG_SPELL_SELF_BUFF")
+        self:RegisterEvent("CHAT_MSG_SPELL_PERIODIC_SELF_BUFFS")
+        self:RegisterEvent("CHAT_MSG_SPELL_AURA_GONE_SELF")
+        self:RegisterEvent("CHAT_MSG_SPELL_PERIODIC_SELF_DAMAGE")
+        self:RegisterEvent("CHAT_MSG_COMBAT_CREATURE_VS_SELF_MISSES")
+        self:RegisterEvent("UNIT_INVENTORY_CHANGED")
+        self:RegisterEvent("START_AUTOREPEAT_SPELL")
+        self:RegisterEvent("STOP_AUTOREPEAT_SPELL")
+        self:RegisterEvent("ITEM_LOCK_CHANGED")
+        self:RegisterEvent("SPELLCAST_STOP")
+        self:RegisterEvent("SPELLCAST_START")
+        self:RegisterEvent("SPELLCAST_FAILED")
+        self:RegisterEvent("SPELLCAST_INTERRUPTED")
+        self.watching=true
+    end
+    f:RefreshEvents()
 
     f:SetScript("OnEvent", function()
         if not DFUI.Assist:IsEnabled("uiAttackBar") then return end
@@ -879,5 +891,9 @@ DFUI.Assist:register({
     desc = DFUI.Assist.L["uiAttackBarDesc"],
     load = function(self)
         if DFUI.Assist.CreateAttackBar then DFUI.Assist.CreateAttackBar() end
+    end,
+    refresh = function()
+        local f=DFUI.Assist.AttackBarFrame
+        if f then f:RefreshEvents() end
     end,
 })

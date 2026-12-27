@@ -87,8 +87,17 @@ assert(owner.bags.slots[1].count==8)
 uncached=false
 tick()
 assert(owner.bank.slots[1].count==21 and owner.bags.slots[1].count==5)
+-- An unreadable alt or partial historical slot must not break live tooltips.
+DFUI_InventoryDB.Invalid=1
+DFUI_InventoryDB.Partial={bank={slots={false,{id="765",count="?"}}},bags="bad"}
 GameTooltip:SetBagItem(0,1)
 assert(lines["库存合计"]=="26" and lines["物品 ID"]=="765" and not lines["商人收购价"])
+local saved=DFUI_InventoryDB
+DFUI_InventoryDB="unreadable"
+tick("BAG_UPDATE")
+GameTooltip:SetBagItem(0,1)
+assert(DFUI_InventoryDB=="unreadable")
+DFUI_InventoryDB=saved
 local a,b,c=GameTooltip:SetInventoryItem("target",1)
 assert(a==1 and b==nil and c==3)
 assert(lines["装备等级"]=="76" and lines["附魔"]=="十字军")

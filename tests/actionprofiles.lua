@@ -6,6 +6,7 @@ local options = {"启用第1天赋。  (36/15/0)","gossip","保存第1天赋。"
 function GetGossipOptions() return unpack(options) end
 function watch:RegisterEvent(e) self[e]=true end
 function watch:UnregisterEvent(e) self[e]=nil end
+function watch:UnregisterAllEvents() self.PLAYER_LOGIN=nil end
 function watch:SetScript(k,fn) self[k]=fn end
 function watch:Show() self.visible=true end
 function watch:Hide() self.visible=false end
@@ -57,7 +58,17 @@ function UnitName() return "fixture" end
 local realm="test"
 function GetCVar() return realm end
 dofile("modules/bars/profiles.lua")
+assert(watch.PLAYER_LOGIN and not SlashCmdList.DFUIACTIONPROFILES)
+watch.OnEvent()
+assert(not watch.PLAYER_LOGIN and SlashCmdList.DFUIACTIONPROFILES==DFUI.ActionProfiles.Command)
 dofile("modules/bars/talentswitch.lua")
+DFUI.tempDB={Bars={enabled=false}}
+DFUI.ActionProfiles.WatchTalents()
+assert(not watch.GOSSIP_SHOW and not watch.OnUpdate)
+DFUI.tempDB.Bars.enabled=true
+DFUI.ActionProfiles.WatchTalents()
+DFUI.ActionProfiles.WatchTalents()
+assert(watch.GOSSIP_SHOW)
 local function emit(e)
     if watch[e] then event=e watch.OnEvent() end
 end

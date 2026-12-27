@@ -31,25 +31,11 @@ local function use(msg)
     local texture,_,locked=GetContainerItemInfo(b,s)
     if texture and not locked then UseContainerItem(b,s) end
 end
-local function register(alias,key)
-    for name,value in pairs(_G) do
-        if type(name)=="string" and string.find(name,"^SLASH_") and type(value)=="string" and string.lower(value)==alias then
-            N.commandOwners[alias]=name
-            DEFAULT_CHAT_FRAME:AddMessage("DFUI 保留已有命令 "..alias.." ("..name..")")
-            return
-        end
-    end
-    _G["SLASH_"..key.."1"]=alias
-    SlashCmdList[key]=use
-    N.commandOwners[alias]="DFUI"
-end
-
 DFUI:NewMod("MacroTools",22,function()
     N:Login(function()
         if not N:On(37) then return end
-        N.commandOwners={}
-        register("/use","DFUINATIVEUSE")
-        register("/equip","DFUINATIVEEQUIP")
+        N:RegisterCommand("/use","DFUINATIVEUSE",use)
+        N:RegisterCommand("/equip","DFUINATIVEEQUIP",use)
         -- Only suppress directives during an identified synchronous macro call.
         -- Never infer macro origin from the contents of a typed chat line.
         local depth=0

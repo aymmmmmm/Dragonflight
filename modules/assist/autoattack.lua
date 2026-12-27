@@ -17,9 +17,22 @@ local pendingUntil = 0
 -- 右键姓名板可以独立启用。被动记录普攻事件不受辅助模块开关影响，
 -- 两个入口共用一次请求，防止切目标和普攻确认事件之间重复 toggle。
 local tracker = CreateFrame("Frame")
-tracker:RegisterEvent("PLAYER_ENTER_COMBAT")
-tracker:RegisterEvent("PLAYER_LEAVE_COMBAT")
-tracker:RegisterEvent("PLAYER_LEAVING_WORLD")
+local owners = {}
+function DFUI.Assist.WatchAttack(owner)
+    owners[owner or true]=true
+    if tracker.started then return end
+    tracker.started=true
+    tracker:RegisterEvent("PLAYER_ENTER_COMBAT")
+    tracker:RegisterEvent("PLAYER_LEAVE_COMBAT")
+    tracker:RegisterEvent("PLAYER_LEAVING_WORLD")
+end
+function DFUI.Assist.UnwatchAttack(owner)
+    if not owners[owner] then return end
+    owners[owner]=nil
+    if next(owners) then return end
+    tracker:UnregisterAllEvents()
+    tracker.started,isAttacking,pendingUntil=nil,false,0
+end
 tracker:SetScript("OnEvent", function()
     isAttacking = event == "PLAYER_ENTER_COMBAT"
     pendingUntil = 0
@@ -49,6 +62,7 @@ end
 
 DFUI.Assist:register({
     key = "autoAttack",
+    load = DFUI.Assist.WatchAttack,
     title = L["autoAttack"],
     desc = L["autoAttackDesc"],
     events = {

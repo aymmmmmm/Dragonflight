@@ -43,7 +43,7 @@ function DFUI.CastTextBounds(db,font,last)
     return w,reserve,right,start,stop
 end
 
-local function newCastBar()
+local function newCastBar(sample)
     local string = string
     local FAILED = FAILED
     local GetTime = GetTime
@@ -174,21 +174,41 @@ local function newCastBar()
     end
 
     function Setup:Castbar(parent)
-        CastingBarFrame:Hide()
-        CastingBarFrame:SetScript("OnEvent", nil)
-        CastingBarFrame:SetScript("OnUpdate", nil)
-
         local f = CreateFrame("Frame", "DFUICastbar", parent or UIParent)
+        f:Hide()
+        self.frame = f
         f:SetPoint("CENTER", UIParent, "CENTER", 0, -200)
         f:SetHeight(self.config.height)
         f:SetWidth(self.config.width)
-        f:Hide()
-
-        _G.DFUI.castbar = f
-
         self:CreateArt(f)
+    end
 
-        -- events
+    function Setup:Activate()
+        local f = self.frame
+        local native = CastingBarFrame
+        local originalEvent, originalUpdate = native:GetScript("OnEvent"), native:GetScript("OnUpdate")
+        local function restore(reason, replay)
+            f:Hide()
+            f:UnregisterAllEvents()
+            f:SetScript("OnEvent", nil)
+            f:SetScript("OnUpdate", nil)
+            DFUI.activeScripts["CastbarScript"] = false
+            DFUI.castbar = nil
+            -- Never replace a later owner's scripts. An event failed before
+            -- the native bar could see it, so deliver it with its own owner.
+            if not native:GetScript("OnEvent") and not native:GetScript("OnUpdate") then
+                native:SetScript("OnEvent", originalEvent)
+                native:SetScript("OnUpdate", originalUpdate)
+                if replay and originalEvent then
+                    local owner = _G.this
+                    _G.this = native
+                    local ok, err = pcall(originalEvent)
+                    _G.this = owner
+                    if not ok then DFUI:ReportError("CastingBarFrame", err) end
+                end
+            end
+            DFUI:ReportError("Cast", reason)
+        end
         f:RegisterEvent("SPELLCAST_STOP")
         f:RegisterEvent("SPELLCAST_START")
         f:RegisterEvent("SPELLCAST_FAILED")
@@ -197,13 +217,20 @@ local function newCastBar()
         f:RegisterEvent("SPELLCAST_CHANNEL_STOP")
         f:RegisterEvent("SPELLCAST_CHANNEL_START")
         f:RegisterEvent("SPELLCAST_CHANNEL_UPDATE")
+        f:RegisterEvent("PLAYER_DEAD")
+        f:RegisterEvent("PLAYER_ALIVE")
+        f:RegisterEvent("PLAYER_UNGHOST")
+        f:RegisterEvent("PLAYER_LEAVING_WORLD")
+        f:RegisterEvent("PLAYER_ENTERING_WORLD")
 
         f:SetScript("OnEvent", function()
-            Setup:HandleEvent(event, arg1, arg2)
+            local ok, err = pcall(Setup.HandleEvent, Setup, event, arg1, arg2)
+            if not ok then restore(err, true) end
         end)
 
         f:SetScript("OnUpdate", function()
-            Setup:OnUpdate(arg1)
+            local ok, err = pcall(Setup.OnUpdate, Setup, arg1)
+            if not ok then restore(err) return end
             if Setup.state.casting or Setup.state.channeling or Setup.state.fadeOut or Setup.state.flash then
                 DFUI.activeScripts["CastbarScript"] = true
             else
@@ -211,7 +238,10 @@ local function newCastBar()
             end
         end)
 
-        self.frame = f
+        native:Hide()
+        native:SetScript("OnEvent", nil)
+        native:SetScript("OnUpdate", nil)
+        DFUI.castbar = f
     end
 
     -- 时间栏预留一个完整的倒计时，不随每一帧的数字宽度移动法术名。
@@ -298,60 +328,38 @@ local function newCastBar()
         end
     end
 
+    function Setup:ClearTime()
+        if self._lastTimeStr then
+            self.timeText:SetText("")
+            self._lastTimeStr=nil
+        end
+    end
+
     function Setup:OnUpdate(elapsed)
         local s = self.state
         local c = self.config
         local now = GetTime()
 
         if s.casting then
-            local targetProgress = (now - s.startTime) / (s.maxValue - s.startTime)
-            if targetProgress > 1 then targetProgress = 1 end
-            if targetProgress < 0 then targetProgress = 0 end
-
-            local progressDiff = targetProgress - s.currentProgress
-            local step = elapsed * 2
-
-            -- handle both forward progress and pushback
-            if progressDiff > 0 then
-                s.currentProgress = s.currentProgress + step
-                if s.currentProgress > targetProgress then
-                    s.currentProgress = targetProgress
-                end
-            elseif progressDiff < 0 then
-                -- pushback occurred - move bar backward quickly
-                s.currentProgress = s.currentProgress + (step * progressDiff * 12)
-                if s.currentProgress < targetProgress then
-                    s.currentProgress = targetProgress
-                end
-            end
-
+            -- Progress and the countdown use the same clock. Interpolating
+            -- a second time makes short casts and pushback trail the timer.
+            local progress = (now - s.startTime) / (s.maxValue - s.startTime)
+            s.currentProgress = math.max(0,math.min(1,progress))
             self:UpdateBarVisual(s.currentProgress)
             if self.flashTex then self.flashTex:Hide() end
 
         elseif s.channeling then
             local timeLeft = s.endTime - now
             if timeLeft <= 0 then
-            s.channeling = false
-            s.fadeOut = true
-            s.currentProgress = 0
-            self:UpdateBarVisual(0)
-            return
+                s.channeling = false
+                s.fadeOut = true
+                s.currentProgress = 0
+                self:ClearTime()
+                self:UpdateBarVisual(0)
+                return
             end
 
-            local targetProgress = timeLeft / (s.endTime - s.startTime)
-            if targetProgress < 0 then targetProgress = 0 end
-            if targetProgress > 1 then targetProgress = 1 end
-
-            local progressDiff = targetProgress - s.currentProgress
-            local step = elapsed * 2
-
-            if progressDiff < 0 then
-            s.currentProgress = s.currentProgress + step * progressDiff
-            if s.currentProgress < targetProgress then
-                s.currentProgress = targetProgress
-            end
-            end
-
+            s.currentProgress = math.min(1, timeLeft / s.duration)
             self:UpdateBarVisual(s.currentProgress)
             if self.flashTex then self.flashTex:Hide() end
 
@@ -424,8 +432,36 @@ local function newCastBar()
         local s = self.state
         local c = self.config
 
+        if event=="PLAYER_ENTERING_WORLD" then
+            s.away,s.deathHP=nil,nil
+            return
+        elseif event=="PLAYER_LEAVING_WORLD" then
+            s.away=true
+        elseif s.away then return
+        elseif event=="PLAYER_DEAD" then
+            DFUI_Libs.libunitscan.PlayerLife(s,event)
+        elseif event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST" then
+            s.deathHP=nil
+            return
+        elseif not sample and (event=="SPELLCAST_START" or event=="SPELLCAST_CHANNEL_START") then
+            if DFUI_Libs.libunitscan.PendingDeath(s,"player") or UnitIsDeadOrGhost("player") then return end
+        end
+
+        if event=="SPELLCAST_DELAYED" and not s.casting then return end
         if event ~= "SPELLCAST_CHANNEL_UPDATE" then s.interruptedChannel = nil end
-        if event == "SPELLCAST_START" then
+        if event=="PLAYER_LEAVING_WORLD" or event=="PLAYER_DEAD" then
+            s.casting,s.channeling,s.flash,s.fadeOut=false,false,false,false
+            s.mode,s.holdTime=nil,0
+            self:ClearTime()
+            self:UpdateIcon(nil)
+            self.flashTex:Hide()
+            self.frame:Hide()
+            DFUI.activeScripts["CastbarScript"]=false
+            return
+        elseif event == "SPELLCAST_START" then
+            arg2=tonumber(arg2)
+            if not arg2 or arg2<=0 then return end
+            self:ClearTime()
             self:UpdateIcon(arg1)
             s.startTime = GetTime()
             s.maxValue = s.startTime + (arg2 / 1000)
@@ -448,8 +484,9 @@ local function newCastBar()
 
         elseif event == "SPELLCAST_STOP" or event == "SPELLCAST_CHANNEL_STOP" then
             -- A trailing stop must not repaint a failed or interrupted cast as a success.
-            if s.mode == "hold" then return end
+            if s.mode == "hold" or s.mode == "flash" then return end
             if (s.channeling and event=="SPELLCAST_STOP") or (s.casting and event=="SPELLCAST_CHANNEL_STOP") then return end
+            self:ClearTime()
             self:UpdateIcon(nil)
             if self.frame:IsShown() then
             -- complete the bar instantly like blizz
@@ -475,12 +512,16 @@ local function newCastBar()
             end
 
         elseif event == "SPELLCAST_FAILED" or event == "SPELLCAST_INTERRUPTED" then
+            local predictor=not sample and DFUI_Libs.libpredict
+            if event=="SPELLCAST_FAILED" and s.casting and predictor and predictor.IsRejectedRepeat
+                and predictor:IsRejectedRepeat() then return end
             -- 另一次尝试失败不结束引导。明确打断则立即提示，后续停止不能显示成功。
             if s.channeling then
                 if event == "SPELLCAST_FAILED" then return end
                 s.interruptedChannel = self.spellName
                 s.channeling = false
             end
+            self:ClearTime()
             self:UpdateIcon(nil)
             if self.frame:IsShown() then
             s.currentProgress = 1
@@ -504,13 +545,16 @@ local function newCastBar()
             end
 
         elseif event == "SPELLCAST_DELAYED" then
-            if self.frame:IsShown() then
-            s.startTime = s.startTime + (arg1 / 1000)
-            s.maxValue = s.maxValue + (arg1 / 1000)
+            local delay=tonumber(arg1)
+            if not delay or delay<=0 then return end
+            s.startTime = s.startTime + delay / 1000
+            s.maxValue = s.maxValue + delay / 1000
             s.mode = "delayed"
-            end
 
         elseif event == "SPELLCAST_CHANNEL_START" then
+            arg1=tonumber(arg1)
+            if not arg1 or arg1<=0 then return end
+            self:ClearTime()
             self:UpdateIcon(arg2)
             s.startTime = GetTime()
             s.duration = arg1 / 1000
@@ -533,6 +577,8 @@ local function newCastBar()
             self.frame:Show()
 
         elseif event == "SPELLCAST_CHANNEL_UPDATE" then
+            arg1=tonumber(arg1)
+            if not arg1 or arg1<0 then return end
             if self.frame:IsShown() then
             -- 客户端仍报告正剩余时间时，恢复原引导及图标。
             if s.interruptedChannel and arg1>0 and s.mode=="hold" then
@@ -544,10 +590,9 @@ local function newCastBar()
             end
             s.interruptedChannel = nil
             if not s.channeling then return end
-            if arg1==0 then self:UpdateIcon(nil) end
-            local origDur = s.endTime - s.startTime
+            if arg1==0 then self:ClearTime() self:UpdateIcon(nil) end
             s.endTime = GetTime() + (arg1 / 1000)
-            s.startTime = s.endTime - origDur
+            s.startTime = s.endTime - s.duration
             s.mode = "channel_update"
             end
         end
@@ -570,7 +615,7 @@ end
 
 -- Share the event state machine and art without installing native hooks.
 function DFUI.CreateCastSample(parent)
-    local bar = newCastBar()
+    local bar = newCastBar(true)
     local f = CreateFrame("Frame", nil, parent)
     f:SetWidth(bar.config.width)
     f:SetHeight(bar.config.height)
@@ -713,4 +758,5 @@ DFUI:NewMod("Cast", 1, function()
 
     -- execute  callbacks
     DFUI:NewCallbacks("Cast", callbacks)
+    Setup:Activate()
 end)

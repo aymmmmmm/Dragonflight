@@ -44,6 +44,7 @@ do
     function GetNumSpellTabs() return 1 end
     function GetSpellTabInfo() return "Tab1","",0,0 end
     function GetNumTalentTabs() return 0 end
+    DFUI:WatchTrainer()
     local trainer
     for _,f in ipairs(frames) do if rawget(f,"TRAINER_SHOW") and f.source=="modules/panels/trainerdata.lua" then trainer=f end end
     this,event=assert(trainer),"PLAYER_ENTERING_WORLD"

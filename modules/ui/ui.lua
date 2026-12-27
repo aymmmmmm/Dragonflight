@@ -9,6 +9,7 @@ DFUI:NewDefaults("Ui", {
 
 DFUI:NewMod("Ui", 5, function()
     -- locals
+    local U=DFUI_Libs.libunitscan
     local UnitHealth = UnitHealth
     local UnitHealthMax = UnitHealthMax
     local GetTime = GetTime
@@ -40,21 +41,14 @@ DFUI:NewMod("Ui", 5, function()
 
     -- timer frame
     do
-        local originalManageFramePositions = _G.UIParent_ManageFramePositions
-        _G.UIParent_ManageFramePositions = function()
-            originalManageFramePositions()
-
+        DFUI.Tweaks:After(_G,"UIParent_ManageFramePositions",function()
             local timerPos = DFUI_FRAMEPOS and DFUI_FRAMEPOS['QuestTimerFrame']
             if not (timerPos and DFUI:ApplyFramePos(QuestTimerFrame, timerPos)) then
                 QuestTimerFrame:ClearAllPoints()
                 QuestTimerFrame:SetPoint('TOPRIGHT', Minimap, 'BOTTOMLEFT', -20, 40)
             end
-        end
-
-        -- QuestTimerFrame:UnregisterAllEvents()
-        -- QuestTimerFrame:SetScript('OnUpdate', nil)
+        end)
         QuestTimerFrame:Show()
-        -- debugframe(QuestTimerFrame)
     end
 
     -- callbacks
@@ -112,18 +106,54 @@ DFUI:NewMod("Ui", 5, function()
             DFUI.lowHpWarnFrame = frame
 
             local healthCheckFrame = CreateFrame("Frame")
-            local updateFunc = function()
-                if (this.tick or 0) > GetTime() then
-                    DFUI.activeScripts["LowHpWarnScript"] = false
+            local function percent()
+                local maxHP = UnitHealthMax("player")
+                if not maxHP or maxHP <= 0 or UnitIsDeadOrGhost("player") then return end
+                local hp = UnitHealth("player")
+                if hp then return hp / maxHP * 100 end
+            end
+            local function reset()
+                healthCheckFrame.minimum, healthCheckFrame.tick = nil, nil
+                frame:Hide()
+                frame.pulseTime = 0
+                DFUI.activeScripts["LowHpWarnScript"] = false
+            end
+            healthCheckFrame.reset = reset
+            healthCheckFrame:SetScript("OnEvent", function()
+                if event=="PLAYER_LEAVING_WORLD" then
+                    healthCheckFrame.away=true
+                    healthCheckFrame:SetScript("OnUpdate",nil)
+                    reset()
                     return
+                elseif event=="PLAYER_ENTERING_WORLD" then
+                    healthCheckFrame.away=nil
+                    healthCheckFrame:SetScript("OnUpdate",healthCheckFrame.updateFunc)
+                elseif healthCheckFrame.away then return
+                elseif event~="PLAYER_DEAD" and event~="PLAYER_ALIVE" and event~="PLAYER_UNGHOST"
+                    and arg1~="player" and not (arg1 and UnitIsUnit(arg1,"player")) then return end
+                U.PlayerLife(healthCheckFrame,event)
+                healthCheckFrame.died=U.PendingDeath(healthCheckFrame,"player")
+                if healthCheckFrame.died then reset() return end
+                local hp = percent()
+                if not hp then reset() return end
+                -- 两次绘制间可能多次掉血和回血。报警取最低点，真实血条仍显示最终值。
+                if hp <= DFUI:GetTempDB("Ui", "lowHpThreshold") then
+                    healthCheckFrame.minimum = math.min(hp, healthCheckFrame.minimum or hp)
+                    healthCheckFrame.tick = nil
                 end
+            end)
+            local updateFunc = function()
+                if this.died or (this.tick or 0) > GetTime() then return end
                 this.tick = GetTime() + 0.01
 
-                local healthPercent = UnitHealth("player") / UnitHealthMax("player") * 100
-
+                local healthPercent = percent()
+                if not healthPercent then reset() return end
+                if this.minimum then
+                    healthPercent = math.min(healthPercent, this.minimum)
+                    this.minimum = nil
+                end
                 local threshold = DFUI:GetTempDB("Ui", "lowHpThreshold")
-                -- 死亡和灵魂状态不提示低血量。
-                if healthPercent <= threshold and not UnitIsDeadOrGhost("player") then
+                if healthPercent <= threshold and threshold > 0 then
                     DFUI.lowHpWarnFrame:Show()
                     DFUI.activeScripts["LowHpWarnScript"] = true
 
@@ -167,18 +197,31 @@ DFUI:NewMod("Ui", 5, function()
                 end
             end
 
-            healthCheckFrame:SetScript("OnUpdate", updateFunc)
             healthCheckFrame.updateFunc = updateFunc
 
             DFUI.healthCheckFrame = healthCheckFrame
         end
 
+        local check = DFUI.healthCheckFrame
         if value then
-            DFUI.healthCheckFrame:SetScript("OnUpdate", DFUI.healthCheckFrame.updateFunc)
+            if not check.enabled then
+                check:RegisterEvent("UNIT_HEALTH")
+                check:RegisterEvent("UNIT_MAXHEALTH")
+                check:RegisterEvent("UNIT_FLAGS")
+                check:RegisterEvent("PLAYER_DEAD")
+                check:RegisterEvent("PLAYER_ALIVE")
+                check:RegisterEvent("PLAYER_UNGHOST")
+                check:RegisterEvent("PLAYER_ENTERING_WORLD")
+                check:RegisterEvent("PLAYER_LEAVING_WORLD")
+                check:SetScript("OnUpdate", check.updateFunc)
+                check.enabled = true
+            end
         else
-            DFUI.lowHpWarnFrame:Hide()
-            DFUI.healthCheckFrame:SetScript("OnUpdate", nil)
-            DFUI.activeScripts["LowHpWarnScript"] = false
+            check:UnregisterAllEvents()
+            check:SetScript("OnUpdate", nil)
+            check.away,check.died,check.deathHP=nil,nil,nil
+            check.enabled = nil
+            check.reset()
         end
     end
 
@@ -192,12 +235,15 @@ DFUI:NewMod("Ui", 5, function()
         SetCVar("CameraDistanceMaxFactor", value)
     end
 
-    callbacks.showPlates = function()
-        DFUI_Libs.libnameplate:WatchVisibility()
-    end
-
     DFUI.activeScripts["LowHpWarnScript"] = false
 
     -- execute  callbacks
     DFUI:NewCallbacks("Ui", callbacks)
+    -- NewCallbacks immediately applies the initial value. Let other addons
+    -- establish ownership before changing the client's plate visibility.
+    DFUI.Tweaks:Login(function()
+        DFUI:NewCallbacks("Ui",{showPlates=function()
+            DFUI_Libs.libnameplate:WatchVisibility()
+        end})
+    end)
 end)

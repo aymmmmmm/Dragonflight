@@ -27,20 +27,40 @@ end
 -- Cutout texture pool per bar (avoids permanent texture allocation leak)
 local cutoutPools = setmetatable({}, { __mode = "k" })
 
-local function AcquireCutoutTexture(bar)
+local function AcquireCutoutTexture(bar,last,now)
     local pool = cutoutPools[bar]
     if not pool then
         pool = {}
         cutoutPools[bar] = pool
     end
+    -- Only fold a completed run of damage. Its final width is unknown
+    -- until the next separate drop. The new run can still extend freely.
+    local done = last and cutouts[last]
+    if done and done.startTime ~= now then done = nil end
+    local free
     for i = 1, table.getn(pool) do
         local tex = pool[i]
         if not tex._inUse then
-            tex._inUse = true
-            tex:Show()
-            tex:ClearAllPoints()
-            return tex
+            free = free or tex
+            if not done then break end
+        elseif done and tex ~= last then
+            local prior = cutouts[tex]
+            if prior and prior.startTime == now and prior.duration == done.duration
+                and prior.first == done.first and prior.last == done.last and prior.max == done.max
+                and prior.width == done.width and prior.height == done.height and prior.direction == done.direction
+                and prior.texture == done.texture and prior.coord == done.coord and prior.uv == done.uv
+                and prior.tint == done.tint then
+                prior.layers = (prior.layers or 1) + 1
+                last:ClearAllPoints()
+                return last
+            end
         end
+    end
+    if free then
+        free._inUse = true
+        free:Show()
+        free:ClearAllPoints()
+        return free
     end
     local tex = bar:CreateTexture(nil, 'ARTWORK')
     tex._inUse = true
@@ -51,7 +71,8 @@ end
 local function ReleaseCutoutTexture(tex)
     tex._inUse = false
     tex:Hide()
-    tex:SetAlpha(0)
+    -- A reused cutout must be visible even before the next animation tick.
+    tex:SetAlpha(CUTOUT_ALPHA)
 end
 
 local function ClearCutouts(bar)
@@ -66,6 +87,61 @@ local function ClearCutouts(bar)
 end
 
 -- public
+-- Player and Target both restyle a small number of existing regions. Snapshot
+-- those regions during construction only, before touching the native bars.
+-- Older clients may not expose every getter. Never query unrelated UI objects.
+local function rememberRegion(undo,region)
+    if not region then return end
+    local function record(setter,...)
+        local values=arg
+        table.insert(undo,function() setter(region,unpack(values)) end)
+    end
+    local function save(key)
+        local get,set=region["Get"..key],region["Set"..key]
+        if type(get)=="function" and type(set)=="function" then
+            local function store(ok,...)
+                if ok and arg.n>0 and (arg[1]~=nil or key=="Texture") then record(set,unpack(arg)) end
+            end
+            store(pcall(get,region))
+        end
+    end
+    if region.IsShown then record(region:IsShown() and region.Show or region.Hide) end
+    for _,key in ipairs({"Scale","Width","Height","Alpha","TexCoord","VertexColor","DrawLayer",
+        "Texture","Font","TextColor","ShadowOffset","ShadowColor","JustifyH"}) do save(key) end
+    local n=region.GetNumPoints and region:GetNumPoints()
+    if type(n)=="number" and n>0 and region.GetPoint then
+        for i=n,1,-1 do record(region.SetPoint,region:GetPoint(i)) end
+        record(region.ClearAllPoints)
+    end
+end
+
+function DFUI:InitUnitBars(mod,setup,callbacks,driver,...)
+    local undo={}
+    for i=1,arg.n do pcall(rememberRegion,undo,arg[i]) end
+    local ok,err=pcall(function()
+        setup:Run()
+        self:NewCallbacks(mod,callbacks)
+    end)
+    if ok then return true end
+    -- None of these controls are shared with the stock unit frame.
+    local function stop(f)
+        if not f then return end
+        f:UnregisterAllEvents()
+        f:SetScript("OnEvent",nil)
+        f:SetScript("OnUpdate",nil)
+        f:Hide()
+    end
+    pcall(stop,driver)
+    for _,k in ipairs({"healthBar","manaBar","combatOverlay","restingOverlay","energyTickFrame",
+        "stateDriver","hideFrame"}) do pcall(stop,setup[k]) end
+    pcall(stop,setup.texts.healthTextFrame)
+    pcall(stop,setup.texts.manaTextFrame)
+    if setup.seam then pcall(setup.seam.Hide,setup.seam) end
+    if callbacks.classPortrait and self.portraitEvents then pcall(callbacks.classPortrait,false) end
+    for i=table.getn(undo),1,-1 do pcall(undo[i]) end
+    return nil,err
+end
+
 function CreateStatusBar(parent, width, height, animConfig)
     local bar = CreateFrame('Frame', nil, parent)
     bar:SetWidth(width or 200)
@@ -176,12 +252,15 @@ function CreateStatusBar(parent, width, height, animConfig)
                 local data = lastCutout and cutouts[lastCutout]
                 if not data or data.startTime ~= currentTime or data.last ~= oldVal
                     or data.max ~= self.max or data.duration ~= self.cutoutDuration then
-                    lastCutout = AcquireCutoutTexture(self)
+                    lastCutout = AcquireCutoutTexture(self,lastCutout,currentTime)
                     data = {startTime=currentTime, endTime=currentTime+self.cutoutDuration,
                         duration=self.cutoutDuration, first=oldVal, max=self.max}
                     cutouts[lastCutout] = data
                 end
                 data.last = val
+                local width,height=self:GetWidth(),self:GetHeight()
+                data.width,data.height,data.direction=width,height,self.fillDirection
+                data.texture,data.coord,data.uv,data.tint=self.cutoutTexture,self.cutoutTexCoord,self.fillUV,self.cutoutColor
                 -- calculate old and new percentages (clamped to [0,1] so a power-type
                 -- switch — where oldVal belongs to the previous power and far exceeds the
                 -- new max — can't drive TexCoord/width out of bounds)
@@ -189,7 +268,7 @@ function CreateStatusBar(parent, width, height, animConfig)
                 local newPct = val / self.max
                 if oldPct > 1 then oldPct = 1 elseif oldPct < 0 then oldPct = 0 end
                 if newPct > 1 then newPct = 1 elseif newPct < 0 then newPct = 0 end
-                local cutWidth = self:GetWidth() * (oldPct - newPct)
+                local cutWidth = width * (oldPct - newPct)
 
                 local cutout = lastCutout
                 cutout:SetTexture(self.cutoutTexture)
@@ -207,16 +286,16 @@ function CreateStatusBar(parent, width, height, animConfig)
                     end
                 end
                 -- constrain cutout width to bar boundaries
-                local maxCutWidth = self:GetWidth() * (self.fillDirection == 'RIGHT_TO_LEFT' and oldPct or (1 - newPct))
+                local maxCutWidth = width * (self.fillDirection == 'RIGHT_TO_LEFT' and oldPct or (1 - newPct))
                 cutWidth = math.min(cutWidth, maxCutWidth)
                 -- position cutout at the lost value area
                 if self.fillDirection == 'RIGHT_TO_LEFT' then
-                    cutout:SetPoint('TOPLEFT', self, 'TOPLEFT', self:GetWidth() * (1-oldPct), 0)
+                    cutout:SetPoint('TOPLEFT', self, 'TOPLEFT', width * (1-oldPct), 0)
                 else
-                    cutout:SetPoint('TOPLEFT', self, 'TOPLEFT', self:GetWidth() * newPct, 0)
+                    cutout:SetPoint('TOPLEFT', self, 'TOPLEFT', width * newPct, 0)
                 end
                 cutout:SetWidth(cutWidth)
-                cutout:SetHeight(self:GetHeight())
+                cutout:SetHeight(height)
 
                 queued = true
             end
@@ -746,7 +825,9 @@ local function UpdateCutoutAnimations(now)
             data.startTime = nil
             -- calculate fade progress
             local progress = (data.endTime - now) / data.duration
-            -- apply fading alpha
+            -- Identical simultaneous hits fade together. Preserve the
+            -- combined opacity of their filled area until the same deadline.
+            if data.layers then progress = 1 - (1-progress)^data.layers end
             cutout:SetAlpha(CUTOUT_ALPHA * progress)
         end
     end

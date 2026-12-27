@@ -71,7 +71,8 @@ def tables(tmp):
     folder=tmp/'Dragonflight'
     for name in ['media','data','tests','licenses','docs']:
         (folder/name).mkdir(parents=True,exist_ok=True)
-    shutil.copyfile(root/'tests/build_native.py',folder/'tests/build_native.py')
+    for name in ('build_native.py', 'native_icons.py'):
+        shutil.copyfile(root/'tests'/name,folder/'tests'/name)
     # build_native regenerates Vanilla overlays and preserves the patch-9
     # Turtle section. Seed only that local input in the isolated tree.
     _,marker,turtle=read(root/'data/overlays.lua').partition('DFUI_Libs.mapTurtle={\n')
@@ -88,7 +89,7 @@ def tables(tmp):
                  'media/map/circleparty.tga','media/map/circleraid.tga','licenses/ShaguTweaks.txt','licenses/ShaguTweaks-extras.txt']:
         assert same(path),path
     assert same('data/raidbuffs.lua')
-    print('8 upstream products match. Local-only data/raidbuffs.lua verified separately.')
+    print('8 rebuilt products match including local icons. Local-only data/raidbuffs.lua verified separately.')
 
 with tempfile.TemporaryDirectory(prefix='dfui-stock-tweaks-') as path:
     tmp=Path(path)

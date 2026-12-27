@@ -336,8 +336,13 @@ do
     local strike=zh and "英勇打击" or GetLocale()=="zhTW" and "英勇打擊" or "Heroic Strike"
     local spell=pair and pair[2] or (zh or GetLocale()=="zhTW") and "暗影箭" or "Shadow Bolt"
     local path="Interface\\Icons\\"
-    assert(DFUI_Libs.libcast:PlayerTexture(zh and "炉石" or "Hearthstone")==path.."inv_misc_rune_01_purple")
-    assert(not DFUI_Libs.spells[strike] and DFUI_Libs.libcast:PlayerTexture(strike)==path.."Ability_Rogue_Ambush")
+    local stone=pair and pair[1] or zh and "炉石" or "Hearthstone"
+    local texture=pair and "INV_Misc_QuestionMark" or "Ability_Rogue_Ambush"
+    assert(DFUI_Libs.libcast:PlayerTexture(stone)==path..(pair and "INV_Misc_Rune_01" or "inv_misc_rune_01_purple"))
+    assert(DFUI_Libs.libcast:PlayerTexture(spell)==path.."Spell_Shadow_ShadowBolt")
+    assert(not DFUI_Libs.spells[strike])
+    if pair then assert(not DFUI_Libs.libcast:PlayerTexture(strike))
+    else assert(DFUI_Libs.libcast:PlayerTexture(strike)==path..texture) end
     local icon=w.details.pool[1].icon
     local set,uv=icon.SetTexture,icon.SetTexCoord
     function icon:SetTexture(value) self.image=value end
@@ -347,9 +352,12 @@ do
         w.cfg.mode=key
         s.damage[selected].details={[strike]=210,[spell]=140}
         m:Draw(w)
-        assert(icon.image==path..(key=="damage" and "Ability_Rogue_Ambush" or "INV_Misc_Bone_HumanSkull_01"),icon.image)
+        assert(icon.image==path..(key=="damage" and texture or "INV_Misc_Bone_HumanSkull_01"),icon.image)
         assert(icon.crop[1]==4/64 and icon.crop[4]==60/64)
     end
+    s.damage[selected].details={[spell]=140}
+    m:Draw(w)
+    assert(icon.image==path.."Spell_Shadow_ShadowBolt",icon.image)
     icon.SetTexture,icon.SetTexCoord=set,uv
     s.damage[selected].details=details
     w.cfg.mode,w.cfg.icons=mode,icons
@@ -413,14 +421,41 @@ assert(sent==1)
 local reply="TWTv4=Hero:1:1200:100:1;Cleric:0:500:42:0;Fake:1:9999:100:1#TMTv1=other"
 fire(m.driver,"OnEvent","",reply,"CHAT_MSG_ADDON")
 assert(m.threat.Hero.tank and m.threat.Cleric.percent==42 and not m.threat.Fake)
+do
+    local previous=m.nextTick
+    local roster,updates=m.Roster,0
+    function m:Roster() updates=updates+1 return roster(self) end
+    m.nextTick=GetTime()+.2
+    names.party1="NewMember"
+    for i=1,40 do m:OnEvent("PARTY_MEMBERS_CHANGED") end
+    m:Update()
+    assert(not m.threat.Cleric and m.threat.Hero and m.members.NewMember,"departed member drawn on first paint")
+    assert(updates==1 and sent==1,"roster burst caused repeated work or extra queries")
+    names.party1="Cleric"
+    m:OnEvent("UNIT_NAME_UPDATE","party1")
+    m:Update()
+    assert(m.members.Cleric and not m.members.NewMember and not m.threat.Cleric and sent==1)
+    m.nextTick,m.Roster=previous,roster
+end
 m:Draw(threat)
 assert(threat.frame.pool[1].entry.name=="Hero")
+assert(threat.title.note and threat.title.note==m.hints.threat)
 m:Reply("TWTv4=broken") assert(m.threat.Hero)
 m:OnEvent("PLAYER_TARGET_CHANGED") m:Reply(reply)
 assert(not next(m.threat))
-external=true m:Poll(now+1) assert(sent==1)
-m:Reply(reply) assert(m.threat.Hero)
-m:Poll(now+3) assert(not next(m.threat))
+do
+    local clock,tick=GetTime,now
+    GetTime=function() return tick end
+    external=true tick=now+1 m:Poll(tick) assert(sent==1)
+    m:Reply(reply) assert(not next(m.threat))
+    tick=now+1.6 m:Poll(tick)
+    local fresh=string.gsub(reply,"1200","1250")
+    m:Reply(fresh) assert(not next(m.threat))
+    tick=now+2.1 m:Poll(tick)
+    m:Reply(fresh) assert(m.threat.Hero.value==1250 and sent==1)
+    tick=now+4.2 m:Poll(tick) assert(not next(m.threat))
+    GetTime=clock
+end
 log("PASS meter: three shared windows, detail, filters, target clearing, packet validation, timeout and passive coexistence")
 
 fighting=false
@@ -498,7 +533,7 @@ function w.title.text:SetFont(face,n) if face~=nil and n~=nil then self._needsFo
 assert(table.getn(m.editor.fields.titleFont.spec[3])==((zh or GetLocale()=="zhTW") and 3 or 6))
 selectChoice(m.editor.fields.titleFont,3)
 titleSize:SetValue(16)
-assert(actualFace==DFUI.env.DFUI_FONT_PATHS.BigNoodleTitling and actualSize==16 and w.cfg.font==12)
+assert(actualFace==DFUI.env.GetFontPath("BigNoodleTitling") and actualSize==16 and w.cfg.font==12)
 assert(m.editor.fields.titleSize.valueText:GetText()=="16" and m.editor.fields.font.valueText:GetText()=="12")
 checkHeader()
 click(m.editor.fields.icons)

@@ -3,8 +3,7 @@
 -- 入口：玩家和队伍菜单、/dffocus、/dftargetfocus、/dfclearfocus。
 -- 身份：SuperWoW GUID 优先（GUID 即合法 unit token，零扫描）；
 --       无 SuperWoW 按名字扫 player/party/raid/target/mouseover
--- 刷新：0.2s 热档（血/蓝/debuff）+ ~3s 冷档（名字/等级/头像），
---       焦点框无事件可听（自建 frame），纯 OnUpdate 轮询
+-- 刷新：焦点存在时跟随单位、阵容与光环事件，保留 0.2s 轮询和约 3s 头像复核。
 -- debuff 计时：tooltip 刮名 → zhCN 时长表（提取自 FocusFrame/
 --       SpellGlobals）→ 首次观测记时倒数；表 miss 只显示图标层数
 -- ═══════════════════════════════════════════════════════════════
@@ -91,8 +90,7 @@ DFUI:NewMod("Focus", 1, function()
 
     local function SameIdentity(t)
         if state.guid then
-            local _, g = UnitExists(t)
-            return g == state.guid
+            return DFUI_Libs.libunitscan:Guid(t)==state.guid
         end
         if state.pet then return t=="pet" and UnitName(t)==state.name end
         return (not UnitIsPlayer or UnitIsPlayer(t)) and UnitName(t) == state.name
@@ -281,8 +279,15 @@ DFUI:NewMod("Focus", 1, function()
         focusFrame:SetHeight(64 + size + 2)
     end
 
+    local function hideDebuff(btn)
+        btn.timer:Hide()
+        btn.count:Hide()
+        btn:Hide()
+    end
     local function HideAllDebuffs()
-        for i = 1, 8 do ui.debuffs[i]:Hide() end
+        if next(debuffTimers) then debuffTimers={} end
+        if next(slotCache) then slotCache={} end
+        for i = 1, 8 do hideDebuff(ui.debuffs[i]) end
     end
 
     -- ═══ D. 公共 API（挂 DFUI 表，为将来 /castfocus、焦点读条留口） ═══
@@ -295,6 +300,15 @@ DFUI:NewMod("Focus", 1, function()
     -- 返回 (token, guid, name)：token 可能为 nil（失联），guid 仅 SuperWoW 下有
     function DFUI.Focus:GetFocus()
         return state.token, state.guid, state.name
+    end
+
+    function DFUI.Focus:PredictionUnit()
+        if curUnit and state.name and UnitExists(curUnit) and SameIdentity(curUnit) then return curUnit end
+    end
+
+    local function ResetPrediction()
+        DFUI.predictFocus = nil
+        if ui.hpBar.predict then ui.hpBar:SetPrediction(0) end
     end
 
     -- 同名队友与更换队伍位置都需要换图。GUID 只用于识别，不传给头像 API。
@@ -313,50 +327,53 @@ DFUI:NewMod("Focus", 1, function()
         state.portraitUnit, state.portraitID = unit, id
     end
 
-    focusFrame:RegisterEvent("UNIT_PORTRAIT_UPDATE")
-    focusFrame:SetScript("OnEvent", function()
-        if state.name and arg1 and arg1 == state.token and UnitExists(arg1) and SameIdentity(arg1) then
-            state.portraitUnit = nil
-            RefreshPortrait(arg1)
-        end
-    end)
+    local Refresh
+    local events={"UNIT_PORTRAIT_UPDATE","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_FLAGS","UNIT_AURA","PLAYER_TARGET_CHANGED",
+        "PLAYER_AURAS_CHANGED","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST",
+        "PARTY_MEMBER_ENABLE","PARTY_MEMBER_DISABLE",
+        "UPDATE_MOUSEOVER_UNIT","PARTY_MEMBERS_CHANGED","RAID_ROSTER_UPDATE","PLAYER_ENTERING_WORLD","UNIT_PET"}
 
     function DFUI.Focus:SetFocusUnit(unit)
-        if not unit or not UnitExists(unit) or not UnitName(unit) then return end
+        if not unit then return end
+        local exists,guid=DFUI_Libs.libunitscan.UnitExists(unit)
+        local name=exists and UnitName(unit)
+        if not name or name=="" or name==UNKNOWN or name==UNKNOWNOBJECT then return end
         -- A same-name creature is not a reliable substitute for a lost GUID.
         if UnitIsPlayer and not UnitIsPlayer(unit) and unit~="pet" then
-            local _,guid=UnitExists(unit)
             if not (SUPERWOW_VERSION and guid) then
                 DEFAULT_CHAT_FRAME:AddMessage("DFUI  无法可靠识别此单位，未更改焦点。")
                 return
             end
         end
+        ResetPrediction()
         ResetPortrait()
         HideAllDebuffs()
-        state.pet = unit=="pet"
-        state.name = UnitName(unit)
-        state.token = unit
-        state.guid = nil
-        if SUPERWOW_VERSION then
-            local _, g = UnitExists(unit)
-            state.guid = g
+        if not state.name then
+            for _,e in ipairs(events) do focusFrame:RegisterEvent(e) end
         end
-        debuffTimers = {}
-        slotCache = {}
+        state.pet = unit=="pet"
+        state.binding=(state.binding or 0)+1
+        state.name = name
+        state.token = unit
+        state.guid = SUPERWOW_VERSION and guid or nil
         curUnit = nil
-        focusFrame._dfTick = 0
+        focusFrame._dfTick = GetTime()+.2
         focusFrame._dfColdTick = 0  -- 强制下个 tick 立即跑冷档
         focusFrame._dfPreview = nil
         focusFrame:SetAlpha(1)
+        -- A click resolves the new identity immediately. Bind the visible
+        -- name, health and predictions before accepting that first click.
+        Refresh()
         focusFrame:Show()
     end
 
     function DFUI.Focus:ClearFocus()
+        for _,e in ipairs(events) do focusFrame:UnregisterEvent(e) end
+        state.deathHP=nil
+        ResetPrediction()
         ResetPortrait()
         HideAllDebuffs()
         state.guid, state.name, state.token = nil, nil, nil
-        debuffTimers = {}
-        slotCache = {}
         curUnit = nil
         focusFrame:Hide()
     end
@@ -392,10 +409,10 @@ DFUI:NewMod("Focus", 1, function()
             menu=CreateFrame("Frame","DFUIFocusMenu",UIParent,"UIDropDownMenuTemplate")
             menu.displayMode="MENU"
             menu.initialize=function()
-                local name,guid,pet=state.name,state.guid,state.pet
+                local binding=state.binding
                 local function action(title,fn)
                     UIDropDownMenu_AddButton({text=title,notCheckable=1,func=function()
-                        if name==state.name and guid==state.guid and pet==state.pet then fn() end
+                        if state.name and binding==state.binding then fn() end
                     end})
                 end
                 action("选中焦点",targetFocus)
@@ -404,7 +421,7 @@ DFUI:NewMod("Focus", 1, function()
         end
         ToggleDropDownMenu(1,nil,menu,"cursor")
     end)
-    DFUI.GuardPanelPress(focusFrame,function() return state.name,state.guid,state.pet end)
+    DFUI.GuardPanelPress(focusFrame,function() return state.name,state.binding end)
 
     local function SetFocusName(name)
         local displayed = DFUI.TruncateToWidth(name, ui.name:GetWidth(), ui.name)
@@ -479,22 +496,24 @@ DFUI:NewMod("Focus", 1, function()
                     cache = { tex = texture, stacks = stacks, name = dname, duration = dur }
                     slotCache[i] = cache
                 end
-                -- 计时：首次观测记时 + 查表；过期仍在场视为被刷新，重新起算
+                -- 身份不变时沿用首次观测。到期后不能仅凭图标还在就重开一轮倒计时。
                 local dname = cache.name
                 if dname and dname ~= "" then
                     seen[dname] = true
                     local dur = cache.duration
                     if dur then
                         local rec = debuffTimers[dname]
-                        if not rec or (rec.start + rec.duration) <= now then
+                        if not rec then
                             rec = { start = now, duration = dur }
                             debuffTimers[dname] = rec
                         end
                         local tl = rec.start + rec.duration - now
-                        local value, fitted = DFUI.FitDebuffText(btn.timer, FormatTimer(tl), size, DFUI.Typography.face, ts, "OUTLINE")
-                        DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, fitted)
-                        btn.timer:SetText(value)
-                        btn.timer:Show()
+                        if tl>0 then
+                            local value, fitted = DFUI.FitDebuffText(btn.timer, FormatTimer(tl), size, DFUI.Typography.face, ts, "OUTLINE")
+                            DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, fitted)
+                            btn.timer:SetText(value)
+                            btn.timer:Show()
+                        else btn.timer:Hide() end
                     else
                         btn.timer:Hide()
                     end
@@ -504,7 +523,7 @@ DFUI:NewMod("Focus", 1, function()
                 btn:Show()
             else
                 slotCache[i] = nil
-                btn:Hide()
+                hideDebuff(btn)
             end
         end
         -- 消失的 debuff 清计时，重新中招时从头起算
@@ -529,20 +548,29 @@ DFUI:NewMod("Focus", 1, function()
         RefreshPortrait(unit)
     end
 
-    local function RenderLive(unit)
+    local function RenderLive(unit,healthOnly)
         focusFrame:SetAlpha(1)
-        if UnitIsConnected(unit) ~= nil or IsGuidStr(unit) then
+        if UnitIsConnected(unit) or IsGuidStr(unit) then
             ui.offlineBg:Hide()
             ui.offlineTxt:Hide()
             ui.hpBar:Show()
             local maxHp = UnitHealthMax(unit) or 0
             local hp = UnitHealth(unit) or 0
             ui.hpBar.max = maxHp > 0 and maxHp or 1
-            if UnitIsDead(unit) or UnitIsGhost(unit) then
+            if DFUI_Libs.libunitscan.PendingDeath(state,unit) or UnitIsDead(unit) or UnitIsGhost(unit) then
+                ResetPrediction()
+                HideAllDebuffs()
+                state.resetHealth=true
+                healthOnly=true
                 ui.hpBar:SetValue(0, true)
                 ui.hpText:SetText(DFUI.L("死亡"))
             else
-                ui.hpBar:SetValue(hp)
+                ui.hpBar:SetValue(hp,state.resetHealth)
+                if state.resetHealth then
+                    healthOnly=nil
+                    if DFUI.RefreshPrediction then DFUI.RefreshPrediction("focus") end
+                end
+                state.resetHealth=nil
                 local pct = maxHp > 0 and math.floor(hp / maxHp * 100) or 0
                 ui.hpText:SetText(pct .. "%")
             end
@@ -559,6 +587,8 @@ DFUI:NewMod("Focus", 1, function()
             end
         else
             -- 离线：同 mini 队友框范式
+            ResetPrediction()
+            state.resetHealth=true
             ui.hpBar:Hide()
             ui.mpBar:Hide()
             ui.hpText:Hide()
@@ -567,7 +597,7 @@ DFUI:NewMod("Focus", 1, function()
             HideAllDebuffs()
             return
         end
-        UpdateDebuffRow(unit)
+        if not healthOnly then UpdateDebuffRow(unit) end
     end
 
     -- 陈旧态：解析不到单位（跑远/退组），灰条降透明度，等玩家自己点 x
@@ -585,25 +615,66 @@ DFUI:NewMod("Focus", 1, function()
         HideAllDebuffs()
     end
 
-    -- 0.2s tick（挂 focusFrame 自身：无焦点=隐藏=零开销）
-    focusFrame:SetScript("OnUpdate", function()
-        if (this._dfTick or 0) > GetTime() then return end
-        this._dfTick = GetTime() + 0.2
-        if not state.name then return end  -- 布局预览态不跑数据
+    Refresh=function(healthOnly)
         local unit = ResolveUnit()
         if unit then
-            if unit ~= curUnit or (this._dfColdTick or 0) <= GetTime() then
-                this._dfColdTick = GetTime() + 3
+            if unit~=curUnit then
+                slotCache={}
+                state.resetHealth=true
+                healthOnly=nil
+            end
+            if unit ~= curUnit or (focusFrame._dfColdTick or 0) <= GetTime() then
+                focusFrame._dfColdTick = GetTime() + 3
                 RenderCold(unit)
             end
             curUnit = unit
-            RenderLive(unit)
             DFUI.predictFocus = unit
+            RenderLive(unit,healthOnly)
         else
             curUnit = nil
             RenderStale()
-            DFUI.predictFocus = nil
+            ResetPrediction()
         end
+    end
+    focusFrame:SetScript("OnEvent",function()
+        if not state.name or not focusFrame:IsShown() then return end
+        if event=="PLAYER_AURAS_CHANGED" or DFUI_Libs.libunitscan.PlayerLife(state,event) then
+            if not SameIdentity("player") then return end
+            if event=="PLAYER_AURAS_CHANGED" then slotCache={} end
+            Refresh()
+            return
+        end
+        if event=="UNIT_PET" and state.pet and not state.guid then
+            if arg1 and arg1~="player" and arg1~="pet" and not UnitIsUnit(arg1,"player") then return end
+            -- A stock pet slot can change to a namesake in one event.
+            state.binding=state.binding+1
+            curUnit=nil
+            ResetPrediction()
+            ResetPortrait()
+            HideAllDebuffs()
+        end
+        if event=="UNIT_PORTRAIT_UPDATE" then
+            if arg1 and arg1==state.token and UnitExists(arg1) and SameIdentity(arg1) then
+                state.portraitUnit=nil
+                RefreshPortrait(arg1)
+            end
+            return
+        end
+        if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" or event=="UNIT_FLAGS" or event=="UNIT_AURA" then
+            if arg1 and arg1~=state.token and arg1~=curUnit and not (curUnit and UnitIsUnit(curUnit,arg1)) then return end
+            if event=="UNIT_AURA" then slotCache={} end
+            Refresh(event~="UNIT_AURA")
+            return
+        end
+        if event=="PLAYER_TARGET_CHANGED" and state.token and state.token~="target" then return end
+        if event=="UPDATE_MOUSEOVER_UNIT" and state.token and state.token~="mouseover" then return end
+        if event=="PLAYER_ENTERING_WORLD" then HideAllDebuffs() end
+        Refresh()
+    end)
+    focusFrame:SetScript("OnUpdate", function()
+        if not state.name or (this._dfTick or 0)>GetTime() then return end
+        this._dfTick=GetTime()+.2
+        Refresh()
     end)
 
     -- ═══ F. 右键菜单注入（pfUI chat/gm/loot.lua 范式） ═══

@@ -35,6 +35,7 @@ DFUI:NewDefaults("Target", {
 })
 
 DFUI:NewMod("Target", 1, function()
+    local U=DFUI_Libs.libunitscan
     local configCache = {
         noPercent = nil,
         textMaxShow = nil,
@@ -81,15 +82,25 @@ DFUI:NewMod("Target", 1, function()
         TargetFrameHealthBar:SetScript("OnEnter", nil)
         TargetFrameHealthBar:SetScript("OnLeave", nil)
         TargetFrameNameBackground:SetTexture(nil)
+        TargetFrameHealthBar:Hide()
+        TargetFrameManaBar:Hide()
+        -- 永久锁死 Turtle 自定义 HP 文本(挂在 TargetFrameTextureFrame, 血条 Hide 盖不到),
+        -- 不依赖 ShaguTweaks 兜底; 仿 player.lua 写法
+        if TargetHPText then
+            TargetHPText:Hide()
+            TargetHPText.Show = function() end
+        end
+        if TargetHPPercText then
+            TargetHPPercText:Hide()
+            TargetHPPercText.Show = function() end
+        end
     end
 
     function Setup:HealthBar()
-        TargetFrameHealthBar:Hide()
         self.healthBar = CreateStatusBar(TargetFrame, 129, 30)
         self.healthBar:SetPoint('TOPRIGHT', TargetFrame, 'TOPRIGHT', -100, -29)
         self.healthBar:SetFrameLevel(TargetFrame:GetFrameLevel())
         self.healthBar:SetTextures(self.texpath .. 'healthDF2.tga')
-        DFUI.predictBars.target = self.healthBar
         if UnitExists('target') then
             local cur, max, status = GetUnitRealHealth('target')
             if status == "none" then
@@ -122,20 +133,9 @@ DFUI:NewMod("Target", 1, function()
         self.texts.healthValue:SetFont(cfg.font, cfg.healthFontSize, cfg.outline)
         self.texts.healthValue:SetPoint('RIGHT', self.healthBar, 'RIGHT', -5, 0)
 
-        -- 永久锁死 Turtle 自定义 HP 文本(挂在 TargetFrameTextureFrame, 血条 Hide 盖不到),
-        -- 不依赖 ShaguTweaks 兜底; 仿 player.lua 写法
-        if TargetHPText then
-            TargetHPText:Hide()
-            TargetHPText.Show = function() end
-        end
-        if TargetHPPercText then
-            TargetHPPercText:Hide()
-            TargetHPPercText.Show = function() end
-        end
     end
 
     function Setup:ManaBar()
-        TargetFrameManaBar:Hide()
         self.manaBar = CreateStatusBar(TargetFrame, 129, 12)
         self.manaBar:SetPoint('TOPRIGHT', TargetFrame, 'TOPRIGHT', -100, -53)
         self.manaBar:SetFrameLevel(TargetFrame:GetFrameLevel())
@@ -223,7 +223,7 @@ DFUI:NewMod("Target", 1, function()
         TargetLevelText:SetTextColor(unpack(DFUI.Typography.gold))
     end
 
-    function Setup:UpdateTexts()
+    function Setup:UpdateTexts(health,maxHealth,status)
         if not UnitExists("target") then return end
 
         local now = GetTime()
@@ -235,7 +235,7 @@ DFUI:NewMod("Target", 1, function()
             configCache.lastUpdate = now
         end
 
-        local health, maxHealth, status = GetUnitRealHealth("target")
+        if not status then health,maxHealth,status=GetUnitRealHealth("target") end
         local healthPercent = maxHealth > 0 and health / maxHealth or 0
         local healthPercentInt = math.floor(healthPercent * 100)
 
@@ -263,7 +263,7 @@ DFUI:NewMod("Target", 1, function()
         local coloringHealthEnabled = configCache.textColoringHealth
         local coloringResourceEnabled = configCache.textColoringResource
 
-        local isDead = UnitIsDead("target")
+        local isDead = U.PendingDeath(self,"target") or UnitIsDead("target") or UnitIsGhost and UnitIsGhost("target")
 
         -- reanchor only when layout mode changes
         if configCache.lastLayoutMode ~= noPercentEnabled then
@@ -316,6 +316,7 @@ DFUI:NewMod("Target", 1, function()
 
     function Setup:HookDeadText()
         local originalCheckDead = _G.TargetFrame_CheckDead
+        if type(originalCheckDead)~="function" then return end
         _G.TargetFrame_CheckDead = function()
             originalCheckDead()
             if TargetDeadText then
@@ -397,7 +398,6 @@ DFUI:NewMod("Target", 1, function()
     end
 
     function Setup:Run()
-        self:KillBlizz()
         self:FrameTextures()
         self:HealthBar()
         self:HealthBarText()
@@ -407,12 +407,7 @@ DFUI:NewMod("Target", 1, function()
         self:NameText()
         self:LevelText()
         self:UpdateTexts()
-        self:HookDeadText()
-        self:HookClassification()
     end
-
-    -- init setup
-    Setup:Run()
 
     -- callbacks
     local callbacks = {}
@@ -559,9 +554,17 @@ DFUI:NewMod("Target", 1, function()
     -- event handler
     local f = CreateFrame("Frame")
     f:RegisterEvent("PLAYER_TARGET_CHANGED")
+    f:RegisterEvent("PLAYER_DEAD")
+    f:RegisterEvent("PLAYER_ALIVE")
+    f:RegisterEvent("PLAYER_UNGHOST")
     f:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:RegisterEvent("UNIT_HEALTH")
+    f:RegisterEvent("UNIT_FLAGS")
+    f:RegisterEvent("PARTY_MEMBERS_CHANGED")
+    f:RegisterEvent("PARTY_MEMBER_ENABLE")
+    f:RegisterEvent("PARTY_MEMBER_DISABLE")
+    f:RegisterEvent("RAID_ROSTER_UPDATE")
     f:RegisterEvent("UNIT_MANA")
     f:RegisterEvent("UNIT_ENERGY")
     f:RegisterEvent("UNIT_RAGE")
@@ -593,71 +596,69 @@ DFUI:NewMod("Target", 1, function()
             if Setup.manaBar then Setup.manaBar:SuppressCutout() end
         end
 
-        if event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
-            if Setup.healthBar and UnitExists('target') then
-                local health, maxHealth, status = GetUnitRealHealth('target')
-                if status == "none" then
-                    Setup.healthBar:Hide()
-                else
-                    Setup.healthBar:Show()
-                    Setup.healthBar.max = maxHealth
-                    Setup.healthBar:SetValue(health > 0 and health or 0.001)
-                end
-            end
-            if Setup.manaBar and UnitExists('target') then
-                local maxMana = UnitManaMax('target')
-                if maxMana > 0 then
-                    Setup.manaBar:Show()
-                    Setup.manaBar.max = maxMana
-                    local mana = UnitMana('target')
-                    Setup.manaBar:SetValue(mana > 0 and mana or 0.001)
-                    UpdatePowerColor()
-                else
-                    Setup.manaBar:Hide()
-                end
-            end
-            Setup:CheckTargetTapped()
-            Setup:UpdateTexts()
-            Setup:UpdateBarColor()
-        elseif event == "UNIT_FACTION" then
-            if arg1 == "target" or arg1 == "player" then
+        local life=U.PlayerLife(Setup,event)
+        local rebind=event=="PLAYER_TARGET_CHANGED" or event=="PLAYER_ENTERING_WORLD"
+        -- A selected teammate can change health or connectivity without a
+        -- second event for "target". Check the live identity, never the name.
+        local roster=event=="PARTY_MEMBERS_CHANGED" or event=="RAID_ROSTER_UPDATE"
+            or event=="PARTY_MEMBER_ENABLE" or event=="PARTY_MEMBER_DISABLE"
+        local healthEvent=event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" or event=="UNIT_FLAGS"
+        if event=="UNIT_FACTION" then
+            if arg1=="target" or arg1=="player" then
                 Setup:CheckTargetTapped()
                 Setup:UpdateBarColor()
             end
-        elseif arg1 == "target" then
-            if Setup.healthBar and UnitExists('target') then
-                local health, maxHealth, status = GetUnitRealHealth('target')
-                if status == "none" then
-                    Setup.healthBar:Hide()
+        elseif rebind or (life and UnitIsUnit("player","target"))
+            or arg1=="target" or (healthEvent and arg1 and UnitIsUnit(arg1,"target"))
+            or (roster and UnitExists("target") and UnitIsPlayer("target")) then
+            local hp,mp=Setup.healthBar,Setup.manaBar
+            local exists=UnitExists("target")
+            local health,maximum,status=0,0,"none"
+            if exists then health,maximum,status=GetUnitRealHealth("target") end
+            local dead=exists and (U.PendingDeath(Setup,"target") or UnitIsDead("target") or UnitIsGhost and UnitIsGhost("target"))
+            local missing=status=="none"
+            if hp then
+                if hp.predict and (rebind or dead or missing) then hp:SetPrediction(0) end
+                if missing then
+                    hp:SetValue(0,true)
+                    hp:Hide()
                 else
-                    Setup.healthBar:Show()
-                    Setup.healthBar.max = maxHealth
-                    Setup.healthBar:SetValue(health > 0 and health or 0.001)
+                    hp:Show()
+                    hp.max=maximum
+                    hp:SetValue(dead and 0 or health,rebind or dead or Setup.resetHealth)
+                    if not dead and (rebind or Setup.resetHealth) and DFUI.RefreshPrediction then
+                        DFUI.RefreshPrediction("target")
+                    end
                 end
+                Setup.resetHealth=dead or missing
             end
-            if Setup.manaBar and UnitExists('target') then
-                local maxMana = UnitManaMax('target')
-                if maxMana > 0 then
-                    Setup.manaBar:Show()
-                    Setup.manaBar.max = maxMana
-                    local mana = UnitMana('target')
-                    Setup.manaBar:SetValue(mana > 0 and mana or 0.001)
-                    if event == "UNIT_DISPLAYPOWER" then UpdatePowerColor() end
-                else
-                    Setup.manaBar:Hide()
-                end
+            if mp then
+                local maxMana=exists and UnitManaMax("target") or 0
+                if maxMana>0 then
+                    mp:Show()
+                    mp.max=maxMana
+                    local mana=UnitMana("target")
+                    mp:SetValue(mana>0 and mana or .001,rebind)
+                    if rebind or event=="UNIT_DISPLAYPOWER" then UpdatePowerColor() end
+                else mp:Hide() end
             end
-            Setup:UpdateTexts()
-            if event == "UNIT_HEALTH" then
+            Setup:UpdateTexts(health,maximum,status)
+            if rebind or event=="UNIT_HEALTH" then
                 Setup:CheckTargetTapped()
                 Setup:UpdateBarColor()
             end
         end
 
-        if event == "PLAYER_ENTERING_WORLD" then
-            f:UnregisterEvent("PLAYER_ENTERING_WORLD")
-        end
     end)
+
+    local ok,err=DFUI:InitUnitBars("Target",Setup,callbacks,f,TargetFrame,TargetFrameTexture,
+        TargetFrameBackground,TargetFrame.portrait,TargetFrame.name,TargetLevelText)
+    if not ok then error(err,0) end
+    DFUI.libhealth:Start()
+    Setup:KillBlizz()
+    Setup:HookDeadText()
+    Setup:HookClassification()
+    DFUI.predictBars.target=Setup.healthBar
 
     -- turtle challenge function
     local originalFunc = _G.TargetFrame_UpdateChallenges
@@ -670,6 +671,4 @@ DFUI:NewMod("Target", 1, function()
         end
     end
 
-    -- execute callbacks
-    DFUI:NewCallbacks("Target", callbacks)
 end)

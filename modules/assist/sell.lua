@@ -10,17 +10,22 @@ local GRAY_HEX=ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[0] and ITEM_QUALITY_C
 local driver=CreateFrame("Frame")
 local session,opened,queue,manual,timer,button=0,false,{},false,0
 local submitted,estimate=0,0
+local function notify(count,value)
+    DFUI.Inventory:Message("已提交出售 "..count.." 组灰色物品，估价 "..DFUI.Inventory:VendorMoney(value))
+end
 local function report()
     if submitted==0 then return end
-    local text="已提交出售 "..submitted.." 组灰色物品，估价 "..DFUI.Inventory:VendorMoney(estimate)
+    local count,value=submitted,estimate
     submitted,estimate=0,0
-    DFUI.Inventory:Message(text)
+    local ok,err=pcall(notify,count,value)
+    if not ok then DFUI:ReportError("Sell/report",err) end
 end
 local function cancel()
-    report()
+    session=session+1
     queue={}
     timer=0
     driver:Hide()
+    report()
 end
 cancel()
 local function sellingTab()
@@ -42,7 +47,7 @@ local function scan(collect)
                 local _,count,locked=GetContainerItemInfo(bag,slot)
                 if count and count>0 and not locked then
                     if not collect then return true end
-                    table.insert(queue,{bag,slot,link,count,session})
+                    table.insert(collect,{bag,slot,link,count,session})
                 end
             end
         end
@@ -60,9 +65,13 @@ local function updateButton()
 end
 local function start(byClick)
     if not opened or table.getn(queue)>0 then return end
+    local visit,pending=session,{}
     manual=byClick
     if not available() then return end
-    scan(true)
+    local ok,err=pcall(scan,pending)
+    if not ok then DFUI:ReportError("Sell/scan",err) return end
+    if session~=visit or not opened or table.getn(queue)>0 then return end
+    queue=pending
     if table.getn(queue)>0 then driver:Show() end
     updateButton()
 end
@@ -82,11 +91,17 @@ local function submit(item)
     if quality==0 then
         local price=DFUI.Inventory:VendorValue(DFUI.Inventory:ItemId(link))
         if not price or price<=0 then return end
-        submitted,estimate=submitted+1,estimate+price*count
+        -- A tooltip scan or price hook can close/reopen the merchant or
+        -- replace the bag slot. UseContainerItem outside a sale uses the item.
+        if not available() or DFUI.Inventory:Protected(link,bag) then return end
+        local icon,n,busy,q=GetContainerItemInfo(bag,slot)
+        if not icon or busy or n~=count or (q and q>0) or GetContainerItemLink(bag,slot)~=link then return end
+        if not sellingTab() or not MerchantFrame:IsVisible() or not opened or session~=item[5] then return end
         UseContainerItem(bag,slot)
+        if session==item[5] then submitted,estimate=submitted+1,estimate+price*count end
     end
 end
-driver:SetScript("OnUpdate",function()
+local function step()
     if not opened or not sellingTab() or not MerchantFrame:IsVisible() or not available() then
         cancel()
         updateButton()
@@ -97,6 +112,17 @@ driver:SetScript("OnUpdate",function()
     timer=0
     submit(table.remove(queue))
     if table.getn(queue)==0 then driver:Hide() report() updateButton() end
+end
+driver:SetScript("OnUpdate",function()
+    local visit=session
+    local ok,err=pcall(step)
+    if not ok then
+        if visit==session then
+            cancel()
+            if button then button:Disable() end
+        end
+        DFUI:ReportError("Sell/submit",err)
+    end
 end)
 local function refresh()
     if not opened then return end
@@ -120,24 +146,62 @@ local function refresh()
     updateButton()
 end
 DFUI.Inventory.RefreshSeller=updateButton
-for _,ev in ipairs({"MERCHANT_SHOW","MERCHANT_CLOSED","MERCHANT_UPDATE","BAG_UPDATE","PLAYER_LEAVING_WORLD"}) do driver:RegisterEvent(ev) end
+-- A merchant session is shared by the manual button and Assist. Listening
+-- to bag changes between visits is unnecessary even if either is enabled.
+local function setOpen(open)
+    if opened==open then return end
+    opened=open
+    for _,ev in ipairs({"MERCHANT_UPDATE","BAG_UPDATE","PLAYER_LEAVING_WORLD"}) do
+        if open then driver:RegisterEvent(ev) else driver:UnregisterEvent(ev) end
+    end
+    if not open and button then button:Hide() end
+end
+local function syncSeller()
+    if not driver.ready then return end
+    local wanted=N:On(7) or DFUI.Assist:IsEnabled("autoSell")
+    if wanted and not driver.started then
+        driver.started=true
+        driver:RegisterEvent("MERCHANT_SHOW")
+        driver:RegisterEvent("MERCHANT_CLOSED")
+        -- Turning the feature on mid-visit may expose the button. Only a
+        -- real MERCHANT_SHOW may begin an automatic sale.
+        if MerchantFrame and MerchantFrame.IsVisible and MerchantFrame:IsVisible() then
+            setOpen(true)
+            refresh()
+        end
+    elseif not wanted and driver.started then
+        driver.started=nil
+        driver:UnregisterEvent("MERCHANT_SHOW")
+        driver:UnregisterEvent("MERCHANT_CLOSED")
+        setOpen(false)
+        cancel()
+    end
+end
+function DFUI.Inventory.WatchSeller()
+    driver.ready=true
+    syncSeller()
+end
 driver:SetScript("OnEvent",function()
+    if not driver.started then return end
     if event=="MERCHANT_UPDATE" or event=="BAG_UPDATE" then refresh() return end
-    session=session+1
     cancel()
-    opened=event=="MERCHANT_SHOW"
-    if opened then refresh() start(false) elseif button then button:Hide() end
+    setOpen(event=="MERCHANT_SHOW")
+    if opened then refresh() start(false) end
 end)
 N:Login(function()
+    if not DFUI.tempDB.Items.enabled or not N:Own(7) then return end
+    DFUI.Inventory.WatchSeller()
     DFUI:NewCallbacks("Items",{sellJunkButton=refresh})
     N:After(_G,"MerchantFrame_Update",refresh)
 end)
 DFUI.Assist:register({
     key="autoSell",title=L["autoSell"],desc=L["autoSellDesc"],
+    load=DFUI.Inventory.WatchSeller,
+    refresh=syncSeller,
     cancelOn={sellJunkButton=true},
     cancel=function(self, key, profileChanged)
         -- refresh 仅在手动入口失效时清理手动队列，自动售卖仍按独立开关运行。
-        if key=="sellJunkButton" then refresh() return end
+        if key=="sellJunkButton" then syncSeller() refresh() return end
         if profileChanged or not manual then cancel() updateButton() end
     end,
 })

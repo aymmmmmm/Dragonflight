@@ -8,6 +8,7 @@ DFUI:NewDefaults("Tooltip", {
 })
 
 DFUI:NewMod("Tooltip", 1, function()
+    DFUI.libhealth:Start()
     local Setup = {
         xOffset = 0,
         yOffset = 0

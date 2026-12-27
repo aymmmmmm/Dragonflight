@@ -548,7 +548,14 @@ return function(h)
     test("G05",function()
         offlineGuild(true)
         for i,mode in ipairs({{"name","zone","level","class"},{"name","online","rank","note"}}) do
-            for k,key in ipairs(mode) do assert(_G["GuildFrameColumnHeader"..k].sortType==key) end
+            for k,key in ipairs(mode) do
+                local header=_G["GuildFrameColumnHeader"..k]
+                local first=ga.name
+                assert(header:IsVisible() and header:IsEnabled() and header:GetParent()==G)
+                GuildFrame.lastSort=nil
+                click(header);tick()
+                assert(GuildFrame.lastSort==key and ga.name~=first)
+            end
             if i==1 then click(DFUI_GuildMode);tick() end
         end
         local n=0
@@ -625,10 +632,17 @@ return function(h)
     end)
     test("G10",function()
         local add,control=button(G,"添加成员"),button(G,"公会控制")
+        click(button(G,"公会信息"))
+        assert(GuildFrameGuildInformationButton.clicked==1)
         assert(add.dfDisabled and control.dfDisabled)
         GuildFrameAddMemberButton:Enable();GuildStatus_Update();tick()
         click(add)
         assert(GuildFrameAddMemberButton.clicked==1 and control.dfDisabled)
+        GuildFrameControlButton:Enable();GuildStatus_Update();tick()
+        click(control)
+        assert(GuildFrameControlButton.clicked==1)
+        GuildFrameControlButton:Disable();GuildStatus_Update();tick()
+        assert(control.dfDisabled)
         assert(GuildFramePromoteButton.x+GuildFramePromoteButton.width<GuildFrameDemoteButton.x)
         assert(GuildMemberGroupInviteButton:GetScript("OnClick")==noop)
     end)

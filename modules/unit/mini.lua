@@ -108,6 +108,8 @@ function party.Health(color)
 end
 
 DFUI:NewMod("Mini", 1, function()
+    local U=DFUI_Libs.libunitscan
+    DFUI.libhealth:Start()
     local mini = DFUI.Typography.mini
     local useParty=party.Ready()
     if not useParty and DEFAULT_CHAT_FRAME then
@@ -226,6 +228,10 @@ DFUI:NewMod("Mini", 1, function()
         self.petManaBar.max = 100
 
         local petEventFrame = CreateFrame('Frame')
+        petEventFrame:RegisterEvent('PLAYER_ENTERING_WORLD')
+        petEventFrame:RegisterEvent('UNIT_PET')
+        petEventFrame:RegisterEvent('UNIT_FLAGS')
+        petEventFrame:RegisterEvent('UNIT_DISPLAYPOWER')
         petEventFrame:RegisterEvent('UNIT_HEALTH')
         petEventFrame:RegisterEvent('UNIT_MANA')
         petEventFrame:RegisterEvent('UNIT_ENERGY')
@@ -235,19 +241,41 @@ DFUI:NewMod("Mini", 1, function()
         petEventFrame:RegisterEvent('UNIT_MAXHEALTH')
         petEventFrame:RegisterEvent('UNIT_MAXMANA')
         petEventFrame:RegisterEvent('UNIT_MAXFOCUS')
-        petEventFrame:SetScript('OnEvent', function()
-            if arg1 == 'pet' and UnitExists('pet') then
-                local health, maxHealth = UnitHealth('pet'), UnitHealthMax('pet')
-                local mana, maxMana = UnitMana('pet'), UnitManaMax('pet')
-                Setup.petHealthBar.max = maxHealth
-                Setup.petHealthBar:SetValue(health)
-                if maxMana > 0 then
-                    Setup.petManaBar:Show()
-                    Setup.petManaBar.max = maxMana
-                    Setup.petManaBar:SetValue(mana > 0 and mana or 0.001)
-                else
-                    Setup.petManaBar:Hide()
+        local inactive=true
+        function Setup.RefreshPet(rebind)
+            local hp,mp=Setup.petHealthBar,Setup.petManaBar
+            local exists=UnitExists("pet")
+            local dead=not exists or UnitIsDeadOrGhost("pet")
+            local maximum=exists and UnitHealthMax("pet") or 0
+            local current=not dead and UnitHealth("pet") or 0
+            local maxMP=not dead and UnitManaMax("pet") or 0
+            local mana=maxMP>0 and UnitMana("pet") or 0
+            local instant=rebind or inactive or dead or maximum<=0
+            inactive=dead or maximum<=0
+            hp.max=maximum
+            hp:SetValue(current,instant)
+            if maximum>0 then hp:Show() else hp:Hide() end
+            mp.max=maxMP
+            if maxMP>0 then
+                mp:Show()
+                mp:SetValue(mana>0 and mana or .001,instant)
+                if instant or event=="UNIT_DISPLAYPOWER" then
+                    local r,g,b=GetPowerColor(UnitPowerType("pet"))
+                    mp:SetFillColor(r,g,b)
                 end
+            else
+                mp:SetValue(0,true)
+                mp:Hide()
+            end
+            Setup.UpdatePetTexts(current,maximum,mana,maxMP)
+        end
+        petEventFrame:SetScript('OnEvent', function()
+            if event=="PLAYER_ENTERING_WORLD" or (event=="UNIT_PET" and
+                (not arg1 or arg1=="player" or UnitIsUnit(arg1,"player"))) then
+                Setup.RefreshPet(true)
+            elseif arg1=="pet" or (arg1 and (event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH"
+                or event=="UNIT_FLAGS") and UnitIsUnit(arg1,"pet")) then
+                Setup.RefreshPet()
             end
         end)
 
@@ -261,9 +289,7 @@ DFUI:NewMod("Mini", 1, function()
             PetPortrait:SetWidth(36)
             PetPortrait:SetHeight(36)
         end
-        local new_PetFrame_Update = _G.PetFrame_Update
-        _G.PetFrame_Update = function()
-            new_PetFrame_Update()
+        hooksecurefunc("PetFrame_Update",function()
             PetFrameHealthBar:SetWidth(0)
             PetFrameHealthBar:SetHeight(0)
             PetFrameHealthBar:SetAlpha(0)
@@ -281,20 +307,8 @@ DFUI:NewMod("Mini", 1, function()
             PetName:ClearAllPoints()
             PetName:SetPoint("CENTER", PetFrame, "CENTER", 5, 16)
 
-            if UnitExists('pet') then
-                local health, maxHealth = UnitHealth('pet'), UnitHealthMax('pet')
-                local mana, maxMana = UnitMana('pet'), UnitManaMax('pet')
-                Setup.petHealthBar.max = maxHealth
-                Setup.petHealthBar:SetValue(health)
-                Setup.petManaBar.max = maxMana
-                Setup.petManaBar:SetValue(mana > 0 and mana or 0.001)
-
-                local r, g, b = GetPowerColor(UnitPowerType('pet'))
-                Setup.petManaBar:SetFillColor(r, g, b)
-            end
-
-            Setup.UpdatePetTexts()
-        end
+            Setup.RefreshPet()
+        end,true)
     end
 
     function Setup:TargetOfTargetSetup()
@@ -316,32 +330,7 @@ DFUI:NewMod("Mini", 1, function()
         hooksecurefunc("TargetofTarget_Update", function()
             TargetofTargetHealthBar:Hide()
             TargetofTargetManaBar:Hide()
-            if UnitExists('targettarget') then
-                local health, maxHealth, status = GetUnitRealHealth('targettarget')
-                local mana, maxMana = UnitMana('targettarget'), UnitManaMax('targettarget')
-                if status == "none" or maxHealth <= 0 then
-                    Setup.totHealthBar:Hide()
-                    Setup.totManaBar:Hide()
-                    Setup:UpdateTargetOfTargetTexts()
-                    return
-                end
-                Setup.totHealthBar:Show()
-                Setup.totHealthBar.max = maxHealth
-                Setup.totHealthBar.val_ = health
-                Setup.totHealthBar:SetValue(health > 0 and health or 0.001)
-                if maxMana > 0 then
-                    Setup.totManaBar:Show()
-                    Setup.totManaBar.max = maxMana
-                    Setup.totManaBar.val_ = mana
-                    Setup.totManaBar:SetValue(mana > 0 and mana or 0.001)
-                else
-                    Setup.totManaBar:Hide()
-                end
-
-                local r, g, b = GetPowerColor(UnitPowerType('targettarget'))
-                Setup.totManaBar:SetFillColor(r, g, b)
-            end
-            Setup:UpdateTargetOfTargetTexts()
+            Setup:RefreshTargetOfTarget()
         end)
 
         TargetofTargetTexture:SetTexCoord(0, 1, 0, 1)
@@ -550,21 +539,44 @@ DFUI:NewMod("Mini", 1, function()
         end
     end
 
-    function Setup.UpdatePetTexts()
-        if not UnitExists("pet") then return end
+    function Setup.UpdatePetTexts(hp,maxHP,mp,maxMP)
         local hide, showMax = configCache.noPetPercent, configCache.miniPetTextMaxShow
         miniBar(Setup.petHealthBar, Setup.healthValueText, Setup.healthPercentText,
-            UnitHealth("pet"), UnitHealthMax("pet"), hide, showMax, false, mini.health, 69, 19)
+            hp, maxHP, hide, showMax, false, mini.health, 69, 19)
         miniBar(Setup.petManaBar, Setup.manaValueText, Setup.manaPercentText,
-            UnitMana("pet"), UnitManaMax("pet"), hide, showMax, false, mini.mana, 69, 7)
+            mp, maxMP, hide, showMax, false, mini.mana, 69, 7)
     end
 
-    function Setup:UpdateTargetOfTargetTexts()
+    function Setup:RefreshTargetOfTarget(rebind)
         local hp, maxHP, status, mana, maxMana = 0, 0, "none", 0, 0
-        if UnitExists("targettarget") and not UnitIsDead("targettarget") and not UnitIsGhost("targettarget") then
+        if UnitExists("targettarget") and not U.PendingDeath(self,"targettarget")
+            and not UnitIsDead("targettarget") and not UnitIsGhost("targettarget") then
             hp, maxHP, status = GetUnitRealHealth("targettarget")
             if status == "none" then hp, maxHP = 0, 0
             else mana, maxMana = UnitMana("targettarget"), UnitManaMax("targettarget") end
+        end
+        local health,power=self.totHealthBar,self.totManaBar
+        if maxHP>0 then
+            local instant=rebind or not health:IsShown()
+            health:Show()
+            health.max=maxHP
+            health.val_=hp
+            health:SetValue(hp,instant)
+        else
+            health:SetValue(0,true)
+            health:Hide()
+        end
+        if maxMana>0 then
+            local instant=rebind or not power:IsShown()
+            power:Show()
+            power.max=maxMana
+            power.val_=mana
+            power:SetValue(mana>0 and mana or .001,instant)
+            local r,g,b=GetPowerColor(UnitPowerType("targettarget"))
+            power:SetFillColor(r,g,b)
+        else
+            power:SetValue(0,true)
+            power:Hide()
         end
         local hide, showMax = configCache.noTotPercent, configCache.miniTotTextMaxShow
         miniBar(self.totHealthBar, self.totHealthValueText, self.totHealthPercentText,
@@ -666,8 +678,8 @@ DFUI:NewMod("Mini", 1, function()
         end
         self:StateManagement()
         self:HookEvents()
-        self.UpdatePetTexts()
-        self:UpdateTargetOfTargetTexts()
+        self.RefreshPet(true)
+        self:RefreshTargetOfTarget(true)
     end
 
     Setup:Run()
@@ -732,13 +744,13 @@ DFUI:NewMod("Mini", 1, function()
     callbacks.miniPetTextMaxShow = function(value)
         configCache.miniPetTextMaxShow = value
         configCache.lastUpdate = GetTime()
-        Setup.UpdatePetTexts()
+        Setup.RefreshPet()
     end
 
     callbacks.miniTotTextMaxShow = function(value)
         configCache.miniTotTextMaxShow = value
         configCache.lastUpdate = GetTime()
-        Setup:UpdateTargetOfTargetTexts()
+        Setup:RefreshTargetOfTarget()
     end
 
     callbacks.miniPartyTextMaxShow = function(value)
@@ -757,13 +769,13 @@ DFUI:NewMod("Mini", 1, function()
     callbacks.noPetPercent = function(value)
         configCache.noPetPercent = value
         configCache.lastUpdate = GetTime()
-        Setup.UpdatePetTexts()
+        Setup.RefreshPet()
     end
 
     callbacks.noTotPercent = function(value)
         configCache.noTotPercent = value
         configCache.lastUpdate = GetTime()
-        Setup:UpdateTargetOfTargetTexts()
+        Setup:RefreshTargetOfTarget()
     end
 
     callbacks.noPartyPercent = function(value)
@@ -799,8 +811,8 @@ DFUI:NewMod("Mini", 1, function()
 
     callbacks.frameFont = function(value)
         fontPath = GetFontPath(value)
-        Setup.UpdatePetTexts()
-        Setup:UpdateTargetOfTargetTexts()
+        Setup.RefreshPet()
+        Setup:RefreshTargetOfTarget()
         callbacks.miniPartyTextMaxShow(configCache.miniPartyTextMaxShow)
         nameText(PetName, mini.name)
         nameText(TargetofTargetName, mini.name)
@@ -896,15 +908,15 @@ DFUI:NewMod("Mini", 1, function()
             local offBg,offText=Setup.partyOfflineBgs[i],Setup.partyOfflineTexts[i]
             local unit="party"..i
             local base="PartyMemberFrame"..i
-            local exists,guid=UnitExists(unit)
+            local exists,guid=DFUI_Libs.libunitscan.UnitExists(unit)
             local badge=_G[base].dfPartyRole
             if badge then
-                local role=exists and UnitGroupRolesAssigned(unit) or "NONE"
+                local role=exists and DFUI_Libs.libunitscan.GroupRole(unit) or "NONE"
                 if badge.dfRole~=role then party.Role(badge,role) badge.dfRole=role end
             end
             -- UnitExists also returns a GUID on supported clients. On stock
             -- 1.12 use the party member's name to detect a replacement.
-            local member=exists and ((type(guid)=="string" and guid~="" and guid) or UnitName(unit))
+            local member=exists and (guid or UnitName(unit))
             local replaced=member~=hpBar.partyMember
             hpBar.partyMember=member
             local offline=exists and not UnitIsConnected(unit)
@@ -952,6 +964,7 @@ DFUI:NewMod("Mini", 1, function()
                 hpBar:Show()
                 hpBar.max=maximum
                 hpBar:SetValue(health,fresh or health==0)
+                if fresh and DFUI.RefreshPrediction then DFUI.RefreshPrediction(unit) end
                 local maxMana=UnitManaMax(unit)
                 if maxMana>0 then
                     local kind=UnitPowerType(unit)
@@ -1063,7 +1076,6 @@ DFUI:NewMod("Mini", 1, function()
         UNIT_MAXFOCUS=true, UNIT_DISPLAYPOWER=true, UNIT_FLAGS=true
     }
     for name in pairs(resources) do f:RegisterEvent(name) end
-    f:RegisterEvent("UNIT_PET")
     f:RegisterEvent("PARTY_MEMBERS_CHANGED")
     if useParty and type(UnitGroupRolesAssigned)=="function" then
         pcall(f.RegisterEvent,f,"PLAYER_ROLES_ASSIGNED")
@@ -1072,6 +1084,9 @@ DFUI:NewMod("Mini", 1, function()
     f:RegisterEvent("PARTY_MEMBER_ENABLE")
     f:RegisterEvent("PARTY_MEMBER_DISABLE")
     f:RegisterEvent("PLAYER_TARGET_CHANGED")
+    f:RegisterEvent("PLAYER_DEAD")
+    f:RegisterEvent("PLAYER_ALIVE")
+    f:RegisterEvent("PLAYER_UNGHOST")
     f:RegisterEvent("UNIT_TARGET")
     f:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
     f:SetScript("OnEvent", function()
@@ -1097,10 +1112,6 @@ DFUI:NewMod("Mini", 1, function()
         end
 
         if leavingWorld then return end
-        if event == "PLAYER_ENTERING_WORLD" or event == "UNIT_PET" or
-            (resources[event] and arg1 == "pet") then
-            Setup.UpdatePetTexts()
-        end
         if useParty and (event == "PLAYER_ENTERING_WORLD" or event == "PARTY_MEMBERS_CHANGED") then
             local changed = event == "PARTY_MEMBERS_CHANGED"
             RefreshParty()
@@ -1119,15 +1130,24 @@ DFUI:NewMod("Mini", 1, function()
             if not partyIndex["party"..tostring(index)] then index=nil end
             RefreshParty(index)
             Setup.framesState:updatePartyColors(index)
-        elseif useParty and resources[event] and not DFUI.raidHidesParty and partyIndex[arg1] then
+        elseif useParty and resources[event] and not DFUI.raidHidesParty then
             local index = partyIndex[arg1]
-            RefreshParty(index)
-            if Setup.framesState then Setup.framesState:updatePartyColors(index) end
+            if arg1=="target" and (event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" or event=="UNIT_FLAGS")
+                and GetNumPartyMembers()>0 then
+                index=partyIndex[DFUI.ResolveToTrueUnit("target")]
+            end
+            if index then
+                RefreshParty(index)
+                if Setup.framesState then Setup.framesState:updatePartyColors(index) end
+            end
         end
-        if event == "PLAYER_ENTERING_WORLD" or
-        event == "PLAYER_TARGET_CHANGED" or
-        (event == "UNIT_TARGET" and arg1 == "target") or
-        (event == "UNIT_HEALTH" and arg1 == "targettarget") then
+        local life=U.PlayerLife(Setup,event)
+        local rebind=event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_TARGET_CHANGED"
+            or (event=="UNIT_TARGET" and arg1=="target")
+        if rebind or (life and UnitIsUnit("player","targettarget")) or (resources[event] and (arg1=="targettarget" or (arg1 and
+            (event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" or event=="UNIT_FLAGS")
+            and UnitIsUnit(arg1,"targettarget")))) then
+            Setup:RefreshTargetOfTarget(rebind)
             Setup.framesState:updateToTColor()
         end
         -- 不再 UnregisterEvent("PLAYER_ENTERING_WORLD"):

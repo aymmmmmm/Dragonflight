@@ -109,6 +109,11 @@ check(6)
 target="B"
 fire("PLAYER_TARGET_CHANGED")
 assert(not menu:IsVisible() and not DFUIAssistQMBackdrop:IsShown())
+local function released()
+    assert(not rawget(menu,"PLAYER_TARGET_CHANGED") and not rawget(menu,"RAID_TARGET_UPDATE"),
+        "closed quick mark menu still listening")
+end
+released()
 call(list[8],"OnClick")
 assert(not result)
 for _,key in ipairs({"uiQuickMark","masterOn","enabled"}) do
@@ -116,6 +121,7 @@ for _,key in ipairs({"uiQuickMark","masterOn","enabled"}) do
     assert(menu:IsVisible())
     DFUI:SetTempDB("Assist",key,false)
     assert(not menu:IsVisible() and not DFUIAssistQMBackdrop:IsShown())
+    released()
     call(list[8],"OnClick")
     assert(not result)
     DFUI:SetTempDB("Assist",key,true)
@@ -136,6 +142,7 @@ assert(result=="C0" and not menu:IsVisible())
 DFUI.Assist.ShowQuickMarkMenu()
 DFUIAssistQMBackdrop:Hide()
 assert(not menu:IsShown())
+released()
 log("PASS: wheel highlight masks, live updates, target changes, opt-out, apply and clear")
 
 local plate,view=CreateFrame(),CreateFrame()

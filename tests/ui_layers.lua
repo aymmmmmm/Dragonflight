@@ -112,7 +112,15 @@ function UpdateUIPanelPositions(x)
     SpellBookFrame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",x,-104)
     TradeSkillFrame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",x+UIPanelWindows.SpellBookFrame.width,-104)
 end
-run("SpellBook")
+do
+    local first=table.getn(frames)+1
+    run("SpellBook")
+    assert(not SlashCmdList.DFSBDBG and not SlashCmdList.DFSBTABS)
+    event="PLAYER_LOGIN"
+    for i=first,table.getn(frames) do
+        if rawget(frames[i],event) then call(frames[i],"OnEvent") end
+    end
+end
 assert(UIPanelWindows.SpellBookFrame.width==518)
 assert(UIPanelWindows.SpellBookFrame.pushable==1)
 for _,name in ipairs(UISpecialFrames) do assert(name~="SpellBookFrame") end

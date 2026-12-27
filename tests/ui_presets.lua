@@ -227,7 +227,15 @@ row(3) click(f.skip) expect("welcome")
 row(2) click(f.go) expect("role")
 row(8) assert(K.options.skip.class and f.hint:GetText()=="")
 row(8) assert(not K.options.skip.class and f.hint:GetText()~="")
+K.options.class="ROGUE"
+K:Render()
+row(9) assert(K.options.comboDisplay=="center")
+row(9) assert(K.options.comboDisplay=="plate")
+row(9) assert(K.options.comboDisplay=="hints")
+row(9) assert(not K.options.comboDisplay)
+row(9) row(8) assert(not K.options.comboDisplay)
 click(f.cancel)
+assert(equal(original,saved()))
 -- Check coverage on changes outside the default character and layout.
 if arg[2]=="1.0" or arg[1]=="enUS" and arg[2]=="1.5" then
     local fields={}

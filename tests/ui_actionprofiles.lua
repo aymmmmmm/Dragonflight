@@ -34,7 +34,7 @@ function UIDropDownMenu_Initialize() end
 DEFAULT_CHAT_FRAME={AddMessage=noop}
 local A=assert(DFUI.ActionProfiles)
 assert(not ABP_Talents and not ABP_LoadProfile and not ABP_Layout)
-assert(SlashCmdList.DFUIACTIONPROFILES==A.Command)
+assert(not SlashCmdList.DFUIACTIONPROFILES,"command claimed before PLAYER_LOGIN")
 local init=DFUI.modules.Talents.func
 setfenv(init,DFUI:GetEnv()) init()
 ToggleTalentFrame()

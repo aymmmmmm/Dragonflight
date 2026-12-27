@@ -15,16 +15,17 @@ function A.Profiles()
     local player, realm = UnitName("player"), GetCVar("realmName")
     if not player or not realm or realm == "" then return end
     local key = player.." of "..realm
-    DFUI_ActionLayouts = DFUI_ActionLayouts or {}
-    DFUI_ActionLayouts[key] = DFUI_ActionLayouts[key] or {}
+    if type(DFUI_ActionLayouts)~="table" then DFUI_ActionLayouts={} end
+    if type(DFUI_ActionLayouts[key])~="table" then DFUI_ActionLayouts[key]={} end
     return DFUI_ActionLayouts[key]
 end
 
 function A.DB()
-    DFUI_TalentBars = DFUI_TalentBars or {}
+    if type(DFUI_TalentBars)~="table" then DFUI_TalentBars={} end
     local db = DFUI_TalentBars
-    db.links = db.links or {}
-    db.points = db.points or {}
+    if type(db.links)~="table" then db.links={} db.enabled=false end
+    if type(db.points)~="table" then db.points={} end
+    if db.enabled~=true then db.enabled=false end
     return db
 end
 
@@ -351,5 +352,6 @@ function A.Command(msg)
     else A.Message("/abp 保存、加载、删除 + 方案名，或 /abp 列表、/abp 恢复备份") end
 end
 
-SLASH_DFUIACTIONPROFILES1 = "/abp"
-SlashCmdList["DFUIACTIONPROFILES"] = A.Command
+DFUI.Tweaks:Login(function()
+    DFUI.Tweaks:RegisterCommand("/abp","DFUIACTIONPROFILES",A.Command,true)
+end)

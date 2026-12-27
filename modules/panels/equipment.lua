@@ -37,9 +37,40 @@ function E:Choices(id)
     return choices
 end
 
+local function positiveID(value)
+    return type(value)=="number" and value>=1 and value<2147483647 and value==math.floor(value)
+end
+-- Check the entire list before assigning even one legacy ID. Do not compact
+-- a torn array, pick one of two duplicate macros or overwrite the saved sets.
+local function validSets(db)
+    if db.lastID~=nil and db.lastID~=0 and not positiveID(db.lastID) then return false end
+    if db.sets==nil then return true end
+    if type(db.sets)~="table" then return false end
+    local count,largest,ids=0,0,{}
+    for i,s in pairs(db.sets) do
+        if i~="n" then
+            if not positiveID(i) or type(s)~="table" or type(s.name)~="string"
+                or type(s.items)~="table" or s.icon~=nil and not positiveID(s.icon) then return false end
+            if s.id~=nil then
+                if not positiveID(s.id) or ids[s.id] then return false end
+                ids[s.id]=true
+            end
+            for slot,item in pairs(s.items) do
+                if not positiveID(slot) or slot>19 or item~=false and
+                    (type(item)~="string" or not string.find(item,"^item:%d+")) then return false end
+            end
+            count=count+1
+            largest=math.max(largest,i)
+        end
+    end
+    return largest==count and (db.sets.n==nil or db.sets.n==count)
+end
 function E:Init()
     DFUI_CharacterDB = DFUI_CharacterDB or {}
     self.db = DFUI_CharacterDB
+    if type(self.db.statGroups)~="table" then self.db.statGroups=nil end
+    self.invalidSets=not validSets(self.db)
+    if self.invalidSets then return end
     self.db.sets = self.db.sets or {}
     -- Old DFUI saves only have name and items. A macro must survive renaming
     -- and must never target the next row after a deletion.
@@ -68,6 +99,7 @@ local function equipped(id)
 end
 
 local function validate(self,name,previous)
+    if self.invalidSets then return nil,"套装数据异常，已暂停修改" end
     if self.job then return nil,"正在换装" end
     name = string.gsub(string.gsub(name,"^%s+",""),"%s+$","")
     if name=="" or string.find(name,"[|%c]") then return nil,"请输入有效名称" end
@@ -110,7 +142,7 @@ function E:Save(name,mask,previous,icon)
 end
 
 function E:Delete(set)
-    if self.job then return end
+    if self.job or self.invalidSets then return end
     for i,s in ipairs(self.db.sets) do
         if s==set then table.remove(self.db.sets,i) return end
     end
@@ -261,7 +293,7 @@ function E:Wear(set,fromFlyout)
 end
 
 function E:WearID(id)
-    if not self.db then return end
+    if not self.db or self.invalidSets then return end
     for _,s in ipairs(self.db.sets) do
         if s.id==id then self:Wear(s) return end
     end
@@ -271,7 +303,7 @@ end
 -- 1.12 has PickupMacro but no equipment-set cursor. Only a deliberate drag
 -- creates a character macro. Never overwrite or remove an existing macro.
 function E:Pickup(set)
-    if self.job or I:MovementBlocked() or UnitAffectingCombat("player") then return end
+    if self.invalidSets or self.job or I:MovementBlocked() or UnitAffectingCombat("player") then return end
     local body="/script DFUI.Equipment:WearID("..set.id..")"
     local name="DFSet"..set.id
     local _,used=GetNumMacros()

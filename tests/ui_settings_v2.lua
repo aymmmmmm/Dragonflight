@@ -162,6 +162,37 @@ assert(row.slide.x+row.slide:GetWidth()+24+row.input:GetWidth()<=row:GetWidth()-
 assert(row.slide:GetWidth()==214 and row:GetWidth()==635)
 assert(W.routes["Chat.enabled"].object.name=="地图与聊天")
 assert(W.routes["Assist.masterOn"].object==W.objects["辅助功能"])
+do
+    for mod,key in pairs({TargetCast="showBar",ItemCompare="enableItemCompare",Cooldowns="showText",
+        MacroTools="commands",Orbs="showOrbs"}) do
+        local id=mod..".enabled"
+        local child=assert(S.entries[mod.."."..key])
+        local old=W.pending[id]
+        W.pending[id]=true
+        assert(S:Prerequisite(child)==id and S:LocalReason(child)==
+            (DFUI:GetTempDB(mod,"enabled") and "重载后启用 DFUI" or "重载后停用 DFUI"),id)
+        W.pending[id]=old
+    end
+    local old=P.active.config.showHostile
+    P.active.config.showHostile="hide"
+    local combat=S.entries["Ui.showPlates"]
+    assert(S:Prerequisite(combat)=="full.nameplates.showhostile" and S.entries[S:Prerequisite(combat)])
+    P.active.config.showHostile=old
+    local function results(query)
+        local set={}
+        for _,r in ipairs(S:Find(query)) do set[r.id]=true end
+        return set
+    end
+    for query,child in pairs({["目标施法条"]="TargetCast.showBar",["装备对比"]="ItemCompare.enableItemCompare",
+        ["宏命令"]="MacroTools.commands",["血球与蓝球"]="Orbs.showOrbs",["冷却数字"]="Cooldowns.showText"}) do
+        local daily=results(DFUI.L(query))
+        local id=S.entries[child].m..".enabled"
+        assert(daily[child] and not daily[id],child)
+        assert(results(id)[id],id)
+    end
+    local alerts=results(DFUI.L("低血量"))
+    assert(alerts["Ui.lowHpWarn"] and alerts["Ui.lowHpThreshold"] and alerts["Assist.safeHealth"] and alerts["Orbs.lowHealthAlert"])
+end
 row.slide:SetValue(135)
 assert(W.draft.config.width==135 and P.active.config.width==112)
 assert(not W.bar[3]:IsShown())
@@ -207,6 +238,13 @@ assert(DFUI_PlatesAccount.profiles["副本"].nameplates.width=="112")
 W:Review()
 click(W.tabs[6])
 assert(W.plateTab==6)
+assert(W.sharedInfo and string.find(W.sharedInfo:GetText(),DFUI.L("共享时的冷却数字（字号）"),1,true))
+do
+    local threshold=S.entries["full.appearance.cd.threshold"].field
+    local saved=P.active.config.totalThreshold
+    assert(W:Stage(threshold,"1234") and string.find(W.sharedInfo:GetText(),"1234",1,true))
+    assert(W:Stage(threshold,tostring(saved)) and not W.draft and P.active.config.totalThreshold==saved)
+end
 W:Search("血条")
 assert(W.searching and S.results[1]==r and row:IsShown())
 W:Search("full.nameplates.width")
@@ -339,6 +377,16 @@ if arg[1]=="zhCN" and arg[2]=="1.0" then
     local count=0
     for id in pairs(S.entries) do assert(routed[id] and W.routes[id] and W.rows[id],id) count=count+1 end
     log("PASS routes",count)
+    for _,id in ipairs({"Ui.lowHpWarn","Assist.safeHealth","Orbs.lowHealthAlert"}) do
+        local page=W.routes[id].object.name
+        W:Open(page)
+        local link=W.visible[1]
+        assert(link.text and link.text:GetText()==DFUI.L("低生命值警报"),page)
+        click(link.button)
+        assert(W.searching and S.results[1].id=="Ui.lowHpWarn")
+        W:ExitSearch()
+        assert(W.current.name==page)
+    end
     W:Open("团队工具")
     assert(base.selectedTab==5 and base.scrollFrame.child==base.scrollChildren[5])
     W:Open("姓名板")

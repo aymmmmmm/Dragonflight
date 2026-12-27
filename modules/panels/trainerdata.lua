@@ -404,22 +404,31 @@ delayer:SetScript("OnUpdate", function()
 end)
 
 local ev = CreateFrame("Frame")
-ev:RegisterEvent("PLAYER_ENTERING_WORLD")
-ev:RegisterEvent("TRAINER_SHOW")
-ev:RegisterEvent("SPELLS_CHANGED")
+function DFUI:WatchTrainer()
+    if ev.started then return end
+    ev.started=true
+    ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+    ev:RegisterEvent("TRAINER_SHOW")
+    pcall(ev.RegisterEvent,ev,"TRAINER_CLOSED")
+    ev:RegisterEvent("PLAYER_LEAVING_WORLD")
+    ev:RegisterEvent("SPELLS_CHANGED")
+end
 ev:SetScript("OnEvent", function()
     if event == "PLAYER_ENTERING_WORLD" then
         -- 必须经 _G 写真实全局：本文件 setfenv 到 DFUI.env，其 metatable 只有 __index 无 __newindex，
         -- 裸写 DFUI_TrainerSpells=... 会落到 env 表而非 _G，导致 SavedVariables 永不落盘（reload 后丢失）
-        _G.DFUI_TrainerSpells = _G.DFUI_TrainerSpells or {}
+        if type(_G.DFUI_TrainerSpells)~="table" then _G.DFUI_TrainerSpells={} end
         local _, class = UnitClass("player")
         class = class or "UNKNOWN"
-        _G.DFUI_TrainerSpells[class] = _G.DFUI_TrainerSpells[class] or {}
+        if type(_G.DFUI_TrainerSpells[class])~="table" then _G.DFUI_TrainerSpells[class]={} end
         trainerDB = _G.DFUI_TrainerSpells[class]
         InvalidateCache()
     elseif event == "TRAINER_SHOW" then
         delayElapsed = 0
         delayer:Show()
+    elseif event == "TRAINER_CLOSED" or event == "PLAYER_LEAVING_WORLD" then
+        delayer:Hide()
+        delayElapsed = 0
     elseif event == "SPELLS_CHANGED" then
         InvalidateCache()
     end

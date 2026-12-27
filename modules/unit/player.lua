@@ -120,6 +120,7 @@ DFUI:NewDefaults("Player", {
 })
 
 DFUI:NewMod("Player", 1, function()
+    local U=DFUI_Libs.libunitscan
     local Setup = {
         texpath = DFUI:GetInfoOrCons("tex").."unitframes\\",
         texpath2 = DFUI:GetInfoOrCons("tex").."ui\\",
@@ -147,37 +148,19 @@ DFUI:NewMod("Player", 1, function()
 
     
     function Setup:HealthBar()
-        if PlayerFrameHealthBar then
-            PlayerFrameHealthBar:Hide()
-            PlayerFrameHealthBar.Show = function() end
-        end
-        if PlayerFrameHealthBarText then
-            PlayerFrameHealthBarText:Hide()
-            PlayerFrameHealthBarText.Show = function() end
-        end
-        if PlayerFrameHealthBarTextLeft then
-            PlayerFrameHealthBarTextLeft:Hide()
-            PlayerFrameHealthBarTextLeft.Show = function() end
-        end
-        if PlayerFrameHealthBarTextRight then
-            PlayerFrameHealthBarTextRight:Hide()
-            PlayerFrameHealthBarTextRight.Show = function() end
-        end
         self.healthBar = CreateStatusBar(PlayerFrame, 130, 30)
         self.healthBar:SetPoint('TOPLEFT', PlayerFrame, 'TOPLEFT', 100, -29)
         self.healthBar:SetTextures(self.texpath .. 'healthDF2.tga')
+        self.playerDead = UnitIsDeadOrGhost('player')
         self.healthBar.max = UnitHealthMax('player')
-        self.healthBar:SetValue(UnitHealth('player'))
+        self.healthBar:SetValue(self.playerDead and 0 or UnitHealth('player'))
         local cutoutColor = DFUI:GetTempDB('Player', 'cutoutColor')
         local pulseColor = DFUI:GetTempDB('Player', 'pulseColor')
         self.healthBar:SetCutoutColor(cutoutColor[1], cutoutColor[2], cutoutColor[3], 1)
         self.healthBar:SetPulseColor(pulseColor[1], pulseColor[2], pulseColor[3], 1)
-        DFUI.predictBars.player = self.healthBar
     end
 
     function Setup:HealthBarText()
-        PlayerFrameHealthBarText:ClearAllPoints()
-        PlayerFrameHealthBarText:SetText("")
         local cfg = self.texts.config
         self.texts.healthTextFrame = CreateFrame("Frame", nil, PlayerFrame)
         self.texts.healthTextFrame:SetAllPoints(self.healthBar)
@@ -188,28 +171,9 @@ DFUI:NewMod("Player", 1, function()
         self.texts.healthPercent:SetPoint('LEFT', self.healthBar, 'LEFT', 5, 0)
         self.texts.healthValue = self.texts.healthTextFrame:CreateFontString(nil)
         self.texts.healthValue:SetFont(cfg.font, cfg.healthFontSize, "OUTLINE")
-        -- 护盾模块要在生命值文字后追加吸收量; texts 存在本闭包的 local Setup 里,
-        -- 外部拿不到, 所以和 predictBars 一样注册出去
-        DFUI.unitTexts.player = self.texts
     end
 
     function Setup:ManaBar()
-        if PlayerFrameManaBar then
-            PlayerFrameManaBar:Hide()
-            PlayerFrameManaBar.Show = function() end
-        end
-        if PlayerFrameManaBarText then
-            PlayerFrameManaBarText:Hide()
-            PlayerFrameManaBarText.Show = function() end
-        end
-        if PlayerFrameManaBarTextLeft then
-            PlayerFrameManaBarTextLeft:Hide()
-            PlayerFrameManaBarTextLeft.Show = function() end
-        end
-        if PlayerFrameManaBarTextRight then
-            PlayerFrameManaBarTextRight:Hide()
-            PlayerFrameManaBarTextRight.Show = function() end
-        end
         self.manaBar = CreateStatusBar(PlayerFrame, 130, 12)
         self.manaBar:SetPoint('TOPLEFT', PlayerFrame, 'TOPLEFT', 100, -53)
         self.manaBar:SetTextures(self.texpath .. 'UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Status.tga')
@@ -224,8 +188,6 @@ DFUI:NewMod("Player", 1, function()
     end
 
     function Setup:ManaBarText()
-        PlayerFrameManaBarText:SetText("")
-        PlayerFrameManaBarText:ClearAllPoints()
         local cfg = self.texts.config
         self.texts.manaTextFrame = CreateFrame("Frame", nil, PlayerFrame)
         self.texts.manaTextFrame:SetAllPoints(self.manaBar)
@@ -351,9 +313,6 @@ DFUI:NewMod("Player", 1, function()
     end
 
     function Setup:StateIcons()
-        if PlayerAttackBackground then PlayerAttackBackground:Hide() end
-        if PlayerStatusGlow then PlayerStatusGlow:Hide() end
-        _G.PlayerFrame_UpdateStatus=function() Setup:UpdateStateIcons() end
         PlayerAttackGlow:Hide()
         PlayerRestGlow:Hide()
         PlayerAttackIcon:Hide()
@@ -374,19 +333,32 @@ DFUI:NewMod("Player", 1, function()
         self.sword=make(art.sword,"OVERLAY")
         self.rest=make(art.rest,"OVERLAY")
         -- Only clients providing real threat levels can drive the full rim.
-        if UnitThreatSituation and GetThreatStatusColor and IsThreatWarningEnabled then
+        if type(UnitThreatSituation)=="function" and type(GetThreatStatusColor)=="function"
+            and type(IsThreatWarningEnabled)=="function" then
+            -- API shims can exist without the matching event. The optional
+            -- rim must never abort creation of the player's health bar.
+            local ok,registered=pcall(f.RegisterEvent,f,"UNIT_THREAT_SITUATION_UPDATE")
+            if not ok or registered==false then
+                f:UnregisterAllEvents()
+                self:UpdateStateIcons()
+                return
+            end
             local rim=make(art.threat,"BACKGROUND")
-            local function updateThreat()
+            local function paintThreat()
                 local status=UnitThreatSituation("player")
-                if status and status>0 and IsThreatWarningEnabled() then
+                if type(status)=="number" and status>0 and IsThreatWarningEnabled() then
                     rim:SetVertexColor(GetThreatStatusColor(status))
                     rim:Show()
                 else rim:Hide() end
             end
-            f:RegisterEvent("UNIT_THREAT_SITUATION_UPDATE")
+            local function updateThreat()
+                if not pcall(paintThreat) then rim:Hide() end
+            end
             f:RegisterEvent("PLAYER_ENTERING_WORLD")
             f:SetScript("OnEvent",function()
-                if event=="PLAYER_ENTERING_WORLD" or not arg1 or arg1=="player" then updateThreat() end
+                if event=="PLAYER_ENTERING_WORLD" or not arg1 or arg1=="player" or UnitIsUnit(arg1,"player") then
+                    updateThreat()
+                end
             end)
             updateThreat()
         end
@@ -485,8 +457,9 @@ DFUI:NewMod("Player", 1, function()
     local function updateHealth()
         local t = Setup.texts
         local hp, maxHP = UnitHealth("player"), UnitHealthMax("player")
+        if Setup.playerDead then hp=0 end
         local pct = maxHP > 0 and math.floor(hp / maxHP * 100) or 0
-        local suffix = t.shieldSuffix and t.shieldSuffix() or ""
+        local suffix = not Setup.playerDead and t.shieldSuffix and t.shieldSuffix() or ""
         local value = hp .. (t.showMaxValues and "/" .. maxHP or "") .. suffix
         DFUI.Typography.Bar(t.healthValue, t.healthPercent, value, t.healthPercentShow and pct .. "%" or "",
             120, 30, t.config.healthFontSize, t.config.font)
@@ -643,37 +616,24 @@ DFUI:NewMod("Player", 1, function()
         end
     end
 
+    -- Share the bar's sample, including death before the first UNIT_HEALTH.
+    -- Stock status events maintain the rest/combat effects between transitions.
+    function Setup:PlayerVisibility(health,maximum,dead,refresh)
+        if maximum>0 and health==maximum and not dead and not UnitAffectingCombat("player") then
+            if PlayerFrame:IsShown() then PlayerFrame:Hide() end
+        elseif not PlayerFrame:IsShown() then
+            PlayerFrame:Show()
+            self:UpdateStateIcons()
+        elseif refresh then
+            self:UpdateStateIcons()
+        end
+    end
+
     callbacks.frameHide = function(value)
-        if Setup.hideFrame then
-            Setup.hideFrame:UnregisterAllEvents()
-            Setup.hideFrame:SetScript("OnEvent", nil)
-            Setup.hideFrame = nil
-        end
-
-        local function updatePlayerFrameAndResting()
-            local health = UnitHealth("player")
-            local maxHealth = UnitHealthMax("player")
-            local inCombat = UnitAffectingCombat("player")
-
-            if health == maxHealth and not inCombat then
-                PlayerFrame:Hide()
-            else
-                PlayerFrame:Show()
-                Setup:UpdateStateIcons()
-            end
-        end
-
+        Setup.frameHide=value
         if value then
-            Setup.hideFrame = CreateFrame("Frame")
-            Setup.hideFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
-            Setup.hideFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
-            Setup.hideFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
-            Setup.hideFrame:RegisterEvent("UNIT_HEALTH")
-            Setup.hideFrame:SetScript("OnEvent", function()
-                updatePlayerFrameAndResting()
-            end)
-
-            updatePlayerFrameAndResting()
+            Setup:PlayerVisibility(UnitHealth("player"),UnitHealthMax("player"),
+                U.PendingDeath(Setup,"player") or UnitIsDeadOrGhost("player"),true)
         else
             PlayerFrame:Show()
             Setup:UpdateStateIcons()
@@ -841,15 +801,25 @@ DFUI:NewMod("Player", 1, function()
     end
 
     -- 把血/蓝条的取值刷新独立出来, 供事件处理器和重试帧共用
-    local function RefreshPlayerBars()
+    local function RefreshPlayerBars(entering)
         if Setup.healthBar then
-            Setup.healthBar.max = UnitHealthMax('player')
-            Setup.healthBar:SetValue(UnitHealth('player'))
+            local bar=Setup.healthBar
+            local dead=U.PendingDeath(Setup,"player") or UnitIsDeadOrGhost("player")
+            local instant=entering or dead or Setup.playerDead or bar.max<=0
+            Setup.playerDead=dead
+            bar.max=UnitHealthMax('player')
+            if (dead or bar.max<=0) and bar.predict then bar:SetPrediction(0) end
+            local health=dead and 0 or UnitHealth('player')
+            bar:SetValue(health,instant or bar.max<=0)
+            if Setup.frameHide then
+                Setup:PlayerVisibility(health,bar.max,dead,entering or event=="PLAYER_REGEN_ENABLED"
+                    or event=="PLAYER_REGEN_DISABLED")
+            end
         end
         if Setup.manaBar then
             Setup.manaBar.max = UnitManaMax('player')
             local mana = UnitMana('player')
-            Setup.manaBar:SetValue(mana > 0 and mana or 0.001)
+            Setup.manaBar:SetValue(mana > 0 and mana or 0.001,entering)
             local r, g, b = GetPowerColor(UnitPowerType('player'))
             Setup.manaBar:SetFillColor(r, g, b, 1)
         end
@@ -868,6 +838,7 @@ DFUI:NewMod("Player", 1, function()
         this.nextAt = this.elapsed + 0.5
 
         RefreshPlayerBars()
+        callbacks.textShow(DFUI:GetTempDB("Player","textShow"))
 
         if UnitHealthMax('player') > 0 or this.elapsed > 8 then
             this:Hide()
@@ -879,11 +850,13 @@ DFUI:NewMod("Player", 1, function()
     -- event handler
     local f = CreateFrame("Frame")
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    f:RegisterEvent("PLAYER_LEAVING_WORLD")
     f:RegisterEvent("UNIT_MANA")
     f:RegisterEvent("UNIT_RAGE")
     f:RegisterEvent("UNIT_ENERGY")
     f:RegisterEvent("UNIT_FOCUS")
     f:RegisterEvent("UNIT_HEALTH")
+    f:RegisterEvent("UNIT_FLAGS")
     -- 上限事件不能少: reload 后 UnitHealthMax 先返回 0、稍后才补真值, 而补真值时
     -- 发的是 UNIT_MAXHEALTH 而不是 UNIT_HEALTH。不听就没有重绘时机, 条会停在 0 宽。
     -- 注意能量/怒气的上限走各自独立的事件, 不会发 UNIT_MAXMANA
@@ -895,11 +868,51 @@ DFUI:NewMod("Player", 1, function()
     f:RegisterEvent("UNIT_DISPLAYPOWER")
     f:RegisterEvent("PLAYER_REGEN_ENABLED")
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
+    f:RegisterEvent("PLAYER_DEAD")
+    f:RegisterEvent("PLAYER_ALIVE")
+    f:RegisterEvent("PLAYER_UNGHOST")
     f:SetScript("OnEvent", function()
-        if event == "PLAYER_ENTERING_WORLD" then
-            Setup:Run()
-            DFUI:NewCallbacks("Player", callbacks)
-            f:UnregisterEvent("PLAYER_ENTERING_WORLD")
+        local entering=event=="PLAYER_ENTERING_WORLD"
+        if event=="PLAYER_LEAVING_WORLD" then
+            barRetry:Hide()
+            DFUI.activeScripts["PlayerBarRetry"]=false
+            return
+        end
+        if entering and not Setup.ready then
+            -- Build only once. Failed initialization unregisters this driver.
+            local ok,err=DFUI:InitUnitBars("Player",Setup,callbacks,f,PlayerFrame,PlayerFrameTexture,
+                PlayerFrameBackground,PlayerFrame.portrait,PlayerFrame.name,PlayerLevelText,
+                PlayerStatusTexture,PlayerAttackGlow,PlayerAttackIcon,PlayerRestGlow,PlayerRestIcon)
+            local release=DFUI.OnPlayerBarFailed
+            DFUI.OnPlayerBarFailed=nil
+            if not ok then
+                if release then
+                    local stopped,problem=pcall(release)
+                    if not stopped then DFUI:ReportError("Player/cleanup",problem) end
+                end
+                DFUI:ReportError("Player",err)
+                return
+            end
+            local function hidden() end
+            for _,name in ipairs({"PlayerFrameHealthBar","PlayerFrameManaBar"}) do
+                for _,suffix in ipairs({"","Text","TextLeft","TextRight"}) do
+                    local widget=_G[name..suffix]
+                    if widget then
+                        widget:Hide()
+                        widget.Show=hidden
+                        if suffix=="Text" then widget:ClearAllPoints() widget:SetText("") end
+                    end
+                end
+            end
+            if PlayerAttackBackground then PlayerAttackBackground:Hide() end
+            if PlayerStatusGlow then PlayerStatusGlow:Hide() end
+            _G.PlayerFrame_UpdateStatus=function() Setup:UpdateStateIcons() end
+            -- Shield and HealPredict must never receive an unfinished bar.
+            DFUI.predictBars.player=Setup.healthBar
+            DFUI.unitTexts.player=Setup.texts
+            Setup.ready=true
+        end
+        if entering then
             -- 建条那一刻上限可能还是 0, 挂上重试直到就绪
             barRetry.elapsed = 0
             barRetry.nextAt = 0.5
@@ -907,10 +920,14 @@ DFUI:NewMod("Player", 1, function()
             DFUI.activeScripts["PlayerBarRetry"] = true
         end
 
-        if event == "PLAYER_REGEN_ENABLED" or
+        -- Health/power events may arrive before the first world entry. The
+        -- initial draw above reads current values once the labels exist.
+        if not Setup.ready then return end
+        if U.PlayerLife(Setup,event) or entering or event == "PLAYER_REGEN_ENABLED" or
         event == "PLAYER_REGEN_DISABLED" or
-        arg1 == "player" then
-            RefreshPlayerBars()
+        arg1 == "player" or (arg1 and (event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH"
+            or event=="UNIT_FLAGS") and UnitIsUnit(arg1,"player")) then
+            RefreshPlayerBars(entering)
             callbacks.textShow(DFUI:GetTempDB("Player", "textShow"))
             callbacks.textColoringHealth(DFUI:GetTempDB("Player", "textColoringHealth"))
             callbacks.textColoringResource(DFUI:GetTempDB("Player", "textColoringResource"))

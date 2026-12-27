@@ -13,7 +13,8 @@ local function mailIdentity(i)
     if not i or i<1 or i>GetInboxNumItems() then return end
     local icon,_,sender,subject,cash,cod,_,item,_,_,_,_,gm=GetInboxHeaderInfo(i)
     local name,texture,count=GetInboxItem(i)
-    return i,sender,subject,icon,cash,cod,item,gm,name,texture,count,GetInboxNumItems()
+    local link=GetInboxItemLink and GetInboxItemLink(i)
+    return i,sender,subject,icon,cash,cod,item,gm,name,texture,count,GetInboxNumItems(),link
 end
 
 -- Some 1.12 builds expose the display name but no attachment link. Never
@@ -65,13 +66,20 @@ local function setupInbox(bg)
     worker:RegisterEvent("MAIL_FAILED")
     worker:RegisterEvent("MAIL_CLOSED")
     local button, index, pending, nextTime, single
+    local function attachment(i,item)
+        if not item or item==0 then return end
+        local name,texture,count=GetInboxItem(i)
+        return name,texture,count,GetInboxItemLink and GetInboxItemLink(i)
+    end
     local function previousMail(i)
         if i<2 then return end
         local _,_,sender,subject,money,cod,_,item=GetInboxHeaderInfo(i-1)
         return sender,subject,money,cod,item
     end
     local function stop(reason, keepPending)
-        if single or not keepPending then pending = nil end
+        -- Even a single Shift-click may have reached the server before
+        -- a close, a manual stop or an error in a hooked TakeInboxItem.
+        if not keepPending then pending = nil end
         if not index then return end
         index, single = nil, nil
         worker:SetScript("OnUpdate", nil)
@@ -109,10 +117,17 @@ local function setupInbox(bg)
                 return stop("收件箱列表已变化，请重新领取。")
             else
                 -- 1.12 没有 IsCommandPending。新信补位时总数可能不变，不能把另一封信当作回执。
-                local _, _, sender, subject, money, _, _, item = GetInboxHeaderInfo(index)
-                if sender ~= pending.sender or subject ~= pending.subject then
+                local _, _, sender, subject, money, cod, _, item, _, _, _, _, gm = GetInboxHeaderInfo(index)
+                if sender ~= pending.sender or subject ~= pending.subject or gm or (cod or 0)>0 then
                     return stop("收件箱列表已变化，请重新领取。")
                 end
+                if pending.cash then
+                    local name,tex,n,link=attachment(index,item)
+                    if item~=pending.item or name~=pending.name or tex~=pending.tex or n~=pending.n
+                        or link~=pending.link or (money or 0)>0 and money~=pending.money then
+                        return stop("邮件附件或金额已变化，请重新领取。")
+                    end
+                elseif (money or 0)>0 then return stop("邮件金额已变化，请重新领取。") end
                 if (pending.cash and (money or 0) > 0) or (not pending.cash and item and item ~= 0) then
                     if now > pending.deadline then stop("领取超时，已停止。请检查背包空间。") end
                     return
@@ -126,7 +141,8 @@ local function setupInbox(bg)
             local cash = (money or 0) > 0
             if not gm and (cod or 0) == 0 and (cash or (item and item ~= 0)) then
                 pending = {index = index, count = count, sender = sender, subject = subject, cash = cash,
-                    previous = {previousMail(index)}, deadline = now + 8}
+                    money=money,item=item,previous = {previousMail(index)}, deadline = now + 8}
+                if cash then pending.name,pending.tex,pending.n,pending.link=attachment(index,item) end
                 if cash then TakeInboxMoney(index) else TakeInboxItem(index) end
                 return
             end
@@ -136,13 +152,20 @@ local function setupInbox(bg)
         if InboxFrame.pageNum > 1 then InboxFrame.pageNum = 1; InboxFrame_Update() end
         stop()
     end
+    local function guardedStep()
+        local ok,err=pcall(step)
+        if not ok then
+            stop("领取异常，已停止，请核对背包和收件箱。",true)
+            DFUI:ReportError("Mail/Inbox",err)
+        end
+    end
     button = DFUI.CreateActionButton(InboxFrame, 120, DFUI.L("全部打开"), function()
         -- 停止只取消后续操作，已发出的领取不能撤回。切页后重启仍等同一封的结果。
         if index then return stop(nil, true) end
         if pending and GetTime() > pending.deadline then pending = nil end
         index, nextTime = pending and pending.index or GetInboxNumItems(), 0
         button:SetLabel(DFUI.L("停止领取"))
-        worker:SetScript("OnUpdate", step)
+        worker:SetScript("OnUpdate", guardedStep)
     end, 24)
     button:SetPoint("CENTER", bg, "BOTTOM", 0, 26)
     local function bindMail(b)
@@ -163,8 +186,8 @@ local function setupInbox(bg)
             single={name=name,tex=tex,n=n,sender=sender,subject=subject,money=money or 0,item=item,count=GetInboxNumItems()}
             index,nextTime,pending=i,0,nil
             button:SetLabel(DFUI.L("停止领取"))
-            worker:SetScript("OnUpdate",step)
-            step()
+            worker:SetScript("OnUpdate",guardedStep)
+            guardedStep()
         end)
         DFUI.GuardPanelPress(b,function() return mailIdentity(b.index) end)
         HookScript(b,"OnEnter",function()

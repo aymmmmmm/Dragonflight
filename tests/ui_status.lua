@@ -29,6 +29,17 @@ end
 local clock=0
 local savedTime=GetTime
 GetTime=function() return clock end
+local timerMode,remaining=arg[2],90750
+if timerMode=="timer" or timerMode=="refused" or timerMode=="unsupported" then
+    function IsPVPTimerRunning() return true end
+    function GetPVPTimer()
+        if remaining=="broken" then error("provider stopped") end
+        return remaining
+    end
+end
+function UnitIsUnit(a,b)
+    return a==b or a=="raid7" and b=="player" or a=="mouseover" and b=="target"
+end
 local owner=CreateFrame
 local driver,labels=nil,{}
 PlayerFrame=owner()
@@ -58,7 +69,18 @@ function PlayerFrameTextureFrame:CreateFontString(_,layer,template)
 end
 function CreateFrame(...)
     local f=owner(unpack(arg))
-    if not driver then driver=f end
+    if not driver then
+        driver=f
+        driver.testParent=arg[3]
+        local reg=f.RegisterEvent
+        function f:RegisterEvent(e)
+            if e=="PVP_TIMER_UPDATE" then
+                if timerMode=="unsupported" then error("missing timer event") end
+                if timerMode=="refused" then return false end
+            end
+            return reg(self,e)
+        end
+    end
     return f
 end
 function PlayerFrame_UpdatePvPStatus()
@@ -78,6 +100,45 @@ local function at(t)
 end
 start("PVPIcon")
 CreateFrame=owner
+if timerMode=="timer" then
+    send("PLAYER_ENTERING_WORLD")
+    local timer=assert(labels[1])
+    assert(timer.visible and not labels[2] and driver:GetScript("OnUpdate"))
+    remaining="broken"
+    send("PVP_TIMER_UPDATE")
+    assert(PlayerPVPIcon.visible and not timer.visible and not driver:GetScript("OnUpdate"))
+    remaining="invalid"
+    send("PVP_TIMER_UPDATE")
+    assert(not timer.visible)
+    remaining=89100
+    send("PVP_TIMER_UPDATE")
+    assert(timer.visible and timer.text==string.format(DFUI.L("%d秒"),89))
+    -- The parent hid for longer than the timer. No OnUpdate ran in between.
+    clock=clock+90
+    driver:GetScript("OnShow")()
+    assert(not timer.visible and not driver:GetScript("OnUpdate"))
+    send("PVP_TIMER_UPDATE")
+    assert(timer.visible)
+    send("PLAYER_LEAVING_WORLD")
+    send("PVP_TIMER_UPDATE")
+    assert(not timer.visible and not driver:GetScript("OnUpdate"))
+    send("PLAYER_ENTERING_WORLD")
+    assert(timer.visible and driver.testParent==PlayerFrame)
+    remaining=0
+    send("PVP_TIMER_UPDATE")
+    assert(not timer.visible and not driver:GetScript("OnUpdate"))
+    log("PASS: optional PvP timer, failure, recovery and world change")
+    return
+elseif timerMode=="refused" or timerMode=="unsupported" then
+    send("PLAYER_ENTERING_WORLD")
+    assert(not labels[1] and not rawget(driver,"PVP_TIMER_UPDATE"))
+    send("CHAT_MSG_SYSTEM",ERR_PVP_TOGGLE_OFF)
+    assert(labels[1].visible and labels[2].visible)
+    send("CHAT_MSG_SYSTEM",ERR_PVP_TOGGLE_ON)
+    assert(not driver:GetScript("OnUpdate"))
+    log("PASS: unavailable PvP timer event falls back to confirmation")
+    return
+end
 DFUI:SetTempDB("PVPIcon","pvpDark",true)
 for _,side in ipairs({"Alliance","Horde"}) do
     faction=side
@@ -108,12 +169,7 @@ assert(marker.point[1]=="RIGHT" and marker.point[2]==timer and marker.point[3]==
 assert(timer.point[4]==marker.w/2)
 assert(timer.point[1]=="TOP" and timer.point[2]==badge and timer.point[3]=="BOTTOM" and timer.point[5]==2)
 assert(timer.face==DFUI.Typography.face and timer.size==DFUI.Typography.small)
-local expected={
-    zhCN={"%d分","%d秒"}, zhTW={"%d分","%d秒"}, enUS={"%dm","%ds"},
-    deDE={"%d Min.","%d Sek."}, frFR={"%d min","%d s"}, esES={"%d min","%d s"},
-    ruRU={"%d мин","%d с"}, koKR={"%d분","%d초"},
-}
-local minFmt,secFmt=unpack(expected[GetLocale()] or expected.enUS)
+local minFmt,secFmt=DFUI.L("%d分"),DFUI.L("%d秒")
 assert(timer.visible and timer.text==string.format(minFmt,5))
 at(210)
 assert(timer.text==string.format(minFmt,2))
@@ -153,6 +209,30 @@ faction="Alliance"
 send("UI_INFO_MESSAGE",ERR_PVP_TOGGLE_OFF)
 send("PLAYER_LEAVING_WORLD")
 assert(not timer.visible and not marker.visible and table.getn(labels)==2)
+send("CHAT_MSG_SYSTEM",ERR_PVP_TOGGLE_OFF)
+local stopped=not timer.visible and not driver:GetScript("OnUpdate")
+send("PLAYER_ENTERING_WORLD")
+send("CHAT_MSG_SYSTEM",ERR_PVP_TOGGLE_OFF)
+pvp=false
+send("PLAYER_FLAGS_CHANGED","raid7")
+local playerCleared=not timer.visible and not badge.visible
+send("UNIT_FACTION","mouseover")
+local targetCleared=not TargetPVPIcon.visible
+pvp,faction=true,"Neutral"
+send("UNIT_FACTION","target")
+assert(stopped and playerCleared and targetCleared and not TargetPVPIcon.visible,
+    "zone="..tostring(stopped).." alias player="..tostring(playerCleared).." target="..
+    tostring(targetCleared).." neutral="..tostring(not TargetPVPIcon.visible))
+assert(driver.testParent==PlayerFrame)
+local same=UnitIsUnit
+UnitIsUnit=function(a,b) return a=="target" and b=="player" or same(a,b) end
+faction="Alliance"
+send("UNIT_FACTION","target")
+assert(badge.visible and TargetPVPIcon.visible)
+pvp=false
+send("PLAYER_FLAGS_CHANGED","target")
+assert(not badge.visible and not TargetPVPIcon.visible)
+UnitIsUnit=same
 GetTime=savedTime
 log("PASS: player faction badges, FFA, confirmation, timer boundaries, flag cancellation and expiry")
 

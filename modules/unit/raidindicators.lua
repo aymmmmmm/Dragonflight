@@ -488,13 +488,16 @@ function R:Clear(b)
     for _,indicator in ipairs(b.dispels) do indicator:Hide() end
     for i=1,6 do b.buffs[i]:Hide() end
 end
+local function fallen(unit)
+    return R.deathHP and DFUI_Libs.libunitscan.PendingDeath(R,unit) or UnitIsDeadOrGhost(unit)
+end
 function R:Auras(b)
     local u=b.unit
     local n,shown,harmful=0,0,0
     local dragon=b.layout and b.layout.dragon
     local debuffs=dragon and DFUI.tempDB.Raid.debuffs
     local hits,names
-    if u and self:Valid(b) and UnitIsConnected(u) and not UnitIsDeadOrGhost(u) then
+    if u and self:Valid(b) and UnitIsConnected(u) and not fallen(u) then
         if self.watch and (not UnitIsVisible or UnitIsVisible(u)) then
             hits={}
             names=next(self.watch.names)
@@ -565,13 +568,21 @@ function R:Combat(b,kind,amount,flag)
     b.flash:SetAlpha(1)
     self.feedback[b]=GetTime()+.8
 end
-function R:RangeAlpha(u)
+local function coordinate(n)
+    return type(n)=="number" and n-n==0
+end
+local function position(u)
+    local ok,x,y,z=pcall(UnitPosition,u)
+    if ok and coordinate(x) and coordinate(y) and coordinate(z) then return x,y,z end
+    return false
+end
+function R:RangeAlpha(u,x,y,z)
     if UnitIsUnit(u,"player") then return 1,"near" end
     if UnitIsVisible and not UnitIsVisible(u) then return .88,"unknown" end
-    if SUPERWOW_VERSION and UnitPosition then
-        local x,y,z=UnitPosition("player")
-        local a,b,c=UnitPosition(u)
-        if x and y and z and a and b and c then
+    if x==nil and SUPERWOW_VERSION and type(UnitPosition)=="function" then x,y,z=position("player") end
+    if x then
+        local a,b,c=position(u)
+        if a then
             if (x-a)^2+(y-b)^2+(z-c)^2>1600 then return DFUI.tempDB.Raid.rangeAlpha/100,"far" end
             return 1,"near"
         end
@@ -584,11 +595,16 @@ local function observe(u,targets)
     if not UnitExists(u) or not UnitCanAttack("player",u) or UnitIsDeadOrGhost(u) then return end
     local victim=u.."target"
     local name=UnitName(victim)
-    if name and UnitIsPlayer(victim) then targets[name]=true end
+    local unit=name and targets[name]
+    if unit and unit~=true and UnitIsPlayer(victim) and UnitIsUnit(unit,victim) then targets[name]=true end
 end
-function R:RangeThreat()
+function R:RangeThreat(threatOnly)
+    self.threatPending=nil
     local targets={}
     if N:LiveOption(56) then
+        for u,b in pairs(self.units) do
+            if b.member and UnitIsPlayer(u) then targets[b.member]=u end
+        end
         observe("target",targets)
         observe("mouseover",targets)
         observe("targettarget",targets)
@@ -606,13 +622,22 @@ function R:RangeThreat()
             end
         end
     end
+    -- One origin per pass, never cache it across frames. False also records
+    -- a failed read, so a missing origin cannot throw once per raid member.
+    local x,y,z=false
+    if not threatOnly and SUPERWOW_VERSION and type(UnitPosition)=="function" then x,y,z=position("player") end
     for unit,b in pairs(self.units) do
-        if self:Valid(b) and UnitIsConnected(unit) and not UnitIsDeadOrGhost(unit) then
-            local alpha,state=self:RangeAlpha(unit)
-            b.rangeState=state
-            b:SetAlpha(alpha)
-            if targets[b.member] then b.threat:Show() else b.threat:Hide() end
-        else b.rangeState=nil b.threat:Hide() b:SetAlpha(1) end
+        if self:Valid(b) and UnitIsConnected(unit) and not fallen(unit) then
+            if not threatOnly then
+                local alpha,state=self:RangeAlpha(unit,x,y,z)
+                b.rangeState=state
+                b:SetAlpha(alpha)
+            end
+            if targets[b.member]==true and UnitIsPlayer(unit) then b.threat:Show() else b.threat:Hide() end
+        else
+            if not threatOnly then b.rangeState=nil b:SetAlpha(1) end
+            b.threat:Hide()
+        end
     end
 end
 function R:StylePrediction(color,alpha)
@@ -623,31 +648,51 @@ function R:StylePrediction(color,alpha)
         end
     end
 end
-function R:Predict(lib,ensure)
+local function predictCell(self,u,b,lib,ensure,mode)
+    local amount,res=0,false
+    if N:LiveOption(57) and self:Valid(b) and UnitIsConnected(u) then
+        if fallen(u) then res=lib:UnitHasIncomingResurrection(u)
+        else amount=lib:UnitGetIncomingHeals(u) end
+    end
+    local barAmount=mode=="仅数字" and 0 or amount
+    if barAmount>0 then ensure(b.hp) end
+    if b.hp.predict then b.hp:SetPrediction(barAmount) end
+    if b.layout and b.layout.dragon then
+        local digits=amount>0 and mode~="仅条" or nil
+        local p=b.indicatorPlan
+        if p and digits~=b.digits then
+            b.digits=digits
+            self:ArrangeIndicators(b,p.shown,p.n,p.harmful)
+        end
+        if res then b.rez:Show() b.state:Hide()
+        else
+            b.rez:Hide()
+            if b.status then b.state:Show() end
+        end
+    end
+    b.incoming:SetText(res and DFUI.L("复活中") or mode~="仅条" and amount>0 and "+"..math.floor(amount) or "")
+end
+local function retirePrediction(b)
+    -- The failing operation may itself be a wrapper around SetPrediction.
+    -- Retire its cached amount as well as the visible regions.
+    b.hp.predictAmount=0
+    if b.hp.predict then b.hp:UpdatePrediction() end
+    if b.rez then b.rez:Hide() end
+    if b.status and b.layout and b.layout.dragon then b.state:Show() end
+    b.incoming:SetText("")
+end
+function R:Predict(lib,ensure,targets)
     if not self.active or self.preview then return end
     local mode=DFUI.tempDB.Raid.healDisplay
     for u,b in pairs(self.units) do
-        local amount,res=0,false
-        if N:LiveOption(57) and self:Valid(b) and UnitIsConnected(u) then
-            if UnitIsDeadOrGhost(u) then res=lib:UnitHasIncomingResurrection(u)
-            else amount=lib:UnitGetIncomingHeals(u) end
-        end
-        local barAmount=mode=="仅数字" and 0 or amount
-        if barAmount>0 then ensure(b.hp) end
-        if b.hp.predict then b.hp:SetPrediction(barAmount) end
-        if b.layout and b.layout.dragon then
-            local digits=amount>0 and mode~="仅条" or nil
-            local p=b.indicatorPlan
-            if p and digits~=b.digits then
-                b.digits=digits
-                self:ArrangeIndicators(b,p.shown,p.n,p.harmful)
-            end
-            if res then b.rez:Show() b.state:Hide()
-            else
-                b.rez:Hide()
-                if b.status then b.state:Show() end
+        -- Include every visible alias. The name only filters the draw,
+        -- Valid still checks the live token before applying any value.
+        if not targets or targets[b.member] then
+            local ok,err=pcall(predictCell,self,u,b,lib,ensure,mode)
+            if not ok then
+                pcall(retirePrediction,b)
+                DFUI:ReportError("HealPredict/Raid",err)
             end
         end
-        b.incoming:SetText(res and DFUI.L("复活中") or mode~="仅条" and amount>0 and "+"..math.floor(amount) or "")
     end
 end

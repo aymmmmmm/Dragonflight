@@ -1169,12 +1169,15 @@ local function partyAction(action,q)
 end
 
 -- HUD 与地图共用任务操作和确认框，弹出菜单期间日志行可能已被回收。
-function N:CurrentJournalWatch(q)
-    return q and valid(q) and IsQuestWatched(q.index)
+function N:CurrentJournalWatch(q,strictID)
+    return q and valid(q,strictID) and IsQuestWatched(q.index)
 end
 
 function N:TrackerAction(action,q)
-    if not self:CurrentJournalWatch(q) then return end
+    -- Reuse the sidebar's identity rule for actions on the selected row.
+    -- A delayed pfQuest reindex can change the ID while selecting the entry.
+    local party=action=="abandon" or action=="share"
+    if not self:CurrentJournalWatch(q,party) then return end
     if action=="link" then
         if not P.InsertLink(q.id,q.name) and ChatFrameEditBox.Insert then
             ChatFrameEditBox:Insert("["..q.name.."]")
@@ -1182,7 +1185,7 @@ function N:TrackerAction(action,q)
         return
     end
     if action=="watch" then return self:ToggleJournalWatch(q) end
-    if not selectEntry(q,true) or GetQuestLogSelection()~=q.index or not valid(q) then return end
+    if not selectEntry(q,true,party) or GetQuestLogSelection()~=q.index or not self:CurrentJournalWatch(q,party) then return end
     if action=="details" then
         if not QuestLogFrame:IsShown() then ShowUIPanel(QuestLogFrame) end
         local journal=QuestLogFrame.dfJournal

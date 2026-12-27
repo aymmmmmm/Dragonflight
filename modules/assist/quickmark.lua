@@ -102,6 +102,8 @@ local function QM_CreateMenu()
     qmBackdrop:Hide()
     qmBackdrop:SetScript("OnMouseDown", QM_Close)
     qmBackdrop:SetScript("OnHide", function()
+        qmMenu:UnregisterEvent("PLAYER_TARGET_CHANGED")
+        qmMenu:UnregisterEvent("RAID_TARGET_UPDATE")
         if qmHover and GameTooltip:IsOwned(qmHover) then GameTooltip:Hide() end
         qmTarget,qmHover,qmAnimating=nil,nil,false
         qmMenu:Hide()
@@ -263,8 +265,6 @@ local function QM_CreateMenu()
     end
 
     -- A target switch invalidates the entire gesture, even for two equal names.
-    qmMenu:RegisterEvent("PLAYER_TARGET_CHANGED")
-    qmMenu:RegisterEvent("RAID_TARGET_UPDATE")
     qmMenu:SetScript("OnEvent", function()
         if not qmMenu:IsVisible() then return end
         if event=="PLAYER_TARGET_CHANGED" then QM_Close() else QM_Refresh() end
@@ -317,6 +317,10 @@ local function QM_Show()
     qmCenterBtn:SetWidth(1)
     qmCenterBtn:SetHeight(1)
 
+    if not qmMenu:IsVisible() then
+        qmMenu:RegisterEvent("PLAYER_TARGET_CHANGED")
+        qmMenu:RegisterEvent("RAID_TARGET_UPDATE")
+    end
     qmBackdrop:Show()
     qmMenu:Show()
 end
@@ -341,7 +345,7 @@ local function QM_HookFrame(frame, frameName)
 
     local orig = frame:GetScript("OnClick")
 
-    frame:SetScript("OnClick", function()
+    local function click()
         if orig then orig() end
 
         if not DFUI.Assist:IsEnabled("uiQuickMark") then
@@ -358,9 +362,9 @@ local function QM_HookFrame(frame, frameName)
                 qmLastClick = now
             end
         end
-    end)
-
-    qmHooked = true
+    end
+    frame:SetScript("OnClick", click)
+    qmHooked = {frame=frame,original=orig,click=click}
 end
 
 ----------------------------------------------------------------------
@@ -371,7 +375,7 @@ function DFUI.Assist.ToggleQuickMark()
     local db = DFUI.tempDB and DFUI.tempDB.Assist
     if not db or db.enabled == false then return end
     DFUI.Assist:SetEnabled("uiQuickMark", not db.uiQuickMark)
-    if db.uiQuickMark and not qmHooked then
+    if DFUI.Assist:IsEnabled("uiQuickMark") and not qmHooked then
         local frame, name = QM_FindTargetFrame()
         QM_HookFrame(frame, name)
     end
@@ -385,10 +389,22 @@ end
 -- Init (retry until target frame is found)
 ----------------------------------------------------------------------
 
-local qmInit = CreateFrame("Frame")
-qmInit:RegisterEvent("PLAYER_LOGIN")
-qmInit:SetScript("OnEvent", function()
-    local d = CreateFrame("Frame")
+local ready, retry
+local function refreshQuickMark()
+    if not ready then return end
+    local active=DFUI.Assist:IsEnabled("uiQuickMark")
+    if not active and qmHooked and qmHooked.frame:GetScript("OnClick")==qmHooked.click then
+        -- A later addon can wrap this handler. Never replace its script.
+        qmHooked.frame:SetScript("OnClick",qmHooked.original)
+        qmHooked=false
+    end
+    if qmHooked or not active then
+        if retry then retry:SetScript("OnUpdate",nil) retry:Hide() end
+        return
+    end
+    if not retry then retry=CreateFrame("Frame") end
+    local d=retry
+    d:Show()
     d.elapsed = 0
     d.attempt = 0
     d:SetScript("OnUpdate", function()
@@ -407,13 +423,15 @@ qmInit:SetScript("OnEvent", function()
             end
         end
     end)
-end)
+end
 
 ----------------------------------------------------------------------
--- DFUI.Assist 注册：key=uiQuickMark（逻辑自带 PLAYER_LOGIN 挂载，仅登记开关）
+-- 与其他辅助功能共用登录入口。
 ----------------------------------------------------------------------
 DFUI.Assist:register({
     key = "uiQuickMark",
+    load = function() ready=true refreshQuickMark() end,
+    refresh = refreshQuickMark,
     cancel = QM_Close,
     title = DFUI.Assist.L["uiQuickMark"],
     desc = DFUI.Assist.L["uiQuickMarkDesc"],

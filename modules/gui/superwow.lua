@@ -622,6 +622,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
     local f = CreateFrame("Frame")
     f:RegisterEvent("VARIABLES_LOADED")
     f:SetScript("OnEvent", function()
+        f:UnregisterEvent("VARIABLES_LOADED")
         -- small delay to ensure SUPERWOW_VERSION is set
         local waitFrame = CreateFrame("Frame")
         waitFrame.elapsed = 0

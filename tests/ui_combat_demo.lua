@@ -20,6 +20,9 @@ function CreateFrame(kind,name,parent)
 end
 local inCombat=true
 function UnitAffectingCombat() return inCombat end
+-- Preview failures and channels must not depend on a live character or input.
+function UnitIsDeadOrGhost() error("preview queried player life") end
+function DFUI_Libs.libpredict:IsRejectedRepeat() error("preview queried live spell attempt") end
 local A=DFUI.Assist
 local config=DFUI.tempDB.Assist
 config.enabled=false
@@ -82,6 +85,7 @@ tick(.3) near(hp.fill.tint[4],.82)
 cmd("4")
 local cast=f.pages[4].cast
 for i=1,4 do
+    assert(cast.state.mode==(i==4 and "channeling" or "casting"))
     assert(not cast.flashTex:IsShown())
     tick(1)
     near(cast.barTexture:GetWidth(),100)

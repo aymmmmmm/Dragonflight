@@ -1,21 +1,93 @@
 -- Session-only player identity. Never target, inspect, or query a remote unit.
-local U={players={},npcs={},names={},platesByName={},facts={}}
+local U={players={},npcs={},names={},platesByName={},facts={},targetGeneration=0}
 DFUI_Libs.libunitscan=U
 local refresh,dirty
 local nextSweep=0
 
+-- Partial extensions can report a unit with no usable identity. Never
+-- put different units under the same empty or null GUID.
+function U.GuidValue(id)
+    if type(id)=="string" and id~="" and id~="0" and not string.find(id,"^0[xX]0+$") then return id end
+end
+local resolving
+function U.UnitExists(unit)
+    local exists,id=UnitExists(unit)
+    if not exists then return exists end
+    if id ~= nil then id=U.GuidValue(id) end
+    if not id and not resolving and type(UnitGUID)=="function" then
+        -- Some clients expose the identifier only via this optional API.
+        -- A compatibility wrapper can throw or ask us for the same unit.
+        resolving=true
+        local ok,value=pcall(UnitGUID,unit)
+        resolving=nil
+        if ok then id=U.GuidValue(value) end
+    end
+    return exists,id
+end
 function U:Guid(unit)
-    local ok,id=UnitExists(unit)
-    if ok and type(id)=="string" and id~="" then return id end
+    local _,id=U.UnitExists(unit)
+    return id
+end
+
+-- Optional role providers can disappear or reject a single stale slot.
+-- A missing badge must not interrupt health or roster updates.
+function U.GroupRole(unit)
+    if type(UnitGroupRolesAssigned)=="function" then
+        local ok,role=pcall(UnitGroupRolesAssigned,unit)
+        if ok and type(role)=="string" then return role end
+    end
+end
+
+-- PLAYER_DEAD can precede both the flag and the health delta. Keep the last
+-- sample with each active consumer so dispatch order and other modules' life
+-- cycles cannot change its answer. No timer or extra scanner subscription.
+function U.PlayerLife(owner,e)
+    if e=="PLAYER_DEAD" then
+        owner.deathHP=UnitHealth("player") or 0
+    elseif e=="PLAYER_ALIVE" or e=="PLAYER_UNGHOST" then
+        owner.deathHP=nil
+    else
+        if e=="PLAYER_ENTERING_WORLD" then owner.deathHP=nil end
+        return
+    end
+    return true
+end
+
+function U.PendingDeath(owner,unit)
+    if not owner.deathHP or unit~="player" and not UnitIsUnit(unit,"player") then return end
+    if UnitIsDeadOrGhost("player") then
+        owner.deathHP=nil
+        return true
+    end
+    -- Health-only recovery must still work if the client omits PLAYER_ALIVE.
+    local hp=UnitHealth("player")
+    if not hp or hp<=0 then owner.deathHP=0 return true end
+    if hp==owner.deathHP then return true end
+    owner.deathHP=nil
+end
+
+-- Chat and plates stop reading both kinds of metadata after ten minutes.
+-- WHO responses can arrive for hours without a roster change or mouseover.
+local function expire(self,now)
+    nextSweep=now+60
+    for key,info in pairs(self.facts) do
+        if now-info.time>=600 then self.facts[key]=nil end
+    end
+    for key,info in pairs(self.players) do
+        -- Unique still needs both sides of an observed name collision.
+        if now-info.time>=600 and not self.npcs[key] then self.players[key]=nil end
+    end
 end
 
 function U:Remember(name,class)
     if not name or not class then return end
     local token=(DFUI_Libs.class or {})[class] or class
     if not DFUI:GetClassColor(token) then return end
+    local now=GetTime()
+    if now>=nextSweep then expire(self,now) end
     local old=self.players[name]
     if old and old.class~=token then self.npcs[name]=true end
-    self.players[name]={class=token,time=GetTime()}
+    self.players[name]={class=token,time=now}
 end
 
 function U:Observe(unit)
@@ -23,14 +95,7 @@ function U:Observe(unit)
     local name=UnitName(unit)
     if not name then return end
     local now=GetTime()
-    -- Both chat and plates stop using these details after ten minutes.
-    -- Keep NPC collision evidence separate until the next world entry.
-    if now>=nextSweep then
-        nextSweep=now+60
-        for key,info in pairs(self.facts) do
-            if now-info.time>=600 then self.facts[key]=nil end
-        end
-    end
+    if now>=nextSweep then expire(self,now) end
     local player=UnitIsPlayer(unit)
     local level=UnitLevel(unit)
     if level then
@@ -110,8 +175,26 @@ end
 -- Group changes often arrive together. Flush early if a consumer needs the
 -- new identity or an observation would otherwise be erased by the rebuild.
 local function flush() refresh() end
-for _,e in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","PLAYER_TARGET_CHANGED","UPDATE_MOUSEOVER_UNIT",
-    "RAID_ROSTER_UPDATE","PARTY_MEMBERS_CHANGED","FRIENDLIST_UPDATE","GUILD_ROSTER_UPDATE","WHO_LIST_UPDATE"}) do f:RegisterEvent(e) end
+local owners={}
+function U:Start(owner,late)
+    owners[owner or true]=true
+    if self.started then return end
+    self.started=true
+    for _,e in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","PLAYER_TARGET_CHANGED","UPDATE_MOUSEOVER_UNIT",
+        "RAID_ROSTER_UPDATE","PARTY_MEMBERS_CHANGED","FRIENDLIST_UPDATE","GUILD_ROSTER_UPDATE","WHO_LIST_UPDATE"}) do f:RegisterEvent(e) end
+    if late then dirty=true f:SetScript("OnUpdate",flush) end
+end
+-- Chat, social rows and full plate auras keep a session-long subscription.
+-- Optional bars may release only their own demand for observations.
+function U:Stop(owner)
+    if not owners[owner] then return end
+    owners[owner]=nil
+    if next(owners) then return end
+    f:UnregisterAllEvents()
+    f:SetScript("OnUpdate",nil)
+    dirty,self.started=nil,nil
+    self.players,self.npcs,self.facts={},{},{}
+end
 f:SetScript("OnEvent",function()
     if event=="RAID_ROSTER_UPDATE" or event=="PARTY_MEMBERS_CHANGED" or event=="GUILD_ROSTER_UPDATE" then
         if not dirty then dirty=true f:SetScript("OnUpdate",flush) end
@@ -123,7 +206,11 @@ f:SetScript("OnEvent",function()
         refresh(true)
     else
         if dirty then refresh() end
-        if event=="PLAYER_TARGET_CHANGED" then U:Observe("target") return end
+        if event=="PLAYER_TARGET_CHANGED" then
+            U.targetGeneration=U.targetGeneration+1
+            U:Observe("target")
+            return
+        end
         if event=="UPDATE_MOUSEOVER_UNIT" then U:Observe("mouseover") return end
         if event=="WHO_LIST_UPDATE" then
             for i=1,GetNumWhoResults() do

@@ -80,24 +80,35 @@ DFUI:NewMod("HealPredict", 2, function()
     end
 
     -- ═══ 轮询器 ═══
-    -- libpredict 不发事件(预读量的变化与血量无关: 别人开始/取消施法、预读到期
-    -- 都不会触发 UNIT_HEALTH), 所以只能轮询。但血条几何由 bar:Update() 自动
-    -- 带着预读条走, 轮询只负责刷数值, 很轻。
+    -- 新预读在下一绘制帧合并显示，到期沿用轮询。取消、换人和死亡同步处理。
     local poller = CreateFrame("Frame")
     poller:Hide()
-    poller:SetScript("OnUpdate", function()
-        acc = acc + (arg1 or 0)     -- 1.12: OnUpdate 的 elapsed 在全局 arg1
-        if acc < INTERVAL then return end
-        acc = 0
-
-        lib:Sweep()
-
-        for i = 1, table.getn(SLOTS) do
-            local slot = SLOTS[i]
-            if slotEnabled[slot] then ApplyOne(bars[slot], slot) end
+    -- An optional view must not interrupt a Healstop broadcast or prevent
+    -- the other bars from clearing before the poller goes back to sleep.
+    local function paint(view,fn,...)
+        local ok,err=pcall(fn,unpack(arg))
+        if not ok then DFUI:ReportError("HealPredict/"..view,err) end
+    end
+    local function ApplyFocus()
+        if not slotEnabled.focus or not bars.focus then return end
+        local unit = DFUI.predictFocus
+        if type(DFUI.Focus) == "table" and DFUI.Focus.PredictionUnit then unit = DFUI.Focus:PredictionUnit() end
+        ApplyOne(bars.focus, unit)
+    end
+    local function ApplySlot(slot,targets)
+        if slot=="focus" then paint(slot,ApplyFocus)
+        elseif slot=="Raid" then
+            if DFUI.Raid then paint(slot,DFUI.Raid.Predict,DFUI.Raid,lib,EnsureLayer,targets) end
+        elseif slotEnabled[slot] and bars[slot] then
+            paint(slot,ApplyOne,bars[slot],slot)
         end
-        if slotEnabled.focus then ApplyOne(bars.focus, DFUI.predictFocus) end
-        if DFUI.Raid then DFUI.Raid:Predict(lib,EnsureLayer) end
+    end
+    local function Refresh(targets)
+        lib:Sweep(targets)
+
+        for i = 1, table.getn(SLOTS) do ApplySlot(SLOTS[i]) end
+        ApplySlot("focus")
+        ApplySlot("Raid",targets)
 
         -- 没有任何预读在途了就睡掉。注意上面这一轮已经把所有条 SetPrediction(0),
         -- 不会留残条。
@@ -105,12 +116,19 @@ DFUI:NewMod("HealPredict", 2, function()
             DFUI.activeScripts["HealPredictPoller"] = false
             poller:Hide()
         end
+    end
+    poller:SetScript("OnUpdate", function()
+        acc = acc + (arg1 or 0)
+        if acc < INTERVAL then return end
+        acc = 0
+        Refresh()
     end)
 
     DFUI.activeScripts["HealPredictPoller"] = false
 
     -- 收到/发出任何预读时唤醒
     lib.OnHealAdded = function()
+        acc = INTERVAL
         DFUI.activeScripts["HealPredictPoller"] = true
         poller:Show()
     end
@@ -153,6 +171,13 @@ DFUI:NewMod("HealPredict", 2, function()
     }
 
     DFUI:NewCallbacks("HealPredict", callbacks)
+    lib.OnHealRemoved = Refresh
+    lib:Start()
+    -- 旧格子先清空、再由实际完成绑定的框架重画。若独立监听同一换人事件，
+    -- 后执行的血条重置会擦掉新成员的预读，直到下一次轮询才恢复。
+    DFUI.RefreshPrediction = function(slot)
+        if poller:IsShown() then ApplySlot(slot) end
+    end
 
     -- ═══ 诊断 ═══
     -- 模块跑在 setfenv 环境里, 新建全局必须走 _G, 否则只写进 DFUI.env

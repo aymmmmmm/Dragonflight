@@ -15,7 +15,7 @@ local function profileName()
 end
 
 local function savedValue(db, m, k)
-    if db and type(db[m]) == "table" then return db[m][k] end
+    if type(db)=="table" and type(db[m]) == "table" then return db[m][k] end
 end
 
 -- These switches select the default roster. They must not be seeded as
@@ -52,6 +52,13 @@ end
 
 function N:BeforeSync()
     if type(DFUI_TweaksMigration) ~= "table" then DFUI_TweaksMigration = {} end
+    for name,state in pairs(DFUI_TweaksMigration) do
+        if type(state)~="table" then DFUI_TweaksMigration[name]=nil
+        else
+            if state.edits and type(state.edits)~="table" then state.edits={} end
+            if state.before and type(state.before)~="table" then state.before=nil end
+        end
+    end
     for name, data in pairs(DFUI_PROFILES) do
         -- Split the shared switch before missing chat fields are seeded false.
         -- The original Fix lists always used class colours. Expedition shipped
@@ -111,7 +118,7 @@ end
 
 function N:Title(src)
     local addon = ShaguTweaks
-    if not addon or type(addon.mods) ~= "table" then return end
+    if type(addon)~="table" or type(addon.mods) ~= "table" then return end
     local t = type(addon.T) == "table" and rawget(addon.T,src[1])
     if t and addon.mods[t] then return t,addon.mods[t] end
     if addon.mods[src[1]] then return src[1],addon.mods[src[1]] end

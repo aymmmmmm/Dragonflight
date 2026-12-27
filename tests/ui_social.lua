@@ -126,7 +126,11 @@ for _,name in ipairs({"FriendsListFrame","IgnoreListFrame","GuildFrame","WhoFram
 end
 for i=1,4 do
     CreateFrame("Button","WhoFrameColumnHeader"..i,WhoFrame)
-    CreateFrame("Button","GuildFrameColumnHeader"..i,GuildFrame)
+    -- FriendsFrame.xml GuildFrameColumnHeaderTemplate dispatches the current sortType.
+    local header=CreateFrame("Button","GuildFrameColumnHeader"..i,GuildFrame)
+    header:SetScript("OnClick",function()
+        if this.sortType then SortGuildRoster(this.sortType) end
+    end)
 end
 -- Native XML keeps this dropdown under header 2. Its OnShow initializes the sort field.
 CreateFrame("Frame","WhoFrameDropDown",WhoFrameColumnHeader2)
@@ -242,7 +246,10 @@ function GuildStatus_Update()
     GuildMemberDetailOfficerNoteLabel:Show()
     GuildMemberOfficerNoteBackground:Show()
 end
-function SortGuildRoster() guild[1],guild[2]=guild[2],guild[1] end
+function SortGuildRoster(key)
+    GuildFrame.lastSort=key
+    guild[1],guild[2]=guild[2],guild[1]
+end
 local nativeRefreshes=0
 function FriendsFrame_Update()
     nativeRefreshes=nativeRefreshes+1
@@ -289,13 +296,25 @@ FriendsFrame:SetScript("OnShow",function()
     if FriendsFrame.selectedTab then FriendsFrame_Update() end
 end)
 PlaySound=noop
-run("Scrollbar")
+local skinDrivers={}
+do
+    local first=table.getn(frames)+1
+    run("Scrollbar")
+    for i=first,table.getn(frames) do
+        local f=frames[i]
+        for _,key in ipairs({"PLAYER_ENTERING_WORLD","ADDON_LOADED"}) do
+            if rawget(f,key) then skinDrivers[key]=f end
+        end
+    end
+end
 local earlySkin=arg[5]=="0.8"
 if earlySkin then
     DFUI.SkinDropDown(WhoFrameDropDown)
     assert(WhoFrameDropDown._dfBg)
 end
 function SetPortraitToTexture(tex,path) tex.portraitInput=path end
+-- Some client XML variants declare the native checkbox as a virtual template.
+if arg[6]=="checklist" then GuildFrameLFGButton=nil end
 run("Social")
 local bg=DFUI_FriendsBg
 local screen=UIParent:GetWidth()
@@ -845,10 +864,16 @@ do
     -- doesn't prevent the extra backdrop from being drawn by the client.
     local control=CreateFrame("Frame","ClassTrainerFrameFilterDropDown")
     for _,key in ipairs({"PLAYER_ENTERING_WORLD","ADDON_LOADED"}) do
+        -- The initial skin pass unsubscribes during OnEvent. Its deferred
+        -- OnUpdate remains active independently of that subscription.
+        local driver=assert(skinDrivers[key],key)
         fire(key,"Blizzard_RaidUI")
-        for _,f in ipairs(frames) do
-            if f[key]==true and f:GetScript("OnUpdate") then call(f,"OnUpdate",.6) end
-        end
+        assert((rawget(driver,key)==true)==(key=="ADDON_LOADED"))
+        assert(driver:GetScript("OnUpdate"))
+        call(driver,"OnUpdate",.1)
+        assert(driver:GetScript("OnUpdate"))
+        call(driver,"OnUpdate",.5)
+        assert(not driver:GetScript("OnUpdate"))
         check(not WhoFrameDropDown._dfBg or not WhoFrameDropDown._dfBg:IsShown(),"ghost Who backdrop on "..key)
         assert(control._dfBg and control._dfBg:IsShown())
         assert(WhoFrameDropDown.alpha==0 and WhoFrameDropDown.mouse==false and WhoFrameDropDownButton.mouse==false)

@@ -246,7 +246,6 @@ local function ErrorHandler(msg)
     pcall(recordBug, addon, msg)
 end
 
-seterrorhandler(ErrorHandler)
 DFUI.errors._handler = ErrorHandler
 
 local restored = false
@@ -258,9 +257,16 @@ local function restoreFromSV()
     -- 恢复历史条目（放在最前），再附加本会话已收到的
     local session = DFUI.errors.list
     DFUI.errors.list = {}
-    for i = 1, table.getn(DFUI_BUGS.entries) do
-        DFUI_BUGS.entries[i].old = true  -- 标记为上次会话遗留，面板置灰区分新旧
-        table.insert(DFUI.errors.list, DFUI_BUGS.entries[i])
+    for i = math.max(1,table.getn(DFUI_BUGS.entries)-MAX_ENTRIES+1), table.getn(DFUI_BUGS.entries) do
+        local entry = DFUI_BUGS.entries[i]
+        if type(entry)=="table" and type(entry.msg)=="string" then
+            entry.old = true
+            entry.n = tonumber(entry.n) or 1
+            if type(entry.src)~="string" then entry.src="UNKNOWN" end
+            if type(entry.stack)~="string" then entry.stack="" end
+            if type(entry.date)~="string" then entry.date="" end
+            table.insert(DFUI.errors.list, entry)
+        end
     end
     for i = 1, table.getn(session) do
         table.insert(DFUI.errors.list, session[i])
@@ -275,20 +281,17 @@ end
 DFUI.errors.RestoreFromSV = restoreFromSV
 
 local f = CreateFrame'Frame'
-f:RegisterEvent'ADDON_LOADED'
-f:RegisterEvent'VARIABLES_LOADED'
-f:RegisterEvent'PLAYER_LOGIN'
-f:RegisterEvent'PLAYER_ENTERING_WORLD'
-f:RegisterEvent'PLAYER_LOGOUT'
+function DFUI.errors.Start()
+    if f.started then return end
+    restoreFromSV()
+    seterrorhandler(ErrorHandler)
+    f:RegisterEvent'PLAYER_LOGIN'
+    f:RegisterEvent'PLAYER_ENTERING_WORLD'
+    f:RegisterEvent'PLAYER_LOGOUT'
+    f.started=true
+end
 f:SetScript('OnEvent', function()
-    if event == "ADDON_LOADED" then
-        if arg1 and string.lower(arg1) == string.lower(DFUI:GetInfoOrCons("name")) then
-            restoreFromSV()
-        end
-    elseif event == "VARIABLES_LOADED" then
-        restoreFromSV()
-    elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
-        -- 兜底：restoreFromSV 若跑在 InitTempDB 之前（事件注册顺序变动），此处补同步一次
+    if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         syncPrefsFromDB()
     elseif event == "PLAYER_LOGOUT" then
         if type(DFUI_BUGS) ~= "table" then DFUI_BUGS = {} end

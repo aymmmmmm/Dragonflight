@@ -111,6 +111,7 @@ local tracker
 local original=CreateFrame
 function CreateFrame() tracker=original() return tracker end
 dofile("modules/assist/autoattack.lua")
+DFUI.Assist.WatchAttack()
 CreateFrame=original
 dofile("modules/unit/plate_render.lua")
 local p=CreateFrame()

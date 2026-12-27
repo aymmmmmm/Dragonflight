@@ -308,6 +308,7 @@ function CastSpell(i,b) casts = casts+1 end
 
 -- Load the event receiver under the test frame registry, without using a real character database.
 dofile("modules/panels/trainerdata.lua")
+DFUI:WatchTrainer()
 local trainer = find(function(f) return rawget(f,"TRAINER_SHOW") end)
 send(trainer,"PLAYER_ENTERING_WORLD")
 local db = DFUI_TrainerSpells.MAGE

@@ -1,12 +1,48 @@
 local I=DFUI.Inventory
 function I:CharacterKey()
-    return GetRealmName().." / "..UnitName("player")
+    local realm,name=GetRealmName(),UnitName("player")
+    if type(realm)=="string" and realm~="" and type(name)=="string" and name~="" and name~=UNKNOWN then
+        return realm.." / "..name
+    end
+end
+
+-- nil is a new character. false means we cannot verify exclusions: never
+-- turn a damaged protection list into permission to sell or move items.
+local function bagIndex(v)
+    return type(v)=="number" and v>=0 and v<=4 and math.floor(v)==v
+end
+local function validExclusions(list)
+    if list==nil then return true end
+    if type(list)~="table" then return false end
+    for bag in pairs(list) do if not bagIndex(bag) then return false end end
+    return true
+end
+function I:SavedOwner(key)
+    if not key then return false end
+    if DFUI_InventoryDB==nil then return end
+    if type(DFUI_InventoryDB)~="table" then return false end
+    local owner=DFUI_InventoryDB[key]
+    if owner==nil then return end
+    if type(owner)~="table" or owner.protected~=nil and type(owner.protected)~="table"
+        or not validExclusions(owner.saleExcluded) or not validExclusions(owner.excluded)
+        or owner.autoRoute~=nil and type(owner.autoRoute)~="boolean"
+        or owner.routes~=nil and type(owner.routes)~="table" then return false end
+    if owner.routes then
+        for group,bag in pairs(owner.routes) do
+            if type(group)~="number" or group<1 or group>6 or math.floor(group)~=group
+                or not bagIndex(bag) then return false end
+        end
+    end
+    return owner
 end
 function I:InitCache()
+    local key=self:CharacterKey()
+    local owner=self:SavedOwner(key)
+    if owner==false then return false end
     DFUI_InventoryDB=DFUI_InventoryDB or {}
     self.repo=DFUI_InventoryDB
-    self.key=self:CharacterKey()
-    self.owner=self.repo[self.key] or {}
+    self.key=key
+    self.owner=owner or {}
     self.repo[self.key]=self.owner
     self.owner.protected=self.owner.protected or {}
     self.owner.excluded=self.owner.excluded or {}
@@ -15,6 +51,7 @@ function I:InitCache()
     self.previous=nil
     self.previousSlots=nil
     self.fresh={}
+    return true
 end
 
 -- Net gains drive automation. A split, a sort or a bag swap never creates a
@@ -154,21 +191,31 @@ function I:SaveStock(owner,list,area)
     owner[area]={stamp=stamp,slots=slots}
 end
 
+local function history(owner,area)
+    local snap=type(owner)=="table" and owner[area]
+    if type(snap)=="table" and type(snap.slots)=="table" then return snap end
+end
 function I:HistoryKeys()
     local keys={}
     for key,v in pairs(self.repo) do
-        if v.bags or v.bank or key==self.key then table.insert(keys,key) end
+        if type(key)=="string" and (history(v,"bags") or history(v,"bank") or key==self.key) then
+            table.insert(keys,key)
+        end
     end
     table.sort(keys)
     return keys
 end
 function I:HistoryPage(key,area,query,page)
-    local snap=self.repo[key] and self.repo[key][area]
+    local snap=history(self.repo[key],area)
     local items,total={},0
-    if snap and snap.slots then
-        total=table.getn(snap.slots)
+    if snap then
         for _,s in ipairs(snap.slots) do
-            if self:Matches(s,query) then table.insert(items,s) end
+            if type(s)=="table" and (type(s.id)=="string" or type(s.id)=="number")
+                and type(s.count)=="number" and s.count>0 and type(s.name)=="string"
+                and (not s.kind or type(s.kind)=="string") and (not s.sub or type(s.sub)=="string") then
+                total=total+1
+                if self:Matches(s,query) then table.insert(items,s) end
+            end
         end
     end
     local matched=table.getn(items)
@@ -178,5 +225,6 @@ function I:HistoryPage(key,area,query,page)
     for i=(page-1)*60+1,math.min(page*60,matched) do
         table.insert(results,items[i])
     end
-    return results,page,pages,snap and snap.stamp,snap~=nil,total,matched
+    local stamp=snap and type(snap.stamp)=="string" and snap.stamp or nil
+    return results,page,pages,stamp,snap~=nil,total,matched
 end

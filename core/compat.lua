@@ -9,7 +9,13 @@ function N:CheckRaidOwner()
     local shagu=title and (type(ShaguTweaks_config)~="table" or ShaguTweaks_config[title]~=0)
     -- AceAddon creates the container and raid buttons in OnInitialize, before PLAYER_LOGIN.
     local grid=type(NotGrid)=="table" and NotGrid.Container and type(NotGrid.UnitFrames)=="table"
-        and NotGrid.UnitFrames.raid1 and (type(NotGrid.IsActive)~="function" or NotGrid:IsActive())
+        and NotGrid.UnitFrames.raid1
+    if grid and type(NotGrid.IsActive)=="function" then
+        local ok,active=pcall(NotGrid.IsActive,NotGrid)
+        -- The external roster already has buttons. If its state probe
+        -- fails, leave ownership there and continue starting other modules.
+        if ok then grid=active else DFUI:ReportError("NotGrid/IsActive",active) end
+    end
     local owner
     if shagu and grid then owner=bothRaidFrames
     elseif shagu then owner="ShaguTweaks-extras"
@@ -26,7 +32,7 @@ end
 function N:CheckOwners()
     self.external={}
     self:CheckRaidOwner()
-    if not ShaguTweaks then return end
+    if type(ShaguTweaks)~="table" then return end
     for id,src in ipairs(self.sources) do
         if src[3]~="Raid" and not src[5] and id~=2 and id~=20 and id~=49 then
             local title=self:Title(src)
@@ -146,42 +152,24 @@ do
         return savedMax
     end
 
-    if type(_G.UIDropDownMenu_Initialize) == "function" then
-        local _origInit = _G.UIDropDownMenu_Initialize
-        _G.UIDropDownMenu_Initialize = function(frame, initFunc, displayMode, level)
+    -- Keep extensions' extra arguments and nil return slots, even when a
+    -- nested dropdown needs a different temporary limit.
+    local function finishMenu(savedMax, ok, ...)
+        _G.UIDROPDOWNMENU_MAXBUTTONS = savedMax
+        if not ok then return nil, arg[1] end
+        return unpack(arg)
+    end
+    local function guardMenu(key)
+        local original = _G[key]
+        if type(original) ~= "function" then return end
+        _G[key] = function(...)
             local savedMax = ddlGuardBefore()
-            local ok, err = pcall(_origInit, frame, initFunc, displayMode, level)
-            _G.UIDROPDOWNMENU_MAXBUTTONS = savedMax
-            if not ok then
-                return nil, err
-            end
+            return finishMenu(savedMax, pcall(original, unpack(arg)))
         end
     end
-
-    -- Refresh 内部也有 1..MAXBUTTONS 循环（如 UIOptionsFrameTargetofTargetDropDown 的 OnLoad）；
-    -- 第三参 dropdownLevel 透传以兼容带该参的版本。
-    if type(_G.UIDropDownMenu_Refresh) == "function" then
-        local _origRefresh = _G.UIDropDownMenu_Refresh
-        _G.UIDropDownMenu_Refresh = function(frame, useValue, dropdownLevel)
-            local savedMax = ddlGuardBefore()
-            local ok, err = pcall(_origRefresh, frame, useValue, dropdownLevel)
-            _G.UIDROPDOWNMENU_MAXBUTTONS = savedMax
-            if not ok then return nil, err end
-        end
-    end
-
-    -- ClearAll 内部同样有 1..MAXBUTTONS 静态循环（line 758: button:UnlockHighlight()）；
-    -- WorldMap 的 SetMapToCurrentZone → WorldMap_UpdateZoneDropDownText 会直接调它，
-    -- 绕过 Initialize/Refresh，故 Atlas 顶到 48 时第 39+ 个按钮 nil 崩。同样钳位兜底。
-    if type(_G.UIDropDownMenu_ClearAll) == "function" then
-        local _origClearAll = _G.UIDropDownMenu_ClearAll
-        _G.UIDropDownMenu_ClearAll = function(frame)
-            local savedMax = ddlGuardBefore()
-            local ok, err = pcall(_origClearAll, frame)
-            _G.UIDROPDOWNMENU_MAXBUTTONS = savedMax
-            if not ok then return nil, err end
-        end
-    end
+    guardMenu("UIDropDownMenu_Initialize")
+    guardMenu("UIDropDownMenu_Refresh")
+    guardMenu("UIDropDownMenu_ClearAll")
 
     -- 治本：OnShow 等 XML 内联脚本（frame:Show() 时 C 层触发，无全局函数可 hook）够不着上面的
     -- 临时钳位——右键头像 BCS ToggleDropDownMenu → DropDownList1:Show → OnShow:4
@@ -213,61 +201,56 @@ do
     --   - Shop_ProcessEntries:285 调 SetHyperlink，但服务器返回了 patch-Z 不认识的新链接类型 → Unknown link type
     --   - Shop_ProcessCategories:159 在某 nil 字段上做数字比较
     -- pcall 包裹避免刷屏。商城功能本来就因为版本不匹配半残，这里只是止血。
+    local function shopResults(ok,...)
+        if ok then return unpack(arg) end
+    end
     for _, fn in pairs({"Shop_ProcessEntries", "Shop_ProcessCategories"}) do
         if type(_G[fn]) == "function" then
             local _orig = _G[fn]
-            _G[fn] = function(a, b, c, d, e, f, g, h)
-                pcall(_orig, a, b, c, d, e, f, g, h)
+            _G[fn] = function(...)
+                return shopResults(pcall(_orig, unpack(arg)))
             end
         end
     end
 
-    -- (2) 内置 HardcoreTooltips (patch-7.mpq) 在 1.17 下:
-    -- TargetFrameDebuff17+ 的 OnEnter 调用 HardcoreTooltips:SetUnitDebuff(命名空间方法)，
-    -- 进而触发 vanilla TargetFrame.lua:56 nil 比较。
-    -- 多时机 hook 按钮 OnEnter，防止被后加载的 addon 覆盖。
+    -- patch-7 的扩展减益按钮先 Show 再写 this.id。XML 的 OnEnter
+    -- 会把该字段交给提示脚本作数值比较，按钮固定的 GetID() 不能代替它。
+    -- 普通 16 格面板保留其原始处理函数。两版的按钮都由 FrameXML 静态创建。
+    local guarded
+    local function guardHover(button,query)
+        if not button or button._dfui_patched then return end
+        local original=button:GetScript("OnEnter")
+        if not original then return end
+        button:SetScript("OnEnter",function(...)
+            local index=this and this.id
+            if type(index)~="number" or index<1 or not query("target",index) then return end
+            return original(unpack(arg))
+        end)
+        button._dfui_patched=true
+    end
     local function patchAuraButtons()
-        for i = 1, 32 do
-            local debuffBtn = _G["TargetFrameDebuff" .. i]
-            if debuffBtn and not debuffBtn._dfui_patched then
-                local oldScript = debuffBtn:GetScript("OnEnter")
-                debuffBtn:SetScript("OnEnter", function()
-                    local idx = this and this:GetID()
-                    if not idx or not UnitDebuff("target", idx) then return end
-                    if oldScript then oldScript() end
-                end)
-                debuffBtn._dfui_patched = true
-            end
-            local buffBtn = _G["TargetFrameBuff" .. i]
-            if buffBtn and not buffBtn._dfui_patched then
-                local oldScript = buffBtn:GetScript("OnEnter")
-                buffBtn:SetScript("OnEnter", function()
-                    local idx = this and this:GetID()
-                    if not idx or not UnitBuff("target", idx) then return end
-                    if oldScript then oldScript() end
-                end)
-                buffBtn._dfui_patched = true
+        if not TargetFrameDebuff17 and type(CheckCustomDebuffs)~="function" and not HardcoreTooltips then return end
+        for i=1,32 do
+            guardHover(_G["TargetFrameDebuff"..i],UnitDebuff)
+            guardHover(_G["TargetFrameBuff"..i],UnitBuff)
+        end
+        local original=_G.SetUnitDebuff
+        if not guarded and type(original)=="function" then
+            guarded=true
+            _G.SetUnitDebuff=function(unit,index,...)
+                if not unit or type(index)~="number" or index<1 or not UnitDebuff(unit,index) then return end
+                return original(unit,index,unpack(arg))
             end
         end
     end
-
-    local vc = CreateFrame("Frame")
+    local vc=CreateFrame("Frame")
     vc:RegisterEvent("PLAYER_LOGIN")
     vc:RegisterEvent("PLAYER_ENTERING_WORLD")
-    vc:RegisterEvent("PLAYER_TARGET_CHANGED")
-    vc:SetScript("OnEvent", patchAuraButtons)
-    -- 立即尝试一次（按钮在 FrameXML 加载阶段就已创建）
+    vc:SetScript("OnEvent",function()
+        patchAuraButtons()
+        if event=="PLAYER_ENTERING_WORLD" then vc:UnregisterAllEvents() end
+    end)
     patchAuraButtons()
-
-    -- (3) 兜底：全局 SetUnitDebuff 加 nil 守卫
-    if type(_G.SetUnitDebuff) == "function" then
-        local _orig = _G.SetUnitDebuff
-        _G.SetUnitDebuff = function(unit, index)
-            if not unit or not index then return end
-            if not UnitDebuff(unit, index) then return end
-            return _orig(unit, index)
-        end
-    end
 end
 
 -- Local status only. No network messages and no character names.

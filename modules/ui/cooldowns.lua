@@ -7,7 +7,8 @@ DFUI:NewDefaults("Cooldowns", {
     enabled = {true},
     showText = {true, "checkbox", nil, nil, "通用", 1, "显示冷却数字", nil, nil},
     fontSize = {14, "slider", {8, 32, 1}, "showText", "通用", 2, "字号", nil, nil},
-    minDuration = {1.5, "slider", {0, 5, 0.5}, "showText", "通用", 3, "最小显示时长(秒)", nil, nil},
+    minDuration = {1.5, "slider", {0, 5, 0.5}, "showText", "通用", 3, "最短总冷却时长（秒）", nil, nil},
+    lastSecondTenths = {false, "checkbox", nil, "showText", "通用", 4, "最后 1 秒显示小数", nil, nil},
 })
 
 -- The nameplate text object is owned by the plate pool. Ordinary cooldowns
@@ -40,7 +41,20 @@ function DFUI.FitDebuffText(label, value, side, face, size, flags, compact)
     return value,size
 end
 
-function P:Timer(text,remaining,c,iconSize,requestedSize,stackFontSize)
+-- 时间戳相减会留下浮点尾差，已到达的十分秒边界不要再多进一档。
+local function tenthsLeft(seconds)
+    return math.max(1,math.ceil(seconds*10-0.000001))
+end
+
+local function secondsLabel(seconds,db)
+    if db.lastSecondTenths and seconds<1 then
+        local n=tenthsLeft(seconds)
+        if n<10 then return "0."..n end
+    end
+    return tostring(math.ceil(seconds))
+end
+
+function P:Timer(text,remaining,c,iconSize,requestedSize,stackFontSize,cooldownDB)
     if not remaining or remaining<=0 then text:SetText("") return end
     local key,value,unit
     if remaining>356400 then key,value,unit="timerDays",remaining/86400,"d"
@@ -53,7 +67,10 @@ function P:Timer(text,remaining,c,iconSize,requestedSize,stackFontSize)
     if c.dynamicTimer then size=math.max(size,iconSize and iconSize>0 and math.floor(iconSize*.64+.5) or 16) end
     local font=DFUI.PlateSettings:FontPath(c.timerFont,GetLocale(),c.regionFont)
     local label,compact
-    if remaining<=5 and c.timerTenths then
+    -- 原生按钮沿用共享的字体和颜色，秒数精度由冷却数字选项控制。
+    if cooldownDB and unit=="" then
+        label=secondsLabel(remaining,cooldownDB)
+    elseif remaining<=5 and c.timerTenths then
         label=string.format("%.1f",math.floor(remaining*10+.5)/10)
         compact=tostring(math.ceil(remaining))
     else
@@ -121,17 +138,15 @@ local function GetColor(remaining)
 end
 
 -- 格式化剩余时间为简短字符串
-local function FormatTime(seconds)
+local function FormatTime(seconds,db)
     if seconds >= 86400 then
         return string.format('%dd', seconds / 86400)
     elseif seconds >= 3600 then
         return string.format('%dh', seconds / 3600)
     elseif seconds >= 60 then
         return string.format('%dm', seconds / 60)
-    elseif seconds < 1 then
-        return string.format('%.1f', seconds)
     else
-        return string.format('%d', seconds)
+        return secondsLabel(seconds,db)
     end
 end
 
@@ -146,47 +161,56 @@ function P:OrdinaryTimer(text,left,db)
         text:SetFont(DFUI.Typography.face,db.fontSize,"OUTLINE")
         text.dfSize,text.dfFont=db.fontSize,nil
     end
-    text:SetText(FormatTime(left))
+    text:SetText(FormatTime(left,db))
     text:SetTextColor(GetColor(left))
 end
 
 DFUI:NewMod("Cooldowns", 5, function()
     local all={}
-    local function update(f)
+    local function update(f,now)
         local db=DFUI.tempDB.Cooldowns
         local cd=f.cooldown
         local full=P:SharedTimerStyle()
-        local left=f.start and (f.start+f.duration-GetTime())
+        now=now or GetTime()
+        local finish=f.start and (f.start+f.duration)
+        local left=finish and (finish-now)
+        -- The module gate is evaluated when installing this hook, at login.
         if not left or left<=0 or not db.showText or cd.noCooldownCount
             or cd.pfCooldownText or cd.pfCooldownStyleText==0 or cd.cdText~=f then
             stop(f)
             return
         end
         if full and f.kind~="dfui" then
-            db=full
             local foreign=f.kind=="foreign"
-            if (foreign and not db.foreignText) or (not foreign and not db.blizzardText)
-                or f.duration<db.totalThreshold or (not foreign and f.duration<=1.5) then
+            if (foreign and not full.foreignText) or (not foreign and not full.blizzardText)
+                or f.duration<full.totalThreshold or (not foreign and f.duration<=1.5) then
                 stop(f)
                 return
             end
-            swipe(f,foreign and db.hideForeignSwipe and cd.pfCooldownStyleAnimation==nil)
+            swipe(f,foreign and full.hideForeignSwipe and cd.pfCooldownStyleAnimation==nil)
             local parent=cd:GetParent()
-            local size=foreign and db.foreignSize or db.blizzardSize
-            P:Timer(f.text,left,full,parent:GetHeight(),size)
+            local size=foreign and full.foreignSize or full.blizzardSize
+            P:Timer(f.text,left,full,parent:GetHeight(),size,nil,not foreign and db)
         else
             swipe(f,false)
-            if f.duration<=1.5 or left<(db.minDuration or 1.5) then stop(f) return end
+            -- 按总时长过滤公共冷却和短技能，已显示的数字保留到冷却结束。
+            if f.duration<=1.5 or f.duration<(db.minDuration or 1.5) then stop(f) return end
             P:OrdinaryTimer(f.text,left,db)
+        end
+        -- 最后一秒按结束时间对齐，避免逐帧累积误差跳过 0.1 或到期后残留数字。
+        if left<=1 then
+            f.tick=finish-(tenthsLeft(left)-1)/10
+        else
+            f.tick=math.min(now+.1,finish-(math.ceil(left)-1))
         end
         f:Show()
     end
 
     local function tick()
-        if this.tick and this.tick>GetTime() then return end
-        this.tick=GetTime()+.1
+        local now=GetTime()
+        if this.tick and this.tick>now then return end
         if not this.cooldown:IsShown() then stop(this) return end
-        update(this)
+        update(this,now)
     end
     local function create(cd)
         local parent=cd:GetParent()
@@ -228,7 +252,7 @@ DFUI:NewMod("Cooldowns", 5, function()
         for _,f in ipairs(all) do update(f) end
     end
     P.refreshTimers=refresh
-    DFUI:NewCallbacks("Cooldowns",{showText=refresh,fontSize=refresh,minDuration=refresh,
+    DFUI:NewCallbacks("Cooldowns",{showText=refresh,fontSize=refresh,minDuration=refresh,lastSecondTenths=refresh,
         foreignText=refresh,blizzardText=refresh,foreignSize=refresh,blizzardSize=refresh,
         totalThreshold=refresh,hideForeignSwipe=refresh})
 end)

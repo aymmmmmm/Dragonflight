@@ -21,10 +21,6 @@ DFUI:NewMod("RangeIndicator", 1, function()
         }
     }
 
-    function Setup:KillBlizz()
-        function _G.ActionButton_UpdateHotkeys() end
-    end
-
     local function stopFade(mark)
         if mark.fadeInfo and UIFrameFadeRemoveFrame then
             UIFrameFadeRemoveFrame(mark)
@@ -150,12 +146,7 @@ DFUI:NewMod("RangeIndicator", 1, function()
     -- =================
     -- INIT
     -- =================
-    function Setup:Run()
-        self:KillBlizz()
-        self:RangeIndicator()
-    end
-
-    Setup:Run()
+    Setup:RangeIndicator()
 
     -- =================
     -- CALLBACKS

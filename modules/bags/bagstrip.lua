@@ -370,7 +370,7 @@ end
 function I:HookBagBar(button,id)
     self.hud=self.hud or {}
     self.hud[id]=button
-    -- The hover preference replaces OnEnter/OnLeave, but not OnClick.
+    -- Keep one click handler if a caller needs to restore the hover scripts.
     if not button.dfBagInfo then bindHud(button,id) end
     DFUI.env.HookScript(button,"OnEnter",function()
         if not self:Combined() or not self:Shown() then return end

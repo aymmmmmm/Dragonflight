@@ -194,15 +194,25 @@ local function OnUpdate()
 end
 
 ----------------------------------------------------------------------
--- 注册：key=uiTargetArrow（load 建驱动 frame，OnUpdate 自门控）
+-- 配置或档案切换时即时释放旧箭头，不等下一次轮询。
 ----------------------------------------------------------------------
+local function refresh()
+    if not driver then return end
+    if DFUI.Assist:IsEnabled("uiTargetArrow") and not ShaguPlates then
+        driver:SetScript("OnUpdate",OnUpdate)
+    else
+        driver:SetScript("OnUpdate",nil)
+        HideAll()
+        timer,current,wasEnabled=0,nil,false
+    end
+end
 DFUI.Assist:register({
     key   = "uiTargetArrow",
     title = DFUI.Assist.L["uiTargetArrow"],
     desc  = DFUI.Assist.L["uiTargetArrowDesc"],
     load = function(self)
-        if driver then return end
-        driver = CreateFrame("Frame", "DFUIAssistTargetArrow", UIParent)
-        driver:SetScript("OnUpdate", OnUpdate)
+        if not driver then driver = CreateFrame("Frame", "DFUIAssistTargetArrow", UIParent) end
+        refresh()
     end,
+    refresh = refresh,
 })

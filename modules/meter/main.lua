@@ -2,7 +2,7 @@ local M=DFUI.Meter
 local L=M.L
 local function refresh()
     for _,w in ipairs(M.windows) do M:Draw(w) end
-    M.dirty=false
+    M.dirty,M.threatDirty=false,nil
 end
 function M:Add(saved)
     local id=table.getn(self.windows)+1
@@ -97,11 +97,22 @@ local function resize(w)
 end
 
 function M:Update()
+    if self.leavingWorld then return end
     local now=GetTime()
     if self.resizing then
         if self.resizing.grip:IsVisible() then resize(self.resizing) else self.resizing=nil end
     end
-    if now<(self.nextTick or 0) then return end
+    if now<(self.nextTick or 0) then
+        if self.threatDirty or self.firstQueryAt and now>=self.firstQueryAt then
+            local paint=self.threatDirty
+            -- Validate the live identity again at paint time. Do not advance
+            -- damage/healing statistics or bypass the query interval.
+            if self.rosterDirty and self.received then self:Roster() self.rosterDirty=nil end
+            self:Poll(now)
+            if paint or self.threatDirty then self:DrawThreat() end
+        end
+        return
+    end
     self.nextTick=now+.2
     if self.rosterDirty then self:Roster() self.rosterDirty=nil end
     self:Combat(now)
@@ -117,27 +128,46 @@ function M:Update()
     if self.dirty or self.active then refresh() end
 end
 
+local function rosterChanged(self)
+    self.rosterDirty=true
+    -- A reshuffle may follow a reply in the same frame. Prune departed
+    -- members once before drawing, even if the statistics tick isn't due.
+    if self.received then self.threatDirty=true end
+end
+
 function M:OnEvent(ev,a,b)
+    if self.leavingWorld and ev~="PLAYER_ENTERING_WORLD" then return end
     if self.events[ev] then
         if self.rosterDirty then self:Roster() self.rosterDirty=nil end
         self:Parse(ev,a)
     elseif ev=="CHAT_MSG_ADDON" then self:Reply(b)
     elseif ev=="PLAYER_TARGET_CHANGED" then
-        self:ClearThreat()
-        for _,w in ipairs(self.windows) do if w.cfg.mode=="threat" then self:Draw(w) end end
+        self:ClearThreat(true)
+        -- Clear now. Poll once on the next frame if a live view needs data.
+        self.threatDirty=self:DrawThreat()
+    elseif ev=="UNIT_HEALTH" or ev=="UNIT_FLAGS" then
+        if self.target and (a=="target" or (a and UnitIsUnit(a,"target"))) then
+            self:CheckThreatTarget()
+        end
     elseif ev=="UNIT_NAME_UPDATE" then
+        if a=="target" then self:CheckThreatTarget() end
         if a and (a=="player" or a=="pet" or string.find(a,"^party") or string.find(a,"^raid")) then
-            self.rosterDirty=true
+            rosterChanged(self)
         end
     elseif ev=="PLAYER_DEAD" then self:Record("death",nil,self.player)
     elseif ev=="PLAYER_ENTERING_WORLD" or ev=="PLAYER_LEAVING_WORLD" then
-        self:ClearThreat()
+        self.leavingWorld=ev=="PLAYER_LEAVING_WORLD"
+        self:ClearThreat(true)
+        self:DrawThreat()
         self:Finish(GetTime())
         self.fighting=false
         self.rosterDirty=true
     elseif ev=="PLAYER_REGEN_DISABLED" or ev=="PLAYER_REGEN_ENABLED" then
         self:Combat(GetTime())
-    else self.rosterDirty=true end
+    else
+        rosterChanged(self)
+        if ev=="PARTY_MEMBERS_CHANGED" or ev=="RAID_ROSTER_UPDATE" then self:CheckThreatTarget() end
+    end
 end
 
 function M:Start()
@@ -168,7 +198,7 @@ function M:Start()
     for ev in pairs(self.events) do driver:RegisterEvent(ev) end
     for _,ev in ipairs({"CHAT_MSG_ADDON","PLAYER_DEAD","PLAYER_TARGET_CHANGED","PLAYER_ENTERING_WORLD",
         "PLAYER_LEAVING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UNIT_PET",
-        "PARTY_MEMBERS_CHANGED","RAID_ROSTER_UPDATE","UNIT_NAME_UPDATE"}) do
+        "PARTY_MEMBERS_CHANGED","RAID_ROSTER_UPDATE","UNIT_NAME_UPDATE","UNIT_HEALTH","UNIT_FLAGS"}) do
         driver:RegisterEvent(ev)
     end
     driver:SetScript("OnEvent",function() M:OnEvent(event,arg1,arg2) end)

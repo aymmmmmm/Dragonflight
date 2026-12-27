@@ -21,11 +21,30 @@ local function remember(name,icon)
     C.action,C.icon,C.untilTime=name,icon,GetTime()+.65
 end
 
-function C:Notify()
-    for _,fn in ipairs(self.listeners) do fn() end
+function C:Notify(key)
+    for _,fn in ipairs(self.listeners) do
+        local ok,err=pcall(fn,key)
+        if not ok then DFUI:ReportError("libcast",err) end
+    end
+end
+local tracker=CreateFrame("Frame")
+local nextSweep
+local away,fallenGuid,fallenName
+local function stopSweep()
+    nextSweep,C.overlapUntil=nil,nil
+    tracker:SetScript("OnUpdate",nil)
+end
+local function sweep()
+    local now=GetTime()
+    if now<nextSweep then return end
+    if C.overlapUntil and now>=C.overlapUntil then C.overlapUntil=nil end
+    nextSweep=now+.5
+    for key,v in pairs(C.casts) do if now>=v.finish then C.casts[key]=nil end end
+    if not next(C.casts) then stopSweep() end
 end
 function C:Set(key,name,ms,icon,id,channel,estimated,target,previous)
-    if not key or not name or type(ms)~="number" or ms<=0 then return end
+    if away or not key or not name or type(ms)~="number" or ms<=0 then return end
+    if (key==fallenGuid or key==fallenName) and (U.PendingDeath(self,"player") or UnitIsDeadOrGhost("player")) then return end
     self.serial=self.serial+1
     local start=GetTime()
     local cast={key=key,name=name,start=start,finish=start+ms/1000,icon=icon,id=id,
@@ -35,28 +54,38 @@ function C:Set(key,name,ms,icon,id,channel,estimated,target,previous)
     -- at log time, without consuming the target frame's independent record.
     if type(key)=="string" and string.sub(key,1,2)=="n:" then
         local mob=string.sub(key,3)
+        cast.targetGeneration=U.targetGeneration
         local d=U.platesByName[mob]
         if d and d.name==mob then cast.plate,cast.binding=d,d.serial end
     end
     self.casts[key]=cast
-    self:Notify()
+    if not nextSweep then
+        nextSweep=start+.5
+        tracker:SetScript("OnUpdate",sweep)
+    end
+    self:Notify(key)
 end
 function C:Clear(key,id,serial,start)
     local old=self.casts[key]
     if old and ((serial and serial~=old.serial) or (start and start~=old.start)) then return end
     if old and (not id or old.id==id or old.name==id) then
         self.casts[key]=nil
-        self:Notify()
+        if not next(self.casts) then stopSweep() end
+        self:Notify(key)
     end
 end
 function C:Get(guid,name)
     local cast=guid and self.casts[guid]
-    if not cast and U:Unique(name) then cast=self.casts["n:"..name] end
+    if not cast and name then
+        local estimate=self.casts["n:"..name]
+        if estimate and U:Unique(name) then cast=estimate end
+    end
     if cast and cast.finish>GetTime() then return cast end
 end
 -- A log-only cast can be shown on one button for one binding lifetime.
 -- Losing the button must not cancel the target frame's independent display.
 function C:PlateCast(d)
+    if d.invalid then return end
     local cast=d.guid and self.casts[d.guid]
     if not cast and d.name then
         local key="n:"..d.name
@@ -72,25 +101,46 @@ function C:PlateCast(d)
     end
     if cast and cast.finish>GetTime() then return cast end
 end
+-- Enhanced timing can work even when the matching client spell record
+-- is unavailable. Skip invalid metadata, and try again on the next read.
+function C.SpellInfo(id)
+    if not id or type(SpellInfo)~="function" then return end
+    local ok,name,rank,icon=pcall(SpellInfo,id)
+    if not ok then return end
+    if type(name)~="string" or name=="" then name=nil end
+    if type(rank)=="number" then rank=tostring(rank)
+    elseif type(rank)~="string" then rank=nil end
+    if type(icon)~="string" or icon=="" then icon=nil end
+    return name,rank,icon
+end
 function C:Event(guid,kind,id,ms,serial,start,target)
-    if not guid or guid=="" or not id then return end
+    if not U.GuidValue(guid) or not id then return end
+    target=U.GuidValue(target)
+    local current=self.casts[guid]
+    if (kind=="CAST" or kind=="FAIL") and not serial and not start
+        and current and current.id==id and current.target and target and current.target~=target then
+        -- Same caster and spell, different known recipient. This also applies
+        -- to channels and delayed timer corrections, even after a prior FAIL.
+        local previous=current.previous
+        if kind=="FAIL" and previous and previous.target==target then previous.consumed=true end
+        return
+    end
     if kind=="CAST" and type(ms)=="number" and ms>0 then
         -- A timed CAST can update a matching START. Procs must not replace
         -- the active cast, and a late combat event must not revive one.
-        local old=self.casts[guid]
+        local old=current
         if not old or old.id~=id or old.finish<=GetTime() or (serial and old.serial~=serial)
             or (start and old.start~=start) then return end
         self:Set(guid,old.name,ms,old.icon,id,old.channel,false,old.target,old.previous)
     elseif kind=="START" or kind=="CHANNEL" then
         -- Remember one unresolved START. Never retain a chain of cast objects.
-        local old,previous=self.casts[guid]
+        local old,previous=current
         if kind=="START" and old and not old.channel and old.id==id and old.finish>GetTime() then
             previous={serial=old.serial,start=old.start,target=old.target}
         end
-        local name,_,icon=SpellInfo(id)
-        self:Set(guid,name and name~="" and name or UNKNOWN or "?",ms,icon,id,kind=="CHANNEL",false,target,previous)
+        local name,_,icon=C.SpellInfo(id)
+        self:Set(guid,name or UNKNOWN or "?",ms,icon,id,kind=="CHANNEL",false,target,previous)
     elseif kind=="CAST" or kind=="FAIL" then
-        local current=self.casts[guid]
         local previous=current and current.previous
         if kind=="FAIL" and previous and not previous.consumed and current.id==id then
             -- Five-field SuperWoW FAIL has no cast number. After START A,
@@ -112,21 +162,42 @@ end
 
 -- Share one optional event registration. Aura learning can run independently
 -- of the target and nameplate cast bars.
-local enhanced, consumers=nil,{}
+local enhanced,eventFrame,consumers=nil,nil,{}
 function C:Listen(fn)
     if not SUPERWOW_VERSION or type(SpellInfo)~="function" then return false end
     if enhanced==nil then
-        local f=CreateFrame("Frame")
+        local f=eventFrame or CreateFrame("Frame")
+        eventFrame=f
         local ok,result=pcall(f.RegisterEvent,f,"UNIT_CASTEVENT")
         enhanced=ok and result~=false
         if enhanced then
             f:SetScript("OnEvent",function()
-                for _,listener in ipairs(consumers) do listener(arg1,arg2,arg3,arg4,arg5) end
+                local caster,target,kind,id,ms=U.GuidValue(arg1),U.GuidValue(arg2),arg3,arg4,arg5
+                for _,listener in ipairs(consumers) do
+                    local called,err=pcall(listener,caster,target,kind,id,ms)
+                    if not called then DFUI:ReportError("UNIT_CASTEVENT",err) end
+                end
             end)
         end
     end
-    if enhanced then table.insert(consumers,fn) end
+    if enhanced then
+        for _,listener in ipairs(consumers) do if listener==fn then return true end end
+        table.insert(consumers,fn)
+    end
     return enhanced
+end
+
+local function remove(list,fn)
+    for i,v in ipairs(list) do
+        if v==fn then table.remove(list,i) return true end
+    end
+end
+
+function C:Unlisten(fn)
+    if remove(consumers,fn) and not next(consumers) then
+        eventFrame:UnregisterEvent("UNIT_CASTEVENT")
+        enhanced=nil
+    end
 end
 
 -- Compile FrameXML format strings once. Map positional conversions to semantic indices.
@@ -184,7 +255,11 @@ function C:Log(msg)
     end
 end
 
+-- A bar may drop and reacquire the last subscription many times before
+-- reload. Keep the selected source, but recheck event support on acquisition.
+local castTracking
 N:Login(function()
+    castTracking=not not N:On(34)
     if DFUI.tempDB.Cast and DFUI.tempDB.Cast.enabled then
         local scan=DFUI_Libs.libtipscan:GetScanner("casticon")
         N:Before(_G,"UseAction",function(slot)
@@ -200,12 +275,58 @@ N:Login(function()
             remember(name,GetContainerItemInfo(bag,slot))
         end)
     end
-    if not N:Own(16) and not N:Own(14) then return end
-    local f=CreateFrame("Frame")
+end)
+
+local function observe(guid,target,kind,id,ms)
+    C:Event(guid,kind,id,ms,nil,nil,target)
+end
+local function reset(leaving)
+    away,fallenGuid,fallenName,C.deathHP=leaving,nil,nil,nil
+    C.casts={}
+    stopSweep()
+    C:Notify()
+end
+tracker:SetScript("OnEvent",function()
+    if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LEAVING_WORLD" then
+        reset(event=="PLAYER_LEAVING_WORLD")
+    elseif away then return
+    elseif event=="PLAYER_DEAD" then
+        -- The player can be the target or become it after resurrection.
+        -- Only retire the player's own cast, never a spell targeting them.
+        U.PlayerLife(C,event)
+        fallenGuid=U:Guid("player")
+        local name=UnitName("player")
+        fallenName=name and U:Unique(name) and "n:"..name or nil
+        if fallenGuid then C:Clear(fallenGuid) end
+        if fallenName then C:Clear(fallenName) end
+    elseif event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST" then
+        fallenGuid,fallenName,C.deathHP=nil,nil,nil
+    elseif not C.enhanced or (C.overlapUntil and GetTime()<C.overlapUntil) then C:Log(arg1) end
+end)
+
+-- The target bar and plate renderer share one tracker. Aura and shield
+-- consumers of UNIT_CASTEVENT have a separate lifetime.
+function C:Track(fn,on)
+    if not on then
+        if not remove(self.listeners,fn) or next(self.listeners) then return end
+        tracker:UnregisterAllEvents()
+        self:Unlisten(observe)
+        self.enhanced=nil
+        reset()
+        return
+    end
+    for _,v in ipairs(self.listeners) do if v==fn then return end end
+    table.insert(self.listeners,fn)
+    if self.listeners[2] then return end
+    self.patterns={}
+    local f=tracker
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    C.enhanced=N:On(34) and C:Listen(function(guid,target,kind,id,ms)
-        C:Event(guid,kind,id,ms,nil,nil,target)
-    end)
+    f:RegisterEvent("PLAYER_LEAVING_WORLD")
+    f:RegisterEvent("PLAYER_DEAD")
+    f:RegisterEvent("PLAYER_ALIVE")
+    f:RegisterEvent("PLAYER_UNGHOST")
+    if castTracking==nil then castTracking=not not N:On(34) end
+    C.enhanced=castTracking and N:Own(34) and C:Listen(observe)
     if C.enhanced then
         C:Compile(SPELLINTERRUPTSELFOTHER,1,2,"interrupt")
         C:Compile(SPELLINTERRUPTOTHEROTHER,2,3,"interrupt")
@@ -242,19 +363,7 @@ N:Login(function()
             "CREATURE_VS_CREATURE_DAMAGE",
             "CREATURE_VS_CREATURE_BUFF"}) do f:RegisterEvent("CHAT_MSG_SPELL_"..e) end
     end
-    f:SetScript("OnEvent",function()
-        if event=="PLAYER_ENTERING_WORLD" then C.casts={} C.overlapUntil=nil C:Notify()
-        elseif not C.enhanced or (C.overlapUntil and GetTime()<C.overlapUntil) then C:Log(arg1) end
-    end)
-    local nextSweep=0
-    f:SetScript("OnUpdate",function()
-        local now=GetTime()
-        if now<nextSweep then return end
-        if C.overlapUntil and now>=C.overlapUntil then C.overlapUntil=nil end
-        nextSweep=now+.5
-        for key,v in pairs(C.casts) do if now>=v.finish then C.casts[key]=nil end end
-    end)
-end)
+end
 
 function C:BarColor(channel,full)
     if channel then return .07,.58,.59 end

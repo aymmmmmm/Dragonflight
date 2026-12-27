@@ -152,21 +152,35 @@ end
 -- Recycled buttons can change targets between mouse-down and release.
 -- Keep native/programmatic clicks that did not begin with a mouse press.
 function DFUI.GuardPanelPress(button, identity)
-    local held,dragged
-    HookScript(button,"OnMouseDown",function() held,dragged={identity(button)},nil end)
-    HookScript(button,"OnHide",function() if held then held.cancelled=true end end)
+    local held,last
+    local function capture() return {identity(button)} end
+    local function read()
+        local ok,values=pcall(capture)
+        if ok then return values end
+        DFUI:ReportError("Panel/press",values)
+        return false
+    end
+    HookScript(button,"OnMouseDown",function()
+        if not held then held={} end
+        last=arg1 or "LeftButton"
+        held[last]=false
+        held[last]=read()
+    end)
+    HookScript(button,"OnHide",function()
+        if held then for key in pairs(held) do held[key]=false end end
+    end)
     local function wrap(script)
         local original=button:GetScript(script)
         if not original then return end
         button:SetScript(script,function(...)
-            local press=held
+            local key=arg1 or last or "LeftButton"
+            local press=held and held[key]
             -- A rejected drag may still be followed by a release on this button.
-            held=nil
-            if script=="OnDragStart" then dragged=press~=nil
-            elseif dragged then dragged=nil return end
-            if press then
-                if press.cancelled or not button:IsVisible() then return end
-                local current={identity(button)}
+            if press~=nil then
+                if script=="OnDragStart" then held[key]=false else held[key]=nil end
+                if not press or not button:IsVisible() then return end
+                local current=read()
+                if not current then return end
                 for k,v in pairs(press) do if current[k]~=v then return end end
                 for k,v in pairs(current) do if press[k]~=v then return end end
             end
@@ -187,21 +201,33 @@ function DFUI.GuardUnitPress(button,resolve)
     local function cancel()
         for key in pairs(held) do held[key]=false end
     end
-    HookScript(button,"OnMouseDown",function()
+    local function binding()
         local unit=resolve(button)
         local name=unit and UnitExists(unit) and UnitName(unit)
-        held[arg1]=name and name~="" and {unit=unit,name=name,guid=DFUI_Libs.libunitscan:Guid(unit)} or false
+        if name and name~="" then return unit,name,DFUI_Libs.libunitscan:Guid(unit) end
+    end
+    local function read()
+        local ok,unit,name,guid=pcall(binding)
+        if ok then return unit,name,guid end
+        DFUI:ReportError("Unit/press",unit)
+    end
+    HookScript(button,"OnMouseDown",function()
+        local key=arg1 or "LeftButton"
+        held[key]=false
+        local unit,name,guid=read()
+        if unit then held[key]={unit=unit,name=name,guid=guid} end
     end)
     HookScript(button,"OnHide",cancel)
     button:SetScript("OnClick",function(...)
-        local press=held[arg1]
+        local key=arg1 or "LeftButton"
+        local press=held[key]
         if press~=nil then
-            held[arg1]=nil
-            local unit=resolve(button)
-            if not press or not button:IsVisible() or not unit or unit~=press.unit or not UnitExists(unit)
-                or UnitName(unit)~=press.name or DFUI_Libs.libunitscan:Guid(unit)~=press.guid then
+            held[key]=nil
+            local unit,name,guid
+            if press and button:IsVisible() then unit,name,guid=read() end
+            if not press or not unit or unit~=press.unit or name~=press.name or guid~=press.guid then
                 -- Cancelling a pending spell never acts on the replacement unit.
-                if arg1=="RightButton" and SpellIsTargeting() then SpellStopTargeting() end
+                if key=="RightButton" and SpellIsTargeting() then SpellStopTargeting() end
                 return
             end
         end
@@ -210,26 +236,33 @@ function DFUI.GuardUnitPress(button,resolve)
     return cancel
 end
 
-function hooksecurefunc(name, func, append)
-    if not _G[name] then return end
-
-    DFUI.hooks[tostring(func)] = {}
-    DFUI.hooks[tostring(func)]["old"] = _G[name]
-    DFUI.hooks[tostring(func)]["new"] = func
-
-    if append then
-        DFUI.hooks[tostring(func)]["function"] = function(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)
-            DFUI.hooks[tostring(func)]["old"](a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)
-            DFUI.hooks[tostring(func)]["new"](a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)
-        end
-    else
-        DFUI.hooks[tostring(func)]["function"] = function(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)
-            DFUI.hooks[tostring(func)]["new"](a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)
-            DFUI.hooks[tostring(func)]["old"](a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)
-        end
+-- Lua 5.0 packs varargs with arg.n, including trailing nils. Only protect
+-- the DFUI observer: native errors and the complete return tuple propagate.
+function hooksecurefunc(name, func, append, obj)
+    obj = obj or _G
+    local original = obj[name]
+    if type(original) ~= "function" or type(func) ~= "function" then return end
+    local link = DFUI.hooks[original]
+    append = append and true or false
+    while link do
+        if link.func == func and link.append == append then return end
+        link = DFUI.hooks[link.old]
     end
-
-    _G[name] = DFUI.hooks[tostring(func)]["function"]
+    local function observe(args)
+        local ok, err = pcall(func, unpack(args))
+        if not ok then DFUI:ReportError(name, err) end
+    end
+    local function after(args, ...)
+        observe(args)
+        return unpack(arg)
+    end
+    local function wrapper(...)
+        if append then return after(arg, original(unpack(arg))) end
+        observe(arg)
+        return original(unpack(arg))
+    end
+    DFUI.hooks[wrapper] = {old=original, func=func, append=append}
+    obj[name] = wrapper
 end
 
 function HookAddonOrVariable(addon, func)
@@ -1517,6 +1550,9 @@ end
 --   "real"    — 真实值,可显示绝对数
 --   "percent" — 仅百分比可信,cur=0-100 max=100,UI 应显示百分号
 --   "none"    — 无数据,UI 应隐藏血量
+-- Cache only a slot to try first. Never reuse a result without verifying the
+-- current token pair. The party check keeps priority for subgroup aliases.
+local raidHint={target=false,targettarget=false,mouseover=false}
 local function ResolveToTrueUnit(unit)
     if not UnitExists(unit) then return nil end
     if UnitIsUnit(unit, "player") then return "player" end
@@ -1530,9 +1566,16 @@ local function ResolveToTrueUnit(unit)
         end
     end
     if GetNumRaidMembers and GetNumRaidMembers() > 0 then
+        -- Focus can already supply a roster token. It was checked above
+        -- for existence and higher-priority player/pet/party aliases.
+        if string.find(unit,"^raid[1-9]%d?$") and tonumber(string.sub(unit,5))<=40 then return unit end
+        local last=raidHint[unit]
+        if last and UnitExists(last) and UnitIsUnit(unit,last) then return last end
         for i = 1, 40 do
-            if UnitExists("raid" .. i) and UnitIsUnit(unit, "raid" .. i) then
-                return "raid" .. i
+            local slot="raid" .. i
+            if slot~=last and UnitExists(slot) and UnitIsUnit(unit,slot) then
+                if last~=nil then raidHint[unit]=slot end
+                return slot
             end
         end
     end
@@ -1545,7 +1588,12 @@ function GetUnitRealHealth(unit)
     -- 1. 反向映射到自己/宠物/队友/团友 token → 原生真值
     local trueUnit = ResolveToTrueUnit(unit)
     if trueUnit then
-        return UnitHealth(trueUnit), UnitHealthMax(trueUnit), "real"
+        if trueUnit~="player" and trueUnit~="pet" and UnitIsConnected and not UnitIsConnected(trueUnit) then
+            return 0,0,"none"
+        end
+        local maximum=UnitHealthMax(trueUnit)
+        if not maximum or maximum<=0 then return 0,0,"none" end
+        return UnitHealth(trueUnit), maximum, "real"
     end
 
     -- 2. 原生数据

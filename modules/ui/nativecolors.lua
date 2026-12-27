@@ -46,8 +46,8 @@ local function colorName(unit,parent,name,party)
     end
 end
 local function refresh()
-    colorName("player",PlayerFrame,PlayerFrame.name or PlayerName)
-    colorName("target",TargetFrame,TargetFrame.name or TargetName)
+    colorName("player",PlayerFrame,PlayerFrame and PlayerFrame.name or PlayerName)
+    colorName("target",TargetFrame,TargetFrame and TargetFrame.name or TargetName)
     for i=1,4 do
         local base="PartyMemberFrame"..i
         colorName("party"..i,_G[base],_G[base.."Name"],true)
@@ -130,6 +130,8 @@ local function tint()
     for t,s in pairs(saved) do if not s.used then restore(t,s) end end
 end
 N:Login(function()
+    local colors,ui=DFUI.tempDB.Colors.enabled,DFUI.tempDB.Ui.enabled
+    if not colors and not ui then return end
     local function update()
         refresh()
         for _,m in ipairs({"Player","Target"}) do
@@ -138,12 +140,18 @@ N:Login(function()
         end
     end
     local f=CreateFrame("Frame")
-    for _,e in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PARTY_MEMBERS_CHANGED","UNIT_NAME_UPDATE","ADDON_LOADED","UNIT_DISPLAYPOWER"}) do f:RegisterEvent(e) end
+    f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    if ui then f:RegisterEvent("ADDON_LOADED") end
+    if colors then
+        for _,e in ipairs({"PLAYER_TARGET_CHANGED","PARTY_MEMBERS_CHANGED","UNIT_NAME_UPDATE","UNIT_DISPLAYPOWER"}) do f:RegisterEvent(e) end
+    end
     f:SetScript("OnEvent",function()
-        if event=="ADDON_LOADED" or event=="PLAYER_ENTERING_WORLD" then tint() end
+        if ui and (event=="ADDON_LOADED" or event=="PLAYER_ENTERING_WORLD") then tint() end
+        if not colors then return end
         if event=="UNIT_DISPLAYPOWER" then update() else refresh() end
     end)
-    DFUI:NewCallbacks("Ui",{darkFrames=tint,darkTint=tint})
+    if ui then DFUI:NewCallbacks("Ui",{darkFrames=tint,darkTint=tint}) end
+    if not colors then return end
     DFUI:NewCallbacks("Colors",{statusTextMode=update,unitNameClass=refresh})
     local key="Colors_colorRefresh_changed"
     DFUI.callbacks[key]=DFUI.callbacks[key] or {}

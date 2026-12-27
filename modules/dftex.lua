@@ -224,7 +224,6 @@ local function wm_dumpFrame(name)
     wm_msg("  |cff888888共 "..texCount.." 个 Texture region|r")
 end
 
-SLASH_WMDUMP1 = "/wmdump"
 -- 路径去掉公共前缀 Interface\WorldMap\，只留文件名/子路径，输出更短
 local function wm_short(tex)
     if not tex then return "(纯色)" end
@@ -232,7 +231,7 @@ local function wm_short(tex)
     return s
 end
 
-SlashCmdList["WMDUMP"] = function()
+local function wm_dump()
     local f = WorldMapFrame
     if not f or not f.GetRegions then wm_msg("|cffff6666WorldMapFrame nil|r"); return end
     wm_msg("|cffffcc00[WMDump]|r WorldMapFrame 各 region [图层] 名字 -> 路径(WM\\=Interface\\WorldMap\\)：")
@@ -264,8 +263,7 @@ SlashCmdList["WMDUMP"] = function()
 end
 
 -- /wmsize : 核对地图各层与 DFUI 边框/羊皮纸的真实屏幕矩形（看边框是否贴合地图）
-SLASH_WMSIZE1 = "/wmsize"
-SlashCmdList["WMSIZE"] = function()
+local function wm_size()
     local function sz(name)
         local f = getglobal(name)
         if not f then wm_msg("  |cffff6666" .. name .. " = nil|r"); return end
@@ -287,6 +285,11 @@ SlashCmdList["WMSIZE"] = function()
     sz("DFUI_MapWaypoint")
     sz("DFUI_MapQuestFocus")
 end
+
+DFUI.Tweaks:Login(function()
+    DFUI.Tweaks:RegisterCommand("/wmdump","DFUIWMDUMP",wm_dump,true)
+    DFUI.Tweaks:RegisterCommand("/wmsize","DFUIWMSIZE",wm_size,true)
+end)
 
 -- ============================================================
 -- /dftexfix : TGA 纹理偶发缺图 诊断+止血

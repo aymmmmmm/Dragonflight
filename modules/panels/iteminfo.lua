@@ -293,12 +293,11 @@ end
 
 DFUI.Tweaks:Login(function()
     if IsAddOnLoaded("S_ItemTip") or SlashCmdList["SITEMINSPECT"] then return end
-    _G.SLASH_DFUIITEMINSPECT1="/si"
-    _G.SLASH_DFUIITEMINSPECT2="/siteminspect"
-    SlashCmdList["DFUIITEMINSPECT"]=function(msg)
+    local function inspect(msg)
         if msg=="target" then
             if UnitExists("target") and UnitIsPlayer("target") then InspectUnit("target")
             else DFUI.Inventory:Message("请先选择要观察的玩家") end
         elseif not PaperDollFrame:IsVisible() then ToggleCharacter("PaperDollFrame") end
     end
+    DFUI.Tweaks:RegisterCommand({"/si","/siteminspect"},"DFUIITEMINSPECT",inspect,true)
 end)

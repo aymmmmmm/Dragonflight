@@ -1,6 +1,7 @@
 -- Lua 5.0.3, tests/ui_trainer.lua <locale> <Blizzard_TrainerUI.lua> [UIPanelTemplates.lua] [MoneyFrame.lua] [toc] [metrics.lua]
 local log=print
 DFUI_TEST_TOC=arg[5]
+if arg[4]=="-" then arg[4]=nil end -- TOC-only run with the built-in money fixture
 local f=assert(io.open("tests/ui_interaction.lua","r"))
 local source=f:read("*a")
 f:close()
@@ -198,9 +199,19 @@ end
 -- Exercise both the Blizzard load-on-demand event and a pre-loaded trainer.
 local loader
 if DFUI_TEST_TOC=="Dragonflight-Fix.toc" then
+    local first=table.getn(frames)+1
     run("Trainer")
-    loader=frames[table.getn(frames)]
-    assert(rawget(loader,"ADDON_LOADED")==true and loader:GetScript("OnEvent"))
+    local count=table.getn(frames)
+    run("Trainer")
+    assert(table.getn(frames)==count,"loader duplicated before trainer became available")
+    for index=first,count do
+        local candidate=frames[index]
+        if rawget(candidate,"ADDON_LOADED") then
+            assert(not loader,"duplicate trainer loader")
+            loader=candidate
+        end
+    end
+    assert(loader and loader:GetScript("OnEvent"))
 end
 local frame=dofile("tests/trainer_fixture.lua")
 this=frame

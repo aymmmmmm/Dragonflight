@@ -495,6 +495,7 @@ function P:Edit(r,raw)
         if s.base and s.base.workspace then s.base.workspace:Changed(r.record,previous,t[k]) end
     end
     if r.def.key=="reloadMarker" then s:RefreshPlateButton() end
+    if r.def.key=="castbar" and L.syncCasts then L.syncCasts() end
     if r.def.group==6 and L.refreshTimers then L.refreshTimers() end
     if state.gui then state.gui:Refresh() end
     if s.OnEdit then s:OnEdit("full",r.path) end
@@ -531,6 +532,7 @@ function P:Apply(source,overrides,scene,plan)
     char.config=copy
     state.gui=self.active.gui
     self.active=state
+    if L.syncCasts then L.syncCasts() end
     char.pendingScene,self.sceneUndo=nil,nil
     if DFUI.gui.Settings.base and DFUI.gui.Settings.base.workspace then DFUI.gui.Settings.base.workspace:Invalidate() end
     if state.gui then state.gui:Refresh() end
@@ -612,6 +614,7 @@ function P:Login()
             char.pendingScene=nil
         end
     end
+    if L.syncCasts then L.syncCasts() end
     DFUI.gui.Settings:RefreshPlateButton()
     if SlashCmdList and not SlashCmdList.DFUIPLATES then
         for k,v in pairs(_G) do
@@ -621,4 +624,8 @@ function P:Login()
         SlashCmdList.DFUIPLATES=function() P:Open() end
     end
 end
-N:Login(function() P:Login() end)
+N:Login(function()
+    -- Also remember an inactive renderer when both Ui and Nameplates are off.
+    L:RememberLogin()
+    P:Login()
+end)

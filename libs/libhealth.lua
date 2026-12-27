@@ -30,6 +30,7 @@ local mobdb = {}
 
 -- 当前目标累计状态
 local target    = nil   -- "Name:Level" 索引
+local sampleGUID,sampleName,sampleLevel
 local lastPerc  = 100   -- 最新 UNIT_HEALTH 看到的血量百分比(总跟最新值,供回血检测)
 local commitPerc= 100   -- 上次"提交"伤害时的血量%基线(与 lastPerc 解耦,容忍事件乱序)
 local recentDmg = 0     -- 两次提交之间累加的伤害
@@ -41,13 +42,14 @@ local accPerc   = 0     -- 自切目标累计百分比降(仅计入"看到伤害
 -- 排除:玩家、友方、死尸、玩家控制的单位(宠物等)
 -- ═══════════════════════════════════════════════════════════════
 local function IsValidEstimateTarget(unit)
-    if not UnitExists(unit) then return false end
+    local exists,id=DFUI_Libs.libunitscan.UnitExists(unit)
+    if not exists then return false end
     if not UnitCanAttack("player", unit) then return false end
     if UnitIsDead(unit) then return false end
     if UnitIsFriend("player", unit) then return false end
     if UnitIsPlayer(unit) then return false end   -- 玩家血变化大,不可靠
     if UnitPlayerControlled(unit) then return false end   -- 玩家宠物等受控单位,跳过
-    return true
+    return true,id
 end
 
 -- ═══════════════════════════════════════════════════════════════
@@ -78,15 +80,22 @@ end
 local function ImportFromMH3()
     -- MobHealth3 格式:MH3Cache[key] = maxHP (单一数字)
     if type(GetMH3Cache) ~= "function" then return end
-    local mh3 = GetMH3Cache()
-    if type(mh3) ~= "table" then return end
+    local ok,mh3 = pcall(GetMH3Cache)
+    if not ok or type(mh3) ~= "table" then return end
     for key, maxHP in pairs(mh3) do
         SeedWeak(key, maxHP)
     end
 end
 
+local function estimate(key)
+    local e=mobdb[key]
+    if type(e)=="table" and type(e[1])=="number" and e[1]>0 and type(e[2])=="number" and e[2]>=0 then
+        return e
+    end
+end
+
 local function PerformMigration()
-    if mobdb._ver and mobdb._ver >= DB_VERSION then return end
+    if type(mobdb._ver)=="number" and mobdb._ver >= DB_VERSION then return end
 
     -- 1. 现存条目(v1 残留)一律降级为弱先验(Beast 真值除外)
     for key, entry in pairs(mobdb) do
@@ -100,8 +109,8 @@ local function PerformMigration()
     end
 
     -- 2. 从其他库 cache 导入历史 maxHP(弱先验,不覆盖已存在)
-    if ShaguTweaks_cache then ImportFrom(ShaguTweaks_cache["libhealth"]) end
-    if pfUI_cache then ImportFrom(pfUI_cache["libhealth"]) end
+    if type(ShaguTweaks_cache)=="table" then ImportFrom(ShaguTweaks_cache["libhealth"]) end
+    if type(pfUI_cache)=="table" then ImportFrom(pfUI_cache["libhealth"]) end
     ImportFromMH3()
 
     mobdb._migrated = true
@@ -120,7 +129,7 @@ local function FinalizeCurrentFight()
     local fightEst = math.floor(accDmg / accPerc * 100 + 0.5)   -- round,不是 ceil(抗偏大)
     if fightEst <= 0 then return end
 
-    local e = mobdb[target]
+    local e = estimate(target)
     if e and e[2] and e[2] >= lib.BEAST_CONF then return end     -- 真值不可被估算覆盖
 
     -- 单场权重封顶:回血/自愈怪会让 accPerc 远超 100,不能让一场嘈杂数据以超大权重压过历史先验
@@ -138,7 +147,7 @@ local function FinalizeCurrentFight()
         end
         local newEst  = math.floor((est * conf + fightEst * w) / (conf + w) + 0.5)
         local newConf = math.min(conf + w, lib.CONF_CAP)
-        mobdb[target] = { newEst, newConf, (e[3] or 0) + 1 }
+        mobdb[target] = { newEst, newConf, (tonumber(e[3]) or 0) + 1 }
     end
 end
 
@@ -152,6 +161,10 @@ local function species(unit)
     return (UnitClassification and UnitClassification(unit) or "").."|"..(UnitCreatureType and UnitCreatureType(unit) or "")
 end
 
+local function validDrop(row)
+    return type(row)=="table" and type(row.drop)=="number" and row.drop>0 and row.drop<=100
+        and type(row.maximum)=="number" and row.maximum>0 and type(row.improvements)=="number"
+end
 local function recordDrop(drop,damage)
     if not plateKey or drop<=0 or drop>100 then return end
     local c=DFUI.Plates and DFUI.Plates.active and DFUI.Plates.active.config or DFUI.tempDB and DFUI.tempDB.Nameplates
@@ -162,9 +175,10 @@ local function recordDrop(drop,damage)
         db={version=1}
         mobdb._plates=db
     end
-    local bucket=db[target] or {}
+    local bucket=type(db[target])=="table" and db[target] or {}
     db[target]=bucket
     local row=bucket[plateKey]
+    if not validDrop(row) then row=nil end
     if not row or drop>row.drop then
         bucket[plateKey]={maximum=math.ceil(damage*100/drop),drop=drop,
             improvements=(row and row.improvements or 0)+1}
@@ -175,12 +189,12 @@ function lib:PlateMaximum(unit,name,level,c)
     if not name or not level or level<=0 then return end
     if unit and (UnitIsPlayer(unit) or (UnitPlayerControlled and UnitPlayerControlled(unit))) then return end
     local key=string.format("%s:%d",name,level)
-    local verified=mobdb[key]
+    local verified=estimate(key)
     if unit and verified and verified[2]==self.BEAST_CONF then return verified[1] end
     local db=mobdb._plates
     if not c.estimateHP or type(db)~="table" or db.version~=1 then return end
     local bucket=db[key]
-    if not bucket then return end
+    if type(bucket)~="table" then return end
     local row
     if unit then row=bucket[species(unit)]
     else
@@ -189,18 +203,22 @@ function lib:PlateMaximum(unit,name,level,c)
         variant,row=next(bucket)
         if variant and next(bucket,variant) then return end
     end
-    if row and row.improvements>(c.minImprovements or 4)
+    if validDrop(row) and row.improvements>(c.minImprovements or 4)
         and row.drop/100>(c.minDamageFraction or .05) then return row.maximum end
 end
 
-local function OnTargetChanged()
+local function finishSample()
     FinalizeCurrentFight()
-
     target, plateKey = nil, nil
+    sampleGUID,sampleName,sampleLevel=nil,nil,nil
     recentDmg, accDmg, accPerc = 0, 0, 0
     lastPerc, commitPerc = 100, 100
+end
 
-    if not IsValidEstimateTarget("target") then return end
+local function OnTargetChanged()
+    finishSample()
+    local valid,id=IsValidEstimateTarget("target")
+    if not valid then return end
 
     -- ?? 怪(UnitLevel 返回 -1)不学习:同名不同真实等级会塌进 "Name:-1" 一桶污染估值
     local name, level = UnitName("target"), UnitLevel("target")
@@ -210,15 +228,18 @@ local function OnTargetChanged()
 
     -- Beast Lore / 别的库接管 API:max 不是 100 → 信任原生(真值由 GetUnitRealHealth 分支4直显,无需入库)
     if rawMax ~= 100 then
-        if rawMax > 100 then
+        if type(rawMax)=="number" and rawMax > 100 then
             mobdb[string.format("%s:%d", name, level)] = { rawMax, lib.BEAST_CONF, 999 }
         end
         return
     end
 
+    local hp=UnitHealth("target")
+    if type(hp)~="number" or hp<=0 or hp>100 then return end
     target = string.format("%s:%d", name, level)
-    if not UnitPlayerControlled("target") then plateKey=species("target") end
-    lastPerc = UnitHealth("target") or 100   -- 开局可能 <100%(低血怪),只累加后续掉血,无妨
+    sampleGUID,sampleName,sampleLevel=id,name,level
+    plateKey=species("target")
+    lastPerc = hp   -- 开局可能 <100%(低血怪),只累加后续掉血,无妨
     commitPerc = lastPerc
 end
 
@@ -226,7 +247,7 @@ end
 -- 累加伤害到 recentDmg(UNIT_HEALTH 触发时整合到 accDmg)
 -- ═══════════════════════════════════════════════════════════════
 local function AddDamage(dmg)
-    if target and dmg and dmg > 0 and dmg < 1000000 then
+    if target and type(dmg)=="number" and dmg > 0 and dmg < 1000000 then
         recentDmg = recentDmg + dmg
     end
 end
@@ -234,18 +255,26 @@ end
 -- ═══════════════════════════════════════════════════════════════
 -- UNIT_HEALTH:累加配对窗口(看到伤害的窗口才计),不在此写 DB
 -- ═══════════════════════════════════════════════════════════════
+-- The token may have changed before PLAYER_TARGET_CHANGED. Beast Lore and
+-- external providers can also replace percentages with raw HP mid-fight.
+-- Only the estimator needs this check. Live bars still read every event.
+local function sameSample()
+    if UnitHealthMax("target")~=100 or UnitPlayerControlled("target") then return end
+    local exists,id=DFUI_Libs.libunitscan.UnitExists("target")
+    -- A transformed NPC can keep its GUID while changing the database key.
+    return exists and id==sampleGUID and UnitName("target")==sampleName and UnitLevel("target")==sampleLevel
+end
+
 local function OnTargetHealth()
     if not target then return end
-    local e = mobdb[target]
+    local e = estimate(target)
     if e and e[2] and e[2] >= lib.BEAST_CONF then return end    -- 真值锁定,不再估算
 
     local cur = UnitHealth("target")
-    if not cur then return end
-    if cur == 0 then
-        -- 目标死亡:丢弃 overkill 帧本身,但立即 finalize 本场(不再等切目标),再停累计。
-        -- 这样"打死怪→不切目标直接登出"也不丢数据;后续 PLAYER_TARGET_CHANGED 因 target=nil 不重复合并。
-        FinalizeCurrentFight()
-        target = nil
+    if type(cur)~="number" or cur<=0 or cur>100 or not sameSample() then
+        -- Keep confirmed damage, excluding overkill and any unpaired hit
+        -- at a change of identity or scale. Never commit it a second time.
+        finishSample()
         return
     end
 
@@ -276,16 +305,34 @@ end
 -- 事件分发
 -- ═══════════════════════════════════════════════════════════════
 local frame = CreateFrame("Frame", "DFUI_LibHealthFrame", UIParent)
-frame:RegisterEvent("PLAYER_ENTERING_WORLD")
-frame:RegisterEvent("PLAYER_TARGET_CHANGED")
-frame:RegisterEvent("UNIT_COMBAT")
-frame:RegisterEvent("UNIT_HEALTH")
+local owners={}
+function lib:Start(owner)
+    owners[owner or true]=true
+    if self.started then return end
+    self.started=true
+    frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+    frame:RegisterEvent("PLAYER_TARGET_CHANGED")
+    frame:RegisterEvent("UNIT_COMBAT")
+    frame:RegisterEvent("UNIT_HEALTH")
+    frame:RegisterEvent("UNIT_MAXHEALTH")
+end
+
+function lib:Stop(owner)
+    if not owners[owner] then return end
+    owners[owner]=nil
+    if next(owners) then return end
+    frame:UnregisterAllEvents()
+    self.started,target,plateKey=nil,nil,nil
+    sampleGUID,sampleName,sampleLevel=nil,nil,nil
+end
 
 frame:SetScript("OnEvent", function()
     if event == "PLAYER_ENTERING_WORLD" then
-        DFUI_HealthDB = DFUI_HealthDB or {}
+        if type(DFUI_HealthDB)~="table" then DFUI_HealthDB={} end
+        target=nil
         mobdb = DFUI_HealthDB
         PerformMigration()
+        OnTargetChanged()
         return
     end
 
@@ -304,6 +351,11 @@ frame:SetScript("OnEvent", function()
     if event == "UNIT_HEALTH" and arg1 == "target" then
         OnTargetHealth()
         return
+    end
+
+    -- A source change need not produce a matching current-health event.
+    if event=="UNIT_MAXHEALTH" and arg1=="target" and target and not sameSample() then
+        finishSample()
     end
 end)
 
@@ -327,7 +379,7 @@ function lib:GetUnitHealth(unit)
     local name, level = UnitName(unit), UnitLevel(unit)
     if not name or not level or level <= 0 then return cur, max, false end   -- ?? 怪不给绝对值,回退%
 
-    local entry = mobdb[string.format("%s:%d", name, level)]
+    local entry = estimate(string.format("%s:%d", name, level))
     if entry and entry[1] and entry[2] and entry[2] >= self.REQ_CONF then
         return math.ceil(entry[1] / 100 * cur), entry[1], true
     end

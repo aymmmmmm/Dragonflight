@@ -166,10 +166,11 @@ do
 end
 
 for i=0,3 do
-    CreateFrame("Button","CharacterBag"..i.."Slot")
+    CreateFrame("Button","CharacterBag"..i.."Slot").isBag=1
     CreateFrame("Texture","CharacterBag"..i.."SlotIconTexture")
 end
 CreateFrame("Button","MainMenuBarBackpackButton")
+CreateFrame("Texture","MainMenuBarBackpackButtonIconTexture")
 CreateFrame("Texture","MainMenuBarBackpackButtonNormalTexture")
 CreateFrame("Button","KeyRingButton")
 SetItemButtonTexture=noop
@@ -178,7 +179,39 @@ ContainerIDToInventoryID=function(i) return i end
 GetInventoryItemTexture=function(_,i) if i<4 then return "bag"..i end end
 DFUI.Inventory.Init=noop
 DFUI.Inventory.Active=function() return true end
-DFUI.Inventory.HookBagBar=noop
+local bagBarHooks,enters,leaves=0,0,0
+DFUI.Inventory.HookBagBar=function(_,button)
+    bagBarHooks=bagBarHooks+1
+    DFUI.env.HookScript(button,"OnEnter",noop)
+    DFUI.env.HookScript(button,"OnLeave",noop)
+end
+local slot=CharacterBag0Slot
+slot:SetScript("OnEnter",function() enters=enters+1 end)
+slot:SetScript("OnLeave",function() leaves=leaves+1 end)
+local function quantity(button)
+    local label=CreateFrame("FontString",button:GetName().."Count")
+    function label:SetDrawLayer(layer) self.layer=layer end
+    function label:SetText(text) self.value=text end
+    return label
+end
+local own=quantity(slot)
+local other=CreateFrame("Button","PeerSlot")
+other.isBag=1
+local peer=quantity(other)
+local bank=CreateFrame("Button","BankFrameBag1")
+bank.isBag=1
+local bankCount=quantity(bank)
+local stock
+if arg[2]=="item-button" then
+    dofile(assert(arg[3]))
+    stock=assert(SetItemButtonCount)
+end
+if arg[4]=="external" then Bagshui={} end
+local function original(button,n)
+    if stock then stock(button,n) end
+    return button,nil,n
+end
+SetItemButtonCount=original
 SetPortraitToTexture=nil
 loadModule("Bags")
 fireEvent("PLAYER_ENTERING_WORLD")
@@ -201,3 +234,51 @@ refresh()
 assert(calls==3 and pic.w==22 and pic.h==22 and pic.uv[1]==0 and pic.uv[2]==1)
 assert(CharacterBag0Slot.Border.uv[1]==295/512)
 log("PASS bags: missing and throwing masks, keyring, empty slot, recovery and border")
+-- A bank or third-party bag slot also has isBag. Its count belongs to its
+-- own renderer. The native count routine also accepts a missing button.
+local failures={}
+local function check(ok,msg)
+    if not ok then table.insert(failures,msg) end
+end
+check(SetItemButtonCount==original,"replaced global count function")
+check(pcall(SetItemButtonCount,nil,2),"nil button")
+local b,middle,n=SetItemButtonCount(other,1)
+check(b==other and middle==nil and n==1,"lost provider return tuple")
+SetItemButtonCount(bank,2)
+SetItemButtonCount(slot,2)
+check(not peer.layer and not bankCount.layer,"foreign count layer")
+check(own.layer=="ARTWORK","bag bar count layer")
+if stock then
+    assert(own.value==2 and peer.value==1 and bankCount.value==2)
+    SetItemButtonCount(slot,1000) assert(own.value=="*")
+    SetItemButtonCount(slot,nil) assert(not own:IsShown())
+end
+local fade=registered.Bags.hoverShow
+local fadeIns=0
+UIFrameFadeIn=function(b) if b==MainMenuBarBackpackButton then fadeIns=fadeIns+1 end end
+UIFrameFadeOut=noop
+local function hover()
+    this=slot
+    local enter,leave=slot:GetScript("OnEnter"),slot:GetScript("OnLeave")
+    if enter then enter() end
+    if leave then leave() end
+end
+fade(false)
+local previous=slot:GetScript("OnEnter")
+hover()
+fade(true) hover()
+fade(false)
+check(slot:GetScript("OnEnter")==previous,"hover did not restore prior script")
+fade(true)
+local wrapped,extra=slot:GetScript("OnEnter"),0
+local function later() extra=extra+1 wrapped() end
+slot:SetScript("OnEnter",later)
+fade(false) hover()
+fade(true) hover()
+fade(false) hover()
+check(enters==5 and leaves==5,"original hover callbacks lost or repeated")
+check(extra==3 and slot:GetScript("OnEnter")==later,"later addon replaced")
+check(fadeIns==2,"stale or repeated fade")
+check(bagBarHooks==(Bagshui and 0 or 5),"stacked or unexpected inventory hooks")
+assert(not failures[1],table.concat(failures,", "))
+log("PASS bags: local counts, native and third-party scripts, repeated hover settings")

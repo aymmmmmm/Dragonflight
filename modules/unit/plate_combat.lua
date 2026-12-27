@@ -10,7 +10,7 @@ local function combatState(d,c)
     local casting=(c.combatBorder or c.combatBar) and c.stateCasting and C:PlateCast(d)
     if casting and not c.attackMarker then return "castingColor" end
     local victim=unit.."target"
-    local exists,victimGuid=UnitExists(victim)
+    local exists,victimGuid=DFUI_Libs.libunitscan.UnitExists(victim)
     if exists then
         local me=UnitIsUnit(victim,"player")
         if c.attackMarker and d.guid==unit and not d.dead and (d.kind=="ENEMY_NPC" or d.kind=="ENEMY_PLAYER")

@@ -22,11 +22,12 @@ end
 -- Snapshots are replaced atomically. Index each once and let old indices expire.
 local indexes=setmetatable({},{__mode="k"})
 local function count(snap,id)
-    if not snap or not snap.slots then return 0 end
+    if type(snap)~="table" or type(snap.slots)~="table" then return 0 end
     if not indexes[snap] then
         local counts={}
         for _,s in ipairs(snap.slots) do
-            if s.id then
+            if type(s)=="table" and (type(s.id)=="number" or type(s.id)=="string")
+                and type(s.count)=="number" and s.count>0 then
                 local code=tostring(s.id)
                 counts[code]=(counts[code] or 0)+s.count
             end
@@ -37,13 +38,15 @@ local function count(snap,id)
 end
 
 local function stock(t,id)
-    if not DFUI_InventoryDB or not I:Option("rememberStock") then return end
+    if type(DFUI_InventoryDB)~="table" or not I:Option("rememberStock") then return end
     local total,rows=0,{}
     for key,owner in pairs(DFUI_InventoryDB) do
-        local bags,bank=count(owner.bags,id),count(owner.bank,id)
-        if bags+bank>0 then
-            total=total+bags+bank
-            table.insert(rows,key)
+        if type(key)=="string" and type(owner)=="table" then
+            local n=count(owner.bags,id)+count(owner.bank,id)
+            if n>0 then
+                total=total+n
+                table.insert(rows,key)
+            end
         end
     end
     if total==0 then return end
@@ -157,8 +160,10 @@ local function watchExternalBags()
         f:Hide()
         if not on("stockDetails") or not I:Option("rememberStock") or I:Active() then return end
         local key=I:CharacterKey()
+        local owner=I:SavedOwner(key)
+        if owner==false then return end
         _G.DFUI_InventoryDB=DFUI_InventoryDB or {}
-        local owner=DFUI_InventoryDB[key] or {}
+        owner=owner or {}
         DFUI_InventoryDB[key]=owner
         if CursorHasItem() or not save(owner,"bags") or (bank and not save(owner,"bank")) then
             retries=retries+1
@@ -170,6 +175,7 @@ local function watchExternalBags()
 end
 
 DFUI.Tweaks:Login(function()
+    if not DFUI.tempDB.Items.enabled then return end
     -- Leave legacy tooltip lines alone on characters that have not switched yet.
     T.externalTips=IsAddOnLoaded and IsAddOnLoaded("S_ItemTip")
     if GameTooltip and not T.externalTips then

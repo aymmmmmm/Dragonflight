@@ -352,6 +352,7 @@ if I.mode then I:Close() end
 
 UnitPowerType=function() return 0 end
 UnitHealth=function() return 1 end
+UnitIsDeadOrGhost=function() return false end
 UnitHealthMax,UnitMana,UnitManaMax=UnitHealth,UnitHealth,UnitHealth
 local create=CreateFrame
 CreateFrame=function(kind,name,parent)

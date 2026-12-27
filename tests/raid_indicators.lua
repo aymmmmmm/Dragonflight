@@ -128,7 +128,9 @@ local function yes() return true end
 UnitIsConnected=yes
 UnitIsDeadOrGhost=noop
 UnitDebuff=function(_,i) if types[i] then return "tex",1,types[i] end end
-DFUI.Tweaks.On=yes
+-- Exercise the same live switches as an installed raid frame, including a
+-- pending shutdown. Stubbing the master option would mask lost indicators.
+assert(db.enabled and db.dispel and db.buffs)
 db.buffLayout="完整优先"
 for class,order in pairs(expected) do
     UnitClass=function() return class,class end
@@ -150,5 +152,18 @@ for class,order in pairs(expected) do
         local rgb=colors[string.sub(order,i,i)]
         assert(icon.visible and icon.parent==layer and icon.r==rgb[1] and icon.g==rgb[2] and icon.b==rgb[3])
     end
+    DFUI:SetTempDBNoCallback("Raid","enabled",false)
+    raid:Auras(b)
+    assert(b.indicatorPlan.count==(class=="ROGUE" and 0 or 6))
+    for _,icon in ipairs(b.dispels) do assert(icon.visible) end
+    db.buffs,db.dispel=false,false
+    raid:Auras(b)
+    assert(b.indicatorPlan.count==0)
+    for _,icon in ipairs(b.dispels) do assert(not icon.visible) end
+    db.buffs,db.dispel=true,true
+    raid:Auras(b)
+    assert(b.indicatorPlan.count==(class=="ROGUE" and 0 or 6))
+    for _,icon in ipairs(b.dispels) do assert(icon.visible) end
+    DFUI:SetTempDBNoCallback("Raid","enabled",true)
 end
 log("PASS nine class filters, first-seen dispel colors, above-text layer and mouse passthrough")

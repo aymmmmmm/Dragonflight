@@ -1,6 +1,7 @@
 """Rebuild bundled 1.12 tables from sibling MIT sources. No network or client files."""
 from pathlib import Path
 import re, json, shutil, hashlib
+from native_icons import ICONS, OVERRIDES
 
 root = Path(__file__).resolve().parents[1]
 base = root.parent / 'ShaguTweaks'
@@ -25,6 +26,17 @@ for lang in ['enUS','zhCN']:
         if key=='debuffs' and lang=='enUS':
             continue
         data+='DFUI_Libs.'+key+' = '+t+'\n'
+    # Preserve local textures while still comparing every upstream duration,
+    # interrupt, judgement and class. Require the expected old icon.
+    for name, old, new in OVERRIDES[lang]:
+        pattern = rf"(\['{re.escape(name)}'\]=\{{t=\d+,icon=)'{re.escape(old)}'"
+        data, count = re.subn(pattern, lambda m: m[1]+repr(new), data)
+        if count != 1:
+            raise ValueError(f"Review icon override for {lang} {name}")
+    data += '\n-- 仅用于查找图标，不能将瞬发技能加入施法时间表。\nDFUI_Libs.combatIcons = {\n'
+    for name, icon in ICONS[lang].items():
+        data += f'  [{json.dumps(name, ensure_ascii=False)}]={json.dumps(icon)},\n'
+    data += '}\n'
     output('data/casts_'+lang+'.lua',data)
     print(lang,data.count('t='))
 for name in ('circleparty.tga','circleraid.tga'):
@@ -123,6 +135,7 @@ for cls,icons in entries:
 output('data/raidbuffs.lua',data+'}\n')
 
 sources=[base/'locales'/('locales_'+lang+'.lua') for lang in ('enUS','zhCN')]
+sources.append(root/'tests/native_icons.py')
 sources+=[base/'mods/vendor-values.lua',base/'mods/turtle-wow.lua',base/'img/circleparty.tga',base/'img/circleraid.tga',
           extras/'mods/worldmap-reveal.lua',extras/'mods/raid-buff-indicators.lua']
 report="""# 原生数据核对
@@ -137,7 +150,7 @@ for f in sources:
 report+="""
 | 产物 | 核对结果 |
 |---|---|
-| data/casts_enUS.lua、casts_zhCN.lua | 英文 1,265 行、中文 1,244 行施法数据。另取打断、职业、审判和中文减益表 |
+| data/casts_enUS.lua、casts_zhCN.lua | 英文 1,265 行、中文 1,244 行施法数据。另取打断、职业、审判和中文减益表。保留本地 6 个英文、10 个中文图标修正与两种语言各 77 项独立图标映射 |
 | data/vendor.lua | 普通端 13,994 个 ID，正价 13,803 个。乌龟服 17,703 个 ID，正价 17,316 个。各源内部没有异价重复，两源交集有 306 个 ID 价格不同，运行时只选一套 |
 | data/overlays.lua | 普通端 41 张地图、525 项，保留两处位置勘误。乌龟服按 patch-9 的 WorldMapArea.dbc 和 WorldMapOverlay.dbc 生成 53 张地图、707 项 |
 | data/raidbuffs.lua | 按 Extras 的八个职业清单提取图标并按原顺序去重 |

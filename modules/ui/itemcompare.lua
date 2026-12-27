@@ -189,13 +189,9 @@ DFUI:NewMod("ItemCompare",5,function()
         ["zhCN"] = { INVTYPE_WAND = "\233\173\148\230\157\150", INVTYPE_THROWN = "\230\138\149\230\142\183\230\173\166\229\153\168", INVTYPE_GUN = "\230\158\170\230\162\176", INVTYPE_CROSSBOW = "\229\188\169", INVTYPE_PROJECTILE = "\229\188\185\232\141\175" },
     }
     local extras = localeExtras[GetLocale()] or localeExtras["enUS"]
-    for key, value in pairs(extras) do
-        if not _G[key] then setglobal(key, value) end
-    end
-
     local slots,types={},{}
     for kind,id in pairs(E.equipSlot) do
-        local text=_G[kind]
+        local text=_G[kind] or extras[kind]
         if text then slots[text],types[text]=id,kind end
     end
     for k,v in pairs(extras) do slots[_G[k] or v]=k=="INVTYPE_PROJECTILE" and 0 or 18 end

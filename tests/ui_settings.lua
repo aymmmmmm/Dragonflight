@@ -1645,6 +1645,8 @@ local function previewTests()
         db.Items.itemDetails=false
         S:OnEdit("Items","itemDetails")
         assert(not hasText("物品 ID") and hasText("单件售价"))
+        local previousTenths=db.Cooldowns.lastSecondTenths
+        db.Cooldowns.lastSecondTenths=false
         choose("Cooldowns.showText")
         assert(P.kind=="Cooldown" and P.hitCount==8)
         click(2)
@@ -1666,8 +1668,14 @@ local function previewTests()
         click(8)
         arg1=.25 fire(P.canvas,"OnUpdate")
         assert(P.coolTime==5,"fold dropped fractional cooldown progress")
-        arg1=8 fire(P.canvas,"OnUpdate")
+        arg1=4.25 fire(P.canvas,"OnUpdate")
+        assert(P.coolTime==1 and hasText("剩余 1 秒"))
+        db.Cooldowns.lastSecondTenths=true
+        arg1=.25 fire(P.canvas,"OnUpdate")
+        assert(P.coolTime==.5 and hasText("0.5") and hasText("剩余 0.5 秒"))
+        arg1=.5 fire(P.canvas,"OnUpdate")
         assert(P.mode==3 and not P.coolPlaying and hasText("冷却结束"))
+        db.Cooldowns.lastSecondTenths=previousTenths
         choose("RangeIndicator.indicatorAlpha")
         assert(P.kind=="Cooldown" and P.mode==2)
         do
@@ -3415,7 +3423,7 @@ local function publicEntryTests()
     toggles("Map","showTopPanel","headerBelow")
     toggles("Map","mapTime","timeSize timeX timeY timeFormat12h")
     toggles("Ui","lowHpWarn","lowHpThreshold")
-    toggles("Cooldowns","showText","fontSize minDuration")
+    toggles("Cooldowns","showText","fontSize minDuration lastSecondTenths")
     toggles("WorldMap","reveal","markers")
     local mode=DFUI.tempDB.Auras.buffBarMode
     for _,v in ipairs({"Disabled","Default","Buff Bar"}) do
@@ -3458,6 +3466,7 @@ local function publicEntryTests()
     has("自动出售","Assist.autoSell")
     has("伤害统计","Meter.enabled")
     has("最小显示时长","Cooldowns.minDuration")
+    has("冷却小数","Cooldowns.lastSecondTenths")
     has("自动切换姿态","Assist.autoStance")
     assert(S.entries["Ui.showPlates"].tab==9)
     assert(S.entries["Chat.timestampFormat"].group==S.entries["Chat.chatTimestamps"].group)

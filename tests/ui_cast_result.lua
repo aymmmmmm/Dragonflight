@@ -23,8 +23,32 @@ function CreateFrame(kind,name,parent,template)
  return f
 end
 CastingBarFrame=CreateFrame("Frame")
+local restored=0
+do
+ local function original()
+  assert(this==CastingBarFrame)
+  restored=restored+1
+ end
+ CastingBarFrame:SetScript("OnEvent",original)
+ CastingBarFrame:SetScript("OnUpdate",original)
+ CastingBarFrame:Show()
+ local function verify()
+  assert(CastingBarFrame:IsShown() and CastingBarFrame:GetScript("OnEvent")==original
+      and CastingBarFrame:GetScript("OnUpdate")==original,"failed construction took over the native bar")
+  assert(not DFUI.castbar and DFUICastbar and not DFUICastbar:IsShown())
+  assert(not DFUICastbar:GetScript("OnEvent") and not DFUICastbar:GetScript("OnUpdate"))
+ end
+ local old=DFUI.tempDB.Cast.castColor
+ DFUI.tempDB.Cast.castColor=nil
+ assert(not pcall(run,"Cast"))
+ verify()
+ DFUI.tempDB.Cast.castColor=old
+ assert(not DFUI.callbacks.Cast_castColor_changed)
+ log("PASS: failed cast initialization retains native events, hides custom frame and rolls back settings")
+end
 run("Cast")
 local f=DFUI.castbar
+assert(not CastingBarFrame:IsShown() and not CastingBarFrame:GetScript("OnEvent") and not CastingBarFrame:GetScript("OnUpdate"))
 assert(flash)
 for _,dir in ipairs({"left","right","center"}) do
  DFUI:SetTempDB("Cast","setFillDirection",dir)
@@ -35,6 +59,7 @@ for _,dir in ipairs({"left","right","center"}) do
   fire(f,"OnEvent","Test",3000,"SPELLCAST_START")
   fire(f,"OnEvent",nil,nil,ev)
   assert(f.bar.tint[1]==1 and f.bar.tint[2]==0)
+  fire(f,"OnEvent",500,nil,"SPELLCAST_DELAYED")
   fire(f,"OnEvent",nil,nil,"SPELLCAST_STOP")
   assert(f.bar.tint[2]==0 and not flash:IsShown(),"late STOP replaced failure with a success flash")
   fire(f,"OnEvent",3000,"Test","SPELLCAST_CHANNEL_START")
@@ -44,3 +69,15 @@ for _,dir in ipairs({"left","right","center"}) do
  end
 end
 log("PASS: cast result, interrupted, failed, duplicate stop, channel and flash reset")
+local errors=0
+geterrorhandler=function() return function(msg)
+ assert(string.find(msg,"icon fault",1,true))
+ errors=errors+1
+end end
+DFUI_Libs.libcast.PlayerTexture=function() error("icon fault") end
+fire(f,"OnEvent","Test",3000,"SPELLCAST_START")
+assert(restored==1 and errors==1 and not DFUI.castbar and not f:IsShown())
+assert(not f:GetScript("OnUpdate") and not f:GetScript("OnEvent") and CastingBarFrame:GetScript("OnUpdate"))
+fire(CastingBarFrame,"OnEvent","Other",2000,"SPELLCAST_START")
+assert(restored==2)
+log("PASS: live cast failure restored the native bar, delivered current event and next cast")

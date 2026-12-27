@@ -239,27 +239,59 @@ end)
 -- 放弃任务
 ---------------------------------------------------------------------------
 case("13 放弃带任务物品的任务时列出物品",function()
-    local part=source("modules/map/questsidebar.lua","    local function perform(action,q,goal)","        side:ClearInteraction()")
-    local perform=assert(loadstring([[
-        local side={byID={},Schedule=function() end}
-        local function valid() return true end
-        local function selectEntry() return true end
-        local function canAbandon() return true end
-        ]]..part.."\nend\nreturn perform"))()
-    local items,shown
+    -- 从已加载的追踪菜单进入，走地图共用的真实选中、身份核对和确认逻辑。
+    local N=DFUI.Tweaks
+    local q={name="失落的护符",index=1,level=20}
+    local selected=1
+    local old=pfQuest
+    pfQuest=nil
+    function IsQuestWatched(i) return i==1 or i==2 end
+    function GetNumQuestLogEntries() return 2 end
+    function GetQuestLogTitle(i) return i==1 and q.name or "其他任务",20 end
+    function GetQuestLogSelection() return selected end
+    function SelectQuestLogEntry() end
+    local items,shown,prepared
     local texts={ABANDON_QUEST="放弃“%s”？",ABANDON_QUEST_WITH_ITEMS="放弃“%s”？将会摧毁：%s"}
-    SetAbandonQuest=noop
+    SetAbandonQuest=function() prepared=true end
     GetAbandonQuestName=function() return "失落的护符" end
     StaticPopup_Show=function(which,a,b) shown=string.format(texts[which],a,b) end
     GetAbandonQuestItems=function() return items end
-    perform("abandon",{name="失落的护符",index=1})
+    N:TrackerAction("abandon",{name="其他任务",index=2})
+    assert(not prepared and not shown,"选中项未切换时仍放弃了原任务")
+    N:TrackerAction("abandon",q)
+    assert(prepared)
     same(shown,"放弃“失落的护符”？")
     items="破损的护符"
-    perform("abandon",{name="失落的护符",index=1})
+    N:TrackerAction("abandon",q)
     same(shown,"放弃“失落的护符”？将会摧毁：破损的护符")
     GetAbandonQuestItems=nil
-    perform("abandon",{name="失落的护符",index=1})
+    N:TrackerAction("abandon",q)
     same(shown,"放弃“失落的护符”？")
+    prepared,shown=nil,nil
+    local function reindex() pfQuest={questlog={[42]={qlogid=1,title=q.name}}} end
+    reindex()
+    N:TrackerAction("abandon",q)
+    assert(not prepared and not shown,"追踪菜单打开后身份已变化")
+    selected,pfQuest=2,nil
+    function SelectQuestLogEntry(i) selected=i reindex() end
+    N:TrackerAction("abandon",q)
+    assert(selected==1 and not prepared and not shown,"切换任务期间身份已变化")
+    q.id=42
+    N:TrackerAction("abandon",q)
+    assert(prepared and shown,"刷新任务身份后未恢复")
+    local count,pushable,push=GetNumPartyMembers,GetQuestLogPushable,QuestLogPushQuest
+    local shared=0
+    function GetNumPartyMembers() return 1 end
+    function GetQuestLogPushable() return true end
+    function QuestLogPushQuest() shared=shared+1 end
+    q.id=nil
+    N:TrackerAction("share",q)
+    assert(shared==0,"旧任务菜单仍能共享新任务")
+    q.id=42
+    N:TrackerAction("share",q)
+    assert(shared==1)
+    GetNumPartyMembers,GetQuestLogPushable,QuestLogPushQuest=count,pushable,push
+    pfQuest=old
 end)
 
 ---------------------------------------------------------------------------

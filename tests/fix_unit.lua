@@ -87,8 +87,14 @@ DFUI.tempDB.Auras.targetBuffs=true
 DFUI.tempDB.Auras.targetShowBuffTimer=true
 created={}
 run("Auras")
-local events=find("UNIT_AURA","PLAYER_TARGET_CHANGED","PARTY_MEMBER_ENABLE")
-local target=assert(upvalue(events:GetScript("OnEvent"),"unitData")).target
+local events=DFUI_Libs.libdebuff
+local target=assert(upvalue(events.onAuraUpdate,"unitData")).target
+-- Layout's child regions bypass the CreateFrame override above. Record their
+-- textures too so a shown but stale icon cannot pass these event checks.
+for _,b in ipairs(target.buffs) do
+    function b.icon:SetTexture(path) self.texture=path end
+    function b.icon:GetTexture() return self.texture end
+end
 local cleaner,snapshots
 for _,f in ipairs(created) do
     local fn=f:GetScript("OnUpdate")
@@ -143,6 +149,166 @@ check("3 原生小队增益刷新已停用",function()
     RefreshBuffs(nil,0,"targettarget")
     RefreshBuffs(nil,0,"partypet1")
     assert(nativeRefresh==2,"其他单位的原生减益不再刷新")
+end)
+
+check("同图标的两种增益不互借时长",function()
+    spells[51]={"Power Word: Fortitude",spells[50][2]}
+    guid.target,auras.Dual="Dual",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    auras.Dual={50,51}
+    send(events,"UNIT_AURA","target")
+    local a,b=target.buffs[1],target.buffs[2]
+    assert(a:IsShown() and b:IsShown())
+    assert(not a.timerStart and not b.timerStart,"ambiguous timers "..tostring(a.timerDuration).." / "..tostring(b.timerDuration))
+    auras.Dual={50}
+    send(events,"UNIT_AURA","target")
+    assert(a.timerDuration==5 and not b:IsShown(),"remaining effect not identified")
+end)
+check("增益消失后同一法术重施，按重施时间计算",function()
+    guid.target,auras.Recast="Recast",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    auras.Recast={50}
+    send(events,"UNIT_AURA","target")
+    local a=target.buffs[1]
+    assert(a.timerStart==now and a.timerDuration==5)
+    now=now+2
+    auras.Recast={}
+    send(events,"UNIT_AURA","target")
+    assert(not a.timerStart and not a:IsShown())
+    auras.Recast={50}
+    send(events,"UNIT_AURA","target")
+    assert(a.timerStart==now and a.timerDuration==5,"old expiry reused")
+end)
+check("换区后不复用相同标识的旧时长",function()
+    guid.target,auras.Zone="Zone",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    auras.Zone={50}
+    send(events,"UNIT_AURA","target")
+    local a=target.buffs[1]
+    assert(a.timerDuration==5)
+    send(find("PLAYER_LEAVING_WORLD","PLAYER_AURAS_CHANGED"),"PLAYER_LEAVING_WORLD")
+    now=now+1
+    send(events,"PLAYER_ENTERING_WORLD")
+    assert(a:IsShown() and not a.timerStart and not a.timer:IsShown(),"previous world timer")
+end)
+for i,key in ipairs({"SpellInfo","GetUnitField","GetSpellRecField","GetSpellIconTexture"}) do
+    check("可选接口失效时图标仍服从原生光环 "..key,function()
+        local original=_G[key]
+        local id=60+i
+        spells[id]={"Shield Block","Icons\\More"..i}
+        guid.target="Fault"..i
+        auras[guid.target]={}
+        send(events,"PLAYER_TARGET_CHANGED")
+        _G[key]=function() error("extension unavailable") end
+        auras[guid.target]={id}
+        send(events,"UNIT_AURA","target")
+        local a=target.buffs[1]
+        local ok=a:IsShown() and a.icon:GetTexture()==spells[id][2]
+        auras[guid.target]={}
+        send(events,"UNIT_AURA","target")
+        _G[key]=original
+        assert(ok and not a:IsShown() and not a.timerStart,"lost native addition/removal")
+        send(events,"UNIT_AURA","target")
+        auras[guid.target]={id}
+        send(events,"UNIT_AURA","target")
+        assert(a.timerDuration==5,"extension did not recover")
+    end)
+end
+check("字段接口恢复时不为已存在的增益补满倒计时",function()
+    local original=GetUnitField
+    guid.target,auras.Fields="Fields",{50}
+    GetUnitField=function() return nil end
+    send(events,"PLAYER_TARGET_CHANGED")
+    GetUnitField=original
+    send(events,"UNIT_AURA","target")
+    local a=target.buffs[1]
+    assert(a:IsShown() and not a.timerDuration,"existing effect became brand-new")
+end)
+check("护盾的法术 ID 与等级接口可选",function()
+    local lib=DFUI_Libs.libabsorb
+    local buff,info=GetPlayerBuffID,SpellInfo
+    GetPlayerBuffID=function() error("no id") end
+    SpellInfo=function() error("no rank") end
+    local ok,v=pcall(lib.AuraSpellID,lib,0)
+    local ok2,w=pcall(lib.SpellRankNum,lib,50)
+    GetPlayerBuffID=function() return 50 end
+    SpellInfo=function() return "Shield","Rank 7" end
+    local valid=lib:AuraSpellID(0)==50 and lib:SpellRankNum(50)==7
+    GetPlayerBuffID,SpellInfo=buff,info
+    assert(ok and not v and ok2 and not w and valid,"broken shield metadata")
+end)
+
+check("只有材质与提示时，切回目标重施也使用新时长",function()
+    local oldField,original=GetUnitField,DFUI_Libs.libtipscan.GetScanner
+    GetUnitField=nil
+    DFUI_Libs.libtipscan.GetScanner=function(self,key)
+        if key=="aura_snap" or key=="aura_timer" then
+            return {SetUnitBuff=function() end,GetLine=function() return "Shield Block" end}
+        end
+        return original(self,key)
+    end
+    local a=target.buffs[1]
+    guid.target,auras.Only="Only",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    auras.Only={50}
+    send(events,"UNIT_AURA","target")
+    local before=a.timerStart==now and a.timerDuration==5
+    guid.target,auras.Other="Other",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    now=now+1
+    guid.target,auras.Only="Only",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    auras.Only={50}
+    send(events,"UNIT_AURA","target")
+    GetUnitField,DFUI_Libs.libtipscan.GetScanner=oldField,original
+    assert(before and a.timerStart==now and a.timerDuration==5,"stale texture fallback")
+end)
+check("切回时已消失的增益不能为下一次重施计时",function()
+    local a=target.buffs[1]
+    guid.target,auras.Back="Back",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    auras.Back={50}
+    send(events,"UNIT_AURA","target")
+    assert(a.timerDuration==5 and a.timerStart==now)
+    guid.target,auras.Away="Away",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    now=now+2
+    guid.target,auras.Back="Back",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    assert(not a:IsShown() and not a.timerStart)
+    auras.Back={50}
+    send(events,"UNIT_AURA","target")
+    assert(a.timerStart==now and a.timerDuration==5,"reacquired target used the previous application")
+end)
+check("同槽同图的另一法术不能沿用已消失的计时",function()
+    local a=target.buffs[1]
+    spells[52]={"Unknown spell",spells[50][2]}
+    guid.target,auras.Replace="Replace",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    auras.Replace={50}
+    send(events,"UNIT_AURA","target")
+    assert(a.timerDuration==5)
+    auras.Replace={52}
+    send(events,"UNIT_AURA","target")
+    assert(a:IsShown() and not a.timerStart and not a.timer:IsShown(),"same texture carried old time")
+end)
+check("精确施法先到时，旧增益消失不能抹掉下一次施法",function()
+    local a=target.buffs[1]
+    guid.target,auras.Early="Early",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    auras.Early={50}
+    send(events,"UNIT_AURA","target")
+    assert(a.timerDuration==5)
+    now=now+1
+    local start=now
+    events.onExactAura("Early",50,7,"Shield Block","Other")
+    auras.Early={}
+    send(events,"UNIT_AURA","target")
+    assert(not a:IsShown())
+    now=now+.25
+    auras.Early={50}
+    send(events,"UNIT_AURA","target")
+    assert(a.timerDuration==7 and a.timerStart==start,"new exact duration displaced")
 end)
 
 -- 目标资源条
@@ -202,8 +368,13 @@ GetPlayerBuffTexture=function() return "Icons\\Shield" end
 GetPlayerBuffTimeLeft=function() return left end
 DFUI.predictBars=DFUI.predictBars or {}
 DFUI.predictBars.player=CreateFrame("Frame")
+local shieldAmount
+function DFUI.predictBars.player:SetAbsorb(amount) shieldAmount=amount end
 created={}
+local stockVersion=SUPERWOW_VERSION
+SUPERWOW_VERSION="fixture"
 run("Shield")
+SUPERWOW_VERSION=stockVersion
 local shield=find("UNIT_AURA","PLAYER_DEAD")
 local poller
 for _,f in ipairs(created) do
@@ -302,6 +473,149 @@ check("6 切换护盾设置后重扫到的护盾不参与校准",function()
     finish()
 end)
 
+check("他人施放的护盾不参与校准，随后自施或宠物施放不能误用旧归属",function()
+    local receiver=find("UNIT_CASTEVENT")
+    local oldShield,oldPet,initial=DFUI_ShieldSpells,guid.pet,lib.GetInitial
+    guid.pet="Companion"
+    DFUI_ShieldSpells={["Test Shield"]={}}
+    spells[999]={"Test Shield","Icons\\Shield"}
+    local other
+    function lib:GetInitial(name,index,tip,id,foreign)
+        other=foreign
+        return initial(self,name,index,tip,id,foreign)
+    end
+    local function cast(from,to)
+        this,event,arg1,arg2,arg3,arg4,arg5=receiver,"UNIT_CASTEVENT",from,to,"CAST",999,0
+        receiver:GetScript("OnEvent")()
+        arg3,arg4,arg5=nil,nil,nil
+    end
+    local function apply(first,last,target)
+        enter(false)
+        finish()
+        other=nil
+        cast(first,target or guid.player)
+        if last then now=now+.1 cast(last,guid.player) end
+        worn,left=true,30
+        send(shield,"UNIT_AURA","player")
+        shatter(160)
+        finish()
+        return other and not learned and "other" or not other and learned==160 and "mine" or "inconsistent"
+    end
+    local team=apply("Priest")
+    local unrelated=apply("Priest",nil,"SomeoneElse")
+    local mine=apply("Priest",guid.player)
+    local pet=apply("Priest",guid.pet)
+    local empty=apply("0x00000000")
+    DFUI_ShieldSpells,guid.pet,spells[999],lib.GetInitial=oldShield,oldPet,nil,initial
+    assert(team=="other" and unrelated=="mine","actual owner="..team.." unrelated="..unrelated)
+    assert(mine=="mine" and pet=="mine","new owner="..mine.." pet="..pet)
+    assert(empty=="mine","null caster marked foreign")
+end)
+
+check("只收到目标或团队标识时自己的护盾立即出现和清除",function()
+    enter(false)
+    finish()
+    local before,raid=guid.target,guid.raid2
+    guid.target,guid.raid2=guid.player,guid.player
+    worn,left=true,30
+    send(shield,"UNIT_AURA","target")
+    local amount=shieldAmount
+    worn=false
+    send(shield,"UNIT_AURA","raid2")
+    local removed=shieldAmount
+    guid.target,guid.raid2=before,raid
+    finish()
+    assert(amount==200 and removed==0,"护盾没有跟随玩家的另一标识")
+end)
+
+check("死亡与离开世界不能重新读入未消失的旧护盾",function()
+    local oldDead=UnitIsDeadOrGhost
+    local died
+    UnitIsDeadOrGhost=function(unit) return unit=="player" and died end
+    enter(true)
+    assert(shieldAmount==200)
+    died=true
+    send(shield,"PLAYER_DEAD")
+    send(shield,"UNIT_AURA","player")
+    now=now+.2 poll()
+    local cleared=shieldAmount==0 and not poller:IsShown()
+    died,worn=nil,false
+    send(shield,"PLAYER_ALIVE")
+    worn=true
+    send(shield,"PLAYER_AURAS_CHANGED")
+    local revived=shieldAmount==200
+    send(shield,"PLAYER_LEAVING_WORLD")
+    now=now+.2 poll()
+    local transit=shieldAmount==0 and not poller:IsShown()
+    UnitIsDeadOrGhost=oldDead
+    enter(false)
+    finish()
+    assert(cleared and revived and transit and not learned,"dead="..tostring(cleared).." revive="..tostring(revived).." transit="..tostring(transit))
+end)
+check("复活事件缺失或早于死亡标志恢复时护盾不能永久停用",function()
+    local oldDead,oldHealth,oldRaid=UnitIsDeadOrGhost,UnitHealth,guid.raid3
+    local died,hp,stale,restored=nil,650,0,0
+    UnitIsDeadOrGhost=function(u) return u=="player" and died end
+    UnitHealth=function() return hp end
+    guid.raid3=guid.player
+    for _,case in ipairs({"health","alias","aura","early"}) do
+        enter(true)
+        send(shield,"PLAYER_DEAD")
+        assert(rawget(shield,"UNIT_HEALTH") and rawget(shield,"UNIT_FLAGS"),"missing recovery events")
+        send(shield,"UNIT_AURA","player")
+        send(shield,"UNIT_HEALTH","raid3")
+        if shieldAmount~=0 or poller:IsShown() then stale=stale+1 end
+        died,hp=true,0
+        send(shield,"UNIT_HEALTH","player")
+        if case=="early" then send(shield,"PLAYER_ALIVE") end
+        send(shield,"PLAYER_AURAS_CHANGED")
+        if shieldAmount~=0 or poller:IsShown() then stale=stale+1 end
+        died,hp=nil,650
+        if case=="aura" then send(shield,"PLAYER_AURAS_CHANGED")
+        elseif case=="early" then send(shield,"UNIT_FLAGS","player")
+        else send(shield,"UNIT_HEALTH",case=="alias" and "raid3" or "player") end
+        if shieldAmount==200 then restored=restored+1 end
+        assert(not rawget(shield,"UNIT_HEALTH") and not rawget(shield,"UNIT_FLAGS"),"idle recovery events")
+        send(shield,"PLAYER_DEAD")
+        send(shield,"PLAYER_LEAVING_WORLD")
+        send(shield,"PLAYER_DEAD")
+        send(shield,"UNIT_HEALTH","player")
+        send(shield,"PLAYER_AURAS_CHANGED")
+        assert(not rawget(shield,"UNIT_HEALTH") and not rawget(shield,"UNIT_FLAGS"),"recovery while zoning")
+        if shieldAmount~=0 or poller:IsShown() then stale=stale+1 end
+    end
+    UnitIsDeadOrGhost,UnitHealth,guid.raid3=oldDead,oldHealth,oldRaid
+    enter(false)
+    finish()
+    assert(stale==0 and restored==4,"stale="..stale.." restored="..restored)
+end)
+check("共享图标的非护盾不能继承吸收值或校准记录",function()
+    enter(false)
+    finish()
+    local scan,initial=lib.ScanBuff,lib.GetInitial
+    worn=true
+    send(shield,"UNIT_AURA","player")
+    SlashCmdList.DFUISHIELD("hit 60")
+    function lib:ScanBuff() return "Unrelated effect",nil,false end
+    function lib:GetInitial() return nil end
+    send(shield,"UNIT_AURA","player")
+    local removed=shieldAmount==0 and not learned
+    lib.ScanBuff,lib.GetInitial=scan,initial
+    enter(false)
+    finish()
+    assert(removed)
+end)
+check("只有玩家光环事件时可及时新增和驱散护盾",function()
+    enter(false)
+    finish()
+    worn=true
+    send(shield,"PLAYER_AURAS_CHANGED")
+    local applied=shieldAmount==200
+    worn=false
+    send(shield,"PLAYER_AURAS_CHANGED")
+    assert(applied and shieldAmount==0 and not learned)
+    finish()
+end)
 if table.getn(failed)>0 then
     for _,s in ipairs(failed) do log("FAIL: "..s) end
     error(table.getn(failed).." 项失败，"..passed.." 项通过",0)

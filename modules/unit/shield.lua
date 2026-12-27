@@ -66,6 +66,10 @@ DFUI:NewDefaults("Shield", {
 DFUI:NewMod("Shield", 2, function()
     local lib = DFUI_Libs and DFUI_Libs.libabsorb
     if not lib then return end
+    -- Player (priority 1) publishes its bar at world entry. Before then,
+    -- RunMods records a successful startup only after its driver is installed.
+    local watch=not (DFUI.tempDB.Player and DFUI.tempDB.Player.enabled==false)
+        and (DFUI.predictBars.player~=nil or DFUI.performance.Player~=nil)
 
     -- Lua 5.0 每函数 upvalue <= 32, 超出整文件不加载。
     -- 状态一律收进这几张表, 别散成一堆 local。
@@ -217,10 +221,10 @@ DFUI:NewMod("Shield", 2, function()
         return ((foreign or not S.talentFix or Q.entering or Q.existing) and true) or nil
     end
 
-    local function FindByTex(tex, name)
+    local function FindByTex(tex, name, seen)
         for i = 1, table.getn(Q.list) do
             local s = Q.list[i]
-            if s.tex == tex and s.name == name then return s, i end
+            if not seen[s] and s.tex == tex and s.name == name then return s, i end
         end
         return nil
     end
@@ -301,13 +305,17 @@ DFUI:NewMod("Shield", 2, function()
             local bIdx = GetPlayerBuff(idx, "HELPFUL")
             if not bIdx or bIdx < 0 then break end
             local t = GetPlayerBuffTexture(bIdx)
-            -- 同贴图取首个(两个法术共用图标时的既有行为, 不改)
-            if t and not map[t] then map[t] = bIdx end
+            -- Two buffs can share art. Never borrow the first one's spell
+            -- rank or remaining time when the slot is ambiguous.
+            if t then
+                if map[t]==nil then map[t]=bIdx else map[t]=false end
+            end
         end
     end
 
     -- 全量重扫玩家 buff, 与队列对账
-    local function Rescan()
+    local function Rescan(changed)
+        if not watch or Q.suspended then return end
         local seen = {}
         local order = {}
         Q.nskip = 0
@@ -320,21 +328,25 @@ DFUI:NewMod("Shield", 2, function()
 
             local existing = nil
             for i = 1, table.getn(Q.list) do
-                if Q.list[i].uiIdx == uiIdx and Q.list[i].tex == tex then
+                if not seen[Q.list[i]] and Q.list[i].uiIdx == uiIdx and Q.list[i].tex == tex then
                     existing = Q.list[i]
                     break
                 end
             end
 
             local name, tipAbsorb, sawKw
-            if existing then
+            if existing and not changed and bIdx~=false then
                 name = existing.name
             else
                 name, tipAbsorb, sawKw = lib:ScanBuff(uiIdx)
+                if existing and name~=existing.name then
+                    existing.tainted=true
+                    existing=nil
+                end
             end
 
             if name then
-                local s = existing or FindByTex(tex, name)
+                local s = existing or FindByTex(tex, name, seen)
                 if not s then
                     -- 新护盾: 只有能拿到可信初始值才进队列。
                     -- 认不出就【不追踪】, 绝不编一个数糊弄。
@@ -345,7 +357,7 @@ DFUI:NewMod("Shield", 2, function()
                     local shieldish = tipAbsorb or sawKw
                         or (_G.DFUI_ShieldSpells and _G.DFUI_ShieldSpells[name])
                     local foreign = TakeForeign(name)
-                    local spellId = shieldish and lib:AuraSpellID(bIdx) or nil
+                    local spellId = shieldish and bIdx and lib:AuraSpellID(bIdx) or nil
                     local amount, source, key, est =
                         lib:GetInitial(name, uiIdx, tipAbsorb, spellId, foreign)
                     if not amount and shieldish then
@@ -386,6 +398,7 @@ DFUI:NewMod("Shield", 2, function()
 
                 if s then
                     s.uiIdx = uiIdx
+                    if bIdx==false then s.tainted=true end
                     -- 刷新检测: 剩余时间"变大"就是重新上了盾。
                     -- 这条通用规则替代 Nanami 的"虚弱灵魂刚出现"特判,
                     -- 对寒冰护体/法力护盾/各种结界一并生效。
@@ -539,6 +552,8 @@ DFUI:NewMod("Shield", 2, function()
         Q.nskip = 0
         for k in pairs(Q.cast) do Q.cast[k] = nil end
         for k in pairs(Q.skipLog) do Q.skipLog[k] = nil end
+        F.flagged,F.gotNum,F.t=false,false,nil
+        for k in pairs(F.seen) do F.seen[k]=nil end
         Recalc()
     end
 
@@ -588,19 +603,63 @@ DFUI:NewMod("Shield", 2, function()
     for i = 1, table.getn(ABSORB_EVENTS) do isAbsorbEvent[ABSORB_EVENTS[i]] = true end
 
     local f = CreateFrame("Frame", "DFUIShieldMonitor", UIParent)
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:RegisterEvent("UNIT_AURA")
-    f:RegisterEvent("UNIT_COMBAT")
-    f:RegisterEvent("UNIT_MAXHEALTH")
-    f:RegisterEvent("PLAYER_DEAD")
-    f:RegisterEvent("CHAT_MSG_SPELL_BREAK_AURA")
-    for i = 1, table.getn(ABSORB_EVENTS) do f:RegisterEvent(ABSORB_EVENTS[i]) end
-
+    local function waitForLife(waiting)
+        if waiting then
+            if Q.suspended~="PLAYER_DEAD" then
+                f:RegisterEvent("UNIT_HEALTH")
+                f:RegisterEvent("UNIT_FLAGS")
+            end
+            Q.suspended="PLAYER_DEAD"
+        elseif Q.suspended=="PLAYER_DEAD" then
+            f:UnregisterEvent("UNIT_HEALTH")
+            f:UnregisterEvent("UNIT_FLAGS")
+            Q.suspended,Q.deathHP=nil,nil
+        end
+    end
     f:SetScript("OnEvent", function()
-        if event == "PLAYER_ENTERING_WORLD" then
+        if event=="PLAYER_LEAVING_WORLD" or event=="PLAYER_DEAD" then
+            if event=="PLAYER_DEAD" then
+                if Q.suspended=="PLAYER_LEAVING_WORLD" then return end
+                DFUI_Libs.libunitscan.PlayerLife(Q,event)
+                if UnitIsDeadOrGhost("player") then Q.deathHP=0 end
+                waitForLife(true)
+            else
+                waitForLife(false)
+                Q.suspended=event
+            end
+            Q.settle,Q.entering=0,nil
+            Wipe()
+            poller:Hide()
+            DFUI.activeScripts["ShieldPoller"]=false
+            return
+        end
+        local entering=event=="PLAYER_ENTERING_WORLD"
+        local revived=event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST"
+        if Q.suspended=="PLAYER_DEAD" and not entering and not revived then
+            -- A resurrection can arrive only as a health, flag or aura
+            -- change. The pre-death sample and a loading screen cannot
+            -- resume the old shield, even when the buff is still readable.
+            if event~="PLAYER_AURAS_CHANGED" and not ((event=="UNIT_HEALTH" or event=="UNIT_FLAGS"
+                or event=="UNIT_AURA") and arg1 and (arg1=="player" or UnitIsUnit(arg1,"player"))) then return end
+            if UnitIsDeadOrGhost("player") then Q.deathHP=0 return end
+            if DFUI_Libs.libunitscan.PendingDeath(Q,"player") or (UnitHealth("player") or 0)<=0 then return end
+            revived=true
+        end
+        if entering or revived then
+            if not entering and Q.suspended~="PLAYER_DEAD" then return end
             ReadSettings()
             Attach()
+            Q.settle,Q.entering=0,nil
             Wipe()
+            if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then
+                Q.deathHP=0
+                waitForLife(true)
+                poller:Hide()
+                DFUI.activeScripts["ShieldPoller"]=false
+                return
+            end
+            waitForLife(false)
+            Q.suspended=nil
             -- 进世界/reload 后光环表要过一会儿才齐, 这里最需要沉淀窗口:
             -- 身上本来就有的盾全靠这一次扫, 扫空了没有第二次机会
             Q.settle = GetTime() + SETTLE_WINDOW
@@ -611,16 +670,12 @@ DFUI:NewMod("Shield", 2, function()
 
         -- Attach 现在负责血条与文字两处的惰性补挂, 所以每次都要走一遍;
         -- 两处都就绪后它首行即返回, 开销可忽略
-        if not Attach() then return end
+        if Q.suspended or not Attach() then return end
 
-        if event == "PLAYER_DEAD" then
-            Wipe()
-            return
-        end
-
-        if event == "UNIT_AURA" and arg1 == "player" then
+        if event=="PLAYER_AURAS_CHANGED" or (event=="UNIT_AURA" and
+            (arg1=="player" or (arg1 and UnitIsUnit(arg1,"player")))) then
             Q.settle = GetTime() + SETTLE_WINDOW
-            Rescan()
+            Rescan(true)
             return
         end
 
@@ -699,35 +754,33 @@ DFUI:NewMod("Shield", 2, function()
     -- 这个要缓存: 它记录的是"事件到底注册了没有", 而注册只发生一次。
     -- (取值路径的能力判定不缓存, 由 libabsorb:AuraSpellID 每次调用现场判, 诊断
     --  那边也现场判 —— 缓存一个与实际调用路径不同步的值只会让诊断说谎。)
-    UI.castOK = (SUPERWOW_VERSION and type(SpellInfo) == "function") and true or false
-    if UI.castOK then
-        local castTracker = CreateFrame("Frame")
-        castTracker:RegisterEvent("UNIT_CASTEVENT")
-        castTracker:SetScript("OnEvent", function()
-            if arg3 ~= "CAST" or not arg4 then return end
-            local _, pg = UnitExists("player")
-            if not pg or arg2 ~= pg then return end   -- 目标不是我
-            if arg1 == pg then return end             -- 自施, 无需标记
-            -- 自己的宠物不算"外人": 术士的"牺牲"由虚空行者施放, 但数值随主人的属性走,
-            -- 跨会话稳定 —— 按外人处理会白白关掉它的校准, 反而更不准。
-            local _, petg = UnitExists("pet")
-            if petg and arg1 == petg then return end
-            local name = SpellInfo(arg4)
-            if not name then return end
-            if not (_G.DFUI_ShieldSpells and _G.DFUI_ShieldSpells[name]) then return end
-            local c = Q.cast[name]
-            if not c then
-                c = {}
-                Q.cast[name] = c
-            end
-            c.t = GetTime()
-            Dbg("他人施放 " .. name)
-            -- UNIT_CASTEVENT 一定不晚于 buff 上身, 所以这里必然要等 —— 开沉淀
-            -- 窗口让轮询器盯着, 光环表一就绪就立刻扫到。
-            -- (光靠这里 Rescan 一次是不够的: 那一刻 buff 多半还没上身。)
-            Q.settle = GetTime() + SETTLE_WINDOW
-            Rescan()
-        end)
+    -- 复用已探测的事件入口。缺失或拒绝该事件时仍保留光环扫描。
+    function UI.onCast(caster, target, kind, spellID)
+        if Q.suspended or kind ~= "CAST" or not caster or not spellID then return end
+        local pg = DFUI_Libs.libunitscan:Guid("player")
+        if not pg or target ~= pg then return end   -- 目标不是我
+        -- 自己的宠物不算"外人": 术士的"牺牲"由虚空行者施放, 但数值随主人的属性走,
+        -- 跨会话稳定 —— 按外人处理会白白关掉它的校准, 反而更不准。
+        local own = caster == pg or caster == DFUI_Libs.libunitscan:Guid("pet")
+        if own and not next(Q.cast) then return end
+        local name = DFUI_Libs.libcast.SpellInfo(spellID)
+        if not name then return end
+        -- Two casts can precede a single aura update. The latest known
+        -- owner wins for this shield only, even if the earlier buff never landed.
+        if own then Q.cast[name] = nil return end
+        if not (_G.DFUI_ShieldSpells and _G.DFUI_ShieldSpells[name]) then return end
+        local c = Q.cast[name]
+        if not c then
+            c = {}
+            Q.cast[name] = c
+        end
+        c.t = GetTime()
+        Dbg("他人施放 " .. name)
+        -- UNIT_CASTEVENT 一定不晚于 buff 上身, 所以这里必然要等 —— 开沉淀
+        -- 窗口让轮询器盯着, 光环表一就绪就立刻扫到。
+        -- (光靠这里 Rescan 一次是不够的: 那一刻 buff 多半还没上身。)
+        Q.settle = GetTime() + SETTLE_WINDOW
+        Rescan()
     end
 
     -- ═══ 轮询 ═══
@@ -740,6 +793,7 @@ DFUI:NewMod("Shield", 2, function()
         if acc < INTERVAL then return end
         acc = 0
         NewFrame()
+        Attach()
         Rescan()
         -- 扫描之后才结束: 载入卡顿时, 首次轮询可能已经晚于截止时间
         if Q.entering and GetTime() >= Q.entering then Q.entering = nil end
@@ -795,6 +849,29 @@ DFUI:NewMod("Shield", 2, function()
     end
     DFUI:NewCallbacks("Shield", callbacks)
 
+    if watch then
+        lib:Start()
+        UI.castOK=DFUI_Libs.libcast:Listen(UI.onCast)
+        for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","PLAYER_ALIVE","PLAYER_UNGHOST",
+            "PLAYER_DEAD","UNIT_AURA","PLAYER_AURAS_CHANGED","UNIT_COMBAT","UNIT_MAXHEALTH","CHAT_MSG_SPELL_BREAK_AURA"}) do
+            f:RegisterEvent(ev)
+        end
+        for i = 1, table.getn(ABSORB_EVENTS) do f:RegisterEvent(ABSORB_EVENTS[i]) end
+        -- Player builds the bar on first world entry. A failed build is
+        -- terminal until reload, unlike a late aura or an early login event.
+        DFUI.OnPlayerBarFailed=function()
+            watch=false
+            Q.suspended,Q.settle,Q.entering=true,0,nil
+            f:UnregisterAllEvents()
+            lib:Stop()
+            if UI.castOK then DFUI_Libs.libcast:Unlisten(UI.onCast) end
+            UI.castOK=false
+            poller:Hide()
+            DFUI.activeScripts["ShieldPoller"]=false
+            Wipe()
+        end
+    end
+
     -- ═══ 诊断 ═══
     -- 模块跑在 setfenv 环境里, 新建全局必须走 _G, 否则只写进 DFUI.env
     _G.SLASH_DFUISHIELD1 = "/dfshield"
@@ -839,7 +916,7 @@ DFUI:NewMod("Shield", 2, function()
                     -- ID 反查出来的法术名一并打出来供人眼核对, 但【不据此拦截取值】
                     -- (拦过一次, 把整条路掐死了, 见 libabsorb:AuraSpellID 的注释)
                     local sid = lib:AuraSpellID(Q.slots[tex])
-                    local sidName = sid and SpellInfo and SpellInfo(sid) or nil
+                    local sidName = sid and DFUI_Libs.libcast.SpellInfo(sid) or nil
                     local amount, source = lib:GetInitial(name, uiIdx, absorb, sid)
                     out:AddMessage(string.format(
                         "       法术ID=%s(%s)%s 等级=%s  ID取值=%s  →|cff00ff00 采用 %s|r (来源 %s)",

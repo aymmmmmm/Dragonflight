@@ -904,14 +904,19 @@ do
         assert(tex==f._dfPortrait and (u=="party1" or u=="player"))
         last,calls=u=="player" and u or guid,calls+1
     end
+    local focusHP=DFUI.predictBars.focus
+    focusHP:EnablePrediction()
     for _,id in ipairs({"0xA","0xB","0xC"}) do
         guid=id
+        focusHP:SetPrediction(450)
         DFUI.Focus:SetFocusUnit("party1")
+        assert(focusHP.predictAmount==0 and not DFUI.predictFocus)
         fire(f,"OnUpdate",.3)
         assert(last==guid and f._dfPortrait:IsShown())
         if id=="0xB" then
+            focusHP:SetPrediction(330)
             DFUI.Focus:ClearFocus()
-            assert(not f._dfPortrait:IsShown())
+            assert(not f._dfPortrait:IsShown() and focusHP.predictAmount==0 and not DFUI.predictFocus)
         end
     end
     assert(calls==3)
@@ -941,6 +946,9 @@ do
             DFUI.Focus:SetFocusUnit("party1")
             fire(f,"OnUpdate",.01)
             slots.party1,slots.party2="Bob","Alice"
+            assert(not DFUI.Focus:PredictionUnit(),"stale focus token used for healing")
+            fire(f,"OnEvent",nil,nil,"PARTY_MEMBERS_CHANGED")
+            assert(DFUI.Focus:PredictionUnit()=="party2","focus not rebound on roster event")
             for _,dt in ipairs({.02,.19,.21}) do
                 now,called=10+dt,nil
                 fire(f,"OnUpdate",.01)
@@ -973,6 +981,31 @@ do
     assert(b.timer:IsShown() and b.timer.text=="12" and b.count.text==5 and b.count:IsShown())
     assert(b.timer.point[1]=="BOTTOM" and b.count.point[1]=="TOPRIGHT")
     assert(b.timer.dfCombatSize+b.count.dfCombatSize<b:GetWidth())
+    local poison=UnitDebuff
+    UnitDebuff=noop
+    fire(f,"OnEvent","party1",nil,"UNIT_AURA")
+    assert(not b:IsShown() and not b.timer:IsShown() and not b.count:IsShown(),"focus retained a dispelled aura")
+    UnitDebuff=poison
+    fire(f,"OnEvent","party1",nil,"UNIT_AURA")
+    assert(b:IsShown() and b.timer:IsShown() and b.timer.text=="12")
+    local previous=effect
+    effect="Unknown same icon"
+    fire(f,"OnEvent","party1",nil,"UNIT_AURA")
+    assert(b:IsShown() and not b.timer:IsShown(),"different effect reused the old timer")
+    effect=previous
+    focusHP:SetPrediction(100)
+    UnitIsDead=function() return true end
+    fire(f,"OnEvent","party1",nil,"UNIT_HEALTH")
+    assert(focusHP.predictAmount==0 and not b:IsShown() and focusHP.val_==0,"focus death must clear prediction")
+    UnitIsDead=noop
+    fire(f,"OnEvent","party1",nil,"UNIT_HEALTH")
+    assert(focusHP.val_==75 and not f._dfOfflineText:IsShown(),"focus must recover before the next tick")
+    UnitIsConnected=noop
+    fire(f,"OnEvent","party1",nil,"UNIT_HEALTH")
+    assert(not focusHP:IsShown() and f._dfOfflineText:IsShown())
+    UnitIsConnected=function() return true end
+    fire(f,"OnEvent","party1",nil,"UNIT_HEALTH")
+    assert(focusHP:IsShown() and not f._dfOfflineText:IsShown())
     DFUI.Focus:ClearFocus()
     UnitIsDead,UnitIsGhost,UnitHealth=dead,ghost,health
     UnitDebuff,UnitIsConnected,UnitHealthMax,UnitManaMax=debuff,connected,hp,mana

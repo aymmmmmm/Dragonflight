@@ -286,7 +286,9 @@ local function makeSignal()
     end
 end
 
+local initialized
 DFUI:NewMod("Map", 1, function()
+    if initialized then return end
     local f = CreateFrame("Frame")
     local tracker = CreateFrame("Button", "DFUI_TrackBtn", UIParent)
     local trackerSize = 30
@@ -1432,6 +1434,8 @@ DFUI:NewMod("Map", 1, function()
             RefreshTracking()
         end
     end)
-    _G.SLASH_DFUITRACK1 = "/track"
-    SlashCmdList["DFUITRACK"] = OpenTrackingMenu
+    DFUI.Tweaks:Login(function()
+        DFUI.Tweaks:RegisterCommand("/track","DFUITRACK",OpenTrackingMenu,true)
+    end)
+    initialized=true
 end)

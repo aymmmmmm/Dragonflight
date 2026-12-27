@@ -12,7 +12,10 @@ DFUI.Assist.modules = {}      -- key -> mod 表
 DFUI.Assist.order   = {}      -- 注册顺序（配置面板按此排列）
 DFUI.Assist.db      = nil     -- = DFUI.tempDB["Assist"]（NewMod 启动时绑定）
 
-local dispatch     = CreateFrame("Frame", "DFUIAssistDispatch", UIParent)
+local dispatch
+local syncDispatch, syncUpdate
+local subscribed = {}
+local loaded = false
 local byEvent      = {}       -- EVENT -> { mod, mod, ... }
 local onUpdateMods = {}       -- { mod, ... }
 local loadMods     = {}       -- { mod, ... } 有 load 回调
@@ -68,6 +71,7 @@ function DFUI.Assist.SetDangerFlash(source, on)
 
     local any = false
     for _ in pairs(flashSources) do any = true; break end
+    local changed = redActive ~= any
     redActive = any
 
     if any and not redOverlay then
@@ -84,6 +88,7 @@ function DFUI.Assist.SetDangerFlash(source, on)
     if redOverlay then
         if any then redOverlay:Show() else redOverlay:Hide() end
     end
+    if changed and dispatch then syncUpdate() end
 end
 
 ----------------------------------------------------------------------
@@ -106,10 +111,27 @@ function DFUI.Assist:SetEnabled(key, val)
 end
 
 -- 只清待执行动作，不卸载 UI 或重新执行模块 load。策略变化只影响对应的任务。
+local function cancel(m, key, profileChanged)
+    m.wasEnabled = nil
+    local ok, err = pcall(m.cancel, m, key, profileChanged)
+    if not ok then DFUI:ReportError("Assist/"..m.key.."/cancel", err) end
+end
+
 local function CancelPending(key, profileChanged)
     for _, m in pairs(DFUI.Assist.modules) do
         if m.cancel and (not key or key == m.key or (m.cancelOn and m.cancelOn[key])) then
-            m:cancel(key, profileChanged)
+            cancel(m, key, profileChanged)
+        end
+    end
+end
+
+local function refresh(key)
+    if dispatch then syncDispatch() end
+    local all = not key or key == "masterOn" or key == "enabled"
+    for _, m in pairs(DFUI.Assist.modules) do
+        if m.refresh and (all or key == m.key) then
+            local ok, err = pcall(m.refresh, m)
+            if not ok then DFUI:ReportError("Assist/"..m.key.."/refresh", err) end
         end
     end
 end
@@ -122,18 +144,14 @@ function DFUI.Assist:OnSettingChanged(key, oldValue, value)
     else
         CancelPending(key)
     end
-    if key == "uiMarkKnown" or key == "masterOn" or key == "enabled" then
-        local feature = self.modules.uiMarkKnown
-        if feature then feature:refresh() end
-    end
+    refresh(key)
     if self.RefreshPanel then self.RefreshPanel(key) end
 end
 
 function DFUI.Assist:OnProfileChanged()
     CancelPending(nil, true)
-    local feature = self.modules.uiMarkKnown
-    if feature then feature:refresh() end
     self.db = DFUI.tempDB and DFUI.tempDB.Assist
+    refresh()
     if self.RefreshPanel then self.RefreshPanel() end
 end
 
@@ -156,23 +174,20 @@ function DFUI.Assist:register(mod)
         for ev in pairs(mod.events) do
             if not byEvent[ev] then
                 byEvent[ev] = {}
-                dispatch:RegisterEvent(ev)
             end
             table.insert(byEvent[ev], mod)
         end
     end
     if mod.onUpdate then table.insert(onUpdateMods, mod) end
     if mod.load then table.insert(loadMods, mod) end
+    if dispatch then syncDispatch() end
 end
 
 ----------------------------------------------------------------------
 -- 事件分发
 ----------------------------------------------------------------------
-local loaded = false
-dispatch:RegisterEvent("PLAYER_LOGIN")
-dispatch:RegisterEvent("PLAYER_LEAVING_WORLD")
-dispatch:RegisterEvent("PLAYER_ENTERING_WORLD")
-dispatch:SetScript("OnEvent", function()
+local function dispatchEvent()
+    local ev = event
     if event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_ENTERING_WORLD" then
         CancelPending()
     end
@@ -182,26 +197,29 @@ dispatch:SetScript("OnEvent", function()
         local adb = DFUI.tempDB and DFUI.tempDB["Assist"]
         if adb and adb.enabled ~= false then
             for i = 1, table.getn(loadMods) do
-                loadMods[i].load(loadMods[i])
+                local m = loadMods[i]
+                local ok, err = pcall(m.load, m)
+                if not ok then DFUI:ReportError("Assist/"..m.key.."/load", err) end
             end
         end
+        syncDispatch()
     end
 
-    local list = byEvent[event]
+    local list = byEvent[ev]
     if not list then return end
     for i = 1, table.getn(list) do
         local m = list[i]
         if DFUI.Assist:IsEnabled(m.key) then
             if m.cancel then m.wasEnabled = true end
-            m.events[event](m)
+            local ok, err = pcall(m.events[ev], m)
+            if not ok then DFUI:ReportError("Assist/"..m.key.."/"..ev, err) end
         elseif m.cancel and m.wasEnabled then
-            m:cancel()
-            m.wasEnabled = nil
+            cancel(m)
         end
     end
-end)
+end
 
-dispatch:SetScript("OnUpdate", function()
+local function dispatchUpdate()
     local elapsed = arg1
 
     -- 红屏来源对应功能被关闭则即时撤销，防取消功能后红屏残留
@@ -225,15 +243,48 @@ dispatch:SetScript("OnUpdate", function()
         for i = 1, n do
             local m = onUpdateMods[i]
             if DFUI.Assist:IsEnabled(m.key) then
-                m.onUpdate(m, elapsed)
+                local ok, err = pcall(m.onUpdate, m, elapsed)
+                if not ok then DFUI:ReportError("Assist/"..m.key.."/update", err) end
             elseif m.cancel and m.wasEnabled then
                 -- 兼容外部直接改表绕过 setter，停用首帧兜底取消一次。
-                m:cancel()
-                m.wasEnabled = nil
+                cancel(m)
             end
         end
     end
-end)
+end
+
+-- Rebuild subscriptions only on configuration changes. Combat handlers still
+-- run synchronously for every enabled feature, including a first-frame alert.
+syncUpdate = function()
+    local active = redActive
+    for _, m in ipairs(onUpdateMods) do
+        if DFUI.Assist:IsEnabled(m.key) then active = true break end
+    end
+    local fn = active and dispatchUpdate or nil
+    if dispatch:GetScript("OnUpdate") ~= fn then dispatch:SetScript("OnUpdate", fn) end
+end
+syncDispatch = function()
+    local wanted = {}
+    if not loaded then wanted.PLAYER_LOGIN = true end
+    for _, m in pairs(DFUI.Assist.modules) do
+        if DFUI.Assist:IsEnabled(m.key) then
+            if m.events then
+                for ev in pairs(m.events) do wanted[ev] = true end
+            end
+            if m.cancel then
+                wanted.PLAYER_ENTERING_WORLD, wanted.PLAYER_LEAVING_WORLD = true, true
+            end
+        end
+    end
+    for ev in pairs(subscribed) do
+        if not wanted[ev] then dispatch:UnregisterEvent(ev) end
+    end
+    for ev in pairs(wanted) do
+        if not subscribed[ev] then dispatch:RegisterEvent(ev) end
+    end
+    subscribed = wanted
+    syncUpdate()
+end
 
 ----------------------------------------------------------------------
 -- 键位/面板入口
@@ -312,4 +363,9 @@ DFUI:NewMod("Assist", 20, function()
     DFUI.Assist.db = DFUI.tempDB["Assist"]
 
     DFUI.Assist.FirstRun(DFUI.Assist.db)
+    if dispatch then return end
+    dispatch = CreateFrame("Frame", "DFUIAssistDispatch", UIParent)
+    dispatch:SetScript("OnEvent", dispatchEvent)
+    syncDispatch()
+    if DFUI.loginQueue then DFUI:RunLogin(dispatchEvent) end
 end)

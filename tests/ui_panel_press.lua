@@ -35,6 +35,54 @@ call(button,"OnMouseDown")
 call(button,"OnDoubleClick")
 call(button,"OnClick")
 assert(doubles==1 and clicks==1)
+do
+    local id,broken,hits,errors="A",false,0,0
+    local oldReport=DFUI.ReportError
+    DFUI.ReportError=function(self,source,err)
+        assert(string.find(tostring(err),"identity fault",1,true))
+        errors=errors+1
+    end
+    local function current()
+        if broken then error("identity fault") end
+        return id
+    end
+    local function act() hits=hits+1 end
+    local panel=CreateFrame("Button")
+    panel:SetScript("OnClick",act)
+    DFUI.GuardPanelPress(panel,current)
+    call(panel,"OnMouseDown","LeftButton")
+    id="B"
+    call(panel,"OnMouseDown","RightButton")
+    call(panel,"OnClick","RightButton")
+    call(panel,"OnClick","LeftButton")
+    local simultaneous=hits==1
+    local exists,name=UnitExists,UnitName
+    UnitExists=function(unit) return true,"g:"..unit end
+    UnitName=function(unit) return "Hero" end
+    local unit=CreateFrame("Button")
+    unit:SetScript("OnClick",act)
+    DFUI.GuardUnitPress(unit,current)
+    local safe=true
+    for _,b in ipairs({panel,unit}) do
+        hits=0
+        for _,step in ipairs({"down","up"}) do
+            broken=step=="down"
+            if not pcall(call,b,"OnMouseDown","LeftButton") then safe=false end
+            broken=step=="up"
+            if not pcall(call,b,"OnClick","LeftButton") then safe=false end
+        end
+        if hits~=0 then safe=false end
+        broken=false
+        call(b,"OnMouseDown","LeftButton")
+        call(b,"OnClick","LeftButton")
+        call(b,"OnClick","LeftButton")
+        if hits~=2 then safe=false end
+    end
+    UnitExists,UnitName,DFUI.ReportError=exists,name,oldReport
+    assert(safe and errors==4 and simultaneous,"stale mouse press or identity exception, reports="..errors
+        ..", simultaneous="..tostring(simultaneous))
+    log("PASS: independent panel buttons, binding errors, recovery and keyboard clicks")
+end
 local window=CreateFrame()
 local starts,hides=0,0
 function window:StartMoving() starts=starts+1 end

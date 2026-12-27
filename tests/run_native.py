@@ -152,6 +152,15 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     ui_suites.append(Path('tests/ui_challenges.lua'))
     ui_suites.extend([Path('tests/actionprofiles.lua'), Path('tests/ui_actionprofiles.lua')])
     ui_suites.append(Path('tests/event_safety.lua'))
+    ui_suites.append(Path('tests/p0_prediction.lua'))
+    ui_suites.append(Path('tests/p0_threat.lua'))
+    ui_suites.append(Path('tests/p0_recovery.lua'))
+    ui_suites.append(Path('tests/p0_modules.lua'))
+    ui_suites.append(Path('tests/p0_storage.lua'))
+    ui_suites.append(Path('tests/p0_pressure.lua'))
+    ui_suites.append(Path('tests/raid_settings.lua'))
+    ui_suites.append(Path('tests/ui_cast_result.lua'))
+    ui_suites.extend(Path('tests/'+name+'.lua') for name in ('fix_modules','fix_core','fix2_core','fix2_libs','fix_unit','fix2_unit'))
     ui_suites.append(Path('tests/event_retention.lua'))
     ui_suites.append(Path('tests/ui_status.lua'))
     ui_suites.append(Path('tests/ui_merchant.lua'))
@@ -161,7 +170,9 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     ui_suites.append(Path('tests/ui_anchor_safety.lua'))
     ui_suites.extend([Path('tests/ui_iteminfo.lua'),Path('tests/ui_itemcompare.lua'),Path('tests/ui_meter.lua'),Path('tests/ui_battlegrounds.lua')])
     ui_suites.extend(Path('tests/plate_'+name+'.lua') for name in ('settings','integration','native','render','combat'))
-    for src in fix_files+[fix_toc]+ui_suites+[Path("tests/player_states.lua"),Path("tests/expedition.lua"),Path("tests/panel_matrix.lua"),Path("tests/panel_preparation.lua"),Path("tests/plate_fixture.lua"),Path("tests/plate_trace.lua"),Path('tests/native.lua'),Path('tests/regression.lua'),Path('tests/tweaks_behavior.lua'),Path('docs/native-acceptance.md'),toc.relative_to(root)]:
+    # Suites share fixtures (e.g. fix2_core reads the v2 settings widget setup).
+    fixtures = sorted(p.relative_to(root) for p in (root/'tests').glob('*.lua'))
+    for src in fix_files+[fix_toc]+fixtures+[Path('docs/native-acceptance.md'),toc.relative_to(root)]:
         dest=addon/src
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(root/src,dest)
@@ -196,12 +207,21 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     from plate_release import check_release
     check_release(lua, addon, langs)
     for locale in ['zhCN','enUS']:
+        subprocess.run([lua,'tests/p0_prediction.lua',locale,'external'],cwd=addon,check=True)
+        subprocess.run([lua,'tests/p0_prediction.lua',locale,'ace'],cwd=addon,check=True)
+        subprocess.run([lua,'tests/p0_storage.lua',locale,fix_toc.name],cwd=addon,check=True)
+        subprocess.run([lua,'tests/p0_modules.lua',locale,'gates',fix_toc.name],cwd=addon,check=True)
+        for manifest in (toc.name,fix_toc.name):
+            for mode in ('off','range','plates','target','predict','combined','enhanced','reject','partial'):
+                subprocess.run([lua,'tests/p0_modules.lua',locale,mode,manifest],cwd=addon,check=True)
+        subprocess.run([lua,'tests/raid_settings.lua',locale,'1.0',fix_toc.name],cwd=addon,check=True)
         result=subprocess.run([lua,'tests/native.lua',locale],cwd=addon,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         output=result.stdout.decode('utf8',errors='replace').replace('\r\n','\n')
         print(output,end='')
         assert not result.returncode and 'PASS: '+locale+' on Lua 5.0.3' in output
         for suite in ui_suites:
-            result = subprocess.run([lua, str(suite), locale], cwd=addon, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            args = ['1.0',toc.name] if suite.name=='raid_settings.lua' else []
+            result = subprocess.run([lua, str(suite), locale, *args], cwd=addon, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             output = result.stdout.decode('utf8', errors='replace').replace('\r\n', '\n')
             # ui_layout also runs native.lua to establish the frames used by the tests.
             if not result.returncode and suite.name in ('ui_layout.lua','ui_meter.lua'):

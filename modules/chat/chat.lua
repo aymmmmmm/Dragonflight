@@ -19,6 +19,7 @@ DFUI:NewDefaults("Chat", {
 })
 
 DFUI:NewMod("Chat", 1, function()
+    DFUI_Libs.libunitscan:Start()
     local Setup = {
         tex = DFUI:GetInfoOrCons("tex"),
     }

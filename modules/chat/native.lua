@@ -85,14 +85,32 @@ local function combatGroups(frame)
     return count
 end
 
+local function history(i)
+    if type(DFUI_ChatHistory)~="table" then DFUI_ChatHistory={} end
+    local rows=DFUI_ChatHistory[i]
+    if type(rows)~="table" then
+        rows={}
+        DFUI_ChatHistory[i]=rows
+    end
+    -- Lua 5.0 accepts a saved 'n' as the array size. Never shift unbounded
+    -- numbers of slots based on that field when a new chat line arrives.
+    if rows.n~=nil then rows.n=nil end
+    local n=table.getn(rows)
+    if n>30 then
+        local recent={}
+        for j=n-29,n do if rows[j] then table.insert(recent,rows[j]) end end
+        rows=recent
+        DFUI_ChatHistory[i]=recent
+    end
+    return rows
+end
 function C:Display(original,i,frame,filters,text,r,g,b,id,hold,when)
     if type(text)=="string" and self.ready then
         local groups=combatGroups(frame)
         if not when and N:On(47) and groups<=5 then
-            local rows=DFUI_ChatHistory[i] or {}
-            DFUI_ChatHistory[i]=rows
+            local rows=history(i)
             table.insert(rows,{text=text,r=r,g=g,b=b,when=time()})
-            while table.getn(rows)>30 do table.remove(rows,1) end
+            if table.getn(rows)>30 then table.remove(rows,1) end
         end
         if groups>=5 then
             if filters.timestamp then text=filters.timestamp(text,when) end
@@ -246,9 +264,10 @@ function C:Setup(originals,filters)
     self.ready=true
     if N:On(47) then
         for i,rows in pairs(DFUI_ChatHistory) do
-            local f=_G["ChatFrame"..i]
+            local f=type(i)=="number" and _G["ChatFrame"..i]
             if f and originals[f] and type(rows)=="table" and combatGroups(f)<=5 then
-                for j=math.max(1,table.getn(rows)-29),table.getn(rows) do
+                rows=history(i)
+                for j=1,table.getn(rows) do
                     local row=rows[j]
                     if type(row)=="table" and type(row.text)=="string" and type(row.when)=="number" then
                         self:Display(originals[f],i,f,filters,row.text,row.r,row.g,row.b,nil,nil,row.when)
@@ -258,4 +277,4 @@ function C:Setup(originals,filters)
         end
     end
 end
-N:Login(function() if not N:On(47) then DFUI_ChatHistory={} end end)
+N:Login(function() if DFUI.tempDB.Chat.enabled and not N:On(47) then DFUI_ChatHistory={} end end)

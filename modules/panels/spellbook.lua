@@ -266,7 +266,10 @@ DFUI:NewDefaults("SpellBook", {
     showRanks = {false},
 })
 
+local initialized
 DFUI:NewMod("SpellBook", 5, function()
+    if initialized then return end
+    DFUI:WatchTrainer()
     -- 1. 透明保活原生技能书：不 Hide，保留在 UIPanel 系统以参与 left 区互斥（与制造面板同机制）
     SoftHideFrame(SpellBookFrame)
     -- 清原生事件与 OnShow/OnHide：避免 vanilla 重复播放 igSpellBookOpen 及无谓的 SpellBookFrame_Update 开销
@@ -2446,9 +2449,7 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     -- 13. 调试 slash 命令：列出所有 SpellTab 名称，方便确认坐骑/小伙伴/玩具的实际 tab 名
-    -- setfenv 环境里裸写的全局不会进入真实全局，斜杠命令必须经 _G 登记。
-    _G.SLASH_DFSBTABS1 = "/dfsbtabs"
-    _G.SlashCmdList["DFSBTABS"] = function()
+    local function dumpTabs()
         local count = GetNumSpellTabs() or 0
         DEFAULT_CHAT_FRAME:AddMessage("|cFF00FF00[DFUI]|r SpellTabs (" .. count .. "):")
         for i = 1, count do
@@ -2458,12 +2459,16 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     -- 调试：切换实时显示计数打印（开后切 tab 会打 [SBDBG] 已学/未学/页数）
-    _G.SLASH_DFSBDBG1 = "/sbdbg"
-    _G.SlashCmdList["DFSBDBG"] = function()
+    local function toggleDebug()
         _G.DFUI_SBDBG = not _G.DFUI_SBDBG
         DEFAULT_CHAT_FRAME:AddMessage("|cFF00FF00[DFUI]|r SBDBG=" .. tostring(_G.DFUI_SBDBG))
         if _G.DFUI_SBDBG and spellbook:IsShown() then spellbook:UpdateSpellDisplay() end
     end
+
+    DFUI.Tweaks:Login(function()
+        DFUI.Tweaks:RegisterCommand("/dfsbtabs","DFSBTABS",dumpTabs,true)
+        DFUI.Tweaks:RegisterCommand("/sbdbg","DFSBDBG",toggleDebug,true)
+    end)
 
     -- 供 trainerdata.lua 采集后即时刷新（法术书开着时访问训练师）
     DFUI.RefreshSpellbookFromTrainer = function()
@@ -2475,4 +2480,5 @@ DFUI:NewMod("SpellBook", 5, function()
 
     local callbacks = {}
     DFUI:NewCallbacks("SpellBook", callbacks)
+    initialized=true
 end)

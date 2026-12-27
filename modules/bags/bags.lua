@@ -26,6 +26,11 @@ DFUI:NewMod("Bags", 1, function()
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:SetScript("OnEvent", function()
         f:UnregisterEvent("PLAYER_ENTERING_WORLD")
+        local inv=DFUI.Inventory
+        if not inv:External() and inv:SavedOwner(inv:CharacterKey())==false then
+            inv:Message("无法核对背包保护记录，已保留原生背包并暂停整理与卖灰。")
+            return
+        end
 
         local Setup = {
             texpath = bagArt.path,
@@ -112,6 +117,10 @@ DFUI:NewMod("Bags", 1, function()
                 slot:SetScale(1)
                 slot:SetWidth(30)
                 slot:SetHeight(30)
+                -- Stock updates the text and visibility, not its layer. Bank
+                -- slots and other addons also use isBag and own their labels.
+                local count = _G["CharacterBag" .. i .. "SlotCount"]
+                if count then count:SetDrawLayer("ARTWORK") end
                 local normal = slot:GetNormalTexture()
                 self:SlotArt(normal, 295, 64, 28.5, 28.5)
                 normal:SetDrawLayer("BACKGROUND", 0)
@@ -420,32 +429,33 @@ DFUI:NewMod("Bags", 1, function()
         -- Treat all bag buttons as one hover region. Defer the fade across gaps.
         local fadeTimer=CreateFrame("Frame")
         fadeTimer:Hide()
+        local fading={}
+        local function bindFade(button,script,handler)
+            local hooks=fading[button]
+            local link=hooks and hooks[script]
+            if not link then
+                if not handler then return end
+                hooks=hooks or {}
+                fading[button]=hooks
+                link={original=button:GetScript(script)}
+                hooks[script]=link
+                HookScript(button,script,function()
+                    if link.handler then link.handler() end
+                end)
+                link.wrapper=button:GetScript(script)
+            end
+            -- A later addon may have wrapped us. Leave its script installed
+            -- and only deactivate our own part of the chain.
+            link.handler=handler
+            if not handler and button:GetScript(script)==link.wrapper then
+                button:SetScript(script,link.original)
+                hooks[script]=nil
+            end
+        end
         callbacks.hoverShow = function(value)
             fadeTimer:Hide()
             fadeTimer:SetScript("OnUpdate",nil)
-            local function SetBagAlpha(alpha)
-                MainMenuBarBackpackButton:SetAlpha(alpha)
-                local toggleBags = DFUI:GetTempDB("Bags", "toggleBags")
-                for i = 0, 3 do
-                    local slot = _G["CharacterBag" .. i .. "Slot"]
-                    if toggleBags then
-                        slot:SetAlpha(alpha)
-                    else
-                        slot:SetAlpha(0)
-                    end
-                end
-                if KeyRingButton then
-                    if toggleBags and HasKey() then
-                        KeyRingButton:SetAlpha(alpha)
-                    else
-                        KeyRingButton:SetAlpha(0)
-                    end
-                end
-                if DFUI.bagToggleButton and DFUI:GetTempDB("Bags", "showToggle") then
-                    DFUI.bagToggleButton:SetAlpha(alpha)
-                end
-            end
-
+            local enter,leave
             if value then
                 local function FadeIn(frame)
                     UIFrameFadeIn(frame, .16, frame:GetAlpha() or 0, 1)
@@ -491,61 +501,28 @@ DFUI:NewMod("Bags", 1, function()
                     if DFUI.bagToggleButton and DFUI:GetTempDB("Bags", "showToggle") then FadeOut(DFUI.bagToggleButton) end
                 end)
 
-                MainMenuBarBackpackButton:SetScript("OnEnter", OnEnter)
-                MainMenuBarBackpackButton:SetScript("OnLeave", OnLeave)
-                for i = 0, 3 do
-                    local slot = _G["CharacterBag" .. i .. "Slot"]
-                    slot:SetScript("OnEnter", OnEnter)
-                    slot:SetScript("OnLeave", OnLeave)
-                end
-                if KeyRingButton then
-                    KeyRingButton:SetScript("OnEnter", OnEnter)
-                    KeyRingButton:SetScript("OnLeave", OnLeave)
-                end
-                if DFUI.bagToggleButton then
-                    DFUI.bagToggleButton:SetScript("OnEnter", OnEnter)
-                    DFUI.bagToggleButton:SetScript("OnLeave", OnLeave)
-                end
+                enter,leave=OnEnter,OnLeave
                 OnLeave()
             else
-                MainMenuBarBackpackButton:SetScript("OnEnter", nil)
-                MainMenuBarBackpackButton:SetScript("OnLeave", nil)
-                for i = 0, 3 do
-                    local slot = _G["CharacterBag" .. i .. "Slot"]
-                    slot:SetScript("OnEnter", nil)
-                    slot:SetScript("OnLeave", nil)
-                end
-                if KeyRingButton then
-                    KeyRingButton:SetScript("OnEnter", nil)
-                    KeyRingButton:SetScript("OnLeave", nil)
-                end
-                if DFUI.bagToggleButton then
-                    DFUI.bagToggleButton:SetScript("OnEnter", nil)
-                    DFUI.bagToggleButton:SetScript("OnLeave", nil)
-                end
-
                 callbacks.bagAlpha(DFUI:GetTempDB("Bags", "bagAlpha"))
                 callbacks.toggleBags(DFUI:GetTempDB("Bags", "toggleBags"))
             end
-            -- The fade option replaces both scripts above. Attach after it so
-            -- toggling the option always keeps exactly one set of bag hovers.
-            if not DFUI.Inventory:External() then
-                DFUI.Inventory:HookBagBar(MainMenuBarBackpackButton, 0)
-                for i = 0, 3 do
-                    DFUI.Inventory:HookBagBar(_G["CharacterBag" .. i .. "Slot"], i + 1)
-                end
+            local function apply(button)
+                if not button then return end
+                bindFade(button,"OnEnter",enter)
+                bindFade(button,"OnLeave",leave)
             end
+            apply(MainMenuBarBackpackButton)
+            for i=0,3 do apply(_G["CharacterBag"..i.."Slot"]) end
+            apply(KeyRingButton)
+            apply(DFUI.bagToggleButton)
         end
 
-        local orig = _G.SetItemButtonCount
-        _G.SetItemButtonCount = function(button, count)
-            orig(button, count)
-            if button.isBag and count and count > 0 then
-                local countFrame = _G[button:GetName().."Count"]
-                if countFrame then
-                    countFrame:SetDrawLayer("ARTWORK")
-                end
-            end
+        -- Inventory owns its hover once. Toggling fade leaves the original
+        -- hints and the inventory callbacks underneath it intact.
+        if not inv:External() then
+            inv:HookBagBar(MainMenuBarBackpackButton,0)
+            for i=0,3 do inv:HookBagBar(_G["CharacterBag"..i.."Slot"],i+1) end
         end
 
         local f2 = CreateFrame("Frame")

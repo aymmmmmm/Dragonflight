@@ -46,6 +46,7 @@ function UnitIsPlayer(u) return u~="mouseover" end
 function date() return "26-12-18" end
 dofile("libs/libunitscan.lua")
 local U=DFUI_Libs.libunitscan
+U:Start()
 fire("PLAYER_ENTERING_WORLD")
 assert(U:Color("one")=="MAGE" and DFUI_CharacterDB.friends.friend.level==50)
 reads=0
@@ -111,6 +112,32 @@ errors.Clear()
 print("Throttle keys before and after clear",retained,counts())
 assert(scans==500 and stale==2 and retained<=128 and counts()==0)
 if arg and arg[2]=="soak" then
+    local function longVisit()
+        fire("PLAYER_ENTERING_WORLD")
+        local watched=size(U.players)
+        mouseover="ambiguous-npc" fire("UPDATE_MOUSEOVER_UNIT")
+        U:Remember(mouseover,"MAGE")
+        assert(not U:Unique(mouseover))
+        collectgarbage(0)
+        local start=gcinfo()
+        for i=1,25000 do
+            clock=clock+1
+            who="player"..i
+            fire("WHO_LIST_UPDATE")
+        end
+        collectgarbage(0)
+        local changed=size(U.players)
+        local cutoff="player24999"
+        assert(U:Color(cutoff)=="PRIEST")
+        assert(not frames[1].OnUpdate and not U:Color("player1") and not U.players.player1)
+        print("WHO-visit",watched,changed,start,(gcinfo()))
+        assert(not U:Unique(mouseover),"expired metadata revived a mixed identity")
+        assert(changed<=661,"expired WHO player records were retained")
+        assert(U.facts[mouseover]==nil,"no fact expiry during WHO-only traffic")
+        fire("PLAYER_ENTERING_WORLD")
+        assert(U:Unique(mouseover))
+    end
+    longVisit()
     -- Watch references in addition to heap size. Allocator rounding alone
     -- cannot tell whether previous zone data is still reachable.
     local weak=setmetatable({},{__mode="v"})

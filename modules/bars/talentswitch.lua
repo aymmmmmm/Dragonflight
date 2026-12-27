@@ -1,7 +1,7 @@
 -- Device intent is established by its actual gossip choices, not localized
 -- success strings or a mouse hook. Only a new, unique final build can commit.
 local A = DFUI.ActionProfiles
-local watcher = CreateFrame("Frame")
+local watcher
 local pending
 local notice = A.Message
 
@@ -55,13 +55,12 @@ local transient = {"GOSSIP_CLOSED","CHARACTER_POINTS_CHANGED","SPELLS_CHANGED",
     "LEARNED_SPELL_IN_TAB","ACTIONBAR_SLOT_CHANGED","PLAYER_REGEN_DISABLED","PLAYER_LEAVING_WORLD"}
 local function cancel()
     pending = nil
+    if not watcher then return end
     watcher:Hide()
     for _, e in ipairs(transient) do watcher:UnregisterEvent(e) end
 end
 A.Cancel = cancel
-watcher:Hide()
-watcher:RegisterEvent("GOSSIP_SHOW")
-watcher:SetScript("OnEvent", function()
+local function deviceEvent()
     if event == "GOSSIP_SHOW" then
         if pending then cancel() end
         local points = deviceOptions()
@@ -90,13 +89,13 @@ watcher:SetScript("OnEvent", function()
     else
         pending.stable = nil
     end
-end)
+end
 
-watcher:SetScript("OnUpdate", function()
+local function deviceUpdate()
     local p, now = pending, GetTime()
     if not p or not p.closed or now < p.nextCheck then return end
     p.nextCheck = now + 0.08
-    if not A.DB().enabled or A.Blocked() then cancel() return end
+    if not DFUI.tempDB.Bars.enabled or not A.DB().enabled or A.Blocked() then cancel() return end
     local total, ranks = readBuild()
     if now-p.closed > 5 then
         cancel()
@@ -135,4 +134,15 @@ watcher:SetScript("OnUpdate", function()
     -- Unregister first: our own PlaceAction events cannot trigger another load.
     cancel()
     A.Load(name, p.snapshot)
-end)
+end
+
+-- Manual profile access and the saved links survive when Bars is disabled.
+-- Only the active action bars may schedule automatic slot replacement.
+function A.WatchTalents()
+    if watcher or not DFUI.tempDB.Bars.enabled then return end
+    watcher = CreateFrame("Frame")
+    watcher:Hide()
+    watcher:RegisterEvent("GOSSIP_SHOW")
+    watcher:SetScript("OnEvent", deviceEvent)
+    watcher:SetScript("OnUpdate", deviceUpdate)
+end

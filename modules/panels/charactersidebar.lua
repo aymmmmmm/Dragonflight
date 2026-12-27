@@ -365,6 +365,7 @@ end
 
 local function setRows()
     local result={}
+    if E.invalidSets then return result end
     local counts=E:Availability()
     for _,s in ipairs(E.db.sets) do
         local matched,total,lost=E:Status(s,counts)
@@ -1236,7 +1237,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             newButton:ClearAllPoints()
             newButton:SetPoint("BOTTOM",inset,"BOTTOM",0,43)
             newButton:Show()
-            newButton:SetEnabledDF(not E.job)
+            newButton:SetEnabledDF(not E.job and not E.invalidSets)
             local current
             for i,d in ipairs(data) do
                 if d.set==selected then current=d end

@@ -9,17 +9,11 @@ local art=DFUI.PlayerArt
 art.estimateFont=DFUI.env.DFUI_FONT_PATHS.RobotoMono
 art.estimateWidth=8
 
-local timeUnits={
-    zhCN={"%d分","%d秒"}, zhTW={"%d分","%d秒"}, enUS={"%dm","%ds"},
-    deDE={"%d Min.","%d Sek."}, frFR={"%d min","%d s"}, esES={"%d min","%d s"},
-    ruRU={"%d мин","%d с"}, koKR={"%d분","%d초"},
-}
 -- 10.1 uses SecondsToTimeAbbrev(floor(ms/1000)), switching units at 1.5 min.
 function art.PvPTime(seconds)
     local locale=GetLocale()
     local chinese=locale=="zhCN" or locale=="zhTW"
     local fmt
-    local units=timeUnits[locale] or timeUnits.enUS
     if seconds>=90 then
         fmt=(not chinese and MINUTE_ONELETTER_ABBR) or DFUI.L("%d分")
         seconds=math.ceil(seconds/60)
@@ -35,9 +29,18 @@ DFUI:NewMod("PVPIcon", 1, function()
         hordeTexture = DFUI:GetInfoOrCons("tex").."unitframes\\UI-PVP-Horde"
     }
 
-    local driver=CreateFrame("Frame")
-    local timer,marker,deadline,lastText,lastSecond
+    -- Events still arrive while the player frame is hidden. Pause only the
+    -- per-frame countdown, which uses an absolute deadline when shown again.
+    local driver=CreateFrame("Frame",nil,PlayerFrame)
+    local timer,marker,deadline,lastText,lastSecond,leaving
     local nativeTimer=type(IsPVPTimerRunning)=="function" and type(GetPVPTimer)=="function"
+    if nativeTimer then
+        local ok,registered=pcall(driver.RegisterEvent,driver,"PVP_TIMER_UPDATE")
+        nativeTimer=ok and registered~=false
+    end
+    local function remainingTime()
+        if IsPVPTimerRunning() then return GetPVPTimer() end
+    end
 
     local function stopTimer()
         if not deadline then return end
@@ -110,11 +113,11 @@ DFUI:NewMod("PVPIcon", 1, function()
             PlayerPVPIcon:Hide()
             if PlayerPVPIconHitArea then PlayerPVPIconHitArea:Hide() end
         end
-        if not p or p==art.FFA then
+        if leaving or not p or p==art.FFA then
             stopTimer()
         elseif nativeTimer then
-            local ms=IsPVPTimerRunning() and GetPVPTimer()
-            if ms and ms>0 then startTimer(ms/1000,false)
+            local ok,ms=pcall(remainingTime)
+            if ok and type(ms)=="number" and ms>0 then startTimer(ms/1000,false)
             else stopTimer() end
         end
         return p
@@ -140,7 +143,7 @@ DFUI:NewMod("PVPIcon", 1, function()
         if UnitIsPVPFreeForAll(unit) then
             pvpIcon:SetTexture("Interface\\TargetingFrame\\UI-PVP-FFA")
             pvpIcon:Show()
-        elseif factionGroup and UnitIsPVP(unit) then
+        elseif (factionGroup=="Alliance" or factionGroup=="Horde") and UnitIsPVP(unit) then
             if factionGroup == "Alliance" then
                 pvpIcon:SetTexture(self.allianceTexture)
             else
@@ -179,25 +182,33 @@ DFUI:NewMod("PVPIcon", 1, function()
     driver:RegisterEvent("PLAYER_TARGET_CHANGED")
     driver:RegisterEvent("UNIT_FACTION")
     driver:RegisterEvent("PLAYER_FLAGS_CHANGED")
-    if nativeTimer then
-        driver:RegisterEvent("PVP_TIMER_UPDATE")
-    else
+    if not nativeTimer then
         driver:RegisterEvent("CHAT_MSG_SYSTEM")
         driver:RegisterEvent("UI_INFO_MESSAGE")
         driver:RegisterEvent("UI_ERROR_MESSAGE")
     end
+    driver:SetScript("OnShow",function()
+        if deadline then refreshTimer() end
+    end)
     driver:SetScript("OnEvent",function()
         if event=="PLAYER_LEAVING_WORLD" then
+            leaving=true
             stopTimer()
-        elseif event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_TARGET_CHANGED" then
+            return
+        end
+        if event=="PLAYER_ENTERING_WORLD" then leaving=nil
+        elseif leaving then return end
+        if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_TARGET_CHANGED" then
             if event=="PLAYER_ENTERING_WORLD" then updatePlayer() end
             if UnitExists("target") then Setup:UpdatePvPIcon("Target","target") end
         elseif event=="UNIT_FACTION" or event=="PLAYER_FLAGS_CHANGED" then
-            if arg1=="player" or not arg1 then updatePlayer()
-            elseif arg1=="target" and event=="UNIT_FACTION" then
+            -- Both badges can refer to the player. A group or mouseover
+            -- notification can also be the only one for the current target.
+            if not arg1 or arg1=="player" or UnitIsUnit(arg1,"player") then updatePlayer() end
+            if UnitExists("target") and (not arg1 or arg1=="target" or UnitIsUnit(arg1,"target")) then
                 Setup:UpdatePvPIcon("Target","target")
             end
-        elseif event=="PVP_TIMER_UPDATE" then updatePlayer()
+        elseif event=="PVP_TIMER_UPDATE" and nativeTimer then updatePlayer()
         else confirmation(arg1) end
     end)
 

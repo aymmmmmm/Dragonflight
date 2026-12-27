@@ -350,7 +350,7 @@ function I:Init()
     SLASH_DFUIINVENTORY1="/dfbags"
     SlashCmdList["DFUIINVENTORY"]=function(input) I:Command(input) end
     if self:External() or not (IsBagOpen and CloseBag and ToggleBag) then return end
-    self:InitCache()
+    if not self:InitCache() then return end
     self.nativeClose=CloseBag
     self.ready=true
     self.wasCombined=self:Combined()

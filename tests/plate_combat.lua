@@ -47,6 +47,17 @@ function UnitName(u) if u=="player" then return "Me" elseif u~="mouseover" then 
 local scenario=arg[2]
 local points=5
 function CastSpellByName() points=0 end
+local switchInput,over
+if scenario=="retention" then
+    local function apply(spell,unit)
+        local victim=unit=="mouseover" and over or target
+        if switchInput then switchInput("cast") end
+        return victim,53
+    end
+    CastSpellByName,CastSpell,UseAction=apply,apply,apply
+    GetActionText=noop
+    function IsCurrentAction() return true end
+end
 function UnitClass()
     if scenario=="judgement" then return "Paladin","PALADIN" end
     return "Rogue","ROGUE"
@@ -62,6 +73,7 @@ function UnitIsPlayer() return false end
 function UnitCanAttack() return true end
 function UnitIsTapped() return true end
 function UnitIsUnit(a,b)
+    if a=="mouseover" then a=over end
     if a=="Atarget" then a=other end
     if b=="target" then b=target end
     return a==b
@@ -114,6 +126,8 @@ for _,file in ipairs({"data/debuffs","data/casts_enUS","data/casts_zhCN","data/p
     "libs/libunitscan","libs/libnameplate","libs/libcast","libs/libdebuff","libs/libhealth",
     "modules/ui/cooldowns","modules/unit/plate_combat"}) do dofile(file..".lua") end
 local P,C,D,U=DFUI_Libs.libnameplate,DFUI_Libs.libcast,DFUI_Libs.libdebuff,DFUI_Libs.libunitscan
+D:Start()
+DFUI.libhealth:Start()
 local c=dofile("tests/plate_trace.lua")(config)
 if scenario=="logs" then
     -- Synthetic combat strings, independent of the data being tested. Exercise
@@ -385,6 +399,70 @@ if scenario=="retention" then
     D:AddPending("Wolf",60,moon,12,"player")
     fire("PLAYER_ENTERING_WORLD")
     assert(not D.queueFrame.visible and not D.pending[3])
+    active={moon}
+    local _,_,_,_,_,dur,remaining=D:UnitDebuff("target",1)
+    assert(not dur and remaining==-1,"old name-only timer survived a world change")
+    assert(not next(D.debuffs) and not next(D.debuffsByGuid))
+    D:AddEffect("Wolf",60,moon,12,"other")
+    assert(({D:UnitDebuff("target",1)})[6]==12)
+    target="B" fire("PLAYER_TARGET_CHANGED")
+    assert(not ({D:UnitDebuff("target",1)})[6],"switched target borrowed a name-only duration")
+    D:AddEffect("Wolf",60,moon,7,"other")
+    assert(({D:UnitDebuff("target",1)})[6]==7,"same-frame new application was dropped")
+    -- The native action already used A. An inner wrapper or the subsequent
+    -- spell lookup may rebind the target to another Wolf before we return.
+    local function lookup()
+        switchInput("lookup")
+        return moon,"Rank 2"
+    end
+    DFUI_Libs.libspell={GetSpellInfo=lookup}
+    function scan:SetAction(slot) switchInput("lookup") self.i=1 end
+    local failures,total=0,0
+    local function check(hit,ret,input,stage,enhanced)
+        assert(ret==53)
+        fire("SPELLCAST_STOP")
+        D:Snapshot("target",U:Guid("target"),true)
+        local row={D:UnitDebuff("target",1)}
+        total=total+1
+        if hit~=target then
+            if row[6] or row[8] or D.pending[3] or next(D.debuffsByGuid) then
+                failures=failures+1
+                print("Transferred",enhanced,input,stage,row[6],row[8])
+            end
+        else
+            assert(row[6] and row[8]=="player","steady target lost its own confirmed debuff")
+        end
+    end
+    for _,enhanced in ipairs({false,true}) do
+        SUPERWOW_VERSION=enhanced or nil
+        for _,input in ipairs({"CastSpellByName","CastSpell","UseAction"}) do
+            local stages={"stable","cast","lookup"}
+            if enhanced then table.insert(stages,"silent") end
+            for _,stage in ipairs(stages) do
+                target,active="A",{moon}
+                fire("PLAYER_ENTERING_WORLD")
+                fire("PLAYER_TARGET_CHANGED")
+                switchInput=function(when)
+                    if stage==when then target="B" fire("PLAYER_TARGET_CHANGED")
+                    elseif enhanced and stage=="silent" and when=="cast" then target="B" end
+                end
+                local hit,ret=_G[input](input=="CastSpellByName" and moon or 1)
+                assert(hit=="A")
+                check(hit,ret,input,stage,enhanced)
+            end
+        end
+        for _,initial in ipairs({"A","B"}) do
+            target,over="A",initial
+            fire("PLAYER_ENTERING_WORLD")
+            fire("PLAYER_TARGET_CHANGED")
+            switchInput=function(when) if when=="cast" then over="A" end end
+            local hit,ret=CastSpellByName(moon,"mouseover")
+            assert(hit==initial)
+            check(hit,ret,"CastSpellByName","mouseover",enhanced)
+        end
+    end
+    assert(failures==0,"debuff input applied to replacement target")
+    print("PASS: debuff input binding",total,locale)
     print("PASS: canceled and confirmed debuff timers, timeout ordering and expiry",locale)
     return
 end
@@ -548,7 +626,9 @@ SPELLINTERRUPTSELFOTHER="You interrupt %s's %s."
 SPELLINTERRUPTOTHEROTHER="%s interrupts %s's %s."
 dofile("libs/libcast.lua") dofile("libs/libdebuff.lua") dofile("modules/unit/plate_combat.lua")
 C,D=DFUI_Libs.libcast,DFUI_Libs.libdebuff
+D:Start()
 N.run()
+C:Track(noop,true)
 assert(C.enhanced and table.getn(events.UNIT_CASTEVENT)==1)
 do
     local function begin(victim)
@@ -579,6 +659,25 @@ do
     assert(not C:Get("A","Wolf"),"R07 ordered interrupt left a bar")
     begin("X") begin("Y") fail("Y")
     assert(not C:Get("A","Wolf"),"R07 new target not respected")
+    -- Five fields can still disambiguate different recipients, even if
+    -- the previous slot was already consumed or the new cast is a channel.
+    for _,kind in ipairs({"START","CHANNEL"}) do
+        begin("X")
+        fire("UNIT_CASTEVENT","A","Y",kind,7,2000)
+        local active=assert(C:Get("A","Wolf"))
+        fire("UNIT_CASTEVENT","A","X","CAST",7,450)
+        assert(C:Get("A","Wolf")==active,kind.." retimed by old recipient")
+        fire("UNIT_CASTEVENT","A","X","CAST",7,0)
+        assert(C:Get("A","Wolf")==active,kind.." stopped by old recipient")
+        fail("X") fail("X")
+        assert(C:Get("A","Wolf")==active,kind.." stopped by repeated old FAIL")
+        fail("Y")
+        assert(not C:Get("A","Wolf"),kind.." ignored matching FAIL")
+    end
+    begin("X") fail("0x0000000000000000")
+    assert(not C:Get("A","Wolf"),"an empty GUID is not a known different recipient")
+    begin("X") begin("Y") fail("X") fail(nil)
+    assert(not C:Get("A","Wolf"),"known old FAIL must consume the overlap guard")
     begin() local current=begin()
     C:Event("A","FAIL",7,nil,current.serial,current.start)
     assert(not C:Get("A","Wolf"))
@@ -606,7 +705,27 @@ fire("UNIT_CASTEVENT","A",nil,"START",90001,1700)
 P:UpdateCombat(d,c)
 assert(d.combatCast and d.combatCast.label.text==UNKNOWN,"missing spell metadata should still show timing")
 fire("UNIT_CASTEVENT","A",nil,"FAIL",90001)
+local report=DFUI.ReportError
+DFUI.ReportError=function(_,key,err) error(key.." "..tostring(err)) end
+for _,mode in ipairs({"throw","missing","malformed"}) do
+    SpellInfo=spellInfo
+    fire("UNIT_CASTEVENT","A","Tank","START",7,2000)
+    if mode=="throw" then SpellInfo=function() error("metadata unavailable") end
+    elseif mode=="malformed" then SpellInfo=function() return {},false,{} end
+    else SpellInfo=nil end
+    fire("UNIT_CASTEVENT","A","Priest","CHANNEL",90002,1500)
+    P:UpdateCombat(d,c)
+    local current=C:Get("A","Wolf")
+    assert(current and current.id==90002 and current.channel and current.name==UNKNOWN and
+        current.finish==clock+1.5 and d.combatCast.label.text==UNKNOWN,"stale metadata "..mode)
+    fire("UNIT_CASTEVENT","A","Priest","FAIL",90002)
+    assert(not C:Get("A","Wolf"),"unknown spell not interrupted")
+end
 SpellInfo=spellInfo
+fire("UNIT_CASTEVENT","A","Tank","START",7,2000)
+assert(C:Get("A","Wolf").name==moon,"metadata did not recover")
+fire("UNIT_CASTEVENT","A","Tank","FAIL",7)
+DFUI.ReportError=report
 do
     local units={}
     c.importantCasts,c.castSpellName=true,false
@@ -765,5 +884,6 @@ d.serial=3 U.names.Wolf=1 P:UpdateCombat(d,c) assert(not b.visible)
 P:ClearCombat(d)
 rejectEvent=true
 dofile("libs/libcast.lua") N.run()
+DFUI_Libs.libcast:Track(noop,true)
 assert(not DFUI_Libs.libcast.enhanced and events.CHAT_MSG_SPELL_HOSTILEPLAYER_BUFF)
 print("PASS: plate combat "..locale)

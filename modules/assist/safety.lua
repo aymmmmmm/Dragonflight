@@ -67,47 +67,56 @@ end
 -- 血量报警：自身 40% 警告 / 25% 危急(持续红屏)
 ----------------------------------------------------------------------
 local hp = { crit = false, last40 = 0 }
+local U=DFUI_Libs.libunitscan
+local function stopHealth()
+    hp.crit = false
+    hp.away = nil
+    DFUI.Assist.SetDangerFlash("health", false)
+end
+
+local function checkHealth()
+    if hp.away then return end
+    U.PlayerLife(hp,event)
+    if U.PendingDeath(hp,"player") or UnitIsDeadOrGhost("player") then stopHealth() return end
+    local cur, max = UnitHealth("player"), UnitHealthMax("player")
+    if not cur or not max or max <= 0 then stopHealth() return end
+    local pct = cur / max
+    if pct <= 0.25 then
+        if not hp.crit then
+            hp.crit = true
+            DFUI.Assist.SetDangerFlash("health", true)
+            DFUI.Assist.Alert(L["aHP25"], T.red[1], T.red[2], T.red[3], "critical")
+        end
+        return
+    end
+    if hp.crit then stopHealth() end
+    if pct <= 0.40 then
+        local now = GetTime()
+        if now - hp.last40 > 5 then
+            hp.last40 = now
+            DFUI.Assist.Alert(L["aHP40"], T.orange[1], T.orange[2], T.orange[3], "warning")
+        end
+    end
+end
+
+local function healthEvent()
+    if arg1=="player" or (arg1 and UnitIsUnit(arg1,"player")) then checkHealth() end
+end
 
 DFUI.Assist:register({
     key = "safeHealth",
+    cancel = function() hp.deathHP=nil stopHealth() end,
     title = L["safeHealth"],
     desc = L["safeHealthDesc"],
     events = {
-        UNIT_HEALTH = function(self)
-            if arg1 ~= "player" then return end
-            -- 灵魂状态血量为 1，不属于低血量危险。
-            if UnitIsDeadOrGhost("player") then
-                hp.crit = false
-                DFUI.Assist.SetDangerFlash("health", false)
-                return
-            end
-            local cur = UnitHealth("player")
-            local max = UnitHealthMax("player")
-            if not max or max <= 0 then return end
-            local pct = cur / max
-
-            if pct > 0.40 then
-                if hp.crit then hp.crit = false; DFUI.Assist.SetDangerFlash("health", false) end
-            elseif pct <= 0.25 then
-                if not hp.crit then
-                    hp.crit = true
-                    DFUI.Assist.Alert(L["aHP25"], T.red[1], T.red[2], T.red[3], "critical")
-                    DFUI.Assist.SetDangerFlash("health", true)
-                end
-            else
-                -- 25% < pct <= 40%
-                local now = GetTime()
-                if now - hp.last40 > 5 then
-                    hp.last40 = now
-                    DFUI.Assist.Alert(L["aHP40"], T.orange[1], T.orange[2], T.orange[3], "warning")
-                end
-                if hp.crit then hp.crit = false; DFUI.Assist.SetDangerFlash("health", false) end
-            end
-        end,
-        PLAYER_DEAD = function(self)
-            hp.crit = false
-            DFUI.Assist.SetDangerFlash("health", false)
-        end,
+        UNIT_HEALTH = healthEvent,
+        UNIT_MAXHEALTH = healthEvent,
+        UNIT_FLAGS = healthEvent,
+        PLAYER_DEAD = checkHealth,
+        PLAYER_LEAVING_WORLD = function() stopHealth() hp.away=true end,
+        PLAYER_ENTERING_WORLD = function() hp.away=nil checkHealth() end,
+        PLAYER_ALIVE = checkHealth,
+        PLAYER_UNGHOST = checkHealth,
     },
 })
 

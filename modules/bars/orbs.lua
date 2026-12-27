@@ -36,6 +36,7 @@ function art.PowerColor(pt)
 end
 
 DFUI:NewMod("Orbs", 6, function()
+    local U=DFUI_Libs.libunitscan
     -- clean up stale keys from previous versions
     local staleKeys = {"replaceGryphons", "frameCropBottom", "frameXOffset", "frameYOffset", "frameDecorX", "frameDecorY", "showFrameDecor"}
     local setup = DFUI.tempDB.Orbs
@@ -223,25 +224,29 @@ DFUI:NewMod("Orbs", 6, function()
     -- ================================================================
     -- Event-driven updates with change detection
     -- ================================================================
-    local eventFrame = CreateFrame("Frame")
-    eventFrame:RegisterEvent("UNIT_HEALTH")
-    eventFrame:RegisterEvent("UNIT_MAXHEALTH")
-    eventFrame:RegisterEvent("UNIT_MANA")
-    eventFrame:RegisterEvent("UNIT_MAXMANA")
-    eventFrame:RegisterEvent("UNIT_MAXENERGY")
-    eventFrame:RegisterEvent("UNIT_MAXRAGE")
-    eventFrame:RegisterEvent("UNIT_RAGE")
-    eventFrame:RegisterEvent("UNIT_ENERGY")
-    eventFrame:RegisterEvent("UNIT_FOCUS")
-    eventFrame:RegisterEvent("UNIT_DISPLAYPOWER")
+    local eventFrame = CreateFrame("Frame",nil,healthOrb)
+    local watched={"UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_FLAGS","UNIT_MANA","UNIT_MAXMANA","UNIT_MAXENERGY","UNIT_MAXRAGE",
+        "UNIT_RAGE","UNIT_ENERGY","UNIT_FOCUS","UNIT_DISPLAYPOWER","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST"}
+    local subscribed=false
+    local function watch(on)
+        if subscribed==on then return end
+        subscribed=on
+        for _,e in ipairs(watched) do
+            if on then eventFrame:RegisterEvent(e) else eventFrame:UnregisterEvent(e) end
+        end
+    end
     eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 
     local lastHP, lastHPMax, lastMP, lastMPMax = -1, -1, -1, -1
 
+    local lastDead,glowUntil
     local function UpdateHealth()
-        local hp = UnitHealth("player")
+        local fallen=U.PendingDeath(eventFrame,"player") or UnitIsDeadOrGhost("player")
+        local hp = fallen and 0 or UnitHealth("player")
         local hpMax = UnitHealthMax("player")
-        if hp == lastHP and hpMax == lastHPMax then return end
+        local dead=fallen or hp<=0 or hpMax<=0
+        if hp == lastHP and hpMax == lastHPMax and dead==lastDead then return end
+        lastDead=dead
         lastHP, lastHPMax = hp, hpMax
         if hpMax <= 0 then hpMax = 1 end
         healthOrb:SetFillValue(hp, hpMax)
@@ -249,7 +254,13 @@ DFUI:NewMod("Orbs", 6, function()
         local pct = hp / hpMax
         healthOrb.tipValue = hp .. " / " .. hpMax .. "  (" .. math.floor(pct * 100) .. "%)"
         local threshold = DFUI.tempDB.Orbs.lowHealthAlert or 0.25
-        healthOrb:SetLowAlert(pct < threshold)
+        -- Keep a short pulse visible if damage and healing arrive before
+        -- the next draw. The fill and numeric health are always current.
+        if dead then glowUntil=nil healthOrb:SetLowAlert(false)
+        elseif pct<threshold then
+            glowUntil=GetTime()+.25
+            healthOrb:SetLowAlert(true)
+        elseif not glowUntil or GetTime()>=glowUntil then healthOrb:SetLowAlert(false) end
     end
 
     local function UpdatePower()
@@ -268,10 +279,19 @@ DFUI:NewMod("Orbs", 6, function()
         if event == "PLAYER_ENTERING_WORLD" then
             -- 动作条此时才创建，没有保存位置的球重新锚定到它
             RepositionOrbs()
+            if not subscribed then return end
+            U.PlayerLife(eventFrame,event)
+            glowUntil=nil
             UpdatePowerColor()
             lastHP, lastHPMax, lastMP, lastMPMax = -1, -1, -1, -1
             UpdateHealth()
             UpdatePower()
+            return
+        end
+        if not subscribed then return end
+        if U.PlayerLife(eventFrame,event) then
+            lastHP=-1
+            UpdateHealth()
             return
         end
         if event == "UNIT_DISPLAYPOWER" and arg1 == "player" then
@@ -280,10 +300,9 @@ DFUI:NewMod("Orbs", 6, function()
             UpdatePower()
             return
         end
-        if arg1 ~= "player" then return end
-        if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
-            UpdateHealth()
-        else
+        if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" or event=="UNIT_FLAGS" then
+            if arg1=="player" or (arg1 and UnitIsUnit(arg1,"player")) then UpdateHealth() end
+        elseif arg1=="player" then
             UpdatePower()
         end
     end)
@@ -298,6 +317,12 @@ DFUI:NewMod("Orbs", 6, function()
         healthOrb.lowGlow:SetAlpha(art.glowMin)
         glowPhase = 0
         eventFrame:SetScript("OnUpdate", function()
+            if glowUntil and GetTime()>=glowUntil then
+                glowUntil=nil
+                if lastHPMax<=0 or lastHP/lastHPMax>=(DFUI.tempDB.Orbs.lowHealthAlert or .25) then
+                    return healthOrb:SetLowAlert(false)
+                end
+            end
             glowPhase = glowPhase + arg1 * 3
             healthOrb.lowGlow:SetAlpha(art.glowMin + (art.glowMax - art.glowMin) * math.abs(math.sin(glowPhase)))
         end)
@@ -314,6 +339,7 @@ DFUI:NewMod("Orbs", 6, function()
             orb.lowGlow:Show()
             StartGlowPulse()
         else
+            glowUntil=nil
             orb.lowGlow:Hide()
             StopGlowPulse()
         end
@@ -398,18 +424,22 @@ DFUI:NewMod("Orbs", 6, function()
     end
 
     callbacks.lowHealthAlert = function()
+        glowUntil=nil
         lastHP, lastHPMax = -1, -1
         UpdateHealth()
     end
 
     callbacks.showOrbs = function(v)
+        watch(v and true or false)
         if v then
             healthOrb:Show()
             manaOrb:Show()
+            UpdatePowerColor()
             lastHP, lastHPMax, lastMP, lastMPMax = -1, -1, -1, -1
             UpdateHealth()
             UpdatePower()
         else
+            eventFrame.deathHP,glowUntil=nil,nil
             healthOrb:Hide()
             manaOrb:Hide()
             healthOrb:SetLowAlert(false)

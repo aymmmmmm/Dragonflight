@@ -200,21 +200,42 @@ function N:Login(fn)
     end)
 end
 
-function N:Before(obj,key,fn)
-    local previous=obj[key]
-    if type(previous)~="function" then return end
-    obj[key]=function(...)
-        fn(unpack(arg))
-        return previous(unpack(arg))
+-- Check both the alias and the internal key after the other addons load.
+function N:RegisterCommand(aliases,key,handler,quiet)
+    if not SlashCmdList then return end
+    self.commandOwners=self.commandOwners or {}
+    if type(aliases)=="string" then aliases={aliases} end
+    local prefix="SLASH_"..key
+    local busy,owners=SlashCmdList[key],{}
+    for i,alias in ipairs(aliases) do
+        busy=busy or _G[prefix..i]
+        owners[alias]=false
     end
+    for name,value in pairs(_G) do
+        if type(value)=="string" and type(name)=="string" and string.find(name,"^SLASH_") then
+            local alias=string.lower(value)
+            if owners[alias]==false then owners[alias]=name end
+        end
+    end
+    -- FrameXML stops at the first missing alias. Pack only free slots.
+    local count=0
+    for _,alias in ipairs(aliases) do
+        local owner=owners[alias] or busy and key
+        self.commandOwners[alias]=owner or "DFUI"
+        if owner then
+            if not quiet then DEFAULT_CHAT_FRAME:AddMessage("DFUI 保留已有命令 "..alias.." ("..owner..")") end
+        else
+            count=count+1
+            _G[prefix..count]=alias
+        end
+    end
+    if count>0 then SlashCmdList[key]=handler end
+end
+
+function N:Before(obj,key,fn)
+    DFUI.env.hooksecurefunc(key,fn,false,obj)
 end
 
 function N:After(obj,key,fn)
-    local previous=obj[key]
-    if type(previous)~="function" then return end
-    local function finish(args,...)
-        fn(unpack(args))
-        return unpack(arg)
-    end
-    obj[key]=function(...) return finish(arg,previous(unpack(arg))) end
+    DFUI.env.hooksecurefunc(key,fn,true,obj)
 end

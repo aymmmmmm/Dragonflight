@@ -4,6 +4,7 @@ import csv
 import hashlib
 import itertools
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -30,9 +31,21 @@ def verify_grid(out, name):
     with (out / f"{name}.csv").open(encoding="utf-8-sig", newline="") as stream:
         rows = list(csv.reader(stream))[1:]
     with (out / f"{name}.log").open("rb") as log:
-        digest = log.readline().split()[-1].decode("ascii")
-    return (len(rows) == len(expected) and {tuple(row[:5]) for row in rows} == expected
-            and all(row[6] == "PASS" and row[-2:] == ["待验", digest] for row in rows))
+        snapshots = [row.split()[-1].decode("ascii") for row in log if row.startswith(b"Snapshot SHA256 ")]
+    if (len(snapshots) != 1 or len(snapshots[0]) != 64
+            or not all(c in "0123456789abcdef" for c in snapshots[0])):
+        return False
+    digest = snapshots[0]
+    if len(rows) != len(expected) or {tuple(row[:5]) for row in rows} != expected:
+        return False
+    for row in rows:
+        # Help reports simulated UIParent scale. Character and social log
+        # projected physical pixels per UI unit at this display height.
+        scale = float(row[4]) * (1 if name == "help" else int(row[1]) / 768)
+        if (not math.isclose(float(row[5]), scale, abs_tol=1e-6)
+                or row[6] != "PASS" or row[-2:] != ["待验", digest]):
+            return False
+    return True
 
 
 def manifest(root):

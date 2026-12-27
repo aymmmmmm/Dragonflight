@@ -1038,14 +1038,15 @@ end
 local spells={"寒冰箭","火焰冲击","真言术：盾","恢复","闪电链","闪现术",
     "暗影箭","冰霜新星","圣光术","回春术","献祭","净化术"}
 local sampleKeys={"1","2","3","4","5","6","7","8","9","0","-","="}
+local sampleDuration=10
 local function cooldownText(x,y,size,left,cd)
     local lib=DFUI_Libs.libnameplate
     local full=lib:SharedTimerStyle()
     if full then
-        if full.blizzardText and full.totalThreshold<=10 then
-            lib:Timer(plainText("",x,y,size,size,full.blizzardSize),left,full,size,full.blizzardSize)
+        if full.blizzardText and full.totalThreshold<=sampleDuration then
+            lib:Timer(plainText("",x,y,size,size,full.blizzardSize),left,full,size,full.blizzardSize,nil,cd)
         end
-    elseif cd.minDuration<=left then
+    elseif cd.minDuration<=sampleDuration then
         lib:OrdinaryTimer(plainText("",x,y,size,size,cd.fontSize),left,cd)
     end
 end
@@ -1091,14 +1092,14 @@ function P:Cooldown(mode)
     local faded={}
     local function draw(i,x,y,size)
         local selected=focus==i
-        local n=selected and left or (i==3 or i==5) and 0 or times[i]
+        local n=selected and left or (i==3 or i==5) and 0 or i==6 and .5 or times[i]
         local far=selected and mode==2 or not selected and i==3
         local art=tile(x,y,size,size,icon(skills[i]),"BACKGROUND")
         DFUI.ItemArt.Icon(art)
         tile(x-2,y+2,size+4,size+4,root.."actionbars\\border.blp")
         if selected then outline(x-2,y+2,size+4,size+4) end
         if n>0 then
-            box(x,y,size,size*n/10,0,0,0,.4,"BORDER")
+            box(x,y,size,size*n/sampleDuration,0,0,0,.4,"BORDER")
             if cd.enabled and cd.showText then cooldownText(x,y,size,n,cd) end
         end
         if r.enabled and far then table.insert(faded,rangeMark(x,y,size,r)) end
@@ -1113,7 +1114,7 @@ function P:Cooldown(mode)
     local status=mode==3 and "冷却结束" or mode==2 and (r.enabled and "距离过远" or "距离提示已关闭") or "剩余 "..left.." 秒"
     text(status,140,-155,149,19,13,nil,"LEFT",""):SetTextColor(unpack(mode==2 and Type.red or Type.green))
     box(35,-200,220,5,.22,.19,.13,1,"BORDER")
-    box(35,-200,220*(1-left/10),5,.95,.71,.25)
+    box(35,-200,220*(1-left/sampleDuration),5,.95,.71,.25)
     local hit=box(81,-222,128,27,.27,.18,.09)
     heading(self.coolPlaying and "暂停" or mode==3 and "重新播放" or "播放倒计时",81,-226,128)
     self:Hit(hit,0,playCooldown)
@@ -1130,18 +1131,25 @@ function P:Cooldown(mode)
             -- Repainting replaces this script. Keep subsecond progress across
             -- redraws and pauses, independent of the range indicator's fade.
             P.coolElapsed=(P.coolElapsed or 0)+arg1
-            if P.coolElapsed>=1 then
-                local tick=math.floor(P.coolElapsed)
-                P.coolElapsed=P.coolElapsed-tick
-                P.coolTime=left-tick
-                if P.coolTime<=0 then P:Select("Cooldown",3) else P:Repaint() end
+            local remaining=left-P.coolElapsed
+            if remaining<=.000001 then
+                P:Select("Cooldown",3)
+            else
+                local scale=cd.lastSecondTenths and remaining<1 and 10 or 1
+                local nextTime=math.max(1,math.ceil(remaining*scale-.000001))/scale
+                if nextTime~=left then
+                    P.coolElapsed=math.max(0,nextTime-remaining)
+                    P.coolTime=nextTime
+                    P:Repaint()
+                end
             end
         end)
     end
     if mode==2 then return "距离提示  ·  "..math.floor(r.indicatorAlpha*100+.5).."%" end
     if not cd.enabled or not cd.showText then return "冷却数字已关闭" end
     if DFUI_Libs.libnameplate:SharedTimerStyle() then return "使用姓名板共用冷却样式" end
-    return "冷却数字  ·  "..cd.fontSize.." 号  ·  低于 "..cd.minDuration.." 秒隐藏"
+    local threshold=cd.minDuration<=1.5 and "> 1.5" or "≥ "..cd.minDuration
+    return cd.fontSize.." 号  ·  总冷却 "..threshold.." 秒  ·  "..(cd.lastSecondTenths and "末秒小数" or "整秒")
 end
 
 function P:Bars(mode)
@@ -1188,7 +1196,7 @@ function P:Bars(mode)
         end
         local cd=db.Cooldowns
         if (i==2 or i==6) and cd.enabled and cd.showText then
-            local left=i==2 and 8 or 2
+            local left=i==2 and 8 or self.editKey=="lastSecondTenths" and .5 or 2
             cooldownText(x,y,size,left,cd)
         elseif i==3 and db.RangeIndicator.enabled then
             local r=db.RangeIndicator

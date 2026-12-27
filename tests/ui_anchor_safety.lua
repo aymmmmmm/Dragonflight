@@ -66,7 +66,13 @@ do
     function child:GetObjectType() return "Button" end
     function btn:GetRegions() return region end
     function btn:GetChildren() return child end
+    local first=table.getn(frames)+1
     run("Trainer")
+    assert(not SlashCmdList.DFTRDUMP)
+    event="PLAYER_LOGIN"
+    for i=first,table.getn(frames) do
+        if rawget(frames[i],event) then call(frames[i],"OnEvent") end
+    end
     SlashCmdList.DFTRDUMP("1")
     assert(table.getn(lines)==3 and string.find(lines[1],"R=38 T=121 B=101",1,true))
     assert(string.find(lines[2],"Training",1,true) and string.find(lines[3],"Expand",1,true))

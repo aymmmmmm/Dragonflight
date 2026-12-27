@@ -532,7 +532,7 @@ DFUI:NewMod("Gui-base", 2, function()
 
     function Setup:InitScrollHandler()
         if not self.fadeFrame then
-            self.fadeFrame = CreateFrame("Frame")
+            self.fadeFrame = CreateFrame("Frame", nil, self.mainFrame)
 
             self.fadeFrame:SetScript("OnUpdate", function()
                 if self.isScrolling then

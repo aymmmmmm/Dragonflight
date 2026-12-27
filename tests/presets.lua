@@ -58,6 +58,27 @@ local o=K:Options(true)
 assert(o.role=="ranged" and o.fork)
 o.role,o.scene,o.class="healer","raid","PRIEST"
 local plan=preview(o)
+do
+    local opt=K:Options(true)
+    for _,class in ipairs({"ROGUE","DRUID"}) do
+        opt.class=class
+        for _,location in ipairs({"center","plate","hints"}) do
+            opt.comboDisplay=location
+            local nextState=preview(opt).after
+            assert(nextState.profile.ComboPoints.enabled==(location=="center"))
+            assert(P:Read(nextState.plate).config.comboPoints==(location=="plate"))
+            assert(nextState.selection.classHints==class)
+        end
+        opt.comboDisplay=nil
+        local prior=preview(opt).after
+        assert(prior.profile.ComboPoints.enabled and P:Read(prior.plate).config.comboPoints)
+    end
+    opt.comboDisplay="hints"
+    opt.scopes.bars,opt.scopes.plates=false,false
+    local scoped=preview(opt)
+    assert(scoped.after.profile.ComboPoints.enabled==scoped.before.profile.ComboPoints.enabled)
+    assert(equal(scoped.after.plate,scoped.before.plate))
+end
 assert(plan.after.profile.Raid.prediction and plan.after.profile.Raid.dispel)
 assert(plan.after.meter[1].mode=="healing" and plan.after.meter[1].font==17)
 assert(plan.after.plate.unknown.keep==1 and plan.after.profile.Raid.clique)

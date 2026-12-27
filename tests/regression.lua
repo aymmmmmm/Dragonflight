@@ -20,6 +20,10 @@ do
         end
     },{__index=original})
     local boot={modules={},tempDB={},defaults={},performance={},GetEnv=function() return env end}
+    function boot:ReportError(context,message)
+        assert(context=="bad")
+        env.geterrorhandler()(message)
+    end
     local function add(name,priority,delta)
         boot.tempDB[name]={enabled=name~="off"}
         boot.modules[name]={priority=priority,func=function()
@@ -534,6 +538,9 @@ do
     DropDownList1=CreateFrame()
     runModule("Map")
     CreateFrame=create
+    assert(not SlashCmdList.DFUITRACK)
+    fire(find("Map","PLAYER_LOGIN"),"PLAYER_LOGIN")
+    assert(SLASH_DFUITRACK1=="/track" and type(SlashCmdList.DFUITRACK)=="function")
     local selected=DFUI_TrackBtn.layers.ARTWORK
     UIDROPDOWNMENU_OPEN_MENU="pfQuestMapDropdown"
     DropDownList1:GetScript("OnShow")()
@@ -1046,7 +1053,6 @@ do
 end
 do
     local lib=DFUI_Libs.libspell
-    local reset=find("libs/libspell.lua","LEARNED_SPELL_IN_TAB")
     local tabs,info,get,book=GetNumSpellTabs,GetSpellTabInfo,GetSpellName,BOOKTYPE_SPELL
     local reads,missing,moved=0,false,false
     BOOKTYPE_SPELL="spell"
@@ -1067,6 +1073,10 @@ do
         if id==(moved and 239 or 240) then return "Blink","Rank 10" end
         return "Spell"..id,"Rank 1"
     end
+    -- Warm the lazily watched book, then invalidate a real cached entry.
+    assert(lib:GetSpellIndex("Blink")==240)
+    local reset=find("libs/libspell.lua","LEARNED_SPELL_IN_TAB")
+    reads=0
     fire(reset,"SPELLS_CHANGED")
     local rank,n=lib:GetSpellMaxRank("Blink")
     assert(rank=="Rank 10" and n==10)
@@ -1405,12 +1415,49 @@ do
     assert(not cd.cdText:IsShown(),"stale canceled cooldown")
     CooldownFrame_SetTimer(cd,GetTime(),1.5,1)
     assert(not cd.cdText:IsShown())
+    do
+        local clock,now,limit=GetTime,100,db.Cooldowns.minDuration
+        GetTime=function() return now end
+        assert(db.Cooldowns.lastSecondTenths==false)
+        set("Cooldowns","minDuration",3)
+        CooldownFrame_SetTimer(cd,100,2,1)
+        assert(not cd.cdText:IsShown())
+        CooldownFrame_SetTimer(cd,100,3,1)
+        local function expect(t,label)
+            now=t
+            tick(cd.cdText)
+            assert(cd.cdText:IsShown() and cd.cdText.text.text==label,"cooldown at "..t)
+        end
+        expect(101.5,"2")
+        expect(102,"1")
+        expect(102.5,"1")
+        set("Cooldowns","lastSecondTenths",true)
+        assert(cd.cdText.text.text=="0.5")
+        expect(102.9,"0.1")
+        expect(102.99,"0.1")
+        now=103
+        tick(cd.cdText)
+        assert(not cd.cdText:IsShown())
+        set("Cooldowns","minDuration",0)
+        CooldownFrame_SetTimer(cd,103,1.5,1)
+        assert(not cd.cdText:IsShown())
+        CooldownFrame_SetTimer(cd,0,0,0)
+        set("Cooldowns","lastSecondTenths",false)
+        set("Cooldowns","minDuration",limit)
+        GetTime=clock
+    end
     cd.noCooldownCount=true
     CooldownFrame_SetTimer(cd,GetTime(),25,1)
     set("Cooldowns","showText",true)
     assert(not cd.cdText:IsShown())
     local mode,prior=db.Nameplates.renderMode,DFUI.Plates.active
-    db.Nameplates.renderMode="full"
+    local plates=DFUI_Libs.libnameplate
+    DFUI:SetTempDBNoCallback("Nameplates","renderMode","full")
+    assert(mode=="basic" and plates:Mode()=="basic","pending mode took shared cooldown ownership")
+    -- Recreate the login decision for a full renderer on the same test buttons.
+    plates.loadedMode=nil
+    plates:RememberLogin()
+    assert(plates:Mode()=="full")
     DFUI.Plates.active=DFUI.Plates:Read({dfui={useSharedTimers="1"},appearance={cd={blizzard="1",font_size_blizz="19",dynamicsize="0"}}})
     local shared=dofile("tests/plate_trace.lua")(DFUI.Plates.active.config)
     DFUI.Plates.active.config=shared
@@ -1418,6 +1465,22 @@ do
     cd.dfuiSource="blizzard"
     CooldownFrame_SetTimer(cd,GetTime(),30,1)
     assert(cd.cdText:IsShown() and cd.cdText.text.dfSize==19)
+    do
+        local previous=DFUI.Plates.active
+        local input={dfui={useSharedTimers="1"}}
+        DFUI.Plates.active=DFUI.Plates:Read(input)
+        assert(not input.appearance and not DFUI.Plates.active.config.foreignText)
+        DFUI:SetTempDBNoCallback("Cooldowns","enabled",false)
+        CooldownFrame_SetTimer(cd,GetTime(),30,1)
+        assert(cd.cdText:IsShown(),"sharing style or staging reload hid ordinary action cooldown")
+        DFUI:SetTempDBNoCallback("Cooldowns","enabled",true)
+        input.appearance={cd={blizzard="0"}}
+        DFUI.Plates.active=DFUI.Plates:Read(input)
+        CooldownFrame_SetTimer(cd,GetTime(),30,1)
+        assert(not cd.cdText:IsShown(),"explicit Blizzard opt-out lost")
+        DFUI.Plates.active=previous
+        CooldownFrame_SetTimer(cd,GetTime(),30,1)
+    end
     shared.totalThreshold=31
     DFUI_Libs.libnameplate.refreshTimers()
     assert(not cd.cdText:IsShown(),"shared threshold must apply to Blizzard cooldowns")
@@ -1442,6 +1505,9 @@ do
     assert(not cd.cdText:IsShown() and opacity==.45)
     CooldownFrame_SetTimer(cd,0,0,0)
     db.Nameplates.renderMode,DFUI.Plates.active=mode,prior
+    plates.loadedMode=nil
+    plates:RememberLogin()
+    assert(plates:Mode()==mode)
     log("PASS: cooldown enable after login, cancel, GCD, aura exclusion, shared style")
 end
 do
@@ -1937,7 +2003,12 @@ do
     CooldownFrame_SetTimer=noop
     CancelPlayerBuff=function(id) cancelled=id end
     local scan=DFUI_Libs.libtipscan.GetScanner
-    DFUI_Libs.libtipscan.GetScanner=function() return {SetPlayerBuff=noop,SetUnitBuff=noop,GetLine=noop} end
+    -- Basic plates no longer initialize libdebuff before Auras. Keep the
+    -- real named tooltip here so both startup orders exercise the same scan.
+    DFUI_Libs.libtipscan.GetScanner=function(self,name)
+        if name=="libdebuff" then return scan(self,name) end
+        return {SetPlayerBuff=noop,SetUnitBuff=noop,GetLine=noop}
+    end
     do
         local get,hidden=DFUI.GetTempDB,DFUI.raidHidesParty
         DFUI.raidHidesParty=false
@@ -1999,7 +2070,9 @@ do
         log("PASS: party aura anchors at four scales, old and new Expedition, custom and native")
     end
     do
-        local f=find("Auras","UNIT_AURA")
+        local f=find("Auras","PARTY_MEMBER_ENABLE")
+        local scanner=DFUI_Libs.libdebuff
+        assert(scanner.onAuraUpdate==f:GetScript("OnEvent") and not rawget(f,"UNIT_AURA"))
         local hidden,buff,exists=DFUI.raidHidesParty,UnitBuff,UnitExists
         local reads,other,snaps=0,0,0
         DFUI.raidHidesParty=false
@@ -2018,11 +2091,10 @@ do
             tooltip.NumLines=function() return 0 end
             local debuff=UnitDebuff
             UnitDebuff=function(u,i) if u=="party2" and i==1 then return "icon",2,"Curse" end end
-            fire(DFUI_Libs.libdebuff,"UNIT_AURA","party2")
-            fire(f,"UNIT_AURA","party2")
+            fire(scanner,"UNIT_AURA","party2")
             assert(icon:IsShown() and not otherIcon:IsShown(),"missing party debuff in event")
             DFUI.editorHidesParty=true DFUI.RefreshPartyAuras()
-            fire(f,"UNIT_AURA","party2")
+            fire(scanner,"UNIT_AURA","party2")
             assert(not icon:IsShown(),"floating debuff over editor")
             DFUI.editorHidesParty=false DFUI.RefreshPartyAuras()
             assert(icon:IsShown(),"party debuff missing after editor")
@@ -2032,15 +2104,14 @@ do
             local per=DFUI:GetTempDB("Auras","partyAurasPerRow")
             for _,n in ipairs({1,per,per+1,0}) do
                 UnitBuff=function(u,i) if u=="party2" and i<=n then return "buff"..i end end
-                fire(f,"UNIT_AURA","party2")
+                fire(scanner,"UNIT_AURA","party2")
                 local rows=math.ceil(n/per)
                 local shift=n==0 and 0 or rows*(size+gap)+math.max(0,5-gap)
                 assert(icon.point[5]==firstY-shift,"party debuff group gap")
             end
             UnitBuff=buff
             UnitDebuff=debuff
-            fire(DFUI_Libs.libdebuff,"UNIT_AURA","party2")
-            fire(f,"UNIT_AURA","party2")
+            fire(scanner,"UNIT_AURA","party2")
             assert(not icon:IsShown() and not icon.timerStart,"stale party debuff after dispel")
             tooltip.NumLines=lines
         end
@@ -2050,10 +2121,10 @@ do
                 if u=="party2" then reads=reads+1 else other=other+1 end
             end
         end
-        for i=1,10 do fire(f,"UNIT_AURA","party2") end
+        for i=1,10 do fire(scanner,"UNIT_AURA","party2") end
         assert(snaps==20 and reads==10 and other==0 and not f:GetScript("OnUpdate"),
             "party aura snapshot and draw must complete in the event")
-        fire(f,"UNIT_AURA","party2")
+        fire(scanner,"UNIT_AURA","party2")
         fire(f,"RAID_ROSTER_UPDATE")
         assert(reads==12 and other==3 and not f:GetScript("OnUpdate"))
         -- No GUID on an unmodified client: count only the display passes.
@@ -2069,13 +2140,13 @@ do
             fire(f,"PLAYER_LEAVING_WORLD")
             fire(f,"RAID_ROSTER_UPDATE")
             assert(not f:GetScript("OnUpdate") and paints==4)
-            fire(f,"PLAYER_ENTERING_WORLD")
+            fire(scanner,"PLAYER_ENTERING_WORLD")
             assert(paints==8)
             fire(f,"PARTY_MEMBERS_CHANGED")
             assert(paints==12)
             fire(f,"RAID_ROSTER_UPDATE")
             assert(paints==16)
-            fire(f,"UNIT_AURA","party2")
+            fire(scanner,"UNIT_AURA","party2")
             assert(paints==17 and not f:GetScript("OnUpdate"))
             paints=0
             local nested
@@ -2084,12 +2155,12 @@ do
                     paints=paints+1
                     if not nested then
                         nested=u
-                        fire(f,"UNIT_AURA",u)
+                        fire(scanner,"UNIT_AURA",u)
                     end
                 end
             end
-            fire(f,"UNIT_AURA","party1")
-            fire(f,"UNIT_AURA","party2")
+            fire(scanner,"UNIT_AURA","party1")
+            fire(scanner,"UNIT_AURA","party2")
             assert(paints==2 and f:GetScript("OnUpdate"),"party aura update lost during a paint")
             tick(f)
             assert(paints==3 and not f:GetScript("OnUpdate"))
@@ -2098,7 +2169,7 @@ do
         end
         DFUI.raidHidesParty=true
         DFUI.RefreshPartyAuras()
-        fire(f,"UNIT_AURA","party2")
+        fire(scanner,"UNIT_AURA","party2")
         assert(reads==12 and not f:GetScript("OnUpdate"))
         -- Inspect the real private cache only in the standalone Lua fixture.
         local tracker,snapshots
@@ -2117,7 +2188,7 @@ do
         UnitExists=function(u) return true,u=="party2" and guid or u end
         for i=1,200 do
             guid="test-member-"..i
-            fire(f,"UNIT_AURA","party2")
+            fire(scanner,"UNIT_AURA","party2")
         end
         assert(snapshots["test-member-1"] and snapshots[guid])
         tick(tracker)
@@ -2130,13 +2201,16 @@ do
     end
     do
         local function verifyPartyAuras()
-            local f=find("Auras","UNIT_AURA")
+            local f=find("Auras","PARTY_MEMBER_ENABLE")
             local art,a=DFUI.PartyArt,DFUI.tempDB.Auras
             local oldArt,hidden,mode,positive,negative=art.active,DFUI.raidHidesParty,a.partyEnhanced,a.partyBuffs,a.partyDebuffs
             local px,py,size,timer=a.partyAuraX,a.partyAuraY,a.partyAuraSize,a.partyShowBuffTimer
             local buff,debuff,connected,canAssist=UnitBuff,UnitDebuff,UnitIsConnected,UnitCanAssist
             local cast,dispel=SHOW_CASTABLE_BUFFS,SHOW_DISPELLABLE_DEBUFFS
             local mouse,slot,cd,tip=MouseIsOver,DFUI_Libs.libdebuff.Slot,CooldownFrame_SetTimer,GameTooltip
+            local tooltip=scan(DFUI_Libs.libtipscan,"libdebuff")
+            local lines=rawget(tooltip,"NumLines")
+            tooltip.NumLines=function() return 0 end
             local one,two=PartyMemberFrame1,PartyMemberFrame2
             local hover,online,nb,nd=one,true,20,10
             local first=table.getn(frames)+1
@@ -2151,7 +2225,7 @@ do
                     if p and p[2]==parent and p[4]==x and p[5]==y and b:IsShown() then return b end
                 end
             end
-            local function refresh() fire(f,"UNIT_AURA","party1") end
+            local function refresh() fire(DFUI_Libs.libdebuff,"UNIT_AURA","party1") end
             GameTooltip=CreateFrame()
             function GameTooltip:SetUnitDebuff(unit,i) self.tip=unit.."D"..i end
             function GameTooltip:SetUnitBuff(unit,i) self.tip=unit.."B"..i end
@@ -2242,6 +2316,7 @@ do
             assert(row:IsShown() and a.partyAuraX==px and a.partyAuraY==py and a.partyAuraSize==size and a.partyShowBuffTimer==timer)
             UnitBuff,UnitDebuff,UnitIsConnected,UnitCanAssist=buff,debuff,connected,canAssist
             MouseIsOver,DFUI_Libs.libdebuff.Slot,CooldownFrame_SetTimer,GameTooltip=mouse,slot,cd,tip
+            tooltip.NumLines=lines
             SHOW_CASTABLE_BUFFS,SHOW_DISPELLABLE_DEBUFFS=cast,dispel
             art.active,DFUI.raidHidesParty=oldArt,hidden
             a.partyEnhanced,a.partyBuffs,a.partyDebuffs=mode,positive,negative
@@ -2370,6 +2445,15 @@ do
     DFUI.powerColors={[0]={.1,.5,.9},[3]={.9,.8,.2}}
     DFUI:TriggerCallback("Colors_colorRefresh_changed",true)
     assert(m.fill.tint[1]==.1)
+    -- All 101 values above arrived before a single draw. The low point
+    -- must survive the first draw, then release its animation after recovery.
+    local clock=GetTime
+    local later=clock()+.3
+    GetTime=function() return later end
+    this,arg1=f,.3
+    assert(h.lowGlow:IsShown() and f:GetScript("OnUpdate"))()
+    GetTime=clock
+    assert(not h.lowGlow:IsShown())
     pt=3 fire(f,"UNIT_DISPLAYPOWER","player")
     assert(m.fill.tint[1]==.9 and not f:GetScript("OnUpdate"))
     DFUI.powerColors=colors

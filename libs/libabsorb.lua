@@ -292,15 +292,14 @@ end
 function libabsorb:AuraSpellID(bIdx)
     if not bIdx or bIdx < 0 then return nil end
     if type(_G.GetPlayerBuffID) ~= "function" then return nil end
-    local id = _G.GetPlayerBuffID(bIdx)
-    if type(id) ~= "number" or id <= 0 then return nil end
+    local ok, id = pcall(_G.GetPlayerBuffID,bIdx)
+    if not ok or type(id) ~= "number" or id <= 0 or id-id~=0 then return nil end
     return id
 end
 
 -- 法术 ID → 等级序号(10 表示 Rank 10 / 等级 10)。非 SuperWoW 环境返回 nil
 function libabsorb:SpellRankNum(spellId)
-    if not spellId or type(_G.SpellInfo) ~= "function" then return nil end
-    local _, rankStr = _G.SpellInfo(spellId)
+    local _, rankStr = DFUI_Libs.libcast.SpellInfo(spellId)
     if not rankStr then return nil end
     -- 与 libs/libspell.lua:25 同款: 等级序号在串尾("等级 10" / "Rank 10")
     local _, _, num = string.find(rankStr, "(%d+)%s*$")
@@ -398,7 +397,7 @@ end
 function libabsorb:GetLearned(key)
     if not db or not key then return nil end
     local e = db.learned[key]
-    if not e then return nil end
+    if type(e)~="table" or type(e[1])~="number" or e[1]<=0 then return nil end
     -- e = {value, dirty}
     if e[2] then return nil end
     return e[1]
@@ -543,34 +542,46 @@ end
 
 local gearReady = false
 local f = CreateFrame("Frame")
-f:RegisterEvent("PLAYER_ENTERING_WORLD")
-f:RegisterEvent("LEARNED_SPELL_IN_TAB")
-f:RegisterEvent("CHARACTER_POINTS_CHANGED")
-f:RegisterEvent("UNIT_INVENTORY_CHANGED")
+function libabsorb:Start()
+    if self.started then return end
+    self.started=true
+    f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    f:RegisterEvent("LEARNED_SPELL_IN_TAB")
+    f:RegisterEvent("CHARACTER_POINTS_CHANGED")
+    f:RegisterEvent("UNIT_INVENTORY_CHANGED")
+end
+function libabsorb:Stop()
+    f:UnregisterAllEvents()
+    self.started=nil
+end
 f:SetScript("OnEvent", function()
     if event == "PLAYER_ENTERING_WORLD" then
         gearReady = false
         -- setfenv 与否都写 _G, 保证 SavedVariable 真正落盘
         local realm = GetRealmName()
         local player = UnitName("player")
-        _G.DFUI_ShieldDB = _G.DFUI_ShieldDB or {}
-        _G.DFUI_ShieldDB[realm] = _G.DFUI_ShieldDB[realm] or {}
-        _G.DFUI_ShieldDB[realm][player] = _G.DFUI_ShieldDB[realm][player] or {}
+        libabsorb:BuildPatterns()
+        if not realm or realm=="" or not player or player=="" or player==UNKNOWN then db=nil return end
+        if type(_G.DFUI_ShieldDB)~="table" then _G.DFUI_ShieldDB={} end
+        if type(_G.DFUI_ShieldDB[realm])~="table" then _G.DFUI_ShieldDB[realm]={} end
+        if type(_G.DFUI_ShieldDB[realm][player])~="table" then _G.DFUI_ShieldDB[realm][player]={} end
         db = _G.DFUI_ShieldDB[realm][player]
-        db.learned = db.learned or {}
         -- key 格式换代(等级串 → 基准吸收值)。旧条目既匹配不上, 又可能是老缺陷
         -- 留下的虚高脏值(别人的高等级盾记到了自己等级名下), 一次性清干净。
-        if db.keyver ~= KEYVER then
+        if db.keyver ~= KEYVER or type(db.learned)~="table" then
             db.learned = {}
             db.keyver = KEYVER
+        else
+            for k,v in pairs(db.learned) do
+                if type(v)~="table" or type(v[1])~="number" or v[1]<=0 then db.learned[k]=nil end
+            end
         end
-        libabsorb:BuildPatterns()
     end
 
     -- 装备/天赋变了, 校准值失效。装备走内容比对, 免得每次背包动一下就清。
     -- 装备串随角色存档保存, 登录和重载后仍与上次的装备比较。
     if event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
-        if arg1 and arg1 ~= "player" then return end
+        if event=="UNIT_INVENTORY_CHANGED" and arg1 and arg1 ~= "player" then return end
         if not db then return end
         local gear = ""
         for id = 1, 18 do

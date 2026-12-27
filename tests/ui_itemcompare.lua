@@ -335,6 +335,16 @@ DFUI:SetTempDB("ItemCompare","showDelta",false)
 tick() assert(a.shown and b.shown and not find(a,"+4 智力") and not a.dfCompareRule1.shown)
 DFUI:SetTempDB("ItemCompare","enableItemCompare",false)
 assert(not checker.shown and not a.shown and not b.shown and g.shown)
+do
+    local key,calls=C.Key,0
+    C.Key=function(link) calls=calls+1 return key(link) end
+    C:Capture(g,ring)
+    assert(calls==0 and not C.collecting)
+    DFUI:SetTempDB("ItemCompare","enableItemCompare",true)
+    C:Capture(g,ring)
+    assert(calls==1 and C.collecting)
+    C.Key=key
+end
 log("PASS: self suppression, inspect, merchant, loot, quest, chat, AtlasLoot, cache recovery, settings",GetLocale())
 
 -- Check the actual settings sample against the same two replacements.
@@ -355,5 +365,5 @@ P.nt,P.nf=0,0
 db.ItemCompare.showDelta=false
 db.ItemCompare.alwaysCompare=false
 assert(P:Tooltip(3)=="Shift · 装备对比")
-for i=1,P.nf do assert(P.texts[i]:GetText()~="-2 智力") end
+for i=1,P.nf do assert(P.texts[i]:GetText()~="-2 "..intelligence) end
 log("PASS: live double-ring sample, two original label textures, both modes and hidden deltas")

@@ -41,7 +41,17 @@ local function indexBook()
     return book
 end
 
+local resetcache = CreateFrame('Frame')
+local function watchBook()
+    if resetcache.started then return end
+    resetcache.started=true
+    resetcache:RegisterEvent('PLAYER_ENTERING_WORLD')
+    resetcache:RegisterEvent('LEARNED_SPELL_IN_TAB')
+    resetcache:RegisterEvent('SPELLS_CHANGED')
+end
+
 local function lookup(name)
+    watchBook()
     if not name then return end
     local book = spells or indexBook()
     if not book then return end
@@ -85,6 +95,7 @@ function libspell:GetSpellIndex(name, rank)
 end
 
 function libspell:GetSpellInfo(index, bookType)
+    watchBook()
     -- 玩家和宠物法术书的格子号会重复, 按法术书类型分开缓存
     local book = bookType or BOOKTYPE_SPELL
     local cache = spellinfo[book] and spellinfo[book][index]
@@ -139,10 +150,6 @@ function libspell:GetSpellInfo(index, bookType)
     return name, rank, icon, castingTime, minRange, maxRange, id, bookType
 end
 
-local resetcache = CreateFrame('Frame')
-resetcache:RegisterEvent('PLAYER_ENTERING_WORLD')
-resetcache:RegisterEvent('LEARNED_SPELL_IN_TAB')
-resetcache:RegisterEvent('SPELLS_CHANGED')
 resetcache:SetScript('OnEvent', function()
     spells, spellinfo = nil, {}
 end)

@@ -6,13 +6,23 @@ function P:External()
     return ShaguPlates or (pfUI and pfUI.nameplates)
 end
 
+-- The renderer and the Ui module are installed at login. Keep their current
+-- ownership while reload-only settings are staged. Child switches stay live.
+function P:RememberLogin()
+    if self.loadedMode then return end
+    local c,ui=DFUI.tempDB.Nameplates,DFUI.tempDB.Ui
+    self.loadedMode=c and c.enabled and c.renderMode or "off"
+    self.uiEnabled=ui and ui.enabled or false
+end
+
 function P:Mode()
     if self:External() then return "external" end
     local c,N=DFUI.tempDB.Nameplates,DFUI.Tweaks
-    if not c or not c.enabled then return "off" end
+    local mode=self.loadedMode or (c and c.enabled and c.renderMode)
+    if not c or not mode or mode=="off" then return "off" end
     if not (N:Own(6) and N:Own(13) and N:Own(14)) then return "external" end
-    if c.renderMode=="full" then return "full" end
-    if N:On(6) or N:On(13) or N:On(14) then return "basic" end
+    if mode=="full" then return "full" end
+    if c.matchScale or c.classColor or c.castbar then return "basic" end
     return "off"
 end
 
@@ -89,15 +99,18 @@ end
 
 function P:Visibility(edge)
     local mode=self:Mode()
-    local c=mode=="full" and DFUI.Plates.active and DFUI.Plates.active.config or DFUI.tempDB.Nameplates or {}
+    local full=mode=="full" and DFUI.Plates.active
+    local c=full and full.config or DFUI.tempDB.Nameplates or {}
     local ui=DFUI.tempDB.Ui
     if mode=="external" then
         self.visibility.hostile,self.visibility.friendly=nil,nil
         return
     end
-    local combatOnly=ui and ui.enabled and ui.showPlates
+    local enabled=self.uiEnabled
+    if enabled==nil then enabled=ui and ui.enabled end
+    local combatOnly=enabled and ui and ui.showPlates
     local hostile,friendly
-    if mode=="full" then
+    if full then
         if c.showHostile~="inherit" then hostile=c.showHostile=="show" end
         if c.showFriendly~="inherit" then friendly=c.showFriendly=="show" end
     end
@@ -114,12 +127,20 @@ function P:Visibility(edge)
 end
 
 function P:WatchVisibility()
+    self:RememberLogin()
+    local mode,ui=self:Mode(),DFUI.tempDB.Ui
+    local combat=mode~="external" and self.uiEnabled and ui and ui.showPlates
+    local want=combat and "combat" or (mode=="full" and DFUI.Plates.active and "world") or nil
+    if self.watching==want then self:Visibility() return end
+    if self.visibilityFrame then self.visibilityFrame:UnregisterAllEvents() end
+    if not want then
+        self.watching=nil
+        self:Visibility()
+        return
+    end
     if not self.visibilityFrame then
         local f=CreateFrame("Frame")
         self.visibilityFrame=f
-        f:RegisterEvent("PLAYER_ENTERING_WORLD")
-        f:RegisterEvent("PLAYER_REGEN_DISABLED")
-        f:RegisterEvent("PLAYER_REGEN_ENABLED")
         f:SetScript("OnEvent",function()
             if event=="PLAYER_ENTERING_WORLD" then
                 P.inCombat=UnitAffectingCombat and UnitAffectingCombat("player")
@@ -129,7 +150,14 @@ function P:WatchVisibility()
                 P:Visibility("combat")
             end
         end)
+    end
+    local f=self.visibilityFrame
+    f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    if combat then
+        f:RegisterEvent("PLAYER_REGEN_DISABLED")
+        f:RegisterEvent("PLAYER_REGEN_ENABLED")
         self.inCombat=UnitAffectingCombat and UnitAffectingCombat("player")
     end
+    self.watching=want
     self:Visibility()
 end

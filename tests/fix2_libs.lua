@@ -296,6 +296,7 @@ end)
 case("controlled unit health",function()
     local controlled
     UnitExists=function(u) return u=="target" end
+    UnitCanAttack=noop
     UnitIsUnit=noop
     UnitHealth=function() return 50 end
     UnitHealthMax=function() return 100 end

@@ -289,6 +289,25 @@ assert(host:Apply(DFUI_PlatesCharacter.previous) and host.active.config.width==1
 assert(host:Apply(original))
 assert(host:Read({appearance={cd={foreign="1"}}}).config.useSharedTimers)
 assert(not host:Read({dfui={useSharedTimers="0"},appearance={cd={foreign="1"}}}).config.useSharedTimers)
+do
+    local share,blizzard
+    for _,field in ipairs(host.fields) do
+        if field.def.key=="useSharedTimers" then share=field end
+        if field.def.key=="blizzardText" then blizzard=field end
+    end
+    local previous,old=DFUI_PlatesCharacter,host.active
+    local char={config={}}
+    DFUI_PlatesCharacter=char
+    host.active=host:Read(char.config)
+    local draft=assert(host:DraftEdit(nil,share,"1"))
+    assert(draft.config.blizzardText and not draft.config.foreignText and not char.config.dfui)
+    draft=assert(host:DraftEdit(draft,blizzard,"0"))
+    assert(not draft.config.blizzardText and draft.source.appearance.cd.blizzard=="0")
+    assert(host:Edit(share,"1") and host.active.config.blizzardText)
+    assert(host:Edit(blizzard,"0") and not host.active.config.blizzardText)
+    assert(host:Edit(share,"0") and host:Edit(share,"1") and not host.active.config.blizzardText)
+    DFUI_PlatesCharacter,host.active=previous,old
+end
 log("PASS: 116 individual edits, reload and resets, style isolation, rollback",locale)
 do
     local char=DFUI_PlatesCharacter
@@ -741,12 +760,12 @@ if arg[2]=="pool" then
     a:Hide()
     a:Show()
     a:GetScript("OnShow")()
-    local enabled=DFUI.tempDB.Nameplates.enabled
-    DFUI.tempDB.Nameplates.enabled=false
+    -- A real handoff restores the original regions even before reload.
+    DFUI.Tweaks.external[13]=true
     L:Refresh()
     assert(d.health:GetAlpha()==1 and d.label:GetAlpha()==1 and d.border:GetAlpha()==1)
     assert(d.label:IsShown() and d.label:GetWidth()==nativeWidth and fill:GetAlpha()==.8)
-    DFUI.tempDB.Nameplates.enabled=enabled
+    DFUI.Tweaks.external[13]=nil
     L:Refresh()
     log("PASS: reveal before tick, delayed identity, alpha repair and owner handoff")
     log("PASS: 40 plates, idle animation loop, target zoom and hide cleanup")
@@ -767,6 +786,11 @@ do
     c.castbar=true
     for _,mode in ipairs({"basic","full"}) do
         c.renderMode=mode
+        if L.driver then
+            L.loadedMode=nil
+            L:RememberLogin()
+            assert(L:Mode()==mode)
+        end
         now=now+4
         if SUPERWOW_VERSION then
             children={a,b} L:Refresh()
@@ -1130,7 +1154,190 @@ do
     target="G1" children={a} L:Refresh()
     log("PASS: R04 unique marker, twins, independent and external modes",locale)
 end
+if not arg[2] or arg[2]=="super" then
+    -- Exercise the live driver before its normal 80ms poll. Never call
+    -- Refresh directly between an input and the first draw.
+    local C,D=DFUI_Libs.libcast,DFUI_Libs.libdebuff
+    local start=DFUI.modules.Nameplates.func
+    setfenv(start,DFUI:GetEnv())
+    start()
+    created[n]:GetScript("OnEvent")()
+    local driver=assert(L.driver)
+    local function draw()
+        now=now+.005
+        this,arg1=driver,.005
+        driver:GetScript("OnUpdate")()
+    end
+    local function changed(e,unit)
+        if rawget(driver,e) then
+            this,event,arg1=driver,e,unit
+            driver:GetScript("OnEvent")()
+        end
+    end
+    local token="G1"
+    function a:GetName(i) if i==1 then return token end end
+    local snapshot,rows=D.Snapshot,{}
+    function D:Snapshot() return rows end
+    local style=host.active.config
+    style.castbar,style.castTargetOnly,style.showDebuffs,style.ownDebuffs=true,false,true,false
+    for _,field in ipairs(host.fields) do
+        if field.def.key=="castbar" then
+            assert(host:Edit(field,"0") and not style.castbar and not next(C.listeners))
+            assert(host:Edit(field,"1") and style.castbar and table.getn(C.listeners)==1)
+        end
+    end
+    local render,count=L.Render,0
+    function L:Render(obj,config) count=count+1 return render(self,obj,config) end
+    local key=SUPERWOW_VERSION and "G1" or "n:Twin"
+    for i=2,40 do children[i]=plate("Other"..i) end
+    c.renderMode,c.castbar="full",true
+    draw()
+    DFUI:SetTempDBNoCallback("Nameplates","renderMode","basic")
+    assert(L:Mode()=="full","pending render mode changed the live full driver")
+    DFUI:SetTempDBNoCallback("Nameplates","enabled",false)
+    local scans=worldScans
+    count=0
+    for i=1,40 do C:Set("other"..i,"Heal",2000,"icon",1) end
+    draw()
+    assert(count==0 and worldScans==scans,"unrelated spells redrew plates")
+    C:Set(key,"Heal",2000,"icon",1,false,not SUPERWOW_VERSION)
+    draw()
+    assert(L.active=="full" and d.combatCast and d.combatCast.cast==C.casts[key],"pending reload suppressed first cast on active full plate")
+    assert(count==1 and worldScans==scans,"single cast redrew unrelated plates")
+    C:Clear(key)
+    draw()
+    assert(not d.combatCast.cast and not d.combatCast:IsShown(),"delayed plate interrupt")
+    rows={{texture="Poison",effect="Test",stacks=2}}
+    changed("UNIT_AURA","target")
+    draw()
+    assert(d.visibleDebuffs==1,"plate application delayed until poll")
+    rows={}
+    changed("UNIT_AURA","target")
+    draw()
+    assert(d.visibleDebuffs==0 and not d.combatIcons[1]:IsShown(),"plate dispel delayed until poll")
+    local health=d.health.GetValue
+    function d.health:GetValue() return 18 end
+    for i=1,40 do changed("UNIT_HEALTH","target") end
+    draw()
+    assert(d.view.hpValue==18,"plate health delayed until poll")
+    assert(count==5 and worldScans==scans,"event burst rescanned or redrew unrelated plates")
+    DFUI:SetTempDBNoCallback("Nameplates","enabled",true)
+    DFUI:SetTempDBNoCallback("Nameplates","renderMode","full")
+    d.health.GetValue=health
+    C:Set(key,"Heal",2000,"icon",1,false,not SUPERWOW_VERSION)
+    draw()
+    local isDead=UnitIsDead
+    UnitIsDead=function(u) return UnitIsUnit("target",u) end
+    count=0
+    changed("UNIT_FLAGS","target")
+    draw()
+    local stopped=d.dead and not d.combatCast.cast and not C.casts[key] and count==1
+    UnitIsDead=isDead
+    changed("UNIT_FLAGS","target")
+    draw()
+    local revived=not d.dead and not d.combatCast.cast
+    local rebound=true
+    if SUPERWOW_VERSION then
+        C:Set("G1","Heal",2000,"icon",1)
+        draw()
+        assert(d.combatCast.cast)
+        token="G2"
+        draw()
+        assert(d.guid=="G2" and not d.target and not d.combatCast.cast,"same-name GUID changed before poll")
+        token="unresolved"
+        draw()
+        assert(not d.guid and not d.target and not d.unit,"unresolved token claimed selected twin")
+        local exists,current=UnitExists,"G1"
+        UnitExists=function(u)
+            if u=="plateSlot" then return true,current end
+            return exists(u)
+        end
+        token="plateSlot"
+        draw()
+        assert(d.guid=="G1" and d.combatCast.cast)
+        current="G2"
+        count=0
+        draw()
+        rebound=d.guid=="G2" and not d.target and not d.combatCast.cast and count==1
+        UnitExists=exists
+        token="G1"
+        C:Clear("G1")
+    end
+    assert(stopped and revived and rebound,"flags or recycled plate: stopped="..tostring(stopped)
+        .." revived="..tostring(revived).." rebound="..tostring(rebound))
+    do
+        -- No Auras module. The only UNIT_AURA notification is for the
+        -- selected party member, not "target". Use the real snapshot cache.
+        local exists,same,debuff=UnitExists,UnitIsUnit,UnitDebuff
+        local scan=DFUI_Libs.libtipscan:GetScanner("libdebuff")
+        local set,line=scan.SetUnitDebuff,scan.GetLine
+        local poison=false
+        function UnitExists(u)
+            if u=="target" or u=="party1" then return true,SUPERWOW_VERSION and "G1" or nil end
+            return exists(u)
+        end
+        function UnitIsUnit(a,b)
+            if a=="party1" then a="target" end
+            if b=="party1" then b="target" end
+            return a==b or (SUPERWOW_VERSION and same(a,b))
+        end
+        function UnitDebuff(u,i)
+            if poison and i==1 and UnitIsUnit(u,"target") then return "Poison",1,"Poison" end
+        end
+        scan.SetUnitDebuff=noop
+        function scan:GetLine() return "Poison" end
+        D.Snapshot=snapshot
+        now=now+1
+        draw()
+        assert(not D.onAuraUpdate and d.visibleDebuffs==0 and d.unit)
+        count=0
+        scans=worldScans
+        for _,value in ipairs({true,false}) do
+            poison=value
+            this,event,arg1=D,"UNIT_AURA","party1"
+            D:GetScript("OnEvent")()
+            changed("UNIT_AURA","party1")
+            draw()
+            assert(d.visibleDebuffs==(value and 1 or 0),"standalone plate missed party aura "..tostring(value))
+        end
+        for i=1,40 do changed("UNIT_HEALTH","party1") end
+        draw()
+        assert(count==3 and worldScans==scans,"party aliases repainted the pack or skipped the plate")
+        scan.SetUnitDebuff,scan.GetLine=set,line
+        UnitExists,UnitIsUnit,UnitDebuff=exists,same,debuff
+    end
+    children={a}
+    -- Simulate a basic driver after reload, reusing the same native buttons.
+    c.renderMode,L.loadedMode="basic",nil
+    L:RememberLogin()
+    assert(L:Mode()=="basic")
+    now=now+1
+    draw()
+    C:Set(key,"Heal",2000,"icon",1,false,not SUPERWOW_VERSION)
+    draw()
+    assert(d.bar and d.bar.cast==C.casts[key],"basic cast delayed until poll")
+    C:Clear(key)
+    draw()
+    assert(not d.bar.cast,"basic interrupt delayed until poll")
+    c.renderMode,L.loadedMode="full",nil
+    L:RememberLogin()
+    assert(L:Mode()=="full")
+    L.Render,D.Snapshot=render,snapshot
+    L:Refresh()
+    log("PASS: plate first draw, despawn, interrupt, dispel, health, 40 plates",locale)
+end
+-- Trace, import and Turtle exercise the renderer directly. Bring up the
+-- normal login driver before testing a late switch to external plates.
+if not L.driver then
+    local start=DFUI.modules.Nameplates.func
+    setfenv(start,DFUI:GetEnv())
+    start()
+    assert(rawget(created[n],"PLAYER_LOGIN"))
+    created[n]:GetScript("OnEvent")()
+end
 pfUI={nameplates={}}
-L:Refresh()
+this,event,arg1=assert(L.driver),"ADDON_LOADED","pfUI"
+assert(this:GetScript("OnEvent"))()
+assert(not L.driver:GetScript("OnUpdate") and not L.active)
 assert(not view:IsShown() and a:GetScale()==1 and d.health:GetAlpha()==1)
 log("PASS: native full mode, ownership, storage, target, recycling",locale,arg[2] or "stock")

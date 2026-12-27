@@ -198,6 +198,7 @@ case("absorb calibration",function()
         loading=src
         dofile(src)
         A=DFUI_Libs.libabsorb
+        A:Start()
         fire(src,"PLAYER_ENTERING_WORLD")
         return saved
     end
@@ -253,6 +254,20 @@ case("absorb calibration",function()
     A:Learn(key,1300)
     fire(src,"CHARACTER_POINTS_CHANGED")
     same(A:GetLearned(key),nil,"talents changed")
+    saved=record(gear())
+    saved.learned.bad="invalid"
+    saved.learned.empty={-20}
+    login(saved)
+    same(A:GetLearned("bad"),nil,"invalid calibration")
+    same(A:GetLearned("empty"),nil,"negative calibration")
+    same(A:GetLearned(key),1180,"unrelated valid calibration")
+    fire(src,"CHARACTER_POINTS_CHANGED")
+    login("broken")
+    A:Learn(key,900)
+    same(A:GetLearned(key),900,"calibration recovers")
+    DFUI_ShieldDB=false
+    fire(src,"PLAYER_ENTERING_WORLD")
+    same(A:GetLearned(key),nil,"invalid root")
 end)
 
 -- 先施法、后点单位框体时，预读记在被点的单位上。
@@ -282,6 +297,10 @@ end)
 -- 敌方玩家的宠物不进血量库，野生怪物照常学习。
 case("pet health",function()
     local src="libs/libhealth.lua"
+    DFUI.libhealth:Start("Target")
+    for _,key in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_COMBAT"}) do
+        assert(rawget(DFUI_LibHealthFrame,key),"missing health listener "..key)
+    end
     local controlled,health
     UnitExists=function() return true end
     UnitCanAttack=function() return true end
@@ -308,7 +327,86 @@ case("pet health",function()
     same(DFUI_HealthDB["Pet:60"],nil,"player pet")
     fight("Wolf",nil)
     same(DFUI_HealthDB["Wolf:60"] and DFUI_HealthDB["Wolf:60"][1],1000,"wild beast")
+    DFUI_HealthDB._ver="broken"
+    DFUI_HealthDB["Broken:60"]="invalid"
+    DFUI_HealthDB._plates={version=1,["Broken:60"]={variant={drop="bad"}}}
+    units.target,health="Broken",100
+    fire(src,"PLAYER_ENTERING_WORLD")
+    local L=DFUI.libhealth
+    local cur,max,known=L:GetUnitHealth("target")
+    assert(cur==100 and max==100 and not known)
+    same(L:PlateMaximum(nil,"Broken",60,{estimateHP=true}),nil,"invalid plate record")
+    fight("Broken",nil)
+    same(DFUI_HealthDB["Broken:60"][1],1000,"relearn broken estimate")
+    same(DFUI_HealthDB["Wolf:60"][1],1000,"keep other estimate")
 end)
+
+-- UnitHealth can switch between percent and absolute units during a
+-- pull. A recycled target token can also change before its change event.
+-- Do not combine those samples in either estimator.
+for _,mode in ipairs({"absolute","small","guid","name","level","controlled","unknown","stable",
+        "rename","levelUp","maxOnly","missing","badHit","provider"}) do
+    case("health samples "..mode,function()
+        local src="libs/libhealth.lua"
+        local hp,max,level,id,controlled=100,100,60,"0x1234"
+        if mode=="name" or mode=="level" or mode=="stable" then id=nil end
+        UnitExists=function() return true,id end
+        UnitGUID=nil
+        if mode=="provider" then
+            id=nil
+            UnitGUID=function() error("optional provider unavailable") end
+        end
+        UnitCanAttack=function() return true end
+        UnitIsDead,UnitIsFriend,UnitIsPlayer=noop,noop,noop
+        UnitPlayerControlled=function() return controlled end
+        UnitHealth=function() return hp end
+        UnitHealthMax=function() return max end
+        UnitLevel=function() return level end
+        units.target="Hound"
+        DFUI_HealthDB=nil
+        local plates=DFUI_Libs.libnameplate
+        plates.loadedMode="full"
+        DFUI.Plates.active={config={enabled=true,renderMode="full",estimateHP=true}}
+        fire(src,"PLAYER_ENTERING_WORLD")
+        local function hit(dmg,current)
+            fire(src,"UNIT_COMBAT","target","WOUND","",dmg)
+            hp=current
+            fire(src,"UNIT_HEALTH","target")
+        end
+        hit(200,80)
+        if mode=="absolute" then
+            hp,max=800,1000
+            fire(src,"UNIT_HEALTH","target")
+        elseif mode=="small" then max=90
+        elseif mode=="guid" then id="0x5678"
+        elseif mode=="name" or mode=="rename" then units.target="Bear"
+        elseif mode=="level" or mode=="levelUp" then level=61
+        elseif mode=="controlled" then controlled=true
+        elseif mode=="maxOnly" then
+            max=1000
+            fire(src,"UNIT_MAXHEALTH","target")
+            max=100
+            fire(src,"UNIT_MAXHEALTH","target")
+        elseif mode=="missing" then
+            hp=nil
+            fire(src,"UNIT_HEALTH","target")
+        elseif mode=="badHit" then
+            fire(src,"UNIT_COMBAT","target","WOUND","","bad")
+        elseif mode=="unknown" then max=0 end
+        local stable=mode=="stable" or mode=="badHit" or mode=="provider"
+        hit(stable and 300 or 900,mode=="absolute" and 730 or 50)
+        hp,max,id,units.target=100,100,nil,nil
+        fire(src,"PLAYER_TARGET_CHANGED")
+        local db=DFUI_HealthDB
+        same(db["Hound:60"] and db["Hound:60"][1],1000,"valid damage prefix")
+        same(db["Hound:60"][2],stable and 50 or 20,"accepted percent")
+        local bucket=db._plates["Hound:60"]
+        local _,row=next(bucket)
+        same(row.maximum,1000,"plate maximum")
+        same(row.drop,stable and 30 or 20,"plate drop")
+    end)
+end
 
 if failed>0 then error(failed.." core case(s) failed",0) end
 log("PASS: core fixes ("..locale.."): theme previews, callback names, shield calibration, heal target, pet health")
+log("PASS: 14 health sample transitions, confirmed damage, estimator and plate maximum")

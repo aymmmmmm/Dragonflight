@@ -142,8 +142,8 @@ GetXPExhaustion,GetWatchedFactionInfo=noop,noop
 GetNumFactions=function() return 0 end
 UnitPowerType=function() return 0 end
 UnitMana,UnitManaMax=function() return 50 end,function() return 100 end
-local hp,dead=100,false
-UnitHealth,UnitHealthMax=function() return hp end,function() return 100 end
+local hp,dead,maxHP=100,false,100
+UnitHealth,UnitHealthMax=function() return hp end,function() return maxHP end
 UnitIsDeadOrGhost=function() return dead end
 UnitIsGhost=noop
 
@@ -191,6 +191,43 @@ case("6 血球锚定到 DFUI 动作条",function()
     assert(DFUI_ManaOrb.points.LEFT[2]==DFUI_ActionBar,"蓝球未锚定到 DFUI_ActionBar")
     DFUI:SetTempDB("Orbs","orbXOffset",7)
     assert(DFUI_HealthOrb.points.RIGHT[2]==DFUI_ActionBar and DFUI_HealthOrb.points.RIGHT[4]==52)
+end)
+case("血球同帧低谷可见，回升、死亡、无最大值和隐藏后停用脉冲",function()
+    local orb=DFUI_HealthOrb
+    local db=DFUI.tempDB.Orbs
+    local was=db.showOrbs
+    DFUI:SetTempDB("Orbs","showOrbs",true)
+    local driver
+    for _,f in ipairs(frames) do
+        if f.events.UNIT_FOCUS and f.events.UNIT_HEALTH then driver=f end
+    end
+    local function health(value)
+        hp=value
+        event="UNIT_HEALTH"
+        call(driver,"OnEvent","player")
+    end
+    health(80) health(15) health(65)
+    assert(orb.lowGlow:IsShown() and driver:GetScript("OnUpdate"))
+    now=now+.5
+    call(driver,"OnUpdate",.5)
+    assert(not orb.lowGlow:IsShown() and not driver:GetScript("OnUpdate"))
+    health(15)
+    dead=true health(0)
+    assert(not orb.lowGlow:IsShown() and not driver:GetScript("OnUpdate"))
+    dead=false maxHP=0 health(0)
+    assert(not orb.lowGlow:IsShown())
+    maxHP=100 health(15)
+    assert(orb.lowGlow:IsShown())
+    event="PLAYER_DEAD" call(driver,"OnEvent")
+    health(15)
+    assert(not orb.lowGlow:IsShown() and string.find(orb.tipValue,"^0 / 100 "),"死亡后血球读取了过期生命值")
+    event="PLAYER_ALIVE" call(driver,"OnEvent")
+    assert(orb.lowGlow:IsShown() and string.find(orb.tipValue,"^15 / 100 "),"复活后血球未恢复")
+    DFUI:SetTempDB("Orbs","showOrbs",false)
+    health(10)
+    assert(not orb.lowGlow:IsShown() and not driver:GetScript("OnUpdate"))
+    hp=100
+    DFUI:SetTempDB("Orbs","showOrbs",was)
 end)
 
 case("4 姿态条与主条透明度",function()
@@ -390,12 +427,41 @@ case("10 红框亮度从阈值起渐变",function()
     dead=false
     near(70,0) near(66.5,.05) near(35,.5) near(0,1)
 end)
+case("10 同帧最低血量报警，死亡、无上限、关闭时立即清除",function()
+    local frame=DFUI.healthCheckFrame
+    local function health(n)
+        hp=n event="UNIT_HEALTH" call(frame,"OnEvent","player")
+    end
+    local function draw()
+        now=now+.02 call(frame,"OnUpdate",0)
+        return DFUI.lowHpWarnFrame:IsShown()
+    end
+    DFUI:SetTempDB("Ui","lowHpThreshold",25)
+    health(80) health(15) health(65)
+    assert(draw(),"丢失同帧的低血量")
+    assert(not draw(),"恢复后滞留")
+    health(15) health(65) event="PLAYER_DEAD" call(frame,"OnEvent")
+    assert(not draw())
+    health(15)
+    assert(draw())
+    maxHP=0
+    assert(not draw())
+    maxHP=100
+    health(15) health(65)
+    DFUI:SetTempDB("Ui","lowHpWarn",false)
+    assert(not next(frame.events) and not frame:GetScript("OnUpdate") and not DFUI.lowHpWarnFrame:IsShown())
+    DFUI:SetTempDB("Ui","lowHpWarn",true)
+    assert(frame.events.UNIT_HEALTH and not draw())
+    DFUI:SetTempDB("Ui","lowHpThreshold",70)
+end)
 
 ---------------------------------------------------------------------------
 -- 安全提醒与自动释放
 ---------------------------------------------------------------------------
 DFUI.tempDB.Assist.enabled,DFUI.tempDB.Assist.masterOn=true,true
-DFUI.tempDB.Assist.safeHealth,DFUI.tempDB.Assist.autoRelease=true,true
+run("Assist")
+DFUI:SetTempDB("Assist","safeHealth",true)
+DFUI:SetTempDB("Assist","autoRelease",true)
 local dispatch
 for _,f in ipairs(frames) do
     if f.events.PLAYER_DEAD and f.events.UNIT_HEALTH and f.events.RESURRECT_REQUEST then dispatch=f end
@@ -416,6 +482,12 @@ case("11 死亡或灵魂状态不触发血量警报",function()
     -- 复活后再次危急仍要报警。
     health(20,false)
     assert(alerts==2 and DFUIAssistDangerFlash:IsShown())
+    DFUI:SetTempDBNoCallback("Assist","safeHealth",false)
+    assert(not DFUIAssistDangerFlash:IsShown() and not dispatch.events.UNIT_HEALTH)
+    DFUI:SetTempDBNoCallback("Assist","safeHealth",true)
+    assert(dispatch.events.UNIT_HEALTH)
+    health(20,false)
+    assert(alerts==3 and DFUIAssistDangerFlash:IsShown())
     health(100,false)
     assert(not DFUIAssistDangerFlash:IsShown())
     DFUI.Assist.Alert=show

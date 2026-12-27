@@ -18,6 +18,8 @@ M.groups={
     {L("行动","Actions"),"interrupts","dispels","deaths"}
 }
 M.hints={
+    threat=L("切换目标后可能短暂留空。服务器回包不含目标，延迟可能影响排名。",
+        "Switching targets may briefly clear the list. Replies omit the target, so delays can affect rankings."),
     avoid=L("只计环境伤害和已标记的技能","Environment and listed abilities only"),
     absorbed=L("按受益者统计已知吸收量","Known amounts by recipient"),
     healing=L("按损失生命值估算，不含吸收","Estimated from missing health, excludes shields"),
@@ -30,7 +32,12 @@ M.auto=L("普通攻击","Melee")
 M.unknown=L("来源未知","Unknown source")
 M.avoidable={["Rain of Fire"]=true,["火焰之雨"]=true,["Void Zone"]=true,["虚空领域"]=true,
     ["Shadow Fissure"]=true,["暗影裂隙"]=true}
-local function segment() return {elapsed=0,stats={}} end
+-- A long session can accumulate unique NPC, pet and death-message strings.
+-- Keep existing rows exact. Fold only new overflow keys into visible totals.
+local otherEnemy=L("<其他敌人>","<Other enemies>")
+local otherActor=L("<其他成员>","<Other members>")
+local otherDetail=L("<其他明细>","<Other details>")
+local function segment() return {elapsed=0,stats={},counts={},detailCount=0} end
 function M:Reset()
     self.current,self.overall,self.history=segment(),segment(),{}
     self.active,self.last,self.dead,self.lastHit,self.outSince=nil,nil,{},{},nil
@@ -46,6 +53,7 @@ end
 -- A name can represent multiple pets. Only merge a pet when its owner is unambiguous.
 function M:Roster()
     local units,members,actors,pets={},{},{},{}
+    self.classes={}
     local function member(u,pet)
         local name=UnitName(u)
         if not name or name==UNKNOWN or not UnitExists(u) then return end
@@ -77,6 +85,15 @@ function M:Roster()
         end
     end
     self.units,self.members,self.actors=units,members,actors
+    if self.dead then
+        for name in pairs(self.dead) do if members[name]~=name then self.dead[name]=nil end end
+        for name in pairs(self.lastHit) do if members[name]~=name then self.lastHit[name]=nil end end
+    end
+    if self.threat then
+        for name in pairs(self.threat) do
+            if not members[name] then self.threat[name]=nil end
+        end
+    end
     self.dirty=true
 end
 function M:Owner(name)
@@ -142,10 +159,26 @@ local function add(s,key,name,spell,n)
     if not list then list={} stats[key]=list end
     local row=list[name]
     if not row then
-        row={name=name,value=0,details={}}
-        list[name]=row
+        local count=s.counts[key] or 0
+        if count>=(key=="enemy" and 1024 or 512) and name~=M.player then
+            name=key=="enemy" and otherEnemy or otherActor
+            row=list[name]
+        end
+        if not row then
+            row={name=name,value=0,details={},count=0,class=M.classes[name]}
+            list[name]=row
+            s.counts[key]=count+1
+        end
     end
     row.value=row.value+n
+    if not row.details[spell] then
+        if row.count>=256 or s.detailCount>=8192 then
+            spell=otherDetail
+        else
+            row.count=row.count+1
+            s.detailCount=s.detailCount+1
+        end
+    end
     row.details[spell]=(row.details[spell] or 0)+n
 end
 function M:Credit(key,name,spell,n)
@@ -186,7 +219,7 @@ function M:Record(kind,source,target,spell,n,absorb,environment)
             self:Credit("taken",dst,spell,n)
             if environment or self.avoidable[spell] then self:Credit("avoid",dst,spell,n) end
             if absorb then self:Credit("absorbed",dst,spell,absorb) end
-            if n>0 then self.lastHit[target]={spell=spell,source=source,time=now,n=n} end
+            if n>0 and dst==target then self.lastHit[target]={spell=spell,source=source,time=now,n=n} end
         end
     elseif kind=="heal" then
         self:Credit("raw",src,action,n)
@@ -226,7 +259,8 @@ function M:Rows(s,mode,selected)
         local entry=list[selected]
         if entry then
             for name,v in pairs(entry.details) do
-                table.insert(rows,{name=name,value=v})
+                local actor=key=="enemy" and s.stats.damage and s.stats.damage[name] or entry
+                table.insert(rows,{name=name,value=v,class=actor.class})
                 total=total+v
             end
         end

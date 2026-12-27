@@ -406,8 +406,12 @@ do
     assert(not I:Shown())
     local prior=this
     this,event=MerchantFrame,"MERCHANT_SHOW"
+    local refresh,checks=I.UpdateChecks,0
+    function I:UpdateChecks(value) checks=checks+1 return refresh(self,value) end
     OpenBackpack()
     auto.MERCHANT_SHOW()
+    assert(checks==1 and I.autoOpened.merchant,"duplicate merchant open repainted the bag buttons")
+    I.UpdateChecks=refresh
     I:Close() I:Open()
     event="MERCHANT_CLOSED"
     CloseBackpack()

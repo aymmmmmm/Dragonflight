@@ -11,11 +11,9 @@ media/fnt/PlateLabels.ttf
 media/fnt/Prototype.ttf
 media/fnt/RobotoMono.ttf
 media/map/circleparty.tga
+media/map/circleraid.tga
 media/map/cs_helptextures.blp
 media/map/cs_helptextures_tile.blp
-media/map/ui-questpoi-iconglow.blp
-media/map/ui-questpoi-numbericons.blp
-media/map/circleraid.tga
 media/map/journal-details.tga
 media/map/journal-main.tga
 media/map/journal-parts.tga
@@ -28,6 +26,8 @@ media/map/quest-ping.tga
 media/map/quest-poi.tga
 media/map/scroll-proportional.tga
 media/map/scroll-track.tga
+media/map/ui-questpoi-iconglow.blp
+media/map/ui-questpoi-numbericons.blp
 media/map/waypoint.tga
 media/plates/img/bar.tga
 media/plates/img/bar_elvui.tga
@@ -535,6 +535,7 @@ media/tex/micromenu/color_micro/wow-highlight.tga
 media/tex/micromenu/color_micro/wow-regular.tga
 media/tex/micromenu/player-classes.tga
 media/tex/micromenu/uimicromenu2x.tga
+media/tex/minimap/MinimapArrow.blp
 media/tex/minimap/ZoomIn32-disabled.tga
 media/tex/minimap/ZoomIn32-over.tga
 media/tex/minimap/ZoomIn32-push.tga
@@ -613,9 +614,7 @@ media/tex/panels/df/professions/bg_mining.tga
 media/tex/panels/df/professions/bg_skinning.tga
 media/tex/panels/df/professions/bg_survival.tga
 media/tex/panels/df/professions/bg_tailoring.tga
-media/tex/panels/df/professions/overview-secondary.tga
-media/tex/panels/df/professions/overview.tga
-media/tex/panels/df/professions/overview2.tga
+media/tex/panels/df/professions/book-firstaid-source.blp
 media/tex/panels/df/professions/btn_big.tga
 media/tex/panels/df/professions/btn_down.tga
 media/tex/panels/df/professions/btn_hl.tga
@@ -627,12 +626,14 @@ media/tex/panels/df/professions/hdr_mid.tga
 media/tex/panels/df/professions/hdr_right.tga
 media/tex/panels/df/professions/leftbg.tga
 media/tex/panels/df/professions/leftcolumn_bg.tga
-media/tex/panels/df/professions/rankbar_fill_blue.tga
-media/tex/panels/df/professions/book-firstaid-source.blp
+media/tex/panels/df/professions/overview-secondary.tga
+media/tex/panels/df/professions/overview.tga
+media/tex/panels/df/professions/overview2.tga
 media/tex/panels/df/professions/professions-book-left.blp
 media/tex/panels/df/professions/professions-book-right.blp
 media/tex/panels/df/professions/professions-progress-fill.blp
 media/tex/panels/df/professions/professionsbook.blp
+media/tex/panels/df/professions/rankbar_fill_blue.tga
 media/tex/panels/df/professions/recipe/checkbox-check-disabled.tga
 media/tex/panels/df/professions/recipe/checkbox-check.tga
 media/tex/panels/df/professions/recipe/checkbox-down.tga
@@ -894,6 +895,8 @@ media/tex/ui/top_ui_header.tga
 media/tex/ui/top_ui_header_left.tga
 media/tex/ui/top_ui_header_right.tga
 media/tex/unitframes/3d_border.tga
+media/tex/unitframes/PlayerRest.tga
+media/tex/unitframes/PlayerStates.tga
 media/tex/unitframes/UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Status.tga
 media/tex/unitframes/UI-HUD-UnitFrame-Target-MinusMob-PortraitOn-Bar-Health-Status.tga
 media/tex/unitframes/UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp
@@ -919,8 +922,6 @@ media/tex/unitframes/df_portrait_ring.tga
 media/tex/unitframes/guzruul_evolved_v1.tga
 media/tex/unitframes/guzruul_nebula_v1.tga
 media/tex/unitframes/healthDF2.tga
-media/tex/unitframes/pet.blp
-media/tex/unitframes/portrait_border_edge.blp
 media/tex/unitframes/party/disconnect.tga
 media/tex/unitframes/party/energy.tga
 media/tex/unitframes/party/focus.tga
@@ -931,6 +932,8 @@ media/tex/unitframes/party/icons.tga
 media/tex/unitframes/party/mana.tga
 media/tex/unitframes/party/power-tint.tga
 media/tex/unitframes/party/rage.tga
+media/tex/unitframes/pet.blp
+media/tex/unitframes/portrait_border_edge.blp
 media/tex/unitframes/raid/raid-bar-hp-bg.tga
 media/tex/unitframes/raid/raid-bar-hp-fill.tga
 media/tex/unitframes/raid/raid-bar-resource-background.tga
@@ -953,4 +956,3 @@ media/tex/unitframes/shield-overshield.blp
 media/tex/xprep/border_half.png
 media/tex/xprep/border_half.tga
 media/tex/xprep/main.tga
-media/tex/minimap/MinimapArrow.blp

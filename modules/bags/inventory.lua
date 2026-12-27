@@ -48,20 +48,21 @@ function I:ItemId(link)
     return id
 end
 local function savedOwner(self)
-    return self.owner or (DFUI_InventoryDB and DFUI_InventoryDB[self:CharacterKey()])
+    return self.owner or self:SavedOwner(self:CharacterKey())
 end
 function I:BagProtected(bag)
     local owner=savedOwner(self)
-    return owner and owner.saleExcluded and owner.saleExcluded[bag]
+    return owner==false or owner and owner.saleExcluded and owner.saleExcluded[bag]
 end
 function I:Protected(link,bag)
-    if bag and self:BagProtected(bag) then return true end
-    local id=self:ItemId(link)
-    if not id then return false end
     -- Assist can sell even when the Bags module never ran or Bagshui owns the UI.
     -- Read existing character data without initializing the window or writing a profile.
     local owner=savedOwner(self)
-    return owner and owner.protected and owner.protected[id]
+    if owner==false or bag and owner and owner.saleExcluded and owner.saleExcluded[bag] then return true end
+    local p=owner and owner.protected
+    if not p then return end
+    local id=self:ItemId(link)
+    return id and (p[id] or p[tonumber(id)])
 end
 function I:CanSellJunk(link,bag)
     if not link or self:Protected(link,bag) then return false end
@@ -75,7 +76,9 @@ function I:ToggleProtection(link)
     local id=self:ItemId(link)
     if not id then return end
     local p=self.owner.protected
-    p[id]=not p[id] or nil
+    local number=tonumber(id)
+    p[id]=not (p[id] or p[number]) or nil
+    p[number]=nil
     self:Message((p[id] and "已保护 " or "已解除保护 ")..link)
     if self.RefreshSeller then self:RefreshSeller() end
     self.dirty=true

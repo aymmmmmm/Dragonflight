@@ -44,10 +44,8 @@ local function byRole(a,b)
 end
 local function rosterRole(unit,assignment,combatRole)
     if roleOrder[assignment] and assignment~="NONE" then return assignment end
-    if type(UnitGroupRolesAssigned)=="function" then
-        local role=UnitGroupRolesAssigned(unit)
-        if roleOrder[role] and role~="NONE" then return role end
-    end
+    local role=U.GroupRole(unit)
+    if roleOrder[role] and role~="NONE" then return role end
     return roleOrder[combatRole] and combatRole or "NONE"
 end
 function R:Dimensions(db,compact)
@@ -216,8 +214,12 @@ end
 
 local function clearHover(b)
     if R.hover~=b then return end
-    if b.over and SetMouseoverUnit then SetMouseoverUnit() end
+    local over=b.over
     R.hover,b.over=nil,nil
+    if over and type(SetMouseoverUnit)=="function" then
+        local ok,err=pcall(SetMouseoverUnit)
+        if not ok then DFUI:ReportError("Raid mouseover",err) end
+    end
     GameTooltip:Hide()
 end
 local function inputUnit(b)
@@ -235,37 +237,87 @@ local function modifier()
     if a and not c and not s then return "alt" end
 end
 local function available()
-    return SUPERWOW_VERSION and SetMouseoverUnit and CastSpellByName
+    return SUPERWOW_VERSION and type(SetMouseoverUnit)=="function" and type(CastSpellByName)=="function"
 end
-local function cast(unit,key)
-    local slots=DFUI_CharacterDB and DFUI_CharacterDB.raidClicks
-    local slot=slots and key and slots[key]
-    if not slot then return end
+local function clicks()
+    if DFUI_CharacterDB==nil then return end
+    if type(DFUI_CharacterDB)~="table" then return false end
+    return DFUI_CharacterDB.raidClicks
+end
+local function validSlot(s)
+    return type(s)=="table" and type(s.name)=="string" and s.name~=""
+        and type(s.index)=="number" and s.index>0 and s.index==math.floor(s.index)
+        and (s.rank==nil or type(s.rank)=="string")
+end
+-- Optional input observers run before the last recipient check. Even a
+-- query made by another addon's unit wrapper can change the mouseover.
+local function prepare(observer,binding)
+    local observe=observer and observer.prepareUnitCast
+    if not observe then return end
+    local ok,err=pcall(observe,binding)
+    if not ok then DFUI:ReportError("Raid input",err) end
+end
+local function submit(binding)
+    local previous=R.boundCast
+    R.boundCast=binding
+    local sent,err
+    if binding.cursor then sent,err=pcall(SpellTargetUnit,binding.unit)
+    else sent,err=pcall(CastSpellByName,binding.spell,binding.unit) end
+    R.boundCast=previous
+    if not sent then DFUI:ReportError("Raid cast",err) end
+end
+local function cast(unit,key,cell)
+    if not key then return end
+    local slots=clicks()
+    if slots==nil then return end
+    -- A damaged binding consumes the modified click. Never fall back to TargetUnit.
+    if type(slots)~="table" then return true end
+    local slot=slots[key]
+    if slot==nil then return end
+    if not validSlot(slot) then return true end
     if not available() or not UnitExists(unit) then return true end
-    local ok,name,rank=pcall(GetSpellName,slot.index,BOOKTYPE_SPELL)
+    local member,guid,hover,index=UnitName(unit),U:Guid(unit),R.hover,slot.index
+    if not member or member=="" then return true end
+    local ok,name,rank=pcall(GetSpellName,index,BOOKTYPE_SPELL)
     if not ok or not name or name~=slot.name or rank~=slot.rank then
         message("法术书已变化，请用 /dfcast bind 重新绑定。")
         return true
     end
-    CastSpellByName(name..(rank and rank~="" and "("..rank..")" or ""),unit)
+    local spell=name..(rank and rank~="" and "("..rank..")" or "")
+    local binding={spell=spell,unit=unit,name=name,rank=rank}
+    prepare(DFUI_Libs.libdebuff,binding)
+    prepare(DFUI_Libs.libpredict,binding)
+    -- Never pass a unit to the stock function (its second argument is self-cast).
+    if not available() or SpellIsTargeting() or CursorHasItem() then return true end
+    if clicks()~=slots or slots[key]~=slot or slot.index~=index or slot.name~=name or slot.rank~=rank then return true end
+    if not UnitExists(unit) or UnitName(unit)~=member or U:Guid(unit)~=guid then return true end
+    if cell then
+        if inputUnit(cell)~=unit then return true end
+    elseif hover~=R.hover or hover and (not inputUnit(hover) or not UnitIsUnit(unit,hover.unit)) then
+        return true
+    end
+    submit(binding)
     return true
 end
 function R:BindClick(entry)
     if not self.bindUntil or GetTime()>self.bindUntil or not available() then return end
     local key=modifier()
     if not key or UnitAffectingCombat("player") then return end
+    local slot={name=entry.rawName,rank=entry.spellRank,index=entry.spellIndex}
+    if not validSlot(slot) or (DFUI_CharacterDB~=nil and type(DFUI_CharacterDB)~="table") then return end
     self.bindUntil=nil
     _G.DFUI_CharacterDB=DFUI_CharacterDB or {}
     local db=DFUI_CharacterDB
-    db.raidClicks=db.raidClicks or {}
-    db.raidClicks[key]={name=entry.rawName,rank=entry.spellRank,index=entry.spellIndex}
+    if type(db.raidClicks)~="table" then db.raidClicks={} end
+    db.raidClicks[key]=slot
     message(key.." + 团队格左键  "..entry.rawName.." "..(entry.spellRank or "").."   解除 /dfcast clear "..key)
 end
 if SlashCmdList then
     _G.SLASH_DFUICAST1="/dfcast"
     SlashCmdList.DFUICAST=function(msg)
         local _,_,op,key=string.find(string.lower(msg or ""),"^%s*(%a*)%s*(%a*)%s*$")
-        local slots=DFUI_CharacterDB and DFUI_CharacterDB.raidClicks
+        local slots=clicks()
+        if type(slots)~="table" then slots=nil end
         if op~="ctrl" and op~="alt" and op~="shift" then R.bindUntil=nil end
         if op=="clear" and (key=="ctrl" or key=="alt" or key=="shift") then
             if slots and not UnitAffectingCombat("player") then slots[key]=nil message("已解除 "..key) end
@@ -285,15 +337,17 @@ if SlashCmdList then
             return
         end
         message("/dfcast bind 绑定  ·  /dfcast clear ctrl 解除  ·  /dfcast ctrl 对鼠标指向施放")
-        for k,v in pairs(slots or {}) do message(k.."  "..v.name.." "..(v.rank or "")) end
+        for k,v in pairs(slots or {}) do
+            if type(k)=="string" and validSlot(v) then message(k.."  "..v.name.." "..(v.rank or "")) end
+        end
     end
 end
 local function enter()
     if not inputUnit(this) then return end
     R.hover=this
-    if SUPERWOW_VERSION and SetMouseoverUnit and DFUI:GetTempDB("SuperWoW","mouseoverCast") then
-        SetMouseoverUnit(this.unit)
-        this.over=true
+    if SUPERWOW_VERSION and type(SetMouseoverUnit)=="function" and DFUI:GetTempDB("SuperWoW","mouseoverCast") then
+        local ok,err=pcall(SetMouseoverUnit,this.unit)
+        if ok then this.over=true else DFUI:ReportError("Raid mouseover",err) end
     end
     GameTooltip:SetOwner(this,"ANCHOR_RIGHT")
     GameTooltip:SetUnit(this.unit)
@@ -301,16 +355,37 @@ local function enter()
     elseif this.rangeState=="unknown" then GameTooltip:AddLine(DFUI.L("距离未知"),.72,.76,.8) end
     GameTooltip:Show()
 end
+local function hasClique()
+    return DFUI.tempDB.Raid.clique and type(Clique)=="table" and type(Clique.OnClick)=="function"
+end
+local function cliqueClick(cell,key,u)
+    local member,guid=cell.member,cell.guid
+    local ok,handled=pcall(Clique.OnClick,Clique,key,u)
+    if not ok then DFUI:ReportError("Raid Clique",handled) return true end
+    -- External code may already have acted, or even caused a roster relayout.
+    return handled or this~=cell or arg1~=key or cell.member~=member or cell.guid~=guid or inputUnit(cell)~=u
+end
 local function click()
-    local u=inputUnit(this)
+    local cell,key=this,arg1
+    local u=inputUnit(cell)
     if not u then return end
+    local member,guid=cell.member,cell.guid
+    local binding,item
     if SpellIsTargeting() then
-        if arg1=="RightButton" then SpellStopTargeting() else SpellTargetUnit(u) end
-    elseif CursorHasItem() then DropItemOnUnit(u)
-    elseif DFUI.tempDB.Raid.clique and Clique and type(Clique.OnClick)=="function" and Clique:OnClick(arg1,u) then
+        if key=="RightButton" then SpellStopTargeting() return end
+        -- The cursor path also runs prediction before the native spell.
+        -- A roster update can reuse the same cell AND the same unit token.
+        binding={unit=u,cursor=true}
+        prepare(DFUI_Libs.libpredict,binding)
+        if not SpellIsTargeting() or CursorHasItem() then return end
+    else item=CursorHasItem() end
+    if inputUnit(cell)~=u or cell.member~=member or cell.guid~=guid or this~=cell or arg1~=key then return end
+    if binding then submit(binding)
+    elseif item then DropItemOnUnit(u)
+    elseif hasClique() and cliqueClick(this,arg1,u) then
         return
     elseif arg1=="LeftButton" then
-        if DFUI_CharacterDB and DFUI_CharacterDB.raidClicks and cast(u,modifier()) then return end
+        if clicks()~=nil and cast(u,modifier(),this) then return end
         TargetUnit(u)
     elseif arg1=="RightButton" then
         HideDropDownMenu(1)
@@ -390,7 +465,7 @@ local function paintCell(self,b)
     local u=b.unit
     local _,class=UnitClass(u)
     local c=DFUI:GetClassColor(class)
-    local connected,dead=UnitIsConnected(u),UnitIsDeadOrGhost(u)
+    local connected,dead=UnitIsConnected(u),U.PendingDeath(R,u) or UnitIsDeadOrGhost(u)
     local flag=not connected and "离线" or dead and (UnitIsGhost and UnitIsGhost(u) and "灵魂" or "死亡")
     local statusChanged=flag~=b.status
     if statusChanged then
@@ -505,6 +580,24 @@ local function closeMenu(self)
     if UIDROPDOWNMENU_OPEN_MENU==self.menu:GetName() then HideDropDownMenu(1) end
     self.menu.unit,self.menu.cell,self.menu.member=nil,nil,nil
 end
+-- On a stock client UNIT_PET may be the only evidence of a replacement
+-- with the same name. Retire that cell before a release can use its slot.
+local function retirePet(owner)
+    for i=0,4 do
+        local u=i==0 and "pet" or "partypet"..i
+        local b=R.units[u]
+        if b then
+            local member=i==0 and "player" or "party"..i
+            if not owner or owner==u or owner==member or UnitIsUnit(owner,member) then
+                R.units[u]=nil
+                b.cancelPress()
+                clearHover(b)
+                if R.menu.cell==b then closeMenu(R) end
+                b:Hide()
+            end
+        end
+    end
+end
 function R:SetEditorMuted(muted)
     if not self.grid or self.editorMuted==muted then return end
     -- A roster event and combat entry can arrive before the next OnUpdate.
@@ -532,7 +625,11 @@ local readyStates={ready=true,notready=true,waiting=true}
 function R:ReadyCheck()
     for _,b in pairs(self.units) do
         if b.layout.dragon then
-            local status=self.readyUntil and self:Valid(b) and GetReadyCheckStatus(b.unit)
+            local status
+            if self.readyUntil and self:Valid(b) and type(GetReadyCheckStatus)=="function" then
+                local ok,value=pcall(GetReadyCheckStatus,b.unit)
+                if ok then status=value end
+            end
             if readyStates[status] then
                 if status=="waiting" and self.readyUntil~=true then status="notready" end
                 b.ready:SetTexture(self.art.."readycheck-"..status..".tga")
@@ -566,13 +663,13 @@ function R:Layout()
         self.toggle:SetParent(root)
     end
     closeMenu(self)
-    self.units,self.dirty,self.pending={},{},{}
+    self.units,self.dirty,self.pending,self.membersByName={},{},{},{}
     for _,b in ipairs(self.cells) do
         clearHover(b)
         self:Clear(b)
         b.low:Hide() b.combat:Hide()
         b.unit,b.member,b.guid,b.rangeState=nil,nil,nil,nil
-        b.lastLabel,b.targeted=nil,nil
+        b.lastLabel,b.targeted,b.sameName=nil,nil,nil
         b:Hide()
     end
     local compact=N:Own(58) and db.compact
@@ -594,14 +691,14 @@ function R:Layout()
             title:SetPoint("TOPLEFT",root,"TOPLEFT",t.x,-t.y)
             DFUI.Typography.Apply(title,"barName",nil,nil,compact and DFUI.Typography.small)
             title:SetWidth(t.w) title:SetHeight(t.h)
-            title:SetText(t.text)
+            title:SetText(DFUI.TruncateToWidth(t.text,t.w,title))
             title:Show()
         else title:Hide() end
     end
     for i,c in ipairs(p.cells) do
         local b,m=self.cells[i],c.member
         local suffix=db.clickOnDown and "Down" or "Up"
-        if db.clique and Clique and type(Clique.OnClick)=="function" then
+        if hasClique() then
             b:RegisterForClicks("LeftButton"..suffix,"RightButton"..suffix,"MiddleButton"..suffix,"Button4"..suffix,"Button5"..suffix)
         else b:RegisterForClicks("LeftButton"..suffix,"RightButton"..suffix) end
         b:ClearAllPoints()
@@ -626,6 +723,10 @@ function R:Layout()
         if m.unit then
             b.guid=U:Guid(m.unit)
             self.units[m.unit]=b
+            if m.name then
+                b.sameName=self.membersByName[m.name]
+                self.membersByName[m.name]=b
+            end
             self.dirty[b]=true
         else
             b.hp.max=100 b.hp:SetFillColor(.22,.56,.76,1) b.hp:SetValue(85,true)
@@ -647,6 +748,7 @@ function R:Layout()
     syncGrid(self)
     if self.active and not self.preview then
         for _,b in pairs(self.units) do self:Update(b) end
+        if DFUI.RefreshPrediction then DFUI.RefreshPrediction("Raid") end
         if self.readyUntil then self:ReadyCheck() end
     end
     self:Party()
@@ -722,10 +824,15 @@ DFUI:NewMod("Raid",1,function()
         local driver=CreateFrame("Frame")
         local nextRange,nextAura,offset=0,0,0
         for _,e in ipairs({"PLAYER_ENTERING_WORLD","PARTY_MEMBERS_CHANGED","RAID_ROSTER_UPDATE","UNIT_NAME_UPDATE",
-            "UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_MANA","UNIT_RAGE","UNIT_ENERGY","UNIT_DISPLAYPOWER",
+            "UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_FLAGS","UNIT_MANA","UNIT_RAGE","UNIT_ENERGY","UNIT_FOCUS",
+            "UNIT_MAXMANA","UNIT_MAXRAGE","UNIT_MAXENERGY","UNIT_MAXFOCUS","UNIT_DISPLAYPOWER",
+            "PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST","PLAYER_AURAS_CHANGED",
+            "PARTY_MEMBER_ENABLE","PARTY_MEMBER_DISABLE",
             "UNIT_AURA","UNIT_COMBAT","UNIT_PET","PLAYER_TARGET_CHANGED","RAID_TARGET_UPDATE"}) do driver:RegisterEvent(e) end
         driver:RegisterEvent("PARTY_LEADER_CHANGED")
         driver:RegisterEvent("PARTY_LOOT_METHOD_CHANGED")
+        driver:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
+        pcall(driver.RegisterEvent,driver,"UNIT_TARGET")
         pcall(driver.RegisterEvent,driver,"UNIT_AURASTATE")
         if type(UnitGroupRolesAssigned)=="function" then
             pcall(driver.RegisterEvent,driver,"PLAYER_ROLES_ASSIGNED")
@@ -737,6 +844,7 @@ DFUI:NewMod("Raid",1,function()
             end
         end
         driver:SetScript("OnEvent",function()
+            local life=U.PlayerLife(R,event)
             if event=="READY_CHECK" or event=="READY_CHECK_CONFIRM" or event=="READY_CHECK_FINISHED" then
                 R.readyUntil=event=="READY_CHECK_FINISHED" and GetTime()+11 or true
                 R:ReadyCheck()
@@ -746,6 +854,7 @@ DFUI:NewMod("Raid",1,function()
                 if DFUI.tempDB.Raid.dragon or usesRoles(DFUI.tempDB.Raid) then request() end
                 return
             end
+            if event=="UNIT_PET" and R.active and not R.preview and DFUI.tempDB.Raid.pets then retirePet(arg1) end
             if event=="PARTY_LEADER_CHANGED" or event=="PARTY_LOOT_METHOD_CHANGED" or event=="UNIT_PET"
                 or event=="RAID_ROSTER_UPDATE" or event=="PARTY_MEMBERS_CHANGED" or event=="PLAYER_ENTERING_WORLD"
                 or (event=="UNIT_NAME_UPDATE" and arg1 and (arg1=="pet" or string.find(arg1,"^raid") or string.find(arg1,"^party"))) then
@@ -753,6 +862,23 @@ DFUI:NewMod("Raid",1,function()
                 return
             end
             if R.preview or not R.active then return end
+            if event=="PARTY_MEMBER_ENABLE" or event=="PARTY_MEMBER_DISABLE" then
+                -- The notification may carry a subgroup slot, an index or no
+                -- unit. Only repaint cells whose live connectivity changed.
+                for _,cell in pairs(R.units) do
+                    if (cell.status=="离线")~=(not UnitIsConnected(cell.unit)) then R:Update(cell) end
+                end
+                return
+            end
+            if event=="UNIT_TARGET" or event=="UPDATE_MOUSEOVER_UNIT" or event=="PLAYER_TARGET_CHANGED" then
+                if N:LiveOption(56) and R.root:IsVisible() then
+                    if event=="UNIT_TARGET" and arg1~="target" and arg1~="mouseover" then
+                        -- A group can switch together. Resolve once before the next draw.
+                        R.threatPending=true
+                    else R:RangeThreat(true) end
+                end
+                if event~="PLAYER_TARGET_CHANGED" then return end
+            end
             if event=="PLAYER_TARGET_CHANGED" or event=="RAID_TARGET_UPDATE" then
                 local paint=event=="PLAYER_TARGET_CHANGED" and updateTarget or updateMark
                 for _,b in pairs(R.units) do
@@ -760,16 +886,28 @@ DFUI:NewMod("Raid",1,function()
                 end
                 return
             end
-            if event=="UNIT_AURA" or event=="UNIT_AURASTATE" then
-                if not arg1 then
+            -- The remaining events refer to a unit. The player-only forms
+            -- can arrive without a corresponding event for the raid token.
+            local selfAura=event=="PLAYER_AURAS_CHANGED"
+            local unit=(selfAura or life) and "player" or arg1
+            local b=R.units[unit]
+            if not b and unit then
+                -- A name only narrows the search. A recycled slot or a pet
+                -- with the same name cannot pass the live token comparison.
+                local candidate=R.membersByName[UnitName(unit)]
+                while candidate do
+                    if UnitIsUnit(candidate.unit,unit) and R:Valid(candidate) then b=candidate break end
+                    candidate=candidate.sameName
+                end
+            end
+            if selfAura or event=="UNIT_AURA" or event=="UNIT_AURASTATE" then
+                if not unit then
                     for _,cell in pairs(R.units) do R.dirty[cell],cell.auraCache=true,nil end
-                elseif R.units[arg1] then
-                    local cell=R.units[arg1]
-                    R.dirty[cell],cell.auraCache=true,nil
+                elseif b then
+                    R.dirty[b],b.auraCache=true,nil
                 end
                 return
             end
-            local b=R.units[arg1]
             if not b then return end
             if event=="UNIT_COMBAT" then R:Combat(b,arg2,arg4,arg3)
             else R:Update(b) end
@@ -787,7 +925,8 @@ DFUI:NewMod("Raid",1,function()
                 R.readyUntil=nil
                 R:ReadyCheck()
             end
-            if now>=nextRange then nextRange=now+.4 R:RangeThreat() end
+            if now>=nextRange then nextRange=now+.4 R:RangeThreat()
+            elseif rebuilt or R.threatPending then R:RangeThreat(true) end
             if rebuilt then
                 nextAura=now+.2
             elseif now>=nextAura then

@@ -71,7 +71,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         self.animRan = true
 
         if DFUI:GetTempDB("GUI-Dragonflight", "noDonation") then
-            local animFrame = CreateFrame("Frame")
+            local animFrame = CreateFrame("Frame", nil, Base.scrollChildren[1])
             local script = function()
                 if Home.logoStarted then
                     self.animComplete = true
@@ -89,7 +89,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         local heightDone = false
         local buttonDone = false
         local time = 0
-        local animFrame = CreateFrame("Frame")
+        local animFrame = CreateFrame("Frame", nil, Base.scrollChildren[1])
 
         local script = function()
             if (this.tick or 0) > GetTime() then return end
@@ -130,7 +130,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
 
         local fadedIn = false
         local fadeStarted = false
-        local timeFrame = CreateFrame("Frame")
+        local timeFrame = CreateFrame("Frame", nil, Base.scrollChildren[1])
         local lastUpdate = 0
 
         local script = function()

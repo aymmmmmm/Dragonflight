@@ -110,7 +110,8 @@ for key,value in pairs({targetBuffs=true,targetDebuffs=true,targetShowBuffTimer=
     partyEnhanced=true,partyBuffs=true,partyShowBuffTimer=true}) do DFUI.tempDB.Auras[key]=value end
 created={}
 run("Auras")
-local events=find("UNIT_AURA","PLAYER_TARGET_CHANGED","PARTY_MEMBER_ENABLE")
+local events=find("PLAYER_AURAS_CHANGED","PARTY_MEMBER_ENABLE")
+assert(L.onAuraUpdate==events:GetScript("OnEvent") and not rawget(events,"UNIT_AURA"))
 local target=assert(upvalue(events:GetScript("OnEvent"),"unitData")).target
 local timers
 for _,f in ipairs(created) do
@@ -118,7 +119,7 @@ for _,f in ipairs(created) do
     if fn and upvalue(fn,"timerSettings") then timers=f end
 end
 assert(timers)
-send(events,"PLAYER_ENTERING_WORLD")
+send(L,"PLAYER_ENTERING_WORLD")
 local function left(b) return b.timerStart and b.timerDuration-(now-b.timerStart) end
 
 -- UNIT_CASTEVENT 由 libcast 统一注册并转发给各监听者
@@ -135,9 +136,9 @@ local function combat(text) send(L,"CHAT_MSG_SPELL_SELF_DAMAGE",text) end
 local function press(name) L:AddPending(UnitName("target"),60,name,L:GetDuration(name,"Rank 7"),"player",guid.target) end
 local function select(g)
     guid.target=g
-    send(L,"PLAYER_TARGET_CHANGED") send(events,"PLAYER_TARGET_CHANGED")
+    send(L,"PLAYER_TARGET_CHANGED")
 end
-local function aura(unit) send(L,"UNIT_AURA",unit) send(events,"UNIT_AURA",unit) end
+local function aura(unit) send(L,"UNIT_AURA",unit) end
 local function near(got,want,label)
     if (want==nil and got~=nil) or (want and (not got or math.abs(got-want)>.01)) then
         error(label..": 应为 "..tostring(want).."，实际 "..tostring(got),2)
@@ -321,7 +322,7 @@ check("20 队友补位不沿用离队者的计时",function()
     guid.party1,guid.party2="A","B" names.A,names.B="Ann","Bob"
     buffs.A,buffs.B={},{1}
     send(events,"PARTY_MEMBERS_CHANGED")
-    buffs.A={1} send(events,"UNIT_AURA","party1")
+    buffs.A={1} aura("party1")
     local b=party[1].buffs[1]
     near(left(b),1800,"A 的增益")
     now=now+10
@@ -411,10 +412,11 @@ check("22 宠物上限变化后更新血条",function()
     -- 只取宠物框的事件部分运行，其余小框体需要的原生控件与本用例无关
     local first=assert(string.find(text,"        local petEventFrame = CreateFrame('Frame')",1,true))
     local last=assert(string.find(text,"        -- pet.blp 的内孔中心",first,true))
-    local function bar() return {SetValue=function(self,v) self.value=v end,Show=function() end,Hide=function() end} end
-    local Setup={petHealthBar=bar(),petManaBar=bar()}
+    local function bar() return {SetValue=function(self,v) self.value=v end,Show=function() end,Hide=function() end,
+        SetFillColor=function() end} end
+    local Setup={petHealthBar=bar(),petManaBar=bar(),UpdatePetTexts=function() end}
     created={}
-    assert(loadstring("return function(Setup)\n"..string.sub(text,first,last-1).."\nend"))()(Setup)
+    assert(loadstring("return function(Setup,GetPowerColor)\n"..string.sub(text,first,last-1).."\nend"))()(Setup,DFUI:GetEnv().GetPowerColor)
     local f=find("UNIT_HEALTH","UNIT_FOCUS")
     local hp,hpMax=500,1000
     UnitHealth=function() return hp end
@@ -429,6 +431,66 @@ check("22 宠物上限变化后更新血条",function()
     manaMax=120 send(f,"UNIT_MAXFOCUS","pet")
     assert(Setup.petManaBar.max==120,"集中值上限没有更新")
     guid.pet=nil
+end)
+
+check("头像生命和预读在目标切换、死亡、离线和复活当次恢复",function()
+    local player=upvalue(playerEvents:GetScript("OnEvent"),"Setup").healthBar
+    local target=upvalue(targetEvents:GetScript("OnEvent"),"Setup").healthBar
+    local life,dead,online=800,false,true
+    local hp,max,died,ghost,connected,players=UnitHealth,UnitHealthMax,UnitIsDead,UnitIsDeadOrGhost,UnitIsConnected,UnitIsPlayer
+    UnitHealth=function() return life end
+    UnitHealthMax=function() return 1000 end
+    UnitIsDead=function() return dead end
+    UnitIsDeadOrGhost=UnitIsDead
+    UnitIsConnected=function() return online end
+    UnitIsPlayer=function() return true end
+    guid.party1,guid.target="A","A"
+    target:EnablePrediction()
+    target:SetPrediction(400)
+    send(targetEvents,"PLAYER_TARGET_CHANGED")
+    assert(target.val_==800 and target.predictAmount==0,"same-health target inherited a prediction")
+    now=now+1
+    target:SetPrediction(210)
+    dead,life=true,0
+    send(targetEvents,"UNIT_HEALTH","target")
+    assert(target.val_==0 and target.predictAmount==0)
+    dead,life=false,650
+    send(targetEvents,"UNIT_HEALTH","target")
+    assert(target.val_==650 and target:IsShown())
+    online=false
+    send(targetEvents,"UNIT_HEALTH","target")
+    assert(not target:IsShown(),"offline health shown")
+    online,life=true,800
+    send(targetEvents,"UNIT_HEALTH","target")
+    assert(target:IsShown() and target.val_==800)
+    guid.target=nil
+    send(targetEvents,"PLAYER_TARGET_CHANGED")
+    assert(not target:IsShown())
+    for _,n in ipairs({800,150,650}) do
+        life=n
+        send(playerEvents,"UNIT_HEALTH","player")
+        assert(player.val==n)
+    end
+    player:EnablePrediction()
+    player:SetPrediction(200)
+    dead,life=true,0
+    send(playerEvents,"PLAYER_DEAD")
+    assert(player.val_==0 and player.predictAmount==0)
+    dead,life=false,650
+    send(playerEvents,"PLAYER_ALIVE")
+    assert(player.val_==650)
+    guid.party1=nil
+    UnitHealth,UnitHealthMax,UnitIsDead,UnitIsDeadOrGhost,UnitIsConnected,UnitIsPlayer=hp,max,died,ghost,connected,players
+end)
+check("玩家战外隐藏开关重复修改不重复建框",function()
+    DFUI:SetTempDB("Player","frameHide",true)
+    local n=table.getn(created)
+    for i=1,100 do
+        DFUI:SetTempDB("Player","frameHide",false)
+        DFUI:SetTempDB("Player","frameHide",true)
+    end
+    DFUI:SetTempDB("Player","frameHide",false)
+    assert(table.getn(created)==n,"leaked frames "..(table.getn(created)-n))
 end)
 
 -- 施法条
@@ -475,6 +537,52 @@ check("引导忽略无关失败，打断即时显示，确认仍在引导时恢�
         fire(bar,"OnEvent",nil,nil,ev)
         local want=ev=="SPELLCAST_FAILED" and FAILED or INTERRUPTED
         assert(tint=="1,0,0" and setup.label==want,"普通施法失败的显示："..tostring(tint).." "..tostring(setup.label))
+    end
+end)
+
+check("每帧引导进度与剩余时间一致，延长或缩短都在下一帧生效",function()
+    local setup=upvalue(bar:GetScript("OnEvent"),"self") or upvalue(bar:GetScript("OnEvent"),"Setup")
+    fire(bar,"OnEvent",3000,"Drain","SPELLCAST_CHANNEL_START")
+    for i=1,150 do now=now+.01 fire(bar,"OnUpdate",.01) end
+    local halfway=setup.state.currentProgress
+    fire(bar,"OnEvent",300,nil,"SPELLCAST_CHANNEL_UPDATE")
+    now=now+.005 fire(bar,"OnUpdate",.005)
+    local shortened=setup.state.currentProgress
+    fire(bar,"OnEvent",2100,nil,"SPELLCAST_CHANNEL_UPDATE")
+    now=now+.005 fire(bar,"OnUpdate",.005)
+    local longer=setup.state.currentProgress
+    log("METRIC: channel progress at 1.5, .295, 2.095 seconds remaining",halfway,shortened,longer)
+    assert(math.abs(halfway-.5)<.001 and math.abs(shortened-.295/3)<.001 and math.abs(longer-2.095/3)<.001)
+end)
+check("短读条、退条、失败后倒计时和换区",function()
+    local setup=upvalue(bar:GetScript("OnEvent"),"self") or upvalue(bar:GetScript("OnEvent"),"Setup")
+    fire(bar,"OnEvent","Bolt",250,"SPELLCAST_START")
+    now=now+.125 fire(bar,"OnUpdate",.125)
+    local short=setup.state.currentProgress
+    fire(bar,"OnEvent","Bolt",2000,"SPELLCAST_START")
+    now=now+1 fire(bar,"OnUpdate",1)
+    fire(bar,"OnEvent",500,nil,"SPELLCAST_DELAYED")
+    now=now+.005 fire(bar,"OnUpdate",.005)
+    local pushed=setup.state.currentProgress
+    log("METRIC: short cast and pushback",short,pushed)
+    assert(math.abs(short-.5)<.001 and math.abs(pushed-.505/2)<.001)
+    for _,eventName in ipairs({"SPELLCAST_INTERRUPTED","SPELLCAST_STOP","PLAYER_DEAD","PLAYER_LEAVING_WORLD"}) do
+        fire(bar,"OnEvent","Bolt",2500,"SPELLCAST_START")
+        fire(bar,"OnUpdate",.005)
+        assert(setup._lastTimeStr=="2.5")
+        fire(bar,"OnEvent",nil,nil,eventName)
+        assert(not setup.state.casting and not setup._lastTimeStr,eventName.." retained the timer")
+        if eventName=="PLAYER_DEAD" or eventName=="PLAYER_LEAVING_WORLD" then
+            assert(not bar:IsShown() and not DFUI.activeScripts.CastbarScript)
+            fire(bar,"OnEvent","Bolt",2500,"SPELLCAST_START")
+            fire(bar,"OnEvent",2500,"Drain","SPELLCAST_CHANNEL_START")
+            local stale=bar:IsShown() or setup.state.casting or setup.state.channeling
+            fire(bar,"OnEvent",nil,nil,eventName=="PLAYER_DEAD" and "PLAYER_ALIVE" or "PLAYER_ENTERING_WORLD")
+            assert(not stale,eventName.." allowed a late start")
+            fire(bar,"OnEvent","Bolt",2500,"SPELLCAST_START")
+            assert(bar:IsShown() and setup.state.casting,"fresh cast blocked after "..eventName)
+            fire(bar,"OnEvent",nil,nil,"SPELLCAST_STOP")
+        end
     end
 end)
 

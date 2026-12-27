@@ -15,25 +15,26 @@ DFUI:NewMod("UpdateNotifier", 1, function()
         btn = nil,
     }
 
-    function Setup:ParseDate(dateStr)
-        local slash1 = string.find(dateStr, "/")
-        local slash2 = string.find(dateStr, "/", slash1 + 1)
-        if slash1 and slash2 then
-            local day = tonumber(string.sub(dateStr, 1, slash1 - 1))
-            local month = tonumber(string.sub(dateStr, slash1 + 1, slash2 - 1))
-            local year = tonumber(string.sub(dateStr, slash2 + 1))
-            if day and month and year then
-                local timestamp = time({year = year, month = month, day = day})
-                return timestamp
-            end
+    local function timestamp(day, month, year)
+        local value = time({year = year, month = month, day = day})
+        -- time() can silently normalize 31 February to March.
+        if value and date("%d/%m/%Y", value) == string.format("%02d/%02d/%04d", day, month, year) then
+            return value
         end
-        return nil
+    end
+
+    function Setup:ParseDate(dateStr)
+        if type(dateStr) ~= "string" then return end
+        local _, _, day, month, year = string.find(dateStr, "^(%d%d?)/(%d%d?)/(%d%d%d%d)$")
+        if not day then return end
+        local ok, value = pcall(timestamp, tonumber(day), tonumber(month), tonumber(year))
+        if ok then return value end
     end
 
     function Setup:CheckVersionUpdate()
         local stored = DFUI_DB_SETUP.lastVersionCheck
 
-        if not stored or stored.version ~= self.version then
+        if type(stored) ~= "table" or stored.version ~= self.version or not self:ParseDate(stored.date) then
             DFUI_DB_SETUP.lastVersionCheck = {
                 version = self.version,
                 date = date("%d/%m/%Y")
@@ -44,7 +45,7 @@ DFUI:NewMod("UpdateNotifier", 1, function()
     function Setup:IsUpdateOverdue()
         local stored = DFUI_DB_SETUP.lastVersionCheck
 
-        if stored and stored.date then
+        if type(stored) == "table" and stored.date then
             local setting = DFUI:GetTempDB("UpdateNotifier", "updateDays")
 
             if setting == "never" then
@@ -98,28 +99,36 @@ DFUI:NewMod("UpdateNotifier", 1, function()
             self.btn = DFUI.tools.CreateButton(self.frame, "OK", 60, 20)
             self.btn:SetPoint("BOTTOM", self.frame, "BOTTOM", 0, 10)
             self.btn:SetScript("OnClick", function()
+                self:CheckVersionUpdate()
                 DFUI_DB_SETUP.lastVersionCheck.date = date("%d/%m/%Y")
                 DFUI.tools.MoveFrame(self.frame, 0, 1, .3, 120)
             end)
         end
     end
 
-    function Setup:Run()
-        self:CheckVersionUpdate()
-    end
-
     local f = CreateFrame("Frame")
+    local function notify()
+        if not Setup:IsUpdateOverdue() then return end
+        if UnitAffectingCombat and UnitAffectingCombat("player") then
+            f:RegisterEvent("PLAYER_REGEN_ENABLED")
+        else
+            Setup:ShowNotification()
+        end
+    end
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:SetScript("OnEvent", function()
-        Setup:Run()
+        if event == "PLAYER_REGEN_ENABLED" then
+            f:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            notify()
+            return
+        end
+        Setup:CheckVersionUpdate()
         local start = time()
         f:SetScript("OnUpdate", function()
             if time() - start >= 3 then
                 f:SetScript("OnUpdate", nil)
-                if Setup:IsUpdateOverdue() then
-                    Setup:ShowNotification()
-                end
                 f:UnregisterEvent("PLAYER_ENTERING_WORLD")
+                notify()
             end
         end)
     end)

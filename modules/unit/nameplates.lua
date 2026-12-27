@@ -1,4 +1,7 @@
 local N,P,U,C=DFUI.Tweaks,DFUI_Libs.libnameplate,DFUI_Libs.libunitscan,DFUI_Libs.libcast
+-- Index only the current bindings. Combat events can then invalidate one
+-- visible button without forcing a scan of WorldFrame or rendering the pack.
+local byUnit,pending={},{}
 
 local function restore(d)
     if d.tint then
@@ -10,16 +13,16 @@ end
 local function basic(p,d,name,guid)
     -- Scaling the button itself keeps its hit rectangle and decorations together.
     -- Never reparent a game-owned region, and never multiply an already scaled size.
-    local scale=N:On(6) and UIParent:GetScale() or 1
+    local scale=N:LiveOption(6) and UIParent:GetScale() or 1
     if d.scaled~=scale then p:SetScale(d.scale*scale) d.scaled=scale end
     local color
-    if N:On(13) then
+    if N:LiveOption(13) then
         if guid then
             if UnitIsPlayer(guid) then
                 local _,class=UnitClass(guid)
                 color=DFUI:GetClassColor(class)
             end
-        else color=U:Color(name) end
+        elseif not d.invalid then color=U:Color(name) end
     end
     if color then
         local r,g,b=d.health:GetStatusBarColor()
@@ -29,7 +32,7 @@ local function basic(p,d,name,guid)
             d.tint={d.health:GetStatusBarColor()}
         end
     else restore(d) end
-    local cast=not d.dead and N:On(14) and C:PlateCast(d) or nil
+    local cast=not d.dead and N:LiveOption(14) and C:PlateCast(d) or nil
     if cast and not d.bar then
         d.bar=C:Bar(p,math.max(70,d.w-22),12,true)
         d.bar:SetPoint("TOP",p,"BOTTOM",6,0)
@@ -38,6 +41,9 @@ local function basic(p,d,name,guid)
 end
 
 local function reset(d,keepArt)
+    pending[d]=nil
+    if d.unit and byUnit[d.unit]==d then byUnit[d.unit]=nil end
+    d.token,d.invalid=nil,nil
     if d.mode=="full" then
         P:ClearCombat(d)
         P:Release(d,keepArt)
@@ -63,7 +69,7 @@ local function identify(p,d,name,guid,level)
     local target=false
     if guid then
         target=UnitExists("target") and UnitIsUnit(guid,"target") or false
-    elseif U:Unique(name) then
+    elseif not d.invalid and U:Unique(name) then
         target=p:GetAlpha()==1 and matches("target",name,level)
         if target then unit="target"
         elseif d.mode=="full" then
@@ -94,7 +100,7 @@ local function full(p,d,name,guid,level)
             d.guild=GetGuildInfo and GetGuildInfo(unit)
         end
         d.elite=UnitClassification and UnitClassification(unit)
-    elseif U:Unique(name) then
+    elseif not d.invalid and U:Unique(name) then
         local info=U.facts[name]
         if info and GetTime()-info.time<600 and info.level==level then
             player,d.guild,d.elite=info.player,info.guild,info.elite
@@ -118,8 +124,8 @@ local function buttonGuid(p,name,level)
         local token=p:GetName(1)
         if token then
             local id=U:Guid(token)
-            if id and matches(id,name,level) then return id end
-            return nil,true
+            if id and matches(id,name,level) then return id,nil,token end
+            return nil,true,token
         end
     end
 end
@@ -147,14 +153,17 @@ function P:OwnsButton(d,c)
 end
 local function bind(p,d,mode,name)
     local level=tonumber(d.levelLabel:GetText()) or -1
-    local guid=buttonGuid(p,name,level)
+    local guid,invalid,token=buttonGuid(p,name,level)
     if not d.reset then d.reset=function(keepArt) if d.mode then reset(d,keepArt) end end end
-    if mode~=d.mode or name~=d.name or guid~=d.guid or level~=d.level then
+    if mode~=d.mode or name~=d.name or guid~=d.guid or level~=d.level or token~=d.token then
         d.reset(mode=="full")
         d.name,d.guid,d.level,d.mode,d.serial=name,guid,level,mode,d.serial+1
         d.scale,d.w,d.h=p:GetScale(),p:GetWidth(),p:GetHeight()
     end
+    d.token,d.invalid=token,invalid
+    if d.unit and byUnit[d.unit]==d then byUnit[d.unit]=nil end
     identify(p,d,name,guid,level)
+    if d.unit then byUnit[d.unit]=d end
     if mode=="full" then full(p,d,name,guid,level)
     else
         if d.dead then P:ClearDead(d) end
@@ -163,6 +172,7 @@ local function bind(p,d,mode,name)
 end
 
 function P:Refresh()
+    for d in pairs(pending) do pending[d]=nil end
     local mode=self:Mode()
     if mode=="full" and not DFUI.Plates.active then mode="off" end
     self:Visibility()
@@ -206,16 +216,23 @@ end
 -- its name or regain native opacity after OnShow, without another event.
 -- Keep normal combat work on its own schedule while the bindings are stable.
 local function bindingChanged()
-    if P.active~="full" then return false end
+    if not P.active then return false end
+    if P.active=="basic" and not N:LiveOption(13) and not N:LiveOption(14) then return false end
     if WorldFrame:GetNumChildren()~=P.count then return true end
     for p,d in pairs(P.plates) do
-        if d.mode=="full" then
+        if d.mode then
             if not p:IsVisible() or d.label:GetText()~=d.name
-                or P:NativeExposed(d) then return true end
+                or (SUPERWOW_VERSION and p:GetName(1)~=d.token)
+                or (d.mode=="full" and P:NativeExposed(d)) then return true end
+            -- Some providers expose a stable slot token in place of a GUID.
+            -- A slot can point at a same-name replacement without hiding.
+            if d.guid and d.token and d.token~=d.guid and U:Guid(d.token)~=d.guid then
+                pending[d]=d.serial
+            end
         elseif p:IsVisible() then
             local name=d.label:GetText()
             if name and name~="" then return true end
-            if P:NativeExposed(d) then P:BeginReveal(d) end
+            if P.active=="full" and P:NativeExposed(d) then P:BeginReveal(d) end
         end
     end
     return false
@@ -223,16 +240,50 @@ end
 
 DFUI:NewMod("Nameplates",26,function()
     N:Login(function()
-        P:WatchVisibility()
-        if P.driver then return end
+        -- Resolve after other addons' ADDON_LOADED handlers. Do not acquire
+        -- spell hooks or an update driver for a third-party plate renderer.
+        if P.driver or P:Mode()=="external" then return end
+        P:RememberLogin()
         local driver=CreateFrame("Frame")
         P.driver=driver
         local nextTick=0
-        for _,e in ipairs({"PLAYER_TARGET_CHANGED","UPDATE_MOUSEOVER_UNIT","PLAYER_ENTERING_WORLD",
-            "PLAYER_COMBO_POINTS","UPDATE_SHAPESHIFT_FORMS","ADDON_LOADED"}) do driver:RegisterEvent(e) end
-        -- Some 1.12 variants also report points through the unit event.
-        pcall(driver.RegisterEvent,driver,"UNIT_COMBO_POINTS")
+        local sync
+        local function changed(key)
+            if not P.active then return end
+            if not key then nextTick=0 return end
+            local d=byUnit[key]
+            if not d and type(key)=="string" and string.sub(key,1,2)=="n:" then
+                d=U.platesByName[string.sub(key,3)]
+            end
+            if d and d.mode then pending[d]=d.serial end
+        end
         driver:SetScript("OnEvent",function()
+            if event=="ADDON_LOADED" and P:External() then sync() return end
+            if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" or event=="UNIT_FLAGS" or event=="UNIT_AURA" then
+                if P.active and arg1 and next(byUnit) then
+                    local d=byUnit[arg1] or (SUPERWOW_VERSION and byUnit[U:Guid(arg1)])
+                    if not d then
+                        -- Stock has at most two live tokens. Match either
+                        -- one without walking every button in the pack.
+                        if byUnit.target and UnitIsUnit(arg1,"target") then d=byUnit.target
+                        elseif byUnit.mouseover and UnitIsUnit(arg1,"mouseover") then d=byUnit.mouseover end
+                    end
+                    if d and (event~="UNIT_AURA" or d.mode=="full") then
+                        pending[d]=d.serial
+                        if event=="UNIT_AURA" and not d.guid and arg1~=d.unit then
+                            local lib=DFUI_Libs.libdebuff
+                            -- Auras already synchronizes "target" when it
+                            -- owns the unit frames. Standalone plates need
+                            -- to invalidate their separate stock snapshot.
+                            if d.unit=="mouseover" or not lib.onAuraUpdate then
+                                local guid=U:Guid(d.unit)
+                                if not guid or guid~=U:Guid(arg1) then lib:Snapshot(d.unit,guid,true) end
+                            end
+                        end
+                    end
+                end
+                return
+            end
             nextTick=0
             if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_TARGET_CHANGED" then P.zoomedTarget=nil end
             if event=="PLAYER_ENTERING_WORLD" then
@@ -241,13 +292,14 @@ DFUI:NewMod("Nameplates",26,function()
             elseif event=="PLAYER_TARGET_CHANGED" then
                 for p,d in pairs(P.plates) do
                     if d.target then
+                        if d.unit and byUnit[d.unit]==d then byUnit[d.unit]=nil end
                         d.target,d.unit=false,nil
                         if d.arrowAnchor and d.arrowAnchor.Arrow then d.arrowAnchor.Arrow:Hide() end
                     end
                 end
             end
         end)
-        driver:SetScript("OnUpdate",function()
+        local function tick()
             if P.active=="full" and next(P.animations) then
                 for d in pairs(P.animations) do P:Animate(d,arg1 or 0) end
             end
@@ -256,7 +308,75 @@ DFUI:NewMod("Nameplates",26,function()
                 P.refreshPending=nil
                 nextTick=now+.08
                 P:Refresh()
+                -- The new renderer may publish its presence after ADDON_LOADED.
+                if not P.active and P:External() then sync() end
+            elseif next(pending) then
+                if P:Mode()~=P.active or (P.active=="full" and not DFUI.Plates.active) then
+                    P:Refresh()
+                    return
+                end
+                for d,serial in pairs(pending) do
+                    pending[d]=nil
+                    if serial==d.serial and d.mode==P.active and P.plates[d.parent]==d then
+                        bind(d.parent,d,d.mode,d.name)
+                    end
+                end
             end
-        end)
+        end
+        local mode,casting,ready
+        local function syncCasts()
+            local host=DFUI.Plates.active
+            C:Track(changed,casting and (mode~="full" or not host or host.config.castbar))
+            nextTick=0
+        end
+        sync=function()
+            local current=P:Mode()
+            local full=current=="full"
+            local basic=current=="basic"
+            local casts=full or (basic and N:LiveOption(14))
+            if full or (basic and (casts or N:LiveOption(13))) then U:Start("Nameplates",ready)
+            else U:Stop("Nameplates") end
+            nextTick=0
+            if mode==current and casting==casts then return end
+            local release=mode=="full" and not full
+            mode,casting=current,casts
+            syncCasts()
+            driver:UnregisterAllEvents()
+            if release then
+                DFUI.libhealth:Stop("Nameplates")
+                DFUI_Libs.libdebuff:Stop("Nameplates")
+                DFUI.Assist.UnwatchAttack("Nameplates")
+            end
+            if release or current=="external" then P:WatchVisibility() end
+            if not full and not basic then
+                driver:SetScript("OnUpdate",nil)
+                if P.active then P:Refresh() end
+                return
+            end
+            driver:RegisterEvent("PLAYER_ENTERING_WORLD")
+            driver:RegisterEvent("ADDON_LOADED")
+            if casts then
+                driver:RegisterEvent("PLAYER_TARGET_CHANGED")
+                driver:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
+                driver:RegisterEvent("UNIT_HEALTH")
+                driver:RegisterEvent("UNIT_MAXHEALTH")
+                driver:RegisterEvent("UNIT_FLAGS")
+            end
+            if full then
+                DFUI.libhealth:Start("Nameplates")
+                DFUI_Libs.libdebuff:Start("Nameplates")
+                DFUI.Assist.WatchAttack("Nameplates")
+                P:WatchVisibility()
+                driver:RegisterEvent("PLAYER_COMBO_POINTS")
+                driver:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
+                driver:RegisterEvent("UNIT_AURA")
+                -- Some 1.12 variants also report points through the unit event.
+                pcall(driver.RegisterEvent,driver,"UNIT_COMBO_POINTS")
+            end
+            driver:SetScript("OnUpdate",tick)
+        end
+        DFUI:NewCallbacks("Nameplates",{matchScale=sync,classColor=sync,castbar=sync})
+        P.syncCasts=syncCasts
+        ready=true
     end)
 end)

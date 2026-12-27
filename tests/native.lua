@@ -94,6 +94,19 @@ do
     log("PASS: "..n.." checklist rows and "..total.." primary/secondary setting references")
 end
 DFUI:InitTempDB()
+do
+    local old={enabled=true,masterOn=false,autoQuestAccept=false}
+    for k,m in pairs(DFUI.Assist.modules) do
+        assert(m.default==DFUI.defaults.Assist[k][1],"assist default mismatch "..k)
+        old[k]=true
+    end
+    old.autoAttack=false
+    local copy=N:Candidate({data={Assist=old},rows={}}).Assist
+    assert(copy.assistMigrated and not old.assistMigrated)
+    for k,v in pairs(old) do assert(copy[k]==v,"legacy assist reset "..k) end
+    DFUI.Assist.FirstRun(old)
+    assert(old.autoStand and old.uiAttackBar and not old.autoAttack and not old.masterOn)
+end
 local defaultOn={[1]=false,[6]=true,[7]=true,[8]=false,[9]=true,[10]=true,[11]=true,[13]=true,[14]=true,[16]=true,[18]=true,[19]=true,[20]=true,[23]=false,[24]=false,[25]=true,[27]=true,[29]=true,[33]=true,[34]=true,[36]=true,[37]=false,[40]=true,[42]=true,[43]=false,[44]=true,[45]=true,[46]=false,[47]=false,[48]=false,[50]=true,[51]=false,[52]=true,[53]=true,[54]=true,[55]=true,[56]=true,[57]=true,[58]=false,[59]=true,[60]=true}
 for id,want in pairs(defaultOn) do
     local src=N.sources[id]
@@ -196,11 +209,15 @@ assert(DFUI_Libs.libdebuff:GetDuration(moon,"等级 2")==18)
 TargetHPText=nil
 assert(DFUI_Libs.libdebuff:GetDuration(moon,"等级 2")==12)
 log("PASS: overlays, prices, client gates, spell ranks")
+DFUI.tempDB.Items.sellJunkButton=true
+DFUI.tempDB.Assist.autoSell=false
+assert(N:On(7),"manual seller must be opted in before login")
+DFUI.Inventory.WatchSeller()
 local driver
 for _,f in ipairs(frames) do
     if rawget(f,'MERCHANT_SHOW') and rawget(f,'MERCHANT_CLOSED') and f:GetScript("OnUpdate") then driver=f end
 end
-assert(driver)
+assert(driver and not rawget(driver,"BAG_UPDATE") and not rawget(driver,"MERCHANT_UPDATE"))
 local merchantButton
 local realButton=DFUI.CreateActionButton
 DFUI.CreateActionButton=function(parent,width,text,click,height)
@@ -228,10 +245,9 @@ function GetContainerNumSlots(id) if id==0 then return 1 else return 0 end end
 function UseContainerItem() sold=sold+1 end
 local summary,oldMessage={},DFUI.Inventory.Message
 function DFUI.Inventory:Message(msg) table.insert(summary,msg) end
-DFUI.tempDB.Items.sellJunkButton=true
-DFUI.tempDB.Assist.autoSell=false
 event="MERCHANT_SHOW"
 driver:GetScript("OnEvent")()
+assert(rawget(driver,"BAG_UPDATE") and rawget(driver,"MERCHANT_UPDATE"))
 local click=merchantButton:GetScript("OnClick")
 assert(merchantButton.help.heading=="出售灰色物品")
 function merchantButton.help:Hide() self.hidden=true end
@@ -285,10 +301,76 @@ do
     tick()
     assert(sold==1 and merchantButton.enabled)
 end
+do
+    -- Tooltip and price lookups can synchronously call a third-party hook.
+    -- A sale must still refer to this visit and to the original item.
+    local inv,attempts=DFUI.Inventory,0
+    local use,slots,visible=UseContainerItem,GetContainerNumSlots,MerchantFrame.IsVisible
+    local price,report=inv.VendorValue,DFUI.ReportError
+    local failures={}
+    local function check(ok,msg) if not ok then table.insert(failures,msg) end end
+    UseContainerItem=function() attempts=attempts+1 end
+    local function changed(what,change)
+        click()
+        inv.VendorValue=function(self,id)
+            inv.VendorValue=price
+            change()
+            return price(self,id)
+        end
+        tick()
+        check(inv.VendorValue==price and attempts==0,what)
+        inv.VendorValue,slot,MerchantFrame.IsVisible,attempts=price,item,visible,0
+        event="MERCHANT_SHOW"
+        driver:GetScript("OnEvent")()
+    end
+    changed("used a replaced item",function() slot="other" end)
+    changed("used item outside merchant",function() MerchantFrame.IsVisible=noop end)
+    changed("used item after merchant closed",function()
+        event="MERCHANT_CLOSED"
+        driver:GetScript("OnEvent")()
+        event="MERCHANT_SHOW"
+        driver:GetScript("OnEvent")()
+    end)
+    local errors=0
+    DFUI.ReportError=function(self,context,err)
+        if string.find(tostring(err),"injected sale",1,true) then errors=errors+1
+        else report(self,context,err) end
+    end
+    GetContainerNumSlots=function(id) if id==0 then return 2 end return 0 end
+    UseContainerItem=function()
+        attempts=attempts+1
+        if attempts==1 then error("injected sale") end
+    end
+    click()
+    local ok=pcall(tick)
+    tick()
+    check(ok and errors==1 and attempts==1,"sale queue survived a failed submit")
+    GetContainerNumSlots,UseContainerItem,DFUI.ReportError=slots,use,report
+    event="MERCHANT_SHOW" driver:GetScript("OnEvent")()
+    assert(not failures[1],table.concat(failures,", "))
+    log("PASS: vendor re-entry, final item check and submit failure")
+end
 click() assert(not merchantButton.enabled and merchantButton.dimmed and merchantButton.help.heading=="正在提交出售")
 MerchantFrame.selectedTab=2 driver:GetScript("OnEvent")()
 MerchantFrame.selectedTab=1 driver:GetScript("OnEvent")()
 tick() assert(sold==1 and merchantButton.enabled)
+do
+    local prior=DFUI.tempDB.Assist.masterOn
+    DFUI:SetTempDB("Assist","masterOn",true)
+    click()
+    DFUI:SetTempDBNoCallback("Items","sellJunkButton",false)
+    tick()
+    assert(sold==1 and not merchantButton.visible and not rawget(driver,"MERCHANT_SHOW")
+        and not rawget(driver,"BAG_UPDATE") and not rawget(driver,"PLAYER_LEAVING_WORLD"))
+    DFUI:SetTempDB("Assist","autoSell",true)
+    tick()
+    assert(rawget(driver,"MERCHANT_SHOW") and sold==1,"opt-in while merchant open must not sell")
+    DFUI:SetTempDB("Items","sellJunkButton",true)
+    DFUI:SetTempDB("Assist","autoSell",false)
+    assert(rawget(driver,"MERCHANT_SHOW") and merchantButton.visible and merchantButton.enabled)
+    DFUI:SetTempDB("Assist","masterOn",prior)
+    log("PASS: seller opt-in, shared listener and mid-visit cancellation")
+end
 do
     local inv=DFUI.Inventory
     local ready,owner=inv.ready,inv.owner
@@ -368,6 +450,12 @@ local function output() times=times+1 end
 for i=1,31 do N.Chat:Display(output,1,{},{},"line"..i) end
 N.Chat:Display(output,1,{},{},"replay",nil,nil,nil,nil,nil,50)
 assert(times==32 and table.getn(DFUI_ChatHistory[1])==30 and DFUI_ChatHistory[1][1].text=="line2")
+DFUI_ChatHistory[2]="broken"
+N.Chat:Display(output,2,{},{},"new")
+assert(times==33 and DFUI_ChatHistory[2][1].text=="new" and table.getn(DFUI_ChatHistory[1])==30)
+DFUI_ChatHistory[3]={n=-5}
+N.Chat:Display(output,3,{},{},"bounded")
+assert(times==34 and DFUI_ChatHistory[3][1].text=="bounded")
 assert(N.ParseUse("药剂 42")=="name" and N.ParseUse("2 14")=="bag" and N.ParseUse("13")=="inventory")
 local spell,rank=N.Actions:Parse("/cast 错误\n#showtooltip 火球术(等级 1)")
 assert(spell=="火球术" and rank=="等级 1")
@@ -557,6 +645,7 @@ do
     arg1=.2 tick()
     assert(merchantButton.visible and sold==before,"quick return from buyback resumed sale")
     event="MERCHANT_CLOSED" driver:GetScript("OnEvent")()
+    assert(not rawget(driver,"BAG_UPDATE") and not rawget(driver,"MERCHANT_UPDATE"))
     log("PASS: merchant tab hook cancels pending queue before the next tick")
 end
 local R=DFUI.Raid
@@ -1122,6 +1211,42 @@ do
         names.mouseover="Hover"
         SlashCmdList.DFUICAST("ctrl") assert(casts[2]=="mouseover")
         names.mouseover=nil
+        do
+            local slots,report,plugin=DFUI_CharacterDB.raidClicks,DFUI.ReportError,Clique
+            local errors=0
+            DFUI.ReportError=function(self,source,err)
+                assert(string.find(source,"Raid") and string.find(err,"injected"))
+                errors=errors+1
+            end
+            -- Bad saved clicks must not turn a heal into an ordinary target click.
+            for _,broken in ipairs({true,"broken",{ctrl=1},{ctrl=false},{ctrl={index=0,name="Heal",rank="Rank 1"}},
+                    {ctrl={index=2,name="Heal",rank={}}}}) do
+                DFUI_CharacterDB.raidClicks=broken
+                action()
+                SlashCmdList.DFUICAST("")
+                assert(not casts[3] and not selected)
+            end
+            DFUI_CharacterDB.raidClicks=slots
+            SetMouseoverUnit=true
+            action()
+            assert(not casts[3] and not selected)
+            SetMouseoverUnit=noop
+            local original=CastSpellByName
+            CastSpellByName=function() error("injected cast") end
+            action()
+            CastSpellByName=original
+            Clique={OnClick=function() error("injected Clique") end}
+            action()
+            assert(errors==2 and not casts[3] and not selected)
+            local member=first.member
+            Clique.OnClick=function() first.member="recycled" end
+            action()
+            assert(not casts[3] and not selected)
+            first.member=member
+            Clique,DFUI.ReportError=plugin,report
+            action()
+            assert(casts[3]=="player" and not selected)
+        end
         SlashCmdList.DFUICAST("clear ctrl") assert(not DFUI_CharacterDB.raidClicks.ctrl)
         DFUI_CharacterDB,SUPERWOW_VERSION,SetMouseoverUnit,CastSpellByName,UnitAffectingCombat=db,sw,over,cast,combat
         IsControlKeyDown,IsShiftKeyDown,IsAltKeyDown,GetSpellName,DFUI.GetTempDB=ctrl,shift,alt,spellName,setting
@@ -1848,6 +1973,48 @@ do
     assert(target.cast.channel and target.spark.point[4]==126)
     now=now+.75 target:GetScript("OnUpdate")()
     assert(target.spark.point[4]==94.5)
+    do
+        local exists,same=UnitExists,UnitIsUnit
+        UnitExists=function(u) return names[u]~=nil end
+        local function change(n)
+            names.target=n
+            event="PLAYER_TARGET_CHANGED" handler:GetScript("OnEvent")()
+        end
+        change("Twin")
+        C:Set("n:Twin","cast A",3000,"tex",nil,false,true)
+        local old=target.cast
+        assert(old and old.estimated)
+        change("Twin")
+        assert(not target.cast,"same-name target inherited the previous estimated cast")
+        C:Notify()
+        assert(not target.cast and C:PlateCast({name="Twin",serial=1})==old)
+        C:Set("n:Twin","cast B",3000,"tex",nil,false,true)
+        assert(target.cast and target.cast.name=="cast B")
+        change(nil) change("Twin")
+        assert(not target.cast,"reselected name reused an earlier estimate")
+        C:Set("n:Twin","cast C",3000,"tex",nil,false,true)
+        UnitIsUnit=function() return false end
+        names.mouseover="Twin"
+        event="UPDATE_MOUSEOVER_UNIT" handler:GetScript("OnEvent")()
+        assert(not target.cast,"two distinct visible units claimed a single estimated cast")
+        names.mouseover=nil
+        C:Clear("n:Twin")
+        local id="0xA"
+        UnitExists=function(u) return names[u]~=nil,id end
+        C:Set("0xA","precise A",3000,"tex",9,false)
+        C:Set("0xB","precise B",3000,"tex",9,true)
+        assert(target.cast.name=="precise A")
+        id="0xB" change("Twin")
+        assert(target.cast.name=="precise B" and target.cast.channel)
+        C:Event("0xA","FAIL",9)
+        assert(target.cast and target.cast.name=="precise B")
+        C:Event("0xB","FAIL",9)
+        assert(not target.cast)
+        UnitExists,UnitIsUnit=exists,same
+        change("second")
+        assert(target.cast and target.cast.channel)
+        log("PASS: same-name estimates, lost target, mouseover ambiguity, plate ownership and GUID interrupts")
+    end
     DFUI:SetTempDB("TargetCast","showBar",false)
     assert(not target.cast)
     names.target=nil
@@ -1864,6 +2031,19 @@ UnitBuff=function(u,i) if i==1 then return DFUI_Libs.raidBuffs.MAGE[1] end end
 UnitDebuff=function(u,i) if i==1 then return "icon",1,"Curse" end end
 R:Auras(cell)
 assert(cell.buffs[1]:IsShown() and cell.dispel:IsShown())
+-- The module checkbox stages next login. Keep the live roster fully functional.
+do
+    DFUI:SetTempDBNoCallback("Raid","enabled",false)
+    R:Auras(cell)
+    assert(R.root:IsShown() and cell.dispel:IsShown() and cell.buffs[1]:IsShown(),"pending raid shutdown lost indicators")
+    db.dispel=false
+    R:Auras(cell)
+    assert(not cell.dispel:IsShown() and cell.buffs[1]:IsShown(),"live dispel switch ignored")
+    db.dispel=true
+    DFUI:SetTempDBNoCallback("Raid","enabled",true)
+    R:Auras(cell)
+    assert(cell.buffs[1]:IsShown() and cell.dispel:IsShown())
+end
 do
     local original,coords=GetRaidTargetIndex,SetRaidTargetIconTexture
     local m=cell.mark
@@ -1932,6 +2112,39 @@ names.target="enemy" names.targettarget=cell.member
 UnitCanAttack=function(_,u) return u=="target" end
 R:RangeThreat()
 assert(cell.threat:IsShown())
+do
+    local driver
+    for _,f in ipairs(frames) do
+        if f.source=="Raid" and rawget(f,"UNIT_COMBAT") then driver=f end
+    end
+    local oldEvent,oldThis,oldArg,match=event,this,arg1,UnitIsUnit
+    local function changed(e,u)
+        assert(rawget(driver,e),"missing "..e)
+        event,this,arg1=e,driver,u
+        driver:GetScript("OnEvent")()
+    end
+    local other=R.cells[2]
+    names.targettarget=other.member
+    changed("PLAYER_TARGET_CHANGED")
+    assert(not cell.threat:IsShown() and other.threat:IsShown(),"previous target still marked")
+    UnitIsUnit=function(a,b)
+        if a=="targettarget" or b=="targettarget" then return false end
+        return match(a,b)
+    end
+    changed("UNIT_TARGET","target")
+    assert(not other.threat:IsShown(),"same-name non-member marked")
+    UnitIsUnit=match
+    names.mouseover,names.mouseovertarget="enemy2",cell.member
+    UnitCanAttack=function(_,u) return u=="target" or u=="mouseover" end
+    changed("UPDATE_MOUSEOVER_UNIT")
+    assert(cell.threat:IsShown() and other.threat:IsShown(),"independent attackers lost")
+    names.mouseover,names.mouseovertarget=nil,nil
+    changed("UPDATE_MOUSEOVER_UNIT")
+    assert(not cell.threat:IsShown() and other.threat:IsShown())
+    UnitCanAttack=function(_,u) return u=="target" end
+    event,this,arg1=oldEvent,oldThis,oldArg
+    log("PASS: raid threat changes on target and mouseover events, confirmed victims only")
+end
 names.targettarget=nil
 R:RangeThreat()
 assert(not cell.threat:IsShown())
@@ -1946,6 +2159,7 @@ lib:Heal("healer",cell.member,270,1200)
 R:Predict(lib,function(bar) bar:EnablePrediction() end)
 assert(cell.incoming:GetText()=="+270")
 lib:HealStop("healer")
+assert(cell.incoming:GetText()=="" and cell.hp.predictAmount==0,"cancel left raid digits or bar")
 local frameCount=table.getn(frames)
 for i=1,20 do size=0 R:Layout() size=40 R:Layout() end
 assert(frameCount==table.getn(frames))

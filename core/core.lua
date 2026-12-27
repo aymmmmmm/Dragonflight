@@ -9,7 +9,7 @@ DFUI_FRAMEPOS = {}
 
 DFUI.env = {}
 DFUI.tools = {}
-DFUI.hooks = {}
+DFUI.hooks = setmetatable({}, {__mode="k"})
 DFUI.tempDB = {}
 DFUI.modules = {}
 DFUI.defaults = {}
@@ -271,7 +271,7 @@ local function NormalizeProfile(profile, defaults)
             end
         end
     end
-    local order = profile.Collector and profile.Collector.buttonOrder
+    local order = type(profile.Collector)=="table" and profile.Collector.buttonOrder
     if type(order) == "table" then
         local clean, seen = {}, {}
         for _, name in ipairs(order) do
@@ -285,6 +285,14 @@ local function NormalizeProfile(profile, defaults)
         profile.Collector.buttonOrder = clean
     end
     return changes
+end
+
+-- Lua 5.0.3 restores a smaller safety margin after a protected call
+-- fails. Request room for one full Lua frame before the next large
+-- initializer. unpack uses luaL_checkstack and we discard all results.
+-- Only used on startup failure, and optional on clients with custom unpack.
+local function reserveAfterFailure()
+    unpack({n=256})
 end
 
 function DFUI:RunMods()
@@ -334,7 +342,8 @@ function DFUI:RunMods()
                     memory = math.max(0, after - mem)
                 }
             else
-                geterrorhandler()(err)
+                pcall(reserveAfterFailure)
+                self:ReportError(name, err)
             end
         end
     end
@@ -351,6 +360,22 @@ end
 -- 只修正这一种历史格式，其他布尔选项和导入值仍严格校验。
 local function legacyChecked(def, value)
     return value == 1 and def and def[2] == "checkbox" and def[4] and type(def[1]) == "boolean"
+end
+
+-- 存档与导入共用基础校验。普通 NewDefaults 项不一定在 Tweaks.options，
+-- 仅比较顶层类型会允许缺色、坏分量和无效尺寸进入框架构造函数。
+local function ValidBaseSetting(mod, key, value, def)
+    if type(value) ~= type(def[1]) or not DFUI.Tweaks:CheckValue(mod,key,value) then return false end
+    if type(value) == "number" then
+        if not IsFinite(value) then return false end
+        -- 不按步长取整，保留旧档中仍在允许范围内的自定义缩放。
+        if def[2] == "slider" then return value >= def[3][1] and value <= def[3][2] end
+    elseif def[2] == "colour" then
+        for i = 1, 3 do
+            if not IsFinite(value[i]) or value[i] < 0 or value[i] > 1 then return false end
+        end
+    end
+    return true
 end
 
 function DFUI:SyncProfiles()
@@ -415,7 +440,7 @@ function DFUI:SyncProfiles()
                     fixed = fixed + 1
                 elseif defaultVal ~= nil and not (valid and valid[key]==savedVal) then
                     local kind=type(savedVal)
-                    if kind ~= type(defaultVal) or not self.Tweaks:CheckValue(mod,key,savedVal) then
+                    if not ValidBaseSetting(mod,key,savedVal,val) then
                         values[key] = Clone(defaultVal)
                         fixed = fixed + 1
                     elseif valid and (kind=="boolean" or kind=="number" or kind=="string") then
@@ -533,11 +558,15 @@ function DFUI:InitTempDB(char)
     -- copy existing module settings from current profile
     for mod, tbl in pairs(DFUI_PROFILES[cur]) do
         if mod == "_FramePos" then
-            -- 恢复框架位置到 DFUI_FRAMEPOS
-            DFUI_FRAMEPOS = {}
+            -- Only replace a character's layout with a usable snapshot.
+            -- Preserve a valid character position for a damaged entry.
+            local layout = {}
             for fname, pos in pairs(tbl) do
-                DFUI_FRAMEPOS[fname] = self:CopyFramePos(pos)
+                if type(fname)=="string" then
+                    layout[fname] = self:CopyFramePos(pos) or self:CopyFramePos(DFUI_FRAMEPOS[fname])
+                end
             end
+            if next(layout) then DFUI_FRAMEPOS = layout end
         elseif type(tbl) == "table" then
             self.tempDB[mod] = self.tempDB[mod] or {}
             for key, value in pairs(tbl) do
@@ -815,23 +844,26 @@ end
 
 -- callbacks
 function DFUI:NewCallbacks(mod, callbacks)
-    local count = 0
+    local previous = {}
     for key, func in pairs(callbacks) do
         local cb = mod .. "_" .. key .. "_changed"
-
-        self.callbacks[cb] = {}
-        tinsert(self.callbacks[cb], func)
-
-        self:TriggerCallback(cb, self.tempDB[mod] and self.tempDB[mod][key])
-
-        count = count + 1
+        previous[cb] = self.callbacks[cb] or false
+        self.callbacks[cb] = {func}
+        -- Initial values are part of construction. Do not publish callbacks
+        -- for a half-built frame if one of them rejects its initial value.
+        local ok, err = pcall(func, self.tempDB[mod] and self.tempDB[mod][key])
+        if not ok then
+            for name, old in pairs(previous) do self.callbacks[name] = old or nil end
+            error(err, 0)
+        end
     end
 end
 
 function DFUI:TriggerCallback(cb, value)
     if not self.callbacks[cb] then return end
     for _, func in ipairs(self.callbacks[cb]) do
-        func(value)
+        local ok, err = pcall(func, value)
+        if not ok then self:ReportError(cb, err) end
     end
 end
 
@@ -847,7 +879,7 @@ local function SplitCallbackName(name, settings)
 end
 
 function DFUI:TriggerAllCallbacks()
-    for cb, callbacks in pairs(self.callbacks) do
+    for cb in pairs(self.callbacks) do
         local name = string.gsub(cb, "_changed$", "")
         local mod, key = SplitCallbackName(name, self.defaults)
         if not mod then mod, key = SplitCallbackName(name, self.tempDB) end
@@ -857,9 +889,7 @@ function DFUI:TriggerAllCallbacks()
         end
         local value = self.tempDB[mod] and self.tempDB[mod][key]
 
-        for _, func in ipairs(callbacks) do
-            func(value)
-        end
+        self:TriggerCallback(cb, value)
     end
 end
 
@@ -972,10 +1002,9 @@ do
     end
 
     local function ValidSetting(mod, key, value, def)
-        if type(value) ~= type(def[1]) or not DFUI.Tweaks:CheckValue(mod,key,value) then return false end
+        if not ValidBaseSetting(mod,key,value,def) then return false end
         if type(value) == "number" then
-            if not IsFinite(value) then return false end
-            if def[2] == "slider" then return value >= def[3][1] and value <= def[3][2] end
+            if def[2] == "slider" then return true end
             if mod == "Assist" and string.find(key, "^roll") then
                 return value == 0 or value == 1 or value == 2 or value == 3
             end
@@ -984,11 +1013,7 @@ do
                 return value >= 1 and value <= 4 and value == math.floor(value)
             end
         elseif type(value) == "table" then
-            if def[2] == "colour" then
-                for i = 1, 3 do
-                    if not IsFinite(value[i]) or value[i] < 0 or value[i] > 1 then return false end
-                end
-            elseif mod == "Gui-shag" and key == "shaguSnapshot" then
+            if mod == "Gui-shag" and key == "shaguSnapshot" then
                 for name, v in pairs(value) do
                     if type(name) ~= "string" or (v ~= 0 and v ~= 1) then return false end
                 end
@@ -1212,7 +1237,7 @@ local function prepareOne()
         activePanelJob = job
         local ok, done = pcall(advancePanel, job, elapsed)
         activePanelJob = nil
-        if not ok then geterrorhandler()(done)
+        if not ok then DFUI:ReportError("panel", done)
         elseif not done then table.insert(foreground, job) end
         return
     end
@@ -1234,7 +1259,7 @@ local function prepareOne()
     end
     if cursor > table.getn(preparation) then cursor = 1 end
     if not preparation[1] then finishPreparation() end
-    if not ok then geterrorhandler()(done) end
+    if not ok then DFUI:ReportError("panel", done) end
 end
 
 -- A cache invalidation may arrive after the original startup worker stopped.

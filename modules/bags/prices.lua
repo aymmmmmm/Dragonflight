@@ -82,7 +82,7 @@ local function install(tip,key,resolve)
         if t:NumLines()==0 then DFUI.ItemCompare:Capture(t) return end
         local ok,link,count=pcall(resolve,a,b)
         if not ok or type(link)~="string" then DFUI.ItemCompare:Capture(t) return end
-        DFUI.ItemCompare:Capture(t,link,key,a,b)
+        if DFUI.ItemCompare.collecting then DFUI.ItemCompare:Capture(t,link,key,a,b) end
         local before=t:NumLines()
         DFUI.ItemInfo:Append(t,link,key)
         if t:NumLines()>before and t:IsShown() then t:Show() end
@@ -103,12 +103,14 @@ local function install(tip,key,resolve)
     end)
 end
 N:Login(function()
-    if not GameTooltip then return end
-    DFUI:NewCallbacks("Items",{vendorPrice=function()
-        if N:On(9) and not prices then
-            prices=database()
-        end
-    end})
+    if not GameTooltip or not (DFUI.tempDB.Items.enabled or DFUI.tempDB.ItemCompare.enabled) then return end
+    if DFUI.tempDB.Items.enabled then
+        DFUI:NewCallbacks("Items",{vendorPrice=function()
+            if N:On(9) and not prices then
+                prices=database()
+            end
+        end})
+    end
     for key,resolve in pairs(methods) do install(GameTooltip,key,resolve) end
     if ItemRefTooltip then install(ItemRefTooltip,"SetHyperlink",methods.SetHyperlink) end
 end)

@@ -4,7 +4,7 @@
 
 2026-12-13，用 Lua 5.0.3 执行设置测试的界面初始化，取可选模块全开和模拟 SuperWoW 环境下的搜索索引。按“分区 → 对象 → 组”给每个键分配一个主编辑位置。名称按对象简写，搜索保留原标签和键。组是同页锚点，不对应独立窗口。对象只有一组时省去组选择。键按字母排序便于查重，界面按任务频率排序。
 
-纳入战斗统计开关、小地图追踪范围和拾取动画后共 655 个唯一键，34 个含键对象，109 组。每组最多 13 项。概览、档案命令、迁移、诊断工具和信息页不靠索引计数，单列在方案中。查看模块的就地开关时引用同一条模块记录。
+纳入战斗统计开关、小地图追踪范围、拾取动画和冷却末秒小数后共 656 个唯一键，34 个含键对象，109 组。每组最多 13 项。概览、档案命令、迁移、诊断工具和信息页不靠索引计数，单列在方案中。查看模块的就地开关时引用同一条模块记录。
 
 ## 单位与团队 · 189 项
 
@@ -66,7 +66,7 @@
 | 施法条 | 文字设置 | 9 | `Cast.castFont`、`Cast.fontSize`、`Cast.fontY`、`Cast.showIcon`、`Cast.showSpell`、`Cast.showTime`、`Cast.spellX`、`Cast.textAlign`、`Cast.timeX` |
 | 施法条 | 玩家与目标 | 7 | `Cast.barHeight`、`Cast.barWidth`、`Cast.castColor`、`Cast.castDarkMode`、`Cast.setFillDirection`、`Cast.showShadow`、`TargetCast.showBar` |
 
-## 动作与进度 · 111 项
+## 动作与进度 · 112 项
 
 | 对象 | 组 | 项数 | 现有设置 ID |
 |---|---|---:|---|
@@ -82,7 +82,7 @@
 | 动作条 | 宠物与变形 | 6 | `Bars.petbarAlpha`、`Bars.petbarScale`、`Bars.petbarSpacing`、`Bars.shapeshiftAlpha`、`Bars.shapeshiftScale`、`Bars.shapeshiftSpacing` |
 | 动作条 | 快捷键文字 | 6 | `Bars.hotkeyColour`、`Bars.hotkeyFont`、`Bars.hotkeyScale`、`Bars.hotkeyShow`、`Bars.hotkeyX`、`Bars.hotkeyY` |
 | 微型菜单 | 显示与外观 | 7 | `Micro.microAlpha`、`Micro.microColor`、`Micro.microDarkMode`、`Micro.microScale`、`Micro.microSpacing`、`Micro.smallFPS`、`Micro.switchColor` |
-| 战斗提示 | 冷却 | 3 | `Cooldowns.fontSize`、`Cooldowns.minDuration`、`Cooldowns.showText` |
+| 战斗提示 | 冷却 | 4 | `Cooldowns.fontSize`、`Cooldowns.lastSecondTenths`、`Cooldowns.minDuration`、`Cooldowns.showText` |
 | 战斗提示 | 距离 | 4 | `RangeIndicator.indicatorAlpha`、`RangeIndicator.indicatorDark`、`RangeIndicator.indicatorFade`、`RangeIndicator.indicatorSimple` |
 | 战斗提示 | 连击点 | 3 | `ComboPoints.color`、`ComboPoints.scale`、`ComboPoints.yOffset` |
 | 经验与声望 | 声望条 | 8 | `Xprep.autoTrack`、`Xprep.hoverRep`、`Xprep.repBarAlpha`、`Xprep.repBarHeight`、`Xprep.repBarTextSize`、`Xprep.repBarWidth`、`Xprep.showRepOnGain`、`Xprep.showRepText` |

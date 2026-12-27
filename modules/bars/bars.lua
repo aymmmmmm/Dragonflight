@@ -1203,6 +1203,16 @@ DFUI:NewMod("Bars", 1, function()
         DFUI:NewCallbacks("Bars", callbacks)
         registering = false
 
+        -- Keep the native binding update and its return values. Only hide
+        -- the duplicate label on buttons that received our own key text.
+        hooksecurefunc("ActionButton_UpdateHotkeys", function(button)
+            local b = type(button) == "table" and button or this
+            if not b or not b.DFUI_KeybindText or not b:GetName() then return end
+            local hotkey = _G[b:GetName() .. "HotKey"]
+            if hotkey then hotkey:Hide() end
+        end, true)
+        DFUI.ActionProfiles.WatchTalents()
+
         _G["MultiActionBar_Update"] = function() end
 
         local checkboxes = {33, 34, 35, 36}

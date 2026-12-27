@@ -666,3 +666,105 @@ for _,change in ipairs({"sender","subject","count"}) do
     assert(table.concat(claims,",")=="money1" and not inbox:GetScript("OnUpdate"))
 end
 log("PASS: DFUI mail layout, 12 sends, postage, payment guards, failures, cancellation and inbox collection")
+do
+    local original,reported=DFUI.ReportError,0
+    DFUI.ReportError=function(_,where,err)
+        assert(string.find(where,"Mail",1,true) and string.find(err,"fixture fault",1,true))
+        reported=reported+1
+    end
+    local function fresh()
+        actual,cursor=nil,nil
+        draft()
+        add(sent+1) add(sent+2)
+        click() popup.OnAccept()
+    end
+    local prior=sent
+    fresh()
+    SendMailNameEditBox:SetText("Other")
+    tick(sender)
+    assert(sent==prior and not sender:GetScript("OnUpdate"),"recipient changed after confirmation")
+    fresh()
+    local reset=SetSendMailMoney
+    SetSendMailMoney=function(n)
+        reset(n)
+        actual={name="Wrong",texture="bad",count=1}
+    end
+    tick(sender)
+    SetSendMailMoney=reset
+    assert(sent==prior and not sender:GetScript("OnUpdate"),"attachment replaced by money reset")
+    fresh()
+    local submit=SendMail
+    SendMail=function(...) submit(unpack(arg)) error("fixture fault after submission") end
+    tick(sender)
+    tick(sender)
+    SendMail=submit
+    assert(sent==prior+1 and not sender:GetScript("OnUpdate") and reported==1)
+    actual=nil
+    fire(sender,"MAIL_SEND_SUCCESS")
+    tick(sender)
+    assert(sent==prior+1,"late receipt restarted a cancelled queue")
+    fresh()
+    tick(sender)
+    tick(sender,13)
+    assert(not sender:GetScript("OnUpdate"))
+    fresh()
+    tick(sender)
+    fire(sender,"MAIL_SEND_SUCCESS")
+    tick(sender)
+    assert(not sender:GetScript("OnUpdate"),"late receipt advanced while the new attachment remained")
+    actual=nil
+    fire(sender,"MAIL_SEND_SUCCESS")
+    tick(sender)
+    assert(sent==prior+3 and not cursor)
+    local function collect()
+        mail={{sender="Same",subject="Same",money=10,item=true}}
+        claims={}
+        buttons[DFUI.L("全部打开")]()
+        tick(inbox)
+        assert(table.concat(claims,",")=="money1")
+    end
+    local link="item:1"
+    GetInboxItemLink=function() return link end
+    collect()
+    link="item:2"
+    mail[1].money=0
+    tick(inbox)
+    assert(table.concat(claims,",")=="money1" and not inbox:GetScript("OnUpdate"),"new letter at same index")
+    collect()
+    local take=TakeInboxItem
+    TakeInboxItem=function(i) take(i) error("fixture fault after claim") end
+    mail[1].money=0
+    tick(inbox)
+    tick(inbox,10)
+    TakeInboxItem=take
+    assert(reported==2 and table.concat(claims,",")=="money1,item1" and not inbox:GetScript("OnUpdate"))
+    local shift=IsShiftKeyDown
+    IsShiftKeyDown=function() return true end
+    local function one()
+        this,arg1=MailItem1Button,"LeftButton"
+        this.index=1
+        this:GetScript("OnClick")()
+    end
+    local locked=true
+    for _,interrupt in ipairs({"MAIL_CLOSED","stop","afterSubmit"}) do
+        fire(inbox,"MAIL_FAILED")
+        mail,claims={{sender="Same",subject="Same",item=true}},{}
+        if interrupt=="afterSubmit" then
+            TakeInboxItem=function(i) take(i) error("fixture fault after single claim") end
+        end
+        one()
+        TakeInboxItem=take
+        if interrupt=="MAIL_CLOSED" then fire(inbox,"MAIL_CLOSED")
+        elseif interrupt=="stop" then buttons[DFUI.L("全部打开")]() end
+        one()
+        if table.concat(claims,",")~="item1" then locked=false end
+        fire(inbox,"MAIL_FAILED")
+        one()
+        if table.concat(claims,",")~="item1,item1" then locked=false end
+    end
+    fire(inbox,"MAIL_FAILED")
+    IsShiftKeyDown=shift
+    assert(locked and reported==3,"restarted an unconfirmed single claim or blocked retry after failure")
+    DFUI.ReportError=original
+    log("PASS: confirmed mail identity, reentrant attachment changes, delayed receipts and fault isolation")
+end
