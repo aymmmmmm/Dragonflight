@@ -23,23 +23,54 @@ function DFUI.PlayerBorderFile(value)
     return playerBorders[value] or "UI-TargetingFrameDF.blp"
 end
 
--- Shared by the live player frame and its settings sample. Offsets are from TOPLEFT.
+-- Atlas source rectangles are texture pixels. Offsets are 10.1 UI units
+-- relative to the portrait center (54,49), now (73,43) on the 1.12 frame.
 local art = {
     seam = {x=88, y=58, w=13, h=13},
-    badge = {x=18, y=20, size=64},
+    status = {u=2,v=2,w=196,h=71,x=-36,y=-35},
+    threat = {u=202,v=2,w=192,h=71,x=-35.5,y=-35.5},
+    corner = {u=400,v=2,w=23,h=23,x=4.5,y=4.5},
+    sword = {u=430,v=2,w=16,h=16,x=10,y=13},
+    rest = {w=20,h=20,x=13,y=-43},
+    -- Badge anchor is TOP at (25,50) in PlayerFrame.xml.
+    Alliance = {u=2,v=78,w=28,h=41,x=-43,y=1},
+    Horde = {u=34,v=78,w=44,h=44,x=-51,y=1},
+    FFA = {u=82,v=78,w=28,h=44,x=-43,y=1},
 }
 DFUI.PlayerArt = art
+
+local unitPath=DFUI:GetInfoOrCons("tex").."unitframes\\"
+function art.Texture(t,p)
+    if p==art.rest then
+        t:SetTexture(unitPath.."PlayerRest.tga")
+        t:SetTexCoord(0,1/8,0,1)
+    else
+        t:SetTexture(unitPath.."PlayerStates.tga")
+        t:SetTexCoord(p.u/512,(p.u+p.w)/512,p.v/128,(p.v+p.h)/128)
+    end
+end
+
+function art.Place(t,p)
+    t:ClearAllPoints()
+    t:SetPoint("TOPLEFT",PlayerFrame.portrait,"CENTER",p.x,-p.y)
+    t:SetWidth(p.w)
+    t:SetHeight(p.h)
+    art.Texture(t,p)
+end
+
+function art.RestFrame(t,elapsed,previous)
+    local index=math.mod(math.floor(elapsed*4),8)
+    if index~=previous then t:SetTexCoord(index/8,(index+1)/8,0,1) end
+    return index
+end
+
+function art.Pulse(phase)
+    return (55+math.abs(phase-.5)*400)/255
+end
 
 function art.BorderHeight(style)
     if style=="dfui evolved" or style=="dfui nebula" then return 104 end
     return 86
-end
-
-function art.StateIcon(icon, combat)
-    icon:SetTexture("Interface\\CharacterFrame\\UI-StateIcon")
-    icon:SetTexCoord(combat and .5 or 0, combat and 1 or .5, 0, combat and .49 or .421875)
-    icon:SetWidth(24)
-    icon:SetHeight(24)
 end
 
 DFUI:NewDefaults("Player", {
@@ -85,7 +116,7 @@ DFUI:NewDefaults("Player", {
     restingGlow = {true, "checkbox", nil, nil, "休息效果", 26, "启用休息发光动画", nil, nil},
     restingSpeed = {1, "slider", {0.4, 5, 0.1}, "restingGlow", "休息效果", 27, "调整休息脉冲速度", nil, nil},
     restingAlpha = {1, "slider", {0.1, 1, 0.1}, "restingGlow", "休息效果", 28, "调整休息脉冲最大透明度", nil, nil},
-    restingColor = {{0, 1, 1}, "colour", nil, "restingGlow", "休息效果", 29, "更改休息发光动画的颜色", nil, nil},
+    restingColor = {{1, .88, .25}, "colour", nil, "restingGlow", "休息效果", 29, "更改休息发光动画的颜色", nil, nil},
 })
 
 DFUI:NewMod("Player", 1, function()
@@ -95,23 +126,6 @@ DFUI:NewMod("Player", 1, function()
         fontpath = DFUI:GetInfoOrCons("font"),
 
         hideFrame = nil,
-        combatOverlay = nil,
-        combatOverlayTex = nil,
-        combatGlow = {
-            fadeSpeed = 1.0,
-            alphaMin = 0,
-            alphaMax = 1.0,
-        },
-
-        restingOverlay = nil,
-        restingOverlayTex = nil,
-        restingGlow = {
-            fadeSpeed = 1.0,
-            alphaMin = 0,
-            alphaMax = 1.0,
-            color = {0, 1, 1},
-        },
-
         texts = {
             healthPercent = nil,
             healthValue = nil,
@@ -273,88 +287,110 @@ DFUI:NewMod("Player", 1, function()
         PlayerLevelText:SetTextColor(unpack(DFUI.Typography.gold))
     end
 
-    function Setup:CombatGlow()
-        function _G.PlayerFrame_UpdateStatus() end
-        PlayerAttackGlow:SetTexture("")
-        PlayerAttackIcon:ClearAllPoints()
-        PlayerAttackIcon:SetPoint("TOPLEFT", Setup.manaBar, "BOTTOMLEFT", -60, 20)
-        art.StateIcon(PlayerAttackIcon, true)
-        PlayerAttackIcon:Hide()
-        Setup.combatOverlay = CreateFrame("Frame", nil, PlayerFrame)
-        Setup.combatOverlay:SetAllPoints(PlayerFrame)
-        Setup.combatOverlay:SetFrameStrata("MEDIUM")
-        Setup.combatOverlayTex = Setup.combatOverlay:CreateTexture(nil, "OVERLAY")
-        Setup.combatOverlayTex:SetTexture(Setup.texpath.. "UI-Player-Status.blp")
-        Setup.combatOverlayTex:SetPoint("CENTER", PlayerFrame, "CENTER", 45, -21)
-        Setup.combatOverlayTex:SetVertexColor(1, 0, 0)
-        Setup.combatOverlayTex:SetBlendMode("ADD")
-        Setup.combatOverlayTex:SetAlpha(0)
+    function Setup:DrawStatus(dt)
+        if self.resting then
+            self.restTime=math.mod(self.restTime+dt,2)
+            self.restIndex=art.RestFrame(self.rest,self.restTime,self.restIndex)
+        end
+        if self.lightEnabled then
+            self.phase=math.mod(self.phase+dt*self.speed,1)
+            self.light:SetAlpha(art.Pulse(self.phase)*self.maximum)
+        end
     end
 
-    function Setup:RestingGlow()
-        PlayerRestGlow:SetTexture("")
-        PlayerRestIcon:ClearAllPoints()
-        PlayerRestIcon:SetPoint("TOPLEFT", Setup.manaBar, "BOTTOMLEFT", -60, 20)
-        art.StateIcon(PlayerRestIcon, false)
-        PlayerRestIcon:Hide()
-        Setup.restingOverlay = CreateFrame("Frame", nil, PlayerFrame)
-        Setup.restingOverlay:SetAllPoints(PlayerFrame)
-        Setup.restingOverlayTex = Setup.restingOverlay:CreateTexture(nil, "OVERLAY")
-        Setup.restingOverlayTex:SetTexture(Setup.texpath.. "UI-Player-Status.blp")
-        Setup.restingOverlayTex:SetPoint("CENTER", PlayerFrame, "CENTER", 45, -21)
-        Setup.restingOverlayTex:SetVertexColor(Setup.restingGlow.color[1], Setup.restingGlow.color[2], Setup.restingGlow.color[3])
-        Setup.restingOverlayTex:SetBlendMode("ADD")
-        Setup.restingOverlayTex:SetAlpha(0)
+    local function animate()
+        Setup:DrawStatus(arg1)
     end
 
-    -- 状态图标显隐:复用 vanilla 原生 PlayerAttackIcon(剑)/PlayerRestIcon(Zzz),
-    -- 二者互斥(战斗优先),纹理与 TexCoord 在 CombatGlow/RestingGlow 中已就位
-    function Setup:UpdateStateIcons()
-        if UnitAffectingCombat("player") then
-            PlayerRestIcon:Hide()
-            PlayerAttackIcon:Show()
+    function Setup:RefreshLight()
+        if not self.light then return end
+        local d=DFUI.tempDB.Player
+        local gold=self.lightMode=="rest"
+        self.lightEnabled=(gold and d.restingGlow) or (self.lightMode=="attack" and d.combatGlow)
+        if self.lightEnabled then
+            self.speed=gold and d.restingSpeed or d.glowSpeed
+            self.maximum=gold and d.restingAlpha or d.glowAlpha
+            if gold then self.light:SetVertexColor(unpack(d.restingColor))
+            else self.light:SetVertexColor(1,0,0) end
+            self.light:Show()
         else
-            PlayerAttackIcon:Hide()
-            if IsResting() and PlayerFrame:IsShown() then
-                PlayerRestIcon:Show()
-            else
-                PlayerRestIcon:Hide()
-            end
+            self.light:Hide()
         end
+        self:DrawStatus(0)
+        self.stateDriver:SetScript("OnUpdate",(self.resting or self.lightEnabled) and animate or nil)
     end
 
-    -- Throttle texture writes, not the animation clock. Include skipped frames.
-    local function pulseDriver(key, update)
-        local elapsed = 0
-        return function()
-            elapsed = elapsed + arg1
-            if elapsed < .01 then return end
-            DFUI.activeScripts[key] = update(elapsed)
-            elapsed = 0
+    -- The stock PlayerFrame_OnEvent already sets inCombat and onHateList
+    -- separately, then calls PlayerFrame_UpdateStatus synchronously.
+    function Setup:UpdateStateIcons()
+        if not self.stateDriver then return end
+        local resting=IsResting()
+        local attack=PlayerFrame.inCombat
+        -- 1.12 clears both flags on world entry even on a mid-fight reload.
+        -- Restore only the swords. Never promote that fallback to an attack.
+        local hate=PlayerFrame.onHateList or (event~="PLAYER_REGEN_ENABLED" and UnitAffectingCombat("player"))
+        if resting then
+            self.lightMode="rest"
+            if not self.resting then self.restTime,self.restIndex=0,nil end
+            self.rest:Show()
+        else
+            self.rest:Hide()
+            if attack then self.lightMode="attack"
+            elseif not hate then self.lightMode=nil end
+            -- 10.1 deliberately leaves StatusTexture alone for hate alone.
         end
+        self.resting=resting
+        if not resting and (attack or hate) then
+            self.corner:Hide()
+            self.sword:Show()
+        else
+            self.sword:Hide()
+            self.corner:Show()
+        end
+        self:RefreshLight()
     end
 
     function Setup:StateIcons()
-        local f = CreateFrame("Frame")
-        f:RegisterEvent("PLAYER_ENTERING_WORLD")
-        f:RegisterEvent("PLAYER_REGEN_DISABLED")
-        f:RegisterEvent("PLAYER_REGEN_ENABLED")
-        f:RegisterEvent("PLAYER_UPDATE_RESTING")
-        f:SetScript("OnEvent", function()
-            Setup:UpdateStateIcons()
-        end)
-
-        local pulseTime = 0
-        f:SetScript("OnUpdate", pulseDriver("StateIconPulse", function(elapsed)
-            local icon = (PlayerAttackIcon:IsShown() and PlayerAttackIcon)
-                or (PlayerRestIcon:IsShown() and PlayerRestIcon)
-            if not icon then return false end
-            pulseTime = pulseTime + elapsed
-            icon:SetAlpha(0.45 + 0.55 * (0.5 + 0.5 * math.sin(pulseTime * 3)))
-            return true
-        end))
-
-        Setup:UpdateStateIcons()
+        if PlayerAttackBackground then PlayerAttackBackground:Hide() end
+        if PlayerStatusGlow then PlayerStatusGlow:Hide() end
+        _G.PlayerFrame_UpdateStatus=function() Setup:UpdateStateIcons() end
+        PlayerAttackGlow:Hide()
+        PlayerRestGlow:Hide()
+        PlayerAttackIcon:Hide()
+        PlayerRestIcon:Hide()
+        PlayerStatusTexture:Hide()
+        local f=CreateFrame("Frame",nil,PlayerFrame)
+        self.stateDriver=f
+        f:SetAllPoints(PlayerFrame)
+        f:SetFrameLevel(PlayerFrame:GetFrameLevel()+2)
+        local function make(p,layer)
+            local t=f:CreateTexture(nil,layer)
+            art.Place(t,p)
+            return t
+        end
+        self.phase=0
+        self.light=make(art.status,"ARTWORK")
+        self.corner=make(art.corner,"OVERLAY")
+        self.sword=make(art.sword,"OVERLAY")
+        self.rest=make(art.rest,"OVERLAY")
+        -- Only clients providing real threat levels can drive the full rim.
+        if UnitThreatSituation and GetThreatStatusColor and IsThreatWarningEnabled then
+            local rim=make(art.threat,"BACKGROUND")
+            local function updateThreat()
+                local status=UnitThreatSituation("player")
+                if status and status>0 and IsThreatWarningEnabled() then
+                    rim:SetVertexColor(GetThreatStatusColor(status))
+                    rim:Show()
+                else rim:Hide() end
+            end
+            f:RegisterEvent("UNIT_THREAT_SITUATION_UPDATE")
+            f:RegisterEvent("PLAYER_ENTERING_WORLD")
+            f:SetScript("OnEvent",function()
+                if event=="PLAYER_ENTERING_WORLD" or not arg1 or arg1=="player" then updateThreat() end
+            end)
+            updateThreat()
+        end
+        self:UpdateStateIcons()
     end
 
     function Setup:EnergyTick()
@@ -416,8 +452,6 @@ DFUI:NewMod("Player", 1, function()
         self:Portrait()
         self:LevelText()
         self:NameText()
-        self:CombatGlow()
-        self:RestingGlow()
         self:StateIcons()
         self:EnergyTick()
     end
@@ -759,66 +793,16 @@ DFUI:NewMod("Player", 1, function()
         PlayerFrame:SetScale(value)
     end
 
-    local function bindGlow(frame, texture, settings, key, enabled, combat)
-        if not frame or not texture then return end
-        if not enabled then
-            frame:SetScript("OnUpdate", nil)
-            texture:SetAlpha(0)
-            DFUI.activeScripts[key] = false
-            return
-        end
-        local phase = 0
-        frame:SetScript("OnUpdate", pulseDriver(key, function(elapsed)
-            -- Match the sword/rest icon priority. Fade only when leaving both states.
-            local fighting = UnitAffectingCombat("player")
-            local resting = not fighting and IsResting()
-            if (combat and fighting) or (not combat and resting) then
-                phase = math.mod(phase + elapsed * settings.fadeSpeed, 1)
-                local pulse = .5 + .5 * math.sin(phase * 2 * math.pi)
-                texture:SetAlpha(settings.alphaMin + (settings.alphaMax - settings.alphaMin) * pulse)
-                return true
-            end
-            local alpha = texture:GetAlpha()
-            if alpha <= 0 then return false end
-            if fighting or resting then alpha = 0
-            else alpha = math.max(0, alpha - settings.fadeSpeed * elapsed * 2) end
-            texture:SetAlpha(alpha)
-            return alpha > 0
-        end))
+    local function refreshLight()
+        Setup:RefreshLight()
     end
-
-    callbacks.combatGlow = function(value)
-        bindGlow(Setup.combatOverlay, Setup.combatOverlayTex, Setup.combatGlow, "CombatGlowScript", value, true)
-    end
-
-    callbacks.glowSpeed = function(value)
-        Setup.combatGlow.fadeSpeed = value
-        callbacks.combatGlow(DFUI:GetTempDB("Player", "combatGlow"))
-    end
-
-    callbacks.glowAlpha = function(value)
-        Setup.combatGlow.alphaMax = value
-        callbacks.combatGlow(DFUI:GetTempDB("Player", "combatGlow"))
-    end
-
-    callbacks.restingGlow = function(value)
-        bindGlow(Setup.restingOverlay, Setup.restingOverlayTex, Setup.restingGlow, "RestingGlowScript", value, false)
-    end
-
-    callbacks.restingSpeed = function(value)
-        Setup.restingGlow.fadeSpeed = value
-        callbacks.restingGlow(DFUI:GetTempDB("Player", "restingGlow"))
-    end
-
-    callbacks.restingAlpha = function(value)
-        Setup.restingGlow.alphaMax = value
-        callbacks.restingGlow(DFUI:GetTempDB("Player", "restingGlow"))
-    end
-
-    callbacks.restingColor = function (value)
-        Setup.restingGlow.color = value
-        Setup.restingOverlayTex:SetVertexColor(value[1], value[2], value[3])
-    end
+    callbacks.combatGlow=refreshLight
+    callbacks.glowSpeed=refreshLight
+    callbacks.glowAlpha=refreshLight
+    callbacks.restingGlow=refreshLight
+    callbacks.restingSpeed=refreshLight
+    callbacks.restingAlpha=refreshLight
+    callbacks.restingColor=refreshLight
 
     callbacks.energyTick = function(value)
         if not Setup.energyTickFrame then return end

@@ -327,17 +327,18 @@ do
         if ev=="UNIT_PORTRAIT_UPDATE" then SetPortraitTexture(this.portrait,this.unit) end
     end
     function PlayerFrameTexture:SetTexCoord(...) self.uv=arg end
-    -- Capture just the two status overlays and the notch backing on the live player.
+    -- Observe the real player status layer, including the texture UV changes.
     local create=CreateFrame
-    local effects={}
-    local seam
+    local effects,seam={}
     function CreateFrame(kind,name,parent,template)
         local f=create(kind,name,parent,template)
         if parent==PlayerFrame then
             function f:CreateTexture(_,layer)
-                self.last=track(create())
-                if layer=="OVERLAY" then table.insert(effects,self) end
-                return self.last
+                local t=track(create())
+                function t:SetTexCoord(...) self.uv=arg end
+                t.owner=f
+                table.insert(effects,t)
+                return t
             end
         end
         return f
@@ -352,36 +353,65 @@ do
     fire(find("Player","UNIT_MAXHEALTH"),"PLAYER_ENTERING_WORLD")
     CreateFrame,PlayerFrame.CreateTexture=create,texture
     do
-        local glow={}
-        for _,f in ipairs(effects) do
-            if f.last.tex and string.find(f.last.tex[1],"UI-Player-Status.blp",1,true) then table.insert(glow,f) end
+        local glow,corner,sword,zzz
+        for _,t in ipairs(effects) do
+            if t.tex and type(t.tex[1])=="string" and string.find(t.tex[1],"PlayerStates.tga",1,true) then
+                if t.w==196 then glow=t elseif t.w==23 then corner=t elseif t.w==16 then sword=t end
+            elseif t.tex and type(t.tex[1])=="string" and string.find(t.tex[1],"PlayerRest.tga",1,true) then zzz=t end
         end
-        assert(table.getn(glow)==2 and seam and seam.w==13 and seam.h==13)
-        local fight,rest=UnitAffectingCombat,IsResting
+        assert(glow and corner and sword and zzz and seam and seam.w==13 and seam.h==13)
+        assert(corner:IsShown() and not sword:IsShown() and not zzz:IsShown() and not glow:IsShown())
+        assert(sword.point[2]==PlayerFrame.portrait and sword.point[4]==10 and sword.point[5]==-13)
+        local rest,fight,ev=IsResting,UnitAffectingCombat,event
+        UnitAffectingCombat=function() return true end
+        event="PLAYER_ENTERING_WORLD"
+        PlayerFrame_UpdateStatus()
+        assert(sword:IsShown() and not glow:IsShown())
+        event="PLAYER_REGEN_ENABLED"
+        PlayerFrame_UpdateStatus()
+        assert(corner:IsShown() and not sword:IsShown())
+        UnitAffectingCombat,event=fight,ev
         local function advance(seconds,fps)
             for j=1,seconds*fps do
-                for _,f in ipairs(glow) do
-                    this,arg1=f,1/fps
-                    f:GetScript("OnUpdate")()
-                end
+                this,arg1=glow.owner,1/fps
+                this:GetScript("OnUpdate")()
             end
         end
-        local on=function() return true end
-        UnitAffectingCombat,IsResting=on,on
+        local function update(attack,hate,resting)
+            PlayerFrame.inCombat,PlayerFrame.onHateList=attack,hate
+            IsResting=function() return resting end
+            PlayerFrame_UpdateStatus()
+        end
         set("Player","glowSpeed",1)
         set("Player","glowAlpha",1)
         set("Player","combatGlow",true)
         set("Player","restingGlow",true)
-        advance(.25,144)
-        assert(glow[1].last.alpha>.99 and glow[2].last.alpha==0,"combat priority at 144 Hz")
-        UnitAffectingCombat=noop
-        advance(.25,240)
-        assert(glow[1].last.alpha==0 and glow[2].last.alpha>.99,"resting priority at 240 Hz")
-        IsResting=noop
-        advance(1,120)
-        assert(glow[2].last.alpha==0)
-        UnitAffectingCombat,IsResting=fight,rest
-        log("PASS: high FPS glow timing, combat/rest exclusion and fade")
+        set("Player","restingColor",{1,.88,.25})
+        update(nil,1)
+        assert(sword:IsShown() and not corner:IsShown() and not glow:IsShown())
+        update(1,1)
+        assert(glow:IsShown() and glow.tint[2]==0 and glow.alpha==1)
+        advance(.5,144)
+        assert(math.abs(glow.alpha-55/255)<.001 and sword.alpha==nil)
+        update(nil,1)
+        advance(.5,240)
+        assert(glow.alpha>.999 and glow:IsShown() and sword:IsShown())
+        update(1,1,true)
+        assert(not sword:IsShown() and corner:IsShown() and zzz:IsShown() and glow.tint[2]==.88)
+        for i=1,8 do
+            tick(glow.owner)
+            assert(zzz.uv[1]==math.mod(i,8)/8)
+        end
+        set("Player","restingGlow",false)
+        tick(glow.owner)
+        assert(zzz.uv[1]==1/8 and not glow:IsShown())
+        set("Player","restingGlow",true)
+        update(nil,1)
+        assert(glow:IsShown() and glow.tint[2]==.88 and sword:IsShown() and not zzz:IsShown())
+        update(nil,nil)
+        assert(not glow:IsShown() and corner:IsShown() and not glow.owner:GetScript("OnUpdate"))
+        IsResting=rest
+        log("PASS: 10.1 attack/hate transitions, rest priority, eight frames, pulse timing and idle")
     end
     assert(PlayerFrameTexture.uv[1]==1 and PlayerFrameTexture.uv[2]==0 and PlayerFrameTexture.uv[4]==1)
     for _,style in ipairs({"elite","rare","boss","rare-elite","dfui nebula","dfui evolved","standard"}) do

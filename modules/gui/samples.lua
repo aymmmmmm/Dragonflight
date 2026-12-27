@@ -829,7 +829,7 @@ function P:Unit(mode)
     local bx,w=player and -28 or -101,player and 130 or 129
     local art=DFUI.PlayerArt
     local frameHeight=player and art.BorderHeight(d.eliteBorder) or 86
-    fit(256,frameHeight,scale)
+    fit(256,mode==9 and math.max(112,frameHeight) or frameHeight,scale)
     -- The player background is already left-handed. The border alone uses
     -- PlayerFrameTexture's mirrored coordinates. Crop the transparent bottom.
     local bg=tile(x,y,256,86,media.."UI-TargetingFrameDF"..side.."-Background.blp","BACKGROUND")
@@ -870,33 +870,43 @@ function P:Unit(mode)
         barText(overflow and 5000 or mode==12 and 4700 or 3320,5000,d.noPercent,d.textMaxShow,bx+5,10,w-10,20,d.healthSize,font,hc,suffix,not player)
         barText(1590,3000,d.noPercent,d.textMaxShow,bx+5,-10,w-10,12,d.manaSize,font,mc,nil,not player)
     end
-    if mode==9 or mode==10 then
-        local combat=mode==9
-        if combat and db.PVPIcon.enabled then
-            local faction=UnitFactionGroup("player")=="Alliance" and "Alliance" or "Horde"
-            local p=art.badge
-            local badge=tile(x+p.x,y-p.y,p.size,p.size,media.."UI-PVP-"..faction..".blp","OVERLAY")
-            if db.PVPIcon.pvpDark then badge:SetVertexColor(.1,.1,.1) end
+    if player then
+        local function part(p)
+            local t=tile(x+73+p.x,y-43-p.y,p.w,p.h,nil,"OVERLAY")
+            art.Texture(t,p)
+            return t
         end
-        if combat and d.energyTick then sparkTile(bx+58,-4,17,25) end
-        local state=tile(bx-60,-10-12+20,24,24,nil,"OVERLAY")
-        art.StateIcon(state,combat)
-        local glow
+        local combat,resting=mode==9,mode==10
+        local glow,rest
         local speed=combat and d.glowSpeed or d.restingSpeed
         local alpha=combat and d.glowAlpha or d.restingAlpha
-        if (combat and d.combatGlow) or (not combat and d.restingGlow) then
-            glow=tile(x+33,y-7,200,76,media.."UI-Player-Status.blp","OVERLAY")
-            glow:SetTexCoord(0,200/256,0,76/128)
-            glow:SetBlendMode("ADD")
+        if (combat and d.combatGlow) or (resting and d.restingGlow) then
+            glow=part(art.status)
             if combat then glow:SetVertexColor(1,0,0) else glow:SetVertexColor(unpack(d.restingColor)) end
-            glow:SetAlpha(alpha*.5)
+            glow:SetAlpha(alpha)
         end
-        local elapsed=0
-        self.canvas:SetScript("OnUpdate",function()
-            elapsed=elapsed+arg1
-            state:SetAlpha(.45+.55*(.5+.5*math.sin(elapsed*3)))
-            if glow then glow:SetAlpha(alpha*(.5+.5*math.sin(elapsed*speed*2*math.pi))) end
-        end)
+        part(combat and art.sword or art.corner)
+        if combat and db.PVPIcon.enabled then
+            local p=UnitFactionGroup("player")=="Alliance" and art.Alliance or art.Horde
+            local badge=part(p)
+            if db.PVPIcon.pvpDark then badge:SetVertexColor(.1,.1,.1) end
+            local value=art.PvPTime(89)
+            local w=math.ceil(DFUI.MeasureWidth(value,Type.face,Type.small,""))+2
+            local left=x+73+p.x+p.w/2-(w+art.estimateWidth)/2
+            local top=y-43-p.y-p.h+2
+            text("≈",left,top,art.estimateWidth,13,Type.dense,art.estimateFont,"CENTER",""):SetTextColor(unpack(Type.gold))
+            text(value,left+art.estimateWidth,top,w,13,Type.small,nil,"CENTER",""):SetTextColor(unpack(Type.gold))
+        end
+        if combat and d.energyTick then sparkTile(bx+58,-4,17,25) end
+        if resting then rest=part(art.rest) end
+        if glow or rest then
+            local elapsed,index=0,0
+            self.canvas:SetScript("OnUpdate",function()
+                elapsed=elapsed+arg1
+                if rest then index=art.RestFrame(rest,elapsed,index) end
+                if glow then glow:SetAlpha(alpha*art.Pulse(math.mod(elapsed*speed,1))) end
+            end)
+        end
     end
     local n=auraIcons(a,prefix)
     local label=mode==12 and ("过量治疗上限 "..db.HealPredict.predictOverheal.."%") or mode==9 and "战斗" or mode==10 and (d.frameHide and "休息 · 满血时隐藏" or "休息") or overflow and "满血护盾" or (player and "玩家" or "目标")

@@ -151,6 +151,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     ui_suites.extend([Path('tests/actionprofiles.lua'), Path('tests/ui_actionprofiles.lua')])
     ui_suites.append(Path('tests/event_safety.lua'))
     ui_suites.append(Path('tests/event_retention.lua'))
+    ui_suites.append(Path('tests/ui_status.lua'))
     ui_suites.append(Path('tests/ui_merchant.lua'))
     ui_suites.append(Path('tests/ui_questlog.lua'))
     ui_suites.append(Path('tests/ui_chat.lua'))
@@ -158,7 +159,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     ui_suites.append(Path('tests/ui_anchor_safety.lua'))
     ui_suites.extend([Path('tests/ui_iteminfo.lua'),Path('tests/ui_itemcompare.lua'),Path('tests/ui_meter.lua'),Path('tests/ui_battlegrounds.lua')])
     ui_suites.extend(Path('tests/plate_'+name+'.lua') for name in ('settings','integration','native','render','combat'))
-    for src in fix_files+[fix_toc]+ui_suites+[Path("tests/expedition.lua"),Path("tests/panel_matrix.lua"),Path("tests/panel_preparation.lua"),Path("tests/plate_fixture.lua"),Path("tests/plate_trace.lua"),Path('tests/native.lua'),Path('tests/regression.lua'),Path('tests/tweaks_behavior.lua'),Path('docs/native-acceptance.md'),toc.relative_to(root)]:
+    for src in fix_files+[fix_toc]+ui_suites+[Path("tests/player_states.lua"),Path("tests/expedition.lua"),Path("tests/panel_matrix.lua"),Path("tests/panel_preparation.lua"),Path("tests/plate_fixture.lua"),Path("tests/plate_trace.lua"),Path('tests/native.lua'),Path('tests/regression.lua'),Path('tests/tweaks_behavior.lua'),Path('docs/native-acceptance.md'),toc.relative_to(root)]:
         dest=addon/src
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(root/src,dest)
@@ -210,6 +211,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
         # Full-size default configuration above, plus all opt-in settings at each font scale.
         for step in range(7, 16):
             font_scale = f"{step / 10:.1f}"
+            subprocess.run([lua, "tests/player_states.lua", locale, font_scale], cwd=addon, check=True)
             result = subprocess.run([lua, "tests/ui_settings.lua", locale, font_scale, "orbs"],
                                     cwd=addon, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             output = result.stdout.decode("utf8", errors="replace")

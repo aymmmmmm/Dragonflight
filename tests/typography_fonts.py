@@ -92,6 +92,11 @@ print("PASS")
 for name, data in sorted(faces.items()):
     font = TTFont(BytesIO(data))
     cmap = font.getBestCmap()
+    if name == "RobotoMono":
+        # Only the approximation sign uses this face, at Typography.dense.
+        approx = cmap[0x2248]
+        assert font["glyf"][approx].numberOfContours, "Empty PvP estimate marker"
+        assert 12 * font["hmtx"][approx][0] / font["head"].unitsPerEm <= 8, "PvP estimate marker too wide"
     count = sum(0x4E00 <= k <= 0x9FFF for k in cmap)
     print(name, sha256(data).hexdigest()[:12], count, flush=True)
     if name not in ("loose", "patch-Z", "BigNoodleTitling", "Prototype"):

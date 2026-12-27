@@ -742,7 +742,7 @@ DFUI.expedition={
             playerDarkMode=0,
             pulseColor={[1]=1, [2]=0.6, [3]=0.6},
             restingAlpha=1,
-            restingColor={[1]=0.9, [2]=0.9, [3]=0.9},
+            restingColor={[1]=1, [2]=0.88, [3]=0.25},
             restingGlow=true,
             restingSpeed=1,
             textColoringHealth=false,

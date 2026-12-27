@@ -1240,13 +1240,21 @@ local function previewTests()
         local p=DFUI.tempDB.Player
         for _,mode in ipairs({10,9}) do
             P:Select("Unit",mode)
-            local state=assert(findTexture("UI-StateIcon"))
             local border=assert(findTexture(DFUI.PlayerBorderFile(p.eliteBorder)))
-            assert(state.w==24 and state.h==24 and state.x==border.x+40 and state.y==border.y-45)
-            assert(state.uv[1]==(mode==9 and .5 or 0) and state.uv[4]==(mode==9 and .49 or .421875))
-            local badge=findTexture("UI-PVP-")
+            local function part(u,v)
+                for i=1,P.nt do
+                    local t=P.textures[i]
+                    if t.path and string.find(t.path,"PlayerStates.tga",1,true) and t.uv[1]==u/512 and t.uv[3]==(v or 2)/128 then return t end
+                end
+            end
+            local state=assert(mode==9 and part(430) or findTexture("PlayerRest.tga"))
+            local size=mode==9 and 16 or 20
+            assert(state.w==size and state.h==size and state.x==border.x+(mode==9 and 83 or 86))
+            assert(state.y==border.y-(mode==9 and 56 or 0))
+            assert((part(400)~=nil)==(mode==10))
+            local badge=part(2,78)
             if mode==9 and DFUI.tempDB.PVPIcon.enabled then
-                assert(badge and badge.w==64 and badge.h==64 and badge.x==border.x+18 and badge.y==border.y-20)
+                assert(badge and badge.w==28 and badge.h==41 and badge.x==border.x+30 and badge.y==border.y-44)
             else assert(not badge) end
             checkBounds("player status")
         end
