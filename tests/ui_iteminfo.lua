@@ -9,6 +9,10 @@ local T,I=DFUI.ItemInfo,DFUI.Inventory
 local prefs=DFUI.tempDB.Items
 prefs.enabled=true
 prefs.vendorPrice=false
+-- Simulate the client before the shared vendor catalog is first requested.
+local turtle=arg[2]~="vanilla"
+if turtle then TargetHPText,TargetHPPercText={},{} end
+DFUI.tempDB.Ui.turtleAdjustments=arg[3]=="on"
 DFUI.tempDB.Bags.rememberStock=true
 Bagshui={}
 function date() return "now" end
@@ -41,6 +45,8 @@ function GameTooltip:AddDoubleLine(k,v)
 end
 function GameTooltip:SetInventoryItem() self.n=1 return 1,nil,3 end
 function GameTooltip:SetBagItem() self.n=1 end
+function GameTooltip:SetQuestLogItem() self.n=1 end
+function GameTooltip:SetQuestItem() self.n=1 end
 local function dispatch(f,ev)
     event=ev
     f:GetScript("OnEvent")()
@@ -86,3 +92,31 @@ function InspectUnit(u) who=u end
 SlashCmdList["DFUIITEMINSPECT"]("target")
 assert(who=="target")
 log("PASS item info: real tooltip hooks with prices off, inspect alias, external bags, bank close, locks and metadata retry")
+
+-- Both rewards are Turtle-only. The same catalog serves the merchant and tooltips.
+local choices={58017,58021}
+function GetQuestLogChoiceInfo(i) return "Gear","icon",1,2,true end
+function GetQuestLogItemLink(kind,i)
+    assert(kind=="choice")
+    return "item:"..choices[i]..":0:0:0"
+end
+GetQuestItemLink=GetQuestLogItemLink
+function GetQuestItemInfo(kind,i) return GetQuestLogChoiceInfo(i) end
+local price=DFUI.L("商人收购价")
+assert(I:VendorValue(3045)==1573)
+prefs.vendorPrice=true
+DFUI:TriggerCallback("Items_vendorPrice_changed",true)
+prefs.itemDetails=true
+for i,copper in ipairs({10297,2782}) do
+    local expected=turtle and I:VendorMoney(copper) or nil
+    for _,method in ipairs({"SetQuestLogItem","SetQuestItem"}) do
+        lines={}
+        GameTooltip[method](GameTooltip,"choice",i)
+        assert(lines[price]==expected,method.." "..choices[i])
+    end
+end
+lines={}
+function GetContainerItemLink() return "item:3045:0:0:0" end
+GameTooltip:SetBagItem(0,1)
+assert(lines[price]==I:VendorMoney(1573))
+log("PASS vendor prices: quest choices, bag and merchant",turtle,DFUI.tempDB.Ui.turtleAdjustments)

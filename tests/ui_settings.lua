@@ -638,6 +638,13 @@ has("短按阈值","full.nameplates.clickthreshold")
 has("Short right-click threshold","full.nameplates.clickthreshold")
 has("变形条缩放","Bars.shapeshiftScale")
 has("自动卖灰","Assist.autoSell")
+for key,title in pairs({vendorPrice="物品售价",itemDetails="物品详情",stockDetails="物品库存",professionDetails="专业用途"}) do
+    local id="Items."..key
+    local row=assert(S.entries[id])
+    assert(row.topic=="物品提示" and row.title==title and S:Title(row)==DFUI.L(title),id)
+    has(title,id)
+    has(DFUI.defaults.Items[key][7],id)
+end
 assert(table.getn(S:Find("战斗统计"))==1 and S:Find("战斗统计")[1].id=="Meter.enabled")
 do
     local count=0

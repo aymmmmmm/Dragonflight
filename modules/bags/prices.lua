@@ -4,7 +4,8 @@ local prices
 local vendorBook
 local function database()
     if not vendorBook then
-        vendorBook=N:Turtle() and DFUI_Libs.loadVendorTurtle() or DFUI_Libs.loadVendorVanilla()
+        -- The item catalog follows the client even when optional UI adjustments are off.
+        vendorBook=N:TurtleClient() and DFUI_Libs.loadVendorTurtle() or DFUI_Libs.loadVendorVanilla()
     end
     return vendorBook
 end
