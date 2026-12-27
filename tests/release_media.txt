@@ -691,6 +691,7 @@ media/tex/panels/df/trade/money.tga
 media/tex/panels/df/trade/portrait.tga
 media/tex/panels/df/trade/quality.tga
 media/tex/panels/df/trade/streaks.tga
+media/tex/panels/df/trainer.blp
 media/tex/panels/mail_inbox.blp
 media/tex/panels/questlog_left_bg.blp
 media/tex/panels/questlog_right_bg.blp

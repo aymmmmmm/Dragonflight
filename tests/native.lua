@@ -7,6 +7,7 @@ function CreateFrame(_,name)
     local f={_scripts={},_name=name,source=loading}
     table.insert(frames,f)
     function f:RegisterEvent(k) self[k]=true end
+    function f:UnregisterEvent(k) self[k]=nil end
     function f:SetScript(k,v) self._scripts[k]=v end
     function f:GetScript(k) return self._scripts[k] end
     function f:GetName() return self._name end

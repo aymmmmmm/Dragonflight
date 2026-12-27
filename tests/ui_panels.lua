@@ -509,23 +509,22 @@ do
     log("PASS: quest and reading book icons share the centered 60-unit crop")
 end
 do
-    local old=CLASS_TRAINER_SKILLS_DISPLAYED
-    CLASS_TRAINER_SKILLS_DISPLAYED=0
-    ClassTrainerFrame=CreateFrame("Frame","ClassTrainerFrame")
-    ClassTrainerListScrollFrame=CreateFrame("ScrollFrame","ClassTrainerListScrollFrame")
-    ClassTrainerDetailScrollFrame=CreateFrame("ScrollFrame","ClassTrainerDetailScrollFrame")
+    local oldHeight,oldCount=CLASS_TRAINER_SKILL_HEIGHT,CLASS_TRAINER_SKILLS_DISPLAYED
+    local oldWidth=UIDropDownMenu_SetWidth
+    UIDropDownMenu_SetWidth=function(width,f) f:SetWidth(width+50) end
     runWithTextures(function()
-        local btn=CreateFrame("Button","ClassTrainerSkillIcon",ClassTrainerFrame)
-        btn:SetWidth(37)
-        btn:SetHeight(37)
+        dofile("tests/trainer_fixture.lua")
         run("Trainer")
-        local edge=assert(btn._dfBorder)
-        assert(edge.width==41 and edge.height==41 and edge.to==btn)
-        assert(edge.x==41/80 and edge.y==-41/80 and edge.uvLeft==12/64 and edge.uvRight==52/64)
-        assert(string.find(edge.texture,"slot_blue.tga",1,true))
+        assert(DFUI_TrainerBg.width==338 and DFUI_TrainerBg.height==424)
+        assert(DFUI_TrainerListInset and not DFUI_TrainerDetailInset)
+        assert(string.find(DFUI_TrainerListInset.bg.texture,"trainer.blp",1,true))
+        assert(not ClassTrainerDetailScrollFrame:IsShown() and not ClassTrainerCancelButton:IsShown())
+        assert(ClassTrainerTrainButton.anchorTarget==DFUI_TrainerBg and ClassTrainerMoneyFrame.anchorTarget==DFUI_TrainerBg)
+        assert(ClassTrainerListScrollFrame.height==330 and ClassTrainerSkill1.to==ClassTrainerListScrollFrame)
     end)
-    CLASS_TRAINER_SKILLS_DISPLAYED=old
-    log("PASS: trainer skill icon centered in the full blue item border")
+    UIDropDownMenu_SetWidth=oldWidth
+    CLASS_TRAINER_SKILL_HEIGHT,CLASS_TRAINER_SKILLS_DISPLAYED=oldHeight,oldCount
+    log("PASS: trainer single inset, retained native footer and 10.1 list atlas")
 end
 local sb = assert(DFUI_SpellBookFrame)
 checkPortrait(sb,56/math.sqrt(2))
@@ -1102,7 +1101,9 @@ do
     log("PASS: profession and book title bounds, shared close art and mouse extent")
 end
 do
-    local bar = find(function(f) return f.thumb and f.track and rawget(f,"UpdateThumb") end)
+    local bar = find(function(f)
+        return f.thumb and f.track and rawget(f,"UpdateThumb") and f.parent.parent==prof.recipeHost
+    end)
     local thumb, firstRow = bar.thumb, row(1)
     function bar.track:GetTop() return 500 end
     function bar.track:GetBottom() return 80 end
