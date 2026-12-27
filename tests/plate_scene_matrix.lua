@@ -54,6 +54,13 @@ local function check(pool,n)
         end
     end
 end
+-- Render both stored appearances independently. Changing roles must preserve each.
+local compact=assert(host:ClassicPreview()).source
+local function use(raw)
+    char.config=raw
+    host.active=host:Read(raw)
+    host.active.scene="dragonflight"
+end
 for _,size in ipairs({"1366x768","1920x1080","2560x1440","3440x1440"}) do
     res=size
     local _,_,height=string.find(res,"x(%d+)")
@@ -61,6 +68,7 @@ for _,size in ipairs({"1366x768","1920x1080","2560x1440","3440x1440"}) do
     for i=7,15 do
         DFUI.tempDB["GUI-Dragonflight"].guiFontScale=i/10
         for j,key in ipairs(DFUI.PlateSettings.sceneOrder) do
+            use(compact)
             P.classicPlan=assert(host:ScenePreview(key))
             P:Select("Plate",7+j)
             local g=assert(P.classicGeometry)
@@ -74,7 +82,9 @@ for _,size in ipairs({"1366x768","1920x1080","2560x1440","3440x1440"}) do
             assert(not unchanged[k] or unchanged[k]==dims,"settings font changed plate geometry")
             unchanged[k]=dims
             log("SCENE",GetLocale(),res,i/10,.8,key,g.width,g.height,g.pixel,P.factor,P.nt,P.nf)
-            P.classicPlan.compare=true
+            use(old)
+            P.classicPlan=assert(host:ScenePreview(key))
+            assert(P.classicPlan.config.width==120 and P.classicPlan.config.plateLayout=="legacyLayout")
             P:Select("Plate",7+j)
             assert(not P.classicGeometry and P.nt>0 and P.nf>0)
             checkOutlines(true,pixel)

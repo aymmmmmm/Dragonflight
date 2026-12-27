@@ -230,7 +230,7 @@ end
 local baseline=state()
 click(W.objectButtons["姓名板"])
 assert(A.shown and W.plateTab==1 and W.current.name=="完整姓名板")
-assert(table.getn(W.visible)==5 and W.tabs[6]:IsShown())
+assert(table.getn(W.visible)==6 and W.tabs[6]:IsShown() and W.rows["full.dfui.plateLayout"]:IsShown())
 log("01 姓名板",A.panel:GetWidth(),A.panel:GetHeight(),A.requested)
 assert(A.requested==1.7)
 local picker=A.pickers.Plate
@@ -322,12 +322,12 @@ local mode,zoom=A.mode,A.requested
 click(W.styles)
 assert(W.candidate.scene=="dragonflight" and W.library:IsShown() and W.listWidth==457)
 assert(W.candidate.label==DFUI.PlateSettings:SceneText("dragonflight"))
-assert(DFUI.PlateSettings:Text("zhCN","dragonflight")=="紧凑血条")
+assert(DFUI.PlateSettings:Text("zhCN","dragonflight")=="通用")
 assert(DFUI.PlateSettings:Text("zhCN","layoutOnly")=="紧凑布局")
 for _,key in ipairs(DFUI.PlateSettings.sceneOrder) do
     click(W.choices[key])
     assert(W.choices[key].marker:IsShown() and W.candidate.scene==key)
-    assert(W.SameSnapshot(baseline,state()) and W.candidate.config.width==86)
+    assert(W.SameSnapshot(baseline,state()) and W.candidate.config.width==112 and W.candidate.config.plateLayout=="legacyLayout")
     click(W.singleButton) assert(W.single)
     click(W.singleButton) assert(not W.single)
 end
@@ -373,16 +373,16 @@ local function login()
     assert(not DFUI_PlatesCharacter.pendingStyle)
     W:Refresh()
 end
-click(W.styles) save()
+click(W.styles) click(W.choices.sceneTank) save()
 click(W.bar[3])
-assert(W.review=="pending" and W.candidate.config.width==86 and P.active.config.width==112)
+assert(W.review=="pending" and W.candidate.config.width==112 and W.candidate.config.plateLayout=="legacyLayout" and P.active.config.width==112)
 click(A.object)
 click(W.bar[2])
 assert(W.SameSnapshot(baseline,state()))
 log("05 查看待重载再取消，配置及历史不变")
-for _,key in ipairs({"dragonflight","sceneTank"}) do
+for _,key in ipairs({"sceneDamage","sceneTank"}) do
     click(W.styles) click(W.choices[key]) save() login()
-    assert(P.active.config.width==86 and DFUI_PlatesCharacter.selectedScene==key)
+    assert(P.active.config.width==112 and P.active.config.plateLayout=="legacyLayout" and DFUI_PlatesCharacter.selectedScene==key)
 end
 click(W.historyButton)
 assert(W.review=="history" and table.getn(DFUI_PlatesCharacter.styleHistory)==2)
@@ -394,7 +394,7 @@ assert(W.candidate.config.width==112)
 save() login()
 assert(W.SameSnapshot(baseline.config,DFUI_PlatesCharacter.config))
 assert(table.getn(DFUI_PlatesCharacter.styleHistory)==3)
-log("06 紧凑血条 → 坦克 → 首次调整前，完整配置一致，保留 3 条恢复记录")
+log("06 输出 → 坦克 → 首次调整前，完整配置一致，保留 3 条恢复记录")
 W:Search("血条")
 for i=1,20 do
     edit() keys("ESCAPE") settings(true)

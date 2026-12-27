@@ -367,15 +367,16 @@ do
         assert(not host:ApplyScene(host:ScenePreview(scene,{false,false,false,false})))
         assert(char.previous==backup and equal(char.config,raw))
         local only=host:ScenePreview(scene,{true,false,false,false},{["nameplates.width"]=true})
-        assert(only.config.width==171 and only.config.plateLayout=="dragonflight" and not only.config.importantCasts)
+        assert(only.config.width==171 and only.config.plateLayout=="legacyLayout" and not only.config.importantCasts)
         assert(not only.source.appearance and only.source.nameplates.raidiconoffy=="8")
         local style=plan.config
-        assert(style.plateLayout=="dragonflight" and style.width==86 and style.targetHighlight)
+        assert(style.plateLayout=="legacyLayout" and style.width==171 and style.targetHighlight==host.active.config.targetHighlight)
+        for _,row in ipairs(plan.rows) do assert(row.group==4) end
         assert(style.rightAttack and style.nameOnlyThrough and style.clickThrough and not style.useSharedTimers)
         assert(not style.castbar and not style.showDebuffs and style.showFriendly=="hide" and style.showHostile=="show")
         assert(style.unitFont=="Expressway" and style.unitFontSize==15 and style.verticalOffset==-11)
         if scene=="sceneTank" then assert(style.attackMarker and not style.castTargetOnly)
-        elseif scene=="sceneDamage" then assert(style.debuffTimers and not style.castTargetOnly and style.prioritizeDebuffs)
+        elseif scene=="sceneDamage" then assert(style.debuffTimers and not style.castTargetOnly and style.prioritizeDebuffs==host.active.config.prioritizeDebuffs)
         elseif scene=="sceneHeal" then assert(style.friendlyNameOnly and style.showHP and style.hpFormat=="percent")
         elseif scene=="scenePvP" then assert(style.totemIcons and style.enemyClassColor and not style.castTargetOnly) end
         local expected=copy(raw)
@@ -387,14 +388,18 @@ do
             end
         end
         local count=applied
-        assert(host:ApplyScene(plan) and applied==count+1)
-        assert(equal(char.config,expected) and char.previous==old and equal(char.previous,raw))
-        assert(char.config.dfui.future~=old.dfui.future and char.config.dfui.future~=plan.source.dfui.future)
-        assert(not host:ApplyScene(host:ScenePreview(scene)) and applied==count+1 and char.previous==old)
-        login(char)
-        assert(equal(host.active.config,style))
-        assert(host:Apply(char.previous) and not char.previous and equal(char.config,raw))
-        login(char) assert(equal(host.active.config,host:Read(raw).config))
+        if scene=="dragonflight" then
+            assert(not plan.rows[1] and not host:ApplyScene(plan) and applied==count)
+        else
+            assert(host:ApplyScene(plan) and applied==count+1)
+            assert(equal(char.config,expected) and char.previous==old and equal(char.previous,raw))
+            assert(char.config.dfui.future~=old.dfui.future and char.config.dfui.future~=plan.source.dfui.future)
+            assert(not host:ApplyScene(host:ScenePreview(scene)) and applied==count+1 and char.previous==old)
+            login(char)
+            assert(equal(host.active.config,style))
+            assert(host:Apply(char.previous) and not char.previous and equal(char.config,raw))
+            login(char) assert(equal(host.active.config,host:Read(raw).config))
+        end
         assert(equal(DFUI_PlatesAccount,untouched))
     end
     local char={config={},previous={old=1}}
@@ -432,7 +437,7 @@ do
         local slot={config=copy(raw)}
         login(slot)
         local base=host:ScenePreview("dragonflight").config
-        assert(host:ApplyScene(host:ScenePreview(key)))
+        if key~="dragonflight" then assert(host:ApplyScene(host:ScenePreview(key))) end
         login(slot)
         assert(equal(host:ScenePreview("dragonflight").config,base))
     end
@@ -441,7 +446,7 @@ do
             local slot={config=copy(raw)}
             login(slot)
             local expected=host:ScenePreview(to).config
-            assert(host:ApplyScene(host:ScenePreview(from)))
+            if from~="dragonflight" then assert(host:ApplyScene(host:ScenePreview(from))) end
             local nextPlan=assert(host:ScenePreview(to))
             assert(equal(nextPlan.config,expected))
             local live,prior=host.active,copy(slot)
@@ -489,9 +494,14 @@ do
     login(labelOnly)
     assert(host:SceneIndex()==2 and equal(first,labelOnly.config))
     assert(host:UndoSelection() and host:SceneIndex()==1 and equal(first,labelOnly.config))
-    local legacy={config=copy(first),previous={}}
+    -- Legacy saves wrote the classic appearance and role together.
+    login({config={},previous={}})
+    assert(host:ApplyClassic(host:ClassicPreview()))
+    assert(host:ApplyScene(host:ScenePreview("sceneTank")))
+    local oldTank=copy(DFUI_PlatesCharacter.config)
+    local legacy={config=copy(oldTank),previous={}}
     login(legacy)
-    assert(host:SceneIndex()==2 and equal(first,legacy.config))
+    assert(host:SceneIndex()==2 and equal(oldTank,legacy.config))
     for _,field in ipairs(host.fields) do
         if field.def.key=="plateLayout" then assert(host:Edit(field,"legacyLayout")) end
     end
@@ -511,9 +521,9 @@ do
     assert(partial.config.attackMarker and partial.config.castTargetOnly)
     assert(host:ApplyScene(partial) and host.active.config.attackMarker)
     assert(not host:ScenePreview("dragonflight").config.attackMarker)
-    login({config=copy(first),previous={unrelated=true}})
+    login({config=copy(oldTank),previous={unrelated=true}})
     assert(host:ScenePreview("dragonflight").config.attackMarker)
-    login({config=copy(first),previous={}})
+    login({config=copy(oldTank),previous={}})
     assert(not host:ScenePreview("dragonflight").config.attackMarker)
     login(char)
     assert(host:ApplyScene(host:ScenePreview("sceneHeal")))

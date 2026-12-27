@@ -604,7 +604,7 @@ P.zhFormerLabels={
 P.zhHints={
     useSharedTimers="让原生界面和其他插件的冷却数字沿用姓名板的计时样式。",
     rightAttack="开启右键转动视角后，短按右键选中敌人并开始普通攻击。",
-    plateLayout="仅改变姓名板元素的排列，保留尺寸、描边及当前预设。切换整套预设请在下方选择后重载。",
+    plateLayout="只调整姓名板排列，保留尺寸、描边和当前职责。",
     importantCasts="突出已核实的治疗与控制，显示技能名并加高读条。仍遵守施法总开关和仅目标限制。",
     debuffSpacing="同一行内相邻减益图标的水平间距。与血条或施法条之间的距离由「减益间隔」控制。",
     prioritizeDebuffs="先应用名单和本人过滤，再优先显示控制与本人关键减益。剩余三秒内提前，目标两行，其他一行。",
@@ -750,13 +750,13 @@ local regional={
     zhCN=chinese,
 }
 local layouts={
-    zhCN={"姓名板布局","原有布局","紧凑血条","紧凑布局"},zhTW={"名條配置","原有配置","精簡血條","精簡配置"},
-    enUS={"Nameplate layout","Original","Compact bars","Compact layout"},
-    deDE={"Namensplakettenlayout","Original","Kompakte Balken","Kompaktes Layout"},
-    esES={"Diseño de placas","Original","Barras compactas","Diseño compacto"},
-    frFR={"Disposition des barres","Origine","Barres compactes","Disposition compacte"},
-    koKR={"이름표 배치","기존 배치","간소화된 막대","간소화된 배치"},
-    ruRU={"Расположение индикаторов","Исходное","Узкие полосы","Компактный макет"},
+    zhCN={"姓名板布局","原有布局","通用","紧凑布局"},zhTW={"名條配置","原有配置","通用","精簡配置"},
+    enUS={"Nameplate layout","Original","General","Compact layout"},
+    deDE={"Namensplakettenlayout","Original","Allgemein","Kompaktes Layout"},
+    esES={"Diseño de placas","Original","General","Diseño compacto"},
+    frFR={"Disposition des barres","Origine","Général","Disposition compacte"},
+    koKR={"이름표 배치","기존 배치","일반","간소화된 배치"},
+    ruRU={"Расположение индикаторов","Исходное","Общие","Компактный макет"},
 }
 local sceneLabels={
     zhCN={"坦克","输出","治疗","PvP"},zhTW={"坦克","輸出","治療","PvP"},

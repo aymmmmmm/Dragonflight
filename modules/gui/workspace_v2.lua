@@ -29,7 +29,7 @@ local function set(b,text,fn,danger)
     b:Show()
 end
 local tabs={"常用","血条与文字","施法条","光环与标记","显隐与交互","更多"}
-local common={"width","healthHeight","showHostile","showFriendly","castbar"}
+local common={"plateLayout","width","healthHeight","showHostile","showFriendly","castbar"}
 local function canPlate()
     return S:CanEditPlate(S.entries["full.nameplates.width"])
 end
@@ -300,6 +300,15 @@ end
 local reviewTitles={styles="预设与样式",history="恢复记录",pending="待重载",draft="检查改动"}
 -- Keep the scene choices outside the scrolling comparison. Changing the
 -- selection never commits a plan or scrolls the other choices out of view.
+local function rolePreview(key)
+    local edits
+    if W.draft then
+        if not P:SceneCurrent(W.draft) then return end
+        edits={}
+        for _,row in ipairs(W.draft.rows) do edits[row.field.path]=row.value end
+    end
+    return P:ScenePreview(key,nil,nil,nil,edits)
+end
 function W:Library(top)
     if not self.library then
         local rail=CreateFrame("Frame",nil,self.body)
@@ -313,11 +322,11 @@ function W:Library(top)
             if fn then b:SetScript("OnClick",fn) self.choices[key]=b end
             self:Font(b.text,heading and 14 or 13,142)
         end
-        add(nil,"内置预设",0,1)
+        add(nil,"职责预设",0,1)
         for i,id in ipairs(D.sceneOrder) do
             local key=id
             add(key,D:SceneText(key),30+(i-1)*25,nil,function()
-                W:Compare(P:ScenePreview(key),D:SceneText(key))
+                W:Compare(rolePreview(key),D:SceneText(key))
             end)
         end
         add(nil,"我的样式",162,2)
@@ -906,7 +915,7 @@ function W:LeaveReview()
         if sample.kind=="Plate" then sample.mode=prev.mode end
     end
     self.restoring=true
-    self.review,self.beforeReview,self.candidate=nil,nil,nil
+    self.review,self.beforeReview,self.candidate,self.manualSample=nil,nil,nil,nil
 end
 function W:Review(kind,savedList)
     if not kind then
@@ -915,7 +924,7 @@ function W:Review(kind,savedList)
         return
     end
     if not canPlate() then self:Feedback(DFUI.L("请先启用完整模式并重载")) return end
-    if self.draft and kind~="draft" then self:Feedback(DFUI.L("请先应用或放弃当前草稿")) return end
+    if self.draft and kind~="draft" and kind~="styles" then self:Feedback(DFUI.L("请先应用或放弃当前草稿")) return end
     if pending() and kind~="pending" then self:Feedback("请先取消待重载计划或重载界面") return end
     if self.searching then self:ExitSearch() end
     if self.current.name~="完整姓名板" then self:Open("完整姓名板") end
@@ -926,10 +935,10 @@ function W:Review(kind,savedList)
     end
     self.notice:SetText("")
     self.review,self.candidate,self.hideSample=kind,nil,false
-    self.single=nil
+    self.single,self.manualSample=nil,nil
     if kind=="styles" and not savedList then
-        local first=D.sceneOrder[1]
-        self.candidate=P:ScenePreview(first)
+        local first=D.sceneOrder[P:SceneIndex()]
+        self.candidate=rolePreview(first)
         if self.candidate then self.candidate.label=D:SceneText(first) end
     end
     if kind=="draft" then self.candidate=self.draft end
@@ -944,7 +953,9 @@ function W:Review(kind,savedList)
     end
     if kind=="pending" then
         local p=pending()
-        if type(p)=="table" then self.candidate=P:StylePlan(p.config,p.label,p.scene,p.overrides)
+        if type(p)=="table" then
+            self.candidate=P:StylePlan(p.config,p.label,p.scene,p.overrides)
+            if self.candidate and p.groups and D.scenes[p.scene] then self.candidate.groups=p.groups end
         else self.candidate=P:ScenePreview(p) end
         if self.candidate then self.candidate.label=self.candidate.label or "待重载" end
     end
@@ -954,12 +965,12 @@ function W:Compare(plan,label)
     if not plan or not P:SceneCurrent(plan) then self:Feedback("当前记录不可用，请核对角色、档案和配置","error") return end
     plan.label=label or plan.label
     self.notice:SetText("")
-    self.candidate=plan
+    self.candidate,self.manualSample=plan,nil
     self:Refresh()
 end
 function W:CommitReview()
     local plan=self.candidate
-    if not plan or not plan.rows[1] then self:Feedback(DFUI.L("没有差异，无需保存")) return end
+    if not plan or not (plan.rows[1] or plan.roleOnly) then self:Feedback(DFUI.L("没有差异，无需保存")) return end
     local later=self.review~="draft"
     self:Ask(nil,plan.label.."  ·  "..DFUI.L("姓名板").."  ·  "..table.getn(plan.rows).."\n\n"..
         DFUI.L(later and "保存并在下次重载时生效？重载前可以取消。" or "应用这些改动？应用前将备份当前样式。"),function()
@@ -970,6 +981,7 @@ function W:CommitReview()
             W:Feedback("配置或来源有变化，请重新核对","error")
             return
         end
+        if plan.edits then W.draft=nil end
         W:Review()
         W:Feedback(later and DFUI.L("已保存，重载后生效") or "已应用，可从恢复记录撤回","ok")
     end)
@@ -1009,7 +1021,7 @@ function W:Footer()
         button(1,"返回设置",function() W:Review() end)
         if self.review=="pending" then button(2,"取消计划",cancel) button(3,"重载界面",reload)
         elseif self.candidate then
-            if self.candidate.rows[1] then
+            if self.candidate.rows[1] or self.candidate.roleOnly then
                 button(2,self.review=="draft" and "应用改动" or "保存计划",function() W:CommitReview() end)
             end
             if self.review=="draft" then button(3,"放弃改动",discard,true) end
@@ -1126,7 +1138,7 @@ local function describe(r,v)
     return tostring(v)
 end
 local sceneNotes={
-    dragonflight="血条为 86 × 4，高亮当前目标并显示施法名称。",
+    dragonflight="撤销职责预设的调整，保留手动修改。",
     sceneTank="突出非目标血条，开启攻击标记和非目标施法条。",
     sceneDamage="显示减益倒计时和非目标施法条。",
     sceneHeal="友方只显示姓名，生命值按百分比显示。",
@@ -1164,8 +1176,10 @@ function W:ReviewRows()
         line(plan.label.."  ·  "..DFUI.L("差异").." "..table.getn(plan.rows).."  ·  "..DFUI.L("角色独立设置"))
         if self.review=="history" then line("恢复前会自动备份。首次记录独立保留，最近记录最多 10 条。") end
         if plan.named then line("载入账号样式将完整替换角色姓名板配置。") end
+        if plan.edits then line("保存时将一并应用草稿，手动修改优先。") end
         if plan.groups then line(DFUI.L(sceneNotes[plan.scene] or "").." "..DFUI.L("未列出的设置保留原值。")) end
-        if not plan.rows[1] then line("与当前生效值相同，无需保存。")
+        if plan.roleOnly then line("仅更改职责，设置值保持不变。")
+        elseif not plan.rows[1] then line("与当前生效值相同，无需保存。")
         else y=self:Difference(y,1,"设置","当前","调整后") end
         for i,change in ipairs(plan.rows) do
             local r=change.field.record
@@ -1183,6 +1197,7 @@ function W:ReviewRows()
         for _,key in ipairs(names) do
             local name=key
             line(name,"预览载入",function()
+                if W.draft then W:Feedback(DFUI.L("请先应用或放弃当前草稿")) return end
                 local p=P:StylePlan(profiles[name],name)
                 if p then p.named=name end
                 W:Compare(p)

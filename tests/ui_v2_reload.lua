@@ -47,15 +47,20 @@ assert(a.profiles["副本"])
 if step==1 or step>=4 then
     assert(W.SameSnapshot(initial,c.config) and P.active.config.width==112 and P.active.config.healthHeight==8)
 else
-    assert(c.selectedScene==(step==2 and "dragonflight" or "sceneTank"))
-    assert(P.active.config.width==86 and P.active.config.healthHeight==4)
+    assert(c.selectedScene==(step==2 and "sceneDamage" or "sceneTank"))
+    assert(P.active.config.width==112 and P.active.config.healthHeight==8 and P.active.config.plateLayout==(arg[4]=="fix" and "dragonflight" or "legacyLayout"))
 end
 if step<=3 then
     if step==3 then
         click(W.historyButton) click(W.historyRail.rows[1])
         assert(W.candidate.config.width==112)
     else
-        click(W.styles) click(W.choices[step==1 and "dragonflight" or "sceneTank"])
+        if step==1 and arg[4]=="fix" then
+            click(W.tabs[1])
+            W.rows["full.dfui.plateLayout"].input:StepChoice(1)
+            assert(W.draft.config.plateLayout=="dragonflight")
+        end
+        click(W.styles) click(W.choices[step==1 and "sceneDamage" or "sceneTank"])
     end
     click(W.bar[2]) click(W.modal.yes)
     assert(c.pendingStyle and W.SameSnapshot(c.pendingStyle.before,c.config))

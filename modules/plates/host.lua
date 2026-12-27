@@ -185,7 +185,7 @@ local function sceneOverrides(self,char)
     end
     return {}
 end
-function P:ScenePreview(scene,groups,excluded,example)
+local function preview(self,scene,groups,excluded,example,appearance)
     local extra=D.scenes[scene]
     if not extra then return nil,"invalid" end
     local char=DFUI_PlatesCharacter
@@ -213,9 +213,17 @@ function P:ScenePreview(scene,groups,excluded,example)
             end
         end
     end
-    local sets={D.dragonflight[1],D.dragonflight[2],D.dragonflight[3],options}
+    -- Appearance defaults are for initial setup and explicit classic previews only.
+    -- Role changes touch group four, including the preceding role's saved values.
+    local first=(example or appearance) and 1 or 4
+    local last=appearance and 3 or 4
+    if appearance then
+        plan.appearance=true
+        plan.overrides=N.Clone(overrides)
+    end
     for _,r in ipairs(self.fields) do
-        for i,defaults in ipairs(sets) do
+        for i=first,last do
+            local defaults=i==4 and options or D.dragonflight[i]
             local value=defaults[r.def.key]
             if r.def.key=="raidY" and current.config.raidY~=r.def.default then value=nil end
             if value~=nil then
@@ -243,7 +251,33 @@ function P:ScenePreview(scene,groups,excluded,example)
     local result=self:Read(plan.source)
     if result.invalid>0 then return nil,"invalid" end
     plan.config=result.config
+    if not example and not appearance and plan.groups[4] and not plan.rows[1] and self.active.scene~=scene then
+        plan.roleOnly=true
+    end
     return plan
+end
+function P:ScenePreview(scene,groups,excluded,example,edits)
+    local plan,reason,field=preview(self,scene,groups,excluded,example)
+    if not plan or not edits then return plan,reason,field end
+    -- Replay only typed editor fields. A draft is never written to the character
+    -- just to browse roles. Explicit edits win over matching role defaults.
+    if example or type(edits)~="table" then return nil,"invalid" end
+    local applied={}
+    for _,r in ipairs(self.fields) do
+        local raw=edits[r.path]
+        if raw~=nil then
+            if type(raw)~="string" or decode(r.def,raw,{})==nil then return nil,"invalid",r end
+            local dest,key=store(plan.source,r,true)
+            dest[key]=raw
+            applied[r.path]=raw
+            plan.overrides[r.def.key]=nil
+        end
+    end
+    if not same(applied,edits) then return nil,"invalid" end
+    local combined=self:StylePlan(plan.source,nil,scene,plan.overrides)
+    if not combined then return nil,"invalid" end
+    combined.groups,combined.excluded,combined.edits=plan.groups,plan.excluded,applied
+    return combined
 end
 function P:SceneBound(plan)
     return plan and not plan.example and plan.owner==DFUI_PlatesCharacter and self.active
@@ -289,6 +323,11 @@ function P:StylePlan(source,label,scene,overrides)
             table.insert(plan.rows,{field=r,old=a[k],value=b[k]})
         end
     end
+    -- An explicit role can change even when all of its values were set by hand.
+    -- Keep this distinction in the pending review and in history restores.
+    if not plan.rows[1] and scene and D.scenes[scene] and scene~=self.active.scene and same(source,c.config) then
+        plan.roleOnly=true
+    end
     return plan
 end
 function P:DraftEdit(plan,r,raw)
@@ -309,7 +348,7 @@ function P:DraftEdit(plan,r,raw)
         copy.dfui=copy.dfui or {}
         copy.dfui.useSharedTimers=plan and plan.values.dfui.useSharedTimers or self.active.values.dfui.useSharedTimers
     end
-    local draft=self:StylePlan(copy,"手动调整",nil,sceneOverrides(self,c))
+    local draft=self:StylePlan(copy,"手动调整",self.active.scene,sceneOverrides(self,c))
     if draft then
         for _,row in ipairs(draft.rows) do draft.overrides[row.field.def.key]=nil end
     end
@@ -335,17 +374,17 @@ local function recent(plan)
 end
 function P:CommitStyle(plan,later)
     local c=DFUI_PlatesCharacter
-    if not self:SceneCurrent(plan) or c.pendingStyle or c.pendingScene or not plan.rows[1]
+    if not self:SceneCurrent(plan) or c.pendingStyle or c.pendingScene or not (plan.rows[1] or plan.roleOnly)
         or self:Read(c.config).firstInvalid or self:Read(plan.source).firstInvalid then return end
     if plan.groups then
-        local fresh=self:ScenePreview(plan.scene,plan.groups,plan.excluded)
-        if not fresh or not same(fresh.source,plan.source) or not same(fresh.overrides,plan.overrides) then return end
+        local fresh=self:ScenePreview(plan.scene,plan.groups,plan.excluded,nil,plan.edits)
+        if not fresh or fresh.roleOnly~=plan.roleOnly or not same(fresh.source,plan.source) or not same(fresh.overrides,plan.overrides) then return end
     end
     if plan.named and not same(DFUI_PlatesAccount.profiles[plan.named],plan.source) then return end
     if later then
         c.pendingStyle={version=2,player=character(),profile=profileName(),before=N.Clone(c.config),
             config=N.Clone(plan.source),scene=plan.scene,label=plan.label,overrides=N.Clone(plan.overrides),named=plan.named,
-            groups=N.Clone(plan.groups),excluded=N.Clone(plan.excluded)}
+            groups=N.Clone(plan.groups),excluded=N.Clone(plan.excluded),edits=N.Clone(plan.edits)}
         return true
     end
     local ok=self:Apply(plan.source,plan.overrides,plan.scene,plan)
@@ -363,11 +402,12 @@ local function acceptPending(self,c)
         or (p.named and not same(DFUI_PlatesAccount.profiles[p.named],p.config)) then return end
     if p.groups then
         if type(p.groups)~="table" or type(p.excluded)~="table" then return end
-        local fresh=self:ScenePreview(p.scene,p.groups,p.excluded)
+        local fresh=self:ScenePreview(p.scene,p.groups,p.excluded,nil,p.edits)
         if not fresh or not same(fresh.source,p.config) or not same(fresh.overrides,p.overrides) then return end
+        if not fresh.rows[1] and not fresh.roleOnly then return end
     end
     local plan=self:StylePlan(p.config,p.label,p.scene,p.overrides)
-    if not plan or not plan.rows[1] then return end
+    if not plan or not (plan.rows[1] or plan.roleOnly) then return end
     local state=self:Read(plan.source)
     state.scene=savedScene(plan.scene,state.config)
     remember(self,plan.label,table.getn(plan.rows))
@@ -379,9 +419,9 @@ end
 function P:ApplyScene(plan)
     if not self:SceneCurrent(plan) then return nil,"stale" end
     -- Only commit a fresh reconstruction of the displayed, checked changes.
-    local fresh=self:ScenePreview(plan.scene,plan.groups,plan.excluded)
+    local fresh=plan.appearance and self:ClassicPreview(plan.groups) or self:ScenePreview(plan.scene,plan.groups,plan.excluded,nil,plan.edits)
     if not fresh or not same(fresh.source,plan.source) then return nil,"stale" end
-    if not fresh.rows[1] then return nil,"noChanges" end
+    if not fresh.rows[1] and not fresh.roleOnly then return nil,"noChanges" end
     return self:Apply(fresh.source,fresh.overrides,fresh.scene)
 end
 -- Only the scene ID is saved before reload. Live combat and manual edits
@@ -409,7 +449,7 @@ function P:UndoSelection()
     return self:Apply(char.previous)
 end
 function P:ClassicPreview(groups)
-    return self:ScenePreview("dragonflight",groups)
+    return preview(self,self.active and self.active.scene or "dragonflight",groups,nil,false,true)
 end
 P.ApplyClassic=P.ApplyScene
 function P:Edit(r,raw)
@@ -466,7 +506,7 @@ function P:Apply(source,overrides,scene,plan)
     local char=DFUI_PlatesCharacter
     if not char or type(char.config)~="table" then return end
     local undo=source==char.previous
-    if same(source,char.config) and not (undo and char.previousScene and char.previousScene~=self.active.scene) then
+    if same(source,char.config) and not (scene and scene~=self.active.scene) and not (undo and char.previousScene and char.previousScene~=self.active.scene) then
         return nil,"noChanges"
     end
     local copy=N.Clone(source)

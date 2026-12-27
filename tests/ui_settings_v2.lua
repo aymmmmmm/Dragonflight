@@ -173,14 +173,10 @@ click(W.bar[3])
 assert(not W.review and not W.draft)
 checkPreviewTools(false)
 click(W.styles)
-W:Compare(P:ScenePreview("dragonflight"),DFUI.PlateSettings:SceneText("dragonflight"))
-assert(W.candidate and W.candidate.config.width==86)
-for i,change in ipairs(W.candidate.rows) do
-    if change.field.def.key=="plateLayout" and change.value=="dragonflight" then
-        assert(W.differences[i+1][3]:GetText()==DFUI.PlateSettings:SceneText("layoutOnly"))
-        assert(W.candidate.label~=W.differences[i+1][3]:GetText())
-    end
-end
+assert(W.candidate.scene=="dragonflight" and not W.candidate.rows[1])
+click(W.choices.sceneTank)
+assert(W.candidate.config.width==112 and W.candidate.config.plateLayout=="legacyLayout")
+for _,change in ipairs(W.candidate.rows) do assert(change.group==4) end
 click(W.bar[2])
 click(W.modal.yes)
 assert(DFUI_PlatesCharacter.pendingStyle)
@@ -188,13 +184,13 @@ local c=DFUI_PlatesCharacter
 local function login() P.active=nil P:Login() end
 click(W.bar[2])
 assert(not c.pendingStyle and not c.initialStyle and c.config.nameplates.width=="112")
-for _,key in ipairs({"dragonflight","sceneTank"}) do
+for _,key in ipairs({"sceneDamage","sceneTank"}) do
     click(W.styles)
     W:Compare(P:ScenePreview(key),key)
     click(W.bar[2]) click(W.modal.yes)
     assert(c.pendingStyle and c.pendingStyle.scene==key)
     login()
-    assert(not c.pendingStyle and c.selectedScene==key and P.active.config.width==86)
+    assert(not c.pendingStyle and c.selectedScene==key and P.active.config.width==112 and P.active.config.plateLayout=="legacyLayout")
     W:Refresh()
 end
 assert(table.getn(c.styleHistory)==2 and c.initialStyle.config.nameplates.width=="112")
@@ -266,13 +262,43 @@ for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
     for _,scene in ipairs(DFUI.PlateSettings.sceneOrder) do
         click(W.choices[scene])
         assert(W.candidate.scene==scene and W.choices[scene].marker:IsShown())
-        assert(W.candidate.rows[1] and W.differences[2]:IsShown())
+        local dock=assert(A.plateColumns)
+        assert(dock:IsShown() and dock[1].heading.x==-645/4 and dock[2].heading.x==645/4)
+        assert(dock[1].detail.x==dock[1].heading.x and dock[2].detail.x==dock[2].heading.x)
+        local function checkRegions(pool,count)
+            for i=1,count do
+                local v=pool[i]
+                if v:IsShown() then
+                    local x,y=v.previewX*A.factor,v.previewY*A.factor
+                    local right,bottom=x+v.previewW*A.factor,y-v.previewH*A.factor
+                    assert(x>=-645/2+13.99 and right<=645/2-13.99 and (right<=-13.99 or x>=13.99))
+                    assert(y<=A.panel.h/2+6-67.99 and bottom>=-A.panel.h/2+6+31.99)
+                end
+            end
+        end
+        checkRegions(A.textures,A.nt) checkRegions(A.texts,A.nf)
+        if scene=="sceneDamage" then
+            local edges=A.actorOutlines
+            assert(A.mode==4 and edges.current:IsShown() and edges.candidate:IsShown())
+            assert(edges.current:GetAlpha()==P.active.config.inactiveAlpha and edges.candidate:GetAlpha()==.8)
+            assert(A.canvas:GetAlpha()==1)
+            local left,right=false,false
+            for i=1,A.nf do
+                local t=A.texts[i]
+                if t.previewX<0 and t:GetAlpha()==P.active.config.inactiveAlpha then left=true end
+                if t.previewX>0 and t:GetAlpha()==.8 then right=true end
+            end
+            assert(left and right)
+        end
+        if scene=="dragonflight" then assert(not W.candidate.rows[1] and not W.bar[2]:IsShown())
+        else assert(W.candidate.rows[1] and W.differences[2]:IsShown()) end
         for _,row in ipairs(W.visible) do assert(row.w==457 and row.yTop+row.h<=W.content.h) end
     end
     click(A.resize)
     assert(-W.library.y+W.library.h<=W.body.h)
     click(W.reviewBack)
     assert(not W.library:IsShown() and W.listWidth==645 and not A.large)
+    assert(not A.plateColumns:IsShown())
     log(sw,sh,GetLocale(),arg[2],scale,main:GetScale(),factor)
 end
 end
@@ -388,5 +414,134 @@ if arg[1]=="zhCN" and arg[2]=="1.0" then
     click(W.modal.yes)
     assert(DFUI.tempDB.Nameplates.renderMode=="full" and W.current.name=="完整姓名板")
     log("PASS history, pending conflicts, invalid, profile, external ownership and partial mode")
+    click(W.tabs[1])
+    local layout=assert(W.rows["full.dfui.plateLayout"]).input
+    local function changeLayout(target,role)
+        local prior=DFUI.Tweaks.Clone(P.active.config)
+        local overrides=DFUI.Tweaks.Clone(c.sceneOverrides)
+        layout:StepChoice(target=="dragonflight" and 1 or -1)
+        assert(W.draft and W.draft.scene==role and W.draft.config.plateLayout==target)
+        click(W.bar[1])
+        assert(table.getn(W.candidate.rows)==1 and W.candidate.rows[1].field.def.key=="plateLayout")
+        if target=="dragonflight" then assert(W.differences[2][3]:GetText()==DFUI.PlateSettings:SceneText("layoutOnly")) end
+        click(W.bar[2]) click(W.modal.yes)
+        assert(c.selectedScene==role and W.SameSnapshot(c.sceneOverrides,overrides))
+        login() W:Refresh()
+        prior.plateLayout=target
+        assert(P.active.scene==role and W.SameSnapshot(P.active.config,prior))
+    end
+    for _,arrangement in ipairs({"legacyLayout","dragonflight"}) do
+        if P.active.config.plateLayout~=arrangement then changeLayout(arrangement,P.active.scene) end
+        for _,role in ipairs({"sceneTank","sceneDamage","sceneHeal","scenePvP"}) do
+            click(W.styles)
+            assert(W.candidate.scene==P.active.scene)
+            click(W.choices[role])
+            assert(W.candidate.config.plateLayout==arrangement)
+            for _,row in ipairs(W.candidate.rows) do assert(row.group==4) end
+            click(W.bar[2]) click(W.modal.yes)
+            assert(c.pendingStyle.scene==role)
+            login() W:Refresh()
+            assert(P.active.scene==role and P.active.config.plateLayout==arrangement and P.active.config.width==112)
+            for k,v in pairs(DFUI.PlateSettings.scenes[role]) do assert(P.active.config[k]==v,k) end
+            changeLayout(arrangement=="legacyLayout" and "dragonflight" or "legacyLayout",role)
+            changeLayout(arrangement,role)
+        end
+    end
+    log("PASS both layouts x four roles, draft, reload, layout round trip and role selection")
+    local identical=DFUI.Tweaks.Clone(c.config)
+    c.selectedScene="dragonflight"
+    c.sceneOverrides={}
+    login() W:Refresh()
+    click(W.styles) click(W.choices.scenePvP)
+    assert(W.candidate.roleOnly and not W.candidate.rows[1])
+    click(W.bar[2]) click(W.modal.yes)
+    login() W:Refresh()
+    assert(c.selectedScene=="scenePvP" and W.SameSnapshot(c.config,identical))
+    local restore=P:RestoreStyle(c.styleHistory[1])
+    assert(restore.roleOnly and P:CommitStyle(restore,true))
+    login()
+    assert(c.selectedScene=="dragonflight" and W.SameSnapshot(c.config,identical))
+    log("PASS role-only changes and history restore with matching manual values")
+    -- Open role comparison straight from a layout draft. Browsing and backing
+    -- out must keep the draft and leave the applied character untouched.
+    W:Refresh()
+    for _,target in ipairs({"legacyLayout","dragonflight"}) do
+        local before=DFUI.Tweaks.Clone(c)
+        layout:StepChoice(target=="dragonflight" and 1 or -1)
+        local draft=assert(W.draft)
+        assert(draft.config.plateLayout==target)
+        click(W.styles)
+        assert(W.review=="styles" and W.candidate.config.plateLayout==target)
+        for _,id in ipairs({"sceneTank","sceneHeal","scenePvP","sceneDamage"}) do
+            click(W.choices[id])
+            assert(W.candidate.edits["dfui.plateLayout"]==target and W.candidate.config.plateLayout==target)
+            assert(A.mode==({sceneTank=4,sceneHeal=2,scenePvP=1,sceneDamage=4})[id])
+        end
+        local edges=assert(A.actorOutlines)
+        assert(edges.current~=edges.candidate and edges.current:IsShown() and edges.candidate:IsShown())
+        assert(edges.current:GetAlpha()==P.active.config.inactiveAlpha and edges.candidate:GetAlpha()==.8)
+        assert(A.canvas:GetAlpha()==1)
+        click(A.object)
+        assert(W.manualSample and A.mode==5)
+        click(W.choices.sceneDamage)
+        assert(A.mode==4 and not W.manualSample)
+        click(W.singleButton)
+        assert(not edges.current:IsShown() and edges.candidate:IsShown())
+        click(W.reviewBack)
+        assert(W.draft==draft and not W.review and W.SameSnapshot(before,c))
+        click(W.styles)
+        local role=target=="dragonflight" and "sceneTank" or "sceneDamage"
+        click(W.choices[role])
+        click(W.bar[2]) click(W.modal.yes)
+        assert(not W.draft and c.pendingStyle and c.pendingStyle.scene==role)
+        assert(W.SameSnapshot(c.config,before.config) and c.pendingStyle.config.dfui.plateLayout==target)
+        login() W:Refresh()
+        assert(not c.pendingStyle and c.selectedScene==role and P.active.config.plateLayout==target)
+        assert(P.active.config.width==112 and P.active.config.healthHeight==8)
+    end
+    log("PASS draft to role comparison, opacity, independent borders, back and combined reload")
+end
+-- Reproduce the small legacy-to-compact tank comparison with a channel.
+do
+    DFUI_PlatesCharacter={config=assert(P:PresetConfig({},{
+        width=86,healthHeight=4,castHeight=8,castSpellName=true,castTargetOnly=false,
+        castbar=true,plateLayout="legacyLayout",inactiveAlpha=.75,blizzardBorder=false,borderSize=1,
+    }))}
+    login()
+    W:Open("姓名板") click(W.tabs[1])
+    W.rows["full.dfui.plateLayout"].input:StepChoice(1)
+    click(W.styles) click(W.choices.sceneTank)
+    local dock=A.plateColumns
+    local D=DFUI.PlateSettings
+    assert(string.find(dock[1].heading:GetText(),D:SceneText("legacyLayout"),1,true))
+    assert(string.find(dock[2].heading:GetText(),D:SceneText("layoutOnly"),1,true))
+    assert(string.find(dock[1].detail:GetText(),"75%",1,true))
+    assert(string.find(dock[2].detail:GetText(),"85%",1,true))
+    local function compare()
+        local clocks,casts,health=0,0,{}
+        for i=1,A.nf do
+            local v=A.texts[i]
+            if v:GetText()=="1.2" then clocks=clocks+1 end
+        end
+        for i=1,A.nt do
+            local v=A.textures[i]
+            local span=v.previewW
+            if math.abs(span-86*.4)<.45 then casts=casts+1 end
+            if math.abs(span-86*.47)<.5 then table.insert(health,v) end
+        end
+        assert(clocks==2 and casts==2 and table.getn(health)==2)
+        assert(math.abs(health[1].previewY-health[2].previewY)<.001)
+        if not A.large then assert(math.abs((health[2].previewX-health[1].previewX)*A.factor-645/2)<1) end
+        log("TANK",GetLocale(),arg[2],A.factor,dock[1].heading:GetText(),dock[2].heading:GetText())
+    end
+    compare()
+    local normal=A.factor
+    click(W.originalSize) compare()
+    assert(A.factor==1)
+    click(A.resize) compare()
+    assert(A.factor>normal)
+    click(W.singleButton) assert(not dock:IsShown())
+    click(W.singleButton) compare()
+    click(W.reviewBack) assert(not dock:IsShown() and W.draft)
 end
 log("PASS V2")

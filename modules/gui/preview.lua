@@ -139,7 +139,47 @@ local function route(m,k)
     if m=="Nameplates" or (m=="Ui" and k=="showPlates") then return "Plate" end
 end
 
+-- Keep labels outside the scaled art so the two sides remain legible at any zoom.
+function P:PlateColumns(work,left,right,leftInfo,rightInfo)
+    local panel=self.panel
+    local dock=self.plateColumns
+    if not dock then
+        dock=CreateFrame("Frame",nil,panel)
+        self.plateColumns=dock
+        dock:SetAllPoints(panel)
+        dock:EnableMouse(false)
+        dock.rule=dock:CreateTexture(nil,"ARTWORK")
+        dock.rule:SetTexture(.85,.70,.43,.32)
+        dock.rule:SetWidth(1)
+        dock.rule:SetPoint("TOP",dock,"TOP",0,-43)
+        for i=1,2 do
+            local heading=T.CreateText(dock,"groupTitle")
+            local detail=T.CreateText(dock,"note")
+            if i==1 then heading:SetTextColor(unpack(DFUI.Typography.previewTitle))
+            else heading:SetTextColor(unpack(DFUI.Typography.gold)) end
+            detail:SetTextColor(unpack(DFUI.Typography.previewNote))
+            dock[i]={heading=heading,detail=detail}
+        end
+    end
+    local w=panel:GetWidth()/2
+    dock.rule:SetHeight(panel:GetHeight()-74)
+    for i,column in ipairs(dock) do
+        local x=(i-1.5)*w
+        local function label(fs,value,where,y,size,width)
+            fs:ClearAllPoints()
+            fs:SetPoint("CENTER",dock,where,x,y)
+            fs:SetJustifyH("CENTER")
+            fs:SetText(value)
+            work:Font(fs,size,width)
+            fs:SetText(DFUI.TruncateToWidth(value,width,fs))
+        end
+        label(column.heading,i==1 and left or right,"TOP",-52,13,w-24)
+        label(column.detail,i==1 and leftInfo or rightInfo,"BOTTOM",16,12,w-80)
+    end
+    dock:Show()
+end
 local function clear()
+    if P.plateColumns then P.plateColumns:Hide() end
     if P.plateOutline then P.plateOutline:Hide() end
     if P.actorOutlines then
         for _,frame in pairs(P.actorOutlines) do frame:Hide() end
@@ -191,7 +231,8 @@ local function refresh()
     if P.kind=="Plate" and P.editKey=="showPlates" then
         caption=plates:SceneText(DFUI.tempDB.Ui.showPlates and "combatOnly" or "always").."  ·  "..caption
     end
-    if P.kind~="Cast" then P:FitContent() end
+    local split=P.plateColumns and P.plateColumns:IsShown()
+    if P.kind~="Cast" and not split then P:FitContent() end
     if P.kind=="Unit" and (P.editKey=="shieldAutoCalibrate" or P.editKey=="shieldTalentFix"
         or P.editKey=="shieldTrackWards" or P.editKey=="shieldDebug") then
         caption=caption.."  ·  模拟吸收量"
@@ -210,6 +251,7 @@ local function refresh()
         local fit=plates and plates:SceneText("fit") or "适配"
         suffix=(P.large and "  ·  "..zoom or "")..(P.factor<P.requested-.001 and "  ·  "..fit or "  ·  ")..percent.."%"
     end
+    if split then caption,suffix="",string.format("%.2f×",P.factor) end
     caption,suffix=P:SampleText(caption),P:SampleText(suffix)
     P.caption:SetText(DFUI.TruncateToWidth(caption,(P.limit or 786)-DFUI.MeasureWidth(suffix,P.caption),P.caption)..suffix)
     for name,picker in pairs(P.pickers) do
@@ -396,6 +438,8 @@ function P:SyncRaidDock()
     dock.legend:SetText(P:SampleText(legend))
 end
 local function chooseSample(key,mode)
+    local ws=S.base.workspace
+    if key=="Plate" and ws and ws.v2 and ws.candidate then ws.manualSample=true end
     if key=="Plate" and mode>=8 and DFUI.Plates:SelectScene(mode-7) then return end
     P:Select(key,mode)
     jumpObject()

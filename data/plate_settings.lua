@@ -78,7 +78,7 @@ P.dragonflight={
         importantCasts=true,prioritizeDebuffs=true},
 }
 
--- Built-in scene deltas. Never mix these with imported presets or account profiles.
+-- Role deltas only. The persisted "dragonflight" scene means no role overrides.
 -- Group four is optional. Class colours, cast and aura masters stay player-owned.
 P.sceneOrder={"dragonflight","sceneTank","sceneDamage","sceneHeal","scenePvP"}
 P.scenes={

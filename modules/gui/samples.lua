@@ -1318,7 +1318,9 @@ local function sampleMarker(x,y,font,fs,other)
     local size=math.min(Type.style.alert.size,fs)
     local color=other and Type.orange or Type.gold
     box(x,y+(other and 2 or 4),other and 8 or 4,other and 4 or 8,color[1],color[2],color[3])
-    plainText(DFUI.PlateSettings:Text(GetLocale(),other and "attackOther" or "attackMe"),x+10,y+size/2+1,5*size,size+2,size,font,"LEFT")
+    local value=DFUI.PlateSettings:Text(GetLocale(),other and "attackOther" or "attackMe")
+    local width=math.max(size*2,DFUI.MeasureWidth(value,font,size,"OUTLINE"))+3
+    plainText(value,x+10,y+size/2+1,width,size+2,size,font,"LEFT","OUTLINE")
         :SetTextColor(unpack(color))
 end
 local function sampleClass(actor)
@@ -1328,11 +1330,13 @@ end
 local function plateBorder(lib,c,actor,background,size,edge,alpha)
     if size<=0 then return end
     local outline
-    if actor then
+    if actor or P.compareSide then
+        -- A second BarOutline call reanchors the frame. Each half needs its own.
+        local key=P.compareSide or actor
         P.actorOutlines=P.actorOutlines or {}
-        outline=P.actorOutlines[actor] or CreateFrame("Frame",nil,P.canvas)
-        P.actorOutlines[actor]=outline
-        outline:SetAlpha(actor.target and 1 or c.inactiveAlpha)
+        outline=P.actorOutlines[key] or CreateFrame("Frame",nil,P.canvas)
+        P.actorOutlines[key]=outline
+        outline:SetAlpha(P.compareAlpha or actor.target and 1 or c.inactiveAlpha)
     else
         outline=P.plateOutline or CreateFrame("Frame",nil,P.canvas)
         P.plateOutline=outline
@@ -1343,6 +1347,16 @@ local function plateBorder(lib,c,actor,background,size,edge,alpha)
     -- Include the frame's outer bounds in the texture-based scene fit.
     box(background.previewX-offset,background.previewY+offset,background.previewW+2*offset,
         background.previewH+2*offset,0,0,0,0,"BORDER")
+end
+-- Both layouts sample the same instant. Channel bars drain, normal casts fill.
+local function sampleCast(channel)
+    if channel then return .4,"1.2" end
+    return .6,"1.0"
+end
+local function sampleLevel(label,mode)
+    local color=GetDifficultyColor and GetDifficultyColor(plateLevels[mode])
+    if color then label:SetTextColor(DFUI.PlateSettings:LevelColor(color.r,color.g,color.b))
+    end
 end
 local function classicSample(lib,c,mode,selected,visible,scale,actor)
     local kind=plateKinds[mode]
@@ -1395,11 +1409,12 @@ local function classicSample(lib,c,mode,selected,visible,scale,actor)
     local ally=mode==2 and not selected and c.friendlyNameClass and profile().Nameplates.classColor and sampleClass(actor)
     if ally then name:SetTextColor(ally.r,ally.g,ally.b) end
     if not selected and c.combatName and mode~=2 and mode~=5 then name:SetTextColor(unpack(Type.red)) end
-    text(plateLevels[mode]..(mode==7 and "+" or ""),g.sideX,g.levelY+(ls+2)/2,ls*4,ls+2,ls,font,"LEFT",flags)
-        :SetTextColor(1, .82, 0)
+    local level=plateLevels[mode]..(mode==7 and "+" or "")
+    local levelWidth=math.max(ls*1.5,DFUI.MeasureWidth(level,font,ls,flags))+2
+    sampleLevel(text(level,g.sideX,g.levelY+(ls+2)/2,levelWidth,ls+2,ls,font,"LEFT",flags),mode)
     if guild then text("<公会名称>",-w/2,g.guildTop,w,gs+2,gs,font,nil,flags) end
     if c.attackMarker and mode==4 and (not actor or actor.victim) then
-        sampleMarker(math.max(g.sideX+ls*2+5,raid and g.raidCX+g.mark/2+4 or 0),g.levelY,font,fs,actor and actor.victim=="other")
+        sampleMarker(math.max(g.sideX+levelWidth+2,raid and g.raidCX+g.mark/2+4 or 0),g.levelY,font,fs,actor and actor.victim=="other")
     end
     if raid then
         tile(g.raidCX-g.mark/2,g.raidCY+g.mark/2,g.mark,g.mark,DFUI.PlateSettings.media.."raidicons","OVERLAY")
@@ -1410,13 +1425,14 @@ local function classicSample(lib,c,mode,selected,visible,scale,actor)
         local cy=-h-g.castGap
         local r,green,b=DFUI_Libs.libcast:BarColor(channel,true)
         box(-w/2,cy,w,g.castH,0,0,0,.85,"BORDER")
-        local progress=tile(-w/2,cy,w*(channel and .35 or .65),g.castH,DFUI.PlateSettings:BarPath(c.healthTexture))
+        local progressValue,timeLeft=sampleCast(channel)
+        local progress=tile(-w/2,cy,w*progressValue,g.castH,DFUI.PlateSettings:BarPath(c.healthTexture))
         progress:SetVertexColor(r,green,b,1)
         local art=actor and actor.art or important and "Interface\\Icons\\Spell_Holy_Heal02" or icon(channel and 6 or 9)
         DFUI.ItemArt.Icon(tile(-w/2-g.icon/2,cy+(g.icon-g.castH)/2,g.icon,g.icon,art,"OVERLAY"))
         local size=g.castFont
         local y=cy+(size+2-g.castH)/2
-        text(channel and "2.3" or "1.6",g.sideX,y,4*size,size+2,size,font,"LEFT")
+        text(timeLeft,g.sideX,y,4*size,size+2,size,font,"LEFT")
         if important or selected and c.castSpellName then
             text(actor and actor.spell or mode==4 and "治疗术" or "寒冰箭",-g.labelWidth/2,y,g.labelWidth,size+2,size,font)
         end
@@ -1523,39 +1539,97 @@ local function renderScene(self,scene)
     end
     return sceneCaption(scene,style,draft)
 end
+-- Reuse fixed combat examples on both sides. A selected enemy cannot show
+-- non-target casts/opacity, and a wounded ally cannot show name-only mode.
+local function roleSample(actor,name)
+    local sample={}
+    for key,value in pairs(actor) do sample[key]=value end
+    sample.name=name
+    return sample
+end
+local roleSamples={
+    sceneTank=roleSample(plateScenes.sceneTank[3],"暗影祭司"),
+    sceneDamage=roleSample(plateScenes.sceneDamage[3],"战斗牧师"),
+    sceneHeal=roleSample(plateScenes.sceneHeal[1],"友方战士"),
+    scenePvP=roleSample(plateScenes.scenePvP[3],"敌方术士"),
+}
 function P:PlateView(mode,work)
     local host=DFUI.Plates
     local active=host.active
     if not active or DFUI_Libs.libnameplate:Mode()~="full" then return self:Plate(mode) end
     local current=active.config
     local plan=work.candidate
-    local function draw(cfg)
+    local actor=plan and plan.groups and not work.manualSample and roleSamples[plan.scene]
+    if actor then
+        mode=actor.mode
+        self.mode=mode
+        self.classicGeometry=nil
+    end
+    local inactive=actor and not actor.target or not actor and (mode==3 or plateFilters[self.editKey])
+    local function draw(cfg,side)
+        local nt,nf=self.nt,self.nf
+        self.compareSide=side
+        self.compareAlpha=side and (inactive and cfg.inactiveAlpha or 1)
         self.styleOverride=cfg
-        local caption=self:Plate(mode)
-        self.styleOverride=nil
+        local caption=self:Plate(mode,actor,cfg)
+        if side and inactive then
+            for j=nt+1,self.nt do self.textures[j]:SetAlpha(cfg.inactiveAlpha) end
+            for j=nf+1,self.nf do self.texts[j]:SetAlpha(cfg.inactiveAlpha) end
+        end
+        self.styleOverride,self.compareSide,self.compareAlpha=nil,nil,nil
         self.requested=self.large and 3 or work.actualSize and 1 or 1.7
         return caption
     end
-    local function dimensions(cfg) return cfg.width.." × "..cfg.healthHeight end
+    local function dimensions(cfg)
+        local size=cfg.width.." × "..cfg.healthHeight
+        if plan and inactive and current.inactiveAlpha~=plan.config.inactiveAlpha then
+            return size.." · "..plateText("other").." "..math.floor(cfg.inactiveAlpha*100+.5).."%"
+        end
+        return size
+    end
+    local function heading(label,cfg)
+        local layout=plateText(cfg.plateLayout=="dragonflight" and "layoutOnly" or "legacyLayout")
+        return label.."  ·  "..layout
+    end
     if plan and work.single then
-        draw(plan.config)
-        return "仅预览 · "..plan.label.." · "..dimensions(plan.config)
+        draw(plan.config,"candidate")
+        return "仅预览 · "..heading(plan.label,plan.config).." · "..dimensions(plan.config)
     end
     if plan then
-        -- Use one canvas and a single FitContent call for both halves.
-        draw(current)
+        -- Align health bars on one baseline at a common scale. In the normal
+        -- view, center the bars under their headings. At high zoom, slide
+        -- each group only far enough to keep its outermost label in its half.
+        draw(current,"current")
         local w,h,x,y=bounds(0,0)
         local nt,nf=self.nt,self.nf
-        draw(plan.config)
+        draw(plan.config,"candidate")
         local w2,h2,x2,y2=bounds(nt,nf)
-        local gap=math.max(94,math.max(w,w2)/2+18)
-        arrange(nt,nf,gap-x2,-y2,1)
+        local left,right=math.min(x-w/2,x2-w2/2),math.max(x+w/2,x2+w2/2)
+        local top,bottom=math.max(y+h/2,y2+h2/2),math.min(y-h/2,y2-h2/2)
+        local column=self.panel:GetWidth()/2
+        local room=self.panel:GetHeight()-100
+        local span=2*math.max(-left,right)
+        if self.large or work.actualSize then span=math.max(w,w2) end
+        local scale=math.min(self.requested,(column-28)/math.max(1,span),room/math.max(1,top-bottom))
+        local half=(column/2-14)/scale
+        local function shift(center,width)
+            return math.max(width/2-half-center,math.min(0,half-width/2-center))
+        end
+        -- The workspace canvas sits 6 units below the panel center. The
+        -- comparison viewport runs from 68 below the top to 32 above the foot.
+        local dy=-(top+bottom)/2-12/scale
+        local gap=column/(2*scale)
+        arrange(nt,nf,shift(x2,w2)+gap,dy,1)
         local endT,endF=self.nt,self.nf
         self.nt,self.nf=nt,nf
-        arrange(0,0,-gap-x,-y,1)
+        arrange(0,0,shift(x,w)-gap,dy,1)
         self.nt,self.nf=endT,endF
+        self.factor=scale
+        self.canvas:SetScale(scale)
         self.canvas:SetAlpha(1)
-        return "左 · 当前 "..dimensions(current).."       右 · "..plan.label.." "..dimensions(plan.config).."  ·  仅预览"
+        self:PlateColumns(work,heading(DFUI.L("当前生效"),current),heading(plan.label,plan.config),
+            dimensions(current),dimensions(plan.config))
+        return ""
     end
     local draft=work.draft
     local cfg=draft and draft.config or current
@@ -1611,7 +1685,7 @@ function P:Plate(mode,actor,style)
         if selected and style.targetZoom then
             local zoom=1+style.zoomBonus
             w,h=w*zoom,h*zoom*.9
-        elseif not selected and not actor then self.canvas:SetAlpha(style.inactiveAlpha) end
+        elseif not selected and not actor and not self.compareSide then self.canvas:SetAlpha(style.inactiveAlpha) end
         font,fontSize,flags,levelSize,guildSize=DFUI.PlateSettings:TextStyle(style)
     end
     local c=mode<=3 and color and sampleClass(actor)
@@ -1703,10 +1777,7 @@ function P:Plate(mode,actor,style)
     end
     local levelWidth=math.max(24,(mode==7 and 3 or 2)*levelSize)
     local level=text(plateLevels[mode]..(mode==7 and "+" or ""),-(visible and w/2+5 or nameWidth/2+3)-levelWidth,(-h+levelSize+3)/2,levelWidth,levelSize+3,levelSize,font,"RIGHT",flags)
-    local difficulty=full and GetDifficultyColor and GetDifficultyColor(plateLevels[mode])
-    if difficulty then
-        level:SetTextColor(DFUI.PlateSettings:LevelColor(difficulty.r,difficulty.g,difficulty.b))
-    end
+    if full then sampleLevel(level,mode) end
     if visible and style and style.showHP then
         text(lib:HPText(sampleUnit,style),-w/2+2,(fontSize-h)/2,w-4,fontSize,DFUI.PlateSettings:HealthTextSize(fontSize),font,style.hpAlign)
     end
@@ -1730,13 +1801,15 @@ function P:Plate(mode,actor,style)
         box(-w/2,cy,w,ch,0,0,0,.85,"BORDER")
         local channel=mode==3 or actor and actor.channel
         local r,g,b=DFUI_Libs.libcast:BarColor(channel,full)
-        local progress=box(-w/2,cy,w*.65,ch,r,g,b)
+        local progressValue,timeLeft=sampleCast(channel)
+        local progress=box(-w/2,cy,w*progressValue,ch,r,g,b)
         if full then
             local side=ch-cy
             progress:SetTexture(DFUI.PlateSettings:BarPath(style.healthTexture))
             progress:SetVertexColor(r,g,b,1)
             DFUI.ItemArt.Icon(tile(w/2+3*size,0,side,side,actor and actor.art or important and healArt or icon(1)))
-            text("1.2",-w/2-fontSize*3-4,cy+(fontSize+2-ch)/2,fontSize*3,fontSize+2,fontSize,font,"RIGHT")
+            local timeWidth=math.max(fontSize*1.8,DFUI.MeasureWidth(timeLeft,font,fontSize,"OUTLINE"))+3
+            text(timeLeft,-w/2-timeWidth-4,cy+(fontSize+2-ch)/2,timeWidth,fontSize+2,fontSize,font,"RIGHT")
         else DFUI.ItemArt.Icon(tile(-w/2-ch-2,cy,ch,ch,icon(1))) end
         if not full or important or style.castSpellName then
             local fs=full and fontSize or Type.secondary
