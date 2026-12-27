@@ -361,6 +361,25 @@ local function dbRow(kind,id,field)
     local rows=db and tab(db[field or "data"])
     return rows and rows[id]
 end
+
+-- 1.12 没有 GetQuestLogCompletionText。仅使用当前日志匹配到的唯一交付人或物件。
+function P.TurnIn(id)
+    local quest=id and tab(dbRow("quests",id))
+    local ends=quest and tab(quest["end"])
+    if not ends then return end
+    local name
+    for kind,targets in pairs(ends) do
+        if (kind~="U" and kind~="O") or not tab(targets) then return end
+        for _,key in pairs(targets) do
+            local source=sources[kind]
+            local lang=P.Language()
+            local value=(lang and dbRow(source,key,lang)) or dbRow(source,key,"loc")
+            if type(value)~="string" or value=="" or (name and name~=value) then return end
+            name=value
+        end
+    end
+    return name
+end
 local function objectiveName(goal)
     local pattern=goal.kind=="monster" and QUEST_MONSTERS_KILLED or goal.kind=="item" and QUEST_OBJECTS_FOUND
     local name=P.GoalName(goal.text,pattern)

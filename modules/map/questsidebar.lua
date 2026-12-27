@@ -12,16 +12,17 @@ local function byLevel(a,b)
     return (a.index or a.id)<(b.index or b.id)
 end
 
-local function objectives(q,complete,countsOnly)
+local function objectives(q,complete,countsOnly,watch)
     local skip=N:SkipMapObjectives(q.id,q.name)
-    local count=not skip and GetNumQuestLeaderBoards and GetNumQuestLeaderBoards(q.index) or 0
+    local count=not skip and GetNumQuestLeaderBoards and GetNumQuestLeaderBoards(q.index)
     q.protected,q.complete=skip,complete
     q.failed=complete==-1
     -- 无计数的送信任务沿用 pfQuest 的交付判断。特殊任务只信日志完成标志。
     q.ready=not q.failed and (complete==1 or complete==true or (not skip and count==0))
     if countsOnly then return end
     q.goals={}
-    for i=1,count do
+    if watch and (q.failed or q.ready) then return end
+    for i=1,count or 0 do
         local text,kind,done=GetQuestLogLeaderBoard(i,q.index)
         q.goals[i]={text=text and text~="" and text or kind or ("目标 "..i),kind=kind,slot=i,done=done and done~=0}
     end
@@ -164,17 +165,20 @@ local function canWatch(q)
 end
 
 -- 两个窗口共用原生日志索引。刷新时只读状态，点击前重新核对任务。
-function N:JournalSelection(lookup,mode)
-    local index=GetQuestLogSelection and GetQuestLogSelection()
+function N:JournalEntry(index,lookup,mode)
     if not index or index<1 or (GetNumQuestLogEntries and index>GetNumQuestLogEntries()) then return end
     local name,level,_,header,_,complete=titleAt(index)
     if not name or header then return end
     local q={index=index,name=name,level=tonumber(level) or 0,id=journalID(index,name,lookup)}
     if mode then
-        objectives(q,complete,mode=="actions")
+        objectives(q,complete,mode=="actions",mode=="watch")
         q.watchable=canWatch(q)
     end
     return q
+end
+
+function N:JournalSelection(lookup,mode)
+    return self:JournalEntry(GetQuestLogSelection and GetQuestLogSelection(),lookup,mode)
 end
 
 -- 原生 QUEST_WATCH_LIST 的数组位置和日志索引不同。只移除该任务的旧计时。
@@ -722,7 +726,7 @@ local function makeDetails(side,perform,actions)
 end
 
 -- 共用筛选菜单的外部点击和 Esc 处理。条目复用，不把行按钮或图钉作为任务身份。
-local function makeQuestMenu(side,perform)
+local function makeQuestMenu(side,perform,tracker)
     local anchor=CreateFrame("Frame",nil,side)
     anchor:SetPoint("TOPLEFT",side,"TOPLEFT",0,0)
     anchor:SetWidth(1) anchor:SetHeight(1)
@@ -813,8 +817,12 @@ local function makeQuestMenu(side,perform)
             local q=choices[1]
             title:SetText(DFUI.TruncateToWidth(caption(q),184,title))
             add("details","任务详情",q,true)
-            add("locate",(self.goal or q.pinned or not P.Available()) and "高亮地图位置" or "用 pfQuest 定位",q,
-                self.goal~=nil or (canLocate(q) and DFUI.tempDB.WorldMap.questPulse))
+            if tracker then
+                if canLocate(q) then add("locate","用 pfQuest 定位",q,P.Enabled("buttonShow")) end
+            else
+                add("locate",(self.goal or q.pinned or not P.Available()) and "高亮地图位置" or "用 pfQuest 定位",q,
+                    self.goal~=nil or (canLocate(q) and DFUI.tempDB.WorldMap.questPulse))
+            end
             if q.index then
                 local enabled,watched=canWatch(q)
                 add("watch",watchLabel(watched),q,enabled)
@@ -845,6 +853,70 @@ local function makeQuestMenu(side,perform)
     end
     menu.cover=cover
     return menu
+end
+
+local function selectEntry(q,explicit)
+    if not q.index then return true end
+    local changed=GetQuestLogSelection()~=q.index
+    local open=QuestLogFrame and QuestLogFrame:IsShown()
+    local journal=open and QuestLogFrame.dfJournal
+    local stale=journal and (journal.index~=q.index or journal.name~=q.name or journal.id~=q.id)
+    if changed then
+        SelectQuestLogEntry(q.index)
+        if GetQuestLogSelection()~=q.index then return false end
+    end
+    if open and (changed or stale) then
+        QuestLog_Update()
+        if GetQuestLogSelection()~=q.index or not valid(q) then return false end
+        QuestLog_UpdateQuestDetails()
+    end
+    if journal and (changed or explicit) then journal:Reveal(q.index) end
+    return (not changed and not stale) or (GetQuestLogSelection()==q.index and valid(q))
+end
+
+local function partyAction(action,q)
+    -- 1.12 的操作都以当前选中项为准。最后一次检查在切换选中项之后。
+    if action=="share" then
+        if shareable(q) then QuestLogPushQuest()
+        elseif UIErrorsFrame then UIErrorsFrame:AddMessage("当前任务无法共享",1,.25,.2) end
+    elseif action=="abandon" and canAbandon(q) then
+        SetAbandonQuest()
+        -- 与原版一致：会销毁任务物品时，用列出物品的确认框。
+        local items=GetAbandonQuestItems and GetAbandonQuestItems()
+        if items then StaticPopup_Show("ABANDON_QUEST_WITH_ITEMS",GetAbandonQuestName(),items)
+        else StaticPopup_Show("ABANDON_QUEST",GetAbandonQuestName()) end
+    end
+end
+
+-- HUD 与地图共用任务操作和确认框，弹出菜单期间日志行可能已被回收。
+function N:CurrentJournalWatch(q)
+    return q and valid(q) and IsQuestWatched(q.index)
+end
+
+function N:TrackerAction(action,q)
+    if not self:CurrentJournalWatch(q) then return end
+    if action=="link" then
+        if not P.InsertLink(q.id,q.name) and ChatFrameEditBox.Insert then
+            ChatFrameEditBox:Insert("["..q.name.."]")
+        end
+        return
+    end
+    if action=="watch" then return self:ToggleJournalWatch(q) end
+    if not selectEntry(q,true) or GetQuestLogSelection()~=q.index or not valid(q) then return end
+    if action=="details" then
+        if not QuestLogFrame:IsShown() then ShowUIPanel(QuestLogFrame) end
+        local journal=QuestLogFrame.dfJournal
+        if journal and GetQuestLogSelection()==q.index and valid(q) then journal:Reveal(q.index) end
+        return GetQuestLogSelection()==q.index and valid(q)
+    elseif action=="locate" then
+        if self:LocateJournalQuest(q) and WorldMapFrame and WorldMapFrame:IsShown() and QuestLogFrame:IsShown() then
+            HideUIPanel(QuestLogFrame)
+        end
+    else partyAction(action,q) end
+end
+
+function N:TrackerMenu(parent)
+    return makeQuestMenu(parent,function(action,q) N:TrackerAction(action,q) end,true)
 end
 
 local function atMap(c,z,file)
@@ -963,25 +1035,6 @@ local function makeList(side,actions)
         else rebuild() end
     end
 
-    local function selectEntry(q,explicit)
-        if not q.index then return true end
-        local changed=GetQuestLogSelection()~=q.index
-        local open=QuestLogFrame and QuestLogFrame:IsShown()
-        local journal=open and QuestLogFrame.dfJournal
-        local stale=journal and (journal.index~=q.index or journal.name~=q.name or journal.id~=q.id)
-        if changed then
-            SelectQuestLogEntry(q.index)
-            if GetQuestLogSelection()~=q.index then return false end
-        end
-        if open and (changed or stale) then
-            QuestLog_Update()
-            if GetQuestLogSelection()~=q.index or not valid(q) then return false end
-            QuestLog_UpdateQuestDetails()
-        end
-        if journal and (changed or explicit) then journal:Reveal(q.index) end
-        return (not changed and not stale) or (GetQuestLogSelection()==q.index and valid(q))
-    end
-
     local function perform(action,q,goal)
         if not q then return end
         DFUI.tools.LeavePanelTip()
@@ -997,17 +1050,7 @@ local function makeList(side,actions)
         end
         if not valid(q) or not selectEntry(q,action=="details") then side:Schedule() return end
         if action=="share" or action=="abandon" then
-            -- 1.12 的操作都以当前选中项为准。最后一次检查在切换选中项之后。
-            if action=="share" then
-                if shareable(q) then QuestLogPushQuest()
-                elseif UIErrorsFrame then UIErrorsFrame:AddMessage("当前任务无法共享",1,.25,.2) end
-            elseif action=="abandon" and canAbandon(q) then
-                SetAbandonQuest()
-                -- 与原版一致：会销毁任务物品时，用列出物品的确认框。
-                local items=GetAbandonQuestItems and GetAbandonQuestItems()
-                if items then StaticPopup_Show("ABANDON_QUEST_WITH_ITEMS",GetAbandonQuestName(),items)
-                else StaticPopup_Show("ABANDON_QUEST",GetAbandonQuestName()) end
-            end
+            partyAction(action,q)
             side:Schedule(false,DFUI.tempDB.WorldMap.questSummary)
             return
         end

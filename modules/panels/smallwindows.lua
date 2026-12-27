@@ -996,78 +996,7 @@ DFUI.Tweaks:Login(function()
         end
     end)
 
-    -- QuestWatchFrame can be a 170 x 5 layout handle. Anchor decoration to
-    -- the actual font strings and never resize, reparent or rewrite objectives.
-    local banners,folded,restore={},false,{}
-    local toggle,mark
-    -- The first 13 units are reserved for the stock heading. Only use the
-    -- empty slot; don't overlay another tracker's heading or take its clicks.
-    if QuestWatchFrame and QuestWatchQuestName and (QuestWatchQuestName:GetText() or "")=="" then
-        toggle=CreateFrame("Button",nil,QuestWatchFrame)
-        size(toggle,15,13)
-        toggle:SetPoint("TOPLEFT",QuestWatchFrame,"TOPLEFT",0,0)
-        local label=DFUI.Typography.Apply(toggle:CreateFontString(nil,"OVERLAY"),"barName")
-        label:SetPoint("TOPLEFT",QuestWatchFrame,"TOPLEFT",18,0)
-        label:SetText(QUESTS_COLON or QUEST_LOG or "")
-        local art=part(toggle,"quest")
-        if art then
-            size(art,170,24)
-            art:SetPoint("TOPLEFT",QuestWatchFrame,"TOPLEFT",0,3)
-        end
-        mark=part(toggle,"collapse","ARTWORK")
-        if mark then mark:SetAllPoints(toggle) else toggle:Hide() end
-    end
-    local function watch()
-        if not QuestWatchFrame then return end
-        if toggle and mark then
-            if QuestWatchLine1 and QuestWatchLine1:IsShown() and (QuestWatchLine1:GetText() or "")~="" then toggle:Show() else toggle:Hide() end
-        end
-        for i=1,(MAX_QUESTWATCH_LINES or 30) do
-            local line=_G["QuestWatchLine"..i]
-            if not line then break end
-            if folded and line:IsShown() then
-                if not restore[i] then restore[i]=line:GetAlpha() end
-                line:SetAlpha(0)
-            elseif not folded and restore[i] then
-                line:SetAlpha(restore[i])
-                restore[i]=nil
-            end
-            local title=not folded and line:IsShown() and line:GetText()
-            local shade=banners[i]
-            if title and title~="" and string.sub(title,1,3)~=" - " then
-                if not shade then
-                    shade=part(QuestWatchFrame,"secondary")
-                    if not shade then return end
-                    banners[i]=shade
-                    shade:SetPoint("LEFT",line,"LEFT",-5,0)
-                end
-                shade:SetHeight(math.max(15,textHeight(line)+2))
-                local width=math.max(115,line:GetStringWidth()+15)
-                if line.GetLeft and line:GetLeft() then
-                    local screen=UIParent:GetWidth()
-                    local scale=line.GetEffectiveScale and line:GetEffectiveScale() or QuestWatchFrame:GetEffectiveScale()
-                    if screen and screen>0 and scale and scale>0 then
-                        width=math.min(width,screen*UIParent:GetEffectiveScale()/scale-line:GetLeft()+5)
-                    end
-                end
-                if width>=1 then shade:SetWidth(width) shade:Show() else shade:Hide() end
-            elseif shade then shade:Hide() end
-        end
-    end
-    if mark then
-        toggle:SetScript("OnClick",function()
-            folded=not folded
-            bind(mark,folded and "expand" or "collapse")
-            watch()
-        end)
-    end
-    N:After(_G,"QuestWatch_Update",watch)
-    if QuestWatchFrame then
-        HookScript(QuestWatchFrame,"OnShow",watch)
-        HookScript(QuestWatchFrame,"OnSizeChanged",watch)
-        HookScript(QuestWatchFrame,"OnDragStop",watch)
-    end
-    watch()
+    N:SetupQuestTracker()
     if QuestTimerFrame and QuestTimerHeader then
         dialog(QuestTimerFrame,true)
         if bind(QuestTimerHeader,"quest") then

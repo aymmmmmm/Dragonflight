@@ -141,6 +141,7 @@ modules\panels\largeart.lua
 modules\panels\groupfinder.lua
 modules\panels\largewindows.lua
 modules\panels\smallart.lua
+modules\panels\questtracker.lua
 modules\panels\smallwindows.lua
 modules\ui\ui.lua
 modules\ui\tooltip.lua

@@ -7,6 +7,7 @@ local T = {
     -- 写死的文字颜色只能取 T.palette 中的值，tests/ui_typography.lua 会检查源码。
     rollCount = {1, .886, .596}, legendary = {1, .5, 0},
     gold = {1, .82, 0}, selected = {1, .82, .24},
+    questTitle = {.75, .61, 0}, questDone = {.6, .6, .6},
     white = {1, 1, 1}, disabled = {.5, .5, .5}, hint = {.78, .74, .65},
     pale = {1, .83, .42}, warm = {1, .96, .86}, soft = {.93, .88, .76},
     light = {.8, .8, .8}, ink = {.25, .12, 0}, black = {0, 0, 0},
@@ -21,7 +22,7 @@ local T = {
     mini = {name = 11, health = 10, level = 9, mana = 7},
 }
 DFUI.Typography = T
-T.palette = {T.gold, T.selected, T.white, T.disabled, T.hint, T.pale, T.warm, T.soft,
+T.palette = {T.gold, T.selected, T.white, T.disabled, T.hint, T.pale, T.warm, T.soft, T.questTitle, T.questDone,
     T.light, T.ink, T.black, T.red, T.orange, T.green, T.blue, T.moss, T.crimson, T.rollCount, T.legendary}
 T.roles = {T.small, T.secondary, T.dense, T.body, T.section, T.title}
 

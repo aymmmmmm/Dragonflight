@@ -23,6 +23,7 @@ function CreateFrame(kind,name,parent,template)
         local previous=f.GetStringWidth
         function f:GetStringWidth()
             if self.fontPath=="chat-test" or self.fontPath=="chat-new" then return chatWidth(self) end
+            if self:GetText()=="-" then return 7 end
             return previous(self)
         end
     end
@@ -233,6 +234,12 @@ for i=1,30 do
     local line=QuestWatchFrame:CreateFontString("QuestWatchLine"..i,"BACKGROUND","GameFontNormal")
     function line:SetAlpha(v) self.opacity=v end
     function line:GetAlpha() return self.opacity or 1 end
+    -- 模拟旧客户端重绘颜色时覆盖文字透明度，不能让上一次的隐藏状态永久生效。
+    local setColor=line.SetTextColor
+    function line:SetTextColor(r,g,b,a)
+        setColor(self,r,g,b,a)
+        self:SetAlpha(a or 1)
+    end
     line:Hide()
 end
 STATICPOPUP_NUMDIALOGS=4
@@ -882,8 +889,10 @@ assert(MirrorTimer_Show("EXHAUSTION",20000,60000,-1,0,"Fatigue")==MirrorTimer2)
 local function verify()
     QuestWatch_Update()
     assert(QuestWatchLine1:GetText()==title and QuestWatchLine2:GetText()==" - objective")
-    assert(table.getn(QuestWatchFrame.parts)==1)
-    assert(string.find(QuestWatchFrame.parts[1].path,"8268356.tga",1,true))
+    local tracker=assert(QuestWatchFrame.dfTracker)
+    asset(tracker.art,"quest")
+    assert(tracker.art:GetWidth()==297 and tracker.art:GetHeight()==86)
+    assert(tracker.blocks[1].title:GetText()==title and QuestWatchLine1:GetAlpha()==0)
     assert(frame:GetHeight()==32 and frame:GetWidth()==206 and MirrorTimer1StatusBar:GetWidth()==195)
     assert(MirrorTimer1StatusBar:GetHeight()==13 and MirrorTimer1StatusBar.y==-2)
     local px=({zhCN=15,zhTW=15,koKR=11})[GetLocale()] or 10
@@ -894,32 +903,16 @@ local function verify()
     assert(StaticPopup1:GetWidth()==300 and StaticPopup1:GetHeight()==88)
 end
 verify()
-local fold
-for _,f in ipairs(made) do
-    if f.kind=="Button" and f.parent==QuestWatchFrame then fold=f end
-end
-assert(fold and fold:IsShown())
+local tracker=assert(QuestWatchFrame.dfTracker)
+local fold=tracker.toggle
+assert(fold:IsShown() and fold.anchorPoint=="RIGHT")
 call(fold,"OnClick")
-assert(QuestWatchLine1:GetAlpha()==0 and QuestWatchLine2:GetAlpha()==0)
+assert(not tracker.view:IsShown() and tracker:GetHeight()==25)
 title="New quest" QuestWatch_Update()
 call(fold,"OnClick")
-assert(QuestWatchLine1:GetText()==title and QuestWatchLine1:GetAlpha()==1)
-do
-    local line,shade=QuestWatchLine1,QuestWatchFrame.parts[1]
-    local left,scale,width=line.GetLeft,line.GetEffectiveScale,UIParent:GetWidth()
-    UIParent:SetWidth(1366)
-    line.GetEffectiveScale=function() return UIParent:GetEffectiveScale()*1.25 end
-    line.GetLeft=function() return 1040 end
-    call(QuestWatchFrame,"OnDragStop")
-    assert(math.abs((1035+shade:GetWidth())*1.25-1366)<.001)
-    line.GetLeft=function() return 1100 end
-    call(QuestWatchFrame,"OnSizeChanged")
-    assert(not shade:IsShown())
-    line.GetLeft,line.GetEffectiveScale=left,scale
-    UIParent:SetWidth(width)
-    QuestWatch_Update()
-    assert(shade:IsShown())
-end
+assert(QuestWatchLine1:GetText()==title and QuestWatchLine1:GetAlpha()==0)
+assert(tracker.view:IsShown() and tracker.blocks[1].title:GetText()==title)
+assert(tracker.blocks[1].lines[1].text:GetText()=="objective")
 -- Locale fixtures exercise formatting and spacing, not the client's glyph metrics.
 local labels=({
     zhCN={"说： ","告诉%s： ","团队： ","小队： ","公会： ","[%d. %s]： "},
@@ -964,4 +957,5 @@ dofile("tests/panel_matrix.lua")(log,"small-windows",function(w)
     assert(ChatFrameEditBox:GetHeight()==math.max(32,math.ceil(h)+10))
 end)
 assert(table.getn(made)==before)
+dofile("tests/ui_questtracker.lua")(log,call)
 log("PASS: small windows",GetLocale(),DFUI_TEST_TOC)
