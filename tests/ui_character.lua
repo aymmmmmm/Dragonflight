@@ -3028,6 +3028,9 @@ do
         return oldLoaded(name)
     end
     local diagnose
+    function InspectPaperDollFrame_OnShow()
+        SendAddonMessage("TW_CHAT_MSG_WHISPER<"..UnitName("target")..">","INSShowTransmogs","GUILD")
+    end
     function InspectTalentsFrame_OnShow()
         if diagnose then
             if diagnose~="noRequest" then SendAddonMessage("TW_CHAT_MSG_WHISPER<party1>","INSTalentShow","GUILD") end
@@ -3108,7 +3111,58 @@ do
     CreateFrame("FontString","InspectArenaFrameTeam1DetailsName",InspectArenaFrameTeam1Details)
     local setup=DFUI.modules.Inspect.func
     setfenv(setup,DFUI:GetEnv())
+    local startCheck,oldLFT=table.getn(frames),LFT_ADDON_PREFIX
+    LFT_ADDON_PREFIX="TW_LFG"
     setup()
+    LFT_ADDON_PREFIX=oldLFT
+    do
+        local check
+        for i=startCheck+1,table.getn(frames) do
+            local f=frames[i]
+            if f.CHAT_MSG_ADDON==true and f:GetScript("OnUpdate") and not f.parent then check=f break end
+        end
+        assert(check and SLASH_DFUIINSPECT1=="/dfinspect")
+        function check:UnregisterEvent(k) self[k]=false end
+        local oldSend,oldFrame,oldMessage=SendAddonMessage,TransmogFrame,I.Message
+        local oldA,oldB,oldD,oldEv=arg1,arg2,arg4,event
+        local cmd,n,lines=SlashCmdList.DFUIINSPECT,0,{}
+        local function packet(prefix,body,who)
+            event,arg2,arg4="CHAT_MSG_ADDON",body,who
+            call(check,"OnEvent",prefix)
+        end
+        TransmogFrame={}
+        function I:Message(s) table.insert(lines,s) end
+        function SendAddonMessage(prefix,body,channel)
+            assert(prefix=="TW_CHAT_MSG_WHISPER<player>" and body=="INSShowTransmogs" and channel=="GUILD")
+            n=n+1
+        end
+        packet("TW_LFG","S2C_GROUPS_STATUS;1","server")
+        assert(not check.CHAT_MSG_ADDON and not check:GetScript("OnUpdate") and n==0)
+        cmd()
+        assert(n==0)
+        local realInspect=InspectFrame
+        InspectFrame=nil
+        cmd() cmd()
+        assert(n==1 and check.CHAT_MSG_ADDON)
+        packet("TW_CHAT_MSG_WHISPER","INSTransmogs;start;0;0","party1")
+        packet("TW_CHAT_MSG_WHISPER<player>","INSShowTransmogs","player")
+        clock=clock+8
+        call(check,"OnUpdate")
+        assert(string.find(lines[table.getn(lines)-1],"1  %D+0  %D+0  %D+1$"))
+        cmd()
+        packet("TW_CHAT_MSG_WHISPER","INSShowTransmogs","player")
+        packet("TW_CHAT_MSG_WHISPER","INSTransmogs;start;0;0","player")
+        clock=clock+8
+        call(check,"OnUpdate")
+        assert(n==2 and string.find(lines[table.getn(lines)-1],"1  %D+1  %D+1  %D+0$"))
+        function SendAddonMessage() error("mock transport") end
+        cmd()
+        assert(not check.CHAT_MSG_ADDON and not check:GetScript("OnUpdate"))
+        InspectFrame,SendAddonMessage,TransmogFrame,I.Message=realInspect,oldSend,oldFrame,oldMessage
+        arg1,arg2,arg4,event=oldA,oldB,oldD,oldEv
+        clock=clock-16
+        log("PASS inspect self check: passive LFT, player only, wrong sender, echo, success, failure, cleanup")
+    end
     assert(InspectHonorFrame.dfHonor[1].width+InspectHonorFrame.dfHonor[2].width==319)
     assert(string.find(InspectHonorFrame.dfHonor[3].texture,"honor-bl.tga",1,true))
     assert(InspectArenaFrameTeam1.y==-12 and InspectArenaFrameTeam1DetailsName.x==18)
@@ -3217,6 +3271,25 @@ do
             assert(prefix=="TW_CHAT_MSG_WHISPER<party1>" and msg=="INSTalentShow" and channel=="GUILD")
             if fail then error("test send error") end
         end
+        local paperCalls=0
+        local function sendPaper(prefix,msg,channel)
+            assert(prefix=="TW_CHAT_MSG_WHISPER<party1>" and msg=="INSShowTransmogs" and channel=="GUILD")
+            paperCalls=paperCalls+1
+        end
+        SendAddonMessage=sendPaper
+        InspectPaperDollFrame_OnShow()
+        assert(SendAddonMessage==sendPaper and paperCalls==1)
+        local route=find(function(w) return w.parent==InspectFrame and w.CHAT_MSG_ADDON==true and w~=InspectArenaFrame end)
+        assert(route)
+        function route:UnregisterEvent(key) self[key]=false end
+        local function routeEvent(prefix,msg,sender)
+            local ev,a,b,d=event,arg1,arg2,arg4
+            event,arg2,arg4="CHAT_MSG_ADDON",msg,sender
+            call(route,"OnEvent",prefix)
+            event,arg1,arg2,arg4=ev,a,b,d
+        end
+        routeEvent("TW_CHAT_MSG_WHISPER","INSTransmogs;start;0;0","party2")
+        routeEvent("OTHER","INSTransmogs;start;0;0","party1")
         SendAddonMessage=send
         function CanInspect() return not block end
         local function timeout(cn,en)
@@ -3230,6 +3303,8 @@ do
         diagnose="noRequest"
         call(tabs[3],"OnClick")
         timeout("未检测到天赋请求","No talent request")
+        assert(string.find(status.diagnostic.body,GetLocale()=="zhCN" and "幻化请求 1  回复 0" or "Transmog sent 1  reply 0",1,true))
+        routeEvent("TW_CHAT_MSG_WHISPER","INSTransmogs;start;0;0","party1")
         for _,case in ipairs({"empty","prefix","partial","blocked","hidden","error"}) do
             diagnose=case
             local before=calls
@@ -3254,7 +3329,16 @@ do
                 timeout("缺少结束包","no end marker")
                 assert(string.find(status.diagnostic.body,GetLocale()=="zhCN" and "回包 2" or "Packets 2",1,true))
             else
+                routeEvent("TW_CHAT_MSG_WHISPER<party1>","INSTalentShow","player")
+                routeEvent("TW_CHAT_MSG_WHISPER","INSTalentInfo;","party1")
+                timeout("客户端收到天赋回复","Talent replies reached the client")
+                local body=status.diagnostic.body
+                assert(string.find(body,GetLocale()=="zhCN" and "幻化请求 1  回复 1  ·  天赋请求 1" or "Transmog sent 1  reply 1  ·  Talents sent 1",1,true))
+                assert(string.find(body,GetLocale()=="zhCN" and "目标消息 1  天赋 1  回显 1" or "Target messages 1  talents 1  echo 1",1,true))
+                assert(paperCalls==1)
+                call(tabs[3],"OnClick")
                 timeout("未收到天赋回包","no talent replies")
+                assert(string.find(status.diagnostic.body,GetLocale()=="zhCN" and "目标消息 0  天赋 0  回显 0" or "Target messages 0  talents 0  echo 0",1,true))
             end
         end
         SendAddonMessage,CanInspect=oldSend,oldCan

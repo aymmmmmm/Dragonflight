@@ -15,7 +15,7 @@ DFUI:NewMod("Inspect", 5, function()
 
     -- Temporary /dfarena diagnostics. Only the raw replies persist across reloads.
     local recording=false
-    local function arenaMessage(cn,en)
+    local function inspectMessage(cn,en)
         DFUI.Inventory:Message(GetLocale()=="zhCN" and cn or en)
     end
     _G.SLASH_DFUIARENA1="/dfarena"
@@ -26,21 +26,90 @@ DFUI:NewMod("Inspect", 5, function()
         local count=entries and table.getn(entries) or 0
         if cmd=="on" then
             recording=true
-            arenaMessage("竞技场记录已开启。选中玩家，打开观察 → 竞技场。","Arena logging on. Target a player and open Inspect > Arena.")
+            inspectMessage("竞技场记录已开启。选中玩家，打开观察 → 竞技场。","Arena logging on. Target a player and open Inspect > Arena.")
         elseif cmd=="off" then
             recording=false
-            arenaMessage("已停止记录，输入 /reload 保存回包。","Logging off. Use /reload to save replies.")
+            inspectMessage("已停止记录，输入 /reload 保存回包。","Logging off. Use /reload to save replies.")
         elseif cmd=="clear" then
             recording=false
             if db then db.arenaInspectLog=nil end
-            arenaMessage("已停止并清空竞技场记录。","Arena logging stopped and replies cleared.")
+            inspectMessage("已停止并清空竞技场记录。","Arena logging stopped and replies cleared.")
         elseif cmd=="show" and count>0 then
             -- Escape WoW chat markup only for display. Keep the saved bytes intact.
             DFUI.Inventory:Message((string.gsub(entries[count].raw,"|","||")))
         else
-            arenaMessage("竞技场记录"..(recording and "开启" or "关闭").."，共 "..count.." 条。/dfarena on / off / show / clear",
+            inspectMessage("竞技场记录"..(recording and "开启" or "关闭").."，共 "..count.." 条。/dfarena on / off / show / clear",
                 "Arena logging "..(recording and "on" or "off")..", "..count.." replies. /dfarena on / off / show / clear")
         end
+    end
+
+    -- Passively note the native LFT login reply. Only an explicit /dfinspect
+    -- requests a transmog check, addressed to the player, never to the target.
+    local check=CreateFrame("Frame")
+    local lft,probe,deadline
+    local function finishCheck()
+        check:UnregisterEvent("CHAT_MSG_ADDON")
+        check:SetScript("OnUpdate",nil)
+        local p=probe
+        probe=nil
+        if not p then return end
+        local zh=GetLocale()=="zhCN"
+        DFUI.Inventory:Message(string.format(zh and "观察自检  组队回包 %d  自收 %d  回复 %d  原样回显 %d"
+            or "Inspect check  LFT %d  self %d  reply %d  echo %d",lft and 1 or 0,
+            p.request and 1 or 0,p.reply and 1 or 0,p.echo and 1 or 0))
+        if p.reply then
+            inspectMessage("本机收到了自己的幻化回复。仍需核对跨玩家转发。","Self reply received. Cross-player delivery remains unverified.")
+        elseif p.request then
+            inspectMessage("已收到自发请求，未识别到本机幻化回复。","Self request received, no matching transmog reply.")
+        elseif p.echo then
+            inspectMessage("只收到带收件人的原样请求，未见私聊转发。","Only the original addressed request returned.")
+        else
+            inspectMessage("未收到自发请求。单凭此结果不能判断服务器是否支持自发自收。","No self request seen. Self routing may be unavailable.")
+        end
+    end
+    local function checkTime()
+        if GetTime()>=deadline then finishCheck() end
+    end
+    check:SetScript("OnEvent",function()
+        if type(arg2)~="string" then return end
+        if arg1=="TW_LFG" and string.find(arg2,"^S2C_GROUPS_STATUS;") then
+            lft=true
+            if not probe then finishCheck() end
+        elseif probe and arg4==probe.name then
+            if arg1=="TW_CHAT_MSG_WHISPER" then
+                if arg2=="INSShowTransmogs" then probe.request=true end
+                if arg2=="INSTransmogs;start;0;0" then probe.reply=true end
+            elseif arg1==probe.prefix and arg2=="INSShowTransmogs" then probe.echo=true end
+        end
+    end)
+    if _G.LFT_ADDON_PREFIX=="TW_LFG" then
+        deadline=GetTime()+15
+        check:RegisterEvent("CHAT_MSG_ADDON")
+        check:SetScript("OnUpdate",checkTime)
+    end
+    _G.SLASH_DFUIINSPECT1="/dfinspect"
+    _G.SlashCmdList.DFUIINSPECT=function()
+        if probe then return end
+        if InspectFrame and InspectFrame:IsVisible() then
+            inspectMessage("请先关闭观察窗口再自检。","Close Inspect before running the check.")
+            return
+        end
+        local name=UnitName("player")
+        if not name or name=="" or not _G.TransmogFrame or not _G.SendAddonMessage then
+            inspectMessage("本机幻化组件或发送接口不可用。","Transmog or addon messaging unavailable.")
+            return
+        end
+        probe={name=name,prefix="TW_CHAT_MSG_WHISPER<"..name..">"}
+        deadline=GetTime()+8
+        check:RegisterEvent("CHAT_MSG_ADDON")
+        check:SetScript("OnUpdate",checkTime)
+        if not pcall(_G.SendAddonMessage,probe.prefix,"INSShowTransmogs","GUILD") then
+            probe=nil
+            finishCheck()
+            inspectMessage("自检发送接口报错。","Self check send failed.")
+            return
+        end
+        inspectMessage("观察自检已开始，8 秒后显示结果。","Inspect check started. Results in 8 seconds.")
     end
 
     -- 通用纹理隐藏：保留图标/头像/高亮/状态条
@@ -372,7 +441,7 @@ DFUI:NewMod("Inspect", 5, function()
                 local entries=db.arenaInspectLog
                 if table.getn(entries)>=20 then table.remove(entries,1) end
                 table.insert(entries,{target=activeName,prefix=arg1,raw=arg2,at=date("%Y-%m-%d %H:%M:%S")})
-                arenaMessage("已记录竞技场回包，输入 /dfarena show 查看。","Arena reply captured. Use /dfarena show to view it.")
+                inspectMessage("已记录竞技场回包，输入 /dfarena show 查看。","Arena reply captured. Use /dfarena show to view it.")
             end)
         end
         local receive=_G.InspectTalentsFrame_HandleMessage
@@ -403,6 +472,52 @@ DFUI:NewMod("Inspect", 5, function()
                 return type(message)=="string" and (string.find(message,"^INSTalentTabInfo;")
                     or string.find(message,"^INSTalentInfo;") or string.find(message,"^INSTalentEND;"))
             end
+            -- Octo sends the paper doll's transmog query through the same route.
+            -- Compare the two native calls without sending any extra messages.
+            local function observeCall(fn,name,command,sample)
+                local send=_G.SendAddonMessage
+                local prefix="TW_CHAT_MSG_WHISPER<"..name..">"
+                DFUI.Tweaks:Before(_G,"SendAddonMessage",function(p,msg,channel)
+                    if msg==command and p==prefix then
+                        sample.sent=true
+                        sample.guild=channel=="GUILD"
+                    end
+                end)
+                local observed=_G.SendAddonMessage
+                local ok,err=pcall(fn)
+                if _G.SendAddonMessage==observed then _G.SendAddonMessage=send end
+                return ok,err
+            end
+            local route=CreateFrame("Frame",nil,InspectFrame)
+            local paper
+            route:SetScript("OnEvent",function()
+                if not paper or type(arg2)~="string" then return end
+                if arg1=="TW_CHAT_MSG_WHISPER" and arg4==paper.name then
+                    if string.find(arg2,"^INSTransmogs;") then paper.transmog=true end
+                    if readingTalents then
+                        paper.whispers=paper.whispers+1
+                        if isReply(arg2) then paper.replies=paper.replies+1 end
+                    end
+                elseif readingTalents and arg1=="TW_CHAT_MSG_WHISPER<"..paper.name..">"
+                    and arg2=="INSTalentShow" then paper.echo=true end
+            end)
+            local function clearRoute()
+                paper=nil
+                route:UnregisterEvent("CHAT_MSG_ADDON")
+            end
+            HookScript(InspectFrame,"OnHide",clearRoute)
+            local openPaper=_G.InspectPaperDollFrame_OnShow
+            if openPaper then
+                _G.InspectPaperDollFrame_OnShow=function()
+                    clearRoute()
+                    local name=matchingTarget()
+                    if not name then return openPaper() end
+                    paper={name=name,whispers=0,replies=0}
+                    route:RegisterEvent("CHAT_MSG_ADDON")
+                    local ok,err=observeCall(openPaper,name,"INSShowTransmogs",paper)
+                    if not ok then clearRoute() error(err) end
+                end
+            end
             status:SetScript("OnEvent",function()
                 local t=readingTalents
                 if not t or not isReply(arg2) then return end
@@ -424,6 +539,7 @@ DFUI:NewMod("Inspect", 5, function()
                 if not t or GetTime()-t.started<8 then return end
                 stopReading()
                 if not current(InspectTalentsFrame) then return end
+                local missed=paper and paper.name==activeName and paper.replies>0 and t.raw==0
                 local cn,en
                 if t.unavailable then
                     cn,en="收到结束包时无法观察目标","Target unavailable at end of reply"
@@ -439,6 +555,8 @@ DFUI:NewMod("Inspect", 5, function()
                     cn,en="收到天赋回包，未转交解析","Reply did not reach the handler"
                 elseif t.otherPrefix then
                     cn,en="天赋消息前缀不匹配","Unexpected talent message prefix"
+                elseif missed then
+                    cn,en="客户端收到天赋回复，天赋页未收到","Talent replies reached the client but not the tab"
                 elseif t.sent then
                     cn,en="已调用发送接口，未收到天赋回包","Request issued, no talent replies"
                 else
@@ -448,14 +566,20 @@ DFUI:NewMod("Inspect", 5, function()
                 local label,english="数据不完整","Incomplete talent data"
                 if t.unavailable then label,english="暂时无法观察","Target unavailable"
                 elseif t.mismatch then label,english="目标不符","Target mismatch"
-                elseif t.tabs+t.nodes==0 and t.raw==0 and not t.otherPrefix then
+                elseif t.tabs+t.nodes==0 and t.raw==0 and not t.otherPrefix and not missed then
                     label,english="读取超时","Request timed out"
                 end
                 local check=t.unavailable or t.mismatch
                 pending(label..(check and "\n核对目标后点击「天赋」重试" or "\n点击「天赋」重试"),
                     english..(check and "\nCheck target, then click Talents to retry" or "\nClick Talents to retry"))
-                diagnostic:SetHelp(zh and label or english,
-                    (zh and cn or en)..string.format(zh and "\n回包 %d  ·  分系 %d  ·  天赋 %d" or "\nPackets %d  ·  Trees %d  ·  Talents %d",t.raw,t.tabs,t.nodes))
+                local body=(zh and cn or en)..string.format(zh and "\n回包 %d  ·  分系 %d  ·  天赋 %d" or "\nPackets %d  ·  Trees %d  ·  Talents %d",t.raw,t.tabs,t.nodes)
+                if t.raw==0 and paper and paper.name==activeName then
+                    body=body..string.format(zh and "\n幻化请求 %d  回复 %d  ·  天赋请求 %d" or "\nTransmog sent %d  reply %d  ·  Talents sent %d",
+                        paper.guild and 1 or 0,paper.transmog and 1 or 0,t.guild and 1 or 0)
+                        ..string.format(zh and "\n目标消息 %d  天赋 %d  回显 %d" or "\nTarget messages %d  talents %d  echo %d",
+                            paper.whispers,paper.replies,paper.echo and 1 or 0)
+                end
+                diagnostic:SetHelp(zh and label or english,body)
             end
             -- Turtle resets SPEC when it requests B, but keeps loadedFor=A
             -- until B's END. Reopening A in that gap would render B under A.
@@ -474,14 +598,8 @@ DFUI:NewMod("Inspect", 5, function()
                     status:SetScript("OnUpdate",tick)
                     status:RegisterEvent("CHAT_MSG_ADDON")
                     -- Observe only the synchronous native request. Never replay it or save its contents.
-                    local send,request=_G.SendAddonMessage,readingTalents
-                    local recipient="TW_CHAT_MSG_WHISPER<"..activeName..">"
-                    DFUI.Tweaks:Before(_G,"SendAddonMessage",function(prefix,msg)
-                        if msg=="INSTalentShow" and prefix==recipient then request.sent=true end
-                    end)
-                    local observed=_G.SendAddonMessage
-                    local ok,err=pcall(openTree)
-                    if _G.SendAddonMessage==observed then _G.SendAddonMessage=send end
+                    if paper then paper.whispers,paper.replies,paper.echo=0,0,nil end
+                    local ok,err=observeCall(openTree,activeName,"INSTalentShow",readingTalents)
                     if not ok then
                         stopReading()
                         pending("原生天赋请求报错，点击「天赋」重试。","Native talent request failed. Click Talents to retry.")
