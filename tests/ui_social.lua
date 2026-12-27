@@ -337,14 +337,14 @@ tab(1)
 assert(DFUI_FriendRow1.name=="Friend1")
 local friendFooter
 for _,f in ipairs(frames) do
-    if f.parent and f.parent.parent==DFUI_FriendsInset and f.label and f.label.content=="发送信息" then
+    if f.parent and f.parent.parent==DFUI_FriendsInset and f.label and f.label.content==DFUI.L("发送信息") then
         friendFooter=f.parent
     end
 end
 assert(friendFooter and not DFUI_FriendMore)
-local tell=button(friendFooter,"发送信息")
+local tell=button(friendFooter,DFUI.L("发送信息"))
 do
-    local add=button(friendFooter,"添加好友")
+    local add=button(friendFooter,DFUI.L("添加好友"))
     assert(add.width==214 and tell.width==add.width and add.height==27 and tell.height==27)
     assert(add.panelAnchors.BOTTOM.x==-110 and tell.panelAnchors.BOTTOM.x==110)
     assert(add.panelAnchors.BOTTOM.y==10 and tell.panelAnchors.BOTTOM.y==10)
@@ -444,11 +444,11 @@ do
         FriendsList_Update()
         assert(r.name=="Friend1" and r.icon:IsShown() and r.iconRim:IsShown())
         assert(r.icon.path=="Interface\\CharacterFrame\\TempPortrait" and r.icon.desat)
-        assert(r.title.height==19 and r.job:GetText()=="" and r.lc:GetText()=="" and r.zoneText:GetText()=="离线")
+        assert(r.title.height==19 and r.job:GetText()=="" and r.lc:GetText()=="" and r.zoneText:GetText()==DFUI.L("离线"))
         assert(r.dot:IsShown() and r.star:IsShown() and r.title.x==44)
         assert(card.face:IsShown() and card.faceRim:IsShown() and card.heading.x==58 and card.note.x==58)
         assert(card.face.path==r.icon.path and card.face.desat)
-        assert(card.heading:GetText()=="Friend1" and string.find(card.note:GetText(),"离线",1,true))
+        assert(card.heading:GetText()=="Friend1" and string.find(card.note:GetText(),DFUI.L("离线"),1,true))
         assert(DFUI_EditFriendNote:IsVisible() and tell.dfDisabled)
     end
     notes.Friend1="Offline note"
@@ -462,14 +462,14 @@ do
     seen="26-12-20"
     FriendsList_Update()
     assert(r.icon:IsShown() and r.iconRim:IsShown() and r.icon.desat and r.job:GetText()==mage)
-    assert(r.note.x==200 and r.note.width==156 and r.zoneText:GetText()=="离线 · 12/20")
-    assert(r.hint=="上次见到  26-12-20")
+    assert(r.note.x==200 and r.note.width==156 and r.zoneText:GetText()==DFUI.L("离线").." · 12/20")
+    assert(r.hint==DFUI.L("上次见到").."  26-12-20")
     classArt(r.icon,"MAGE")
     classArt(card.face,"MAGE")
     assert(card.face:IsShown() and card.face.desat and card.faceRim:IsShown() and card.heading.x==58)
     seen="26-12-22"
     FriendsList_Update()
-    assert(r.zoneText:GetText()=="离线 · 今天")
+    assert(r.zoneText:GetText()==DFUI.L("离线 · 今天"))
     notes.Friend1=nil
     GetFriendInfo,date,DFUI_Libs.libunitscan.Friend,UNKNOWN=info,calendar,lookup,unknown
     FriendsList_Update()
@@ -861,8 +861,8 @@ hoverCheck(DFUI_WhoRow1,DFUI_WhoRow1.hover,false)
 controlCheck(DFUI_WhoHeaderzone)
 controlCheck(DFUI_WhoClass)
 scrollCheck(DFUI_WhoInset,DFUI_WhoRow1)
-local refresh=button(DFUI_WhoInset,"刷新")
-local add=button(DFUI_WhoInset,"添加好友")
+local refresh=button(DFUI_WhoInset,DFUI.L("刷新"))
+local add=button(DFUI_WhoInset,DFUI.L("添加好友"))
 do
     local info,prior=GetWhoInfo,who
     local z,real,tip,show=DFUI_WhoZone,GetRealZoneText,GameTooltip,DFUI.tools.ShowPanelTip
@@ -880,6 +880,10 @@ do
     call(z,"OnEnter")
     assert(owner==z)
     z:Select("全部地区",true)
+    local shown=DFUI.L("全部地区")
+    assert(z.value=="全部地区" and z.label:GetText()==DFUI.TruncateToWidth(shown,z.label.width,z.label))
+    assert((owner==z)==(z.label:GetText()~=shown))
+    z:Select("Town",true)
     assert(not owner)
     call(z,"OnLeave")
     GameTooltip,DFUI.tools.ShowPanelTip,GetRealZoneText=tip,show,real
@@ -889,7 +893,7 @@ do
     tick()
     call(DFUI_WhoHeaderzone,"OnClick","RightButton")
     menu[3].func()
-    assert(DFUI_WhoRow1.zoneText:GetText()=="无公会")
+    assert(DFUI_WhoRow1.zoneText:GetText()==DFUI.L("无公会"))
     menu={}
     call(DFUI_WhoHeaderzone,"OnClick","RightButton")
     menu[1].func()
@@ -899,7 +903,7 @@ do
 end
 do
     local hint=DFUI_WhoInset.hint
-    check(hint and hint:GetText()=="悬停查看资料 · 双击密语","Who results hint")
+    check(hint and hint:GetText()==DFUI.L("悬停查看资料 · 双击密语"),"Who results hint")
     local previous=SortWho
     function SortWho(k) who[1],who[2]=who[2],who[1] end
     call(DFUI_WhoRow1,"OnClick","LeftButton")
@@ -909,7 +913,7 @@ do
     SortWho=previous
 end
 call(DFUI_WhoRow1,"OnMouseWheel",-6)
-assert(DFUI_WhoRow1.name=="Who7" and DFUI_WhoRow1.hint=="双击密语")
+assert(DFUI_WhoRow1.name=="Who7" and DFUI_WhoRow1.hint==DFUI.L("双击密语"))
 assert(DFUI_WhoHeadername.x+DFUI_WhoHeadername.width+24<=DFUI_WhoHeaderlevel.x)
 call(DFUI_WhoRow1,"OnClick","RightButton")
 call(DFUI_WhoRow1,"OnMouseWheel",-1)
@@ -924,7 +928,7 @@ call(DFUI_WhoRow1,"OnMouseWheel",19)
 assert(DFUI_WhoRow1.name=="Who8")
 edges(DFUI_WhoSearchBox:GetParent(),10,495,270,30)
 edges(DFUI_WhoHistory,285,496.5,70,27)
-edges(button(DFUI_WhoInset,"查找"),360,496.5,90,27)
+edges(button(DFUI_WhoInset,DFUI.L("查找")),360,496.5,90,27)
 -- The reference distributes the spare unit across all three filters.
 edges(DFUI_WhoClass,84,33,99.67,27)
 edges(DFUI_WhoLevel,188.67,33,99.66,27)
@@ -960,7 +964,7 @@ DFUI_WhoSearchBox:SetText("  Test ")
 call(DFUI_WhoSearchBox,"OnEnterPressed")
 local localized=mage
 assert(lastQuery=='Test c-"'..localized..'" 60-60 z-"Town"',lastQuery)
-assert(db.queries[1]==lastQuery and button(DFUI_WhoInset,"查找").dfDisabled)
+assert(db.queries[1]==lastQuery and button(DFUI_WhoInset,DFUI.L("查找")).dfDisabled)
 call(DFUI_WhoReset,"OnClick")
 assert(DFUI_WhoClass.value=="全部职业" and DFUI_WhoSearchBox:GetText()=="")
 call(DFUI_WhoHistory,"OnClick")
@@ -975,16 +979,16 @@ check(not DFUI_WhoRow1:IsShown() and add.dfDisabled and not WhoFrame.selectedWho
 fire("WHO_LIST_UPDATE")
 tick()
 assert(DFUI_WhoRow1.name=="Who1" and DFUI_WhoRow1:IsShown() and add.dfDisabled)
-check(DFUI_WhoInset.hint and DFUI_WhoInset.hint:GetText()=="悬停查看资料 · 双击密语","missing results hint after request")
-assert(sort=="guild" and DFUI_WhoRow1.zoneText:GetText()=="Guild" and DFUI_WhoHeaderguild.label:GetText()=="地区")
-assert(refresh.dfDisabled and refresh.label.content=="刷新 5秒")
+check(DFUI_WhoInset.hint and DFUI_WhoInset.hint:GetText()==DFUI.L("悬停查看资料 · 双击密语"),"missing results hint after request")
+assert(sort=="guild" and DFUI_WhoRow1.zoneText:GetText()=="Guild" and DFUI_WhoHeaderguild.label:GetText()==DFUI.L("地区"))
+assert(refresh.dfDisabled and refresh.label.content==DFUI.L("刷新").." 5"..DFUI.L("秒"))
 now=now+3
 tick()
 call(DFUI_WhoSearchBox,"OnEnterPressed")
-assert(sends==2 and refresh.label.content=="刷新 2秒")
+assert(sends==2 and refresh.label.content==DFUI.L("刷新").." 2"..DFUI.L("秒"))
 now=now+2
 tick()
-assert(not refresh.dfDisabled and refresh.label.content=="刷新")
+assert(not refresh.dfDisabled and refresh.label.content==DFUI.L("刷新"))
 call(refresh,"OnClick")
 assert(sends==3 and calls==0)
 call(DFUI_WhoRow1,"OnClick","LeftButton")
@@ -998,7 +1002,7 @@ fire("WHO_LIST_UPDATE")
 tick()
 assert(DFUI_WhoInset.empty:IsVisible() and not DFUI_WhoRow1:IsShown())
 check(DFUI_WhoInset.hint and DFUI_WhoInset.hint:GetText()=="","no results must not offer whisper")
-assert(string.find(DFUI_WhoInset.empty:GetText(),"没有符合",1,true))
+assert(string.find(DFUI_WhoInset.empty:GetText(),DFUI.L("没有符合条件的玩家，试试其他条件"),1,true))
 assert(DFUI_WhoInset.emptyReset:IsVisible() and DFUI_WhoHistory.y==-496.5)
 call(DFUI_WhoInset.emptyReset,"OnClick")
 assert(sends==3 and not DFUI_WhoInset.emptyReset:IsShown() and DFUI_WhoSearchBox:GetText()=="")
@@ -1027,7 +1031,7 @@ do
     local toggle,info=DFUI_GuildMode,button(DFUI_GuildInset,"公会信息")
     edges(toggle,357,503,88,27)
     assert(not toggle.arrow and toggle.SetLabel and toggle.SetEnabledDF)
-    assert(toggle.label:GetText()=="玩家状态" and toggle.label:GetStringWidth()<=toggle.width-16)
+    assert(toggle.label:GetText()==DFUI.L("玩家状态") and toggle.label:GetStringWidth()<=toggle.width-16)
     for _,event in ipairs({"OnEnter","OnMouseDown","OnMouseUp","OnLeave"}) do
         call(toggle,event,"LeftButton")
         call(info,event,"LeftButton")
@@ -1080,7 +1084,7 @@ do
     call(DFUI_GuildMode,"OnClick","LeftButton")
     assert(menu==prior and GuildFrameGuildListToggleButton.clicked==1)
 end
-assert(GuildStatusFrame:IsShown() and DFUI_GuildMode.label:GetText()=="公会状态")
+assert(GuildStatusFrame:IsShown() and DFUI_GuildMode.label:GetText()==DFUI.L("公会状态"))
 aligned(DFUI_GuildRow1,63,133,72)
 assert(GuildFrameColumnHeader1.x+GuildFrameColumnHeader1.width<GuildFrameColumnHeader3.x)
 GuildStatus_Update()
@@ -1096,12 +1100,12 @@ do
     GetGuildRosterLastOnline=function() n=n+1;return 0,0,2,0 end
     GuildStatus_Update()
     tick()
-    assert(n==1 and DFUI_GuildRow2.zoneText:GetText()=="2 天前")
+    assert(n==1 and DFUI_GuildRow2.zoneText:GetText()==string.format(DFUI.L("%d 天前"),2))
     GetGuildRosterLastOnline=prev
 end
 call(DFUI_GuildMode,"OnClick","LeftButton")
 assert(GuildFrameGuildListToggleButton.clicked==2 and not GuildStatusFrame:IsShown())
-assert(DFUI_GuildMode.label:GetText()=="玩家状态")
+assert(DFUI_GuildMode.label:GetText()==DFUI.L("玩家状态"))
 aligned(DFUI_GuildRow1,42,75,145)
 tick()
 assert(GuildFrameColumnHeader2.sortType=="zone" and GuildFrameColumnHeader3.sortType=="level")
@@ -1280,7 +1284,7 @@ call(DFUI_GuildRow2,"OnClick","LeftButton")
 check(not GuildControlPopupFrame:IsShown(),"guild controls overlap detail")
 GuildControlPopupFrame:Hide()
 assert(detail.x==-6 and side==detail.dfPanel and side.member:GetText()=="Guild21")
-assert(PersonalNoteText:GetText()=="点击添加备注" and OfficerNoteText:GetText()=="Officer 21")
+assert(PersonalNoteText:GetText()==DFUI.L("点击添加备注") and OfficerNoteText:GetText()=="Officer 21")
 officer=false
 fire("GUILD_ROSTER_UPDATE")
 tick()
@@ -1449,7 +1453,7 @@ assert(RaidFrameReadyCheckButton:GetScript("OnClick")==readyHandler)
 assert(RaidGroup8Slot5.dfEmpty.red==.78 and RaidGroup8Slot5.dfEmpty.green==.74)
 assert(string.find(RaidGroup8Label.lastBackground.path,"hdr_mid.tga",1,true))
 assert(RaidGroup8Slot5.y==-88 and RaidGroup8Slot5.width==208.5 and RaidGroup8.dfCount:GetText()=="5 / 5")
-assert(RaidGroupButton39.dfState:GetText()=="离线" and RaidGroupButton40.dfState:GetText()=="阵亡")
+assert(RaidGroupButton39.dfState:GetText()==DFUI.L("离线") and RaidGroupButton40.dfState:GetText()==DFUI.L("阵亡"))
 do
     local info=GetRaidRosterInfo
     local reads=0
@@ -1474,7 +1478,7 @@ assert(RaidGroupButton40.dfState:GetText()=="")
 lastDead=true
 fire("UNIT_HEALTH","raid40")
 tick()
-assert(RaidGroupButton40.dfState:GetText()=="阵亡")
+assert(RaidGroupButton40.dfState:GetText()==DFUI.L("阵亡"))
 assert(RaidGroupButton40:GetScript("OnDragStart")==noop and RaidGroupButton40:GetID()==40)
 assert(DFUI_RaidClassMAGE.count:GetText()==39)
 do
@@ -1483,12 +1487,12 @@ do
     function IsRaidLeader() return 1 end
     RaidFrame_Update()
     tick()
-    check(hint and hint:GetText()=="拖动成员调整小队" and hint:GetStringWidth()<=hint.width,"raid leader hint")
+    check(hint and hint:GetText()==DFUI.L("拖动成员调整小队") and hint:GetStringWidth()<=hint.width,"raid leader hint")
     function IsRaidLeader() return nil end
     function IsRaidOfficer() return nil end
     RaidFrame_Update()
     tick()
-    check(hint and hint:GetText()=="拖动组名创建框体","raid member hint")
+    check(hint and hint:GetText()==DFUI.L("拖动组名创建框体") and hint:GetStringWidth()<=hint.width,"raid member hint")
     IsRaidLeader,IsRaidOfficer=leader,officer
 end
 for _,class in ipairs({"WARRIOR","MAGE","ROGUE","PRIEST","HUNTER","PALADIN","WARLOCK","DRUID","SHAMAN"}) do
@@ -1606,7 +1610,7 @@ for i=1,8 do
         local member,line=_G[slot.button],slot:GetHighlightTexture()
         assert(member.width==slot.width)
         assert(line.blend=="BLEND" and line.height==1 and line.solid[1]<.4 and line.solid[4]<1)
-        assert(slot.dfEmpty:GetText()=="+ 空位" and not slot.dfEmpty:IsShown())
+        assert(slot.dfEmpty:GetText()=="+ "..DFUI.L("空位") and not slot.dfEmpty:IsShown())
         checkRim({icon=member.dfIcon,iconRim=member.dfIconRim,title=_G[slot.button.."Name"],height=member.height})
         local rank=_G[slot.button.."RankIcon"]
         assert(rank.x+rank.width<=125 and rank.x>=26+_G[slot.button.."Name"]:GetStringWidth())

@@ -26,11 +26,11 @@ DFUI:NewMod("Gui-assist", 3, function()
     }
     local zh=GetLocale()=="zhCN" or GetLocale()=="zhTW"
     local GROUPS = {
-        { prefix = "quest", title = zh and "接受与交还任务" or "Quests" },
-        { prefix = "vendor", title = zh and "背包与商人" or "Bags & vendors" },
-        { prefix = "loot", title = zh and "拾取与投骰" or "Loot & rolls" },
-        { prefix = "combat", title = zh and "战斗与移动" or "Combat & travel" },
-        { prefix = "learn", title = zh and "技能与配方" or "Skills & recipes" },
+        { prefix = "quest", title = DFUI.L("接受与交还任务") },
+        { prefix = "vendor", title = DFUI.L("背包与商人") },
+        { prefix = "loot", title = DFUI.L("拾取与投骰") },
+        { prefix = "combat", title = DFUI.L("战斗与移动") },
+        { prefix = "learn", title = DFUI.L("技能与配方") },
         { prefix = "auto", title = L["grpAuto"] },
         { prefix = "safe", title = L["grpSafety"] },
         { prefix = "ui",   title = L["grpUI"] },
@@ -77,7 +77,7 @@ DFUI:NewMod("Gui-assist", 3, function()
     -- 只更新控件，不写回配置或重复注册设置回调。
     local function RefreshPanel(key)
         if paused then
-            paused:SetText(DFUI:GetTempDB("Assist","masterOn")==false and (zh and "辅助已暂停，保留下方选择" or "Paused · selections kept") or "")
+            paused:SetText(DFUI:GetTempDB("Assist","masterOn")==false and (DFUI.L("辅助已暂停，保留下方选择")) or "")
         end
         for name, cb in pairs(checks) do
             if not key or key == name then
@@ -176,7 +176,7 @@ DFUI:NewMod("Gui-assist", 3, function()
 
                 local heading=T.CreateGroupTitle(catPanel,grp.title,PANEL_INSET)
                 if grp.prefix=="quest" then
-                    local alt=T.CreateText(catPanel,"note",zh and "按住 Alt 暂停" or "Hold Alt to pause","LEFT")
+                    local alt=T.CreateText(catPanel,"note",DFUI.L("按住 Alt 暂停"),"LEFT")
                     alt:SetPoint("LEFT",heading,"RIGHT",12,0)
                 end
 
@@ -184,7 +184,7 @@ DFUI:NewMod("Gui-assist", 3, function()
 
                 local iy = 44
                 if grp.prefix=="loot" then
-                    local link=T.CreateButton(catPanel,zh and "前往拾取绑定设置" or "Bind on pickup settings",220,30)
+                    local link=T.CreateButton(catPanel,DFUI.L("前往拾取绑定设置"),220,30)
                     link:SetPoint("TOPLEFT",catPanel,"TOPLEFT",PANEL_INSET,-iy)
                     link:SetScript("OnClick",function() index:Jump(index.entries["Loot.autopickup_bop"]) end)
                     iy=iy+ROW_H+4

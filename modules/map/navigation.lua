@@ -159,7 +159,7 @@ function nav:Update()
     local rounded=arriving and 0 or math.floor(yards+.5)
     if rounded~=self.rounded then
         self.rounded=rounded
-        self.distance:SetText(arriving and "已到达" or (rounded.." 码"))
+        self.distance:SetText(arriving and DFUI.L("已到达") or (rounded..DFUI.L(" 码")))
     end
 end
 

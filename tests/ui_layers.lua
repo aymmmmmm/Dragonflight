@@ -203,7 +203,7 @@ do
         DEFAULT_CHAT_FRAME={AddMessage=function(_,s) table.insert(lines,s) end}
         assert(SLASH_DFROLLS1=="/dfrolls")
         SlashCmdList.DFROLLS()
-        assert(table.getn(lines)==7 and string.find(lines[3],"Alice") and string.find(lines[4],"无法区分"))
+        assert(table.getn(lines)==7 and string.find(lines[3],"Alice") and string.find(lines[4],DFUI.L("同物品多轮投骰，无法区分"),1,true))
         DEFAULT_CHAT_FRAME=chat
         GetLootRollItemInfo,GetLootRollItemLink,GetItemInfo=old,link,info
         log("PASS: ambiguous rolls, identical names with different links, duplicate loot messages")
@@ -253,7 +253,7 @@ do
     call(roll.timer,"OnUpdate",.25)
     assert(roll.icon.path=="loaded" and roll.iconBorder.uv[1]==279/1024 and roll.iconBorder.uv[3]==360/512)
     assert(roll.itemName:GetText()=="epic" and tostring(roll.quantity:GetText())=="2")
-    assert(roll.bindText:GetText()=="拾取绑定" and roll.needBtn.disabled and roll.timer.value==29500)
+    assert(roll.bindText:GetText()==DFUI.L("拾取绑定") and roll.needBtn.disabled and roll.timer.value==29500)
     GroupLootFrame_OpenNewFrame(78,30000)
     call(roll.timer,"OnUpdate",.25)
     assert(reads==2 and roll.timer.value==29500)
@@ -275,7 +275,7 @@ do
     assert(string.find(roll.icon.path,"QuestionMark") and roll.artRetries)
     ready=true
     call(roll.timer,"OnUpdate",.25)
-    assert(roll.icon.path=="resolved" and not roll.artRetries and roll.bindText:GetText()=="装备绑定")
+    assert(roll.icon.path=="resolved" and not roll.artRetries and roll.bindText:GetText()==DFUI.L("装备绑定"))
     assert(roll.quantity:GetText()=="")
     DFUI.LootRoll:Cancel(81)
     GetLootRollTimeLeft=oldTime
@@ -296,7 +296,7 @@ event="TRADE_SKILL_SHOW"
 call(prof,"OnEvent")
 local function button(label)
     for _,f in ipairs(frames) do
-        if f.label and f.label.content==label then return f end
+        if f.label and f.label.content==DFUI.L(label) then return f end
     end
     error(label)
 end

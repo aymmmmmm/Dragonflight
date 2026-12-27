@@ -117,7 +117,7 @@ function I:BankView(rescan)
             if IsBagOpen(id) then self.nativeClose(id) end
         end
         self:SetLargePortrait(w,"npc","Interface\\Icons\\INV_Box_01")
-        w.title:SetText((UnitExists and UnitExists("npc") and UnitName("npc")) or "银行")
+        w.title:SetText((UnitExists and UnitExists("npc") and UnitName("npc")) or DFUI.L("银行"))
         self.bankState={frame=BankFrame,scale=BankFrame:GetScale(),alpha=BankFrame:GetAlpha()}
         BankFrame:SetAlpha(0)
         BankFrame:SetScale(.001)

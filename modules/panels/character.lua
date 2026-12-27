@@ -121,7 +121,7 @@ local function arenaColumns(details,key,bracket)
     local week=getglobal(key.."WeekLabel")
     if week then
         week:SetWidth(49)
-        if GetLocale()=="zhCN" then week:SetText("本周") end
+        week:SetText(DFUI.L("本周"))
     end
     local games=getglobal(key.."GamesLabel")
     local wl=getglobal(key.."WinLossLabel")
@@ -134,7 +134,7 @@ local function arenaColumns(details,key,bracket)
         rank:SetPoint("LEFT",wl,"RIGHT",50,0)
         for _,fs in ipairs({week,games,wl,rank,getglobal(key.."SeasonLabel")}) do characterText(fs,"note") end
         local label=T.Apply(details:CreateFontString(nil,"OVERLAY"),"note")
-        label:SetText(GetLocale()=="zhCN" and "胜率" or "Win %")
+        label:SetText(DFUI.L("胜率"))
         label:SetPoint("LEFT",wl,"RIGHT",0,0)
         label:SetWidth(50)
         local tint=details:CreateTexture(nil,"BACKGROUND")
@@ -179,7 +179,7 @@ function DFUI.SkinArenaTeams(prefix,inset)
         -- Inspect has no honor/arena subtabs or personal points above the inset.
         local title=T.Apply(page:CreateFontString(nil,"OVERLAY"),"groupTitle")
         title:SetPoint("CENTER",inset,"TOP",0,13)
-        title:SetText(GetLocale()=="zhCN" and "竞技场战队" or "Arena Teams")
+        title:SetText(DFUI.L("竞技场战队"))
     end
     local points=getglobal(prefix.."Points")
     if points then
@@ -240,10 +240,10 @@ function DFUI.SkinArenaTeams(prefix,inset)
                     label:SetTextColor(T.Color("value",text=="—" and "disabled" or nil))
                 end
             elseif row.empty then
-                local note=cn and "等待数据" or "Waiting"
+                local note=DFUI.L("等待数据")
                 if received then
-                    if inspecting then note=cn and "暂无战队记录" or "No team record"
-                    else note=cn and "未加入战队" or "No team" end
+                    if inspecting then note=DFUI.L("暂无战队记录")
+                    else note=DFUI.L("未加入战队") end
                 end
                 row.empty:SetText(row.bracket.."  "..note)
                 characterText(row.empty,"note")
@@ -279,7 +279,7 @@ function DFUI.SkinArenaTeams(prefix,inset)
             local function rosterTitle()
                 local team=page.currentTeam and getglobal(prefix.."Team"..page.currentTeam.."DetailsName")
                 local title=team and team:GetText()
-                local suffix=GetLocale()=="zhCN" and "成员" or "Members"
+                local suffix=DFUI.L("成员")
                 heading:SetText(title and (DFUI.TruncateToWidth(title,108,heading).." · "..suffix) or suffix)
             end
             HookScript(details,"OnShow",rosterTitle)
@@ -296,10 +296,10 @@ function DFUI.SkinArenaTeams(prefix,inset)
                     if name then name:SetWidth(85) DFUI.SetRoleFont(name,"rowMain") end
                     local function role()
                         if captain:IsShown() then
-                            label:SetText(GetLocale()=="zhCN" and "队长" or "Leader")
+                            label:SetText(DFUI.L("队长"))
                             label:SetTextColor(T.Color("rowSub"))
                         elseif kick:IsShown() then
-                            label:SetText(GetLocale()=="zhCN" and "移除" or "Remove")
+                            label:SetText(DFUI.L("移除"))
                             label:SetTextColor(1, .4, .4)
                         else label:SetText("") end
                     end
@@ -764,7 +764,7 @@ local function reputationPanel(bg)
     local inset,right=dualInsets(bg,ReputationFrame,"Reputation")
     local dialog=ReputationDetailFrame
     local prompt=caption(right,0,183,221,"note","CENTER")
-    prompt:SetText(cn and "选择一个阵营查看详情" or "Select a faction")
+    prompt:SetText(DFUI.L("选择一个阵营查看详情"))
     if ReputationFrameFactionLabel then ReputationFrameFactionLabel:Hide() end
     if ReputationFrameStandingLabel then ReputationFrameStandingLabel:Hide() end
     if FactionMouseOver then FactionMouseOver:Hide() end
@@ -799,7 +799,7 @@ local function reputationPanel(bg)
             standing:SetJustifyH("CENTER")
             standing:SetDrawLayer("OVERLAY")
             bar.dfWatch=caption(bar,0,0,0,"rowSub")
-            bar.dfWatch:SetText(cn and "追踪中" or "Tracked")
+            bar.dfWatch:SetText(DFUI.L("追踪中"))
             bar.dfWatch:Hide()
             local check=getglobal(key.."Check")
             check:SetAlpha(0)
@@ -854,7 +854,7 @@ local function reputationPanel(bg)
     local nextLabel=caption(dialog,14,132,109,"note")
     dialog.dfNextLabel=nextLabel
     dialog.dfRemaining=remaining
-    section(dialog,164):SetText(cn and "阵营介绍" or "Description")
+    section(dialog,164):SetText(DFUI.L("阵营介绍"))
     -- Keep the original XML text as the native update target. The copy scrolls
     -- independently of the fixed action area, including off-screen factions.
     characterText(ReputationDetailFactionDescription,"body")
@@ -893,7 +893,7 @@ local function reputationPanel(bg)
         box:SetFrameLevel(dialog:GetFrameLevel()+1)
         if i==3 then box:Hide() text:Hide()
         else
-            if cn then text:SetText(i==1 and "移至非活跃" or "交战状态") end
+            text:SetText(i==1 and DFUI.L("移至非活跃") or DFUI.L("交战状态"))
             place(box,"BOTTOMLEFT",dialog,"BOTTOMLEFT",11,89-22*i,20,20)
             place(text,"LEFT",box,"RIGHT",3,0,166,19)
             text:SetJustifyH("LEFT")
@@ -905,7 +905,7 @@ local function reputationPanel(bg)
             DFUI.tools.CheckboxArea(box,1,167,1)
         end
     end
-    local watch=DFUI.CreateActionButton(dialog,121,cn and "追踪声望" or "Track",function()
+    local watch=DFUI.CreateActionButton(dialog,121,DFUI.L("追踪声望"),function()
         local id=GetSelectedFaction()
         if not id or id<1 or id>GetNumFactions() then return end
         local name,_,_,_,_,_,_,_,header,_,watched=GetFactionInfo(id)
@@ -948,7 +948,7 @@ local function reputationPanel(bg)
                 bar:ShadeProgress((bar:GetValue() or 0)-(lo or 0),hi and lo and hi-lo)
                 factionArt(bar.dfIcon,bar.dfIconBorder,rowName)
                 if getglobal(key.."Check"):IsShown() then
-                    tag:SetText(cn and "追踪中" or "Tracked")
+                    tag:SetText(DFUI.L("追踪中"))
                     label:SetWidth(0)
                     local full=label:GetStringWidth()
                     if full+tag:GetStringWidth()+5>width then tag:SetText("◆") end
@@ -985,8 +985,8 @@ local function reputationPanel(bg)
             dialog.dfProgress:SetText(progressNumber(value-lo).." / "..progressNumber(hi-lo))
             dialog.dfProgress:Show()
             local nextRank=standing and standing<8 and reaction(standing+1)
-            nextLabel:SetText(nextRank and ((cn and "距" or "To ")..nextRank..(cn and "还差" or "")) or "")
-            remaining:SetText(nextRank and (progressNumber(math.max(0,hi-value))..(cn and " 点" or "")) or "")
+            nextLabel:SetText(nextRank and string.format(DFUI.L("距%s还差"),nextRank) or "")
+            remaining:SetText(nextRank and (progressNumber(math.max(0,hi-value))..((GetLocale()=="zhCN" or GetLocale()=="zhTW") and DFUI.L(" 点") or "")) or "")
         else
             progress:ShadeProgress(nil)
             progress:Hide()
@@ -1007,7 +1007,7 @@ local function reputationPanel(bg)
         if toggle then ReputationDetailAtWarCheckBox:Enable() else ReputationDetailAtWarCheckBox:Disable() end
         ReputationDetailAtWarCheckBoxText:SetTextColor(T.Color("check",not toggle and "disabled" or nil))
         if IsFactionInactive then ReputationDetailInactiveCheckBox:SetChecked(IsFactionInactive(selected)) end
-        watch:SetLabel(watched and (cn and "取消追踪" or "Untrack") or (cn and "追踪声望" or "Track"))
+        watch:SetLabel(watched and (DFUI.L("取消追踪")) or (DFUI.L("追踪声望")))
     end
     HookScript(dialog,"OnShow",update)
     HookScript(dialog,"OnHide",update)
@@ -1288,7 +1288,7 @@ local function skillAnalysis(child)
     local grid=CreateFrame("Frame",nil,layer)
     grid:SetAllPoints(layer)
     local sameLabel=caption(grid,0,199,110,"note")
-    sameLabel:SetText(cn and "同级怪物" or "Same level")
+    sameLabel:SetText(DFUI.L("同级怪物"))
     local same=caption(grid,110,199,82,"value","RIGHT")
     local higherLabel=caption(grid,0,222,110,"note")
     local higher=caption(grid,110,222,82,"value","RIGHT")
@@ -1298,7 +1298,7 @@ local function skillAnalysis(child)
     spaceDescription(note)
     local progress=field("progress",102,80,90,"value","RIGHT")
     local progressLabel=field("progressLabel",0,80,102,"note")
-    progressLabel:SetText(cn and "熟练度" or "Proficiency")
+    progressLabel:SetText(DFUI.L("熟练度"))
     local help=DFUI.tools.HelpButton(grid)
     help:SetPoint("RIGHT",heading.dfArt,"RIGHT",-10,0)
     child.dfAnalysis={help=help,grid=grid,heading=heading,same=same,higher=higher,higherLabel=higherLabel,note=note,fields=fields}
@@ -1307,13 +1307,13 @@ local function skillAnalysis(child)
         layer:Show()
         local effective=value+(modifier or 0)
         local defense=kind=="defense"
-        fields.effectiveLabel:SetText(defense and (cn and "总防御" or "Total defense")
-            or kind and (cn and "武器技能" or "Weapon skill") or (cn and "当前等级" or "Current rank"))
+        fields.effectiveLabel:SetText(defense and (DFUI.L("总防御"))
+            or kind and (DFUI.L("武器技能")) or (DFUI.L("当前等级")))
         fields.effective:SetText(effective)
         fields.effective:SetTextColor(unpack((modifier or 0)>0 and T.green or T.white))
         local trained=value>=maximum
-        fields.limitLabel:SetText(trained and (cn and "练习进度" or "Training") or (cn and "距上限还差" or "To skill cap"))
-        fields.limit:SetText(trained and (cn and "已练满" or "Max")
+        fields.limitLabel:SetText(trained and (DFUI.L("练习进度")) or (DFUI.L("距上限还差")))
+        fields.limit:SetText(trained and (DFUI.L("已练满"))
             or string.format(cn and "%d 点" or "%d",maximum-value))
         if not kind and (modifier or 0)==0 then
             fields.effectiveLabel:Hide()
@@ -1334,31 +1334,29 @@ local function skillAnalysis(child)
             a=DFUI.Equipment:DefenseCrit(effective,level)
             b=DFUI.Equipment:DefenseCrit(effective,level+3)
             local need=math.max(0,(level+3)*5+125-effective)
-            local summary=need==0 and (cn and "防御已达免暴要求。" or "Defense cap reached.")
-                or string.format(cn and "对高三级敌人免暴还差 %d 点防御。" or "Need %d more defense vs +3.",need)
+            local summary=need==0 and (DFUI.L("防御已达免暴要求。"))
+                or string.format(DFUI.L("对高三级敌人免暴还差 %d 点防御。"),need)
             note:SetText(summary)
-            help:SetHelp(cn and "基础被暴击几率" or "Base crit taken",
-                cn and "按当前总防御估算同级与高三级敌人的基础被暴击几率。正面普攻的实际暴击和碾压几率见角色属性。"
-                or "Estimated from total defense against equal level and +3 enemies. See character stats for crit and crush risk.")
+            help:SetHelp(DFUI.L("基础被暴击几率"),
+                DFUI.L("按当前总防御估算同级与高三级敌人的基础被暴击几率。正面普攻的实际暴击和碾压几率见角色属性。"))
         elseif a then
-            note:SetText(cn and "双持普攻另算" or "Dual-wield swings excluded")
-            help:SetHelp(cn and "所需近战命中" or "Melee hit needed",
-                cn and "这是使用该武器所需的总命中加成。双持普通攻击另算。"
-                or "Total hit needed with this weapon. Dual-wield auto-attacks are excluded.")
+            note:SetText(DFUI.L("双持普攻另算"))
+            help:SetHelp(DFUI.L("所需近战命中"),
+                DFUI.L("这是使用该武器所需的总命中加成。双持普通攻击另算。"))
         end
         if not a then
             help:SetHelp()
             grid:Hide()
-            heading:SetText(defense and (cn and "防御说明" or "Defense") or (cn and "技能说明" or "Description"))
+            heading:SetText(defense and (DFUI.L("防御说明")) or (DFUI.L("技能说明")))
             return 204
         end
         grid:Show()
         heading:SetWidth(148)
         heading:ClearAllPoints()
         heading:SetPoint("CENTER",heading.dfArt,"CENTER",-10,1)
-        heading:SetText(defense and (cn and "基础被暴击几率" or "Base crit taken") or (cn and "所需近战命中" or "Melee hit needed"))
-        higherLabel:SetText(UnitLevel("player")==60 and (cn and "团本首领" or "Raid boss")
-            or (cn and "高三级怪物" or "3 levels higher"))
+        heading:SetText(defense and (DFUI.L("基础被暴击几率")) or (DFUI.L("所需近战命中")))
+        higherLabel:SetText(UnitLevel("player")==60 and (DFUI.L("团本首领"))
+            or (DFUI.L("高三级怪物")))
         same:SetText(string.format(defense and "%.2f%%" or "%.1f%%",a))
         higher:SetText(string.format(defense and "%.2f%%" or "%.1f%%",b))
         local measured=math.max(note.GetStringHeight and note:GetStringHeight() or 0,note:GetHeight() or 0)
@@ -1370,12 +1368,12 @@ end
 local function skillExtras(child)
     local learned=CreateFrame("Frame",nil,child)
     place(learned,"TOP",child,"TOP",0,-111,192,32)
-    section(learned,0):SetText(cn and "技能说明" or "Description")
+    section(learned,0):SetText(DFUI.L("技能说明"))
     local check=learned:CreateTexture(nil,"ARTWORK")
     check:SetTexture(recipe.."checkbox-check.tga")
     place(check,"LEFT",learned,"TOPLEFT",0,20,16,16)
     local related=CreateFrame("Frame",nil,child)
-    section(related,0):SetText(cn and "相关技能" or "Related abilities")
+    section(related,0):SetText(DFUI.L("相关技能"))
     local rows={}
     for i=1,3 do
         local row=CreateFrame("Frame",nil,related)
@@ -1389,9 +1387,9 @@ local function skillExtras(child)
     rule:SetTexture(.78,.74,.65,.32)
     place(rule,"TOP",hint,"TOP",0,0,192,1)
     local fire=icon(hint,23,12,-25)
-    caption(hint,32,6,156,"body"):SetText(cn and "烹饪条件" or "Cooking")
+    caption(hint,32,6,156,"body"):SetText(DFUI.L("烹饪条件"))
     local tip=caption(hint,32,24,156,"note")
-    tip:SetText(cn and "需营火或炉火" or "Requires a cooking fire.")
+    tip:SetText(DFUI.L("需营火或炉火"))
     child.dfRelated,child.dfCooking,child.dfLearned=related,hint,learned
     return function(single,entries,cooking,y,view)
         related:Hide()
@@ -1445,7 +1443,7 @@ local function paintSkill(bar,silver,purchase,selected,value,maximum,modifier,le
         bar:SetStatusBarColor(r,g,b,single and 0 or 1)
         name:SetTextColor(T.Color(detail and "groupTitle" or "rowMain",selected and "selected" or nil))
         if single then
-            rank:SetText(learned and (cn and "已学会" or "Learned") or "")
+            rank:SetText(learned and (DFUI.L("已学会")) or "")
         end
         if detail and ranked then bar.dfFill:SetVertexColor(r,g,b) end
         if ranked then
@@ -1808,7 +1806,7 @@ DFUI:NewMod("Character", 5, function()
         HideBlizzardTextures(attributes)
         local cn=GetLocale()=="zhCN"
         local combat={"Attack","AttackPower","Damage","Defense","Armor"}
-        for column,caption in ipairs({cn and "主属性" or "Attributes",cn and "战斗属性" or "Combat"}) do
+        for column,caption in ipairs({DFUI.L("主属性"),DFUI.L("战斗属性")}) do
             local x=(column-1)*158
             local art=attributes:CreateTexture(nil,"BACKGROUND")
             art:SetTexture(TEX.."character\\doll-title.tga")
@@ -1895,7 +1893,7 @@ DFUI:NewMod("Character", 5, function()
     local skillInset,skillDetailInset=dualInsets(customBg,SkillFrame,"Skill")
     local emptySkill=T.Apply(skillDetailInset:CreateFontString(nil,"OVERLAY"),"note")
     emptySkill:SetPoint("CENTER",skillDetailInset,"CENTER",0,0)
-    emptySkill:SetText(GetLocale()=="zhCN" and "选择一项技能查看详情" or "Select a skill to view details")
+    emptySkill:SetText(DFUI.L("选择一项技能查看详情"))
     emptySkill:Hide()
     if SkillFrameCollapseAllButton and SkillFrameExpandButtonFrame then
         local text=SkillFrameCollapseAllButton.GetFontString and SkillFrameCollapseAllButton:GetFontString()
@@ -2356,7 +2354,7 @@ DFUI:NewMod("Character", 5, function()
             place(bar.dfIcon,"CENTER",child,"TOPLEFT",28,-38,32,32)
             local group=SkillFrame.dfGroup or ""
             if kind=="melee" or kind=="ranged" then
-                local typeName=kind=="melee" and (cn and "近战" or "Melee") or (cn and "远程" or "Ranged")
+                local typeName=kind=="melee" and (DFUI.L("近战")) or (DFUI.L("远程"))
                 group=group~="" and group.." · "..typeName or typeName
             end
             category:SetText(DFUI.TruncateToWidth(group,145,category))

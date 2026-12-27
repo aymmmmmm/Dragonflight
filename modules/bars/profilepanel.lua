@@ -11,11 +11,11 @@ function A.Attach(parent, D, footerY)
     end
     local function label(owner, s, x, y, role)
         local f = D.Typography.Apply(owner:CreateFontString(nil,"OVERLAY"),role or "note")
-        f:SetText(s)
+        f:SetText(D.L(s))
         return place(f,owner,x,y)
     end
     local function button(owner, s, x, y, width, click)
-        return place(D.CreateActionButton(owner,width,s,click,24),owner,x,y)
+        return place(D.CreateActionButton(owner,width,D.L(s),click,24),owner,x,y)
     end
     local function window(owner, id, title, w, h)
         local f = CreateFrame("Frame",id,owner)
@@ -29,7 +29,7 @@ function A.Attach(parent, D, footerY)
         metal.Bg:SetVertexColor(.73,.65,.58)
         local text = f:CreateFontString(nil,"OVERLAY")
         D.StylePanelTitle(metal,text,nil,{leftInset=24})
-        text:SetText(title)
+        text:SetText(D.L(title))
         f.title = text
         D.CreateRedButton(f,"close",function() f:Hide() end,metal)
         return f
@@ -84,11 +84,14 @@ function A.Attach(parent, D, footerY)
     end
     local function indicator()
         if not status then return end
-        if A.DB().enabled then
-            status:SetText("自动加载已开启")
+        if A.DB().enabled and D.tempDB.Bars and not D.tempDB.Bars.enabled then
+            status:SetText(DFUI.L("动作条关闭，暂停自动加载"))
+            status:SetTextColor(unpack(D.Typography.hint))
+        elseif A.DB().enabled then
+            status:SetText(DFUI.L("自动加载已开启"))
             status:SetTextColor(unpack(D.Typography.green))
         else
-            status:SetText("自动加载已关闭")
+            status:SetText(DFUI.L("自动加载已关闭"))
             status:SetTextColor(unpack(D.Typography.hint))
         end
     end
@@ -108,10 +111,10 @@ function A.Attach(parent, D, footerY)
         for i, row in ipairs(rows) do
             draft[i] = valid(draft[i])
             row.points:SetText(db.points[i] or "—")
-            skin.ChoiceLabel(row,draft[i] or "未绑定")
+            skin.ChoiceLabel(row,draft[i] or D.L("未绑定"))
         end
         selected = valid(selected) or valid(db.lastLoaded) or names()[1]
-        skin.ChoiceLabel(manage,selected or "暂无方案")
+        skin.ChoiceLabel(manage,selected or D.L("暂无方案"))
         for _, b in ipairs(buttons) do b:SetEnabledDF(selected ~= nil) end
     end
     A.Refresh = refresh
@@ -151,9 +154,9 @@ function A.Attach(parent, D, footerY)
             if old==b then return end
         end
         options = {}
-        if b.index then table.insert(options,{label="未绑定"}) end
+        if b.index then table.insert(options,{label=D.L("未绑定")}) end
         for _, name in ipairs(names()) do table.insert(options,{label=name,value=name}) end
-        if not next(options) then A.Message("请先新建动作条方案。") return end
+        if not next(options) then A.Message(DFUI.L("请先新建动作条方案。")) return end
         menu.owner = b
         menu:ClearAllPoints()
         menu:SetWidth(math.max(196,b:GetWidth()))
@@ -172,16 +175,16 @@ function A.Attach(parent, D, footerY)
     end
 
     local function accept()
-        if A.Blocked() then A.Message("战斗中或鼠标正忙。") return end
+        if A.Blocked() then A.Message(DFUI.L("战斗中或鼠标正忙。")) return end
         local action, name = confirm.action, confirm.name
         if action=="新建" then
             name = string.gsub(confirm.input:GetText(),"^%s*(.-)%s*$","%1")
             if name=="" or name=="未绑定" or string.find(name,"[|%c]") then
-                A.Message("请输入有效的方案名。") return
+                A.Message(DFUI.L("请输入有效的方案名。")) return
             end
-            if valid(name) then A.Message("已有同名方案，请更换名称。") return end
+            if valid(name) then A.Message(DFUI.L("已有同名方案，请更换名称。")) return end
         elseif not valid(name) then
-            A.Message("方案已不存在。") confirm:Hide() refresh() return
+            A.Message(DFUI.L("方案已不存在。")) confirm:Hide() refresh() return
         end
         if action=="删除" then
             A.Remove(name)
@@ -196,29 +199,29 @@ function A.Attach(parent, D, footerY)
     end
     ask = function(action)
         menu:Hide()
-        if A.Blocked() then A.Message("战斗中或鼠标正忙。") return end
+        if A.Blocked() then A.Message(DFUI.L("战斗中或鼠标正忙。")) return end
         if action~="新建" and not valid(selected) then refresh() return end
         local name = selected or ""
         confirm.action, confirm.name = action, name
-        confirm.title:SetText(action.."动作条方案")
-        confirm.ok:SetLabel(action=="保存" and "覆盖保存" or action)
+        confirm.title:SetText(D.L(action).." · "..D.L("动作条方案"))
+        confirm.ok:SetLabel(action=="保存" and DFUI.L("覆盖保存") or D.L(action))
         local q, hint
         if action=="新建" then
             q = "将当前动作条保存为新方案。"
         elseif action=="保存" then
-            q, hint = "用当前动作条覆盖「"..name.."」？","原方案中的技能排列将被替换。"
+            q, hint = D.L("覆盖").." ["..name.."]?","原方案中的技能排列将被替换。"
         elseif action=="加载" then
-            q, hint = "现在加载「"..name.."」？","当前动作条上未保存的改动将丢失。"
+            q, hint = D.L("加载").." ["..name.."]?","当前动作条上未保存的改动将丢失。"
         else
             local refs = {}
             for i=1,4 do
                 if A.DB().links[i]==name then table.insert(refs,tostring(i)) end
             end
-            q = "确定删除「"..name.."」？"
-            hint = (next(refs) and "同时解除第 "..table.concat(refs,"、").." 天赋的绑定。" or "").."当前动作条不变。"
+            q = D.L("删除").." ["..name.."]?"
+            hint = (next(refs) and D.L("天赋绑定").." "..table.concat(refs,", ").." → "..D.L("未绑定").." " or "").."当前动作条不变。"
         end
-        confirm.question:SetText(q)
-        confirm.hint:SetText(hint or "")
+        confirm.question:SetText(D.L(q))
+        confirm.hint:SetText(D.L(hint) or "")
         pane.shield:Show()
         confirm:Show()
         if action=="新建" then
@@ -229,11 +232,11 @@ function A.Attach(parent, D, footerY)
     end
 
     local function apply()
-        if A.Blocked() then A.Message("战斗中或鼠标正忙。") return end
+        if A.Blocked() then A.Message(DFUI.L("战斗中或鼠标正忙。")) return end
         local db, links = A.DB(), {}
         for i=1,4 do links[i]=valid(draft[i]) end
         local checked = enabled:GetChecked()
-        if checked and checked~=0 and not next(links) then A.Message("请先绑定动作条方案。") return end
+        if checked and checked~=0 and not next(links) then A.Message(DFUI.L("请先绑定动作条方案。")) return end
         A.Cancel()
         db.links, db.enabled = links, checked and checked~=0 or false
         indicator()
@@ -244,7 +247,7 @@ function A.Attach(parent, D, footerY)
         pane = window(parent,"DFUITalentActionsPane","动作条方案",410,367)
         pane:SetPoint("BOTTOMLEFT",parent,"BOTTOMLEFT",22,37)
         label(pane,"天赋绑定",17,35,"groupTitle")
-        enabled = place(D.env.CreatePanelCheckbox(pane,"切换天赋成功后自动加载动作条"),pane,17,57)
+        enabled = place(D.env.CreatePanelCheckbox(pane,D.L("切换天赋成功后自动加载动作条")),pane,17,57)
         skin.Checkbox(enabled)
         tools.CheckboxArea(enabled,0,220,2)
         local inset = D.CreateRetailInset(pane,{anchors={15,-84,-15,201}})
@@ -254,7 +257,7 @@ function A.Attach(parent, D, footerY)
         for i=1,4 do
             local y = (i-1)*36
             local row = choice(inset,i,192,y+10,175)
-            row.caption = label(inset,"第 "..i.." 天赋",14,y+15,"groupTitle")
+            row.caption = label(inset,D.L("天赋").." "..i,14,y+15,"groupTitle")
             row.points = label(inset,"—",88,y+16)
             rows[i] = row
         end
@@ -345,7 +348,7 @@ function A.Attach(parent, D, footerY)
         end)
     end
 
-    local entry = D.CreateActionButton(parent,122,"动作条方案",function()
+    local entry = D.CreateActionButton(parent,122,DFUI.L("动作条方案"),function()
         if not A.Profiles() then return end
         if not pane then build() end
         if pane:IsShown() then pane:Hide() else pane:Show() end

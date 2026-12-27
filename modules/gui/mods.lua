@@ -209,7 +209,7 @@ DFUI:NewMod("Gui-mods", 3, function()
                             end
                         end
                         if Base.workspace then
-                            Base.workspace:Ask(nil,(newState and "启用" or "停用").."全部 "..table.getn(catModuleNames).." 个面板皮肤，重载后生效。",apply)
+                            Base.workspace:Ask(nil,string.format(DFUI.L(newState and "启用全部 %d 个面板皮肤，重载后生效。" or "停用全部 %d 个面板皮肤，重载后生效。"),table.getn(catModuleNames)),apply)
                         else apply() end
                     end)
                 end
@@ -223,7 +223,7 @@ DFUI:NewMod("Gui-mods", 3, function()
                     local row = math.floor((ci - 1) / self.CHECKBOXES_PER_ROW)
 
                     local checkbox = DFUI.tools.CreateCheckbox(catPanel, nil, modName, "enabled", true)
-                    checkbox.label:SetText(labels[modName] or modName)
+                    checkbox.label:SetText(DFUI.L(labels[modName] or modName))
                     checkbox.labelLimit=self.CHECKBOX_H_SPACING-26
 
                     local xPos = self.CHECKBOX_LEFT_PAD + col * self.CHECKBOX_H_SPACING

@@ -125,59 +125,37 @@ local function same(got,want,label)
     if got~=want then error(label..": expected "..tostring(want)..", got "..tostring(got),2) end
 end
 
--- 欢迎页按钮只切换主题键，不改动其他设置。
+-- A theme is now a preview. No live callbacks, writes or action changes.
 case("welcome theme",function()
+    local K=DFUI.Presets
     local db=DFUI.tempDB
     db.Raid.width=100
-    db.Assist.autoSell=not DFUI.defaults.Assist.autoSell[1]
+    db.Assist.autoSell=true
     db.Chat.chatColor={.2,.3,.4}
-    local before={}
-    for mod,data in pairs(db) do
-        before[mod]={}
-        for key,value in pairs(data) do before[mod][key]=value end
-    end
-    local first=table.getn(frames)
-    loading="core/first.lua"
-    fire("core/first.lua","VARIABLES_LOADED")
-    local clicks={}
-    for i=first+1,table.getn(frames) do
-        if frames[i]._scripts.OnClick then table.insert(clicks,frames[i]._scripts.OnClick) end
-    end
-    same(table.getn(clicks),4,"welcome buttons")
-
-    -- 浅色按钮先于深色按钮创建；这里只记录回调，不驱动真实界面。
-    local old,seen=DFUI.callbacks,nil
-    DFUI.callbacks={}
-    DFUI:NewCallbacks("Bars",{barsDarkMode=function(value) seen=value end})
-    local theme={
-        Bags="bagDarkMode",Bars="barsDarkMode",Cast="castDarkMode",Chat="chatDarkMode",
-        Collector="collectDarkMode",Micro="microDarkMode",Mini="miniDarkMode",
-        PVPIcon="pvpDark",Player="playerDarkMode",Target="targetDarkMode",Xprep="xprepDarkMode",
-    }
-    local function check(profile)
-        db=DFUI.tempDB
-        for mod,key in pairs(theme) do same(db[mod][key],profile[mod][key],mod.."."..key) end
-        for _,key in ipairs({"mapDarkMode","alphaShadow"}) do same(db.Map[key],profile.Map[key],"Map."..key) end
-        for mod,data in pairs(before) do
-            for key,value in pairs(data) do
-                if theme[mod]~=key and not (mod=="Map" and (key=="mapDarkMode" or key=="alphaShadow")) then
-                    same(db[mod] and db[mod][key],value,mod.."."..key)
-                end
-            end
+    local original=DFUI:ProfileSnapshot()
+    local theme={Bags="bagDarkMode",Bars="barsDarkMode",Cast="castDarkMode",Chat="chatDarkMode",
+        Collector="collectDarkMode",Micro="microDarkMode",Mini="miniDarkMode",PVPIcon="pvpDark",
+        Player="playerDarkMode",Target="targetDarkMode",Xprep="xprepDarkMode"}
+    local o=K:Options(false)
+    o.skip={class=true,role=true,scene=true}
+    for _,group in ipairs(K.scopes) do o.scopes[group]=group~="meter" end
+    local old,seen=DFUI.callbacks,0
+    DFUI.callbacks={Bars_barsDarkMode_changed={function() seen=seen+1 end}}
+    for _,key in ipairs({"dark","light"}) do
+        o.theme=key
+        local plan=assert(K:Preview(o))
+        local profile=DFUI.profiles[key.."Mode"]
+        local result=plan.after.profile
+        for m,k in pairs(theme) do same(result[m][k],profile[m][k],m.."."..k) end
+        for _,k in ipairs({"mapDarkMode","alphaShadow"}) do same(result.Map[k],profile.Map[k],k) end
+        for _,row in ipairs(plan.rows) do
+            assert(theme[row.m]==row.k or row.m=="Map" and (row.k=="mapDarkMode" or row.k=="alphaShadow") or row.m=="Plan",row.m.."."..row.k)
         end
-        for mod,data in pairs(db) do
-            for key in pairs(data) do
-                if before[mod]==nil or before[mod][key]==nil then error("unexpected key "..mod.."."..key) end
-            end
-        end
-        same(seen,profile.Bars.barsDarkMode,"theme callback")
+        assert(result.Assist.autoSell and result.Raid.width==100 and result.Chat.chatColor[2]==.3)
+        assert(DFUI.gui.Workspace.SameSnapshot(original,DFUI:ProfileSnapshot()))
     end
-    local ok,err=pcall(function()
-        clicks[4]() check(DFUI.profiles.darkMode)
-        clicks[3]() check(DFUI.profiles.lightMode)
-    end)
     DFUI.callbacks=old
-    if not ok then error(err,0) end
+    same(seen,0,"theme callbacks during preview")
 end)
 
 -- 键名带下划线时，回调仍应收到自己的设置值。
@@ -333,4 +311,4 @@ case("pet health",function()
 end)
 
 if failed>0 then error(failed.." core case(s) failed",0) end
-log("PASS: core fixes ("..locale.."): theme buttons, callback names, shield calibration, heal target, pet health")
+log("PASS: core fixes ("..locale.."): theme previews, callback names, shield calibration, heal target, pet health")

@@ -288,12 +288,25 @@ function T.Bar(valueFS, percentFS, value, percent, width, height, requested, pat
     return left
 end
 
+-- Preserve the status IDs used by roster events. Deaths in the meter and
+-- Spirit on a character sheet have different translations from raid states.
+function T.RaidStatus(flag, fs, width)
+    local label=flag
+    if DFUI.L and GetLocale()~="zhCN" then
+        label=DFUI.L(flag=="死亡" and "阵亡" or flag=="灵魂" and "鬼魂" or flag)
+        if flag=="离线" and DFUI.MeasureWidth(label,fs)>width then label=DFUI.L("断线") end
+    end
+    return DFUI.TruncateToWidth(label,width,fs)
+end
+
 function T.RaidName(fs, name, flag, width)
-    local prefix = flag and (flag .. " ") or ""
+    local label = flag and T.RaidStatus(flag,fs,width) or ""
+    local prefix = flag and (label .. " ") or ""
     local budget = width - DFUI.MeasureWidth(prefix, fs)
     local visible = DFUI.TruncateToWidth(name, budget, fs)
     -- Measure plain text. Reset the prefix color before the white member name.
-    if flag == "离线" then prefix = "|cffb3b3b3离线|r " end
+    if flag == "离线" then label = "|cffb3b3b3"..label.."|r" end
+    if flag then prefix = label .. (visible~="" and " " or "") end
     fs:SetText(prefix .. visible)
 end
 

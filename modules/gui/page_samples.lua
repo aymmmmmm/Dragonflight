@@ -1,6 +1,6 @@
 -- Only the shared canvas is drawn here. A scene never opens a bag, targets a
 -- unit or sends a message. Modes and sample contents live outside the profile.
-local P=DFUI.gui.Samples
+local function attachPages(P)
 local D=P.draw
 local tile,box,text,tint=D.tile,D.box,D.text,D.tint
 local gold,muted=DFUI.Typography.gold,DFUI.Typography.hint
@@ -106,7 +106,7 @@ local function filterBags(enabled)
         f:SetAutoFocus(false)
         f:SetMaxLetters(24)
         local hint,clear=DFUI.StylePanelSearch(f,12)
-        hint:SetText("搜索物品")
+        hint:SetText(DFUI.L("搜索物品"))
         local function reset() f:ClearFocus() f:SetText("") end
         clear:SetScript("OnClick",reset)
         f:SetScript("OnEscapePressed",reset)
@@ -124,7 +124,7 @@ local function filterBags(enabled)
     return f:GetText() or ""
 end
 function P:Bags(mode)
-    local d=DFUI.tempDB.Bags
+    local d=(self.profile or DFUI.tempDB).Bags
     local bank=mode==2
     local layout=bank and not d.mergeBank and "独立" or d.inventoryMode
     local used=bank and 26 or 34
@@ -135,6 +135,10 @@ function P:Bags(mode)
     frame(0,0,w,253)
     local search=DFUI.Inventory:Enhance("bagSearch")
     local quality=DFUI.Inventory:Enhance("qualityBorders")
+    if self.static then
+        search=false
+        quality=self.profile.Items.enabled and self.profile.Items.qualityBorders
+    end
     local query=filterBags(search)
     if not search then label(bank and "银行" or "随身物品",10,-9,110,gold) end
     label(layout.."  ·  "..used.." / 40",180,-9,w-190,muted,"RIGHT")
@@ -468,11 +472,11 @@ end
 
 local mapRoot=D.root.."minimap\\"
 function P:Map(mode)
-    local d=DFUI.tempDB.Map
+    local d=(self.profile or DFUI.tempDB).Map
     local w=d.mapSize
     local r=w/2
     local edge=10+(w-140)*16/210
-    self.canvas:SetAlpha(d.mapAlpha)
+    if not self.static then self.canvas:SetAlpha(d.mapAlpha) end
     -- Native terrain tiles, not parchment from the world map. The base
     -- client's md5translate.trs maps these to Azeroth map31_49 and map30_48.
     local path="Textures\\Minimap\\"..(mode==1 and "8b89a1a8708c4fd57cf24ba14c79c755.blp"
@@ -527,19 +531,21 @@ function P:Map(mode)
             local t=tile(x,y,size,size,mapRoot..(i==1 and "ZoomIn32.tga" or "ZoomOut32.tga"),"OVERLAY")
             tint(t,d.mapColor,d.mapDarkMode)
             t:SetAlpha(d.alphaZoom)
-            local b=self.mapButtons[i]
-            if not b then
-                local step=i==1 and 1 or -1
-                b=CreateFrame("Button",nil,self.canvas)
-                self.mapButtons[i]=b
-                b:SetScript("OnClick",function()
-                    P.mapZoom=math.max(0,math.min(4,(P.mapZoom or 0)+step))
-                    P:Select("Map",P.mode)
-                end)
+            if not self.static then
+                local b=self.mapButtons[i]
+                if not b then
+                    local step=i==1 and 1 or -1
+                    b=CreateFrame("Button",nil,self.canvas)
+                    self.mapButtons[i]=b
+                    b:SetScript("OnClick",function()
+                        P.mapZoom=math.max(0,math.min(4,(P.mapZoom or 0)+step))
+                        P:Select("Map",P.mode)
+                    end)
+                end
+                b:ClearAllPoints()
+                b:SetAllPoints(t)
+                b:Show()
             end
-            b:ClearAllPoints()
-            b:SetAllPoints(t)
-            b:Show()
         end
     else self:ReleasePageInputs() end
     if d.showTopPanel then
@@ -558,7 +564,7 @@ function P:Map(mode)
 end
 
 function P:Xprep(mode)
-    local d=DFUI.tempDB.Xprep
+    local d=(self.profile or DFUI.tempDB).Xprep
     local font=DFUI.env.GetFontPath(d.barFont)
     local function visible(master,hover,timed,gained)
         return master and ((not hover and not timed) or (hover and mode==2) or (timed and gained))
@@ -567,8 +573,10 @@ function P:Xprep(mode)
         local w,h,size=d[key.."BarWidth"],d[key.."BarHeight"],d[key.."BarTextSize"]
         local a=d[key.."BarAlpha"]
         local x=-w/2
-        label(name,x,y+23,w-62,gold)
-        label(pct(val/max),w/2-62,y+23,62,nil,"RIGHT")
+        if not self.static then
+            label(name,x,y+23,w-62,gold)
+            label(pct(val/max),w/2-62,y+23,62,nil,"RIGHT")
+        end
         local art=DFUI.XprepArt
         local half,eh,top=art.Layout(w,h)
         local bg=tile(x,y,w,h,"Interface\\TargetingFrame\\UI-StatusBar","BACKGROUND")
@@ -583,14 +591,20 @@ function P:Xprep(mode)
         end
         if key=="xp" then
             box(x+w*val/max,y,w*.2,h,.18,.54,.94,.65*a,"BORDER")
-            label("距下一级 "..(max-val),x,y-h-6,w/2,muted)
-            label("休息奖励 11200",0,y-h-6,w/2,blue,"RIGHT")
+            if not self.static then
+                label("距下一级 "..(max-val),x,y-h-6,w/2,muted)
+                label("休息奖励 11200",0,y-h-6,w/2,blue,"RIGHT")
+            end
         end
         local delta=key=="xp" and mode==3 and 2400 or key=="rep" and mode==4 and 500 or 0
         if delta>0 then box(x+w*(val-delta)/max,y,w*delta/max,h,1,1,1,.44*a) end
         if show then text(val.." / "..max,x,(size+4-h)/2+y,w,size+4,size,font):SetAlpha(a) end
     end
     local xp=d.showXpBar and mode~=5
+    if self.static then
+        if xp then bar("xp",0,"",36800,56000,visible(d.showXpText,d.hoverXP,d.showXpOnGain,false),{.52,.23,.9}) end
+        return
+    end
     local portrait=tile(-147,83,39,39,"Interface\\Icons\\Spell_Frost_FrostArmor02")
     if SetPortraitTexture then SetPortraitTexture(portrait,"player") end
     label("玩家",-98,82,92,gold)
@@ -608,7 +622,7 @@ function P:Xprep(mode)
 end
 
 function P:Micro(mode)
-    local d=DFUI.tempDB.Micro
+    local d=(self.profile or DFUI.tempDB).Micro
     local step=(20+d.microSpacing)*d.microScale
     local w,h=20*d.microScale,30*d.microScale
     self.requested=1.65
@@ -650,7 +664,7 @@ local function chatLink(i)
     P.chatLink=i~=P.chatLink and i or nil
 end
 function P:Chat(mode)
-    local d=DFUI.tempDB.Chat
+    local d=(self.profile or DFUI.tempDB).Chat
     local channel=channels[mode]
     local modern=d.dockStyle and d.showButtons and not d.blizzardButtons
     local start=modern and 32 or 11
@@ -659,7 +673,7 @@ function P:Chat(mode)
     local flags=d.outline and "OUTLINE" or ""
     local brackets=d.timestampBrackets=="无" and "" or d.timestampBrackets
     local rows={}
-    local function measure(s) return DFUI.MeasureWidth(s,DFUI.Typography.face,size,flags) end
+    local function measure(s) return DFUI.MeasureWidth(P:SampleText(s),DFUI.Typography.face,size,flags) end
     local height=0
     for i,msg in ipairs(messages) do
         local minute=30+i
@@ -780,7 +794,7 @@ local function warningScene(mode,active,d)
         local anchor=box(28,-211,203,24,0,0,0,0)
         slider:ClearAllPoints()
         slider:SetAllPoints(anchor)
-        slider.label:SetText(hp and "模拟生命值" or "模拟剩余呼吸")
+        slider.label:SetText(hp and DFUI.L("模拟生命值") or DFUI.L("模拟剩余呼吸"))
         P.syncAlert=true
         slider:SetValue(value)
         P.syncAlert=nil
@@ -830,3 +844,7 @@ function P:Assist(mode)
     label("自身生命值    "..(peace and "100%" or "92%"),0,-266,294,muted,"CENTER")
     return not active and "辅助总开关已关闭" or "战斗提示 · 模拟目标"
 end
+
+end
+DFUI.gui.Samples.AttachPages=attachPages
+attachPages(DFUI.gui.Samples)

@@ -10,6 +10,14 @@ local stop = assert(string.find(src, "local N=DFUI.Tweaks", 1, true))
 assert(loadstring(string.sub(src, 1, stop-1)))()
 DFUI:InitTempDB()
 local rawCreate, controls, frames = CreateFrame, {}, {}
+if DFUI_TEST_STRING_WIDTH then
+    local create=UIParent.CreateFontString
+    function UIParent:CreateFontString(name,layer,template)
+        local fs=create(self,name,layer,template)
+        fs.GetStringWidth=DFUI_TEST_STRING_WIDTH
+        return fs
+    end
+end
 local makeWidget
 local nativeSliderMethods=false
 function UIParent:GetEffectiveScale() return 1 end
@@ -359,7 +367,7 @@ for key,w in pairs(controls) do
     end
 end
 base:SelectTab(14)
-assert(base.panelTitle:GetText()==base.tabs[14] and base.panelTitle.x==23 and base.panelTitle.y==-33)
+assert(base.panelTitle:GetText()==DFUI.L(base.tabs[14]) and base.panelTitle.x==23 and base.panelTitle.y==-33)
 local slider=controls["Shield.shieldAlpha"]
 local shift=false
 IsShiftKeyDown=function() return shift end
@@ -421,7 +429,7 @@ fire(DFUIChoiceDismiss,"OnMouseDown")
 assert(btn.popup.hidden)
 fire(btn,"OnClick")
 base:SelectTab(4)
-assert(base.panelTitle:GetText()=="模块管理")
+assert(base.panelTitle:GetText()==DFUI.L("模块管理"))
 assert(btn.popup.hidden)
 fire(btn,"OnClick")
 DFUIChoiceDismiss:Hide()
@@ -506,7 +514,7 @@ end
 do
     local reload,close=base.reloadBtn,base.closeButton
     assert(reload.parent==base.subFrame and reload.relative==close and reload.point=="LEFT" and reload.x<0)
-    assert(reload.w==close.w and reload.h==close.h and reload.text:GetText()=="重载")
+    assert(reload.w==close.w and reload.h==close.h and reload.text:GetText()==DFUI.L("重载"))
     local original,calls=ReloadUI,0
     ReloadUI=function() calls=calls+1 end
     fire(reload,"OnClick")
@@ -665,11 +673,11 @@ local function browse()
     fire(S.rows[1],"OnEnter")
     fire(S.nextPage,"OnClick")
     assert(S.offset==8 and not S.rows[8].entry,"overlapping final page")
-    assert(GameTooltip:GetText()==S.results[9].title,"stale hover")
+    assert(GameTooltip:GetText()==S:Title(S.results[9]),"stale hover")
     fire(S.prevPage,"OnClick")
-    assert(S.offset==0 and GameTooltip:GetText()==S.results[1].title)
+    assert(S.offset==0 and GameTooltip:GetText()==S:Title(S.results[1]))
     arg1=-1 fire(S.panel,"OnMouseWheel")
-    assert(S.offset==3 and GameTooltip:GetText()==S.results[4].title)
+    assert(S.offset==3 and GameTooltip:GetText()==S:Title(S.results[4]))
     S.panel:Hide()
     assert(GameTooltip.hidden)
     log("PASS: delayed search, partial page and hover, rows",indexed)
@@ -805,7 +813,7 @@ local function topicTests()
         slots[slot]=true
         base:SelectTab(1)
         fire(button,"OnEnter")
-        assert(GameTooltip:IsOwned(button) and GameTooltip:GetText()==S.entries[id].title,id)
+        assert(GameTooltip:IsOwned(button) and GameTooltip:GetText()==S:Title(S.entries[id]),id)
         fire(button,"OnLeave")
         assert(not S.topicPage)
         fire(button,"OnClick")
@@ -829,7 +837,7 @@ local function topicTests()
             assert(page.buttons and not page.picker and page.header.w<=422)
             for _,name in ipairs(page.names) do
                 local b=assert(page.buttons[name])
-                assert(b.x+b.w<=page.toggle.x and b.text:GetText()==name)
+                assert(b.x+b.w<=page.toggle.x and (b.text.dfFullCaption or b.text:GetText())==DFUI.L(name))
             end
         end
         if tab==15 then assert(page.names[1]=="经验条") end
@@ -909,7 +917,7 @@ local function topicTests()
     S:Open("血条大小")
     assert(table.getn(S.results)==6)
     for i,heading in pairs({[1]="头顶姓名板",[3]="玩家和目标框体",[5]="团队框体"}) do
-        assert(S.rows[i].section:IsShown() and S.rows[i].section:GetText()==heading,heading)
+        assert(S.rows[i].section:IsShown() and S.rows[i].section:GetText()==DFUI.L(heading),heading)
     end
     assert(S.rows[6].go:IsShown() and -S.rows[6].y+S.rows[6].h<551)
     fire(S.rows[5],"OnClick")
@@ -952,7 +960,7 @@ local function topicTests()
     assert(S.topicPage.current=="全部")
     S:Open("目标 图标大小")
     assert(S.rows[1].entry.path=="单位框体 / 目标光环")
-    assert(S.rows[1].entry.id=="Auras.targetAuraSize" and string.find(S.rows[1].title:GetText(),"目标光环",1,true))
+    assert(S.rows[1].entry.id=="Auras.targetAuraSize" and string.find(S.rows[1].title:GetText(),DFUI.L("目标光环"),1,true))
     S:Jump(S.rows[1].entry)
     assert(S.topicPage.current=="目标光环" and writes==0)
     local page=S.topicPage
@@ -1138,7 +1146,7 @@ local function shortcutTests()
     S:Shortcut("WorldMap","reveal",true)
     assert(S.rows[1].entry==S.entries["WorldMap.reveal"] and controls["WorldMap.reveal"]:GetChecked())
     S:Shortcut("Bags","inventoryMode","分类")
-    assert(controls["Bags.inventoryMode"].text:GetText()=="分类")
+    assert(controls["Bags.inventoryMode"].text:GetText()==DFUI.L("分类"))
     S:Shortcut("Items","bagSearch",false)
     assert(not controls["Items.bagSearch"]:GetChecked() and S:Find("")[1].id=="Items.bagSearch")
     S.recent=false
@@ -1196,6 +1204,7 @@ local function previewTests()
         end
     end
     local function hasText(s)
+        s=P:SampleText(s)
         for i=1,P.nf do
             local f=P.texts[i]
             if f:IsShown() and f:GetText()==s then return f end
@@ -2009,7 +2018,7 @@ local function previewTests()
                 error("missing chat text "..part)
             end
             line("20:36:12")
-            assert(line("路线").y==line("example.org").y and line("有人要吗").y==line("[紫晶戒指]").y)
+            assert(line(DFUI.L("路线发在这里")).y==line("example.org").y and line(DFUI.L("这件装备有人要吗")).y==line(P:SampleText("[紫晶戒指]")).y)
             assert(findTexture("chat_menu.tga") and findTexture("dock.tga") and findTexture("minimal-sb-arrow-up.tga"))
             local color,dark=db.Chat.chatColor,db.Chat.chatDarkMode
             db.Chat.chatColor,db.Chat.chatDarkMode={.8,.5,.3},.5
@@ -2040,13 +2049,13 @@ local function previewTests()
             -- the inline link. The default test font reports zero width.
             local measure=DFUI.MeasureWidth
             DFUI.MeasureWidth=function(value)
-                if string.find(value,"20:34",1,true) and string.find(value,"路线",1,true) then return 230 end
+                if string.find(value,"20:34",1,true) and string.find(value,DFUI.L("路线发在这里"),1,true) then return 230 end
                 return 68
             end
             db.Chat.blizzardButtons=true
             S:OnEdit("Chat","blizzardButtons")
             DFUI.MeasureWidth=measure
-            local body,url=line("路线"),line("example.org")
+            local body,url=line(DFUI.L("路线发在这里")),line("example.org")
             assert(line("20:34").y>body.y and url.y==body.y and url.x>=body.x+68)
             assert(P.hits[4].allPointsTarget==url and url.w>=68)
             assert(findTexture("UI-ChatIcon-ScrollUp-Up") and not findTexture("chat_up.tga"))
@@ -2137,7 +2146,7 @@ local function previewTests()
         assert(P.mode==3)
         db.Assist.safeHealth=true
         S:OnEdit("Assist","safeHealth")
-        assert(string.find(P.caption:GetText(),"血量报警",1,true))
+        assert(string.find(P.caption:GetText(),DFUI.L("血量报警"),1,true))
         local slider=P.alertSlider
         assert(slider:IsShown() and hasText("生命垂危"))
         slider:SetValue(26)
@@ -2192,15 +2201,15 @@ local function previewTests()
             base:SelectTab(tab)
             if id then S:Jump(S.entries[id]) end
             assert(P.panel==panel and P.pageDock==dock and P.shown and P.pageKind==kind,kind)
-            assert(P.toggle:IsShown() and P.toggle.text:GetText()=="收起预览" and P.pageSide==not wide,kind)
-            assert(P.resize:IsShown() and P.resize.text:GetText()==(kind=="Raid" and P.mode==3 and "只看小队" or "放大"))
+            assert(P.toggle:IsShown() and P.toggle.text:GetText()==DFUI.L("收起预览") and P.pageSide==not wide,kind)
+            assert(P.resize:IsShown() and P.resize.text:GetText()==DFUI.L(kind=="Raid" and P.mode==3 and "只看小队" or "放大"))
             assert((P.previous:IsShown() and true or false)==(n>3))
             for i=1,n do
                 chooseMode(i)
                 checkBounds(kind..i)
                 local scale=P.factor
                 fire(P.resize,"OnClick")
-                assert(P.large and not P.pageSide and P.resize.text:GetText()=="还原" and P.mode==i,kind)
+                assert(P.large and not P.pageSide and P.resize.text:GetText()==DFUI.L("还原") and P.mode==i,kind)
                 assert(panel:GetWidth()==840 and base.scrollFrame.x==-54 and base.scrollFrame:GetHeight()>=100)
                 assert(P.factor>scale or P.nt==0,kind..i.." did not enlarge "..scale.." -> "..P.factor)
                 checkBounds(kind..i.." enlarged")
@@ -2213,7 +2222,7 @@ local function previewTests()
             base:SelectTab(tab)
             assert(P.kind==kind and P.shown and P.large and P.mode==n,kind.." lost zoom or scene")
             fire(P.toggle,"OnClick")
-            assert(not P.shown and P.toggle.text:GetText()=="展开预览" and base.scrollFrame:GetHeight()==530)
+            assert(not P.shown and P.toggle.text:GetText()==DFUI.L("展开预览") and base.scrollFrame:GetHeight()==530)
             base:SelectTab(1)
             base:SelectTab(tab)
             assert(not P.shown and P.toggle:IsShown(),kind)
@@ -2232,7 +2241,7 @@ local function previewTests()
         chooseMode(3)
         fire(S.topicPage.toggle,"OnClick")
         S:OnEdit("Cast","barWidth")
-        assert(not P.shown and P.toggle.text:GetText()=="展开预览")
+        assert(not P.shown and P.toggle.text:GetText()==DFUI.L("展开预览"))
         fire(P.toggle,"OnClick")
         assert(P.kind=="Cast" and P.large and P.mode==2)
         fire(P.resize,"OnClick")
@@ -2331,7 +2340,7 @@ local function previewTests()
         assert(P.mode==3 and not P.gearModel:IsShown() and hasText("月影指环") and not hasText("-2 智力"))
         db.ItemCompare.enableItemCompare=false
         S:OnEdit("ItemCompare","enableItemCompare")
-        assert(not hasText("星辉指环") and string.find(P.caption:GetText(),"已关闭"))
+        assert(not hasText("星辉指环") and string.find(P.caption:GetText(),DFUI.L("已关闭")))
         selectTopic("鼠标提示")
         assert(P.mode==2 and hasText("敌对生物"))
         press(P.toggle)
@@ -2544,7 +2553,7 @@ local function previewTests()
     for i=1,6 do
         S:Write("Bars","mainBarGrid",i)
         assert(P.kind=="Bars" and P.mode==1)
-        assert(string.find(P.caption:GetText(),DFUI.BarLayouts[i].cols.." 列",1,true))
+        assert(string.find(P.caption:GetText(),DFUI.BarLayouts[i].cols.." "..DFUI.L("列"),1,true))
     end
     S:Write("Bars","multiBarOneSpacing",17)
     local show=DFUI.tempDB.Bars.multiBarTwoShow
@@ -2582,16 +2591,16 @@ local function previewTests()
     local mode=DFUI.tempDB.Nameplates.renderMode
     S:Write("Nameplates","renderMode","basic")
     fire(button,"OnShow")
-    assert(button.disabled and string.find(button.text:GetText(),"「完整」",1,true))
+    assert(button.disabled and button.text:GetText()==DFUI.L("请选择「完整」模式并重载界面"))
     S:Write("Nameplates","renderMode","full")
-    assert(button.disabled and string.find(button.text:GetText(),"重载后",1,true))
+    assert(button.disabled and button.text:GetText()==DFUI.L("重载后可打开完整姓名板设置"))
     local external=ShaguPlates
     ShaguPlates={}
     fire(button,"OnShow")
-    assert(button.disabled and string.find(button.text:GetText(),"外部插件",1,true))
+    assert(button.disabled and button.text:GetText()==DFUI.L("外部插件已接管姓名板"))
     P:Select("Plate",1)
     assert(P.factor==1 and P.nt==0 and string.find(P.caption:GetText(),DFUI.PlateSettings:SceneText("external"),1,true))
-    assert(string.find(S:Reason(S.entries["Ui.showPlates"]),"ShaguPlates 接管",1,true))
+    assert(string.find(S:Reason(S.entries["Ui.showPlates"]),string.format(DFUI.L("%s 接管 · DFUI 暂停"),"ShaguPlates"),1,true))
     ShaguPlates=external
     local old,config=DFUI.Plates.active,DFUI_PlatesCharacter
     local host=DFUI.Plates
@@ -2602,7 +2611,7 @@ local function previewTests()
     base:SelectTab(9)
     base:SyncScrollRange(180)
     local before=base.scrollFrame:GetVerticalScroll()
-    assert(not button.disabled and button.text:GetText()=="DFUI 完整姓名板设置")
+    assert(not button.disabled and button.text:GetText()==DFUI.L("DFUI 完整姓名板设置"))
     fire(button,"OnClick")
     local gui=assert(host.active.gui)
     local function checkDetail()
@@ -2855,7 +2864,7 @@ local function previewTests()
     assert(gui.hidden and not S.detail and base.scrollFrame:IsShown() and base.slider:IsShown())
     assert(base.scrollFrame:GetVerticalScroll()==before)
     S:Write("Nameplates","renderMode","basic")
-    assert(button.disabled and string.find(button.text:GetText(),"「完整」",1,true))
+    assert(button.disabled and button.text:GetText()==DFUI.L("请选择「完整」模式并重载界面"))
     S:Write("Nameplates","renderMode","full")
     assert(host:Edit(S.entries["full.gui.reloadmarker"].field,"1"))
     S:Write("Nameplates","renderMode","basic")
@@ -2983,11 +2992,11 @@ do
         for key,n in pairs(sizes) do
             assert(db[key]==n and controls[mod.."."..key]:GetValue()==n)
         end
-        assert(button.text:GetText()=="撤销推荐" and db.frameFont==font and other.healthSize==unchanged)
+        assert(button.text:GetText()==DFUI.L("撤销推荐") and db.frameFont==font and other.healthSize==unchanged)
         S:Shortcut(mod,"levelSize",8)
         fire(button,"OnClick")
         assert(db.healthSize==16 and db.nameSize==9 and db.manaSize==9 and db.levelSize==8)
-        assert(button.text:GetText()=="推荐字号")
+        assert(button.text:GetText()==DFUI.L("推荐字号"))
     end
     log("PASS: per-frame recommended sizes, slider sync, manual edits and undo")
 end
@@ -3040,7 +3049,7 @@ local function publicEntryTests()
         local ok,reason=pcall(function() base:SelectTab(14) end)
         S.elements.ResizeCard=resize
         assert(not ok and string.find(reason,"interrupted column layout",1,true))
-        assert(base.panelTitle:GetText()==base.tabs[14] and not p.panel:IsShown())
+        assert(base.panelTitle:GetText()==DFUI.L(base.tabs[14]) and not p.panel:IsShown())
         base:SelectTab(14)
         assert(p.panel:IsShown() and p.kind=="Unit" and S.topicPage.width==500)
         for _,pair in ipairs({{12,14},{7,13}}) do
@@ -3053,7 +3062,7 @@ local function publicEntryTests()
             S:Jump(dest)
             if not p.shown then fire(p.toggle,"OnClick") end
             if p.large then fire(p.resize,"OnClick") end
-            assert(base.panelTitle:GetText()==base.tabs[pair[2]] and p.kind~=old and p.kind==p.pageKind)
+            assert(base.panelTitle:GetText()==DFUI.L(base.tabs[pair[2]]) and p.kind~=old and p.kind==p.pageKind)
             assert(p.pageSide and p.nt>0 and base.scrollFrame.topOffset==-60 and base.scrollFrame.x==-414)
             assert(dest.widget.parent.w==475 and dest.widget.x+dest.widget.w<475)
             assert(dest.desc.rgb[2]==DFUI.Typography.style.body.color[2] and dest.desc.rgb[3]==DFUI.Typography.style.body.color[3])
@@ -3107,13 +3116,13 @@ local function publicEntryTests()
         local add,lines=GameTooltip.AddLine,""
         GameTooltip.AddLine=function(self,text) lines=lines..text end
         fire(w,"OnEnter")
-        assert(GameTooltip:IsOwned(w) and string.find(lines,"当前值") and string.find(lines,"默认值"))
+        assert(GameTooltip:IsOwned(w) and string.find(lines,DFUI.L("当前值"),1,true) and string.find(lines,DFUI.L("默认值"),1,true))
         fire(w,"OnLeave")
         GameTooltip.AddLine=add
         assert(not GameTooltip:IsOwned(w) and S:DefaultText(S.entries["Player.playerColor"])=="#FFFFFF")
         assert(S:Find("玩家 文字")[1].id=="Player.textShow")
         assert(S:Find("按资源比例调整文字颜色")[1].k=="textColoringResource")
-        assert(S:DisplayValue("Player","frameFont","FRIZQT__.TTF")=="游戏默认字体")
+        assert(S:DisplayValue("Player","frameFont","FRIZQT__.TTF")==DFUI.L("游戏默认字体"))
         assert(writes==before and DFUI.gui.Workspace.SameSnapshot(saved,DFUI.tempDB))
         base:OpenConfig(10)
         log("PASS: search navigation, prerequisites and tooltips leave settings untouched")
@@ -3177,18 +3186,16 @@ local function publicEntryTests()
     do
         local db=DFUI.Tweaks.Clone(DFUI.tempDB)
         local sample=DFUI.gui.Samples
-        assert(S.changedButton.text:GetText()=="仅显示已更改项")
-        assert(S.clearButton.text:GetText()=="清除筛选" and S.conflictButton.text:GetText()=="插件接管")
+        assert(S.changedButton.text:GetText()==DFUI.L("仅显示已更改项"))
+        assert(S.clearButton.text:GetText()==DFUI.L("清除筛选") and S.conflictButton.text:GetText()==DFUI.L("插件接管"))
         for _,b in ipairs({S.recentButton,S.changedButton,S.clearButton}) do
             fire(b,"OnEnter")
             assert(GameTooltip:IsOwned(b) and GameTooltip:GetText()==b.text:GetText())
             fire(b,"OnLeave")
             assert(not GameTooltip:IsOwned(b))
         end
-        if GetLocale()=="zhCN" or GetLocale()=="zhTW" then
-            assert(S:DisplayValue("Raid","healDisplay","仅条")=="仅显示治疗条")
-            assert(S:DisplayValue("Map","trackCycle","仅职业")=="仅限职业追踪")
-        end
+        assert(S:DisplayValue("Raid","healDisplay","仅条")==DFUI.L("仅显示治疗条"))
+        assert(S:DisplayValue("Map","trackCycle","仅职业")==DFUI.L("仅限职业追踪"))
         fire(S.recentButton,"OnClick")
         assert(S.panel:IsShown() and S.recent and not S.changed)
         fire(S.changedButton,"OnClick")
@@ -3215,11 +3222,11 @@ local function publicEntryTests()
                 assert(fs==picker.text and width<=picker.w-40)
                 return "..."
             end
-            DFUI.gui.SettingsSkin.ChoiceLabel(picker,id)
+            DFUI.gui.SettingsSkin.ChoiceLabel(picker,DFUI.L(id))
             DFUI.TruncateToWidth=truncate
             assert(picker.text:GetText()=="..." and picker.selectedValue==id)
-            DFUI.gui.SettingsSkin.ChoiceLabel(picker,id)
-            assert(picker.text:GetText()==originalText)
+            DFUI.gui.SettingsSkin.ChoiceLabel(picker,DFUI.L(id))
+            assert(picker.text:GetText()==originalText,table.concat({id,originalText,picker.text:GetText()}," => "))
             fire(picker,"OnClick")
             assert(picker.popup:IsShown() and picker.dfMenuArrow.uv[3]==1)
             assert(string.find(picker.dfFace.path,"dropdown-open",1,true))
@@ -3271,13 +3278,13 @@ local function publicEntryTests()
         end
         assert(base.tabButtons[14].marker:IsShown() and base.tabButtons[14].label.rgb[3]==1)
         assert(S.entries["Player.frameScale"].widget.dfThumb.path and S.entries["Player.textShow"].widget.dfCheck)
-        assert(S.entries["Player.frameScale"].desc:GetText()=="框架大小")
+        assert(S.entries["Player.frameScale"].desc:GetText()==DFUI.L("框架大小"))
         assert(S:DisplayValue("Player","frameScale",1)=="100%")
         assert(S:DisplayValue("Target","frameScale",1)=="100%")
         assert(S:DisplayValue("Bars","mainBarScale",.85)=="85%")
         assert(S:DisplayValue("Raid","rangeAlpha",48)=="48%")
         assert(S:DisplayValue("Map","alphaShadow",.3)=="30%")
-        assert(S.entries["Player.textShow"].desc:GetText()==S.entries["Player.textShow"].title)
+        assert(S.entries["Player.textShow"].desc:GetText()==S:Title(S.entries["Player.textShow"]))
         local color=S.entries["Player.playerColor"].widget
         assert(color.dfChip and color.dfChip:IsShown() and not color:IsShown() and not color.dfSteps[1]:IsShown())
         fire(color.dfChip,"OnEnter")
@@ -3462,9 +3469,9 @@ local function publicEntryTests()
         assert(S:DisplayValue("Bars","mainBarGrid",i)==layout.rows.."×"..layout.cols)
     end
     assert(S:DisplayValue("Orbs","lowHealthAlert",.25)=="25%")
-    assert(S:DisplayValue("Loot","glow_threshold",4)=="史诗")
-    assert(S:DisplayValue("Loot","hold_time",.5)=="0.5 秒")
-    assert(S:DisplayValue("Loot","fade_time",.3)=="0.3 秒")
+    assert(S:DisplayValue("Loot","glow_threshold",4)==DFUI.L("史诗"))
+    assert(S:DisplayValue("Loot","hold_time",.5)=="0.5 "..DFUI.L("秒"))
+    assert(S:DisplayValue("Loot","fade_time",.3)=="0.3 "..DFUI.L("秒"))
     assert(controls["Chat.history"].hit[1]<0 and S.entries["Assist.autoRoll"].widget.hit[2]<0)
     log("PASS: legacy terms, search aliases, hit areas, grid/quality labels and all assist selector values")
 end
@@ -3491,7 +3498,7 @@ do
     S:Open("")
     fire(S.conflictButton,"OnClick")
     S:Refresh()
-    assert(S.edit:GetText()=="接管" and S.rows[1].path.rgb[1]==1)
+    assert(S.edit:GetText()==DFUI.L("接管") and S.rows[1].path.rgb[1]==1)
     local found={}
     for _,r in ipairs(S.results) do
         assert(r.m~="full" and S:Conflict(r),r.id)
@@ -3508,7 +3515,7 @@ do
     has("冲突 bagshui","Assist.autoBag")
     has("接管 bagshui","Bags.inventoryMode")
     S:Jump(S.entries["Bags.inventoryMode"])
-    assert(string.find(S.entries["Bags.inventoryMode"].desc:GetText(),"Bagshui 接管",1,true))
+    assert(string.find(S.entries["Bags.inventoryMode"].desc:GetText(),string.format(DFUI.L("%s 接管"),"Bagshui"),1,true))
     has("s_itemtip","Items.itemDetails")
     has("ShaguPlates","Ui.showPlates")
     has("冲突 ShaguPlates","Assist.uiTargetArrow")
@@ -3538,7 +3545,7 @@ do
     base:OpenConfig()
     assert(not S.entries["Bags.inventoryMode"].band:IsShown())
     S:Jump(S.entries["Bags.inventoryMode"])
-    assert(not string.find(S.entries["Bags.inventoryMode"].desc:GetText(),"Bagshui 接管",1,true))
+    assert(not string.find(S.entries["Bags.inventoryMode"].desc:GetText(),string.format(DFUI.L("%s 接管"),"Bagshui"),1,true))
     assert(not next(S:Find("冲突")) and writes==before)
     for _,r in pairs(S.entries) do
         if r.band then
@@ -3589,12 +3596,14 @@ local function raidOptionsTests()
         end
         local function status(value)
             for i=1,p.nf do
-                if string.find(p.texts[i]:GetText(),value,1,true) then return true end
+                if string.find(p.texts[i]:GetText(),DFUI.L(value),1,true) then return true end
             end
         end
-        assert(status("离线") and status("死亡"))
+        -- A member is dead ("Dead"). "Deaths" belongs to the meter.
+        local dead=GetLocale()=="zhCN" and "死亡" or "阵亡"
+        assert(status("离线") and status(dead))
         toggle(dock.combat)
-        assert(p.raidCalm and not status("离线") and not status("死亡") and not status("+540"))
+        assert(p.raidCalm and not status("离线") and not status(dead) and not status("+540"))
         toggle(dock.combat)
         assert(status("离线") and not p.canvas:GetScript("OnUpdate"))
         fire(p.pageDock.buttons[2],"OnClick")
@@ -3614,7 +3623,7 @@ local function raidOptionsTests()
         assert(p.shown and p.kind=="Unit" and not p.docked and not dock:IsShown() and base.scrollFrame.x==-414)
         base:SelectTab(5)
         fire(p.toggle,"OnClick")
-        assert(p.toggle.text:GetText()=="展开预览" and not p.shown)
+        assert(p.toggle.text:GetText()==DFUI.L("展开预览") and not p.shown)
         base:SelectTab(14)
         base:SelectTab(5)
         assert(not p.shown and p.toggle:IsShown(),"ordinary tab switch should preserve collapse")
@@ -3622,7 +3631,7 @@ local function raidOptionsTests()
         assert(p.shown and p.kind=="Unit")
         base:SelectTab(5)
         fire(p.toggle,"OnClick")
-        assert(p.shown and p.docked and p.toggle.text:GetText()=="收起预览","explicit raid preview should reopen the dock")
+        assert(p.shown and p.docked and p.toggle.text:GetText()==DFUI.L("收起预览"),"explicit raid preview should reopen the dock")
         assert(p.mode==2,"explicit raid preview lost party size")
         fire(p.toggle,"OnClick")
         base.mainFrame:Hide()
@@ -3656,7 +3665,7 @@ local function raidOptionsTests()
     base:OpenConfig(5)
     assert(card.extra:IsShown() and card.checks[50].disabled)
     assert(card.page=="Shagu" and not card.presets:IsShown() and child:GetHeight()<530)
-    assert(DFUI.gui.Samples.docked and string.find(DFUI.gui.Samples.pageDock.title:GetText(),"模拟"))
+    assert(DFUI.gui.Samples.docked and string.find(DFUI.gui.Samples.pageDock.title:GetText(),DFUI.L("DFUI 模拟预览"),1,true))
     assert(not card.master:IsShown() and not card.review:IsShown() and not card.reset:IsShown())
     assert(S.entries["Raid.width"].top==top and card.tabs.manage:IsShown() and card.tabs.try:IsShown())
     assert(not card.tabs.Shagu:IsShown() and not card.tabs.more:IsShown())
@@ -3734,7 +3743,7 @@ local function raidOptionsTests()
     fire(sheet.lines[1].button,"OnClick")
     assert(not sheet.saveGrid.disabled)
     fire(sheet.saveGrid,"OnClick")
-    assert(not sheet.plan.saved and string.find(sheet.status:GetText(),"再点确认"))
+    assert(not sheet.plan.saved and string.find(sheet.status:GetText(),DFUI.L("再点确认"),1,true))
     fire(sheet.back,"OnClick")
     assert(not sheet.plan and not sheet:IsShown())
     fire(card.importGrid,"OnClick")
@@ -3756,7 +3765,7 @@ local function raidOptionsTests()
     N:CheckOwners()
     base:OpenConfig(5)
     has("冲突 NotGrid ShaguTweaks","Raid.width")
-    assert(string.find(card.note:GetText(),"同时启用",1,true))
+    assert(string.find(card.note:GetText(),DFUI.L("Shagu 与 NotGrid 同时启用，DFUI 暂停"),1,true))
     assert(card.panels.manage:IsShown())
     fire(card.tabs.Shagu,"OnClick")
     toggle(card.checks[50])
@@ -3857,7 +3866,7 @@ local function raidOptionsTests()
     assert(card.apply:IsShown() and card.revert:IsShown())
     fire(P.pageDock.buttons[1],"OnClick")
     assert(card.draft and card.presets:IsShown() and P.mode==1)
-    assert(writes==initial and d.width==77 and string.find(P.caption:GetText(),"预设未应用"))
+    assert(writes==initial and d.width==77 and string.find(P.caption:GetText(),DFUI.L("预设未应用")))
     fire(card.revert,"OnClick")
     assert(not card.draft and d.width==77 and writes==initial)
     assert(not card.apply:IsShown() and not card.revert:IsShown())
@@ -3880,14 +3889,14 @@ local function raidOptionsTests()
     do
         local entry=S.entries["Raid.buffLayout"]
         S:Jump(entry)
-        assert(card.page=="团队指示器" and card.tabs[card.page].text:GetText()=="状态",entry.path)
+        assert(card.page=="团队指示器" and card.tabs[card.page].text:GetText()==DFUI.L("状态"),entry.path)
         assert(string.find(entry.path,"更多设置 / 状态",1,true),entry.path)
         click("Raid.buffs",true)
         local widget=controls["Raid.buffLayout"]
         assert(not widget.isDisabled)
         S:Write("Raid","buffLayout","姓名优先")
         assert(P.editKey=="buffLayout" and P.kind=="Raid","automatic preview did not follow the actual control")
-        assert(string.find(P.caption:GetText(),"姓名优先",1,true),P.caption:GetText())
+        assert(string.find(P.caption:GetText(),DFUI.L("姓名优先"),1,true),P.caption:GetText())
         click("Raid.buffs",false)
         assert(widget.isDisabled and d.buffLayout=="姓名优先")
         click("Raid.buffs",true)
@@ -4011,7 +4020,7 @@ local function workspaceTests()
         local b=W.objectButtons[name] or W.buttons[name]
         assert(b and b.navTop and b:GetParent()==W.navScroll.child,name)
         fire(b,"OnClick")
-        assert(W.current==obj and b.marker:IsShown() and W.objectTitle:GetText()==name,name)
+        assert(W.current==obj and b.marker:IsShown() and W.objectTitle:GetText()==DFUI.L(name),name)
         assert(b.navTop>=W.navSlider:GetValue() and b.navTop+b:GetHeight()<=W.navSlider:GetValue()+W.navHeight,name)
     end
     assert(W.navMax>0 and W.titleBand.path and S.edit.x>W.back.x+W.back.w)
@@ -4200,7 +4209,7 @@ local function workspaceTests()
     assert(found and string.find(found.path,"目标",1,true))
     S:Jump(found)
     assert(W.current.name=="目标" and S.panel.hidden and W.back:IsShown())
-    assert(string.find(W.notice:GetText(),"已定位",1,true) and W.objectButtons["目标"].marker:IsShown())
+    assert(string.find(W.notice:GetText(),DFUI.L("已定位"),1,true) and W.objectButtons["目标"].marker:IsShown())
     fire(W.back,"OnClick")
     assert(W.searching and S.edit:GetText()=="目标 图标大小")
     fire(S.edit,"OnEscapePressed")
@@ -4305,8 +4314,8 @@ local function workspaceTests()
     W:Search("no_such_dfui_setting_here")
     fire(S.edit,"OnEnterPressed")
     assert(W.searching and table.getn(S.results)==0)
-    assert(S.empty:IsShown() and S.empty:GetText()=="未找到符合条件的设置")
-    assert(string.find(W.notice:GetText(),"清除筛选",1,true))
+    assert(S.empty:IsShown() and S.empty:GetText()==DFUI.L("未找到符合条件的设置"))
+    assert(string.find(W.notice:GetText(),DFUI.L("点击「清除筛选」查看全部设置"),1,true))
     fire(W.settingsTab,"OnClick")
     assert(not W.searching and W.current.name=="完整姓名板")
     log("PASS: workspace chat confirmation, 6/64pt edit and anchor, same-object search return, empty results")
@@ -4341,7 +4350,7 @@ local function workspaceTests()
     local _,default=S:Values(scale)
     S:Shortcut(scale.m,scale.k,default==1 and 1.1 or 1)
     W:Filter("recent") W:Filter("changed")
-    assert(S.changedButton.text:GetText()=="仅显示已更改项" and not S.empty:IsShown())
+    assert(S.changedButton.text:GetText()==DFUI.L("仅显示已更改项") and not S.empty:IsShown())
     assert(S.changedButton.x+S.changedButton.w<W.back.x)
     assert(S.rows[1].entry==scale)
     fire(S.rows[1].reset,"OnClick")
@@ -4367,7 +4376,7 @@ local function workspaceTests()
     W:Escape()
     assert(W.groupPicker.popup.hidden and base.mainFrame:IsShown())
     fire(sample.resize,"OnClick")
-    assert(sample.resize.text:GetText()==(sample.large and "缩小" or "放大"))
+    assert(sample.resize.text:GetText()==DFUI.L(sample.large and "缩小" or "放大"))
     fire(sample.resize,"OnClick")
     local oldWidth=S:Values(width)
     local entryBox=W.rows[width.id].input
@@ -4377,7 +4386,7 @@ local function workspaceTests()
     local range=width.field.def.spec
     assert(string.find(W.notice:GetText(),DFUI.PlateSettings:SceneText("range").." "..range[1].."–"..range[2],1,true))
     W:Open("概览")
-    assert(W.objectTitle:IsShown() and W.objectTitle:GetText()=="概览" and W.objectTitle.fontSize>=14)
+    assert(W.objectTitle:IsShown() and W.objectTitle:GetText()==DFUI.L("概览") and W.objectTitle.fontSize>=14)
     checkDrop(base.titleFrame)
     local originalScreen=DFUI.GetScreenSizeFor
     DFUI.GetScreenSizeFor=function() return 480,510 end
@@ -4466,7 +4475,7 @@ local function workspaceTests()
     W:Open("玩家")
     local noteRow=W.rows[scale.id]
     fire(noteRow.expand,"OnClick")
-    assert(noteRow.expanded and noteRow.hint:GetText()==scale.note)
+    assert(noteRow.expanded and noteRow.hint:GetText()==S:Detail(scale))
     scale.note=originalNote
     W:Refresh()
     assert(noteRow.expand.hidden)
@@ -4510,7 +4519,7 @@ do
     W:Open("档案")
     local panel=base.scrollChildren[3]
     local p=panel.profile
-    assert(p.expedition.text:GetText()=="巨龙远征")
+    assert(p.expedition.text:GetText()==DFUI.L("巨龙远征"))
     fire(p.expedition,"OnClick")
     assert(W.modal:IsShown() and not DFUI_PROFILES["巨龙远征"])
     W:Escape()
@@ -4573,7 +4582,7 @@ do
     DFUI.tempDB.Loot.scale=original==1 and 1.1 or 1
     fire(f.apply,"OnClick")
     fire(W.modal.yes,"OnClick")
-    assert(string.find(f.status:GetText(),"已变化") and DFUI.tempDB.Loot.scale~=original)
+    assert(string.find(f.status:GetText(),DFUI.L("设置已变化，请重新预览"),1,true) and DFUI.tempDB.Loot.scale~=original)
     DFUI.tempDB.Loot.scale=original
     fire(f.back,"OnClick")
     assert(not f.plan and not W.sheet and W.current.name=="档案")
@@ -4700,7 +4709,7 @@ local function gameMenuTests()
         local f=frames[i]
         if f.parent==m and f.kind=="Button" then
             if f.text:GetText()=="" then close=f else table.insert(entries,f) end
-        elseif f:GetText()=="游戏菜单" then title=f
+        elseif f:GetText()==DFUI.L("游戏菜单") then title=f
         elseif f.parent==m and f.allPointsTarget==m then fill=f
         elseif f.parent==m and f.path and string.find(f.path,"\\thumb",1,true) then
             assert(f.drawLayer=="OVERLAY")
@@ -4732,7 +4741,7 @@ local function gameMenuTests()
         local gap=(i==1 and 43 or (i==5 or i==6 or i==9) and 20 or 4)
         assert(b.anchor=="TOP" and b.x==0 and -b.y==bottom+gap and b.w==149 and b.h==25)
         bottom=-b.y+b.h
-        assert(b.text:GetText()==labels[i] and b.text.fontSize>=11 and b.text.fontSize<=18)
+        assert(b.text:GetText()==DFUI.L(labels[i]) and b.text.fontSize>=11 and b.text.fontSize<=18)
         assert(b.text.rgb[2]==.82 and b.text.shadowY==-1 and b.text.flags=="")
         fire(b,"OnEnter") assert(b.text.rgb[2]==DFUI.Typography.style.button.hover[2] and b.text.rgb[3]==DFUI.Typography.style.button.hover[3])
         fire(b,"OnMouseDown") assert(b.text.y==-1 and b.dfHighlight:GetAlpha()==.15)

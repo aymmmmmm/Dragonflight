@@ -41,11 +41,11 @@ do
     ReloadUI=function() count=count+1 end
     UnitAffectingCombat=function() return true end
     local b=W.bar[3]
-    assert(b:IsShown() and b.text:GetText()=="重载界面")
+    assert(b:IsShown() and (b.text.dfFullCaption or b.text:GetText())==DFUI.Presets.L("重载界面"))
     W.pending["Chat.enabled"]=true
     W:ReloadStatus()
-    assert(b:IsShown() and b.text:GetText()=="重载界面")
-    assert(W.bar[2].text:GetText()=="查看待重载" and W.bar[1].text:GetText()=="档案")
+    assert(b:IsShown() and (b.text.dfFullCaption or b.text:GetText())==DFUI.Presets.L("重载界面"))
+    assert((W.bar[2].text.dfFullCaption or W.bar[2].text:GetText())==DFUI.Presets.L("查看待重载") and W.bar[1].text:GetText()==DFUI.Presets.L("档案"))
     W.pending["Chat.enabled"]=nil
     W:ReloadStatus()
     click(b)
@@ -64,7 +64,7 @@ fire(S.edit,"OnEditFocusGained")
 assert(S.edit.glass.rgb[1]==1 and S.edit.clearButton:IsShown())
 fire(S.edit,"OnEditFocusLost")
 assert(S.edit.glass.rgb[1]==.6 and not S.edit.clearButton:IsShown())
-assert(base.dragonText:GetText()=="DFUI 选项" and W.placeholder:GetText()=="搜索")
+assert(base.dragonText:GetText()==DFUI.Presets.L("DFUI 选项") and W.placeholder:GetText()==DFUI.Presets.L("搜索"))
 for _,fill in ipairs({base.titleFill,base.leftTex}) do
     local c=assert(fill.rgb)
     assert(c[1]==32/255 and c[2]==29/255 and c[3]==30/255 and c[4]==.86)
@@ -103,7 +103,7 @@ end
 for _,b in ipairs({W.editor,W.originalSize,A.resize,W.closeBtn}) do
     assert(string.find(b.dfFace.path,"button$"))
 end
-assert(W.bar[3].text:GetText()=="重载界面")
+assert(W.bar[3].text:GetText()==DFUI.Presets.L("重载界面"))
 for i=1,3 do
     local b=W.bar[i]
     assert(b.h==32 and b.y-b.h/2==W.closeBtn.y-W.closeBtn.h/2)
@@ -133,14 +133,28 @@ end
 do
     local c=DFUI.Tweaks.Clone(P.active.config)
     local previous=row.label:GetFont()
+    local enhanced=SUPERWOW_VERSION
+    local field=assert(S.entries["full.nameplates.ccombatthreat"]).field
+    local hint=P:CreateSettingsRow(CreateFrame("Frame"),field)
     for _,lang in ipairs({"zhTW","ruRU","koKR"}) do
         c.settingsLanguage=lang
         row:Sync(c)
         assert(row.fullLabel==DFUI.PlateSettings:Label(lang,r.field.def))
+        SUPERWOW_VERSION=nil
+        hint:Sync(c)
+        local label=DFUI.PlateSettings:Label(lang,field.def)
         if lang~=GetLocale() then
             assert(row.label:GetFont()==DFUI:GetInfoOrCons("font").."PlateLabels.ttf")
+            assert(hint.label:GetFont()==row.label:GetFont() and hint.fullLabel==label.." (SuperWoW)")
+        else
+            assert(hint.fullLabel==label.." · SuperWoW")
         end
+        SUPERWOW_VERSION="1"
+        hint:Sync(c)
+        assert(hint.fullLabel==label)
     end
+    SUPERWOW_VERSION=enhanced
+    hint:Hide()
     row:Sync(P.active.config)
     assert(row.label:GetFont()==previous)
 end

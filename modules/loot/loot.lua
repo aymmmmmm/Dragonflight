@@ -667,7 +667,7 @@ DFUI:NewMod("Loot", 1, function()
         -- 标题：物品
         lootFrame.title = lootFrame:CreateFontString(nil, "OVERLAY")
         DFUI.StylePanelTitle(lootFrame, lootFrame.title)
-        lootFrame.title:SetText("物品")
+        lootFrame.title:SetText(DFUI.L("物品"))
 
         -- 红色 X 关闭按钮
         local closeBtn = DFUI.CreateRedButton(lootFrame, "close", function()
@@ -720,7 +720,12 @@ DFUI:NewMod("Loot", 1, function()
     -- Module entry point
     ---------------------------------------------------------------------------
     local f = CreateFrame("Frame")
-    f:RegisterEvent("PLAYER_LOGIN")            -- roll/anchor 在 LOGIN 建，早于 frames 的 PEW handler → 稳定接入移动系统
+    -- Roll anchors must be ready before the first world entry.
+    if DFUI.loginQueue then
+        if DFUI.InitLootRoll then DFUI:RunLogin(DFUI.InitLootRoll) end
+    else
+        f:RegisterEvent("PLAYER_LOGIN")
+    end
     f:RegisterEvent("PLAYER_ENTERING_WORLD")   -- 主 loot 面板保持 PEW
     f:SetScript("OnEvent", function()
         if event == "PLAYER_LOGIN" then

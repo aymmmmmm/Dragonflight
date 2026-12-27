@@ -131,7 +131,7 @@ function C:Click(link,text)
         ItemRefTooltip:SetOwner(UIParent,"ANCHOR_PRESERVE")
         ItemRefTooltip:ClearLines()
         ItemRefTooltip:AddLine(title,1,.83,0)
-        ItemRefTooltip:AddDoubleLine("任务 ID",id)
+        ItemRefTooltip:AddDoubleLine(DFUI.L("任务 ID"),id)
         ItemRefTooltip:Show()
         return true
     end

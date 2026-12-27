@@ -92,11 +92,11 @@ local function install(tip,key,resolve)
         local name=t:GetName()
         for i=1,t:NumLines() do
             local line=_G[name.."TextLeft"..i]
-            if line and line:GetText()=="商人收购价" then return end
+            if line and line:GetText()==DFUI.L("商人收购价") then return end
         end
-        t:AddDoubleLine("商人收购价",DFUI.Inventory:VendorMoney(value),.75,.82,.91,1,.84,.36)
+        t:AddDoubleLine(DFUI.L("商人收购价"),DFUI.Inventory:VendorMoney(value),.75,.82,.91,1,.84,.36)
         if type(count)=="number" and count>1 then
-            t:AddDoubleLine("整组 × "..count,DFUI.Inventory:VendorMoney(value*count),.75,.82,.91,1,.84,.36)
+            t:AddDoubleLine(DFUI.L("整组").." × "..count,DFUI.Inventory:VendorMoney(value*count),.75,.82,.91,1,.84,.36)
         end
         if t:IsShown() then t:Show() end
     end)

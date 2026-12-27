@@ -27,7 +27,7 @@ function I:Book(book,host)
         for _,a in ipairs(actions) do lookup[a.button]=a end
     end
     local skin, style = DFUI.gui.SettingsSkin, DFUI.Typography
-    local bind=DFUI.tools.CreateButton(host,"快捷绑定",102,26,true,style.gold)
+    local bind=DFUI.tools.CreateButton(host,DFUI.L("快捷绑定"),102,26,true,style.gold)
     bind:SetPoint("BOTTOMLEFT",host,"BOTTOMLEFT",95,28)
     skin.Button(bind,false)
     bind:SetScript("OnClick",function()
@@ -35,7 +35,7 @@ function I:Book(book,host)
         I:Open("binding")
     end)
     book.quickBind=bind
-    local lock=CreatePanelCheckbox(host,"锁定动作条",style.style.check.size/book:GetScale())
+    local lock=CreatePanelCheckbox(host,DFUI.L("锁定动作条"),style.style.check.size/book:GetScale())
     lock:SetPoint("BOTTOMLEFT",host,"BOTTOMLEFT",207,31)
     skin.Checkbox(lock)
     DFUI.tools.CheckboxArea(lock,4,76,3)
@@ -93,7 +93,7 @@ function I:Book(book,host)
     function book:BindAction(btn,quiet)
         local list=matches(btn)
         if not list[1] then
-            if not quiet then I:Say("请先把这个等级的技能拖到动作条上。") end
+            if not quiet then I:Say(DFUI.L("请先把这个等级的技能拖到动作条上。")) end
             return
         end
         if list[2] then I:Open("binding",nil,list) else I:Open("binding",list[1].button) end
@@ -103,7 +103,7 @@ function I:Book(book,host)
         clear() index() resetReverse()
         drag=true
         worker.outside=nil
-        hint:SetText("拖到动作条上，按 Esc 取消")
+        hint:SetText(DFUI.L("拖到动作条上，按 Esc 取消"))
         hint:SetTextColor(style.Color("alert"))
         status:Show()
         for _,a in ipairs(actions) do
@@ -112,7 +112,7 @@ function I:Book(book,host)
     end
     function book:PickupAction(btn)
         if locked() and not IsShiftKeyDown() then
-            I:Say("动作条已锁定，按住 Shift 拖动。") return
+            I:Say(DFUI.L("动作条已锁定，按住 Shift 拖动。")) return
         end
         PickupSpell(btn.spellIndex,btn.bookType)
         if not CursorHasSpell or not CursorHasSpell() or btn.bookType==BOOKTYPE_PET then return end
@@ -167,11 +167,11 @@ function I:Book(book,host)
                 mark(a,color,true)
                 hint:SetTextColor(unpack(name and style.orange or style.green))
                 if name then
-                    hint:SetText("松开将替换「"..DFUI.TruncateToWidth(name,283,hint).."」")
-                else hint:SetText(a.label.."  ·  松开放入技能") end
+                    hint:SetText(string.format(DFUI.L("松开将替换「%s」"),DFUI.TruncateToWidth(name,math.max(20,340-DFUI.MeasureWidth(string.format(DFUI.L("松开将替换「%s」"),""),hint)),hint)))
+                else hint:SetText(a.label.."  ·  "..DFUI.L("松开放入技能")) end
             else
                 hint:SetTextColor(style.Color("alert"))
-                hint:SetText("这里不是动作格，请拖到动作条或按 Esc 取消")
+                hint:SetText(DFUI.L("这里不是动作格，请拖到动作条或按 Esc 取消"))
             end
             return
         end
@@ -195,26 +195,26 @@ local TEX = DFUI:GetInfoOrCons("tex")
 
 -- 文案集中表（未来迁移到 locales/ 时按此 key 移植）
 local L = {
-    TITLE = "法术书",
-    PASSIVE = "被动",
-    RACIAL = "种族技能",
-    PET = "宠物",
-    SHOW_PASSIVE = "显示被动技能",
-    SHOW_RANKS = "显示法术等级",
-    MOUNT = "坐骑",
-    COMPANION = "小伙伴",
-    TOY = "玩具",
+    TITLE = DFUI.L("法术书"),
+    PASSIVE = DFUI.L("被动"),
+    RACIAL = DFUI.L("种族技能"),
+    PET = DFUI.L("宠物"),
+    SHOW_PASSIVE = DFUI.L("显示被动技能"),
+    SHOW_RANKS = DFUI.L("显示法术等级"),
+    MOUNT = DFUI.L("坐骑"),
+    COMPANION = DFUI.L("小伙伴"),
+    TOY = DFUI.L("玩具"),
     ERR_PREFIX = "|cFFFF8800[DFUI 法术书]|r",
     ERR_PREFIX_RED = "|cFFFF0000[DFUI 法术书]|r",
     ERR_NO_RIGHT_TAB = " 服务端没有 %s SpellTab",
     ERR_RIGHT_TAB_FAIL = " 右侧 Tab 创建失败：",
-    PAGE_FMT = "第 %d / %d 页",
-    LEARN_AT_LEVEL = "未学 · 需%d级",
-    LEVEL_MET = "未学 · 等级已达标",
-    LEARN_AT_LEVEL_TALENT = "天赋 · 最早%d级",
-    NEXT_RANK_AT = "下一级需%d级",
-    NEXT_RANK_REQUIREMENT = "下一级需角色达到 %d 级",
-    REQUIRES_LEVEL = "需要等级 %d",
+    PAGE_FMT = DFUI.L("第 %d / %d 页"),
+    LEARN_AT_LEVEL = DFUI.L("未学 · 需%d级"),
+    LEVEL_MET = DFUI.L("未学 · 等级已达标"),
+    LEARN_AT_LEVEL_TALENT = DFUI.L("天赋 · 最早%d级"),
+    NEXT_RANK_AT = DFUI.L("下一级需%d级"),
+    NEXT_RANK_REQUIREMENT = DFUI.L("下一级需角色达到 %d 级"),
+    REQUIRES_LEVEL = DFUI.L("需要等级 %d"),
 }
 
 -- Turtle WoW Tab 名称清理
@@ -386,7 +386,7 @@ DFUI:NewMod("SpellBook", 5, function()
             else
                 filling="spells"
                 for _,btn in ipairs(spellbook.spellButtons) do btn:Hide() end
-                spellbook.pageText:SetText("正在加载…")
+                spellbook.pageText:SetText(DFUI.L("正在加载…"))
             end
             return
         end
@@ -674,19 +674,19 @@ DFUI:NewMod("SpellBook", 5, function()
         if spellbook.placed[id] or spellbook.placed[btn.bindingFallback] then
             local current = spellbook.currentActions
             if current and not current[id] and not current[btn.bindingFallback] then
-                return "已放在其他动作条分页或姿态栏"
+                return DFUI.L("已放在其他动作条分页或姿态栏")
             end
-            if not btn.keyText then return "未设置快捷键" end
+            if not btn.keyText then return DFUI.L("未设置快捷键") end
             return
         end
-        if spellbook.placed[name] then return "动作条上的技能等级未知" end
+        if spellbook.placed[name] then return DFUI.L("动作条上的技能等级未知") end
         local ranks = spellbook.placedRanks and spellbook.placedRanks[name]
-        if not ranks then return "拖动图标添加到动作条", true end
-        if ranks[2] then return "动作条上有其他等级的技能" end
+        if not ranks then return DFUI.L("拖动图标添加到动作条"), true end
+        if ranks[2] then return DFUI.L("动作条上有其他等级的技能") end
         local rank = string.sub(ranks[1], string.len(name)+2)
-        if tonumber(rank) then rank = rank .. " 级" end
+        if tonumber(rank) then rank = rank .. DFUI.L(" 级") end
         local keys = spellbook.actionKeys[ranks[1]]
-        return "动作条上是 " .. rank .. (keys and ("（" .. keys[1] .. "）") or "")
+        return DFUI.L("动作条上是").." " .. rank .. (keys and ("（" .. keys[1] .. "）") or "")
     end
 
     local function SpellHint(btn)
@@ -699,18 +699,18 @@ DFUI:NewMod("SpellBook", 5, function()
             -- 多个位置、双键都在快捷绑定面板中查看，悬停只给出常用按键。
             local keys = spellbook.actionKeys[btn.bindingID] or spellbook.actionKeys[btn.bindingFallback]
             if keys and (keys[3] or DFUI.MeasureWidth(key,style.face,style.dense/bookScale)>160) then key=keys[1] end
-            return "快捷键  " .. key
+            return DFUI.L("快捷键").."  " .. key
         end
-        if visible then return "Alt + 左键设置快捷键" end
+        if visible then return DFUI.L("Alt + 左键设置快捷键") end
         if btn.placementHint and not btn.canPlace and not btn.category then return btn.placementHint end
         if btn.sourceSpell and btn.sourceSpell.nextRankLevel then
             return string.format(L.NEXT_RANK_REQUIREMENT, btn.sourceSpell.nextRankLevel)
         end
         if btn.category then
-            if btn.bookType==BOOKTYPE_SPELL and not btn.isPassive then return btn.category .. " · 右键查看原页" end
+            if btn.bookType==BOOKTYPE_SPELL and not btn.isPassive then return btn.category .. " · "..DFUI.L("右键查看原页") end
             return btn.category
         end
-        if btn.canPlace and spellbook.PickupAction and locked() then return "按住 Shift 拖到动作条" end
+        if btn.canPlace and spellbook.PickupAction and locked() then return DFUI.L("按住 Shift 拖到动作条") end
         return btn.placementHint
     end
 
@@ -742,7 +742,7 @@ DFUI:NewMod("SpellBook", 5, function()
         if DFUI.MeasureWidth(text, btn.rank) <= COLUMN_SPACING - 70 then return text end
         local _, _, number = string.find(rank, "(%d+)%s*$")
         if number then
-            local short = number .. "级 · " .. string.gsub(tag, " ", "")
+            local short = number .. DFUI.L("级").." · " .. string.gsub(tag, " ", "")
             if DFUI.MeasureWidth(short, btn.rank) <= COLUMN_SPACING - 70 then return short end
         end
         return rank
@@ -787,7 +787,7 @@ DFUI:NewMod("SpellBook", 5, function()
         btn.placementHint, btn.canPlace = PlacementHint(btn)
         if NeedsBarHighlight(btn) then btn.activeRim:Show() else btn.activeRim:Hide() end
         if key then
-            local compact = string.gsub(string.gsub(key, "MOUSEWHEELUP", "滚上"), "MOUSEWHEELDOWN", "滚下")
+            local compact = string.gsub(string.gsub(key, "MOUSEWHEELUP", DFUI.L("滚上")), "MOUSEWHEELDOWN", DFUI.L("滚下"))
             btn.bindKey:SetText(DFUI.TruncateToWidth(compact, 49, btn.bindKey))
             btn.bindKey:Show()
         else
@@ -1046,15 +1046,17 @@ DFUI:NewMod("SpellBook", 5, function()
 
     local SQUARE_GLOW = "Interface\\Buttons\\ButtonHilight-Square"
 
-    local function PassiveSubtitle(spell)
+    local function PassiveSubtitle(spell,btn)
         local text = SubtitleRank(spell.rank)
         if text == "Racial Passive" or text == "Racial" then
-            text = L.RACIAL
-        elseif not text or text == "" or text == "Passive" or text == L.PASSIVE or text == "被动技能" then
+            local title=L.PASSIVE.." · "..L.RACIAL
+            if DFUI.MeasureWidth(title,btn.passive)>COLUMN_SPACING-70 then title=L.PASSIVE.."/"..L.RACIAL end
+            return title
+        elseif not text or text == "" or text == "Passive" or text == L.PASSIVE or text == "被动" or text == "被动技能" then
             text = spell.variant
         end
         if not text or text == "" or text == "Passive" or text == "被动技能" then return L.PASSIVE end
-        if string.find(text, L.PASSIVE, 1, true) or string.find(text, "Passive", 1, true) then return text end
+        if string.find(text,"被动",1,true) or string.find(text, L.PASSIVE, 1, true) or string.find(text, "Passive", 1, true) then return text end
         return L.PASSIVE .. " · " .. text
     end
 
@@ -1333,7 +1335,7 @@ DFUI:NewMod("SpellBook", 5, function()
         -- 只提示下一步。满足前置条件后，随天赋事件更新到下一项。
         function container:TalentHint()
             local data = self.talent
-            if not data or not data.talentTab then return "请在天赋面板查看学习条件" end
+            if not data or not data.talentTab then return DFUI.L("请在天赋面板查看学习条件") end
             local tab, index = data.talentTab, data.talentIndex
             local tree, _, gap = self:TalentCost()
             if GetTalentPrereqs then
@@ -1343,17 +1345,17 @@ DFUI:NewMod("SpellBook", 5, function()
                     if tier and column and (not complete or complete == 0) then
                         for i = 1, GetNumTalents(tab) do
                             local name, _, row, col = GetTalentInfo(tab, i)
-                            if row == tier and col == column and name then return "先将「" .. name .. "」加满" end
+                            if row == tier and col == column and name then return string.format(DFUI.L("先将「%s」加满"),name) end
                         end
-                        return "先加满第 " .. tier .. " 层第 " .. column .. " 列的天赋"
+                        return string.format(DFUI.L("先加满第 %d 层第 %d 列的天赋"),tier,column)
                     end
                 end
             end
-            if gap and gap > 0 then return "在「" .. (tree or "本系") .. "」再投入 " .. gap .. " 点" end
+            if gap and gap > 0 then return string.format(DFUI.L("在「%s」再投入 %d 点"),tree or DFUI.L("本系"),gap) end
             local free = UnitCharacterPoints and UnitCharacterPoints("player")
-            if free == 0 then return "还需 1 个天赋点" end
-            if not gap or not free or not GetTalentPrereqs then return "请在天赋面板查看学习条件" end
-            return "在「" .. (tree or "本系") .. "」天赋中学习"
+            if free == 0 then return DFUI.L("还需 1 个天赋点") end
+            if not gap or not free or not GetTalentPrereqs then return DFUI.L("请在天赋面板查看学习条件") end
+            return string.format(DFUI.L("在「%s」天赋中学习"),tree or DFUI.L("本系"))
         end
         function container:ShowTooltip()
             if not self.isUnlearned and (not self.spellIndex or not self.bookType) then return end
@@ -1372,13 +1374,13 @@ DFUI:NewMod("SpellBook", 5, function()
                 elseif container.talent then
                     hint = container:TalentHint()
                 else
-                    hint = "向职业训练师确认学习条件"
+                    hint = DFUI.L("向职业训练师确认学习条件")
                 end
             else
                 GameTooltip:SetSpell(container.spellIndex, container.bookType)
                 hint = SpellHint(container)
                 if SUPERWOW_VERSION and DFUI.Raid and DFUI.Raid.BindClick and not container.isPassive and container.bookType==BOOKTYPE_SPELL then
-                    GameTooltip:AddLine("/dfcast bind 设置团队点击施法",.53,.92,.98,1)
+                    GameTooltip:AddLine(DFUI.L("/dfcast bind 设置团队点击施法"),.53,.92,.98,1)
                 end
             end
             if hint then GameTooltip:AddLine(hint, .53, .92, .98, 1) end
@@ -1609,7 +1611,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 btn:UpdateFeedback(false)
                 UpdateAutocast(btn)
                 if spell.isPassive then
-                    btn.passive:SetText(DFUI.TruncateToWidth(PassiveSubtitle(spell), COLUMN_SPACING - 70, btn.passive))
+                    btn.passive:SetText(DFUI.TruncateToWidth(PassiveSubtitle(spell,btn), COLUMN_SPACING - 70, btn.passive))
                     btn.passive:Show()
                 else
                     btn.passive:Hide()
@@ -1626,11 +1628,11 @@ DFUI:NewMod("SpellBook", 5, function()
                 btn.rank:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 0, -3)
                 if spell.isUnlearned then
                     if not spell.levelReq or spell.levelReq <= 0 then
-                        btn.rank:SetText("未学习")
+                        btn.rank:SetText(DFUI.L("未学习"))
                     elseif spell.isTalent then
                         local _, _, gap = btn:TalentCost()
                         if gap and gap > 0 and playerLevel and playerLevel >= spell.levelReq then
-                            btn.rank:SetText("本系还需投入" .. gap .. "点")
+                            btn.rank:SetText(string.format(DFUI.L("本系还需投入%d点"),gap))
                         else
                             btn.rank:SetText(string.format(L.LEARN_AT_LEVEL_TALENT, spell.levelReq))
                         end
@@ -1963,9 +1965,9 @@ DFUI:NewMod("SpellBook", 5, function()
     local hint, clear = DFUI.StylePanelSearch(search, bookSize("input"))
 
     search:SetScript("OnEnter", function()
-        DFUI.tools.ShowPanelTip(this, "ANCHOR_RIGHT", "搜索技能",
-            "默认按名称搜索。", "在“筛选”中勾选“同时搜索技能说明”可查找已学技能的效果。",
-            "未学技能来自已访问的职业训练师及天赋树，可能不完整。")
+        DFUI.tools.ShowPanelTip(this, "ANCHOR_RIGHT", DFUI.L("搜索技能"),
+            DFUI.L("默认按名称搜索。"), DFUI.L("在“筛选”中勾选“同时搜索技能说明”可查找已学技能的效果。"),
+            DFUI.L("未学技能来自已访问的职业训练师及天赋树，可能不完整。"))
     end)
     search:SetScript("OnLeave", DFUI.tools.LeavePanelTip)
     search:SetScript("OnHide", DFUI.tools.LeavePanelTip)
@@ -1983,8 +1985,8 @@ DFUI:NewMod("SpellBook", 5, function()
             label:SetText(text)
             return label
         end
-        heading("技能显示", -12)
-        local scope = heading("搜索范围", -121)
+        heading(DFUI.L("技能显示"), -12)
+        local scope = heading(DFUI.L("搜索范围"), -121)
         local divider = menu:CreateTexture(nil, "BORDER")
         divider:SetTexture("Interface\\Buttons\\WHITE8X8")
         divider:SetVertexColor(0.76, 0.61, 0.37, 0.38)
@@ -2008,29 +2010,29 @@ DFUI:NewMod("SpellBook", 5, function()
             end)
             return cb
         end
-        local passive = option(L.SHOW_PASSIVE, -33, "显示不需要主动施放的技能。", function()
+        local passive = option(L.SHOW_PASSIVE, -33, DFUI.L("显示不需要主动施放的技能。"), function()
             filterShowPassive = not filterShowPassive
             DFUI:SetTempDB("SpellBook", "showPassive", filterShowPassive)
             spellbook.currentPage = 1
             return filterShowPassive
         end)
-        local ranks = option(L.SHOW_RANKS, -59, "展开同名法术的所有等级。关闭后只显示最高等级。", function()
+        local ranks = option(L.SHOW_RANKS, -59, DFUI.L("展开同名法术的所有等级。关闭后只显示最高等级。"), function()
             filterShowRanks = not filterShowRanks
             DFUI:SetTempDB("SpellBook", "showRanks", filterShowRanks)
             spellbook.currentPage = 1
             return filterShowRanks
         end)
-        local missing = option("未放入动作条", -85,
-            "只显示尚未放入动作条的主动技能。", function()
+        local missing = option(DFUI.L("未放入动作条"), -85,
+            DFUI.L("只显示尚未放入动作条的主动技能。"), function()
             spellbook.unplaced = not spellbook.unplaced
             spellbook.currentPage = 1
             if not spellbook.unplaced and spellbook.query == "" then
                 spellbook.currentPage = spellbook.pages[spellbook.tabNames[spellbook.selectedTabIndex]] or 1
             end
             return spellbook.unplaced
-        end, "检查主动作条所有分页、姿态栏和附加动作条。", "已放入的技能即使未设置快捷键也会排除。不检查宏内的技能。")
-        local desc = option("同时搜索技能说明", -142,
-            "搜索时也匹配已学技能的提示文字。例如，输入“减速”可以找到说明中含有“减速”的技能。", function()
+        end, DFUI.L("检查主动作条所有分页、姿态栏和附加动作条。"), DFUI.L("已放入的技能即使未设置快捷键也会排除。不检查宏内的技能。"))
+        local desc = option(DFUI.L("同时搜索技能说明"), -142,
+            DFUI.L("搜索时也匹配已学技能的提示文字。例如，输入“减速”可以找到说明中含有“减速”的技能。"), function()
             spellbook.includeDescription = not spellbook.includeDescription
             if spellbook.query ~= "" then
                 spellbook.cachedQuery = nil
@@ -2050,7 +2052,7 @@ DFUI:NewMod("SpellBook", 5, function()
         resetGlow:SetBlendMode("ADD")
         resetGlow:SetAlpha(0.4)
         reset:SetScript("OnEnter", function()
-            DFUI.tools.ShowPanelTip(reset, "ANCHOR_RIGHT", "恢复默认筛选", "保留当前搜索词。")
+            DFUI.tools.ShowPanelTip(reset, "ANCHOR_RIGHT", DFUI.L("恢复默认筛选"), "保留当前搜索词。")
         end)
         reset:SetScript("OnLeave", leave)
         reset:SetScript("OnHide", leave)
@@ -2065,7 +2067,7 @@ DFUI:NewMod("SpellBook", 5, function()
         spellbook.filterReset = reset
 
         toggle:SetScript("OnEnter", function()
-            DFUI.tools.ShowPanelTip(toggle, "ANCHOR_RIGHT", "技能筛选", "调整技能显示和搜索范围。")
+            DFUI.tools.ShowPanelTip(toggle, "ANCHOR_RIGHT", DFUI.L("技能筛选"), "调整技能显示和搜索范围。")
         end)
         function cover:BeforeOpen()
             search:ClearFocus()
@@ -2093,9 +2095,9 @@ DFUI:NewMod("SpellBook", 5, function()
                 previousWidth = width
             end
             local pet = spellbook.bookType == BOOKTYPE_PET
-            if not wide then hint:SetText(pet and "搜索宠物" or "搜索法术")
-            elseif spellbook.includeDescription then hint:SetText(pet and "搜索宠物技能及说明" or "搜索全部分类及技能说明")
-            else hint:SetText(pet and "搜索宠物技能" or "搜索全部分类") end
+            if not wide then hint:SetText(pet and DFUI.L("搜索宠物") or "搜索法术")
+            elseif spellbook.includeDescription then hint:SetText(pet and DFUI.L("搜索宠物技能及说明") or DFUI.L("搜索全部分类及技能说明"))
+            else hint:SetText(pet and DFUI.L("搜索宠物技能") or DFUI.L("搜索全部分类")) end
         end
         HookScript(search, "OnEditFocusGained", function() focused = true; LayoutHeader() end)
         HookScript(search, "OnEditFocusLost", function() focused = nil; LayoutHeader() end)
@@ -2136,14 +2138,14 @@ DFUI:NewMod("SpellBook", 5, function()
         if self.query == "" then hint:Show(); clear:Hide() else hint:Hide(); clear:Show() end
         if count == 0 and (self.query ~= "" or (not pet and self.unplaced) or not filterShowPassive) then
             if self.descriptionWorker:IsShown() then
-                empty:Display("正在搜索技能说明…")
+                empty:Display(DFUI.L("正在搜索技能说明…"))
             elseif self.query ~= "" then
-                empty:Display(pet and "没有匹配的宠物技能" or "没有匹配的技能",
-                    "点搜索框内的 × 清空关键词，保留筛选。")
+                empty:Display(pet and DFUI.L("没有匹配的宠物技能") or DFUI.L("没有匹配的技能"),
+                    DFUI.L("点搜索框内的 × 清空关键词，保留筛选。"))
             elseif not pet and self.unplaced then
-                empty:Display("没有符合条件的主动技能", "打开“筛选”，取消“未放入动作条”。")
+                empty:Display(DFUI.L("没有符合条件的主动技能"), DFUI.L("打开“筛选”，取消“未放入动作条”。"))
             else
-                empty:Display("当前筛选下没有技能", "打开“筛选”，勾选“显示被动技能”。")
+                empty:Display(DFUI.L("当前筛选下没有技能"), DFUI.L("打开“筛选”，勾选“显示被动技能”。"))
             end
             pageText:Hide()
         else

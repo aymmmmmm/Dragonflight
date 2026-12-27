@@ -131,6 +131,8 @@ local function tick(ev,unit)
     checker:GetScript("OnUpdate")()
 end
 local function find(t,text)
+    local _,_,n,k=string.find(text,"^([+-]%d+%.?%d*%%?) (.*)$")
+    text=n and n.." "..DFUI.L(k) or DFUI.L(text)
     for _,l in ipairs(t.lines) do if l[1]==text then return l end end
 end
 local function has(t,text)
@@ -145,9 +147,9 @@ end
 local x,y,z=g:SetBagItem(0,1)
 assert(x==7 and y==nil and z==9)
 tick()
-assert(a.compareLabel.text:GetText()=="已装备 · 戒指 1" and b.compareLabel.text:GetText()=="已装备 · 戒指 2")
+assert(a.compareLabel.text:GetText()==DFUI.L("已装备").." · "..DFUI.L("戒指").." 1" and b.compareLabel.text:GetText()==DFUI.L("已装备").." · "..DFUI.L("戒指").." 2")
 assert(a.compareLabel.bg.texture==C.texture and a.lines[1][1]=="星辉指环")
-has(a,"替换戒指 1 后")
+has(a,string.format(DFUI.L("替换%s 后"),DFUI.L("戒指").." 1"))
 assert(has(a,"+4 智力")[3]>.9 and has(b,"-2 智力")[2]==1)
 has(a,"+2 耐力") has(b,"+3 耐力")
 assert(not find(g,"商人收购价"))
@@ -172,7 +174,7 @@ refreshBag(40)
 g.left,g.top=845,765 tick()
 assert(a.point[1]=="TOPRIGHT" and a.point[5]<0 and scans==reads)
 g.left,g.top,g.width=212,144,600 tick()
-assert(not b:IsShown() and a.compareLabel.text:GetText()=="装备对比")
+assert(not b:IsShown() and a.compareLabel.text:GetText()==DFUI.L("装备对比"))
 has(a,"+4 智力") has(a,"-2 智力")
 assert(a.dfCompareRule1.shown and a.dfCompareRule2.shown and not b.compareLabel.shown)
 g.left,g.width,g.top=72,880,570 tick()
@@ -183,7 +185,7 @@ g.scale,a.scale,b.scale=1.25,1.2,1.2 tick()
 assert(a.point[5]<0 and b.point[4]>a.point[4] and scans==reads)
 g.scale,a.scale,b.scale=1,1,1 tick()
 worn[11]=enchanted tick()
-assert(a.lines[a:NumLines()-1][1]=="替换戒指 1 后") -- +4 is still printed on the item's own enchant line.
+assert(a.lines[a:NumLines()-1][1]==string.format(DFUI.L("替换%s 后"),DFUI.L("戒指").." 1")) -- +4 is still printed on the item's own enchant line.
 has(a,"+2 耐力")
 assert(C:Read(enchanted).values.int==12 and C:Read(fallback).values.int==12)
 worn[11]=nil pending=11 tick("UNIT_INVENTORY_CHANGED","player")
@@ -191,7 +193,7 @@ assert(not a:IsShown() and not find(b,"+3 耐力"))
 pending=nil tick()
 has(a,"填入空槽") has(a,"+12 智力") has(b,"+3 耐力")
 worn[11],worn[12]=r1,nil tick("UNIT_INVENTORY_CHANGED","player")
-assert(a.compareLabel.text:GetText()=="空槽 · 戒指 2")
+assert(a.compareLabel.text:GetText()==DFUI.L("空槽").." · "..DFUI.L("戒指").." 2")
 show(unique) has(a,"唯一装备冲突")
 worn[12]=r2
 show(r1) has(a,"已比较属性无变化")
@@ -202,10 +204,10 @@ assert(b.lines[1][1]=="盾牌" and not find(b,"+2 力量"))
 worn[16],worn[17]=staff,nil
 show(main)
 has(a,"仅换主手，副手留空") has(a,"-8 力量")
-C:Cycle() has(a,"-2 力量") assert(b.compareLabel.text:GetText()=="若同时装备 · 副手")
+C:Cycle() has(a,"-2 力量") assert(b.compareLabel.text:GetText()==DFUI.L("若同时装备").." · "..DFUI.L("副手"))
 C:Cycle() has(a,"-8 力量") assert(not b:IsShown())
 show(shield) has(a,"需搭配主手")
-C:Cycle() has(a,"-2 力量") assert(b.compareLabel.text:GetText()=="若同时装备 · 主手")
+C:Cycle() has(a,"-2 力量") assert(b.compareLabel.text:GetText()==DFUI.L("若同时装备").." · "..DFUI.L("主手"))
 worn[16],worn[17]=main,off
 show(main) has(b,"+3 力量")
 worn[17]=shield tick("UNIT_INVENTORY_CHANGED","player") assert(not b:IsShown())
@@ -303,7 +305,7 @@ log("PASS: 40 ring and 100 trinket bag refreshes without hide, refill or rescan,
 local long=item(16,"FINGER","长套装",stat(8,int),"Set (2/8)")
 for i=1,55 do table.insert(items[long].rows,"Set: +7 Spirit") end
 worn[11]=long show(ring)
-assert(a.compareLabel.text:GetText()=="装备对比" and not b.shown)
+assert(a.compareLabel.text:GetText()==DFUI.L("装备对比") and not b.shown)
 has(a,"+4 智力") assert(not find(a,"-7 精神"))
 worn[11]=r1
 local failed=item(17,"HEAD","加载中")
@@ -346,8 +348,9 @@ assert(P:Tooltip(3)=="始终对比")
 local texts,labels={},0
 for i=1,P.nf do texts[P.texts[i]:GetText()]=true end
 for i=1,P.nt do if P.textures[i].texture==C.texture then labels=labels+1 end end
-assert(labels==2 and texts["已装备 · 戒指 2"] and texts["月影指环"])
-assert(texts["+4 智力"] and texts["-2 智力"] and texts["+3 耐力"] and texts["+2 耐力"])
+local intelligence,stamina=DFUI.L("智力"),DFUI.L("耐力")
+assert(labels==2 and texts[DFUI.L("已装备").." · "..DFUI.L("戒指").." 2"] and texts[DFUI.L("月影指环")])
+assert(texts["+4 "..intelligence] and texts["-2 "..intelligence] and texts["+3 "..stamina] and texts["+2 "..stamina])
 P.nt,P.nf=0,0
 db.ItemCompare.showDelta=false
 db.ItemCompare.alwaysCompare=false

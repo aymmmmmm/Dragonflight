@@ -223,8 +223,8 @@ count(row.needBtn,"")
 chat("Grace needs "..link(407))
 for _,b in ipairs({row.needBtn,row.greedBtn,row.passBtn,DFUIRollFrame2.needBtn}) do count(b,"?") end
 hover(row.needBtn)
-assert(string.find(tip.notes[2],"无法区分",1,true) and not tip.notes[3])
-assert(string.find(history()[2],"无法区分",1,true))
+assert(string.find(tip.notes[2],DFUI.L("同物品多轮投骰，无法区分选择人数。"),1,true) and not tip.notes[3])
+assert(string.find(history()[2],DFUI.L("同物品多轮投骰，无法区分"),1,true))
 rolls:Reset()
 for id=411,422 do start(id) start(id) rolls:Cancel(id) end
 list=history()

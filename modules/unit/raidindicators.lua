@@ -648,6 +648,6 @@ function R:Predict(lib,ensure)
                 if b.status then b.state:Show() end
             end
         end
-        b.incoming:SetText(res and "复活中" or mode~="仅条" and amount>0 and "+"..math.floor(amount) or "")
+        b.incoming:SetText(res and DFUI.L("复活中") or mode~="仅条" and amount>0 and "+"..math.floor(amount) or "")
     end
 end

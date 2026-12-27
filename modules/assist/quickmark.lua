@@ -137,7 +137,7 @@ local function QM_CreateMenu()
     -- Title
     local title = DFUI.Typography.Apply(qmMenu:CreateFontString(nil, "OVERLAY"), "groupTitle")
     title:SetPoint("BOTTOM", qmMenu, "BOTTOM", 0, 6)
-    title:SetText("快速标记")
+    title:SetText(DFUI.L("快速标记"))
     qmMenu.titleText = title
 
     -- 8 marker buttons arranged in a circle (clockwise from top)
@@ -178,8 +178,8 @@ local function QM_CreateMenu()
             qmHover=this
             QM_Refresh()
             GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(QM_NAMES[this.markerIdx] or "标记", 1, 0.82, 0)
-            GameTooltip:AddLine("点击设置标记", 0.7, 0.7, 0.7)
+            GameTooltip:AddLine(DFUI.L(QM_NAMES[this.markerIdx]) or DFUI.L("标记"), 1, 0.82, 0)
+            GameTooltip:AddLine(DFUI.L("点击设置标记"), 0.7, 0.7, 0.7)
             GameTooltip:Show()
         end)
 
@@ -214,7 +214,7 @@ local function QM_CreateMenu()
         qmHover=this
         QM_Refresh()
         GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("清除标记", 1, 0.4, 0.4)
+        GameTooltip:AddLine(DFUI.L("清除标记"), 1, 0.4, 0.4)
         GameTooltip:Show()
     end)
     qmCenterBtn:SetScript("OnLeave", QM_Leave)

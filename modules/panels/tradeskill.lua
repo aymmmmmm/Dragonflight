@@ -415,8 +415,8 @@ DFUI:NewMod("TradeSkill", 5, function()
     DFUI.StylePanelTitle(panel, title, panel:GetScale(), {centerY=11})
     panel.tabStyle = "system"
     panel.tabInset = 22
-    title:SetText("专业技能")
-    panel.recipeHelp=DFUI.tools.HelpButton(panel,"专业技能","右键打开收藏和追踪菜单。Shift 点击配方可追踪，Shift 点击材料可查找来源配方。聊天框打开时优先插入链接。","page")
+    title:SetText(DFUI.L("专业技能"))
+    panel.recipeHelp=DFUI.tools.HelpButton(panel,DFUI.L("专业技能"),DFUI.L("右键打开收藏和追踪菜单。Shift 点击配方可追踪，Shift 点击材料可查找来源配方。聊天框打开时优先插入链接。"),"page")
     panel.recipeHelp:SetPoint("TOPLEFT",panel,"TOPLEFT",57,-1)
 
     DFUI.CreateRedButton(panel, "close", function() panel:Hide() end, panel)
@@ -481,7 +481,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     collapseAllLabel:SetPoint("LEFT", collapseAllBtn, "LEFT", 10, 0)
     collapseAllLabel:SetPoint("RIGHT", collapseAllBtn, "RIGHT", -26, 0)
     collapseAllLabel:SetJustifyH("LEFT")
-    collapseAllLabel:SetText("全部")
+    collapseAllLabel:SetText(DFUI.L("全部"))
 
     -- 配方按钮工厂
     local function CreateRecipeButton(parent)
@@ -697,7 +697,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- reagentLabel (retail Reagents container Label, OUTLINE 保浮在背景画上可读)
     local reagentLabel = detailFrame:CreateFontString(nil, "OVERLAY")
     applyRole(reagentLabel, "groupTitle")
-    reagentLabel:SetText("材料")
+    reagentLabel:SetText(DFUI.L("材料"))
     local reagentRule = detailFrame:CreateTexture(nil, "BACKGROUND")
     reagentRule:SetTexture("Interface\\Buttons\\WHITE8X8")
     reagentRule:SetPoint("LEFT", reagentLabel, "RIGHT", 10, 0)
@@ -794,10 +794,10 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- ============================================================
     -- 7. 底部操作区：复用公共红金按钮，保留各专业的操作和数量逻辑。
     -- ============================================================
-    local createBtn = DFUI.CreateActionButton(panel.recipeHost, 130, "制作", nil, nil, LAYOUT.PANEL_SCALE)
+    local createBtn = DFUI.CreateActionButton(panel.recipeHost, 130, DFUI.L("制作"), nil, nil, LAYOUT.PANEL_SCALE)
     createBtn:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -20, 8)
 
-    local cancelBtn = DFUI.CreateActionButton(panel.recipeHost, 100, "取消", nil, nil, LAYOUT.PANEL_SCALE)
+    local cancelBtn = DFUI.CreateActionButton(panel.recipeHost, 100, DFUI.L("取消"), nil, nil, LAYOUT.PANEL_SCALE)
     cancelBtn:SetPoint("RIGHT", createBtn, "LEFT", -14, 0)
 
     -- 训练点数显示（仅宠物训练模式，在取消按钮左侧）
@@ -806,7 +806,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     trainingPointsText:SetPoint("RIGHT", cancelBtn, "LEFT", -12, 0)
     trainingPointsText:Hide()
 
-    local createAllBtn = DFUI.CreateActionButton(panel.recipeHost, 110, "全部", nil, nil, LAYOUT.PANEL_SCALE)
+    local createAllBtn = DFUI.CreateActionButton(panel.recipeHost, 110, DFUI.L("全部"), nil, nil, LAYOUT.PANEL_SCALE)
     createAllBtn:SetPoint("RIGHT", cancelBtn, "LEFT", -14, 0)
 
     local incrementBtn = DFUI.CreateActionButton(panel.recipeHost, 26, "+", nil, nil, LAYOUT.PANEL_SCALE)
@@ -849,7 +849,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     searchBox:SetAutoFocus(false)
     searchBox:SetFrameLevel(searchBg:GetFrameLevel() + 1)
     local searchPlaceholder = DFUI.StylePanelSearch(searchBox, panelSize("input"))
-    searchPlaceholder:SetText("搜索配方...")
+    searchPlaceholder:SetText(DFUI.L("搜索配方..."))
 
 
     -- ============================================================
@@ -1010,7 +1010,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                     subName=sub, isHeader=kind=="header"}
                 if not item.isHeader then
                     item.key = name .. "\001" .. sub
-                    item.searchName = string.lower(name .. " " .. sub .. " " .. string.gsub(sub, "^Rank ", "等级 "))
+                    item.searchName = string.lower(name.." "..sub.." "..string.gsub(sub,"^Rank ","等级 ").." "..string.gsub(sub,"^Rank ",DFUI.L("等级").." "))
                     if seen[item.key] then
                         seen[item.key].ambiguous = true
                         item.ambiguous = true
@@ -1022,7 +1022,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                         table.insert(warmQueue, item.icon)
                         warmDone[item.icon] = true
                     end
-                    if sub ~= "" then item.suffix = " (" .. string.gsub(sub, "^Rank ", "等级 ") .. ")" end
+                    if sub ~= "" then item.suffix = " (" .. string.gsub(sub, "^Rank ", DFUI.L("等级").." ") .. ")" end
                     item.countText = item.numAvail and item.numAvail > 0 and ("[" .. item.numAvail .. "]") or ""
                     -- Layer A: 预计算难度图标文件名（仅 tradeskill 模式）
                     if currentMode == "tradeskill" then
@@ -1167,7 +1167,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
 
     local function RequirementStatus(attempt, ok, ...)
-        if not ok then return "|cffff4040制造条件不可用|r", true, nil, "制造条件不可用" end
+        if not ok then return "|cffff4040"..DFUI.L("制造条件不可用").."|r", true, nil, "制造条件不可用" end
         local text, missing, station, blockedHint, pendingHint
         for i = 1, arg.n, 2 do
             local name, met = arg[i], arg[i+1]
@@ -1185,16 +1185,16 @@ DFUI:NewMod("TradeSkill", 5, function()
                     elseif not (attempt and attempt.station == name and attempt.confirmed) then
                         color = "|cffffce73"
                         if NearStation(name) then
-                            label = name .. "（附近）"
+                            label = name .. DFUI.L("（附近）")
                         else
-                            label = name .. "（待确认）"
-                            pendingHint = pendingHint or ("请在" .. name .. "旁制作")
+                            label = name .. DFUI.L("（待确认）")
+                            pendingHint = pendingHint or string.format(DFUI.L("请在%s旁制作"),name)
                         end
                     end
                 end
                 if not available then
                     missing, color = true, "|cffff4040"
-                    blockedHint = blockedHint or ((stations[name] and "请靠近" or "需要") .. name)
+                    blockedHint = blockedHint or string.format(stations[name] and DFUI.L("请靠近%s") or DFUI.L("需要%s"),name)
                 end
                 text = (text and text .. ", " or "") .. color .. label .. "|r"
             end
@@ -1209,12 +1209,12 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
 
     function recipes:TrainingStatus(index)
-        if UnitExists and not UnitExists("pet") then return "|cffff4040请先召唤宠物|r", true end
+        if UnitExists and not UnitExists("pet") then return "|cffff4040"..DFUI.L("请先召唤宠物").."|r", true end
         local ok, name, _, kind, _, _, cost, level = pcall(GetCraftInfo, index)
-        if not ok or not name or not kind then return "|cffff4040暂时无法读取学习条件|r", true end
+        if not ok or not name or not kind then return "|cffff4040"..DFUI.L("暂时无法读取学习条件").."|r", true end
         local needLevel, needPoints
-        if level and level > 0 then needLevel = "宠物等级 "..level end
-        if cost and cost > 0 then needPoints = cost.." 训练点" end
+        if level and level > 0 then needLevel = DFUI.L("宠物等级 ")..level end
+        if cost and cost > 0 then needPoints = cost.." "..DFUI.L("训练点") end
         local total, spent
         if GetPetTrainingPoints then total, spent = GetPetTrainingPoints() end
         local petLevel = UnitLevel and UnitLevel("pet")
@@ -1560,13 +1560,13 @@ DFUI:NewMod("TradeSkill", 5, function()
         else return end
         UpdateRecipeList()
     end
-    recipes.expand = DFUI.CreateActionButton(rightColumn, 104, "展开全部", function()
+    recipes.expand = DFUI.CreateActionButton(rightColumn, 104, DFUI.L("展开全部"), function()
         recipes:ChangeCategories(true)
     end, nil, LAYOUT.PANEL_SCALE)
     recipes.expand:SetPoint("TOP", recipes.notice, "BOTTOM", -56, -8)
     recipes.expand:Hide()
 
-    recipes.reset = DFUI.CreateActionButton(rightColumn, 104, "清除筛选", function()
+    recipes.reset = DFUI.CreateActionButton(rightColumn, 104, DFUI.L("清除筛选"), function()
         recipes:ResetFilters()
         recipes.opening = true
         searchBox:SetText("")
@@ -1582,19 +1582,20 @@ DFUI:NewMod("TradeSkill", 5, function()
         self.reset:ClearAllPoints()
         self.reset:SetPoint("TOP", self.notice, "BOTTOM", self.anyCollapsed and 56 or 0, -8)
         if self.anyCollapsed then
-            self.notice:Display("已展开的分类中没有匹配配方", "展开全部分类，保留搜索词和筛选条件。")
+            self.notice:Display(DFUI.L("已展开的分类中没有匹配配方"), DFUI.L("展开全部分类，保留搜索词和筛选条件。"))
             self.expand:Show()
         else
-            local detail = "清除筛选会清空搜索词。"
+            local detail = DFUI.L("清除筛选会清空搜索词。")
             local active = {}
-            if self.filters.mats then table.insert(active, "有材料") end
-            if self.filters.favorite then table.insert(active, "已收藏") end
-            if self.filters.tracked then table.insert(active, "已追踪") end
+            if self.filters.mats then table.insert(active, DFUI.L("有材料")) end
+            if self.filters.favorite then table.insert(active, DFUI.L("已收藏")) end
+            if self.filters.tracked then table.insert(active, DFUI.L("已追踪")) end
             if active[1] then
-                local search = searchBox:GetText() ~= "" and "清空搜索词并" or ""
-                detail = "清除筛选会"..search.."取消“"..table.concat(active, "、").."”筛选。"
+                local fmt = searchBox:GetText() ~= "" and DFUI.L("清除筛选会清空搜索词并取消“%s”筛选。") or DFUI.L("清除筛选会取消“%s”筛选。")
+                local cn=GetLocale()=="zhCN" or GetLocale()=="zhTW"
+                detail = string.format(fmt,table.concat(active,cn and "、" or ", "))
             end
-            self.notice:Display("没有符合条件的配方", detail)
+            self.notice:Display(DFUI.L("没有符合条件的配方"), detail)
         end
         self.reset:Show()
     end
@@ -1602,8 +1603,8 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- 折叠分类的配方不在原生快照内。只在用户点击时展开，避免 UPDATE 递归。
     function recipes:UpdateCategories()
         if not self.hasHeaders then collapseAllBtn:Hide(); return end
-        local label = self.anyCollapsed and "展开全部" or "折叠全部"
-        if self.matches then label = label .. "  ·  " .. self.matches .. " 项匹配" end
+        local label = self.anyCollapsed and DFUI.L("展开全部") or DFUI.L("折叠全部")
+        if self.matches then label = label .. "  ·  " .. string.format(DFUI.L("%d 项匹配"),self.matches) end
         collapseAllIcon:SetTexture(ART .. (self.anyCollapsed and "expand.tga" or "collapse.tga"))
         collapseAllLabel:SetText(label)
         collapseAllBtn:Show()
@@ -1642,10 +1643,10 @@ DFUI:NewMod("TradeSkill", 5, function()
             cb.filterKey = key
             table.insert(checks, cb)
         end
-        option("mats", "有材料", "只显示客户端报告可制作数量大于零的配方。")
-        option("favorite", "已收藏", "右键点击配方可以收藏或取消收藏。")
-        option("tracked", "已追踪", "Shift 点击配方可以追踪或取消追踪。")
-        local reset = DFUI.CreateActionButton(menu, 138, "重置筛选", function()
+        option("mats", DFUI.L("有材料"), DFUI.L("只显示客户端报告可制作数量大于零的配方。"))
+        option("favorite", DFUI.L("已收藏"), DFUI.L("右键点击配方可以收藏或取消收藏。"))
+        option("tracked", DFUI.L("已追踪"), DFUI.L("Shift 点击配方可以追踪或取消追踪。"))
+        local reset = DFUI.CreateActionButton(menu, 138, DFUI.L("重置筛选"), function()
             recipes:ResetFilters()
             scrollOffset, recipes.filterChanged = 0, true
             UpdateRecipeList(true)
@@ -1670,7 +1671,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 if self.filters[key] then n = n + 1 end
             end
             menu:SetHeight(y + reset:GetHeight() + 16)
-            toggle.label:SetText(n > 0 and ("筛选 ("..n..")") or "筛选")
+            toggle.label:SetText(n > 0 and (DFUI.L("筛选").." ("..n..")") or DFUI.L("筛选"))
         end
         function recipes:ResetFilters()
             cover:Hide()
@@ -1758,26 +1759,26 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- A detachable list owns a snapshot of the recipe, never its volatile row index.
     -- Listen to bag changes only while a list is pinned.
     do
-        local track = CreateCheckbox(detailFrame, "追踪配方", panelSize("check"))
+        local track = CreateCheckbox(detailFrame, DFUI.L("追踪配方"), panelSize("check"))
         StyleCheckbox(track)
         track:SetWidth(26)
         track:SetHeight(26)
         recipes.trackCheck = track
-        local labelWidth = math.ceil(DFUI.MeasureWidth("追踪配方", track.label)) + 5
+        local labelWidth = math.ceil(DFUI.MeasureWidth(DFUI.L("追踪配方"), track.label)) + 5
         track:SetPoint("TOPRIGHT", rightColumn, "TOPRIGHT", -20-labelWidth, -16)
         DFUI.tools.CheckboxArea(track, 2, labelWidth, 2)
         track:SetScript("OnEnter", function()
-            DFUI.tools.ShowPanelTip(track, "ANCHOR_RIGHT", "追踪配方",
-                "Shift 点击配方行也能切换追踪。取消勾选只移除这条配方。")
+            DFUI.tools.ShowPanelTip(track, "ANCHOR_RIGHT", DFUI.L("追踪配方"),
+                DFUI.L("Shift 点击配方行也能切换追踪。取消勾选只移除这条配方。"))
         end)
         track:SetScript("OnLeave", DFUI.tools.LeavePanelTip)
         track:SetScript("OnHide", DFUI.tools.LeavePanelTip)
-        local update = DFUI.CreateActionButton(detailFrame, 114, "更新追踪", nil, nil, LAYOUT.PANEL_SCALE)
+        local update = DFUI.CreateActionButton(detailFrame, 114, DFUI.L("更新追踪"), nil, nil, LAYOUT.PANEL_SCALE)
         update:SetPoint("BOTTOMRIGHT", rightColumn, "BOTTOMRIGHT", -48, 13)
         local enter, leave = update:GetScript("OnEnter"), update:GetScript("OnLeave")
         update:SetScript("OnEnter", function()
             enter()
-            DFUI.tools.ShowPanelTip(update, "ANCHOR_RIGHT", "更新追踪", "按当前制作次数重新计算这条配方的材料。")
+            DFUI.tools.ShowPanelTip(update, "ANCHOR_RIGHT", DFUI.L("更新追踪"), DFUI.L("按当前制作次数重新计算这条配方的材料。"))
         end)
         local function leaveUpdate() leave(); DFUI.tools.LeavePanelTip() end
         update:SetScript("OnLeave", leaveUpdate)
@@ -1830,8 +1831,8 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         function summary:Explain()
             if not self.entry then return end
-            DFUI.tools.ShowPanelTip(self,"ANCHOR_RIGHT","追踪清单 · 已有 / 需要",self:Breakdown(),
-                "仅统计随身背包，制作次数与追踪次数分别调整。")
+            DFUI.tools.ShowPanelTip(self,"ANCHOR_RIGHT",DFUI.L("追踪清单 · 已有 / 需要"),self:Breakdown(),
+                DFUI.L("仅统计随身背包，制作次数与追踪次数分别调整。"))
         end
         summary:SetScript("OnEnter",function() summary:Explain() end)
         summary:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
@@ -1855,19 +1856,26 @@ DFUI:NewMod("TradeSkill", 5, function()
                 if item.uses[2] then score=score+1 end
                 if score>priority then focus,priority=item,score end
             end
-            local status=focus.unknown and "库存待确认" or focus.have<focus.need and "缺 "..(focus.need-focus.have) or "足够"
-            local extra=missing+unknown>1 and "  ·  "..(missing+unknown).." 种待备" or ""
+            local status=focus.unknown and DFUI.L("库存待确认") or focus.have<focus.need and DFUI.L("缺 ")..(focus.need-focus.have) or DFUI.L("足够")
+            local extra=missing+unknown>1 and "  ·  "..string.format(DFUI.L("%d 种待备"),missing+unknown) or ""
             local suffix="   "..(focus.unknown and "?" or focus.have).." / "..focus.need.."   "..status..extra
             local full=self.materialY-32-self.reagentRows*LAYOUT.REAGENT_ROW_PITCH>=-442
             local width=full and 554 or 362 -- 标题右侧预留缺料数量
-            local prefix="追踪清单  ·  "
+            local prefix=DFUI.L("追踪清单").."  ·  "
             if full and focus.uses[2] and not focus.uses[5] then
                 local terms={}
                 for _,use in ipairs(focus.uses) do
                     table.insert(terms,use.amount==1 and tostring(use.need) or use.need.."×"..use.amount)
                 end
-                local calculation="   "..table.concat(terms," + ").." = "..focus.need.."   背包 "..(focus.unknown and "?" or focus.have).."   "..status..extra
-                if DFUI.MeasureWidth(prefix..focus.name..calculation,summary.text)<=width then suffix=calculation end
+                local calculation="   "..table.concat(terms," + ").." = "..focus.need.."   "..DFUI.L("背包").." "..(focus.unknown and "?" or focus.have).."   "..status..extra
+                if DFUI.MeasureWidth(prefix..focus.name..calculation,summary.text)<=width then
+                    suffix=calculation
+                else
+                    -- Keep the individual quantities when only decorative
+                    -- spacing prevents the full calculation from fitting.
+                    local compact=string.gsub(calculation,"   "," ")
+                    if DFUI.MeasureWidth(prefix..focus.name..compact,summary.text)<=width then suffix=compact end
+                end
             end
             local name=DFUI.TruncateToWidth(focus.name,width-DFUI.MeasureWidth(prefix..suffix,summary.text),summary.text)
             summary.entry=entry
@@ -1925,7 +1933,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
             box.title = box:CreateFontString(nil, "OVERLAY")
             DFUI.StylePanelTitle(box, box.title)
-            box.help=DFUI.tools.HelpButton(box,"追踪配方","点击名称定位配方。加减按钮每次调整 1 次，按住 Shift 调整 10 次。叉号只移除该配方，取消追踪会清空全部。")
+            box.help=DFUI.tools.HelpButton(box,DFUI.L("追踪配方"),DFUI.L("点击名称定位配方。加减按钮每次调整 1 次，按住 Shift 调整 10 次。叉号只移除该配方，取消追踪会清空全部。"))
             box.help:SetPoint("TOPRIGHT",box,"TOPRIGHT",-10,-1)
             box.status = label(box,"note")
             box.status:SetPoint("LEFT",box,"BOTTOMLEFT",16,20)
@@ -1935,8 +1943,8 @@ DFUI:NewMod("TradeSkill", 5, function()
             box.heading = heading
             local countTitle = label(materials,"note")
             local statusTitle = label(materials,"note")
-            countTitle:SetText("已有/需要")
-            statusTitle:SetText("状态")
+            countTitle:SetText(DFUI.L("已有/需要"))
+            statusTitle:SetText(DFUI.L("状态"))
             local function column(text)
                 text:SetJustifyH("CENTER")
                 text:SetHeight(17)
@@ -2036,17 +2044,22 @@ DFUI:NewMod("TradeSkill", 5, function()
                 self.first = math.max(0,math.min(self.first,n-visible))
                 self.offset = math.max(0,math.min(self.offset,m-capacity))
                 local r, h = math.min(n,visible), math.min(m,capacity)
-                self.title:SetText(n==1 and "追踪配方" or sectionTitle("追踪配方",self.first,n,visible))
+                self.title:SetText(n==1 and DFUI.L("追踪配方") or sectionTitle(DFUI.L("追踪配方"),self.first,n,visible))
                 local missing,unknown=0,0
                 for _,item in ipairs(self.items) do
                     if item.unknown or not item.have then unknown=unknown+1
                     elseif item.have<item.need then missing=missing+1 end
                 end
-                local hint=missing>0 and "缺 "..missing.." 种材料" or ""
-                if unknown>0 then hint=hint..(missing>0 and " · " or "").."待确认 "..unknown.." 种" end
-                if hint=="" then hint=m>0 and "材料齐全" or "无需材料" end
+                local hint=missing>0 and string.format(DFUI.L("缺 %d 种材料"),missing) or ""
+                if unknown>0 then hint=hint..(missing>0 and " · " or "")..DFUI.L("待确认").." "..unknown..DFUI.L(" 种") end
+                if hint=="" then hint=m>0 and DFUI.L("材料齐全") or DFUI.L("无需材料") end
                 local summaryHint=hint
-                if n>visible or m>capacity then hint=hint.." · 滚轮翻页" end
+                if n>visible or m>capacity then hint=hint.." · "..DFUI.L("滚轮翻页") end
+                -- Never truncate the unknown count behind a long translated
+                -- shortage. The material rows still carry the detailed labels.
+                if unknown>0 and DFUI.MeasureWidth(hint,self.status)>width-132 then
+                    hint=DFUI.L("待确认").." "..unknown..(missing>0 and " · -"..missing or "")
+                end
                 local statusColor=(missing>0 or unknown>0 or self.message) and style.pale or style.hint
                 local status=DFUI.TruncateToWidth(self.message or hint, width-132, self.status)
                 for i, row in ipairs(self.buttons) do
@@ -2083,11 +2096,11 @@ DFUI:NewMod("TradeSkill", 5, function()
                     self.status:SetTextColor(unpack(statusColor))
                     self.status:SetText(status)
                 end
-                heading:SetText(sectionTitle("材料合计",self.offset,m,capacity))
+                heading:SetText(sectionTitle(DFUI.L("材料合计"),self.offset,m,capacity))
                 -- 标题和数值共用列宽。先量整页，再按剩余宽度截断材料名。
-                local statusWidth = math.max(48,DFUI.MeasureWidth("状态",statusTitle)+8)
+                local statusWidth = math.max(48,DFUI.MeasureWidth(DFUI.L("状态"),statusTitle)+8)
                 -- 两列已有独立间距，标题不再额外挤占材料名。长状态优先用短译文。
-                local countWidth = math.max(60,math.ceil(DFUI.MeasureWidth("已有/需要",countTitle)))
+                local countWidth = math.max(60,math.ceil(DFUI.MeasureWidth(DFUI.L("已有/需要"),countTitle)))
                 local columns = inner-24-12-8
                 for i, line in ipairs(self.lines) do
                     local item = self.items[self.offset+i]
@@ -2099,18 +2112,18 @@ DFUI:NewMod("TradeSkill", 5, function()
                         local count = (item.unknown and "?" or item.have).."/"..item.need
                         local status
                         if item.unknown then
-                            status = "库存待确认"
+                            status = DFUI.L("库存待确认")
                             if DFUI.MeasureWidth(status,line.status)+8+countWidth>columns-60 then
-                                status="待确认"
+                                status=DFUI.L("待确认")
                             end
                             line.status:SetTextColor(.78, .74, .65)
                             line.statusBg:SetTexture(.22,.17,.09,.65)
                         elseif item.need > item.have then
-                            status = "缺 "..(item.need-item.have)
+                            status = DFUI.L("缺 ")..(item.need-item.have)
                             line.status:SetTextColor(1, .4, .4)
                             line.statusBg:SetTexture(.27,.08,.06,.65)
                         else
-                            status = "足够"
+                            status = DFUI.L("足够")
                             line.status:SetTextColor(.4, 1, .4)
                             line.statusBg:SetTexture(.06,.19,.11,.65)
                         end
@@ -2201,7 +2214,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 if not recipes.jump then timer:Hide()
                 elseif GetTime() > recipes.jump.deadline then
                     recipes.jump = nil
-                    box:Notice("定位超时，请重新点击配方")
+                    box:Notice(DFUI.L("定位超时，请重新点击配方"))
                 end
             end)
             function box:Clear()
@@ -2275,7 +2288,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 row.count:SetPoint("CENTER",amount,"CENTER",0,0)
                 function row:ShowTip()
                     if not row.entry then return end
-                    DFUI.tools.ShowPanelTip(title,"ANCHOR_RIGHT",row.entry.name,row.entry.profession,"点击定位配方")
+                    DFUI.tools.ShowPanelTip(title,"ANCHOR_RIGHT",row.entry.name,row.entry.profession,DFUI.L("点击定位配方"))
                 end
                 title:SetScript("OnEnter",function() row:ShowTip() end)
                 title:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
@@ -2291,7 +2304,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                     local button = DFUI.CreateActionButton(row,stepWidth,text,nil,22)
                     button:SetPoint("LEFT",row,"LEFT",x,0)
                     DFUI.env.HookScript(button,"OnEnter",function()
-                        DFUI.tools.ShowPanelTip(button,"ANCHOR_RIGHT",delta>0 and "增加制作次数" or "减少制作次数","按住 Shift 每次调整 10 次。")
+                        DFUI.tools.ShowPanelTip(button,"ANCHOR_RIGHT",delta>0 and DFUI.L("增加制作次数") or DFUI.L("减少制作次数"),DFUI.L("按住 Shift 每次调整 10 次。"))
                     end)
                     DFUI.env.HookScript(button,"OnLeave",DFUI.tools.LeavePanelTip)
                     DFUI.env.HookScript(button,"OnHide",DFUI.tools.LeavePanelTip)
@@ -2309,7 +2322,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 row.remove = DFUI.CreateRedButton(row,"close")
                 row.remove:SetPoint("LEFT",row,"LEFT",inner-row.remove:GetWidth(),0)
                 row.remove:SetScript("OnEnter",function()
-                    DFUI.tools.ShowPanelTip(row.remove,"ANCHOR_RIGHT","移除此配方")
+                    DFUI.tools.ShowPanelTip(row.remove,"ANCHOR_RIGHT",DFUI.L("移除此配方"))
                 end)
                 row.remove:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
                 row.remove:SetScript("OnHide",DFUI.tools.LeavePanelTip)
@@ -2317,12 +2330,12 @@ DFUI:NewMod("TradeSkill", 5, function()
                 box.buttons[i] = row
             end
             for i = 1, visible do makeRow(i) end
-            local cancel = DFUI.CreateActionButton(box, 96, "取消追踪", function() box:Clear() end)
+            local cancel = DFUI.CreateActionButton(box, 96, DFUI.L("取消追踪"), function() box:Clear() end)
             cancel:SetPoint("RIGHT",box,"BOTTOMRIGHT",-12,20)
             local enter, leave = cancel:GetScript("OnEnter"), cancel:GetScript("OnLeave")
             cancel:SetScript("OnEnter",function()
                 enter()
-                DFUI.tools.ShowPanelTip(cancel,"ANCHOR_RIGHT","取消全部配方追踪")
+                DFUI.tools.ShowPanelTip(cancel,"ANCHOR_RIGHT",DFUI.L("取消全部配方追踪"))
             end)
             cancel:SetScript("OnLeave",function() leave(); DFUI.tools.LeavePanelTip() end)
             cancel:SetScript("OnHide",DFUI.tools.LeavePanelTip)
@@ -2469,39 +2482,39 @@ DFUI:NewMod("TradeSkill", 5, function()
         -- 底部只显示当前数量的首要原因。悬停时沿用同一组条件，附上对应按钮的完整缺口。
         function inputBox:ActionReason(tooltip, bulk)
             if not self.hasTarget then
-                if tooltip then tooltip:AddLine("请先选择有效配方。", 1, .82, 0) end
+                if tooltip then tooltip:AddLine(DFUI.L("请先选择有效配方。"), 1, .82, 0) end
                 return
             end
-            local reason=self.unknownStock and "库存待确认" or nil
+            local reason=self.unknownStock and DFUI.L("库存待确认") or nil
             if not bulk and self.shortages and self.shortages > 0 then
-                reason = "还缺 " .. self.shortages .. " 种材料"
+                reason = string.format(DFUI.L("还缺 %d 种材料"),self.shortages)
             end
             if recipes.cooldownHint then
                 if tooltip then tooltip:AddLine(detailCooldown:GetText(), 1, .6, .3) end
                 reason = reason or recipes.cooldownHint
             end
             if recipes.target and recipes.target.skillType == "used" then
-                if tooltip then tooltip:AddLine("已学习此技能", 1, .82, 0) end
-                reason = reason or "已学习此技能"
+                if tooltip then tooltip:AddLine(DFUI.L("已学习此技能"), 1, .82, 0) end
+                reason = reason or DFUI.L("已学习此技能")
             end
             if recipes.missing then
                 if tooltip then tooltip:AddLine(detailRequire:GetText(), 1, 1, 1, 1) end
-                reason = reason or recipes.conditionHint or "制作条件未满足"
+                reason = reason or recipes.conditionHint or DFUI.L("制作条件未满足")
             end
             if tooltip then
                 local count = bulk and math.max(1,self.available) or self.previewCount or 1
                 for _, slot in ipairs(reagentSlots) do
                     if slot.need and not slot.have then
-                        tooltip:AddLine((slot.iconFrame.reagentName or "材料") .. " · 库存待确认", 1, .8, .4)
+                        tooltip:AddLine((slot.iconFrame.reagentName or DFUI.L("材料")) .. " · "..DFUI.L("库存待确认"), 1, .8, .4)
                     elseif slot.need and slot.have < slot.need*count then
-                        tooltip:AddLine((slot.iconFrame.reagentName or "材料") .. " · 缺 " ..
+                        tooltip:AddLine((slot.iconFrame.reagentName or DFUI.L("材料")) .. " · "..DFUI.L("缺").." " ..
                             (slot.need*count-slot.have), 1, .4, .4)
-                        reason = reason or "材料不足"
+                        reason = reason or DFUI.L("材料不足")
                     end
                 end
             end
             if not reason and (tooltip or not self.ready) then
-                reason = "可制作数量不足或材料信息不全，请核对所需材料。"
+                reason = DFUI.L("可制作数量不足或材料信息不全，请核对所需材料。")
                 if tooltip then tooltip:AddLine(reason, 1, .82, 0, 1) end
             end
             return reason
@@ -2515,7 +2528,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             frame:Hide()
             local function display()
                 GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
-                GameTooltip:SetText(bulk and "暂时无法全部制作" or "暂时无法操作")
+                GameTooltip:SetText(bulk and DFUI.L("暂时无法全部制作") or "暂时无法操作")
                 inputBox:ActionReason(GameTooltip, bulk)
                 GameTooltip:Show()
             end
@@ -2539,7 +2552,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             local quantity = self.hasTarget and self.available or 0
             local size = quantity >= 1000 and 12 or (quantity >= 100 and 14 or 16)
             createAllBtn.labelSize = size
-            createAllBtn:SetLabel("全部 (" .. quantity .. ")", size)
+            createAllBtn:SetLabel(DFUI.L("全部").." (" .. quantity .. ")", size)
         end
     end
 
@@ -2550,10 +2563,15 @@ DFUI:NewMod("TradeSkill", 5, function()
         slot.countText:SetText(count)
         local nameWidth = width
         if not slot.have or slot.have < total then
-            local gap = slot.have and "缺 " .. (total - slot.have) or "待确认"
+            local gap = slot.have and DFUI.L("缺 ") .. (total - slot.have) or DFUI.L("待确认")
             local reserved = DFUI.MeasureWidth(gap, slot.shortage) + 12
             slot.shortage:ClearAllPoints()
             if DFUI.MeasureWidth(count, slot.countText) + reserved > width then
+                -- Keep space for an identifiable name next to four-digit gaps.
+                if width-reserved<DFUI.MeasureWidth("M…",slot.nameText) then
+                    gap=slot.have and "-"..(total-slot.have) or "?"
+                    reserved=DFUI.MeasureWidth(gap,slot.shortage)+12
+                end
                 nameWidth = width - reserved
                 slot.shortage:SetPoint("TOPRIGHT", slot, "TOPRIGHT", -6, -4)
             else
@@ -2606,7 +2624,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         local training = self:IsTraining()
         self:SyncFilters()
-        createBtn:SetLabel(training and "学习" or "制作")
+        createBtn:SetLabel(training and DFUI.L("学习") or DFUI.L("制作"))
         if training then cancelBtn:Hide() else cancelBtn:Show() end
     end
 
@@ -2622,7 +2640,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             if recipes.noMatch then
                 recipes:ShowNoMatch()
             elseif recipes.needsSelection then
-                recipes.notice:Display("原配方已不在列表中", "请从左侧重新选择配方。")
+                recipes.notice:Display(DFUI.L("原配方已不在列表中"), DFUI.L("请从左侧重新选择配方。"))
             end
             return
         end
@@ -2632,7 +2650,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             inputBox:RefreshRecipe(nil)
             if recipes.hovered and not recipes.hovered.isRecipeRow then recipes:LeaveTip(recipes.hovered) end
             recipes.notice:Display(recipes.target and recipes.target.ambiguous
-                and "存在同名同等级配方，无法确认制作目标。" or "配方信息已变化，请重新选择。")
+                and DFUI.L("存在同名同等级配方，无法确认制作目标。") or DFUI.L("配方信息已变化，请重新选择。"))
             return
         end
         detailFrame:Show()
@@ -2733,8 +2751,8 @@ DFUI:NewMod("TradeSkill", 5, function()
             local h = math.floor(seconds / 3600)
             local m = math.floor(math.mod(seconds, 3600) / 60)
             local text = h > 0 and (h .. "h " .. m .. "m") or (m > 0 and (m .. "m") or (seconds .. "s"))
-            detailCooldown:SetText("冷却: " .. text)
-            recipes.cooldownHint = "冷却中 · " .. (seconds < 60 and (seconds .. " 秒") or text)
+            detailCooldown:SetText(DFUI.L("冷却")..": " .. text)
+            recipes.cooldownHint = DFUI.L("冷却中").." · " .. (seconds < 60 and (seconds .. DFUI.L(" 秒")) or text)
             recipes.nextCooldown = GetTime() + math.min(cooldown, seconds > 60 and 30 or 1)
             detailCooldown:SetTextColor(1, .4, .4)  -- 仅 CD 中才显示=当前不可制作, 红色
             detailCooldown:Show()
@@ -2750,7 +2768,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         if toolStr then
             recipes.requirement = toolStr
             recipes.nextRequirement = GetTime() + 0.4
-            detailRequire:SetText("需要: " .. toolStr)
+            detailRequire:SetText(DFUI.L("需要")..": " .. toolStr)
             detailRequire:Show()
         else
             detailRequire:SetText("")
@@ -2822,7 +2840,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         if recipes:IsTraining() and GetPetTrainingPoints then
             local total, spent = GetPetTrainingPoints()
             if total and total > 0 then
-                trainingPointsText:SetText("训练点: " .. (total - (spent or 0)))
+                trainingPointsText:SetText(DFUI.L("训练点")..": " .. (total - (spent or 0)))
                 trainingPointsText:Show()
             else
                 trainingPointsText:Hide()
@@ -2869,10 +2887,10 @@ DFUI:NewMod("TradeSkill", 5, function()
             GameTooltip:SetCraftSpell(index)
         end
         if reagent then
-            GameTooltip:AddLine("Shift 点击查找制作此材料的配方，聊天框打开时插入链接。", 1, 0.82, 0, 1)
+            GameTooltip:AddLine(DFUI.L("Shift 点击查找制作此材料的配方，聊天框打开时插入链接。"), 1, 0.82, 0, 1)
             local breakdown=panel.materialSummary:Breakdown(reagent,widget.reagentName)
             if breakdown then
-                GameTooltip:AddLine("追踪清单 · 已有 / 需要",1,.82,0)
+                GameTooltip:AddLine(DFUI.L("追踪清单 · 已有 / 需要"),1,.82,0)
                 GameTooltip:AddLine(breakdown,1,1,1,1)
             end
         elseif row and widget.recipe and not widget.isHeader and currentMode == "tradeskill" then
@@ -2880,16 +2898,16 @@ DFUI:NewMod("TradeSkill", 5, function()
             if difficulty then GameTooltip:AddLine(difficulty, 1, 0.82, 0, 1) end
         end
         if row and widget.recipe and not widget.isHeader and not self:IsTraining() then
-            local tip = self:TrackedIndex(widget.recipe) and "Shift 点击取消追踪" or "Shift 点击追踪配方"
-            if ChatFrameEditBox and ChatFrameEditBox:IsVisible() then tip = "Shift 点击插入物品链接" end
+            local tip = self:TrackedIndex(widget.recipe) and DFUI.L("Shift 点击取消追踪") or DFUI.L("Shift 点击追踪配方")
+            if ChatFrameEditBox and ChatFrameEditBox:IsVisible() then tip = DFUI.L("Shift 点击插入物品链接") end
             GameTooltip:AddLine(tip, 1, .82, 0, 1)
-            GameTooltip:AddLine("右键打开收藏和追踪菜单",1,.82,0,1)
+            GameTooltip:AddLine(DFUI.L("右键打开收藏和追踪菜单"),1,.82,0,1)
         end
         GameTooltip:Show()
     end
     recipes.difficultyText = {
-        optimal="橙色 · 提升技能的机会最高", medium="黄色 · 有机会提升技能",
-        easy="绿色 · 提升技能的机会较低", trivial="灰色 · 不再提升技能",
+        optimal=DFUI.L("橙色 · 提升技能的机会最高"), medium=DFUI.L("黄色 · 有机会提升技能"),
+        easy=DFUI.L("绿色 · 提升技能的机会较低"), trivial=DFUI.L("灰色 · 不再提升技能"),
     }
 
     local function BindTip(widget)
@@ -2974,9 +2992,9 @@ DFUI:NewMod("TradeSkill", 5, function()
                     if recipes.target == current then UpdateDetail() end
                 end
             end
-            cover.favorite = DFUI.CreateActionButton(menu,150,"收藏",function() apply(false) end)
+            cover.favorite = DFUI.CreateActionButton(menu,150,DFUI.L("收藏"),function() apply(false) end)
             cover.favorite:SetPoint("TOP",menu,"TOP",0,-8)
-            cover.track = DFUI.CreateActionButton(menu,150,"追踪配方",function() apply(true) end)
+            cover.track = DFUI.CreateActionButton(menu,150,DFUI.L("追踪配方"),function() apply(true) end)
             cover.track:SetPoint("TOP",cover.favorite,"BOTTOM",0,-4)
             cover.body = menu
             DFUI.env.HookScript(cover,"OnHide",function() cover.row,cover.item=nil,nil end)
@@ -2986,12 +3004,12 @@ DFUI:NewMod("TradeSkill", 5, function()
         cover.row, cover.item = row, row.recipe
         cover.body:ClearAllPoints()
         cover.body:SetPoint("TOPLEFT",row,"TOPRIGHT",2,0)
-        cover.favorite:SetLabel(row.recipe.isFav and "取消收藏" or "收藏")
+        cover.favorite:SetLabel(row.recipe.isFav and DFUI.L("取消收藏") or DFUI.L("收藏"))
         local training = self:IsTraining()
         cover.body:SetHeight(training and 40 or 68)
         if training then cover.track:Hide()
         else
-            cover.track:SetLabel(self:TrackedIndex(row.recipe) and "取消追踪" or "追踪配方")
+            cover.track:SetLabel(self:TrackedIndex(row.recipe) and DFUI.L("取消追踪") or DFUI.L("追踪配方"))
             cover.track:Show()
         end
         GameTooltip:Hide()
@@ -3020,7 +3038,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 if not this.recipe then return end
                 if arg1 == "RightButton" then
                     if this.recipe.ambiguous then
-                        DFUI.Inventory:Message("无法区分同名同等级配方，未更改收藏或追踪。")
+                        DFUI.Inventory:Message(DFUI.L("无法区分同名同等级配方，未更改收藏或追踪。"))
                         return
                     end
                     recipes:OpenActions(this)
@@ -3149,8 +3167,8 @@ DFUI:NewMod("TradeSkill", 5, function()
     searchBox:SetScript("OnEscapePressed", ClearRecipeSearch)
     searchBox.clearButton:SetScript("OnClick", ClearRecipeSearch)
     searchBox:SetScript("OnEnter", function()
-        DFUI.tools.ShowPanelTip(this, "ANCHOR_RIGHT", "搜索配方或等级",
-            "按材料搜索可输入“材料：秘银矿石”或“mat:Mithril”。")
+        DFUI.tools.ShowPanelTip(this, "ANCHOR_RIGHT", DFUI.L("搜索配方或等级"),
+            DFUI.L("按材料搜索可输入“材料：秘银矿石”或“mat:Mithril”。"))
     end)
     searchBox:SetScript("OnLeave", DFUI.tools.LeavePanelTip)
     searchBox:SetScript("OnHide", DFUI.tools.LeavePanelTip)
@@ -3530,7 +3548,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 if currentMode=="tradeskill" then api=GetTradeSkillLine end
                 if api then ok,live=pcall(api) end
                 if not ok or (live~="" and live or nil)~=self.apiName then
-                    view.box:Notice("专业信息已变化，请重新选择。")
+                    view.box:Notice(DFUI.L("专业信息已变化，请重新选择。"))
                     return
                 end
                 self:RestoreView(view)
@@ -3554,8 +3572,8 @@ DFUI:NewMod("TradeSkill", 5, function()
         local overview=view and view.overview or (not view and self.viaOverview)
         local label
         if not overview then
-            if view then label=view.profession and "返回筛选结果" or "返回追踪窗"
-            elseif self.book and panel.overview:IsShown() then label="返回法术书" end
+            if view then label=view.profession and DFUI.L("返回筛选结果") or DFUI.L("返回追踪窗")
+            elseif self.book and panel.overview:IsShown() then label=DFUI.L("返回法术书") end
         end
         if label then
             panel.returnButton:SetLabel(label)
@@ -3585,7 +3603,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         self.escape,self.previousEscape=escape,prior
         _G.ToggleGameMenu=escape
     end
-    panel.returnButton=DFUI.CreateActionButton(panel,130,"返回筛选结果",function() recipes:Return() end,24,LAYOUT.PANEL_SCALE)
+    panel.returnButton=DFUI.CreateActionButton(panel,130,DFUI.L("返回筛选结果"),function() recipes:Return() end,24,LAYOUT.PANEL_SCALE)
     panel.returnButton:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-22,-30)
     panel.returnButton:SetFrameLevel(panel:GetFrameLevel()+5)
     panel.returnButton:Hide()
@@ -3603,7 +3621,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         if GetTime() > jump.deadline or entry.mode ~= currentMode
             or (activeProfName and entry.profession ~= activeProfName) then
             self.jump = nil
-            box:Notice("无法打开对应专业，请重新点击配方")
+            box:Notice(DFUI.L("无法打开对应专业，请重新点击配方"))
             return
         end
         if not activeProfName or not self.rows or not self.rows[1] then return end
@@ -3642,7 +3660,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 return
             end
         end
-        box:Notice("无法确定对应配方，请展开分类后重新选择")
+        box:Notice(DFUI.L("无法确定对应配方，请展开分类后重新选择"))
     end
 
     function recipes:LocateTracked(entry, box, returning)
@@ -3657,7 +3675,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         if panel:IsShown() and currentMode == entry.mode and activeProfName == entry.profession then
             jump.opened=true
             self.jump=jump
-            box:Notice("正在定位配方…")
+            box:Notice(DFUI.L("正在定位配方…"))
             self.bagsOnly = nil
             self:FlushUpdate()
             return
@@ -3667,13 +3685,13 @@ DFUI:NewMod("TradeSkill", 5, function()
             if prof.name == entry.profession and DFUI.IsActiveProfessionSpell(prof.spellIndex,prof.name,prof.rank) then
                 jump.switched=true
                 self.jump=jump
-                box:Notice("正在打开专业…")
+                box:Notice(DFUI.L("正在打开专业…"))
                 self.switchUntil = GetTime()+0.5
                 CastSpell(prof.spellIndex, BOOKTYPE_SPELL)
                 return
             end
         end
-        box:Notice("技能书中找不到该专业")
+        box:Notice(DFUI.L("技能书中找不到该专业"))
     end
 
     function recipes:FlushUpdate()
@@ -3921,7 +3939,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         elseif event == "UPDATE_TRADESKILL_RECAST" and currentMode == "tradeskill" and GetTradeskillRepeatCount then
             local remaining = GetTradeskillRepeatCount()
             if remaining and remaining > 0 then
-                recipes.progress:SetText("剩余 " .. remaining .. " 次")
+                recipes.progress:SetText(DFUI.L("剩余 ") .. remaining .. DFUI.L(" 次"))
                 recipes.progress:Show()
             else
                 recipes.progress:Hide()

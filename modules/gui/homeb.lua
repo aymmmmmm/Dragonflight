@@ -231,7 +231,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         end
         reveal(self.mainFrame)
         reveal(self.titleFrame)
-        Setup.minBtn.text:SetText("最小化")
+        Setup.minBtn.text:SetText(DFUI.L("最小化"))
         DFUI.gui.SettingsSkin.WindowButton(Setup.minBtn,"minicondense")
         self:ClampWindow()
         if tab then self:SelectTab(tab)
@@ -258,7 +258,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         local function MinMax()
             if Base.mainFrame:IsShown() and not closing(Base.mainFrame) and not closing(Base.titleFrame) then
                 dismiss(Base.mainFrame)
-                Setup.minBtn.text:SetText("还原")
+                Setup.minBtn.text:SetText(DFUI.L("还原"))
                 DFUI.gui.SettingsSkin.WindowButton(Setup.minBtn,"expand")
             else
                 Base:OpenConfig()

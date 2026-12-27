@@ -1,0 +1,169 @@
+-- Inert composite. All regions belong to the viewer, never the live HUD or
+-- the Settings sample pool. Coordinates are UI units on a 1280 x 720 stage.
+local K=DFUI.Presets
+local V={}
+DFUI.gui.PresetView=V
+local root=DFUI:GetInfoOrCons("tex")
+local function meter(v,windows,label)
+    local d,M=v.draw,DFUI.Meter
+    local y=0
+    for i,saved in ipairs(windows) do
+        local c=M:Config(i,saved)
+        if c.visibility~=4 then
+            local width=math.max(155,math.min(336,c.width*c.hudScale))
+            local h=math.min(28,c.bar)
+            local x=-width/2
+            local size=math.min(c.font,h-3)
+            local alpha=c.alpha/100
+            local function skin(name,left,top,w,h,layer)
+                local t=d.tile(left,top,w,h,nil,layer)
+                M:Skin(t,name)
+                t:SetAlpha(alpha)
+                return t
+            end
+            skin("header",x,y,width,25,"BORDER")
+            d.text(label("mode",c.mode),x+8,y,width-16,24,c.titleSize,M:TitleFont(c),"LEFT"):SetTextColor(unpack(DFUI.Typography.gold))
+            y=y-25
+            if not c.mini then
+                local count=math.min(3,math.max(1,math.floor((c.height-25)/(h+c.gap))))
+                skin("background",x,y,width,count*(h+c.gap),"BACKGROUND"):SetAlpha(c.background/100*alpha)
+                for j,class in ipairs({v.actorClass,"MAGE","DRUID"}) do
+                    if j>count then break end
+                    local color=c.colors and DFUI:GetClassColor(class) or DFUI.Typography.gold
+                    local indent=c.icons and h+3 or 0
+                    local length=width-indent
+                    if c.icons then
+                        d.tile(x,y,h,h,root.."ui\\UI-Classes-Circles.tga"):SetTexCoord(unpack(DFUI.PortraitCoords[class]))
+                    end
+                    local bar=c.style==2 and math.max(2,h-size-2) or h-2
+                    local fraction=1-(j-1)*.23
+                    skin(c.style==3 and "bordered" or "rail",x+indent,y-h+bar+2,length,bar+2,"BORDER")
+                    skin("fill",x+indent,y-h+bar+1,(length-1)*fraction,bar,"ARTWORK"):SetVertexColor(color.r or color[1],color.g or color[2],color.b or color[3],1)
+                    local value=M:Value(c.mode,{value=math.floor(fraction*12000),percent=math.floor(fraction*100)},30,27720,c.numbers)
+                    d.text(j..".  "..K:Text(class),x+indent+4,y,length*.48-4,h,size,nil,"LEFT")
+                    d.text(value,x+indent+length*.48,y,length*.52-4,h,size,nil,"RIGHT")
+                    y=y-h-c.gap
+                end
+            end
+            y=y-6
+        end
+    end
+end
+function V:Attach(host)
+    local scene=DFUI.gui.Samples:NewComposition(host)
+    local bg=host:CreateTexture(nil,"BACKGROUND")
+    bg:SetAllPoints(host)
+    bg:SetTexture(root.."character\\doll-scene-human.tga")
+    bg:SetTexCoord(.01,.88,.12,.365)
+    bg:SetVertexColor(.78,.78,.78,1)
+    scene.landscape=bg
+    scene.canvas:SetWidth(1280)
+    scene.canvas:SetHeight(720)
+    scene.canvas:SetPoint("CENTER",host,"CENTER",0,0)
+    return scene
+end
+function V:Resize(v)
+    v.canvas:SetScale(math.min(v.panel:GetWidth()/1280,v.panel:GetHeight()/720))
+end
+function V:Clear(v)
+    for i=1,v.nt do v.textures[i]:Hide() end
+    for i=1,v.nf do v.texts[i]:Hide() end
+    if v.plateOutline then v.plateOutline:Hide() end
+    v.nt,v.nf,v.ns,v.signalCount=0,0,0,0
+    v.parts,v.profile,v.styleOverride={},nil,nil
+end
+function V:Draw(v,a,env,display,bags)
+    self:Clear(v)
+    local db,s=a.profile,a.selection or {}
+    v.profile,v.actorClass=db,s.class or env.class
+    v.canvas:SetAlpha(1)
+    local sw,sh=DFUI:GetScreenSizeFor(UIParent)
+    -- The preview is a composition, not a mover. Constrain authored anchors to
+    -- non-overlapping slots in this small viewport. Never write a corrected
+    -- position back to the plan. A bar run includes both of its end caps.
+    local slots={
+        DFUIRaidFrame={18,20,447,312},PlayerFrame={298,325,626,469},
+        TargetFrame={654,325,982,469},DFUICastbar={440,506,840,554},
+        DFUI_MainBar={318,630,962,713}
+    }
+    local function center(pos,x,y,w,h)
+        local p=pos and db._FramePos and db._FramePos[pos]
+        if p and p.point and p.ox and p.oy then
+            local left=string.find(p.point,"LEFT")
+            local right=string.find(p.point,"RIGHT")
+            local top=string.find(p.point,"TOP")
+            local bottom=string.find(p.point,"BOTTOM")
+            x=(left and 0 or right and 1280 or 640)+1280*p.ox/sw
+            y=(top and 0 or bottom and 720 or 360)-720*p.oy/sh
+        end
+        local slot=slots[pos]
+        if slot then
+            x=math.max(slot[1]+w/2,math.min(slot[3]-w/2,x))
+            y=math.max(slot[2]+h/2,math.min(slot[4]-h/2,y))
+        end
+        return math.max(6+w/2,math.min(1274-w/2,x)),math.max(6+h/2,math.min(714-h/2,y))
+    end
+    local function part(key,kind,mode,x,y,w,h,scale,pos,opacity)
+        local nt,nf=v.nt,v.nf
+        v.kind,v.mode=kind,mode
+        if kind=="Meter" then meter(v,a.meter,display) else v[kind](v,mode) end
+        if nt==v.nt and nf==v.nf then return end
+        local bw,bh=v.draw.bounds(nt,nf)
+        if bw<=0 or bh<=0 then return end
+        local m=math.min(w/bw,h/bh,scale or 1.4)
+        x,y=center(pos,x,y,bw*m,bh*m)
+        v.draw.fitBlock(nt,nf,x-640,360-y,w,h,m)
+        if opacity and opacity<1 then
+            local function fade(t) t:SetAlpha((t:GetAlpha() or 1)*opacity) end
+            for i=nt+1,v.nt do fade(v.textures[i]) end
+            for i=nf+1,v.nf do fade(v.texts[i]) end
+        end
+        v.parts[key]={nt+1,v.nt,nf+1,v.nf,x=x,y=y,width=bw*m,height=bh*m,mode=mode}
+    end
+    local function owned(key)
+        return not env[key] or a.owners and a.owners[key]==true
+    end
+    if db.Raid.enabled and owned("raid") then
+        local raid=s.scene=="raid"
+        part("raid","Raid",raid and 3 or 2,raid and 230 or 114,178,raid and 428 or 198,292,1.5*db.Raid.scale,"DFUIRaidFrame")
+    end
+    if db.Map.enabled then part("map","Map",1,1160,116,210,212,1.2,nil,db.Map.mapAlpha) end
+    if bags and db.Bags.enabled and (not env.bag or a.owners and a.owners.bags==true) then
+        part("bags","Bags",1,640,161,356,296,1.3*db.Bags.inventoryScale)
+    elseif db.Nameplates.enabled and owned("plates") then
+        if db.Nameplates.renderMode=="full" then v.styleOverride=DFUI.Plates:Read(a.plate).config end
+        part("plate","Plate",s.scene=="arena" and 1 or 4,640,167,362,210,1.65)
+    end
+    if db.Meter.enabled and owned("meter") then
+        part("meter","Meter",1,1145,432,245,345,1.19)
+    end
+    if not bags and db.Xprep.enabled and db.Xprep.showXpBar and s.scene=="level" then
+        part("experience","Xprep",1,640,294,348,30,1)
+    end
+    if db.Chat.enabled then part("chat","Chat",2,151,572,282,218,1) end
+    if db.Micro.enabled then part("micro","Micro",1,1110,675,312,72,1.2) end
+    if db.Player.enabled and not db.Player.frameHide then
+        part("player","Unit",1,454,411,326,142,1.24*db.Player.frameScale,"PlayerFrame")
+    end
+    if db.Target.enabled and not db.Target.frameHide then
+        part("target","Unit",2,826,411,326,142,1.24*db.Target.frameScale,"TargetFrame")
+        local t=v.parts.target
+        if t and db.TargetCast.enabled and db.TargetCast.showBar then
+            part("targetCast","Cast",4,t.x,t.y+t.height/2+18,206,28,1.35)
+        end
+    end
+    if db.Cast.enabled then part("cast","Cast",1,640,530,350,48,1.3,"DFUICastbar") end
+    if db.Bars.enabled then
+        local b=db.Bars
+        part("bars","Bars",1,640,672,630,82,1.16*b.mainBarScale,"DFUI_MainBar",b.mainBarAlpha)
+        for i=2,5 do
+            local key=v.bars[i]
+            if b[key.."Show"] then
+                local side=i>=4
+                part(key,"Bars",i,side and 953+(i-4)*44 or 640,side and 162 or 611-(i-2)*36,
+                    side and 38 or 479,side and 298 or 34,b[key.."Scale"],nil,b[key.."Alpha"])
+            end
+        end
+    end
+    v.canvas:SetScript("OnUpdate",nil)
+end

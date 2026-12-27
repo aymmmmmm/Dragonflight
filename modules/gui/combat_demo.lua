@@ -2,8 +2,7 @@
 -- No profile writes, simulated game events, real unit bars or swing clocks.
 local A = DFUI.Assist
 local panel
-local zh = GetLocale()=="zhCN" or GetLocale()=="zhTW"
-local function L(cn,en) if zh then return cn end return en end
+local function L(cn,en) if GetLocale()=="enUS" then return en end return DFUI.L(cn) end
 local function at(obj,parent,x,y)
     obj:SetPoint("CENTER",parent,"TOP",x,-y)
     return obj

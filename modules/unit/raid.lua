@@ -1,13 +1,13 @@
 local N,R=DFUI.Tweaks,DFUI.Raid
-local cn=GetLocale()=="zhCN" or GetLocale()=="zhTW"
-BINDING_HEADER_DFUI_UNITS=cn and "DFUI 焦点、投骰与指向施法" or "DFUI Focus, Rolls and Mouseover"
-BINDING_NAME_DFUI_FOCUS_SET=cn and "设置当前目标为焦点" or "Set current target as focus"
-BINDING_NAME_DFUI_FOCUS_TARGET=cn and "选中焦点" or "Target focus"
-BINDING_NAME_DFUI_FOCUS_CLEAR=cn and "取消焦点" or "Clear focus"
-BINDING_NAME_DFUI_ROLLS=cn and "查看最近投骰" or "Show recent rolls"
-BINDING_NAME_DFUI_HOVER_CTRL=cn and "鼠标指向施法（Ctrl 栏）" or "Cast on mouseover (Ctrl slot)"
-BINDING_NAME_DFUI_HOVER_SHIFT=cn and "鼠标指向施法（Shift 栏）" or "Cast on mouseover (Shift slot)"
-BINDING_NAME_DFUI_HOVER_ALT=cn and "鼠标指向施法（Alt 栏）" or "Cast on mouseover (Alt slot)"
+BINDING_HEADER_DFUI_UNITS=DFUI.L("DFUI 焦点、投骰与指向施法")
+BINDING_NAME_DFUI_FOCUS_SET=DFUI.L("设置当前目标为焦点")
+BINDING_NAME_DFUI_FOCUS_TARGET=DFUI.L("选中焦点")
+BINDING_NAME_DFUI_FOCUS_CLEAR=DFUI.L("取消焦点")
+BINDING_NAME_DFUI_ROLLS=DFUI.L("查看最近投骰")
+local hoverName=DFUI.L("鼠标指向施法（%s 栏）")
+BINDING_NAME_DFUI_HOVER_CTRL=string.format(hoverName,"Ctrl")
+BINDING_NAME_DFUI_HOVER_SHIFT=string.format(hoverName,"Shift")
+BINDING_NAME_DFUI_HOVER_ALT=string.format(hoverName,"Alt")
 local U=DFUI_Libs.libunitscan
 local function group(list,i,u,name,role,index)
     if not name or not i or i<1 or i>8 then return end
@@ -111,9 +111,9 @@ function R:Plan(db,groups,compact,head,party)
                 y=line*(h+extra+gap+colPad)
             end
             if head then
-                local label=g==9 and (compact and "宠" or "宠物") or (compact and tostring(g) or "小队 "..g)
+                local label=g==9 and DFUI.L(compact and "宠" or "宠物") or (compact and tostring(g) or string.format(DFUI.L("小队 %d"),g))
                 if p.dragon and g<=8 then
-                    if party then label=PARTY or "小队"
+                    if party then label=PARTY or DFUI.L("小队")
                     elseif GROUP_NUMBER then label=string.format(GROUP_NUMBER,g) end
                 end
                 p.titles[g]={x=x,y=y,text=label,w=compact and 16 or w,h=compact and 12 or 14}
@@ -297,8 +297,8 @@ local function enter()
     end
     GameTooltip:SetOwner(this,"ANCHOR_RIGHT")
     GameTooltip:SetUnit(this.unit)
-    if this.rangeState=="far" then GameTooltip:AddLine("距离超过 40 码",1,.6,.25)
-    elseif this.rangeState=="unknown" then GameTooltip:AddLine("距离未知",.72,.76,.8) end
+    if this.rangeState=="far" then GameTooltip:AddLine(DFUI.L("距离超过 40 码"),1,.6,.25)
+    elseif this.rangeState=="unknown" then GameTooltip:AddLine(DFUI.L("距离未知"),.72,.76,.8) end
     GameTooltip:Show()
 end
 local function click()
@@ -428,7 +428,7 @@ local function paintCell(self,b)
     if not flag and hp>0 and hp*100<b.hp.max*db.deficit then label="-"..(b.hp.max-hp) end
     if statusChanged or b.lastLabel~=label then
         if dragon then
-            if flag then b.state:SetText(flag) b.state:Show() else b.state:Hide() end
+            if flag then b.state:SetText(DFUI.Typography.RaidStatus(flag,b.state,b.state:GetWidth())) b.state:Show() else b.state:Hide() end
             DFUI.Typography.RaidName(b.label,label,nil,b.label:GetWidth())
         else DFUI.Typography.RaidName(b.label,label,flag,b.label:GetWidth()) end
         b.lastLabel=label

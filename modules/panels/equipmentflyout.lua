@@ -116,8 +116,8 @@ local function tooltip(b)
     local s=choice.source
     if s then
         GameTooltip:SetBagItem(s.bag,s.slot)
-        if b.broken then GameTooltip:AddLine("装备已损坏",1,.2,.2) end
-        if b.gain then GameTooltip:AddLine("物品等级 +"..b.gain.."（仅比较装等）",.3,1,.3) end
+        if b.broken then GameTooltip:AddLine(DFUI.L("装备已损坏"),1,.2,.2) end
+        if b.gain then GameTooltip:AddLine(DFUI.L("物品等级 +")..b.gain..DFUI.L("（仅比较装等）"),.3,1,.3) end
     else GameTooltip:SetText(choice.name,1,.82,0) end
     GameTooltip:Show()
 end
@@ -313,7 +313,7 @@ function DFUI.CreateEquipmentFlyout(pane,editor,draft)
     end)
     local function hint(slot)
         if not CursorHasItem() and not SpellIsTargeting() and GameTooltip:IsOwned(slot) then
-            GameTooltip:AddLine("按住 Alt 查看可替换装备",.5,.85,1)
+            GameTooltip:AddLine(DFUI.L("按住 Alt 查看可替换装备"),.5,.85,1)
             GameTooltip:Show()
         end
     end

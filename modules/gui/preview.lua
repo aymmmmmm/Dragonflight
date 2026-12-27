@@ -201,7 +201,7 @@ local function refresh()
     if P.detailView then suffix="" end
     if not P.docked and canCopy() then
         P.copy:Show()
-        P.copy.text:SetText(P.source and (P.source==P.mode and "取消复制" or "应用样式") or "复制样式")
+        P.copy.text:SetText(P.source and (P.source==P.mode and DFUI.L("取消复制") or DFUI.L("应用样式")) or DFUI.L("复制样式"))
         if P.source then caption="来源  "..info.options[P.source].."    切换对象后应用，仅复制外观与布局" end
     else P.copy:Hide() end
     if S.base.workspace and P.nt>0 and (P.large or suffix~="" or plates and S.base.workspace.v2) then
@@ -210,11 +210,12 @@ local function refresh()
         local fit=plates and plates:SceneText("fit") or "适配"
         suffix=(P.large and "  ·  "..zoom or "")..(P.factor<P.requested-.001 and "  ·  "..fit or "  ·  ")..percent.."%"
     end
+    caption,suffix=P:SampleText(caption),P:SampleText(suffix)
     P.caption:SetText(DFUI.TruncateToWidth(caption,(P.limit or 786)-DFUI.MeasureWidth(suffix,P.caption),P.caption)..suffix)
     for name,picker in pairs(P.pickers) do
         if name==P.kind and (S.base.workspace or P.usePicker) then
             picker.selectedValue=info.options[P.mode]
-            local label=plates and plates:ModeLabel(P.mode) or picker.selectedValue
+            local label=plates and plates:ModeLabel(P.mode) or DFUI.L(picker.selectedValue)
             if S.base.workspace then
                 S.base.workspace:Font(picker.text,13,picker:GetWidth()-14)
                 picker.text:SetText(DFUI.TruncateToWidth(label,picker:GetWidth()-14,picker.text))
@@ -390,9 +391,9 @@ function P:SyncRaidDock()
     end
     if self.detailView=="group" then
         dock.prev:Show() dock.next:Show() dock.group:Show()
-        dock.group:SetText("第 "..(self.focusGroup or 2).." 小队 / 共 8 队")
+        dock.group:SetText(string.format(DFUI.L("第 %d 小队 / 共 8 队"),self.focusGroup or 2))
     else dock.prev:Hide() dock.next:Hide() dock.group:Hide() end
-    dock.legend:SetText(legend)
+    dock.legend:SetText(P:SampleText(legend))
 end
 local function chooseSample(key,mode)
     if key=="Plate" and mode>=8 and DFUI.Plates:SelectScene(mode-7) then return end
@@ -478,7 +479,7 @@ function P:Build()
         elseif P.source==P.mode then P.source=nil refresh()
         else
             local options=scenes[P.kind].options
-            P.question:SetText(options[P.source].." → "..options[P.mode].."    覆盖目标样式？")
+            P.question:SetText(DFUI.L(options[P.source]).." → "..DFUI.L(options[P.mode]).."    "..DFUI.L("覆盖目标样式？"))
             P.ask:Show()
         end
     end)
@@ -590,9 +591,9 @@ function P:PageLayout(kind)
     end
     local function fit(fs,value,size,width)
         local path=T.GUIFont()
-        fs:SetFont(path,DFUI.Typography.Fit(value,width,path,T.ScaledSize(size),"",10),"")
         DFUI.Typography.Shadow(fs)
-        fs:SetText(value)
+        fs:SetText(P:SampleText(value))
+        T.FitCaption(fs,width,path,T.ScaledSize(size),"")
     end
     at(self.resize,w-74,11)
     at(self.copy,w-190,11)
@@ -605,8 +606,8 @@ function P:PageLayout(kind)
     self.caption:ClearAllPoints()
     self.caption:SetPoint("BOTTOM",panel,"BOTTOM",0,unit and 20 or 8)
     if group then self.resize:SetWidth(82) at(self.resize,w-94,11) end
-    fit(self.resize.text,self.large and "还原" or group and "只看小队" or "放大",13,self.resize:GetWidth()-12)
-    local title=unit and "实时预览" or info.title.."预览"
+    fit(self.resize.text,DFUI.L(self.large and "还原" or group and "只看小队" or "放大"),13,self.resize:GetWidth()-12)
+    local title=unit and "实时预览" or DFUI.L(info.title)..(GetLocale()=="zhCN" and "" or " ")..DFUI.L("预览")
     local page=S.topicPage
     local first=page and page.first and page.first[page.current]
     if kind=="Unit" and first and first.m=="Auras" and state.Unit.mode<=4 then title="光环排列预览" end
@@ -711,7 +712,7 @@ function P:Layout()
     end
     base:SyncScrollRange(position)
     if S.detail then S.detail:Layout() end
-    self.toggle.text:SetText(self.shown and "收起预览" or "展开预览")
+    self.toggle.text:SetText(self.shown and DFUI.L("收起预览") or DFUI.L("展开预览"))
 end
 
 function P:Tab(tab,requested)
@@ -761,7 +762,7 @@ function P:Tab(tab,requested)
         self:Select(kind,pref.mode,pref.foldedKey or pref.offsetKey)
         pref.foldedKey,pref.foldedTopic=nil,nil
         self.panel:Show()
-    else self.toggle.text:SetText("展开预览") end
+    else self.toggle.text:SetText(DFUI.L("展开预览")) end
 end
 function P:Close()
     self.folded=nil

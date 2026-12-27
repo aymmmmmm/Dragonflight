@@ -507,7 +507,7 @@ function M:Edit(w)
     self.editor=self.editor or editor()
     self.editor.moved=nil
     local title=L("战斗统计","Combat Meter")
-    if table.getn(self.windows)>1 then title=title..L(" · 窗口 "," · Window ")..w.id end
+    if table.getn(self.windows)>1 then title=title.." · "..L("窗口","Window").." "..w.id end
     self.editor.title:SetText(title)
     self:Preview()
     self:PlaceEditor()

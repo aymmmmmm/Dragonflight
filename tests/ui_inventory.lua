@@ -623,7 +623,7 @@ do
     local a=I.archive
     assert(a.selectedTab==a.bankTab and a.rockBackdrop and not a.avatar)
     a.switch:GetScript("OnClick")() I:Refresh()
-    assert(a.key==other and a.stamp.text=="尚无快照")
+    assert(a.key==other and a.stamp.text==DFUI.L("尚无快照"))
     a.packTab:GetScript("OnClick")() I:Refresh()
     assert(a.area=="bags" and a.pages.text=="1 / 2" and a.buttons.Record60:IsShown())
     a.next:GetScript("OnClick")() I:Refresh()
@@ -633,7 +633,7 @@ do
     I.repo[other].bank={slots={}}
     a.bankTab:GetScript("OnClick")() I:Refresh()
     PlaySound=sound
-    assert(a.stamp.text=="记录时间未知" and not a.buttons.Record1:IsShown())
+    assert(a.stamp.text==DFUI.L("记录时间未知") and not a.buttons.Record1:IsShown())
 end
 DFUI:SetTempDB("Bags","rememberStock",false)
 assert(not I.owner.bags and not I.owner.bank and not I.archive:IsShown() and I.repo[other].bags)
@@ -766,11 +766,11 @@ click(w.avatar)
 local m=I.menu
 assert(m.cover:IsShown() and ToggleGameMenu~=escape)
 do
-    assert(m.title.text=="背包管理" and m.Bg and m.edges and m.close.currentType=="close")
+    assert(m.title.text==DFUI.L("背包管理") and m.Bg and m.edges and m.close.currentType=="close")
     assert(m.handle.height==DFUI.PANEL_TITLE_HEIGHT and m.handle.width+3<m.width-m.close.width-3)
     assert(m.rows[1]._dfSelState and not m.rows[2]._dfSelState and not m.rows[3]._dfSelState)
     assert(m.rows[1].y==m.rows[3].y and m.rows[1].x+m.rows[1].width<m.rows[2].x)
-    assert(m.rows[5].icon and m.rows[5].textLabel.text=="整理排除" and m.rows[8].check.checked)
+    assert(m.rows[5].icon and m.rows[5].textLabel.text==DFUI.L("整理排除") and m.rows[8].check.checked)
     assert(m.rows[11].kind=="action" and m.rows[11].y==m.rows[12].y)
     local function bounds()
         for i,b in ipairs(m.rows) do
@@ -795,9 +795,9 @@ do
     assert(not m.moving and stops==1 and w.x==beforeX and w.y==beforeY)
     assert(m.x==210 and m.y==640 and w.menuPosition.x==210*originalScale)
     click(m.rows[6]) bounds()
-    assert(m.title.text=="按类型收纳" and m.rows[1].kind=="back" and m.x==210 and m.y==640)
+    assert(m.title.text==DFUI.L("按类型收纳") and m.rows[1].kind=="back" and m.x==210 and m.y==640)
     click(m.rows[4]) bounds()
-    assert(m.title.text==I.groups[3].."收纳" and m.x==210 and m.y==640)
+    assert(m.title.text==DFUI.L(I.groups[3]).." · "..DFUI.L("收纳") and m.x==210 and m.y==640)
     click(m.rows[1]) click(m.rows[1]) bounds()
     click(m.close) assert(not m.cover:IsShown() and ToggleGameMenu==escape)
     w:SetScale(.8) click(w.avatar)
@@ -859,7 +859,7 @@ I:ToggleBagBar() I:Update(0)
 assert(not I:BarExpanded())
 I:Event("BANKFRAME_OPENED") I:Refresh()
 local v=I.vault
-assert(v.stripPanel:IsShown() and v.ownedText.text=="已购 6/6" and v.equippedText.text=="已装备 6")
+assert(v.stripPanel:IsShown() and v.ownedText.text==DFUI.L("已购 ").."6/6" and v.equippedText.text==DFUI.L("已装备 ").."6")
 for id=5,10 do assert(v.bagSlots[id].icon:IsShown() and v.bagSlots[id].owned) end
 assert(not v.purchase:IsShown() and not I:BarExpanded())
 I:ToggleBagBar() I:Update(0)
@@ -931,7 +931,7 @@ assert(last.y==nextSlot.y and last.x+42==nextSlot.x and not last.zone:IsShown())
 assert(last.alpha==.32)
 assert(v.bagSlots[9].check:IsShown())
 click(v.avatar) assert(m.rows[4].title=="显示银行包位" and m.rows[1].y==-28)
-assert(m.title.text=="银行管理" and m.x==12 and not v.menuPosition)
+assert(m.title.text==DFUI.L("银行管理") and m.x==12 and not v.menuPosition)
 assert(m.proxy.allPoints==v.avatar and v.avatar.menuActive and not w.avatar.menuActive)
 cursor={2,1} click(m.rows[4]) I:Update(0) cursor=nil
 assert(v.stripPanel:IsShown())
@@ -1082,7 +1082,7 @@ for id=5,8 do sizes[id]=0 end
 function GetNumBankSlots() return 1 end
 I:ToggleBagBar()
 I:Event("PLAYERBANKBAGSLOTS_CHANGED") I:Refresh()
-assert(not I:BarExpanded() and v.stripPanel:IsShown() and v.ownedText.text=="已购 1/6" and v.equippedText.text=="已装备 0")
+assert(not I:BarExpanded() and v.stripPanel:IsShown() and v.ownedText.text==DFUI.L("已购 ").."1/6" and v.equippedText.text==DFUI.L("已装备 ").."0")
 assert(visible(v)==24 and v.height==353 and v.bagSlots[5].owned and not v.bagSlots[6].owned)
 assert(v.bagSlots[5].emptyBag:IsShown() and v.bagSlots[6].red:IsShown())
 assert(v.bagSlots[5].symbol.text=="" and v.bagSlots[6].symbol.text=="+" and v.bagSlots[7].lock:IsShown())
@@ -1104,7 +1104,7 @@ do
     v.bagSlots[5]:GetScript("OnReceiveDrag")() assert(put==25)
     cursor=nil
     I:Refresh()
-    assert(string.find(v.purchase.cost.text,"10 银"))
+    assert(v.purchase.cost.text==string.format(DFUI.L("花费：%d 金 %d 银 %d 铜"),0,10,0))
     click(v.purchase.buy) assert(calls==2)
     I:ToggleBagBar() I:Update(0)
     log("PASS inventory: independent bank strip, equipped icons, purchased counts and empty slots with collapsed HUD")
@@ -1294,7 +1294,7 @@ do
     MerchantFrame:Show() I:Event("MERCHANT_SHOW") I:Refresh()
     assert(first.junk:IsShown() and not a.junk:IsShown())
     I:ToggleProtection(link(5)) I:Refresh()
-    assert(not first.junk:IsShown() and first.guard.text=="保")
+    assert(not first.junk:IsShown() and first.guard.text==DFUI.L("保"))
     I:ToggleProtection(link(5)) I.VendorValue=function() return 0 end
     I:Refresh() assert(not first.junk:IsShown())
     I.VendorValue=price
@@ -1491,10 +1491,10 @@ do
         strip[0]:GetScript("OnEnter")() assert(sounds==0)
         left(strip[0])
         assert(w.selectedBag==0 and strip[0].check:IsShown() and w.unpin:IsShown())
-        assert(w.unpin.caption.text=="已固定主背包")
+        assert(w.unpin.caption.text==DFUI.L("已固定主背包"))
         strip[0]:GetScript("OnLeave")()
         strip[1]:GetScript("OnEnter")() left(strip[1])
-        assert(not strip[0].check:IsShown() and strip[1].check:IsShown() and w.unpin.caption.text=="已固定 1 号包")
+        assert(not strip[0].check:IsShown() and strip[1].check:IsShown() and w.unpin.caption.text==string.format(DFUI.L("已固定 %d 号包"),1))
         -- Don't leave the button to clear its preview. The second click must do that.
         left(strip[1])
         assert(not w.selectedBag and not w.highlightBag and not strip[1].check:IsShown() and not w.unpin:IsShown())
@@ -1522,7 +1522,7 @@ do
     strip[2]:GetScript("OnLeave")()
     assert(not w.highlightBag and w.selectedBag==1 and strip[1].active:IsShown())
     e:SetText("材料") I:Update(0)
-    assert(w.bagLegend.text=="匹配 / 容量" and strip[1].space.text=="2/18" and strip[2].space.text=="1/18")
+    assert(w.bagLegend.text==DFUI.L("匹配 / 容量") and strip[1].space.text=="2/18" and strip[2].space.text=="1/18")
     assert(w.buttons.Bag2Item1.alpha==1 and w.buttons.Bag2Item2.alpha==.2)
     click(m.cover)
     local bar=CreateFrame()
@@ -1545,7 +1545,7 @@ do
     I:Command("combined") sizes[4]=12 I:Event("BAG_UPDATE") I:Refresh()
     assert(first.y==-75 and first.x==8 and visible(w)==80)
     click(w.avatar) click(strip[4]) sizes[4]=0 I:Event("BAG_UPDATE") I:Refresh()
-    assert(not w.selectedBag and strip[4]:IsShown() and strip[4].space.text=="空位" and w.numBags==4)
+    assert(not w.selectedBag and strip[4]:IsShown() and strip[4].space.text==DFUI.L("空位") and w.numBags==4)
     assert(not w.unpin:IsShown() and not strip[4].check:IsShown())
     local put,taken
     local oldPickup,oldPut,oldShift=PickupBagFromSlot,PutItemInBag,IsShiftKeyDown
@@ -1765,7 +1765,7 @@ do
     click(w.avatar) click(m.rows[7]) assert(m.exclude=="sale")
     click(m.rows[2]) click(m.cover) I:Refresh()
     assert(I:BagProtected(0) and not I:BagProtected(1) and not I.owner.excluded[0])
-    assert(first.guard.text=="保" and not first.junk:IsShown())
+    assert(first.guard.text==DFUI.L("保") and not first.junk:IsShown())
     local prev=clicks click(first) assert(clicks==prev)
     click(w.avatar) click(m.rows[7]) click(m.rows[2]) click(m.cover)
     I.VendorValue=noop I:Refresh()

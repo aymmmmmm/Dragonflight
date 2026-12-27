@@ -20,9 +20,27 @@ end
 
 function DFUI.tools.CreateText(parent, role, text, align)
     local fs = DFUI.tools.StyleText(parent:CreateFontString(nil, "OVERLAY"), role)
-    fs:SetText(text or "")
+    fs:SetText(DFUI.L(text) or "")
     fs.align = align or "CENTER"
     return fs
+end
+
+-- Fit from the requested size on every refresh. Preserve the complete label
+-- for hover, and keep menu IDs and free text separate from the caption.
+function DFUI.tools.FitCaption(fs,width,path,size,flags)
+    if not width or width<=0 then return end
+    local text=fs:GetText()
+    if not text then return end
+    if fs.dfClipped and text==fs.dfClipped then text=fs.dfFullCaption end
+    local fitted=Type.Fit(text,width,path,size,flags,math.min(size,10))
+    fs:SetFont(path,fitted,flags)
+    local visible=DFUI.TruncateToWidth(text,width,fs)
+    if visible~=fs:GetText() then fs:SetText(visible) end
+    if visible~=text then
+        fs.dfFullCaption,fs.dfClipped=text,visible
+    else
+        fs.dfFullCaption,fs.dfClipped=nil,nil
+    end
 end
 
 local function paintButton(b)
@@ -46,7 +64,7 @@ function DFUI.tools.CreatePanelTitle(parent, text, centerY)
         font = DFUI.tools.GUIFont(), size = SS(DFUI.PANEL_TITLE_SIZE), centerY = centerY,
     })
     DFUI.tools.TrackFont(title)
-    title:SetText(text or "")
+    title:SetText(DFUI.L(text) or "")
     return title
 end
 
@@ -152,7 +170,7 @@ function DFUI.tools.CreateFont(parent, size, text, colour, align)
     DFUI.tools.TrackFont(font)
     colour = colour or DFUI.Typography.white
     font:SetTextColor(colour[1], colour[2], colour[3])
-    font:SetText(text)
+    font:SetText(DFUI.L(text))
     font.align = align or "CENTER"
     return font
 end
@@ -178,8 +196,12 @@ function DFUI.tools.CreateButton(parent, text, width, height, noBackdrop, textCo
     Type.Shadow(btnTxt)
     DFUI.tools.TrackFont(btnTxt)
     btnTxt:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    btnTxt:SetText(text)
+    btnTxt:SetText(DFUI.L(text))
     btn.text = btnTxt
+    if text and text~="" and DFUI.L(text)~=text then
+        local path,size,flags=btnTxt:GetFont()
+        if path then DFUI.tools.FitCaption(btnTxt,btn:GetWidth()-12,path,size,flags or "") end
+    end
 
     -- 调用方直接给文字设色后，悬停颜色改由调用方负责，直到下次启用、禁用或指定角色。
     btn.dfTint = btnTxt.SetTextColor
@@ -203,6 +225,17 @@ function DFUI.tools.CreateButton(parent, text, width, height, noBackdrop, textCo
             btn.dfHover = over
             paintButton(btn)
             if fn then fn() end
+            local tip=GameTooltip
+            if tip and btn.dfLabelTip and not over then
+                if tip.IsOwned and tip:IsOwned(btn) then tip:Hide() end
+                btn.dfLabelTip=nil
+            elseif tip and over and btnTxt.dfFullCaption and btnTxt:GetText()==btnTxt.dfClipped
+                and tip.SetOwner and (not tip.IsOwned or not tip:IsOwned(btn)) then
+                tip:SetOwner(btn,"ANCHOR_RIGHT")
+                tip:SetText(btnTxt.dfFullCaption)
+                tip:Show()
+                btn.dfLabelTip=true
+            end
         end)
     end
     for event in pairs(hover) do btn:SetScript(event, nil) end
@@ -246,7 +279,7 @@ function DFUI.tools.CreateIndiCheckbox(parent, name, text)
 
     local label = DFUI.tools.StyleText(checkbox:CreateFontString(nil, "BACKGROUND"), "check")
     label:SetPoint("LEFT", checkbox, "RIGHT", 5, 0)
-    label:SetText(text or "Checkbox")
+    label:SetText(DFUI.L(text) or "")
     checkbox.label = label
 
     checkbox:SetChecked(false)
@@ -310,7 +343,7 @@ function DFUI.tools.CreateIndiSlider(parent, name, text, minVal, maxVal, step)
 
     local label = DFUI.Typography.New(slider, nil, "OVERLAY", "GameFontNormal")
     label:SetPoint("BOTTOMLEFT", slider, "TOPLEFT", 0, -0)
-    label:SetText(text or "Slider")
+    label:SetText(DFUI.L(text) or "")
     DFUI.tools.StyleText(label, "body")
     slider.label = label
 
@@ -434,7 +467,7 @@ local function attachChoices(btn, items, choose)
         local word=popup.query and string.lower(popup.query:GetText() or "") or ""
         matches={}
         for _,entry in ipairs(entries) do
-            if word=="" or string.find(string.lower(entry.itemText),word,1,true) then
+            if word=="" or string.find(string.lower(entry.itemText),word,1,true) or string.find(string.lower(entry.text:GetText() or ""),word,1,true) then
                 table.insert(matches,entry)
             end
         end
@@ -649,8 +682,8 @@ function DFUI.tools.CreateCategoryHeader(parent, categoryName, noBG, width, heig
     for word in words do
         table.insert(capitalizedWords, string.upper(string.sub(word, 1, 1)) .. string.sub(word, 2))
     end
-    if GetLocale() == "zhCN" then
-        categoryTitle:SetText(categoryName)
+    if DFUI.L(categoryName)~=categoryName or GetLocale() == "zhCN" then
+        categoryTitle:SetText(DFUI.L(categoryName))
     else
         categoryTitle:SetText(table.concat(capitalizedWords, " "))
     end

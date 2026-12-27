@@ -1,7 +1,7 @@
 local C,E=DFUI.ItemCompare,DFUI.Equipment
 local sources={}
-BINDING_HEADER_DFUI_COMPARE="DFUI 装备对比"
-BINDING_NAME_DFUI_COMPARE_CYCLE="切换背包主副手搭配"
+BINDING_HEADER_DFUI_COMPARE=DFUI.L("DFUI 装备对比")
+BINDING_NAME_DFUI_COMPARE_CYCLE=DFUI.L("切换背包主副手搭配")
 DFUI:NewDefaults("ItemCompare", {
     enabled={true},
     enableItemCompare={true,"checkbox",nil,nil,"通用",1,"装备对比","按住 Shift 悬停装备，查看当前穿戴的同部位物品"},
@@ -73,20 +73,20 @@ local function detail(t,row,index)
     if row.known then
         divider(t,index or 1)
         t:AddLine(row.title,1,.82,0)
-        if not row.rows[1] then t:AddLine("已比较属性无变化",.75,.75,.75) end
+        if not row.rows[1] then t:AddLine(DFUI.L("已比较属性无变化"),.75,.75,.75) end
         for _,change in ipairs(row.rows) do
             if change[2]>0 then t:AddLine(change[1],.29,.97,.48)
             else t:AddLine(change[1],1,.41,.38) end
         end
     end
-    if row.partial then t:AddLine("仅比较固定属性",.75,.75,.75) end
+    if row.partial then t:AddLine(DFUI.L("仅比较固定属性"),.75,.75,.75) end
 end
 local function populate(t,source,row,plan)
     prepare(t,source)
-    local title="已装备 · "..row.label
+    local title=DFUI.L("已装备").." · "..row.label
     if row.empty then
-        title="空槽 · "..row.label
-        t:AddLine("未装备",.72,.72,.72)
+        title=DFUI.L("空槽").." · "..row.label
+        t:AddLine(DFUI.L("未装备"),.72,.72,.72)
     elseif row.inv then
         if not t:SetInventoryItem("player",row.inv) then
             if row.item then plan.pending=true end
@@ -94,7 +94,7 @@ local function populate(t,source,row,plan)
             return
         end
     else
-        title="若同时装备 · "..row.label
+        title=DFUI.L("若同时装备").." · "..row.label
         if not pcall(t.SetHyperlink,t,row.item) or t:NumLines()<1 then
             plan.pending=true
             t:Hide()
@@ -104,7 +104,7 @@ local function populate(t,source,row,plan)
     detail(t,row)
     if row==plan[1] and (plan.count or 0)>0 then
         local key=GetBindingKey and GetBindingKey("DFUI_COMPARE_CYCLE")
-        t:AddLine(key and (key.." · 切换主副手搭配") or "可在按键设置绑定切换搭配",.74,.78,.85)
+        t:AddLine(key and (key.." · "..DFUI.L("切换主副手搭配")) or "可在按键设置绑定切换搭配",.74,.78,.85)
     end
     label(t,title)
     t:Show()
@@ -114,11 +114,11 @@ local function summary(t,source,plan)
     prepare(t,source)
     for i,row in ipairs(plan) do
         local name=row.name or (row.item and GetItemInfo(row.item))
-        local caption=row.inv and row.label or ("若同时装备 · "..row.label)
-        t:AddLine(caption.."  "..(name or (row.empty and "未装备" or "")),.86,.88,1)
+        local caption=row.inv and row.label or (DFUI.L("若同时装备").." · "..row.label)
+        t:AddLine(caption.."  "..(name or (row.empty and DFUI.L("未装备") or "")),.86,.88,1)
         detail(t,row,i)
     end
-    label(t,"装备对比")
+    label(t,DFUI.L("装备对比"))
     t:Show()
 end
 

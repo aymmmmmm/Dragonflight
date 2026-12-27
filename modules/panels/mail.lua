@@ -33,7 +33,7 @@ local function protectAttachment()
         local link=GetInboxItemLink and GetInboxItemLink(i)
         if ctrl then
             if link then DressUpItemLink(link)
-            else DFUI.Inventory:Message("邮件附件缺少物品链接，无法试穿。") end
+            else DFUI.Inventory:Message(DFUI.L("邮件附件缺少物品链接，无法试穿。")) end
         elseif shift and ChatFrameEditBox and ChatFrameEditBox:IsVisible() then
             local text=link or GetInboxItem(i)
             if text then ChatFrameEditBox:Insert(text) end
@@ -75,8 +75,8 @@ local function setupInbox(bg)
         if not index then return end
         index, single = nil, nil
         worker:SetScript("OnUpdate", nil)
-        button:SetLabel("全部打开")
-        if reason then DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00DFUI 邮箱：|r"..reason) end
+        button:SetLabel(DFUI.L("全部打开"))
+        if reason then DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00DFUI "..DFUI.L("邮箱").." |r"..DFUI.L(reason)) end
     end
     local function step()
         local now = GetTime()
@@ -136,12 +136,12 @@ local function setupInbox(bg)
         if InboxFrame.pageNum > 1 then InboxFrame.pageNum = 1; InboxFrame_Update() end
         stop()
     end
-    button = DFUI.CreateActionButton(InboxFrame, 120, "全部打开", function()
+    button = DFUI.CreateActionButton(InboxFrame, 120, DFUI.L("全部打开"), function()
         -- 停止只取消后续操作，已发出的领取不能撤回。切页后重启仍等同一封的结果。
         if index then return stop(nil, true) end
         if pending and GetTime() > pending.deadline then pending = nil end
         index, nextTime = pending and pending.index or GetInboxNumItems(), 0
-        button:SetLabel("停止领取")
+        button:SetLabel(DFUI.L("停止领取"))
         worker:SetScript("OnUpdate", step)
     end, 24)
     button:SetPoint("CENTER", bg, "BOTTOM", 0, 26)
@@ -162,14 +162,14 @@ local function setupInbox(bg)
             local name,tex,n=GetInboxItem(i)
             single={name=name,tex=tex,n=n,sender=sender,subject=subject,money=money or 0,item=item,count=GetInboxNumItems()}
             index,nextTime,pending=i,0,nil
-            button:SetLabel("停止领取")
+            button:SetLabel(DFUI.L("停止领取"))
             worker:SetScript("OnUpdate",step)
             step()
         end)
         DFUI.GuardPanelPress(b,function() return mailIdentity(b.index) end)
         HookScript(b,"OnEnter",function()
             if GameTooltip:IsOwned(b) and not b.cod then
-                GameTooltip:AddLine("Shift + 左键领取本封附件和金币",1,.82,0)
+                GameTooltip:AddLine(DFUI.L("Shift + 左键领取本封附件和金币"),1,.82,0)
                 GameTooltip:Show()
             end
         end)
@@ -298,11 +298,11 @@ DFUI:NewMod("Mail", 5, function()
     -- frame level 由下方 ApplyMailLevels 统一管，避免两处真值源
 
     customBg.tabInset = 14
-    local tabInbox = customBg:AddTab(INBOX or "收件箱", function()
+    local tabInbox = customBg:AddTab(INBOX or DFUI.L("收件箱"), function()
         MailFrameTab_OnClick(1)
     end)
 
-    local tabSend = customBg:AddTab(SENDMAIL or "发信", function()
+    local tabSend = customBg:AddTab(SENDMAIL or DFUI.L("发信"), function()
         MailFrameTab_OnClick(2)
     end)
 

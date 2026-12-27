@@ -117,13 +117,19 @@ DFUI_CUR_PROFILE,DFUI_FRAMEPOS={},{}
 DFUI_PlatesCharacter,DFUI_MeterDB=otherPlates,otherMeter
 login()
 assert(DFUI_CUR_PROFILE.second=="Default" and DFUI_PlatesCharacter==otherPlates)
+local external=IsAddOnLoaded
+IsAddOnLoaded=function(addon) return addon=="ShaguDPS" or external(addon) end
 assert(DFUI:SwitchProfile(name,true))
 login()
 assert(DFUI_MeterDB[1].width==190 and DFUI_PlatesCharacter.config.nameplates.width=="120")
+assert(DFUI_MeterDB[1].visibility==4)
+DFUI_MeterDB[1].visibility=1
 DFUI_MeterDB[1].width=255
 DFUI_PlatesCharacter.config.nameplates.width="171"
 login()
 assert(DFUI_MeterDB[1].width==255 and DFUI_PlatesCharacter.config.nameplates.width=="171")
+assert(DFUI_MeterDB[1].visibility==1)
+IsAddOnLoaded=external
 assert(DFUI:SwitchProfile("Default",true))
 login()
 assert(DFUI_PlatesCharacter==otherPlates and DFUI_MeterDB==otherMeter)
@@ -226,6 +232,8 @@ do
 end
 local function boot(mode)
     assert(loadstring(string.sub(src,1,assert(string.find(src,"local N=DFUI.Tweaks",1,true))-1)))()
+    -- Each boot simulates a separate character, with no prior character windows.
+    DFUI_PlatesCharacter,DFUI_MeterDB=nil,nil
     DFUI.modules={}
     DFUI_TweaksMigration,DFUI_NameplateMigration={},{}
     if mode=="legacy" then
@@ -245,13 +253,13 @@ local function boot(mode)
     elseif mode=="switched" then
         assert(DFUI_CUR_PROFILE.player=="Default")
     else
-        assert(DFUI_CUR_PROFILE.player==name and DFUI_NameplateMigration[name].newAccount)
-        assert(DFUI_MeterDB[1].width==190 and DFUI_PlatesCharacter.config.nameplates.width=="120")
-        if mode=="alt" then assert(DFUI.tempDB.Auras.playerAuraSize==23)
-        else
-            assert(DFUI_PROFILES.Default)
-            check(DFUI.expedition.profile,DFUI:ProfileSnapshot(),"first login")
-        end
+        assert(DFUI_CUR_PROFILE.player=="Default" and DFUI.Presets.welcome)
+        assert(not DFUI.tempDB.Assist.autoSell and not DFUI.tempDB.Assist.autoRepair)
+        assert(not DFUI.tempDB.Assist.autoAttack and not DFUI.tempDB.Assist.autoLearnReplace)
+        assert(not DFUI.tempDB.Loot.autoloot and not DFUI.tempDB.SuperWoW.autoloot)
+        if mode=="alt" then
+            assert(DFUI_PROFILES[name].Auras.playerAuraSize==23 and DFUI_NameplateMigration[name].newAccount)
+        else assert(DFUI_PROFILES.Default and not DFUI_PROFILES[name]) end
     end
 end
 for _,mode in ipairs({"fresh","legacy","alt","switched"}) do boot(mode) end

@@ -40,7 +40,7 @@ end
 DFUI.DBversion = "2.0"
 
 -- boot flag
-local boot, profileReady = false, false
+local boot, profileReady, waitingForName = false, false, false
 
 -- ============================================================
 -- 框架位置条目（DFUI_FRAMEPOS / 档案里的 _FramePos）
@@ -168,8 +168,40 @@ function DFUI:CheckAddon(name)
     end
 end
 
-function print(msg)
+local function print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cffffd100DFUI: |r".. tostring(msg))
+end
+
+-- Errors in a subscriber, or even in an external error handler, must not
+-- stop delivery to the next subscriber. Keep the existing error log/limits.
+local reporting
+local function deliver(context, err)
+    local message = "[DFUI "..tostring(context).."] "..tostring(err)
+    local handler = geterrorhandler and geterrorhandler()
+    if handler and pcall(handler, message) then return end
+    if DFUI.errors and DFUI.errors._handler and DFUI.errors._handler ~= handler then
+        DFUI.errors._handler(message)
+    else
+        print(message)
+    end
+end
+function DFUI:ReportError(context, err)
+    if reporting then return end
+    reporting = true
+    pcall(deliver, context, err)
+    reporting = nil
+end
+
+-- Only a missing character name needs a queue. Normal logins keep their
+-- native event order. New listeners created during PLAYER_LOGIN cannot
+-- rely on the client delivering the same event to them a second time.
+function DFUI:RunLogin(fn)
+    if self.loginQueue then
+        table.insert(self.loginQueue,fn)
+    elseif not waitingForName then
+        local ok,err=pcall(fn)
+        if not ok then self:ReportError("PLAYER_LOGIN",err) end
+    end
 end
 
 -- 职业颜色工具：优先使用 DFUI.classColors，回退到 RAID_CLASS_COLORS
@@ -417,14 +449,29 @@ local function expeditionWindows(name)
         DFUI_CUR_PROFILE.__expeditionWindows={active=true,plates=DFUI_PlatesCharacter,meter=DFUI_MeterDB}
         DFUI_PlatesCharacter=preset.plates or {config=Clone(DFUI.expedition.plates)}
         DFUI_MeterDB=preset.meter or Clone(DFUI.expedition.meter)
+        if not preset.meter and IsAddOnLoaded("ShaguDPS") then
+            for _,cfg in ipairs(DFUI_MeterDB) do cfg.visibility=4 end
+        end
     elseif slot and slot.active then
         DFUI_CUR_PROFILE.__expeditionWindows={plates=DFUI_PlatesCharacter,meter=DFUI_MeterDB}
         DFUI_PlatesCharacter,DFUI_MeterDB=slot.plates,slot.meter
     end
 end
 
-function DFUI:InitTempDB()
-    local char = UnitName("player")
+local function playerName()
+    local char=UnitName("player")
+    if type(char)=="string" and char~="" and char~=UNKNOWN and char~=UNKNOWNOBJECT then return char end
+end
+
+function DFUI:InitTempDB(char)
+    char = char or playerName()
+    if not char then return end
+    self.profileCharacter = char
+    if type(DFUI_NameplateMigration)~="table" then DFUI_NameplateMigration={} end
+    if type(DFUI_SettingsHistory)~="table" then DFUI_SettingsHistory={} end
+    if type(DFUI_CUR_PROFILE[char])~="string" or DFUI_CUR_PROFILE[char]=="" then
+        DFUI_CUR_PROFILE[char]=nil
+    end
     -- 旧版把角色诊断混在布局里。恢复账号档案前只迁移本角色的日志，
     -- 不把其他角色的诊断带进来，也不再让它参与布局判断和配置分享。
     local oldLog = DFUI_FRAMEPOS.__poslog
@@ -513,6 +560,7 @@ function DFUI:InitTempDB()
         end
     end
     NormalizeProfile(self.tempDB, self.defaults)
+    if rawget(self,"Presets") then self.Presets:LocalActions(cur,self.tempDB) end
     if self.Assist and self.Assist.OnProfileChanged then self.Assist:OnProfileChanged() end
 end
 
@@ -553,7 +601,8 @@ function DFUI:GetTempDB(mod, key)
 end
 
 function DFUI:SaveTempDB()
-    local char = UnitName("player")
+    local char = self.profileCharacter or UnitName("player")
+    if not char then return end
     local cur = DFUI_CUR_PROFILE[char] or "Default"
 
     -- 运行时布局单独维护。保存时另建档案外层，避免缓存上次保存的 _FramePos。
@@ -567,6 +616,7 @@ function DFUI:SaveTempDB()
             if name ~= "__poslog" then saved._FramePos[name] = self:CopyFramePos(pos) end
         end
     end
+    if rawget(self,"Presets") then self.Presets:LocalActions(cur,saved,true) end
     DFUI_PROFILES[cur] = saved
 end
 
@@ -617,6 +667,7 @@ function DFUI:CreateProfile(name)
     if self.PlateSettings then self.PlateSettings:NewProfile(name) end
     -- 同名旧档案可能由其他角色删除，本角色仍留有它的附加设置。
     self:SetProfileLayout(name, nil)
+    if type(DFUI_CUR_PROFILE.__presets)=="table" then DFUI_CUR_PROFILE.__presets[name]=nil end
     DFUI_PROFILES[name] = {}
     for mod, def in pairs(self.defaults) do
         DFUI_PROFILES[name][mod] = {}
@@ -691,6 +742,7 @@ function DFUI:CopyProfile(from, tbl, keepEmptyLayout, deferRefresh, switching)
         end
     end
     NormalizeProfile(temp, self.defaults)
+    if switching and rawget(self,"Presets") then self.Presets:LocalActions(from,temp) end
     self.tempDB, DFUI_FRAMEPOS = temp, layout
     local workspace=self.gui.Base and self.gui.Base.workspace
     if workspace then workspace:ProfileChanged() end
@@ -750,6 +802,7 @@ function DFUI:DeleteProfile(name, deferRefresh)
     DFUI_TweaksMigration[name] = nil
     if DFUI_NameplateMigration then DFUI_NameplateMigration[name] = nil end
     self:SetProfileLayout(name, nil)
+    if type(DFUI_CUR_PROFILE.__presets)=="table" then DFUI_CUR_PROFILE.__presets[name]=nil end
     return true
 end
 
@@ -941,8 +994,35 @@ do
         return true
     end
 
-    function DFUI:SerializeProfile(profileName)
-        local profile = DFUI_PROFILES[profileName]
+    -- DFUI2 wraps an ordinary verified profile and a length-delimited settings
+    -- extension. Both sections use the existing data-only codec.
+    function DFUI:PackPreset(profile, extra)
+        local section=SerializeValue(extra)
+        local body=string.len(section).."~"..section..self:SerializeProfile(nil,profile)
+        return "DFUI2#"..Checksum(body).."~"..body
+    end
+
+    function DFUI:UnpackPreset(code)
+        if type(code)~="string" or string.len(code)>131072 then return end
+        code=string.gsub(string.gsub(code,"[\r\n]",""),"^%s*(.-)%s*$","%1")
+        local extra
+        if string.sub(code,1,6)=="DFUI2#" then
+            local _,_,sum,body=string.find(code,"^DFUI2#(%d+)~(.+)$")
+            if not body or tonumber(sum)~=Checksum(body) then return end
+            local _,_,len,tail=string.find(body,"^(%d+)~(.+)$")
+            len=tonumber(len)
+            if not len or len<2 or len>=string.len(tail) then return end
+            extra=DeserializeValue(string.sub(tail,1,len))
+            if type(extra)~="table" then return end
+            code=string.sub(tail,len+1)
+        end
+        local profile,err,info=self:DeserializeProfile(code)
+        if not profile or not info.verified then return end
+        return profile,extra,info
+    end
+
+    function DFUI:SerializeProfile(profileName, candidate)
+        local profile = candidate or DFUI_PROFILES[profileName]
         if not profile then return nil end
         local modules = {}
         local modNames = {}
@@ -1183,6 +1263,7 @@ end
 DFUI:RegisterEvent("PLAYER_ENTERING_WORLD")
 DFUI:RegisterEvent("PLAYER_LEAVING_WORLD")
 DFUI:RegisterEvent("ADDON_LOADED")
+DFUI:RegisterEvent("VARIABLES_LOADED")
 DFUI:RegisterEvent("PLAYER_LOGOUT")
 DFUI:SetScript("OnEvent", function()
     if event == "PLAYER_ENTERING_WORLD" then
@@ -1197,56 +1278,81 @@ DFUI:SetScript("OnEvent", function()
         DFUI:SetScript("OnUpdate", nil)
         return
     end
-    if event == "ADDON_LOADED" then
+    if event == "ADDON_LOADED" and type(arg1)=="string" then
         DFUI:CheckAddon(arg1)
     end
-    if event == "ADDON_LOADED" and string.lower(arg1) == string.lower(DFUI:GetInfoOrCons("name")) then
+    if event == "ADDON_LOADED" and type(arg1)=="string" and string.lower(arg1)==string.lower(DFUI:GetInfoOrCons("name"))
+        or (event=="VARIABLES_LOADED" or event=="PLAYER_LOGIN") and waitingForName then
         if boot then return end
+        -- Do not create a profile for a placeholder or run a first-install
+        -- migration until the character's saved data can be addressed.
+        local char=playerName()
+        if not char then
+            waitingForName=true
+            if event=="PLAYER_LOGIN" then
+                -- Never start half the UI after login, or save a placeholder
+                -- profile. Keep the native controls until a clean reload.
+                boot=true
+                DFUI.loginQueue=nil
+                DFUI:UnregisterEvent("PLAYER_LOGIN")
+                print("角色名称暂不可用，已保留原档案。角色就绪后可用 /reload 重载。")
+            elseif not DFUI.loginQueue then
+                DFUI.loginQueue={}
+                DFUI:RegisterEvent("PLAYER_LOGIN")
+            end
+            return
+        end
+        if waitingForName then
+            DFUI:UnregisterEvent("PLAYER_LOGIN")
+            if event~="PLAYER_LOGIN" then DFUI.loginQueue=nil end
+        end
+        waitingForName = false
         boot = true
 
-        -- migrate old saved variables to DFUI (one-time)
-        -- only migrate when DFUI has no data; prefer DFF (newer) over DFRL (older)
-        local function migrate(new, old)
-            if old and next(old) and not next(new) then
-                for k, v in pairs(old) do new[k] = v end
+        -- Prefer each populated current section. An empty DFF table is not
+        -- evidence that the older DFRL data can be discarded.
+        local damaged
+        local function migrate(current, newer, older)
+            if type(current)~="table" then
+                damaged=true
+                current={}
             end
+            if next(current) then return current end
+            if type(newer)=="table" and next(newer) then return Clone(newer) end
+            if type(older)=="table" and next(older) then return Clone(older) end
+            if newer~=nil and type(newer)~="table" or older~=nil and type(older)~="table" then damaged=true end
+            return current
         end
-        migrate(DFUI_PROFILES, DFF_PROFILES or DFRL_PROFILES)
-        migrate(DFUI_DB_SETUP, DFF_DB_SETUP or DFRL_DB_SETUP)
-        migrate(DFUI_CUR_PROFILE, DFF_CUR_PROFILE or DFRL_CUR_PROFILE)
-        migrate(DFUI_FRAMEPOS, DFF_FRAMEPOS or DFRL_FRAMEPOS)
-        DFF_PROFILES = nil; DFF_DB_SETUP = nil; DFF_CUR_PROFILE = nil; DFF_FRAMEPOS = nil
-        DFRL_PROFILES = nil; DFRL_DB_SETUP = nil; DFRL_CUR_PROFILE = nil; DFRL_FRAMEPOS = nil
+        DFUI_PROFILES=migrate(DFUI_PROFILES,DFF_PROFILES,DFRL_PROFILES)
+        DFUI_DB_SETUP=migrate(DFUI_DB_SETUP,DFF_DB_SETUP,DFRL_DB_SETUP)
+        DFUI_CUR_PROFILE=migrate(DFUI_CUR_PROFILE,DFF_CUR_PROFILE,DFRL_CUR_PROFILE)
+        DFUI_FRAMEPOS=migrate(DFUI_FRAMEPOS,DFF_FRAMEPOS,DFRL_FRAMEPOS)
+        -- Character panels, social notes, raid clicks and map navigation
+        -- share this root. A bad scalar must not break every zone entry.
+        if DFUI_CharacterDB~=nil and type(DFUI_CharacterDB)~="table" then
+            DFUI_CharacterDB={}
+            damaged=true
+        end
+        if damaged then print("存档部分字段无效，已保留可用配置。") end
 
         -- Detect addons that loaded before us (alphabetically earlier)
         for _, name in ipairs({"Bagshui", "Immersion"}) do
             if IsAddOnLoaded(name) then DFUI:CheckAddon(name) end
         end
 
-        -- Only an empty account can opt its future, unconfigured characters
-        -- into the template. Never infer this from a player's profile name.
-        local template=DFUI.expedition
-        local untouched=template and not next(DFUI_CUR_PROFILE) and not next(DFUI_FRAMEPOS)
-        local firstInstall=untouched and not next(DFUI_PROFILES) and not next(DFUI_DB_SETUP)
-        local record=untouched and DFUI_NameplateMigration and DFUI_NameplateMigration[template.name]
-        if record and record.expedition and record.newAccount and DFUI_PROFILES[template.name] then
-            DFUI_CUR_PROFILE[UnitName("player")]=template.name
-        end
-        DFUI:InitTempDB()
-        if firstInstall then
-            local ok,err=DFUI:CreateExpedition()
-            if ok then
-                DFUI_NameplateMigration[template.name].newAccount=true
-                expeditionWindows(template.name)
-                print("已启用「巨龙远征」，包含自动卖灰、修理、拾取和攻击。可在 /dfui 档案中切换。")
-            else
-                print("巨龙远征初始化失败，已保留默认档案。"..(err or ""))
-            end
-        end
+        -- Resolve before filling defaults. Old accounts never consented to
+        -- enabling vendor actions or replacing spell ranks on future alts.
+        if rawget(DFUI,"Presets") and not damaged then DFUI.Presets:PrepareLogin(char) end
+        DFUI:InitTempDB(char)
         profileReady = true
         DFUI.Tweaks:CheckOwners()
         DFUI:RunMods()
         if DFUI.gui.Base then DFUI.gui.Base.enableWorkspace=true end
+        local queued=DFUI.loginQueue
+        if queued then
+            DFUI.loginQueue=nil
+            for _,fn in ipairs(queued) do DFUI:RunLogin(fn) end
+        end
         print("欢迎使用 |cffffd200Dragonflight|r。")
         print("输入 |cffdddddd/dfui|r 或按 |cffddddddEsc|r 选择「Dragonflight」打开设置。")
     end

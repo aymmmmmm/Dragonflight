@@ -193,7 +193,7 @@ DFUI:NewMod("Gui-base", 2, function()
             DFUI.tools.TrackFont(self.dragonText)
             self.dragonText:SetTextColor(1, .82, 0, 1)
             self.dragonText:SetPoint("CENTER", self.titleFrame, "TOP", 0, -12)
-            self.dragonText:SetText("DFUI 设置")
+            self.dragonText:SetText(DFUI.L("DFUI 设置"))
         end
     end
 
@@ -214,7 +214,7 @@ DFUI:NewMod("Gui-base", 2, function()
                 local font,size=self.profileText:GetFont()
                 if lastName==profileName and lastWidth==width and lastFont==font and lastSize==size then return end
                 lastName,lastWidth,lastFont,lastSize=profileName,width,font,size
-                local prefix="当前档案  "
+                local prefix=DFUI.L("当前档案").."  "
                 local name=DFUI.TruncateToWidth(profileName,width-DFUI.MeasureWidth(prefix,self.profileText),self.profileText)
                 self.profileText:SetText(prefix.."|cffffffff"..name.."|r")
             end
@@ -327,7 +327,7 @@ DFUI:NewMod("Gui-base", 2, function()
                 text:SetPoint("LEFT", tab, "LEFT",36,1)
                 tab:SetFontString(text)
                 tab.label=text
-                tab:SetText(Setup.tabs[i])
+                tab:SetText(DFUI.L(Setup.tabs[i]))
 
                 local tabIndex = i
                 tab:SetScript("OnClick", function()
@@ -416,7 +416,7 @@ DFUI:NewMod("Gui-base", 2, function()
         self.tabButtons[tabIndex].highlight:Show()
         self.tabButtons[tabIndex].label:SetTextColor(1, 1, 1)
         self.selectedTab = tabIndex
-        self.panelTitle:SetText(tabIndex == 4 and "模块管理" or self.tabs[tabIndex])
+        self.panelTitle:SetText(DFUI.L(tabIndex == 4 and DFUI.L("模块管理") or self.tabs[tabIndex]))
         DFUI.gui.Settings:ShowTopics(tabIndex)
         DFUI.gui.Settings:RefreshConflicts(tabIndex)
         for i = 1, table.getn(self.tabs) do
@@ -523,9 +523,7 @@ DFUI:NewMod("Gui-base", 2, function()
             self.panelTitle = T.CreateFont(self.frameArt,21,"")
             self.panelTitle:SetPoint("LEFT",self.mainFrame,"TOPLEFT",23,-33)
             self.pageHelp=T.HelpButton(self.mainFrame,nil,function()
-                return self.panelTitle:GetText(),(GetLocale()=="zhCN" or GetLocale()=="zhTW") and
-                    "悬停设置名称或控件，查看效果、当前值和默认值。点击信息图标可固定说明，再次点击或按 Esc 收起。灰色选项可查看启用条件，搜索也能匹配说明。"
-                    or "Hover over a setting to see its effect, current value and default. Click an icon to pin its help. Click again or press Esc to close. Search includes descriptions."
+                return self.panelTitle:GetText(),DFUI.L("悬停设置名称或控件，查看效果、当前值和默认值。点击信息图标可固定说明，再次点击或按 Esc 收起。灰色选项可查看启用条件，搜索也能匹配说明。")
             end,"page")
             self.pageHelp:SetPoint("LEFT",self.panelTitle,"RIGHT",5,0)
             self.divider=skin.Divider(self.frameArt,self.CONSTANTS.TAB_FRAME_WIDTH+23,56,41)
@@ -566,7 +564,7 @@ DFUI:NewMod("Gui-base", 2, function()
         Setup:Panels()
         Setup:PanelTitles()
         local hint = DFUI.tools.CreateFont(self.subFrame, DFUI.Typography.style.note.size,
-            GetLocale() == "zhCN" and "滚轮翻页，Shift + 滚轮调值" or "Scroll page · Shift + wheel adjusts values",
+            DFUI.L("滚轮翻页，Shift + 滚轮调值"),
             DFUI.Typography.hint, "RIGHT")
         hint:SetPoint("CENTER", self.subFrame, "CENTER", 0, 0)
         self.wheelHint = hint

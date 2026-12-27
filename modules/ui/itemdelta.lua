@@ -140,7 +140,7 @@ function C:Delta(new,old,plus,minus,sameType)
             known=true
             local n=(a or 0)+(c or 0)-(b or 0)-(d or 0)
             if math.abs(n)>.001 then
-                local text=string.format(k=="dps" and "%+.1f" or "%+d",n)..(stat[4] and "%" or "").." "..stat[2]
+                local text=string.format(k=="dps" and "%+.1f" or "%+d",n)..(stat[4] and "%" or "").." "..DFUI.L(stat[2])
                 table.insert(rows,{text,n})
             end
         end

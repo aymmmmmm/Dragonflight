@@ -26,6 +26,7 @@ def main():
         runs = runs[:1]
     rows = []
     with tempfile.TemporaryDirectory(prefix="dfui-social-cases-") as tmp:
+        print("Isolated root:", tmp, flush=True)
         addon = Path(tmp) / "Interface/AddOns/Dragonflight"
         digest = snapshot(addon)
         extra = Path("tests/social_checklist.lua")

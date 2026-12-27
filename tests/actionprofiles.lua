@@ -48,7 +48,11 @@ function tip:GetLine()
     return self.item.s or self.item.i,self.item.s and "等级 4" or nil
 end
 DFUI_Libs={libtipscan={GetScanner=function() return tip end}}
-DFUI={GetInfoOrCons=function() return "media/tex/" end} SlashCmdList={}
+DFUI={Tweaks={},GetInfoOrCons=function() return "media/tex/" end} SlashCmdList={}
+function DFUI:NewDefaults() end
+function DFUI:RunLogin(fn) fn() end
+function GetLocale() return "zhCN" end
+dofile("core/tweaks.lua")
 function UnitName() return "fixture" end
 local realm="test"
 function GetCVar() return realm end

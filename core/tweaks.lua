@@ -181,11 +181,14 @@ end
 
 -- Hooks are installed after other addons have registered their modules.
 function N:Login(fn)
+    -- Before VARIABLES_LOADED the name may still arrive normally. Only
+    -- listeners installed during the actual late boot missed PLAYER_LOGIN.
+    if DFUI.loginQueue and DFUI.profileCharacter then return DFUI:RunLogin(fn) end
     local f=CreateFrame("Frame")
     f:RegisterEvent("PLAYER_LOGIN")
     f:SetScript("OnEvent",function()
         f:UnregisterAllEvents()
-        fn()
+        DFUI:RunLogin(fn)
     end)
 end
 

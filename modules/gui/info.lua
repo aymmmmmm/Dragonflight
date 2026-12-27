@@ -44,9 +44,9 @@ DFUI:NewMod("Gui-info", 5, function()
             self.dfFrame:SetHeight(1)
             self.dfFrame:SetWidth(300)
             self.grid:AddElement(2, 2, self.dfFrame)
-            self.grid:AddElement(2, 1, DFUI.tools.CreateCategoryHeader(nil, "关于"))
-            self.grid:AddElement(1, 3, DFUI.tools.CreateCategoryHeader(nil, "系统", nil, 100))
-            self.grid:AddElement(3, 3, DFUI.tools.CreateCategoryHeader(nil, "信息", nil, 100))
+            self.grid:AddElement(2, 1, DFUI.tools.CreateCategoryHeader(nil, DFUI.L("关于")))
+            self.grid:AddElement(1, 3, DFUI.tools.CreateCategoryHeader(nil, DFUI.L("系统"), nil, 100))
+            self.grid:AddElement(3, 3, DFUI.tools.CreateCategoryHeader(nil, DFUI.L("信息"), nil, 100))
             self.grid:AddElement(1, 5, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, "插件版本:", nil, "LEFT"))
             self.grid:AddElement(3, 5, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, DFUI:GetInfoOrCons("version")))
             self.grid:AddElement(1, 6, DFUI.tools.CreateFont(self.dfFrame, self.TEXT_SIZE, "数据库版本:", nil, "LEFT"))
@@ -85,8 +85,8 @@ DFUI:NewMod("Gui-info", 5, function()
             self.addonsFrame:SetWidth(300)
             self.grid:AddElement(5, 2, self.addonsFrame)
             self.grid:AddElement(5, 1, DFUI.tools.CreateCategoryHeader(nil, "可选插件"))
-            self.grid:AddElement(4, 3, DFUI.tools.CreateCategoryHeader(nil, "插件", nil, 100))
-            self.grid:AddElement(6, 3, DFUI.tools.CreateCategoryHeader(nil, "状态", nil, 100))
+            self.grid:AddElement(4, 3, DFUI.tools.CreateCategoryHeader(nil, DFUI.L("插件"), nil, 100))
+            self.grid:AddElement(6, 3, DFUI.tools.CreateCategoryHeader(nil, DFUI.L("状态"), nil, 100))
             self.grid:AddElement(4, 7, DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, "Bagshui", nil, "LEFT"))
             self.grid:AddElement(6, 7, DFUI.tools.CreateFont(self.addonsFrame, self.TEXT_SIZE, DFUI.addon3 and "已安装" or "未安装", DFUI.addon3 and DFUI.Typography.green or DFUI.Typography.disabled))
 
@@ -116,7 +116,7 @@ self.grid:AddElement(6, 8,
             self.perfFrame:SetWidth(300)
             self.grid:AddElement(2, 17 + self.AREA_LINE, self.perfFrame)
             self.grid:AddElement(2, 16 + self.AREA_LINE, DFUI.tools.CreateCategoryHeader(nil, "性能"))
-            self.grid:AddElement(1, 18 + self.AREA_LINE, DFUI.tools.CreateCategoryHeader(nil, "模块", nil, 100))
+            self.grid:AddElement(1, 18 + self.AREA_LINE, DFUI.tools.CreateCategoryHeader(nil, DFUI.L("模块"), nil, 100))
             self.grid:AddElement(2, 18 + self.AREA_LINE, DFUI.tools.CreateCategoryHeader(nil, "时间 (毫秒)", nil, 100))
             self.grid:AddElement(3, 18 + self.AREA_LINE, DFUI.tools.CreateCategoryHeader(nil, "内存 (KB)", nil, 100))
             T.GradientLine(self.perfFrame, "TOP", 35)
@@ -168,7 +168,7 @@ self.grid:AddElement(6, 8,
                 self.grid:AddElement(2, line, self.perfTexts[idx+1])
                 self.grid:AddElement(3, line, self.perfTexts[idx+2])
             end
-            self.perfTexts[idx]:SetText(guiNames[entry.name] or names[entry.name] or entry.name)
+            self.perfTexts[idx]:SetText(DFUI.L(guiNames[entry.name] or names[entry.name] or entry.name))
             self.perfTexts[idx+1]:SetText(string.format("%.2f", entry.data.time * 1000))
             self.perfTexts[idx+2]:SetText(string.format("%.1f", entry.data.memory))
             line = line + 1
@@ -187,7 +187,7 @@ self.grid:AddElement(6, 8,
                 self.grid:AddElement(2, line, self.perfTexts[idx+1])
                 self.grid:AddElement(3, line, self.perfTexts[idx+2])
             end
-            self.perfTexts[idx]:SetText(guiNames[entry.name] or names[entry.name] or entry.name)
+            self.perfTexts[idx]:SetText(DFUI.L(guiNames[entry.name] or names[entry.name] or entry.name))
             self.perfTexts[idx+1]:SetText(string.format("%.2f", entry.data.time * 1000))
             self.perfTexts[idx+2]:SetText(string.format("%.1f", entry.data.memory))
             line = line + 1
@@ -204,7 +204,7 @@ self.grid:AddElement(6, 8,
             self.grid:AddElement(5, 17 + self.AREA_LINE, self.scriptsFrame)
             self.grid:AddElement(5, 16 + self.AREA_LINE, DFUI.tools.CreateCategoryHeader(nil, "活跃脚本"))
             self.grid:AddElement(4, 18 + self.AREA_LINE, DFUI.tools.CreateCategoryHeader(nil, "脚本", nil, 100))
-            self.grid:AddElement(6, 18 + self.AREA_LINE, DFUI.tools.CreateCategoryHeader(nil, "状态", nil, 100))
+            self.grid:AddElement(6, 18 + self.AREA_LINE, DFUI.tools.CreateCategoryHeader(nil, DFUI.L("状态"), nil, 100))
             T.GradientLine(self.scriptsFrame, "TOP", 35)
             T.GradientLine(self.scriptsFrame, "TOP", -5)
             self.scripts = true
@@ -268,7 +268,7 @@ self.grid:AddElement(6, 8,
             scriptText:SetText(scriptName)
             scriptText:SetTextColor(1, 1, 1)
 
-            statusText:SetText(DFUI.activeScripts[scriptName] and "开启" or "关闭")
+            statusText:SetText(DFUI.activeScripts[scriptName] and DFUI.L("开启") or DFUI.L("关闭"))
             statusText:SetTextColor(unpack(DFUI.activeScripts[scriptName] and DFUI.Typography.green or DFUI.Typography.disabled))
 
             index = index + 1
@@ -298,7 +298,7 @@ self.grid:AddElement(6, 8,
             scriptText:SetText(scriptName)
             scriptText:SetTextColor(1, 1, 1)
 
-            statusText:SetText(DFUI.activeScripts[scriptName] and "开启" or "关闭")
+            statusText:SetText(DFUI.activeScripts[scriptName] and DFUI.L("开启") or DFUI.L("关闭"))
             statusText:SetTextColor(unpack(DFUI.activeScripts[scriptName] and DFUI.Typography.green or DFUI.Typography.disabled))
 
             index = index + 1
@@ -329,7 +329,7 @@ self.grid:AddElement(6, 8,
     --=================
     -- EVENT
     --=================
-    local f = CreateFrame("Frame")
+    local f = CreateFrame("Frame", nil, panel)
     local lastUpdate = 0
     local perfDone = false
     f:SetScript("OnUpdate", function()

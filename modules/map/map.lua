@@ -363,7 +363,7 @@ DFUI:NewMod("Map", 1, function()
 
             local function tooltip()
                 GameTooltip:SetOwner(button, "ANCHOR_LEFT")
-                GameTooltip:SetText(Minimap:IsShown() and "收起小地图" or "展开小地图")
+                GameTooltip:SetText(Minimap:IsShown() and DFUI.L("收起小地图") or DFUI.L("展开小地图"))
                 GameTooltip:Show()
             end
             local function refresh()
@@ -390,8 +390,8 @@ DFUI:NewMod("Map", 1, function()
             DFUI.MapButtonFeedback(b, "BORDER")
             HookScript(b, "OnEnter", function()
                 if not nativeClick and GameTooltip:IsOwned(b) then
-                    GameTooltip:AddLine("左键打开或关闭世界地图", 1, .82, 0)
-                    GameTooltip:AddLine(DFUI_FRAMEPOS.MinimapTopPanel and "信息栏使用编辑模式保存的位置" or "右键切换信息栏上下位置", 1, 1, 1)
+                    GameTooltip:AddLine(DFUI.L("左键打开或关闭世界地图"), 1, .82, 0)
+                    GameTooltip:AddLine(DFUI_FRAMEPOS.MinimapTopPanel and DFUI.L("信息栏使用编辑模式保存的位置") or DFUI.L("右键切换信息栏上下位置"), 1, 1, 1)
                     GameTooltip:Show()
                 end
             end)
@@ -458,16 +458,16 @@ DFUI:NewMod("Map", 1, function()
                 local hour, minute = GetGameTime()
                 local zh = GetLocale() == "zhCN" or GetLocale() == "zhTW"
                 local serverTime = format('%d:%02d', hour, minute)
-                GameTooltip:AddLine(zh and "时间" or "Time")
-                GameTooltip:AddLine((zh and "本地时间 " or "Local time ") .. localClock(), 1, 1, 1)
+                GameTooltip:AddLine(DFUI.L("时间"))
+                GameTooltip:AddLine((DFUI.L("本地时间 ")) .. localClock(), 1, 1, 1)
                 if DFUI.Tweaks:Turtle() then
-                    GameTooltip:AddLine((zh and "区域时间 " or "Zone time ")..serverTime,1,1,1)
+                    GameTooltip:AddLine((DFUI.L("区域时间 "))..serverTime,1,1,1)
                     local x,y=GetPlayerMapPosition("player")
                     if x and y and (x>0 or y>0) and GetCurrentMapContinent()==1 then
                         serverTime=format('%d:%02d',math.mod(hour+12,24),minute)
                     elseif not x or not y or (x==0 and y==0) then serverTime="--:--" end
                 end
-                GameTooltip:AddLine((zh and "服务器时间 " or "Server time ") .. serverTime, 1, 1, 1)
+                GameTooltip:AddLine((DFUI.L("服务器时间 ")) .. serverTime, 1, 1, 1)
                 GameTooltip:Show()
             end)
 
@@ -1237,21 +1237,21 @@ DFUI:NewMod("Map", 1, function()
         local active, texture, effect = CurrentTracking()
         local name = active and active.name or effect
         GameTooltip:SetOwner(tracker, "ANCHOR_BOTTOMLEFT")
-        GameTooltip:SetText(name and ("正在追踪 · " .. name) or "未开启追踪")
+        GameTooltip:SetText(name and (DFUI.L("正在追踪").." · " .. name) or DFUI.L("未开启追踪"))
         local nextSpell = NextTracking(active)
         if nextSpell and nextSpell ~= active then
-            GameTooltip:AddLine("Ctrl + 左键切换至 " .. nextSpell.name, 1, 1, 1)
+            GameTooltip:AddLine(DFUI.L("Ctrl + 左键切换至 ") .. nextSpell.name, 1, 1, 1)
         elseif nextSpell then
-            GameTooltip:AddLine("Ctrl + 左键取消追踪", 1, 1, 1)
+            GameTooltip:AddLine(DFUI.L("Ctrl + 左键取消追踪"), 1, 1, 1)
         elseif table.getn(spells) > 0 then
-            GameTooltip:AddLine("当前循环为空，左键打开菜单", 1, 1, 1)
+            GameTooltip:AddLine(DFUI.L("当前循环为空，左键打开菜单"), 1, 1, 1)
         end
         if table.getn(spells) > 0 then
-            GameTooltip:AddLine("左键或右键选择追踪 · " .. CycleLabel(CycleMode()), 1, 1, 1)
+            GameTooltip:AddLine(DFUI.L("左键或右键选择追踪").." · " .. CycleLabel(CycleMode()), 1, 1, 1)
         end
-        if texture then GameTooltip:AddLine("Shift + 左键取消追踪", 1, 1, 1) end
+        if texture then GameTooltip:AddLine(DFUI.L("Shift + 左键取消追踪"), 1, 1, 1) end
         if tracker._dfMovableInit then
-            GameTooltip:AddLine("按 Ctrl + Alt + Shift 进入编辑模式", 0.8, 0.75, 0.6)
+            GameTooltip:AddLine(DFUI.L("按 Ctrl + Alt + Shift 进入编辑模式"), 0.8, 0.75, 0.6)
         end
         GameTooltip:Show()
     end
@@ -1331,13 +1331,13 @@ DFUI:NewMod("Map", 1, function()
         local active, texture, effect = CurrentTracking()
         local custom = level == 2 and UIDROPDOWNMENU_MENU_VALUE == "custom"
         if not custom and texture and not active then
-            UIDropDownMenu_AddButton({text="正在追踪 · "..effect, isTitle=1, notCheckable=1})
+            UIDropDownMenu_AddButton({text=DFUI.L("正在追踪").." · "..DFUI.L(effect), isTitle=1, notCheckable=1})
         end
         local group
         for _, spell in ipairs(spells) do
             if group ~= spell.def.group then
                 group = spell.def.group
-                UIDropDownMenu_AddButton({text=group, isTitle=1, notCheckable=1}, level)
+                UIDropDownMenu_AddButton({text=DFUI.L(group), isTitle=1, notCheckable=1}, level)
             end
             local row = {text=spell.name, icon=spell.texture, tCoordLeft=0.08, tCoordRight=0.92,
                 tCoordTop=0.08, tCoordBottom=0.92}
@@ -1353,13 +1353,13 @@ DFUI:NewMod("Map", 1, function()
         end
         if custom then return end
         if table.getn(spells) > 0 then
-            UIDropDownMenu_AddButton({text="Ctrl + 左键循环 · "..CycleLabel(mode), value="cycle", hasArrow=1, notCheckable=1})
+            UIDropDownMenu_AddButton({text=DFUI.L("Ctrl + 左键循环").." · "..CycleLabel(mode), value="cycle", hasArrow=1, notCheckable=1})
             if mode == cycleModes[4] then
-                UIDropDownMenu_AddButton({text="编辑自定义列表", value="custom", hasArrow=1, notCheckable=1})
+                UIDropDownMenu_AddButton({text=DFUI.L("编辑自定义列表"), value="custom", hasArrow=1, notCheckable=1})
             end
         end
         UIDropDownMenu_AddButton({
-            text="取消追踪", notCheckable=1, disabled=not texture, func=SelectTracking,
+            text=DFUI.L("取消追踪"), notCheckable=1, disabled=not texture, func=SelectTracking,
         })
     end
 

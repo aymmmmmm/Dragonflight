@@ -51,6 +51,7 @@ def main():
     if args.quick:
         cases = [(SIZES[0], "zhCN", "1.0", "1.0")]
     with tempfile.TemporaryDirectory(prefix="dfui-help-") as tmp:
+        print("Isolated root:", tmp, flush=True)
         addon = Path(tmp) / "Interface" / "AddOns" / "Dragonflight"
         digest = snapshot(addon)
         print("Snapshot SHA256", digest, flush=True)

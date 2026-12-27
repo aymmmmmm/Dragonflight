@@ -178,6 +178,10 @@ end
 DFUI:NewMod("Meter",2,function()
     local driver=CreateFrame("Frame")
     M.driver=driver
+    if DFUI.loginQueue then
+        DFUI:RunLogin(function() M:Start() end)
+        return
+    end
     driver:RegisterEvent("PLAYER_LOGIN")
     driver:SetScript("OnEvent",function()
         driver:UnregisterEvent("PLAYER_LOGIN")

@@ -81,7 +81,7 @@ end
 local function click(label,name)
     for i=table.getn(frames),1,-1 do
         local f=frames[i]
-        if f.text and f.text.content==label and f.profName==name then
+        if f.text and (f.text.dfFullCaption or f.text.content)==DFUI.L(label) and f.profName==name then
             assert(not f.disabled)
             call(f,"OnClick")
             return
@@ -617,12 +617,13 @@ do
     panel.GetTime=function() return now end
     local file="modules/panels/tradeskill.lua"
     local buttons=source(file,"local createBtn =","local function enableAction")
+    buttons=string.gsub(buttons,'DFUI%.L%(("[^"]+")%)','%1')
     for key,width,text,extra in string.gfind(buttons,'local (%w+) = DFUI%.CreateActionButton%(panel%.recipeHost, (%d+), "([^"]+)"([^)]*)%)') do
         -- 面板自带 0.85 缩放，按钮字号按缩放折算
         assert(extra==", nil, nil, LAYOUT.PANEL_SCALE",key)
-        panel[key]=DFUI.CreateActionButton(UIParent,tonumber(width),text,nil,nil,.85)
+        panel[key]=DFUI.CreateActionButton(UIParent,tonumber(width),DFUI.L(text),nil,nil,.85)
     end
-    assert(panel.cancelBtn and panel.cancelBtn.label.content=="取消")
+    assert(panel.cancelBtn and panel.cancelBtn.label.content==DFUI.L("取消"))
     local function checkCancel(enabled)
         assert((not panel.cancelBtn.disabled)==enabled,"native cancel state")
         assert((not panel.cancelBtn.dfDisabled)==enabled,"skinned cancel state")

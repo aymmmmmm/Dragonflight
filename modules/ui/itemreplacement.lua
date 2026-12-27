@@ -1,8 +1,8 @@
 -- Plan one or two replacements. No inventory actions are performed here.
 local C,E=DFUI.ItemCompare,DFUI.Equipment
 local TWO,ONE,MAIN,OFF="INVTYPE_2HWEAPON","INVTYPE_WEAPON","INVTYPE_WEAPONMAINHAND","INVTYPE_WEAPONOFFHAND"
-local labels={"头部","颈部","肩部","衬衣","胸部","腰部","腿部","脚","手腕","手","戒指 1","戒指 2",
-    "饰品 1","饰品 2","背部","主手","副手","远程","战袍",[0]="弹药"}
+local labels={DFUI.L("头部"),DFUI.L("颈部"),DFUI.L("肩部"),DFUI.L("衬衣"),DFUI.L("胸部"),DFUI.L("腰部"),DFUI.L("腿部"),DFUI.L("脚"),DFUI.L("手腕"),DFUI.L("手"),DFUI.L("戒指").." 1",DFUI.L("戒指").." 2",
+    DFUI.L("饰品").." 1",DFUI.L("饰品").." 2","背部","主手","副手","远程","战袍",[0]="弹药"}
 local function key(link)
     local _,_,item=string.find(link or "","(item:[%d:%-]+)")
     return item
@@ -54,7 +54,7 @@ local function pairedChoices(item,needMain,canDual)
         if s.item and not seen[s.item] and s.item~=item and
             ((needMain and (k==MAIN or k==ONE)) or
             (not needMain and (k=="INVTYPE_SHIELD" or k=="INVTYPE_HOLDABLE" or (canDual and (k==ONE or k==OFF))))) then
-            table.insert(choices,{item=s.item,name=s.name,label=needMain and "主手" or "副手"})
+            table.insert(choices,{item=s.item,name=s.name,label=needMain and DFUI.L("主手") or DFUI.L("副手")})
             seen[s.item]=true
         end
     end
@@ -90,15 +90,15 @@ function C:Build(item,kind,slot,index,delta)
         elseif main.kind==TWO then
             local needMain=slot==17
             first=main
-            if needMain then first.warning="需搭配主手"
-            else first.title="仅换主手，副手留空" end
+            if needMain then first.warning=DFUI.L("需搭配主手")
+            else first.title=DFUI.L("仅换主手，副手留空") end
             if delta then
                 local candidates=pairedChoices(item,needMain,dual(off.kind))
                 plan.count=table.getn(candidates)
                 partner=candidates[index]
                 if partner then
                     first.warning=nil
-                    first.title="替换主副手后"
+                    first.title=DFUI.L("替换主副手后")
                     second,paired=partner,true
                 end
             end
@@ -115,18 +115,18 @@ function C:Build(item,kind,slot,index,delta)
     if combined or paired then
         extra=read(second.item)
         if not extra then return plan end
-        first.title="替换主副手后"
+        first.title=DFUI.L("替换主副手后")
     end
     for i,row in ipairs(plan) do
         if not row.warning and (i==1 or not (combined or paired)) then
             local other=i==1 and second or first
             if new.unique and other and not combined and id(other.item)==id(item) then
-                row.warning="唯一装备冲突"
+                row.warning=DFUI.L("唯一装备冲突")
             else
                 local old=row.empty and {values={}} or read(row.item)
                 if old then
-                    local suffix=string.find(row.label,"%d$") and " 后" or "后"
-                    row.title=row.title or (row.empty and "填入空槽" or "替换"..row.label..suffix)
+                    local pattern=string.find(row.label,"%d$") and DFUI.L("替换%s 后") or DFUI.L("替换%s后")
+                    row.title=row.title or (row.empty and DFUI.L("填入空槽") or string.format(pattern,row.label))
                     row.rows,row.partial,row.known=self:Delta(new,old,paired and extra,combined and extra,sameWeapon(kind,row.kind))
                 end
             end

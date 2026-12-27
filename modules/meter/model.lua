@@ -2,8 +2,7 @@
 DFUI:NewDefaults("Meter",{enabled={true}})
 local M={windows={},members={},units={},classes={},history={}}
 DFUI.Meter=M
-local zh=GetLocale()=="zhCN"
-local function L(c,e) if zh then return c end return e end
+local function L(c,e) if GetLocale()=="enUS" then return e end return DFUI.L(c) end
 M.L=L
 M.labels={
     damage=L("伤害量","Damage Done"), dps="DPS", taken=L("承受伤害","Damage Taken"),

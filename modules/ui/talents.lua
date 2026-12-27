@@ -156,16 +156,16 @@ DFUI:NewMod("Talents", 1, function()
     local function AddLimit(plan, tab, id)
         local talent, _, tier, _, actual, maxRank = GetTalentInfo(tab, id)
         if not talent or not tier or not actual or not maxRank or (GetNumTalents(tab) or 0)<(treeFrames[tab].nodeCount or id) then
-            return "天赋数据未就绪"
+            return DFUI.L("天赋数据未就绪")
         end
-        if (plan[tab][id] or 0) >= maxRank then return "已满级" end
+        if (plan[tab][id] or 0) >= maxRank then return DFUI.L("已满级") end
         if plan.points >= MAX_TALENT_POINTS then
-            return "规划点数已用尽", "右键移除其他天赋的 1 点后再加。"
+            return DFUI.L("规划点数已用尽"), DFUI.L("右键移除其他天赋的 1 点后再加。")
         end
         local need, spent = (tier - 1) * 5, pointsBelow[tab][tier] or 0
         if spent < need then
-            local name = GetTalentTabInfo(tab) or "本系"
-            return name .. "还差 " .. (need - spent) .. " 点", "本系已投入 " .. spent .. "/" .. need .. " 点。"
+            local name = GetTalentTabInfo(tab) or DFUI.L("本系")
+            return string.format(DFUI.L("%s还差 %d 点"),name,need-spent), string.format(DFUI.L("本系已投入 %d/%d 点。"),spent,need)
         end
         local prereqs = {GetTalentPrereqs(tab, id)}
         for i = 1, table.getn(prereqs), 3 do
@@ -174,24 +174,23 @@ DFUI:NewMod("Talents", 1, function()
             if node and node.id then
                 local rank = plan[tab][node.id] or 0
                 local name, _, _, _, _, maximum = GetTalentInfo(tab, node.id)
-                if not name or not maximum then return "天赋数据未就绪" end
+                if not name or not maximum then return DFUI.L("天赋数据未就绪") end
                 if rank < maximum then
-                    return "前置天赋未满", "先将" .. name .. "从 " .. rank .. "/" .. maximum ..
-                        " 加到 " .. maximum .. "/" .. maximum .. "。", node.id
+                    return DFUI.L("前置天赋未满"), string.format(DFUI.L("先将%s从 %d/%d 加到 %d/%d。"),name,rank,maximum,maximum,maximum), node.id
                 end
             else
-                return "天赋数据未就绪"
+                return DFUI.L("天赋数据未就绪")
             end
         end
     end
 
     local function RemoveLimit(plan, tab, id)
         local rank = plan[tab][id] or 0
-        if rank <= 0 then return "尚未投入点数" end
+        if rank <= 0 then return DFUI.L("尚未投入点数") end
         local _, _, sourceTier, _, _, maximum = GetTalentInfo(tab, id)
         local count=GetNumTalents(tab)
         if not sourceTier or not maximum or not count or count<(treeFrames[tab].nodeCount or id) then
-            return "天赋数据未就绪"
+            return DFUI.L("天赋数据未就绪")
         end
         -- 层级门槛只能由更浅层的投入满足，不能让高层天赋给自身凑点。
         local spent, occupied = {}, {}
@@ -200,7 +199,7 @@ DFUI:NewMod("Talents", 1, function()
             if other == id then used = used - 1 end
             if used > 0 then
                 local name, _, tier = GetTalentInfo(tab, other)
-                if not tier or not name then return "天赋数据未就绪" end
+                if not tier or not name then return DFUI.L("天赋数据未就绪") end
                 spent[tier] = (spent[tier] or 0) + used
                 occupied[tier] = name
                 if other ~= id and rank == maximum then
@@ -209,7 +208,7 @@ DFUI:NewMod("Talents", 1, function()
                         local row = branchArrays[tab][prereqs[i]]
                         local node = row and row[prereqs[i+1]]
                         if node and node.id == id then
-                            return "暂时不能减点", "请先移除" .. name .. "的 " .. used .. " 点。", other
+                            return DFUI.L("暂时不能减点"), string.format(DFUI.L("请先移除%s的 %d 点。"),name,used), other
                         end
                     end
                 end
@@ -220,7 +219,7 @@ DFUI:NewMod("Talents", 1, function()
             local need = (tier - 1) * 5
             -- 旧方案可能已越级，允许从最高层往回撤。
             if tier > sourceTier and occupied[tier] and lower < need then
-                return "暂时不能减点", occupied[tier] .. "需要本系至少投入 " .. need .. " 点。"
+                return DFUI.L("暂时不能减点"), string.format(DFUI.L("%s需要本系至少投入 %d 点。"),occupied[tier],need)
             end
             lower = lower + (spent[tier] or 0)
         end
@@ -390,7 +389,7 @@ DFUI:NewMod("Talents", 1, function()
         frame.planSummary:Hide()
         frame.planHint = NewText(bar, "note")
         frame.planHint:SetPoint("LEFT", bar, "LEFT", 14, 0)
-        frame.planHint:SetText("左键加点 · 右键减点 · 滚轮调整")
+        frame.planHint:SetText(DFUI.L("左键加点 · 右键减点 · 滚轮调整"))
         frame.planHint:Hide()
     end
 
@@ -429,11 +428,11 @@ DFUI:NewMod("Talents", 1, function()
 
         local headerText = frame:CreateFontString(nil, 'OVERLAY')
         DFUI.StylePanelTitle(metalBg, headerText, nil, {leftInset=24})
-        headerText:SetText('天赋')
+        headerText:SetText(DFUI.L("天赋"))
 
         -- 只替换显示控件，两个页签仍是原来的实学和模拟，不切换游戏专精。
-        local learnedTab = CreateModeTab("已学")
-        local plannedTab = CreateModeTab("规划")
+        local learnedTab = CreateModeTab(DFUI.L("已学"))
+        local plannedTab = CreateModeTab(DFUI.L("规划"))
         learnedTab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 22, 2)
         plannedTab:SetPoint("LEFT", learnedTab, "RIGHT", 1, 0)
         CreatePointsBar()
@@ -454,7 +453,7 @@ DFUI:NewMod("Talents", 1, function()
 
         local planLabel = NewText(frame, "note")
         planLabel:SetPoint('LEFT', prevPlanBtn, 'RIGHT', 5, 0)
-        planLabel:SetText('方案 1/' .. MAX_PLANS)
+        planLabel:SetText(string.format(DFUI.L("方案 %d"),1).."/"..MAX_PLANS)
         planLabel:SetTextColor(.6, .85, 1)
         planLabel:Hide()
 
@@ -470,14 +469,14 @@ DFUI:NewMod("Talents", 1, function()
         end)
         nextPlanBtn:Hide()
 
-        local resetBtn = DFUI.CreateActionButton(frame, 132, '重置规划', function()
+        local resetBtn = DFUI.CreateActionButton(frame, 132, DFUI.L("重置规划"), function()
             ResetPlan(nil)
         end, 22)
         resetBtn:SetPoint('CENTER', frame, 'BOTTOM', 0, FOOTER_Y)
         DFUI.SetButtonRole(resetBtn, "danger")
         resetBtn:SetScript('OnEnter', function()
-            DFUI.tools.ShowPanelTip(this, 'ANCHOR_TOP', '重置规划', '清空当前方案的全部规划点。',
-                '按住 Shift 点击即可重置。', '已学天赋和其他方案不受影响。')
+            DFUI.tools.ShowPanelTip(this, 'ANCHOR_TOP', DFUI.L("重置规划"), DFUI.L("清空当前方案的全部规划点。"),
+                DFUI.L("按住 Shift 点击即可重置。"), DFUI.L("已学天赋和其他方案不受影响。"))
         end)
         resetBtn:SetScript('OnLeave', DFUI.tools.LeavePanelTip)
         resetBtn:SetScript('OnHide', DFUI.tools.LeavePanelTip)
@@ -509,7 +508,7 @@ DFUI:NewMod("Talents", 1, function()
         learnedTab:SetSelected(true)
         plannedTab:SetSelected(false)
 
-        local scaleCheckbox = CreatePanelCheckbox(frame, '缩小面板')
+        local scaleCheckbox = CreatePanelCheckbox(frame, DFUI.L("缩小面板"))
         scaleCheckbox:SetPoint('CENTER', frame, 'BOTTOMRIGHT', -79, FOOTER_Y)
         DFUI.tools.CheckboxArea(scaleCheckbox,0,57,2)
         scaleCheckbox:SetChecked(DFUI_CUR_PROFILE['TalentFrameSmall'])
@@ -827,13 +826,13 @@ DFUI:NewMod("Talents", 1, function()
                 else
                     GameTooltip:SetTalent(tab, id)
                 end
-                GameTooltip:AddLine("规划 " .. rank .. "/" .. maximum, .60, .95, 1)
+                GameTooltip:AddLine(DFUI.L("规划").." " .. rank .. "/" .. maximum, .60, .95, 1)
                 if current then
-                    GameTooltip:AddLine("当前等级", 0, 1, 0)
+                    GameTooltip:AddLine(DFUI.L("当前等级"), 0, 1, 0)
                     GameTooltip:AddLine(current.desc, 1, .82, 0, true)
                 end
                 if following then
-                    GameTooltip:AddLine("下一等级", 0, 1, 0)
+                    GameTooltip:AddLine(DFUI.L("下一等级"), 0, 1, 0)
                     GameTooltip:AddLine(following.desc, 1, .82, 0, true)
                 end
                 PlanHint(self, plan, rank, maximum, delta)
@@ -843,17 +842,17 @@ DFUI:NewMod("Talents", 1, function()
                 if target and target > 0 then
                     local _, _, _, _, actual, maximum = GetTalentInfo(tab, id)
                     if not actual or not maximum then GameTooltip:Hide() return end
-                    GameTooltip:AddLine("已学 " .. actual .. "/" .. maximum .. "  →  目标 " .. target .. "/" .. maximum, .60, .95, 1)
+                    GameTooltip:AddLine(string.format(DFUI.L("已学 %d/%d  →  目标 %d/%d"),actual,maximum,target,maximum), .60, .95, 1)
                     local gap = target - actual
                     if gap > 0 then
-                        GameTooltip:AddLine("距方案目标还差 " .. gap .. " 级", .60, .95, 1)
+                        GameTooltip:AddLine(string.format(DFUI.L("距方案目标还差 %d 级"),gap), .60, .95, 1)
                     elseif gap == 0 then
-                        GameTooltip:AddLine("已达到方案目标", .4, 1, .45)
+                        GameTooltip:AddLine(DFUI.L("已达到方案目标"), .4, 1, .45)
                     else
-                        GameTooltip:AddLine("已超过方案目标 " .. (-gap) .. " 级", .60, .95, 1)
+                        GameTooltip:AddLine(string.format(DFUI.L("已超过方案目标 %d 级"),-gap), .60, .95, 1)
                     end
                     if CanLearn(tab, id) then
-                        GameTooltip:AddLine("左键将实际学习 1 级。", 1, .82, 0)
+                        GameTooltip:AddLine(DFUI.L("左键将实际学习 1 级。"), 1, .82, 0)
                     end
                 end
             end
@@ -1120,7 +1119,7 @@ DFUI:NewMod("Talents", 1, function()
                 tree.header:SetText(name)
                 tree.pointsText:SetText(tostring(pointsSpent))
                 if isPlanned and plan then
-                    tree.learned:SetText("已学 " .. realPointsSpent)
+                    tree.learned:SetText(DFUI.L("已学").." " .. realPointsSpent)
                     tree.learned:Show()
                     tree.pointsText:SetTextColor(.6, .85, 1)
                 else
@@ -1188,7 +1187,7 @@ DFUI:NewMod("Talents", 1, function()
                         SetNodeIcon(button, iconTexture)
                         local plannedR = (plan and plan[tabIndex][talentIndex]) or 0
                         if not isPlanned and plannedR > 0 then
-                            button.plannedRank:SetText('拟' .. plannedR)
+                            button.plannedRank:SetText(DFUI.L("拟") .. plannedR)
                             button.planBacking:Show()
                             button.plannedRank:Show()
                         else
@@ -1242,14 +1241,14 @@ DFUI:NewMod("Talents", 1, function()
         -- 已学页左键会实际学习，只在空规划中提示模拟操作。
         if isPlanned and plan and plan.points == 0 then frame.planHint:Show() else frame.planHint:Hide() end
         if isPlanned and plan then
-            frame.planSummary:SetText("已规划 " .. plan.points .. "/" .. MAX_TALENT_POINTS)
+            frame.planSummary:SetText(DFUI.L("已规划").." " .. plan.points .. "/" .. MAX_TALENT_POINTS)
             frame.planSummary:Show()
-            frame.pointsLabel:SetText("剩余点数")
+            frame.pointsLabel:SetText(DFUI.L("剩余点数"))
             frame.pointsLeft:SetText(tostring(MAX_TALENT_POINTS - plan.points))
             frame.pointsLeft:SetTextColor(.6, .85, 1)
         else
             frame.planSummary:Hide()
-            frame.pointsLabel:SetText("可用天赋点")
+            frame.pointsLabel:SetText(DFUI.L("可用天赋点"))
             frame.pointsLeft:SetText(tostring(UnitCharacterPoints("player")))
             frame.pointsLeft:SetTextColor(.4, 1, .4)
         end
@@ -1259,7 +1258,7 @@ DFUI:NewMod("Talents", 1, function()
         end
         -- 更新方案标签文字
         if frame.planLabel and planData then
-            frame.planLabel:SetText('方案 ' .. planData.selectedPlan .. '/' .. MAX_PLANS)
+            frame.planLabel:SetText(string.format(DFUI.L("方案 %d"),planData.selectedPlan).."/"..MAX_PLANS)
         end
     end
 
@@ -1368,7 +1367,7 @@ DFUI:NewMod("Talents", 1, function()
                 return false,nextTree~=tree
             end
             if DFUI:StagePanel(frame,fill) then
-                frame.pointsLabel:SetText("正在加载天赋…")
+                frame.pointsLabel:SetText(DFUI.L("正在加载天赋…"))
                 frame:Show()
                 return
             end

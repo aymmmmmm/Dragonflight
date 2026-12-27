@@ -120,7 +120,7 @@ function I:MakeVault()
     local w=base("DFUIInventoryVault",self.bankGridWidth+62,false,function() CloseBankFrame() end)
     self.vault=w
     w:SetPoint("TOPLEFT",UIParent,"TOPLEFT",20,-32)
-    w.title:SetText("银行")
+    w.title:SetText(DFUI.L("银行"))
     self:Portrait(w,"Interface\\Icons\\INV_Box_01",true)
     self:Search(w,110,20,"TOPRIGHT",-46,-34)
     self:VaultControls(w)
@@ -134,7 +134,7 @@ function I:MakeArchive()
     self:Portrait(w,"Interface\\Icons\\INV_Misc_Bag_08",true,true)
     self:CreateRockBackdrop(w,"archive-rock")
     self:Search(w,110,20,"TOPRIGHT",-14,-34)
-    label(w,"TOP",0,-36,"note"):SetText("历史记录 · 只读")
+    label(w,"TOP",0,-36,"note"):SetText(DFUI.L("历史记录 · 只读"))
     w.count=label(w,"TOPLEFT",14,-65,"body")
     w.character=label(w,"TOP",0,-87,"groupTitle")
     w.character:SetWidth(360)
@@ -166,7 +166,7 @@ function I:MakeArchive()
 end
 function I:OpenHistory(area)
     if not self:Active() or not self:Option("rememberStock") then
-        self:Message("请先启用背包库存快照并关闭其他背包接管")
+        self:Message(DFUI.L("请先启用背包库存快照并关闭其他背包接管"))
         return
     end
     local w=self.archive or self:MakeArchive()
@@ -244,19 +244,19 @@ function I:Render(w,list)
     if w.archive then
         local pages,stamp,exists,total,matched
         list,w.page,pages,stamp,exists,total,matched=self:HistoryPage(w.key,w.area,query,w.page)
-        w.title:SetText((w.area=="bank" and "银行" or "背包").." · 历史库存")
+        w.title:SetText((w.area=="bank" and DFUI.L("银行") or DFUI.L("背包")).." · "..DFUI.L("历史库存"))
         w.character:SetText(w.key)
-        w.count:SetText("已记录 "..total.." 件"..(query~="" and ("  ·  匹配 "..matched.." 件") or ""))
-        w.stamp:SetText(not exists and "尚无快照" or (stamp and stamp~="" and ("记录时间  "..stamp) or "记录时间未知"))
+        w.count:SetText(DFUI.L("已记录").." "..total..DFUI.L(" 件")..(query~="" and ("  ·  "..DFUI.L("匹配").." "..matched..DFUI.L(" 件")) or ""))
+        w.stamp:SetText(not exists and DFUI.L("尚无快照") or (stamp and stamp~="" and (DFUI.L("记录时间  ")..stamp) or DFUI.L("记录时间未知")))
         w.pages:SetText(w.page.." / "..pages)
         y=110
         w.prev:SetEnabledDF(w.page>1)
         w.next:SetEnabledDF(w.page<pages)
         query=""
     else
-        w.left:SetText("空闲  "..list.free.." / "..table.getn(list))
+        w.left:SetText(DFUI.L("空闲  ")..list.free.." / "..table.getn(list))
         if pack then
-            w.title:SetText(grouped and "分类背包" or "组合背包")
+            w.title:SetText(grouped and DFUI.L("分类背包") or DFUI.L("组合背包"))
             self:UpdatePack(w)
         end
     end

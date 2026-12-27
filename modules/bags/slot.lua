@@ -71,7 +71,7 @@ local function createLive(window,bag,slot,name)
     if drag then
         btn:SetScript("OnDragStart",function()
             if not available() then return end
-            if I.job then I:Stop("整理已停止，请重新拖动") return end
+            if I.job then I:Stop(DFUI.L("整理已停止，请重新拖动")) return end
             I.dragging=btn
             drag()
         end)
@@ -90,7 +90,7 @@ local function createLive(window,bag,slot,name)
     btn:SetScript("OnClick",function()
         local valid,link=available()
         if not valid then return end
-        if I.job then I:Stop("整理已停止，请再次点击") return end
+        if I.job then I:Stop(DFUI.L("整理已停止，请再次点击")) return end
         if arg1=="RightButton" and not link then return end
         if IsAltKeyDown() then
             if IsControlKeyDown() or IsShiftKeyDown() or CursorHasItem() then return end
@@ -115,7 +115,7 @@ local function createLive(window,bag,slot,name)
         end
         if arg1=="RightButton" and link and bag>=0 and bag<=4 then
             if MerchantFrame and MerchantFrame:IsVisible() and I:Protected(link,bag) then
-                I:Message(I:BagProtected(bag) and "此包位已启用出售保护，请在背包头像菜单中解除" or "物品已保护，Alt + 右键解除保护")
+                I:Message(I:BagProtected(bag) and DFUI.L("此包位已启用出售保护，请在背包头像菜单中解除") or DFUI.L("物品已保护，Alt + 右键解除保护"))
                 return
             end
         end
@@ -140,11 +140,11 @@ local function createLive(window,bag,slot,name)
             if btn.record and btn.record.link==link then itemDetails(btn.record) end
             if bag>=0 and bag<=4 then
                 if window.bagSlots and window.bagSlots[bag] then
-                    GameTooltip:AddLine(window.bagSlots[bag].title.."  ·  第 "..slot.." 格",.78,.74,.62)
+                    GameTooltip:AddLine(window.bagSlots[bag].title.."  ·  "..string.format(DFUI.L("第 %d 格"),slot),.78,.74,.62)
                 end
-                if I:BagProtected(bag) then GameTooltip:AddLine("此包位已启用出售保护 · 背包头像菜单中解除",.45,.85,1) end
-                if btn.unknownPrice:GetText()=="?" then GameTooltip:AddLine("售价未知，批量出售时会跳过此物品",1,.83,.18) end
-                GameTooltip:AddLine(I:Protected(link) and "已保护 · Alt + 右键解除" or "Alt + 右键保护同类物品",.45,.85,1)
+                if I:BagProtected(bag) then GameTooltip:AddLine(DFUI.L("此包位已启用出售保护 · 背包头像菜单中解除"),.45,.85,1) end
+                if btn.unknownPrice:GetText()=="?" then GameTooltip:AddLine(DFUI.L("售价未知，批量出售时会跳过此物品"),1,.83,.18) end
+                GameTooltip:AddLine(I:Protected(link) and DFUI.L("已保护 · Alt + 右键解除") or DFUI.L("Alt + 右键保护同类物品"),.45,.85,1)
             end
             GameTooltip:Show()
         end
@@ -166,7 +166,7 @@ local function createArchive(window,name)
         if item then GameTooltip:SetHyperlink(item) else GameTooltip:SetText(s.name or "?") end
         itemDetails(s)
         if s.bag and s.slot then
-            GameTooltip:AddLine("历史位置  "..s.bag.." / "..s.slot,.6,.8,1)
+            GameTooltip:AddLine(DFUI.L("历史位置  ")..s.bag.." / "..s.slot,.6,.8,1)
         end
         GameTooltip:Show()
     end)
@@ -282,7 +282,7 @@ function I:Paint(window,btn,s,query)
         art.Border(btn.trim,quality)
     end
     self:PaintMarkers(window,btn,s)
-    btn.guard:SetText(window==self.pack and s.icon and self:Protected(s.link,s.bag) and "保" or "")
+    btn.guard:SetText(window==self.pack and s.icon and self:Protected(s.link,s.bag) and DFUI.L("保") or "")
     btn.searchAlpha=(not query or query=="" or (s.icon and self:Matches(s,query))) and 1 or .2
     emphasize(window,btn)
     btn:Show()

@@ -179,8 +179,8 @@ function DFUI.AttachRecipeTracker(box,panel,cancel,materials)
     summary:SetJustifyH("LEFT")
     summary:Hide()
 
-    local toggle=DFUI.CreateActionButton(box,48,"收起",nil,20)
-    local move=DFUI.CreateActionButton(box,104,"本次移到空位",nil,22)
+    local toggle=DFUI.CreateActionButton(box,48,DFUI.L("收起"),nil,20)
+    local move=DFUI.CreateActionButton(box,104,DFUI.L("本次移到空位"),nil,22)
     move:Hide()
     state.toggle,state.move,state.summary=toggle,move,summary
     local function setControls(folded,conflict)
@@ -209,11 +209,11 @@ function DFUI.AttachRecipeTracker(box,panel,cancel,materials)
         if folded then
             toggle:SetPoint("RIGHT",box,"RIGHT",-10,0)
             move:SetPoint("RIGHT",toggle,"LEFT",-4,0)
-            toggle:SetLabel("展开")
+            toggle:SetLabel(DFUI.L("展开"))
         else
             toggle:SetPoint("TOPLEFT",box,"TOPLEFT",10,-5)
             move:SetPoint("RIGHT",cancel,"LEFT",-4,0)
-            toggle:SetLabel("收起")
+            toggle:SetLabel(DFUI.L("收起"))
         end
         if conflict then move:Show() else move:Hide() end
     end
@@ -222,11 +222,11 @@ function DFUI.AttachRecipeTracker(box,panel,cancel,materials)
     function state:Text()
         if self.folded then
             local width=self.conflict and 162 or 270
-            local text="追踪 "..self.count.."  ·  "..self.hint
-            if not self.userFold then text=text.."  ·  临时收起" end
+            local text=DFUI.L("追踪").." "..self.count.."  ·  "..self.hint
+            if not self.userFold then text=text.."  ·  "..DFUI.L("临时收起") end
             summary:SetText(DFUI.TruncateToWidth(text,width,summary))
         elseif self.conflict then
-            box.status:SetText("位置冲突")
+            box.status:SetText(DFUI.L("位置冲突"))
             box.status:SetTextColor(1, .6, .2)
         else
             box.status:SetText(self.status)
@@ -303,7 +303,7 @@ function DFUI.AttachRecipeTracker(box,panel,cancel,materials)
             if not self.parked then
                 self.parked=true
                 box:Hide()
-                notice("制造追踪暂无空位，清单已保留。关闭遮挡窗口后自动恢复，输入 /dftrack 可重试。")
+                notice(DFUI.L("制造追踪暂无空位，清单已保留。关闭遮挡窗口后自动恢复，输入 /dftrack 可重试。"))
             end
             return
         end
@@ -328,7 +328,7 @@ function DFUI.AttachRecipeTracker(box,panel,cancel,materials)
     local function dirty() state.dirty=true end
     toggle:SetScript("OnClick",function()
         if state.folded and not state.userFold then
-            notice("空间不足，腾出空位后将自动展开。")
+            notice(DFUI.L("空间不足，腾出空位后将自动展开。"))
         else
             state.userFold=not state.userFold or nil
         end
@@ -388,10 +388,10 @@ function DFUI.AttachRecipeTracker(box,panel,cancel,materials)
     end)
     _G.SLASH_DFUIRECIPEPOSITION1="/dftrack"
     SlashCmdList["DFUIRECIPEPOSITION"]=function()
-        if not state.active then notice("当前没有追踪配方。"); return end
+        if not state.active then notice(DFUI.L("当前没有追踪配方。")); return end
         state.once,state.dirty=true,true
         state:Layout()
-        if state.parked then notice("仍无空位，请先关闭地图或移动遮挡窗口。") end
+        if state.parked then notice(DFUI.L("仍无空位，请先关闭地图或移动遮挡窗口。")) end
     end
     return state
 end

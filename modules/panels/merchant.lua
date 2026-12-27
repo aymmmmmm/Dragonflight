@@ -83,8 +83,8 @@ DFUI:NewMod("Merchant", 5, function()
     count:SetJustifyH("RIGHT")
     DFUI.Typography.Apply(count, "note")
     local cn = GetLocale() == "zhCN"
-    heading:SetText(cn and "出售商品" or MERCHANT or "Merchant")
-    recentLabel:SetText(cn and "最近售出" or BUYBACK or "Buyback")
+    heading:SetText(MERCHANT or DFUI.L("出售商品"))
+    recentLabel:SetText(BUYBACK or DFUI.L("最近售出"))
     move(MerchantItem1, "TOPLEFT", customBg, "TOPLEFT", 11, -69)
     -- 两版原生模板的 UI-EmptySlot 和 UI-Merchant-LabelSlots 锚点一致。
     -- 保留槽影、标签凹边及原生状态染色，文字和价格各占一行区域。
@@ -225,7 +225,7 @@ DFUI:NewMod("Merchant", 5, function()
             if DFUI.Tweaks and DFUI.Tweaks:On(7) then
                 count:Hide()
             else
-                count:SetText(GetMerchantNumItems()..(cn and " 件商品" or ""))
+                count:SetText(GetMerchantNumItems()..(DFUI.L(" 件商品")))
                 count:Show()
             end
         else

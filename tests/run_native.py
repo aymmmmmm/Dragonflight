@@ -145,6 +145,8 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     print('Isolated root:',temp,flush=True)
     addon=Path(temp)/'Interface'/'AddOns'/root.name
     ui_suites = [Path('tests/ui_' + name + '.lua') for name in ('interaction', 'edit_modes', 'roster', 'settings', 'layout', 'typography', 'mail', 'trade', 'panels', 'social', 'layers', 'inventory', 'character', 'talents')]
+    ui_suites.append(Path('tests/ui_plate_font.lua'))
+    ui_suites.append(Path('tests/ui_strings.lua'))
     ui_suites.append(Path('tests/raid_dragon.lua'))
     ui_suites.append(Path('tests/ui_bag_micro.lua'))
     ui_suites.append(Path('tests/ui_challenges.lua'))

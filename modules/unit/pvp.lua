@@ -21,10 +21,10 @@ function art.PvPTime(seconds)
     local fmt
     local units=timeUnits[locale] or timeUnits.enUS
     if seconds>=90 then
-        fmt=(not chinese and MINUTE_ONELETTER_ABBR) or units[1]
+        fmt=(not chinese and MINUTE_ONELETTER_ABBR) or DFUI.L("%d分")
         seconds=math.ceil(seconds/60)
     else
-        fmt=(not chinese and SECOND_ONELETTER_ABBR) or units[2]
+        fmt=(not chinese and SECOND_ONELETTER_ABBR) or DFUI.L("%d秒")
     end
     return string.format(fmt,seconds)
 end

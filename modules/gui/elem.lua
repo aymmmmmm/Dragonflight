@@ -34,7 +34,7 @@ local function raidPresets(card,parent)
     end
     local function summary(d)
         local w,h,rows=DFUI.Raid:Dimensions(d,d.compact)
-        return name(d).." "..w.."×"..h.." · "..rows.."人"..(d.vertical and " · 纵向" or " · 横向")
+        return DFUI.L(name(d)).." "..w.."×"..h.." · "..rows.." "..DFUI.L("人").." · "..DFUI.L(d.vertical and "纵向" or "横向")
     end
     local info=T.CreateText(parent,"note")
     info:SetPoint("TOPLEFT",parent,"TOPLEFT",16,-50)
@@ -99,7 +99,7 @@ local function raidPresets(card,parent)
         p:MarkRaidChoice(self.classic,selected=="经典")
         p:MarkRaidChoice(self.compact,selected=="紧凑")
         p:MarkRaidChoice(self.healer,selected=="治疗方格")
-        if self.draft and parent:GetWidth()<500 then text="预览 · "..summary(d) end
+        if self.draft and parent:GetWidth()<500 then text=DFUI.L("预览").." · "..summary(d) end
         info:SetText(DFUI.TruncateToWidth(text,parent:GetWidth()-32,info))
         self.syncing=true
         for k,w in pairs(quick) do
@@ -110,9 +110,9 @@ local function raidPresets(card,parent)
             else w:SetChecked(d[k]) end
         end
         self.syncing=nil
-        self.revert.text:SetText(self.draft and "取消预览" or "撤销预设")
+        self.revert.text:SetText(self.draft and DFUI.L("取消预览") or DFUI.L("撤销预设"))
         if self.draft or self.undo then self.revert:Show() else self.revert:Hide() end
-        self.compact.text:SetText(db.compact and "退出紧凑" or "紧凑")
+        self.compact.text:SetText(db.compact and DFUI.L("退出紧凑") or DFUI.L("紧凑"))
     end
     local function preview(values)
         card:PresetStatus()
@@ -232,7 +232,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
     local note=T.CreateText(nav,"note")
     card.note=note
     local function groupState()
-        if GetNumRaidMembers and GetNumRaidMembers()>0 then return "团队 "..GetNumRaidMembers().." 人" end
+        if GetNumRaidMembers and GetNumRaidMembers()>0 then return string.format(DFUI.L("团队 %d 人"),GetNumRaidMembers()) end
         if GetNumPartyMembers and GetNumPartyMembers()>0 then
             return DFUI.tempDB.Raid.partyMode and "小队模式已开启" or "小队模式未开启"
         end
@@ -246,12 +246,12 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
         local loaded=DFUI.Raid.grid~=nil
         local label
         if both then label="Shagu 与 NotGrid 同时启用，DFUI 暂停"
-        elseif owner then label=owner.." 接管中，DFUI 仅可预设"
+        elseif owner then label=string.format(DFUI.L("%s 接管中，DFUI 仅可预设"),owner)
         elseif loaded~=enabled then label=enabled and "重载后启用 DFUI" or "重载后停用 DFUI"
-        elseif enabled then label="DFUI · "..(DFUI.tempDB.Raid.collapsed and "已折叠" or groupState())
+        elseif enabled then label="DFUI · "..(DFUI.tempDB.Raid.collapsed and DFUI.L("已折叠") or DFUI.L(groupState()))
         else label="团队框体未启用，可先预览" end
         note:SetTextColor(unpack(owner and DFUI.Typography.orange or DFUI.Typography.hint))
-        note:SetText(DFUI.TruncateToWidth(label,nav:GetWidth()-34,note))
+        note:SetText(DFUI.TruncateToWidth(DFUI.L(label),nav:GetWidth()-34,note))
     end
     master:SetScript("OnClick",function()
         S:Write("Raid","enabled",master:GetChecked() and true or false,true)
@@ -274,7 +274,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
         local cb=T.CreateIndiCheckbox(extra,nil,src[2])
         cb.id=id
         cb:SetPoint("TOPLEFT",extra,"TOPLEFT",17,-50-(index-1)*26)
-        cb.label:SetText(DFUI.TruncateToWidth(src[2],332,cb.label))
+        cb.label:SetText(DFUI.TruncateToWidth(DFUI.L(src[2]),332,cb.label))
         T.CheckboxArea(cb,0,340,2)
         cb:SetScript("OnClick",function()
             local val=this:GetChecked() and 1 or 0
@@ -283,8 +283,8 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
         end)
         cb:SetScript("OnEnter",function()
             GameTooltip:SetOwner(this,"ANCHOR_RIGHT")
-            GameTooltip:SetText(this.title or src[2])
-            if this.description then GameTooltip:AddLine(this.description,1,1,1,1) end
+            GameTooltip:SetText(DFUI.L(this.title or src[2]))
+            if this.description then GameTooltip:AddLine(DFUI.L(this.description),1,1,1,1) end
             GameTooltip:Show()
         end)
         cb:SetScript("OnLeave",function() if GameTooltip:IsOwned(this) then GameTooltip:Hide() end end)
@@ -320,6 +320,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
     end
     local function link(page,label)
         card.tabs[page]=action(nav,label,function() card:Select(page) end)
+        card.tabs[page].routeLabel=label
     end
     link(common,"常用")
     link("团队布局","布局")
@@ -452,23 +453,23 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
             S.base.scrollPositions[5]=0
         end
         if both then
-            steps[1]:SetText("请只保留一套团队框体，完成后重载。")
-            steps[2]:SetText("保留 NotGrid　关闭 Shagu 的团队框体和紧凑布局。")
-            steps[3]:SetText("保留 Shagu　从插件列表停用 NotGrid。")
-            steps[4]:SetText("改用 DFUI　关闭上述两套框架，并勾选 DFUI 主开关。")
+            steps[1]:SetText(DFUI.L("请只保留一套团队框体，完成后重载。"))
+            steps[2]:SetText(DFUI.L("保留 NotGrid　关闭 Shagu 的团队框体和紧凑布局。"))
+            steps[3]:SetText(DFUI.L("保留 Shagu　从插件列表停用 NotGrid。"))
+            steps[4]:SetText(DFUI.L("改用 DFUI　关闭上述两套框架，并勾选 DFUI 主开关。"))
         else
-            steps[1]:SetText(owner=="NotGrid" and "NotGrid 接管中，输入 /ng 调整外部设置。" or "切换团队框体")
-            steps[2]:SetText("试用 DFUI 只打开预览。正式使用请勾选 DFUI 主开关。")
-            if owner=="NotGrid" then steps[3]:SetText("在插件列表停用 NotGrid，保持 Shagu 团队框体关闭，再重载。")
-            elseif available then steps[3]:SetText("关闭 Shagu 的团队框体和紧凑布局，在高级选项中确认并重载。")
-            else steps[3]:SetText("未检测到活动的外部框架，可读取当前角色的 NotGrid 设置。") end
-            steps[4]:SetText(available and "Shagu 迁移包含其他模块，请核对选择。" or "NotGrid 仅支持另存，保留当前档案。")
+            steps[1]:SetText(owner=="NotGrid" and DFUI.L("NotGrid 接管中，输入 /ng 调整外部设置。") or DFUI.L("切换团队框体"))
+            steps[2]:SetText(DFUI.L("试用 DFUI 只打开预览。正式使用请勾选 DFUI 主开关。"))
+            if owner=="NotGrid" then steps[3]:SetText(DFUI.L("在插件列表停用 NotGrid，保持 Shagu 团队框体关闭，再重载。"))
+            elseif available then steps[3]:SetText(DFUI.L("关闭 Shagu 的团队框体和紧凑布局，在高级选项中确认并重载。"))
+            else steps[3]:SetText(DFUI.L("未检测到活动的外部框架，可读取当前角色的 NotGrid 设置。")) end
+            steps[4]:SetText(available and DFUI.L("Shagu 迁移包含其他模块，请核对选择。") or DFUI.L("NotGrid 仅支持另存，保留当前档案。"))
         end
-        details:SetHelp("切换团队框体",steps[2]:GetText().."\n"..steps[3]:GetText().."\n"..steps[4]:GetText())
+        details:SetHelp(DFUI.L("切换团队框体"),steps[2]:GetText().."\n"..steps[3]:GetText().."\n"..steps[4]:GetText())
         steps[2]:Hide() steps[3]:Hide()
         steps[4]:ClearAllPoints()
         steps[4]:SetPoint("TOPLEFT",manage,"TOPLEFT",18,-99)
-        steps[4]:SetText(both and "先停用重复的团队框体，再选择接管方。" or steps[4]:GetText())
+        steps[4]:SetText(both and DFUI.L("先停用重复的团队框体，再选择接管方。") or steps[4]:GetText())
         if grid then card.importGrid:Show() else card.importGrid:Hide() end
         if available then card.importShagu:Show() else card.importShagu:Hide() end
         self:Layout()
@@ -501,32 +502,32 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
             end
         end
         local owner,both=N:RaidOwner()
-        self.tabs[shagu].text:SetText(count>0 and "Shagu 设置 *" or "Shagu 设置")
-        self.tabs.manage.text:SetText(count>0 and "管理框架 *" or "管理框架")
+        self.tabs[shagu].text:SetText(count>0 and DFUI.L("Shagu 设置").." *" or DFUI.L("Shagu 设置"))
+        self.tabs.manage.text:SetText(count>0 and DFUI.L("管理框架").." *" or DFUI.L("管理框架"))
         if count>0 then reset:Show() reset:Enable() review:Show()
         else reset:Hide() reset:Disable() review:Hide() end
         local invalid=not self.checks[50]:GetChecked() and self.checks[58]:GetChecked()
         local duplicate=(both or owner=="NotGrid") and self.checks[50]:GetChecked()
         if count>0 and canEdit and not invalid and not duplicate then review:Enable() else review:Disable() end
-        if not canEdit then hint:SetText("外部设置仅供查看，请在高级选项中修改。")
-        elseif invalid then hint:SetText("关闭团队框体时，请同时取消紧凑布局。")
-        elseif duplicate then hint:SetText("请关闭 Shagu 团队框体，或先停用 NotGrid。")
-        elseif count>0 then hint:SetText("已改 "..count.." 项，请确认后保存并重载。")
-        elseif not self.checks[50]:GetChecked() then hint:SetText("Shagu 已关闭，子选项已保留。")
-        else hint:SetText("修改后需在 Shagu 高级选项中确认。") end
+        if not canEdit then hint:SetText(DFUI.L("外部设置仅供查看，请在高级选项中修改。"))
+        elseif invalid then hint:SetText(DFUI.L("关闭团队框体时，请同时取消紧凑布局。"))
+        elseif duplicate then hint:SetText(DFUI.L("请关闭 Shagu 团队框体，或先停用 NotGrid。"))
+        elseif count>0 then hint:SetText(string.format(DFUI.L("已改 %d 项，请确认后保存并重载。"),count))
+        elseif not self.checks[50]:GetChecked() then hint:SetText(DFUI.L("Shagu 已关闭，子选项已保留。"))
+        else hint:SetText(DFUI.L("修改后需在 Shagu 高级选项中确认。")) end
     end
     reset:SetScript("OnClick",function() card.pending={} card:Refresh() end)
     review:SetScript("OnClick",function()
         local gui=AdvancedSettingsGUI
         if not gui or not gui.okay or not gui.load or not next(card.pending) then return end
-        if gui:IsShown() then hint:SetText("请先完成已打开的高级选项。") return end
+        if gui:IsShown() then hint:SetText(DFUI.L("请先完成已打开的高级选项。")) return end
         gui:Show()
         -- Validate the whole selection before changing the native dialog's draft.
         for id in pairs(card.pending) do
             local cb=card.checks[id]
             local button=gui.entries and gui.entries[cb.title]
             if not button or not button.Click or (button:GetChecked() and 1 or 0)~=cb.saved then
-                hint:SetText("高级选项已变化，请重新核对。")
+                hint:SetText(DFUI.L("高级选项已变化，请重新核对。"))
                 return
             end
         end
@@ -848,10 +849,10 @@ DFUI:NewMod("Gui-elem", 3, function()
             button:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -18, -8)
             button:SetScript("OnEnter", function()
                 GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-                GameTooltip:SetText((mod=="Player" and "玩家" or "目标").."文字")
-                GameTooltip:AddLine(string.format("生命 %d    姓名 %d    法力 %d    等级 %d",
+                GameTooltip:SetText((mod=="Player" and DFUI.L("玩家") or DFUI.L("目标"))..DFUI.L("文字"))
+                GameTooltip:AddLine(string.format(DFUI.L("生命 %d    姓名 %d    法力 %d    等级 %d"),
                     sizes.healthSize, sizes.nameSize, sizes.manaSize, sizes.levelSize), 1, 1, 1)
-                GameTooltip:AddLine("可撤销本次应用，保留之后手动调整的字号。")
+                GameTooltip:AddLine(DFUI.L("可撤销本次应用，保留之后手动调整的字号。"))
                 GameTooltip:Show()
             end)
             button:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -871,7 +872,7 @@ DFUI:NewMod("Gui-elem", 3, function()
                     end
                 end
                 if work then work.batch=nil end
-                button.text:SetText(before and "撤销推荐" or "推荐字号")
+                button.text:SetText(before and DFUI.L("撤销推荐") or DFUI.L("推荐字号"))
             end)
         end
 
@@ -886,7 +887,7 @@ DFUI:NewMod("Gui-elem", 3, function()
         end
 
         local function rowLabel(r)
-            local text=r.short or r.title
+            local text=DFUI.L(r.short) or S:Title(r)
             local status=r.status
             if r.m=="Loot" and S.lootChoices[r.k] then
                 status=S:LootStatus(r.k)
@@ -897,7 +898,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             elseif r.id=="Raid.height" or r.id=="Raid.rows" then
                 if DFUI:GetTempDB("Raid","compact") then status=r.k=="height" and "固定 12" or "固定 40" end
             end
-            if status and not r.icon then text=text.."  |cffffc274"..status.."|r" end
+            if status and not r.icon then text=text.."  |cffffc274"..DFUI.L(status).."|r" end
             if r.tab~=5 and not Base.workspace then
                 local owner=S:Conflict(r)
                 if owner then text=text.."  |cffffa640"..owner.."|r" end
@@ -918,7 +919,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             if r.icon then
                 S:InlineHelp(r,panel,desc,col-24)
                 if r.status then
-                    local t=DFUI.tools.CreateFont(panel,self.EXTRA_DESCRIPTION_FONT_SIZE,r.status,DFUI.Typography.orange,"LEFT")
+                    local t=DFUI.tools.CreateFont(panel,self.EXTRA_DESCRIPTION_FONT_SIZE,DFUI.L(r.status),DFUI.Typography.orange,"LEFT")
                     r.caption=t
                     t:SetPoint("LEFT",r.help,"RIGHT",2,0)
                 end
@@ -988,7 +989,7 @@ DFUI:NewMod("Gui-elem", 3, function()
                     if t then
                         t:SetJustifyH("LEFT")
                         t:ClearAllPoints()
-                        if used+4+DFUI.MeasureWidth(r.status,t)>col then
+                        if used+4+DFUI.MeasureWidth(DFUI.L(r.status),t)>col then
                             lines=lines+4+place(t,y+lines+9,self.EXTRA_DESCRIPTION_FONT_SIZE)
                         else
                             t:SetWidth(col-used-2)

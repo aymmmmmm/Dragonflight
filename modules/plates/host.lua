@@ -71,6 +71,36 @@ function P:Read(source)
     end
     return state
 end
+-- The installer uses the same typed fields as the full editor. Only write
+-- the requested delta, preserving unsupported keys and saved alpha values.
+function P:PresetFields(source)
+    local state=self:Read(source)
+    local values={}
+    for _,r in ipairs(self.fields) do
+        local k=r.def.key
+        values[k]=state.config[k]
+        if r.def.kind=="color" then values[k.."Alpha"]=state.config[k.."Alpha"] end
+    end
+    return values
+end
+function P:PresetConfig(source,patch)
+    local current=self:PresetFields(source)
+    local result=N.Clone(source)
+    for k,v in pairs(patch) do
+        if current[k]==nil or not D.keys[k] or not D:Valid(D.keys[k],v) then return end
+        current[k]=v
+    end
+    for _,r in ipairs(self.fields) do
+        local k=r.def.key
+        if patch[k]~=nil or (r.def.kind=="color" and patch[k.."Alpha"]~=nil) then
+            local t,name=store(result,r,true)
+            t[name]=encode(r.def,current[k],current[k.."Alpha"])
+        end
+    end
+    if self:Read(result).firstInvalid then return end
+    return result
+end
+
 -- Build from the raw character table, so unselected and unknown keys survive.
 -- Revalidate both the character and its snapshot at confirmation time.
 local function same(a,b)

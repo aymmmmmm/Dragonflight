@@ -1577,7 +1577,7 @@ do
         local function findButton(text)
             for i=table.getn(created),1,-1 do
                 local f=created[i]
-                if f.kind=="Button" and f.label and (f.fullName==text or f.label.text==text) and f:IsShown() then return f end
+                if f.kind=="Button" and f.label and (f.fullName==text or f.label.text==DFUI.L(text)) and f:IsShown() then return f end
             end
             error("missing travel button: "..text)
         end
@@ -1733,11 +1733,11 @@ do
         near(nav.arrow.point[4],77) near(nav.arrow.point[5],-77)
         x,y=.25-40/5287.5,.75
         nav:Update()
-        assert(not nav.arrow:IsShown() and nav.pin:IsShown() and nav.distance.text=="40 码")
+        assert(not nav.arrow:IsShown() and nav.pin:IsShown() and nav.distance.text=="40"..DFUI.L(" 码"))
         near(nav.pin.point[4],18)
         zoom=1 nav:Update() near(nav.pin.point[4],36)
         x=.25 nav:Update()
-        assert(nav.distance.text=="已到达" and not nav.pin:IsShown() and not nav.arrow:IsShown())
+        assert(nav.distance.text==DFUI.L("已到达") and not nav.pin:IsShown() and not nav.arrow:IsShown())
         now=now+2.6 nav:Update()
         assert(not nav.layer:IsShown() and DFUI_CharacterDB.mapWaypoint==saved)
         file="Barrens" nav:Update() assert(nav.layer:IsShown() and nav.arrow:IsShown())
@@ -1764,7 +1764,7 @@ do
         assert(nav.arrow:IsShown(),"throttle skipped")
         now=now+.11
         fire(nav.driver,"OnUpdate")
-        assert(nav.distance.text=="已到达" and resets==1)
+        assert(nav.distance.text==DFUI.L("已到达") and resets==1)
         WorldMapFrame:Show()
         pfMap=pf
         click(DFUI_MapPinButton,"RightButton")
@@ -1892,12 +1892,12 @@ do
         assert(layer:IsShown() and ring.pin==pfMap.pins[2])
         finished=true
         progress()
-        assert(summary.panel:IsShown() and summary.progress=="已完成" and calls==2)
+        assert(summary.panel:IsShown() and summary.progress==DFUI.L("已完成") and calls==2)
         fire(summary,"OnLeave")
         assert(not layer:IsShown() and not layer:GetScript("OnUpdate"))
         skip=true
         progress()
-        assert(calls==2 and summary.progress=="进行中")
+        assert(calls==2 and summary.progress==DFUI.L("进行中"))
         click(checks.questSummary)
         assert(not summary:IsShown() and host.mapFooter.status:IsShown())
         click(checks.questSummary)
@@ -2178,10 +2178,10 @@ do
             assert(menu.cover:IsShown() and menu.items[1].action=="details" and calls==0 and not armed)
             watched=false
             QuestWatch_Update() flush()
-            assert(menu.cover:IsShown() and menu.items[3].label.text=="追踪","watch expiry dismissed or left a stale menu")
+            assert(menu.cover:IsShown() and menu.items[3].label.text==DFUI.L("追踪"),"watch expiry dismissed or left a stale menu")
             watched=3
             QuestWatch_Update() flush()
-            assert(menu.cover:IsShown() and menu.items[3].label.text=="取消追踪")
+            assert(menu.cover:IsShown() and menu.items[3].label.text==DFUI.L("取消追踪"))
             ToggleGameMenu()
             assert(not menu.cover:IsShown())
             fire(menu.cover,"OnHide")
@@ -2281,7 +2281,7 @@ do
             for i=1,20 do QuestWatch_Update() end
             flush()
             assert(s.groups==priorGroups,"watch update rebuilt quest groups")
-            assert(calls==beforeWatch and d.buttons.watch.label.text=="取消追踪","watch toggle reread details or left a stale label")
+            assert(calls==beforeWatch and d.buttons.watch.label.text==DFUI.L("取消追踪"),"watch toggle reread details or left a stale label")
             local goalReads=0
             GetQuestLogLeaderBoard=function(_,index)
                 if index==3 then goalReads=goalReads+1 end
@@ -2611,11 +2611,11 @@ do
             assert(d.quest.id==42 and not d.quest.pinned and not d.buttons.locate.dfDisabled)
             click(d.buttons.locate) flush()
             assert(zone==2 and jumps==1 and d.quest.id==42 and s.trip and not d.quest.pinned)
-            assert(d.back.label.text=="‹  返回原图")
+            assert(d.back.label.text==DFUI.L("‹  返回原图"))
             pin:Show() pfMap:UpdateNodes() flush()
             assert(d.quest.id==42 and d.quest.pinned and s.heading.text=="Hills")
             click(d.back) flush()
-            assert(jumps==2 and zone==1 and not s.trip and not d.quest and d.back.label.text=="‹  返回列表")
+            assert(jumps==2 and zone==1 and not s.trip and not d.quest and d.back.label.text==DFUI.L("‹  返回列表"))
             assert(s.search:GetText()=="coLLeCt" and findRow(42))
             pin:Hide() pfMap:UpdateNodes() flush()
             click(findRow(42))
@@ -2708,7 +2708,7 @@ do
             assert(zone==2 and s.trip and s.detail.quest.id==42 and not s.detail.quest.pinned)
             assert(s.groups[3][1] and s.groups[3][1].id==42,"source map lost the completed quest")
             assert(s.detail.goals[1].located:IsShown() and not s.detail.noPins:IsShown())
-            assert(s.detail.back.label.text=="‹  返回原图")
+            assert(s.detail.back.label.text==DFUI.L("‹  返回原图"))
             click(DFUI_MapPinButton)
             assert(host.mapFooter.placing and host.mapFooter.status:IsShown())
             mapClick("RightButton")

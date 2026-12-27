@@ -24,7 +24,7 @@ local function objectives(q,complete,countsOnly,watch)
     if watch and (q.failed or q.ready) then return end
     for i=1,count or 0 do
         local text,kind,done=GetQuestLogLeaderBoard(i,q.index)
-        q.goals[i]={text=text and text~="" and text or kind or ("目标 "..i),kind=kind,slot=i,done=done and done~=0}
+        q.goals[i]={text=text and text~="" and text or kind or (DFUI.L("目标").." "..i),kind=kind,slot=i,done=done and done~=0}
     end
 end
 
@@ -63,7 +63,7 @@ local function label(parent,role)
     return T.Apply(parent:CreateFontString(nil,"OVERLAY"),role)
 end
 
-local names={"可接任务","进行中","可交付"}
+local names={DFUI.L("可接任务"),DFUI.L("进行中"),DFUI.L("可交付")}
 local icons={"offer","active","ready"}
 -- 组名和数量分别锚定在行上，避免括号及数位变化累加间距。
 local countLeft={92,78,78}
@@ -140,18 +140,18 @@ local function makeTip(side)
             if not goal.done then add(goal.text,T.white,6)
             elseif not pin then add(goal.text,T.green,6) end
         end
-        if q.failed then add("任务失败",T.red,6)
-        elseif q.ready then add("可交付",T.green,6) end
+        if q.failed then add(DFUI.L("任务失败"),T.red,6)
+        elseif q.ready then add(DFUI.L("可交付"),T.green,6) end
         y=y+7
         if not pin and row.line and row.line.goal then
-            add("左键查看详情并定位  ·  右键更多操作",T.hint,0,T.dense)
-            add("Shift + 左键切换追踪",T.hint,0,T.dense)
+            add(DFUI.L("左键查看详情并定位  ·  右键更多操作"),T.hint,0,T.dense)
+            add(DFUI.L("Shift + 左键切换追踪"),T.hint,0,T.dense)
         elseif pin then
-            add("左键查看详情  ·  右键更多操作",T.hint,0,T.dense)
-            if q.index then add("Shift + 左键切换追踪",T.hint,0,T.dense) end
+            add(DFUI.L("左键查看详情  ·  右键更多操作"),T.hint,0,T.dense)
+            if q.index then add(DFUI.L("Shift + 左键切换追踪"),T.hint,0,T.dense) end
         elseif q.pinned and DFUI.tempDB.WorldMap.questPulse then
-            add("左键查看详情并定位  ·  右键更多操作",T.hint,0,T.dense)
-        else add("左键查看详情  ·  右键更多操作",T.hint,0,T.dense) end
+            add(DFUI.L("左键查看详情并定位  ·  右键更多操作"),T.hint,0,T.dense)
+        else add(DFUI.L("左键查看详情  ·  右键更多操作"),T.hint,0,T.dense) end
         for i=n+1,table.getn(lines) do lines[i]:Hide() end
         tip:SetHeight(y+14)
         tip:Show()
@@ -254,7 +254,7 @@ function N:LocateJournalQuest(q)
 end
 
 local function watchLabel(watched)
-    return watched and "取消追踪" or "追踪"
+    return watched and DFUI.L("取消追踪") or DFUI.L("追踪")
 end
 
 local function updateWatchButton(button,q)
@@ -284,7 +284,7 @@ local function detailText(q)
             if not count or not info then return end
             for i=1,count() or 0 do
                 local name,icon,amount,quality=info(i)
-                local text=(name or "物品")..(amount and amount>1 and (" × "..amount) or "")
+                local text=(name or DFUI.L("物品"))..(amount and amount>1 and (" × "..amount) or "")
                 table.insert(rewards,{kind=kind,index=i,text=text,icon=icon,quality=quality})
             end
         end
@@ -429,7 +429,7 @@ local function makeDetails(side,perform,actions)
     panel:SetAllPoints(side)
     -- 10.1 详情采用纸面正文。1.12 沿用独立任务日志的羊皮纸，保留顶栏和操作区。
     panel.paper=DFUI.CreateParchment(panel,{3,-44,-3,36})
-    local back=S.Button(panel,90,"‹  返回列表",function() side:Back() end)
+    local back=S.Button(panel,90,DFUI.L("‹  返回列表"),function() side:Back() end)
     back:SetPoint("BOTTOMLEFT",side,"TOPLEFT",35,3)
     panel.back=back
     local view=CreateFrame("ScrollFrame",nil,panel)
@@ -458,17 +458,17 @@ local function makeDetails(side,perform,actions)
         b.action=key
         buttons[key]=b
     end
-    action("locate","定位")
+    action("locate",DFUI.L("定位"))
     buttons.locate:SetPoint("LEFT",back,"RIGHT",5,0)
-    action("watch","追踪")
-    action("share","共享")
-    action("abandon","放弃…")
+    action("watch",DFUI.L("追踪"))
+    action("share",DFUI.L("共享"))
+    action("abandon",DFUI.L("放弃…"))
     HookScript(buttons.locate,"OnEnter",function()
         local q=panel.quest
         if not q then return end
-        local text="高亮地图上的任务目标"
-        if not DFUI.tempDB.WorldMap.questPulse then text="请先在筛选中开启任务目标高亮"
-        elseif not q.pinned then text=canLocate(q) and "用 pfQuest 查找并切换到目标地图" or "当前地图没有可见的匹配点" end
+        local text=DFUI.L("高亮地图上的任务目标")
+        if not DFUI.tempDB.WorldMap.questPulse then text=DFUI.L("请先在筛选中开启任务目标高亮")
+        elseif not q.pinned then text=canLocate(q) and DFUI.L("用 pfQuest 查找并切换到目标地图") or DFUI.L("当前地图没有可见的匹配点") end
         DFUI.tools.ShowPanelTip(buttons.locate,"ANCHOR_LEFT",text)
     end)
     HookScript(buttons.locate,"OnLeave",DFUI.tools.LeavePanelTip)
@@ -663,26 +663,26 @@ local function makeDetails(side,perform,actions)
         self.number=number
         if number then badge:PaintBadge(number,true) badge:Show() else badge:Hide() end
         line(caption(q),"inkTitle",4,number and 28 or 0)
-        if q.failed then line("任务失败","inkState",2,0,0,T.crimson)
-        elseif q.ready then line("可交付","inkState",2,0,0,T.moss)
-        else line(q.index and "进行中" or "可接任务","inkState",2) end
+        if q.failed then line(DFUI.L("任务失败"),"inkState",2,0,0,T.crimson)
+        elseif q.ready then line(DFUI.L("可交付"),"inkState",2,0,0,T.moss)
+        else line(q.index and DFUI.L("进行中") or DFUI.L("可接任务"),"inkState",2) end
         if fresh or self.dirty or (prior and (prior.index~=q.index or prior.detail~=q.detail)) then
             self.body,self.objective,self.rewards=detailText(q)
             self.dirty=nil
         end
         local body,objective,rewards=self.body,self.objective,self.rewards
-        section("任务目标",objective)
+        section(DFUI.L("任务目标"),objective)
         for i,goal in ipairs(q.goals or {}) do goalRow(i,goal) end
         for i=table.getn(q.goals or {})+1,table.getn(goals) do
             goals[i]:Hide()
             goals[i].goal=nil
         end
-        section("任务描述",body)
+        section(DFUI.L("任务描述"),body)
         local kind
         for i,item in ipairs(rewards) do
             if kind~=item.kind then
                 kind=item.kind
-                local title=kind=="choice" and "奖励物品（任选一件）" or kind=="spell" and "学会法术" or "奖励物品"
+                local title=kind=="choice" and DFUI.L("奖励物品（任选一件）") or kind=="spell" and DFUI.L("学会法术") or DFUI.L("奖励物品")
                 line(title,"inkSection",11)
             end
             rewardRow(i,item)
@@ -691,13 +691,13 @@ local function makeDetails(side,perform,actions)
             rewardRows[i]:Hide()
             rewardRows[i].item=nil
         end
-        if rewards.money then line("奖励  "..rewards.money,"inkBody",9) end
+        if rewards.money then line(DFUI.L("奖励").."  "..rewards.money,"inkBody",9) end
         self.noPins=nil
         if not q.pinned then
-            line("当前地图没有可见的匹配点","inkState",10)
+            line(DFUI.L("当前地图没有可见的匹配点"),"inkState",10)
             self.noPins=fields[n]
         elseif not body and not objective and not (q.goals and q.goals[1]) then
-            line("暂无任务说明，可在地图上查看位置。","inkState",10)
+            line(DFUI.L("暂无任务说明，可在地图上查看位置。"),"inkState",10)
         end
         for i=n+1,table.getn(fields) do fields[i]:Hide() end
         self:RefreshGoalRows()
@@ -797,12 +797,12 @@ local function makeQuestMenu(side,perform,tracker)
         local paged=count>8
         if not paged and self.prev then self.prev:Hide() self.next:Hide() self.page:Hide() end
         if count>1 then
-            title:SetText("关联任务  ("..count..")")
+            title:SetText(DFUI.L("关联任务").."  ("..count..")")
             for i=first,math.min(first+7,count) do add("details",caption(choices[i]),choices[i],true) end
             if paged then
                 if not self.prev then
-                    self.prev=S.Button(self,68,"‹ 上页",function() turn(-8) end)
-                    self.next=S.Button(self,68,"下页 ›",function() turn(8) end)
+                    self.prev=S.Button(self,68,DFUI.L("‹ 上页"),function() turn(-8) end)
+                    self.next=S.Button(self,68,DFUI.L("下页 ›"),function() turn(8) end)
                     self.prev:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",8,8)
                     self.next:SetPoint("BOTTOMRIGHT",self,"BOTTOMRIGHT",-8,8)
                     self.page=label(self,"note")
@@ -816,18 +816,18 @@ local function makeQuestMenu(side,perform,tracker)
         else
             local q=choices[1]
             title:SetText(DFUI.TruncateToWidth(caption(q),184,title))
-            add("details","任务详情",q,true)
+            add("details",DFUI.L("任务详情"),q,true)
             if tracker then
-                if canLocate(q) then add("locate","用 pfQuest 定位",q,P.Enabled("buttonShow")) end
+                if canLocate(q) then add("locate",DFUI.L("用 pfQuest 定位"),q,P.Enabled("buttonShow")) end
             else
-                add("locate",(self.goal or q.pinned or not P.Available()) and "高亮地图位置" or "用 pfQuest 定位",q,
+                add("locate",(self.goal or q.pinned or not P.Available()) and DFUI.L("高亮地图位置") or DFUI.L("用 pfQuest 定位"),q,
                     self.goal~=nil or (canLocate(q) and DFUI.tempDB.WorldMap.questPulse))
             end
             if q.index then
                 local enabled,watched=canWatch(q)
                 add("watch",watchLabel(watched),q,enabled)
-                add("share","共享任务",q,shareable(q))
-                add("abandon","放弃任务…",q,canAbandon(q))
+                add("share",DFUI.L("共享任务"),q,shareable(q))
+                add("abandon",DFUI.L("放弃任务…"),q,canAbandon(q))
             end
         end
         for i=n+1,table.getn(pool) do pool[i]:Hide() release(pool[i]) end
@@ -878,7 +878,7 @@ local function partyAction(action,q)
     -- 1.12 的操作都以当前选中项为准。最后一次检查在切换选中项之后。
     if action=="share" then
         if shareable(q) then QuestLogPushQuest()
-        elseif UIErrorsFrame then UIErrorsFrame:AddMessage("当前任务无法共享",1,.25,.2) end
+        elseif UIErrorsFrame then UIErrorsFrame:AddMessage(DFUI.L("当前任务无法共享"),1,.25,.2) end
     elseif action=="abandon" and canAbandon(q) then
         SetAbandonQuest()
         -- 与原版一致：会销毁任务物品时，用列出物品的确认框。
@@ -1021,7 +1021,7 @@ local function makeList(side,actions)
         if not self.detail or not self.detail.quest then return end
         local trip=self.trip
         self.trip=nil
-        self.detail.back:SetLabel("‹  返回列表")
+        self.detail.back:SetLabel(DFUI.L("‹  返回列表"))
         self.detail:Release()
         self.search:Show()
         list:Show()
@@ -1075,7 +1075,7 @@ local function makeList(side,actions)
                 local trip=side.trip or {fromC=c,fromZ=z,fromFile=file}
                 trip.c,trip.z,trip.file=GetCurrentMapContinent(),GetCurrentMapZone(),GetMapInfo()
                 side.trip=trip
-                side.detail.back:SetLabel("‹  返回原图")
+                side.detail.back:SetLabel(DFUI.L("‹  返回原图"))
                 side:Schedule(true)
             end
             return
@@ -1084,7 +1084,7 @@ local function makeList(side,actions)
         if action=="details" then
             if side.trip and side.detail.quest.id~=q.id then
                 side.trip=nil
-                side.detail.back:SetLabel("‹  返回列表")
+                side.detail.back:SetLabel(DFUI.L("‹  返回列表"))
             end
             side.search:ClearFocus()
             side.search:Hide()
@@ -1201,8 +1201,8 @@ local function makeList(side,actions)
         check:SetHighlightTexture(path.."highlight.tga","ADD")
         check:SetCheckedTexture(path.."check.tga")
         check:SetScript("OnEnter",function()
-            DFUI.tools.ShowPanelTip(check,"ANCHOR_LEFT",IsQuestWatched(b.line.q.index) and "取消追踪" or "追踪任务",
-                "Shift + 左键点击任务或目标也可切换追踪")
+            DFUI.tools.ShowPanelTip(check,"ANCHOR_LEFT",IsQuestWatched(b.line.q.index) and DFUI.L("取消追踪") or DFUI.L("追踪任务"),
+                DFUI.L("Shift + 左键点击任务或目标也可切换追踪"))
         end)
         check:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
         check:SetScript("OnHide",DFUI.tools.LeavePanelTip)
@@ -1459,12 +1459,12 @@ local function makeList(side,actions)
                         end
                     end
                     if n==0 and g==1 and P.GiversOff() then
-                        table.insert(lines,{message="可在 pfQuest 开启可接任务显示"})
+                        table.insert(lines,{message=DFUI.L("可在 pfQuest 开启可接任务显示")})
                     end
                 end
             end
         end
-        if not lines[1] then table.insert(lines,{message="没有匹配的任务"}) end
+        if not lines[1] then table.insert(lines,{message=DFUI.L("没有匹配的任务")}) end
         limit=table.getn(lines)
         totalHeight=limit*23+headings*(31-23)
         local used=0
@@ -1606,9 +1606,9 @@ function N:MapQuestSidebar(host,actions)
     local pinHint=label(side,"note")
     side.pinHint=pinHint
     pinHint:SetPoint("RIGHT",side,"TOPRIGHT",-16,-22.5)
-    pinHint:SetText("右键查看关联任务")
+    pinHint:SetText(DFUI.L("右键查看关联任务"))
     pinHint:Hide()
-    local hintWidth=DFUI.MeasureWidth("右键查看关联任务",pinHint)+8
+    local hintWidth=DFUI.MeasureWidth(DFUI.L("右键查看关联任务"),pinHint)+8
     function side:SetPinHint(linked)
         if linked then pinHint:Show() else pinHint:Hide() end
         heading:SetText(linked and self.shortZone or self.zoneLabel or "")
@@ -1629,7 +1629,7 @@ function N:MapQuestSidebar(host,actions)
     S.Set(search.glass,"glass"):SetPoint("LEFT",search,"LEFT",3,0)
     search.glass:SetWidth(13) search.glass:SetHeight(13)
     hint:SetPoint("LEFT",search,"LEFT",21,-.5)
-    hint:SetText("搜索任务或目标")
+    hint:SetText(DFUI.L("搜索任务或目标"))
     local total=label(side,"note")
     total:SetPoint("RIGHT",side,"TOPRIGHT",-5,14)
     local toggle=CreateFrame("Button",nil,host)
@@ -1647,7 +1647,7 @@ function N:MapQuestSidebar(host,actions)
     DFUI.MapButtonFeedback(toggle,"OVERLAY")
     local function updateTitle()
         if WorldMapFrameTitle then
-            WorldMapFrameTitle:SetText(db.questSidebar and "地图和任务日志" or (WORLD_MAP or "世界地图"))
+            WorldMapFrameTitle:SetText(db.questSidebar and DFUI.L("地图和任务日志") or (WORLD_MAP or DFUI.L("世界地图")))
         end
     end
     local c,z,file,zone,offers
@@ -1733,10 +1733,10 @@ function N:MapQuestSidebar(host,actions)
         if trip and not atMap(trip.c,trip.z,trip.file) then side.trip,trip=nil,nil end
         local restored=back and atMap(back.fromC,back.fromZ,back.fromFile)
         local groups,n,detached=collect(zone,side.targets,offers,trip and side.detail.quest)
-        side.zoneLabel=DFUI.TruncateToWidth(zone or "任务日志",side:GetWidth()-44,heading)
-        side.shortZone=DFUI.TruncateToWidth(zone or "任务日志",side:GetWidth()-44-hintWidth,heading)
+        side.zoneLabel=DFUI.TruncateToWidth(zone or DFUI.L("任务日志"),side:GetWidth()-44,heading)
+        side.shortZone=DFUI.TruncateToWidth(zone or DFUI.L("任务日志"),side:GetWidth()-44-hintWidth,heading)
         side:SetPinHint(not changed and pinHint:IsShown())
-        total:SetText("任务 "..n..(MAX_QUESTLOG_QUESTS and ("/"..MAX_QUESTLOG_QUESTS) or ""))
+        total:SetText(DFUI.L("任务 ")..n..(MAX_QUESTLOG_QUESTS and ("/"..MAX_QUESTLOG_QUESTS) or ""))
         local current=side:Populate(groups,changed and not trip and not restored,detached)
         if side.summaryPending then
             side.summaryPending=nil
@@ -1804,7 +1804,7 @@ function N:MapQuestSidebar(host,actions)
     end)
     side.toggle=toggle
     HookScript(toggle,"OnEnter",function()
-        DFUI.tools.ShowPanelTip(toggle,"ANCHOR_LEFT",db.questSidebar and "收起任务日志" or "展开任务日志")
+        DFUI.tools.ShowPanelTip(toggle,"ANCHOR_LEFT",db.questSidebar and DFUI.L("收起任务日志") or DFUI.L("展开任务日志"))
     end)
     HookScript(toggle,"OnLeave",function() face(false) DFUI.tools.LeavePanelTip() end)
     makeList(side,actions)

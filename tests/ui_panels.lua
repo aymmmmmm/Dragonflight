@@ -247,7 +247,7 @@ local function find(predicate)
     error("frame not found")
 end
 local function labeled(text)
-    return find(function(f) return f.label and f.label.content == text end)
+    return find(function(f) return f.label and f.label.content == DFUI.L(text) end)
 end
 local function send(f, e, a)
     event = e
@@ -1092,7 +1092,7 @@ do
         assert(close.width==20 and close.height==20 and close.x==0 and close.y==-1)
         for i=1,4 do assert(close.hit[i]==-2) end
         if panel==sb then
-            local title=find(function(f) return f.parent==sb and f.content=="法术书" and f.y==-11 end)
+            local title=find(function(f) return f.parent==sb and f.content==DFUI.L("法术书") and f.y==-11 end)
             assert(title.x==(sb.filterReset:IsShown() and -24 or 0) and sb:GetHeight()==502,tostring(title.x))
         else
             local title=find(function(f) return f.parent==panel and f.y==-11 and f.x==0 and f.content end)
@@ -1202,7 +1202,7 @@ log("PASS: 300 rows, selection 1/0, scroll 0/0, three matching keystrokes 0/0")
 cd = 35
 call(create,"OnClick")
 assert(not made and create.disabled)
-assert(find(function(x) return x.content == "冷却: 35s" end):IsShown())
+assert(find(function(x) return x.content == DFUI.L("冷却")..": 35s" end):IsShown())
 cd = 0
 tick(prof,1.1)
 assert(not create.disabled)
@@ -1293,7 +1293,7 @@ send(prof,"CRAFT_SHOW")
 do
     local reset=labeled("清除筛选")
     local notice=find(function(w) return w.parent==reset.parent and w.heading and w.detail end)
-    assert(notice:IsShown() and string.find(notice.heading.content,"同名同等级") and notice.detail.content=="")
+    assert(notice:IsShown() and notice.heading.content==DFUI.L("存在同名同等级配方，无法确认制作目标。") and notice.detail.content=="")
     assert(not reset:IsShown() and not labeled("展开全部"):IsShown())
 end
 call(create,"OnClick")
@@ -1306,8 +1306,8 @@ assert(create.disabled and not crafted)
 do
     local reset=labeled("清除筛选")
     local notice=find(function(w) return w.parent==reset.parent and w.heading and w.detail end)
-    assert(notice:IsShown() and notice.heading.content=="原配方已不在列表中")
-    assert(string.find(notice.detail.content,"重新选择") and not reset:IsShown() and not labeled("展开全部"):IsShown())
+    assert(notice:IsShown() and notice.heading.content==DFUI.L("原配方已不在列表中"))
+    assert(notice.detail.content==DFUI.L("请从左侧重新选择配方。") and not reset:IsShown() and not labeled("展开全部"):IsShown())
 end
 call(row(1),"OnClick","LeftButton")
 cd = 12
@@ -1359,7 +1359,7 @@ GetCraftNumReagents = origN
 send(prof,"CRAFT_CLOSE")
 send(prof,"TRADE_SKILL_SHOW")
 
-local all = find(function(f) return f.label and string.find(f.label.content or "", "^全部 %(") end)
+local all = find(function(f) return f.label and string.find(f.label.content or "",DFUI.L("全部").." (",1,true)==1 end)
 local quantity = find(function(x) return x.kind == "EditBox" and rawget(x,"ClampCount") end)
 local request
 function DoTradeSkill(i,n) request = n end
@@ -1417,7 +1417,7 @@ do
     call(row(2),"OnClick","LeftButton")
     local line=find(function(f) return f.width==400 and type(f.content)=="string" and string.find(f.content,"熔炉",1,true) end)
     assert(create.disabled and all.disabled and line:IsShown())
-    assert(line.content=="需要: |cffff4040熔炉|r, |cff40ff40铁匠锤|r")
+    assert(line.content==DFUI.L("需要")..": |cffff4040熔炉|r, |cff40ff40铁匠锤|r")
     forge=true
     tick(prof,0.41)
     assert(not create.disabled and not all.disabled and quantity.content=="5")
@@ -1431,8 +1431,8 @@ do
     assert(not request and create.disabled and all.disabled,"left forge before bulk submit")
     forge,hammer=1,nil
     tick(prof,0.41)
-    assert(line.content=="需要: |cffffce73熔炉（附近）|r, |cffff4040铁匠锤|r" and create.disabled)
-    local footer=find(function(f) return f.content=="需要铁匠锤" and f.edge=="BOTTOMLEFT" end)
+    assert(line.content==DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（附近）").."|r, |cffff4040铁匠锤|r" and create.disabled)
+    local footer=find(function(f) return f.content==string.format(DFUI.L("需要%s"),"铁匠锤") and f.edge=="BOTTOMLEFT" end)
     assert(footer:IsVisible())
     hammer=true
     tick(prof,0.41)
@@ -1444,15 +1444,15 @@ do
     tick(prof,0.41)
     call(create,"OnClick")
     assert(request==5)
-    local ready="需要: |cffffce73熔炉（附近）|r, |cff40ff40铁匠锤|r"
-    local unknown="需要: |cffffce73熔炉（待确认）|r, |cff40ff40铁匠锤|r"
-    local denied="需要: |cffff4040熔炉|r, |cff40ff40铁匠锤|r"
+    local ready=DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（附近）").."|r, |cff40ff40铁匠锤|r"
+    local unknown=DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（待确认）").."|r, |cff40ff40铁匠锤|r"
+    local denied=DFUI.L("需要")..": |cffff4040熔炉|r, |cff40ff40铁匠锤|r"
     assert(line.content==ready)
     -- The old client keeps returning 1 for a forge even after walking away.
     x=0.65
     tick(prof,0.41)
     assert(line.content==unknown and not create.disabled and not all.disabled)
-    assert(footer.content=="请在熔炉旁制作")
+    assert(footer.content==string.format(DFUI.L("请在%s旁制作"),"熔炉"))
     x=0.639
     tick(prof,0.41)
     assert(line.content==ready and lookups==1)
@@ -1463,7 +1463,7 @@ do
     send(prof,"UI_ERROR_MESSAGE","需要熔炉")
     tick(prof,0.41)
     assert(line.content==denied and create.disabled and all.disabled)
-    assert(footer.content=="请靠近熔炉" and footer:IsVisible())
+    assert(footer.content==string.format(DFUI.L("请靠近%s"),"熔炉") and footer:IsVisible())
     request=nil
     call(create,"OnClick")
     call(all,"OnClick")
@@ -1483,10 +1483,10 @@ do
     assert(line.content==ready and not create.disabled and not all.disabled)
     call(create,"OnClick")
     send(prof,"SPELLCAST_START","Recipe2")
-    assert(line.content=="需要: |cff40ff40熔炉|r, |cff40ff40铁匠锤|r")
+    assert(line.content==DFUI.L("需要")..": |cff40ff40熔炉|r, |cff40ff40铁匠锤|r")
     assert(footer.content=="")
     send(prof,"SPELLCAST_STOP")
-    assert(line.content=="需要: |cff40ff40熔炉|r, |cff40ff40铁匠锤|r", "keep confirmation between casts in a batch")
+    assert(line.content==DFUI.L("需要")..": |cff40ff40熔炉|r, |cff40ff40铁匠锤|r", "keep confirmation between casts in a batch")
     call(all,"OnClick")
     send(prof,"UI_ERROR_MESSAGE","Requires 熔炉")
     assert(line.content==denied and all.disabled)
@@ -1856,7 +1856,7 @@ do
     function GetCraftDescription() return string.rep("长说明",25) end
     send(prof,"CRAFT_SHOW")
     local short=row(1).nameText:GetText()
-    assert(string.find(short,"…",1,true) and string.find(short,"(等级 2)",1,true))
+    assert(string.find(short,"…",1,true) and string.find(short,"("..DFUI.L("等级").." 2)",1,true))
     assert(row(1).recipeName==crafts[1] and desc:GetText()==GetCraftDescription())
     send(prof,"CRAFT_CLOSE")
     function GetTradeSkillInfo(i) return string.rep("LargeRecipe",4)..i,"optimal",999 end
@@ -1920,6 +1920,7 @@ end
 do
     local reads, used, picked, onBar, rankText = 0,nil,nil,true,"等级 1"
     local name="Ice [Nova]"
+    local rawRank=GetLocale()=="zhTW" and "等級 2" or "等级 2"
     function GetNumSpellTabs() return 3 end
     function GetSpellTabInfo(i)
         if i==1 then return "Fire","tex",0,16 end
@@ -1932,7 +1933,7 @@ do
         if i==17 then return name end
         if i==18 then return "Aura" end
         if i==19 or i==20 then return "Blast","Rank "..(i-18) end
-        if i==21 then return "法术测试","等级 2" end
+        if i==21 then return "法术测试",rawRank end
         if i==22 then return "Horse" end
         return "Fire"..i
     end
@@ -1969,7 +1970,7 @@ do
         local old,seen=GameTooltip.AddLine,{}
         function GameTooltip:AddLine(text) seen[text]=true end
         call(first.iconBtn,"OnEnter")
-        assert(seen["Frost · 右键查看原页"] and not seen["右键定位到原页"])
+        assert(seen["Frost · "..DFUI.L("右键查看原页")] and not seen["右键定位到原页"])
         call(first.iconBtn,"OnLeave")
         query("Aura")
         seen={}
@@ -1981,8 +1982,9 @@ do
     reads,actions,scans=0,0,0
     query("[Nova]")
     query("测试")
-    assert(first.spellIndex==21 and first.spellRank=="等级 2" and first.sourceSpell.rank=="等级 2")
-    assert(first.rank.content=="等级2 下一级需34级",first.rank.content)
+    assert(first.spellIndex==21 and first.spellRank==rawRank and first.sourceSpell.rank==rawRank)
+    if GetLocale()=="zhCN" then assert(first.rank.content=="等级2 下一级需34级",first.rank.content) end
+    if GetLocale()=="zhTW" then assert(first.rank.content=="等級2 下一級需34級",first.rank.content) end
     query("Horse")
     assert(first.spellIndex==22)
     query("ice")
@@ -2165,7 +2167,11 @@ do
         assert(first.activeRim:IsShown())
     end
     ink(first.rank,"inkBody")
-    assert(first.rank.content=="Rank 2 下一级需40级" and first.sourceSpell.nextRankLevel==40,first.rank.content)
+    do
+        local full="Rank 2 "..string.format(DFUI.L("下一级需%d级"),40)
+        local expected=DFUI.MeasureWidth(full,first.rank)<=first.rank:GetWidth() and full or "Rank 2 · Frost"
+        assert(first.rank.content==expected and first.sourceSpell.nextRankLevel==40,first.rank.content)
+    end
     sub="等级 2"
     dirty(62)
     assert(marked(bars[2]) and first.spellIndex==20 and not first.activeRim:IsShown())
@@ -2178,7 +2184,7 @@ do
     slots[88],sub="Blast","等级 2"
     dirty(88)
     assert(not rim:IsShown() and not first.canPlace and not first.keyText, "missing off-page slot 88")
-    assert(first.placementHint=="已放在其他动作条分页或姿态栏")
+    assert(first.placementHint==DFUI.L("已放在其他动作条分页或姿态栏"))
     call(sb.missingCheckbox,"OnClick")
     assert(not first:IsShown())
     call(sb.missingCheckbox,"OnClick")
@@ -2219,7 +2225,7 @@ do
     query("Future")
     assert(not first.highlight:IsShown() and not first.pushedFlash:IsShown())
     assert(first.textBg1.opacity==0 and first.textBg2.opacity==0)
-    assert(first.rank.content=="未学 · 需30级")
+    assert(first.rank.content==string.format(DFUI.L("未学 · 需%d级"),30))
     ink(first.name,"inkBody")
     ink(first.rank,"inkBody")
     assert(first.name.sx==0 and first.name.sy==0)
@@ -2235,17 +2241,17 @@ do
     ink(first.rank,"inkBody")
     checkShadow()
     assert(first.isUnlearned and not first.highlight:IsShown())
-    assert(first.rank.content=="未学 · 等级已达标")
+    assert(first.rank.content==DFUI.L("未学 · 等级已达标"))
     do
         local old,seen=GameTooltip.AddLine,{}
         function GameTooltip:AddLine(text) seen[text]=true end
         first:ShowTooltip()
-        assert(seen["向职业训练师确认学习条件"] and not seen["等级已达标"])
+        assert(seen[DFUI.L("向职业训练师确认学习条件")] and not seen["等级已达标"])
         GameTooltip.AddLine=old
     end
     first.sourceSpell.levelReq=0
     sb:UpdateSpellDisplay()
-    assert(first.rank.content=="未学习")
+    assert(first.rank.content==DFUI.L("未学习"))
     ink(first.name,"inkBody")
     first.sourceSpell.levelReq=30
     UnitLevel=oldLevel
@@ -2254,7 +2260,7 @@ do
     do local c=first.isUnlearned and DFUI.Typography.white or DFUI.Typography.gold
         assert(first.name.r==c[1] and first.name.g==c[2] and first.name.b==c[3],"unexpected spellbook name colour") end
     ink(first.rank,"inkBody")
-    assert(first.rank.content=="下一级需35级")
+    assert(first.rank.content==string.format(DFUI.L("下一级需%d级"),35))
     checkShadow()
     log("PASS: Dragonflight spell text, paper shading, level transition and button reuse")
     assert(first.border.uvTop==113/256 and first.border.height==65 and first.border.x==1.5 and first.border.y==0 and first.border.layer=="ARTWORK")
@@ -2342,7 +2348,7 @@ do
     for _,name in ipairs({"Beast Training","宠物训练","野兽训练","训练野兽","宠物技能","Pet Training"}) do
         active=name
         send(prof,"CRAFT_SHOW")
-        assert(create.label.content=="学习" and create.disabled)
+        assert(create.label.content==DFUI.L("学习") and create.disabled)
         assert(not labeled("追踪配方"):IsVisible() and not labeled("已追踪"):IsShown())
         call(create,"OnClick")
         assert(paid==0)
@@ -2371,7 +2377,7 @@ do
     assert(row(1).recipe.isFav and not row(2).recipe.isFav)
     local function query(text) search:SetText(text); call(search,"OnTextChanged") end
     query("等级 2")
-    assert(row(2):IsShown() and create.label.content=="学习")
+    assert(row(2):IsShown() and create.label.content==DFUI.L("学习"))
     query("")
     assert(row(1).recipe.isFav)
     call(row(1),"OnClick","RightButton")
@@ -2407,9 +2413,9 @@ do
     function GetTradeskillRepeatCount() return repeats end
     function DoTradeSkill(i,n) attempts=attempts+1 end
     send(prof,"TRADE_SKILL_SHOW")
-    local status=find(function(f) return f.content=="需要: |cffffce73Forge（待确认）|r" end)
+    local status=find(function(f) return f.content==DFUI.L("需要")..": |cffffce73Forge"..DFUI.L("（待确认）").."|r" end)
     assert(status:IsShown() and not create.disabled)
-    assert(prof.filterButton.label.content=="筛选" and prof.filterButton.width==90)
+    assert(prof.filterButton.label.content==DFUI.L("筛选") and prof.filterButton.width==90)
     assert(prof.filterButton.x==4 and prof.filterButton.to==search.parent and not prof.filterMenu:IsShown())
     local function query(text) search:SetText(text); call(search,"OnTextChanged") end
     query("meat")
@@ -2513,36 +2519,36 @@ do
             call(row(1),"OnClick","LeftButton")
         end
         switch()
-        local label=find(function(w) return w.content=="材料" and w.x==28 end)
+        local label=find(function(w) return w.content==DFUI.L("材料") and w.x==28 end)
         local divider=find(function(w) return w.to==label and w.gradient=="HORIZONTAL" end)
-        local footer=find(function(w) return w.content=="还缺 1 种材料" and w.edge=="RIGHT" end)
+        local footer=find(function(w) return w.content==string.format(DFUI.L("还缺 %d 种材料"),1) and w.edge=="RIGHT" end)
         assert(label.y==-166 and divider:IsVisible() and divider.height==1 and divider.width==380 and footer.to==label)
-        assert(status.content=="需要: |cffffce73烹饪用火（待确认）|r" and create.disabled)
+        assert(status.content==DFUI.L("需要")..": |cffffce73烹饪用火"..DFUI.L("（待确认）").."|r" and create.disabled)
         owned=1
         send(prof,"BAG_UPDATE"); tick(prof,.2)
-        assert(footer.content=="请在烹饪用火旁制作" and not create.disabled and footer.edge=="BOTTOMLEFT" and divider.width==502)
+        assert(footer.content==string.format(DFUI.L("请在%s旁制作"),"烹饪用火") and not create.disabled and footer.edge=="BOTTOMLEFT" and divider.width==502)
         fire=0
         tick(prof,.41)
-        assert(footer.content=="请靠近烹饪用火" and create.disabled and label.y==-166)
+        assert(footer.content==string.format(DFUI.L("请靠近%s"),"烹饪用火") and create.disabled and label.y==-166)
         fire,seconds=1,24
         switch()
-        assert(label.y==-250 and footer.content=="冷却中 · 24 秒" and create.disabled)
+        assert(label.y==-250 and footer.content==DFUI.L("冷却中").." · 24"..DFUI.L(" 秒") and create.disabled)
         owned=0
         send(prof,"BAG_UPDATE"); tick(prof,.2)
-        assert(footer.content=="还缺 1 种材料")
+        assert(footer.content==string.format(DFUI.L("还缺 %d 种材料"),1))
         local disabled=find(function(w) return w.parent==create and rawget(w,"Sync") end)
         local add,lines=GameTooltip.AddLine,""
         function GameTooltip:AddLine(value) lines=lines..value end
         call(disabled,"OnEnter")
-        assert(string.find(lines,"配料1 · 缺 1",1,true) and string.find(lines,"冷却: 24s",1,true))
+        assert(string.find(lines,"配料1 · "..DFUI.L("缺 ").."1",1,true) and string.find(lines,DFUI.L("冷却")..": 24s",1,true))
         call(disabled,"OnLeave")
         GameTooltip.AddLine=add
         owned=1
         send(prof,"BAG_UPDATE"); tick(prof,.2)
-        assert(footer.content=="冷却中 · 24 秒")
+        assert(footer.content==DFUI.L("冷却中").." · 24"..DFUI.L(" 秒"))
         seconds=0
         tick(prof,1.1)
-        assert(label.y==-250 and not create.disabled and footer.content=="请在烹饪用火旁制作")
+        assert(label.y==-250 and not create.disabled and footer.content==string.format(DFUI.L("请在%s旁制作"),"烹饪用火"))
         status.measuredHeight=50
         switch()
         assert(label.y==-250)
@@ -2556,7 +2562,7 @@ do
         function GetTradeSkillTools() end
         fire,desc,mats,owned=nil,string.rep("长描述",24),8,0
         switch()
-        assert(label.y==-250 and footer.content=="还缺 8 种材料")
+        assert(label.y==-250 and footer.content==string.format(DFUI.L("还缺 %d 种材料"),8))
         local last=find(function(w) return w.reagentIndex==8 end)
         assert(last.parent.y==-62 and last.parent.x==380)
         desc,mats,owned=nil,3,8
@@ -2601,10 +2607,15 @@ do
     call(create,"OnClick")
     call(all,"OnClick")
     assert(attempts==0 and line.content=="5/10" and create.disabled and all.disabled)
-    local footer=find(function(w) return w.content=="还缺 1 种材料" and w.edge=="RIGHT" end)
-    assert(footer:IsVisible() and footer.to.content=="材料" and footer.x==510)
-    assert(slot.shortage.content=="缺 5" and slot.shortage:IsShown() and slot.shortageBg:IsShown())
-    assert(slot.nameText.r==1 and slot.shortage.r==1 and slot.shortage.g<.7 and slot.shortage.x==8)
+    local footer=find(function(w) return w.content==string.format(DFUI.L("还缺 %d 种材料"),1) and w.edge=="RIGHT" end)
+    assert(footer:IsVisible() and footer.to.content==DFUI.L("材料") and footer.x==510)
+    assert(slot.shortage.content==DFUI.L("缺 ").."5" and slot.shortage:IsShown() and slot.shortageBg:IsShown())
+    assert(slot.nameText.r==1 and slot.shortage.r==1 and slot.shortage.g<.7)
+    if DFUI.MeasureWidth(line.content,line)+DFUI.MeasureWidth(slot.shortage.content,slot.shortage)+12>slot:GetWidth()-52 then
+        assert(slot.shortage.at=="TOPRIGHT" and slot.shortage.to==slot and slot.shortage.x==-6 and slot.shortage.y==-4)
+    else
+        assert(slot.shortage.at=="LEFT" and slot.shortage.to==line and slot.shortage.x==8)
+    end
     call(slot.iconFrame,"OnEnter")
     assert(slot.iconFrame.materialHover:IsVisible() and slot.shortage:IsVisible() and slot.shortageBg:IsVisible())
     call(slot.iconFrame,"OnLeave")
@@ -2614,23 +2625,23 @@ do
     function GameTooltip:AddLine(value) tip=tip..value end
     assert(reason:IsShown())
     call(reason,"OnEnter")
-    assert(string.find(tip,"Meat · 缺 5",1,true))
+    assert(string.find(tip,"Meat · "..DFUI.L("缺 ").."5",1,true))
     call(reason,"OnLeave")
     call(row(2),"OnEnter")
-    assert(string.find(tip,"灰色",1,true))
+    assert(string.find(tip,DFUI.L("灰色 · 不再提升技能"),1,true))
     call(row(2),"OnLeave")
     GameTooltip.AddLine=previous
     quantity:SetText("2")
     call(quantity,"OnTextChanged")
     assert(not create.disabled and all.disabled)
-    assert(footer.content=="请在Forge旁制作")
+    assert(footer.content==string.format(DFUI.L("请在%s旁制作"),"Forge"))
     quantity:SetText("5")
     call(quantity,"OnTextChanged")
     have=0
     send(prof,"BAG_UPDATE")
     send(prof,"BAG_UPDATE")
     tick(prof,0.2)
-    assert(create.disabled and line.content=="0/10" and slot.shortage.content=="缺 10" and slot.shortage:IsShown())
+    assert(create.disabled and line.content=="0/10" and slot.shortage.content==DFUI.L("缺 ").."10" and slot.shortage:IsShown())
     have=16
     send(prof,"BAG_UPDATE")
     tick(prof,0.2)
@@ -2638,8 +2649,13 @@ do
     -- A wide shortage shares the name row. Reusing the slot must restore the full name and tint.
     materialName,required,quality="超长材料名称测试蓝宝石",2000,"|cff0070dd"
     send(prof,"BAG_UPDATE"); tick(prof,0.2)
-    assert(slot.shortage.x==-6 and slot.shortage.content=="缺 9984" and line.content=="16/10000")
-    assert(string.find(slot.nameText.content,"…",1,true) and slot.iconFrame.reagentName==materialName)
+    do
+        local gap=DFUI.L("缺 ").."9984"
+        if DFUI.MeasureWidth(gap,slot.shortage)+DFUI.MeasureWidth("M…",slot.nameText)+12>128 then gap="-9984" end
+        assert(slot.shortage.x==-6 and slot.shortage.content==gap and line.content=="16/10000")
+        assert(string.find(slot.nameText.content,"^超") and string.find(slot.nameText.content,"…",1,true) and slot.iconFrame.reagentName==materialName)
+        assert(DFUI.MeasureWidth(slot.nameText.content,slot.nameText)+DFUI.MeasureWidth(gap,slot.shortage)+12<=128)
+    end
     assert(string.find(slot.border.texture,"slot_blue.tga",1,true))
     materialName,required,quality,have="Meat",2,"",10
     send(prof,"BAG_UPDATE"); tick(prof,0.2)
@@ -2650,7 +2666,7 @@ do
     call(create,"OnClick")
     assert(attempts==1)
     send(prof,"UPDATE_TRADESKILL_RECAST")
-    local progress=find(function(x) return x.content=="剩余 4 次" end)
+    local progress=find(function(x) return x.content==DFUI.L("剩余 ").."4"..DFUI.L(" 次") end)
     repeats=0
     send(prof,"UPDATE_TRADESKILL_RECAST")
     assert(not progress:IsShown())
@@ -2664,7 +2680,7 @@ do
     function GetContainerItemInfo(bag,slot) return "Icon",3 end
     send(tracker,"BAG_UPDATE")
     tick(tracker,0.1)
-    assert(tracker.items[1].have==6 and tracker.lines[1].count.content=="6/10" and tracker.lines[1].status.content=="缺 4")
+    assert(tracker.items[1].have==6 and tracker.lines[1].count.content=="6/10" and tracker.lines[1].status.content==DFUI.L("缺 ").."4")
     call(close,"OnClick")
     assert(not tracker:IsShown() and not tracker.items)
     log("PASS: live material recheck, batch totals, recast progress and detached tracking across bag events")
@@ -2744,10 +2760,10 @@ do
     query("unusual")
     assert(not first:IsShown() and tip.reads==0)
     local empty=find(function(w) return w.parent==sb.pageText.parent and w.heading and w.detail end)
-    assert(empty:IsShown() and empty.heading.content=="没有匹配的技能" and not sb.pageText:IsShown())
-    assert(math.abs(empty.heading.fontSize-DFUI.Typography.style.inkSection.size/.9)<.01 and math.abs(empty.detail.fontSize-DFUI.Typography.style.inkBody.size/.9)<.01 and string.find(empty.detail.content,"保留筛选"))
+    assert(empty:IsShown() and empty.heading.content==DFUI.L("没有匹配的技能") and not sb.pageText:IsShown())
+    assert(math.abs(empty.heading.fontSize-DFUI.Typography.style.inkSection.size/.9)<.01 and math.abs(empty.detail.fontSize-DFUI.Typography.style.inkBody.size/.9)<.01 and string.find(empty.detail.content,DFUI.L("点搜索框内的 × 清空关键词，保留筛选。"),1,true))
     call(sb.descCheck,"OnClick")
-    assert(empty.heading.content=="正在搜索技能说明…" and empty.detail.content=="")
+    assert(empty.heading.content==DFUI.L("正在搜索技能说明…") and empty.detail.content=="")
     tick(sb.descriptionWorker,0.016)
     assert(tip.reads==6)
     tick(sb.descriptionWorker,0.016)
@@ -2782,30 +2798,30 @@ do
     call(sb.Tabs[1],"OnClick")
     query("New talent")
     assert(first.talent and first.levelReq==15 and first.talent.pointsInTree==5)
-    assert(first.rank.content=="本系还需投入1点" and not first.meetsLevel)
+    assert(first.rank.content==string.format(DFUI.L("本系还需投入%d点"),1) and not first.meetsLevel)
     assert(first.name.r==DFUI.Typography.style.inkBody.color[1] and first.name.g==DFUI.Typography.style.inkBody.color[2] and first.name.sx==0 and first.textBg1.opacity==0)
     call(first.iconBtn,"OnEnter")
-    assert(lines["先将「Root」加满"] and not lines["可用天赋点 0"])
+    assert(lines[string.format(DFUI.L("先将「%s」加满"),'Root')] and not lines["可用天赋点 0"])
     hasPrereq=1
     lines={}
     send(sb,"CHARACTER_POINTS_CHANGED")
-    assert(lines["在「General」再投入 1 点"])
+    assert(lines[string.format(DFUI.L("在「%s」再投入 %d 点"),'General',1)])
     spent,free,hasPrereq=5,0,1
     lines={}
     send(sb,"CHARACTER_POINTS_CHANGED")
-    assert(first.rank.content=="天赋 · 最早15级" and lines["还需 1 个天赋点"])
-    assert(not lines["先将「Root」加满"])
+    assert(first.rank.content==string.format(DFUI.L("天赋 · 最早%d级"),15) and lines[DFUI.L("还需 1 个天赋点")])
+    assert(not lines[string.format(DFUI.L("先将「%s」加满"),'Root')])
     spent,free,hasPrereq=5,1,1
     lines={}
     send(sb,"CHARACTER_POINTS_CHANGED")
-    assert(lines["在「General」天赋中学习"])
-    assert(not lines["还需 1 个天赋点"])
+    assert(lines[string.format(DFUI.L("在「%s」天赋中学习"),'General')])
+    assert(not lines[DFUI.L("还需 1 个天赋点")])
     spent,free=nil,nil
     lines={}
     send(sb,"CHARACTER_POINTS_CHANGED")
-    assert(first.rank.content=="天赋 · 最早15级" and lines["请在天赋面板查看学习条件"])
+    assert(first.rank.content==string.format(DFUI.L("天赋 · 最早%d级"),15) and lines[DFUI.L("请在天赋面板查看学习条件")])
     query("Example")
-    assert(first.isUnlearned and not first.talent and lines["向职业训练师确认学习条件"])
+    assert(first.isUnlearned and not first.talent and lines[DFUI.L("向职业训练师确认学习条件")])
     spent,free=5,1
     sb:Hide()
     assert(not sb.descriptionWorker:IsShown())
@@ -2843,7 +2859,7 @@ do
     local low=sb.spellButtons[2]
     assert(low.spellIndex==2 and low.keyText=="F1")
     assert(low.rank.content=="Rank 1" and not low.placementHint)
-    assert(not first.rank:IsShown() and first.placementHint=="拖动图标添加到动作条")
+    assert(not first.rank:IsShown() and first.placementHint==DFUI.L("拖动图标添加到动作条"))
     call(low.iconBtn,"OnEnter")
     binding="F2"
     reads=0
@@ -2852,22 +2868,22 @@ do
     status("hover rebind: label="..low.keyText.." tooltip="..tooltip.." tooltip redraws="..reads)
     binding=nil
     send(sb,"UPDATE_BINDINGS");tick(sb,0.02)
-    assert(not low.keyText and low.placementHint=="未设置快捷键")
+    assert(not low.keyText and low.placementHint==DFUI.L("未设置快捷键"))
     assert(low.rank:IsShown() and low.rank.content=="Rank 1" and not low.bindKey:IsShown())
     assert(labeled("锁定动作条").dfCheck)
-    assert(sb.quickBind and sb.quickBind.dfFace and tooltip=="Alt + 左键设置快捷键",tooltip)
+    assert(sb.quickBind and sb.quickBind.dfFace and tooltip==DFUI.L("Alt + 左键设置快捷键"),tooltip)
     MultiBarBottomLeftButton1:Hide()
     low:ShowTooltip()
-    assert(added==1 and tooltip=="未设置快捷键")
+    assert(added==1 and tooltip==DFUI.L("未设置快捷键"))
     MultiBarBottomLeftButton1:Show()
     local singleSlot=HasAction
     function HasAction(i) return i==61 or i==62 end
     send(sb,"ACTIONBAR_SLOT_CHANGED",62);tick(sb,.02)
     low:ShowTooltip()
-    assert(added==1 and tooltip=="Alt + 左键设置快捷键",tooltip)
+    assert(added==1 and tooltip==DFUI.L("Alt + 左键设置快捷键"),tooltip)
     binding="F3"
     send(sb,"UPDATE_BINDINGS");tick(sb,.02)
-    assert(added==1 and tooltip=="快捷键  F3",tooltip)
+    assert(added==1 and tooltip==DFUI.L("快捷键").."  F3",tooltip)
     HasAction=singleSlot
     send(sb,"ACTIONBAR_SLOT_CHANGED",62);tick(sb,.02)
     log("PASS: one contextual spell hint for single, duplicate and rebound buttons")
@@ -2877,9 +2893,9 @@ do
     call(labeled("显示法术等级"),"OnClick")
     assert(low.spellIndex==3)
     call(low.iconBtn,"OnEnter")
-    assert(not low.keyText and string.find(low.placementHint,"1 级",1,true) and string.find(low.placementHint,"F2",1,true))
+    assert(not low.keyText and string.find(low.placementHint,"1"..DFUI.L(" 级"),1,true) and string.find(low.placementHint,"F2",1,true))
     assert(tooltip==low.placementHint)
-    assert(low.rank.content=="Rank 2" and string.find(low.placementHint,"动作条上是",1,true))
+    assert(low.rank.content=="Rank 2" and string.find(low.placementHint,DFUI.L("动作条上是"),1,true))
     assert(not low.bindKey:IsShown() and DFUI.MeasureWidth(low.rank.content,low.rank)<=120)
     local oldAction,oldLine=HasAction,scanner.GetLine
     local function refresh()
@@ -2888,22 +2904,22 @@ do
     end
     HasAction=function() return false end
     refresh()
-    assert(low.rank.content=="Rank 2" and low.placementHint=="拖动图标添加到动作条" and not low.keyText)
+    assert(low.rank.content=="Rank 2" and low.placementHint==DFUI.L("拖动图标添加到动作条") and not low.keyText)
     local oldLock=LOCK_ACTIONBAR
     LOCK_ACTIONBAR="1"
     low:ShowTooltip()
-    assert(added==1 and tooltip=="按住 Shift 拖到动作条")
+    assert(added==1 and tooltip==DFUI.L("按住 Shift 拖到动作条"))
     LOCK_ACTIONBAR=oldLock
     HasAction=oldAction
     function scanner:GetLine() return "Sample",nil end
     refresh()
-    assert(low.placementHint=="动作条上的技能等级未知" and not low.keyText)
+    assert(low.placementHint==DFUI.L("动作条上的技能等级未知") and not low.keyText)
     function scanner:GetLine() return "Sample","等级 2" end
     refresh()
     assert(low.keyText=="F2" and low.rank.content=="Rank 2" and not low.placementHint)
     scanner.GetLine=oldLine
     refresh()
-    assert(string.find(low.placementHint,"1 级",1,true) and not low.keyText)
+    assert(string.find(low.placementHint,"1"..DFUI.L(" 级"),1,true) and not low.keyText)
     log("PASS: source and training advice, rank-safe placement, unbound key, search hints and reused cells")
     status("rank1 placed, ranks folded: shown="..low.spellRank.." keys="..tostring(low.keyText).." tooltip="..tooltip)
     call(low.iconBtn,"OnLeave")
@@ -2925,13 +2941,13 @@ do
     local checked=0
     for _,btn in ipairs(sb.spellButtons) do
         if btn:IsShown() and btn.rawName=="地精工程师" then
-            assert(btn.rank:IsShown() and btn.rank.content=="专业" and btn.placementHint=="拖动图标添加到动作条")
+            assert(btn.rank:IsShown() and btn.rank.content=="专业" and btn.placementHint==DFUI.L("拖动图标添加到动作条"))
             checked=checked+1
         elseif btn:IsShown() and btn.rawName=="急救" then
-            assert(btn.rank:IsShown() and btn.rank.content=="大师级" and btn.placementHint=="未设置快捷键")
+            assert(btn.rank:IsShown() and btn.rank.content=="大师级" and btn.placementHint==DFUI.L("未设置快捷键"))
             checked=checked+1
         elseif btn:IsShown() and btn.rawName=="弓射击" then
-            assert(not btn.rank:IsShown() and btn.placementHint=="拖动图标添加到动作条")
+            assert(not btn.rank:IsShown() and btn.placementHint==DFUI.L("拖动图标添加到动作条"))
             checked=checked+1
         end
     end
@@ -2951,7 +2967,7 @@ do
     local function query(value) search:SetText(value);call(search,"OnTextChanged") end
     send(prof,"TRADE_SKILL_SHOW")
     local line=find(function(x) return x.width==400 and type(x.content)=="string" and string.find(x.content,"熔炉",1,true) end)
-    assert(line.content=="需要: |cffffce73熔炉（待确认）|r" and not all.disabled)
+    assert(line.content==DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（待确认）").."|r" and not all.disabled)
     local cancel=labeled("取消")
     local stops=0
     function SpellStopCasting() stops=stops+1 end
@@ -2969,7 +2985,7 @@ do
     send(prof,"SPELLCAST_STOP")
     send(prof,"UPDATE_TRADESKILL_RECAST")
     send(prof,"SPELLCAST_START","Dish1")
-    assert(all.label.content=="全部 (6)" and string.find(s1,"40ff40",1,true) and s1==line.content)
+    assert(all.label.content==DFUI.L("全部").." (6)" and string.find(s1,"40ff40",1,true) and s1==line.content)
     status("bulk 1st="..s1.." 2nd="..line.content)
     send(prof,"SPELLCAST_INTERRUPTED")
     assert(cancel.disabled)
@@ -2978,12 +2994,12 @@ do
     call(cancel,"OnClick")
     call(cancel,"OnClick")
     assert(stops==1 and cancel.disabled)
-    assert(line.content=="需要: |cffffce73熔炉（待确认）|r")
+    assert(line.content==DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（待确认）").."|r")
     call(create,"OnClick")
     send(prof,"UI_ERROR_MESSAGE","需要熔炉")
     assert(create.disabled and all.disabled)
     tick(prof,3.2)
-    assert(line.content=="需要: |cffffce73熔炉（待确认）|r" and not create.disabled and not all.disabled)
+    assert(line.content==DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（待确认）").."|r" and not create.disabled and not all.disabled)
     local button=row(1)
     local initial=button.recipeName
     if button:GetScript("OnMouseDown") then call(button,"OnMouseDown","RightButton") end
@@ -3029,7 +3045,7 @@ do
     bags()
     assert(button.recipeName=="Dish1" and button.recipe.countText=="[999]" and icons==0)
     call(button,"OnClick","LeftButton")
-    assert(all.label.content=="全部 (999)" and all.labelSize==14)
+    assert(all.label.content==DFUI.L("全部").." (999)" and all.labelSize==14)
     call(button,"OnMouseDown","RightButton")
     reverse=true
     call(button,"OnClick","RightButton")
@@ -3162,16 +3178,16 @@ do
         assert(row(1).selectedOverlay:IsShown() and quantity:GetText()=="3" and not check.checked)
         assert(box.entries[1].amount==1 and box.entries[1].name=="Dish2" and box.items[1].need==3)
         assert(box.buttons[1].icon.texture=="Icon2" and box.buttons[1].text.x==28)
-        assert(box.title.content=="追踪配方" and box.heading.content=="材料合计（1）")
+        assert(box.title.content==DFUI.L("追踪配方") and box.heading.content==DFUI.L("材料合计").."（1）")
         assert(box.lines[1].icon.texture=="icon" and box.lines[1].icon.width==18)
         assert(box.buttons[1].down.dfDisabled and not box.buttons[1].up.dfDisabled)
         click(box.buttons[1].down)
         assert(box.entries[1].amount==1)
         call(box.buttons[1].remove,"OnEnter")
-        assert(GameTooltip.content=="移除此配方")
+        assert(GameTooltip.content==DFUI.L("移除此配方"))
         call(box.buttons[1].remove,"OnLeave")
         call(close,"OnEnter")
-        assert(GameTooltip.content=="取消全部配方追踪")
+        assert(GameTooltip.content==DFUI.L("取消全部配方追踪"))
         call(close,"OnLeave")
         assert(close.at=="RIGHT" and close.edge=="BOTTOMRIGHT" and close.y==20)
         click(check)
@@ -3234,7 +3250,7 @@ do
         click(mats); click(tracked)
         assert(cover:IsShown() and visible()==2 and check.checked)
         click(favorite)
-        assert(visible()==1 and row(2).selectedOverlay:IsShown() and toggle.label.content=="筛选 (3)")
+        assert(visible()==1 and row(2).selectedOverlay:IsShown() and toggle.label.content==DFUI.L("筛选").." (3)")
         click(reset)
         assert(search:GetText()=="Dish" and visible()==20 and not cover:IsShown())
         assert(not favorite.checked and not tracked.checked and not mats.checked)
@@ -3255,7 +3271,7 @@ do
         send(prof,"TRADE_SKILL_CLOSE")
         assert(not cover:IsShown() and ToggleGameMenu==prior and submits==0)
         send(prof,"TRADE_SKILL_SHOW")
-        assert(toggle.label.content=="筛选" and not tracked.checked and not check.checked)
+        assert(toggle.label.content==DFUI.L("筛选") and not tracked.checked and not check.checked)
         log("PASS: recipe checkbox, Shift tracking without selection, chat, quantities, stale clicks, live multi-filters, reset and Escape")
     end
     -- A single tracked craft with five requirements, as in the engineering screenshot.
@@ -3276,10 +3292,10 @@ do
             return link(70+j,parts[j])
         end
         pin(7,1)
-        assert(box.title.content=="追踪配方" and box.heading.content=="材料合计（5）" and box.height==258)
+        assert(box.title.content==DFUI.L("追踪配方") and box.heading.content==DFUI.L("材料合计").."（5）" and box.height==258)
         for j=1,5 do
             local line=box.lines[j]
-            assert(line.content==parts[j] and line.count.content=="0/"..need[j] and line.status.content=="缺 "..need[j])
+            assert(line.content==parts[j] and line.count.content=="0/"..need[j] and line.status.content==DFUI.L("缺 ")..need[j])
             assert(line.icon:IsVisible() and line.border:IsVisible() and line.icon.y==-24*j)
             assert(line.count.width==box.lines[1].count.width and line.status.width==box.lines[1].status.width)
             if j<5 then assert(line.icon.texture=="part"..j) end
@@ -3321,7 +3337,7 @@ do
         pin(2,1)
         call(close,"OnClick","LeftButton")
         local summary=assert(prof.materialSummary)
-        assert(box.items[1].need==7 and box.items[1].have==5 and box.lines[1].status.content=="缺 2")
+        assert(box.items[1].need==7 and box.items[1].have==5 and box.lines[1].status.content==DFUI.L("缺 ").."2")
         assert(string.find(summary.text:GetText(),"3 + 4 = 7",1,true))
         call(summary,"OnEnter")
         assert(GameTooltip:IsOwned(summary))
@@ -3338,13 +3354,13 @@ do
         assert(string.find(detail,"7 / 7",1,true))
         call(reagent,"OnLeave")
         GameTooltip.AddLine=oldLine
-        assert(box.lines[1].status.content=="足够" and string.find(summary.text:GetText(),"足够",1,true))
+        assert(box.lines[1].status.content==DFUI.L("足够") and string.find(summary.text:GetText(),DFUI.L("足够"),1,true))
         call(box.buttons[2].remove,"OnClick")
         assert(box.items[1].need==3 and box.items[1].have==7 and not summary:IsShown())
         have=5
         pin(2,1)
         call(box.buttons[1].up,"OnClick")
-        assert(box.items[1].need==10 and box.items[1].have==5 and box.lines[1].status.content=="缺 5")
+        assert(box.items[1].need==10 and box.items[1].have==5 and box.lines[1].status.content==DFUI.L("缺 ").."5")
         assert(string.find(summary.text:GetText(),"3×2 + 4 = 10",1,true))
         call(close,"OnClick")
         id=nil
@@ -3373,7 +3389,7 @@ do
     pin(1,2)
     pin(2,1)
     assert(table.getn(box.entries)==2 and table.getn(box.items)==1)
-    assert(box.items[1].need==7 and box.items[1].have==6 and box.lines[1].count.content=="6/7" and box.lines[1].status.content=="缺 1")
+    assert(box.items[1].need==7 and box.items[1].have==6 and box.lines[1].count.content=="6/7" and box.lines[1].status.content==DFUI.L("缺 ").."1")
     do
         local summary=assert(prof.materialSummary,"missing whole-list material summary")
         local old=GetContainerItemInfo
@@ -3382,13 +3398,13 @@ do
             send(box,"BAG_UPDATE") tick(box,.1)
         end
         have(5)
-        assert(summary:IsVisible() and string.find(summary.text:GetText(),"缺 2",1,true))
+        assert(summary:IsVisible() and string.find(summary.text:GetText(),DFUI.L("缺 ").."2",1,true))
         assert(box.lines[1].count.content=="5/7" and box.items[1].need==7)
         have(7)
-        assert(string.find(summary.text:GetText(),"足够",1,true))
+        assert(string.find(summary.text:GetText(),DFUI.L("足够"),1,true))
         GetContainerItemInfo=function() return "Icon",nil end
         send(box,"BAG_UPDATE") tick(box,.1)
-        assert(box.lines[1].count.content=="?/7" and string.find(summary.text:GetText(),"待确认",1,true))
+        assert(box.lines[1].count.content=="?/7" and string.find(summary.text:GetText(),DFUI.L("库存待确认"),1,true))
         assert(box.lines[1].content~="" and box.lines[1].content~="…")
         GetContainerItemInfo=old
         send(box,"BAG_UPDATE") tick(box,.1)
@@ -3399,7 +3415,7 @@ do
         assert(box.width==350 and box.title.fontSize==DFUI.Typography.style.windowTitle.size and box.status.fontSize==DFUI.Typography.style.note.size)
         assert(line.fontSize==DFUI.Typography.style.rowMain.size and line.count.fontSize==DFUI.Typography.style.rowSub.size and line.status.fontSize==DFUI.Typography.style.rowSub.size)
         assert(line.count.at=="RIGHT" and line.count.to==line.status and line.count.edge=="LEFT")
-        assert(box.title.content=="追踪配方（2）" and box.heading.content=="材料合计（1）")
+        assert(box.title.content==DFUI.L("追踪配方").."（2）" and box.heading.content==DFUI.L("材料合计").."（1）")
         assert(row.count.at=="CENTER" and row.count.to==row.count.parent and row.count.parent.bg.fillAlpha==.85)
         assert(row.up.x-row.down.width-row.down.x==42 and row.remove.x+row.remove.width==row.width)
         assert(not row.down.dfDisabled and not row.up.dfDisabled)
@@ -3414,7 +3430,7 @@ do
         item.name,item.need,row.entry.amount=string.rep("材料",20),1200,1200
         box:Render()
         assert(row.count.content=="1200" and row.count.fontSize==10)
-        assert(line.content~=item.name and line.count.content=="6/1200" and line.status.content=="缺 1194")
+        assert(line.content~=item.name and line.count.content=="6/1200" and line.status.content==DFUI.L("缺 ").."1194")
         assert(line.content~="" and line.content~="…")
         assert(line.status.width>=60 and line.status.r>line.status.g and line.nameHit:IsVisible())
         call(line.nameHit,"OnEnter")
@@ -3425,13 +3441,13 @@ do
         item.name,item.need,row.entry.amount=name,6,amount
         box:Render()
         assert(not line.nameHit:IsShown() and not GameTooltip:IsShown() and row.count.fontSize==DFUI.Typography.style.value.size)
-        assert(line.status.content=="足够" and line.status.g>line.status.r and line.statusBg:IsShown())
+        assert(line.status.content==DFUI.L("足够") and line.status.g>line.status.r and line.statusBg:IsShown())
         item.need=need
         box:Render()
         local old,lines=GameTooltip.AddLine,{}
         function GameTooltip:AddLine(s) table.insert(lines,s) end
         call(row.title,"OnEnter")
-        assert(GameTooltip.content==row.entry.name and lines[1]==row.entry.profession and lines[2]=="点击定位配方")
+        assert(GameTooltip.content==row.entry.name and lines[1]==row.entry.profession and lines[2]==DFUI.L("点击定位配方"))
         call(row.title,"OnLeave")
         GameTooltip.AddLine=old
         log("PASS: tracker columns, four-digit fit, full names, recipe tooltip and stock transitions")
@@ -3453,9 +3469,10 @@ do
     id=nil
     pin(4,1)
     assert(box.lines[1].status.width==box.lines[3].status.width and box.lines[3].status.width>=58)
-    assert(box.help:IsVisible() and string.find(box.help.body,"Shift") and string.find(box.status.content,"待确认"))
-    local stock="库存待确认"
-    if DFUI.MeasureWidth(stock,box.lines[3].status)+8+box.lines[3].count.width>210 then stock="待确认" end
+    assert(box.help:IsVisible() and box.help.body==DFUI.L("点击名称定位配方。加减按钮每次调整 1 次，按住 Shift 调整 10 次。叉号只移除该配方，取消追踪会清空全部。"))
+    assert(string.find(box.status.content,DFUI.L("待确认").." 1",1,true))
+    local stock=DFUI.L("库存待确认")
+    if DFUI.MeasureWidth(stock,box.lines[3].status)+8+box.lines[3].count.width>210 then stock=DFUI.L("待确认") end
     assert(box.items[3].unknown and box.lines[3].status.content==stock and box.lines[3].count.content=="?/"..box.items[3].need)
     assert(box.lines[3].content~="" and box.lines[3].content~="…")
     call(box.buttons[3].remove,"OnClick")
@@ -3567,13 +3584,13 @@ do
     call(two.title,"OnClick")
     assert(opened=="Alchemy")
     send(prof,"TRADE_SKILL_SHOW")
-    assert(string.find(box.message,"无法打开对应专业",1,true))
+    assert(string.find(box.message,DFUI.L("无法打开对应专业，请重新点击配方"),1,true))
     ambiguous=true
     call(one.title,"OnClick")
-    assert(string.find(box.message,"无法确定对应配方",1,true))
+    assert(string.find(box.message,DFUI.L("无法确定对应配方，请展开分类后重新选择"),1,true))
     ambiguous,missing=false,true
     call(one.title,"OnClick")
-    assert(string.find(box.message,"无法确定对应配方",1,true))
+    assert(string.find(box.message,DFUI.L("无法确定对应配方，请展开分类后重新选择"),1,true))
     missing=false
     send(prof,"TRADE_SKILL_CLOSE")
     call(one.title,"OnClick")
@@ -3590,9 +3607,9 @@ do
     call(one.title,"OnLeave")
     call(one.remove,"OnClick","LeftButton")
     assert(box.first==1 and table.getn(box.entries)==6)
-    assert(box.title.content=="追踪配方  2-5/6" and box.heading.content=="材料合计  1-8/9")
+    assert(box.title.content==DFUI.L("追踪配方").."  2-5/6" and box.heading.content==DFUI.L("材料合计").."  1-8/9")
     call(find(function(x) return x.parent==box.body and x:GetScript("OnMouseWheel") end),"OnMouseWheel",-1)
-    assert(box.heading.content=="材料合计  2-9/9" and string.find(box.status.content,"滚轮翻页",1,true))
+    assert(box.heading.content==DFUI.L("材料合计").."  2-9/9" and string.find(box.status.content,DFUI.L("滚轮翻页"),1,true))
     assert(box.offset==1 and box.lines[8].content=="Extra8")
     call(close,"OnClick")
     assert(not box:IsShown() and not box.items and not box.entries[1] and submits==0)
@@ -3793,7 +3810,7 @@ do
     function IsSpellPassive(i,b) return b=="spell" and i==1 end
     function HasPetSpells() return 1 end
     local cover,button,reset=sb.filterMenu,sb.filterButton,sb.filterReset
-    assert(button.width==90 and button.height==20 and button.label.content=="筛选")
+    assert(button.width==90 and button.height==20 and button.label.content==DFUI.L("筛选"))
     assert(button.arrow.width==10 and button.arrow.height==12 and not button.gear and not button.badge)
     assert(reset.width==23 and reset.height==23 and reset.parent==button)
     assert(reset.at=="LEFT" and reset.to==button and reset.edge=="RIGHT" and reset.x==4 and reset.y==0)
@@ -3831,12 +3848,12 @@ do
     call(button,"OnMouseUp")
     call(button,"OnClick")
     assert(button.arrow.y==0 and string.find(cap.texture,"filter_up.tga",1,true) and not GameTooltip:IsOwned(button))
-    assert(cover:IsVisible() and missing:IsVisible() and desc.label.content=="同时搜索技能说明")
+    assert(cover:IsVisible() and missing:IsVisible() and desc.label.content==DFUI.L("同时搜索技能说明"))
     do
         local old,lines=GameTooltip.AddLine,{}
         function GameTooltip:AddLine(s) table.insert(lines,s) end
         call(missing,"OnEnter")
-        assert(GameTooltip:IsOwned(missing) and string.find(lines[2],"所有分页、姿态栏") and string.find(lines[3],"未设置快捷键"))
+        assert(GameTooltip:IsOwned(missing) and lines[2]==DFUI.L("检查主动作条所有分页、姿态栏和附加动作条。") and lines[3]==DFUI.L("已放入的技能即使未设置快捷键也会排除。不检查宏内的技能。"))
         GameTooltip:SetOwner(button)
         call(missing,"OnHide")
         assert(GameTooltip:IsOwned(button))
@@ -3849,32 +3866,37 @@ do
     assert(sb.learnedCount==3 and passive.checked and not ranks.checked and not desc.checked and not missing.checked)
     assert(not reset:IsShown() and menu.height==175)
     assert(first.spellIndex==1 and first.border.width==70 and first.border.layer=="ARTWORK")
-    assert(first.textBg2.opacity==1 and first.passive.content=="被动 · 种族技能" and first.highlight.opacity==.26 and not first.racial:IsShown())
+    do
+        local title=DFUI.L("被动").." · "..DFUI.L("种族技能")
+        if DFUI.MeasureWidth(title,first.passive)>146 then title=DFUI.L("被动").."/"..DFUI.L("种族技能") end
+        assert(first.textBg2.opacity==1 and first.highlight.opacity==.26 and not first.racial:IsShown())
+        assert(first.passive.content==DFUI.TruncateToWidth(title,146,first.passive) and DFUI.MeasureWidth(first.passive.content,first.passive)<=146)
+    end
     local learnedIcon=first.icon
     subtext="等级 2"
     send(sb,"SPELLS_CHANGED")
-    assert(first.passive.content=="被动 · 等级2" and not first.rank:IsShown())
+    assert(first.passive.content==DFUI.TruncateToWidth(DFUI.L("被动").." · 等级2",146,first.passive) and not first.rank:IsShown())
     subtext="被动 · 等级 2"
     send(sb,"SPELLS_CHANGED")
     assert(first.passive.content=="被动 · 等级2" and first.spellRank==subtext)
     subtext=string.rep("寒冰",14)
     send(sb,"SPELLS_CHANGED")
-    assert(string.find(first.passive.content,"^被动 · 寒冰") and string.find(first.passive.content,"…",1,true))
+    assert(string.find(first.passive.content,DFUI.L("被动").." · 寒冰",1,true) and string.find(first.passive.content,"…",1,true))
     assert(DFUI.MeasureWidth(first.passive.content,first.passive)<=146)
     for _,value in ipairs({"Passive","被动技能","被动"}) do
         subtext=value
         send(sb,"SPELLS_CHANGED")
-        assert(first.passive.content=="被动")
+        assert(first.passive.content==DFUI.L("被动"))
     end
     subtext=nil
     send(sb,"SPELLS_CHANGED")
-    assert(first.passive.content=="被动")
+    assert(first.passive.content==DFUI.L("被动"))
     call(passive,"OnClick")
     assert(sb.learnedCount==2 and not DFUI:GetTempDB("SpellBook","showPassive"))
     do
         local empty=find(function(w) return w.parent==sb.pageText.parent and w.heading and w.detail end)
         sb:UpdateSearchControls(0)
-        assert(empty:IsShown() and string.find(empty.detail.content,"显示被动技能"))
+        assert(empty:IsShown() and string.find(empty.detail.content,DFUI.L("打开“筛选”，勾选“显示被动技能”。"),1,true))
         sb:UpdateSearchControls(sb.learnedCount)
         assert(not empty:IsShown() and sb.pageText:IsShown())
     end
@@ -3887,14 +3909,14 @@ do
     do
         local empty=find(function(w) return w.parent==sb.pageText.parent and w.heading and w.detail end)
         sb:UpdateSearchControls(0)
-        assert(string.find(empty.detail.content,"未放入动作条"))
+        assert(string.find(empty.detail.content,DFUI.L("打开“筛选”，取消“未放入动作条”。"),1,true))
         sb.searchBox:SetText("zzzz")
         call(sb.searchBox,"OnTextChanged")
-        assert(empty:IsShown() and empty.heading.content=="没有匹配的技能" and string.find(empty.detail.content,"清空关键词"))
+        assert(empty:IsShown() and empty.heading.content==DFUI.L("没有匹配的技能") and string.find(empty.detail.content,DFUI.L("点搜索框内的 × 清空关键词，保留筛选。"),1,true))
         call(sb.searchBox,"OnEscapePressed")
         assert(sb.query=="" and sb.unplaced and not passive.checked)
         sb:UpdateSearchControls(0)
-        assert(string.find(empty.detail.content,"未放入动作条"))
+        assert(string.find(empty.detail.content,DFUI.L("打开“筛选”，取消“未放入动作条”。"),1,true))
     end
     call(desc,"OnClick")
     assert(cover:IsShown() and missing.checked and desc.checked and reset:IsShown())
@@ -3916,11 +3938,11 @@ do
     do
         local empty=find(function(w) return w.parent==sb.pageText.parent and w.heading and w.detail end)
         sb:UpdateSearchControls(0)
-        assert(not string.find(empty.detail.content,"未放入动作条"))
+        assert(not string.find(empty.detail.content,DFUI.L("打开“筛选”，取消“未放入动作条”。"),1,true))
         sb.searchBox:SetText("zzzz")
         call(sb.searchBox,"OnTextChanged")
         for i=1,5 do if sb.descriptionWorker:IsShown() then tick(sb.descriptionWorker,.02) end end
-        assert(empty:IsShown() and empty.heading.content=="没有匹配的宠物技能")
+        assert(empty:IsShown() and empty.heading.content==DFUI.L("没有匹配的宠物技能"))
         call(sb.searchBox,"OnEscapePressed")
         assert(sb.query=="" and not empty:IsShown() and sb.pageText:IsShown())
         log("PASS: spell notice priority, asynchronous matching, keyword clearing, filters and pet scope")
@@ -4004,7 +4026,7 @@ do
         local notice=reset.to
         assert(expands==0 and toggle:IsShown() and reset:IsShown() and expand:IsShown())
         assert(notice:IsShown() and math.abs(notice.heading.fontSize-DFUI.Typography.style.groupTitle.size/.85)<.01 and math.abs(notice.detail.fontSize-DFUI.Typography.style.body.size/.85)<.01)
-        assert(string.find(notice.detail.content,"保留搜索词") and reset.x-expand.x-expand.width==8)
+        assert(notice.detail.content==DFUI.L("展开全部分类，保留搜索词和筛选条件。") and reset.x-expand.x-expand.width==8)
         if mode=="TRADE_SKILL" then
             call(mats,"OnClick")
             call(expand,"OnClick","LeftButton")
@@ -4019,7 +4041,7 @@ do
         assert(not notice:IsShown() and not expand:IsShown() and not reset:IsShown())
         search:SetText("missing")
         assert(notice:IsShown() and not expand:IsShown() and reset:IsShown() and reset.x==0)
-        assert((string.find(notice.detail.content,"有材料")~=nil)==(mode=="TRADE_SKILL"))
+        assert((string.find(notice.detail.content,DFUI.L("有材料"),1,true)~=nil)==(mode=="TRADE_SKILL"))
         call(expand,"OnClick","LeftButton")
         assert(expands==1 and search:GetText()=="missing" and submits==0)
         expanded=false
@@ -4094,7 +4116,7 @@ do
     assert(native.alpha==0 and DFUI_FriendRow1.title:GetText()=="Friend1")
     assert(DFUI_FriendRow1.icon:IsShown() and DFUI_FriendRow1.iconRim:IsShown())
     assert(DFUI_FriendRow1.title:GetHeight()==19 and DFUI_FriendRow1.job:GetText()=="")
-    assert(DFUI_FriendRow1.zoneText:GetText()=="离线")
+    assert(DFUI_FriendRow1.zoneText:GetText()==DFUI.L("离线"),tostring(DFUI_FriendRow1.zoneText:GetText()))
     assert(DFUI_FriendRow1.title.fontSize==DFUI.Typography.style.rowMain.size and DFUI_FriendRow1.zoneText.fontSize==DFUI.Typography.style.rowSub.size)
     assert(DFUI_FriendRow1.y==-30 and DFUI_FriendRow9:IsVisible() and not DFUI_FriendRow10)
     assert(-DFUI_FriendRow9.y+DFUI_FriendRow9:GetHeight()<=DFUI_FriendsInset:GetHeight()-4)
@@ -4146,7 +4168,7 @@ do
     now=now+1
     FriendsList_Update()
     check(DFUI_FriendRow1.title,"MAGE",.8)
-    assert(DFUI_FriendRow1.icon:IsShown() and DFUI_FriendRow1.zoneText:GetText()=="离线 · 今天")
+    assert(DFUI_FriendRow1.icon:IsShown() and DFUI_FriendRow1.zoneText:GetText()==DFUI.L("离线 · 今天"))
     DFUI:SetTempDB("Chat","playerColors",false)
     check(DFUI_WhoRow1.title,"HUNTER")
     DFUI:SetTempDB("Social","classColors",false)

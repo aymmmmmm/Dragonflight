@@ -2699,8 +2699,8 @@ DFUI:NewMod("Auras", 2, function()
         end
         local function tooltip()
             GameTooltip:SetOwner(toggle, "ANCHOR_BOTTOMLEFT")
-            GameTooltip:SetText(frame.collapsed and "展开全部增益" or "收起长期增益")
-            GameTooltip:AddLine("收起后保留剩余 " .. BB_WARNING_TIME .. " 秒以内的增益和所有减益。", 1, 1, 1)
+            GameTooltip:SetText(frame.collapsed and DFUI.L("展开全部增益") or DFUI.L("收起长期增益"))
+            GameTooltip:AddLine(string.format(DFUI.L("收起后保留剩余 %d 秒以内的增益和所有减益。"),BB_WARNING_TIME), 1, 1, 1)
             GameTooltip:Show()
         end
         toggle:SetScript("OnEnter", tooltip)

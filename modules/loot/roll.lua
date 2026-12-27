@@ -168,7 +168,7 @@ function rolls:Submit(round, mode, automatic)
     round.submitted = true
     local ok, err = pcall(RollOnLoot, round.id, mode)
     if not ok then
-        DEFAULT_CHAT_FRAME:AddMessage("|cffff6060[DFUI]|r 投骰请求出错，未重试：" .. tostring(err))
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff6060[DFUI]|r "..DFUI.L("投骰请求出错，未重试").." " .. tostring(err))
     end
     -- CANCEL and CONFIRM may have fired synchronously inside RollOnLoot.
     if ok and mode == 1 and round.submitted and round.frame then playDice(round.frame.needBtn) end
@@ -381,13 +381,13 @@ DFUI.InitLootRoll = function()
     end
     _G.SLASH_DFROLLS1="/dfrolls"
     SlashCmdList.DFROLLS=function()
-        DEFAULT_CHAT_FRAME:AddMessage("DFUI  最近投骰（仅记录本次登录收到的选择消息）")
+        DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("DFUI  最近投骰（仅记录本次登录收到的选择消息）"))
         for _,data in ipairs(history) do
             local label="#"..data.id.." "..(data.link or data.name or "?")
-            if data.ambiguous then label=label.." · 同物品多轮投骰，无法区分"
+            if data.ambiguous then label=label.." · "..DFUI.L("同物品多轮投骰，无法区分")
             else
                 local function summary(kind,title)
-                    if data[kind][1] then label=label.." · "..title.." "..table.concat(data[kind],"、") end
+                    if data[kind][1] then label=label.." · "..DFUI.L(title).." "..table.concat(data[kind],"、") end
                 end
                 summary("NEED","需求")
                 summary("GREED","贪婪")
@@ -438,9 +438,9 @@ DFUI.InitLootRoll = function()
             -- show player list from cache
             local frame = this:GetParent()
             local data=frame.round and frame.round.record
-            GameTooltip:AddLine("/dfrolls 查看最近投骰",.6,.82,1)
+            GameTooltip:AddLine(DFUI.L("/dfrolls 查看最近投骰"),.6,.82,1)
             if data and data.ambiguous then
-                GameTooltip:AddLine("同物品多轮投骰，无法区分选择人数。",1,.65,.2)
+                GameTooltip:AddLine(DFUI.L("同物品多轮投骰，无法区分选择人数。"),1,.65,.2)
             elseif data and this.rollType then
                 local players = data[this.rollType]
                 if players then
@@ -605,10 +605,10 @@ DFUI.InitLootRoll = function()
         if bop == nil then
             frame.bindText:SetText("")
         elseif bop then
-            frame.bindText:SetText("拾取绑定")
+            frame.bindText:SetText(DFUI.L("拾取绑定"))
             frame.bindText:SetTextColor(1, .6, .2)
         else
-            frame.bindText:SetText("装备绑定")
+            frame.bindText:SetText(DFUI.L("装备绑定"))
             frame.bindText:SetTextColor(.78, .74, .65)
         end
 
@@ -740,10 +740,10 @@ DFUI.InitLootRoll = function()
         rf.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
         art.Rim(rf.iconBorder,5)
         art.Border(rf.border,1,.5,0)
-        rf.itemName:SetText("拾取面板（示例）")
+        rf.itemName:SetText(DFUI.L("拾取面板（示例）"))
         rf.itemName:SetTextColor(unpack(DFUI.Typography.legendary))
         positionBinding(rf)
-        rf.bindText:SetText("拖动此框调整掷骰窗口的位置")
+        rf.bindText:SetText(DFUI.L("拖动此框调整掷骰窗口的位置"))
         rf.bindText:SetTextColor(.78,.74,.65)
         rf.timer:SetMinMaxValues(0, 1)
         rf.timer:SetValue(1)
@@ -759,5 +759,5 @@ DFUI.InitLootRoll = function()
         if preview then preview:Hide() end
     end
 
-    DEFAULT_CHAT_FRAME:AddMessage("|cff00ccff[DFUI]|r LootRoll 模块已加载")
+    DEFAULT_CHAT_FRAME:AddMessage("|cff00ccff[DFUI]|r "..DFUI.L("LootRoll 模块已加载"))
 end

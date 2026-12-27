@@ -4,6 +4,7 @@ Use real glyph advances with the addon's Lua fitting routines, without emulating
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -11,7 +12,7 @@ from fontTools.ttLib import TTFont
 import mpyq
 
 addon = Path(__file__).resolve().parents[1]
-game = addon.parents[2]
+game = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else addon.parents[2]
 lua = Path(sys.argv[1]).resolve()
 faces = {p.stem: p.read_bytes() for p in (addon / "media/fnt").glob("*.ttf")}
 assert faces["BigNoodleTitling"] == faces["Prototype"], "Review aliases in core/tools.lua"
@@ -24,7 +25,11 @@ archive = mpyq.MPQArchive(str(game / "Data/patch-Z.mpq"), listfile=False)
 faces["patch-Z"] = archive.read_file(r"Fonts\FRIZQT__.TTF")
 
 harness = r"""
-DFUI={tools={},GetEnv=function() return _G end}
+function CreateFrame()
+    return {RegisterEvent=function() end, SetScript=function() end}
+end
+function GetLocale() return "zhCN" end
+dofile("core/core.lua")
 dofile("core/tools.lua")
 dofile("core/typography.lua")
 local T=DFUI.Typography
@@ -89,6 +94,30 @@ assert(width<=206)
 print(string.format("%s  20 -> %d  %.1f / 206",s,n,width))
 print("PASS")
 """
+plate_labels = r"""
+dofile("data/preset_locale.lua")
+dofile("data/ui_locale.lua")
+dofile("data/plate_settings.lua")
+dofile("modules/gui/plate_locale.lua")
+local P=DFUI.PlateSettings
+for _,lang in ipairs({"koKR","ruRU","zhTW"}) do
+    DFUI.Plates={active={config={settingsLanguage=lang}}}
+    for _,d in ipairs(P.fields) do
+        local s=P:Label(lang,d)
+        if P:RequiresEnhanced(d) then s=s.." (SuperWoW)" end
+        if d.kind=="choice" or d.key=="minImprovements" then
+            for _,v in ipairs(d.spec) do
+                local value=v=="dragonflight" and P:SceneText("layoutOnly") or P:Text(lang,tostring(v))
+                s=s.." "..value
+            end
+        elseif d.kind=="number" then
+            s=s.." ("..d.spec[1].."–"..d.spec[2]..")"
+        end
+        print(lang,d.key,s)
+    end
+end
+"""
+assert "PlateLabels" in faces
 for name, data in sorted(faces.items()):
     font = TTFont(BytesIO(data))
     cmap = font.getBestCmap()
@@ -99,6 +128,21 @@ for name, data in sorted(faces.items()):
         assert 12 * font["hmtx"][approx][0] / font["head"].unitsPerEm <= 8, "PvP estimate marker too wide"
     count = sum(0x4E00 <= k <= 0x9FFF for k in cmap)
     print(name, sha256(data).hexdigest()[:12], count, flush=True)
+    if name == "PlateLabels":
+        # This subset only covers static labels, option text and the fallback hint.
+        code = harness[:harness.index("local T=DFUI.Typography")] + plate_labels
+        result = subprocess.run([lua, "-"], cwd=addon, input=code.encode("utf8"),
+                                capture_output=True, check=True)
+        assert not result.stderr, result.stderr
+        rows = result.stdout.decode("utf8").splitlines()
+        for lang in ("zhTW", "koKR", "ruRU"):
+            labels = [r.split("\t", 2)[2] for r in rows if r.startswith(lang + "\t")]
+            assert len(labels) == 120, (lang, len(labels))
+            text = re.sub(r"\|c[a-fA-F0-9]{8}|\|r", "", "".join(labels))
+            missing = sorted(c for c in set(text + "...") if ord(c) not in cmap)
+            assert not missing, (lang, missing)
+            print("PASS: static labels, options and hints", lang, len(labels))
+        continue
     if name not in ("loose", "patch-Z", "BigNoodleTitling", "Prototype"):
         assert count == 0, "Review Chinese font list"
         continue

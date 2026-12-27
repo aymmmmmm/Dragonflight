@@ -1035,10 +1035,12 @@ do
     R:Combat(first,"WOUND",50)
     UnitIsGhost,UnitIsDeadOrGhost=UnitExists,UnitExists
     R:Update(first)
-    assert(string.find(first.label:GetText(),"灵魂") and not first.combat:IsShown() and not first.low:IsShown())
+    local ghostText=GetLocale()=="zhCN" and "灵魂" or DFUI.L("鬼魂")
+    assert(first.status=="灵魂" and string.find(first.label:GetText(),ghostText,1,true)
+        and not first.combat:IsShown() and not first.low:IsShown())
     assert(not hp.predict:IsShown() and not R.feedback[first] and first.flash:GetText()=="")
     R:Predict(predictions,noop)
-    assert(first.incoming:GetText()=="复活中")
+    assert(first.incoming:GetText()==DFUI.L("复活中"))
     log("PASS: raid healing bar/text modes, resurrection and reused cells")
     UnitIsDeadOrGhost,UnitAffectingCombat,UnitIsGhost=noop,savedCombat,savedGhost
     d.combat=false
@@ -1405,7 +1407,7 @@ local function render() DFUI:TriggerCallback("WorldMap_reveal_changed",true) end
 num=table.getn(DFUI_Libs.mapVanilla.Durotar)
 render()
 local bare=visible()
-assert(explore.label.text=="未探索 0")
+assert(explore.label.text==DFUI.L("未探索 ").."0")
 log("PASS: map filter and exploration fonts before first SetText")
 assert(max>bare and explore:IsShown() and explore.found==num and explore.total==num)
 num=0
@@ -1526,7 +1528,7 @@ do
     end
     render()
     assert(explore:IsShown() and explore.found==1 and explore.total==12 and explore.revealing)
-    assert(explore.label:GetText()=="未探索 11")
+    assert(explore.label:GetText()==DFUI.L("未探索 ").."11")
     explore:GetScript("OnClick")()
     assert(not DFUI.tempDB.WorldMap.reveal and not explore.revealing and explore.found==1 and visible()==bare)
     explore:GetScript("OnClick")()
@@ -1683,7 +1685,7 @@ local first,middle,last=GameTooltip:SetBagItem(0,1)
 assert(first==7 and middle==nil and last==9)
 assert(GameTooltip.lines==5 and GameTooltip.last=="0金 0银 14铜",GameTooltip.lines)
 assert(GameTooltipTextLeft2:GetText()=="装备等级" and GameTooltipTextLeft3:GetText()=="物品 ID")
-assert(GameTooltipTextLeft4:GetText()=="商人收购价" and GameTooltipTextLeft5:GetText()=="整组 × 2")
+assert(GameTooltipTextLeft4:GetText()==DFUI.L("商人收购价") and GameTooltipTextLeft5:GetText()==DFUI.L("整组").." × 2")
 GameTooltip:SetBagItem(0,1)
 assert(GameTooltip.lines==5)
 GetItemInfo=oldInfo
@@ -1935,7 +1937,7 @@ assert(not cell.threat:IsShown())
 UnitIsDeadOrGhost=function(u) return u==cell.unit end
 lib:Ress("healer",cell.member)
 R:Predict(lib,noop)
-assert(cell.incoming:GetText()=="复活中")
+assert(cell.incoming:GetText()==DFUI.L("复活中"))
 lib:RessStop("healer") R:Predict(lib,noop)
 assert(cell.incoming:GetText()=="")
 UnitIsDeadOrGhost=noop

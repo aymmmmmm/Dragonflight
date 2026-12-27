@@ -1,4 +1,4 @@
--- Default for new accounts, opt-in for existing profiles. Only module options, frame anchors, supported
+-- Optional template. Automation is chosen separately. Only module options, frame anchors, supported
 -- full nameplate fields and meter window preferences belong here.
 DFUI.expedition={
     name="巨龙远征",
@@ -138,19 +138,19 @@ DFUI.expedition={
         Addons={enabled=true},
         Assist={
             assistMigrated=true,
-            autoAttack=true,
+            autoAttack=false,
             autoBag=false,
             autoBoP=false,
-            autoDismount=true,
-            autoLearnReplace=true,
+            autoDismount=false,
+            autoLearnReplace=false,
             autoQuestAccept=false,
             autoQuestTurnin=false,
             autoRelease=false,
-            autoRepair=true,
+            autoRepair=false,
             autoRoll=false,
-            autoSell=true,
+            autoSell=false,
             autoStance=false,
-            autoStand=true,
+            autoStand=false,
             autoUnlock=false,
             enabled=true,
             guildCombatAlert=false,
@@ -466,7 +466,7 @@ DFUI.expedition={
         KeyBinding={enabled=true},
         Loot={
             autoloot=false,
-            autopickup_bop=true,
+            autopickup_bop=false,
             enabled=true,
             extend_quality=true,
             fade_time=0.3,
@@ -843,7 +843,7 @@ DFUI.expedition={
         Social={enabled=true,classColors=true},
         SpellBook={enabled=true, showPassive=true, showRanks=false},
         SuperWoW={
-            autoloot=true,
+            autoloot=false,
             backgroundsound=false,
             castTracking=false,
             chatBubbles=true,

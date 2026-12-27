@@ -140,8 +140,8 @@ local info,warn,modules,assist,super,ordinary=0,0,0,0,0,0
 local function checkHover(r,widget)
     local value=DFUI:GetTempDB(r.m,r.k)
     fire(widget,"OnEnter")
-    assert(GameTooltip:IsOwned(widget) and GameTooltip:GetText()==r.title,r.id)
-    assert(string.find(GameTooltip.body,r.note,1,true),r.id)
+    assert(GameTooltip:IsOwned(widget) and GameTooltip:GetText()==S:Title(r),r.id)
+    assert(string.find(GameTooltip.body,S:Detail(r),1,true),r.id)
     fire(widget,"OnLeave")
     assert(not GameTooltip:IsOwned(widget) and DFUI:GetTempDB(r.m,r.k)==value,r.id)
 end
@@ -150,7 +150,7 @@ for id,r in pairs(S.entries) do
     if r.icon=="info" then info=info+1 end
     if r.icon=="warning" then
         warn=warn+1
-        assert(r.caption and r.caption:GetText()==r.status and r.caption:IsShown(),id)
+        assert(r.caption and r.caption:GetText()==DFUI.L(r.status) and r.caption:IsShown(),id)
     end
     if r.icon then
         assert(r.help.w==24 and r.help.h==24 and r.help.parent==r.widget.parent,id)
@@ -158,7 +158,7 @@ for id,r in pairs(S.entries) do
         checkHover(r,r.help)
     end
     if row and r.note~="" and id~="Chat.history" then
-        assert(not row.note and row.desc:GetText()~=r.note,id)
+        assert(not row.note and row.desc:GetText()~=S:Detail(r),id)
         checkHover(r,r.widget)
         ordinary=ordinary+1
     elseif r.tab==4 and r.widget then
@@ -228,8 +228,9 @@ local compare=S.entries["ItemCompare.showDelta"]
 DFUI.tempDB.ItemCompare.enableItemCompare=false
 S.elements:RefreshDependencies()
 local _,explain=compare.help.provider()
-assert(string.find(explain,"请先开启") and string.find(explain,"默认值") and string.find(explain,"只计固定属性"))
-assert(string.find(S.entries["ItemCompare.enableItemCompare"].desc:GetText(),"子项保留原值"))
+assert(string.find(explain,DFUI.L("请先开启"),1,true) and string.find(explain,DFUI.L("默认值"),1,true)
+    and string.find(explain,DFUI.L("绿色表示增加，红色表示减少。只计固定属性，不含天赋、触发效果和套装联动。"),1,true))
+assert(string.find(S.entries["ItemCompare.enableItemCompare"].desc:GetText(),DFUI.L("已关闭 · 子项保留原值"),1,true))
 assert(not DFUI.tempDB.ItemCompare.enableItemCompare)
 local loot=S.entries["Loot.extend_quality"]
 S:Describe(loot)
@@ -237,5 +238,5 @@ assert(string.find(loot.search,"最高品质",1,true) and string.find(loot.searc
 DFUI.tempDB.Player.textShow=false
 S.elements:RefreshDependencies()
 assert(S:Prerequisite(S.entries["Shield.shieldShowText"])=="Player.textShow")
-assert(string.find(S.entries["Shield.shieldShowText"].desc:GetText(),"请先开启玩家数值",1,true))
+assert(string.find(S.entries["Shield.shieldShowText"].desc:GetText(),DFUI.L("请先开启玩家数值"),1,true))
 log("PASS help",GetLocale(),arg[2],w,h,scale)

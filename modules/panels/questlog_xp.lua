@@ -46,9 +46,9 @@ DFUI:NewMod("QuestLogXP", 6, function()
         local cc = c - g * 10000 - s * 100
         local cn=GetLocale()=="zhCN" or GetLocale()=="zhTW"
         local out = ""
-        if g > 0 then out = out .. g .. (cn and "金" or "g") end
-        if s > 0 then out = out .. (out ~= "" and " " or "") .. s .. (GetLocale()=="zhTW" and "銀" or cn and "银" or "s") end
-        if cc > 0 then out = out .. (out ~= "" and " " or "") .. cc .. (GetLocale()=="zhTW" and "銅" or cn and "铜" or "c") end
+        if g > 0 then out = out .. g .. (DFUI.L("金")) end
+        if s > 0 then out = out .. (out ~= "" and " " or "") .. s .. (GetLocale()=="zhTW" and "銀" or DFUI.L("银")) end
+        if cc > 0 then out = out .. (out ~= "" and " " or "") .. cc .. (GetLocale()=="zhTW" and "銅" or DFUI.L("铜")) end
         return out
     end
 

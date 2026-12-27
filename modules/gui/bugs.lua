@@ -54,7 +54,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
             if isDFUISrc(list[i].src) then dfui = dfui + 1 end
         end
         if self.countText then
-            self.countText:SetText("共 |cffffd100" .. total .. "|r 条    其中 DFUI |cffff5555" .. dfui .. "|r 条")
+            self.countText:SetText(DFUI.L("计数").."  |cffffd100" .. total .. "|r    DFUI |cffff5555" .. dfui .. "|r")
         end
     end
 
@@ -180,7 +180,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         self.toolbarFrame:SetHeight(110)
         self.toolbarFrame:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, -10)
 
-        local title = DFUI.tools.CreateCategoryHeader(nil, "错误记录", nil, 200)
+        local title = DFUI.tools.CreateCategoryHeader(nil, DFUI.L("错误记录"), nil, 200)
         title:SetParent(self.toolbarFrame)
         title:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, 0)
 
@@ -303,7 +303,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         end)
 
         -- 最后一项可使用右侧空位，给长译名留出最小可读字号的宽度。
-        local buffWidth=math.ceil(DFUI.MeasureWidth("增益检查",T.GUIFont(),10,""))+12
+        local buffWidth=math.ceil(DFUI.MeasureWidth(DFUI.L("增益检查"),T.GUIFont(),10,""))+12
         local buffs=DFUI.tools.CreateButton(self.toolbarFrame,"增益检查",math.min(280,math.max(116,buffWidth)),22,true)
         buffs:SetPoint("TOPLEFT",self.toolbarFrame,"TOPLEFT",356,ROW2_Y)
         buffs:SetScript("OnClick",buffCheck)
@@ -319,7 +319,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         container:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE + 62)
         container:SetPoint("TOPLEFT", self.toolbarFrame, "BOTTOMLEFT", 0, -10)
 
-        local header = DFUI.tools.CreateCategoryHeader(nil, "错误列表", nil, 180)
+        local header = DFUI.tools.CreateCategoryHeader(nil, DFUI.L("错误列表"), nil, 180)
         header:SetParent(container)
         header:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
 
@@ -364,7 +364,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         container:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE + 62)
         container:SetPoint("TOPLEFT", self.toolbarFrame, "BOTTOMLEFT", 440, -10)
 
-        local header = DFUI.tools.CreateCategoryHeader(nil, "详情 (Ctrl+A 全选 / Ctrl+C 复制)", nil, 380)
+        local header = DFUI.tools.CreateCategoryHeader(nil, DFUI.L("详情 (Ctrl+A 全选 / Ctrl+C 复制)"), nil, 380)
         header:SetParent(container)
         header:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
 

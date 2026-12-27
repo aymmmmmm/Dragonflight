@@ -39,47 +39,47 @@ local function details(w,b,anchor)
     if not bag then return end
     GameTooltip:SetOwner(anchor or b,w==I.vault and "ANCHOR_RIGHT" or "ANCHOR_LEFT")
     GameTooltip:SetText(b.title)
-    if anchor then GameTooltip:AddLine("随身背包  "..w.numBags.." / 5",1,.83,.42) end
+    if anchor then GameTooltip:AddLine(DFUI.L("随身背包  ")..w.numBags.." / 5",1,.83,.42) end
     if b.buy then
         local cost=GetBankSlotCost and GetBankSlotCost(w.purchased)
         if cost then
-            GameTooltip:AddLine(string.format("价格 %d 金 %d 银 %d 铜",math.floor(cost/10000),
+            GameTooltip:AddLine(string.format(DFUI.L("价格 %d 金 %d 银 %d 铜"),math.floor(cost/10000),
                 math.mod(math.floor(cost/100),100),math.mod(cost,100)),1,.83,.42)
         end
-        GameTooltip:AddLine("点击打开购买确认，只购买包位，不含背包。",1,.82,.25)
+        GameTooltip:AddLine(DFUI.L("点击打开购买确认，只购买包位，不含背包。"),1,.82,.25)
         GameTooltip:Show()
         return
     end
     if not b.owned then
-        GameTooltip:AddLine("请先购买前一个银行包位。",1,.82,.25)
+        GameTooltip:AddLine(DFUI.L("请先购买前一个银行包位。"),1,.82,.25)
         GameTooltip:Show()
         return
     end
     if bag.size==0 then
-        GameTooltip:AddLine("未装备 · 将背包拖到此处装备。",1,.82,.25)
+        GameTooltip:AddLine(DFUI.L("未装备 · 将背包拖到此处装备。"),1,.82,.25)
         GameTooltip:Show()
         return
     end
-    if I:BagProtected(b.bag) then GameTooltip:AddLine("此包位已启用出售保护",.45,.85,1) end
-    GameTooltip:AddLine("空闲 "..bag.free.." / "..bag.size.." 格",1,.83,.42)
+    if I:BagProtected(b.bag) then GameTooltip:AddLine(DFUI.L("此包位已启用出售保护"),.45,.85,1) end
+    GameTooltip:AddLine(DFUI.L("空闲 ")..bag.free.." / "..bag.size..DFUI.L(" 格"),1,.83,.42)
     local types={}
     for g=1,6 do
         if bag.groups[g] then table.insert(types,I.groups[g].." "..bag.groups[g]) end
     end
-    if next(types) then GameTooltip:AddLine("占格  "..table.concat(types,"  "),.8,.82,.85,1) end
-    GameTooltip:AddLine("材料  "..table.getn(bag.materials).." 种",1,.83,.42)
+    if next(types) then GameTooltip:AddLine(DFUI.L("占格  ")..table.concat(types,"  "),.8,.82,.85,1) end
+    GameTooltip:AddLine(DFUI.L("材料  ")..table.getn(bag.materials)..DFUI.L(" 种"),1,.83,.42)
     for _,entry in ipairs(bag.materials) do
         GameTooltip:AddDoubleLine(entry.name,entry.count,1,1,1,.65,1,.76)
     end
-    if b.hits then GameTooltip:AddLine("有 "..b.hits.." 格物品符合搜索条件",.6,1,.7) end
-    if I.owner.excluded[b.bag] then GameTooltip:AddLine("已排除整理与收纳",1,.65,.4) end
+    if b.hits then GameTooltip:AddLine(string.format(DFUI.L("有 %d 格物品符合搜索条件"),b.hits),.6,1,.7) end
+    if I.owner.excluded[b.bag] then GameTooltip:AddLine(DFUI.L("已排除整理与收纳"),1,.65,.4) end
     if anchor and w.hudExpanded then
-        GameTooltip:AddLine(w.selectedBag==b.bag and "已固定 · 再次右键取消" or "右键固定本包高亮",.58,.82,1)
-        if b.bag>0 then GameTooltip:AddLine("拖入新包替换 · 清空后拖出取下",.8,.8,.8,1) end
+        GameTooltip:AddLine(w.selectedBag==b.bag and DFUI.L("已固定 · 再次右键取消") or DFUI.L("右键固定本包高亮"),.58,.82,1)
+        if b.bag>0 then GameTooltip:AddLine(DFUI.L("拖入新包替换 · 清空后拖出取下"),.8,.8,.8,1) end
     elseif not anchor then
-        GameTooltip:AddLine(w.selectedBag==b.bag and "已固定 · 再次点击取消" or "左键固定本包高亮",.58,.82,1)
-        if b.bag<5 then GameTooltip:AddLine("Shift + 左键开关全部背包",.8,.8,.8,1) end
-        if b.bag>0 then GameTooltip:AddLine(b.bag<5 and "拖入新包替换 · 清空后拖出取下" or "拖入新包替换 · 清空后拖出或 Shift + 点击取下",.8,.8,.8,1) end
+        GameTooltip:AddLine(w.selectedBag==b.bag and DFUI.L("已固定 · 再次点击取消") or DFUI.L("左键固定本包高亮"),.58,.82,1)
+        if b.bag<5 then GameTooltip:AddLine(DFUI.L("Shift + 左键开关全部背包"),.8,.8,.8,1) end
+        if b.bag>0 then GameTooltip:AddLine(b.bag<5 and DFUI.L("拖入新包替换 · 清空后拖出取下") or DFUI.L("拖入新包替换 · 清空后拖出或 Shift + 点击取下"),.8,.8,.8,1) end
     end
     GameTooltip:Show()
 end
@@ -401,7 +401,7 @@ function I:UpdateBagRings(w)
     if w.unpin then
         local id=w.selectedBag
         if id then
-            w.unpin.caption:SetText(id==0 and "已固定主背包" or "已固定 "..id.." 号包")
+            w.unpin.caption:SetText(id==0 and DFUI.L("已固定主背包") or string.format(DFUI.L("已固定 %d 号包"),id))
             w.unpin:Show()
         else w.unpin:Hide() end
     end
@@ -442,8 +442,8 @@ function I:UpdateBagStrip(w,list,query)
         end
         w.stripPanel:Show()
     else
-        w.bagCount:SetText("随身背包  "..w.numBags.."/5")
-        w.bagLegend:SetText(query=="" and "空闲 / 容量" or "匹配 / 容量")
+        w.bagCount:SetText(DFUI.L("随身背包  ")..w.numBags.."/5")
+        w.bagLegend:SetText(query=="" and DFUI.L("空闲 / 容量") or DFUI.L("匹配 / 容量"))
     end
     if w.selectedBag and w.summaries[w.selectedBag].size==0 then w.selectedBag=nil end
     if w.highlightBag and w.summaries[w.highlightBag].size==0 then w.highlightBag=nil end
@@ -484,7 +484,7 @@ function I:UpdateBagStrip(w,list,query)
             b.icon:Hide()
             b.hits,b.capacity=nil,nil
             b.symbol:SetText("+")
-            b.space:SetText("空位")
+            b.space:SetText(DFUI.L("空位"))
             b.space:SetTextColor(.6, .85, 1)
             b:SetAlpha(1)
         end

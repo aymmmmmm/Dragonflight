@@ -102,12 +102,12 @@ do
     ClickSendMailItemButton()
     assert(GetSendMailItem()=="Item1")
     origin=nil
-    local function queued() return SendMailMailButton:GetText()=="批量寄送" end
+    local function queued() return SendMailMailButton:GetText()==DFUI.L("批量寄送") end
     local function refused(label)
         said=nil
         ClickSendMailItemButton()
         assert(not queued(),label..": the previous stack was queued")
-        assert(said and string.find(said,"请从背包拖入完整的一组物品",1,true),label)
+        assert(said and string.find(said,DFUI.L("请从背包拖入完整的一组物品。"),1,true),label)
         ClearCursor()
     end
     PickupContainerItem(0,2) ClearCursor()
@@ -134,7 +134,7 @@ end
 do
     local base,W,S,N,fire=harness("tests/ui_settings_v2.lua","do\n    local savedReload",
         "return base,W,S,DFUI.Tweaks,fire")
-    local hint="还没有收藏。点击设置左侧的星标即可收藏。"
+    local hint=DFUI.L("还没有收藏。点击设置左侧的星标即可收藏。")
     local function shown()
         for _,row in ipairs(W.lines) do
             if row:IsShown() and row.text:GetText()==hint then return true end

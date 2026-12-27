@@ -30,17 +30,17 @@ function DFUI:InsertSpellLink(index, bookType)
     -- Once a text destination is active a missing index must not fall through
     -- to the original spell button action, even while the book is refreshing.
     if not index or not bookType then
-        DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 法术书正在更新，请稍后再试。")
+        DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("[DFUI] 法术书正在更新，请稍后再试。"))
         return true
     end
     local name, rank, id = GetSpellName(index, bookType)
     if not name then
-        DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 暂时无法读取法术，请重试。")
+        DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("[DFUI] 暂时无法读取法术，请重试。"))
         return true
     end
     if super then
         if not SuperMacroFrame_InsertText then
-            DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 宏编辑器尚未就绪。")
+            DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("[DFUI] 宏编辑器尚未就绪。"))
             return true
         end
         if rank and rank ~= "" then name = name .. "(" .. rank .. ")" end
@@ -54,14 +54,14 @@ function DFUI:InsertSpellLink(index, bookType)
         if SpellInfo then
             label = SpellInfo(tonumber(id))
             if not label or label == "" then
-                DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 法术链接暂不可用，请重试。")
+                DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("[DFUI] 法术链接暂不可用，请重试。"))
                 return true
             end
         end
         ChatFrameEditBox:Insert("|cffffffff|Henchant:" .. id .. "|h[" .. label .. "]|h|r")
     else
         if SUPERWOW_VERSION and DFUI:GetTempDB("SuperWoW", "spellLink") then
-            DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 暂无法读取法术 ID，已插入名称。")
+            DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("[DFUI] 暂无法读取法术 ID，已插入名称。"))
         end
         ChatFrameEditBox:Insert(name)
     end
@@ -368,7 +368,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         local consumed = labelGap + 28
         local r=index.entries["SuperWoW."..key]
         if r.status then
-            r.caption=T.CreateText(catPanel,"note",r.status,"LEFT")
+            r.caption=T.CreateText(catPanel,"note",DFUI.L(r.status),"LEFT")
             r.caption:SetPoint("LEFT",slider.label,"RIGHT",10,0)
         end
         local hover=CreateFrame("Frame",nil,catPanel)
@@ -399,7 +399,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
             if key=="fov" or key=="selectionCircleStyle" then
                 w:SetValue(v)
                 w.valueText:SetText(key=="fov" and string.format("%.2f",v) or tostring(v))
-                if key=="selectionCircleStyle" then circleDescFont:SetText(circleStyles[v] or "") end
+                if key=="selectionCircleStyle" then circleDescFont:SetText(DFUI.L(circleStyles[v]) or "") end
             else w:SetChecked(v) end
             self.syncing=nil
         end
@@ -414,10 +414,10 @@ DFUI:NewMod("Gui-superwow", 3, function()
         local statusFont = Setup.status or T.CreateText(panel, "body")
         statusFont:SetPoint("TOP", panel, "TOP", 0, -yPos)
         if hasSuperWoW then
-            statusFont:SetText("SuperWoW v" .. tostring(SUPERWOW_VERSION) .. " 已检测到 · 默认项登录时沿用客户端设置")
+            statusFont:SetText("SuperWoW v" .. tostring(SUPERWOW_VERSION) .. " "..DFUI.L("已检测到 · 默认项登录时沿用客户端设置"))
             statusFont:SetTextColor(.4, 1, .4)
         else
-            statusFont:SetText("未检测到 SuperWoW — 请在登录器中开启增强模式")
+            statusFont:SetText(DFUI.L("未检测到 SuperWoW — 请在登录器中开启增强模式"))
             statusFont:SetTextColor(1, .4, .4)
         end
         yPos = yPos + 22
@@ -427,7 +427,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         yPos = yPos + 18
 
         if not hasSuperWoW then
-            local warnFont = DFUI.tools.CreateFontWarner(panel, 18, "所有功能不可用", DFUI.Typography.red, true)
+            local warnFont = DFUI.tools.CreateFontWarner(panel, 18, DFUI.L("所有功能不可用"), DFUI.Typography.red, true)
             Setup.warning=warnFont
             warnFont:SetPoint("TOP", panel, "TOP", 0, -yPos - 40)
             panel:SetHeight(yPos + 96)
@@ -532,7 +532,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
             sliderCircle.valueText:SetText(string.format("%d", rounded))
             DFUI.gui.Settings:Write("SuperWoW", "selectionCircleStyle", rounded)
             if circleDescFont then
-                circleDescFont:SetText(circleStyles[rounded] or "")
+                circleDescFont:SetText(DFUI.L(circleStyles[rounded]) or "")
             end
         end)
 

@@ -20,25 +20,16 @@ local loadMods     = {}       -- { mod, ... } 有 load 回调
 ----------------------------------------------------------------------
 -- 键位绑定字符串（出现在 ESC→按键设置 "DFUI 辅助功能" 分组）
 ----------------------------------------------------------------------
-do
-    local loc = GetLocale()
-    if loc == "zhCN" or loc == "zhTW" then
-        BINDING_HEADER_DFUI_ASSIST       = "DFUI 辅助功能"
-        BINDING_NAME_DFUI_ASSIST_CONFIG  = "打开辅助配置"
-        BINDING_NAME_DFUI_ASSIST_TOGGLE  = "切换辅助总开关"
-    else
-        BINDING_HEADER_DFUI_ASSIST       = "DFUI Assist"
-        BINDING_NAME_DFUI_ASSIST_CONFIG  = "Open Assist Config"
-        BINDING_NAME_DFUI_ASSIST_TOGGLE  = "Toggle Assist Master"
-    end
-end
+BINDING_HEADER_DFUI_ASSIST      = DFUI.L("DFUI 辅助功能")
+BINDING_NAME_DFUI_ASSIST_CONFIG = DFUI.L("打开辅助配置")
+BINDING_NAME_DFUI_ASSIST_TOGGLE = DFUI.L("切换辅助总开关")
 
 ----------------------------------------------------------------------
 -- 聊天输出
 ----------------------------------------------------------------------
 function DFUI.Assist.Print(msg)
     if DEFAULT_CHAT_FRAME then
-        DEFAULT_CHAT_FRAME:AddMessage("|cff66bbff[辅助]|r " .. tostring(msg))
+        DEFAULT_CHAT_FRAME:AddMessage("|cff66bbff[" .. DFUI.L("辅助") .. "]|r " .. tostring(msg))
     end
 end
 

@@ -74,7 +74,7 @@ function S:RefreshPlateButton()
     if reason and P.active and P.active.config.reloadMarker and db.renderMode~="full" then
         reason="! 切换模式后请重载界面"
     end
-    button.text:SetText(reason or "DFUI 完整姓名板设置")
+    button.text:SetText(DFUI.L(reason or "DFUI 完整姓名板设置"))
     if reason then button:Disable() else button:Enable() end
 end
 function S:CanEditPlate(r)
@@ -232,11 +232,8 @@ local function createRow(f,field)
     row:SetScript("OnEnter",function()
         GameTooltip:SetOwner(row,"ANCHOR_RIGHT")
         GameTooltip:SetText(D:Label(P.active.config.settingsLanguage,d))
-        if P.active.config.settingsLanguage=="zhCN" then
-            GameTooltip:AddLine(r.note,1,1,1,1)
-        elseif P.active.config.settingsLanguage~="enUS" then
-            GameTooltip:AddLine(D:Label("enUS",d))
-        end
+        local note=S:Detail(r)
+        if note and note~="" then GameTooltip:AddLine(note,1,1,1,1) end
         if d.key=="menuFont" or d.key=="unitFont" or d.key=="timerFont" then
             local c=P.active.config
             local path,fallback=D:FontPath(c[d.key],GetLocale(),c.regionFont)
@@ -263,9 +260,10 @@ local function createRow(f,field)
         self.reset.text:SetText(ui("resetField"))
         local value=S:Values(r)
         local label=D:Label(c.settingsLanguage,d)
-        if unsupported(d) then label=label.." · SuperWoW" end
-        if r.kind=="text" and not (S.base.workspace and f==S.base.workspace.content) then label=label.." ("..d.spec[1].."–"..d.spec[2]..")" end
         local fallback=translatedFont(c.settingsLanguage)
+        -- The static translation subset has parentheses but no middle dot.
+        if unsupported(d) then label=label..(fallback and " (SuperWoW)" or " · SuperWoW") end
+        if r.kind=="text" and not (S.base.workspace and f==S.base.workspace.content) then label=label.." ("..d.spec[1].."–"..d.spec[2]..")" end
         local font=fallback or D:FontPath(c.menuFont,GetLocale(),c.regionFont)
         if S.base.workspace and f==S.base.workspace.content then
             local workspace=S.base.workspace
@@ -331,7 +329,7 @@ function S:ShowPlate()
     f.previousScroll=base.scrollFrame:GetVerticalScroll()
     base.scrollFrame:Hide()
     base.slider:Hide()
-    base.panelTitle:SetText("完整姓名板")
+    base.panelTitle:SetText(DFUI.L("完整姓名板"))
     self:ShowTopics(nil)
     if base.wheelHint then base.wheelHint:Hide() end
     local samples=DFUI.gui.Samples

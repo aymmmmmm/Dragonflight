@@ -540,7 +540,7 @@ DFUI:NewMod("Focus", 1, function()
             ui.hpBar.max = maxHp > 0 and maxHp or 1
             if UnitIsDead(unit) or UnitIsGhost(unit) then
                 ui.hpBar:SetValue(0, true)
-                ui.hpText:SetText("死亡")
+                ui.hpText:SetText(DFUI.L("死亡"))
             else
                 ui.hpBar:SetValue(hp)
                 local pct = maxHp > 0 and math.floor(hp / maxHp * 100) or 0

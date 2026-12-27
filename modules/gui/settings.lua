@@ -1,6 +1,21 @@
 -- One record per persistent key. Locations are attached separately as panels load.
 local S = { entries={}, rows={}, offset=0, pageSize=8 }
 local firstTitle={}
+local L=DFUI.L
+-- r.title, r.note and group paths are also Chinese aliases, migration keys
+-- and reload guards. Resolve the caption only at the UI boundary.
+function S:Title(r)
+    if r.field and r.m=="full" then
+        return DFUI.PlateSettings:Label(DFUI.PlateSettings:SceneLanguage(),r.field.def)
+    end
+    return L(r.title)
+end
+function S:Detail(r)
+    if r.field and r.m=="full" then
+        return DFUI.Lang(r.note,DFUI.PlateSettings:SceneLanguage())
+    end
+    return L(r.note)
+end
 DFUI.gui.Settings = S
 local T = DFUI.tools
 local skin = DFUI.gui.SettingsSkin
@@ -148,7 +163,14 @@ local choices={
 }
 local quality={[0]="粗糙","普通","优秀","精良","史诗","传说"}
 function S:DisplayValue(m,k,v)
-    if m~="full" and v=="FRIZQT__.TTF" then return "游戏默认字体"
+    if m=="full" and type(v)=="string" then
+        local r=self.entries["full."..k]
+        if r and r.kind=="dropdown" then
+            local D=DFUI.PlateSettings
+            if v=="dragonflight" then return D:SceneText("layoutOnly") end
+            return D:Text(D:SceneLanguage(),v)
+        end
+    elseif m~="full" and v=="FRIZQT__.TTF" then return L("游戏默认字体")
     elseif m=="Bars" and string.find(k,"Grid$") then
         local grid=DFUI.BarLayouts[v]
         if grid then return grid.rows.."×"..grid.cols end
@@ -160,13 +182,14 @@ function S:DisplayValue(m,k,v)
         or string.find(k,"DarkMode$")) then
         return string.format("%.0f%%",v*100)
     elseif m=="Loot" and (k=="hold_time" or k=="fade_time") and type(v)=="number" then
-        return string.format("%.1f 秒",v)
-    elseif m=="Loot" and k=="glow_threshold" then return quality[v]
+        return string.format("%.1f %s",v,L("秒"))
+    elseif m=="Loot" and k=="glow_threshold" then return L(quality[v])
     elseif m=="Assist" and k=="targetArrowStyle" then
         for _,style in ipairs(DFUI.Assist.TargetArrowStyles) do
-            if style.name==v then return (GetLocale()=="zhCN" or GetLocale()=="zhTW") and style.zh or style.en end
+            if style.name==v then return L(style.zh) end
         end
-    elseif m~="full" and choices[k] and (GetLocale()=="zhCN" or GetLocale()=="zhTW") then return choices[k][v] end
+    elseif m~="full" and choices[k] and choices[k][v] then return L(choices[k][v]) end
+    if m~="full" and type(v)=="string" and L(v)~=v then return L(v) end
 end
 
 -- Keep the full titles and older search terms even where the page already
@@ -194,7 +217,7 @@ for _,bar in ipairs({"multiBarOne","multiBarTwo","multiBarThree","multiBarFour",
     barLabels[bar.."Grid"]="按钮布局"
 end
 -- Keep the complete note and legacy wording in the search index.
-local zh=GetLocale()=="zhCN" or GetLocale()=="zhTW"
+local zh=GetLocale()~="enUS"
 local helpRules={
     ["SuperWoW.fov"]={status="需重载", title="视野范围"},
     ["SuperWoW.uncapSounds"]={status="关闭时恢复原通道数"},
@@ -278,14 +301,14 @@ local tipKeys={itemDetails=true,stockDetails=true,professionDetails=true}
 local warning=DFUI.Typography.orange
 -- A loaded addon can suppress DFUI without actually providing the same feature.
 local function conflictWith(addon,detail)
-    return addon.." 接管 · DFUI 暂停",detail,addon
+    return string.format(L("%s 接管 · DFUI 暂停"),addon),L(detail),addon
 end
 function S:Conflict(r)
     if bagKeys[r.id] and DFUI.Inventory:External() then
-        return conflictWith("Bagshui","此项设置会保存，当前不生效。\n停用 Bagshui 并重载后生效。")
+        return conflictWith("Bagshui",string.format(L("设置仍会保存。停用 %s 并重载后生效。"),"Bagshui"))
     end
     if r.m=="Items" and tipKeys[r.k] and DFUI.ItemInfo.externalTips then
-        return conflictWith("S_ItemTip","此项设置会保存，当前不生效。\n停用 S_ItemTip 并重载后生效。")
+        return conflictWith("S_ItemTip",string.format(L("设置仍会保存。停用 %s 并重载后生效。"),"S_ItemTip"))
     end
     -- The arrow supports pfUI even while the DFUI plate renderer is inactive.
     if ShaguPlates and (r.id=="Assist.uiTargetArrow" or r.id=="Assist.targetArrowStyle") then
@@ -306,13 +329,13 @@ function S:Conflict(r)
         if both then
             return conflictWith(owner,"两套外部团队框体同时启用，DFUI 已暂停。请只保留一套并重载。")
         elseif owner then
-            return conflictWith(owner,"DFUI 团队框体已暂停，设置仍会保存。\n如需使用 DFUI，请关闭外部团队框体并重载。")
+            return conflictWith(owner,L("DFUI 团队框体已暂停，设置仍会保存。").."\n"..L("如需使用 DFUI，请关闭外部团队框体并重载。"))
         end
         return
     end
     if id and not n:Own(id) then
         return conflictWith(id<=35 and "ShaguTweaks" or "ShaguTweaks-extras",
-            "DFUI 已暂停此功能，设置仍会保存。\n如需使用 DFUI，请关闭重复功能并重载。")
+            L("DFUI 已暂停此功能，设置仍会保存。").."\n"..L("如需使用 DFUI，请关闭重复功能并重载。"))
     end
     if r.id=="Chat.playerColors" and Prat then
         return conflictWith("Prat","DFUI 暂停聊天着色，社交面板着色仍可用。请在 Prat 调整聊天颜色。")
@@ -362,10 +385,10 @@ function S:MarkConflict(r)
             local why,_,detail=S:Reason(r)
             if not detail then return end
             GameTooltip:SetOwner(w,"ANCHOR_RIGHT")
-            GameTooltip:SetText(why,unpack(warning))
+            GameTooltip:SetText(L(why),unpack(warning))
             GameTooltip:AddLine(detail,1,1,1,1)
-            if r.note and r.note~="" then GameTooltip:AddLine(r.note,1,1,1,1) end
-            GameTooltip:AddLine("当前值  "..S:ValueText(r).."    默认值  "..S:DefaultText(r),.78,.74,.65,1)
+            if r.note and r.note~="" then GameTooltip:AddLine(S:Detail(r),1,1,1,1) end
+            GameTooltip:AddLine(L("当前值").."  "..S:ValueText(r).."    "..L("默认值").."  "..S:DefaultText(r),.78,.74,.65,1)
             GameTooltip:Show()
         end)
         DFUI.env.HookScript(w,"OnLeave",function()
@@ -391,7 +414,7 @@ function S:Bind(m,k,widget,top,desc,height)
         if r.tab==4 or r.tab==6 or r.tab==17 then self:BindSettingTip(widget,r) end
         -- Do not let an expanded hit area reach the next column or an inline selector.
         if widget.label and widget.SetChecked and (r.tab==4 or r.tab==6 or r.tab==16 or r.tab==17) then
-            if r.oldTitle then widget.label:SetText(r.title) end
+            if r.oldTitle then widget.label:SetText(S:Title(r)) end
             local limit=r.tab==4 and widget.labelLimit or (r.tab==16 and (k=="bugOnlyDFUI" and 170 or 280) or 385)
             local width=math.min(limit or 175,math.ceil(widget.label:GetStringWidth() or 0)+(r.icon and 5 or 8))
             T.CheckboxArea(widget,0,width,1)
@@ -472,7 +495,7 @@ function S:TabHint(tab,button)
     elseif tab==16 then names={"错误记录","错误通知"} end
     if not names or table.getn(names)<2 then return end
     GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
-    GameTooltip:SetText(self.base.tabs[tab])
+    GameTooltip:SetText(L(self.base.tabs[tab]))
     for i=1,table.getn(names),3 do
         GameTooltip:AddLine(table.concat(names,"  ·  ",i,math.min(i+2,table.getn(names))),1,1,1)
     end
@@ -566,9 +589,9 @@ local function updateHeader(page,topic)
         end
     else
         page.picker.selectedValue=topic
-        DFUI.gui.SettingsSkin.ChoiceLabel(page.picker,topic)
+        DFUI.gui.SettingsSkin.ChoiceLabel(page.picker,L(topic))
     end
-    page.toggle.text:SetText(topic=="全部" and "返回分类" or "全部 "..page.total)
+    page.toggle.text:SetText(topic=="全部" and L("返回分类") or L("全部").." "..page.total)
 end
 
 -- Cross-page links use the same guarded navigation as search. Keep one widget per key.
@@ -629,7 +652,7 @@ local function showRelated(page,topic,y)
             b:ClearAllPoints()
             b:SetPoint("LEFT",f,"LEFT",x,0)
             b:SetWidth(width)
-            b.text:SetText(link[1])
+            b.text:SetText(L(link[1]))
             b:Show()
             x=x+width+4
         else b:Hide() end
@@ -648,7 +671,7 @@ local function layout(page,topic)
     for _,card in ipairs(page.cards) do
         local panel=card.panel
         if topic=="全部" or topic==card.topic then
-            if panel.shortTitle then panel.heading:SetText(topic=="全部" and panel.fullTitle or panel.shortTitle) end
+            if panel.shortTitle then panel.heading:SetText(L(topic=="全部" and panel.fullTitle or panel.shortTitle)) end
             panel:ClearAllPoints()
             if page.tab==4 or page.tab==6 or page.tab==17 then panel:SetPoint("TOP",child,"TOP",0,-y)
             else panel:SetPoint("TOPLEFT",child,"TOPLEFT",skin.cardInset,-y) end
@@ -776,7 +799,7 @@ function S:ShowTopics(tab)
             page.picker=picker
             skin.MenuArrow(picker)
             picker:SetPoint("TOPLEFT",header,"TOPLEFT",0,2)
-            picker.choiceLabel=function(name) return name.."  ("..page.counts[name]..")" end
+            picker.choiceLabel=function(name) return L(name).."  ("..page.counts[name]..")" end
             toggle=T.CreateButton(picker.popup,"",menuWidth-6,28,true,DFUI.Typography.gold)
             skin.ListEntry(toggle)
             toggle:SetPoint("TOP",picker.popup,"TOP",0,-4)
@@ -849,7 +872,7 @@ function S:Describe(r)
     -- Dedicated tools keep their own navigation; use their actual tab labels.
     if r.tab==16 then r.path=page.." / "..r.group end
     if r.raidPage and self.raidCard and self.raidCard.tabs[r.raidPage] then
-        local label=self.raidCard.tabs[r.raidPage].text:GetText()
+        local label=self.raidCard.tabs[r.raidPage].routeLabel or r.raidPage
         r.path=page..(label=="常用" and " / " or " / 更多设置 / ")..label
     end
     if route then
@@ -859,8 +882,9 @@ function S:Describe(r)
     if r.m=="full" and not route then r.path=self.base.tabs[9].." / 姓名板 / "..r.path end
     r.lower=string.lower(r.title)
     r.joined=joinedLabels(r)
-    r.visibleSearch=string.lower(table.concat({r.title,r.path,r.short or ""}," "))
-    r.search=r.visibleSearch.." "..string.lower(table.concat({original,r.id,r.note,r.oldNote or "",r.oldTitle or "",r.status or "",r.legacy or "",r.oldGroup or "",formerTopics[r.topic] or "",aliases[r.m] or "",tags[r.id] or ""}," "))
+    r.localized=self:Title(r)
+    r.visibleSearch=string.lower(table.concat({r.title,r.path,r.short or "",r.localized,DFUI.LPath(r.path),L(r.short) or ""}," "))
+    r.search=r.visibleSearch.." "..string.lower(table.concat({original,r.id,r.note,self:Detail(r),r.oldNote or "",r.oldTitle or "",r.status or "",r.legacy or "",r.oldGroup or "",formerTopics[r.topic] or "",aliases[r.m] or "",tags[r.id] or ""}," "))
 end
 
 -- Common player tasks can span several tabs. Only promote exact phrases,
@@ -1016,14 +1040,28 @@ local function taskOrder(query)
     end
 end
 
+-- Display translated quick searches while preserving task aliases and ranking.
+local topicAliases={}
+for _,key in ipairs({"血条大小","姓名板","光环","拾取","卖灰","装备对比","诊断","接管","插件接管","冲突","插件冲突"}) do
+    topicAliases[string.lower(L(key))]=key
+end
+local function topicQuery(query)
+    return topicAliases[string.lower(query or "")] or query
+end
+local function ownershipQuery(word)
+    return word=="冲突" or word=="插件冲突" or word=="接管" or word=="插件接管"
+end
+
 function S:Find(query)
     self:PrepareFilter()
+    query=topicQuery(query)
     local words,found={},{}
     for word in string.gfind(string.lower(query or ""),"%S+") do table.insert(words,word) end
     local phrase=table.concat(words," ")
     local compact=table.concat(words,"")
     local joined=spoken(compact)
     local order=taskOrder(compact) or (joined~=compact and taskOrder(joined))
+    local prefix=string.find(phrase,"^[%a%d_%-]+%.$")
     local priority
     if order and order["Nameplates.castbar"] and DFUI.Plates.active then
         priority="full.nameplates.showcastbar"
@@ -1034,7 +1072,7 @@ function S:Find(query)
         -- The full editor is inaccessible under external ownership. List its parent once.
         local conflict=words[1] and r.m~="full" and self:Conflict(r)
         for _,word in ipairs(words) do
-            if word=="冲突" or word=="插件冲突" or word=="接管" or word=="插件接管" then
+            if ownershipQuery(topicAliases[word] or word) then
                 if not conflict then match=false break end
             elseif not string.find(r.search,word,1,true) and not (conflict and string.find(string.lower(conflict),word,1,true)) then
                 match=false break
@@ -1042,6 +1080,7 @@ function S:Find(query)
         end
         local position=order and order[r.id]
         local combined=joined~="" and string.find(r.joined,joined,1,true)
+        if prefix then match,position,combined=string.find(string.lower(r.id),phrase,1,true)==1,nil,nil end
         if (match or position or combined) and self:Include(r) then
             r.taskPosition=position and (r.id==priority and 0 or position) or nil
             r.rank=0
@@ -1075,7 +1114,7 @@ function S:Find(query)
     if compact~="" and not self.changed and not self.recent and not self.pendingOnly then
         for i=table.getn(interactions),1,-1 do
             local r=interactions[i]
-            if r.title==compact or string.find(r.keywords," "..compact.." ",1,true) then
+            if r.title==compact or r.localized==compact or string.find(r.keywords," "..compact.." ",1,true) then
                 r.topic="快捷操作"
                 table.insert(found,1,r)
             end
@@ -1133,7 +1172,7 @@ function S:LocalReason(r)
         return (self:LootStatus(r.k))
     end
     local parent=self:RequiredSetting(r)
-    if parent then return "请先开启「"..parent.title.."」" end
+    if parent then return L("请先开启").."「"..self:Title(parent).."」" end
 end
 
 -- Link to the first switch the player can actually enable. A nested setting
@@ -1156,7 +1195,7 @@ function S:Reason(r)
     if not conflict then return self:LocalReason(r) end
     if r.m~="full" and r.tab~=4 and r.id~="Nameplates.castbar" then
         local reason=self:LocalReason(r)
-        if reason then conflict=conflict.." · "..reason end
+        if reason then conflict=conflict.." · "..L(reason) end
     end
     return conflict,warning,detail
 end
@@ -1185,17 +1224,17 @@ end
 
 local function settingBody(r,search)
     local lines={}
-    if search then table.insert(lines,"|cffffda74"..r.path.."|r") end
+    if search then table.insert(lines,"|cffffda74"..DFUI.LPath(r.path).."|r") end
     if not r.action then
         local reason,_,detail=S:Reason(r)
-        if reason then table.insert(lines,"|cffffa640"..reason.."|r") end
-        if detail then table.insert(lines,detail) end
+        if reason then table.insert(lines,"|cffffa640"..DFUI.L(reason).."|r") end
+        if detail then table.insert(lines,DFUI.L(detail)) end
     end
-    if r.note and r.note~="" and r.note~=r.title then table.insert(lines,r.note) end
-    if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffc274"..r.status.."|r") end
+    if r.note and r.note~="" and r.note~=r.title then table.insert(lines,S:Detail(r)) end
+    if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffc274"..L(r.status).."|r") end
     if not r.action then
-        table.insert(lines,"当前值  "..S:ValueText(r))
-        table.insert(lines,"|cffc7bda6默认值  "..S:DefaultText(r).."|r")
+        table.insert(lines,L("当前值").."  "..S:ValueText(r))
+        table.insert(lines,"|cffc7bda6"..L("默认值").."  "..S:DefaultText(r).."|r")
         if search then table.insert(lines,r.id) end
     end
     return table.concat(lines,"\n")
@@ -1204,7 +1243,7 @@ end
 function S:SettingTip(owner,r,search)
     if not r then return end
     local x=((owner:GetLeft() or 0)+(owner:GetWidth() or 0))*(owner:GetEffectiveScale() or 1)/(UIParent:GetEffectiveScale() or 1)
-    T.ShowPanelTip(owner,x+320>(UIParent:GetWidth() or 0) and "ANCHOR_LEFT" or "ANCHOR_RIGHT",r.title,settingBody(r,search))
+    T.ShowPanelTip(owner,x+320>(UIParent:GetWidth() or 0) and "ANCHOR_LEFT" or "ANCHOR_RIGHT",S:Title(r),settingBody(r,search))
 end
 
 -- The button is a sibling of the input so it remains readable on disabled rows.
@@ -1213,7 +1252,7 @@ function S:InlineHelp(r,panel,label,width)
     if not width then w=math.max(w,label:GetWidth() or 0) end
     if r.icon then
         if not r.help then
-            r.help=T.HelpButton(panel,nil,function() return r.title,settingBody(r) end,r.icon)
+            r.help=T.HelpButton(panel,nil,function() return S:Title(r),settingBody(r) end,r.icon)
         end
         r.help:ClearAllPoints()
         r.help:SetPoint("LEFT",label,"LEFT",math.min(width or w,w),0)
@@ -1226,9 +1265,9 @@ function S:CheckLayout(r,width)
     local cb=r.widget
     local panel=cb:GetParent()
     local label=cb.label
-    local title=r.title
+    local title=S:Title(r)
     if r.ownerLabel then
-        local suffix="  "..r.ownerLabel.." 接管"
+        local suffix="  "..string.format(L("%s 接管"),r.ownerLabel)
         local room=width-90-(r.k=="uiTargetArrow" and width>450 and 218 or 0)
         if DFUI.MeasureWidth(title..suffix,label)<=room then
             title=title.."|cffffa640"..suffix.."|r"
@@ -1240,13 +1279,13 @@ function S:CheckLayout(r,width)
     if r.status then
         if not r.caption then
             local color=r.icon=="warning" and DFUI.Typography.orange or DFUI.Typography.hint
-            r.caption=T.CreateFont(panel,DFUI.Typography.style.note.size,r.status,color,"LEFT")
+            r.caption=T.CreateFont(panel,DFUI.Typography.style.note.size,L(r.status),color,"LEFT")
         end
         local t=r.caption
         t:SetJustifyH("LEFT")
         t:ClearAllPoints()
         local room=width-60
-        if used+10+DFUI.MeasureWidth(r.status,t)>room then
+        if used+10+DFUI.MeasureWidth(L(r.status),t)>room then
             t:SetWidth(room)
             t:SetPoint("TOPLEFT",cb,"TOPLEFT",25,-h+6)
             h=h+math.max(T.ScaledSize(DFUI.Typography.style.note.size)+4,t:GetHeight() or 0)
@@ -1260,6 +1299,7 @@ function S:CheckLayout(r,width)
 end
 
 function S:GroupHelp(panel,anchor,title,body)
+    title,body=L(title),L(body)
     local b=T.HelpButton(panel,title,body)
     b:SetPoint("LEFT",anchor,"RIGHT",0,0)
     local hover=CreateFrame("Frame",nil,panel)
@@ -1310,7 +1350,7 @@ function S:Jump(r)
     if not r then return end
     if r.action then
         if type(DFUI.Interaction)~="table" or type(DFUI.Interaction.Open)~="function" then
-            local message="编辑与绑定模块未加载，请重启游戏后重试。"
+            local message=L("编辑与绑定模块未加载，请重启游戏后重试。")
             if self.base and self.base.workspace and self.base.mainFrame:IsShown() then
                 self.base.workspace:Feedback(message,"error")
             elseif DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("DFUI "..message) end
@@ -1343,7 +1383,7 @@ function S:Jump(r)
     end
     if not r.widget then
         if not self.panel or not self.panel:IsShown() then self:Open(r.id) end
-        self.status:SetText(r.tab==6 and "需要 SuperWoW" or "面板尚未就绪")
+        self.status:SetText(r.tab==6 and DFUI.L("需要 SuperWoW") or DFUI.L("面板尚未就绪"))
         return
     end
     if self.panel then self.panel:Hide() end
@@ -1473,23 +1513,23 @@ function S:Draw()
     if not self.base.workspace then
         local title="搜索结果"
         local query=self.edit:GetText()
-        if query=="接管" or query=="插件接管" or query=="冲突" or query=="插件冲突" then
+        if ownershipQuery(topicQuery(query)) then
             title="插件接管 · 悬停查看恢复方法"
         end
         if self.recent and self.changed then title="最近修改且尚未恢复默认的设置"
         elseif self.recent then title=self.tabLabels.recent
         elseif self.changed then title="已更改的设置" end
-        self.heading:SetText(title)
+        self.heading:SetText(L(title))
         if n>0 then self.keyHint:Show() else self.keyHint:Hide() end
     end
     if self.offset>0 then self.prevPage:Enable() else self.prevPage:Disable() end
     if self.offset+self.pageSize<n then self.nextPage:Enable() else self.nextPage:Disable() end
     if n==0 then
         local message="未找到符合条件的设置"
-        local query=string.gsub(self.edit:GetText(),"%s+","")
+        local query=string.gsub(topicQuery(self.edit:GetText()),"%s+","")
         if query=="聊天字体" or query=="聊天字号" or query=="聊天字体大小" then
             message="DFUI 可调整聊天文字描边，未提供聊天字体或字号设置。"
-        elseif (query=="接管" or query=="插件接管" or query=="冲突" or query=="插件冲突")
+        elseif (ownershipQuery(topicQuery(query)))
             and not self.changed and not self.recent and not self.pendingOnly then
             message="未检测到由其他插件接管的设置。"
         elseif query=="小地图坐标" then
@@ -1500,10 +1540,10 @@ function S:Draw()
             elseif self.changed then message="所有设置均为默认值"
             elseif self.recent then message="暂无修改记录" end
         end
-        self.empty:SetText(message)
+        self.empty:SetText(L(message))
         self.empty:Show()
     else self.empty:Hide() end
-    self.status:SetText(n==0 and "0 项" or (self.offset+1).."–"..math.min(n,self.offset+self.pageSize).." / "..n)
+    self.status:SetText(n==0 and "0" or (self.offset+1).."–"..math.min(n,self.offset+self.pageSize).." / "..n)
     local headings=resultHeadings(self,n)
     local top=102
     for i,b in ipairs(self.rows) do
@@ -1511,7 +1551,7 @@ function S:Draw()
         if heading then
             b.section:ClearAllPoints()
             b.section:SetPoint("TOPLEFT",self.panel,"TOPLEFT",28,-top-3)
-            b.section:SetText(heading)
+            b.section:SetText(L(heading))
             b.section:Show()
             top=top+27
         else b.section:Hide() end
@@ -1529,11 +1569,11 @@ function S:Draw()
         if r and r.action then
             b.parentLink.entry=nil
             b.parentLink:Hide() b.reset:Hide() b.toggle:Hide() b.value:Hide()
-            b.title:SetText(r.title)
+            b.title:SetText(S:Title(r))
             b.title:SetTextColor(DFUI.Typography.Color("rowMain"))
-            b.path:SetText(r.path)
+            b.path:SetText(DFUI.LPath(r.path))
             b.path:SetTextColor(unpack(muted))
-            b.go:SetText("打开 ›") b.go:Show()
+            b.go:SetText(L("打开 ›")) b.go:Show()
             b:Show()
         elseif r then
             local why,conflict=self:Reason(r)
@@ -1543,7 +1583,7 @@ function S:Draw()
             elseif not self.base.workspace and r.repeated then
                 object=r.topic or self.base.tabs[r.tab] or "完整姓名板"
             end
-            local name=(object and object.." · " or "")..r.title
+            local name=(object and L(object).." · " or "")..S:Title(r)
             local value=self:ValueText(r)
             self:PaintActions(b,r)
             local space=math.min(600,b:GetWidth()-140)
@@ -1579,11 +1619,11 @@ function S:Draw()
                 b.title:SetTextColor(DFUI.Typography.Color("rowMain"))
             end
             if not self.base.workspace and not b.parentLink:IsShown() and not b.reset:IsShown() then
-                b.go:SetText(r.field and not self:CanEditPlate(r) and "选择模式 ›" or "前往设置 ›")
+                b.go:SetText(r.field and not self:CanEditPlate(r) and L("选择模式 ›") or L("前往设置 ›"))
                 b.go:Show()
             else b.go:Hide() end
-            local state=why and "  ·  "..DFUI.TruncateToWidth(why,math.min(335,space*.62),b.path) or ""
-            b.path:SetText(DFUI.TruncateToWidth(r.path,space-DFUI.MeasureWidth(state,b.path),b.path)..state)
+            local state=why and "  ·  "..DFUI.TruncateToWidth(L(why),math.min(335,space*.62),b.path) or ""
+            b.path:SetText(DFUI.TruncateToWidth(DFUI.LPath(r.path),space-DFUI.MeasureWidth(state,b.path),b.path)..state)
             b:Show()
         else
             b.parentLink.entry=nil
@@ -1648,7 +1688,7 @@ function S:Build()
     skin.Search(edit)
     self.edit=edit
     edit:SetPoint("BOTTOMRIGHT",base.titleFrame,"BOTTOMRIGHT",-18,8)
-    edit.hint:SetText("搜索设置，如血条大小、自动拾取")
+    edit.hint:SetText(L("搜索设置，如血条大小、自动拾取"))
     edit:SetText("")
     edit:SetScript("OnEditFocusGained",function() edit.hint:Hide() end)
     edit:SetScript("OnEditFocusLost",function()
@@ -1709,12 +1749,12 @@ function S:Build()
         self:Open("")
     end)
     self.clearButton:SetScript("OnEnter",function()
-        T.ShowPanelTip(this,"ANCHOR_RIGHT","清除筛选","清除搜索词和所有筛选条件，显示全部设置。")
+        T.ShowPanelTip(this,"ANCHOR_RIGHT",L("清除筛选"),L("清除搜索词和所有筛选条件，显示全部设置。"))
     end)
     self.clearButton:SetScript("OnLeave",T.LeavePanelTip)
     self.closeButton=right("返回",20,17,72,function() p:Hide() end)
     self.heading=label(p,22,17,21,DFUI.Typography.white)
-    self.heading:SetText("搜索结果")
+    self.heading:SetText(L("搜索结果"))
     self.empty=T.CreateText(p,"note")
     self.empty:SetPoint("CENTER",p,"CENTER",0,0)
     self.empty:Hide()
@@ -1722,13 +1762,13 @@ function S:Build()
     self.keyHint=T.CreateText(p,"note","Tab 切换   Enter 定位   Esc 返回")
     self.keyHint:SetPoint("TOP",p,"TOP",-20,-573)
     self.quickLabel=label(p,23,70,13,muted)
-    self.quickLabel:SetText("常用搜索")
+    self.quickLabel:SetText(L("常用搜索"))
     self.quickButtons={}
-    local x=math.max(106,math.ceil(DFUI.MeasureWidth("常用搜索",self.quickLabel))+40)
+    local x=math.max(106,math.ceil(DFUI.MeasureWidth(L("常用搜索"),self.quickLabel))+40)
     local function topic(name,width,title)
         width=width or 74
         local topicButton=button(title or name,x,64,width,function()
-            edit:SetText(name)
+            edit:SetText(L(name))
             edit:SetFocus()
             edit:HighlightText()
         end)
@@ -1771,7 +1811,7 @@ function S:Build()
         DFUI.Typography.Shadow(link.text)
         link:SetScript("OnClick",function() if link.entry then self:Jump(link.entry) end end)
         function link:showTip()
-            if self.entry then T.ShowPanelTip(self,"ANCHOR_RIGHT","前往「"..self.entry.title.."」","查看影响当前选项的设置。") end
+            if self.entry then T.ShowPanelTip(self,"ANCHOR_RIGHT",L("前往").." "..S:Title(self.entry),L("查看影响当前选项的设置。")) end
         end
         link:SetScript("OnEnter",function() this:showTip() end)
         link:SetScript("OnLeave",T.LeavePanelTip)

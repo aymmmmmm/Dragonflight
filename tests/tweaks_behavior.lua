@@ -358,7 +358,7 @@ do
     end
     check(string.find(value(),"+175",1,true),"57 incoming heal")
     amount,res=0,true
-    check(string.find(value(),oracle and "Resurrecting" or "复活中",1,true),"57 resurrection")
+    check(string.find(value(),oracle and "Resurrecting" or DFUI.L("复活中"),1,true),"57 resurrection")
     res=false
     check(value()=="","57 clear")
 end

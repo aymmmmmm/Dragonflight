@@ -175,13 +175,13 @@ this=slots[1]
 this:GetScript("OnClick")()
 assert(not SendMailCODButton.disabled)
 for i=2,13 do add(i) end
-assert(string.find(SendMailMoneyText.text,"12 封 · 逐封计费 · 约360铜",1,true))
-assert(string.find(SendMailFrame.batchHelp.body,"不能寄钱"))
-assert(not SendMailFrame.batchHelp.restriction.hidden and string.find(SendMailFrame.batchHelp.restriction.text,"不支持付款取信"))
+assert(string.find(SendMailMoneyText.text,string.format(DFUI.L("%d 封 · 逐封计费"),12).." · "..string.format(DFUI.L("约%d铜"),360),1,true))
+assert(SendMailFrame.batchHelp.body==DFUI.L("拖入背包物品或右键添加，点击队列物品移除。最多 12 封，每封一组物品。不能寄钱或付款取信，已寄出无法撤销。"))
+assert(not SendMailFrame.batchHelp.restriction.hidden and SendMailFrame.batchHelp.restriction.text==DFUI.L("不寄钱 · 不支持付款取信"))
 local price=GetSendMailPrice
 GetSendMailPrice=function() return nil end
 SendMailFrame_Update()
-assert(not string.find(SendMailMoneyText.text,"约"))
+assert(not string.find(SendMailMoneyText.text,string.format(DFUI.L("约%d铜"),360),1,true))
 click()
 assert(not popup and sent==0)
 GetSendMailPrice=price
@@ -209,7 +209,7 @@ dofile("tests/panel_matrix.lua")(log,"mail",function(w,h)
     assert(SendMailScrollFrame.height==154 and SendMailCODButton.disabled)
 end)
 click()
-assert(sent==0 and string.find(prompt,"12 封") and string.find(prompt,"3银60铜"))
+assert(sent==0 and string.find(prompt,string.format(DFUI.L("寄给 %s，共 %d 封。"),SendMailNameEditBox:GetText(),12),1,true) and string.find(prompt,string.format(DFUI.L("%d金%d银%d铜"),0,3,60),1,true) and string.find(prompt,DFUI.L("已寄出的邮件无法撤销。"),1,true))
 popup.OnCancel()
 tick(sender)
 assert(sent==0)
@@ -276,7 +276,7 @@ tick(sender,15)
 assert(sent==15 and not sender:GetScript("OnUpdate"))
 actual=nil
 batch()
-buttons["停止寄送"]()
+buttons[DFUI.L("停止寄送")]()
 tick(sender)
 assert(sent==16 and sender:GetScript("OnUpdate"))
 fire(sender,"MAIL_SEND_SUCCESS")
@@ -360,7 +360,7 @@ do
         assert(not sender:GetScript("OnUpdate"))
         check(reason)
         check("1/2")
-        check("已提交 1")
+        check(DFUI.L("已提交").." 1")
         fire(sender,"MAIL_SEND_SUCCESS")
         tick(sender,15)
         assert(not sender:GetScript("OnUpdate") and table.getn(calls)==1)
@@ -403,15 +403,15 @@ do
     inventory[2].locked=1
     popup.OnAccept()
     tick(sender)
-    check("背包格锁定")
+    check(DFUI.L("背包格锁定"))
     assert(table.getn(calls)==0 and not sender:GetScript("OnUpdate"))
     SendMailFrame:GetScript("OnHide")()
 
     for _,test in ipairs({
-        {"链接改变",function(it) it.link="|Hitem:2:99|h[Item2]|h" end},
-        {"数量改变",function(it) it.count=1 end},
-        {"图标改变",function(it) it.texture="other" end},
-        {"无物品链接",function() inventory[2]=nil end},
+        {DFUI.L("物品链接改变"),function(it) it.link="|Hitem:2:99|h[Item2]|h" end},
+        {DFUI.L("物品数量改变"),function(it) it.count=1 end},
+        {DFUI.L("物品图标改变"),function(it) it.texture="other" end},
+        {DFUI.L("原格无物品链接"),function() inventory[2]=nil end},
     }) do
         item=begin()
         test[2](item)
@@ -423,33 +423,33 @@ do
     tick(sender,9.3)
     assert(sender:GetScript("OnUpdate") and table.getn(takes)==0)
     tick(sender,.1)
-    stopped("解锁超时")
+    stopped(DFUI.L("等待背包格解锁超时，已停止"))
     item.locked=nil
     fire(sender,"ITEM_LOCK_CHANGED")
     tick(sender)
     assert(table.getn(takes)==0)
     for _,stop in ipairs({"停止寄送","切页","关闭邮箱","鼠标物品"}) do
         item=begin()
-        if stop=="停止寄送" then buttons[stop]()
+        if stop=="停止寄送" then buttons[DFUI.L(stop)]()
         elseif stop=="切页" then SendMailFrame:GetScript("OnHide")()
         elseif stop=="关闭邮箱" then fire(sender,"MAIL_CLOSED")
         else cursor={}; tick(sender,.1) end
         unlock(item)
-        stopped(stop=="鼠标物品" and "鼠标" or "已确认寄出")
+        stopped(stop=="鼠标物品" and DFUI.L("鼠标正持有物品，已停止") or DFUI.L("已确认寄出"))
         assert(table.getn(takes)==0 and (stop~="鼠标物品" or cursor))
     end
     item=begin()
     unlock(item)
     actual={name="Wrong",texture=item.texture,count=item.count}
     tick(sender,.21)
-    stopped("附件不符")
+    stopped(DFUI.L("实际附件不符，已停止"))
     local link=GetSendMailItemLink
     function GetSendMailItemLink() return actual and actual.link end
     item=begin()
     unlock(item)
     actual={name=item.name,texture=item.texture,count=item.count,link="|Hitem:2:99|h[Item2]|h"}
     tick(sender,.21)
-    stopped("附件不符")
+    stopped(DFUI.L("实际附件不符，已停止"))
     GetSendMailItemLink=link
 
     -- A synchronous close from a pickup hook must not attach or submit anything.
@@ -461,7 +461,7 @@ do
     end
     unlock(item)
     PickupContainerItem=observed
-    stopped("邮箱已关闭")
+    stopped(DFUI.L("邮箱已关闭"))
     assert(not cursor and not actual and table.getn(takes)==1)
 
     -- A receipt alone cannot advance an occupied native slot, even on duplicate delivery.
@@ -479,7 +479,7 @@ do
     assert(table.getn(calls)==2 and calls[2].item==inventory[2] and table.getn(takes)==1)
     fire(sender,"MAIL_FAILED")
     check("MAIL_FAILED")
-    check("已提交 2")
+    check(DFUI.L("已提交").." 2")
     check("1/2")
     assert(not sender:GetScript("OnUpdate"))
 
@@ -488,8 +488,8 @@ do
     tick(sender,.21)
     assert(table.getn(calls)==2)
     tick(sender,13)
-    check("回执超时")
-    check("已提交 2")
+    check(DFUI.L("回执超时，请核对已寄邮件，未自动重试"))
+    check(DFUI.L("已提交").." 2")
     check("1/2")
     actual=nil
     fire(sender,"MAIL_SEND_SUCCESS")
@@ -509,7 +509,7 @@ do
     tick(sender,1)
     assert(reported and string.find(reported,"mail submission fault",1,true))
     assert(not sender:GetScript("OnUpdate") and table.getn(calls)==1)
-    check("已提交 1")
+    check(DFUI.L("已提交").." 1")
     check("0/2")
     actual=nil
     fire(sender,"MAIL_SEND_SUCCESS")
@@ -583,7 +583,7 @@ do
     mail[5].money,claims=20,{}
     shift=false
 end
-buttons["全部打开"]()
+buttons[DFUI.L("全部打开")]()
 tick(inbox)
 tick(inbox)
 assert(table.getn(claims)==1)
@@ -595,24 +595,24 @@ mail[1].money=0
 tick(inbox)
 assert(table.concat(claims,",")=="money5,item5,money1" and not inbox:GetScript("OnUpdate"))
 mail[1].money=25
-buttons["全部打开"]()
+buttons[DFUI.L("全部打开")]()
 tick(inbox)
 fire(inbox,"MAIL_FAILED")
 tick(inbox)
 assert(table.getn(claims)==4 and not inbox:GetScript("OnUpdate"))
-buttons["全部打开"]()
+buttons[DFUI.L("全部打开")]()
 tick(inbox)
 tick(inbox,10)
 assert(table.getn(claims)==5 and not inbox:GetScript("OnUpdate"))
 claims={}
-buttons["全部打开"]()
+buttons[DFUI.L("全部打开")]()
 tick(inbox)
-buttons["全部打开"]()
-buttons["全部打开"]()
+buttons[DFUI.L("全部打开")]()
+buttons[DFUI.L("全部打开")]()
 tick(inbox)
 assert(table.concat(claims,",")=="money1","restart duplicated an unconfirmed claim")
 fire(inbox,"MAIL_CLOSED")
-buttons["全部打开"]()
+buttons[DFUI.L("全部打开")]()
 tick(inbox)
 assert(table.concat(claims,",")=="money1","reopening mailbox duplicated an unconfirmed claim")
 mail[1].money=0
@@ -620,7 +620,7 @@ tick(inbox)
 assert(not inbox:GetScript("OnUpdate"))
 mail={{sender="B",subject="Other"},{money=10,sender="A",subject="One"}}
 claims={}
-buttons["全部打开"]()
+buttons[DFUI.L("全部打开")]()
 tick(inbox)
 table.remove(mail,1)
 tick(inbox)
@@ -629,7 +629,7 @@ fire(inbox,"MAIL_FAILED")
 for _,change in ipairs({"sender","subject","count"}) do
     mail={{money=10,sender="A",subject="One"}}
     claims={}
-    buttons["全部打开"]()
+    buttons[DFUI.L("全部打开")]()
     tick(inbox)
     mail[1].money,mail[1].item=0,true
     if change=="count" then table.insert(mail,{money=5}) else mail[1][change]="B" end

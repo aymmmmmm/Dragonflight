@@ -461,7 +461,7 @@ do
         end
         local empty
         if kind~="list" then
-            empty=page:CreateFontString(nil,"OVERLAY","GameFontNormal")
+            empty=DFUI.Typography.New(page,nil,"OVERLAY","GameFontNormal")
             empty:SetPoint("CENTER",page,"TOPLEFT",kind=="owner" and 518 or 421,-242)
             empty:SetTextColor(unpack(DFUI.Typography.warm))
             local messages={
@@ -505,7 +505,7 @@ do
         at(slot,sell,30,100,37,37)
         local rim=slot:CreateTexture(nil,"OVERLAY")
         DFUI.ItemArt.FitBorder(rim,slot,37)
-        local hint=slot:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        local hint=DFUI.Typography.New(slot,nil,"OVERLAY","GameFontHighlightSmall")
         at(hint,sell,75,98,124,41)
         hint:SetJustifyH("LEFT")
         hint:SetTextColor(unpack(DFUI.Typography.warm))

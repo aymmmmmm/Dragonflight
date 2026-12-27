@@ -242,8 +242,11 @@ local zhCN = {
 
 local loc = GetLocale()
 local L = enUS
-if loc == "zhCN" or loc == "zhTW" then
-    L = zhCN
+if loc=="zhCN" then
+    L=zhCN
+elseif loc~="enUS" then
+    L={}
+    for k,v in pairs(zhCN) do L[k]=DFUI.L(v) end
 end
 
 -- 缺失键回退英文，再回退键名本身

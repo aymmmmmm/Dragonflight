@@ -35,6 +35,7 @@ for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
             assert(card.width*scale<=size[1] and card.quick.width:GetWidth()==card.width-148)
             combos=combos+1
         end
+        log("GRID",size[1],size[2],arg[1],arg[2],scale,UIParent:GetEffectiveScale(),DFUI_TEST_TOC)
         GetCVar=old
     end
 end

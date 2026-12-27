@@ -183,7 +183,7 @@ local function createDetails(bg,model,scene,class)
     atlas(border,1,314,1,474)
     local title=DFUI.Typography.Apply(side:CreateFontString(nil,"OVERLAY"),"groupTitle")
     title:SetPoint("TOP",side,"TOP",0,-25)
-    title:SetText(GetLocale()=="zhCN" and "试穿清单" or DRESSUP_FRAME)
+    title:SetText(GetLocale()=="zhCN" and DFUI.L("试穿清单") or DRESSUP_FRAME)
     local snapshot=bindOutfit(side,model)
 
     local toggle=CreateFrame("Button","DFUI_DressUpToggle",bg)

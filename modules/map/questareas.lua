@@ -41,7 +41,7 @@ function N:QuestBadge(parent,size)
         text:SetPoint("CENTER",parent,"CENTER",down and 1 or 0,down and 0 or 1)
         if active then outer:Show() else outer:Hide() end
         if hover then inner:Show() else inner:Hide() end
-        if active or hover then text:SetTextColor(1,1,.85) else text:SetTextColor(1,.86,.38) end
+        text:SetTextColor(unpack((active or hover) and T.warm or T.pale))
     end
 end
 
@@ -241,7 +241,7 @@ function N:MapQuestAreas(button,side)
             over=b
             highlight()
             if not side:AreaHover(b.id,b) then
-                DFUI.tools.ShowPanelTip(b,"ANCHOR_LEFT",b.title,"左键查看详情  ·  右键更多操作","Shift + 左键切换追踪")
+                DFUI.tools.ShowPanelTip(b,"ANCHOR_LEFT",b.title,DFUI.L("左键查看详情  ·  右键更多操作"),DFUI.L("Shift + 左键切换追踪"))
             end
         end)
         local function leave()

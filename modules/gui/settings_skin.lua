@@ -213,7 +213,10 @@ function skin.ChoiceLabel(b,label)
     local path=DFUI.tools.GUIFont()
     local size=DFUI.Typography.Fit(label,width,path,DFUI.tools.ScaledSize(13),"",10)
     b.text:SetFont(path,size,"")
-    b.text:SetText(DFUI.TruncateToWidth(label,width,b.text))
+    local shown=DFUI.TruncateToWidth(label,width,b.text)
+    b.text:SetText(shown)
+    b.text.dfFullCaption=shown~=label and label or nil
+    b.text.dfClipped=shown~=label and shown or nil
 end
 function skin.MenuOpen(b,open)
     if not b.dfFace or not b.dfSettingsPopup then return end
@@ -528,7 +531,7 @@ local function colorChip(panel,w)
         if w.isDisabled or w.dfExternal then return end
         chip:SetBackdropBorderColor(1,.82,0,1)
         GameTooltip:SetOwner(chip,"ANCHOR_RIGHT")
-        GameTooltip:SetText("点击切换调色滑条，Shift + 滚轮选择颜色")
+        GameTooltip:SetText(DFUI.L("点击切换调色滑条，Shift + 滚轮选择颜色"))
         GameTooltip:Show()
     end)
     chip:SetScript("OnLeave",function()

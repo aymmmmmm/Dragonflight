@@ -60,8 +60,11 @@ local function font(fs,size,width,override)
     local path=override or T.GUIFont()
     local minimum=size==16 and 14 or size==14 and 12 or 11
     size=math.max(minimum,T.ScaledSize(size))
-    if width then size=DFUI.Typography.Fit(fs:GetText() or "",width,path,size,"",minimum) end
-    fs:SetFont(path,size,"")
+    if width and GetLocale()~="zhCN" then T.FitCaption(fs,width,path,size,"")
+    else
+        if width then size=DFUI.Typography.Fit(fs:GetText() or "",width,path,size,"",minimum) end
+        fs:SetFont(path,size,"")
+    end
     if fs.SetShadowColor and fs.SetShadowOffset then DFUI.Typography.Shadow(fs) end
 end
 function W:Font(fs,size,width)
@@ -191,7 +194,7 @@ function W:Preview()
     local extra=self.categoryHeight or 0
     if scene then
         sample.toggle:Show()
-        sample.toggle.text:SetText(self.hideSample and "显示预览" or "收起预览")
+        sample.toggle.text:SetText(self.hideSample and DFUI.L("显示预览") or DFUI.L("收起预览"))
     else sample.toggle:Hide() end
     if not scene or self.hideSample then
         sample:Close()
@@ -210,7 +213,7 @@ function W:Preview()
     local budget=612-46-60-38-6*44
     local height=side and (page and 464 or 282) or (sample.large and budget or page and not page.wide and 252 or 178)
     if self.v2 and scene[1]=="Plate" then height=sample.large and 276 or 192 end
-    sample.resize.text:SetText(sample.large and "缩小" or "放大")
+    sample.resize.text:SetText(sample.large and DFUI.L("缩小") or DFUI.L("放大"))
     font(sample.caption,12)
     font(sample.resize.text,13,48)
     font(sample.copy.text,13,108)
@@ -228,7 +231,7 @@ function W:Preview()
         for _,btn in ipairs({sample.previous,sample.object,sample.copy,sample.resize}) do style(btn) end
     end
     if side then self.previewTitle:Hide() else self.previewTitle:Show() end
-    if self.v2 then self.previewTitle:SetText(scene[1]=="Plate" and "姓名板预览" or "实时预览") end
+    if self.v2 then self.previewTitle:SetText(scene[1]=="Plate" and DFUI.L("姓名板预览") or DFUI.L("实时预览")) end
     local start=side and 8 or math.floor((width-206)/2)
     for _,pick in pairs(sample.pickers) do
         at(pick,panel,start+31,9)
@@ -268,6 +271,8 @@ local function picker(parent,names,width,fn)
 end
 local function choose(b,name)
     b.selectedValue=name
+    b.choiceLabel=DFUI.L
+    name=DFUI.L(name)
     b.text:SetText(name)
     font(b.text,b.roleSize or 13,b:GetWidth()-18)
     b.text:SetText(DFUI.TruncateToWidth(name,b:GetWidth()-18,b.text))
@@ -400,7 +405,7 @@ function W:Attach(base,home,v2)
     title:EnableMouse(true)
     title:SetScript("OnMouseDown",function() main:StartMoving() end)
     title:SetScript("OnMouseUp",function() base:StopWindowDrag() end)
-    base.dragonText:SetText("DFUI 设置选项") base.dragonText:SetAlpha(1)
+    base.dragonText:SetText(DFUI.L("DFUI 设置选项")) base.dragonText:SetAlpha(1)
     base.dragonText:ClearAllPoints()
     base.dragonText:SetPoint("TOP",title,"TOP",0,-5)
     home.closeBtn:ClearAllPoints() home.closeBtn:SetPoint("TOPRIGHT",title,"TOPRIGHT",-6,-2)
@@ -503,7 +508,7 @@ function W:Header(obj)
         choose(self.objPicker,obj.name)
     else
         at(self.objectTitle,self.body,x+8,14)
-        self.objectTitle:SetText(obj.name)
+        self.objectTitle:SetText(DFUI.L(obj.name))
         font(self.objectTitle,16,174)
         self.objectTitle:Show()
     end
@@ -531,10 +536,10 @@ function W:Header(obj)
         self.fps:SetPoint("TOPRIGHT",self.body,"TOPRIGHT",-14,-17)
     end
     if obj.name=="错误列表" or obj.name=="诊断" then
-        self.fps:SetText(GetFramerate and string.format("帧率 %.1f",GetFramerate()) or "")
+        self.fps:SetText(GetFramerate and string.format(DFUI.L("帧率 %.1f"),GetFramerate()) or "")
         self.fps:Show()
     else self.fps:Hide() end
-    local scope="档案   "..(DFUI_CUR_PROFILE[UnitName("player")] or "Default")
+    local scope=DFUI.L("档案").."   "..(DFUI_CUR_PROFILE[UnitName("player")] or "Default")
     if obj.name=="迁移与恢复" then scope="当前档案 · 迁移预览"
     elseif obj.name=="完整姓名板" then scope="当前角色  ·  完整模式"
     elseif obj.name=="姓名板" then
@@ -546,7 +551,7 @@ function W:Header(obj)
         elseif mode=="full" then scope=P.active and "完整模式 · 可编辑" or "完整模式 · 需重载界面"
         else scope="姓名板 · 基础模式" end
     end
-    self.scope:SetText(DFUI.TruncateToWidth(scope,210,self.scope))
+    self.scope:SetText(DFUI.TruncateToWidth(DFUI.L(scope),210,self.scope))
 end
 -- Each borrowed widget has one active parent. Put it back before opening a utility panel.
 local function release(row)
@@ -669,7 +674,7 @@ function W:Heading(g,y)
     if not g.header then
         g.header=CreateFrame("Frame",nil,self.content)
         local text=at(label(g.header,"groupTitle"),g.header,self.v2 and 7 or 10,self.v2 and 16 or 9)
-        text:SetText(g.name)
+        text:SetText(DFUI.L(g.name))
         g.header.group=g
         if g.object.name=="诊断" then
             g.openLog=button(g.header,"查看错误列表",168,function() W:Open("错误列表") end)
@@ -731,14 +736,14 @@ function W:Row(r,y)
     if full then
         row:Sync(self.draft and self.draft.config or P.active.config)
     else
-        row.label:SetText(r.title)
+        row.label:SetText(S:Title(r))
         if r.widget then
             if self.v2 and plateToggles[r.id] then plateToggle(row,r)
             elseif not self.v2 or not localControl(row,r) then mount(row,r.widget) end
         end
     end
     local why,conflict=S:Reason(r)
-    local hint=(why~="角色独立设置" and why) or (not full and r.tab~=4 and r.note) or ""
+    local hint=(why~="角色独立设置" and why) or (not full and r.tab~=4 and S:Detail(r)) or ""
     if not full and not why and r.note==r.title then hint="" end
     if r.tab==4 and why==S.reasonText.reload then hint="" end
     if r.id=="Meter.enabled" then hint="/dfmeter" end
@@ -747,11 +752,13 @@ function W:Row(r,y)
     if r.id=="SuperWoW.selectionCircleStyle" and SUPERWOW_VERSION then
         hint=({"默认不完整圆","完整圆形","带箭头圆形","经典朝向圆形"})[DFUI:GetTempDB(r.m,r.k)] or hint
     end
+    hint=DFUI.L(hint)
     if self.v2 and self.searching and self.routes[r.id] then
         local g=self.routes[r.id]
-        hint=g.object.name.." / "..g.name..(hint~="" and "  ·  "..hint or "")
+        hint=DFUI.L(g.object.name).." / "..DFUI.L(g.name)..(hint~="" and "  ·  "..hint or "")
     end
     if self.v2 and full and P.active.repaired[r.field] then hint="存档值无效，应用改动后修复" end
+    hint=DFUI.L(hint)
     row.hint:SetTextColor(unpack(conflict or self.pending[r.id] and DFUI.Typography.orange or muted))
     if full then row.label:SetText(row.fullLabel) else font(row.label,DFUI.Typography.style.body.size) end
     font(row.hint,12)
@@ -771,7 +778,7 @@ function W:Row(r,y)
     end
     if row.expand then
         if long then
-            row.expand.text:SetText(row.expanded and "收起" or "展开")
+            row.expand.text:SetText(row.expanded and DFUI.L("收起") or DFUI.L("展开"))
             row.expand:Show()
         else row.expand:Hide() end
     end
@@ -867,7 +874,7 @@ function W:Row(r,y)
         if row.chip then row.chip:ClearAllPoints() row.chip:SetPoint("LEFT",row,"LEFT",x-31,shift) end
     end
     if row.reset then
-        row.reset:SetWidth(66) row.reset.text:SetText("恢复")
+        row.reset:SetWidth(66) row.reset.text:SetText(DFUI.L("恢复"))
         style(row.reset)
         row.reset:ClearAllPoints() row.reset:SetPoint("RIGHT",row,"RIGHT",-4,shift)
     end
@@ -894,7 +901,7 @@ end
 function W:Home()
     if not self.home then
         self.home=CreateFrame("Frame",nil,self.content)
-        at(label(self.home,"groupTitle"),self.home,16,10):SetText("常用设置")
+        at(label(self.home,"groupTitle"),self.home,16,10):SetText(DFUI.L("常用设置"))
         local actions={"玩家","目标","团队","动作条","姓名板","完整姓名板","背包","配置窗口","档案"}
         for i,name in ipairs(actions) do
             local target=name
@@ -910,7 +917,7 @@ function W:Home()
         self.resume=at(button(self.home,"",300,function() W:Open(W.previous) end),self.home,16,240)
     end
     if self.previous then
-        self.resume.text:SetText("继续编辑  ·  "..self.previous)
+        self.resume.text:SetText(DFUI.L("调整").."  ·  "..DFUI.L(self.previous))
         self.resume:Show()
     else self.resume:Hide() end
     return self:Place(self.home,0,350)
@@ -938,6 +945,10 @@ function W:Track(pos)
     if match and obj.picker.selectedValue~=match.name then choose(obj.picker,match.name) end
 end
 function W:Go(g,id)
+    if self.basicPage and not id then
+        local first=g.ids[1]
+        if first then self:Open(g.object.name,first) return end
+    end
     local row=id and self.rows[id]
     self.base:SyncScrollRange(row and row:IsShown() and row.yTop-42 or g.top or 0)
     if g.object.picker then choose(g.object.picker,g.name) end
@@ -956,7 +967,7 @@ function W:Locate(r)
     self.locating=true
     self:Open(g.object.name,r.id)
     if self.current==g.object and self.origin and self.rows[r.id] then
-        self:Feedback("已定位  ·  "..g.object.name.." / "..g.name.." / "..r.title,"ok")
+        self:Feedback(DFUI.L("已定位").."  ·  "..DFUI.L(g.object.name).." / "..DFUI.L(g.name).." / "..S:Title(r),"ok")
     end
     self.locating=nil
 end
@@ -1055,6 +1066,8 @@ function W:Open(name,id,plan)
     self:Clear()
     for _,child in pairs(b.scrollChildren) do child:Hide() end
     self.current=obj
+    self.basicPage=nil
+    if name~=self.expandedPage then self.expandedPage=nil end
     self.last[obj.section]=name
     if name~="概览" then self.previous=name end
     if blocked then
@@ -1062,7 +1075,7 @@ function W:Open(name,id,plan)
         if DFUI_Libs.libnameplate:Mode()=="external" then message="姓名板由外部插件控制，仅供查看"
         elseif not DFUI:GetTempDB("Nameplates","enabled") then message="请先启用姓名板模块并重载界面"
         elseif DFUI:GetTempDB("Nameplates","renderMode")=="full" then message="请重载界面以启用完整姓名板" end
-        self:Feedback(message)
+        self:Feedback(DFUI.L(message))
     elseif self.current~=self.displayed then self:Feedback("") end
     self.displayed=self.current
     self:Header(obj)
@@ -1085,6 +1098,31 @@ function W:Open(name,id,plan)
     end
     if self.v2 and (full or name=="概览" or name=="我的收藏") then
         return self:ShowRows(name,id)
+    end
+    if self.v2 and DFUI_CUR_PROFILE.__simple and not id and obj.groups[1] and name~="模块开关" and name~=self.expandedPage then
+        self.basicPage=true
+        y=self:Line(y,DFUI.Presets.L("常用选项"),DFUI.Presets.L("展开高级"),function()
+            W.expandedPage=name
+            W:Open(name,obj.groups[1].ids[1])
+        end)
+        local shown=0
+        for _,g in ipairs(obj.groups) do
+            local count=0
+            for _,key in ipairs(g.ids) do
+                local r=S.entries[key]
+                if r and not r.field and (DFUI.Presets.common[key] or (shown<6 and count<1 and
+                    (r.kind=="checkbox" or r.kind=="slider"))) then
+                    if count==0 then y=self:Heading(g,y) end
+                    y=self:Entry(r,y)
+                    shown,count=shown+1,count+1
+                end
+            end
+        end
+        if shown==0 then return self:Open(name,obj.groups[1].ids[1]) end
+        return self:EndList(y)
+    end
+    if self.expandedPage==name and DFUI_CUR_PROFILE.__simple then
+        y=self:Line(y,DFUI.Presets.L("全部选项"),DFUI.Presets.L("收起高级"),function() W.expandedPage=nil W:Open(name) end)
     end
     if name=="概览" then y=self:Home() end
     b.selectedTab=1

@@ -48,7 +48,7 @@ local function verify()
     R:Layout()
     local b=assert(R.units.raid1)
     assert(R.mediaOK and b.layout.dragon and b==first and R:Valid(b))
-    assert(R.root.w==576 and R.root.h==194 and R.headers[1]:GetText()=="小队 1")
+    assert(R.root.w==576 and R.root.h==194 and R.headers[1]:GetText()==string.format(DFUI.L("小队 %d"),1))
     pos(b.hp,1,1,70,26) pos(b.mp,1,27,70,8)
     assert(b.hp.fill.path==R.art.."raid-bar-hp-fill.tga" and b.mp.fill.path==R.art.."raid-bar-resource-fill.tga")
     pos(b.roleIcon,3,2,12,12) pos(b.label,15,3,54,db.nameSize)
@@ -95,7 +95,7 @@ local function verify()
     assert(b.indicatorPlan.display==db.nameSize and b.indicatorPlan.top==b.layout.hy+1)
     local online=UnitIsConnected
     UnitIsConnected=function(u) return u~="raid1" end
-    R:Update(b) assert(b.state:IsShown() and b.state:GetText()=="离线")
+    R:Update(b) assert(b.state:IsShown() and b.status=="离线" and b.state:GetText()==DFUI.Typography.RaidStatus("离线",b.state,b.state:GetWidth()))
     UnitIsConnected=online
     db.tracking=true db.trackSpell1="Curse" R:Layout() R:Auras(b)
     assert(not b.layout.dragon and b.dots[1]:IsShown() and b.dispel.w==5 and not b.back:IsShown())

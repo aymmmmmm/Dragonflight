@@ -368,8 +368,8 @@ local function setRows()
     local counts=E:Availability()
     for _,s in ipairs(E.db.sets) do
         local matched,total,lost=E:Status(s,counts)
-        local status=matched.."/"..total.." 已穿戴"
-        if lost>0 then status="缺少 "..lost.." 件" elseif matched==total then status="已穿戴" end
+        local status=matched.."/"..total.." "..DFUI.L("已穿戴")
+        if lost>0 then status=string.format(DFUI.L("缺少 %d 件"),lost) elseif matched==total then status=DFUI.L("已穿戴") end
         table.insert(result,{label=s.name,set=s,active=matched==total,lost=lost,value=status})
     end
     return result
@@ -503,8 +503,8 @@ local function createEditor(parent,mask,updateSlots,done)
         del:SetEnabledDF(set~=nil)
         if set then all:Hide() none:Hide() else all:Show() none:Show() end
         input:SetText(set and set.name or "")
-        note:SetText(set and "仅修改名称和图标" or
-            "展开装备槽可忽略或恢复部位\n勾选的空位会在穿戴时清空")
+        note:SetText(set and DFUI.L("仅修改名称和图标") or
+            DFUI.L("展开装备槽可忽略或恢复部位").."\n"..DFUI.L("勾选的空位会在穿戴时清空"))
         self:Show()
         input:SetFocus()
         input:HighlightText()
@@ -745,7 +745,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     fallback:Hide()
     local fallbackText=label(fallback,"note")
     fallbackText:SetPoint("TOP",fallback,"TOP",0,-TITLE_LIST_TOP-4)
-    fallbackText:SetText("暂无可选称号")
+    fallbackText:SetText(DFUI.L("暂无可选称号"))
     local dropdown=PaperDollFrameTitlesDropdown
     if dropdown then
         dropdown:SetParent(fallback)
@@ -879,7 +879,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         equip:Hide()
         save:Hide()
         scroll:Hide()
-        title:SetText(set and "编辑套装" or "新建套装")
+        title:SetText(set and DFUI.L("编辑套装") or DFUI.L("新建套装"))
         title:Show()
         editor:Open(set)
         updateSlots()
@@ -1053,7 +1053,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         r:SetScript("OnEnter",function()
             local d=this.data
             if d and d.titleID and not d.active then
-                this.valueText:SetText("可切换")
+                this.valueText:SetText(DFUI.L("可切换"))
                 this.valueText:SetTextColor(.6, .85, 1)
             end
             if d and d.analysis then
@@ -1061,7 +1061,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 compare(d)
                 if d.gear then
                     GameTooltip:SetOwner(this,"ANCHOR_RIGHT")
-                    GameTooltip:SetText("已穿戴装备",1,.82,0)
+                    GameTooltip:SetText(DFUI.L("已穿戴装备"),1,.82,0)
                     DFUI.ItemInfo:List(d.gear)
                 end
             else showDetail(this) end
@@ -1202,13 +1202,13 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         save:Hide()
         note.warning:SetHelp()
         if mode==GEAR then
-            note.help:SetHelp("装备管理器","按住 Alt 悬停装备槽可临时展开，点击槽旁箭头可固定展开。单击选中套装，双击穿戴，右键编辑名称和图标。在展开列表中忽略或恢复部位，点击保存更新套装内容，拖到动作条可创建或复用角色宏。")
+            note.help:SetHelp(DFUI.L("装备管理器"),DFUI.L("按住 Alt 悬停装备槽可临时展开，点击槽旁箭头可固定展开。单击选中套装，双击穿戴，右键编辑名称和图标。在展开列表中忽略或恢复部位，点击保存更新套装内容，拖到动作条可创建或复用角色宏。"))
         else note.help:SetHelp() end
         note:Hide()
         if mode==STATS then
             if scanning then
                 title:Show()
-                title:SetText("正在读取装备…")
+                title:SetText(DFUI.L("正在读取装备…"))
                 list:Hide()
                 scroll:Hide()
                 newButton:Hide()
@@ -1222,7 +1222,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             end
             newButton:Hide()
         elseif mode==TITLES then
-            title:SetText("称号")
+            title:SetText(DFUI.L("称号"))
             title:Show()
             titleArt:Show()
             data=titles
@@ -1249,19 +1249,19 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             equip:SetEnabledDF(not E.job and current and not current.active and current.lost==0)
             save:SetEnabledDF(not E.job and current and (not current.active or changed()))
             if data[1] then
-                if selected and changed() then note:SetText("部位已修改，点击保存生效")
+                if selected and changed() then note:SetText(DFUI.L("部位已修改，点击保存生效"))
                 elseif current and current.lost>0 and not E.job then
-                    note:SetText("|cffff8579缺少 "..current.lost.." 件，无法穿戴|r")
-                    note.warning:SetHelp("无法穿戴","请先找回缺少的装备，或核对套装内容后重新保存。")
+                    note:SetText("|cffff8579"..string.format(DFUI.L("缺少 %d 件，无法穿戴"),current.lost).."|r")
+                    note.warning:SetHelp(DFUI.L("无法穿戴"),DFUI.L("请先找回缺少的装备，或核对套装内容后重新保存。"))
                 else note:SetText("") end
                 note:Show()
             end
             if E.job then
-                note:SetText("正在换装…")
+                note:SetText(DFUI.L("正在换装…"))
                 note:Show()
             elseif not data[1] then
-                emptyGear.heading:SetText("尚未保存套装")
-                emptyGear.detail:SetText("用当前装备创建第一套")
+                emptyGear.heading:SetText(E.invalidSets and DFUI.L("套装数据异常") or DFUI.L("尚未保存套装"))
+                emptyGear.detail:SetText(E.invalidSets and DFUI.L("已暂停套装操作，原存档保留") or DFUI.L("用当前装备创建第一套"))
                 emptyGear:Show()
             end
         end
@@ -1420,7 +1420,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 if mode==GEAR and not editor:IsShown() then
                     emptyGear:Hide()
                     note.warning:SetHelp()
-                    note:SetText("正在换装…")
+                    note:SetText(DFUI.L("正在换装…"))
                     note:Show()
                 end
             else

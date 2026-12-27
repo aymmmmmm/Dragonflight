@@ -212,7 +212,7 @@ local function formatValue(r,v)
 end
 function S:DefaultText(r)
     local _,v=self:Values(r)
-    return formatValue(r,v)
+    return DFUI.L(formatValue(r,v))
 end
 function S:RestoreHistory(snapshot)
     local list=history()
@@ -224,7 +224,7 @@ function S:HistoryCopy()
 end
 function S:ValueText(r)
     local v=self:Values(r)
-    return formatValue(r,v)
+    return DFUI.L(formatValue(r,v))
 end
 function S:PrepareFilter()
     if self.recent then
@@ -360,7 +360,7 @@ local filterTips={
 }
 function S:BindFilterTip(b,key)
     b:SetScript("OnEnter",function()
-        T.ShowPanelTip(this,"ANCHOR_RIGHT",self.tabLabels[key],filterTips[key],"可与搜索和其他筛选条件一起使用。")
+        T.ShowPanelTip(this,"ANCHOR_RIGHT",DFUI.L(self.tabLabels[key]),DFUI.L(filterTips[key]),DFUI.L("可与搜索和其他筛选条件一起使用。"))
     end)
     b:SetScript("OnLeave",T.LeavePanelTip)
 end
@@ -402,8 +402,8 @@ function S:BuildActions()
         self.edit:ClearFocus()
         confirm.pending,confirm.profile,confirm.db=r,profile(),DFUI.tempDB
         confirm.before,confirm.choice=self:Values(r),choice
-        yes.text:SetText(choice~=nil and "确认更改" or "确认恢复")
-        text:SetText(r.title.."\n\n"..reason)
+        yes.text:SetText(choice~=nil and DFUI.L("确认更改") or DFUI.L("确认恢复"))
+        text:SetText(S:Title(r).."\n\n"..DFUI.L(reason))
         confirm:Show()
     end
     confirm:SetScript("OnHide",function()
@@ -443,7 +443,7 @@ function S:BuildActions()
             local r=self:GetParent().entry
             local _,v=S:Values(r)
             GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-            GameTooltip:SetText("默认值  "..formatValue(r,v))
+            GameTooltip:SetText(DFUI.L("默认值").."  "..DFUI.L(formatValue(r,v)))
             GameTooltip:Show()
         end
         reset:SetScript("OnEnter",function() this:showTip() end)

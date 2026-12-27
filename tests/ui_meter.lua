@@ -326,8 +326,15 @@ assert(w.details:IsShown() and w.details.pool[1].entry.value==200)
 do
     local mode,selected,icons=w.cfg.mode,w.selected,w.cfg.icons
     local details=s.damage[selected].details
-    local strike=zh and "英勇打击" or "Heroic Strike"
-    local spell=zh and "暗影箭" or "Shadow Bolt"
+    -- Five clients use data/plate_data.lua rather than the enUS instant icon list.
+    local localized={
+        deDE={"Ruhestein","Schattenblitz"},frFR={"Pierre de foyer","Trait de l'ombre"},
+        esES={"Descorazonado","Descarga de las Sombras"},ruRU={"Камень возвращения","Стрела Тьмы"},
+        koKR={"귀환석","어둠의 화살"},
+    }
+    local pair=localized[GetLocale()]
+    local strike=zh and "英勇打击" or GetLocale()=="zhTW" and "英勇打擊" or "Heroic Strike"
+    local spell=pair and pair[2] or (zh or GetLocale()=="zhTW") and "暗影箭" or "Shadow Bolt"
     local path="Interface\\Icons\\"
     assert(DFUI_Libs.libcast:PlayerTexture(zh and "炉石" or "Hearthstone")==path.."inv_misc_rune_01_purple")
     assert(not DFUI_Libs.spells[strike] and DFUI_Libs.libcast:PlayerTexture(strike)==path.."Ability_Rogue_Ambush")

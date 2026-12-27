@@ -1202,12 +1202,12 @@ do
     function GameTooltip:SetUnit(u) GameTooltipTextLeft1:SetText(UnitName(u)) return 123 end
     runModule("Tooltip")
     set("Tooltip","unitDetails",true)
-    assert(GameTooltip:SetUnit("player")==123 and lines[2]=="Guild  Rank" and lines[3]=="生命 500 / 1000")
+    assert(GameTooltip:SetUnit("player")==123 and lines[2]=="Guild  Rank" and lines[3]==DFUI.L("生命").." 500 / 1000")
     UnitHealth=function() return 350 end
     local update=GameTooltip:GetScript("OnUpdate")
     assert(update,"live tooltip updater missing")
     update()
-    assert(calls==1 and GameTooltipTextLeft4:GetText()=="生命 350 / 1000" and table.getn(lines)==3)
+    assert(calls==1 and GameTooltipTextLeft4:GetText()==DFUI.L("生命").." 350 / 1000" and table.getn(lines)==3)
     GameTooltipTextLeft4:SetText("another addon")
     update()
     assert(GameTooltipTextLeft4:GetText()=="another addon")

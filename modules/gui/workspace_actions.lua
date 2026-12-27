@@ -56,7 +56,7 @@ function W:ReloadStatus()
     local n=0
     for id in pairs(self.pending) do n=n+1 end
     if n>0 then
-        self.pendingBtn.text:SetText("需重载（"..n.."）")
+        self.pendingBtn.text:SetText(DFUI.L("需重载").." ("..n..")")
         self.pendingBtn:Show()
         self.reloadBtn:Show()
     else
@@ -73,7 +73,7 @@ function W:Feedback(text,status)
     if self.bar then self:Footer() end
     local width=self.width-680
     if self.bar and self.bar[4]:IsShown() then width=416-245-10 end
-    self.notice:SetText(DFUI.TruncateToWidth(text or "",width,self.notice))
+    self.notice:SetText(DFUI.TruncateToWidth(DFUI.L(text) or "",width,self.notice))
 end
 function W:ProfileChanged()
     if self.v2 then self.draft=nil self:LeaveReview() end
@@ -83,7 +83,7 @@ function W:ProfileChanged()
     self:ClearQuery()
     self.reopen=true
     if S.elements and S.elements.sizeButtons then
-        for _,btn in pairs(S.elements.sizeButtons) do btn.text:SetText("推荐字号") end
+        for _,btn in pairs(S.elements.sizeButtons) do btn.text:SetText(DFUI.L("推荐字号")) end
     end
 end
 function W:Invalidate()
@@ -117,9 +117,9 @@ function W:Changed(r,before,after)
     if row and row:IsShown() then self:Actions(row,r) end
     local reason=S:Reason(r)
     local warning=reason and reason~="角色独立设置" and reason~=S.reasonText.reload and reason
-    if self.pending[r.id] then self:Feedback("已更改，重载界面后生效")
+    if self.pending[r.id] then self:Feedback(DFUI.L("已更改，重载界面后生效"))
     elseif warning then self:Feedback(warning)
-    else self:Feedback("已更改  ·  "..r.title,"ok") end
+    else self:Feedback(DFUI.L("已更改").."  ·  "..S:Title(r),"ok") end
     if not self.searching and not self.batch and not r.field and not self.current.tab
         and (requires(r) or type(after)=="boolean" or r.id=="GUI-Dragonflight.globalFont" or r.id=="Colors.colorScheme"
         or r.id=="SuperWoW.selectionCircleStyle" or r.id=="Nameplates.renderMode") then
@@ -140,7 +140,7 @@ function W:Undo()
     self.batch=nil
     if S.elements then S.elements:RefreshDependencies() end
     self:Refresh()
-    self:Feedback("已撤销  ·  "..r.title,"ok")
+    self:Feedback(DFUI.L("已撤销").."  ·  "..S:Title(r),"ok")
 end
 function W:Ask(r,text,action)
     T.CloseDropDown()
@@ -148,17 +148,17 @@ function W:Ask(r,text,action)
     local m=self.modal
     m.guard=token(r)
     m.action=action
-    m.text:SetText(text)
+    m.text:SetText(DFUI.L(text))
     m:Show()
 end
 function W:Reset(r)
     if not r then return end
     if (r.m=="Nameplates" or r.id=="Ui.showPlates" or r.field) and DFUI_Libs.libnameplate:Mode()=="external" then
-        self:Feedback("此设置由外部插件控制") return
+        self:Feedback(DFUI.L("此设置由外部插件控制")) return
     end
     local ok,warning=S:ResetOne(r)
     if warning then
-        self:Ask(r,r.title.."\n\n"..warning,function()
+        self:Ask(r,S:Title(r).."\n\n"..DFUI.L(warning),function()
             S:ResetOne(r,true)
             W:Refresh()
         end)
@@ -177,7 +177,7 @@ function W:Actions(row,r)
         end)
         b:SetScript("OnEnter",function()
             GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
-            GameTooltip:SetText(b.destination and "前往 "..S.entries[b.destination].title or "默认值  "..S:DefaultText(r))
+            GameTooltip:SetText(b.destination and DFUI.L("前往").." "..S:Title(S.entries[b.destination]) or DFUI.L("默认值").."  "..S:DefaultText(r))
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave",function() if GameTooltip:IsOwned(b) then GameTooltip:Hide() end end)
@@ -188,7 +188,7 @@ function W:Actions(row,r)
     local dy=row.shift or 0
     b:SetPoint("RIGHT",row,"RIGHT",-4,dy+(b.destination and 16 or 0))
     b:SetWidth(66)
-    b.text:SetText(b.destination and "前往" or "恢复")
+    b.text:SetText(b.destination and DFUI.L("前往") or DFUI.L("恢复"))
     self:Font(b.text,13,54)
     -- 只恢复这一项设置，不算危险操作
     T.ButtonRole(b,"button")
@@ -208,7 +208,7 @@ function W:Actions(row,r)
                 T.ButtonRole(reset,"button")
                 reset:SetScript("OnEnter",function()
                     GameTooltip:SetOwner(reset,"ANCHOR_RIGHT")
-                    GameTooltip:SetText("默认值  "..S:DefaultText(r))
+                    GameTooltip:SetText(DFUI.L("默认值").."  "..S:DefaultText(r))
                     GameTooltip:Show()
                 end)
                 reset:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -243,7 +243,7 @@ function W:UpdateTabs()
     for key,title in pairs(S.tabLabels) do
         local b=key=="settings" and self.settingsTab or S[key.."Button"]
         local active=key=="settings" and not self.searching or S[key]
-        b.text:SetText(title)
+        b.text:SetText(DFUI.L(title))
         skin.Tab(b,active)
     end
 end
@@ -386,7 +386,7 @@ function W:InitActions()
     local hint,clear=edit.hint,edit.clearButton
     self:Font(edit,DFUI.Typography.body)
     self.placeholder=hint
-    hint:SetText("搜索设置名称或设置键")
+    hint:SetText(DFUI.L("搜索设置名称或设置键"))
     self:Font(self.placeholder,DFUI.Typography.body)
     self.settingsTab=place(T.CreateButton(title,S.tabLabels.settings,80,30,true),title,16,self.headerHeight-30)
     self.settingsTab:SetScript("OnClick",function()
@@ -466,7 +466,7 @@ function W:InitActions()
     place(S.clearButton,S.panel,588,15)
     S.clearButton:SetWidth(96)
     S.clearButton:SetScript("OnClick",function() S.recent,S.changed,S.pendingOnly=nil,nil,nil filters() W:Search("") end)
-    S.closeButton.text:SetText("返回")
+    S.closeButton.text:SetText(DFUI.L("返回"))
     S.closeButton:SetScript("OnClick",function() W:ExitSearch() end)
     local hint=T.CreateText(S.panel,"groupTitle","搜索结果")
     self:Font(hint,14)
@@ -571,7 +571,7 @@ function W:GuardChoice(m,k,value,apply)
     end
     if (m=="Nameplates" or r.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external" then
         S:Sync(r)
-        self:Feedback("此设置由外部插件控制","error")
+        self:Feedback(DFUI.L("此设置由外部插件控制"),"error")
         return true
     end
     local text=S:ChoiceWarning(r.id,value)
@@ -582,7 +582,7 @@ function W:GuardChoice(m,k,value,apply)
     end
     if not text then return false end
     if r.widget.text or r.workspaceControl then S:Sync(r) else r.widget:SetChecked((S:Values(r))) end
-    self:Ask(r,r.title.."\n\n"..text,function()
+    self:Ask(r,S:Title(r).."\n\n"..DFUI.L(text),function()
         if apply then apply() else S:Write(m,k,value,r.tab==4) end
         S:Sync(r)
         if S.elements then S.elements:RefreshDependencies() end

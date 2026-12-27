@@ -52,7 +52,7 @@ DFUI:NewMod("Frames", 2, function()
                 add(DFUI_BuffBar_Buffs,"增益效果和负面效果")
             elseif not (DFUI.tempDB.Auras and DFUI.tempDB.Auras.buffBarMode=="Disabled") then
                 add(TempEnchant1,"临时附魔")
-                for i,n in ipairs({0,8,16,32}) do add(_G["BuffButton"..n],"光环栏 "..i) end
+                for i,n in ipairs({0,8,16,32}) do add(_G["BuffButton"..n],DFUI.L("光环栏").." "..i) end
             end
             add(DFUI.PWB_Panel,"世界增益") add(DFUI.lootFrame,"拾取窗口")
             add(DFUI_HealthOrb,"生命球") add(DFUI_ManaOrb,"法力球") add(DFUI_TrackBtn,"小地图追踪")
@@ -303,7 +303,7 @@ function I:Busy()
         or (CursorHasItem and CursorHasItem())
 end
 function I:Say(text)
-    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffcf54DFUI |r"..text) end
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffcf54DFUI |r"..DFUI.L(text)) end
 end
 function I:Panel(parent,title,w,h,point,x,y,metal)
     local p
@@ -351,7 +351,7 @@ function I:Text(p,t,x,y,w,role,color,align)
 end
 function I:Button(p,t,x,y,w,fn,primary)
     local b
-    if primary then b=DFUI.CreateActionButton(p,w,t,fn,26)
+    if primary then b=DFUI.CreateActionButton(p,w,DFUI.L(t),fn,26)
     else
         b=DFUI.tools.CreateButton(p,t,w,26)
         b:SetScript("OnClick",fn)
@@ -513,7 +513,7 @@ function I:Open(kind,button,choices)
         self.root:Show()
         m:Start(button,choices)
         if self.mode==m then
-            if m==self.editor then m.saveButton:SetLabel(self.settingsOrigin and "保存并退出" or "保存") end
+            if m==self.editor then m.saveButton:SetLabel(self.settingsOrigin and DFUI.L("保存并退出") or DFUI.L("保存")) end
             self.root:EnableMouse(true)
             self.root:EnableKeyboard(not self.editing)
         end
@@ -869,7 +869,7 @@ function E:Complete(s)
     for _,v in ipairs(s.items) do
         local a=v.a
         if locked(a) and s.meta.locks[a.id] and not same(v,snapshot(a)) then
-            self:Apply(s) self:Refresh() I:Say("请先解锁「"..a.name.."」。") return
+            self:Apply(s) self:Refresh() I:Say(string.format(DFUI.L("请先解锁「%s」。"),DFUI.L(a.name))) return
         end
     end
     local diff=not same(self.meta,s.meta) or not same(self.prefs,s.prefs) or self.linked~=s.linked
@@ -986,7 +986,7 @@ end
 function E:Change(x,y)
     if not self.selected then return end
     local s=self:MoveStart(self.selected)
-    if s.block then I:Say("请先解锁「"..s.block.name.."」。") return end
+    if s.block then I:Say(string.format(DFUI.L("请先解锁「%s」。"),DFUI.L(s.block.name))) return end
     if s.minX>s.maxX or s.minY>s.maxY then I:Say("当前尺寸放不下，请先缩小或换列。") return end
     x,y=s.x+clamp(x-s.x,s.minX,s.maxX),s.y+clamp(y-s.y,s.minY,s.maxY)
     if not unchanged(s,x,y) then self:Move(s,x,y) remember(s.before) end
@@ -1138,8 +1138,8 @@ function E:Page(k)
             end,true)
         end
         local n,bad=self:Check()
-        self.exitHint:SetText(bad and "有框体超出屏幕，请先调整位置或放弃更改。" or
-            (n>0 and "已调整 "..n.." 个框体。保存布局还是放弃这次更改？" or "布局有未保存的更改，是否保存？"))
+        self.exitHint:SetText(bad and DFUI.L("有框体超出屏幕，请先调整位置或放弃更改。") or
+            (n>0 and string.format(DFUI.L("已调整 %d 个框体。保存布局还是放弃这次更改？"),n) or DFUI.L("布局有未保存的更改，是否保存？")))
         self.saveEdit:SetEnabledDF(not bad)
         self.exitShade:Show()
         return
@@ -1168,7 +1168,7 @@ function E:Exit()
     local n,_,meta=self:Check()
     if n>0 or meta or self.pending then self:Page("exit") else I:Close() end
 end
-local function toggle(v) return v and "开" or "关" end
+local function toggle(v) return v and DFUI.L("开") or DFUI.L("关") end
 local function cycle(v,n) return math.mod(v-1+n,n)+1 end
 function E:Pin(i)
     local a=self.selected
@@ -1202,7 +1202,7 @@ function E:Group(mode)
         for _,id in ipairs(stack) do
             local a=self.byId[id]
             if a and (self.members[id] or id=="DFUI_MainBar") then
-                if parent(a) or locked(a) then I:Say("请先解除「"..a.name.."」的跟随或锁定。") return end
+                if parent(a) or locked(a) then I:Say(string.format(DFUI.L("请先解除「%s」的跟随或锁定。"),DFUI.L(a.name))) return end
                 selected[id]=true
             end
         end
@@ -1267,6 +1267,15 @@ function E:Repair()
     end
     self:Change(a.x+fix(s.minX,s.maxX),a.y+fix(s.minY,s.maxY))
 end
+function E:OptionText(button,text)
+    local fs=button.text
+    fs:SetText(DFUI.L(text))
+    local path,size,flags=fs:GetFont()
+    if path and size then
+        fs.dfEditSize=fs.dfEditSize or size
+        DFUI.tools.FitCaption(fs,button:GetWidth()-8,path,fs.dfEditSize,flags or "")
+    end
+end
 function E:Options()
     if not self.extra:IsShown() or self.drag or not self.items then return end
     local a,k,m=self.selected,self.page,self.meta
@@ -1275,13 +1284,13 @@ function E:Options()
         count=count+1
         local r=E.actions[count] r.fn=fn
         if step then
-            r.btn:Hide() r.dec:Show() r.inc:Show() r.val:Show() r.val.text:SetText(label)
+            r.btn:Hide() r.dec:Show() r.inc:Show() r.val:Show() E:OptionText(r.val,label)
         else
-            r.dec:Hide() r.inc:Hide() r.val:Hide() r.btn:Show() r.btn.text:SetText(label)
+            r.dec:Hide() r.inc:Hide() r.val:Hide() r.btn:Show() E:OptionText(r.btn,label)
         end
     end
     local function go(text,key) row(text,function() E:Page(key) end) end
-    local function hint(title,line) E.caption:SetText(title) E.info:SetText(line or "") end
+    local function hint(title,line) E.caption:SetText(DFUI.L(title)) E.info:SetText(DFUI.L(line) or "") end
     local function set(key,v) local s=capture() m[key]=v reflow() E:Complete(s) end
     if k=="teamTools" and a and a.virtual then
         self:TeamTools(a,row,hint)
@@ -1290,7 +1299,7 @@ function E:Options()
         row("精确位置和整体缩放",function() E:Panel("props") E:Refresh() end)
         row("水平居中",function() E:Change((E.sw-a.w)/2,a.y) end)
         if bottom(a) then
-            row("底栏一起移动 · "..toggle(group(a)),function()
+            row(DFUI.L("底栏一起移动").." · "..toggle(group(a)),function()
                 if group(a) then E:Group(nil) else E.members[a.id]=true E:Group("move") end
             end)
             go("选择底栏成员","members")
@@ -1306,27 +1315,27 @@ function E:Options()
         go("越界检查","limit") go("团队预览","raid") go("我的布局","library")
     elseif k=="grid" then
         hint("网格与对齐","按住 Alt 自由移动。方向键微调时不会自动对齐。")
-        row("显示网格 · "..toggle(self.grid:IsShown()),function()
+        row(DFUI.L("显示网格").." · "..toggle(self.grid:IsShown()),function()
             E:SetGrid(not E.grid:IsShown())
         end)
-        row("网格间距 "..self.cell,function(d)
+        row(DFUI.L("网格间距").." "..self.cell,function(d)
             E.cell=({16,32,64})[cycle(({[16]=1,[32]=2,[64]=3})[E.cell]+d,3)]
             E:RememberPreview("cell",E.cell) E:SetGrid(true)
         end,true)
-        row("贴附到界面元素上 · "..toggle(self.snap),function() E:ToggleSnap() end)
-        row("对齐网格 · "..toggle(self.gridSnap),function() E.gridSnap=not E.gridSnap E:RememberPreview("gridSnap",E.gridSnap) E:Refresh() end)
-        row("对齐距离 "..self.dist,function(d) E.dist=clamp(E.dist+d,1,12) E:RememberPreview("distance",E.dist) E:Refresh() end,true)
+        row(DFUI.L("贴附到界面元素上").." · "..toggle(self.snap),function() E:ToggleSnap() end)
+        row(DFUI.L("对齐网格").." · "..toggle(self.gridSnap),function() E.gridSnap=not E.gridSnap E:RememberPreview("gridSnap",E.gridSnap) E:Refresh() end)
+        row(DFUI.L("对齐距离").." "..self.dist,function(d) E.dist=clamp(E.dist+d,1,12) E:RememberPreview("distance",E.dist) E:Refresh() end,true)
         go("返回更多工具","more")
     elseif k=="pins" then
-        hint(a.name.." · 屏幕锚点","切换锚点保留当前位置。改变大小时固定金色标记。")
-        for i,p in ipairs(pins) do local idx=i row((p==a.pin and "当前 · " or "")..pinNames[i],function() E:Pin(idx) end) end
+        hint(DFUI.L(a.name).." · "..DFUI.L("屏幕锚点"),"切换锚点保留当前位置。改变大小时固定金色标记。")
+        for i,p in ipairs(pins) do local idx=i row((p==a.pin and DFUI.L("当前").." · " or "")..DFUI.L(pinNames[i]),function() E:Pin(idx) end) end
         row("返回更多设置",function() E:Panel("props") E:Refresh() end)
     elseif k=="anchor" then
         local p,l=parent(a)
         local pick=self.byId[self.followId] or p or self.byId.PlayerFrame or self.items[1]
         if pick==a then pick=self.byId.TargetFrame or self.items[2] or pick end
-        hint(a.name.." · 相对锚定","先选要跟随移动的框体，再选择参照物。解除后保留当前位置。")
-        row("参照 · "..pick.name,function(d)
+        hint(DFUI.L(a.name).." · "..DFUI.L("相对锚定"),"先选要跟随移动的框体，再选择参照物。解除后保留当前位置。")
+        row(DFUI.L("参照").." · "..DFUI.L(pick.name),function(d)
             local n=table.getn(E.items)
             for i=1,n do if E.items[i]==pick then
                 local idx=cycle(i+d,n) if E.items[idx]==a then idx=cycle(idx+d,n) end
@@ -1338,15 +1347,15 @@ function E:Options()
         row(({"上方靠左","下方靠左","左侧靠上","右侧靠上"})[side],function(d) E.side=cycle(side+d,4) E:Refresh() end,true)
         row("间距 "..round(gap),function(d) E.followGap=clamp(gap+d,-100,300) E:Refresh() end,true)
         row("应用跟随",function() E:Link(a,pick,side,gap) end)
-        if l then row("解除跟随 · "..(p and p.name or "未加载"),function() E:Unlink(a) end) end
+        if l then row(DFUI.L("解除跟随").." · "..(p and DFUI.L(p.name) or DFUI.L("未加载")),function() E:Unlink(a) end) end
         go("返回更多工具","more")
     elseif k=="group" then
         hint("底部组合","主动作条下沿固定，其他成员向上排列。解散后保留当前位置。")
         go("选择组合成员","members")
         row("一起移动 · 保留相对位置",function() E:Group("move") end)
         row("等距排列 · 水平居中",function() E:Group("stack") end)
-        row("框体间距 "..(m.space or 8),function(d) set("space",clamp((m.space or 8)+d,0,40)) end,true)
-        row("三排按钮 "..(m.percent or 100).."%",function(d) E:GroupScale(d) end,true)
+        row(DFUI.L("框体间距").." "..(m.space or 8),function(d) set("space",clamp((m.space or 8)+d,0,40)) end,true)
+        row(DFUI.L("三排按钮").." "..(m.percent or 100).."%",function(d) E:GroupScale(d) end,true)
         row(m.collapse and "隐藏时收起空位" or "隐藏时保留空位",function() set("collapse",not m.collapse) end)
         row("解散组合",function() E:Group(nil) end) go("返回更多工具","more")
     elseif k=="members" then
@@ -1359,10 +1368,10 @@ function E:Options()
     elseif k=="mirror" then
         local p,t=self.byId.PlayerFrame,self.byId.TargetFrame
         hint("玩家框体与目标框体","以玩家框体为基准，沿屏幕中线左右对称。")
-        row("保持对称 · "..toggle(m.mirror),function() E:Mirror(not m.mirror) end)
+        row(DFUI.L("保持对称").." · "..toggle(m.mirror),function() E:Mirror(not m.mirror) end)
         if p and t then
             local d=round((t.x-p.x-p.w)/self.pixel)
-            row("中间留空 "..d,function(dir) E:Mirror(true,math.max(0,d+10*dir)) end,true)
+            row(DFUI.L("中间留空").." "..d,function(dir) E:Mirror(true,math.max(0,d+10*dir)) end,true)
         end
         row("按玩家框体对齐一次",function() E:Mirror(nil) end) go("返回更多工具","more")
     elseif k=="limit" then
@@ -1370,11 +1379,11 @@ function E:Options()
         local page=self.limitPage or 0
         for _,b in ipairs(self.items) do
             if outside(b)>.01 then n=n+1 local item=b
-                if n>page*5 and n<=page*5+5 then row(b.name.." · 越界 "..math.ceil(outside(b)/self.pixel),function() E:Select(item) end) end
+                if n>page*5 and n<=page*5+5 then row(DFUI.L(b.name).." · "..DFUI.L("越界").." "..math.ceil(outside(b)/self.pixel),function() E:Select(item) end) end
             end
         end
         if n>5 or page>0 then row("下一页",function() E.limitPage=(page+1)*5<n and page+1 or 0 E:Refresh() end) end
-        hint(n.." 个越界 · "..(a and a.name or "选择框体"),"先选中问题项。原有贴边布局只有修改后才需要修正。")
+        hint(string.format(DFUI.L("%d 个越界"),n).." · "..(a and DFUI.L(a.name) or DFUI.L("选择框体")),"先选中问题项。原有贴边布局只有修改后才需要修正。")
         if a then row("将所选框体移回屏幕",function() E:Repair() end) end
         if a and (a.id=="MultiBarRight" or a.id=="MultiBarLeft") then row("按侧栏可用高度适配",function() E:TrySide() end) end
         row("撤销上次调整",function() E:Undo() end) go("返回更多工具","more")
@@ -1382,10 +1391,10 @@ function E:Options()
         local t=self.byId.DFUIRaidFrame
         local warn=""
         if t and self.raid~=0 then
-            for _,b in ipairs(self.items) do if b~=t and b.f:IsVisible() and overlaps(t,b) then warn="与"..b.name.."重叠" break end end
+            for _,b in ipairs(self.items) do if b~=t and b.f:IsVisible() and overlaps(t,b) then warn=string.format(DFUI.L("与%s重叠"),DFUI.L(b.name)) break end end
         end
-        hint("团队预览"..(t and self.raid~=0 and " · "..round(t.w/self.pixel).." × "..round(t.h/self.pixel) or ""),warn~="" and warn.."，可以移动框体或保留重叠。" or "预览人数不会改变实际队伍。")
-        for _,n in ipairs({0,10,20,25,40}) do local num=n row((self.raid==n and "当前 · " or "")..(n==0 and "关闭预览" or n.." 人"),function() E:ChooseRaid(num) E:Refresh() end) end
+        hint(DFUI.L("团队预览")..(t and self.raid~=0 and " · "..round(t.w/self.pixel).." × "..round(t.h/self.pixel) or ""),warn~="" and warn.." · "..DFUI.L("可以移动框体或保留重叠。") or "预览人数不会改变实际队伍。")
+        for _,n in ipairs({0,10,20,25,40}) do local num=n row((self.raid==n and DFUI.L("当前").." · " or "")..(n==0 and "关闭预览" or n..DFUI.L(" 人")),function() E:ChooseRaid(num) E:Refresh() end) end
         go("返回更多工具","more")
     elseif k=="library" then
         hint("我的布局","副本按角色和配置保存。先预览，点击「保存」后生效。")
@@ -1395,13 +1404,13 @@ function E:Options()
         end
         row("另存为副本",function() E:Duplicate() end)
         if self.lib.previous then row("恢复上一版",function() E:TryLayout(E.lib.previous,"恢复上一版") end) end
-        for i,v in ipairs(self.lib.slots or {}) do local slot=v row("预览 · "..slot.name,function() E:TryLayout(slot,slot.name) end) end
+        for i,v in ipairs(self.lib.slots or {}) do local slot=v row(DFUI.L("预览").." · "..slot.name,function() E:TryLayout(slot,slot.name) end) end
         if self.lib.slots and self.lib.slots[1] then go("管理副本","remove") end
         go("更多工具","more")
     elseif k=="remove" then
         hint("移除布局副本","移除只影响草稿。放弃更改可找回副本。")
         for i,v in ipairs(self.lib.slots or {}) do local idx=i
-            row("移除 · "..v.name,function() table.remove(E.lib.slots,idx) E.pending=true E:Page("library") end)
+            row(DFUI.L("移除").." · "..v.name,function() table.remove(E.lib.slots,idx) E.pending=true E:Page("library") end)
         end
         go("返回我的布局","library")
     elseif k=="save" then
@@ -1414,7 +1423,7 @@ function E:Options()
                 shown=shown+1
             end
         end
-        row(n>0 and "保存布局 · "..n.." 个框体" or "保存布局",function() E:Commit() end)
+        row(n>0 and DFUI.L("保存布局").." · "..string.format(DFUI.L("%d 个框体"),n) or "保存布局",function() E:Commit() end)
         row("继续编辑",function() E:Panel(nil) end)
     end
     for i=count+1,10 do local r=self.actions[i] r.btn:Hide() r.dec:Hide() r.inc:Hide() r.val:Hide() end
@@ -1571,7 +1580,7 @@ end
 -- The editor owns only the temporary panel. No settings callbacks while dragging.
 function E:CheckBox(p,label,x,y,w,fn)
     local manager=p==self.tools
-    local b=DFUI.env.CreatePanelCheckbox(p,label,DFUI.Typography.style.check.size)
+    local b=DFUI.env.CreatePanelCheckbox(p,DFUI.L(label),DFUI.Typography.style.check.size)
     if manager then
         -- EditModeCheckButtonTemplate uses the native 32px checkbox.
         b:SetWidth(32) b:SetHeight(32)
@@ -2025,7 +2034,7 @@ function E:FitBottom()
     table.sort(candidates,function(u,v) return u.y+u.h>v.y+v.h end)
     local rows={a}
     local function stop(c)
-        I:Say("请先移开或解锁「"..c.name.."」，其他框体的位置已保留。")
+        I:Say(string.format(DFUI.L("请先移开或解锁「%s」，其他框体的位置已保留。"),DFUI.L(c.name)))
     end
     for _,v in ipairs(candidates) do
         local c=v.a
@@ -2042,7 +2051,7 @@ function E:FitBottom()
         if dest.y<v.y-.01 then
             if locked(c) or parent(c) or group(c) or outside(dest)>.01 then return stop(c) end
             plan[c]=dest
-            table.insert(rows,dest) table.insert(names,c.name)
+            table.insert(rows,dest) table.insert(names,DFUI.L(c.name))
         end
     end
     if not plan[b] then return stop(b) end
@@ -2056,7 +2065,7 @@ function E:FitBottom()
     end
     for c,r in pairs(plan) do self:Place(c,r.x,r.y) end
     self:StartTrial({kind="clearance",name="为动作条留出空间",before=before,
-        text="上移"..table.concat(names,"、").."，保留原来的水平位置。"})
+        text=string.format(DFUI.L("上移%s，保留原来的水平位置。"),table.concat(names,"、"))})
 end
 function E:BarGrid(k)
     local a=self.selected
@@ -2066,7 +2075,7 @@ function E:BarGrid(k)
     if group(a) then reflow() else self:RaiseStack(s,a) end
     if isSide(a) and self:SideOverflow(a) then self:TrySide(s) return end
     local _,bad=self:Check()
-    if bad then self:Apply(s) self:Refresh() I:Say("这里放不下，请先移动"..a.name.."。") return end
+    if bad then self:Apply(s) self:Refresh() I:Say(string.format(DFUI.L("这里放不下，请先移动%s。"),DFUI.L(a.name))) return end
     self:Complete(s)
 end
 function E:SizeRow()
@@ -2108,15 +2117,15 @@ function E:Context()
     self.position:Hide() self.done:Hide() self.keepHere:Hide() self.suggest:Hide()
     local function show(b,x,fn,text)
         point(b,x,y,p)
-        if text then b.text:SetText(text) end
+        if text then b.text:SetText(DFUI.L(text)) end
         b.fn=fn b:Show()
     end
     local function option(label,on,fn)
-        E.option.label:SetText(label) E.option:SetChecked(on and true or false)
+        E.option.label:SetText(DFUI.L(label)) E.option:SetChecked(on and true or false)
         show(E.option,16,fn)
     end
     local function note(text)
-        E.note:SetText(text) E.note:Show()
+        E.note:SetText(DFUI.L(text)) E.note:Show()
         local h=E.note.GetStringHeight and E.note:GetStringHeight()
         y=y+math.max(43,(h or 0)+10)
     end
@@ -2135,8 +2144,8 @@ function E:Context()
         if t.kind=="stack" then def={{"space","上下间隔",0,40,self.meta.space}} end
     elseif self.multi then
         local names={}
-        for _,b in ipairs(self.items) do if self.multi[b] then table.insert(names,b.name) end end
-        title="已选 "..table.getn(names).." 个框体"
+        for _,b in ipairs(self.items) do if self.multi[b] then table.insert(names,DFUI.L(b.name)) end end
+        title=DFUI.L("已选 ")..string.format(DFUI.L("%d 个框体"),table.getn(names))
         note(table.getn(names)>4 and "拖动任意选中的框体即可一起移动。" or table.concat(names,"、"))
         show(self.minor,16,function() E:AlignMulti(false) end,"左右居中对齐")
         if table.getn(names)>=3 then show(self.major,170,function() E:AlignMulti(true) end,"上下等距") end
@@ -2147,9 +2156,9 @@ function E:Context()
         if not a.virtual and not a.party then def=params(a) end
     end
     if not t and not self.multi and (a.virtual or a.party) and self:SampleVisible(a) then
-        title=title.." · 模拟成员"
+        title=DFUI.L(title).." · "..DFUI.L("模拟成员")
     end
-    p.dfHeading:SetText(title)
+    p.dfHeading:SetText(DFUI.L(title))
     if not t and not self.multi and not locked(a) then
         point(self.position,14,y,p)
         for _,key in ipairs({"x","y"}) do
@@ -2163,7 +2172,7 @@ function E:Context()
         local v=def[i] r.def=v
         if v then
             point(r,115,y,p)
-            r.label:SetText(v[2]) r.number:SetText(v[6] or v[5])
+            r.label:SetText(DFUI.L(v[2])) r.number:SetText(v[6] or v[5])
             local u=clamp((v[5]-v[3])/math.max(1,v[4]-v[3]),0,1)
             r.fill:SetWidth(math.max(1,u*142)) point(r.thumb,142*u-5,1,r)
             if v[1]=="grid" then r:Hide() else r:Show() y=y+34 end
@@ -2179,7 +2188,7 @@ function E:Context()
         end
         show(self.decline,16,nil,t.kind=="load" and "返回当前" or "保持原样")
         show(self.accept,170)
-        self.accept:SetLabel(t.kind=="load" and "放入草稿" or "采用调整")
+        self.accept:SetLabel(DFUI.L(t.kind=="load" and "放入草稿" or "采用调整"))
         self.accept:SetEnabledDF(not t.invalid)
         y=y+34
     elseif not self.multi then
@@ -2227,7 +2236,7 @@ function E:Context()
                 y=y+34
                 if self.raid~=0 then
                     for _,b in ipairs(self.items) do
-                        if b~=a and b.f:IsVisible() and overlaps(a,b) then note("挡住了"..b.name.."。可以拖开，也可以保留重叠。") break end
+                        if b~=a and b.f:IsVisible() and overlaps(a,b) then note(string.format(DFUI.L("挡住了%s。可试排或保留原位置。"),DFUI.L(b.name))) break end
                     end
                     show(self.minor,16,function() E:ChooseRaid(0) end,"关闭团队预览") y=y+34
                 end
@@ -2237,20 +2246,20 @@ function E:Context()
         end
         local source,blocked=self:BarConflict()
         if source==a then
-            show(self.room,16,nil,"与"..blocked.name.."重叠 · 预览调整")
+            show(self.room,16,nil,string.format(DFUI.L("与%s重叠"),DFUI.L(blocked.name)).." · "..DFUI.L("预览调整"))
             y=y+34
         elseif self.warnOverlap and y+164<self.sh then
             local hit,x=self:Suggestion(a)
             self.obstacle=hit
             if hit then
-                note("与"..hit.name.."重叠")
+                note(string.format(DFUI.L("与%s重叠"),DFUI.L(hit.name)))
                 show(self.keepHere,16)
                 if x then show(self.suggest,170) end
                 y=y+34
             end
         end
         show(self.propsToggle,16) show(self.resetOne,124) show(self.freeze,228,nil,locked(a) and "解锁" or "锁定")
-        self.propsToggle.text:SetText("更多设置")
+        self.propsToggle.text:SetText(DFUI.L("更多设置"))
         if (a.dirty or self:HasOptions(a)) and not locked(a) then self.resetOne:Enable() else self.resetOne:Disable() end
         y=y+34
     end
@@ -2423,7 +2432,7 @@ function E:Arrange()
     for _,id in ipairs(stack) do
         local a=self.byId[id]
         if a and (self.members[id] or a==self.selected or id=="DFUI_MainBar") then
-            if locked(a) or parent(a) then I:Say("请先解除「"..a.name.."」的锁定或跟随。") return end
+            if locked(a) or parent(a) then I:Say(string.format(DFUI.L("请先解除「%s」的锁定或跟随。"),DFUI.L(a.name))) return end
             selected[id]=true n=n+1
         end
     end
@@ -2434,7 +2443,7 @@ function E:Arrange()
     reflow() self:Resolve()
     local _,bad=self:Check()
     self:StartTrial({kind="stack",name="底栏整理预览",before=before,invalid=bad,link=before.linked,
-        text="已按主动作条居中排列 "..n.." 个框体，主动作条底边保持原位。"})
+        text=string.format(DFUI.L("已按主动作条居中排列 %d 个框体，主动作条底边保持原位。"),n)})
 end
 function E:TryLayout(d,label)
     local before=capture()
@@ -2442,13 +2451,13 @@ function E:TryLayout(d,label)
     for _,v in ipairs(before.items) do
         if before.meta.locks[v.a.id] then
             if changed(v.a) or self:HasOptions(v.a) then
-                self:Apply(before) self:Refresh() I:Say("请先解锁「"..v.a.name.."」。") return
+                self:Apply(before) self:Refresh() I:Say(string.format(DFUI.L("请先解锁「%s」。"),DFUI.L(v.a.name))) return
             end
             self.meta.locks[v.a.id]=true
         end
     end
     local _,bad=self:Check()
-    if bad then self:Apply(before) self:Refresh() I:Say(bad.name.."超出屏幕，已保留原布局。") return end
+    if bad then self:Apply(before) self:Refresh() I:Say(DFUI.L(bad.name).." · "..DFUI.L("超出屏幕，已保留原布局。")) return end
     if not self.selected then self.selected=self.byId.DFUI_MainBar or self.items[1] end
     self:StartTrial({kind="load",name=label,before=before,text="正在预览位置和大小。放入草稿后，点击保存才会生效。"})
 end
@@ -2560,13 +2569,13 @@ function E:SideChoice(small)
     t.invalid=t.invalid or bad
     if t.invalid then
         self:Apply(t.source)
-        if t.obstacle then t.text="这里放不下，请先移开"..t.obstacle.."或换一种排列。"
+        if t.obstacle then t.text=string.format(DFUI.L("这里放不下，请先移开%s或换一种排列。"),DFUI.L(t.obstacle))
         elseif small then t.text="空间不足，继续缩小会让按钮难以辨认。"
         else t.text="当前空间放不下，请换一种排列。" end
     elseif small then
-        t.text="保留原列数，按钮从 "..beforeSize.." 缩小到 "..round(barInfo(a)/self.pixel).."。"
+        t.text=string.format(DFUI.L("保留原列数，按钮从 %d 缩小到 %d。"),beforeSize,round(barInfo(a)/self.pixel))
     else
-        t.text=b and "保留按钮大小。两条侧栏排成 3 列，每列 8 个按钮。" or "保留按钮大小，每行 "..DFUI.BarLayouts[a.grid].cols.." 个按钮。"
+        t.text=b and "保留按钮大小。两条侧栏排成 3 列，每列 8 个按钮。" or string.format(DFUI.L("保留按钮大小，每行 %d 个按钮。"),DFUI.BarLayouts[a.grid].cols)
     end
     for _,v in ipairs(self.items) do self:Draw(v) end
     self:TrialMarks(t)
@@ -2714,7 +2723,7 @@ function E:Build()
         b.n=n self.sizes[i]=b
     end
     self.hint=I:Text(l,"编辑帮助",14,386,80,"note")
-    self.editHelp=DFUI.tools.HelpButton(l,"编辑帮助",self.managerHelp.body)
+    self.editHelp=DFUI.tools.HelpButton(l,DFUI.L("编辑帮助"),self.managerHelp.body)
     self.editHelp:SetPoint("LEFT",self.hint,"RIGHT",0,0)
     self.category=I:Button(l,"全部框体",12,409,178,function()
         E.categoryIndex=cycle(E.categoryIndex+1,7) E.offset=0 E:Filter()
@@ -2834,18 +2843,18 @@ function E:Status()
     local msg
     if self.drag and self.drag.moved then
         msg=(self.gx:IsShown() or self.gy:IsShown()) and "已对齐  ·  Esc 取消拖动" or "Esc 取消拖动"
-    elseif bad and not self.trial then msg=bad.name.."超出屏幕，请移回画面或缩小。"
+    elseif bad and not self.trial then msg=DFUI.L(bad.name).." · "..DFUI.L("超出屏幕，请移回画面或缩小。")
     elseif conflict and not self.trial and self.selected~=conflict then
-        msg="选中"..conflict.name.."，处理动作条重叠。"
+        msg=string.format(DFUI.L("选中%s，处理动作条重叠。"),DFUI.L(conflict.name))
     elseif a and a~=self.selected then
         -- The empty meter already has a caption. Keep lock and error feedback.
-        if locked(a) then msg=a.name.." · 已锁定"
+        if locked(a) then msg=DFUI.L(a.name).." · "..DFUI.L("已锁定")
         elseif not (a.meter and a.box.placeholder and a.box.placeholder:IsVisible()) then msg=a.name end
     end
     if not msg and not self.clean and not self.trial and not self.drag and not self.slide and not self.list:IsShown() and self.selected then
         a=self.selected
         local label=a.party and not self.single and "小队框体" or a.name
-        if a.virtual and self.raid>0 then label=label.." · "..self.raid.." 人预览" end
+        if a.virtual and self.raid>0 then label=DFUI.L(label).." · "..self.raid..DFUI.L(" 人预览") end
         for _,y in ipairs({a.y-28,a.y+a.h+3}) do
             local rect={x=a.x+(a.w-134)/2,y=y,w=134,h=24}
             local safe=outside(rect)==0
@@ -2854,11 +2863,11 @@ function E:Status()
             end
             if safe then
                 point(self.tip,clamp(a.x+(a.w-300)/2,0,self.sw-300),y)
-                self.status:SetText(label) self.tip:Show() return
+                self.status:SetText(DFUI.L(label)) self.tip:Show() return
             end
         end
     end
-    self.status:SetText(msg or "")
+    self.status:SetText(DFUI.L(msg) or "")
     if msg and not self.clean then
         local x,y=(self.sw-300)/2,105
         if a and not bad and not self.drag then
@@ -3070,8 +3079,8 @@ function E:Filter()
     if not self.items then return end
     local q=self.search:GetText() or ""
     local groups={"全部框体","常用","动作条","单位框体","地图与任务","战斗提示","其他"}
-    self.category.text:SetText(groups[self.categoryIndex])
-    self.only.text:SetText(({"全部状态","只看已调整","只看越界"})[self.onlyIndex])
+    self.category.text:SetText(DFUI.L(groups[self.categoryIndex]))
+    self.only.text:SetText(({DFUI.L("全部状态"),DFUI.L("只看已调整"),DFUI.L("只看越界")})[self.onlyIndex])
     local count=0
     for _,b in ipairs(self.rows) do b:Hide() end
     for _,a in ipairs(self.items) do
@@ -3085,14 +3094,14 @@ function E:Filter()
             count=count+1
             local b=self.rows[count-self.offset]
             if b then
-                b.item=a b.text:SetText((self.selected==a and "|cffffcd55" or "|cffffffff")..(a.party==1 and "小队框体" or a.name).."|r"..(locked(a) and " · 已锁" or not a.chat and not a.f:IsVisible() and " · 预览" or ""))
+                b.item=a b.text:SetText((self.selected==a and "|cffffcd55" or "|cffffffff")..(a.party==1 and DFUI.L("小队框体") or DFUI.L(a.name)).."|r"..(locked(a) and " · "..DFUI.L("已锁") or not a.chat and not a.f:IsVisible() and " · "..DFUI.L("预览") or ""))
                 b:Show()
             end
         end
     end
     if self.offset>0 and self.offset>=count then self.offset=0 return self:Filter() end
     self.total=count
-    self.count:SetText(count==0 and "无结果" or (1+self.offset/8).."/"..math.ceil(count/8))
+    self.count:SetText(count==0 and DFUI.L("无结果") or (1+self.offset/8).."/"..math.ceil(count/8))
 end
 function E:RaidPreviewSize(n)
     return n>25 and 40 or n>20 and 25 or n>10 and 20 or 10
@@ -3142,13 +3151,13 @@ function E:Refresh()
     self:Draw(a)
     local idx=5
     for i,p in ipairs(pins) do if p==a.pin then idx=i end end
-    self.pinBtn.text:SetText("屏幕锚点 · "..pinNames[idx])
+    self.pinBtn.text:SetText(DFUI.L("屏幕锚点").." · "..DFUI.L(pinNames[idx]))
     -- Meter slots belong to the character, not the shared frame-position registry.
     if a.meter or a.chat then self.pinBtn:Disable() self.link:Disable()
     else self.pinBtn:Enable() self.link:Enable() end
-    self.lockBtn.text:SetText(locked(a) and "解锁位置" or "锁定位置")
-    self.helper:SetText(a.chat and "拖动右下角调整宽高，方向键移动。" or "选中后滚轮缩放，方向键移动，Shift 加速。")
-    self.link.text:SetText(parent(a) and "调整跟随位置" or "相对锚定")
+    self.lockBtn.text:SetText(locked(a) and DFUI.L("解锁位置") or DFUI.L("锁定位置"))
+    self.helper:SetText(a.chat and DFUI.L("拖动右下角调整宽高，方向键移动。") or DFUI.L("选中后滚轮缩放，方向键移动，Shift 加速。"))
+    self.link.text:SetText(parent(a) and DFUI.L("调整跟随位置") or DFUI.L("相对锚定"))
     if self.props:IsShown() and not self.drag then
         local x,y=factors(a.pin)
         point(self.dot,a.x+x*a.w-3,a.y+y*a.h-3) self.dot:Show()
@@ -3186,14 +3195,14 @@ function E:Refresh()
         end
     end
     self:Options() self:Marks()
-    self.title:SetText(a.name)
-    self.dim:SetText(round(a.w/self.pixel).." × "..round(a.h/self.pixel).." 像素")
+    self.title:SetText(DFUI.L(a.name))
+    self.dim:SetText(round(a.w/self.pixel).." × "..round(a.h/self.pixel)..DFUI.L(" 像素"))
     self.x:SetText(round(a.x/self.pixel)) self.y:SetText(round(a.y/self.pixel))
     local linkedScale=a.virtual and self:TeamDB(a).scale or a.party and self.prefs.Mini.partyFrameScale
     if (a.scale or linkedScale) and not locked(a) then
         self.less:Enable() self.more:Enable()
-        self.size:SetText((a.id=="DFUICastbar" or a.id=="Minimap") and "宽度 "..round(a.w/self.pixel) or "缩放 "..round((linkedScale or a.value)*100).."%")
-    else self.less:Disable() self.more:Disable() self.size:SetText(locked(a) and "已锁定" or a.chat and "单独调整宽高" or "仅移动位置") end
+        self.size:SetText((a.id=="DFUICastbar" or a.id=="Minimap") and DFUI.L("宽度 ")..round(a.w/self.pixel) or DFUI.L("缩放 ")..round((linkedScale or a.value)*100).."%")
+    else self.less:Disable() self.more:Disable() self.size:SetText(locked(a) and DFUI.L("已锁定") or a.chat and DFUI.L("单独调整宽高") or DFUI.L("仅移动位置")) end
     if a.dirty and not locked(a) then self.restore:Enable() else self.restore:Disable() end
     self:Status()
 end
@@ -3254,7 +3263,7 @@ function E:BeginDrag(a)
     if self.multi and self.multi[a] then self.selected=a else self:Select(a) end
     if self.selected~=a then return end
     local s=self:MoveStart(a)
-    if s.block then I:Say("请先解锁「"..s.block.name.."」。") return end
+    if s.block then I:Say(string.format(DFUI.L("请先解锁「%s」。"),DFUI.L(s.block.name))) return end
     if s.minX>s.maxX or s.minY>s.maxY then I:Say("当前尺寸放不下，请先缩小或换列。") return end
     s.mx,s.my=GetCursorPosition()
     s.targets={}
@@ -3445,7 +3454,7 @@ function E:Start()
     self.character=UnitName("player")
     self.libOrigin=copy(self.lib)
     self.lib=copy(self.lib)
-    local label=self.profileName=="Default" and "默认" or self.profileName
+    local label=self.profileName=="Default" and DFUI.L("默认") or self.profileName
     local face=DFUI.tools.GUIFont()
     local size=DFUI.Typography.Fit(label,132,face,DFUI.tools.ScaledSize(DFUI.Typography.style.value.size),"",10)
     self.layoutButton.text:SetFont(face,size,"")
@@ -3552,7 +3561,7 @@ function E:Load(d,preview)
     if count>0 or not same(self.meta,self.original) or not same(self.prefs,self.basePrefs) then I:Say("请先保存或撤销当前调整。") return end
     for id,v in pairs(d.items) do
         local a=self.byId[id]
-        if a and not validate(a,v) then I:Say("「"..a.name.."」的尺寸与当前设置不兼容，未载入。") return end
+        if a and not validate(a,v) then I:Say(string.format(DFUI.L("「%s」的尺寸与当前设置不兼容，未载入。"),DFUI.L(a.name))) return end
     end
     local s=capture()
     self.meta=validMeta(d.meta) self.linked=next(self.meta.group)~=nil
@@ -3621,7 +3630,7 @@ function E:Commit()
             -- Validate before writing either store. Meter offsets are from screen top right.
             local l,r,t,b=self.bounds(w.frame)
             if not l or r<=l or t<=b or math.abs(l-a.x)>self.pixel+.01 or math.abs(self.sh-t-a.y)>self.pixel+.01 then
-                I:Say("无法保存「"..a.name.."」的位置，请先还原该框体。") return
+                I:Say(string.format(DFUI.L("无法保存「%s」的位置，请先还原该框体。"),DFUI.L(a.name))) return
             end
             table.insert(meters,{cfg=w.cfg,x=r-self.sw,y=t-self.sh,scale=a.value})
         elseif a.dirty and changed(a) then
@@ -3630,7 +3639,7 @@ function E:Commit()
                 draft[a.id]={point=v.pin,ox=v.x,oy=-v.y}
             else self.save(a.f,draft,a.pin) end
             if not DFUI:CopyFramePos(draft[a.id]) then
-                I:Say("无法保存「"..a.name.."」的位置，请先还原该框体。") return
+                I:Say(string.format(DFUI.L("无法保存「%s」的位置，请先还原该框体。"),DFUI.L(a.name))) return
             end
             old[a.id]=DFUI_FRAMEPOS[a.id]
         end
@@ -3660,7 +3669,7 @@ function E:Commit()
                 local x1,x2,y1,y2=content(a)
                 local delta=math.max(math.abs((x1 or l)-a.x),math.abs(E.sh-(y1 or t)-a.y),
                     math.abs((x2 or r)-(x1 or l)-a.w),math.abs((y1 or t)-(y2 or b)-a.h))
-                if delta>E.pixel+0.01 then error("位置校验失败 · "..a.name) end
+                if delta>E.pixel+0.01 then error(DFUI.L("位置校验失败").." · "..DFUI.L(a.name)) end
             end
             DFUI_FRAMEPOS[id]=pos
         end
@@ -4002,7 +4011,7 @@ function E:FitTeam()
                 end
                 E:UpdateTeam(a)
                 E:Draw(a)
-                local message="避开"..why.."。每"..(p.across and "行" or "列")..p.rows.." 人，宽 "..width.."，间距 "..gap.."。"
+                local message=string.format(p.across and DFUI.L("避开%s。每行%d 人，宽 %d，间距 %d。") or DFUI.L("避开%s。每列%d 人，宽 %d，间距 %d。"),DFUI.L(why),p.rows,width,gap)
                 E:StartTrial({kind="team",before=before,name="团队排列预览",text=message})
                 return true
             end
@@ -4013,7 +4022,7 @@ function E:FitTeam()
     for width=w-1,48,-1 do
         if try(width,g) or g>0 and try(width,0) then return end
     end
-    I:Say("空间不足，请先移开"..a.name.."或缩小框体。")
+    I:Say(string.format(DFUI.L("空间不足，请先移开%s或缩小框体。"),DFUI.L(a.name)))
 end
 local function at(f,x,y)
     f:ClearAllPoints() f:SetPoint("TOPLEFT",f:GetParent(),"TOPLEFT",x,-y)
@@ -4039,7 +4048,7 @@ local function paint(b,p)
         l:ClearAllPoints() l:SetPoint("TOPLEFT",f,"TOPLEFT",h.x,-h.y)
         l:SetFont(DFUI.Typography.face,(E.prefs or DFUI.tempDB).Raid.compact and 10 or DFUI.Typography.dense,"")
         DFUI.Typography.Shadow(l)
-        l:SetWidth(h.w) l:SetHeight(h.h) l:SetText(h.text) l:Show()
+        l:SetWidth(h.w) l:SetHeight(h.h) l:SetText(DFUI.L(h.text)) l:Show()
     end
     for i,m in ipairs(p.cells) do
         local c=b.cells[i]
@@ -4148,7 +4157,7 @@ local function caption(s,text,x,y,w,h,size,align)
     l:SetFont(DFUI.Typography.face,math.max(7,math.min(h,size)),"OUTLINE")
     l:SetShadowOffset(0,0)
     l:SetTextColor(unpack(I.gold))
-    l:SetJustifyH(align or "LEFT") l:SetText(text)
+    l:SetJustifyH(align or "LEFT") l:SetText(DFUI.L(text))
     return l
 end
 local function samplePortrait(t,i)
@@ -4239,7 +4248,7 @@ local function unit(s,a,w,h)
     local title=a.party and names[i] or a.f==TargetFrame and "目标" or a.f==DFUIFocusFrame and "焦点" or a.f==PetFrame and "宠物" or "目标的目标"
     -- The five-character sample name needs more space than the mini health bar.
     local nameWidth=tot and 76 or bw
-    caption(s,title,x+(bx+(bw-nameWidth)/2)*k,y+(target and 12 or 2)*k,nameWidth*k,(target and 18 or 13)*k,(target and 14 or 11)*k,"CENTER")
+    caption(s,DFUI.L(title),x+(bx+(bw-nameWidth)/2)*k,y+(target and 12 or 2)*k,nameWidth*k,(target and 18 or 13)*k,(target and 14 or 11)*k,"CENTER")
     caption(s,"|cffffffff"..pct.."%|r",x+bx*k,y+(by+2)*k,bw*k,(target and 20 or 13)*k,11*k,"CENTER")
 end
 local function auras(s,a)
@@ -4316,10 +4325,10 @@ function E:Illustrate(a,sim)
             caption(s,"目标追踪栏",3,sy,w-6,17,12)
         else
             tile(s,0,sy,w,timer and 18 or 52,.025,.06,.095,.88)
-            caption(s,timer and "任务计时   02:30" or "目标追踪栏 · 示例",5,sy+1,w-10,16,12)
+            caption(s,timer and DFUI.L("任务计时").."   02:30" or "目标追踪栏 · 示例",5,sy+1,w-10,16,12)
             if not timer then
-                caption(s,"|cffffffff任务目标1   4/8|r",8,sy+18,w-12,15,12)
-                caption(s,"|cffffffff任务目标2   0/1|r",8,sy+33,w-12,15,12)
+                caption(s,"|cffffffff"..DFUI.L("任务目标").."1   4/8|r",8,sy+18,w-12,15,12)
+                caption(s,"|cffffffff"..DFUI.L("任务目标").."2   0/1|r",8,sy+33,w-12,15,12)
             end
         end
     elseif aura then
@@ -4336,7 +4345,7 @@ function E:Illustrate(a,sim)
                 y=y+row+2
             end
         end
-        tag=(a==self.selected or a==self.hovered and self.meta.locks[a.id]) and "示例" or a.name.." · 示例"
+        tag=(a==self.selected or a==self.hovered and self.meta.locks[a.id]) and DFUI.L("示例") or DFUI.L(a.name).." · "..DFUI.L("示例")
     elseif h>=16 then tag=a.name end
     for _,pool in ipairs({s.art,s.labels,s.borders}) do
         for j=pool.used+1,table.getn(pool) do pool[j]:Hide() end
@@ -4421,7 +4430,7 @@ function E:PartyStyle(grid)
     if grid and not self.byId.DFUIPartyGrid then I:Say("请先启用团队框体并重载界面。") return end
     for _,a in ipairs(self.items) do
         if (a.party or a.id=="DFUIPartyGrid") and self.meta.locks[a.id] then
-            I:Say("请先解锁「"..a.name.."」，再切换小队样式。")
+            I:Say(string.format(DFUI.L("请先解锁「%s」，再切换小队样式。"),DFUI.L(a.name)))
             return
         end
     end
@@ -4457,7 +4466,7 @@ function E:PartyChange(key,v)
     if not first then return end
     for _,a in ipairs(list) do
         if self.meta.locks[a.id] or self.meta.links[a.id] then
-            I:Say("请先解除「"..a.name.."」的锁定或跟随。") return
+            I:Say(string.format(DFUI.L("请先解除「%s」的锁定或跟随。"),DFUI.L(a.name))) return
         end
     end
     if key=="horizontal" then horizontal=v
@@ -4717,7 +4726,7 @@ function E:BuildManager()
     self.managerClose=I:PanelClose(t,function() E:Exit() end)
     -- EditModeManagerFrame.Tutorial / MainHelpPlateButton. Only the
     -- inner 24 units receive clicks so the title remains draggable.
-    local tutorial=DFUI.tools.HelpButton(t,"HUD编辑模式","拖动标题可移开面板。拖动选中的框体调整位置，按方向键微调。按住 Alt 可自由移动。","tutorial")
+    local tutorial=DFUI.tools.HelpButton(t,DFUI.L("HUD编辑模式"),DFUI.L("拖动标题可移开面板。拖动选中的框体调整位置，按方向键微调。按住 Alt 可自由移动。"),"tutorial")
     tutorial:SetWidth(64) tutorial:SetHeight(64)
     tutorial:SetPoint("TOPLEFT",t,"TOPLEFT",-20,20)
     tutorial:SetHitRectInsets(20,20,20,20)
@@ -4725,8 +4734,8 @@ function E:BuildManager()
     self.listToggle=link("所有框体",105,function() E:Panel("list") end)
     self.previewButton=link("隐藏编辑工具",128,function() E:Preview(true) end)
     self.expand=link("展开主窗",130,function() E.expanded=true E:Refresh() end)
-    self.back=DFUI.CreateActionButton(t,220,"撤销所有变更",function() if E.selected and not E.expanded then E:Undo() else E:RevertMoves() end end,28)
-    self.saveButton=DFUI.CreateActionButton(t,220,"保存并退出",function() E:Commit() end,28)
+    self.back=DFUI.CreateActionButton(t,220,DFUI.L("撤销所有变更"),function() if E.selected and not E.expanded then E:Undo() else E:RevertMoves() end end,28)
+    self.saveButton=DFUI.CreateActionButton(t,220,DFUI.L("保存并退出"),function() E:Commit() end,28)
     self.gridCheck=self:CheckBox(t,"显示网格",20,85,130,function() E:SetGrid(not E.grid:IsShown()) end)
     self.snapCheck=self:CheckBox(t,"贴附到界面元素上",20,120,230,function() E:ToggleSnap() end)
     self.advancedCheck=self:CheckBox(t,"高级选项",255,120,230,function()
@@ -4776,6 +4785,7 @@ function E:BuildManager()
         local size=tonumber(string.sub(v,1,2))
         E:ChooseRaid(size,true)
     end)
+    self.raidSize.choiceLabel=DFUI.L
     skin.Button(self.raidSize,false)
     if not self.raidSize.dfMenuArrow then skin.MenuArrow(self.raidSize) end
     self.previewLabel=I:Text(t,"模拟成员不可选中",255,55,225,"note",nil,"RIGHT")
@@ -4812,8 +4822,8 @@ function E:Manager()
         show(self.expand,16,15,90)
         show(self.previewButton,108,15,106)
         show(self.back,216,15,64) show(self.saveButton,282,15,112)
-        self.back:SetLabel("撤销")
-        self.saveButton:SetLabel(I.settingsOrigin and "保存并退出" or "保存")
+        self.back:SetLabel(DFUI.L("撤销"))
+        self.saveButton:SetLabel(I.settingsOrigin and DFUI.L("保存并退出") or DFUI.L("保存"))
         self:PlaceManager()
         return
     end
@@ -4853,7 +4863,7 @@ function E:Manager()
     snapArea(self.choices[4],120)
     show(self.raidSize,377,195)
     local count=(team and self.raid or self.lastRaidSize or 20).." 人"
-    self.raidSize.selectedValue=count self.raidSize.text:SetText(count)
+    self.raidSize.selectedValue=count self.raidSize.text:SetText(DFUI.L(count))
     if available(self,4) then self.raidSize:Enable() else self.raidSize:Disable() end
     if self.paused then
         show(self.resumeMoves,250,49) show(self.dropMoves,398,49)
@@ -4878,8 +4888,8 @@ function E:Manager()
     show(self.previewButton,286,y+3,128)
     show(self.back,15,y+41,220) show(self.saveButton,275,y+41,220)
     -- Fit both captions after restoring the full button widths.
-    self.back:SetLabel("撤销所有变更")
-    self.saveButton:SetLabel(I.settingsOrigin and "保存并退出" or "保存")
+    self.back:SetLabel(DFUI.L("撤销所有变更"))
+    self.saveButton:SetLabel(I.settingsOrigin and DFUI.L("保存并退出") or DFUI.L("保存"))
     self.tools:SetHeight(y+85)
     self:PlaceManager()
 end
@@ -4911,17 +4921,17 @@ function E:Controls(a,y)
         local row=E.pick[k]
         row.action=fn
         local w=math.floor(217/table.getn(options))
-        E.labels[k]:SetText(label) show(E.labels[k],16,y+6)
+        E.labels[k]:SetText(DFUI.L(label)) show(E.labels[k],16,y+6)
         for j,v in ipairs(options) do
             local b=row[j]
-            show(b,103+(j-1)*w,y,w-4) b.text:SetText(v)
+            show(b,103+(j-1)*w,y,w-4) E:OptionText(b,v)
             DFUI.tools.ButtonRole(b,"subTab",j==index)
             I:Tint(b,j==index and I.goldTint or I.blueTint,j==index and .22 or .04)
         end
         y=y+33
     end
     local function hint(text)
-        E.summary:SetText(text) show(E.summary,16,y+2)
+        E.summary:SetText(DFUI.L(text)) show(E.summary,16,y+2)
         y=y+27
     end
     local def={}
@@ -4930,7 +4940,7 @@ function E:Controls(a,y)
         local count=h and a.grid or 7-a.grid
         line("排列方向",{"横向","纵向"},h and 1 or 2,function(i) E:BarGrid(i==1 and count or 7-count) end)
         line(h and "行数" or "列数",h and {"1 行","2 行","3 行"} or {"1 列","2 列","3 列"},count,function(i) E:BarGrid(h and i or 7-i) end)
-        hint("共 12 个按钮，每"..(h and "行" or "列").." "..12/count.." 个")
+        hint(string.format(h and DFUI.L("共 12 个按钮，每行 %d 个") or DFUI.L("共 12 个按钮，每列 %d 个"),12/count))
     elseif a.party and self.single then
         line("选择队友",{"1","2","3","4"},a.party,function(i) E:Select(E.byId["PartyMemberFrame"..i]) end)
         if self.prefs.Mini.partyFrameScale then
@@ -4967,7 +4977,7 @@ function E:Controls(a,y)
                 E:TeamStep("flow",flows[math.mod(flow-1,4)+1+4*(i-1)])
             end)
             if not db.compact and not party then
-                line(h and "每行人数" or "每列人数",{"-",db.rows.." 人","+"},2,function(i)
+                line(h and "每行人数" or "每列人数",{"-",db.rows..DFUI.L(" 人"),"+"},2,function(i)
                     E:TeamStep("rows",math.min(40,math.max(5,db.rows+5*(i-2))))
                 end)
             end
@@ -4982,7 +4992,7 @@ function E:Controls(a,y)
                 line("空间不足",why=="屏幕边缘" and {"预览调整"} or {"预览调整","保留重叠"},nil,function(i)
                     if i==1 then E:FitTeam() else a.keep=why E:Refresh() end
                 end)
-                hint(why=="屏幕边缘" and "框体超出画面，请调整位置或大小。" or "挡住了"..why.."。可试排或保留原位置。")
+                hint(why=="屏幕边缘" and "框体超出画面，请调整位置或大小。" or string.format(DFUI.L("挡住了%s。可试排或保留原位置。"),DFUI.L(why)))
             elseif db.compact then hint("紧凑模式固定高度 12、容量 40，隐藏资源条。")
             else hint(party and "自己和四位队友，宠物单独排列。" or "预览不改变团队编组。") end
         end
@@ -4994,14 +5004,14 @@ function E:TeamTools(a,row,hint)
     hint("更多设置",db.compact and "紧凑模式下高度与容量固定，隐藏资源条。" or "仅调整所选框体，不改变团队编组。")
     local function change(k,v) E:TeamStep(k,v) E:Refresh() end
     local function toggle(k,label)
-        row(label.." · "..(db[k] and "开" or "关"),function() change(k,not db[k]) end)
+        row(DFUI.L(label).." · "..(db[k] and DFUI.L("开") or DFUI.L("关")),function() change(k,not db[k]) end)
     end
     row(db.flow,function(d)
         for i,v in ipairs(flows) do
             if v==db.flow then change("flow",flows[math.mod(i+7+d,8)+1]) return end
         end
     end,true)
-    row("整体大小 "..math.floor(db.scale*100+.5).."%",function(d)
+    row(DFUI.L("整体大小").." "..math.floor(db.scale*100+.5).."%",function(d)
         change("scale",math.min(200,math.max(50,math.floor(db.scale*100+.5)+5*d)))
     end,true)
     toggle("smartCenter","按满团居中")
@@ -5011,7 +5021,7 @@ function E:TeamTools(a,row,hint)
         local key=db.combineGroups and "sortBy" or "groupSortBy"
         local sorts=DFUI.defaults.Raid[key][3]
         local count=table.getn(sorts)
-        row(DFUI.defaults.Raid[key][7].." · "..db[key],function(d)
+        row(DFUI.L(DFUI.defaults.Raid[key][7]).." · "..DFUI.L(db[key]),function(d)
             for i,v in ipairs(sorts) do
                 if v==db[key] then change(key,sorts[math.mod(i-1+d+count,count)+1]) return end
             end
@@ -5067,7 +5077,7 @@ function E:ResetOptions(a)
         local b=v.a
         if b==a or party and (b.party or b.id=="DFUIPartyGrid") then
             if self.meta.locks[b.id] or self.meta.links[b.id] or self.meta.group[b.id] then
-                I:Say("请先解除"..b.name.."的锁定或跟随。") return
+                I:Say(string.format(DFUI.L("请先解除%s的锁定或跟随。"),DFUI.L(b.name))) return
             end
         end
     end

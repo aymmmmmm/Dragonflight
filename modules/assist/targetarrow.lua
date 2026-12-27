@@ -62,9 +62,7 @@ end
 function DFUI.Assist.GetTargetArrowStyleLabel()
     local s = DFUI.Assist.TargetArrowStyles[DFUI.Assist.GetTargetArrowStyleIndex()]
     if not s then return "" end
-    local loc = GetLocale()
-    if loc == "zhCN" or loc == "zhTW" then return s.zh end
-    return s.en
+    return DFUI.L(s.zh)
 end
 
 -- 重贴所有现存箭头的纹理（切换样式后调用）

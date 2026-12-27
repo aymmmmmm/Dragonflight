@@ -185,7 +185,7 @@ end
 
 function T:List(snap)
     if not snap then return end
-    if snap.count==0 then GameTooltip:AddLine("暂无可用的装备信息，无法计算平均物品等级。",1,.82,0,1) end
+    if snap.count==0 then GameTooltip:AddLine(DFUI.L("暂无可用的装备信息，无法计算平均物品等级。"),1,.82,0,1) end
     for i=1,19 do
         local s=snap[i]
         if s and s.name and i~=4 and i~=19 then
@@ -193,9 +193,9 @@ function T:List(snap)
             if s.quality==3 or s.quality==4 then
                 r,g,b=r+(1-r)*.48,g+(1-g)*.48,b+(1-b)*.48
             end
-            GameTooltip:AddDoubleLine(s.name,tostring(s.level or "未知"),r,g,b,1,.83,.42)
+            GameTooltip:AddDoubleLine(s.name,tostring(s.level or DFUI.L("未知")),r,g,b,1,.83,.42)
             if s.effect then
-                GameTooltip:AddLine("    "..(s.stone and "宝石  " or "附魔  ")..s.effect,.4,1,.4)
+                GameTooltip:AddLine("    "..(s.stone and DFUI.L("宝石  ") or DFUI.L("附魔  "))..s.effect,.4,1,.4)
             end
         end
     end
@@ -226,7 +226,7 @@ function T:Bind(paper,inspect)
         f:SetFrameLevel(paper:GetFrameLevel()+4)
         f:SetScript("OnEnter",function()
             GameTooltip:SetOwner(f,"ANCHOR_RIGHT")
-            GameTooltip:SetText("已穿戴装备",1,.82,0)
+            GameTooltip:SetText(DFUI.L("已穿戴装备"),1,.82,0)
             T:List(f.snap)
         end)
         f:SetScript("OnLeave",function() GameTooltip:Hide() end)

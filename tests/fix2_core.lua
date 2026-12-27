@@ -442,7 +442,7 @@ case("7 恢复备份的确认文字写明备份时间",function()
     local f=N.dialog
     local button
     for _,b in ipairs(widgets) do
-        if b.parent==f and type(b.text)=="table" and b.text.GetText and b.text:GetText()=="恢复备份" then button=b end
+        if b.parent==f and type(b.text)=="table" and b.text.GetText and b.text:GetText()==DFUI.L("恢复备份") then button=b end
     end
     assert(button,"没有恢复备份按钮")
     fire(button,"OnClick")
@@ -452,7 +452,8 @@ case("7 恢复备份的确认文字写明备份时间",function()
     N.state.backupAt=nil
     f:Refresh()
     fire(button,"OnClick")
-    assert(string.find(f.status:GetText(),"时间未记录",1,true),"旧备份的确认文字："..f.status:GetText())
+    assert(string.find(f.status:GetText(),DFUI.L("恢复到首次迁移或导入之前的设置（备份时间未记录）并重载"),1,true),
+        "旧备份的确认文字："..f.status:GetText())
     fire(button,"OnClick")
     equal(reloads,1,"再次点击后重载")
 end)

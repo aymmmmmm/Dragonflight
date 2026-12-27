@@ -88,6 +88,7 @@ def main():
     out = args.out.resolve()
     out.mkdir(parents=True)
     with tempfile.TemporaryDirectory(prefix="dfui-panels-") as tmp:
+        print("Isolated root:", tmp, flush=True)
         addon = Path(tmp) / "Interface" / "AddOns" / "Dragonflight"
         files = snapshot(addon)
         stock = Path(tmp) / "FrameXML"

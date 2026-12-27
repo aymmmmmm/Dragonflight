@@ -293,7 +293,7 @@ end)
 case("3 商城函数不存在时点击捐赠奖励",function()
     local button
     for _,f in ipairs(frames) do
-        if f.kind=="Button" and rawget(f,"text") and f.text:GetText()=="捐赠奖励" then button=f end
+        if f.kind=="Button" and rawget(f,"text") and f.text:GetText()==DFUI.L("捐赠奖励") then button=f end
     end
     assert(button,"找不到捐赠奖励按钮")
     ShopFrame_Toggle=nil

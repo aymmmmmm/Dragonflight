@@ -119,7 +119,7 @@ local function find(condition)
     error("widget not found")
 end
 local function button(label)
-    return find(function(f) return f.kind=="Button" and type(f.text)=="table" and f.text.text==label end)
+    return find(function(f) return f.kind=="Button" and type(f.text)=="table" and f.text.text==DFUI.L(label) end)
 end
 local function click(f)
     this=f
@@ -250,10 +250,29 @@ do
     style.Count(v)
     assert(v.size==12 and v.flags=="OUTLINE" and v.shadow[1]==0 and v.shadow[2]==0)
     v:SetFont(style.face,11,"OUTLINE")
-    style.RaidName(v,"星辰法师","离线",60)
-    assert(v.text=="|cffb3b3b3离线|r 星…" and DFUI.MeasureWidth("离线 星…",v)<=60)
+    local offline=DFUI.L("离线")
+    local compact={frFR="H. L.",esES="Desc.",ruRU="Вне",koKR="오프"}
+    local function checkOffline(width,status,visible)
+        style.RaidName(v,"星辰法师","离线",width)
+        local suffix=visible~="" and (" "..visible) or ""
+        assert(v.text=="|cffb3b3b3"..status.."|r"..suffix,v.text)
+        assert(DFUI.MeasureWidth(status..suffix,v)<=width,v.text)
+    end
+    local expected={zhCN="星…",zhTW="星…",frFR="星…",esES="星…",koKR="星…"}
+    checkOffline(60,compact[locale] or offline,expected[locale] or "星")
+    checkOffline(160,offline,"星辰法师")
+    -- 恰好能显示名字首字时保留全称。分行显示不需要为名字留白。
+    local fit=DFUI.MeasureWidth(offline.." 星",v)
+    checkOffline(fit,offline,"星")
+    assert(style.RaidStatus("离线",v,fit)==offline)
+    if locale=="frFR" or locale=="koKR" then
+        assert(style.RaidStatus("离线",v,60)==offline)
+    end
+    local shortest=(locale=="zhCN" or locale=="zhTW") and offline or DFUI.L("断线")
+    checkOffline(DFUI.MeasureWidth(shortest,v),shortest,"")
     style.RaidName(v,"星辰法师","死亡",60)
-    assert(v.text=="死亡 星…")
+    if locale=="zhCN" then assert(v.text=="死亡 星…")
+    elseif locale=="enUS" then assert(string.find(v.text,"Dead ",1,true)==1 and DFUI.MeasureWidth(v.text,v)<=60) end
     style.RaidName(v,"星辰法师",nil,60)
     assert(v.text=="星辰法师")
     for _,name in ipairs({"星辰","별빛","Étoile","Алексей","Celine"}) do
@@ -459,11 +478,11 @@ DFUI.gui.Settings:EnsureSettingsTab(4)
 for k in pairs(DFUI.modules) do
     if not string.find(string.upper(k),"^GUI%-") then
         local cb=assert(controls[k],k)
-        assert(cb.label:GetText()~=k,k)
+        assert(cb.label:GetText()==DFUI.L(DFUI.gui.moduleLabels[k]) and DFUI.gui.moduleLabels[k]~=k,k)
         assert(-cb.parent.y-cb.y+20<=B.scrollChildren[4]:GetHeight(),k)
     end
 end
-assert(controls.GuildRegistrar.label:GetText()=="公会注册员")
+assert(controls.GuildRegistrar.label:GetText()==DFUI.L("公会注册员"))
 local toggle=button("全选/取消全部面板皮肤")
 click(toggle)
 click(toggle)
@@ -531,7 +550,7 @@ function methods:GetParent() return self.parent end
 function methods:GetVerticalScroll() return self.offset or 0 end
 function methods:SetVerticalScroll(y) self.offset=y end
 run("Addons")
-local addonTitle=find(function(f) return f.parent==DFUI.addonFrame and f.text=="插件管理" end)
+local addonTitle=find(function(f) return f.parent==DFUI.addonFrame and f.text==DFUI.L("插件管理") end)
 assert(addonTitle.y==-11 and addonTitle.size==16 and addonTitle.shadow[2]==-1)
 assert(DFUI.addonFrame.titleBand and DFUI.addonFrame.dfSettingsRoot)
 local function check(id) return find(function(f) return f.kind=="CheckButton" and f.id==id end) end
@@ -541,9 +560,9 @@ cb:SetChecked(false)
 click(cb)
 assert(requested==-1)
 cb.parent.parent:GetScript("OnEvent")()
-local reload=find(function(f) return f.parent==DFUI.addonFrame and f.kind=="Button" and type(f.text)=="table" and f.text.text=="重载界面" end)
+local reload=find(function(f) return f.parent==DFUI.addonFrame and f.kind=="Button" and type(f.text)=="table" and f.text.text==DFUI.L("重载界面") end)
 assert(not cb:GetChecked() and not reload.disabled)
-assert(find(function(f) return f.parent==cb.parent and f.text=="重载后禁用" end))
+assert(find(function(f) return f.parent==cb.parent and f.text==DFUI.L("重载后禁用") end))
 check(2):SetChecked(true)
 click(check(2))
 cb.parent.parent:GetScript("OnEvent")()
@@ -553,7 +572,7 @@ click(cb)
 check(2):SetChecked(false)
 click(check(2))
 assert(reload.disabled)
-assert(find(function(f) return f.parent==cb.parent and f.text=="已启用，尚未加载" end))
+assert(find(function(f) return f.parent==cb.parent and f.text==DFUI.L("已启用，尚未加载") end))
 log("PASS: pending add-on state survives refresh and load-on-demand is enabled")
 do
     local scroll=cb.parent.parent.parent
@@ -561,10 +580,10 @@ do
     assert(not bar:IsShown() and scroll.height==16*25 and cb.dfCheck)
     assert(reload.dfPanelState=="-disabled")
     local function header(value)
-        return find(function(f) return f.parent==DFUI.addonFrame and f.text==value end)
+        return find(function(f) return f.parent==DFUI.addonFrame and f.y==-46 and f.text==DFUI.L(value) end)
     end
     assert(header("插件").x==scroll.x+cb.width+cb.label.x)
-    local status=find(function(f) return f.parent==cb.parent and f.text=="已启用，尚未加载" end)
+    local status=find(function(f) return f.parent==cb.parent and f.text==DFUI.L("已启用，尚未加载") end)
     assert(header("状态").x==scroll.x+status.x and status.x+status:GetStringWidth()<=scroll.width)
     addonCount=42
     DFUI.addonFrame:GetScript("OnShow")()
@@ -595,7 +614,7 @@ local plan={name="Test",legacy={},rows={{label="自定义颜色测试",group=1,s
     current={.3,.3,.3},value={.8,.8,.8},selectable=true,id=12}}}
 N:ShowMigration(plan)
 local f=N.dialog
-checkTitle(find(function(o) return o.parent==f and type(o.text)=="string" and string.find(o.text,"迁移与恢复",1,true) end),21)
+checkTitle(find(function(o) return o.parent==f and type(o.text)=="string" and string.find(o.text,DFUI.L("迁移与恢复"),1,true) end),21)
 log("PASS: scaled panel and group titles, font switching, addon and migration dialogs")
 local hover=find(function(o) return o.parent==f and o.x==356 and o:GetScript("OnEnter") end)
 this=hover

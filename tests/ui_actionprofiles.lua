@@ -22,7 +22,7 @@ function CreateFrame(kind,name,parent)
 end
 local function click(w) fire(w,"OnClick","LeftButton") end
 local function find(s)
-    for _,w in ipairs(frames) do if w.label and w.label.content==s then return w end end
+    for _,w in ipairs(frames) do if w.label and w.label.content==DFUI.L(s) then return w end end
     error("no button "..s)
 end
 function UnitAffectingCombat() end
@@ -55,7 +55,7 @@ local first,cb,option,manage
 for _, w in ipairs(frames) do
     if w.index==1 and w.dfMenuArrow then first=w end
     if not w.index and w.dfMenuArrow then manage=w end
-    if w.label and w.label.content=="切换天赋成功后自动加载动作条" then cb=w end
+    if w.label and w.label.content==DFUI.L("切换天赋成功后自动加载动作条") then cb=w end
 end
 assert(first and first.parent:IsShown() and cb)
 assert(manage.point[4]+manage.w==15+first.point[4]+first.w)

@@ -29,7 +29,7 @@ DFUI:NewMod("Help", 5, function()
 
     local title = customBg:CreateFontString(nil, "OVERLAY")
     DFUI.StylePanelTitle(customBg, title)
-    title:SetText("帮助")
+    title:SetText(DFUI.L("帮助"))
 
     local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(HelpFrame) end)
     closeButton:SetPoint("TOPRIGHT", customBg, "TOPRIGHT", 0, -1)

@@ -71,7 +71,7 @@ local function edit()
     assert(E.tools:GetWidth()==510 and E.layoutRegion:GetWidth()==220)
     assert(E.layoutRegion:GetHeight()==50 and E.layoutRegion.x==20 and E.layoutRegion.y==-35)
     assert(E.back.x==15 and E.saveButton.x==275 and E.saveButton:GetWidth()==220)
-    assert(E.back.label:GetText()=="撤销所有变更")
+    assert(E.back.label:GetText()==DFUI.L("撤销所有变更"))
     assert(E.optionsBorder:IsShown() and E.optionsBorder:GetWidth()==502 and E.optionsBorder:GetHeight()==E.tools:GetHeight()-215)
     assert(E.tools:GetHeight()+E.saveButton.y-E.saveButton:GetHeight()==16)
     local last={}
@@ -91,8 +91,8 @@ do
         n=n+1
         assert(b:GetWidth()==187 and b:GetHeight()==20 and -b.y+20<=W.rail:GetHeight())
     end
-    assert(n==18 and W.objectTitle:GetText()=="首页" and table.getn(W.dashboard.links)==8)
-    for i,target in ipairs({"玩家","姓名板","团队","施法条","拾取与投骰","配置窗口","动作条","背包"}) do
+    assert(n==18 and W.objectTitle:GetText()==DFUI.Presets.L("首页") and table.getn(W.dashboard.links)==10)
+    for i,target in ipairs({"玩家","姓名板","团队","施法条","拾取与投骰","配置窗口","动作条","背包","聊天","辅助功能"}) do
         click(W.dashboard.links[i])
         assert(W.objectButtons[target] or W.folders[target])
         assert(W.current.name==target or target=="姓名板" and W.current.name=="完整姓名板",target)
@@ -210,7 +210,7 @@ log("07 编辑模式",E.tools:GetWidth())
 keys("ESCAPE") settings(true)
 DFUI.Interaction=nil
 click(W.editor) settings(true)
-assert(string.find(W.notice:GetText(),"未加载",1,true))
+assert(string.find(W.notice:GetText(),DFUI.L("编辑与绑定模块未加载，请重启游戏后重试。"),1,true))
 DFUI.Interaction=I
 edit()
 E:Select(assert(E.byId.PlayerFrame))
@@ -447,7 +447,7 @@ base:OpenConfig() settings(true)
 edit()
 assert(player:GetLeft()==px and E.resumeMoves:IsShown() and E.dropMoves:IsShown())
 click(E.layoutButton)
-assert(E.actions[1].btn.text:GetText()=="继续战斗前的调整")
+assert(E.actions[1].btn.text:GetText()==DFUI.L("继续战斗前的调整"))
 click(E.actions[1].btn)
 assert(not E.paused and player:GetLeft()==moved)
 keys("ESCAPE")

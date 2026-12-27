@@ -117,8 +117,8 @@ do
     call(help,"OnClick")
     call(I.root,"OnKeyDown","ESCAPE")
     assert(I.mode==E and not DFUI.tools.CloseHelp(help),"first Escape must only close help")
-    assert(E.tools.dfHeading:GetText()=="HUD编辑模式" and E.saveButton.label:GetText()=="保存并退出")
-    assert(E.choices[1].label:GetText()=="目标和焦点" and E.choices[6].label:GetText()=="增益效果和负面效果")
+    assert(E.tools.dfHeading:GetText()==DFUI.L("HUD编辑模式") and E.saveButton.label:GetText()==DFUI.L("保存并退出"))
+    assert(E.choices[1].label:GetText()==DFUI.L("目标和焦点") and E.choices[6].label:GetText()==DFUI.L("增益效果和负面效果"))
     -- The metal edge occupies pixels 16..49 in a 128px tile. A control
     -- under this strip is clipped in the client even if its text fits.
     local corner=E.tools.border.corners.tl
@@ -176,7 +176,7 @@ assert(not E.list:IsShown() and I.mode==E)
 E:Select(E.boxes[player].item)
 assert(not E.managerHelp:IsShown())
 assert(E.tools:GetWidth()==416 and E.tools:GetHeight()==58 and E.expand:IsShown() and not E.gridSlider:IsShown())
-assert(E.saveButton.label:GetText()=="保存" and E.boxes[player].selection:IsVisible())
+assert(E.saveButton.label:GetText()==DFUI.L("保存") and E.boxes[player].selection:IsVisible())
 assert(not E.gridCheck:IsShown() and not E.snapCheck:IsShown() and E.position:IsShown())
 assert(E.expand.x+E.expand:GetWidth()<=E.previewButton.x)
 assert(E.previewButton.x+E.previewButton:GetWidth()<=E.back.x)
@@ -185,7 +185,7 @@ do
     local setLabel=E.back.SetLabel
     local measured
     E.back.SetLabel=function(btn,text,size)
-        if text=="撤销所有变更" then measured=btn:GetWidth() end
+        if text==DFUI.L("撤销所有变更") then measured=btn:GetWidth() end
         return setLabel(btn,text,size)
     end
     call(E.expand,"OnClick")
@@ -194,7 +194,7 @@ do
 end
 assert(E.managerHelp:IsVisible())
 assert(E.selected.f==player and E.gridSlider:IsShown() and E.snapCheck.areaGlow:GetWidth()==230)
-assert(E.saveButton.label:GetText()=="保存")
+assert(E.saveButton.label:GetText()==DFUI.L("保存"))
 log("PASS: edit manager, non-overlapping compact controls, grid steps and groups")
 call(E.propsToggle,"OnClick") call(E.propsClose,"OnClick")
 assert(not E.props:IsShown() and E.quick:IsShown())
@@ -214,7 +214,7 @@ log("PASS: five red close controls, default preview, grid and snap preferences a
 call(E.listToggle,"OnClick")
 assert(E.list:IsShown() and not E.props:IsShown())
 call(E.rows[2],"OnEnter")
-assert(E.hovered.f==target and not E.selected and string.find(E.status:GetText(),"目标框体",1,true))
+assert(E.hovered.f==target and not E.selected and string.find(E.status:GetText(),DFUI.L("目标框体"),1,true))
 call(E.rows[2],"OnClick")
 assert(E.selected.f==target and not E.list:IsShown() and not E.hovered)
 call(E.propsToggle,"OnClick")
@@ -348,7 +348,7 @@ do
         local slider=E.sliders[1]
         assert(a.scale and a.scale[2]==pair[2] and slider:IsShown() and slider.def[1]=="zoom")
         assert(slider.def[3]==70 and slider.def[4]==130)
-        assert(slider.def[2]=="框体尺寸" and E.resetOne.text:GetText()=="撤销变更")
+        assert(slider.def[2]=="框体尺寸" and E.resetOne.text:GetText()==DFUI.L("撤销变更"))
         local before=a.value
         E:Zoom(1)
         assert(a.value>before and DFUI.tempDB.Mini[pair[2]]==before)
@@ -358,7 +358,7 @@ do
     end
     do
         local labels=E.boxes[tot].example.labels
-        assert(labels[1]:GetText()=="目标的目标" and labels[1]:GetWidth()>labels[2]:GetWidth()*1.2)
+        assert(labels[1]:GetText()==DFUI.L("目标的目标") and labels[1]:GetWidth()>labels[2]:GetWidth()*1.2)
         local a=E.byId.QuestTimerFrame
         assert(a.box:GetHeight()==18 and timer:GetHeight()==40)
         local oldTimers=GetQuestTimers
@@ -945,11 +945,11 @@ do
         E:PreviewChoice(6)
         assert(meter.box.placeholder:IsShown() and hidden.box.placeholder:IsShown())
         E:Hover(meter)
-        assert(meter.box.placeholder:GetText()==meter.name.." · 示例" and not E.tip:IsShown())
+        assert(meter.box.placeholder:GetText()==DFUI.L(meter.name).." · "..DFUI.L("示例") and not E.tip:IsShown())
         E:Hover(nil)
         E.meta.locks[meter.id]=true
         E:Hover(meter)
-        assert(meter.box.placeholder:GetText()=="示例" and E.tip:IsShown() and E.status:GetText()==meter.name.." · 已锁定")
+        assert(meter.box.placeholder:GetText()==DFUI.L("示例") and E.tip:IsShown() and E.status:GetText()==DFUI.L(meter.name).." · "..DFUI.L("已锁定"))
         E.meta.locks[meter.id]=nil
         E:Hover(nil)
         log("PASS single hover title for empty meter")
@@ -1166,14 +1166,14 @@ do
 end
 assert(B.current.button==a1 and not B.preview and not B.clear.disabled)
 do
-    assert(B.help:IsShown() and B.hint=="分页与姿态共用此键" and string.find(B.help.body,"更换技能"))
+    assert(B.help:IsShown() and B.hint==DFUI.L("分页与姿态共用此键") and B.help.body==DFUI.L("主动作条的其他分页和姿态也会使用这个按键。更换技能后，按键仍留在这一格。"))
     local prior=ToggleGameMenu
     call(B.help,"OnClick")
     assert(ToggleGameMenu~=prior and B.pending.ACTIONBUTTON1[1]=="1")
     call(I.root,"OnKeyDown","ESCAPE")
     assert(ToggleGameMenu==prior and I.mode==B and B.current.button==a1 and writes==0)
 end
-assert(string.find(B.scopeText:GetText(),"等待按键",1,true))
+assert(string.find(B.scopeText:GetText(),DFUI.L("等待按键"),1,true))
 call(B.rows[2],"OnEnter")
 call(I.root,"OnKeyDown","Z")
 assert(B.current.button==a1 and B.preview.button==a2 and B.pending.ACTIONBUTTON1[1]=="1")

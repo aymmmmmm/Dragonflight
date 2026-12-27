@@ -40,13 +40,13 @@ DFUI:NewMod("Addons", 1, function()
         item.checkbox:SetChecked(enabled)
         local loaded = IsAddOnLoaded(i)
         if pending ~= nil then
-            item.status:SetText(enabled and "重载后启用" or "重载后禁用")
+            item.status:SetText(DFUI.L(enabled and "重载后启用" or "重载后禁用"))
             item.status:SetTextColor(1, .6, .2)
         elseif loaded then
-            item.status:SetText(enabled and "已加载" or "已禁用，仍在运行")
+            item.status:SetText(DFUI.L(enabled and "已加载" or "已禁用，仍在运行"))
             item.status:SetTextColor(.4, 1, .4)
         else
-            item.status:SetText(enabled and "已启用，尚未加载" or "已禁用")
+            item.status:SetText(DFUI.L(enabled and "已启用，尚未加载" or "已禁用"))
             item.status:SetTextColor(.78, .74, .65)
         end
         local font = DFUI.tools.GUIFont()
@@ -75,7 +75,7 @@ DFUI:NewMod("Addons", 1, function()
         local font=DFUI.tools.GUIFont()
         local status=columns[4]
         for _,key in ipairs({"已启用，尚未加载","已禁用，仍在运行","重载后启用","重载后禁用","已加载","已禁用"}) do
-            status.width=math.max(status.width,math.ceil(DFUI.MeasureWidth(key,font,11,"")))
+            status.width=math.max(status.width,math.ceil(DFUI.MeasureWidth(DFUI.L(key),font,11,"")))
         end
         self.WIDTH=status.x+status.width
         frame:SetWidth(self.WIDTH+56)
@@ -96,7 +96,7 @@ DFUI:NewMod("Addons", 1, function()
         closeBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -2)
         closeBtn:SetScript("OnClick", function() frame:Hide() end)
 
-        local reloadWidth=math.max(110,math.ceil(DFUI.MeasureWidth("重载界面",font,10,""))+12)
+        local reloadWidth=math.max(110,math.ceil(DFUI.MeasureWidth(DFUI.L("重载界面"),font,10,""))+12)
         self.reloadBtn = DFUI.tools.CreateButton(frame, "重载界面", reloadWidth, 25, true, gold)
         skin.Button(self.reloadBtn, true, true)
         self.reloadBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 9)
@@ -178,8 +178,8 @@ DFUI:NewMod("Addons", 1, function()
                     hover:Show()
                     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
                     GameTooltip:SetText(displayTitle)
-                    GameTooltip:AddLine("作者：" .. author)
-                    GameTooltip:AddLine("版本：" .. version)
+                    GameTooltip:AddLine(DFUI.L("作者：") .. author)
+                    GameTooltip:AddLine(DFUI.L("版本：") .. version)
                     GameTooltip:Show()
                 end
                 local function leave() hover:Hide() GameTooltip:Hide() end

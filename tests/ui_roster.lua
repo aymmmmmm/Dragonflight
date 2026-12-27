@@ -131,7 +131,7 @@ do
         open()
         assert(f:GetAlpha()==0 and not f:IsMouseEnabled(),"transparent party frame accepts mouse")
         assert(pet:GetAlpha()==0 and not pet:IsMouseEnabled() and DFUI.editorHidesParty)
-        assert(string.find(E.previewLabel:GetText(),"模拟成员",1,true))
+        assert(E.previewLabel:GetText()==DFUI.L("模拟成员不可选中"))
         local box=E.byId.DFUIRaidFrame.box
         local a=E.byId.DFUIRaidFrame
         db.dragon=true

@@ -893,8 +893,8 @@ do
     function GameTooltip:AddLine(text) table.insert(lines,text) end
     function GameTooltip:AddDoubleLine(name,level) table.insert(lines,name.." "..level) end
     DFUI.ItemInfo:List({{name="A",level=76,effect="十字军"},{name="B",effect="+6 智力",stone=true}})
-    assert(lines[1]=="A 76" and lines[2]=="    附魔  十字军")
-    assert(lines[3]=="B 未知" and lines[4]=="    宝石  +6 智力")
+    assert(lines[1]=="A 76" and lines[2]=="    "..DFUI.L("附魔  ").."十字军")
+    assert(lines[3]=="B "..DFUI.L("未知") and lines[4]=="    "..DFUI.L("宝石  ").."+6 智力")
     GameTooltip.AddLine,GameTooltip.AddDoubleLine=left,right
     DFUI:TriggerCallback("Character_showItemLevel_changed",false)
     assert(not head.dfEffectEdge:IsShown() and not head.dfEffect:IsShown() and head.qualityBorder:IsShown())
@@ -1074,7 +1074,7 @@ do
         assert(string.find(bar.dfGlow.texture,"recipe\\row-hover.tga",1,true))
         assert(bar.dfMax:IsShown() and SkillRankFrame2SkillRank.red==1 and bar.dfIcon.texture=="MiningIcon")
         assert(SkillRankFrame2SkillRank.width==109 and SkillRankFrame2SkillName.width==119)
-        assert(text.content=="300 / 300" and analysis.fields.limit.content==(GetLocale()=="zhCN" and "已练满" or "Max"))
+        assert(text.content=="300 / 300" and analysis.fields.limit.content==DFUI.L("已练满"))
         do
             local rowBinds,detailBinds=bar.dfIcon.bindCount,SkillDetailStatusBar.dfIcon.bindCount
             local bannerBinds=child.dfScene.bindCount
@@ -1111,8 +1111,8 @@ do
         assert(analysis.same.content=="4.0%" and analysis.higher.content=="7.0%")
         assert(analysis.note:IsVisible() and analysis.note.spacing==(GetLocale()=="zhCN" and 8 or 5))
         assert(analysis.same.width==82 and analysis.higher.width==82)
-        assert(analysis.help:IsVisible() and string.find(analysis.help.body,GetLocale()=="zhCN" and "总命中" or "Total hit",1,true))
-        assert(not string.find(analysis.note.content,GetLocale()=="zhCN" and "总命中" or "Total hit",1,true))
+        assert(analysis.help:IsVisible() and analysis.help.body==DFUI.L("这是使用该武器所需的总命中加成。双持普通攻击另算。"))
+        assert(analysis.note.content==DFUI.L("双持普攻另算"))
         analysis.note.measured=38
         SkillFrame_UpdateSkills()
         assert(SkillDetailDescriptionText.y==analysis.note.y-38-12)
@@ -1128,10 +1128,10 @@ do
         SkillFrame_UpdateSkills()
         assert(analysis.grid:IsVisible() and analysis.higher:IsVisible() and bar.sr==.46)
         assert(analysis.same.content=="1.40%" and analysis.higher.content=="2.00%" and string.find(analysis.note.content,"50"))
-        assert(string.find(analysis.help.body,GetLocale()=="zhCN" and "角色属性" or "character stats",1,true))
+        assert(analysis.help.body==DFUI.L("按当前总防御估算同级与高三级敌人的基础被暴击几率。正面普攻的实际暴击和碾压几率见角色属性。"))
         assert(analysis.fields.effective.content==390 and not string.find(text.content,"/"))
         assert(string.find(text.content,"+70",1,true) and not analysis.fields.progress:IsVisible())
-        assert(analysis.fields.effectiveLabel.content==(GetLocale()=="zhCN" and "总防御" or "Total defense"))
+        assert(analysis.fields.effectiveLabel.content==DFUI.L("总防御"))
         local value,maxRank=137,225
         skillName="烹饪"
         function GetSkillLineInfo(index)
@@ -1270,7 +1270,7 @@ do
         event=nil
         assert(bar.dfIcon.texture=="RetributionIcon" and SkillDetailStatusBar.dfIcon.texture=="RetributionIcon")
         assert(bar.sa==0 and SkillDetailStatusBar.sa==0 and not fill:IsShown() and not bar.dfMax:IsShown())
-        assert(text.content==(GetLocale()=="zhCN" and "已学会" or "Learned"))
+        assert(text.content==DFUI.L("已学会"))
         assert(child.dfLearned:IsVisible() and child.dfRelated:IsVisible() and not child.dfCooking:IsShown())
         assert(text.anchor=="LEFT" and text.x==33 and text.green==1)
         assert(not bar.dfShine:IsShown() and not bar.dfTrough:IsShown())
@@ -1306,7 +1306,7 @@ do
     native.selection=0
     SkillFrame_UpdateSkills()
     assert(not SkillDetailCostText:IsShown() and detail.scroll==0)
-    local prompt=find(function(w) return w.content=="选择一项技能查看详情" or w.content=="Select a skill to view details" end)
+    local prompt=find(function(w) return w.content==DFUI.L("选择一项技能查看详情") end)
     assert(prompt:IsShown())
     native.selection=2
     SkillFrame_UpdateSkills()
@@ -1499,24 +1499,25 @@ do
     b:SetValue(8240)
     b.standingText="尊敬"
     ReputationFrame_Update()
-    assert(dialog.dfRemaining.content==(GetLocale()=="zhCN" and "3,760 点" or "3,760"))
+    local suffix=(GetLocale()=="zhCN" or GetLocale()=="zhTW") and DFUI.L(" 点") or ""
+    assert(dialog.dfRemaining.content=="3,760"..suffix)
     assert(dialog.dfScene:IsShown() and dialog.dfIcon.width==32 and dialog.dfIconBorder.dfGlint:IsShown())
     assert(dialog.dfIconBorder:IsShown() and b.dfIconBorder:IsShown() and dialog.dfRank.content=="尊敬")
     assert(dialog.dfProgress.content=="8,240 / 12,000" and ReputationBar1FactionStanding.content=="尊敬" and dialog.dfPercent.content=="69%")
-    assert(dialog.dfNextLabel.content==(GetLocale()=="zhCN" and "距崇敬还差" or "To 崇敬"))
-    assert(dialog.dfTrack.label.content==(GetLocale()=="zhCN" and "追踪声望" or "Track"))
+    assert(dialog.dfNextLabel.content==string.format(DFUI.L("距%s还差"),"崇敬"))
+    assert(dialog.dfTrack.label.content==DFUI.L("追踪声望"))
     function GetFactionInfo() return "达纳苏斯","联盟城市",5,3000,9000,8145 end
     function b:GetMinMaxValues() return 0,6000 end
     b:SetValue(5145)
     b.standingText="友善"
     ReputationFrame_Update()
     assert(dialog.dfProgress.content=="5,145 / 6,000" and ReputationBar1FactionStanding.content=="友善" and dialog.dfPercent.content=="86%")
-    assert(dialog.dfRemaining.content==(GetLocale()=="zhCN" and "855 点" or "855"))
+    assert(dialog.dfRemaining.content=="855"..suffix)
     function GetFactionInfo() return "暴风城","",6,9000,21000,19625 end
     ReputationFrame_Update()
     assert(dialog.dfPercent.content=="89%" and dialog.dfProgress.content=="10,625 / 12,000")
     assert(math.abs(meter.dfFill.width-191*10625/12000)<.001 and meter.dfShine.width==meter.dfFill.width)
-    assert(dialog.dfRemaining.content==(GetLocale()=="zhCN" and "1,375 点" or "1,375"))
+    assert(dialog.dfRemaining.content=="1,375"..suffix)
     function GetFactionInfo() return "暴风城","",6,9000,21000,9000 end
     ReputationFrame_Update()
     assert(not meter.dfShine:IsShown() and not meter.dfFill:IsShown() and meter.dfTrough:IsShown())
@@ -1568,7 +1569,7 @@ do
     assert(ReputationListScrollFrame.offset==10 and dialog.dfBody.content=="Long description")
     assert(b.sr==.263 and b.sg==.506 and b.sb==.373 and not b.dfSelected:IsShown())
     call(dialog.dfTrack,"OnClick")
-    assert(watched==1 and dialog.dfTrack.label.content==(GetLocale()=="zhCN" and "取消追踪" or "Untrack"))
+    assert(watched==1 and dialog.dfTrack.label.content==DFUI.L("取消追踪"))
     call(dialog.dfTrack,"OnClick")
     assert(watched==0)
     local sc=dialog.dfBody.parent.parent
@@ -1649,15 +1650,15 @@ do
     kick:Hide()
     call(ArenaFrame,"OnEvent","TW_ARENA")
     local label=find(function(w) return w.relativeTo==kick and w.anchor=="RIGHT" end)
-    assert(string.find(ArenaFrameDetailsFrameTitle.content,"Eagles") and label.content==(GetLocale()=="zhCN" and "队长" or "Leader"))
+    assert(string.find(ArenaFrameDetailsFrameTitle.content,"Eagles") and label.content==DFUI.L("队长"))
     captain:Hide()
     kick:Show()
     call(ArenaFrame,"OnEvent","TW_ARENA")
-    assert(label.content==(GetLocale()=="zhCN" and "移除" or "Remove") and kick:GetScript("OnClick")==nativeRotate)
+    assert(label.content==DFUI.L("移除") and kick:GetScript("OnClick")==nativeRotate)
     kick:Hide()
     call(ArenaFrame,"OnEvent","TW_ARENA")
     assert(label.content=="")
-    assert(string.find(ArenaFrameTeam3Text.content,"5v5") and string.find(ArenaFrameTeam3Text.content,GetLocale()=="zhCN" and "未加入" or "No team"))
+    assert(string.find(ArenaFrameTeam3Text.content,"5v5") and string.find(ArenaFrameTeam3Text.content,DFUI.L("未加入战队"),1,true))
     event,arg2="ADDON_LOADED",nil
     assert(ArenaFrameTeam2:GetScript("OnClick")==nativeRotate and ArenaFrameTeam2Top.texture==ArenaFrameTeam2Background.texture)
     assert(string.find(ArenaFrameTeam2Top.texture,"doll-pvp-elements.tga",1,true))
@@ -2562,7 +2563,7 @@ assert(nextTitle.valueText.fontFlags=="" and nextTitle.valueText.shadowX==1 and 
 assert(not PaperDollFrameTitlesDropdown:IsVisible() and current.selection:IsShown() and not nextTitle.selection:IsShown())
 assert(current.check:IsShown() and current.check.relativeTo==current.valueText)
 call(nextTitle,"OnEnter")
-assert(nextTitle.valueText.content=="可切换" and not nextTitle.check:IsShown())
+assert(nextTitle.valueText.content==DFUI.L("可切换") and not nextTitle.check:IsShown())
 call(nextTitle,"OnLeave")
 assert(nextTitle.valueText.content=="")
 call(current,"OnClick","LeftButton")
@@ -2604,7 +2605,7 @@ do
     E.db.sets={}
     E.onChanged()
     update()
-    local empty=find(function(w) return w.heading and w.heading.content=="尚未保存套装" end)
+    local empty=find(function(w) return w.heading and w.heading.content==DFUI.L("尚未保存套装") end)
     assert(empty:IsVisible() and empty.parent==list and not note:IsShown())
     assert(button("穿戴").dfDisabled and button("保存").dfDisabled and not button("+ 新建套装").dfDisabled)
     assert(not list.topShadow:IsShown() and not list.bottomShadow:IsShown())
@@ -2637,12 +2638,12 @@ do
     assert(not watch:GetScript("OnUpdate"))
     E.job={}
     E.onChanged()
-    assert(not empty:IsVisible() and note:IsVisible() and note.content=="正在换装…")
+    assert(not empty:IsVisible() and note:IsVisible() and note.content==DFUI.L("正在换装…"))
     E.job=nil
     bags,worn[1]=priorBags,head
     E.onChanged()
     update()
-    assert(empty:IsVisible() and not note:IsShown() and empty.heading.content=="尚未保存套装")
+    assert(empty:IsVisible() and not note:IsShown() and empty.heading.content==DFUI.L("尚未保存套装"))
     click("属性")
     assert(not empty:IsVisible())
     E.db.sets,E.db.lastID=sets,id
@@ -2927,18 +2928,18 @@ worn[1],bags[1]=bags[1],nil
 call(setRow(third),"OnClick","LeftButton")
 assert(setRow(third).data.lost==1 and button("穿戴").dfDisabled)
 do
-    local missing=find(function(w) return w.warning and w.warning.heading=="无法穿戴" end)
-    assert(missing.warning:IsVisible() and string.find(missing.content,"缺少 1 件"))
-    assert(missing.help:IsVisible() and string.find(missing.help.body,"双击穿戴"))
+    local missing=find(function(w) return w.warning and w.warning.heading==DFUI.L("无法穿戴") end)
+    assert(missing.warning:IsVisible() and string.find(missing.content,string.format(DFUI.L("缺少 %d 件，无法穿戴"),1),1,true))
+    assert(missing.help:IsVisible() and missing.help.body==DFUI.L("按住 Alt 悬停装备槽可临时展开，点击槽旁箭头可固定展开。单击选中套装，双击穿戴，右键编辑名称和图标。在展开列表中忽略或恢复部位，点击保存更新套装内容，拖到动作条可创建或复用角色宏。"))
 end
-assert(setRow(third).nameText.green==DFUI.Typography.style.rowMain.selected[2] and setRow(third).valueText.content=="缺少 1 件")
+assert(setRow(third).nameText.green==DFUI.Typography.style.rowMain.selected[2] and setRow(third).valueText.content==string.format(DFUI.L("缺少 %d 件"),1))
 assert(setRow(third).valueText.green==.4 and not setRow(third).check:IsShown())
 bags[1]=key(1)
 event="BAG_UPDATE" call(pane,"OnEvent",0) update()
 assert(not button("穿戴").dfDisabled)
 assert(setRow(third).valueText.green==DFUI.Typography.style.rowSub.color[2] and setRow(third).valueText.red==DFUI.Typography.style.rowSub.color[1])
 do
-    local status=find(function(w) return w.warning and w.help and w.help.heading=="装备管理器" end)
+    local status=find(function(w) return w.warning and w.help and w.help.heading==DFUI.L("装备管理器") end)
     assert(not status.warning:IsVisible() and status.content=="")
 end
 click("穿戴")

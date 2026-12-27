@@ -1,3 +1,4 @@
+local L=DFUI.L
 DFUI:NewDefaults("Gui-prof", {
     enabled = {true},
 })
@@ -10,7 +11,7 @@ DFUI:NewMod("Gui-prof", 4, function()
 
     local Base = DFUI.gui.Base
     if not Base or not Base.scrollChildren or not Base.scrollChildren[3] then
-        DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 无法打开档案页，请在「诊断」中查看加载错误。")
+        DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("[DFUI] 无法打开档案页，请在「诊断」中查看加载错误。"))
         return
     end
     local panel = Base.scrollChildren[3]
@@ -64,7 +65,7 @@ DFUI:NewMod("Gui-prof", 4, function()
     function Setup:BuildLeft()
         if not self.ui.leftBuilt then
             -- 大标题
-            self.grid:AddElement(2, 1, DFUI.tools.CreateCategoryHeader(nil, "同账号快速切换"))
+            self.grid:AddElement(2, 1, DFUI.tools.CreateCategoryHeader(nil, DFUI.L("同账号快速切换")))
 
             -- 容器
             self.ui.leftFrame = CreateFrame("Frame", nil, panel)
@@ -73,8 +74,8 @@ DFUI:NewMod("Gui-prof", 4, function()
             self.grid:AddElement(2, 2, self.ui.leftFrame)
 
             -- 小标题
-            self.grid:AddElement(1, 3, DFUI.tools.CreateCategoryHeader(nil, "档案名", nil, 100))
-            self.grid:AddElement(3, 3, DFUI.tools.CreateCategoryHeader(nil, "操作", nil, 100))
+            self.grid:AddElement(1, 3, DFUI.tools.CreateCategoryHeader(nil, DFUI.L("档案名"), nil, 100))
+            self.grid:AddElement(3, 3, DFUI.tools.CreateCategoryHeader(nil, DFUI.L("操作"), nil, 100))
 
             -- 金色装饰线
             T.GradientLine(self.ui.leftFrame, "TOP", 35)
@@ -117,10 +118,10 @@ DFUI:NewMod("Gui-prof", 4, function()
             if not ok then Setup:ShowWarning(err) return end
             ReloadUI()
         end
-        local prompt="新建并切换到「"..name.."」，重载界面？\n包含完整布局、姓名板及统计窗口。\n开启自动卖灰、修理、拾取和攻击。原档案保留。"
+        local prompt=L("新建并切换档案").." · "..name.." · "..L("重载界面").."?\n"..L("包含完整布局、姓名板及统计窗口。自动操作默认关闭。原档案保留。")
         if Base.workspace then Base.workspace:Ask(nil,prompt,accept) return end
         StaticPopupDialogs.DFUI_PROFILE_ACTION={
-            text="%s",button1="确认并重载",button2=CANCEL or "取消",
+            text="%s",button1=L("确认并重载"),button2=CANCEL or L("取消"),
             timeout=0,whileDead=1,hideOnEscape=1,OnAccept=accept,OnCancel=function() if pending==plan then pending=nil end end,
         }
         StaticPopup_Show("DFUI_PROFILE_ACTION",prompt)
@@ -146,6 +147,8 @@ DFUI:NewMod("Gui-prof", 4, function()
                 sourceState=DFUI_TweaksMigration[name], fallbackState=DFUI_TweaksMigration.Default,
                 undo=DFUI_CUR_PROFILE.__profileBackup, import=DFUI_CUR_PROFILE.__importBackup,
                 layout=DFUI:ProfileLayout(target),
+                presets=DFUI_CUR_PROFILE.__presets and DFUI_CUR_PROFILE.__presets[target],
+                actions=DFUI_CUR_PROFILE.__localActions,
             })
         end
         local plan = snapshot()
@@ -172,12 +175,17 @@ DFUI:NewMod("Gui-prof", 4, function()
                 if DFUI_NameplateMigration then DFUI_NameplateMigration[target]=clone(restore.plate) end
                 -- 旧版恢复点没有编辑器附加设置，此时保留现有内容。
                 if restore.hasLayout then DFUI:SetProfileLayout(target, restore.layout) end
+                if restore.presets then
+                    DFUI_CUR_PROFILE.__presets=DFUI_CUR_PROFILE.__presets or {}
+                    DFUI_CUR_PROFILE.__presets[target]=clone(restore.presets)
+                end
                 DFUI_CUR_PROFILE.__profileBackup = nil
             else
                 local before = target == cur and DFUI:ProfileSnapshot() or clone(DFUI_PROFILES[target])
                 if not before then return false end
                 local backup = {name=target, data=before, saved=plan.target, state=clone(DFUI_TweaksMigration[target])}
                 backup.plate=plan.plate
+                backup.presets=plan.presets
                 backup.hasLayout, backup.layout = true, plan.layout
                 if action == "delete" then
                     backup.deleted = true
@@ -210,7 +218,7 @@ DFUI:NewMod("Gui-prof", 4, function()
             if pending ~= plan or committing then return end
             pending = nil
             if not Equal(plan, snapshot()) then
-                DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 档案、布局或恢复点已变化，请重新预览。")
+                DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("[DFUI] 档案、布局或恢复点已变化，请重新预览。"))
                 return
             end
             -- Save and switch replace tables. Keep the original references until
@@ -229,10 +237,12 @@ DFUI:NewMod("Gui-prof", 4, function()
                 DFUI_TweaksMigration[target], DFUI_TweaksMigration.Default = targetState, fallbackState
                 if DFUI_NameplateMigration then DFUI_NameplateMigration[target]=plan.plate end
                 DFUI:SetProfileLayout(target, plan.layout)
+                if DFUI_CUR_PROFILE.__presets then DFUI_CUR_PROFILE.__presets[target]=plan.presets end
+                DFUI_CUR_PROFILE.__localActions=plan.actions
                 DFUI.Tweaks.state = oldState
                 DFUI_CUR_PROFILE[char] = plan.selected
                 DFUI_CUR_PROFILE.__profileBackup, DFUI_CUR_PROFILE.__importBackup = restore, import
-                DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 档案操作未完成，原设置已保留。")
+                DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("[DFUI] 档案操作未完成，原设置已保留。"))
                 return
             end
             if runtime ~= DFUI.tempDB and DFUI.Assist and DFUI.Assist.OnProfileChanged then
@@ -242,20 +252,20 @@ DFUI:NewMod("Gui-prof", 4, function()
         end
 
         local prompt
-        if action == "copy" then prompt = "用「"..name.."」覆盖「"..cur.."」"
-        elseif action == "reset" then prompt = "将「"..cur.."」重置为默认值"
+        if action == "copy" then prompt = string.format(L("用「%s」覆盖「%s」"),name,cur)
+        elseif action == "reset" then prompt = string.format(L("将「%s」重置为默认值"),cur)
         elseif action == "delete" then
-            prompt = "删除「"..name.."」"..(name == cur and "并切回 Default" or "")
+            prompt = L("删除").." "..name..(name == cur and " "..L("并切回").." Default" or "")
         elseif restore then
             if restore.deleted and DFUI_PROFILES[target] then
-                DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 同名档案已存在，无法恢复。")
+                DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("[DFUI] 同名档案已存在，无法恢复。"))
                 return
             end
             if not restore.deleted and restore.name ~= cur then
-                Setup:ShowWarning("请先切换至「"..restore.name.."」再恢复")
+                Setup:ShowWarning(string.format(L("请先切换至「%s」再恢复"),restore.name))
                 return
             end
-            prompt = (restore.deleted and "恢复已删除的档案" or "用上次操作前的备份覆盖").."「"..restore.name.."」"
+            prompt = L(restore.deleted and "恢复已删除的档案" or "用上次操作前的备份覆盖").." "..restore.name
         else return end
         local hint = action == "restore" and "恢复后会清除此恢复点。" or "本角色仅保留最近一次操作前的恢复点。"
         local data = plan.source
@@ -278,20 +288,20 @@ DFUI:NewMod("Gui-prof", 4, function()
         local positions = data._FramePos or {}
         if action == "copy" and not next(positions) then positions = DFUI.defaultFramePos or {} end
         for _ in pairs(positions) do frames = frames + 1 end
-        local summary = (removing and "移除 " or "变更 ") .. changes .. " 项设置，布局 " .. frames .. " 项"
+        local summary = L(removing and "移除" or "变更").." "..changes.." · "..L("布局").." "..frames
         pending = plan
         if Base.workspace then
-            Base.workspace:Ask(nil,prompt.."？\n"..summary.."\n账号共享，"..hint,confirm)
+            Base.workspace:Ask(nil,prompt.."?\n"..summary.."\n"..L("账号共享").." · "..L(hint),confirm)
             return
         end
         StaticPopupDialogs.DFUI_PROFILE_ACTION = {
-            text = "%s", button1 = "确认并重载", button2 = CANCEL or "取消",
+            text = "%s", button1 = L("确认并重载"), button2 = CANCEL or L("取消"),
             timeout = 0, whileDead = 1, hideOnEscape = 1,
             OnAccept = confirm,
             OnCancel = function() if pending == plan then pending = nil end end,
         }
-        StaticPopup_Show("DFUI_PROFILE_ACTION", prompt.."？\n"..summary.."\n账号共享，"
-            ..(target == cur and "影响当前角色。" or "当前档不变。").."\n"..hint)
+        StaticPopup_Show("DFUI_PROFILE_ACTION", prompt.."?\n"..summary.."\n"..L("账号共享").." · "
+            ..L(target == cur and "影响当前角色。" or "当前档不变。").."\n"..L(hint))
     end
 
     function Setup:BuildProfileList()
@@ -312,7 +322,7 @@ DFUI:NewMod("Gui-prof", 4, function()
             self.ui.curText = DFUI.tools.CreateFont(panel, self.TEXT_SIZE, "", DFUI.Typography.green, "LEFT")
             self.grid:AddElement(1, 5, self.ui.curText)
         end
-        self.ui.curText:SetText("当前:  |cff80ff80" .. curProf .. "|r")
+        self.ui.curText:SetText(DFUI.L("当前").."  |cff80ff80" .. curProf .. "|r")
 
         -- 排序
         local sortedProfiles = {}
@@ -330,7 +340,8 @@ DFUI:NewMod("Gui-prof", 4, function()
         local line = 7
         for _, name in ipairs(sortedProfiles) do
             -- 档案名
-            local text = DFUI.tools.CreateFont(panel, self.TEXT_SIZE, name, nil, "LEFT")
+            local text = DFUI.tools.CreateFont(panel, self.TEXT_SIZE, "", nil, "LEFT")
+            text:SetText(name)
             self.grid:AddElement(1, line, text)
             table.insert(self.ui.texts, text)
 
@@ -443,7 +454,7 @@ DFUI:NewMod("Gui-prof", 4, function()
     function Setup:BuildRight()
         if not self.ui.rightBuilt then
             -- 大标题
-            self.grid:AddElement(5, 1, DFUI.tools.CreateCategoryHeader(nil, "配置共享"))
+            self.grid:AddElement(5, 1, DFUI.tools.CreateCategoryHeader(nil, DFUI.L("配置共享")))
 
             -- 容器
             self.ui.rightFrame = CreateFrame("Frame", nil, panel)
@@ -455,8 +466,8 @@ DFUI:NewMod("Gui-prof", 4, function()
             T.GradientLine(self.ui.rightFrame, "TOP", 35)
             T.GradientLine(self.ui.rightFrame, "TOP", -5)
 
-            self.ui.shareHelp=T.HelpButton(self.ui.rightFrame,"配置共享",
-                "导出后复制代码，在其他角色或账号粘贴，选择导入方式并预览。完整姓名板样式按角色保存。仅保留最近一次导入前的备份。")
+            self.ui.shareHelp=T.HelpButton(self.ui.rightFrame,L("配置共享"),
+                L("导出后复制代码，在其他角色或账号粘贴，选择导入方式并预览。完整姓名板样式按角色保存。仅保留最近一次导入前的备份。"))
             self.ui.shareHelp:SetPoint("CENTER",self.ui.rightFrame,"TOP",80,20)
 
             -- 导出按钮
@@ -508,7 +519,7 @@ DFUI:NewMod("Gui-prof", 4, function()
             self.ui.warner:SetPoint("BOTTOM", self.ui.leftFrame, "BOTTOM", 0, -60)
         end
         self.ui.warner:SetTextColor(color[1], color[2], color[3])
-        self.ui.warner:SetText(msg)
+        self.ui.warner:SetText(DFUI.L(msg))
         self.ui.warner:Show()
         self:RestartWarnerPulse()
     end
@@ -562,7 +573,7 @@ DFUI:NewMod("Gui-prof", 4, function()
             source, err, info = DFUI:DeserializeProfile(plan.text)
             if not source then return nil, err end
             if not info.verified then
-                return nil, "仅预览，识别 " .. info.keys .. " 项。旧版配置代码无法校验，请在原客户端重新导出。"
+                return nil, string.format(L("仅预览，识别 %d 项。旧版配置代码无法校验，请在原客户端重新导出。"),info.keys)
             end
             -- 旧版快照只交给已有的原生迁移预览，绝不直接修改第三方插件。
             local snap = source["Gui-shag"] and source["Gui-shag"].shaguSnapshot
@@ -611,8 +622,8 @@ DFUI:NewMod("Gui-prof", 4, function()
             if not plan.data._FramePos[key] then frames = frames + 1 end
         end
         local mode = undo and "恢复上次导入前" or (plan.replace and "整档替换" or "合并")
-        plan.summary = mode .. " · " .. name .. "    改动 " .. changed .. "    重置 " .. reset .. "    布局 " .. frames
-            .. "\n跳过 " .. info.skipped .. "    修正 " .. info.repaired .. "    字体回退 " .. info.fonts .. (plan.migration and "    下一步核对迁移" or "")
+        plan.summary = L(mode).." · "..name.."    "..L("已更改").." "..changed.."    "..L("重置").." "..reset.."    "..L("布局").." "..frames
+            .. "\n"..L("跳过").." "..info.skipped.."    "..L("修正").." "..info.repaired.."    "..L("字体回退").." "..info.fonts..(plan.migration and "    "..L("下一步核对迁移") or "")
         return plan
     end
 
@@ -772,10 +783,10 @@ DFUI:NewMod("Gui-prof", 4, function()
         local function resetPreview()
             dialog.preview = nil
             status:SetText("")
-            submit.text:SetText("预览导入")
-            undo.text:SetText("恢复备份")
-            mode.text:SetText(dialog.replace and "整档替换" or "合并到当前")
-            sync.text:SetText(dialog.sync and "迁移旧选项" or "跳过旧选项")
+            submit.text:SetText(DFUI.L("预览导入"))
+            undo.text:SetText(DFUI.L("恢复备份"))
+            mode.text:SetText(dialog.replace and DFUI.L("整档替换") or DFUI.L("合并到当前"))
+            sync.text:SetText(dialog.sync and DFUI.L("迁移旧选项") or DFUI.L("跳过旧选项"))
         end
         dialog.resetPreview = resetPreview
         dialog.resetSheet=resetPreview
@@ -790,6 +801,13 @@ DFUI:NewMod("Gui-prof", 4, function()
         mode:SetScript("OnClick", function() dialog.replace = not dialog.replace resetPreview() end)
         sync:SetScript("OnClick", function() dialog.sync = not dialog.sync resetPreview() end)
         local function confirm(restore)
+            local code=editBox:GetText() or ""
+            if not restore and string.find(code,"^%s*DFUI2#") and DFUI.Presets then
+                closeShare()
+                DFUI.Presets:Open("import")
+                if DFUI.Presets.step=="import" then DFUI.Presets:ReviewCode(code) end
+                return
+            end
             local plan, err = PrepareImport(dialog, restore)
             local previous = dialog.preview
             resetPreview()
@@ -803,12 +821,12 @@ DFUI:NewMod("Gui-prof", 4, function()
                 dialog.preview = plan
                 status:SetTextColor(unpack(DFUI.Typography.blue))
                 status:SetText(plan.summary)
-                if restore then undo.text:SetText("确认恢复")
-                else submit.text:SetText(plan.migration and "核对迁移选项" or "确认导入并重载") end
+                if restore then undo.text:SetText(DFUI.L("确认恢复"))
+                else submit.text:SetText(plan.migration and DFUI.L("核对迁移选项") or DFUI.L("确认导入并重载")) end
                 return
             end
             status:SetTextColor(1, .4, .4)
-            status:SetText(err)
+            status:SetText(DFUI.L(err))
         end
         submit:SetScript("OnClick", function() confirm(false) end)
         undo:SetScript("OnClick", function() confirm(true) end)
@@ -830,14 +848,14 @@ DFUI:NewMod("Gui-prof", 4, function()
             return
         end
 
-        dialog.title:SetText("导出配置: " .. curProf)
-        dialog.hint:SetText("按 Ctrl+A 全选，按 Ctrl+C 复制，再粘贴到其他角色的导入框。")
+        dialog.title:SetText(DFUI.L("导出配置").." · " .. curProf)
+        dialog.hint:SetText(DFUI.L("按 Ctrl+A 全选，按 Ctrl+C 复制，再粘贴到其他角色的导入框。"))
         dialog.importBtn:Hide()
         dialog.modeBtn:Hide()
         dialog.syncBtn:Hide()
         dialog.undoBtn:Hide()
         dialog.status:SetTextColor(.4, 1, .4)
-        dialog.status:SetText("共 " .. string.len(exported) .. " 字符")
+        dialog.status:SetText(string.len(exported).." "..L("字符"))
         dialog.editBox:SetText(exported)
         if Base.workspace then Base.workspace:ShowSheet(dialog) else dialog:Show() end
         dialog.editBox:SetFocus()
@@ -848,8 +866,8 @@ DFUI:NewMod("Gui-prof", 4, function()
         CreateShareDialog()
         local dialog = self.ui.shareDialog
 
-        dialog.title:SetText("导入配置")
-        dialog.hint:SetText("粘贴后选择模式并预览。确认后重载，仅保留最近一次导入前的备份。")
+        dialog.title:SetText(DFUI.L("导入配置"))
+        dialog.hint:SetText(DFUI.L("粘贴后选择模式并预览。确认后重载，仅保留最近一次导入前的备份。"))
         dialog.replace, dialog.sync = false, false
         dialog.resetPreview()
         dialog.modeBtn:Show()

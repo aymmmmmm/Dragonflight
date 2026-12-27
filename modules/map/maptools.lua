@@ -76,8 +76,8 @@ local function makeWaypoints(host, button, bar)
     stopPing()
     local function refresh()
         if armed then glow:Show() else glow:Hide() end
-        bar.status:SetText(armed and "点击地图空白处标点，右键取消" or
-            (p and DFUI.TruncateToWidth("标点 · "..location(),bar.centerWidth or 380,bar.status) or ""))
+        bar.status:SetText(armed and DFUI.L("点击地图空白处标点，右键取消") or
+            (p and DFUI.TruncateToWidth(DFUI.L("标点").." · "..location(),bar.centerWidth or 380,bar.status) or ""))
         bar.placing=armed
         bar:UpdateCenter()
         locate:SetEnabledDF(p~=nil)
@@ -104,7 +104,7 @@ local function makeWaypoints(host, button, bar)
             pin:SetScript("OnUpdate",animate)
         end
     end
-    locate=S.Button(host,84,"查看标点",function()
+    locate=S.Button(host,84,DFUI.L("查看标点"),function()
         if not p then return end
         armed=false
         locating=true
@@ -117,14 +117,14 @@ local function makeWaypoints(host, button, bar)
     end)
     host.locatePin=locate
     HookScript(locate,"OnEnter",function()
-        DFUI.tools.ShowPanelTip(locate,"ANCHOR_LEFT","查看标点",p and location() or "尚未标点")
+        DFUI.tools.ShowPanelTip(locate,"ANCHOR_LEFT",DFUI.L("查看标点"),p and location() or DFUI.L("尚未标点"))
     end)
     HookScript(locate,"OnLeave",DFUI.tools.LeavePanelTip)
     local function tip()
-        DFUI.tools.ShowPanelTip(toggle,"ANCHOR_LEFT","地图标点",p and location() or "尚未标点",
-            "左键选择位置，或按 Ctrl / Alt 左键点击地图空白处。",
-            p and "Shift + 左键将坐标填入聊天框，右键清除标点。",
-            p and DFUI.tempDB.Map.trackWaypoint and (p.paused and "左键点击地图上的标点恢复导航。" or "左键点击地图上的标点暂停导航。"))
+        DFUI.tools.ShowPanelTip(toggle,"ANCHOR_LEFT",DFUI.L("地图标点"),p and location() or DFUI.L("尚未标点"),
+            DFUI.L("左键选择位置，或按 Ctrl / Alt 左键点击地图空白处。"),
+            p and DFUI.L("Shift + 左键将坐标填入聊天框，右键清除标点。"),
+            p and DFUI.tempDB.Map.trackWaypoint and (p.paused and DFUI.L("左键点击地图上的标点恢复导航。") or DFUI.L("左键点击地图上的标点暂停导航。")))
     end
     toggle:SetScript("OnEnter",tip)
     toggle:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
@@ -177,10 +177,10 @@ local function makeWaypoints(host, button, bar)
                 x,y=(x/scale-left)/w,(top-y/scale)/h
                 if x>=0 and x<=1 and y>=0 and y<=1 then
                     local name
-                    if c==0 then name="世界"
+                    if c==0 then name=DFUI.L("世界")
                     elseif z==0 then name=({GetMapContinents()})[c]
                     else name=({GetMapZones(c)})[z] end
-                    p={c=c,z=z,file=file,name=name or file or "地图",x=x,y=y}
+                    p={c=c,z=z,file=file,name=name or file or DFUI.L("地图"),x=x,y=y}
                     locating=false
                     stopPing()
                     db.mapWaypoint=p
@@ -497,12 +497,12 @@ local function makeSummary(map,bar,preview,leave)
                 local text,finished=goal.text,goal.done
                 if finished then done=done+1 end
                 local _,value=N:JournalProgress(text)
-                row(i+1,(finished and "已完成  " or "·  ")..text,finished,value,q,goal)
+                row(i+1,(finished and DFUI.L("已完成").."  " or "·  ")..text,finished,value,q,goal)
                 if count==1 then ratio=value end
             end
             local cleared=q.ready or (count>0 and done==count)
-            self.progress=q.failed and "失败" or cleared and "已完成" or ratio
-                or (count>0 and (done.."/"..count)) or "进行中"
+            self.progress=q.failed and DFUI.L("失败") or cleared and DFUI.L("已完成") or ratio
+                or (count>0 and (done.."/"..count)) or DFUI.L("进行中")
             if count==0 then
                 local objective
                 if not q.protected and GetQuestLogQuestText then
@@ -770,9 +770,9 @@ local function makeSwitcher(host,reset)
     local anchor=CreateFrame("Frame",nil,host)
     anchor:SetWidth(99) anchor:SetHeight(23)
     anchor:SetFrameLevel(host:GetFrameLevel()+5)
-    local toggle,cover,menu=S.Filter(anchor,99,"切换区域",420)
+    local toggle,cover,menu=S.Filter(anchor,99,DFUI.L("切换区域"),420)
     toggle:SetAllPoints(anchor)
-    toggle.label:SetText("切换区域")
+    toggle.label:SetText(DFUI.L("切换区域"))
     menu:ClearAllPoints()
     menu:SetPoint("TOP",toggle,"BOTTOM",0,-4)
     host.regionButton,host.regionMenu=toggle,cover
@@ -829,13 +829,13 @@ local function makeSwitcher(host,reset)
         local current=selected==GetCurrentMapContinent() and GetCurrentMapZone() or 0
         showPage(math.max(1,math.ceil((current or 0)/count)))
     end
-    back=DFUI.CreateActionButton(menu,74,"上一页",function() showPage(page-1) end,20)
+    back=DFUI.CreateActionButton(menu,74,DFUI.L("上一页"),function() showPage(page-1) end,20)
     back:SetPoint("BOTTOMLEFT",menu,"BOTTOMLEFT",12,12)
-    nextPage=DFUI.CreateActionButton(menu,74,"下一页",function() showPage(page+1) end,20)
+    nextPage=DFUI.CreateActionButton(menu,74,DFUI.L("下一页"),function() showPage(page+1) end,20)
     nextPage:SetPoint("BOTTOMRIGHT",menu,"BOTTOMRIGHT",-12,12)
     menu:EnableMouseWheel(true)
     menu:SetScript("OnMouseWheel",wheel)
-    local overview=DFUI.CreateActionButton(menu,88,"大陆全图",function()
+    local overview=DFUI.CreateActionButton(menu,88,DFUI.L("大陆全图"),function()
         cover:Hide()
         SetMapZoom(selected)
     end,20)
@@ -869,7 +869,7 @@ local function makeSwitcher(host,reset)
 end
 
 local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
-    local player=S.Button(host,84,"我的位置",function()
+    local player=S.Button(host,84,DFUI.L("我的位置"),function()
         reset()
         SetMapToCurrentZone()
         if WorldMapFrame_PingPlayerPosition then WorldMapFrame_PingPlayerPosition() end
@@ -968,9 +968,9 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         space=space-shift
         path:SetWidth(math.max(1,space))
         local level=c and c>0 and (z and z>0 and 3 or 2) or 1
-        local labels={"世界"}
-        if level>=2 then labels[2]=({GetMapContinents()})[c] or "大陆" end
-        if level==3 then labels[3]=({GetMapZones(c)})[z] or "区域" end
+        local labels={DFUI.L("世界")}
+        if level>=2 then labels[2]=({GetMapContinents()})[c] or DFUI.L("大陆") end
+        if level==3 then labels[3]=({GetMapZones(c)})[z] or DFUI.L("区域") end
         -- 先为当前地名留出全宽，再从近到远保留能完整显示的上级。
         local widths,first,used={},level,0
         for i=level,1,-1 do
@@ -1038,19 +1038,19 @@ local function makeLegend(menu,cover,options,reset,supported)
         end
         y=y+26
     end
-    entry("标点与导航")
-    entry("个人标点",ART.."waypoint.tga")
-    if DFUI.tempDB.Map.enabled then entry("小地图导航方向",ART.."navigation.tga") end
+    entry(DFUI.L("标点与导航"))
+    entry(DFUI.L("个人标点"),ART.."waypoint.tga")
+    if DFUI.tempDB.Map.enabled then entry(DFUI.L("小地图导航方向"),ART.."navigation.tga") end
     if N:Own(29) then
-        entry("队伍成员")
-        entry("小队成员",ART.."circleparty.tga",.25,.78,1)
-        entry("其他团队成员",ART.."circleraid.tga",.25,.78,1)
+        entry(DFUI.L("队伍成员"))
+        entry(DFUI.L("小队成员"),ART.."circleparty.tga",.25,.78,1)
+        entry(DFUI.L("其他团队成员"),ART.."circleraid.tga",.25,.78,1)
     end
-    entry("探索与任务")
-    entry("未探索区域","Interface\\WorldMap\\WorldMap-MagnifyingGlass")
+    entry(DFUI.L("探索与任务"))
+    entry(DFUI.L("未探索区域"),"Interface\\WorldMap\\WorldMap-MagnifyingGlass")
     if supported then
-        if N.MapQuestAreas and N.QuestAreaTile then entry("蓝色区域 · 任务刷新范围",ART.."quest-areas.tga") end
-        entry("任务目标高亮",ART.."quest-ping.tga",1,.82,.18)
+        if N.MapQuestAreas and N.QuestAreaTile then entry(DFUI.L("蓝色区域 · 任务刷新范围"),ART.."quest-areas.tga") end
+        entry(DFUI.L("任务目标高亮"),ART.."quest-ping.tga",1,.82,.18)
     end
     -- 标记是全图操作，和重置 DFUI 筛选分开。复用 pfQuest 的回调及其刷新队列。
     local markers
@@ -1070,9 +1070,9 @@ local function makeLegend(menu,cover,options,reset,supported)
             HookScript(b,"OnLeave",DFUI.tools.LeavePanelTip)
             HookScript(b,"OnHide",DFUI.tools.LeavePanelTip)
         end
-        marker("buttonClean","清空标记","LEFT","清空所有 pfQuest 任务标记")
+        marker("buttonClean",DFUI.L("清空标记"),"LEFT",DFUI.L("清空所有 pfQuest 任务标记"))
         DFUI.SetButtonRole(markers.buttonClean,"danger")
-        marker("buttonReset","重建标记","RIGHT","按当前追踪设置重建所有 pfQuest 任务标记")
+        marker("buttonReset",DFUI.L("重建标记"),"RIGHT",DFUI.L("按当前追踪设置重建所有 pfQuest 任务标记"))
     end
     local toggle
     local function flip(show)
@@ -1084,16 +1084,16 @@ local function makeLegend(menu,cover,options,reset,supported)
             reset:Hide()
             page:Show()
             menu:SetHeight(y+48)
-            toggle:SetLabel("返回筛选")
+            toggle:SetLabel(DFUI.L("返回筛选"))
         else
             page:Hide()
             for _,cb in ipairs(options) do cb:Show() end
             reset:Show()
             menu:SetHeight(54+26*table.getn(options)+(markers and 29 or 0))
-            toggle:SetLabel("地图图例")
+            toggle:SetLabel(DFUI.L("地图图例"))
         end
     end
-    toggle=DFUI.CreateActionButton(menu,80,"地图图例",function() flip(not page:IsShown()) end)
+    toggle=DFUI.CreateActionButton(menu,80,DFUI.L("地图图例"),function() flip(not page:IsShown()) end)
     toggle:SetPoint("BOTTOMLEFT",menu,"BOTTOMLEFT",11,10)
     cover.legendButton,cover.legend=toggle,page
     flip(false)
@@ -1102,7 +1102,7 @@ end
 
 function N:MapTools(host)
     local map,button=WorldMapFrame,WorldMapButton
-    local toggle,cover,menu=S.Filter(host,82,"筛选",188)
+    local toggle,cover,menu=S.Filter(host,82,DFUI.L("筛选"),188)
     local bar=self:MapFooter(host)
     goalBar=bar
     local pinButton,resetPin,refresh=makeWaypoints(host,button,bar)
@@ -1120,7 +1120,7 @@ function N:MapTools(host)
         return cb
     end
     -- 放在标题栏，避开第二行的地名、侧栏开关和 pfQuest 下拉菜单。
-    local reveal=mapCheck(host,"显示未探索区域",T.style.check.size)
+    local reveal=mapCheck(host,DFUI.L("显示未探索区域"),T.style.check.size)
     host.revealToggle=reveal
     reveal:SetWidth(18) reveal:SetHeight(18)
     reveal:SetFrameLevel(host:GetFrameLevel()+9)
@@ -1143,9 +1143,9 @@ function N:MapTools(host)
     end
     reveal:SetScript("OnClick",toggleReveal)
     reveal:SetScript("OnEnter",function()
-        DFUI.tools.ShowPanelTip(reveal,"ANCHOR_BOTTOM","显示未探索区域",
-            "预览区域地图的未探索地形，不改变角色探索进度。",
-            N:MapRevealControl() and "当前由 ShaguTweaks-extras 控制。" or "点击可随时恢复探索迷雾。")
+        DFUI.tools.ShowPanelTip(reveal,"ANCHOR_BOTTOM",DFUI.L("显示未探索区域"),
+            DFUI.L("预览区域地图的未探索地形，不改变角色探索进度。"),
+            N:MapRevealControl() and DFUI.L("当前由 ShaguTweaks-extras 控制。") or DFUI.L("点击可随时恢复探索迷雾。"))
     end)
     reveal:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
     reveal:SetScript("OnHide",DFUI.tools.LeavePanelTip)
@@ -1188,26 +1188,26 @@ function N:MapTools(host)
         return cb
     end
     if self:Own(10) then
-        add("coordinates","地图坐标")
-        add("cursorCoords","显示光标坐标","coordinates",true)
-        add("playerCoords","显示玩家坐标","coordinates",true)
-        add("wholeCoords","坐标取整","coordinates",true)
+        add("coordinates",DFUI.L("地图坐标"))
+        add("cursorCoords",DFUI.L("显示光标坐标"),"coordinates",true)
+        add("playerCoords",DFUI.L("显示玩家坐标"),"coordinates",true)
+        add("wholeCoords",DFUI.L("坐标取整"),"coordinates",true)
     end
-    if DFUI.tempDB.Map.enabled then add("trackWaypoint","小地图追踪标点",nil,nil,"Map") end
-    if self:Own(29) then add("memberColors","队友职业色") end
-    revealOption=add("reveal","显示未探索区域")
-    markerOption=add("markers","探索点提示","reveal")
+    if DFUI.tempDB.Map.enabled then add("trackWaypoint",DFUI.L("小地图追踪标点"),nil,nil,"Map") end
+    if self:Own(29) then add("memberColors",DFUI.L("队友职业色")) end
+    revealOption=add("reveal",DFUI.L("显示未探索区域"))
+    markerOption=add("markers",DFUI.L("探索点提示"),"reveal")
     bar.syncReveal()
-    add("questSummary","任务摘要与进度",nil,true)
+    add("questSummary",DFUI.L("任务摘要与进度"),nil,true)
     if supported then
-        if journal and journal.areas then add("questAreas","任务区域显示",nil,true) end
-        add("questPulse","任务目标高亮",nil,true)
-        add("questLevel","高亮时显示任务等级","questPulse",true)
-        add("questDifficulty","按任务难度着色",nil,true)
+        if journal and journal.areas then add("questAreas",DFUI.L("任务区域显示"),nil,true) end
+        add("questPulse",DFUI.L("任务目标高亮"),nil,true)
+        add("questLevel",DFUI.L("高亮时显示任务等级"),"questPulse",true)
+        add("questDifficulty",DFUI.L("按任务难度着色"),nil,true)
     end
-    add("terrainZoom","滚轮放大地形",nil,true)
-    if DFUI.tempDB.WorldMap.windowed then add("mapFade","移动时淡出地图",nil,true) end
-    local reset=DFUI.CreateActionButton(menu,80,"重置筛选",function()
+    add("terrainZoom",DFUI.L("滚轮放大地形"),nil,true)
+    if DFUI.tempDB.WorldMap.windowed then add("mapFade",DFUI.L("移动时淡出地图"),nil,true) end
+    local reset=DFUI.CreateActionButton(menu,80,DFUI.L("重置筛选"),function()
         for _,cb in ipairs(options) do
             local value=DFUI.defaults[cb.module][cb.key][1]
             if not delegated(cb) and DFUI.tempDB[cb.module][cb.key]~=value then set(cb,value) end

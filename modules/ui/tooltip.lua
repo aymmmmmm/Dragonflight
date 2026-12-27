@@ -64,7 +64,7 @@ DFUI:NewMod("Tooltip", 1, function()
         if not hp or not maximum or maximum<=0 then return end
         local estimate=UnitHealthMax(unit)==100 and maximum>100
         local value=absolute and ((estimate and "~" or "")..hp.." / "..maximum) or math.ceil(hp*100/maximum).."%"
-        return "生命 "..value
+        return DFUI.L("生命").." "..value
     end
     local function release()
         if live and live.bar then
@@ -104,8 +104,8 @@ DFUI:NewMod("Tooltip", 1, function()
         if not info.externalTips and info:Enabled() and UnitIsPlayer(unit) and GetInventoryItemLink then
             local snap=info:Scan(unit)
             if snap.average then
-                GameTooltip:AddDoubleLine("平均装等",snap.average,1,.82,0,1,1,1)
-                if snap.score then GameTooltip:AddDoubleLine("装备评分",snap.score,1,.82,0,1,1,1) end
+                GameTooltip:AddDoubleLine(DFUI.L("平均装等"),snap.average,1,.82,0,1,1,1)
+                if snap.score then GameTooltip:AddDoubleLine(DFUI.L("装备评分"),snap.score,1,.82,0,1,1,1) end
             end
         end
         if DFUI.Tweaks:On(25) then
@@ -146,7 +146,7 @@ DFUI:NewMod("Tooltip", 1, function()
             local targetName = UnitName(unit .. 'target')
             if targetName then
                 local hex = GetClassColorHex(unit .. 'target')
-                GameTooltip:AddLine('目标: |cff' .. hex .. targetName .. '|r', 0.8, 0.8, 0.8)
+                GameTooltip:AddLine(string.format(DFUI.L("目标: %s"),'|cff' .. hex .. targetName .. '|r'), 0.8, 0.8, 0.8)
             end
         end
 
@@ -155,7 +155,7 @@ DFUI:NewMod("Tooltip", 1, function()
         if hasUnitXP and setup.showDistance and unit ~= 'player' then
             local ok, dist = pcall(UnitXP, 'distanceBetween', 'player', unit)
             if ok and type(dist) == 'number' then
-                GameTooltip:AddLine(string.format('距离: %.1f 码', dist), 0.6, 0.8, 1.0)
+                GameTooltip:AddLine(string.format(DFUI.L("距离: %.1f 码"), dist), 0.6, 0.8, 1.0)
             end
         end
 

@@ -54,7 +54,7 @@ local function updateButton()
     button:Show()
     local enabled=table.getn(queue)==0 and scan(false)
     local state=enabled and "出售灰色物品" or table.getn(queue)>0 and "正在提交出售" or "暂无可售灰色物品"
-    button.help:SetHelp(state,"只出售符合条件的灰色物品，跳过受保护、锁定或无法核实售价的物品。")
+    button.help:SetHelp(state,DFUI.L("只出售符合条件的灰色物品，跳过受保护、锁定或无法核实售价的物品。"))
     button:SetEnabledDF(enabled)
     if enabled then button:Enable() else button:Disable() end
 end

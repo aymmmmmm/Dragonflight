@@ -1,16 +1,17 @@
+local L=DFUI.L
 -- Preview edits are local to the dialog until the user explicitly applies them.
 local N,T = DFUI.Tweaks,DFUI.tools
-local groups={"|cff88eeaa可迁移","|cffaaaaaa已保留","|cffffaa55冲突","|cff999999待核对"}
+local groups={"|cff88eeaa"..L("可迁移"),"|cffaaaaaa"..L("已保留"),"|cffffaa55"..L("冲突"),"|cff999999"..L("待核对")}
 local function fmt(value,r)
     if r and r.k=="healDisplay" then return DFUI.gui.Settings:DisplayValue(r.m,r.k,value) or value or "—" end
-    if type(value)=="boolean" then return value and "开" or "关" end
-    if value=="生命渐变与资源色" then return "渐变" end
+    if type(value)=="boolean" then return value and L("开") or L("关") end
+    if value=="生命渐变与资源色" then return L("渐变") end
     if type(value)=="table" then
         if value.point then return value.point.." "..value.ox..","..value.oy end
         if type(value[1])=="number" and type(value[2])=="number" and type(value[3])=="number" then
             return string.format("%.2f/%.2f/%.2f",value[1],value[2],value[3])
         end
-        return "自定义"
+        return L("自定义")
     end
     return value~=nil and tostring(value) or "—"
 end
@@ -77,11 +78,11 @@ local function createDialog(grid)
             local r=line.row
             if not r then return end
             GameTooltip:SetOwner(this,"ANCHOR_RIGHT")
-            GameTooltip:SetText(r.label)
-            GameTooltip:AddLine("来源："..(r.source or "—"))
-            GameTooltip:AddLine("当前值："..fmt(r.current,r))
-            GameTooltip:AddLine("新值："..fmt(r.value,r))
-            if r.detail then GameTooltip:AddLine(r.detail,1,.82,.45,1) end
+            GameTooltip:SetText(L(r.label))
+            GameTooltip:AddLine(L("来源").."  "..(L(r.source) or "—"))
+            GameTooltip:AddLine(L("当前值").."  "..fmt(r.current,r))
+            GameTooltip:AddLine(L("新值").."  "..fmt(r.value,r))
+            if r.detail then GameTooltip:AddLine(L(r.detail),1,.82,.45,1) end
             GameTooltip:Show()
         end
         -- 悬停只占非按钮区域，完整名称与 RGB 数值均可查。
@@ -124,7 +125,7 @@ local function createDialog(grid)
     f.next=btn(621,350,90,"下一页",function() f.page=math.min(f.pages,f.page+1) f:Refresh() end)
     local function apply(copy)
         if work and not work.SameSnapshot(f.before,DFUI:ProfileSnapshot()) then
-            status:SetText("设置已变化，请重新预览")
+            status:SetText(DFUI.L("设置已变化，请重新预览"))
             return
         end
         local ok,err=N:Commit(f.plan,copy)
@@ -137,13 +138,13 @@ local function createDialog(grid)
                 plates:Copied(f.plan.plateSource,not f.plan.plateReplace and not copy)
             end
             ReloadUI()
-        else status:SetText(err) end
+        else status:SetText(L(err)) end
     end
     local function request(copy)
         if f.plan.grid then return end
         if not work then return apply(copy) end
         local plan=f.plan
-        work:Ask(nil,copy and "另存所选设置并切换档案？" or "应用所选设置并重载界面？",function()
+        work:Ask(nil,copy and L("另存所选设置并切换档案？") or L("应用所选设置并重载界面？"),function()
             if f.plan==plan then apply(copy) end
         end)
     end
@@ -152,14 +153,14 @@ local function createDialog(grid)
     local function confirm(key,msg)
         if f.confirm==key then return true end
         f.confirm=key
-        status:SetText("|cffff8844"..msg.."，再点确认|r")
+        status:SetText("|cffff8844"..L(msg).." · "..L("再点确认").."|r")
     end
     f.saveGrid=btn(15,385,170,"另存为新档案",function()
         if not f.plan or not f.plan.grid or f.plan.saved then return end
         if not confirm("grid","另存新档，当前档案不变") then return end
         f.confirm=nil
         local name,err=N:SaveGridCopy(f.plan)
-        if not name then status:SetText(err) return end
+        if not name then status:SetText(L(err)) return end
         local base=DFUI.gui.Base
         if base and base.RefreshProfileList then base.RefreshProfileList() end
         f:Refresh()
@@ -168,7 +169,7 @@ local function createDialog(grid)
         -- 旧版备份没有记录时间，保存的是首次操作之前的设置。
         local at=N.state.backupAt
         local msg="恢复到首次迁移或导入之前的设置（备份时间未记录）并重载"
-        if type(at)=="number" then msg="恢复到 "..date("%Y-%m-%d %H:%M",at).." 迁移或导入之前的设置并重载" end
+        if type(at)=="number" then msg=string.format(L("恢复到 %s 迁移或导入之前的设置并重载"),date("%Y-%m-%d %H:%M",at)) end
         if confirm("restore",msg) and N:Restore() then ReloadUI() end
     end)
     local clean=btn(525,385,100,"清理备份",function()
@@ -197,27 +198,27 @@ local function createDialog(grid)
         if self.page<self.pages then self.next:Enable() else self.next:Disable() end
         page:SetText(self.page.." / "..self.pages)
         if p.grid then
-            title:SetText("NotGrid 迁移预览 · "..p.name)
-            hint:SetText("光环按位置迁移名称、反向显示和颜色。")
-            foot:SetText("迁移结果会保存为新档案，当前档案和 NotGrid 设置保持不变。待核对的设置保留原值。")
-            help:SetHelp("NotGrid 迁移","点击选择设置，悬停查看数值。切换档案后，若仍显示其他插件的团队框体，请停用对应插件并重载界面。")
+            title:SetText("NotGrid "..L("迁移预览").." · "..p.name)
+            hint:SetText(L("光环按位置迁移名称、反向显示和颜色。"))
+            foot:SetText(L("迁移结果会保存为新档案，当前档案和 NotGrid 设置保持不变。待核对的设置保留原值。"))
+            help:SetHelp(L("NotGrid 迁移"),L("点击选择设置，悬停查看数值。切换档案后，若仍显示其他插件的团队框体，请停用对应插件并重载界面。"))
             self.apply:Hide() self.copy:Hide()
             if p.saved then
                 self.saveGrid:Hide()
-                status:SetText("已另存 "..p.saved.."，可在档案页切换。")
+                status:SetText(L("已另存").." "..p.saved.." · "..L("可在档案页切换。"))
             else
-                status:SetText("已选 "..n.." 项，原档案保持不变。")
+                status:SetText(L("已选").." "..n.." · "..L("原档案保持不变。"))
                 self.saveGrid:Show()
                 if n>0 then self.saveGrid:Enable() else self.saveGrid:Disable() end
             end
-            self.back.text:SetText(p.saved and "关闭" or "取消")
+            self.back.text:SetText(p.saved and DFUI.L("关闭") or DFUI.L("取消"))
         else
             self.saveGrid:Hide() self.apply:Show() self.copy:Show()
-            title:SetText((p.imported and "导入预览" or "迁移与恢复").."    "..p.name)
-            hint:SetText("重复点击切换冲突来源。自动操作、宏、右键、历史和布局需确认。")
-            status:SetText("已选 "..n.." 项。应用后需重载界面。")
-            foot:SetText("未选中的设置保留当前值，缺失项使用默认值。建议另存档案，以免影响共用档案的角色。")
-            help:SetHelp("迁移与恢复","点击右侧按钮选择设置。插件冲突时请停用重复插件后重载。悬停查看完整数值。")
+            title:SetText((p.imported and DFUI.L("导入预览") or DFUI.L("迁移与恢复")).."    "..p.name)
+            hint:SetText(L("重复点击切换冲突来源。自动操作、宏、右键、历史和布局需确认。"))
+            status:SetText(L("已选").." "..n.." · "..L("应用后需重载界面。"))
+            foot:SetText(L("未选中的设置保留当前值，缺失项使用默认值。建议另存档案，以免影响共用档案的角色。"))
+            help:SetHelp(L("迁移与恢复"),L("点击右侧按钮选择设置。插件冲突时请停用重复插件后重载。悬停查看完整数值。"))
         end
         if not p.grid and N.state.backup and not p.imported then restore:Show() clean:Show()
         else restore:Hide() clean:Hide() end
@@ -225,9 +226,9 @@ local function createDialog(grid)
             local r=p.rows[(self.page-1)*perPage+i]
             line.row=r
             line.group:SetText(r and groups[r.group].."|r" or "")
-            line.name:SetText(DFUI.TruncateToWidth(r and r.label, x.owner-x.name-6, line.name))
-            line.owner:SetText(r and (N.external[r.id] and "因冲突暂停" or "DFUI") or "")
-            line.source:SetText(DFUI.TruncateToWidth(r and r.source, x.change-x.source-6, line.source))
+            line.name:SetText(DFUI.TruncateToWidth(r and L(r.label), x.owner-x.name-6, line.name))
+            line.owner:SetText(r and (N.external[r.id] and L("因冲突暂停") or "DFUI") or "")
+            line.source:SetText(DFUI.TruncateToWidth(r and L(r.source), x.change-x.source-6, line.source))
             local before=color(line.before,r and r.current)
             local after=color(line.after,r and r.value)
             line.change:ClearAllPoints()
@@ -240,7 +241,7 @@ local function createDialog(grid)
                 line.change:SetText(DFUI.TruncateToWidth(change, x.action-x.change-6, line.change))
             end
             if r and r.selectable and not p.saved then
-                line.button.text:SetText(r.chosen and "|cff77ff99已选中|r" or r.confirm and "|cffffcc55需确认|r" or "未选中")
+                line.button.text:SetText(r.chosen and "|cff77ff99"..L("已选中").."|r" or r.confirm and "|cffffcc55"..L("需确认").."|r" or L("未选中"))
                 line.button:Show()
             else line.button:Hide() end
         end

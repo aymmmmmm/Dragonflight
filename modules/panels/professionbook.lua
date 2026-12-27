@@ -211,7 +211,7 @@ local function makeButton(parent,x,y,size)
         local a=b.action
         if a and b:IsVisible() then
             if DFUI.IsActiveProfessionSpell(a.index,a.name,a.rank) then return a.index end
-            DFUI.tools.ShowPanelTip(b,"ANCHOR_RIGHT","无法确认专业技能","请重新选择当前技能。")
+            DFUI.tools.ShowPanelTip(b,"ANCHOR_RIGHT",DFUI.L("无法确认专业技能"),DFUI.L("请重新选择当前技能。"))
         end
     end
     b:SetScript("OnClick",function()

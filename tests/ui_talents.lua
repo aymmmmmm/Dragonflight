@@ -135,7 +135,7 @@ for _, f in ipairs(frames) do
         end
     end
     if f.currentType=="close" and f.parent==main then close=f end
-    if f.content=="天赋" and f.point and f.point[2]==DFUI_TalentBg then title=f end
+    if f.content==DFUI.L("天赋") and f.point and f.point[2]==DFUI_TalentBg then title=f end
     if f._label then tabs[f._label.content] = f end
     if f.kind == "CheckButton" then scale = f end
     if f.tabIndex == 1 then buttons[f.talentIndex] = f end
@@ -155,12 +155,12 @@ local total=main.pointsLabel.point[2]
 local bar=total.parent
 assert(bar.w==main.w-12 and bar.point[5]==-27 and bar.h==34)
 assert(total.w==37 and total.h==26 and total.point[5]==0)
-assert(tabs["已学"].point[3]=="BOTTOMLEFT" and tabs["已学"].point[4]==22 and tabs["已学"].point[5]==2)
-assert(tabs["规划"].point[2]==tabs["已学"] and tabs["规划"].point[4]==1)
+assert(tabs[DFUI.L("已学")].point[3]=="BOTTOMLEFT" and tabs[DFUI.L("已学")].point[4]==22 and tabs[DFUI.L("已学")].point[5]==2)
+assert(tabs[DFUI.L("规划")].point[2]==tabs[DFUI.L("已学")] and tabs[DFUI.L("规划")].point[4]==1)
 assert(main.pointsLabel.fontSize==DFUI.Typography.style.note.size and main.pointsLeft.fontSize==DFUI.Typography.style.windowTitle.size)
 assert(main.planHint.hidden and main.planHint.fontSize==DFUI.Typography.style.note.size and main.planHint.point[4]==14)
-assert(main.planSummary.hidden and main.pointsLabel.content=="可用天赋点")
-assert(tabs["已学"]._label.fontSize==12 and tabs["规划"]._label.fontSize==12)
+assert(main.planSummary.hidden and main.pointsLabel.content==DFUI.L("可用天赋点"))
+assert(tabs[DFUI.L("已学")]._label.fontSize==12 and tabs[DFUI.L("规划")]._label.fontSize==12)
 assert(scale.label.fontSize==DFUI.Typography.style.check.size and main.planLabel.fontSize==DFUI.Typography.style.note.size and main.resetBtn.label.fontSize==13)
 assert(scale.w==20 and scale.h==20 and scale.hit[2]==-57 and scale.hit[3]==-2 and scale.hit[4]==-2)
 assert(scale.areaGlow.w==77 and scale.areaGlow.h==24 and scale.label.fontFlags=="")
@@ -168,7 +168,7 @@ assert(buttons[1].rankText.fontSize==DFUI.Typography.style.count.size and button
 assert(close.w==20 and close.h==20 and close.hit[1]==-2 and close.point[2]==DFUI_TalentBg)
 assert(close.point[4]==0 and close.point[5]==-1 and title.point[4]==-24)
 local function checkTabs(selected,idle)
-    local on,off=tabs[selected],tabs[idle]
+    local on,off=tabs[DFUI.L(selected)],tabs[DFUI.L(idle)]
     assert(on.LeftActive:IsVisible() and on.Left.hidden and off.LeftActive.hidden and off.Left:IsVisible())
     assert(on.LeftActive.h==42 and on.LeftActive.w==35 and off.Right.w==37)
     assert(on._label.point[5]==-3 and off._label.point[5]==2)
@@ -208,7 +208,7 @@ do
     assert(learned==3)
     ranks[1],GetTime=nil,old
 end
-fire(tabs["规划"], "OnClick")
+fire(tabs[DFUI.L("规划")], "OnClick")
 checkTabs("规划","已学")
 local plans=DFUI_CUR_PROFILE.TalentPlans
 assert(main.pointsLeft.content=="51" and main.resetBtn:IsVisible())
@@ -219,8 +219,8 @@ do
     function GameTooltip:IsOwned(widget) return widget==owner end
     function GameTooltip:AddLine(s,r,g,b) table.insert(lines,{s,r,g,b}) end
     fire(main.resetBtn,"OnEnter")
-    assert(GameTooltip.content=="重置规划" and owner==main.resetBtn and table.getn(lines)==3)
-    assert(string.find(lines[1][1],"当前方案") and string.find(lines[2][1],"Shift") and string.find(lines[3][1],"已学"))
+    assert(GameTooltip.content==DFUI.L("重置规划") and owner==main.resetBtn and table.getn(lines)==3)
+    assert(lines[1][1]==DFUI.L("清空当前方案的全部规划点。") and lines[2][1]==DFUI.L("按住 Shift 点击即可重置。") and lines[3][1]==DFUI.L("已学天赋和其他方案不受影响。"))
     assert(lines[1][3]==1 and lines[2][3]==DFUI.Typography.pale[2] and lines[3][3]==.74)
     owner=scale
     fire(main.resetBtn,"OnLeave")
@@ -232,16 +232,16 @@ do
     GameTooltip.SetOwner,GameTooltip.IsOwned,GameTooltip.AddLine=set,owned,add
     log("PASS: talent scale hit area and reset tooltip ownership")
 end
-assert(main.planSummary:IsVisible() and main.planSummary.content=="已规划 0/51")
-assert(main.planHint:IsVisible() and string.find(main.planHint.content,"滚轮调整"))
+assert(main.planSummary:IsVisible() and main.planSummary.content==DFUI.L("已规划").." 0/51")
+assert(main.planHint:IsVisible() and main.planHint.content==DFUI.L("左键加点 · 右键减点 · 滚轮调整"))
 fire(buttons[1],"OnClick","LeftButton")
 assert(main.planHint.hidden and plans.plans[1].points==1)
 fire(buttons[1],"OnClick","RightButton")
 assert(main.planHint:IsVisible() and plans.plans[1].points==0)
-assert(main.pointsLabel.content=="剩余点数" and main.planSummary.fontSize==DFUI.Typography.style.note.size)
+assert(main.pointsLabel.content==DFUI.L("剩余点数") and main.planSummary.fontSize==DFUI.Typography.style.note.size)
 local learnedLabels = {}
 for _, f in ipairs(frames) do
-    if f.content=="已学 0" then
+    if f.content==DFUI.L("已学").." 0" then
         local spent=f.point[2]
         local header=spent.point[2]
         assert(headerIcons[header] and header.point[4]==-16)
@@ -276,7 +276,7 @@ assert(not buttons[1]:GetScript("OnUpdate"))
 fire(buttons[3], "OnMouseWheel", 1)
 fire(buttons[1], "OnClick", "RightButton")
 assert(plans.plans[1].points==6 and main.pointsLeft.content=="45")
-assert(main.planSummary.content=="已规划 6/51")
+assert(main.planSummary.content==DFUI.L("已规划").." 6/51")
 do
     local info=GetTalentInfo
     function GetTalentInfo(tab,id)
@@ -300,11 +300,11 @@ do
         if id==3 then return 9,1,1 end
         return prereq(tab,id)
     end
-    fire(tabs["规划"],"OnClick")
+    fire(tabs[DFUI.L("规划")],"OnClick")
     fire(buttons[3],"OnMouseWheel",1)
     assert(plans.plans[1].points==6)
     GetTalentPrereqs=prereq
-    fire(tabs["规划"],"OnClick")
+    fire(tabs[DFUI.L("规划")],"OnClick")
 end
 fire(buttons[3], "OnMouseWheel", -1)
 fire(buttons[1], "OnClick", "RightButton")
@@ -315,41 +315,41 @@ fire(main.prevPlanBtn, "OnClick")
 assert(plans.selectedPlan==20 and main.pointsLeft.content=="51" and main.planHint:IsVisible())
 fire(main.nextPlanBtn, "OnClick")
 assert(main.planHint.hidden)
-fire(tabs["已学"], "OnClick")
-assert(main.planSummary.hidden and main.pointsLabel.content=="可用天赋点")
+fire(tabs[DFUI.L("已学")], "OnClick")
+assert(main.planSummary.hidden and main.pointsLabel.content==DFUI.L("可用天赋点"))
 for _, label in ipairs(learnedLabels) do
     local spent=label.point[2]
     assert(label.hidden and spent.content=="0" and spent.color[1]==1 and spent.point[2].point[4]==9)
 end
-assert(buttons[1].plannedRank:IsVisible() and buttons[1].plannedRank.content=="拟4")
+assert(buttons[1].plannedRank:IsVisible() and buttons[1].plannedRank.content==DFUI.L("拟").."4")
 assert(buttons[1].planBacking:IsVisible() and buttons[1].rankText.content=="0")
 assert(buttons[1].plannedRank.fontSize==10 and buttons[1].plannedRank.fontFlags=="OUTLINE")
 local originalAddLine, tooltipLine = GameTooltip.AddLine
 function GameTooltip:AddLine(line) tooltipLine = (tooltipLine or "") .. line end
 fire(buttons[1], "OnEnter")
-assert(string.find(tooltipLine,"已学 0/5  →  目标 4/5",1,true))
-assert(string.find(tooltipLine,"还差 4 级") and string.find(tooltipLine,"左键将实际学习 1 级"))
+assert(string.find(tooltipLine,string.format(DFUI.L("已学 %d/%d  →  目标 %d/%d"),0,5,4,5),1,true))
+assert(string.find(tooltipLine,string.format(DFUI.L("距方案目标还差 %d 级"),4),1,true) and string.find(tooltipLine,DFUI.L("左键将实际学习 1 级。"),1,true))
 fire(buttons[1], "OnLeave")
 -- The target is absolute, including when the actual rank already matches it.
 for _,actual in ipairs({1,4,5}) do
     ranks[1]=actual
-    fire(tabs["已学"], "OnClick")
-    assert(buttons[1].plannedRank.content=="拟4" and buttons[1].rankText.content==tostring(actual))
+    fire(tabs[DFUI.L("已学")], "OnClick")
+    assert(buttons[1].plannedRank.content==DFUI.L("拟").."4" and buttons[1].rankText.content==tostring(actual))
     tooltipLine=nil
     fire(buttons[1],"OnEnter")
-    assert(string.find(tooltipLine,actual==1 and "还差 3 级" or actual==4 and "已达到方案目标" or "已超过方案目标 1 级"))
-    if actual==5 then assert(not string.find(tooltipLine,"实际学习")) end
+    assert(string.find(tooltipLine,actual==1 and string.format(DFUI.L("距方案目标还差 %d 级"),3) or actual==4 and DFUI.L("已达到方案目标") or string.format(DFUI.L("已超过方案目标 %d 级"),1),1,true))
+    if actual==5 then assert(not string.find(tooltipLine,DFUI.L("左键将实际学习 1 级。"),1,true)) end
     fire(buttons[1],"OnLeave")
 end
 ranks[1]=0
-fire(tabs["规划"], "OnClick")
+fire(tabs[DFUI.L("规划")], "OnClick")
 assert(buttons[1].plannedRank.hidden and buttons[1].planBacking.hidden)
 fire(main.resetBtn, "OnClick")
 assert(plans.plans[1].points==4)
 shift=true
 fire(main.resetBtn, "OnClick")
 assert(plans.plans[1].points==0 and learned==3 and main.planHint:IsVisible())
-fire(tabs["已学"], "OnClick")
+fire(tabs[DFUI.L("已学")], "OnClick")
 assert(main.planHint.hidden)
 log("PASS: empty plan guidance, 0-1-0, switching, Shift reset and learned mode")
 assert(buttons[1].plannedRank.hidden and buttons[1].planBacking.hidden)
@@ -366,10 +366,10 @@ ToggleTalentFrame()
 assert(main:IsVisible() and count==table.getn(frames))
 -- With no points left, learned nodes must still stand out from locked ones.
 unspent, ranks = 0, {5, 2}
-fire(tabs["已学"], "OnClick")
+fire(tabs[DFUI.L("已学")], "OnClick")
 assert(main.pointsLeft.content=="0")
 dofile("tests/panel_matrix.lua")(log,"talents",function(w,h)
-    fire(tabs["已学"],"OnClick")
+    fire(tabs[DFUI.L("已学")],"OnClick")
     assert(main.w*main.scale<=w and main.h*main.scale<=h)
     assert(table.getn(frames)==count and buttons[1].rankText.content=="5")
 end)
@@ -379,14 +379,14 @@ do
         if tab==1 and id==3 then return "partial","icon" end
         return info(tab,id)
     end
-    fire(tabs["已学"],"OnClick")
+    fire(tabs[DFUI.L("已学")],"OnClick")
     assert(buttons[1].hidden and buttons[3].hidden)
     GetTalentInfo=info
     GetNumTalents=function() return 0 end
-    fire(tabs["已学"],"OnClick")
+    fire(tabs[DFUI.L("已学")],"OnClick")
     assert(buttons[1].hidden)
     GetNumTalents=total
-    fire(tabs["已学"],"OnClick")
+    fire(tabs[DFUI.L("已学")],"OnClick")
     assert(not buttons[1].hidden and not buttons[3].hidden)
 end
 do
@@ -406,17 +406,17 @@ do
         end
         bind(self,path) -- nil return with successful readback
     end
-    fire(tabs["已学"],"OnClick")
+    fire(tabs[DFUI.L("已学")],"OnClick")
     assert(not btn.iconPath and icon.tex=="Interface\\Icons\\INV_Misc_QuestionMark")
-    fire(tabs["已学"],"OnClick")
-    fire(tabs["已学"],"OnClick")
+    fire(tabs[DFUI.L("已学")],"OnClick")
+    fire(tabs[DFUI.L("已学")],"OnClick")
     assert(attempts==2 and icon.tex=="newIcon" and btn.iconPath=="newIcon")
     icon:SetTexture(nil)
-    fire(tabs["已学"],"OnClick")
+    fire(tabs[DFUI.L("已学")],"OnClick")
     assert(attempts==3 and icon.tex=="newIcon")
     icon.SetTexture=bind
     GetTalentInfo=info
-    fire(tabs["已学"],"OnClick")
+    fire(tabs[DFUI.L("已学")],"OnClick")
     assert(icon.tex=="icon1")
     log("PASS talent icon: failed switch, retry, stable cache and cleared texture recovery")
 end
@@ -439,25 +439,25 @@ fire(partial,"OnEnter")
 fire(partial,"OnUpdate",.1)
 assert(partial.hoverBorder.alpha==1)
 ranks[2]=0
-fire(tabs["已学"], "OnClick")
+fire(tabs[DFUI.L("已学")], "OnClick")
 assert(partial.nodeState=="gray" and partial.rankText.hidden and partial.icon.desaturated)
 assert(partial.lockShade.alpha==.25 and partial.hoverBorder.alpha==.4)
 ranks[2]=2
-fire(tabs["已学"], "OnClick")
+fire(tabs[DFUI.L("已学")], "OnClick")
 assert(partial.nodeState=="gray" and partial.hoverBorder.alpha==1 and not partial.icon.desaturated)
 assert(partial.lockShade.hidden and partial.rankText:IsVisible())
 unspent=1
-fire(tabs["已学"],"OnClick")
+fire(tabs[DFUI.L("已学")],"OnClick")
 assert(partial.nodeState=="green" and partial.glow:IsVisible() and partial.rankText.color[2]==1)
 assert(buttons[1].nodeState=="yellow" and buttons[1].glow.hidden)
 fire(partial,"OnLeave")
 local plan=plans.plans[1]
 plan.points,plan[1].points,plan[1][1],plan[1][2]=51,7,5,2
-fire(tabs["规划"],"OnClick")
+fire(tabs[DFUI.L("规划")],"OnClick")
 assert(main.pointsLeft.content=="0" and buttons[1].nodeState=="yellow" and partial.nodeState=="gray")
 assert(partial.rankText.color[1]==.6 and partial.rankText.color[3]==1 and partial.rankText.content=="2")
-fire(tabs["已学"],"OnClick")
-assert(partial.nodeState=="green" and partial.plannedRank.content=="拟2" and partial.rankText.color[3]==.4)
+fire(tabs[DFUI.L("已学")],"OnClick")
+assert(partial.nodeState=="green" and partial.plannedRank.content==DFUI.L("拟").."2" and partial.rankText.color[3]==.4)
 log("PASS: partial, capped, gray reuse under hover, point recovery and exhausted plan")
 do
     local owner,lines
@@ -468,26 +468,26 @@ do
     local function planCase(points,first,second,third)
         plan.points,plan[1].points=points,points
         plan[1][1],plan[1][2],plan[1][3]=first,second,third
-        fire(tabs["规划"],"OnClick")
+        fire(tabs[DFUI.L("规划")],"OnClick")
     end
-    fire(tabs["规划"],"OnClick")
+    fire(tabs[DFUI.L("规划")],"OnClick")
     fire(partial,"OnEnter")
-    check("规划 2/5")
-    check("规划点数已用尽")
+    check(DFUI.L("规划").." 2/5")
+    check(DFUI.L("规划点数已用尽"))
     fire(partial,"OnMouseWheel",1)
     assert(plan.points==51 and plan[1][2]==2)
     fire(partial,"OnLeave")
     planCase(3,3)
     fire(buttons[3],"OnEnter")
-    check("Test1还差 2 点")
+    check(string.format(DFUI.L("%s还差 %d 点"),"Test1",2))
     check("3/5")
     fire(buttons[3],"OnClick","LeftButton")
     assert(plan.points==3)
     fire(buttons[3],"OnMouseWheel",-1)
-    check("尚未投入点数")
+    check(DFUI.L("尚未投入点数"))
     planCase(5,3,2)
-    check("前置天赋未满")
-    check("talent1从 3/5 加到 5/5")
+    check(DFUI.L("前置天赋未满"))
+    check(string.format(DFUI.L("先将%s从 %d/%d 加到 %d/%d。"),"talent1",3,5,5,5))
     assert(buttons[1].relationBorder:IsVisible() and links[1].tint[1]==.94)
     fire(buttons[3],"OnMouseWheel",1)
     assert(plan.points==5 and not plan[1][3])
@@ -495,15 +495,15 @@ do
     assert(buttons[1].relationBorder.hidden and links[1].tint[1]==.14)
     planCase(6,5,nil,1)
     fire(buttons[1],"OnEnter")
-    check("暂时不能减点")
-    check("请先移除talent3的 1 点")
+    check(DFUI.L("暂时不能减点"))
+    check(string.format(DFUI.L("请先移除%s的 %d 点。"),"talent3",1))
     fire(buttons[1],"OnMouseWheel",-1)
     assert(plan.points==6 and buttons[3].relationBorder:IsVisible())
     fire(buttons[1],"OnClick","LeftButton")
-    check("已满级")
-    assert(not string.find(lines,"暂时不能减点") and buttons[3].relationBorder.hidden)
+    check(DFUI.L("已满级"))
+    assert(not string.find(lines,DFUI.L("暂时不能减点")) and buttons[3].relationBorder.hidden)
     fire(buttons[1],"OnClick","RightButton")
-    check("暂时不能减点")
+    check(DFUI.L("暂时不能减点"))
     assert(buttons[3].relationBorder:IsVisible())
     owner=scale
     fire(buttons[1],"OnClick","RightButton")
@@ -528,7 +528,7 @@ do
     assert(plan.points==5 and plan[1][3]==1)
     planCase(5,3,1,1)
     fire(buttons[3],"OnEnter")
-    check("Test1还差 1 点")
+    check(string.format(DFUI.L("%s还差 %d 点"),"Test1",1))
     fire(buttons[3],"OnLeave")
     fire(partial,"OnClick","LeftButton")
     fire(buttons[3],"OnMouseWheel",1)
@@ -537,12 +537,12 @@ do
     plan[1][4],plan[1][5]=2,nil
     planCase(floor,1,2)
     fire(partial,"OnEnter")
-    check("talent4需要本系至少投入 "..floor)
+    check(string.format(DFUI.L("%s需要本系至少投入 %d 点。"),"talent4",floor))
     fire(partial,"OnClick","RightButton")
     assert(plan.points==floor and plan[1][2]==2)
     fire(partial,"OnLeave")
     fire(buttons[5],"OnEnter")
-    check("Test1还差 "..(floor-3).." 点")
+    check(string.format(DFUI.L("%s还差 %d 点"),"Test1",floor-3))
     assert(buttons[5].nodeState=="locked" and buttons[4].relationBorder.hidden)
     -- Complete the intervening rows. The remaining blocker is the horizontal prerequisite.
     local oldCount=GetNumTalents
@@ -552,10 +552,10 @@ do
     end
     GetNumTalents=function() return table.getn(grid) end
     planCase(floor+2,5,nil,5)
-    check("前置天赋未满")
+    check(DFUI.L("前置天赋未满"))
     assert(links[2].tint[1]==.94 and buttons[4].relationBorder:IsVisible())
-    fire(tabs["已学"],"OnClick")
-    assert(buttons[4].relationBorder.hidden and not string.find(lines,"前置天赋未满"))
+    fire(tabs[DFUI.L("已学")],"OnClick")
+    assert(buttons[4].relationBorder.hidden and not string.find(lines,DFUI.L("前置天赋未满")))
     GetNumTalents=oldCount
     fire(buttons[5],"OnLeave")
     assert(table.getn(frames)==count and learned==3)
@@ -623,7 +623,7 @@ do
     fire(buttons[1],"OnMouseDown","LeftButton")
     fire(buttons[1],"OnClick","LeftButton")
     assert(learned==4,"normal learning did not recover")
-    fire(tabs["规划"],"OnClick")
+    fire(tabs[DFUI.L("规划")],"OnClick")
     local selected=plans.selectedPlan
     local saved=plans.plans[selected]
     local points,rank=saved.points,saved[1][1]
@@ -634,7 +634,7 @@ do
     fire(main.nextPlanBtn,"OnClick")
     fire(buttons[1],"OnMouseWheel",-1)
     fire(buttons[1],"OnClick","RightButton")
-    fire(tabs["已学"],"OnClick")
+    fire(tabs[DFUI.L("已学")],"OnClick")
     scale:SetChecked(not small)
     fire(scale,"OnClick")
     send("PLAYER_REGEN_ENABLED")

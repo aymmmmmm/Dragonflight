@@ -23,7 +23,7 @@ local function toolbarAction(parent,text,x,width,fn)
 end
 local function set(b,text,fn,danger)
     T.ButtonRole(b,danger and "danger" or "button")
-    b.text:SetText(text)
+    b.text:SetText(DFUI.L(text))
     W:Font(b.text,13,b:GetWidth()-12)
     b:SetScript("OnClick",fn)
     b:Show()
@@ -60,6 +60,9 @@ function W:SizeWindow(x,y)
 end
 
 -- Keep object IDs stable for saved history, direct jumps and editor return.
+local function localized(key)
+    return DFUI.Presets.L(key)
+end
 local nav={
     {"常用","概览","我的收藏","档案","模块开关"},
     {"界面与功能","玩家","团队","姓名板","动作条","背包","聊天","小地图","微型菜单","经验与声望","通用界面","辅助功能"},
@@ -127,13 +130,13 @@ function W:Navigation()
     for name,obj in pairs(self.objects) do
         local group=self.folders[name]
         local root=group and group[1] or name
-        local title=labels[root] or root
-        obj.breadcrumb=group and title.." / "..(caption[name] or name) or title
+        local title=localized(labels[root] or root)
+        obj.breadcrumb=group and title.." / "..localized(caption[name] or name) or title
     end
     local y=0
     local function add(name,heading)
         local h=heading and 30 or 20
-        local b=at(T.CreateButton(self.rail,labels[name] or name,heading and 199 or 187,h,true,DFUI.Typography.gold),self.rail,heading and 0 or 6,y)
+        local b=at(T.CreateButton(self.rail,localized(labels[name] or name),heading and 199 or 187,h,true,DFUI.Typography.gold),self.rail,heading and 0 or 6,y)
         b.text:ClearAllPoints()
         b.text:SetPoint("LEFT",b,"LEFT",heading and 20 or 30,0)
         if heading then
@@ -178,7 +181,7 @@ function W:Categories(name)
         local key=names[i==4 and math.max(4,selected) or i]
         if key then
             b.target=key
-            b.text:SetText(caption[key] or key)
+            b.text:SetText(localized(caption[key] or key))
             skin.Tab(b,key==name)
             self:Font(b.text,DFUI.Typography.style.subTab.size,107)
             b:Show()
@@ -196,7 +199,7 @@ function W:Categories(name)
         end
         bar.menu=at(names.menu,bar,480,0)
         bar.menu.selectedValue=caption[name] or name
-        bar.menu.text:SetText("全部分类")
+        bar.menu.text:SetText(DFUI.L("全部分类"))
         bar.menu:Show()
     end
     bar:Show()
@@ -206,7 +209,7 @@ end
 function W:InitV2(home)
     local b=self.base
     local title=b.titleFrame
-    b.dragonText:SetText("DFUI 选项")
+    b.dragonText:SetText(localized("DFUI 选项"))
     -- Only tint the two background textures. Controls keep full opacity.
     for _,fill in ipairs({b.titleFill,b.leftTex}) do
         fill:SetVertexColor(32/255,29/255,30/255,.86)
@@ -227,14 +230,14 @@ function W:InitV2(home)
     at(self.settingsTab,title,32,27,72,37)
     at(S.recentButton,title,110,27,88,37)
     at(S.changedButton,title,204,27,134,37)
-    self.editor=action(title,"编辑模式",350,34,96,function() S:Jump({action="editor"}) end,true)
+    self.editor=action(title,localized("编辑模式"),350,34,96,function() S:Jump({action="editor"}) end,true)
     at(self.back,title,451,34,94,22)
     -- 10.1 UIPanelCloseButtonNoScripts uses a 24-unit square.
     self.titleClose=home.closeBtn
     self.titleClose:SetWidth(24) self.titleClose:SetHeight(24)
     self.titleClose:ClearAllPoints()
     self.titleClose:SetPoint("TOPRIGHT",title,"TOPRIGHT",1,0)
-    self.placeholder:SetText("搜索")
+    self.placeholder:SetText(localized("搜索"))
     S.edit.glass:SetVertexColor(.6,.6,.6)
     self.footer:SetHeight(44)
     at(self.closeBtn,self.footer,808,6,96,22)
@@ -268,7 +271,7 @@ function W:InitV2(home)
         if v==DFUI.tempDB.Nameplates.renderMode then return end
         W.modeButton.selectedValue=DFUI.tempDB.Nameplates.renderMode
         W.modeButton.text:SetText(W.modeButton.choiceLabel(W.modeButton.selectedValue))
-        if W.review or W.draft or pending() then W:Feedback("请先处理预览或待生效的改动") W:Refresh() return end
+        if W.review or W.draft or pending() then W:Feedback(DFUI.L("请先处理预览或待生效的改动")) W:Refresh() return end
         W:Ask(S.entries["Nameplates.renderMode"],"切换姓名板模式？重载界面后生效。原有样式会保留。",function()
             if DFUI_Libs.libnameplate:Mode()=="external" then return end
             S:Write("Nameplates","renderMode",v)
@@ -276,7 +279,7 @@ function W:InitV2(home)
             W:Open("姓名板")
         end)
     end),self.body,152,10)
-    self.modeButton.choiceLabel=function(v) return v=="full" and "完整模式" or "基础模式" end
+    self.modeButton.choiceLabel=function(v) return DFUI.L(v=="full" and "完整模式" or "基础模式") end
     self:Skin(self.modeButton)
     if not self.modeButton.dfMenuArrow then skin.MenuArrow(self.modeButton) end
     self.styles=toolbarAction(self.body,"预设与样式",446,96,function() W:Review("styles") end)
@@ -384,7 +387,7 @@ function W:HistoryRail(top)
     local function choice(i,entry,title,caption)
         local b=rail.rows[i]
         b.entry,b.title=entry,title
-        b.text:SetText(caption or title)
+        b.text:SetText(localized(caption or title))
         W:Font(b.text,13,150)
         if entry then b:Enable() b:SetAlpha(1) else b:Disable() b:SetAlpha(.55) end
         local on=entry and entry==selected
@@ -399,8 +402,8 @@ function W:HistoryRail(top)
         local e=list[n]
         if type(e)=="table" and type(e.config)=="table" then
             local stamp=type(e.stamp)=="number" and date and date("%m-%d %H:%M",e.stamp) or ""
-            choice(i+2,e,(e.label or "调整").." 前  "..stamp.."  "..(e.profile or ""),
-                "第 "..n.." 条  "..stamp)
+            choice(i+2,e,DFUI.L("调整前").." · "..DFUI.L(e.label or "调整").."  "..stamp.."  "..(e.profile or ""),
+                string.format(DFUI.L("第 %d 条"),n).."  "..stamp)
         elseif n==1 and not c.styleHistory and type(c.previous)=="table" then
             choice(3,"legacy","旧版上一次")
         else rail.rows[i+2]:Hide() end
@@ -421,7 +424,7 @@ function W:Toolbar(top)
     if self.homeFavorites then self.homeFavorites:Hide() end
     if name=="概览" then
         if not self.homeFavorites then
-            self.homeFavorites=toolbarAction(self.body,"我的收藏",549,96,function() W:Open("我的收藏") end)
+            self.homeFavorites=toolbarAction(self.body,localized("我的收藏"),549,96,function() W:Open("我的收藏") end)
         end
         self.homeFavorites:Show()
     end
@@ -434,7 +437,7 @@ function W:Toolbar(top)
     if queued then
         local title=type(queued)=="table" and queued.label or type(queued)=="string" and D:SceneText(queued) or "姓名板"
         local fs=self.pendingStrip.text
-        fs:SetText(DFUI.TruncateToWidth(title or "姓名板",278,fs).."  ·  重载后生效")
+        fs:SetText(DFUI.TruncateToWidth(title or DFUI.L("姓名板"),278,fs).."  ·  "..DFUI.L("重载后生效"))
         self:Font(fs,DFUI.Typography.style.note.size,390)
         at(self.pendingStrip,self.body,0,54+self.categoryHeight)
         self.pendingStrip:Show()
@@ -449,12 +452,12 @@ function W:Toolbar(top)
     if self.originalSize then self.originalSize:Hide() end
     local folder=self.folders[name]
     local root=folder and folder[1] or name
-    self.objectTitle:SetText(labels[root] or root)
+    self.objectTitle:SetText(localized(labels[root] or root))
     at(self.objectTitle,self.body,7,22)
     self:Font(self.objectTitle,DFUI.Typography.style.headline.size,142)
     if self.grid then self.grid:Hide() end
     if full or name=="姓名板" then
-        self.objectTitle:SetText("施法与姓名板")
+        self.objectTitle:SetText(DFUI.L("施法与姓名板"))
         local mode=DFUI.tempDB.Nameplates.renderMode
         self.modeButton.selectedValue=mode
         self.modeButton.text:SetText(self.modeButton.choiceLabel(mode))
@@ -469,7 +472,7 @@ function W:Toolbar(top)
                 if self.review~="styles" then self.historyButton:Hide() end
                 self.reviewBack:Show()
                 at(self.objectTitle,self.body,72,14)
-                self.objectTitle:SetText(reviewTitles[self.review])
+                self.objectTitle:SetText(localized(reviewTitles[self.review]))
                 self:Font(self.objectTitle,DFUI.Typography.style.headline.size,238)
                 if self.review=="styles" then self:Library(top+20) end
                 if self.review=="history" then
@@ -506,9 +509,9 @@ function W:Toolbar(top)
                 -- The toolbar reset runs before this button exists on first open.
                 self.singleButton:Hide()
             end
-            self.originalSize.text:SetText(self.actualSize and not sample.large and "适配" or "原尺寸")
+            self.originalSize.text:SetText(self.actualSize and not sample.large and DFUI.L("适配") or DFUI.L("原尺寸"))
             if self.candidate then
-                self.singleButton.text:SetText(self.single and "对比当前" or "单独预览")
+                self.singleButton.text:SetText(self.single and DFUI.L("对比当前") or DFUI.L("单独预览"))
                 self.singleButton:Show()
                 at(sample.previous,sample.panel,172,9)
                 at(sample.pickers.Plate,sample.panel,203,9)
@@ -540,7 +543,7 @@ function W:Decorate(row,r,x,shift)
         end)
         b:SetScript("OnEnter",function()
             GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
-            GameTooltip:SetText(S:Favorite(r.id) and "取消收藏" or "加入我的收藏")
+            GameTooltip:SetText(localized(S:Favorite(r.id) and DFUI.L("取消收藏") or DFUI.L("加入我的收藏")))
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -615,7 +618,7 @@ function W:Line(y,text,caption,fn,second,other)
         row.button:SetHeight(32) row.other:SetHeight(32)
         self.lines[i]=row
     end
-    row.text:SetText(text)
+    row.text:SetText(DFUI.L(text))
     local width=self.listWidth
     at(row.button,row,width-123,1)
     at(row.other,row,width-244,1)
@@ -625,13 +628,13 @@ function W:Line(y,text,caption,fn,second,other)
     return self:Place(row,y,math.max(40,(row.text:GetHeight() or 0)+20))
 end
 function W:Entry(r,y)
-    if r.action then return self:Line(y,r.title,"打开",function() S:Jump(r) end) end
+    if r.action then return self:Line(y,S:Title(r),"打开",function() S:Jump(r) end) end
     if r.field and not S:CanEditPlate(r) then
-        return self:Line(y,r.title.."  ·  需启用完整模式","查看模式",function() W:Open("姓名板") end)
+        return self:Line(y,S:Title(r).."  ·  "..DFUI.L("需启用完整模式"),"查看模式",function() W:Open("姓名板") end)
     end
     if r.pendingKind then S:EnsureSettingsTab(r.tab) end
     if not r.field and not r.widget then
-        return self:Line(y,r.title.."  ·  当前不可用","查看分组",function() S:Jump(r) end)
+        return self:Line(y,S:Title(r).."  ·  "..DFUI.L("当前不可用"),"查看分组",function() S:Jump(r) end)
     end
     return self:Row(r,y)
 end
@@ -640,30 +643,62 @@ local shortcuts={
     {"团队框体","布局、状态和光环","团队"},{"施法条","玩家和目标施法条","施法条"},
     {"自动拾取","拾取与投骰",nil,"Loot.autoloot"},{"界面与字体","设置字号和界面显示",nil,"GUI-Dragonflight.guiFontScale"},
     {"动作条","按钮、快捷键和宏","动作条"},{"背包","背包和银行","背包"},
+    {"聊天设置","聊天窗口与消息格式","聊天"},{"辅助功能","自动操作与提醒","辅助功能"},
 }
 function W:Dashboard()
     if not self.dashboard then
         local panel=CreateFrame("Frame",nil,self.content)
         self.dashboard=panel
         panel.links={}
-        self:PageText(panel,"常用设置",7,12,DFUI.Typography.style.groupTitle.size,200,DFUI.Typography.gold)
+        self:PageText(panel,localized("常用设置"),7,12,DFUI.Typography.style.groupTitle.size,200,DFUI.Typography.gold)
         for i,item in ipairs(shortcuts) do
             local target,key=item[3],item[4]
-            local b=at(T.CreateButton(panel,item[1],302,47,true,DFUI.Typography.gold),panel,20+math.mod(i-1,2)*310,42+math.floor((i-1)/2)*50)
+            local b=at(T.CreateButton(panel,localized(item[1]),302,47,true,DFUI.Typography.gold),panel,20+math.mod(i-1,2)*310,42+math.floor((i-1)/2)*50)
             panel.links[i]=b
             b.text:ClearAllPoints()
             b.text:SetPoint("TOPLEFT",b,"TOPLEFT",12,-4)
             T.ButtonRole(b,"rowMain")
             self:Font(b.text,DFUI.Typography.style.rowMain.size,276)
-            self:PageText(b,item[2],12,24,DFUI.Typography.style.rowSub.size,276,DFUI.Typography.hint)
+            self:PageText(b,localized(item[2]),12,24,DFUI.Typography.style.rowSub.size,276,DFUI.Typography.hint)
             skin.ListEntry(b)
             b:SetScript("OnClick",function()
                 if key then W:Locate(S.entries[key]) else W:Open(target) end
             end)
         end
     end
-    local y=self:Place(self.dashboard,0,246)
-    y=self:Line(y,"我的收藏","查看全部",function() W:Open("我的收藏") end)
+    local k=DFUI.Presets
+    local y=0
+    if k and k.Open then
+        local state=k:State()
+        local selected=state.selection
+        local role=selected and k:Text(selected.role).." · "..k:Scene(selected.scene) or k.L("未选择职责")
+        local function open(id) return function() k:Open(id) end end
+        y=self:Line(y,(DFUI_CUR_PROFILE[UnitName("player")] or "Default").."   /   "..role,
+            k.L("切换预设"),open("role"),k.L("快捷绑定"),function() S:Jump({action="binding"}) end)
+        y=self:Line(y,k.L("布局与功能"),k.L("安装向导"),open("welcome"),
+            DFUI_CUR_PROFILE.__simple and k.L("展开高级") or k.L("基础模式"),function()
+                DFUI_CUR_PROFILE.__simple=not DFUI_CUR_PROFILE.__simple
+                W:Refresh()
+            end)
+    end
+    y=self:Place(self.dashboard,y,46+50*math.ceil(table.getn(shortcuts)/2))
+    if k and k.Open then
+        local env=k:Environment()
+        local status={}
+        if env.bag then table.insert(status,"Bagshui") end
+        if env.plates then table.insert(status,env.plates) end
+        if env.raid then table.insert(status,env.raid) end
+        if env.meter then table.insert(status,"ShaguDPS") end
+        local function open(id) return function() k:Open(id) end end
+        y=self:Line(y,string.format(k.L("界面缩放 %.2f   /   设置字号 %.1f"),env.uiScale,env.fonts),
+            k.L("窗口大小"),function() W:Locate(S.entries["GUI-Dragonflight.smallerFrame"]) end,
+            k.L("字体大小"),function() W:Locate(S.entries["GUI-Dragonflight.guiFontScale"]) end)
+        y=self:Line(y,status[1] and table.concat(status," / ") or k.L("插件兼容与接管"),
+            k.L("兼容检查"),open("compat"),k.L("我的预设"),open("library"))
+        y=self:Line(y,k.L("分享界面方案"),k.L("导出配置"),open("export"),k.L("导入配置"),open("import"))
+        y=self:Line(y,k.L("撤销、安装记录和模块默认值"),k.L("恢复配置"),open("restore"))
+    end
+    y=self:Line(y,localized("我的收藏"),localized("查看全部"),function() W:Open("我的收藏") end)
     local count=0
     for _,spec in ipairs(G.SettingsGroups) do
         for key in string.gfind(spec[4],"%S+") do
@@ -675,18 +710,18 @@ function W:Dashboard()
         end
         if count==2 then break end
     end
-    if count==0 then y=self:Line(y,"点击设置旁的 ☆ 即可收藏。") end
-    y=self:Line(y,"最近修改","查看全部",function() S.recent,S.changed,S.pendingOnly=true,nil,nil W:Search("") end)
+    if count==0 then y=self:Line(y,localized("点击设置旁的 ☆ 即可收藏。")) end
+    y=self:Line(y,localized("最近修改"),localized("查看全部"),function() S.recent,S.changed,S.pendingOnly=true,nil,nil W:Search("") end)
     count=0
     for _,id in ipairs(S:HistoryCopy()) do
         local r=S.entries[id]
         if r then
-            y=self:Line(y,r.title,"定位",function() W:Locate(r) end)
+            y=self:Line(y,S:Title(r),localized("定位"),function() W:Locate(r) end)
             count=count+1
             if count==2 then break end
         end
     end
-    if count==0 then y=self:Line(y,"尚未修改设置。") end
+    if count==0 then y=self:Line(y,localized("尚未修改设置。")) end
     return y
 end
 
@@ -708,6 +743,13 @@ function W:ShowRows(name,id)
     elseif self.plateTab==1 then
         for _,key in ipairs(common) do
             for _,r in ipairs(P.fields) do if r.def.key==key then y=self:Row(r.record,y) end end
+        end
+        if DFUI_CUR_PROFILE.__simple then
+            for _,key in ipairs({"enemyClassColor","showDebuffs","attackMarker"}) do
+                for _,r in ipairs(P.fields) do
+                    if r.def.key==key and (not D:RequiresEnhanced(r.def) or SUPERWOW_VERSION) then y=self:Row(r.record,y) end
+                end
+            end
         end
     else
         for _,g in ipairs(self.current.groups) do
@@ -759,7 +801,7 @@ function W:Results(keep)
     S.results=S:Find(S.edit:GetText())
     local n=table.getn(S.results)
     at(self.objectTitle,self.body,7,22)
-    self.objectTitle:SetText((S.recent and "最近修改" or S.changed and "已更改项" or S.pendingOnly and "需重载" or "搜索结果").."  ·  "..n)
+    self.objectTitle:SetText(localized(S.recent and DFUI.L("最近修改") or S.changed and DFUI.L("已更改项") or S.pendingOnly and DFUI.L("需重载") or DFUI.L("搜索结果")).."  ·  "..n)
     self:Font(self.objectTitle,DFUI.Typography.style.headline.size,370)
     self.content:SetWidth(645) self.content:Show()
     b.scrollFrame:SetScrollChild(self.content)
@@ -768,7 +810,7 @@ function W:Results(keep)
     if not keep then self.limit,self.resultIndex=24,nil end
     for i,r in ipairs(S.results) do
         if i>(self.limit or 24) then
-            y=self:Line(y,"还有 "..(n-i+1).." 项","显示更多",function() W.limit=(W.limit or 24)+24 W:Results(true) end)
+            y=self:Line(y,string.format(DFUI.L("还有 %d 项"),n-i+1),"显示更多",function() W.limit=(W.limit or 24)+24 W:Results(true) end)
             break
         end
         y=self:Entry(r,y)
@@ -803,7 +845,7 @@ function W:Stage(field,value)
         self:Refresh()
     end
     if sample.shown and sample.kind=="Plate" then sample:Repaint() end
-    self:Feedback(self.draft and "仅预览，尚未应用" or "")
+    self:Feedback(self.draft and DFUI.L("仅预览，尚未应用") or "")
     return true
 end
 -- The settings OnHide releases temporary widgets. Restore navigation only,
@@ -855,8 +897,8 @@ function W:Review(kind,savedList)
         self:Refresh()
         return
     end
-    if not canPlate() then self:Feedback("请先启用完整模式并重载") return end
-    if self.draft and kind~="draft" then self:Feedback("请先应用或放弃当前草稿") return end
+    if not canPlate() then self:Feedback(DFUI.L("请先启用完整模式并重载")) return end
+    if self.draft and kind~="draft" then self:Feedback(DFUI.L("请先应用或放弃当前草稿")) return end
     if pending() and kind~="pending" then self:Feedback("请先取消待重载计划或重载界面") return end
     if self.searching then self:ExitSearch() end
     if self.current.name~="完整姓名板" then self:Open("完整姓名板") end
@@ -900,10 +942,10 @@ function W:Compare(plan,label)
 end
 function W:CommitReview()
     local plan=self.candidate
-    if not plan or not plan.rows[1] then self:Feedback("没有差异，无需保存") return end
+    if not plan or not plan.rows[1] then self:Feedback(DFUI.L("没有差异，无需保存")) return end
     local later=self.review~="draft"
-    self:Ask(nil,plan.label.."  ·  当前角色姓名板  ·  "..table.getn(plan.rows).." 项\n\n"..
-        (later and "保存并在下次重载时生效？重载前可以取消。" or "应用这些改动？应用前将备份当前样式。"),function()
+    self:Ask(nil,plan.label.."  ·  "..DFUI.L("姓名板").."  ·  "..table.getn(plan.rows).."\n\n"..
+        DFUI.L(later and "保存并在下次重载时生效？重载前可以取消。" or "应用这些改动？应用前将备份当前样式。"),function()
         if W.candidate~=plan then return end
         if not later then W.draft=nil end
         if not P:CommitStyle(plan,later) then
@@ -912,19 +954,19 @@ function W:CommitReview()
             return
         end
         W:Review()
-        W:Feedback(later and "已保存，重载后生效" or "已应用，可从恢复记录撤回","ok")
+        W:Feedback(later and DFUI.L("已保存，重载后生效") or "已应用，可从恢复记录撤回","ok")
     end)
 end
 local function discard()
     W.draft=nil
     W:LeaveReview()
     W:Refresh()
-    W:Feedback("已放弃未应用的改动")
+    W:Feedback(DFUI.L("已放弃未应用的改动"))
 end
 local function reload()
     W:Ask(nil,"现在重载界面？",function()
-        if W.draft then W:Feedback("请先处理未应用的改动") return end
-        if UnitAffectingCombat and UnitAffectingCombat("player") then W:Feedback("请在脱战后重载") return end
+        if W.draft then W:Feedback(DFUI.L("请先处理未应用的改动")) return end
+        if UnitAffectingCombat and UnitAffectingCombat("player") then W:Feedback(DFUI.L("请在脱战后重载")) return end
         ReloadUI()
     end)
 end
@@ -932,7 +974,7 @@ local function cancel()
     P:CancelStyle()
     W:LeaveReview()
     W:Refresh()
-    W:Feedback("已取消计划，当前配置未变化")
+    W:Feedback(DFUI.L("已取消计划，当前配置未变化"))
 end
 function W:Footer()
     for i,b in ipairs(self.bar) do
@@ -943,10 +985,10 @@ function W:Footer()
         end
     end
     self.undoBtn:Hide() self.pendingBtn:Hide() self.reloadBtn:Hide()
-    local function button(i,title,fn,danger) set(W.bar[i],title,fn,danger) end
+    local function button(i,title,fn,danger) set(W.bar[i],localized(title),fn,danger) end
     local full=self.current and self.current.name=="完整姓名板"
     if self.review then
-        self.scope:SetText(self.review=="pending" and "已保存 · 重载后生效" or "仅预览 · 不影响战斗")
+        self.scope:SetText(self.review=="pending" and DFUI.L("已保存 · 重载后生效") or DFUI.L("仅预览 · 不影响战斗"))
         button(1,"返回设置",function() W:Review() end)
         if self.review=="pending" then button(2,"取消计划",cancel) button(3,"重载界面",reload)
         elseif self.candidate then
@@ -956,10 +998,10 @@ function W:Footer()
             if self.review=="draft" then button(3,"放弃改动",discard,true) end
         end
     elseif self.draft then
-        button(1,"查看差异 "..table.getn(self.draft.rows),function() W:Review("draft") end)
+        button(1,DFUI.L("查看差异").." "..table.getn(self.draft.rows),function() W:Review("draft") end)
         button(2,"放弃改动",discard,true)
     elseif pending() then
-        self.scope:SetText("姓名板  ·  已保存，待重载")
+        self.scope:SetText(DFUI.L("姓名板").."  ·  "..DFUI.L("已保存 · 重载后生效"))
         if full and not self.searching and self.pendingStrip:IsShown() then
             at(self.bar[1],self.pendingStrip,541,6,96,22)
             at(self.bar[2],self.pendingStrip,421,6,112,22)
@@ -1023,7 +1065,7 @@ function W:ShowSaveDialog()
             shade.source=nil
         end)
     end
-    self.saveHint:SetText("保存当前生效的姓名板设置，供账号下其他角色载入。")
+    self.saveHint:SetText(DFUI.L("保存当前生效的姓名板设置，供账号下其他角色载入。"))
     self.saveHint:SetTextColor(unpack(DFUI.Typography.white))
     self:Font(self.saveHint,13,400)
     self.saveShade.source=DFUI.Tweaks.Clone(DFUI_PlatesCharacter.config)
@@ -1034,7 +1076,7 @@ end
 function W:SaveStyle()
     if not self.saveShade or not self.saveShade:IsShown() then return end
     local function warn(text)
-        W.saveHint:SetText(text)
+        W.saveHint:SetText(DFUI.L(text))
         W.saveHint:SetTextColor(1, .4, .4)
         W:Font(W.saveHint,13,400)
     end
@@ -1050,11 +1092,11 @@ function W:SaveStyle()
     self.saveShade:Hide()
     self:LeaveReview()
     self:Review("styles",true)
-    self:Feedback("已另存账号样式 · "..name,"ok")
+    self:Feedback(DFUI.L("已另存账号样式").." · "..name,"ok")
 end
 local function describe(r,v)
     if r.field.def.key=="plateLayout" and v=="dragonflight" then return D:SceneText("layoutOnly") end
-    if r.kind=="checkbox" then return v=="1" and "开" or "关" end
+    if r.kind=="checkbox" then return D:SceneText(v=="1" and "yes" or "no") end
     if r.kind=="dropdown" then
         if D:SceneLanguage()=="zhCN" then
             local side=({LEFT="左侧",RIGHT="右侧",CENTER="居中",TOP="上方",BOTTOM="下方",
@@ -1089,7 +1131,7 @@ function W:Difference(y,index,label,old,value)
     for i,text in ipairs({label,old,value}) do
         local w=math.floor(self.listWidth*(i==1 and .38 or .31))
         local fs=at(row[i],row,x,5,w-14)
-        fs:SetText(text)
+        fs:SetText(index==1 and DFUI.L(text) or text)
         self:Font(fs,index==1 and DFUI.Typography.style.note.size or 13,w-14)
         h=math.max(h,(fs:GetHeight() or 0)+12)
         x=x+w
@@ -1102,10 +1144,10 @@ function W:ReviewRows()
     local function line(text,caption,fn,second,other) y=W:Line(y,text,caption,fn,second,other) end
     local plan=self.candidate
     if plan then
-        line(plan.label.."  ·  "..table.getn(plan.rows).." 项差异  ·  只影响当前角色的姓名板")
+        line(plan.label.."  ·  "..DFUI.L("差异").." "..table.getn(plan.rows).."  ·  "..DFUI.L("角色独立设置"))
         if self.review=="history" then line("恢复前会自动备份。首次记录独立保留，最近记录最多 10 条。") end
         if plan.named then line("载入账号样式将完整替换角色姓名板配置。") end
-        if plan.groups then line((sceneNotes[plan.scene] or "").."未列出的设置保留原值。") end
+        if plan.groups then line(DFUI.L(sceneNotes[plan.scene] or "").." "..DFUI.L("未列出的设置保留原值。")) end
         if not plan.rows[1] then line("与当前生效值相同，无需保存。")
         else y=self:Difference(y,1,"设置","当前","调整后") end
         for i,change in ipairs(plan.rows) do
@@ -1129,7 +1171,7 @@ function W:ReviewRows()
                 W:Compare(p)
             end,"删除",function()
                 local before=DFUI.Tweaks.Clone(profiles[name])
-                W:Ask(nil,"删除账号共享样式「"..name.."」？所有角色将无法再载入此样式。",function()
+                W:Ask(nil,DFUI.L("删除共享样式").." ["..name.."]?",function()
                     if W.SameSnapshot(before,profiles[name]) then profiles[name]=nil W:Refresh() end
                 end)
             end)

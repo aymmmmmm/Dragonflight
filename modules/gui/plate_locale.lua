@@ -1,5 +1,5 @@
 -- Labels adapted from ShaguPlates 5.4.21 translations (MIT). SP indices
--- match the typed catalog. Missing regional strings fall back to English.
+-- match the typed catalog. UIStrings completes missing regional records.
 local P=DFUI.PlateSettings
 local labels={
     enUS={
@@ -786,11 +786,139 @@ for lang,row in pairs(layouts) do
     t.plateLayout,t.legacyLayout,t.dragonflight,t.layoutOnly=unpack(row)
     t.sceneTank,t.sceneDamage,t.sceneHeal,t.scenePvP=unpack(sceneLabels[lang])
 end
+-- UI choices keep their source token. The numerical examples reflect the
+-- exact separators used by plate_combat.lua, including the two max formats.
+local optionLabels={
+    LEFT="左侧",RIGHT="右侧",CENTER="居中",TOP="上方",BOTTOM="下方",
+    TOPLEFT="左上",TOPRIGHT="右上",BOTTOMLEFT="左下",BOTTOMRIGHT="右下",
+    NONE="无",OUTLINE="描边",THICKOUTLINE="粗描边",MONOCHROME="单色",
+    none="无筛选",whitelist="白名单",blacklist="黑名单",
+    percent="百分比",cur="当前值",deficit="损失值",
+}
+local examples={curperc="4200 | 53%",curmax="4200 - 8000",curmaxs="4200 / 8000",
+    curmaxperc="4200 - 8000 | 53%",curmaxpercs="4200 / 8000 | 53%"}
+-- Only the static cross-language editor uses PlateLabels.ttf. Its glyph
+-- set is smaller than the client fonts. Keep full text in the native locale.
+local compact={
+    zhTW={
+        enabled="啟用名條",
+        estimateDebuffs="估算減益時間",
+        basic="基本",
+        classColor="玩家職業色開關",
+        useSharedTimers="原生和其他插件共用名條冷卻樣式",
+        unitFontSize="單位字體大小",
+        menuFontSize="選單字體大小",
+        pixelPerfect="像素對位",
+        verticalOffset="名條垂直偏移",
+        inherit="沿用",
+        targetGlow="目標光圈",
+        glowColor="光圈顏色",
+        combatName="按戰鬥狀態顯示姓名色",
+        overlap="名條可重疊",
+        rightLook="按住右鍵轉動鏡頭",
+        raidAnchor="標記定位點",
+        CENTER="中",
+        debuffStacks="疊加數",
+        ownDebuffs="僅顯示自己的減益",
+        debuffFilter="過濾模式",
+        none="無過濾",
+        healthOffset="血條垂直偏移",
+        healthTexture="血條樣式",
+        hpAlign="生命值位置",
+        cur="目前值",
+        deficit="生命減少值",
+        keepTarget="持續顯示目標血條",
+        minImprovements="可信樣本下限",
+        minDamageFraction="估算所需的生命值減少比例",
+        timerMinutes="分（文字顏色）",
+        totalThreshold="冷卻時間下限（秒）",
+        timerFont="倒數字型",
+        timerSize="名條倒數字體大小",
+        blizzardSize="原生冷卻字體大小",
+        foreignSize="其他插件冷卻字體大小",
+        debuffTimers="減益倒數",
+        hideForeignSwipe="隱藏其他插件冷卻旋轉效果",
+        dynamicTimer="按尺寸縮放字體",
+        regionFont="語言兼容字型",
+        showUnsupported="顯示目前不可用的設定",
+    },
+    koKR={
+        matchScale="UI 배율 사용",
+        useSharedTimers="기본 및 애드온 타이머 스타일 공유",
+        rightAttack="우클릭 공격",
+        OUTLINE="테두리",
+        THICKOUTLINE="넓은 테두리",
+        MONOCHROME="1색",
+        borderSize="테두리 넓이",
+        pixelPerfect="1px 맞춤",
+        hiDPI="HiDPI 테두리",
+        verticalOffset="Y 위치",
+        targetGlow="대상 강조 효과",
+        glowColor="강조 효과 색상",
+        inactiveAlpha="비선택 이름표 투명",
+        combatName="전투 상태 이름",
+        width="이름표 넓이",
+        comboPoints="대상 CP",
+        rightLook="우클릭 마우스 보기",
+        rightThreshold="우클릭 시간 (초)",
+        raidAnchor="공격대 아이콘 위치",
+        TOPLEFT="< 위",
+        LEFT="<",
+        CENTER="중",
+        BOTTOMLEFT="< 아래",
+        raidX="공격대 아이콘 X",
+        raidY="공격대 아이콘 Y",
+        raidSize="공격대 아이콘 크기",
+        debuffPosition="약화 효과 위치",
+        estimateDebuffs="약화 효과 시간 예상",
+        debuffStacks="겹침 수",
+        ownDebuffs="나의 약화 효과만",
+        blacklist="비허용 목록",
+        debuffBlacklist="비허용 목록",
+        healthOffset="생명력 바 Y 위치",
+        healthTexture="생명력 바 스타일",
+        hpAlign="생명력 위치",
+        hpFormat="생명력 표시 방식",
+        cur="현재",
+        deficit="생명력 (-)",
+        hideCritter="비전투 생명체 숨김",
+        verticalHealth="생명력 바 (위로)",
+        stateOnMe="나 공격",
+        stateCasting="시전 색상 사용",
+        onMeColor="나 공격 색상",
+        estimateHP="생명력 예상",
+        minDamageFraction="생명력 (-) 비율",
+        shortNumbers="숫자 약어",
+        shortNames="이름 약어",
+        timerTenths="5초 미만 0.1초 표시",
+        totalThreshold="재사용 시간 >= (초)",
+        hideForeignSwipe="애드온 타이머 효과 숨김",
+        dynamicTimer="크기에 글꼴 맞춤",
+        reloadMarker="모드 변경 시 새로고침 표시",
+        showUnsupported="사용 미지원 설정 표시",
+    },
+}
+local function display(lang,key,value)
+    if lang~=GetLocale() and (compact[lang] or lang=="ruRU") then
+        if compact[lang] and compact[lang][key] then return compact[lang][key] end
+        return (string.gsub(value," · "," "))
+    end
+    return value
+end
 function P:Text(lang,key)
-    return regional[lang] and regional[lang][key] or english[key] or key
+    if optionLabels[key] then return display(lang,key,DFUI.Lang(optionLabels[key],lang)) end
+    if examples[key] then return examples[key] end
+    local regionalText=regional[lang] and regional[lang][key]
+    if regionalText then return regionalText end
+    if lang~="enUS" and chinese[key] then return display(lang,key,DFUI.Lang(chinese[key],lang)) end
+    return english[key] or key
 end
 function P:Label(lang,d)
-    if d.id then return labels[lang] and labels[lang][d.id] or labels.enUS[d.id] end
+    if d.id then
+        if lang=="enUS" then return labels.enUS[d.id] end
+        if labels.zhCN[d.id] then return display(lang,d.key,DFUI.Lang(labels.zhCN[d.id],lang)) end
+        return labels[lang] and labels[lang][d.id] or labels.enUS[d.id]
+    end
     return self:Text(lang,d.key)
 end
 -- Scene controls follow the plate language, independently of the main settings shell.

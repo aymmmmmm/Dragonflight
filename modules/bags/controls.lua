@@ -15,8 +15,8 @@ local function texture(w,layer,file,width,height,point,x,y)
 end
 local function tooltip(b,title,detail)
     GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
-    GameTooltip:SetText(title)
-    if detail then GameTooltip:AddLine(detail,1,.85,.58,1) end
+    GameTooltip:SetText(DFUI.L(title))
+    if detail then GameTooltip:AddLine(DFUI.L(detail),1,.85,.58,1) end
     GameTooltip:Show()
 end
 local function leave() GameTooltip:Hide() end
@@ -42,7 +42,7 @@ function I:UpdateReturnButton()
     if self.returnButton then self.returnButton:Hide() end
     if not target then return end
     if not target.dfCombine then
-        local b=DFUI.CreateActionButton(target,39,"合并",function()
+        local b=DFUI.CreateActionButton(target,39,DFUI.L("合并"),function()
             if I:Active() and not I:Combined() then I:Command("combined") end
         end,18)
         b:SetPoint("BOTTOM",portrait,"BOTTOM",0,2)
@@ -166,7 +166,7 @@ function I:Search(w,width,height,point,x,y)
     e:SetAutoFocus(false)
     local hint,clear=DFUI.StylePanelSearch(e,DFUI.Typography.body)
     e.clear=clear
-    hint:SetText("搜索")
+    hint:SetText(DFUI.L("搜索"))
     local function reset()
         e:ClearFocus()
         e:SetText("")
@@ -299,7 +299,7 @@ function I:PackControls(w)
 end
 function I:UpdatePack(w)
     self:UpdateMoneyBar(w)
-    w.sort.stop:SetText(self.job and "停" or "")
+    w.sort.stop:SetText(self.job and DFUI.L("停") or "")
 end
 
 local function settings()
@@ -571,9 +571,10 @@ function I:Menu(w,exclude)
         local o=opts or {}
         local n=table.getn(m.rows)+1
         local key=kind..n
-        local b=m.pool[key] or menuRow(m,kind,title)
+        local caption=DFUI.L(title)
+        local b=m.pool[key] or menuRow(m,kind,caption)
         m.pool[key],m.rows[n]=b,b
-        b.title,b.action,b.tip,b.bag,b.keep,b.move=title,fn,o.tip,o.bag,o.keep,o.move
+        b.title,b.action,b.tip,b.bag,b.keep,b.move=title,fn,DFUI.L(o.tip),o.bag,o.keep,o.move
         b.disabled=o.disabled or (o.move and self.job)
         local x=12
         if kind=="tab" then
@@ -582,13 +583,13 @@ function I:Menu(w,exclude)
             b:SetAlpha(b.disabled and .5 or 1)
         elseif kind=="action" then
             if o.right then x=130 end
-            b:SetLabel(title)
+            b:SetLabel(caption)
             b:SetEnabledDF(not b.disabled)
         else
             if b.check then b.check:SetChecked(o.checked and true or false) end
             local t=DFUI.Typography
-            b.textLabel:SetFont(t.face,t.Fit(title,197,t.face,t.style.option.size,"",t.secondary),"")
-            b.textLabel:SetText(title)
+            b.textLabel:SetText(caption)
+            DFUI.tools.FitCaption(b.textLabel,197,t.face,t.style.option.size,"")
             b.textLabel:SetTextColor(t.Color("option",b.disabled and "disabled" or o.checked and "selected" or nil))
             if b.icon then b.icon:SetAlpha(b.disabled and .4 or 1) end
         end
@@ -601,17 +602,17 @@ function I:Menu(w,exclude)
     end
     if exclude=="routes" or type(exclude)=="number" then
         local group=type(exclude)=="number" and exclude
-        m.title:SetText(group and (I.groups[group].."收纳") or "按类型收纳")
+        m.title:SetText(group and (DFUI.L(I.groups[group]).." · "..DFUI.L("收纳")) or DFUI.L("按类型收纳"))
         routeMenu(w,row,divider,group)
     elseif exclude then
         local sale=exclude=="sale"
-        m.title:SetText(sale and "包位出售保护" or "整理排除")
+        m.title:SetText(sale and DFUI.L("包位出售保护") or DFUI.L("整理排除"))
         row("back","返回背包管理",function() I:Menu(w) end,{keep=true})
         divider()
         local function bagRow(id)
             local size=I.packList and I.packList.sizes[id] or 0
-            local name=id==0 and "主背包" or (GetBagName(id) or "未装备")
-            local title=id.."  "..size.." 格  "..name
+            local name=id==0 and DFUI.L("主背包") or (GetBagName(id) or DFUI.L("未装备"))
+            local title=id.."  "..size..DFUI.L(" 格").."  "..name
             local state=sale and I.owner.saleExcluded or I.owner.excluded
             row("check",title,function()
                 if not sale then I.incoming=nil end
@@ -624,7 +625,7 @@ function I:Menu(w,exclude)
         end
         for id=0,4 do bagRow(id) end
     else
-        m.title:SetText(pack and "背包管理" or "银行管理")
+        m.title:SetText(pack and DFUI.L("背包管理") or DFUI.L("银行管理"))
         if pack then
             local function mode(title,cmd)
                 row("tab",title.."背包",function() I:Command(cmd) end,{checked=I:Option("inventoryMode")==title,move=true})
@@ -770,7 +771,7 @@ function I:Portrait(w,icon,largeSocket,readOnly)
         local key=pack and GetBindingKey and GetBindingKey("TOGGLEBACKPACK")
         local name=pack and (BACKPACK_TOOLTIP or "行囊") or (w.title and w.title:GetText() or "银行")
         GameTooltip:SetText(name..(key and (" |cffffd200("..key..")|r") or ""),1,1,1)
-        GameTooltip:AddLine(pack and (CLICK_BAG_SETTINGS or "点击打开背包设置") or "点击管理银行包位",1,.82,0)
+        GameTooltip:AddLine(pack and (CLICK_BAG_SETTINGS or DFUI.L("点击打开背包设置")) or DFUI.L("点击管理银行包位"),1,.82,0)
         GameTooltip:Show()
     end
     -- Route the title to the same menu without stealing window dragging or

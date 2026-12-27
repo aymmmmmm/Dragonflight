@@ -320,8 +320,7 @@ DFUI:NewMod("Inspect", 5, function()
         local function showPage(id)
             local name=id~=1 and matchingTarget()
             if id~=1 and not name then
-                DFUI.Inventory:Message(GetLocale()=="zhCN" and "请先选中正在观察的玩家，再查看荣誉、天赋或竞技场。"
-                    or "Target the inspected player to view honor, talents or arena teams.")
+                DFUI.Inventory:Message(DFUI.L("请先选中正在观察的玩家，再查看荣誉、天赋或竞技场。"))
                 id=1
             end
             -- Show() on an already visible page does not run its XML OnShow.

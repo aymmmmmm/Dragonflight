@@ -253,7 +253,7 @@ local function checkMarker(owner)
             highlightMarker(mark,true)
             tip:SetOwner(owner,"ANCHOR_CURSOR")
             tip:ClearLines()
-            tip:AddLine(GetLocale()=="zhCN" and "探索点" or "Exploration Point",.3,1,.8)
+            tip:AddLine(DFUI.L("探索点"),.3,1,.8)
             tip:AddLine(mark.label,1,1,1)
             tip:Show()
             return
@@ -603,15 +603,15 @@ local function explorationButton(bar)
     local function tip()
         if not b.total then
             local msg
-            if b.external then msg="ShaguTweaks-extras · 点击切换未探索地形"
+            if b.external then msg=DFUI.L("ShaguTweaks-extras · 点击切换未探索地形")
             else msg="当前地图没有探索数据，请切换到区域地图。" end
-            DFUI.tools.ShowPanelTip(b,"ANCHOR_TOP","未探索区域",msg)
+            DFUI.tools.ShowPanelTip(b,"ANCHOR_TOP",DFUI.L("未探索区域"),msg)
             return
         end
-        DFUI.tools.ShowPanelTip(b,"ANCHOR_TOP","区域探索",
-            "已探索 "..b.found.."/"..b.total.."，剩余 "..(b.total-b.found).." 个区域",
-            b.revealing and "点击隐藏未探索区域" or "点击显示未探索区域",
-            "仅预览地形，不改变角色的探索进度。")
+        DFUI.tools.ShowPanelTip(b,"ANCHOR_TOP",DFUI.L("区域探索"),
+            DFUI.L("已探索").." "..b.found.."/"..b.total.." · "..DFUI.L("剩余").." "..(b.total-b.found),
+            b.revealing and DFUI.L("点击隐藏未探索区域") or DFUI.L("点击显示未探索区域"),
+            DFUI.L("仅预览地形，不改变角色的探索进度。"))
     end
     -- 只移动原版默认锚点上的复选框，保留其点击脚本和自定义布局。
     local docked,caption,level
@@ -644,7 +644,7 @@ local function explorationButton(bar)
         self.found,self.total,self.revealing,self.external=found,total,enabled,cb
         self.available=total or cb
         paint() -- 首次刷新时先由 T.Apply 为无模板的文字设置字体。
-        text:SetText(total and ("未探索 "..(total-found)) or "未探索")
+        text:SetText(total and (DFUI.L("未探索 ")..(total-found)) or DFUI.L("未探索"))
         if bar.syncReveal then bar.syncReveal() end
         self:Show()
         if self.over then tip() end
@@ -725,9 +725,9 @@ local function terrainView(b)
             view:SetFrameLevel(b:GetFrameLevel()+18)
             view:EnableMouse(true)
             tiles={}
-            local label=view:CreateFontString(nil,"OVERLAY","GameFontNormal")
+            local label=DFUI.Typography.New(view,nil,"OVERLAY","GameFontNormal")
             label:SetPoint("TOP",view,"TOP",0,-8)
-            label:SetText("地形预览  ·  左键拖动  ·  右键返回原图")
+            label:SetText(DFUI.L("地形预览  ·  左键拖动  ·  右键返回原图"))
             view:SetScript("OnMouseDown",function()
                 if arg1~="LeftButton" then return end
                 local x,y=position()

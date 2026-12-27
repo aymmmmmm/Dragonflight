@@ -104,20 +104,20 @@ local function quickMenu()
             local status=GetBattlefieldStatus(i)
             if status=="queued" or status=="confirm" then count=count+1 end
         end
-        skin.count:SetText((zh and "当前队列  " or "Queues  ")..count.." / "..MAX_BATTLEFIELD_QUEUES)
+        skin.count:SetText((DFUI.L("当前队列  "))..count.." / "..MAX_BATTLEFIELD_QUEUES)
         for i=3,saved.n do
             local r=saved[i].button.dfBGRow
-            local state=r.map==ARENA and (zh and "选择模式" or "Mode") or (zh and "加入队列" or "Join queue")
+            local state=r.map==ARENA and (DFUI.L("选择模式")) or (DFUI.L("加入队列"))
             local busy=false
             for j=1,MAX_BATTLEFIELD_QUEUES do
                 local status,name=GetBattlefieldStatus(j)
                 if name==r.map and (status=="queued" or status=="confirm") then
                     busy=true
                     if status=="confirm" then
-                        state=(zh and "待入场 " or "Ready ")..clock(GetBattlefieldPortExpiration(j),true)
+                        state=(DFUI.L("待入场 "))..clock(GetBattlefieldPortExpiration(j),true)
                         break
                     end
-                    state=(zh and "排队中 " or "Queued ")..clock(GetBattlefieldTimeWaited(j))
+                    state=(DFUI.L("排队中 "))..clock(GetBattlefieldTimeWaited(j))
                 end
             end
             if busy then r.line:Show() else r.line:Hide() end
@@ -229,7 +229,7 @@ local function queueTip()
     title:SetPoint("TOP",tip,"TOP",0,-6)
     local hint=label(tip,"note")
     hint:SetPoint("BOTTOM",tip,"BOTTOM",0,7)
-    hint:SetText(zh and "右键查看队列选项" or "Right-click for queue options")
+    hint:SetText(DFUI.L("右键查看队列选项"))
     local rows={}
     local function update()
         local n,pending=0,0
@@ -258,14 +258,14 @@ local function queueTip()
                 r.elapsed:SetText("")
                 if status=="queued" then
                     local avg=GetBattlefieldEstimatedWaitTime(i)
-                    r.average:SetText((zh and "平均等待  " or "Avg. wait  ")..(avg and avg>0 and clock(avg) or (zh and "暂无估计" or "N/A")))
-                    r.elapsed:SetText((zh and "已等  " or "Waited  ")..clock(GetBattlefieldTimeWaited(i)))
-                    r.state:SetText(zh and "排队中" or "Queued")
+                    r.average:SetText((DFUI.L("平均等待  "))..(avg and avg>0 and clock(avg) or (DFUI.L("暂无估计"))))
+                    r.elapsed:SetText((DFUI.L("已等  "))..clock(GetBattlefieldTimeWaited(i)))
+                    r.state:SetText(DFUI.L("排队中"))
                 elseif status=="confirm" then
-                    r.state:SetText(zh and "待入场" or "Ready")
-                    r.elapsed:SetText((zh and "剩余  " or "Expires in  ")..clock(GetBattlefieldPortExpiration(i),true))
+                    r.state:SetText(DFUI.L("待入场"))
+                    r.elapsed:SetText((DFUI.L("剩余  "))..clock(GetBattlefieldPortExpiration(i),true))
                 else
-                    r.state:SetText(zh and "进行中" or "Active")
+                    r.state:SetText(DFUI.L("进行中"))
                 end
                 if status=="active" then r.line:Hide() else r.line:Show(); pending=pending+1 end
                 r:Show()
@@ -273,7 +273,7 @@ local function queueTip()
         end
         for j=n+1,table.getn(rows) do rows[j]:Hide() end
         if pending==0 then tip:Hide(); return end
-        title:SetText((zh and "战场队列  " or "Queues  ")..pending.." / "..MAX_BATTLEFIELD_QUEUES)
+        title:SetText((DFUI.L("战场队列  "))..pending.." / "..MAX_BATTLEFIELD_QUEUES)
         tip:SetHeight(55+n*56)
         if GameTooltip:IsOwned(icon) then GameTooltip:Hide() end
         tip:Show()
@@ -315,7 +315,7 @@ local function invitations()
                 local status,name=GetBattlefieldStatus(index)
                 if status~="confirm" then self:Hide(); return end
                 if name~=self.map then self.map=name; banner(self.bg,mapKey(name)) end
-                self.label:SetText((zh and "剩余入场时间  " or "Time to enter  ")..clock(GetBattlefieldPortExpiration(index),true))
+                self.label:SetText((DFUI.L("剩余入场时间  "))..clock(GetBattlefieldPortExpiration(index),true))
                 self.nextTick=GetTime()+.2
             end
             timer:SetScript("OnUpdate",function()
@@ -407,9 +407,9 @@ local function officer()
         local enabled=group:IsEnabled()
         if group:IsShown() and (not enabled or enabled==0) then
             if GetNumPartyMembers()>0 or GetNumRaidMembers()>0 then
-                hint:SetText(zh and "仅队长可替小队报名" or "Only the leader can queue the group")
+                hint:SetText(DFUI.L("仅队长可替小队报名"))
             else
-                hint:SetText(zh and "组队后可由队长报名" or "Form a group to queue as leader")
+                hint:SetText(DFUI.L("组队后可由队长报名"))
             end
         else hint:SetText("") end
     end,true)
@@ -551,7 +551,7 @@ local function scoreBoard()
         r.gold=strip(b,"BORDER",1,.65,.1,.32)
         r.mark=label(b,"rowSub")
         r.mark:SetPoint("RIGHT",b,"LEFT",158,0)
-        r.mark:SetText(zh and "我" or "Me")
+        r.mark:SetText(DFUI.L("我"))
         r.name=getglobal(key.."NameButtonName")
         r.name:SetWidth(119)
         DFUI.SetRoleFont(r.name,"rowMain")
@@ -612,7 +612,7 @@ local function scoreBoard()
         if not arena then counts:SetText(num.." "..(zh and "名玩家" or PLAYERS_COUNT or "players")) end
         point(runtime,"TOP",bg,"TOP",0,-28)
         local done=winner:IsShown()
-        runtime:SetText((done and (zh and "已结束" or "Finished") or (zh and "进行中" or TIME_ELAPSED or "Elapsed")).."  "..clock(GetBattlefieldInstanceRunTime()))
+        runtime:SetText((done and (DFUI.L("已结束")) or (zh and DFUI.L("进行中") or TIME_ELAPSED or "Elapsed")).."  "..clock(GetBattlefieldInstanceRunTime()))
         point(leave,"BOTTOMRIGHT",bg,"BOTTOMRIGHT",-18,8)
         if done and not arena then
             timer:Show()

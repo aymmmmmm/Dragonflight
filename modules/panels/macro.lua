@@ -293,7 +293,7 @@ DFUI:NewMod("Macros", 5, function()
 
         local function showPicker()
             local new = MacroPopupFrame.mode=="new"
-            title:SetText(GetLocale()=="zhCN" and (new and "创建宏" or "编辑宏")
+            title:SetText(GetLocale()=="zhCN" and (new and DFUI.L("创建宏") or DFUI.L("编辑宏"))
                 or (new and "Create Macro" or "Edit Macro"))
             skinChoices()
             popupBg:Show()
