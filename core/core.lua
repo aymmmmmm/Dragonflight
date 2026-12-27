@@ -18,6 +18,13 @@ DFUI.callbacks = {}
 DFUI.performance = {}
 DFUI.activeScripts = {}
 DFUI.gui = {}
+-- Several modules capture L while their files load, before VARIABLES_LOADED.
+-- Keep source labels and format placeholders usable if the locale file fails.
+DFUI.UIStrings, DFUI.PresetLocale = {}, {}
+local function sourceLabel(key)
+    return DFUI.PresetLocale[key] or key
+end
+DFUI.L, DFUI.Lang, DFUI.LPath = sourceLabel, sourceLabel, sourceLabel
 -- 各单位框体把自己的文字表(healthValue 等)注册到这里, 供护盾模块追加吸收量
 -- (与 DFUI.predictBars 同性质: 这些都存在各模块 NewMod 闭包内的 local Setup 里)
 DFUI.unitTexts = {}
@@ -1308,6 +1315,9 @@ DFUI:SetScript("OnEvent", function()
         end
         waitingForName = false
         boot = true
+        if DFUI.L == sourceLabel then
+            print("data/ui_locale.lua 未载入，暂用原始文字。请检查插件文件后重载。")
+        end
 
         -- Prefer each populated current section. An empty DFF table is not
         -- evidence that the older DFRL data can be discarded.
