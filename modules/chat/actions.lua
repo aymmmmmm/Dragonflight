@@ -241,7 +241,7 @@ end
 local function createPanel()
     local p=DFUI.CreatePaperDollFrame("DFUI_ChatCopy",UIParent,560,382,2)
     p:Hide()
-    p:SetFrameStrata("DIALOG")
+    DFUI.SetWindowLayer(p)
     p:SetPoint("CENTER",UIParent,"CENTER",0,0)
     p:SetClampedToScreen(true)
     p:EnableMouse(true)

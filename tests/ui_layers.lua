@@ -9,6 +9,9 @@ local base=CreateFrame
 function CreateFrame(kind,name,parent)
     local f=base(kind,name,parent)
     f.level=parent and parent:GetFrameLevel()+1 or 1
+    f.children={}
+    if parent and parent.children then table.insert(parent.children,f) end
+    function f:GetChildren() return unpack(self.children) end
     local setPoint=f.SetPoint
     f.points={}
     function f:SetPoint(point,target,relative,x,y)
@@ -149,7 +152,42 @@ end
 run("Talents")
 ToggleTalentFrame()
 local I=DFUI.Inventory
-local vault,pack,archive=I:MakeVault(),I:MakePack(),I:MakeArchive()
+local vault,pack
+do
+    -- 旧客户端整理 HIGH 空级后，首次打开银行才构造整合窗口。
+    -- 模拟专业根层降到 7，旧银行底图 10 与格子 12 会夹住配方行 11。
+    local prof=DFUI_ProfessionFrame
+    local saved={}
+    local shift=prof:GetFrameLevel()-7
+    for _,f in ipairs(frames) do
+        local p=f
+        while p and p~=prof do p=p.parent end
+        if p and f.level and f:GetFrameStrata()==prof:GetFrameStrata() then
+            saved[f]=f.level
+            f:SetFrameLevel(f.level-shift)
+        end
+    end
+    vault=I:MakeVault()
+    local name=vault:GetName().."Bag0Item1"
+    _G[name.."Count"]=vault:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    _G[name.."IconTexture"]=vault:CreateTexture(nil,"ARTWORK")
+    local slot=I:Slot(vault,{bag=-1,slot=1},1)
+    assert(prof.level==7 and vault.rockBackdrop.level==vault.level)
+    assert(slot.level==vault.level+2 and slot:GetFrameStrata()==vault:GetFrameStrata())
+    assert(vault:GetFrameStrata()~=prof:GetFrameStrata(),
+        "late bank shares the compacted profession strata")
+    -- 背包尚未预建，专业树已被压缩。后建背包必须保持专业整窗在前。
+    local menuLevel=prof.filterMenu.level
+    pack=I:MakePack()
+    assert(prof.level>pack.level+6, "late pack crossed profession controls")
+    for f,level in pairs(saved) do
+        assert(f.level-prof.level==level-7-shift, "profession child lost its offset")
+    end
+    for f,level in pairs(saved) do f:SetFrameLevel(level) end
+    assert(prof.filterMenu.level==menuLevel, "profession move touched the DIALOG menu")
+    log("PASS: first bank slot and backing stay separate from compacted profession controls")
+end
+local archive=I:MakeArchive()
 function I:Combined() return true end
 function I:Active() return true end
 function I:Option() return true end
@@ -342,6 +380,11 @@ for i,root in ipairs(roots) do
 end
 assert(ranges[talents].lo==talents.level-1 and ranges[talents].hi==talents.level+7)
 assert(ranges[prof].hi>=prof.level+6 and ranges[book].hi>=book.level+6)
+for root,offset in pairs({[book]=10,[vault]=6,[pack]=6,[prof]=8,[archive]=6,[tracker]=7,
+        [DFUILootFrame]=7,[DFUIRollFrame1]=2,[book.filterMenu]=3,[I.menu.cover]=6,[prof.filterMenu]=7}) do
+    assert(ranges[root].hi<=root.level+offset,
+        (root:GetName() or "menu").." exceeds layer range: "..(ranges[root].hi-root.level))
+end
 -- Check the complete trees, including hidden glows and the talent backing.
 -- 法术书的新学光圈是图标按钮上的贴图，不另占层级；最高的子框体低于天赋底框。
 assert(ranges[book].hi<ranges[talents].lo, "spellbook reaches the talent backing")
@@ -436,4 +479,66 @@ end
 assert(string.find(lines[2],"@DFUI_ProfessionFrame/匿名",1,true))
 assert(string.find(lines[5],"@BLF_TalentFrame/匿名",1,true))
 log("PASS: /dftex respects strata, level and layer, names anonymous owners and ignores invisible frames")
+
+-- 模拟每次首开前同组空级已被整理，按正序、逆序和交错顺序构造。
+-- 每个角色都带隐藏的最上层孙框体，以及独立层组的提示框。
+local function checkOrder(specs,order)
+    dofile("modules/panels/paperdoll.lua")
+    local built={}
+    for _,id in ipairs(order) do
+        local baseLevel=1
+        for i=1,table.getn(specs) do
+            local item=built[i]
+            if item then
+                local low=specs[i][3] or 0
+                item.root:SetFrameLevel(baseLevel-low)
+                item.bottom:SetFrameLevel(baseLevel)
+                item.top:SetFrameLevel(item.root.level+specs[i][2])
+                baseLevel=item.top.level+1
+            end
+        end
+        local spec=specs[id]
+        local root=CreateFrame("Frame",nil,UIParent)
+        DFUI.SetWindowLayer(root,spec[1])
+        local bottom=CreateFrame("Frame",nil,root)
+        bottom:SetFrameLevel(root.level+(spec[3] or 0))
+        local top=CreateFrame("Button",nil,bottom)
+        top:SetFrameLevel(root.level+spec[2])
+        top:Hide()
+        local tip=CreateFrame("Frame",nil,root)
+        tip:SetFrameStrata("TOOLTIP")
+        tip:SetFrameLevel(3)
+        built[id]={root=root,bottom=bottom,top=top,tip=tip}
+        local prev=-1
+        for i=1,table.getn(specs) do
+            local item=built[i]
+            if item then
+                assert(item.bottom.level>prev,"overlap at "..specs[i][1])
+                assert(item.bottom.level-item.root.level==(specs[i][3] or 0))
+                assert(item.top.level-item.root.level==specs[i][2] and not item.top:IsShown())
+                assert(item.tip.level==3)
+                prev=item.top.level
+            end
+        end
+    end
+end
+for _,specs in ipairs({
+    {{"DFUI_SpellBookFrame",10},{"BLF_TalentFrame",7,-1},{"DFUIInventoryVault",6}},
+    {{"DFUIInventory",6},{"DFUI_EquipmentFlyout",4},{"DFUI_ProfessionFrame",8},
+        {"DFUIInventoryArchive",6},{"RecipeTracker",7}},
+    {{"DFUIItemSearch",1},{"DFUI_ChatCopy",8},{"DFUILootFrame",7},{"LootRoll",2,-1},
+        {"DFUICombatDemo",5},{"DFUI_URLCopyDialog",2},{"DFUI_FriendNoteEditor",5},
+        {"SpellFilter",3},{"InventoryMenu",6},{"RecipeFilter",7}},
+}) do
+    local forward,backward,mixed={},{},{}
+    for i=1,table.getn(specs) do
+        table.insert(forward,i)
+        table.insert(backward,1,i)
+        table.insert(mixed,math.mod(i,2)==0 and 1 or table.getn(mixed)+1,i)
+    end
+    checkOrder(specs,forward)
+    checkOrder(specs,backward)
+    checkOrder(specs,mixed)
+end
+log("PASS: late windows preserve ordering, negative offsets, hidden children and independent strata")
 

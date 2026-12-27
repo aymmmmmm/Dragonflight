@@ -985,7 +985,7 @@ DFUI:NewMod("Social", 5, function()
             if not editor then
                 editor=CreateFrame("Frame","DFUI_FriendNoteEditor",parent)
                 place(editor,parent,40,118,360,120)
-                editor:SetFrameStrata("DIALOG")
+                DFUI.SetWindowLayer(editor)
                 editor:EnableMouse(true)
                 CreateInsetBackdrop(editor,1)
                 editor.head=text(editor,10,9,340,22,"groupTitle","CENTER")

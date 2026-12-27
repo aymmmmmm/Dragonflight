@@ -112,31 +112,81 @@ function DFUI.StylePanelTitle(frame, title, fixedScale, layout)
     end
 end
 
--- 独立窗口先定根层，再创建子控件。1.12 的 Raise/SetFrameLevel 不能保证
--- 已创建的按钮、滚动条和背景一起移动。原生 UIPanel 仍由客户端安排。
--- 同一 strata 内为整个窗口留空间（天赋底框 -1，节点 +7，法术书高亮 +10）。
--- 天赋与专业分属不同 strata，后窗节点不能落在石纹与左右栏之间。
+-- 同一层组按从后到前排列。每项为窗口名、初始根层、最高子层偏移、最低偏移。
+-- 仅管理 DFUI 自建窗口。原生 UIPanel 的排位和置顶仍交给客户端。
 local windowLayers = {
-    DFUI_SpellBookFrame  = {"MEDIUM", 25},
-    -- 法术书高亮最高 35，天赋底框从 36 接上，避免置顶时整理两窗之间的空级。
-    BLF_TalentFrame      = {"MEDIUM", 37},
-    DFUIInventoryVault   = {"HIGH", 10},
-    DFUIInventory        = {"HIGH", 20},
-    DFUI_ProfessionFrame = {"HIGH", 35},
-    DFUIInventoryArchive = {"HIGH", 50},
-    RecipeTracker        = {"HIGH", 65},
-    DFUILootFrame        = {"DIALOG", 10},
-    LootRoll             = {"DIALOG", 20},
-    SpellFilter          = {"DIALOG", 30},
-    InventoryMenu        = {"DIALOG", 40},
-    RecipeFilter         = {"DIALOG", 50},
-    WorldMapFilter       = {"FULLSCREEN_DIALOG", 60},
+    MEDIUM = {
+        {"DFUI_SpellBookFrame", 25, 10},
+        {"BLF_TalentFrame", 37, 7, -1},
+        {"DFUIInventoryVault", 45, 6},
+    },
+    HIGH = {
+        {"DFUIInventory", 20, 6},
+        {"DFUI_EquipmentFlyout", 28, 4},
+        {"DFUI_ProfessionFrame", 35, 8},
+        {"DFUIInventoryArchive", 50, 6},
+        {"RecipeTracker", 65, 7},
+    },
+    DIALOG = {
+        {"DFUIItemSearch", 0, 1},
+        {"DFUI_ChatCopy", 2, 8},
+        {"DFUILootFrame", 11, 7},
+        {"LootRoll", 20, 2, -1},
+        {"DFUICombatDemo", 23, 5},
+        {"DFUI_URLCopyDialog", 29, 2},
+        {"DFUI_FriendNoteEditor", 32, 5},
+        {"SpellFilter", 38, 3},
+        {"InventoryMenu", 42, 6},
+        {"RecipeFilter", 50, 7},
+    },
+    FULLSCREEN_DIALOG = {{"WorldMapFilter", 60, 7}},
 }
 
+-- 1.12 不保证 SetFrameLevel 同步移动子框体。先记下整棵树的目标层，
+-- 再从父到子写回，保留内部间距。独立层组的菜单和提示不随父窗移动。
+local function collectLevels(frame, strata, delta, levels)
+    table.insert(levels, frame)
+    table.insert(levels, frame:GetFrameLevel()+delta)
+    for _,child in ipairs({frame:GetChildren()}) do
+        if child:GetFrameStrata()==strata then collectLevels(child, strata, delta, levels) end
+    end
+end
+
+-- 客户端置顶会压缩空级。后建的窗口可能插进已压缩的前窗。
+-- 只在创建窗口时依次检查同组的整窗范围，发生冲突才上移，并给延迟创建的控件留位。
+local groupForRole = {}
+for strata,group in pairs(windowLayers) do
+    group.strata = strata
+    for _,layer in ipairs(group) do groupForRole[layer[1]] = group end
+end
+
 function DFUI.SetWindowLayer(frame, role)
-    local layer = windowLayers[role or frame:GetName()]
-    frame:SetFrameStrata(layer[1])
-    frame:SetFrameLevel(layer[2])
+    role = role or frame:GetName()
+    local group = assert(groupForRole[role], "Unknown DFUI window layer: "..tostring(role))
+    local top = -1
+    for _,layer in ipairs(group) do
+        local minimum = top + 1 - (layer[4] or 0)
+        if layer[1]==role then
+            frame:SetFrameStrata(group.strata)
+            layer.frames = layer.frames or {}
+            -- 同一组掷骰框与预览共用层级。
+            local level = layer.frames[1] and layer.frames[1]:GetFrameLevel() or layer[2]
+            frame:SetFrameLevel(math.max(level,minimum))
+            table.insert(layer.frames,frame)
+        end
+        if layer.frames then
+            for _,window in ipairs(layer.frames) do
+                local current = window:GetFrameLevel()
+                if current < minimum then
+                    local levels = {}
+                    collectLevels(window, group.strata, minimum-current, levels)
+                    for i=1,table.getn(levels),2 do levels[i]:SetFrameLevel(levels[i+1]) end
+                    current = minimum
+                end
+                top = math.max(top, current + layer[3])
+            end
+        end
+    end
 end
 
 -- 1.12 先给原生窗排位再 Show。切换左右栏时只重设锚点，不会再次触发 OnShow。

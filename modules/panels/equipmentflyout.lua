@@ -266,8 +266,7 @@ function DFUI.CreateEquipmentFlyout(pane,editor,draft)
     -- The sidebar may be collapsed. Only the player's paper doll owns this UI.
     local watcher=CreateFrame("Frame",nil,PaperDollFrame)
     local f=CreateFrame("Frame","DFUI_EquipmentFlyout",watcher)
-    f:SetFrameStrata("HIGH")
-    f:SetFrameLevel(PaperDollFrame:GetFrameLevel()+20)
+    DFUI.SetWindowLayer(f)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     f.buttons,f.parts={},{}
