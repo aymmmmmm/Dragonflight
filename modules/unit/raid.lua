@@ -191,7 +191,7 @@ function R:Roster()
                 group(groups,sub,unit,name,roles and rosterRole(unit,assignment,combatRole) or nil)
             end
         end
-    elseif N:On(51) and GetNumPartyMembers()>0 then
+    elseif N:LiveOption(51) and GetNumPartyMembers()>0 then
         for i=0,GetNumPartyMembers() do
             local unit=i==0 and "player" or "party"..i
             group(groups,1,unit,UnitName(unit),DFUI.tempDB.Raid.dragon and rosterRole(unit) or nil)
@@ -477,7 +477,7 @@ local function hideParty()
     end
 end
 function R:Party()
-    local hidden=self.active and not self.preview and self.root:IsVisible() and N:On(59) and true or false
+    local hidden=self.active and not self.preview and self.root:IsVisible() and N:LiveOption(59) and true or false
     if DFUI.raidHidesParty==hidden then return end
     DFUI.raidHidesParty=hidden
     if hidden then hideParty()
@@ -547,7 +547,7 @@ function R:Layout()
     self.layoutPending=false
     local db=DFUI.tempDB.Raid
     local root=self.raidRoot
-    local party=not self.preview and GetNumRaidMembers()==0 and GetNumPartyMembers()>0 and N:On(51)
+    local party=not self.preview and GetNumRaidMembers()==0 and GetNumPartyMembers()>0 and N:LiveOption(51)
     if party then
         local editor=DFUI.Interaction and DFUI.Interaction.editor
         local custom=editor and editor.PartyOptions and editor:PartyOptions()

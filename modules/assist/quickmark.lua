@@ -417,5 +417,4 @@ DFUI.Assist:register({
     cancel = QM_Close,
     title = DFUI.Assist.L["uiQuickMark"],
     desc = DFUI.Assist.L["uiQuickMarkDesc"],
-    default = true,
 })

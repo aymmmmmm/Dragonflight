@@ -63,7 +63,6 @@ DFUI.Assist:register({
     key   = "uiMobInfo",
     title = L["uiMobInfo"],
     desc  = L["uiMobInfoDesc"],
-    default = false,
     events = {
         UPDATE_MOUSEOVER_UNIT = function(self)
             local unit = "mouseover"

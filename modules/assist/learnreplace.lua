@@ -72,7 +72,6 @@ DFUI.Assist:register({
     key = "autoLearnReplace",
     title = L["autoLearnReplace"],
     desc = L["autoLearnReplaceDesc"],
-    default = false,
     load = function(self)
         snapshot = buildSnapshot()
     end,

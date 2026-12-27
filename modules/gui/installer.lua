@@ -483,7 +483,11 @@ function K:Render()
         table.insert(rows,{name=name,caption=caption,fn=fn,tip=tip})
     end
     local function route(target) return function() K:Go(target) end end
-    local function pick(key,v) o[key]=v self:Render() end
+    local function pick(key,v)
+        if key=="class" and o.class~=v then o.comboDisplay=nil end
+        o[key]=v
+        self:Render()
+    end
     local function toggle(key) return function() pick(key,not o[key]) end end
     local function scoped()
         o.fork=not o.fork
@@ -562,9 +566,18 @@ function K:Render()
         row(L("场景 · 点击切换"),self:Scene(o.scene),function() picker(f,"scene",self.scenes,pick) end)
         row(L("叠加职业特色"),flag(not o.skip.class),function()
             o.skip.class=not o.skip.class
+            o.comboDisplay=nil
             o.scopes.combat=true
             self:Render()
         end)
+        if not o.skip.class and (o.class=="ROGUE" or o.class=="DRUID") then
+            local choices={center="独立框",plate="目标姓名板",hints="不额外显示"}
+            row(L("额外连击点显示"),L(choices[o.comboDisplay] or "跟随方案"),function()
+                local nextChoice={center="plate",plate="hints"}
+                if o.comboDisplay then o.comboDisplay=nextChoice[o.comboDisplay] else o.comboDisplay="center" end
+                self:Render()
+            end)
+        end
         if self.features[o.class] then row(L(unpack(self.features[o.class]))) end
         bind(f.more,L("直接预览"),route("review"))
     elseif id=="scope" then

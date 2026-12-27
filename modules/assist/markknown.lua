@@ -39,7 +39,6 @@ DFUI.Assist:register({
     key = "uiMarkKnown",
     title = L["uiMarkKnown"],
     desc = L["uiMarkKnownDesc"],
-    default = false,
     refresh = function()
         -- 交回原生刷新，保留不可用、售罄和回购颜色。不开启隐藏窗口。
         if MerchantFrame_Update and MerchantFrame and MerchantFrame.selectedTab == 1 and MerchantFrame:IsVisible() then

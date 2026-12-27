@@ -23,7 +23,6 @@ DFUI.Assist:register({
     key = "autoUnlock",
     title = L["autoUnlock"],
     desc = L["autoUnlockDesc"],
-    default = false,
     load = function(self)
         if playerClass ~= "ROGUE" then return end   -- 非盗贼不挂钩
 

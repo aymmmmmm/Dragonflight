@@ -161,6 +161,14 @@ function N:On(id)
     return self:Own(id) and db and db.enabled ~= false and db[row[4]]
 end
 
+-- Already-running displays keep their login gate until reload. Their child
+-- switches and external ownership still take effect on the original event.
+function N:LiveOption(id)
+    local row = self.sources[id]
+    local db = DFUI.tempDB[row[3]]
+    return self:Own(id) and db and db[row[4]]
+end
+
 function N:SocialMatch(field,value)
     if not self:On(18) or value==nil or value=="" then return false end
     if field=="zone" then return value==GetRealZoneText() end

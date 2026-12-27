@@ -52,7 +52,6 @@ DFUI.Assist:register({
     key = "linkPfQuest",
     title = L["linkPfQuest"],
     desc = L["linkPfQuestDesc"],
-    default = false,
     load = function(self)
         if type(QuestLogTitleButton_OnClick) ~= "function" then return end
 

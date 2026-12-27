@@ -92,7 +92,7 @@ local tags = {
     ["Assist.rollGreen"]="自动投骰 / 绿 自动 Roll",
     ["Assist.rollBlue"]="自动投骰 / 蓝 自动 Roll",
     ["Assist.rollEpic"]="自动投骰 / 紫橙 自动 Roll",
-    ["Ui.showPlates"]="姓名板 战斗",
+    ["Ui.showPlates"]="姓名板 战斗 仅在战斗中显示姓名板 敌对姓名板",
     ["Errors.hideErrors"]="隐藏所有Lua错误",
     ["Chat.timestampFormat"]="时间格式", ["Chat.timestampBrackets"]="时间括号",
 }
@@ -615,7 +615,9 @@ local related={
     ["网址与链接"]={{"法术链接","SuperWoW.spellLink"},{"英文物品链接","Assist.linkItemEnUS"}},
     ["快捷键与宏"]={{"宏命令","MacroTools.commands"},{"宏字符上限","SuperWoW.macroExtend"}},
     ["施法条"]={{"姓名板施法条","Nameplates.castbar"},{"快捷键","Bars.hotkeyShow"}},
-    ["错误与警报"]={{"错误通知","Errors.bugAutoToast"},{"危险警报","Assist.safeHealth"}},
+    ["错误与警报"]={{"错误通知","Errors.bugAutoToast"},{"危险警报","Assist.safeHealth"},{"血球与蓝球","Orbs.lowHealthAlert"}},
+    ["危险警报"]={{"低生命值警报","Ui.lowHpWarn"},{"血球与蓝球","Orbs.lowHealthAlert"}},
+    ["血球与蓝球"]={{"低生命值警报","Ui.lowHpWarn"},{"危险警报","Assist.safeHealth"}},
     ["聊天窗口"]={{"聊天气泡","SuperWoW.chatBubbles"},{"英文链接","Assist.linkItemEnUS"}},
     ["小地图"]={{"世界地图坐标","WorldMap.coordinates"},{"小地图时钟","Map.mapTime"}},
 }
@@ -954,6 +956,8 @@ task("读条时间 施法时间","Cast.showTime")
 task("施法条高度 读条高度","Cast.barHeight")
 task("施法条大小 读条大小 读条长度","Cast.barWidth Cast.barHeight")
 task("目标读条 目标施法条","TargetCast.showBar")
+task("宏增强 宏命令","MacroTools.commands")
+task("血球与蓝球 血球蓝球","Orbs.showOrbs")
 task("姓名板读条 姓名板施法条","Nameplates.castbar full.nameplates.showcastbar")
 task("物品id 物品编号","Items.itemDetails")
 task("鼠标提示跟随鼠标 提示框跟随鼠标","Tooltip.toolTipMouse")
@@ -1042,7 +1046,7 @@ end
 
 -- Display translated quick searches while preserving task aliases and ranking.
 local topicAliases={}
-for _,key in ipairs({"血条大小","姓名板","光环","拾取","卖灰","装备对比","诊断","接管","插件接管","冲突","插件冲突"}) do
+for _,key in ipairs({"血条大小","姓名板","光环","拾取","卖灰","装备对比","低血量","宏命令","血球与蓝球","目标施法条","冷却数字","诊断","接管","插件接管","冲突","插件冲突"}) do
     topicAliases[string.lower(L(key))]=key
 end
 local function topicQuery(query)
@@ -1052,6 +1056,8 @@ local function ownershipQuery(word)
     return word=="冲突" or word=="插件冲突" or word=="接管" or word=="插件接管"
 end
 
+local mainSwitch={TargetCast="showBar",ItemCompare="enableItemCompare",MacroTools="commands",
+    Cooldowns="showText",Orbs="showOrbs"}
 function S:Find(query)
     self:PrepareFilter()
     query=topicQuery(query)
@@ -1096,6 +1102,17 @@ function S:Find(query)
                 end
             end
             table.insert(found,r)
+        end
+    end
+    -- Prefer the daily control on a named search. Keep management, key and change queries intact.
+    if compact~="" and not prefix and not self.changed and not self.recent and not self.pendingOnly then
+        local daily={}
+        for _,r in ipairs(found) do
+            if r.k and mainSwitch[r.m]==r.k and (r.taskPosition or r.lower==phrase) then daily[r.m]=true end
+        end
+        for i=table.getn(found),1,-1 do
+            local r=found[i]
+            if r.k=="enabled" and daily[r.m] and string.lower(r.id)~=phrase then table.remove(found,i) end
         end
     end
     table.sort(found,function(a,b)
@@ -1146,9 +1163,26 @@ end
 S.reasonText={
     reload="重载后生效",
 }
+-- Keep the module checkbox in management. The everyday control links back
+-- when the module is off or has a pending reload, even if it has a widget.
+local function moduleState(r)
+    if mainSwitch[r.m]~=r.k then return end
+    local id=r.m..".enabled"
+    local w=S.base and S.base.workspace
+    local enabled=DFUI:GetTempDB(r.m,"enabled")
+    if w and w.pending and w.pending[id] then
+        return enabled and "重载后启用 DFUI" or "重载后停用 DFUI"
+    elseif not enabled then return "请先启用该模块并重载界面" end
+end
+local function hostileHidden(r)
+    return r.id=="Ui.showPlates" and DFUI.Plates.active and DFUI.Plates.active.config.showHostile=="hide"
+end
 function S:LocalReason(r)
     local mode=self:ModeReason(r.m,r.k)
     if mode then return mode end
+    local state=moduleState(r)
+    if state then return state end
+    if hostileHidden(r) then return "敌对姓名板已设为隐藏" end
     if r.m=="full" then
         if not self:CanEditPlate(r) then return "请启用完整模式，关闭其他插件的姓名板功能并重载界面" end
         local d=r.field.def
@@ -1201,6 +1235,8 @@ function S:Reason(r)
 end
 
 function S:Prerequisite(r)
+    if moduleState(r) then return r.m..".enabled" end
+    if hostileHidden(r) then return "full.nameplates.showhostile" end
     if r.m=="Auras" and self:ModeReason(r.m,r.k) then return "Auras.buffBarMode"
     elseif r.field then
         if r.field.def.mod=="Cooldowns" and DFUI.Plates.active and not DFUI.Plates.active.config.useSharedTimers then return "full.dfui.useSharedTimers" end

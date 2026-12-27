@@ -500,7 +500,7 @@ function R:Auras(b)
             names=next(self.watch.names)
             if names then b.auraCache=b.auraCache or {} end
         end
-        local dispel=N:On(54) and b.dispels[1]
+        local dispel=N:LiveOption(54) and b.dispels[1]
         if dispel or hits or debuffs then
             local seen={}
             for i=1,16 do
@@ -528,7 +528,7 @@ function R:Auras(b)
                 if not hits and (not dispel or not b.dispels[shown+1]) and (not debuffs or harmful==3) then break end
             end
         end
-        local whitelist=N:On(55) and next(buffs)
+        local whitelist=N:LiveOption(55) and next(buffs)
         if whitelist or names then
             -- Keep UnitBuff order. Distinct auras may use the same icon.
             for i=1,32 do
@@ -551,7 +551,7 @@ local avoided=GetLocale()=="zhCN"
     and {MISS="未命中",DODGE="躲闪",PARRY="招架",BLOCK="格挡",RESIST="抵抗",IMMUNE="免疫",ABSORB="吸收",EVADE="闪避"}
     or {MISS="Miss",DODGE="Dodge",PARRY="Parry",BLOCK="Block",RESIST="Resist",IMMUNE="Immune",ABSORB="Absorb",EVADE="Evade"}
 function R:Combat(b,kind,amount,flag)
-    if not N:On(53) or not self:Valid(b) then return end
+    if not N:LiveOption(53) or not self:Valid(b) then return end
     if amount and amount>0 then
         local heal=kind=="HEAL"
         b.flash:SetText((heal and "+" or "-")..amount)
@@ -588,7 +588,7 @@ local function observe(u,targets)
 end
 function R:RangeThreat()
     local targets={}
-    if N:On(56) then
+    if N:LiveOption(56) then
         observe("target",targets)
         observe("mouseover",targets)
         observe("targettarget",targets)
@@ -628,7 +628,7 @@ function R:Predict(lib,ensure)
     local mode=DFUI.tempDB.Raid.healDisplay
     for u,b in pairs(self.units) do
         local amount,res=0,false
-        if N:On(57) and self:Valid(b) and UnitIsConnected(u) then
+        if N:LiveOption(57) and self:Valid(b) and UnitIsConnected(u) then
             if UnitIsDeadOrGhost(u) then res=lib:UnitHasIncomingResurrection(u)
             else amount=lib:UnitGetIncomingHeals(u) end
         end

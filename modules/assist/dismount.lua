@@ -117,7 +117,6 @@ DFUI.Assist:register({
     key = "autoDismount",
     title = L["autoDismount"],
     desc = L["autoDismountDesc"],
-    default = false,
     events = {
         UI_ERROR_MESSAGE = function(self)
             if DFUI.Tweaks:Own(23) and arg1 and triggers[arg1] then

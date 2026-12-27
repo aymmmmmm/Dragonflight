@@ -21,7 +21,6 @@ DFUI.Assist:register({
     key = "autoRepair",
     title = L["autoRepair"],
     desc = L["autoRepairDesc"],
-    default = false,
     events = {
         MERCHANT_SHOW = function(self)
             if not CanMerchantRepair() then return end

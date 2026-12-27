@@ -103,7 +103,6 @@ DFUI.Assist:register({
     key = "autoQuestAccept",
     title = L["autoQuestAccept"],
     desc = L["autoQuestAcceptDesc"],
-    default = false,
     events = {
         GOSSIP_SHOW = handleSharedEvent,
         QUEST_GREETING = handleSharedEvent,
@@ -123,7 +122,6 @@ DFUI.Assist:register({
     key = "autoQuestTurnin",
     title = L["autoQuestTurnin"],
     desc = L["autoQuestTurninDesc"],
-    default = false,
     events = {
         GOSSIP_SHOW = handleSharedEvent,
         QUEST_GREETING = handleSharedEvent,

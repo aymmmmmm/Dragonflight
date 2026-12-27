@@ -20,7 +20,6 @@ DFUI.Assist:register({
     key = "autoBoP",
     title = L["autoBoP"],
     desc = L["autoBoPDesc"],
-    default = false,
     events = {
         LOOT_BIND_CONFIRM = function(self)
             DFUI.Assist.ConfirmBindSlot(arg1)

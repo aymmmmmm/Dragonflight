@@ -30,5 +30,5 @@ local function switch()
         end
     end
 end
-DFUI.Assist:register({key="autoStance",title=DFUI.Assist.L.autoStance,default=false,
+DFUI.Assist:register({key="autoStance",title=DFUI.Assist.L.autoStance,
     desc=DFUI.Assist.L.autoStanceDesc,events={UI_ERROR_MESSAGE=switch}})

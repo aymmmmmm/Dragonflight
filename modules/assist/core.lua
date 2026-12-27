@@ -139,7 +139,7 @@ end
 
 ----------------------------------------------------------------------
 -- 模块注册
---   mod = { key, title, desc, group, default,
+--   mod = { key, title, desc, group,
 --           events={EVENT=function(self) ... end}, onUpdate=fn, load=fn,
 --           cancel=fn, cancelOn={关联设置键=true} }
 ----------------------------------------------------------------------
@@ -147,6 +147,8 @@ function DFUI.Assist:register(mod)
     if not mod or not mod.key then return end
     if self.modules[mod.key] then return end
 
+    local def=DFUI.defaults and DFUI.defaults.Assist and DFUI.defaults.Assist[mod.key]
+    if def then mod.default=def[1] end
     self.modules[mod.key] = mod
     table.insert(self.order, mod.key)
 
@@ -295,18 +297,12 @@ DFUI:NewDefaults("Assist", {
     rollGreen   = { 2 },     -- 绿：贪婪
     rollBlue    = { 2 },     -- 蓝：贪婪
     rollEpic    = { 3 },     -- 紫橙：不自动（贵重物默认留给玩家手点）
-    assistMigrated = { false },   -- 一次性重置标志（测试阶段：首次加载强制全关）
+    assistMigrated = { false },   -- 保留旧档标记，缺失不代表需要覆盖已有选择
 })
 
 function DFUI.Assist.FirstRun(db)
     if db and not db.assistMigrated then
-        local keys = {
-            "autoQuestAccept", "autoQuestTurnin", "autoStand", "autoBag", "autoBoP", "autoAttack", "autoRoll", "autoRelease",
-            "safeHealth", "safeBreath", "safeElite", "safeZone", "uiAttackBar", "uiQuickMark",
-        }
-        for i = 1, table.getn(keys) do
-            db[keys[i]] = false
-        end
+        -- InitTempDB and migration already fill missing fields from NewDefaults.
         db.assistMigrated = true
     end
 end
@@ -315,7 +311,5 @@ DFUI:NewMod("Assist", 20, function()
     -- 绑定运行时配置表（= 当前档案的 Assist 段）
     DFUI.Assist.db = DFUI.tempDB["Assist"]
 
-    -- 测试阶段：首次加载把所有辅助功能强制重置为关闭（只跑一次，不影响之后手动勾选）
-    local db = DFUI.Assist.db
-    DFUI.Assist.FirstRun(db)
+    DFUI.Assist.FirstRun(DFUI.Assist.db)
 end)

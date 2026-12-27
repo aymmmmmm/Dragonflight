@@ -448,7 +448,15 @@ function P:Cast(mode)
             if acc>=.035 then tick(acc) acc=0 end
         end)
     end
-    return w.." × "..h..(target and (profile().TargetCast.showBar and "  ·  目标施法" or "  ·  目标施法已关闭") or "  ·  模拟 3 秒施法")
+    if target then
+        local cfg=profile().TargetCast
+        local work=DFUI.gui.Base and DFUI.gui.Base.workspace
+        local pending=not self.profile and work and work.pending and work.pending["TargetCast.enabled"]
+        local caption=cfg.enabled and cfg.showBar and "目标施法" or "目标施法已关闭"
+        if pending then caption=cfg.enabled and "重载后启用 DFUI" or "重载后停用 DFUI" end
+        return w.." × "..h.."  ·  "..DFUI.L(caption)
+    end
+    return w.." × "..h.."  ·  模拟 3 秒施法"
 end
 
 local media=root.."unitframes\\"

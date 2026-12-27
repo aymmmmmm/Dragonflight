@@ -16,6 +16,7 @@ end
 
 -- Called by the existing item resolvers before details or prices are appended.
 function C:Capture(t,link,method,a,b)
+    if not self.collecting or not link then sources[t]=nil return end
     local item=self.Key(link)
     if not item then sources[t]=nil return end
     sources[t]={item=item,title=left(t,1),attempts=0,self=method=="SetInventoryItem" and a=="player" and b and b<=19}
@@ -365,6 +366,8 @@ DFUI:NewMod("ItemCompare",5,function()
     end)
     local function toggle(value)
         clear()
+        C.collecting=value
+        if not value then sources={} end
         if value then checker:Show() else checker:Hide() end
     end
     DFUI:NewCallbacks("ItemCompare",{enableItemCompare=toggle,alwaysCompare=clear,showDelta=clear})

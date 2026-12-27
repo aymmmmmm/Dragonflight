@@ -654,6 +654,7 @@ local function localControl(row,r)
     return true
 end
 function W:Clear()
+    self.sharedInfo=nil
     for _,row in ipairs(self.visible) do
         release(row)
         row:Hide()
@@ -1098,6 +1099,9 @@ function W:Open(name,id,plan)
     end
     if self.v2 and (full or name=="概览" or name=="我的收藏") then
         return self:ShowRows(name,id)
+    end
+    if self.v2 and (name=="错误与警报" or name=="危险警报" or name=="血球与蓝球") then
+        y=self:Line(y,"低生命值警报","相关设置",function() W:Search(DFUI.L("低血量")) end)
     end
     if self.v2 and DFUI_CUR_PROFILE.__simple and not id and obj.groups[1] and name~="模块开关" and name~=self.expandedPage then
         self.basicPage=true

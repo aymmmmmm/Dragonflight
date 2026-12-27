@@ -157,7 +157,7 @@ DFUI:NewMod("Cooldowns", 5, function()
         local cd=f.cooldown
         local full=P:SharedTimerStyle()
         local left=f.start and (f.start+f.duration-GetTime())
-        if not left or left<=0 or not db.enabled or not db.showText or cd.noCooldownCount
+        if not left or left<=0 or not db.showText or cd.noCooldownCount
             or cd.pfCooldownText or cd.pfCooldownStyleText==0 or cd.cdText~=f then
             stop(f)
             return
@@ -166,7 +166,7 @@ DFUI:NewMod("Cooldowns", 5, function()
             db=full
             local foreign=f.kind=="foreign"
             if (foreign and not db.foreignText) or (not foreign and not db.blizzardText)
-                or f.duration<db.totalThreshold then
+                or f.duration<db.totalThreshold or (not foreign and f.duration<=1.5) then
                 stop(f)
                 return
             end

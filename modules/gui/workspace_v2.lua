@@ -725,6 +725,15 @@ function W:Dashboard()
     return y
 end
 
+local function sharedSummary(draft)
+    local cfg=draft and draft.config or P.active.config
+    local native=cfg.blizzardText or (not cfg.useSharedTimers and
+        P:InheritNativeTimer(draft and draft.source or DFUI_PlatesCharacter.config))
+    local off=DFUI.L("关")
+    return DFUI.L("共享时的冷却数字（字号）").."\n"..
+        string.format(DFUI.L("原生 %s   ·   第三方 %s   ·   最短 %s 秒"),
+            native and cfg.blizzardSize or off,cfg.foreignText and cfg.foreignSize or off,cfg.totalThreshold)
+end
 function W:ShowRows(name,id)
     local full=name=="完整姓名板"
     self.base.selectedTab=full and 9 or 1
@@ -763,7 +772,13 @@ function W:ShowRows(name,id)
                         local group=g
                         y=self:Line(y,g.name,g.fold and "展开" or "收起",function() group.fold=not group.fold W:Refresh() end)
                     end
-                    if not g.fold then y=self:Row(r,y) end
+                    if not g.fold then
+                        if key=="full.dfui.useSharedTimers" and P.active then
+                            y=self:Line(y,sharedSummary(self.draft))
+                            self.sharedInfo=self.lines[table.getn(self.visible)].text
+                        end
+                        y=self:Row(r,y)
+                    end
                 end
             end
         end
@@ -843,6 +858,8 @@ function W:Stage(field,value)
     local key=field.def.key
     if key=="menuFont" or key=="menuFontSize" or key=="settingsLanguage" or key=="regionFont" or key=="useSharedTimers" then
         self:Refresh()
+    elseif self.sharedInfo and field.def.mod=="Cooldowns" then
+        self.sharedInfo:SetText(sharedSummary(self.draft))
     end
     if sample.shown and sample.kind=="Plate" then sample:Repaint() end
     self:Feedback(self.draft and DFUI.L("仅预览，尚未应用") or "")

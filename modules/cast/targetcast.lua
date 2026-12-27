@@ -21,7 +21,7 @@ DFUI:NewMod("TargetCast",25,function()
         local function update()
             local name=UnitName("target")
             local guid=U:Guid("target")
-            if not name or UnitIsDeadOrGhost("target") or not N:On(16) or not DFUI.tempDB.TargetCast.showBar then
+            if not name or UnitIsDeadOrGhost("target") or not N:Own(16) or not DFUI.tempDB.TargetCast.showBar then
                 bar:Bind(nil)
                 if name and UnitIsDeadOrGhost("target") then C:Clear(guid) C:Clear("n:"..name) end
                 return

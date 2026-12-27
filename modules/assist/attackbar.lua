@@ -877,7 +877,6 @@ DFUI.Assist:register({
     key = "uiAttackBar",
     title = DFUI.Assist.L["uiAttackBar"],
     desc = DFUI.Assist.L["uiAttackBarDesc"],
-    default = true,
     load = function(self)
         if DFUI.Assist.CreateAttackBar then DFUI.Assist.CreateAttackBar() end
     end,

@@ -28,7 +28,6 @@ DFUI.Assist:register({
     key = "autoStand",
     title = L["autoStand"],
     desc = L["autoStandDesc"],
-    default = true,
     events = {
         UI_ERROR_MESSAGE = function(self)
             if DFUI.Tweaks:Own(23) and needStand(arg1) then

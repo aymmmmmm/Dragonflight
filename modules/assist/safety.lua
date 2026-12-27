@@ -72,7 +72,6 @@ DFUI.Assist:register({
     key = "safeHealth",
     title = L["safeHealth"],
     desc = L["safeHealthDesc"],
-    default = true,
     events = {
         UNIT_HEALTH = function(self)
             if arg1 ~= "player" then return end
@@ -128,7 +127,6 @@ DFUI.Assist:register({
     key = "safeBreath",
     title = L["safeBreath"],
     desc = L["safeBreathDesc"],
-    default = true,
     events = {
         MIRROR_TIMER_START = function(self)
             if arg1 == "BREATH" then
@@ -205,7 +203,6 @@ DFUI.Assist:register({
     key = "safeElite",
     title = L["safeElite"],
     desc = L["safeEliteDesc"],
-    default = true,
     events = {
         PLAYER_TARGET_CHANGED = function(self)
             if not UnitExists("target") then return end
@@ -265,7 +262,6 @@ DFUI.Assist:register({
     key = "safeZone",
     title = L["safeZone"],
     desc = L["safeZoneDesc"],
-    default = true,
     events = {
         ZONE_CHANGED_NEW_AREA = function(self) CheckZone() end,
         ZONE_CHANGED          = function(self) CheckZone() end,

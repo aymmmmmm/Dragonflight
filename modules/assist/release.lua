@@ -16,7 +16,6 @@ DFUI.Assist:register({
     key = "autoRelease",
     title = L["autoRelease"],
     desc = L["autoReleaseDesc"],
-    default = false,
     cancel = cancelRelease,
     events = {
         PLAYER_DEAD = function(self)

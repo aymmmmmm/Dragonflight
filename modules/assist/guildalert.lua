@@ -210,7 +210,6 @@ DFUI.Assist:register({
     key   = "guildCombatAlert",
     title = L["guildCombatAlert"],
     desc  = L["guildCombatAlertDesc"],
-    default = false,
     -- 模拟模式的待发消息尤其不能在切回真实公会频道后继续发送。
     cancelOn = { guildSimMode = true },
     cancel = function(self, key)
@@ -294,7 +293,6 @@ DFUI.Assist:register({
     key   = "guildSimMode",
     title = L["guildSimMode"],
     desc  = L["guildSimModeDesc"],
-    default = false,
 })
 
 ----------------------------------------------------------------------

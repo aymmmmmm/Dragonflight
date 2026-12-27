@@ -20,6 +20,7 @@ local function encode(d,v,a)
     if d.kind=="choice" and v=="show" then return "1" elseif d.kind=="choice" and v=="hide" then return "0" end
     return tostring(v)
 end
+local nativeTimer
 for _,d in ipairs(D.fields) do
     if d.source or D.extensions[d.key] then
         local r={def=d,path=d.source or "dfui."..d.key,parts={}}
@@ -27,7 +28,12 @@ for _,d in ipairs(D.fields) do
         r.default=encode(d,d.default,1)
         if d.key=="showHostile" then r.default="1" elseif d.key=="showFriendly" then r.default="0" end
         table.insert(P.fields,r)
+        if d.key=="blizzardText" then nativeTimer=r end
     end
+end
+function P:InheritNativeTimer(source)
+    local t,k,broken=store(source,nativeTimer)
+    return not broken and (not t or t[k]==nil)
 end
 local function decode(d,raw,src)
     if d.kind=="choice" and D:Valid(d,raw) then return raw end
@@ -46,12 +52,16 @@ local function assign(state,r,v,a)
 end
 function P:Read(source)
     local state={values={},repaired={},config={enabled=true,renderMode="full",classColor=true,matchScale=true},invalid=0}
+    local flags=type(source.dfui)=="table" and source.dfui or {}
     local inherited=type(source.appearance)=="table" and source.appearance.border
     local src={border=type(inherited)=="table" and inherited.default or nil}
     for _,r in ipairs(self.fields) do
         local t,k,broken=store(source,r)
         local raw
         if t then raw=t[k] end
+        -- Sharing changes the style, not the visibility of ordinary buttons.
+        -- Respect explicit "0" and never opt third-party buttons in.
+        if r==nativeTimer and flags.useSharedTimers=="1" and self:InheritNativeTimer(source) then raw="1" end
         local v,a=decode(r.def,raw,src)
         if v==nil then
             if raw~=nil or broken then
@@ -64,7 +74,6 @@ function P:Read(source)
         assign(state,r,v,a)
     end
     -- Older full-mode profiles opted into these timers before a separate master existed.
-    local flags=type(source.dfui)=="table" and source.dfui or {}
     if flags.useSharedTimers==nil and (state.config.foreignText or state.config.blizzardText) then
         state.config.useSharedTimers=true
         state.values.dfui.useSharedTimers="1"
@@ -291,7 +300,8 @@ function P:DraftEdit(plan,r,raw)
     local t,k=store(copy,r,true)
     local old=store(self.active.values,r)
     local value=encode(r.def,v,a)
-    if value==old[k] and not self.active.repaired[r] then
+    if value==old[k] and not self.active.repaired[r] and not (r.def.key=="blizzardText" and plan
+        and plan.config.useSharedTimers~=self.active.config.useSharedTimers) then
         local before=store(c.config,r)
         t[k]=before and before[k]
     else t[k]=value end
@@ -424,6 +434,10 @@ function P:Edit(r,raw)
     local t,k=store(char.config,r,true)
     local oldValue=state.config[r.def.key]
     t[k]=assign(state,r,v,a)
+    if r.def.key=="useSharedTimers" then
+        -- The legacy editor applies changes directly, without a draft read.
+        if self:InheritNativeTimer(char.config) then assign(state,nativeTimer,v) end
+    end
     local overrides=DFUI_PlatesCharacter.sceneOverrides
     if type(overrides)=="table" and sceneKeys[r.def.key] and oldValue~=v then overrides[r.def.key]=nil end
     if r.def.key=="foreignText" or r.def.key=="blizzardText" then

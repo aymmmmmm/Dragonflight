@@ -133,7 +133,7 @@ N:Login(function()
     N:After(_G,"MerchantFrame_Update",refresh)
 end)
 DFUI.Assist:register({
-    key="autoSell",title=L["autoSell"],desc=L["autoSellDesc"],default=false,
+    key="autoSell",title=L["autoSell"],desc=L["autoSellDesc"],
     cancelOn={sellJunkButton=true},
     cancel=function(self, key, profileChanged)
         -- refresh 仅在手动入口失效时清理手动队列，自动售卖仍按独立开关运行。

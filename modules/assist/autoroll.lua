@@ -39,7 +39,6 @@ DFUI.Assist:register({
     key = "autoRoll",
     title = L["autoRoll"],
     desc = L["autoRollDesc"],
-    default = false,
     cancelOn = { rollGray=true, rollGreen=true, rollBlue=true, rollEpic=true },
     cancel = function(self, key)
         if key and self.cancelOn[key] then

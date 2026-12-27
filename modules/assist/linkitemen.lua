@@ -57,7 +57,6 @@ DFUI.Assist:register({
     key = "linkItemEnUS",
     title = L["linkItemEnUS"],
     desc = L["linkItemEnUSDesc"],
-    default = false,
     load = function(self)
         I = LibStub and LibStub("LibItem-enUS-1.0", true)
 

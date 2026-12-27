@@ -13,7 +13,8 @@ function I:Open(owner)
     if not self:Combined() then return end
     -- 自动开包的窗口可以重叠。手动打开的背包不归任何窗口关闭。
     if owner then
-        if self:Shown() and not self.autoOpened then return end
+        -- Native and Assist can both open for this same merchant or mailbox.
+        if self:Shown() and (not self.autoOpened or self.autoOpened[owner]) then return end
         self.autoOpened=self.autoOpened or {}
         self.autoOpened[owner]=true
     end

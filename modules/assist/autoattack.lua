@@ -51,7 +51,6 @@ DFUI.Assist:register({
     key = "autoAttack",
     title = L["autoAttack"],
     desc = L["autoAttackDesc"],
-    default = false,
     events = {
         PLAYER_TARGET_CHANGED = function(self) autoAttack() end,
         PLAYER_REGEN_DISABLED = function(self) autoAttack() end,

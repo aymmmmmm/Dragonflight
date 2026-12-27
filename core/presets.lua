@@ -298,6 +298,12 @@ local function layers(o)
         merge(result,scene)
         if scene.threat~=nil then result.threat=scene.threat end
     end
+    -- Optional per-application choice. Existing selections and imported
+    -- profiles use their usual layers. The normal scope and manual guards apply.
+    if not o.skip.class and (o.class=="ROGUE" or o.class=="DRUID")
+        and (o.comboDisplay=="center" or o.comboDisplay=="plate" or o.comboDisplay=="hints") then
+        merge(result,{ComboPoints={enabled=o.comboDisplay=="center"},Plate={comboPoints=o.comboDisplay=="plate"}})
+    end
     return result
 end
 local function available(e,m,k)

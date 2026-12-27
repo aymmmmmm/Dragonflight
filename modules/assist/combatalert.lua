@@ -73,7 +73,6 @@ DFUI.Assist:register({
     key = "uiCombatAlert",
     title = L["uiCombatAlert"],
     desc = L["uiCombatAlertDesc"],
-    default = false,
     cancel = function() if banner then art.Cancel(banner) end end,
     load = function(self)
         build()

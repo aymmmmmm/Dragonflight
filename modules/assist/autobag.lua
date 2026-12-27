@@ -43,7 +43,6 @@ DFUI.Assist:register({
     key = "autoBag",
     title = L["autoBag"],
     desc = L["autoBagDesc"],
-    default = true,
     events = {
         MERCHANT_SHOW   = function() openBags("merchant") end,
         MERCHANT_CLOSED = function() closeBags("merchant") end,

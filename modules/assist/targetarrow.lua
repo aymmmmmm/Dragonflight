@@ -200,7 +200,6 @@ DFUI.Assist:register({
     key   = "uiTargetArrow",
     title = DFUI.Assist.L["uiTargetArrow"],
     desc  = DFUI.Assist.L["uiTargetArrowDesc"],
-    default = false,
     load = function(self)
         if driver then return end
         driver = CreateFrame("Frame", "DFUIAssistTargetArrow", UIParent)

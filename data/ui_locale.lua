@@ -9,6 +9,15 @@ local function add(...)
     active[arg[1]]=arg[index]
 end
 -- The nameplate editor allows switching language while the game is running.
+add("仅在战斗中显示敌对姓名板","Enemy plates in combat only","僅在戰鬥中顯示敵對名條","Feinde nur im Kampf","Ennemis en combat seulement","Enemigos solo en combate","Враги только в бою","전투 중에만 적 이름표 표시")
+add("敌对姓名板已设为隐藏","Enemy plates are hidden","敵對名條已設為隱藏","Feindplaketten ausgeblendet","Barres ennemies masquées","Placas enemigas ocultas","Индикаторы врагов скрыты","적 이름표 숨김 설정됨")
+add("窗口按钮高亮颜色","Window button highlight","視窗按鈕高亮顏色","Fensterknopf hervorheben","Surbrillance des boutons","Resaltado de botones","Подсветка кнопок окна","창 버튼 강조 색상")
+add("额外连击点显示","Extra combo displays","額外連擊點顯示","Zusätzliche Combopunkte","Points de combo en plus","Puntos de combo extra","Доп. индикаторы серии","추가 연계 점수 표시")
+add("独立框","Separate frame","獨立框架","Eigener Rahmen","Cadre séparé","Marco separado","Отдельная рамка","독립 창")
+add("目标姓名板","Target plate","目標名條","Zielplakette","Barre de cible","Placa del objetivo","Над целью","대상 이름표")
+add("不额外显示","None","不額外顯示","Keine","Aucun","Ninguno","Нет","없음")
+add("共享时的冷却数字（字号）","Shared timers (font size)","共用冷卻數字（字級）","Gemeinsame Timer (Schriftgröße)","Décomptes partagés (taille)","Temporizadores compartidos (tamaño)","Общие таймеры (размер шрифта)","공유 시간 표시 (글자 크기)")
+add("原生 %s   ·   第三方 %s   ·   最短 %s 秒","Blizzard %s   ·   Addons %s   ·   Min. %s s","原生 %s   ·   其他插件 %s   ·   最短 %s 秒","Blizzard %s   ·   Addons %s   ·   Min. %s s","Blizzard %s   ·   Addons %s   ·   Min. %s s","Blizzard %s   ·   Accesorios %s   ·   Mín. %s s","Blizzard %s   ·   Аддоны %s   ·   От %s с","기본 %s   ·   애드온 %s   ·   최소 %s초")
 local function plate(...)
     active[arg[1]]=arg[index]
     independent[arg[1]]=arg
