@@ -11,6 +11,7 @@
 | 找设置、预览界面或恢复默认值 | [设置与预览](settings-guide.md) · [选项清单](settings-player-index.csv) |
 | 导入配置、迁移旧插件或排查冲突 | [升级与恢复](native-tweaks.md) · [姓名板设置与导入](native-plates.md) · [原生增强验收](native-acceptance.md) |
 | 调整团队框架、查看伤害与仇恨 | [团队框架与兼容性](raid-unification.md) · [战斗统计窗口与数据范围](combat-meter.md) |
+| 排查团框点击丢失、读条慢、卡顿和闪退 | [稳定性、战斗响应与读条优化方案](runtime-stability-plan.md) |
 | 检查装备、保存套装或查询库存 | [角色面板与换装](character.md) · [装备信息与观察](iteminfo.md) · [背包、银行与快照](inventory.md) |
 | 查找技能、规划天赋或排查制作条件 | [天赋与法术书](panel-learning-states.md) · [配方与场地判断](panel-recipe-status.md) |
 | 维护界面和字体 | [面板风格](dragonflight-style-design.md) · [三版字体对照](typography-comparison.md) · [历次字体验收](typography-execution-2026-12-13.md) · [文档维护](docs-maintenance.md) |

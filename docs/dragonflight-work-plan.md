@@ -29,6 +29,8 @@ dragonflight 是面向中文 Turtle WoW 玩家的 Dragonflight 风格 UI 插件�
 
 早期调研与方案已列入[归档索引](INDEX.md)。现行参考见[天赋规划](dragonflight-talent-planning.md)、[面板进度](panel-skinning-progress.md)和[拾取模块](loot-module-progress.md)。
 
+[稳定性、战斗响应与读条优化方案](runtime-stability-plan.md) · 2026-12-27 基线审计、修复优先级和验收条件，待实施。
+
 [巨龙时代对齐与《无限》体验改进计划](forever-alignment-execution-plan.md) · 2026-12-18 规划。现有离线基线已核对，首批拟实施编辑吸附、快捷绑定和动作条适配。
 
 ---
