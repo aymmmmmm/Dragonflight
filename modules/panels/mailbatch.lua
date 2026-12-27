@@ -396,12 +396,20 @@ function DFUI.SetupMailBatch(bg, layout)
         if event == "BAG_UPDATE" then return checkAttachments(arg1) end
         if event == "ITEM_LOCK_CHANGED" then return checkAttachments() end
         -- 切换标签只能停止后续寄送，不能撤回客户端已经发出的那封。
-        if event == "MAIL_CLOSED" then invalidate() end
-        if event == "MAIL_FAILED" or (event == "MAIL_SEND_SUCCESS" and not batch) then outstanding = nil end
-        if not batch then return end
-        if event ~= "MAIL_SEND_SUCCESS" then
-            finish(event == "MAIL_FAILED" and DFUI.L("客户端报告寄送失败 MAIL_FAILED") or DFUI.L("邮箱已关闭"))
-        elseif batch.waiting then
+        if event == "MAIL_CLOSED" then
+            invalidate()
+            return finish(DFUI.L("邮箱已关闭"))
+        end
+        if event == "MAIL_FAILED" then
+            -- 通用失败事件没有请求编号。只在本封已提交且尚未收到成功回执时判失败。
+            -- 准备期间仍由拾取结果、实际附件和邮资校验决定能否继续。
+            if batch and (not batch.waiting or batch.receipt) then return end
+            outstanding = nil
+            return finish(DFUI.L("客户端报告寄送失败 MAIL_FAILED"))
+        end
+        if event ~= "MAIL_SEND_SUCCESS" then return end
+        if not batch then outstanding = nil; return end
+        if batch.waiting then
             if GetTime() > batch.deadline then return finish(DFUI.L("回执超时，请核对已寄邮件，未自动重试")) end
             if GetSendMailItem() then
                 batch.receipt = batch.receipt or GetTime()

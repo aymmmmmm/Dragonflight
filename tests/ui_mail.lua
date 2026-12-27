@@ -333,6 +333,34 @@ do
         add(1) add(2)
         click()
     end
+    -- MAIL_FAILED can arrive after success, before the next SendMail call.
+    -- Reproduce the reported second slot (0/10) and a full five-letter run.
+    for _,order in ipairs({{1,10},{1,10,4,8,6}}) do
+        actual,cursor,calls,takes,last=nil,nil,{},{},nil
+        draft()
+        for _,slot in ipairs(order) do add(slot) end
+        click()
+        popup.OnAccept()
+        tick(sender,.01)
+        for i,slot in ipairs(order) do
+            assert(table.getn(calls)==i and calls[i].item==inventory[slot] and calls[i].to=="Receiver")
+            actual=nil
+            SendMailNameEditBox:SetText("")
+            fire(sender,"MAIL_SEND_SUCCESS")
+            if i<table.getn(order) then
+                fire(sender,"MAIL_FAILED")
+                assert(sender:GetScript("OnUpdate"),tostring(last))
+                tick(sender,.61)
+                assert(table.getn(takes)==i and takes[i]=="0:"..order[i+1])
+                fire(sender,"MAIL_FAILED")
+                tick(sender,.21)
+            end
+        end
+        tick(sender,13)
+        assert(not sender:GetScript("OnUpdate") and table.getn(calls)==table.getn(order))
+        check(table.getn(order).."/"..table.getn(order))
+    end
+    log("PASS: MAIL_FAILED between submissions preserves 2/2 and 5/5 in order")
     local function begin()
         startPair()
         popup.OnAccept()
@@ -469,6 +497,7 @@ do
     popup.OnAccept()
     tick(sender,.01)
     fire(sender,"MAIL_SEND_SUCCESS")
+    fire(sender,"MAIL_FAILED")
     tick(sender,.7)
     fire(sender,"MAIL_SEND_SUCCESS")
     assert(table.getn(calls)==1 and table.getn(takes)==0 and sender:GetScript("OnUpdate"))
