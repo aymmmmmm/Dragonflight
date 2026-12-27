@@ -307,6 +307,16 @@ function T.RaidName(fs, name, flag, width)
     local prefix = flag and (label .. " ") or ""
     local budget = width - DFUI.MeasureWidth(prefix, fs)
     local visible = DFUI.TruncateToWidth(name, budget, fs)
+    -- 同行显示时，完整状态可能刚好放得下，却挤掉整个名字。
+    -- 只有短标签能腾出至少一个完整字符时才换用它，独立状态行仍用原宽度。
+    if flag=="离线" and visible=="" and name and name~="" and DFUI.L then
+        local short=DFUI.L("断线")
+        if short~=label then
+            local room=width-DFUI.MeasureWidth(short.." ",fs)
+            local abbreviated=DFUI.TruncateToWidth(name,room,fs)
+            if abbreviated~="" then label,visible=short,abbreviated end
+        end
+    end
     -- Measure plain text. Reset the prefix color before the white member name.
     if flag == "离线" then label = "|cffb3b3b3"..label.."|r" end
     if flag then prefix = label .. (visible~="" and " " or "") end
