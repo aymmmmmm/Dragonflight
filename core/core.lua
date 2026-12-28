@@ -313,9 +313,10 @@ function DFUI:RunMods()
 
     table.sort(list, function(a, b) return a.priority < b.priority end)
 
-    -- Lua 5.0 reports KiB. Batch full collections between enabled modules
-    -- without changing the client's automatic GC threshold.
-    local startupGCStepKiB = 1024
+    -- 每次主动回收都会扫描整个 Lua 堆，包括原版界面和其他插件。步长太小时，
+    -- 登录和重载会反复做这种扫描，却只回收很少内存。单位为 KiB，客户端的
+    -- 自动回收阈值不变，全部模块初始化后仍会完整回收一次。
+    local startupGCStepKiB = 8192
     local baseline = gcinfo()
     for i = 1, table.getn(list) do
         local name = list[i].name

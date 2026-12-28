@@ -32,13 +32,13 @@ do
             if name=="bad" then error("startup fixture") end
         end}
     end
-    add("a",1,1023)
+    add("a",1,8191)
     add("b",2,1)
-    add("off",3,1024)
-    add("c",4,1023)
+    add("off",3,8192)
+    add("c",4,8191)
     add("bad",5,1)
     add("auto",6,-1500)
-    add("d",7,1024)
+    add("d",7,8192)
     add("e",8,12)
     setfenv(run,env)
     local ok,err=pcall(run,boot)
@@ -46,7 +46,7 @@ do
     assert(ok,err)
     assert(table.concat(trace,",")=="a,b,gc,c,bad,gc,auto,d,gc,e,gc")
     assert(errors==1 and not boot.performance.bad and not boot.performance.off)
-    assert(boot.performance.auto.memory==0 and boot.performance.d.memory==1024 and boot.performance.e.memory==12)
+    assert(boot.performance.auto.memory==0 and boot.performance.d.memory==8192 and boot.performance.e.memory==12)
     log("PASS: startup GC threshold, refreshed baseline, automatic collection, module failures and final cleanup")
 end
 local N,db=DFUI.Tweaks,DFUI.tempDB
