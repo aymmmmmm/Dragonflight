@@ -6,8 +6,8 @@
 DFUI:NewDefaults("Cooldowns", {
     enabled = {true},
     showText = {true, "checkbox", nil, nil, "通用", 1, "显示冷却数字", nil, nil},
-    fontSize = {14, "slider", {8, 32, 1}, "showText", "通用", 2, "字号", nil, nil},
-    minDuration = {1.5, "slider", {0, 5, 0.5}, "showText", "通用", 3, "最短总冷却时长（秒）", nil, nil},
+    fontSize = {14, "slider", {8, 32, 1}, "showText", "通用", 2, "字号", "开启「将姓名板计时样式用于原生和第三方冷却」后，动作条和背包等按钮改用姓名板的字号和最短时长。DFUI 法术书仍用此处的设置。"},
+    minDuration = {1.5, "slider", {0, 5, 0.5}, "showText", "通用", 3, "最短总冷却时长（秒）", "1.5 秒及以内的冷却始终不显示，设为 0 到 1.5 效果相同。开启「将姓名板计时样式用于原生和第三方冷却」后，动作条和背包等按钮改用姓名板的字号和最短时长。DFUI 法术书仍用此处的设置。"},
     lastSecondTenths = {false, "checkbox", nil, "showText", "通用", 4, "最后 1 秒显示小数", nil, nil},
 })
 

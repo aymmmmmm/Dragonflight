@@ -25,7 +25,8 @@ option("TargetCast", "showBar", true, "目标施法条", "显示目标施法和�
 DFUI:NewDefaults("SuperWoW", {castTracking={true}})
 DFUI:NewDefaults("Assist", {autoStance={false}})
 
-option("WorldMap", "coordinates", true, "世界地图", "玩家和光标坐标")
+option("WorldMap", "coordinates", true, "世界地图", "玩家和光标坐标", "checkbox", nil, nil,
+    "在世界地图的筛选菜单中，可分别关闭玩家坐标和光标坐标。")
 option("WorldMap", "windowed", true, "世界地图", "窗口模式（拖动标题，Shift 滚轮调透明度）")
 option("WorldMap", "memberColors", true, "世界地图", "地图成员职业色")
 option("WorldMap", "reveal", true, "世界地图", "显示未探索区域")
@@ -48,8 +49,8 @@ option("Chat", "shortcuts", true, "聊天交互", "滚轮翻页、频道记忆�
 option("Chat", "centerInput", false, "聊天交互", "输入框居中并避让动作条")
 option("Chat", "history", false, "聊天交互", "按角色保存每窗口最近 30 条消息（关闭即清除）")
 option("Chat", "outline", false, "聊天交互", "文字描边")
-option("Chat", "timestampFormat", "时分", "时间戳", "时间戳格式", "dropdown", {"时分","时分秒","十二小时"}, "chatTimestamps")
-option("Chat", "timestampBrackets", "[]", "时间戳", "时间戳括号", "dropdown", {"[]","()","<>","无"}, "chatTimestamps")
+option("Chat", "timestampFormat", "时分", "时间戳", "时间戳格式", "dropdown", {"时分","时分秒","十二小时"}, "chatTimestamps", "只对新消息生效。")
+option("Chat", "timestampBrackets", "[]", "时间戳", "时间戳括号", "dropdown", {"[]","()","<>","无"}, "chatTimestamps", "只对新消息生效。")
 
 DFUI:NewDefaults("Raid",{collapsed={false}})
 option("Raid", "partyMode", false, "小队与交互", "普通小队使用团队框架")

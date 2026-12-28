@@ -40,6 +40,7 @@ local aliases = {
 local tags = {
     ["Errors.bugOnlyDFUI"]="只看 DFUI",
     ["Chat.outline"]="聊天文字描边 字体描边",
+    ["Map.mapColor"]="小地图颜色",
     ["Map.trackCycle"]="追踪技能 采集追踪 采矿 采药",
     ["Chat.history"]="聊天记录 聊天历史",
     ["WorldMap.reveal"]="地图全开 地图迷雾 地图探索",
@@ -348,6 +349,9 @@ function S:Conflict(r)
     if id and not n:Own(id) then
         return conflictWith(id<=35 and "ShaguTweaks" or "ShaguTweaks-extras",
             L("DFUI 已暂停此功能，设置仍会保存。").."\n"..L("如需使用 DFUI，请关闭重复功能并重载。"))
+    end
+    if r.id=="Chat.showLevels" and Prat then
+        return conflictWith("Prat","DFUI 不在聊天中显示玩家等级，设置仍会保存。停用 Prat 并重载后生效。")
     end
     if r.id=="Chat.playerColors" and Prat then
         return conflictWith("Prat","DFUI 暂停聊天着色，社交面板着色仍可用。请在 Prat 调整聊天颜色。")
@@ -1209,6 +1213,11 @@ function S:ModeReason(m,k)
     elseif m=="Orbs" and (k=="orbXOffset" or k=="orbYOffset") and DFUI:GetTempDB("Frames","enabled")
         and DFUI_FRAMEPOS and DFUI_FRAMEPOS.DFUI_HealthOrb and DFUI_FRAMEPOS.DFUI_ManaOrb then
         return "两个球都已使用编辑模式保存的位置"
+    elseif m=="Chat" and k=="copyButton" then
+        -- 复制按钮只画在巨龙风格的左侧栏里。
+        if not DFUI:GetTempDB("Chat","dockStyle") then return "请先开启「巨龙风格聊天窗口」"
+        elseif not DFUI:GetTempDB("Chat","showButtons") then return "请先开启「显示聊天按钮」"
+        elseif DFUI:GetTempDB("Chat","blizzardButtons") then return "请先取消勾选「使用暴雪原版聊天按钮」" end
     elseif m=="Raid" and k=="groupSortBy" and DFUI:GetTempDB("Raid","combineGroups") then
         return "关闭「合并小队」后可调整组内排序"
     elseif m=="Raid" and k=="headers" and DFUI:GetTempDB("Raid","combineGroups") then
@@ -1349,6 +1358,9 @@ function S:Prerequisite(r)
     if r.m=="Auras" and self:ModeReason(r.m,r.k) then return "Auras.buffBarMode"
     elseif r.m=="Mini" and partyKeys[r.k] and self:ModeReason(r.m,r.k) then
         return raidShowsParty() and "Raid.partyMode" or "Mini.noPartyPercent"
+    elseif r.id=="Chat.copyButton" and self:ModeReason(r.m,r.k) then
+        for _,k in ipairs({"dockStyle","showButtons"}) do if not DFUI:GetTempDB("Chat",k) then return "Chat."..k end end
+        return "Chat.blizzardButtons"
     elseif r.field then
         if r.field.def.mod=="Cooldowns" and DFUI.Plates.active and not DFUI.Plates.active.config.useSharedTimers then return "full.dfui.useSharedTimers" end
         local parent,c=S:PlateParent(r)

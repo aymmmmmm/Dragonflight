@@ -1,7 +1,7 @@
 DFUI:NewDefaults("Cast", {
     enabled = {true},
-    castDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", nil, nil},
-    castColor = {{0.9, 0.9, 0.9}, "colour", nil, nil, "外观", 2, "更改施法条颜色", nil, nil},
+    castDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", "读条填充颜色不变。攻击计时条使用相同的边框与底色。"},
+    castColor = {{0.9, 0.9, 0.9}, "colour", nil, nil, "外观", 2, "更改施法条颜色", "读条填充颜色不变。攻击计时条使用相同的边框与底色。"},
     setFillDirection = {"left", "dropdown", {"left", "right", "center"}, nil, "施法条基础", 3, "设置填充方向", nil, nil},
     showShadow = {true, "checkbox", nil, nil, "施法条基础", 4, "显示施法条下方的阴影", nil, nil},
     barWidth = {200, "slider", {120, 350, 1}, nil, "施法条基础", 5, "更改施法条宽度", nil, nil},

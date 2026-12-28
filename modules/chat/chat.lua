@@ -6,16 +6,16 @@ DFUI:NewDefaults("Chat", {
     doubleClick = {true, "checkbox", nil, nil, "聊天增强", 11, "双击聊天正文原位选取文字，拖选后按 Ctrl+C 复制，Esc 退出。开启时正文区域会接收鼠标点击。"},
     copyButton = {true, "checkbox", nil, nil, "聊天增强", 12, "在巨龙风格左侧栏显示复制按钮，临时保留每个页签最近 100 条消息。"},
     largeChat = {false, "checkbox", nil, nil, "外观", 11, "聊天文字放大两级，保留原字体"},
-    showButtons = {true, "checkbox", nil, nil, "外观", 1, "显示或隐藏聊天按钮", nil, nil},
+    showButtons = {true, "checkbox", nil, nil, "外观", 1, "显示或隐藏聊天按钮", "关闭后，巨龙风格的侧栏和滚动条也会隐藏。"},
     chatDarkMode = {0, "slider", {0, 1, 0.1}, "showButtons", "外观", 2, "调整深色模式强度", nil, nil},
     chatColor = {{1, 1, 1}, "colour", nil, "showButtons", "外观", 3, "更改聊天颜色", nil, nil},
-    blizzardButtons = {false, "checkbox", nil, "showButtons", "聊天基础", 4, "使用暴雪原版聊天按钮", nil, nil},
-    fadeChat = {false, "checkbox", nil, nil, "聊天基础", 5, "聊天文字在 10 秒后淡出", nil, nil},
-    chatTimestamps = {false, "checkbox", nil, nil, "时间戳", 1, "显示时间戳", nil, nil},
-    chatTimestampColor = {{0.41, 0.8, 0.94}, "colour", nil, "chatTimestamps", "时间戳", 2, "时间戳颜色", nil, nil},
+    blizzardButtons = {false, "checkbox", nil, "showButtons", "聊天基础", 4, "使用暴雪原版聊天按钮", "开启后，不显示巨龙风格的侧栏、滚动条和复制按钮。"},
+    fadeChat = {false, "checkbox", nil, nil, "聊天基础", 5, "聊天文字在 10 秒后淡出", "关闭时，聊天文字在 3 分钟后淡出。"},
+    chatTimestamps = {false, "checkbox", nil, nil, "时间戳", 1, "显示时间戳", "只对新消息生效。"},
+    chatTimestampColor = {{0.41, 0.8, 0.94}, "colour", nil, "chatTimestamps", "时间戳", 2, "时间戳颜色", "只对新消息生效。"},
     chatURLDetect = {true, "checkbox", nil, nil, "聊天增强", 3, "URL检测(可点击链接)", nil, nil},
-    chatURLColor = {{1, 0.3, 0.3}, "colour", nil, "chatURLDetect", "聊天增强", 4, "URL链接颜色", nil, nil},
-    chatAbbreviate = {false, "checkbox", nil, nil, "聊天增强", 5, "缩写频道名称（G、P、R 等）", nil, nil},
+    chatURLColor = {{1, 0.3, 0.3}, "colour", nil, "chatURLDetect", "聊天增强", 4, "URL链接颜色", "只对新消息生效。"},
+    chatAbbreviate = {false, "checkbox", nil, nil, "聊天增强", 5, "缩写频道名称（G、P、R 等）", "缩写公会、官员、小队、团队、战场、说、喊和密语。综合等数字频道不缩写。只对新消息生效。"},
 })
 
 DFUI:NewMod("Chat", 1, function()
