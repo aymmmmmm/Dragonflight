@@ -8,10 +8,11 @@ DFUI:NewMod("Merchant", 5, function()
     local regions = {MerchantFrame:GetRegions()}
     for i = 1, table.getn(regions) do
         local region = regions[i]
-        if region ~= MerchantFramePortrait and region:GetObjectType() == "Texture" then
+        if region ~= MerchantFramePortrait and region ~= MerchantFrameBottomLeftBorder
+            and region ~= MerchantFrameBottomRightBorder and region:GetObjectType() == "Texture" then
             local texture = region:GetTexture()
             if texture and string.find(texture, "Merchant") then
-                -- 原生刷新会重新 Show 回购四角和商品底边。
+                -- 原生回购页会重新 Show 旧版四角，去掉贴图避免遮住内衬。
                 region:SetTexture(nil)
                 region:Hide()
             end
@@ -22,16 +23,21 @@ DFUI:NewMod("Merchant", 5, function()
     MerchantFrameTab2:Hide()
     MerchantFrameCloseButton:Hide()
 
-    local customBg = DFUI.CreatePaperDollFrame("DFUI_MerchantBg", MerchantFrame, 384, 512, 1, -1)
+    -- 保留旧 UIPanel 的排位和玩家窗口锚点。可见区域按 10.1 MerchantFrame.xml。
+    local customBg = DFUI.CreatePaperDollFrame("DFUI_MerchantBg", MerchantFrame, 336, 444, 1, -1)
     customBg:SetPoint("TOPLEFT", MerchantFrame, "TOPLEFT", 12, -12)
-    customBg:SetPoint("BOTTOMRIGHT", MerchantFrame, "BOTTOMRIGHT", -36, 56)
     DFUI.StylePanelTitle(customBg, MerchantNameText, nil, {leftInset=60})
 
+    local streaks = customBg:CreateTexture(nil, "BACKGROUND")
+    streaks:SetTexture(DFUI:GetInfoOrCons("tex").."panels\\df\\trade\\streaks.tga")
+    streaks:SetPoint("TOPLEFT",customBg,"TOPLEFT",6,-21)
+    streaks:SetPoint("TOPRIGHT",customBg,"TOPRIGHT",-2,-21)
+    streaks:SetHeight(43)
     DFUI.AttachPortrait(customBg, MerchantFramePortrait)
 
-    -- 商品 5 行，回购 6 行。保留原生行距、物品按钮、价格与数量的父子关系。
+    -- ButtonFrameTemplate 的内衬贯穿底部。两块原生 BottomBorder 负责分隔修理和快捷购回。
     local inset = DFUI.CreateRetailInset(customBg, {
-        name="DFUI_MerchantInset", anchors={4,-59,-5,77}, levelOffset=0,
+        name="DFUI_MerchantInset", anchors={4,-60,-6,26}, levelOffset=0,
     })
     inset:Show()
     -- 10.1 的 BuybackBG 只提亮内衬，不能盖到槽框、名称和价格上。
@@ -40,12 +46,6 @@ DFUI:NewMod("Merchant", 5, function()
     wash:SetPoint("TOPLEFT", customBg, "TOPLEFT", 7,-60)
     wash:SetPoint("BOTTOMRIGHT", customBg, "BOTTOMRIGHT", -7,26)
     wash:Hide()
-    local repairInset = DFUI.CreateRetailInset(customBg, {
-        anchors={4,-367,-170,27}, levelOffset=0,
-    })
-    local recentInset = DFUI.CreateRetailInset(customBg, {
-        anchors={168,-367,-5,27}, levelOffset=0,
-    })
 
     -- 与背包使用同一套三段金边，金额和钱币仍由原生 MoneyFrame 排版。
     local moneyInset = DFUI.CreateRetailInset(customBg, {
@@ -68,69 +68,46 @@ DFUI:NewMod("Merchant", 5, function()
         region:ClearAllPoints()
         region:SetPoint(point, target, edge, x, y)
     end
-    local function caption(key, x, y, width, parent)
-        local label = DFUI.Typography.Apply((parent or customBg):CreateFontString(nil, "OVERLAY"), "groupTitle")
-        label:SetPoint("LEFT", customBg, "TOPLEFT", x, y)
-        label:SetJustifyH("LEFT")
-        label:SetWidth(width)
-        label:SetHeight(18)
-        customBg[key] = label
-        return label
+    -- 1.12 的下拉模板与 10.1 同尺寸，但没有职业/专精筛选接口。
+    -- 只读显示玩家职业，保留原生列表顺序和购买 ID。
+    if UIDropDownMenu_SetWidth and UIDropDownMenu_SetText then
+        local filter = CreateFrame("Frame","DFUI_MerchantLootFilter",customBg,"UIDropDownMenuTemplate")
+        filter:SetPoint("TOPRIGHT",customBg,"TOPRIGHT",0,-28)
+        UIDropDownMenu_SetWidth(132,filter)
+        UIDropDownMenu_SetText(UnitClass("player"),filter)
+        local arrow = getglobal(filter:GetName().."Button")
+        arrow:SetScript("OnClick",nil)
+        arrow:EnableMouse(false)
+        filter:EnableMouse(false)
+        filter:SetScript("OnHide",nil)
     end
-    local heading = caption("section", 61, -38, 116)
-    local recentLabel = caption("recentLabel", 14, -394, 138, repairInset)
-    local count = caption("buybackCount", 180, -38, 142)
-    count:SetJustifyH("RIGHT")
-    DFUI.Typography.Apply(count, "note")
-    local cn = GetLocale() == "zhCN"
-    heading:SetText(MERCHANT or DFUI.L("出售商品"))
-    recentLabel:SetText(BUYBACK or DFUI.L("最近售出"))
+    move(MerchantFrameBottomLeftBorder,"BOTTOMLEFT",customBg,"BOTTOMLEFT",1,26)
     move(MerchantItem1, "TOPLEFT", customBg, "TOPLEFT", 11, -69)
-    -- 两版原生模板的 UI-EmptySlot 和 UI-Merchant-LabelSlots 锚点一致。
-    -- 保留槽影、标签凹边及原生状态染色，文字和价格各占一行区域。
-    local function setupCard(key, quick)
-        local item = getglobal(key)
+    -- 两版 XML 里的名称、价格、列距和快捷购回均一致，保留原锚点。
+    local function setupCard(key)
         local button = getglobal(key.."ItemButton")
         local name = getglobal(key.."Name")
-        local money = getglobal(key.."MoneyFrame")
-        if name then
-            DFUI.Typography.Apply(name, "rowMain")
-        end
-        move(name, "TOPLEFT", item, "TOPLEFT", 46, 0)
-        name:SetWidth(100)
-        name:SetHeight(quick and 23 or 28)
-        name:SetJustifyV("MIDDLE")
-        move(money, "BOTTOMLEFT", item, "TOPLEFT", 46, quick and -37 or -42)
         local rim = button:CreateTexture(nil, "OVERLAY")
         DFUI.ItemArt.FitBorder(rim, button, 36)
         rim:Hide()
-        return {button=button, name=name, plate=getglobal(key.."NameFrame"), rim=rim}
+        return {button=button, name=name, money=key.."MoneyFrame", rim=rim}
     end
     local cards = {}
     for i = 1, math.max(MERCHANT_ITEMS_PER_PAGE, BUYBACK_ITEMS_PER_PAGE or 12) do
         local key = "MerchantItem"..i
         if getglobal(key) then
-            if math.mod(i,2) == 0 then
-                move(getglobal(key), "TOPLEFT", getglobal("MerchantItem"..(i-1)), "TOPRIGHT", 12, 0)
-            end
             cards[i] = setupCard(key)
         end
     end
-    local recent = setupCard("MerchantBuyBackItem", true)
-    move(MerchantBuyBackItem,"TOPLEFT",customBg,"TOPLEFT",176,-374)
-    -- SmallMoneyFrame 的铜币按钮自身已有 13 点右缩进。
-    move(MerchantMoneyFrame,"BOTTOMRIGHT",customBg,"BOTTOMRIGHT",-4,8)
+    local recent = setupCard("MerchantBuyBackItem")
+    -- 两版 SmallMoneyFrame 铜币按钮均右缩进 13，直接采用巨龙的外部锚点。
+    move(MerchantMoneyFrame,"BOTTOMRIGHT",customBg,"BOTTOMRIGHT",-6,10)
     move(MerchantRepairAllButton,"BOTTOMRIGHT",customBg,"BOTTOMLEFT",160,32)
-    move(MerchantRepairText,"LEFT",customBg,"BOTTOMLEFT",14,50)
-    MerchantRepairText:SetWidth(70)
-    MerchantRepairText:SetHeight(34)
-    DFUI.Typography.Apply(MerchantRepairText, "body")
+    move(MerchantRepairText,"BOTTOMLEFT",customBg,"BOTTOMLEFT",14,45)
     move(MerchantPrevPageButton,"CENTER",customBg,"BOTTOMLEFT",25,96)
-    move(MerchantNextPageButton,"CENTER",customBg,"BOTTOMRIGHT",-26,96)
+    move(MerchantNextPageButton,"CENTER",customBg,"BOTTOMLEFT",310,96)
     move(MerchantPageText,"BOTTOM",customBg,"BOTTOM",0,86)
-    MerchantPageText:SetWidth(104)
-    MerchantPageText:SetHeight(18)
-    DFUI.Typography.Apply(MerchantPageText, "note")
+    local zhCN = GetLocale()=="zhCN"
 
     local function linkQuality(link)
         if not link then return end
@@ -164,19 +141,48 @@ DFUI:NewMod("Merchant", 5, function()
     end
 
     local function paintQuality(card, quality)
-        card.name:SetTextColor(DFUI.ItemInfo:Color(quality))
+        if quality then
+            card.name:SetTextColor(DFUI.ItemInfo:Color(quality))
+        else
+            card.name:SetTextColor(unpack(DFUI.Typography.gold))
+        end
         local special = quality and quality > 1
         if special then DFUI.ItemArt.Border(card.rim, quality) end
         DFUI.ItemArt.SlotRim(card.button, card.rim, special)
     end
 
-    -- 原生刷新完成后再取当前页的 ID。只减弱不可用物品的纯红遮罩，
-    -- 保留售罄时的半亮度和已学配方助手的独立染色。
+    -- 10.1 的 NumberFontNormalRightGray 是 60% 白。购回页复用同一批金额框，须还原。
+    local function updatePrice(card,id,cash)
+        local value = 1
+        if cash and id and id>0 then
+            local _,_,price = GetMerchantItemInfo(id)
+            if price and price > cash then value = .6 end
+        end
+        SetMoneyFrameColor(card.money,value,value,value)
+    end
+    customBg:SetScript("OnEvent",function()
+        if MerchantFrame.selectedTab~=1 then return end
+        local cash=GetMoney()
+        for i=1,MERCHANT_ITEMS_PER_PAGE do
+            local card=cards[i]
+            if card and card.button:IsShown() then updatePrice(card,card.button:GetID(),cash) end
+        end
+    end)
+
+    -- 原生刷新后按当前按钮 ID 读取品质，不覆盖不可用红色或售罄暗色。
     local function tintCards()
         local selling = MerchantFrame.selectedTab == 1
+        local cash = selling and GetMoney()
         local n = GetNumBuybackItems()
         if selling then
+            wash:Hide()
+            if zhCN and MerchantPageText:IsShown() then
+                MerchantPageText:SetText(string.format("页数 %d/%d",MerchantFrame.page,
+                    math.ceil(GetMerchantNumItems()/MERCHANT_ITEMS_PER_PAGE)))
+            end
             paintQuality(recent, n > 0 and buybackQuality(n))
+        else
+            wash:Show()
         end
         for i = 1, selling and MERCHANT_ITEMS_PER_PAGE or (BUYBACK_ITEMS_PER_PAGE or 12) do
             local card = cards[i]
@@ -189,50 +195,11 @@ DFUI:NewMod("Merchant", 5, function()
                     quality = buybackQuality(id)
                 end
                 paintQuality(card, quality)
-                local r,g,b = card.plate:GetVertexColor()
-                if r and r > 0 and g == 0 and b == 0 then
-                    SetItemButtonTextureVertexColor(card.button, r, r*.42, r*.36)
-                    card.plate:SetVertexColor(r*.75, r*.16, r*.12)
-                end
+                updatePrice(card,id,cash)
             end
         end
     end
     hooksecurefunc("MerchantFrame_Update", tintCards, true)
-
-    local prevTab
-    local function layout(tab)
-        local selling = tab == 1
-        if prevTab ~= tab then
-            prevTab = tab
-            inset:ClearAllPoints()
-            inset:SetPoint("TOPLEFT",customBg,"TOPLEFT",4,-59)
-            inset:SetPoint("BOTTOMRIGHT",customBg,"BOTTOMRIGHT",-5,selling and 77 or 26)
-            if selling then
-                wash:Hide()
-                heading:Show()
-                recentInset:Show()
-            else
-                wash:Show()
-                heading:Hide()
-                recentInset:Hide()
-            end
-        end
-        local n = GetNumBuybackItems()
-        local repair = selling and CanMerchantRepair()
-        if selling and (repair or n > 0) then repairInset:Show() else repairInset:Hide() end
-        if selling and not repair and n > 0 then recentLabel:Show() else recentLabel:Hide() end
-        if selling then
-            if DFUI.Tweaks and DFUI.Tweaks:On(7) then
-                count:Hide()
-            else
-                count:SetText(GetMerchantNumItems()..(DFUI.L(" 件商品")))
-                count:Show()
-            end
-        else
-            count:SetText((BUYBACK or "Buyback").."   "..n.." / "..(BUYBACK_ITEMS_PER_PAGE or 12))
-            count:Show()
-        end
-    end
 
     local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(MerchantFrame) end)
     closeButton:SetPoint("TOPRIGHT", customBg, "TOPRIGHT", 0, -1)
@@ -246,7 +213,7 @@ DFUI:NewMod("Merchant", 5, function()
         MerchantFrame_Update()
     end)
 
-    customBg:AddTab(BUYBACK or "回购", function()
+    customBg:AddTab(BUYBACK or "购回", function()
         PanelTemplates_SetTab(MerchantFrame, 2)
         MerchantFrame_Update()
     end)
@@ -467,7 +434,6 @@ DFUI:NewMod("Merchant", 5, function()
     local lastPage, lastTab
     local function sync()
         local tab = MerchantFrame.selectedTab
-        layout(tab)
         if tab == 1 then
             local pages = math.ceil(GetMerchantNumItems() / MERCHANT_ITEMS_PER_PAGE)
             MerchantFrame.page = math.max(1, math.min(MerchantFrame.page, pages))
@@ -494,11 +460,17 @@ DFUI:NewMod("Merchant", 5, function()
         end
     end
     hooksecurefunc("MerchantFrame_Update", sync)
-    HookScript(MerchantFrame, "OnHide", function() cancelQuantity() dismiss() seen={} end)
+    HookScript(MerchantFrame, "OnHide", function()
+        customBg:UnregisterEvent("PLAYER_MONEY")
+        cancelQuantity()
+        dismiss()
+        seen={}
+    end)
     DFUI.AttachPageWheel(MerchantFrame, MerchantPrevPageButton, MerchantNextPageButton)
 
     CenterFrame(MerchantFrame)
     HookScript(MerchantFrame, "OnShow", function()
+        customBg:RegisterEvent("PLAYER_MONEY")
         snapshot()
         customBg:Show()
     end)

@@ -33,7 +33,7 @@ option("WorldMap", "reveal", true, "世界地图", "显示未探索区域")
 option("WorldMap", "markers", true, "世界地图", "未探索区域提示", "checkbox", nil, "reveal")
 DFUI:NewDefaults("WorldMap", {windowScale={.85}, windowAlpha={1}, windowX={0}, windowY={30}})
 
-option("Items", "sellJunkButton", true, "物品与商人", "商人窗口显示手动出售灰色物品按钮")
+option("Items", "sellJunkButton", true, "物品与商人", "手动出售灰色物品")
 option("Items", "vendorPrice", true, "物品与商人", "物品提示框显示商人收购价")
 option("Items", "qualityBorders", true, "物品与商人", "背包、银行和原生观察框品质边框")
 option("Items", "bagRightClick", false, "物品与商人", "右键添加交易或拍卖物品", "checkbox", nil, nil,

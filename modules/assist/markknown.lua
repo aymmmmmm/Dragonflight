@@ -53,8 +53,8 @@ DFUI.Assist:register({
         -- 故 POST-hook 重新染色（仅在功能开启时）
         if MerchantFrame_Update then
             hooksecurefunc("MerchantFrame_Update", function()
-                -- 回购和出售共用按钮。回购保留客户端刚设置的颜色。
-                if MerchantFrame.selectedTab ~= 1 or not DFUI.Assist:IsEnabled("uiMarkKnown") then return end
+                -- 巨龙商人面板保留原版品质、售罄和不可用颜色。拍卖行和旧面板仍遵循用户设置。
+                if DFUI_MerchantBg or MerchantFrame.selectedTab ~= 1 or not DFUI.Assist:IsEnabled("uiMarkKnown") then return end
                 local numItems = GetMerchantNumItems()
                 for i = 1, MERCHANT_ITEMS_PER_PAGE do
                     local index = (MerchantFrame.page - 1) * MERCHANT_ITEMS_PER_PAGE + i

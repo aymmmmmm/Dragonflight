@@ -223,6 +223,7 @@ local realButton=DFUI.CreateActionButton
 DFUI.CreateActionButton=function(parent,width,text,click,height)
     assert(parent==MerchantFrame and width==105 and text=="出售灰色物品" and height==22)
     merchantButton=CreateFrame()
+    function merchantButton:SetPoint(point,target) self.anchor=target end
     merchantButton:SetScript("OnClick",click)
     function merchantButton:SetEnabledDF(on) self.dimmed=not on end
     function merchantButton:Show() self.visible=true end
@@ -250,6 +251,72 @@ driver:GetScript("OnEvent")()
 assert(rawget(driver,"BAG_UPDATE") and rawget(driver,"MERCHANT_UPDATE"))
 local click=merchantButton:GetScript("OnClick")
 assert(merchantButton.help.heading=="出售灰色物品")
+do
+    assert(merchantButton.anchor==MerchantFrame)
+    local oldBg,oldPack=DFUI_MerchantBg,DFUI.Inventory.pack
+    local oldHud,oldOne,oldTwo=MainMenuBarBackpackButton,ContainerFrame1,ContainerFrame2
+    local function bag(id,top)
+        local f=CreateFrame()
+        function f:GetID() return id end
+        function f:GetTop() return top end
+        function f:IsShown() return self.shown end
+        function f:Show()
+            self.shown=true
+            local fn=self:GetScript("OnShow")
+            if fn then fn() end
+        end
+        function f:Hide()
+            self.shown=false
+            local fn=self:GetScript("OnHide")
+            if fn then fn() end
+        end
+        return f
+    end
+    local pack=bag()
+    DFUI_MerchantBg,DFUI.Inventory.pack={},pack
+    MainMenuBarBackpackButton,ContainerFrame1,ContainerFrame2=CreateFrame(),bag(0,250),bag(3,490)
+    pack:Show()
+    event="MERCHANT_UPDATE"
+    driver:GetScript("OnEvent")()
+    assert(merchantButton.anchor==pack and sold==0)
+    -- Opening and closing windows alone does not deliver BAG_UPDATE.
+    pack:Hide()
+    assert(merchantButton.anchor==MainMenuBarBackpackButton,"seller left on closed pack")
+    event="BAG_UPDATE"
+    driver:GetScript("OnEvent")()
+    local slots=GetContainerNumSlots
+    GetContainerNumSlots=function() error("anchor change scanned inventory") end
+    pack:Show()
+    assert(merchantButton.anchor==pack,"seller did not follow reopened pack")
+    pack:Hide()
+    ContainerFrame1:Show()
+    assert(merchantButton.anchor==ContainerFrame1)
+    ContainerFrame2:Show()
+    assert(merchantButton.anchor==ContainerFrame2)
+    ContainerFrame2:Hide()
+    assert(merchantButton.anchor==ContainerFrame1)
+    ContainerFrame1:Hide()
+    assert(merchantButton.anchor==MainMenuBarBackpackButton and sold==0)
+    GetContainerNumSlots=slots
+    MerchantFrame.selectedTab=2
+    event="MERCHANT_UPDATE"
+    driver:GetScript("OnEvent")()
+    pack:Show()
+    assert(not merchantButton.visible and sold==0)
+    MerchantFrame.selectedTab=1
+    driver:GetScript("OnEvent")()
+    assert(merchantButton.visible and merchantButton.anchor==pack)
+    event="MERCHANT_CLOSED"
+    driver:GetScript("OnEvent")()
+    pack:Hide()
+    assert(not merchantButton.visible and sold==0)
+    MainMenuBarBackpackButton,ContainerFrame1,ContainerFrame2=oldHud,oldOne,oldTwo
+    DFUI_MerchantBg,DFUI.Inventory.pack=oldBg,oldPack
+    event="MERCHANT_SHOW"
+    driver:GetScript("OnEvent")()
+    assert(merchantButton.anchor==MerchantFrame and sold==0)
+    log("PASS: seller follows bag visibility without scans or sales")
+end
 function merchantButton.help:Hide() self.hidden=true end
 function merchantButton.help:Show() self.hidden=false end
 local tick=driver:GetScript("OnUpdate")

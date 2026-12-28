@@ -124,6 +124,62 @@ driver:SetScript("OnUpdate",function()
         DFUI:ReportError("Sell/submit",err)
     end
 end)
+-- 原生包按打开顺序堆叠，ContainerFrame1 不一定是最上面的随身包。
+local function sellerAnchor()
+    if not DFUI_MerchantBg then return MerchantFrame end
+    local pack=DFUI.Inventory.pack
+    if pack and pack:IsShown() then return pack end
+    local anchor,highest
+    for i=1,NUM_CONTAINER_FRAMES or 12 do
+        local frame=_G["ContainerFrame"..i]
+        if frame and frame:IsShown() then
+            local id=frame:GetID()
+            if id and id>=0 and id<=4 then
+                local top=(frame:GetTop() or 0)*(frame:GetEffectiveScale() or 1)
+                if not highest or top>highest then anchor,highest=frame,top end
+            end
+        end
+    end
+    return anchor or MainMenuBarBackpackButton or MerchantFrame
+end
+
+-- 只移动商人窗口的按钮。帮助跟随按钮，不扫描背包、不改变出售队列。
+local function positionButton()
+    if not opened or not sellingTab() or not N:On(7) then return end
+    local anchor=sellerAnchor()
+    if button.sellerAnchor~=anchor then
+        button.sellerAnchor=anchor
+        button:ClearAllPoints()
+        if anchor==MerchantFrame then
+            button:SetPoint("TOPRIGHT",anchor,"TOPRIGHT",-46,-35)
+        else
+            button:SetClampedToScreen(true)
+            button:SetPoint("BOTTOMRIGHT",anchor,"TOPRIGHT",0,6)
+        end
+    end
+end
+
+local function watchBag(frame)
+    if not frame then return end
+    DFUI.env.HookScript(frame,"OnShow",positionButton)
+    DFUI.env.HookScript(frame,"OnHide",positionButton)
+end
+local function watchBags()
+    for i=1,NUM_CONTAINER_FRAMES or 12 do watchBag(_G["ContainerFrame"..i]) end
+    -- 首次打开商人时可能还在使用独立背包。组合背包分步创建，完成后再绑定。
+    local inv=DFUI.Inventory
+    if inv.pack then
+        watchBag(inv.pack)
+    else
+        N:After(inv,"MakePack",function()
+            if inv.pack and not button.watchedPack then
+                watchBag(inv.pack)
+                button.watchedPack=true
+            end
+        end)
+    end
+end
+
 local function refresh()
     if not opened then return end
     if not sellingTab() then
@@ -138,11 +194,15 @@ local function refresh()
     end
     if not button then
         button=DFUI.CreateActionButton(MerchantFrame,105,"出售灰色物品",function() start(true) end,22)
-        button:SetPoint("TOPRIGHT",MerchantFrame,"TOPRIGHT",-46,-35)
         button.help=DFUI.tools.HelpButton(MerchantFrame)
         button.help:SetPoint("RIGHT",button,"LEFT",-2,0)
         DFUI.env.HookScript(button,"OnHide",function() button.help:Hide() end)
     end
+    if DFUI_MerchantBg and not button.watchingBags then
+        watchBags()
+        button.watchingBags=true
+    end
+    positionButton()
     updateButton()
 end
 DFUI.Inventory.RefreshSeller=updateButton

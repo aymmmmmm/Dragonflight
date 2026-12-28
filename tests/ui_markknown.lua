@@ -54,6 +54,23 @@ for i=1,4 do
 end
 MerchantFrame_Update()
 assert(merchant=="0.1/1/0.1" and browse==merchant)
+DFUI_MerchantBg=CreateFrame()
+MerchantFrame_Update()
+AuctionFrameBrowse_Update()
+assert(merchant=="white" and browse=="0.1/1/0.1")
+-- Only legacy vendors have a quest-item tint. Keep the description in sync.
+local find=scanner.FindText
+function scanner:FindText(key) if key==ITEM_BIND_QUEST then return 1 end end
+MerchantFrame_Update()
+AuctionFrameBrowse_Update()
+assert(merchant=="white" and browse=="white")
+DFUI_MerchantBg=nil
+MerchantFrame_Update()
+assert(merchant=="1/1/0" and browse=="white")
+scanner.FindText=find
+local description=DFUI.UIStrings["拍卖行和旧版商人窗口用绿色标记已学配方和图纸。只有旧版商人窗口用黄色标记任务物品。巨龙商人窗口保留原色。"]
+assert(description and DFUI.Assist.modules.uiMarkKnown.desc==description,"incorrect quest tint description")
+log("PASS: quest tint is exclusive to legacy vendors",GetLocale())
 for _,key in ipairs({"uiMarkKnown","masterOn","enabled"}) do
     DFUI:SetTempDB("Assist",key,false)
     assert(merchant=="white" and browse=="white")
