@@ -410,7 +410,9 @@ DFUI:NewMod("Merchant", 5, function()
                     local packs=math.floor(limit/size)
                     if price and price>0 then packs=math.min(packs,math.floor(GetMoney()/price)) end
                     if stock and stock>0 then packs=math.min(packs,stock) end
-                    if packs>0 then OpenStackSplitFrame(packs*size,button,"BOTTOMLEFT","TOPLEFT",size) end
+                    -- 能拆分时交回原点击脚本：原生函数打开数量框，替换了
+                    -- MerchantItemButton_OnClick 的批量购买插件也能接到这次点击。
+                    if packs>0 then return click() end
                 end
                 return
             end

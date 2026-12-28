@@ -134,8 +134,16 @@ if arg[3] then
 end
 local shiftAtLoad=IsShiftKeyDown
 IsShiftKeyDown=noop
-local activated=0
-MerchantItem1ItemButton:SetScript("OnClick",function() activated=activated+1 end)
+local activated,shifted=0,0
+-- 原生脚本调用全局 MerchantItemButton_OnClick，批量购买插件靠替换它接管 Shift 点击。
+MerchantItem1ItemButton:SetScript("OnClick",function()
+    if IsShiftKeyDown() then
+        shifted=shifted+1
+        OpenStackSplitFrame(20,MerchantItem1ItemButton,"BOTTOMLEFT","TOPLEFT",size)
+        return
+    end
+    activated=activated+1
+end)
 run("Merchant")
 local bg=DFUI_MerchantBg
 local function checkPrices()
@@ -237,6 +245,7 @@ do
     spent,size,btn.count=nil,5,5
     IsShiftKeyDown=function() return true end
     call(btn,"OnClick","RightButton")
+    assert(shifted==1,"Shift click must reach the original click script")
     assert(StackSplitFrame:IsShown())
     IsShiftKeyDown=noop
     if arg[3] then
@@ -264,7 +273,7 @@ do
     IsShiftKeyDown=function() return true end
     function GetMerchantItemMaxStack() return 1 end
     call(btn,"OnClick","RightButton")
-    assert(activated==2 and not spent and not StackSplitFrame:IsShown())
+    assert(activated==2 and shifted==1 and not spent and not StackSplitFrame:IsShown())
     IsShiftKeyDown=noop
     IsControlKeyDown=function() return true end
     call(quick,"OnClick","LeftButton")
