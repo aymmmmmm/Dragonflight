@@ -336,10 +336,15 @@ do
         StackSplitFrame:Show()
     end
     IsShiftKeyDown=function() return true end
-    -- 商人窗口之外，Shift 右键与原生一致，交给原生点击使用物品，不打开拆分框。
     MerchantFrame:Hide()
     local trade,auction,mail,send=TradeFrame,AuctionFrame,MailFrame,SendMailFrame
-    local windows={"none","TradeFrame","AuctionFrame","MailFrame"}
+    -- 没有交易类窗口时，Shift 右键打开拆分框，不使用物品。
+    TradeFrame,AuctionFrame,MailFrame,SendMailFrame=nil,nil,nil,nil
+    click(button)
+    assert(clicks==1 and StackSplitFrame:IsShown(),"normal bag split unexpectedly used the item")
+    StackSplitFrame:Hide()
+    -- 交易、拍卖、邮箱打开时，Shift 右键交给原生点击使用物品，不打开拆分框。
+    local windows={"TradeFrame","AuctionFrame","MailFrame"}
     for _,name in ipairs(windows) do
         TradeFrame,AuctionFrame,MailFrame,SendMailFrame=nil,nil,nil,nil
         if name~="none" then _G[name]=CreateFrame("Frame") _G[name]:Show() end

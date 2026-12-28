@@ -100,10 +100,12 @@ local function createLive(window,bag,slot,name)
         end
         if arg1=="RightButton" then
             if IsControlKeyDown() then return end
-            -- 商人处只拆分到光标，不转交原生出售。银行主栏的原生行为也是拆分。
-            -- 其余情况原生会使用物品（交易、拍卖、写信时的 Shift 提示），交给下面的原生点击。
+            -- Shift 右键默认拆分，商人处只拆分到光标，不转交原生出售。
+            -- 交易、拍卖、邮箱打开时物品提示写明“按住 Shift 可使用物品”，这时交给下面的原生点击。
             local merchant=MerchantFrame and MerchantFrame:IsVisible()
-            if IsShiftKeyDown() and (merchant or bag==-1) then
+            local useItem=not merchant and bag~=-1 and ((TradeFrame and TradeFrame:IsVisible())
+                or (AuctionFrame and AuctionFrame:IsVisible()) or (MailFrame and MailFrame:IsVisible()))
+            if IsShiftKeyDown() and not useItem then
                 if merchant and MerchantFrame.selectedTab~=1 then return end
                 if CursorHasItem() or not split then return end
                 local _,count,locked=GetContainerItemInfo(bag,slot)
