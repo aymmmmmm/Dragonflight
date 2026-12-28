@@ -1,7 +1,7 @@
 setfenv(1, DFUI:GetEnv())
 
 local TEX = DFUI:GetInfoOrCons("tex")
-local professionAtlas = TEX.."panels\\df\\professions\\atlas_main.tga"
+local petXPEdge = TEX.."panels\\df\\professions\\atlas_main-petxp.tga"
 local T = DFUI.Typography
 local function characterText(fs,role,state,size)
     if fs then T.Apply(fs,role,state,nil,size) end
@@ -1839,8 +1839,8 @@ DFUI:NewMod("Character", 5, function()
         end
         xp:SetStatusBarTexture(TEX.."character\\fill-white.tga")
         local edge=xp:CreateTexture(nil,"ARTWORK")
-        edge:SetTexture(professionAtlas)
-        edge:SetTexCoord(1364/2048,1806/2048,136/1024,155/1024)
+        edge:SetTexture(petXPEdge)
+        edge:SetTexCoord(1/512,443/512,1/32,20/32)
         edge:SetPoint("TOPLEFT",xp,"TOPLEFT",-1,1)
         edge:SetPoint("BOTTOMRIGHT",xp,"BOTTOMRIGHT",1,-1)
     end

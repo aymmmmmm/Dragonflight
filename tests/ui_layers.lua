@@ -261,15 +261,15 @@ do
         assert(roll:IsShown() and edge.parent==roll.iconBtn and edge.layer=="OVERLAY")
         assert(edge.points.CENTER[1]==0 and edge.points.CENTER[2]==0)
         assert(edge.width==42 and edge.height==42 and roll.iconBtn.width==34 and roll.icon.uv[1]==0 and roll.icon.uv[2]==1)
-        assert(string.find(edge.path,"roll-rings.tga",1,true))
-        local x,y=q==4 and 279 or q==6 and 687 or 867,q==4 and 360 or 218
-        assert(edge.uv[1]==x/1024 and edge.uv[2]==(x+58)/1024 and edge.uv[3]==y/512 and edge.uv[4]==(y+58)/512)
+        assert(string.find(edge.path,"roll-rings-512.tga",1,true))
+        local x=q==4 and 121 or q==6 and 241 or 1
+        assert(edge.uv[1]==x/512 and edge.uv[2]==(x+58)/512 and edge.uv[3]==1/64 and edge.uv[4]==59/64)
         assert(roll.border.color[1]==ITEM_QUALITY_COLORS[q].r)
         DFUI.LootRoll:Cancel(77)
         assert(not roll:IsShown())
     end
     assert(roll.width==277 and roll.height==67 and not roll.closeBtn and not DFUIRollFrame5)
-    assert(roll.border.width==286 and roll.border.height==76 and roll.border.uv[1]==1/1024)
+    assert(roll.border.width==286 and roll.border.height==76 and roll.border.uv[1]==1/512)
     assert(roll.itemName.width==125 and roll.itemName.height==30 and roll.itemName.x==60 and roll.itemName.y==-15)
     assert(roll.timer.width==190 and roll.timer.height==8 and roll.timer.x==3 and roll.timer.y==2 and roll.timer.level==roll.level-1)
     local function button(b,x,y,upX,upY,overX,overY,downX,downY)
@@ -297,7 +297,7 @@ do
     roll.needBtn:Disable()
     ready,left=true,29500
     call(roll.timer,"OnUpdate",.25)
-    assert(roll.icon.path=="loaded" and roll.iconBorder.uv[1]==279/1024 and roll.iconBorder.uv[3]==360/512)
+    assert(roll.icon.path=="loaded" and roll.iconBorder.uv[1]==121/512 and roll.iconBorder.uv[3]==1/64)
     assert(roll.itemName:GetText()=="epic" and tostring(roll.quantity:GetText())=="2")
     assert(roll.bindText:GetText()==DFUI.L("拾取绑定") and roll.needBtn.disabled and roll.timer.value==29500)
     GroupLootFrame_OpenNewFrame(78,30000)

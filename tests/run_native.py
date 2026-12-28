@@ -24,6 +24,8 @@ assert all('Shagu' not in x.as_posix() for x in files)
 parse(root/'Bindings.xml')
 from item_art import check_item_art
 check_item_art(root)
+from texture_sizes import check_texture_sizes
+check_texture_sizes(root)
 for sheet in ("overview.tga", "overview2.tga", "overview-secondary.tga"):
     data = (root / "media/tex/panels/df/professions" / sheet).read_bytes()
     assert data[2] == 2 and data[12:18] == bytes((0, 2, 0, 2, 32, 8)), sheet

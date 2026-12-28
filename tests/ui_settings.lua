@@ -1882,8 +1882,8 @@ local function previewTests()
             rim("neutral",40)
             assert(not findTexture("slot_epic") and backgrounds()==2)
             P:Select("Loot",2)
-            local ring=assert(findTexture("roll-rings.tga"))
-            assert(ring.previewW==42 and ring.uv[1]==279/1024 and ring.uv[3]==360/512)
+            local ring=assert(findTexture("roll-rings-512.tga"))
+            assert(ring.previewW==42 and ring.uv[1]==121/512 and ring.uv[3]==1/64)
             assert(backgrounds()==0 and findTexture("INV_Jewelry_Ring_15").previewW==34)
             local count=0
             for j=1,P.nt do

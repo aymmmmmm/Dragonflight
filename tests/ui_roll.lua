@@ -86,7 +86,7 @@ for i=1,43 do
     assert(need.diceIndex==i or need.diceIndex==i-1)
 end
 call(one.timer,"OnUpdate",.01)
-assert(need.diceIndex==43 and need.dice.uv[1]==174/512 and need.dice.uv[3]==592/1024)
+assert(need.diceIndex==43 and need.dice.uv[1]==181/512 and need.dice.uv[3]==381/512)
 call(one.timer,"OnUpdate",.05)
 assert(not need.dice:IsShown() and need.normal.alpha==1 and one:IsShown())
 call(one.passBtn,"OnClick")
