@@ -178,6 +178,101 @@ do
     local combat=S.entries["Ui.showPlates"]
     assert(S:Prerequisite(combat)=="full.nameplates.showhostile" and S.entries[S:Prerequisite(combat)])
     P.active.config.showHostile=old
+    -- 设置说明与实际作用范围一致，没有效果的设置写明原因并给出跳转位置。
+    do
+        local a,raid,oldDB=DFUI.tempDB.Auras,DFUI.tempDB.Raid,DFUI.tempDB
+        local oldA,oldRaid,oldArt=DFUI.Tweaks.Clone(a),DFUI.Tweaks.Clone(raid),DFUI.PartyArt
+        local oldWow,kinds,icons=SUPERWOW_VERSION,DFUI.Raid.dispelKinds,DFUI.Raid.buffIcons
+        local editor=DFUI.Interaction.editor
+        local oldOptions=editor.PartyOptions
+        local L=DFUI.L
+        local function entry(id) return assert(S.entries[id],id) end
+        local function blocked(id,text,link)
+            local r=entry(id)
+            assert(S:LocalReason(r)==text and S:Prerequisite(r)==link,id.." "..tostring(S:LocalReason(r)).." "..tostring(S:Prerequisite(r)))
+            assert(GetLocale()=="zhCN" or GetLocale()=="zhTW" or not string.find(L(text),"[\228-\233][\128-\191][\128-\191]"),id)
+        end
+        local function free(id) assert(not S:ModeReason(entry(id).m,entry(id).k),id) end
+        SUPERWOW_VERSION="1.5"
+
+        local mode=a.buffBarMode
+        S:Write("Auras","buffBarMode",mode=="Default" and "Buff Bar" or "Default")
+        assert(W.pending["Auras.buffBarMode"])
+        S:Write("Auras","buffBarMode",mode)
+        assert(not W.pending["Auras.buffBarMode"])
+        local note=entry("Auras.buffBarMode").note
+        assert(string.find(note,"需重载",1,true))
+
+        DFUI.PartyArt=setmetatable({active=true},{__index=oldArt})
+        a.partyEnhanced,a.playerBuffs,a.playerDebuffs=false,false,false
+        local first=L("请先开启").."「"..S:Title(entry("Auras.partyEnhanced")).."」"
+        local off="玩家框体光环已关闭。右上角增益请在「独立增益栏」中设置"
+        for _,key in ipairs({"ShowBuffTimer","ShowDebuffTimer","ShowSpiral","AuraSize","AuraSpacing","AurasPerRow",
+            "GrowRight","TimerFontSize","TimerStyle","AuraX","AuraY"}) do
+            blocked("Auras.party"..key,first,"Auras.partyEnhanced")
+            blocked("Auras.player"..key,off,"Auras.playerBuffs")
+            free("Auras.target"..key)
+        end
+        free("Auras.partyBuffs") free("Auras.partyDebuffs") free("Auras.playerBuffs")
+        DFUI.PartyArt.active=false
+        free("Auras.partyAuraSize")
+        DFUI.PartyArt.active=true
+        S:Jump(entry("Auras.partyAuraSize"))
+        local size=assert(entry("Auras.partyAuraSize").widget)
+        S.elements:RefreshDependencies()
+        assert(size.isDisabled)
+        S:Write("Auras","partyEnhanced",true)
+        assert(not size.isDisabled)
+        S:Write("Auras","partyEnhanced",false)
+        assert(size.isDisabled)
+        a.partyEnhanced,a.playerDebuffs=true,true
+        free("Auras.partyAuraSize") free("Auras.playerAuraSize")
+        for _,unit in ipairs({"player","target","pet","party"}) do
+            assert(entry("Auras."..unit.."ShowSpiral").dep==unit.."ShowDebuffTimer")
+        end
+
+        raid.partyMode,raid.compact=false,true
+        for _,key in ipairs({"dragon","greenHealth","debuffs","tracking","trackSize"}) do
+            blocked("Raid."..key,"紧凑模式下不生效","Raid.compact")
+        end
+        free("Raid.nameSize")
+        -- 小队单独关闭紧凑模式时，巨龙样式仍对小队有效。单独布局只提示，不禁止调整。
+        raid.partyMode=true
+        editor.PartyOptions=function() return {compact=false,width=90,petLane=true} end
+        free("Raid.dragon")
+        local own=L("小队使用编辑模式中的单独布局，此项只影响团队。")
+        for _,id in ipairs({"Raid.width","Raid.compact"}) do
+            assert(string.find(S:Detail(entry(id)),own,1,true) and not S:LocalReason(entry(id)),id)
+        end
+        assert(not string.find(S:Detail(entry("Raid.gap")),own,1,true))
+        raid.partyMode=false
+        assert(not string.find(S:Detail(entry("Raid.width")),own,1,true))
+        editor.PartyOptions=oldOptions
+
+        raid.compact=false
+        free("Raid.dragon") free("Raid.rangeAlpha")
+        SUPERWOW_VERSION=nil
+        blocked("Raid.rangeAlpha","需要 SuperWoW",nil)
+        SUPERWOW_VERSION="1.5"
+        DFUI.Raid.dispelKinds,DFUI.Raid.buffIcons={"Magic"},{"icon"}
+        free("Raid.dispel") free("Raid.buffs")
+        DFUI.Raid.dispelKinds,DFUI.Raid.buffIcons={},{}
+        blocked("Raid.dispel","你的职业没有驱散法术",nil)
+        blocked("Raid.buffs","没有为你的职业预设增益",nil)
+        DFUI.Raid.dispelKinds,DFUI.Raid.buffIcons=kinds,icons
+
+        assert(S:DisplayValue("Auras","buffBarSortOrder","Duration ascending")==L("剩余时间从短到长"))
+        assert(entry("Shield.shieldTint").title=="护盾段底色" and entry("Shield.shieldTalentFix").title=="记录新的护盾校准值")
+        assert(string.find(entry("Shield.shieldAutoCalibrate").note,"清除",1,true))
+        assert(string.find(entry("Raid.deficit").title,"代替名字",1,true))
+        assert(entry("HealPredict.showFocus").note==entry("HealPredict.showTarget").note)
+        for k,v in pairs(oldA) do a[k]=v end
+        for k,v in pairs(oldRaid) do raid[k]=v end
+        SUPERWOW_VERSION,DFUI.PartyArt=oldWow,oldArt
+        S.elements:RefreshDependencies()
+        W:Refresh()
+        assert(DFUI.tempDB==oldDB)
+    end
     local function results(query)
         local set={}
         for _,r in ipairs(S:Find(query)) do set[r.id]=true end

@@ -14,7 +14,17 @@ function S:Detail(r)
     if r.field and r.m=="full" then
         return DFUI.Lang(r.note,DFUI.PlateSettings:SceneLanguage())
     end
+    if r.m=="Raid" and self:PartyLayout(r.k)~=nil then
+        return L("小队使用编辑模式中的单独布局，此项只影响团队。")..(r.note~="" and "\n"..L(r.note) or "")
+    end
     return L(r.note)
+end
+-- 编辑模式为小队单独保存的布局值。没有单独保存时返回 nil，小队沿用团队设置。
+function S:PartyLayout(k)
+    if not DFUI:GetTempDB("Raid","partyMode") then return end
+    local editor=DFUI.Interaction and DFUI.Interaction.editor
+    local own=editor and editor.PartyOptions and editor:PartyOptions()
+    if own then return own[k] end
 end
 DFUI.gui.Settings = S
 local T = DFUI.tools
@@ -83,6 +93,7 @@ local tags = {
     ["Mini.partyFrameScale"]="队伍头像大小 小队头像大小",
     ["Mini.petFrameScale"]="宠物头像大小",
     ["Auras.targetDebuffs"]="目标debuff",
+    ["Shield.shieldTint"]="护盾颜色", ["Shield.shieldTalentFix"]="天赋 护盾数值",
     ["Cast.barWidth"]="读条长度 施法条长度",
     ["Bags.inventoryScale"]="背包大小 放大背包",
     ["Items.itemDetails"]="物品等级 物品ID",
@@ -157,7 +168,7 @@ local choices={
     textFormat={percent="百分比",current="当前值",["current/max"]="当前值 / 最大值"},
     eliteBorder={standard="标准",rare="稀有",elite="精英",["rare-elite"]="稀有精英",boss="首领"},
     buffBarMode={Default="默认",["Buff Bar"]="独立增益栏",Disabled="禁用"},
-    buffBarSortOrder={Default="默认",["Duration ascending"]="时长从短到长",["Duration descending"]="时长从长到短"},
+    buffBarSortOrder={Default="默认",["Duration ascending"]="剩余时间从短到长",["Duration descending"]="剩余时间从长到短"},
     playerTimerStyle=timerColors,targetTimerStyle=timerColors,partyTimerStyle=timerColors,
     petTimerStyle=timerColors,buffBarTimerStyle=timerColors,
 }
@@ -231,7 +242,7 @@ local helpRules={
     ["Shield.shieldGlow"]={title="护盾溢出时显示光柱"},
     ["Shield.shieldShowText"]={title="生命值后显示护盾总量"},
     ["Shield.shieldTrackWards"]={icon="info", title="追踪单属性防护结界"},
-    ["Shield.shieldUncertainMark"]={icon="info", title="估算值前显示 ~"},
+    ["Shield.shieldUncertainMark"]={icon="info", title="扣减量不确定时在数字前显示 ~"},
     ["Shield.shieldSuppressCutout"]={icon="warning", status="也会关闭平滑动画"},
     ["Map.trackCycle"]={icon="info"},
     ["Map.trackWaypoint"]={status="Alt ＋ 左键标点"},
@@ -1142,8 +1153,39 @@ function S:Find(query)
     return found
 end
 
+-- 紧凑模式不绘制巨龙样式和光环，这些设置没有效果。
+local compactOff={dragon=true,greenHealth=true,debuffs=true,tracking=true,trackSize=true}
+-- 玩家和小队框体光环的排列、计时设置，不含显隐开关。
+local auraLayout={ShowBuffTimer=true,ShowDebuffTimer=true,ShowSpiral=true,AuraSize=true,AuraSpacing=true,
+    AurasPerRow=true,GrowRight=true,TimerFontSize=true,TimerStyle=true,AuraX=true,AuraY=true}
+local function auraReason(k)
+    local _,_,unit,key=string.find(k,"^(p%l+)(%u.*)$")
+    if not auraLayout[key or ""] then return end
+    if unit=="party" then
+        -- 巨龙小队头像未启用时，运行中直接使用增强布局，这些设置仍然有效。
+        if DFUI.PartyArt and DFUI.PartyArt.active and not DFUI:GetTempDB("Auras","partyEnhanced") then
+            return L("请先开启").."「"..S:Title(S.entries["Auras.partyEnhanced"]).."」","Auras.partyEnhanced"
+        end
+    elseif unit=="player" and not DFUI:GetTempDB("Auras","playerBuffs") and not DFUI:GetTempDB("Auras","playerDebuffs") then
+        return "玩家框体光环已关闭。右上角增益请在「独立增益栏」中设置","Auras.playerBuffs"
+    end
+end
+
 -- Only these modes make editing the underlying field meaningless.
+-- 第二个返回值是需要先修改的设置。返回 false 表示没有可跳转的设置。
 function S:ModeReason(m,k)
+    if m=="Auras" then
+        local reason,link=auraReason(k)
+        if reason then return reason,link end
+    elseif m=="Raid" then
+        if compactOff[k] and DFUI:GetTempDB("Raid","compact") and self:PartyLayout("compact")~=false then
+            return "紧凑模式下不生效","Raid.compact"
+        elseif k=="rangeAlpha" and not SUPERWOW_VERSION then return "需要 SuperWoW",false
+        elseif k=="dispel" and not DFUI.Raid.dispelKinds[1] then return "你的职业没有驱散法术",false
+        elseif (k=="buffs" or k=="buffLayout") and not DFUI.Raid.buffIcons[1] then
+            return "没有为你的职业预设增益",false
+        end
+    end
     if m=="Auras" and k~="buffBarMode" and string.find(k,"^buffBar")
         and DFUI:GetTempDB("Auras","buffBarMode")~="Buff Bar" then
         return "请先选择「独立增益栏」"
@@ -1285,6 +1327,8 @@ end
 function S:Prerequisite(r)
     if moduleState(r) then return r.m..".enabled" end
     if hostileHidden(r) then return "full.nameplates.showhostile" end
+    local _,link=self:ModeReason(r.m,r.k)
+    if link~=nil then return link or nil end
     if r.m=="Auras" and self:ModeReason(r.m,r.k) then return "Auras.buffBarMode"
     elseif r.field then
         if r.field.def.mod=="Cooldowns" and DFUI.Plates.active and not DFUI.Plates.active.config.useSharedTimers then return "full.dfui.useSharedTimers" end
@@ -1322,7 +1366,8 @@ local function settingBody(r,search)
         if reason then table.insert(lines,"|cffffa640"..DFUI.L(reason).."|r") end
         if detail then table.insert(lines,DFUI.L(detail)) end
     end
-    if r.note and r.note~="" and r.note~=r.title then table.insert(lines,S:Detail(r)) end
+    local detail=r.note and r.note~=r.title and S:Detail(r) or ""
+    if detail~="" then table.insert(lines,detail) end
     if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffc274"..L(r.status).."|r") end
     if not r.action then
         table.insert(lines,L("当前值").."  "..S:ValueText(r))

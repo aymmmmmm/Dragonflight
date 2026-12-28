@@ -146,8 +146,10 @@ function S:Write(m,k,v,silent)
         local w=self.base and self.base.workspace
         if w then w:Changed(self.entries[m.."."..k],before,after) end
         if m=="Nameplates" and (k=="renderMode" or k=="enabled") then self:RefreshPlateButton() end
-        if self.elements and ((m=="Auras" and k=="buffBarMode") or (m=="Colors" and k=="statusTextMode")
-            or (m=="Raid" and k=="combineGroups") or (m=="Bags" and (k=="inventoryMode" or k=="hoverShow" or k=="rememberStock"))) then
+        if self.elements and ((m=="Auras" and (k=="buffBarMode" or k=="partyEnhanced")) or (m=="Colors" and k=="statusTextMode")
+            or (m=="Raid" and (k=="combineGroups" or k=="partyMode" or k=="hideParty"))
+            or (m=="Mini" and k=="noPartyPercent") or (m=="Bars" and k=="mainBarGrid")
+            or (m=="Bags" and (k=="inventoryMode" or k=="hoverShow" or k=="rememberStock"))) then
             self.elements:RefreshDependencies()
         end
         if self.OnEdit then self:OnEdit(m,k) end

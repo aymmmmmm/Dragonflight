@@ -15,7 +15,7 @@ DFUI:NewDefaults("Shield", {
 
     -- ═══ 显示 ═══
     shieldShowBar = {true, "checkbox", nil, nil, "显示", 1,
-        "在生命条上显示护盾吸收段", nil, nil},
+        "在生命条上显示护盾吸收段", "只作用于玩家框体。", nil},
     shieldOverlay = {true, "checkbox", nil, "shieldShowBar", "显示", 2,
         "护盾段叠加斜纹（巨龙时代原版效果）", nil, nil},
     shieldGlow = {true, "checkbox", nil, "shieldShowBar", "显示", 3,
@@ -28,7 +28,7 @@ DFUI:NewDefaults("Shield", {
     shieldAlpha = {1, "slider", {0.2, 1, 0.05}, "shieldShowBar", "显示", 6,
         "护盾段不透明度", nil, nil},
     shieldTint = {{1, 1, 1}, "colour", nil, "shieldShowBar", "显示", 7,
-        "护盾段染色（原版为纯白不染色）", nil, nil},
+        "护盾段染色（原版为纯白不染色）", "斜纹和光柱保持原色。", nil},
 
     -- ═══ 文字 ═══
     shieldShowText = {true, "checkbox", nil, nil, "文字", 8,
@@ -43,11 +43,11 @@ DFUI:NewDefaults("Shield", {
 
     -- ═══ 数值 ═══
     shieldTalentFix = {true, "checkbox", nil, nil, "数值", 12,
-        "按天赋等级修正护盾数值",
-        "仅对已学会的法术生效。其他玩家施加的护盾不使用你的天赋加成。", nil},
+        "记录新的护盾校准值",
+        "关闭后不再记录新的校准值，已记录的值继续使用。自己施放的护盾始终计入天赋加成。", nil},
     shieldAutoCalibrate = {true, "checkbox", nil, nil, "数值", 13,
         "根据实际破盾伤害自动校准",
-        "护盾耗尽时，根据记录到的吸收量校准估算值。更换装备或调整天赋后重新校准。", nil},
+        "护盾耗尽时，根据记录到的吸收量校准估算值。更换装备或调整天赋后重新校准。需同时开启「记录新的护盾校准值」。关闭此项会清除已记录的校准值。", nil},
     shieldTrackWards = {true, "checkbox", nil, nil, "数值", 14,
         "追踪单属性防护结界（火焰/冰霜/暗影）",
         "关闭后只统计全属性护盾，数值更保守", nil},

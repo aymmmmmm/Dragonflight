@@ -30,7 +30,8 @@ local function valid(v)
 end
 local reload={["GUI-Dragonflight.guiFontScale"]=true,["MacroTools.commands"]=true,
     ["SuperWoW.fov"]=true,["Nameplates.renderMode"]=true,
-    ["SuperWoW.macroExtend"]=true,["SuperWoW.chatBubbles"]=true,["SuperWoW.castTracking"]=true}
+    ["SuperWoW.macroExtend"]=true,["SuperWoW.chatBubbles"]=true,["SuperWoW.castTracking"]=true,
+    ["Auras.buffBarMode"]=true}
 local function requires(r)
     return r.tab==4 or reload[r.id] or (r.m~="full" and
         (string.find(r.note,"需重载",1,true) or string.find(r.note,"重载生效",1,true)))
