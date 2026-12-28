@@ -1968,7 +1968,13 @@ do
     calls=0
     for i=1,8 do fire(driver,"RAID_ROSTER_UPDATE") end
     tick(driver)
-    assert(calls==40 and labels==40 and not next(R.pending))
+    -- 名单没变时仍刷新每个成员的状态，但不重写同样的名字。
+    assert(calls==40 and labels==0 and not next(R.pending),"stable roster calls "..calls.." labels "..labels)
+    for unit,cell in pairs(R.units) do assert(R:Valid(cell) and cell.lastLabel and cell.label:GetText()~="",unit) end
+    calls=0
+    R.RequestLayout()
+    tick(driver)
+    assert(calls==40 and labels==40 and not next(R.pending),"requested layout did not rebind")
     R.Update,DFUI.Typography.RaidName,UnitHealth=update,rename,health
     log("PASS: immediate raid health, death, resurrection, resources, label reuse, targeting and roster invalidation")
     do
