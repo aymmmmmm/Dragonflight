@@ -588,7 +588,7 @@ function W:MarkDraft(row,r)
     if self.draft then
         for _,v in ipairs(self.draft.rows) do if v.field==r.field then changed=true break end end
     end
-    row.label:SetText((changed and "|cff55ddff* |r" or "")..row.fullLabel)
+    row.label:SetText((changed and "|cff99d9ff* |r" or "")..row.fullLabel)
 end
 function W:Star(row,r)
     local on=S:Favorite(r.id)

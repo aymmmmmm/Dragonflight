@@ -89,7 +89,7 @@ local function raidPresets(card,parent)
         end
         local text=summary(db)
         if self.draft then
-            text=text.."  →  |cffffd200"..summary(self.draft).."|r"
+            text=text.."  →  |cffffd100"..summary(self.draft).."|r"
             self.apply:Show()
         else self.apply:Hide() end
         local d=self.draft or db
@@ -905,10 +905,10 @@ DFUI:NewMod("Gui-elem", 3, function()
             elseif r.id=="Raid.height" or r.id=="Raid.rows" then
                 if DFUI:GetTempDB("Raid","compact") then status=r.k=="height" and "固定 12" or "固定 40" end
             end
-            if status and not r.icon then text=text.."  |cffffc274"..DFUI.L(status).."|r" end
+            if status and not r.icon then text=text.."  |cffffd46b"..DFUI.L(status).."|r" end
             if r.tab~=5 and not Base.workspace then
                 local owner=S:Conflict(r)
-                if owner then text=text.."  |cffffa640"..owner.."|r" end
+                if owner then text=text.."  |cffff9933"..owner.."|r" end
             end
             return text
         end

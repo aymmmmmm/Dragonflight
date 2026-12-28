@@ -1167,7 +1167,7 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
 
     local function RequirementStatus(attempt, ok, ...)
-        if not ok then return "|cffff4040"..DFUI.L("制造条件不可用").."|r", true, nil, "制造条件不可用" end
+        if not ok then return "|cffff6666"..DFUI.L("制造条件不可用").."|r", true, nil, "制造条件不可用" end
         local text, missing, station, blockedHint, pendingHint
         for i = 1, arg.n, 2 do
             local name, met = arg[i], arg[i+1]
@@ -1175,7 +1175,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 name = string.gsub(string.gsub(name, "|c%x%x%x%x%x%x%x%x", ""), "|r", "")
                 name = string.gsub(name, "^%s*(.-)%s*$", "%1")
                 local available = met and met ~= 0 and met ~= "0"
-                local color = "|cff40ff40"
+                local color = "|cff66ff66"
                 local label = name
                 -- 只有客户端明确缺失或本次提交被拒绝才拦截。地图只提供位置估算。
                 if available and stations[name] then
@@ -1183,7 +1183,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                     if attempt and attempt.station == name and attempt.state == "rejected" then
                         available = false
                     elseif not (attempt and attempt.station == name and attempt.confirmed) then
-                        color = "|cffffce73"
+                        color = "|cffffd46b"
                         if NearStation(name) then
                             label = name .. DFUI.L("（附近）")
                         else
@@ -1193,7 +1193,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                     end
                 end
                 if not available then
-                    missing, color = true, "|cffff4040"
+                    missing, color = true, "|cffff6666"
                     blockedHint = blockedHint or string.format(stations[name] and DFUI.L("请靠近%s") or DFUI.L("需要%s"),name)
                 end
                 text = (text and text .. ", " or "") .. color .. label .. "|r"
@@ -1209,9 +1209,9 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
 
     function recipes:TrainingStatus(index)
-        if UnitExists and not UnitExists("pet") then return "|cffff4040"..DFUI.L("请先召唤宠物").."|r", true end
+        if UnitExists and not UnitExists("pet") then return "|cffff6666"..DFUI.L("请先召唤宠物").."|r", true end
         local ok, name, _, kind, _, _, cost, level = pcall(GetCraftInfo, index)
-        if not ok or not name or not kind then return "|cffff4040"..DFUI.L("暂时无法读取学习条件").."|r", true end
+        if not ok or not name or not kind then return "|cffff6666"..DFUI.L("暂时无法读取学习条件").."|r", true end
         local needLevel, needPoints
         if level and level > 0 then needLevel = DFUI.L("宠物等级 ")..level end
         if cost and cost > 0 then needPoints = cost.." "..DFUI.L("训练点") end

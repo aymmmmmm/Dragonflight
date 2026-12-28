@@ -318,7 +318,7 @@ function T.RaidName(fs, name, flag, width)
         end
     end
     -- Measure plain text. Reset the prefix color before the white member name.
-    if flag == "离线" then label = "|cffb3b3b3"..label.."|r" end
+    if flag == "离线" then label = "|cff999999"..label.."|r" end
     if flag then prefix = label .. (visible~="" and " " or "") end
     fs:SetText(prefix .. visible)
 end
@@ -335,9 +335,9 @@ function T.AuraTime(remaining, style, compact)
     local h = "h"
     local m = "m"
     if style and style ~= "Gold" then
-        d = "|cffff0000d|r"
-        h = "|cffff0000h|r"
-        m = "|cffff0000m|r"
+        d = "|cffff6666d|r"
+        h = "|cffff6666h|r"
+        m = "|cffff6666m|r"
     end
 
     if compact then

@@ -726,16 +726,16 @@ DFUI:NewMod("Map", 1, function()
 
                         line_spacing = 0,
 
-                        color_prefix = "|cffffcc00",
-                        color_suffix = "|cffeeeeee",
-                        color_header = "|cffeeeeee"
+                        color_prefix = "|cffffd100",
+                        color_suffix = "|cfffff5db",
+                        color_header = "|cfffff5db"
                     }
 
                     local function getCustomText()
                         if currentColorMode then
                             return "|cff99ccffAlliance", "|cffff9999Horde"
                         else
-                            return "|cffddddddAlliance", "|cffddddddHorde"
+                            return "|cffccccccAlliance", "|cffccccccHorde"
                         end
                     end
 
@@ -1349,7 +1349,7 @@ DFUI:NewMod("Map", 1, function()
             else
                 row.arg1, row.func = spell.name, SelectTracking
                 row.checked = spell == active
-                if row.checked then row.text = "|cffffd36a"..spell.name.."|r" end
+                if row.checked then row.text = "|cffffd46b"..spell.name.."|r" end
             end
             UIDropDownMenu_AddButton(row, level)
         end

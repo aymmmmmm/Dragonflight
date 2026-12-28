@@ -681,7 +681,7 @@ function P:Chat(mode)
         local stamp=d.chatTimestamps and "|cff"..hex(d.chatTimestampColor)..string.sub(brackets,1,1)..clock..string.sub(brackets,2,2).."|r " or ""
         local class=d.playerColors and DFUI:GetClassColor(msg[2])
         local who=class and hex({class.r,class.g,class.b}) or channel[3]
-        local lvl=d.showLevels and ("|cffaaaaaa["..(27+i).."]|r") or ""
+        local lvl=d.showLevels and ("|cff999999["..(27+i).."]|r") or ""
         local prefix=stamp.."|cff"..channel[3].."["..channel[d.chatAbbreviate and 2 or 1].."]|r "..lvl.."|cff"..who.."["..msg[1].."]|r"
         local body="|cff"..channel[3]..msg[mode+2].."|r"
         prefix=prefix.."|cff"..channel[3]..":|r"

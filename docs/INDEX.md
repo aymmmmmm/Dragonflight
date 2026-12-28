@@ -14,7 +14,7 @@
 | 排查团框点击丢失、读条慢、卡顿和闪退 | [稳定性、战斗响应与读条优化方案](runtime-stability-plan.md) |
 | 检查装备、保存套装或查询库存 | [角色面板与换装](character.md) · [装备信息与观察](iteminfo.md) · [背包、银行与快照](inventory.md) |
 | 查找技能、规划天赋或排查制作条件 | [天赋与法术书](panel-learning-states.md) · [配方与场地判断](panel-recipe-status.md) |
-| 维护界面和字体 | [面板风格](dragonflight-style-design.md) · [三版字体对照](typography-comparison.md) · [历次字体验收](typography-execution-2026-12-13.md) · [文档维护](docs-maintenance.md) |
+| 维护界面和字体 | [面板风格](dragonflight-style-design.md) · [三版字体对照](typography-comparison.md) · [历次字体验收](typography-execution-2026-12-13.md) · [文字颜色统一](text-color-unify.md) · [文档维护](docs-maintenance.md) |
 
 下方保留各阶段的设计方案和排障记录。查看旧文档时，请以当前分支的加载清单和实际代码核对功能状态。源码引用优先按文件路径和函数名定位。
 

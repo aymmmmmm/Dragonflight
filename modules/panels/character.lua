@@ -1449,7 +1449,7 @@ local function paintSkill(bar,silver,purchase,selected,value,maximum,modifier,le
         if ranked then
             local extra=""
             if modifier and modifier~=0 then
-                extra=string.format(modifier>0 and " |cffaaffbb+%d|r" or " |cffff796b%d|r",modifier)
+                extra=string.format(modifier>0 and " |cff66ff66+%d|r" or " |cffff6666%d|r",modifier)
             end
             local trained=value>maximum and tostring(value) or value.." / "..maximum
             rank:SetText(trained..extra)

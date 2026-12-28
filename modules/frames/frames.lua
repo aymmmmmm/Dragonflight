@@ -3094,7 +3094,7 @@ function E:Filter()
             count=count+1
             local b=self.rows[count-self.offset]
             if b then
-                b.item=a b.text:SetText((self.selected==a and "|cffffcd55" or "|cffffffff")..(a.party==1 and DFUI.L("小队框体") or DFUI.L(a.name)).."|r"..(locked(a) and " · "..DFUI.L("已锁") or not a.chat and not a.f:IsVisible() and " · "..DFUI.L("预览") or ""))
+                b.item=a b.text:SetText((self.selected==a and "|cffffd46b" or "|cffffffff")..(a.party==1 and DFUI.L("小队框体") or DFUI.L(a.name)).."|r"..(locked(a) and " · "..DFUI.L("已锁") or not a.chat and not a.f:IsVisible() and " · "..DFUI.L("预览") or ""))
                 b:Show()
             end
         end

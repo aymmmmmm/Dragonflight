@@ -561,7 +561,7 @@ do
         end
         local x,y,scale=position(b)
         pin.owner,pin.x0,pin.y0,pin.scale0=b,x,y,scale
-        pin.text:SetText("|cffffd064"..title.."|r\n"..body)
+        pin.text:SetText("|cffffd46b"..title.."|r\n"..body)
         local h=math.max(54,(pin.text:GetHeight() or 0)+24)
         pin:SetHeight(h)
         pin:ClearAllPoints()

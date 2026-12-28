@@ -1262,14 +1262,14 @@ end
 
 local function settingBody(r,search)
     local lines={}
-    if search then table.insert(lines,"|cffffda74"..DFUI.LPath(r.path).."|r") end
+    if search then table.insert(lines,"|cffffd46b"..DFUI.LPath(r.path).."|r") end
     if not r.action then
         local reason,_,detail=S:Reason(r)
-        if reason then table.insert(lines,"|cffffa640"..DFUI.L(reason).."|r") end
+        if reason then table.insert(lines,"|cffff9933"..DFUI.L(reason).."|r") end
         if detail then table.insert(lines,DFUI.L(detail)) end
     end
     if r.note and r.note~="" and r.note~=r.title then table.insert(lines,S:Detail(r)) end
-    if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffc274"..L(r.status).."|r") end
+    if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffd46b"..L(r.status).."|r") end
     if not r.action then
         table.insert(lines,L("当前值").."  "..S:ValueText(r))
         table.insert(lines,"|cffc7bda6"..L("默认值").."  "..S:DefaultText(r).."|r")
@@ -1308,7 +1308,7 @@ function S:CheckLayout(r,width)
         local suffix="  "..string.format(L("%s 接管"),r.ownerLabel)
         local room=width-90-(r.k=="uiTargetArrow" and width>450 and 218 or 0)
         if DFUI.MeasureWidth(title..suffix,label)<=room then
-            title=title.."|cffffa640"..suffix.."|r"
+            title=title.."|cffff9933"..suffix.."|r"
         end
     end
     label:SetText(title)
