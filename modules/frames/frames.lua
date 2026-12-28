@@ -117,7 +117,7 @@ DFUI:NewMod("Frames", 2, function()
             if type(log) ~= "table" then log = {}; DFUI_CUR_PROFILE.__poslog = log end
             table.insert(log, string.format("%s %s gt=%.1f sw=%.1f sh=%.1f l=%.2f t=%.2f | %s",
                 tag, name, GetTime(), UIParent:GetWidth(), UIParent:GetHeight(),
-                l or -1, t or -1, debugstack(3, 5, 0) or "?"))
+                l or -1, t or -1, debugstack and debugstack(3, 5, 0) or "?"))
             while table.getn(log) > 15 do table.remove(log, 1) end
         end
 
