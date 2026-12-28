@@ -556,8 +556,9 @@ local function buildAuras(roots)
             scanner:SetPlayerBuff(buffIndex)
             local name = scanner:GetLine(1)
             if name and buffDurations[name] ~= nil and buffDurations[name] == 0 then
-                return true
+                return true, name
             end
+            return false, name
         end
         return false
     end
@@ -2619,6 +2620,7 @@ local function buildAuras(roots)
             return
         end
         local changed = btn.buffIndex ~= aura.index or btn.texture ~= aura.texture
+        btn.aura = aura
         btn.buffIndex, btn.texture, btn.isPermanent = aura.index, aura.texture, aura.permanent
         btn.icon:SetTexture(aura.texture)
         btn:Show()
@@ -2676,6 +2678,29 @@ local function buildAuras(roots)
         BB_UpdateTimerPosition(btn)
     end
 
+    -- 同图标的增益靠到期时刻区分。容许 1 秒误差，避免把正常倒计时当成换了增益。
+    local function BB_SameExpiry(expires, timeLeft)
+        if not expires then return false end
+        if expires == 0 or timeLeft <= 0 then return expires == 0 and timeLeft <= 0 end
+        return math.abs(expires - GetTime() - timeLeft) <= 1
+    end
+
+    -- 增益栏每 0.1 秒才重画，点击时编号可能已指向后面的增益。
+    -- 图标、到期时刻和名称都与画面一致才取消，否则等下次重画后由玩家再点。
+    local function BB_CancelShown(btn)
+        local index, aura = btn.buffIndex, btn.aura
+        if not index or index < 0 or not aura then return end
+        if GetPlayerBuffTexture(index) == btn.texture and aura.index == index
+            and BB_SameExpiry(aura.expires, GetPlayerBuffTimeLeft(index) or 0) then
+            local _, name = IsPermanentPlayerBuff(index)
+            if name == aura.name then
+                CancelPlayerBuff(index)
+                return
+            end
+        end
+        aura.expires = nil -- 下次重画时重新读取这一格
+    end
+
     local function BB_CollectAuras(frame)
         -- 按原始槽位缓存永久状态，显示列表只存引用。过滤后仍用真实索引查看和取消增益。
         local visible, count, hideable = frame.visibleAuras, 0, 0
@@ -2688,12 +2713,14 @@ local function buildAuras(roots)
                 frame.cache[slot] = aura
             end
             local texture = GetPlayerBuffTexture(index)
-            if aura.index ~= index or aura.texture ~= texture then
+            local timeLeft = GetPlayerBuffTimeLeft(index) or 0
+            if aura.index ~= index or aura.texture ~= texture or not BB_SameExpiry(aura.expires, timeLeft) then
                 aura.index, aura.texture = index, texture
-                aura.knownPermanent = IsPermanentPlayerBuff(index)
+                aura.expires = timeLeft > 0 and GetTime() + timeLeft or 0
+                aura.knownPermanent, aura.name = IsPermanentPlayerBuff(index)
             end
             aura.permanent = untilCancelled == 1 or aura.knownPermanent
-            aura.timeLeft = GetPlayerBuffTimeLeft(index) or 0
+            aura.timeLeft = timeLeft
             local long = frame.buffFilter == "HELPFUL" and
                 (aura.permanent or aura.timeLeft <= 0 or aura.timeLeft > BB_WARNING_TIME)
             if long then hideable = hideable + 1 end
@@ -2753,10 +2780,10 @@ local function buildAuras(roots)
         for i = table.getn(frame.buttons) + 1, count do
             local btn = BB_CreateButton(frame, frame:GetName() .. i, i - 1, frame.buffFilter)
             btn:RegisterForClicks("RightButtonUp")
-            btn:SetScript("OnClick", function()
-                if this.buffIndex and this.buffIndex >= 0 then
-                    CancelPlayerBuff(this.buffIndex)
-                end
+            btn:SetScript("OnClick", function() BB_CancelShown(this) end)
+            DFUI.GuardPanelPress(btn, function(b)
+                local aura = b.buffIndex and b.aura
+                if aura then return b.buffIndex, b.texture, aura.name, aura.expires end
             end)
             btn:SetScript("OnEnter", function()
                 if this.buffIndex and this.buffIndex >= 0 then

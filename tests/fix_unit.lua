@@ -616,6 +616,97 @@ check("只有玩家光环事件时可及时新增和驱散护盾",function()
     assert(applied and shieldAmount==0 and not learned)
     finish()
 end)
+do
+    local buffs,cancelled,scans={},nil,0
+    local scanner=DFUI_Libs.libtipscan.GetScanner
+    local saved={GetPlayerBuff,GetPlayerBuffTexture,GetPlayerBuffTimeLeft,GetPlayerBuffApplications,CancelPlayerBuff,GameTooltip.IsOwned}
+    GetPlayerBuff=function(i,filter)
+        if filter~="HARMFUL" and buffs[i+1] then return i,0 end
+        return -1,0
+    end
+    GetPlayerBuffTexture=function(i) return buffs[i+1] and buffs[i+1].icon end
+    GetPlayerBuffTimeLeft=function(i) return buffs[i+1] and buffs[i+1].ends and buffs[i+1].ends-now or 0 end
+    GetPlayerBuffApplications=function() return 1 end
+    CancelPlayerBuff=function(i) cancelled=buffs[i+1] and buffs[i+1].name end
+    GameTooltip.IsOwned=function() end
+    local tip
+    DFUI_Libs.libtipscan.GetScanner=function()
+        return {SetPlayerBuff=function(_,i) scans=scans+1 tip=buffs[i+1] and buffs[i+1].name end,GetLine=function() return tip end}
+    end
+    local bar=assert(DFUI_BuffBar_Buffs)
+    local function buff(name,left,icon) return {name=name,icon=icon or "Icons\\"..name,ends=left and now+left} end
+    local function redraw() now=now+.11 tick(bar,.11) end
+    local function press(i,script)
+        this,arg1=bar.buttons[i],"RightButton"
+        local fn=this:GetScript(script)
+        if fn then fn() end
+    end
+    local function click(i)
+        cancelled=nil
+        press(i,"OnMouseDown") press(i,"OnClick")
+        return cancelled
+    end
+    local function set(...) buffs=arg redraw() end
+
+    check("增益栏右键取消画面上的增益",function()
+        set(buff("A",9),buff("B",600),buff("C"))
+        for i,name in ipairs({"A","B","C"}) do assert(click(i)==name,"第 "..i.." 格取消了 "..tostring(cancelled)) end
+        now=now+.09
+        assert(click(2)=="B","正常倒计时不能挡住取消")
+        local before=scans
+        for i=1,50 do redraw() end
+        assert(scans==before,"倒计时期间不应重复读取提示")
+        assert(click(2)=="B")
+    end)
+    check("增益栏重画前列表移动，不取消另一个增益",function()
+        set(buff("A",9),buff("B",600),buff("C"))
+        table.remove(buffs,1)
+        assert(not click(2),"取消了 "..tostring(cancelled))
+        assert(not click(3))
+        redraw()
+        assert(click(1)=="B" and click(2)=="C")
+    end)
+    check("按下和松开之间格子换了内容，不取消",function()
+        set(buff("A",9),buff("B",600),buff("C"))
+        press(2,"OnMouseDown")
+        table.remove(buffs,1) redraw()
+        cancelled=nil press(2,"OnClick")
+        assert(not cancelled,"取消了 "..tostring(cancelled))
+        assert(click(2)=="C")
+        DFUI.tempDB.Auras.buffBarSortOrder="Duration ascending"
+        set(buff("B",600),buff("C",3600))
+        press(1,"OnMouseDown")
+        table.insert(buffs,buff("Proc",10)) redraw()
+        cancelled=nil press(1,"OnClick")
+        DFUI.tempDB.Auras.buffBarSortOrder="Default"
+        assert(not cancelled,"取消了 "..tostring(cancelled))
+    end)
+    check("同图标的增益靠到期时刻和名称区分",function()
+        -- 限时，名称相同
+        set(buff("Renew",5,"Icons\\Same"),buff("Renew",15,"Icons\\Same"))
+        table.remove(buffs,1)
+        assert(not click(1),"取消了到期时刻不同的增益")
+        redraw() assert(click(1)=="Renew")
+        -- 都没有剩余时间，只有名称不同
+        set(buff("X",nil,"Icons\\Same"),buff("Y",nil,"Icons\\Same"))
+        table.remove(buffs,1)
+        assert(not click(1),"取消了 "..tostring(cancelled))
+        redraw() assert(click(1)=="Y","重画后再点应能取消")
+    end)
+    check("武器临时附魔的取消不受影响",function()
+        local old,slot=CancelItemTempEnchantment
+        CancelItemTempEnchantment=function(id) slot=id end
+        local b=assert(DFUI_BuffBar_Weapons).buttons[2]
+        b.GetID=function() return 2 end -- 模拟框体不保存编号
+        this,arg1=b,"RightButton"
+        b:GetScript("OnClick")()
+        CancelItemTempEnchantment=old
+        assert(slot==2,"得到 "..tostring(slot))
+    end)
+    DFUI_Libs.libtipscan.GetScanner=scanner
+    GetPlayerBuff,GetPlayerBuffTexture,GetPlayerBuffTimeLeft,GetPlayerBuffApplications,CancelPlayerBuff,GameTooltip.IsOwned=unpack(saved,1,6)
+end
+
 if table.getn(failed)>0 then
     for _,s in ipairs(failed) do log("FAIL: "..s) end
     error(table.getn(failed).." 项失败，"..passed.." 项通过",0)

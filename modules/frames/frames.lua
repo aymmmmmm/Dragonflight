@@ -24,6 +24,19 @@ DFUI:NewDefaults("Frames", {
 })
 
 DFUI:NewMod("Frames", 2, function()
+    -- Turtle 的头像菜单按左上角锚点解锁和重置位置，与本模块保存的锚点冲突，由布局编辑代替。
+    -- 本模块关闭并重载后不再挂接，菜单项恢复。其他客户端没有这两项，不受影响。
+    hooksecurefunc("UnitPopup_HideButtons", function()
+        local dropdown = UIDROPDOWNMENU_INIT_MENU and _G[UIDROPDOWNMENU_INIT_MENU]
+        local menu = dropdown and dropdown.which and UnitPopupMenus and UnitPopupMenus[dropdown.which]
+        local shown = UnitPopupShown and UnitPopupShown[UIDROPDOWNMENU_MENU_LEVEL]
+        if type(shown) ~= "table" then shown = UnitPopupShown end
+        if not menu or not shown then return end
+        for index, value in ipairs(menu) do
+            if value == "MOVE" or value == "MOVE_RESET" then shown[index] = 0 end
+        end
+    end, true)
+
     local f = CreateFrame("Frame")
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:SetScript("OnEvent", function()

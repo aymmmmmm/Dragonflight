@@ -100,9 +100,11 @@ local function createLive(window,bag,slot,name)
         end
         if arg1=="RightButton" then
             if IsControlKeyDown() then return end
-            -- Never forward a split gesture to UseContainerItem or a merchant sale.
-            if IsShiftKeyDown() then
-                if MerchantFrame and MerchantFrame:IsVisible() and MerchantFrame.selectedTab~=1 then return end
+            -- 商人处只拆分到光标，不转交原生出售。银行主栏的原生行为也是拆分。
+            -- 其余情况原生会使用物品（交易、拍卖、写信时的 Shift 提示），交给下面的原生点击。
+            local merchant=MerchantFrame and MerchantFrame:IsVisible()
+            if IsShiftKeyDown() and (merchant or bag==-1) then
+                if merchant and MerchantFrame.selectedTab~=1 then return end
                 if CursorHasItem() or not split then return end
                 local _,count,locked=GetContainerItemInfo(bag,slot)
                 if not locked and count and count>1 and count==btn.count then
