@@ -158,6 +158,15 @@ DFUI:NewMod("Xprep", 1, function()
             self.xpBarBg:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
             self.xpBarBg:SetVertexColor(0.1, 0.1, 0.1, 0.8)
 
+            -- 刚获得段和休息奖励段接在填充后面，三段互不重叠。放在 BORDER 层，边框和文字仍在最上面。
+            self.xpBarGain = self.xpBar:CreateTexture(nil, "BORDER")
+            self.xpBarGain:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+            self.xpBarGain:Hide()
+            self.xpBarRest = self.xpBar:CreateTexture(nil, "BORDER")
+            self.xpBarRest:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+            self.xpBarRest:SetVertexColor(0.18, 0.54, 0.94, 0.65)
+            self.xpBarRest:Hide()
+
             self.xpBarLeftBorder = self.xpBar:CreateTexture(nil, "OVERLAY")
             self.xpBarRightBorder = self.xpBar:CreateTexture(nil, "OVERLAY")
             art.Border(self.xpBarLeftBorder, false)
@@ -173,12 +182,50 @@ DFUI:NewMod("Xprep", 1, function()
             self.xpBarText:Hide()
         end
 
+        -- 把一段贴图放到经验条上 from 到 to 之间，宽度不足 1 像素时隐藏。
+        local function segment(tex, bar, from, to, maxXP)
+            local width = DFUI:GetTempDB("Xprep", "xpBarWidth")
+            local x, w = width * from / maxXP, width * (to - from) / maxXP
+            if w < 1 then tex:Hide() return end
+            tex:ClearAllPoints()
+            tex:SetPoint("TOPLEFT", bar, "TOPLEFT", x, 0)
+            tex:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", x, 0)
+            tex:SetWidth(w)
+            tex:Show()
+        end
+
+        -- 刚获得段显示 5 秒。期间再次获得经验时，从第一笔之前的经验算起并重新计时。
+        local gainFrom, gainUntil, lastXP, lastMax
+        local gainTimer = CreateFrame("Frame")
+        local function stopGain()
+            gainFrom, gainUntil = nil, nil
+            gainTimer:SetScript("OnUpdate", nil)
+            DFUI.activeScripts["XpGainSegmentScript"] = false
+        end
+        local function gainTick()
+            if not gainUntil or GetTime() >= gainUntil then
+                stopGain()
+                Setup:UpdateXPBar()
+            end
+        end
+
         -- level：升级事件带来的新等级，此时 UnitLevel 可能还是旧值
-        function Setup:UpdateXPBar(level)
+        -- gained：本次由获得经验的事件触发
+        function Setup:UpdateXPBar(level, gained)
             local currXP = UnitXP("player")
             local maxXP = UnitXPMax("player")
             local playerLevel = level or UnitLevel("player")
             local restXP = GetXPExhaustion()
+
+            -- 升级后经验上限变化，上一级的起点不再有意义。
+            if gainFrom and (lastMax ~= maxXP or currXP <= gainFrom or GetTime() >= gainUntil) then stopGain() end
+            if gained and lastXP and lastMax == maxXP and currXP > lastXP then
+                gainFrom = gainFrom or lastXP
+                gainUntil = GetTime() + 5
+                gainTimer:SetScript("OnUpdate", gainTick)
+                DFUI.activeScripts["XpGainSegmentScript"] = true
+            end
+            lastXP, lastMax = currXP, maxXP
 
             if playerLevel >= 60 or not DFUI:GetTempDB("Xprep", "showXpBar") then
                 self.xpBar:Hide()
@@ -188,12 +235,24 @@ DFUI:NewMod("Xprep", 1, function()
 
             if maxXP == 0 then maxXP = 1 end
             self.xpBar:SetMinMaxValues(0, maxXP)
-            self.xpBar:SetValue(currXP)
+            -- 有刚获得段时，填充只画到获得之前的经验，后面由刚获得段接上。
+            self.xpBar:SetValue(gainFrom or currXP)
 
-            if restXP and restXP > 0 then
-                self.xpBar:SetStatusBarColor(0.2, 0.5, 0.9)
+            local r, g, b = 0.85, 0.4, 0.85
+            if restXP and restXP > 0 then r, g, b = 0.2, 0.5, 0.9 end
+            self.xpBar:SetStatusBarColor(r, g, b)
+
+            if gainFrom then
+                self.xpBarGain:SetVertexColor(r + (1 - r) * 0.44, g + (1 - g) * 0.44, b + (1 - b) * 0.44)
+                segment(self.xpBarGain, self.xpBar, gainFrom, math.min(currXP, maxXP), maxXP)
             else
-                self.xpBar:SetStatusBarColor(0.85, 0.4, 0.85)
+                self.xpBarGain:Hide()
+            end
+            -- 休息奖励段从当前经验画到休息经验用完的位置，最多画到条的末端。
+            if restXP and restXP > 0 and currXP < maxXP then
+                segment(self.xpBarRest, self.xpBar, currXP, math.min(currXP + restXP, maxXP), maxXP)
+            else
+                self.xpBarRest:Hide()
             end
 
             if self.xpBarText then
@@ -369,6 +428,7 @@ DFUI:NewMod("Xprep", 1, function()
         callbacks.xpBarWidth = function()
             resize(Setup.xpBar, Setup.xpBarLeftBorder, Setup.xpBarRightBorder,
                 DFUI:GetTempDB("Xprep", "xpBarWidth"), DFUI:GetTempDB("Xprep", "xpBarHeight"))
+            Setup:UpdateXPBar()
         end
         callbacks.xpBarHeight = callbacks.xpBarWidth
 
@@ -457,7 +517,7 @@ DFUI:NewMod("Xprep", 1, function()
             elseif event == "CHAT_MSG_COMBAT_FACTION_CHANGE" then
                 TrackGain(arg1)
             else
-                Setup:UpdateXPBar(event == "PLAYER_LEVEL_UP" and arg1 or nil)
+                Setup:UpdateXPBar(event == "PLAYER_LEVEL_UP" and arg1 or nil, event == "PLAYER_XP_UPDATE")
                 if event == "PLAYER_XP_UPDATE" then Setup.refreshXP(true) end
             end
         end)

@@ -238,9 +238,13 @@ log("PASS: player faction badges, FFA, confirmation, timer boundaries, flag canc
 
 local original=CreateFrame
 local loader
+local made={}
+local xp,xpMax,rest,now=100,1000,200,1000
 function CreateFrame(kind,name,parent)
     local f=original(kind,name,parent)
     if not loader then loader=f end
+    table.insert(made,f)
+    function f:SetValue(v) self.value=v end
     function f:SetWidth(v) self.w=v end
     function f:SetHeight(v) self.h=v end
     function f:SetPoint(...) self.point=arg end
@@ -252,15 +256,21 @@ function CreateFrame(kind,name,parent)
         if layer=="OVERLAY" then
             self.edges=self.edges or {}
             table.insert(self.edges,t)
+        elseif layer=="BORDER" then
+            self.segs=self.segs or {}
+            table.insert(self.segs,t)
+            function t:Show() self.visible=true end
+            function t:Hide() self.visible=false end
         end
         return t
     end
     return f
 end
-function UnitXP() return 100 end
-function UnitXPMax() return 1000 end
+function UnitXP() return xp end
+function UnitXPMax() return xpMax end
 function UnitLevel() return 42 end
-function GetXPExhaustion() return 200 end
+function GetXPExhaustion() return rest end
+GetTime=function() return now end
 function GetWatchedFactionInfo() return "test",6,0,1000,900 end
 FACTION_STANDING_LABEL6="Honored"
 start("Xprep")
@@ -283,4 +293,54 @@ for _,key in ipairs({"xp","rep"}) do
     end
 end
 log("PASS: 160 XP and reputation layouts including odd widths, mirrored edges and no new layers")
+
+-- 经验条分三段：填充、刚获得段、休息奖励段。条宽此时为 700。
+local bar=DFUI.xpBar
+local gainSeg,restSeg=bar.segs[1],bar.segs[2]
+local function near(a,b) return math.abs(a-b)<.001 end
+local function xpEvent(e,a)
+    for _,f in ipairs(made) do
+        if rawget(f,"PLAYER_XP_UPDATE") and f:GetScript("OnEvent") then
+            this,event,arg1=f,e,a
+            f:GetScript("OnEvent")()
+        end
+    end
+end
+local function frames()
+    for _,f in ipairs(made) do
+        local fn=f:GetScript("OnUpdate")
+        if fn then this,arg1=f,.1 fn() end
+    end
+end
+assert(table.getn(bar.segs)==2 and table.getn(bar.edges)==2)
+assert(bar.value==100 and not gainSeg.visible)
+assert(restSeg.visible and near(restSeg.point[4],70) and near(restSeg.w,140))
+xp=150 xpEvent("PLAYER_XP_UPDATE")
+assert(bar.value==100,"填充停在获得之前的经验")
+assert(gainSeg.visible and near(gainSeg.point[4],70) and near(gainSeg.w,35))
+assert(restSeg.visible and near(restSeg.point[4],105) and near(restSeg.w,140))
+-- 5 秒内再次获得：从第一笔之前算起，并重新计时。
+now=1003 xp=200 xpEvent("PLAYER_XP_UPDATE")
+assert(bar.value==100 and near(gainSeg.w,70) and near(restSeg.point[4],140))
+now=1006 frames()
+assert(gainSeg.visible,"第二笔之后未满 5 秒")
+-- 条宽变化时两段跟着重新定位。
+DFUI:SetTempDB("Xprep","xpBarWidth",350)
+assert(near(gainSeg.point[4],35) and near(gainSeg.w,35) and near(restSeg.point[4],70) and near(restSeg.w,70))
+DFUI:SetTempDB("Xprep","xpBarWidth",700)
+now=1008.1 frames()
+assert(not gainSeg.visible and bar.value==200,"5 秒后刚获得段并入填充")
+assert(not DFUI.activeScripts.XpGainSegmentScript)
+-- 休息经验超过本级剩余时只画到条的末端；没有休息经验时隐藏。
+xp=950 xpEvent("PLAYER_XP_UPDATE")
+assert(near(restSeg.point[4],665) and near(restSeg.w,35))
+now=1020 frames()
+rest=nil xpEvent("UPDATE_EXHAUSTION")
+assert(not restSeg.visible and not gainSeg.visible and bar.value==950)
+-- 升级：经验上限变化，刚获得段立即清除。
+rest=300 xp=980 xpEvent("PLAYER_XP_UPDATE")
+assert(gainSeg.visible)
+xp,xpMax=30,1200 xpEvent("PLAYER_XP_UPDATE")
+assert(not gainSeg.visible and bar.value==30 and near(restSeg.point[4],700*30/1200) and near(restSeg.w,700*300/1200))
+log("PASS: XP bar gain and rested segments, stacking gains, expiry, resize, clamp and level up")
 
