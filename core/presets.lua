@@ -165,8 +165,8 @@ local function subset(profile,scopes)
     end
     return data
 end
-local function fields(raw)
-    return subset({Plate=P:PresetFields(raw)}).Plate
+local function fields(raw,explicitOnly)
+    return subset({Plate=P:PresetFields(raw,explicitOnly)}).Plate
 end
 local function validWindows(t)
     if type(t)~="table" then return false end
@@ -255,7 +255,7 @@ local function baseLayer(o)
     if o.base then
         if o.layout=="expedition" and DFUI.expedition then
             data=subset(DFUI.expedition.profile)
-            data.Plate=fields(DFUI.expedition.plates)
+            data.Plate=fields(DFUI.expedition.plates,true)
         else
             local defaults=DFUI:ImportCandidate({},true)
             for m in pairs(K.groups) do
@@ -314,9 +314,17 @@ local function available(e,m,k)
 end
 local function setWindows(a,o,layer)
     local t=a.meter
-    if o.base and o.layout=="expedition" and DFUI.expedition and o.scopes.layout then
-        t={}
-        for i,v in ipairs(DFUI.expedition.meter) do t[i]=DFUI.Meter:Config(i,v) end
+    local expedition=o.base and o.layout=="expedition" and DFUI.expedition
+    if expedition and o.scopes.layout then
+        -- a is the independent preview. Apply only the specified appearance
+        -- fields, without rebuilding the character's other windows.
+        for i,patch in ipairs(expedition.meter) do
+            if t[i] then
+                for key,v in pairs(patch) do t[i][key]=v end
+            else
+                t[i]=DFUI.Meter:Config(i,patch)
+            end
+        end
     end
     if not t[1] then t[1]=DFUI.Meter:Config(1) end
     local threat
@@ -333,7 +341,7 @@ local function setWindows(a,o,layer)
     for i,w in ipairs(t) do
         if w.mode=="threat" and layer.threat==false then w.visibility=4
         elseif w.mode=="threat" and layer.threat then w.visibility=3
-        elseif i==1 and layer.mode and w.visibility==4 then w.visibility=1 end
+        elseif i==1 and layer.mode and w.visibility==4 and not (expedition and o.preserve) then w.visibility=1 end
     end
     a.meter=t
 end

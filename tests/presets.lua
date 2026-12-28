@@ -16,6 +16,7 @@ function UnitAffectingCombat() return combat end
 function ReloadUI() reloads=reloads+1 end
 local function forbidden() error("unexpected action") end
 SetBinding,PickupAction,PlaceAction,EditMacro,SetCVar=forbidden,forbidden,forbidden,forbidden,forbidden
+SaveBindings,LoadBindings=forbidden,forbidden
 assert(K.welcome and DFUI_CUR_PROFILE.player=="Default")
 do
     local opened,original,gate=0,K.Open
@@ -48,12 +49,31 @@ DFUI_PlatesCharacter={config={unknown={keep=1},nameplates={width="112"}},selecte
 DFUI_MeterDB={DFUI.Meter:Config(1)}
 DFUI_MeterDB[1].font=17
 DFUI.tempDB.Collector.buttonOrder={"Personal","本地按钮"}
+DFUI.tempDB.Bars.hotkeyShow=false
+DFUI.tempDB.Bars.macroScale=1
+DFUI.tempDB.KeyBinding.enabled=false
+DFUI_PlatesCharacter.config=assert(P:PresetConfig(DFUI_PlatesCharacter.config,{
+    settingsLanguage="frFR",rightThreshold=1.2,debuffBlacklist="123",debuffSize=21}))
 DFUI.tempDB.Raid.clique=true
 DFUI.tempDB.Raid.clickOnDown=false
 DFUI.tempDB.Bars.mainBarScale=1.1
 DFUI.tempDB["GUI-Dragonflight"].guiFontScale=1.3
 DFUI:SaveTempDB()
 local initial=copy(state())
+do
+    local opt=K:Options(true)
+    opt.layout="expedition"
+    opt.scopes.fonts=true
+    opt.skip={class=true,role=true,scene=true}
+    local after=preview(opt).after
+    local d=after.profile
+    assert(not d.KeyBinding.enabled and not d.Bars.hotkeyShow and d.Bars.macroScale==1)
+    assert(d["GUI-Dragonflight"].guiFontScale==1.3 and equal(d.Collector.buttonOrder,{"Personal","本地按钮"}))
+    local plate=P:PresetFields(after.plate)
+    assert(plate.settingsLanguage=="frFR" and plate.rightThreshold==1.2 and plate.debuffBlacklist=="123")
+    assert(plate.width==120 and plate.debuffSize==18 and plate.debuffSpacing==2)
+    assert(equal(initial,state()))
+end
 local o=K:Options(true)
 assert(o.role=="ranged" and o.fork)
 o.role,o.scene,o.class="healer","raid","PRIEST"
@@ -334,4 +354,58 @@ DFUI:SaveTempDB()
 assert(DFUI_PROFILES.Default.Assist.autoSell and not DFUI_PROFILES.Default.Assist.autoRepair)
 DFUI.tempDB={} K:PrepareLogin("player") DFUI:InitTempDB("player")
 assert(K.welcome and DFUI.tempDB.Assist.autoRepair and not DFUI.tempDB.Assist.autoAttack)
+-- Expedition overlays the selected visual fields on a character's live windows.
+do
+    local alerts={"safeHealth","safeBreath","safeElite","safeZone","uiCombatAlert"}
+    local indicators={"buffs","dispel","prediction","aggro","feedback"}
+    local opt=K:Options(false)
+    opt.base,opt.layout,opt.fork=true,"expedition",false
+    opt.skip={class=true,role=true,scene=true}
+    opt.scopes={layout=true,meter=true,raid=true,plates=true,fonts=true}
+    DFUI_MeterDB={}
+    local fresh=preview(opt)
+    assert(equal(fresh.after.meter,{DFUI.Meter:Config(1,DFUI.expedition.meter[1])}))
+    local first=DFUI.Meter:Config(1)
+    first.x,first.y,first.hudScale=-271,-245,.8
+    first.lock,first.pass,first.overall,first.visibility=true,true,true,4
+    first.font,first.titleSize,first.mode=17,15,"healing"
+    DFUI_MeterDB={first,DFUI.Meter:Config(2),DFUI.Meter:Config(3)}
+    DFUI_MeterDB[2].x=-420
+    DFUI_MeterDB[3].visibility=2
+    for i,k in ipairs(alerts) do DFUI.tempDB.Assist[k]=math.mod(i,2)==0 end
+    for i,k in ipairs(indicators) do DFUI.tempDB.Raid[k]=math.mod(i,2)==1 end
+    DFUI:SaveTempDB()
+    local old=copy(state())
+    local expected=copy(DFUI_MeterDB)
+    for k,v in pairs(DFUI.expedition.meter[1]) do expected[1][k]=v end
+    local function unchanged(db,prior)
+        for _,k in ipairs(alerts) do assert(db.Assist[k]==prior.Assist[k],k) end
+        for _,k in ipairs(indicators) do assert(db.Raid[k]==prior.Raid[k],k) end
+    end
+    for _,scope in ipairs({"meter","layout"}) do
+        opt.scopes[scope]=false
+        assert(equal(preview(opt).after.meter,DFUI_MeterDB),scope)
+        opt.scopes[scope]=true
+    end
+    local layout=preview(opt)
+    assert(equal(layout.after.meter,expected),"layout replaced window preferences")
+    unchanged(layout.after.profile,layout.before.profile)
+    opt.skip={class=true}
+    opt.role,opt.class,opt.scene="healer","PRIEST","raid"
+    local healer=preview(opt)
+    assert(healer.after.profile.Raid.dispel and healer.after.profile.Raid.prediction)
+    assert(equal(healer.after.meter,expected),"role reset hidden or extra windows")
+    opt.skip={class=true,role=true,scene=true}
+    assert(equal(old,state()),"preview changed live data")
+    assert(K:Commit(layout))
+    DFUI.tempDB={} DFUI:InitTempDB("player")
+    assert(equal(DFUI_MeterDB,expected),"window settings lost on reload")
+    unchanged(DFUI.tempDB,layout.before.profile)
+    local back=K:Options(false)
+    back.restore,back.fork="last",false
+    assert(K:Commit(preview(back)))
+    DFUI.tempDB={} DFUI:InitTempDB("player")
+    assert(equal(DFUI_MeterDB,layout.before.meter),"undo did not restore all windows")
+    unchanged(DFUI.tempDB,layout.before.profile)
+end
 log("PASS presets",arg[1],arg[2],total,"combinations",reloads,"commits")

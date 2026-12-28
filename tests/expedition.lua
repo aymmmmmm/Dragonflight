@@ -51,6 +51,34 @@ local function startup(fail)
     assert(DFUI_PROFILES[name].Auras.playerAuraSize==(fail and 21 or 22))
 end
 local name=DFUI.expedition.name
+local alerts={"safeHealth","safeBreath","safeElite","safeZone","uiCombatAlert"}
+local indicators={"buffs","dispel","prediction","aggro","feedback"}
+-- Neither the built-in layout nor profile activation owns player input.
+local function forbidden() error("unexpected binding or action change") end
+SetBinding,SaveBindings,LoadBindings=forbidden,forbidden,forbidden
+PickupAction,PlaceAction,EditMacro=forbidden,forbidden,forbidden
+do
+    local t=DFUI.expedition
+    local allowed={Assist=true,Auras=true,Bars=true,Map=true,Micro=true,Mini=true,Player=true,
+        Target=true,Raid=true,WorldMap=true,_FramePos=true}
+    for m in pairs(t.profile) do assert(allowed[m],m) end
+    for k in pairs(t.profile.Bars) do
+        assert(not string.find(k,"^hotkey") and not string.find(k,"^macro"),k)
+    end
+    assert(t.profile.Raid.clique==nil and t.profile.Raid.clickOnDown==nil)
+    for _,key in ipairs(indicators) do assert(t.profile.Raid[key]==nil,key) end
+    local expected={}
+    for _,key in ipairs(alerts) do expected[key]=true end
+    check(expected,t.profile.Assist,"new profile alerts")
+    check(t.profile.Assist,expected,"unexpected Assist setting")
+    assert(t.meter[1].x==nil and t.meter[1].y==nil)
+    local quest=t.profile._FramePos.DFUI_questframe
+    assert(quest~=DFUI.defaultFramePos.DFUI_questframe)
+    check(DFUI.defaultFramePos.DFUI_questframe,quest,"quest anchor")
+    local plate=DFUI.Plates:PresetFields(t.plates,true)
+    for _,k in ipairs({"settingsLanguage","clickThrough","rightLook","rightAttack",
+            "rightThreshold","debuffWhitelist","debuffBlacklist"}) do assert(plate[k]==nil,k) end
+end
 local function defaultRoster(d)
     assert(d.groupSortBy=="姓名")
     assert(d.enabled and d.hideParty and d.headers)
@@ -83,16 +111,30 @@ login()
 assert(not DFUI_PROFILES[name] and DFUI_PlatesCharacter==oldPlates)
 DFUI.tempDB.Auras.playerAuraSize=21
 DFUI_FRAMEPOS.PlayerFrame={point="CENTER",ox=57,oy=42}
+DFUI.tempDB.Collector.buttonOrder={"LocalOnly"}
+DFUI.tempDB.Bars.hotkeyShow=false
 local before=DFUI:ProfileSnapshot()
 assert(DFUI:CreateExpedition())
 assert(DFUI_CUR_PROFILE.player==name and DFUI_PlatesCharacter==oldPlates)
 assert(not DFUI:CreateExpedition())
 login()
 check(DFUI.expedition.profile,DFUI:ProfileSnapshot(),"profile")
+assert(not next(DFUI.tempDB.Collector.buttonOrder))
+assert(DFUI.tempDB.Bars.hotkeyShow==DFUI.defaults.Bars.hotkeyShow[1])
+assert(not DFUI.tempDB.Assist.autoSell and not DFUI.tempDB.Loot.autoloot)
 assert(DFUI.tempDB.Auras.partyAuraX==48 and DFUI.tempDB.Auras.partyAuraY==10)
 assert(DFUI.tempDB.Auras.partyEnhanced==false)
 assert(DFUI.tempDB.Raid.combineGroups==false and DFUI.tempDB.Raid.sortBy=="职责")
-assert(DFUI.tempDB.Raid.buffLayout=="完整优先" and not DFUI.tempDB.Raid.buffs and not DFUI.tempDB.Raid.dispel)
+assert(DFUI.tempDB.Raid.buffLayout=="完整优先")
+for _,key in ipairs(indicators) do
+    assert(DFUI.tempDB.Raid[key]==DFUI.defaults.Raid[key][1],key)
+end
+DFUI.Assist.FirstRun(DFUI.tempDB.Assist)
+for _,key in ipairs(alerts) do assert(DFUI.tempDB.Assist[key]==true,key) end
+for key,v in pairs(DFUI.tempDB.Assist) do
+    if string.find(key,"^auto") then assert(v==false,key) end
+end
+assert(not DFUI.tempDB.SuperWoW.autoloot)
 defaultRoster(DFUI.tempDB.Raid)
 check(DFUI.expedition.meter,DFUI_MeterDB,"meter")
 check(DFUI.expedition.plates,DFUI_PlatesCharacter.config,"plates")
@@ -103,6 +145,8 @@ assert(DFUI.tempDB.Auras.playerAuraSize==17 and DFUI.tempDB.Auras.buffBarSize==2
 DFUI_MeterDB[1].width=210
 DFUI_PlatesCharacter.config.nameplates.width="123"
 DFUI.tempDB.Auras.playerAuraSize=23
+for i,key in ipairs(alerts) do DFUI.tempDB.Assist[key]=math.mod(i,2)==0 end
+for i,key in ipairs(indicators) do DFUI.tempDB.Raid[key]=math.mod(i,2)==1 end
 assert(DFUI:SwitchProfile("Default",true))
 login()
 check(before,DFUI:ProfileSnapshot(),"restored")
@@ -144,6 +188,9 @@ assert(DFUI:SwitchProfile(name,true))
 login()
 assert(DFUI_MeterDB[1].width==210 and DFUI_PlatesCharacter.config.nameplates.width=="123")
 assert(DFUI.tempDB.Auras.playerAuraSize==23 and DFUI.expedition.profile.Auras.playerAuraSize==17)
+assert(not DFUI:CreateExpedition())
+for i,key in ipairs(alerts) do assert(DFUI.tempDB.Assist[key]==(math.mod(i,2)==0),key) end
+for i,key in ipairs(indicators) do assert(DFUI.tempDB.Raid[key]==(math.mod(i,2)==1),key) end
 assert(DFUI.expedition.meter[1].width==190 and DFUI.expedition.plates.nameplates.width=="120")
 assert(DFUI:DeleteProfile(name,true))
 login()

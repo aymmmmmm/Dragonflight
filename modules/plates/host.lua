@@ -82,13 +82,22 @@ function P:Read(source)
 end
 -- The installer uses the same typed fields as the full editor. Only write
 -- the requested delta, preserving unsupported keys and saved alpha values.
-function P:PresetFields(source)
+function P:PresetFields(source,explicitOnly)
     local state=self:Read(source)
     local values={}
     for _,r in ipairs(self.fields) do
-        local k=r.def.key
-        values[k]=state.config[k]
-        if r.def.kind=="color" then values[k.."Alpha"]=state.config[k.."Alpha"] end
+        -- A layout supplies a patch. Decoder defaults for absent fields
+        -- must not replace the player's language, input or filter settings.
+        local include=true
+        if explicitOnly then
+            local t,key=store(source,r)
+            include=t and t[key]~=nil
+        end
+        if include then
+            local k=r.def.key
+            values[k]=state.config[k]
+            if r.def.kind=="color" then values[k.."Alpha"]=state.config[k.."Alpha"] end
+        end
     end
     return values
 end
