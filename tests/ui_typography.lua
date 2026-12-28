@@ -882,7 +882,10 @@ do
             while true do
                 local at,last,hex=string.find(src,"|c[fF][fF](%x%x%x%x%x%x)",pos)
                 if not at then break end
-                if not paletteHex[string.lower(hex)] then report(at,"(e)",hex) end
+                -- 天赋聊天链接沿用客户端约定的颜色，普通文本仍受色板限制。
+                local talent=file=="modules/ui/talents.lua" and hex=="71D5FF"
+                    and string.sub(src,last+1,last+9)=="|Htalent:"
+                if not talent and not paletteHex[string.lower(hex)] then report(at,"(e)",hex) end
                 pos=last+1
             end
         end
@@ -899,6 +902,12 @@ do
     for i,rule in ipairs({"(a)","(b)","(c)","(d)"}) do
         assert(string.find(bad[i],"sample.lua:"..i.." "..rule,1,true),bad[i])
     end
+    local talents="modules/ui/talents.lua"
+    local link='local link="|cFF71D5FF|Htalent:"'
+    assert(table.getn(scan(talents,link))==0)
+    assert(table.getn(scan("sample.lua",link))==1)
+    assert(table.getn(scan(talents,'local s="|cFF71D5FFtext|r"'))==1)
+    assert(table.getn(scan(talents,'local s="|cFF71D5FF|Hitem:"'))==1)
     local good=scan("sample.lua",[[
         -- fs:SetFont("Fonts\\ARIALN.TTF",15,"")
         T.New(f,nil,"OVERLAY","GameFontNormal")

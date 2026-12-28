@@ -1268,7 +1268,8 @@ local function settingBody(r,search)
         if reason then table.insert(lines,"|cffff9933"..DFUI.L(reason).."|r") end
         if detail then table.insert(lines,DFUI.L(detail)) end
     end
-    if r.note and r.note~="" and r.note~=r.title then table.insert(lines,S:Detail(r)) end
+    local detail=r.note and r.note~=r.title and S:Detail(r) or ""
+    if detail~="" then table.insert(lines,detail) end
     if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffd46b"..L(r.status).."|r") end
     if not r.action then
         table.insert(lines,L("当前值").."  "..S:ValueText(r))
