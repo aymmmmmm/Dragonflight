@@ -218,14 +218,15 @@ DFUI:NewMod("Xprep", 1, function()
             local restXP = GetXPExhaustion()
 
             -- 升级后经验上限变化，上一级的起点不再有意义。
-            if gainFrom and (lastMax ~= maxXP or currXP <= gainFrom or GetTime() >= gainUntil) then stopGain() end
+            if gainFrom and (level or lastMax ~= maxXP or currXP <= gainFrom or GetTime() >= gainUntil) then stopGain() end
             if gained and lastXP and lastMax == maxXP and currXP > lastXP then
                 gainFrom = gainFrom or lastXP
                 gainUntil = GetTime() + 5
                 gainTimer:SetScript("OnUpdate", gainTick)
                 DFUI.activeScripts["XpGainSegmentScript"] = true
             end
-            lastXP, lastMax = currXP, maxXP
+            -- 休息经验与尺寸重绘可能先读到新经验，不能吃掉随后的获得事件。
+            if gained or level or lastMax ~= maxXP then lastXP, lastMax = currXP, maxXP end
 
             if playerLevel >= 60 or not DFUI:GetTempDB("Xprep", "showXpBar") then
                 self.xpBar:Hide()

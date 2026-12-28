@@ -44,13 +44,38 @@ do
     local open
     function ToggleDropDownMenu(level,value,dropdown,relative)
         if DropDownList1:IsVisible() and open==dropdown then DropDownList1:Hide() return end
+        UIDROPDOWNMENU_OPEN_MENU="GroupLootDropDown"
         open,anchor=dropdown,relative
         menu=table.concat(GetNumRaidMembers()>0 and roster or {"小队候选人"}," ")
         DropDownList1:Show()
     end
     function CloseDropDownMenus() DropDownList1:Hide() end
     function GetNumLootItems() return 2 end
-    function GetLootSlotInfo(i) return "icon","剑"..i,1,4 end
+    local candidates,dialog,given={"甲","乙"},nil,{}
+    MASTER_LOOT_THREHOLD,FONT_COLOR_CODE_CLOSE=4,"|r"
+    function GetMasterLootCandidate(i) return candidates[i] end
+    function GiveMasterLoot(i,n) table.insert(given,i..":"..candidates[n]) end
+    StaticPopupDialogs={CONFIRM_LOOT_DISTRIBUTION={OnAccept=function(n) GiveMasterLoot(LootFrame.selectedSlot,n) end}}
+    function StaticPopup_Show(key,item,name,data)
+        dialog={key=key,name=name,data=data,accept=StaticPopupDialogs[key].OnAccept}
+        return dialog
+    end
+    function StaticPopup_Hide(key) if dialog and key==dialog.key then dialog=nil end end
+    function GroupLootDropDown_GiveLoot()
+        if LootFrame.selectedQuality>=MASTER_LOOT_THREHOLD then
+            StaticPopup_Show("CONFIRM_LOOT_DISTRIBUTION","",this:GetText(),this.value)
+        else GiveMasterLoot(LootFrame.selectedSlot,this.value) end
+        CloseDropDownMenus()
+    end
+    local originalGive=GroupLootDropDown_GiveLoot
+    local function selectPlayer(callback)
+        local old=this
+        this={value=2,GetText=function() return "乙" end}
+        local give=callback or GroupLootDropDown_GiveLoot
+        give()
+        this=old
+    end
+    function GetLootSlotInfo(i) return "icon","剑"..i,1,i==1 and 4 or 3 end
     function GetLootSlotLink() return "|cffffffff|Hitem:1:0:0:0|h[剑]|h|r" end
     function LootSlotIsItem() return true end
     function LootSlotIsCoin() return false end
@@ -103,6 +128,43 @@ do
         fire("RAID_ROSTER_UPDATE")
         assert(DropDownList1:IsVisible(),"菜单没有打开")
     end)
+    case("候选重排时关闭菜单，直接分配前也复核名字",function()
+        local late=GroupLootDropDown_GiveLoot
+        candidates={"乙","甲"}
+        fire("PARTY_MEMBERS_CHANGED")
+        assert(not DropDownList1:IsVisible())
+        same(GroupLootDropDown_GiveLoot,originalGive)
+        candidates={"甲","乙"} click(2)
+        selectPlayer(late)
+        candidates={"乙","甲"} selectPlayer()
+        same(table.getn(given),0)
+        candidates={"甲","乙"} click(2) selectPlayer()
+        same(table.concat(given," "),"2:乙")
+    end)
+    case("紫装确认时复核接收者、物品和会话",function()
+        click(1) selectPlayer()
+        local old=assert(dialog)
+        same(old.name,"乙")
+        candidates={"乙","甲"} fire("UPDATE_MASTER_LOOT_LIST")
+        assert(not dialog)
+        candidates={"甲","乙"} click(1) selectPlayer()
+        old.accept(old.data)
+        candidates={"乙","甲"} dialog.accept(dialog.data)
+        candidates={"甲","乙"} click(1) selectPlayer()
+        local link=GetLootSlotLink
+        GetLootSlotLink=function() return "item:2" end
+        dialog.accept(dialog.data)
+        GetLootSlotLink=link
+        click(1) selectPlayer()
+        fire("RAID_ROSTER_UPDATE")
+        assert(dialog) dialog.accept(dialog.data)
+        same(table.concat(given," "),"2:乙 1:乙")
+        click(1) selectPlayer()
+        old=assert(dialog)
+        fire("LOOT_SLOT_CLEARED",1)
+        assert(not dialog) old.accept(old.data)
+        same(table.getn(given),2)
+    end)
     fire("LOOT_CLOSED")
 end
 
@@ -134,6 +196,16 @@ do
     local function up(b) call(b,"OnClick","LeftButton") end
     local function press(b) down(b) up(b) end
     local function check(want) same(table.concat(sent," "),want,"提交的请求") end
+    case("临期补位保留最后一次手动选择机会",function()
+        local left=GetLootRollTimeLeft
+        GetLootRollTimeLeft=function(id) return id==305 and 400 or 30000 end
+        open(301,305)
+        press(row.needBtn)
+        advance(.25)
+        press(row.needBtn)
+        GetLootRollTimeLeft=left
+        check("301:1 305:1")
+    end)
     case("3 连点两次不会对补上来的物品投骰",function()
         for _,name in ipairs({"needBtn","greedBtn","passBtn"}) do
             open(1,5)

@@ -453,7 +453,7 @@ do
 end
 
 ---------------------------------------------------------------------
--- 5. 高频钩子的固定参数包装与冷却来源
+-- 5. 高频钩子的参数兼容与冷却来源
 ---------------------------------------------------------------------
 do
     local env=DFUI:GetEnv()
@@ -461,14 +461,11 @@ do
     local trace
     local function note(tag,...)
         local s=tag..":"
-        -- 固定参数包装会补齐尾部的 nil，只比较到最后一个非 nil 的值。
-        local last=0
-        for i=1,arg.n do if arg[i]~=nil then last=i end end
-        for i=1,last do s=s..tostring(arg[i]).."," end
+        for i=1,arg.n do s=s..tostring(arg[i]).."," end
         table.insert(trace,s)
     end
     -- 依次安装原函数、其他插件的旧钩子、DFUI 的两个钩子和其他插件之后的钩子。
-    local function sequence(fixed)
+    local function sequence()
         trace={}
         local obj={}
         DFUI.ReportError=function(_,name,err) note("报错",name,(string.gsub(tostring(err),"^.-:%d+: ",""))) end
@@ -482,14 +479,14 @@ do
         obj.F=function(a,b,c,d,e) note("旧钩子",a,b,c,d,e) return native(a,b,c,d,e) end
         local function after(a,b,c,d,e) note("后",this,a,b,c,d,e) if b=="bad" then error("观察函数出错",0) end end
         local function before(a,b,c,d,e) note("前",this,a,b,c,d,e) if b=="bad" then error("观察函数出错",0) end end
-        hook("F",after,true,obj,fixed)
+        hook("F",after,true,obj)
         local once=obj.F
-        hook("F",after,true,obj,fixed) hook("F",after,true,obj)
+        hook("F",after,true,obj)
         same(obj.F,once,"重复安装")
         same(DFUI.hooks[once].func,after,"安装记录")
-        hook("F",before,false,obj,fixed)
+        hook("F",before,false,obj)
         local mine=obj.F
-        hook("F",after,true,obj,fixed)
+        hook("F",after,true,obj)
         same(obj.F,mine,"隔层重复安装")
         obj.F=function(a,b,c,d,e) note("后来的钩子",a,b,c,d,e) return mine(a,b,c,d,e) end
         local oldThis=this
@@ -500,10 +497,12 @@ do
         this=oldThis
         return table.concat(trace,"\n")
     end
-    check("固定参数钩子的次数、顺序、参数、返回值和错误隔离不变",function()
-        local want,got=sequence(),sequence(true)
+    check("钩子的次数、顺序、参数、返回值和错误隔离不变",function()
+        local want=sequence()
         assert(string.find(want,"报错:F,观察函数出错",1,true) and string.find(want,"返回:false,原函数出错",1,true),want)
-        same(got,want)
+        assert(string.find(want,"后来的钩子",1,true)<string.find(want,"前:",1,true))
+        assert(string.find(want,"前:",1,true)<string.find(want,"旧钩子:",1,true))
+        assert(string.find(want,"原函数:",1,true)<string.find(want,"后:",1,true))
     end)
     DFUI.ReportError=report
 
@@ -519,19 +518,21 @@ do
         collectgarbage(0)
         return used
     end
-    check("省：固定参数钩子不建表",function()
-        local obj={F=function() end,G=function() end}
-        hook("F",function() end,true,obj)
-        hook("G",function() end,true,obj,true)
-        local old=bytes(4000,function() obj.F(1,2,3,4) end)
-        local new=bytes(4000,function() obj.G(1,2,3,4) end)
-        assert(old>100,"通用包装的行为变了")
-        assert(new<2,"每次仍分配 "..new.." 字节")
+    local function capture(...) return arg end
+    check("前置和后置钩子保留参数、返回值和末尾 nil",function()
+        for _,append in ipairs({true,false}) do
+            local seen
+            local obj={F=function(...) return unpack(arg) end}
+            hook("F",function(...) seen=arg end,append,obj)
+            local ret=capture(obj.F(1,nil,3,false,nil,6,nil))
+            for _,values in ipairs({seen,ret}) do
+                same(values.n,7) same(values[2],nil) same(values[4],false) same(values[6],6) same(values[7],nil)
+            end
+        end
     end)
 
-    -- 真实冷却模块：来源判断只在首次进行，重复调用不建表。
-    local calls=0
-    CooldownFrame_SetTimer=function() calls=calls+1 return calls,nil,"尾值" end
+    local calls,received=0
+    CooldownFrame_SetTimer=function(...) calls=calls+1 received=arg.n return calls,nil,"尾值",false,nil,arg[6],nil end
     run("Cooldowns")
     local set=CooldownFrame_SetTimer
     local parents,cds={ActionButton1="blizzard",DFUI_TestButton="dfui",OtherAddonButton="foreign"},{}
@@ -551,6 +552,7 @@ do
             local before=calls
             for i=1,3 do
                 local a,b,c=set(cds[name],now,30,1)
+                same(received,4)
                 same(a,before+i,"原函数次数") same(b,nil) same(c,"尾值")
                 same(cds[name].cdText.kind,kind,name)
                 same(cds[name].cdText.start,now,"开始时间") same(cds[name].cdText.duration,30,"时长")
@@ -558,16 +560,21 @@ do
         end
         -- 显式指定的来源可以随时改变，并始终优先。
         local cd=cds.OtherAddonButton
+        local ret=capture(set(cd,now,30,1,nil,"扩展"))
+        same(received,6) same(ret.n,7) same(ret[6],"扩展")
         cd.dfuiSource="blizzard" set(cd,now,30,1) same(cd.cdText.kind,"blizzard")
         cd.dfuiSource=nil set(cd,now,30,1) same(cd.cdText.kind,"foreign")
     end)
     check("省：冷却来源每个框体只判断一次",function()
         for name in pairs(parents) do same(cds[name]:GetParent().asked,1,name) end
     end)
-    check("省：没有数字的冷却更新不建表",function()
+    check("没有数字的冷却更新不额外分配来源表",function()
         local cd=cds.ActionButton1
         local used=bytes(4000,function() set(cd,0,0,0) end)
-        assert(used<2,"每次仍分配 "..used.." 字节")
+        local obj={F=function(...) return 1,nil,"尾值",false,nil,arg[6],nil end}
+        hook("F",function() end,false,obj)
+        local baseline=bytes(4000,function() obj.F(cd,0,0,0) end)
+        assert(used<=baseline+2,"每次额外分配 "..(used-baseline).." 字节")
     end)
 end
 
@@ -575,4 +582,4 @@ if table.getn(failed)>0 then
     for _,s in ipairs(failed) do log("FAIL: "..s) end
     error(table.getn(failed).." 项失败，"..passed.." 项通过",0)
 end
-log("PASS: snapshot reuse, combat log, unit resolving, aura timers and fixed hooks ("..passed..")",arg and arg[1] or "")
+log("PASS: snapshot reuse, combat log, unit resolving, aura timers and hook compatibility ("..passed..")",arg and arg[1] or "")

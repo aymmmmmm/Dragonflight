@@ -238,10 +238,7 @@ end
 
 -- Lua 5.0 packs varargs with arg.n, including trailing nils. Only protect
 -- the DFUI observer: native errors and the complete return tuple propagate.
--- fixed 用于参数不超过 5 个的高频原生函数：不使用可变参数，每次调用不建表。
--- 此时原函数和观察函数都收到补齐 nil 的 5 个参数；append 时最多传回 5 个返回值，
--- 尾部的 nil 不保留。
-function hooksecurefunc(name, func, append, obj, fixed)
+function hooksecurefunc(name, func, append, obj)
     obj = obj or _G
     local original = obj[name]
     if type(original) ~= "function" or type(func) ~= "function" then return end
@@ -263,23 +260,6 @@ function hooksecurefunc(name, func, append, obj, fixed)
         if append then return after(arg, original(unpack(arg))) end
         observe(arg)
         return original(unpack(arg))
-    end
-    if fixed then
-        wrapper = function(a, b, c, d, e)
-            if not append then
-                local ok, err = pcall(func, a, b, c, d, e)
-                if not ok then DFUI:ReportError(name, err) end
-                return original(a, b, c, d, e)
-            end
-            local r1, r2, r3, r4, r5 = original(a, b, c, d, e)
-            local ok, err = pcall(func, a, b, c, d, e)
-            if not ok then DFUI:ReportError(name, err) end
-            if r5 ~= nil then return r1, r2, r3, r4, r5 end
-            if r4 ~= nil then return r1, r2, r3, r4 end
-            if r3 ~= nil then return r1, r2, r3 end
-            if r2 ~= nil then return r1, r2 end
-            if r1 ~= nil then return r1 end
-        end
     end
     DFUI.hooks[wrapper] = {old=original, func=func, append=append}
     obj[name] = wrapper

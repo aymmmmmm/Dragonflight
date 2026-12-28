@@ -399,6 +399,12 @@ DFUI:NewMod("Merchant", 5, function()
                     -- Native Shift-click falls back to buying a single item when it cannot split.
                     size=size or 1
                     if size<1 or size~=(button.count or 1) or stock==0 then return end
+                    -- 补货时原生按钮可能仍缓存售罄。此时原生 Shift 右键会直接购买。
+                    local cached=button.numInStock
+                    if type(cached)=="number" and (cached==0 or (stock~=nil and cached~=stock)) then
+                        MerchantFrame_Update()
+                        return
+                    end
                     local limit
                     if size>1 then
                         local _,_,item=string.find(link or "","item:(%d+)")

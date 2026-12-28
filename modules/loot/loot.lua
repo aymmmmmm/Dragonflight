@@ -100,10 +100,81 @@ DFUI:NewMod("Loot", 1, function()
         frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
     end
 
+    -- 菜单序号只在当前物品和名单下有效。确认窗持有独立的选择记录，迟到的回调不能复用它。
+    local confirmKey = "DFUI_CONFIRM_LOOT_DISTRIBUTION"
+    local offer, choice
+    local function clearChoice()
+        if choice then
+            choice = nil
+            StaticPopup_Hide(confirmKey)
+        end
+    end
+    local function closeMaster()
+        clearChoice()
+        if offer and UIDROPDOWNMENU_OPEN_MENU == "GroupLootDropDown" then CloseDropDownMenus() end
+        if offer and _G.GroupLootDropDown_GiveLoot == offer.callback then
+            _G.GroupLootDropDown_GiveLoot = offer.original
+        end
+        offer, masterSlot = nil, nil
+    end
+    local function sameOffer()
+        if not offer or not masterSlot.present or masterSlot.cleared or not lootFrame:IsShown()
+            or offer.id ~= DFUI.lootSelectedSlot or offer.id ~= LootFrame.selectedSlot then return false end
+        local texture, name, count, quality = GetLootSlotInfo(offer.id)
+        return texture and quality and offer.link and offer.link ~= "" and offer.link == GetLootSlotLink(offer.id)
+            and name == offer.name and count == offer.count and quality == offer.quality
+            and quality == LootFrame.selectedQuality and name == LootFrame.selectedItemName
+    end
+    local function validCandidate(index, name)
+        return sameOffer() and index and name and name ~= "" and name == offer.names[index]
+            and name == GetMasterLootCandidate(index)
+    end
+    local function refreshMaster()
+        if not offer then return end
+        if not sameOffer() then closeMaster() return end
+        if GetMasterLootCandidate then
+            for i = 1, MAX_RAID_MEMBERS or 40 do
+                if offer.names[i] ~= GetMasterLootCandidate(i) then closeMaster() return end
+            end
+        end
+    end
+    local function acceptChoice(data)
+        if not choice or data ~= choice then return end
+        choice = nil
+        if validCandidate(data.index, data.name) then
+            GiveMasterLoot(offer.id, data.index)
+        end
+        closeMaster()
+    end
+    local function giveLoot(source)
+        if source ~= offer then return end
+        local index, name = this.value, this:GetText()
+        if not validCandidate(index, name) then closeMaster() return end
+        if offer.quality < MASTER_LOOT_THREHOLD then
+            GiveMasterLoot(offer.id, index)
+            closeMaster()
+        else
+            -- 沿用原生的文案和按钮，不替换其他插件使用的原生确认回调。
+            if not StaticPopupDialogs[confirmKey] then
+                local dialog = {}
+                for k,v in pairs(StaticPopupDialogs.CONFIRM_LOOT_DISTRIBUTION) do dialog[k] = v end
+                dialog.OnAccept = acceptChoice
+                dialog.OnCancel = function(data) if choice == data then choice = nil end end
+                StaticPopupDialogs[confirmKey] = dialog
+            end
+            clearChoice()
+            choice = {index=index, name=name}
+            local item = SafeQualityColor(offer.quality).hex..offer.name..FONT_COLOR_CODE_CLOSE
+            if not StaticPopup_Show(confirmKey, item, name, choice) then choice = nil end
+        end
+        CloseDropDownMenus()
+    end
+
     -- Finish a receipt or invalidate the previous loot session. Hiding the
     -- frame here must not call CloseLoot on a newly opened source.
     local function ResetLootWindow()
         if not lootFrame then return end
+        closeMaster()
         pending = nil
         autoLootFading = false
         autoLootPending = false
@@ -306,6 +377,7 @@ DFUI:NewMod("Loot", 1, function()
             -- A failed chat/preview shortcut must never become a loot action.
             if IsShiftKeyDown() or (IsAltKeyDown and IsAltKeyDown()) then return end
             StaticPopup_Hide("CONFIRM_LOOT_DISTRIBUTION")
+            clearChoice()
             DFUI.lootSelectedSlot = this:GetID()
             LootFrame.selectedSlot = this:GetID()
             LootFrame.selectedQuality = this.quality
@@ -437,6 +509,7 @@ DFUI:NewMod("Loot", 1, function()
         slot.name:SetText(item)
         slot.name:SetTextColor(color.r, color.g, color.b)
         slot.quality = quality
+        slot.lootLink, slot.lootCount = not coin and GetLootSlotLink(i), quantity
 
         if quantity and quantity > 1 then
             slot.count:SetText(quantity)
@@ -448,7 +521,7 @@ DFUI:NewMod("Loot", 1, function()
         PaintQuality(slot)
 
         if showInfo and slot.info then
-            local link = GetLootSlotLink(i)
+            local link = slot.lootLink
             if link and not coin then
                 local _, _, _, _, _, itemType, itemSubType = GetItemInfo(link)
                 if itemType then
@@ -598,7 +671,7 @@ DFUI:NewMod("Loot", 1, function()
                 pending.ids[arg1] = nil
                 if not next(pending.ids) then pending = nil end
             end
-            if DFUI.lootSelectedSlot == arg1 then DFUI.lootSelectedSlot = nil end
+            if DFUI.lootSelectedSlot == arg1 then closeMaster() DFUI.lootSelectedSlot = nil end
             for _, slot in ipairs(slots) do
                 if slot.present and slot:GetID() == arg1 then
                     if autoLootPending then
@@ -617,6 +690,7 @@ DFUI:NewMod("Loot", 1, function()
             end
 
         elseif event == "LOOT_CLOSED" then
+            closeMaster()
             pending = nil
             if autoLootFading then return end  -- fade handles its own cleanup
 
@@ -640,7 +714,21 @@ DFUI:NewMod("Loot", 1, function()
                     if slots[i].present and not slots[i].cleared and slots[i]:GetID() == DFUI.lootSelectedSlot then
                         -- ToggleDropDownMenu 会关闭已打开的菜单。换了物品时先关掉旧菜单，才能直接打开新的。
                         if masterSlot ~= slots[i] and DropDownList1 then DropDownList1:Hide() end
+                        clearChoice()
+                        local original = _G.GroupLootDropDown_GiveLoot
+                        if offer and original == offer.callback then original = offer.original end
                         masterSlot = slots[i]
+                        local current = {original=original, id=masterSlot:GetID(), count=masterSlot.lootCount,
+                            link=masterSlot.lootLink or GetLootSlotLink(i),
+                            name=masterSlot.name:GetText(), quality=masterSlot.quality, names={}}
+                        -- 原生子菜单在悬停职业时才创建。每次打开绑定独立回调，关闭后恢复原函数。
+                        current.callback = function() giveLoot(current) end
+                        offer = current
+                        _G.GroupLootDropDown_GiveLoot = current.callback
+                        if GetMasterLootCandidate then
+                            for n = 1, MAX_RAID_MEMBERS or 40 do offer.names[n] = GetMasterLootCandidate(n) end
+                        end
+                        if not sameOffer() then closeMaster() return end
                         ToggleDropDownMenu(1, nil, GroupLootDropDown, slots[i], 0, 0)
                         break
                     end
@@ -648,9 +736,11 @@ DFUI:NewMod("Loot", 1, function()
             end
 
         elseif event == "UPDATE_MASTER_LOOT_LIST" then
-            UIDropDownMenu_Refresh(GroupLootDropDown)
+            refreshMaster()
+            if offer then UIDropDownMenu_Refresh(GroupLootDropDown) end
 
-        elseif event == "RAID_ROSTER_UPDATE" then
+        elseif event == "RAID_ROSTER_UPDATE" or event == "PARTY_MEMBERS_CHANGED" then
+            refreshMaster()
             if lootFrame:IsShown() then UpdateMasterRoster() end
 
         elseif event == "LOOT_BIND_CONFIRM" then
@@ -717,6 +807,7 @@ DFUI:NewMod("Loot", 1, function()
         lootFrame:RegisterEvent("OPEN_MASTER_LOOT_LIST")
         lootFrame:RegisterEvent("UPDATE_MASTER_LOOT_LIST")
         lootFrame:RegisterEvent("RAID_ROSTER_UPDATE")
+        lootFrame:RegisterEvent("PARTY_MEMBERS_CHANGED")
         lootFrame:RegisterEvent("LOOT_BIND_CONFIRM")
 
         lootFrame:SetScript("OnEvent", OnEvent)

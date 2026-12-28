@@ -187,17 +187,26 @@ do
         local value,n=hover(method,"Herb")
         assert(value==herb and n<20,method.." scanned the catalog for a carried item: "..n)
     end
-    -- 背包里没有时仍查名称索引，售价不变。没有售价的物品只触发一次遍历。
+    -- 背包里没有时仍查名称索引，售价不变。冷却期间重复悬停不触发遍历。
     local value,n=hover("SetAuctionSellItem","Gear")
     assert(value==gear and n>1000)
     value,n=hover("SetInboxItem","Gear")
     assert(value==gear and n<20)
     names[2589]=nil
+    now=now+61
     for i=1,5 do
-        now=now+61
+        now=now+10
         value,n=hover("SetAuctionSellItem","Soulbound")
         assert(not value and (i==1 or n<20),"unsold item rescanned the catalog: "..n)
     end
+    now=now+65
+    value,n=hover("SetInboxItem","Cloth")
+    assert(not value and n>1000)
+    names[2589]="Cloth"
+    now=now+65
+    value,n=hover("SetInboxItem","Cloth")
+    assert(value==cloth and n>1000,"same inbox name stayed negatively cached")
+    names[2589]=nil
     -- 索引刚重建过时不再遍历，满 60 秒后新的名字可以触发一次，新缓存的物品随之可查。
     now=now+61
     hover("SetAuctionSellItem","Unknown")
@@ -218,5 +227,5 @@ do
     bag[3],bag[4]=link(2589,"Cloth"),link(2592,"Cloth")
     value,n=hover("SetAuctionSellItem","Cloth")
     assert(not value and n<20)
-    log("PASS name-only prices: carried items, one scan per unknown name, later cache and ambiguous names")
+    log("PASS name-only prices: carried items, shared scan cooldown, later cache and ambiguous names")
 end

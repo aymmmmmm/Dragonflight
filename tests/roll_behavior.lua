@@ -74,6 +74,20 @@ DFUI.InitLootRoll()
 assert(row==DFUIRollFrame1)
 log("PASS auto without visible panel, default off, initialization once")
 
+-- 手动按下时就停止自动队列，抬起即使晚于自动截止时间也只发手动选择。
+advance(2)
+start(2000) fire("CANCEL_LOOT_ROLL",2000)
+for id=2001,2002 do
+    advance(.1) start(id) notify(id) update(.2)
+    local b=id==2001 and row.passBtn or row.needBtn
+    call(b,"OnMouseDown","LeftButton")
+    update(.12) checkSent("")
+    click(b) click(b) update(.31)
+    checkSent(id==2001 and "2001:0" or "2002:1")
+    fire("CANCEL_LOOT_ROLL",id)
+end
+log("PASS manual choice before auto dispatch, including replacement rolls")
+
 -- All quality thresholds and four policies. Exercise both event orders.
 local buckets={"rollGray","rollGray","rollGreen","rollBlue","rollEpic","rollEpic","rollEpic"}
 for q=0,6 do

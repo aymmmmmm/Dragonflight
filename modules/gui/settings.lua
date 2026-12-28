@@ -1400,7 +1400,7 @@ local function settingBody(r,search)
     end
     local detail=r.note and r.note~=r.title and S:Detail(r) or ""
     if detail~="" then table.insert(lines,detail) end
-    if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffc274"..L(r.status).."|r") end
+    if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffd46b"..L(r.status).."|r") end
     if not r.action then
         table.insert(lines,L("当前值").."  "..S:ValueText(r))
         table.insert(lines,"|cffc7bda6"..L("默认值").."  "..S:DefaultText(r).."|r")

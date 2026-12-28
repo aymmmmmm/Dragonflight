@@ -2018,6 +2018,11 @@ do
     -- real named tooltip here so both startup orders exercise the same scan.
     DFUI_Libs.libtipscan.GetScanner=function(self,name)
         if name=="libdebuff" then return scan(self,name) end
+        if name=="aura_timer" then
+            local id
+            return {SetPlayerBuff=function(_,i) id=i end,SetUnitBuff=noop,
+                GetLine=function() if id then return "buff"..id end end}
+        end
         return {SetPlayerBuff=noop,SetUnitBuff=noop,GetLine=noop}
     end
     do

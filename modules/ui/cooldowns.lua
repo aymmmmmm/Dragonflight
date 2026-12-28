@@ -252,7 +252,7 @@ DFUI:NewMod("Cooldowns", 5, function()
         f=f or create(cd)
         f.start,f.duration,f.kind,f.tick=start,duration,kind,nil
         update(f)
-    end,nil,nil,true)
+    end)
     local function refresh()
         for _,f in ipairs(all) do update(f) end
     end

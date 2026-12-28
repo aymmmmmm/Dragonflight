@@ -693,6 +693,22 @@ do
         assert(not click(1),"取消了 "..tostring(cancelled))
         redraw() assert(click(1)=="Y","重画后再点应能取消")
     end)
+    check("增益名称缺失时拒绝取消，恢复后能重新选择",function()
+        local good=DFUI_Libs.libtipscan.GetScanner
+        for _,missing in ipairs({false,""}) do
+            DFUI_Libs.libtipscan.GetScanner=function()
+                return {SetPlayerBuff=function() end,GetLine=function() return missing or nil end}
+            end
+            set(buff("X",nil,"Icons\\Missing"),buff("Y",nil,"Icons\\Missing"))
+            cancelled=nil
+            press(1,"OnMouseDown")
+            table.remove(buffs,1)
+            press(1,"OnClick")
+            DFUI_Libs.libtipscan.GetScanner=good
+            assert(not cancelled)
+            redraw() assert(click(1)=="Y")
+        end
+    end)
     check("武器临时附魔的取消不受影响",function()
         local old,slot=CancelItemTempEnchantment
         CancelItemTempEnchantment=function(id) slot=id end

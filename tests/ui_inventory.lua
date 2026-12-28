@@ -347,9 +347,19 @@ do
     local windows={"TradeFrame","AuctionFrame","MailFrame"}
     for _,name in ipairs(windows) do
         TradeFrame,AuctionFrame,MailFrame,SendMailFrame=nil,nil,nil,nil
-        if name~="none" then _G[name]=CreateFrame("Frame") _G[name]:Show() end
-        if name=="MailFrame" then SendMailFrame=MailFrame end
         local before=clicks
+        this,arg1=button,"RightButton"
+        button:GetScript("OnMouseDown")()
+        _G[name]=CreateFrame("Frame") _G[name]:Show()
+        click(button)
+        assert(clicks==before and not StackSplitFrame:IsShown(),name.." opened during press")
+        this,arg1=button,"RightButton"
+        button:GetScript("OnMouseDown")()
+        _G[name]:Hide()
+        click(button)
+        assert(clicks==before and not StackSplitFrame:IsShown(),name.." closed during press")
+        _G[name]:Show()
+        if name=="MailFrame" then SendMailFrame=MailFrame end
         click(button)
         assert(clicks==before+1 and not StackSplitFrame:IsShown(),name..": Shift right-click must reach the native click once")
         -- 重画前的旧格子仍不能操作。

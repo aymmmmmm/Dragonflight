@@ -342,7 +342,7 @@ DFUI:NewMod("Bars", 1, function()
                     end
                 end
             end
-            hooksecurefunc("ActionButton_Update", function() updateIcon(this) end, true, nil, true)
+            hooksecurefunc("ActionButton_Update", function() updateIcon(this) end, true)
             hooksecurefunc("ShapeshiftBar_UpdateState", function()
                 for i = 1, 10 do updateIcon(_G["ShapeshiftButton" .. i], "ShapeshiftButton", i) end
             end, true)
@@ -1210,7 +1210,7 @@ DFUI:NewMod("Bars", 1, function()
             if not b or not b.DFUI_KeybindText or not b:GetName() then return end
             local hotkey = _G[b:GetName() .. "HotKey"]
             if hotkey then hotkey:Hide() end
-        end, true, nil, true)
+        end, true)
         DFUI.ActionProfiles.WatchTalents()
 
         _G["MultiActionBar_Update"] = function() end

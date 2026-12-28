@@ -2693,7 +2693,7 @@ local function buildAuras(roots)
         if GetPlayerBuffTexture(index) == btn.texture and aura.index == index
             and BB_SameExpiry(aura.expires, GetPlayerBuffTimeLeft(index) or 0) then
             local _, name = IsPermanentPlayerBuff(index)
-            if name == aura.name then
+            if name and name ~= "" and name == aura.name then
                 CancelPlayerBuff(index)
                 return
             end

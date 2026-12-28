@@ -312,6 +312,8 @@ DFUI.InitLootRoll = function()
            GameTooltip:IsOwned(frame.passBtn)) then GameTooltip:Hide() end
         frame.round, frame.rollID, frame.rollTime, frame.itemname = nil, nil, nil, nil
         frame.artRetries = nil
+        -- 仅同一格、同一个按钮的连续手动选择可能是双击。超时或自动投骰不算。
+        frame.lastManual = not resetting and round.manualMode or nil
         frame.releasedAt = GetTime()
         frame:Hide()
         if resetting then RelayoutRolls() else fillSlots() end
@@ -430,13 +432,23 @@ DFUI.InitLootRoll = function()
             btn.dice:SetPoint("CENTER",btn,"CENTER",0,0)
             btn.dice:Hide()
         end
-        -- 一件结束后，排队的下一件会立刻填进同一格。投骰不可撤回，所以刚换上时忽略点击，
-        -- 并要求按下和松开时是同一轮投骰，防止连点或按住期间换物品时投错。
         local function ready()
-            return not parent.readyAt or GetTime() >= parent.readyAt
+            return parent.lastManual ~= mode or not parent.readyAt or GetTime() >= parent.readyAt
         end
+        btn:SetScript("OnMouseDown",function()
+            local round = parent.round
+            if arg1 == "LeftButton" and rolls:IsOpen(round) then
+                -- 按住期间不能让自动贪婪抢先提交；被防连点拦下时也留给玩家重新选择。
+                round.autoSeen = true
+                cancelAuto(round.id)
+            end
+        end)
         btn:SetScript("OnClick",function()
-            if parent.round and ready() then rolls:Submit(parent.round,mode) end
+            local round = parent.round
+            if rolls:IsOpen(round) and ready() then
+                round.manualMode = mode
+                rolls:Submit(round,mode)
+            end
         end)
         DFUI.GuardPanelPress(btn,function() return parent.round,ready() end)
         btn.rollType = rollType
@@ -635,9 +647,12 @@ DFUI.InitLootRoll = function()
     local function openFrame(frame,round,left)
         frame.round, round.frame = round, frame
         frame.rollID = round.id
-        -- 只保护刚结束过另一件的格子，空闲格子里的新物品可以立即点击。
+        -- 剩余时间为毫秒。临期物品不设时间锁，始终核对按下与松开是否同一轮。
         local now = GetTime()
-        frame.readyAt = frame.releasedAt and now-frame.releasedAt < REPLACE_DELAY and now+REPLACE_DELAY or nil
+        frame.readyAt = nil
+        if frame.lastManual and now-frame.releasedAt < REPLACE_DELAY and left and left > 1000 then
+            frame.readyAt = now+REPLACE_DELAY
+        end
         frame.rollTime = round.duration or math.max(left or 0,1)
         frame.timer:SetMinMaxValues(0,frame.rollTime)
         frame.timer:SetValue(math.min(left or frame.rollTime,frame.rollTime))

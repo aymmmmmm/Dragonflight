@@ -13,15 +13,12 @@ function DFUI.Inventory:VendorValue(id)
     if id then return database()[tonumber(id)] end
 end
 local nameIndex,indexed
-local requested={}
 local function lookup(name)
     if not name or not prices then return end
     -- 1.12 sometimes exposes only the name in a mail or auction tooltip.
     -- Build the cache on demand, never resolve ambiguous matches by guessing.
-    -- 一次重建要遍历整个售价库，每个查不到的名字只触发一次，两次重建至少隔 60 秒。
-    -- 其他名字触发重建后，新缓存的物品同样会进入索引。
-    if not indexed or (nameIndex[name]==nil and not requested[name] and GetTime()-indexed>=60) then
-        requested[name]=true
+    -- 客户端稍后才可能缓存物品。所有未命中共享 60 秒冷却，重名仍保持不可解析。
+    if not indexed or (nameIndex[name]==nil and GetTime()-indexed>=60) then
         nameIndex={}
         for id in pairs(prices) do
             local title=GetItemInfo(id)

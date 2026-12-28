@@ -235,7 +235,8 @@ assert(not E.history[1] and E.saveButton.dfDisabled)
 call(box,"OnMouseDown","LeftButton")
 cursorX,cursorY=73,14
 call(E.view,"OnUpdate")
-assert(E.saveButton.dfDisabled and string.find(E.status:GetText(),"Esc",1,true))
+assert(E.saveButton.dfDisabled and (E.status:GetText()==DFUI.L("Esc 取消拖动")
+    or E.status:GetText()==DFUI.L("已对齐  ·  Esc 取消拖动")))
 cursorX,cursorY=0,0
 call(box,"OnMouseUp","LeftButton")
 assert(not E.history[1] and E.saveButton.dfDisabled and not E.selected.dirty and player.x==300)
