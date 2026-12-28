@@ -1419,7 +1419,7 @@ do
     call(row(2),"OnClick","LeftButton")
     local line=find(function(f) return f.width==400 and type(f.content)=="string" and string.find(f.content,"熔炉",1,true) end)
     assert(create.disabled and all.disabled and line:IsShown())
-    assert(line.content==DFUI.L("需要")..": |cffff4040熔炉|r, |cff40ff40铁匠锤|r")
+    assert(line.content==DFUI.L("需要")..": |cffff6666熔炉|r, |cff66ff66铁匠锤|r")
     forge=true
     tick(prof,0.41)
     assert(not create.disabled and not all.disabled and quantity.content=="5")
@@ -1433,7 +1433,7 @@ do
     assert(not request and create.disabled and all.disabled,"left forge before bulk submit")
     forge,hammer=1,nil
     tick(prof,0.41)
-    assert(line.content==DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（附近）").."|r, |cffff4040铁匠锤|r" and create.disabled)
+    assert(line.content==DFUI.L("需要")..": |cffffd46b熔炉"..DFUI.L("（附近）").."|r, |cffff6666铁匠锤|r" and create.disabled)
     local footer=find(function(f) return f.content==string.format(DFUI.L("需要%s"),"铁匠锤") and f.edge=="BOTTOMLEFT" end)
     assert(footer:IsVisible())
     hammer=true
@@ -1446,9 +1446,9 @@ do
     tick(prof,0.41)
     call(create,"OnClick")
     assert(request==5)
-    local ready=DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（附近）").."|r, |cff40ff40铁匠锤|r"
-    local unknown=DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（待确认）").."|r, |cff40ff40铁匠锤|r"
-    local denied=DFUI.L("需要")..": |cffff4040熔炉|r, |cff40ff40铁匠锤|r"
+    local ready=DFUI.L("需要")..": |cffffd46b熔炉"..DFUI.L("（附近）").."|r, |cff66ff66铁匠锤|r"
+    local unknown=DFUI.L("需要")..": |cffffd46b熔炉"..DFUI.L("（待确认）").."|r, |cff66ff66铁匠锤|r"
+    local denied=DFUI.L("需要")..": |cffff6666熔炉|r, |cff66ff66铁匠锤|r"
     assert(line.content==ready)
     -- The old client keeps returning 1 for a forge even after walking away.
     x=0.65
@@ -1485,10 +1485,10 @@ do
     assert(line.content==ready and not create.disabled and not all.disabled)
     call(create,"OnClick")
     send(prof,"SPELLCAST_START","Recipe2")
-    assert(line.content==DFUI.L("需要")..": |cff40ff40熔炉|r, |cff40ff40铁匠锤|r")
+    assert(line.content==DFUI.L("需要")..": |cff66ff66熔炉|r, |cff66ff66铁匠锤|r")
     assert(footer.content=="")
     send(prof,"SPELLCAST_STOP")
-    assert(line.content==DFUI.L("需要")..": |cff40ff40熔炉|r, |cff40ff40铁匠锤|r", "keep confirmation between casts in a batch")
+    assert(line.content==DFUI.L("需要")..": |cff66ff66熔炉|r, |cff66ff66铁匠锤|r", "keep confirmation between casts in a batch")
     call(all,"OnClick")
     send(prof,"UI_ERROR_MESSAGE","Requires 熔炉")
     assert(line.content==denied and all.disabled)
@@ -1507,7 +1507,7 @@ do
     assert(line.content==ready)
     forge="0"
     tick(prof,0.41)
-    assert(create.disabled and all.disabled and string.find(line.content,"|cffff4040熔炉",1,true))
+    assert(create.disabled and all.disabled and string.find(line.content,"|cffff6666熔炉",1,true))
     forge=1
     tick(prof,0.41)
     local tools=GetTradeSkillTools
@@ -2415,7 +2415,7 @@ do
     function GetTradeskillRepeatCount() return repeats end
     function DoTradeSkill(i,n) attempts=attempts+1 end
     send(prof,"TRADE_SKILL_SHOW")
-    local status=find(function(f) return f.content==DFUI.L("需要")..": |cffffce73Forge"..DFUI.L("（待确认）").."|r" end)
+    local status=find(function(f) return f.content==DFUI.L("需要")..": |cffffd46bForge"..DFUI.L("（待确认）").."|r" end)
     assert(status:IsShown() and not create.disabled)
     assert(prof.filterButton.label.content==DFUI.L("筛选") and prof.filterButton.width==90)
     assert(prof.filterButton.x==4 and prof.filterButton.to==search.parent and not prof.filterMenu:IsShown())
@@ -2525,7 +2525,7 @@ do
         local divider=find(function(w) return w.to==label and w.gradient=="HORIZONTAL" end)
         local footer=find(function(w) return w.content==string.format(DFUI.L("还缺 %d 种材料"),1) and w.edge=="RIGHT" end)
         assert(label.y==-166 and divider:IsVisible() and divider.height==1 and divider.width==380 and footer.to==label)
-        assert(status.content==DFUI.L("需要")..": |cffffce73烹饪用火"..DFUI.L("（待确认）").."|r" and create.disabled)
+        assert(status.content==DFUI.L("需要")..": |cffffd46b烹饪用火"..DFUI.L("（待确认）").."|r" and create.disabled)
         owned=1
         send(prof,"BAG_UPDATE"); tick(prof,.2)
         assert(footer.content==string.format(DFUI.L("请在%s旁制作"),"烹饪用火") and not create.disabled and footer.edge=="BOTTOMLEFT" and divider.width==502)
@@ -2969,7 +2969,7 @@ do
     local function query(value) search:SetText(value);call(search,"OnTextChanged") end
     send(prof,"TRADE_SKILL_SHOW")
     local line=find(function(x) return x.width==400 and type(x.content)=="string" and string.find(x.content,"熔炉",1,true) end)
-    assert(line.content==DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（待确认）").."|r" and not all.disabled)
+    assert(line.content==DFUI.L("需要")..": |cffffd46b熔炉"..DFUI.L("（待确认）").."|r" and not all.disabled)
     local cancel=labeled("取消")
     local stops=0
     function SpellStopCasting() stops=stops+1 end
@@ -2987,7 +2987,7 @@ do
     send(prof,"SPELLCAST_STOP")
     send(prof,"UPDATE_TRADESKILL_RECAST")
     send(prof,"SPELLCAST_START","Dish1")
-    assert(all.label.content==DFUI.L("全部").." (6)" and string.find(s1,"40ff40",1,true) and s1==line.content)
+    assert(all.label.content==DFUI.L("全部").." (6)" and string.find(s1,"66ff66",1,true) and s1==line.content)
     status("bulk 1st="..s1.." 2nd="..line.content)
     send(prof,"SPELLCAST_INTERRUPTED")
     assert(cancel.disabled)
@@ -2996,12 +2996,12 @@ do
     call(cancel,"OnClick")
     call(cancel,"OnClick")
     assert(stops==1 and cancel.disabled)
-    assert(line.content==DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（待确认）").."|r")
+    assert(line.content==DFUI.L("需要")..": |cffffd46b熔炉"..DFUI.L("（待确认）").."|r")
     call(create,"OnClick")
     send(prof,"UI_ERROR_MESSAGE","需要熔炉")
     assert(create.disabled and all.disabled)
     tick(prof,3.2)
-    assert(line.content==DFUI.L("需要")..": |cffffce73熔炉"..DFUI.L("（待确认）").."|r" and not create.disabled and not all.disabled)
+    assert(line.content==DFUI.L("需要")..": |cffffd46b熔炉"..DFUI.L("（待确认）").."|r" and not create.disabled and not all.disabled)
     local button=row(1)
     local initial=button.recipeName
     if button:GetScript("OnMouseDown") then call(button,"OnMouseDown","RightButton") end

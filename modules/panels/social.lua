@@ -1151,7 +1151,7 @@ DFUI:NewMod("Social", 5, function()
         for _,key in ipairs({"star","online","offline","recent"}) do group(key) end
         local function append(key,label,items)
             if table.getn(items)==0 then return end
-            table.insert(entries,{group=key,label=label.."  |cffc6baa4"..table.getn(items).."|r"})
+            table.insert(entries,{group=key,label=label.."  |cffc7bda6"..table.getn(items).."|r"})
             if query~="" or not db.folded[key] then
                 for _,entry in ipairs(items) do table.insert(entries,entry) end
             end
@@ -1248,7 +1248,7 @@ DFUI:NewMod("Social", 5, function()
                 local detail=lvl..(lvl~="" and job~="" and " · " or "")..job
                 local name=DFUI.TruncateToWidth(selected,166,cardName)
                 local room=cardName:GetWidth()-DFUI.MeasureWidth(name.."   ",cardName)
-                cardName:SetText(detail=="" and name or name.."   |cfff6efdf"..DFUI.TruncateToWidth(detail,room,cardName).."|r")
+                cardName:SetText(detail=="" and name or name.."   |cfffff5db"..DFUI.TruncateToWidth(detail,room,cardName).."|r")
                 local state=chosen.online and (chosen.status~="" and chosen.status or DFUI.L("在线")) or DFUI.L("离线")
                 local suffix="  ·  "..DFUI.TruncateToWidth(state,132,cardNote)
                 room=cardNote:GetWidth()-DFUI.MeasureWidth(suffix,cardNote)
@@ -1745,7 +1745,7 @@ DFUI:NewMod("Social", 5, function()
                     finishRow(row,idx,name==selected)
                 else row.whoIdx=nil; row:Hide() end
             end
-            totals:SetText(DFUI.L("找到").." |cffffd161"..(total or n).."|r "..DFUI.L("名玩家")..(total and total>n and ("  ·  "..DFUI.L("显示").." "..n) or ""))
+            totals:SetText(DFUI.L("找到").." |cffffd46b"..(total or n).."|r "..DFUI.L("名玩家")..(total and total>n and ("  ·  "..DFUI.L("显示").." "..n) or ""))
             empty:SetText(receivedResults and DFUI.L("没有符合条件的玩家，试试其他条件") or DFUI.L("输入姓名、地区或公会，点击查找"))
             display(empty,n==0)
             display(parent.emptyReset,n==0 and receivedResults)
@@ -2066,7 +2066,7 @@ DFUI:NewMod("Social", 5, function()
                 if selectedGuildName then clearGuildSelection() end
             end)
             classFilter.choiceLabel=function(value)
-                if value==classFilter.value then return "|cffffd161"..value.."|r" end
+                if value==classFilter.value then return "|cffffd46b"..value.."|r" end
                 return value
             end
             if GuildFrameSearchBox then GuildFrameSearchBox:Hide() end
@@ -2159,7 +2159,7 @@ DFUI:NewMod("Social", 5, function()
                 end
                 guildNumShown = table.getn(filtered)
                 if guildTotalsText then
-                    guildTotalsText:SetText(string.format(DFUI.L("成员").." |cffffd161%d|r    "..DFUI.L("在线").." |cffffd161%d|r    "..DFUI.L("显示").." |cffffd161%d|r",total,numOnline,guildNumShown))
+                    guildTotalsText:SetText(string.format(DFUI.L("成员").." |cffffd46b%d|r    "..DFUI.L("在线").." |cffffd46b%d|r    "..DFUI.L("显示").." |cffffd46b%d|r",total,numOnline,guildNumShown))
                     guildCount:SetText(numOnline.." / "..total..DFUI.L(" 在线"))
                     notice:SetText(DFUI.L("没有符合条件的成员"))
                     display(notice,guildNumShown==0)
@@ -2446,8 +2446,8 @@ DFUI:NewMod("Social", 5, function()
                     if not dead[i] then alive=alive+1 end
                 end
             end
-            if total==0 then summary:SetText(DFUI.L("团队").." |cffffd1610 / 40|r"); return end
-            summary:SetText(string.format(DFUI.L("团队").." |cffffd161%d / 40|r   "..DFUI.L("在线").." |cffffd161%d|r   "..DFUI.L("存活").." |cffffd161%d|r",total,online,alive))
+            if total==0 then summary:SetText(DFUI.L("团队").." |cffffd46b0 / 40|r"); return end
+            summary:SetText(string.format(DFUI.L("团队").." |cffffd46b%d / 40|r   "..DFUI.L("在线").." |cffffd46b%d|r   "..DFUI.L("存活").." |cffffd46b%d|r",total,online,alive))
         end
         local function classButton(i,cn)
             local key=token(cn)

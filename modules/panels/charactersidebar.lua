@@ -1252,7 +1252,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             if data[1] then
                 if selected and changed() then note:SetText(DFUI.L("部位已修改，点击保存生效"))
                 elseif current and current.lost>0 and not E.job then
-                    note:SetText("|cffff8579"..string.format(DFUI.L("缺少 %d 件，无法穿戴"),current.lost).."|r")
+                    note:SetText("|cffff6666"..string.format(DFUI.L("缺少 %d 件，无法穿戴"),current.lost).."|r")
                     note.warning:SetHelp(DFUI.L("无法穿戴"),DFUI.L("请先找回缺少的装备，或核对套装内容后重新保存。"))
                 else note:SetText("") end
                 note:Show()

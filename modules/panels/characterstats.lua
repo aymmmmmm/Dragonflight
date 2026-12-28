@@ -491,8 +491,8 @@ local function percent(value)
 end
 
 local function buff(value,pos,neg)
-    if neg and neg<0 then return "|cffff5555"..value.."|r" end
-    if pos and pos>0 then return "|cff65ff79"..value.."|r" end
+    if neg and neg<0 then return "|cffff6666"..value.."|r" end
+    if pos and pos>0 then return "|cff66ff66"..value.."|r" end
     return value
 end
 

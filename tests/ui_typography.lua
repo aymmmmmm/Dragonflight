@@ -255,7 +255,7 @@ do
     local function checkOffline(width,status,visible)
         style.RaidName(v,"星辰法师","离线",width)
         local suffix=visible~="" and (" "..visible) or ""
-        assert(v.text=="|cffb3b3b3"..status.."|r"..suffix,v.text)
+        assert(v.text=="|cff999999"..status.."|r"..suffix,v.text)
         assert(DFUI.MeasureWidth(status..suffix,v)<=width,v.text)
     end
     local expected={zhCN="星…",zhTW="星…",frFR="星…",esES="星…",koKR="星…"}
@@ -281,7 +281,7 @@ do
         assert(v.text==first and DFUI.MeasureWidth(v.text,v)<=11)
     end
     assert(style.BuffTimerSize(9,60)==8 and style.BuffTimerSize(9,59.9)==9 and style.BuffTimerSize(6,3600)==6)
-    assert(style.AuraTime(75,"White + Red",true)=="2|cffff0000m|r")
+    assert(style.AuraTime(75,"White + Red",true)=="2|cffff6666m|r")
     assert(style.AuraTime(75,"White + Red",false)=="01:15")
     T.TrackFont(v)
     T.TrackFont(p)
@@ -820,6 +820,19 @@ do
             if c[1]==r and c[2]==g and c[3]==b then return true end
         end
     end
+    local paletteHex,codeExempt={},{}
+    for _,c in ipairs(style.palette) do
+        paletteHex[string.format("%02x%02x%02x",math.floor(c[1]*255+.5),math.floor(c[2]*255+.5),math.floor(c[3]*255+.5))]=true
+    end
+    for file in string.gfind([[
+        core/compat.lua core/core.lua core/error.lua libs/libabsorb.lua
+        libs/libhealth.lua modules/assist/core.lua modules/assist/linkpfquest.lua modules/assist/locales.lua
+        modules/assist/mobinfo.lua modules/assist/repair.lua modules/assist/sell.lua modules/bags/inventory.lua
+        modules/bars/profiles.lua modules/chat/native.lua modules/dftex.lua modules/frames/frames.lua
+        modules/gui/bugs.lua modules/loot/roll.lua modules/map/map.lua modules/map/worldmap.lua
+        modules/panels/mail.lua modules/panels/mailbatch.lua modules/panels/recipetracker.lua modules/panels/spellbook.lua
+        modules/panels/tradeskill.lua modules/panels/trainerdata.lua modules/unit/healpredict.lua modules/unit/mini.lua
+        modules/unit/raid.lua modules/unit/raidindicators.lua modules/unit/shield.lua]],"%S+") do codeExempt[file]=true end
     local function allowedSize(size)
         if size>=18 then return true end
         for _,role in ipairs(style.roles) do if role==size then return true end end
@@ -863,6 +876,19 @@ do
             local size=number(args[2])
             if size and not allowedSize(size) then report(at,"(d)",tostring(size)) end
         end)
+        -- (e) 写在字符串里的颜色代码也只能取色板里的值；聊天提示、调试输出和有固定含义的颜色所在的文件除外。
+        if not codeExempt[file] then
+            local pos=1
+            while true do
+                local at,last,hex=string.find(src,"|c[fF][fF](%x%x%x%x%x%x)",pos)
+                if not at then break end
+                -- 天赋聊天链接沿用客户端约定的颜色，普通文本仍受色板限制。
+                local talent=file=="modules/ui/talents.lua" and hex=="71D5FF"
+                    and string.sub(src,last+1,last+9)=="|Htalent:"
+                if not talent and not paletteHex[string.lower(hex)] then report(at,"(e)",hex) end
+                pos=last+1
+            end
+        end
         return found
     end
     -- 先确认四条规则都能识别违例，且不会误报注释、动态取值和合规写法。
@@ -876,6 +902,12 @@ do
     for i,rule in ipairs({"(a)","(b)","(c)","(d)"}) do
         assert(string.find(bad[i],"sample.lua:"..i.." "..rule,1,true),bad[i])
     end
+    local talents="modules/ui/talents.lua"
+    local link='local link="|cFF71D5FF|Htalent:"'
+    assert(table.getn(scan(talents,link))==0)
+    assert(table.getn(scan("sample.lua",link))==1)
+    assert(table.getn(scan(talents,'local s="|cFF71D5FFtext|r"'))==1)
+    assert(table.getn(scan(talents,'local s="|cFF71D5FF|Hitem:"'))==1)
     local good=scan("sample.lua",[[
         -- fs:SetFont("Fonts\\ARIALN.TTF",15,"")
         T.New(f,nil,"OVERLAY","GameFontNormal")

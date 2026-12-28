@@ -322,7 +322,7 @@ DFUI:NewMod("Gui-prof", 4, function()
             self.ui.curText = DFUI.tools.CreateFont(panel, self.TEXT_SIZE, "", DFUI.Typography.green, "LEFT")
             self.grid:AddElement(1, 5, self.ui.curText)
         end
-        self.ui.curText:SetText(DFUI.L("当前").."  |cff80ff80" .. curProf .. "|r")
+        self.ui.curText:SetText(DFUI.L("当前").."  |cff66ff66" .. curProf .. "|r")
 
         -- 排序
         local sortedProfiles = {}

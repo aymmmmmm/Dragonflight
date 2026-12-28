@@ -107,12 +107,12 @@ function T:LevelText(snap,inspect)
     if snap.total==0 then return "" end
     if snap.count==0 then return inspect and "平均装等  —" or "—" end
     local value=snap.average
-    if inspect then value="|cffffda80平均装等|r "..value end
+    if inspect then value="|cffffd46b平均装等|r "..value end
     if snap.count<snap.total then
-        return value..(inspect and "    |cffffce80已识别 " or " · ")..snap.count.."/"..snap.total..(inspect and "|r" or "")
+        return value..(inspect and "    |cffffd46b已识别 " or " · ")..snap.count.."/"..snap.total..(inspect and "|r" or "")
     end
     if not inspect then return value end
-    return value.."    |cffffda80评分|r "..(snap.score or "—")
+    return value.."    |cffffd46b评分|r "..(snap.score or "—")
 end
 
 local function decorate(slot)

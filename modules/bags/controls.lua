@@ -770,7 +770,7 @@ function I:Portrait(w,icon,largeSocket,readOnly)
         GameTooltip:SetOwner(b,pack and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
         local key=pack and GetBindingKey and GetBindingKey("TOGGLEBACKPACK")
         local name=pack and (BACKPACK_TOOLTIP or "行囊") or (w.title and w.title:GetText() or "银行")
-        GameTooltip:SetText(name..(key and (" |cffffd200("..key..")|r") or ""),1,1,1)
+        GameTooltip:SetText(name..(key and (" |cffffd100("..key..")|r") or ""),1,1,1)
         GameTooltip:AddLine(pack and (CLICK_BAG_SETTINGS or DFUI.L("点击打开背包设置")) or DFUI.L("点击管理银行包位"),1,.82,0)
         GameTooltip:Show()
     end

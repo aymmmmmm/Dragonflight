@@ -426,10 +426,10 @@ end
 function P:SyncRaidDock()
     local dock=self.raidDock
     local d=S.raidCard.draft or DFUI.tempDB.Raid
-    local legend="|cffffd343□ 目标|r"
+    local legend="|cffffd13d□ 目标|r"
     if not self.raidCalm then
-        if d.aggro then legend=legend.."   |cffff6255● 仇恨|r" end
-        if d.prediction and DFUI.tempDB.HealPredict.enabled then legend=legend.."   |cff82ed91治疗预读|r" end
+        if d.aggro then legend=legend.."   |cffff6666● 仇恨|r" end
+        if d.prediction and DFUI.tempDB.HealPredict.enabled then legend=legend.."   |cff66ff66治疗预读|r" end
     end
     if self.detailView=="group" then
         dock.prev:Show() dock.next:Show() dock.group:Show()

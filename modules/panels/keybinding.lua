@@ -320,7 +320,7 @@ function B:Choose(a)
         local active=j==self.col
         I:Tint(b,active and I.gold or I.blue,active and .22 or .10)
         local text=(j==1 and DFUI.L("第一键  ") or DFUI.L("第二键  "))..keyText(self.pending[a.command][j])
-        b.text:SetText((active and "|cffffd04a" or "|cffffffff")..DFUI.TruncateToWidth(text,170,b.text).."|r")
+        b.text:SetText((active and "|cffffd13d" or "|cffffffff")..DFUI.TruncateToWidth(text,170,b.text).."|r")
     end
     local keys=self.pending[a.command]
     if keys[self.col]=="" then self.clear:Disable() else self.clear:Enable() end

@@ -113,7 +113,7 @@ function DFUI.SetupMailBatch(bg, layout)
         slot.icon:SetTexture(item and item.texture or nil)
         if item then DFUI.ItemArt.Icon(slot.icon) end
         slot.icon:SetAlpha(invalid and .35 or 1)
-        slot.count:SetText(invalid and "|cffff4444!|r" or (item and item.count > 1 and item.count or ""))
+        slot.count:SetText(invalid and "|cffff6666!|r" or (item and item.count > 1 and item.count or ""))
     end
 
     local function refresh()

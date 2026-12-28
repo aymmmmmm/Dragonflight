@@ -265,7 +265,7 @@ DFUI:NewMod("Xprep", 1, function()
 
                 local restColor = '|cff999999'
                 if restPercent > 0 then
-                    restColor = '|cff80ccff'
+                    restColor = '|cff99d9ff'
                 end
 
                 self.xpBarText:SetText(currXP .. ' / ' .. maxXP .. ' - ' .. currPercent .. '% - ' .. restColor .. restPercent .. '% rested|r')

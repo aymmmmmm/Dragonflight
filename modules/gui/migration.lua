@@ -1,7 +1,7 @@
 local L=DFUI.L
 -- Preview edits are local to the dialog until the user explicitly applies them.
 local N,T = DFUI.Tweaks,DFUI.tools
-local groups={"|cff88eeaa"..L("可迁移"),"|cffaaaaaa"..L("已保留"),"|cffffaa55"..L("冲突"),"|cff999999"..L("待核对")}
+local groups={"|cff66ff66"..L("可迁移"),"|cff999999"..L("已保留"),"|cffff9933"..L("冲突"),"|cff999999"..L("待核对")}
 local function fmt(value,r)
     if r and r.k=="healDisplay" then return DFUI.gui.Settings:DisplayValue(r.m,r.k,value) or value or "—" end
     if type(value)=="boolean" then return value and L("开") or L("关") end
@@ -153,7 +153,7 @@ local function createDialog(grid)
     local function confirm(key,msg)
         if f.confirm==key then return true end
         f.confirm=key
-        status:SetText("|cffff8844"..L(msg).." · "..L("再点确认").."|r")
+        status:SetText("|cffff9933"..L(msg).." · "..L("再点确认").."|r")
     end
     f.saveGrid=btn(15,385,170,"另存为新档案",function()
         if not f.plan or not f.plan.grid or f.plan.saved then return end
@@ -241,7 +241,7 @@ local function createDialog(grid)
                 line.change:SetText(DFUI.TruncateToWidth(change, x.action-x.change-6, line.change))
             end
             if r and r.selectable and not p.saved then
-                line.button.text:SetText(r.chosen and "|cff77ff99"..L("已选中").."|r" or r.confirm and "|cffffcc55"..L("需确认").."|r" or L("未选中"))
+                line.button.text:SetText(r.chosen and "|cff66ff66"..L("已选中").."|r" or r.confirm and "|cffffd46b"..L("需确认").."|r" or L("未选中"))
                 line.button:Show()
             else line.button:Hide() end
         end

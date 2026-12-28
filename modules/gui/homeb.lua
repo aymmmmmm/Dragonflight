@@ -181,7 +181,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
 
     function Setup:Donate()
         -- if not self.donateText then
-        --     self.donateText = DFUI.tools.CreateFont(Base.scrollChildren[1], 16, "greetings turtles =)\n\n\ni hope you like |cFFFFD700dragonflight:|r reloaded,\n\nI'm a solo basement developer working on this addon.\nif you want to support me,\nyou can send me a Giftcard or paysafecard to my email.\n\n\n|cFFFFD700guzruul.live @ gmail.com - Discord @Guzruul|r\n\n\notherwise - Enjoy |cFFFFD700Dragonflight:|r Reloaded.\n\n\nsafe travels,\n\nGuzruul")
+        --     self.donateText = DFUI.tools.CreateFont(Base.scrollChildren[1], 16, "greetings turtles =)\n\n\ni hope you like |cFFffd100dragonflight:|r reloaded,\n\nI'm a solo basement developer working on this addon.\nif you want to support me,\nyou can send me a Giftcard or paysafecard to my email.\n\n\n|cFFffd100guzruul.live @ gmail.com - Discord @Guzruul|r\n\n\notherwise - Enjoy |cFFffd100Dragonflight:|r Reloaded.\n\n\nsafe travels,\n\nGuzruul")
         --     self.donateText:SetPoint("TOP", Base.scrollChildren[1], "TOP", 1, -50)
         --     self.donateText:Hide()
         -- end
@@ -292,7 +292,7 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
     function Setup:GameMenuButton()
         if not self.gamemenuBtn then
             self.gamemenuBtn = CreateFrame("Button", "DFUIGameMenuButton", GameMenuFrame, "GameMenuButtonTemplate")
-            self.gamemenuBtn:SetText("|cFFFFD100Dragonflight|r")
+            self.gamemenuBtn:SetText("|cFFffd100Dragonflight|r")
             self.gamemenuBtn:SetPoint("TOP", GameMenuFrame, "TOP", 0, -35)
             self.gamemenuBtn:SetHeight(30)
             self.gamemenuBtn:SetWidth(150)
