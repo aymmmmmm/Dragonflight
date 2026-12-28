@@ -48,6 +48,10 @@ DFUI:NewMod("TargetCast",25,function()
             -- estimate from that interval is safe only on the same binding.
             if cast and (cast.leftTarget or (cast.estimated and cast.serial<=attachedAfter
                 and cast.targetGeneration~=U.targetGeneration)) then cast=nil end
+            -- 选中目标前的估算只在原姓名板仍绑定时可信。姓名板已消失或换绑，
+            -- 同名目标可能是另一个单位。已经显示的读条不受之后姓名板隐藏影响。
+            if cast and cast~=bar.cast and cast.plate and cast.binding~=cast.plate.serial
+                and cast.targetGeneration~=U.targetGeneration then cast=nil end
             bar:Bind(cast)
         end
         local function changed(key)
