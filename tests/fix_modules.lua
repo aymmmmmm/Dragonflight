@@ -266,7 +266,7 @@ case("5 定位事件框体只创建一次",function()
     assert(count()==before,"新增框体 "..(count()-before).." 个")
     -- 第二条直接跟随第一条的显隐，且 CVAR_UPDATE 一秒后仍会重新定位。
     assert(MultiBarBottomRight.points.BOTTOM[2]==DFUI.actionBarFrame)
-    SHOW_MULTI_ACTIONBAR_1=1
+    DFUI:SetTempDBNoCallback("Bars","multiBarOneShow",true)
     local from
     for i,f in ipairs(frames) do if f.events.CVAR_UPDATE then from=i end end
     fire("CVAR_UPDATE",nil,from)
@@ -275,6 +275,40 @@ case("5 定位事件框体只创建一次",function()
     call(frames[from],"OnUpdate",.6)
     assert(MultiBarBottomRight.points.BOTTOM[2]==MultiBarBottomLeft,"CVAR_UPDATE 后未重新定位")
     assert(not frames[from]:GetScript("OnUpdate"))
+    DFUI:SetTempDB("Bars","multiBarOneShow",false)
+end)
+
+case("5 进入世界时原生开关不影响动作条定位",function()
+    DFUI_FRAMEPOS.MultiBarBottomRight,DFUI_FRAMEPOS.DFUI_PetBar,DFUI_FRAMEPOS.DFUI_ShapeshiftBar=nil,nil,nil
+    local from
+    for i,f in ipairs(frames) do if f.events.CVAR_UPDATE then from=i end end
+    -- 原生 UIParent 每次进入世界都用游戏保存的开关覆盖这四个全局变量。
+    local function world(...)
+        SHOW_MULTI_ACTIONBAR_1,SHOW_MULTI_ACTIONBAR_2,SHOW_MULTI_ACTIONBAR_3,SHOW_MULTI_ACTIONBAR_4=unpack(arg,1,4)
+        MultiActionBar_Update()
+        fire("CVAR_UPDATE",nil,from)
+        call(frames[from],"OnUpdate",1.1)
+    end
+    local main,one,two,pet=DFUI.actionBarFrame,MultiBarBottomLeft,MultiBarBottomRight,DFUI.newPetBar
+    for _,t in ipairs({{true,true,one,two},{true,false,one,one},{false,true,main,two},{false,false,main,main}}) do
+        DFUI:SetTempDB("Bars","multiBarOneShow",t[1])
+        DFUI:SetTempDB("Bars","multiBarTwoShow",t[2])
+        for state=0,2 do
+            if state==1 then world() elseif state==2 then world(1,1,1,1) end
+            local why=tostring(t[1]).."/"..tostring(t[2]).."，原生状态 "..state
+            assert(one:IsShown()==t[1] and two:IsShown()==t[2],why.." 显隐")
+            assert(two.points.BOTTOM[2]==t[3],why.." 多功能条 2 的位置")
+            assert(pet.points.BOTTOM[2]==t[4],why.." 宠物条的位置")
+            assert(DFUI.newShapeshiftBar.points.BOTTOM[2]==pet,why.." 姿态条的位置")
+        end
+    end
+    -- 覆盖之后再改另一条的设置，也按 DFUI 设置定位。
+    DFUI:SetTempDB("Bars","multiBarOneShow",true)
+    world()
+    DFUI:SetTempDB("Bars","multiBarTwoShow",true)
+    assert(two.points.BOTTOM[2]==one and pet.points.BOTTOM[2]==two)
+    DFUI:SetTempDB("Bars","multiBarOneShow",false)
+    DFUI:SetTempDB("Bars","multiBarTwoShow",false)
 end)
 
 ---------------------------------------------------------------------------

@@ -94,8 +94,7 @@ function P:Timer(text,remaining,c,iconSize,requestedSize,stackFontSize,cooldownD
     text:SetText(label)
 end
 
-local function source(cd)
-    if cd.dfuiSource then return cd.dfuiSource end
+local function detect(cd)
     local parent=cd:GetParent()
     local name=parent and parent:GetName()
     if name and (string.find(name,"^ActionButton%d+$") or string.find(name,"^BonusActionButton%d+$")
@@ -107,6 +106,12 @@ local function source(cd)
     end
     if name and string.find(name,"^DFUI") then return "dfui" end
     return "foreign"
+end
+-- 冷却框体的父按钮和名称创建后不变，按名称判断的结果记在框体上。
+local function source(cd)
+    if cd.dfuiSource then return cd.dfuiSource end
+    if not cd.dfuiDetected then cd.dfuiDetected=detect(cd) end
+    return cd.dfuiDetected
 end
 
 local function swipe(f,hide)
@@ -247,7 +252,7 @@ DFUI:NewMod("Cooldowns", 5, function()
         f=f or create(cd)
         f.start,f.duration,f.kind,f.tick=start,duration,kind,nil
         update(f)
-    end)
+    end,nil,nil,true)
     local function refresh()
         for _,f in ipairs(all) do update(f) end
     end

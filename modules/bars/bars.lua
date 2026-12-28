@@ -187,8 +187,10 @@ DFUI:NewMod("Bars", 1, function()
                 local movable = DFUI:GetTempDB("Bars", "movable")
                 if movable ~= true then return end
 
-                local bottomLeftState = _G["SHOW_MULTI_ACTIONBAR_1"]
-                local bottomRightState = _G["SHOW_MULTI_ACTIONBAR_2"]
+                -- 原生界面每次进入世界都会用游戏保存的开关覆盖 SHOW_MULTI_ACTIONBAR_*，
+                -- 动作条的显隐由 DFUI 设置决定，定位也只读这些设置。
+                local bottomLeftState = DFUI:GetTempDB("Bars", "multiBarOneShow")
+                local bottomRightState = DFUI:GetTempDB("Bars", "multiBarTwoShow")
 
                 if not (DFUI_FRAMEPOS and DFUI_FRAMEPOS["MultiBarBottomRight"]) then
                     MultiBarBottomRight:ClearAllPoints()
@@ -340,7 +342,7 @@ DFUI:NewMod("Bars", 1, function()
                     end
                 end
             end
-            hooksecurefunc("ActionButton_Update", function() updateIcon(this) end, true)
+            hooksecurefunc("ActionButton_Update", function() updateIcon(this) end, true, nil, true)
             hooksecurefunc("ShapeshiftBar_UpdateState", function()
                 for i = 1, 10 do updateIcon(_G["ShapeshiftButton" .. i], "ShapeshiftButton", i) end
             end, true)
@@ -1210,7 +1212,7 @@ DFUI:NewMod("Bars", 1, function()
             if not b or not b.DFUI_KeybindText or not b:GetName() then return end
             local hotkey = _G[b:GetName() .. "HotKey"]
             if hotkey then hotkey:Hide() end
-        end, true)
+        end, true, nil, true)
         DFUI.ActionProfiles.WatchTalents()
 
         _G["MultiActionBar_Update"] = function() end
