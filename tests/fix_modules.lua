@@ -192,6 +192,32 @@ case("6 血球锚定到 DFUI 动作条",function()
     DFUI:SetTempDB("Orbs","orbXOffset",7)
     assert(DFUI_HealthOrb.points.RIGHT[2]==DFUI_ActionBar and DFUI_HealthOrb.points.RIGHT[4]==52)
 end)
+case("翻页按钮换边和登录后沿用已保存的距离，缩放同时作用于箭头和页码",function()
+    local d=DFUI.tempDB.Bars
+    local swap,x,scale=d.pagingSwap,d.pagingX,d.pagingScale
+    local function at(left,distance)
+        local point=DFUI_PagingContainer.points[left and "RIGHT" or "LEFT"]
+        assert(point and point[2]==(left and ActionButton1 or ActionButton12)
+            and point[4]==(left and -distance or distance),"翻页按钮距离 "..tostring(point and point[4]))
+    end
+    DFUI:SetTempDB("Bars","pagingX",60)
+    DFUI:SetTempDB("Bars","pagingSwap",false) at(false,60)
+    DFUI:SetTempDB("Bars","pagingSwap",true) at(true,60)
+    for _,left in ipairs({true,false}) do
+        d.pagingSwap,d.pagingX=left,100
+        local from=count()+1
+        run("Bars")
+        fire("PLAYER_ENTERING_WORLD",nil,from)
+        at(left,100)
+    end
+    for _,f in ipairs({ActionBarUpButton,ActionBarDownButton,MainMenuBarPageNumber}) do
+        assert(f:GetParent()==DFUI_PagingContainer,"翻页箭头或页码不随容器缩放")
+    end
+    assert(math.abs(ActionBarUpButton:GetWidth()*DFUI.defaults.Bars.pagingScale[1]-25)<.001)
+    DFUI:SetTempDB("Bars","pagingSwap",swap)
+    DFUI:SetTempDB("Bars","pagingX",x)
+    DFUI:SetTempDB("Bars","pagingScale",scale)
+end)
 case("血球同帧低谷可见，回升、死亡、无最大值和隐藏后停用脉冲",function()
     local orb=DFUI_HealthOrb
     local db=DFUI.tempDB.Orbs

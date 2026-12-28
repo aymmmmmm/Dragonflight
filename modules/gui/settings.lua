@@ -48,6 +48,7 @@ local tags = {
     ["Mini.totFrameScale"]="目标的目标头像 tot",
     ["Tooltip.toolTipMouse"]="鼠标跟随 跟随鼠标 提示框位置",
     ["Bars.hotkeyShow"]="快捷键显示 按键文字",
+    ["Micro.smallFPS"]="精简帧率和延迟显示",
     ["Bars.mainBarGrid"]="技能栏布局 动作条行数 按钮排列",
     ["Bags.markNew"]="新物品提示 新物品高亮",
     ["Bags.rememberStock"]="小号库存 其他角色库存",
@@ -216,7 +217,7 @@ local unitLabels={
     frameFont="字体", healthSize="生命值字号", manaSize="资源值字号",
 }
 local barLabels={
-    mainBarBG="显示背景",mainBarScale="缩放",mainBarSpacing="按钮间距",
+    mainBarBG="显示长条底板",mainBarScale="缩放",mainBarSpacing="按钮间距",
     mainBarAlpha="不透明度",mainBarGrid="按钮布局",
     gryphoonScale="装饰缩放",gryphoonAlpha="装饰不透明度",gryphoonX="水平偏移",gryphoonY="垂直偏移",
     pagingShow="显示翻页按钮",pagingScale="按钮缩放",pagingX="水平偏移",
@@ -1203,6 +1204,11 @@ function S:ModeReason(m,k)
     elseif (m=="Player" or m=="Target") and (k=="textColoringHealth" or k=="textColoringResource")
         and DFUI.Tweaks:On(22)=="生命渐变与资源色" then
         return "请在「职业与资源颜色」中调整状态文字配色"
+    elseif m=="Bars" and k=="mainBarBG" and math.floor(DFUI:GetTempDB("Bars","mainBarGrid")+.5)~=1 then
+        return "只有 1×12 按钮布局会显示长条底板"
+    elseif m=="Orbs" and (k=="orbXOffset" or k=="orbYOffset") and DFUI:GetTempDB("Frames","enabled")
+        and DFUI_FRAMEPOS and DFUI_FRAMEPOS.DFUI_HealthOrb and DFUI_FRAMEPOS.DFUI_ManaOrb then
+        return "两个球都已使用编辑模式保存的位置"
     elseif m=="Raid" and k=="groupSortBy" and DFUI:GetTempDB("Raid","combineGroups") then
         return "关闭「合并小队」后可调整组内排序"
     elseif m=="Raid" and k=="headers" and DFUI:GetTempDB("Raid","combineGroups") then
@@ -1363,6 +1369,7 @@ function S:Prerequisite(r)
         return link
     elseif r.id=="Nameplates.castbar" and DFUI.Plates.active then return "full.nameplates.showcastbar"
     elseif r.id=="Errors.bugAutoToast" and S:Reason(r) then return "Errors.hideErrors"
+    elseif r.id=="Bars.mainBarBG" and S:ModeReason(r.m,r.k) then return "Bars.mainBarGrid"
     elseif r.m=="Raid" and S:ModeReason(r.m,r.k) then
         if r.k=="headers" or r.k=="groupSortBy" then return "Raid.combineGroups" end
         return DFUI:GetTempDB("Raid","compact") and "Raid.compact" or "Raid.hidePower"

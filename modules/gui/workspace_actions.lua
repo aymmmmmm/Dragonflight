@@ -122,7 +122,7 @@ function W:Changed(r,before,after)
     elseif warning then self:Feedback(warning)
     else self:Feedback(DFUI.L("已更改").."  ·  "..S:Title(r),"ok") end
     if not self.searching and not self.batch and not r.field and not self.current.tab
-        and (requires(r) or type(after)=="boolean" or r.id=="GUI-Dragonflight.globalFont" or r.id=="Colors.colorScheme"
+        and (requires(r) or type(after)=="boolean" or r.id=="GUI-Dragonflight.globalFont" or r.id=="Colors.colorScheme" or r.id=="Bars.mainBarGrid"
         or r.id=="SuperWoW.selectionCircleStyle" or r.id=="Nameplates.renderMode") then
         self.body:SetScript("OnUpdate",function()
             this:SetScript("OnUpdate",nil)

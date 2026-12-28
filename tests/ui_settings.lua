@@ -3449,6 +3449,35 @@ local function publicEntryTests()
         click(parent,old)
     end
     toggles("Xprep","showRepText","hoverRep showRepOnGain repBarTextSize")
+    toggles("Xprep","showXpText","hoverXP showXpOnGain")
+    toggles("Xprep","showXpBar","showXpText")
+    for _,bar in ipairs({"One","Two","Three","Four"}) do
+        local key="multiBar"..bar
+        toggles("Bars",key.."Show",key.."Scale "..key.."Spacing "..key.."Alpha "..key.."Grid")
+    end
+    toggles("Bars","showGryphoon","altGryphoon flipGryphoon gryphoonScale gryphoonX gryphoonY gryphoonAlpha")
+    toggles("Bars","pagingShow","pagingSwap pagingX pagingScale")
+    toggles("Bars","hotkeyShow","hotkeyColour hotkeyScale hotkeyX hotkeyY")
+    toggles("Bars","macroShow","macroColour macroScale macroX macroY")
+    -- 字体由快捷键和宏名共用，关闭其中一项时仍可调整。
+    click("Bars.hotkeyShow",false)
+    assert(not controls["Bars.hotkeyFont"].isDisabled)
+    click("Bars.hotkeyShow",true)
+    -- 长条底板只在单行布局出现；血球偏移在两个球都保存过位置后不起作用。
+    do
+        local grid,saved=DFUI.tempDB.Bars.mainBarGrid,DFUI_FRAMEPOS
+        S:Shortcut("Bars","mainBarGrid",2)
+        assert(controls["Bars.mainBarBG"].isDisabled and S:Prerequisite(S.entries["Bars.mainBarBG"])=="Bars.mainBarGrid")
+        S:Shortcut("Bars","mainBarGrid",1)
+        assert(not controls["Bars.mainBarBG"].isDisabled)
+        S:Shortcut("Bars","mainBarGrid",grid)
+        DFUI_FRAMEPOS={DFUI_HealthOrb={}}
+        assert(not S:ModeReason("Orbs","orbXOffset"))
+        DFUI_FRAMEPOS.DFUI_ManaOrb={}
+        assert(S:ModeReason("Orbs","orbXOffset") and S:ModeReason("Orbs","orbYOffset"))
+        assert(not S:ModeReason("Orbs","orbScale"))
+        DFUI_FRAMEPOS=saved
+    end
     toggles("Chat","chatTimestamps","timestampFormat timestampBrackets chatTimestampColor")
     toggles("Map","showTopPanel","headerBelow")
     toggles("Map","mapTime","timeSize timeX timeY timeFormat12h")

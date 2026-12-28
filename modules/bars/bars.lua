@@ -22,56 +22,56 @@ DFUI.BarLayouts = {
 DFUI:NewDefaults("Bars", {
     enabled = {true},
     movable = {true},
-    barsDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", nil, nil},
-    barsColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改动作条颜色", nil, nil},
-    mainBarBG = {true, "checkbox", nil, nil, "主动作条", 3, "显示或隐藏主动作条背景", nil, nil},
+    barsDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", "对全部动作条、姿态条、宠物条和狮鹫装饰生效。", nil},
+    barsColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改动作条颜色", "对全部动作条、姿态条、宠物条和狮鹫装饰生效。", nil},
+    mainBarBG = {true, "checkbox", nil, nil, "主动作条", 3, "显示或隐藏主动作条背景", "关闭后，格子的底图和边框仍会显示。", nil},
     mainBarScale = {1, "slider", {0.5, 2, 0.1}, nil, "主动作条", 4, "调整主动作条的缩放", nil, nil},
     mainBarSpacing = {6, "slider", {0, 20, 1}, nil, "主动作条", 5, "调整主动作条按钮间距", nil, nil},
     mainBarAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "主动作条", 6, "调整主动作条的透明度", nil, nil},
     mainBarGrid = {1, "slider", {1, 6, 1}, nil, "主动作条", 7, "更改主动作条的网格布局", nil, nil},
-    highlightColor = {{1, 0.82, 0}, "colour", nil, nil, "主动作条", 8, "更改动作按钮高亮颜色", nil, nil},
-    multiBarOneShow = {false, "checkbox", nil, nil, "多功能条 1", 9, "显示或隐藏左下动作条", nil, nil},
-    multiBarOneScale = {1, "slider", {0.2, 2, 0.1}, nil, "多功能条 1", 10, "调整左下动作条的缩放", nil, nil},
-    multiBarOneSpacing = {6, "slider", {0, 20, 1}, nil, "多功能条 1", 11, "调整左下动作条按钮间距", nil, nil},
-    multiBarOneAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "多功能条 1", 12, "调整左下动作条的透明度", nil, nil},
-    multiBarOneGrid = {1, "slider", {1, 6, 1}, nil, "多功能条 1", 13, "更改左下动作条的网格布局", nil, nil},
-    multiBarTwoShow = {false, "checkbox", nil, nil, "多功能条 2", 14, "显示或隐藏右下动作条", nil, nil},
-    multiBarTwoScale = {1, "slider", {0.2, 2, 0.1}, nil, "多功能条 2", 15, "调整右下动作条的缩放", nil, nil},
-    multiBarTwoSpacing = {6, "slider", {0, 20, 1}, nil, "多功能条 2", 16, "调整右下动作条按钮间距", nil, nil},
-    multiBarTwoAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "多功能条 2", 17, "调整右下动作条的透明度", nil, nil},
-    multiBarTwoGrid = {1, "slider", {1, 6, 1}, nil, "多功能条 2", 18, "更改右下动作条的网格布局", nil, nil},
-    multiBarThreeShow = {false, "checkbox", nil, nil, "多功能条 3", 19, "显示或隐藏左侧动作条", nil, nil},
-    multiBarThreeScale = {0.8, "slider", {0.2, 2, 0.1}, nil, "多功能条 3", 20, "调整左侧动作条的缩放", nil, nil},
-    multiBarThreeSpacing = {6, "slider", {0, 20, 1}, nil, "多功能条 3", 21, "调整左侧动作条按钮间距", nil, nil},
-    multiBarThreeAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "多功能条 3", 22, "调整左侧动作条的透明度", nil, nil},
-    multiBarThreeGrid = {6, "slider", {1, 6, 1}, nil, "多功能条 3", 23, "更改左侧动作条的网格布局", nil, nil},
-    multiBarFourShow = {true, "checkbox", nil, nil, "多功能条 4", 24, "显示或隐藏右侧动作条", nil, nil},
-    multiBarFourScale = {0.8, "slider", {0.2, 2, 0.1}, nil, "多功能条 4", 25, "调整右侧动作条的缩放", nil, nil},
-    multiBarFourSpacing = {6, "slider", {0, 20, 1}, nil, "多功能条 4", 26, "调整右侧动作条按钮间距", nil, nil},
-    multiBarFourAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "多功能条 4", 27, "调整右侧动作条的透明度", nil, nil},
-    multiBarFourGrid = {6, "slider", {1, 6, 1}, nil, "多功能条 4", 28, "更改右侧动作条的网格布局", nil, nil},
+    highlightColor = {{1, 0.82, 0}, "colour", nil, nil, "主动作条", 8, "更改动作按钮高亮颜色", "对全部动作条、姿态条和宠物条生效。", nil},
+    multiBarOneShow = {false, "checkbox", nil, nil, "多功能条 1", 9, "显示或隐藏左下动作条", "没有放技能的格子默认隐藏。要一直显示，请在游戏自带的界面选项中开启。", nil},
+    multiBarOneScale = {1, "slider", {0.2, 2, 0.1}, "multiBarOneShow", "多功能条 1", 10, "调整左下动作条的缩放", nil, nil},
+    multiBarOneSpacing = {6, "slider", {0, 20, 1}, "multiBarOneShow", "多功能条 1", 11, "调整左下动作条按钮间距", nil, nil},
+    multiBarOneAlpha = {1, "slider", {0.1, 1, 0.1}, "multiBarOneShow", "多功能条 1", 12, "调整左下动作条的透明度", nil, nil},
+    multiBarOneGrid = {1, "slider", {1, 6, 1}, "multiBarOneShow", "多功能条 1", 13, "更改左下动作条的网格布局", nil, nil},
+    multiBarTwoShow = {false, "checkbox", nil, nil, "多功能条 2", 14, "显示或隐藏右下动作条", "没有放技能的格子默认隐藏。要一直显示，请在游戏自带的界面选项中开启。", nil},
+    multiBarTwoScale = {1, "slider", {0.2, 2, 0.1}, "multiBarTwoShow", "多功能条 2", 15, "调整右下动作条的缩放", nil, nil},
+    multiBarTwoSpacing = {6, "slider", {0, 20, 1}, "multiBarTwoShow", "多功能条 2", 16, "调整右下动作条按钮间距", nil, nil},
+    multiBarTwoAlpha = {1, "slider", {0.1, 1, 0.1}, "multiBarTwoShow", "多功能条 2", 17, "调整右下动作条的透明度", nil, nil},
+    multiBarTwoGrid = {1, "slider", {1, 6, 1}, "multiBarTwoShow", "多功能条 2", 18, "更改右下动作条的网格布局", nil, nil},
+    multiBarThreeShow = {false, "checkbox", nil, nil, "多功能条 3", 19, "显示或隐藏左侧动作条", "默认排在右侧动作条左边。没有放技能的格子默认隐藏。要一直显示，请在游戏自带的界面选项中开启。", nil},
+    multiBarThreeScale = {0.8, "slider", {0.2, 2, 0.1}, "multiBarThreeShow", "多功能条 3", 20, "调整左侧动作条的缩放", nil, nil},
+    multiBarThreeSpacing = {6, "slider", {0, 20, 1}, "multiBarThreeShow", "多功能条 3", 21, "调整左侧动作条按钮间距", nil, nil},
+    multiBarThreeAlpha = {1, "slider", {0.1, 1, 0.1}, "multiBarThreeShow", "多功能条 3", 22, "调整左侧动作条的透明度", nil, nil},
+    multiBarThreeGrid = {6, "slider", {1, 6, 1}, "multiBarThreeShow", "多功能条 3", 23, "更改左侧动作条的网格布局", nil, nil},
+    multiBarFourShow = {true, "checkbox", nil, nil, "多功能条 4", 24, "显示或隐藏右侧动作条", "没有放技能的格子默认隐藏。要一直显示，请在游戏自带的界面选项中开启。", nil},
+    multiBarFourScale = {0.8, "slider", {0.2, 2, 0.1}, "multiBarFourShow", "多功能条 4", 25, "调整右侧动作条的缩放", nil, nil},
+    multiBarFourSpacing = {6, "slider", {0, 20, 1}, "multiBarFourShow", "多功能条 4", 26, "调整右侧动作条按钮间距", nil, nil},
+    multiBarFourAlpha = {1, "slider", {0.1, 1, 0.1}, "multiBarFourShow", "多功能条 4", 27, "调整右侧动作条的透明度", nil, nil},
+    multiBarFourGrid = {6, "slider", {1, 6, 1}, "multiBarFourShow", "多功能条 4", 28, "更改右侧动作条的网格布局", nil, nil},
     showGryphoon = {true, "checkbox", nil, nil, "主动作条装饰", 29, "显示或隐藏狮鹫/双足飞龙装饰", nil, nil},
-    altGryphoon = {false, "checkbox", nil, nil, "主动作条装饰", 30, "使用备选狮鹫/双足飞龙材质", nil, nil},
-    flipGryphoon = {false, "checkbox", nil, nil, "主动作条装饰", 31, "翻转狮鹫/双足飞龙材质", nil, nil},
-    gryphoonScale = {1, "slider", {0.2, 2, 0.1}, nil, "主动作条装饰", 32, "调整狮鹫/双足飞龙装饰的大小", nil, nil},
-    gryphoonX = {-48, "slider", {-200, 200, 1}, nil, "主动作条装饰", 33, "调整狮鹫/双足飞龙装饰的水平位置", nil, nil},
-    gryphoonY = {10, "slider", {-200, 200, 1}, nil, "主动作条装饰", 34, "调整狮鹫/双足飞龙装饰的垂直位置", nil, nil},
-    gryphoonAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "主动作条装饰", 35, "调整狮鹫/双足飞龙装饰的透明度", nil, nil},
+    altGryphoon = {false, "checkbox", nil, "showGryphoon", "主动作条装饰", 30, "使用备选狮鹫/双足飞龙材质", nil, nil},
+    flipGryphoon = {false, "checkbox", nil, "showGryphoon", "主动作条装饰", 31, "翻转狮鹫/双足飞龙材质", nil, nil},
+    gryphoonScale = {1, "slider", {0.2, 2, 0.1}, "showGryphoon", "主动作条装饰", 32, "调整狮鹫/双足飞龙装饰的大小", nil, nil},
+    gryphoonX = {-48, "slider", {-200, 200, 1}, "showGryphoon", "主动作条装饰", 33, "调整狮鹫/双足飞龙装饰的水平位置", "左右两侧对称移动，数值越大离动作条越远。", nil},
+    gryphoonY = {10, "slider", {-200, 200, 1}, "showGryphoon", "主动作条装饰", 34, "调整狮鹫/双足飞龙装饰的垂直位置", nil, nil},
+    gryphoonAlpha = {1, "slider", {0.1, 1, 0.1}, "showGryphoon", "主动作条装饰", 35, "调整狮鹫/双足飞龙装饰的透明度", nil, nil},
     pagingShow = {true, "checkbox", nil, nil, "主动作条翻页", 36, "显示或隐藏动作条翻页按钮", nil, nil},
-    pagingSwap = {true, "checkbox", nil, nil, "主动作条翻页", 37, "交换翻页按钮的锚点", nil, nil},
-    pagingX = {15, "slider", {0, 150, 1}, nil, "主动作条翻页", 38, "调整翻页按钮的水平位置", nil, nil},
-    pagingScale = {0.9, "slider", {0.7, 1.8, 0.1}, nil, "主动作条翻页", 39, "调整翻页按钮的缩放", nil, nil},
+    pagingSwap = {true, "checkbox", nil, "pagingShow", "主动作条翻页", 37, "交换翻页按钮的锚点", "不勾选时放在右侧。", nil},
+    pagingX = {15, "slider", {0, 150, 1}, "pagingShow", "主动作条翻页", 38, "调整翻页按钮的水平位置", "数值越大，离主动作条越远。", nil},
+    pagingScale = {0.9, "slider", {0.7, 1.8, 0.1}, "pagingShow", "主动作条翻页", 39, "调整翻页按钮的缩放", nil, nil},
     hotkeyFont = {"BigNoodleTitling", "dropdown", {"FRIZQT__.TTF", "Expressway", "Homespun", "Hooge", "Myriad-Pro", "Prototype", "PT-Sans-Narrow-Bold", "PT-Sans-Narrow-Regular", "RobotoMono", "BigNoodleTitling", "Continuum", "DieDieDie"}, nil, "文字设置", 40, "更改快捷键和宏的字体", nil, nil},
-    hotkeyColour = {{1, 0.82, 0}, "colour", nil, nil, "文字设置", 41, "更改动作按钮上快捷键文字的颜色", nil, nil},
+    hotkeyColour = {{1, 0.82, 0}, "colour", nil, "hotkeyShow", "文字设置", 41, "更改动作按钮上快捷键文字的颜色", nil, nil},
     hotkeyShow = {true, "checkbox", nil, nil, "文字设置", 42, "显示或隐藏动作按钮上的快捷键文字", nil, nil},
-    hotkeyScale = {1.4, "slider", {0.5, 2, 0.1}, nil, "文字设置", 43, "调整动作按钮上快捷键文字的大小", nil, nil},
-    hotkeyX = {0, "slider", {-50, 50, 1}, nil, "文字设置", 44, "调整快捷键文字的水平位置", nil, nil},
-    hotkeyY = {-2, "slider", {-50, 50, 1}, nil, "文字设置", 45, "调整快捷键文字的垂直位置", nil, nil},
-    macroColour = {{1, 1, 1}, "colour", nil, nil, "文字设置", 46, "更改动作按钮上宏文字的颜色", nil, nil},
+    hotkeyScale = {1.4, "slider", {0.5, 2, 0.1}, "hotkeyShow", "文字设置", 43, "调整动作按钮上快捷键文字的大小", nil, nil},
+    hotkeyX = {0, "slider", {-50, 50, 1}, "hotkeyShow", "文字设置", 44, "调整快捷键文字的水平位置", nil, nil},
+    hotkeyY = {-2, "slider", {-50, 50, 1}, "hotkeyShow", "文字设置", 45, "调整快捷键文字的垂直位置", nil, nil},
+    macroColour = {{1, 1, 1}, "colour", nil, "macroShow", "文字设置", 46, "更改动作按钮上宏文字的颜色", nil, nil},
     macroShow = {true, "checkbox", nil, nil, "文字设置", 47, "显示或隐藏动作按钮上的宏文字", nil, nil},
-    macroScale = {1.3, "slider", {0.5, 2, 0.1}, nil, "文字设置", 48, "调整动作按钮上宏文字的大小", nil, nil},
-    macroX = {0, "slider", {-50, 50, 1}, nil, "文字设置", 49, "调整宏文字的水平位置", nil, nil},
-    macroY = {2, "slider", {-50, 50, 1}, nil, "文字设置", 50, "调整宏文字的垂直位置", nil, nil},
+    macroScale = {1.3, "slider", {0.5, 2, 0.1}, "macroShow", "文字设置", 48, "调整动作按钮上宏文字的大小", nil, nil},
+    macroX = {0, "slider", {-50, 50, 1}, "macroShow", "文字设置", 49, "调整宏文字的水平位置", nil, nil},
+    macroY = {2, "slider", {-50, 50, 1}, "macroShow", "文字设置", 50, "调整宏文字的垂直位置", nil, nil},
     petbarScale = {0.8, "slider", {0.2, 2, 0.1}, nil, "宠物条", 51, "调整宠物动作条的缩放", nil, nil},
     petbarSpacing = {6, "slider", {0, 20, 1}, nil, "宠物条", 52, "调整宠物动作条按钮间距", nil, nil},
     petbarAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "宠物条", 53, "调整宠物动作条的透明度", nil, nil},
@@ -451,12 +451,16 @@ DFUI:NewMod("Bars", 1, function()
             ActionBarDownButton:SetPushedTexture(self.texpath.. "page_down_pushed.tga")
             ActionBarDownButton:SetHighlightTexture(self.texpath.. "page_down_highlight.tga")
 
+            -- 箭头与页码同属翻页容器，一起缩放。除以默认缩放 0.9，默认大小仍为 25。
+            local arrow = 25 / DFUI.defaults.Bars.pagingScale[1]
+            ActionBarUpButton:SetParent(self.pagingContainer)
+            ActionBarDownButton:SetParent(self.pagingContainer)
             ActionBarUpButton:ClearAllPoints()
             ActionBarUpButton:SetPoint("TOP", self.pagingContainer, "TOP", -1, 0)
             ActionBarUpButton:SetFrameStrata("MEDIUM")
             ActionBarUpButton:SetFrameLevel(6)
-            ActionBarUpButton:SetHeight(25)
-            ActionBarUpButton:SetWidth(25)
+            ActionBarUpButton:SetHeight(arrow)
+            ActionBarUpButton:SetWidth(arrow)
 
             MainMenuBarPageNumber:ClearAllPoints()
             MainMenuBarPageNumber:SetParent(self.pagingContainer)
@@ -466,8 +470,8 @@ DFUI:NewMod("Bars", 1, function()
             ActionBarDownButton:SetPoint("BOTTOM", self.pagingContainer, "BOTTOM", 1, 0)
             ActionBarDownButton:SetFrameStrata("MEDIUM")
             ActionBarDownButton:SetFrameLevel(6)
-            ActionBarDownButton:SetHeight(25)
-            ActionBarDownButton:SetWidth(25)
+            ActionBarDownButton:SetHeight(arrow)
+            ActionBarDownButton:SetWidth(arrow)
         end
 
         function Setup:HotkeyMacroText()
@@ -1071,17 +1075,6 @@ DFUI:NewMod("Bars", 1, function()
             end
         end
 
-        callbacks.pagingSwap = function(value)
-            if DFUI.pagingContainer then
-                DFUI.pagingContainer:ClearAllPoints()
-                if value then
-                    DFUI.pagingContainer:SetPoint("RIGHT", ActionButton1, "LEFT", -15, -1)
-                else
-                    DFUI.pagingContainer:SetPoint("LEFT", ActionButton12, "RIGHT", 15, -1)
-                end
-            end
-        end
-
         callbacks.pagingX = function(value)
             if DFUI.pagingContainer then
                 local isSwapped = DFUI:GetTempDB("Bars", "pagingSwap")
@@ -1092,6 +1085,11 @@ DFUI:NewMod("Bars", 1, function()
                     DFUI.pagingContainer:SetPoint("LEFT", ActionButton12, "RIGHT", value, -1)
                 end
             end
+        end
+
+        -- 换边与距离共用一处定位，登录回放的先后顺序不影响已保存的距离。
+        callbacks.pagingSwap = function()
+            callbacks.pagingX(DFUI:GetTempDB("Bars", "pagingX"))
         end
 
         callbacks.mainBarAlpha = function(value)

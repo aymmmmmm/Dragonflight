@@ -6,7 +6,7 @@ local scenes={
     Raid={tab=5,title="团队",options={"单人","五人队","四十人团"}},
     Cast={tab=9,title="施法条",wide=true,options={"普通施法","引导","中断","目标施法"}},
     Unit={tab=14,title="单位框体",options={"玩家","目标","宠物","队伍","独立增益栏","目标的目标","焦点","满血护盾","战斗","休息","职业与资源","过量治疗"}},
-    Bars={tab=7,title="动作条",wide=true,options={"主动作条","左下动作条","右下动作条","左侧动作条","右侧动作条","宠物动作条","姿态条","血球与蓝球","连击点"}},
+    Bars={tab=7,title="动作条",wide=true,options={"主动作条","左下动作条","右下动作条","右侧动作条 2","右侧动作条","宠物动作条","姿态条","血球与蓝球","连击点"}},
     Plate={tab=9,title="姓名板",options={"敌对玩家","友方玩家","未选中","敌对生物","友方生物","中立生物","精英生物"}},
 }
 -- Session-only preferences, keyed by preview (two tabs contain multiple scenes).

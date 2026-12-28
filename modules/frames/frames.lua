@@ -54,7 +54,7 @@ DFUI:NewMod("Frames", 2, function()
             add(PlayerFrame,"玩家框体") add(TargetFrame,"目标框体") add(TargetofTargetFrame,"目标的目标")
             for i=1,4 do add(_G["PartyMemberFrame"..i],"小队成员 "..i) end
             add(DFUI.mainBar,"主动作条") add(MultiBarBottomLeft,"左下动作条") add(MultiBarBottomRight,"右下动作条")
-            add(MultiBarLeft,"左侧动作条") add(MultiBarRight,"右侧动作条")
+            add(MultiBarLeft,"右侧动作条 2") add(MultiBarRight,"右侧动作条")
             add(PetFrame,"宠物框体") add(DFUI.newPetBar,"宠物条") add(DFUI.newShapeshiftBar,"姿态条")
             add(DFUI.xpBar,"经验条") add(DFUI.repBar,"声望条") add(DFUI.castbar,"施法条")
             add(MainMenuBarBackpackButton,"背包栏") add(DFUI.microMenuContainer,"微型菜单")

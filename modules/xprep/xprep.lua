@@ -1,10 +1,10 @@
 DFUI:NewDefaults("Xprep", {
     enabled = { true },
     xprepDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", nil, nil},
-    xprepColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改经验/声望颜色", nil, nil},
+    xprepColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改经验/声望颜色", "不改变填充颜色。经验条按有无休息经验变色，声望条按声望等级变色。", nil},
     bgAlpha = {0.5, "slider", {0, 1, 0.1}, nil, "外观", 3, "调整经验和声望条的背景透明度", nil, nil},
-    showXpBar = {true, "checkbox", nil, nil, "经验条", 4, "显示或隐藏经验条", nil, nil},
-    showXpText = {true, "checkbox", nil, nil, "经验条", 5, "显示或隐藏经验条上的经验文字", nil, nil},
+    showXpBar = {true, "checkbox", nil, nil, "经验条", 4, "显示或隐藏经验条", "60 级时自动隐藏。", nil},
+    showXpText = {true, "checkbox", nil, "showXpBar", "经验条", 5, "显示或隐藏经验条上的经验文字", "「仅悬停时显示」和「仅获得后显示」都不勾选时，文字始终显示。", nil},
     hoverXP = {true, "checkbox", nil, "showXpText", "经验条", 6, "悬停经验条时显示经验文字", nil, nil},
     showXpOnGain = {true, "checkbox", nil, "showXpText", "经验条", 7, "获得经验后显示经验值 5 秒", nil, nil},
     xpBarTextSize = {12, "slider", {8, 20, 1}, "showXpText", "经验条", 8, "调整经验条文字的字体大小", nil, nil},
@@ -25,7 +25,7 @@ DFUI:NewDefaults("Xprep", {
         "Continuum",
         "DieDieDie"
     }, nil, "字体", 12, "更改经验和声望条使用的字体", nil, nil},
-    showRepText = {true, "checkbox", nil, nil, "声望条", 13, "显示或隐藏声望条上的声望文字", nil, nil},
+    showRepText = {true, "checkbox", nil, nil, "声望条", 13, "显示或隐藏声望条上的声望文字", "「仅悬停时显示」和「仅获得后显示」都不勾选时，文字始终显示。", nil},
     autoTrack = {true, "checkbox", nil, nil, "声望条", 14, "自动追踪获得声望的阵营", nil, nil},
     hoverRep = {true, "checkbox", nil, "showRepText", "声望条", 15, "悬停声望条时显示声望文字", nil, nil},
     showRepOnGain = {true, "checkbox", nil, "showRepText", "声望条", 16, "获得声望后显示声望值 5 秒", nil, nil},

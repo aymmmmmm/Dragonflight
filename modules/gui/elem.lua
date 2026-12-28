@@ -814,7 +814,7 @@ DFUI:NewMod("Gui-elem", 3, function()
 
         local barHeadings={
             ["文字设置"]="快捷键与共用字体",["宏文字"]="宏名称",["多功能条 1"]="左下动作条",["多功能条 2"]="右下动作条",
-            ["多功能条 3"]="左侧动作条",["多功能条 4"]="右侧动作条",["变形条"]="姿态条"}
+            ["多功能条 3"]="右侧动作条 2",["多功能条 4"]="右侧动作条",["变形条"]="姿态条"}
         -- card panel constants (matching superwow.lua / mods.lua style)
         local PANEL_WIDTH = 800
         local PANEL_INSET = 15

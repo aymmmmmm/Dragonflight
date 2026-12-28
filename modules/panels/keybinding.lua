@@ -7,7 +7,7 @@ local B=I.binding
 local groups={
     {"ActionButton",DFUI.L("主动作条"),12},{"BonusActionButton",DFUI.L("主动作条"),12},
     {"MultiBarBottomLeftButton",DFUI.L("左下动作条"),12},{"MultiBarBottomRightButton",DFUI.L("右下动作条"),12},
-    {"MultiBarRightButton",DFUI.L("右侧动作条"),12},{"MultiBarLeftButton",DFUI.L("左侧动作条"),12},
+    {"MultiBarRightButton",DFUI.L("右侧动作条"),12},{"MultiBarLeftButton",DFUI.L("右侧动作条 2"),12},
     {"PetActionButton",DFUI.L("宠物动作条"),10},{"ShapeshiftButton",DFUI.L("姿态条"),10}
 }
 function I:Actions()
