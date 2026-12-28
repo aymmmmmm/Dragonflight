@@ -1999,6 +1999,31 @@ do
         assert(not target.cast,"two distinct visible units claimed a single estimated cast")
         names.mouseover=nil
         C:Clear("n:Twin")
+        do
+            -- 先有估算读条，后选中目标。读条单位的姓名板已消失或换绑时，不能确认选中的是同一个单位。
+            local U=DFUI_Libs.libunitscan
+            local d={name="Twin",serial=1}
+            local function pick(n) U.targetGeneration=U.targetGeneration+1 change(n) end
+            U.platesByName.Twin=d
+            pick(nil)
+            C:Set("n:Twin","cast D",3000,"tex",nil,false,true)
+            pick("Twin")
+            assert(target.cast and target.cast.name=="cast D","cast on the still-bound plate was lost on selection")
+            d.serial=2
+            C:Notify()
+            assert(target.cast and target.cast.name=="cast D","hiding the plate cancelled the selected unit's cast")
+            pick(nil)
+            C:Set("n:Twin","cast E",3000,"tex",nil,false,true)
+            d.serial=3
+            pick("Twin")
+            assert(not target.cast,"new target showed the cast of a unit whose plate was already gone")
+            C:Notify()
+            assert(not target.cast,"rejected estimate came back on a later update")
+            C:Set("n:Twin","cast F",3000,"tex",nil,false,true)
+            assert(target.cast and target.cast.name=="cast F","fresh cast blocked after a rejected estimate")
+            U.platesByName.Twin=nil
+            C:Clear("n:Twin")
+        end
         local id="0xA"
         UnitExists=function(u) return names[u]~=nil,id end
         C:Set("0xA","precise A",3000,"tex",9,false)
