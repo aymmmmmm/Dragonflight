@@ -511,6 +511,20 @@ do
     for i,fn in ipairs({SetItemRef,SpellButton_OnClick,UnitFrame_OnEnter,UnitFrame_OnLeave,CombatText_AddMessage}) do
         assert(fn~=before[i])
     end
+    do
+        -- 战斗文字中的姓名使用设置中的职业颜色。
+        local name,class,colors,on=UnitName,UnitClass,DFUI.classColors,DFUI.tempDB.SuperWoW.guidCombatText
+        local same=UnitIsUnit
+        UnitName=function() return "Alice" end
+        UnitClass=function() return "Mage","MAGE" end
+        UnitIsUnit=function() return false end
+        DFUI.classColors={MAGE={r=1,g=0,b=0}}
+        DFUI.tempDB.SuperWoW.guidCombatText=true
+        local text=CombatText_AddMessage("+20 [0x0000000000000001]")
+        assert(text=="+20 [|cffff0000Alice|r]",text)
+        UnitName,UnitClass,UnitIsUnit,DFUI.classColors=name,class,same,colors
+        DFUI.tempDB.SuperWoW.guidCombatText=on
+    end
     SetItemRef("spell:99")
     assert(original=="enchant:99")
     this=CreateFrame() this.unit="target"

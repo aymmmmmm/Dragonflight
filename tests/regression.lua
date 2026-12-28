@@ -87,6 +87,11 @@ assert(DFUI:GetClassColor("SHAMAN").b==.87 and not RAID_CLASS_COLORS.SHAMAN)
 set("Colors","colorShaman",{.11,.22,.33})
 DFUI:TriggerCallback("Colors_colorScheme_changed","TBC")
 assert(DFUI:GetClassColor("SHAMAN").r==.11)
+-- 重选当前预设时恢复单独改过的颜色，重放回调不受影响。
+assert(DFUI.ColorSchemeEdited("TBC"))
+DFUI.RestoreColorScheme("TBC")
+assert(DFUI:GetClassColor("SHAMAN").b==.87 and db.Colors.colorShaman[3]==.87 and not DFUI.ColorSchemeEdited("TBC"))
+set("Colors","colorShaman",{.11,.22,.33})
 
 do
     PlayerFrameTexture=track(CreateFrame())

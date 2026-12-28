@@ -306,7 +306,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
                         else
                             local _, class = UnitClass(hex)
                             if not class then return " [" .. UnitName(hex) .. "]" end
-                            local c = RAID_CLASS_COLORS[class]
+                            local c = DFUI:GetClassColor(class)
                             if not c then return " [" .. UnitName(hex) .. "]" end
                             local color = string.format("ff%02x%02x%02x", c.r * 255, c.g * 255, c.b * 255)
                             return " [|c" .. color .. UnitName(hex) .. "|r]"

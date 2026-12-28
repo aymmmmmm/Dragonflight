@@ -539,7 +539,7 @@ DFUI:NewMod("Focus", 1, function()
         local lvl = UnitLevel(unit)
         ui.level:SetText((lvl and lvl > 0) and lvl or "")
         local _, classEng = UnitClass(unit)
-        local cc = classEng and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classEng]
+        local cc = DFUI:GetClassColor(classEng)
         if cc and UnitIsPlayer(unit) then
             ui.hpBar:SetFillColor(cc.r, cc.g, cc.b)
         else

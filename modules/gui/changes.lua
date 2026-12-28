@@ -82,6 +82,12 @@ local function needsFallback(id,choice)
         and DFUI.tempDB.SuperWoW.autoloot and not DFUI.tempDB.Loot.autoloot
 end
 
+-- 单独改过职业颜色后，重选当前预设用来恢复整套颜色。
+function S:RestoresScheme(id,value)
+    return id=="Colors.colorScheme" and value==DFUI:GetTempDB("Colors","colorScheme")
+        and DFUI.ColorSchemeEdited and DFUI.ColorSchemeEdited(value)
+end
+
 local function writeLoot(key,choice)
     local function set(m,k,value)
         if DFUI:GetTempDB(m,k)==value then return false end
@@ -104,6 +110,12 @@ local function writeLoot(key,choice)
 end
 
 function S:Write(m,k,v,silent)
+    if self:RestoresScheme(m.."."..k,v) then
+        DFUI.RestoreColorScheme(v)
+        for _,item in pairs(self.entries) do if item.m=="Colors" then self:Sync(item) end end
+        if self.OnEdit then self:OnEdit(m,k) end
+        return
+    end
     local mode=m=="Loot" and self.lootChoices[k] and type(v)=="string"
     local before=mode and lootValue(k) or DFUI:GetTempDB(m,k)
     if mode then
@@ -149,6 +161,7 @@ function S:Write(m,k,v,silent)
         if self.elements and ((m=="Auras" and (k=="buffBarMode" or k=="partyEnhanced")) or (m=="Colors" and k=="statusTextMode")
             or (m=="Raid" and (k=="combineGroups" or k=="partyMode" or k=="hideParty"))
             or (m=="Mini" and k=="noPartyPercent") or (m=="Bars" and k=="mainBarGrid")
+            or (m=="Chat" and k=="blizzardButtons")
             or (m=="Bags" and (k=="inventoryMode" or k=="hoverShow" or k=="rememberStock"))) then
             self.elements:RefreshDependencies()
         end
@@ -301,6 +314,7 @@ function S:ChoiceWarning(id,value)
         if value==bind[2] then return "仅在单人时自动确认拾取绑定，不受辅助总开关影响。" end
     end
     if id=="Chat.history" and not value then return warnings[id] end
+    if self:RestoresScheme(id,value) then return warnings[id] end
     if id=="Colors.colorScheme" then return "切换配色方案会替换当前档案的职业颜色" end
 end
 
@@ -319,7 +333,7 @@ function S:GuardChoice(m,k,value,fromSearch)
     local r=self.entries[id]
     if not r then return false end
     self:Sync(r)
-    if value==self:Values(r) and not needsFallback(id,value) then return true end
+    if value==self:Values(r) and not needsFallback(id,value) and not self:RestoresScheme(id,value) then return true end
     self:SizeResults()
     self.panel:Show()
     self:AskChange(r,warning,value)

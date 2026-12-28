@@ -616,7 +616,7 @@ end
 -- Guard user clicks only. Restoring, importing and macros keep their own policies.
 function W:GuardChoice(m,k,value,apply)
     local r=S.entries[m.."."..k]
-    if not r or not r.widget or (value==S:Values(r) and m~="Loot") then return false end
+    if not r or not r.widget or (value==S:Values(r) and m~="Loot" and not S:RestoresScheme(r.id,value)) then return false end
     local c=DFUI_PlatesCharacter
     if self.v2 and m=="Nameplates" and (k=="renderMode" or k=="enabled") and
         (self.draft or c and (c.pendingStyle or c.pendingScene)) then

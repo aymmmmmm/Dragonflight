@@ -19,10 +19,10 @@ DFUI:NewDefaults("Colors", {
     colorWarlock = {{0.53, 0.53, 0.93}, "colour", nil, nil, "职业颜色", 8, "术士", nil, nil},
     colorPaladin = {{0.96, 0.55, 0.73}, "colour", nil, nil, "职业颜色", 9, "圣骑士", nil, nil},
     -- 能量颜色
-    colorMana = {{0.2, 0.4, 1}, "colour", nil, nil, "能量颜色", 1, "法力", nil, nil},
-    colorRage = {{1, 0, 0}, "colour", nil, nil, "能量颜色", 2, "怒气", nil, nil},
-    colorFocus = {{1, 0.5, 0.25}, "colour", nil, nil, "能量颜色", 3, "集中", nil, nil},
-    colorEnergy = {{1, 1, 0}, "colour", nil, nil, "能量颜色", 4, "能量", nil, nil},
+    colorMana = {{0.2, 0.4, 1}, "colour", nil, nil, "能量颜色", 1, "法力", "小队、团队的资源条和资源球使用此颜色。玩家、目标、宠物、焦点和目标的目标框体的资源条不变。"},
+    colorRage = {{1, 0, 0}, "colour", nil, nil, "能量颜色", 2, "怒气", "小队、团队的资源条和资源球使用此颜色。玩家、目标、宠物、焦点和目标的目标框体的资源条不变。"},
+    colorFocus = {{1, 0.5, 0.25}, "colour", nil, nil, "能量颜色", 3, "集中", "小队、团队的资源条和资源球使用此颜色。玩家、目标、宠物、焦点和目标的目标框体的资源条不变。"},
+    colorEnergy = {{1, 1, 0}, "colour", nil, nil, "能量颜色", 4, "能量", "小队、团队的资源条和资源球使用此颜色。玩家、目标、宠物、焦点和目标的目标框体的资源条不变。"},
 })
 
 DFUI:NewMod("Colors", 1, function()
@@ -109,10 +109,7 @@ DFUI:NewMod("Colors", 1, function()
     -- NewCallbacks immediately replays saved values. Only a preset change
     -- should replace individual class colours.
     local appliedScheme = setup.colorScheme
-    callbacks.colorScheme = function(value)
-        local scheme = colorSchemes[value]
-        if not scheme or appliedScheme == value then return end
-        appliedScheme = value
+    local function applyScheme(scheme)
         for key, color in pairs(scheme) do
             DFUI:SetTempDBNoCallback("Colors", key, {unpack(color)})
             local className = keyToClass[key]
@@ -121,6 +118,26 @@ DFUI:NewMod("Colors", 1, function()
             end
         end
         NotifyColorChange()
+    end
+    callbacks.colorScheme = function(value)
+        local scheme = colorSchemes[value]
+        if not scheme or appliedScheme == value then return end
+        appliedScheme = value
+        applyScheme(scheme)
+    end
+
+    -- 回调会在登录和切换档案时重放，不能用来恢复颜色。
+    -- 玩家在设置里重选当前预设时，由设置界面调用这两个函数。
+    function DFUI.ColorSchemeEdited(name)
+        for key, color in pairs(colorSchemes[name] or {}) do
+            local current = DFUI:GetTempDB("Colors", key)
+            for i = 1, 3 do
+                if not current or math.abs(current[i] - color[i]) > .001 then return true end
+            end
+        end
+    end
+    function DFUI.RestoreColorScheme(name)
+        if colorSchemes[name] then applyScheme(colorSchemes[name]) end
     end
 
     -- 各职业颜色单独修改的回调
