@@ -78,8 +78,8 @@ DFUI:NewDefaults("Player", {
     playerDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", nil, nil},
     playerColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改玩家颜色", nil, nil},
     eliteBorder = {"standard", "dropdown", {"standard", "rare", "elite", "rare-elite", "boss", "dfui evolved", "dfui nebula"}, nil, "外观", 3, "更改玩家框架的材质", nil, nil},
-    frameScale = {1, "slider", {0.7, 1.3, 0.1}, nil, "外观", 4, "调整框架大小", nil, nil},
-    classPortrait = {false, "checkbox", nil, nil, "外观", 5, "启用2D职业头像图标", nil, nil},
+    frameScale = {1, "slider", {0.7, 1.3, 0.1}, nil, "外观", 4, "调整框架大小", "宠物框体一起缩放。", nil},
+    classPortrait = {false, "checkbox", nil, nil, "外观", 5, "启用2D职业头像图标", "「目标的目标」也使用职业图标。", nil},
     frameHide = {false, "checkbox", nil, nil, "外观", 6, "满血且非战斗时隐藏框架", nil, nil},
     textShow = {true, "checkbox", nil, nil, "文字", 7, "显示生命值和法力值文字", nil, nil},
     textMaxShow = {true, "checkbox", nil, "textShow", "文字", 8, "显示最大生命值和法力值文字", nil, nil},
@@ -100,8 +100,8 @@ DFUI:NewDefaults("Player", {
         "Continuum",
         "DieDieDie"
     }, nil, "文字", 12, "更改玩家框架使用的字体", nil, nil},
-    healthSize = {DFUI.Typography.unit.healthSize, "slider", {8, 20, 1}, "textShow", "文字", 13, "生命值文字字体大小", nil, nil},
-    manaSize = {DFUI.Typography.unit.manaSize, "slider", {8, 20, 1}, "textShow", "文字", 14, "法力值文字字体大小", nil, nil},
+    healthSize = {DFUI.Typography.unit.healthSize, "slider", {8, 20, 1}, "textShow", "文字", 13, "生命值文字字体大小", "文字放不下时自动缩小。百分比最大 11 号。", nil},
+    manaSize = {DFUI.Typography.unit.manaSize, "slider", {8, 20, 1}, "textShow", "文字", 14, "法力值文字字体大小", "资源条较矮，超过 12 号时按 12 号显示。", nil},
     nameSize = {DFUI.Typography.unit.nameSize, "slider", {6, 16, 1}, nil, "文字", 15, "名字文字字体大小", nil, nil},
     levelSize = {DFUI.Typography.unit.levelSize, "slider", {6, 16, 1}, nil, "文字", 16, "等级文字字体大小", nil, nil},
     classColor = {false, "checkbox", nil, nil, "生命值条", 17, "根据职业着色生命值条", nil, nil},
@@ -437,7 +437,7 @@ DFUI:NewMod("Player", 1, function()
         local r, g, b = playerColor[1] * (1 - intensity), playerColor[2] * (1 - intensity), playerColor[3] * (1 - intensity)
         local color = value and {r, g, b} or {1, 1, 1}
 
-        PlayerFrameTexture:SetVertexColor(color[1], color[2], color[3])
+        DFUI.Tweaks:TintMapTexture(PlayerFrameTexture, color[1], color[2], color[3])
         PlayerFrameBackground:SetVertexColor(color[1], color[2], color[3])
     end
 
@@ -445,7 +445,7 @@ DFUI:NewMod("Player", 1, function()
         local intensity = DFUI:GetTempDB("Player", "playerDarkMode")
         local r, g, b = value[1] * (1 - intensity), value[2] * (1 - intensity), value[3] * (1 - intensity)
 
-        PlayerFrameTexture:SetVertexColor(r, g, b)
+        DFUI.Tweaks:TintMapTexture(PlayerFrameTexture, r, g, b)
         PlayerFrameBackground:SetVertexColor(r, g, b)
     end
 
@@ -750,7 +750,7 @@ DFUI:NewMod("Player", 1, function()
     end
 
     callbacks.frameScale = function(value)
-        PlayerFrame:SetScale(value)
+        DFUI:ScaleFrame(PlayerFrame, value, PetFrame)
     end
 
     local function refreshLight()

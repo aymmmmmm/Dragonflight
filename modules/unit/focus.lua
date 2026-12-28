@@ -794,7 +794,7 @@ DFUI:NewMod("Focus", 1, function()
     local callbacks = {}
 
     callbacks.focusFrameScale = function(value)
-        focusFrame:SetScale(value)
+        DFUI:ScaleFrame(focusFrame, value)
     end
 
     callbacks.focusShowDebuffs = function(value)

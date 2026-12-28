@@ -1016,6 +1016,36 @@ do
     assert(not controls["Raid.sortBy"].isDisabled and controls["Raid.headers"].isDisabled)
     assert(d.headers==headers and d.sortBy==order)
     click("Raid.combineGroups",combine)
+    -- 原小队框被团队框体取代时，它的设置置灰并指向团队开关，恢复后可直接使用。
+    do
+        local names={"partyFrameScale","noPartyPercent","miniPartyTextMaxShow"}
+        local party,hide,percent=d.partyMode,d.hideParty,DFUI.tempDB.Mini.noPartyPercent
+        local function state(key,off,link)
+            local r=S.entries["Mini."..key]
+            local w=r.widget
+            local gray=w.isDisabled or w.slider and w.slider.isDisabled
+            assert((not not gray)==off,key.." disabled "..tostring(gray))
+            assert((not not S:ModeReason("Mini",key))==off and S:Prerequisite(r)==link,key)
+            assert(not off or DFUI.UIStrings[S:LocalReason(r)],key.." reason")
+        end
+        S:Write("Mini","noPartyPercent",true)
+        S:Write("Raid","hideParty",true) S:Write("Raid","partyMode",false)
+        for _,k in ipairs(names) do state(k,false) end
+        S:Write("Raid","partyMode",true)
+        for _,k in ipairs(names) do state(k,true,"Raid.partyMode") end
+        S:Write("Raid","hideParty",false)
+        for _,k in ipairs(names) do state(k,false) end
+        S:Write("Raid","partyMode",false)
+        S:Write("Mini","noPartyPercent",false)
+        state("miniPartyTextMaxShow",true,"Mini.noPartyPercent") state("noPartyPercent",false)
+        S:Write("Mini","noPartyPercent",percent)
+        S:Write("Raid","hideParty",hide) S:Write("Raid","partyMode",party)
+        for id,title in pairs({["Mini.enablePulse"]="小型框体的生命值或资源减少时闪一下",
+            ["Player.combatGlow"]="近战自动攻击时头像框闪红光",["PVPIcon.pvpDark"]="玩家和目标使用深色 PvP 图标",
+            ["Player.frameHide"]="非战斗时满血隐藏玩家框体（宠物框体一起隐藏）"}) do
+            assert(S.entries[id].title==title and S:Title(S.entries[id])==DFUI.L(title),id)
+        end
+    end
     log("PASS: raid sort controls and retained headers")
 end
 log("PASS search, navigation, compact layout and zero writes",reached)

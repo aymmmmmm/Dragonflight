@@ -1327,7 +1327,9 @@ function E:Options()
         if self.redo[1] then row("重做",function() E:Undo(true) end) end
         go("越界检查","limit") go("团队预览","raid") go("我的布局","library")
     elseif k=="grid" then
-        hint("网格与对齐","按住 Alt 自由移动。方向键微调时不会自动对齐。")
+        local usable=self.grid:IsShown() and self.snap
+        hint("网格与对齐",usable and "按住 Alt 自由移动。方向键微调时不会自动对齐。"
+            or "对齐网格需要先显示网格并开启贴附。")
         row(DFUI.L("显示网格").." · "..toggle(self.grid:IsShown()),function()
             E:SetGrid(not E.grid:IsShown())
         end)
@@ -1336,7 +1338,7 @@ function E:Options()
             E:RememberPreview("cell",E.cell) E:SetGrid(true)
         end,true)
         row(DFUI.L("贴附到界面元素上").." · "..toggle(self.snap),function() E:ToggleSnap() end)
-        row(DFUI.L("对齐网格").." · "..toggle(self.gridSnap),function() E.gridSnap=not E.gridSnap E:RememberPreview("gridSnap",E.gridSnap) E:Refresh() end)
+        row(DFUI.L("框体中心对齐网格").." · "..(self.gridSnap and not usable and DFUI.L("未生效") or toggle(self.gridSnap)),function() E.gridSnap=not E.gridSnap E:RememberPreview("gridSnap",E.gridSnap) E:Refresh() end)
         row(DFUI.L("对齐距离").." "..self.dist,function(d) E.dist=clamp(E.dist+d,1,12) E:RememberPreview("distance",E.dist) E:Refresh() end,true)
         go("返回更多工具","more")
     elseif k=="pins" then
@@ -4779,7 +4781,7 @@ function E:BuildManager()
     self.autoDock=true
     self.warnOverlap=true
     self.extraChecks={}
-    for i,spec in ipairs({{"autoDock","自动避让"},{"warnOverlap","提示框体重叠"},{"faint","淡化未选框体的蓝底"},{"light","降低主窗不透明度"}}) do
+    for i,spec in ipairs({{"autoDock","工具面板自动避开框体"},{"warnOverlap","提示框体重叠"},{"faint","淡化未选框体的蓝底"},{"light","降低主窗不透明度"}}) do
         local key=spec[1]
         local b=self:CheckBox(t,spec[2],20,160,225,function()
             E[key]=not E[key]

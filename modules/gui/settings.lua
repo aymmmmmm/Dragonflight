@@ -210,8 +210,8 @@ for _,unit in ipairs({"Player","Target"}) do
     tags[unit..".textColoringResource"]="按资源比例调整文字颜色"
 end
 local unitLabels={
-    eliteBorder="头像边框样式", frameScale="框架大小", classPortrait="使用职业图标作为头像",
-    frameHide="非战斗时满血隐藏框架", textShow="显示生命值和资源值", textMaxShow="显示最大值",
+    eliteBorder="头像边框样式", frameScale="框架大小", classPortrait="玩家、目标和小队使用职业图标头像",
+    frameHide="非战斗时满血隐藏玩家框体（宠物框体一起隐藏）", textShow="显示生命值和资源值", textMaxShow="显示最大值",
     textColoringHealth="按生命值比例为文字着色", textColoringResource="按资源比例为文字着色",
     frameFont="字体", healthSize="生命值字号", manaSize="资源值字号",
 }
@@ -1171,6 +1171,13 @@ local function auraReason(k)
     end
 end
 
+-- 小队由团队框体显示、原小队框隐藏时，原小队框的设置没有可见效果。
+local partyKeys={partyFrameScale=true,noPartyPercent=true,miniPartyTextMaxShow=true}
+local function raidShowsParty()
+    return DFUI:GetTempDB("Raid","enabled") and not DFUI:GetTempDB("Raid","collapsed")
+        and DFUI.Tweaks:LiveOption(51) and DFUI.Tweaks:LiveOption(59)
+end
+
 -- Only these modes make editing the underlying field meaningless.
 -- 第二个返回值是需要先修改的设置。返回 false 表示没有可跳转的设置。
 function S:ModeReason(m,k)
@@ -1189,6 +1196,10 @@ function S:ModeReason(m,k)
     if m=="Auras" and k~="buffBarMode" and string.find(k,"^buffBar")
         and DFUI:GetTempDB("Auras","buffBarMode")~="Buff Bar" then
         return "请先选择「独立增益栏」"
+    elseif m=="Mini" and partyKeys[k] and raidShowsParty() then
+        return "小队正在使用团队框体，请在「团队」中调整"
+    elseif m=="Mini" and k=="miniPartyTextMaxShow" and not DFUI:GetTempDB("Mini","noPartyPercent") then
+        return "请先勾选「隐藏队伍成员的生命值百分比」"
     elseif (m=="Player" or m=="Target") and (k=="textColoringHealth" or k=="textColoringResource")
         and DFUI.Tweaks:On(22)=="生命渐变与资源色" then
         return "请在「职业与资源颜色」中调整状态文字配色"
@@ -1330,6 +1341,8 @@ function S:Prerequisite(r)
     local _,link=self:ModeReason(r.m,r.k)
     if link~=nil then return link or nil end
     if r.m=="Auras" and self:ModeReason(r.m,r.k) then return "Auras.buffBarMode"
+    elseif r.m=="Mini" and partyKeys[r.k] and self:ModeReason(r.m,r.k) then
+        return raidShowsParty() and "Raid.partyMode" or "Mini.noPartyPercent"
     elseif r.field then
         if r.field.def.mod=="Cooldowns" and DFUI.Plates.active and not DFUI.Plates.active.config.useSharedTimers then return "full.dfui.useSharedTimers" end
         local parent,c=S:PlateParent(r)

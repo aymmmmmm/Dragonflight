@@ -2,10 +2,10 @@ DFUI:NewDefaults("Target", {
     enabled = {true},
     targetDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", nil, nil},
     targetColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改目标颜色", nil, nil},
-    frameScale = {1, "slider", {0.7, 1.3, 0.1}, nil, "外观", 3, "调整框架大小", nil, nil},
+    frameScale = {1, "slider", {0.7, 1.3, 0.1}, nil, "外观", 3, "调整框架大小", "「目标的目标」框体一起缩放。", nil},
     textShow = {true, "checkbox", nil, nil, "文字", 4, "显示生命值和法力值文字", nil, nil},
-    textMaxShow = {true, "checkbox", nil, "textShow", "文字", 5, "显示最大生命值和法力值文字", nil, nil},
-    noPercent = {true, "checkbox", nil, "textShow", "文字", 6, "仅显示当前数值，不显示百分比", nil, nil},
+    textMaxShow = {true, "checkbox", nil, "textShow", "文字", 5, "显示最大生命值和法力值文字", "只能取得生命值百分比的目标不显示最大生命值。", nil},
+    noPercent = {true, "checkbox", nil, "textShow", "文字", 6, "仅显示当前数值，不显示百分比", "只能取得生命值百分比的目标仍显示百分比。", nil},
     textColoringHealth = {false, "checkbox", nil, "textShow", "文字", 7, "根据生命值百分比着色文字", nil, nil},
     textColoringResource = {false, "checkbox", nil, "textShow", "文字", 8, "根据资源(法力/怒气/能量)百分比着色文字", nil, nil},
     frameFont = {"BigNoodleTitling", "dropdown", {
@@ -22,8 +22,8 @@ DFUI:NewDefaults("Target", {
         "Continuum",
         "DieDieDie"
     }, nil, "文字", 9, "更改目标框架使用的字体", nil, nil},
-    healthSize = {DFUI.Typography.unit.healthSize, "slider", {8, 20, 1}, "textShow", "文字", 10, "生命值文字字体大小", nil, nil},
-    manaSize = {DFUI.Typography.unit.manaSize, "slider", {8, 20, 1}, "textShow", "文字", 11, "法力值文字字体大小", nil, nil},
+    healthSize = {DFUI.Typography.unit.healthSize, "slider", {8, 20, 1}, "textShow", "文字", 10, "生命值文字字体大小", "文字放不下时自动缩小。百分比最大 11 号。", nil},
+    manaSize = {DFUI.Typography.unit.manaSize, "slider", {8, 20, 1}, "textShow", "文字", 11, "法力值文字字体大小", "资源条较矮，超过 12 号时按 12 号显示。", nil},
     nameSize = {DFUI.Typography.unit.nameSize, "slider", {6, 16, 1}, nil, "文字", 12, "目标名字文字字体大小", nil, nil},
     levelSize = {DFUI.Typography.unit.levelSize, "slider", {6, 16, 1}, nil, "文字", 13, "目标等级文字字体大小", nil, nil},
     colorReaction = {true, "checkbox", nil, nil, "生命值条", 14, "根据目标反应着色生命值条", nil, nil},
@@ -418,7 +418,7 @@ DFUI:NewMod("Target", 1, function()
         local r, g, b = targetColor[1] * (1 - intensity), targetColor[2] * (1 - intensity), targetColor[3] * (1 - intensity)
         local color = value and {r, g, b} or {1, 1, 1}
 
-        TargetFrameTexture:SetVertexColor(color[1], color[2], color[3])
+        DFUI.Tweaks:TintMapTexture(TargetFrameTexture, color[1], color[2], color[3])
         TargetFrameBackground:SetVertexColor(color[1], color[2], color[3])
     end
 
@@ -426,7 +426,7 @@ DFUI:NewMod("Target", 1, function()
         local intensity = DFUI:GetTempDB("Target", "targetDarkMode")
         local r, g, b = value[1] * (1 - intensity), value[2] * (1 - intensity), value[3] * (1 - intensity)
 
-        TargetFrameTexture:SetVertexColor(r, g, b)
+        DFUI.Tweaks:TintMapTexture(TargetFrameTexture, r, g, b)
         TargetFrameBackground:SetVertexColor(r, g, b)
     end
 
@@ -548,7 +548,7 @@ DFUI:NewMod("Target", 1, function()
     end
 
     callbacks.frameScale = function(value)
-        TargetFrame:SetScale(value)
+        DFUI:ScaleFrame(TargetFrame, value, TargetofTargetFrame)
     end
 
     -- event handler

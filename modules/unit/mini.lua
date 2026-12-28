@@ -22,9 +22,9 @@ DFUI:NewDefaults("Mini", {
     }, nil, "文字", 7, "更改所有小型框架使用的字体", nil, nil},
     noPetPercent = {true, "checkbox", nil, "miniTextShow", "宠物文字", 8, "隐藏宠物生命值和法力值百分比文字", nil, nil},
     miniPetTextMaxShow = {true, "checkbox", nil, "miniTextShow", "宠物文字", 9, "显示宠物最大生命值和法力值文字", nil, nil},
-    noTotPercent = {true, "checkbox", nil, "miniTextShow", "目标的目标文字", 10, "隐藏目标的目标生命值和法力值百分比文字", nil, nil},
-    miniTotTextMaxShow = {true, "checkbox", nil, "miniTextShow", "目标的目标文字", 11, "显示目标的目标最大生命值和法力值文字", nil, nil},
-    noPartyPercent = {true, "checkbox", nil, "miniTextShow", "队伍文字", 12, "隐藏队伍生命值和法力值百分比文字", nil, nil},
+    noTotPercent = {true, "checkbox", nil, "miniTextShow", "目标的目标文字", 10, "隐藏目标的目标生命值和法力值百分比文字", "只能取得生命值百分比的目标仍显示百分比。", nil},
+    miniTotTextMaxShow = {true, "checkbox", nil, "miniTextShow", "目标的目标文字", 11, "显示目标的目标最大生命值和法力值文字", "只能取得生命值百分比的目标不显示最大生命值。", nil},
+    noPartyPercent = {true, "checkbox", nil, "miniTextShow", "队伍文字", 12, "隐藏队伍生命值和法力值百分比文字", "取消勾选时只显示百分比，不显示生命值数字。", nil},
     miniPartyTextMaxShow = {true, "checkbox", nil, "miniTextShow", "队伍文字", 13, "显示队伍最大生命值和法力值文字", nil, nil},
     colorReaction = {true, "checkbox", nil, nil, "生命值条", 14, "根据目标的目标反应着色生命值条", nil, nil},
     colorClass = {false, "checkbox", nil, nil, "生命值条", 15, "根据职业着色目标的目标和队伍生命值条", nil, nil},
@@ -625,11 +625,11 @@ DFUI:NewMod("Mini", 1, function()
                     if reaction >= 5 then
                         -- friendly (5+) - green
                         Setup.totHealthBar:SetFillColor(0, 1, 0)
-                    elseif reaction == 4 then
-                        -- neutral (4) - yellow
+                    elseif reaction >= 3 then
+                        -- unfriendly and neutral (3-4) - yellow, same as the target frame
                         Setup.totHealthBar:SetFillColor(1, 1, 0)
-                    elseif reaction <= 3 then
-                        -- hostile (1-3) - red
+                    else
+                        -- hostile (1-2) - red
                         Setup.totHealthBar:SetFillColor(1, 0, 0)
                     end
                     return
@@ -721,7 +721,7 @@ DFUI:NewMod("Mini", 1, function()
         local r, g, b = miniColor[1] * (1 - intensity), miniColor[2] * (1 - intensity), miniColor[3] * (1 - intensity)
         local color = value and {r, g, b} or {1, 1, 1}
 
-        PetFrameTexture:SetVertexColor(color[1], color[2], color[3])
+        DFUI.Tweaks:TintMapTexture(PetFrameTexture, color[1], color[2], color[3])
         TargetofTargetTexture:SetVertexColor(color[1], color[2], color[3])
 
         for _,border in ipairs(Setup.partyCustomBorders) do
@@ -733,7 +733,7 @@ DFUI:NewMod("Mini", 1, function()
         local intensity = DFUI:GetTempDB("Mini", "miniDarkMode")
         local r, g, b = value[1] * (1 - intensity), value[2] * (1 - intensity), value[3] * (1 - intensity)
 
-        PetFrameTexture:SetVertexColor(r, g, b)
+        DFUI.Tweaks:TintMapTexture(PetFrameTexture, r, g, b)
         TargetofTargetTexture:SetVertexColor(r, g, b)
 
         for _,border in ipairs(Setup.partyCustomBorders) do
@@ -828,17 +828,17 @@ DFUI:NewMod("Mini", 1, function()
     end
 
     callbacks.petFrameScale = function(value)
-        PetFrame:SetScale(value)
+        DFUI:ScaleFrame(PetFrame, value)
     end
 
     callbacks.partyFrameScale = function(value)
         for i = 1, 4 do
-            _G['PartyMemberFrame' .. i]:SetScale(value)
+            DFUI:ScaleFrame(_G['PartyMemberFrame' .. i], value)
         end
     end
 
     callbacks.totFrameScale = function(value)
-        TargetofTargetFrame:SetScale(value)
+        DFUI:ScaleFrame(TargetofTargetFrame, value)
     end
 
     callbacks.cutoutColor = function(value)

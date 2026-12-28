@@ -1058,10 +1058,10 @@ DFUI:NewMod("Shield", 2, function()
             .. ((type(GetPlayerBuffID) == "function") and "|cff00ff00可用|r"
                 or "|cffffff00不可用 —— 其他玩家施加的护盾只能从增益提示中读取吸收量|r")
             .. "   施法者归属(UNIT_CASTEVENT)=" .. (UI.castOK and "可用" or "不可用"))
-        -- 玩家框架「满血且非战斗时隐藏框架」开着时, 恰好在"开怪前套盾"这个场景下
+        -- 「非战斗时满血隐藏玩家框体（宠物框体一起隐藏）」开着时, 恰好在"开怪前套盾"这个场景下
         -- 把整个框架连同护盾一起藏起来 —— 表现与"护盾没生效"完全一样, 必须点名
         if DFUI:GetTempDB("Player", "frameHide") then
-            out:AddMessage("  |cffffff00玩家框架「满血且非战斗时隐藏框架」已开启|r —— "
+            out:AddMessage("  |cffffff00「非战斗时满血隐藏玩家框体（宠物框体一起隐藏）」已开启|r —— "
                 .. "当前框架" .. (PlayerFrame and PlayerFrame:IsShown() and "显示中"
                     or "|cffff5555已隐藏, 护盾也跟着看不见|r"))
         end

@@ -407,6 +407,17 @@ do
     assert(E.choices[5]:IsShown())
     call(E.choices[5],"OnClick")
     E:Page("grid")
+    -- 网格未显示或贴附关闭时，对齐网格标为未生效。
+    do
+        local shown=E.grid:IsShown()
+        local text=function() return E.actions[4].btn.text:GetText() end
+        local prefix=DFUI.L("框体中心对齐网格").." · "
+        assert(E.snap and E.gridSnap)
+        E:SetGrid(false) E:Options() assert(text()==prefix..DFUI.L("未生效"),text())
+        assert(E.info:GetText()==DFUI.L("对齐网格需要先显示网格并开启贴附。"))
+        E:SetGrid(true) E:Options() assert(text()==prefix..DFUI.L("开"),text())
+        E:SetGrid(shown) E:Options()
+    end
     call(E.actions[2].inc,"OnClick") call(E.actions[3].btn,"OnClick")
     call(E.actions[4].btn,"OnClick") call(E.actions[5].inc,"OnClick")
     I:Close()
