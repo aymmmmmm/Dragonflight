@@ -86,7 +86,7 @@
 团队框架,更多设置 / 布局,成员尺寸与排列,资源条厚度,Raid.powerSize,-,-,否,审计期间新增,团队框架 / 更多设置 / 布局
 团队框架,更多设置 / 状态,生命、治疗与状态,治疗和复活预读（需启用治疗预读模块）,Raid.prediction,-,-,否,DFUI · 团队指示器,团队框架 / 更多设置 / 状态
 团队框架,更多设置 / 状态,生命、治疗与状态,治疗预读显示,Raid.healDisplay,Raid.prediction,-,否,审计期间新增,团队框架 / 更多设置 / 状态
-团队框架,更多设置 / 状态,生命、治疗与状态,生命低于此百分比时显示缺血量（0 关闭）,Raid.deficit,-,-,否,DFUI · 团队指示器,团队框架 / 更多设置 / 状态
+团队框架,更多设置 / 状态,生命、治疗与状态,生命低于此百分比时，用缺血量代替名字（0 关闭）,Raid.deficit,-,-,否,DFUI · 团队指示器,团队框架 / 更多设置 / 状态
 团队框架,更多设置 / 状态,生命、治疗与状态,法力低于此百分比时显示蓝色提示（0 关闭）,Raid.lowMana,-,-,否,DFUI · 团队指示器,团队框架 / 更多设置 / 状态
 团队框架,更多设置 / 状态,生命、治疗与状态,显示可驱散效果,Raid.dispel,-,-,否,DFUI · 团队指示器,团队框架 / 更多设置 / 状态
 团队框架,更多设置 / 状态,生命、治疗与状态,按职业显示重要增益,Raid.buffs,-,-,否,DFUI · 团队指示器,团队框架 / 更多设置 / 状态
@@ -406,7 +406,7 @@ SuperWoW,施法与聊天,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,
 单位框架,玩家光环,玩家光环,显示减益,Auras.playerDebuffs,-,-,是,玩家光环,单位框架 / 玩家光环
 单位框架,玩家光环,玩家光环,显示增益计时器,Auras.playerShowBuffTimer,Auras.playerBuffs,-,是,玩家光环,单位框架 / 玩家光环
 单位框架,玩家光环,玩家光环,显示减益计时器,Auras.playerShowDebuffTimer,Auras.playerDebuffs,-,是,玩家光环,单位框架 / 玩家光环
-单位框架,玩家光环,玩家光环,显示减益旋转动画,Auras.playerShowSpiral,-,-,是,玩家光环,单位框架 / 玩家光环
+单位框架,玩家光环,玩家光环,显示减益旋转动画,Auras.playerShowSpiral,Auras.playerShowDebuffTimer,-,是,玩家光环,单位框架 / 玩家光环
 单位框架,玩家光环,玩家光环,图标大小,Auras.playerAuraSize,-,-,是,玩家光环,单位框架 / 玩家光环
 单位框架,玩家光环,玩家光环,图标间距,Auras.playerAuraSpacing,-,-,是,玩家光环,单位框架 / 玩家光环
 单位框架,玩家光环,玩家光环,每行图标数,Auras.playerAurasPerRow,-,-,是,玩家光环,单位框架 / 玩家光环
@@ -419,7 +419,7 @@ SuperWoW,施法与聊天,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,
 单位框架,目标光环,目标光环,显示减益,Auras.targetDebuffs,-,-,是,目标光环,单位框架 / 目标光环
 单位框架,目标光环,目标光环,显示增益计时器,Auras.targetShowBuffTimer,Auras.targetBuffs,-,是,目标光环,单位框架 / 目标光环
 单位框架,目标光环,目标光环,显示减益计时器,Auras.targetShowDebuffTimer,Auras.targetDebuffs,-,是,目标光环,单位框架 / 目标光环
-单位框架,目标光环,目标光环,显示减益旋转动画,Auras.targetShowSpiral,-,-,是,目标光环,单位框架 / 目标光环
+单位框架,目标光环,目标光环,显示减益旋转动画,Auras.targetShowSpiral,Auras.targetShowDebuffTimer,-,是,目标光环,单位框架 / 目标光环
 单位框架,目标光环,目标光环,图标大小,Auras.targetAuraSize,-,-,是,目标光环,单位框架 / 目标光环
 单位框架,目标光环,目标光环,图标间距,Auras.targetAuraSpacing,-,-,是,目标光环,单位框架 / 目标光环
 单位框架,目标光环,目标光环,每行图标数,Auras.targetAurasPerRow,-,-,是,目标光环,单位框架 / 目标光环
@@ -433,7 +433,7 @@ SuperWoW,施法与聊天,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,
 单位框架,队伍光环,队伍光环,显示减益,Auras.partyDebuffs,-,-,是,队伍光环,单位框架 / 队伍光环
 单位框架,队伍光环,队伍光环,显示增益计时器,Auras.partyShowBuffTimer,Auras.partyBuffs,-,是,队伍光环,单位框架 / 队伍光环
 单位框架,队伍光环,队伍光环,显示减益计时器,Auras.partyShowDebuffTimer,Auras.partyDebuffs,-,是,队伍光环,单位框架 / 队伍光环
-单位框架,队伍光环,队伍光环,显示减益旋转动画,Auras.partyShowSpiral,-,-,是,队伍光环,单位框架 / 队伍光环
+单位框架,队伍光环,队伍光环,显示减益旋转动画,Auras.partyShowSpiral,Auras.partyShowDebuffTimer,-,是,队伍光环,单位框架 / 队伍光环
 单位框架,队伍光环,队伍光环,图标大小,Auras.partyAuraSize,-,-,是,队伍光环,单位框架 / 队伍光环
 单位框架,队伍光环,队伍光环,图标间距,Auras.partyAuraSpacing,-,-,是,队伍光环,单位框架 / 队伍光环
 单位框架,队伍光环,队伍光环,每行图标数,Auras.partyAurasPerRow,-,-,是,队伍光环,单位框架 / 队伍光环
@@ -446,7 +446,7 @@ SuperWoW,施法与聊天,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,
 单位框架,宠物光环,宠物光环,显示减益,Auras.petDebuffs,-,-,是,宠物光环,单位框架 / 宠物光环
 单位框架,宠物光环,宠物光环,显示增益计时器,Auras.petShowBuffTimer,Auras.petBuffs,-,是,宠物光环,单位框架 / 宠物光环
 单位框架,宠物光环,宠物光环,显示减益计时器,Auras.petShowDebuffTimer,Auras.petDebuffs,-,是,宠物光环,单位框架 / 宠物光环
-单位框架,宠物光环,宠物光环,显示减益旋转动画,Auras.petShowSpiral,-,-,是,宠物光环,单位框架 / 宠物光环
+单位框架,宠物光环,宠物光环,显示减益旋转动画,Auras.petShowSpiral,Auras.petShowDebuffTimer,-,是,宠物光环,单位框架 / 宠物光环
 单位框架,宠物光环,宠物光环,图标大小,Auras.petAuraSize,-,-,是,宠物光环,单位框架 / 宠物光环
 单位框架,宠物光环,宠物光环,图标间距,Auras.petAuraSpacing,-,-,是,宠物光环,单位框架 / 宠物光环
 单位框架,宠物光环,宠物光环,每行图标数,Auras.petAurasPerRow,-,-,是,宠物光环,单位框架 / 宠物光环
@@ -505,15 +505,15 @@ SuperWoW,施法与聊天,增强功能,增强聊天气泡,SuperWoW.chatBubbles,-,
 单位框架,护盾吸收,显示,溢出光柱宽度,Shield.shieldGlowWidth,Shield.shieldGlow,-,否,护盾吸收 - 显示,单位框架 / 护盾吸收 / 显示
 单位框架,护盾吸收,显示,溢出光柱水平偏移,Shield.shieldGlowOffset,Shield.shieldGlow,-,否,护盾吸收 - 显示,单位框架 / 护盾吸收 / 显示
 单位框架,护盾吸收,显示,护盾段不透明度,Shield.shieldAlpha,Shield.shieldShowBar,-,否,护盾吸收 - 显示,单位框架 / 护盾吸收 / 显示
-单位框架,护盾吸收,显示,护盾颜色,Shield.shieldTint,Shield.shieldShowBar,-,否,护盾吸收 - 显示,单位框架 / 护盾吸收 / 显示
+单位框架,护盾吸收,显示,护盾段底色,Shield.shieldTint,Shield.shieldShowBar,-,否,护盾吸收 - 显示,单位框架 / 护盾吸收 / 显示
 单位框架,护盾吸收,文字,在生命值文字后追加护盾总吸收量,Shield.shieldShowText,-,-,否,护盾吸收 - 文字,单位框架 / 护盾吸收 / 文字
 单位框架,护盾吸收,文字,护盾数字的格式,Shield.shieldTextFormat,Shield.shieldShowText,-,否,护盾吸收 - 文字,单位框架 / 护盾吸收 / 文字
 单位框架,护盾吸收,文字,护盾数字颜色,Shield.shieldTextColor,Shield.shieldShowText,-,否,护盾吸收 - 文字,单位框架 / 护盾吸收 / 文字
 单位框架,护盾吸收,文字,护盾值达到 1 万时缩写,Shield.shieldTextShort,Shield.shieldShowText,-,否,护盾吸收 - 文字,单位框架 / 护盾吸收 / 文字
-单位框架,护盾吸收,数值,按天赋等级修正护盾数值,Shield.shieldTalentFix,-,-,否,护盾吸收 - 数值,单位框架 / 护盾吸收 / 数值
+单位框架,护盾吸收,数值,记录新的护盾校准值,Shield.shieldTalentFix,-,-,否,护盾吸收 - 数值,单位框架 / 护盾吸收 / 数值
 单位框架,护盾吸收,数值,按实际吸收量自动校准,Shield.shieldAutoCalibrate,-,-,否,护盾吸收 - 数值,单位框架 / 护盾吸收 / 数值
 单位框架,护盾吸收,数值,追踪单属性防护结界（火焰/冰霜/暗影）,Shield.shieldTrackWards,-,-,否,护盾吸收 - 数值,单位框架 / 护盾吸收 / 数值
-单位框架,护盾吸收,数值,无法确定扣减量时在数字前加 ~ 标记,Shield.shieldUncertainMark,-,-,否,护盾吸收 - 数值,单位框架 / 护盾吸收 / 数值
+单位框架,护盾吸收,数值,扣减量不确定时在数字前显示 ~,Shield.shieldUncertainMark,-,-,否,护盾吸收 - 数值,单位框架 / 护盾吸收 / 数值
 单位框架,护盾吸收,行为,有护盾时关闭生命值损失动画,Shield.shieldSuppressCutout,-,-,否,护盾吸收 - 行为,单位框架 / 护盾吸收 / 行为
 单位框架,护盾吸收,行为,输出护盾调试日志,Shield.shieldDebug,-,-,否,护盾吸收 - 行为,单位框架 / 护盾吸收 / 行为
 经验/声望,经验条,经验条,显示经验条,Xprep.showXpBar,-,-,否,经验条,经验/声望 / 经验条

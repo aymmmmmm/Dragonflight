@@ -639,7 +639,43 @@ function R:ReadyCheck()
     end
 end
 
-function R:Layout()
+-- 记录决定格子外观和点击方式的全部设置。任何一项改变都要整组重新绑定。
+local function layoutStyle(p,db,root,party,compact,head)
+    local style={root=root,party=party,compact=compact,head=head,
+        dragon=p.dragon,clique=hasClique() and true or false,face=DFUI.Typography.face}
+    for key in pairs(DFUI.defaults.Raid) do style["db."..key]=db[key] end
+    return style
+end
+local function sameFields(a,b)
+    for key,value in pairs(a) do if b[key]~=value then return false end end
+    for key,value in pairs(b) do if a[key]~=value then return false end end
+    return true
+end
+-- 找出绑定、位置和显示状态都没有变的格子。点错人比丢一次点击严重，
+-- 所以无法确认是同一个人时一律不保留。
+local function steadyCells(self,p)
+    local keep,names={},{}
+    for _,c in ipairs(p.cells) do
+        local name=c.member.name
+        names[name]=(names[name] or 0)+1
+    end
+    for i,c in ipairs(p.cells) do
+        local b,m=self.cells[i],c.member
+        if m.unit and self.units[m.unit]==b and b.unit==m.unit and b.member==m.name and b:IsShown()
+            and b.role==m.role and b.cellX==c.x and b.cellY==c.y then
+            local guid=U:Guid(m.unit)
+            -- 没有 GUID 时，重名成员、宠物和名字尚未载入的成员可能已经换了人。
+            local certain=guid or c.group~=9 and names[m.name]==1 and self.membersByName[m.name]==b
+                and not b.sameName and m.name~=UNKNOWN and m.name~=UNKNOWNOBJECT
+            if certain and b.guid==guid then keep[b]=true end
+        end
+    end
+    return keep
+end
+
+-- roster 为真表示只收到名单通知，此时未变的格子保留按压、悬停和战斗反馈。
+-- 其他原因（设置、预览、编辑、进入世界）引起的重排整组清理后重新绑定。
+function R:Layout(roster)
     if not self.root then return end
     self.layoutPending=false
     local db=DFUI.tempDB.Raid
@@ -662,21 +698,39 @@ function R:Layout()
         self.grid:SetAllPoints(root)
         self.toggle:SetParent(root)
     end
+    local compact,head=N:Own(58) and db.compact,N:Own(52) and db.headers
+    local function plan()
+        if db.dragon then self:DragonReady() end
+        local p=self:Plan(db,self:Roster(),compact,head,party)
+        return p,layoutStyle(p,db,root,party,compact,head)
+    end
+    -- 上一次重排完整结束后才有 style，中途出错的格子不能保留。
+    local previous,p,style=self.style
+    self.style=nil
+    local keep={}
+    if roster and previous and self.active and not self.preview and not self.editorMuted then
+        local ok,newPlan,newStyle=pcall(plan)
+        if ok then
+            p,style=newPlan,newStyle
+            if sameFields(previous,style) then keep=steadyCells(self,p) end
+        end
+    end
     closeMenu(self)
     self.units,self.dirty,self.pending,self.membersByName={},{},{},{}
     for _,b in ipairs(self.cells) do
-        clearHover(b)
-        self:Clear(b)
-        b.low:Hide() b.combat:Hide()
-        b.unit,b.member,b.guid,b.rangeState=nil,nil,nil,nil
-        b.lastLabel,b.targeted,b.sameName=nil,nil,nil
-        b:Hide()
+        if not keep[b] then
+            clearHover(b)
+            self:Clear(b)
+            b.low:Hide() b.combat:Hide()
+            b.unit,b.member,b.guid,b.rangeState=nil,nil,nil,nil
+            b.lastLabel,b.targeted,b.sameName=nil,nil,nil
+            b:Hide()
+        end
     end
-    local compact=N:Own(58) and db.compact
-    if db.dragon then self:DragonReady() end
-    local p=self:Plan(db,self:Roster(),compact,N:Own(52) and db.headers,party)
+    if not p then p,style=plan() end
     local w,h=p.w,p.h
-    self.watch=self:CompileRules(db,p.aura)
+    -- 有保留的格子说明设置没有变，继续使用原来的追踪规则。
+    if not next(keep) then self.watch=self:CompileRules(db,p.aura) end
     local previousScale=root:GetScale()
     root:SetScale(db.scale)
     if root==self.partyRoot or previousScale~=db.scale then
@@ -697,31 +751,35 @@ function R:Layout()
     end
     for i,c in ipairs(p.cells) do
         local b,m=self.cells[i],c.member
-        local suffix=db.clickOnDown and "Down" or "Up"
-        if hasClique() then
-            b:RegisterForClicks("LeftButton"..suffix,"RightButton"..suffix,"MiddleButton"..suffix,"Button4"..suffix,"Button5"..suffix)
-        else b:RegisterForClicks("LeftButton"..suffix,"RightButton"..suffix) end
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT",root,"TOPLEFT",c.x,-c.y)
-        b:SetWidth(w) b:SetHeight(h)
-        self:Skin(b,p,m.role)
-        self:ArrangeIndicators(b,0,0)
-        b.hp:ClearAllPoints()
-        b.hp:SetPoint("TOPLEFT",b,"TOPLEFT",p.hx,-p.hy)
-        b.hp:SetWidth(p.hw) b.hp:SetHeight(p.hp)
-        b.hp:SetFillDirection(db.vertical and "BOTTOM_TO_TOP" or "LEFT_TO_RIGHT")
-        if p.power then
-            b.mp:ClearAllPoints()
-            b.mp:SetPoint("TOPLEFT",b,"TOPLEFT",p.mx,-p.my)
-            b.mp:SetWidth(p.mw) b.mp:SetHeight(p.mh)
-            b.mp:SetFillDirection(p.mpVertical and "BOTTOM_TO_TOP" or "LEFT_TO_RIGHT")
-            b.mp:Show()
-        else b.mp:Hide() end
-        b.unit,b.member=m.unit,m.name
-        b:EnableMouse(not self.preview)
-        b:SetAlpha(1)
+        if keep[b] then b.layout,b.auraCache=p,nil
+        else
+            local suffix=db.clickOnDown and "Down" or "Up"
+            if hasClique() then
+                b:RegisterForClicks("LeftButton"..suffix,"RightButton"..suffix,"MiddleButton"..suffix,"Button4"..suffix,"Button5"..suffix)
+            else b:RegisterForClicks("LeftButton"..suffix,"RightButton"..suffix) end
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT",root,"TOPLEFT",c.x,-c.y)
+            b:SetWidth(w) b:SetHeight(h)
+            self:Skin(b,p,m.role)
+            self:ArrangeIndicators(b,0,0)
+            b.hp:ClearAllPoints()
+            b.hp:SetPoint("TOPLEFT",b,"TOPLEFT",p.hx,-p.hy)
+            b.hp:SetWidth(p.hw) b.hp:SetHeight(p.hp)
+            b.hp:SetFillDirection(db.vertical and "BOTTOM_TO_TOP" or "LEFT_TO_RIGHT")
+            if p.power then
+                b.mp:ClearAllPoints()
+                b.mp:SetPoint("TOPLEFT",b,"TOPLEFT",p.mx,-p.my)
+                b.mp:SetWidth(p.mw) b.mp:SetHeight(p.mh)
+                b.mp:SetFillDirection(p.mpVertical and "BOTTOM_TO_TOP" or "LEFT_TO_RIGHT")
+                b.mp:Show()
+            else b.mp:Hide() end
+            b.unit,b.member=m.unit,m.name
+            b.guid=m.unit and U:Guid(m.unit)
+            b.cellX,b.cellY=c.x,c.y
+            b:EnableMouse(not self.preview)
+            b:SetAlpha(1)
+        end
         if m.unit then
-            b.guid=U:Guid(m.unit)
             self.units[m.unit]=b
             if m.name then
                 b.sameName=self.membersByName[m.name]
@@ -733,9 +791,11 @@ function R:Layout()
             DFUI.Typography.RaidName(b.label,m.name,nil,b.label:GetWidth())
             b.mp.max=100 b.mp:SetValue(60,true)
         end
-        b.hp:Update()
-        b.mp:Update()
-        b:Show()
+        if not keep[b] then
+            b.hp:Update()
+            b.mp:Update()
+            b:Show()
+        end
     end
     local count=table.getn(p.cells)
     self.active=count>0 and (self.preview or not db.collapsed)
@@ -752,6 +812,7 @@ function R:Layout()
         if self.readyUntil then self:ReadyCheck() end
     end
     self:Party()
+    self.style=style
 end
 
 DFUI:NewMod("Raid",1,function()
@@ -806,6 +867,8 @@ DFUI:NewMod("Raid",1,function()
         end
         R.layoutPending=true
         local function request() R.layoutPending=true end
+        -- 已经要求整组重排时，名单通知不能把它降级。
+        local function rosterChanged() R.layoutPending=R.layoutPending or "roster" end
         R.RequestLayout=request
         DFUI.ShowRaidPreview=function(count)
             if count~=10 and count~=20 and count~=25 then count=40 end
@@ -858,7 +921,7 @@ DFUI:NewMod("Raid",1,function()
             if event=="PARTY_LEADER_CHANGED" or event=="PARTY_LOOT_METHOD_CHANGED" or event=="UNIT_PET"
                 or event=="RAID_ROSTER_UPDATE" or event=="PARTY_MEMBERS_CHANGED" or event=="PLAYER_ENTERING_WORLD"
                 or (event=="UNIT_NAME_UPDATE" and arg1 and (arg1=="pet" or string.find(arg1,"^raid") or string.find(arg1,"^party"))) then
-                request()
+                if event=="PLAYER_ENTERING_WORLD" then request() else rosterChanged() end
                 return
             end
             if R.preview or not R.active then return end
@@ -915,7 +978,7 @@ DFUI:NewMod("Raid",1,function()
         driver:SetScript("OnUpdate",function()
             local rebuilt=R.layoutPending
             if rebuilt then
-                R:Layout()
+                R:Layout(rebuilt=="roster")
                 local i=DFUI.Interaction
                 if i and i.editor and i.mode==i.editor and i.editor.items and i.editor.RosterChanged then i.editor:RosterChanged() end
             end

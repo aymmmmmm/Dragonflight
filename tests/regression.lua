@@ -32,13 +32,13 @@ do
             if name=="bad" then error("startup fixture") end
         end}
     end
-    add("a",1,1023)
+    add("a",1,8191)
     add("b",2,1)
-    add("off",3,1024)
-    add("c",4,1023)
+    add("off",3,8192)
+    add("c",4,8191)
     add("bad",5,1)
     add("auto",6,-1500)
-    add("d",7,1024)
+    add("d",7,8192)
     add("e",8,12)
     setfenv(run,env)
     local ok,err=pcall(run,boot)
@@ -46,7 +46,7 @@ do
     assert(ok,err)
     assert(table.concat(trace,",")=="a,b,gc,c,bad,gc,auto,d,gc,e,gc")
     assert(errors==1 and not boot.performance.bad and not boot.performance.off)
-    assert(boot.performance.auto.memory==0 and boot.performance.d.memory==1024 and boot.performance.e.memory==12)
+    assert(boot.performance.auto.memory==0 and boot.performance.d.memory==8192 and boot.performance.e.memory==12)
     log("PASS: startup GC threshold, refreshed baseline, automatic collection, module failures and final cleanup")
 end
 local N,db=DFUI.Tweaks,DFUI.tempDB
@@ -87,6 +87,11 @@ assert(DFUI:GetClassColor("SHAMAN").b==.87 and not RAID_CLASS_COLORS.SHAMAN)
 set("Colors","colorShaman",{.11,.22,.33})
 DFUI:TriggerCallback("Colors_colorScheme_changed","TBC")
 assert(DFUI:GetClassColor("SHAMAN").r==.11)
+-- 重选当前预设时恢复单独改过的颜色，重放回调不受影响。
+assert(DFUI.ColorSchemeEdited("TBC"))
+DFUI.RestoreColorScheme("TBC")
+assert(DFUI:GetClassColor("SHAMAN").b==.87 and db.Colors.colorShaman[3]==.87 and not DFUI.ColorSchemeEdited("TBC"))
+set("Colors","colorShaman",{.11,.22,.33})
 
 do
     PlayerFrameTexture=track(CreateFrame())
@@ -1968,7 +1973,13 @@ do
     calls=0
     for i=1,8 do fire(driver,"RAID_ROSTER_UPDATE") end
     tick(driver)
-    assert(calls==40 and labels==40 and not next(R.pending))
+    -- 名单没变时仍刷新每个成员的状态，但不重写同样的名字。
+    assert(calls==40 and labels==0 and not next(R.pending),"stable roster calls "..calls.." labels "..labels)
+    for unit,cell in pairs(R.units) do assert(R:Valid(cell) and cell.lastLabel and cell.label:GetText()~="",unit) end
+    calls=0
+    R.RequestLayout()
+    tick(driver)
+    assert(calls==40 and labels==40 and not next(R.pending),"requested layout did not rebind")
     R.Update,DFUI.Typography.RaidName,UnitHealth=update,rename,health
     log("PASS: immediate raid health, death, resurrection, resources, label reuse, targeting and roster invalidation")
     do
@@ -2007,6 +2018,11 @@ do
     -- real named tooltip here so both startup orders exercise the same scan.
     DFUI_Libs.libtipscan.GetScanner=function(self,name)
         if name=="libdebuff" then return scan(self,name) end
+        if name=="aura_timer" then
+            local id
+            return {SetPlayerBuff=function(_,i) id=i end,SetUnitBuff=noop,
+                GetLine=function() if id then return "buff"..id end end}
+        end
         return {SetPlayerBuff=noop,SetUnitBuff=noop,GetLine=noop}
     end
     do

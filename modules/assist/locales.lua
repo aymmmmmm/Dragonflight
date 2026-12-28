@@ -91,13 +91,13 @@ local enUS = {
 
     -- links
     ["linkItemEnUS"]  = "Alt-Click Item -> English",
-    ["linkItemEnUSDesc"]= "Alt+Left-click an item (gear/bag/vendor/loot/chat) to insert its English-name link into chat.",
+    ["linkItemEnUSDesc"]= "Open the chat box, then Alt+Left-click an item (gear/bag/vendor/loot/chat) to insert its English-name link. Requires the !Libs item database.",
     ["linkPfQuest"]   = "Ctrl-Click Quest -> English",
     ["linkPfQuestDesc"]= "Ctrl+click a quest in the quest log to insert its English-name link into chat. Requires pfQuest.",
 
     -- guild broadcast
     ["guildCombatAlert"]    = "Guild Combat Broadcast",
-    ["guildCombatAlertDesc"]= "Auto-post meme-style alerts to guild chat at 20%/10% HP, on death, and after surviving a dangerous fight. Works for any character.",
+    ["guildCombatAlertDesc"]= "Auto-post meme-style alerts to guild chat at 20%/10% HP, on death, and when combat ends above 80% HP after dropping to 20%. Works for any character.",
     ["guildSimMode"]        = "Simulation Mode (preview only)",
     ["guildSimModeDesc"]    = "Simulation keeps live combat alerts local. /dfgb always previews locally.",
 
@@ -210,13 +210,13 @@ local zhCN = {
 
     -- links
     ["linkItemEnUS"]  = "插入英文物品链接",
-    ["linkItemEnUSDesc"]= "按住 Alt 并左键点击物品，在聊天输入框中插入英文物品链接。适用于装备、背包、商人、拾取和聊天窗口。",
+    ["linkItemEnUSDesc"]= "先打开聊天输入框，再按住 Alt 并左键点击物品，插入英文物品链接。适用于装备、背包、商人、拾取和聊天窗口。需要 !Libs 的英文物品库。",
     ["linkPfQuest"]   = "插入英文任务链接",
     ["linkPfQuestDesc"]= "在任务日志中按住 Ctrl 点击任务，在聊天输入框中插入英文任务链接。需要 pfQuest。",
 
     -- 公会播报
     ["guildCombatAlert"]    = "公会战斗播报",
-    ["guildCombatAlertDesc"]= "生命值降至 20% 或 10%、阵亡或脱险时，自动向公会频道发送幽默战报。",
+    ["guildCombatAlertDesc"]= "生命值降至 20% 或 10%、阵亡时，自动向公会频道发送幽默战报。曾降至 20% 且脱战时高于 80%，会播报脱险。",
     ["guildSimMode"]        = "模拟模式（仅自己可见）",
     ["guildSimModeDesc"]    = "开启后，实际战斗播报也仅自己可见。/dfgb 测试始终只在本地显示。",
 

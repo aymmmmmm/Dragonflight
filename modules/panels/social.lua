@@ -917,7 +917,14 @@ DFUI:NewMod("Social", 5, function()
         local question=action=="remove" and DFUI.L("删除好友") or action=="allow" and DFUI.L("解除屏蔽") or DFUI.L("屏蔽玩家")
         StaticPopup_Show("DFUI_SOCIAL_CONFIRM",question.."「"..name.."」？",nil,{name=name,action=action})
     end
-    local function playerMenu(name, online, friend)
+    local function leaveGuild()
+        StaticPopup_Show("CONFIRM_GUILD_LEAVE",GetGuildInfo("player"))
+    end
+    local function promoteLeader(name)
+        local dialog=StaticPopup_Show("CONFIRM_GUILD_PROMOTE",name)
+        if dialog then dialog.data=name end
+    end
+    local function playerMenu(name, online, friend, guild)
         if not name then return end
         hideDropDown()
         FriendsDropDown.displayMode = "MENU"
@@ -926,8 +933,18 @@ DFUI:NewMod("Social", 5, function()
                 UIDropDownMenu_AddButton({ text=text, notCheckable=1, disabled=disabled and 1 or nil,
                     func=function() if fn and not disabled then fn(name) end end })
             end
+            -- 公会页沿用原生名单菜单的规则：自己只能离开公会，会长可以把职位转给他人。
+            if guild and name==UnitName("player") then
+                action(GUILD_LEAVE, leaveGuild)
+                action(CANCEL or DFUI.L("取消"))
+                return
+            end
             action(WHISPER or DFUI.L("悄悄话"), ChatFrame_SendTell, not online)
             action(PARTY_INVITE or DFUI.L("邀请加入队伍"), invite, not online)
+            if guild then
+                action(TARGET, function(n) TargetByName(n,1) end, not online)
+                if IsGuildLeader and IsGuildLeader() then action(GUILD_PROMOTE, promoteLeader) end
+            end
             if not friend then action(ADD_FRIEND or DFUI.L("添加好友"), AddFriend) end
             action(IGNORE_PLAYER or DFUI.L("屏蔽玩家"), function(n) confirm("ignore",n) end)
             if friend then action(REMOVE_FRIEND or DFUI.L("移除好友"), function(n) confirm("remove",n) end) end
@@ -1979,7 +1996,7 @@ DFUI:NewMod("Social", 5, function()
                 local name, _, _, _, _, _, _, _, online = GetGuildRosterInfo(row.guildIdx)
                 if name ~= row.name then return end
                 -- Keep native detail actions bound to the member opened with the left button.
-                playerMenu(name, online)
+                playerMenu(name, online, nil, true)
             end
             local guildOffset = 0
             local guildSearchText = ""

@@ -27,7 +27,13 @@ local slots={DFUIRollFrame1,DFUIRollFrame2,DFUIRollFrame3,DFUIRollFrame4}
 local one=slots[1]
 local group=one.lastAnchor
 local anchor=DFUI.rollAnchor
-local function start(id) GroupLootFrame_OpenNewFrame(id,60000) end
+local clock=100
+function GetTime() return clock end
+-- 同一格 0.5 秒内换成新物品时会忽略点击，各次投骰之间隔开 1 秒。
+local function start(id)
+    clock=clock+1
+    GroupLootFrame_OpenNewFrame(id,60000)
+end
 local function check(i,id)
     local row=slots[i]
     assert(row.rollID==id and row:IsShown()==(id~=nil))
@@ -80,7 +86,7 @@ for i=1,43 do
     assert(need.diceIndex==i or need.diceIndex==i-1)
 end
 call(one.timer,"OnUpdate",.01)
-assert(need.diceIndex==43 and need.dice.uv[1]==174/512 and need.dice.uv[3]==592/1024)
+assert(need.diceIndex==43 and need.dice.uv[1]==181/512 and need.dice.uv[3]==381/512)
 call(one.timer,"OnUpdate",.05)
 assert(not need.dice:IsShown() and need.normal.alpha==1 and one:IsShown())
 call(one.passBtn,"OnClick")

@@ -24,6 +24,19 @@ DFUI:NewDefaults("Frames", {
 })
 
 DFUI:NewMod("Frames", 2, function()
+    -- Turtle 的头像菜单按左上角锚点解锁和重置位置，与本模块保存的锚点冲突，由布局编辑代替。
+    -- 本模块关闭并重载后不再挂接，菜单项恢复。其他客户端没有这两项，不受影响。
+    hooksecurefunc("UnitPopup_HideButtons", function()
+        local dropdown = UIDROPDOWNMENU_INIT_MENU and _G[UIDROPDOWNMENU_INIT_MENU]
+        local menu = dropdown and dropdown.which and UnitPopupMenus and UnitPopupMenus[dropdown.which]
+        local shown = UnitPopupShown and UnitPopupShown[UIDROPDOWNMENU_MENU_LEVEL]
+        if type(shown) ~= "table" then shown = UnitPopupShown end
+        if not menu or not shown then return end
+        for index, value in ipairs(menu) do
+            if value == "MOVE" or value == "MOVE_RESET" then shown[index] = 0 end
+        end
+    end, true)
+
     local f = CreateFrame("Frame")
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:SetScript("OnEvent", function()
@@ -41,7 +54,7 @@ DFUI:NewMod("Frames", 2, function()
             add(PlayerFrame,"玩家框体") add(TargetFrame,"目标框体") add(TargetofTargetFrame,"目标的目标")
             for i=1,4 do add(_G["PartyMemberFrame"..i],"小队成员 "..i) end
             add(DFUI.mainBar,"主动作条") add(MultiBarBottomLeft,"左下动作条") add(MultiBarBottomRight,"右下动作条")
-            add(MultiBarLeft,"左侧动作条") add(MultiBarRight,"右侧动作条")
+            add(MultiBarLeft,"右侧动作条 2") add(MultiBarRight,"右侧动作条")
             add(PetFrame,"宠物框体") add(DFUI.newPetBar,"宠物条") add(DFUI.newShapeshiftBar,"姿态条")
             add(DFUI.xpBar,"经验条") add(DFUI.repBar,"声望条") add(DFUI.castbar,"施法条")
             add(MainMenuBarBackpackButton,"背包栏") add(DFUI.microMenuContainer,"微型菜单")
@@ -117,7 +130,7 @@ DFUI:NewMod("Frames", 2, function()
             if type(log) ~= "table" then log = {}; DFUI_CUR_PROFILE.__poslog = log end
             table.insert(log, string.format("%s %s gt=%.1f sw=%.1f sh=%.1f l=%.2f t=%.2f | %s",
                 tag, name, GetTime(), UIParent:GetWidth(), UIParent:GetHeight(),
-                l or -1, t or -1, debugstack(3, 5, 0) or "?"))
+                l or -1, t or -1, debugstack and debugstack(3, 5, 0) or "?"))
             while table.getn(log) > 15 do table.remove(log, 1) end
         end
 
@@ -1314,7 +1327,9 @@ function E:Options()
         if self.redo[1] then row("重做",function() E:Undo(true) end) end
         go("越界检查","limit") go("团队预览","raid") go("我的布局","library")
     elseif k=="grid" then
-        hint("网格与对齐","按住 Alt 自由移动。方向键微调时不会自动对齐。")
+        local usable=self.grid:IsShown() and self.snap
+        hint("网格与对齐",usable and "按住 Alt 自由移动。方向键微调时不会自动对齐。"
+            or "对齐网格需要先显示网格并开启贴附。")
         row(DFUI.L("显示网格").." · "..toggle(self.grid:IsShown()),function()
             E:SetGrid(not E.grid:IsShown())
         end)
@@ -1323,7 +1338,7 @@ function E:Options()
             E:RememberPreview("cell",E.cell) E:SetGrid(true)
         end,true)
         row(DFUI.L("贴附到界面元素上").." · "..toggle(self.snap),function() E:ToggleSnap() end)
-        row(DFUI.L("对齐网格").." · "..toggle(self.gridSnap),function() E.gridSnap=not E.gridSnap E:RememberPreview("gridSnap",E.gridSnap) E:Refresh() end)
+        row(DFUI.L("框体中心对齐网格").." · "..(self.gridSnap and not usable and DFUI.L("未生效") or toggle(self.gridSnap)),function() E.gridSnap=not E.gridSnap E:RememberPreview("gridSnap",E.gridSnap) E:Refresh() end)
         row(DFUI.L("对齐距离").." "..self.dist,function(d) E.dist=clamp(E.dist+d,1,12) E:RememberPreview("distance",E.dist) E:Refresh() end,true)
         go("返回更多工具","more")
     elseif k=="pins" then
@@ -4766,7 +4781,7 @@ function E:BuildManager()
     self.autoDock=true
     self.warnOverlap=true
     self.extraChecks={}
-    for i,spec in ipairs({{"autoDock","自动避让"},{"warnOverlap","提示框体重叠"},{"faint","淡化未选框体的蓝底"},{"light","降低主窗不透明度"}}) do
+    for i,spec in ipairs({{"autoDock","工具面板自动避开框体"},{"warnOverlap","提示框体重叠"},{"faint","淡化未选框体的蓝底"},{"light","降低主窗不透明度"}}) do
         local key=spec[1]
         local b=self:CheckBox(t,spec[2],20,160,225,function()
             E[key]=not E[key]

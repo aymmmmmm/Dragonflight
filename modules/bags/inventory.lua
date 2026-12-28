@@ -7,7 +7,7 @@ DFUI:NewDefaults("Bags", {
     inventoryMode={"组合","dropdown",{"组合","分类","独立"},nil,"物品窗口",11,"背包布局（Bagshui 启用时由其接管）"},
     mergeBank={true,"checkbox",nil,nil,"物品窗口",12,"在银行显示合并窗口"},
     markNew={true,"checkbox",nil,nil,"物品窗口",13,"标记数量增加的物品"},
-    rememberStock={true,"checkbox",nil,nil,"物品窗口",14,"保存各角色的背包与银行快照"},
+    rememberStock={true,"checkbox",nil,nil,"物品窗口",14,"保存各角色的背包与银行快照","取消勾选会清除当前角色已记录的背包与银行物品。"},
     inventoryScale={1,"slider",{0.6,1.3,0.05},nil,"物品窗口",15,"物品窗口缩放"},
 })
 function I:External()

@@ -459,5 +459,45 @@ case("7 恢复备份的确认文字写明备份时间",function()
     equal(reloads,1,"再次点击后重载")
 end)
 
+case("头像右键菜单不提供与布局冲突的解锁和重置位置",function()
+    local old={UnitPopupMenus,UnitPopupShown,UnitPopup_HideButtons,UIDROPDOWNMENU_INIT_MENU,UIDROPDOWNMENU_MENU_LEVEL}
+    local function native()
+        local menu=UnitPopupMenus[_G[UIDROPDOWNMENU_INIT_MENU].which]
+        for i=1,table.getn(menu) do UnitPopupShown[UIDROPDOWNMENU_MENU_LEVEL][i]=1 end
+    end
+    UIDROPDOWNMENU_MENU_LEVEL=1
+    local function shown(which)
+        UnitPopupShown={{},{},{}}
+        PlayerFrameDropDown={which=which}
+        UIDROPDOWNMENU_INIT_MENU="PlayerFrameDropDown"
+        UnitPopup_HideButtons()
+        local out=""
+        for i,v in ipairs(UnitPopupMenus[which]) do if UnitPopupShown[1][i]==1 then out=out..v.." " end end
+        return out
+    end
+    local ok,err=pcall(function()
+        -- 其他客户端没有这个函数或菜单项
+        UnitPopup_HideButtons=nil
+        run("Frames")
+        assert(UnitPopup_HideButtons==nil)
+        UnitPopupMenus={SELF={"LEAVE","XP","MOVE","MOVE_RESET","CANCEL"},PLAYER={"TRADE","MOVE","MOVE_RESET","CANCEL"},PET={"PET_RENAME","CANCEL"}}
+        UnitPopup_HideButtons=native
+        equal(shown("SELF"),"LEAVE XP MOVE MOVE_RESET CANCEL ","模块未启用时的菜单")
+        run("Frames")
+        equal(shown("SELF"),"LEAVE XP CANCEL ","玩家菜单")
+        equal(shown("PLAYER"),"TRADE CANCEL ","目标菜单")
+        equal(shown("PET"),"PET_RENAME CANCEL ","没有移动项的菜单")
+        PlayerFrameDropDown.which=nil
+        UnitPopup_HideButtons=function() end
+        run("Frames")
+        UnitPopup_HideButtons()
+        UIDROPDOWNMENU_INIT_MENU=nil
+        UnitPopup_HideButtons()
+    end)
+    UnitPopupMenus,UnitPopupShown,UnitPopup_HideButtons,UIDROPDOWNMENU_INIT_MENU,UIDROPDOWNMENU_MENU_LEVEL=unpack(old,1,5)
+    PlayerFrameDropDown=nil
+    if not ok then error(err,0) end
+end)
+
 log(string.format("fix2_core: %d/%d",total-table.getn(failed),total))
 if failed[1] then error("失败："..table.concat(failed,"；"),0) end

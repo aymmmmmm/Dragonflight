@@ -17,7 +17,8 @@ local function lookup(name)
     if not name or not prices then return end
     -- 1.12 sometimes exposes only the name in a mail or auction tooltip.
     -- Build the cache on demand, never resolve ambiguous matches by guessing.
-    if not indexed or (not nameIndex[name] and GetTime()-indexed>20) then
+    -- 客户端稍后才可能缓存物品。所有未命中共享 60 秒冷却，重名仍保持不可解析。
+    if not indexed or (nameIndex[name]==nil and GetTime()-indexed>=60) then
         nameIndex={}
         for id in pairs(prices) do
             local title=GetItemInfo(id)
@@ -28,6 +29,21 @@ local function lookup(name)
         indexed=GetTime()
     end
     if nameIndex[name] then return "item:"..nameIndex[name] end
+end
+-- 拍卖出售格和待寄附件的物品仍锁定在背包里。同名物品的链接不同时不猜测，改查名称索引。
+local function carried(name)
+    if not name or not prices then return end
+    local found
+    for bag=0,4 do
+        for slot=1,GetContainerNumSlots(bag) or 0 do
+            local link=GetContainerItemLink(bag,slot)
+            if link and link~=found and string.find(link,"["..name.."]",1,true) then
+                if found then return lookup(name) end
+                found=link
+            end
+        end
+    end
+    return found or lookup(name)
 end
 function DFUI.Inventory:VendorMoney(copper)
     return string.format("%d金 %d银 %d铜",math.floor(copper/10000),math.mod(math.floor(copper/100),100),math.mod(copper,100))
@@ -55,7 +71,7 @@ local methods={
     end,
     SetSendMailItem=function()
         local name,_,count=GetSendMailItem()
-        return GetSendMailItemLink and GetSendMailItemLink() or lookup(name),count
+        return GetSendMailItemLink and GetSendMailItemLink() or carried(name),count
     end,
     SetMerchantItem=function(i)
         local _,_,_,count=GetMerchantItemInfo(i)
@@ -64,7 +80,7 @@ local methods={
     SetAuctionItem=function(t,i) return multi(GetAuctionItemLink(t,i),GetAuctionItemInfo(t,i)) end,
     SetAuctionSellItem=function()
         local name,_,count=GetAuctionSellItemInfo()
-        return lookup(name),count
+        return carried(name),count
     end,
     SetTradePlayerItem=function(i) return multi(GetTradePlayerItemLink(i),GetTradePlayerItemInfo(i)) end,
     SetTradeTargetItem=function(i) return multi(GetTradeTargetItemLink(i),GetTradeTargetItemInfo(i)) end,

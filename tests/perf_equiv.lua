@@ -1,5 +1,5 @@
 -- 在插件根目录用 Lua 5.0.3 运行：lua tests/perf_equiv.lua [zhCN|enUS]
--- 检查四处性能改写：结果与完整计算相同，并且确实省掉了重复工作。
+-- 检查五处性能改写：结果与完整计算相同，并且确实省掉了重复工作。
 -- 名称以“省”开头的用例只有改写后才能通过，其余用例改写前后都应通过。
 local log=print
 SUPERWOW_VERSION="1.5"
@@ -452,8 +452,134 @@ do
     end)
 end
 
+---------------------------------------------------------------------
+-- 5. 高频钩子的参数兼容与冷却来源
+---------------------------------------------------------------------
+do
+    local env=DFUI:GetEnv()
+    local hook,report=env.hooksecurefunc,DFUI.ReportError
+    local trace
+    local function note(tag,...)
+        local s=tag..":"
+        for i=1,arg.n do s=s..tostring(arg[i]).."," end
+        table.insert(trace,s)
+    end
+    -- 依次安装原函数、其他插件的旧钩子、DFUI 的两个钩子和其他插件之后的钩子。
+    local function sequence()
+        trace={}
+        local obj={}
+        DFUI.ReportError=function(_,name,err) note("报错",name,(string.gsub(tostring(err),"^.-:%d+: ",""))) end
+        function obj.F(a,b,c,d,e)
+            note("原函数",this,a,b,c,d,e)
+            if a=="error" then error("原函数出错",0) end
+            if a=="none" then return end
+            return a,nil,c,false,e
+        end
+        local native=obj.F
+        obj.F=function(a,b,c,d,e) note("旧钩子",a,b,c,d,e) return native(a,b,c,d,e) end
+        local function after(a,b,c,d,e) note("后",this,a,b,c,d,e) if b=="bad" then error("观察函数出错",0) end end
+        local function before(a,b,c,d,e) note("前",this,a,b,c,d,e) if b=="bad" then error("观察函数出错",0) end end
+        hook("F",after,true,obj)
+        local once=obj.F
+        hook("F",after,true,obj)
+        same(obj.F,once,"重复安装")
+        same(DFUI.hooks[once].func,after,"安装记录")
+        hook("F",before,false,obj)
+        local mine=obj.F
+        hook("F",after,true,obj)
+        same(obj.F,mine,"隔层重复安装")
+        obj.F=function(a,b,c,d,e) note("后来的钩子",a,b,c,d,e) return mine(a,b,c,d,e) end
+        local oldThis=this
+        for i,t in ipairs({{},{1},{nil,2},{1,nil,3,nil,5},{"none"},{"x","bad",false},{"error",1},{button=1,"ACTIONBUTTON"},{100,30,1,1}}) do
+            this="按钮"..i
+            note("返回",pcall(obj.F,t[1],t[2],t[3],t[4],t[5]))
+        end
+        this=oldThis
+        return table.concat(trace,"\n")
+    end
+    check("钩子的次数、顺序、参数、返回值和错误隔离不变",function()
+        local want=sequence()
+        assert(string.find(want,"报错:F,观察函数出错",1,true) and string.find(want,"返回:false,原函数出错",1,true),want)
+        assert(string.find(want,"后来的钩子",1,true)<string.find(want,"前:",1,true))
+        assert(string.find(want,"前:",1,true)<string.find(want,"旧钩子:",1,true))
+        assert(string.find(want,"原函数:",1,true)<string.find(want,"后:",1,true))
+    end)
+    DFUI.ReportError=report
+
+    -- 预热后调用 n 次，返回平均每次分配的字节数。
+    local function bytes(n,fn)
+        fn()
+        collectgarbage()
+        local top=gcinfo()
+        collectgarbage(top+200000)
+        local from=gcinfo()
+        for i=1,n do fn() end
+        local used=(gcinfo()-from)*1024/n
+        collectgarbage(0)
+        return used
+    end
+    local function capture(...) return arg end
+    check("前置和后置钩子保留参数、返回值和末尾 nil",function()
+        for _,append in ipairs({true,false}) do
+            local seen
+            local obj={F=function(...) return unpack(arg) end}
+            hook("F",function(...) seen=arg end,append,obj)
+            local ret=capture(obj.F(1,nil,3,false,nil,6,nil))
+            for _,values in ipairs({seen,ret}) do
+                same(values.n,7) same(values[2],nil) same(values[4],false) same(values[6],6) same(values[7],nil)
+            end
+        end
+    end)
+
+    local calls,received=0
+    CooldownFrame_SetTimer=function(...) calls=calls+1 received=arg.n return calls,nil,"尾值",false,nil,arg[6],nil end
+    run("Cooldowns")
+    local set=CooldownFrame_SetTimer
+    local parents,cds={ActionButton1="blizzard",DFUI_TestButton="dfui",OtherAddonButton="foreign"},{}
+    for key in pairs(parents) do
+        local name=key -- Lua 5.0 的循环变量由各次循环的闭包共用。
+        local parent=CreateFrame("Button",name.."Perf")
+        parent.GetName=function(self) self.asked=(self.asked or 0)+1 return name end
+        parent.GetFrameLevel=function() return 1 end
+        local cd=CreateFrame("Model",nil,parent)
+        cd.GetParent=function() return parent end
+        cds[name]=cd
+    end
+    local db=DFUI.tempDB.Cooldowns
+    db.showText=true
+    check("冷却来源判断结果不变",function()
+        for name,kind in pairs(parents) do
+            local before=calls
+            for i=1,3 do
+                local a,b,c=set(cds[name],now,30,1)
+                same(received,4)
+                same(a,before+i,"原函数次数") same(b,nil) same(c,"尾值")
+                same(cds[name].cdText.kind,kind,name)
+                same(cds[name].cdText.start,now,"开始时间") same(cds[name].cdText.duration,30,"时长")
+            end
+        end
+        -- 显式指定的来源可以随时改变，并始终优先。
+        local cd=cds.OtherAddonButton
+        local ret=capture(set(cd,now,30,1,nil,"扩展"))
+        same(received,6) same(ret.n,7) same(ret[6],"扩展")
+        cd.dfuiSource="blizzard" set(cd,now,30,1) same(cd.cdText.kind,"blizzard")
+        cd.dfuiSource=nil set(cd,now,30,1) same(cd.cdText.kind,"foreign")
+    end)
+    check("省：冷却来源每个框体只判断一次",function()
+        for name in pairs(parents) do same(cds[name]:GetParent().asked,1,name) end
+    end)
+    check("没有数字的冷却更新不额外分配来源表",function()
+        local cd=cds.ActionButton1
+        local used=bytes(4000,function() set(cd,0,0,0) end)
+        local obj={F=function(...) return 1,nil,"尾值",false,nil,arg[6],nil end}
+        hook("F",function() end,false,obj)
+        local baseline=bytes(4000,function() obj.F(cd,0,0,0) end)
+        assert(used<=baseline+2,"每次额外分配 "..(used-baseline).." 字节")
+    end)
+end
+
 if table.getn(failed)>0 then
     for _,s in ipairs(failed) do log("FAIL: "..s) end
     error(table.getn(failed).." 项失败，"..passed.." 项通过",0)
 end
-log("PASS: snapshot reuse, combat log, unit resolving and aura timers ("..passed..")",arg and arg[1] or "")
+log("PASS: snapshot reuse, combat log, unit resolving, aura timers and hook compatibility ("..passed..")",arg and arg[1] or "")

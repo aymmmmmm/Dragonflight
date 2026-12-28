@@ -1671,9 +1671,9 @@ do
     assert(PetPaperDollFrame:IsVisible() and not arena:IsVisible() and not ArenaFrame:IsVisible())
     assert(PetModelFrame.height==224 and PetModelFrame.x==9 and PetModelFrame.y==-66)
     assert(PetAttributesFrame.y==-290 and PetTrainingPointText.x==-16 and PetPaperDollFrameExpBar.y==36)
-    local xpEdge=find(function(w) return w.parent==PetPaperDollFrameExpBar and w.uv and w.uv[1]==1364/2048 end)
-    assert(string.find(xpEdge.texture,"panels\\df\\professions\\atlas_main.tga",1,true))
-    assert(xpEdge.uv[2]==1806/2048 and xpEdge.uv[3]==136/1024 and xpEdge.uv[4]==155/1024)
+    local xpEdge=find(function(w) return w.parent==PetPaperDollFrameExpBar and w.uv and type(w.texture)=="string" and string.find(w.texture,"atlas_main-petxp.tga",1,true) end)
+    assert(string.find(xpEdge.texture,"panels\\df\\professions\\atlas_main-petxp.tga",1,true))
+    assert(xpEdge.uv[1]==1/512 and xpEdge.uv[2]==443/512 and xpEdge.uv[3]==1/32 and xpEdge.uv[4]==20/32)
     assert(PetStatFrame1.x==6 and PetArmorFrame.x==164 and PetArmorFrame.y==-72)
     assert(-PetAttributesFrame.y-PetArmorFrame.y+PetArmorFrame.height<424-36-PetPaperDollFrameExpBar.height)
     local oldExists=UnitExists

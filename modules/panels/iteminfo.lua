@@ -2,7 +2,7 @@
 setfenv(1,DFUI:GetEnv())
 local T=DFUI.ItemInfo
 DFUI:NewDefaults("Character",{
-    showItemLevel={true,"checkbox",nil,nil,"面板美化",2,"角色与观察显示装等、评分和附魔"},
+    showItemLevel={true,"checkbox",nil,nil,"面板美化",2,"角色、观察和鼠标提示显示装等与评分","角色和观察窗口另显示附魔。鼠标提示只对玩家显示平均装等和装备评分。"},
 })
 
 function T:Level(id)

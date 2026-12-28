@@ -14,7 +14,17 @@ function S:Detail(r)
     if r.field and r.m=="full" then
         return DFUI.Lang(r.note,DFUI.PlateSettings:SceneLanguage())
     end
+    if r.m=="Raid" and self:PartyLayout(r.k)~=nil then
+        return L("小队使用编辑模式中的单独布局，此项只影响团队。")..(r.note~="" and "\n"..L(r.note) or "")
+    end
     return L(r.note)
+end
+-- 编辑模式为小队单独保存的布局值。没有单独保存时返回 nil，小队沿用团队设置。
+function S:PartyLayout(k)
+    if not DFUI:GetTempDB("Raid","partyMode") then return end
+    local editor=DFUI.Interaction and DFUI.Interaction.editor
+    local own=editor and editor.PartyOptions and editor:PartyOptions()
+    if own then return own[k] end
 end
 DFUI.gui.Settings = S
 local T = DFUI.tools
@@ -30,6 +40,7 @@ local aliases = {
 local tags = {
     ["Errors.bugOnlyDFUI"]="只看 DFUI",
     ["Chat.outline"]="聊天文字描边 字体描边",
+    ["Map.mapColor"]="小地图颜色",
     ["Map.trackCycle"]="追踪技能 采集追踪 采矿 采药",
     ["Chat.history"]="聊天记录 聊天历史",
     ["WorldMap.reveal"]="地图全开 地图迷雾 地图探索",
@@ -38,6 +49,7 @@ local tags = {
     ["Mini.totFrameScale"]="目标的目标头像 tot",
     ["Tooltip.toolTipMouse"]="鼠标跟随 跟随鼠标 提示框位置",
     ["Bars.hotkeyShow"]="快捷键显示 按键文字",
+    ["Micro.smallFPS"]="精简帧率和延迟显示",
     ["Bars.mainBarGrid"]="技能栏布局 动作条行数 按钮排列",
     ["Bags.markNew"]="新物品提示 新物品高亮",
     ["Bags.rememberStock"]="小号库存 其他角色库存",
@@ -83,6 +95,7 @@ local tags = {
     ["Mini.partyFrameScale"]="队伍头像大小 小队头像大小",
     ["Mini.petFrameScale"]="宠物头像大小",
     ["Auras.targetDebuffs"]="目标debuff",
+    ["Shield.shieldTint"]="护盾颜色", ["Shield.shieldTalentFix"]="天赋 护盾数值",
     ["Cast.barWidth"]="读条长度 施法条长度",
     ["Bags.inventoryScale"]="背包大小 放大背包",
     ["Items.itemDetails"]="物品等级 物品ID",
@@ -157,7 +170,7 @@ local choices={
     textFormat={percent="百分比",current="当前值",["current/max"]="当前值 / 最大值"},
     eliteBorder={standard="标准",rare="稀有",elite="精英",["rare-elite"]="稀有精英",boss="首领"},
     buffBarMode={Default="默认",["Buff Bar"]="独立增益栏",Disabled="禁用"},
-    buffBarSortOrder={Default="默认",["Duration ascending"]="时长从短到长",["Duration descending"]="时长从长到短"},
+    buffBarSortOrder={Default="默认",["Duration ascending"]="剩余时间从短到长",["Duration descending"]="剩余时间从长到短"},
     playerTimerStyle=timerColors,targetTimerStyle=timerColors,partyTimerStyle=timerColors,
     petTimerStyle=timerColors,buffBarTimerStyle=timerColors,
 }
@@ -199,13 +212,13 @@ for _,unit in ipairs({"Player","Target"}) do
     tags[unit..".textColoringResource"]="按资源比例调整文字颜色"
 end
 local unitLabels={
-    eliteBorder="头像边框样式", frameScale="框架大小", classPortrait="使用职业图标作为头像",
-    frameHide="非战斗时满血隐藏框架", textShow="显示生命值和资源值", textMaxShow="显示最大值",
+    eliteBorder="头像边框样式", frameScale="框架大小", classPortrait="玩家、目标和小队使用职业图标头像",
+    frameHide="非战斗时满血隐藏玩家框体（宠物框体一起隐藏）", textShow="显示生命值和资源值", textMaxShow="显示最大值",
     textColoringHealth="按生命值比例为文字着色", textColoringResource="按资源比例为文字着色",
     frameFont="字体", healthSize="生命值字号", manaSize="资源值字号",
 }
 local barLabels={
-    mainBarBG="显示背景",mainBarScale="缩放",mainBarSpacing="按钮间距",
+    mainBarBG="显示长条底板",mainBarScale="缩放",mainBarSpacing="按钮间距",
     mainBarAlpha="不透明度",mainBarGrid="按钮布局",
     gryphoonScale="装饰缩放",gryphoonAlpha="装饰不透明度",gryphoonX="水平偏移",gryphoonY="垂直偏移",
     pagingShow="显示翻页按钮",pagingScale="按钮缩放",pagingX="水平偏移",
@@ -231,7 +244,7 @@ local helpRules={
     ["Shield.shieldGlow"]={title="护盾溢出时显示光柱"},
     ["Shield.shieldShowText"]={title="生命值后显示护盾总量"},
     ["Shield.shieldTrackWards"]={icon="info", title="追踪单属性防护结界"},
-    ["Shield.shieldUncertainMark"]={icon="info", title="估算值前显示 ~"},
+    ["Shield.shieldUncertainMark"]={icon="info", title="扣减量不确定时在数字前显示 ~"},
     ["Shield.shieldSuppressCutout"]={icon="warning", status="也会关闭平滑动画"},
     ["Map.trackCycle"]={icon="info"},
     ["Map.trackWaypoint"]={status="Alt ＋ 左键标点"},
@@ -241,7 +254,7 @@ local helpRules={
     ["Ui.turtleAdjustments"]={status="需重载", title="乌龟服适配", detail="自动检测客户端，重载后生效。"},
     ["ItemCompare.enableItemCompare"]={status="按住 Shift 查看"},
     ["ItemCompare.showDelta"]={icon="info", detail="绿色表示增加，红色表示减少。只计固定属性，不含天赋、触发效果和套装联动。"},
-    ["Loot.extend_quality"]={icon="info", detail="只按最高品质加时一次。绿色加 0.3 秒，蓝色及以上加 1 秒。"},
+    ["Loot.extend_quality"]={icon="info", detail="仅自动拾取时生效，按最高品质加时一次。绿色加 0.3 秒，蓝色及以上加 1 秒。"},
     ["Loot.no_animation"]={status="仍保留停留时间"},
     ["Items.bagRightClick"]={status="Shift 保留原操作"},
     ["Assist.autoQuestTurnin"]={status=zh and "多项奖励由你选择" or "Choose rewards yourself"},
@@ -250,14 +263,14 @@ local helpRules={
     ["Assist.autoRepair"]={icon="warning", status=zh and "会花钱修理全部装备" or "Pays for all repairs"},
     ["Assist.autoRoll"]={icon="warning", status=zh and "选「放弃」会自动放弃物品" or "Pass gives up the item", detail=zh and "按品质分别选择。选「手动」时保留投骰窗口，选「放弃」会自动放弃该物品。" or nil},
     ["Assist.autoRelease"]={icon="warning", status=zh and "硬核角色请勿开启" or "Unsafe for Hardcore", title=zh and "死亡 2 秒后自动释放灵魂" or nil, detail=zh and "硬核角色请勿开启。等待期间收到复活请求，会取消本次自动释放。" or nil},
-    ["Assist.autoLearnReplace"]={status=zh and "替换动作条上的旧等级" or "Replaces old ranks"},
+    ["Assist.autoLearnReplace"]={status=zh and "只替换原最高等级" or "Replaces previous highest rank"},
     ["Assist.uiMarkKnown"]={icon="info"},
     ["Assist.safeHealth"]={status=zh and "40% 警告，25% 闪红" or "40% warning · 25% flash"},
     ["Assist.safeBreath"]={status=zh and "低于 1/2 警告，低于 1/3 闪红" or "1/2 warning · 1/3 flash"},
     ["Assist.uiAttackBar"]={icon="info"},
     ["Assist.uiQuickMark"]={status=zh and "双击目标框" or "Double-click target"},
     ["Assist.uiMobInfo"]={status=zh and "需服务器支持" or "Server support required"},
-    ["Assist.linkItemEnUS"]={status=zh and "Alt ＋ 左键" or "Alt + click"},
+    ["Assist.linkItemEnUS"]={status=zh and "Alt ＋ 左键 · 需 !Libs" or "Alt + click · !Libs"},
     ["Assist.linkPfQuest"]={status=zh and "Ctrl ＋ 左键 · 需 pfQuest" or "Ctrl + click · pfQuest"},
     ["Assist.guildCombatAlert"]={icon="warning", status=zh and "发送到公会频道" or "Posts in guild chat"},
     ["Assist.guildSimMode"]={status=zh and "/dfgb 始终仅本地预览" or "/dfgb always previews locally", title=zh and "模拟模式" or nil, detail=zh and "开启后，实际战斗播报也仅自己可见。" or nil},
@@ -336,6 +349,9 @@ function S:Conflict(r)
     if id and not n:Own(id) then
         return conflictWith(id<=35 and "ShaguTweaks" or "ShaguTweaks-extras",
             L("DFUI 已暂停此功能，设置仍会保存。").."\n"..L("如需使用 DFUI，请关闭重复功能并重载。"))
+    end
+    if r.id=="Chat.showLevels" and Prat then
+        return conflictWith("Prat","DFUI 不在聊天中显示玩家等级，设置仍会保存。停用 Prat 并重载后生效。")
     end
     if r.id=="Chat.playerColors" and Prat then
         return conflictWith("Prat","DFUI 暂停聊天着色，社交面板着色仍可用。请在 Prat 调整聊天颜色。")
@@ -1142,14 +1158,66 @@ function S:Find(query)
     return found
 end
 
+-- 紧凑模式不绘制巨龙样式和光环，这些设置没有效果。
+local compactOff={dragon=true,greenHealth=true,debuffs=true,tracking=true,trackSize=true}
+-- 玩家和小队框体光环的排列、计时设置，不含显隐开关。
+local auraLayout={ShowBuffTimer=true,ShowDebuffTimer=true,ShowSpiral=true,AuraSize=true,AuraSpacing=true,
+    AurasPerRow=true,GrowRight=true,TimerFontSize=true,TimerStyle=true,AuraX=true,AuraY=true}
+local function auraReason(k)
+    local _,_,unit,key=string.find(k,"^(p%l+)(%u.*)$")
+    if not auraLayout[key or ""] then return end
+    if unit=="party" then
+        -- 巨龙小队头像未启用时，运行中直接使用增强布局，这些设置仍然有效。
+        if DFUI.PartyArt and DFUI.PartyArt.active and not DFUI:GetTempDB("Auras","partyEnhanced") then
+            return L("请先开启").."「"..S:Title(S.entries["Auras.partyEnhanced"]).."」","Auras.partyEnhanced"
+        end
+    elseif unit=="player" and not DFUI:GetTempDB("Auras","playerBuffs") and not DFUI:GetTempDB("Auras","playerDebuffs") then
+        return "玩家框体光环已关闭。右上角增益请在「独立增益栏」中设置","Auras.playerBuffs"
+    end
+end
+
+-- 小队由团队框体显示、原小队框隐藏时，原小队框的设置没有可见效果。
+local partyKeys={partyFrameScale=true,noPartyPercent=true,miniPartyTextMaxShow=true}
+local function raidShowsParty()
+    return DFUI:GetTempDB("Raid","enabled") and not DFUI:GetTempDB("Raid","collapsed")
+        and DFUI.Tweaks:LiveOption(51) and DFUI.Tweaks:LiveOption(59)
+end
+
 -- Only these modes make editing the underlying field meaningless.
+-- 第二个返回值是需要先修改的设置。返回 false 表示没有可跳转的设置。
 function S:ModeReason(m,k)
+    if m=="Auras" then
+        local reason,link=auraReason(k)
+        if reason then return reason,link end
+    elseif m=="Raid" then
+        if compactOff[k] and DFUI:GetTempDB("Raid","compact") and self:PartyLayout("compact")~=false then
+            return "紧凑模式下不生效","Raid.compact"
+        elseif k=="rangeAlpha" and not SUPERWOW_VERSION then return "需要 SuperWoW",false
+        elseif k=="dispel" and not DFUI.Raid.dispelKinds[1] then return "你的职业没有驱散法术",false
+        elseif (k=="buffs" or k=="buffLayout") and not DFUI.Raid.buffIcons[1] then
+            return "没有为你的职业预设增益",false
+        end
+    end
     if m=="Auras" and k~="buffBarMode" and string.find(k,"^buffBar")
         and DFUI:GetTempDB("Auras","buffBarMode")~="Buff Bar" then
         return "请先选择「独立增益栏」"
+    elseif m=="Mini" and partyKeys[k] and raidShowsParty() then
+        return "小队正在使用团队框体，请在「团队」中调整"
+    elseif m=="Mini" and k=="miniPartyTextMaxShow" and not DFUI:GetTempDB("Mini","noPartyPercent") then
+        return "请先勾选「隐藏队伍成员的生命值百分比」"
     elseif (m=="Player" or m=="Target") and (k=="textColoringHealth" or k=="textColoringResource")
         and DFUI.Tweaks:On(22)=="生命渐变与资源色" then
         return "请在「职业与资源颜色」中调整状态文字配色"
+    elseif m=="Bars" and k=="mainBarBG" and math.floor(DFUI:GetTempDB("Bars","mainBarGrid")+.5)~=1 then
+        return "只有 1×12 按钮布局会显示长条底板"
+    elseif m=="Orbs" and (k=="orbXOffset" or k=="orbYOffset") and DFUI:GetTempDB("Frames","enabled")
+        and DFUI_FRAMEPOS and DFUI_FRAMEPOS.DFUI_HealthOrb and DFUI_FRAMEPOS.DFUI_ManaOrb then
+        return "两个球都已使用编辑模式保存的位置"
+    elseif m=="Chat" and k=="copyButton" then
+        -- 复制按钮只画在巨龙风格的左侧栏里。
+        if not DFUI:GetTempDB("Chat","dockStyle") then return "请先开启「巨龙风格聊天窗口」"
+        elseif not DFUI:GetTempDB("Chat","showButtons") then return "请先开启「显示聊天按钮」"
+        elseif DFUI:GetTempDB("Chat","blizzardButtons") then return "请先取消勾选「使用暴雪原版聊天按钮」" end
     elseif m=="Raid" and k=="groupSortBy" and DFUI:GetTempDB("Raid","combineGroups") then
         return "关闭「合并小队」后可调整组内排序"
     elseif m=="Raid" and k=="headers" and DFUI:GetTempDB("Raid","combineGroups") then
@@ -1159,6 +1227,14 @@ function S:ModeReason(m,k)
     elseif m=="Raid" and (k=="powerSize" or k=="powerSide" or k=="hidePower") then
         if DFUI:GetTempDB("Raid","compact") then return "紧凑模式下不显示资源条" end
         if k~="hidePower" and DFUI:GetTempDB("Raid","hidePower") then return "请先取消勾选「隐藏资源条」" end
+    elseif m=="Bags" and k=="bagAlpha" and DFUI:GetTempDB("Bags","hoverShow") then
+        return "仅悬停显示时，按钮固定为不透明"
+    elseif m=="Bags" and (k=="mergeBank" or k=="markNew") and DFUI:GetTempDB("Bags","inventoryMode")=="独立" then
+        return "背包布局为「独立」时不生效"
+    elseif m=="Bags" and k=="mergeBank" and not DFUI:GetTempDB("Bank","enabled") then
+        return "需启用「银行」模块"
+    elseif m=="Items" and k=="stockDetails" and not DFUI:GetTempDB("Bags","rememberStock") then
+        return L("请先开启").."「"..S:Title(S.entries["Bags.rememberStock"]).."」"
     end
 end
 
@@ -1179,6 +1255,29 @@ end
 local function hostileHidden(r)
     return r.id=="Ui.showPlates" and DFUI.Plates.active and DFUI.Plates.active.config.showHostile=="hide"
 end
+-- 草稿中的上级开关立即影响同页子项。
+function S:PlateParent(r)
+    local D,P=DFUI.PlateSettings,DFUI.Plates
+    if not P.active then return end
+    local w=self.base and self.base.workspace
+    local c=w and w.draft and P:SceneBound(w.draft) and w.draft.config or P.active.config
+    local key=D:Parent(r.field.def.key,c,DFUI:GetTempDB("Nameplates","classColor"))
+    if not key then return nil,c end
+    if key=="classColor" then return self.entries["Nameplates.classColor"],c end
+    for _,field in ipairs(P.fields) do
+        if field.def.key==key then return field.record,c end
+    end
+end
+-- 自带控件的页面不经过普通依赖刷新，由工作区按此结果置灰。
+function S:Blocked(r)
+    if r.field then
+        if not self:CanEditPlate(r) then return false end
+        local parent,c=self:PlateParent(r)
+        return parent~=nil or (r.field.def.key=="hiDPI" and c.plateLayout=="dragonflight")
+    end
+    return r.tab==17 and not DFUI:GetTempDB("Assist","enabled")
+end
+local pinnedLoot="已在编辑模式固定位置，重新勾选可恢复跟随"
 function S:LocalReason(r)
     local mode=self:ModeReason(r.m,r.k)
     if mode then return mode end
@@ -1190,14 +1289,29 @@ function S:LocalReason(r)
         local d=r.field.def
         if DFUI.PlateSettings:RequiresEnhanced(d) and not SUPERWOW_VERSION then return "需要 SuperWoW" end
         if d.mod=="Cooldowns" and not DFUI.Plates.active.config.useSharedTimers then return "请先开启冷却样式共享" end
+        local parent,c=self:PlateParent(r)
+        if d.key=="hiDPI" and c and c.plateLayout=="dragonflight" then return "仅在「原有布局」下生效" end
+        if parent then return L("请先开启").."「"..self:Title(parent).."」" end
+        if d.key=="debuffBlacklist" and c.debuffFilter~="blacklist" then return "筛选模式选「黑名单」时生效" end
+        if d.key=="debuffWhitelist" and c.debuffFilter~="whitelist" then return "筛选模式选「白名单」时生效" end
+        if d.key=="showHostile" and c.showHostile~="hide" and DFUI:GetTempDB("Ui","enabled") and DFUI:GetTempDB("Ui","showPlates") then
+            return "已开启「仅在战斗中显示敌对姓名板」，脱战时隐藏"
+        end
         return "角色独立设置"
     elseif r.tab==6 and not SUPERWOW_VERSION then return "未检测到 SuperWoW"
     elseif r.tab==4 then return self.reasonText.reload
     elseif not r.widget and not r.pendingKind then
         if self.entries[r.m..".enabled"] then return "请先启用该模块并重载界面" end
         return "面板尚未就绪"
+    elseif r.tab==17 and self:Blocked(r) then return "请先启用该模块并重载界面"
     elseif r.tab==17 and r.k~="masterOn" and not DFUI:GetTempDB("Assist","masterOn") then
         return "辅助功能总开关已关闭"
+    elseif r.id=="Assist.linkItemEnUS" and not (LibStub and LibStub("LibItem-enUS-1.0",true)) then
+        return "英文物品库（!Libs）未加载，该功能不可用。"
+    elseif r.id=="Bags.inventoryScale" and DFUI:GetTempDB("Bags","inventoryMode")=="独立" then
+        return "背包布局为「独立」时，只缩放背包与银行的记录窗口"
+    elseif r.id=="Loot.mousecursor" and DFUI:GetTempDB("Loot","mousecursor") and DFUI_FRAMEPOS and DFUI_FRAMEPOS["DFUILootFrame"] then
+        return pinnedLoot
     elseif r.id=="Nameplates.castbar" and DFUI.Plates.active then
         return "请在「完整姓名板」中设置施法条"
     elseif r.id=="Errors.bugAutoToast" and DFUI:GetTempDB("Errors","enabled") and DFUI:GetTempDB("Errors","hideErrors") then
@@ -1239,9 +1353,24 @@ end
 function S:Prerequisite(r)
     if moduleState(r) then return r.m..".enabled" end
     if hostileHidden(r) then return "full.nameplates.showhostile" end
+    local _,link=self:ModeReason(r.m,r.k)
+    if link~=nil then return link or nil end
     if r.m=="Auras" and self:ModeReason(r.m,r.k) then return "Auras.buffBarMode"
+    elseif r.m=="Mini" and partyKeys[r.k] and self:ModeReason(r.m,r.k) then
+        return raidShowsParty() and "Raid.partyMode" or "Mini.noPartyPercent"
+    elseif r.id=="Chat.copyButton" and self:ModeReason(r.m,r.k) then
+        for _,k in ipairs({"dockStyle","showButtons"}) do if not DFUI:GetTempDB("Chat",k) then return "Chat."..k end end
+        return "Chat.blizzardButtons"
     elseif r.field then
         if r.field.def.mod=="Cooldowns" and DFUI.Plates.active and not DFUI.Plates.active.config.useSharedTimers then return "full.dfui.useSharedTimers" end
+        local parent,c=S:PlateParent(r)
+        if r.field.def.key=="hiDPI" and c and c.plateLayout=="dragonflight" then return "full.dfui.plateLayout" end
+        return parent and parent.id
+    elseif r.tab==17 and S:Blocked(r) then return "Assist.enabled"
+    elseif r.id=="Bags.bagAlpha" and S:ModeReason(r.m,r.k) then return "Bags.hoverShow"
+    elseif r.id=="Items.stockDetails" and S:ModeReason(r.m,r.k) then return "Bags.rememberStock"
+    elseif (r.id=="Bags.mergeBank" or r.id=="Bags.markNew") and S:ModeReason(r.m,r.k) then
+        return DFUI:GetTempDB("Bags","inventoryMode")=="独立" and "Bags.inventoryMode" or "Bank.enabled"
     elseif r.tab~=4 and S.entries[r.m..".enabled"] and not r.widget and not r.pendingKind then return r.m..".enabled"
     elseif r.tab==17 and r.k~="masterOn" and not DFUI:GetTempDB("Assist","masterOn") then return "Assist.masterOn"
     elseif (r.m=="Player" or r.m=="Target") and (r.k=="textColoringHealth" or r.k=="textColoringResource")
@@ -1252,6 +1381,7 @@ function S:Prerequisite(r)
         return link
     elseif r.id=="Nameplates.castbar" and DFUI.Plates.active then return "full.nameplates.showcastbar"
     elseif r.id=="Errors.bugAutoToast" and S:Reason(r) then return "Errors.hideErrors"
+    elseif r.id=="Bars.mainBarBG" and S:ModeReason(r.m,r.k) then return "Bars.mainBarGrid"
     elseif r.m=="Raid" and S:ModeReason(r.m,r.k) then
         if r.k=="headers" or r.k=="groupSortBy" then return "Raid.combineGroups" end
         return DFUI:GetTempDB("Raid","compact") and "Raid.compact" or "Raid.hidePower"
@@ -1268,8 +1398,9 @@ local function settingBody(r,search)
         if reason then table.insert(lines,"|cffffa640"..DFUI.L(reason).."|r") end
         if detail then table.insert(lines,DFUI.L(detail)) end
     end
-    if r.note and r.note~="" and r.note~=r.title then table.insert(lines,S:Detail(r)) end
-    if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffc274"..L(r.status).."|r") end
+    local detail=r.note and r.note~=r.title and S:Detail(r) or ""
+    if detail~="" then table.insert(lines,detail) end
+    if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffd46b"..L(r.status).."|r") end
     if not r.action then
         table.insert(lines,L("当前值").."  "..S:ValueText(r))
         table.insert(lines,"|cffc7bda6"..L("默认值").."  "..S:DefaultText(r).."|r")
@@ -1478,6 +1609,11 @@ local function canToggle(r)
         and not r.widget.isDisabled and not r.widget.dfExternal and type(S:Values(r))=="boolean"
 end
 
+-- 固定位置只是提示，搜索结果里仍要能重新勾选。
+local function canRepin(r)
+    return r.id=="Loot.mousecursor" and S:Reason(r)==pinnedLoot
+end
+
 local function resultCheckbox(row)
     local box=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
     box:SetWidth(30)
@@ -1495,7 +1631,7 @@ local function resultCheckbox(row)
         if not r or S.base.workspace or S.confirm:IsShown() or not S.panel:IsShown() then return end
         local value=box:GetChecked() and true or false
         -- State may have changed since the last draw (e.g. an external shortcut).
-        if not canToggle(r) or S:Reason(r) or value==S:Values(r) then S:Refresh(true) return end
+        if not canToggle(r) or (S:Reason(r) and not canRepin(r)) or value==S:Values(r) then S:Refresh(true) return end
         S.cursor=S.offset+row.resultIndex
         if S:GuardChoice(r.m,r.k,value,true) then
             box:SetChecked(S:Values(r))
@@ -1640,7 +1776,7 @@ function S:Draw()
                 b.parentLink:SetPoint("RIGHT",b,"RIGHT",-6,b.reset:IsShown() and -13 or 0)
                 b.reset:ClearAllPoints()
                 b.reset:SetPoint("RIGHT",b,"RIGHT",-6,b.parentLink:IsShown() and 13 or 0)
-                local editable=not why and canToggle(r)
+                local editable=(not why or canRepin(r)) and canToggle(r)
                 local valueWidth=editable and 30 or math.min(math.max(48,math.ceil(DFUI.MeasureWidth(value,b.value))+4),math.floor(b:GetWidth()*.24))
                 space=b:GetWidth()-valueWidth-140
                 if editable then

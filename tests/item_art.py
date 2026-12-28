@@ -28,9 +28,9 @@ def check_item_art(root):
         assert not alpha[32*64+32], path
 
     # The pet XP border used a bottom-up copy. Compare the same top-down BGRA rows.
-    atlas = (prof / "atlas_main.tga").read_bytes()
-    assert atlas[2] == 2 and struct.unpack_from("<HHBB", atlas, 12) == (2048, 1024, 32, 40)
-    edge = b"".join(atlas[18+4*(2048*y+1364):18+4*(2048*y+1806)] for y in range(136, 155))
+    atlas = (prof / "atlas_main-petxp.tga").read_bytes()
+    assert atlas[2] == 2 and struct.unpack_from("<HHBB", atlas, 12) == (512, 32, 32, 40)
+    edge = b"".join(atlas[18+4*(512*y+1):18+4*(512*y+443)] for y in range(1, 20))
     assert sha256(edge).hexdigest() == "4ac2867ff6181e72798e12c091c777238d3d413ad30bebfdf9e9b7c31615b140"
     assert not (tex / "character/atlas-professions.tga").exists()
     for name in files:

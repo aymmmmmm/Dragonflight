@@ -102,7 +102,7 @@ local function shade(t,color,offset)
     s.used=true
 end
 
--- The map can change its base color while global shading is active.
+-- The map and the unit frame borders can change their base color while global shading is active.
 function N:TintMapTexture(t,r,g,b,offset)
     if not t then return end
     saved[t]=nil

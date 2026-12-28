@@ -59,6 +59,225 @@ local function castBinding(units,click,verify,log)
     log("Raid binding","reorder, extension loss, unbind, changed and same-name mouseover")
 end
 
+-- 40 人团队里，按下格子后、松开之前收到名单通知。成员和位置都没有变时，
+-- 第一次操作必须提交一次；换人、离队、预览、编辑和身份不明时必须取消。
+local function stablePress(units,sw,emit,tick,click,verify,log)
+    local R,db=DFUI.Raid,DFUI.tempDB.Raid
+    local aim,cursor,target,mouseover=SpellIsTargeting,SpellTargetUnit,TargetUnit,SetMouseoverUnit
+    local feedback,selected=db.feedback,units.target
+    local got,sent,pending=nil,0,false
+    local function submit(u) got,sent=units[u],sent+1 end
+    function SpellIsTargeting() return pending end
+    function SpellTargetUnit(u) submit(u) end
+    function TargetUnit(u) submit(u) end
+    DFUI:SetTempDB("Raid","feedback",true)
+    tick()
+    local spells={{"select",false},{"cursor",true}}
+    local notices={{"RAID_ROSTER_UPDATE"},{"PARTY_MEMBERS_CHANGED"},{"PARTY_LEADER_CHANGED"},
+        {"PARTY_LOOT_METHOD_CHANGED"},{"UNIT_NAME_UPDATE","raid9"},{"UNIT_PET","raid9"}}
+    local lost,doubled=0,0
+    -- 每次都换一个格子，避免前一次的结果影响后一次。
+    for i,notice in ipairs(notices) do
+        for _,spell in ipairs(spells) do
+            for _,frames in ipairs({1,3}) do
+                local token="raid"..(i+10)
+                local cell=R.units[token]
+                pending,got,sent=spell[2],nil,0
+                click(cell,"OnMouseDown")
+                for n=1,frames do
+                    emit(notice[1],notice[2])
+                    tick()
+                end
+                click(cell,"OnClick")
+                if got~=units[token] then
+                    lost=lost+1
+                    log("Lost press",notice[1],spell[1],frames)
+                elseif sent~=1 then doubled=doubled+1 end
+                got,sent=nil,0
+                click(cell,"OnMouseDown")
+                click(cell,"OnClick")
+                verify(got==units[token] and sent==1,"press after "..notice[1])
+            end
+        end
+    end
+    log("Stable presses","lost",lost,"repeated",doubled)
+    verify(lost==0 and doubled==0,"roster notice cancelled a valid press")
+
+    -- 伤害数字与名单通知的先后顺序不影响显示时长。
+    for i,notice in ipairs(notices) do
+        for order=1,2 do
+            local token="raid"..(i*2+order+18)
+            local cell=R.units[token]
+            if order==2 then emit(notice[1],notice[2]) end
+            emit("UNIT_COMBAT",token,"WOUND","",123)
+            if order==1 then emit(notice[1],notice[2]) end
+            tick() tick()
+            verify(R.feedback[cell] and cell.flash:GetText()=="-123","damage number lost after "..notice[1].." "..order)
+        end
+    end
+    tick(.4)
+    emit("RAID_ROSTER_UPDATE")
+    tick(.5)
+    for i=21,32 do
+        local cell=R.units["raid"..i]
+        verify(not R.feedback[cell] and cell.flash:GetText()=="","damage number outlived 0.8 seconds")
+    end
+
+    -- 换位后，数字不能留在新成员的格子里。
+    emit("UNIT_COMBAT","raid12","WOUND","",123)
+    units.raid12,units.raid33=units.raid33,units.raid12
+    emit("RAID_ROSTER_UPDATE")
+    tick()
+    verify(not R.feedback[R.units.raid12] and R.units.raid12.flash:GetText()=="","damage number moved to the new member")
+    units.raid12,units.raid33=units.raid33,units.raid12
+    emit("RAID_ROSTER_UPDATE")
+    tick()
+
+    -- 稳定名单不重建格子，血量、状态和光环仍按最新数据显示。
+    do
+        local cell,unit=R.units.raid30,units.raid30
+        local hides,binds=0,0
+        local hide,skin,draw=cell.Hide,R.Skin,R.Auras
+        cell.Hide=function(...) hides=hides+1 return hide(unpack(arg)) end
+        R.Skin=function(...) binds=binds+1 return skin(unpack(arg)) end
+        local aura
+        R.Auras=function(self,b) if b==cell then aura=true end return draw(self,b) end
+        local old=unit.hp
+        for n=1,10 do
+            unit.hp,aura=300+n,nil
+            emit("RAID_ROSTER_UPDATE")
+            tick()
+            verify(cell.hp.val==300+n and aura,"stable cell stopped refreshing")
+        end
+        unit.offline=true
+        emit("RAID_ROSTER_UPDATE")
+        tick()
+        verify(cell.hp.val==0 and cell.status=="离线","stable cell missed offline")
+        unit.offline=nil
+        emit("RAID_ROSTER_UPDATE")
+        tick()
+        verify(cell.hp.val==310 and not cell.status,"stable cell missed online")
+        cell.Hide,R.Skin,R.Auras=hide,skin,draw
+        unit.hp=old
+        log("Stable roster","hides",hides,"rebuilds",binds)
+        verify(hides==0 and binds==0,"stable roster was rebuilt")
+    end
+
+    -- 悬停：成员没变时保留，换人后解除，不能转给新成员。
+    do
+        local over
+        if sw then SetMouseoverUnit=function(u) over=u end end
+        local option=DFUI.tempDB.SuperWoW.mouseoverCast
+        DFUI.tempDB.SuperWoW.mouseoverCast=true
+        local cell=R.units.raid12
+        click(cell,"OnEnter")
+        for _,notice in ipairs(notices) do
+            emit(notice[1],notice[2])
+            tick()
+            verify(R.hover==cell and (not sw or over=="raid12"),"hover lost after "..notice[1])
+        end
+        units.raid12,units.raid33=units.raid33,units.raid12
+        emit("RAID_ROSTER_UPDATE")
+        tick()
+        verify(not R.hover and not over,"hover moved to the new member")
+        units.raid12,units.raid33=units.raid33,units.raid12
+        emit("RAID_ROSTER_UPDATE")
+        tick()
+        DFUI.tempDB.SuperWoW.mouseoverCast=option
+    end
+
+    -- 下面每种变化都不能提交旧操作，恢复后重新点击必须可用。
+    local last=units.raid40
+    local count,hidden=GetNumRaidMembers,0
+    local function swap(x,y) units[x],units[y]=units[y],units[x] end
+    local function roster() emit("RAID_ROSTER_UPDATE") tick() end
+    local muted=R.editorMuted
+    local cases={
+        {"swap",function() swap("raid12","raid34") roster() end,function() swap("raid12","raid34") roster() end},
+        {"swap back between notices",function() swap("raid12","raid34") roster() swap("raid12","raid34") roster() end},
+        -- 离队后客户端把最后一名成员补到空出的编号。
+        {"leave",function()
+            hidden,units.gone=1,units.raid12
+            units.raid12,units.raid40=last,nil
+            roster()
+        end,function()
+            hidden,units.raid12,units.raid40,units.gone=0,units.gone,last,nil
+            roster()
+        end},
+        {"preview",function() DFUI.ShowRaidPreview(40) end,function() DFUI.HideRaidPreview() end},
+        {"preview closed",function() DFUI.ShowRaidPreview(40) DFUI.HideRaidPreview() end},
+        {"preview with notice",function() emit("RAID_ROSTER_UPDATE") DFUI.ShowRaidPreview(40) tick() DFUI.HideRaidPreview() roster() end},
+        {"editor",function() R:SetEditorMuted(true) end,function() R:SetEditorMuted(false) end},
+        {"editor closed",function() R:SetEditorMuted(true) roster() R:SetEditorMuted(false) roster() end},
+        {"collapse",function() DFUI:SetTempDB("Raid","collapsed",true) tick() end,
+            function() DFUI:SetTempDB("Raid","collapsed",false) tick() end},
+        {"world",function() emit("PLAYER_ENTERING_WORLD") tick() end},
+        {"setting",function() DFUI:SetTempDB("Raid","clickOnDown",true) roster() end,
+            function() DFUI:SetTempDB("Raid","clickOnDown",false) tick() end},
+    }
+    if sw then
+        -- 名字和编号相同，但 GUID 不同。
+        local pressed=units.raid12
+        local twin={name=pressed.name,hp=700,id="0x00000000000000F1"}
+        table.insert(cases,{"same name, new guid",function()
+            emit("UNIT_COMBAT","raid12","WOUND","",123)
+            units.raid12=twin
+            roster()
+            local cell=R.units.raid12
+            verify(R:Valid(cell) and not R.feedback[cell] and cell.hp.val==700,"new guid was not rebound")
+        end,
+            function() units.raid12=pressed roster() end})
+    else
+        -- 普通客户端没有 GUID，团队里有重名时无法确认身份。
+        local other,name=units.raid35,units.raid35.name
+        table.insert(cases,{"namesakes",function() swap("raid12","raid35") roster() end,
+            function() swap("raid12","raid35") other.name=name roster() end,
+            function() other.name=units.raid12.name roster() end})
+        local pressed=units.raid12
+        table.insert(cases,{"namesake left",function()
+            units.raid12,units.raid35={name=pressed.name,hp=700},{name="Late",hp=500} roster()
+        end,function() units.raid12,units.raid35,other.name=pressed,other,name roster() end,
+            function() other.name=pressed.name roster() end})
+    end
+    function GetNumRaidMembers() return count()-hidden end
+    for _,case in ipairs(cases) do
+        for _,spell in ipairs(spells) do
+            if case[4] then case[4]() end
+            local cell=R.units.raid12
+            pending,got,sent=spell[2],nil,0
+            click(cell,"OnMouseDown")
+            case[2]()
+            click(cell,"OnClick")
+            verify(sent==0,"stale "..spell[1].." submitted after "..case[1])
+            if case[3] then case[3]() end
+            got,sent=nil,0
+            click(R.units.raid12,"OnMouseDown")
+            click(R.units.raid12,"OnClick")
+            verify(got==units.raid12 and sent==1,"press unavailable after "..case[1])
+        end
+    end
+    GetNumRaidMembers=count
+    verify(not R.editorMuted==not muted,"editor state leaked")
+
+    -- 真实换位时，没有移动的成员仍保留按压；换位的两格立即换绑。
+    pending,got,sent=false,nil,0
+    local cell=R.units.raid20
+    click(cell,"OnMouseDown")
+    swap("raid12","raid34")
+    roster()
+    click(cell,"OnClick")
+    verify(got==units.raid20 and sent==1,"bystander press lost during a swap")
+    verify(R:Valid(R.units.raid12) and R:Valid(R.units.raid34) and R.units.raid12.lastLabel==units.raid12.name,"swap was delayed")
+    swap("raid12","raid34")
+    roster()
+
+    SpellIsTargeting,SpellTargetUnit,TargetUnit,SetMouseoverUnit=aim,cursor,target,mouseover
+    units.target=selected
+    DFUI:SetTempDB("Raid","feedback",feedback)
+    tick()
+    log("Changed roster",table.getn(cases),"cancelled changes")
+end
+
 return function(mode,log)
     local sw=string.find(mode,"enhanced")~=nil
     local hero={name="Hero",hp=800}
@@ -695,6 +914,18 @@ return function(mode,log)
             fire(animal,"OnMouseDown")
             fire(animal,"OnClick")
             verify(called=="partypet1" and animal.hp.val==900,"replacement pet not usable")
+            -- 小队通知可能先于宠物通知到达，同名宠物不能沿用旧的按压。
+            units.partypet1.name="Wolf"
+            emit("PARTY_MEMBERS_CHANGED")
+            tick()
+            called=nil
+            animal=r.units.partypet1
+            fire(animal,"OnMouseDown")
+            units.partypet1={name="Wolf",hp=700,id="0x00000000000000A5",pet=true}
+            emit("PARTY_MEMBERS_CHANGED")
+            tick()
+            fire(animal,"OnClick")
+            verify(not called,"release hit a new pet after a party notice")
             SpellIsTargeting,SpellTargetUnit=target,cast
             units.partypet1,tank.hp=nil,411
             DFUI:SetTempDB("Raid","partyMode",oldMode)
@@ -836,6 +1067,7 @@ return function(mode,log)
         end
         verify(clicks==75,"duplicate raid clicks")
         log("Raid clicks",clicks,"members, four stale releases rejected")
+        stablePress(units,sw,emit,tick,click,verify,log)
         -- Exercise the installed prediction hook, including the last lookup
         -- between releasing a raid button and sending the cursor spell.
         do

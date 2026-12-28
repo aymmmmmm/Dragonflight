@@ -86,6 +86,15 @@ local function createLive(window,bag,slot,name)
             if available() then drop() end
         end)
     end
+    -- 操作含义是按压身份的一部分。交易窗可能在按住鼠标期间被别人打开。
+    local function shiftAction()
+        if arg1~="RightButton" or not IsShiftKeyDown() then return end
+        if MerchantFrame and MerchantFrame:IsVisible() or bag==-1 then return "split" end
+        if TradeFrame and TradeFrame:IsVisible() then return "trade" end
+        if AuctionFrame and AuctionFrame:IsVisible() then return "auction" end
+        if MailFrame and MailFrame:IsVisible() then return "mail" end
+        return "split"
+    end
     local click=btn:GetScript("OnClick")
     btn:SetScript("OnClick",function()
         local valid,link=available()
@@ -100,9 +109,11 @@ local function createLive(window,bag,slot,name)
         end
         if arg1=="RightButton" then
             if IsControlKeyDown() then return end
-            -- Never forward a split gesture to UseContainerItem or a merchant sale.
-            if IsShiftKeyDown() then
-                if MerchantFrame and MerchantFrame:IsVisible() and MerchantFrame.selectedTab~=1 then return end
+            -- Shift 右键默认拆分，商人处只拆分到光标，不转交原生出售。
+            -- 交易、拍卖、邮箱打开时物品提示写明“按住 Shift 可使用物品”，这时交给下面的原生点击。
+            local merchant=MerchantFrame and MerchantFrame:IsVisible()
+            if shiftAction()=="split" then
+                if merchant and MerchantFrame.selectedTab~=1 then return end
                 if CursorHasItem() or not split then return end
                 local _,count,locked=GetContainerItemInfo(bag,slot)
                 if not locked and count and count>1 and count==btn.count then
@@ -129,7 +140,7 @@ local function createLive(window,bag,slot,name)
     DFUI.GuardPanelPress(btn,function()
         local _,count=GetContainerItemInfo(bag,slot)
         return btn.record and btn.record.link,GetContainerItemLink(bag,slot),count,
-            I.atBank,MerchantFrame and MerchantFrame:IsVisible() and MerchantFrame.selectedTab
+            I.atBank,MerchantFrame and MerchantFrame:IsVisible() and MerchantFrame.selectedTab,shiftAction()
     end)
     local enter=btn:GetScript("OnEnter")
     btn:SetScript("OnEnter",function()

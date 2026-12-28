@@ -6,7 +6,7 @@ DFUI:NewDefaults("Micro", {
     microScale = {0.85, "slider", {0.5, 1.5, 0.05}, nil, "微型菜单基础", 4, "调整微型菜单的缩放", nil, nil},
     microAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "微型菜单基础", 5, "调整微型菜单的透明度", nil, nil},
     microSpacing = {3, "slider", {0, 15, 1}, nil, "微型菜单基础", 6, "调整微型菜单按钮间距", nil, nil},
-    smallFPS = {false, "checkbox", nil, nil, "功能调整", 7, "显示更小的帧率/延迟监控 (CTRL+R)", nil, nil},
+    smallFPS = {false, "checkbox", nil, nil, "功能调整", 7, "显示更小的帧率/延迟监控 (CTRL+R)", "面板默认用 Ctrl+R 显示或隐藏。精简样式不显示上传和下载流量。", nil},
 })
 
 -- 原色图集每格 38×52。第 8 个唱片是本地定制图，仅有亮、暗两态。
@@ -492,10 +492,13 @@ DFUI:NewMod("Micro", 1, function()
         self.fpsText:SetPoint("RIGHT", self.msText, "LEFT", -10, 0)
         DFUI.Typography.Apply(self.fpsText, "body", nil, nil, size)
 
-        self.latencyIndicator = CreateFrame("Frame", "DFUI_LatencyIndicator", UIParent)
-        self.latencyIndicator:SetPoint("TOP", HelpMicroButton, "BOTTOM", 0, 7)
-        self.latencyIndicator:SetWidth(20)
-        self.latencyIndicator:SetHeight(15)
+        -- 跟随微型菜单缩放和变淡。除以默认缩放 0.85，默认尺寸不变；层级仍低于按钮。
+        local scale = DFUI.defaults.Micro.microScale[1]
+        self.latencyIndicator = CreateFrame("Frame", "DFUI_LatencyIndicator", self.microMenuContainer)
+        self.latencyIndicator:SetFrameLevel(self.microMenuContainer:GetFrameLevel())
+        self.latencyIndicator:SetPoint("TOP", HelpMicroButton, "BOTTOM", 0, 7 / scale)
+        self.latencyIndicator:SetWidth(20 / scale)
+        self.latencyIndicator:SetHeight(15 / scale)
 
         self.latencyTexture = self.latencyIndicator:CreateTexture(nil, "ARTWORK")
         self.latencyTexture:SetAllPoints(self.latencyIndicator)

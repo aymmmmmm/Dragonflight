@@ -147,6 +147,19 @@ function DFUI:ApplyFramePos(frame, pos)
     return false
 end
 
+-- 调整框体缩放。保存的偏移按屏幕坐标记录，缩放变化后要重新换算，否则框体会偏离保存的位置。
+-- child 是跟着一起缩放、但可能另有保存位置的子框体。旧版 x/y 坐标由 Frames 登录时迁移，这里不处理。
+function DFUI:ScaleFrame(frame, scale, child)
+    frame:SetScale(scale)
+    local frames = self.tempDB.Frames
+    if not (frames and frames.enabled and DFUI_FRAMEPOS) then return end
+    for _, f in ipairs({frame, child}) do
+        local name = f:GetName()
+        local pos = name and DFUI_FRAMEPOS[name]
+        if type(pos) == "table" and pos.point then self:ApplyFramePos(f, pos) end
+    end
+end
+
 -- utility
 function DFUI:GetInfoOrCons(type)
     local name = self.addonName or "Dragonflight"
@@ -313,9 +326,10 @@ function DFUI:RunMods()
 
     table.sort(list, function(a, b) return a.priority < b.priority end)
 
-    -- Lua 5.0 reports KiB. Batch full collections between enabled modules
-    -- without changing the client's automatic GC threshold.
-    local startupGCStepKiB = 1024
+    -- 每次主动回收都会扫描整个 Lua 堆，包括原版界面和其他插件。步长太小时，
+    -- 登录和重载会反复做这种扫描，却只回收很少内存。单位为 KiB，客户端的
+    -- 自动回收阈值不变，全部模块初始化后仍会完整回收一次。
+    local startupGCStepKiB = 8192
     local baseline = gcinfo()
     for i = 1, table.getn(list) do
         local name = list[i].name

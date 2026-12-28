@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 
 from item_art import check_item_art
+from texture_sizes import check_texture_sizes
 
 
 def runtime_media(root):
@@ -64,6 +65,7 @@ def package(root, destination):
             if hashlib.sha256((copy/name).read_bytes()).hexdigest() != expected:
                 raise ValueError(f"Archive mismatch: {name}")
         check_item_art(copy)
+        check_texture_sizes(copy)
         temp.replace(destination)
     destination.with_suffix(".sha256").write_text(
         "".join(f"{value}  Dragonflight/{name}\n" for name, value in hashes.items()),

@@ -1,8 +1,8 @@
 DFUI:NewDefaults("Tooltip", {
     enabled = {true},
-    toolTipMouse = {false, "checkbox", nil, nil, "功能调整", 1, "在光标上方显示提示信息", nil, nil},
-    toolTipX = {0, "slider", {-400, 200, 1}, nil, "功能调整", 2, "调整提示信息的X偏移", nil, nil},
-    toolTipY = {0, "slider", {-200, 200, 1}, nil, "功能调整", 3, "调整提示信息的Y偏移", nil, nil},
+    toolTipMouse = {false, "checkbox", nil, nil, "功能调整", 1, "在光标上方显示提示信息", "单位、物品和技能的提示框都会跟随。"},
+    toolTipX = {0, "slider", {-400, 200, 1}, nil, "功能调整", 2, "调整提示信息的X偏移", "只移动默认位置的提示框。开启跟随鼠标后，改为相对鼠标的距离。"},
+    toolTipY = {0, "slider", {-200, 200, 1}, nil, "功能调整", 3, "调整提示信息的Y偏移", "只移动默认位置的提示框。开启跟随鼠标后，改为相对鼠标的距离。"},
     showTargetTarget = {true, "checkbox", nil, nil, "增强信息", 1, "显示目标的目标", nil, nil},
     showDistance = {true, "checkbox", nil, nil, "增强信息", 2, "显示距离(需要UnitXP)", nil, nil},
 })

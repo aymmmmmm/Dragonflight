@@ -90,7 +90,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         {key = "mouseoverCast",  label = "鼠标指向目标",        desc = "鼠标悬停在单位框体上时，宏可使用 mouseover 指向该单位。"},
         {key = "guidCombatText", label = "战斗文字显示角色名",        desc = "将战斗文字中的角色编号替换为按职业着色的角色名。"},
         {key = "enchantLink",    label = "转换附魔链接",     desc = "将法术链接转换为附魔链接，以正确显示附魔信息。"},
-        {key = "chatBubbles",    label = "增强聊天气泡",        desc = "聊天气泡显示密语、小队、团队和战场消息"},
+        {key = "chatBubbles",    label = "修正聊天气泡选项的文字",        desc = "只改系统设置中聊天气泡选项的名称和说明。气泡本身请在系统设置中开关。"},
     }
     for _,item in ipairs(enhFeatures) do
         option(item.key,"增强功能",item.label,item.desc)
@@ -306,7 +306,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
                         else
                             local _, class = UnitClass(hex)
                             if not class then return " [" .. UnitName(hex) .. "]" end
-                            local c = RAID_CLASS_COLORS[class]
+                            local c = DFUI:GetClassColor(class)
                             if not c then return " [" .. UnitName(hex) .. "]" end
                             local color = string.format("ff%02x%02x%02x", c.r * 255, c.g * 255, c.b * 255)
                             return " [|c" .. color .. UnitName(hex) .. "|r]"

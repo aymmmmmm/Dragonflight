@@ -1,7 +1,7 @@
 DFUI:NewDefaults("Collector", {
     enabled = { true },
     buttonOrder = {{}},
-    collectDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "按钮收纳 · 调整深色模式强度", nil, nil},
+    collectDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "按钮收纳 · 调整深色模式强度", "只改变展开收纳栏的箭头，不改变收纳的按钮。"},
 })
 
 DFUI:NewMod("Collector", 1, function()

@@ -1016,6 +1016,36 @@ do
     assert(not controls["Raid.sortBy"].isDisabled and controls["Raid.headers"].isDisabled)
     assert(d.headers==headers and d.sortBy==order)
     click("Raid.combineGroups",combine)
+    -- 原小队框被团队框体取代时，它的设置置灰并指向团队开关，恢复后可直接使用。
+    do
+        local names={"partyFrameScale","noPartyPercent","miniPartyTextMaxShow"}
+        local party,hide,percent=d.partyMode,d.hideParty,DFUI.tempDB.Mini.noPartyPercent
+        local function state(key,off,link)
+            local r=S.entries["Mini."..key]
+            local w=r.widget
+            local gray=w.isDisabled or w.slider and w.slider.isDisabled
+            assert((not not gray)==off,key.." disabled "..tostring(gray))
+            assert((not not S:ModeReason("Mini",key))==off and S:Prerequisite(r)==link,key)
+            assert(not off or DFUI.UIStrings[S:LocalReason(r)],key.." reason")
+        end
+        S:Write("Mini","noPartyPercent",true)
+        S:Write("Raid","hideParty",true) S:Write("Raid","partyMode",false)
+        for _,k in ipairs(names) do state(k,false) end
+        S:Write("Raid","partyMode",true)
+        for _,k in ipairs(names) do state(k,true,"Raid.partyMode") end
+        S:Write("Raid","hideParty",false)
+        for _,k in ipairs(names) do state(k,false) end
+        S:Write("Raid","partyMode",false)
+        S:Write("Mini","noPartyPercent",false)
+        state("miniPartyTextMaxShow",true,"Mini.noPartyPercent") state("noPartyPercent",false)
+        S:Write("Mini","noPartyPercent",percent)
+        S:Write("Raid","hideParty",hide) S:Write("Raid","partyMode",party)
+        for id,title in pairs({["Mini.enablePulse"]="小型框体的生命值或资源减少时闪一下",
+            ["Player.combatGlow"]="近战自动攻击时头像框闪红光",["PVPIcon.pvpDark"]="玩家和目标使用深色 PvP 图标",
+            ["Player.frameHide"]="非战斗时满血隐藏玩家框体（宠物框体一起隐藏）"}) do
+            assert(S.entries[id].title==title and S:Title(S.entries[id])==DFUI.L(title),id)
+        end
+    end
     log("PASS: raid sort controls and retained headers")
 end
 log("PASS search, navigation, compact layout and zero writes",reached)
@@ -1882,8 +1912,8 @@ local function previewTests()
             rim("neutral",40)
             assert(not findTexture("slot_epic") and backgrounds()==2)
             P:Select("Loot",2)
-            local ring=assert(findTexture("roll-rings.tga"))
-            assert(ring.previewW==42 and ring.uv[1]==279/1024 and ring.uv[3]==360/512)
+            local ring=assert(findTexture("roll-rings-512.tga"))
+            assert(ring.previewW==42 and ring.uv[1]==121/512 and ring.uv[3]==1/64)
             assert(backgrounds()==0 and findTexture("INV_Jewelry_Ring_15").previewW==34)
             local count=0
             for j=1,P.nt do
@@ -3419,6 +3449,35 @@ local function publicEntryTests()
         click(parent,old)
     end
     toggles("Xprep","showRepText","hoverRep showRepOnGain repBarTextSize")
+    toggles("Xprep","showXpText","hoverXP showXpOnGain")
+    toggles("Xprep","showXpBar","showXpText")
+    for _,bar in ipairs({"One","Two","Three","Four"}) do
+        local key="multiBar"..bar
+        toggles("Bars",key.."Show",key.."Scale "..key.."Spacing "..key.."Alpha "..key.."Grid")
+    end
+    toggles("Bars","showGryphoon","altGryphoon flipGryphoon gryphoonScale gryphoonX gryphoonY gryphoonAlpha")
+    toggles("Bars","pagingShow","pagingSwap pagingX pagingScale")
+    toggles("Bars","hotkeyShow","hotkeyColour hotkeyScale hotkeyX hotkeyY")
+    toggles("Bars","macroShow","macroColour macroScale macroX macroY")
+    -- 字体由快捷键和宏名共用，关闭其中一项时仍可调整。
+    click("Bars.hotkeyShow",false)
+    assert(not controls["Bars.hotkeyFont"].isDisabled)
+    click("Bars.hotkeyShow",true)
+    -- 长条底板只在单行布局出现；血球偏移在两个球都保存过位置后不起作用。
+    do
+        local grid,saved=DFUI.tempDB.Bars.mainBarGrid,DFUI_FRAMEPOS
+        S:Shortcut("Bars","mainBarGrid",2)
+        assert(controls["Bars.mainBarBG"].isDisabled and S:Prerequisite(S.entries["Bars.mainBarBG"])=="Bars.mainBarGrid")
+        S:Shortcut("Bars","mainBarGrid",1)
+        assert(not controls["Bars.mainBarBG"].isDisabled)
+        S:Shortcut("Bars","mainBarGrid",grid)
+        DFUI_FRAMEPOS={DFUI_HealthOrb={}}
+        assert(not S:ModeReason("Orbs","orbXOffset"))
+        DFUI_FRAMEPOS.DFUI_ManaOrb={}
+        assert(S:ModeReason("Orbs","orbXOffset") and S:ModeReason("Orbs","orbYOffset"))
+        assert(not S:ModeReason("Orbs","orbScale"))
+        DFUI_FRAMEPOS=saved
+    end
     toggles("Chat","chatTimestamps","timestampFormat timestampBrackets chatTimestampColor")
     toggles("Map","showTopPanel","headerBelow")
     toggles("Map","mapTime","timeSize timeX timeY timeFormat12h")
@@ -3503,6 +3562,7 @@ do
     assert(string.find(S:Conflict(S.entries["Ui.showPlates"]),"pfUI"))
     assert(not S:Conflict(S.entries["Assist.uiTargetArrow"]) and not S:Conflict(S.entries["Assist.targetArrowStyle"]))
     has("冲突 Prat","Chat.playerColors")
+    assert(string.find(S:Conflict(S.entries["Chat.showLevels"]),"Prat"))
     Bagshui,DFUI.ItemInfo.externalTips,ShaguPlates={},true,{}
     ShaguTweaks,ShaguTweaks_config={mods={}},{}
     for id,src in ipairs(N.sources) do
@@ -4485,7 +4545,52 @@ local function workspaceTests()
     assert(W:GuardChoice("Colors","colorScheme",name))
     fire(W.modal.yes,"OnClick")
     assert(S:Values(preset)==name and updated==DFUI.tempDB.Colors.colorMage and updated[1]==DFUI.classColors.MAGE.r)
+    -- 单独改过职业颜色后，重选当前预设先确认，再恢复整套颜色。
+    assert(not W:GuardChoice("Colors","colorScheme",name))
+    local stock=DFUI.tempDB.Colors.colorMage[1]
+    S:Write("Colors","colorMage",{.1,.2,.3})
+    chooser=W.rows[preset.id]
+    assert(W:GuardChoice("Colors","colorScheme",name) and W.modal:IsShown())
+    W:Escape()
+    assert(DFUI.classColors.MAGE.r==.1)
+    assert(W:GuardChoice("Colors","colorScheme",name))
+    fire(W.modal.yes,"OnClick")
+    assert(DFUI.classColors.MAGE.r==stock and DFUI.tempDB.Colors.colorMage[1]==stock and updated[1]==stock)
+    assert(S:Values(preset)==name and not DFUI.ColorSchemeEdited(name))
     mage.RefreshValue=oldRefresh
+    do
+        -- 说明文字与实际行为一致，条件不满足时给出原因和入口。
+        local db=DFUI.tempDB
+        local function title(id,zh) assert(S.entries[id].title==zh,id) assert(S.entries[id].note~="",id) end
+        title("Map.trackCycle","Ctrl + 左键循环追踪的范围")
+        title("Map.mapColor","小地图边框颜色")
+        title("Cast.castColor","施法条边框与底色")
+        title("Tooltip.toolTipMouse","提示框跟随鼠标")
+        for _,k in ipairs({"colorMana","colorRage","colorFocus","colorEnergy"}) do
+            assert(string.find(S.entries["Colors."..k].note,"玩家、目标",1,true),k)
+        end
+        assert(string.find(S.entries["Cooldowns.minDuration"].note,"0 到 1.5 效果相同",1,true))
+        local copy=S.entries["Chat.copyButton"]
+        local dock,show,blizzard=db.Chat.dockStyle,db.Chat.showButtons,db.Chat.blizzardButtons
+        for _,case in ipairs({{false,true,false,"dockStyle"},{true,false,false,"showButtons"},{true,true,true,"blizzardButtons"},{true,true,false}}) do
+            db.Chat.dockStyle,db.Chat.showButtons,db.Chat.blizzardButtons=case[1],case[2],case[3]
+            assert((S:ModeReason("Chat","copyButton")~=nil)==(case[4]~=nil),case[4])
+            if case[4] then assert(S:Prerequisite(copy)=="Chat."..case[4]) end
+        end
+        S:Write("Chat","blizzardButtons",true)
+        assert(copy.widget.isDisabled)
+        S:Write("Chat","blizzardButtons",false)
+        assert(not copy.widget.isDisabled)
+        db.Chat.dockStyle,db.Chat.showButtons,db.Chat.blizzardButtons=dock,show,blizzard
+        local panel,shadow,zoom=db.Map.showTopPanel,db.Map.mapShadow,db.Map.showZoom
+        db.Map.showTopPanel,db.Map.mapShadow,db.Map.showZoom=false,false,false
+        for k,parent in pairs({mapTime="showTopPanel",timeSize="showTopPanel",topPanelWidth="showTopPanel",
+            topPanelHeight="showTopPanel",zoneTextSize="showTopPanel",alphaShadow="mapShadow",scaleZoom="showZoom",zoomX="showZoom"}) do
+            assert(S:RequiredSetting(S.entries["Map."..k])==S.entries["Map."..parent],k)
+        end
+        db.Map.showTopPanel,db.Map.mapShadow,db.Map.showZoom=panel,shadow,zoom
+        S.elements:RefreshDependencies()
+    end
     local originalNote=scale.note
     scale.note="第一行\n第二行\n第三行"
     W:Open("玩家")

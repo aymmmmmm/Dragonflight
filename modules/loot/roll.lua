@@ -12,34 +12,35 @@ local elapsed = 0
 
 -- 10.1 GroupLootFrameTemplate. Atlas coordinates are source pixels,
 -- not UI coordinates. The settings sample uses these same slices.
+-- 原版客户端拒绝边长达到 1024 的贴图，-512 文件是把用到的区域原样重排的版本，
+-- 排法和核对见 tests/texture_sizes.py。
 local path = DFUI:GetInfoOrCons("tex") .. "loot\\roll-"
 local art = {
-    toast = path.."toast.tga", rings = path.."rings.tga", buttons = path.."buttons.tga",
-    bar = path.."bar.tga", dice = path.."dice.tga",
+    toast = path.."toast-512.tga", rings = path.."rings-512.tga", buttons = path.."buttons.tga",
+    bar = path.."bar.tga", dice = path.."dice-512.tga",
     -- left, top, normal XY, highlight XY, pushed XY, count inset XY
     NEED  = {201, 6, 65,237, 65,203,  1,465,  1,1},
     PASS  = {239, 4, 65,339, 65,305, 65,271,  0,0},
     GREED = {201,33,  1,431,  1,397,  1,363,  1,3},
 }
 rolls.art = art
-local rims = { [2]={867,218}, [3]={747,218}, [4]={279,360},
-               [5]={279,300}, [6]={687,218}, [7]={927,218} }
+local rims = { [2]=1, [3]=61, [4]=121, [5]=181, [6]=241, [7]=301 }
 
 function art.Background(t)
     t:SetTexture(art.toast)
-    t:SetTexCoord(289/1024,566/1024,79/256,146/256)
+    t:SetTexCoord(1/512,278/512,79/256,146/256)
 end
 
 function art.Border(t,r,g,b)
     t:SetTexture(art.toast)
-    t:SetTexCoord(1/1024,287/1024,112/256,188/256)
+    t:SetTexCoord(1/512,287/512,1/256,77/256)
     t:SetVertexColor(r,g,b)
 end
 
 function art.Rim(t,quality)
-    local p = rims[quality] or rims[2]
+    local x = rims[quality] or rims[2]
     t:SetTexture(art.rings)
-    t:SetTexCoord(p[1]/1024,(p[1]+58)/1024,p[2]/512,(p[2]+58)/512)
+    t:SetTexCoord(x/512,(x+58)/512,1/64,59/64)
 end
 
 function art.Button(t,spec,index)
@@ -61,11 +62,11 @@ function art.Font(fs,number,size)
     if number then fs:SetShadowOffset(0,0) else DFUI.Typography.Shadow(fs) end
 end
 
--- The 290x666 flipbook is stored at the top left of a power-of-two TGA.
+-- 45 帧每行 8 帧，每帧 58x74，四周各留 1 像素。
 local function diceFrame(btn,n)
-    local row = math.floor(n/5)
-    local x,y = (n-row*5)*58,row*74
-    btn.dice:SetTexCoord(x/512,(x+58)/512,y/1024,(y+74)/1024)
+    local row = math.floor(n/8)
+    local x,y = (n-row*8)*60+1,row*76+1
+    btn.dice:SetTexCoord(x/512,(x+58)/512,y/512,(y+74)/512)
     btn.diceIndex = n
 end
 
@@ -200,6 +201,7 @@ DFUI.InitLootRoll = function()
     -- Constants
     ---------------------------------------------------------------------------
     local SLOT_HEIGHT = 100
+    local REPLACE_DELAY = 0.5   -- 格子换成新物品后忽略点击的秒数
     local rollFrames,history = {},{}
     local preview,anchor,container
     local bottomBars = {"DFUI_MainBar","MultiBarBottomLeft","MultiBarBottomRight","DFUI_ShapeshiftBar","DFUI_PetBar"}
@@ -310,6 +312,9 @@ DFUI.InitLootRoll = function()
            GameTooltip:IsOwned(frame.passBtn)) then GameTooltip:Hide() end
         frame.round, frame.rollID, frame.rollTime, frame.itemname = nil, nil, nil, nil
         frame.artRetries = nil
+        -- 仅同一格、同一个按钮的连续手动选择可能是双击。超时或自动投骰不算。
+        frame.lastManual = not resetting and round.manualMode or nil
+        frame.releasedAt = GetTime()
         frame:Hide()
         if resetting then RelayoutRolls() else fillSlots() end
     end
@@ -427,9 +432,25 @@ DFUI.InitLootRoll = function()
             btn.dice:SetPoint("CENTER",btn,"CENTER",0,0)
             btn.dice:Hide()
         end
-        btn:SetScript("OnClick",function()
-            if parent.round then rolls:Submit(parent.round,mode) end
+        local function ready()
+            return parent.lastManual ~= mode or not parent.readyAt or GetTime() >= parent.readyAt
+        end
+        btn:SetScript("OnMouseDown",function()
+            local round = parent.round
+            if arg1 == "LeftButton" and rolls:IsOpen(round) then
+                -- 按住期间不能让自动贪婪抢先提交；被防连点拦下时也留给玩家重新选择。
+                round.autoSeen = true
+                cancelAuto(round.id)
+            end
         end)
+        btn:SetScript("OnClick",function()
+            local round = parent.round
+            if rolls:IsOpen(round) and ready() then
+                round.manualMode = mode
+                rolls:Submit(round,mode)
+            end
+        end)
+        DFUI.GuardPanelPress(btn,function() return parent.round,ready() end)
         btn.rollType = rollType
 
         btn:SetScript("OnEnter", function()
@@ -626,6 +647,12 @@ DFUI.InitLootRoll = function()
     local function openFrame(frame,round,left)
         frame.round, round.frame = round, frame
         frame.rollID = round.id
+        -- 剩余时间为毫秒。临期物品不设时间锁，始终核对按下与松开是否同一轮。
+        local now = GetTime()
+        frame.readyAt = nil
+        if frame.lastManual and now-frame.releasedAt < REPLACE_DELAY and left and left > 1000 then
+            frame.readyAt = now+REPLACE_DELAY
+        end
         frame.rollTime = round.duration or math.max(left or 0,1)
         frame.timer:SetMinMaxValues(0,frame.rollTime)
         frame.timer:SetValue(math.min(left or frame.rollTime,frame.rollTime))

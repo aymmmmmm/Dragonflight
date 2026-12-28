@@ -14,7 +14,7 @@ for _, mod in ipairs({"Items", "Nameplates", "TargetCast", "MacroTools", "Raid"}
     DFUI:NewDefaults(mod, {enabled={true}})
 end
 option("Ui", "darkFrames", false, "界面增强", "统一暗化原生窗口边框")
-option("Ui", "darkTint", {.3,.3,.3}, "界面增强", "暗色边框颜色", "colour")
+option("Ui", "darkTint", {.3,.3,.3}, "界面增强", "暗色边框颜色", "colour", nil, "darkFrames")
 option("Ui", "turtleAdjustments", true, "界面增强", "乌龟服适配（自动检测客户端）")
 option("Colors", "unitNameClass", false, "单位文字", "按职业着色姓名背景和队友姓名")
 option("Colors", "statusTextMode", "原样", "单位文字", "状态文字配色", "dropdown", {"原样","生命渐变与资源色"})
@@ -25,7 +25,8 @@ option("TargetCast", "showBar", true, "目标施法条", "显示目标施法和�
 DFUI:NewDefaults("SuperWoW", {castTracking={true}})
 DFUI:NewDefaults("Assist", {autoStance={false}})
 
-option("WorldMap", "coordinates", true, "世界地图", "玩家和光标坐标")
+option("WorldMap", "coordinates", true, "世界地图", "玩家和光标坐标", "checkbox", nil, nil,
+    "在世界地图的筛选菜单中，可分别关闭玩家坐标和光标坐标。")
 option("WorldMap", "windowed", true, "世界地图", "窗口模式（拖动标题，Shift 滚轮调透明度）")
 option("WorldMap", "memberColors", true, "世界地图", "地图成员职业色")
 option("WorldMap", "reveal", true, "世界地图", "显示未探索区域")
@@ -48,8 +49,8 @@ option("Chat", "shortcuts", true, "聊天交互", "滚轮翻页、频道记忆�
 option("Chat", "centerInput", false, "聊天交互", "输入框居中并避让动作条")
 option("Chat", "history", false, "聊天交互", "按角色保存每窗口最近 30 条消息（关闭即清除）")
 option("Chat", "outline", false, "聊天交互", "文字描边")
-option("Chat", "timestampFormat", "时分", "时间戳", "时间戳格式", "dropdown", {"时分","时分秒","十二小时"}, "chatTimestamps")
-option("Chat", "timestampBrackets", "[]", "时间戳", "时间戳括号", "dropdown", {"[]","()","<>","无"}, "chatTimestamps")
+option("Chat", "timestampFormat", "时分", "时间戳", "时间戳格式", "dropdown", {"时分","时分秒","十二小时"}, "chatTimestamps", "只对新消息生效。")
+option("Chat", "timestampBrackets", "[]", "时间戳", "时间戳括号", "dropdown", {"[]","()","<>","无"}, "chatTimestamps", "只对新消息生效。")
 
 DFUI:NewDefaults("Raid",{collapsed={false}})
 option("Raid", "partyMode", false, "小队与交互", "普通小队使用团队框架")
@@ -70,11 +71,11 @@ option("Raid","flow",N.raidFlows[1],"团队布局","成员排列方向","dropdow
 N.raidSorts={"职责","小队","姓名"}
 N.raidGroupSorts={"姓名","团队名单","职责"}
 option("Raid","combineGroups",false,"团队布局","合并小队","checkbox",nil,nil,
-    "合并后连续排列团队成员，暂时隐藏小队标题。关闭后按小队编号分组，恢复组内排序。")
+    "合并后连续排列团队成员，暂时隐藏小队标题。关闭后按小队编号分组，恢复组内排序。只对团队生效。")
 option("Raid","groupSortBy",N.raidGroupSorts[1],"团队布局","组内排序","dropdown",N.raidGroupSorts,nil,
-    "分开显示时，先按小队编号，再在各小队内排序。默认按姓名让不同客户端保持相同顺序。团队名单沿用本机索引，职责相同或未知时按姓名排列。")
+    "分开显示时，先按小队编号，再在各小队内排序。默认按姓名让不同客户端保持相同顺序。团队名单沿用本机索引，职责相同或未知时按姓名排列。只对团队生效，普通小队固定自己在前。")
 option("Raid","sortBy",N.raidSorts[1],"团队布局","成员排序","dropdown",N.raidSorts,"combineGroups",
-    "合并小队时生效。职责相同或未知时按姓名排序。按小队排序时，组内使用本机团队名单顺序。选择姓名可让两端按相同名字排列。")
+    "合并小队时生效。职责相同或未知时按姓名排序。按小队排序时，组内使用本机团队名单顺序。选择姓名可让两端按相同名字排列。只对团队生效，普通小队固定自己在前。")
 option("Raid","gap",0,"团队布局","成员间距","slider",{0,10,1})
 option("Raid","vertical",false,"团队布局","生命条从下往上填充")
 option("Raid","hidePower",false,"团队布局","隐藏资源条")
@@ -82,25 +83,29 @@ N.raidPowerSides={"底部","顶部","左侧","右侧"}
 option("Raid","powerSide","底部","团队布局","资源条位置","dropdown",N.raidPowerSides)
 option("Raid","powerSize",8,"团队布局","资源条厚度","slider",{2,8,1})
 option("Raid","smartCenter",false,"团队布局","按满团宽度或高度居中小队")
-option("Raid","nameSize",(GetLocale()=="zhCN" or GetLocale()=="zhTW") and 15 or GetLocale()=="koKR" and 11 or 10,"团队布局","成员字号","slider",{8,18,1})
+option("Raid","nameSize",(GetLocale()=="zhCN" or GetLocale()=="zhTW") and 15 or GetLocale()=="koKR" and 11 or 10,"团队布局","成员字号","slider",{8,18,1},nil,
+    "最大不超过成员高度减 2，紧凑模式下最大为 10。")
 option("Raid","pets",false,"小队与交互","显示普通小队宠物","checkbox",nil,"partyMode")
 option("Raid","clique",false,"团队交互","使用 Clique 点击施法（需安装 Clique）")
 option("Raid","clickOnDown",false,"团队交互","按下鼠标时触发团队框点击","checkbox",nil,nil,
     "仅影响 DFUI 团队成员格，包括选人、右键菜单和点击施法。开启后按下即生效，移开鼠标不能撤销。")
-option("Raid","deficit",0,"团队指示器","生命低于此百分比时显示缺血量（0 关闭）","slider",{0,100,5})
+option("Raid","deficit",0,"团队指示器","生命低于此百分比时，用缺血量代替名字（0 关闭）","slider",{0,100,5})
 option("Raid","lowMana",0,"团队指示器","法力低于此百分比时显示蓝色提示（0 关闭）","slider",{0,100,5})
 option("Raid","combat",false,"团队指示器","战斗中显示红色边框")
 option("Raid", "feedback", true, "团队指示器", "战斗反馈数字")
-option("Raid", "dispel", true, "团队指示器", "显示可驱散效果")
-option("Raid", "buffs", true, "团队指示器", "按职业显示重要增益")
+option("Raid", "dispel", true, "团队指示器", "显示可驱散效果","checkbox",nil,nil,"只显示你的职业能驱散的类型。")
+option("Raid", "buffs", true, "团队指示器", "按职业显示重要增益","checkbox",nil,nil,"只显示为你的职业预设的增益，不能自选。")
 option("Raid","buffLayout","完整优先","团队指示器","增益排布","dropdown",{"完整优先","姓名优先"},"buffs",
     "完整优先保留最多六个增益。姓名优先在空间不足时收起部分增益。两种方式都保留可驱散提示。")
 option("Raid", "aggro", true, "团队指示器", "成员被攻击提示")
 option("Raid", "prediction", true, "团队指示器", "治疗和复活预读（需启用治疗预读模块）")
 option("Raid","healDisplay","条和数字","团队指示器","治疗预读显示","dropdown",{"条和数字","仅条","仅数字"},"prediction")
-option("Raid","rangeAlpha",48,"团队指示器","确认超出 40 码时的不透明度（%）","slider",{10,100,1})
-option("Raid","tracking",false,"八向光环","启用八向光环（成员高度至少 32）")
-option("Raid","trackSize",6,"八向光环","光环色块大小","slider",{3,10,1},"tracking")
+option("Raid","rangeAlpha",48,"团队指示器","确认超出 40 码时的不透明度（%）","slider",{10,100,1},nil,
+    "需要 SuperWoW 测量距离。无法测量时，固定为 88%。")
+option("Raid","tracking",false,"八向光环","启用八向光环（成员高度至少 32）","checkbox",nil,nil,
+    "填写法术规则后，会停用巨龙样式和它的减益图标。紧凑模式下不显示。")
+option("Raid","trackSize",6,"八向光环","光环色块大小","slider",{3,10,1},"tracking",
+    "实际大小受成员高度限制。默认高度 36 时最大为 5，高度 64 时最大为 10。")
 for _,def in pairs(N.options.Raid) do
     if def[5]=="团队指示器" then def[6]=31 end
     if def[5]=="八向光环" then def[6]=32 end

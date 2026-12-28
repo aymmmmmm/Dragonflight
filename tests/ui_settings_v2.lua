@@ -178,6 +178,101 @@ do
     local combat=S.entries["Ui.showPlates"]
     assert(S:Prerequisite(combat)=="full.nameplates.showhostile" and S.entries[S:Prerequisite(combat)])
     P.active.config.showHostile=old
+    -- 设置说明与实际作用范围一致，没有效果的设置写明原因并给出跳转位置。
+    do
+        local a,raid,oldDB=DFUI.tempDB.Auras,DFUI.tempDB.Raid,DFUI.tempDB
+        local oldA,oldRaid,oldArt=DFUI.Tweaks.Clone(a),DFUI.Tweaks.Clone(raid),DFUI.PartyArt
+        local oldWow,kinds,icons=SUPERWOW_VERSION,DFUI.Raid.dispelKinds,DFUI.Raid.buffIcons
+        local editor=DFUI.Interaction.editor
+        local oldOptions=editor.PartyOptions
+        local L=DFUI.L
+        local function entry(id) return assert(S.entries[id],id) end
+        local function blocked(id,text,link)
+            local r=entry(id)
+            assert(S:LocalReason(r)==text and S:Prerequisite(r)==link,id.." "..tostring(S:LocalReason(r)).." "..tostring(S:Prerequisite(r)))
+            assert(GetLocale()=="zhCN" or GetLocale()=="zhTW" or not string.find(L(text),"[\228-\233][\128-\191][\128-\191]"),id)
+        end
+        local function free(id) assert(not S:ModeReason(entry(id).m,entry(id).k),id) end
+        SUPERWOW_VERSION="1.5"
+
+        local mode=a.buffBarMode
+        S:Write("Auras","buffBarMode",mode=="Default" and "Buff Bar" or "Default")
+        assert(W.pending["Auras.buffBarMode"])
+        S:Write("Auras","buffBarMode",mode)
+        assert(not W.pending["Auras.buffBarMode"])
+        local note=entry("Auras.buffBarMode").note
+        assert(string.find(note,"需重载",1,true))
+
+        DFUI.PartyArt=setmetatable({active=true},{__index=oldArt})
+        a.partyEnhanced,a.playerBuffs,a.playerDebuffs=false,false,false
+        local first=L("请先开启").."「"..S:Title(entry("Auras.partyEnhanced")).."」"
+        local off="玩家框体光环已关闭。右上角增益请在「独立增益栏」中设置"
+        for _,key in ipairs({"ShowBuffTimer","ShowDebuffTimer","ShowSpiral","AuraSize","AuraSpacing","AurasPerRow",
+            "GrowRight","TimerFontSize","TimerStyle","AuraX","AuraY"}) do
+            blocked("Auras.party"..key,first,"Auras.partyEnhanced")
+            blocked("Auras.player"..key,off,"Auras.playerBuffs")
+            free("Auras.target"..key)
+        end
+        free("Auras.partyBuffs") free("Auras.partyDebuffs") free("Auras.playerBuffs")
+        DFUI.PartyArt.active=false
+        free("Auras.partyAuraSize")
+        DFUI.PartyArt.active=true
+        S:Jump(entry("Auras.partyAuraSize"))
+        local size=assert(entry("Auras.partyAuraSize").widget)
+        S.elements:RefreshDependencies()
+        assert(size.isDisabled)
+        S:Write("Auras","partyEnhanced",true)
+        assert(not size.isDisabled)
+        S:Write("Auras","partyEnhanced",false)
+        assert(size.isDisabled)
+        a.partyEnhanced,a.playerDebuffs=true,true
+        free("Auras.partyAuraSize") free("Auras.playerAuraSize")
+        for _,unit in ipairs({"player","target","pet","party"}) do
+            assert(entry("Auras."..unit.."ShowSpiral").dep==unit.."ShowDebuffTimer")
+        end
+
+        raid.partyMode,raid.compact=false,true
+        for _,key in ipairs({"dragon","greenHealth","debuffs","tracking","trackSize"}) do
+            blocked("Raid."..key,"紧凑模式下不生效","Raid.compact")
+        end
+        free("Raid.nameSize")
+        -- 小队单独关闭紧凑模式时，巨龙样式仍对小队有效。单独布局只提示，不禁止调整。
+        raid.partyMode=true
+        editor.PartyOptions=function() return {compact=false,width=90,petLane=true} end
+        free("Raid.dragon")
+        local own=L("小队使用编辑模式中的单独布局，此项只影响团队。")
+        for _,id in ipairs({"Raid.width","Raid.compact"}) do
+            assert(string.find(S:Detail(entry(id)),own,1,true) and not S:LocalReason(entry(id)),id)
+        end
+        assert(not string.find(S:Detail(entry("Raid.gap")),own,1,true))
+        raid.partyMode=false
+        assert(not string.find(S:Detail(entry("Raid.width")),own,1,true))
+        editor.PartyOptions=oldOptions
+
+        raid.compact=false
+        free("Raid.dragon") free("Raid.rangeAlpha")
+        SUPERWOW_VERSION=nil
+        blocked("Raid.rangeAlpha","需要 SuperWoW",nil)
+        SUPERWOW_VERSION="1.5"
+        DFUI.Raid.dispelKinds,DFUI.Raid.buffIcons={"Magic"},{"icon"}
+        free("Raid.dispel") free("Raid.buffs")
+        DFUI.Raid.dispelKinds,DFUI.Raid.buffIcons={},{}
+        blocked("Raid.dispel","你的职业没有驱散法术",nil)
+        blocked("Raid.buffs","没有为你的职业预设增益",nil)
+        DFUI.Raid.dispelKinds,DFUI.Raid.buffIcons=kinds,icons
+
+        assert(S:DisplayValue("Auras","buffBarSortOrder","Duration ascending")==L("剩余时间从短到长"))
+        assert(entry("Shield.shieldTint").title=="护盾段底色" and entry("Shield.shieldTalentFix").title=="记录新的护盾校准值")
+        assert(string.find(entry("Shield.shieldAutoCalibrate").note,"清除",1,true))
+        assert(string.find(entry("Raid.deficit").title,"代替名字",1,true))
+        assert(entry("HealPredict.showFocus").note==entry("HealPredict.showTarget").note)
+        for k,v in pairs(oldA) do a[k]=v end
+        for k,v in pairs(oldRaid) do raid[k]=v end
+        SUPERWOW_VERSION,DFUI.PartyArt=oldWow,oldArt
+        S.elements:RefreshDependencies()
+        W:Refresh()
+        assert(DFUI.tempDB==oldDB)
+    end
     local function results(query)
         local set={}
         for _,r in ipairs(S:Find(query)) do set[r.id]=true end
@@ -244,6 +339,70 @@ do
     local saved=P.active.config.totalThreshold
     assert(W:Stage(threshold,"1234") and string.find(W.sharedInfo:GetText(),"1234",1,true))
     assert(W:Stage(threshold,tostring(saved)) and not W.draft and P.active.config.totalThreshold==saved)
+end
+-- 连续输入只在停顿后搜索一次，其他操作立即执行或取消等待中的搜索。
+do
+    W:Open("概览")
+    local time,now,shifted=GetTime,1000,IsShiftKeyDown
+    IsShiftKeyDown=noop
+    GetTime=function() return now end
+    local search,runs=W.Search,0
+    W.Search=function(self,query,keep) runs=runs+1 return search(self,query,keep) end
+    local function wait(t)
+        now=now+t
+        local fn=S.edit:GetScript("OnUpdate")
+        if fn then this=S.edit fn() end
+    end
+    local function typeText(text) S.edit:SetText(text) fire(S.edit,"OnTextChanged") end
+    local before=table.getn(frames)
+    for _,text in ipairs({"字","字体","字体大","字体大小"}) do typeText(text) wait(.1) end
+    assert(runs==0 and not W.searching and table.getn(frames)==before,"every keystroke ran a search")
+    wait(.11)
+    assert(runs==1 and W.searching and S.results[1] and not S.edit:GetScript("OnUpdate"))
+    local found=S:Find("字体大小")
+    assert(table.getn(found)==table.getn(S.results) and found[1]==S.results[1])
+    wait(1) assert(runs==1)
+    -- 清空文字立即退出，等待中的搜索不能再回来。
+    typeText("血条") click(S.edit.clearButton) fire(S.edit,"OnTextChanged")
+    assert(not W.searching and not W.typing and W.current.name=="概览")
+    wait(1) assert(runs==1 and not W.searching)
+    -- 回车立即搜索并定位第一项。
+    typeText("Player.frameScale") fire(S.edit,"OnEnterPressed")
+    assert(runs==2 and W.current.name=="玩家" and not W.searching)
+    wait(1) assert(runs==2)
+    W:Open("概览")
+    -- Tab 使用当前文字的结果，刷新页面不丢掉输入。
+    typeText("Player.frameScale") fire(S.edit,"OnTabPressed")
+    assert(runs==3 and W.searching and S.results[1].id=="Player.frameScale")
+    W:ExitSearch()
+    typeText("血条") W:Refresh()
+    assert(runs==4 and W.searching and S.edit:GetText()=="血条")
+    W:ExitSearch()
+    -- 切页、Esc、设置页签、弹出档案子页和关闭窗口都取消等待中的搜索。
+    local sheet=CreateFrame("Frame") sheet.resetSheet=function() end
+    for _,leave in ipairs({function() W:Open("玩家") end,function() W:Escape() end,
+        function() fire(S.edit,"OnEscapePressed") end,function() click(W.settingsTab) end,
+        function() W:Review("styles") W:Review() end,function() W:ShowSheet(sheet) W:Open("概览") end,
+        function() W:Closing() W:Open("概览") end}) do
+        typeText("血条") leave()
+        assert(not W.typing and not W.searching and S.edit:GetText()=="" and base.mainFrame:IsShown())
+        wait(1)
+        assert(runs==4 and not W.searching)
+        W:Open("概览")
+    end
+    -- 程序设置文字时直接搜索，并覆盖尚未执行的输入。
+    typeText("血条") W:Search("Player.frameScale")
+    assert(runs==5 and S.results[1].id=="Player.frameScale")
+    wait(1) assert(runs==5 and S.edit:GetText()=="Player.frameScale")
+    -- 客户端延后通知程序写入的文字时，不重复搜索。改回已搜索的文字同样不重搜。
+    fire(S.edit,"OnTextChanged") assert(not W.typing)
+    typeText("血条") assert(W.typing)
+    typeText("Player.frameScale") wait(1)
+    assert(runs==5 and not W.typing and W.searching)
+    W:ExitSearch()
+    W.Search,GetTime,IsShiftKeyDown=search,time,shifted
+    W:Open("姓名板") click(W.tabs[6])
+    log("PASS: search waits for a typing pause")
 end
 W:Search("血条")
 assert(W.searching and S.results[1]==r and row:IsShown())
@@ -591,5 +750,163 @@ do
     click(W.singleButton) assert(not dock:IsShown())
     click(W.singleButton) compare()
     click(W.reviewBack) assert(not dock:IsShown() and W.draft)
+end
+-- 上级关闭时，子项写出原因并置灰；开启后恢复。
+do
+    login()
+    W.draft=nil
+    W:Open("姓名板")
+    local c=P.active.config
+    local D=DFUI.PlateSettings
+    local L=DFUI.L
+    local function record(key)
+        for _,f in ipairs(P.fields) do if f.def.key==key then return f.record end end
+    end
+    for key,list in pairs(D.parents) do
+        assert(record(key),key)
+        for _,name in ipairs(list) do assert(name=="classColor" or record(name),name) end
+    end
+    local function need(key,parent)
+        local r=record(key)
+        local id=parent=="classColor" and "Nameplates.classColor" or record(parent).id
+        assert(S:Blocked(r) and S:Prerequisite(r)==id,key)
+        assert(S:LocalReason(r)==L("请先开启").."「"..S:Title(S.entries[id]).."」",S:LocalReason(r))
+    end
+    local function free(key)
+        local r=record(key)
+        assert(not S:Blocked(r) and S:LocalReason(r)=="角色独立设置",key..S:LocalReason(r))
+    end
+    local saved={}
+    for k,v in pairs(c) do saved[k]=v end
+    local class=DFUI:GetTempDB("Nameplates","classColor")
+    local superwow=SUPERWOW_VERSION
+    SUPERWOW_VERSION="1.5"
+    c.showHP=false need("hpFormat","showHP") need("minImprovements","showHP")
+    c.showHP=true c.estimateHP=false free("hpFormat") need("minImprovements","estimateHP")
+    c.combatBorder=false c.combatBar=false need("onMeColor","combatBorder")
+    c.combatBar=true c.stateOnMe=true free("onMeColor")
+    c.stateOnMe=false need("onMeColor","stateOnMe")
+    DFUI.tempDB.Nameplates.classColor=false need("enemyClassColor","classColor")
+    DFUI.tempDB.Nameplates.classColor=true free("enemyClassColor")
+    c.showDebuffs=true c.debuffFilter="none"
+    assert(S:LocalReason(record("debuffBlacklist"))=="筛选模式选「黑名单」时生效" and not S:Blocked(record("debuffBlacklist")))
+    c.debuffFilter="blacklist" free("debuffBlacklist")
+    c.plateLayout="dragonflight"
+    assert(S:LocalReason(record("hiDPI"))=="仅在「原有布局」下生效" and S:Prerequisite(record("hiDPI"))=="full.dfui.plateLayout")
+    c.plateLayout="legacyLayout" c.pixelPerfect=true free("hiDPI")
+    local plates=DFUI:GetTempDB("Ui","showPlates")
+    c.showHostile="always"
+    DFUI.tempDB.Ui.showPlates=true
+    assert(S:LocalReason(record("showHostile"))=="已开启「仅在战斗中显示敌对姓名板」，脱战时隐藏" and not S:Blocked(record("showHostile")))
+    DFUI.tempDB.Ui.showPlates=plates
+    SUPERWOW_VERSION=superwow
+    for k in pairs(c) do c[k]=saved[k] end
+    DFUI.tempDB.Nameplates.classColor=class
+    -- 逐页核对实际控件，包括滑条、步进按钮和色块。
+    local seen=0
+    c.showHP=false c.castbar=false c.targetGlow=false
+    for _,tab in ipairs(W.tabs) do
+        if tab:IsShown() then
+            click(tab)
+            for id,row in pairs(W.rows) do
+                local r=S.entries[id]
+                if r and r.field and row:IsShown() then
+                    local off=S:Blocked(r) and true or nil
+                    assert(row.input.dfParentOff==off,r.id)
+                    if off then seen=seen+1 end
+                end
+            end
+        end
+    end
+    assert(seen>=6,seen)
+    for k in pairs(c) do c[k]=saved[k] end
+    W:Refresh()
+    for id,row in pairs(W.rows) do
+        local r=S.entries[id]
+        if r and r.field and row:IsShown() and not S:Blocked(r) then assert(not row.input.dfParentOff,r.id) end
+    end
+    -- 草稿改动上级后，同页子项立即更新。
+    for _,tab in ipairs(W.tabs) do
+        if tab:IsShown() then
+            click(tab)
+            local r=record("glowColor")
+            if W.rows[r.id] and W.rows[r.id]:IsShown() then
+                assert(W:Stage(record("targetGlow").field,c.targetGlow and "0" or "1"))
+                assert((W.rows[r.id].input.dfParentOff or false)==(c.targetGlow and true or false))
+                assert(W:Stage(record("targetGlow").field,c.targetGlow and "1" or "0") and not W.draft)
+                assert((W.rows[r.id].input.dfParentOff or false)==not c.targetGlow)
+                seen=nil
+                break
+            end
+        end
+    end
+    assert(not seen,"glow row")
+
+    local db=DFUI.tempDB
+    local function reason(id,text,target)
+        local r=S.entries[id]
+        assert(S:LocalReason(r)==text,id..tostring(S:LocalReason(r)))
+        assert(S:Prerequisite(r)==target,id..tostring(S:Prerequisite(r)))
+    end
+    local function with(m,k,v,action)
+        local old=db[m][k]
+        db[m][k]=v S.elements:RefreshDependencies()
+        action()
+        db[m][k]=old S.elements:RefreshDependencies()
+    end
+    for _,id in ipairs({"Bags.markNew","Bags.bagAlpha","Items.stockDetails","Loot.mousecursor"}) do
+        W:Open(W.routes[id].object.name,id)
+        assert(S.entries[id].widget,id)
+    end
+    with("Bags","inventoryMode","独立",function()
+        reason("Bags.mergeBank","背包布局为「独立」时不生效","Bags.inventoryMode")
+        reason("Bags.markNew","背包布局为「独立」时不生效","Bags.inventoryMode")
+        assert(S.entries["Bags.markNew"].widget.isDisabled and not S.entries["Bags.inventoryScale"].widget.isDisabled)
+        reason("Bags.inventoryScale","背包布局为「独立」时，只缩放背包与银行的记录窗口")
+    end)
+    with("Bags","inventoryMode","组合",function()
+        assert(not S:LocalReason(S.entries["Bags.markNew"]) and not S.entries["Bags.markNew"].widget.isDisabled)
+        with("Bank","enabled",false,function() reason("Bags.mergeBank","需启用「银行」模块","Bank.enabled") end)
+    end)
+    with("Bags","hoverShow",true,function()
+        reason("Bags.bagAlpha","仅悬停显示时，按钮固定为不透明","Bags.hoverShow")
+        assert(S.entries["Bags.bagAlpha"].widget.isDisabled)
+    end)
+    with("Bags","rememberStock",false,function()
+        reason("Items.stockDetails",L("请先开启").."「"..S:Title(S.entries["Bags.rememberStock"]).."」","Bags.rememberStock")
+        assert(S.entries["Items.stockDetails"].widget.isDisabled)
+    end)
+    with("Ui","darkFrames",false,function() assert(S:Prerequisite(S.entries["Ui.darkTint"])=="Ui.darkFrames") end)
+    with("Loot","mousecursor",true,function()
+        local old=DFUI_FRAMEPOS
+        DFUI_FRAMEPOS={DFUILootFrame={}}
+        reason("Loot.mousecursor","已在编辑模式固定位置，重新勾选可恢复跟随")
+        assert(not S.entries["Loot.mousecursor"].widget.isDisabled)
+        DFUI_FRAMEPOS={}
+        assert(not S:LocalReason(S.entries["Loot.mousecursor"]))
+        DFUI_FRAMEPOS=old
+    end)
+    W:Open("辅助功能")
+    with("Assist","enabled",false,function()
+        reason("Assist.autoRepair","请先启用该模块并重载界面","Assist.enabled")
+        local count=0
+        for _,id in ipairs({"Assist.masterOn","Assist.autoRepair","Assist.rollGreen","Assist.targetArrowStyle"}) do
+            W:Open(W.routes[id].object.name,id)
+            local row=W.rows[id]
+            if row and row:IsShown() then assert(row.input.dfParentOff,id) count=count+1 end
+        end
+        assert(count>=3,count)
+    end)
+    W:Refresh()
+    for id,row in pairs(W.rows) do assert(not row:IsShown() or not S.entries[id] or S.entries[id].tab~=17 or not row.input.dfParentOff,id) end
+    -- 文字写明实际条件。
+    for id,text in pairs({["SuperWoW.chatBubbles"]="气泡本身请在系统设置中开关",
+        ["Loot.extend_quality"]="仅自动拾取时生效",["Loot.fade_time"]="手动拾取立即关闭",
+        ["Bags.rememberStock"]="取消勾选会清除",["Assist.guildCombatAlert"]="80%",
+        ["Assist.linkItemEnUS"]="先打开聊天输入框",["full.nameplates.spellname"]="紧凑布局下只显示"}) do
+        local r=assert(S.entries[id],id)
+        assert(string.find(S:Detail(r),r.field and text or L(text),1,true) or GetLocale()~="zhCN",id..S:Detail(r))
+    end
+    log("PASS parent switches: nameplate, bags, stock, loot and assist reasons")
 end
 log("PASS V2")

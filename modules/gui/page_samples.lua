@@ -602,7 +602,7 @@ function P:Xprep(mode)
     end
     local xp=d.showXpBar and mode~=5
     if self.static then
-        if xp then bar("xp",0,"",36800,56000,visible(d.showXpText,d.hoverXP,d.showXpOnGain,false),{.52,.23,.9}) end
+        if xp then bar("xp",0,"",36800,56000,visible(d.showXpText,d.hoverXP,d.showXpOnGain,false),{.2,.5,.9}) end
         return
     end
     local portrait=tile(-147,83,39,39,"Interface\\Icons\\Spell_Frost_FrostArmor02")
@@ -612,7 +612,7 @@ function P:Xprep(mode)
     label(mode==5 and "已满级" or mode==3 and "+2400 经验" or mode==4 and "+500 声望" or xp and "休息充足" or "经验条已隐藏",18,72,129,mode==4 and green or blue,"RIGHT")
     if xp then
         bar("xp",0,mode==3 and "经验  ·  +2400" or "经验  ·  42 级",mode==3 and 39200 or 36800,56000,
-            visible(d.showXpText,d.hoverXP,d.showXpOnGain,mode==3),{.52,.23,.9})
+            visible(d.showXpText,d.hoverXP,d.showXpOnGain,mode==3),{.2,.5,.9})
     end
     local gain=mode==4 and d.autoTrack
     bar("rep",xp and -d.xpBarHeight-76 or 0,gain and "暴风城  ·  +500" or mode==4 and "铁炉堡  ·  +500" or "铁炉堡  ·  尊敬",mode==4 and 4820 or 4320,12000,

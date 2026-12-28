@@ -216,7 +216,8 @@ DF retail 专业素材（`media/tex/panels/df/professions/`，全 retail BLP 解
 
 | 纹理 | 用途 |
 |------|------|
-| `atlas_main.tga` (2048×1024, retail professions.blp) | recipe-active/hover overlay、header 3-slice、难度图标 icon-skill-* |
+| `atlas_main.tga` (2048×1024, retail professions.blp) | 原图，代码不引用。原版 1.12 客户端拒绝边长达到 1024 的贴图 |
+| `atlas_main-petxp.tga` (512×32) | 从原图裁出的宠物经验条外框，由 `tests/texture_sizes.py --write` 生成，角色面板使用 |
 | `bg_<专业>.tga` (13 张 = 12 专业 + bg_default, retail professionbackgroundart) | 右栏专业背景画 detailBg, PROF_BG_KEY 动态加载；初始与 fallback 用 bg_default (L486 初始 / L1898 按 bgKey 切换, bgKey 未命中回落 "default" L1897) |
 | `slot_blue/green/neutral/epic/legendary.tga` | 主图标 + 材料格品质边框 (QUALITY_TGA) |
 | `rankbar_fill_blue.tga` (256×16, retail uiframebars) | 熟练度 StatusBar fill |

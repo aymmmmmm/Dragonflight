@@ -924,6 +924,102 @@ if fault then
     emit("PLAYER_TARGET_CHANGED")
     tick()
 end
+-- 完整启动后的头像设置：缩放不改变已保存的屏幕位置，单独调色不覆盖统一暗化，两个目标框的反应颜色一致。
+if scenario=="all" then
+    local function near(value,want,label) assert(math.abs(value-want)<.001,label.." "..value.." ~= "..want) end
+    local function same(a,b) return a[1]==b[1] and a[2]==b[2] and a[3]==b[3] end
+    local parents={PetFrame=PlayerFrame,TargetofTargetFrame=TargetFrame}
+    local saved={}
+    for i,name in ipairs({"PlayerFrame","TargetFrame","PetFrame","TargetofTargetFrame","PartyMemberFrame1","PartyMemberFrame4","DFUIFocusFrame"}) do
+        local f=assert(_G[name],name)
+        f.testScale=1
+        function f:SetScale(v) self.testScale=v end
+        function f:GetEffectiveScale() return self.testScale*(parents[name] and parents[name].testScale or 1) end
+        function f:SetPoint(...) self.testPoint=arg end
+        saved[name]=DFUI_FRAMEPOS[name] or false
+        DFUI_FRAMEPOS[name]={point="TOPLEFT",ox=100*i,oy=-50}
+    end
+    local function placed(label)
+        for name in pairs(saved) do
+            local f,pos=_G[name],DFUI_FRAMEPOS[name]
+            assert(f.testPoint and f.testPoint[1]=="TOPLEFT" and f.testPoint[2]==UIParent,label.." "..name.." not placed")
+            near(f.testPoint[4]*f:GetEffectiveScale(),pos.ox,label.." "..name)
+            near(f.testPoint[5]*f:GetEffectiveScale(),pos.oy,label.." "..name)
+        end
+    end
+    for _,name in ipairs({"Player.frameScale","Target.frameScale","Mini.petFrameScale","Mini.totFrameScale","Mini.partyFrameScale","Focus.focusFrameScale"}) do
+        local _,_,m,k=string.find(name,"(%a+)%.(%a+)")
+        local old=DFUI.tempDB[m][k]
+        for frame in pairs(saved) do DFUI:ApplyFramePos(_G[frame],DFUI_FRAMEPOS[frame]) end
+        DFUI:SetTempDB(m,k,1.3)
+        placed(name)
+        DFUI:SetTempDB(m,k,old)
+        placed(name.." restored")
+    end
+    -- 没有保存位置、旧格式坐标或停用布局模块时，只改缩放，不移动框体。
+    local function untouched(pos,enabled)
+        local on=DFUI.tempDB.Frames.enabled
+        DFUI_FRAMEPOS.PlayerFrame,DFUI.tempDB.Frames.enabled=pos,enabled
+        PlayerFrame.testPoint=nil
+        DFUI:SetTempDB("Player","frameScale",1.2)
+        assert(PlayerFrame.testScale==1.2 and not PlayerFrame.testPoint)
+        DFUI:SetTempDB("Player","frameScale",1)
+        DFUI.tempDB.Frames.enabled=on
+    end
+    untouched(nil,true) untouched({x=10,y=20},true) untouched({point="TOPLEFT",ox=1,oy=1},false)
+    for name,pos in pairs(saved) do DFUI_FRAMEPOS[name]=pos or nil end
+
+    local ui=DFUI.tempDB.Ui
+    local dark,shade=ui.darkFrames,ui.darkTint
+    for _,row in ipairs({{"PlayerFrameTexture","Player","player"},{"TargetFrameTexture","Target","target"},{"PetFrameTexture","Mini","mini"}}) do
+        local texture=_G[row[1]]
+        texture.testColor={1,1,1}
+        function texture:SetVertexColor(...) self.testColor=arg end
+        function texture:GetVertexColor() return unpack(self.testColor) end
+    end
+    DFUI:SetTempDB("Ui","darkTint",{.5,.5,.5})
+    DFUI:SetTempDB("Ui","darkFrames",true)
+    for _,row in ipairs({{"PlayerFrameTexture","Player","player"},{"TargetFrameTexture","Target","target"},{"PetFrameTexture","Mini","mini"}}) do
+        local texture,m,k=_G[row[1]],row[2],row[3]
+        local color,mode=DFUI.tempDB[m][k.."Color"],DFUI.tempDB[m][k.."DarkMode"]
+        DFUI:SetTempDB(m,k.."DarkMode",.5)
+        near(texture.testColor[1],.25,m.." dark mode dropped the shared tint")
+        DFUI:SetTempDB(m,k.."DarkMode",0)
+        DFUI:SetTempDB(m,k.."Color",{.8,.6,.4})
+        near(texture.testColor[1],.4,m.." color dropped the shared tint")
+        DFUI:SetTempDB("Ui","darkFrames",false)
+        near(texture.testColor[1],.8,m.." base color lost")
+        DFUI:SetTempDB("Ui","darkFrames",true)
+        DFUI:SetTempDB(m,k.."Color",color)
+        DFUI:SetTempDB(m,k.."DarkMode",mode)
+    end
+    DFUI:SetTempDB("Ui","darkTint",shade)
+    DFUI:SetTempDB("Ui","darkFrames",dark)
+
+    local tot
+    for _,f in ipairs(frames) do
+        if f.parent==TargetofTargetFrame and rawget(f,"SetFillColor") and f:GetHeight()==13 then tot=f end
+    end
+    local target=assert(DFUI.predictBars.target)
+    assert(tot,"target of target bar")
+    local exists,relation,person,tapped=UnitExists,UnitReaction,UnitIsPlayer,UnitIsTapped
+    local fill={target.SetFillColor,tot.SetFillColor}
+    function target:SetFillColor(...) self.testFill=arg end
+    function tot:SetFillColor(...) self.testFill=arg end
+    UnitExists=function() return 1 end
+    UnitIsPlayer,UnitIsTapped=noop,noop
+    for value=1,8 do
+        UnitReaction=function() return value end
+        DFUI:TriggerCallback("Target_colorReaction_changed",true)
+        DFUI:TriggerCallback("Mini_colorReaction_changed",true)
+        local want=value<=2 and {1,0,0} or value<=4 and {1,1,0} or {0,1,0}
+        assert(target.testFill and same(target.testFill,want),"target reaction "..value)
+        assert(tot.testFill and same(tot.testFill,want),"target of target reaction "..value)
+    end
+    UnitExists,UnitReaction,UnitIsPlayer,UnitIsTapped=exists,relation,person,tapped
+    target.SetFillColor,tot.SetFillColor=unpack(fill)
+    log("PASS: portrait scale keeps saved positions, shared tint and reaction colors")
+end
 repeatSetup()
 emit("PLAYER_LOGOUT")
 if restart then

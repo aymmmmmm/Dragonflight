@@ -128,6 +128,7 @@ if arg[3] then
     IsControlKeyDown=noop
     function GetMerchantItemMaxStack() return 20 end
     function BuyMerchantItem(id,n) assert(id==1 and not bought) bought=n end
+    strfind=string.find
     function SetItemButtonCount(btn,n) btn.count=n end
     this=MerchantItem1ItemButton
     MerchantItemButton_OnLoad()
@@ -139,6 +140,7 @@ local activated,shifted=0,0
 MerchantItem1ItemButton:SetScript("OnClick",function()
     if IsShiftKeyDown() then
         shifted=shifted+1
+        if arg[3] then return MerchantItemButton_OnClick(arg1) end
         OpenStackSplitFrame(20,MerchantItem1ItemButton,"BOTTOMLEFT","TOPLEFT",size)
         return
     end
@@ -242,6 +244,11 @@ do
     assert(spent==2)
     local oldInfo,oldCount=GetItemInfo,btn.count
     function GetItemInfo() return "Test1","item:1",1,1,"Test","Group",20 end
+    spent,prompt,price,stock,btn.numInStock=nil,nil,500000,1,0
+    IsShiftKeyDown=function() return true end
+    call(btn,"OnClick","RightButton")
+    assert(shifted==0 and not spent and not prompt and not StackSplitFrame:IsShown(),"stale stock reached native purchase")
+    price,stock,btn.numInStock=250000,-1,-1
     spent,size,btn.count=nil,5,5
     IsShiftKeyDown=function() return true end
     call(btn,"OnClick","RightButton")

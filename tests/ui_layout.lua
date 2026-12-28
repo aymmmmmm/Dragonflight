@@ -896,6 +896,22 @@ do
     fire(f,"OnLeave")
     assert(not GameTooltip:IsShown())
     log("PASS 16/30: focus name, hover, level, close and offline text")
+    do
+        -- 焦点生命条使用设置中的职业颜色，不读客户端原始颜色。
+        local class,isPlayer,colors,exists=UnitClass,UnitIsPlayer,DFUI.classColors,UnitExists
+        local bar=DFUI.predictBars.focus
+        local fill,tint=bar.SetFillColor,nil
+        UnitClass=function() return "Mage","MAGE" end
+        UnitIsPlayer=function() return true end
+        DFUI.classColors={MAGE={r=.12,g=.34,b=.56}}
+        bar.SetFillColor=function(self,r,g,b,a) tint={r,g,b} return fill(self,r,g,b,a) end
+        f._dfColdTick=nil
+        DFUI.Focus:SetFocusUnit("party1")
+        fire(f,"OnUpdate",.3)
+        assert(tint and tint[1]==.12 and tint[3]==.56,"focus ignored the class colour setting")
+        bar.SetFillColor=fill
+        UnitClass,UnitIsPlayer,DFUI.classColors,UnitExists=class,isPlayer,colors,exists
+    end
     local exists,version,draw=UnitExists,SUPERWOW_VERSION,SetPortraitTexture
     local guid,last,calls="0xA",nil,0
     SUPERWOW_VERSION="fixture"

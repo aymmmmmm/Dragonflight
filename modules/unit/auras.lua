@@ -1,25 +1,25 @@
 DFUI:NewDefaults("Auras", {
     enabled = {true},
     -- Buff Bar (top-right player buffs) - category index 1 so it appears first
-    buffBarMode = {"Buff Bar", "dropdown", {"Default", "Buff Bar", "Disabled"}, nil, "增益栏", 1, "玩家增益显示", nil, nil},
+    buffBarMode = {"Buff Bar", "dropdown", {"Default", "Buff Bar", "Disabled"}, nil, "增益栏", 1, "玩家增益显示", "切换后需重载。", nil},
     buffBarShowBuffs = {true, "checkbox", nil, nil, "增益栏", 2, "显示增益", nil, nil},
     buffBarShowDebuffs = {true, "checkbox", nil, nil, "增益栏", 3, "显示减益", nil, nil},
     buffBarShowWeapons = {true, "checkbox", nil, nil, "增益栏", 4, "显示武器附魔", nil, nil},
     buffBarSize = {25, "slider", {16, 50, 1}, nil, "增益栏", 5, "图标大小", nil, nil},
     buffBarPerRow = {8, "slider", {4, 16, 1}, nil, "增益栏", 6, "每行图标数", nil, nil},
     buffBarSpacing = {5, "slider", {0, 20, 1}, nil, "增益栏", 7, "图标间距", nil, nil},
-    buffBarFrameSpacing = {15, "slider", {0, 50, 1}, nil, "增益栏", 8, "分区间距", nil, nil},
+    buffBarFrameSpacing = {15, "slider", {0, 50, 1}, nil, "增益栏", 8, "分区间距", "增益区固定预留 16 格，从预留区底部开始计算间距。关闭「显示增益」后，减益不会上移。", nil},
     buffBarTimerInside = {false, "checkbox", nil, nil, "增益栏", 9, "计时器显示在图标内", nil, nil},
     buffBarTimerFontSize = {10, "slider", {6, 20, 1}, nil, "增益栏", 10, "计时器字号", nil, nil},
     buffBarTimerStyle = {"White + Red", "dropdown", {"Gold", "White + Red"}, nil, "增益栏", 11, "计时器颜色风格", nil, nil},
-    buffBarSortOrder = {"Default", "dropdown", {"Default", "Duration ascending", "Duration descending"}, nil, "增益栏", 12, "排序方式", nil, nil},
+    buffBarSortOrder = {"Default", "dropdown", {"Default", "Duration ascending", "Duration descending"}, nil, "增益栏", 12, "排序方式", "按剩余时间排序。永久增益按 0 秒计算，从短到长时排在最前，从长到短时排在最后。", nil},
     buffBarShowSpiral = {true, "checkbox", nil, nil, "增益栏", 13, "显示减益旋转动画", nil, nil},
     -- 玩家（默认隐藏单位框架上的增益/减益）
     playerBuffs = {false, "checkbox", nil, nil, "玩家", 1, "显示增益", nil, nil},
     playerDebuffs = {false, "checkbox", nil, nil, "玩家", 2, "显示减益", nil, nil},
     playerShowBuffTimer = {true, "checkbox", nil, "playerBuffs", "玩家", 3, "显示增益计时器", nil, nil},
     playerShowDebuffTimer = {true, "checkbox", nil, "playerDebuffs", "玩家", 4, "显示减益计时器", nil, nil},
-    playerShowSpiral = {true, "checkbox", nil, nil, "玩家", 5, "显示减益旋转动画", nil, nil},
+    playerShowSpiral = {true, "checkbox", nil, "playerShowDebuffTimer", "玩家", 5, "显示减益旋转动画", nil, nil},
     playerAuraSize = {20, "slider", {10, 30, 1}, nil, "玩家", 6, "图标大小", nil, nil},
     playerAuraSpacing = {2, "slider", {0, 6, 1}, nil, "玩家", 7, "图标间距", nil, nil},
     playerAurasPerRow = {5, "slider", {3, 8, 1}, nil, "玩家", 8, "每行图标数", nil, nil},
@@ -31,9 +31,9 @@ DFUI:NewDefaults("Auras", {
     -- 目标
     targetBuffs = {true, "checkbox", nil, nil, "目标", 1, "显示增益", nil, nil},
     targetDebuffs = {true, "checkbox", nil, nil, "目标", 2, "显示减益", nil, nil},
-    targetShowBuffTimer = {true, "checkbox", nil, "targetBuffs", "目标", 3, "显示增益计时器", nil, nil},
+    targetShowBuffTimer = {true, "checkbox", nil, "targetBuffs", "目标", 3, "显示增益计时器", "需要 SuperWoW。施放时不在附近的光环可能没有计时。", nil},
     targetShowDebuffTimer = {true, "checkbox", nil, "targetDebuffs", "目标", 4, "显示减益计时器", nil, nil},
-    targetShowSpiral = {true, "checkbox", nil, nil, "目标", 5, "显示减益旋转动画", nil, nil},
+    targetShowSpiral = {true, "checkbox", nil, "targetShowDebuffTimer", "目标", 5, "显示减益旋转动画", nil, nil},
     targetAuraSize = {20, "slider", {10, 30, 1}, nil, "目标", 6, "图标大小", nil, nil},
     targetAuraSpacing = {2, "slider", {0, 6, 1}, nil, "目标", 7, "图标间距", nil, nil},
     targetAurasPerRow = {5, "slider", {3, 8, 1}, nil, "目标", 8, "每行图标数", nil, nil},
@@ -47,7 +47,7 @@ DFUI:NewDefaults("Auras", {
     petDebuffs = {true, "checkbox", nil, nil, "宠物", 2, "显示减益", nil, nil},
     petShowBuffTimer = {true, "checkbox", nil, "petBuffs", "宠物", 3, "显示增益计时器", nil, nil},
     petShowDebuffTimer = {true, "checkbox", nil, "petDebuffs", "宠物", 4, "显示减益计时器", nil, nil},
-    petShowSpiral = {true, "checkbox", nil, nil, "宠物", 5, "显示减益旋转动画", nil, nil},
+    petShowSpiral = {true, "checkbox", nil, "petShowDebuffTimer", "宠物", 5, "显示减益旋转动画", nil, nil},
     petAuraSize = {20, "slider", {10, 30, 1}, nil, "宠物", 6, "图标大小", nil, nil},
     petAuraSpacing = {2, "slider", {0, 6, 1}, nil, "宠物", 7, "图标间距", nil, nil},
     petAurasPerRow = {5, "slider", {3, 8, 1}, nil, "宠物", 8, "每行图标数", nil, nil},
@@ -60,9 +60,9 @@ DFUI:NewDefaults("Auras", {
     partyEnhanced = {false, "checkbox", nil, nil, "队伍", 0, "增强小队光环", "关闭时使用巨龙头像布局，常驻最多 4 个减益，悬停查看增益和减益。开启后恢复常驻增益、自定义排列和数字计时。两种模式共用增益、减益显隐开关。", nil},
     partyBuffs = {true, "checkbox", nil, nil, "队伍", 1, "显示增益", "巨龙头像模式下，增益显示在鼠标悬停面板中。", nil},
     partyDebuffs = {true, "checkbox", nil, nil, "队伍", 2, "显示减益", nil, nil},
-    partyShowBuffTimer = {true, "checkbox", nil, "partyBuffs", "队伍", 3, "显示增益计时器", nil, nil},
-    partyShowDebuffTimer = {true, "checkbox", nil, "partyDebuffs", "队伍", 4, "显示减益计时器", nil, nil},
-    partyShowSpiral = {true, "checkbox", nil, nil, "队伍", 5, "显示减益旋转动画", nil, nil},
+    partyShowBuffTimer = {true, "checkbox", nil, "partyBuffs", "队伍", 3, "显示增益计时器", "需要 SuperWoW。施放时不在附近的光环可能没有计时。", nil},
+    partyShowDebuffTimer = {true, "checkbox", nil, "partyDebuffs", "队伍", 4, "显示减益计时器", "需要 SuperWoW。施放时不在附近的光环可能没有计时。", nil},
+    partyShowSpiral = {true, "checkbox", nil, "partyShowDebuffTimer", "队伍", 5, "显示减益旋转动画", nil, nil},
     partyAuraSize = {20, "slider", {10, 30, 1}, nil, "队伍", 6, "图标大小", nil, nil},
     partyAuraSpacing = {2, "slider", {0, 6, 1}, nil, "队伍", 7, "图标间距", nil, nil},
     partyAurasPerRow = {5, "slider", {3, 8, 1}, nil, "队伍", 8, "每行图标数", nil, nil},
@@ -556,8 +556,9 @@ local function buildAuras(roots)
             scanner:SetPlayerBuff(buffIndex)
             local name = scanner:GetLine(1)
             if name and buffDurations[name] ~= nil and buffDurations[name] == 0 then
-                return true
+                return true, name
             end
+            return false, name
         end
         return false
     end
@@ -2619,6 +2620,7 @@ local function buildAuras(roots)
             return
         end
         local changed = btn.buffIndex ~= aura.index or btn.texture ~= aura.texture
+        btn.aura = aura
         btn.buffIndex, btn.texture, btn.isPermanent = aura.index, aura.texture, aura.permanent
         btn.icon:SetTexture(aura.texture)
         btn:Show()
@@ -2676,6 +2678,29 @@ local function buildAuras(roots)
         BB_UpdateTimerPosition(btn)
     end
 
+    -- 同图标的增益靠到期时刻区分。容许 1 秒误差，避免把正常倒计时当成换了增益。
+    local function BB_SameExpiry(expires, timeLeft)
+        if not expires then return false end
+        if expires == 0 or timeLeft <= 0 then return expires == 0 and timeLeft <= 0 end
+        return math.abs(expires - GetTime() - timeLeft) <= 1
+    end
+
+    -- 增益栏每 0.1 秒才重画，点击时编号可能已指向后面的增益。
+    -- 图标、到期时刻和名称都与画面一致才取消，否则等下次重画后由玩家再点。
+    local function BB_CancelShown(btn)
+        local index, aura = btn.buffIndex, btn.aura
+        if not index or index < 0 or not aura then return end
+        if GetPlayerBuffTexture(index) == btn.texture and aura.index == index
+            and BB_SameExpiry(aura.expires, GetPlayerBuffTimeLeft(index) or 0) then
+            local _, name = IsPermanentPlayerBuff(index)
+            if name and name ~= "" and name == aura.name then
+                CancelPlayerBuff(index)
+                return
+            end
+        end
+        aura.expires = nil -- 下次重画时重新读取这一格
+    end
+
     local function BB_CollectAuras(frame)
         -- 按原始槽位缓存永久状态，显示列表只存引用。过滤后仍用真实索引查看和取消增益。
         local visible, count, hideable = frame.visibleAuras, 0, 0
@@ -2688,12 +2713,14 @@ local function buildAuras(roots)
                 frame.cache[slot] = aura
             end
             local texture = GetPlayerBuffTexture(index)
-            if aura.index ~= index or aura.texture ~= texture then
+            local timeLeft = GetPlayerBuffTimeLeft(index) or 0
+            if aura.index ~= index or aura.texture ~= texture or not BB_SameExpiry(aura.expires, timeLeft) then
                 aura.index, aura.texture = index, texture
-                aura.knownPermanent = IsPermanentPlayerBuff(index)
+                aura.expires = timeLeft > 0 and GetTime() + timeLeft or 0
+                aura.knownPermanent, aura.name = IsPermanentPlayerBuff(index)
             end
             aura.permanent = untilCancelled == 1 or aura.knownPermanent
-            aura.timeLeft = GetPlayerBuffTimeLeft(index) or 0
+            aura.timeLeft = timeLeft
             local long = frame.buffFilter == "HELPFUL" and
                 (aura.permanent or aura.timeLeft <= 0 or aura.timeLeft > BB_WARNING_TIME)
             if long then hideable = hideable + 1 end
@@ -2753,10 +2780,10 @@ local function buildAuras(roots)
         for i = table.getn(frame.buttons) + 1, count do
             local btn = BB_CreateButton(frame, frame:GetName() .. i, i - 1, frame.buffFilter)
             btn:RegisterForClicks("RightButtonUp")
-            btn:SetScript("OnClick", function()
-                if this.buffIndex and this.buffIndex >= 0 then
-                    CancelPlayerBuff(this.buffIndex)
-                end
+            btn:SetScript("OnClick", function() BB_CancelShown(this) end)
+            DFUI.GuardPanelPress(btn, function(b)
+                local aura = b.buffIndex and b.aura
+                if aura then return b.buffIndex, b.texture, aura.name, aura.expires end
             end)
             btn:SetScript("OnEnter", function()
                 if this.buffIndex and this.buffIndex >= 0 then

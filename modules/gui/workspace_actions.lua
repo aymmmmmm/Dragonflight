@@ -30,7 +30,8 @@ local function valid(v)
 end
 local reload={["GUI-Dragonflight.guiFontScale"]=true,["MacroTools.commands"]=true,
     ["SuperWoW.fov"]=true,["Nameplates.renderMode"]=true,
-    ["SuperWoW.macroExtend"]=true,["SuperWoW.chatBubbles"]=true,["SuperWoW.castTracking"]=true}
+    ["SuperWoW.macroExtend"]=true,["SuperWoW.chatBubbles"]=true,["SuperWoW.castTracking"]=true,
+    ["Auras.buffBarMode"]=true}
 local function requires(r)
     return r.tab==4 or reload[r.id] or (r.m~="full" and
         (string.find(r.note,"需重载",1,true) or string.find(r.note,"重载生效",1,true)))
@@ -121,7 +122,7 @@ function W:Changed(r,before,after)
     elseif warning then self:Feedback(warning)
     else self:Feedback(DFUI.L("已更改").."  ·  "..S:Title(r),"ok") end
     if not self.searching and not self.batch and not r.field and not self.current.tab
-        and (requires(r) or type(after)=="boolean" or r.id=="GUI-Dragonflight.globalFont" or r.id=="Colors.colorScheme"
+        and (requires(r) or type(after)=="boolean" or r.id=="GUI-Dragonflight.globalFont" or r.id=="Colors.colorScheme" or r.id=="Bars.mainBarGrid"
         or r.id=="SuperWoW.selectionCircleStyle" or r.id=="Nameplates.renderMode") then
         self.body:SetScript("OnUpdate",function()
             this:SetScript("OnUpdate",nil)
@@ -166,6 +167,28 @@ function W:Reset(r)
 end
 function W:Prerequisite(r)
     return S:Prerequisite(r)
+end
+-- 上级关闭时，连同滑条、步进按钮和色块一起置灰。
+local function blockInput(row,w,blocked)
+    if not w or (not blocked and not w.dfParentOff) then return end
+    w.dfParentOff=blocked or nil
+    if w.Disable and w.Enable then
+        if blocked then w:Disable() elseif not w.dfExternal then w:Enable() end
+    else
+        if blocked and w.ClearFocus then w:ClearFocus() end
+        w:EnableMouse(not blocked)
+        w:SetAlpha(blocked and .5 or 1)
+    end
+    if row.slide then
+        row.slide:EnableMouse(not blocked)
+        row.slide:SetAlpha(blocked and .5 or 1)
+    end
+    for _,b in pairs({row.dec or false,row.inc or false,row.chip or false}) do
+        if b then
+            if blocked then b:Disable() else b:Enable() end
+            b:SetAlpha(blocked and .5 or 1)
+        end
+    end
 end
 function W:Actions(row,r)
     local w=row.input
@@ -219,7 +242,8 @@ function W:Actions(row,r)
             row.alsoReset:Show()
         end
     end
-    local disabled=w and (w.isDisabled or w.dfExternal or w.dfChoiceDisabled)
+    blockInput(row,w,S:Blocked(r))
+    local disabled=w and (w.isDisabled or w.dfExternal or w.dfChoiceDisabled or w.dfParentOff)
     row.label:SetTextColor(DFUI.Typography.Color("body",disabled and "disabled"))
     if row.stepBack or row.less then
         for _,step in ipairs({row.stepBack or row.less,row.stepForward or row.more}) do
@@ -258,7 +282,28 @@ function W:Filter(key)
     filters()
     self:Search()
 end
+-- 输入停顿后才搜索。首次命中的分类要整页创建，不能每次按键都做一遍。
+function W:StopTyping()
+    self.typing=nil
+    S.edit:SetScript("OnUpdate",nil)
+end
+function W:QueueSearch()
+    local due=GetTime()+.2
+    self.typing,self.blurred=true,nil
+    S.edit:SetScript("OnUpdate",function()
+        if GetTime()<due then return end
+        -- 等待期间焦点已移到别的输入框时，搜索完成后不抢回。
+        W.keepBlur=W.blurred
+        W:Search()
+        W.keepBlur=nil
+    end)
+end
+-- 尚未执行的搜索没有改动页面，取消时只需清空文字。
+function W:CancelTyping()
+    if self.origin then self:ExitSearch() else self:ClearQuery() end
+end
 function W:Search(query,keep)
+    self:StopTyping()
     if self.modal:IsShown() then return end
     if self.v2 and self.review then self:Review() end
     local b=self.base
@@ -280,6 +325,7 @@ function W:Search(query,keep)
     end
     b:StopScroll()
     self.searching=true
+    self.searched=S.edit:GetText()
     self:UpdateTabs()
     self.back:Hide()
     self.placeholder:Hide()
@@ -301,6 +347,7 @@ function W:Search(query,keep)
         (S.pendingOnly and "重载界面后，以下更改将生效" or "按回车查看第一项，按 Esc 返回"))
 end
 function W:ClearQuery()
+    self:StopTyping()
     self.origin,self.searching,self.originPosition,self.originView=nil,nil,nil,nil
     S.selected=nil
     self.settingText=true
@@ -345,6 +392,7 @@ function W:Escape()
     if self.saveShade and self.saveShade:IsShown() then self.saveShade:Hide()
     elseif self.modal:IsShown() then self.modal:Hide()
     elseif T.DropDownOpen() then T.CloseDropDown()
+    elseif self.typing then self:CancelTyping()
     elseif self.searching then self:ExitSearch()
     elseif self.review then self:Review()
     elseif self.sheet then self:ReturnToProfiles()
@@ -391,6 +439,7 @@ function W:InitActions()
     self.settingsTab=place(T.CreateButton(title,S.tabLabels.settings,80,30,true),title,16,self.headerHeight-30)
     self.settingsTab:SetScript("OnClick",function()
         if W.origin then W:ExitSearch()
+        elseif W.typing then W:CancelTyping()
         elseif not b.mainFrame:IsShown() then b:OpenConfig() end
     end)
     self:Font(self.settingsTab.text,13,66)
@@ -418,8 +467,11 @@ function W:InitActions()
         if not W.settingText then
             S.pendingOnly=nil
             if W.v2 and edit:GetText()=="" and not S.recent and not S.changed then
-                if W.origin then W:ExitSearch() end
-            else W:Search() end
+                if W.origin then W:ExitSearch() else W:StopTyping() end
+            elseif edit:GetText()=="" then W:Search()
+            -- 客户端可能在下一帧才通知程序写入的文字，已搜索过的内容不再重搜。
+            elseif W.searching and edit:GetText()==W.searched then W:StopTyping()
+            else W:QueueSearch() end
         end
     end)
     edit:SetScript("OnEditFocusGained",function()
@@ -429,18 +481,20 @@ function W:InitActions()
     end)
     edit:SetScript("OnEditFocusLost",function()
         focused=false
+        W.blurred=true
         updateSearchIcon()
         if edit:GetText()=="" then W.placeholder:Show() end
     end)
     if self.v2 then
-        clear:SetScript("OnClick",function() edit:SetText("") edit:ClearFocus() end)
+        clear:SetScript("OnClick",function() W:StopTyping() edit:SetText("") edit:ClearFocus() end)
     end
     edit:SetScript("OnEscapePressed",function()
         edit:ClearFocus()
-        if W.origin or W.modal:IsShown() or T.DropDownOpen() then W:Escape() end
+        if W.origin or W.typing or W.modal:IsShown() or T.DropDownOpen() then W:Escape() end
     end)
     if self.v2 then
         edit:SetScript("OnTabPressed",function()
+            if W.typing then W:Search() end
             if not W.searching or not S.results[1] then return end
             local n=table.getn(S.results)
             local i=(W.resultIndex or (IsShiftKeyDown() and n+1 or 0))+(IsShiftKeyDown() and -1 or 1)
@@ -458,6 +512,7 @@ function W:InitActions()
         end)
     end
     edit:SetScript("OnEnterPressed",function()
+        if W.typing then W:Search() end
         if not W.searching then W:Search() elseif W.v2 then S:Jump(S.results[W.resultIndex or 1]) else S:Jump(S.rows[1].entry) end
     end)
     self.settingText=true
@@ -561,7 +616,7 @@ end
 -- Guard user clicks only. Restoring, importing and macros keep their own policies.
 function W:GuardChoice(m,k,value,apply)
     local r=S.entries[m.."."..k]
-    if not r or not r.widget or (value==S:Values(r) and m~="Loot") then return false end
+    if not r or not r.widget or (value==S:Values(r) and m~="Loot" and not S:RestoresScheme(r.id,value)) then return false end
     local c=DFUI_PlatesCharacter
     if self.v2 and m=="Nameplates" and (k=="renderMode" or k=="enabled") and
         (self.draft or c and (c.pendingStyle or c.pendingScene)) then

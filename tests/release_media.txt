@@ -465,8 +465,11 @@ media/tex/large/refresh.tga
 media/tex/large/rock.blp
 media/tex/loot/roll-bar.tga
 media/tex/loot/roll-buttons.tga
+media/tex/loot/roll-dice-512.tga
 media/tex/loot/roll-dice.tga
+media/tex/loot/roll-rings-512.tga
 media/tex/loot/roll-rings.tga
+media/tex/loot/roll-toast-512.tga
 media/tex/loot/roll-toast.tga
 media/tex/meter/arrow-down.tga
 media/tex/meter/arrow-hover.tga
@@ -598,6 +601,7 @@ media/tex/panels/df/battlegrounds/horde.tga
 media/tex/panels/df/battlegrounds/tg-icon.tga
 media/tex/panels/df/battlegrounds/wsg-icon.tga
 media/tex/panels/df/battlegrounds/wsg.tga
+media/tex/panels/df/professions/atlas_main-petxp.tga
 media/tex/panels/df/professions/atlas_main.tga
 media/tex/panels/df/professions/bg_alchemy.tga
 media/tex/panels/df/professions/bg_blacksmithing.tga

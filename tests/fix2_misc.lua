@@ -51,6 +51,8 @@ do
     LOOT_ROLL_NEED,LOOT_ROLL_GREED,LOOT_ROLL_PASSED,LOOT_ROLL_ALL_PASSED="%s1%s","%s2%s","%s3%s","4%s"
     DFUI.InitLootRoll()
     local function row(id)
+        -- 同一格 0.5 秒内换成新物品时会忽略点击，各次投骰之间隔开 1 秒。
+        advance(1)
         GroupLootFrame_OpenNewFrame(id,60000)
         for i=1,4 do
             local f=_G["DFUIRollFrame"..i]
