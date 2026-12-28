@@ -228,7 +228,7 @@ class Run:
             cases.extend(self.lua(t, lang) for t in (
                 "p0_prediction", "p0_threat", "p0_recovery", "raid_indicators", "perf_equiv",
                 "plate_combat", "ui_cast_result", "ui_meter", "ui_iteminfo", "map_pfquest",
-                "fix_unit", "fix2_unit", "fix2_libs", "fix_core", "fix_modules", "fix_panels", "fix2_misc"))
+                "fix_unit", "fix2_unit", "fix2_libs", "fix_core", "fix_modules", "fix_panels", "fix2_misc", "fix3_loot"))
             # Exercise the live driver as well as the isolated renderer. A
             # manual Refresh would miss a one-frame notification regression.
             for flags in ((), ("super",)):

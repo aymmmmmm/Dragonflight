@@ -200,6 +200,7 @@ DFUI.InitLootRoll = function()
     -- Constants
     ---------------------------------------------------------------------------
     local SLOT_HEIGHT = 100
+    local REPLACE_DELAY = 0.5   -- 格子换成新物品后忽略点击的秒数
     local rollFrames,history = {},{}
     local preview,anchor,container
     local bottomBars = {"DFUI_MainBar","MultiBarBottomLeft","MultiBarBottomRight","DFUI_ShapeshiftBar","DFUI_PetBar"}
@@ -310,6 +311,7 @@ DFUI.InitLootRoll = function()
            GameTooltip:IsOwned(frame.passBtn)) then GameTooltip:Hide() end
         frame.round, frame.rollID, frame.rollTime, frame.itemname = nil, nil, nil, nil
         frame.artRetries = nil
+        frame.releasedAt = GetTime()
         frame:Hide()
         if resetting then RelayoutRolls() else fillSlots() end
     end
@@ -427,9 +429,15 @@ DFUI.InitLootRoll = function()
             btn.dice:SetPoint("CENTER",btn,"CENTER",0,0)
             btn.dice:Hide()
         end
+        -- 一件结束后，排队的下一件会立刻填进同一格。投骰不可撤回，所以刚换上时忽略点击，
+        -- 并要求按下和松开时是同一轮投骰，防止连点或按住期间换物品时投错。
+        local function ready()
+            return not parent.readyAt or GetTime() >= parent.readyAt
+        end
         btn:SetScript("OnClick",function()
-            if parent.round then rolls:Submit(parent.round,mode) end
+            if parent.round and ready() then rolls:Submit(parent.round,mode) end
         end)
+        DFUI.GuardPanelPress(btn,function() return parent.round,ready() end)
         btn.rollType = rollType
 
         btn:SetScript("OnEnter", function()
@@ -626,6 +634,9 @@ DFUI.InitLootRoll = function()
     local function openFrame(frame,round,left)
         frame.round, round.frame = round, frame
         frame.rollID = round.id
+        -- 只保护刚结束过另一件的格子，空闲格子里的新物品可以立即点击。
+        local now = GetTime()
+        frame.readyAt = frame.releasedAt and now-frame.releasedAt < REPLACE_DELAY and now+REPLACE_DELAY or nil
         frame.rollTime = round.duration or math.max(left or 0,1)
         frame.timer:SetMinMaxValues(0,frame.rollTime)
         frame.timer:SetValue(math.min(left or frame.rollTime,frame.rollTime))

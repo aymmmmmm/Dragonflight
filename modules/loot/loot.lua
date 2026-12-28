@@ -63,6 +63,7 @@ DFUI:NewMod("Loot", 1, function()
     local autoLootFading = false      -- receipt, including its hold time
     local entering, fadeStart, fadeDuration
     local autoLootPending = false     -- true between AutoLootAll() and LOOT_CLOSED
+    local masterSlot                  -- 队长分配菜单最近一次对应的物品按钮
 
     ---------------------------------------------------------------------------
     -- Helpers
@@ -546,6 +547,11 @@ DFUI:NewMod("Loot", 1, function()
         if not next(pending.ids) or pending.tries >= 20 then pending = nil end
     end
 
+    -- 团队的分配菜单只读原生按职业分组的名单。原生 LootFrame 的事件已注销，由这里更新。
+    local function UpdateMasterRoster()
+        if LootFrame_UpdateRoster and GetNumRaidMembers() > 0 then LootFrame_UpdateRoster() end
+    end
+
     ---------------------------------------------------------------------------
     -- OnEvent: main event dispatcher
     ---------------------------------------------------------------------------
@@ -629,8 +635,12 @@ DFUI:NewMod("Loot", 1, function()
 
         elseif event == "OPEN_MASTER_LOOT_LIST" then
             if DFUI.lootSelectedSlot then
+                UpdateMasterRoster()
                 for i = 1, table.getn(slots) do
                     if slots[i].present and not slots[i].cleared and slots[i]:GetID() == DFUI.lootSelectedSlot then
+                        -- ToggleDropDownMenu 会关闭已打开的菜单。换了物品时先关掉旧菜单，才能直接打开新的。
+                        if masterSlot ~= slots[i] and DropDownList1 then DropDownList1:Hide() end
+                        masterSlot = slots[i]
                         ToggleDropDownMenu(1, nil, GroupLootDropDown, slots[i], 0, 0)
                         break
                     end
@@ -639,6 +649,9 @@ DFUI:NewMod("Loot", 1, function()
 
         elseif event == "UPDATE_MASTER_LOOT_LIST" then
             UIDropDownMenu_Refresh(GroupLootDropDown)
+
+        elseif event == "RAID_ROSTER_UPDATE" then
+            if lootFrame:IsShown() then UpdateMasterRoster() end
 
         elseif event == "LOOT_BIND_CONFIRM" then
             HandleBindConfirm(arg1)
@@ -703,6 +716,7 @@ DFUI:NewMod("Loot", 1, function()
         lootFrame:RegisterEvent("LOOT_SLOT_CLEARED")
         lootFrame:RegisterEvent("OPEN_MASTER_LOOT_LIST")
         lootFrame:RegisterEvent("UPDATE_MASTER_LOOT_LIST")
+        lootFrame:RegisterEvent("RAID_ROSTER_UPDATE")
         lootFrame:RegisterEvent("LOOT_BIND_CONFIRM")
 
         lootFrame:SetScript("OnEvent", OnEvent)

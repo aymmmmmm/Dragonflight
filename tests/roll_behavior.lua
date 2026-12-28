@@ -101,6 +101,8 @@ end
 log("PASS 56 automatic choices, delay, duplicate notifications, both event orders")
 setting("rollBlue",2)
 setting("rollGreen",1)
+-- 同一格 0.5 秒内换成新物品时会忽略点击，先让时间过去。
+advance(1)
 start(200) notify(200)
 update(.1)
 click(row.needBtn)
@@ -307,6 +309,8 @@ assert(row.rollID==515 and not row.needBtn.diceTime)
 update(.4)
 checkSent("")
 assert(not rolls:Submit(row.round,3))
+-- 同一格 0.5 秒内换成新物品时会忽略点击，上面只过了 0.4 秒。
+advance(.2)
 click(row.greedBtn)
 checkSent("515:2")
 rolls:Reset()
