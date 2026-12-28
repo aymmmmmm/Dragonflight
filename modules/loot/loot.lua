@@ -14,8 +14,8 @@ DFUI:NewDefaults("Loot", {
     glow_threshold    = {2,     "slider", {0, 5, 1}, "quality_glow", "拾取 - 外观", 7, "高亮最低品质(0灰 1白 2绿 3蓝 4紫 5橙)", nil, nil},
     show_item_type    = {true,  "checkbox", nil, nil, "拾取 - 外观", 8, "显示物品类型信息", nil, nil},
     hold_time         = {0.5, "slider", {0, 3, 0.1}, nil, "拾取 - 外观", 9, "拾取结束停留时间", "自动拾取结束后保留物品列表的秒数。手动拾取结束后立即关闭。"},
-    fade_time         = {0.3, "slider", {0, 1, 0.1}, nil, "拾取 - 外观", 10, "拾取窗口淡出时间", "停留结束后整个窗口逐渐消失的秒数。设为 0 可跳过淡出。"},
-    extend_quality    = {true, "checkbox", nil, nil, "拾取 - 外观", 11, "高品质物品延长展示", "按本次最高品质延长停留时间。绿色增加 0.3 秒，蓝色及以上增加 1 秒，不累加。"},
+    fade_time         = {0.3, "slider", {0, 1, 0.1}, nil, "拾取 - 外观", 10, "拾取窗口淡出时间", "自动拾取停留结束后，窗口逐渐消失的秒数。设为 0 可跳过淡出。手动拾取立即关闭。"},
+    extend_quality    = {true, "checkbox", nil, nil, "拾取 - 外观", 11, "高品质物品延长展示", "仅自动拾取时生效。按本次最高品质延长停留时间。绿色增加 0.3 秒，蓝色及以上增加 1 秒，不累加。"},
     no_animation      = {false, "checkbox", nil, nil, "拾取 - 外观", 12, "禁用拾取动画", "跳过淡入和淡出，仍保留设置的停留时间与品质加时。"},
     roll_rarity_timer = {true,  "checkbox", nil, nil, "拾取 - 投骰", 13, "投骰计时条颜色匹配物品品质", nil, nil},
 })

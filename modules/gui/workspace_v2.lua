@@ -865,7 +865,8 @@ function W:Stage(field,value)
         self:Actions(row,r)
     end
     local key=field.def.key
-    if key=="menuFont" or key=="menuFontSize" or key=="settingsLanguage" or key=="regionFont" or key=="useSharedTimers" then
+    if key=="menuFont" or key=="menuFontSize" or key=="settingsLanguage" or key=="regionFont" or key=="useSharedTimers"
+        or D.isParent[key] then
         self:Refresh()
     elseif self.sharedInfo and field.def.mod=="Cooldowns" then
         self.sharedInfo:SetText(sharedSummary(self.draft))

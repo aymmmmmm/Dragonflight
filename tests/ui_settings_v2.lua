@@ -656,4 +656,162 @@ do
     click(W.singleButton) compare()
     click(W.reviewBack) assert(not dock:IsShown() and W.draft)
 end
+-- 上级关闭时，子项写出原因并置灰；开启后恢复。
+do
+    login()
+    W.draft=nil
+    W:Open("姓名板")
+    local c=P.active.config
+    local D=DFUI.PlateSettings
+    local L=DFUI.L
+    local function record(key)
+        for _,f in ipairs(P.fields) do if f.def.key==key then return f.record end end
+    end
+    for key,list in pairs(D.parents) do
+        assert(record(key),key)
+        for _,name in ipairs(list) do assert(name=="classColor" or record(name),name) end
+    end
+    local function need(key,parent)
+        local r=record(key)
+        local id=parent=="classColor" and "Nameplates.classColor" or record(parent).id
+        assert(S:Blocked(r) and S:Prerequisite(r)==id,key)
+        assert(S:LocalReason(r)==L("请先开启").."「"..S:Title(S.entries[id]).."」",S:LocalReason(r))
+    end
+    local function free(key)
+        local r=record(key)
+        assert(not S:Blocked(r) and S:LocalReason(r)=="角色独立设置",key..S:LocalReason(r))
+    end
+    local saved={}
+    for k,v in pairs(c) do saved[k]=v end
+    local class=DFUI:GetTempDB("Nameplates","classColor")
+    local superwow=SUPERWOW_VERSION
+    SUPERWOW_VERSION="1.5"
+    c.showHP=false need("hpFormat","showHP") need("minImprovements","showHP")
+    c.showHP=true c.estimateHP=false free("hpFormat") need("minImprovements","estimateHP")
+    c.combatBorder=false c.combatBar=false need("onMeColor","combatBorder")
+    c.combatBar=true c.stateOnMe=true free("onMeColor")
+    c.stateOnMe=false need("onMeColor","stateOnMe")
+    DFUI.tempDB.Nameplates.classColor=false need("enemyClassColor","classColor")
+    DFUI.tempDB.Nameplates.classColor=true free("enemyClassColor")
+    c.showDebuffs=true c.debuffFilter="none"
+    assert(S:LocalReason(record("debuffBlacklist"))=="筛选模式选「黑名单」时生效" and not S:Blocked(record("debuffBlacklist")))
+    c.debuffFilter="blacklist" free("debuffBlacklist")
+    c.plateLayout="dragonflight"
+    assert(S:LocalReason(record("hiDPI"))=="仅在「原有布局」下生效" and S:Prerequisite(record("hiDPI"))=="full.dfui.plateLayout")
+    c.plateLayout="legacyLayout" c.pixelPerfect=true free("hiDPI")
+    local plates=DFUI:GetTempDB("Ui","showPlates")
+    c.showHostile="always"
+    DFUI.tempDB.Ui.showPlates=true
+    assert(S:LocalReason(record("showHostile"))=="已开启「仅在战斗中显示敌对姓名板」，脱战时隐藏" and not S:Blocked(record("showHostile")))
+    DFUI.tempDB.Ui.showPlates=plates
+    SUPERWOW_VERSION=superwow
+    for k in pairs(c) do c[k]=saved[k] end
+    DFUI.tempDB.Nameplates.classColor=class
+    -- 逐页核对实际控件，包括滑条、步进按钮和色块。
+    local seen=0
+    c.showHP=false c.castbar=false c.targetGlow=false
+    for _,tab in ipairs(W.tabs) do
+        if tab:IsShown() then
+            click(tab)
+            for id,row in pairs(W.rows) do
+                local r=S.entries[id]
+                if r and r.field and row:IsShown() then
+                    local off=S:Blocked(r) and true or nil
+                    assert(row.input.dfParentOff==off,r.id)
+                    if off then seen=seen+1 end
+                end
+            end
+        end
+    end
+    assert(seen>=6,seen)
+    for k in pairs(c) do c[k]=saved[k] end
+    W:Refresh()
+    for id,row in pairs(W.rows) do
+        local r=S.entries[id]
+        if r and r.field and row:IsShown() and not S:Blocked(r) then assert(not row.input.dfParentOff,r.id) end
+    end
+    -- 草稿改动上级后，同页子项立即更新。
+    for _,tab in ipairs(W.tabs) do
+        if tab:IsShown() then
+            click(tab)
+            local r=record("glowColor")
+            if W.rows[r.id] and W.rows[r.id]:IsShown() then
+                assert(W:Stage(record("targetGlow").field,c.targetGlow and "0" or "1"))
+                assert((W.rows[r.id].input.dfParentOff or false)==(c.targetGlow and true or false))
+                assert(W:Stage(record("targetGlow").field,c.targetGlow and "1" or "0") and not W.draft)
+                assert((W.rows[r.id].input.dfParentOff or false)==not c.targetGlow)
+                seen=nil
+                break
+            end
+        end
+    end
+    assert(not seen,"glow row")
+
+    local db=DFUI.tempDB
+    local function reason(id,text,target)
+        local r=S.entries[id]
+        assert(S:LocalReason(r)==text,id..tostring(S:LocalReason(r)))
+        assert(S:Prerequisite(r)==target,id..tostring(S:Prerequisite(r)))
+    end
+    local function with(m,k,v,action)
+        local old=db[m][k]
+        db[m][k]=v S.elements:RefreshDependencies()
+        action()
+        db[m][k]=old S.elements:RefreshDependencies()
+    end
+    for _,id in ipairs({"Bags.markNew","Bags.bagAlpha","Items.stockDetails","Loot.mousecursor"}) do
+        W:Open(W.routes[id].object.name,id)
+        assert(S.entries[id].widget,id)
+    end
+    with("Bags","inventoryMode","独立",function()
+        reason("Bags.mergeBank","背包布局为「独立」时不生效","Bags.inventoryMode")
+        reason("Bags.markNew","背包布局为「独立」时不生效","Bags.inventoryMode")
+        assert(S.entries["Bags.markNew"].widget.isDisabled and not S.entries["Bags.inventoryScale"].widget.isDisabled)
+        reason("Bags.inventoryScale","背包布局为「独立」时，只缩放背包与银行的记录窗口")
+    end)
+    with("Bags","inventoryMode","组合",function()
+        assert(not S:LocalReason(S.entries["Bags.markNew"]) and not S.entries["Bags.markNew"].widget.isDisabled)
+        with("Bank","enabled",false,function() reason("Bags.mergeBank","需启用「银行」模块","Bank.enabled") end)
+    end)
+    with("Bags","hoverShow",true,function()
+        reason("Bags.bagAlpha","仅悬停显示时，按钮固定为不透明","Bags.hoverShow")
+        assert(S.entries["Bags.bagAlpha"].widget.isDisabled)
+    end)
+    with("Bags","rememberStock",false,function()
+        reason("Items.stockDetails",L("请先开启").."「"..S:Title(S.entries["Bags.rememberStock"]).."」","Bags.rememberStock")
+        assert(S.entries["Items.stockDetails"].widget.isDisabled)
+    end)
+    with("Ui","darkFrames",false,function() assert(S:Prerequisite(S.entries["Ui.darkTint"])=="Ui.darkFrames") end)
+    with("Loot","mousecursor",true,function()
+        local old=DFUI_FRAMEPOS
+        DFUI_FRAMEPOS={DFUILootFrame={}}
+        reason("Loot.mousecursor","已在编辑模式固定位置，重新勾选可恢复跟随")
+        assert(not S.entries["Loot.mousecursor"].widget.isDisabled)
+        DFUI_FRAMEPOS={}
+        assert(not S:LocalReason(S.entries["Loot.mousecursor"]))
+        DFUI_FRAMEPOS=old
+    end)
+    W:Open("辅助功能")
+    with("Assist","enabled",false,function()
+        reason("Assist.autoRepair","请先启用该模块并重载界面","Assist.enabled")
+        local count=0
+        for _,id in ipairs({"Assist.masterOn","Assist.autoRepair","Assist.rollGreen","Assist.targetArrowStyle"}) do
+            W:Open(W.routes[id].object.name,id)
+            local row=W.rows[id]
+            if row and row:IsShown() then assert(row.input.dfParentOff,id) count=count+1 end
+        end
+        assert(count>=3,count)
+    end)
+    W:Refresh()
+    for id,row in pairs(W.rows) do assert(not row:IsShown() or not S.entries[id] or S.entries[id].tab~=17 or not row.input.dfParentOff,id) end
+    -- 文字写明实际条件。
+    for id,text in pairs({["SuperWoW.chatBubbles"]="气泡本身请在系统设置中开关",
+        ["Loot.extend_quality"]="仅自动拾取时生效",["Loot.fade_time"]="手动拾取立即关闭",
+        ["Bags.rememberStock"]="取消勾选会清除",["Assist.guildCombatAlert"]="80%",
+        ["Assist.linkItemEnUS"]="先打开聊天输入框",["full.nameplates.spellname"]="紧凑布局下只显示"}) do
+        local r=assert(S.entries[id],id)
+        assert(string.find(S:Detail(r),r.field and text or L(text),1,true) or GetLocale()~="zhCN",id..S:Detail(r))
+    end
+    log("PASS parent switches: nameplate, bags, stock, loot and assist reasons")
+end
 log("PASS V2")

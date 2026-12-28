@@ -147,7 +147,7 @@ function S:Write(m,k,v,silent)
         if w then w:Changed(self.entries[m.."."..k],before,after) end
         if m=="Nameplates" and (k=="renderMode" or k=="enabled") then self:RefreshPlateButton() end
         if self.elements and ((m=="Auras" and k=="buffBarMode") or (m=="Colors" and k=="statusTextMode")
-            or (m=="Raid" and k=="combineGroups")) then
+            or (m=="Raid" and k=="combineGroups") or (m=="Bags" and (k=="inventoryMode" or k=="hoverShow" or k=="rememberStock"))) then
             self.elements:RefreshDependencies()
         end
         if self.OnEdit then self:OnEdit(m,k) end

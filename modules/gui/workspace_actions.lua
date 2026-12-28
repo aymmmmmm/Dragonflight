@@ -167,6 +167,28 @@ end
 function W:Prerequisite(r)
     return S:Prerequisite(r)
 end
+-- 上级关闭时，连同滑条、步进按钮和色块一起置灰。
+local function blockInput(row,w,blocked)
+    if not w or (not blocked and not w.dfParentOff) then return end
+    w.dfParentOff=blocked or nil
+    if w.Disable and w.Enable then
+        if blocked then w:Disable() elseif not w.dfExternal then w:Enable() end
+    else
+        if blocked and w.ClearFocus then w:ClearFocus() end
+        w:EnableMouse(not blocked)
+        w:SetAlpha(blocked and .5 or 1)
+    end
+    if row.slide then
+        row.slide:EnableMouse(not blocked)
+        row.slide:SetAlpha(blocked and .5 or 1)
+    end
+    for _,b in pairs({row.dec or false,row.inc or false,row.chip or false}) do
+        if b then
+            if blocked then b:Disable() else b:Enable() end
+            b:SetAlpha(blocked and .5 or 1)
+        end
+    end
+end
 function W:Actions(row,r)
     local w=row.input
     if not row.action then
@@ -219,7 +241,8 @@ function W:Actions(row,r)
             row.alsoReset:Show()
         end
     end
-    local disabled=w and (w.isDisabled or w.dfExternal or w.dfChoiceDisabled)
+    blockInput(row,w,S:Blocked(r))
+    local disabled=w and (w.isDisabled or w.dfExternal or w.dfChoiceDisabled or w.dfParentOff)
     row.label:SetTextColor(DFUI.Typography.Color("body",disabled and "disabled"))
     if row.stepBack or row.less then
         for _,step in ipairs({row.stepBack or row.less,row.stepForward or row.more}) do

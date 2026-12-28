@@ -93,6 +93,42 @@ function P:RequiresEnhanced(d)
     return d.key=="attackMarker" or d.id and d.id>=70 and d.id<=79
 end
 
+-- 上级关闭时，这些设置不影响画面。列出多个上级时，任意一个开启即可生效。
+-- 只供设置界面显示原因和置灰，渲染代码不读取此表。
+local combat={"combatBorder","combatBar"}
+P.parents={
+    enemyClassColor={"classColor"},friendlyClassColor={"classColor"},friendlyNameClass={"classColor"},
+    unitFont={"useUnitFont"},unitFontSize={"useUnitFont"},hiDPI={"pixelPerfect"},
+    hpAlign={"showHP"},hpFormat={"showHP"},shortNumbers={"showHP"},estimateHP={"showHP"},
+    minImprovements={"estimateHP"},minDamageFraction={"estimateHP"},
+    stateOnMe=combat,stateOnOther=combat,stateNoTarget=combat,stateCasting=combat,
+    onMeColor={"stateOnMe"},onOtherColor={"stateOnOther"},noTargetColor={"stateNoTarget"},castingColor={"stateCasting"},
+    castTargetOnly={"castbar"},castSpellName={"castbar"},castHeight={"castbar"},importantCasts={"castbar"},
+    debuffPosition={"showDebuffs"},debuffOffset={"showDebuffs"},debuffSize={"showDebuffs"},debuffSpacing={"showDebuffs"},
+    debuffStacks={"showDebuffs"},estimateDebuffs={"showDebuffs"},ownDebuffs={"showDebuffs"},debuffFilter={"showDebuffs"},
+    debuffBlacklist={"showDebuffs"},debuffWhitelist={"showDebuffs"},prioritizeDebuffs={"showDebuffs"},debuffTimers={"showDebuffs"},
+    zoomBonus={"targetZoom"},glowColor={"targetGlow"},highlightColor={"targetHighlight"},
+    rightThreshold={"rightLook"},rightAttack={"rightLook"},nameOnlyThrough={"friendlyNameOnly"},
+}
+P.isParent={plateLayout=true,debuffFilter=true}
+for _,list in pairs(P.parents) do
+    for _,key in ipairs(list) do P.isParent[key]=true end
+end
+-- 返回需要先开启的最上层设置。classColor 属于通用设置，由调用方传入。
+function P:Parent(key,config,classColor)
+    local list=self.parents[key]
+    if not list then return end
+    local first
+    for _,name in ipairs(list) do
+        local above=self:Parent(name,config,classColor)
+        local on=config[name]
+        if name=="classColor" then on=classColor end
+        if on and not above then return end
+        first=first or above or name
+    end
+    return first
+end
+
 field(1,2,"appearance.border.force_blizz","blizzardBorder",true)
 field(2,2,"global.font_unit","unitFont","client",fonts)
 field(3,2,"global.font_unit_size","unitFontSize",12,size)

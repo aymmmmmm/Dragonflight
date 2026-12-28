@@ -14,7 +14,7 @@ for _, mod in ipairs({"Items", "Nameplates", "TargetCast", "MacroTools", "Raid"}
     DFUI:NewDefaults(mod, {enabled={true}})
 end
 option("Ui", "darkFrames", false, "界面增强", "统一暗化原生窗口边框")
-option("Ui", "darkTint", {.3,.3,.3}, "界面增强", "暗色边框颜色", "colour")
+option("Ui", "darkTint", {.3,.3,.3}, "界面增强", "暗色边框颜色", "colour", nil, "darkFrames")
 option("Ui", "turtleAdjustments", true, "界面增强", "乌龟服适配（自动检测客户端）")
 option("Colors", "unitNameClass", false, "单位文字", "按职业着色姓名背景和队友姓名")
 option("Colors", "statusTextMode", "原样", "单位文字", "状态文字配色", "dropdown", {"原样","生命渐变与资源色"})
