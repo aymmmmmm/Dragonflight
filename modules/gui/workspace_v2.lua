@@ -842,7 +842,7 @@ function W:Results(keep)
     if n==0 then y=self:Line(y,"没有匹配项，可清空关键词或返回设置。") end
     self:EndList(y,pos)
     self:Footer()
-    if not keep then S.edit:SetFocus() end
+    if not keep and not self.keepBlur then S.edit:SetFocus() end
 end
 
 function W:Stage(field,value)
@@ -926,7 +926,7 @@ function W:Review(kind,savedList)
     if not canPlate() then self:Feedback(DFUI.L("请先启用完整模式并重载")) return end
     if self.draft and kind~="draft" and kind~="styles" then self:Feedback(DFUI.L("请先应用或放弃当前草稿")) return end
     if pending() and kind~="pending" then self:Feedback("请先取消待重载计划或重载界面") return end
-    if self.searching then self:ExitSearch() end
+    if self.typing then self:CancelTyping() elseif self.searching then self:ExitSearch() end
     if self.current.name~="完整姓名板" then self:Open("完整姓名板") end
     if kind=="save" then return self:ShowSaveDialog() end
     if not self.review then

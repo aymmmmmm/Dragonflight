@@ -13,6 +13,16 @@ DFUI:NewMod("Talents", 1, function()
     local function CanInteract()
         return frame:IsVisible() and not InCombat()
     end
+    -- 乌龟服允许把天赋发到聊天框。它包装的原生点击函数依赖原生天赋窗口的选中页，
+    -- 该窗口在这里通常没有加载，因此按 SpellChatLinks.lua 的格式生成同样的链接。
+    local function InsertTalentLink(tab, id)
+        if not SpellChatLinks_HandleMessage or not IsShiftKeyDown() or not ChatFrameEditBox:IsVisible() then return end
+        local name = GetTalentInfo(tab, id)
+        if name then
+            ChatFrameEditBox:Insert("|cFF71D5FF|Htalent:"..tab..":"..id..":"..UnitName("player")..":|h["..name.."]|h|r")
+        end
+        return true
+    end
 
     local treeFrames = {}
     local talentButtons = {}
@@ -866,6 +876,7 @@ DFUI:NewMod("Talents", 1, function()
         end
 
         button:SetScript('OnClick', function()
+            if InsertTalentLink(this.tabIndex, this.talentIndex) then return end
             if this.pending or not CanInteract() then return end
             if learnMode == 'planned' then
                 if arg1 == 'LeftButton' then Adjust(this, 1)

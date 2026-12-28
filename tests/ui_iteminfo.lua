@@ -53,6 +53,9 @@ function GameTooltip:AddLine(text)
 end
 function GameTooltip:SetQuestLogItem() self.n=1 end
 function GameTooltip:SetQuestItem() self.n=1 end
+function GameTooltip:SetAuctionSellItem() self.n=1 end
+function GameTooltip:SetSendMailItem() self.n=1 end
+function GameTooltip:SetInboxItem() self.n=1 end
 function GetQuestLogRewardInfo(i) assert(i==1) return "Gear","icon",1,4,true end
 function GetQuestLogItemLink(kind,i)
     assert(kind=="reward" and i==1)
@@ -155,3 +158,65 @@ function GetContainerItemLink() return "item:3045:0:0:0" end
 GameTooltip:SetBagItem(0,1)
 assert(lines[price]==I:VendorMoney(1573))
 log("PASS vendor prices: quest choices, bag and merchant",turtle,DFUI.tempDB.Ui.turtleAdjustments)
+
+-- 拍卖出售格只提供物品名。悬停不能反复遍历售价库，背包里能确定的物品直接用它的链接。
+do
+    local now,calls,names,bag,placed=1000,0,{[765]="Herb",[3045]="Gear",[2589]="Cloth"},{},nil
+    function GetTime() return now end
+    function GetItemInfo(k)
+        calls=calls+1
+        local _,_,id=string.find(tostring(k),"(%d+)")
+        local name=names[tonumber(id)]
+        if name then return name,k,1,5,"Trade Goods","Herb",20,"" end
+    end
+    function GetContainerNumSlots(i) return i==0 and 16 or 0 end
+    function GetContainerItemLink(b,i) return b==0 and bag[i] or nil end
+    function GetAuctionSellItemInfo() return placed,"icon",1 end
+    function GetSendMailItem() return placed,"icon",1 end
+    function GetInboxItem() return placed,"icon",1 end
+    local function link(id,name,suffix) return "|cffffffff|Hitem:"..id..":0:"..(suffix or 0)..":0|h["..name.."]|h|r" end
+    local function hover(method,name)
+        placed,calls,lines=name,0,{}
+        GameTooltip.n=1
+        GameTooltip[method](GameTooltip,1)
+        return lines[price],calls
+    end
+    local herb,gear,cloth=I:VendorMoney(I:VendorValue(765)),I:VendorMoney(I:VendorValue(3045)),I:VendorMoney(I:VendorValue(2589))
+    bag[1],bag[2]=link(765,"Herb"),link(765,"Herb")
+    for _,method in ipairs({"SetAuctionSellItem","SetSendMailItem"}) do
+        local value,n=hover(method,"Herb")
+        assert(value==herb and n<20,method.." scanned the catalog for a carried item: "..n)
+    end
+    -- 背包里没有时仍查名称索引，售价不变。没有售价的物品只触发一次遍历。
+    local value,n=hover("SetAuctionSellItem","Gear")
+    assert(value==gear and n>1000)
+    value,n=hover("SetInboxItem","Gear")
+    assert(value==gear and n<20)
+    names[2589]=nil
+    for i=1,5 do
+        now=now+61
+        value,n=hover("SetAuctionSellItem","Soulbound")
+        assert(not value and (i==1 or n<20),"unsold item rescanned the catalog: "..n)
+    end
+    -- 索引刚重建过时不再遍历，满 60 秒后新的名字可以触发一次，新缓存的物品随之可查。
+    now=now+61
+    hover("SetAuctionSellItem","Unknown")
+    names[2589]="Cloth"
+    now=now+30
+    value,n=hover("SetAuctionSellItem","Cloth")
+    assert(not value and n<20)
+    now=now+31
+    value,n=hover("SetAuctionSellItem","Cloth")
+    assert(value==cloth and n>1000,"a newly cached item never reached the index")
+    -- 重名物品不猜测，也不触发重建。同名但链接不同的背包物品退回名称索引。
+    names[2592]="Cloth"
+    now=now+61
+    hover("SetAuctionSellItem","Another")
+    now=now+61
+    value,n=hover("SetAuctionSellItem","Cloth")
+    assert(not value and n<20,"an ambiguous name must not show a price or rescan")
+    bag[3],bag[4]=link(2589,"Cloth"),link(2592,"Cloth")
+    value,n=hover("SetAuctionSellItem","Cloth")
+    assert(not value and n<20)
+    log("PASS name-only prices: carried items, one scan per unknown name, later cache and ambiguous names")
+end

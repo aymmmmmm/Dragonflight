@@ -197,6 +197,25 @@ assert(buttons[3].rankText.hidden and main.resetBtn.hidden)
 fire(buttons[1], "OnClick", "LeftButton")
 fire(buttons[1], "OnClick", "LeftButton")
 assert(learned==1,"duplicate learning request before rank confirmation")
+-- 聊天框打开时按住 Shift 点击只插入乌龟服的天赋链接，两种模式都不加点。
+local function chatLink()
+    local before,chat,handler,inserted=learned,ChatFrameEditBox,SpellChatLinks_HandleMessage,{}
+    local open=true
+    ChatFrameEditBox={IsVisible=function() return open end,Insert=function(_,s) table.insert(inserted,s) end}
+    SpellChatLinks_HandleMessage=noop
+    shift=true
+    fire(buttons[2],"OnClick","LeftButton")
+    assert(learned==before and table.getn(inserted)==1,"shift click learned the talent instead of linking it")
+    assert(inserted[1]=="|cFF71D5FF|Htalent:1:2:"..UnitName("player")..":|h[talent2]|h|r",inserted[1])
+    open=false
+    local save=LearnTalent
+    LearnTalent=function() learned=learned+1 end
+    fire(buttons[2],"OnClick","LeftButton")
+    assert(table.getn(inserted)==1,"a closed chat box received a link")
+    learned,LearnTalent=before,save
+    shift,ChatFrameEditBox,SpellChatLinks_HandleMessage=false,chat,handler
+end
+chatLink()
 do
     local now,old=10,GetTime
     GetTime=function() return now end
@@ -274,6 +293,16 @@ fire(buttons[1], "OnUpdate", 0.12)
 assert(buttons[1].rankText.content=="5" and buttons[1].hoverBorder.hidden)
 assert(not buttons[1]:GetScript("OnUpdate"))
 fire(buttons[3], "OnMouseWheel", 1)
+do
+    local before=plans.plans[1].points
+    local chat,handler,text=ChatFrameEditBox,SpellChatLinks_HandleMessage,nil
+    ChatFrameEditBox={IsVisible=function() return true end,Insert=function(_,s) text=s end}
+    SpellChatLinks_HandleMessage,shift=noop,true
+    fire(buttons[1],"OnClick","RightButton")
+    fire(buttons[3],"OnClick","LeftButton")
+    assert(plans.plans[1].points==before and string.find(text,"|Htalent:1:3:",1,true),"shift click changed the plan")
+    ChatFrameEditBox,SpellChatLinks_HandleMessage,shift=chat,handler,false
+end
 fire(buttons[1], "OnClick", "RightButton")
 assert(plans.plans[1].points==6 and main.pointsLeft.content=="45")
 assert(main.planSummary.content==DFUI.L("已规划").." 6/51")

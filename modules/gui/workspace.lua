@@ -126,6 +126,9 @@ function W:DropSheet()
     end
 end
 function W:ShowSheet(f)
+    if self.typing then
+        if self.origin then self:StopTyping() else self:ClearQuery() end
+    end
     if self.current.tab and not self.sheet then self:Remember() end
     if self.sheet~=f then self:DropSheet() end
     T.CloseDropDown()
@@ -1012,6 +1015,8 @@ function W:ScrollArea(top,bottom)
     scroll:Show()
 end
 function W:Refresh()
+    -- 等待中的搜索先执行，刷新页面不能丢掉玩家刚输入的文字。
+    if self.typing and not self.modal:IsShown() then return self:Search() end
     if self.v2 and self.searching then return self:Results(true) end
     if self.searching then
         at(S.panel,self.base.mainFrame,self.left,6)
@@ -1056,7 +1061,8 @@ function W:Open(name,id,plan)
     end
     if self.v2 and not full then self:LeaveReview() end
     self:DropSheet()
-    if self.origin and not self.locating and (self.searching or obj~=self.current) then self:ClearQuery() end
+    if self.typing and not self.origin or self.origin and not self.locating and (self.searching or obj~=self.current) then self:ClearQuery() end
+    self:StopTyping()
     self.searching=nil
     S.edit:ClearFocus()
     self:UpdateTabs()

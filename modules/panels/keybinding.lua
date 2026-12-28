@@ -513,7 +513,11 @@ DFUI:NewMod("KeyBinding", 5, function()
         customBg:SetPoint("BOTTOMRIGHT", KeyBindingFrame, "BOTTOMRIGHT", -32, 10)
         customBg.Bg:SetDrawLayer("BACKGROUND", -5)
 
-        local closeButton = DFUI.CreateRedButton(customBg, "close", function() HideUIPanel(KeyBindingFrame) end)
+        -- 与原生「取消」一致，关闭前先撤销未保存的按键改动。
+        local closeButton = DFUI.CreateRedButton(customBg, "close", function()
+            if KeyBindingFrameCancelButton then KeyBindingFrameCancelButton:Click()
+            else HideUIPanel(KeyBindingFrame) end
+        end)
         closeButton:SetPoint("TOPRIGHT", customBg, "TOPRIGHT", 0, -1)
         closeButton:SetWidth(20)
         closeButton:SetHeight(20)

@@ -183,6 +183,39 @@ do
     log("PASS: spellbook slash commands")
 end
 
+-- 按键设置的红色关闭按钮与原生「取消」一致，先撤销未保存的改动。
+do
+    print=function() end
+    local frames=harness("tests/p0_boot.lua",'repeatSetup()\nemit("PLAYER_LOGOUT")',"return frames")
+    print=log
+    for _,name in ipairs({"KeyBindingFrame","KeyBindingFrameHeaderText","KeyBindingFrameCharacterButton","KeyBindingFrameDefaultButton",
+        "KeyBindingFrameUnbindButton","KeyBindingFrameOkayButton","KeyBindingFrameCancelButton"}) do CreateFrame("Button",name,UIParent) end
+    local cancelled,hidden=0,0
+    KeyBindingFrameCancelButton.Click=function() cancelled=cancelled+1 end
+    HideUIPanel=function() hidden=hidden+1 end
+    local first=table.getn(frames)
+    for i=1,first do
+        local f=frames[i]
+        if f.source=="KeyBinding" and f.events and f.events.ADDON_LOADED then
+            event,arg1,this="ADDON_LOADED","Blizzard_BindingUI",f
+            f:GetScript("OnEvent")()
+        end
+    end
+    local close
+    for i=first+1,table.getn(frames) do
+        local f=frames[i]
+        if f.parent==DFUI_KeyBindingBg and f.kind=="Button" and f:GetScript("OnClick") then close=close or f end
+    end
+    assert(close,"red close button is missing")
+    this,arg1=close,"LeftButton"
+    close:GetScript("OnClick")()
+    assert(cancelled==1 and hidden==0,"the red close button kept unsaved bindings")
+    KeyBindingFrameCancelButton=nil
+    close:GetScript("OnClick")()
+    assert(hidden==1)
+    log("PASS: key binding close button")
+end
+
 -- 检查打包清单。
 do
     -- 打包清单包含 toc 列出的全部 .lua 和 .xml，且不允许重复路径。

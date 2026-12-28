@@ -1104,6 +1104,50 @@ assert(member==0 and not detail:IsVisible() and not DFUI_GuildRow1.sel:IsShown()
 call(DFUI_GuildRow1,"OnMouseWheel",1)
 menu[1].func()
 assert(told=="Guild3")
+-- 公会页右键：自己只有「离开公会」，会长对他人多「转让会长」，都交给原生确认框。
+do
+    local name,show,guild,leader,target=UnitName,StaticPopup_Show,GetGuildInfo,IsGuildLeader,TargetByName
+    local asked,targeted,me,lead
+    local dialog={}
+    function UnitName(u) if u=="player" and me then return me end return name(u) end
+    function StaticPopup_Show(id,text) asked={id,text} return dialog end
+    function GetGuildInfo() return "Test Guild" end
+    function IsGuildLeader() return lead end
+    function TargetByName(n,exact) targeted={n,exact} end
+    local row=DFUI_GuildRow1
+    local function open()
+        call(row,"OnClick","RightButton")
+        local list={}
+        for _,item in ipairs(menu) do list[item.text]=item end
+        return list,table.getn(menu)
+    end
+    local leave,promote,select="Leave Guild","Promote to Guildmaster","Target"
+    GUILD_LEAVE,GUILD_PROMOTE,TARGET=leave,promote,select
+    call(row,"OnMouseWheel",-1)
+    local list,n=open()
+    check(n==6 and not list[leave] and not list[promote] and list[select],"guild menu for a member")
+    if list[select] then
+        list[select].func()
+        check(targeted and targeted[1]==row.name and targeted[2]==1,"guild menu target")
+    end
+    lead=1
+    list,n=open()
+    check(n==7 and list[promote] and not list[leave],"guild menu for the leader")
+    if list[promote] then
+        list[promote].func()
+        check(asked and asked[1]=="CONFIRM_GUILD_PROMOTE" and asked[2]==row.name and dialog.data==row.name,"promotion confirmation")
+    end
+    me=row.name
+    list,n=open()
+    check(n==2 and list[leave] and not list[promote],"guild menu on yourself")
+    if list[leave] then
+        list[leave].func()
+        check(asked and asked[1]=="CONFIRM_GUILD_LEAVE" and asked[2]=="Test Guild","leave confirmation")
+    end
+    call(row,"OnMouseWheel",1)
+    GUILD_LEAVE,GUILD_PROMOTE,TARGET=nil,nil,nil
+    UnitName,StaticPopup_Show,GetGuildInfo,IsGuildLeader,TargetByName=name,show,guild,leader,target
+end
 do
     local prior=menu
     call(DFUI_GuildMode,"OnClick","LeftButton")

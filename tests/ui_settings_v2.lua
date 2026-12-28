@@ -245,6 +245,70 @@ do
     assert(W:Stage(threshold,"1234") and string.find(W.sharedInfo:GetText(),"1234",1,true))
     assert(W:Stage(threshold,tostring(saved)) and not W.draft and P.active.config.totalThreshold==saved)
 end
+-- 连续输入只在停顿后搜索一次，其他操作立即执行或取消等待中的搜索。
+do
+    W:Open("概览")
+    local time,now,shifted=GetTime,1000,IsShiftKeyDown
+    IsShiftKeyDown=noop
+    GetTime=function() return now end
+    local search,runs=W.Search,0
+    W.Search=function(self,query,keep) runs=runs+1 return search(self,query,keep) end
+    local function wait(t)
+        now=now+t
+        local fn=S.edit:GetScript("OnUpdate")
+        if fn then this=S.edit fn() end
+    end
+    local function typeText(text) S.edit:SetText(text) fire(S.edit,"OnTextChanged") end
+    local before=table.getn(frames)
+    for _,text in ipairs({"字","字体","字体大","字体大小"}) do typeText(text) wait(.1) end
+    assert(runs==0 and not W.searching and table.getn(frames)==before,"every keystroke ran a search")
+    wait(.11)
+    assert(runs==1 and W.searching and S.results[1] and not S.edit:GetScript("OnUpdate"))
+    local found=S:Find("字体大小")
+    assert(table.getn(found)==table.getn(S.results) and found[1]==S.results[1])
+    wait(1) assert(runs==1)
+    -- 清空文字立即退出，等待中的搜索不能再回来。
+    typeText("血条") click(S.edit.clearButton) fire(S.edit,"OnTextChanged")
+    assert(not W.searching and not W.typing and W.current.name=="概览")
+    wait(1) assert(runs==1 and not W.searching)
+    -- 回车立即搜索并定位第一项。
+    typeText("Player.frameScale") fire(S.edit,"OnEnterPressed")
+    assert(runs==2 and W.current.name=="玩家" and not W.searching)
+    wait(1) assert(runs==2)
+    W:Open("概览")
+    -- Tab 使用当前文字的结果，刷新页面不丢掉输入。
+    typeText("Player.frameScale") fire(S.edit,"OnTabPressed")
+    assert(runs==3 and W.searching and S.results[1].id=="Player.frameScale")
+    W:ExitSearch()
+    typeText("血条") W:Refresh()
+    assert(runs==4 and W.searching and S.edit:GetText()=="血条")
+    W:ExitSearch()
+    -- 切页、Esc、设置页签、弹出档案子页和关闭窗口都取消等待中的搜索。
+    local sheet=CreateFrame("Frame") sheet.resetSheet=function() end
+    for _,leave in ipairs({function() W:Open("玩家") end,function() W:Escape() end,
+        function() fire(S.edit,"OnEscapePressed") end,function() click(W.settingsTab) end,
+        function() W:Review("styles") W:Review() end,function() W:ShowSheet(sheet) W:Open("概览") end,
+        function() W:Closing() W:Open("概览") end}) do
+        typeText("血条") leave()
+        assert(not W.typing and not W.searching and S.edit:GetText()=="" and base.mainFrame:IsShown())
+        wait(1)
+        assert(runs==4 and not W.searching)
+        W:Open("概览")
+    end
+    -- 程序设置文字时直接搜索，并覆盖尚未执行的输入。
+    typeText("血条") W:Search("Player.frameScale")
+    assert(runs==5 and S.results[1].id=="Player.frameScale")
+    wait(1) assert(runs==5 and S.edit:GetText()=="Player.frameScale")
+    -- 客户端延后通知程序写入的文字时，不重复搜索。改回已搜索的文字同样不重搜。
+    fire(S.edit,"OnTextChanged") assert(not W.typing)
+    typeText("血条") assert(W.typing)
+    typeText("Player.frameScale") wait(1)
+    assert(runs==5 and not W.typing and W.searching)
+    W:ExitSearch()
+    W.Search,GetTime,IsShiftKeyDown=search,time,shifted
+    W:Open("姓名板") click(W.tabs[6])
+    log("PASS: search waits for a typing pause")
+end
 W:Search("血条")
 assert(W.searching and S.results[1]==r and row:IsShown())
 W:Search("full.nameplates.width")
