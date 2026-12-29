@@ -143,7 +143,7 @@ DFUI:SetTempDB("PVPIcon","pvpDark",true)
 for _,side in ipairs({"Alliance","Horde"}) do
     faction=side
     TargetFrame_CheckFaction()
-    assert(TargetPVPIcon.path=="Interface\\AddOns\\Dragonflight\\media\\tex\\unitframes\\UI-PVP-"..side)
+    assert(TargetPVPIcon.path=="Interface\\AddOns\\"..(DFUI_TEST_TOC=="Dragonflight-Fix.toc" and "Dragonflight-Fix" or "Dragonflight").."\\media\\tex\\unitframes\\UI-PVP-"..side)
     assert(TargetPVPIcon.visible and TargetPVPIcon.red==.1)
 end
 ffa=true
@@ -239,11 +239,30 @@ log("PASS: player faction badges, FFA, confirmation, timer boundaries, flag canc
 local original=CreateFrame
 local loader
 local made={}
-local xp,xpMax,rest,now=100,1000,200,1000
+local xp,xpMax,rest,now,level=100,1000,200,1000,10
 function CreateFrame(kind,name,parent)
     local f=original(kind,name,parent)
     if not loader then loader=f end
     table.insert(made,f)
+    f.visible=true
+    function f:Show()
+        if self.visible then return end
+        self.visible=true
+        if self._scripts.OnShow then self._scripts.OnShow() end
+    end
+    function f:Hide()
+        if not self.visible then return end
+        self.visible=false
+        if self._scripts.OnHide then self._scripts.OnHide() end
+    end
+    function f:IsShown() return self.visible end
+    function f:GetFrameLevel() return 1 end
+    function f:GetEffectiveScale() return 1 end
+    function f:EnableMouse(v) self.mouse=v end
+    function f:StartMoving() self.dragging=true end
+    function f:StopMovingOrSizing() self.dragging=nil end
+    function f:GetStringWidth() return string.len(string.gsub(self.text or "", "|c%x%x%x%x%x%x%x%x", "")) * 5 end
+    function f:SetText(value) self.text=value end
     function f:SetValue(v) self.value=v end
     function f:SetWidth(v) self.w=v end
     function f:SetHeight(v) self.h=v end
@@ -268,7 +287,7 @@ function CreateFrame(kind,name,parent)
 end
 function UnitXP() return xp end
 function UnitXPMax() return xpMax end
-function UnitLevel() return 42 end
+function UnitLevel() return level end
 function GetXPExhaustion() return rest end
 GetTime=function() return now end
 function GetWatchedFactionInfo() return "test",6,0,1000,900 end
@@ -283,16 +302,27 @@ for _,key in ipairs({"xp","rep"}) do
         DFUI:SetTempDB("Xprep",key.."BarWidth",w)
         for h=5,20 do
             DFUI:SetTempDB("Xprep",key.."BarHeight",h)
-            assert(b.w==w and b.h==h and table.getn(b.edges)==2)
-            assert(l.w==r.w and l.h==r.h and l.path==DFUI.XprepArt.edge and r.path==l.path)
-            assert(b.fill==DFUI.XprepArt.fill and l.uv[2]==509/512 and r.uv[1]==l.uv[2])
-            assert(l.point[1]=="TOPRIGHT" and r.point[1]=="TOPLEFT" and l.point[3]=="TOP" and r.point[3]=="TOP")
-            assert(math.abs(l.h*6/32-l.point[5])<.001 and math.abs(r.h*24/32-r.point[5]-h)<.001)
-            assert(math.abs(l.w*(509-2.5)/509-w/2)<.001)
+            assert(b.w==w and b.h==h)
+            if key=="xp" then
+                local s=b.xpDisplay
+                local u=DFUI.XPArt[39236]
+                assert(table.getn(b.edges)==2 and l==s.edge and r==s.pip)
+                assert(l.path==u[1] and l.uv[1]==u[2] and l.uv[2]==u[3])
+                assert(r.path==DFUI.XPArt[39238][1] and table.getn(s.ticks)==19)
+                assert(s.width==w and s.height==h and math.abs(r.point[4]-.1*w)<.001)
+                assert(math.abs(s.ticks[10].point[4]-w/2)<.001 and s.ticks[1].w>=1)
+            else
+                assert(b.w==w and b.h==h and table.getn(b.edges)==2)
+                assert(l.w==r.w and l.h==r.h and l.path==DFUI.XprepArt.edge and r.path==l.path)
+                assert(b.fill==DFUI.XprepArt.fill and l.uv[2]==509/512 and r.uv[1]==l.uv[2])
+                assert(l.point[1]=="TOPRIGHT" and r.point[1]=="TOPLEFT" and l.point[3]=="TOP" and r.point[3]=="TOP")
+                assert(math.abs(l.h*6/32-l.point[5])<.001 and math.abs(r.h*24/32-r.point[5]-h)<.001)
+                assert(math.abs(l.w*(509-2.5)/509-w/2)<.001)
+            end
         end
     end
 end
-log("PASS: 160 XP and reputation layouts including odd widths, mirrored edges and no new layers")
+log("PASS: 160 XP and reputation layouts including odd widths, C60 ticks, mirrored rep edges and no new layers")
 
 -- 经验条分三段：填充、刚获得段、休息奖励段。条宽此时为 700。
 local bar=DFUI.xpBar
@@ -341,9 +371,116 @@ assert(not restSeg.visible and not gainSeg.visible and bar.value==950)
 -- 升级：经验上限变化，刚获得段立即清除。
 rest=300 xp=980 xpEvent("PLAYER_XP_UPDATE")
 assert(gainSeg.visible)
-xpEvent("PLAYER_LEVEL_UP",12)
+xpEvent("PLAYER_LEVEL_UP",11)
 assert(not gainSeg.visible,"升级先到时应立即清除上一级的获得段")
-xp,xpMax=30,1200 xpEvent("PLAYER_XP_UPDATE")
+xp,xpMax,level=30,1200,11 xpEvent("PLAYER_XP_UPDATE")
 assert(not gainSeg.visible and bar.value==30 and near(restSeg.point[4],700*30/1200) and near(restSeg.w,700*300/1200))
 log("PASS: XP bar gain and rested segments, stacking gains, expiry, resize, clamp and level up")
 
+
+-- Exercise the real event handlers and native textures, including the state
+-- with no available quests. No player's saved variables are consulted.
+local s=bar.xpDisplay
+local function invoke(f,key,a)
+    this,arg1=f,a
+    assert(f:GetScript(key),key)()
+end
+local function notify(e)
+    event=e
+    invoke(s.driver,"OnEvent")
+end
+local function step(dt)
+    if s.driver:GetScript("OnUpdate") then invoke(s.driver,"OnUpdate",dt) end
+end
+local scans,ready,count,todo,pending,unknown=0,0,0,0,0,0
+DFUI.XPQuestTotals=function()
+    assert(not s.fighting,"combat log scan")
+    scans=scans+1
+    return ready,count,pending,todo,unknown,0
+end
+now=2000
+level,xp,xpMax,rest=35,37362,67100,92816
+start("Xprep")
+for _,f in ipairs(made) do
+    if rawget(f,"PLAYER_ENTERING_WORLD") and not rawget(f,"QUEST_LOG_UPDATE") and f:GetScript("OnEvent") then
+        this,event=f,"PLAYER_ENTERING_WORLD"
+        f:GetScript("OnEvent")()
+    end
+end
+bar=DFUI.xpBar
+s=bar.xpDisplay
+assert(s.start==now and not s.panel)
+assert(DFUI.XPArt[39226][1]==DFUI:GetInfoOrCons("tex").."xprep\\xp-hud.tga")
+assert(DFUI.XPArt[18095][1]==DFUI:GetInfoOrCons("tex").."xprep\\xp-detail.tga")
+DFUI:SetTempDB("Xprep","xpBarWidth",552)
+DFUI:SetTempDB("Xprep","xpBarHeight",18)
+DFUI:SetTempDB("Xprep","xpBarTextSize",17)
+step(.2)
+assert(scans==1 and not s.driver:GetScript("OnUpdate"))
+now=now+9163*3600/7944
+xp=46525
+xpEvent("PLAYER_XP_UPDATE")
+invoke(bar,"OnEnter")
+local p=assert(s.panel)
+assert(s.earned==9163 and s.left==20575 and s.kills==47 and s.normal==220)
+assert(p.h==434 and not p.quests and not p.expanded and p:IsShown() and not p.mouse)
+assert(p.current.text=="46,525 / 67,100" and p.current.share.text=="69.3%" and p.left.text=="20,575")
+assert(p.reserve.share.text=="138.3%" and string.find(p.rate.text,"7,944",1,true))
+assert(near(s.pip.point[4],552*46525/67100))
+if GetLocale()=="zhCN" then
+    assert(p.eta.text=="2小时36分" and p.duration.text=="1小时09分" and p.kills.text=="约 47 只")
+end
+invoke(bar,"OnLeave")
+assert(not p:IsShown())
+invoke(bar,"OnEnter")
+invoke(bar,"OnMouseDown","LeftButton")
+invoke(bar,"OnLeave")
+assert(s.pinned and p:IsShown() and p.mouse)
+invoke(p,"OnMouseDown","LeftButton")
+invoke(p,"OnDragStart")
+assert(p.dragging)
+invoke(p,"OnDragStop")
+invoke(p,"OnMouseUp","LeftButton")
+assert(s.pinned and p.placed and not p.dragging)
+
+ready,count,pending,todo=8600,3,12400,5
+for i=1,200 do notify("QUEST_LOG_UPDATE") end
+assert(scans==1)
+step(.2)
+assert(scans==2 and p.h==548 and p.quests:IsShown())
+assert(near(s.turnin.w,552*8600/67100) and near(s.rested.point[4],552*55125/67100))
+assert(p.quests.ready.text=="+8,600" and p.quests.pending.text=="12,400")
+assert(string.find(p.quests.result.text,"82.2%",1,true) and string.find(p.quests.result.text,"28",1,true))
+local created=table.getn(made)
+ready=30000 notify("QUEST_LOG_UPDATE") step(.2)
+assert(near(s.turnin.w,552*20575/67100) and not s.rested.visible)
+assert(string.find(p.quests.result.text,DFUI.XPTracker.labels.ding,1,true))
+ready,count,unknown=0,0,1 notify("QUEST_LOG_UPDATE") step(.2)
+assert(p.expanded and p.quests.result.text==DFUI.XPTracker.labels.unknown and not s.turnin.visible)
+unknown=0 notify("QUEST_LOG_UPDATE") step(.2)
+assert(not p.expanded and not p.quests:IsShown() and p.h==434 and pending>0)
+ready,count=8600,3 notify("QUEST_LOG_UPDATE") step(.2)
+assert(p.expanded and table.getn(made)==created)
+local before=scans
+notify("PLAYER_REGEN_DISABLED")
+for i=1,500 do notify("QUEST_LOG_UPDATE") step(.016) end
+assert(not p.mouse and scans==before and not s.turnin.visible)
+notify("PLAYER_REGEN_ENABLED") step(.2)
+assert(p.mouse and scans==before+1 and s.turnin.visible)
+invoke(p,"OnMouseDown","LeftButton") invoke(p,"OnMouseUp","LeftButton")
+assert(not p:IsShown() and not s.pinned)
+local tab
+DFUI.gui.Base={OpenConfig=function(_,id) tab=id end}
+invoke(bar,"OnMouseDown","RightButton")
+assert(tab==15 and not p:IsShown())
+DFUI:SetTempDB("Xprep","showXpText",false)
+invoke(bar,"OnEnter")
+assert(not s.caption:IsShown() and p:IsShown())
+DFUI:SetTempDB("Xprep","showXpBar",false)
+assert(not p:IsShown() and not bar:IsShown() and not s.driver:GetScript("OnUpdate"))
+DFUI:SetTempDB("Xprep","showXpBar",true)
+assert(bar:IsShown())
+invoke(bar,"OnEnter")
+xpEvent("PLAYER_LEVEL_UP",60)
+assert(not bar:IsShown() and not p:IsShown() and not s.driver:GetScript("OnUpdate"))
+log("PASS: XP 35/36 two layouts, pin, drag, options, capped and unknown rewards, 700 quest events, combat deferral")

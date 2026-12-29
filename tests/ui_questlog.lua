@@ -156,6 +156,64 @@ QuestLogFrameAbandonButton:SetScript("OnClick",function()
 end)
 function UpdateUIPanelPositions() frame.x,frame.y=0,0 end
 run("QuestLog")
+-- 经验条先于任务列表初始化。汇总不能依赖列表启用，不能选择任务或展开分组。
+do
+    local oldXP,oldNames,oldLog=DFUI_QuestXPDB,DFUI_QuestXPNames,pfQuest.questlog
+    local oldCount,oldTitle,oldGoals,oldLevel=GetNumQuestLogEntries,GetQuestLogTitle,GetNumQuestLeaderBoards,UnitLevel
+    local oldSelect,oldExpand=SelectQuestLogEntry,ExpandQuestHeader
+    local touched,player=0,35
+    local sample={{"Zone",header=true,folded=true},{"Alfa",1},{"Beta",true},{"Gamma",1},
+        {"One"},{"Two"},{"Three"},{"Four"},{"Five"},{"Failed",-1}}
+    function UnitLevel() return player end
+    function SelectQuestLogEntry() touched=touched+1 end
+    ExpandQuestHeader=SelectQuestLogEntry
+    function GetNumQuestLogEntries() return table.getn(sample) end
+    function GetQuestLogTitle(i)
+        local q=sample[i]
+        return q[1],q.level or 35,nil,q.header,q.folded,q[2]
+    end
+    function GetNumQuestLeaderBoards(i)
+        local q=sample[i]
+        if not q or q[1]=="Protected" or q[1]=="The Withered Den" or q.header or q[2]~=nil then touched=touched+1 end
+        if q.broken then error("stale slot") end
+        return q.goals or 1
+    end
+    pfQuest.questlog={}
+    DFUI_QuestXPDB,DFUI_QuestXPNames={},{}
+    for i,xp in ipairs({0,3000,3000,2600,2400,2500,2500,2500,2500,100}) do
+        DFUI_QuestXPDB[i]={xp,35,0}
+        DFUI_QuestXPNames[sample[i][1]]=i
+    end
+    local function expect(a,b,c,d,e,f)
+        local ready,n,pending,m,unknown,other=DFUI.XPQuestTotals()
+        assert(ready==a and n==b and pending==c and m==d and unknown==(e or 0) and other==(f or 0),
+            string.format("XP totals %s %s %s %s %s %s",ready,n,pending,m,unknown,other))
+    end
+    expect(8600,3,12400,5)
+    sample[2][2],sample[3][2],sample[4][2]=nil,nil,nil
+    expect(0,0,21000,8)
+    sample={{"Same",1},{"Same",1,level=34},{"Unknown",true},{"Unknown"},{"Zone",1}}
+    DFUI_QuestXPNames.Same={2,4,12}
+    DFUI_QuestXPDB[12]={1700,34,0}
+    expect(1700,2,0,0,2,1) -- 同名同级、未知、已知零经验
+    pfQuest.questlog[4]={title="Same",qlogid=1}
+    expect(4300,3,0,0,1,1)
+    pfQuest.questlog[4].title="Previous"
+    expect(1700,2,0,0,2,1)
+    sample={{"Protected",goals=0},{"The Withered Den",goals=0},{"One",goals=0},{"Two",broken=true},{"Three",false,goals=0}}
+    expect(2400,1,5000,2,0,2)
+    sample={{"Alfa",1,level=7}}
+    expect(1800,1,0,0)
+    player=60
+    expect(0,0,0,0)
+    player=35
+    GetQuestLogTitle=nil
+    expect(0,0,0,0)
+    assert(touched==0 and selection==2)
+    SelectQuestLogEntry,ExpandQuestHeader=oldSelect,oldExpand
+    GetNumQuestLogEntries,GetQuestLogTitle,GetNumQuestLeaderBoards,UnitLevel=oldCount,oldTitle,oldGoals,oldLevel
+    DFUI_QuestXPDB,DFUI_QuestXPNames,pfQuest.questlog=oldXP,oldNames,oldLog
+end
 run("QuestLogXP")
 frame:Show()
 call(frame,"OnShow")

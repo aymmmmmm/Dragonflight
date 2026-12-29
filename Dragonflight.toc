@@ -166,6 +166,11 @@ modules\unit\raid.lua
 modules\unit\healpredict.lua
 modules\unit\shield.lua
 modules\unit\focus.lua
+modules\xprep\xpart.lua
+modules\xprep\xpmodel.lua
+modules\xprep\xplabels.lua
+modules\xprep\xpview.lua
+modules\xprep\xpevents.lua
 modules\xprep\xprep.lua
 modules\track\track.lua
 modules\loot\loot.lua

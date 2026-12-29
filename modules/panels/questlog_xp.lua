@@ -4,40 +4,94 @@ DFUI:NewDefaults("QuestLogXP", {
     enabled = {true},
 })
 
-DFUI:NewMod("QuestLogXP", 6, function()
-    local DB    = _G.DFUI_QuestXPDB     -- [id]={满额经验,任务等级,满级金币铜}
-    local NAMES = _G.DFUI_QuestXPNames  -- [名称]=id 或 {id,...}
+-- ===== Turtle 自定义经验衰减（源码 QuestDef.cpp Quest::XPValue）=====
+-- 放宽到任务等级 +25 才衰减，保底 10%（永不归 0），向上取整
+local function scaleXP(fullXP, pLevel, qLevel)
+    if not fullXP or fullXP == 0 then return 0 end
+    if not qLevel or qLevel <= 0 then return fullXP end -- 无等级特殊任务不衰减
+    local diff = pLevel - qLevel
+    if diff <= 25 then return fullXP
+    elseif diff <= 27 then return math.ceil(fullXP * 0.8)
+    elseif diff == 28 then return math.ceil(fullXP * 0.6)
+    elseif diff == 29 then return math.ceil(fullXP * 0.4)
+    elseif diff == 30 then return math.ceil(fullXP * 0.2)
+    else return math.ceil(fullXP * 0.1) end
+end
 
-    -- ===== Turtle 自定义经验衰减（源码 QuestDef.cpp Quest::XPValue）=====
-    -- 放宽到任务等级 +25 才衰减，保底 10%（永不归 0），向上取整
-    local function scaleXP(fullXP, pLevel, qLevel)
-        if not fullXP or fullXP == 0 then return 0 end
-        if not qLevel or qLevel <= 0 then return fullXP end -- 无等级特殊任务不衰减
-        local diff = pLevel - qLevel
-        if diff <= 25 then return fullXP
-        elseif diff <= 27 then return math.ceil(fullXP * 0.8)
-        elseif diff == 28 then return math.ceil(fullXP * 0.6)
-        elseif diff == 29 then return math.ceil(fullXP * 0.4)
-        elseif diff == 30 then return math.ceil(fullXP * 0.2)
-        else return math.ceil(fullXP * 0.1) end
-    end
-
-    -- 玩家当前等级下该任务实得信息：{kind="xp"/"money", value=N} 或 nil(未知)
-    local function resolve(qid, qLevel)
-        if not qid or not DB then return nil end
-        local e = DB[qid]
-        if not e then return nil end
-        local fullXP = e[1] or 0
-        local lvl    = qLevel or e[2]
-        local money  = e[3] or 0
-        local pLevel = UnitLevel("player")
-        local maxLevel = MAX_PLAYER_LEVEL or 60
-        if pLevel >= maxLevel then
-            return "money", money
+-- 任务列表与经验条共用只读奖励解析。只在实际读取时访问延迟构建的奖励表，
+-- 即使关闭任务列表的经验文字，也不影响经验条。
+local function byName(db,title,level,inline)
+    local names=_G.DFUI_QuestXPNames
+    local ids=names and names[title]
+    if type(ids)=="number" then return ids end
+    if type(ids)~="table" then return end
+    local found
+    for _,id in ipairs(ids) do
+        local e=db[id]
+        if e and e[2]==level then
+            if inline then return id end -- 列表保留旧版首个候选回退，升级预测不猜奖励
+            if found and found~=id then return end -- 同名同级仍无法确定是哪一条
+            found=id
         end
-        return "xp", scaleXP(fullXP, pLevel, lvl)
     end
+    return found or inline and ids[1]
+end
 
+local function resolve(index,title,level,lookup,playerLevel,inline)
+    local db=_G.DFUI_QuestXPDB
+    local id=DFUI.Tweaks.JournalID(index,title,lookup)
+    level=tonumber(level)
+    if db and (not id or inline and not db[id]) then id=byName(db,title,level,inline) end
+    local entry=id and db and db[id]
+    if not entry then return id end
+    if playerLevel>=(MAX_PLAYER_LEVEL or 60) then
+        return id,"money",entry[3] or 0
+    end
+    if type(entry[1])=="number" and entry[1]>=0 then
+        return id,"xp",scaleXP(entry[1],playerLevel,level or entry[2])
+    end
+    return id
+end
+
+-- 一次读取当前可见日志。禁止切换选中项、打开折叠区或借用任务详情/奖励 API。
+-- 只返回有把握的经验，不把未知奖励当成零经验，也不把失败任务计入待交付。
+local function totals()
+    local playerLevel=UnitLevel("player")
+    if not playerLevel or playerLevel<=0 or playerLevel>=(MAX_PLAYER_LEVEL or 60) then return end
+    local n=GetNumQuestLogEntries()
+    if not n or n<=0 then return end
+    local N=DFUI.Tweaks
+    local lookup=N:JournalIDs()
+    local ready,count,pending,todo,unknownReady,unknownPending=0,0,0,0,0,0
+    for i=1,n do
+        local ok,title,level,_,header,_,done=pcall(N.JournalTitle,i)
+        if ok and title and title~="" and not header and not (type(done)=="number" and done<0) then
+            local id,kind,xp=resolve(i,title,level,lookup,playerLevel)
+            local complete=done==true or type(done)=="number" and done>0
+            -- 送信任务可能没有完成标志。沿用地图安全检查，绝不读取危险任务的目标。
+            if done==nil and GetNumQuestLeaderBoards and not N:SkipMapObjectives(id,title) then
+                local ok,goals=pcall(GetNumQuestLeaderBoards,i)
+                complete=ok and goals==0
+            end
+            if complete then
+                if kind=="xp" then ready,count=ready+xp,count+1
+                else unknownReady=unknownReady+1 end
+            elseif kind=="xp" then pending,todo=pending+xp,todo+1
+            else unknownPending=unknownPending+1 end
+        end
+    end
+    return ready,count,pending,todo,unknownReady,unknownPending
+end
+
+function DFUI.XPQuestTotals()
+    if GetNumQuestLogEntries and GetQuestLogTitle then
+        local ok,a,b,c,d,e,f=pcall(totals)
+        if ok and a then return a,b,c,d,e,f end
+    end
+    return 0,0,0,0,0,0
+end
+
+DFUI:NewMod("QuestLogXP", 6, function()
     -- 铜 -> "Xg Ys Zc"，0 返回 nil
     local function formatMoney(c)
         if not c or c <= 0 then return nil end
@@ -52,28 +106,8 @@ DFUI:NewMod("QuestLogXP", 6, function()
         return out
     end
 
-    -- ===== 按名兜底：pfQuest 没装/解析失败时，用任务日志标题(中/英)查 name 索引 =====
-    local function resolveByName(title, level)
-        if not NAMES or not title then return nil end
-        local v = NAMES[title]
-        if not v then return nil end
-        if type(v) == "number" then return v end
-        for i = 1, table.getn(v) do          -- 同名多条：按运行时任务等级选
-            local id = v[i]
-            local e = DB and DB[id]
-            if e and e[2] == level then return id end
-        end
-        return v[1]                            -- 无等级匹配则取第一条
-    end
-
-    -- 与地图共用 pfQuest 的只读索引。GetQuestIDs 可能临时选中其它任务，搜索和滚动不调用。
     local function resolveText(qlogid, title, level, lookup)
-        local qid=DFUI.Tweaks.JournalID(qlogid,title,lookup)
-        if not (qid and DB and DB[qid]) then   -- pfQuest 拿不到 / ID 不在表里
-            local nid = resolveByName(title, level)
-            if nid then qid = nid end
-        end
-        local kind,value = resolve(qid, level)
+        local _,kind,value=resolve(qlogid,title,level,lookup,UnitLevel("player"),true)
         if kind == "money" then return formatMoney(value) end
         if value and value>0 then return value .. " XP" end
     end

@@ -7,9 +7,9 @@ DFUI:NewDefaults("Xprep", {
     showXpText = {true, "checkbox", nil, "showXpBar", "经验条", 5, "显示或隐藏经验条上的经验文字", "「仅悬停时显示」和「仅获得后显示」都不勾选时，文字始终显示。", nil},
     hoverXP = {true, "checkbox", nil, "showXpText", "经验条", 6, "悬停经验条时显示经验文字", nil, nil},
     showXpOnGain = {true, "checkbox", nil, "showXpText", "经验条", 7, "获得经验后显示经验值 5 秒", nil, nil},
-    xpBarTextSize = {12, "slider", {8, 20, 1}, "showXpText", "经验条", 8, "调整经验条文字的字体大小", nil, nil},
-    xpBarHeight = {12, "slider", {5, 20, 1}, "showXpBar", "经验条", 9, "调整经验条的高度", nil, nil},
-    xpBarWidth = {400, "slider", {200, 700, 1}, "showXpBar", "经验条", 10, "调整经验条的宽度", nil, nil},
+    xpBarTextSize = {17, "slider", {8, 20, 1}, "showXpText", "经验条", 8, "调整经验条文字的字体大小", nil, nil},
+    xpBarHeight = {18, "slider", {5, 20, 1}, "showXpBar", "经验条", 9, "调整经验条的高度", nil, nil},
+    xpBarWidth = {552, "slider", {200, 700, 1}, "showXpBar", "经验条", 10, "调整经验条的宽度", nil, nil},
     xpBarAlpha = {1, "slider", {0.1, 1, 0.1}, "showXpBar", "经验条", 11, "调整经验条的透明度", nil, nil},
     barFont = {"BigNoodleTitling", "dropdown", {
         "FRIZQT__.TTF",
@@ -35,6 +35,7 @@ DFUI:NewDefaults("Xprep", {
     repBarAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "声望条", 20, "调整声望条的透明度", nil, nil},
 })
 
+local XP = DFUI.XPTracker
 local art = {
     fill = DFUI:GetInfoOrCons("tex").."xprep\\main.tga",
     edge = DFUI:GetInfoOrCons("tex").."xprep\\border_half.tga",
@@ -76,12 +77,6 @@ DFUI:NewMod("Xprep", 1, function()
         local Setup = {
             fontpath = DFUI:GetInfoOrCons("font"),
 
-            xpBar = nil,
-            xpBarBg = nil,
-            xpBarLeftBorder = nil,
-            xpBarRightBorder = nil,
-            xpBarText = nil,
-
             repBar = nil,
             repBarBg = nil,
             repBarLeftBorder = nil,
@@ -95,7 +90,7 @@ DFUI:NewMod("Xprep", 1, function()
         }
 
         -- 悬停和获得后的五秒显示可以重叠。任一状态结束时重新判断，不能直接隐藏。
-        local function BindText(bar, text, driver, master, hover, gain, scriptName)
+        local function BindText(bar, text, driver, master, hover, gain, scriptName, hint)
             local inside, remaining = false, 0
             local function display()
                 local hoverOnly = DFUI:GetTempDB("Xprep", hover)
@@ -119,9 +114,22 @@ DFUI:NewMod("Xprep", 1, function()
                     display()
                 end
             end
-            bar:SetScript("OnEnter", function() inside = true display() end)
-            bar:SetScript("OnLeave", function() inside = false display() end)
-            bar:SetScript("OnHide", function() inside = false stop() display() end)
+            bar:SetScript("OnEnter", function()
+                inside=true
+                display()
+                if hint then hint.enter() end
+            end)
+            bar:SetScript("OnLeave", function()
+                inside=false
+                display()
+                if hint then hint.leave() end
+            end)
+            bar:SetScript("OnHide", function()
+                inside=false
+                stop()
+                display()
+                if hint then hint.close() end
+            end)
             return function(gained, reset)
                 if reset or not bar:IsShown() or not DFUI:GetTempDB("Xprep", master)
                     or not DFUI:GetTempDB("Xprep", gain) then
@@ -150,48 +158,12 @@ DFUI:NewMod("Xprep", 1, function()
             self.xpBar = CreateFrame("StatusBar", "DFUI_XPBar", UIParent)
             self.xpBar:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 25)
             self.xpBar:SetStatusBarTexture(art.fill)
-            self.xpBar:SetStatusBarColor(0.58, 0, 0.55)
             self.xpBar:EnableMouse(true)
-
-            self.xpBarBg = self.xpBar:CreateTexture(nil, "BACKGROUND")
-            self.xpBarBg:SetAllPoints(self.xpBar)
-            self.xpBarBg:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
-            self.xpBarBg:SetVertexColor(0.1, 0.1, 0.1, 0.8)
-
-            -- 刚获得段和休息奖励段接在填充后面，三段互不重叠。放在 BORDER 层，边框和文字仍在最上面。
-            self.xpBarGain = self.xpBar:CreateTexture(nil, "BORDER")
-            self.xpBarGain:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
-            self.xpBarGain:Hide()
-            self.xpBarRest = self.xpBar:CreateTexture(nil, "BORDER")
-            self.xpBarRest:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
-            self.xpBarRest:SetVertexColor(0.18, 0.54, 0.94, 0.65)
-            self.xpBarRest:Hide()
-
-            self.xpBarLeftBorder = self.xpBar:CreateTexture(nil, "OVERLAY")
-            self.xpBarRightBorder = self.xpBar:CreateTexture(nil, "OVERLAY")
-            art.Border(self.xpBarLeftBorder, false)
-            art.Border(self.xpBarRightBorder, true)
-            resize(self.xpBar, self.xpBarLeftBorder, self.xpBarRightBorder,
-                DFUI:GetTempDB("Xprep", "xpBarWidth"), DFUI:GetTempDB("Xprep", "xpBarHeight"))
-        end
-
-        function Setup:XpBarText()
-            self.xpBarText = self.xpBar:CreateFontString(nil, "OVERLAY")
-            self.xpBarText:SetPoint("CENTER", self.xpBar, "CENTER", 0, 1)
-            self.xpBarText:SetFont(DFUI.Typography.face, 10, "OUTLINE")
-            self.xpBarText:Hide()
-        end
-
-        -- 把一段贴图放到经验条上 from 到 to 之间，宽度不足 1 像素时隐藏。
-        local function segment(tex, bar, from, to, maxXP)
-            local width = DFUI:GetTempDB("Xprep", "xpBarWidth")
-            local x, w = width * from / maxXP, width * (to - from) / maxXP
-            if w < 1 then tex:Hide() return end
-            tex:ClearAllPoints()
-            tex:SetPoint("TOPLEFT", bar, "TOPLEFT", x, 0)
-            tex:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", x, 0)
-            tex:SetWidth(w)
-            tex:Show()
+            self.xp=XP.Bar(self.xpBar)
+            XP.Resize(self.xp)
+            XP.Caption(self.xp)
+            XP.Font(self.xp)
+            XP.Attach(self)
         end
 
         -- 刚获得段显示 5 秒。期间再次获得经验时，从第一笔之前的经验算起并重新计时。
@@ -211,65 +183,63 @@ DFUI:NewMod("Xprep", 1, function()
 
         -- level：升级事件带来的新等级，此时 UnitLevel 可能还是旧值
         -- gained：本次由获得经验的事件触发
-        function Setup:UpdateXPBar(level, gained)
-            local currXP = UnitXP("player")
-            local maxXP = UnitXPMax("player")
-            local playerLevel = level or UnitLevel("player")
-            local restXP = GetXPExhaustion()
-
-            -- 升级后经验上限变化，上一级的起点不再有意义。
-            if gainFrom and (level or lastMax ~= maxXP or currXP <= gainFrom or GetTime() >= gainUntil) then stopGain() end
-            if gained and lastXP and lastMax == maxXP and currXP > lastXP then
-                gainFrom = gainFrom or lastXP
-                gainUntil = GetTime() + 5
-                gainTimer:SetScript("OnUpdate", gainTick)
-                DFUI.activeScripts["XpGainSegmentScript"] = true
+        function Setup:UpdateXPBar(level, gained, settled)
+            local s=self.xp
+            local value,cap=UnitXP("player"),UnitXPMax("player")
+            local playerLevel=tonumber(level) or UnitLevel("player")
+            local previous=s.lastLevel
+            local valid=XP.Sample(s,playerLevel,value,cap,gained,settled)
+            local capped=s.reported>=60
+            if level or lastMax~=cap or capped or gainFrom and (not valid or value<=gainFrom or GetTime()>=gainUntil) then
+                stopGain()
             end
-            -- 休息经验与尺寸重绘可能先读到新经验，不能吃掉随后的获得事件。
-            if gained or level or lastMax ~= maxXP then lastXP, lastMax = currXP, maxXP end
+            if valid or capped then
+                s.retry,s.attempt=nil,nil
+            elseif not s.retry then
+                s.attempt=settled and (s.attempt or 0)+1 or 1
+                -- Stop after a small bounded series. A later XP/world event
+                -- can always re-arm sampling without an idle frame handler.
+                if s.attempt<=5 then s.retry=.1*2^(s.attempt-1) end
+            end
+            -- A level-up can precede UnitLevel and both XP APIs. Keep the last
+            -- coherent sample during that gap and hide immediately at level 60.
+            local show=not capped and DFUI:GetTempDB("Xprep","showXpBar")
+            if show~=s.visible then
+                s.visible=show
+                s.watch(show)
+            end
+            if not show or not s.start then self.xpBar:Hide() stopGain() end
+            if not valid then
+                if not gainFrom and s.gainFrom then
+                    s.gainFrom=nil
+                    self.xpBar:SetValue(s.value)
+                    XP.Paint(s)
+                end
+                s.schedule()
+                return
+            end
 
-            if playerLevel >= 60 or not DFUI:GetTempDB("Xprep", "showXpBar") then
-                self.xpBar:Hide()
-            else
+            if gained and show and not s.provisional and previous==s.lastLevel and lastXP and lastMax==cap and value>lastXP then
+                gainFrom=gainFrom or lastXP
+                gainUntil=GetTime()+5
+                gainTimer:SetScript("OnUpdate",gainTick)
+                DFUI.activeScripts["XpGainSegmentScript"]=true
+            end
+            if gained or level or lastMax~=cap then lastXP,lastMax=value,cap end
+            s.value,s.cap,s.gainFrom=value,cap,gainFrom
+            s.left,s.rest=cap-value,math.max(0,GetXPExhaustion() or 0)
+            s.kills,s.normal=XP.Kills(s.level,s.left,s.rest)
+            if previous~=s.lastLevel or (gained and s.count+s.unknown>0) then
+                s.invalidate()
+            end
+            if show then
+                self.xpBar:SetMinMaxValues(0,cap)
+                self.xpBar:SetValue(gainFrom or value)
+                XP.Paint(s)
                 self.xpBar:Show()
+                XP.Draw(s)
             end
-
-            if maxXP == 0 then maxXP = 1 end
-            self.xpBar:SetMinMaxValues(0, maxXP)
-            -- 有刚获得段时，填充只画到获得之前的经验，后面由刚获得段接上。
-            self.xpBar:SetValue(gainFrom or currXP)
-
-            local r, g, b = 0.85, 0.4, 0.85
-            if restXP and restXP > 0 then r, g, b = 0.2, 0.5, 0.9 end
-            self.xpBar:SetStatusBarColor(r, g, b)
-
-            if gainFrom then
-                self.xpBarGain:SetVertexColor(r + (1 - r) * 0.44, g + (1 - g) * 0.44, b + (1 - b) * 0.44)
-                segment(self.xpBarGain, self.xpBar, gainFrom, math.min(currXP, maxXP), maxXP)
-            else
-                self.xpBarGain:Hide()
-            end
-            -- 休息奖励段从当前经验画到休息经验用完的位置，最多画到条的末端。
-            if restXP and restXP > 0 and currXP < maxXP then
-                segment(self.xpBarRest, self.xpBar, currXP, math.min(currXP + restXP, maxXP), maxXP)
-            else
-                self.xpBarRest:Hide()
-            end
-
-            if self.xpBarText then
-                local currPercent = math.floor((currXP / maxXP) * 100)
-                local restPercent = 0
-                if restXP and maxXP > 0 then
-                    restPercent = math.floor((restXP / maxXP) * 100)
-                end
-
-                local restColor = '|cff999999'
-                if restPercent > 0 then
-                    restColor = '|cff99d9ff'
-                end
-
-                self.xpBarText:SetText(currXP .. ' / ' .. maxXP .. ' - ' .. currPercent .. '% - ' .. restColor .. restPercent .. '% rested|r')
-            end
+            s.schedule()
         end
 
         function Setup:RepBar()
@@ -343,14 +313,13 @@ DFUI:NewMod("Xprep", 1, function()
         function Setup:Run()
             Setup:BlizzardBars()
             Setup:XPBar()
-            Setup:XpBarText()
             Setup:RepBar()
             -- 先创建文字再注册回调，字号、字体和悬停不再依赖 pairs 的顺序。
             self.repBarText = self.repBar:CreateFontString(nil, "OVERLAY")
             self.repBarText:SetPoint("CENTER", self.repBar, "CENTER", 0, 1)
             self.repBarText:SetFont(DFUI.Typography.face, 10, "OUTLINE")
-            self.refreshXP = BindText(self.xpBar, self.xpBarText, f,
-                "showXpText", "hoverXP", "showXpOnGain", "XpGainTimerScript")
+            self.refreshXP = BindText(self.xpBar, self.xp.caption, f,
+                "showXpText", "hoverXP", "showXpOnGain", "XpGainTimerScript", self.xp)
             -- 进入世界的事件已注销，复用该帧作为独立的声望计时器。
             self.refreshRep = BindText(self.repBar, self.repBarText, f2,
                 "showRepText", "hoverRep", "showRepOnGain", "RepGainTimerScript")
@@ -377,12 +346,7 @@ DFUI:NewMod("Xprep", 1, function()
             local r, g, b = xprepColor[1] * (1 - intensity), xprepColor[2] * (1 - intensity), xprepColor[3] * (1 - intensity)
             local color = value and {r, g, b} or {1, 1, 1}
 
-            if Setup.xpBarLeftBorder then
-                Setup.xpBarLeftBorder:SetVertexColor(color[1], color[2], color[3])
-            end
-            if Setup.xpBarRightBorder then
-                Setup.xpBarRightBorder:SetVertexColor(color[1], color[2], color[3])
-            end
+            Setup.xp.edge:SetVertexColor(color[1], color[2], color[3])
 
             if Setup.repBarLeftBorder then
                 Setup.repBarLeftBorder:SetVertexColor(color[1], color[2], color[3])
@@ -396,12 +360,7 @@ DFUI:NewMod("Xprep", 1, function()
             local intensity = DFUI:GetTempDB("Xprep", "xprepDarkMode") or 0
             local r, g, b = value[1] * (1 - intensity), value[2] * (1 - intensity), value[3] * (1 - intensity)
 
-            if Setup.xpBarLeftBorder then
-                Setup.xpBarLeftBorder:SetVertexColor(r, g, b)
-            end
-            if Setup.xpBarRightBorder then
-                Setup.xpBarRightBorder:SetVertexColor(r, g, b)
-            end
+            Setup.xp.edge:SetVertexColor(r, g, b)
 
             if Setup.repBarLeftBorder then
                 Setup.repBarLeftBorder:SetVertexColor(r, g, b)
@@ -414,11 +373,8 @@ DFUI:NewMod("Xprep", 1, function()
         callbacks.barFont = function(value)
             local fontPath = GetFontPath(value)
 
-            if Setup.xpBarText then
-                local _, size = Setup.xpBarText:GetFont()
-                size = size or 10
-                Setup.xpBarText:SetFont(fontPath, size, "OUTLINE")
-            end
+            XP.Font(Setup.xp)
+            XP.Draw(Setup.xp)
             if Setup.repBarText then
                 local _, size = Setup.repBarText:GetFont()
                 size = size or 10
@@ -427,8 +383,7 @@ DFUI:NewMod("Xprep", 1, function()
         end
 
         callbacks.xpBarWidth = function()
-            resize(Setup.xpBar, Setup.xpBarLeftBorder, Setup.xpBarRightBorder,
-                DFUI:GetTempDB("Xprep", "xpBarWidth"), DFUI:GetTempDB("Xprep", "xpBarHeight"))
+            XP.Resize(Setup.xp)
             Setup:UpdateXPBar()
         end
         callbacks.xpBarHeight = callbacks.xpBarWidth
@@ -441,12 +396,9 @@ DFUI:NewMod("Xprep", 1, function()
         callbacks.showXpOnGain = callbacks.hoverXP
         callbacks.showXpText = callbacks.hoverXP
 
-        callbacks.xpBarTextSize = function(value)
-            if Setup.xpBarText then
-                local fontValue = DFUI:GetTempDB("Xprep", "barFont")
-                local fontPath = GetFontPath(fontValue)
-                Setup.xpBarText:SetFont(fontPath, value, "OUTLINE")
-            end
+        callbacks.xpBarTextSize = function()
+            XP.Font(Setup.xp)
+            XP.Draw(Setup.xp)
         end
 
         callbacks.repBarWidth = function()
@@ -500,9 +452,7 @@ DFUI:NewMod("Xprep", 1, function()
         end
 
         callbacks.bgAlpha = function(value)
-            if Setup.xpBarBg then
-                Setup.xpBarBg:SetVertexColor(0.1, 0.1, 0.1, value)
-            end
+            Setup.xp.bg:SetVertexColor(1,1,1,value)
             if Setup.repBarBg then
                 Setup.repBarBg:SetVertexColor(0.1, 0.1, 0.1, value)
             end

@@ -960,3 +960,5 @@ media/tex/unitframes/shield-overshield.blp
 media/tex/xprep/border_half.png
 media/tex/xprep/border_half.tga
 media/tex/xprep/main.tga
+media/tex/xprep/xp-hud.tga
+media/tex/xprep/xp-detail.tga
