@@ -580,7 +580,7 @@ local function release(row)
     end
     row.old,row.input=nil,nil
 end
-local function mount(row,w)
+local function mount(row,w,parent)
     local old={home=w.dfHome,parent=w:GetParent(),width=w:GetWidth(),height=w:GetHeight()}
     if W.v2 then
         -- 已由 AnchorControl 记录归还位置。未知来源的已定位控件留在原处。
@@ -596,7 +596,7 @@ local function mount(row,w)
         w:SetHitRectInsets(0,0,0,0)
     end
     row.old,row.input=old,w
-    w:ClearAllPoints() w:SetParent(row)
+    w:ClearAllPoints() w:SetParent(parent or row)
     if w.dfChip then
         old.expanded=w:IsShown()
         w.swatch:Show()
@@ -606,8 +606,22 @@ end
 local function inline(w)
     return not w.narrow and w.listWidth>=478
 end
+local function specFor(set)
+    local specs=DFUI.gui.SettingCombos
+    local spec=set and specs and DFUI.gui.ComboLabel and specs[set[1]]
+    if not spec or table.getn(spec.ids)~=table.getn(set) then return end
+    for i,id in ipairs(set) do if spec.ids[i]~=id then return end end
+    -- Expanded workspace checkboxes bypass the original panel's OnClick
+    -- dependency hook. Refresh just these controls before either rendering.
+    if spec.dependent or spec.kind=="tier" then
+        local controls={}
+        for _,id in ipairs(set) do controls[id]=S.elements.controls[id] end
+        S.elements:RefreshDependencies(controls)
+    end
+    return spec
+end
 -- Two settings that share a row: a tick box and the one choice it governs.
-function W:Pair(set)
+function W:Pair(set,spec)
     if not set or table.getn(set)~=2 or not inline(self) then return end
     local switch,choice
     for _,id in ipairs(set) do
@@ -616,43 +630,58 @@ function W:Pair(set)
         if r.pendingKind then S:EnsureSettingsTab(r.tab) entry=S.elements and S.elements.controls[id] end
         local kind=entry and entry.widget==r.widget and entry.data.elementType
         if not r.widget then return end
-        if kind=="checkbox" then switch=r elseif kind=="dropdown" then choice=r end
+        if spec and spec.kind=="pair" then
+            if r.widget.popup and r.widget.dfHome then choice=r
+            elseif type(S:Values(r))=="boolean" then switch=r end
+        elseif kind=="checkbox" then switch=r elseif kind=="dropdown" then choice=r end
     end
     if switch and choice then return switch,choice end
 end
 function W:SyncPartner(row)
     local b,r,choice=row.partner,S.entries[row.id],S.entries[row.paired or ""]
     if not b or not choice then return end
-    b:RefreshChoice((S:Values(choice)))
     local off=not S:Values(r) or choice.widget.isDisabled or choice.widget.dfExternal
+    if row.borrowed then
+        DFUI.Assist.RefreshPanel(choice.k)
+        skin.ChoiceLabel(b,b.text:GetText())
+        off=off or S:Prerequisite(choice)
+    else b:RefreshChoice((S:Values(choice))) end
     if off then b:Disable() else b:Enable() end
     b:SetAlpha(off and .55 or 1)
 end
-function W:Partner(r,choice)
+function W:Partner(r,choice,spec)
     local row=self.rows[r.id]
     if not row or row.stacked or not row.input then return end
     local b=row.partners and row.partners[choice.id]
-    if not b then
-        local spec=S.elements.controls[choice.id].data.elementTypeMeta
-        b=T.CreateDropDown(row,nil,choice.m,choice.k,spec.items,false,30,180)
+    if spec and spec.kind=="pair" then
+        b=choice.widget
+        row.borrowed={disabled=b.dfChoiceDisabled,alpha=b:GetAlpha(),workspace=b.dfWorkspace}
+        mount(row.borrowed,b,row)
+        b.dfFitChoice=true
+        row.label:SetText(DFUI.gui.ComboLabel(spec.title))
+    elseif not b then
+        local meta=S.elements.controls[choice.id].data.elementTypeMeta
+        b=T.CreateDropDown(row,nil,choice.m,choice.k,meta.items,false,30,180)
         S:BindSettingTip(b,choice)
         row.partners=row.partners or {}
         row.partners[choice.id]=b
-        -- The tick box greys its choice as soon as it changes.
-        local w=row.input
-        if not w.dfPairHook then
-            local click=w:GetScript("OnClick")
-            w.dfPairHook=true
-            w:SetScript("OnClick",function()
-                click()
-                W:SyncPartner(row)
-            end)
-        end
+    end
+    -- The tick box greys its choice as soon as it changes.
+    local w=row.input
+    if not w.dfPairHook then
+        local click=w:GetScript("OnClick")
+        w.dfPairHook=true
+        w:SetScript("OnClick",function()
+            click()
+            W:SyncPartner(row)
+        end)
     end
     row.partner,row.paired=b,choice.id
     b:ClearAllPoints()
     b:SetPoint("LEFT",row.input,"RIGHT",14,0)
-    b:SetWidth(math.min(190,self.listWidth-282-56)) b:SetHeight(30)
+    if row.borrowed then b:SetWidth(math.min(276,row:GetWidth()-282-74))
+    else b:SetWidth(math.min(190,self.listWidth-282-56)) end
+    b:SetHeight(30)
     style(b)
     -- Keep the tick box from answering clicks meant for the choice beside it.
     if row.input.SetHitRectInsets then row.input:SetHitRectInsets(-199,0,0,0) end
@@ -668,13 +697,13 @@ local function available(spec)
         local w=r.widget
         if not w or w.dfExternal or S:Blocked(r) or S:Conflict(r) or W.pending[id] then return false end
         local parent=S:Prerequisite(r)
-        if parent then
+        if parent and not spec.dependent then
             local internal=false
             for _,key in ipairs(spec.ids) do if key==parent then internal=true end end
             if not internal then return false end
-        elseif w.isDisabled then return false end
+        elseif not parent and w.isDisabled then return false end
         local value,default=S:Values(r)
-        if type(value)~=type(default) or (spec.kind=="multi" and type(value)~="boolean") then return false end
+        if type(value)~=type(default) or (spec.labels and spec.labels[id] and type(value)~="boolean") then return false end
     end
     return true
 end
@@ -689,13 +718,16 @@ local function matchOption(spec)
     end
 end
 
-local function comboFor(set)
-    local specs=DFUI.gui.SettingCombos
-    local spec=specs and DFUI.gui.ComboLabel and specs[set[1]]
-    if not spec or table.getn(spec.ids)~=table.getn(set) then return end
-    for i,id in ipairs(set) do if spec.ids[i]~=id then return end end
-    if not available(spec) or (spec.kind=="format" and not matchOption(spec)) then return end
-    return spec
+-- A checked parent can itself be inactive (e.g. shield text without player
+-- values). Follow the original dependencies as well as mode-specific gates.
+local function itemEnabled(id)
+    local r=S.entries[id]
+    for i=1,12 do
+        if not r or not r.widget or r.widget.isDisabled or S:Prerequisite(r) then return false end
+        if not r.dep then return true end
+        r=S.entries[r.m.."."..r.dep]
+    end
+    return false
 end
 
 local function syncCombo(row,spec)
@@ -704,7 +736,9 @@ local function syncCombo(row,spec)
     if spec.kind=="multi" then
         local names={}
         for _,id in ipairs(spec.items) do
-            if b.isItemChecked(id) then table.insert(names,L(spec.labels[id])) end
+            if b.isItemChecked(id) and (not b.isItemEnabled or b.isItemEnabled(id)) then
+                table.insert(names,L(spec.labels[id]))
+            end
         end
         local n=table.getn(names)
         caption=n>3 and string.format(L("已选 %d 项"),n) or n==0 and L("无") or table.concat(names,", ")
@@ -776,6 +810,7 @@ function W:Combo(row,spec,toggle)
         b.choiceLabel=function(item) return L(spec.labels and spec.labels[item] or item) end
         if spec.kind=="multi" then
             b.isItemChecked=function(id) return (S:Values(S.entries[id])) end
+            if spec.dependent then b.isItemEnabled=itemEnabled end
         end
         if spec.master then
             local w=row.input
@@ -841,7 +876,8 @@ function W:CommonRows(o,page,y,rest,out,section)
                     elseif count==0 then y=self:Heading(g,y) end
                     if r.pendingKind then S:EnsureSettingsTab(r.tab) end
                     local n=set and table.getn(set)-1 or 0
-                    local switch,choice=self:Pair(set)
+                    local spec=specFor(set)
+                    local switch,choice=self:Pair(set,spec)
                     local id=o.name..":"..(shared[key] or 0)
                     local open=self.openRows[id]
                     local function toggle()
@@ -849,10 +885,12 @@ function W:CommonRows(o,page,y,rest,out,section)
                         W.keepScroll=W.base.scrollFrame:GetVerticalScroll()
                         W:Open(page)
                     end
-                    local combo=n>0 and not switch and not open and inline(self) and comboFor(set)
+                    local combo
+                    if spec and spec.kind~="pair" and inline(self) and not open and available(spec)
+                        and (spec.kind~="format" or matchOption(spec)) then combo=spec end
                     if switch then
                         y=self:Entry(switch,y)
-                        self:Partner(switch,choice)
+                        self:Partner(switch,choice,spec)
                         self.pairs[switch.id]=choice.id
                     elseif combo then
                         y=self:Row(r,y,combo)
@@ -974,6 +1012,20 @@ function W:Clear()
     self.sharedInfo=nil
     self.relatedUsed=0
     for _,row in ipairs(self.visible) do
+        if row.borrowed then
+            local b,slot=row.partner,row.borrowed
+            b.popup:Hide()
+            if slot.disabled then b:Disable() else b:Enable() end
+            b:SetAlpha(slot.alpha)
+            b.dfWorkspace=slot.workspace
+            b.dfFitChoice=nil
+            if b.text.dfFullCaption then
+                b.text:SetText(b.text.dfFullCaption)
+                b.text.dfFullCaption,b.text.dfClipped=nil,nil
+            end
+            release(slot)
+            row.borrowed,row.partner,row.paired=nil,nil,nil
+        end
         release(row)
         if row.combo then row.combo:Hide() end
         row:Hide()

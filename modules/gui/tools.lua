@@ -422,12 +422,18 @@ local function attachChoices(btn, items, choose)
     local count = table.getn(items)
     local function mark(entry,selected)
         DFUI.tools.ButtonRole(entry,"option",selected)
+        if btn.isItemEnabled then
+            local enabled=btn.isItemEnabled(entry.itemText)
+            if enabled then entry:Enable() else entry:Disable() end
+            entry:SetAlpha(enabled and 1 or .55)
+        end
         if entry.dfMenuCheck then
             if selected then entry.dfMenuCheck:Show() else entry.dfMenuCheck:Hide() end
         end
     end
     -- Step buttons and popup entries share one commit path.
     local function selectItem(value)
+        if btn.dfChoiceDisabled or (btn.isItemEnabled and not btn.isItemEnabled(value)) then return end
         if btn.isItemChecked then
             choose(value)
             for _,entry in ipairs(entries) do mark(entry,btn.isItemChecked(entry.itemText)) end
@@ -436,6 +442,8 @@ local function attachChoices(btn, items, choose)
         DFUI.tools.CloseDropDown()
         btn.text:SetText(value)
         choose(value)
+        -- A borrowed menu can replace the item text with a longer caption.
+        if btn.dfFitChoice then DFUI.gui.SettingsSkin.ChoiceLabel(btn,btn.text:GetText()) end
     end
     local enable,disable=btn.Enable,btn.Disable
     function btn:Enable()
@@ -531,7 +539,7 @@ local function attachChoices(btn, items, choose)
         DFUI.tools.CloseDropDown()
         if count == 0 or btn.isDisabled or btn.dfExternal or btn.dfChoiceDisabled then return end
         -- Localize displayed choices on open, keeping the stored item IDs stable.
-        if btn.choiceLabel or btn.dfWorkspace or btn.selectedValue then
+        if btn.choiceLabel or btn.dfWorkspace or btn.selectedValue or btn.isItemEnabled then
             local listWidth = btn:GetWidth()
             for i, entry in ipairs(entries) do
                 entry.text:SetText(btn.choiceLabel and btn.choiceLabel(items[i],i) or items[i])

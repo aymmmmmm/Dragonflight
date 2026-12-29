@@ -163,7 +163,7 @@ local rows={
     "HealPredict.showFocus HealPredict.showParty HealPredict.showPlayer HealPredict.showTarget", -- 全部头像 / 治疗预读显示在哪些头像
     "Raid.aggro Raid.combat", -- 团队 / 仇恨与战斗提示
     "Raid.debuffs Raid.tracking", -- 团队 / 减益与八向光环
-    "Raid.dragon Raid.greenHealth", -- 团队 / 团队框架样式
+    "", -- 5 原团队框架样式分属团队、状态两页。保留后续组号。
     "Raid.hideParty Raid.partyMode Raid.pets", -- 团队 / 小队使用团队框架
     "Raid.healDisplay Raid.prediction", -- 团队 / 治疗预读
     "Raid.buffLayout Raid.buffs", -- 团队 / 职业增益

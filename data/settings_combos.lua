@@ -9,10 +9,20 @@ local function multi(title,items,master)
     for _,pair in ipairs(items) do
         local id=pair[1]
         table.insert(spec.ids,id)
-        table.insert(spec.items,id)
-        spec.labels[id]=pair[2]
+        -- Unlabelled members belong to the expanded row only.
+        if pair[2] then
+            table.insert(spec.items,id)
+            spec.labels[id]=pair[2]
+        end
     end
     combos[spec.ids[1]]=spec
+    return spec
+end
+
+-- Read prerequisites from the original settings, including mode overrides.
+local function dependent(title,items)
+    local spec=multi(title,items)
+    spec.dependent=true
 end
 
 -- Columns follow ids, including false values. The menu uses labels as stable
@@ -28,16 +38,29 @@ local function mapped(title,ids,options,kind)
     combos[ids[1]]=spec
 end
 
+dependent("护盾吸收显示",{
+    {"Shield.shieldShowBar","吸收段"},{"Shield.shieldShowText","护盾数字"},
+    {"Shield.shieldTextFormat"},{"Shield.shieldTextShort","缩写数值"}})
 multi("治疗预读显示在哪些头像",{
     {"HealPredict.showPlayer","玩家"},{"HealPredict.showTarget","目标"},
     {"HealPredict.showParty","小队"},{"HealPredict.showFocus","焦点"}})
 multi("仇恨与战斗提示",{{"Raid.aggro","仇恨"},{"Raid.combat","战斗边框"}})
 multi("减益与八向光环",{{"Raid.tracking","八向光环"},{"Raid.debuffs","减益"}})
+dependent("小队使用团队框架",{
+    {"Raid.partyMode","小队模式"},{"Raid.hideParty","隐藏原小队框"},{"Raid.pets","小队宠物"}})
 mapped("资源条",{"Raid.compact","Raid.hidePower"},{
     {"显示",false,false},{"隐藏",false,true},{"紧凑模式",true,false}})
 multi("显示内容",{
     {"Auras.buffBarShowBuffs","增益"},{"Auras.buffBarShowDebuffs","减益"},
     {"Auras.buffBarShowWeapons","武器附魔"},{"Auras.buffBarShowSpiral","减益转圈"}})
+
+for _,unit in ipairs({"pet","party","player","target"}) do
+    local prefix="Auras."..unit
+    dependent("增益与减益",{
+        {prefix.."Buffs","增益"},{prefix.."Debuffs","减益"},
+        {prefix.."ShowBuffTimer","增益计时"},{prefix.."ShowDebuffTimer","减益计时"},
+        {prefix.."ShowSpiral","减益转圈"}})
+end
 
 local numbers="生命值与资源值"
 for _,unit in ipairs({"Pet","Tot"}) do
@@ -55,11 +78,12 @@ for _,unit in ipairs({"Mini","Target"}) do
         {"绿色",false,false},{"敌友反应",true,false},{"职业颜色",false,true},{"职业优先，其次敌友",true,true}})
 end
 
--- Neither layout preset supplies alternate speeds, opacity or thresholds.
--- Offer only the documented factory tuple. Any other tuple stays custom.
+-- Missing columns neither constrain matching nor overwrite sliders when off.
 mapped("战斗与休息特效",{"Player.combatGlow","Player.glowSpeed","Player.glowAlpha",
     "Player.restingGlow","Player.restingSpeed","Player.restingAlpha"},{
-    {"默认",true,1,1,true,1,1}},"tier")
+    {"关",false,nil,nil,false},
+    {"柔和",true,.7,.5,true,.7,.5},
+    {"明显",true,1,1,true,1,1}},"tier")
 
 multi("施法条显示内容",{{"Cast.showTime","时间"},{"Cast.showSpell","法术名称"},{"Cast.showIcon","图标"}})
 mapped("两侧装饰",{"Bars.showGryphoon","Bars.altGryphoon"},{
@@ -68,6 +92,9 @@ multi("宏图标与施法材料数量",{{"Bars.macroIcons","宏图标"},{"Bars.r
 multi("按钮文字",{{"Bars.hotkeyShow","快捷键"},{"Bars.macroShow","宏名称"}})
 multi("显示哪些动作条",{{"Bars.multiBarOneShow","左下"},{"Bars.multiBarTwoShow","右下"}})
 multi("显示哪些动作条",{{"Bars.multiBarThreeShow","右侧 2"},{"Bars.multiBarFourShow","右侧 1"}})
+dependent("声望条与文字",{
+    {"Xprep.showRepText","声望文字"},{"Xprep.autoTrack","自动追踪阵营"},
+    {"Xprep.hoverRep","悬停时"},{"Xprep.showRepOnGain","获得声望后 5 秒"}})
 mapped("经验条与文字",{"Xprep.showXpBar","Xprep.showXpText","Xprep.hoverXP","Xprep.showXpOnGain"},{
     {"隐藏",false,true,true,true},{"仅经验条",true,false,true,true},
     {"始终显示文字",true,true,false,false},{"悬停时",true,true,true,false},
@@ -91,7 +118,11 @@ mapped("聊天按钮",{"Chat.showButtons","Chat.blizzardButtons"},{
 multi("自动接受与交还任务",{{"Assist.autoQuestAccept","接受任务"},{"Assist.autoQuestTurnin","交还任务"}})
 multi("战斗提示",{{"Assist.uiAttackBar","攻击计时"},{"Assist.uiQuickMark","快速标记"},
     {"Assist.uiCombatAlert","战斗状态"},{"Assist.uiMobInfo","怪物属性"}})
+-- Assist owns this menu and its style refresh callback.
+combos["Assist.targetArrowStyle"]={kind="pair",title="目标箭头",
+    ids={"Assist.targetArrowStyle","Assist.uiTargetArrow"}}
 multi("危险警报",{{"Assist.safeHealth","低生命值"},{"Assist.safeBreath","呼吸"},
     {"Assist.safeElite","精英"},{"Assist.safeZone","区域危险"}})
-mapped("危险警报",{"Ui.lowHpWarn","Ui.lowHpThreshold"},{{"红色边框 · 70%",true,70}},"tier")
+mapped("低血量红框",{"Ui.lowHpWarn","Ui.lowHpThreshold"},{
+    {"关",false},{"血量低于 35%",true,35},{"血量低于 50%",true,50},{"血量低于 70%",true,70}},"tier")
 multi("隐藏错误提示",{{"Errors.hideErrors","DFUI"},{"Ui.hideErrorMessage","游戏错误"}})

@@ -103,6 +103,16 @@ for _,name in ipairs(names) do
 end
 -- Settings sharing a row: one stays visible, the rest open beneath it and close again.
 local shared=DFUI.gui.SettingRows
+for id,page in pairs({["Raid.dragon"]="团队",["Raid.greenHealth"]="状态"}) do
+    W.expandedPage=nil
+    W:Open(page)
+    assert(not shared[id] and W.basicPage and W.routes[id].object.name==page,id)
+    local row=W.rows[id]
+    assert(row:IsShown() and row.input:IsShown() and not row.paired and not W.sharedRows[id],id)
+    assert(row.label:GetText()==S:Title(S.entries[id]),id)
+end
+assert(S.entries["Raid.greenHealth"].dep=="dragon")
+print("PASS separate raid style controls")
 local openRows,hiddenRows,groups=0,0,0
 for _,name in ipairs(names) do
     local obj=W.objects[name]
@@ -203,7 +213,7 @@ do
             end
         end
     end
-    assert(found>=4,found)
+    assert(found==5,found)
     print("PASS paired rows",found)
 end
 assert(groups>30 and hiddenRows>60,groups.." "..hiddenRows)
