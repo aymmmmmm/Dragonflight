@@ -17,11 +17,12 @@ do
     for _,id in ipairs(W.homePicks) do assert(S.entries[id] and DFUI.gui.SettingTiers[id]=="main",id) end
     assert(pending()==before,"home built settings tabs: "..before.." "..pending())
     local id="Player.textShow"
-    if S.entries[id].pendingKind then
-        assert(not (W.rows[id] and W.rows[id]:IsShown()))
-        W:Open("玩家")
-        W:Open("概览")
+    for _,key in ipairs(W.homePicks) do
+        local row=W.rows[key]
+        assert(row and row:IsShown() and row.input and row.input:IsShown(),"cold home "..key)
     end
+    W:Open("玩家")
+    W:Open("概览")
     assert(W.rows[id] and W.rows[id]:IsShown(),"visited setting is not editable on home")
     S:Favorite("Raid.width",true)
     W:Open("概览")
@@ -193,7 +194,13 @@ do
                         fire(row.input,"OnClick")
                         if W.modal:IsShown() then W.modal:Hide() else
                             assert(S:Values(r)==not was,lead)
-                            assert((b.dfChoiceDisabled==true)==(was or choice.widget.isDisabled==true),lead.." choice state")
+                            assert((b.dfChoiceDisabled==true)==was,lead.." choice state")
+                            if not was then
+                                local old=S:Values(choice)
+                                b:StepChoice(1)
+                                assert(S:Values(choice)~=old,lead.." first choice after enabling")
+                                S:Write(choice.m,choice.k,old)
+                            end
                             row.input:SetChecked(was)
                             fire(row.input,"OnClick")
                             assert(S:Values(r)==was,lead)

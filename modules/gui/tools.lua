@@ -231,8 +231,9 @@ function DFUI.tools.CreateButton(parent, text, width, height, noBackdrop, textCo
                 btn.dfLabelTip=nil
             elseif tip and over and btnTxt.dfFullCaption and btnTxt:GetText()==btnTxt.dfClipped
                 and tip.SetOwner and (not tip.IsOwned or not tip:IsOwned(btn)) then
-                tip:SetOwner(btn,"ANCHOR_RIGHT")
-                tip:SetText(btnTxt.dfFullCaption)
+                local x=(btn:GetLeft() or 0)+btn:GetWidth()/2
+                tip:SetOwner(btn,x>DFUI:GetScreenSizeFor(btn)/2 and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+                tip:SetText(btnTxt.dfFullCaption,1,.82,0,1,true)
                 tip:Show()
                 btn.dfLabelTip=true
             end
@@ -301,19 +302,26 @@ function DFUI.tools.CreateIndiCheckbox(parent, name, text)
     return checkbox
 end
 
+-- Dependency changes can disable a row between mouse-down and release.
+-- The original client does not expose a native disabled state on all sliders.
+local function locked(w)
+    return w.isDisabled or w.dfExternal or w.dfChoiceDisabled or w.dfParentOff
+end
+DFUI.tools.ControlDisabled=locked
+
 -- Wheel always navigates unless the user holds Shift over an active value.
 local function sliderWheel(slider, step)
     slider.dfStep=step
     if DFUI.gui.SettingsSkin.Contains(slider) then DFUI.gui.SettingsSkin.Slider(slider) end
     function slider:StepValue(direction)
-        if self.isDisabled or self.dfExternal then return end
+        if locked(self) then return end
         local low, high = self:GetMinMaxValues()
         self:SetValue(math.max(low, math.min(high, self:GetValue() + direction * step)))
     end
     slider:EnableMouseWheel(true)
     slider:SetScript("OnMouseWheel", function()
         local base = DFUI.gui.Base
-        if this.isDisabled or not IsShiftKeyDown() then
+        if locked(this) or not IsShiftKeyDown() then
             if base then base:ScrollByWheel(arg1) end
             return
         end
@@ -427,13 +435,11 @@ local function attachChoices(btn, items, choose)
             if enabled then entry:Enable() else entry:Disable() end
             entry:SetAlpha(enabled and 1 or .55)
         end
-        if entry.dfMenuCheck then
-            if selected then entry.dfMenuCheck:Show() else entry.dfMenuCheck:Hide() end
-        end
+        DFUI.gui.SettingsSkin.MarkChoice(entry,selected)
     end
     -- Step buttons and popup entries share one commit path.
     local function selectItem(value)
-        if btn.dfChoiceDisabled or (btn.isItemEnabled and not btn.isItemEnabled(value)) then return end
+        if locked(btn) or (btn.isItemEnabled and not btn.isItemEnabled(value)) then return end
         if btn.isItemChecked then
             choose(value)
             for _,entry in ipairs(entries) do mark(entry,btn.isItemChecked(entry.itemText)) end
@@ -449,16 +455,18 @@ local function attachChoices(btn, items, choose)
     function btn:Enable()
         self.dfChoiceDisabled=nil
         enable(self)
+        if self.dfMenuArrow then self.dfMenuArrow:SetAlpha(1) end
         DFUI.gui.SettingsSkin.UpdateSteps(self)
     end
     function btn:Disable()
         self.dfChoiceDisabled=true
         disable(self)
+        if self.dfMenuArrow then self.dfMenuArrow:SetAlpha(.45) end
         popup:Hide()
         DFUI.gui.SettingsSkin.UpdateSteps(self)
     end
     function btn:StepChoice(delta)
-        if count<2 or self.isDisabled or self.dfExternal or self.dfChoiceDisabled then return end
+        if count<2 or locked(self) then return end
         local selected=self.selectedValue or self.text:GetText()
         for i,item in ipairs(items) do
             if item==selected then
@@ -468,8 +476,17 @@ local function attachChoices(btn, items, choose)
         end
     end
     local matches, head = {}, 0
+    local prev,nextPage,range,hovered
+    local function clearPreview()
+        if hovered then
+            hovered=nil
+            if btn.onChoiceHover then btn.onChoiceHover(nil) end
+        end
+    end
     local function showPage(first)
         local n=table.getn(matches)
+        -- In the original client hiding a filtered row need not fire OnLeave.
+        clearPreview()
         offset=math.max(0,math.min(n-visible,first))
         for _,entry in ipairs(entries) do entry:Hide() end
         for i=1,math.min(visible,n-offset) do
@@ -481,18 +498,39 @@ local function attachChoices(btn, items, choose)
         if popup.empty then
             if n==0 then popup.empty:Show() else popup.empty:Hide() end
         end
+        local overflow=n>visible
+        popup:SetHeight(head+math.max(1,math.min(n,visible))*rowHeight+(overflow and 36 or 8))
+        if overflow then
+            if offset>0 then prev:Enable() else prev:Disable() end
+            if offset+visible<n then nextPage:Enable() else nextPage:Disable() end
+            prev:SetAlpha(offset>0 and 1 or .5)
+            nextPage:SetAlpha(offset+visible<n and 1 or .5)
+            local caption=(offset+1).."–"..(offset+visible).." / "..n
+            local path=DFUI.tools.GUIFont()
+            local size=Type.Fit(caption,popup:GetWidth()-86,path,SS(Type.dense),"",10)
+            range:SetFont(path,size,"")
+            range:SetText(caption)
+            range:Show() prev:Show() nextPage:Show()
+        else
+            if range then range:Hide() end
+            prev:Hide() nextPage:Hide()
+        end
     end
     local function filter(first)
         local word=popup.query and string.lower(popup.query:GetText() or "") or ""
         matches={}
         for _,entry in ipairs(entries) do
-            if word=="" or string.find(string.lower(entry.itemText),word,1,true) or string.find(string.lower(entry.text:GetText() or ""),word,1,true) then
+            local full=entry.text.dfFullCaption or entry.text:GetText() or ""
+            if word=="" or string.find(string.lower(entry.itemText),word,1,true) or string.find(string.lower(full),word,1,true) then
                 table.insert(matches,entry)
             end
         end
         showPage(first or 0)
     end
-    local function wheel() showPage(offset - arg1) end
+    local function wheel()
+        if offset==0 and arg1>0 or offset+visible>=table.getn(matches) and arg1<0 then return end
+        showPage(offset - arg1)
+    end
     popup:SetScript("OnMouseWheel", wheel)
     local width = btn:GetWidth()
     for i, item in ipairs(items) do
@@ -505,27 +543,36 @@ local function attachChoices(btn, items, choose)
         entry:EnableMouseWheel(true)
         entry:SetScript("OnMouseWheel", wheel)
         entry:SetScript("OnClick", function()
-            selectItem(this.itemText)
+            if openList==popup and this:IsShown() and not this.dfOff then selectItem(this.itemText) end
         end)
     end
     function btn:SetChoiceHover(callback)
+        clearPreview()
         self.onChoiceHover=callback
+        if self.dfPreviewHooks then return end
+        self.dfPreviewHooks=true
         local function hook(entry,index)
-            DFUI.env.HookScript(entry,"OnEnter",function() callback(entry.itemText,index) end)
-            DFUI.env.HookScript(entry,"OnLeave",function() callback(nil) end)
+            DFUI.env.HookScript(entry,"OnEnter",function()
+                if openList==popup and entry:IsShown() and not entry.dfOff and btn.onChoiceHover then
+                    hovered=entry
+                    btn.onChoiceHover(entry.itemText,index)
+                end
+            end)
+            DFUI.env.HookScript(entry,"OnLeave",function() if hovered==entry then clearPreview() end end)
         end
         for i,entry in ipairs(entries) do hook(entry,i) end
     end
     popup:SetWidth(width)
     for _, entry in ipairs(entries) do entry:SetWidth(width - 6) end
-    local prev = DFUI.tools.CreateButton(popup, "<", 36, 24)
-    local nextPage = DFUI.tools.CreateButton(popup, ">", 36, 24)
+    prev = DFUI.tools.CreateButton(popup, "<", 36, 26)
+    nextPage = DFUI.tools.CreateButton(popup, ">", 36, 26)
     prev:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", 3, 2)
     nextPage:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -3, 2)
-    prev:SetScript("OnClick", function() showPage(offset-visible) end)
-    nextPage:SetScript("OnClick", function() showPage(offset+visible) end)
+    prev:SetScript("OnClick", function() if not prev.dfOff then showPage(offset-visible) end end)
+    nextPage:SetScript("OnClick", function() if not nextPage.dfOff then showPage(offset+visible) end end)
     popup:SetScript("OnHide", function()
-        if btn.onChoiceHover then btn.onChoiceHover(nil) end
+        clearPreview()
+        for _,entry in ipairs(entries) do entry:Hide() end
         DFUI.gui.SettingsSkin.MenuOpen(btn,false)
         if popup.query then popup.query:ClearFocus() end
         if openList == popup then
@@ -537,24 +584,43 @@ local function attachChoices(btn, items, choose)
     btn:SetScript("OnClick", function()
         if openList == popup then popup:Hide() return end
         DFUI.tools.CloseDropDown()
-        if count == 0 or btn.isDisabled or btn.dfExternal or btn.dfChoiceDisabled then return end
+        if count == 0 or locked(btn) then return end
+        local screenW,screenH=DFUI:GetScreenSizeFor(btn)
+        local below,above=(btn:GetBottom() or 0)-3,screenH-(btn:GetTop() or 0)-3
+        rowHeight=math.max(24,SS(Type.body)+9)
+        if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
         -- Localize displayed choices on open, keeping the stored item IDs stable.
         if btn.choiceLabel or btn.dfWorkspace or btn.selectedValue or btn.isItemEnabled then
-            local listWidth = btn:GetWidth()
+            local listWidth = math.max(btn:GetWidth(),btn.searchGroups and 238 or 176)
             for i, entry in ipairs(entries) do
+                entry:SetHeight(rowHeight-2)
+                entry.text.dfFullCaption,entry.text.dfClipped=nil,nil
                 entry.text:SetText(btn.choiceLabel and btn.choiceLabel(items[i],i) or items[i])
                 if btn.dfMenuFont then
                     entry.text:SetFont(btn.dfMenuFont,DFUI.tools.ScaledSize(13),"")
                 elseif btn.dfWorkspace then
                     DFUI.gui.Workspace:Font(entry.text,13)
+                elseif btn.dfSettingsPopup then
+                    entry.text:SetFont(DFUI.tools.GUIFont(),SS(Type.style.option.size),"")
                 end
                 local selected=items[i]==(btn.selectedValue or btn.text:GetText())
                 if btn.isItemChecked then selected=btn.isItemChecked(items[i]) end
                 mark(entry,selected)
-                listWidth = math.max(listWidth, (entry.text:GetStringWidth() or 0) + (entry.dfMenuCheck and 52 or 24))
+                local needed=DFUI.MeasureWidth(entry.text:GetText(),entry.text)
+                listWidth=math.max(listWidth,math.ceil(needed)+(entry.dfMenuCheck and 46 or 24))
             end
+            listWidth=math.min(listWidth,screenW-16,math.max(560,btn:GetWidth()))
             popup:SetWidth(listWidth)
-            for _, entry in ipairs(entries) do entry:SetWidth(listWidth - 6) end
+            for _,entry in ipairs(entries) do
+                entry:SetWidth(listWidth-6)
+                local room=listWidth-(entry.dfMenuCheck and 44 or 22)
+                local full=entry.text:GetText()
+                local shown=DFUI.TruncateToWidth(full,room,entry.text)
+                if shown~=full then
+                    entry.text.dfFullCaption,entry.text.dfClipped=full,shown
+                    entry.text:SetText(shown)
+                end
+            end
         end
         if not dismiss then
             dismiss = CreateFrame("Frame", "DFUIChoiceDismiss", UIParent)
@@ -565,8 +631,6 @@ local function attachChoices(btn, items, choose)
             dismiss:SetScript("OnHide", DFUI.tools.CloseDropDown)
             if not (DFUI.gui.Base and DFUI.gui.Base.workspace) then table.insert(UISpecialFrames, "DFUIChoiceDismiss") end
         end
-        local _, screenH = DFUI:GetScreenSizeFor(btn)
-        local below, above = btn:GetBottom()-3, screenH-btn:GetTop()-3
         if popup.topicToggle then
             head=popup.topicToggle:GetHeight()+2
             popup.topicToggle:SetWidth(popup:GetWidth()-6)
@@ -576,20 +640,36 @@ local function attachChoices(btn, items, choose)
                 local t=DFUI.tools
                 local q=t.CreateEditBox(popup,100,28,false,false,64)
                 popup.query=q
-                q:SetPoint("TOPLEFT",popup,"TOPLEFT",56,-6)
-                DFUI.gui.Workspace:Font(q,13)
-                local title=t.CreateText(popup,"body","筛选")
-                title:SetPoint("LEFT",q,"LEFT",-43,0)
+                popup.queryTitle=t.CreateText(popup,"body","筛选")
+                popup.queryTitle:SetPoint("LEFT",popup,"TOPLEFT",12,-20)
                 popup.empty=t.CreateText(popup,"note","没有匹配组")
                 popup.empty:SetPoint("TOP",popup,"TOP",0,-44)
-                q:SetScript("OnTextChanged",function() filter() end)
+                q:SetScript("OnTextChanged",function() if openList==popup then filter() end end)
                 q:SetScript("OnEscapePressed",function() popup:Hide() end)
                 q:SetScript("OnEnterPressed",function()
+                    if openList~=popup then return end
+                    -- Opening centres the current group. An empty Enter must
+                    -- not jump to the unrelated group at the top of the list.
+                    if q:GetText()=="" and btn.selectedValue then
+                        for i=offset+1,math.min(offset+visible,table.getn(matches)) do
+                            if matches[i].itemText==btn.selectedValue then
+                                popup:Hide()
+                                return
+                            end
+                        end
+                    end
                     local entry=matches[offset+1]
-                    if entry then popup:Hide() choose(entry.itemText) end
+                    if entry and not entry.dfOff then selectItem(entry.itemText) end
                 end)
             end
-            popup.query:SetWidth(popup:GetWidth()-68)
+            local title=popup.queryTitle
+            DFUI.gui.Workspace:Font(title,13,105)
+            local left=math.ceil(DFUI.MeasureWidth(title:GetText(),title))+24
+            popup.query:ClearAllPoints()
+            popup.query:SetPoint("TOPLEFT",popup,"TOPLEFT",left,-6)
+            popup.query:SetWidth(popup:GetWidth()-left-12)
+            DFUI.gui.Workspace:Font(popup.query,13)
+            DFUI.gui.Workspace:Font(popup.empty,13,popup:GetWidth()-16)
             popup.query:SetText("")
         end
         local wanted = count * rowHeight + head + 8
@@ -598,22 +678,27 @@ local function attachChoices(btn, items, choose)
         visible = count
         if room < wanted then
             visible = math.max(1, math.floor((room-head-36)/rowHeight))
-            prev:Show()
-            nextPage:Show()
-        else
-            prev:Hide()
-            nextPage:Hide()
+            if not range then
+                range=DFUI.tools.CreateText(popup,"note","")
+                range:SetPoint("BOTTOM",popup,"BOTTOM",0,9)
+                if btn.dfSettingsPopup then
+                    DFUI.gui.SettingsSkin.Button(prev,false)
+                    DFUI.gui.SettingsSkin.Button(nextPage,false)
+                end
+            end
         end
         popup:ClearAllPoints()
         popup:SetScale(btn:GetEffectiveScale()/UIParent:GetEffectiveScale())
-        popup:SetHeight(head + visible * rowHeight + (visible < count and 36 or 8))
-        if up then popup:SetPoint("BOTTOM", btn, "TOP", 0, 2)
-        else popup:SetPoint("TOP", btn, "BOTTOM", 0, -2) end
+        local center=(btn:GetLeft() or 0)+btn:GetWidth()/2
+        local edge=popup:GetWidth()/2+8
+        local dx=math.max(edge,math.min(center,screenW-edge))-center
+        if up then popup:SetPoint("BOTTOM",btn,"TOP",dx,2)
+        else popup:SetPoint("TOP",btn,"BOTTOM",dx,-2) end
         local first = 0
         for i, item in ipairs(items) do
             if item == (btn.selectedValue or btn.text:GetText()) then first = i-1 break end
         end
-        filter(first)
+        filter(first-math.floor(visible/2))
         openList = popup
         DFUI.gui.SettingsSkin.MenuOpen(btn,true)
         dismiss:Show()
@@ -726,6 +811,10 @@ function DFUI.tools.CreateCheckbox(parent, name, moduleName, key, noCall)
     if DFUI.gui.SettingsSkin.Contains(parent) then DFUI.gui.SettingsSkin.Checkbox(checkbox) end
 
     checkbox:SetScript("OnClick", function()
+        if locked(this) then
+            this:SetChecked(DFUI:GetTempDB(moduleName,key))
+            return
+        end
         local isChecked = this:GetChecked()
         if DFUI.gui.Settings:GuardChoice(moduleName,key,isChecked and true or false) then return end
         if noCall then
@@ -774,7 +863,11 @@ function DFUI.tools.CreateSlider(parent, name, moduleName, key, minVal, maxVal, 
     end
     slider:RefreshValue(DFUI:GetTempDB(moduleName, key))
     slider:SetScript("OnValueChanged", function()
-        if this.syncing or this.isDisabled then return end
+        if this.syncing then return end
+        if locked(this) then
+            this:RefreshValue(DFUI:GetTempDB(moduleName,key))
+            return
+        end
         DFUI.gui.SettingsSkin.UpdateSteps(this)
         local ticks = math.floor((this:GetValue() - minVal) / step + .5)
         local value = math.min(maxVal, math.max(minVal, minVal + ticks * step))
@@ -887,7 +980,11 @@ function DFUI.tools.CreateColour(parent, name, moduleName, key)
     end
     slider:RefreshValue(DFUI:GetTempDB(moduleName, key))
     slider:SetScript("OnValueChanged", function()
-        if this.syncing or this.isDisabled then return end
+        if this.syncing then return end
+        if locked(this) then
+            this:RefreshValue(DFUI:GetTempDB(moduleName,key))
+            return
+        end
         DFUI.gui.SettingsSkin.UpdateSteps(this)
         local index = math.min(COLOR_COUNT, math.max(1, math.floor(this:GetValue() + .5)))
         local c = BASIC_COLORS[index]

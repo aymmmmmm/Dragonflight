@@ -543,15 +543,23 @@ end
 -- Open the editor with one frame selected, for a settings page that sends
 -- its size and position rows here. Closing returns to that page as usual.
 function I:OpenAt(frame)
+    if self.mode then self:Say("请先保存或取消当前更改。") return end
     self:Open("editor")
     local e=self.editor
     if self.mode~=e or not frame or not e.items then return end
     for _,sample in ipairs(e.panelSamples or {}) do
-        if sample.f==frame then e:Select(sample) return sample end
+        if sample.f==frame then
+            if self.settingsOrigin then self.settingsOrigin.frameID=sample.id end
+            e:Select(sample)
+            return sample
+        end
     end
     for _,a in ipairs(e.items) do
         if a.f==frame then
+            if self.settingsOrigin then self.settingsOrigin.frameID=a.id end
             e:Select(a)
+            if self.settingsOrigin and e.selected==a and e.panelSpecs and e.panelSpecs[a.id]
+                and not e.meta.locks[a.id] then e:Inspect(a) end
             return a
         end
     end
@@ -2230,6 +2238,7 @@ function E:Context()
         title=DFUI.L(title).." · "..DFUI.L("模拟成员")
     end
     p.dfHeading:SetText(DFUI.L(title))
+    DFUI.tools.FitCaption(p.dfHeading,260,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(15),"")
     if not t and not self.multi and not locked(a) then
         point(self.position,14,y,p)
         for _,key in ipairs({"x","y"}) do
@@ -3794,9 +3803,24 @@ function E:Commit()
         draft.DFUIPartyGrid=oldRaid and oldRaid.point and oldRaid or {point=v.pin,ox=v.x,oy=-v.y}
     end
     local backup=self:CopyLayout(true)
+    -- A failed attempt must not count as an explicit preference during a
+    -- pending legacy migration. Snapshot just the keys in this transaction.
+    local migration=DFUI.Tweaks.state
+    local previous
+    if migration and migration.pending then
+        previous={}
+        for _,v in ipairs(edits) do
+            local id=v[1].."."..v[2]
+            if migration.edits then previous[id]=migration.edits[id] end
+        end
+    end
     local ok,reason=pcall(function()
         for _,v in ipairs(edits) do DFUI:SetTempDBNoCallback(v[1],v[2],v[3]) end
-        for _,v in ipairs(edits) do DFUI:TriggerCallback(v[1].."_"..v[2].."_changed",v[3]) end
+        for _,v in ipairs(edits) do
+            if DFUI:TriggerCallback(v[1].."_"..v[2].."_changed",v[3])==false then
+                error(v[1].."."..v[2],0)
+            end
+        end
         for id,pos in pairs(draft) do
             local a=E.byId[id]
             if a.cols and type(DFUI.PreviewBarLayout)=="table" and DFUI.PreviewBarLayout[a.f] then
@@ -3831,8 +3855,21 @@ function E:Commit()
     if not ok then
         for id in pairs(draft) do DFUI_FRAMEPOS[id]=old[id] end
         for _,v in ipairs(edits) do DFUI:SetTempDBNoCallback(v[1],v[2],v[4]) end
-        for _,v in ipairs(edits) do pcall(DFUI.TriggerCallback,DFUI,v[1].."_"..v[2].."_changed",v[4]) end
-        I:Close() I:Say("保存失败，已撤销本次调整。"..tostring(reason)) return
+        local retry
+        for _,v in ipairs(edits) do
+            local called,applied=pcall(DFUI.TriggerCallback,DFUI,v[1].."_"..v[2].."_changed",v[4])
+            if not called or applied==false then retry=true end
+        end
+        if previous and DFUI.Tweaks.state==migration and migration.pending and migration.edits then
+            for _,v in ipairs(edits) do
+                local id=v[1].."."..v[2]
+                migration.edits[id]=previous[id]
+            end
+        end
+        I:Close()
+        local translate=DFUI.gui.EditPanelText or DFUI.L
+        I:Say(translate(retry and "保存失败，配置已还原，界面未完全恢复，请重载。" or "保存失败，已撤销本次调整。").." "..tostring(reason))
+        return
     end
     self:SavePanelDraft(plate,edits)
     -- Appearance-only edits must not replace the previous movable layout.
@@ -5447,14 +5484,18 @@ function E:ChangedPanel(a,reset)
         end
     end
 end
-function E:OpenPanelPage()
+function E:OpenPanelPage(page)
     local a=self.panelOwner
     local base=DFUI.gui.Base
     if not a or not base or not base.OpenConfig or I:Busy() or self.slide or self.drag then return end
     if self.paused then I:Say(L("请先继续或放弃上次调整。")) return end
     self:Pause()
     if self.paused then self.paused.settings=true end
-    I.settingsOrigin={base=base,panelPage=self.panelSpecs[a.id].page}
+    -- A direct link back to its owner should keep the user's search, tab
+    -- and scroll position. Opening a different object still uses its page.
+    if page or not I.settingsOrigin or I.settingsOrigin.frameID~=a.id then
+        I.settingsOrigin={base=base,panelPage=page or self.panelSpecs[a.id].page}
+    end
     I:Close()
 end
 
@@ -5533,6 +5574,115 @@ end
 
 -- Separate composition, as in the installer. Only override modules used by
 -- this object. A panel never swaps tempDB or invokes a live preview callback.
+local function samplePrerequisite(scene,db,kind,mode)
+    local key=scene.editKey
+    -- All writes below must land on a private module overlay. Only overlay
+    -- tables owned by the inspected object are available via rawget.
+    if kind=="Unit" and rawget(db,"Auras") then
+        local d,prefix=db.Auras,scene.units[mode]
+        local page
+        if not d.enabled then d.enabled=true page="Auras.enabled" end
+        if prefix=="buffBar" then
+            if d.buffBarMode~="Buff Bar" then
+                d.buffBarMode="Buff Bar"
+                page=page or "Auras.buffBarMode"
+            end
+            if not d.buffBarShowBuffs and not d.buffBarShowDebuffs then
+                d.buffBarShowBuffs=true
+                page=page or "Auras.buffBarShowBuffs"
+            end
+        else
+            if prefix=="party" and not d.partyEnhanced and db.Mini.enabled then
+                d.partyEnhanced=true
+                page=page or "Auras.partyEnhanced"
+            end
+            if not d[prefix.."Buffs"] and not d[prefix.."Debuffs"] then
+                d[prefix.."Buffs"]=true
+                page=page or "Auras."..prefix.."Buffs"
+            end
+        end
+        return page
+    elseif kind=="Unit" and key=="focusDebuffSize" and not db.Focus.focusShowDebuffs then
+        db.Focus.focusShowDebuffs=true
+        return "Focus.focusShowDebuffs"
+    elseif kind=="Cast" then
+        if key=="timeX" and not db.Cast.showTime then
+            db.Cast.showTime=true
+            return "Cast.showTime"
+        elseif (key=="spellX" or key=="textAlign" or key=="fontSize" or key=="fontY") and not db.Cast.showSpell then
+            db.Cast.showSpell=true
+            return "Cast.showSpell"
+        end
+    elseif kind=="Raid" then
+        local d=db.Raid
+        local page
+        if key=="trackSize" then
+            if not d.tracking then d.tracking=true page="Raid.tracking" end
+            if d.compact then d.compact=false page=page or "Raid.compact" end
+            -- The live aura area reserves 11 units above three rows of
+            -- indicators and at least five below them (Raid:Plan).
+            local bottom=not d.hidePower and d.powerSide=="底部" and d.powerSize+1 or 5
+            local minimum=math.max(32,11+d.trackSize*3+math.max(5,bottom))
+            if d.height<minimum then d.height=minimum page=page or "Raid.height" end
+        elseif key=="powerSize" or key=="powerSide" then
+            if d.compact then d.compact=false page="Raid.compact" end
+            if d.hidePower then d.hidePower=false page=page or "Raid.hidePower" end
+        elseif d.compact and (key=="rows" or key=="height") then
+            d.compact=false page="Raid.compact"
+        end
+        return page
+    elseif kind=="Plate" then
+        local d=db.full
+        if key=="zoomBonus" and not d.targetZoom then
+            d.targetZoom=true
+            return "full.nameplates.targetzoom"
+        elseif key=="castHeight" and not d.castbar then
+            d.castbar=true
+            return "full.nameplates.showcastbar"
+        elseif key and (string.find(key,"^debuff") or key=="dynamicTimer" or key=="timerSize") then
+            local page
+            if not d.showDebuffs then d.showDebuffs=true page="full.nameplates.showdebuffs" end
+            if (key=="dynamicTimer" or key=="timerSize") and not d.debuffTimers then
+                d.debuffTimers=true page=page or "full.appearance.cd.debuffs"
+            end
+            return page
+        end
+    end
+end
+-- Tall action bars need an overview and a readable detail. Keep the
+-- complete grid at left. Redraw the first two rows from the same inert
+-- composition so icons, spacing and opacity follow the unsaved draft.
+local function barDetail(scene,mode,grid,scale,fraction)
+    local d=scene.draw
+    d.fitBlock(0,0,-102,0,74,102,scale)
+    local nt,nf=scene.nt,scene.nf
+    scene:Bars(mode)
+    local gap=scene.profile.Bars[scene.bars[mode].."Spacing"]
+    local cutoff=(grid.rows/2-2)*(36+gap)
+    local function crop(pool,first,last)
+        for i=first,last do
+            local v=pool[i]
+            if v.previewY-v.previewH/2<cutoff then v:Hide() end
+        end
+    end
+    crop(scene.textures,nt+1,scene.nt)
+    crop(scene.texts,nf+1,scene.nf)
+    local room=.65+.35*fraction
+    d.fitBlock(nt,nf,84,0,116*room,102*room,scale)
+    -- Dim the samples without dimming their explanation.
+    local alpha=scene.canvas:GetAlpha()
+    scene.canvas:SetAlpha(1)
+    for i=1,scene.nt do
+        local v=scene.textures[i]
+        v:SetAlpha(v:GetAlpha()*alpha)
+    end
+    for i=1,scene.nf do
+        local v=scene.texts[i]
+        v:SetAlpha(v:GetAlpha()*alpha)
+    end
+    d.box(-57,49,1,98,.5,.5,.5,.5)
+    d.text("局部放大",-48,10,70,20,12,nil,"LEFT",""):SetTextColor(unpack(DFUI.Typography.gold))
+end
 local function preview(scene,a,spec)
     DFUI.gui.PresetView:Clear(scene)
     local db=setmetatable({},{__index=DFUI.tempDB})
@@ -5561,6 +5711,7 @@ local function preview(scene,a,spec)
             if r.m=="Raid" then db.Raid[r.k]=v end
         end
     end
+    local prerequisite=samplePrerequisite(scene,db,kind,mode)
     if kind=="BagButtons" then
         scale=db.Bags.bagScale
         scene.canvas:SetAlpha(db.Bags.bagAlpha)
@@ -5579,23 +5730,16 @@ local function preview(scene,a,spec)
             d.tint(t,x.xprepColor,x.xprepDarkMode)
         end
         d.text("4320 / 12000",-w/2,(size+4-h)/2,w,size+4,size,DFUI.env.GetFontPath(x.barFont))
-    elseif kind=="Tooltip" then
-        local t=db.Tooltip
-        d.tile(0,0,24,24,"Interface\\Cursor\\Point")
-        local x,y=t.toolTipX,t.toolTipY
-        if t.toolTipMouse then y=y+52 else x=x+42 y=y+15 end
-        d.box(x,y,140,52,.05,.08,.12,1,"BACKGROUND")
-        d.text("玩家",x+4,y-4,132,20,14)
-        d.box(x+8,y-32,124,10,.1,.7,.2,1)
     else
         if kind=="Plate" then
             scene.styleOverride=db.full
             if E.panelKey=="inactiveAlpha" then mode=3 end
         elseif kind=="Bars" and mode<=7 then
             db.Bars.showGryphoon=E.prefs.Bars.showGryphoon
+            -- Pet and stance buttons are only 30 units tall. Keep their
+            -- key labels visible instead of layering sample cooldowns on top.
+            if mode==6 or mode==7 then db.Cooldowns={enabled=false} end
             scene.canvas:SetAlpha(db.Bars[scene.bars[mode].."Alpha"])
-        elseif kind=="Bars" and mode==9 then
-            scale=db.ComboPoints.scale
         elseif kind=="Map" then
             scene.canvas:SetAlpha(db.Map.mapAlpha)
         elseif kind=="Xprep" then
@@ -5608,28 +5752,207 @@ local function preview(scene,a,spec)
             d.box(-85,-db.ComboPoints.yOffset,170,2,1,.8,.3,1)
         end
     end
-    d.fitBlock(0,0,0,0,296,104,scale)
+    if kind=="Plate" then
+        -- Reference the original anchor so centering the composition does
+        -- not cancel out a vertical offset. Include a larger timer example
+        -- when the normal debuff icon is too small to show dynamic sizing.
+        local w=d.bounds(0,0)
+        d.box(-w/2-15,-db.full.verticalOffset,12,1,1,.8,.3,1)
+        if scene.editKey=="dynamicTimer" or scene.editKey=="timerSize" then
+            d.fitBlock(0,0,-25,0,246,104,1)
+            d.tile(103,20,40,40,"Interface\\Icons\\Spell_Shadow_ShadowWordPain")
+            DFUI_Libs.libnameplate:Timer(d.text("",103,20,40,40,db.full.timerSize),8,db.full,40)
+            return prerequisite
+        end
+    end
+    -- Reserve enough space for the largest permitted scale. Auto-fitting
+    -- every size to the same rectangle made adjacent steps look identical.
+    local fraction=1
+    if kind=="Unit" and mode~=5 or kind=="Bars" and mode~=8 or kind=="Raid" then
+        local r=DFUI.gui.Settings.entries[kind=="Raid" and "Raid.scale" or spec.page]
+        scale=db[r.m][r.k]
+        fraction=math.min(1,scale/DFUI.defaults[r.m][r.k][3][2])
+    end
+    if kind=="Bars" and mode<=7 then
+        local grid=mode<=5 and DFUI.BarLayouts[db.Bars[scene.bars[mode].."Grid"]]
+        if grid and mode>1 and grid.rows>=6 then
+            barDetail(scene,mode,grid,scale,fraction)
+            return prerequisite
+        end
+        -- Reserve some headroom without shrinking ordinary bars to half
+        -- the available width at the default setting.
+        fraction=.5+.5*fraction
+    end
+    d.fitBlock(0,0,0,0,296*fraction,104*fraction,scale)
+    return prerequisite
 end
 
 local visible=7
 local function scroll(delta)
     local p=E.inspector
-    p.offset=math.max(0,math.min(p.offset+delta,table.getn(p.lines)-visible))
+    local offset=math.max(0,math.min(p.offset+delta,table.getn(p.lines)-visible))
+    if offset==p.offset then return end
+    p.offset=offset
     E:Context()
 end
 local function caption(r,v)
     if v==nil then return "-" end
     if type(v)=="boolean" then return L(v and "开" or "关") end
+    local key=r.field and r.field.def.key or r.k
+    if key=="zoomBonus" then return "+"..math.floor(v*100+.5).."%" end
+    if type(v)=="number" and (string.find(key,"[Ss]cale$") or string.find(key,"[Aa]lpha$")
+        or key=="dockOpacity" or key=="scaleZoom" or key=="alphaZoom") then
+        return math.floor(v*100+.5).."%"
+    end
     return DFUI.gui.Settings:DisplayValue(r.m,r.k,v) or tostring(v)
 end
-local function describe(line)
-    if not GameTooltip or not GameTooltip.AddLine then return end
-    GameTooltip:SetOwner(line.label,"ANCHOR_RIGHT")
+local function values(a,line)
+    local texts,dirty={},false
     for _,id in ipairs(line.keys) do
         local r=DFUI.gui.Settings.entries[id]
-        GameTooltip:AddLine(DFUI.gui.Settings:Title(r).."  "..caption(r,E:PanelValue(E.panelOwner,id)),1,.85,.5)
+        local v=E:PanelValue(a,id)
+        if v~=E.panelBase[id] then dirty=true end
+        table.insert(texts,caption(r,v))
     end
+    if not texts[2] then return texts[1],dirty end
+    local name=line.data.name
+    if name=="成员宽高" or name=="宽度与高度" then
+        local n=table.getn(texts)
+        return texts[n].." × "..texts[n-1],dirty
+    end
+    if name=="光环位置" then return texts[1]..", "..texts[2]..(texts[3]==L("开") and " →" or " ←"),dirty end
+    if name=="排列与间距" then return texts[3].." / "..texts[2],dirty end
+    if name=="资源条位置与厚度" then return texts[1].." "..texts[2],dirty end
+    if name=="团队标记大小与位置" or name=="减益图标大小与位置" then
+        return texts[3].." "..texts[4],dirty
+    end
+    if name=="宽高、字号与不透明度" then
+        local n=table.getn(texts)
+        return texts[n].." × "..texts[n-2],dirty
+    end
+    if name=="大小与文字位置" then return texts[5].." × "..texts[4],dirty end
+    if name=="文字大小" then
+        if texts[4] then
+            local lo,hi=tonumber(texts[1]),tonumber(texts[1])
+            for _,s in ipairs(texts) do
+                if not tonumber(s) then return texts[1].." …",dirty end
+                lo,hi=math.min(lo,tonumber(s)),math.max(hi,tonumber(s))
+            end
+            return lo==hi and texts[1] or lo.."–"..hi,dirty
+        end
+        return texts[2].." / "..texts[3],dirty
+    end
+    if name=="目标放大与非目标透明度" then return texts[2].." / "..texts[1],dirty end
+    if name=="位置" and line.keys[1]=="Orbs.frameLX" then
+        local i=a.id=="DFUI_ManaOrb" and 3 or 1
+        return "X "..texts[i].."  Y "..texts[i+1],dirty
+    end
+    if name=="文字大小与位置" then return texts[1].." / Y "..texts[2],dirty end
+    if name=="翻页按钮大小与位置" then
+        return L(E:PanelValue(a,line.keys[2]) and "左侧" or "右侧").." "..texts[1],dirty
+    end
+    if name=="装饰大小与位置" then return texts[2].." / "..texts[1],dirty end
+    if name=="按钮文字大小与位置" then return texts[1].." / "..texts[4],dirty end
+    if name=="大小、间距与不透明度" then return texts[2].." / "..texts[3],dirty end
+    if name=="大小与不透明度" or name=="缩放按钮大小与位置" then
+        local i=line.keys[1]=="Orbs.frameScale" and 3 or 2
+        return texts[i].." / "..texts[i-1],dirty
+    end
+    if not texts[3] then return table.concat(texts," / "),dirty end
+    return texts[1].." …",dirty
+end
+local function describe(line,owner)
+    if not E.panelOwner or not GameTooltip or not GameTooltip.AddLine then return end
+    local side=E.quick:GetLeft() and E.quick:GetLeft()*E.quick:GetScale()>E.sw*.5
+    GameTooltip:SetOwner(owner,side and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+    if line.keys[2] then GameTooltip:AddLine(L(line.data.name),1,.85,.5) end
+    for _,id in ipairs(line.keys) do
+        local r=DFUI.gui.Settings.entries[id]
+        local old,v=E.panelBase[id],E:PanelValue(E.panelOwner,id)
+        local detail=caption(r,v)
+        if old~=v then detail=caption(r,old).." → "..detail end
+        GameTooltip:AddLine(DFUI.gui.Settings:Title(r).."  "..detail,1,1,1,true)
+        local owner=DFUI.gui.Settings:Conflict(r) or r.widget and r.widget.dfExternal and L("外部插件控制 · 只读")
+        if owner then GameTooltip:AddLine(owner,1,.85,.5,true) end
+    end
+    if line.keys[2] then GameTooltip:AddLine(L("点行名展开，左右箭头调整整组"),1,.85,.5,true) end
     GameTooltip:Show()
+end
+local function fit(fs,text,w)
+    fs:SetText(text)
+    DFUI.tools.FitCaption(fs,w,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(13),"")
+end
+local function hideTip()
+    if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(this) then GameTooltip:Hide() end
+end
+-- Native thumb movement can precede the mouse-down script. Remember the
+-- draft value, not the thumb value. One release goes through the exact
+-- same bounds, ownership, collision checks and undo path as a step.
+local function makeRange(row)
+    local slider=CreateFrame("Slider",nil,row)
+    slider:SetOrientation("HORIZONTAL")
+    slider:SetPoint("TOPLEFT",row,"TOPLEFT",134,0)
+    slider:SetWidth(92) slider:SetHeight(26)
+    DFUI.gui.SettingsSkin.Slider(slider)
+    local function read()
+        local spec=slider.spec
+        local n=math.floor((slider:GetValue()-spec[1])/(spec[3] or 1)+.5)
+        local v=math.min(spec[2],math.max(spec[1],spec[1]+n*(spec[3] or 1)))
+        return math.floor(v*100000+.5)/100000,n
+    end
+    local function feedback()
+        if slider.owner then fit(row.value,caption(slider.entry,read()),54) end
+    end
+    slider:SetScript("OnValueChanged",feedback)
+    slider:SetScript("OnMouseDown",function()
+        if arg1~="LeftButton" or row.readOnly or not slider.spec or I:Busy() then return end
+        slider.owner=E.panelOwner
+        feedback()
+    end)
+    slider:SetScript("OnHide",function() slider.owner=nil hideTip() end)
+    slider:SetScript("OnMouseUp",function()
+        if arg1~="LeftButton" or not slider.owner then return end
+        local owner=slider.owner
+        slider.owner=nil
+        if E.panelOwner~=owner or not E.inspector:IsShown() then return end
+        local spec=slider.spec
+        local v=E:PanelValue(owner,row.keys[1])
+        local _,n=read()
+        local delta=n-math.floor((v-spec[1])/(spec[3] or 1)+.5)
+        if delta~=0 and not row.readOnly then E:StepPanel(owner,row.keys,delta) end
+        -- A stale event or newly acquired external owner may reject the step.
+        if E.panelOwner==owner and slider:IsShown() and slider.spec==spec then
+            local current=E:PanelValue(owner,row.keys[1])
+            slider:SetValue(current)
+            fit(row.value,caption(slider.entry,current),54)
+        end
+    end)
+    return slider
+end
+local function arrangeRow(row,r,v)
+    local kind,spec=fieldSpec(r)
+    local range=not row.keys[2] and (kind=="slider" or kind=="number") and type(v)=="number"
+    local slider=row.slider
+    slider.owner,slider.entry,slider.spec=nil,nil,nil
+    if range then
+        slider.entry,slider.spec=r,spec
+        slider:SetMinMaxValues(spec[1],spec[2])
+        slider:SetValueStep(spec[3] or 1)
+        slider:SetValue(v)
+        slider:Show()
+    else slider:Hide() end
+    local function align(b,x,w)
+        b:ClearAllPoints()
+        b:SetWidth(w)
+        b:SetPoint("LEFT",row,"LEFT",x,0)
+    end
+    local indent=row.data and 0 or 12
+    align(row.label,indent,(range and 110 or 160)-indent)
+    align(row.less,range and 110 or 160,24)
+    align(row.more,range and 226 or 280,24)
+    align(row.readout,range and 250 or 184,range and 54 or 96)
+    align(row.value,range and 250 or 184,range and 54 or 96)
+    row.value:SetJustifyH(range and "RIGHT" or "CENTER")
 end
 function E:BuildEditPanel(parent)
     local g=DFUI.gui
@@ -5643,39 +5966,82 @@ function E:BuildEditPanel(parent)
     self:OptionText(self.inspectButton,L("框体设置"))
     self.inspectButton:Hide()
     local host=CreateFrame("Frame",nil,p)
-    host:SetPoint("TOPLEFT",p,"TOPLEFT",16,-40)
+    host:SetPoint("TOPLEFT",p,"TOPLEFT",16,-37)
     host:SetWidth(304) host:SetHeight(112)
+    -- Separate the sample from editable values without shrinking the canvas.
+    g.SettingsSkin.Inset(host,.065)
+    g.SettingsSkin.Divider(p,16,-46,16,true)
     p.scene=DFUI.gui.Samples:NewComposition(host)
+    p.scene.inspector=true
     p.scene.canvas:SetAllPoints(host)
-    p.note=I:Text(p,"",16,151,304,"note",nil,"CENTER")
+    p.note=I:Text(p,"",16,155,304,"note",nil,"CENTER")
+    p.guide=I:Button(p,"",16,151,304,function() E:OpenPanelPage(p.guide.page) end)
+    p.location=I:Button(p,"",16,178,206,function() E.panelOwner=nil E:Refresh() end)
+    p.lock=I:Button(p,"锁定",228,178,92,function()
+        if not E.selected or E.selected~=E.panelOwner or I:Busy() then return end
+        E.panelOwner=nil
+        E.lockBtn:GetScript("OnClick")()
+    end)
     p.controls={}
     for i=1,visible do
         local row=CreateFrame("Frame",nil,p)
         p.controls[i]=row
         row:SetWidth(304) row:SetHeight(26)
         row:SetPoint("TOPLEFT",p,"TOPLEFT",16,-178-(i-1)*30)
-        row.label=I:Button(row,"",0,0,174,function()
+        local function selectLine()
             if row.keys[2] then
                 if p.open==row.data then p.open=nil else p.open=row.data end
                 p.offset=row.index-1
-                E:Context()
+            else
+                local r=g.Settings.entries[row.keys[1]]
+                E.panelKey=r.field and r.field.def.key or r.k
             end
-        end)
-        DFUI.tools.ButtonRole(row.label,"rowMain")
-        row.label:SetScript("OnEnter",function() describe(row) end)
-        row.label:SetScript("OnLeave",function() GameTooltip:Hide() end)
-        row.less=I:Button(row,"-",177,0,25,function() E:StepPanel(E.panelOwner,row.keys,-1) end)
-        row.value=I:Text(row,"",203,4,74,"value",nil,"CENTER")
-        row.more=I:Button(row,"+",279,0,25,function() E:StepPanel(E.panelOwner,row.keys,1) end)
+            E:Context()
+        end
+        row.label=DFUI.tools.CreateButton(row,"",160,26,true)
+        row.label:SetScript("OnClick",selectLine)
+        row.label.text:ClearAllPoints()
+        row.label.text:SetPoint("LEFT",row.label,"LEFT",4,0)
+        row.label.text:SetJustifyH("LEFT")
+        row.slider=makeRange(row)
+        row.less,row.more=g.SettingsSkin.Steppers(row,row.slider)
+        -- Preserve the inspector's commit and undo path for both row types.
+        for _,b in ipairs({row.less,row.more}) do
+            b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+        end
+        row.less:SetScript("OnClick",function() E:StepPanel(E.panelOwner,row.keys,-1) end)
+        row.more:SetScript("OnClick",function() E:StepPanel(E.panelOwner,row.keys,1) end)
+        row.value=I:Text(row,"",184,4,96,"value",nil,"CENTER")
+        row.slider:SetScript("OnEnter",function() describe(row,this) end)
+        row.slider:SetScript("OnLeave",hideTip)
+        row.readout=CreateFrame("Button",nil,row)
+        row.readout:SetHeight(26)
+        row.readout:SetScript("OnClick",selectLine)
+        for _,b in ipairs({row.label,row.readout,row.less,row.more}) do
+            b:SetScript("OnEnter",function() describe(row,this) end)
+            b:SetScript("OnLeave",hideTip)
+            b:SetScript("OnHide",hideTip)
+        end
     end
     p.prev=I:Button(p,"上一页",16,0,108,function() scroll(-visible) end)
     p.next=I:Button(p,"下一页",212,0,108,function() scroll(visible) end)
     p.count=I:Text(p,"",124,0,88,"note",nil,"CENTER")
-    p.back=I:Button(p,"返回",16,0,140,function()
+    p.summary=I:Text(p,"",16,0,304,"note")
+    p.back=I:Button(p,"返回",16,0,68,function()
         if E.panelSample then E:ClearSelection() E:Panel("list")
         else E.panelOwner=nil E:Refresh() end
     end)
-    p.settings=I:Button(p,L("打开设置页"),170,0,150,function() E:OpenPanelPage() end)
+    p.reset=I:Button(p,L("恢复此框体"),89,0,106,function()
+        local a=E.panelOwner
+        if a and not I:Busy() and not E.drag and not E.slide then E:Restore(a) end
+    end)
+    p.settings=I:Button(p,L("打开设置页"),200,0,120,function() E:OpenPanelPage() end)
+    for _,b in ipairs({p.location,p.lock,p.guide,p.prev,p.next,p.back,p.reset,p.settings}) do
+        g.SettingsSkin.Button(b,true)
+    end
+    self:OptionText(p.reset,L("恢复此框体"))
+    self:OptionText(p.back,"返回")
+    self:OptionText(p.lock,"锁定")
     self:OptionText(p.settings,L("打开设置页"))
 end
 function E:Inspect(a)
@@ -5685,10 +6051,6 @@ function E:Inspect(a)
     self.inspector.offset,self.inspector.open=0,nil
     self:Refresh()
 end
-local function fit(fs,text,w)
-    fs:SetText(text)
-    DFUI.tools.FitCaption(fs,w,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(13),"")
-end
 local function place(b,x,y)
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT",E.inspector,"TOPLEFT",x,-y)
@@ -5696,7 +6058,18 @@ local function place(b,x,y)
 end
 function E:ShowEditPanel(a)
     local p,q,spec=self.inspector,self.quick,self.panelSpecs[a.id]
-    q.dfHeading:SetText(L(a.party and "小队框体" or a.name))
+    local title=L(a.name)
+    if a.party then title=L("小队框体").." · "..a.party end
+    q.dfHeading:SetText(title)
+    DFUI.tools.FitCaption(q.dfHeading,260,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(15),"")
+    local top=178
+    if a.panelOnly then p.location:Hide() p.lock:Hide()
+    else
+        local x,y=math.floor(a.x/self.pixel+.5),math.floor(a.y/self.pixel+.5)
+        self:OptionText(p.location,DFUI.L("位置").."  X "..x.."   Y "..y)
+        p.location:Show() p.lock:Show()
+        top=top+30
+    end
     p.rows,p.lines=spec.rows,{}
     for i,row in ipairs(p.rows) do
         table.insert(p.lines,{data=row,keys=row.keys,index=i})
@@ -5706,45 +6079,86 @@ function E:ShowEditPanel(a)
     end
     local n=table.getn(p.lines)
     p.offset=math.max(0,math.min(p.offset,n-visible))
+    local canAdjust,external=false,false
     for i,row in ipairs(p.controls) do
         local line=p.lines[p.offset+i]
         if not line then row:Hide() else
             row.keys,row.data,row.index=line.keys,line.data,line.index
             local r=DFUI.gui.Settings.entries[row.keys[1]]
             local label=line.data and L(line.data.name) or DFUI.gui.Settings:Title(r)
-            local text=caption(r,self:PanelValue(a,r.id))
+            local text,dirty=values(a,line)
             if row.keys[2] then
-                label=(line.data==p.open and "− " or "+ ")..label
-                text="× "..table.getn(row.keys)
+                label=(line.data==p.open and "- " or "> ")..label
             end
+            place(row,16,top+(i-1)*30)
+            arrangeRow(row,r,self:PanelValue(a,row.keys[1]))
+            local key=r.field and r.field.def.key or r.k
+            DFUI.tools.ButtonRole(row.label,line.data and "subTab" or "rowMain",line.data and line.data==p.open or not row.keys[2] and key==self.panelKey)
             self:OptionText(row.label,label)
-            fit(row.value,text,72)
+            row.dirty=dirty
+            if dirty then row.value:SetTextColor(unpack(DFUI.Typography.gold))
+            else row.value:SetTextColor(DFUI.Typography.Color("value")) end
+            fit(row.value,text,row.value:GetWidth()-2)
+            row.readOnly=true
             for _,b in ipairs({row.less,row.more}) do
                 local enabled
                 for _,id in ipairs(row.keys) do
                     if self:NextPanelValue(DFUI.gui.Settings.entries[id],self:PanelValue(a,id),b==row.more and 1 or -1)~=nil then enabled=true end
                 end
-                if enabled then b:Enable() else b:Disable() end
+                if enabled then b:Enable() row.readOnly=false canAdjust=true else b:Disable() end
+                b:SetAlpha(enabled and 1 or .32)
+            end
+            if row.slider:IsShown() then
+                row.slider:EnableMouse(not row.readOnly)
+                row.slider:SetAlpha(row.readOnly and .45 or 1)
+            end
+            if row.readOnly then
+                row.value:SetTextColor(unpack(DFUI.Typography.hint))
+                external=external or r.widget and r.widget.dfExternal or DFUI.gui.Settings:Conflict(r)
             end
             row:Show()
         end
     end
-    local y=178+30*math.min(n,visible)
+    local y=top+30*math.min(n,visible)
+    p.summary:Hide()
     if n>visible then
-        place(p.prev,16,y) place(p.next,212,y) place(p.count,124,y+4)
+        if p.offset>0 then place(p.prev,16,y) else p.prev:Hide() end
+        if p.offset+visible<n then place(p.next,212,y) else p.next:Hide() end
+        place(p.count,124,y+4)
         fit(p.count,(p.offset+1).."-"..(p.offset+visible).."/"..n,86)
         y=y+32
-    else p.prev:Hide() p.next:Hide() p.count:Hide() end
+    else
+        p.prev:Hide() p.next:Hide() p.count:Hide()
+        local keys=0
+        for _,row in ipairs(p.rows) do keys=keys+table.getn(row.keys) end
+        if keys>table.getn(p.rows) then
+            place(p.summary,20,y+2)
+            fit(p.summary,string.format(L("%d 行 · %d 项设置"),table.getn(p.rows),keys),296)
+            y=y+26
+        end
+    end
+    y=y+6
     place(p.back,16,y)
+    place(p.reset,89,y)
+    if a.dirty or self:HasOptions(a) then p.reset:Enable() else p.reset:Disable() end
     local base=DFUI.gui.Base
     if base and base.OpenConfig and (base.enableWorkspace or base.workspace and base.workspace.v2) then
-        place(p.settings,170,y)
+        self:OptionText(p.settings,L(I.settingsOrigin and I.settingsOrigin.frameID==a.id and "返回原设置" or "打开设置页"))
+        place(p.settings,200,y)
     else p.settings:Hide() end
     local hint="仅预览，尚未应用"
-    for _,row in ipairs(p.rows) do if row.keys[2] then hint="点行名展开，＋/− 调整整组" break end end
+    for _,row in ipairs(p.rows) do if row.keys[2] then hint="点行名展开，左右箭头调整整组" break end end
     if spec.kind=="Plate" then hint="保存后请在设置页确认姓名板改动" end
-    fit(p.note,L(hint),300)
-    preview(p.scene,a,spec)
+    local page=preview(p.scene,a,spec)
+    if not canAdjust and external then hint="外部插件控制 · 只读" page=nil end
+    p.guide.page=page
+    if page and p.settings:IsShown() and DFUI.gui.Settings.entries[page] then
+        self:OptionText(p.guide,L("仅为样例，前往设置").." · "..DFUI.gui.Settings:Title(DFUI.gui.Settings.entries[page]))
+        p.note:Hide() p.guide:Show()
+    else
+        fit(p.note,L(hint),300)
+        p.note:Show() p.guide:Hide()
+    end
     q:SetHeight(y+42)
     q.owner=nil
     self:Dock(q,a)

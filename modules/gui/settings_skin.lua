@@ -1,6 +1,7 @@
 -- Dragonflight SharedXML/Settings. All coordinates below are display sizes.
 -- Each sprite is a complete texture. Thin strips repeat their source pixels.
 local skin={}
+local locked=DFUI.tools.ControlDisabled
 DFUI.gui.SettingsSkin=skin
 -- ScrollFrame starts 10 units inside the page. Align its headings with
 -- the page title and divider at x=23, in both wide and folded layouts.
@@ -195,8 +196,28 @@ function skin.MenuEntry(b)
     skin.ListEntry(b)
     b.text:SetFont(DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(DFUI.Typography.style.option.size),"")
     DFUI.Typography.Shadow(b.text)
+    -- Reserve a stable check column even when scrolling through long labels.
+    b.text:ClearAllPoints()
+    b.text:SetPoint("LEFT",b,"LEFT",27,0)
+    b.text:SetJustifyH("LEFT")
     b.dfMenuCheck=corner(b,"menu-check","LEFT",6,0,15,14)
     b.dfMenuCheck:Hide()
+end
+function skin.MarkChoice(b,selected)
+    if not b.dfMenuCheck then return end
+    if selected then
+        if not b.dfMenuBand then
+            local band=texture(b,"selected","BACKGROUND")
+            band:SetAllPoints(b)
+            band:SetAlpha(.45)
+            b.dfMenuBand=band
+        end
+        b.dfMenuCheck:Show()
+        b.dfMenuBand:Show()
+    else
+        b.dfMenuCheck:Hide()
+        if b.dfMenuBand then b.dfMenuBand:Hide() end
+    end
 end
 function skin.MenuArrow(b)
     local t=corner(b,"menu-arrow","RIGHT",-13,0,12,5)
@@ -209,7 +230,8 @@ end
 -- Measure the full localized label again on resize. The item ID used by
 -- the menu and the profile must never contain the displayed ellipsis.
 function skin.ChoiceLabel(b,label)
-    local width=b:GetWidth()-(b.dfMenuArrow and 40 or 20)
+    local width=math.max(1,b:GetWidth()-(b.dfMenuArrow and 40 or 20))
+    if b.text.dfFullCaption and b.text.dfClipped==label then label=b.text.dfFullCaption end
     local path=DFUI.tools.GUIFont()
     local size=DFUI.Typography.Fit(label,width,path,DFUI.tools.ScaledSize(13),"",10)
     b.text:SetFont(path,size,"")
@@ -479,7 +501,7 @@ end
 -- Only the settings row arrows stop at the ends. Preview selectors can cycle.
 function skin.UpdateSteps(w)
     if not w.dfSteps then return end
-    local disabled=w.isDisabled or w.dfChoiceDisabled or w.dfExternal
+    local disabled=locked(w)
     local low,high,value
     local tolerance=0
     if w.dfItems then
@@ -521,14 +543,14 @@ local function colorChip(panel,w)
         end
     end
     chip:SetScript("OnClick",function()
-        if not w.isDisabled and not w.dfExternal then chip:Expand(not w:IsShown()) end
+        if not locked(w) then chip:Expand(not w:IsShown()) end
     end)
     chip:SetScript("OnHide",function()
         chip:SetBackdropBorderColor(1,1,1,1)
         if w:GetParent()==panel then chip:Expand(false) end
     end)
     chip:SetScript("OnEnter",function()
-        if w.isDisabled or w.dfExternal then return end
+        if locked(w) then return end
         chip:SetBackdropBorderColor(1,.82,0,1)
         GameTooltip:SetOwner(chip,"ANCHOR_RIGHT")
         GameTooltip:SetText(DFUI.L("点击切换调色滑条，Shift + 滚轮选择颜色"))
@@ -540,7 +562,7 @@ local function colorChip(panel,w)
     end)
     chip:EnableMouseWheel(true)
     chip:SetScript("OnMouseWheel",function()
-        if IsShiftKeyDown() then w:StepValue(arg1>0 and 1 or -1)
+        if not locked(w) and IsShiftKeyDown() then w:StepValue(arg1>0 and 1 or -1)
         else DFUI.gui.Base:ScrollByWheel(arg1) end
     end)
     chip:Expand(false)
@@ -556,7 +578,8 @@ local function rowHighlight(panel,w,y,height)
         glow:Hide()
         w.dfRowGlow=glow
         local function enter()
-            if w:GetParent()==panel and not w.isDisabled and not w.dfExternal then glow:Show() end
+            if w:GetParent()==panel and not locked(w)
+                and not (this and this.dfBlocked) then glow:Show() end
         end
         local function leave() glow:Hide() end
         local function watch(control)

@@ -69,7 +69,10 @@ end
 -- nameplate formats directly, and compare the displayed strings in order.
 local factory=DFUI:ImportCandidate({},true)
 local dragon=DFUI.PlateSettings.dragonflight[1]
-local function checkCard(card,layout)
+local function raidText(raid)
+    return raid.width.." × "..raid.height.." / "..(raid.rows or factory.Raid.rows)
+end
+local function checkCard(card,layout,applied)
     assert(table.getn(card.facts)==5)
     local data=layout=="expedition" and DFUI.expedition.profile or layout=="compact" and K.compact or factory
     local bars,raid=data.Bars,data.Raid
@@ -97,7 +100,7 @@ local function checkCard(card,layout)
     local wide=math.max(left.ox,-right.ox)<width/6
     fact(card,1,"玩家 / 目标",translated(wide and "中下靠近两边" or "中下两侧"))
     fact(card,2,"主条 / 额外条",string.format("%.0f%% / %d",bars.mainBarScale*100,n))
-    fact(card,3,"团框 / 每列人数",raid.width.." × "..raid.height.." / "..(raid.rows or factory.Raid.rows))
+    fact(card,3,"团框 / 每列人数",raidText(applied and applied.Raid or raid))
     fact(card,4,"姓名板宽 × 血条高",w.." × "..h)
     fact(card,5,"增益大小 / 小地图",data.Auras.buffBarSize.." / "..translated((data.Map or factory.Map).mapSquare and "方形" or "圆形"))
     for _,key in ipairs({"额外动作条数量","姓名板宽度 × 血条高度","增益图标大小"}) do
@@ -119,7 +122,7 @@ for _,ui in ipairs({1,.8}) do
         local effective=f:GetScale()*UIParent:GetEffectiveScale()
         assert(f.w*effective<=sw and f.h*effective<=sh and K.pages==1)
         assert(K:Environment().fonts==tonumber(arg[2]))
-        local regions={panel,f.title,f.heading,f.environment,f.exit,f.caption,f.zoom,f.hud,f.hint,
+        local regions={panel,f.prompt,f.emblem,f.title,f.heading,f.environment,f.exit,f.caption,f.zoom,f.hud,f.hint,f.delta,
             f.cancel,f.skip,f.extra,f.more,f.go}
         if f.bags:IsShown() then table.insert(regions,f.bags) caption(f.bags.text) end
         for _,r in ipairs(f.notes) do table.insert(regions,r) caption(r) end
@@ -137,11 +140,22 @@ for _,ui in ipairs({1,.8}) do
         local controls={panel.heading,panel.more}
         for i,b in ipairs(panel.cards) do
             table.insert(controls,b)
-            local parts={b.text}
+            local parts={b.text,b.audience,b.select}
+            caption(b.select.text,K.L(b.marker:IsShown() and "已选择" or "选择"))
+            assert(b.w>=300 and b.y==panel.cards[1].y)
+            for _,block in pairs(b.blocks) do
+                if block.rim:IsShown() then
+                    local t=block.rim
+                    assert(t.x>=11 and t.x+t.w<=311 and -t.y>=31 and -t.y+t.h<=84)
+                end
+            end
+            caption(b.audience)
+            assert(string.find(b.tip,b.audience:GetText(),1,true))
             for j,r in ipairs(b.facts) do
                 table.insert(parts,r.label) table.insert(parts,r.value)
                 assert(r.label.y==panel.cards[1].facts[j].label.y and r.value.y==panel.cards[1].facts[j].value.y)
-                assert(r.label.y>r.value.y and (j==1 or r.label.y<b.facts[j-1].value.y))
+                assert(r.label.y==r.value.y and r.label.x+r.label.w<=r.value.x)
+                assert(j==1 or r.label.y<b.facts[j-1].value.y)
             end
             bounds(b,parts)
             caption(b.text,K:Text(K.layouts[i]))
@@ -153,7 +167,8 @@ for _,ui in ipairs({1,.8}) do
             caption(b.text,K:Text(K.roles[i]))
         end
         bounds(panel,controls)
-        caption(panel.heading) caption(panel.more.text)
+        caption(f.prompt,translated("选一个界面方案"))
+        caption(panel.heading) caption(panel.more.text) caption(f.delta)
         caption(f.routes[1].text,assert(DFUI.UIStrings["看看会改什么"]))
         caption(f.skip.text,assert(DFUI.UIStrings["跳过，保持现在的界面"]))
         caption(f.go.text,K.L("应用"))
@@ -164,6 +179,90 @@ for _,ui in ipairs({1,.8}) do
 end
 assert(equal(original,saved()))
 log("PASS welcome bounds",GetLocale(),arg[2],"4 resolutions","UI 1.0 / 0.8")
+
+do
+    K:Open("welcome",true)
+    assert(f.exit.hit and f.exit.hit[1]<0 and string.find(f.title:GetText(),"1 / 8",1,true))
+    local initial=K.options.layout
+    for i,card in ipairs(panel.cards) do
+        click(card.select)
+        assert(K.options.layout==K.layouts[i] and card.marker:IsShown())
+        caption(card.select.text,K.L("已选择"))
+        if i==2 then assert(card.blocks[1].rim:IsShown() and card.blocks[2].rim:IsShown()) end
+    end
+    for i,key in ipairs(K.layouts) do if key==initial then click(panel.cards[i]) end end
+    local width=f.hud.w
+    click(f.zoom)
+    assert(f.expanded and f.hud.w>width)
+    click(f.zoom)
+    assert(not f.expanded and f.hud.w==width)
+    click(panel.more)
+    assert(not f.prompt:IsShown() and not f.emblem:IsShown() and f.hud.w>width)
+    assert(K.step=="role" and string.find(f.title:GetText(),"3 / 8",1,true))
+    click(f.rows[1])
+    assert(f.picker:IsShown())
+    fire(f.blocker,"OnMouseDown")
+    assert(not f.blocker:IsShown() and not f.picker:IsShown())
+    click(f.rows[3])
+    assert(K.options.role==K.roles[2] and f.rows[3].band:IsShown())
+    click(f.zoom)
+    fire(f.shade,"OnMouseDown")
+    assert(not f.expanded)
+    click(f.back)
+    assert(f.hud.w==width and f.prompt:IsShown() and f.emblem:IsShown())
+    click(f.routes[3])
+    assert(K.step=="import" and not f.rows[1]:GetScript("OnClick"))
+    local highlight,selected=f.box.HighlightText,0
+    function f.box:HighlightText() selected=selected+1 end
+    f.box:SetText("incomplete")
+    click(f.go)
+    assert(K.step=="import" and K.message and selected==0)
+    if f.bags:IsShown() then click(f.bags) end
+    assert(f.box:GetText()=="incomplete" and selected==0)
+    local code=assert(K:Export())
+    f.box:SetText(code)
+    click(f.go)
+    assert(K.step=="scope")
+    click(f.back)
+    assert(K.step=="import" and f.box:GetText()==code and selected==0)
+    click(f.cancel)
+    K:Open("export")
+    assert(selected==1 and f.box:GetText()~="")
+    f.box.HighlightText=highlight
+    click(f.cancel)
+    local save=K.Save
+    K.Save=function(_,name) assert(name=="Direct") return true end
+    K:Open("save")
+    f.box:SetText("Direct")
+    fire(f.box,"OnEnterPressed")
+    assert(not f:IsShown() and not K.options)
+    K.Save=save
+    assert(equal(original,saved()) and reloads==0)
+    log("PASS full-row activation, modal dismissal and return to pasted code")
+end
+
+-- Reused rows must not retain checks or callbacks when their next page is read-only.
+do
+    K:Open("scope",true)
+    assert(f.summary:IsShown() and f.prev:IsShown() and f.prev.disabled and not f.prev:GetScript("OnClick"))
+    local r=f.rows[1]
+    assert(r.box:IsShown() and r.label.x+r.label.w<r.box.x and r.box.x+r.box.w<r.button.x)
+    local was=r.check:IsShown()
+    click(r)
+    assert(r.check:IsShown()~=was and r.check:IsShown()==K.options.preserve)
+    click(f.next)
+    assert(f.next.disabled and not f.next:GetScript("OnClick"))
+    click(f.prev)
+    click(f.go)
+    assert(K.step=="modules" and not r.box:IsShown())
+    click(r.button) assert(r.check:IsShown())
+    click(r) assert(r.box:IsShown() and not r.check:IsShown())
+    click(r.button) assert(not r.box:IsShown() and not r.check:IsShown())
+    K:Go("review")
+    assert(not r.box:IsShown() and not r.check:IsShown() and not r:GetScript("OnClick"))
+    click(f.cancel)
+    assert(equal(original,saved()) and reloads==0)
+end
 
 -- Mutate disposable copies only. Re-render the same widgets to catch stale text.
 do
@@ -184,6 +283,7 @@ do
         e.profile.Bars["multiBar"..id.."Show"]=false
         K:Render()
         fact(exp,2,"主条 / 额外条","100% / "..(4-i))
+        assert(not exp.blocks[i].rim:IsShown() and not exp.blocks[i].fill:IsShown())
     end
     c.Bars.mainBarScale=1.2
     c.Raid.height,c.Raid.rows=39,10
@@ -245,6 +345,7 @@ end
 -- Reopening the wizard must not opt a returning player into a base layout.
 K:Open("welcome",false)
 assert(not K.first and not K.options.base and not next(K.options.auto))
+assert(string.find(panel.heading:GetText(),translated("卡片显示基础值"),1,true))
 for _,b in ipairs(panel.cards) do assert(not b.marker:IsShown()) end
 click(panel.cards[3]) click(panel.roles[2])
 assert(K.options.scopes.layout and K.options.scopes.units and K.options.scopes.bars)
@@ -260,7 +361,7 @@ assert(not f:IsShown() and reloads==0 and equal(original,saved()))
 -- Direct confirmation must also respect draft and stale-plan guards.
 W.draft={}
 K:Open("welcome",true)
-assert(f.go.disabled and not f.go:GetScript("OnClick"))
+assert(f.go.disabled and not f.go:GetScript("OnClick") and not f.delta:IsShown())
 click(f.cancel)
 W.draft=nil
 K:Open("welcome",true)
@@ -302,7 +403,7 @@ local function verify(plan,layout,role,card)
     local data=layout=="expedition" and DFUI.expedition.profile or
         layout=="compact" and K.compact or DFUI:ImportCandidate({},true)
     assert(db.Bars.mainBarScale==data.Bars.mainBarScale and db.Auras.buffBarSize==data.Auras.buffBarSize)
-    checkCard(card,layout)
+    checkCard(card,layout,db)
     local anchors=data._FramePos
     if layout=="classic" then anchors=DFUI.defaultFramePos end
     assert(equal(db._FramePos.PlayerFrame,anchors.PlayerFrame))
@@ -322,6 +423,23 @@ local function verify(plan,layout,role,card)
     assert(found["Bars.mainBarScale"]==data.Bars.mainBarScale and found["Auras.buffBarSize"]==data.Auras.buffBarSize)
 end
 
+-- A scene change on the role page must refresh the same summary, including
+-- when reverting to the original preview or cancelling the wizard.
+K:Open("welcome",true)
+click(panel.cards[2]) click(panel.roles[1]) click(panel.more)
+for i,key in ipairs(K.scenes) do
+    click(f.rows[7].button) click(f.picker.items[i])
+    local plan=assert(K:Preview(K.options))
+    assert(K.options.scene==key and f.delta:IsShown())
+    caption(f.delta)
+    assert(string.find(f.delta:GetText(),raidText(plan.after.profile.Raid),1,true))
+    assert(string.find(f.delta.tipZone.tip,K.L("场景").." · "..K:Scene(key),1,true))
+    click(f.compare) assert(not f.delta:IsShown())
+    click(f.compare) assert(f.delta:IsShown())
+end
+click(f.cancel)
+assert(equal(dismissed,saved()) and reloads==0)
+
 -- Build the reference from the preset service independently of UI callbacks.
 local count=0
 for i,layout in ipairs(K.layouts) do
@@ -338,8 +456,23 @@ for i,layout in ipairs(K.layouts) do
         local before=copy(saved())
         K:Open("welcome",true)
         click(panel.cards[i]) click(panel.roles[j])
-        for n,b in ipairs(panel.cards) do assert(b.marker:IsShown()==(n==i)) end
+        for n,b in ipairs(panel.cards) do
+            assert(b.marker:IsShown()==(n==i))
+            checkCard(b,K.layouts[n],n==i and expected.after.profile)
+        end
         for n,b in ipairs(panel.roles) do assert(b.marker:IsShown()==(n==j)) end
+        assert(string.find(panel.heading:GetText(),translated("选中卡显示应用值，其余显示基础值"),1,true))
+        local size=raidText(expected.after.profile.Raid)
+        local summary=f.delta:GetText()
+        caption(f.delta)
+        assert(string.find(f.delta.tipZone.tip,K.L("职责").." · "..K:Text(role),1,true))
+        if role=="healer" then
+            for _,key in ipairs({"prediction","buffs","dispel"}) do
+                assert(string.find(f.delta.tipZone.tip,K:FieldLabel("Raid",key).."  "..K.L("开启"),1,true),key)
+            end
+        end
+        assert(string.find(summary,size,1,true) and string.find(summary,string.format(translated("保留 %d 项手改"),0),1,true))
+        if layout=="expedition" then assert(string.find(summary,raidText(DFUI.expedition.profile.Raid).." → "..size,1,true)) end
         assert(equal(f.scene.profile,expected.after.profile))
         click(f.routes[1])
         assert(K.step=="review" and equal(K.plan.rows,expected.rows) and equal(K.plan.after,expected.after))
@@ -348,6 +481,7 @@ for i,layout in ipairs(K.layouts) do
         assert(K.step=="welcome" and panel.cards[i].marker:IsShown() and panel.roles[j].marker:IsShown())
         click(f.go)
         assert(K.step=="confirm" and equal(K.plan,expected) and equal(before,saved()) and reloads==count)
+        assert(f.delta:IsShown() and f.delta:GetText()==summary)
         click(f.go)
         count=count+1
         assert(reloads==count and not f:IsShown(),tostring(K.message))
@@ -355,6 +489,19 @@ for i,layout in ipairs(K.layouts) do
         assert(equal(DFUI_MeterDB,expected.after.meter) and equal(DFUI_PlatesCharacter.config,expected.after.plate))
         assert(equal(K:State().selection,expected.after.selection))
         off(DFUI.tempDB)
+        if layout=="expedition" and role=="healer" then
+            DFUI.tempDB.Raid.width=79
+            local before=copy(saved())
+            K:Open("welcome",false)
+            click(panel.cards[3]) click(panel.roles[1])
+            local retained=assert(K:Preview(K.options))
+            assert(retained.after.profile.Raid.width==79 and retained.after.owned.Raid.width.manual)
+            fact(panel.cards[3],3,"团框 / 每列人数",raidText(retained.after.profile.Raid))
+            assert(string.find(f.delta:GetText(),string.format(translated("保留 %d 项手改"),1),1,true))
+            assert(string.find(f.delta.tipZone.tip,K:FieldLabel("Raid","width"),1,true))
+            click(f.cancel)
+            assert(equal(before,saved()) and reloads==count)
+        end
     end
 end
 assert(count==15)

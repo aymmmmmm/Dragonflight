@@ -250,7 +250,7 @@ local function rollSample(v,y,bound,ratio,qualityTimer)
 end
 
 function P:Loot(mode)
-    local d=DFUI.tempDB.Loot
+    local d=(self.profile or DFUI.tempDB).Loot
     self.requested=d.scale
     if mode==2 then
         rollSample(stock[1],0,true,21/30,d.roll_rarity_timer)
@@ -447,7 +447,7 @@ end
 function P:Tooltip(mode)
     if mode==3 then return ringComparison() end
     if mode==4 then return characterGear() end
-    local d=DFUI.tempDB.Tooltip
+    local d=(self.profile or DFUI.tempDB).Tooltip
     local w=214
     local h=65+(d.unitDetails and 49 or 0)+(d.showTargetTarget and 21 or 0)+(d.showDistance and 21 or 0)
     tile(0,0,27,27,"Interface\\Cursor\\Point")
@@ -690,6 +690,7 @@ function P:Chat(mode)
         -- Wrap at the message boundary. Never truncate a colour escape or
         -- leave the sample link on a separate line without its message.
         row.linkWidth=link and measure(link) or 0
+        if self.inspector and link then row.linkWidth=row.linkWidth*1.1+4 end
         row.wrap=measure(row.line)+(link and row.linkWidth+7 or 0)>width
         height=height+23+(row.wrap and 18 or 0)
         rows[i]=row
@@ -709,10 +710,16 @@ function P:Chat(mode)
             line=row.body
             y=y-18
         end
-        local f=text(line,start,y,width,19,size,nil,"LEFT",flags)
+        -- Reserve a separate hit area for the link even when a localized
+        -- message wraps to a second line and still exceeds the available width.
+        local available=row.link and math.max(1,width-row.linkWidth-7) or width
+        local f=text(line,start,y,available,19,size,nil,"LEFT",flags)
         f:SetAlpha(alpha)
         if row.link then
-            local offset=measure(line)+5
+            -- Inspector text is scaled a second time after measurement.
+            -- Anchor links to the reserved column so glyph rounding cannot
+            -- make the last few characters overlap the URL or item name.
+            local offset=(self.inspector and available or math.min(available,measure(line)))+5
             local link=text(row.link,start+offset,y,math.max(row.linkWidth+2,1),19,size,nil,"LEFT",flags)
             local enabled=i==4 and d.chatURLDetect or i==5 and d.richLinks
             if enabled then

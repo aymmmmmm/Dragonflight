@@ -124,5 +124,5 @@ combos["Assist.targetArrowStyle"]={kind="pair",title="目标箭头",
 multi("危险警报",{{"Assist.safeHealth","低生命值"},{"Assist.safeBreath","呼吸"},
     {"Assist.safeElite","精英"},{"Assist.safeZone","区域危险"}})
 mapped("低血量红框",{"Ui.lowHpWarn","Ui.lowHpThreshold"},{
-    {"关",false},{"血量低于 35%",true,35},{"血量低于 50%",true,50},{"血量低于 70%",true,70}},"tier")
+    {"关",false},{"血量 ≤ 35%",true,35},{"血量 ≤ 50%",true,50},{"血量 ≤ 70%",true,70}},"tier")
 multi("隐藏错误提示",{{"Errors.hideErrors","DFUI"},{"Ui.hideErrorMessage","游戏错误"}})

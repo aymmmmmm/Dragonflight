@@ -133,6 +133,10 @@ local function verifyMulti(spec,open)
     end
     local n=table.getn(names)
     local summary=n>3 and string.format(L("已选 %d 项"),n) or n==0 and L("无") or table.concat(names,", ")
+    if spec.master and value(spec.master) then
+        local m=S.entries[spec.master].m
+        summary="850"..(value(m..".textMaxShow") and "/1000" or "")..(value(m..".noPercent") and "" or "   85%")
+    end
     assert(localized(caption(b))==summary,spec.title.." "..caption(b).." / "..summary)
 end
 local function pick(spec,item)
@@ -191,13 +195,17 @@ end
 
 local function tiers(spec)
     local glow=spec.ids[1]=="Player.combatGlow"
-    local labels=glow and {"关","柔和","明显"} or {"关","血量低于 35%","血量低于 50%","血量低于 70%"}
+    local labels=glow and {"关","柔和","明显"} or {"关","血量 ≤ 35%","血量 ≤ 50%","血量 ≤ 70%"}
     local levels=glow and {{false,nil,nil,false},{true,.7,.5,true,.7,.5},{true,1,1,true,1,1}}
         or {{false},{true,35},{true,50},{true,70}}
     assert(spec.title==(glow and "战斗与休息特效" or "低血量红框"))
     assert(table.getn(spec.items)==table.getn(labels))
     for i,label in ipairs(labels) do
         assert(spec.items[i]==label)
+        if not glow and i>1 then
+            local text=DFUI.gui.ComboLabel(label)
+            assert(not string.find(text,"≤",1,true) and string.find(text,levels[i][2].."%",1,true))
+        end
         for j,key in ipairs(spec.ids) do
             local v=spec.values[label][key]
             local r=S.entries[key]

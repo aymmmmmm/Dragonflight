@@ -101,6 +101,22 @@ local function open(id)
     assert(E.panelOwner==a and p:IsShown() and E.quick:IsShown(),id)
     assert(table.getn(p.rows)==table.getn(panels[id].rows),id)
     assert(p.scene.nt>0,id)
+    if a.party then
+        local title=E.quick.dfHeading
+        assert(string.find(title.dfFullCaption or title:GetText()," · "..a.party,1,true),id)
+    end
+    for _,line in ipairs(p.controls) do
+        if line:IsShown() then
+            assert(line.label.x+line.label.w<=line.less.x and line.more.x+line.more.w<=line.w,id)
+            for _,step in ipairs({line.less,line.more}) do
+                assert(step.normal and step:GetAlpha()==(step.disabled and .32 or 1),id)
+            end
+            if line.keys[2] then
+                local text=line.value.dfFullCaption or line.value:GetText()
+                assert(not string.find(text," …",1,true),line.keys[1])
+            end
+        end
+    end
     return a,p
 end
 local ids={}
@@ -142,6 +158,32 @@ local function change(line)
     local b=line.more.disabled and line.less or line.more
     click(b)
 end
+-- Compare what was drawn, independently of the value label. Alignment is
+-- a real rendering property even when the cast text's rectangle is unchanged.
+local previews={}
+local function drawing(scene)
+    local out={}
+    local function add(v)
+        if type(v)=="table" then
+            for _,part in ipairs(v) do add(part) end
+        else table.insert(out,tostring(v)) end
+    end
+    local function collect(v)
+        add(v.previewX) add(v.previewY) add(v.previewW) add(v.previewH)
+        add(v.text) add(v.fontSize) add(v.justification) add(v.opacity)
+        add(v.path) add(v.rgb) add(v.uv) add(v.hidden)
+    end
+    add(scene.canvas.opacity)
+    for i=1,scene.nt do collect(scene.textures[i]) end
+    for i=1,scene.nf do collect(scene.texts[i]) end
+    return table.concat(out,"|")
+end
+local function previewStep(p,line,key)
+    local before=drawing(p.scene)
+    change(line)
+    assert(before~=drawing(p.scene),"preview unchanged "..key)
+    previews[key]=true
+end
 local function observe(id)
     local r=S.entries[id]
     local name=r.m.."_"..r.k.."_changed"
@@ -179,7 +221,7 @@ local function exercise(id,row)
         checkGeometry(a,p)
         for _,k in ipairs(row.keys) do
             local line=find(p,k,true)
-            change(line)
+            previewStep(p,line,k)
             assert(E:PanelValue(a,k)~=old[k],"child "..k)
             for _,other in ipairs(row.keys) do
                 if other~=k then assert(E:PanelValue(a,other)==old[other],other) end
@@ -196,7 +238,7 @@ local function exercise(id,row)
     end
     local line=find(p,lead,false)
     local dir=line.more.disabled and -1 or 1
-    change(line)
+    if row.keys[2] then change(line) else previewStep(p,line,lead) end
     local changed=0
     for _,k in ipairs(row.keys) do
         local v=E:PanelValue(a,k)
@@ -269,8 +311,29 @@ for _,id in ipairs(ids) do
         end
     else exercise(id,spec.rows[1]) end
 end
-for id,t in pairs(DFUI.gui.SettingTiers) do if t=="edit" then assert(seen[id],id) end end
+for id,t in pairs(DFUI.gui.SettingTiers) do if t=="edit" then assert(seen[id] and previews[id],id) end end
 assert(objects==29 and rows==84 and keys==162)
+print("PASS individual inspector previews",keys)
+-- The orbs share a six-field group. Its collapsed readout must track the
+-- selected side even when the opposite frame has a different offset.
+for _,id in ipairs({"DFUI_HealthOrb","DFUI_ManaOrb"}) do
+    local a,p=open(id)
+    local lead="Orbs.frameLX"
+    local key=id=="DFUI_HealthOrb" and lead or "Orbs.frameRX"
+    click(find(p,lead,false).label)
+    local prior=E:PanelValue(a,key)
+    change(find(p,key,true))
+    local value=E:PanelValue(a,key)
+    assert(prior~=value and stored(key)==prior)
+    local group=find(p,lead,false)
+    click(group.label)
+    group=find(p,lead,false)
+    assert(string.find(group.value.dfFullCaption or group.value:GetText(),"X "..value.."  Y ",1,true),id)
+    E:Undo()
+    assert(E:PanelValue(a,key)==prior)
+    I:Close()
+end
+print("PASS separate orb offsets and shared editor actions")
 -- A group can contain members already at the upper bound. Exercise their
 -- opposite step separately and verify exactly one callback for each key.
 for k,location in pairs(seen) do
@@ -294,6 +357,94 @@ assert(count==144,count)
 print("PASS delivered all ordinary keys",count)
 print("PASS panels",GetLocale(),table.getn(ids),objects,rows,keys,"groups",groups,"children",individuals,"commits",commits,"callbacks",heard)
 
+-- Narrow grids keep a full view and a second, legible two-row detail.
+do
+    for _,id in ipairs({"MultiBarLeft","MultiBarRight"}) do
+        local a,p=open(id)
+        local s=p.scene
+        local small,big=0,0
+        for i=1,s.nt do
+            local v=s.textures[i]
+            if v:IsShown() and v.path and string.find(v.path,"Interface\\Icons\\",1,true) then
+                if v.previewX<0 and v.previewW<12 then small=small+1 end
+                if v.previewX>0 and v.previewW>=24 then big=big+1 end
+            end
+        end
+        assert(small==12 and big==2,id.." "..small.." "..big)
+        local w,h=s.draw.bounds(0,0)
+        assert(w<=296 and h<=104)
+        I:Close()
+    end
+end
+-- A jump across several ticks is one undo record, including on child rows.
+-- Refreshing the thumb and late releases after a page change are inert.
+do
+    local oldArg=arg1
+    local id="Player.healthSize"
+    local a,p=open("PlayerFrame")
+    local group=find(p,id,false)
+    assert(p.summary:IsShown() and not group.slider:IsShown())
+    click(group.label)
+    local row=find(p,id,true)
+    local slider=row.slider
+    local old=E:PanelValue(a,id)
+    assert(slider:IsShown() and slider.mouseEnabled and slider:GetValue()==old)
+    assert(slider.x>=row.less.x+row.less.w and slider.x+slider.w<=row.more.x)
+    local min,max=slider:GetMinMaxValues()
+    local next=old==min and max or min
+    slider:SetValue(next)
+    assert(E:PanelValue(a,id)==old)
+    arg1="LeftButton"
+    fire(slider,"OnMouseDown")
+    slider:SetValue(old) slider:SetValue(next)
+    assert(table.getn(E.history)==0 and stored(id)==old)
+    fire(slider,"OnMouseUp")
+    assert(E:PanelValue(a,id)==next and stored(id)==old and table.getn(E.history)==1)
+    E:Undo()
+    assert(E:PanelValue(a,id)==old)
+    fire(slider,"OnMouseDown")
+    slider:SetValue(next)
+    click(p.next:IsShown() and p.next or p.prev)
+    fire(slider,"OnMouseUp")
+    assert(table.getn(E.history)==0 and stored(id)==old)
+    I:Close()
+    a,p=open("InventorySample")
+    row=find(p,"Bags.inventoryScale",false)
+    slider=row.slider
+    local base=slider:GetValue()
+    fire(slider,"OnMouseDown")
+    slider:SetValue(base+.2)
+    local external=DFUI.Inventory.External
+    function DFUI.Inventory:External() return true end
+    fire(slider,"OnMouseUp")
+    assert(row.readOnly and not slider.mouseEnabled and slider:GetValue()==base)
+    assert(table.getn(E.history)==0 and stored("Bags.inventoryScale")==base)
+    DFUI.Inventory.External=external
+    arg1=oldArg
+    I:Close()
+end
+print("PASS magnified bar details, inspector slider single undo, late release and ownership guards")
+
+-- Compact stills should keep links outside the message column and names
+-- readable without a frozen combat event covering a raid member.
+do
+    local _,p=open("ChatFrame1")
+    local s=p.scene
+    local links=0
+    for i=2,s.nf do
+        local r,left=s.texts[i],s.texts[i-1]
+        if r:GetText()=="example.org" or r:GetText()==s:SampleText("[紫晶戒指]") then
+            assert(left.previewY==r.previewY and left.previewX+left.previewW<r.previewX)
+            links=links+1
+        end
+    end
+    assert(links==2,links)
+    I:Close()
+    _,p=open("DFUIRaidFrame")
+    for i=1,p.scene.nf do assert(p.scene.texts[i]:GetText()~="+86") end
+    I:Close()
+end
+
 -- Check one edit shared with the old slider and one independent group.
 local player="PlayerFrame"
 local size="Player.frameScale"
@@ -316,6 +467,8 @@ do
     assert(stored(hp)==initial and stored(size)==beforeScale)
     a=I:OpenAt(PlayerFrame)
     assert(not E.paused and a.value==zoom and E:PanelValue(a,hp)==new)
+    assert(E.panelOwner==a and p:IsShown())
+    click(p.back)
     click(E.resetOne)
     assert(a.value==beforeScale and E:PanelValue(a,hp)==initial)
     E:Undo()
@@ -330,6 +483,85 @@ do
     I:Close()
 end
 print("PASS settings link, resume, sliders, reset, undo and combat pause")
+do
+    base:OpenConfig()
+    W:Search("Player.healthSize")
+    local a=I:OpenAt(PlayerFrame)
+    assert(E.panelOwner==a and I.settingsOrigin.frameID==player)
+    click(E.inspector.settings)
+    assert(not I.mode and W.searching and S.edit:GetText()=="Player.healthSize" and W.rows[hp]:IsShown())
+    W:Open("概览")
+end
+print("PASS direct frame link opens the inspector and returns to the originating search")
+do
+    local id="Auras.playerBuffs"
+    assert(not stored(id) and not stored("Auras.playerDebuffs"))
+    local a,p=open(player)
+    change(find(p,"Auras.playerAuraSize",false))
+    assert(p.guide:IsShown() and p.guide.page==id and p.scene.profile.Auras.playerBuffs)
+    assert(not stored(id) and not stored("Auras.playerDebuffs"))
+    local v=E:PanelValue(a,"Auras.playerAuraSize")
+    click(p.guide)
+    assert(not I.mode and E.paused.settings and W.rows[id]:IsShown() and not stored(id))
+    a=I:OpenAt(PlayerFrame)
+    assert(not E.paused and E:PanelValue(a,"Auras.playerAuraSize")==v)
+    I:Close()
+    assert(not stored(id) and not stored("Auras.playerDebuffs"))
+end
+print("PASS inactive aura sample, prerequisite link and draft recovery without live changes")
+do
+    local a,p=open(player)
+    assert(p.location:IsShown() and p.lock:IsShown() and p.reset.disabled)
+    local group=find(p,hp,false)
+    click(group.readout)
+    group=find(p,hp,false)
+    assert(p.open and group.label.dfSelected)
+    local line=find(p,hp,true)
+    assert(line.label.w<group.label.w)
+    change(line)
+    assert(line.dirty and group.dirty and not p.reset.disabled and stored(hp)==initial)
+    local old,lines=GameTooltip.AddLine,{}
+    function GameTooltip:AddLine(s) table.insert(lines,s) end
+    fire(line.readout,"OnEnter")
+    assert(GameTooltip:IsOwned(line.readout) and string.find(lines[1]," → ",1,true))
+    fire(line.readout,"OnLeave")
+    assert(not GameTooltip:IsShown())
+    GameTooltip.AddLine=old
+    click(p.reset)
+    assert(p.reset.disabled and E:PanelValue(a,hp)==initial)
+    E:Undo()
+    assert(E:PanelValue(a,hp)~=initial)
+    click(p.lock)
+    assert(E.meta.locks[player] and not p:IsShown())
+    click(E.freeze)
+    click(E.inspectButton)
+    click(p.location)
+    assert(not p:IsShown() and E.position:IsShown())
+    I:Close()
+    a,p=open("PlateSample")
+    assert(not p.location:IsShown() and not p.lock:IsShown())
+    local id="full.nameplates.heightcast"
+    local value=E:PanelValue(a,id)
+    change(find(p,id,false))
+    click(p.reset)
+    assert(E:PanelValue(a,id)==value and not W.draft and p.reset.disabled)
+    I:Close()
+end
+print("PASS inspector positions, locks, grouped values, hover, single-frame revert and undo")
+do
+    local external=DFUI.Inventory.External
+    function DFUI.Inventory:External() return true end
+    local a,p=open("InventorySample")
+    local row=find(p,"Bags.inventoryScale",false)
+    assert(row.readOnly and row.less.disabled and row.more.disabled)
+    assert(p.note:IsShown() and (p.note.dfFullCaption or p.note:GetText())==DFUI.L("外部插件控制 · 只读"))
+    local old=E:PanelValue(a,"Bags.inventoryScale")
+    fire(row.more,"OnClick")
+    assert(E:PanelValue(a,"Bags.inventoryScale")==old and p.reset.disabled)
+    I:Close()
+    DFUI.Inventory.External=external
+end
+print("PASS externally managed frame is visibly read-only")
 do
     local a,p=open(player)
     change(find(p,hp,false))
@@ -349,6 +581,47 @@ do
     assert(not I.mode and stored(size)==beforeScale and stored(hp)==initial and not DFUI_FRAMEPOS[player])
 end
 print("PASS conflict guard and rollback after failed position validation")
+-- The live error reporter logs instead of throwing. An exception must still
+-- roll back the whole save, including geometry and pending plate edits.
+do
+    local eventName="Player_healthSize_changed"
+    local report,handlers=DFUI.ReportError,DFUI.callbacks[eventName]
+    local messages,delivered,failRestore={},{}
+    function DFUI:ReportError(context,why)
+        assert(context==eventName,context)
+        table.insert(messages,why)
+    end
+    DFUI.callbacks[eventName]={
+        function(v) if v~=initial or failRestore then error("refuse update") end end,
+        function(v) table.insert(delivered,v) end,
+    }
+    local layout=DFUI_CUR_PROFILE.__layouts
+    local migration=DFUI.Tweaks.state
+    DFUI.Tweaks.state={pending=true,edits={[size]=true}}
+    for i=1,2 do
+        failRestore=i==2
+        local a,p=open(player)
+        change(find(p,size,false))
+        change(find(p,hp,false))
+        local value=E:PanelValue(a,hp)
+        for _,sample in ipairs(E.panelSamples) do
+            if sample.id=="PlateSample" then E:Select(sample) end
+        end
+        change(find(p,"full.nameplates.heightcast",false))
+        click(E.saveButton)
+        assert(not I.mode and not W.draft and not DFUI_FRAMEPOS[player])
+        assert(stored(hp)==initial and stored(size)==beforeScale and DFUI_CUR_PROFILE.__layouts==layout)
+        assert(DFUI.Tweaks.state.edits[size] and not DFUI.Tweaks.state.edits[hp])
+        assert(delivered[2*i-1]==value and delivered[2*i]==initial)
+        assert(table.getn(messages)==(failRestore and 3 or 1))
+        local expected=failRestore and "保存失败，配置已还原，界面未完全恢复，请重载。" or "保存失败，已撤销本次调整。"
+        assert(string.find(DEFAULT_CHAT_FRAME.last,DFUI.gui.EditPanelText(expected),1,true))
+        assert(string.find(DEFAULT_CHAT_FRAME.last,hp,1,true))
+    end
+    DFUI.ReportError,DFUI.callbacks[eventName]=report,handlers
+    DFUI.Tweaks.state=migration
+end
+print("PASS listener exceptions revert settings, position and plate drafts even with a non-throwing reporter")
 do
     local id="full.nameplates.width"
     local field=S.entries[id].field
@@ -395,6 +668,35 @@ for _,id in ipairs(ids) do
     assert(W.current==W.routes[key].object and W.rows[key] and W.rows[key]:IsShown(),id.." "..key)
 end
 print("PASS all settings destinations",table.getn(ids))
+do
+    W:Open("完整姓名板")
+    A:Select("Plate",1)
+    local offset=S.entries["full.nameplates.vertical_offset"].field
+    local current=P.active.config.verticalOffset
+    local before=drawing(A)
+    assert(W:Stage(offset,tostring(current+17)))
+    assert(P.active.config.verticalOffset==current and W.draft.config.verticalOffset==current+17)
+    assert(drawing(A)~=before and string.find(A.caption:GetText(),"Y "..(current+17),1,true))
+    assert(W:Stage(offset,tostring(current)) and not W.draft)
+    local inactive=S.entries["full.nameplates.notargalpha"].field
+    local mark=S.entries["full.nameplates.raidiconoffx"].field
+    local timer=S.entries["full.appearance.cd.dynamicsize"].field
+    local db=P.active.config
+    assert(W:Stage(inactive,"0.45") and A.mode==3 and A.canvas:GetAlpha()==.45)
+    assert(W:Stage(inactive,tostring(db.inactiveAlpha)) and not W.draft)
+    A:Select("Plate",4)
+    assert(W:Stage(mark,tostring(db.raidX+1)) and A.mode==4)
+    local found
+    for i=1,A.nt do
+        if A.textures[i].path==DFUI.PlateSettings.media.."raidicons" then found=true end
+    end
+    assert(found and W:Stage(mark,tostring(db.raidX)) and not W.draft)
+    assert(W:Stage(timer,db.dynamicTimer and "0" or "1"))
+    local initial=drawing(A)
+    assert(W:Stage(timer,db.dynamicTimer and "1" or "0") and not W.draft)
+    assert(initial~=drawing(A))
+end
+print("PASS plate draft previews use a fixed anchor, non-target, raid marker and enlarged timer")
 
 -- Stage every plate member, including booleans and negative offsets. Only
 -- confirmation in the existing differences view may apply the result.

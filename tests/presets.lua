@@ -300,6 +300,24 @@ edited.preserve=false
 assert(preview(edited).after.meter[1].mode=="healing")
 local restore=K:Options(false)
 restore.restore="last"
+do
+    local gui=DFUI.tempDB["GUI-Dragonflight"]
+    gui.globalDarkMode=.5
+    gui.globalLookOverrides={["Target.targetDarkMode"]=true,["Player.frameFont"]=true}
+    local use=K:Options(false)
+    use.preserve=false
+    use.code=DFUI:PackPreset({
+        ["GUI-Dragonflight"]={globalDarkMode=.4,globalLookOverrides={["Player.playerDarkMode"]=true}},
+        Player={playerDarkMode=.4},Target={targetDarkMode=.4},
+    },{})
+    use.scopes={units=true}
+    local selected=preview(use).after.profile["GUI-Dragonflight"]
+    assert(selected.globalDarkMode==.5)
+    assert(equal(selected.globalLookOverrides,{["Player.frameFont"]=true,["Player.playerDarkMode"]=true}))
+    use.scopes.other=true
+    assert(preview(use).after.profile["GUI-Dragonflight"].globalDarkMode==.4)
+    assert(equal(gui.globalLookOverrides,{["Target.targetDarkMode"]=true,["Player.frameFont"]=true}))
+end
 local undo=preview(restore)
 assert(equal(undo.after.profile,switch.before.profile) and equal(undo.after.plate,switch.before.plate))
 assert(K:Commit(undo) and K:State().selection.role=="healer" and K:State().selection.classHints=="PRIEST")

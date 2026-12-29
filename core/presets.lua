@@ -127,6 +127,7 @@ local function allowed(m,k)
     if protected[m] or string.find(m,"^Gui%-") or excluded[m.."."..k] or string.find(k,"^auto") then return false end
     if m=="_FramePos" then return k~="__poslog" and k~="_dump" end
     if m=="Plate" then return D.keys[k]~=nil end
+    if m=="GUI-Dragonflight" and DFUI.gui.GlobalLook and DFUI.gui.GlobalLook.metadata[k] then return true end
     return DFUI.defaults[m] and DFUI.defaults[m][k]~=nil
 end
 function K:ResetModules()
@@ -141,6 +142,7 @@ function K:ResetModules()
 end
 local function scope(m,k)
     if m=="_FramePos" then return "layout" end
+    if m=="GUI-Dragonflight" and DFUI.gui.GlobalLook and DFUI.gui.GlobalLook.metadata[k] then return "other" end
     if k and (string.find(string.lower(k),"font") or k=="nameSize" or k=="healthSize" or k=="manaSize") then return "fonts" end
     if m=="Plate" then return "plates" end
     return K.groups[m] or "other"
@@ -157,12 +159,13 @@ local function subset(profile,scopes)
     local data={}
     for m,values in pairs(profile) do
         for k,v in pairs(values) do
-            if allowed(m,k) and (not scopes or scopes[scope(m,k)]) then
+            if k~="globalLookOverrides" and allowed(m,k) and (not scopes or scopes[scope(m,k)]) then
                 data[m]=data[m] or {}
                 data[m][k]=copy(v)
             end
         end
     end
+    if DFUI.gui.GlobalLook then DFUI.gui.GlobalLook:MergeOverrides(data,profile,data) end
     return data
 end
 -- 档案页和预设使用相同的外观白名单。
@@ -451,22 +454,29 @@ local function compose(before,o,e,source)
             end
         end
     end
+    local look=source and DFUI.gui.GlobalLook
+    local included=look and {}
     for i,patch in ipairs({base,layer}) do
         for m,items in pairs(patch) do
             if type(items)=="table" then
                 local changes=a.owned[m] or {}
                 for k,v in pairs(items) do
-                    if selected(m,k) and not (changes[k] and changes[k].manual) then
+                    if k~="globalLookOverrides" and selected(m,k) and not (changes[k] and changes[k].manual) then
                         if i==2 then
                             a.owned[m]=changes
                             changes[k]={old=copy(value(m,k)),applied=copy(v)}
                         end
                         write(m,k,v)
+                        if look and look.members[m.."."..k] then
+                            included[m]=included[m] or {}
+                            included[m][k]=true
+                        end
                     end
                 end
             end
         end
     end
+    if look then look:MergeOverrides(a.profile,base,included) end
     if next(updates) then
         a.plate=P:PresetConfig(before.plate,updates)
         if not a.plate then return nil,L("请先修复姓名板配置") end
@@ -518,6 +528,15 @@ local function reset(before,group,module)
     defaults._FramePos=DFUI.defaultFramePos
     local selected=subset(defaults,{[group]=true})
     if module then selected=subset({[module]=defaults[module]}) end
+    local look=DFUI.gui.GlobalLook
+    if look then
+        look:MergeOverrides(after.profile,defaults,selected)
+        if module=="GUI-Dragonflight" or not module and group=="other" then
+            for key,kind in pairs(look.metadata) do
+                if kind~="overrides" then after.profile["GUI-Dragonflight"][key]=nil end
+            end
+        end
+    end
     for m,t in pairs(selected) do
         for k,v in pairs(t) do
             after.profile[m][k]=v
@@ -572,7 +591,15 @@ function K:Preview(options)
     if o.restore then
         if o.restore=="last" or o.restore=="install" then after=copy(state[o.restore]) end
         if not after then return nil,L("当前档案暂无此记录") end
+        local previous=after.profile["GUI-Dragonflight"] or {}
         after.profile=DFUI:ImportCandidate(after.profile,false)
+        -- An older snapshot may predate the first global edit. Restoring it
+        -- must also restore absence, so its legacy inference remains intact.
+        if DFUI.gui.GlobalLook then
+            for key in pairs(DFUI.gui.GlobalLook.metadata) do
+                if previous[key]==nil then after.profile["GUI-Dragonflight"][key]=nil end
+            end
+        end
         after.profile._FramePos=copy(state[o.restore].profile._FramePos)
     elseif o.reset then
         if not has(self.scopes,o.reset) then return nil,L("无效设置") end

@@ -103,6 +103,48 @@ assert(W.current.name=="动作条" and not W.basicPage and row(link.first))
 assert(W.SameSnapshot(initial,DFUI.tempDB) and W.SameSnapshot(history,S:HistoryCopy()))
 print("PASS object tabs, fold-only pages, full view",GetLocale(),pages,foldOnly)
 
+-- The displayed title must find all its original controls, including
+-- repeated captions that can be qualified by the localized object name.
+do
+    local groups={}
+    for _,spec in pairs(DFUI.gui.SettingCombos) do
+        local title=DFUI.gui.ComboLabel(spec.title)
+        groups[title]=groups[title] or {}
+        for _,id in ipairs(spec.ids) do groups[title][id]=true end
+    end
+    local count=0
+    for title,ids in pairs(groups) do
+        local hits=S:Find(title)
+        assert(hits[1] and ids[hits[1].id],title)
+        for _,r in ipairs(hits) do ids[r.id]=nil end
+        assert(not next(ids),title.." "..tostring(next(ids)))
+        count=count+1
+    end
+    for _,id in ipairs({"Player.textShow","Target.textShow"}) do
+        local title=DFUI.gui.ComboLabel("生命值与资源值")
+        local unit=W:TabLabel(W.routes[id].object.name)
+        assert(S:Find(unit.." "..title)[1].id==id,unit)
+        assert(S:Find(title..unit)[1].id==id,unit)
+    end
+    local page=DFUI.gui.GlobalLook
+    W:Open("玩家")
+    W:Search(DFUI.L(page.name))
+    click(W.resultRows[1].button)
+    assert(W.current.name==page.name and not W.searching and W.origin=="玩家")
+    click(W.back) click(W.resultBack)
+    IsShiftKeyDown=function() return false end
+    for _,group in ipairs(page.groups) do
+        W:Search(DFUI.L(group.title))
+        assert(S.results[1].group==group,group.title)
+        fire(S.edit,"OnTabPressed") fire(S.edit,"OnEnterPressed")
+        assert(W.current.name==page.name and S.glow:GetParent()==group.row.input)
+        click(W.back) click(W.resultBack)
+        assert(W.current.name=="玩家" and not W.searching)
+    end
+    assert(W.SameSnapshot(initial,DFUI.tempDB) and W.SameSnapshot(history,S:HistoryCopy()))
+    print("PASS combo captions, qualified titles and global destinations",GetLocale(),count)
+end
+
 -- Parent rows are not search hits. Keyboard navigation must still select
 -- the real result, including after a refresh or a page of additional hits.
 W:Open("玩家")
@@ -163,6 +205,8 @@ W:Escape()
 assert(W.searching and not value("Assist.autoRepair"))
 W:Search("DFUI-no-such-option")
 assert(table.getn(S.results)==0 and not next(W.resultRows))
+assert(not A.shown and not A.toggle:IsShown() and W.viewportHeight==544)
+W:Search(size)
 preview("Unit")
 W:Search("")
 W.limit=table.getn(S.results)

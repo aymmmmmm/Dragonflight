@@ -829,6 +829,7 @@ end
 
 function DFUI:ImportCandidate(source, replace)
     local target = self:ProfileSnapshot()
+    local look = self.gui.GlobalLook
     if replace then
         target = { _FramePos = target._FramePos }
         for mod, settings in pairs(self.defaults) do
@@ -839,8 +840,13 @@ function DFUI:ImportCandidate(source, replace)
     end
     for mod, settings in pairs(source) do
         target[mod] = target[mod] or {}
-        for key, value in pairs(settings) do target[mod][key] = Clone(value) end
+        for key, value in pairs(settings) do
+            if not (look and mod=="GUI-Dragonflight" and key=="globalLookOverrides") then
+                target[mod][key] = Clone(value)
+            end
+        end
     end
+    if look then look:MergeOverrides(target,source,source) end
     NormalizeProfile(target, self.defaults)
     return target
 end
@@ -894,10 +900,17 @@ end
 
 function DFUI:TriggerCallback(cb, value)
     if not self.callbacks[cb] then return end
+    -- Keep notifying all listeners. Transactional callers also need to know
+    -- that an update failed when the error reporter returns normally.
+    local success = true
     for _, func in ipairs(self.callbacks[cb]) do
         local ok, err = pcall(func, value)
-        if not ok then self:ReportError(cb, err) end
+        if not ok then
+            success = false
+            self:ReportError(cb, err)
+        end
     end
+    return success
 end
 
 -- 模块名和键名都可能含下划线，按已有的设置项确定分界。
@@ -1104,7 +1117,10 @@ do
                 for k in pairs(data) do
                     if mod == "_FramePos" then
                         if k ~= "__poslog" then table.insert(keys, k) end
-                    elseif self.defaults[mod][k] then table.insert(keys, k) end
+                    elseif self.defaults[mod][k] or (mod=="GUI-Dragonflight" and self.gui.GlobalLook
+                        and self.gui.GlobalLook:ValidMetadata(k,data[k])) then
+                        table.insert(keys, k)
+                    end
                 end
                 table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
                 for _, key in ipairs(keys) do
@@ -1167,10 +1183,12 @@ do
                 local name = mod
                 if name == "pwb" and key == "visible" then name, key = "Map", "pwbVisible" end
                 local def = self.defaults[name] and self.defaults[name][key]
+                local look = name=="GUI-Dragonflight" and self.gui.GlobalLook
+                local metadata = look and look.metadata[key]
                 -- 部分旧版档案含空诊断项，仅跳过这个占位值；真实框体仍须完整校验。
                 local isFrame = name == "_FramePos" and key ~= "__poslog"
                     and not (key == "_dump" and string.sub(kv, eq + 1) == "{}")
-                if def or isFrame then
+                if def or isFrame or metadata then
                     local val = DeserializeValue(string.sub(kv, eq + 1))
                     if legacyChecked(def, val) then
                         val = true
@@ -1180,7 +1198,7 @@ do
                         if not self:IsFramePositionTarget(key) then return nil, "布局框体无效" end
                         if not ValidFramePos(val) then return nil, "布局坐标无效" end
                         val = self:CopyFramePos(val)
-                    elseif not ValidSetting(name, key, val, def) then
+                    elseif not (metadata and look:ValidMetadata(key,val) or def and ValidSetting(name,key,val,def)) then
                         return nil, "配置值无效：" .. name .. "." .. key
                     end
                     if required[name] and key == "enabled" and not val then

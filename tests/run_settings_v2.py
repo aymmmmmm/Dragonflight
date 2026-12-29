@@ -53,6 +53,7 @@ def main():
                      for lang, font in (itertools.product(LANGS, FONTS) if args.matrix else [('zhCN', '1.0')]))
         if args.regression:
             cases.append(('ui_settings_v2','zhCN','1.0','orbs','fix'))
+            cases.extend(('ui_settings_sequences','zhCN','1.0','orbs',toc) for toc in ('main','fix'))
             cases.extend(('ui_v2_reload', 'zhCN', '1.0', 'orbs', toc) for toc in ('main', 'fix'))
             for lang in ('zhCN','enUS'):
                 cases.extend([('plate_integration', lang, 'fixture'), ('plate_native', lang),
@@ -67,6 +68,8 @@ def main():
             cases.append(('ui_edit_panels','zhCN','1.0','orbs'))
             cases.extend(('ui_installer_cards', lang, '1.0', 'orbs') for lang in LANGS)
             cases.extend(('ui_home_search', lang, '1.0', 'orbs') for lang in LANGS)
+            for name in ('ui_control_polish','ui_page_polish'):
+                cases.extend((name, lang, '1.0', 'orbs') for lang in LANGS)
             cases.extend(('ui_global_look', lang, '1.0', 'orbs') for lang in LANGS)
             cases.append(('ui_layout','zhCN'))
             # Other feature suites may be present in the integrated workspace.

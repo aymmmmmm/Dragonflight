@@ -115,7 +115,8 @@ local function enter()
     assert(caption(W.objectButtons[page.name].text)==L(page.name) and caption(W.objectTitle)==L(page.name))
 end
 enter()
-assert(table.getn(W.visible)==14 and W.visible[1].group.name=="全局外观")
+assert(table.getn(W.visible)==15 and W.visible[1].group.name=="全局外观" and W.visible[2]==page.guide)
+caption(page.guide.text)
 local function counts(g,n,defaults)
     local expected=string.format(L("%d 处跟随 · %d 处单独设置"),n,table.getn(g.ids)-n)
     if defaults and defaults>0 then
@@ -141,17 +142,46 @@ for _,ui in ipairs({1,.8}) do
         local effective=window*UIParent:GetEffectiveScale()
         assert(920*effective<=sw and 724*effective<=sh)
         assert(value("GUI-Dragonflight.guiFontScale")==tonumber(arg[2]))
-        line(string.format(L("客户端界面缩放 %.2f"),scale))
+        local scaleInfo=line(string.format(L("客户端界面缩放 %.2f"),scale))
+        assert(string.find(caption(scaleInfo.sizes),"85%",1,true) and not scaleInfo.sizes.dfFullCaption)
+        if GetLocale()=="zhCN" and tonumber(arg[2])==1 then
+            assert(W.listRange==0,"default text and scale page requires scrolling")
+        end
+        assert(W.rows["Colors.colorScheme"].yTop<W.rows["Colors.statusTextMode"].yTop)
         for i,g in ipairs(page.groups) do
             local row=g.row
-            assert(row==W.visible[i+1] and row:IsShown() and caption(row.label)==L(g.title))
+            assert(row==W.visible[i+2] and row:IsShown() and caption(row.label)==L(g.title))
+            assert(row.toggle.x+row.toggle.w<=(row.slider or row.input).x)
+            if row.slider then assert(row.slider.x+row.slider.w<row.input.x and row.slider.dfThumb) end
             assert(row.input.x+row.input.w<=row.w+row.details.x-row.details.w)
             assert(row.input.h<=row.h and row.details.h<=row.h)
+            assert(row.details.text.anchor=="RIGHT" and row.details.text.justification=="RIGHT")
             assert(not row.details.text.dfFullCaption and not row.label.dfFullCaption)
             counts(g,({13,9,2,7})[i],g==accent and 11)
         end
         print("VIEW",sw,sh,GetLocale(),arg[2],ui,window,effective)
     end
+end
+-- The class strip must only navigate, even when the colour fold is closed.
+do
+    local section=page.sections[2]
+    local count=0
+    for _,id in ipairs(section.more) do
+        local b=page.samples[id]
+        if b then
+            count=count+1
+            assert(b.parent==section.header and b.w<=22 and b.h<=section.header.h)
+            assert(b.color:GetTexture()==value(id)[1])
+            click(b)
+            local row=W.rows[id]
+            local scroll=base.scrollFrame:GetVerticalScroll()
+            assert(section.open and row:IsShown() and S.glow.parent==row.input,id)
+            assert(row.yTop>=scroll and row.yTop+row:GetHeight()<=scroll+W.viewportHeight,id)
+        end
+    end
+    assert(count==9)
+    click(line(L(section.fold)).button)
+    assert(not section.open and equal(original,saved()))
 end
 for _,section in ipairs(page.sections) do
     for _,id in ipairs(section.ids) do assert(W.rows[id]:IsShown() and W.rows[id].input,id) end
@@ -164,6 +194,20 @@ for _,section in ipairs(page.sections) do
     for _,id in ipairs(section.more) do assert(not W.rows[id]:IsShown(),id) end
 end
 assert(equal(original,saved()),"opening or expanding wrote settings")
+click(tint.row.toggle)
+assert(tint.open and tint.row.details.text:GetText()~=nil)
+click(tint.row.toggle)
+assert(not tint.open)
+click(tint.row.input)
+for i,b in ipairs(tint.palette) do
+    assert(b.check:IsShown()==equal(page.palette[i],tint.row.value))
+end
+W:Escape()
+assert(not page.colors and not tint.palette:IsShown() and base.mainFrame:IsShown())
+click(tint.row.input)
+W:Open("玩家")
+enter()
+assert(not page.colors and not tint.palette:IsShown() and equal(original,saved()))
 print("PASS navigation, read-only opening, window and color controls")
 
 -- Borrowed controls use the normal pending/reload and warning paths.
@@ -188,6 +232,7 @@ do
         slider:SetValue(i)
         fire(slider,"OnValueChanged")
         assert(equal(value("Colors.colorMage"),rgb),i)
+        assert(page.samples["Colors.colorMage"].color:GetTexture()==rgb[1],i)
     end
     edit("Colors.colorMage",original[1].Colors.colorMage)
     click(line(L(page.sections[2].fold)).button)
@@ -215,8 +260,14 @@ end
 for id in pairs(seen) do watch(id) end
 watch("GUI-Dragonflight.globalFont")
 for _,key in ipairs(keys) do watch(module.."."..key) end
-local function check(changes,fn,key,base)
+local function mark(db,id,on)
+    local flags=db[module].globalLookOverrides or {}
+    flags[id]=on or nil
+    db[module].globalLookOverrides=next(flags) and flags
+end
+local function check(changes,fn,key,base,markers)
     local expected=copy(DFUI.tempDB)
+    for id,on in pairs(markers or {}) do mark(expected,id,on) end
     writes,calls,heard={},{},{}
     fn()
     if key then
@@ -263,19 +314,21 @@ local function member(g,index)
     end
 end
 local function change(g,v)
-    local changes={}
+    local changes,markers={},{}
     if g.source and value(g.source)~=v then changes[g.source]=v end
     for _,id in ipairs(g.ids) do
         local old,new=g.row.value,v
         if switches[id] then old,new=old>0,new>0 end
-        if equal(value(id),old) and not equal(value(id),new) then changes[id]=new end
+        if equal(value(id),old) and not S:GlobalLookOverride(id) and not equal(value(id),new) then changes[id]=new end
+        if not equal(value(id),old) and equal(value(id),new) then markers[id]=true end
     end
     local key
     if not equal(g.row.value,v) then key=g.key end
-    check(changes,function() choose(g,v) end,key,v)
+    check(changes,function() choose(g,v) end,key,v,markers)
     assert(equal(g.row.value,v))
 end
 local restored=0
+local roundtrip=copy(original[1])
 for i,g in ipairs(page.groups) do
     local n=table.getn(g.ids)
     local before=copy(g.row.value)
@@ -304,7 +357,7 @@ for i,g in ipairs(page.groups) do
         local detail=member(g,j)
         assert(caption(detail.button.text)==L("恢复跟随"))
         assert(string.find(caption(detail.text),L("单独设置"),1,true),id)
-        check({[id]=switches[id] or other},function() click(detail.button) end)
+        check({[id]=switches[id] or other},function() click(detail.button) end,nil,nil,{[id]=false})
         counts(g,j)
         assert(caption(member(g,j).button.text)==L("定位") and not member(g,j).other:IsShown())
         restored=restored+1
@@ -317,12 +370,17 @@ for i,g in ipairs(page.groups) do
     click(g.row.details)
     for _,id in ipairs(g.ids) do
         local r=S.entries[id]
-        edit(id,original[1][r.m][r.k])
+        -- Recreate untouched factory colors for the legacy classification
+        -- tests. Explicitly picking these colors counts as a personal edit.
+        if g==accent then DFUI.tempDB[r.m][r.k]=copy(original[1][r.m][r.k])
+        else
+            if not equal(value(id),original[1][r.m][r.k]) then mark(roundtrip,id,true) end
+            edit(id,original[1][r.m][r.k])
+        end
     end
     W:Refresh()
     counts(g,({13,9,2,7})[i],g==accent and 11)
 end
-local roundtrip=copy(original[1])
 for i,key in ipairs(keys) do roundtrip[module][key]=copy(page.groups[i].row.value) end
 assert(equal(DFUI.tempDB,roundtrip) and equal(DFUI_PlatesCharacter,original[6]) and not W.draft)
 print("PASS global changes, overrides, callbacks, single restores and round trip",restored)
@@ -409,11 +467,11 @@ do
         click(member(dark,i).button)
         local input=W.rows[id].input
         assert(W.current==routes[id].object and value(id)==false)
-        check({[id]=true},function() input:SetChecked(true) click(input) end)
+        check({[id]=true},function() input:SetChecked(true) click(input) end,nil,nil,{[id]=true})
         enter()
         counts(dark,12)
         assert(string.find(caption(member(dark,i).text),L("单独设置"),1,true))
-        check({[id]=false},function() click(member(dark,i).button) end)
+        check({[id]=false},function() click(member(dark,i).button) end,nil,nil,{[id]=false})
         counts(dark,13)
     end
     assert(S.entries["Ui.darkTint"].widget.isDisabled)
@@ -423,12 +481,12 @@ do
         local id=dark.ids[i]
         click(member(dark,i).button)
         local input=W.rows[id].input
-        check({[id]=false},function() input:SetChecked(false) click(input) end)
+        check({[id]=false},function() input:SetChecked(false) click(input) end,nil,nil,{[id]=true})
         enter()
         change(dark,i==12 and .6 or 1)
         assert(value(id)==false)
         counts(dark,12)
-        check({[id]=true},function() click(member(dark,i).button) end)
+        check({[id]=true},function() click(member(dark,i).button) end,nil,nil,{[id]=false})
     end
     change(dark,0)
     assert(S.entries["Ui.darkTint"].widget.isDisabled)
@@ -436,7 +494,7 @@ do
     click(tint.row.details)
     local native=member(tint,11)
     assert(equal(value("Ui.darkTint"),{.3,.3,.3}))
-    check({["Ui.darkTint"]={1,1,1}},function() click(native.button) end)
+    check({["Ui.darkTint"]={1,1,1}},function() click(native.button) end,nil,nil,{["Ui.darkTint"]=false})
     change(tint,{0,1,1})
     assert(equal(value("Ui.darkTint"),{0,1,1}) and not value("Ui.darkFrames"))
     click(member(tint,11).button)
@@ -459,13 +517,18 @@ do
     end
     status(1) status(2)
     for i=3,13 do status(i,"模块自定色") end
+    local factory=copy(value(accent.ids[3]))
+    edit(accent.ids[3],{.01,.02,.03})
+    edit(accent.ids[3],factory)
+    W:Refresh()
+    status(3,"单独设置")
     edit(accent.ids[3],{.01,.02,.03})
     W:Refresh()
     counts(accent,2,10)
     status(3,"单独设置")
     change(accent,{.4,.8,.8})
     status(3,"单独设置") status(4,"模块自定色")
-    check({[accent.ids[4]]={.4,.8,.8}},function() click(member(accent,4).button) end)
+    check({[accent.ids[4]]={.4,.8,.8}},function() click(member(accent,4).button) end,nil,nil,{[accent.ids[4]]=false})
     counts(accent,3,9)
     status(4)
     click(accent.row.details)
@@ -545,4 +608,161 @@ do
     local other=DFUI_PROFILES.Other[module]
     assert(equal(other.globalFrameTint,{1,0,1}) and not other.globalDarkMode and not other.globalAccentColor)
     print("PASS profile switch and independent first write")
+end
+
+-- A multi-tick drag must undo to the original membership, not to the
+-- intermediate tick which has already marked this setting as personal.
+do
+    DFUI_PROFILES.Collision=copy(original[1])
+    assert(DFUI:SwitchProfile("Collision",true))
+    enter()
+    local id=dark.ids[1]
+    local function drag(a,b)
+        W:Locate(S.entries[id])
+        local input=W.rows[id].input
+        fire(input,"OnMouseDown")
+        input:SetValue(a)
+        input:SetValue(b)
+        fire(input,"OnMouseUp")
+        assert(value(id)==b and S:GlobalLookOverride(id))
+    end
+    change(dark,.6)
+    drag(.3,.4)
+    W:Undo()
+    assert(value(id)==.6 and not S:GlobalLookOverride(id))
+    enter()
+    change(dark,.8)
+    assert(value(id)==.8)
+    change(dark,.6)
+    drag(.3,.4)
+    local stale=assert(W:RecentChange(S.entries[id]))
+    enter()
+    change(dark,.8)
+    assert(not W:RecentChange(S.entries[id]))
+    W:Undo(stale)
+    assert(value(id)==.4 and S:GlobalLookOverride(id))
+    click(dark.row.details)
+    click(member(dark,1).button)
+    click(dark.row.details)
+    change(dark,.6)
+    drag(.5,.4)
+    drag(.7,.9)
+    W:Undo()
+    assert(value(id)==.4 and S:GlobalLookOverride(id))
+    enter()
+    change(dark,.4)
+    counts(dark,12)
+    print("PASS linked and personal multi-tick slider undo")
+end
+
+do
+    local a={.4,{1,0,0},{0,1,1},"FRIZQT__.TTF"}
+    local b={.8,{0,1,1},{1,0,0},"BigNoodleTitling"}
+    for i,g in ipairs(page.groups) do
+        if i>1 then edit(g.ids[1],a[i]) end
+        change(g,a[i])
+        assert(S:GlobalLookOverride(g.ids[1]))
+    end
+    reload()
+    local name=DFUI_CUR_PROFILE[UnitName("player")]
+    local code=DFUI:SerializeProfile(name)
+    local decoded,err,info=DFUI:DeserializeProfile(code)
+    assert(decoded and info.verified,err)
+    local gui=decoded[module]
+    assert(gui.globalDarkMode==.4 and equal(gui.globalFrameTint,a[2]) and equal(gui.globalAccentColor,a[3]))
+    local K=DFUI.Presets
+    local full=assert(K:Import(K:Export())).profile
+    local visual=DFUI:ImportCandidate(K:VisualProfile(decoded),false)
+    local replacement=DFUI:ImportCandidate(decoded,true)
+    for _,db in ipairs({full,visual,replacement}) do
+        assert(equal(db[module].globalLookOverrides,gui.globalLookOverrides))
+        assert(db[module].globalLookOverrides~=gui.globalLookOverrides)
+        for _,key in ipairs(keys) do assert(equal(db[module][key],gui[key])) end
+    end
+    local narrow=assert(K:Import(K:Export({fonts=true}))).profile[module]
+    assert(not narrow.globalDarkMode and not narrow.globalFrameTint and not narrow.globalAccentColor)
+    assert(equal(narrow.globalLookOverrides,{[font.ids[1]]=true}))
+    local legacy=assert(DFUI:DeserializeProfile(DFUI:SerializeProfile(nil,{Player={playerDarkMode=.4}})))
+    local merged=DFUI:ImportCandidate(legacy,false)[module]
+    assert(not merged.globalLookOverrides[dark.ids[1]] and merged.globalLookOverrides[font.ids[1]])
+    assert(not DFUI:ImportCandidate(legacy,true)[module].globalLookOverrides)
+    assert(DFUI:SwitchProfile("Other",true))
+    enter()
+    assert(not S:GlobalLookOverride(dark.ids[1]))
+    assert(DFUI:SwitchProfile(name,true))
+    enter()
+    for i,g in ipairs(page.groups) do
+        local id=g.ids[1]
+        assert(equal(value(id),a[i]) and equal(g.row.value,a[i]) and S:GlobalLookOverride(id))
+        change(g,b[i])
+        assert(equal(value(id),a[i]) and not equal(value(id),g.row.value))
+        change(g,a[i])
+        click(g.row.details)
+        check({},function() click(member(g,1).button) end,nil,nil,{[id]=false})
+        assert(not S:GlobalLookOverride(id))
+        click(g.row.details)
+        change(g,b[i])
+        assert(equal(value(id),b[i]))
+    end
+    print("PASS four equal-value collisions, save, switch, relink, full, visual and scoped share")
+end
+
+do
+    -- Legacy exceptions are initially inferred. Both scalar and converted
+    -- boolean values must remain independent after crossing the baseline.
+    local old=copy(original[1])
+    old.Player.playerDarkMode=.4
+    old.Ui.darkFrames=true
+    DFUI_PROFILES.Legacy=old
+    assert(DFUI:SwitchProfile("Legacy",true))
+    enter()
+    assert(not DFUI.tempDB[module].globalLookOverrides)
+    counts(dark,11)
+    change(dark,.4)
+    counts(dark,11)
+    reload()
+    change(dark,0)
+    assert(DFUI.tempDB.Player.playerDarkMode==.4 and DFUI.tempDB.Ui.darkFrames)
+    print("PASS legacy slider and checkbox collision, reload and global off")
+end
+
+do
+    local slider=dark.row.slider
+    local before=copy(saved())
+    local id=module.."."..dark.key
+    writes={}
+    fire(slider,"OnMouseDown")
+    slider:SetValue(4) slider:SetValue(6)
+    assert(dark.row.input.text:GetText()=="60%" and equal(before,saved()))
+    fire(slider,"OnMouseUp")
+    assert(writes[id]==1 and dark.row.value==.6 and slider:GetValue()==6)
+    assert(DFUI.tempDB.Player.playerDarkMode==.4 and DFUI.tempDB.Target.targetDarkMode==.6)
+    -- Native click ordering can deliver a single value before mouse-down.
+    slider:SetValue(7)
+    fire(slider,"OnMouseDown")
+    assert(dark.row.input.text:GetText()=="70%" and writes[id]==1)
+    fire(slider,"OnMouseUp")
+    assert(writes[id]==2 and dark.row.value==.7 and DFUI.tempDB.Target.targetDarkMode==.7)
+    assert(DFUI.tempDB.Player.playerDarkMode==.4)
+    fire(slider,"OnMouseDown")
+    fire(slider,"OnMouseUp")
+    assert(writes[id]==2)
+    print("PASS native darkness slider previews and commits once")
+end
+
+do
+    local function encoded(settings)
+        local body=module..":"..settings
+        local checksum=0
+        for i=1,string.len(body) do checksum=checksum+string.byte(body,i) end
+        return "DFUI1#"..math.mod(checksum,65536).."~"..body
+    end
+    local before=copy(saved())
+    for _,bad in ipairs({"globalDarkMode=1.5","globalFrameTint={0;0}","globalAccentColor={0;0;0;0}",
+        "globalFrameTint={0;0;0;extra=T}","globalAccentColor={0;1;1.2}","globalLookOverrides={Assist.autoSell=T}",
+        "globalLookOverrides={Player.playerDarkMode=1}","globalLookOverrides=F"}) do
+        assert(not DFUI:DeserializeProfile(encoded("enabled=T,"..bad)),bad)
+    end
+    assert(equal(before,saved()))
+    print("PASS malformed global metadata rejected before profile changes")
 end

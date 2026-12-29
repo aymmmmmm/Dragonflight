@@ -6,6 +6,12 @@ local function add(...)
     words[arg[1]]=arg[index]
 end
 DFUI.gui.EditPanelText=function(key) return words[key] or DFUI.L(key) end
+add("%d 行 · %d 项设置","Rows: %d · Settings: %d","%d 列 · %d 項設定","Zeilen: %d · Einstellungen: %d","Lignes : %d · Réglages : %d","Filas: %d · Ajustes: %d","Строк: %d · Настроек: %d","행 %d개 · 설정 %d개")
+add("恢复此框体","Revert frame","還原此框架","Zurücksetzen","Rétablir","Restaurar","Отменить правки","프레임 복원")
+add("返回原设置","Back to settings","返回原設定","Zurück zur Seite","Retour aux réglages","Volver a ajustes","Вернуться к настройкам","설정으로 돌아가기")
+add("仅为样例，前往设置","Sample only. Configure","僅為範例，前往設定","Nur Vorschau. Einstellen","Aperçu seul. Régler","Solo ejemplo. Configurar","Только пример. Настроить","예시입니다. 설정 열기")
+add("保存失败，已撤销本次调整。","Save failed. Changes reverted.","儲存失敗，已撤銷本次調整。","Speichern fehlgeschlagen. Änderungen rückgängig gemacht.","Échec de l’enregistrement. Modifications annulées.","No se pudo guardar. Cambios revertidos.","Сохранение не удалось. Изменения отменены.","저장하지 못해 변경 사항을 되돌렸습니다.")
+add("保存失败，配置已还原，界面未完全恢复，请重载。","Save failed. Settings restored. Reload the UI to restore the display.","儲存失敗，設定已還原，介面未完全恢復，請重載。","Speichern fehlgeschlagen. Einstellungen wiederhergestellt. Bitte das Interface neu laden.","Échec de l’enregistrement. Réglages rétablis. Rechargez l’interface.","No se pudo guardar. Ajustes restaurados. Recarga la interfaz.","Не удалось сохранить. Настройки восстановлены. Перезагрузите интерфейс.","저장 실패로 설정을 복원했습니다. 화면을 복원하려면 UI를 다시 불러오세요.")
 add("框体设置","Frame options","框架設定","Rahmenoptionen","Options du cadre","Opciones del marco","Настройки рамки","프레임 설정")
 add("打开设置页","Open settings","開啟設定頁","Einstellungen","Réglages","Abrir ajustes","К настройкам","설정 열기")
 add("继续编辑","Resume editing","繼續編輯","Weiter bearbeiten","Reprendre","Seguir editando","Продолжить","편집 계속")
@@ -36,4 +42,4 @@ add("大小、间距与不透明度","Size, spacing and opacity","大小、間�
 add("大小与不透明度","Size and opacity","大小與不透明度","Größe und Deckkraft","Taille et opacité","Tamaño y opacidad","Размер и непрозрачность","크기 및 불투명도")
 add("缩放按钮大小与位置","Zoom button size and position","縮放按鈕大小與位置","Zoomtasten","Boutons de zoom","Botones de zoom","Кнопки масштаба","확대 버튼 크기 및 위치")
 add("大小与文字位置","Size and text position","大小與文字位置","Größe und Textposition","Taille et position du texte","Tamaño y posición del texto","Размер и положение текста","크기 및 글자 위치")
-add("点行名展开，＋/− 调整整组","Click a label to expand. +/− adjusts the group.","點列名展開，＋/− 調整整組","Name öffnet Details. +/− ändert die Gruppe.","Nom pour déplier, +/− pour le groupe","Pulsa el nombre para abrir. +/− ajusta el grupo.","Название раскрывает список. +/− меняет группу.","이름을 눌러 펼치고 +/−로 그룹 조절")
+add("点行名展开，左右箭头调整整组","Click a label to expand. Arrows adjust the group.","點列名展開，左右箭頭調整整組","Name öffnet Details. Pfeile ändern die Gruppe.","Nom pour déplier, flèches pour le groupe","Pulsa el nombre para abrir. Flechas para el grupo.","Нажмите название для раскрытия, стрелки для группы.","이름을 눌러 펼치고 화살표로 그룹 조절")

@@ -176,8 +176,16 @@ function P:Raid(mode)
     local card=DFUI.gui.Settings.raidCard
     local draft=not self.static and card and card.profile==profile().Raid and card.draft
     local d=draft or profile().Raid
-    local fighting=not self.docked or not self.raidCalm
+    -- The small geometry inspector is a still. Do not freeze a transient
+    -- combat number over a name. The full raid preview keeps its combat mode.
+    local fighting=not self.inspector and (not self.docked or not self.raidCalm)
     local n=mode==1 and 1 or (mode==2 and 5 or 40)
+    -- Show the wrap and growth direction in the inspector. Zoom in on a
+    -- pair of members for the text and tracking controls.
+    if self.inspector then
+        local layout=self.editKey=="flow" or self.editKey=="gap" or self.editKey=="rows"
+        n=layout and math.min(40,d.rows+5) or 2
+    end
     local raid=DFUI.Raid
     local p=raid:Plan(d,raid:SampleGroups(n,d.partyMode and d.pets),d.compact,d.headers,mode==2)
     local w,h,hp=p.w,p.h,p.hp
@@ -261,6 +269,7 @@ function P:Raid(mode)
             if power then bar:SetVertexColor(power[1],power[2],power[3],1) end
         end
         local healing=active and d.prediction and profile().HealPredict.enabled and j<=2 and pct<=.82
+        local healText
         if healing then
             local db=profile().HealPredict
             local rgb=db.predictColor
@@ -270,7 +279,8 @@ function P:Raid(mode)
             end
             if d.healDisplay~="仅条" then
                 local line=p.dragon and 10 or 11
-                plainText("+540",x+1,y-h+line,w-3,line,10,nil,"RIGHT"):SetTextColor(.4, 1, .4)
+                healText=plainText("+540",x+1,y-h+line,w-3,line,10,nil,"RIGHT")
+                healText:SetTextColor(.4, 1, .4)
             end
         end
         if active and d.combat and j==2 then
@@ -284,6 +294,10 @@ function P:Raid(mode)
         if active and d.lowMana>0 and j==3 then box(x+2,y-h+5,10,3,.22,.62,1,1,"OVERLAY") end
         local name=P:SampleText(cell.member.name)
         if active and pct*100<d.deficit then name="-"..math.floor(3000*(1-pct)+.5) end
+        -- A still preview cannot fade a combat event. Use one member's
+        -- text slot for the event instead of painting it over every group.
+        local feedback=active and d.feedback and hp>=20 and i==(n==1 and 1 or 4)
+        if feedback then name="+86" end
         local marked=active and j==1 and (d.buffs or d.dispel)
         local shown=active and d.dispel and (j==1 and types or j==3 and math.min(1,types)) or 0
         local amount=active and d.buffs and icons>0 and (j==1 and 6 or j==4 and 1) or 0
@@ -295,6 +309,7 @@ function P:Raid(mode)
             if plan.role then raid:RoleArt(tile(x+plan.roleX,y-plan.top,12,12),plan.role) end
             local member=text("",x+plan.x,y-plan.top-1,plan.width,plan.display,plan.display,nil,"LEFT","")
             Type.RaidName(member,name,nil,plan.width)
+            if feedback then member:SetTextColor(.4,1,.4) end
             if flag then
                 local state=plainText("",x+3,y-plan.statusY,w-6,plan.statusH,math.min(plan.statusH,Type.style.barValue.size))
                 state:SetText(Type.RaidStatus(flag,state,w-6))
@@ -316,8 +331,15 @@ function P:Raid(mode)
             local plan=raid:IndicatorPlan(w,h,p.font,watch,marked,shown,amount,d)
             if j==1 and not flag then example=plan end
             local line=math.min(h,plan.display+3)
-            local member=text("",x+plan.x,y-plan.center+line/2,plan.width,line,plan.display)
-            Type.RaidName(member,name,flag,plan.width)
+            local width=plan.width
+            -- Compact rows in the installer may have only one text line.
+            if healText and plan.center+line/2>h-12 then
+                local reserve=DFUI.MeasureWidth(healText:GetText(),healText)+4
+                width=math.max(1,math.min(width,w-plan.x-reserve))
+            end
+            local member=text("",x+plan.x,y-plan.center+line/2,width,line,plan.display)
+            Type.RaidName(member,name,flag,width)
+            if feedback then member:SetTextColor(.4,1,.4) end
             if marked then DFUI.SetRaidMark(tile(x+1,y,11,11,nil,"RAID"),8) end
             for k=1,shown do
                 local rgb=raid.dispelColors[k]
@@ -328,7 +350,6 @@ function P:Raid(mode)
                 tile(x+dx,y-dy,plan.size,plan.size,raid.buffIcons[math.mod(k-1,icons)+1],"OVERLAY")
             end
         end
-        if active and d.feedback and j==1 and hp>=20 then plainText("+86",x,y-h/2+8,w,14,Type.style.alert.size):SetTextColor(.4, 1, .4) end
         if cell==p.cells[1] and p.aura then
             for i=1,8 do
                 if (watch and watch.slots[i]~=nil) or (not watch and editing) then
@@ -399,7 +420,7 @@ function P:Cast(mode)
     local direction=target and "left" or d.setFillDirection
     local font=DFUI.env.GetFontPath(d.castFont)
     local size=target and 11 or d.fontSize
-    fit(w+math.max(44,2*h+16),math.max(h+15,target and 0 or 2*math.abs(d.fontY)+size+3,d.showShadow and 3*h+8 or 0),self.large and 2 or 1)
+    local extent=w+math.max(44,2*h+16)
     if d.showShadow and not target then tile(x,-h/2+5,w,h+9,media.."CastingBarFrameDropShadow.blp","BACKGROUND") end
     if target then box(x,h/2,w,h,.08,.08,.08,1,"BACKGROUND")
     else tint(tile(x,h/2,w,h,media.."CastingBarBackground.blp","BORDER"),d.castColor,d.castDarkMode) end
@@ -425,10 +446,15 @@ function P:Cast(mode)
         time=plainText("3.0",x,0,w,size+3,size,font,"RIGHT")
         local _,reserve,right,start,stop=DFUI.CastTextBounds(d,time,"3.0")
         local y=d.fontY+(size+3)/2
+        -- Keep the animation centered on the bar while leaving room for
+        -- text deliberately offset beyond either edge.
+        if d.showTime then extent=math.max(extent,2*math.abs(x+right),2*math.abs(x+right-reserve)) end
+        if d.showSpell then extent=math.max(extent,2*math.abs(x+start),2*math.abs(x+stop)) end
         place(time,x+right-reserve,y,reserve,size+3)
         if not d.showTime then time:Hide() end
         if d.showSpell then plainText(title,x+start,y,stop-start,size+3,size,font,d.textAlign) end
     end
+    fit(extent,math.max(h+15,target and 0 or 2*math.abs(d.fontY)+size+3,d.showShadow and 3*h+8 or 0),self.large and 2 or 1)
     local elapsed,acc=0,0
     local function tick(dt)
         elapsed=math.mod(elapsed+dt,3)
@@ -511,6 +537,9 @@ local function auraIcons(a,prefix)
     for group,kind in ipairs({"Buff","Debuff","Weapon"}) do
         if (buff or group<3) and (not stock or group==2) and a[prefix..(buff and "Show" or "")..kind.."s"] then
             local total=stock and 4 or group==3 and 2 or ((buff or group==1) and 6 or 3)
+            if P.inspector and not stock and (group==1 or group==2 and not a[prefix..(buff and "Show" or "").."Buffs"]) then
+                total=buff and 16 or 8
+            end
             for i=1,total do
                 local j=i
                 if buff and a.buffBarSortOrder=="Duration ascending" then j=total+1-i
@@ -1190,12 +1219,16 @@ function P:Bars(mode)
         if i==(detail and focus or 1) then
             tile(x,y,size,size,media.."uiactionbariconframehighlight.tga"):SetVertexColor(unpack(d.highlightColor))
         end
-        if d.hotkeyShow then
+        local cd=db.Cooldowns
+        local countdown=(i==2 or i==6) and cd.enabled and cd.showText
+        -- In the 30-unit pet and stance previews the key would obscure
+        -- the remaining time. Still show the keys on the other examples.
+        local showKey=d.hotkeyShow and not (size==30 and countdown)
+        if showKey then
             local h=10*d.hotkeyScale+2
             plainText(keyLabel,x+d.hotkeyX,y-size+h+d.hotkeyY,size,h,h-2,font):SetTextColor(unpack(d.hotkeyColour))
         end
-        local cd=db.Cooldowns
-        if (i==2 or i==6) and cd.enabled and cd.showText then
+        if countdown then
             local left=i==2 and 8 or self.editKey=="lastSecondTenths" and .5 or 2
             cooldownText(x,y,size,left,cd)
         elseif i==3 and db.RangeIndicator.enabled then
@@ -1574,12 +1607,31 @@ function P:PlateView(mode,work)
         self.classicGeometry=nil
     end
     local inactive=actor and not actor.target or not actor and (mode==3 or plateFilters[self.editKey])
+    local offsetGuide=self.editKey=="nameplates.vertical_offset" or
+        plan and plan.config.verticalOffset~=current.verticalOffset or
+        work.draft and work.draft.config and work.draft.config.verticalOffset~=current.verticalOffset
     local function draw(cfg,side)
         local nt,nf=self.nt,self.nf
         self.compareSide=side
         self.compareAlpha=side and (inactive and cfg.inactiveAlpha or 1)
         self.styleOverride=cfg
         local caption=self:Plate(mode,actor,cfg)
+        -- A small icon can leave the dynamic timer at its configured
+        -- minimum. Show a second, explicitly sized example beside the plate.
+        if (self.editKey=="appearance.cd.dynamicsize" or self.editKey=="appearance.cd.font_size")
+            and cfg.showDebuffs and cfg.debuffTimers then
+            local width,_,cx=bounds(nt,nf)
+            local left=cx+width/2+16
+            tile(left,24,40,40,icon(7))
+            DFUI_Libs.libnameplate:Timer(plainText("",left,24,40,40,cfg.timerSize),8,cfg,40)
+            text("40 × 40",left-5,-17,50,13,11)
+        end
+        if offsetGuide then
+            -- Shift the artwork against a common fixed tick. Fitting only
+            -- the shifted regions would recenter them and hide the change.
+            arrange(nt,nf,0,cfg.verticalOffset,1)
+            box(-cfg.width/2-16,0,12,1,1,.8,.3,1,"OVERLAY")
+        end
         if side and inactive then
             for j=nt+1,self.nt do self.textures[j]:SetAlpha(cfg.inactiveAlpha) end
             for j=nf+1,self.nf do self.texts[j]:SetAlpha(cfg.inactiveAlpha) end
@@ -1590,6 +1642,7 @@ function P:PlateView(mode,work)
     end
     local function dimensions(cfg)
         local size=cfg.width.." × "..cfg.healthHeight
+        if offsetGuide then size=size.." · Y "..cfg.verticalOffset end
         if plan and inactive and current.inactiveAlpha~=plan.config.inactiveAlpha then
             return size.." · "..plateText("other").." "..math.floor(cfg.inactiveAlpha*100+.5).."%"
         end
@@ -1789,7 +1842,7 @@ function P:Plate(mode,actor,style)
     if visible and style and style.showHP then
         text(lib:HPText(sampleUnit,style),-w/2+2,(fontSize-h)/2,w-4,fontSize,DFUI.PlateSettings:HealthTextSize(fontSize),font,style.hpAlign)
     end
-    if style and (actor and actor.raid or self.editKey and string.find(self.editKey,"raidicon")) then
+    if style and (self.inspector or actor and actor.raid or self.editKey and string.find(self.editKey,"raidicon")) then
         local anchor,s=style.raidAnchor,style.raidSize
         local x=string.find(anchor,"LEFT") and -w/2 or string.find(anchor,"RIGHT") and w/2-s or -s/2
         local y=string.find(anchor,"TOP") and 0 or string.find(anchor,"BOTTOM") and s-h or (s-h)/2

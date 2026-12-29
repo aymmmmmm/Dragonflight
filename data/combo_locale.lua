@@ -10,6 +10,8 @@ function DFUI.gui.ComboLabel(key)
     return labels[key] or DFUI.L(key)
 end
 
+add("全选","Select all","全選","Alle auswählen","Tout sélectionner","Seleccionar todo","Выбрать всё","모두 선택")
+add("全不选","Deselect all","全不選","Auswahl aufheben","Tout désélectionner","Deseleccionar todo","Снять выбор","모두 해제")
 add("已选 %d 项","%d selected","已選 %d 項","%d gewählt","%d sélectionnés","%d seleccionados","Выбрано %d","%d개 선택")
 add("显示","Show","顯示","Anzeigen","Afficher","Mostrar","Показать","표시")
 add("护盾吸收显示","Shield absorbs","護盾吸收顯示","Schildabsorption","Absorption des boucliers","Absorción de escudos","Поглощение щитом","보호막 흡수량")
@@ -85,8 +87,10 @@ add("区域危险","Zone danger","區域危險","Gebietsgefahr","Zone dangereuse
 add("低血量红框","Low health red border","低血量紅框","Roter Rand bei wenig Leben","Bordure rouge à vie basse","Borde rojo con poca salud","Красная рамка при низком здоровье","생명력 부족 시 빨간 테두리")
 for _,n in ipairs({35,50,70}) do
     local p=n.."%"
-    add("血量低于 "..p,"Health below "..p,"血量低於 "..p,"Leben unter "..p,
-        "Vie sous "..p,"Salud inferior al "..p,"Здоровье ниже "..p,"생명력 "..p.." 미만")
+    add("血量 ≤ "..p,"Health <= "..p,"血量 <= "..p,"Leben <= "..p,
+        "Vie <= "..p,"Salud <= "..p,"Здоровье <= "..p,"생명력 <= "..p)
+    -- Keep the lookup key stable. The default UI font lacks U+2264.
+    if index==1 then labels["血量 ≤ "..p]="血量不高于 "..p end
 end
 add("隐藏错误提示","Hide error messages","隱藏錯誤提示","Fehlermeldungen ausblenden","Masquer les erreurs","Ocultar errores","Скрыть ошибки","오류 메시지 숨기기")
 add("游戏错误","Game errors","遊戲錯誤","Spielfehler","Erreurs du jeu","Errores del juego","Ошибки игры","게임 오류")

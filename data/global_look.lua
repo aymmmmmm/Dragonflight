@@ -32,7 +32,7 @@ DFUI.gui.GlobalLook={
     sections={
         {name="文字与窗口",ids={"GUI-Dragonflight.guiFontScale","GUI-Dragonflight.smallerFrame"},
             fold="更多选项",more={"GUI-Dragonflight.sideView"}},
-        {name="配色",ids={"Colors.statusTextMode","Colors.colorScheme"},
+        {name="配色",ids={"Colors.colorScheme","Colors.statusTextMode"},
             fold="单独调整职业与能量颜色",more={
                 "Colors.colorWarrior","Colors.colorMage","Colors.colorRogue","Colors.colorDruid","Colors.colorHunter",
                 "Colors.colorShaman","Colors.colorPriest","Colors.colorWarlock","Colors.colorPaladin",
@@ -48,3 +48,55 @@ DFUI.gui.GlobalLook={
         {0,.5,.5},{.4,.8,.8},{0,.4,.6}, {1,.82,0},{1,.9,.5},{.8,.65,0},
     },
 }
+
+-- Optional profile metadata, deliberately separate from widget defaults.
+-- Both the codec and the appearance-only import use this exact allowlist.
+local look=DFUI.gui.GlobalLook
+local module="GUI-Dragonflight"
+look.members={}
+look.metadata={globalLookOverrides="overrides"}
+for _,group in ipairs(look.groups) do
+    if group.key then look.metadata[group.key]=group.kind end
+    for _,id in ipairs(group.ids) do
+        local _,_,m,k=string.find(id,"^([^.]+)%.(.+)$")
+        look.members[id]={m=m,k=k}
+    end
+end
+
+local function component(v)
+    return type(v)=="number" and v>=0 and v<=1
+end
+function look:ValidMetadata(key,v)
+    local kind=self.metadata[key]
+    if kind=="dark" then return component(v) end
+    if not kind or type(v)~="table" then return false end
+    if kind=="overrides" then
+        for id,flag in pairs(v) do
+            if not self.members[id] or flag~=true then return false end
+        end
+    else
+        for i in pairs(v) do if i~=1 and i~=2 and i~=3 then return false end end
+        for i=1,3 do if not component(v[i]) then return false end end
+    end
+    return true
+end
+
+-- A scope may include just a few members of one group. Take their markers
+-- from the source and keep the destination's choices for unselected fields.
+function look:MergeOverrides(target,source,selected)
+    local old=target[module] and target[module].globalLookOverrides
+    local incoming=source[module] and source[module].globalLookOverrides
+    if not old and not incoming then return end
+    local flags={}
+    for id,r in pairs(self.members) do
+        local data=old
+        if selected[r.m] and selected[r.m][r.k]~=nil then data=incoming end
+        if type(data)=="table" and data[id]==true then flags[id]=true end
+    end
+    if next(flags) then
+        target[module]=target[module] or {}
+        target[module].globalLookOverrides=flags
+    elseif target[module] then
+        target[module].globalLookOverrides=nil
+    end
+end

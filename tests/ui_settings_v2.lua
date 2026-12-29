@@ -435,13 +435,19 @@ for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
     assert(base.mainFrame:GetWidth()==920 and base.mainFrame:GetHeight()==660 and base.titleFrame:GetHeight()==64)
     assert(W.body.x==233 and W.rail.w==199 and W.rail.x==18 and W.rail.y==-12 and W.rail.h==602 and S.edit.w==350)
     W:Open("姓名板")
-    assert(A.panel.w==645 and A.panel.h==192)
+    local function checkPlateViewport()
+        local h=(W.plateTab==1 or W.actualSize) and 192 or 166
+        assert(A.panel.w==645 and A.panel.h==h)
+        assert(-A.panel.y+h+W.viewportHeight<=base.mainFrame:GetHeight()-48 and W.viewportHeight==460-h)
+    end
+    checkPlateViewport()
     for _,b in ipairs({W.modeButton,A.toggle,W.styles,W.historyButton}) do
         assert(b.h==32 and b.y==-10 and b.y-b.h>=-50)
     end
     local seen={}
     for _,tab in ipairs(W.tabs) do
         click(tab)
+        checkPlateViewport()
         for _,other in ipairs(W.tabs) do
             assert((not not other.tabAccent:IsShown())==(other==tab))
         end

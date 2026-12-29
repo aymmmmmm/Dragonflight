@@ -19,17 +19,29 @@ local function check(value)
     local db=DFUI.tempDB.Assist
     assert(db.autoSell==value and db.autoRelease==value and db.autoRepair==value)
 end
+local module="GUI-Dragonflight"
+local prior=DFUI.Tweaks.Clone(DFUI.tempDB[module])
+local appearance={globalDarkMode=.4,globalFrameTint={.8,0,.2},globalAccentColor={1,.6,.6},
+    globalLookOverrides={["Player.playerDarkMode"]=true}}
+local function checkLook()
+    local gui=DFUI.tempDB[module]
+    assert(DFUI.tempDB.Player.playerDarkMode==.4 and gui.globalDarkMode==.4)
+    assert(gui.globalLookOverrides["Player.playerDarkMode"])
+    assert(DFUI.gui.Workspace.SameSnapshot(gui.globalFrameTint,appearance.globalFrameTint))
+    assert(DFUI.gui.Workspace.SameSnapshot(gui.globalAccentColor,appearance.globalAccentColor))
+end
 local function undo()
     click(dialog.undoBtn)
     assert(dialog.preview and dialog.preview.undo)
     click(dialog.undoBtn)
     assert(not DFUI_CUR_PROFILE.__importBackup)
     check(false)
+    assert(DFUI.gui.Workspace.SameSnapshot(prior,DFUI.tempDB[module]))
 end
 local a=DFUI.tempDB.Assist
 a.enabled,a.masterOn,a.autoSell,a.autoRepair,a.autoRelease=true,true,false,false,false
 local scale=DFUI.tempDB.Player.frameScale==1.05 and 1.1 or 1.05
-local source={Assist={autoSell=true,autoRepair=true,autoRelease=true},Player={frameScale=scale}}
+local source={Assist={autoSell=true,autoRepair=true,autoRelease=true},Player={frameScale=scale,playerDarkMode=.4},[module]=appearance}
 local p=preview(source)
 assert(p.visual and not p.replace and not p.data.Assist.autoRelease)
 assert(table.getn(p.actions)==3 and dialog.actions:IsShown())
@@ -38,6 +50,7 @@ for _,k in ipairs({"autoSell","autoRelease","autoRepair"}) do
 end
 click(dialog.importBtn)
 assert(reload==1 and DFUI.tempDB.Player.frameScale==scale)
+checkLook()
 check(false)
 undo()
 assert(reload==2 and DFUI.tempDB.Player.frameScale~=scale)
@@ -52,6 +65,7 @@ assert(not p.visual and not p.replace and p.data.Assist.autoRelease and table.ge
 check(false)
 click(dialog.importBtn)
 assert(reload==3)
+checkLook()
 check(true)
 undo()
 assert(reload==4)
@@ -60,6 +74,7 @@ p=preview(source)
 assert(p.replace and not p.visual and p.data.Assist.autoRelease)
 click(dialog.importBtn)
 assert(reload==5)
+checkLook()
 check(true)
 undo()
 assert(reload==6)

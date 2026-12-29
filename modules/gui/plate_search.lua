@@ -121,6 +121,8 @@ local function createCombo(work,group)
     local skin=DFUI.gui.SettingsSkin
     line.button=T.CreateButton(line,"+",26,26,true,DFUI.Typography.gold)
     line.button:SetPoint("LEFT",line,"LEFT",10,0)
+    -- The name toggles details too. Leave a gap before the first value.
+    line.button:SetHitRectInsets(0,-200,-4,-4)
     -- A leaf edit does not relayout the list. Keep the draft mark out of
     -- the wrapping title so adding it cannot increase the line height.
     line.mark=T.CreateText(line,"body","|cff99d9ff*|r")
@@ -129,6 +131,7 @@ local function createCombo(work,group)
     line.text:SetPoint("LEFT",line,"LEFT",47,0)
     line.text:SetJustifyH("LEFT")
     line.text:SetWidth(190)
+    line.text:SetTextColor(unpack(DFUI.Typography.gold))
     line.button:SetScript("OnEnter",function()
         GameTooltip:SetOwner(line.button,"ANCHOR_RIGHT")
         GameTooltip:SetText(DFUI.L(group.open and "收起" or "展开").."  "..group.title)
@@ -176,7 +179,9 @@ local function createCombo(work,group)
             line.left=choice(first)
         else
             line.check=T.CreateIndiCheckbox(line,nil,"")
-            position(line.check,247.5,20)
+            position(line.check,247.5,30)
+            line.check:SetHeight(29)
+            skin.Checkbox(line.check)
             line.check:SetScript("OnClick",function() stage(first,line.check:GetChecked() and "1" or "0") end)
         end
         line.right=choice(second)
@@ -232,7 +237,11 @@ local function createCombo(work,group)
         end
         self.text:SetText(title)
         self.button.text:SetText(group.open and "-" or "+")
-        local x,room=247.5,work.listWidth-247.5-16
+        local x=work.plateSide and 179 or 247.5
+        local room=work.listWidth-x-(work.plateSide and 6 or 16)
+        self.text:SetWidth(x-57)
+        self.button:SetHitRectInsets(0,36-x+10,-4,-4)
+        if self.check then position(self.check,x,30) end
         if self.menu then
             self.menu:Sync(x,room)
         else
@@ -273,7 +282,8 @@ local function plateLine(work,group,y,changed)
         group.line=line
         line.button:SetScript("OnClick",toggle)
         line:Sync()
-        y=work:Place(line,y,math.max(40,(line.text:GetHeight() or 0)+12))
+        y=work:Place(line,y,math.max(40,
+            work:TextHeight(line.text,line.text:GetWidth())+12))
     else
         local caption=group.title.."  ·  "..table.getn(group)
         if not group.open and changed then
@@ -296,11 +306,10 @@ local function attachCommon(work)
     if not work or not work.ShowRows or work.plateTiersAttached then return end
     work.plateTiersAttached=true
     local showRows,rows,started=work.ShowRows
-    function work:ShowRows(name,id)
-        if not DFUI_CUR_PROFILE.__simple then started=nil end
-        if name~="完整姓名板" or not DFUI_CUR_PROFILE.__simple or self.review then
-            return showRows(self,name,id)
-        end
+    -- Resolve the active tab before allocating preview and scroll space.
+    function work:PreparePlate(name,id)
+        if not DFUI_CUR_PROFILE.__simple then started=nil return end
+        if name~="完整姓名板" or self.review then return end
         -- A previous visit in full view may have left another tab selected.
         -- Respect explicit jumps and subsequent tab clicks in either view.
         if not started then
@@ -312,7 +321,14 @@ local function attachCommon(work)
                 for i,tab in ipairs(self.tabs) do DFUI.gui.SettingsSkin.Tab(tab,i==1) end
             end
         end
-        if self.plateTab~=1 then return showRows(self,name,id) end
+        if self.plateTab~=1 then return end
+        for _,group in ipairs(rows) do if group.open then return end end
+        return true
+    end
+    function work:ShowRows(name,id)
+        if name~="完整姓名板" or not DFUI_CUR_PROFILE.__simple or self.review or self.plateTab~=1 or not rows then
+            return showRows(self,name,id)
+        end
         self.base.selectedTab=9
         local changed
         if self.draft then
