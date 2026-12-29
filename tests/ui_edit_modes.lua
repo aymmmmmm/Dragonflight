@@ -104,6 +104,20 @@ do
     end
     DFUI.gui.Settings:Jump({action="editor"})
     DFUI.TrySetTexture=probe
+    do
+        local previous=assert(E.byId.PlayerFrame)
+        local count,get=player.GetNumPoints,player.GetPoint
+        function player:GetNumPoints() return 2 end
+        for _,mode in ipairs({"nil","throw"}) do
+            function player:GetPoint(i)
+                if i==1 then return get(self,i) end
+                if mode=="throw" then error("incomplete anchor chain") end
+            end
+            E:Add(player,"incomplete")
+            assert(E.byId.PlayerFrame==previous,"partial anchors entered the editor")
+        end
+        player.GetNumPoints,player.GetPoint=count,get
+    end
     assert(checked==4 and E.boxes[player].selection:IsVisible())
     assert(E.boxes[player].selection:GetParent()==E.boxes[player])
     assert(I.mode==E and not main:IsShown() and not title:IsShown() and not title.fadeInfo)

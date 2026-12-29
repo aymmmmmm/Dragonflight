@@ -548,7 +548,9 @@ function R:Auras(b)
     end
     showRules(b,hits)
     self:ArrangeIndicators(b,shown,n,harmful)
-    for i=shown+1,table.getn(b.dispels) do b.dispels[i]:Hide() end
+    for i=shown+1,table.getn(b.dispels) do
+        if b.dispels[i]:IsShown() then b.dispels[i]:Hide() end
+    end
 end
 local avoided=GetLocale()=="zhCN"
     and {MISS="未命中",DODGE="躲闪",PARRY="招架",BLOCK="格挡",RESIST="抵抗",IMMUNE="免疫",ABSORB="吸收",EVADE="闪避"}
@@ -633,7 +635,9 @@ function R:RangeThreat(threatOnly)
                 b.rangeState=state
                 b:SetAlpha(alpha)
             end
-            if targets[b.member]==true and UnitIsPlayer(unit) then b.threat:Show() else b.threat:Hide() end
+            if targets[b.member]==true and UnitIsPlayer(unit) then
+                if not b.threat:IsShown() then b.threat:Show() end
+            elseif b.threat:IsShown() then b.threat:Hide() end
         else
             if not threatOnly then b.rangeState=nil b:SetAlpha(1) end
             b.threat:Hide()

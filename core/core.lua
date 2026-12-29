@@ -330,6 +330,7 @@ function DFUI:RunMods()
     -- 登录和重载会反复做这种扫描，却只回收很少内存。单位为 KiB，客户端的
     -- 自动回收阈值不变，全部模块初始化后仍会完整回收一次。
     local startupGCStepKiB = 8192
+    local nextStep = startupGCStepKiB
     local baseline = gcinfo()
     for i = 1, table.getn(list) do
         local name = list[i].name
@@ -337,9 +338,12 @@ function DFUI:RunMods()
         local enabled = self.tempDB[name] and self.tempDB[name].enabled
         if enabled == true then
             local mem = gcinfo()
-            if mem - baseline >= startupGCStepKiB then
+            if mem - baseline >= nextStep then
+                local before = mem
                 collectgarbage()
                 mem = gcinfo()
+                -- 上次全堆扫描仅回收少量内存时，将下次主动扫描间隔放宽一档。
+                nextStep = before-mem < before/32 and startupGCStepKiB*2 or startupGCStepKiB
                 baseline = mem
             elseif mem < baseline then
                 baseline = mem

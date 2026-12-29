@@ -226,7 +226,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         end)
 
         self.cbOnlyDFUI = DFUI.tools.CreateIndiCheckbox(self.toolbarFrame, "DFUIBugCbOnlyDFUI", "仅显示 DFUI 错误")
-        self.cbOnlyDFUI:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 210, ROW1_Y)
+        DFUI.gui.SettingsSkin.AnchorControl(self.cbOnlyDFUI,self.toolbarFrame,"TOPLEFT",210,ROW1_Y)
         -- 直接读档案而非 DFUI.errors.prefs 镜像：本模块（prio 5）在 RunMods 里建面板，
         -- 早于 error.lua 的 ADDON_LOADED handler 跑 syncPrefsFromDB，那时镜像还是初值。
         -- 顺手把镜像同步上，RefreshList 的过滤才不会用错值。
@@ -245,7 +245,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         end)
 
         self.cbAutoToast = DFUI.tools.CreateIndiCheckbox(self.toolbarFrame, "DFUIBugCbAutoToast", "有新错误时弹出通知")
-        self.cbAutoToast:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 410, ROW1_Y)
+        DFUI.gui.SettingsSkin.AnchorControl(self.cbAutoToast,self.toolbarFrame,"TOPLEFT",410,ROW1_Y)
         local initAutoToast = DFUI:GetTempDB("Errors", "bugAutoToast") and true or false
         DFUI.errors.prefs.autoToast = initAutoToast
         self.cbAutoToast:SetChecked(initAutoToast)

@@ -175,18 +175,29 @@ function R:SampleGroups(n,pets,names)
     return groups
 end
 
+-- 名单和 raidN 可能分帧到达。两边一致才允许进入布局。
+local function raidMember(i)
+    local name,_,sub,_,_,_,_,_,_,assignment,_,combatRole=GetRaidRosterInfo(i)
+    local unit="raid"..i
+    if name and name~="" and name==UnitName(unit) and type(sub)=="number" and sub>=1 and sub<=8 then
+        return name,sub,assignment,combatRole,unit
+    end
+end
+
 function R:Roster()
-    local groups={}
+    local groups,missing={}
     if self.preview then
         return self:SampleGroups(self.previewCount or 40)
     elseif GetNumRaidMembers()>0 then
         local db=DFUI.tempDB.Raid
         local roles=db.dragon or usesRoles(db)
         for i=1,GetNumRaidMembers() do
-            local name,_,sub,_,_,_,_,_,_,assignment,_,combatRole=GetRaidRosterInfo(i)
-            local unit="raid"..i
-            if name and name==UnitName(unit) then
+            local name,sub,assignment,combatRole,unit=raidMember(i)
+            if name then
                 group(groups,sub,unit,name,roles and rosterRole(unit,assignment,combatRole) or nil)
+            else
+                missing=missing or {}
+                missing[i]=true
             end
         end
     elseif N:LiveOption(51) and GetNumPartyMembers()>0 then
@@ -203,7 +214,7 @@ function R:Roster()
             groups[9]=pets[1]
         end
     end
-    return groups
+    return groups,missing
 end
 
 function R:Valid(b)
@@ -440,11 +451,9 @@ local function updateMark(b)
     local mark=GetRaidTargetIndex and GetRaidTargetIndex(b.unit)
     local marked=mark and mark>=1 and mark<=8 or false
     local changed=marked~=(b.mark:IsShown() and true or false)
-    if marked then
-        if b.markIndex~=mark then DFUI.SetRaidMark(b.mark,mark) b.markIndex=mark end
-        b.mark:Show()
-    else b.mark:Hide() end
+    if marked and b.markIndex~=mark then DFUI.SetRaidMark(b.mark,mark) b.markIndex=mark end
     if changed then
+        if marked then b.mark:Show() else b.mark:Hide() end
         local p=b.indicatorPlan
         if p then R:ArrangeIndicators(b,p.shown,p.n,p.harmful) end
         R.dirty[b]=true
@@ -460,8 +469,23 @@ local function raidColor(bar,r,g,b)
     bar.raidTinted=true
 end
 
+-- 只重试绘制。点击仍必须通过 Valid，不能用姓名替代已经绑定的 GUID。
+local function validForUpdate(self,b)
+    if self:Valid(b) then return true end
+    if b.unit and self.units[b.unit]==b and self.active and not self.preview then
+        self.recheck=self.recheck or {}
+        self.recheck[b]=self.recheck[b] or 0
+    end
+end
+
+local function visible(icon,on)
+    if on then
+        if not icon:IsShown() then icon:Show() end
+    elseif icon:IsShown() then icon:Hide() end
+end
+
 local function paintCell(self,b)
-    if not self:Valid(b) then return end
+    if not validForUpdate(self,b) then return end
     local u=b.unit
     local _,class=UnitClass(u)
     local c=DFUI:GetClassColor(class)
@@ -509,8 +533,8 @@ local function paintCell(self,b)
         b.lastLabel=label
     end
     local low=not flag and db.lowMana>0 and kind==0 and mana*100<maximum*db.lowMana
-    if low then b.low:Show() else b.low:Hide() end
-    if not flag and db.combat and UnitAffectingCombat(u) then b.combat:Show() else b.combat:Hide() end
+    visible(b.low,low)
+    visible(b.combat,not flag and db.combat and UnitAffectingCombat(u))
     updateTarget(b)
     updateMark(b)
     if flag then
@@ -572,8 +596,8 @@ end
 -- Keep the root visible for party suppression, live events and range checks.
 -- Hide the interactive children themselves, including after a layout rebuild.
 local function syncGrid(self)
-    if self.active and not self.editorMuted then self.grid:Show() else self.grid:Hide() end
-    if self.preview or self.editorMuted then self.toggle:Hide() else self.toggle:Show() end
+    visible(self.grid,self.active and not self.editorMuted)
+    visible(self.toggle,not self.preview and not self.editorMuted)
 end
 local function closeMenu(self)
     if not self.menu or not self.menu.cell then return end
@@ -664,6 +688,8 @@ local function steadyCells(self,p)
         if m.unit and self.units[m.unit]==b and b.unit==m.unit and b.member==m.name and b:IsShown()
             and b.role==m.role and b.cellX==c.x and b.cellY==c.y then
             local guid=U:Guid(m.unit)
+            -- 名单通知与接口短暂失效重叠时，重绑也不能降级为仅按姓名校验。
+            if not guid then m.expectedGuid=b.guid end
             -- 没有 GUID 时，重名成员、宠物和名字尚未载入的成员可能已经换了人。
             local certain=guid or c.group~=9 and names[m.name]==1 and self.membersByName[m.name]==b
                 and not b.sameName and m.name~=UNKNOWN and m.name~=UNKNOWNOBJECT
@@ -701,7 +727,9 @@ function R:Layout(roster)
     local compact,head=N:Own(58) and db.compact,N:Own(52) and db.headers
     local function plan()
         if db.dragon then self:DragonReady() end
-        local p=self:Plan(db,self:Roster(),compact,head,party)
+        local groups,missing=self:Roster()
+        local p=self:Plan(db,groups,compact,head,party)
+        p.missingSlots=missing
         return p,layoutStyle(p,db,root,party,compact,head)
     end
     -- 上一次重排完整结束后才有 style，中途出错的格子不能保留。
@@ -723,16 +751,17 @@ function R:Layout(roster)
             self:Clear(b)
             b.low:Hide() b.combat:Hide()
             b.unit,b.member,b.guid,b.rangeState=nil,nil,nil,nil
-            b.lastLabel,b.targeted,b.sameName=nil,nil,nil
+            b.lastLabel,b.targeted,b.sameName,b.auraRetry=nil,nil,nil,nil
             b:Hide()
         end
     end
     if not p then p,style=plan() end
+    self.missingSlots,self.nextRosterCheck,self.recheck=p.missingSlots,0,nil
     local w,h=p.w,p.h
     -- 有保留的格子说明设置没有变，继续使用原来的追踪规则。
     if not next(keep) then self.watch=self:CompileRules(db,p.aura) end
     local previousScale=root:GetScale()
-    root:SetScale(db.scale)
+    if previousScale~=db.scale then root:SetScale(db.scale) end
     if root==self.partyRoot or previousScale~=db.scale then
         local pos=DFUI_FRAMEPOS[root:GetName()]
         if root==self.partyRoot and not pos then pos=DFUI_FRAMEPOS.DFUIRaidFrame end
@@ -740,15 +769,19 @@ function R:Layout(roster)
     end
     for g,title in ipairs(self.headers) do
         local t=p.titles[g]
-        if t then
+        local old=self.titles and self.titles[g]
+        if not t then
+            if title:IsShown() then title:Hide() end
+        elseif not next(keep) or not old or not sameFields(t,old) or not title:IsShown() then
             title:ClearAllPoints()
             title:SetPoint("TOPLEFT",root,"TOPLEFT",t.x,-t.y)
             DFUI.Typography.Apply(title,"barName",nil,nil,compact and DFUI.Typography.small)
             title:SetWidth(t.w) title:SetHeight(t.h)
             title:SetText(DFUI.TruncateToWidth(t.text,t.w,title))
             title:Show()
-        else title:Hide() end
+        end
     end
+    self.titles=p.titles
     for i,c in ipairs(p.cells) do
         local b,m=self.cells[i],c.member
         if keep[b] then b.layout,b.auraCache=p,nil
@@ -775,6 +808,8 @@ function R:Layout(roster)
             else b.mp:Hide() end
             b.unit,b.member=m.unit,m.name
             b.guid=m.unit and U:Guid(m.unit)
+            b.waitingGuid=not b.guid and m.expectedGuid
+            if b.waitingGuid then b.guid=b.waitingGuid end
             b.cellX,b.cellY=c.x,c.y
             b:EnableMouse(not self.preview)
             b:SetAlpha(1)
@@ -799,12 +834,18 @@ function R:Layout(roster)
     end
     local count=table.getn(p.cells)
     self.active=count>0 and (self.preview or not db.collapsed)
-    root:SetWidth(math.max(24,p.width))
-    root:SetHeight(self.active and p.height or 16)
-    self.toggle:ClearAllPoints()
-    self.toggle:SetPoint("BOTTOMLEFT",root,"TOPLEFT",p.dx,1-(self.active and p.dy or 0))
-    if count>0 then root:Show() else root:Hide() end
-    self.toggle.label:SetText(self.active and "-" or "+")
+    local width,height=math.max(24,p.width),self.active and p.height or 16
+    if root:GetWidth()~=width then root:SetWidth(width) end
+    if root:GetHeight()~=height then root:SetHeight(height) end
+    local y=1-(self.active and p.dy or 0)
+    if not next(keep) or self.toggleX~=p.dx or self.toggleY~=y then
+        self.toggle:ClearAllPoints()
+        self.toggle:SetPoint("BOTTOMLEFT",root,"TOPLEFT",p.dx,y)
+        self.toggleX,self.toggleY=p.dx,y
+    end
+    local symbol=self.active and "-" or "+"
+    if self.toggle.label:GetText()~=symbol then self.toggle.label:SetText(symbol) end
+    visible(root,count>0)
     syncGrid(self)
     if self.active and not self.preview then
         for _,b in pairs(self.units) do self:Update(b) end
@@ -845,9 +886,19 @@ DFUI:NewMod("Raid",1,function()
         end
         for i=1,40 do R.cells[i]=make(grid,i) end
         for i=1,9 do R.headers[i]=DFUI.Typography.New(grid, nil,"OVERLAY", "GameFontNormalSmall") end
-        R.toggle=CreateFrame("Button",nil,root,"UIPanelButtonTemplate")
+        -- 登录时避免在插件环境实例化匿名的原生按钮模板。
+        R.toggle=CreateFrame("Button",nil,root)
         R.toggle:SetWidth(20) R.toggle:SetHeight(16)
-        -- 模板文字会随客户端字体模板变化，符号改用自己的文字对象。
+        local function face(state)
+            local tex=R.toggle:CreateTexture(nil,"ARTWORK")
+            tex:SetAllPoints(R.toggle)
+            tex:SetTexture("Interface\\Buttons\\UI-Panel-Button-"..state)
+            tex:SetTexCoord(0,.625,0,.6875)
+            return tex
+        end
+        R.toggle:SetNormalTexture(face("Up"))
+        R.toggle:SetPushedTexture(face("Down"))
+        R.toggle:SetHighlightTexture(face("Highlight"),"ADD")
         local symbol=R.toggle:CreateFontString(nil,"OVERLAY")
         symbol:SetPoint("CENTER",R.toggle,"CENTER",0,0)
         DFUI.Typography.Apply(symbol,"button",nil,nil,DFUI.Typography.dense)
@@ -959,7 +1010,7 @@ DFUI:NewMod("Raid",1,function()
                 -- with the same name cannot pass the live token comparison.
                 local candidate=R.membersByName[UnitName(unit)]
                 while candidate do
-                    if UnitIsUnit(candidate.unit,unit) and R:Valid(candidate) then b=candidate break end
+                    if UnitIsUnit(candidate.unit,unit) and validForUpdate(R,candidate) then b=candidate break end
                     candidate=candidate.sameName
                 end
             end
@@ -977,6 +1028,14 @@ DFUI:NewMod("Raid",1,function()
         end)
         driver:SetScript("OnUpdate",function()
             local rebuilt=R.layoutPending
+            -- 即使整份名单暂时为空也要检查。下一帧先查一次，此后只查缺口。
+            if not rebuilt and R.missingSlots and GetTime()>=R.nextRosterCheck then
+                R.nextRosterCheck=GetTime()+.2
+                local count=GetNumRaidMembers()
+                for i in pairs(R.missingSlots) do
+                    if i>count or raidMember(i) then rebuilt="roster" break end
+                end
+            end
             if rebuilt then
                 R:Layout(rebuilt=="roster")
                 local i=DFUI.Interaction
@@ -1000,9 +1059,45 @@ DFUI:NewMod("Raid",1,function()
                 end
                 offset=math.mod(offset+5,40)
             end
-            -- Fallback polling and recursive paint requests only.
+            -- 身份恢复后读当前值，不重放旧事件。与常规轮询合并为一次绘制。
+            local recovered
+            if not rebuilt and R.recheck then
+                for b,due in pairs(R.recheck) do
+                    if now>=due then
+                        if R:Valid(b) then
+                            R.recheck[b],b.waitingGuid=nil,nil
+                            R.pending[b],R.dirty[b],b.auraCache=true,true,nil
+                            recovered=true
+                        elseif b.waitingGuid and U:Guid(b.unit) then
+                            -- 已经收到过名单通知。不同 GUID 须通过完整重绑，不能覆盖旧格。
+                            R.layoutPending=R.layoutPending or "roster"
+                        else
+                            R.recheck[b]=now+.1
+                        end
+                    end
+                end
+                if not next(R.recheck) then R.recheck=nil end
+            end
             for b in pairs(R.pending) do R.pending[b]=nil R:Update(b) end
-            for b in pairs(R.dirty) do R.dirty[b]=nil R:Auras(b) end
+            if recovered and DFUI.RefreshPrediction then DFUI.RefreshPrediction("Raid") end
+            for b in pairs(R.dirty) do
+                local due=b.auraRetry
+                if not due or now>=due then
+                    -- 先取出当前请求，让绘制期间再次触发的事件仍能排队。
+                    R.dirty[b]=nil
+                    local ok,err=pcall(R.Auras,R,b)
+                    if ok then b.auraRetry=nil
+                    elseif b.unit and R.units[b.unit]==b then
+                        -- 首次失败下一帧重试。持续异常只限制故障格，不拖住其他成员。
+                        b.auraRetry=due and now+.1 or 0
+                        R.dirty[b],b.auraCache=true,nil
+                        if not R.nextAuraError or now>=R.nextAuraError then
+                            R.nextAuraError=now+5
+                            DFUI:ReportError("Raid/Auras "..b.unit,err)
+                        end
+                    end
+                end
+            end
             for b,expires in pairs(R.feedback) do
                 if now>=expires then b.flash:SetText("") R.feedback[b]=nil
                 else b.flash:SetAlpha((expires-now)/.8) end

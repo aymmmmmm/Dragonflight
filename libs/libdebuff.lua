@@ -529,9 +529,10 @@ function libdebuff:Snapshot(unit,guid,force,fresh)
     return rows
 end
 
-function libdebuff:Slot(unit,i)
-    local guid=DFUI_Libs.libunitscan:Guid(unit)
-    local row=self:Snapshot(unit,guid)[i]
+-- rows 只属于本次绘制，跨事件或切换目标时重新取快照。
+function libdebuff:Slot(unit,i,rows)
+    if not rows then rows=self:Snapshot(unit,DFUI_Libs.libunitscan:Guid(unit)) end
+    local row=rows[i]
     if row then return row.texture,row.stacks,row.dtype,row.effect,row.record,row.rank,row.ambiguous end
 end
 

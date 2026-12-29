@@ -14,7 +14,16 @@ local suffix={elite="+",rareelite="R+",rare="R",boss="B",worldboss="B"}
 local originals={"health","border","glow","label","levelLabel","levelIcon"}
 local white="Interface\\Buttons\\WHITE8X8"
 local function shown(obj,on)
-    if on then obj:Show() else obj:Hide() end
+    -- 复用和原生重显都可能改变实际状态，按当前显隐判断。
+    if on then
+        if not obj:IsShown() then obj:Show() end
+    elseif obj:IsShown() then obj:Hide() end
+end
+-- 只记自己创建的图层上次实际写入的颜色。每次仍按当前目标、威胁和职业求色。
+local function tint(obj,set,r,g,b,a)
+    if obj.plateR==r and obj.plateG==g and obj.plateB==b and obj.plateA==a then return end
+    if a then set(obj,r,g,b,a) else set(obj,r,g,b) end
+    obj.plateR,obj.plateG,obj.plateB,obj.plateA=r,g,b,a
 end
 local function anchor(obj,point,relative,where,x,y)
     obj:ClearAllPoints()
@@ -306,6 +315,7 @@ local function text(d,v,c)
     local path,fs,style,levelSize,guildSize=settings:TextStyle(c)
     if v.path~=path or v.fontSize~=fs or v.style~=style then
         v.path,v.fontSize,v.style=path,fs,style
+        v.name.plateR,v.level.plateR=nil,nil
         v.name:SetFont(path,fs,v.style)
         v.level:SetFont(path,levelSize,v.style)
         v.guild:SetFont(path,guildSize,v.style)
@@ -335,7 +345,7 @@ local function text(d,v,c)
         v.level:SetText(levelText)
     end
     if d.levelLabel then
-        v.level:SetTextColor(settings:LevelColor(d.levelLabel:GetTextColor()))
+        tint(v.level,v.level.SetTextColor,settings:LevelColor(d.levelLabel:GetTextColor()))
     end
     shown(v.name,not v.totemIcon)
     shown(v.level,not v.totemIcon and not v.nameOnly)
@@ -365,12 +375,12 @@ local function marker(d,v,c)
         icon:SetTexture(settings.media.."raidicons")
         icon:SetTexCoord(left,left+.25,top,top+.25)
     else
-        icon:Hide()
+        shown(icon,false)
         return
     end
     if v.nameOnly or c.plateLayout=="dragonflight" and not v.totemIcon then
         v.raidRelative,v.raidSize=nil,nil
-        icon:Show()
+        shown(icon,true)
         return
     end
     local relative=v.totemIcon and v.totem or v.health
@@ -382,7 +392,7 @@ local function marker(d,v,c)
         v.raidRelative,v.raidAnchor,v.raidX,v.raidY=relative,c.raidAnchor,c.raidX,c.raidY
         anchor(icon,c.raidAnchor,relative,c.raidAnchor,c.raidX,c.raidY)
     end
-    icon:Show()
+    shown(icon,true)
 end
 local function combo(d,v,c)
     local n=d.target and c.comboPoints and not v.totemIcon and GetComboPoints("target") or 0
@@ -437,10 +447,12 @@ local function styleBar(v,c)
     if v.edge~=edge or v.blizzard~=c.blizzardBorder then
         v.edge,v.blizzard=edge,c.blizzardBorder
         local f=v.outline
+        f.plateR=nil
         shown(f,edge>0)
         if edge>0 then P:BarOutline(f,v.health,edge,c.blizzardBorder) end
     end
     if v.material~=c.healthTexture then
+        v.health.plateR=nil
         v.material=c.healthTexture
         v.health:SetStatusBarTexture(settings:BarPath(v.material))
     end
@@ -449,9 +461,9 @@ local function styleBar(v,c)
         v.health:SetOrientation(v.vertical and "VERTICAL" or "HORIZONTAL")
     end
     local bg=c.backgroundColor
-    v.background:SetVertexColor(bg[1],bg[2],bg[3],c.backgroundColorAlpha)
+    tint(v.background,v.background.SetVertexColor,bg[1],bg[2],bg[3],c.backgroundColorAlpha)
     local glow=c.glowColor
-    v.glow:SetVertexColor(glow[1],glow[2],glow[3],c.glowColorAlpha)
+    tint(v.glow,v.glow.SetVertexColor,glow[1],glow[2],glow[3],c.glowColorAlpha)
 end
 -- The isolated sample uses the same reaction palette without querying a real unit.
 function P:PlateColors(kind,target,c,edge)
@@ -498,22 +510,22 @@ end
 local function paint(d,v,c)
     local combatEdge,fill=P:CombatColors(d,c)
     local base,edge,alpha=P:PlateColors(d.kind,d.target,c,combatEdge)
-    v.outline:SetBackdropBorderColor(edge[1],edge[2],edge[3],alpha)
+    tint(v.outline,v.outline.SetBackdropBorderColor,edge[1],edge[2],edge[3],alpha)
     local class=c.classColor and DFUI:GetClassColor(d.class)
     if fill then
-        v.health:SetStatusBarColor(unpack(fill))
+        tint(v.health,v.health.SetStatusBarColor,unpack(fill))
     elseif class and ((c.enemyClassColor and d.kind=="ENEMY_PLAYER") or
                       (c.friendlyClassColor and d.kind=="FRIENDLY_PLAYER")) then
-        v.health:SetStatusBarColor(class.r,class.g,class.b,1)
-    elseif base then v.health:SetStatusBarColor(unpack(base))
-    else v.health:SetStatusBarColor(d.health:GetStatusBarColor()) end
+        tint(v.health,v.health.SetStatusBarColor,class.r,class.g,class.b,1)
+    elseif base then tint(v.health,v.health.SetStatusBarColor,unpack(base))
+    else tint(v.health,v.health.SetStatusBarColor,d.health:GetStatusBarColor()) end
     local r,g,b=d.label:GetTextColor()
-    if d.target and c.plateLayout=="dragonflight" then v.name:SetTextColor(1, 1, 1)
-    elseif c.combatName and r>.9 and g<.2 and b<.2 then v.name:SetTextColor(unpack(DFUI.Typography.red))
+    if d.target and c.plateLayout=="dragonflight" then tint(v.name,v.name.SetTextColor,1, 1, 1)
+    elseif c.combatName and r>.9 and g<.2 and b<.2 then tint(v.name,v.name.SetTextColor,unpack(DFUI.Typography.red))
     elseif class and c.friendlyNameClass and d.kind=="FRIENDLY_PLAYER" then
-        v.name:SetTextColor(class.r,class.g,class.b)
-    elseif c.combatName then v.name:SetTextColor(r,g,b)
-    else v.name:SetTextColor(1, 1, 1) end
+        tint(v.name,v.name.SetTextColor,class.r,class.g,class.b)
+    elseif c.combatName then tint(v.name,v.name.SetTextColor,r,g,b)
+    else tint(v.name,v.name.SetTextColor,1, 1, 1) end
 end
 
 -- Dragonflight 10.1 CompactUnitFrame. Coordinates are relative to the top
@@ -802,7 +814,8 @@ function P:Render(d,c)
         v.outline:SetFrameLevel(level+2)
         v.markers:SetFrameLevel(level+3)
     end
-    v:SetAlpha((d.target or not UnitExists("target")) and 1 or c.inactiveAlpha)
+    local alpha=(d.target or not UnitExists("target")) and 1 or c.inactiveAlpha
+    if v:GetAlpha()~=alpha then v:SetAlpha(alpha) end
     local min,max=d.health:GetMinMaxValues()
     local hp=d.health:GetValue()
     identify(d,v)
@@ -847,7 +860,7 @@ function P:Render(d,c)
     attackMarker(d,v,c)
     input(d,v,c)
     trackAnimation(d,v)
-    v:Show()
+    shown(v,true)
 end
 function P:Animate(d,elapsed)
     local v=d.view
@@ -882,6 +895,8 @@ function P:Release(d,keepArt)
     releaseArt(d,v,keepArt)
     if p:GetWidth()==v.actualW then p:SetWidth(d.w) end
     if p:GetHeight()==v.actualH then p:SetHeight(d.h) end
+    v.name.plateR,v.level.plateR,v.health.plateR=nil,nil,nil
+    v.background.plateR,v.glow.plateR,v.outline.plateR=nil,nil,nil
     v.config,v.savedMouse,v.previous,v.hooked,v.look=nil,nil,nil,nil,nil
     v.pw,v.ph,v.scale,v.zoom,v.width=nil,nil,nil,0,nil
     v.classic,v.arrowRise,v.downSerial,v.compactLayout=nil,nil,nil,nil

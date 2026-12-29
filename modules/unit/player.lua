@@ -204,17 +204,15 @@ DFUI:NewMod("Player", 1, function()
         PlayerFrameTexture:SetTexture(self.texpath .. "UI-TargetingFrameDF.blp")
         -- 使用整幅 DF 纹理，仅翻转前景。原生 XML 的 232×100 裁片不适用。
         PlayerFrameTexture:SetTexCoord(1, 0, 0, 1)
-        PlayerFrameTexture:ClearAllPoints()
         PlayerFrameTexture:SetWidth(256)
         PlayerFrameTexture:SetHeight(128)
-        PlayerFrameTexture:SetPoint("TOPLEFT", PlayerFrame, "TOPLEFT", 0, 0)
+        DFUI:PlaceUnitRegion(self, PlayerFrameTexture, "TOPLEFT", PlayerFrame, "TOPLEFT", 0, 0)
         PlayerFrameTexture:SetDrawLayer("BACKGROUND")
         PlayerFrameBackground:SetTexture(self.texpath .. "UI-TargetingFrameDF-Background.blp")
         PlayerFrameBackground:SetTexCoord(0, 1, 0, 1)
-        PlayerFrameBackground:ClearAllPoints()
         PlayerFrameBackground:SetWidth(256)
         PlayerFrameBackground:SetHeight(128)
-        PlayerFrameBackground:SetPoint("TOPLEFT", PlayerFrame, "TOPLEFT", 0, 0)
+        DFUI:PlaceUnitRegion(self, PlayerFrameBackground, "TOPLEFT", PlayerFrame, "TOPLEFT", 0, 0)
         PlayerFrameBackground:SetDrawLayer("BACKGROUND")
         -- The stock ring has a translucent notch where the mana bar meets the portrait.
         -- Back only that corner, below the portrait. Other borders have a closed rim.
@@ -234,8 +232,7 @@ DFUI:NewMod("Player", 1, function()
 
     function Setup:NameText()
         local cfg = self.texts.config
-        PlayerFrame.name:ClearAllPoints()
-        PlayerFrame.name:SetPoint("LEFT", PlayerFrame, "LEFT", 80, 25)
+        DFUI:PlaceUnitRegion(self, PlayerFrame.name, "LEFT", PlayerFrame, "LEFT", 80, 25)
         PlayerFrame.name:SetFont(cfg.font, cfg.nameFontSize, "")
         DFUI.Typography.Shadow(PlayerFrame.name)
         PlayerFrame.name:SetTextColor(unpack(DFUI.Typography.gold))
@@ -243,8 +240,7 @@ DFUI:NewMod("Player", 1, function()
 
     function Setup:LevelText()
         local cfg = self.texts.config
-        PlayerLevelText:ClearAllPoints()
-        PlayerLevelText:SetPoint("RIGHT", PlayerFrame, "RIGHT", -14, 25)
+        DFUI:PlaceUnitRegion(self, PlayerLevelText, "RIGHT", PlayerFrame, "RIGHT", -14, 25)
         DFUI.Typography.Level(PlayerLevelText, cfg.font, cfg.levelFontSize)
         PlayerLevelText:SetTextColor(unpack(DFUI.Typography.gold))
     end

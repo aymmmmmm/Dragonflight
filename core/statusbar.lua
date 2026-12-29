@@ -108,20 +108,30 @@ local function rememberRegion(undo,region)
     if region.IsShown then record(region:IsShown() and region.Show or region.Hide) end
     for _,key in ipairs({"Scale","Width","Height","Alpha","TexCoord","VertexColor","DrawLayer",
         "Texture","Font","TextColor","ShadowOffset","ShadowColor","JustifyH"}) do save(key) end
-    local n=region.GetNumPoints and region:GetNumPoints()
-    if type(n)=="number" and n>0 and region.GetPoint then
-        for i=n,1,-1 do record(region.SetPoint,region:GetPoint(i)) end
-        record(region.ClearAllPoints)
-    end
+end
+
+-- 等血条和回调全部就绪后再替换原生定位。失败时保留整条锚点链，
+-- 不在登录阶段读取 GetPoint 或访问它返回的原生相对对象。
+local function place(region,...)
+    region:ClearAllPoints()
+    region:SetPoint(unpack(arg))
+end
+function DFUI:PlaceUnitRegion(setup,region,...)
+    if setup.pendingPoints then setup.pendingPoints[region]=arg
+    else place(region,unpack(arg)) end
 end
 
 function DFUI:InitUnitBars(mod,setup,callbacks,driver,...)
     local undo={}
     for i=1,arg.n do pcall(rememberRegion,undo,arg[i]) end
+    local points={}
+    setup.pendingPoints=points
     local ok,err=pcall(function()
         setup:Run()
         self:NewCallbacks(mod,callbacks)
+        for region,point in pairs(points) do place(region,unpack(point)) end
     end)
+    setup.pendingPoints=nil
     if ok then return true end
     -- None of these controls are shared with the stock unit frame.
     local function stop(f)

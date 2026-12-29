@@ -46,7 +46,7 @@ DFUI:NewMod("Gui-assist", 3, function()
     local function AddCheckboxRow(catPanel, innerY, key, label)
         local cb = DFUI.tools.CreateIndiCheckbox(catPanel, nil, label)
         checks[key] = cb
-        cb:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -innerY)
+        DFUI.gui.SettingsSkin.AnchorControl(cb,catPanel,"TOPLEFT",PANEL_INSET,-innerY)
         cb:SetChecked(DFUI:GetTempDB("Assist", key))
         cb:SetScript("OnClick", function()
             local work=DFUI.gui.Base.workspace
@@ -153,7 +153,7 @@ DFUI:NewMod("Gui-assist", 3, function()
         local master = DFUI.tools.CreateIndiCheckbox(panel, nil, L["masterOn"])
         checks.masterOn = master
         index:Bind("Assist","masterOn",master,yPos)
-        master:SetPoint("TOPLEFT", panel, "TOPLEFT", 60, -yPos)
+        DFUI.gui.SettingsSkin.AnchorControl(master,panel,"TOPLEFT",60,-yPos)
         master:SetChecked(DFUI:GetTempDB("Assist", "masterOn") ~= false)
         master:SetScript("OnClick", function()
             local work=DFUI.gui.Base.workspace
@@ -210,7 +210,7 @@ DFUI:NewMod("Gui-assist", 3, function()
                         sb.choiceLabel=function(name) return index:DisplayValue("Assist","targetArrowStyle",name) or name end
                         styleButton = sb
                         index:Bind("Assist","targetArrowStyle",sb,yPos+iy)
-                        sb:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -PANEL_INSET, -iy)
+                        DFUI.gui.SettingsSkin.AnchorControl(sb,catPanel,"TOPRIGHT",-PANEL_INSET,-iy)
                     end
 
                     -- autoRoll 行右侧：每个品质一个模式菜单（放弃/需求/贪婪/手动）
@@ -230,7 +230,7 @@ DFUI:NewMod("Gui-assist", 3, function()
                             qb.choiceLabel=function(choice) return rollModeName(tonumber(choice)) end
                             rollButtons[spec.key] = qb
                             index:Bind("Assist",spec.key,qb,yPos+buttonY)
-                            qb:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -PANEL_INSET - fromRight * (BW + BG), -buttonY)
+                            DFUI.gui.SettingsSkin.AnchorControl(qb,catPanel,"TOPRIGHT",-PANEL_INSET - fromRight * (BW + BG),-buttonY)
                         end
                     end
 
@@ -249,11 +249,11 @@ DFUI:NewMod("Gui-assist", 3, function()
                             w:ClearAllPoints()
                             if r.k=="targetArrowStyle" then
                                 r.cardOffset=narrow and y or checks.uiTargetArrow.assistTop
-                                w:SetPoint("TOPRIGHT",catPanel,"TOPRIGHT",-PANEL_INSET,-r.cardOffset)
+                                DFUI.gui.SettingsSkin.AnchorControl(w,catPanel,"TOPRIGHT",-PANEL_INSET,-r.cardOffset)
                                 if narrow then y=y+36 end
                             else
                                 r.cardOffset,w.assistTop=y,y
-                                w:SetPoint("TOPLEFT",catPanel,"TOPLEFT",PANEL_INSET,-y)
+                                DFUI.gui.SettingsSkin.AnchorControl(w,catPanel,"TOPLEFT",PANEL_INSET,-y)
                                 y=y+index:CheckLayout(r,width)
                             end
                         end

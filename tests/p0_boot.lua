@@ -32,6 +32,8 @@ function geterrorhandler() return report end
 function seterrorhandler(fn) end -- keep the recording error handler
 local createWidget=assert(loadstring(part("ui_settings","local rawCreate,","local function run(name)").."\nreturn makeWidget"))()
 function CreateFrame(kind,name,parent,template)
+    if template=="UIPanelButtonTemplate" and not name and event=="PLAYER_LOGIN"
+        and DFUI and getfenv(2)==DFUI.env then report("anonymous login panel template") end
     if auraFault and key=="button" and name=="DFUI_BuffBar_Weapons1" then error("injected "..key) end
     if auraFault and key=="container" and name=="DFUI_PetAuras" then error("injected "..key) end
     local f=createWidget(kind,name,parent)
@@ -305,7 +307,9 @@ if fault then
     local texture=_G[fault.."FrameTexture"]
     texture:SetWidth(232) texture:SetHeight(100)
     texture:SetPoint("CENTER",UIParent,"CENTER",30,36)
+    -- The original anchor must remain intact through allocation and callbacks.
     function texture:GetNumPoints() return 1 end
+    function texture:GetPoint() report("unexpected native anchor read") end
     texture:SetTexture("native border")
     _G[fault.."Frame"]:SetScale(.96)
     oldShow=_G[fault.."FrameHealthBar"].Show

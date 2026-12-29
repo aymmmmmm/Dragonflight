@@ -1,3 +1,160 @@
+-- A roster notification can precede the matching unit data. No second
+-- notification, health event or normal five-cell polling pass is guaranteed.
+local function recovery(sw,log,emit,tick,units,verify)
+    if not GetTalentTabInfo then function GetTalentTabInfo() return nil end end
+    local R=DFUI.Raid
+    local info,exists=GetRaidRosterInfo,UnitExists
+    local token="raid12"
+    local member=units[token]
+    local function roster() emit("RAID_ROSTER_UPDATE") tick(.016) end
+    local function count()
+        local n=0
+        for i=1,40 do if R:Valid(R.units["raid"..i]) then n=n+1 end end
+        return n
+    end
+    for _,mode in ipairs({"missing","stale","both","empty"}) do
+        function GetRaidRosterInfo(i)
+            if mode=="empty" or i==12 or (mode=="both" and i==19) then
+                if mode=="stale" then return "Old",0,3 end
+                return nil
+            end
+            return info(i)
+        end
+        roster()
+        verify(not R.units[token],"bound incomplete roster "..mode)
+        GetRaidRosterInfo=info
+        tick(.016)
+        verify(count()==40 and R.units[token].hp.val==member.hp,"unrecovered slot "..mode)
+    end
+    local reads,layouts=0,0
+    local layout=R.Layout
+    function R:Layout(...) layouts=layouts+1 return layout(self,unpack(arg)) end
+    function GetRaidRosterInfo(i)
+        if i==12 then reads=reads+1 return nil end
+        return info(i)
+    end
+    roster()
+    reads=0
+    for i=1,30 do tick(.016) end
+    verify(layouts==1 and reads>0 and reads<=5,"persistent hole is rebuilding or scanning every frame")
+    GetRaidRosterInfo=info
+    tick(.25)
+    verify(count()==40 and layouts==2,"delayed roster recovery")
+    R.Layout=layout
+    if sw then
+        local cell=R.units[token]
+        local oldHP=member.hp
+        local function gap(event,alias)
+            function UnitExists(u)
+                if u==token then return true end
+                return exists(u)
+            end
+            emit(event,alias or token)
+            verify(not R:Valid(cell),"missing GUID accepted")
+            UnitExists=exists
+        end
+        for _,dt in ipairs({.016,.033,.067,.100,.167,.250}) do
+            member.hp=900
+            emit("UNIT_HEALTH",token)
+            member.hp=120
+            gap("UNIT_HEALTH")
+            verify(cell.hp.val==900,"unverified health")
+            tick(dt)
+            verify(cell.hp.val==120,"late GUID health "..dt)
+        end
+        -- A simultaneous roster notice must not downgrade a GUID-bound cell.
+        function UnitExists(u)
+            if u==token then return true end
+            return exists(u)
+        end
+        member.hp=310
+        emit("UNIT_HEALTH",token)
+        roster()
+        verify(not R:Valid(cell),"roster accepted a missing GUID")
+        UnitExists=exists
+        tick(.016)
+        verify(R:Valid(cell) and cell.hp.val==310,"lost roster + health recovery")
+        member.dead=true
+        gap("UNIT_FLAGS")
+        tick(.016)
+        verify(cell.hp.val==0 and cell.status=="死亡","late GUID death")
+        member.dead=nil
+        member.hp=390
+        gap("UNIT_HEALTH",member.id)
+        tick(.016)
+        verify(cell.hp.val==390 and not cell.status,"late GUID revival through alias")
+        member.hp=100
+        gap("UNIT_HEALTH")
+        member.hp=720
+        emit("UNIT_HEALTH",token)
+        verify(cell.hp.val==720,"retry delayed newer event")
+        tick(.016)
+        verify(cell.hp.val==720,"stale retry replaced newer event")
+        gap("UNIT_FLAGS")
+        units[token]={name=member.name,id="0x000000000000AAAA",hp=73}
+        tick(.016)
+        verify(not R:Valid(cell) and cell.hp.val~=73,"retry painted a replacement")
+        roster()
+        verify(R:Valid(R.units[token]) and R.units[token].hp.val==73,"real rebind blocked")
+        -- The replacement itself can arrive with a temporarily missing ID.
+        units[token],member.hp=member,oldHP
+        function UnitExists(u)
+            if u==token then return true end
+            return exists(u)
+        end
+        roster()
+        verify(not R:Valid(R.units[token]),"unverified replacement accepted")
+        UnitExists=exists
+        tick(.016) tick(.016)
+        verify(R:Valid(R.units[token]) and R.units[token].hp.val==oldHP,"confirmed replacement never rebound")
+    end
+    log("Recovery","roster and unit identity",sw and "enhanced" or "stock")
+end
+
+-- An unreadable debuff must not keep other members in their old state.
+local function auraRecovery(log,emit,tick,units,verify)
+    local R=DFUI.Raid
+    local old,report,draw=UnitDebuff,DFUI.ReportError,R.Auras
+    local errors,calls,seen=0,0,{}
+    local bad="raid12"
+    DFUI.ReportError=function(self,context,err)
+        if context=="Raid/Auras "..bad and string.find(tostring(err),"injected debuff",1,true) then
+            errors=errors+1
+        else report(self,context,err) end
+    end
+    function R:Auras(cell)
+        draw(self,cell)
+        seen[cell.unit]=true
+    end
+    function UnitDebuff(unit,i)
+        if unit==bad then calls=calls+1 error("injected debuff") end
+        return old(unit,i)
+    end
+    for i=1,40 do emit("UNIT_AURA","raid"..i) end
+    tick(.016)
+    local cell=R.units[bad]
+    for i=1,40 do
+        local u="raid"..i
+        verify((seen[u] or false)==(u~=bad),"debuff error blocked "..u)
+    end
+    verify(R.dirty[cell] and calls==1 and errors==1,"lost debuff retry")
+    tick(.016)
+    verify(calls==2,"first retry delayed")
+    local hp=units[bad].hp
+    units[bad].hp=89
+    emit("UNIT_HEALTH",bad)
+    verify(cell.hp.val==89,"debuff error delayed health")
+    units[bad].hp=hp
+    emit("UNIT_HEALTH",bad)
+    for i=1,20 do emit("UNIT_AURA",bad) tick(.016) end
+    verify(calls<=5 and errors==1,"unbounded debuff errors")
+    UnitDebuff=old
+    tick(.12)
+    verify(seen[bad] and not R.dirty[cell] and not cell.auraRetry,"debuff retry stuck")
+    R.Auras,DFUI.ReportError=draw,report
+    log("PASS: independent raid aura recovery",calls,errors)
+end
+
 -- Count actual client API reads and draws. The simulated clock stays fixed
 -- within each burst. Wall time in this harness is not a frame rate.
 return function(sw,log,emit,tick,units,hero,select,verify)
@@ -248,5 +405,7 @@ return function(sw,log,emit,tick,units,hero,select,verify)
         end
         DFUI.PaintStatusBarPulse=paint
     end
+    recovery(sw,log,emit,tick,units,verify)
+    auraRecovery(log,emit,tick,units,verify)
     log("PASS: combat response counters",sw and "enhanced" or "stock")
 end

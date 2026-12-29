@@ -582,15 +582,13 @@ end
 local function mount(row,w)
     local old={home=w.dfHome,parent=w:GetParent(),width=w:GetWidth(),height=w:GetHeight()}
     if W.v2 then
-        if not old.home and w:GetNumPoints()==1 then
-            local ok,point,owner,relative,x,y=pcall(w.GetPoint,w,1)
-            if ok and point then old.home={point,owner,relative,x,y} end
-        end
+        -- 已由 AnchorControl 记录归还位置。未知来源的已定位控件留在原处。
+        if not old.home and w:GetNumPoints()>0 then return end
         if not w:IsShown() and not w.dfChip then old.hidden=true w:Show() end
     end
     -- Card sliders use the skinned 23-unit gap. Raid sliders retain the
     -- original one-unit gap from CreateSlider/CreateColour.
-    if w.valueText then old.valueOffset=w.dfHome and w.dfHome[1]=="TOPLEFT" and 23 or 1 end
+    if w.valueText then old.valueOffset=w.dfValueOffset or 1 end
     if w.label then old.label=w.label:IsShown() w.label:Hide() end
     if w.SetHitRectInsets then
         if w.GetHitRectInsets then old.hit={w:GetHitRectInsets()} end

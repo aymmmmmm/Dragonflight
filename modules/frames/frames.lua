@@ -3348,6 +3348,20 @@ function E:Key(key)
         self:Change(self.selected.x+d*dir[1],self.selected.y+d*dir[2])
     end
 end
+-- 编辑器撤销必须保留完整的多点关系。只在进入编辑时读取已纳入的框体。
+local function readAnchors(f)
+    local n=f:GetNumPoints()
+    if not bounded(n,1,9) or n~=math.floor(n) then return end
+    local points={}
+    for i=1,n do
+        local point,owner,relative,x,y=f:GetPoint(i)
+        if type(point)~="string" or point=="" or owner==f
+            or relative and type(relative)~="string"
+            or x and not bounded(x,-32768,32768) or y and not bounded(y,-32768,32768) then return end
+        points[i]={point,owner,relative,x,y}
+    end
+    return points
+end
 function E:Add(f,label,meter)
     -- The meter pools anonymous frames. Slot IDs are only used inside the editor.
     local name=meter and "DFUI_MeterWindow"..meter.id or f:GetName()
@@ -3359,7 +3373,7 @@ function E:Add(f,label,meter)
         if f~=ChatFrame1 or name~="ChatFrame1" then return end
         a.chat=DFUI.ChatDock:HUDMetrics()
         if not a.chat then return end
-    elseif not f.GetNumPoints or f:GetNumPoints()<1 then return end
+    elseif not f.GetNumPoints or not f.GetPoint then return end
     if meter then
         a.meterConfig=meter.cfg
         a.meterX,a.meterY=meter.cfg.x,meter.cfg.y
@@ -3373,7 +3387,9 @@ function E:Add(f,label,meter)
         a.x,a.y,a.w,a.h=0,0,1,1
     end
     if not a.chat then
-        for i=1,f:GetNumPoints() do table.insert(a.anchors,{f:GetPoint(i)}) end
+        local ok,points=pcall(readAnchors,f)
+        if not ok or not points then return end
+        a.anchors=points
     end
     local spec=scales[name]
     if spec and DFUI.defaults[spec[1]] then

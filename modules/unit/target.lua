@@ -183,15 +183,13 @@ DFUI:NewMod("Target", 1, function()
 
     function Setup:FrameTextures()
         self:Border("UI-TargetingFrameDF1.blp")
-        TargetFrameTexture:ClearAllPoints()
         TargetFrameTexture:SetWidth(256)
         TargetFrameTexture:SetHeight(128)
-        TargetFrameTexture:SetPoint("TOPRIGHT", TargetFrame, "TOPRIGHT", 0, 0)
+        DFUI:PlaceUnitRegion(self, TargetFrameTexture, "TOPRIGHT", TargetFrame, "TOPRIGHT", 0, 0)
         TargetFrameTexture:SetDrawLayer("BACKGROUND")
-        TargetFrameBackground:ClearAllPoints()
         TargetFrameBackground:SetWidth(256)
         TargetFrameBackground:SetHeight(128)
-        TargetFrameBackground:SetPoint("TOPRIGHT", TargetFrame, "TOPRIGHT", 0, 0)
+        DFUI:PlaceUnitRegion(self, TargetFrameBackground, "TOPRIGHT", TargetFrame, "TOPRIGHT", 0, 0)
         TargetFrameBackground:SetTexture(self.texpath .. "UI-TargetingFrameDF1-Background.blp")
         TargetFrameBackground:SetTexCoord(0, 1, 0, 1)
         TargetFrameBackground:SetDrawLayer("BACKGROUND")
@@ -199,16 +197,14 @@ DFUI:NewMod("Target", 1, function()
 
     function Setup:Portrait()
         -- 标准及精英边框的内孔中心约为 (185,44)。
-        TargetFrame.portrait:ClearAllPoints()
-        TargetFrame.portrait:SetPoint("CENTER", TargetFrame, "TOPRIGHT", -71, -44)
+        DFUI:PlaceUnitRegion(self, TargetFrame.portrait, "CENTER", TargetFrame, "TOPRIGHT", -71, -44)
         TargetFrame.portrait:SetHeight(62)
         TargetFrame.portrait:SetWidth(62)
     end
 
     function Setup:NameText()
         local cfg = self.texts.config
-        TargetFrame.name:ClearAllPoints()
-        TargetFrame.name:SetPoint("CENTER", TargetFrame, "CENTER", -40, 25)
+        DFUI:PlaceUnitRegion(self, TargetFrame.name, "CENTER", TargetFrame, "CENTER", -40, 25)
         TargetFrame.name:SetJustifyH("RIGHT")
         TargetFrame.name:SetFont(cfg.font, cfg.nameFontSize, "")
         DFUI.Typography.Shadow(TargetFrame.name)
@@ -217,8 +213,7 @@ DFUI:NewMod("Target", 1, function()
 
     function Setup:LevelText()
         local cfg = self.texts.config
-        TargetLevelText:ClearAllPoints()
-        TargetLevelText:SetPoint("CENTER", TargetFrame, "CENTER", -102, 25)
+        DFUI:PlaceUnitRegion(self, TargetLevelText, "CENTER", TargetFrame, "CENTER", -102, 25)
         DFUI.Typography.Level(TargetLevelText, cfg.font, cfg.levelFontSize)
         TargetLevelText:SetTextColor(unpack(DFUI.Typography.gold))
     end

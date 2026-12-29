@@ -616,7 +616,8 @@ function skin.PlaceControl(panel,w,kind,column,y,rowHeight)
         w:SetWidth(math.min(212,space-(kind=="colour" and 78 or 94)))
         skin.AnchorControl(w,panel,"TOPLEFT",column+18,-y-3)
         w.valueText:ClearAllPoints()
-        w.valueText:SetPoint("LEFT",w,"RIGHT",23,0)
+        w.dfValueOffset=23
+        w.valueText:SetPoint("LEFT",w,"RIGHT",w.dfValueOffset,0)
     end
     if w.dfSteps then rowHighlight(panel,w,y,height) end
     skin.UpdateSteps(w)

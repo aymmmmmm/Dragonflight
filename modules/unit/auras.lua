@@ -1516,8 +1516,9 @@ local function buildAuras(roots)
             end
         end
 
+        local rows=libdebuff:Snapshot(data.unit,DFUI_Libs.libunitscan:Guid(data.unit))
         for i = 1, 16 do
-            local texture, stacks, debuffType, debuffName, observed, _, ambiguous = libdebuff:Slot(data.unit,i)
+            local texture, stacks, debuffType, debuffName, observed, _, ambiguous = libdebuff:Slot(data.unit,i,rows)
             local btn=data.debuffs[i]
             if texture then
                 -- The same slot and texture may represent a different effect.
@@ -2067,8 +2068,8 @@ local function buildAuras(roots)
             for idx = 1, 4 do
                 stock.hide(idx)
                 for i = 1, 16 do
-                    if partyData[idx].buffs[i] then partyData[idx].buffs[i]:Hide() end
-                    if partyData[idx].debuffs[i] then partyData[idx].debuffs[i]:Hide() end
+                    if partyData[idx].buffs[i] and partyData[idx].buffs[i]:IsShown() then partyData[idx].buffs[i]:Hide() end
+                    if partyData[idx].debuffs[i] and partyData[idx].debuffs[i]:IsShown() then partyData[idx].debuffs[i]:Hide() end
                 end
             end
             HideBlizzardPartyAuras()
@@ -2127,7 +2128,7 @@ local function buildAuras(roots)
                 UpdateBuffs(partyData[idx], partyAnchors[idx], "TOPLEFT", "TOPLEFT", 0, 0, growRight, showBuffTimer, sz, sp, pr, tStyle, tSize)
             else
                 for i = 1, 16 do
-                    if partyData[idx].buffs[i] then partyData[idx].buffs[i]:Hide() end
+                    if partyData[idx].buffs[i] and partyData[idx].buffs[i]:IsShown() then partyData[idx].buffs[i]:Hide() end
                 end
             end
 
@@ -2137,7 +2138,7 @@ local function buildAuras(roots)
                 UpdateDebuffs(partyData[idx], partyAnchors[idx], "TOPLEFT", "TOPLEFT", 0, -DebuffOffset(buffRows, sz, sp), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
             else
                 for i = 1, 16 do
-                    if partyData[idx].debuffs[i] then partyData[idx].debuffs[i]:Hide() end
+                    if partyData[idx].debuffs[i] and partyData[idx].debuffs[i]:IsShown() then partyData[idx].debuffs[i]:Hide() end
                 end
             end
         end

@@ -640,6 +640,14 @@ if arg[2]=="pool" then
     frame:GetScript("OnUpdate")()
     frame:GetScript("OnUpdate")()
     assert(not next(L.animations))
+    -- Stable overlays: no repeated show/hide calls, including an absent raid mark.
+    local oldShow,oldHide=view.Show,view.Hide
+    local changes=0
+    function view:Show() changes=changes+1 oldShow(self) end
+    function view:Hide() changes=changes+1 oldHide(self) end
+    for i=1,10 do L:Refresh() end
+    assert(changes==0,"repeated visibility changes on stable nameplate")
+    view.Show,view.Hide=oldShow,oldHide
     local animate,calls=L.Animate,0
     function L:Animate(plate,dt)
         calls=calls+1

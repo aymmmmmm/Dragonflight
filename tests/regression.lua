@@ -47,6 +47,18 @@ do
     assert(table.concat(trace,",")=="a,b,gc,c,bad,gc,auto,d,gc,e,gc")
     assert(errors==1 and not boot.performance.bad and not boot.performance.off)
     assert(boot.performance.auto.memory==0 and boot.performance.d.memory==8192 and boot.performance.e.memory==12)
+    -- A full scan reclaiming only 700 KiB on a large heap should not
+    -- trigger another scan after just 8 MiB. Keep the final collection.
+    heap,trace,boot.modules=64000,{},{}
+    add("largeA",1,8192)
+    add("largeB",2,8192)
+    add("largeC",3,8192)
+    add("largeD",4,1)
+    setfenv(run,env)
+    ok,err=pcall(run,boot)
+    setfenv(run,original)
+    assert(ok,err)
+    assert(table.concat(trace,",")=="largeA,gc,largeB,largeC,gc,largeD,gc")
     log("PASS: startup GC threshold, refreshed baseline, automatic collection, module failures and final cleanup")
 end
 local N,db=DFUI.Tweaks,DFUI.tempDB

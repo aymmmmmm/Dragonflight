@@ -335,7 +335,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
     -- Create a checkbox row inside a category panel, returns checkbox and inner yOffset consumed
     local function AddCheckboxRow(catPanel, innerY, key, label, desc, onClick)
         local cb = T.CreateIndiCheckbox(catPanel,nil,options[key] and options[key].title or label)
-        cb:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -innerY)
+        DFUI.gui.SettingsSkin.AnchorControl(cb,catPanel,"TOPLEFT",PANEL_INSET,-innerY)
         cb:SetChecked(DFUI:GetTempDB("SuperWoW", key))
 
         if onClick then
@@ -357,7 +357,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         -- label space above slider
         local labelGap = math.max(18,SS(DFUI.Typography.style.body.size)+3)
         local slider = DFUI.tools.CreateIndiSlider(catPanel, nil, label, minVal, maxVal, step)
-        slider:SetPoint("TOPLEFT", catPanel, "TOPLEFT", PANEL_INSET, -(innerY + labelGap))
+        DFUI.gui.SettingsSkin.AnchorControl(slider,catPanel,"TOPLEFT",PANEL_INSET,-(innerY + labelGap))
         slider:SetValue(DFUI:GetTempDB("SuperWoW", key) or minVal)
         slider.updateValueText()
 
