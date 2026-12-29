@@ -69,7 +69,13 @@ for _,fill in ipairs({base.titleFill,base.leftTex}) do
     local c=assert(fill.rgb)
     assert(c[1]==32/255 and c[2]==29/255 and c[3]==30/255 and c[4]==.86)
 end
-if DFUI_TEST_V2_FIXTURE then return base,W,S,A,P,frames,run,fire end
+if DFUI_TEST_V2_FIXTURE then
+    local function viewport(w,h,s)
+        sw,sh,uiScale=w,h,s
+        W:Clamp(4,4)
+    end
+    return base,W,S,A,P,frames,run,fire,viewport
+end
 click(W.dashboard.links[1])
 local scaleRow=assert(W.rows["Player.frameScale"])
 local scaleEntry=S.entries[scaleRow.id]

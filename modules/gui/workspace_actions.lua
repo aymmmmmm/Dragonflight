@@ -254,7 +254,7 @@ function W:Changed(r,before,after)
     local simple=self.v2 and DFUI_CUR_PROFILE.__simple
     local search=self.searching
     if (search and not simple) or (not search and self.current.tab) then return end
-    local home=simple and not search and self.current.name=="概览"
+    local home=self.v2 and not search and self.current.name=="概览"
     if home or requires(r) or type(after)=="boolean" or (search and type(after)=="string")
         or r.id=="GUI-Dragonflight.globalFont" or r.id=="Colors.colorScheme" or r.id=="Bars.mainBarGrid"
         or r.id=="SuperWoW.selectionCircleStyle" or r.id=="Nameplates.renderMode" then

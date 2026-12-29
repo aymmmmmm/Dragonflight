@@ -253,6 +253,10 @@ local function arrow(spec)
     local id,switch="Assist.targetArrowStyle","Assist.uiTargetArrow"
     local initial=read(spec)
     local row=W.rows[switch]
+    local original=S.entries[switch].widget
+    local parent=original:GetParent()
+    local box=row.input
+    assert(box==S.entries[switch].workspaceControl and box~=original and box:GetParent()==row)
     local b=S.entries[id].widget
     local page=W.routes[id].object.name
     assert(W.pairs[switch]==id and row.partner==b and b:GetParent()==row and b.relative==row.input)
@@ -266,6 +270,7 @@ local function arrow(spec)
         operate(spec,expected,function()
             row.input:SetChecked(on)
             click(row.input)
+            assert((not not original:GetChecked())==on and original:GetParent()==parent)
             assert((not b.dfChoiceDisabled)==on)
         end)
         assert(row.partner==b and (not b.disabled)==on and b.selectedValue==expected[id])
@@ -293,7 +298,8 @@ local function arrow(spec)
     DFUI_CUR_PROFILE.__simple=nil
     W:Open(page)
     assert(W.rows[id].input==b and b:GetParent()==W.rows[id] and not b.disabled and not row.partner)
-    assert(row.input==S.entries[switch].widget and row.label:GetText()==S:Title(S.entries[switch]))
+    assert(row.input==box and box:IsShown() and box:GetParent()==row and original:GetParent()==parent)
+    assert(row.label:GetText()==S:Title(S.entries[switch]))
     DFUI_CUR_PROFILE.__simple=true
     W:Open(page)
     assert(row.partner==b and b.disabled)

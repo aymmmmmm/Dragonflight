@@ -20,12 +20,16 @@ local function createDialog(grid)
     local work=DFUI.gui.Base and DFUI.gui.Base.workspace
     local perPage=work and 8 or 10
     local skin=work and work.v2 and not grid and DFUI.gui.SettingsSkin
-    local f=CreateFrame("Frame",grid and "DFUIGridMigrationDialog" or "DFUIMigrationDialog",UIParent)
+    local embedded=work and not grid
+    local f=embedded and work:CreateSheet("DFUIMigrationDialog")
+        or CreateFrame("Frame",grid and "DFUIGridMigrationDialog" or "DFUIMigrationDialog",UIParent)
     f:SetWidth(730)
-    if UIParent:GetWidth()>100 and UIParent:GetWidth()<760 then f:SetScale(UIParent:GetWidth()/760) end
     f:SetHeight(468)
-    f:SetPoint("CENTER",UIParent,"CENTER",0,0)
-    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    if not embedded then
+        if UIParent:GetWidth()>100 and UIParent:GetWidth()<760 then f:SetScale(UIParent:GetWidth()/760) end
+        f:SetPoint("CENTER",UIParent,"CENTER",0,0)
+        f:SetFrameStrata("FULLSCREEN_DIALOG")
+    end
     f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8x8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=14})
     f:SetBackdropColor(.045,.055,.075,1)
     if skin then

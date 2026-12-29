@@ -745,14 +745,17 @@ DFUI:NewMod("Gui-prof", 4, function()
     local function CreateShareDialog()
         if Setup.ui.shareDialog then return end
 
-        local dialog = CreateFrame("Frame", "DFUI_ShareDialog", UIParent)
+        local dialog = Base.workspace and Base.workspace:CreateSheet("DFUI_ShareDialog")
+            or CreateFrame("Frame", "DFUI_ShareDialog", UIParent)
         dialog:SetWidth(520)
         dialog:SetHeight(390)
         dialog:SetClampedToScreen(true)
         table.insert(UISpecialFrames, dialog:GetName())
-        dialog:SetPoint("CENTER", UIParent, "CENTER", 0, 50)
-        dialog:SetFrameStrata("DIALOG")
-        dialog:SetFrameLevel(200)
+        if not Base.workspace then
+            dialog:SetPoint("CENTER", UIParent, "CENTER", 0, 50)
+            dialog:SetFrameStrata("DIALOG")
+            dialog:SetFrameLevel(200)
+        end
         dialog:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8X8",
             edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -803,7 +806,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         inputBG:SetScript("OnMouseDown", function() dialog.editBox:SetFocus() end)
         dialog.inputBG = inputBG
 
-        local scrollFrame = CreateFrame("ScrollFrame", "DFUI_ShareScrollFrame", dialog, "UIPanelScrollFrameTemplate")
+        local scrollFrame = CreateFrame("ScrollFrame", "DFUI_ShareScrollFrame", inputBG, "UIPanelScrollFrameTemplate")
         scrollFrame:SetPoint("TOPLEFT", inputBG, "TOPLEFT", 8, -8)
         scrollFrame:SetPoint("BOTTOMRIGHT", inputBG, "BOTTOMRIGHT", -28, 8)
         scrollFrame:SetFrameLevel(inputBG:GetFrameLevel() + 1)
@@ -827,7 +830,34 @@ DFUI:NewMod("Gui-prof", 4, function()
             inputBG:SetBackdropBorderColor(0.5, 0.5, 0.5, 1)
         end)
         scrollFrame:SetScrollChild(editBox)
-        dialog.editBox = editBox
+        -- A long, selected multiline string can paint outside the scroll
+        -- viewport on 1.12. Export is one copyable line. Keep the multiline
+        -- import field and its scroll child attached for their entire life.
+        local copyBox=CreateFrame("EditBox",nil,inputBG)
+        copyBox:SetPoint("TOPLEFT",inputBG,"TOPLEFT",8,-6)
+        copyBox:SetPoint("BOTTOMRIGHT",inputBG,"BOTTOMRIGHT",-8,6)
+        copyBox:SetMultiLine(false)
+        copyBox:SetAutoFocus(false)
+        copyBox:SetMaxLetters(0)
+        DFUI.tools.StyleText(copyBox,"input")
+        copyBox:SetScript("OnEscapePressed",closeShare)
+        copyBox:SetScript("OnEditFocusGained",editBox:GetScript("OnEditFocusGained"))
+        copyBox:SetScript("OnEditFocusLost",editBox:GetScript("OnEditFocusLost"))
+        function dialog:Input(exporting)
+            self:SetHeight(exporting and 192 or 390)
+            self.editBox=exporting and copyBox or editBox
+            if exporting then
+                scrollFrame:Hide()
+                resizeInput(84)
+                copyBox:Show()
+            else
+                copyBox:Hide()
+                resizeInput(100)
+                scrollFrame:Show()
+                scrollFrame:SetVerticalScroll(0)
+            end
+        end
+        dialog:Input(false)
 
         local status = DFUI.tools.CreateText(dialog, "note")
         status:SetPoint("BOTTOM", dialog, "BOTTOM", 0, 46)
@@ -861,7 +891,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         local function resetPreview()
             dialog.preview, dialog.page = nil, nil
             actions:Hide()
-            resizeInput(100)
+            resizeInput(dialog.editBox==copyBox and 84 or 100)
             status:SetText("")
             submit.text:SetText(DFUI.L("预览导入"))
             undo.text:SetText(DFUI.L("恢复备份"))
@@ -871,7 +901,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         dialog.resetPreview = resetPreview
         dialog.resetSheet=resetPreview
         dialog:SetScript("OnHide", function()
-            editBox:ClearFocus()
+            dialog.editBox:ClearFocus()
             if not Base.workspace or Base.workspace.sheet~=dialog then resetPreview() end
         end)
         editBox:SetScript("OnTextChanged", function()
@@ -949,18 +979,20 @@ DFUI:NewMod("Gui-prof", 4, function()
         end
 
         dialog.resetPreview()
+        dialog:Input(true)
         dialog.title:SetText(DFUI.L("导出配置").." · " .. curProf)
         dialog.hint:SetText(DFUI.L("按 Ctrl+A 全选，按 Ctrl+C 复制，再粘贴到其他角色的导入框。"))
+        T.FitCaption(dialog.hint,490,T.GUIFont(),math.max(11,T.ScaledSize(12)),"")
         dialog.importBtn:Hide()
         dialog.modeBtn:Hide()
         dialog.syncBtn:Hide()
         dialog.undoBtn:Hide()
         dialog.status:SetTextColor(.4, 1, .4)
         dialog.status:SetText(string.len(exported).." "..L("字符"))
-        dialog.editBox:SetText(exported)
         if Base.workspace then Base.workspace:ShowSheet(dialog) else dialog:Show() end
+        dialog.editBox:SetText(exported)
         dialog.editBox:SetFocus()
-        dialog.editBox:HighlightText(0, string.len(exported))
+        dialog.editBox:HighlightText()
     end
 
     function Setup:ShowImportDialog()
@@ -971,6 +1003,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         dialog.hint:SetText(L("选择仅外观、完整合并或整档替换。确认后重载。"))
         T.FitCaption(dialog.hint,490,T.GUIFont(),math.max(11,T.ScaledSize(12)),"")
         dialog.visual, dialog.replace, dialog.sync = true, false, false
+        dialog:Input(false)
         dialog.resetPreview()
         dialog.modeBtn:Show()
         dialog.syncBtn:Show()

@@ -70,6 +70,8 @@ def main():
             cases.extend(('ui_home_search', lang, '1.0', 'orbs') for lang in LANGS)
             for name in ('ui_control_polish','ui_page_polish'):
                 cases.extend((name, lang, '1.0', 'orbs') for lang in LANGS)
+            cases.extend(('ui_live_fixes', lang, font, 'orbs')
+                         for lang in LANGS for font in (FONTS if args.matrix else ('1.0',)))
             cases.extend(('ui_global_look', lang, '1.0', 'orbs') for lang in LANGS)
             cases.append(('ui_layout','zhCN'))
             # Other feature suites may be present in the integrated workspace.
@@ -89,6 +91,8 @@ def main():
             ok = not proc.returncode and (case[0] != 'ui_settings_v2' or 'PASS V2' in text)
             if case[0] == 'ui_v2_reload':
                 ok = ok and 'PASS reload' in text
+            if case[0] == 'ui_live_fixes':
+                ok = ok and 'PASS settings first visit, dialogs, 8 preview views' in text
             if case[0] == 'ui_v2_journey':
                 ok = ok and 'PASS journey' in text and 'PASS V4.1 navigation, quick links, resize, restore, HUD bounds\t8' in text
                 if case[1:3] == ('zhCN', '1.0'):

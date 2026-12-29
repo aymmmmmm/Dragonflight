@@ -84,7 +84,7 @@ local function text(s,x,y,w,h,size,font,align,flags,raw)
         P.texts[P.nf]=f
     end
     -- A pooled timer may previously have been a name, and vice versa.
-    f.dfSize,f.dfFont=nil,nil
+    f.dfSize,f.dfFont,f.barValue,f.barPercent=nil,nil,nil,nil
     if raw then f:SetShadowOffset(0,0) else Type.Shadow(f) end
     f:SetFont(font or Type.face,size,flags or "OUTLINE")
     f:SetAlpha(1)
@@ -152,12 +152,55 @@ local function fitBlock(nt,nf,x,y,w,h,maxScale)
     end
 end
 
+-- The width measured on UIParent can differ by several pixels after the
+-- sample is fitted to the sidebar. Measure unwrapped digits on that canvas
+-- and leave room for rounding at both edges, without changing live bars.
+local function fitBarDigits(value)
+    local pct=value.barPercent
+    local x,y=value.previewX,value.previewY
+    local w,h=value.previewW,value.previewH
+    if pct then
+        w=w+x-pct.previewX
+        x=pct.previewX
+    end
+    if not P.barMeasure then
+        P.barMeasure=Type.New(P.labels,nil,"OVERLAY","GameFontNormalSmall")
+        P.barMeasure:Hide()
+    end
+    local probe=P.barMeasure
+    local pad=math.ceil(2/math.max(.1,P.canvas:GetEffectiveScale()))
+    local function width(f)
+        local path,size,flags=f:GetFont()
+        probe:SetFont(path,size,flags)
+        probe:SetText(f:GetText())
+        return math.ceil(probe:GetStringWidth() or DFUI.MeasureWidth(f:GetText(),f))+pad
+    end
+    local path,size,flags=value:GetFont()
+    local left=pct and width(pct)+2 or 0
+    while size>6 and width(value)+left>w do
+        size=math.max(6,size-1)
+        value:SetFont(path,size,flags)
+        if pct then
+            pct:SetFont(path,math.min(size,Type.secondary),flags)
+            left=width(pct)+2
+        end
+    end
+    if pct then
+        place(pct,x,y,left-2,h)
+        place(value,x+left,y,w-left,h)
+    end
+end
+
 function P:FitContent()
     local w,h,x,y=bounds(0,0)
     if w<=0 or h<=0 then return end
     local zoom=P.large and P.kind~="Plate" and 2 or 1
     fit(w,h,self.requested*zoom)
     arrange(0,0,-x,-y,1)
+    for i=1,self.nf do
+        local f=self.texts[i]
+        if f.barValue then fitBarDigits(f) end
+    end
 end
 
 local function outline(x,y,w,h)
@@ -690,6 +733,8 @@ local function barText(value,maximum,hidePercent,showMax,x,y,w,h,size,font,color
     local f=plainText("",x,y,w,h,size,font,hidePercent and "CENTER" or "RIGHT")
     local pct=not hidePercent and plainText("",x,y,w,h,size,font,"LEFT")
     local left=Type.Bar(f,pct,s,percent,w,h,size,font,true)
+    f.barValue=true
+    f.barPercent=left>0 and pct or nil
     if color then f:SetTextColor(unpack(color)) end
     if pct and left>0 then
         place(pct,x,y,math.max(left-2,1),h)

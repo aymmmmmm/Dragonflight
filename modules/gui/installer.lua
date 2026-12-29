@@ -712,7 +712,13 @@ local function compareRow(row)
         if field.group then label=DFUI.PlateSettings:Label(DFUI.PlateSettings:SceneLanguage(),field) or k end
     end
     local diff=display(k,row.old,m).." → "..display(k,row.new,m)
-    local title=moduleLabel(m).." · "..label
+    -- The Chinese settings index uses the same short labels for each
+    -- unit's auras. Keep its object name in the existing module column.
+    local owner=moduleLabel(m)
+    if m=="Auras" and entry and entry.group and GetLocale()=="zhCN" then
+        owner=entry.group
+    end
+    local title=owner.." · "..label
     return title,diff,title.."\n"..diff.."\n"..m.."."..k
 end
 local function compatibility(rows,o,env)

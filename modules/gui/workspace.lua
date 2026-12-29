@@ -152,6 +152,16 @@ function W:DropSheet()
         f.resetSheet()
     end
 end
+-- Build children only after the sheet has its final strata and level. On
+-- 1.12 moving a populated dialog can leave controls below its backdrop and
+-- detach the EditBox from the ScrollFrame's clipping region.
+function W:CreateSheet(name)
+    local f=CreateFrame("Frame",name,self.body)
+    f:SetFrameStrata("DIALOG")
+    f:SetFrameLevel(self.body:GetFrameLevel()+2)
+    f:Hide()
+    return f
+end
 function W:ShowSheet(f)
     if self.typing then
         if self.origin then self:StopTyping() else self:ClearQuery() end
@@ -164,9 +174,11 @@ function W:ShowSheet(f)
     self.base.slider:Hide()
     self.sheet=f
     f:ClearAllPoints()
-    f:SetParent(self.body)
-    f:SetFrameStrata("DIALOG")
-    f:SetFrameLevel(self.body:GetFrameLevel()+2)
+    if f:GetParent()~=self.body then
+        f:SetParent(self.body)
+        f:SetFrameStrata("DIALOG")
+        f:SetFrameLevel(self.body:GetFrameLevel()+2)
+    end
     local top=self.v2 and 60+(self.categoryHeight or 0) or 52
     local available=math.max(1,self.body:GetHeight()-top-6)
     f:SetScale(self.v2 and math.min(1,self.room/math.max(1,f:GetWidth()),available/math.max(1,f:GetHeight())) or 1)
@@ -1056,8 +1068,15 @@ local function localControl(row,r)
     if not data and r.pendingKind and W.current.name=="概览" and W.homeStarter then
         data=S.elements.metadata[r.id]
     end
-    if not data then return end
-    local kind,spec=data.elementType,data.elementTypeMeta
+    local kind,spec
+    if data then
+        kind,spec=data.elementType,data.elementTypeMeta
+    elseif r.widget and (r.tab==4 or r.tab==16 or r.tab==17) and type(S:Values(r))=="boolean" then
+        -- Module, diagnostic and Assist checkboxes are not in elements.controls.
+        -- Use the same guarded write path. Changed/Sync updates the original
+        -- control and the diagnostic preferences used by the legacy tabs.
+        kind="checkbox"
+    else return end
     local w=r.workspaceControl
     if not w then
         if kind=="slider" then
@@ -1065,7 +1084,7 @@ local function localControl(row,r)
         elseif kind=="dropdown" then
             w=T.CreateDropDown(row,nil,r.m,r.k,spec.items,false,30,222)
         elseif kind=="checkbox" then
-            w=T.CreateCheckbox(row,nil,r.m,r.k)
+            w=T.CreateCheckbox(row,nil,r.m,r.k,r.tab==4)
             if w.label then w.label:Hide() end
         else return end
         r.workspaceControl=w
