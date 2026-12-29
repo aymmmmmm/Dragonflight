@@ -72,6 +72,16 @@ function V:Clear(v)
     v.nt,v.nf,v.ns,v.signalCount=0,0,0,0
     v.parts,v.profile,v.styleOverride={},nil,nil
 end
+-- Normalized screen coordinates before the preview constrains its slots.
+-- Anchors use UIParent units, positive Y upwards. The stage starts at the top.
+function V:Anchor(p,sw,sh)
+    local left=string.find(p.point,"LEFT")
+    local right=string.find(p.point,"RIGHT")
+    local top=string.find(p.point,"TOP")
+    local bottom=string.find(p.point,"BOTTOM")
+    return (left and 0 or right and 1 or .5)+p.ox/sw,
+        (top and 0 or bottom and 1 or .5)-p.oy/sh
+end
 function V:Draw(v,a,env,display,bags)
     self:Clear(v)
     local db,s=a.profile,a.selection or {}
@@ -89,12 +99,8 @@ function V:Draw(v,a,env,display,bags)
     local function center(pos,x,y,w,h)
         local p=pos and db._FramePos and db._FramePos[pos]
         if p and p.point and p.ox and p.oy then
-            local left=string.find(p.point,"LEFT")
-            local right=string.find(p.point,"RIGHT")
-            local top=string.find(p.point,"TOP")
-            local bottom=string.find(p.point,"BOTTOM")
-            x=(left and 0 or right and 1280 or 640)+1280*p.ox/sw
-            y=(top and 0 or bottom and 720 or 360)-720*p.oy/sh
+            local u,t=V:Anchor(p,sw,sh)
+            x,y=1280*u,720*t
         end
         local slot=slots[pos]
         if slot then

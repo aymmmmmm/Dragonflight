@@ -158,37 +158,89 @@ local function mark(b,on)
     end
 end
 local function buildWelcome(f)
-    local panel=at(CreateFrame("Frame",nil,f),f,25,92,401,230)
+    local panel=at(CreateFrame("Frame",nil,f),f,25,92,401,314)
     f.welcome=panel
     panel.cards,panel.roles={},{}
     for i in ipairs(K.layouts) do
-        local b=choiceButton(panel,(i-1)*136,0,126)
+        local b=choiceButton(panel,(i-1)*136,0,218)
         S.Divider(b,8,31)
-        b.barLabel=centered(b,"note",5,34,119,20)
-        b.bar=centered(b,"body",5,54,119,23)
-        b.buffLabel=centered(b,"note",5,78,119,20)
-        b.buff=centered(b,"body",5,98,119,23)
+        b.facts={}
+        for j=1,5 do
+            local y=34+(j-1)*36
+            b.facts[j]={label=centered(b,"note",5,y,119,16),value=centered(b,"body",5,y+16,119,19)}
+        end
         panel.cards[i]=b
     end
-    panel.heading=label(panel,"groupTitle",4,129,393,26)
+    panel.heading=label(panel,"groupTitle",4,220,393,24)
     for i in ipairs(K.roles) do
-        panel.roles[i]=choiceButton(panel,math.mod(i-1,3)*136,158+math.floor((i-1)/3)*38,32)
+        panel.roles[i]=choiceButton(panel,math.mod(i-1,3)*136,246+math.floor((i-1)/3)*36,32)
     end
-    panel.more=button(panel,272,196,129)
+    panel.more=button(panel,272,282,129)
 end
+local positions={{"左上","上中","右上"},{"左中","正中","右中"},{"左下","下中","右下"}}
+local function position(x,y)
+    -- Keep a central band around the horizon so a small offset still reads as centered.
+    local col=x<1/3 and 1 or x>2/3 and 3 or 2
+    local row=y<.4 and 1 or y>.6 and 3 or 2
+    return L(positions[row][col])
+end
+local function portraits(player,target)
+    local sw,sh=DFUI:GetScreenSizeFor(UIParent)
+    local px,py=V:Anchor(player,sw,sh)
+    local tx,ty=V:Anchor(target,sw,sh)
+    -- Only combine the two locations when both really flank the lower middle.
+    if px<1/3 and tx>2/3 and py>.6 and py<.8 and ty>.6 and ty<.8 then
+        local wide=px<1/6 and tx>5/6
+        return L("玩家 / 目标"),L(wide and "中下靠近两边" or "中下两侧")
+    end
+    return L("我").." "..position(px,py),L("目标").." "..position(tx,ty)
+end
+local extraBars={"multiBarOneShow","multiBarTwoShow","multiBarThreeShow","multiBarFourShow"}
 local function describeCard(b,key)
-    -- These two base fields survive every class, role and scene layer.
-    local data
-    if key=="expedition" and DFUI.expedition then data=DFUI.expedition.profile
-    elseif key=="compact" then data=K.compact end
-    local scale=data and data.Bars.mainBarScale or DFUI.defaults.Bars.mainBarScale[1]
-    local size=data and data.Auras.buffBarSize or DFUI.defaults.Auras.buffBarSize[1]
-    local buffLabel=L("增益图标大小",L("增益栏").." · "..L("大小"))
-    text(b.barLabel,L("主动作条"),14)
-    text(b.bar,string.format("%.0f%%",scale*100))
-    text(b.buffLabel,buffLabel,14)
-    text(b.buff,size)
-    b.tip=K:Text(key).."\n"..L("主动作条缩放").."  "..b.bar:GetText().."\n"..buffLabel.."  "..size
+    -- Compare the base layouts. Role and scene overrides belong to the HUD preview.
+    local expedition=key=="expedition" and DFUI.expedition
+    local data=expedition and expedition.profile or key=="compact" and K.compact or {}
+    local function get(group,field)
+        local section=data[group]
+        if section and section[field]~=nil then return section[field] end
+        return DFUI.defaults[group][field][1]
+    end
+    local function anchor(name)
+        local p=data._FramePos and data._FramePos[name]
+        local default=DFUI.defaultFramePos[name]
+        if not p then return default end
+        return {point=p.point or default.point,ox=p.ox or default.ox,oy=p.oy or default.oy}
+    end
+    local extra=0
+    for _,field in ipairs(extraBars) do
+        if get("Bars",field) then extra=extra+1 end
+    end
+    -- Match the planner's base layer: Dragonflight style, then the sparse
+    -- compact patch. Expedition supplies a separate encoded nameplate profile.
+    local plate=expedition and DFUI.Plates:PresetFields(expedition.plates or {},true) or data.Plate or {}
+    local function dimension(field)
+        if plate[field] then return plate[field] end
+        for _,part in ipairs(DFUI.PlateSettings.dragonflight) do
+            if part[field] then return part[field] end
+        end
+        return DFUI.PlateSettings.keys[field].default
+    end
+    local lines={K:Text(key)}
+    local function fact(i,label,detail,full)
+        local row=b.facts[i]
+        text(row.label,label,13)
+        text(row.value,detail,15)
+        table.insert(lines,(full or label).."  "..detail)
+    end
+    fact(1,portraits(anchor("PlayerFrame"),anchor("TargetFrame")))
+    fact(2,L("主条 / 额外条"),string.format("%.0f%% / %d",get("Bars","mainBarScale")*100,extra),
+        L("主动作条缩放").." / "..L("额外动作条数量"))
+    fact(3,L("团框 / 每列人数"),get("Raid","width").." × "..get("Raid","height").." / "..get("Raid","rows"),
+        L("团队框架").." / "..L("每列人数"))
+    fact(4,L("姓名板宽 × 血条高"),dimension("width").." × "..dimension("healthHeight"),L("姓名板宽度 × 血条高度"))
+    fact(5,L("增益大小 / 小地图"),get("Auras","buffBarSize").." / "..L(get("Map","mapSquare") and "方形" or "圆形"),
+        L("增益图标大小").." / "..L("小地图"))
+    b.tip=table.concat(lines,"\n")
 end
 local function build()
     local f=CreateFrame("Frame","DFUI_PresetManager",UIParent)
@@ -269,13 +321,12 @@ local function build()
         local b=at(T.CreateButton(f,"",401,70,true),f,25,96+(i-1)*74,401,70)
         S.Navigation(b)
         local path,uv=DFUI.MicroArt(art,1,true)
-        local icon=at(b:CreateTexture(nil,"ARTWORK"),b,16,9,34,51)
-        icon:SetTexture(path) icon:SetTexCoord(unpack(uv))
-        image(b,367,25,20,20,"gui\\settings\\next")
-        at(b.text,b,65,4,298,32)
+        b.icon=b:CreateTexture(nil,"ARTWORK")
+        b.icon:SetTexture(path) b.icon:SetTexCoord(unpack(uv))
+        b.arrow=image(b,367,25,20,20,"gui\\settings\\next")
         b.text:SetJustifyH("LEFT")
         b.detail=label(b,"note",65,34,298,25)
-        S.Divider(b,3,69)
+        S.Divider(b,3,0,nil,true)
         tip(b)
         f.routes[i]=b
     end
@@ -917,9 +968,21 @@ function K:Render()
     for i,b in ipairs(f.routes) do
         if routes then
             local spec=rows[i]
-            at(b,f,25,(empty and 211 or 328)+(i-1)*74,401,70)
+            if empty then
+                at(b,f,25,211+(i-1)*74,401,70)
+                at(b.icon,b,16,9,34,51)
+                at(b.arrow,b,367,25,20,20)
+                at(b.text,b,65,4,298,32)
+                at(b.detail,b,65,34,298,25)
+            else
+                at(b,f,25,412+(i-1)*46,401,42)
+                at(b.icon,b,16,4,22,33)
+                at(b.arrow,b,367,11,20,20)
+                at(b.text,b,50,1,312,22)
+                at(b.detail,b,50,23,312,18)
+            end
             bind(b,spec.caption,spec.fn)
-            text(b.text,spec.caption,19)
+            text(b.text,spec.caption,empty and 19 or 17)
             text(b.detail,spec.name,14)
             b.tip=spec.caption.."\n"..spec.name
             if i==1 then b.marker:Show() else b.marker:Hide() end
