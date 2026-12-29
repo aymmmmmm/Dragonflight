@@ -6,6 +6,14 @@
 
 **接手请从移动盘的 `otco-dev0/Interface/AddOns/Dragonflight` 核对 `main`。** `otco-dev0/_dev/dfui-settings-refactor` 保留配置分支。原机增量待核对、待同步。先检查两边的未提交内容，保留用户档案、字体和快捷键。
 
+## 待交接 · 移动盘换行差异（未处理）
+
+2026-12-29 在移动盘 `main` 的 [6527c38](https://github.com/aymmmmmm/Dragonflight/commit/6527c3890e5413e30902657afd737b681f31ca5f) 核查。合并前就有 202 个文件与 Git 中的 LF 行尾不同，其中 191 个使用 CRLF，11 个混用 LF 和 CRLF。仅将 CRLF 换成 LF 后，逐文件比对均与提交内容一致。现场 `git status` 显示 199 个修改，按 `git ls-files --eol` 和文件内容核对才得到 202 个。该数量指移动盘工作区，其他电脑重新检出时可能不同。
+
+[.gitattributes](../../.gitattributes) 目前仅设置归档排除项，没有统一换行规则。跨系统检出或编辑可能再次产生大量无关差异，影响代码评审。最初触发转换的工具未确认。本次只记录问题，保留原文件和规则，未重跑回归。下文结果属于配置重构合并版。
+
+后续若单独处理，先复核工作区是否新增真实内容改动，再约定源码、文档和 Windows 脚本的行尾规则。保留归档排除项、文件编码和二进制资源。另有 [triage.csv](triage.csv) 在提交和工作区均为 CRLF，不计入这 202 个文件。验收时逐文件核对除换行外的内容，在 Windows 与 macOS 检查重新检出后的工作区，并跑全量回归。
+
 ## 合并时修复的经验条兼容问题
 
 旧主线的 1024×256 图集在原生集成和打包检查中超限。[85a77ac](https://github.com/aymmmmmm/Dragonflight/commit/85a77ac925a80d41db321c88ccca72299137590d) 保留原图，客户端拒绝加载时才改用 512×512 备用图集。仅压缩五条横向纹理，时钟、骷髅和两组各 28 帧闪光保留原尺寸。[贴图选择](../../modules/xprep/xpart.lua)、[图集复建校验](../../tests/xp_atlas.lua)和[状态条测试](../../tests/ui_status.lua)可独立复核。
