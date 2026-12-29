@@ -480,6 +480,15 @@ for k in pairs(DFUI.modules) do
         local cb=assert(controls[k],k)
         assert(cb.label:GetText()==DFUI.L(DFUI.gui.moduleLabels[k]) and DFUI.gui.moduleLabels[k]~=k,k)
         assert(-cb.parent.y-cb.y+20<=B.scrollChildren[4]:GetHeight(),k)
+        -- The label starts five units after the box and must not cover the
+        -- adjacent module or its click target, even at large font sizes.
+        local right=cb.x+cb:GetWidth()+5+cb.label:GetStringWidth()
+        assert(right<=cb.parent:GetWidth()-15,k)
+        for _,other in pairs(controls) do
+            if cb.parent==other.parent and cb.y==other.y and cb.x<other.x then
+                assert(right+8<=other.x,k)
+            end
+        end
     end
 end
 assert(controls.GuildRegistrar.label:GetText()==DFUI.L("公会注册员"))

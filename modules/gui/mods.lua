@@ -10,15 +10,12 @@ DFUI:NewMod("Gui-mods", 3, function()
     local Base = DFUI.gui.Base
     local panel = Base.scrollChildren[4]
     local SS = DFUI.tools.ScaledSize
-    local columns = SS(12) >= 16 and 4 or 5
 
     local Setup = {
         TEXT_SIZE = 14,
         PANEL_WIDTH = 680,
         PANEL_INSET = 60,
-        CHECKBOX_H_SPACING = math.floor(650 / columns),
         CHECKBOX_V_SPACING = 28,
-        CHECKBOXES_PER_ROW = columns,
         CHECKBOX_LEFT_PAD = 15,
         CAT_GAP = 12,
         init = false
@@ -164,6 +161,9 @@ DFUI:NewMod("Gui-mods", 3, function()
 
         -- One batch action still covers all four skin sections.
         local catCheckboxes,catModuleNames={},{}
+        local available = self.PANEL_WIDTH - self.CHECKBOX_LEFT_PAD * 2
+        local face, size = T.GUIFont(), SS(DFUI.Typography.style.check.size)
+        local maxColumns = SS(12) >= 16 and 4 or 5
         -- 渲染各分类
         for catIdx, cat in ipairs(categories) do
             yPos = yPos + self.CAT_GAP
@@ -171,7 +171,16 @@ DFUI:NewMod("Gui-mods", 3, function()
             local rows=cat.rows
             local modCount=table.getn(rows)
             if modCount>0 then
-                local totalRows = math.ceil(modCount / self.CHECKBOXES_PER_ROW)
+                -- Reserve the checkbox, its label offset and a gap before the
+                -- next hit area. Long localized names only widen their own group.
+                local cell = 1
+                for _,entry in ipairs(rows) do
+                    local text = DFUI.L(labels[entry.m] or entry.m)
+                    cell = math.max(cell, math.ceil(DFUI.MeasureWidth(text, face, size, "")) + 33)
+                end
+                local columns = math.max(1, math.min(maxColumns, math.floor(available / cell)))
+                local spacing = math.floor(available / columns)
+                local totalRows = math.ceil(modCount / columns)
 
                 local descY = 12 + SS(T.CATEGORY_FONT_SIZE)
                 local sepY = math.max(38,descY+5)
@@ -219,14 +228,14 @@ DFUI:NewMod("Gui-mods", 3, function()
                 -- 渲染 checkbox（在面板内部定位）
                 for ci = 1, modCount do
                     local modName = rows[ci].m
-                    local col = math.mod(ci - 1, self.CHECKBOXES_PER_ROW)
-                    local row = math.floor((ci - 1) / self.CHECKBOXES_PER_ROW)
+                    local col = math.mod(ci - 1, columns)
+                    local row = math.floor((ci - 1) / columns)
 
                     local checkbox = DFUI.tools.CreateCheckbox(catPanel, nil, modName, "enabled", true)
                     checkbox.label:SetText(DFUI.L(labels[modName] or modName))
-                    checkbox.labelLimit=self.CHECKBOX_H_SPACING-26
+                    checkbox.labelLimit=spacing-26
 
-                    local xPos = self.CHECKBOX_LEFT_PAD + col * self.CHECKBOX_H_SPACING
+                    local xPos = self.CHECKBOX_LEFT_PAD + col * spacing
                     local yOffset = cbStartY + row * self.CHECKBOX_V_SPACING
                     DFUI.gui.SettingsSkin.AnchorControl(checkbox,catPanel,"TOPLEFT",xPos,-yOffset)
                     DFUI.gui.Settings:Bind(modName,"enabled",checkbox,yPos+yOffset)

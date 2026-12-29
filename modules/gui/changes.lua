@@ -20,6 +20,8 @@ function S:Favorite(id,toggle)
     return type(fav)=="table" and fav[id]
 end
 function S:Remember(id)
+    local w=self.base and self.base.workspace
+    if w and w.comboLead then id=w.comboLead end
     local list=history()
     if list[1]==id then return end
     for i=table.getn(list),1,-1 do
@@ -157,8 +159,11 @@ function S:Write(m,k,v,silent)
         end
         local w=self.base and self.base.workspace
         if w then w:Changed(self.entries[m.."."..k],before,after) end
+        if self.TrackGlobalLook then self:TrackGlobalLook(m,k) end
         if m=="Nameplates" and (k=="renderMode" or k=="enabled") then self:RefreshPlateButton() end
-        if self.elements and ((m=="Auras" and (k=="buffBarMode" or k=="partyEnhanced")) or (m=="Colors" and k=="statusTextMode")
+        -- Both native and workspace controls write here. Update the children
+        -- before the next click, even on a full page that isn't remounted.
+        if self.elements and not (w and w.batch) and (type(after)=="boolean" or (m=="Auras" and (k=="buffBarMode" or k=="partyEnhanced")) or (m=="Colors" and k=="statusTextMode")
             or (m=="Raid" and (k=="combineGroups" or k=="partyMode" or k=="hideParty"))
             or (m=="Mini" and k=="noPartyPercent") or (m=="Bars" and k=="mainBarGrid")
             or (m=="Chat" and k=="blizzardButtons")
@@ -174,7 +179,6 @@ function S:Shortcut(m,k,v)
     self:Write(m,k,v)
     local r=self.entries[m.."."..k]
     if r then self:Sync(r) end
-    if self.elements and type(v)=="boolean" then self.elements:RefreshDependencies() end
     if self.panel and self.panel:IsShown() then self:Refresh(true) end
 end
 
@@ -252,16 +256,37 @@ function S:PrepareFilter()
         end
     end
 end
+-- Compare only fields actually managed by the selected preset. An installed
+-- preset can differ from the factory defaults without any personal edits.
+function S:PersonalEdit(r,owned)
+    local m,k,v=r.m,r.k
+    if r.field then
+        if not DFUI.Plates.active then return false end
+        m,k="Plate",r.field.def.key
+        v=DFUI.Plates.active.config[k]
+    end
+    local saved=owned and owned[m] and owned[m][k]
+    if not saved then return false end
+    if not r.field then v=DFUI:GetTempDB(m,k) end
+    return saved.manual or not same(v,saved.applied)
+end
 function S:Include(r)
+    if self.changed=="personal" then return self:PersonalEdit(r,DFUI.Presets:State().owned) end
     return (not self.pendingOnly or self.base.workspace.pending[r.id]) and (not self.recent or r.order) and (not self.changed or self:Different(r))
+end
+
+local function externalPlates(r)
+    return (r.m=="Nameplates" or r.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external"
 end
 
 function S:SyncWorkspaceControl(r)
     local w=r.workspaceControl
     if not w then return end
     local v=self:Values(r)
-    w.isDisabled=r.widget.isDisabled
-    w.dfExternal=r.widget.dfExternal
+    w.isDisabled=r.widget and r.widget.isDisabled
+    -- The workspace has its own plate selector. The original tab's widget
+    -- does not carry its lock when a rejected edit synchronizes both controls.
+    w.dfExternal=externalPlates(r) or (r.widget and r.widget.dfExternal)
     local enabled=not (w.isDisabled or w.dfExternal)
     if enabled and w.Enable then w:Enable()
     elseif not enabled and w.Disable then w:Disable()
@@ -342,7 +367,7 @@ function S:GuardChoice(m,k,value,fromSearch)
 end
 
 function S:ResetOne(r,confirmed)
-    if (r.m=="Nameplates" or r.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external" then return false end
+    if externalPlates(r) then return false end
     if not self:Different(r) and not (r.field and DFUI.Plates.active and DFUI.Plates.active.repaired[r.field]) then return false end
     if r.m=="full" and not self:CanEditPlate(r) then return false end
     local warning=warnings[r.id] or (r.kind=="list" and "恢复后会清空该名单")
@@ -362,7 +387,7 @@ function S:ResetOne(r,confirmed)
 end
 
 function S:PaintActions(b,r)
-    if (r.m=="Nameplates" or r.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external" then
+    if externalPlates(r) then
         b.reset:Hide()
     elseif (self:Different(r) or (r.field and DFUI.Plates.active and DFUI.Plates.active.repaired[r.field])) and (r.m~="full" or self:CanEditPlate(r)) then
         b.reset:Show()

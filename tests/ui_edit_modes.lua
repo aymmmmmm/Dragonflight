@@ -1320,3 +1320,14 @@ book.actionButtons[a2]=spell.bindingID
 book:BindAction(spell) assert(not B.current) B:Capture("X") assert(GetBindingAction("X")=="")
 I:Close()
 log("PASS: spellbook reverse highlight, lock, native pickup, placement flash, single and multiple binding targets")
+-- A settings page can open the editor on its own frame.
+do
+    local a=I:OpenAt(target)
+    assert(I.mode==E and a and E.selected==a and a.f==target)
+    I:Close()
+    assert(not I.mode)
+    assert(not I:OpenAt(CreateFrame("Frame")) and I.mode==E and not E.selected)
+    I:Close()
+    assert(not I.mode)
+end
+log("PASS: editor opens on a named frame")

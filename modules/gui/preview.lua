@@ -191,6 +191,7 @@ local function clear()
     for i=1,P.hitCount or 0 do
         local b=P.hits[i]
         b:Hide()
+        b.action,b.index=nil,nil
         b:ClearAllPoints()
     end
     P.hitCount=0
@@ -202,6 +203,15 @@ end
 local function canCopy()
     return (P.kind=="Unit" and P.mode<=4 and DFUI.tempDB.Auras.enabled)
         or (P.kind=="Bars" and P.mode>=2 and P.mode<=5 and DFUI.tempDB.Bars.enabled)
+end
+local function clippedTip(owner,label)
+    if not label or not GameTooltip or not GameTooltip.SetOwner then return end
+    GameTooltip:SetOwner(owner,"ANCHOR_TOP")
+    GameTooltip:SetText(label,1,.86,.6,1,true)
+    GameTooltip:Show()
+end
+local function leaveTip()
+    if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(this) then GameTooltip:Hide() end
 end
 local function refresh()
     if not P.shown then return end
@@ -243,6 +253,7 @@ local function refresh()
     if not P.docked and canCopy() then
         P.copy:Show()
         P.copy.text:SetText(P.source and (P.source==P.mode and DFUI.L("取消复制") or DFUI.L("应用样式")) or DFUI.L("复制样式"))
+        T.FitCaption(P.copy.text,P.copy:GetWidth()-12,T.GUIFont(),T.ScaledSize(13),"")
         if P.source then caption="来源  "..info.options[P.source].."    切换对象后应用，仅复制外观与布局" end
     else P.copy:Hide() end
     if S.base.workspace and P.nt>0 and (P.large or suffix~="" or plates and S.base.workspace.v2) then
@@ -252,15 +263,35 @@ local function refresh()
         suffix=(P.large and "  ·  "..zoom or "")..(P.factor<P.requested-.001 and "  ·  "..fit or "  ·  ")..percent.."%"
     end
     if split then caption,suffix="",string.format("%.2f×",P.factor) end
+    -- The picker above the small canvas already names the unit. Keep
+    -- the configured scale and the fitted preview scale distinguishable.
+    if ws and ws.unitSide and P.kind=="Unit" and not P.source then
+        local prefix=info.options[P.mode].."  ·  "
+        if string.sub(caption,1,string.len(prefix))==prefix then
+            caption=string.sub(caption,string.len(prefix)+1)
+        end
+    end
     caption,suffix=P:SampleText(caption),P:SampleText(suffix)
-    P.caption:SetText(DFUI.TruncateToWidth(caption,(P.limit or 786)-DFUI.MeasureWidth(suffix,P.caption),P.caption)..suffix)
+    local limit=P.limit or 786
+    local full=caption..suffix
+    -- Preserve the scale at the right and expose any hidden detail without
+    -- making the rest of the preview intercept clicks.
+    suffix=DFUI.TruncateToWidth(suffix,limit,P.caption)
+    local shown=DFUI.TruncateToWidth(caption,limit-DFUI.MeasureWidth(suffix,P.caption),P.caption)..suffix
+    P.caption:SetText(shown)
+    P.captionTip:Hide()
+    P.captionTip.full=nil
+    if shown~=full then
+        P.captionTip.full=full
+        P.captionTip:Show()
+    end
     for name,picker in pairs(P.pickers) do
         if name==P.kind and (S.base.workspace or P.usePicker) then
             picker.selectedValue=info.options[P.mode]
             local label=plates and plates:ModeLabel(P.mode) or DFUI.L(picker.selectedValue)
             if S.base.workspace then
-                S.base.workspace:Font(picker.text,13,picker:GetWidth()-14)
-                picker.text:SetText(DFUI.TruncateToWidth(label,picker:GetWidth()-14,picker.text))
+                picker.text:SetText(label)
+                T.FitCaption(picker.text,picker:GetWidth()-22,T.GUIFont(),T.ScaledSize(13),"")
             else DFUI.gui.SettingsSkin.ChoiceLabel(picker,label) end
             picker:Show()
         else picker:Hide() end
@@ -282,7 +313,12 @@ function P:Hit(region,index,action)
     if not b then
         b=CreateFrame("Button",nil,self.canvas)
         self.hits[self.hitCount]=b
+        local flash=b:CreateTexture(nil,"HIGHLIGHT")
+        flash:SetAllPoints(b)
+        flash:SetTexture(1,.84,.48,.21)
+        flash:SetBlendMode("ADD")
         b:SetScript("OnClick",function()
+            if not P.shown or not b:IsShown() or P.ask:IsShown() then return end
             if b.action then
                 if b.action(b.index) then return end
             elseif P.kind=="Raid" then P.focusGroup=b.index
@@ -490,6 +526,13 @@ function P:Build()
     self.labels:EnableMouse(false)
     self.caption=T.CreateText(panel,"note")
     self.caption:SetPoint("BOTTOM",panel,"BOTTOM",0,8)
+    self.captionTip=CreateFrame("Frame",nil,panel)
+    self.captionTip:SetAllPoints(self.caption)
+    self.captionTip:EnableMouse(true)
+    self.captionTip:SetScript("OnEnter",function() clippedTip(this,this.full) end)
+    self.captionTip:SetScript("OnLeave",leaveTip)
+    self.captionTip:SetScript("OnHide",leaveTip)
+    self.captionTip:Hide()
     self.pickers={}
     local function button(name,w,fn)
         local b=T.CreateButton(panel,name,w,26,true,DFUI.Typography.gold)
@@ -509,8 +552,8 @@ function P:Build()
     end
     self.resize=button("放大",60,function()
         local base=S.base
-        if base.workspace then P.large=not P.large base.workspace:Refresh() return end
         T.CloseDropDown()
+        if base.workspace then P.large=not P.large base.workspace:Refresh() return end
         P.large=not P.large
         state[P.pageKind].large=P.large
         P:Layout()
@@ -523,7 +566,9 @@ function P:Build()
         elseif P.source==P.mode then P.source=nil refresh()
         else
             local options=scenes[P.kind].options
+            T.CloseDropDown()
             P.question:SetText(DFUI.L(options[P.source]).." → "..DFUI.L(options[P.mode]).."    "..DFUI.L("覆盖目标样式？"))
+            T.FitCaption(P.question,math.max(100,panel:GetWidth()-26),T.GUIFont(),T.ScaledSize(14),"")
             P.ask:Show()
         end
     end)
@@ -536,11 +581,14 @@ function P:Build()
     ask:SetBackdropColor(.055,.042,.034,1)
     self.question=T.CreateText(ask,"body")
     self.question:SetPoint("CENTER",ask,"CENTER",0,25)
-    local yes=T.CreateButton(ask,"确认复制",120,28)
-    yes:SetPoint("CENTER",ask,"CENTER",-70,-22)
+    ask:SetScript("OnEnter",function() clippedTip(ask,P.question.dfFullCaption) end)
+    ask:SetScript("OnLeave",leaveTip)
+    ask:SetScript("OnHide",leaveTip)
+    local yes=T.CreateButton(ask,"确认复制",104,28)
+    yes:SetPoint("CENTER",ask,"CENTER",-56,-22)
     yes:SetScript("OnClick",function() P:Copy() end)
-    local cancel=T.CreateButton(ask,"取消",120,28)
-    cancel:SetPoint("CENTER",ask,"CENTER",70,-22)
+    local cancel=T.CreateButton(ask,"取消",104,28)
+    cancel:SetPoint("CENTER",ask,"CENTER",56,-22)
     cancel:SetScript("OnClick",function() P.source=nil ask:Hide() refresh() end)
     ask:Hide()
 end

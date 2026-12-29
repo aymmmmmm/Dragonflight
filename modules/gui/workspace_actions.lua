@@ -19,14 +19,21 @@ local function token(r)
     local v={db=DFUI.tempDB,profile=current(),record=r}
     if r then
         v.value=S:Values(r)
+        if S.GlobalLookOverride then v.look=S:GlobalLookOverride(r.id) end
         if r.field then v.owner=DFUI.Plates.active end
     end
     return v
 end
 local function valid(v)
-    return v and v.db==DFUI.tempDB and v.profile==current() and
-        (not v.record or (S:Values(v.record)==v.value and
-        (not v.owner or (v.owner==DFUI.Plates.active and S:CanEditPlate(v.record)))))
+    if not v or v.db~=DFUI.tempDB or v.profile~=current() then return false end
+    if v.members then
+        for _,part in ipairs(v.members) do
+            if not valid(part) or S.entries[part.record.id]~=part.record then return false end
+        end
+        return true
+    end
+    return not v.record or (S:Values(v.record)==v.value and
+        (not v.owner or (v.owner==DFUI.Plates.active and S:CanEditPlate(v.record))))
 end
 local reload={["GUI-Dragonflight.guiFontScale"]=true,["MacroTools.commands"]=true,
     ["SuperWoW.fov"]=true,["Nameplates.renderMode"]=true,
@@ -77,6 +84,7 @@ function W:Feedback(text,status)
     self.notice:SetText(DFUI.TruncateToWidth(DFUI.L(text) or "",width,self.notice))
 end
 function W:ProfileChanged()
+    self.recentChanges=nil
     if self.v2 then self.draft=nil self:LeaveReview() end
     self:Invalidate()
     self:Recount()
@@ -99,6 +107,110 @@ local function safe(r,old)
     if r.field and (r.field.def.mod=="Cooldowns" or r.field.def.key=="useSharedTimers") then return false end
     return type(old)~="table"
 end
+local function canRestoreGroup(change)
+    for _,part in ipairs(change.members) do
+        local r=part.record
+        if not safe(r,part.before) or S:Conflict(r) or S:Blocked(r) or
+            (r.widget and r.widget.dfExternal) or
+            (part.before~=part.value and S:ChoiceWarning(r.id,part.before)) then return false end
+    end
+    return true
+end
+
+-- Store the entire option in memory, including unchanged columns. A later
+-- edit to any one of them must invalidate the old operation as a whole.
+function W:ApplyCombo(spec,values,item)
+    local single=spec.labels and spec.labels[item]
+    local lead=single and item or spec.ids[1]
+    local change=token(S.entries[lead])
+    change.members={}
+    change.group=spec.title
+    change.option=item
+    local changed=false
+    for _,id in ipairs(spec.ids) do
+        if not single or id==item then
+            local part=token(S.entries[id])
+            part.before=part.value
+            if values[id]~=nil then part.value=values[id] end
+            if part.value~=part.before then changed=true end
+            table.insert(change.members,part)
+        end
+    end
+    if not changed then return end
+    local batch=self.batch
+    self.batch,self.comboLead=true,lead
+    for _,part in ipairs(change.members) do
+        if part.value~=part.before then
+            local r=part.record
+            S:Write(r.m,r.k,part.value)
+            S:Sync(r)
+        end
+    end
+    self.batch,self.comboLead=batch,nil
+    S.elements:RefreshDependencies()
+    if batch or not valid(change) or not self.base.mainFrame:IsShown() then return end
+    if single then
+        change=change.members[1]
+        if not safe(change.record,change.before) then return end
+    elseif not canRestoreGroup(change) then return end
+    self.undo=change
+    self.recentChanges=self.recentChanges or {}
+    self.recentChanges[lead]=change
+    self:Feedback(DFUI.L("已更改").."  ·  "..DFUI.gui.ComboLabel(spec.title),"ok")
+end
+
+-- Restrict a page reset to the same reversible, ordinary settings that
+-- can be undone together. Do not touch fonts, layouts or external modules.
+function W:ResetPage(obj)
+    if obj~=self.current or self.searching or self.modal:IsShown() then return end
+    local spec={ids={},title=DFUI.L(obj.name)}
+    local values,guard={},token()
+    guard.members={}
+    for _,g in ipairs(obj.groups) do
+        for _,id in ipairs(g.ids) do
+            local r=S.entries[id]
+            local tier=DFUI.gui.SettingTiers[id]
+            if r and not r.field and r.widget and S.elements.controls[id] and
+                (tier=="main" or tier=="more") and not requires(r) and
+                not r.widget.dfExternal and not S:Conflict(r) and not S:Blocked(r) and
+                not (S.GlobalLookOverride and S:GlobalLookOverride(id)~=nil) then
+                local before,default=S:Values(r)
+                if type(default)==type(before) and before~=default and safe(r,before) and
+                    not S:ChoiceWarning(id,default) and not S:ChoiceWarning(id,before) then
+                    values[id]=default
+                    table.insert(spec.ids,id)
+                    table.insert(guard.members,token(r))
+                end
+            end
+        end
+    end
+    local n=table.getn(spec.ids)
+    if n==0 then self:Feedback(DFUI.gui.HomeLabel("本页没有可恢复的常规设置")) return end
+    local label=DFUI.gui.HomeLabel("本页恢复默认")
+    self:Ask(nil,spec.title.."\n"..string.format(DFUI.gui.HomeLabel("恢复 %d 项常规设置？保留布局、外观和特殊操作。"),n),function()
+        if self.current~=obj or not valid(guard) then return self:Feedback("设置已变化，请重新确认") end
+        for _,part in ipairs(guard.members) do
+            local r=part.record
+            if r.widget.dfExternal or S:Conflict(r) or S:Blocked(r) then
+                return self:Feedback("设置已变化，请重新确认")
+            end
+        end
+        self:ApplyCombo(spec,values,label)
+        self:Refresh()
+    end)
+end
+
+-- The persisted history contains IDs only. Keep the evidence for a single
+-- change per ID here, never in the profile or in the exported history.
+function W:RecentChange(r)
+    local v=self.recentChanges and self.recentChanges[r.id]
+    if not v or v.record~=r or S.entries[r.id]~=r or not valid(v) then return end
+    local c=DFUI_PlatesCharacter
+    if v.members then return v,canRestoreGroup(v) end
+    local locked=r.id=="Nameplates.renderMode" and
+        (self.draft or self.review or c and (c.pendingStyle or c.pendingScene))
+    return v,safe(r,v.before) and not locked and not S:Conflict(r) and not S:ChoiceWarning(r.id,v.before)
+end
 function W:Changed(r,before,after)
     if not r then return end
     if r.workspaceControl then S:Sync(r) end
@@ -107,11 +219,28 @@ function W:Changed(r,before,after)
         self:ReloadStatus()
     end
     self.undo=nil
-    if not self.batch and self.base.mainFrame:IsShown() and safe(r,before) then
+    if self.recentChanges then
+        self.recentChanges[r.id]=nil
+        -- Changing a member twice must not revive a stale group undo.
+        for id,change in pairs(self.recentChanges) do
+            if change.members then
+                for _,part in ipairs(change.members) do
+                    if part.record==r then self.recentChanges[id]=nil break end
+                end
+            end
+        end
+    end
+    if not self.batch and self.base.mainFrame:IsShown() then
         if self.drag and self.drag.record==r then before=self.drag.value end
-        if before~=after then
-            self.undo=token(r)
-            self.undo.before=before
+        if before~=after and before~=nil and type(before)~="table" then
+            local change=token(r)
+            if self.drag and self.drag.record==r then change.look=self.drag.look end
+            change.before=before
+            if safe(r,before) then self.undo=change end
+            if self.v2 and not r.field and change.value==after and r.kind~="list" and type(before)==type(after) then
+                self.recentChanges=self.recentChanges or {}
+                self.recentChanges[r.id]=change
+            end
         end
     end
     local row=self.rows[r.id]
@@ -121,27 +250,57 @@ function W:Changed(r,before,after)
     if self.pending[r.id] then self:Feedback(DFUI.L("已更改，重载界面后生效"))
     elseif warning then self:Feedback(warning)
     else self:Feedback(DFUI.L("已更改").."  ·  "..S:Title(r),"ok") end
-    if not self.searching and not self.batch and not r.field and not self.current.tab
-        and (requires(r) or type(after)=="boolean" or r.id=="GUI-Dragonflight.globalFont" or r.id=="Colors.colorScheme" or r.id=="Bars.mainBarGrid"
-        or r.id=="SuperWoW.selectionCircleStyle" or r.id=="Nameplates.renderMode") then
+    if self.batch or r.field then return end
+    local simple=self.v2 and DFUI_CUR_PROFILE.__simple
+    local search=self.searching
+    if (search and not simple) or (not search and self.current.tab) then return end
+    local home=simple and not search and self.current.name=="概览"
+    if home or requires(r) or type(after)=="boolean" or (search and type(after)=="string")
+        or r.id=="GUI-Dragonflight.globalFont" or r.id=="Colors.colorScheme" or r.id=="Bars.mainBarGrid"
+        or r.id=="SuperWoW.selectionCircleStyle" or r.id=="Nameplates.renderMode" then
+        -- Reflow labels, prerequisites and the history after the click, never mid-drag.
+        local page=self.current
         self.body:SetScript("OnUpdate",function()
+            if home and W.drag then return end
             this:SetScript("OnUpdate",nil)
-            if not W.searching and not W.modal:IsShown() and not W.drag then W:Refresh() end
+            if W.searching~=search or W.current~=page or W.modal:IsShown() or W.drag or W.typing then return end
+            W:Refresh()
         end)
     end
 end
-function W:Undo()
-    local v=self.undo
+function W:Undo(change)
+    local v=change or self.undo
+    if change then
+        local latest,allowed=self:RecentChange(change.record)
+        if latest~=change or not allowed then
+            self:Refresh()
+            self:Feedback("当前值或档案已变化")
+            return
+        end
+    end
+    local previous=self.undo
     self.undo=nil
     if not valid(v) or ((v.record.m=="Nameplates" or v.record.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external") then self:Feedback("当前值或档案已变化") return end
-    self.batch=true
+    if v.members and not canRestoreGroup(v) then self:Feedback("当前值或档案已变化") return end
     local r=v.record
+    self.batch,self.comboLead=true,v.members and r.id
+    if v.members and self.recentChanges then self.recentChanges[r.id]=nil end
     if r.field then DFUI.Plates:Edit(r.field,v.before)
-    else S:Write(r.m,r.k,v.before) S:Sync(r) end
-    self.batch=nil
+    else
+        for _,part in ipairs(v.members or {v}) do
+            local entry=part.record
+            if part.before~=part.value then
+                S:Write(entry.m,entry.k,part.before)
+                if part.look~=nil then S:RestoreGlobalLook(entry.id,part.look) end
+                S:Sync(entry)
+            end
+        end
+    end
+    self.batch,self.comboLead=nil,nil
+    if change and previous~=change and valid(previous) then self.undo=previous end
     if S.elements then S.elements:RefreshDependencies() end
     self:Refresh()
-    self:Feedback(DFUI.L("已撤销").."  ·  "..S:Title(r),"ok")
+    self:Feedback(DFUI.L("已撤销").."  ·  "..(v.group and DFUI.gui.ComboLabel(v.group) or S:Title(r)),"ok")
 end
 function W:Ask(r,text,action)
     T.CloseDropDown()
@@ -196,7 +355,11 @@ function W:Actions(row,r)
         local b=row.reset or button(row,"恢复",66,function() end)
         row.action=b
         b:SetScript("OnClick",function()
-            if b.destination then S:Jump(S.entries[b.destination]) else W:Reset(r) end
+            local parent=W.searching and W.v2 and DFUI_CUR_PROFILE.__simple and W.rows[b.destination]
+            if parent and parent:IsShown() then
+                W.base:SyncScrollRange(parent.yTop-36)
+                S:Flash(parent.input or parent)
+            elseif b.destination then S:Jump(S.entries[b.destination]) else W:Reset(r) end
         end)
         b:SetScript("OnEnter",function()
             GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
@@ -244,7 +407,8 @@ function W:Actions(row,r)
     end
     blockInput(row,w,S:Blocked(r))
     local disabled=w and (w.isDisabled or w.dfExternal or w.dfChoiceDisabled or w.dfParentOff)
-    row.label:SetTextColor(DFUI.Typography.Color("body",disabled and "disabled"))
+    if self.v2 and not disabled then row.label:SetTextColor(unpack(DFUI.Typography.gold))
+    else row.label:SetTextColor(DFUI.Typography.Color("body",disabled and "disabled")) end
     if row.stepBack or row.less then
         for _,step in ipairs({row.stepBack or row.less,row.stepForward or row.more}) do
             if disabled then step:Disable()
@@ -269,6 +433,7 @@ function W:UpdateTabs()
         local active=key=="settings" and not self.searching or S[key]
         b.text:SetText(DFUI.L(title))
         skin.Tab(b,active)
+        if self.v2 then self:Font(b.text,13,b:GetWidth()-12) end
     end
 end
 local function filters() W:UpdateTabs() end
@@ -314,7 +479,7 @@ function W:Search(query,keep)
         self.origin=self.current.name
         local p=DFUI.gui.Samples
         self.originView={shown=p.shown,kind=p.kind,mode=p.mode,key=p.editKey,large=p.large,hidden=self.hideSample,
-            styles=self.styleBar and self.styleBar:IsShown()}
+            styles=self.styleBar and self.styleBar:IsShown(),expanded=self.expandedPage}
         self.originPosition=self.positions[self.origin] or {scroll=self.base.scrollFrame:GetVerticalScroll()}
     end
     if not keep then S.selected=nil end
@@ -370,6 +535,9 @@ function W:ExitSearch()
             self:Clear()
             self.resultBack:Hide()
             self:Header(self.current)
+            -- Search hides the folder tabs and replaces the heading. Restore
+            -- the page chrome without recreating the active import or plan.
+            self:Layout()
             self:ShowSheet(self.sheet)
         end
         self:Feedback("")
@@ -378,6 +546,7 @@ function W:ExitSearch()
     local p=DFUI.gui.Samples
     if view then
         self.hideSample,p.large=view.hidden,view.large
+        self.expandedPage=view.expanded
         if self.styleBar then
             if view.styles then self.styleBar:Show() else self.styleBar:Hide() end
         end
@@ -386,12 +555,15 @@ function W:ExitSearch()
     self.positions[last]=saved
     self:Open(last)
     if view and view.shown and p.shown and self.current.name==last then p:Select(view.kind,view.mode,view.key) end
-    if saved and self.current.tab then self.base:SyncScrollRange(saved.scroll) end
+    if saved and (self.current.tab or self.basicPage) then self.base:SyncScrollRange(saved.scroll) end
 end
 function W:Escape()
     if self.saveShade and self.saveShade:IsShown() then self.saveShade:Hide()
     elseif self.modal:IsShown() then self.modal:Hide()
     elseif T.DropDownOpen() then T.CloseDropDown()
+    elseif DFUI.gui.GlobalLook and DFUI.gui.GlobalLook.colors and self.current==DFUI.gui.GlobalLook.object and not self.searching then
+        DFUI.gui.GlobalLook.colors=nil
+        self:Refresh()
     elseif self.typing then self:CancelTyping()
     elseif self.searching then self:ExitSearch()
     elseif self.review then self:Review()
@@ -503,9 +675,10 @@ function W:InitActions()
                 W.limit=math.ceil(i/24)*24
                 W:Results(true)
             end
-            local row=W.visible[i]
+            local row=W.resultRows[i]
             if row then
                 W.resultIndex=i
+                W:HighlightResult(row)
                 W.base:SyncScrollRange(math.max(0,row.yTop-36))
                 S:Flash(row)
             end
@@ -616,7 +789,7 @@ end
 -- Guard user clicks only. Restoring, importing and macros keep their own policies.
 function W:GuardChoice(m,k,value,apply)
     local r=S.entries[m.."."..k]
-    if not r or not r.widget or (value==S:Values(r) and m~="Loot" and not S:RestoresScheme(r.id,value)) then return false end
+    if not r or (not r.widget and not r.workspaceControl) or (value==S:Values(r) and m~="Loot" and not S:RestoresScheme(r.id,value)) then return false end
     local c=DFUI_PlatesCharacter
     if self.v2 and m=="Nameplates" and (k=="renderMode" or k=="enabled") and
         (self.draft or c and (c.pendingStyle or c.pendingScene)) then
@@ -636,7 +809,7 @@ function W:GuardChoice(m,k,value,apply)
         text="确认启用这项自动操作？"
     end
     if not text then return false end
-    if r.widget.text or r.workspaceControl then S:Sync(r) else r.widget:SetChecked((S:Values(r))) end
+    if r.workspaceControl or r.widget.text then S:Sync(r) else r.widget:SetChecked((S:Values(r))) end
     self:Ask(r,S:Title(r).."\n\n"..DFUI.L(text),function()
         if apply then apply() else S:Write(m,k,value,r.tab==4) end
         S:Sync(r)

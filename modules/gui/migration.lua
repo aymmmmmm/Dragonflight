@@ -19,6 +19,7 @@ end
 local function createDialog(grid)
     local work=DFUI.gui.Base and DFUI.gui.Base.workspace
     local perPage=work and 8 or 10
+    local skin=work and work.v2 and not grid and DFUI.gui.SettingsSkin
     local f=CreateFrame("Frame",grid and "DFUIGridMigrationDialog" or "DFUIMigrationDialog",UIParent)
     f:SetWidth(730)
     if UIParent:GetWidth()>100 and UIParent:GetWidth()<760 then f:SetScale(UIParent:GetWidth()/760) end
@@ -27,6 +28,12 @@ local function createDialog(grid)
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8x8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=14})
     f:SetBackdropColor(.045,.055,.075,1)
+    if skin then
+        skin.Inset(f,.11)
+        skin.Divider(f,16,85)
+        skin.Divider(f,16,341)
+        skin.Divider(f,16,412)
+    end
     f:EnableMouse(true)
     table.insert(UISpecialFrames,f:GetName())
     local function label(x,y,role,txt)
@@ -36,7 +43,11 @@ local function createDialog(grid)
         return t
     end
     local function btn(x,y,w,title,fn)
-        local b=T.CreateButton(f,title,w,22,true)
+        local b=T.CreateButton(f,title,w,skin and 26 or 22,true)
+        if skin then
+            skin.Button(b,title=="应用并重载",true)
+            work:Font(b.text,13,w-10)
+        end
         b:SetPoint("TOPLEFT",f,"TOPLEFT",x,-y)
         b:SetScript("OnClick",fn)
         return b
@@ -51,7 +62,11 @@ local function createDialog(grid)
     end
     for key,caption in pairs({group="分组", name="功能", owner="执行方", source="来源",
         change="当前值 → 新值", action="操作"}) do
-        cell(key,68,caption,"note")
+        local header=cell(key,66,caption,"note")
+        if skin then
+            local widths={group=58,name=162,owner=100,source=106,change=146,action=94}
+            work:Font(header,12,widths[key])
+        end
     end
     local function swatch(offset, y)
         local t=f:CreateTexture(nil,"ARTWORK")
@@ -70,7 +85,7 @@ local function createDialog(grid)
     end
     local lines={}
     for i=1,perPage do
-        local y=90+(i-1)*26
+        local y=skin and (95+(i-1)*31) or (90+(i-1)*26)
         local line={y=y,group=cell("group",y),name=cell("name",y,nil,"rowMain"),owner=cell("owner",y),
             source=cell("source",y),change=cell("change",y,nil,"rowMain"),
             before=swatch(x.change,y),after=swatch(x.change+88,y)}
@@ -90,15 +105,22 @@ local function createDialog(grid)
             local hit=CreateFrame("Frame",nil,f)
             hit:SetPoint("TOPLEFT",f,"TOPLEFT",left,-y+3)
             hit:SetWidth(right-left)
-            hit:SetHeight(22)
+            hit:SetHeight(skin and 26 or 22)
             hit:EnableMouse(true)
             hit:SetScript("OnEnter",details)
-            hit:SetScript("OnLeave",function() GameTooltip:Hide() end)
+            local function clear()
+                if GameTooltip:IsOwned(hit) then GameTooltip:Hide() end
+            end
+            hit:SetScript("OnLeave",clear)
+            hit:SetScript("OnHide",clear)
+            table.insert(line.hits,hit)
         end
-        hover(x.group,x.owner)
+        line.hits={}
+        hover(x.group,x.source)
         hover(x.source,x.action)
         line.button=btn(x.action,y-3,94,"",function()
             local r=line.row
+            if not r or not r.selectable or f.plan.saved then return end
             if r.conflict then
                 if not r.chosen then
                     if r.value==nil then r.value=N.Translate(r.id,1) end
@@ -123,6 +145,14 @@ local function createDialog(grid)
     f.lines,f.status=lines,status
     f.prev=btn(461,350,75,"上一页",function() f.page=math.max(1,f.page-1) f:Refresh() end)
     f.next=btn(621,350,90,"下一页",function() f.page=math.min(f.pages,f.page+1) f:Refresh() end)
+    if skin then
+        f:EnableMouseWheel(true)
+        f:SetScript("OnMouseWheel",function()
+            if not f.plan or work.sheet~=f or work.searching or work.modal:IsShown() then return end
+            local page=math.min(f.pages,math.max(1,f.page+(arg1>0 and -1 or 1)))
+            if page~=f.page then f.page=page f:Refresh() end
+        end)
+    end
     local function apply(copy)
         if work and not work.SameSnapshot(f.before,DFUI:ProfileSnapshot()) then
             status:SetText(DFUI.L("设置已变化，请重新预览"))
@@ -220,14 +250,27 @@ local function createDialog(grid)
             foot:SetText(L("未选中的设置保留当前值，缺失项使用默认值。建议另存档案，以免影响共用档案的角色。"))
             help:SetHelp(L("迁移与恢复"),L("点击右侧按钮选择设置。插件冲突时请停用重复插件后重载。悬停查看完整数值。"))
         end
+        if skin then
+            work:Font(hint,13,650)
+            work:Font(foot,13,694)
+            work:Font(status,13,432)
+        end
         if not p.grid and N.state.backup and not p.imported then restore:Show() clean:Show()
         else restore:Hide() clean:Hide() end
         for i,line in ipairs(lines) do
             local r=p.rows[(self.page-1)*perPage+i]
             line.row=r
+            -- Paging and conflict selection recycle the row under the cursor.
+            for _,hit in ipairs(line.hits) do
+                if GameTooltip:IsOwned(hit) then GameTooltip:Hide() end
+            end
             line.group:SetText(r and groups[r.group].."|r" or "")
             line.name:SetText(DFUI.TruncateToWidth(r and L(r.label), x.owner-x.name-6, line.name))
             line.owner:SetText(r and (N.external[r.id] and L("因冲突暂停") or "DFUI") or "")
+            if skin then
+                work:Font(line.group,12,x.name-x.group-4)
+                work:Font(line.owner,12,x.source-x.owner-4)
+            end
             line.source:SetText(DFUI.TruncateToWidth(r and L(r.source), x.change-x.source-6, line.source))
             local before=color(line.before,r and r.current)
             local after=color(line.after,r and r.value)
@@ -242,6 +285,7 @@ local function createDialog(grid)
             end
             if r and r.selectable and not p.saved then
                 line.button.text:SetText(r.chosen and "|cff66ff66"..L("已选中").."|r" or r.confirm and "|cffffd46b"..L("需确认").."|r" or L("未选中"))
+                if skin then work:Font(line.button.text,13,86) end
                 line.button:Show()
             else line.button:Hide() end
         end

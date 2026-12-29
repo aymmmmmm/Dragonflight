@@ -50,7 +50,7 @@ K.groups={
     _FramePos="layout",["GUI-Dragonflight"]="fonts",
 }
 K.common={}
-for id in string.gfind([[Player.frameScale Player.classColor Player.healthSize Target.frameScale Target.classColor
+for id in string.gfind([[Player.frameScale Player.classColor Player.healthSize Target.frameScale Target.colorClass
     Raid.width Raid.height Raid.dragon Raid.prediction Raid.dispel Raid.buffs Raid.compact
     Nameplates.classColor Nameplates.castbar TargetCast.showBar Cast.barWidth Cast.barHeight
     Bars.mainBarScale Bars.petbarScale Bars.shapeshiftScale Auras.playerDebuffs Shield.shieldShowBar

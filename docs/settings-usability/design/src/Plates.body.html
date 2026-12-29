@@ -1,0 +1,98 @@
+<!--title:DFUI 设置 · 姓名板-->
+<div style="width: 1000px; height: 800px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 30% 20%, #2b3a33 0%, #131a1c 55%, #0a0d10 100%)">
+<div class="win">
+<div class="tb">DFUI 设置<img src="/_blob/5198ef9d649698077e87748b80ca3cea" alt="" style="position: absolute; right: 3px; top: 1px; width: 22px; height: 22px"></div>
+<div style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 16px">
+<img src="/_blob/62a097d130527a0b280637247230cfa0" alt="DFUI" style="width: 30px; height: 30px">
+<button class="btn">编辑模式</button>
+<button class="btn">快捷键</button>
+<span style="flex: 1"></span>
+<input aria-label="搜索设置" placeholder="搜索，例如：怪物读条" style="width: 300px; height: 22px; box-sizing: border-box; background: #0c0c0c; border: 1px solid #555; border-radius: 3px; color: #fff; padding: 0 8px; font-size: 13px">
+</div>
+<div style="display: flex; height: 618px; margin: 0 16px; background: #212121; border: 1px solid #555; border-radius: 3px; box-shadow: inset 0 26px 40px -24px #000, inset 0 -50px 60px -30px #000">
+<nav class="nav" style="width: 186px; border-right: 1px solid #4a4a4a; padding-top: 2px; flex: none">
+<b>常用</b>
+<a href="Main.dc.html">首页</a>
+<a href="#">方案与布局</a>
+<b>界面</b>
+<a href="Page.dc.html">头像与团队</a>
+<a class="on" href="Plates.dc.html">姓名板与施法</a>
+<a href="#">动作条</a>
+<a href="#">背包与拾取</a>
+<a href="#">地图与聊天</a>
+<a href="Text.dc.html">文字与缩放</a>
+<b>功能</b>
+<a href="#">自动操作</a>
+<a href="#">模块与扩展</a>
+<b>其他</b>
+<a href="#">备份与恢复</a>
+<a href="#">诊断</a>
+</nav>
+<div style="flex: 1; padding: 14px 22px 0; display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 12px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 400">姓名板与施法</h1>
+<span class="sub" style="flex: 1">本页 10 行 · 原先 116 项分在 9 个分页</span>
+<button class="btn">本页恢复默认</button>
+</div>
+<div style="display: flex; gap: 4px; border-bottom: 1px solid #4a4a4a">
+<button class="tab on">姓名板</button><button class="tab">玩家施法条</button><button class="tab">目标施法条</button>
+<span style="flex: 1"></span><span class="sub" style="align-self: center">样式</span><button class="dd" style="width: 120px; height: 24px; margin-bottom: 3px">完整姓名板</button>
+</div>
+<div style="display: flex; gap: 18px; min-height: 0">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<div class="row"><span>敌方 / 友方显示方式</span><button class="dd" style="width: 82px">血条</button><button class="dd" style="width: 82px">只显示姓名</button></div>
+<div class="row"><span>姓名板布局</span><button class="dd" style="width: 170px">巨龙样式</button></div>
+<div class="row"><span>生命值文字</span><button class="box on" aria-label="生命值文字，已开"></button><button class="dd" style="width: 170px">百分比</button></div>
+<div class="row"><span>血条用职业色</span><button class="box on" aria-label="血条用职业色，已开"></button><button class="dd" style="width: 170px">敌方、友方玩家</button></div>
+<div class="row"><span>目标强调</span><button class="box on" aria-label="目标强调，已开"></button><button class="dd" style="width: 170px">发光、放大</button></div>
+<div class="row"><span>仇恨变色</span><button class="box on" aria-label="仇恨变色，已开"></button><button class="dd" style="width: 170px">血条、边框</button></div>
+<div class="row"><span>减益图标</span><button class="box on" aria-label="减益图标，已开"></button><button class="dd" style="width: 170px">只看关键减益</button></div>
+<div class="row"><span>头顶施法条</span><button class="box on" aria-label="头顶施法条，已开"></button><button class="dd" style="width: 170px">显示法术名</button></div>
+<div class="row"><span>只高亮重要法术</span><button class="box on" aria-label="只高亮重要法术，已开"></button><button class="dd" style="width: 170px">全部敌人的施法</button></div>
+<div class="row"><span>满血友方只显示姓名</span><button class="box" aria-label="满血友方只显示姓名，已关"></button><i style="width: 170px"></i></div>
+<div style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px">
+<div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; background: #1a1a1a; border: 1px solid #444; border-radius: 3px; font-size: 14px">
+<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" style="flex: none"><path d="M3 1l4 4-4 4" fill="none" stroke="#ffd100" stroke-width="1.6"/></svg>
+<span style="color: #fff; white-space: nowrap">大小与位置 · 6 行</span><span class="sub" style="flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">宽高、文字大小、减益图标、团队标记</span><a class="btn" href="Frames.dc.html" style="text-decoration: none; flex: none">编辑模式</a>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; background: #1a1a1a; border: 1px solid #444; border-radius: 3px; font-size: 14px">
+<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" style="flex: none"><path d="M3 1l4 4-4 4" fill="none" stroke="#ffd100" stroke-width="1.6"/></svg>
+<span style="color: #fff; white-space: nowrap">更多选项 · 15 行</span><span class="sub" style="flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">战斗状态颜色、边框与轮廓、隐藏哪些单位、减益名单…</span>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; background: #1a1a1a; border: 1px solid #444; border-radius: 3px; font-size: 14px">
+<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" style="flex: none"><path d="M3 1l4 4-4 4" fill="none" stroke="#ffd100" stroke-width="1.6"/></svg>
+<span style="color: #fff; white-space: nowrap">单独配色与字体 · 8 项</span><span class="sub" style="flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">现在跟随「文字与缩放」</span><a class="btn" href="Text.dc.html" style="text-decoration: none; flex: none">去设置</a>
+</div>
+</div>
+</div>
+<div style="width: 226px; flex: none; display: flex; flex-direction: column; gap: 8px">
+<div style="background: #151515; border: 1px solid #444; border-radius: 4px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center"><span style="flex: 1; color: #fff">预览</span><button class="dd" style="width: 104px; height: 24px">敌人在读条</button></div>
+<div style="height: 196px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: repeating-linear-gradient(0deg, #1b1b1b 0 19px, #222 19px 20px), #1b1b1b; border-radius: 3px">
+<div style="width: 132px">
+<div style="font-size: 12px; color: #fff; text-align: center; text-shadow: 0 1px 1px #000">黑石兽人术士</div>
+<div style="height: 10px; margin-top: 2px; background: linear-gradient(90deg, #c8322b 72%, #1a1a1a 72%); border: 1px solid #000; box-shadow: 0 0 6px 1px rgba(255,255,255,.75); font-size: 9px; line-height: 10px; text-align: center; color: #fff">72%</div>
+<div style="height: 8px; background: linear-gradient(90deg, #ffb400 55%, #1a1a1a 55%); border: 1px solid #000; border-top: 0; box-shadow: 0 0 5px 1px rgba(255,120,0,.8)"></div>
+<div style="font-size: 10px; color: #ffd100; text-align: center">暗影箭</div>
+<div style="display: flex; gap: 2px; justify-content: center; margin-top: 2px"><i style="width: 14px; height: 14px; background: #6b4fb0; border: 1px solid #000"></i><i style="width: 14px; height: 14px; background: #7a2a2a; border: 1px solid #000"></i></div>
+</div>
+<div style="width: 110px; opacity: .7">
+<div style="font-size: 11px; color: #fff; text-align: center">黑石兽人步兵</div>
+<div style="height: 8px; margin-top: 2px; background: #c8322b; border: 1px solid #000"></div>
+</div>
+</div>
+<div class="sub">改到哪一行，预览就切到对应的场景。</div>
+</div>
+<div style="padding: 9px 12px; background: #17130a; border: 1px solid #7a6420; border-radius: 4px; font-size: 12px; color: #d6d6d6; line-height: 1.5">
+<span style="color: #ffd100">不再单独走“草稿”</span><br>姓名板的改动和其他页一样立即生效。只有切换「样式」需要重载，会单独提示。
+</div>
+</div>
+</div>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 16px">
+<span class="sub" style="flex: 1">改动立即生效 · 可在首页的「最近修改」里逐条撤销</span>
+<button class="btn" style="width: 96px; padding: 0">关闭</button>
+</div>
+</div>
+</div>

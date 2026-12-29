@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DFUI 设置 · 搜索结果</title>
+
+</head>
+<body>
+
+
+<style>
+body{margin:0}
+a{color:#ffd100}a:hover{color:#fff}
+.win{position:relative;width:920px;height:724px;background:#171717;border:1px solid #6b6b6b;border-radius:5px;box-shadow:0 0 0 1px #000,0 18px 50px rgba(0,0,0,.7);color:#fff;font:14px/1.35 "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;overflow:hidden}
+.tb{height:24px;background:linear-gradient(#3b3b3b,#232323);border-bottom:1px solid #000;display:flex;align-items:center;justify-content:center;color:#ffd100;font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 16px;border:0;color:#ffd100;font:13px "PingFang SC","Microsoft YaHei",sans-serif;text-shadow:0 1px 1px #000;background:url(../../png/settings_button-left.png) left/8px 100% no-repeat,url(../../png/settings_button-right.png) right/8px 100% no-repeat,url(../../png/settings_button.png) center/32px 100% repeat-x}
+.box{width:22px;height:22px;border:0;padding:0;background:url(../../png/settings_box.png) center/100% 100%;position:relative;flex:none}
+.box.on::after{content:"";position:absolute;inset:-4px;background:url(../../png/settings_check.png) center/100% 100%}
+.dd{height:26px;border:0;color:#fff;font:13px "PingFang SC","Microsoft YaHei",sans-serif;background:url(../../png/settings_dropdown.png) center/100% 100%;text-shadow:0 1px 1px #000}
+.trk{position:relative;height:6px;background:#0b0b0b;border:1px solid #4a4a4a;border-radius:3px}
+.trk i{position:absolute;top:-9px;width:22px;height:22px;background:url(../../png/settings_thumb.png) center/100% 100%}
+.nav a{display:block;padding:4px 0 4px 22px;color:#ffd100;text-decoration:none;font-size:14px}
+.nav a.on{color:#fff;background:url(../../png/settings_selected.png) center/100% 100% no-repeat}
+.nav b{display:block;margin:14px 0 4px 10px;color:#fff;font-weight:400;font-size:14px}
+.row{display:flex;align-items:center;gap:10px;height:34px}
+.row>span{flex:1;color:#ffd100}
+.hd{color:#fff;font-size:16px;display:flex;align-items:center;gap:12px}
+.hd::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#5a5a5a,transparent)}
+.sub{color:#a8a8a8;font-size:12px}
+.tab{height:28px;padding:0 14px;border:1px solid transparent;border-bottom:0;background:none;color:#ffd100;font:14px "PingFang SC","Microsoft YaHei",sans-serif;border-radius:4px 4px 0 0}
+.tab.on{color:#fff;background:#2c2c2c;border-color:#5a5a5a}
+.hl{position:absolute;background:rgba(60,150,220,.28);border:1px solid #7cc4f5;border-radius:3px;color:#d8efff;font-size:12px;display:flex;align-items:center;justify-content:center}
+.card{flex:1;display:flex;flex-direction:column;gap:10px;padding:14px;background:#1a1a1a;border:1px solid #4a4a4a;border-radius:5px;text-align:left;color:#fff;font:14px/1.4 "PingFang SC","Microsoft YaHei",sans-serif}
+.card.on{border-color:#ffd100;box-shadow:0 0 14px rgba(255,209,0,.35)}
+.card li{margin:0 0 4px}
+</style>
+
+<div style="width: 1000px; height: 800px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 30% 20%, #2b3a33 0%, #131a1c 55%, #0a0d10 100%)">
+<div class="win">
+<div class="tb">DFUI 设置<img src="../../png/settings_exit.png" alt="" style="position: absolute; right: 3px; top: 1px; width: 22px; height: 22px"></div>
+<div style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 16px">
+<img src="../../png/dfui_logo.png" alt="DFUI" style="width: 30px; height: 30px">
+<button class="btn">编辑模式</button>
+<button class="btn">快捷键</button>
+<span style="flex: 1"></span>
+<input aria-label="搜索设置" value="怪物读条" style="width: 300px; height: 22px; box-sizing: border-box; background: #0c0c0c; border: 1px solid #ffd100; border-radius: 3px; color: #fff; padding: 0 8px; font-size: 13px">
+</div>
+<div style="display: flex; height: 618px; margin: 0 16px; background: #212121; border: 1px solid #555; border-radius: 3px; box-shadow: inset 0 26px 40px -24px #000, inset 0 -50px 60px -30px #000">
+<nav class="nav" style="width: 186px; border-right: 1px solid #4a4a4a; padding-top: 2px">
+<b>常用</b>
+<a href="Main.dc.html">首页</a>
+<a href="#">方案与布局</a>
+<b>界面</b>
+<a href="Page.dc.html">头像与团队</a>
+<a href="#">姓名板与施法</a>
+<a href="#">动作条</a>
+<a href="#">背包与拾取</a>
+<a href="#">地图与聊天</a>
+<a href="#">文字与缩放</a>
+<b>功能</b>
+<a href="#">自动操作</a>
+<a href="#">模块与扩展</a>
+<b>其他</b>
+<a href="#">备份与恢复</a>
+<a href="#">诊断</a>
+</nav>
+<div style="flex: 1; padding: 14px 22px 0; display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 12px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 400">搜索结果</h1>
+<span class="sub" style="flex: 1">「怪物读条」有两种可能，先看你要的是哪一个</span>
+<a href="Main.dc.html" style="font-size: 13px">返回</a>
+</div>
+<div style="display: flex; gap: 20px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+<div class="hd"><a href="#" style="text-decoration: none; color: #fff">姓名板与施法 › 头顶施法条</a></div>
+<div class="row" style="background: url(../../png/settings_hover.png) center/100% 100%"><span>在敌人头顶显示施法条</span><button class="box on" aria-label="在敌人头顶显示施法条，已开"></button><i style="width: 140px"></i></div>
+<div class="row" style="padding-left: 18px"><span>显示内容</span><button class="dd" style="width: 172px">法术名、图标、时间</button></div>
+<div class="row" style="padding-left: 18px"><span>只显示当前目标的</span><button class="box" aria-label="只显示当前目标的，已关"></button><i style="width: 140px"></i></div>
+<div class="row" style="padding-left: 18px"><span>重要法术高亮</span><button class="box on" aria-label="重要法术高亮，已开"></button><i style="width: 140px"></i></div>
+<div class="hd" style="margin-top: 8px"><a href="#" style="text-decoration: none; color: #fff">姓名板与施法 › 目标施法条</a></div>
+<div class="row"><span>在目标头像下显示施法条</span><button class="box on" aria-label="在目标头像下显示施法条，已开"></button><i style="width: 140px"></i></div>
+<div class="row" style="opacity: .55"><span style="color: #bbb">施法条大小与位置</span><a href="Edit.dc.html" style="font-size: 13px">在编辑模式中调整 ›</a></div>
+<div class="hd" style="margin-top: 8px">需要先开启</div>
+<div class="row"><span>敌方姓名板</span><button class="dd" style="width: 172px">显示 · 含施法条</button></div>
+<div class="sub">上级开关和结果放在一起。关着的时候，上面的子项置灰并写明原因。</div>
+</div>
+<div style="width: 220px; flex: none; background: #151515; border: 1px solid #444; border-radius: 4px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; height: 300px; box-sizing: border-box">
+<span style="color: #fff">预览 · 敌人正在施法</span>
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: #1b1b1b; border-radius: 3px">
+<span style="font-size: 12px; color: #ff6b5a">黑石督军</span>
+<div style="width: 130px; height: 12px; background: linear-gradient(90deg, #c22 78%, #2a2a2a 78%); border: 1px solid #000"></div>
+<div style="display: flex; align-items: center; gap: 3px; width: 132px">
+<i style="width: 14px; height: 14px; background: #6b4fb0; border: 1px solid #000; flex: none"></i>
+<div style="flex: 1; height: 10px; background: linear-gradient(90deg, #f0b400 55%, #2a2a2a 55%); border: 1px solid #000; font-size: 9px; line-height: 10px; color: #111; text-align: center">暗影箭 1.2</div>
+</div>
+<span style="font-size: 12px; color: #ff6b5a; margin-top: 16px; opacity: .7">黑石术士</span>
+<div style="width: 130px; height: 12px; background: #c22; border: 1px solid #000; opacity: .7"></div>
+</div>
+<div class="sub">搜索时保留预览，改动马上看得到。</div>
+</div>
+</div>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 16px">
+<span class="sub" style="flex: 1">结果里就是真控件，可以直接改 · 点分组标题跳到所在页</span>
+<button class="btn" style="width: 96px; padding: 0">关闭</button>
+</div>
+</div>
+</div>
+
+
+</body>
+</html>

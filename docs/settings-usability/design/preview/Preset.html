@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DFUI 首次进入 · 选择方案</title>
+
+</head>
+<body>
+
+
+<style>
+body{margin:0}
+a{color:#ffd100}a:hover{color:#fff}
+.win{position:relative;width:920px;height:724px;background:#171717;border:1px solid #6b6b6b;border-radius:5px;box-shadow:0 0 0 1px #000,0 18px 50px rgba(0,0,0,.7);color:#fff;font:14px/1.35 "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;overflow:hidden}
+.tb{height:24px;background:linear-gradient(#3b3b3b,#232323);border-bottom:1px solid #000;display:flex;align-items:center;justify-content:center;color:#ffd100;font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 16px;border:0;color:#ffd100;font:13px "PingFang SC","Microsoft YaHei",sans-serif;text-shadow:0 1px 1px #000;background:url(_blob/e3a7b792e5446f54626364cb2eac39a9) left/8px 100% no-repeat,url(_blob/d126087775ec98d98d55c2ce9bbd269f) right/8px 100% no-repeat,url(_blob/4cbc6659248bc4ee834487c7bc7f6930) center/32px 100% repeat-x}
+.box{width:22px;height:22px;border:0;padding:0;background:url(_blob/528610dc20e9fe1e42d0d631d7be2d8b) center/100% 100%;position:relative;flex:none}
+.box.on::after{content:"";position:absolute;inset:-4px;background:url(_blob/725fef3c3b956538f007fe6b97d267fe) center/100% 100%}
+.dd{height:26px;border:0;color:#fff;font:13px "PingFang SC","Microsoft YaHei",sans-serif;background:url(_blob/764904b88b5d58e70824d70951f1c973) center/100% 100%;text-shadow:0 1px 1px #000}
+.trk{position:relative;height:6px;background:#0b0b0b;border:1px solid #4a4a4a;border-radius:3px}
+.trk i{position:absolute;top:-9px;width:22px;height:22px;background:url(_blob/a045d168cf105eec8123078820486f75) center/100% 100%}
+.nav a{display:block;padding:4px 0 4px 22px;color:#ffd100;text-decoration:none;font-size:14px}
+.nav a.on{color:#fff;background:url(_blob/40224678e7bd031722433f9e4ec2332f) center/100% 100% no-repeat}
+.nav b{display:block;margin:14px 0 4px 10px;color:#fff;font-weight:400;font-size:14px}
+.row{display:flex;align-items:center;gap:10px;height:34px}
+.row>span{flex:1;color:#ffd100}
+.hd{color:#fff;font-size:16px;display:flex;align-items:center;gap:12px}
+.hd::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#5a5a5a,transparent)}
+.sub{color:#a8a8a8;font-size:12px}
+.tab{height:28px;padding:0 14px;border:1px solid transparent;border-bottom:0;background:none;color:#ffd100;font:14px "PingFang SC","Microsoft YaHei",sans-serif;border-radius:4px 4px 0 0}
+.tab.on{color:#fff;background:#2c2c2c;border-color:#5a5a5a}
+.hl{position:absolute;background:rgba(60,150,220,.28);border:1px solid #7cc4f5;border-radius:3px;color:#d8efff;font-size:12px;display:flex;align-items:center;justify-content:center}
+.card{flex:1;display:flex;flex-direction:column;gap:10px;padding:14px;background:#1a1a1a;border:1px solid #4a4a4a;border-radius:5px;text-align:left;color:#fff;font:14px/1.4 "PingFang SC","Microsoft YaHei",sans-serif}
+.card.on{border-color:#ffd100;box-shadow:0 0 14px rgba(255,209,0,.35)}
+.card li{margin:0 0 4px}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:#1b1b1b;border:1px solid #555;border-top-width:3px;border-radius:4px}
+.ch{display:flex;align-items:baseline;gap:8px;color:#fff;font-size:16px}.ch b{flex:1;font-weight:400}.ch span{font-size:12px;color:#a8a8a8}
+.it{font-size:12px;line-height:1.45;color:#a8a8a8;padding:6px 8px;background:#141414;border-radius:3px}.it b{display:block;font-weight:400;font-size:13px;color:#ffd100}
+</style>
+
+<div style="width: 1000px; height: 800px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 30% 20%, #2b3a33 0%, #131a1c 55%, #0a0d10 100%)">
+<div class="win" style="height: 700px">
+<div class="tb">欢迎使用巨龙时代 UI</div>
+<div style="padding: 20px 32px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 14px">
+<img src="/_blob/62a097d130527a0b280637247230cfa0" alt="DFUI" style="width: 52px; height: 52px">
+<div>
+<h1 style="margin: 0; font-size: 24px; font-weight: 400; color: #ffd100">选一个界面方案</h1>
+<div class="sub" style="font-size: 13px">选完就能玩。之后随时在首页更换，每次更换都能撤回。</div>
+</div>
+</div>
+<div style="display: flex; gap: 14px">
+<div class="card on">
+<span style="font-size: 18px; color: #ffd100">巨龙经典</span>
+<span style="position: relative; height: 120px; background: #101010; border: 1px solid #333; border-radius: 3px">
+<i class="hl" style="left: 14px; top: 12px; width: 60px; height: 20px"></i><i class="hl" style="left: 80px; top: 12px; width: 60px; height: 20px"></i><i class="hl" style="right: 10px; top: 10px; width: 40px; height: 40px"></i><i class="hl" style="left: 60px; bottom: 10px; width: 140px; height: 14px"></i><i class="hl" style="left: 60px; bottom: 28px; width: 140px; height: 14px"></i>
+</span>
+<ul style="margin: 0; padding-left: 18px; color: #d6d6d6; font-size: 13px">
+<li>头像在左上，和原版巨龙一致</li>
+<li>主动作条居中，带狮鹫装饰</li>
+<li>小队用独立头像</li>
+<li>姓名板显示血条和施法条</li>
+<li>背包合并为一个窗口</li>
+</ul>
+<span class="sub" style="flex: 1">适合：习惯正式服默认界面</span>
+<button class="btn">已选择</button>
+</div>
+<div class="card">
+<span style="font-size: 18px; color: #ffd100">巨龙远征</span>
+<span style="position: relative; height: 120px; background: #101010; border: 1px solid #333; border-radius: 3px">
+<i class="hl" style="left: 50px; top: 58px; width: 60px; height: 20px"></i><i class="hl" style="right: 50px; top: 58px; width: 60px; height: 20px"></i><i class="hl" style="right: 10px; top: 10px; width: 40px; height: 40px"></i><i class="hl" style="left: 60px; bottom: 10px; width: 140px; height: 14px"></i><i class="hl" style="left: 10px; top: 10px; width: 30px; height: 60px"></i>
+</span>
+<ul style="margin: 0; padding-left: 18px; color: #d6d6d6; font-size: 13px">
+<li>玩家和目标头像移到屏幕中下两侧</li>
+<li>四条额外动作条全开，侧边条每行 6 格</li>
+<li>团队方格 64×32，每列 10 人，按职责排序</li>
+<li>方形小地图，世界地图带任务列表</li>
+<li>姓名板宽 120，目标发光</li>
+</ul>
+<span class="sub" style="flex: 1">适合：副本和团队活动</span>
+<button class="btn">选择</button>
+</div>
+<div class="card">
+<span style="font-size: 18px; color: #ffd100">紧凑布局</span>
+<span style="position: relative; height: 120px; background: #101010; border: 1px solid #333; border-radius: 3px">
+<i class="hl" style="left: 14px; top: 12px; width: 44px; height: 14px"></i><i class="hl" style="left: 62px; top: 12px; width: 44px; height: 14px"></i><i class="hl" style="right: 10px; top: 10px; width: 30px; height: 30px"></i><i class="hl" style="left: 80px; bottom: 10px; width: 100px; height: 10px"></i>
+</span>
+<ul style="margin: 0; padding-left: 18px; color: #d6d6d6; font-size: 13px">
+<li>玩家、目标头像和主动作条缩到 90%</li>
+<li>头像移到屏幕左右两侧偏下</li>
+<li>团队方格 56×28，间距 1</li>
+<li>姓名板宽 76，血条高 4</li>
+<li>施法条 172×14，增益图标 20</li>
+</ul>
+<span class="sub" style="flex: 1">适合：小屏幕或低分辨率</span>
+<button class="btn">选择</button>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #1a1a1a; border: 1px solid #444; border-radius: 4px">
+<span style="color: #fff">我主要玩</span>
+<button class="tab" style="border-radius: 4px; border: 1px solid #5a5a5a">坦克</button>
+<button class="tab on" style="border-radius: 4px; border: 1px solid #ffd100">治疗</button>
+<button class="tab" style="border-radius: 4px; border: 1px solid #5a5a5a">近战</button>
+<button class="tab" style="border-radius: 4px; border: 1px solid #5a5a5a">远程</button>
+<button class="tab" style="border-radius: 4px; border: 1px solid #5a5a5a">PvP</button>
+<span class="sub" style="flex: 1; text-align: right">已检测：牧师 · 2560×1440 · 界面缩放 0.87</span>
+</div>
+<div style="display: flex; gap: 20px; font-size: 13px; color: #d6d6d6">
+<span style="flex: 1">治疗会额外开启：团队框体的治疗预读、可驱散提示、职业增益，团队方格改为 58×48。</span>
+<span style="flex: 1">自动卖灰、自动修理、自动拾取等默认全部关闭，需要时在「自动操作」里逐项打开。</span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; margin-top: 4px">
+<a href="#" style="font-size: 13px">跳过，保持现在的界面</a>
+<span style="flex: 1"></span>
+<button class="btn">看看会改什么</button>
+<a class="btn" href="Main.html" style="text-decoration: none; width: 140px; padding: 0">应用并重载</a>
+</div>
+</div>
+</div>
+</div>
+</body></html>

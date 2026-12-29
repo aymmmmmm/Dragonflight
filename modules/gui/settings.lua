@@ -868,6 +868,40 @@ local function joinedLabels(r)
     return string.lower(table.concat(labels," "))
 end
 
+-- The common view captions belong to the original controls. Keep shared
+-- titles searchable on every object without adding synthetic setting IDs.
+local comboMembers
+local function compactLabel(s)
+    return (string.gsub(string.lower(s),"%s+",""))
+end
+local function indexCombo(r,workspace)
+    local gui=DFUI.gui
+    if not (workspace and workspace.v2 and gui.SettingCombos and gui.ComboLabel) then return end
+    if not comboMembers then
+        comboMembers={}
+        for _,spec in pairs(gui.SettingCombos) do
+            for i,id in ipairs(spec.ids) do comboMembers[id]={spec=spec,index=i} end
+        end
+    end
+    local member=comboMembers[r.id]
+    if not member then return end
+    local spec=member.spec
+    local label=spec.labels and spec.labels[r.id] or ""
+    local title=gui.ComboLabel(spec.title)
+    local object=r.object or ""
+    local tab=workspace:TabLabel(object)
+    r.visibleSearch=r.visibleSearch.." "..string.lower(table.concat({spec.title,title,label,gui.ComboLabel(label),object,tab}," "))
+    r.comboOrder={}
+    for _,name in ipairs({compactLabel(spec.title),compactLabel(title)}) do
+        for _,unit in ipairs({object,L(object),tab}) do
+            local key=compactLabel(unit)
+            r.comboOrder[key..name]=member.index
+            r.comboOrder[name..key]=member.index
+        end
+        r.comboOrder[name]=member.index
+    end
+end
+
 function S:Describe(r)
     if r.search then return end
     local name=(DFUI.gui.moduleLabels or {})[r.m] or ""
@@ -902,6 +936,7 @@ function S:Describe(r)
     r.joined=joinedLabels(r)
     r.localized=self:Title(r)
     r.visibleSearch=string.lower(table.concat({r.title,r.path,r.short or "",r.localized,DFUI.LPath(r.path),L(r.short) or ""}," "))
+    indexCombo(r,workspace)
     r.search=r.visibleSearch.." "..string.lower(table.concat({original,r.id,r.note,self:Detail(r),r.oldNote or "",r.oldTitle or "",r.status or "",r.legacy or "",r.oldGroup or "",formerTopics[r.topic] or "",aliases[r.m] or "",tags[r.id] or ""}," "))
 end
 
@@ -974,6 +1009,9 @@ task("读条时间 施法时间","Cast.showTime")
 task("施法条高度 读条高度","Cast.barHeight")
 task("施法条大小 读条大小 读条长度","Cast.barWidth Cast.barHeight")
 task("目标读条 目标施法条","TargetCast.showBar")
+task("怪物读条 敌人读条 怪物施法条","Nameplates.castbar full.nameplates.showcastbar TargetCast.showBar")
+task("团队框体宽度 团框宽度","Raid.width")
+task("只看能驱散 只显示可驱散 可驱散","Raid.dispel")
 task("宏增强 宏命令","MacroTools.commands")
 task("血球与蓝球 血球蓝球","Orbs.showOrbs")
 task("姓名板读条 姓名板施法条","Nameplates.castbar full.nameplates.showcastbar")
@@ -1076,6 +1114,31 @@ end
 
 local mainSwitch={TargetCast="showBar",ItemCompare="enableItemCompare",MacroTools="commands",
     Cooldowns="showText",Orbs="showOrbs"}
+-- Global controls have no individual persistent settings records. Like the
+-- editor shortcuts they appear only on a named, unfiltered search.
+local appearanceLinks={}
+local function appearanceResult(workspace,query)
+    local page=DFUI.gui.GlobalLook
+    if not (workspace and workspace.v2 and page and workspace.objects[page.name]) then return end
+    local function matches(title)
+        return query==compactLabel(title) or query==compactLabel(L(title))
+    end
+    -- Results(true) retains keyboard selection by record identity on reflow.
+    if matches(page.name) or matches("全局外观") then
+        if not appearanceLinks[page] then
+            appearanceLinks[page]={id="open.appearance",action="appearance",title=page.name}
+        end
+        return appearanceLinks[page]
+    end
+    for _,group in ipairs(page.groups) do
+        if matches(group.title) or group.key and matches("GUI-Dragonflight."..group.key) then
+            if not appearanceLinks[group] then
+                appearanceLinks[group]={id="open.appearance."..group.kind,action="appearance",title=group.title,group=group}
+            end
+            return appearanceLinks[group]
+        end
+    end
+end
 function S:Find(query)
     self:PrepareFilter()
     query=topicQuery(query)
@@ -1102,7 +1165,7 @@ function S:Find(query)
                 match=false break
             end
         end
-        local position=order and order[r.id]
+        local position=order and order[r.id] or r.comboOrder and r.comboOrder[compact]
         local combined=joined~="" and string.find(r.joined,joined,1,true)
         if prefix then match,position,combined=string.find(string.lower(r.id),phrase,1,true)==1,nil,nil end
         if (match or position or combined) and self:Include(r) then
@@ -1147,6 +1210,8 @@ function S:Find(query)
         return a.id<b.id
     end)
     if compact~="" and not self.changed and not self.recent and not self.pendingOnly then
+        local destination=appearanceResult(self.base.workspace,compact)
+        if destination then table.insert(found,1,destination) end
         for i=table.getn(interactions),1,-1 do
             local r=interactions[i]
             if r.title==compact or r.localized==compact or string.find(r.keywords," "..compact.." ",1,true) then
@@ -1484,8 +1549,13 @@ function S:BindSettingTip(widget,r)
     if widget.dfSettingTip then return end
     widget.dfSettingTip=true
     DFUI.env.HookScript(widget,"OnEnter",function()
-        if S.base.workspace or GameTooltip:IsOwned(widget) then return end
-        S:SettingTip(widget,r)
+        if GameTooltip:IsOwned(widget) or T.DropDownOpen() then return end
+        local work=S.base.workspace
+        if work then
+            local row=work.rows and work.rows[r.id]
+            if not row or row.input~=widget or row.combo and row.combo:IsShown() then return end
+        end
+        S:SettingTip(widget,r,work and work.searching)
     end)
     DFUI.env.HookScript(widget,"OnLeave",T.LeavePanelTip)
     DFUI.env.HookScript(widget,"OnHide",T.LeavePanelTip)
@@ -1517,6 +1587,16 @@ end
 
 function S:Jump(r)
     if not r then return end
+    if r.action=="appearance" then
+        local w=self.base.workspace
+        w.locating=true
+        w:Open(DFUI.gui.GlobalLook.name)
+        w.locating=nil
+        local row=r.group and r.group.row
+        w.base:SyncScrollRange(row and row.yTop-42 or 0)
+        if row then self:Flash(row.input) end
+        return
+    end
     if r.action then
         if type(DFUI.Interaction)~="table" or type(DFUI.Interaction.Open)~="function" then
             local message=L("编辑与绑定模块未加载，请重启游戏后重试。")

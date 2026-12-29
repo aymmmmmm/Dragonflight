@@ -1,0 +1,155 @@
+-- triage.csv: one row per (object, caption). Use the route of an existing
+-- setting for navigation, even if that setting is folded on the simple page.
+-- kind and mode select an inert Settings composition, never a live unit.
+local panels={}
+local function panel(id,kind,mode,page,rows)
+    panels[id]={kind=kind,mode=mode,page=page,rows=rows}
+end
+local function row(name,...)
+    return {name=name,keys=arg}
+end
+panel("DFUIRaidFrame","Raid",1,"Raid.width",{
+    row("成员宽高","Raid.height","Raid.width"),
+    row("排列与间距","Raid.flow","Raid.gap","Raid.rows"),
+    row("整体大小","Raid.scale"),
+    row("文字与色块大小","Raid.nameSize","Raid.trackSize"),
+    row("资源条位置与厚度","Raid.powerSide","Raid.powerSize"),
+})
+panel("DFUI_BuffBar_Buffs","Unit",5,"Auras.buffBarSize",{
+    row("图标大小","Auras.buffBarSize"),
+    row("每行图标数","Auras.buffBarPerRow"),
+    row("间距","Auras.buffBarFrameSpacing","Auras.buffBarSpacing"),
+})
+panel("PetFrame","Unit",3,"Mini.petFrameScale",{
+    row("光环位置","Auras.petAuraX","Auras.petAuraY","Auras.petGrowRight"),
+    row("光环图标","Auras.petAuraSize"),
+    row("图标间距","Auras.petAuraSpacing"),
+    row("框体大小","Mini.petFrameScale"),
+    row("每行图标数","Auras.petAurasPerRow"),
+})
+panel("PartyMemberFrame1","Unit",4,"Mini.partyFrameScale",{
+    row("光环位置","Auras.partyAuraX","Auras.partyAuraY","Auras.partyGrowRight"),
+    row("光环图标","Auras.partyAuraSize"),
+    row("图标间距","Auras.partyAuraSpacing"),
+    row("框体大小","Mini.partyFrameScale"),
+    row("每行图标数","Auras.partyAurasPerRow"),
+})
+panel("DFUIFocusFrame","Unit",7,"Focus.focusFrameScale",{
+    row("光环图标","Focus.focusDebuffSize"),
+    row("框体大小","Focus.focusFrameScale"),
+})
+panel("PlayerFrame","Unit",1,"Player.frameScale",{
+    row("光环位置","Auras.playerAuraX","Auras.playerAuraY","Auras.playerGrowRight"),
+    row("光环图标","Auras.playerAuraSize"),
+    row("图标间距","Auras.playerAuraSpacing"),
+    row("文字大小","Player.healthSize","Player.levelSize","Player.manaSize","Player.nameSize"),
+    row("框体大小","Player.frameScale"),
+    row("每行图标数","Auras.playerAurasPerRow"),
+})
+panel("TargetFrame","Unit",2,"Target.frameScale",{
+    row("光环位置","Auras.targetAuraX","Auras.targetAuraY","Auras.targetGrowRight"),
+    row("光环图标","Auras.targetAuraSize"),
+    row("图标间距","Auras.targetAuraSpacing"),
+    row("文字大小","Target.healthSize","Target.levelSize","Target.manaSize","Target.nameSize"),
+    row("框体大小","Target.frameScale"),
+    row("每行图标数","Auras.targetAurasPerRow"),
+})
+panel("TargetofTargetFrame","Unit",6,"Mini.totFrameScale",{
+    row("框体大小","Mini.totFrameScale"),
+})
+panel("PlateSample","Plate",4,"full.nameplates.width",{
+    row("减益图标大小与位置","full.dfui.debuffSpacing","full.nameplates.debuffoffset","full.nameplates.debuffs.position","full.nameplates.debuffsize"),
+    row("团队标记大小与位置","full.nameplates.raidiconoffx","full.nameplates.raidiconoffy","full.nameplates.raidiconpos","full.nameplates.raidiconsize"),
+    row("宽度与高度","full.nameplates.heightcast","full.nameplates.heighthealth","full.nameplates.width"),
+    row("文字大小","full.appearance.cd.dynamicsize","full.appearance.cd.font_size","full.global.font_unit_size"),
+    row("目标放大与非目标透明度","full.nameplates.notargalpha","full.nameplates.targetzoomval"),
+    row("纵向位置","full.nameplates.health.offset","full.nameplates.vertical_offset"),
+})
+panel("DFUICastbar","Cast",1,"Cast.barWidth",{
+    row("宽度与高度","Cast.barHeight","Cast.barWidth"),
+    row("文字大小与位置","Cast.fontSize","Cast.fontY","Cast.spellX","Cast.textAlign","Cast.timeX"),
+})
+panel("DFUI_MainBar","Bars",1,"Bars.mainBarScale",{
+    row("不透明度","Bars.mainBarAlpha"),
+    row("大小","Bars.mainBarScale"),
+    row("按钮文字大小与位置","Bars.hotkeyScale","Bars.hotkeyX","Bars.hotkeyY","Bars.macroScale","Bars.macroX","Bars.macroY"),
+    row("按钮间距","Bars.mainBarSpacing"),
+    row("排布","Bars.mainBarGrid"),
+    row("翻页按钮大小与位置","Bars.pagingScale","Bars.pagingSwap","Bars.pagingX"),
+    row("装饰大小与位置","Bars.gryphoonAlpha","Bars.gryphoonScale","Bars.gryphoonX","Bars.gryphoonY"),
+})
+panel("MultiBarBottomRight","Bars",3,"Bars.multiBarTwoScale",{
+    row("不透明度","Bars.multiBarTwoAlpha"),
+    row("大小","Bars.multiBarTwoScale"),
+    row("按钮间距","Bars.multiBarTwoSpacing"),
+    row("排布","Bars.multiBarTwoGrid"),
+})
+panel("MultiBarRight","Bars",5,"Bars.multiBarFourScale",{
+    row("不透明度","Bars.multiBarFourAlpha"),
+    row("大小","Bars.multiBarFourScale"),
+    row("按钮间距","Bars.multiBarFourSpacing"),
+    row("排布","Bars.multiBarFourGrid"),
+})
+panel("DFUI_RepBar","Xprep",5,"Xprep.repBarWidth",{
+    row("宽高、字号与不透明度","Xprep.repBarAlpha","Xprep.repBarHeight","Xprep.repBarTextSize","Xprep.repBarWidth"),
+})
+panel("DFUI_ShapeshiftBar","Bars",7,"Bars.shapeshiftScale",{
+    row("不透明度","Bars.shapeshiftAlpha"),
+    row("大小","Bars.shapeshiftScale"),
+    row("按钮间距","Bars.shapeshiftSpacing"),
+})
+panel("DFUI_PetBar","Bars",6,"Bars.petbarScale",{
+    row("不透明度","Bars.petbarAlpha"),
+    row("大小","Bars.petbarScale"),
+    row("按钮间距","Bars.petbarSpacing"),
+})
+panel("MultiBarBottomLeft","Bars",2,"Bars.multiBarOneScale",{
+    row("不透明度","Bars.multiBarOneAlpha"),
+    row("大小","Bars.multiBarOneScale"),
+    row("按钮间距","Bars.multiBarOneSpacing"),
+    row("排布","Bars.multiBarOneGrid"),
+})
+panel("MultiBarLeft","Bars",4,"Bars.multiBarThreeScale",{
+    row("不透明度","Bars.multiBarThreeAlpha"),
+    row("大小","Bars.multiBarThreeScale"),
+    row("按钮间距","Bars.multiBarThreeSpacing"),
+    row("排布","Bars.multiBarThreeGrid"),
+})
+panel("DFUIMicroMenuContainer","Micro",1,"Micro.microScale",{
+    row("大小、间距与不透明度","Micro.microAlpha","Micro.microScale","Micro.microSpacing"),
+})
+panel("DFUI_XPBar","Xprep",1,"Xprep.xpBarWidth",{
+    row("宽高、字号与不透明度","Xprep.bgAlpha","Xprep.xpBarAlpha","Xprep.xpBarHeight","Xprep.xpBarTextSize","Xprep.xpBarWidth"),
+})
+panel("DFUI_HealthOrb","Bars",8,"Orbs.orbScale",{
+    row("位置","Orbs.frameLX","Orbs.frameLY","Orbs.frameRX","Orbs.frameRY","Orbs.orbXOffset","Orbs.orbYOffset"),
+    row("大小与不透明度","Orbs.frameScale","Orbs.orbAlpha","Orbs.orbScale","Orbs.textSize"),
+})
+panel("DFUI_ComboPoints","Bars",9,"ComboPoints.scale",{
+    row("大小与位置","ComboPoints.scale","ComboPoints.yOffset"),
+})
+panel("DFUILootFrame","Loot",1,"Loot.scale",{
+    row("窗口大小","Loot.scale"),
+})
+panel("MainMenuBarBackpackButton","BagButtons",1,"Bags.bagScale",{
+    row("大小与不透明度","Bags.bagAlpha","Bags.bagScale"),
+})
+panel("InventorySample","Bags",1,"Bags.inventoryScale",{
+    row("窗口大小","Bags.inventoryScale"),
+})
+panel("TooltipSample","Tooltip",1,"Tooltip.toolTipX",{
+    row("位置","Tooltip.toolTipX","Tooltip.toolTipY"),
+})
+panel("Minimap","Map",1,"Map.mapSize",{
+    row("大小与不透明度","Map.mapAlpha","Map.mapSize"),
+    row("缩放按钮大小与位置","Map.alphaZoom","Map.scaleZoom","Map.zoomX","Map.zoomY"),
+})
+panel("MinimapTopPanel","Map",1,"Map.topPanelWidth",{
+    row("大小与文字位置","Map.timeSize","Map.timeX","Map.timeY","Map.topPanelHeight","Map.topPanelWidth","Map.zoneTextSize","Map.zoneTextX","Map.zoneTextY"),
+})
+panel("ChatFrame1","Chat",2,"Chat.dockOpacity",{
+    row("底板不透明度","Chat.dockOpacity"),
+})
+for i=2,4 do panels["PartyMemberFrame"..i]=panels.PartyMemberFrame1 end
+panels.DFUI_ManaOrb=panels.DFUI_HealthOrb
+DFUI.gui.EditPanels=panels

@@ -226,6 +226,10 @@ modules\gui\samples.lua
 modules\gui\page_samples.lua
 modules\gui\preview.lua
 data\settings_groups.lua
+data\settings_tiers.lua
+data\combo_locale.lua
+data\settings_combos.lua
+data\home_locale.lua
 modules\gui\workspace.lua
 modules\gui\gridmigration.lua
 modules\gui\workspace_actions.lua
@@ -247,6 +251,12 @@ core\presets.lua
 modules\unit\classhints.lua
 modules\gui\installer_view.lua
 modules\gui\installer.lua
+data\edit_panels.lua
+data\edit_panel_locale.lua
+data\installer_locale.lua
+data\global_look_locale.lua
+data\global_look.lua
+modules\gui\global_look.lua
 
 # BINDINGS
 Bindings.xml

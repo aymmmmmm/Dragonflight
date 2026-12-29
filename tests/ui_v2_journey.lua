@@ -91,7 +91,18 @@ do
         n=n+1
         assert(b:GetWidth()==187 and b:GetHeight()==20 and -b.y+20<=W.rail:GetHeight())
     end
-    assert(n==18 and W.objectTitle:GetText()==DFUI.Presets.L("首页") and table.getn(W.dashboard.links)==10)
+    assert(n==13 and W.objectTitle:GetText()==DFUI.Presets.L("首页") and table.getn(W.dashboard.links)==10)
+    local buttons=W.objectButtons
+    local look=buttons["文字与缩放"]
+    assert(look.y==buttons["小地图"].y-22 and buttons["通用界面"].y==look.y-22)
+    assert(W.buttons["界面与功能"].y>look.y and look.y>W.buttons["其他"].y)
+    assert(not W.folders["文字与缩放"] and table.getn(W.folders["通用界面"])==4)
+    click(look)
+    assert(W.current.name=="文字与缩放" and look.marker:IsShown() and not W.categories:IsShown())
+    assert(W.visible[1].group.name=="全局外观" and not buttons["通用界面"].marker:IsShown())
+    click(buttons["通用界面"])
+    assert(not look.marker:IsShown() and W.categories:IsShown())
+    click(buttons["概览"])
     for i,target in ipairs({"玩家","姓名板","团队","施法条","拾取与投骰","配置窗口","动作条","背包","聊天","辅助功能"}) do
         click(W.dashboard.links[i])
         assert(W.objectButtons[target] or W.folders[target])

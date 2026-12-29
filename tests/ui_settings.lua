@@ -2867,12 +2867,15 @@ local function previewTests()
         assert(not footer.preview and not footer.classic)
         P:Select("Plate",4)
         for i,key in ipairs(DFUI.PlateSettings.sceneOrder) do
+            fire(footer.picker,"OnClick")
+            assert(footer.picker.popup:IsShown())
             local entry
             for _,widget in ipairs(frames) do
                 if widget.parent==footer.picker.popup and widget.itemText==key then entry=widget end
             end
             local priorMode=P.mode
-            fire(assert(entry),"OnEnter")
+            assert(entry and entry:IsShown())
+            fire(entry,"OnEnter")
             assert(P.hoverScene==key and not P.classicGeometry and not char.pendingScene)
             checkBounds("hover "..key)
             fire(entry,"OnLeave")
@@ -3359,6 +3362,10 @@ local function publicEntryTests()
         arg1=-1
         fire(color.dfChip,"OnMouseWheel")
         shift=false
+        -- Choosing the old RGB manually keeps the personal override.
+        local gui=db["GUI-Dragonflight"]
+        gui.globalLookOverrides=gui.globalLookOverrides or {}
+        gui.globalLookOverrides["Player.playerColor"]=true
         assert(DFUI.gui.Workspace.SameSnapshot(db,DFUI.tempDB))
         for _,key in ipairs({"frameScale","eliteBorder"}) do
             local w=S.entries["Player."..key].widget
@@ -4449,6 +4456,9 @@ local function workspaceTests()
     q:SetText("血条外观") fire(q,"OnTextChanged") fire(q,"OnEnterPressed")
     assert(W.groupPicker.selectedValue=="血条外观" and W.groupPicker.popup.hidden)
     fire(W.groupPicker,"OnClick")
+    fire(q,"OnEnterPressed")
+    assert(W.groupPicker.selectedValue=="血条外观" and W.groupPicker.popup.hidden)
+    fire(W.groupPicker,"OnClick")
     W:Escape()
     assert(W.groupPicker.popup.hidden and base.mainFrame:IsShown())
     fire(sample.resize,"OnClick")
@@ -4689,6 +4699,13 @@ do
     assert(f and W.sheet==f and f.plan and f.page==1 and f.pages>1 and f.prev.disabled)
     fire(f.next,"OnClick")
     assert(f.page==2 and f.lines[1].row==f.plan.rows[9])
+    if W.v2 then
+        assert(f.apply.dfFace and f.next.dfFace and f.lines[1].button.dfFace)
+        arg1=1 fire(f,"OnMouseWheel")
+        assert(f.page==1 and f.lines[1].row==f.plan.rows[1])
+        arg1=-1 fire(f,"OnMouseWheel")
+        assert(f.page==2 and f.lines[1].row==f.plan.rows[9])
+    end
     assert(f.lines[1].name.fontSize>=11 and f.lines[1].name.flags=="" and f.status.fontSize>=11)
     local active=f.plan
     W:Search("姓名板")

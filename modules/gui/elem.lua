@@ -1318,6 +1318,13 @@ DFUI:NewMod("Gui-elem", 3, function()
                 end
                 if w.valueText then w.valueText:SetTextColor(DFUI.Typography.Color("value", state)) end
                 if w.popup and not enabled then w.popup:Hide() end
+                local r=S.entries[row.module.."."..row.key]
+                if r and r.workspaceControl then
+                    S:SyncWorkspaceControl(r)
+                    local work=S.base and S.base.workspace
+                    local live=work and work.rows[r.id]
+                    if live and live:IsShown() and live.input==r.workspaceControl then work:Actions(live,r) end
+                end
             end
         end
     end
