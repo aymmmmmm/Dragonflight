@@ -1,8 +1,10 @@
 -- zhCN, enUS, zhTW, deDE, frFR, esES, ruRU, koKR
 local cols={zhCN=1,enUS=2,zhTW=3,deDE=4,frFR=5,esES=6,ruRU=7,koKR=8}
 local index=cols[GetLocale()] or 2
+-- Without the main UI string table the client falls back to the keys.
+local loaded=next(DFUI.UIStrings)~=nil
 local function add(...)
-    DFUI.UIStrings[arg[1]]=arg[index]
+    if loaded then DFUI.UIStrings[arg[1]]=arg[index] end
 end
 add("文字与缩放","Text & scale","文字與縮放","Text & Größe","Texte et échelle","Texto y escala","Текст и масштаб","글자 및 배율")
 add("全局外观","Global appearance","全域外觀","Globales Aussehen","Apparence globale","Aspecto global","Общий вид","전체 외형")
