@@ -111,6 +111,8 @@ OpenMailFrame:Hide()
 InboxPrevPageButton,InboxNextPageButton=CreateFrame(),CreateFrame()
 INBOXITEMS_TO_DISPLAY=7
 function InboxFrame_Update() InboxFrame.drawn=InboxFrame.pageNum end
+local cachedInboxUpdate
+function CheckInbox() if cachedInboxUpdate then cachedInboxUpdate() end end
 local nativeRead,received=0,0
 MailItem1Button=CreateFrame("CheckButton","MailItem1Button")
 MailItem1Button:SetScript("OnClick",function() nativeRead=nativeRead+1 end)
@@ -748,6 +750,7 @@ do
     local locked=true
     for _,interrupt in ipairs({"MAIL_CLOSED","stop","afterSubmit"}) do
         fire(inbox,"MAIL_FAILED")
+        tick(inbox)
         mail,claims={{sender="Same",subject="Same",item=true}},{}
         if interrupt=="afterSubmit" then
             TakeInboxItem=function(i) take(i) error("fixture fault after single claim") end
@@ -763,8 +766,222 @@ do
         if table.concat(claims,",")~="item1,item1" then locked=false end
     end
     fire(inbox,"MAIL_FAILED")
+    tick(inbox)
     IsShiftKeyDown=shift
     assert(locked and reported==3,"restarted an unconfirmed single claim or blocked retry after failure")
     DFUI.ReportError=original
     log("PASS: confirmed mail identity, reentrant attachment changes, delayed receipts and fault isolation")
+end
+
+-- 本机 1.12 领取成功、自动删空信后都会再发 MAIL_FAILED。
+do
+    local chat,shift,icon=DEFAULT_CHAT_FRAME.AddMessage,IsShiftKeyDown,MiniMapMailFrame
+    local failures=0
+    function DEFAULT_CHAT_FRAME:AddMessage(text)
+        assert(string.find(text,DFUI.L("领取失败，已停止。"),1,true),text)
+        failures=failures+1
+    end
+    local function receipt()
+        fire(inbox,"MAIL_INBOX_UPDATE")
+        fire(inbox,"MAIL_FAILED")
+    end
+    local function start()
+        claims={}
+        buttons[DFUI.L("全部打开")]()
+        tick(inbox)
+    end
+    MiniMapMailFrame=CreateFrame()
+    mail={{item=true,subject="A"},{item=true,subject="B"},{item=true,subject="C"}}
+    start()
+    for i=3,1,-1 do
+        assert(claims[4-i]=="item"..i)
+        mail[i].item=nil
+        receipt()
+        assert(MiniMapMailFrame:IsVisible(),"hid mail while letters remained")
+        table.remove(mail,i)
+        receipt()
+        tick(inbox,.31)
+    end
+    assert(table.concat(claims,",")=="item3,item2,item1" and failures==0 and not inbox:GetScript("OnUpdate"))
+    assert(not MiniMapMailFrame:IsVisible(),"last letter left the new-mail icon visible")
+    MiniMapMailFrame:Show() -- subsequent native UPDATE_PENDING_MAIL
+    MailFrame:Hide()
+    fire(inbox,"MAIL_INBOX_UPDATE")
+    MailFrame:Show()
+    InboxFrame_Update()
+    assert(MiniMapMailFrame:IsVisible(),"empty cache before loading hid a new notification")
+    fire(inbox,"MAIL_INBOX_UPDATE")
+    assert(not MiniMapMailFrame:IsVisible(),"confirmed empty inbox did not clear stale notification")
+    MiniMapMailFrame:Show()
+    mail={{item=true,money=12}}
+    claims={}
+    IsShiftKeyDown=function() return true end
+    this,arg1=MailItem1Button,"LeftButton"
+    this.index=1
+    this:GetScript("OnClick")()
+    IsShiftKeyDown=shift
+    mail[1].money=0
+    receipt()
+    tick(inbox,.31)
+    mail[1].item=nil
+    receipt()
+    tick(inbox,.31)
+    assert(table.concat(claims,",")=="money1,item1" and failures==0 and not inbox:GetScript("OnUpdate"))
+    assert(MiniMapMailFrame:IsVisible(),"a retained letter is not an empty inbox")
+
+    -- A higher, already collected letter can be removed after we submit the next claim.
+    for _,tail in ipairs({true,false}) do
+        local prior=failures
+        mail={{item=true,subject="A"},{item=true,subject="B"},{item=true,subject="C"}}
+        start()
+        mail[3].item=nil
+        receipt()
+        tick(inbox,.31)
+        assert(table.concat(claims,",")=="item3,item2")
+        table.remove(mail,3)
+        fire(inbox,"MAIL_INBOX_UPDATE")
+        if tail then fire(inbox,"MAIL_FAILED") end
+        tick(inbox,.31)
+        assert(table.concat(claims,",")=="item3,item2" and inbox:GetScript("OnUpdate"),"late removal advanced a pending claim")
+        table.remove(mail,2)
+        receipt()
+        tick(inbox,.31)
+        assert(table.concat(claims,",")=="item3,item2,item1" and failures==prior)
+        receipt() -- unchanged despite a refresh, e.g. full bags
+        tick(inbox,.31)
+        assert(failures==prior+1 and not inbox:GetScript("OnUpdate") and MiniMapMailFrame:IsVisible())
+        assert(table.getn(claims)==3,"repeated an unsuccessful request")
+    end
+    mail={{money=12}}
+    claims={}
+    buttons[DFUI.L("全部打开")]()
+    fire(inbox,"MAIL_FAILED") -- no request yet
+    tick(inbox)
+    fire(inbox,"MAIL_FAILED")
+    mail[1].money=0
+    fire(inbox,"MAIL_INBOX_UPDATE")
+    tick(inbox,.31)
+    assert(failures==2 and table.concat(claims,",")=="money1" and not inbox:GetScript("OnUpdate"))
+    DEFAULT_CHAT_FRAME.AddMessage,MiniMapMailFrame=chat,icon
+    log("PASS: inbox success tails, delayed deletion, real failure, Shift claim and empty mailbox icon")
+end
+
+do
+    local chat,icon,getItem=DEFAULT_CHAT_FRAME.AddMessage,MiniMapMailFrame,GetInboxItem
+    local alerts={}
+    function DEFAULT_CHAT_FRAME:AddMessage(s) table.insert(alerts,s) end
+    function GetInboxItem(i) if mail[i].item then return mail[i].name,"icon",1 end end
+    MiniMapMailFrame=CreateFrame()
+    local function refresh()
+        fire(inbox,"MAIL_INBOX_UPDATE")
+        fire(inbox,"MAIL_FAILED")
+    end
+    local function start()
+        buttons[DFUI.L("全部打开")]()
+        tick(inbox,.31)
+    end
+    local function two(money)
+        mail={{item=1,subject="Gear",name="Boots",money=money},{item=1,subject="Gear",name="Belt"}}
+        claims,alerts={},{}
+        start()
+        mail[2].item=nil
+        refresh()
+        tick(inbox,.31)
+    end
+    two(20)
+    mail[1].money=0
+    refresh()
+    table.remove(mail,2)
+    refresh()
+    tick(inbox,.31)
+    assert(table.concat(claims,",")=="item2,money1,item1" and not alerts[1],"lost item after overlapping money and deletion")
+    table.remove(mail,1)
+    refresh()
+    tick(inbox,.31)
+
+    for _,action in ipairs({"stop","close"}) do
+        two()
+        if action=="stop" then buttons[DFUI.L("全部打开")]() else fire(inbox,"MAIL_CLOSED") end
+        table.remove(mail,2)
+        refresh()
+        start()
+        assert(table.concat(claims,",")=="item2,item1" and inbox:GetScript("OnUpdate"),"late deletion unlocked "..action)
+        table.remove(mail,1)
+        refresh()
+        tick(inbox,.31)
+        assert(not alerts[1] and not inbox:GetScript("OnUpdate"))
+    end
+
+    mail,claims={{item=1,name="Belt"}},{}
+    start()
+    fire(inbox,"MAIL_FAILED")
+    buttons[DFUI.L("全部打开")]() -- stop before the next poll
+    start()
+    assert(table.concat(claims,",")=="item1,item1" and not alerts[1],"old failure cancelled explicit retry")
+    fire(inbox,"MAIL_FAILED")
+    tick(inbox,.31)
+    assert(alerts[1] and not inbox:GetScript("OnUpdate"))
+
+    mail,claims,alerts={{item=1,name="Boots",subject="Gear"},{item=1,name="Belt",subject="Gear"}},{},{}
+    start()
+    table.remove(mail,1)
+    refresh()
+    tick(inbox,.31)
+    assert(table.concat(claims,",")=="item2" and not inbox:GetScript("OnUpdate") and alerts[1],"claimed shifted item twice")
+    fire(inbox,"MAIL_FAILED")
+
+    -- 同名同物品时，少一封本身无法确认领取对象。只在见过原位清空后继续。
+    for _,confirmed in ipairs({false,true}) do
+        mail,claims,alerts={{item=1,name="Belt"},{item=1,name="Belt"}},{},{}
+        start()
+        if confirmed then mail[2].item=nil refresh() end
+        table.remove(mail,confirmed and 2 or 1)
+        refresh()
+        tick(inbox,.31)
+        if confirmed then
+            assert(table.concat(claims,",")=="item2,item1" and not alerts[1])
+            table.remove(mail,1)
+            refresh()
+            tick(inbox,.31)
+        else
+            assert(table.concat(claims,",")=="item2" and alerts[1] and not inbox:GetScript("OnUpdate"))
+            fire(inbox,"MAIL_FAILED")
+        end
+    end
+
+    -- 旧信删除时连到两个通用事件。下一轮有到账证据就继续，否则保持停队且不重发。
+    for _,accepted in ipairs({false,true}) do
+        two()
+        table.remove(mail,2)
+        refresh()
+        fire(inbox,"MAIL_FAILED")
+        tick(inbox,.31)
+        assert(inbox:GetScript("OnUpdate") and not alerts[1] and table.getn(claims)==2)
+        if accepted then table.remove(mail,1) refresh() end
+        tick(inbox,.31)
+        assert(not inbox:GetScript("OnUpdate") and table.getn(claims)==2 and (not alerts[1])==accepted)
+    end
+
+    for _,newer in ipairs({false,true}) do
+        mail,claims={{item=1,name="Boots"}},{}
+        MiniMapMailFrame:Show()
+        start()
+        mail[1].item=nil
+        refresh()
+        MailFrame:Hide()
+        fire(inbox,"MAIL_CLOSED")
+        if newer then fire(inbox,"UPDATE_PENDING_MAIL") end
+        table.remove(mail,1)
+        refresh()
+        assert(MiniMapMailFrame:IsVisible()==newer,"wrong envelope state after closing mid-claim")
+        MailFrame:Show()
+    end
+    cachedInboxUpdate=function() fire(inbox,"MAIL_INBOX_UPDATE") end
+    CheckInbox()
+    assert(MiniMapMailFrame:IsVisible(),"a cached empty list hid a newer notification")
+    cachedInboxUpdate=nil
+    fire(inbox,"MAIL_INBOX_UPDATE")
+    assert(not MiniMapMailFrame:IsVisible(),"fresh empty list did not clear the icon")
+    DEFAULT_CHAT_FRAME.AddMessage,MiniMapMailFrame,GetInboxItem=chat,icon,getItem
+    log("PASS: inbox overlap, retry, pending lock, same subject and cache versus fresh notification")
 end

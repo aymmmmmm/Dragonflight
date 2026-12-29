@@ -65,7 +65,13 @@ local function setupInbox(bg)
     local worker = CreateFrame("Frame", nil, InboxFrame)
     worker:RegisterEvent("MAIL_FAILED")
     worker:RegisterEvent("MAIL_CLOSED")
+    worker:RegisterEvent("MAIL_INBOX_UPDATE")
+    worker:RegisterEvent("UPDATE_PENDING_MAIL")
     local button, index, pending, nextTime, single
+    -- 1.12 在查询冷却期内会在 CheckInbox 返回前同步重放缓存，空缓存不能否定新信通知。
+    local checkingInbox, lastClaimDeadline
+    hooksecurefunc("CheckInbox", function() checkingInbox=true end)
+    hooksecurefunc("CheckInbox", function() checkingInbox=nil end, true)
     local function attachment(i,item)
         if not item or item==0 then return end
         local name,texture,count=GetInboxItem(i)
@@ -73,18 +79,71 @@ local function setupInbox(bg)
     end
     local function previousMail(i)
         if i<2 then return end
-        local _,_,sender,subject,money,cod,_,item=GetInboxHeaderInfo(i-1)
-        return sender,subject,money,cod,item
+        local _,_,sender,subject,money,cod,_,item,_,_,_,_,gm=GetInboxHeaderInfo(i-1)
+        local prev={sender=sender,subject=subject,money=money,cod=cod,item=item,gm=gm}
+        prev.name,prev.tex,prev.n,prev.link=attachment(i-1,item)
+        return prev
+    end
+    local function matchesHeader(prev,sender,subject,money,cod,item,gm)
+        return prev and sender==prev.sender and subject==prev.subject and money==prev.money
+            and cod==prev.cod and item==prev.item and gm==prev.gm
+    end
+    local function matchesAttachment(prev,name,tex,n,link)
+        -- 第一次枚举时物品资料可能未加载。只把已知且后来改变的字段判为换物。
+        return (not prev.name or name==prev.name) and (not prev.tex or tex==prev.tex)
+            and (not prev.n or n==prev.n) and (not prev.link or link==prev.link)
+    end
+    local function samePrevious()
+        -- 同一发件人和主题下也可能是两件不同的装备。
+        local i=pending.index-1
+        if i<1 then return true end
+        local _,_,sender,subject,money,cod,_,item,_,_,_,_,gm=GetInboxHeaderInfo(i)
+        local prev=pending.previous
+        return matchesHeader(prev,sender,subject,money,cod,item,gm) and matchesAttachment(prev,attachment(i,item))
+    end
+    -- 两封信无法区分时，不能仅凭少一封就再取一次。原生先清金额或附件，再删空信。
+    local function observeClaim()
+        local p=pending
+        local _,_,sender,subject,money,cod,_,item,_,_,_,_,gm=GetInboxHeaderInfo(p.index)
+        if not gm and (cod or 0)==0 and sender==p.sender and subject==p.subject
+            and ((p.cash and (money or 0)==0) or (not p.cash and (not item or item==0))) then
+            p.needsReceipt=nil
+        end
+    end
+    -- 倒序领取时，已取完的高序号空信可能此时才删除。只校正封数，不提前推进。
+    local function reconcileDeletion(count)
+        local i=pending.index
+        if single or count~=pending.count-1 or i>count then return end
+        local _,_,sender,subject,money,cod,_,item,_,_,_,_,gm=GetInboxHeaderInfo(i)
+        -- 旧空信删除时，本封也可能已领钱或取走附件。仍须经 step 核对身份和余下附件。
+        local same=money==pending.money and item==pending.item
+        local cleared=(money or 0)==0 and ((pending.cash and item==pending.item)
+            or (not pending.cash and (not item or item==0)))
+        if not gm and (cod or 0)==0 and sender==pending.sender and subject==pending.subject
+            and (same or cleared) and samePrevious() then
+            pending.count=count
+            pending.overlap=same
+            return true
+        end
     end
     local function stop(reason, keepPending)
         -- Even a single Shift-click may have reached the server before
         -- a close, a manual stop or an error in a hooked TakeInboxItem.
-        if not keepPending then pending = nil end
+        if not keepPending or (not reason and pending and pending.failed and not pending.overlap) then pending = nil end
         if not index then return end
         index, single = nil, nil
         worker:SetScript("OnUpdate", nil)
         button:SetLabel(DFUI.L("全部打开"))
         if reason then DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00DFUI "..DFUI.L("邮箱").." |r"..DFUI.L(reason)) end
+    end
+    local function waitForClaim(now, timeout)
+        -- 旧信删除和本笔回执挤在同一轮时，额外核对一次。期间不重发，也不延长超时。
+        if pending.overlap and now<=pending.deadline then
+            pending.overlap=nil
+            return
+        end
+        if pending.failed then return stop("领取失败，已停止。") end
+        if now > pending.deadline then stop(timeout) end
     end
     local function step()
         local now = GetTime()
@@ -100,16 +159,14 @@ local function setupInbox(bg)
             if gm or (cod or 0)>0 or sender~=single.sender or subject~=single.subject
                 or item~=single.item or (money or 0)>single.money then return stop() end
             if pending and not pending.cash then
-                if now>pending.deadline then stop("领取超时，请检查背包空间。") end
-                return
+                return waitForClaim(now, "领取超时，请检查背包空间。")
             end
         end
         if pending then
+            reconcileDeletion(count)
             if count == pending.count - 1 then
                 -- A different letter can disappear and shift the outstanding request down.
-                local sender,subject,money,cod,item=previousMail(index)
-                local prev=pending.previous
-                if sender~=prev[1] or subject~=prev[2] or money~=prev[3] or cod~=prev[4] or item~=prev[5] then
+                if pending.needsReceipt or not samePrevious() then
                     return stop("收件箱列表已变化，请重新领取。",true)
                 end
                 index = index - 1
@@ -129,8 +186,7 @@ local function setupInbox(bg)
                     end
                 elseif (money or 0)>0 then return stop("邮件金额已变化，请重新领取。") end
                 if (pending.cash and (money or 0) > 0) or (not pending.cash and item and item ~= 0) then
-                    if now > pending.deadline then stop("领取超时，已停止。请检查背包空间。") end
-                    return
+                    return waitForClaim(now, "领取超时，已停止。请检查背包空间。")
                 end
             end
             pending = nil
@@ -141,8 +197,17 @@ local function setupInbox(bg)
             local cash = (money or 0) > 0
             if not gm and (cod or 0) == 0 and (cash or (item and item ~= 0)) then
                 pending = {index = index, count = count, sender = sender, subject = subject, cash = cash,
-                    money=money,item=item,previous = {previousMail(index)}, deadline = now + 8}
-                if cash then pending.name,pending.tex,pending.n,pending.link=attachment(index,item) end
+                    money=money,item=item,previous=previousMail(index),deadline=now+8}
+                local prev=pending.previous
+                local similar=matchesHeader(prev,sender,subject,money,cod,item,gm)
+                if cash or similar then
+                    pending.name,pending.tex,pending.n,pending.link=attachment(index,item)
+                end
+                if similar then
+                    pending.needsReceipt=matchesAttachment(prev,pending.name,pending.tex,pending.n,pending.link)
+                end
+                -- 最后一封可能在关窗后才从列表移除。后续新信通知使这次记录失效。
+                lastClaimDeadline=count==1 and pending.deadline or nil
                 if cash then TakeInboxMoney(index) else TakeInboxItem(index) end
                 return
             end
@@ -152,13 +217,14 @@ local function setupInbox(bg)
         if InboxFrame.pageNum > 1 then InboxFrame.pageNum = 1; InboxFrame_Update() end
         stop()
     end
-    local function guardedStep()
-        local ok,err=pcall(step)
+    local function guarded(action)
+        local ok,err=pcall(action)
         if not ok then
             stop("领取异常，已停止，请核对背包和收件箱。",true)
             DFUI:ReportError("Mail/Inbox",err)
         end
     end
+    local function guardedStep() guarded(step) end
     button = DFUI.CreateActionButton(InboxFrame, 120, DFUI.L("全部打开"), function()
         -- 停止只取消后续操作，已发出的领取不能撤回。切页后重启仍等同一封的结果。
         if index then return stop(nil, true) end
@@ -202,8 +268,27 @@ local function setupInbox(bg)
         if b and b:GetScript("OnClick") then bindMail(b) end
     end
     worker:SetScript("OnHide", function() stop(nil, true) end)
+    local function noteFailure()
+        -- 手动停止或关窗后，上一封空信的删除也不能解锁本笔尚未确认的请求。
+        if not pending or reconcileDeletion(GetInboxNumItems()) then return end
+        if not index and not pending.overlap then pending=nil; return end
+        -- 1.12 成功领取和删除空信也会触发 MAIL_FAILED。只记在当前请求上，
+        -- 由下一次 step 核对到原金额或附件仍在时判失败。
+        pending.failed=true
+    end
     worker:SetScript("OnEvent", function()
-        if event == "MAIL_FAILED" then stop("领取失败，已停止。") else stop(nil,true) end
+        if event == "MAIL_CLOSED" then return stop(nil,true) end
+        if event == "MAIL_FAILED" then return guarded(noteFailure) end
+        if event == "UPDATE_PENDING_MAIL" then lastClaimDeadline=nil; return end
+        if event == "MAIL_INBOX_UPDATE" and not checkingInbox then
+            local count=GetInboxNumItems()
+            if pending and pending.needsReceipt and count==pending.count then guarded(observeClaim) end
+            if count==0 and MiniMapMailFrame and (MailFrame:IsVisible()
+                or (lastClaimDeadline and GetTime()<=lastClaimDeadline)) then
+                MiniMapMailFrame:Hide()
+            end
+            if count~=1 then lastClaimDeadline=nil end
+        end
     end)
     return inset
 end
