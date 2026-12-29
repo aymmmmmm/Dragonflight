@@ -76,4 +76,36 @@ if GetLocale()=="zhCN" then
     end
     print("PASS task phrases")
 end
+
+-- Twelve entries on the rail. Former top-level pages open inside a broader one.
+local n=0
+for _ in pairs(W.objectButtons) do n=n+1 end
+assert(n==12,n)
+local L=DFUI.Presets.L
+for _,case in ipairs({{"团队","玩家","头像与团队"},{"布局","玩家","头像与团队"},{"微型菜单","动作条","动作条"},
+    {"声望条","动作条","动作条"},{"聊天","小地图","地图与聊天"},{"时间戳","小地图","地图与聊天"},
+    {"SuperWoW","模块开关","模块与扩展"},{"拾取与投骰","背包","背包与拾取"},{"鼠标提示","背包","背包与拾取"},
+    {"辅助功能","辅助功能","自动操作"},{"通用界面","通用界面","界面"}}) do
+    W:Open(case[1])
+    assert(W.current.name==case[1],case[1])
+    assert(W.folders[case[1]][1]==case[2] and W.objectButtons[case[2]].marker:IsShown(),case[1])
+    assert(W.objectTitle:GetText()==L(case[3]),case[1].." "..tostring(W.objectTitle:GetText()))
+    assert(W.categories:IsShown(),case[1])
+end
+-- Tabs that came from another page say so, and no two tabs of a page read alike.
+for name,names in pairs(W.folders) do
+    if names[1]==name then
+        local seen={}
+        for _,tab in ipairs(names) do
+            local path=W.objects[tab].breadcrumb
+            -- 信息 and 关于 already share one Korean caption on the old page.
+            if tab~="关于" then
+                assert(path and not seen[path],tostring(path))
+                seen[path]=true
+            end
+        end
+    end
+end
+assert(string.find(W.objects["布局"].breadcrumb,L("团队框体"),1,true))
+print("PASS merged navigation",n)
 print("PASS tiers")

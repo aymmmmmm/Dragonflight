@@ -91,7 +91,7 @@ do
         n=n+1
         assert(b:GetWidth()==187 and b:GetHeight()==20 and -b.y+20<=W.rail:GetHeight())
     end
-    assert(n==18 and W.objectTitle:GetText()==DFUI.Presets.L("首页") and table.getn(W.dashboard.links)==10)
+    assert(n==12 and W.objectTitle:GetText()==DFUI.Presets.L("首页") and table.getn(W.dashboard.links)==10)
     for i,target in ipairs({"玩家","姓名板","团队","施法条","拾取与投骰","配置窗口","动作条","背包","聊天","辅助功能"}) do
         click(W.dashboard.links[i])
         assert(W.objectButtons[target] or W.folders[target])

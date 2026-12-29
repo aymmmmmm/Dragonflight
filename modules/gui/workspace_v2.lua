@@ -64,15 +64,28 @@ local function localized(key)
     return DFUI.Presets.L(key)
 end
 local nav={
-    {"常用","概览","我的收藏","档案","模块开关"},
-    {"界面与功能","玩家","团队","姓名板","动作条","背包","聊天","小地图","微型菜单","经验与声望","通用界面","辅助功能"},
-    {"其他","SuperWoW","诊断","信息"},
+    {"常用","概览","我的收藏","档案"},
+    {"界面与功能","玩家","姓名板","动作条","背包","小地图","通用界面","辅助功能"},
+    {"其他","模块开关","诊断"},
 }
-local labels={["概览"]="首页",["玩家"]="单位框体",["团队"]="团队框体",["姓名板"]="施法与姓名板",
-    ["模块开关"]="模块",["小地图"]="地图",["经验与声望"]="经验/声望",["通用界面"]="界面"}
-local folders={{"姓名板","施法条"},{"档案","迁移与恢复"},{"信息","关于"}}
+local labels={["概览"]="首页",["玩家"]="头像与团队",["姓名板"]="施法与姓名板",["背包"]="背包与拾取",
+    ["模块开关"]="模块与扩展",["小地图"]="地图与聊天",["辅助功能"]="自动操作",["通用界面"]="界面"}
+local fixedFolders={{"姓名板","施法条"},{"档案","迁移与恢复"},{"信息","关于"}}
+local folders=fixedFolders
+-- Former top-level pages open inside a broader one, in this order. Object
+-- names, routes, saved positions and preview scenes keep their old page.
+local merged={{"团队","玩家","团队框体"},{"微型菜单","动作条","微型菜单"},{"经验与声望","动作条","经验/声望"},
+    {"聊天","小地图","聊天"},{"SuperWoW","模块开关","SuperWoW"},{"信息","诊断","信息"}}
+local moved={["拾取与投骰"]="背包",["装备"]="背包",["鼠标提示"]="背包"}
+local former={}
 local caption={["施法条"]="独立施法条"}
 local auxiliary={["团队"]="团队工具",["模块开关"]="批量管理",["SuperWoW"]="扩展状态",["诊断"]="错误列表"}
+local function tabLabel(name)
+    local text=localized(caption[name] or name)
+    local head=former[name] and localized(former[name])
+    if head and head~=text then return head.."  ·  "..text end
+    return text
+end
 -- Reuse existing group labels and widget records. Only the V4.1 presentation
 -- routes change. Unknown future IDs stay available on their original page.
 function W:BuildCategories()
@@ -89,15 +102,24 @@ function W:BuildCategories()
         table.insert(group.ids,key)
         rebuilt[key]=group
     end
+    local byRoot,order,late={},{},{}
+    local function folder(names)
+        byRoot[names[1]]=names
+        table.insert(order,names[1])
+    end
+    for _,names in ipairs(fixedFolders) do
+        local copy={}
+        for i,name in ipairs(names) do copy[i]=name end
+        folder(copy)
+    end
     for _,page in ipairs(G.SettingsCategories) do
         local root=page[1]
         local names={}
-        table.insert(folders,names)
         for i=2,table.getn(page) do
             local spec=page[i]
             local name=spec[1]
             caption[name]=spec[2]
-            table.insert(names,name)
+            if moved[name] then table.insert(late,name) else table.insert(names,name) end
             local obj=self.objects[name] or {name=name}
             obj.section=self.objects[root].section
             obj.groups={}
@@ -105,6 +127,23 @@ function W:BuildCategories()
             for key in string.gfind(spec[3],"%S+") do add(key,obj) end
         end
         if auxiliary[root] then table.insert(names,auxiliary[root]) end
+        folder(names)
+    end
+    self.pageRoot={}
+    for root,names in pairs(byRoot) do
+        for _,name in ipairs(names) do self.pageRoot[name]=root end
+    end
+    for _,name in ipairs(late) do table.insert(byRoot[moved[name]],name) end
+    for _,spec in ipairs(merged) do
+        for _,name in ipairs(byRoot[spec[1]]) do
+            table.insert(byRoot[spec[2]],name)
+            former[name]=spec[3]
+        end
+        byRoot[spec[1]]=nil
+    end
+    folders={}
+    for _,root in ipairs(order) do
+        if byRoot[root] then table.insert(folders,byRoot[root]) end
     end
     for key,g in pairs(original) do
         if not rebuilt[key] and g.object.name~="姓名板" and g.object.name~="完整姓名板" and g.object.name~="施法条" then
@@ -131,7 +170,7 @@ function W:Navigation()
         local group=self.folders[name]
         local root=group and group[1] or name
         local title=localized(labels[root] or root)
-        obj.breadcrumb=group and title.." / "..localized(caption[name] or name) or title
+        obj.breadcrumb=group and title.." / "..tabLabel(name) or title
     end
     local y=0
     local function add(name,heading)
@@ -181,7 +220,7 @@ function W:Categories(name)
         local key=names[i==4 and math.max(4,selected) or i]
         if key then
             b.target=key
-            b.text:SetText(localized(caption[key] or key))
+            b.text:SetText(tabLabel(key))
             skin.Tab(b,key==name)
             self:Font(b.text,DFUI.Typography.style.subTab.size,107)
             b:Show()
@@ -191,14 +230,14 @@ function W:Categories(name)
         if not names.menu then
             local items,keys={},{}
             for i,key in ipairs(names) do
-                items[i]=caption[key] or key
+                items[i]=tabLabel(key)
                 keys[items[i]]=key
             end
             names.menu=T.CreateIndiDropDown(bar,nil,items,165,30,function(v) W:Open(keys[v]) end)
             self:Skin(names.menu)
         end
         bar.menu=at(names.menu,bar,480,0)
-        bar.menu.selectedValue=caption[name] or name
+        bar.menu.selectedValue=tabLabel(name)
         bar.menu.text:SetText(DFUI.L("全部分类"))
         bar.menu:Show()
     end

@@ -181,7 +181,7 @@ function W:Styles(show)
 end
 function W:Preview()
     local name=self.current.name
-    local scene=scenes[name] or self.v2 and not self.current.tab and self.folders[name] and scenes[self.folders[name][1]]
+    local scene=scenes[name] or self.v2 and not self.current.tab and self.folders[name] and scenes[self.pageRoot[name] or self.folders[name][1]]
     local styles=name=="完整姓名板" and self.styleBar and self.styleBar:IsShown()
     if name=="完整姓名板" then
         self.styles.text:SetText(DFUI.PlateSettings:SceneText(styles and "fold" or "styles"))

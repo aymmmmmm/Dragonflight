@@ -280,6 +280,7 @@ add("全部选项","All options","全部選項","Alle Optionen","Toutes les opti
 add("大小与位置","Size and position","大小與位置","Größe und Position","Taille et position","Tamaño y posición","Размер и положение","크기와 위치")
 add("更多选项","More options","更多選項","Weitere Optionen","Plus d'options","Más opciones","Другие параметры","추가 옵션")
 add("单独配色与字体","Own colors and fonts","單獨配色與字體","Eigene Farben und Schriften","Couleurs et polices propres","Colores y fuentes propios","Свои цвета и шрифты","개별 색상과 글꼴")
+add("自动操作","Automation","自動操作","Automatik","Automatisation","Automatización","Автоматизация","자동 실행")
 add("只看常用","Common only","只看常用","Nur häufige","Courantes seules","Solo habituales","Только частые","자주 쓰는 것만")
 add("显示全部","Show all","顯示全部","Alle zeigen","Tout afficher","Mostrar todo","Показать все","모두 표시")
 add("收起高级","Hide advanced","收合進階","Einklappen","Réduire","Contraer","Свернуть","접기")
