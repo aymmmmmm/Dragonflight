@@ -1,5 +1,4 @@
--- Use the real V2 shell, lazy settings and callbacks. Until the TOCs merge,
--- load the package before the fixture builds its navigation.
+-- Exercise the real V2 navigation, profile storage, lazy controls and callbacks.
 DFUI_TEST_V2_FIXTURE=true
 -- Approximate UI units only, as in ui_locales.lua.
 function DFUI_TEST_STRING_WIDTH(fs)
@@ -11,16 +10,8 @@ function DFUI_TEST_STRING_WIDTH(fs)
     end
     return width*(size or 13)
 end
-function DFUI_TEST_V2_LOAD()
-    if not DFUI.gui.GlobalLook then
-        dofile("data/global_look_locale.lua")
-        dofile("data/global_look.lua")
-        dofile("modules/gui/global_look.lua")
-    end
-    DFUI_PlatesCharacter={config={nameplates={width="112",heighthealth="8"},unknown={keep=1}}}
-end
 local base,W,S,A,P,frames,run,fire=dofile("tests/ui_settings_v2.lua")
-DFUI_TEST_V2_FIXTURE,DFUI_TEST_V2_LOAD=nil,nil
+DFUI_TEST_V2_FIXTURE=nil
 local page,L=DFUI.gui.GlobalLook,DFUI.L
 local copy,equal=DFUI.Tweaks.Clone,W.SameSnapshot
 local function click(b)
@@ -72,6 +63,10 @@ local function originalPages()
     fullPage("共用配色","Colors.colorMana Colors.colorRage Colors.colorFocus Colors.colorEnergy Colors.colorScheme Colors.colorWarrior Colors.colorMage Colors.colorRogue Colors.colorDruid Colors.colorHunter Colors.colorShaman Colors.colorPriest Colors.colorWarlock Colors.colorPaladin Colors.statusTextMode Colors.unitNameClass")
 end
 originalPages()
+local dark,tint,accent,font=unpack(page.groups)
+local module="GUI-Dragonflight"
+local switches={["PVPIcon.pvpDark"]=true,["Ui.darkFrames"]=true}
+local keys={"globalDarkMode","globalFrameTint","globalAccentColor"}
 local routes,seen={},{}
 local total,linked=0,0
 for id,g in pairs(W.routes) do
@@ -81,45 +76,51 @@ for id,g in pairs(W.routes) do
 end
 assert(total==699 and table.getn(page.groups)==4)
 for i,g in ipairs(page.groups) do
-    assert(table.getn(g.ids)==({11,10,13,7})[i])
+    assert(table.getn(g.ids)==({13,11,13,7})[i] and g.key==keys[i])
+    assert(not g.links or g==font)
+    if g==font then assert(g.source==module..".globalFont")
+    else assert(not g.source and DFUI.tempDB[module][g.key]==nil) end
     for _,id in ipairs(g.ids) do
         assert(DFUI.gui.SettingTiers[id]=="global" and not seen[id],id)
         seen[id]=true
         linked=linked+1
         local r=S.entries[id]
         local d=DFUI.defaults[r.m][r.k]
-        if g.kind=="dark" then assert(d[2]=="slider" and equal(d[3],{0,1,.1}),id)
+        if switches[id] then assert(g==dark and d[2]=="checkbox")
+        elseif g.kind=="dark" then assert(d[2]=="slider" and equal(d[3],{0,1,.1}),id)
         elseif g.kind=="font" then
             assert(d[2]=="dropdown" and equal(d[3],DFUI.defaults["GUI-Dragonflight"].globalFont[3]),id)
         else assert(d[2]=="colour" and table.getn(d[1])==3,id) end
     end
 end
-for _,id in ipairs(page.excluded) do
+assert(tint.ids[11]=="Ui.darkTint" and switches[dark.ids[12]] and switches[dark.ids[13]])
+for _,id in ipairs(font.links) do
+    assert(S.entries[id].field and routes[id].object.name=="完整姓名板")
     assert(not seen[id] and DFUI.gui.SettingTiers[id]=="global",id)
     seen[id]=true
 end
 for id,tier in pairs(DFUI.gui.SettingTiers) do if tier=="global" then assert(seen[id],id) end end
-assert(linked==41 and table.getn(page.excluded)==11)
-print("PASS global tier",linked,"compatible",table.getn(page.excluded),"excluded",total,"original routes")
+assert(linked==44 and table.getn(font.links)==8)
+print("PASS global tier",linked,"writable",table.getn(font.links),"plate links",total,"original routes")
 
 local function saved()
     return {DFUI.tempDB,DFUI_PROFILES,DFUI_FRAMEPOS,DFUI_CUR_PROFILE,DFUI_SettingsHistory,DFUI_PlatesCharacter}
 end
 DFUI_CUR_PROFILE.__simple=true
 local original=copy(saved())
-click(W.objectButtons["通用界面"])
--- With five direct tabs in the common view the page is a tab of its own;
--- with four it stays in the category menu.
-local direct
-for _,b in ipairs(W.categories.buttons) do
-    if b:IsShown() and b.target==page.name then direct=b end
+local function enter()
+    click(W.objectButtons["文字与缩放"])
+    assert(W.current.name==page.name and W.objectButtons[page.name].marker:IsShown())
+    assert(not W.categories:IsShown() and not W.folders[page.name])
+    assert(caption(W.objectButtons[page.name].text)==L(page.name) and caption(W.objectTitle)==L(page.name))
 end
-if direct then click(direct) else selectItem(W.categories.menu,L(page.name)) end
-assert(W.current.name==page.name and W.objectButtons["通用界面"].marker:IsShown())
-assert(caption((direct or W.categories.buttons[4]).text)==L(page.name))
+enter()
 assert(table.getn(W.visible)==14 and W.visible[1].group.name=="全局外观")
-local function counts(g,n)
+local function counts(g,n,defaults)
     local expected=string.format(L("%d 处跟随 · %d 处单独设置"),n,table.getn(g.ids)-n)
+    if defaults and defaults>0 then
+        expected=string.format(L("%d 跟随 · %d 模块色 · %d 单独"),n,defaults,13-n-defaults)
+    end
     assert(caption(g.row.details.text)==(g.open and "-  " or "+  ")..expected,g.kind.." "..expected)
 end
 local sw,sh,scale
@@ -147,7 +148,7 @@ for _,ui in ipairs({1,.8}) do
             assert(row.input.x+row.input.w<=row.w+row.details.x-row.details.w)
             assert(row.input.h<=row.h and row.details.h<=row.h)
             assert(not row.details.text.dfFullCaption and not row.label.dfFullCaption)
-            counts(g,({11,9,2,7})[i])
+            counts(g,({13,9,2,7})[i],g==accent and 11)
         end
         print("VIEW",sw,sh,GetLocale(),arg[2],ui,window,effective)
     end
@@ -204,8 +205,7 @@ function DFUI:SetTempDBNoCallback(m,k,v)
     set(self,m,k,v)
 end
 local function watch(id)
-    local r=S.entries[id]
-    local key=r.m.."_"..r.k.."_changed"
+    local key=string.gsub(id,"%.","_",1).."_changed"
     DFUI.callbacks[key]=DFUI.callbacks[key] or {}
     table.insert(DFUI.callbacks[key],function(v)
         calls[id]=(calls[id] or 0)+1
@@ -214,10 +214,17 @@ local function watch(id)
 end
 for id in pairs(seen) do watch(id) end
 watch("GUI-Dragonflight.globalFont")
-local function check(changes,fn)
+for _,key in ipairs(keys) do watch(module.."."..key) end
+local function check(changes,fn,key,base)
     local expected=copy(DFUI.tempDB)
     writes,calls,heard={},{},{}
     fn()
+    if key then
+        local id=module.."."..key
+        assert(writes[id]==1 and not calls[id],id)
+        writes[id]=nil
+        expected[module][key]=copy(base)
+    end
     for id,v in pairs(changes) do
         local r=S.entries[id]
         expected[r.m][r.k]=v
@@ -248,7 +255,7 @@ end
 local function member(g,index)
     for i,row in ipairs(W.visible) do
         if row==g.row then
-            local r=S.entries[g.ids[index]]
+            local r=S.entries[g.ids[index] or g.links[index-table.getn(g.ids)]]
             local detail=W.visible[i+index]
             assert(string.find(caption(detail.text),S:Title(r),1,true),r.id)
             return detail
@@ -259,9 +266,13 @@ local function change(g,v)
     local changes={}
     if g.source and value(g.source)~=v then changes[g.source]=v end
     for _,id in ipairs(g.ids) do
-        if equal(value(id),g.row.value) and not equal(value(id),v) then changes[id]=v end
+        local old,new=g.row.value,v
+        if switches[id] then old,new=old>0,new>0 end
+        if equal(value(id),old) and not equal(value(id),new) then changes[id]=new end
     end
-    check(changes,function() choose(g,v) end)
+    local key
+    if not equal(g.row.value,v) then key=g.key end
+    check(changes,function() choose(g,v) end,key,v)
     assert(equal(g.row.value,v))
 end
 local restored=0
@@ -273,7 +284,7 @@ for i,g in ipairs(page.groups) do
     -- One individual edit, then a global change with mixed membership.
     edit(g.ids[1],custom)
     W:Refresh()
-    counts(g,({10,8,1,6})[i])
+    counts(g,({12,8,1,6})[i],g==accent and 11)
     change(g,other)
     assert(equal(value(g.ids[1]),custom))
     change(g,other)
@@ -281,16 +292,19 @@ for i,g in ipairs(page.groups) do
     local first=member(g,1)
     click(first.other)
     assert(W.current==routes[g.ids[1]].object and W.rows[g.ids[1]]:IsShown())
-    W:Open(page.name)
+    enter()
     -- Make every item an exception, including the first and last. Restore
     -- them in order, checking all other keys after each button click.
-    for _,id in ipairs(g.ids) do edit(id,custom) end
+    for _,id in ipairs(g.ids) do
+        if switches[id] then edit(id,false) else edit(id,custom) end
+    end
     W:Refresh()
     counts(g,0)
     for j,id in ipairs(g.ids) do
         local detail=member(g,j)
         assert(caption(detail.button.text)==L("恢复跟随"))
-        check({[id]=other},function() click(detail.button) end)
+        assert(string.find(caption(detail.text),L("单独设置"),1,true),id)
+        check({[id]=switches[id] or other},function() click(detail.button) end)
         counts(g,j)
         assert(caption(member(g,j).button.text)==L("定位") and not member(g,j).other:IsShown())
         restored=restored+1
@@ -306,33 +320,229 @@ for i,g in ipairs(page.groups) do
         edit(id,original[1][r.m][r.k])
     end
     W:Refresh()
-    counts(g,({11,9,2,7})[i])
+    counts(g,({13,9,2,7})[i],g==accent and 11)
 end
-assert(equal(DFUI.tempDB,original[1]) and equal(DFUI_PlatesCharacter,original[6]) and not W.draft)
+local roundtrip=copy(original[1])
+for i,key in ipairs(keys) do roundtrip[module][key]=copy(page.groups[i].row.value) end
+assert(equal(DFUI.tempDB,roundtrip) and equal(DFUI_PlatesCharacter,original[6]) and not W.draft)
 print("PASS global changes, overrides, callbacks, single restores and round trip",restored)
 
 -- The new page also opens in complete view. Edits on original pages stay local.
 originalPages()
-local font=page.groups[4]
 check({[font.source]="FRIZQT__.TTF"},function() W.rows[font.source].input:StepChoice(1) end)
-W:Open(page.name)
+enter()
 counts(font,0)
 edit(font.source,"BigNoodleTitling")
 W:Refresh()
-local oldDB=DFUI.tempDB
-local dark=page.groups[1]
-DFUI.tempDB=copy(oldDB)
-for i,id in ipairs(dark.ids) do
-    local r=S.entries[id]
-    if i>1 then DFUI.tempDB[r.m][r.k]=.7 end
-end
-check({},function() choose(dark,.5) end)
-W:Refresh()
-assert(dark.row.value==.7)
-counts(dark,10)
-DFUI.tempDB=oldDB
-W:Refresh()
-counts(dark,11)
+assert(equal(DFUI.tempDB,roundtrip))
 for id,g in pairs(routes) do assert(W.routes[id]==g,id) end
-assert(equal(DFUI.tempDB,original[1]))
-print("PASS full view order, local edits and profile isolation",GetLocale())
+print("PASS full view order and local edits",GetLocale())
+
+-- Recreate working data with the real login path, throwing away all UI
+-- baselines. The only source left for the next render is the saved profile.
+local function reload()
+    local name=DFUI_CUR_PROFILE[UnitName("player")]
+    DFUI:SaveTempDB()
+    DFUI_PROFILES=copy(DFUI_PROFILES)
+    local stored=DFUI_PROFILES[name]
+    DFUI.tempDB={}
+    page.profile,page.values=nil,nil
+    for _,g in ipairs(page.groups) do g.row.value=nil end
+    DFUI:InitTempDB()
+    local snapshot=copy(saved())
+    enter()
+    assert(equal(snapshot,saved()),"reload display wrote settings")
+    for _,key in ipairs(keys) do
+        local v=DFUI.tempDB[module][key]
+        assert(equal(stored[module][key],v) and (type(v)~="table" or stored[module][key]~=v),key)
+    end
+end
+
+local function fill(g,n,v)
+    for i=1,n do
+        local r=S.entries[g.ids[i]]
+        DFUI.tempDB[r.m][r.k]=copy(v)
+    end
+end
+
+DFUI_CUR_PROFILE.__simple=true
+do
+    -- Six of eleven dark sliders win. Five of ten tint colors tied with
+    -- five others must not gain a deciding vote from the new native tint.
+    local oldDB=DFUI.tempDB
+    DFUI.tempDB=copy(original[1])
+    fill(dark,6,.7)
+    fill(tint,5,{.3,.3,.3})
+    fill(accent,2,{.2,.4,.6})
+    check({},function() choose(dark,.5) end) -- stale control from another profile
+    reload()
+    assert(dark.row.value==.7 and dark.row.input.text:GetText()=="70%")
+    assert(equal(tint.row.value,{1,1,1}) and tint.row.input.text:GetText()=="#FFFFFF")
+    assert(equal(accent.row.value,{.2,.4,.6}) and accent.row.input.text:GetText()=="#336699")
+    assert(font.row.value==original[1][module].globalFont)
+    counts(dark,6)
+    change(dark,.7)
+    click(dark.row.details)
+    check({[dark.ids[12]]=true},function() click(member(dark,12).button) end)
+    click(dark.row.details)
+    for _,key in ipairs(keys) do assert(DFUI.tempDB[module][key]==nil,key) end
+    fill(dark,11,.2)
+    fill(tint,6,{.4,.4,.4})
+    fill(accent,7,{.5,.4,.3})
+    W:Refresh()
+    assert(dark.row.value==.7 and equal(tint.row.value,{1,1,1}) and equal(accent.row.value,{.2,.4,.6}))
+    reload()
+    assert(dark.row.value==.2 and equal(tint.row.value,{.4,.4,.4}) and equal(accent.row.value,{.5,.4,.3}))
+    for _,key in ipairs(keys) do assert(DFUI.tempDB[module][key]==nil,key) end
+    DFUI.tempDB=oldDB
+    enter()
+    assert(dark.row.value==0 and equal(DFUI.tempDB,roundtrip))
+    print("PASS legacy majority, tie, shared defaults, no-op, restore and stale profile")
+end
+
+do
+    -- Visit the original switches and edit each one independently at zero
+    -- and above zero. Verify the dependent native color input is refreshed.
+    click(dark.row.details)
+    for i=12,13 do
+        local id=dark.ids[i]
+        click(member(dark,i).button)
+        local input=W.rows[id].input
+        assert(W.current==routes[id].object and value(id)==false)
+        check({[id]=true},function() input:SetChecked(true) click(input) end)
+        enter()
+        counts(dark,12)
+        assert(string.find(caption(member(dark,i).text),L("单独设置"),1,true))
+        check({[id]=false},function() click(member(dark,i).button) end)
+        counts(dark,13)
+    end
+    assert(S.entries["Ui.darkTint"].widget.isDisabled)
+    change(dark,.1)
+    assert(not S.entries["Ui.darkTint"].widget.isDisabled)
+    for i=12,13 do
+        local id=dark.ids[i]
+        click(member(dark,i).button)
+        local input=W.rows[id].input
+        check({[id]=false},function() input:SetChecked(false) click(input) end)
+        enter()
+        change(dark,i==12 and .6 or 1)
+        assert(value(id)==false)
+        counts(dark,12)
+        check({[id]=true},function() click(member(dark,i).button) end)
+    end
+    change(dark,0)
+    assert(S.entries["Ui.darkTint"].widget.isDisabled)
+    click(dark.row.details)
+    click(tint.row.details)
+    local native=member(tint,11)
+    assert(equal(value("Ui.darkTint"),{.3,.3,.3}))
+    check({["Ui.darkTint"]={1,1,1}},function() click(native.button) end)
+    change(tint,{0,1,1})
+    assert(equal(value("Ui.darkTint"),{0,1,1}) and not value("Ui.darkFrames"))
+    click(member(tint,11).button)
+    assert(W.current.name=="通用界面" and W.rows["Ui.darkTint"]:IsShown())
+    enter()
+    click(tint.row.details)
+    print("PASS both dark switches, native tint, dependencies and individual controls")
+end
+
+do
+    click(accent.row.details)
+    local function status(i,label)
+        local row=member(accent,i)
+        local text=caption(row.text)
+        for _,mark in ipairs({"模块自定色","单独设置"}) do
+            local present=string.find(text,L(mark),1,true)~=nil
+            assert(present==(label==mark),text)
+        end
+        assert(caption(row.button.text)==L(label and "恢复跟随" or "定位"))
+    end
+    status(1) status(2)
+    for i=3,13 do status(i,"模块自定色") end
+    edit(accent.ids[3],{.01,.02,.03})
+    W:Refresh()
+    counts(accent,2,10)
+    status(3,"单独设置")
+    change(accent,{.4,.8,.8})
+    status(3,"单独设置") status(4,"模块自定色")
+    check({[accent.ids[4]]={.4,.8,.8}},function() click(member(accent,4).button) end)
+    counts(accent,3,9)
+    status(4)
+    click(accent.row.details)
+    print("PASS accent defaults, custom color and relink")
+end
+
+do
+    -- Keep a real font-related plate draft open while following all links.
+    local id="full.global.font_size"
+    W:Locate(S.entries[id])
+    local input=W.rows[id].input
+    local before=value(id)
+    input:SetText(tostring(tonumber(before)+1))
+    fire(input,"OnEnterPressed")
+    local draft=assert(W.draft)
+    local values,live=copy(draft.values),copy(P.active.values)
+    enter()
+    click(font.row.details)
+    change(font,"FRIZQT__.TTF")
+    counts(font,7)
+    for i,key in ipairs(font.links) do
+        local row=member(font,7+i)
+        assert(string.find(caption(row.text),L("在姓名板页修改"),1,true),key)
+        assert(caption(row.button.text)==L("定位") and not row.other:IsShown())
+        click(row.button)
+        assert(W.current==routes[key].object and W.rows[key]:IsShown() and W.rows[key].input,key)
+        assert(W.draft==draft and equal(draft.values,values) and equal(P.active.values,live),key)
+        assert(equal(DFUI_PlatesCharacter,original[6]),key)
+        enter()
+    end
+    click(member(font,10).button)
+    click(W.bar[2])
+    assert(not W.draft and value(id)==before and equal(P.active.values,live))
+    enter()
+    click(font.row.details)
+    print("PASS eight nameplate destinations, draft isolation and discard")
+end
+
+do
+    local expected={.4,{0,1,1},{.4,.8,.8},"FRIZQT__.TTF"}
+    local overrides={.9,{.17,.27,.37},{.18,.28,.38},"Prototype"}
+    change(dark,expected[1])
+    for i,g in ipairs(page.groups) do
+        assert(equal(g.row.value,expected[i]))
+        local n=math.floor(table.getn(g.ids)/2)+1
+        for j=1,n do edit(g.ids[j],overrides[i]) end
+    end
+    W:Refresh()
+    for i,g in ipairs(page.groups) do assert(equal(g.row.value,expected[i])) end
+    reload()
+    for i,g in ipairs(page.groups) do
+        assert(equal(g.row.value,expected[i]),g.kind)
+        for j=1,math.floor(table.getn(g.ids)/2)+1 do assert(equal(value(g.ids[j]),overrides[i])) end
+    end
+    -- Even with zero followers, the global setting is independently editable.
+    counts(accent,0,6)
+    change(accent,{1,.6,.6})
+    change(dark,0)
+    reload()
+    assert(dark.row.value==0 and equal(accent.row.value,{1,.6,.6}))
+    assert(equal(value(accent.ids[1]),overrides[3]) and value(dark.ids[1])==.9)
+    print("PASS saved baselines after majority overrides, zero followers and reload",GetLocale())
+end
+
+do
+    local name=DFUI_CUR_PROFILE[UnitName("player")]
+    local main=copy(DFUI_PROFILES[name])
+    DFUI_PROFILES.Other=copy(original[1])
+    assert(DFUI:SwitchProfile("Other",true))
+    enter()
+    assert(dark.row.value==0 and equal(tint.row.value,{1,1,1}) and equal(accent.row.value,{1,.82,0}))
+    change(tint,{1,0,1})
+    assert(DFUI:SwitchProfile(name,true))
+    enter()
+    assert(equal(tint.row.value,{0,1,1}) and equal(accent.row.value,{1,.6,.6}))
+    assert(equal(DFUI_PROFILES[name],main))
+    local other=DFUI_PROFILES.Other[module]
+    assert(equal(other.globalFrameTint,{1,0,1}) and not other.globalDarkMode and not other.globalAccentColor)
+    print("PASS profile switch and independent first write")
+end

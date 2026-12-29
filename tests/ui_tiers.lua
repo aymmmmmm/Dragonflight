@@ -237,7 +237,7 @@ end
 -- Twelve entries on the rail. Former top-level pages open inside a broader one.
 local n=0
 for _ in pairs(W.objectButtons) do n=n+1 end
-assert(n==12,n)
+assert(n==13,n)
 local L=DFUI.Presets.L
 for _,case in ipairs({{"团队","玩家","头像与团队"},{"布局","玩家","头像与团队"},{"微型菜单","动作条","动作条"},
     {"声望条","动作条","动作条"},{"聊天","小地图","地图与聊天"},{"时间戳","小地图","地图与聊天"},

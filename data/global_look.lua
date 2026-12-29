@@ -1,18 +1,21 @@
--- Presentation only. Keep each setting on its original page for search,
+-- Keep each setting on its original page for search,
 -- favourites, individual editing and the complete view.
 DFUI.gui.GlobalLook={
     name="文字与缩放",
     groups={
-        {title="界面深色强度",kind="dark",ids={
+        -- Only the original members vote on a missing profile baseline.
+        {title="界面深色强度",kind="dark",key="globalDarkMode",legacyCount=11,ids={
             "Player.playerDarkMode","Target.targetDarkMode","Mini.miniDarkMode","Cast.castDarkMode",
             "Bars.barsDarkMode","Bags.bagDarkMode","Chat.chatDarkMode","Map.mapDarkMode",
             "Collector.collectDarkMode","Micro.microDarkMode","Xprep.xprepDarkMode",
+            "PVPIcon.pvpDark","Ui.darkFrames",
         }},
-        {title="框体染色",kind="tint",ids={
+        {title="框体染色",kind="tint",key="globalFrameTint",legacyCount=10,ids={
             "Player.playerColor","Target.targetColor","Mini.miniColor","Cast.castColor","Bars.barsColor",
             "Bags.bagColor","Chat.chatColor","Map.mapColor","Micro.microColor","Xprep.xprepColor",
+            "Ui.darkTint",
         }},
-        {title="强调色",kind="accent",ids={
+        {title="强调色",kind="accent",key="globalAccentColor",ids={
             "Bars.highlightColor","Bars.hotkeyColour","Bars.macroColour","Chat.chatTimestampColor",
             "Chat.chatURLColor","ComboPoints.color","Mini.cutoutColor","Mini.pulseColor",
             "Player.cutoutColor","Player.pulseColor","Player.restingColor","Target.cutoutColor","Target.pulseColor",
@@ -20,14 +23,11 @@ DFUI.gui.GlobalLook={
         {title="界面字体",kind="font",source="GUI-Dragonflight.globalFont",ids={
             "Player.frameFont","Target.frameFont","Mini.frameFont","Cast.castFont","Bars.hotkeyFont",
             "Map.topPanelFont","Xprep.barFont",
+        },links={
+            -- Character draft fields are destinations, never global write targets.
+            "full.appearance.cd.font","full.global.font_default","full.global.font_size","full.global.font_unit",
+            "full.global.force_region","full.global.language","full.nameplates.name.fontstyle","full.nameplates.use_unitfonts",
         }},
-    },
-    -- Remaining global-tier IDs have different domains or a separate
-    -- character draft. Never convert or commit those from the global page.
-    excluded={
-        "PVPIcon.pvpDark","Ui.darkFrames","Ui.darkTint",
-        "full.appearance.cd.font","full.global.font_default","full.global.font_size","full.global.font_unit",
-        "full.global.force_region","full.global.language","full.nameplates.name.fontstyle","full.nameplates.use_unitfonts",
     },
     sections={
         {name="文字与窗口",ids={"GUI-Dragonflight.guiFontScale","GUI-Dragonflight.smallerFrame"},

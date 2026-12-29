@@ -1,12 +1,7 @@
 -- An extra V2 page. Empty route list: the original objects still own every ID.
 local G,T,L=DFUI.gui,DFUI.tools,DFUI.L
 local W,S,page=G.Workspace,G.Settings,G.GlobalLook
-for _,folder in ipairs(G.SettingsCategories) do
-    if folder[1]=="通用界面" then
-        table.insert(folder,{page.name,page.name,""})
-        break
-    end
-end
+local module="GUI-Dragonflight"
 
 local function copy(v)
     if type(v)=="table" then return {v[1],v[2],v[3]} end
@@ -15,7 +10,8 @@ end
 
 local same=W.SameSnapshot
 local owners={Player="玩家",Target="目标",Mini="小型框体",Cast="施法条",Bars="动作条",Bags="背包",
-    Chat="聊天",Map="小地图",Collector="按钮收纳",Micro="微型菜单",Xprep="经验/声望",ComboPoints="连击点"}
+    Chat="聊天",Map="小地图",Collector="按钮收纳",Micro="微型菜单",Xprep="经验/声望",ComboPoints="连击点",
+    PVPIcon="PvP 图标",Ui="界面增强"}
 
 local function value(id)
     local r=S.entries[id]
@@ -31,8 +27,8 @@ local function valid(group,v)
     return true
 end
 
--- There is no saved global dark/tint/accent key. Infer once per working
--- profile, then hold the reference steady even when individual rows change.
+-- Legacy profiles use the phase 2 voters, even for a tie. Neither the new
+-- switches nor the native border color can change the inferred baseline.
 -- Prefer a strict majority. For mixed defaults (notably the two gold accents)
 -- use the matching default cohort if unanimous, otherwise its factory value.
 local function initial(group)
@@ -41,15 +37,17 @@ local function initial(group)
     local candidate,balance=nil,0
     local firstValue=value(first.id)
     local shared=true
-    for _,id in ipairs(group.ids) do
+    local n=group.legacyCount or table.getn(group.ids)
+    for i=1,n do
+        local id=group.ids[i]
         local r,v=S.entries[id],value(id)
         if balance==0 then candidate=v end
         if same(candidate,v) then balance=balance+1 else balance=balance-1 end
         if r and same(DFUI.defaults[r.m][r.k][1],default) and not same(v,firstValue) then shared=false end
     end
     local count=0
-    for _,id in ipairs(group.ids) do if same(value(id),candidate) then count=count+1 end end
-    if count*2>table.getn(group.ids) and valid(group,candidate) then return copy(candidate) end
+    for i=1,n do if same(value(group.ids[i]),candidate) then count=count+1 end end
+    if count*2>n and valid(group,candidate) then return copy(candidate) end
     return copy(shared and valid(group,firstValue) and firstValue or default)
 end
 
@@ -59,7 +57,19 @@ end
 
 local function current(group)
     if group.source then return value(group.source) end
+    local saved=DFUI:GetTempDB(module,group.key)
+    if valid(group,saved) then return saved end
+    if not page.values[group.kind] then page.values[group.kind]=initial(group) end
     return page.values[group.kind]
+end
+
+local function memberValue(r,base)
+    if DFUI.defaults[r.m][r.k][2]=="checkbox" then return base>0 end
+    return base
+end
+
+local function follows(id,base)
+    return same(value(id),memberValue(S.entries[id],base))
 end
 
 -- Do not retain an old working profile when the player switches profiles.
@@ -75,7 +85,8 @@ local function apply(group,nextValue,restore)
     local changes={}
     local function add(id)
         local r=S.entries[id]
-        if r and not same(value(id),nextValue) then table.insert(changes,r) end
+        local v=memberValue(r,nextValue)
+        if not same(value(id),v) then table.insert(changes,{record=r,value=v}) end
     end
     if restore then
         nextValue=old
@@ -84,20 +95,28 @@ local function apply(group,nextValue,restore)
         if same(old,nextValue) then return W:Refresh() end
         if group.source then add(group.source) end
         for _,id in ipairs(group.ids) do
-            if same(value(id),old) then add(id) end
+            if follows(id,old) then add(id) end
         end
     end
-    for _,r in ipairs(changes) do
-        if S:GuardChoice(r.m,r.k,nextValue) then return end
+    for _,change in ipairs(changes) do
+        local r=change.record
+        if S:GuardChoice(r.m,r.k,change.value) then return end
     end
     local batch=W.batch
     W.batch=true
-    for _,r in ipairs(changes) do
-        S:Write(r.m,r.k,copy(nextValue))
-        S:Sync(r)
+    -- Sparse profile metadata has no widget, history entry or module callback.
+    if group.key and not restore then
+        DFUI:SetTempDBNoCallback(module,group.key,copy(nextValue))
     end
+    local dependencies=false
+    for _,change in ipairs(changes) do
+        local r=change.record
+        S:Write(r.m,r.k,copy(change.value))
+        S:Sync(r)
+        if type(change.value)=="boolean" then dependencies=true end
+    end
+    if dependencies and S.elements then S.elements:RefreshDependencies() end
     W.batch=batch
-    if not group.source then page.values[group.kind]=copy(nextValue) end
     W:Refresh()
 end
 
@@ -165,6 +184,13 @@ local function control(row,group)
     return b
 end
 
+local function moduleColor(group,id)
+    if group.kind~="accent" then return false end
+    local r,first=S.entries[id],S.entries[group.ids[1]]
+    local default=DFUI.defaults[r.m][r.k][1]
+    return not same(default,DFUI.defaults[first.m][first.k][1]) and same(value(id),default)
+end
+
 local function summary(group,y)
     local row=group.row
     if not row then
@@ -197,11 +223,18 @@ local function summary(group,y)
         b.swatch:SetTexture(v[1],v[2],v[3],1)
         b.text:SetText(hex(v))
     end
-    local linked=0
+    local linked,defaults=0,0
     for _,id in ipairs(group.ids) do
-        if same(value(id),v) then linked=linked+1 end
+        if follows(id,v) then linked=linked+1
+        elseif moduleColor(group,id) then defaults=defaults+1 end
     end
-    local text=string.format(L("%d 处跟随 · %d 处单独设置"),linked,table.getn(group.ids)-linked)
+    local custom=table.getn(group.ids)-linked-defaults
+    local text
+    if defaults>0 then
+        text=string.format(L("%d 跟随 · %d 模块色 · %d 单独"),linked,defaults,custom)
+    else
+        text=string.format(L("%d 处跟随 · %d 处单独设置"),linked,custom)
+    end
     row.details.text:SetText((group.open and "-  " or "+  ")..text)
     W:Font(row.details.text,13,240)
     y=W:Place(row,y,41)
@@ -212,11 +245,19 @@ local function summary(group,y)
             if r then
                 local text=L(owners[r.m]).." / "..S:Title(r).."  ·  "..S:ValueText(r)
                 local function locate() W:Locate(r) end
-                if same(value(id),v) then
+                if follows(id,v) then
                     y=W:Line(y,text,L("定位"),locate)
                 else
+                    text=text.."  ·  "..L(moduleColor(group,id) and "模块自定色" or "单独设置")
                     y=W:Line(y,text,L("恢复跟随"),function() apply(group,nil,id) end,L("定位"),locate)
                 end
+            end
+        end
+        if group.links then
+            for _,key in ipairs(group.links) do
+                local r=S.entries[key]
+                local text=S:Title(r).."  ·  "..L("在姓名板页修改")
+                y=W:Line(y,text,L("定位"),function() W:Locate(r) end)
             end
         end
     end
@@ -258,9 +299,6 @@ local function draw()
     if owner.db~=DFUI.tempDB or page.profile~=profile() then
         owner.db,page.profile,page.values=DFUI.tempDB,profile(),{}
         page.colors=nil
-        for _,group in ipairs(page.groups) do
-            if not group.source then page.values[group.kind]=initial(group) end
-        end
     end
     heading.object=W.current
     local y=W:Heading(heading,0)

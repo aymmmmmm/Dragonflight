@@ -65,7 +65,7 @@ local function localized(key)
 end
 local nav={
     {"常用","概览","我的收藏","档案"},
-    {"界面与功能","玩家","姓名板","动作条","背包","小地图","通用界面","辅助功能"},
+    {"界面与功能","玩家","姓名板","动作条","背包","小地图","文字与缩放","通用界面","辅助功能"},
     {"其他","模块开关","诊断"},
 }
 local labels={["概览"]="首页",["玩家"]="头像与团队",["姓名板"]="施法与姓名板",["背包"]="背包与拾取",
@@ -159,6 +159,8 @@ end
 
 function W:Navigation()
     self.objects["我的收藏"]={name="我的收藏",section="概览",groups={}}
+    local look=G.GlobalLook.name
+    self.objects[look]={name=look,section=self.objects["通用界面"].section,groups={}}
     self.objects["团队工具"]={name="团队工具",section="单位与团队",tab=5,groups={}}
     table.insert(self.sections["单位与团队"],"团队工具")
     self:BuildCategories()
