@@ -64,6 +64,7 @@ def main():
 
             cases.extend(('ui_combos', lang, '1.0', 'orbs') for lang in LANGS)
             cases.extend(('ui_plate_tiers', lang, '1.0', 'orbs') for lang in LANGS)
+            cases.append(('ui_edit_panels','zhCN','1.0','orbs'))
             cases.append(('ui_layout','zhCN'))
             # Other feature suites may be present in the integrated workspace.
             for name in ('raid_indicators', 'ui_recipetracker'):

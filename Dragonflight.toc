@@ -250,6 +250,8 @@ core\presets.lua
 modules\unit\classhints.lua
 modules\gui\installer_view.lua
 modules\gui\installer.lua
+data\edit_panels.lua
+data\edit_panel_locale.lua
 
 # BINDINGS
 Bindings.xml
