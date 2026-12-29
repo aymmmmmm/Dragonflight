@@ -119,11 +119,13 @@ DFUI:NewMod("Xprep", 1, function()
                 display()
                 if hint then hint.enter() end
             end)
-            bar:SetScript("OnLeave", function()
+            local function leave()
                 inside=false
-                display()
                 if hint then hint.leave() end
-            end)
+                display()
+            end
+            bar:SetScript("OnLeave",leave)
+            if hint then hint.leaveBar=leave end
             bar:SetScript("OnHide", function()
                 inside=false
                 stop()
@@ -223,7 +225,7 @@ DFUI:NewMod("Xprep", 1, function()
             s.value,s.cap=value,cap
             s.left,s.rest=cap-value,math.max(0,GetXPExhaustion() or 0)
             s.kills,s.normal=XP.Kills(s.level,s.left,s.rest)
-            if previous~=s.lastLevel or (gained and s.count+s.unknown>0) then
+            if previous~=s.lastLevel or (gained and s.count+s.unknown+s.todo+s.missing>0) then
                 s.invalidate()
             end
             if show then

@@ -1,6 +1,6 @@
--- No polling the player's log or units on a frame timer. The only timed
--- work is coalescing changes, settling a level transition, and visible time.
+-- No polling the player's log or units on a frame timer.
 local XP=DFUI.XPTracker
+local FADE=.2
 local function inCombat()
     return UnitAffectingCombat and UnitAffectingCombat("player")
 end
@@ -13,7 +13,7 @@ function XP.Attach(setup)
     local tick
     local function schedule()
         local timed=s.visible and s.start and (s.open or (s.caption:IsShown() and s.earned>0))
-        local shouldRun=s.retry or (s.visible and (timed or (s.dirty and not s.fighting)))
+        local shouldRun=s.retry or (s.visible and (timed or s.fade or (s.dirty and not s.fighting)))
         if shouldRun and not s.running then
             s.running=true
             driver:SetScript("OnUpdate",tick)
@@ -34,7 +34,7 @@ function XP.Attach(setup)
         if s.visible and s.start then XP.Paint(s) XP.Draw(s) end
     end
     local function discardPrediction()
-        if s.count+s.unknown==0 then return end
+        if s.count+s.unknown+s.todo+s.missing==0 then return end
         s.ready,s.count,s.pending,s.todo,s.unknown,s.missing=0,0,0,0,0,0
         if s.visible and s.start then XP.Paint(s) XP.Draw(s) end
     end
@@ -52,6 +52,17 @@ function XP.Attach(setup)
     end)
     tick=function()
         local dt=arg1
+        if s.fade then
+            s.fade=s.fade-dt
+            if s.fade<=0 then s.close() else s.panel:SetAlpha(s.fade/FADE) end
+        elseif s.open and not s.pinned and MouseIsOver then
+            -- 旧客户端切换窗口时可能漏发 OnLeave，只在悬停期间复核鼠标位置。
+            s.checkMouse=s.checkMouse-dt
+            if s.checkMouse<=0 then
+                s.checkMouse=.1
+                if not MouseIsOver(s.bar) then s.leaveBar() end
+            end
+        end
         if s.retry then
             s.retry=s.retry-dt
             if s.retry<=0 then
@@ -75,7 +86,7 @@ function XP.Attach(setup)
         end
     end
     local function close()
-        s.pinned,s.open=false,false
+        s.pinned,s.open,s.fade=false,false,nil
         if s.panel then s.panel:Hide() s.panel.placed=nil end
         schedule()
     end
@@ -84,7 +95,12 @@ function XP.Attach(setup)
             s.pinned=false
             return
         end
-        s.open=true
+        -- 旧版 pfQuest 或延迟可用的任务链接可能没有索引变更回调。
+        if not s.open and not s.fighting and (s.unknown+s.missing>0 or not s.lookup and DFUI.MapQuestCompat.Log()) then
+            s.invalidate()
+        end
+        s.open,s.fade,s.checkMouse=true,nil,.1
+        if s.panel then s.panel:SetAlpha(1) end
         XP.Draw(s)
         schedule()
     end
@@ -97,25 +113,33 @@ function XP.Attach(setup)
         if arg1=="RightButton" then settings()
         elseif arg1=="LeftButton" and this==s.bar then
             if s.pinned then close()
-            else s.pinned=true open() end
+            elseif IsShiftKeyDown and IsShiftKeyDown() and not s.fighting then
+                s.pinned=true
+                open()
+            end
         end
     end
     s.bar:SetScript("OnMouseDown",s.click)
     s.caption:SetScript("OnShow",function() XP.Draw(s) schedule() end)
     s.caption:SetScript("OnHide",schedule)
     s.enter=open
-    s.leave=function() if not s.pinned then close() end end
+    s.leave=function()
+        if s.open and not s.pinned then
+            s.open,s.fade=false,FADE
+            schedule()
+        end
+    end
     s.close=close
     driver:SetScript("OnEvent",function()
         if event=="QUEST_LOG_UPDATE" then s.invalidate()
         elseif event=="PLAYER_REGEN_DISABLED" then
             s.fighting=true
             if s.dirty then discardPrediction() end
-            if s.panel then s.panel.finish() s.panel:EnableMouse(false) end
+            if s.panel then s.panel.finish() XP.PanelMouse(s) end
             schedule()
         elseif event=="PLAYER_REGEN_ENABLED" then
             s.fighting=false
-            if s.panel and s.pinned then s.panel:EnableMouse(true) end
+            if s.panel then XP.PanelMouse(s) end
             schedule()
         elseif event=="PLAYER_ENTERING_WORLD" then
             s.fighting=inCombat()

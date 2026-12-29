@@ -37,11 +37,34 @@ local function byName(db,title,level,inline)
     return found or inline and ids[1]
 end
 
+-- 部分客户端支持按日志序号读取链接。和 pfQuest 一样只取任务链接，
+-- 不调用会临时改变选中项的 GetQuestIDs。旧序号必须同时核对标题和等级。
+local function linkedID(index,title,level)
+    if type(GetQuestLink)~="function" then return end
+    local ok,link=pcall(GetQuestLink,index)
+    if not ok or type(link)~="string" then return end
+    local _,_,id,lvl,name=string.find(link,"|Hquest:(%d+):(%-?%d+)|h%[(.-)%]|h")
+    if name==title and tonumber(lvl)==level then return tonumber(id) end
+end
+
 local function resolve(index,title,level,lookup,playerLevel,inline)
     local db=_G.DFUI_QuestXPDB
     local id=DFUI.Tweaks.JournalID(index,title,lookup)
     level=tonumber(level)
-    if db and (not id or inline and not db[id]) then id=byName(db,title,level,inline) end
+    if db and not db[id] then
+        local candidate=byName(db,title,level)
+        if not id and candidate then
+            id=candidate
+        elseif not DFUI.Tweaks:SkipMapObjectives(id,title) then
+            local linked=linkedID(index,title,level)
+            if linked then id=linked
+            elseif candidate and db[candidate] and db[candidate][2]==level then
+                -- pfQuest 的 ID 不在奖励表时，仅接受名称、等级均匹配的唯一候选。
+                id=candidate
+            end
+        end
+        if inline and not db[id] then id=byName(db,title,level,true) end
+    end
     local entry=id and db and db[id]
     if not entry then return id end
     if playerLevel>=(MAX_PLAYER_LEVEL or 60) then

@@ -1,6 +1,6 @@
 setfenv(1,DFUI:GetEnv())
 -- Dragonflight metal frame + C60 artwork. All sizes are UI units.
-local XP, art = DFUI.XPTracker, DFUI.XPArt
+local XP = DFUI.XPTracker
 local T = DFUI.Typography
 local L, number, pct, fmt = XP.labels, XP.Number, XP.Percent, string.format
 
@@ -230,8 +230,8 @@ local function header(s,eta)
     if s.rest>0 and room>=11+length(h.bonus) then h.bonus:Show() else h.bonus:Hide() end
 end
 
--- Keep the same information in both views. The task block adds three rows.
-local WIDTH, COMPACT, EXPANDED = 364, 239, 317
+-- A log with only unfinished quests needs one row, without a turn-in forecast.
+local WIDTH, COMPACT, PENDING, EXPANDED = 364, 239, 273, 317
 local PAD, RIGHT, VALUE = 16, WIDTH-16, WIDTH-78
 local gold,blue,green,muted=T.pale,T.blue,T.green,T.hint
 local function label(p,x,y,size,color,text,width,right)
@@ -254,15 +254,21 @@ end
 local function tasks(p)
     local q=CreateFrame("Frame",nil,p)
     place(q,p,0,156,WIDTH,EXPANDED-COMPACT)
-    q.readyText=label(q,PAD,17,14,T.soft,nil,172)
-    q.pendingText=label(q,PAD,39,14,muted,nil,172)
-    q.ready=label(q,VALUE,17,14,green,nil,92,true)
-    q.pending=label(q,VALUE,39,14,T.warm,nil,92,true)
-    q.readyPct=label(q,RIGHT,17,13,green,nil,56,true)
-    q.pendingPct=label(q,RIGHT,39,13,muted,nil,56,true)
-    label(q,PAD,61,14,T.soft,L.after,115)
-    q.result=label(q,RIGHT,61,14,T.warm,nil,210,true)
-    rule(q,EXPANDED-COMPACT)
+    local turnin=CreateFrame("Frame",nil,q)
+    turnin:SetAllPoints(q)
+    q.turnin=turnin
+    q.readyText=label(turnin,PAD,17,14,T.soft,nil,172)
+    q.ready=label(turnin,VALUE,17,14,green,nil,92,true)
+    q.readyPct=label(turnin,RIGHT,17,13,green,nil,56,true)
+    label(turnin,PAD,61,14,T.soft,L.after,115)
+    q.result=label(turnin,RIGHT,61,14,T.warm,nil,210,true)
+    q.row=CreateFrame("Frame",nil,q)
+    q.row:SetWidth(WIDTH) q.row:SetHeight(22)
+    q.pendingText=label(q.row,PAD,11,14,muted,nil,172)
+    q.pending=label(q.row,VALUE,11,14,T.warm,nil,92,true)
+    q.pendingPct=label(q.row,RIGHT,11,13,muted,nil,56,true)
+    local line=backing(q,PAD,0,WIDTH-PAD*2,1,.68,.59,.42,.31)
+    point(line,"TOPLEFT",q,"BOTTOMLEFT",PAD,0)
     p.quests=q
     return q
 end
@@ -335,15 +341,15 @@ local function createPanel(s)
     p:SetWidth(WIDTH)
     p:RegisterForDrag("LeftButton")
     s.panel=p
-    p.bg=backing(p,2,2,WIDTH-4,COMPACT-4,.027,.034,.045,.96)
-    local grain=sprite(p,"BORDER",art[16934])
-    grain:SetAllPoints(p.bg)
-    grain:SetVertexColor(.86,.91,1,.42)
-    DFUI.ApplyDiamondMetalBorder(p,{cornerSize=24,overhang=3,levelOffset=1})
+    p.bg=backing(p,0,0,WIDTH,COMPACT,1,1,1,1)
+    p.bg:SetGradientAlpha("VERTICAL",.014,.020,.032,.58,.022,.032,.048,.72)
     p.level=label(p,PAD,23,16,gold,nil,116)
-    p.eta=label(p,RIGHT,23,14,gold,nil,102,true)
-    local etaLabel=label(p,0,0,13,muted,L.eta,98,true)
+    p.eta=label(p,RIGHT,23,14,gold,nil,92,true)
+    local etaLabel=label(p,0,0,13,muted,L.eta,92,true)
     point(etaLabel,"RIGHT",p.eta,"LEFT",-6,0)
+    p.close=DFUI.CreateRedButton(p,"close",s.close)
+    p.close:SetPoint("TOPRIGHT",p,"TOPRIGHT",-9,-12)
+    p.close:Hide()
     rule(p,39)
     p.current=entry(p,54,L.current,nil,T.warm)
     p.left=entry(p,76,L.left,gold,gold)
@@ -381,7 +387,7 @@ local function createPanel(s)
             local unit=1/DFUI:UIParentToFrameScale(p)
             p.dragX,p.dragY=x*unit,UIParent:GetHeight()-y*unit
         end
-        if p:IsShown() then anchor(s,p.expanded and EXPANDED or COMPACT) end
+        if p:IsShown() then anchor(s,p.detailHeight) end
     end
     p:SetScript("OnDragStop",finish)
     p:SetScript("OnHide",function()
@@ -392,19 +398,36 @@ local function createPanel(s)
     return p
 end
 
+function XP.PanelMouse(s)
+    local p=s.panel
+    local active=s.pinned and not s.fighting or false
+    if p.interactive==active then return end
+    p.interactive=active
+    p:EnableMouse(active)
+    if active then p.close:Show() else p.close:Hide() end
+    point(p.eta,"RIGHT",p,"TOPLEFT",active and RIGHT-24 or RIGHT,-23)
+end
+
+local function reward(value,missing,sign)
+    if missing==0 then return sign..number(value) end
+    if value>0 then return sign..number(value).." + ?" end
+    return L.unknown
+end
+
 local function preview(s, q)
     local cap=s.cap
     local count,pending=s.count+s.unknown,s.todo+s.missing
-    put(q.readyText,L.ready.."  "..fmt(L.count,count))
     put(q.pendingText,L.pending.."  "..fmt(L.count,pending))
-    put(q.ready,s.unknown>0 and L.unknown or "+"..number(s.ready))
-    put(q.pending,s.missing>0 and L.unknown or number(s.pending))
-    put(q.readyPct,s.unknown>0 and "" or "+"..pct(s.ready,cap))
+    put(q.pending,reward(s.pending,s.missing,""))
     put(q.pendingPct,s.missing>0 and "" or pct(s.pending,cap))
-    if s.unknown>0 then
-        put(q.result,L.unknown)
-    elseif s.ready>=s.left then
+    if count==0 then return end
+    put(q.readyText,L.ready.."  "..fmt(L.count,count))
+    put(q.ready,reward(s.ready,s.unknown,"+"))
+    put(q.readyPct,s.unknown>0 and "" or "+"..pct(s.ready,cap))
+    if s.ready>=s.left then
         put(q.result,"|cff66ff66"..L.ding.."|r")
+    elseif s.unknown>0 then
+        put(q.result,s.ready>0 and fmt("≥ %.1f%%",math.floor((s.value+s.ready)*1000/cap)/10) or L.unknown)
     else
         local mobs=XP.Kills(s.level,s.left-s.ready,s.rest)
         put(q.result,"|cff66ff66"..pct(s.value+s.ready,cap).."|r  ·  "..fmt(L.more,number(mobs)))
@@ -413,16 +436,22 @@ end
 
 local function detail(s)
     local p=s.panel
-    local expanded=s.count+s.unknown>0
-    local height=expanded and EXPANDED or COMPACT
-    if p.expanded~=expanded then
-        p.expanded=expanded
+    local ready=s.count+s.unknown>0
+    local height=ready and EXPANDED or (s.todo+s.missing>0 and PENDING or COMPACT)
+    if p.detailHeight~=height then
+        p.detailHeight=height
         p:SetHeight(height)
-        p.bg:SetHeight(height-4)
-        if p.quests then if expanded then p.quests:Show() else p.quests:Hide() end end
+        p.bg:SetHeight(height)
+        if height>COMPACT then
+            local q=p.quests or tasks(p)
+            q:SetHeight(height-COMPACT)
+            if ready then q.turnin:Show() else q.turnin:Hide() end
+            point(q.row,"TOPLEFT",q,"TOPLEFT",0,ready and -28 or -6)
+            q:Show()
+        elseif p.quests then p.quests:Hide() end
     end
-    if expanded then preview(s,p.quests or tasks(p)) end
-    p:EnableMouse(s.pinned and not s.fighting or false)
+    if height>COMPACT then preview(s,p.quests) end
+    XP.PanelMouse(s)
     -- Gains change progress immediately. The cap, reserve and per-kill
     -- breakdown can stay unchanged for hundreds of gains.
     if p.cap~=s.cap or p.rest~=s.rest then
@@ -463,7 +492,7 @@ function XP.Draw(s, clockOnly)
     if s.open then
         local p=s.panel or createPanel(s)
         if not clockOnly then detail(s) end
-        anchor(s,p.expanded and EXPANDED or COMPACT)
+        anchor(s,p.detailHeight)
         put(p.eta,duration(eta))
         put(p.rate,rate>0 and number(rate).." / "..L.hour or "—")
         put(p.duration,elapsed<60 and fmt(L.seconds,math.floor(elapsed)) or duration(math.floor(elapsed/60)))

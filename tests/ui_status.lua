@@ -269,6 +269,8 @@ function CreateFrame(kind,name,parent)
     function f:SetWidth(v) self.w=v end
     function f:SetHeight(v) self.h=v end
     function f:SetPoint(...) self.point=arg end
+    function f:SetAlpha(a) self.alpha=a end
+    function f:SetGradientAlpha(...) self.gradient=arg end
     function f:SetTexCoord(...) self.uv=arg end
     function f:SetTexture(v)
         if compactHUD and v==DFUI.XPArt[17112][1] then
@@ -475,6 +477,44 @@ local function newCharacter()
     s=bar.xpDisplay
 end
 
+-- A level 5 player with only The Stolen Journal (0/1) still has 560 XP in progress.
+do
+    local done,empty
+    function GetNumQuestLogEntries() if empty then return 0,0 end return 2,1 end
+    function GetQuestLogTitle(i)
+        if i==1 then return "寒脊山谷",0,nil,true end
+        return "被窃取的日记",5,nil,nil,nil,done
+    end
+    function GetNumQuestLeaderBoards() return 1 end
+    level,xp,xpMax,rest=5,1495,2800,3150
+    newCharacter()
+    step(.2)
+    invoke(bar,"OnEnter")
+    local p=s.panel
+    local q=assert(p.quests,"unfinished quests disappeared without a turn-in")
+    assert(p.h==273 and q:IsShown() and not q.turnin:IsShown() and not s.turnin.visible)
+    assert(q.pending.text=="560" and q.pendingPct.text=="20.0%" and s.todo==1)
+    if GetLocale()=="zhCN" then assert(q.pendingText.text=="未完成任务  1 个") end
+    pfQuest={questlog={[999999]={qlogid=2,title="被窃取的日记"}}}
+    notify("QUEST_LOG_UPDATE") step(.2)
+    assert(s.missing==0 and q.pending.text=="560","unknown ID obscured a unique matching reward")
+    pfQuest=nil
+    done=1 notify("QUEST_LOG_UPDATE") step(.2)
+    assert(p.h==317 and q.turnin:IsShown() and s.turnin.visible and q.ready.text=="+560")
+    assert(string.find(q.result.text,"73.4%",1,true))
+    done=nil notify("QUEST_LOG_UPDATE") step(.2)
+    assert(p.h==273 and not q.turnin:IsShown() and q.pending.text=="560")
+    notify("PLAYER_REGEN_DISABLED") notify("QUEST_LOG_UPDATE") step(1)
+    assert(p.h==239 and not q:IsShown())
+    notify("PLAYER_REGEN_ENABLED") step(.2)
+    assert(p.h==273 and q:IsShown() and q.pending.text=="560")
+    empty=true notify("QUEST_LOG_UPDATE") step(.2)
+    assert(p.h==239 and not q:IsShown())
+    invoke(bar,"OnLeave") step(.21)
+    assert(not p:IsShown() and not s.driver:GetScript("OnUpdate"))
+    log("PASS: level 5 journal, 560 XP pending only, ready, combat, restored and empty")
+end
+
 -- The journal is closed. pfQuest publishes IDs after the native update and
 -- replaces its table on every scan, even when nothing has changed.
 do
@@ -505,7 +545,7 @@ do
     local q=s.panel.quests
     local unknown=DFUI.XPTracker.labels.unknown
     assert(scans==1 and s.count+s.unknown==4 and s.todo+s.missing==1)
-    assert(q.ready.text==unknown and q.pending.text==unknown and q.result.text==unknown)
+    assert(q.ready.text=="+2,750 + ?" and q.pending.text==unknown and q.result.text=="≥ 6.0%")
     assert(pfQuest:UpdateQuestlog())
     step(.2)
     assert(scans==2 and s.count==4 and s.todo==1,"delayed IDs must refresh XP without a native event")
@@ -517,7 +557,7 @@ do
     assert(scans==3,"identical journal contents caused extra scans")
     entries[5][3]=nil
     pfQuest:UpdateQuestlog() step(.2)
-    assert(scans==4 and q.ready.text==unknown and q.pending.text=="3,200" and q.result.text==unknown)
+    assert(scans==4 and q.ready.text=="+4,000 + ?" and q.pending.text=="3,200" and q.result.text=="≥ 7.4%")
     notify("PLAYER_REGEN_DISABLED")
     entries[5][3]=1181 -- Same name, different reward.
     for i=1,5 do pfQuest:UpdateQuestlog() step(1) end
@@ -533,6 +573,25 @@ do
     pfQuest:UpdateQuestlog()
     step(.2)
     assert(scans==6 and s.ready==4710)
+    -- When supported, an indexed link disambiguates these same-level quests
+    -- even before pfQuest finishes. A link for a reused slot must be ignored.
+    local oldLink=GetQuestLink
+    local link="|cffffff00|Hquest:1181:37|h[地精赞助商]|h|r"
+    function GetQuestLink(i) if i==5 then return link end end
+    entries[5][3]=nil
+    pfQuest:UpdateQuestlog() step(.2)
+    assert(s.ready==4285 and s.unknown==0)
+    link="|Hquest:1181:37|h[旧任务]|h"
+    notify("QUEST_LOG_UPDATE") step(.2)
+    assert(s.ready==4000 and s.unknown==1)
+    link="|Hquest:1181:36|h[地精赞助商]|h"
+    notify("QUEST_LOG_UPDATE") step(.2)
+    assert(s.ready==4000 and s.unknown==1)
+    invoke(bar,"OnLeave") step(.21)
+    link="|Hquest:1178:37|h[地精赞助商]|h"
+    invoke(bar,"OnEnter") step(.2)
+    assert(s.ready==4710 and s.unknown==0 and q.ready.text=="+4,710")
+    GetQuestLink=oldLink
     pfQuest,GetNumQuestLogEntries,GetQuestLogTitle,GetNumQuestLeaderBoards=nil,nil,nil,nil
     log("PASS: delayed pfQuest IDs, identical rewards, ambiguity, combat deferral and hidden XP bar")
 end
@@ -566,7 +625,7 @@ assert(s.caption:IsShown() and not s.panel and DFUI.activeScripts.XpGainTimerScr
 invoke(bar,"OnEnter")
 local p=assert(s.panel)
 assert(s.earned==9163 and s.left==20575 and s.kills==47 and s.normal==220)
-assert(p.h==239 and not p.quests and not p.expanded and p:IsShown() and not p.mouse)
+assert(p.h==239 and not p.quests and p:IsShown() and not p.mouse and not p.close:IsShown())
 assert(p.current.text=="46,525 / 67,100" and p.current.share.text=="69.3%" and p.left.text=="20,575")
 assert(p.reserve.share.text=="138.3%" and string.find(p.rate.text,"7,944",1,true))
 assert(s.gain.visible and near(s.fill.w,552*46525/67100))
@@ -579,7 +638,7 @@ assert(s.caption.clock.path==path and s.caption.skull.path==path)
 assert(s.caption.skull:IsShown() and s.caption.mobs:IsShown() and s.caption.mobs.text=="47")
 do
     local h=s.caption
-    assert(not rawget(p,"pin") and p.bg.h==235)
+    assert(p.bg.h==239 and p.bg.gradient[5]==.58 and p.bg.gradient[9]==.72)
     assert(h.progress.point[1]=="LEFT" and h.progress.point[2]==bar and h.progress.point[3]=="LEFT")
     assert(h.progress.point[4]==6 and h.bonus.point[2]==h.progress and h.bonus.point[4]==11)
     assert(h.eta.point[3]=="RIGHT" and h.mobs.point[3]=="RIGHT")
@@ -607,7 +666,13 @@ if GetLocale()=="zhCN" then
     assert(p.level.text=="35级 → 36级")
     assert(p.eta.text=="2小时36分" and p.duration.text=="1小时09分" and p.kills.text=="约 47 只")
 end
-invoke(bar,"OnLeave")
+invoke(bar,"OnMouseDown","LeftButton")
+assert(not s.pinned and not p.mouse)
+invoke(bar,"OnLeave") step(.1)
+assert(p:IsShown() and near(p.alpha,.5) and s.caption:IsShown())
+invoke(bar,"OnEnter") step(.2)
+assert(p:IsShown() and p.alpha==1 and not s.fade)
+invoke(bar,"OnLeave") step(.21)
 assert(not p:IsShown() and s.caption:IsShown())
 -- The gain timer continues after leaving. A duplicate event must not extend it.
 advanceCaption(4.875)
@@ -615,10 +680,25 @@ xpEvent("PLAYER_XP_UPDATE")
 assert(s.caption:IsShown() and not p:IsShown())
 advanceCaption(.125)
 assert(not s.caption:IsShown() and not DFUI.activeScripts.XpGainTimerScript)
+-- A missing OnLeave must not leave a dialog covering the game.
+local oldMouse=MouseIsOver
+MouseIsOver=function(f) assert(f==bar) return nil end
+invoke(bar,"OnEnter") step(.11) step(.21)
+assert(not p:IsShown() and not s.caption:IsShown() and not s.driver:GetScript("OnUpdate"))
+MouseIsOver=oldMouse
+local function pin()
+    local oldShift=IsShiftKeyDown
+    IsShiftKeyDown=function() return 1 end
+    invoke(bar,"OnMouseDown","LeftButton")
+    IsShiftKeyDown=oldShift
+end
 invoke(bar,"OnEnter")
-invoke(bar,"OnMouseDown","LeftButton")
+pin()
 invoke(bar,"OnLeave")
-assert(s.pinned and p:IsShown() and p.mouse)
+assert(s.pinned and p:IsShown() and p.mouse and p.close:IsShown())
+invoke(p.close,"OnClick","LeftButton")
+assert(not s.pinned and not p:IsShown())
+invoke(bar,"OnEnter") pin() invoke(bar,"OnLeave")
 invoke(p,"OnMouseDown","LeftButton")
 invoke(p,"OnDragStart")
 assert(p.dragging)
@@ -639,15 +719,15 @@ ready=30000 notify("QUEST_LOG_UPDATE") step(.2)
 assert(near(s.turnin.w,552*20575/67100) and not s.rested.visible)
 assert(string.find(p.quests.result.text,DFUI.XPTracker.labels.ding,1,true))
 ready,count,unknown=0,0,1 notify("QUEST_LOG_UPDATE") step(.2)
-assert(p.expanded and p.quests.result.text==DFUI.XPTracker.labels.unknown and not s.turnin.visible)
+assert(p.quests.turnin:IsShown() and p.quests.result.text==DFUI.XPTracker.labels.unknown and not s.turnin.visible)
 unknown=0 notify("QUEST_LOG_UPDATE") step(.2)
-assert(not p.expanded and not p.quests:IsShown() and p.h==239 and pending>0)
+assert(p.quests:IsShown() and not p.quests.turnin:IsShown() and p.h==273 and p.quests.pending.text=="12,400")
 ready,count=8600,3 notify("QUEST_LOG_UPDATE") step(.2)
-assert(p.expanded and table.getn(made)==created)
+assert(p.quests.turnin:IsShown() and table.getn(made)==created)
 local before=scans
 notify("PLAYER_REGEN_DISABLED")
 for i=1,500 do notify("QUEST_LOG_UPDATE") step(.016) end
-assert(not p.mouse and scans==before and not s.turnin.visible)
+assert(not p.mouse and not p.close:IsShown() and scans==before and not s.turnin.visible)
 notify("PLAYER_REGEN_ENABLED") step(.2)
 assert(p.mouse and scans==before+1 and s.turnin.visible)
 invoke(p,"OnMouseDown","LeftButton") invoke(p,"OnMouseUp","LeftButton")
@@ -679,7 +759,7 @@ do
         assert(right<bx or x>bx+552*u or bottom<t or y>b,"XP tooltip overlaps its own bar or caption")
     end
     invoke(bar,"OnEnter")
-    assert(p.expanded and p.w==364 and zoom==1)
+    assert(p.h==317 and p.w==364 and zoom==1)
     -- Experience changes can change rested coverage without changing level.
     local oldRest,oldCap,oldRemaining=s.rest,s.cap,s.left
     local xp=DFUI.XPTracker
@@ -713,10 +793,10 @@ do
     assert(zoom>0 and zoom<1) expect("top")
     sw,sh,bx,by=1366,768,407,375 step(1)
     assert(zoom==1) expect("right")
-    invoke(bar,"OnMouseDown","LeftButton")
+    pin()
     invoke(p,"OnDragStart") invoke(p,"OnDragStop") expect("manual")
     ready,count=0,0 notify("QUEST_LOG_UPDATE") step(.2)
-    assert(p.h==239) expect("manual")
+    assert(p.h==273) expect("manual")
     dragX,dragY=450,300
     invoke(p,"OnDragStart") invoke(p,"OnDragStop") expect("right")
     ready,count=8600,3 notify("QUEST_LOG_UPDATE") step(.2)
