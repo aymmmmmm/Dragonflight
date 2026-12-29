@@ -109,6 +109,146 @@ local function plateGroups(work)
     return rows
 end
 
+-- Keep these separate from work.rows (original widgets) and work.lines
+-- (recycled by other pages). A field can be edited from either control.
+local comboByField={}
+local function shortName(r)
+    local key=D.commonOptions[r.field.def.key]
+    return D.commonLabels[key] or DFUI.L(key)
+end
+local function createCombo(work,group)
+    local line=CreateFrame("Frame",nil,work.content)
+    local skin=DFUI.gui.SettingsSkin
+    line.button=T.CreateButton(line,"+",26,26,true,DFUI.Typography.gold)
+    line.button:SetPoint("LEFT",line,"LEFT",10,0)
+    -- A leaf edit does not relayout the list. Keep the draft mark out of
+    -- the wrapping title so adding it cannot increase the line height.
+    line.mark=T.CreateText(line,"body","|cff99d9ff*|r")
+    line.mark:SetPoint("CENTER",line,"LEFT",40,0)
+    line.text=T.CreateText(line,"body")
+    line.text:SetPoint("LEFT",line,"LEFT",47,0)
+    line.text:SetJustifyH("LEFT")
+    line.text:SetWidth(190)
+    line.button:SetScript("OnEnter",function()
+        GameTooltip:SetOwner(line.button,"ANCHOR_RIGHT")
+        GameTooltip:SetText(DFUI.L(group.open and "收起" or "展开").."  "..group.title)
+        GameTooltip:Show()
+    end)
+    line.button:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    for _,r in ipairs(group) do comboByField[r.field]=line end
+
+    local function stage(r,value)
+        if not line:IsShown() or not work.base.mainFrame:IsShown() or not S:CanEditPlate(r) then return end
+        -- Edit has a direct repair path for invalid saves. Common controls
+        -- must only stage a draft, even when a field needs repair.
+        if P.active.firstInvalid then
+            work:Feedback(ui("fix").."  "..S:Title(P.active.firstInvalid.record),"error")
+        elseif not S:Blocked(r) then work:Stage(r.field,value) end
+        line:Sync()
+    end
+    local function dropdown(items,choose)
+        local b=T.CreateIndiDropDown(line,"",items,180,30,choose)
+        b.dfWorkspace=true
+        skin.MenuArrow(b)
+        return b
+    end
+    local function position(b,x,width)
+        b:ClearAllPoints()
+        b:SetPoint("LEFT",line,"LEFT",x,0)
+        b:SetWidth(width)
+    end
+    local function choice(r)
+        local b=dropdown(r.field.def.spec,function(value) stage(r,value) end)
+        b.choiceLabel=function(value) return D:Text(GetLocale(),value) end
+        function b:Sync(x,width,config)
+            position(self,x,width)
+            self.selectedValue=config[r.field.def.key]
+            local label=self.choiceLabel(self.selectedValue)
+            if D.commonOptions[r.field.def.key] then label=shortName(r).." · "..label end
+            skin.ChoiceLabel(self,label)
+            if S:Blocked(r) then self:Disable() else self:Enable() end
+        end
+        return b
+    end
+    local first,second=group[1],group[2]
+    if second.kind=="dropdown" then
+        if first.kind=="dropdown" then
+            line.left=choice(first)
+        else
+            line.check=T.CreateIndiCheckbox(line,nil,"")
+            position(line.check,247.5,20)
+            line.check:SetScript("OnClick",function() stage(first,line.check:GetChecked() and "1" or "0") end)
+        end
+        line.right=choice(second)
+    else
+        local items={}
+        for _,r in ipairs(group) do table.insert(items,r.id) end
+        local function toggle(id)
+            local b=line.menu
+            local open=b.popup:IsShown()
+            stage(S.entries[id],b.isItemChecked(id) and "0" or "1")
+            -- Changing a parent rebuilds the page and dismisses the popup.
+            -- Keep the same menu open for the next selection.
+            if open and not b.popup:IsShown() and line:IsShown() then b:GetScript("OnClick")() end
+        end
+        local b=dropdown(items,toggle)
+        line.menu=b
+        b.isItemChecked=function(id) return S:Values(S.entries[id])=="1" end
+        b.choiceLabel=function(id) return shortName(S.entries[id]) end
+        local entries={}
+        for _,child in ipairs({b.popup:GetChildren()}) do
+            if child.itemText then entries[child.itemText]=child end
+        end
+        function b:Sync(x,width)
+            position(self,x,width)
+            self.selectedValue=nil
+            local names={}
+            for _,r in ipairs(group) do
+                local entry=entries[r.id]
+                local blocked=S:Blocked(r)
+                if entry then
+                    if blocked then entry:Disable() else entry:Enable() end
+                end
+                if not blocked and self.isItemChecked(r.id) then table.insert(names,shortName(r)) end
+            end
+            local label=names[1] and table.concat(names,", ") or DFUI.L("无")
+            local parent=S:PlateParent(first)
+            if parent then
+                local name=parent.field and D:Label(GetLocale(),parent.field.def) or S:Title(parent)
+                label=DFUI.L("请先开启").."「"..name.."」"
+                self:Disable()
+            else self:Enable() end
+            skin.ChoiceLabel(self,label)
+        end
+    end
+    function line:Sync()
+        local title=group.title
+        if D:RequiresEnhanced(first.field.def) and not SUPERWOW_VERSION then title=title.." · SuperWoW" end
+        self.mark:Hide()
+        if work.draft then
+            for _,delta in ipairs(work.draft.rows) do
+                if comboByField[delta.field]==self then self.mark:Show() break end
+            end
+        end
+        self.text:SetText(title)
+        self.button.text:SetText(group.open and "-" or "+")
+        local x,room=247.5,work.listWidth-247.5-16
+        if self.menu then
+            self.menu:Sync(x,room)
+        else
+            -- The typed draft decodes legacy "1"/"0" visibility as show/hide.
+            local config=P:SceneBound(work.draft) and work.draft.config or P.active.config
+            local offset=36
+            if self.left then
+                offset=math.floor((room+8)/2)
+                self.left:Sync(x,offset-8,config)
+            else self.check:SetChecked(config[first.field.def.key]) end
+            self.right:Sync(x+offset,room-offset,config)
+        end
+    end
+    return line
+end
+
 local function plateLine(work,group,y,changed)
     local frame=group.key=="edit" and plateSample()
     local top=y
@@ -128,14 +268,22 @@ local function plateLine(work,group,y,changed)
             end
         end
     end
-    local caption=group.title.."  ·  "..table.getn(group)
-    if not group.open and changed then
-        for _,r in ipairs(group) do
-            if changed[r.field] then caption="|cff99d9ff* |r"..caption break end
+    if group.lead then
+        local line=group.line or createCombo(work,group)
+        group.line=line
+        line.button:SetScript("OnClick",toggle)
+        line:Sync()
+        y=work:Place(line,y,math.max(40,(line.text:GetHeight() or 0)+12))
+    else
+        local caption=group.title.."  ·  "..table.getn(group)
+        if not group.open and changed then
+            for _,r in ipairs(group) do
+                if changed[r.field] then caption="|cff99d9ff* |r"..caption break end
+            end
         end
+        y=work:Line(y,caption,group.open and "收起" or "展开",toggle,
+            frame and DFUI.Presets.L("编辑模式"),frame and edit)
     end
-    y=work:Line(y,caption,group.open and "收起" or "展开",toggle,
-        frame and DFUI.Presets.L("编辑模式"),frame and edit)
     if group.open then
         for _,r in ipairs(group) do y=work:Row(r,y) end
     end
@@ -147,16 +295,18 @@ end
 local function attachCommon(work)
     if not work or not work.ShowRows or work.plateTiersAttached then return end
     work.plateTiersAttached=true
-    local showRows,rows=work.ShowRows
+    local showRows,rows,started=work.ShowRows
     function work:ShowRows(name,id)
-        if not DFUI_CUR_PROFILE.__simple then rows=nil end
+        if not DFUI_CUR_PROFILE.__simple then started=nil end
         if name~="完整姓名板" or not DFUI_CUR_PROFILE.__simple or self.review then
             return showRows(self,name,id)
         end
         -- A previous visit in full view may have left another tab selected.
         -- Respect explicit jumps and subsequent tab clicks in either view.
-        if not rows then
-            rows=plateGroups(self)
+        if not started then
+            rows=rows or plateGroups(self)
+            for _,group in ipairs(rows) do group.open=nil end
+            started=true
             if not id then
                 self.plateTab,self.plateScroll[1]=1,0
                 for i,tab in ipairs(self.tabs) do DFUI.gui.SettingsSkin.Tab(tab,i==1) end
@@ -378,6 +528,8 @@ local function createRow(f,field)
     row.reset:ClearAllPoints()
     row.reset:SetPoint("LEFT",row,"LEFT",680,0)
     function row:Sync(c)
+        local combo=comboByField[field]
+        if combo and combo:IsShown() then combo:Sync() end
         self.reset.text:SetText(ui("resetField"))
         local value=S:Values(r)
         local label=D:Label(c.settingsLanguage,d)

@@ -81,6 +81,14 @@ P.commonRows={
     {"showDebuffs","减益图标"},
     {"combatBar","仇恨变色"},
 }
+-- Short captions keyed by full-mode fields, independent of basic switches.
+P.commonOptions={
+    showHostile="敌方",showFriendly="友方",enemyClassColor="敌方",friendlyClassColor="友方",
+    targetGlow="发光",targetHighlight="边框",targetZoom="放大",
+    castbar="施法条",castSpellName="法术名",castTargetOnly="仅目标",importantCasts="高亮重要法术",
+    showDebuffs="图标",prioritizeDebuffs="关键优先",ownDebuffs="仅自己施加",
+    combatBar="血条",attackMarker="攻击对象标记",combatBorder="边框",
+}
 
 -- New characters and explicit style adoption share these values. Preserve interaction,
 -- visibility, player offsets, zoom, fonts, lists and shared cooldown settings.

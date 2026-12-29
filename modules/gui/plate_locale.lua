@@ -18,6 +18,15 @@ do
     add("施法条范围与重要法术高亮","Cast bar visibility and important spells","施法條範圍與重要法術高亮","Zauberbalken und wichtige Zauber hervorheben","Visibilité des incantations et sorts importants","Visibilidad de lanzamientos y hechizos destacados","Видимость заклинаний и выделение важных чар","시전 바 표시 범위와 중요 주문 강조")
     add("减益图标","Debuff icons","減益圖示","Schwächungssymbole","Icônes des affaiblissements","Iconos de perjuicios","Значки отрицательных эффектов","약화 효과 아이콘")
     add("仇恨变色","Threat colors","仇恨變色","Bedrohungsfarben","Couleurs de menace","Colores de amenaza","Цвета угрозы","위협 수준별 색상")
+    add("发光","Glow","發光","Leuchten","Lueur","Brillo","Свечение","빛 효과")
+    add("仅目标","Target only","僅目標","Nur Ziel","Cible seule","Solo objetivo","Только цель","대상만")
+    add("高亮重要法术","Highlight key spells","標示重要法術","Wichtige Zauber betonen","Signaler les sorts clés","Destacar hechizos clave","Выделять важные чары","중요 주문 강조")
+    add("图标","Icons","圖示","Symbole","Icônes","Iconos","Значки","아이콘")
+    add("关键优先","Key debuffs first","重要減益優先","Wichtige Debuffs zuerst","Malus clés en premier","Perjuicios clave primero","Важные эффекты первыми","주요 약화 효과 우선")
+    add("仅自己施加","Mine only","僅自己施放","Nur eigene","Les miens seuls","Solo los míos","Только мои","내 효과만")
+    add("血条","Health bar","血條","Lebensbalken","Barre de vie","Barra de salud","Полоса здоровья","생명력 막대")
+    add("攻击对象标记","Enemy target marker","攻擊目標標記","Gegnerziel markieren","Marquer la cible ennemie","Marcar objetivo del enemigo","Метка цели врага","적의 대상 표시")
+    add("边框","Border","邊框","Rahmen","Bordure","Borde","Рамка","테두리")
 end
 local labels={
     enUS={
