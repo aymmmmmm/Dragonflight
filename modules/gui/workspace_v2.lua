@@ -200,7 +200,7 @@ function W:Navigation()
     local bar=at(CreateFrame("Frame",nil,self.body),self.body,0,52,645,32)
     self.categories=bar
     bar.buttons={}
-    for i=1,4 do
+    for i=1,5 do
         local b=at(T.CreateButton(bar,"",113,28,true),bar,117*(i-1),0)
         b:SetScript("OnClick",function() W:Open(b.target) end)
         bar.buttons[i]=b
@@ -215,19 +215,22 @@ function W:Categories(name)
     if not names or self.review then return 0 end
     if name=="完整姓名板" then name="姓名板" end
     local n=table.getn(names)
+    local slots=DFUI_CUR_PROFILE.__simple and n>=5 and 5 or 4
+    local step=slots==5 and 94 or 117
     local selected=1
     for i,key in ipairs(names) do if key==name then selected=i end end
     for i,b in ipairs(bar.buttons) do
-        local key=names[i==4 and math.max(4,selected) or i]
+        local key=i<=slots and names[i==slots and math.max(slots,selected) or i]
         if key then
+            at(b,bar,step*(i-1),0,step-4)
             b.target=key
             b.text:SetText(tabLabel(key))
             skin.Tab(b,key==name)
-            self:Font(b.text,DFUI.Typography.style.subTab.size,107)
+            self:Font(b.text,DFUI.Typography.style.subTab.size,step-10)
             b:Show()
         else b:Hide() end
     end
-    if n>4 then
+    if n>slots then
         if not names.menu then
             local items,keys={},{}
             for i,key in ipairs(names) do
@@ -244,6 +247,20 @@ function W:Categories(name)
     end
     bar:Show()
     return 34
+end
+
+-- The shared renderer also requests sections for every sibling of the
+-- landing page. V2 has real tabs for those pages, so mount only this one.
+local commonRows=W.CommonRows
+function W:CommonRows(obj,page,y,rest,out,section)
+    if self.v2 and section then return y,0 end
+    local bottom,shown=commonRows(self,obj,page,y,rest,out,section)
+    -- Pages such as the main bar have folds but no standalone common row.
+    -- A fold is still a usable entry, so don't fall back to the full page.
+    if self.v2 and rest and shown==0 then
+        for _,fold in pairs(rest) do if fold.n>0 then shown=shown+1 end end
+    end
+    return bottom,shown
 end
 
 function W:InitV2(home)
@@ -696,6 +713,31 @@ local shortcuts={
 }
 local starter={"GUI-Dragonflight.guiFontScale","Player.textShow","Player.classColor","Nameplates.classColor",
     "TargetCast.showBar","Loot.autoloot","Bags.inventoryMode","Chat.chatTimestamps"}
+local function recentValue(r,value)
+    if type(value)=="boolean" then return DFUI.L(value and "开" or "关") end
+    if r.m=="Assist" and string.find(r.k,"^roll") then
+        local L=DFUI.Assist.L
+        return ({[0]=L.rollPass,L.rollNeed,L.rollGreed,L.rollSkip})[value] or tostring(value)
+    end
+    local text=string.gsub(tostring(S:DisplayValue(r.m,r.k,value) or value),"|","||")
+    return DFUI.L((string.gsub(text,"^.*\\","")))
+end
+function W:RecentLine(r,y)
+    local function locate() W:Locate(r) end
+    local title=S:Title(r)
+    if not DFUI_CUR_PROFILE.__simple then return self:Line(y,title,localized("定位"),locate) end
+    local group=self.routes[r.id]
+    if group then title=tabLabel(group.object.name).."  /  "..title end
+    local change,allowed=self:RecentChange(r)
+    if change then
+        title=title.."\n"..recentValue(r,change.before).."  →  "..S:ValueText(r)
+        if allowed then
+            return self:Line(y,title,localized("定位"),locate,localized("撤销"),function() W:Undo(change) end)
+        end
+    end
+    if G.HomeLabel then title=title.."  ·  "..G.HomeLabel("无法单独撤销") end
+    return self:Line(y,title,localized("定位"),locate)
+end
 function W:Dashboard()
     if not self.dashboard then
         local panel=CreateFrame("Frame",nil,self.content)
@@ -783,9 +825,9 @@ function W:Dashboard()
     for _,id in ipairs(S:HistoryCopy()) do
         local r=S.entries[id]
         if r then
-            y=self:Line(y,S:Title(r),localized("定位"),function() W:Locate(r) end)
+            y=self:RecentLine(r,y)
             count=count+1
-            if count==2 then break end
+            if count==2 and not DFUI_CUR_PROFILE.__simple then break end
         end
     end
     if count==0 then y=self:Line(y,localized("尚未修改设置。")) end
@@ -862,6 +904,39 @@ function W:ShowRows(name,id)
     if target and target:IsShown() then S:Flash(target.input or target) end
 end
 
+-- A result can have both a declared switch and a cross-page prerequisite.
+-- Mount each live control once, even if the parent is itself a later hit.
+local plateKeys={}
+for _,field in ipairs(P.fields) do plateKeys[field.def.key]=field.record end
+local function resultRows(work,y,count)
+    local simple=DFUI_CUR_PROFILE.__simple
+    local seen,rank,inParents={},{},false
+    work.resultRows={}
+    for i=1,count do rank[S.results[i]]=i end
+    local function add(r)
+        if not r or seen[r] then return end
+        seen[r]=true
+        if simple and not r.action and (not r.field or S:CanEditPlate(r)) then
+            if r.pendingKind then S:EnsureSettingsTab(r.tab) end
+            if r.dep then add(S.entries[r.m.."."..r.dep]) end
+            if r.field then
+                for _,key in ipairs(D.parents[r.field.def.key] or {}) do
+                    add(key=="classColor" and S.entries["Nameplates.classColor"] or plateKeys[key])
+                end
+            end
+            add(S.entries[S:Prerequisite(r)])
+        end
+        if not rank[r] and not inParents and G.HomeLabel then
+            y=work:Line(y,G.HomeLabel("上级设置"))
+        end
+        inParents=not rank[r]
+        y=work:Entry(r,y)
+        if rank[r] then work.resultRows[rank[r]]=work.visible[table.getn(work.visible)] end
+    end
+    for i=1,count do add(S.results[i]) end
+    return y
+end
+
 -- Reuse the actual widgets even when the result is in a different object.
 function W:Results(keep)
     local b=self.base
@@ -869,7 +944,6 @@ function W:Results(keep)
     local pos=keep and b.scrollFrame:GetVerticalScroll() or 0
     self:Clear()
     S:Dismiss()
-    sample:Close()
     self.pendingStrip:Hide()
     self.categories:Hide()
     if self.homeFavorites then self.homeFavorites:Hide() end
@@ -880,22 +954,33 @@ function W:Results(keep)
     if self.sheet then self.sheet:Hide() end
     self.resultBack:Show()
     self.listWidth=645
+    local selected=keep and self.resultIndex and S.results[self.resultIndex]
     S.results=S:Find(S.edit:GetText())
+    if selected and selected~=S.results[self.resultIndex] then self.resultIndex=nil end
     local n=table.getn(S.results)
     at(self.objectTitle,self.body,7,22)
     self.objectTitle:SetText(localized(S.recent and DFUI.L("最近修改") or S.changed and DFUI.L("已更改项") or S.pendingOnly and DFUI.L("需重载") or DFUI.L("搜索结果")).."  ·  "..n)
     self:Font(self.objectTitle,DFUI.Typography.style.headline.size,370)
     self.content:SetWidth(645) self.content:Show()
     b.scrollFrame:SetScrollChild(self.content)
-    self:ScrollArea(68,48)
-    local y=0
-    if not keep then self.limit,self.resultIndex=24,nil end
-    for i,r in ipairs(S.results) do
-        if i>(self.limit or 24) then
-            y=self:Line(y,string.format(DFUI.L("还有 %d 项"),n-i+1),"显示更多",function() W.limit=(W.limit or 24)+24 W:Results(true) end)
-            break
+    local top=68
+    if DFUI_CUR_PROFILE.__simple and not self.sheet then
+        self.categoryHeight=0
+        top=math.max(top,self:Preview()+12)
+        self.styles:Hide()
+        at(sample.toggle,self.body,415,8,118,32)
+        if sample.shown and sample.kind=="Plate" then
+            at(sample.panel,self.body,0,60)
+            at(sample.resize,sample.panel,567,9,68,24)
+            top=top+8
         end
-        y=self:Entry(r,y)
+    else sample:Close() end
+    self:ScrollArea(top,48)
+    if not keep then self.limit,self.resultIndex=24,nil end
+    local count=math.min(n,self.limit or 24)
+    local y=resultRows(self,0,count)
+    if count<n then
+        y=self:Line(y,string.format(DFUI.L("还有 %d 项"),n-count),"显示更多",function() W.limit=count+24 W:Results(true) end)
     end
     if n==0 then y=self:Line(y,"没有匹配项，可清空关键词或返回设置。") end
     self:EndList(y,pos)

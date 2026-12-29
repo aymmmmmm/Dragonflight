@@ -77,35 +77,16 @@ for _,name in ipairs(names) do
                 assert(tiers[line.first]==tier,name.." "..line.first)
                 rest=rest+line.n
             end
-            assert(shown+W.otherRows>0 and shown+rest==eligible,name.." "..shown.." "..rest.." "..eligible)
-            -- The first page of an entry also lists the curated rows of its other pages.
+            assert(eligible>0 and shown+rest==eligible,name.." "..shown.." "..rest.." "..eligible)
+            assert(W.otherRows==0,name)
+            for _,row in ipairs(W.visible) do
+                if row.id then assert(W.routes[row.id].object==obj,name.." includes "..row.id) end
+            end
             local folder=W.folders[name]
             if folder and folder[1]==name then
-                local expect=0
-                for _,other in ipairs(folder) do
-                    local o=W.objects[other]
-                    if other~=name and o and not o.tab and o.groups and o.groups[1] and other~="完整姓名板" and other~="模块开关" then
-                        local seen={}
-                        for _,g in ipairs(o.groups) do
-                            for _,id in ipairs(g.ids) do
-                                local r=S.entries[id]
-                                local tier=tiers[id]
-                                if r and not r.field and (tier=="main" or tier=="keep") then
-                                    local key=DFUI.gui.SettingRows[id] or id
-                                    if not seen[key] then
-                                        seen[key]=true
-                                        expect=expect+1
-                                        if r.widget then assert(W.rows[id] and W.rows[id]:IsShown(),name.." misses "..id) end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-                assert(W.otherRows==expect,name.." "..W.otherRows.." "..expect)
-                combined,combinedRows=combined+1,combinedRows+shown+expect
-                if shown+expect>largest then largest=shown+expect end
-            else assert(W.otherRows==0,name) end
+                combined,combinedRows=combined+1,combinedRows+shown
+                largest=math.max(largest,shown)
+            end
             rowsShown,folded=rowsShown+shown,folded+rest
             -- Each folded line opens the whole page at its first setting.
             local firsts={}
@@ -230,7 +211,7 @@ print("PASS shared rows open and close",groups,openRows,hiddenRows)
 assert(pages>20,pages)
 print("PASS common view keeps every setting reachable",pages,rowsShown,folded)
 assert(combined>=7 and largest<=40,combined.." "..largest)
-print("PASS entry pages carry the curated rows of their other pages",combined,combinedRows,largest)
+print("PASS entry pages only show their own rows",combined,combinedRows,largest)
 DFUI_CUR_PROFILE.__simple=nil
 W.expandedPage=nil
 

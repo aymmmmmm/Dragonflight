@@ -143,3 +143,5 @@
 | 设置组合控件 | [data/combo_locale.lua](../data/combo_locale.lua)、[data/settings_combos.lua](../data/settings_combos.lua) |
 | 编辑模式面板 | [data/edit_panels.lua](../data/edit_panels.lua)、[data/edit_panel_locale.lua](../data/edit_panel_locale.lua) |
 | 首装方案卡片翻译 | [data/installer_locale.lua](../data/installer_locale.lua) |
+| 首页与搜索翻译 | [data/home_locale.lua](../data/home_locale.lua) |
+| 文字与缩放 | [data/global_look_locale.lua](../data/global_look_locale.lua)、[data/global_look.lua](../data/global_look.lua)、[modules/gui/global_look.lua](../modules/gui/global_look.lua) |

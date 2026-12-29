@@ -77,6 +77,7 @@ function W:Feedback(text,status)
     self.notice:SetText(DFUI.TruncateToWidth(DFUI.L(text) or "",width,self.notice))
 end
 function W:ProfileChanged()
+    self.recentChanges=nil
     if self.v2 then self.draft=nil self:LeaveReview() end
     self:Invalidate()
     self:Recount()
@@ -99,6 +100,16 @@ local function safe(r,old)
     if r.field and (r.field.def.mod=="Cooldowns" or r.field.def.key=="useSharedTimers") then return false end
     return type(old)~="table"
 end
+-- The persisted history contains IDs only. Keep the evidence for a single
+-- change per ID here, never in the profile or in the exported history.
+function W:RecentChange(r)
+    local v=self.recentChanges and self.recentChanges[r.id]
+    if not v or v.record~=r or S.entries[r.id]~=r or not valid(v) then return end
+    local c=DFUI_PlatesCharacter
+    local locked=r.id=="Nameplates.renderMode" and
+        (self.draft or self.review or c and (c.pendingStyle or c.pendingScene))
+    return v,safe(r,v.before) and not locked and not S:Conflict(r) and not S:ChoiceWarning(r.id,v.before)
+end
 function W:Changed(r,before,after)
     if not r then return end
     if r.workspaceControl then S:Sync(r) end
@@ -107,11 +118,17 @@ function W:Changed(r,before,after)
         self:ReloadStatus()
     end
     self.undo=nil
-    if not self.batch and self.base.mainFrame:IsShown() and safe(r,before) then
+    if self.recentChanges then self.recentChanges[r.id]=nil end
+    if not self.batch and self.base.mainFrame:IsShown() then
         if self.drag and self.drag.record==r then before=self.drag.value end
-        if before~=after then
-            self.undo=token(r)
-            self.undo.before=before
+        if before~=after and before~=nil and type(before)~="table" then
+            local change=token(r)
+            change.before=before
+            if safe(r,before) then self.undo=change end
+            if self.v2 and not r.field and change.value==after and r.kind~="list" and type(before)==type(after) then
+                self.recentChanges=self.recentChanges or {}
+                self.recentChanges[r.id]=change
+            end
         end
     end
     local row=self.rows[r.id]
@@ -121,17 +138,37 @@ function W:Changed(r,before,after)
     if self.pending[r.id] then self:Feedback(DFUI.L("已更改，重载界面后生效"))
     elseif warning then self:Feedback(warning)
     else self:Feedback(DFUI.L("已更改").."  ·  "..S:Title(r),"ok") end
-    if not self.searching and not self.batch and not r.field and not self.current.tab
-        and (requires(r) or type(after)=="boolean" or r.id=="GUI-Dragonflight.globalFont" or r.id=="Colors.colorScheme" or r.id=="Bars.mainBarGrid"
-        or r.id=="SuperWoW.selectionCircleStyle" or r.id=="Nameplates.renderMode") then
+    if self.batch or r.field then return end
+    local simple=self.v2 and DFUI_CUR_PROFILE.__simple
+    local search=self.searching
+    if (search and not simple) or (not search and self.current.tab) then return end
+    local home=simple and not search and self.current.name=="概览"
+    if home or requires(r) or type(after)=="boolean" or (search and type(after)=="string")
+        or r.id=="GUI-Dragonflight.globalFont" or r.id=="Colors.colorScheme" or r.id=="Bars.mainBarGrid"
+        or r.id=="SuperWoW.selectionCircleStyle" or r.id=="Nameplates.renderMode" then
+        -- Workspace checkboxes don't run the native panel's dependency hook.
+        -- Refresh it before remounting the search rows, never mid-drag.
+        local page=self.current
         self.body:SetScript("OnUpdate",function()
+            if home and W.drag then return end
             this:SetScript("OnUpdate",nil)
-            if not W.searching and not W.modal:IsShown() and not W.drag then W:Refresh() end
+            if (search or home) and S.elements then S.elements:RefreshDependencies() end
+            if W.searching~=search or W.current~=page or W.modal:IsShown() or W.drag or W.typing then return end
+            W:Refresh()
         end)
     end
 end
-function W:Undo()
-    local v=self.undo
+function W:Undo(change)
+    local v=change or self.undo
+    if change then
+        local latest,allowed=self:RecentChange(change.record)
+        if latest~=change or not allowed then
+            self:Refresh()
+            self:Feedback("当前值或档案已变化")
+            return
+        end
+    end
+    local previous=self.undo
     self.undo=nil
     if not valid(v) or ((v.record.m=="Nameplates" or v.record.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external") then self:Feedback("当前值或档案已变化") return end
     self.batch=true
@@ -139,6 +176,7 @@ function W:Undo()
     if r.field then DFUI.Plates:Edit(r.field,v.before)
     else S:Write(r.m,r.k,v.before) S:Sync(r) end
     self.batch=nil
+    if change and previous~=change and valid(previous) then self.undo=previous end
     if S.elements then S.elements:RefreshDependencies() end
     self:Refresh()
     self:Feedback(DFUI.L("已撤销").."  ·  "..S:Title(r),"ok")
@@ -196,7 +234,11 @@ function W:Actions(row,r)
         local b=row.reset or button(row,"恢复",66,function() end)
         row.action=b
         b:SetScript("OnClick",function()
-            if b.destination then S:Jump(S.entries[b.destination]) else W:Reset(r) end
+            local parent=W.searching and W.v2 and DFUI_CUR_PROFILE.__simple and W.rows[b.destination]
+            if parent and parent:IsShown() then
+                W.base:SyncScrollRange(parent.yTop-36)
+                S:Flash(parent.input or parent)
+            elseif b.destination then S:Jump(S.entries[b.destination]) else W:Reset(r) end
         end)
         b:SetScript("OnEnter",function()
             GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
@@ -386,7 +428,7 @@ function W:ExitSearch()
     self.positions[last]=saved
     self:Open(last)
     if view and view.shown and p.shown and self.current.name==last then p:Select(view.kind,view.mode,view.key) end
-    if saved and self.current.tab then self.base:SyncScrollRange(saved.scroll) end
+    if saved and (self.current.tab or self.basicPage) then self.base:SyncScrollRange(saved.scroll) end
 end
 function W:Escape()
     if self.saveShade and self.saveShade:IsShown() then self.saveShade:Hide()
@@ -503,7 +545,7 @@ function W:InitActions()
                 W.limit=math.ceil(i/24)*24
                 W:Results(true)
             end
-            local row=W.visible[i]
+            local row=W.resultRows[i]
             if row then
                 W.resultIndex=i
                 W.base:SyncScrollRange(math.max(0,row.yTop-36))
