@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DFUI 设置 · 文字与缩放</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#ffd100}a:hover{color:#fff}
+.win{position:relative;width:920px;height:724px;background:#171717;border:1px solid #6b6b6b;border-radius:5px;box-shadow:0 0 0 1px #000,0 18px 50px rgba(0,0,0,.7);color:#fff;font:14px/1.35 "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;overflow:hidden}
+.tb{height:24px;background:linear-gradient(#3b3b3b,#232323);border-bottom:1px solid #000;display:flex;align-items:center;justify-content:center;color:#ffd100;font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 16px;border:0;color:#ffd100;font:13px "PingFang SC","Microsoft YaHei",sans-serif;text-shadow:0 1px 1px #000;background:url(/_blob/e3a7b792e5446f54626364cb2eac39a9) left/8px 100% no-repeat,url(/_blob/d126087775ec98d98d55c2ce9bbd269f) right/8px 100% no-repeat,url(/_blob/4cbc6659248bc4ee834487c7bc7f6930) center/32px 100% repeat-x}
+.box{width:22px;height:22px;border:0;padding:0;background:url(/_blob/528610dc20e9fe1e42d0d631d7be2d8b) center/100% 100%;position:relative;flex:none}
+.box.on::after{content:"";position:absolute;inset:-4px;background:url(/_blob/725fef3c3b956538f007fe6b97d267fe) center/100% 100%}
+.dd{height:26px;border:0;color:#fff;font:13px "PingFang SC","Microsoft YaHei",sans-serif;background:url(/_blob/764904b88b5d58e70824d70951f1c973) center/100% 100%;text-shadow:0 1px 1px #000}
+.trk{position:relative;height:6px;background:#0b0b0b;border:1px solid #4a4a4a;border-radius:3px}
+.trk i{position:absolute;top:-9px;width:22px;height:22px;background:url(/_blob/a045d168cf105eec8123078820486f75) center/100% 100%}
+.nav a{display:block;padding:4px 0 4px 22px;color:#ffd100;text-decoration:none;font-size:14px}
+.nav a.on{color:#fff;background:url(/_blob/40224678e7bd031722433f9e4ec2332f) center/100% 100% no-repeat}
+.nav b{display:block;margin:14px 0 4px 10px;color:#fff;font-weight:400;font-size:14px}
+.row{display:flex;align-items:center;gap:10px;height:34px}
+.row>span{flex:1;color:#ffd100}
+.hd{color:#fff;font-size:16px;display:flex;align-items:center;gap:12px}
+.hd::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#5a5a5a,transparent)}
+.sub{color:#a8a8a8;font-size:12px}
+.tab{height:28px;padding:0 14px;border:1px solid transparent;border-bottom:0;background:none;color:#ffd100;font:14px "PingFang SC","Microsoft YaHei",sans-serif;border-radius:4px 4px 0 0}
+.tab.on{color:#fff;background:#2c2c2c;border-color:#5a5a5a}
+.hl{position:absolute;background:rgba(60,150,220,.28);border:1px solid #7cc4f5;border-radius:3px;color:#d8efff;font-size:12px;display:flex;align-items:center;justify-content:center}
+.card{flex:1;display:flex;flex-direction:column;gap:10px;padding:14px;background:#1a1a1a;border:1px solid #4a4a4a;border-radius:5px;text-align:left;color:#fff;font:14px/1.4 "PingFang SC","Microsoft YaHei",sans-serif}
+.card.on{border-color:#ffd100;box-shadow:0 0 14px rgba(255,209,0,.35)}
+.card li{margin:0 0 4px}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:#1b1b1b;border:1px solid #555;border-top-width:3px;border-radius:4px}
+.ch{display:flex;align-items:baseline;gap:8px;color:#fff;font-size:16px}.ch b{flex:1;font-weight:400}.ch span{font-size:12px;color:#a8a8a8}
+.it{font-size:12px;line-height:1.45;color:#a8a8a8;padding:6px 8px;background:#141414;border-radius:3px}.it b{display:block;font-weight:400;font-size:13px;color:#ffd100}
+</style>
+</helmet>
+<div style="width: 1000px; height: 800px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 30% 20%, #2b3a33 0%, #131a1c 55%, #0a0d10 100%)">
+<div class="win">
+<div class="tb">DFUI 设置<img src="/_blob/5198ef9d649698077e87748b80ca3cea" alt="" style="position: absolute; right: 3px; top: 1px; width: 22px; height: 22px"></div>
+<div style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 16px">
+<img src="/_blob/62a097d130527a0b280637247230cfa0" alt="DFUI" style="width: 30px; height: 30px">
+<button class="btn">编辑模式</button>
+<button class="btn">快捷键</button>
+<span style="flex: 1"></span>
+<input aria-label="搜索设置" placeholder="搜索，例如：怪物读条" style="width: 300px; height: 22px; box-sizing: border-box; background: #0c0c0c; border: 1px solid #555; border-radius: 3px; color: #fff; padding: 0 8px; font-size: 13px">
+</div>
+<div style="display: flex; height: 618px; margin: 0 16px; background: #212121; border: 1px solid #555; border-radius: 3px; box-shadow: inset 0 26px 40px -24px #000, inset 0 -50px 60px -30px #000">
+<nav class="nav" style="width: 186px; border-right: 1px solid #4a4a4a; padding-top: 2px; flex: none">
+<b>常用</b>
+<a href="Main.dc.html">首页</a>
+<a href="#">方案与布局</a>
+<b>界面</b>
+<a href="Page.dc.html">头像与团队</a>
+<a href="Plates.dc.html">姓名板与施法</a>
+<a href="#">动作条</a>
+<a href="#">背包与拾取</a>
+<a href="#">地图与聊天</a>
+<a class="on" href="Text.dc.html">文字与缩放</a>
+<b>功能</b>
+<a href="#">自动操作</a>
+<a href="#">模块与扩展</a>
+<b>其他</b>
+<a href="#">备份与恢复</a>
+<a href="#">诊断</a>
+</nav>
+<div style="flex: 1; padding: 14px 22px 0; display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 12px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 400">文字与缩放</h1>
+<span class="sub" style="flex: 1">本页 8 行 · 原先 75 项分在 14 个分类里</span>
+<button class="btn">本页恢复默认</button>
+</div>
+<div class="hd">全局外观</div>
+<div class="sub" style="margin-top: -4px">改这里，所有框体一起变。单独改过的框体不受影响，点右侧数字可以查看或恢复跟随。</div>
+<div>
+<div class="row" style="height: 38px"><span style="flex: none; width: 150px">界面深色强度</span><div class="trk" style="width: 150px"><i style="left: 88px"></i></div><em style="font-style: normal; width: 38px; text-align: right">60%</em><span class="sub" style="flex: 1; text-align: right">11 处跟随 · <a href="#">3 处单独设置</a></span></div>
+<div class="row" style="height: 38px"><span style="flex: none; width: 150px">框体染色</span><i style="width: 44px; height: 20px; background: linear-gradient(#5a5a5a,#2a2a2a); border: 1px solid #000; box-shadow: 0 0 0 1px #6b6b6b; border-radius: 2px; flex: none"></i><button class="dd" style="width: 110px">默认灰</button><span class="sub" style="flex: 1; text-align: right">10 处跟随</span></div>
+<div class="row" style="height: 38px"><span style="flex: none; width: 150px">强调色</span><i style="width: 44px; height: 20px; background: #ffd100; border: 1px solid #000; box-shadow: 0 0 0 1px #6b6b6b; border-radius: 2px; flex: none"></i><button class="dd" style="width: 110px">巨龙金</button><span class="sub" style="flex: 1; text-align: right">12 处跟随 · <a href="#">1 处单独设置</a></span></div>
+<div class="row" style="height: 38px"><span style="flex: none; width: 150px">界面字体</span><button class="dd" style="width: 170px">思源黑体</button><span class="sub" style="flex: 1; text-align: right">15 处跟随</span></div>
+</div>
+<div class="hd">文字与窗口</div>
+<div>
+<div class="row"><span style="flex: none; width: 150px">设置文字大小</span><div class="trk" style="width: 150px"><i style="left: 60px"></i></div><em style="font-style: normal; width: 38px; text-align: right">100%</em><span class="sub" style="flex: 1; text-align: right">需要重载</span></div>
+<div class="row"><span style="flex: none; width: 150px">设置窗口大小</span><button class="dd" style="width: 170px">标准</button><span class="sub" style="flex: 1; text-align: right">标准 / 紧凑 85%</span></div>
+</div>
+<div class="hd">配色</div>
+<div>
+<div class="row"><span style="flex: none; width: 150px">职业颜色</span><button class="dd" style="width: 170px">原版</button><span style="flex: 1; display: flex; gap: 3px; justify-content: flex-end"><i style="width: 14px; height: 14px; background: #C79C6E; border: 1px solid #000"></i><i style="width: 14px; height: 14px; background: #F58CBA; border: 1px solid #000"></i><i style="width: 14px; height: 14px; background: #ABD473; border: 1px solid #000"></i><i style="width: 14px; height: 14px; background: #FFF569; border: 1px solid #000"></i><i style="width: 14px; height: 14px; background: #FFFFFF; border: 1px solid #000"></i><i style="width: 14px; height: 14px; background: #0070DE; border: 1px solid #000"></i><i style="width: 14px; height: 14px; background: #69CCF0; border: 1px solid #000"></i><i style="width: 14px; height: 14px; background: #9482C9; border: 1px solid #000"></i><i style="width: 14px; height: 14px; background: #FF7D0A; border: 1px solid #000"></i></span></div>
+<div class="row"><span style="flex: none; width: 150px">状态文字配色</span><button class="dd" style="width: 170px">白色</button><span class="sub" style="flex: 1; text-align: right">生命值、法力值上的数字</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; margin-top: 4px">
+<div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; background: #1a1a1a; border: 1px solid #444; border-radius: 3px; font-size: 14px">
+<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" style="flex: none"><path d="M3 1l4 4-4 4" fill="none" stroke="#ffd100" stroke-width="1.6"/></svg>
+<span style="color: #fff; white-space: nowrap">更多选项 · 2 行</span><span class="sub" style="flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">逐个调整 9 个职业和 4 种能量的颜色、预览区背景</span>
+</div>
+</div>
+<div style="margin-top: 4px; padding: 9px 12px; background: #101820; border: 1px solid #2d5f86; border-radius: 4px; font-size: 12px; color: #d6d6d6; line-height: 1.5">
+<span style="color: #9fd4ff">点「3 处单独设置」会看到</span>：玩家框体 80%、小地图 40%、聊天按钮 0%，每条后面有「恢复跟随」。各对象页的「单独配色与字体」折叠区是同一批设置的另一个入口。
+</div>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 16px">
+<span class="sub" style="flex: 1">改动立即生效 · 当前有 1 项需要重载界面 <a href="#">查看</a></span>
+<button class="btn" style="width: 96px; padding: 0">关闭</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

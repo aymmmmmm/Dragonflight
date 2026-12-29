@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DFUI 分流示例 · 玩家头像 43 项</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#ffd100}a:hover{color:#fff}
+.win{position:relative;width:920px;height:724px;background:#171717;border:1px solid #6b6b6b;border-radius:5px;box-shadow:0 0 0 1px #000,0 18px 50px rgba(0,0,0,.7);color:#fff;font:14px/1.35 "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;overflow:hidden}
+.tb{height:24px;background:linear-gradient(#3b3b3b,#232323);border-bottom:1px solid #000;display:flex;align-items:center;justify-content:center;color:#ffd100;font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 16px;border:0;color:#ffd100;font:13px "PingFang SC","Microsoft YaHei",sans-serif;text-shadow:0 1px 1px #000;background:url(/_blob/e3a7b792e5446f54626364cb2eac39a9) left/8px 100% no-repeat,url(/_blob/d126087775ec98d98d55c2ce9bbd269f) right/8px 100% no-repeat,url(/_blob/4cbc6659248bc4ee834487c7bc7f6930) center/32px 100% repeat-x}
+.box{width:22px;height:22px;border:0;padding:0;background:url(/_blob/528610dc20e9fe1e42d0d631d7be2d8b) center/100% 100%;position:relative;flex:none}
+.box.on::after{content:"";position:absolute;inset:-4px;background:url(/_blob/725fef3c3b956538f007fe6b97d267fe) center/100% 100%}
+.dd{height:26px;border:0;color:#fff;font:13px "PingFang SC","Microsoft YaHei",sans-serif;background:url(/_blob/764904b88b5d58e70824d70951f1c973) center/100% 100%;text-shadow:0 1px 1px #000}
+.trk{position:relative;height:6px;background:#0b0b0b;border:1px solid #4a4a4a;border-radius:3px}
+.trk i{position:absolute;top:-9px;width:22px;height:22px;background:url(/_blob/a045d168cf105eec8123078820486f75) center/100% 100%}
+.nav a{display:block;padding:4px 0 4px 22px;color:#ffd100;text-decoration:none;font-size:14px}
+.nav a.on{color:#fff;background:url(/_blob/40224678e7bd031722433f9e4ec2332f) center/100% 100% no-repeat}
+.nav b{display:block;margin:14px 0 4px 10px;color:#fff;font-weight:400;font-size:14px}
+.row{display:flex;align-items:center;gap:10px;height:34px}
+.row>span{flex:1;color:#ffd100}
+.hd{color:#fff;font-size:16px;display:flex;align-items:center;gap:12px}
+.hd::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#5a5a5a,transparent)}
+.sub{color:#a8a8a8;font-size:12px}
+.tab{height:28px;padding:0 14px;border:1px solid transparent;border-bottom:0;background:none;color:#ffd100;font:14px "PingFang SC","Microsoft YaHei",sans-serif;border-radius:4px 4px 0 0}
+.tab.on{color:#fff;background:#2c2c2c;border-color:#5a5a5a}
+.hl{position:absolute;background:rgba(60,150,220,.28);border:1px solid #7cc4f5;border-radius:3px;color:#d8efff;font-size:12px;display:flex;align-items:center;justify-content:center}
+.card{flex:1;display:flex;flex-direction:column;gap:10px;padding:14px;background:#1a1a1a;border:1px solid #4a4a4a;border-radius:5px;text-align:left;color:#fff;font:14px/1.4 "PingFang SC","Microsoft YaHei",sans-serif}
+.card.on{border-color:#ffd100;box-shadow:0 0 14px rgba(255,209,0,.35)}
+.card li{margin:0 0 4px}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:#1b1b1b;border:1px solid #555;border-top-width:3px;border-radius:4px}
+.ch{display:flex;align-items:baseline;gap:8px;color:#fff;font-size:16px}.ch b{flex:1;font-weight:400}.ch span{font-size:12px;color:#a8a8a8}
+.it{font-size:12px;line-height:1.45;color:#a8a8a8;padding:6px 8px;background:#141414;border-radius:3px}.it b{display:block;font-weight:400;font-size:13px;color:#ffd100}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 30% 20%, #2b3a33 0%, #131a1c 55%, #0a0d10 100%)">
+<div class="win" style="width: 1220px; height: 620px">
+<div class="tb">分流示例 · 玩家头像</div>
+<div style="padding: 14px 20px 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: baseline; gap: 14px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 400; color: #ffd100">现有 43 项，每一项去了哪里</h1>
+<span class="sub" style="font-size: 13px; flex: 1">原先分散在「玩家框体」「玩家光环」「战斗与休息」「模块」四处。金色是新名称，灰色小字是它对应的现有选项，配置键和已存的值都不变。</span>
+</div>
+<div style="display: flex; gap: 12px; align-items: flex-start">
+
+<div class="col" style="border-color: #ffd100">
+<div class="ch"><b style="color: #ffd100">主面板保留</b><span>16 项 → 5 行</span></div>
+<div class="it"><b>生命值与资源值　勾选 + 下拉</b>显示生命值和资源值、显示最大生命值和资源值、隐藏百分比</div>
+<div class="it"><b>血条用职业色　勾选</b>根据职业着色生命值条</div>
+<div class="it"><b>增益与减益　勾选 + 多选下拉</b>显示增益、显示减益、显示增益计时器、显示减益计时器、显示减益旋转动画</div>
+<div class="it"><b>战斗与休息特效　勾选 + 关 / 柔和 / 明显</b>启用战斗脉冲动画、战斗脉冲速度、战斗脉冲最大不透明度、启用休息发光动画、休息脉冲速度、休息脉冲最大不透明度</div>
+<div class="it"><b>脱战满血时隐藏　勾选</b>满血且非战斗时隐藏框架</div>
+<a href="Page.dc.html" style="font-size: 13px">看这 5 行在面板上的样子 ›</a>
+</div>
+
+<div class="col" style="border-color: #7cc4f5">
+<div class="ch"><b style="color: #9fd4ff">移到编辑模式</b><span>11 项 → 6 行</span></div>
+<div class="it"><b>框体大小　滑块</b>玩家框体缩放</div>
+<div class="it"><b>文字大小　滑块</b>生命值字号、资源值字号、姓名字号、等级字号</div>
+<div class="it"><b>光环图标　滑块</b>图标大小</div>
+<div class="it"><b>每行图标数　滑块</b>每行图标数</div>
+<div class="it"><b>图标间距　滑块</b>图标间距</div>
+<div class="it"><b>光环位置　下拉，也可直接拖</b>光环水平偏移、光环垂直偏移、图标向右增长</div>
+<a href="Edit.dc.html" style="font-size: 13px">看点玩家头像弹出的面板 ›</a>
+</div>
+
+<div class="col" style="border-color: #777">
+<div class="ch"><b>收进「更多选项」</b><span>9 项 → 6 行</span></div>
+<div class="it"><b>头像边框样式　下拉</b>玩家头像边框样式</div>
+<div class="it"><b>用职业图标当头像　勾选</b>启用 2D 职业头像图标</div>
+<div class="it"><b>文字按比例变色　勾选 + 下拉</b>按生命值比例着色、按资源比例着色</div>
+<div class="it"><b>血量变化动画　勾选 + 下拉</b>启用生命值条脉冲动画、显示生命值损失动画</div>
+<div class="it"><b>能量与法力回复节拍　勾选</b>显示能量与法力回复节拍</div>
+<div class="it"><b>光环计时文字　下拉 + 滑块</b>计时器颜色风格、计时器字号</div>
+</div>
+
+<div style="flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0">
+<div class="col" style="border-color: #b79cff">
+<div class="ch"><b style="color: #cdbbff">跟随全局外观</b><span>6 项 → 0 行</span></div>
+<div class="it"><b>默认跟随「文字与缩放」里的全局设置</b>深色模式强度、玩家框体颜色、玩家框体字体、脉冲动画颜色、生命值损失动画颜色、休息发光动画的颜色</div>
+<div class="sub">需要单独改时，在「更多选项」底部点「单独配色与字体」展开这 6 项。</div>
+</div>
+<div class="col" style="border-color: #555">
+<div class="ch"><b>留在原处</b><span>1 项</span></div>
+<div class="it"><b>模块与扩展 › 玩家框体</b>模块开关，重载后生效</div>
+</div>
+<div class="col" style="border-color: #a33">
+<div class="ch"><b style="color: #ff948b">删除</b><span>0 项</span></div>
+<div class="sub">这一页没有要删的。脉冲速度和不透明度改由「柔和 / 明显」带动，原来手调过的数值显示为「自定义」，不会被覆盖。</div>
+</div>
+</div>
+
+</div>
+</div>
+<div style="position: absolute; left: 20px; right: 20px; bottom: 10px; display: flex; align-items: center; gap: 12px">
+<span class="sub" style="flex: 1">16 + 11 + 9 + 6 + 1 = 43，一项不漏 · 打开页面先看到的从 22 行减到 5 行</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
