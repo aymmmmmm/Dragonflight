@@ -326,6 +326,26 @@ s:Reveal(2)
 assert(offset==1)
 s:Reveal(22)
 assert(offset==3)
+do
+    local slider=QuestLogListScrollFrameScrollBar
+    local set,original,before=slider.SetValue,entries,s.revision
+    entries={}
+    for i=1,10 do entries[i]=original[i] end
+    function slider:SetValue(value)
+        self.SetValue=set
+        error("journal scroll fault")
+    end
+    local ok,err=pcall(s.Refresh,s)
+    assert(not ok and string.find(tostring(err),"journal scroll fault",1,true))
+    assert(not s.refreshing and s.revision==before and s.total==22)
+    QuestLog_Update()
+    assert(offset==0 and s.total==10 and s.revision==before+1)
+    assert(QuestLogTitle1:GetText()=="Valley" and QuestLogTitle2:GetID()==2 and selection==2)
+    entries=original
+    QuestLog_Update()
+    s:Scroll(3)
+    assert(offset==3 and s.total==22)
+end
 if QuestLogTitle2:GetScript("OnMouseDown") then call(QuestLogTitle2,"OnMouseDown","LeftButton") end
 local beforeFilter=s.revision
 search("[a]")

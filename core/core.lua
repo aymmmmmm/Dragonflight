@@ -863,6 +863,10 @@ end
 -- callbacks
 function DFUI:NewCallbacks(mod, callbacks)
     local previous = {}
+    -- Unit bars still have to commit their native anchors after initial values run.
+    local function rollback()
+        for name, old in pairs(previous) do self.callbacks[name] = old or nil end
+    end
     for key, func in pairs(callbacks) do
         local cb = mod .. "_" .. key .. "_changed"
         previous[cb] = self.callbacks[cb] or false
@@ -871,10 +875,11 @@ function DFUI:NewCallbacks(mod, callbacks)
         -- for a half-built frame if one of them rejects its initial value.
         local ok, err = pcall(func, self.tempDB[mod] and self.tempDB[mod][key])
         if not ok then
-            for name, old in pairs(previous) do self.callbacks[name] = old or nil end
+            rollback()
             error(err, 0)
         end
     end
+    return rollback
 end
 
 function DFUI:TriggerCallback(cb, value)

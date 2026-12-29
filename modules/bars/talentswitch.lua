@@ -122,9 +122,9 @@ local function deviceUpdate()
     if not slot then p.error = "加点与装置记录不符" return end
     local db = A.DB()
     local name = db.links[slot]
-    local profile = name and A.Profiles()[name]
+    local list = name and A.Profiles()
+    local profile = list and list[name]
     if not profile then cancel() return end
-    db.backup = p.snapshot
     local ready, reason = A.Ready(profile)
     if not ready then
         p.error = reason

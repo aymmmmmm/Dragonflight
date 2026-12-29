@@ -41,7 +41,7 @@ ToggleTalentFrame()
 local entry=find("动作条方案")
 local saves,loads=0,0
 function A.Save(name) saves=saves+1 A.Profiles()[name]={spells={}} return true end
-function A.Load(name) assert(A.Profiles()[name]) loads=loads+1 return true end
+function A.Load(name, backup, clearConfirmed) assert(A.Profiles()[name] and clearConfirmed and not backup) loads=loads+1 return true end
 click(entry)
 local pane,modal=DFUITalentActionsPane,DFUITalentActionsConfirm
 assert(pane:IsShown() and not modal:IsShown())
@@ -94,7 +94,7 @@ do
     A.OnProfileLoaded("武器")
 end
 click(entry) click(find("保存")) click(modal.ok) assert(saves==2)
-click(find("加载")) click(modal.ok) assert(loads==1)
+click(find("加载")) assert(modal.hint.content==DFUI.L("空方案将清空全部动作条。")) click(modal.ok) assert(loads==1)
 click(find("删除")) click(modal.ok)
 assert(not A.DB().links[1] and not A.Profiles()["武器"])
 for i=1,10 do A.Profiles()["test"..i]={spells={}} end

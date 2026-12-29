@@ -11,58 +11,58 @@
 local L = DFUI.Assist.L
 local scanner = DFUI_Libs.libtipscan:GetScanner("DFUIAssistLearn")
 
-local snapshot = nil   -- { [spellName] = 最高 rank 数字 }
+local snapshot, recheck
 
--- 扫法术书，返回 name -> 最高 rank 数字
+-- 同一次扫描取得最高等级和拾取索引。技能书不完整时不能推断旧最高等级。
 local function buildSnapshot()
     local snap = {}
-    for t = 1, GetNumSpellTabs() do
+    for t = 1, GetNumSpellTabs() or 0 do
         local _, _, offset, num = GetSpellTabInfo(t)
+        if not offset or not num then return end
         for id = offset + 1, offset + num do
-            local sname, srank = GetSpellName(id, BOOKTYPE_SPELL)
-            if sname then
-                local _, _, n = string.find(srank or "", "(%d+)$")
-                n = tonumber(n) or 1
-                if not snap[sname] or n > snap[sname] then snap[sname] = n end
+            local name, rank = GetSpellName(id, BOOKTYPE_SPELL)
+            if not name or name == "" then return end
+            local _, _, n = string.find(rank or "", "(%d+)$")
+            n = tonumber(n) or 1
+            if not snap[name] or n > snap[name].num then
+                snap[name] = {num=n, id=id, rank=rank or ""}
             end
         end
     end
-    return snap
+    if next(snap) then return snap end
 end
 
--- 找某法术当前最高等级的法术书索引 + 等级串
-local function findMaxRank(name)
-    local bestIdx, bestNum, bestStr
-    for t = 1, GetNumSpellTabs() do
-        local _, _, offset, num = GetSpellTabInfo(t)
-        for id = offset + 1, offset + num do
-            local sname, srank = GetSpellName(id, BOOKTYPE_SPELL)
-            if sname == name then
-                local _, _, n = string.find(srank or "", "(%d+)$")
-                n = tonumber(n) or 1
-                if not bestNum or n > bestNum then
-                    bestNum, bestIdx, bestStr = n, id, srank
-                end
-            end
-        end
-    end
-    return bestIdx, bestStr
+local function refresh(self)
+    snapshot, recheck = nil, nil
+    if DFUI.Assist:IsEnabled(self.key) then snapshot = buildSnapshot() end
 end
 
--- 只替换学习前最高等级的按钮，玩家特意放的更低等级保持不变
-local function replaceOnBars(name, oldNum)
-    local newIdx, newStr = findMaxRank(name)
-    if not newIdx then return end
+local function warn()
+    DFUI.Assist.Print(DFUI.L("未能自动升级技能，请核对动作条等级。"))
+end
+
+-- 一次事件最多扫一轮动作条。只操作与上次快照完全相符的旧最高等级。
+local function replaceOnBars(old, current)
+    local blocked = DFUI.ActionProfiles.Blocked
+    if blocked() then warn() return end
     for btn = 1, 120 do
         if HasAction(btn) and not GetActionText(btn) then
             scanner:SetAction(btn)
-            local bname, brank = scanner:GetLine(1)
-            local _, _, n = string.find(brank or "", "(%d+)$")
-            if bname == name and (tonumber(n) or 1) == oldNum and (brank or "") ~= (newStr or "") then
-                PickupSpell(newIdx, BOOKTYPE_SPELL)
-                PlaceAction(btn)
-                if CursorHasSpell() or CursorHasItem() then ClearCursor() end
-                DFUI.Assist.Print(string.format(L["learnReplaceFmt"], btn, name, newStr or "?"))
+            local name, rank = scanner:GetLine(1)
+            local before, after = old[name], current[name]
+            if before and after and after.num > before.num and (rank or "") == before.rank then
+                if blocked() then warn() return end
+                local spell, level = GetSpellName(after.id, BOOKTYPE_SPELL)
+                if spell ~= name or (level or "") ~= after.rank then warn() return end
+                PickupSpell(after.id, BOOKTYPE_SPELL)
+                if not CursorHasSpell() or CursorHasItem() then warn() return end
+                local ok = pcall(PlaceAction, btn)
+                if CursorHasSpell() and not CursorHasItem() then ClearCursor() end
+                if not ok or not HasAction(btn) or GetActionText(btn) then warn() return end
+                scanner:SetAction(btn)
+                local placed, actual = scanner:GetLine(1)
+                if placed ~= name or (actual or "") ~= after.rank then warn() return end
+                DFUI.Assist.Print(string.format(L["learnReplaceFmt"], btn, name, after.rank))
             end
         end
     end
@@ -72,21 +72,25 @@ DFUI.Assist:register({
     key = "autoLearnReplace",
     title = L["autoLearnReplace"],
     desc = L["autoLearnReplaceDesc"],
-    load = function(self)
-        snapshot = buildSnapshot()
-    end,
+    load = refresh,
+    refresh = refresh,
     events = {
+        PLAYER_REGEN_ENABLED = function(self)
+            if recheck then refresh(self) end
+        end,
         LEARNED_SPELL_IN_TAB = function(self)
-            if UnitAffectingCombat("player") then return end
-            local current = buildSnapshot()
-            if not snapshot then snapshot = current; return end
-            for name, num in pairs(current) do
-                local old = snapshot[name]
-                if old and num > old then
-                    replaceOnBars(name, old)
+            local old = snapshot
+            snapshot = nil
+            snapshot = buildSnapshot()
+            -- 跳过本次写入仍要更新基准，不能在下一次学习时误升玩家保留的低等级。
+            if UnitAffectingCombat("player") then recheck = true warn() return end
+            if not old or not snapshot then warn() return end
+            for name, spell in pairs(snapshot) do
+                if old[name] and spell.num > old[name].num then
+                    replaceOnBars(old, snapshot)
+                    return
                 end
             end
-            snapshot = current
         end,
     },
 })

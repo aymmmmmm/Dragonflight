@@ -26,6 +26,24 @@ local function recovery(sw,log,emit,tick,units,verify)
         tick(.016)
         verify(count()==40 and R.units[token].hp.val==member.hp,"unrecovered slot "..mode)
     end
+    -- The headcount itself can be incomplete, even with every reported slot valid.
+    local size=GetNumRaidMembers
+    for _,n in ipairs({39,0}) do
+        function GetNumRaidMembers() return n end
+        roster()
+        verify(count()==n and not R.units.raid40,"retained departed member "..n)
+        GetNumRaidMembers=size
+        tick(.016)
+        verify(count()==40,"lost last slot after brief undercount "..n)
+    end
+    function GetNumRaidMembers() return 39 end
+    roster()
+    for i=1,12 do tick(.25) end
+    verify(count()==39 and not R.units.raid40,"real departure was undone")
+    GetNumRaidMembers=size
+    emit("UNIT_HEALTH","raid40")
+    tick(.016)
+    verify(count()==40,"out-of-range notification did not recheck headcount")
     local reads,layouts=0,0
     local layout=R.Layout
     function R:Layout(...) layouts=layouts+1 return layout(self,unpack(arg)) end
@@ -44,6 +62,25 @@ local function recovery(sw,log,emit,tick,units,verify)
     if sw then
         local cell=R.units[token]
         local oldHP=member.hp
+        -- Only the alias loses its name. The verified live raid token is sufficient.
+        local name=UnitName
+        function UnitName(u) if u~=member.id then return name(u) end end
+        member.hp=91
+        emit("UNIT_HEALTH",member.id)
+        verify(cell.hp.val==91,"lost health on anonymous GUID")
+        member.dead=true
+        emit("UNIT_FLAGS",member.id)
+        verify(cell.hp.val==0 and cell.status=="死亡","lost death on anonymous GUID")
+        member.dead=nil
+        member.hp=oldHP
+        emit("UNIT_HEALTH",member.id)
+        verify(cell.hp.val==oldHP and not cell.status,"lost revival on anonymous GUID")
+        tick(.016)
+        emit("UNIT_AURA",member.id)
+        verify(R.dirty[cell],"lost aura on anonymous GUID")
+        tick(.016)
+        verify(not R.dirty[cell],"GUID aura did not paint")
+        UnitName=name
         local function gap(event,alias)
             function UnitExists(u)
                 if u==token then return true end
@@ -93,9 +130,13 @@ local function recovery(sw,log,emit,tick,units,verify)
         gap("UNIT_FLAGS")
         units[token]={name=member.name,id="0x000000000000AAAA",hp=73}
         tick(.016)
+        emit("UNIT_HEALTH",member.id)
         verify(not R:Valid(cell) and cell.hp.val~=73,"retry painted a replacement")
         roster()
         verify(R:Valid(R.units[token]) and R.units[token].hp.val==73,"real rebind blocked")
+        units[token].hp=74
+        emit("UNIT_HEALTH",member.id)
+        verify(R.units[token].hp.val==73,"late old GUID updated the new occupant")
         -- The replacement itself can arrive with a temporarily missing ID.
         units[token],member.hp=member,oldHP
         function UnitExists(u)

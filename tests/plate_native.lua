@@ -861,8 +861,16 @@ do
         local value=d.health.GetValue
         d.health.GetValue=function() return 0 end
         L:Refresh()
-        assert(not bound(a) and not d.target and not C.casts[key],"dead unit retained a cast or selection")
+        assert(not bound(a) and not d.target and C.casts[key]==running,"plate zero erased a living unit's cast")
         d.health.GetValue=value
+        L:Refresh()
+        assert(bound(a)==running and d.target,"plate did not recover the same cast after a false zero")
+        local hp=UnitHealth
+        UnitHealth=function() return 0 end
+        d.health.GetValue=function() return 0 end
+        L:Refresh()
+        assert(not bound(a) and not d.target and not C.casts[key],"dead unit retained a cast or selection")
+        d.health.GetValue,UnitHealth=value,hp
     end
     now=now+4 children={a} L:Refresh()
 end

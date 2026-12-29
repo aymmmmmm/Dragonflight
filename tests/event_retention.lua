@@ -134,6 +134,19 @@ if arg and arg[2]=="soak" then
         assert(not U:Unique(mouseover),"expired metadata revived a mixed identity")
         assert(changed<=661,"expired WHO player records were retained")
         assert(U.facts[mouseover]==nil,"no fact expiry during WHO-only traffic")
+        for _,e in ipairs({"RAID_ROSTER_UPDATE","PARTY_MEMBERS_CHANGED","GUILD_ROSTER_UPDATE","FRIENDLIST_UPDATE"}) do
+            fire(e)
+            paint()
+            assert(not U:Unique(mouseover),"roster change revived a mixed identity")
+        end
+        for i=1,25000 do
+            clock=clock+1
+            mouseover="fresh-npc"..i
+            fire("UPDATE_MOUSEOVER_UNIT")
+        end
+        assert(size(U.npcs)<=781 and U.npcs[mouseover] and not U.npcs["fresh-npc1"])
+        mouseover="ambiguous-npc"
+        assert(not U:Unique(mouseover),"NPC expiry revived a mixed identity")
         fire("PLAYER_ENTERING_WORLD")
         assert(U:Unique(mouseover))
     end

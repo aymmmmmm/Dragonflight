@@ -221,15 +221,18 @@ function DFUI.BuildQuestList(frame,strings)
         if self.refreshing then return end
         local count=GetNumQuestLogEntries()
         local filtered=filter(string.lower(search:GetText() or ""),count)
-        self.total=filtered and table.getn(filtered) or count
+        local total=filtered and table.getn(filtered) or count
         local offset=FauxScrollFrame_GetOffset(list)
-        local limit=math.max(0,self.total-rows)
+        local limit=math.max(0,total-rows)
         if offset>limit then
             self.refreshing=true
-            slider:SetValue(limit*pitch)
+            local ok,err=pcall(slider.SetValue,slider,limit*pitch)
             self.refreshing=nil
+            -- 原生滚动条或其同步回调报错时，下次更新仍可按最新任务重绘。
+            if not ok then error(err,0) end
             offset=FauxScrollFrame_GetOffset(list)
         end
+        self.total=total
         if filtered and self.total==0 and count>0 then empty:Show() else empty:Hide() end
         local selected=GetQuestLogSelection()
         self.lookup=lookup or N:JournalIDs()

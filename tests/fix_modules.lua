@@ -572,6 +572,15 @@ case("12 可自我复活时不自动释放",function()
     assert(die()==1)
     HasSoulstone=nil
     assert(die()==1)
+    assist("PLAYER_DEAD")
+    assist("RESURRECT_REQUEST")
+    assert(die()==0,"同一次死亡的重复通知不应覆盖复活邀请")
+    DFUI:SetTempDB("Assist","autoRelease",false)
+    DFUI:SetTempDB("Assist","autoRelease",true)
+    assert(die()==0,"重新开启功能不应覆盖复活邀请")
+    dead=false
+    assist("PLAYER_ALIVE")
+    assert(die()==1,"新一次死亡仍应正常释放")
     dead=false
 end)
 

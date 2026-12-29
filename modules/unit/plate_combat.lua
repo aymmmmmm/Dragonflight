@@ -348,6 +348,15 @@ function P:ClearCombat(d)
 end
 
 function P:ClearDead(d)
+    -- A native bar can briefly report zero during a repaint. Hide this
+    -- button immediately but preserve other consumers' live unit data.
+    local unit=d.unit
+    if unit and UnitExists(unit) and not (UnitIsDead and UnitIsDead(unit))
+        and not (UnitIsDeadOrGhost and UnitIsDeadOrGhost(unit))
+        and UnitHealth and (UnitHealth(unit) or 0)>0 then
+        self:ClearCombat(d)
+        return
+    end
     local cast=C:PlateCast(d)
     if cast then C:Clear(cast.key,cast.id,cast.serial,cast.start) end
     D:ForgetUnit(d.unit,d.guid)

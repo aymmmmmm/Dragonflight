@@ -42,7 +42,7 @@ local function sweep()
     for key,v in pairs(C.casts) do if now>=v.finish then C.casts[key]=nil end end
     if not next(C.casts) then stopSweep() end
 end
-function C:Set(key,name,ms,icon,id,channel,estimated,target,previous)
+function C:Set(key,name,ms,icon,id,channel,estimated,target,previous,sourcePlayer)
     if away or not key or not name or type(ms)~="number" or ms<=0 then return end
     if (key==fallenGuid or key==fallenName) and (U.PendingDeath(self,"player") or UnitIsDeadOrGhost("player")) then return end
     self.serial=self.serial+1
@@ -54,7 +54,7 @@ function C:Set(key,name,ms,icon,id,channel,estimated,target,previous)
     -- at log time, without consuming the target frame's independent record.
     if type(key)=="string" and string.sub(key,1,2)=="n:" then
         local mob=string.sub(key,3)
-        cast.targetGeneration=U.targetGeneration
+        cast.targetGeneration,cast.sourcePlayer=U.targetGeneration,sourcePlayer
         local d=U.platesByName[mob]
         if d and d.name==mob then cast.plate,cast.binding=d,d.serial end
     end
@@ -74,11 +74,17 @@ function C:Clear(key,id,serial,start)
         self:Notify(key)
     end
 end
-function C:Get(guid,name)
+-- Only START messages describe the caster. Interrupt messages may be
+-- sent on the interrupter's channel, and older clients omit the source.
+local function matchesSource(sourcePlayer,unit)
+    if sourcePlayer==nil or not unit or not UnitIsPlayer or not UnitExists(unit) then return true end
+    return sourcePlayer==(not not UnitIsPlayer(unit))
+end
+function C:Get(guid,name,unit)
     local cast=guid and self.casts[guid]
     if not cast and name then
         local estimate=self.casts["n:"..name]
-        if estimate and U:Unique(name) then cast=estimate end
+        if estimate and U:Unique(name) and matchesSource(estimate.sourcePlayer,unit) then cast=estimate end
     end
     if cast and cast.finish>GetTime() then return cast end
 end
@@ -96,6 +102,7 @@ function C:PlateCast(d)
             self:Clear(key,nil,cast.serial)
             return
         end
+        if not matchesSource(cast.sourcePlayer,d.unit) then return end
         if cast.plate and (cast.plate~=d or cast.binding~=d.serial) then return end
         cast.plate,cast.binding=d,d.serial
     end
@@ -224,7 +231,12 @@ function C:Compile(fmt,who,what,kind)
     if not slots or not slots[who] or not slots[what] then return end
     table.insert(self.patterns,{slots.pattern,slots[who]+2,slots[what]+2,kind})
 end
-function C:Log(msg)
+local playerSource={
+    CHAT_MSG_SPELL_FRIENDLYPLAYER_DAMAGE=true, CHAT_MSG_SPELL_FRIENDLYPLAYER_BUFF=true,
+    CHAT_MSG_SPELL_HOSTILEPLAYER_DAMAGE=true, CHAT_MSG_SPELL_HOSTILEPLAYER_BUFF=true,
+    CHAT_MSG_SPELL_CREATURE_VS_CREATURE_DAMAGE=false, CHAT_MSG_SPELL_CREATURE_VS_CREATURE_BUFF=false
+}
+function C:Log(msg,source)
     if not msg then return end
     for _,p in ipairs(self.patterns) do
         -- 多数日志不匹配，先判断再建表
@@ -245,9 +257,11 @@ function C:Log(msg)
                 local cast=guid and self.casts[guid]
                 if cast and cast.previous and cast.name==spell then self:Clear(guid,cast.id,cast.serial) end
             elseif p[4]=="start" then
+                local player=playerSource[source]
+                if player~=nil and UnitName("target")==mob and not matchesSource(player,"target") then return end
                 local data=spells[spell]
                 self:Clear(key)
-                if data and U:Unique(mob) then self:Set(key,spell,data.t,texture(data),nil,false,true) end
+                if data and U:Unique(mob) then self:Set(key,spell,data.t,texture(data),nil,false,true,nil,nil,player) end
             elseif p[4]=="stop" then self:Clear(key,spell)
             elseif interrupts[spell] then self:Clear(key) end
             return
@@ -301,7 +315,7 @@ tracker:SetScript("OnEvent",function()
         if fallenName then C:Clear(fallenName) end
     elseif event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST" then
         fallenGuid,fallenName,C.deathHP=nil,nil,nil
-    elseif not C.enhanced or (C.overlapUntil and GetTime()<C.overlapUntil) then C:Log(arg1) end
+    elseif not C.enhanced or (C.overlapUntil and GetTime()<C.overlapUntil) then C:Log(arg1,event) end
 end)
 
 -- The target bar and plate renderer share one tracker. Aura and shield

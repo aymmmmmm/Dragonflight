@@ -554,6 +554,41 @@ DFUI:NewMod("Gui-prof", 4, function()
         end)
     end
 
+    -- 总开关也能重新激活原来已勾选的动作。按完整候选数据核对，
+    -- 包括整档替换重置的设置、恢复备份和自动投骰的品质策略。
+    local function automation(before, after)
+        local rows, labels = {}, DFUI.Assist and DFUI.Assist.L or {}
+        local function active(m)
+            return m.enabled ~= false and m.masterOn ~= false
+        end
+        for mod, settings in pairs(after) do
+            local old = before[mod] or {}
+            for key, value in pairs(settings) do
+                if value == true and (string.find(key,"^auto") or key=="shiftloot" or key=="guildCombatAlert")
+                    and (not old[key] or (active(settings) and not active(old))) then
+                    local id = mod.."."..key
+                    local entry = DFUI.gui.Settings and DFUI.gui.Settings.entries[id]
+                    local label = mod=="Assist" and labels[key] or entry and DFUI.gui.Settings:Title(entry) or id
+                    if mod=="SuperWoW" and key=="autoloot" then label=L("SuperWoW 自动拾取") end
+                    table.insert(rows,label)
+                end
+            end
+        end
+        local a, b = before.Assist or {}, after.Assist or {}
+        if b.autoRoll then
+            local modes = {"rollPass","rollNeed","rollGreed","rollSkip"}
+            for _, q in ipairs({"Gray","Green","Blue","Epic"}) do
+                local key="roll"..q
+                local mode=modes[(tonumber(b[key]) or 3)+1]
+                if mode and (a[key]~=b[key] or not a.autoRoll or (active(b) and not active(a))) then
+                    table.insert(rows,(labels["rollQ"..q] or key).." → "..(labels[mode] or mode))
+                end
+            end
+        end
+        table.sort(rows)
+        return rows
+    end
+
     local function PrepareImport(dialog, undo)
         local name = DFUI_CUR_PROFILE[UnitName("player")] or "Default"
         local plan = { name=name, before=DFUI:ProfileSnapshot(), undo=undo, state=DFUI.Tweaks.Clone(DFUI_TweaksMigration[name]) }
@@ -569,7 +604,7 @@ DFUI:NewMod("Gui-prof", 4, function()
             plan.restorePlate = backup.plate
         else
             plan.text = dialog.editBox:GetText()
-            plan.replace, plan.sync = dialog.replace, dialog.sync
+            plan.replace, plan.sync, plan.visual = dialog.replace, dialog.sync, dialog.visual
             source, err, info = DFUI:DeserializeProfile(plan.text)
             if not source then return nil, err end
             if not info.verified then
@@ -593,7 +628,27 @@ DFUI:NewMod("Gui-prof", 4, function()
                 return nil, "未找到可导入的选项。旧版快照请选“迁移旧选项”再预览。"
             end
         end
-        plan.data = DFUI:ImportCandidate(source, plan.replace or undo)
+        local full = DFUI:ImportCandidate(source, plan.replace or undo)
+        plan.actions = automation(plan.before, full)
+        if plan.visual then
+            if not DFUI.Presets or not DFUI.Presets.VisualProfile then return nil, "无外观可合并，请切换模式" end
+            local visual = DFUI.Presets:VisualProfile(source)
+            -- 禁用的拾取模块可能保存着自动拾取，外观合并也不能将其重新启用。
+            if visual.Loot then
+                visual.Loot.enabled = nil
+                if not next(visual.Loot) then visual.Loot = nil end
+            end
+            for mod, settings in pairs(source) do
+                for key in pairs(settings) do
+                    if not visual[mod] or visual[mod][key] == nil then info.skipped = info.skipped + 1 end
+                end
+            end
+            source = visual
+            plan.noVisual = not next(source) and not plan.migration
+            plan.data = DFUI:ImportCandidate(source, false)
+        else
+            plan.data = full
+        end
         if not undo and source.Assist and plan.data.Assist then plan.data.Assist.assistMigrated = true end
         if plan.migration then
             -- 旧值的映射保留用户逐项选择，缺省项仍按本次合并或替换规则处理。
@@ -621,9 +676,15 @@ DFUI:NewMod("Gui-prof", 4, function()
         for key in pairs(plan.before._FramePos) do
             if not plan.data._FramePos[key] then frames = frames + 1 end
         end
-        local mode = undo and "恢复上次导入前" or (plan.replace and "整档替换" or "合并")
+        local mode = undo and "恢复上次导入前" or plan.visual and "仅外观" or plan.replace and "整档替换" or "完整合并"
         plan.summary = L(mode).." · "..name.."    "..L("已更改").." "..changed.."    "..L("重置").." "..reset.."    "..L("布局").." "..frames
             .. "\n"..L("跳过").." "..info.skipped.."    "..L("修正").." "..info.repaired.."    "..L("字体回退").." "..info.fonts..(plan.migration and "    "..L("下一步核对迁移") or "")
+        if plan.noVisual then plan.summary = L("无外观可合并，请切换模式") end
+        plan.overview = plan.summary
+        if next(plan.actions) then
+            plan.heading = L(plan.visual and "外观模式已跳过" or "将启用或更改自动操作")
+            plan.summary = plan.summary.."\n"..plan.heading.." · "..table.concat(plan.actions,", ")
+        end
         return plan
     end
 
@@ -724,8 +785,12 @@ DFUI:NewMod("Gui-prof", 4, function()
 
         -- 输入区边框 + 暗底（同时充当点击聚焦捕捉器）
         local inputBG = CreateFrame("Frame", nil, dialog)
-        inputBG:SetPoint("TOPLEFT", dialog, "TOPLEFT", 10, -math.max(56, 26 + title:GetHeight()/2 + DFUI.tools.ScaledSize(12)))
-        inputBG:SetPoint("BOTTOMRIGHT", dialog, "BOTTOMRIGHT", -10, 96)
+        local function resizeInput(bottom)
+            inputBG:ClearAllPoints()
+            inputBG:SetPoint("TOPLEFT", dialog, "TOPLEFT", 10, -math.max(56, 26 + title:GetHeight()/2 + DFUI.tools.ScaledSize(12)))
+            inputBG:SetPoint("BOTTOMRIGHT", dialog, "BOTTOMRIGHT", -10, bottom)
+        end
+        resizeInput(100)
         inputBG:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8X8",
             edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -774,18 +839,33 @@ DFUI:NewMod("Gui-prof", 4, function()
             btn:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", x, 12)
             return btn
         end
-        local mode = action("合并到当前", 12, 105)
+        local mode = action("仅外观", 12, 105)
         local sync = action("跳过旧选项", 124, 110)
         local undo = action("恢复备份", 241, 110)
         local submit = action("预览导入", 358, 150)
         DFUI.tools.ButtonRole(undo, "danger")
         dialog.importBtn, dialog.modeBtn, dialog.syncBtn, dialog.undoBtn = submit, mode, sync, undo
+        local function fit(text, value, width)
+            text:SetText(value)
+            local path, size = T.GUIFont(), math.max(11,T.ScaledSize(12))
+            for line in string.gfind(value,"[^\n]+") do
+                size = DFUI.Typography.Fit(line,width,path,size,"",11)
+            end
+            text:SetFont(path,size,"")
+        end
+        local actions = T.CreateText(dialog, "note")
+        actions:SetPoint("BOTTOM", dialog, "BOTTOM", 0, 102)
+        actions:SetWidth(492)
+        actions:Hide()
+        dialog.actions = actions
         local function resetPreview()
-            dialog.preview = nil
+            dialog.preview, dialog.page = nil, nil
+            actions:Hide()
+            resizeInput(100)
             status:SetText("")
             submit.text:SetText(DFUI.L("预览导入"))
             undo.text:SetText(DFUI.L("恢复备份"))
-            mode.text:SetText(dialog.replace and DFUI.L("整档替换") or DFUI.L("合并到当前"))
+            fit(mode.text,L(dialog.visual and "仅外观" or dialog.replace and "整档替换" or "完整合并"),94)
             sync.text:SetText(dialog.sync and DFUI.L("迁移旧选项") or DFUI.L("跳过旧选项"))
         end
         dialog.resetPreview = resetPreview
@@ -798,7 +878,12 @@ DFUI:NewMod("Gui-prof", 4, function()
             scrollFrame:UpdateScrollChildRect()
             if dialog.preview then resetPreview() end
         end)
-        mode:SetScript("OnClick", function() dialog.replace = not dialog.replace resetPreview() end)
+        mode:SetScript("OnClick", function()
+            if dialog.visual then dialog.visual=false
+            elseif dialog.replace then dialog.visual,dialog.replace=true,false
+            else dialog.replace=true end
+            resetPreview()
+        end)
         sync:SetScript("OnClick", function() dialog.sync = not dialog.sync resetPreview() end)
         local function confirm(restore)
             local code=editBox:GetText() or ""
@@ -809,20 +894,35 @@ DFUI:NewMod("Gui-prof", 4, function()
                 return
             end
             local plan, err = PrepareImport(dialog, restore)
-            local previous = dialog.preview
+            local same = plan and Equal(plan, dialog.preview)
+            local page = same and (dialog.page or 0)+1 or 1
+            local pages = plan and math.max(1,math.ceil(table.getn(plan.actions)/3)) or 1
             resetPreview()
-            if plan and Equal(plan, previous) then
+            if same and page > pages and not plan.noVisual then
                 if CommitImport(plan) then
                     if plan.migration then dialog:Hide() end
                     return
                 end
                 err = "应用失败，已恢复导入前的配置"
             elseif plan then
-                dialog.preview = plan
+                if page > pages then page = 1 end
+                dialog.preview, dialog.page = plan, page
                 status:SetTextColor(unpack(DFUI.Typography.blue))
-                status:SetText(plan.summary)
-                if restore then undo.text:SetText(DFUI.L("确认恢复"))
-                else submit.text:SetText(plan.migration and DFUI.L("核对迁移选项") or DFUI.L("确认导入并重载")) end
+                fit(status,plan.overview,490)
+                if plan.heading then
+                    local lines={plan.heading.."  "..page.."/"..pages}
+                    for i=page*3-2,page*3 do
+                        if plan.actions[i] then table.insert(lines,plan.actions[i]) end
+                    end
+                    resizeInput(204)
+                    actions:SetTextColor(unpack(DFUI.Typography.selected))
+                    fit(actions,table.concat(lines,"\n"),490)
+                    actions:Show()
+                end
+                local btn = restore and undo or submit
+                local caption = page < pages and "下一页" or restore and "确认恢复" or plan.noVisual and "预览导入"
+                    or plan.migration and "核对迁移选项" or "确认导入并重载"
+                fit(btn.text,L(caption),btn:GetWidth()-12)
                 return
             end
             status:SetTextColor(1, .4, .4)
@@ -848,6 +948,7 @@ DFUI:NewMod("Gui-prof", 4, function()
             return
         end
 
+        dialog.resetPreview()
         dialog.title:SetText(DFUI.L("导出配置").." · " .. curProf)
         dialog.hint:SetText(DFUI.L("按 Ctrl+A 全选，按 Ctrl+C 复制，再粘贴到其他角色的导入框。"))
         dialog.importBtn:Hide()
@@ -867,8 +968,9 @@ DFUI:NewMod("Gui-prof", 4, function()
         local dialog = self.ui.shareDialog
 
         dialog.title:SetText(DFUI.L("导入配置"))
-        dialog.hint:SetText(DFUI.L("粘贴后选择模式并预览。确认后重载，仅保留最近一次导入前的备份。"))
-        dialog.replace, dialog.sync = false, false
+        dialog.hint:SetText(L("选择仅外观、完整合并或整档替换。确认后重载。"))
+        T.FitCaption(dialog.hint,490,T.GUIFont(),math.max(11,T.ScaledSize(12)),"")
+        dialog.visual, dialog.replace, dialog.sync = true, false, false
         dialog.resetPreview()
         dialog.modeBtn:Show()
         dialog.syncBtn:Show()

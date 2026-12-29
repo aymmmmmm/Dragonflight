@@ -189,7 +189,7 @@ function A.Attach(parent, D, footerY)
         if action=="删除" then
             A.Remove(name)
         elseif action=="加载" then
-            if not A.Load(name) then return end
+            if not A.Load(name, nil, confirm.clearAll) then return end
         else
             if not A.Save(name) then return end
             selected = name
@@ -203,6 +203,7 @@ function A.Attach(parent, D, footerY)
         if action~="新建" and not valid(selected) then refresh() return end
         local name = selected or ""
         confirm.action, confirm.name = action, name
+        confirm.clearAll = action=="加载" and A.Empty(A.Profiles()[name])
         confirm.title:SetText(D.L(action).." · "..D.L("动作条方案"))
         confirm.ok:SetLabel(action=="保存" and DFUI.L("覆盖保存") or D.L(action))
         local q, hint
@@ -210,6 +211,9 @@ function A.Attach(parent, D, footerY)
             q = "将当前动作条保存为新方案。"
         elseif action=="保存" then
             q, hint = D.L("覆盖").." ["..name.."]?","原方案中的技能排列将被替换。"
+        elseif confirm.clearAll then
+            q, hint = D.L("加载").." ["..name.."]?", "空方案将清空全部动作条。"
+            confirm.ok:SetLabel(D.L("确认清空"))
         elseif action=="加载" then
             q, hint = D.L("加载").." ["..name.."]?","当前动作条上未保存的改动将丢失。"
         else

@@ -74,8 +74,14 @@ local function expire(self,now)
         if now-info.time>=600 then self.facts[key]=nil end
     end
     for key,info in pairs(self.players) do
-        -- Unique still needs both sides of an observed name collision.
-        if now-info.time>=600 and not self.npcs[key] then self.players[key]=nil end
+        if now-info.time>=600 then self.players[key]=nil end
+    end
+    -- A timestamp is an NPC-only observation. Keep two extra sweep periods
+    -- for delayed player observations. Confirmed collisions last this zone,
+    -- independently of transient roster/class data.
+    local target,hover=UnitName("target"),UnitName("mouseover")
+    for key,seen in pairs(self.npcs) do
+        if seen~=true and now-seen>=720 and key~=target and key~=hover then self.npcs[key]=nil end
     end
 end
 
@@ -86,7 +92,7 @@ function U:Remember(name,class)
     local now=GetTime()
     if now>=nextSweep then expire(self,now) end
     local old=self.players[name]
-    if old and old.class~=token then self.npcs[name]=true end
+    if self.npcs[name] or (old and old.class~=token) then self.npcs[name]=true end
     self.players[name]={class=token,time=now}
 end
 
@@ -105,16 +111,19 @@ function U:Observe(unit)
             guild=player and GetGuildInfo and GetGuildInfo(unit),time=now}
     end
     if player then
+        if self.npcs[name] then self.npcs[name]=true end
         local _,token=UnitClass(unit)
         self:Remember(name,token)
-    else self.npcs[name]=true end
+    elseif self.npcs[name]~=true then
+        self.npcs[name]=self.players[name] and true or now
+    end
 end
 
 function U:Unique(name)
     if dirty then refresh() end
     if not name or (self.names[name] or 0)>1 then return false end
     if name==UnitName("target") and name==UnitName("mouseover") and not UnitIsUnit("target","mouseover") then return false end
-    return not (self.npcs[name] and self.players[name])
+    return self.npcs[name]~=true
 end
 
 function U:Color(name)

@@ -39,7 +39,15 @@ return function(sw,log,emit,tick,frames,verify,units,hero,tank,healer,a,b,on,sel
     end
     local function start(o)
         if sw then emit("UNIT_CASTEVENT",o.id,tank.id,"START",100,1800)
-        else emit("CHAT_MSG_SPELL_FRIENDLYPLAYER_BUFF",string.format(SPELLCASTOTHERSTART,o.name,spell)) end
+        else
+            local text=string.format(SPELLCASTOTHERSTART,o.name,spell)
+            if o.npc then
+                -- A namesake's player-channel message cannot start an NPC bar.
+                emit("CHAT_MSG_SPELL_FRIENDLYPLAYER_BUFF",text)
+                if on.TargetCast then verify(not targetCast:IsShown(),"player cast painted on NPC") end
+                emit("CHAT_MSG_SPELL_CREATURE_VS_CREATURE_BUFF",text)
+            else emit("CHAT_MSG_SPELL_FRIENDLYPLAYER_BUFF",text) end
+        end
     end
     local function stop(o)
         if sw then emit("UNIT_CASTEVENT",o.id,tank.id,"FAIL",100,0)

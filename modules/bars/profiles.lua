@@ -42,8 +42,8 @@ local function spellKey(name, rankText)
 end
 
 function A.Blocked()
-    return UnitAffectingCombat("player") or SpellIsTargeting() or
-        CursorHasItem() or CursorHasSpell() or CursorHasMoney() or
+    return UnitAffectingCombat("player") or (SpellIsTargeting and SpellIsTargeting()) or
+        CursorHasItem() or CursorHasSpell() or (CursorHasMoney and CursorHasMoney()) or
         (CursorHasMacro and CursorHasMacro()) or (GetCursorInfo and GetCursorInfo())
 end
 
@@ -184,6 +184,7 @@ end
 -- prevent an otherwise valid talent change, or substitute a different item.
 local function prepare(layout, before, book)
     local items, changes, upgrades = {}, {}, {}
+    local usable, clears = 0, 0
     for i = 1, MAX_ACTIONS do
         local kind, key = target(layout, i)
         local old, value = target(before, i)
@@ -194,6 +195,10 @@ local function prepare(layout, before, book)
             key=alt.key
             table.insert(upgrades,key)
         end
+        -- Include already matching slots in the preflight. An item left on
+        -- a bar may be out of stock, so also verify unchanged item slots.
+        if kind == "items" then items[key] = true
+        elseif kind ~= "empty" then usable = usable + 1 end
         if kind ~= old or key ~= value then
             local op = {slot=i, kind=kind, key=key}
             if kind == "spells" then
@@ -205,8 +210,8 @@ local function prepare(layout, before, book)
                     op.macro = GetMacroIndexByName(key)
                     if not op.macro or op.macro <= 0 then return nil, "找不到宏："..key end
                 end
-            elseif kind == "items" then
-                items[key] = true
+            elseif kind == "empty" then
+                clears = clears + 1
             end
             table.insert(changes, op)
         end
@@ -219,7 +224,10 @@ local function prepare(layout, before, book)
             op.equip, op.bag = equip[op.key], bags[op.key]
         end
     end
-    return changes, nil, table.concat(upgrades,"、")
+    for _, key in pairs(layout.items or {}) do
+        if equip[key] or bags[key] then usable = usable + 1 end
+    end
+    return changes, nil, table.concat(upgrades,"、"), usable, clears
 end
 
 function A.Ready(layout)
@@ -237,7 +245,7 @@ function A.Ready(layout)
     return true
 end
 
-local function apply(changes, book)
+local function apply(changes, book, db, snapshot)
     local missing = {}
     for _, op in ipairs(changes) do
         if A.Blocked() then return nil, "战斗中或鼠标正忙" end
@@ -245,6 +253,9 @@ local function apply(changes, book)
         if op.kind == "items" and not op.equip and not op.bag then
             table.insert(missing, i.." "..op.key)
         else
+            -- A plan may differ only by unavailable consumables. Keep the
+            -- last recovery point until the first actual slot operation.
+            if db then db.backup = snapshot db = nil end
             if op.kind == "empty" then
                 PickupAction(i)
             else
@@ -268,7 +279,16 @@ local function apply(changes, book)
     return true, table.concat(missing, "、")
 end
 
-function A.Restore(layout, name, backup)
+function A.Empty(layout)
+    if type(layout) ~= "table" then return false end
+    for _, group in ipairs({"spells","items","macros"}) do
+        local data = layout[group] or {}
+        if type(data) ~= "table" or next(data) then return false end
+    end
+    return true
+end
+
+function A.Restore(layout, name, backup, clearConfirmed)
     if A.Blocked() then return nil, "战斗中或鼠标正忙" end
     if type(layout) ~= "table" or not (layout.spells or layout.items or layout.macros) then
         return nil, "方案不存在或格式错误"
@@ -293,13 +313,21 @@ function A.Restore(layout, name, backup)
     if backup and not next(populated) then return nil, "不自动加载空方案" end
     local before, err, book = A.Capture()
     if not before then return nil, err end
-    local changes, reason, upgrades = prepare(layout, before, book)
+    local changes, reason, upgrades, usable, clears = prepare(layout, before, book)
     if not changes then return nil, reason end
+    if usable == 0 then
+        if next(populated) then return nil, "方案中的物品全部缺失，动作条未更改。" end
+        if clears > 0 and not clearConfirmed then
+            local command = layout == A.DB().backup and "确认清空备份" or ("确认清空 "..name)
+            return nil, "空方案将清空全部 "..clears.." 个动作。确认请输入 /abp "..command
+        end
+    elseif clearConfirmed then
+        return nil, "方案已更改，请重新加载。"
+    end
     if A.Blocked() then return nil, "战斗中或鼠标正忙" end
     local db = A.DB()
     local previous = db.backup
-    if next(changes) then db.backup = backup or before end
-    local ok, done, warning = pcall(apply, changes, book)
+    local ok, done, warning = pcall(apply, changes, book, db, backup or before)
     if not ok or not done then
         if not ok then ClearCursor() end
         local now = A.Capture()
@@ -307,7 +335,7 @@ function A.Restore(layout, name, backup)
         local rolled, restored, skipped
         if undo and not A.Blocked() then rolled, restored, skipped = pcall(apply, undo, book) end
         if rolled == false then ClearCursor() end
-        if previous == layout then db.backup = previous end
+        if previous == layout or (rolled and restored and skipped == "") then db.backup = previous end
         local status = rolled and restored and skipped == "" and "，已回滚" or "，请检查动作条，/abp 恢复备份"
         return nil, tostring(ok and warning or done)..status
     end
@@ -317,9 +345,9 @@ function A.Restore(layout, name, backup)
     return true
 end
 
-function A.Load(profileName, backup)
+function A.Load(profileName, backup, clearConfirmed)
     local list = A.Profiles()
-    local ok, err = A.Restore(list and list[profileName], profileName, backup)
+    local ok, err = A.Restore(list and list[profileName], profileName, backup, clearConfirmed)
     if not ok then A.Message("未完成加载："..err) return end
     -- The talent panel can be created after the switch, or after /reload.
     A.DB().lastLoaded = profileName
@@ -339,8 +367,8 @@ end
 function A.Command(msg)
     msg = string.gsub(msg or "", "^%s*(.-)%s*$", "%1")
     local _, _, cmd, name = string.find(msg, "^(%S+)%s+(.+)$")
-    if msg == "恢复备份" then
-        local ok, err = A.Restore(A.DB().backup, "上次备份")
+    if msg == "恢复备份" or msg == "确认清空备份" then
+        local ok, err = A.Restore(A.DB().backup, "上次备份", nil, msg == "确认清空备份")
         if not ok then A.Message(err) end
     elseif msg == "列表" then
         local list = A.Profiles()
@@ -348,6 +376,7 @@ function A.Command(msg)
         for n in pairs(list) do A.Message(n) end
     elseif cmd == "保存" then A.Save(name)
     elseif cmd == "加载" then A.Load(name)
+    elseif cmd == "确认清空" then A.Load(name, nil, true)
     elseif cmd == "删除" then A.Remove(name)
     else A.Message("/abp 保存、加载、删除 + 方案名，或 /abp 列表、/abp 恢复备份") end
 end

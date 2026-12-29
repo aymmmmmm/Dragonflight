@@ -110,29 +110,87 @@ local function rememberRegion(undo,region)
         "Texture","Font","TextColor","ShadowOffset","ShadowColor","JustifyH"}) do save(key) end
 end
 
--- 等血条和回调全部就绪后再替换原生定位。失败时保留整条锚点链，
--- 不在登录阶段读取 GetPoint 或访问它返回的原生相对对象。
-local function place(region,...)
+-- 只记录相对所属单位框的已排版坐标。原生 GetPoint 可能不可用，
+-- 也不能假定其返回的相对对象安全。单位框的纹理和文字继承父框缩放。
+local function rememberPosition(region,owner)
+    local x,y=region:GetLeft(),region:GetBottom()
+    local left,bottom=owner:GetLeft(),owner:GetBottom()
+    if x and y and left and bottom then
+        return {"BOTTOMLEFT",owner,"BOTTOMLEFT",x-left,y-bottom}
+    end
+end
+local function pointCount(region)
+    local ok,count=pcall(region.GetNumPoints,region)
+    if ok and type(count)=="number" then return count end
+end
+local function place(region,point)
     region:ClearAllPoints()
-    region:SetPoint(unpack(arg))
+    region:SetPoint(unpack(point))
 end
 function DFUI:PlaceUnitRegion(setup,region,...)
     if setup.pendingPoints then setup.pendingPoints[region]=arg
-    else place(region,unpack(arg)) end
+    else place(region,arg) end
+end
+
+local function commitPoint(region,point,old,restore,borderFrame)
+    local count=pointCount(region)
+    local multiple=count and count>1
+    -- 多锚点不能再叠加约束。没有可靠的回退位置时保留原链。
+    if multiple and not old and not borderFrame then error("Cannot safely replace unresolved unit anchors",0) end
+    local function rollback()
+        if count==0 then region:ClearAllPoints()
+        elseif old and pcall(place,region,old) then return
+        -- 原生边框铺满所属单位框。未排版或持续拒绝 SetPoint 时仍可恢复边框。
+        elseif borderFrame then region:SetAllPoints(borderFrame)
+        else region:SetPoint(unpack(point)) end
+    end
+    if not multiple then
+        -- 首次写入可能在原生调用前被拒绝，也可能写完后才由其他插件报错。
+        -- 紧贴调用比较位置，避免把缩放、移动父框误判为区域定位已改变。
+        local _,before=pcall(rememberPosition,region,point[2])
+        local ok,err=pcall(region.SetPoint,region,unpack(point))
+        if not ok then
+            local _,now=pcall(rememberPosition,region,point[2])
+            if count~=pointCount(region) or type(before)=="table" and
+                (type(now)~="table" or now[4]~=before[4] or now[5]~=before[5]) then
+                table.insert(restore,rollback)
+            end
+            error(err,0)
+        end
+    end
+    table.insert(restore,rollback)
+    -- 同名锚点已被原地更新。不同名或缺少计数接口时需要消除旧约束。
+    if multiple or (count~=0 and pointCount(region)~=1) then place(region,point) end
 end
 
 function DFUI:InitUnitBars(mod,setup,callbacks,driver,...)
-    local undo={}
-    for i=1,arg.n do pcall(rememberRegion,undo,arg[i]) end
-    local points={}
+    local regions=arg
+    local undo,positions,restore={},{},{}
+    for i=1,regions.n do
+        local region=regions[i]
+        pcall(rememberRegion,undo,region)
+        if i>1 and region then
+            local ok,old=pcall(rememberPosition,region,regions[1])
+            if ok then positions[region]=old end
+        end
+    end
+    local points,rollback={}
     setup.pendingPoints=points
     local ok,err=pcall(function()
         setup:Run()
-        self:NewCallbacks(mod,callbacks)
-        for region,point in pairs(points) do place(region,unpack(point)) end
+        rollback=self:NewCallbacks(mod,callbacks)
+        -- 按注册顺序先写边框，再写背景和文字，避免 pairs 顺序影响回退。
+        for i=2,regions.n do
+            local region=regions[i]
+            if points[region] then
+                local border=i==2 and type(region.SetAllPoints)=="function" and regions[1]
+                commitPoint(region,points[region],positions[region],restore,border)
+            end
+        end
     end)
     setup.pendingPoints=nil
     if ok then return true end
+    if rollback then rollback() end
     -- None of these controls are shared with the stock unit frame.
     local function stop(f)
         if not f then return end
@@ -149,6 +207,7 @@ function DFUI:InitUnitBars(mod,setup,callbacks,driver,...)
     if setup.seam then pcall(setup.seam.Hide,setup.seam) end
     if callbacks.classPortrait and self.portraitEvents then pcall(callbacks.classPortrait,false) end
     for i=table.getn(undo),1,-1 do pcall(undo[i]) end
+    for i=table.getn(restore),1,-1 do pcall(restore[i]) end
     return nil,err
 end
 

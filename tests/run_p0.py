@@ -219,6 +219,8 @@ class Run:
                 cases.extend(self.lua("p0_boot", lang, "battle", mode, toc,
                                       marker="PASS: profile startup") for toc in TOCS)
                 if lang in ("zhCN","enUS"):
+                    cases.extend(self.lua("combat_identity", lang, mode, toc,
+                                          marker="PASS: cast identity, interrupts") for toc in TOCS)
                     cases.extend(self.lua("p0_boot", lang, "battle", mode, toc, "response",
                                           marker="PASS: combat response counters") for toc in TOCS)
             for mode in ("external", "ace", "lateace"):
@@ -296,7 +298,8 @@ class Run:
                 cases.append(self.lua("p0_boot", lang, "identity", key, toc, marker="PASS: profile startup"))
             for key in ("waiting", "dead", "alone"):
                 cases.append(self.lua("p0_boot", lang, "early", key, toc, marker="PASS: profile startup"))
-            for key in ("Player-startup", "Player-allocate", "Player-callback", "Target-allocate", "Target-callback"):
+            for key in ("Player-startup", "Player-allocate", "Player-callback", "Player-anchor",
+                        "Target-allocate", "Target-callback", "Target-anchor"):
                 cases.append(self.lua("p0_boot", lang, "fault", key, toc, marker="PASS: profile startup"))
                 cases.append(self.lua("p0_boot", lang, "fault", key, toc, "alone", marker="PASS: profile startup"))
             cases.append(self.lua("p0_boot", lang, "fault", "Target-allocate", toc, "nested",
@@ -310,6 +313,8 @@ class Run:
             self.results["skipped"].append("Windows upgrade and rollback")
 
     def settings(self):
+        self.batch(self.lua("import_consent", lang, font, "orbs", mode, marker="PASS visual-only default")
+                   for lang in LANGS for font, mode in (("0.7","main"),("1.5","fix")))
         for runner, dest, extra in (("run_settings_v2", "settings", ["--regression"]),
                                     ("run_presets", "presets", [])):
             marker = "failed 0" if dest == "settings" else "0 failed"

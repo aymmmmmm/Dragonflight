@@ -284,6 +284,11 @@ DFUI:NewMod("Focus", 1, function()
         btn.count:Hide()
         btn:Hide()
     end
+    local function InvalidateNames()
+        -- A fresh tooltip can identify the same icon. Keep the observed
+        -- time unless the slot changes or a different name is confirmed.
+        for _,cache in pairs(slotCache) do cache.dirty=true end
+    end
     local function HideAllDebuffs()
         if next(debuffTimers) then debuffTimers={} end
         if next(slotCache) then slotCache={} end
@@ -347,7 +352,12 @@ DFUI:NewMod("Focus", 1, function()
         end
         ResetPrediction()
         ResetPortrait()
-        HideAllDebuffs()
+        -- Do not restart observed timers when reselecting a verified unit.
+        -- Stock pet slots can be reused even by a namesake.
+        local same=state.name==name and ((state.guid and state.guid==guid)
+            or (not state.guid and not state.pet and UnitIsPlayer and UnitIsPlayer(unit)
+                and curUnit and UnitExists(curUnit) and UnitIsUnit(curUnit,unit) and SameIdentity(curUnit)))
+        if not same then HideAllDebuffs() end
         if not state.name then
             for _,e in ipairs(events) do focusFrame:RegisterEvent(e) end
         end
@@ -480,21 +490,33 @@ DFUI:NewMod("Focus", 1, function()
                 else
                     btn.count:Hide()
                 end
-                -- 刮名（带槽位缓存：贴图/层数没变不重刮）
+                -- A missing tooltip may recover without another aura event.
+                -- Retry on the regular tick for one second, never re-date it.
                 local cache = slotCache[i]
                 if not cache or cache.tex ~= texture or cache.stacks ~= stacks then
+                    cache = { tex = texture, stacks = stacks, firstSeen = now }
+                    slotCache[i] = cache
+                end
+                if cache.dirty or (not cache.name and now<=(cache.retryUntil or cache.firstSeen+1)) then
+                    cache.dirty=nil
                     local dname = nil
                     if scanner then
                         scanner:SetUnitDebuff(unit, i)
                         dname = scanner:GetLine(1)
+                    end
+                    if dname=="" or dname==UNKNOWN or dname==UNKNOWNOBJECT then dname=nil end
+                    if dname then
+                        if cache.known and dname~=cache.known then cache.firstSeen=now end
+                        cache.known,cache.retryUntil=dname,nil
+                    elseif cache.name then
+                        cache.retryUntil=now+1
                     end
                     local dur = ZH_DEBUFF_DURATIONS[dname]
                     if dname and not dur and DFUI_Libs.libdebuff then
                         local known = DFUI_Libs.libdebuff:GetDuration(dname, nil, true)
                         if known and known > 0 then dur = known end
                     end
-                    cache = { tex = texture, stacks = stacks, name = dname, duration = dur }
-                    slotCache[i] = cache
+                    cache.name,cache.duration = dname,dur
                 end
                 -- 身份不变时沿用首次观测。到期后不能仅凭图标还在就重开一轮倒计时。
                 local dname = cache.name
@@ -504,9 +526,10 @@ DFUI:NewMod("Focus", 1, function()
                     if dur then
                         local rec = debuffTimers[dname]
                         if not rec then
-                            rec = { start = now, duration = dur }
+                            rec = { start = cache.firstSeen, duration = dur }
                             debuffTimers[dname] = rec
                         end
+                        cache.firstSeen=rec.start
                         local tl = rec.start + rec.duration - now
                         if tl>0 then
                             local value, fitted = DFUI.FitDebuffText(btn.timer, FormatTimer(tl), size, DFUI.Typography.face, ts, "OUTLINE")
@@ -619,7 +642,7 @@ DFUI:NewMod("Focus", 1, function()
         local unit = ResolveUnit()
         if unit then
             if unit~=curUnit then
-                slotCache={}
+                InvalidateNames()
                 state.resetHealth=true
                 healthOnly=nil
             end
@@ -640,7 +663,7 @@ DFUI:NewMod("Focus", 1, function()
         if not state.name or not focusFrame:IsShown() then return end
         if event=="PLAYER_AURAS_CHANGED" or DFUI_Libs.libunitscan.PlayerLife(state,event) then
             if not SameIdentity("player") then return end
-            if event=="PLAYER_AURAS_CHANGED" then slotCache={} end
+            if event=="PLAYER_AURAS_CHANGED" then InvalidateNames() end
             Refresh()
             return
         end
@@ -662,7 +685,7 @@ DFUI:NewMod("Focus", 1, function()
         end
         if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" or event=="UNIT_FLAGS" or event=="UNIT_AURA" then
             if arg1 and arg1~=state.token and arg1~=curUnit and not (curUnit and UnitIsUnit(curUnit,arg1)) then return end
-            if event=="UNIT_AURA" then slotCache={} end
+            if event=="UNIT_AURA" then InvalidateNames() end
             Refresh(event~="UNIT_AURA")
             return
         end

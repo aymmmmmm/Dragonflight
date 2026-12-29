@@ -5,9 +5,18 @@ local lang=GetLocale()
 local index=cols[lang] or 2
 local active,independent={},{}
 DFUI.UIStrings=active
-local function add(...)
-    active[arg[1]]=arg[index]
-end
+-- Lua 5.0 会为每次可变参数调用分配 arg 表。普通标签只读当前列，
+-- 可切换语言的姓名板词条仍由下方 plate 保留完整八列。
+local add=({
+    function(key) active[key]=key end,
+    function(key,en) active[key]=en end,
+    function(key,en,tw) active[key]=tw end,
+    function(key,en,tw,de) active[key]=de end,
+    function(key,en,tw,de,fr) active[key]=fr end,
+    function(key,en,tw,de,fr,es) active[key]=es end,
+    function(key,en,tw,de,fr,es,ru) active[key]=ru end,
+    function(key,en,tw,de,fr,es,ru,ko) active[key]=ko end,
+})[index]
 -- The nameplate editor allows switching language while the game is running.
 add("仅在战斗中显示敌对姓名板","Enemy plates in combat only","僅在戰鬥中顯示敵對名條","Feinde nur im Kampf","Ennemis en combat seulement","Enemigos solo en combate","Враги только в бою","전투 중에만 적 이름표 표시")
 add("敌对姓名板已设为隐藏","Enemy plates are hidden","敵對名條已設為隱藏","Feindplaketten ausgeblendet","Barres ennemies masquées","Placas enemigas ocultas","Индикаторы врагов скрыты","적 이름표 숨김 설정됨")
@@ -932,6 +941,12 @@ add("右键移除其他天赋的 1 点后再加。","Right-click another talent 
 add("右键背包中的锁定物品即可开锁。仅盗贼可用。","Rogues can right-click a locked item in a bag.","右鍵背包中的鎖定物品即可開鎖。僅盜賊可用。","Schurken öffnen Schlösser in Taschen per Rechtsklick.","Voleurs : clic droit sur un objet verrouillé.","Pícaros: clic derecho en un objeto cerrado.","Разбойник открывает замки в сумках правой кнопкой.","도적은 가방에서 우클릭하여 자물쇠를 엽니다.")
 add("号","pt","號","Pt.","pt","pt","пт","pt")
 add("合并","Merge","合並","Vereinen","Fusionner","Combinar","Объединить","병합")
+add("仅外观","Visual only","僅外觀","Nur Optik","Aspect seul","Solo aspecto","Только вид","외형만")
+add("完整合并","Full merge","完整合併","Alles hinzu","Tout fusionner","Unir todo","Объединить","전체 병합")
+add("外观模式已跳过","Skipped in visual mode","外觀模式已略過","Nur Optik · übersprungen","Ignoré en mode visuel","Omitido en modo visual","Пропущено в режиме оформления","외형 모드에서 제외됨")
+add("将启用或更改自动操作","Automation to enable or change","將啟用或變更自動操作","Automatik aktivieren oder ändern","Automatismes activés ou modifiés","Automatismos que se activarán o cambiarán","Включение или изменение автоматических действий","활성화 또는 변경할 자동 동작")
+add("无外观可合并，请切换模式","No visual settings. Switch mode.","無外觀可合併，請切換模式","Keine Optikdaten. Modus wechseln.","Aucune option visuelle. Changez de mode.","Sin ajustes visuales. Cambia de modo.","Нет настроек вида. Смените режим.","외형 설정 없음. 모드를 변경하세요.")
+add("选择仅外观、完整合并或整档替换。确认后重载。","Select visual only, full merge or replace. Reloads on confirmation.","選擇僅外觀、完整合併或整檔替換。確認後重載。","Nur Optik, alles hinzufügen oder ersetzen. Danach neu laden.","Aspect seul, fusion ou remplacement. Recharge après confirmation.","Solo aspecto, unir todo o reemplazar. Se recargará al confirmar.","Оформление, объединение или замена. Подтверждение перезагрузит интерфейс.","외형만, 전체 병합 또는 교체 선택. 확인 시 재시작됩니다.")
 add("合并到当前","Merge","合並到目前","Vereinen","Fusionner","Combinar","Объединить","병합")
 add("合并可堆叠物品","Merge stacks","合並可堆疊物品","Stapel vereinen","Empiler","Apilar","Объединить","겹치기")
 add("合并可堆叠的同类物品，不重新排序。已排除的背包不受影响。","Stack without sorting. Skip excluded bags.","合並可堆疊的同類物品，不重新排序。已排除的背包不受影響。","Stapeln ohne Sortieren. Ausnahmen bleiben.","Empiler sans trier. Sacs exclus ignorés.","Apilar sin ordenar. Omite bolsas excluidas.","Объединить без сортировки, кроме исключённых сумок.","순서 유지, 제외한 가방을 건너뛰고 겹치기")
@@ -1578,6 +1593,8 @@ add("当前值 / 最大值","Current / Max","目前值 / 最大值","Aktuell / M
 add("当前值 → 新值","Current → New","目前值 → 新值","Alt → Neu","Actuel → Nouveau","Actual → Nuevo","Было → Станет","현재 → 변경")
 add("当前值或档案已变化","Settings changed. Review again.","目前值或設定檔已變化","Werte geändert. Erneut prüfen.","Réglages modifiés. Vérifiez à nouveau.","Ajustes modificados. Revisa de nuevo.","Настройки изменились. Проверьте ещё раз.","설정 변경됨. 다시 확인하세요.")
 add("当前值：","Current","目前值：","Aktuell","Actuel","Actual","Сейчас","현재 값")
+add("空方案将清空全部动作条。","Empty layout clears all bars.","空方案會清空所有快捷列。","Leeres Profil leert alle Leisten.","Profil vide, toutes les barres seront vidées.","El perfil vacío vaciará todas las barras.","Пустой профиль очистит все панели.","빈 설정은 모든 단축바를 비웁니다.")
+add("确认清空","Clear all","確認清空","Leeren","Tout vider","Vaciar","Очистить","모두 비우기")
 add("当前动作条上未保存的改动将丢失。","Unsaved bar changes will be lost.","目前快捷列上未儲存的改動將丟失。","Ungespeicherte Änderungen gehen verloren.","Modifications non enregistrées perdues.","Se perderán los cambios sin guardar.","Несохранённые изменения пропадут.","저장하지 않은 단축바 변경이 사라집니다.")
 add("当前动作条不变。","Current bars stay unchanged.","目前快捷列不變。","Leisten bleiben unverändert.","Les barres sont conservées.","Las barras se conservan.","Панели не меняются.","현재 단축바 유지.")
 add("当前地图没有可见的匹配点","No visible match on this map","目前地圖沒有可見的匹配點","Keine Punkte auf dieser Karte","Aucun point sur cette carte","Sin puntos en este mapa","Нет точек на карте","이 지도에 일치하는 지점 없음")
@@ -3168,6 +3185,7 @@ add("自动接受任务","Auto accept quests","自動接受任務","Quests anneh
 add("自动收纳新增物品","Auto-store new items","自動收納新增物品","Neues einsortieren","Ranger les ajouts","Guardar objetos nuevos","Убирать новые вещи","새 아이템 자동 정리")
 plate("自动攻击需要单独开启","Enable auto attack separately","自動攻擊需要單獨開啟","Autom. Angriff separat einschalten","Activer l’attaque auto séparément","Activa ataque automático aparte","Автоатаку включайте отдельно","자동 공격은 따로 켜세요")
 add("自动攻击（仅战斗中）","Attack in combat","自動攻擊（僅戰鬥中）","Im Kampf angreifen","Attaquer en combat","Atacar en combate","Атака в бою","전투 중 자동 공격")
+add("未能自动升级技能，请核对动作条等级。","Could not upgrade spells. Check your action bar ranks.","無法自動升級技能，請核對快捷列等級。","Zauber nicht aktualisiert. Bitte Ränge in den Leisten prüfen.","Mise à jour impossible. Vérifiez les rangs des sorts dans vos barres.","No se pudieron actualizar los hechizos. Revisa los rangos en las barras.","Не удалось обновить заклинания. Проверьте ранги на панели.","기술을 갱신하지 못했습니다. 단축바의 등급을 확인하세요.")
 add("自动更新动作条技能等级","Upgrade spell ranks","自動更新快捷列技能等級","Zauberränge ersetzen","Remplacer les rangs","Actualizar rangos","Обновлять ранги","기술 등급 자동 갱신")
 add("自动检测双持武器，分别显示主/副手进度","Separate timers for each hand.","自動檢測雙持武器，分別顯示主/副手進度","Getrennte Timer je Hand.","Minuteur pour chaque main.","Tiempo separado por mano.","Отдельный таймер для каждой руки.","주 무기와 보조 무기 별도 표시")
 add("自动检测客户端，重载后生效。","Detect client automatically on reload.","自動檢測客戶端，重載後生效。","Client beim Neuladen erkennen.","Détecte le client au rechargement.","Detecta cliente al recargar.","Автоопределение при перезагрузке.","다시 불러올 때 클라이언트 자동 감지.")

@@ -184,14 +184,16 @@ local function raidMember(i)
     end
 end
 
-function R:Roster()
+function R:Roster(raidCount)
     local groups,missing={}
     if self.preview then
         return self:SampleGroups(self.previewCount or 40)
-    elseif GetNumRaidMembers()>0 then
+    end
+    raidCount=raidCount or GetNumRaidMembers()
+    if raidCount>0 then
         local db=DFUI.tempDB.Raid
         local roles=db.dragon or usesRoles(db)
-        for i=1,GetNumRaidMembers() do
+        for i=1,raidCount do
             local name,sub,assignment,combatRole,unit=raidMember(i)
             if name then
                 group(groups,sub,unit,name,roles and rosterRole(unit,assignment,combatRole) or nil)
@@ -706,7 +708,8 @@ function R:Layout(roster)
     self.layoutPending=false
     local db=DFUI.tempDB.Raid
     local root=self.raidRoot
-    local party=not self.preview and GetNumRaidMembers()==0 and GetNumPartyMembers()>0 and N:LiveOption(51)
+    local raidCount=not self.preview and GetNumRaidMembers() or 0
+    local party=not self.preview and raidCount==0 and GetNumPartyMembers()>0 and N:LiveOption(51)
     if party then
         local editor=DFUI.Interaction and DFUI.Interaction.editor
         local custom=editor and editor.PartyOptions and editor:PartyOptions()
@@ -727,7 +730,7 @@ function R:Layout(roster)
     local compact,head=N:Own(58) and db.compact,N:Own(52) and db.headers
     local function plan()
         if db.dragon then self:DragonReady() end
-        local groups,missing=self:Roster()
+        local groups,missing=self:Roster(raidCount)
         local p=self:Plan(db,groups,compact,head,party)
         p.missingSlots=missing
         return p,layoutStyle(p,db,root,party,compact,head)
@@ -744,7 +747,7 @@ function R:Layout(roster)
         end
     end
     closeMenu(self)
-    self.units,self.dirty,self.pending,self.membersByName={},{},{},{}
+    self.units,self.dirty,self.pending,self.membersByName,self.membersByGuid={},{},{},{},{}
     for _,b in ipairs(self.cells) do
         if not keep[b] then
             clearHover(b)
@@ -757,6 +760,10 @@ function R:Layout(roster)
     end
     if not p then p,style=plan() end
     self.missingSlots,self.nextRosterCheck,self.recheck=p.missingSlots,0,nil
+    -- 人数先于名单稳定时，漏掉的末项甚至不会进入 missingSlots。
+    -- 只在重排后的短窗口读人数，真实离队仍按当前快照立即撤销绑定。
+    self.raidCount=raidCount
+    self.countUntil=not self.preview and GetTime()+2 or nil
     local w,h=p.w,p.h
     -- 有保留的格子说明设置没有变，继续使用原来的追踪规则。
     if not next(keep) then self.watch=self:CompileRules(db,p.aura) end
@@ -816,6 +823,11 @@ function R:Layout(roster)
         end
         if m.unit then
             self.units[m.unit]=b
+            if b.guid then
+                -- 重复标识不参与直接查找，仍须核对实时单位。
+                if self.membersByGuid[b.guid]==nil then self.membersByGuid[b.guid]=b
+                else self.membersByGuid[b.guid]=false end
+            end
             if m.name then
                 b.sameName=self.membersByName[m.name]
                 self.membersByName[m.name]=b
@@ -975,7 +987,16 @@ DFUI:NewMod("Raid",1,function()
                 if event=="PLAYER_ENTERING_WORLD" then request() else rosterChanged() end
                 return
             end
-            if R.preview or not R.active then return end
+            if R.preview then return end
+            -- 长时间没有名单通知时，超出已知范围的 raidN 也是一次复核机会。
+            if not R.layoutPending and not R.countUntil and R.raidCount and R.raidCount<40
+                and type(arg1)=="string" and not R.units[arg1] then
+                local _,_,index=string.find(arg1,"^raid(%d+)$")
+                if index and tonumber(index)>R.raidCount then
+                    R.countUntil,R.nextRosterCheck=GetTime()+2,0
+                end
+            end
+            if not R.active then return end
             if event=="PARTY_MEMBER_ENABLE" or event=="PARTY_MEMBER_DISABLE" then
                 -- The notification may carry a subgroup slot, an index or no
                 -- unit. Only repaint cells whose live connectivity changed.
@@ -1006,6 +1027,15 @@ DFUI:NewMod("Raid",1,function()
             local unit=(selfAura or life) and "player" or arg1
             local b=R.units[unit]
             if not b and unit then
+                -- GUID 事件可能查不到别名的姓名。索引只选候选格，绝不能
+                -- 跳过该格的实时 GUID 校验，尤其在同名换人及旧事件迟到时。
+                local byGuid=R.membersByGuid[unit]
+                if byGuid then
+                    if not validForUpdate(R,byGuid) then return end
+                    b=byGuid
+                end
+            end
+            if not b and unit then
                 -- A name only narrows the search. A recycled slot or a pet
                 -- with the same name cannot pass the live token comparison.
                 local candidate=R.membersByName[UnitName(unit)]
@@ -1029,11 +1059,15 @@ DFUI:NewMod("Raid",1,function()
         driver:SetScript("OnUpdate",function()
             local rebuilt=R.layoutPending
             -- 即使整份名单暂时为空也要检查。下一帧先查一次，此后只查缺口。
-            if not rebuilt and R.missingSlots and GetTime()>=R.nextRosterCheck then
-                R.nextRosterCheck=GetTime()+.2
-                local count=GetNumRaidMembers()
-                for i in pairs(R.missingSlots) do
-                    if i>count or raidMember(i) then rebuilt="roster" break end
+            if not rebuilt and (R.countUntil or R.missingSlots) and GetTime()>=R.nextRosterCheck then
+                local now,count=GetTime(),GetNumRaidMembers()
+                R.nextRosterCheck=now+.2
+                if R.countUntil and now>=R.countUntil then R.countUntil=nil end
+                if count~=R.raidCount then rebuilt="roster"
+                elseif R.missingSlots then
+                    for i in pairs(R.missingSlots) do
+                        if raidMember(i) then rebuilt="roster" break end
+                    end
                 end
             end
             if rebuilt then

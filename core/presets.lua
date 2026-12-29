@@ -165,6 +165,10 @@ local function subset(profile,scopes)
     end
     return data
 end
+-- 档案页和预设使用相同的外观白名单。
+function K:VisualProfile(profile)
+    return subset(profile)
+end
 local function fields(raw,explicitOnly)
     return subset({Plate=P:PresetFields(raw,explicitOnly)}).Plate
 end

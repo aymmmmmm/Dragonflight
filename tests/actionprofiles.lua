@@ -151,8 +151,9 @@ arms() begin() tank() book={"英勇打击"} finish() assert(writes==count)
 book={"盾牌猛击","破釜沉舟","英勇打击"} emit("SPELLS_CHANGED") tick(.3) wait()
 assert(action[1].s=="盾牌猛击" and not watch.visible)
 count=writes
+local keep=db.backup
 arms() begin() tank() book={"英勇打击"} finish() tick(5.1)
-assert(writes==count and not watch.visible)
+assert(writes==count and not watch.visible and db.backup==keep)
 arms() options[5]="启用第3天赋。 (10/5/36)" options[6]="gossip" begin() tank() finish() assert(writes==count)
 options={"Activate 1st Specialization (36/15/0)","gossip","Activate 2nd Specialization (10/5/36)","gossip"}
 shown=nil
@@ -172,4 +173,36 @@ saved.macros[3]="missing"
 assert(not A.Load("防护"))
 A.Remove("防护") assert(not db.links[2] and db.links[1]=="武器")
 assert(not db.lastLoaded)
+local list=A.Profiles()
+list.none={items={[48]="已用完"}}
+list.empty={spells={}}
+arms()
+keep=db.backup count=writes shown=nil
+assert(not A.Load("none") and not A.Load("empty"))
+assert(not A.Load("none",nil,true) and not A.Load("empty",keep,true))
+assert(writes==count and db.backup==keep and not db.lastLoaded and not shown)
+db.links[2]="none" begin() tank() finish()
+assert(action[2].m=="M" and action[120].s==book[3] and writes==count and db.backup==keep)
+assert(not db.lastLoaded and not shown)
+arms()
+assert(A.Load("武器") and writes==count and db.backup==keep)
+A.Command("加载 empty")
+assert(writes==count and db.lastLoaded=="武器")
+A.Command("确认清空 empty")
+assert(writes==count+4 and not next(action) and db.backup.spells[120])
+A.Command("恢复备份")
+assert(action[65] and action[120] and A.Empty(db.backup))
+A.Command("恢复备份")
+assert(action[65] and action[120])
+A.Command("确认清空备份")
+assert(not next(action) and db.backup.spells[120])
+arms()
+action[48]={i="已用完"}
+assert(not A.Load("none") and action[65] and action[120])
+list.partial={macros={[2]="M"},items={[48]="已用完"}}
+assert(A.Load("partial") and action[2].m=="M" and action[48].i=="已用完" and not action[65])
+keep=db.backup count=writes
+action[48]=nil
+assert(A.Load("partial") and db.backup==keep and writes==count)
+assert(A.Restore(keep,"backup") and action[65] and action[120] and action[2])
 print("PASS capture, replay 18/9/3/2, reverse, cancel, disabled, combat, drag, unbound, incomplete book, ambiguous, rollback, macros/items, slot 120, unlink")

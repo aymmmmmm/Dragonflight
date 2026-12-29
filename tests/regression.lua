@@ -2197,6 +2197,26 @@ do
         end
         DFUI.raidHidesParty=true
         DFUI.RefreshPartyAuras()
+        do
+            local icon,positive
+            for _,btn in ipairs(frames) do
+                if rawget(btn,"parentUnit")=="party2" then
+                    if rawget(btn,"debuffIndex")==1 then icon=btn end
+                    if rawget(btn,"buffIndex")==1 then positive=btn end
+                end
+            end
+            assert(icon and icon.cooldown and positive and not rawget(positive,"cooldown"))
+            local shown,reads=icon.IsShown,0
+            function icon:IsShown() reads=reads+1 return shown(self) end
+            for i=1,40 do fire(f,"RAID_ROSTER_UPDATE") end
+            assert(reads==0,"rescanned hidden party auras")
+            icon:Show()
+            -- The offline widget does not dispatch the native OnShow.
+            icon:GetScript("OnShow")()
+            fire(f,"RAID_ROSTER_UPDATE")
+            icon.IsShown=shown
+            assert(reads>0 and not icon:IsShown(),"missed re-shown party aura")
+        end
         fire(scanner,"UNIT_AURA","party2")
         assert(reads==12 and not f:GetScript("OnUpdate"))
         -- Inspect the real private cache only in the standalone Lua fixture.

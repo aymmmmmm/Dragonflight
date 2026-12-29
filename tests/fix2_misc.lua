@@ -318,6 +318,8 @@ case("14 只替换学习前最高等级的按钮",function()
     scanner.SetAction=function(self,b) self.b=b end
     scanner.GetLine=function(self) local s=book[bar[self.b]] return s[1],s[2] end
     local m=DFUI.Assist.modules.autoLearnReplace
+    DFUI.tempDB.Assist.enabled,DFUI.tempDB.Assist.masterOn=true,true
+    DFUI:SetTempDB("Assist","autoLearnReplace",true)
     m:load()
     table.insert(book,{"治疗术","等级 4"})
     m.events.LEARNED_SPELL_IN_TAB(m)
@@ -329,6 +331,42 @@ case("14 只替换学习前最高等级的按钮",function()
     m.events.LEARNED_SPELL_IN_TAB(m)
     same(book[bar[1]][2],"等级 5","再次学习后的按钮")
     same(book[bar[2]][2],"等级 1","再次学习后的低等级按钮")
+    local function learn(n)
+        table.insert(book,{"治疗术","等级 "..n})
+        m.events.LEARNED_SPELL_IN_TAB(m)
+    end
+    DFUI:SetTempDB("Assist","autoLearnReplace",false)
+    table.insert(book,{"治疗术","等级 6"})
+    DFUI:SetTempDB("Assist","autoLearnReplace",true)
+    bar[4]=7
+    learn(7)
+    same(bar[1],6,"停用期间保留的低级法术")
+    same(bar[4],8,"恢复后新基准")
+    UnitAffectingCombat=function() return true end
+    learn(8)
+    UnitAffectingCombat=noop
+    same(bar[4],8,"战斗期间不写入")
+    m.events.PLAYER_REGEN_ENABLED(m)
+    bar[1]=9
+    learn(9)
+    same(bar[4],8,"战斗中漏学后原低级法术")
+    same(bar[1],10,"脱战后新基准")
+    cursor=4
+    learn(10)
+    same(cursor,4,"不清除玩家光标")
+    same(bar[1],10,"不覆盖原按钮")
+    cursor=nil
+    bar[1]=11
+    PickupSpell=noop
+    learn(11)
+    same(bar[1],11,"拾取失败不写入")
+    bar[1]=12
+    PickupSpell=function(i) cursor=i end
+    PlaceAction=noop
+    learn(12)
+    same(bar[1],12,"放置失败保留原按钮")
+    same(cursor,nil,"回收本次拾取的技能")
+    DFUI:SetTempDB("Assist","autoLearnReplace",false)
 end)
 
 ---------------------------------------------------------------------------

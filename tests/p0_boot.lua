@@ -310,6 +310,16 @@ if fault then
     -- The original anchor must remain intact through allocation and callbacks.
     function texture:GetNumPoints() return 1 end
     function texture:GetPoint() report("unexpected native anchor read") end
+    if stage=="anchor" then
+        local set=texture.SetPoint
+        function texture:ClearAllPoints()
+            self.anchor,self.relative,self.point,self.x,self.y=nil,nil,nil,nil,nil
+        end
+        function texture:SetPoint(...)
+            self.SetPoint=set
+            error("injected "..key)
+        end
+    end
     texture:SetTexture("native border")
     _G[fault.."Frame"]:SetScale(.96)
     oldShow=_G[fault.."FrameHealthBar"].Show
@@ -893,6 +903,10 @@ end
 if fault then
     local h,m=_G[fault.."FrameHealthBar"],_G[fault.."FrameManaBar"]
     local texture=_G[fault.."FrameTexture"]
+    for cb in pairs(DFUI.callbacks) do
+        verify(string.sub(cb,1,string.len(fault)+1)~=fault.."_","retained failed callback "..cb)
+    end
+    DFUI:TriggerCallback(fault.."_frameScale_changed",1.21)
     verify(texture:GetWidth()==232 and texture:GetHeight()==100 and texture:GetTexture()=="native border"
         and texture.anchor=="CENTER" and texture.relative==UIParent and texture.x==30 and texture.y==36
         and _G[fault.."Frame"]:GetScale()==.96,"native appearance not restored")
@@ -927,6 +941,55 @@ if fault then
     emit("UNIT_HEALTH","player")
     emit("PLAYER_TARGET_CHANGED")
     tick()
+end
+-- Second or later writes can also fail after earlier regions have moved.
+if scenario=="all" then
+    local prior={noop}
+    DFUI.callbacks.AnchorProbe_scale_changed=prior
+    for _,mode in ipairs({"multiple","missing","later","unresolved","persistent","hook"}) do
+        local frame=CreateFrame("Frame",nil,UIParent)
+        frame:SetScale(.96)
+        frame:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",10,12)
+        local border,background=frame:CreateTexture(),frame:CreateTexture()
+        border:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",40,48)
+        border:SetWidth(232)
+        local set=border.SetPoint
+        function border:ClearAllPoints()
+            self.anchor,self.relative,self.point,self.x,self.y=nil,nil,nil,nil,nil
+        end
+        if mode=="unresolved" then border.GetLeft=noop end
+        if mode=="multiple" or mode=="unresolved" or mode=="persistent" then
+            function border:GetNumPoints() return self.anchor and 2 or 0 end
+        elseif mode=="missing" then border.GetNumPoints=false end
+        function border:GetPoint() report("unexpected anchor probe read") end
+        local reject=mode=="later" and background or border
+        function reject:SetPoint(...)
+            if mode=="hook" then set(self,unpack(arg)) end
+            if mode=="hook" or not self.anchor then
+                if mode~="persistent" then self.SetPoint=set end
+                error("rejected anchor write")
+            end
+            return set(self,unpack(arg))
+        end
+        local setup={texts={}}
+        function setup:Run()
+            border:SetWidth(256)
+            DFUI:PlaceUnitRegion(self,border,"TOPLEFT",frame,"TOPLEFT",0,0)
+            DFUI:PlaceUnitRegion(self,background,"TOPLEFT",frame,"TOPLEFT",0,0)
+        end
+        local ok,reason=DFUI:InitUnitBars("AnchorProbe",setup,
+            {scale=function() frame:SetScale(1.2) end},nil,frame,border,background)
+        assert(not ok and string.find(tostring(reason),"rejected anchor write",1,true),mode)
+        assert(DFUI.callbacks.AnchorProbe_scale_changed==prior and frame:GetScale()==.96)
+        assert(not setup.pendingPoints and border:GetWidth()==232)
+        if mode=="unresolved" or mode=="persistent" then
+            assert(border.allPointsTarget==frame,mode)
+        else
+            assert(border.anchor=="BOTTOMLEFT" and border.relative==frame and border.x==30 and border.y==36,mode)
+        end
+    end
+    DFUI.callbacks.AnchorProbe_scale_changed=nil
+    log("PASS: native anchor commit rollback and callback restoration")
 end
 -- 完整启动后的头像设置：缩放不改变已保存的屏幕位置，单独调色不覆盖统一暗化，两个目标框的反应颜色一致。
 if scenario=="all" then

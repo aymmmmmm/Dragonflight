@@ -1248,6 +1248,19 @@ local function buildAuras(roots)
     end
     PositionPartyAnchors()
 
+    -- 仅 DFUI 自有小队图标可以跳过重复清理。重新显示时立即使记录失效。
+    local partyCleared
+    local function invalidateParty() partyCleared=nil end
+    local function auraEnter()
+        GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+        if this.debuffIndex then
+            GameTooltip:SetUnitDebuff(this.parentUnit, this.debuffIndex)
+        else
+            GameTooltip:SetUnitBuff(this.parentUnit, this.buffIndex)
+            if UnitIsUnit(this.parentUnit, "player") then ApplyTooltipTalentFix() end
+        end
+    end
+    local function auraLeave() GameTooltip:Hide() end
     local function CreateAuraButton(parent, unit, index, isDebuff)
         local btn = CreateFrame("Button", nil, parent)
         btn:SetWidth(20)
@@ -1258,10 +1271,13 @@ local function buildAuras(roots)
             btn.border = btn:CreateTexture(nil, "OVERLAY")
             DFUI.StyleDebuffBorder(btn.border, btn)
         end
-        btn.cooldown = CreateFrame("Model", nil, btn, "CooldownFrameTemplate")
-        btn.cooldown:SetAllPoints(btn)
-        btn.cooldown.noCooldownCount = true
-        btn.cooldown:Hide()
+        -- 单位增益只使用文字计时。保留所有减益转圈及独立的右上角增益栏。
+        if isDebuff then
+            btn.cooldown = CreateFrame("Model", nil, btn, "CooldownFrameTemplate")
+            btn.cooldown:SetAllPoints(btn)
+            btn.cooldown.noCooldownCount = true
+            btn.cooldown:Hide()
+        end
         btn.timer = btn:CreateFontString(nil, "OVERLAY")
         DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, DFUI.Typography.small)
         btn.timer:SetTextColor(1, 1, 1)
@@ -1283,20 +1299,9 @@ local function buildAuras(roots)
             btn.buffIndex = index
         end
         btn.parentUnit = unit
-        btn:SetScript("OnEnter", function()
-            GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-            if isDebuff then
-                GameTooltip:SetUnitDebuff(this.parentUnit, this.debuffIndex)
-            else
-                GameTooltip:SetUnitBuff(this.parentUnit, this.buffIndex)
-                if UnitIsUnit(this.parentUnit, "player") then
-                    ApplyTooltipTalentFix()
-                end
-            end
-        end)
-        btn:SetScript("OnLeave", function()
-            GameTooltip:Hide()
-        end)
+        btn:SetScript("OnEnter", auraEnter)
+        btn:SetScript("OnLeave", auraLeave)
+        if partyIndex[unit] then btn:SetScript("OnShow",invalidateParty) end
         btn:Hide()
         return btn
     end
@@ -1470,7 +1475,6 @@ local function buildAuras(roots)
                     data.buffs[i].timerStart = nil
                     data.buffs[i].timerDuration = nil
                 end
-                if data.buffs[i].cooldown then data.buffs[i].cooldown:Hide() end
 
                 data.buffs[i]:Show()
                 visible = visible + 1
@@ -1831,7 +1835,7 @@ local function buildAuras(roots)
         local function closeButton(btn)
             if GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
             btn:Hide()
-            btn.cooldown:Hide()
+            if btn.cooldown then btn.cooldown:Hide() end
         end
         local function clear(pool)
             for _,btn in ipairs(pool) do closeButton(btn) end
@@ -2065,16 +2069,21 @@ local function buildAuras(roots)
         end
         if DFUI.raidHidesParty or DFUI.editorHidesParty then
             if index then return end
-            for idx = 1, 4 do
-                stock.hide(idx)
-                for i = 1, 16 do
-                    if partyData[idx].buffs[i] and partyData[idx].buffs[i]:IsShown() then partyData[idx].buffs[i]:Hide() end
-                    if partyData[idx].debuffs[i] and partyData[idx].debuffs[i]:IsShown() then partyData[idx].debuffs[i]:Hide() end
+            if not partyCleared then
+                for idx = 1, 4 do
+                    stock.hide(idx)
+                    for i = 1, 16 do
+                        if partyData[idx].buffs[i] and partyData[idx].buffs[i]:IsShown() then partyData[idx].buffs[i]:Hide() end
+                        if partyData[idx].debuffs[i] and partyData[idx].debuffs[i]:IsShown() then partyData[idx].debuffs[i]:Hide() end
+                    end
                 end
+                partyCleared=true
             end
+            -- 原生图标可能被客户端或其他插件重新创建，仍逐次核对。
             HideBlizzardPartyAuras()
             return
         end
+        partyCleared=nil
 
         if stock.enabled() then
             for idx=index or 1,index or 4 do
@@ -2355,6 +2364,7 @@ local function buildAuras(roots)
     local function onAuraEvent()
         if event == "PLAYER_LEAVING_WORLD" then
             leavingWorld = true
+            partyCleared=nil
             pendingLearn=nil
             auraDurations,auraSnapshots,textureSnapshots={},{},{}
             resetBinding(unitData.target,true)
