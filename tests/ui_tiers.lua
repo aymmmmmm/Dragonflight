@@ -3,6 +3,34 @@
 DFUI_TEST_V2_FIXTURE=true
 local base,W,S,A,P,frames,run,fire=dofile("tests/ui_settings_v2.lua")
 DFUI_TEST_V2_FIXTURE=nil
+-- Home lists settings to change in place without building whole tabs first.
+do
+    local function pending()
+        local n=0
+        for _,r in pairs(S.entries) do if r.pendingKind then n=n+1 end end
+        return n
+    end
+    W:Open("信息")
+    local before=pending()
+    W:Open("概览")
+    assert(W.homeStarter and table.getn(W.homePicks)==8,"starter list")
+    for _,id in ipairs(W.homePicks) do assert(S.entries[id] and DFUI.gui.SettingTiers[id]=="main",id) end
+    assert(pending()==before,"home built settings tabs: "..before.." "..pending())
+    local id="Player.textShow"
+    if S.entries[id].pendingKind then
+        assert(not (W.rows[id] and W.rows[id]:IsShown()))
+        W:Open("玩家")
+        W:Open("概览")
+    end
+    assert(W.rows[id] and W.rows[id]:IsShown(),"visited setting is not editable on home")
+    S:Favorite("Raid.width",true)
+    W:Open("概览")
+    assert(not W.homeStarter and W.homePicks[1]=="Raid.width" and W.rows["Raid.width"]:IsShown())
+    S:Favorite("Raid.width",true)
+    W:Open("概览")
+    assert(W.homeStarter)
+    print("PASS home starter list",before)
+end
 local tiers=DFUI.gui.SettingTiers
 local count={main=0,edit=0,more=0,global=0,keep=0}
 local total=0

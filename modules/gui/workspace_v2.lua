@@ -693,6 +693,8 @@ local shortcuts={
     {"动作条","按钮、快捷键和宏","动作条"},{"背包","背包和银行","背包"},
     {"聊天设置","聊天窗口与消息格式","聊天"},{"辅助功能","自动操作与提醒","辅助功能"},
 }
+local starter={"GUI-Dragonflight.guiFontScale","Player.textShow","Player.classColor","Nameplates.classColor",
+    "TargetCast.showBar","Loot.autoloot","Bags.inventoryMode","Chat.chatTimestamps"}
 function W:Dashboard()
     if not self.dashboard then
         local panel=CreateFrame("Frame",nil,self.content)
@@ -729,6 +731,35 @@ function W:Dashboard()
                 W:Refresh()
             end)
     end
+    -- Settings to change without leaving the page: the player's own picks,
+    -- or a short starter list until they have starred something.
+    local picks={}
+    for _,spec in ipairs(G.SettingsGroups) do
+        for key in string.gfind(spec[4],"%S+") do
+            if table.getn(picks)<8 and S:Favorite(key) and S.entries[key] then table.insert(picks,key) end
+        end
+    end
+    self.homeStarter=not picks[1]
+    if self.homeStarter then
+        for _,key in ipairs(starter) do
+            if S.entries[key] then table.insert(picks,key) end
+        end
+        y=self:Line(y,localized("常用选项").."  ·  "..localized("点击设置旁的 ☆ 即可收藏。"))
+    else
+        y=self:Line(y,localized("我的收藏"),localized("查看全部"),function() W:Open("我的收藏") end)
+    end
+    self.homePicks=picks
+    -- Opening the window must not build whole settings tabs for this list.
+    -- As before, two starred settings are built at once. The rest become
+    -- editable here once their own page has been opened, and link to it until then.
+    for i,key in ipairs(picks) do
+        local r=S.entries[key]
+        if r.pendingKind and (self.homeStarter or i>2) then
+            y=self:Line(y,S:Title(r),localized("定位"),function() W:Locate(r) end)
+        else
+            y=self:Entry(r,y)
+        end
+    end
     y=self:Place(self.dashboard,y,46+50*math.ceil(table.getn(shortcuts)/2))
     if k and k.Open then
         local env=k:Environment()
@@ -746,21 +777,8 @@ function W:Dashboard()
         y=self:Line(y,k.L("分享界面方案"),k.L("导出配置"),open("export"),k.L("导入配置"),open("import"))
         y=self:Line(y,k.L("撤销、安装记录和模块默认值"),k.L("恢复配置"),open("restore"))
     end
-    y=self:Line(y,localized("我的收藏"),localized("查看全部"),function() W:Open("我的收藏") end)
-    local count=0
-    for _,spec in ipairs(G.SettingsGroups) do
-        for key in string.gfind(spec[4],"%S+") do
-            if S:Favorite(key) and S.entries[key] then
-                y=self:Entry(S.entries[key],y)
-                count=count+1
-                if count==2 then break end
-            end
-        end
-        if count==2 then break end
-    end
-    if count==0 then y=self:Line(y,localized("点击设置旁的 ☆ 即可收藏。")) end
     y=self:Line(y,localized("最近修改"),localized("查看全部"),function() S.recent,S.changed,S.pendingOnly=true,nil,nil W:Search("") end)
-    count=0
+    local count=0
     for _,id in ipairs(S:HistoryCopy()) do
         local r=S.entries[id]
         if r then
