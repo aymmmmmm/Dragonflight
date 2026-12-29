@@ -128,7 +128,7 @@ DFUI:NewMod("Xprep", 1, function()
                 inside=false
                 stop()
                 display()
-                if hint then hint.close() end
+                if hint then hint.stopGain() hint.close() end
             end)
             return function(gained, reset)
                 if reset or not bar:IsShown() or not DFUI:GetTempDB("Xprep", master)
@@ -166,18 +166,26 @@ DFUI:NewMod("Xprep", 1, function()
             XP.Attach(self)
         end
 
-        -- 刚获得段显示 5 秒。期间再次获得经验时，从第一笔之前的经验算起并重新计时。
-        local gainFrom, gainUntil, lastXP, lastMax
+        -- 闪光与条内文字独立计时。按实际经过时间选帧，低帧率时直接跳过错过的帧。
         local gainTimer = CreateFrame("Frame")
+        local gainStart
+        local gainDuration=.9
         local function stopGain()
-            gainFrom, gainUntil = nil, nil
-            gainTimer:SetScript("OnUpdate", nil)
-            DFUI.activeScripts["XpGainSegmentScript"] = false
+            if not gainStart then return end
+            gainStart=nil
+            local s=Setup.xp
+            s.gainArt,s.gainFrame=nil,nil
+            s.gain:Hide()
+            gainTimer:SetScript("OnUpdate",nil)
+            DFUI.activeScripts["XpGainSegmentScript"]=false
         end
         local function gainTick()
-            if not gainUntil or GetTime() >= gainUntil then
+            local now=GetTime()
+            if now>=gainStart+gainDuration then
                 stopGain()
-                Setup:UpdateXPBar()
+            else
+                local frame=math.min(27,math.floor((now-gainStart)*28/gainDuration))
+                if frame~=Setup.xp.gainFrame then XP.GainFrame(Setup.xp,frame) end
             end
         end
 
@@ -187,12 +195,9 @@ DFUI:NewMod("Xprep", 1, function()
             local s=self.xp
             local value,cap=UnitXP("player"),UnitXPMax("player")
             local playerLevel=tonumber(level) or UnitLevel("player")
-            local previous=s.lastLevel
+            local previous,earned,provisional=s.lastLevel,s.earned or 0,s.provisional
             local valid=XP.Sample(s,playerLevel,value,cap,gained,settled)
             local capped=s.reported>=60
-            if level or lastMax~=cap or capped or gainFrom and (not valid or value<=gainFrom or GetTime()>=gainUntil) then
-                stopGain()
-            end
             if valid or capped then
                 s.retry,s.attempt=nil,nil
             elseif not s.retry then
@@ -208,25 +213,14 @@ DFUI:NewMod("Xprep", 1, function()
                 s.visible=show
                 s.watch(show)
             end
-            if not show or not s.start then self.xpBar:Hide() stopGain() end
+            if not show or not s.start then self.xpBar:Hide() end
+            if not show or not valid or level or previous~=s.lastLevel then stopGain() end
             if not valid then
-                if not gainFrom and s.gainFrom then
-                    s.gainFrom=nil
-                    self.xpBar:SetValue(s.value)
-                    XP.Paint(s)
-                end
                 s.schedule()
                 return
             end
 
-            if gained and show and not s.provisional and previous==s.lastLevel and lastXP and lastMax==cap and value>lastXP then
-                gainFrom=gainFrom or lastXP
-                gainUntil=GetTime()+5
-                gainTimer:SetScript("OnUpdate",gainTick)
-                DFUI.activeScripts["XpGainSegmentScript"]=true
-            end
-            if gained or level or lastMax~=cap then lastXP,lastMax=value,cap end
-            s.value,s.cap,s.gainFrom=value,cap,gainFrom
+            s.value,s.cap=value,cap
             s.left,s.rest=cap-value,math.max(0,GetXPExhaustion() or 0)
             s.kills,s.normal=XP.Kills(s.level,s.left,s.rest)
             if previous~=s.lastLevel or (gained and s.count+s.unknown>0) then
@@ -234,10 +228,22 @@ DFUI:NewMod("Xprep", 1, function()
             end
             if show then
                 self.xpBar:SetMinMaxValues(0,cap)
-                self.xpBar:SetValue(gainFrom or value)
+                self.xpBar:SetValue(value)
+                -- UPDATE_EXHAUSTION 可能先带来新值。只对同级实际入账的增量闪光。
+                if gained and previous==s.lastLevel and not s.provisional and s.earned>earned then
+                    if not gainStart then
+                        gainTimer:SetScript("OnUpdate",gainTick)
+                        DFUI.activeScripts["XpGainSegmentScript"]=true
+                    end
+                    gainStart=GetTime()
+                    s.gainArt=DFUI.XPArt[s.rest>0 and 20879 or 20884]
+                    s.gainFrame=nil
+                end
                 XP.Paint(s)
                 self.xpBar:Show()
                 XP.Draw(s)
+                -- 重复通知不续时。升级后的正式值可能小于暂计值。
+                if not s.provisional and (s.earned>earned or provisional) then self.refreshXP(true) end
             end
             s.schedule()
         end
@@ -318,6 +324,7 @@ DFUI:NewMod("Xprep", 1, function()
             self.repBarText = self.repBar:CreateFontString(nil, "OVERLAY")
             self.repBarText:SetPoint("CENTER", self.repBar, "CENTER", 0, 1)
             self.repBarText:SetFont(DFUI.Typography.face, 10, "OUTLINE")
+            self.xp.stopGain=stopGain
             self.refreshXP = BindText(self.xpBar, self.xp.caption, f,
                 "showXpText", "hoverXP", "showXpOnGain", "XpGainTimerScript", self.xp)
             -- 进入世界的事件已注销，复用该帧作为独立的声望计时器。
@@ -469,7 +476,6 @@ DFUI:NewMod("Xprep", 1, function()
                 TrackGain(arg1)
             else
                 Setup:UpdateXPBar(event == "PLAYER_LEVEL_UP" and arg1 or nil, event == "PLAYER_XP_UPDATE")
-                if event == "PLAYER_XP_UPDATE" then Setup.refreshXP(true) end
             end
         end)
 

@@ -39,35 +39,50 @@ local function segment(tex, id, bar, w, from, to, cap)
     point(tex,"TOPLEFT",bar,"TOPLEFT",x,0)
     tex:SetPoint("BOTTOMLEFT",bar,"BOTTOMLEFT",x,0)
     tex:SetWidth(width)
-    if id then
-        local a = art[id]
-        local du = (a[3]-a[2])/cap
-        tex:SetTexCoord(a[2]+from*du,a[2]+to*du,a[4],a[5])
-    end
+    local a = art[id]
+    local du = (a[3]-a[2])/cap
+    tex:SetTexCoord(a[2]+from*du,a[2]+to*du,a[4],a[5])
     tex:Show()
 end
 
+-- 10.1 GainFlareAnimationTexture. Only change UVs when the frame advances.
+function XP.GainFrame(s, index)
+    s.gainFrame=index
+    local a=s.gainArt
+    local u=math.mod(index,4)*116/1024
+    local v=math.floor(index/4)*22/256
+    s.gain:SetTexCoord(a[2]+u+s.gainCrop,a[3]+u,a[4]+v,a[5]+v)
+end
+
+-- Match the 32.5 x 10 flare to the opening. Crop the left side near 0 XP.
+local function placeGain(s)
+    local h=s.height*9/13
+    local w=h*32.5/10
+    local right=math.min(s.width,s.width*s.value/s.cap+1)
+    if s.gainFrame and s.gainRight==right and s.gainHeight==h then return end
+    s.gainRight,s.gainHeight=right,h
+    local width=math.min(w,right)
+    local a=s.gainArt
+    s.gainCrop=(1-width/w)*(a[3]-a[2])
+    place(s.gain,s.bg,right-width,0,width,h)
+    XP.GainFrame(s,s.gainFrame or 0)
+    s.gain:Show()
+end
+
 function XP.Bar(bar)
-    local s = {bar=bar, ready=0, count=0, pending=0, todo=0, unknown=0, missing=0, ticks={}}
+    local s = {bar=bar, ready=0, count=0, pending=0, todo=0, unknown=0, missing=0}
     -- Native value is still exposed to the layout editor. Atlas regions are
     -- drawn separately because StatusBar cannot crop a subtexture on 1.12.
     bar:SetStatusBarColor(0,0,0,0)
-    s.bg = sprite(bar,"BACKGROUND",39223)
-    s.bg:SetAllPoints(bar)
-    s.gain = bar:CreateTexture(nil,"BORDER")
-    s.gain:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
-    s.gain:SetVertexColor(.95,.68,1)
-    s.rested = sprite(bar,"BORDER",39235)
-    s.fill = sprite(bar,"ARTWORK",39226)
-    s.turnin = sprite(bar,"ARTWORK",39231)
-    for i=1,19 do
-        local tick=sprite(bar,"ARTWORK",39224)
-        tick:SetVertexColor(1,1,1,.66)
-        s.ticks[i]=tick
-    end
-    s.edge = sprite(bar,"OVERLAY",39236)
-    s.edge:SetAllPoints(bar)
-    s.pip = sprite(bar,"OVERLAY",39238)
+    s.bg = sprite(bar,"BACKGROUND",17112)
+    s.gain = bar:CreateTexture(nil,"ARTWORK")
+    s.gain:SetTexture(art[20884][1])
+    s.gain:SetBlendMode("ADD")
+    s.gain:Hide()
+    s.rested = sprite(bar,"BORDER",17148)
+    s.fill = sprite(bar,"BORDER",17145)
+    s.turnin = sprite(bar,"BORDER",17149)
+    s.edge = sprite(bar,"OVERLAY",17117)
     bar.xpDisplay=s
     return s
 end
@@ -75,26 +90,24 @@ end
 function XP.Resize(s)
     local db=DFUI.tempDB.Xprep
     local w,h=db.xpBarWidth,db.xpBarHeight
+    local heightChanged=s.height~=h
     s.width,s.height=w,h
     s.bar:SetWidth(w)
     s.bar:SetHeight(h)
-    for i,tick in ipairs(s.ticks) do
-        tick:SetWidth(math.max(1,math.floor(h*2/9+.5)))
-        tick:SetHeight(math.max(2,math.floor(h*5/9+.5)))
-        point(tick,"CENTER",s.bar,"LEFT",w*i/20,0)
-    end
-    s.pip:SetWidth(math.max(8,h*17/18))
-    s.pip:SetHeight(math.max(10,h*21/18))
+    if s.caption and heightChanged then XP.Font(s) end
+    -- The 571x17 frame includes its own ticks. Its 563x9 opening starts
+    -- at (2,2). Keep the four shadow rows below the configured bar height.
+    place(s.bg,s.bar,0,h*2/13,w,h*9/13)
+    place(s.edge,s.bar,-w*2/563,0,w*571/563,h*17/13)
 end
 
 function XP.Paint(s)
     local cap,cur,w=s.cap,s.value,s.width
     local done=math.min(cap,cur+s.ready)
-    segment(s.fill,39226,s.bar,w,0,s.gainFrom or cur,cap)
-    segment(s.gain,nil,s.bar,w,s.gainFrom or cur,cur,cap)
-    segment(s.turnin,39231,s.bar,w,cur,done,cap)
-    segment(s.rested,39235,s.bar,w,done,math.min(cap,done+s.rest),cap)
-    point(s.pip,"CENTER",s.bar,"LEFT",w*cur/cap,0)
+    segment(s.fill,17145,s.bg,w,0,cur,cap)
+    segment(s.turnin,17149,s.bg,w,cur,done,cap)
+    segment(s.rested,17148,s.bg,w,done,math.min(cap,done+s.rest),cap)
+    if s.gainArt then placeGain(s) end
 end
 
 local function font(parent, face, size, r, g, b)
@@ -130,15 +143,14 @@ local function duration(minutes)
     return fmt(L.hours,math.floor(minutes/60),math.mod(minutes,60))
 end
 
--- Signed title extent in UIParent units. The caption and the panel must
--- use the same threshold, including when the bar has its own scale.
-local function verticalBounds(s)
-    local sh=UIParent:GetHeight() or 768
-    local top=s.bar:GetTop()
-    local unit=1/DFUI:UIParentToFrameScale(s.bar)
-    local y=top and sh-top*unit or sh-(25+s.height)*unit
-    local title=(DFUI.tempDB.Xprep.xpBarTextSize*1.6+5)*unit
-    return y,unit,y>=title and title or -title,sh
+-- Crop the transparent padding of the two C60 icons so the visible art,
+-- not the empty margin of the nameplate skull, fits inside the bar.
+local function icon(parent,id,l,r,t,b)
+    local a=art[id]
+    local u,v=a[3]-a[2],a[5]-a[4]
+    local tex=sprite(parent,"OVERLAY",id)
+    tex:SetTexCoord(a[2]+l*u,a[2]+r*u,a[4]+t*v,a[4]+b*v)
+    return tex
 end
 
 function XP.Caption(s)
@@ -146,66 +158,80 @@ function XP.Caption(s)
     h:Hide()
     h:SetAllPoints(s.bar)
     s.caption=h
-    h.progress=font(h,DFUI.Typography.face,12)
-    h.bonus=font(h,DFUI.Typography.face,12,unpack(T.blue))
-    h.eta=font(h,DFUI.Typography.face,12)
-    h.mobs=font(h,DFUI.Typography.face,12)
-    h.clock=sprite(h,"OVERLAY",37849)
-    h.skull=sprite(h,"OVERLAY",39469)
-    h.fields={h.progress,h.bonus,h.eta,h.mobs}
+    h.progress=font(h,T.face,12)
+    h.bonus=font(h,T.face,12,unpack(T.blue))
+    h.eta=font(h,T.face,12)
+    h.mobs=font(h,T.face,12)
+    h.clock=icon(h,37849,3/59,56/59,1/64,63/64)
+    h.skull=icon(h,39469,13/52,42/52,6/52,44/52)
+    point(h.progress,"LEFT",s.bar,"LEFT",6,0)
+    point(h.bonus,"LEFT",h.progress,"RIGHT",11,0)
+    point(h.clock,"RIGHT",h.eta,"LEFT",-2.5,0)
+    point(h.skull,"RIGHT",h.mobs,"LEFT",-3,0)
 end
 
 function XP.Font(s)
     local db=DFUI.tempDB.Xprep
-    local h,face,size=s.caption,GetFontPath(db.barFont),db.xpBarTextSize
-    for _,f in ipairs(h.fields) do f:SetFont(face,size,"OUTLINE") end
-    h.clock:SetWidth(size*1.28) h.clock:SetHeight(size*1.4)
-    h.skull:SetWidth(size*1.5) h.skull:SetHeight(size*1.5)
-    point(h.bonus,"LEFT",h.progress,"RIGHT",9,0)
-    point(h.clock,"RIGHT",h.eta,"LEFT",-3,0)
-    point(h.skull,"RIGHT",h.mobs,"LEFT",-2,0)
+    local h,face=s.caption,GetFontPath(db.barFont)
+    -- The saved font size is an upper bound. Never grow the player's bar.
+    local size=math.min(db.xpBarTextSize,math.floor(s.height*.8+.5))
+    local small=math.min(size,s.height*.75)
+    h.progress:SetFont(face,size,"OUTLINE")
+    h.bonus:SetFont(face,size,"OUTLINE")
+    h.eta:SetFont(face,small,"OUTLINE")
+    h.mobs:SetFont(face,small,"OUTLINE")
+    local scale=size/14
+    h.clockWidth,h.skullWidth=12.5*scale,10.3*scale
+    h.clock:SetWidth(h.clockWidth) h.clock:SetHeight(13.8*scale)
+    h.skull:SetWidth(h.skullWidth) h.skull:SetHeight(13.8*scale)
 end
 
-local function header(s, eta, below)
-    local h,size=s.caption,DFUI.tempDB.Xprep.xpBarTextSize
-    local edge,y="TOP",size*.65+4
-    if below then edge,y="BOTTOM",-y end
-    local moved=below~=s.below or h.textSize~=size
-    if moved then
-        h.textSize=size
-        point(h.progress,"LEFT",s.bar,edge.."LEFT",3,y)
-        point(h.eta,"RIGHT",s.bar,edge.."RIGHT",-3,y)
+local function estimate(bar,fs,tex,inset)
+    if not inset then fs:Hide() tex:Hide() return end
+    if fs.xpInset~=inset then
+        point(fs,"RIGHT",bar,"RIGHT",-inset,0)
+        fs.xpInset=inset
     end
-    put(h.progress,"|cffffd46b"..fmt(L.level,s.level).."|r  "..pct(s.value,s.cap))
-    put(h.bonus,s.rest>=s.left and L.full or L.rested)
+    fs:Show() tex:Show()
+end
+
+local function header(s,eta)
+    local h=s.caption
+    put(h.progress,pct(s.value,s.cap))
+    if s.rest>0 then put(h.bonus,L.rested.." "..pct(s.rest,s.cap)) end
     put(h.mobs,number(s.kills))
-    put(h.eta,duration(eta))
-    -- Preserve current progress first on narrow bars, then kills and ETA.
-    local room=s.width-16-length(h.progress)
-    local killWidth=length(h.mobs)+size*1.5+6
-    local etaWidth=length(h.eta)+size*1.28+14
-    if eta and room>=etaWidth+killWidth then
-        h.eta:Show() h.clock:Show()
-        if not h.withEta then point(h.mobs,"RIGHT",h.clock,"LEFT",-10,0) end
-        h.withEta=true
-        room=room-etaWidth
+    put(h.eta,eta and eta>=60 and fmt("%.1fh",eta/60) or duration(eta))
+
+    -- Center the estimates in the final two divisions when they fit.
+    -- Pack longer values from the right, keeping a real ETA ahead of kills.
+    local cell=s.width/10
+    local room=s.width-6-length(h.progress)-6
+    local time=length(h.eta)+h.clockWidth+2.5
+    local kills=length(h.mobs)+h.skullWidth+3
+    local timeInset,killInset
+    if math.max(time,kills)+7<=cell and room>=cell*2 then
+        timeInset=(cell-time)/2+1
+        killInset=cell+(cell-kills)/2
+        room=room-cell*2
     else
-        h.eta:Hide() h.clock:Hide()
-        if moved or h.withEta then point(h.mobs,"RIGHT",s.bar,edge.."RIGHT",-3,y) end
-        h.withEta=false
+        local inset=6
+        if room>=inset+time and (eta or room>=inset+time+8+kills) then
+            timeInset=inset
+            inset=inset+time+8
+        end
+        if room>=inset+kills then
+            killInset=inset
+            inset=inset+kills
+        end
+        room=room-inset
     end
-    if room>=killWidth then
-        h.mobs:Show() h.skull:Show()
-        room=room-killWidth
-    else
-        h.mobs:Hide() h.skull:Hide()
-        room=0
-    end
-    if s.rest>0 and room>=length(h.bonus)+10 then h.bonus:Show() else h.bonus:Hide() end
+    estimate(s.bar,h.eta,h.clock,timeInset)
+    estimate(s.bar,h.mobs,h.skull,killInset)
+    if s.rest>0 and room>=11+length(h.bonus) then h.bonus:Show() else h.bonus:Hide() end
 end
 
 -- Keep the same information in both views. The task block adds three rows.
-local WIDTH, COMPACT, EXPANDED = 364, 264, 342
+local WIDTH, COMPACT, EXPANDED = 364, 239, 317
 local PAD, RIGHT, VALUE = 16, WIDTH-16, WIDTH-78
 local gold,blue,green,muted=T.pale,T.blue,T.green,T.hint
 local function label(p,x,y,size,color,text,width,right)
@@ -245,20 +271,22 @@ local function clamp(x,lo,hi)
     return math.max(lo,math.min(x,hi))
 end
 
--- Geometry is in UIParent units, measured from the upper left. Include the
--- text strip even while hidden: a gain must not move a pinned panel.
-local function anchor(s,height,by,unit,title,sh)
+-- The caption stays inside the bar. Its visibility cannot move a pinned panel.
+local function anchor(s,height)
     local p,bar=s.panel,s.bar
     if p.moving then return end
+    local sh=UIParent:GetHeight() or 768
+    local top=bar:GetTop()
+    local unit=1/DFUI:UIParentToFrameScale(bar)
+    local by=sh-(top or (25+s.height))*unit
     local sw=UIParent:GetWidth() or 1024
     local bw,bh=s.width*unit,s.height*unit
     local left=bar:GetLeft()
     local bx=left and left*unit or (sw-bw)/2
     local margin=8
-    local gapX,gapY=10+10*unit,10+3*unit
+    local gapX,gapY=10+10*unit,10+12*unit
     local l,r=bx-gapX,bx+bw+gapX
     local t,b=by-gapY,by+bh+gapY
-    if title>0 then t=t-title else b=b-title end
 
     local above,below=t-margin,sh-margin-b
     local west,east=l-margin,sw-margin-r
@@ -331,9 +359,6 @@ local function createPanel(s)
     p.rate=entry(stats,17,L.rate)
     p.earned=entry(stats,39,L.earned)
     p.duration=entry(stats,61,L.duration)
-    rule(stats,77)
-    p.pin=label(stats,0,0,12,muted,nil,WIDTH-2*PAD)
-    point(p.pin,"CENTER",stats,"TOP",0,-92)
     p:SetScript("OnMouseDown",function()
         p.dragged=nil
         if arg1=="RightButton" then s.click() end
@@ -356,7 +381,7 @@ local function createPanel(s)
             local unit=1/DFUI:UIParentToFrameScale(p)
             p.dragX,p.dragY=x*unit,UIParent:GetHeight()-y*unit
         end
-        if p:IsShown() then anchor(s,p.expanded and EXPANDED or COMPACT,verticalBounds(s)) end
+        if p:IsShown() then anchor(s,p.expanded and EXPANDED or COMPACT) end
     end
     p:SetScript("OnDragStop",finish)
     p:SetScript("OnHide",function()
@@ -398,7 +423,6 @@ local function detail(s)
     end
     if expanded then preview(s,p.quests or tasks(p)) end
     p:EnableMouse(s.pinned and not s.fighting or false)
-    put(p.pin,(s.pinned and L.unpin.."   ·   "..L.drag or L.pin).."   ·   "..L.settings)
     -- Gains change progress immediately. The cap, reserve and per-kill
     -- breakdown can stay unchanged for hundreds of gains.
     if p.cap~=s.cap or p.rest~=s.rest then
@@ -431,22 +455,15 @@ end
 
 function XP.Draw(s, clockOnly)
     if not s.visible or not s.start then return end
-    local elapsed,rate,eta=XP.Clock(s)
     local shown=s.caption:IsShown()
     if not shown and not s.open then return end
-    local by,unit,title,sh=verticalBounds(s)
-    if shown then
-        local below=title<0
-        if not clockOnly or eta~=s.lastEta or below~=s.below then
-            header(s,eta,below)
-            s.below=below
-        end
-    end
+    local elapsed,rate,eta=XP.Clock(s)
+    if shown and (not clockOnly or eta~=s.lastEta) then header(s,eta) end
     s.lastEta=eta
     if s.open then
         local p=s.panel or createPanel(s)
         if not clockOnly then detail(s) end
-        anchor(s,p.expanded and EXPANDED or COMPACT,by,unit,title,sh)
+        anchor(s,p.expanded and EXPANDED or COMPACT)
         put(p.eta,duration(eta))
         put(p.rate,rate>0 and number(rate).." / "..L.hour or "—")
         put(p.duration,elapsed<60 and fmt(L.seconds,math.floor(elapsed)) or duration(math.floor(elapsed/60)))

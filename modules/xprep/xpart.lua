@@ -3,17 +3,18 @@
 local base = DFUI:GetInfoOrCons("tex").."xprep\\"
 local hud, detail = base.."xp-hud.tga", base.."xp-detail.tga"
 DFUI.XPArt = {
-    [39223] = {hud, 1/512, 511/512, 1/256, 27/256}, -- ui-hud-experiencebar-background-c60-2x
-    [39226] = {hud, 1/512, 511/512, 29/256, 55/256}, -- ui-hud-experiencebar-fill-experience-c60-2x
-    [39235] = {hud, 1/512, 511/512, 57/256, 83/256}, -- ui-hud-experiencebar-fill-rested-c60-2x
-    [39231] = {hud, 1/512, 511/512, 85/256, 111/256}, -- ui-hud-experiencebar-fill-reputation-faction-green-c60-2x
-    [39228] = {hud, 1/512, 511/512, 113/256, 139/256}, -- ui-hud-experiencebar-fill-prediction-c60-2x
-    [39236] = {hud, 1/512, 511/512, 141/256, 167/256}, -- ui-hud-experiencebar-frame-c60-2x
-    [39631] = {hud, 1/512, 511/512, 169/256, 188/256}, -- bank-divider-c60-2x
-    [37849] = {hud, 1/512, 60/512, 190/256, 254/256}, -- clock-up-c60
-    [39469] = {hud, 62/512, 114/512, 190/256, 242/256}, -- ui-hud-nameplates-levelindicator-skull-c60-2x
-    [39224] = {hud, 116/512, 124/512, 190/256, 204/256}, -- ui-hud-experiencebar-divider-c60-2x
-    [39238] = {hud, 126/512, 150/512, 190/256, 218/256}, -- ui-hud-experiencebar-frame-pip-mouseover-c60-2x
+    -- Dragonflight 10.1.0.50000, UIExperienceBar.blp (4613345), native 1x.
+    [17112] = {hud, 1/1024, 564/1024, 1/256, 10/256}, -- ui-hud-experiencebar-background
+    [17145] = {hud, 1/1024, 564/1024, 12/256, 21/256}, -- ui-hud-experiencebar-fill-experience
+    [17148] = {hud, 1/1024, 564/1024, 23/256, 32/256}, -- ui-hud-experiencebar-fill-rested
+    [17149] = {hud, 1/1024, 564/1024, 34/256, 43/256}, -- ui-hud-experiencebar-fill-reputation-faction-green
+    [17117] = {hud, 1/1024, 572/1024, 45/256, 62/256}, -- ui-hud-experiencebar-frame
+    -- Gain flares 5014232 / 5014178, frame zero. 4x7 cells, 1px gutters.
+    [20884] = {hud, 1/1024, 115/1024, 73/256, 93/256}, -- UI-HUD-ExperienceBar-Flare-XP-2x-Flipbook
+    [20879] = {hud, 465/1024, 579/1024, 73/256, 93/256}, -- UI-HUD-ExperienceBar-Flare-Rested-2x-Flipbook
+    -- C60 clock and nameplate skull.
+    [37849] = {hud, 575/1024, 634/1024, 1/256, 65/256}, -- clock-up-c60
+    [39469] = {hud, 636/1024, 688/1024, 1/256, 53/256}, -- ui-hud-nameplates-levelindicator-skull-c60-2x
     [23534] = {detail, 1/512, 269/512, 1/512, 189/512}, -- dragonflight-landingpage-background
     [16934] = {detail, 271/512, 459/512, 1/512, 189/512}, -- ui-frame-dragonflight-backgroundtile
     [27210] = {detail, 1/512, 313/512, 191/512, 364/512}, -- chromietime-portrait-small-dragonflight

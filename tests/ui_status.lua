@@ -269,9 +269,11 @@ function CreateFrame(kind,name,parent)
     function f:SetPoint(...) self.point=arg end
     function f:SetTexCoord(...) self.uv=arg end
     function f:SetTexture(v) self.path=v end
+    function f:SetBlendMode(v) self.blend=v end
     function f:SetStatusBarTexture(v) self.fill=v end
     function f:CreateTexture(_,layer)
         local t=CreateFrame()
+        t.layer=layer
         if layer=="OVERLAY" then
             self.edges=self.edges or {}
             table.insert(self.edges,t)
@@ -305,12 +307,13 @@ for _,key in ipairs({"xp","rep"}) do
             assert(b.w==w and b.h==h)
             if key=="xp" then
                 local s=b.xpDisplay
-                local u=DFUI.XPArt[39236]
-                assert(table.getn(b.edges)==2 and l==s.edge and r==s.pip)
+                local u=DFUI.XPArt[17117]
+                assert(table.getn(b.edges)==1 and l==s.edge)
                 assert(l.path==u[1] and l.uv[1]==u[2] and l.uv[2]==u[3])
-                assert(r.path==DFUI.XPArt[39238][1] and table.getn(s.ticks)==19)
-                assert(s.width==w and s.height==h and math.abs(r.point[4]-.1*w)<.001)
-                assert(math.abs(s.ticks[10].point[4]-w/2)<.001 and s.ticks[1].w>=1)
+                assert(s.width==w and s.height==h and s.bg.w==w)
+                assert(math.abs(l.w*563/571-w)<.001 and math.abs(l.point[4]+l.w*2/571)<.001)
+                assert(math.abs(l.h*9/17-s.bg.h)<.001 and math.abs(s.bg.point[5]+l.h*2/17)<.001)
+                assert(s.fill.point[2]==s.bg and math.abs(s.fill.w-.1*w)<.001)
             else
                 assert(b.w==w and b.h==h and table.getn(b.edges)==2)
                 assert(l.w==r.w and l.h==r.h and l.path==DFUI.XprepArt.edge and r.path==l.path)
@@ -322,11 +325,11 @@ for _,key in ipairs({"xp","rep"}) do
         end
     end
 end
-log("PASS: 160 XP and reputation layouts including odd widths, C60 ticks, mirrored rep edges and no new layers")
+log("PASS: 160 XP and reputation layouts including odd widths, Dragonflight frame and mirrored rep edges")
 
--- 经验条分三段：填充、刚获得段、休息奖励段。条宽此时为 700。
+-- 当前经验立即入账，0.9 秒闪光叠加在末端。条宽此时为 700。
 local bar=DFUI.xpBar
-local gainSeg,restSeg=bar.segs[1],bar.segs[2]
+local gain,restSeg=bar.xpDisplay.gain,bar.xpDisplay.rested
 local function near(a,b) return math.abs(a-b)<.001 end
 local function xpEvent(e,a)
     for _,f in ipairs(made) do
@@ -342,40 +345,67 @@ local function frames()
         if fn then this,arg1=f,.1 fn() end
     end
 end
-assert(table.getn(bar.segs)==2 and table.getn(bar.edges)==2)
-assert(bar.value==100 and not gainSeg.visible)
+local function checkFrame(id,index)
+    local a=DFUI.XPArt[id]
+    local u,v=math.mod(index,4)*116/1024,math.floor(index/4)*22/256
+    assert(gain.visible and gain.path==a[1] and gain.blend=="ADD")
+    assert(gain.uv[1]==a[2]+u and gain.uv[2]==a[3]+u)
+    assert(gain.uv[3]==a[4]+v and gain.uv[4]==a[5]+v)
+end
+assert(table.getn(bar.segs)==3 and table.getn(bar.edges)==1)
+assert(gain.layer=="ARTWORK" and bar.xpDisplay.fill.layer=="BORDER")
+assert(bar.value==100 and not gain.visible)
 assert(restSeg.visible and near(restSeg.point[4],70) and near(restSeg.w,140))
 xp=150 xpEvent("UPDATE_EXHAUSTION")
+assert(not gain.visible and bar.value==150)
 xpEvent("PLAYER_XP_UPDATE")
-assert(bar.value==100,"填充停在获得之前的经验")
-assert(gainSeg.visible and near(gainSeg.point[4],70) and near(gainSeg.w,35))
+assert(bar.value==150 and near(bar.xpDisplay.fill.w,105))
 assert(restSeg.visible and near(restSeg.point[4],105) and near(restSeg.w,140))
--- 5 秒内再次获得：从第一笔之前算起，并重新计时。
-now=1003 xp=200 xpEvent("PLAYER_XP_UPDATE")
-assert(bar.value==100 and near(gainSeg.w,70) and near(restSeg.point[4],140))
-now=1006 frames()
-assert(gainSeg.visible,"第二笔之后未满 5 秒")
--- 条宽变化时两段跟着重新定位。
+assert(near(gain.point[4]+gain.w,106) and near(gain.w,gain.h*3.25))
+checkFrame(20879,0)
+local uv=gain.uv
+now=1000.01 frames()
+assert(gain.uv==uv,"同一帧不重复写贴图坐标")
+now=1000.45 frames()
+checkFrame(20879,14)
+now=1000.5 xp=200 xpEvent("PLAYER_XP_UPDATE")
+checkFrame(20879,0)
+assert(bar.value==200 and near(bar.xpDisplay.fill.w,140) and near(restSeg.point[4],140))
+-- 改宽和同值通知不能重播或延长闪光。
+now=1001 frames()
 DFUI:SetTempDB("Xprep","xpBarWidth",350)
-assert(near(gainSeg.point[4],35) and near(gainSeg.w,35) and near(restSeg.point[4],70) and near(restSeg.w,70))
+assert(near(gain.point[4]+gain.w,71) and near(restSeg.point[4],70) and near(restSeg.w,70))
 DFUI:SetTempDB("Xprep","xpBarWidth",700)
-now=1008.1 frames()
-assert(not gainSeg.visible and bar.value==200,"5 秒后刚获得段并入填充")
-assert(not DFUI.activeScripts.XpGainSegmentScript)
--- 休息经验超过本级剩余时只画到条的末端；没有休息经验时隐藏。
+xpEvent("PLAYER_XP_UPDATE")
+checkFrame(20879,15)
+now=1001.399 frames()
+checkFrame(20879,27)
+now=1001.4 frames()
+assert(not gain.visible and not DFUI.activeScripts.XpGainSegmentScript)
+assert(bar.xpDisplay.caption:IsShown() and DFUI.activeScripts.XpGainTimerScript)
+-- 休息经验超过本级剩余时只画到条的末端。没有休息经验时播放紫色闪光。
 xp=950 xpEvent("PLAYER_XP_UPDATE")
 assert(near(restSeg.point[4],665) and near(restSeg.w,35))
 now=1020 frames()
 rest=nil xpEvent("UPDATE_EXHAUSTION")
-assert(not restSeg.visible and not gainSeg.visible and bar.value==950)
--- 升级：经验上限变化，刚获得段立即清除。
+assert(not restSeg.visible and not gain.visible and bar.value==950)
+xp=960 xpEvent("PLAYER_XP_UPDATE")
+checkFrame(20884,0)
+DFUI:SetTempDB("Xprep","showXpBar",false)
+assert(not gain.visible and not DFUI.activeScripts.XpGainSegmentScript)
+DFUI:SetTempDB("Xprep","showXpBar",true)
+assert(not gain.visible)
 rest=300 xp=980 xpEvent("PLAYER_XP_UPDATE")
-assert(gainSeg.visible)
+assert(gain.visible)
 xpEvent("PLAYER_LEVEL_UP",11)
-assert(not gainSeg.visible,"升级先到时应立即清除上一级的获得段")
-xp,xpMax,level=30,1200,11 xpEvent("PLAYER_XP_UPDATE")
-assert(not gainSeg.visible and bar.value==30 and near(restSeg.point[4],700*30/1200) and near(restSeg.w,700*300/1200))
-log("PASS: XP bar gain and rested segments, stacking gains, expiry, resize, clamp and level up")
+assert(not gain.visible,"升级先到时应立即清除上一级的闪光")
+xp,xpMax,level=29,1200,11 xpEvent("PLAYER_XP_UPDATE")
+assert(not gain.visible and bar.value==29)
+xp=30 xpEvent("PLAYER_XP_UPDATE")
+assert(bar.value==30 and near(restSeg.point[4],700*30/1200) and near(restSeg.w,700*300/1200))
+assert(gain.visible and near(gain.point[4],0) and near(gain.w,18.5))
+assert(gain.uv[1]>DFUI.XPArt[20879][2] and gain.uv[2]==DFUI.XPArt[20879][3])
+log("PASS: XP 28-frame gain flares, stacking, expiry, resize, crop, hide and level up")
 
 
 -- Exercise the real event handlers and native textures, including the state
@@ -392,6 +422,24 @@ end
 local function step(dt)
     if s.driver:GetScript("OnUpdate") then invoke(s.driver,"OnUpdate",dt) end
 end
+local function advanceCaption(dt)
+    for _,f in ipairs(made) do
+        if rawget(f,"PLAYER_XP_UPDATE") and f:GetScript("OnUpdate") then invoke(f,"OnUpdate",dt) end
+    end
+end
+-- A level and new cap may arrive several seconds before the XP reset.
+advanceCaption(5)
+local earnedBefore=s.earned
+level,xpMax=12,1450
+xpEvent("PLAYER_LEVEL_UP",12)
+for i=1,5 do step(2) end
+assert(s.provisional and not s.caption:IsShown())
+xp=20 xpEvent("PLAYER_XP_UPDATE")
+assert(not s.provisional and s.earned==earnedBefore+1190)
+assert(s.caption:IsShown() and not s.panel)
+advanceCaption(5)
+assert(not s.caption:IsShown())
+made={} -- Only dispatch events to the next character's frames.
 local scans,ready,count,todo,pending,unknown=0,0,0,0,0,0
 DFUI.XPQuestTotals=function()
     assert(not s.fighting,"combat log scan")
@@ -410,28 +458,74 @@ end
 bar=DFUI.xpBar
 s=bar.xpDisplay
 assert(s.start==now and not s.panel)
-assert(DFUI.XPArt[39226][1]==DFUI:GetInfoOrCons("tex").."xprep\\xp-hud.tga")
+assert(DFUI.XPArt[17145][1]==DFUI:GetInfoOrCons("tex").."xprep\\xp-hud.tga")
 assert(DFUI.XPArt[18095][1]==DFUI:GetInfoOrCons("tex").."xprep\\xp-detail.tga")
 DFUI:SetTempDB("Xprep","xpBarWidth",552)
 DFUI:SetTempDB("Xprep","xpBarHeight",18)
 DFUI:SetTempDB("Xprep","xpBarTextSize",17)
 step(.2)
 assert(scans==1 and not s.driver:GetScript("OnUpdate"))
+xpEvent("PLAYER_XP_UPDATE")
+assert(not s.caption:IsShown() and not DFUI.activeScripts.XpGainTimerScript and not s.panel)
+s.caption:Show()
+assert(s.caption.clock:IsShown() and s.caption.eta:IsShown() and s.caption.eta.text=="—")
+assert(not s.panel and not s.driver:GetScript("OnUpdate"))
+s.caption:Hide()
 now=now+9163*3600/7944
 xp=46525
 xpEvent("PLAYER_XP_UPDATE")
+assert(s.caption:IsShown() and not s.panel and DFUI.activeScripts.XpGainTimerScript)
 invoke(bar,"OnEnter")
 local p=assert(s.panel)
 assert(s.earned==9163 and s.left==20575 and s.kills==47 and s.normal==220)
-assert(p.h==264 and not p.quests and not p.expanded and p:IsShown() and not p.mouse)
+assert(p.h==239 and not p.quests and not p.expanded and p:IsShown() and not p.mouse)
 assert(p.current.text=="46,525 / 67,100" and p.current.share.text=="69.3%" and p.left.text=="20,575")
 assert(p.reserve.share.text=="138.3%" and string.find(p.rate.text,"7,944",1,true))
-assert(near(s.pip.point[4],552*46525/67100))
+assert(s.gain.visible and near(s.fill.w,552*46525/67100))
+assert(near(s.rested.point[4],s.fill.w))
+assert(s.fill.uv[2]==s.rested.uv[1] and s.fill.uv[4]==DFUI.XPArt[17145][5])
+assert(s.rested.uv[4]==DFUI.XPArt[17148][5])
+assert(s.caption.progress.text=="69.3%" and s.caption.bonus.text==DFUI.XPTracker.labels.rested.." 138.3%" and s.caption.bonus:IsShown())
+assert(s.caption.clock:IsShown() and s.caption.eta:IsShown() and s.caption.eta.text=="2.6h")
+assert(s.caption.skull:IsShown() and s.caption.mobs:IsShown() and s.caption.mobs.text=="47")
+do
+    local h=s.caption
+    assert(not rawget(p,"pin") and p.bg.h==235)
+    assert(h.progress.point[1]=="LEFT" and h.progress.point[2]==bar and h.progress.point[3]=="LEFT")
+    assert(h.progress.point[4]==6 and h.bonus.point[2]==h.progress and h.bonus.point[4]==11)
+    assert(h.eta.point[3]=="RIGHT" and h.mobs.point[3]=="RIGHT")
+    assert(h.clock.point[2]==h.eta and h.skull.point[2]==h.mobs)
+    for _,node in ipairs({h.progress,h.bonus,h.eta,h.mobs,h.skull,h.clock}) do
+        assert(node.point[5]==0,"all caption elements must stay centered vertically")
+    end
+    local _,size=h.progress:GetFont()
+    assert(size==14 and h.clock.h<=18 and h.skull.h<=18)
+    DFUI:SetTempDB("Xprep","xpBarHeight",10)
+    local _,short=h.progress:GetFont()
+    assert(short<=10 and h.clock.h<=10 and h.skull.h<=10)
+    DFUI:SetTempDB("Xprep","xpBarHeight",18)
+    local _,restored=h.progress:GetFont()
+    assert(restored==size and DFUI.tempDB.Xprep.xpBarTextSize==17)
+    local measure=h.progress.GetStringWidth
+    h.progress.GetStringWidth=function() return 130 end
+    DFUI:SetTempDB("Xprep","xpBarWidth",200)
+    assert(h.eta:IsShown() and h.clock:IsShown() and not h.mobs:IsShown() and not h.skull:IsShown())
+    h.progress.GetStringWidth=measure
+    DFUI:SetTempDB("Xprep","xpBarWidth",552)
+    assert(h.mobs:IsShown() and h.skull:IsShown() and h.bonus:IsShown())
+end
 if GetLocale()=="zhCN" then
+    assert(p.level.text=="35级 → 36级")
     assert(p.eta.text=="2小时36分" and p.duration.text=="1小时09分" and p.kills.text=="约 47 只")
 end
 invoke(bar,"OnLeave")
-assert(not p:IsShown())
+assert(not p:IsShown() and s.caption:IsShown())
+-- The gain timer continues after leaving. A duplicate event must not extend it.
+advanceCaption(4.875)
+xpEvent("PLAYER_XP_UPDATE")
+assert(s.caption:IsShown() and not p:IsShown())
+advanceCaption(.125)
+assert(not s.caption:IsShown() and not DFUI.activeScripts.XpGainTimerScript)
 invoke(bar,"OnEnter")
 invoke(bar,"OnMouseDown","LeftButton")
 invoke(bar,"OnLeave")
@@ -447,7 +541,7 @@ ready,count,pending,todo=8600,3,12400,5
 for i=1,200 do notify("QUEST_LOG_UPDATE") end
 assert(scans==1)
 step(.2)
-assert(scans==2 and p.h==342 and p.quests:IsShown())
+assert(scans==2 and p.h==317 and p.quests:IsShown())
 assert(near(s.turnin.w,552*8600/67100) and near(s.rested.point[4],552*55125/67100))
 assert(p.quests.ready.text=="+8,600" and p.quests.pending.text=="12,400")
 assert(string.find(p.quests.result.text,"82.2%",1,true) and string.find(p.quests.result.text,"28",1,true))
@@ -458,7 +552,7 @@ assert(string.find(p.quests.result.text,DFUI.XPTracker.labels.ding,1,true))
 ready,count,unknown=0,0,1 notify("QUEST_LOG_UPDATE") step(.2)
 assert(p.expanded and p.quests.result.text==DFUI.XPTracker.labels.unknown and not s.turnin.visible)
 unknown=0 notify("QUEST_LOG_UPDATE") step(.2)
-assert(not p.expanded and not p.quests:IsShown() and p.h==264 and pending>0)
+assert(not p.expanded and not p.quests:IsShown() and p.h==239 and pending>0)
 ready,count=8600,3 notify("QUEST_LOG_UPDATE") step(.2)
 assert(p.expanded and table.getn(made)==created)
 local before=scans
@@ -469,7 +563,7 @@ notify("PLAYER_REGEN_ENABLED") step(.2)
 assert(p.mouse and scans==before+1 and s.turnin.visible)
 invoke(p,"OnMouseDown","LeftButton") invoke(p,"OnMouseUp","LeftButton")
 assert(not p:IsShown() and not s.pinned)
--- Exercise the actual panel anchor and title using UIParent units. At 1366
+-- Exercise the actual panel anchor and in-bar text using UIParent units. At 1366
 -- by 768 the old clamped panel covered the middle of the XP bar.
 do
     local sw,sh,bx,by,u=1366,768,407,375,1
@@ -492,9 +586,7 @@ do
         local x,y=p.point[4]*zoom,-p.point[5]*zoom
         local right,bottom=x+p.w*zoom,y+p.h*zoom
         assert(x>=7.99 and y>=7.99 and right<=sw-7.99 and bottom<=sh-7.99)
-        local text=(1.6*17+5)*u
         local t,b=by,by+18*u
-        if by<text then b=b+text else t=t-text end
         assert(right<bx or x>bx+552*u or bottom<t or y>b,"XP tooltip overlaps its own bar or caption")
     end
     invoke(bar,"OnEnter")
@@ -504,9 +596,11 @@ do
     local xp=DFUI.XPTracker
     s.rest=0
     xp.Draw(s)
+    assert(not s.caption.bonus:IsShown())
     assert(p.coverage.text==xp.labels.none and p.reserve.text=="0")
     s.rest=100
     xp.Draw(s)
+    assert(s.caption.bonus:IsShown() and s.caption.bonus.text==xp.labels.rested.." 0.1%")
     assert(p.coverage.text==xp.labels.partial and p.reserve.text=="100")
     s.cap,s.left=s.value+100,100
     xp.Draw(s)
@@ -523,27 +617,27 @@ do
     bx,by=407,735 step(1) expect("top")
     by=4 step(1) expect("bottom")
     u,by=.75,28.175 step(1) expect("bottom")
-    assert(not s.below,"caption fits above the scaled bar")
+    local captionPoint=s.caption.progress.point
     by=22 step(1) expect("bottom")
-    assert(s.below,"caption must follow the panel threshold")
+    assert(s.caption.progress.point==captionPoint,"caption moved outside the bar")
     sw,sh,bx,by,u=760,480,104,231,1 step(1)
-    assert(zoom>0 and zoom<1) expect("bottom")
+    assert(zoom>0 and zoom<1) expect("top")
     sw,sh,bx,by=1366,768,407,375 step(1)
     assert(zoom==1) expect("right")
     invoke(bar,"OnMouseDown","LeftButton")
     invoke(p,"OnDragStart") invoke(p,"OnDragStop") expect("manual")
     ready,count=0,0 notify("QUEST_LOG_UPDATE") step(.2)
-    assert(p.h==264) expect("manual")
+    assert(p.h==239) expect("manual")
     dragX,dragY=450,300
     invoke(p,"OnDragStart") invoke(p,"OnDragStop") expect("right")
     ready,count=8600,3 notify("QUEST_LOG_UPDATE") step(.2)
-    assert(p.h==342) expect("right")
+    assert(p.h==317) expect("right")
     invoke(bar,"OnMouseDown","LeftButton") invoke(bar,"OnLeave")
     assert(not p:IsShown() and not p.placed)
     UIParent.GetWidth,UIParent.GetHeight,UIParent.GetEffectiveScale=oldWidth,oldHeight,oldScale
     bar.GetLeft,bar.GetTop,bar.GetEffectiveScale=oldLeft,oldTop,oldBarScale
     p.GetLeft,p.GetTop,p.SetScale,p.GetEffectiveScale=oldX,oldY,oldSet,oldPanelScale
-    log("PASS: four XP directions, scaled caption threshold, fallback scale, pinned drag and task resize")
+    log("PASS: four XP directions, in-bar labels at all scales, fallback scale, pinned drag and task resize")
 end
 local tab
 DFUI.gui.Base={OpenConfig=function(_,id) tab=id end}
