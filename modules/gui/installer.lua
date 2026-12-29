@@ -138,6 +138,58 @@ local function zoom(f,on)
     if on then f.box:ClearFocus() elseif f.field:IsShown() and f:IsShown() then f.box:SetFocus() end
     V:Resize(f.scene)
 end
+local function choiceButton(parent,x,y,h)
+    local b=at(T.CreateButton(parent,"",129,h,true),parent,x,y,129,h)
+    S.Navigation(b)
+    S.Inset(b,.11)
+    at(b.text,b,5,1,119,30)
+    b.text:SetJustifyH("CENTER")
+    tip(b)
+    return b
+end
+local function mark(b,on)
+    T.ButtonRole(b,"button",on)
+    if on then
+        b.marker:Show()
+        b:SetBackdropBorderColor(1,.76,.36,1)
+    else
+        b.marker:Hide()
+        b:SetBackdropBorderColor(.235,.215,.205,1)
+    end
+end
+local function buildWelcome(f)
+    local panel=at(CreateFrame("Frame",nil,f),f,25,92,401,230)
+    f.welcome=panel
+    panel.cards,panel.roles={},{}
+    for i in ipairs(K.layouts) do
+        local b=choiceButton(panel,(i-1)*136,0,126)
+        S.Divider(b,8,31)
+        b.barLabel=centered(b,"note",5,34,119,20)
+        b.bar=centered(b,"body",5,54,119,23)
+        b.buffLabel=centered(b,"note",5,78,119,20)
+        b.buff=centered(b,"body",5,98,119,23)
+        panel.cards[i]=b
+    end
+    panel.heading=label(panel,"groupTitle",4,129,393,26)
+    for i in ipairs(K.roles) do
+        panel.roles[i]=choiceButton(panel,math.mod(i-1,3)*136,158+math.floor((i-1)/3)*38,32)
+    end
+    panel.more=button(panel,272,196,129)
+end
+local function describeCard(b,key)
+    -- These two base fields survive every class, role and scene layer.
+    local data
+    if key=="expedition" and DFUI.expedition then data=DFUI.expedition.profile
+    elseif key=="compact" then data=K.compact end
+    local scale=data and data.Bars.mainBarScale or DFUI.defaults.Bars.mainBarScale[1]
+    local size=data and data.Auras.buffBarSize or DFUI.defaults.Auras.buffBarSize[1]
+    local buffLabel=L("增益图标大小",L("增益栏").." · "..L("大小"))
+    text(b.barLabel,L("主动作条"),14)
+    text(b.bar,string.format("%.0f%%",scale*100))
+    text(b.buffLabel,buffLabel,14)
+    text(b.buff,size)
+    b.tip=K:Text(key).."\n"..L("主动作条缩放").."  "..b.bar:GetText().."\n"..buffLabel.."  "..size
+end
 local function build()
     local f=CreateFrame("Frame","DFUI_PresetManager",UIParent)
     f:Hide()
@@ -286,6 +338,7 @@ local function build()
     end)
     f:SetScript("OnHide",function()
         f.box:ClearFocus()
+        f.go:SetScript("OnClick",nil) -- Release the welcome preview held by Apply.
         K.plan,K.options,K.trail,K.first=nil,nil,nil,nil
         K.step,K.libraryKey,K.initial,K.direct,K.message=nil,nil,nil,nil,nil
         f.picker:Hide() f.remove:Hide() f.blocker:Hide()
@@ -488,6 +541,11 @@ function K:Render()
         o[key]=v
         self:Render()
     end
+    local function pickLayout(key)
+        o.base=true o.scopes.layout=true
+        if not self.first then o.scopes.bars=true o.scopes.units=true end
+        pick("layout",key)
+    end
     local function toggle(key) return function() pick(key,not o[key]) end end
     local function scoped()
         o.fork=not o.fork
@@ -520,6 +578,9 @@ function K:Render()
     f.box:ClearFocus() f.input:Hide() f.field:Hide()
     bind(f.cancel,L("取消"),function() f:Hide() end)
     bind(f.back, self.trail[1] and L("返回"),function() K:Back() end)
+    local wideSkip=id=="welcome" and not self.trail[1]
+    at(f.skip,f,wideSkip and 139 or 255,607,wideSkip and 240 or 105,32)
+    f.skip.text:SetWidth(f.skip:GetWidth()-14)
     bind(f.skip,nextId and L("跳过"),function()
         self.options=clone(self.initial)
         if id=="layout" then self.options.base=false self.options.theme=nil end
@@ -529,28 +590,39 @@ function K:Render()
     bind(f.go,nextId and L("下一步"),nextId and route(nextId))
     bind(f.extra,nil) bind(f.more,nil)
     local help=L("预览不修改当前界面")
+    if id~="welcome" and f.welcome then f.welcome:Hide() end
     if id=="welcome" then
-        row(L("按职业和等级生成方案"),L("推荐配置"),route("review"))
+        if not f.welcome then buildWelcome(f) end
+        local panel=f.welcome
+        panel:Show()
+        for i,v in ipairs(self.layouts) do
+            local key=v
+            local b=panel.cards[i]
+            bind(b,self:Text(key),function() pickLayout(key) end)
+            describeCard(b,key)
+            mark(b,o.base and o.layout==key)
+        end
+        text(panel.heading,L("职责").."   ·   "..self:Text(o.class).."   /   "..self:Scene(o.scene))
+        for i,v in ipairs(self.roles) do
+            local key=v
+            local b=panel.roles[i]
+            bind(b,self:Text(key),function() pick("role",key) end)
+            mark(b,o.role==key)
+        end
+        bind(panel.more,L("更多选项"),route("role"))
+        row((o.base and self:Text(o.layout) or L("沿用当前布局")).."   /   "..self:Text(o.role),
+            L("看看会改什么",L("查看差异")),route("review"))
         row(L("逐步选择布局和功能"),L("自定义安装"),route("layout"))
         row(L("粘贴其他玩家的分享码"),L("导入已有配置"),route("import"))
-        row(L("账号档案"),e.profile)
-        row(L("当前职业"),self:Text(e.class))
-        row(L("推荐职责"),self:Text(o.role),route("role"))
-        row(L("拾取、修理、卖灰和攻击"),self.first and L("默认关闭") or L("保留原值"),route("auto"))
-        row(L("自动下马、起身、升级技能"),self.first and L("默认关闭") or L("保留原值"),route("auto"))
-        row(L("稍后可从设置首页继续"),"/dfui")
+        local auto=self.first and L("自动操作默认关闭",L("自动操作").." · "..L("关闭")) or L("自动操作").." · "..L("保留原值")
+        bind(f.extra,auto,route("auto"))
         bind(f.more,L("我的预设"),route("library"))
-        bind(f.go,L("预览推荐配置"),route("review"))
-        help=L("先预览，再确认应用")
-        bind(f.skip,L("跳过"),dismiss)
+        help=L("账号档案").."   "..e.profile.."   ·   /dfui"
+        bind(f.skip,L("跳过，保持现在的界面",L("跳过")),dismiss)
     elseif id=="layout" then
         for _,v in ipairs(self.layouts) do
             local key=v
-            row(self:Text(key),o.base and o.layout==key and L("已选择") or L("选择"),function()
-                o.base=true o.scopes.layout=true
-                if not self.first then o.scopes.bars=true o.scopes.units=true end
-                pick("layout",key)
-            end)
+            row(self:Text(key),o.base and o.layout==key and L("已选择") or L("选择"),function() pickLayout(key) end)
         end
         row(L("沿用当前布局"),not o.base and L("已选择") or L("选择"),function()
             o.scopes.layout=false pick("base",false)
@@ -637,7 +709,8 @@ function K:Render()
         row(plan.canFork and L("账号共享 · 点击切换目标") or L("档案已满 · 将影响共用此档的角色"),
             o.fork and L("另存副本") or L("更新当前档"),plan.canFork and function()
             self.step="review" self.index=1
-            table.remove(self.trail)
+            local prev=self.trail[table.getn(self.trail)]
+            if prev and prev.step=="review" then table.remove(self.trail) end
             scoped()
         end)
         row(L("完整姓名板和窗口仅当前角色"))
@@ -766,6 +839,14 @@ function K:Render()
         plan,why=self:Preview(importOptions(o,o.shareCode))
     end
     if not plan and (id=="welcome" or nextStep[id]) then plan,why=self:Preview(o) end
+    if id=="welcome" then
+        -- Confirm the very same candidate shown in the HUD. Commit rechecks it.
+        local apply
+        if plan and (plan.rows[1] or o.first) then
+            apply=function() self.plan=plan self:Go("confirm") end
+        elseif plan then help=L("与现有设置相同") end
+        bind(f.go,L("应用"),apply)
+    end
     local state=self:State()
     local a=plan and plan.after or {profile=DFUI:ProfileSnapshot(),meter=DFUI_MeterDB or {},
         plate=DFUI_PlatesCharacter and DFUI_PlatesCharacter.config or {},selection=state.selection,owners=state.owners}
@@ -836,7 +917,7 @@ function K:Render()
     for i,b in ipairs(f.routes) do
         if routes then
             local spec=rows[i]
-            at(b,f,25,(empty and 211 or 96)+(i-1)*74,401,70)
+            at(b,f,25,(empty and 211 or 328)+(i-1)*74,401,70)
             bind(b,spec.caption,spec.fn)
             text(b.text,spec.caption,19)
             text(b.detail,spec.name,14)

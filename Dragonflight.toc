@@ -252,6 +252,7 @@ modules\gui\installer_view.lua
 modules\gui\installer.lua
 data\edit_panels.lua
 data\edit_panel_locale.lua
+data\installer_locale.lua
 
 # BINDINGS
 Bindings.xml
