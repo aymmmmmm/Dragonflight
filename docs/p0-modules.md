@@ -140,3 +140,4 @@
 | 预设与设置翻译 | [data/preset_locale.lua](../data/preset_locale.lua)、[data/ui_locale.lua](../data/ui_locale.lua) |
 | 投骰字体 | [data/roll_fonts.lua](../data/roll_fonts.lua) |
 | 按键 | [Bindings.xml](../Bindings.xml) |
+| 设置组合控件 | [data/combo_locale.lua](../data/combo_locale.lua)、[data/settings_combos.lua](../data/settings_combos.lua) |

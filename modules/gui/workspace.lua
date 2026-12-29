@@ -603,9 +603,12 @@ local function mount(row,w)
         w:Show()
     end
 end
+local function inline(w)
+    return not w.narrow and w.listWidth>=478
+end
 -- Two settings that share a row: a tick box and the one choice it governs.
 function W:Pair(set)
-    if not set or table.getn(set)~=2 or self.narrow or self.listWidth<478 then return end
+    if not set or table.getn(set)~=2 or not inline(self) then return end
     local switch,choice
     for _,id in ipairs(set) do
         local r=S.entries[id]
@@ -656,6 +659,152 @@ function W:Partner(r,choice)
     b:Show()
     self:SyncPartner(row)
 end
+-- Only exact, complete groups qualify. A disabled child can be part of a
+-- format that also controls its parent, never a way around an external lock.
+local function available(spec)
+    for _,id in ipairs(spec.ids) do
+        local r=S.entries[id]
+        if r.pendingKind then S:EnsureSettingsTab(r.tab) end
+        local w=r.widget
+        if not w or w.dfExternal or S:Blocked(r) or S:Conflict(r) or W.pending[id] then return false end
+        local parent=S:Prerequisite(r)
+        if parent then
+            local internal=false
+            for _,key in ipairs(spec.ids) do if key==parent then internal=true end end
+            if not internal then return false end
+        elseif w.isDisabled then return false end
+        local value,default=S:Values(r)
+        if type(value)~=type(default) or (spec.kind=="multi" and type(value)~="boolean") then return false end
+    end
+    return true
+end
+
+local function matchOption(spec)
+    for _,item in ipairs(spec.items) do
+        local match=true
+        for id,value in pairs(spec.values[item]) do
+            if S:Values(S.entries[id])~=value then match=false break end
+        end
+        if match then return item end
+    end
+end
+
+local function comboFor(set)
+    local specs=DFUI.gui.SettingCombos
+    local spec=specs and DFUI.gui.ComboLabel and specs[set[1]]
+    if not spec or table.getn(spec.ids)~=table.getn(set) then return end
+    for i,id in ipairs(set) do if spec.ids[i]~=id then return end end
+    if not available(spec) or (spec.kind=="format" and not matchOption(spec)) then return end
+    return spec
+end
+
+local function syncCombo(row,spec)
+    local L,b=DFUI.gui.ComboLabel,row.combo.menu
+    local caption
+    if spec.kind=="multi" then
+        local names={}
+        for _,id in ipairs(spec.items) do
+            if b.isItemChecked(id) then table.insert(names,L(spec.labels[id])) end
+        end
+        local n=table.getn(names)
+        caption=n>3 and string.format(L("已选 %d 项"),n) or n==0 and L("无") or table.concat(names,", ")
+        b.selectedValue=nil
+        local off=spec.master and not S:Values(S.entries[spec.master])
+        if off then b:Disable() else b:Enable() end
+        b:SetAlpha(off and .55 or 1)
+    else
+        b.selectedValue=matchOption(spec)
+        caption=L(b.selectedValue or "自定义")
+    end
+    skin.ChoiceLabel(b,caption)
+    -- Changed() updates the lead's single-key actions even during a batch.
+    if row.action then row.action:Hide() end
+end
+
+local function chooseCombo(row,spec,item)
+    if not row:IsShown() or not row.combo:IsShown() then return end
+    if not available(spec) then return W:Refresh() end
+    local multi=spec.kind=="multi"
+    if spec.master and not S:Values(S.entries[spec.master]) then return end
+    if spec.kind=="format" and not matchOption(spec) then return W:Refresh() end
+    local values=multi and {[item]=not S:Values(S.entries[item])} or spec.values[item]
+    -- Preflight the whole option before writing anything. Automation is
+    -- single-key only and must go through the usual confirmation dialog.
+    for id,v in pairs(values) do
+        local r=S.entries[id]
+        if S:GuardChoice(r.m,r.k,v) then syncCombo(row,spec) return end
+    end
+    -- Suppress the deferred page rebuild (it would dismiss a multi menu)
+    -- and never offer undo for just the last member of a mapped option.
+    local batch=W.batch
+    W.batch=true
+    for _,id in ipairs(spec.ids) do
+        local r,v=S.entries[id],values[id]
+        if v~=nil and v~=S:Values(r) then
+            S:Write(r.m,r.k,v)
+            S:Sync(r)
+        end
+    end
+    W.batch=batch
+    S.elements:RefreshDependencies()
+    if multi then syncCombo(row,spec)
+    else
+        W.keepScroll=W.base.scrollFrame:GetVerticalScroll()
+        W:Refresh()
+    end
+end
+
+function W:Combo(row,spec,toggle)
+    local L=DFUI.gui.ComboLabel
+    local f=row.combo
+    if not f then
+        f=CreateFrame("Frame",nil,row)
+        row.combo=f
+        f:SetAllPoints(row)
+        f.button=T.CreateButton(f,"+",26,26,true,DFUI.Typography.gold)
+        f.button:SetPoint("LEFT",f,"LEFT",4,0)
+        f.button:SetScript("OnEnter",function()
+            GameTooltip:SetOwner(f.button,"ANCHOR_RIGHT")
+            GameTooltip:SetText(DFUI.L("相关设置"))
+            GameTooltip:Show()
+        end)
+        f.button:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        local b=T.CreateIndiDropDown(f,"",spec.items,222,30,function(item)
+            chooseCombo(row,spec,item)
+        end)
+        f.menu=b
+        b.choiceLabel=function(item) return L(spec.labels and spec.labels[item] or item) end
+        if spec.kind=="multi" then
+            b.isItemChecked=function(id) return (S:Values(S.entries[id])) end
+        end
+        if spec.master then
+            local w=row.input
+            local click=w:GetScript("OnClick")
+            w:SetScript("OnClick",function()
+                click()
+                if f:IsShown() then
+                    S.elements:RefreshDependencies()
+                    syncCombo(row,spec)
+                end
+            end)
+        end
+        skin.MenuArrow(b)
+    end
+    f.button:SetScript("OnClick",toggle)
+    local x=237.5
+    if spec.master then
+        if row.input.SetHitRectInsets then row.input:SetHitRectInsets(-199,0,0,0) end
+        x=x+44
+    end
+    local b=f.menu
+    b:ClearAllPoints()
+    b:SetPoint("LEFT",row,"LEFT",x,0)
+    b:SetWidth(math.min(290,row:GetWidth()-x-12))
+    style(b)
+    syncCombo(row,spec)
+    f:Show()
+    return f
+end
 -- Curated rows of one page for the common-options view. `rest` collects what
 -- stays folded. `section` names another page whose rows are shown here.
 function W:CommonRows(o,page,y,rest,out,section)
@@ -692,27 +841,31 @@ function W:CommonRows(o,page,y,rest,out,section)
                     elseif count==0 then y=self:Heading(g,y) end
                     if r.pendingKind then S:EnsureSettingsTab(r.tab) end
                     local n=set and table.getn(set)-1 or 0
-                    -- A switch and its one choice share a row.
                     local switch,choice=self:Pair(set)
+                    local id=o.name..":"..(shared[key] or 0)
+                    local open=self.openRows[id]
+                    local function toggle()
+                        W.openRows[id]=not W.openRows[id]
+                        W.keepScroll=W.base.scrollFrame:GetVerticalScroll()
+                        W:Open(page)
+                    end
+                    local combo=n>0 and not switch and not open and inline(self) and comboFor(set)
                     if switch then
                         y=self:Entry(switch,y)
                         self:Partner(switch,choice)
-                        shown,count,n=shown+1,count+1,0
                         self.pairs[switch.id]=choice.id
+                    elseif combo then
+                        y=self:Row(r,y,combo)
+                        local line=self:Combo(self.rows[key],combo,toggle)
+                        out[key]={line=line,n=n,combo=combo}
                     else
                         y=self:Entry(r,y)
-                        shown,count=shown+1,count+1
                     end
-                    if n>0 then
-                        local id=o.name..":"..shared[key]
-                        local open=self.openRows[id]
+                    shown,count=shown+1,count+1
+                    if n>0 and not switch and not combo then
                         local on=0
                         for j=2,n+1 do if S:Values(S.entries[set[j]])==true then on=on+1 end end
-                        y=self:Related(y,n,open,function()
-                            W.openRows[id]=not W.openRows[id]
-                            W.keepScroll=W.base.scrollFrame:GetVerticalScroll()
-                            W:Open(page)
-                        end,on)
+                        y=self:Related(y,n,open,toggle,on)
                         out[key]={line=self.relatedLines[self.relatedUsed],n=n,open=open}
                         if open then
                             for j=2,n+1 do
@@ -822,6 +975,7 @@ function W:Clear()
     self.relatedUsed=0
     for _,row in ipairs(self.visible) do
         release(row)
+        if row.combo then row.combo:Hide() end
         row:Hide()
     end
     self.visible={}
@@ -880,7 +1034,7 @@ function W:ChoiceSteps(row,w)
     row.stepBack:SetPoint("RIGHT",w,"LEFT",-4,0)
     row.stepForward:SetPoint("LEFT",w,"RIGHT",4,0)
 end
-function W:Row(r,y)
+function W:Row(r,y,combo)
     local full=r.m=="full"
     local row=self.rows[r.id]
     if not row then
@@ -904,8 +1058,10 @@ function W:Row(r,y)
     if full then
         row:Sync(self.draft and self.draft.config or P.active.config)
     else
-        row.label:SetText(S:Title(r))
-        if r.widget then
+        row.label:SetText(combo and DFUI.gui.ComboLabel(combo.title) or S:Title(r))
+        if combo and not combo.master then
+            if row.input then row.input:Hide() row.input=nil end
+        elseif r.widget then
             if self.v2 and plateToggles[r.id] then plateToggle(row,r)
             elseif not self.v2 or not localControl(row,r) then mount(row,r.widget) end
         end
@@ -926,7 +1082,7 @@ function W:Row(r,y)
         hint=DFUI.L(g.object.name).." / "..DFUI.L(g.name)..(hint~="" and "  ·  "..hint or "")
     end
     if self.v2 and full and P.active.repaired[r.field] then hint="存档值无效，应用改动后修复" end
-    hint=DFUI.L(hint)
+    hint=combo and "" or DFUI.L(hint)
     row.hint:SetTextColor(unpack(conflict or self.pending[r.id] and DFUI.Typography.orange or muted))
     if full then row.label:SetText(row.fullLabel) else font(row.label,DFUI.Typography.style.body.size) end
     font(row.hint,12)
@@ -959,7 +1115,7 @@ function W:Row(r,y)
     local height=math.max(row.label:GetHeight() or 0,size+4)
     local note=hint~="" and math.max(row.hint:GetHeight() or 0,hintSize+3) or 0
     local more=long and 29 or 0
-    local controls=W:Prerequisite(r) and 70 or self.v2 and 26 or 44
+    local controls=combo and 32 or W:Prerequisite(r) and 70 or self.v2 and 26 or 44
     local h=math.max(stacked and 0 or controls,height+note+more+(self.v2 and 6 or 16))
     local top=(h-height-note-more)/2
     local inset=self.v2 and 37 or stacked and 10 or 18
@@ -1062,8 +1218,14 @@ function W:Row(r,y)
         row.openMeter:SetPoint("RIGHT",row,"RIGHT",-92,shift)
         if row.input and row.input.SetHitRectInsets then row.input:SetHitRectInsets(-x+(self.v2 and 38 or 4),-25,-2,-2) end
     end
-    self:Actions(row,r)
-    if self.v2 then self:Decorate(row,r,x,shift) end
+    if combo then
+        if row.star then row.star:Hide() end
+        if row.alsoReset then row.alsoReset:Hide() end
+        row.label:SetTextColor(DFUI.Typography.Color("body"))
+    else
+        self:Actions(row,r)
+        if self.v2 then self:Decorate(row,r,x,shift) row.star:Show() end
+    end
     return self:Place(row,y,h)+(self.v2 and 9 or 0)
 end
 function W:Home()

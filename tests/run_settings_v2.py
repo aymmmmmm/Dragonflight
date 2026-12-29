@@ -62,6 +62,7 @@ def main():
             cases.extend((test, 'zhCN', '1.0', 'orbs') for test in
                          ('ui_settings', 'ui_edit_modes', 'ui_roster', 'ui_interaction', 'native', 'ui_tiers', 'ui_delivery'))
 
+            cases.extend(('ui_combos', lang, '1.0', 'orbs') for lang in LANGS)
             cases.append(('ui_layout','zhCN'))
             # Other feature suites may be present in the integrated workspace.
             for name in ('raid_indicators', 'ui_recipetracker'):

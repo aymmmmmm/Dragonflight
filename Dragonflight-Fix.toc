@@ -228,6 +228,8 @@ modules\gui\page_samples.lua
 modules\gui\preview.lua
 data\settings_groups.lua
 data\settings_tiers.lua
+data\combo_locale.lua
+data\settings_combos.lua
 modules\gui\workspace.lua
 modules\gui\gridmigration.lua
 modules\gui\workspace_actions.lua

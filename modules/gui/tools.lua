@@ -420,8 +420,19 @@ local function attachChoices(btn, items, choose)
     end
     local entries, offset, visible = {}, 0, 0
     local count = table.getn(items)
+    local function mark(entry,selected)
+        DFUI.tools.ButtonRole(entry,"option",selected)
+        if entry.dfMenuCheck then
+            if selected then entry.dfMenuCheck:Show() else entry.dfMenuCheck:Hide() end
+        end
+    end
     -- Step buttons and popup entries share one commit path.
     local function selectItem(value)
+        if btn.isItemChecked then
+            choose(value)
+            for _,entry in ipairs(entries) do mark(entry,btn.isItemChecked(entry.itemText)) end
+            return
+        end
         DFUI.tools.CloseDropDown()
         btn.text:SetText(value)
         choose(value)
@@ -530,10 +541,8 @@ local function attachChoices(btn, items, choose)
                     DFUI.gui.Workspace:Font(entry.text,13)
                 end
                 local selected=items[i]==(btn.selectedValue or btn.text:GetText())
-                DFUI.tools.ButtonRole(entry,"option",selected)
-                if entry.dfMenuCheck then
-                    if selected then entry.dfMenuCheck:Show() else entry.dfMenuCheck:Hide() end
-                end
+                if btn.isItemChecked then selected=btn.isItemChecked(items[i]) end
+                mark(entry,selected)
                 listWidth = math.max(listWidth, (entry.text:GetStringWidth() or 0) + (entry.dfMenuCheck and 52 or 24))
             end
             popup:SetWidth(listWidth)
