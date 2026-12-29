@@ -63,6 +63,64 @@ for _,name in ipairs(names) do
         end
     end
 end
+-- Settings sharing a row: one stays visible, the rest open beneath it and close again.
+local shared=DFUI.gui.SettingRows
+local openRows,hiddenRows,groups=0,0,0
+for _,name in ipairs(names) do
+    local obj=W.objects[name]
+    if not obj.tab and obj.groups and obj.groups[1] and name~="完整姓名板" then
+        W.expandedPage=nil
+        W:Open(name)
+        if W.basicPage and W.current==obj then
+            local leads={}
+            for lead in pairs(W.sharedRows) do table.insert(leads,lead) end
+            table.sort(leads)
+            for _,g in ipairs(obj.groups) do
+                for _,id in ipairs(g.ids) do
+                    local r=S.entries[id]
+                    local tier=tiers[id]
+                    -- A setting without a live control is listed as a plain line.
+                    if r and not r.field and r.widget and (tier=="main" or tier=="keep") then
+                        local row=W.rows[id]
+                        local visible=row and row:IsShown()
+                        if visible then openRows=openRows+1 else
+                            hiddenRows=hiddenRows+1
+                            assert(shared[id],name.." hides "..id.." without a shared row")
+                        end
+                    end
+                end
+            end
+            for _,lead in ipairs(leads) do
+                groups=groups+1
+                local mates={}
+                for _,g in ipairs(obj.groups) do
+                    for _,id in ipairs(g.ids) do
+                        local r=S.entries[id]
+                        if id~=lead and shared[id]==shared[lead] and r and not r.field and tiers[id]=="main" then
+                            table.insert(mates,id)
+                        end
+                    end
+                end
+                local info=W.sharedRows[lead]
+                assert(info.n==table.getn(mates) and info.n>0 and not info.open,name.." "..lead)
+                assert(W.rows[lead]:IsShown() and info.line:IsShown(),lead)
+                local live={}
+                for _,id in ipairs(mates) do
+                    if S.entries[id].widget then table.insert(live,id) end
+                    assert(not (W.rows[id] and W.rows[id]:IsShown()),id)
+                end
+                fire(info.line.button,"OnClick")
+                assert(W.basicPage and W.current==obj and W.sharedRows[lead].open,lead)
+                for _,id in ipairs(live) do assert(W.rows[id] and W.rows[id]:IsShown(),name.." cannot open "..id) end
+                fire(W.sharedRows[lead].line.button,"OnClick")
+                assert(not W.sharedRows[lead].open,lead)
+                for _,id in ipairs(live) do assert(not W.rows[id]:IsShown(),id) end
+            end
+        end
+    end
+end
+assert(groups>30 and hiddenRows>60,groups.." "..hiddenRows)
+print("PASS shared rows open and close",groups,openRows,hiddenRows)
 assert(pages>20,pages)
 print("PASS common view keeps every setting reachable",pages,rowsShown,folded)
 DFUI_CUR_PROFILE.__simple=nil

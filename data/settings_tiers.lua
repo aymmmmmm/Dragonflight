@@ -155,3 +155,65 @@ DFUI.gui.SettingTiers={}
 for tier,ids in pairs(tiers) do
     for id in string.gfind(ids,"%S+") do DFUI.gui.SettingTiers[id]=tier end
 end
+
+-- Main-tier settings that answer one question share a row: the first one on
+-- the page stays visible and the others open beneath it. Display only.
+local rows={
+    "Shield.shieldShowBar Shield.shieldShowText Shield.shieldTextFormat Shield.shieldTextShort", -- 全部头像 / 护盾吸收显示
+    "HealPredict.showFocus HealPredict.showParty HealPredict.showPlayer HealPredict.showTarget", -- 全部头像 / 治疗预读显示在哪些头像
+    "Raid.aggro Raid.combat", -- 团队 / 仇恨与战斗提示
+    "Raid.debuffs Raid.tracking", -- 团队 / 减益与八向光环
+    "Raid.dragon Raid.greenHealth", -- 团队 / 团队框架样式
+    "Raid.hideParty Raid.partyMode Raid.pets", -- 团队 / 小队使用团队框架
+    "Raid.healDisplay Raid.prediction", -- 团队 / 治疗预读
+    "Raid.buffLayout Raid.buffs", -- 团队 / 职业增益
+    "Raid.compact Raid.hidePower", -- 团队 / 资源条
+    "Auras.buffBarShowBuffs Auras.buffBarShowDebuffs Auras.buffBarShowSpiral Auras.buffBarShowWeapons", -- 增益栏 / 显示内容
+    "Auras.petBuffs Auras.petDebuffs Auras.petShowBuffTimer Auras.petShowDebuffTimer Auras.petShowSpiral", -- 宠物 / 增益与减益
+    "Mini.miniPetTextMaxShow Mini.noPetPercent", -- 宠物 / 生命值与资源值
+    "Mini.colorClass Mini.colorReaction", -- 小型框体共用 / 血条着色
+    "Auras.partyBuffs Auras.partyDebuffs Auras.partyShowBuffTimer Auras.partyShowDebuffTimer Auras.partyShowSpiral", -- 小队 / 增益与减益
+    "Mini.miniPartyTextMaxShow Mini.noPartyPercent", -- 小队 / 生命值与资源值
+    "Auras.playerBuffs Auras.playerDebuffs Auras.playerShowBuffTimer Auras.playerShowDebuffTimer Auras.playerShowSpiral", -- 玩家 / 增益与减益
+    "Player.combatGlow Player.glowAlpha Player.glowSpeed Player.restingAlpha Player.restingGlow Player.restingSpeed", -- 玩家 / 战斗与休息特效
+    "Player.noPercent Player.textMaxShow Player.textShow", -- 玩家 / 生命值与资源值
+    "Auras.targetBuffs Auras.targetDebuffs Auras.targetShowBuffTimer Auras.targetShowDebuffTimer Auras.targetShowSpiral", -- 目标 / 增益与减益
+    "Target.noPercent Target.textMaxShow Target.textShow", -- 目标 / 生命值与资源值
+    "Target.colorClass Target.colorReaction", -- 目标 / 血条着色
+    "Mini.miniTotTextMaxShow Mini.noTotPercent", -- 目标的目标 / 生命值与资源值
+    "full.dfui.attackMarker full.nameplates.barcombatstate full.nameplates.outcombatstate", -- 姓名板 / 仇恨变色
+    "full.dfui.prioritizeDebuffs full.nameplates.selfdebuff full.nameplates.showdebuffs", -- 姓名板 / 减益图标
+    "Nameplates.castbar full.nameplates.showcastbar full.nameplates.spellname", -- 姓名板 / 头顶施法条
+    "full.nameplates.showfriendly full.nameplates.showhostile", -- 姓名板 / 敌方与友方显示方式
+    "full.dfui.importantCasts full.nameplates.targetcastbar", -- 姓名板 / 施法条范围与重要法术高亮
+    "full.nameplates.hptextformat full.nameplates.showhp", -- 姓名板 / 生命值文字
+    "full.nameplates.targetglow full.nameplates.targethighlight full.nameplates.targetzoom", -- 姓名板 / 目标强调
+    "Nameplates.classColor full.nameplates.enemyclassc full.nameplates.friendclassc", -- 姓名板 / 血条用职业色
+    "Cast.showIcon Cast.showSpell Cast.showTime", -- 施法条 / 施法条显示内容
+    "Bars.altGryphoon Bars.showGryphoon", -- 动作条 / 两侧装饰
+    "Bars.macroIcons Bars.reagentCount", -- 动作条 / 宏图标与施法材料数量
+    "Bars.hotkeyShow Bars.macroShow", -- 动作条 / 按钮文字
+    "Bars.multiBarFourShow Bars.multiBarOneShow Bars.multiBarThreeShow Bars.multiBarTwoShow", -- 动作条 / 显示哪些动作条
+    "Xprep.autoTrack Xprep.hoverRep Xprep.showRepOnGain Xprep.showRepText", -- 经验与声望 / 声望条与文字
+    "Xprep.hoverXP Xprep.showXpBar Xprep.showXpOnGain Xprep.showXpText", -- 经验与声望 / 经验条与文字
+    "Orbs.showText Orbs.textFormat", -- 血球与蓝球 / 球体数值
+    "Items.itemDetails Items.professionDetails Items.stockDetails Items.vendorPrice", -- 物品提示 / 物品提示显示内容
+    "Bags.hoverShow Bags.showBags", -- 背包 / 背包按钮栏
+    "ItemCompare.alwaysCompare ItemCompare.enableItemCompare", -- 装备 / 装备对比
+    "Character.showItemLevel Character.showItemRarity", -- 装备 / 角色面板显示装等与品质
+    "Tooltip.showDistance Tooltip.showTargetTarget Tooltip.unitDetails", -- 鼠标提示 / 单位提示显示内容
+    "WorldMap.markers WorldMap.reveal", -- 世界地图 / 未探索区域
+    "Map.mapTime Map.timeFormat12h", -- 小地图 / 时钟
+    "Chat.chatTimestamps Chat.timestampFormat", -- 聊天 / 时间戳
+    "Chat.blizzardButtons Chat.showButtons", -- 聊天 / 聊天按钮
+    "Assist.autoQuestAccept Assist.autoQuestTurnin", -- 任务 / 自动接受与交还任务
+    "Assist.uiAttackBar Assist.uiCombatAlert Assist.uiMobInfo Assist.uiQuickMark", -- 战斗提示 / 战斗提示
+    "Assist.targetArrowStyle Assist.uiTargetArrow", -- 战斗提示 / 目标箭头
+    "Assist.autoRoll Assist.rollBlue Assist.rollEpic Assist.rollGray Assist.rollGreen", -- 投骰 / 自动投骰
+    "Assist.safeBreath Assist.safeElite Assist.safeHealth Assist.safeZone Ui.lowHpThreshold Ui.lowHpWarn", -- 警报 / 危险警报
+    "Errors.hideErrors Ui.hideErrorMessage", -- 错误 / 隐藏错误提示
+}
+DFUI.gui.SettingRows={}
+for i,ids in ipairs(rows) do
+    for id in string.gfind(ids,"%S+") do DFUI.gui.SettingRows[id]=i end
+end

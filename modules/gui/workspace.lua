@@ -1,6 +1,7 @@
 -- Presentation routes never own settings. Keep the original widgets and their handlers.
 local S,T,P=DFUI.gui.Settings,DFUI.tools,DFUI.Plates
-local W={sections={},names={},objects={},routes={},buttons={},rows={},visible={},positions={},last={}}
+local W={sections={},names={},objects={},routes={},buttons={},rows={},visible={},positions={},last={},
+    openRows={},relatedLines={},relatedUsed=0}
 DFUI.gui.Workspace=W
 local tabs={"概览","信息","档案","模块开关","团队","SuperWoW","动作条","背包","施法条","聊天",
     "通用界面","微型菜单","小地图","玩家","经验与声望","错误列表","辅助功能"}
@@ -654,8 +655,27 @@ local function localControl(row,r)
     w:Show()
     return true
 end
+-- A slim line under a row that opens the settings sharing that row.
+function W:Related(y,n,open,fn)
+    self.relatedUsed=self.relatedUsed+1
+    local f=self.relatedLines[self.relatedUsed]
+    if not f then
+        f=CreateFrame("Frame",nil,self.content)
+        f.button=T.CreateButton(f,"",260,20,true,DFUI.Typography.gold)
+        f.button:SetPoint("LEFT",f,"LEFT",47,2)
+        f.button.text:ClearAllPoints()
+        f.button.text:SetPoint("LEFT",f.button,"LEFT",0,0)
+        f.button.text:SetJustifyH("LEFT")
+        self.relatedLines[self.relatedUsed]=f
+    end
+    f.button.text:SetText((open and "-  " or "+  ")..DFUI.L("相关设置")..(open and "" or "  ·  "..n))
+    self:Font(f.button.text,12,250)
+    f.button:SetScript("OnClick",fn)
+    return self:Place(f,y,22)+(self.v2 and 4 or 0)
+end
 function W:Clear()
     self.sharedInfo=nil
+    self.relatedUsed=0
     for _,row in ipairs(self.visible) do
         release(row)
         row:Hide()
@@ -1115,22 +1135,53 @@ function W:Open(name,id,plan)
         end)
         -- The page opens with its curated rows. Everything else stays one click
         -- away, counted, so no setting becomes unreachable in this mode.
-        local tiers=DFUI.gui.SettingTiers
+        local tiers,shared=DFUI.gui.SettingTiers,DFUI.gui.SettingRows
         local shown=0
         local rest={edit={n=0},more={n=0},global={n=0}}
+        -- Settings that answer one question follow the first of them on this page.
+        local members={}
+        for _,g in ipairs(obj.groups) do
+            for _,key in ipairs(g.ids) do
+                local r=S.entries[key]
+                local i=shared[key]
+                if i and r and not r.field and not rest[tiers[key] or "main"] then
+                    members[i]=members[i] or {}
+                    table.insert(members[i],key)
+                end
+            end
+        end
+        self.sharedRows={}
         for _,g in ipairs(obj.groups) do
             local count=0
             for _,key in ipairs(g.ids) do
                 local r=S.entries[key]
                 local fold=rest[tiers[key] or "main"]
+                local set=members[shared[key] or 0]
                 if r and not r.field then
                     if fold then
                         fold.n=fold.n+1
                         fold.first=fold.first or key
-                    else
+                    elseif not set or set[1]==key then
                         if count==0 then y=self:Heading(g,y) end
                         y=self:Entry(r,y)
                         shown,count=shown+1,count+1
+                        local n=set and table.getn(set)-1 or 0
+                        if n>0 then
+                            local id=name..":"..shared[key]
+                            local open=self.openRows[id]
+                            y=self:Related(y,n,open,function()
+                                W.openRows[id]=not W.openRows[id]
+                                W.keepScroll=W.base.scrollFrame:GetVerticalScroll()
+                                W:Open(name)
+                            end)
+                            self.sharedRows[key]={line=self.relatedLines[self.relatedUsed],n=n,open=open}
+                            if open then
+                                for j=2,n+1 do
+                                    y=self:Entry(S.entries[set[j]],y)
+                                    shown=shown+1
+                                end
+                            end
+                        end
                     end
                 end
             end
@@ -1148,7 +1199,9 @@ function W:Open(name,id,plan)
                 self.restLines[spec[1]]={row=self.lines[table.getn(self.visible)],n=fold.n,first=first}
             end
         end
-        return self:EndList(y)
+        local scroll=self.keepScroll
+        self.keepScroll=nil
+        return self:EndList(y,scroll)
     end
     if self.expandedPage==name and DFUI_CUR_PROFILE.__simple then
         y=self:Line(y,DFUI.Presets.L("全部选项"),DFUI.Presets.L("收起高级"),function() W.expandedPage=nil W:Open(name) end)
