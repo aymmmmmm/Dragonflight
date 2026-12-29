@@ -176,6 +176,55 @@ for _,name in ipairs(names) do
         end
     end
 end
+-- A tick box and the one choice it governs share a row.
+do
+    local found=0
+    for _,name in ipairs(names) do
+        local obj=W.objects[name]
+        if not obj.tab and obj.groups and obj.groups[1] and name~="完整姓名板" then
+            W.expandedPage=nil
+            W:Open(name)
+            if W.basicPage and W.current==obj then
+                local list={}
+                for lead,mate in pairs(W.pairs) do list[lead]=mate end
+                for lead,mate in pairs(list) do
+                    found=found+1
+                    local row=W.rows[lead]
+                    local b=row.partner
+                    assert(row:IsShown() and b and b:IsShown() and row.paired==mate,lead)
+                    assert(not W.sharedRows[lead] and not (W.rows[mate] and W.rows[mate]:IsShown()),lead)
+                    local r,choice=S.entries[lead],S.entries[mate]
+                    assert(type(S:Values(r))=="boolean" and b.selectedValue==S:Values(choice),lead)
+                    -- The choice follows its switch.
+                    local was=S:Values(r)
+                    if not row.input.isDisabled then
+                        row.input:SetChecked(not was)
+                        fire(row.input,"OnClick")
+                        if W.modal:IsShown() then W.modal:Hide() else
+                            assert(S:Values(r)==not was,lead)
+                            assert((b.dfChoiceDisabled==true)==(was or choice.widget.isDisabled==true),lead.." choice state")
+                            row.input:SetChecked(was)
+                            fire(row.input,"OnClick")
+                            assert(S:Values(r)==was,lead)
+                        end
+                    end
+                    -- Picking another value on the shared row stores it.
+                    local items=b.dfItems
+                    local before=S:Values(choice)
+                    if S:Values(r) and not b.dfChoiceDisabled and items and items[2] then
+                        b:StepChoice(1)
+                        if W.modal:IsShown() then W.modal:Hide() else
+                            assert(S:Values(choice)~=before,lead.." choice not stored")
+                            S:Write(choice.m,choice.k,before)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    assert(found>=4,found)
+    print("PASS paired rows",found)
+end
 assert(groups>30 and hiddenRows>60,groups.." "..hiddenRows)
 print("PASS shared rows open and close",groups,openRows,hiddenRows)
 assert(pages>20,pages)

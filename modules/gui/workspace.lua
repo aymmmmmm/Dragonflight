@@ -603,6 +603,59 @@ local function mount(row,w)
         w:Show()
     end
 end
+-- Two settings that share a row: a tick box and the one choice it governs.
+function W:Pair(set)
+    if not set or table.getn(set)~=2 or self.narrow or self.listWidth<478 then return end
+    local switch,choice
+    for _,id in ipairs(set) do
+        local r=S.entries[id]
+        local entry=S.elements and S.elements.controls[id]
+        if r.pendingKind then S:EnsureSettingsTab(r.tab) entry=S.elements and S.elements.controls[id] end
+        local kind=entry and entry.widget==r.widget and entry.data.elementType
+        if not r.widget then return end
+        if kind=="checkbox" then switch=r elseif kind=="dropdown" then choice=r end
+    end
+    if switch and choice then return switch,choice end
+end
+function W:SyncPartner(row)
+    local b,r,choice=row.partner,S.entries[row.id],S.entries[row.paired or ""]
+    if not b or not choice then return end
+    b:RefreshChoice((S:Values(choice)))
+    local off=not S:Values(r) or choice.widget.isDisabled or choice.widget.dfExternal
+    if off then b:Disable() else b:Enable() end
+    b:SetAlpha(off and .55 or 1)
+end
+function W:Partner(r,choice)
+    local row=self.rows[r.id]
+    if not row or row.stacked or not row.input then return end
+    local b=row.partners and row.partners[choice.id]
+    if not b then
+        local spec=S.elements.controls[choice.id].data.elementTypeMeta
+        b=T.CreateDropDown(row,nil,choice.m,choice.k,spec.items,false,30,180)
+        S:BindSettingTip(b,choice)
+        row.partners=row.partners or {}
+        row.partners[choice.id]=b
+        -- The tick box greys its choice as soon as it changes.
+        local w=row.input
+        if not w.dfPairHook then
+            local click=w:GetScript("OnClick")
+            w.dfPairHook=true
+            w:SetScript("OnClick",function()
+                click()
+                W:SyncPartner(row)
+            end)
+        end
+    end
+    row.partner,row.paired=b,choice.id
+    b:ClearAllPoints()
+    b:SetPoint("LEFT",row.input,"RIGHT",14,0)
+    b:SetWidth(math.min(190,self.listWidth-282-56)) b:SetHeight(30)
+    style(b)
+    -- Keep the tick box from answering clicks meant for the choice beside it.
+    if row.input.SetHitRectInsets then row.input:SetHitRectInsets(-199,0,0,0) end
+    b:Show()
+    self:SyncPartner(row)
+end
 -- Curated rows of one page for the common-options view. `rest` collects what
 -- stays folded. `section` names another page whose rows are shown here.
 function W:CommonRows(o,page,y,rest,out,section)
@@ -638,17 +691,28 @@ function W:CommonRows(o,page,y,rest,out,section)
                         if shown==0 then y=self:Line(y,self:TabLabel(section),"打开",function() W:Open(section) end) end
                     elseif count==0 then y=self:Heading(g,y) end
                     if r.pendingKind then S:EnsureSettingsTab(r.tab) end
-                    y=self:Entry(r,y)
-                    shown,count=shown+1,count+1
                     local n=set and table.getn(set)-1 or 0
+                    -- A switch and its one choice share a row.
+                    local switch,choice=self:Pair(set)
+                    if switch then
+                        y=self:Entry(switch,y)
+                        self:Partner(switch,choice)
+                        shown,count,n=shown+1,count+1,0
+                        self.pairs[switch.id]=choice.id
+                    else
+                        y=self:Entry(r,y)
+                        shown,count=shown+1,count+1
+                    end
                     if n>0 then
                         local id=o.name..":"..shared[key]
                         local open=self.openRows[id]
+                        local on=0
+                        for j=2,n+1 do if S:Values(S.entries[set[j]])==true then on=on+1 end end
                         y=self:Related(y,n,open,function()
                             W.openRows[id]=not W.openRows[id]
                             W.keepScroll=W.base.scrollFrame:GetVerticalScroll()
                             W:Open(page)
-                        end)
+                        end,on)
                         out[key]={line=self.relatedLines[self.relatedUsed],n=n,open=open}
                         if open then
                             for j=2,n+1 do
@@ -735,7 +799,7 @@ function W:PageFrame(name)
     return getglobal(id)
 end
 -- A slim line under a row that opens the settings sharing that row.
-function W:Related(y,n,open,fn)
+function W:Related(y,n,open,fn,on)
     self.relatedUsed=self.relatedUsed+1
     local f=self.relatedLines[self.relatedUsed]
     if not f then
@@ -747,7 +811,8 @@ function W:Related(y,n,open,fn)
         f.button.text:SetJustifyH("LEFT")
         self.relatedLines[self.relatedUsed]=f
     end
-    f.button.text:SetText((open and "-  " or "+  ")..DFUI.L("相关设置")..(open and "" or "  ·  "..n))
+    -- Folded, the line says how many of its settings are switched on.
+    f.button.text:SetText((open and "-  " or "+  ")..DFUI.L("相关设置")..(open and "" or "  ·  "..(on and on.." / " or "")..n))
     self:Font(f.button.text,12,250)
     f.button:SetScript("OnClick",fn)
     return self:Place(f,y,22)+(self.v2 and 4 or 0)
@@ -834,6 +899,8 @@ function W:Row(r,y)
         row.hint:SetJustifyH("LEFT")
         self.rows[r.id]=row
     end
+    if row.partner then row.partner:Hide() end
+    row.paired=nil
     if full then
         row:Sync(self.draft and self.draft.config or P.active.config)
     else
@@ -1214,6 +1281,7 @@ function W:Open(name,id,plan)
         end)
         -- The page opens with its curated rows. Everything else stays one click
         -- away, counted, so no setting becomes unreachable in this mode.
+        self.pairs={}
         local rest={edit={n=0},more={n=0},global={n=0}}
         self.sharedRows={}
         local shown
