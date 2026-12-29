@@ -462,7 +462,80 @@ assert(not s.provisional and s.earned==earnedBefore+1190)
 assert(s.caption:IsShown() and not s.panel)
 advanceCaption(5)
 assert(not s.caption:IsShown())
-made={} -- Only dispatch events to the next character's frames.
+local function newCharacter()
+    made={} -- Only dispatch events to the next character's frames.
+    start("Xprep")
+    for _,f in ipairs(made) do
+        if rawget(f,"PLAYER_ENTERING_WORLD") and not rawget(f,"QUEST_LOG_UPDATE") and f:GetScript("OnEvent") then
+            this,event=f,"PLAYER_ENTERING_WORLD"
+            f:GetScript("OnEvent")()
+        end
+    end
+    bar=DFUI.xpBar
+    s=bar.xpDisplay
+end
+
+-- The journal is closed. pfQuest publishes IDs after the native update and
+-- replaces its table on every scan, even when nothing has changed.
+do
+    local entries={
+        {"千针石林",0,header=true},{"小赫米特·奈辛瓦里",31,5762},{"流放者马特克",35,1106,done=true},
+        {"码头管理员迪兹维格",36,1111},{"地精赞助商",37,1178,done=1},{"荒芜之地",0,header=true},{"展示",42,41280}
+    }
+    local scans=0
+    function GetNumQuestLogEntries() scans=scans+1 return table.getn(entries),5 end
+    function GetQuestLogTitle(i)
+        local q=entries[i]
+        return q[1],q[2],nil,q.header,nil,q.done
+    end
+    function GetNumQuestLeaderBoards(i) return i==7 and 1 or 0 end
+    pfQuest={questlog={}}
+    function pfQuest:UpdateQuestlog()
+        local nextLog={}
+        for i,q in ipairs(entries) do
+            if q[3] then nextLog[q[3]]={qlogid=i,title=q[1]} end
+        end
+        self.questlog=nextLog
+        return true
+    end
+    level,xp,xpMax,rest=40,2724,90700,102038
+    newCharacter()
+    notify("QUEST_LOG_UPDATE") step(.2)
+    invoke(bar,"OnEnter")
+    local q=s.panel.quests
+    local unknown=DFUI.XPTracker.labels.unknown
+    assert(scans==1 and s.count+s.unknown==4 and s.todo+s.missing==1)
+    assert(q.ready.text==unknown and q.pending.text==unknown and q.result.text==unknown)
+    assert(pfQuest:UpdateQuestlog())
+    step(.2)
+    assert(scans==2 and s.count==4 and s.todo==1,"delayed IDs must refresh XP without a native event")
+    assert(q.ready.text=="+4,710" and q.pending.text=="3,200" and string.find(q.result.text,"8.2%",1,true))
+    assert(near(s.turnin.w,s.width*4710/90700))
+    entries[5][3]=1180 -- Same title, level and XP. Remember the new ID even when totals match.
+    pfQuest:UpdateQuestlog() step(.2)
+    for i=1,60 do pfQuest:UpdateQuestlog() step(1) end
+    assert(scans==3,"identical journal contents caused extra scans")
+    entries[5][3]=nil
+    pfQuest:UpdateQuestlog() step(.2)
+    assert(scans==4 and q.ready.text==unknown and q.pending.text=="3,200" and q.result.text==unknown)
+    notify("PLAYER_REGEN_DISABLED")
+    entries[5][3]=1181 -- Same name, different reward.
+    for i=1,5 do pfQuest:UpdateQuestlog() step(1) end
+    assert(scans==4 and not s.turnin.visible)
+    notify("PLAYER_REGEN_ENABLED") step(.2)
+    assert(scans==5 and q.ready.text=="+4,285")
+    DFUI:SetTempDB("Xprep","showXpBar",false)
+    entries[5][3]=1178
+    pfQuest:UpdateQuestlog() step(.2)
+    assert(scans==5 and not s.driver:GetScript("OnUpdate"))
+    DFUI:SetTempDB("Xprep","showXpBar",true)
+    notify("QUEST_LOG_UPDATE")
+    pfQuest:UpdateQuestlog()
+    step(.2)
+    assert(scans==6 and s.ready==4710)
+    pfQuest,GetNumQuestLogEntries,GetQuestLogTitle,GetNumQuestLeaderBoards=nil,nil,nil,nil
+    log("PASS: delayed pfQuest IDs, identical rewards, ambiguity, combat deferral and hidden XP bar")
+end
 local scans,ready,count,todo,pending,unknown=0,0,0,0,0,0
 DFUI.XPQuestTotals=function()
     assert(not s.fighting,"combat log scan")
@@ -471,15 +544,7 @@ DFUI.XPQuestTotals=function()
 end
 now=2000
 level,xp,xpMax,rest=35,37362,67100,92816
-start("Xprep")
-for _,f in ipairs(made) do
-    if rawget(f,"PLAYER_ENTERING_WORLD") and not rawget(f,"QUEST_LOG_UPDATE") and f:GetScript("OnEvent") then
-        this,event=f,"PLAYER_ENTERING_WORLD"
-        f:GetScript("OnEvent")()
-    end
-end
-bar=DFUI.xpBar
-s=bar.xpDisplay
+newCharacter()
 assert(s.start==now and not s.panel)
 assert(DFUI.XPArt[17145][1]==DFUI:GetInfoOrCons("tex").."xprep\\xp-hud.tga")
 assert(DFUI.XPArt[18095][1]==DFUI:GetInfoOrCons("tex").."xprep\\xp-detail.tga")

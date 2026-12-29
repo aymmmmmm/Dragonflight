@@ -26,7 +26,8 @@ function XP.Attach(setup)
 
     local function quests()
         s.dirty=nil
-        local ready,count,pending,todo,unknown,missing=DFUI.XPQuestTotals()
+        local ready,count,pending,todo,unknown,missing,lookup=DFUI.XPQuestTotals()
+        s.lookup=lookup
         if s.ready==ready and s.count==count and s.pending==pending and s.todo==todo
             and s.unknown==unknown and s.missing==missing then return end
         s.ready,s.count,s.pending,s.todo,s.unknown,s.missing=ready,count,pending,todo,unknown,missing
@@ -43,6 +44,12 @@ function XP.Attach(setup)
         if s.fighting then discardPrediction() end
         schedule()
     end
+    -- pfQuest 可在原生事件之后才补齐 ID。这里只比较索引，沿用原有的合并和脱战刷新。
+    DFUI.MapQuestCompat.BindJournal(function()
+        if s.visible and not s.dirty and s.lookup and DFUI.Tweaks:ChangedJournalIDs(s.lookup) then
+            s.invalidate()
+        end
+    end)
     tick=function()
         local dt=arg1
         if s.retry then
@@ -127,7 +134,7 @@ function XP.Attach(setup)
             s.invalidate()
         else
             driver:UnregisterAllEvents()
-            s.dirty=nil
+            s.dirty,s.lookup=nil,nil
             s.ready,s.count,s.pending,s.todo,s.unknown,s.missing=0,0,0,0,0,0
             close()
         end

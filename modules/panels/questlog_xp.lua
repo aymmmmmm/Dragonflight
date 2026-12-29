@@ -80,13 +80,14 @@ local function totals()
             else unknownPending=unknownPending+1 end
         end
     end
-    return ready,count,pending,todo,unknownReady,unknownPending
+    -- 保留本次汇总实际使用的索引，供经验条核对 pfQuest 延迟发布的 ID。
+    return ready,count,pending,todo,unknownReady,unknownPending,lookup
 end
 
 function DFUI.XPQuestTotals()
     if GetNumQuestLogEntries and GetQuestLogTitle then
-        local ok,a,b,c,d,e,f=pcall(totals)
-        if ok and a then return a,b,c,d,e,f end
+        local ok,a,b,c,d,e,f,lookup=pcall(totals)
+        if ok and a then return a,b,c,d,e,f,lookup end
     end
     return 0,0,0,0,0,0
 end
