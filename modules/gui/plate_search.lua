@@ -62,7 +62,123 @@ function S:PlateMode(key)
     if string.find(key,"npc") then return 4 end
     if string.find(key,"target") or string.find(key,"glow") or string.find(key,"enemy") then return 1 end
 end
+-- The editor selects by frame identity. A canvas in the settings preview
+-- cannot be selected, even when it is currently drawing a nameplate.
+local function plateSample()
+    local interaction=DFUI.Interaction
+    local editor=type(interaction)=="table" and interaction.editor
+    if not editor or type(editor.collect)~="function" or type(interaction.OpenAt)~="function" then return end
+    local frames,labels=editor.collect()
+    for _,frame in ipairs(frames) do
+        if labels and labels[frame]=="姓名板样例" then return frame end
+    end
+end
+
+local folds={{"edit","大小与位置"},{"more","更多选项"},{"global","单独配色与字体"}}
+local function plateGroups(work)
+    local rows,byKey,byGroup={},{},{}
+    local tiers,shared=DFUI.gui.SettingTiers,DFUI.gui.SettingRows
+    for _,field in ipairs(P.fields) do byKey[field.def.key]=field.record end
+    for _,spec in ipairs(D.commonRows) do
+        local lead=byKey[spec[1]]
+        local group={key=spec[1],title=D.commonLabels[spec[2]] or DFUI.L(spec[2]),lead=lead}
+        byGroup[shared[lead.id] or lead.id]=group
+        table.insert(rows,group)
+    end
+    for _,spec in ipairs(folds) do
+        local group={key=spec[1],title=DFUI.Presets.L(spec[2])}
+        byGroup[group.key]=group
+        table.insert(rows,group)
+    end
+    -- Preserve the order of the original controls within each fold. Basic
+    -- mode switches sharing a SettingRows ID are not character draft fields.
+    for _,section in ipairs(work.current.groups) do
+        for _,id in ipairs(section.ids) do
+            local r=S.entries[id]
+            if r and r.field then
+                local group=byGroup[tiers[id]] or byGroup[shared[id] or id] or byGroup.more
+                if r==group.lead then table.insert(group,1,r) else table.insert(group,r) end
+            end
+        end
+    end
+    return rows
+end
+
+local function plateLine(work,group,y,changed)
+    local frame=group.key=="edit" and plateSample()
+    local top=y
+    local function edit()
+        if frame and frame==plateSample() then DFUI.Interaction:OpenAt(frame) end
+    end
+    local function toggle()
+        group.open=not group.open
+        work:Refresh()
+        -- A fold can be the very last visible line. Reveal its first input
+        -- without moving the page when it already fits below the heading.
+        if group.open then
+            local first=work.rows[group[1].id]
+            local bottom=work.base.scrollFrame:GetVerticalScroll()+work.viewportHeight
+            if first and first:IsShown() and first.yTop+first:GetHeight()>bottom then
+                work.base:SyncScrollRange(top)
+            end
+        end
+    end
+    local caption=group.title.."  ·  "..table.getn(group)
+    if not group.open and changed then
+        for _,r in ipairs(group) do
+            if changed[r.field] then caption="|cff99d9ff* |r"..caption break end
+        end
+    end
+    y=work:Line(y,caption,group.open and "收起" or "展开",toggle,
+        frame and DFUI.Presets.L("编辑模式"),frame and edit)
+    if group.open then
+        for _,r in ipairs(group) do y=work:Row(r,y) end
+    end
+    return y
+end
+
+-- plate_search loads before workspace_v2. Login calls RefreshPlateButton
+-- after both files load, even if the old panel button was never built.
+local function attachCommon(work)
+    if not work or not work.ShowRows or work.plateTiersAttached then return end
+    work.plateTiersAttached=true
+    local showRows,rows=work.ShowRows
+    function work:ShowRows(name,id)
+        if not DFUI_CUR_PROFILE.__simple then rows=nil end
+        if name~="完整姓名板" or not DFUI_CUR_PROFILE.__simple or self.review then
+            return showRows(self,name,id)
+        end
+        -- A previous visit in full view may have left another tab selected.
+        -- Respect explicit jumps and subsequent tab clicks in either view.
+        if not rows then
+            rows=plateGroups(self)
+            if not id then
+                self.plateTab,self.plateScroll[1]=1,0
+                for i,tab in ipairs(self.tabs) do DFUI.gui.SettingsSkin.Tab(tab,i==1) end
+            end
+        end
+        if self.plateTab~=1 then return showRows(self,name,id) end
+        self.base.selectedTab=9
+        local changed
+        if self.draft then
+            changed={}
+            for _,delta in ipairs(self.draft.rows) do changed[delta.field]=true end
+        end
+        local y=10
+        for _,group in ipairs(rows) do
+            if group.lead and not group[2] then
+                y=self:Row(group.lead,y)
+            else
+                y=plateLine(self,group,y,changed)
+            end
+        end
+        self:EndList(y,self.plateScroll[1])
+        if id=="Nameplates.renderMode" then S:Flash(self.modeButton) end
+    end
+end
+
 function S:RefreshPlateButton()
+    if P.active then attachCommon(DFUI.gui.Workspace) end
     local button=self.plateButton
     if not button then return end
     local db=DFUI.tempDB.Nameplates
@@ -260,6 +376,12 @@ local function createRow(f,field)
         self.reset.text:SetText(ui("resetField"))
         local value=S:Values(r)
         local label=D:Label(c.settingsLanguage,d)
+        local work=S.base and S.base.workspace
+        if d.key=="friendlyNameOnly" and c.settingsLanguage==GetLocale() and work and work.v2 and work.current
+            and work.current.name=="完整姓名板" and work.plateTab==1 and DFUI_CUR_PROFILE.__simple
+            and not work.searching and not work.review then
+            label=D.commonLabels["满血友方只显示姓名"]
+        end
         local fallback=translatedFont(c.settingsLanguage)
         -- The static translation subset has parentheses but no middle dot.
         if unsupported(d) then label=label..(fallback and " (SuperWoW)" or " · SuperWoW") end

@@ -1,6 +1,24 @@
 -- Labels adapted from ShaguPlates 5.4.21 translations (MIT). SP indices
 -- match the typed catalog. UIStrings completes missing regional records.
 local P=DFUI.PlateSettings
+-- Workspace headings follow the client. The original fields retain their
+-- independently selected plate language and bundled font fallback.
+do
+    local cols={zhCN=1,enUS=2,zhTW=3,deDE=4,frFR=5,esES=6,ruRU=7,koKR=8}
+    local index=cols[GetLocale()] or 2
+    P.commonLabels={}
+    local function add(...)
+        P.commonLabels[arg[1]]=arg[index]
+    end
+    add("敌方与友方显示方式","Enemy and friendly visibility","敵方與友方顯示方式","Sichtbarkeit von Feinden und Freunden","Visibilité des ennemis et alliés","Visibilidad de enemigos y aliados","Видимость врагов и союзников","적 및 아군 표시 방식")
+    add("满血友方只显示姓名","Names only for allies at full health","滿血友方只顯示姓名","Bei voller Gesundheit nur Namen von Verbündeten","Nom seul si allié en pleine vie","Solo nombres de aliados con salud completa","Только имена союзников с полным здоровьем","생명력이 가득 찬 아군은 이름만 표시")
+    add("血条用职业色","Class colors for health bars","血條用職業色","Klassenfarben für Lebensbalken","Barres de vie aux couleurs de classe","Barras de salud con colores de clase","Цвет класса для полос здоровья","생명력 막대에 직업 색상 사용")
+    add("生命值文字","Health text","生命值文字","Lebenspunkte als Text","Texte de vie","Texto de salud","Текст здоровья","생명력 표시")
+    add("头顶施法条","Overhead cast bars","頭頂施法條","Zauberbalken über Einheiten","Barres d’incantation au-dessus des unités","Barras de lanzamiento sobre las unidades","Полосы заклинаний над головами","머리 위 시전 바")
+    add("施法条范围与重要法术高亮","Cast bar visibility and important spells","施法條範圍與重要法術高亮","Zauberbalken und wichtige Zauber hervorheben","Visibilité des incantations et sorts importants","Visibilidad de lanzamientos y hechizos destacados","Видимость заклинаний и выделение важных чар","시전 바 표시 범위와 중요 주문 강조")
+    add("减益图标","Debuff icons","減益圖示","Schwächungssymbole","Icônes des affaiblissements","Iconos de perjuicios","Значки отрицательных эффектов","약화 효과 아이콘")
+    add("仇恨变色","Threat colors","仇恨變色","Bedrohungsfarben","Couleurs de menace","Colores de amenaza","Цвета угрозы","위협 수준별 색상")
+end
 local labels={
     enUS={
         [1]="Use Blizzard Borders",

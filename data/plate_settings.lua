@@ -67,6 +67,21 @@ field(nil,4,nil,"attackMarker",false)
 P.extensions={rightAttack=true,useSharedTimers=true,plateLayout=true,importantCasts=true,
     debuffSpacing=true,prioritizeDebuffs=true,friendlyNameOnly=true,nameOnlyThrough=true,attackMarker=true}
 
+-- Presentation only. One representative per triage.csv row, in display order.
+-- SettingRows supplies the other full-mode members, SettingTiers the three folds.
+P.commonRows={
+    {"plateLayout","姓名板布局"},
+    {"showHostile","敌方与友方显示方式"},
+    {"friendlyNameOnly","满血友方只显示姓名"},
+    {"enemyClassColor","血条用职业色"},
+    {"showHP","生命值文字"},
+    {"targetGlow","目标强调"},
+    {"castbar","头顶施法条"},
+    {"castTargetOnly","施法条范围与重要法术高亮"},
+    {"showDebuffs","减益图标"},
+    {"combatBar","仇恨变色"},
+}
+
 -- New characters and explicit style adoption share these values. Preserve interaction,
 -- visibility, player offsets, zoom, fonts, lists and shared cooldown settings.
 P.dragonflight={
