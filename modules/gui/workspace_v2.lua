@@ -685,7 +685,7 @@ function W:Dashboard()
         y=self:Line(y,(DFUI_CUR_PROFILE[UnitName("player")] or "Default").."   /   "..role,
             k.L("切换预设"),open("role"),k.L("快捷绑定"),function() S:Jump({action="binding"}) end)
         y=self:Line(y,k.L("布局与功能"),k.L("安装向导"),open("welcome"),
-            DFUI_CUR_PROFILE.__simple and k.L("展开高级") or k.L("基础模式"),function()
+            DFUI_CUR_PROFILE.__simple and k.L("显示全部") or k.L("只看常用"),function()
                 DFUI_CUR_PROFILE.__simple=not DFUI_CUR_PROFILE.__simple
                 W:Refresh()
             end)

@@ -1113,20 +1113,41 @@ function W:Open(name,id,plan)
             W.expandedPage=name
             W:Open(name,obj.groups[1].ids[1])
         end)
+        -- The page opens with its curated rows. Everything else stays one click
+        -- away, counted, so no setting becomes unreachable in this mode.
+        local tiers=DFUI.gui.SettingTiers
         local shown=0
+        local rest={edit={n=0},more={n=0},global={n=0}}
         for _,g in ipairs(obj.groups) do
             local count=0
             for _,key in ipairs(g.ids) do
                 local r=S.entries[key]
-                if r and not r.field and (DFUI.Presets.common[key] or (shown<6 and count<1 and
-                    (r.kind=="checkbox" or r.kind=="slider"))) then
-                    if count==0 then y=self:Heading(g,y) end
-                    y=self:Entry(r,y)
-                    shown,count=shown+1,count+1
+                local fold=rest[tiers[key] or "main"]
+                if r and not r.field then
+                    if fold then
+                        fold.n=fold.n+1
+                        fold.first=fold.first or key
+                    else
+                        if count==0 then y=self:Heading(g,y) end
+                        y=self:Entry(r,y)
+                        shown,count=shown+1,count+1
+                    end
                 end
             end
         end
         if shown==0 then return self:Open(name,obj.groups[1].ids[1]) end
+        self.restLines={}
+        for _,spec in ipairs({{"edit","大小与位置"},{"more","更多选项"},{"global","单独配色与字体"}}) do
+            local fold=rest[spec[1]]
+            if fold.n>0 then
+                local first=fold.first
+                y=self:Line(y,DFUI.Presets.L(spec[2]).."  ·  "..fold.n,"展开",function()
+                    W.expandedPage=name
+                    W:Open(name,first)
+                end)
+                self.restLines[spec[1]]={row=self.lines[table.getn(self.visible)],n=fold.n,first=first}
+            end
+        end
         return self:EndList(y)
     end
     if self.expandedPage==name and DFUI_CUR_PROFILE.__simple then

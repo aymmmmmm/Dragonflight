@@ -226,6 +226,7 @@ modules\gui\samples.lua
 modules\gui\page_samples.lua
 modules\gui\preview.lua
 data\settings_groups.lua
+data\settings_tiers.lua
 modules\gui\workspace.lua
 modules\gui\gridmigration.lua
 modules\gui\workspace_actions.lua

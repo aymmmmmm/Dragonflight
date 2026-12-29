@@ -1,0 +1,79 @@
+-- Page tiers: every setting has one, and the common-options view never
+-- leaves a setting without a visible route.
+DFUI_TEST_V2_FIXTURE=true
+local base,W,S,A,P,frames,run,fire=dofile("tests/ui_settings_v2.lua")
+DFUI_TEST_V2_FIXTURE=nil
+local tiers=DFUI.gui.SettingTiers
+local count={main=0,edit=0,more=0,global=0,keep=0}
+local total=0
+for id,tier in pairs(tiers) do
+    assert(count[tier],id)
+    assert(W.routes[id],"tier for unknown setting "..id)
+    count[tier]=count[tier]+1
+    total=total+1
+end
+for id in pairs(W.routes) do assert(tiers[id],"setting without tier "..id) end
+assert(count.main==207 and count.edit==162 and count.more==197 and count.global==52 and count.keep==81,
+    count.main.." "..count.edit.." "..count.more.." "..count.global.." "..count.keep)
+print("PASS tiers cover every route",total)
+
+assert(DFUI.Presets.common["Target.colorClass"] and not DFUI.Presets.common["Target.classColor"])
+for id in pairs(DFUI.Presets.common) do assert(S.entries[id],"common list names a missing setting "..id) end
+
+DFUI_CUR_PROFILE.__simple=true
+local pages,rowsShown,folded=0,0,0
+local names={}
+for name in pairs(W.objects) do table.insert(names,name) end
+table.sort(names)
+for _,name in ipairs(names) do
+    local obj=W.objects[name]
+    if not obj.tab and obj.groups and obj.groups[1] and name~="完整姓名板" then
+        W.expandedPage=nil
+        W:Open(name)
+        if W.basicPage and W.current==obj then
+            pages=pages+1
+            local eligible,shown,rest=0,0,0
+            for _,g in ipairs(obj.groups) do
+                for _,id in ipairs(g.ids) do
+                    local r=S.entries[id]
+                    if r and not r.field then
+                        eligible=eligible+1
+                        local tier=tiers[id]
+                        if tier=="main" or tier=="keep" then shown=shown+1 end
+                    end
+                end
+            end
+            for tier,line in pairs(W.restLines) do
+                assert(line.row:IsShown() and line.row.button:IsShown(),name.." "..tier)
+                assert(tiers[line.first]==tier,name.." "..line.first)
+                rest=rest+line.n
+            end
+            assert(shown>0 and shown+rest==eligible,name.." "..shown.." "..rest.." "..eligible)
+            rowsShown,folded=rowsShown+shown,folded+rest
+            -- Each folded line opens the whole page at its first setting.
+            local firsts={}
+            for tier,line in pairs(W.restLines) do firsts[tier]=line.first end
+            for tier,first in pairs(firsts) do
+                W.expandedPage=nil
+                W:Open(name)
+                fire(W.restLines[tier].row.button,"OnClick")
+                assert(not W.basicPage and W.current==obj,name.." "..tier)
+                assert(W.rows[first] and W.rows[first]:IsShown(),name.." hidden "..first)
+            end
+        end
+    end
+end
+assert(pages>20,pages)
+print("PASS common view keeps every setting reachable",pages,rowsShown,folded)
+DFUI_CUR_PROFILE.__simple=nil
+W.expandedPage=nil
+
+if GetLocale()=="zhCN" then
+    for _,case in ipairs({{"怪物读条","TargetCast.showBar"},{"团队框体宽度","Raid.width"},{"只看能驱散","Raid.dispel"}}) do
+        local hit
+        for _,r in ipairs(S:Find(case[1])) do if r.id==case[2] then hit=true end end
+        assert(hit,"search "..case[1])
+    end
+    print("PASS task phrases")
+end
+print("PASS tiers")
