@@ -1932,6 +1932,7 @@ do
         local health,power=visible("生命值"),visible("怒气")
         assert(health:IsVisible() and tonumber(health.valueText.content)==3456)
         call(health,"OnEnter")
+        assert(rawget(panel,"UNIT_HEALTH") and rawget(panel,"UNIT_RAGE"),"visible resource listener")
         assert(panel.title.content=="生命值   2300 / 3456" and panel.lines[1].right.content==1156)
         shiftTooltip(panel,true)
         assert(panel:IsVisible() and panel.lines[1].right.content==2300)
@@ -1953,7 +1954,9 @@ do
         call(panel,"OnEvent","player")
         assert(panel.title.content=="生命值   1999 / 3456" and panel.tag.content=="57.84%")
         call(health,"OnLeave")
+        assert(not rawget(panel,"UNIT_HEALTH") and not rawget(panel,"UNIT_RAGE"),"hidden tooltip listener")
         call(power,"OnEnter")
+        assert(rawget(panel,"UNIT_RAGE"),"listener after tooltip reopened")
         currentPower=0
         event="UNIT_RAGE"
         call(panel,"OnEvent","player")
@@ -1970,6 +1973,7 @@ do
         function DFUI.ItemInfo:List(gear) listed=gear end
         call(level,"OnEnter")
         assert(panel:IsVisible() and listed==level.data.gear)
+        assert(not rawget(panel,"UNIT_HEALTH"),"static comparison was listening to raid health")
         call(level,"OnClick","LeftButton")
         call(level,"OnLeave")
         assert(not panel:IsVisible())
@@ -2088,6 +2092,11 @@ do
         return values,details
     end
     call(pane,"OnShow")
+    assert(rawget(pane,"UNIT_AURA"))
+    call(pane,"OnHide")
+    assert(not rawget(pane,"UNIT_AURA"))
+    call(pane,"OnShow")
+    assert(rawget(pane,"UNIT_AURA"))
     local v=update("UNIT_INVENTORY_CHANGED")
     assert(v["通用法伤"]==117 and v["治疗加成"]==117 and v["法术命中"]=="3%" and v["近战命中"]=="2%")
     assert(v["法术暴击加成"]=="1%" and not v["每5秒回蓝"])

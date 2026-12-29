@@ -45,6 +45,31 @@ end
 
 
 def plates(source):
+    def names_literal(names):
+        # Preserve the original Lua quoting. Only escaped apostrophes occur
+        # in the export. Reject delimiters and other escapes before joining.
+        for name in names:
+            if not re.fullmatch(r"'(?:[^'\\|]|\\')+'", name):
+                raise ValueError('Unsafe spell name: '+name)
+        return "'"+'|'.join(name[1:-1] for name in names)+"'"
+
+    def debuffs(match):
+        groups, levels, seen = {}, [], set()
+        for row in match[1].splitlines():
+            record = re.fullmatch(r"  \[('.*?')\]=\{(.+)\},", row)
+            if not record or record[1] in seen:
+                raise ValueError('Unexpected debuff: '+row)
+            seen.add(record[1])
+            single = re.fullmatch(r'\[0\]=(\d+(?:\.\d+)?),', record[2])
+            if single:
+                groups.setdefault(single[1], []).append(record[1])
+            else:
+                levels.append(row)
+        out = ['DFUI_Libs.debuffs={\n', '\n'.join(levels), '\n}\n']
+        for duration, names in groups.items():
+            out.append('fixed('+duration+','+names_literal(names)+')\n')
+        return ''.join(out)
+
     def spells(match):
         groups = group(match[1], re.compile(r"  \[('.*?')\]=\{t=(\d+),icon=('.*?')\},"))
         out = ['DFUI_Libs.spells={\n']
@@ -54,16 +79,21 @@ def plates(source):
         out.append('}\n')
         for (ms, icon), names in groups.items():
             if len(names) > 1:
-                out.append('batch('+ms+','+icon+',{'+','.join(names)+'})\n')
+                out.append('batch('+ms+','+icon+','+names_literal(names)+')\n')
         return ''.join(out)
     header = 'local function loadLocale()'
     result, count = re.subn(r'DFUI_Libs.spells=\{\n(.*?)\}\n', spells, source, flags=re.S)
-    if not count or result.count(header) != 1:
+    result, effects = re.subn(r'DFUI_Libs.debuffs=\{\n(.*?)\n\}\n', debuffs, result, flags=re.S)
+    if not count or effects != count or result.count(header) != 1:
         raise ValueError('Unrecognized locale layout')
     return result.replace(header, MARK+"""local function cast(ms,icon) return {t=ms,icon=icon} end
 local function batch(ms,icon,names)
     local spells=DFUI_Libs.spells
-    for i=1,table.getn(names) do spells[names[i]]=cast(ms,icon) end
+    for name in string.gfind(names,"[^|]+") do spells[name]=cast(ms,icon) end
+end
+local function fixed(duration,names)
+    local debuffs=DFUI_Libs.debuffs
+    for name in string.gfind(names,"[^|]+") do debuffs[name]={[0]=duration} end
 end
 """+header)
 

@@ -211,6 +211,45 @@ return function(sw,log,emit,tick,units,hero,select,verify)
     DFUI.Focus:SetFocusUnit("raid40")
     tick()
     verify(R.active and R:Valid(R.units.raid40),"response roster not active")
+    do
+        local token="raid12"
+        local member,cell=units[token],R.units[token]
+        local raw,optional=UnitExists,UnitGUID
+        local reads=0
+        function UnitExists(u) reads=reads+1 return raw(u) end
+        verify(R:Valid(cell) and reads==1,"repeated existence check for live occupant")
+        if sw then
+            function UnitExists(u) if u==token then return true end return raw(u) end
+            function UnitGUID(u) if u==token then return member.id end end
+            verify(R:Valid(cell),"lost fallback GUID")
+            function UnitGUID(u) return "0x000000000000FFFF" end
+            verify(not R:Valid(cell),"wrong fallback GUID accepted")
+        end
+        UnitExists,UnitGUID=raw,optional
+        local bar,old=cell.hp,member.hp
+        local tint,paint=bar.fill.SetVertexColor,bar.Update
+        local tinted,painted=0,0
+        function bar.fill:SetVertexColor(r,g,b,a)
+            tinted=tinted+1
+            return tint(self,r,g,b,a)
+        end
+        function bar:Update() painted=painted+1 return paint(self) end
+        member.hp=137
+        emit("UNIT_HEALTH",token)
+        verify(tinted==0 and painted==1 and bar.val_==137,"static raid tint or delayed paint")
+        member.maximum=2000
+        emit("UNIT_MAXHEALTH",token)
+        verify(tinted==0 and painted==2 and bar.maxPainted==2000,"unchanged HP hid max change")
+        member.dead=true
+        emit("UNIT_FLAGS",token)
+        verify(tinted>0 and bar.val_==0 and cell.status=="死亡","static tint hid death")
+        local deathTint=tinted
+        member.dead,member.hp,member.maximum=nil,old,nil
+        emit("UNIT_HEALTH",token)
+        verify(tinted>deathTint and not cell.status and bar.val_==old,"stale tint after revival")
+        bar.fill.SetVertexColor,bar.Update=tint,paint
+        tick(.016)
+    end
     local counters,undo,order={},{},{}
     local function watch(owner,name)
         local original=assert(owner[name])

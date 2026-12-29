@@ -946,6 +946,17 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         tip.hover,tip.entry=nil,nil
         tip:Hide()
     end
+    -- 只有悬停在实时资源行时才需要接收全团触发的资源事件。
+    local resourceEvents={"UNIT_HEALTH","UNIT_MANA","UNIT_RAGE","UNIT_ENERGY","UNIT_FOCUS"}
+    local watchingResources=false
+    local function watchResources(active)
+        if watchingResources==active then return end
+        for _,ev in ipairs(resourceEvents) do
+            if active then tip:RegisterEvent(ev) else tip:UnregisterEvent(ev) end
+        end
+        watchingResources=active
+    end
+    tip:SetScript("OnHide",function() watchResources(false) end)
     local function compare(d,current)
         tip.entry=d
         tip.expanded=IsShiftKeyDown() and true or false
@@ -958,15 +969,13 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         T.Apply(tipTitle,"groupTitle")
         if tipTitle:GetStringWidth()>comparisonWidth-26 then T.Apply(tipTitle,"groupTitle",nil,nil,T.dense) end
         layoutComparison(tip,lines)
+        watchResources(not not d.analysis.read)
         tip:Show()
     end
     -- 1.12 has no modifier event. Only the visible tooltip polls Shift.
     tip:SetScript("OnUpdate",function()
         if tip.entry and tip.expanded~=(IsShiftKeyDown() and true or false) then compare(tip.entry) end
     end)
-    for _,ev in ipairs({"UNIT_HEALTH","UNIT_MANA","UNIT_RAGE","UNIT_ENERGY","UNIT_FOCUS"}) do
-        tip:RegisterEvent(ev)
-    end
     tip:SetScript("OnEvent",function()
         if arg1=="player" and tip:IsVisible() and tip.entry and tip.entry.analysis.read then
             local a=tip.entry.analysis
@@ -1387,6 +1396,8 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         end
     end
     pane:SetScript("OnShow",function()
+        -- 每次打开都会重读当前光环。隐藏时不订阅每个单位的光环事件。
+        pane:RegisterEvent("UNIT_AURA")
         local changed=GetWeaponEnchantInfo and enchantChanged()
         if changed or (not preparing and not E:GearMatches()) then resetBonuses() end
         scanning=mode==STATS and not E.bonuses and not E.job and not opened
@@ -1400,6 +1411,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         selectPage(mode)
     end)
     pane:SetScript("OnHide",function()
+        pane:UnregisterEvent("UNIT_AURA")
         popouts:Hide()
         if scanning then opened,scanning=nil,nil end
         dismiss()
@@ -1432,7 +1444,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     for _,ev in ipairs({"UNIT_INVENTORY_CHANGED","UNIT_STATS","UNIT_ATTACK","UNIT_ATTACK_POWER",
         "UNIT_ATTACK_SPEED","UNIT_RANGED_ATTACK_POWER","UNIT_DAMAGE","UNIT_RANGEDDAMAGE","UNIT_RESISTANCES",
         "UNIT_LEVEL","UNIT_MAXHEALTH","UNIT_MAXMANA","UNIT_MAXRAGE","UNIT_MAXENERGY","UNIT_DISPLAYPOWER","SKILL_LINES_CHANGED",
-        "UNIT_AURA","PLAYER_AURAS_CHANGED","PLAYER_DAMAGE_DONE_MODS","PLAYER_TARGET_CHANGED","UPDATE_SHAPESHIFT_FORM",
+        "PLAYER_AURAS_CHANGED","PLAYER_DAMAGE_DONE_MODS","PLAYER_TARGET_CHANGED","UPDATE_SHAPESHIFT_FORM",
         "CHARACTER_POINTS_CHANGED","SPELLS_CHANGED","BAG_UPDATE"}) do
         pane:RegisterEvent(ev)
     end
@@ -1502,5 +1514,8 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         end
     end)
     sync()
-    if pane:IsVisible() then selectPage(mode) end
+    if pane:IsVisible() then
+        pane:RegisterEvent("UNIT_AURA")
+        selectPage(mode)
+    end
 end

@@ -221,8 +221,10 @@ end
 
 function R:Valid(b)
     if not b or self.preview or not self.active or not b.unit or self.units[b.unit]~=b then return false end
-    if not UnitExists(b.unit) or UnitName(b.unit)~=b.member then return false end
-    return not b.guid or b.guid==U:Guid(b.unit)
+    local exists,guid=UnitExists(b.unit)
+    if not exists or UnitName(b.unit)~=b.member then return false end
+    -- 绑定时已验证过 b.guid。实时返回值完全相同时无需重读，缺失时仍走备用接口。
+    return not b.guid or guid==b.guid or b.guid==U:Guid(b.unit)
 end
 
 local function clearHover(b)
@@ -411,7 +413,7 @@ local function make(parent,index)
     b:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8x8",edgeFile="Interface\\Buttons\\WHITE8x8",edgeSize=1})
     b:SetBackdropColor(.035,.04,.06,.92)
     b:SetBackdropBorderColor(.07,.08,.11,1)
-    local opts={barAnim=false,pulse=false,cutout=false}
+    local opts={barAnim=false,pulse=false,cutout=false,fixedTint=true}
     b.hp=DFUI.env.CreateStatusBar(b,62,24,opts)
     b.mp=DFUI.env.CreateStatusBar(b,62,4,opts)
     local front=CreateFrame("Frame",nil,b)
@@ -489,9 +491,7 @@ end
 local function paintCell(self,b)
     if not validForUpdate(self,b) then return end
     local u=b.unit
-    local _,class=UnitClass(u)
-    local c=DFUI:GetClassColor(class)
-    local connected,dead=UnitIsConnected(u),U.PendingDeath(R,u) or UnitIsDeadOrGhost(u)
+    local connected,dead=UnitIsConnected(u),(R.deathHP and U.PendingDeath(R,u)) or UnitIsDeadOrGhost(u)
     local flag=not connected and "离线" or dead and (UnitIsGhost and UnitIsGhost(u) and "灵魂" or "死亡")
     local statusChanged=flag~=b.status
     if statusChanged then
@@ -500,17 +500,21 @@ local function paintCell(self,b)
         self:ArrangeIndicators(b,0,0)
         self.dirty[b]=true
     end
-    local dragon=b.layout.dragon
+    local db,dragon=DFUI.tempDB.Raid,b.layout.dragon
+    local health,powerBar=b.hp,b.mp
+    local c
+    if not flag and not (dragon and db.greenHealth) then
+        local _,class=UnitClass(u)
+        c=DFUI:GetClassColor(class)
+    end
     if dragon and not flag then
-        if DFUI.tempDB.Raid.greenHealth or not c then raidColor(b.hp,0,1,0)
-        else raidColor(b.hp,c.r,c.g,c.b) end
-    elseif c and not flag then raidColor(b.hp,c.r*.79,c.g*.79,c.b*.79)
-    else raidColor(b.hp,.28,.28,.32) end
-    b.hp.max=math.max(1,UnitHealthMax(u))
+        if c then raidColor(health,c.r,c.g,c.b) else raidColor(health,0,1,0) end
+    elseif c then raidColor(health,c.r*.79,c.g*.79,c.b*.79)
+    else raidColor(health,.28,.28,.32) end
+    health.max=math.max(1,UnitHealthMax(u))
     local hp=flag and 0 or UnitHealth(u)
-    b.hp:SetValue(hp,true)
-    local db=DFUI.tempDB.Raid
-    local showPower=b.mp:IsShown()
+    health:SetValue(hp,true)
+    local showPower=powerBar:IsShown()
     local kind,mana,maximum
     if showPower or (not flag and db.lowMana>0) then
         kind=UnitPowerType(u)
@@ -521,12 +525,12 @@ local function paintCell(self,b)
     end
     if showPower then
         local power=DFUI.powerColors and DFUI.powerColors[kind]
-        if power then raidColor(b.mp,power[1],power[2],power[3]) end
-        b.mp.max=math.max(1,maximum)
-        b.mp:SetValue(mana,true)
+        if power then raidColor(powerBar,power[1],power[2],power[3]) end
+        powerBar.max=math.max(1,maximum)
+        powerBar:SetValue(mana,true)
     end
     local label=b.member
-    if not flag and hp>0 and hp*100<b.hp.max*db.deficit then label="-"..(b.hp.max-hp) end
+    if not flag and hp>0 and hp*100<health.max*db.deficit then label="-"..(health.max-hp) end
     if statusChanged or b.lastLabel~=label then
         if dragon then
             if flag then b.state:SetText(DFUI.Typography.RaidStatus(flag,b.state,b.state:GetWidth())) b.state:Show() else b.state:Hide() end
@@ -970,6 +974,16 @@ DFUI:NewMod("Raid",1,function()
             end
         end
         driver:SetScript("OnEvent",function()
+            -- 直接命中的高频通知不必遍历其他事件类型。Update 仍逐次核验身份；
+            -- 别名、整团刷新和名单范围外的单位继续走下方完整分派。
+            if (event=="UNIT_HEALTH" or event=="UNIT_AURA") and R.active and not R.preview then
+                local cell=R.units[arg1]
+                if cell then
+                    if event=="UNIT_HEALTH" then R:Update(cell)
+                    else R.dirty[cell],cell.auraCache=true,nil end
+                    return
+                end
+            end
             local life=U.PlayerLife(R,event)
             if event=="READY_CHECK" or event=="READY_CHECK_CONFIRM" or event=="READY_CHECK_FINISHED" then
                 R.readyUntil=event=="READY_CHECK_FINISHED" and GetTime()+11 or true

@@ -300,6 +300,7 @@ function CreateStatusBar(parent, width, height, animConfig)
     end
 
     local lastCutout
+    local fixedTint = animConfig.fixedTint
     function bar:SetValue(val, instant)
         -- 值变了要处理; max 变了也必须处理。调用方一律"先 bar.max = x 再 :SetValue(y)",
         -- 若只比 val, 则 reload 后的这条时序会让条永久空着:
@@ -312,6 +313,13 @@ function CreateStatusBar(parent, width, height, animConfig)
         if self.val ~= val or self.maxPainted ~= self.max
             or (instant and (animations[self] or pulses[self])) then
             self.maxPainted = self.max
+            -- 团框静态条已由 SetFillColor 负责着色。没有待中断的动画时，
+            -- 保留即时几何、预读和吸收刷新，跳过取时、重复染色和清空动画表。
+            if fixedTint and instant and not animations[self] and not pulses[self] then
+                self.val, self.val_ = val, val
+                self:Update()
+                return
+            end
             local currentTime = GetTime()
             local oldVal = self.val
             local queued

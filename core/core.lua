@@ -341,19 +341,29 @@ function DFUI:RunMods()
             if mem - baseline >= nextStep then
                 local before = mem
                 collectgarbage()
-                mem = gcinfo()
-                -- 上次全堆扫描仅回收少量内存时，将下次主动扫描间隔放宽一档。
-                nextStep = before-mem < before/32 and startupGCStepKiB*2 or startupGCStepKiB
+                local threshold
+                mem,threshold = gcinfo()
+                -- 只有连续两次回收不足 1/32 且离客户端自动回收阈值足够远，
+                -- 才允许多增长 8 MiB。保留最后的全量回收，不改客户端阈值。
+                if before-mem >= before/32 then
+                    nextStep = startupGCStepKiB
+                elseif nextStep > startupGCStepKiB and type(threshold)=="number"
+                    and threshold-mem >= startupGCStepKiB*4 then
+                    nextStep = startupGCStepKiB*3
+                else
+                    nextStep = startupGCStepKiB*2
+                end
                 baseline = mem
             elseif mem < baseline then
                 baseline = mem
+                nextStep = startupGCStepKiB
             end
             local start = GetTime()
             setfenv(func, self:GetEnv())
             local success, err = pcall(func)
             local after = gcinfo()
             -- Automatic GC can reclaim earlier modules' allocations.
-            if after < mem then baseline = after end
+            if after < mem then baseline,nextStep = after,startupGCStepKiB end
             if success then
                 self.performance[name] = {
                     time = GetTime() - start,

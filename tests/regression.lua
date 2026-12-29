@@ -59,6 +59,26 @@ do
     setfenv(run,original)
     assert(ok,err)
     assert(table.concat(trace,",")=="largeA,gc,largeB,largeC,gc,largeD,gc")
+    -- A third scan immediately before final cleanup used to walk the same
+    -- large live heap twice. Never stretch the interval near a native GC.
+    local function bounded(limit,reclaim,expected)
+        heap,trace,boot.modules=40000,{},{}
+        env.gcinfo=function() return heap,limit end
+        env.collectgarbage=function()
+            table.insert(trace,"gc")
+            heap=heap-reclaim
+        end
+        for i=1,7 do add("m"..i,i,8192) end
+        setfenv(run,env)
+        local ok,err=pcall(run,boot)
+        setfenv(run,original)
+        assert(ok,err)
+        assert(table.concat(trace,",")==expected,table.concat(trace,","))
+    end
+    bounded(150000,200,"m1,gc,m2,m3,gc,m4,m5,m6,gc,m7,gc")
+    bounded(75000,200,"m1,gc,m2,m3,gc,m4,m5,gc,m6,m7,gc")
+    bounded(nil,200,"m1,gc,m2,m3,gc,m4,m5,gc,m6,m7,gc")
+    bounded(150000,5000,"m1,gc,m2,gc,m3,gc,m4,gc,m5,gc,m6,gc,m7,gc")
     log("PASS: startup GC threshold, refreshed baseline, automatic collection, module failures and final cleanup")
 end
 local N,db=DFUI.Tweaks,DFUI.tempDB
