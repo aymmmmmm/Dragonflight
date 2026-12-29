@@ -236,7 +236,7 @@ DFUI:NewMod("Xprep", 1, function()
                         DFUI.activeScripts["XpGainSegmentScript"]=true
                     end
                     gainStart=GetTime()
-                    s.gainArt=DFUI.XPArt[s.rest>0 and 20879 or 20884]
+                    s.gainArt=s.atlas[s.rest>0 and 20879 or 20884]
                     s.gainFrame=nil
                 end
                 XP.Paint(s)

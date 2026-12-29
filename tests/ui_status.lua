@@ -239,6 +239,8 @@ log("PASS: player faction badges, FFA, confirmation, timer boundaries, flag canc
 local original=CreateFrame
 local loader
 local made={}
+local compactHUD=arg[2]=="xp-512"
+if compactHUD and arg[1]=="zhCN" then dofile("tests/xp_atlas.lua") end
 local xp,xpMax,rest,now,level=100,1000,200,1000,10
 function CreateFrame(kind,name,parent)
     local f=original(kind,name,parent)
@@ -268,7 +270,15 @@ function CreateFrame(kind,name,parent)
     function f:SetHeight(v) self.h=v end
     function f:SetPoint(...) self.point=arg end
     function f:SetTexCoord(...) self.uv=arg end
-    function f:SetTexture(v) self.path=v end
+    function f:SetTexture(v)
+        if compactHUD and v==DFUI.XPArt[17112][1] then
+            self.path=nil
+            if arg[1]=="zhCN" then return 0 end
+            return nil
+        end
+        self.path=v
+    end
+    function f:GetTexture() return self.path end
     function f:SetBlendMode(v) self.blend=v end
     function f:SetStatusBarTexture(v) self.fill=v end
     function f:CreateTexture(_,layer)
@@ -307,7 +317,7 @@ for _,key in ipairs({"xp","rep"}) do
             assert(b.w==w and b.h==h)
             if key=="xp" then
                 local s=b.xpDisplay
-                local u=DFUI.XPArt[17117]
+                local u=s.atlas[17117]
                 assert(table.getn(b.edges)==1 and l==s.edge)
                 assert(l.path==u[1] and l.uv[1]==u[2] and l.uv[2]==u[3])
                 assert(s.width==w and s.height==h and s.bg.w==w)
@@ -329,6 +339,18 @@ log("PASS: 160 XP and reputation layouts including odd widths, Dragonflight fram
 
 -- 当前经验立即入账，0.9 秒闪光叠加在末端。条宽此时为 700。
 local bar=DFUI.xpBar
+local atlas=bar.xpDisplay.atlas
+local path=DFUI:GetInfoOrCons("tex").."xprep\\"..(compactHUD and "xp-hud-512.tga" or "xp-hud.tga")
+assert((atlas~=DFUI.XPArt)==compactHUD)
+if compactHUD then
+    assert(atlas[17145][3]==504/512 and atlas[17117][3]==511/512)
+    assert(atlas[20884][2]==1/512 and atlas[20884][4]==73/512)
+    assert(atlas[20879][2]==1/512 and atlas[20879][4]==227/512)
+    assert(atlas[37849][4]==381/512 and atlas[39469][2]==62/512)
+end
+for _,key in ipairs({"bg","rested","fill","turnin","gain","edge"}) do
+    assert(bar.xpDisplay[key].path==path,key)
+end
 local gain,restSeg=bar.xpDisplay.gain,bar.xpDisplay.rested
 local function near(a,b) return math.abs(a-b)<.001 end
 local function xpEvent(e,a)
@@ -346,8 +368,9 @@ local function frames()
     end
 end
 local function checkFrame(id,index)
-    local a=DFUI.XPArt[id]
-    local u,v=math.mod(index,4)*116/1024,math.floor(index/4)*22/256
+    local a=atlas[id]
+    local u=math.mod(index,4)*116/(compactHUD and 512 or 1024)
+    local v=math.floor(index/4)*22/(compactHUD and 512 or 256)
     assert(gain.visible and gain.path==a[1] and gain.blend=="ADD")
     assert(gain.uv[1]==a[2]+u and gain.uv[2]==a[3]+u)
     assert(gain.uv[3]==a[4]+v and gain.uv[4]==a[5]+v)
@@ -404,7 +427,7 @@ assert(not gain.visible and bar.value==29)
 xp=30 xpEvent("PLAYER_XP_UPDATE")
 assert(bar.value==30 and near(restSeg.point[4],700*30/1200) and near(restSeg.w,700*300/1200))
 assert(gain.visible and near(gain.point[4],0) and near(gain.w,18.5))
-assert(gain.uv[1]>DFUI.XPArt[20879][2] and gain.uv[2]==DFUI.XPArt[20879][3])
+assert(gain.uv[1]>atlas[20879][2] and gain.uv[2]==atlas[20879][3])
 log("PASS: XP 28-frame gain flares, stacking, expiry, resize, crop, hide and level up")
 
 
@@ -483,10 +506,11 @@ assert(p.current.text=="46,525 / 67,100" and p.current.share.text=="69.3%" and p
 assert(p.reserve.share.text=="138.3%" and string.find(p.rate.text,"7,944",1,true))
 assert(s.gain.visible and near(s.fill.w,552*46525/67100))
 assert(near(s.rested.point[4],s.fill.w))
-assert(s.fill.uv[2]==s.rested.uv[1] and s.fill.uv[4]==DFUI.XPArt[17145][5])
-assert(s.rested.uv[4]==DFUI.XPArt[17148][5])
+assert(s.fill.uv[2]==s.rested.uv[1] and s.fill.uv[4]==s.atlas[17145][5])
+assert(s.rested.uv[4]==s.atlas[17148][5])
 assert(s.caption.progress.text=="69.3%" and s.caption.bonus.text==DFUI.XPTracker.labels.rested.." 138.3%" and s.caption.bonus:IsShown())
 assert(s.caption.clock:IsShown() and s.caption.eta:IsShown() and s.caption.eta.text=="2.6h")
+assert(s.caption.clock.path==path and s.caption.skull.path==path)
 assert(s.caption.skull:IsShown() and s.caption.mobs:IsShown() and s.caption.mobs.text=="47")
 do
     local h=s.caption

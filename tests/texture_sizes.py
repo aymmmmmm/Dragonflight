@@ -9,6 +9,7 @@ import sys
 
 # 超限但有后备画法的贴图，以及唯一允许出现其文件名的代码。调用处都用 DFUI.TrySetTexture 判断。
 FALLBACK = {
+    "media/tex/xprep/xp-hud.tga": "modules/xprep/xpart.lua",
     "media/tex/small/1005293.tga": "modules/panels/smallart.lua",
     "media/tex/small/1671341.tga": "modules/panels/smallart.lua",
     "media/tex/gui/settings/options-101.tga": "modules/gui/settings_skin.lua",

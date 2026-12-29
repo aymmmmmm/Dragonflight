@@ -227,6 +227,7 @@ class Run:
                 cases.append(self.lua("p0_prediction", lang, mode))
             for source in ("timer", "refused", "unsupported"):
                 cases.append(self.lua("ui_status", lang, source, marker="PvP timer"))
+            cases.append(self.lua("ui_status", lang, "xp-512", marker="XP 28-frame gain flares"))
             cases.extend(self.lua(t, lang) for t in (
                 "p0_prediction", "p0_threat", "p0_recovery", "raid_indicators", "perf_equiv",
                 "plate_combat", "ui_cast_result", "ui_meter", "ui_iteminfo", "map_pfquest",

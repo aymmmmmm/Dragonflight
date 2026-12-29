@@ -16,8 +16,7 @@ local function place(node, parent, x, y, width, height)
     return node
 end
 
-local function sprite(parent, layer, id)
-    local a = art[id]
+local function sprite(parent, layer, a)
     local tex = parent:CreateTexture(nil, layer)
     tex:SetTexture(a[1])
     tex:SetTexCoord(a[2],a[3],a[4],a[5])
@@ -33,13 +32,12 @@ end
 
 -- Keep the original atlas span under every segment, including the rounded
 -- end caps. A turn-in and rested XP must never paint over the current value.
-local function segment(tex, id, bar, w, from, to, cap)
+local function segment(tex, a, bar, w, from, to, cap)
     local x, width = w * from / cap, w * (to-from) / cap
     if width < 1 then tex:Hide() return end
     point(tex,"TOPLEFT",bar,"TOPLEFT",x,0)
     tex:SetPoint("BOTTOMLEFT",bar,"BOTTOMLEFT",x,0)
     tex:SetWidth(width)
-    local a = art[id]
     local du = (a[3]-a[2])/cap
     tex:SetTexCoord(a[2]+from*du,a[2]+to*du,a[4],a[5])
     tex:Show()
@@ -49,8 +47,8 @@ end
 function XP.GainFrame(s, index)
     s.gainFrame=index
     local a=s.gainArt
-    local u=math.mod(index,4)*116/1024
-    local v=math.floor(index/4)*22/256
+    local u=math.mod(index,4)*s.atlas.flareStepX
+    local v=math.floor(index/4)*s.atlas.flareStepY
     s.gain:SetTexCoord(a[2]+u+s.gainCrop,a[3]+u,a[4]+v,a[5]+v)
 end
 
@@ -74,15 +72,18 @@ function XP.Bar(bar)
     -- Native value is still exposed to the layout editor. Atlas regions are
     -- drawn separately because StatusBar cannot crop a subtexture on 1.12.
     bar:SetStatusBarColor(0,0,0,0)
-    s.bg = sprite(bar,"BACKGROUND",17112)
+    s.bg = bar:CreateTexture(nil,"BACKGROUND")
+    s.atlas = DFUI.LoadXPHud(s.bg)
+    local background = s.atlas[17112]
+    s.bg:SetTexCoord(background[2],background[3],background[4],background[5])
     s.gain = bar:CreateTexture(nil,"ARTWORK")
-    s.gain:SetTexture(art[20884][1])
+    s.gain:SetTexture(s.atlas[20884][1])
     s.gain:SetBlendMode("ADD")
     s.gain:Hide()
-    s.rested = sprite(bar,"BORDER",17148)
-    s.fill = sprite(bar,"BORDER",17145)
-    s.turnin = sprite(bar,"BORDER",17149)
-    s.edge = sprite(bar,"OVERLAY",17117)
+    s.rested = sprite(bar,"BORDER",s.atlas[17148])
+    s.fill = sprite(bar,"BORDER",s.atlas[17145])
+    s.turnin = sprite(bar,"BORDER",s.atlas[17149])
+    s.edge = sprite(bar,"OVERLAY",s.atlas[17117])
     bar.xpDisplay=s
     return s
 end
@@ -104,9 +105,9 @@ end
 function XP.Paint(s)
     local cap,cur,w=s.cap,s.value,s.width
     local done=math.min(cap,cur+s.ready)
-    segment(s.fill,17145,s.bg,w,0,cur,cap)
-    segment(s.turnin,17149,s.bg,w,cur,done,cap)
-    segment(s.rested,17148,s.bg,w,done,math.min(cap,done+s.rest),cap)
+    segment(s.fill,s.atlas[17145],s.bg,w,0,cur,cap)
+    segment(s.turnin,s.atlas[17149],s.bg,w,cur,done,cap)
+    segment(s.rested,s.atlas[17148],s.bg,w,done,math.min(cap,done+s.rest),cap)
     if s.gainArt then placeGain(s) end
 end
 
@@ -145,10 +146,9 @@ end
 
 -- Crop the transparent padding of the two C60 icons so the visible art,
 -- not the empty margin of the nameplate skull, fits inside the bar.
-local function icon(parent,id,l,r,t,b)
-    local a=art[id]
+local function icon(parent,a,l,r,t,b)
     local u,v=a[3]-a[2],a[5]-a[4]
-    local tex=sprite(parent,"OVERLAY",id)
+    local tex=sprite(parent,"OVERLAY",a)
     tex:SetTexCoord(a[2]+l*u,a[2]+r*u,a[4]+t*v,a[4]+b*v)
     return tex
 end
@@ -162,8 +162,8 @@ function XP.Caption(s)
     h.bonus=font(h,T.face,12,unpack(T.blue))
     h.eta=font(h,T.face,12)
     h.mobs=font(h,T.face,12)
-    h.clock=icon(h,37849,3/59,56/59,1/64,63/64)
-    h.skull=icon(h,39469,13/52,42/52,6/52,44/52)
+    h.clock=icon(h,s.atlas[37849],3/59,56/59,1/64,63/64)
+    h.skull=icon(h,s.atlas[39469],13/52,42/52,6/52,44/52)
     point(h.progress,"LEFT",s.bar,"LEFT",6,0)
     point(h.bonus,"LEFT",h.progress,"RIGHT",11,0)
     point(h.clock,"RIGHT",h.eta,"LEFT",-2.5,0)
@@ -336,7 +336,7 @@ local function createPanel(s)
     p:RegisterForDrag("LeftButton")
     s.panel=p
     p.bg=backing(p,2,2,WIDTH-4,COMPACT-4,.027,.034,.045,.96)
-    local grain=sprite(p,"BORDER",16934)
+    local grain=sprite(p,"BORDER",art[16934])
     grain:SetAllPoints(p.bg)
     grain:SetVertexColor(.86,.91,1,.42)
     DFUI.ApplyDiamondMetalBorder(p,{cornerSize=24,overhang=3,levelOffset=1})

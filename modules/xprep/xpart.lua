@@ -3,6 +3,7 @@
 local base = DFUI:GetInfoOrCons("tex").."xprep\\"
 local hud, detail = base.."xp-hud.tga", base.."xp-detail.tga"
 DFUI.XPArt = {
+    flareStepX=116/1024, flareStepY=22/256,
     -- Dragonflight 10.1.0.50000, UIExperienceBar.blp (4613345), native 1x.
     [17112] = {hud, 1/1024, 564/1024, 1/256, 10/256}, -- ui-hud-experiencebar-background
     [17145] = {hud, 1/1024, 564/1024, 12/256, 21/256}, -- ui-hud-experiencebar-fill-experience
@@ -26,3 +27,24 @@ DFUI.XPArt = {
     [16797] = {detail, 1/512, 468/512, 366/512, 437/512}, -- dragonflight-score-topper
     [16796] = {detail, 1/512, 468/512, 439/512, 510/512}, -- dragonflight-score-footer
 }
+
+-- Some 1.12 clients reject a 1024-wide texture. Select one page per bar,
+-- before creating the fills, caption icons or gain animation.
+local small=base.."xp-hud-512.tga"
+local compact={
+    flareStepX=116/512, flareStepY=22/512,
+    [17112]={small,1/512,504/512,1/512,10/512},
+    [17145]={small,1/512,504/512,12/512,21/512},
+    [17148]={small,1/512,504/512,23/512,32/512},
+    [17149]={small,1/512,504/512,34/512,43/512},
+    [17117]={small,1/512,511/512,45/512,62/512},
+    [20884]={small,1/512,115/512,73/512,93/512},
+    [20879]={small,1/512,115/512,227/512,247/512},
+    [37849]={small,1/512,60/512,381/512,445/512},
+    [39469]={small,62/512,114/512,381/512,433/512},
+}
+function DFUI.LoadXPHud(background)
+    if DFUI.TrySetTexture(background,hud) then return DFUI.XPArt end
+    background:SetTexture(small)
+    return compact
+end
