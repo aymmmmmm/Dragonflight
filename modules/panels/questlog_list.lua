@@ -117,7 +117,7 @@ local function draw(r,index,offset,selected,lookup)
             if IsUnitOnQuest(index,"party"..j) then n=n+1 end
         end
         if n>0 then r.party:SetText("["..n.."]") end
-        if done==1 or done==true then
+        if N.JournalComplete(done) then
             tag=COMPLETE
             r.status:SetTextColor(.4, 1, .4)
             r.complete:Show()

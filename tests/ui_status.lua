@@ -519,8 +519,8 @@ end
 -- replaces its table on every scan, even when nothing has changed.
 do
     local entries={
-        {"千针石林",0,header=true},{"小赫米特·奈辛瓦里",31,5762},{"流放者马特克",35,1106,done=true},
-        {"码头管理员迪兹维格",36,1111},{"地精赞助商",37,1178,done=1},{"荒芜之地",0,header=true},{"展示",42,41280}
+        {"千针石林",0,header=true},{"小赫米特·奈辛瓦里",31,5762,done=1},{"流放者马特克",35,1106,done=true},
+        {"码头管理员迪兹维格",36,1111,done=true},{"地精赞助商",37,1178,done=1},{"荒芜之地",0,header=true},{"展示",42,41280}
     }
     local scans=0
     function GetNumQuestLogEntries() scans=scans+1 return table.getn(entries),5 end

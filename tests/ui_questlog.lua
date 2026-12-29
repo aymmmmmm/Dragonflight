@@ -161,7 +161,7 @@ do
     local oldXP,oldNames,oldLog=DFUI_QuestXPDB,DFUI_QuestXPNames,pfQuest.questlog
     local oldCount,oldTitle,oldGoals,oldLevel=GetNumQuestLogEntries,GetQuestLogTitle,GetNumQuestLeaderBoards,UnitLevel
     local oldSelect,oldExpand=SelectQuestLogEntry,ExpandQuestHeader
-    local touched,player=0,35
+    local touched,objectives,player=0,0,35
     local sample={{"Zone",header=true,folded=true},{"Alfa",1},{"Beta",true},{"Gamma",1},
         {"One"},{"Two"},{"Three"},{"Four"},{"Five"},{"Failed",-1}}
     function UnitLevel() return player end
@@ -174,8 +174,7 @@ do
     end
     function GetNumQuestLeaderBoards(i)
         local q=sample[i]
-        if not q or q[1]=="Protected" or q[1]=="The Withered Den" or q.header or q[2]~=nil then touched=touched+1 end
-        if q.broken then error("stale slot") end
+        objectives=objectives+1
         return q.goals or 1
     end
     pfQuest.questlog={}
@@ -200,8 +199,23 @@ do
     expect(4300,3,0,0,1,1)
     pfQuest.questlog[4].title="Previous"
     expect(1700,2,0,0,2,1)
-    sample={{"Protected",goals=0},{"The Withered Den",goals=0},{"One",goals=0},{"Two",broken=true},{"Three",false,goals=0}}
-    expect(2400,1,5000,2,0,2)
+    -- 35 级日志中只有一项打勾。探索任务也可能没有计数目标，不能当作完成。
+    local explore={"来自大海的怀疑",level=30,goals=0}
+    sample={{"北风领",header=true},{"需要蹄铁"},{"铭记逝者"},{"安伯郡的光"},{"感恩死者"},{"援助学校"},
+        {"比铁还要黑"},{"制奴者"},{"我们边境的兽人"},{"舍伍德采石场的苦难"},
+        {"巴洛",header=true},{"最后几行"},{"无尽风暴"},{"巴洛自有月光照"},explore,
+        {"污秽精华"},{"真菌热"},{"刺痛的催眠曲"},{"阿拉希高地",header=true},
+        {"一位母亲的关心",1,level=34,goals=0}}
+    DFUI_QuestXPNames["一位母亲的关心"]=40448
+    DFUI_QuestXPDB[40448]={750,34,4500}
+    expect(750,1,0,0,0,16)
+    explore[2]=true
+    expect(750,1,0,0,1,15)
+    explore[2]=-1
+    expect(750,1,0,0,0,15)
+    sample={{"Protected",goals=0},{"The Withered Den",goals=0},{"One",goals=0},{"Two",2},{"Three",false,goals=0}}
+    expect(0,0,7400,3,0,2)
+    assert(objectives==0,"XP totals must use the same complete flag as the journal")
     sample={{"Alfa",1,level=7}}
     expect(1800,1,0,0)
     player=60

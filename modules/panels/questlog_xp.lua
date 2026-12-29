@@ -89,14 +89,8 @@ local function totals()
     for i=1,n do
         local ok,title,level,_,header,_,done=pcall(N.JournalTitle,i)
         if ok and title and title~="" and not header and not (type(done)=="number" and done<0) then
-            local id,kind,xp=resolve(i,title,level,lookup,playerLevel)
-            local complete=done==true or type(done)=="number" and done>0
-            -- 送信任务可能没有完成标志。沿用地图安全检查，绝不读取危险任务的目标。
-            if done==nil and GetNumQuestLeaderBoards and not N:SkipMapObjectives(id,title) then
-                local ok,goals=pcall(GetNumQuestLeaderBoards,i)
-                complete=ok and goals==0
-            end
-            if complete then
+            local _,kind,xp=resolve(i,title,level,lookup,playerLevel)
+            if N.JournalComplete(done) then
                 if kind=="xp" then ready,count=ready+xp,count+1
                 else unknownReady=unknownReady+1 end
             elseif kind=="xp" then pending,todo=pending+xp,todo+1

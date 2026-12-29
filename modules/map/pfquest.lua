@@ -62,6 +62,11 @@ function N.JournalTitle(index)
     return GetQuestLogTitle(index)
 end
 
+-- 日志对勾和经验汇总只认显式完成标志。探索等任务也可能没有计数目标。
+function N.JournalComplete(done)
+    return done==1 or done==true
+end
+
 -- 只读索引。序号会被复用，点击时必须再次核对标题。
 function N:JournalIDs()
     local lookup={names={}}
