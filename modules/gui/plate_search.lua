@@ -67,11 +67,16 @@ end
 local function plateSample()
     local interaction=DFUI.Interaction
     local editor=type(interaction)=="table" and interaction.editor
-    if not editor or type(editor.collect)~="function" or type(interaction.OpenAt)~="function" then return end
-    local frames,labels=editor.collect()
-    for _,frame in ipairs(frames) do
-        if labels and labels[frame]=="姓名板样例" then return frame end
+    if not editor or type(interaction.OpenAt)~="function" then return end
+    if type(editor.collect)=="function" then
+        local frames,labels=editor.collect()
+        for _,frame in ipairs(frames) do
+            if labels and labels[frame]=="姓名板样例" then return frame end
+        end
     end
+    -- The editor's own nameplate sample, when its panel data is loaded.
+    local panels=DFUI.gui.EditPanels
+    return panels and panels.PlateSample
 end
 
 local folds={{"edit","大小与位置"},{"more","更多选项"},{"global","单独配色与字体"}}

@@ -121,6 +121,20 @@ local I=DFUI.Interaction
 local collect,openAt=I.editor.collect,I.OpenAt
 local sample,opened=CreateFrame("Frame")
 local function editorButton() return W.visible[11].other end
+-- With the editor panels loaded, the page offers the editor's own sample.
+local panels=DFUI.gui.EditPanels
+local own=panels and panels.PlateSample
+if own then
+    local seen
+    I.OpenAt=function(_,f) seen=f end
+    W:Refresh()
+    assert(editorButton():IsShown())
+    click(editorButton())
+    assert(seen==own)
+    I.OpenAt=openAt
+    panels.PlateSample=nil
+    W:Refresh()
+end
 assert(not editorButton():IsShown())
 I.editor.collect=function() return {sample},{[sample]="姓名板样例"} end
 I.OpenAt=function(_,f) opened=f end
@@ -134,6 +148,7 @@ assert(not opened)
 I.OpenAt=openAt
 W:Refresh()
 assert(not editorButton():IsShown())
+if own then panels.PlateSample=own W:Refresh() end
 print("PASS editor sample present, removed and absent")
 
 local function edit(row)
