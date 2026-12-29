@@ -5744,7 +5744,7 @@ local function preview(scene,a,spec)
             scene.canvas:SetAlpha(db.Map.mapAlpha)
         elseif kind=="Xprep" then
             local x=db.Xprep
-            x.showXpBar,x.showXpText,x.hoverXP,x.showXpOnGain=true,true,false,false
+            x.showXpBar,x.showXpText,x.hoverXP=true,true,false
         elseif kind=="Bags" then scale=.32*db.Bags.inventoryScale
         elseif kind=="Loot" then scale=.28*db.Loot.scale end
         scene[kind](scene,mode)

@@ -1636,7 +1636,8 @@ local function previewTests()
                 for i=1,n do
                     chooseMode(i)
                     local fade=name=="Cooldown" and i==2 and db.RangeIndicator.indicatorFade and db.RangeIndicator.enabled
-                    assert(P.mode==i and P.nt>0 and P.nf>0 and (not not P.canvas:GetScript("OnUpdate"))==(not not fade),name)
+                    local gain=name=="Xprep" and i==3 and db.Xprep.showXpBar
+                    assert(P.mode==i and P.nt>0 and P.nf>0 and (not not P.canvas:GetScript("OnUpdate"))==(not not (fade or gain)),name)
                     checkBounds(name..i)
                 end
                 fire(P.toggle,"OnClick")
@@ -2009,8 +2010,9 @@ local function previewTests()
         checkBounds("large minimap")
         choose("Xprep.showRepOnGain")
         assert(P.mode==4 and P.mapZoom==0 and not P.mapButtons[1]:IsShown())
-        S:OnEdit("Xprep","showXpOnGain")
-        assert(P.mode==3)
+        assert(not S.entries["Xprep.showXpOnGain"])
+        S:OnEdit("Xprep","hoverXP")
+        assert(P.mode==2)
         local d=db.Xprep
         d.showXpBar,d.showXpText,d.showRepText=true,true,true
         local function checkBars(xp)
@@ -2019,25 +2021,33 @@ local function previewTests()
                 local t=P.textures[j]
                 if t.path==DFUI.XprepArt.edge then
                     count=count+1
-                    local k=xp and count<=2 and "xp" or "rep"
-                    local w,h=DFUI.XprepArt.Layout(d[k.."BarWidth"],d[k.."BarHeight"])
+                    local w,h=DFUI.XprepArt.Layout(d.repBarWidth,d.repBarHeight)
                     assert(t.w==w and t.h==h and t.drawLayer=="OVERLAY")
                     assert(t.uv[1]==(math.mod(count,2)==0 and 509/512 or 0))
                 end
             end
-            assert(count==(xp and 4 or 2) and findTexture(DFUI.XprepArt.fill))
+            assert(count==2 and findTexture(DFUI.XprepArt.fill))
+            local s=P.xpSample
+            assert(s.bar:IsShown()==xp and not s.driver and not s.turnin)
+            if xp then
+                assert(s.edge.path==s.atlas[17117][1] and s.edge.w==s.width*571/563)
+                assert(s.rested.x==s.fill.w and s.rested.w==s.width*11200/56000)
+                assert(s.gain:IsShown()==(P.mode==3))
+                assert(s.bar.relative==P.textures[s.slot])
+            end
         end
         for _,hover in ipairs({true,false}) do
             for _,timed in ipairs({true,false}) do
                 d.hoverXP,d.hoverRep=hover,hover
-                d.showXpOnGain,d.showRepOnGain=timed,timed
+                d.showRepOnGain=timed
                 local always=not hover and not timed
                 for i=1,4 do
                     chooseMode(i)
                     checkBars(true)
-                    local xp=hasText(i==3 and "39200 / 56000" or "36800 / 56000")
+                    local xp=P.xpSample.caption
                     local rep=hasText(i==4 and "4820 / 12000" or "4320 / 12000")
-                    assert((xp~=nil)==(always or (i==2 and hover) or (i==3 and timed)),"experience conditions")
+                    assert(xp:IsShown()==(not hover or i==2),"experience conditions")
+                    if xp:IsShown() then assert(xp.progress:GetText()==(i==3 and "70.0%" or "65.7%")) end
                     assert((rep~=nil)==(always or (i==2 and hover) or (i==4 and timed)),"reputation conditions")
                 end
             end
@@ -2045,9 +2055,27 @@ local function previewTests()
         chooseMode(5)
         checkBars(false)
         assert(hasText("已满级") and not hasText("36800 / 56000") and not hasText("休息奖励 11200"))
+        d.hoverXP=true
         chooseMode(3)
         assert(hasText("休息奖励 11200") and hasText("距下一级 16800"))
+        do
+            local s=P.xpSample
+            assert(s.gain:IsShown() and s.shade:IsShown() and not s.caption:IsShown())
+            assert(s.gain.blend=="ADD" and not DFUI.activeScripts.XpGainSegmentScript)
+            local old=GetTime
+            local time=s.gainStart
+            GetTime=function() return time end
+            local x=s.gain.x
+            time=time+.12 fire(P.canvas,"OnUpdate")
+            assert(s.gain.x>x and not s.caption:IsShown())
+            time=time+1 fire(P.canvas,"OnUpdate")
+            assert(not s.gain:IsShown() and not s.shade:IsShown() and not P.canvas:GetScript("OnUpdate"))
+            GetTime=old
+            P:Select("Xprep",3)
+            assert(s.gain:IsShown() and s==P.xpSample)
+        end
         choose("Chat.chatTimestamps")
+        assert(not P.xpSample.bar:IsShown() and not P.xpSample.gainStart)
         db.Chat.richLinks,db.Chat.chatURLDetect=true,true
         db.Chat.chatTimestamps=true
         db.Chat.timestampFormat="时分秒"
@@ -3456,7 +3484,7 @@ local function publicEntryTests()
         click(parent,old)
     end
     toggles("Xprep","showRepText","hoverRep showRepOnGain repBarTextSize")
-    toggles("Xprep","showXpText","hoverXP showXpOnGain")
+    toggles("Xprep","showXpText","hoverXP xpBarTextSize")
     toggles("Xprep","showXpBar","showXpText")
     for _,bar in ipairs({"One","Two","Three","Four"}) do
         local key="multiBar"..bar

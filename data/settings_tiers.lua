@@ -41,7 +41,7 @@ local tiers={
         Tooltip.showTargetTarget Tooltip.toolTipMouse Tooltip.unitDetails Ui.hideErrorMessage Ui.lowHpThreshold
         Ui.lowHpWarn Ui.showPlates WorldMap.coordinates WorldMap.markers WorldMap.reveal WorldMap.windowed
         Xprep.autoTrack Xprep.hoverRep Xprep.hoverXP Xprep.showRepOnGain Xprep.showRepText Xprep.showXpBar
-        Xprep.showXpOnGain Xprep.showXpText full.dfui.attackMarker full.dfui.friendlyNameOnly full.dfui.importantCasts
+        Xprep.showXpText full.dfui.attackMarker full.dfui.friendlyNameOnly full.dfui.importantCasts
         full.dfui.plateLayout full.dfui.prioritizeDebuffs full.nameplates.barcombatstate full.nameplates.enemyclassc
         full.nameplates.friendclassc full.nameplates.hptextformat full.nameplates.outcombatstate
         full.nameplates.selfdebuff full.nameplates.showcastbar full.nameplates.showdebuffs
@@ -195,7 +195,7 @@ local rows={
     "Bars.hotkeyShow Bars.macroShow", -- 动作条 / 按钮文字
     "Bars.multiBarFourShow Bars.multiBarOneShow Bars.multiBarThreeShow Bars.multiBarTwoShow", -- 动作条 / 显示哪些动作条
     "Xprep.autoTrack Xprep.hoverRep Xprep.showRepOnGain Xprep.showRepText", -- 经验与声望 / 声望条与文字
-    "Xprep.hoverXP Xprep.showXpBar Xprep.showXpOnGain Xprep.showXpText", -- 经验与声望 / 经验条与文字
+    "Xprep.hoverXP Xprep.showXpBar Xprep.showXpText", -- 经验与声望 / 经验条与文字
     "Orbs.showText Orbs.textFormat", -- 血球与蓝球 / 球体数值
     "Items.itemDetails Items.professionDetails Items.stockDetails Items.vendorPrice", -- 物品提示 / 物品提示显示内容
     "Bags.hoverShow Bags.showBags", -- 背包 / 背包按钮栏

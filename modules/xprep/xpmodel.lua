@@ -27,7 +27,7 @@ function XP.Kills(level, remaining, rested)
 end
 
 -- PLAYER_LEVEL_UP, the new UnitXPMax and the XP reset can arrive in either
--- order. Keep the accounting anchor separate from the gain animation and five-second caption.
+-- order. Keep the accounting anchor separate from the gain animation.
 function XP.Sample(s, level, value, cap, gained, settled)
     s.reported = math.max(s.reported or 0, level or 0)
     local current = s.reported

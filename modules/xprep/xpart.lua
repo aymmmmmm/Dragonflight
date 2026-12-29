@@ -8,7 +8,6 @@ DFUI.XPArt = {
     [17112] = {hud, 1/1024, 564/1024, 1/256, 10/256}, -- ui-hud-experiencebar-background
     [17145] = {hud, 1/1024, 564/1024, 12/256, 21/256}, -- ui-hud-experiencebar-fill-experience
     [17148] = {hud, 1/1024, 564/1024, 23/256, 32/256}, -- ui-hud-experiencebar-fill-rested
-    [17149] = {hud, 1/1024, 564/1024, 34/256, 43/256}, -- ui-hud-experiencebar-fill-reputation-faction-green
     [17117] = {hud, 1/1024, 572/1024, 45/256, 62/256}, -- ui-hud-experiencebar-frame
     -- Gain flares 5014232 / 5014178, frame zero. 4x7 cells, 1px gutters.
     [20884] = {hud, 1/1024, 115/1024, 73/256, 93/256}, -- UI-HUD-ExperienceBar-Flare-XP-2x-Flipbook
@@ -36,7 +35,6 @@ local compact={
     [17112]={small,1/512,504/512,1/512,10/512},
     [17145]={small,1/512,504/512,12/512,21/512},
     [17148]={small,1/512,504/512,23/512,32/512},
-    [17149]={small,1/512,504/512,34/512,43/512},
     [17117]={small,1/512,511/512,45/512,62/512},
     [20884]={small,1/512,115/512,73/512,93/512},
     [20879]={small,1/512,115/512,227/512,247/512},

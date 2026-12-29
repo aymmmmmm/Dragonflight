@@ -95,10 +95,9 @@ multi("显示哪些动作条",{{"Bars.multiBarThreeShow","右侧 2"},{"Bars.mult
 dependent("声望条与文字",{
     {"Xprep.showRepText","声望文字"},{"Xprep.autoTrack","自动追踪阵营"},
     {"Xprep.hoverRep","悬停时"},{"Xprep.showRepOnGain","获得声望后 5 秒"}})
-mapped("经验条与文字",{"Xprep.showXpBar","Xprep.showXpText","Xprep.hoverXP","Xprep.showXpOnGain"},{
-    {"隐藏",false,true,true,true},{"仅经验条",true,false,true,true},
-    {"始终显示文字",true,true,false,false},{"悬停时",true,true,true,false},
-    {"获得经验后 5 秒",true,true,false,true},{"悬停或获得经验",true,true,true,true}})
+mapped("经验条与文字",{"Xprep.showXpBar","Xprep.showXpText","Xprep.hoverXP"},{
+    {"隐藏",false,true,true},{"仅经验条",true,false,true},
+    {"始终显示文字",true,true,false},{"悬停时",true,true,true}})
 
 multi("物品提示显示内容",{{"Items.vendorPrice","售价"},{"Items.itemDetails","物品详情"},
     {"Items.stockDetails","库存"},{"Items.professionDetails","专业用途"}})

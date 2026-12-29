@@ -5,6 +5,19 @@ local src=file:read("*a") file:close()
 local stop=assert(string.find(src,"local N=DFUI.Tweaks",1,true))
 assert(loadstring(string.sub(src,1,stop-1)))()
 DFUI:InitTempDB()
+do
+    local defaults=DFUI.defaults.Xprep
+    assert(defaults.showXpOnGain==nil and DFUI.tempDB.Xprep.hoverXP)
+    -- Generate an old export with the real codec, then import under today's schema.
+    for _,timed in ipairs({true,false}) do
+        defaults.showXpOnGain={true,"checkbox"}
+        local old={Xprep={showXpText=true,hoverXP=false,showXpOnGain=timed,showRepOnGain=true}}
+        local code=DFUI:SerializeProfile(nil,old)
+        defaults.showXpOnGain=nil
+        local imported=assert(DFUI:DeserializeProfile(code)).Xprep
+        assert(imported.showXpOnGain==nil and imported.hoverXP==timed and imported.showRepOnGain)
+    end
+end
 local function start(name)
     local fn=DFUI.modules[name].func
     setfenv(fn,DFUI:GetEnv())
@@ -350,7 +363,7 @@ if compactHUD then
     assert(atlas[20879][2]==1/512 and atlas[20879][4]==227/512)
     assert(atlas[37849][4]==381/512 and atlas[39469][2]==62/512)
 end
-for _,key in ipairs({"bg","rested","fill","turnin","gain","edge"}) do
+for _,key in ipairs({"bg","rested","fill","shade","gain","edge"}) do
     assert(bar.xpDisplay[key].path==path,key)
 end
 local gain,restSeg=bar.xpDisplay.gain,bar.xpDisplay.rested
@@ -377,7 +390,9 @@ local function checkFrame(id,index)
     assert(gain.uv[1]==a[2]+u and gain.uv[2]==a[3]+u)
     assert(gain.uv[3]==a[4]+v and gain.uv[4]==a[5]+v)
 end
-assert(table.getn(bar.segs)==3 and table.getn(bar.edges)==1)
+assert(table.getn(bar.segs)==2 and table.getn(bar.edges)==1 and not bar.xpDisplay.turnin)
+local shade=bar.xpDisplay.shade
+local function head() return gain.point[4]+gain.w end
 assert(gain.layer=="ARTWORK" and bar.xpDisplay.fill.layer=="BORDER")
 assert(bar.value==100 and not gain.visible)
 assert(restSeg.visible and near(restSeg.point[4],70) and near(restSeg.w,140))
@@ -386,38 +401,62 @@ assert(not gain.visible and bar.value==150)
 xpEvent("PLAYER_XP_UPDATE")
 assert(bar.value==150 and near(bar.xpDisplay.fill.w,105))
 assert(restSeg.visible and near(restSeg.point[4],105) and near(restSeg.w,140))
-assert(near(gain.point[4]+gain.w,106) and near(gain.w,gain.h*3.25))
+assert(near(head(),71) and near(gain.w,gain.h*3.25))
+assert(shade.visible and near(shade.point[4],70) and near(shade.w,35))
+assert(shade.gradient[1]=="HORIZONTAL" and shade.uv[2]==bar.xpDisplay.fill.uv[2])
+assert(not bar.xpDisplay.caption:IsShown() and not bar.xpDisplay.panel)
 checkFrame(20879,0)
 local uv=gain.uv
 now=1000.01 frames()
 assert(gain.uv==uv,"同一帧不重复写贴图坐标")
-now=1000.45 frames()
-checkFrame(20879,14)
-now=1000.5 xp=200 xpEvent("PLAYER_XP_UPDATE")
-checkFrame(20879,0)
+now=1000.14 frames()
+assert(near(head(),97.25) and near(shade.point[4]+shade.w,105))
+checkFrame(20879,4)
+-- 连续入账接续当前光点，不能跳回起点、直接跳到终点或重播第零帧。
+xp=200 xpEvent("PLAYER_XP_UPDATE")
+checkFrame(20879,4)
+assert(near(head(),97.25) and near(shade.point[4]+shade.w,140))
 assert(bar.value==200 and near(bar.xpDisplay.fill.w,140) and near(restSeg.point[4],140))
 -- 改宽和同值通知不能重播或延长闪光。
-now=1001 frames()
 DFUI:SetTempDB("Xprep","xpBarWidth",350)
-assert(near(gain.point[4]+gain.w,71) and near(restSeg.point[4],70) and near(restSeg.w,70))
+assert(near(head(),49.125) and near(shade.point[4]+shade.w,70) and near(restSeg.w,70))
 DFUI:SetTempDB("Xprep","xpBarWidth",700)
+now=1000.5 frames()
+assert(near(head(),141) and not shade.visible)
 xpEvent("PLAYER_XP_UPDATE")
 checkFrame(20879,15)
-now=1001.399 frames()
+now=1000.899 frames()
 checkFrame(20879,27)
-now=1001.4 frames()
+now=1000.9 frames()
 assert(not gain.visible and not DFUI.activeScripts.XpGainSegmentScript)
-assert(bar.xpDisplay.caption:IsShown() and DFUI.activeScripts.XpGainTimerScript)
+assert(not bar.xpDisplay.caption:IsShown() and not DFUI.activeScripts.XpGainTimerScript)
+assert(not bar.xpDisplay.driver:GetScript("OnUpdate"))
 -- 休息经验超过本级剩余时只画到条的末端。没有休息经验时播放紫色闪光。
 xp=950 xpEvent("PLAYER_XP_UPDATE")
 assert(near(restSeg.point[4],665) and near(restSeg.w,35))
+assert(near(head(),141))
+do
+    local x=head()
+    for i=0,27 do
+        now=1000.9+(i+.5)*.9/28 frames()
+        checkFrame(20879,i)
+        assert(head()>=x and head()<=666 and not bar.xpDisplay.caption:IsShown())
+        if i>=12 then assert(near(head(),666) and not shade.visible) end
+        x=head()
+    end
+end
 now=1020 frames()
 rest=nil xpEvent("UPDATE_EXHAUSTION")
 assert(not restSeg.visible and not gain.visible and bar.value==950)
 xp=960 xpEvent("PLAYER_XP_UPDATE")
 checkFrame(20884,0)
+assert(shade.visible)
+now=1020.7 frames()
+xp=970 xpEvent("PLAYER_XP_UPDATE")
+assert(near(head(),673) and shade.visible)
+checkFrame(20884,8)
 DFUI:SetTempDB("Xprep","showXpBar",false)
-assert(not gain.visible and not DFUI.activeScripts.XpGainSegmentScript)
+assert(not gain.visible and not shade.visible and not DFUI.activeScripts.XpGainSegmentScript)
 DFUI:SetTempDB("Xprep","showXpBar",true)
 assert(not gain.visible)
 rest=300 xp=980 xpEvent("PLAYER_XP_UPDATE")
@@ -425,11 +464,13 @@ assert(gain.visible)
 xpEvent("PLAYER_LEVEL_UP",11)
 assert(not gain.visible,"升级先到时应立即清除上一级的闪光")
 xp,xpMax,level=29,1200,11 xpEvent("PLAYER_XP_UPDATE")
-assert(not gain.visible and bar.value==29)
+assert(gain.visible and near(head(),1) and bar.value==29 and not bar.xpDisplay.caption:IsShown())
 xp=30 xpEvent("PLAYER_XP_UPDATE")
 assert(bar.value==30 and near(restSeg.point[4],700*30/1200) and near(restSeg.w,700*300/1200))
+now=1020.85 frames()
 assert(gain.visible and near(gain.point[4],0) and near(gain.w,18.5))
-assert(gain.uv[1]>atlas[20879][2] and gain.uv[2]==atlas[20879][3])
+assert(gain.uv[1]>atlas[20879][2] and gain.uv[2]==atlas[20879][3] and not shade.visible)
+now=1022 frames()
 log("PASS: XP 28-frame gain flares, stacking, expiry, resize, crop, hide and level up")
 
 
@@ -447,13 +488,7 @@ end
 local function step(dt)
     if s.driver:GetScript("OnUpdate") then invoke(s.driver,"OnUpdate",dt) end
 end
-local function advanceCaption(dt)
-    for _,f in ipairs(made) do
-        if rawget(f,"PLAYER_XP_UPDATE") and f:GetScript("OnUpdate") then invoke(f,"OnUpdate",dt) end
-    end
-end
 -- A level and new cap may arrive several seconds before the XP reset.
-advanceCaption(5)
 local earnedBefore=s.earned
 level,xpMax=12,1450
 xpEvent("PLAYER_LEVEL_UP",12)
@@ -461,9 +496,19 @@ for i=1,5 do step(2) end
 assert(s.provisional and not s.caption:IsShown())
 xp=20 xpEvent("PLAYER_XP_UPDATE")
 assert(not s.provisional and s.earned==earnedBefore+1190)
-assert(s.caption:IsShown() and not s.panel)
-advanceCaption(5)
-assert(not s.caption:IsShown())
+assert(not s.caption:IsShown() and not s.panel and gain.visible and near(head(),1))
+now=now+1 step(1)
+assert(not gain.visible and not s.driver:GetScript("OnUpdate"))
+-- The reputation timer must still work without waking the XP text or panel.
+do
+    local watched=GetWatchedFactionInfo
+    GetWatchedFactionInfo=function() return "test",6,0,1000,920 end
+    xpEvent("UPDATE_FACTION")
+    assert(DFUI.activeScripts.RepGainTimerScript and not s.caption:IsShown() and not s.panel)
+    for i=1,51 do frames() end
+    assert(not DFUI.activeScripts.RepGainTimerScript and not DFUI.activeScripts.XpGainTimerScript)
+    GetWatchedFactionInfo=watched
+end
 local function newCharacter()
     made={} -- Only dispatch events to the next character's frames.
     start("Xprep")
@@ -492,7 +537,7 @@ do
     invoke(bar,"OnEnter")
     local p=s.panel
     local q=assert(p.quests,"unfinished quests disappeared without a turn-in")
-    assert(p.h==273 and q:IsShown() and not q.turnin:IsShown() and not s.turnin.visible)
+    assert(p.h==273 and q:IsShown() and not q.turnin:IsShown() and not s.turnin)
     assert(q.pending.text=="560" and q.pendingPct.text=="20.0%" and s.todo==1)
     if GetLocale()=="zhCN" then assert(q.pendingText.text=="未完成任务  1 个") end
     pfQuest={questlog={[999999]={qlogid=2,title="被窃取的日记"}}}
@@ -500,7 +545,8 @@ do
     assert(s.missing==0 and q.pending.text=="560","unknown ID obscured a unique matching reward")
     pfQuest=nil
     done=1 notify("QUEST_LOG_UPDATE") step(.2)
-    assert(p.h==317 and q.turnin:IsShown() and s.turnin.visible and q.ready.text=="+560")
+    assert(p.h==317 and q.turnin:IsShown() and not s.turnin and q.ready.text=="+560")
+    assert(near(s.rested.point[4],s.fill.w))
     assert(string.find(q.result.text,"73.4%",1,true))
     done=nil notify("QUEST_LOG_UPDATE") step(.2)
     assert(p.h==273 and not q.turnin:IsShown() and q.pending.text=="560")
@@ -550,7 +596,7 @@ do
     step(.2)
     assert(scans==2 and s.count==4 and s.todo==1,"delayed IDs must refresh XP without a native event")
     assert(q.ready.text=="+4,710" and q.pending.text=="3,200" and string.find(q.result.text,"8.2%",1,true))
-    assert(near(s.turnin.w,s.width*4710/90700))
+    assert(not s.turnin and near(s.rested.point[4],s.width*2724/90700))
     entries[5][3]=1180 -- Same title, level and XP. Remember the new ID even when totals match.
     pfQuest:UpdateQuestlog() step(.2)
     for i=1,60 do pfQuest:UpdateQuestlog() step(1) end
@@ -561,7 +607,7 @@ do
     notify("PLAYER_REGEN_DISABLED")
     entries[5][3]=1181 -- Same name, different reward.
     for i=1,5 do pfQuest:UpdateQuestlog() step(1) end
-    assert(scans==4 and not s.turnin.visible)
+    assert(scans==4 and not q:IsShown())
     notify("PLAYER_REGEN_ENABLED") step(.2)
     assert(scans==5 and q.ready.text=="+4,285")
     DFUI:SetTempDB("Xprep","showXpBar",false)
@@ -621,7 +667,7 @@ s.caption:Hide()
 now=now+9163*3600/7944
 xp=46525
 xpEvent("PLAYER_XP_UPDATE")
-assert(s.caption:IsShown() and not s.panel and DFUI.activeScripts.XpGainTimerScript)
+assert(not s.caption:IsShown() and not s.panel and not DFUI.activeScripts.XpGainTimerScript)
 invoke(bar,"OnEnter")
 local p=assert(s.panel)
 assert(s.earned==9163 and s.left==20575 and s.kills==47 and s.normal==220)
@@ -669,17 +715,18 @@ end
 invoke(bar,"OnMouseDown","LeftButton")
 assert(not s.pinned and not p.mouse)
 invoke(bar,"OnLeave") step(.1)
-assert(p:IsShown() and near(p.alpha,.5) and s.caption:IsShown())
+assert(p:IsShown() and near(p.alpha,.5) and not s.caption:IsShown())
 invoke(bar,"OnEnter") step(.2)
 assert(p:IsShown() and p.alpha==1 and not s.fade)
 invoke(bar,"OnLeave") step(.21)
-assert(not p:IsShown() and s.caption:IsShown())
--- The gain timer continues after leaving. A duplicate event must not extend it.
-advanceCaption(4.875)
+assert(not p:IsShown() and not s.caption:IsShown())
+now=now+1 step(1)
 xpEvent("PLAYER_XP_UPDATE")
+assert(not s.caption:IsShown() and not p:IsShown() and not s.gain.visible)
+DFUI:SetTempDB("Xprep","hoverXP",false)
 assert(s.caption:IsShown() and not p:IsShown())
-advanceCaption(.125)
-assert(not s.caption:IsShown() and not DFUI.activeScripts.XpGainTimerScript)
+DFUI:SetTempDB("Xprep","hoverXP",true)
+assert(not s.caption:IsShown() and not s.driver:GetScript("OnUpdate"))
 -- A missing OnLeave must not leave a dialog covering the game.
 local oldMouse=MouseIsOver
 MouseIsOver=function(f) assert(f==bar) return nil end
@@ -711,15 +758,16 @@ for i=1,200 do notify("QUEST_LOG_UPDATE") end
 assert(scans==1)
 step(.2)
 assert(scans==2 and p.h==317 and p.quests:IsShown())
-assert(near(s.turnin.w,552*8600/67100) and near(s.rested.point[4],552*55125/67100))
+assert(not s.turnin and near(s.rested.point[4],552*46525/67100))
+local restAnchor=s.rested.point
 assert(p.quests.ready.text=="+8,600" and p.quests.pending.text=="12,400")
 assert(string.find(p.quests.result.text,"82.2%",1,true) and string.find(p.quests.result.text,"28",1,true))
 local created=table.getn(made)
 ready=30000 notify("QUEST_LOG_UPDATE") step(.2)
-assert(near(s.turnin.w,552*20575/67100) and not s.rested.visible)
+assert(s.rested.point==restAnchor and s.rested.visible and near(s.rested.w,552*20575/67100))
 assert(string.find(p.quests.result.text,DFUI.XPTracker.labels.ding,1,true))
 ready,count,unknown=0,0,1 notify("QUEST_LOG_UPDATE") step(.2)
-assert(p.quests.turnin:IsShown() and p.quests.result.text==DFUI.XPTracker.labels.unknown and not s.turnin.visible)
+assert(p.quests.turnin:IsShown() and p.quests.result.text==DFUI.XPTracker.labels.unknown and not s.turnin)
 unknown=0 notify("QUEST_LOG_UPDATE") step(.2)
 assert(p.quests:IsShown() and not p.quests.turnin:IsShown() and p.h==273 and p.quests.pending.text=="12,400")
 ready,count=8600,3 notify("QUEST_LOG_UPDATE") step(.2)
@@ -727,9 +775,9 @@ assert(p.quests.turnin:IsShown() and table.getn(made)==created)
 local before=scans
 notify("PLAYER_REGEN_DISABLED")
 for i=1,500 do notify("QUEST_LOG_UPDATE") step(.016) end
-assert(not p.mouse and not p.close:IsShown() and scans==before and not s.turnin.visible)
+assert(not p.mouse and not p.close:IsShown() and scans==before and not p.quests:IsShown())
 notify("PLAYER_REGEN_ENABLED") step(.2)
-assert(p.mouse and scans==before+1 and s.turnin.visible)
+assert(p.mouse and scans==before+1 and p.quests:IsShown() and s.rested.point==restAnchor)
 invoke(p,"OnMouseDown","LeftButton") invoke(p,"OnMouseUp","LeftButton")
 assert(not p:IsShown() and not s.pinned)
 -- Exercise the actual panel anchor and in-bar text using UIParent units. At 1366
@@ -815,8 +863,10 @@ assert(tab==15 and not p:IsShown())
 DFUI:SetTempDB("Xprep","showXpText",false)
 invoke(bar,"OnEnter")
 assert(not s.caption:IsShown() and p:IsShown())
+xp=xp+120 xpEvent("PLAYER_XP_UPDATE")
+assert(not s.caption:IsShown() and s.gain.visible and p.current.text=="46,645 / 67,100")
 DFUI:SetTempDB("Xprep","showXpBar",false)
-assert(not p:IsShown() and not bar:IsShown() and not s.driver:GetScript("OnUpdate"))
+assert(not p:IsShown() and not bar:IsShown() and not s.gain.visible and not s.driver:GetScript("OnUpdate"))
 DFUI:SetTempDB("Xprep","showXpBar",true)
 assert(bar:IsShown())
 invoke(bar,"OnEnter")

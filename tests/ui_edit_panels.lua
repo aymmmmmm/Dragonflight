@@ -176,6 +176,12 @@ local function drawing(scene)
     add(scene.canvas.opacity)
     for i=1,scene.nt do collect(scene.textures[i]) end
     for i=1,scene.nf do collect(scene.texts[i]) end
+    local xp=scene.xpSample
+    if xp and xp.bar:IsShown() then
+        assert(xp.bar.relative==scene.textures[xp.slot] and not xp.driver)
+        assert(math.abs(xp.bar:GetScale()*xp.edge.w-scene.textures[xp.slot].w)<.001)
+        collect(xp.bar) collect(xp.bg) collect(xp.edge) collect(xp.caption.progress)
+    end
     return table.concat(out,"|")
 end
 local function previewStep(p,line,key)
@@ -307,7 +313,12 @@ for _,id in ipairs(ids) do
                 assert(not seen[k] and DFUI.gui.SettingTiers[k]=="edit" and S.entries[k],k)
                 seen[k]={id=id,row=row} keys=keys+1
             end
+            -- The HUD caps text at 80% of bar height. Exercise an actual
+            -- font-size change below that cap, then restore the fixture.
+            local oldSize=DFUI.tempDB.Xprep.xpBarTextSize
+            if id=="DFUI_XPBar" then DFUI.tempDB.Xprep.xpBarTextSize=12 end
             exercise(id,row)
+            if id=="DFUI_XPBar" then DFUI.tempDB.Xprep.xpBarTextSize=oldSize end
         end
     else exercise(id,spec.rows[1]) end
 end

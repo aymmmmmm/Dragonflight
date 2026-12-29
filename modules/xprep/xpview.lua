@@ -30,8 +30,7 @@ local function backing(parent, x, y, w, h, r, g, b, a)
     return place(node,parent,x,y,w,h)
 end
 
--- Keep the original atlas span under every segment, including the rounded
--- end caps. A turn-in and rested XP must never paint over the current value.
+-- Keep the original atlas span under every segment, including the rounded caps.
 local function segment(tex, a, bar, w, from, to, cap)
     local x, width = w * from / cap, w * (to-from) / cap
     if width < 1 then tex:Hide() return end
@@ -43,28 +42,67 @@ local function segment(tex, a, bar, w, from, to, cap)
     tex:Show()
 end
 
--- 10.1 GainFlareAnimationTexture. Only change UVs when the frame advances.
-function XP.GainFrame(s, index)
-    s.gainFrame=index
-    local a=s.gainArt
-    local u=math.mod(index,4)*s.atlas.flareStepX
-    local v=math.floor(index/4)*s.atlas.flareStepY
-    s.gain:SetTexCoord(a[2]+u+s.gainCrop,a[3]+u,a[4]+v,a[5]+v)
+-- 10.1 GradualAnimatedStatusBar: 8 ms per UI unit, 28 flare frames in 0.9 s.
+-- Keep the actual XP and rested boundary current underneath the moving light.
+local FLARE,FRAMES,PEAK=.9,28,16
+local function gainPosition(s,now)
+    local t=math.min(1,(now-s.moveStart)/s.moveDuration)
+    return s.gainTo-(s.gainTo-s.gainFrom)*(1-t)*(1-t)
 end
 
--- Match the 32.5 x 10 flare to the opening. Crop the left side near 0 XP.
-local function placeGain(s)
+function XP.StartGain(s,from)
+    local now=GetTime()
+    local phase=0
+    if s.gainStart then
+        -- Continue from the moving edge. Mirror a fading flare into its
+        -- attack instead of blinking back to the first frame on every kill.
+        from=gainPosition(s,now)
+        local age=now-s.gainStart
+        phase=math.max(0,math.min(age,(FLARE-age)*PEAK/(FRAMES-PEAK)))
+    end
+    s.gainFrom,s.gainTo=from,s.value
+    s.moveStart=now
+    s.moveDuration=math.max(.08,math.min(.38,.008*s.width*(s.value-from)/s.cap))
+    s.gainStart=now-phase
+    s.gainArt=s.atlas[s.rest>0 and 20879 or 20884]
+    s.gainFrame=nil
+    if s.driver then DFUI.activeScripts.XpGainSegmentScript=true end
+end
+
+function XP.StopGain(s)
+    if not s.gainStart then return end
+    s.gainStart,s.gainFrame=nil,nil
+    s.shade:Hide()
+    s.gain:Hide()
+    if s.driver then DFUI.activeScripts.XpGainSegmentScript=false end
+end
+
+function XP.AnimateGain(s)
+    local now=GetTime()
+    if now>=s.gainStart+FLARE then XP.StopGain(s) return end
+    local index=math.min(FRAMES-1,math.floor((now-s.gainStart)*FRAMES/FLARE))
+    local pos=gainPosition(s,now)
     local h=s.height*9/13
-    local w=h*32.5/10
-    local right=math.min(s.width,s.width*s.value/s.cap+1)
-    if s.gainFrame and s.gainRight==right and s.gainHeight==h then return end
-    s.gainRight,s.gainHeight=right,h
-    local width=math.min(w,right)
+    local x=s.width*pos/s.cap
     local a=s.gainArt
-    s.gainCrop=(1-width/w)*(a[3]-a[2])
-    place(s.gain,s.bg,right-width,0,width,h)
-    XP.GainFrame(s,s.gainFrame or 0)
-    s.gain:Show()
+    local crop=s.gainCrop
+    if not s.gainFrame or s.gainX~=x or s.gainHeight~=h then
+        segment(s.shade,s.atlas[17145],s.bg,s.width,pos,s.gainTo,s.cap)
+        -- Crop the 32.5 x 10 flare at the left edge, never stretch it.
+        local right=math.min(s.width,x+1)
+        local w=h*3.25
+        local width=math.min(w,right)
+        crop=(1-width/w)*(a[3]-a[2])
+        place(s.gain,s.bg,right-width,0,width,h)
+        s.gainX,s.gainHeight=x,h
+        if not s.gainFrame then s.gain:Show() end
+    end
+    if s.gainFrame~=index or s.gainCrop~=crop then
+        local u=math.mod(index,4)*s.atlas.flareStepX
+        local v=math.floor(index/4)*s.atlas.flareStepY
+        s.gain:SetTexCoord(a[2]+u+crop,a[3]+u,a[4]+v,a[5]+v)
+        s.gainFrame,s.gainCrop=index,crop
+    end
 end
 
 function XP.Bar(bar)
@@ -76,26 +114,30 @@ function XP.Bar(bar)
     s.atlas = DFUI.LoadXPHud(s.bg)
     local background = s.atlas[17112]
     s.bg:SetTexCoord(background[2],background[3],background[4],background[5])
+    s.shade = sprite(bar,"ARTWORK",s.atlas[17145])
+    -- Keep the new section visibly purple even ahead of a large gain.
+    s.shade:SetGradientAlpha("HORIZONTAL",.85,.85,1,.25,.52,.52,.8,.7)
+    s.shade:Hide()
     s.gain = bar:CreateTexture(nil,"ARTWORK")
     s.gain:SetTexture(s.atlas[20884][1])
     s.gain:SetBlendMode("ADD")
     s.gain:Hide()
     s.rested = sprite(bar,"BORDER",s.atlas[17148])
     s.fill = sprite(bar,"BORDER",s.atlas[17145])
-    s.turnin = sprite(bar,"BORDER",s.atlas[17149])
     s.edge = sprite(bar,"OVERLAY",s.atlas[17117])
     bar.xpDisplay=s
     return s
 end
 
-function XP.Resize(s)
-    local db=DFUI.tempDB.Xprep
+function XP.Resize(s,profile)
+    local db=profile or DFUI.tempDB.Xprep
     local w,h=db.xpBarWidth,db.xpBarHeight
     local heightChanged=s.height~=h
     s.width,s.height=w,h
+    s.gainX=nil
     s.bar:SetWidth(w)
     s.bar:SetHeight(h)
-    if s.caption and heightChanged then XP.Font(s) end
+    if s.caption and (heightChanged or profile) then XP.Font(s,db) end
     -- The 571x17 frame includes its own ticks. Its 563x9 opening starts
     -- at (2,2). Keep the four shadow rows below the configured bar height.
     place(s.bg,s.bar,0,h*2/13,w,h*9/13)
@@ -104,11 +146,9 @@ end
 
 function XP.Paint(s)
     local cap,cur,w=s.cap,s.value,s.width
-    local done=math.min(cap,cur+s.ready)
     segment(s.fill,s.atlas[17145],s.bg,w,0,cur,cap)
-    segment(s.turnin,s.atlas[17149],s.bg,w,cur,done,cap)
-    segment(s.rested,s.atlas[17148],s.bg,w,done,math.min(cap,done+s.rest),cap)
-    if s.gainArt then placeGain(s) end
+    segment(s.rested,s.atlas[17148],s.bg,w,cur,math.min(cap,cur+s.rest),cap)
+    if s.gainStart then XP.AnimateGain(s) end
 end
 
 local function font(parent, face, size, r, g, b)
@@ -170,8 +210,8 @@ function XP.Caption(s)
     point(h.skull,"RIGHT",h.mobs,"LEFT",-3,0)
 end
 
-function XP.Font(s)
-    local db=DFUI.tempDB.Xprep
+function XP.Font(s,profile)
+    local db=profile or DFUI.tempDB.Xprep
     local h,face=s.caption,GetFontPath(db.barFont)
     -- The saved font size is an upper bound. Never grow the player's bar.
     local size=math.min(db.xpBarTextSize,math.floor(s.height*.8+.5))
@@ -195,7 +235,7 @@ local function estimate(bar,fs,tex,inset)
     fs:Show() tex:Show()
 end
 
-local function header(s,eta)
+function XP.Header(s,eta)
     local h=s.caption
     put(h.progress,pct(s.value,s.cap))
     if s.rest>0 then put(h.bonus,L.rested.." "..pct(s.rest,s.cap)) end
@@ -487,7 +527,7 @@ function XP.Draw(s, clockOnly)
     local shown=s.caption:IsShown()
     if not shown and not s.open then return end
     local elapsed,rate,eta=XP.Clock(s)
-    if shown and (not clockOnly or eta~=s.lastEta) then header(s,eta) end
+    if shown and (not clockOnly or eta~=s.lastEta) then XP.Header(s,eta) end
     s.lastEta=eta
     if s.open then
         local p=s.panel or createPanel(s)

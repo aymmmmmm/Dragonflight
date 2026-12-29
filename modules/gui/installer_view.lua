@@ -66,6 +66,7 @@ function V:Resize(v)
     v.canvas:SetScale(math.min(v.panel:GetWidth()/1280,v.panel:GetHeight()/720))
 end
 function V:Clear(v)
+    if v.xpSample then v:ClearXPSample() end
     for i=1,v.nt do v.textures[i]:Hide() end
     for i=1,v.nf do v.texts[i]:Hide() end
     if v.plateOutline then v.plateOutline:Hide() end

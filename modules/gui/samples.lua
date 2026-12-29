@@ -145,6 +145,11 @@ local function fitBlock(nt,nf,x,y,w,h,maxScale)
     if width<=0 or height<=0 then return end
     local scale=math.min(w/width,h/height,maxScale or 10)
     arrange(nt,nf,x-cx*scale,y-cy*scale,scale)
+    -- A static composition fits its XP frame as one piece, including the flare and labels.
+    local xp=P.xpSample
+    if xp and xp.slot and xp.slot>nt and xp.slot<=P.nt then
+        xp.bar:SetScale(P.textures[xp.slot].previewW/xp.edge:GetWidth())
+    end
 end
 
 function P:FitContent()

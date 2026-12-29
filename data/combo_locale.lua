@@ -60,8 +60,6 @@ add("获得声望后 5 秒","5s after reputation gain","獲得聲望後 5 秒","
 add("仅经验条","XP bar only","僅經驗條","Nur EP-Leiste","Barre d’EXP seule","Solo barra de EXP","Только полоса опыта","경험치 막대만")
 add("始终显示文字","Always show text","總是顯示文字","Text immer anzeigen","Toujours afficher le texte","Mostrar texto siempre","Всегда с текстом","항상 글자 표시")
 add("悬停时","On hover","滑鼠指向時","Bei Mauszeiger","Au survol","Al pasar el ratón","При наведении","마우스를 올릴 때")
-add("获得经验后 5 秒","5s after XP gain","獲得經驗後 5 秒","5 s nach EP-Gewinn","5 s après gain d’EXP","5 s tras ganar EXP","5 с после получения опыта","경험치 획득 후 5초")
-add("悬停或获得经验","Hover or XP gain","指向或獲得經驗","Mauszeiger oder EP-Gewinn","Survol ou gain d’EXP","Al pasar el ratón o ganar EXP","Наведение или опыт","마우스 오버 또는 경험치 획득")
 add("物品提示显示内容","Item tooltip details","物品提示顯示內容","Gegenstandsinformationen","Infos des objets","Detalles de objetos","Подсказки предметов","아이템 툴팁 항목")
 add("售价","Sell price","售價","Verkaufspreis","Prix de vente","Precio de venta","Цена продажи","판매가")
 add("库存","Stock","庫存","Bestand","Stock","Existencias","Запас","보유량")

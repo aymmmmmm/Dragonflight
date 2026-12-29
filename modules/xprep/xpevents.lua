@@ -13,7 +13,7 @@ function XP.Attach(setup)
     local tick
     local function schedule()
         local timed=s.visible and s.start and (s.open or (s.caption:IsShown() and s.earned>0))
-        local shouldRun=s.retry or (s.visible and (timed or s.fade or (s.dirty and not s.fighting)))
+        local shouldRun=s.retry or (s.visible and (s.gainStart or timed or s.fade or (s.dirty and not s.fighting)))
         if shouldRun and not s.running then
             s.running=true
             driver:SetScript("OnUpdate",tick)
@@ -31,12 +31,12 @@ function XP.Attach(setup)
         if s.ready==ready and s.count==count and s.pending==pending and s.todo==todo
             and s.unknown==unknown and s.missing==missing then return end
         s.ready,s.count,s.pending,s.todo,s.unknown,s.missing=ready,count,pending,todo,unknown,missing
-        if s.visible and s.start then XP.Paint(s) XP.Draw(s) end
+        if s.open then XP.Draw(s) end
     end
     local function discardPrediction()
         if s.count+s.unknown+s.todo+s.missing==0 then return end
         s.ready,s.count,s.pending,s.todo,s.unknown,s.missing=0,0,0,0,0,0
-        if s.visible and s.start then XP.Paint(s) XP.Draw(s) end
+        if s.open then XP.Draw(s) end
     end
     function s.invalidate()
         if not s.visible or s.dirty then return end
@@ -52,6 +52,10 @@ function XP.Attach(setup)
     end)
     tick=function()
         local dt=arg1
+        if s.gainStart then
+            XP.AnimateGain(s)
+            if not s.gainStart then schedule() end
+        end
         if s.fade then
             s.fade=s.fade-dt
             if s.fade<=0 then s.close() else s.panel:SetAlpha(s.fade/FADE) end
@@ -122,13 +126,35 @@ function XP.Attach(setup)
     s.bar:SetScript("OnMouseDown",s.click)
     s.caption:SetScript("OnShow",function() XP.Draw(s) schedule() end)
     s.caption:SetScript("OnHide",schedule)
-    s.enter=open
-    s.leave=function()
+    local inside=false
+    function s.refreshText()
+        local db=DFUI.tempDB.Xprep
+        if db.showXpText and (inside or not db.hoverXP) then
+            s.caption:Show()
+        else
+            s.caption:Hide()
+        end
+    end
+    s.bar:SetScript("OnEnter",function()
+        inside=true
+        s.refreshText()
+        open()
+    end)
+    function s.leaveBar()
+        inside=false
         if s.open and not s.pinned then
             s.open,s.fade=false,FADE
             schedule()
         end
+        s.refreshText()
     end
+    s.bar:SetScript("OnLeave",s.leaveBar)
+    s.bar:SetScript("OnHide",function()
+        inside=false
+        XP.StopGain(s)
+        s.refreshText()
+        close()
+    end)
     s.close=close
     driver:SetScript("OnEvent",function()
         if event=="QUEST_LOG_UPDATE" then s.invalidate()

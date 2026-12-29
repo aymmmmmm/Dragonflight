@@ -72,7 +72,6 @@ local function route(m,k)
         return
     end
     if m=="Xprep" then
-        if k=="showXpOnGain" then return "Xprep",3 end
         if k=="showRepOnGain" or k=="autoTrack" then return "Xprep",4 end
         if string.find(k,"Text") or k=="barFont" then return "Xprep",2 end
         if string.find(k,"^hover") then return "Xprep",2 end
@@ -179,6 +178,7 @@ function P:PlateColumns(work,left,right,leftInfo,rightInfo)
     dock:Show()
 end
 local function clear()
+    if P.xpSample then P:ClearXPSample() end
     if P.plateColumns then P.plateColumns:Hide() end
     if P.plateOutline then P.plateOutline:Hide() end
     if P.actorOutlines then

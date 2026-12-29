@@ -225,7 +225,7 @@ for i,r in ipairs(S.results) do
         unavailable=unavailable+1
     end
 end
-assert(live+unavailable==699)
+assert(live+unavailable==698)
 W:ExitSearch()
 print("PASS search controls, unavailable links, dependencies, keyboard, preview",live,unavailable)
 

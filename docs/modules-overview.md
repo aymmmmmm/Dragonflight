@@ -146,28 +146,19 @@
 
 ### 概览
 
-替换 vanilla 经验条与声望监视条，自绘两条独立 `StatusBar`（经验条在底部 25px、声望条 5px 处），带半透明背景、左右半幅边框纹理、休息经验蓝色、声望阵营态颜色、文字（常显/悬停/获得时 5 秒）、自动追踪获得声望的阵营。
+经验条和声望条各使用独立的 `StatusBar`，默认底部偏移分别为 25 和 5 个 UI 单位。紫色表示当前经验，蓝色表示双倍储备。任务奖励及交付后的预计进度只在统计面板中显示。
 
 ### 关键文件
 
-- `modules/xprep/xprep.lua`
-- 纹理：`media\tex\xprep\`（`main.tga`、`border_half.tga`），背景借 vanilla `Interface\TargetingFrame\UI-StatusBar`（xprep.lua:45、82、88）
+- `modules/xprep/` 包含事件、经验统计、绘制和本地化逻辑。
+- `media/tex/xprep/` 下的 `xp-hud.tga` 和兼容版 `xp-hud-512.tga` 提供经验条和闪光帧，声望条使用 `main.tga` 和 `border_half.tga`。
 
 ### 核心实现（函数名 + 文件:行）
 
-- `Setup:BlizzardBars()` xprep.lua:71 — `KillFrame` 掉 `MainMenuBarPerformanceBarFrame`/`MainMenuExpBar`/`ReputationWatchBar`。
-- `Setup:XPBar()` xprep.lua:77 — 建 `DFUI_XPBar`（暴露 `DFUI.xpBar`），左右各一条半幅边框（`border_half.tga`，右侧 `SetTexCoord(1,0,0,1)` 镜像）。
-- `Setup:UpdateXPBar()` xprep.lua:112 — `UnitXP/UnitXPMax/GetXPExhaustion`，60 级隐藏，休息经验蓝色，文字含百分比与 rested%。
-- `Setup:RepBar()` xprep.lua:150 — 建 `DFUI_RepBar`（暴露 `DFUI.repBar`）。
-- `Setup:UpdateRepBar()` xprep.lua:178 — `GetWatchedFactionInfo`，standing 1..8 分色，文字用 `FACTION_STANDING_LABEL{n}`。
-- 回调集 xprep.lua:247-502：`showXpBar`/`xpBar{Width,Height,Alpha,TextSize}`/`hoverXP`/`showXpOnGain`/`showXpText`/`rep*` 同构 + `autoTrack`/`bgAlpha`。
-- `autoTrack` xprep.lua:446 — 注册 `CHAT_MSG_COMBAT_FACTION_CHANGE`，用 `FACTION_STANDING_INCREASED` 本地化模板构造 pattern 提取阵营名后 `SetWatchedFactionIndex`。
-- 事件帧 xprep.lua:505 — `PLAYER_XP_UPDATE`/`PLAYER_LEVEL_UP`/`UPDATE_FACTION`/`UPDATE_EXHAUSTION` 驱动刷新；`showXpOnGain` 用 OnUpdate 倒计时 5 秒隐藏。
-
-### 已知坑或限制
-
-- ~~`autoTrack` 英文串字面量匹配~~ **已修（2026-06-01）**：改用 WoW 内置 `FACTION_STANDING_INCREASED` 模板（`%s→(.+)`、`%d→%d+`）+ `string.find` 捕获（Lua5.0 无 `string.match`），兼容 zhCN/enUS 等任意客户端语言。
-- 经验文字中的 rested 文案为硬编码英文 `% rested`（xprep.lua:146）；与项目"改 UI 文字须同步 zhCN"约定存在缺口（本文档仅记录，不在此修改）。
+- `xprep.lua` 中的 `Setup:UpdateXPBar()` 从 `UnitXP`、`UnitXPMax` 和 `GetXPExhaustion` 读取数据。经验值和已打开的面板立即更新，60 级隐藏经验条。
+- `xpview.lua` 中的 `XP.StartGain` 和 `XP.AnimateGain` 让闪光沿新增经验向右推进，单次闪光使用 28 帧，持续 0.9 秒。连续入账时从当前光点续播。
+- `xpevents.lua` 管理悬停、固定面板和动画。经验文字可关闭、常显或仅悬停时显示。获得经验不会打开文字或面板。
+- `xprep.lua` 中的 `Setup:UpdateRepBar()` 按声望等级着色，保留获得声望后显示 5 秒的选项。`autoTrack` 使用本地化的 `FACTION_STANDING_INCREASED` 模板识别阵营并调用 `SetWatchedFactionIndex`。
 
 ---
 

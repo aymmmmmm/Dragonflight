@@ -563,60 +563,92 @@ function P:Map(mode)
     return (d.mapSquare and "方形" or "圆形").."  ·  "..w.." × "..w.."  ·  "..pct(d.mapAlpha)
 end
 
+-- The sample owns no events or player data. Its transparent slot lets the
+-- canvas fit the entire metal frame while the HUD renderer handles its children.
+local XP=DFUI.XPTracker
+function P:ClearXPSample()
+    local s=self.xpSample
+    XP.StopGain(s)
+    s.bar:Hide()
+    s.bar:ClearAllPoints()
+    s.slot=nil
+end
+
+local function experience(scene,d,mode)
+    local s=scene.xpSample
+    if not s then
+        s=XP.Bar(CreateFrame("StatusBar",nil,scene.canvas))
+        s.bar:EnableMouse(false)
+        XP.Caption(s)
+        scene.xpSample=s
+    end
+    local gain=not scene.static and mode==3
+    s.value,s.cap,s.rest=gain and 39200 or 36800,56000,11200
+    s.kills=XP.Kills(42,s.cap-s.value,s.rest)
+    XP.Resize(s,d)
+    local x=-s.width/2
+    local offset=s.width*2/563
+    local slot=box(x-offset,0,s.edge:GetWidth(),s.edge:GetHeight(),0,0,0,0,"BACKGROUND")
+    s.slot=scene.nt
+    s.bar:SetScale(1)
+    s.bar:SetPoint("TOPLEFT",slot,"TOPLEFT",offset,0)
+    s.bar:SetAlpha(d.xpBarAlpha)
+    s.bg:SetVertexColor(1,1,1,d.bgAlpha)
+    tint(s.edge,d.xprepColor,d.xprepDarkMode)
+    if d.showXpText and (not d.hoverXP or mode==2) then
+        XP.Header(s)
+        s.caption:Show()
+    else s.caption:Hide() end
+    if gain then
+        XP.StartGain(s,36800)
+        scene.canvas:SetScript("OnUpdate",function()
+            XP.AnimateGain(s)
+            if not s.gainStart then scene.canvas:SetScript("OnUpdate",nil) end
+        end)
+    end
+    XP.Paint(s)
+    s.bar:Show()
+    if scene.static then return end
+    label("经验  ·  42 级",x,23,s.width-62,gold)
+    label(pct(s.value/s.cap),s.width/2-62,23,62,nil,"RIGHT")
+    label("距下一级 "..(s.cap-s.value),x,-s.height-6,s.width/2,muted)
+    label("休息奖励 "..s.rest,0,-s.height-6,s.width/2,blue,"RIGHT")
+end
+
 function P:Xprep(mode)
     local d=(self.profile or DFUI.tempDB).Xprep
-    local font=DFUI.env.GetFontPath(d.barFont)
-    local function visible(master,hover,timed,gained)
-        return master and ((not hover and not timed) or (hover and mode==2) or (timed and gained))
-    end
-    local function bar(key,y,name,val,max,show,color)
-        local w,h,size=d[key.."BarWidth"],d[key.."BarHeight"],d[key.."BarTextSize"]
-        local a=d[key.."BarAlpha"]
-        local x=-w/2
-        if not self.static then
-            label(name,x,y+23,w-62,gold)
-            label(pct(val/max),w/2-62,y+23,62,nil,"RIGHT")
-        end
-        local art=DFUI.XprepArt
-        local half,eh,top=art.Layout(w,h)
-        local bg=tile(x,y,w,h,"Interface\\TargetingFrame\\UI-StatusBar","BACKGROUND")
-        bg:SetVertexColor(.1,.1,.1,d.bgAlpha*a)
-        local fill=tile(x,y,w*val/max,h,art.fill,"BORDER")
-        fill:SetVertexColor(color[1],color[2],color[3],a)
-        for i=1,2 do
-            local t=tile(i==1 and -half or 0,y+top,half,eh,art.edge,"OVERLAY")
-            art.Border(t,i==2)
-            tint(t,d.xprepColor,d.xprepDarkMode)
-            t:SetAlpha(a)
-        end
-        if key=="xp" then
-            box(x+w*val/max,y,w*.2,h,.18,.54,.94,.65*a,"BORDER")
-            if not self.static then
-                label("距下一级 "..(max-val),x,y-h-6,w/2,muted)
-                label("休息奖励 11200",0,y-h-6,w/2,blue,"RIGHT")
-            end
-        end
-        local delta=key=="xp" and mode==3 and 2400 or key=="rep" and mode==4 and 500 or 0
-        if delta>0 then box(x+w*(val-delta)/max,y,w*delta/max,h,1,1,1,.44*a) end
-        if show then text(val.." / "..max,x,(size+4-h)/2+y,w,size+4,size,font):SetAlpha(a) end
-    end
     local xp=d.showXpBar and mode~=5
-    if self.static then
-        if xp then bar("xp",0,"",36800,56000,visible(d.showXpText,d.hoverXP,d.showXpOnGain,false),{.2,.5,.9}) end
-        return
-    end
+    if xp then experience(self,d,mode) end
+    if self.static then return end
     local portrait=tile(-147,83,39,39,"Interface\\Icons\\Spell_Frost_FrostArmor02")
     if SetPortraitTexture then SetPortraitTexture(portrait,"player") end
     label("玩家",-98,82,92,gold)
     label((mode==5 and "60" or "42").." 级  ·  法师",-98,62,116,muted)
-    label(mode==5 and "已满级" or mode==3 and "+2400 经验" or mode==4 and "+500 声望" or xp and "休息充足" or "经验条已隐藏",18,72,129,mode==4 and green or blue,"RIGHT")
-    if xp then
-        bar("xp",0,mode==3 and "经验  ·  +2400" or "经验  ·  42 级",mode==3 and 39200 or 36800,56000,
-            visible(d.showXpText,d.hoverXP,d.showXpOnGain,mode==3),{.2,.5,.9})
-    end
+    label(mode==5 and "已满级" or mode==4 and "+500 声望" or not xp and "经验条已隐藏" or mode==3 and "+2400 经验" or "休息充足",18,72,129,mode==4 and green or blue,"RIGHT")
+
     local gain=mode==4 and d.autoTrack
-    bar("rep",xp and -d.xpBarHeight-76 or 0,gain and "暴风城  ·  +500" or mode==4 and "铁炉堡  ·  +500" or "铁炉堡  ·  尊敬",mode==4 and 4820 or 4320,12000,
-        visible(d.showRepText,d.hoverRep,d.showRepOnGain,mode==4),{.14,.67,.43})
+    local val,max=mode==4 and 4820 or 4320,12000
+    local w,h,size,a=d.repBarWidth,d.repBarHeight,d.repBarTextSize,d.repBarAlpha
+    local x,y=-w/2,xp and -d.xpBarHeight-76 or 0
+    label(gain and "暴风城  ·  +500" or mode==4 and "铁炉堡  ·  +500" or "铁炉堡  ·  尊敬",x,y+23,w-62,gold)
+    label(pct(val/max),w/2-62,y+23,62,nil,"RIGHT")
+    local art=DFUI.XprepArt
+    local half,eh,top=art.Layout(w,h)
+    local bg=tile(x,y,w,h,"Interface\\TargetingFrame\\UI-StatusBar","BACKGROUND")
+    bg:SetVertexColor(.1,.1,.1,d.bgAlpha*a)
+    local fill=tile(x,y,w*val/max,h,art.fill,"BORDER")
+    fill:SetVertexColor(.14,.67,.43,a)
+    for i=1,2 do
+        local t=tile(i==1 and -half or 0,y+top,half,eh,art.edge,"OVERLAY")
+        art.Border(t,i==2)
+        tint(t,d.xprepColor,d.xprepDarkMode)
+        t:SetAlpha(a)
+    end
+    if mode==4 then box(x+w*(val-500)/max,y,w*500/max,h,1,1,1,.44*a) end
+    if d.showRepText and ((not d.hoverRep and not d.showRepOnGain)
+        or (d.hoverRep and mode==2) or (d.showRepOnGain and mode==4)) then
+        text(val.." / "..max,x,(size+4-h)/2+y,w,size+4,size,DFUI.env.GetFontPath(d.barFont)):SetAlpha(a)
+    end
     return (mode==5 and "满级 · 仅显示声望" or xp and "经验 "..d.xpBarWidth.." × "..d.xpBarHeight or "经验条已隐藏").."  ·  声望 "..d.repBarWidth.." × "..d.repBarHeight..
         (mode==4 and not gain and "  ·  未切换追踪阵营" or "")
 end

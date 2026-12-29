@@ -1,12 +1,11 @@
 DFUI:NewDefaults("Xprep", {
     enabled = { true },
     xprepDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", nil, nil},
-    xprepColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改经验/声望颜色", "不改变填充颜色。经验条按有无休息经验变色，声望条按声望等级变色。", nil},
+    xprepColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改经验/声望颜色", "仅调整边框颜色。紫色表示当前经验，蓝色表示双倍储备。", nil},
     bgAlpha = {0.5, "slider", {0, 1, 0.1}, nil, "外观", 3, "调整经验和声望条的背景透明度", nil, nil},
     showXpBar = {true, "checkbox", nil, nil, "经验条", 4, "显示或隐藏经验条", "60 级时自动隐藏。", nil},
-    showXpText = {true, "checkbox", nil, "showXpBar", "经验条", 5, "显示或隐藏经验条上的经验文字", "「仅悬停时显示」和「仅获得后显示」都不勾选时，文字始终显示。", nil},
+    showXpText = {true, "checkbox", nil, "showXpBar", "经验条", 5, "显示或隐藏经验条上的经验文字", nil, nil},
     hoverXP = {true, "checkbox", nil, "showXpText", "经验条", 6, "悬停经验条时显示经验文字", nil, nil},
-    showXpOnGain = {true, "checkbox", nil, "showXpText", "经验条", 7, "获得经验后显示经验值 5 秒", nil, nil},
     xpBarTextSize = {17, "slider", {8, 20, 1}, "showXpText", "经验条", 8, "调整经验条文字的字体大小", nil, nil},
     xpBarHeight = {18, "slider", {5, 20, 1}, "showXpBar", "经验条", 9, "调整经验条的高度", nil, nil},
     xpBarWidth = {552, "slider", {200, 700, 1}, "showXpBar", "经验条", 10, "调整经验条的宽度", nil, nil},
@@ -89,13 +88,13 @@ DFUI:NewMod("Xprep", 1, function()
             },
         }
 
-        -- 悬停和获得后的五秒显示可以重叠。任一状态结束时重新判断，不能直接隐藏。
-        local function BindText(bar, text, driver, master, hover, gain, scriptName, hint)
+        -- 声望条保留独立的五秒提示，悬停时不因计时结束而隐藏。
+        local function BindRepText(bar, text, driver)
             local inside, remaining = false, 0
             local function display()
-                local hoverOnly = DFUI:GetTempDB("Xprep", hover)
-                local timed = DFUI:GetTempDB("Xprep", gain)
-                if DFUI:GetTempDB("Xprep", master) and
+                local hoverOnly = DFUI:GetTempDB("Xprep", "hoverRep")
+                local timed = DFUI:GetTempDB("Xprep", "showRepOnGain")
+                if DFUI:GetTempDB("Xprep", "showRepText") and
                     ((not hoverOnly and not timed) or (hoverOnly and inside) or (timed and remaining > 0)) then
                     text:Show()
                 else
@@ -105,7 +104,7 @@ DFUI:NewMod("Xprep", 1, function()
             local function stop()
                 remaining = 0
                 driver:SetScript("OnUpdate", nil)
-                DFUI.activeScripts[scriptName] = false
+                DFUI.activeScripts.RepGainTimerScript = false
             end
             local function tick()
                 remaining = remaining - arg1
@@ -117,29 +116,24 @@ DFUI:NewMod("Xprep", 1, function()
             bar:SetScript("OnEnter", function()
                 inside=true
                 display()
-                if hint then hint.enter() end
             end)
-            local function leave()
+            bar:SetScript("OnLeave", function()
                 inside=false
-                if hint then hint.leave() end
                 display()
-            end
-            bar:SetScript("OnLeave",leave)
-            if hint then hint.leaveBar=leave end
+            end)
             bar:SetScript("OnHide", function()
                 inside=false
                 stop()
                 display()
-                if hint then hint.stopGain() hint.close() end
             end)
             return function(gained, reset)
-                if reset or not bar:IsShown() or not DFUI:GetTempDB("Xprep", master)
-                    or not DFUI:GetTempDB("Xprep", gain) then
+                if reset or not bar:IsShown() or not DFUI:GetTempDB("Xprep", "showRepText")
+                    or not DFUI:GetTempDB("Xprep", "showRepOnGain") then
                     stop()
                 elseif gained then
                     remaining = 5
                     driver:SetScript("OnUpdate", tick)
-                    DFUI.activeScripts[scriptName] = true
+                    DFUI.activeScripts.RepGainTimerScript = true
                 end
                 display()
             end
@@ -168,36 +162,13 @@ DFUI:NewMod("Xprep", 1, function()
             XP.Attach(self)
         end
 
-        -- 闪光与条内文字独立计时。按实际经过时间选帧，低帧率时直接跳过错过的帧。
-        local gainTimer = CreateFrame("Frame")
-        local gainStart
-        local gainDuration=.9
-        local function stopGain()
-            if not gainStart then return end
-            gainStart=nil
-            local s=Setup.xp
-            s.gainArt,s.gainFrame=nil,nil
-            s.gain:Hide()
-            gainTimer:SetScript("OnUpdate",nil)
-            DFUI.activeScripts["XpGainSegmentScript"]=false
-        end
-        local function gainTick()
-            local now=GetTime()
-            if now>=gainStart+gainDuration then
-                stopGain()
-            else
-                local frame=math.min(27,math.floor((now-gainStart)*28/gainDuration))
-                if frame~=Setup.xp.gainFrame then XP.GainFrame(Setup.xp,frame) end
-            end
-        end
-
         -- level：升级事件带来的新等级，此时 UnitLevel 可能还是旧值
         -- gained：本次由获得经验的事件触发
         function Setup:UpdateXPBar(level, gained, settled)
             local s=self.xp
             local value,cap=UnitXP("player"),UnitXPMax("player")
             local playerLevel=tonumber(level) or UnitLevel("player")
-            local previous,earned,provisional=s.lastLevel,s.earned or 0,s.provisional
+            local previous,from,provisional=s.lastLevel,s.lastValue,s.provisional
             local valid=XP.Sample(s,playerLevel,value,cap,gained,settled)
             local capped=s.reported>=60
             if valid or capped then
@@ -216,7 +187,7 @@ DFUI:NewMod("Xprep", 1, function()
                 s.watch(show)
             end
             if not show or not s.start then self.xpBar:Hide() end
-            if not show or not valid or level or previous~=s.lastLevel then stopGain() end
+            if not show or not valid or previous~=s.lastLevel then XP.StopGain(s) end
             if not valid then
                 s.schedule()
                 return
@@ -231,21 +202,14 @@ DFUI:NewMod("Xprep", 1, function()
             if show then
                 self.xpBar:SetMinMaxValues(0,cap)
                 self.xpBar:SetValue(value)
-                -- UPDATE_EXHAUSTION 可能先带来新值。只对同级实际入账的增量闪光。
-                if gained and previous==s.lastLevel and not s.provisional and s.earned>earned then
-                    if not gainStart then
-                        gainTimer:SetScript("OnUpdate",gainTick)
-                        DFUI.activeScripts["XpGainSegmentScript"]=true
-                    end
-                    gainStart=GetTime()
-                    s.gainArt=s.atlas[s.rest>0 and 20879 or 20884]
-                    s.gainFrame=nil
+                -- 休息经验事件可能提前读到新值，以已入账的经验为起点。跨级只播放新等级的余量。
+                if previous and not s.provisional then
+                    if previous~=s.lastLevel or (provisional and s.lastValue<from) then from=0 end
+                    if s.lastValue>from then XP.StartGain(s,from) end
                 end
                 XP.Paint(s)
                 self.xpBar:Show()
                 XP.Draw(s)
-                -- 重复通知不续时。升级后的正式值可能小于暂计值。
-                if not s.provisional and (s.earned>earned or provisional) then self.refreshXP(true) end
             end
             s.schedule()
         end
@@ -326,12 +290,8 @@ DFUI:NewMod("Xprep", 1, function()
             self.repBarText = self.repBar:CreateFontString(nil, "OVERLAY")
             self.repBarText:SetPoint("CENTER", self.repBar, "CENTER", 0, 1)
             self.repBarText:SetFont(DFUI.Typography.face, 10, "OUTLINE")
-            self.xp.stopGain=stopGain
-            self.refreshXP = BindText(self.xpBar, self.xp.caption, f,
-                "showXpText", "hoverXP", "showXpOnGain", "XpGainTimerScript", self.xp)
             -- 进入世界的事件已注销，复用该帧作为独立的声望计时器。
-            self.refreshRep = BindText(self.repBar, self.repBarText, f2,
-                "showRepText", "hoverRep", "showRepOnGain", "RepGainTimerScript")
+            self.refreshRep = BindRepText(self.repBar, self.repBarText, f2)
             self:UpdateRepBar()
         end
 
@@ -346,7 +306,7 @@ DFUI:NewMod("Xprep", 1, function()
 
         callbacks.showXpBar = function()
             Setup:UpdateXPBar()
-            Setup.refreshXP()
+            Setup.xp.refreshText()
         end
 
         callbacks.xprepDarkMode = function(value)
@@ -401,8 +361,7 @@ DFUI:NewMod("Xprep", 1, function()
             Setup.xpBar:SetAlpha(value)
         end
 
-        callbacks.hoverXP = function() Setup.refreshXP() end
-        callbacks.showXpOnGain = callbacks.hoverXP
+        callbacks.hoverXP = Setup.xp.refreshText
         callbacks.showXpText = callbacks.hoverXP
 
         callbacks.xpBarTextSize = function()

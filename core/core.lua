@@ -275,6 +275,15 @@ end
 local required = { ["Gui-base"]=true, ["Gui-home"]=true, ["Gui-prof"]=true, ["GUI-Dragonflight"]=true }
 local function NormalizeProfile(profile, defaults)
     local changes = 0
+    -- 旧档案的“仅获得经验后显示”改为悬停，避免删掉计时选项后文字变成常驻。
+    local xp=profile.Xprep
+    if type(xp)=="table" and xp.showXpOnGain~=nil then
+        if xp.showXpOnGain==true and xp.hoverXP==false and xp.showXpText~=false then
+            xp.hoverXP=true
+            changes=changes+1
+        end
+        xp.showXpOnGain=nil
+    end
     for name in pairs(required) do
         if defaults and defaults[name] then
             if type(profile[name]) ~= "table" then profile[name] = {} end
@@ -1183,6 +1192,8 @@ do
                 local name = mod
                 if name == "pwb" and key == "visible" then name, key = "Map", "pwbVisible" end
                 local def = self.defaults[name] and self.defaults[name][key]
+                -- 仅在读旧分享串时保留此布尔值，整段读完后由 NormalizeProfile 处理。
+                if name=="Xprep" and key=="showXpOnGain" then def={false} end
                 local look = name=="GUI-Dragonflight" and self.gui.GlobalLook
                 local metadata = look and look.metadata[key]
                 -- 部分旧版档案含空诊断项，仅跳过这个占位值；真实框体仍须完整校验。
