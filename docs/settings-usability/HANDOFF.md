@@ -1,12 +1,30 @@
 # DFUI 配置界面重构交接单
 
+## 2026-12-30 · 向导与设置文案收纳
+
+**当前交付为设计稿，插件行为未改。** 接手基线为 `main` 的 [b615aed](https://github.com/aymmmmmm/Dragonflight/commit/b615aedb02f5d8b6a2374dc53c7a8065d1c37aa7)。先看[第三稿与截图](design/wizard-v3/README.md)，再在本地打开[交互稿](design/wizard-v3/index.html)和[29 处界面清单](design/wizard-v3/checklist.html)。此前第 04 屏用于历史对照。
+
+### 实施顺序与验收点
+
+1. **安装向导**　在 [installer.lua](../../modules/gui/installer.lua) 核对 `buildWelcome`、`layoutPage`、`describeCard` 和 `K:Render`。三张卡只留名称与选中勾，删除用途副标题、重复示意和逐卡参数表。保留一份随选择更新的预览，参数按需对比。职责、背包、放大、返回与最终确认均需保持选择。改版时同步更新[卡片测试](../../tests/ui_installer_cards.lua)，核对选中列与应用计划一致。
+2. **首页与通用设置行**　在 [工作区](../../modules/gui/workspace_v2.lua) 的 `W:Dashboard` 收起十个入口的副标题。检查 [W:Row](../../modules/gui/workspace.lua) 和 [S:SettingTip](../../modules/gui/settings.lua) 重复显示的说明。复用已有悬停与帮助控件，保留搜索索引、上级开关、禁用原因、冲突来源和待重载状态。复查[帮助](../../tests/ui_help.lua)和[首页搜索](../../tests/ui_home_search.lua)。
+3. **其余页面**　按[逐项清单](design/wizard-v3/checklist.html#hints)处理。219 项中，68 项改悬停，31 项归分组帮助，79 项按条件显示，28 项改短状态，13 项保留操作后果。花费、自动放弃、清除记录、共用档案影响等不可只藏在提示中。普通说明收起后检查行高、滚动、热区和焦点。
+
+### 验收状态
+
+- 离线清点了 698 项设置。中文交互稿覆盖 30 种预览状态和四种浏览器视口，范围与限制见[设计记录](design/wizard-v3/README.md)。本批未改运行代码，未重跑插件全量回归。
+- 上轮 Windows 实机检查发现的首次勾选框、迁移按钮、导出越界、预览截断、向导同名项和首页最近修改问题已有独立修复提交 `b615aed`。后续保留[回归用例](../../tests/ui_live_fixes.lua)并实机复测。新稿尚未实装，游戏内多语言、九档字号、战斗保护和真实重载待验。
+- 本机换行差异已按本地 Git 属性处理，未修改仓库换行规则。下文保留合并时的历史记录，原工作区状态与数量不能作为当前检出结果。
+
+## 2026-12-29 · 合并阶段记录
+
 2026-12-29 · `main` · 合并版离线回归已通过，Windows 与游戏内验收待做
 
 配置重构从设计稿提交 `8248550` 开始，[e34adc4](https://github.com/aymmmmmm/Dragonflight/commit/e34adc4f254e1211e24601d24c67d6380d97b8dd) 包含分支交接单。合并提交 [292c803](https://github.com/aymmmmmm/Dragonflight/commit/292c803486acb09bfdf8b4feeec46fabef5a6610) 将 `settings-declutter` 合入 `main`，保留了主线经验条改动 [88cb64e](https://github.com/aymmmmmm/Dragonflight/commit/88cb64e3ba4fc9c9ea1e343f80af9dbef688669e)。下文的逐页视觉数据来自合并前的配置分支，回归表已更新为合并版本的结果。
 
 **接手请从移动盘的 `otco-dev0/Interface/AddOns/Dragonflight` 核对 `main`。** `otco-dev0/_dev/dfui-settings-refactor` 保留配置分支。原机增量待核对、待同步。先检查两边的未提交内容，保留用户档案、字体和快捷键。
 
-## 待交接 · 移动盘换行差异（未处理）
+## 合并时的移动盘换行差异
 
 2026-12-29 在移动盘 `main` 的 [6527c38](https://github.com/aymmmmmm/Dragonflight/commit/6527c3890e5413e30902657afd737b681f31ca5f) 核查。合并前就有 202 个文件与 Git 中的 LF 行尾不同，其中 191 个使用 CRLF，11 个混用 LF 和 CRLF。仅将 CRLF 换成 LF 后，逐文件比对均与提交内容一致。现场 `git status` 显示 199 个修改，按 `git ls-files --eol` 和文件内容核对才得到 202 个。该数量指移动盘工作区，其他电脑重新检出时可能不同。
 
@@ -69,7 +87,7 @@
 - `逐页精修与回归.md`、`回归证据.zip`、`复测工具.zip` 和 `SHA256.txt` 记录结果及重跑方法。校验清单自身的 SHA-256 为 `6a04cd560742bc86db5291a9c540820f4058266cc680f8b5af2386ec4cf39676`。
 - `settings-declutter.patch` 对应 `8248550` 上的累计代码变更，`layout-only.patch` 仅适用于 19:23 未提交基线。分支已包含这些修改，无需重复应用。
 
-## 下一步
+## 合并阶段原定复测项
 
 1. 在 Windows 隔离环境补跑 macOS 跳过的升级和回滚，复核档案切换与真实重载后的配置值。
 2. 在游戏内按[项目验收矩阵](../../AGENTS.md)检查四种分辨率、八种语言和九档字号，分别记录界面缩放与字号。重点测试长列表滚动、热区、拖动、焦点、第三方接管和进战保护与离战恢复。

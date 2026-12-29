@@ -1,5 +1,9 @@
 # 配置界面减负设计稿
 
+**2026-12-30 更新**　安装向导首页优先看[第三稿与截图](wizard-v3/README.md)、[离线交互稿](wizard-v3/index.html)和[说明收纳清单](wizard-v3/checklist.html)。本稿为设计提案，尚未接入插件。原第 04 屏保留作历史对照。
+
+## 原版 11 屏
+
 DFUI 设置界面减负的设计稿源文件，共 11 屏。在线画布：https://claude.ai/artifact/BUWLJgv1xuZWhgkb35AUwe
 
 | 屏 | 文件 | 内容 |
