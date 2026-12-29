@@ -423,7 +423,7 @@ xpEvent("PLAYER_XP_UPDATE")
 invoke(bar,"OnEnter")
 local p=assert(s.panel)
 assert(s.earned==9163 and s.left==20575 and s.kills==47 and s.normal==220)
-assert(p.h==434 and not p.quests and not p.expanded and p:IsShown() and not p.mouse)
+assert(p.h==264 and not p.quests and not p.expanded and p:IsShown() and not p.mouse)
 assert(p.current.text=="46,525 / 67,100" and p.current.share.text=="69.3%" and p.left.text=="20,575")
 assert(p.reserve.share.text=="138.3%" and string.find(p.rate.text,"7,944",1,true))
 assert(near(s.pip.point[4],552*46525/67100))
@@ -447,7 +447,7 @@ ready,count,pending,todo=8600,3,12400,5
 for i=1,200 do notify("QUEST_LOG_UPDATE") end
 assert(scans==1)
 step(.2)
-assert(scans==2 and p.h==548 and p.quests:IsShown())
+assert(scans==2 and p.h==342 and p.quests:IsShown())
 assert(near(s.turnin.w,552*8600/67100) and near(s.rested.point[4],552*55125/67100))
 assert(p.quests.ready.text=="+8,600" and p.quests.pending.text=="12,400")
 assert(string.find(p.quests.result.text,"82.2%",1,true) and string.find(p.quests.result.text,"28",1,true))
@@ -458,7 +458,7 @@ assert(string.find(p.quests.result.text,DFUI.XPTracker.labels.ding,1,true))
 ready,count,unknown=0,0,1 notify("QUEST_LOG_UPDATE") step(.2)
 assert(p.expanded and p.quests.result.text==DFUI.XPTracker.labels.unknown and not s.turnin.visible)
 unknown=0 notify("QUEST_LOG_UPDATE") step(.2)
-assert(not p.expanded and not p.quests:IsShown() and p.h==434 and pending>0)
+assert(not p.expanded and not p.quests:IsShown() and p.h==264 and pending>0)
 ready,count=8600,3 notify("QUEST_LOG_UPDATE") step(.2)
 assert(p.expanded and table.getn(made)==created)
 local before=scans
@@ -469,6 +469,82 @@ notify("PLAYER_REGEN_ENABLED") step(.2)
 assert(p.mouse and scans==before+1 and s.turnin.visible)
 invoke(p,"OnMouseDown","LeftButton") invoke(p,"OnMouseUp","LeftButton")
 assert(not p:IsShown() and not s.pinned)
+-- Exercise the actual panel anchor and title using UIParent units. At 1366
+-- by 768 the old clamped panel covered the middle of the XP bar.
+do
+    local sw,sh,bx,by,u=1366,768,407,375,1
+    local oldWidth,oldHeight,oldScale=UIParent.GetWidth,UIParent.GetHeight,UIParent.GetEffectiveScale
+    local oldLeft,oldTop,oldBarScale=bar.GetLeft,bar.GetTop,bar.GetEffectiveScale
+    local oldX,oldY,oldSet,oldPanelScale=p.GetLeft,p.GetTop,p.SetScale,p.GetEffectiveScale
+    local zoom,dragX,dragY=1,12,12
+    function UIParent:GetWidth() return sw end
+    function UIParent:GetHeight() return sh end
+    function UIParent:GetEffectiveScale() return .8 end
+    function bar:GetEffectiveScale() return .8*u end
+    function bar:GetLeft() return bx/u end
+    function bar:GetTop() return (sh-by)/u end
+    function p:SetScale(v) zoom=v end
+    function p:GetEffectiveScale() return .8*zoom end
+    function p:GetLeft() return dragX/zoom end
+    function p:GetTop() return (sh-dragY)/zoom end
+    local function expect(side)
+        assert(p.side==side and p.point[1]=="TOPLEFT" and p.point[2]==UIParent)
+        local x,y=p.point[4]*zoom,-p.point[5]*zoom
+        local right,bottom=x+p.w*zoom,y+p.h*zoom
+        assert(x>=7.99 and y>=7.99 and right<=sw-7.99 and bottom<=sh-7.99)
+        local text=(1.6*17+5)*u
+        local t,b=by,by+18*u
+        if by<text then b=b+text else t=t-text end
+        assert(right<bx or x>bx+552*u or bottom<t or y>b,"XP tooltip overlaps its own bar or caption")
+    end
+    invoke(bar,"OnEnter")
+    assert(p.expanded and p.w==364 and zoom==1)
+    -- Experience changes can change rested coverage without changing level.
+    local oldRest,oldCap,oldRemaining=s.rest,s.cap,s.left
+    local xp=DFUI.XPTracker
+    s.rest=0
+    xp.Draw(s)
+    assert(p.coverage.text==xp.labels.none and p.reserve.text=="0")
+    s.rest=100
+    xp.Draw(s)
+    assert(p.coverage.text==xp.labels.partial and p.reserve.text=="100")
+    s.cap,s.left=s.value+100,100
+    xp.Draw(s)
+    assert(p.coverage.text==string.format(xp.labels.through,s.level+1))
+    assert(p.current.text=="46,525 / 46,625" and p.reserve.share.text=="0.2%")
+    s.rest,s.cap,s.left=oldRest,oldCap,oldRemaining
+    xp.Draw(s)
+    assert(p.reserve.share.text=="138.3%" and p.current.text=="46,525 / 67,100")
+    expect("right")
+    local unchanged=p.point
+    step(1)
+    assert(p.point==unchanged,"idle timer should not re-anchor")
+    bx=794 step(1) expect("left")
+    bx,by=407,735 step(1) expect("top")
+    by=4 step(1) expect("bottom")
+    u,by=.75,28.175 step(1) expect("bottom")
+    assert(not s.below,"caption fits above the scaled bar")
+    by=22 step(1) expect("bottom")
+    assert(s.below,"caption must follow the panel threshold")
+    sw,sh,bx,by,u=760,480,104,231,1 step(1)
+    assert(zoom>0 and zoom<1) expect("bottom")
+    sw,sh,bx,by=1366,768,407,375 step(1)
+    assert(zoom==1) expect("right")
+    invoke(bar,"OnMouseDown","LeftButton")
+    invoke(p,"OnDragStart") invoke(p,"OnDragStop") expect("manual")
+    ready,count=0,0 notify("QUEST_LOG_UPDATE") step(.2)
+    assert(p.h==264) expect("manual")
+    dragX,dragY=450,300
+    invoke(p,"OnDragStart") invoke(p,"OnDragStop") expect("right")
+    ready,count=8600,3 notify("QUEST_LOG_UPDATE") step(.2)
+    assert(p.h==342) expect("right")
+    invoke(bar,"OnMouseDown","LeftButton") invoke(bar,"OnLeave")
+    assert(not p:IsShown() and not p.placed)
+    UIParent.GetWidth,UIParent.GetHeight,UIParent.GetEffectiveScale=oldWidth,oldHeight,oldScale
+    bar.GetLeft,bar.GetTop,bar.GetEffectiveScale=oldLeft,oldTop,oldBarScale
+    p.GetLeft,p.GetTop,p.SetScale,p.GetEffectiveScale=oldX,oldY,oldSet,oldPanelScale
+    log("PASS: four XP directions, scaled caption threshold, fallback scale, pinned drag and task resize")
+end
 local tab
 DFUI.gui.Base={OpenConfig=function(_,id) tab=id end}
 invoke(bar,"OnMouseDown","RightButton")

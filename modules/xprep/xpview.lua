@@ -16,12 +16,11 @@ local function place(node, parent, x, y, width, height)
     return node
 end
 
-local function sprite(parent, layer, id, top, bottom)
+local function sprite(parent, layer, id)
     local a = art[id]
     local tex = parent:CreateTexture(nil, layer)
     tex:SetTexture(a[1])
-    local dv = a[5] - a[4]
-    tex:SetTexCoord(a[2], a[3], a[4] + dv*(top or 0), a[4] + dv*(bottom or 1))
+    tex:SetTexCoord(a[2],a[3],a[4],a[5])
     return tex
 end
 
@@ -131,11 +130,15 @@ local function duration(minutes)
     return fmt(L.hours,math.floor(minutes/60),math.mod(minutes,60))
 end
 
-local function spaceAbove(s)
+-- Signed title extent in UIParent units. The caption and the panel must
+-- use the same threshold, including when the bar has its own scale.
+local function verticalBounds(s)
+    local sh=UIParent:GetHeight() or 768
     local top=s.bar:GetTop()
-    if not top then return 500 end
-    local unit=(s.bar:GetEffectiveScale() or 1)/(UIParent:GetEffectiveScale() or 1)
-    return (UIParent:GetHeight() or 768)-top*unit
+    local unit=1/DFUI:UIParentToFrameScale(s.bar)
+    local y=top and sh-top*unit or sh-(25+s.height)*unit
+    local title=(DFUI.tempDB.Xprep.xpBarTextSize*1.6+5)*unit
+    return y,unit,y>=title and title or -title,sh
 end
 
 function XP.Caption(s)
@@ -163,12 +166,16 @@ function XP.Font(s)
     point(h.skull,"RIGHT",h.mobs,"LEFT",-2,0)
 end
 
-local function header(s, eta)
+local function header(s, eta, below)
     local h,size=s.caption,DFUI.tempDB.Xprep.xpBarTextSize
     local edge,y="TOP",size*.65+4
-    if spaceAbove(s)<size*1.6+5 then edge,y="BOTTOM",-y end
-    point(h.progress,"LEFT",s.bar,edge.."LEFT",3,y)
-    point(h.eta,"RIGHT",s.bar,edge.."RIGHT",-3,y)
+    if below then edge,y="BOTTOM",-y end
+    local moved=below~=s.below or h.textSize~=size
+    if moved then
+        h.textSize=size
+        point(h.progress,"LEFT",s.bar,edge.."LEFT",3,y)
+        point(h.eta,"RIGHT",s.bar,edge.."RIGHT",-3,y)
+    end
     put(h.progress,"|cffffd46b"..fmt(L.level,s.level).."|r  "..pct(s.value,s.cap))
     put(h.bonus,s.rest>=s.left and L.full or L.rested)
     put(h.mobs,number(s.kills))
@@ -179,11 +186,13 @@ local function header(s, eta)
     local etaWidth=length(h.eta)+size*1.28+14
     if eta and room>=etaWidth+killWidth then
         h.eta:Show() h.clock:Show()
-        point(h.mobs,"RIGHT",h.clock,"LEFT",-10,0)
+        if not h.withEta then point(h.mobs,"RIGHT",h.clock,"LEFT",-10,0) end
+        h.withEta=true
         room=room-etaWidth
     else
         h.eta:Hide() h.clock:Hide()
-        point(h.mobs,"RIGHT",s.bar,edge.."RIGHT",-3,y)
+        if moved or h.withEta then point(h.mobs,"RIGHT",s.bar,edge.."RIGHT",-3,y) end
+        h.withEta=false
     end
     if room>=killWidth then
         h.mobs:Show() h.skull:Show()
@@ -195,48 +204,98 @@ local function header(s, eta)
     if s.rest>0 and room>=length(h.bonus)+10 then h.bonus:Show() else h.bonus:Hide() end
 end
 
-local gold,blue,green,muted,rowColor=T.pale,T.blue,T.green,T.hint,T.warm
-local violet={.87,.63,1}
+-- Keep the same information in both views. The task block adds three rows.
+local WIDTH, COMPACT, EXPANDED = 364, 264, 342
+local PAD, RIGHT, VALUE = 16, WIDTH-16, WIDTH-78
+local gold,blue,green,muted=T.pale,T.blue,T.green,T.hint
 local function label(p,x,y,size,color,text,width,right)
-    local face=DFUI.Typography.face
-    local fs=font(p,face,size,unpack(color or rowColor))
-    fs.xpFace,fs.xpSize,fs.xpWidth=face,size,width
+    local fs=font(p,T.face,size,unpack(color or T.warm))
+    fs.xpFace,fs.xpSize,fs.xpWidth=T.face,size,width
     fs:SetPoint(right and "RIGHT" or "LEFT",p,"TOPLEFT",x,-y)
     if text then put(fs,text) end
     return fs
 end
-local function icon(p,id,x,y,w,h)
-    return place(sprite(p,"ARTWORK",id),p,x,y,w,h)
+local function rule(p,y)
+    backing(p,PAD,y,WIDTH-PAD*2,1,.68,.59,.42,.31)
 end
-local function divider(p,y)
-    return icon(p,39631,26,y-6,368,12)
-end
-local function entry(p,y,name,color,per)
-    label(p,26,y,16,rowColor,name,133)
-    local n=label(p,per and 324 or 394,y,17,color,nil,per and 161 or 213,true)
-    if per then n.share=label(p,394,y,16,per,nil,65,true) end
+local function entry(p,y,name,color,share)
+    label(p,PAD,y,14,T.soft,name,share and 112 or 170)
+    local n=label(p,share and VALUE or RIGHT,y,14,color,nil,share and 151 or 155,true)
+    if share then n.share=label(p,RIGHT,y,13,share,nil,56,true) end
     return n
 end
 
--- Only allocate the extra turn-in block the first time it is needed.
 local function tasks(p)
     local q=CreateFrame("Frame",nil,p)
-    place(q,p,0,283,420,114)
-    for _,v in ipairs({{19,28075},{50,25059}}) do
-        icon(q,v[2],24,v[1]-12,24,24)
-    end
-    q.readyText=label(q,51,19,16,rowColor,nil,185)
-    q.pendingText=label(q,51,50,16,muted,nil,185)
-    q.ready=label(q,324,19,17,green,nil,87,true)
-    q.pending=label(q,324,50,17,rowColor,nil,87,true)
-    q.readyPct=label(q,394,19,16,green,nil,68,true)
-    q.pendingPct=label(q,394,50,16,rowColor,nil,68,true)
-    backing(q,26,66,368,31,.18,.34,.12,.24)
-    label(q,26,81,16,rowColor,L.after,140)
-    q.result=label(q,394,81,16,rowColor,nil,224,true)
-    divider(q,109)
+    place(q,p,0,156,WIDTH,EXPANDED-COMPACT)
+    q.readyText=label(q,PAD,17,14,T.soft,nil,172)
+    q.pendingText=label(q,PAD,39,14,muted,nil,172)
+    q.ready=label(q,VALUE,17,14,green,nil,92,true)
+    q.pending=label(q,VALUE,39,14,T.warm,nil,92,true)
+    q.readyPct=label(q,RIGHT,17,13,green,nil,56,true)
+    q.pendingPct=label(q,RIGHT,39,13,muted,nil,56,true)
+    label(q,PAD,61,14,T.soft,L.after,115)
+    q.result=label(q,RIGHT,61,14,T.warm,nil,210,true)
+    rule(q,EXPANDED-COMPACT)
     p.quests=q
     return q
+end
+
+local function clamp(x,lo,hi)
+    return math.max(lo,math.min(x,hi))
+end
+
+-- Geometry is in UIParent units, measured from the upper left. Include the
+-- text strip even while hidden: a gain must not move a pinned panel.
+local function anchor(s,height,by,unit,title,sh)
+    local p,bar=s.panel,s.bar
+    if p.moving then return end
+    local sw=UIParent:GetWidth() or 1024
+    local bw,bh=s.width*unit,s.height*unit
+    local left=bar:GetLeft()
+    local bx=left and left*unit or (sw-bw)/2
+    local margin=8
+    local gapX,gapY=10+10*unit,10+3*unit
+    local l,r=bx-gapX,bx+bw+gapX
+    local t,b=by-gapY,by+bh+gapY
+    if title>0 then t=t-title else b=b-title end
+
+    local above,below=t-margin,sh-margin-b
+    local west,east=l-margin,sw-margin-r
+    local vertical=math.max(above,below)
+    local horizontal=math.max(west,east)
+    local fitY=math.min(1,vertical/height,(sw-2*margin)/WIDTH)
+    local fitX=math.min(1,horizontal/WIDTH,(sh-2*margin)/height)
+    local scale=math.max(fitY,fitX)
+    if scale<=0 then return end
+    local w,h=WIDTH*scale,height*scale
+    local side,x,y
+    -- Respect a dragged position if it remains safe after resizing or
+    -- a quest transition. A manual placement lasts until the panel closes.
+    if p.placed and p.dragX then
+        x=clamp(p.dragX,margin,sw-margin-w)
+        y=clamp(p.dragY,margin,sh-margin-h)
+        if x+w<=l or x>=r or y+h<=t or y>=b then side="manual" end
+    end
+    if not side then
+        -- Keep top/bottom bars opening inward. In the middle use a free
+        -- lateral lane so the panel doesn't jump sides when tasks appear.
+        local centre=by+bh/2
+        local nearEdge=centre<sh*.25 or centre>sh*.75
+        if fitY>fitX or (fitY==fitX and nearEdge) then
+            side=above>=below and "top" or "bottom"
+            x=clamp(bx+(bw-w)/2,margin,sw-margin-w)
+            y=side=="top" and t-h or b
+        else
+            side=west>east and "left" or "right"
+            x=side=="left" and l-w or r
+            y=clamp(centre-h/2,margin,sh-margin-h)
+        end
+    end
+    if p.side==side and p.posX==x and p.posY==y and p.zoom==scale then return end
+    p.side,p.posX,p.posY,p.zoom=side,x,y,scale
+    p:SetScale(scale)
+    point(p,"TOPLEFT",UIParent,"TOPLEFT",x/scale,-y/scale)
 end
 
 local function createPanel(s)
@@ -245,56 +304,36 @@ local function createPanel(s)
     p:SetFrameStrata("DIALOG")
     p:SetMovable(true)
     p:SetClampedToScreen(true)
-    p:SetWidth(420)
+    p:SetWidth(WIDTH)
     p:RegisterForDrag("LeftButton")
     s.panel=p
-    local bg=backing(p,2,2,416,428,.025,.037,.055,.98)
+    p.bg=backing(p,2,2,WIDTH-4,COMPACT-4,.027,.034,.045,.96)
     local grain=sprite(p,"BORDER",16934)
-    grain:SetAllPoints(bg) grain:SetVertexColor(.8,.9,1,.6)
-    local cloud=sprite(p,"BORDER",23534)
-    cloud:SetAllPoints(bg) cloud:SetVertexColor(1,1,1,.23)
-    p.bg=bg
-    local edge=DFUI.ApplyDiamondMetalBorder(p,{cornerSize=33,overhang=3,levelOffset=1})
-    place(sprite(edge,"OVERLAY",16797),edge,48,-21,324,49)
-    local footer=sprite(edge,"OVERLAY",16796)
-    footer:SetWidth(324) footer:SetHeight(49) footer:SetPoint("CENTER",edge,"BOTTOM",0,2)
-    local banner=sprite(p,"BORDER",27210,.305,.628)
-    place(banner,p,6,6,408,73)
-    banner:SetVertexColor(.73,.77,.8,.42)
-    icon(p,18095,18,15,55,55)
-    p.level=label(p,81,43,21,gold,nil,151)
-    label(p,394,28,14,rowColor,L.eta,150,true)
-    p.eta=label(p,394,52,18,gold,nil,132,true)
-    local clock=sprite(p,"ARTWORK",37849)
-    clock:SetPoint("RIGHT",p.eta,"LEFT",-5,0)
-    clock:SetWidth(22) clock:SetHeight(24)
-    divider(p,79)
-    p.current=entry(p,104,L.current,nil,violet)
-    p.left=entry(p,135,L.left,gold,gold)
-    p.reserve=entry(p,166,L.reserve,blue,blue)
-    divider(p,196)
-    label(p,26,225,18,gold,L.mobs,220)
-    p.kills=label(p,394,225,21,gold,nil,115,true)
-    local skull=sprite(p,"ARTWORK",39469)
-    skull:SetWidth(27) skull:SetHeight(27) skull:SetPoint("RIGHT",p.kills,"LEFT",-5,0)
-    p.each=label(p,26,257,14,muted,nil,190)
-    p.coverage=label(p,394,257,14,blue,nil,170,true)
-    divider(p,283)
+    grain:SetAllPoints(p.bg)
+    grain:SetVertexColor(.86,.91,1,.42)
+    DFUI.ApplyDiamondMetalBorder(p,{cornerSize=24,overhang=3,levelOffset=1})
+    p.level=label(p,PAD,23,16,gold,nil,116)
+    p.eta=label(p,RIGHT,23,14,gold,nil,102,true)
+    local etaLabel=label(p,0,0,13,muted,L.eta,98,true)
+    point(etaLabel,"RIGHT",p.eta,"LEFT",-6,0)
+    rule(p,39)
+    p.current=entry(p,54,L.current,nil,T.warm)
+    p.left=entry(p,76,L.left,gold,gold)
+    p.reserve=entry(p,98,L.reserve,blue,blue)
+    p.kills=entry(p,120,L.mobs,T.warm)
+    p.each=label(p,PAD,140,12,muted,nil,174)
+    p.coverage=label(p,RIGHT,140,12,muted,nil,152,true)
+    rule(p,156)
 
     local stats=CreateFrame("Frame",nil,p)
-    stats:SetWidth(420) stats:SetHeight(150)
+    stats:SetWidth(WIDTH) stats:SetHeight(COMPACT-156)
     stats:SetPoint("BOTTOM",p,"BOTTOM",0,0)
-    p.rate=entry(stats,23,L.rate)
-    p.earned=entry(stats,53,L.earned)
-    p.duration=entry(stats,83,L.duration)
-    backing(stats,26,107,368,1,.7,.58,.37,.34)
-    icon(stats,10557,60,118,15,20)
-    icon(stats,10362,284,118,15,20)
-    p.pin=label(stats,79,128,14,muted,nil,93)
-    label(stats,186,128,14,muted,L.drag,90)
-    label(stats,303,128,14,muted,L.settings,90)
-    backing(stats,174,127,3,3,.66,.53,.33,1)
-    backing(stats,272,127,3,3,.66,.53,.33,1)
+    p.rate=entry(stats,17,L.rate)
+    p.earned=entry(stats,39,L.earned)
+    p.duration=entry(stats,61,L.duration)
+    rule(stats,77)
+    p.pin=label(stats,0,0,12,muted,nil,WIDTH-2*PAD)
+    point(p.pin,"CENTER",stats,"TOP",0,-92)
     p:SetScript("OnMouseDown",function()
         p.dragged=nil
         if arg1=="RightButton" then s.click() end
@@ -309,31 +348,23 @@ local function createPanel(s)
         end
     end)
     local function finish()
-        if p.moving then
-            p:StopMovingOrSizing()
-            p.moving=nil
-            p.placed=true
+        if not p.moving then return end
+        p:StopMovingOrSizing()
+        p.moving,p.placed,p.side=nil,true,nil
+        local x,y=p:GetLeft(),p:GetTop()
+        if x and y then
+            local unit=1/DFUI:UIParentToFrameScale(p)
+            p.dragX,p.dragY=x*unit,UIParent:GetHeight()-y*unit
         end
+        if p:IsShown() then anchor(s,p.expanded and EXPANDED or COMPACT,verticalBounds(s)) end
     end
     p:SetScript("OnDragStop",finish)
-    p:SetScript("OnHide",finish)
+    p:SetScript("OnHide",function()
+        finish()
+        p.dragX,p.dragY,p.placed=nil,nil,nil
+    end)
     p.finish=finish
     return p
-end
-
-local function anchor(s, height)
-    local p=s.panel
-    local scale=math.min(1,((UIParent:GetHeight() or 768)-22)/height,((UIParent:GetWidth() or 1024)-22)/420)
-    if scale<=0 then scale=1 end
-    p:SetScale(scale)
-    if p.placed or p.moving then return end
-    local above=spaceAbove(s)
-    local gap=DFUI.tempDB.Xprep.xpBarTextSize+16
-    if above>=height*scale+gap or above>(UIParent:GetHeight() or 768)*.5 then
-        point(p,"BOTTOM",s.bar,"TOP",0,gap/scale)
-    else
-        point(p,"TOP",s.bar,"BOTTOM",0,-gap/scale)
-    end
 end
 
 local function preview(s, q)
@@ -358,7 +389,7 @@ end
 local function detail(s)
     local p=s.panel
     local expanded=s.count+s.unknown>0
-    local height=expanded and 548 or 434
+    local height=expanded and EXPANDED or COMPACT
     if p.expanded~=expanded then
         p.expanded=expanded
         p:SetHeight(height)
@@ -366,41 +397,56 @@ local function detail(s)
         if p.quests then if expanded then p.quests:Show() else p.quests:Hide() end end
     end
     if expanded then preview(s,p.quests or tasks(p)) end
-    anchor(s,height)
     p:EnableMouse(s.pinned and not s.fighting or false)
-    put(p.pin,s.pinned and L.unpin or L.pin)
-    put(p.level,fmt(L.level,s.level).." → "..fmt(L.level,s.level+1))
-    put(p.current,number(s.value).." / "..number(s.cap))
+    put(p.pin,(s.pinned and L.unpin.."   ·   "..L.drag or L.pin).."   ·   "..L.settings)
+    -- Gains change progress immediately. The cap, reserve and per-kill
+    -- breakdown can stay unchanged for hundreds of gains.
+    if p.cap~=s.cap or p.rest~=s.rest then
+        p.cap,p.rest=s.cap,s.rest
+        p.capText=number(s.cap)
+        put(p.reserve,number(s.rest))
+        put(p.reserve.share,pct(s.rest,s.cap))
+    end
+    put(p.current,number(s.value).." / "..p.capText)
     put(p.current.share,pct(s.value,s.cap))
     put(p.left,number(s.left))
     put(p.left.share,pct(s.left,s.cap))
-    put(p.reserve,number(s.rest))
-    put(p.reserve.share,pct(s.rest,s.cap))
     put(p.kills,fmt(L.kills,number(s.kills)))
-    local each=number(s.normal)
-    local bonus=L.none
-    if s.rest>0 then
-        if s.rest>=s.left then
+    local bonus=s.rest<=0 and L.none or (s.rest>=s.left and L.through or L.partial)
+    if p.lvl~=s.level or p.bonus~=bonus then
+        p.lvl,p.bonus=s.level,bonus
+        put(p.level,fmt(L.level,s.level).." → "..fmt(L.level,s.level+1))
+        local each=number(s.normal)
+        if bonus==L.through then
             each=each.." × 2 = |cff99d9ff"..number(2*s.normal).."|r"
             bonus=fmt(L.through,s.level+1)
-        else
+        elseif bonus==L.partial then
             each=each.." / "..number(s.normal*2)
-            bonus=L.partial
         end
+        put(p.each,fmt(L.per,each))
+        put(p.coverage,bonus)
     end
-    put(p.each,fmt(L.per,each))
-    put(p.coverage,bonus)
     put(p.earned,number(s.earned))
 end
 
 function XP.Draw(s, clockOnly)
     if not s.visible or not s.start then return end
     local elapsed,rate,eta=XP.Clock(s)
-    if s.caption:IsShown() and (not clockOnly or eta~=s.lastEta) then header(s,eta) end
+    local shown=s.caption:IsShown()
+    if not shown and not s.open then return end
+    local by,unit,title,sh=verticalBounds(s)
+    if shown then
+        local below=title<0
+        if not clockOnly or eta~=s.lastEta or below~=s.below then
+            header(s,eta,below)
+            s.below=below
+        end
+    end
     s.lastEta=eta
     if s.open then
         local p=s.panel or createPanel(s)
         if not clockOnly then detail(s) end
+        anchor(s,p.expanded and EXPANDED or COMPACT,by,unit,title,sh)
         put(p.eta,duration(eta))
         put(p.rate,rate>0 and number(rate).." / "..L.hour or "—")
         put(p.duration,elapsed<60 and fmt(L.seconds,math.floor(elapsed)) or duration(math.floor(elapsed/60)))
