@@ -655,6 +655,23 @@ local function localControl(row,r)
     w:Show()
     return true
 end
+-- The frame a page describes, for adjusting its size and position in place.
+-- "@name" reads DFUI[name]; other entries are global frame names.
+local pageFrames={["玩家"]="PlayerFrame",["玩家光环"]="PlayerFrame",["战斗与休息"]="PlayerFrame",
+    ["目标"]="TargetFrame",["目标光环"]="TargetFrame",["目标的目标"]="TargetofTargetFrame",
+    ["队伍"]="PartyMemberFrame1",["小队光环"]="PartyMemberFrame1",["宠物"]="PetFrame",["宠物光环"]="PetFrame",
+    ["焦点"]="DFUIFocusFrame",["独立增益栏"]="DFUI_BuffBar_Buffs",["团队"]="DFUIRaidFrame",["布局"]="DFUIRaidFrame",
+    ["施法条"]="@castbar",["动作条"]="@mainBar",["装饰与翻页"]="@mainBar",["下方动作条"]="MultiBarBottomLeft",
+    ["侧边动作条"]="MultiBarRight",["宠物与姿态"]="@newPetBar",["血球与蓝球"]="DFUI_HealthOrb",
+    ["微型菜单"]="@microMenuContainer",["经验与声望"]="@xpBar",["声望条"]="@repBar",["小地图"]="Minimap",
+    ["地区与时间"]="@topPanel",["聊天"]="ChatFrame1",["背包按钮"]="MainMenuBarBackpackButton",["拾取与投骰"]="@lootFrame"}
+function W:PageFrame(name)
+    local id=pageFrames[name]
+    local editor=type(DFUI.Interaction)=="table" and DFUI.Interaction
+    if not id or not editor or type(editor.OpenAt)~="function" then return end
+    if string.sub(id,1,1)=="@" then return DFUI[string.sub(id,2)] end
+    return getglobal(id)
+end
 -- A slim line under a row that opens the settings sharing that row.
 function W:Related(y,n,open,fn)
     self.relatedUsed=self.relatedUsed+1
@@ -1192,11 +1209,12 @@ function W:Open(name,id,plan)
             local fold=rest[spec[1]]
             if fold.n>0 then
                 local first=fold.first
+                local frame=spec[1]=="edit" and self:PageFrame(name)
                 y=self:Line(y,DFUI.Presets.L(spec[2]).."  ·  "..fold.n,"展开",function()
                     W.expandedPage=name
                     W:Open(name,first)
-                end)
-                self.restLines[spec[1]]={row=self.lines[table.getn(self.visible)],n=fold.n,first=first}
+                end,frame and DFUI.Presets.L("编辑模式"),frame and function() DFUI.Interaction:OpenAt(frame) end)
+                self.restLines[spec[1]]={row=self.lines[table.getn(self.visible)],n=fold.n,first=first,frame=frame}
             end
         end
         local scroll=self.keepScroll

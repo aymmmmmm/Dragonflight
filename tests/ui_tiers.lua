@@ -166,4 +166,30 @@ for name,names in pairs(W.folders) do
 end
 assert(string.find(W.objects["布局"].breadcrumb,L("团队框体"),1,true))
 print("PASS merged navigation",n)
+
+-- Size and position rows lead to the editor with the page's frame. The editor
+-- itself is covered by ui_edit_modes; this fixture has no unit frames.
+DFUI_CUR_PROFILE.__simple=true
+local I=DFUI.Interaction
+local opened
+local openAt=I.OpenAt
+assert(type(openAt)=="function")
+I.OpenAt=function(_,frame) opened=frame end
+local had=PlayerFrame
+PlayerFrame=PlayerFrame or CreateFrame("Frame")
+W.expandedPage=nil
+W:Open("玩家")
+local line=assert(W.basicPage and W.restLines.edit)
+assert(line.frame==PlayerFrame and line.row.other:IsShown() and line.row.button:IsShown())
+fire(line.row.other,"OnClick")
+assert(opened==PlayerFrame)
+-- A page whose frame is not loaded keeps only the expand button.
+W:Open("目标")
+line=W.restLines.edit
+assert(line and (line.frame==TargetFrame) and (TargetFrame or not line.row.other:IsShown()))
+I.OpenAt=openAt
+PlayerFrame=had
+DFUI_CUR_PROFILE.__simple=nil
+W.expandedPage=nil
+print("PASS editor links")
 print("PASS tiers")

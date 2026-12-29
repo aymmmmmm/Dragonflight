@@ -537,6 +537,19 @@ function I:Open(kind,button,choices)
         error(why)
     end
 end
+-- Open the editor with one frame selected, for a settings page that sends
+-- its size and position rows here. Closing returns to that page as usual.
+function I:OpenAt(frame)
+    self:Open("editor")
+    local e=self.editor
+    if self.mode~=e or not frame or not e.items then return end
+    for _,a in ipairs(e.items) do
+        if a.f==frame then
+            e:Select(a)
+            return a
+        end
+    end
+end
 function I:Close(saved,interrupted)
     local m=self.mode
     if not m then return end
