@@ -86,6 +86,7 @@ local function tabLabel(name)
     if head and head~=text then return head.."  ·  "..text end
     return text
 end
+function W:TabLabel(name) return tabLabel(name) end
 -- Reuse existing group labels and widget records. Only the V4.1 presentation
 -- routes change. Unknown future IDs stay available on their original page.
 function W:BuildCategories()

@@ -603,6 +603,68 @@ local function mount(row,w)
         w:Show()
     end
 end
+-- Curated rows of one page for the common-options view. `rest` collects what
+-- stays folded. `section` names another page whose rows are shown here.
+function W:CommonRows(o,page,y,rest,out,section)
+    local tiers,shared=DFUI.gui.SettingTiers,DFUI.gui.SettingRows
+    local folded={edit=true,more=true,global=true}
+    -- Settings that answer one question follow the first of them on this page.
+    local members={}
+    for _,g in ipairs(o.groups) do
+        for _,key in ipairs(g.ids) do
+            local r=S.entries[key]
+            local i=shared[key]
+            if i and r and not r.field and not folded[tiers[key] or "main"] then
+                members[i]=members[i] or {}
+                table.insert(members[i],key)
+            end
+        end
+    end
+    local shown=0
+    for _,g in ipairs(o.groups) do
+        local count=0
+        for _,key in ipairs(g.ids) do
+            local r=S.entries[key]
+            local tier=tiers[key] or "main"
+            local set=members[shared[key] or 0]
+            if r and not r.field then
+                if folded[tier] then
+                    if rest then
+                        rest[tier].n=rest[tier].n+1
+                        rest[tier].first=rest[tier].first or key
+                    end
+                elseif not set or set[1]==key then
+                    if section then
+                        if shown==0 then y=self:Line(y,self:TabLabel(section),"打开",function() W:Open(section) end) end
+                    elseif count==0 then y=self:Heading(g,y) end
+                    if r.pendingKind then S:EnsureSettingsTab(r.tab) end
+                    y=self:Entry(r,y)
+                    shown,count=shown+1,count+1
+                    local n=set and table.getn(set)-1 or 0
+                    if n>0 then
+                        local id=o.name..":"..shared[key]
+                        local open=self.openRows[id]
+                        y=self:Related(y,n,open,function()
+                            W.openRows[id]=not W.openRows[id]
+                            W.keepScroll=W.base.scrollFrame:GetVerticalScroll()
+                            W:Open(page)
+                        end)
+                        out[key]={line=self.relatedLines[self.relatedUsed],n=n,open=open}
+                        if open then
+                            for j=2,n+1 do
+                                local mate=S.entries[set[j]]
+                                if mate.pendingKind then S:EnsureSettingsTab(mate.tab) end
+                                y=self:Entry(mate,y)
+                                shown=shown+1
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return y,shown
+end
 -- These toggles normally live in an inactive topic on tab 9. The legacy
 -- client can cull them after reparenting into the scrolled full-plate list.
 -- Keep the original tab intact and use the same checkbox factory in the row.
@@ -1152,58 +1214,10 @@ function W:Open(name,id,plan)
         end)
         -- The page opens with its curated rows. Everything else stays one click
         -- away, counted, so no setting becomes unreachable in this mode.
-        local tiers,shared=DFUI.gui.SettingTiers,DFUI.gui.SettingRows
-        local shown=0
         local rest={edit={n=0},more={n=0},global={n=0}}
-        -- Settings that answer one question follow the first of them on this page.
-        local members={}
-        for _,g in ipairs(obj.groups) do
-            for _,key in ipairs(g.ids) do
-                local r=S.entries[key]
-                local i=shared[key]
-                if i and r and not r.field and not rest[tiers[key] or "main"] then
-                    members[i]=members[i] or {}
-                    table.insert(members[i],key)
-                end
-            end
-        end
         self.sharedRows={}
-        for _,g in ipairs(obj.groups) do
-            local count=0
-            for _,key in ipairs(g.ids) do
-                local r=S.entries[key]
-                local fold=rest[tiers[key] or "main"]
-                local set=members[shared[key] or 0]
-                if r and not r.field then
-                    if fold then
-                        fold.n=fold.n+1
-                        fold.first=fold.first or key
-                    elseif not set or set[1]==key then
-                        if count==0 then y=self:Heading(g,y) end
-                        y=self:Entry(r,y)
-                        shown,count=shown+1,count+1
-                        local n=set and table.getn(set)-1 or 0
-                        if n>0 then
-                            local id=name..":"..shared[key]
-                            local open=self.openRows[id]
-                            y=self:Related(y,n,open,function()
-                                W.openRows[id]=not W.openRows[id]
-                                W.keepScroll=W.base.scrollFrame:GetVerticalScroll()
-                                W:Open(name)
-                            end)
-                            self.sharedRows[key]={line=self.relatedLines[self.relatedUsed],n=n,open=open}
-                            if open then
-                                for j=2,n+1 do
-                                    y=self:Entry(S.entries[set[j]],y)
-                                    shown=shown+1
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        if shown==0 then return self:Open(name,obj.groups[1].ids[1]) end
+        local shown
+        y,shown=self:CommonRows(obj,name,y,rest,self.sharedRows)
         self.restLines={}
         for _,spec in ipairs({{"edit","大小与位置"},{"more","更多选项"},{"global","单独配色与字体"}}) do
             local fold=rest[spec[1]]
@@ -1217,6 +1231,21 @@ function W:Open(name,id,plan)
                 self.restLines[spec[1]]={row=self.lines[table.getn(self.visible)],n=fold.n,first=first,frame=frame}
             end
         end
+        -- The first page of a sidebar entry also carries the curated rows of its
+        -- other pages, so the usual choices need no trip through the page strip.
+        self.otherRows,self.otherPages=0,{}
+        local folder=self.folders[name]
+        if folder and folder[1]==name then
+            for _,other in ipairs(folder) do
+                local o=self.objects[other]
+                if other~=name and o and not o.tab and o.groups and o.groups[1] and other~="完整姓名板" and other~="模块开关" then
+                    local n
+                    y,n=self:CommonRows(o,name,y,nil,self.otherPages,other)
+                    self.otherRows=self.otherRows+n
+                end
+            end
+        end
+        if shown+self.otherRows==0 then return self:Open(name,obj.groups[1].ids[1]) end
         local scroll=self.keepScroll
         self.keepScroll=nil
         return self:EndList(y,scroll)

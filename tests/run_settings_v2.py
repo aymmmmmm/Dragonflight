@@ -60,7 +60,7 @@ def main():
                               ('plate_combat', lang, 'retention'), ('plate_combat', lang, 'finisher'),
                               ('plate_combat', lang, 'judgement'), ('plate_combat', lang, 'logs')])
             cases.extend((test, 'zhCN', '1.0', 'orbs') for test in
-                         ('ui_settings', 'ui_edit_modes', 'ui_roster', 'ui_interaction', 'native', 'ui_tiers'))
+                         ('ui_settings', 'ui_edit_modes', 'ui_roster', 'ui_interaction', 'native', 'ui_tiers', 'ui_delivery'))
 
             cases.append(('ui_layout','zhCN'))
             # Other feature suites may be present in the integrated workspace.
