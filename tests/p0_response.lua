@@ -26,6 +26,25 @@ local function recovery(sw,log,emit,tick,units,verify)
         tick(.016)
         verify(count()==40 and R.units[token].hp.val==member.hp,"unrecovered slot "..mode)
     end
+    -- One half of a subgroup exchange can arrive before the other, with no
+    -- second event. The displaced member can be different from either mover.
+    do
+        local settled=false
+        function GetRaidRosterInfo(i)
+            if i==6 then return UnitName("raid6"),0,1 end
+            if settled and i==1 then return UnitName("raid1"),0,2 end
+            return info(i)
+        end
+        roster()
+        verify(count()==39 and R.missingSlots,"temporary six-member subgroup")
+        local layout=R.units.raid2.layout
+        for i=1,4 do tick(.25) end
+        verify(R.units.raid2.layout==layout,"persistent overflow kept rebuilding")
+        settled=true tick(.25)
+        verify(count()==40 and not R.missingSlots,"subgroup exchange never recovered")
+        GetRaidRosterInfo=info
+        roster()
+    end
     -- The headcount itself can be incomplete, even with every reported slot valid.
     local size=GetNumRaidMembers
     for _,n in ipairs({39,0}) do
@@ -395,6 +414,28 @@ return function(sw,log,emit,tick,units,hero,select,verify)
     R:Layout()
     local first,second=R.units.raid3,R.units.raid4
     verify(first.layout.dragon and first.ready,"ready check fixture")
+    do
+        local info,reads=GetRaidRosterInfo,0
+        local change="role"
+        function GetRaidRosterInfo(i)
+            reads=reads+1
+            if change=="role" and i==40 then return UnitName("raid40"),0,8,nil,nil,nil,nil,nil,nil,"MAINTANK" end
+            if change=="group" then
+                if i==35 then return UnitName("raid35"),0,8 end
+                if i==40 then return UnitName("raid40"),0,7 end
+            end
+            return info(i)
+        end
+        R:Layout(true)
+        verify(reads==40 and R.units.raid40.role=="MAINTANK","last role change rescanned or skipped")
+        local layout=R.units.raid40.layout
+        change,reads="group",0
+        R:Layout(true)
+        verify(reads==40 and R.units.raid40.layout~=layout and R.units.raid40.role~="MAINTANK",
+            "group change rescanned or skipped")
+        GetRaidRosterInfo=info
+        R:Layout(true)
+    end
     local function optional(unit)
         if unit=="raid3" or unit=="party1" then error("broken optional API") end
         return "HEALER"
@@ -428,6 +469,14 @@ return function(sw,log,emit,tick,units,hero,select,verify)
         R:RangeThreat()
         log("Position",origin,others)
         verify(origin==1 and others==39 and first.rangeState=="far","redundant raid position queries")
+        local write,writes=first.SetAlpha,0
+        first.SetAlpha=function(b,a) writes=writes+1 write(b,a) end
+        R:RangeThreat()
+        verify(writes==0,"unchanged range opacity rewritten")
+        write(first,1)
+        R:RangeThreat()
+        verify(writes==1 and first:GetAlpha()==db.rangeAlpha/100,"range opacity did not recover")
+        first.SetAlpha=write
         UnitPosition=function(u)
             if u=="player" then return 0,0,0 end
             if u=="raid3" then error("missing position") end

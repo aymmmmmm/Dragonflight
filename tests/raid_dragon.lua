@@ -32,7 +32,7 @@ for _,cell in ipairs(R.cells) do
     function cell:CreateTexture() return texture(CreateFrame()) end
     texture(cell.front)
     function cell.front:CreateTexture() return texture(CreateFrame()) end
-    texture(cell.buffs[1]) texture(cell.threat) texture(cell.dispel)
+    texture(cell.buffs[1]) texture(cell.buffs[2]) texture(cell.threat) texture(cell.dispel)
     texture(cell.hp.fill) texture(cell.mp.fill)
 end
 local role="TANK"
@@ -60,7 +60,43 @@ local function verify()
     pos(b.dispel,57,2,12,12)
     assert(b.harm[1].stack:IsShown() and b.dispel.path==R.art.."raid-icon-debuffcurse.tga")
     assert(b.harm[1].edge.coords[1]==38/128 and b.harm[1].edge.coords[4]==33/64)
+    do
+        local writes,reads=0,0
+        local restore={}
+        local function watch(obj,key)
+            local fn=obj[key]
+            table.insert(restore,function() obj[key]=fn end)
+            obj[key]=function(self,...)
+                writes=writes+1
+                return fn(self,unpack(arg))
+            end
+        end
+        for _,t in ipairs({b.harm[1],b.harm[2],b.harm[1].edge,b.harm[2].edge,b.buffs[1],b.buffs[2],b.dispel}) do
+            watch(t,"SetTexture") watch(t,"SetTexCoord") watch(t,"SetVertexColor")
+        end
+        watch(b.dispel,"Show") watch(b.harm[1].stack,"SetText")
+        local read=UnitDebuff
+        UnitDebuff=function(u,i) reads=reads+1 return read(u,i) end
+        for n=1,10 do R:Auras(b) end
+        assert(reads==30 and writes==0,"repeated aura painting or skipped scan")
+        for _,reset in ipairs(restore) do reset() end
+        local t=b.harm[1]
+        local set,attempts=t.SetTexture,0
+        function t:SetTexture(path)
+            attempts=attempts+1
+            if attempts==1 then return false end
+            set(self,path) -- 1.12 may return nil, verify the actual texture
+        end
+        UnitDebuff=function(u,i)
+            if i==1 then return "replacement",101,"Curse" end
+            return read(u,i)
+        end
+        R:Auras(b) R:Auras(b) R:Auras(b)
+        assert(attempts==2 and t.path=="replacement" and t.stack:GetText()=="*")
+        t.SetTexture,UnitDebuff=set,read
+    end
     stacks=1 R:Auras(b) assert(not b.harm[1].stack:IsShown())
+    stacks=2 R:Auras(b) assert(b.harm[1].stack:IsShown() and b.harm[1].path=="magic")
     db.debuffs=false R:Auras(b) assert(not b.harm[1]:IsShown() and b.dispel:IsShown())
     db.debuffs=true stacks=2
     role="NONE" R:Layout()
@@ -73,6 +109,14 @@ local function verify()
     db.healDisplay="仅数字"
     R:Predict({UnitGetIncomingHeals=function() return 2345 end},noop)
     assert(b.incoming:GetText()=="+2345" and b.indicatorPlan.ay+b.indicatorPlan.size==26)
+    do
+        local text,hide,writes=b.incoming.SetText,b.rez.Hide,0
+        function b.incoming:SetText(v) writes=writes+1 text(self,v) end
+        function b.rez:Hide() writes=writes+1 hide(self) end
+        R:Predict({UnitGetIncomingHeals=function() return 2345 end},noop)
+        assert(writes==0 and b.incoming:GetText()=="+2345")
+        b.incoming.SetText,b.rez.Hide=text,hide
+    end
     R:Predict({UnitGetIncomingHeals=function() return 0 end},noop)
     assert(b.incoming:GetText()=="" and b.indicatorPlan.ay==23)
     db.hidePower=false
@@ -99,6 +143,20 @@ local function verify()
     UnitIsConnected=online
     db.tracking=true db.trackSpell1="Curse" R:Layout() R:Auras(b)
     assert(not b.layout.dragon and b.dots[1]:IsShown() and b.dispel.w==5 and not b.back:IsShown())
+    do
+        local lib,spell=DFUI_Libs.libtipscan,db.trackSpell2
+        local name="Renew"
+        local tip={SetUnitBuff=noop,SetUnitDebuff=noop,GetLine=function() return name end}
+        DFUI_Libs.libtipscan={GetScanner=function() return tip end}
+        db.trackSpell2="Renew"
+        R:Layout() R:Auras(b)
+        local slots=b.auraCache
+        assert(b.dots[2]:IsShown())
+        name="Other"
+        R:Layout(true) R:Auras(b)
+        assert(not b.dots[2]:IsShown() and b.auraCache==slots,"same icon retained stale name")
+        DFUI_Libs.libtipscan,db.trackSpell2=lib,spell
+    end
     db.tracking=false db.compact=true R:Layout() assert(not b.layout.dragon)
     db.compact=false db.dragon=false R:Layout()
     assert(not b.selected:IsShown() and not b.back:IsShown() and not b.roleIcon:IsShown())

@@ -92,15 +92,15 @@ local function readAura(b,hits,index,icon)
         if index>0 then tip:SetUnitBuff(b.unit,index) else tip:SetUnitDebuff(b.unit,-index) end
         local name=tip:GetLine(1)
         if not name or name=="" then hits.unknown=true return end
-        entry={icon=icon,name=string.lower(name)}
-        cache[index]=entry
+        if not entry then entry={} cache[index]=entry end
+        entry.icon,entry.name=icon,string.lower(name)
     end
     markMatches(hits,R.watch.names[entry.name])
 end
 local function showRules(b,hits)
     if not hits then
         b.auraCache=nil
-        if b.dots then for _,dot in pairs(b.dots) do dot:Hide() end end
+        if b.dots then for _,dot in pairs(b.dots) do if dot:IsShown() then dot:Hide() end end end
         return
     end
     b.dots=b.dots or {}
@@ -121,8 +121,8 @@ local function showRules(b,hits)
                 dot:SetTexture(color[1],color[2],color[3],1)
                 dot.watch=R.watch
             end
-            dot:Show()
-        elseif dot then dot:Hide() end
+            if not dot:IsShown() then dot:Show() end
+        elseif dot and dot:IsShown() then dot:Hide() end
     end
 end
 -- Cell-local UI units. Actual spell scans and the preview supply counts independently.
@@ -229,8 +229,9 @@ function R:RoleArt(t,role)
     t:SetTexCoord(xy[1]/64,(xy[1]+19)/64,xy[2]/64,(xy[2]+19)/64)
 end
 function R:DispelArt(t,kind)
-    t:SetTexture(cleanses[kind])
+    local ok=DFUI.TrySetTexture(t,cleanses[kind])
     t:SetTexCoord(.125,.875,.125,.875)
+    return ok
 end
 function R:Highlight(t,target)
     t:SetTexture(art.."raid-framehighlights.tga")
@@ -238,13 +239,22 @@ function R:Highlight(t,target)
     t:SetTexCoord(1/128,71/128,y/128,(y+34)/128)
     t:SetVertexColor(1,target and 1 or 0,target and 1 or 0)
 end
-function R:DebuffArt(t,kind)
-    t:SetTexture(art.."ui-debuff-overlays.tga")
-    t:SetTexCoord(38/128,73/128,0,33/64)
+function R:DebuffArt(t,kind,live)
+    -- 预览控件会另作他用，只有团框专属边框可复用贴图。
+    if not live or not t.raidEdge then
+        local ok=DFUI.TrySetTexture(t,art.."ui-debuff-overlays.tga")
+        t:SetTexCoord(38/128,73/128,0,33/64)
+        if live then t.raidEdge=ok end
+    end
     local c=DebuffTypeColor and (DebuffTypeColor[kind] or DebuffTypeColor.none)
-    if c then t:SetVertexColor(c.r,c.g,c.b)
-    elseif colors[kind] then t:SetVertexColor(unpack(colors[kind]))
-    else t:SetVertexColor(.8,0,0) end
+    local r,g,b=.8,0,0
+    if c then r,g,b=c.r,c.g,c.b
+    elseif colors[kind] then r,g,b=unpack(colors[kind]) end
+    if not live or t.raidR~=r or t.raidG~=g or t.raidB~=b then
+        t.raidR=nil
+        t:SetVertexColor(r,g,b)
+        if live then t.raidR,t.raidG,t.raidB=r,g,b end
+    end
 end
 -- An inactive member has no aura row. Keep the name above the status
 -- and leave the bottom-right corner free for the resurrection text.
@@ -473,11 +483,16 @@ end
 function R:Clear(b)
     b.hp.raidTinted,b.mp.raidTinted=nil,nil
     showRules(b)
+    b.auraSlots,b.readyStatus=nil,nil
     b.indicatorPlan,b.lastLabel,b.digits=nil,nil,nil
     b.status=nil
     if b.back then
         b.state:Hide() b.rez:Hide() b.ready:Hide() b.roleIcon:Hide() b.selected:Hide()
-        for _,icon in ipairs(b.harm) do hideHarm(icon) end
+        for _,icon in ipairs(b.harm) do
+            icon.raidPath,icon.raidStacks=nil,nil
+            icon.edge.raidEdge,icon.edge.raidR=nil,nil
+            hideHarm(icon)
+        end
         b.targeted=nil
     end
     self.feedback[b]=nil
@@ -485,48 +500,85 @@ function R:Clear(b)
     b.incoming:SetText("")
     if b.hp.predict then b.hp:SetPrediction(0) end
     b.threat:Hide() b.mark:Hide()
-    for _,indicator in ipairs(b.dispels) do indicator:Hide() end
-    for i=1,6 do b.buffs[i]:Hide() end
+    for _,indicator in ipairs(b.dispels) do indicator.raidKind=nil indicator:Hide() end
+    for _,icon in ipairs(b.buffs) do icon.raidPath=nil icon:Hide() end
 end
 local function fallen(unit)
     return R.deathHP and DFUI_Libs.libunitscan.PendingDeath(R,unit) or UnitIsDeadOrGhost(unit)
+end
+-- 只复用已经成功写入的内容。换图失败时不能保留上次的成功标记。
+local function auraIcon(t,path)
+    if t.raidPath==path then return end
+    t.raidPath=nil
+    if DFUI.TrySetTexture(t,path) then t.raidPath=path end
+end
+local function harmfulIcon(t,icon,stacks,typ)
+    auraIcon(t,icon)
+    R:DebuffArt(t.edge,typ,true)
+    if stacks and stacks>1 then
+        local text=stacks>=100 and "*" or stacks
+        if text~=t.raidStacks then
+            t.raidStacks=nil
+            t.stack:SetText(text)
+            t.raidStacks=text
+        end
+        if not t.stack:IsShown() then t.stack:Show() end
+    elseif t.stack:IsShown() then t.stack:Hide() end
+end
+local function showDispel(t,typ,dragon)
+    if t.raidKind~=typ or t.raidDragon~=dragon then
+        t.raidKind=nil
+        if dragon then
+            if R:DispelArt(t,typ) then t.raidKind=typ end
+        else
+            local ok=t:SetTexture(unpack(colors[typ]))
+            if ok~=false and ok~=0 then t.raidKind=typ end
+        end
+        t.raidDragon=dragon
+    end
+    if not t:IsShown() then t:Show() end
+end
+-- 每次扫描独占临时表。重入或出错时不把未完成的结果交给下一格。
+local spareMatches,spareTargets
+local function recycle(t)
+    for key in pairs(t) do t[key]=nil end
+    return t
 end
 function R:Auras(b)
     local u=b.unit
     local n,shown,harmful=0,0,0
     local dragon=b.layout and b.layout.dragon
     local debuffs=dragon and DFUI.tempDB.Raid.debuffs
-    local hits,names
+    local hits,names,seen
     if u and self:Valid(b) and UnitIsConnected(u) and not fallen(u) then
         if self.watch and (not UnitIsVisible or UnitIsVisible(u)) then
-            hits={}
+            hits=spareMatches or {}
+            spareMatches=nil
             names=next(self.watch.names)
-            if names then b.auraCache=b.auraCache or {} end
+            if names and not b.auraCache then
+                -- 名单和 UNIT_AURA 仍使所有名字失效，只复用有界的槽位存储。
+                local slots=b.auraSlots or {}
+                for _,entry in pairs(slots) do entry.icon=nil end
+                b.auraSlots,b.auraCache=slots,slots
+            end
         end
         local dispel=N:LiveOption(54) and b.dispels[1]
         if dispel or hits or debuffs then
-            local seen={}
+            -- 类型用字符串键，追踪槽位用数字键。
+            if dispel then seen=hits or spareMatches or {} spareMatches=nil end
             for i=1,16 do
                 local icon,stacks,typ=UnitDebuff(u,i)
                 if not icon then break end
                 if debuffs and harmful<3 then
                     harmful=harmful+1
-                    local t=b.harm[harmful]
-                    t:SetTexture(icon)
-                    self:DebuffArt(t.edge,typ)
-                    if stacks and stacks>1 then
-                        t.stack:SetText(stacks>=100 and "*" or stacks)
-                        t.stack:Show()
-                    else t.stack:Hide() end
+                    harmfulIcon(b.harm[harmful],icon,stacks,typ)
                 end
                 if hits then markMatches(hits,self.watch.types[typ]) end
                 if names then readAura(b,hits,-i,icon) end
                 if dispel and rules[typ] and rules[typ][class] and not seen[typ] then
                     seen[typ]=true
                     shown=shown+1
-                    if dragon then self:DispelArt(b.dispels[shown],typ)
-                    else b.dispels[shown]:SetTexture(unpack(colors[typ])) end
-                    b.dispels[shown]:Show()
+                    showDispel(b.dispels[shown],typ,dragon)
                 end
                 if not hits and (not dispel or not b.dispels[shown+1]) and (not debuffs or harmful==3) then break end
             end
@@ -540,13 +592,14 @@ function R:Auras(b)
                 if names then readAura(b,hits,i,path) end
                 if whitelist and n<6 and buffs[string.lower(path)] then
                     n=n+1
-                    b.buffs[n]:SetTexture(path)
+                    auraIcon(b.buffs[n],path)
                     if n==6 and not names then break end
                 end
             end
         end
     end
-    showRules(b,hits)
+    if hits or b.auraCache or b.dots then showRules(b,hits) end
+    if hits or seen then spareMatches=recycle(hits or seen) end
     self:ArrangeIndicators(b,shown,n,harmful)
     for i=shown+1,table.getn(b.dispels) do
         if b.dispels[i]:IsShown() then b.dispels[i]:Hide() end
@@ -602,8 +655,10 @@ local function observe(u,targets)
 end
 function R:RangeThreat(threatOnly)
     self.threatPending=nil
-    local targets={}
+    local targets
     if N:LiveOption(56) then
+        targets=spareTargets or {}
+        spareTargets=nil
         for u,b in pairs(self.units) do
             if b.member and UnitIsPlayer(u) then targets[b.member]=u end
         end
@@ -633,16 +688,22 @@ function R:RangeThreat(threatOnly)
             if not threatOnly then
                 local alpha,state=self:RangeAlpha(unit,x,y,z)
                 b.rangeState=state
-                b:SetAlpha(alpha)
+                -- 兼容客户端 8 位透明度，外部改写后也能恢复。
+                local actual=b:GetAlpha()
+                if actual~=alpha and math.abs(actual-alpha)>1/255 then b:SetAlpha(alpha) end
             end
-            if targets[b.member]==true and UnitIsPlayer(unit) then
+            if targets and targets[b.member]==true and UnitIsPlayer(unit) then
                 if not b.threat:IsShown() then b.threat:Show() end
             elseif b.threat:IsShown() then b.threat:Hide() end
         else
-            if not threatOnly then b.rangeState=nil b:SetAlpha(1) end
-            b.threat:Hide()
+            if not threatOnly then
+                b.rangeState=nil
+                if b:GetAlpha()~=1 then b:SetAlpha(1) end
+            end
+            if b.threat:IsShown() then b.threat:Hide() end
         end
     end
+    if targets then spareTargets=recycle(targets) end
 end
 function R:StylePrediction(color,alpha)
     for _,b in ipairs(self.cells) do
@@ -668,13 +729,16 @@ local function predictCell(self,u,b,lib,ensure,mode)
             b.digits=digits
             self:ArrangeIndicators(b,p.shown,p.n,p.harmful)
         end
-        if res then b.rez:Show() b.state:Hide()
+        if res then
+            if not b.rez:IsShown() then b.rez:Show() end
+            if b.state:IsShown() then b.state:Hide() end
         else
-            b.rez:Hide()
-            if b.status then b.state:Show() end
+            if b.rez:IsShown() then b.rez:Hide() end
+            if b.status and not b.state:IsShown() then b.state:Show() end
         end
     end
-    b.incoming:SetText(res and DFUI.L("复活中") or mode~="仅条" and amount>0 and "+"..math.floor(amount) or "")
+    local text=res and DFUI.L("复活中") or mode~="仅条" and amount>0 and "+"..math.floor(amount) or ""
+    if (b.incoming:GetText() or "")~=text then b.incoming:SetText(text) end
 end
 local function retirePrediction(b)
     -- The failing operation may itself be a wrapper around SetPrediction.

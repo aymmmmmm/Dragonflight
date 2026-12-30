@@ -93,6 +93,9 @@ function CreateFrame(...)
     function obj:GetWidth() return self.width or 64 end
     function obj:GetHeight() return self.height or 32 end
     function obj:GetFrameLevel() return 1 end
+    -- RangeThreat compares the live frame opacity before writing to it.
+    function obj:GetAlpha() return self.alpha or 1 end
+    function obj:SetAlpha(value) self.alpha=value end
     return obj
 end
 local b=CreateFrame()
@@ -345,6 +348,7 @@ do
         predict.create(b)
     else
         function b.incoming:SetText(s) self.text=s end
+        function b.incoming:GetText() return self.text end
     end
     local function value()
         this=b

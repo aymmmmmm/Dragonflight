@@ -136,7 +136,9 @@ local function stablePress(units,sw,emit,tick,click,verify,log)
     -- 稳定名单不重建格子，血量、状态和光环仍按最新数据显示。
     do
         local cell,unit=R.units.raid30,units.raid30
-        local hides,binds=0,0
+        local hides,binds,plans=0,0,0
+        local oldPlan,index,names,ids=R.Plan,R.units,R.membersByName,R.membersByGuid
+        R.Plan=function(...) plans=plans+1 return oldPlan(unpack(arg)) end
         local hide,skin,draw=cell.Hide,R.Skin,R.Auras
         cell.Hide=function(...) hides=hides+1 return hide(unpack(arg)) end
         R.Skin=function(...) binds=binds+1 return skin(unpack(arg)) end
@@ -159,7 +161,10 @@ local function stablePress(units,sw,emit,tick,click,verify,log)
         verify(cell.hp.val==310 and not cell.status,"stable cell missed online")
         cell.Hide,R.Skin,R.Auras=hide,skin,draw
         unit.hp=old
-        log("Stable roster","hides",hides,"rebuilds",binds)
+        R.Plan=oldPlan
+        verify(plans==0 and R.units==index and R.membersByName==names and R.membersByGuid==ids,
+            "stable roster rebuilt plan or indices")
+        log("Stable roster","hides",hides,"rebuilds",binds,"plans",plans)
         verify(hides==0 and binds==0,"stable roster was rebuilt")
     end
 
