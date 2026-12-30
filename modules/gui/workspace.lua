@@ -5,13 +5,6 @@ local W={sections={},names={},objects={},routes={},buttons={},rows={},visible={}
 DFUI.gui.Workspace=W
 local tabs={"概览","信息","档案","模块开关","团队","SuperWoW","动作条","背包","施法条","聊天",
     "通用界面","微型菜单","小地图","玩家","经验与声望","错误列表","辅助功能"}
-local function hasGroupHelp(g)
-    if not g.ids then return end
-    for _,id in ipairs(g.ids) do
-        if S.hintModes[id]=="group" then return true end
-    end
-end
-
 local function object(section,name,tab)
     if not W.sections[section] then
         W.sections[section]={}
@@ -39,7 +32,6 @@ object("档案与诊断","错误列表",16)
 object("档案与诊断","信息",2)
 object("档案与诊断","关于",1)
 object("模块与扩展","批量管理",4)
-object("模块与扩展","扩展状态",6)
 local function at(w,owner,x,y)
     w:ClearAllPoints()
     w:SetPoint("TOPLEFT",owner,"TOPLEFT",x,-y)
@@ -417,6 +409,7 @@ function W:Clamp(x,y)
 end
 function W:BuildNavigation()
     if self.v2 then return self:Navigation() end
+    object("模块与扩展","扩展状态",6)
     local rail=self.rail
     local scroll=at(CreateFrame("ScrollFrame",nil,rail),rail,2,8)
     self.navScroll,self.navHeight=scroll,558
@@ -648,7 +641,6 @@ function W:Header(obj)
     else self.fps:Hide() end
     local scope=DFUI.L("档案").."   "..(DFUI_CUR_PROFILE[UnitName("player")] or "Default")
     if obj.name=="迁移与恢复" then scope="当前档案 · 迁移预览"
-    elseif obj.name=="档案" then scope="账号共享"
     elseif obj.name=="完整姓名板" then scope="当前角色  ·  完整模式"
     elseif obj.name=="姓名板" then
         local mode=DFUI_Libs.libnameplate:Mode()
@@ -961,87 +953,16 @@ function W:Combo(row,spec,toggle)
 end
 -- Curated rows of one page for the common-options view. `rest` collects what
 -- stays folded. `section` names another page whose rows are shown here.
-local panelFrames={
-    DressUp="DressUpFrame",Inspect="InspectFrame",Talents="TalentFrame",KeyBinding="KeyBindingFrame",
-    Macros="MacroFrame",Bank="BankFrame",OpenMail="OpenMailFrame",Trade="TradeFrame",ItemText="ItemTextFrame",
-    Gossip="GossipFrame",QuestDialog="QuestFrame",QuestLogXP="QuestLogFrame",Taxi="TaxiFrame",
-    TradeSkill="TradeSkillFrame",Trainer="ClassTrainerFrame",Battlegrounds="BattlefieldFrame",
-    GuildRegistrar="GuildRegistrarFrame",Help="HelpFrame",Petition="PetitionFrame",Social="FriendsFrame",Tabard="TabardFrame",
-}
--- Group only the remaining skins. Active Blizzard panels were already
--- promoted by CommonRows; their live checkbox must never be mounted twice.
-local skinGroups={
-    {"角色与技能","Character DressUp Inspect SpellBook Talents KeyBinding Macros"},
-    {"银行与交易","Bank Mail Merchant OpenMail Trade"},
-    {"任务与对话","ItemText Gossip QuestDialog QuestLog QuestLogXP"},
-    {"专业与出行","TradeSkill Trainer Taxi"},
-    {"公会、社交与其他",""},
-}
-local skinGroup={}
-for i,spec in ipairs(skinGroups) do
-    for module in string.gfind(spec[2],"%S+") do skinGroup[module..".enabled"]=i end
-end
-local function skinFolds(ids)
-    local groups={}
-    for i,spec in ipairs(skinGroups) do groups[i]={name=spec[1],ids={}} end
-    for _,id in ipairs(ids) do table.insert(groups[skinGroup[id] or table.getn(groups)].ids,id) end
-    local parts={}
-    for _,g in ipairs(groups) do
-        if g.ids[1] then table.insert(parts,g) end
-    end
-    return parts
-end
-function W:FoldRows(name,y,tier,title,fold,foldedOnly)
-    if fold.n==0 then return y end
-    local frame=tier=="edit" and self:PageFrame(name)
-    local parts=name=="面板皮肤" and tier=="more" and skinFolds(fold.ids) or {{name=title,ids=fold.ids}}
-    for _,part in ipairs(parts) do
-        local group=part
-        local n=table.getn(group.ids)
-        local key=tier..":"..group.name
-        local open=self.openFolds[key]
-        local text=DFUI.Presets.L(group.name).."  ·  "..n
-        if n==1 and name~="面板皮肤" then
-            text=S:Title(S.entries[group.ids[1]])
-        elseif foldedOnly or self.unitSide and not frame then
-            local examples=S:Title(S.entries[group.ids[1]])
-            if foldedOnly and group.ids[2] then examples=examples.."  /  "..S:Title(S.entries[group.ids[2]]) end
-            text=text.."\n|cffc7bda6"..examples.."|r"
-        end
-        y=self:Line(y,text,open and "收起" or "展开",function()
-            W.openFolds[key]=not W.openFolds[key]
-            W.keepScroll=W.base.scrollFrame:GetVerticalScroll()
-            W:Open(name)
-        end,frame and DFUI.Presets.L("编辑模式"),frame and function() DFUI.Interaction:OpenAt(frame) end)
-        group.row=self.visible[table.getn(self.visible)]
-        if open then
-            for _,id in ipairs(group.ids) do y=self:Entry(S.entries[id],y) end
-        end
-    end
-    self.restLines[tier]={row=parts[1].row,n=fold.n,first=parts[1].ids[1],frame=frame,parts=parts}
-    return y
-end
-
-
 function W:CommonRows(o,page,y,rest,out,section)
-    local tiers,shared=DFUI.gui.CommonTiers,DFUI.gui.SettingRows
+    local tiers,shared=DFUI.gui.SettingTiers,DFUI.gui.SettingRows
     local folded={edit=true,more=true,global=true}
-    -- Resolve optional Blizzard windows on page entry, including load-on-demand panels.
-    -- Both passes use the same snapshot, without changing the shared tier table.
-    local active={}
-    if page=="面板皮肤" then
-        for module,name in pairs(panelFrames) do
-            local frame=getglobal(name)
-            if frame and frame:IsVisible() then active[module..".enabled"]="keep" end
-        end
-    end
     -- Settings that answer one question follow the first of them on this page.
     local members={}
     for _,g in ipairs(o.groups) do
         for _,key in ipairs(g.ids) do
             local r=S.entries[key]
             local i=shared[key]
-            if i and r and not r.field and not folded[active[key] or tiers[key] or "main"] then
+            if i and r and not r.field and not folded[tiers[key] or "main"] then
                 members[i]=members[i] or {}
                 table.insert(members[i],key)
             end
@@ -1052,20 +973,19 @@ function W:CommonRows(o,page,y,rest,out,section)
         local count=0
         for _,key in ipairs(g.ids) do
             local r=S.entries[key]
-            local tier=active[key] or tiers[key] or "main"
+            local tier=tiers[key] or "main"
             local set=members[shared[key] or 0]
             if r and not r.field then
                 if folded[tier] then
                     if rest then
-                        local group=rest[tier]
-                        group.n=group.n+1
-                        group.ids=group.ids or {}
-                        table.insert(group.ids,key)
+                        rest[tier].n=rest[tier].n+1
+                        rest[tier].first=rest[tier].first or key
+                        if rest[tier].n==2 then rest[tier].second=key end
                     end
                 elseif not set or set[1]==key then
                     if section then
                         if shown==0 then y=self:Line(y,self:TabLabel(section),"打开",function() W:Open(section) end) end
-                    elseif count==0 and not (self.v2 and self.basicPage and table.getn(o.groups)<=4 and not hasGroupHelp(g)) then
+                    elseif count==0 and not (self.v2 and self.basicPage and table.getn(o.groups)<=4) then
                         y=self:Heading(g,y)
                     end
                     if r.pendingKind then S:EnsureSettingsTab(r.tab) end
@@ -1160,26 +1080,7 @@ local function localControl(row,r)
     else return end
     local w=r.workspaceControl
     if not w then
-        if r.id=="GUI-Dragonflight.smallerFrame" then
-            -- The menu only changes how a boolean preference is presented.
-            w=T.CreateIndiDropDown(row,nil,{"standard","compact"},222,30,function(id)
-                local compact=id=="compact"
-                if not S:GuardChoice(r.m,r.k,compact) and compact~=S:Values(r) then
-                    S:Write(r.m,r.k,compact)
-                end
-                S:SyncWorkspaceControl(r)
-            end)
-            w.dfSettingChoices=true
-            w.choiceLabel=function(id)
-                if id=="compact" then return DFUI.L("紧凑").." 85%" end
-                return DFUI.L("标准").." 100%"
-            end
-            function w:RefreshChoice(value)
-                self.selectedValue=value and "compact" or "standard"
-                skin.ChoiceLabel(self,self.choiceLabel(self.selectedValue))
-                skin.UpdateSteps(self)
-            end
-        elseif kind=="slider" then
+        if kind=="slider" then
             w=T.CreateSlider(row,nil,r.m,r.k,spec.min,spec.max,spec.step)
         elseif kind=="dropdown" then
             w=T.CreateDropDown(row,nil,r.m,r.k,spec.items,false,30,222)
@@ -1235,9 +1136,6 @@ function W:Related(y,n,open,fn,on)
 end
 function W:Clear()
     if self.resultHighlight then self.resultHighlight:Hide() end
-    if self.focusTip and GameTooltip:IsOwned(self.focusTip) then GameTooltip:Hide() end
-    self.focusTip=nil
-    self.extensionNotice=nil
     self.sharedInfo=nil
     self.relatedUsed=0
     for _,row in ipairs(self.visible) do
@@ -1279,10 +1177,6 @@ function W:Heading(g,y)
         text:SetText(DFUI.L(g.pick or g.name))
         if self.v2 then
             g.header.title=text
-            if hasGroupHelp(g) then
-                g.help=T.HelpButton(g.header,nil,function() return S:GroupDetails(g) end,"info")
-                g.help:SetPoint("RIGHT",g.header,"RIGHT",g.name=="文字" and (g.object.name=="玩家" or g.object.name=="目标") and -194 or -12,0)
-            end
             text:SetJustifyH("LEFT")
             text:SetTextColor(unpack(white))
             skin.Divider(g.header,6,0)
@@ -1306,7 +1200,7 @@ function W:Heading(g,y)
     if self.v2 then
         local text=g.header.title
         local reserved=g.openLog or g.object.name=="玩家" and g.name=="文字" or g.object.name=="目标" and g.name=="文字"
-        text:SetWidth(self.listWidth-(reserved and 208 or 36)-(g.help and 28 or 0))
+        text:SetWidth(self.listWidth-(reserved and 208 or 36))
         font(text,DFUI.Typography.style.groupTitle.size)
         return self:Place(g.header,y,math.max(38,self:TextHeight(text,text:GetWidth())+16))
     end
@@ -1366,9 +1260,6 @@ function W:Row(r,y,combo,cell)
         row:Sync(self.draft and self.draft.config or P.active.config)
     else
         row.label:SetText(combo and DFUI.gui.ComboLabel(combo.title) or S:Title(r))
-        if r.id=="GUI-Dragonflight.smallerFrame" then
-            row.label:SetText(DFUI.L("窗口大小"))
-        end
         if combo and not combo.master then
             if row.input then row.input:Hide() row.input=nil end
         elseif r.widget or r.pendingKind then
@@ -1379,18 +1270,22 @@ function W:Row(r,y,combo,cell)
         end
     end
     local why,conflict=S:Reason(r)
-    local mode=self.v2 and (S.hintModes[r.id] or
+    local unavailable=self.v2 and r.tab==6 and not SUPERWOW_VERSION and self.current.name=="SuperWoW" and not self.searching
+    local home=self.v2 and self.current.name=="概览" and not self.searching
+    local mode=self.v2 and (home and S.hintModes[r.id] or
         ((self.failed and self.failed[r.id] or r.id=="Bars.showGryphoon" and DFUI.Presets:State().plainBar) and "effective"))
     local danger=mode=="warning"
     local hint=""
     if mode then
         local passing
-        hint,passing=S:RowHint(r,why,self.pending[r.id],self.extensionNotice)
+        hint,passing=S:RowHint(r,why,self.pending[r.id])
         danger=(danger and r.id~="Assist.masterOn") or passing
     elseif not combo then
         hint=(why~="角色独立设置" and why) or (not full and r.tab~=4 and S:Detail(r)) or ""
         if not full and not why and r.note==r.title then hint="" end
         if r.tab==4 and why==S.reasonText.reload then hint="" end
+        -- The page already explains how to enable the extension once.
+        if unavailable then hint="" end
         if r.id=="Meter.enabled" then hint="/dfmeter" end
         if r.id=="GUI-Dragonflight.homeTimeColor" then hint="在档案与诊断 → 关于查看时间颜色" end
         if self.pending[r.id] then hint=conflict and (S.reasonText.reload.." · "..hint) or S.reasonText.reload end
@@ -1565,6 +1460,10 @@ function W:Row(r,y,combo,cell)
         row.label:SetTextColor(unpack(gold))
     else
         self:Actions(row,r)
+        if unavailable then
+            row.label:SetTextColor(unpack(muted))
+            row.action:Hide()
+        end
         if self.v2 then self:Decorate(row,r,x,shift) row.star:Show() end
     end
     -- Preserve touch targets and give rows with hints extra separation.
@@ -1739,6 +1638,7 @@ function W:Open(name,id,plan)
     self:StopTyping()
     self.searching=nil
     S.edit:ClearFocus()
+    if self.v2 then self:HomeToolbar(name=="概览") end
     self:UpdateTabs()
     self.body:Show()
     self.modal:Hide()
@@ -1756,7 +1656,6 @@ function W:Open(name,id,plan)
     self.current=obj
     self.basicPage=nil
     if name~=self.expandedPage then self.expandedPage=nil end
-    if self.v2 and name~=self.foldPage then self.foldPage,self.openFolds=name,{} end
     self.last[obj.section]=name
     if name~="概览" then self.previous=name end
     if blocked then
@@ -1767,8 +1666,9 @@ function W:Open(name,id,plan)
         self:Feedback(DFUI.L(message))
     elseif self.current~=self.displayed then self:Feedback("") end
     self.displayed=self.current
-    self.basicPage=self.v2 and DFUI_CUR_PROFILE.__simple and not id and obj.groups[1]
-        and not full and name~="模块开关" and name~=self.expandedPage
+    -- Switches and extensions already expose their entire list in both views.
+    local simple=self.v2 and DFUI_CUR_PROFILE.__simple and name~="模块开关" and name~="SuperWoW"
+    self.basicPage=simple and not id and obj.groups[1] and not full and name~=self.expandedPage
     self:Header(obj)
     if self.v2 and self.PreparePlate then self.plateOverview=self:PreparePlate(name,id) end
     self:Layout()
@@ -1782,10 +1682,12 @@ function W:Open(name,id,plan)
     self.content:Show()
     b.scrollFrame:SetScrollChild(self.content)
     local y=self.v2 and 10 or 0
-    local first=obj.groups[1] and obj.groups[1].ids and obj.groups[1].ids[1]
-    if self.v2 and not SUPERWOW_VERSION and first and string.find(first,"^SuperWoW%.") then
-        y=self:Line(y,"未检测到 SuperWoW — 请在登录器中开启增强模式")
-        self.extensionNotice=true
+    if self.v2 and name=="SuperWoW" then
+        -- The deferred native panel owns version detection and its localized status.
+        local status=DFUI.gui.SuperWoW and DFUI.gui.SuperWoW.status
+        y=self:Line(y,status and status:GetText() or "面板尚未就绪","自动拾取",function() S:Jump(S.entries["Loot.autoloot"]) end)
+        local line=self.visible[table.getn(self.visible)]
+        line.text:SetTextColor(unpack(status and SUPERWOW_VERSION and DFUI.Typography.green or DFUI.Typography.orange))
     end
     if self.v2 and name=="团队" and S.raidCard then
         y=self:Line(y,"团队预设、光环追踪与框架管理","打开工具",function() W:Open("团队工具") end)
@@ -1801,10 +1703,9 @@ function W:Open(name,id,plan)
     end
     -- A direct jump opens the same full list as the expand action. Keep
     -- the scroll anchor alive when a subsequent edit rebuilds that list.
-    if self.v2 and DFUI_CUR_PROFILE.__simple and id and self.routes[id] and
-        self.routes[id].object==obj and name~="模块开关" then self.expandedPage=name end
+    if simple and id and self.routes[id] and self.routes[id].object==obj then self.expandedPage=name end
     local resetLabel,resetPage
-    if self.v2 and DFUI_CUR_PROFILE.__simple and name~="姓名板" and obj.groups[1] and name~="模块开关" then
+    if simple and name~="姓名板" and obj.groups[1] then
         resetLabel=DFUI.gui.HomeLabel("本页恢复默认")
         resetPage=function() W:ResetPage(obj) end
     end
@@ -1828,7 +1729,22 @@ function W:Open(name,id,plan)
         end
         self.restLines={}
         for _,spec in ipairs({{"edit","大小与位置"},{"more","更多选项"},{"global","单独配色与字体"}}) do
-            y=self:FoldRows(name,y,spec[1],spec[2],rest[spec[1]],foldedOnly)
+            local fold=rest[spec[1]]
+            if fold.n>0 then
+                local first=fold.first
+                local frame=spec[1]=="edit" and self:PageFrame(name)
+                local title=DFUI.Presets.L(spec[2]).."  ·  "..fold.n
+                if foldedOnly or self.unitSide and not frame then
+                    local examples=S:Title(S.entries[first])
+                    if foldedOnly and fold.second then examples=examples.."  /  "..S:Title(S.entries[fold.second]) end
+                    title=title.."\n|cffc7bda6"..examples.."|r"
+                end
+                y=self:Line(y,title,"展开",function()
+                    W.expandedPage=name
+                    W:Open(name,first)
+                end,frame and DFUI.Presets.L("编辑模式"),frame and function() DFUI.Interaction:OpenAt(frame) end)
+                self.restLines[spec[1]]={row=self.lines[table.getn(self.visible)],n=fold.n,first=first,frame=frame}
+            end
         end
         -- Keep every setting on its source page. Related tabs are direct
         -- links, so reset and editor actions always apply to the visible page.

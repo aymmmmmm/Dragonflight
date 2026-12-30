@@ -94,6 +94,10 @@ def check_sizes(root):
         if not script.lower().endswith((".lua", ".xml")) or script.startswith("#"):
             continue
         code = (root/script).read_text("utf-8-sig")
+        # 绘制层名 BORDER 会和其他按钮的 "-left" 拼成虚假的贴图名。
+        # 仅排除 CreateTexture 的显式层参数，保留同名路径和实际拼接。
+        code = re.sub(r""":CreateTexture\s*\(\s*nil\s*,\s*(["'])(?:BACKGROUND|BORDER|ARTWORK|OVERLAY|HIGHLIGHT)\1\s*\)""",
+                      ":CreateTexture(nil, nil)", code)
         literals = {re.sub(r"[\\/]+", "/", a or b).lower() for a, b in
                     re.findall(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'', code)}
         for name in sorted(oversize):

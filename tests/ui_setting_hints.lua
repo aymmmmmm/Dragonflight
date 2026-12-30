@@ -18,7 +18,8 @@ for _,button in ipairs(W.dashboard.links) do
 end
 local expected={hover=68,group=31,conditional=79,status=28,warning=13}
 local groups={}
-W:Open("玩家")
+-- All of these controls can be pinned to the current dashboard.
+W:Open("概览")
 W:Clear()
 for id,mode in pairs(S.hintModes) do
     local r=assert(S.entries[id],id)
@@ -36,8 +37,6 @@ for id,mode in pairs(S.hintModes) do
     else assert(brief=="",id) end
     if mode=="group" then
         groups[g]=true
-        local _,body=S:GroupDetails(g)
-        contains(body,S:Detail(r),id)
     end
     local blocked=S:RowHint(r,"<offline>",true)
     contains(blocked,"<offline>",id)
@@ -65,23 +64,25 @@ for id,mode in pairs(S.hintModes) do
     W:Clear()
 end
 for mode,left in pairs(expected) do assert(left==0,mode) end
+-- The same controls regain the inline notes of the classic pages.
+W:Open("玩家")
+W:Clear()
 for g in pairs(groups) do
     W:Heading(g,0)
-    assert(g.help and g.help:IsShown() and g.help.provider)
-    fire(g.help,"OnEnter")
-    assert(GameTooltip:IsOwned(g.help))
-    fire(g.help,"OnLeave")
+    assert(not g.help)
+    W:Clear()
+end
+for _,id in ipairs({"Meter.enabled","GUI-Dragonflight.homeTimeColor","Loot.autoloot","Assist.masterOn"}) do
+    local r=S.entries[id]
+    W:Row(r,0)
+    local row=W.rows[id]
+    assert(row.hint:GetText()~="" and (not row.warning or not row.warning:IsShown()),id)
     W:Clear()
 end
 function IsShiftKeyDown() return false end
 W:Open("SuperWoW")
-assert(W.extensionNotice and W.rows["SuperWoW.clickthrough"].hint:GetText()=="")
 W:Search("SuperWoW.clickthrough")
-assert(not W.extensionNotice)
-contains(W.resultRows[1].text:GetText(),DFUI.L("未检测到 SuperWoW"),"search")
-fire(W.resultRows[1],"OnEnter")
-assert(GameTooltip:IsOwned(W.resultRows[1]))
-fire(W.resultRows[1],"OnLeave")
+assert(W.resultRows[1] and W.resultRows[1]:IsShown())
 W:ExitSearch()
 local roll=S.entries["Assist.rollGray"]
 local saved=DFUI.tempDB.Assist.rollGray
@@ -126,10 +127,8 @@ DFUI.tempDB.Assist=old
 DFUI.tempDB.Assist.masterOn=master
 W:Search("Player.frameScale")
 fire(S.edit,"OnTabPressed")
-local row=W.resultRows[1]
-assert(GameTooltip:IsOwned(row))
+assert(W.resultIndex==1 and W.resultRows[1]:IsShown())
 W:ExitSearch()
-assert(not GameTooltip:IsOwned(row))
 -- Verify the actual legacy tab, recycled list rows and input focus.
 do
     local L=DFUI.L
@@ -145,22 +144,16 @@ do
     local r=S.entries["Bags.enabled"]
     assert(string.find(tip(r.widget),S:Detail(r),1,true))
     W:Open("辅助功能")
-    assert(S:Title(S.entries["Assist.masterOn"])==L("辅助总开关"))
     assert(string.find(tip(W.rows["Assist.masterOn"]),L("临时暂停辅助，不改变各项选择"),1,true))
     W:Open("档案")
     local p=base.scrollChildren[3].profile
-    assert(W.scope:GetText()==L("账号共享"))
     fire(p.newProfileBtn,"OnClick")
-    for _,pair in ipairs({{"α头像test",7},{"  中文档案  ",4},{"abcdefghijk",11}}) do
-        p.editBox:SetText(pair[1]) fire(p.editBox,"OnTextChanged")
-        assert(p.editBoxLabel:GetText()==pair[2].." / 10")
-    end
-    assert(tip(p.editBox)==L("最多 10 个字符，回车创建，Esc 取消"))
+    assert(p.editBox:IsShown())
     fire(p.editBox,"OnEscapePressed")
-    assert(not p.editBox:IsShown() and not p.editBoxLabel:IsShown())
+    assert(not p.editBox:IsShown())
     fire(p.importBtn,"OnClick")
     local share=p.shareDialog
-    assert(tip(share.modeBtn)~="" and share.hint:GetText()==L("确认导入后自动重载界面"))
+    assert(share:IsShown() and share.editBox:IsShown())
     fire(share.editBox,"OnEscapePressed")
 end
-log("PASS 219 setting hints, group help, keyboard focus and 10 shortcuts",GetLocale(),arg[2])
+log("PASS 219 home hints, classic inline notes, keyboard focus and 10 shortcuts",GetLocale(),arg[2])

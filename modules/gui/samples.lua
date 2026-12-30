@@ -293,7 +293,7 @@ function P:Raid(mode)
             if i==1 then raid:Highlight(tile(x,y,w,h,nil,"OVERLAY"),true) end
         elseif i==1 then bg=box(x,y,w,h,1,.86,.22,1,"BACKGROUND")
         else bg=box(x,y,w,h,.06,.07,.08,1,"BACKGROUND") end
-        if overview then self:Hit(bg,cell.group,nil,"点击成员查看所在小队") end
+        if overview then self:Hit(bg,cell.group) end
         if p.dragon then
             if not flag then
                 local hpBar=tile(fx,fy-hp+fh,fw,fh,raid.art.."raid-bar-hp-fill.tga")
@@ -1298,7 +1298,7 @@ function P:Bars(mode)
                 t:SetAlpha(t:GetAlpha()*alpha)
             end
             for j=nf+1,self.nf do self.texts[j]:SetAlpha(self.texts[j]:GetAlpha()*alpha) end
-            self:Hit(image,i,nil,"点击按钮切换特写")
+            self:Hit(image,i)
             if i==focus then outline(x-2,y+2,size+4,size+4) end
         end
     end
@@ -1331,6 +1331,8 @@ function P:Bars(mode)
             text(spells[i],left+size+10,y+18,87,18,13,nil,"LEFT","")
             text("按键 "..sampleKeys[i],left+size+10,y-2,87,17,12,nil,"LEFT",""):SetTextColor(unpack(Type.gold))
         end
+        local hint=text("点击按钮切换特写",left,top-(self.large and 123 or 214),size+95,17,12,nil,nil,"")
+        hint:SetTextColor(unpack(Type.hint))
     end
     if fading then
         local elapsed=0

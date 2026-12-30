@@ -98,8 +98,39 @@ local function check(name)
         end
     end
     assert(prev<=W.content:GetHeight(),name)
-    for _,b in ipairs(W.categories.buttons) do
-        if W.categories:IsShown() and b:IsShown() then fits(b,b:GetWidth()-4) end
+    local bar=W.categories
+    if bar:IsShown() then
+        local current=W.current.name=="完整姓名板" and "姓名板" or W.current.name
+        local folder=W.folders[current]
+        local n=table.getn(folder)
+        local slots=DFUI_CUR_PROFILE.__simple and 5 or 4
+        local edge,count,selected=0,0,0
+        for i,b in ipairs(bar.buttons) do
+            if b:IsShown() then
+                assert(b.x>=edge and b.target==folder[bar.first+i-1],name)
+                fits(b,b:GetWidth()-4)
+                edge=b.x+b:GetWidth()
+                count=count+1
+                if b.dfSelected then selected=selected+1 assert(b.target==current,name) end
+            end
+        end
+        assert(count==math.min(slots,n) and selected==1,name)
+        if n>slots then
+            assert(bar.menu.selectedValue==current and bar.menu:GetWidth()==107,name)
+            for _,b in ipairs({bar.previous,bar.next,bar.menu}) do
+                assert(b:IsShown() and b:GetScript("OnClick"),name)
+                assert(-b.y+b:GetHeight()/2==15 and -b.y+b:GetHeight()<=bar:GetHeight(),name)
+            end
+            local gap=bar.buttons[1].x-bar.previous:GetWidth()
+            assert(bar.previous.x==0 and gap>0 and bar.next.x-edge==gap,name)
+            assert(bar.next.x+bar.next:GetWidth()<bar.menu.x,name)
+            assert(bar.menu.x+bar.menu:GetWidth()==bar:GetWidth(),name)
+            fits(bar.menu,bar.menu:GetWidth()-40)
+        else
+            assert(bar.buttons[1].x==0,name)
+            assert(not bar.previous:IsShown() and not bar.next:IsShown() and not (bar.menu and bar.menu:IsShown()),name)
+        end
+        assert(edge<=bar:GetWidth(),name)
     end
     if arg[5]=="pages" then
         print("PAGE",DFUI_CUR_PROFILE.__simple and "common" or "full",name,table.getn(W.visible),items,W.viewportHeight,prev)
@@ -240,10 +271,6 @@ W:Open("动作条")
 local link=W.restLines.edit
 assert(string.find(link.row.text:GetText(),S:Title(S.entries[link.first]),1,true))
 click(link.row.open)
-assert(W.basicPage and not W.expandedPage and W.rows[link.first]:IsShown())
-click(W.restLines.edit.row.open)
-assert(W.basicPage and not W.rows[link.first]:IsShown())
-click(W.visible[1].open)
 assert(W.expandedPage=="动作条" and W.rows[link.first]:IsShown())
 click(W.visible[1].open)
 assert(W.basicPage)

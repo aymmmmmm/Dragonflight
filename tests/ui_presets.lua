@@ -55,7 +55,14 @@ end
 log("LOCALE",GetLocale(),count)
 local function inspect(v,all)
     assert(v~=A and v.textures~=A.textures and v.canvas~=A.canvas)
-    assert(v.profile~=DFUI.tempDB and v.landscape.path and string.find(v.landscape.path,"doll%-scene"))
+    assert(v.profile~=DFUI.tempDB and v.background.path=="Interface\\Buttons\\WHITE8X8")
+    assert(v.background.w==v.screenW*v.canvas:GetScale() and v.background.h==v.screenH*v.canvas:GetScale())
+    for _,line in ipairs(v.guides) do
+        if line:IsShown() then
+            assert(math.abs(line.x)*2+line.w<=v.background.w+.001)
+            assert(math.abs(line.y)*2+line.h<=v.background.h+.001)
+        end
+    end
     local visible,styled,labels=0,0,0
     for key,a in pairs(v.parts) do
         for name,b in pairs(v.parts) do
@@ -103,7 +110,7 @@ local function bounds()
     translated(f.heading:GetText()) translated(f.hint:GetText())
     local effective=f:GetScale()*UIParent:GetEffectiveScale()
     assert(f:GetWidth()*effective<=sw and f:GetHeight()*effective<=sh)
-    assert(f.heading:GetText()~="" and f.caption:GetText()~="" and f.scene.landscape:IsShown() and f.scene.nt>10)
+    assert(f.heading:GetText()~="" and f.caption:GetText()~="" and f.scene.background:IsShown() and f.scene.nt>10)
     for _,w in ipairs({f.heading,f.hud,f.cancel,f.go,f.skip,f.next,f.prev,f.back,f.more,f.extra,f.notes[6]}) do
         if w:IsShown() then
             assert(w.x>=0 and w.y<=0 and w.x+w.w<=f.w and w.h-w.y<=f.h)
@@ -189,10 +196,7 @@ K:Open("welcome",true)
 bounds()
 local painted,styled,labels=inspect(f.scene,true)
 log("HUD",sw,sh,scale,GetLocale(),arg[2],painted,styled,labels)
-click(f.bags)
-assert(f.scene.parts.bags and not f.scene.parts.plate and not f.scene.bagFilter)
-inspect(f.scene,false)
-click(f.bags)
+assert(not f.bags:IsShown() and not f.bags:GetScript("OnClick"))
 assert(not f.scene.parts.bags and f.scene.parts.plate)
 -- Environment reports "bag" while persisted ownership uses "bags".
 local staged=assert(K:Preview(K.options)).after
@@ -212,6 +216,11 @@ click(f.zoom) assert(not f.expanded and not f.shade:IsShown() and f.hud.w==width
 assert(not f.rows[4].button:IsShown() and not f.rows[5].button:IsShown())
 click(f.cancel)
 K:Open("scope",true)
+click(f.bags)
+assert(f.scene.parts.bags and not f.scene.parts.plate and not f.scene.bagFilter)
+inspect(f.scene,false)
+click(f.bags)
+assert(not f.scene.parts.bags and f.scene.parts.plate)
 K.options.class="PRIEST" K.options.role="healer" K.options.scene="raid"
 click(f.go) assert(f.scene.actorClass=="PRIEST" and f.scene.parts.raid.mode==3)
 inspect(f.scene,true)

@@ -504,8 +504,7 @@ function W:Search(query,keep,directory,directoryOffset)
         self.origin=self.current.name
         local p=DFUI.gui.Samples
         self.originView={shown=p.shown,kind=p.kind,mode=p.mode,key=p.editKey,large=p.large,hidden=self.hideSample,
-            styles=self.styleBar and self.styleBar:IsShown(),expanded=self.expandedPage,
-            foldPage=self.foldPage,folds=self.openFolds}
+            styles=self.styleBar and self.styleBar:IsShown(),expanded=self.expandedPage}
         self.originPosition=self.positions[self.origin] or {scroll=self.base.scrollFrame:GetVerticalScroll()}
     end
     local restore=keep and query==nil and self.resultReturn
@@ -526,6 +525,7 @@ function W:Search(query,keep,directory,directoryOffset)
     self.searching=true
     self.directory=directory
     self.searched=S.edit:GetText()
+    if self.v2 then self:HomeToolbar(false) end
     self:UpdateTabs()
     self.back:Hide()
     self.placeholder:Hide()
@@ -583,7 +583,6 @@ function W:ExitSearch()
     if view then
         self.hideSample,p.large=view.hidden,view.large
         self.expandedPage=view.expanded
-        self.foldPage,self.openFolds=view.foldPage,view.folds
         if self.styleBar then
             if view.styles then self.styleBar:Show() else self.styleBar:Hide() end
         end
@@ -639,13 +638,6 @@ function W:InitActions()
     end
     local title=b.titleFrame
     local edit=S.edit
-    if self.v2 then
-        edit:SetScript("OnEnter",function()
-            T.ShowPanelTip(edit,"ANCHOR_LEFT",DFUI.Presets.L("搜索设置、页面或布局"),DFUI.L("按回车查看第一项，按 Esc 返回"))
-        end)
-        edit:SetScript("OnLeave",T.LeavePanelTip)
-        edit:SetScript("OnHide",T.LeavePanelTip)
-    end
     edit:SetParent(title)
     edit:SetHeight(30)
     local hint,clear=edit.hint,edit.clearButton
@@ -731,8 +723,6 @@ function W:InitActions()
                 W:HighlightResult(row)
                 W.base:SyncScrollRange(math.max(0,row.yTop-36))
                 S:Flash(row)
-                W.focusTip=row
-                S:SettingTip(row,S.results[i],true)
             end
         end)
     end

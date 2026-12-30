@@ -77,7 +77,7 @@ DFUI:NewMod("Gui-assist", 3, function()
     -- 只更新控件，不写回配置或重复注册设置回调。
     local function RefreshPanel(key)
         if paused then
-            paused:SetText(DFUI:GetTempDB("Assist","masterOn")==false and (DFUI.L("已暂停")) or "")
+            paused:SetText(DFUI:GetTempDB("Assist","masterOn")==false and (DFUI.L("辅助已暂停，保留下方选择")) or "")
         end
         for name, cb in pairs(checks) do
             if not key or key == name then
@@ -101,7 +101,7 @@ DFUI:NewMod("Gui-assist", 3, function()
 
     -- 模块已在加载清单时登记。共用同一份分组，首次访问才测量和创建控件。
     local index=DFUI.gui.Settings
-    local ordered={index:Add("Assist","masterOn",TAB,"即时开关","辅助总开关","临时暂停辅助，不改变各项选择")}
+    local ordered={index:Add("Assist","masterOn",TAB,"即时开关",L["masterOn"],"临时暂停辅助，不改变各项选择")}
     for _,grp in ipairs(GROUPS) do
         grp.members,grp.rows={},{}
         local function register(key,title,desc,dep,line)
@@ -150,7 +150,7 @@ DFUI:NewMod("Gui-assist", 3, function()
         yPos = yPos + 30
 
         -- 总开关 masterOn
-        local master = DFUI.tools.CreateIndiCheckbox(panel, nil, DFUI.L("辅助总开关"))
+        local master = DFUI.tools.CreateIndiCheckbox(panel, nil, L["masterOn"])
         checks.masterOn = master
         index:Bind("Assist","masterOn",master,yPos)
         DFUI.gui.SettingsSkin.AnchorControl(master,panel,"TOPLEFT",60,-yPos)

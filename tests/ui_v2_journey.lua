@@ -91,8 +91,10 @@ do
         n=n+1
         assert(b:GetWidth()==187 and b:GetHeight()==20 and -b.y+20<=W.rail:GetHeight())
     end
-    assert(n==13 and W.objectTitle:GetText()==DFUI.Presets.L("首页") and table.getn(W.dashboard.links)==10)
+    assert(n==14 and W.objectTitle:GetText()==DFUI.Presets.L("首页") and table.getn(W.dashboard.links)==10)
     local buttons=W.objectButtons
+    local sw=buttons["SuperWoW"]
+    assert(sw.y==buttons["模块开关"].y-22 and buttons["诊断"].y==sw.y-22)
     local look=buttons["文字与缩放"]
     assert(look.y==buttons["小地图"].y-22 and buttons["通用界面"].y==look.y-22)
     assert(W.buttons["界面与功能"].y>look.y and look.y>W.buttons["其他"].y)
@@ -115,6 +117,12 @@ do
     assert(W.current.name=="队伍" and W.objectButtons["玩家"].marker:IsShown())
     W.categories.menu:StepChoice(3)
     assert(W.current.name=="目标的目标" and W.categories.buttons[4].target=="目标的目标")
+    local bar=W.categories
+    assert(bar.buttons[1].target=="队伍" and bar.buttons[3].target=="宠物")
+    click(bar.previous)
+    assert(W.current.name=="宠物" and bar.buttons[3].dfSelected)
+    click(bar.next)
+    assert(W.current.name=="目标的目标" and bar.buttons[4].dfSelected)
     click(W.objectButtons["玩家"])
     local r=W.rows["Player.frameScale"]
     assert(r:IsShown() and r:GetWidth()==635 and r.x==10 and r.label.x==37)
@@ -354,7 +362,6 @@ click(W.styles)
 local review=W.candidate
 click(W.saveCurrent)
 assert(W.saveShade:IsShown() and W.review=="styles" and W.candidate==review)
-assert(W.saveHint:GetText()==DFUI.L("账号共享") and W.saveHelp.body)
 W.saveBox:SetText("取消") W.escape:Hide()
 assert(not W.saveShade:IsShown() and W.candidate==review and not DFUI_PlatesAccount.profiles["取消"])
 click(W.saveCurrent)
@@ -398,7 +405,6 @@ for _,key in ipairs({"sceneDamage","sceneTank"}) do
 end
 click(W.historyButton)
 assert(W.review=="history" and table.getn(DFUI_PlatesCharacter.styleHistory)==2)
-assert(W.visible[1].contextHelp:IsShown() and string.find(W.visible[1].contextHelp.body,"10",1,true))
 assert(W.historyRail:IsShown() and W.historyRail.rows[1].marker:IsShown())
 click(W.historyRail.rows[3])
 assert(W.candidate.historyKey==DFUI_PlatesCharacter.styleHistory[1] and W.historyRail:IsShown())

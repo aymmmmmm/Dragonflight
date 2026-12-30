@@ -206,13 +206,14 @@ if arg[2]=="1.5" then
     end
     local other=canvas.caption:GetText()
     inspect()
-    click(f.zoom) inspect() click(f.bags) inspect() click(f.bags) click(f.zoom)
+    click(f.zoom) inspect() assert(not f.bags:IsShown()) click(f.zoom)
     for i,b in ipairs(f.welcome.cards) do
         click(b) check(b.text) check(f.welcome.description) inspect()
         click(f.go) check(f.welcome.review.info) click(f.welcome.review.back)
     end
     click(f.cancel)
     K:Open("scope",true)
+    click(f.bags) inspect() click(f.bags)
     for i=1,5 do click(f.go) scan() end
     assert(K.step=="confirm")
     click(f.cancel)

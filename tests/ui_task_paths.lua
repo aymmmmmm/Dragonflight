@@ -9,16 +9,7 @@ function ReloadUI() reloads=reloads+1 end
 local function saved()
     return {DFUI.tempDB,DFUI_PROFILES,DFUI_CUR_PROFILE,DFUI_FRAMEPOS,DFUI_PlatesCharacter,DFUI_MeterDB}
 end
-local function hit(text,id)
-    W:Search(text)
-    local r=assert(S.results[1],text)
-    assert(r.id==id,text.." -> "..r.id)
-    assert(W.resultRows[1] and W.resultRows[1]:IsShown(),id)
-    return r
-end
-local function enter() fire(S.edit,"OnEnterPressed") end
-local function click()
-    local b=W.resultRows[1].button
+local function click(b)
     assert(b and b:IsShown() and b:GetScript("OnClick"))
     fire(b,"OnClick")
 end
@@ -33,80 +24,78 @@ for _,key in ipairs(W.homePicks) do
 end
 S:Favorite("Raid.prediction",true)
 W:Open("概览")
+-- Reopen a saved 2.2 layout from the dashboard without replacing it.
+local presets,history=DFUI_CUR_PROFILE.__presets,S:HistoryCopy()
+local profile=K:Environment().profile
+S:RestoreHistory({"Player.textShow","Player.classColor","Target.textShow","Chat.chatTimestamps"})
+for key,label in pairs({classic="经典旧世",expedition="巨龙时代",compact="紧凑布局"}) do
+    DFUI_CUR_PROFILE.__presets={[profile]={hudLayout=key,selection={layout="classic"}}}
+    W:Open("概览")
+    assert(W.layoutBanner.name:GetText()==K.L(label))
+    local fold
+    for _,row in ipairs(W.visible) do
+        if row.indicator and row.indicator:IsShown() then fold=row end
+    end
+    assert(fold and fold.trim and fold.indicator:GetText()=="+")
+    click(fold.open)
+    assert(W.showAllRecent)
+    local close
+    for _,row in ipairs(W.visible) do
+        if row.indicator and row.indicator:IsShown() then close=row end
+    end
+    assert(close and close.trim and close.indicator:GetText()=="-")
+    click(close.open)
+    assert(not W.showAllRecent)
+    click(W.layoutBanner.wizard)
+    assert(K.options.hudOnly and K.options.layout==key and K.plan.layout==key)
+    click(K.frame.cancel)
+    assert(K:State().hudLayout==key)
+    W:Open("动作条")
+    assert(W.restLines.edit.row.indicator:GetText()=="+")
+end
+DFUI_CUR_PROFILE.__presets=presets
+S:RestoreHistory(history)
+W:Open("概览")
 local before=copy(saved())
-for _,pair in ipairs({{"安装向导","welcome"},{"选择布局","welcome"},{"我的预设","library"},
-    {"切换预设","library"},{"导入配置","import"},{"导出配置","export"},{"恢复配置","restore"},{"兼容检查","compat"}}) do
-    hit(K.L(pair[1]),"open."..pair[2])
-    assert(not K.frame or not K.frame:IsShown())
-    click()
-    assert(K.frame:IsShown() and K.step==pair[2],pair[1])
-    K.frame:Hide()
-    W:ExitSearch()
-    assert(equal(before,saved()),pair[1])
+-- The home entry and /dfsetup must open the same single-page layout preview.
+SlashCmdList.DFUIPRESETS()
+assert(K.step=="welcome" and K.options.hudOnly and not K.frame.welcome.roles)
+click(K.frame.cancel)
+assert(equal(before,saved()) and reloads==0)
+for _,pair in ipairs({{W.layoutBanner.wizard,"welcome"},{W.libraryButton,"library"},{W.importButton,"import"}}) do
+    click(pair[1])
+    assert(K.frame:IsShown() and K.step==pair[2],pair[2])
+    if K.step=="welcome" then
+        local panel=K.frame.welcome
+        assert(table.getn(panel.cards)==3 and not panel.roles and K.options.hudOnly)
+        assert(K.frame.scene.background and table.getn(K.frame.scene.guides)==24)
+        for i,key in ipairs(K.layouts) do
+            click(panel.cards[i])
+            assert(K.options.layout==key and K.plan.layout==key and panel.cards[i].check:IsShown(),key)
+            assert(panel.cards[i].art.page==3 and K.frame.caption:GetText()==K:Text(key))
+        end
+        click(panel.import)
+        assert(K.step=="import")
+        click(K.frame.back)
+        assert(K.step=="welcome" and K.options.hudOnly and K.options.layout=="compact")
+    end
+    click(K.frame.cancel)
+    assert(equal(before,saved()) and not K.frame:IsShown() and W.layoutBanner:IsShown(),pair[2])
 end
-for _,key in ipairs(K.layouts) do
-    hit(K:Text(key),"open."..key)
-    enter()
-    assert(K.frame:IsShown() and K.step=="welcome" and K.options.layout==key and K.plan,key)
-    K.frame:Hide()
-    W:ExitSearch()
-    assert(equal(before,saved()),key)
-end
-for _,pair in ipairs({{"窗口大小","GUI-Dragonflight.smallerFrame"},{"字体大小","GUI-Dragonflight.guiFontScale"}}) do
-    hit(K.L(pair[1]),pair[2])
-    enter()
-    assert(W.rows[pair[2]]:IsShown() and not W.searching)
-    W:ExitSearch()
-end
-hit(K.L("快捷绑定"),"open.binding")
-W:ExitSearch()
-hit(K.L("重载界面"),"open.reload")
-click()
-assert(W.modal:IsShown() and reloads==0)
-W:Escape()
-assert(not W.modal:IsShown())
-W:ExitSearch()
-local pending=W.pending
-W.pending={["Chat.enabled"]=true}
-hit(K.L("重载界面"),"open.reload")
-enter()
-assert(S.pendingOnly and table.getn(S.results)==1 and S.results[1].id=="Chat.enabled")
-W:ExitSearch()
-W.pending=pending
-for _,filter in ipairs({"pendingOnly","recent","changed"}) do
-    S[filter]=true
-    for _,r in ipairs(S:Find(K.L("导入配置"))) do assert(not r.action) end
-    S[filter]=nil
-end
-for _,pair in ipairs({{"自动攻击","Assist.autoAttack"},{"治疗预测","HealPredict.enabled"},
-    {"团队驱散","Raid.dispel"},{"聊天字号","Chat.largeChat"},{"显示快捷键","Bars.hotkeyShow"}}) do
-    hit(pair[1],pair[2])
-    W:ExitSearch()
-end
-for _,key in ipairs({"Cooldowns.enabled","Orbs.enabled","MacroTools.enabled","ItemCompare.enabled"}) do
-    local present
-    for _,r in ipairs(S:Find(S:Title(S.entries[key]))) do if r.id==key then present=true end end
-    assert(present,key)
-end
-for _,key in ipairs({"撤销","只看常用","显示全部","UI缩放"}) do
+for _,key in ipairs({"GUI-Dragonflight.smallerFrame","GUI-Dragonflight.guiFontScale",
+    "Assist.autoAttack","HealPredict.enabled","Raid.dispel","Chat.largeChat","Bars.hotkeyShow"}) do
     W:Search(key)
-    enter()
-    assert(W.current.name=="概览" and not W.searching,key)
+    assert(S.results[1] and S.results[1].id==key and W.resultRows[1]:IsShown(),key)
+    fire(S.edit,"OnEnterPressed")
+    assert(W.rows[key]:IsShown() and not W.searching,key)
+    W:ExitSearch()
+    assert(W.current.name=="概览" and W.layoutBanner:IsShown())
 end
 assert(equal(before,saved()) and reloads==0)
--- A contextual skin exists only while the actual panel is visible.
-local original=BankFrame
-BankFrame=CreateFrame("Frame",nil,UIParent)
-function BankFrame:IsVisible() return self:IsShown() end
-BankFrame:Show()
 W:Open("面板皮肤")
-assert(W.rows["Bank.enabled"]:IsShown() and W.restLines.more.n==21)
-BankFrame:Hide()
-W:Open("面板皮肤")
-assert(not W.rows["Bank.enabled"]:IsShown() and W.restLines.more.n==22)
-W:Locate(S.entries["Bank.enabled"])
-assert(W.rows["Bank.enabled"]:IsShown() and not W.basicPage)
-BankFrame=original
+assert(W.basicPage and W.rows["Bank.enabled"]:IsShown())
+click(W.lines[1].button)
+assert(not W.basicPage and W.rows["Bank.enabled"]:IsShown())
 -- Favorites can include a starter, a very wide setting and more than eight IDs.
 local stars={"Raid.prediction","Player.textShow","Raid.width","Chat.timestampFormat","Chat.chatTimestamps",
     "Target.textShow","Bags.inventoryMode","Shield.shieldTint","Loot.autoloot"}

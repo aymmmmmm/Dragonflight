@@ -331,7 +331,7 @@ local function summary(group,y)
         row.toggle:SetScript("OnEnter",function()
             GameTooltip:SetOwner(row.toggle,"ANCHOR_RIGHT")
             GameTooltip:SetText(L(group.title))
-            GameTooltip:AddLine(page.guide.body,1,.94,.8,true)
+            GameTooltip:AddLine(page.guide.text.dfFullCaption or page.guide.text:GetText(),1,.94,.8,true)
             GameTooltip:Show()
         end)
         local function clear()
@@ -367,7 +367,7 @@ local function summary(group,y)
     else
         text=string.format(L("%d 处跟随 · %d 处单独设置"),linked,custom)
     end
-    row.details.text:SetText((group.open and "v  " or ">  ")..text)
+    row.details.text:SetText((group.open and "-  " or "+  ")..text)
     W:Font(row.details.text,13,row.details:GetWidth()-6)
     y=W:Place(row,y,37)
     if page.colors==group then y=palette(group,y) end
@@ -471,9 +471,12 @@ local function sectionRows(section,y)
             section.info=info
             info.text=T.CreateText(info,"note")
             info.text:SetPoint("LEFT",info,"LEFT",18,0)
+            info.sizes=T.CreateText(info,"note","标准 100% · 紧凑 85% · 调整字号后需重载")
+            info.sizes:SetPoint("RIGHT",info,"RIGHT",-10,0)
             info:SetScript("OnEnter",function()
                 GameTooltip:SetOwner(info,"ANCHOR_RIGHT")
                 GameTooltip:SetText(info.text.dfFullCaption or info.text:GetText())
+                GameTooltip:AddLine(info.sizes.dfFullCaption or info.sizes:GetText(),1,.94,.8,true)
                 GameTooltip:Show()
             end)
             local function clear()
@@ -483,8 +486,9 @@ local function sectionRows(section,y)
             info:SetScript("OnHide",clear)
         end
         info.text:SetText(string.format(L("客户端界面缩放 %.2f"),scale))
-        W:Style(info.text,"note",nil,W.listWidth-32)
-        info:EnableMouse(info.text.dfFullCaption and true or false)
+        W:Style(info.text,"note",nil,185)
+        W:Style(info.sizes,"note",nil,W.listWidth-230)
+        info:EnableMouse((info.text.dfFullCaption or info.sizes.dfFullCaption) and true or false)
         y=W:Place(info,y,30)
     elseif section.name=="配色" then
         classSamples(section)
@@ -514,9 +518,16 @@ local function draw()
     heading.object=W.current
     local y=sectionHeading(heading,0)
     if not page.guide then
-        page.guide=T.HelpButton(heading.header,L("全局外观"),L("只更改跟随项。点击右侧数量，查看单独设置或恢复跟随。"))
-        page.guide:SetPoint("RIGHT",heading.header,"RIGHT",-12,0)
+        local guide=CreateFrame("Frame",nil,W.content)
+        guide.text=T.CreateText(guide,"note","只更改跟随项。点击右侧数量，查看单独设置或恢复跟随。")
+        guide.text:SetPoint("LEFT",guide,"LEFT",18,0)
+        guide.text:SetJustifyH("LEFT")
+        page.guide=guide
     end
+    local guide=page.guide
+    guide.text:SetWidth(W.listWidth-32)
+    W:Style(guide.text,"note",nil,W.listWidth-32)
+    y=W:Place(guide,y,24)
     for _,group in ipairs(page.groups) do y=summary(group,y) end
     for _,section in ipairs(page.sections) do
         section.object=W.current

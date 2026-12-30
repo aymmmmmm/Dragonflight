@@ -36,6 +36,14 @@ local W=assert(base.workspace)
 local function click(b) fire(b,"OnClick") end
 assert(W.v2 and W.current.name=="概览")
 do
+    local banner=assert(W.layoutBanner)
+    local t=banner.art
+    local u=t.uv
+    assert(t.page and t.w<banner.w and t.h==banner.h-4)
+    assert(math.abs((u[2]-u[1])/(u[4]-u[3])-t.w/t.h)<.0001)
+    assert(banner.name.w+banner.name.x<banner.w-banner.wizard.w)
+end
+do
     local savedReload,savedCombat=ReloadUI,UnitAffectingCombat
     local count=0
     ReloadUI=function() count=count+1 end
@@ -288,8 +296,7 @@ do
         ["宏命令"]="MacroTools.commands",["血球与蓝球"]="Orbs.showOrbs",["冷却数字"]="Cooldowns.showText"}) do
         local daily=results(DFUI.L(query))
         local id=S.entries[child].m..".enabled"
-        assert(daily[child] and S:Find(DFUI.L(query))[1].id==child,child)
-        if S:Title(S.entries[id])==DFUI.L(query) then assert(daily[id],id) end
+        assert(daily[child] and not daily[id],child)
         assert(results(id)[id],id)
     end
     local alerts=results(DFUI.L("低血量"))

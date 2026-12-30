@@ -49,14 +49,29 @@ local function meter(v,windows,label)
         end
     end
 end
+-- A quiet alignment grid behind the actual HUD samples. Keep it outside the
+-- sample pool so it cannot change bounds or participate in hit testing.
+local function guides(host)
+    local bg=host:CreateTexture(nil,"BACKGROUND")
+    bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+    bg:SetGradientAlpha("VERTICAL",.055,.06,.075,1,.145,.175,.205,1)
+    bg:SetPoint("CENTER",host,"CENTER",0,0)
+    local lines={}
+    for i=1,15 do
+        local t=host:CreateTexture(nil,"BORDER")
+        t:SetTexture(.8,.87,1,i==8 and .15 or .052)
+        lines[i]=t
+    end
+    for i=1,9 do
+        local t=host:CreateTexture(nil,"BORDER")
+        t:SetTexture(.8,.87,1,i==5 and .15 or .052)
+        lines[15+i]=t
+    end
+    return bg,lines
+end
 function V:Attach(host)
     local scene=DFUI.gui.Samples:NewComposition(host)
-    local bg=host:CreateTexture(nil,"BACKGROUND")
-    bg:SetAllPoints(host)
-    bg:SetTexture(root.."character\\doll-scene-human.tga")
-    bg:SetTexCoord(.01,.88,.12,.365)
-    bg:SetVertexColor(.78,.78,.78,1)
-    scene.landscape=bg
+    scene.background,scene.guides=guides(host)
     scene.canvas:SetWidth(1280)
     scene.canvas:SetHeight(720)
     scene.canvas:SetPoint("CENTER",host,"CENTER",0,0)
@@ -66,11 +81,22 @@ function V:Resize(v)
     local scale=math.min(v.panel:GetWidth()/1280,v.panel:GetHeight()/720)
     v.canvas:SetScale(scale)
     -- Preserve screen aspect on ultrawide displays and when magnifying.
-    local bg=v.landscape
-    bg:ClearAllPoints()
-    bg:SetWidth((v.screenW or 1280)*scale)
-    bg:SetHeight((v.screenH or 720)*scale)
-    bg:SetPoint("CENTER",v.panel,"CENTER",0,0)
+    local bg=v.background
+    local w,h=(v.screenW or 1280)*scale,(v.screenH or 720)*scale
+    bg:SetWidth(w) bg:SetHeight(h)
+    local pixel=1/v.panel:GetEffectiveScale()
+    local step=w/16
+    for i,t in ipairs(v.guides) do
+        local vertical=i<=15
+        local offset=(i-(vertical and 8 or 20))*step
+        if math.abs(offset)+pixel/2<(vertical and w or h)/2 then
+            t:ClearAllPoints()
+            t:SetPoint("CENTER",bg,"CENTER",vertical and offset or 0,vertical and 0 or offset)
+            t:SetWidth(vertical and pixel or w)
+            t:SetHeight(vertical and h or pixel)
+            t:Show()
+        else t:Hide() end
+    end
 end
 function V:Clear(v)
     if v.xpSample then v:ClearXPSample() end

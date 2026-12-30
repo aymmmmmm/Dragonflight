@@ -50,13 +50,10 @@ local sw=DFUI.gui.SuperWoW
 if scale==.8 then
     -- A direct visit before the extension is detected must not lock out the real page.
     S:EnsureSettingsTab(6)
-    assert(sw.waiting and not sw.init and S:LocalReason(S.entries["SuperWoW.fov"]))
-    assert(not sw.warning and sw.status:IsShown())
-    assert(sw.status:GetText()==DFUI.L("未检测到 SuperWoW — 请在登录器中开启增强模式"))
-    local status=sw.status
+    assert(sw.warning and not sw.init and S:LocalReason(S.entries["SuperWoW.fov"]))
     local count=table.getn(frames)
     S:EnsureSettingsTab(6)
-    assert(sw.status==status and count==table.getn(frames))
+    assert(count==table.getn(frames))
 end
 SUPERWOW_VERSION=1
 -- Indexing, searching and ordinary page visits must not construct these panels.
@@ -130,10 +127,7 @@ do
             base:SelectTab(r.tab)
         end
         assert(base.selectedTab==r.tab and r.widget and r.top and not r.pendingKind,id)
-        if r.tab==6 then
-            assert(sw.init and not sw.waiting and not sw.warning)
-            assert(string.find(sw.status:GetText(),"SuperWoW v1",1,true))
-        end
+        if r.tab==6 then assert(sw.init and (not sw.warning or not sw.warning:IsShown())) end
         local widget=r.widget
         base:SelectTab(10)
         base:SelectTab(r.tab)

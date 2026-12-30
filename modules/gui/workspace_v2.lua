@@ -55,7 +55,7 @@ function W:SizeWindow(x,y)
     self.width,self.room,self.left=920,665,233
     at(self.body,main,233,12,665,600)
     at(self.rail,main,18,12,199,602)
-    at(S.edit,title,26,34,350,22)
+    at(S.edit,title,552,34,350,22)
     S.edit.center:SetWidth(339)
 end
 
@@ -66,7 +66,7 @@ end
 local nav={
     {"常用","概览","我的收藏","档案"},
     {"界面与功能","玩家","姓名板","动作条","背包","小地图","文字与缩放","通用界面","辅助功能"},
-    {"其他","模块开关","诊断"},
+    {"其他","模块开关","SuperWoW","诊断"},
 }
 local labels={["概览"]="首页",["玩家"]="头像与团队",["姓名板"]="施法与姓名板",["背包"]="背包与拾取",
     ["模块开关"]="模块与扩展",["小地图"]="地图与聊天",["辅助功能"]="自动操作",["通用界面"]="界面"}
@@ -75,11 +75,11 @@ local folders=fixedFolders
 -- Former top-level pages open inside a broader one, in this order. Object
 -- names, routes, saved positions and preview scenes keep their old page.
 local merged={{"团队","玩家","团队框体"},{"微型菜单","动作条","微型菜单"},{"经验与声望","动作条","经验/声望"},
-    {"聊天","小地图","聊天"},{"SuperWoW","模块开关","SuperWoW"},{"信息","诊断","信息"}}
+    {"聊天","小地图","聊天"},{"信息","诊断","信息"}}
 local moved={["拾取与投骰"]="背包",["装备"]="背包",["鼠标提示"]="背包"}
 local former={}
 local caption={["施法条"]="独立施法条"}
-local auxiliary={["团队"]="团队工具",["模块开关"]="批量管理",["SuperWoW"]="扩展状态",["诊断"]="错误列表"}
+local auxiliary={["团队"]="团队工具",["模块开关"]="批量管理",["诊断"]="错误列表"}
 local function tabLabel(name)
     local text=localized(caption[name] or name)
     local head=former[name] and localized(former[name])
@@ -144,7 +144,7 @@ function W:BuildCategories()
     end
     folders={}
     for _,root in ipairs(order) do
-        if byRoot[root] then table.insert(folders,byRoot[root]) end
+        if byRoot[root] and table.getn(byRoot[root])>1 then table.insert(folders,byRoot[root]) end
     end
     for key,g in pairs(original) do
         if not rebuilt[key] and g.object.name~="姓名板" and g.object.name~="完整姓名板" and g.object.name~="施法条" then
@@ -210,11 +210,26 @@ function W:Navigation()
         b:SetScript("OnClick",function() W:Open(b.target) end)
         bar.buttons[i]=b
     end
+    -- The arrows flank the tabs. Keep the jump menu separate at the right edge.
+    local arrowWidth=27
+    bar.menuWidth=107
+    bar.menuX=bar:GetWidth()-bar.menuWidth
+    bar.stripWidth=bar.menuX-8
+    local function arrow(label,x,delta)
+        local b=action(bar,label,x,2,arrowWidth,function() bar.menu:StepChoice(delta) end)
+        b:SetHeight(26)
+        b:Hide()
+        return b
+    end
+    bar.previous=arrow("<",0,-1)
+    bar.next=arrow(">",bar.stripWidth-arrowWidth,1)
 end
 
 function W:Categories(name)
     local bar=self.categories
     bar:Hide()
+    bar.previous:Hide()
+    bar.next:Hide()
     if bar.menu then bar.menu:Hide() end
     local names=self.folders[name]
     if not names or self.review then return 0 end
@@ -223,12 +238,19 @@ function W:Categories(name)
     local slots=DFUI_CUR_PROFILE.__simple and n>=5 and 5 or 4
     -- When the complete folder fits, its tabs own the menu slot as well.
     local step=n<=slots and math.min(216,math.floor(649/n)) or slots==5 and 94 or 117
+    local left=n>slots and (bar.stripWidth-(slots*step-4))/2 or 0
     local selected=1
     for i,key in ipairs(names) do if key==name then selected=i end end
+    -- Keep visible tabs still on click. Scroll only when the selected page
+    -- would otherwise be off either edge, including jumps from search.
+    local first=bar.folder==names and bar.first or 1
+    first=math.min(first,selected,n-slots+1)
+    first=math.max(1,first,selected-slots+1)
+    bar.folder,bar.first=names,first
     for i,b in ipairs(bar.buttons) do
-        local key=i<=slots and names[i==slots and math.max(slots,selected) or i]
+        local key=i<=slots and names[first+i-1]
         if key then
-            at(b,bar,step*(i-1),0,step-4)
+            at(b,bar,left+step*(i-1),0,step-4)
             b.target=key
             b.text:SetText(tabLabel(key))
             skin.Tab(b,key==name)
@@ -241,16 +263,18 @@ function W:Categories(name)
             -- Translated captions can coincide. Route by the stable page ID.
             local items={}
             for i,key in ipairs(names) do items[i]=key end
-            names.menu=T.CreateIndiDropDown(bar,nil,items,165,30,function(v) W:Open(v) end)
+            names.menu=T.CreateIndiDropDown(bar,nil,items,bar.menuWidth,30,function(v) W:Open(v) end)
             names.menu.choiceLabel=tabLabel
             self:Skin(names.menu)
             skin.MenuArrow(names.menu)
         end
-        bar.menu=at(names.menu,bar,480,0)
+        bar.menu=at(names.menu,bar,bar.menuX,0)
         bar.menu.selectedValue=name
-        local text=DFUI.L("全部分类").."  ·  "..n
-        skin.ChoiceLabel(bar.menu,text)
+        bar.menu.text:SetText(DFUI.L("全部分类"))
+        skin.ChoiceLabel(bar.menu,DFUI.L("全部分类"))
         bar.menu:Show()
+        bar.previous:Show()
+        bar.next:Show()
     end
     bar:Show()
     return 34
@@ -279,7 +303,7 @@ local commonRows=W.CommonRows
 function W:CommonRows(obj,page,y,rest,out,section)
     if self.v2 and section then return y,0 end
     local bottom,shown=commonRows(self,obj,page,y,rest,out,section)
-    -- Future pages may have folds but no standalone common row.
+    -- Pages such as the main bar have folds but no standalone common row.
     -- A fold is still a usable entry, so don't fall back to the full page.
     if self.v2 and rest and shown==0 then
         for _,fold in pairs(rest) do if fold.n>0 then shown=shown+1 end end
@@ -295,17 +319,11 @@ function W:ViewTabs()
     skin.Tab(self.allTab,not DFUI_CUR_PROFILE.__simple)
 end
 function W:SetView(simple)
-    if self.modal:IsShown() or (not not DFUI_CUR_PROFILE.__simple)==simple then return end
+    if not self.homeToolbar or self.modal:IsShown() or (not not DFUI_CUR_PROFILE.__simple)==simple then return end
     DFUI_CUR_PROFILE.__simple=simple
-    self.expandedPage,self.foldPage,self.keepScroll=nil,nil,nil
-    if self.originView then
-        self.originView.expanded,self.originView.foldPage,self.originView.folds=nil,nil,nil
-    end
+    self.expandedPage,self.keepScroll=nil,nil
     self:ViewTabs()
-    -- Drafts, open import sheets and review screens own their own controls.
-    if self.review or self.draft or self.sheet or self.typing then return end
-    if self.searching then return self:Results(true) end
-    if self.current and not self.current.tab then self:Open(self.current.name) end
+    if not self.typing then self:Open("概览") end
 end
 
 -- Derive the directory from the same translated folders and stable routes
@@ -438,30 +456,35 @@ function W:LayoutBanner(y,layout,selected)
         local frame=CreateFrame("Frame",nil,self.content)
         self.layoutBanner=frame
         skin.Inset(frame,.08)
-        frame.art=frame:CreateTexture(nil,"BACKGROUND")
-        frame.art:SetPoint("TOPLEFT",frame,"TOPLEFT",2,-2)
-        frame.art:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-2,2)
-        frame.art:SetTexCoord(.01,.88,.13,.32)
-        frame.art:SetVertexColor(.44,.39,.34,1)
-        frame.profile=self:PageText(frame,"",16,9,12,368)
+        frame.profile=self:PageText(frame,"",16,9,12,368,DFUI.Typography.hint)
         frame.name=self:PageText(frame,"",16,31,18,368,DFUI.Typography.gold)
-        frame.wizard=action(frame,localized("安装向导"),0,18,130,function() DFUI.Presets:Open("welcome") end)
+        frame.wizard=action(frame,localized("安装向导"),0,18,130,function() DFUI.Presets:Open("welcome") end,true)
         frame.wizard:SetHeight(32)
         self:Font(frame.wizard.text,13,114)
     end
     local frame=self.layoutBanner
-    local scene=selected=="compact" and "dwarf" or selected=="expedition" and "orc" or "human"
-    frame.art:SetTexture(DFUI:GetInfoOrCons("tex").."character\\doll-scene-"..scene..".tga")
-    frame.profile:SetText(G.HomeLabel("当前方案").."  ·  "..(DFUI_CUR_PROFILE[UnitName("player")] or "Default"))
-    frame.name:SetText(layout)
-    frame.profile:SetWidth(self.listWidth-188)
-    frame.name:SetWidth(self.listWidth-188)
-    self:Font(frame.profile,12,self.listWidth-188)
-    self:Font(frame.name,18,self.listWidth-188)
+    skin.LayoutArt(frame,selected,334,64)
+    local profile=DFUI_CUR_PROFILE[UnitName("player")] or "Default"
+    local width=self.listWidth-260
+    frame.profile:SetText(localized("账号档案")..(selected and "  ·  "..profile or ""))
+    frame.name:SetText(selected and layout or profile)
+    frame.profile:SetWidth(width)
+    frame.name:SetWidth(width)
+    self:Font(frame.profile,12,width)
+    self:Font(frame.name,18,width)
     at(frame.wizard,frame,self.listWidth-146,18)
     return self:Place(frame,y,68)
 end
 
+-- Only the dashboard actions change. The native search and filters keep
+-- their anchors, parent and focus across navigation and search results.
+function W:HomeToolbar(home)
+    if self.homeToolbar==home then return end
+    self.homeToolbar=home
+    for _,b in ipairs(self.homeActions) do
+        if home then b:Show() else b:Hide() end
+    end
+end
 
 function W:InitV2(home)
     local b=self.base
@@ -484,49 +507,41 @@ function W:InitV2(home)
         W.zoom,W.width=nil,nil
         W:SizeWindow()
     end)
-    -- Keep filters accessible without reducing the search field or covering
-    -- the layout editor. The last navigation block ends at 418.
-    local rail=self.rail
-    for i,b in ipairs({self.settingsTab,S.recentButton,S.changedButton}) do
-        b:SetParent(rail)
-        at(b,rail,9,438+(i-1)*32,181,28)
-    end
-    self.directoryButton=toolbarAction(rail,"",9,181,function() W:Directory() end)
-    at(self.directoryButton,rail,9,548)
-    self.directoryButton.text:SetText(localized("设置目录").."  ·  "..self:DirectoryIndex().total)
-    self:Font(self.directoryButton.text,13,165)
+    at(self.settingsTab,title,32,27,72,37)
+    at(S.recentButton,title,110,27,88,37)
+    at(S.changedButton,title,204,27,134,37)
+    self.editor=action(title,localized("编辑模式"),350,34,96,function() S:Jump({action="editor"}) end,true)
+    at(self.back,title,451,34,94,22)
+    self.binding=action(title,localized("快捷绑定"),451,34,94,function() S:Jump({action="binding"}) end,true)
+    self:Font(self.binding.text,13,80)
+
+    -- Keep dashboard shortcuts on the page title row, above the scroll area.
+    local body=self.body
     local function view(key,x,simple)
-        local b=at(T.CreateButton(title,localized(key),64,28,true),title,x,27)
+        local b=at(T.CreateButton(body,localized(key),68,28,true),body,x,10)
         b:SetScript("OnClick",function() W:SetView(simple) end)
         b:SetScript("OnEnter",function()
             T.ShowPanelTip(b,"ANCHOR_LEFT",localized(key),localized("只改变设置的显示范围，不会更改功能。"))
         end)
         b:SetScript("OnLeave",T.LeavePanelTip)
         b:SetScript("OnHide",T.LeavePanelTip)
-        self:Font(b.text,13,56)
         return b
     end
-    self.commonTab=view("常用",389,true)
-    self.allTab=view("全部",455,false)
+    self.commonTab=view("常用",101,true)
+    self.allTab=view("全部",173,false)
     self:ViewTabs()
     local function shortcut(key,x,step)
-        local b=toolbarAction(title,localized(key),x,92,function()
-            if W.modal:IsShown() then return end
-            if W.review then return W:Feedback(localized("请先完成或退出当前操作。")) end
-            DFUI.Presets:Open(step)
+        return toolbarAction(body,localized(key),x,84,function()
+            if not W.modal:IsShown() then DFUI.Presets:Open(step) end
         end)
-        at(b,title,x,29)
-        self:Font(b.text,13,82)
-        return b
     end
-    self.libraryButton=shortcut("我的预设",530,"library")
-    self.importButton=shortcut("导入配置",626,"import")
-    self.editor=action(title,localized("编辑模式"),727,34,84,function() S:Jump({action="editor"}) end,true)
-    self:Font(self.editor.text,13,74)
-    at(self.back,title,816,34,86,22)
-    self:Font(self.back.text,13,76)
-    self.binding=action(title,localized("快捷绑定"),816,34,86,function() S:Jump({action="binding"}) end,true)
-    self:Font(self.binding.text,13,76)
+    self.libraryButton=shortcut("我的预设",249,"library")
+    self.importButton=shortcut("导入配置",339,"import")
+    self.directoryButton=toolbarAction(body,localized("设置目录").."  ·  "..self:DirectoryIndex().total,429,114,function() W:Directory() end)
+    self.homeFavorites=toolbarAction(body,localized("我的收藏"),549,96,function() W:Open("我的收藏") end)
+    self.homeActions={self.commonTab,self.allTab,self.libraryButton,self.importButton,self.directoryButton,self.homeFavorites}
+    for _,b in ipairs(self.homeActions) do self:Font(b.text,13,b:GetWidth()-12) end
+
     -- 10.1 UIPanelCloseButtonNoScripts uses a 24-unit square.
     self.titleClose=home.closeBtn
     self.titleClose:SetWidth(24) self.titleClose:SetHeight(24)
@@ -595,13 +610,6 @@ end
 local reviewTitles={styles="预设与样式",history="恢复记录",pending="待重载",draft="检查改动"}
 -- Keep the scene choices outside the scrolling comparison. Changing the
 -- selection never commits a plan or scrolls the other choices out of view.
-local sceneNotes={
-    dragonflight="撤销职责预设的调整，保留手动修改。",
-    sceneTank="突出非目标血条，开启攻击标记和非目标施法条。",
-    sceneDamage="显示减益倒计时和非目标施法条。",
-    sceneHeal="友方只显示姓名，生命值按百分比显示。",
-    scenePvP="突出职业颜色、图腾和非目标施法条。",
-}
 local function rolePreview(key)
     local edits
     if W.draft then
@@ -623,13 +631,6 @@ function W:Library(top)
             T.ButtonRole(b,fn and "subTab" or "groupTitle")
             if fn then b:SetScript("OnClick",fn) self.choices[key]=b end
             self:Font(b.text,heading and 14 or 13,142)
-            if sceneNotes[key] then
-                b:SetScript("OnEnter",function()
-                    T.ShowPanelTip(b,"ANCHOR_RIGHT",D:SceneText(key),DFUI.L(sceneNotes[key]))
-                end)
-                b:SetScript("OnLeave",T.LeavePanelTip)
-                b:SetScript("OnHide",T.LeavePanelTip)
-            end
         end
         add(nil,"职责预设",0,1)
         for i,id in ipairs(D.sceneOrder) do
@@ -743,13 +744,6 @@ function W:Toolbar(top)
     local name=self.current.name
     local full=name=="完整姓名板"
     self.resultBack:Hide()
-    if self.homeFavorites then self.homeFavorites:Hide() end
-    if name=="概览" then
-        if not self.homeFavorites then
-            self.homeFavorites=toolbarAction(self.body,localized("我的收藏"),549,96,function() W:Open("我的收藏") end)
-        end
-        self.homeFavorites:Show()
-    end
     self.tabStrip:Hide() self.historyButton:Hide() self.modeButton:Hide()
     self.styles:Hide()
     self.reviewBack:Hide()
@@ -777,7 +771,7 @@ function W:Toolbar(top)
     self.objectTitle:SetText(localized(labels[root] or root))
     at(self.objectTitle,self.body,7,15)
     local short=full or name=="姓名板" or self.groupPicker and self.groupPicker:IsShown()
-    self:Font(self.objectTitle,DFUI.Typography.style.headline.size,short and 142 or 402)
+    self:Font(self.objectTitle,DFUI.Typography.style.headline.size,name=="概览" and 86 or short and 142 or 402)
     if self.grid then self.grid:Hide() end
     if full or name=="姓名板" then
         self.objectTitle:SetText(DFUI.L("施法与姓名板"))
@@ -962,7 +956,6 @@ function W:Line(y,text,caption,fn,second,other,section)
         row.linkEntry=nil
         row:EnableMouse(false)
     end
-    if row.contextHelp then row.contextHelp:Hide() end
     if row.button.restoreTip then
         row.button.restoreTip=nil
         row.button:SetScript("OnEnter",nil)
@@ -1006,7 +999,7 @@ function W:Line(y,text,caption,fn,second,other,section)
     if section or fold then row.rule:Show() else row.rule:Hide() end
     if caption then set(row.button,caption,fn) else row.button:Hide() end
     if second then set(row.other,second,other,second==G.HomeLabel("本页恢复默认")) else row.other:Hide() end
-    if fold or fn and (section or caption=="打开") then
+    if fold or fn and (section or self.directory and caption=="打开") then
         at(row.open,row,5,2,space+indent,h-4)
         row.open:SetScript("OnClick",fn)
         row.open:Show()
@@ -1016,29 +1009,23 @@ function W:Line(y,text,caption,fn,second,other,section)
     end
     return self:Place(row,y,h)+(fold and 4 or 0)
 end
-local function unavailable(work,r,y,reason,caption,open)
-    local g=work.searching and work.routes[r.id]
-    local path=g and DFUI.L(g.object.name).." / "..DFUI.L(g.name) or ""
-    local body=S:Title(r)..(path~="" and "  ·  "..path or "")..(reason and "  ·  "..DFUI.L(reason) or "")
-    y=work:Line(y,body,caption,open)
-    local row=work.visible[table.getn(work.visible)]
-    row.linkEntry=r
-    row:EnableMouse(true)
-    row:SetScript("OnEnter",function() S:SettingTip(row,row.linkEntry,work.searching) end)
-    row:SetScript("OnLeave",T.LeavePanelTip)
-    row:SetScript("OnHide",T.LeavePanelTip)
-    return y
-end
 function W:Entry(r,y)
     if r.action then return self:Line(y,S:Title(r),"打开",function() S:Jump(r) end) end
-    if r.field and not S:CanEditPlate(r) then
-        return unavailable(self,r,y,S:Reason(r) or "需启用完整模式","查看模式",function() W:Open("姓名板") end)
-    end
     if r.pendingKind then S:EnsureSettingsTab(r.tab) end
-    if not r.field and not r.widget then
-        local reason=S:Reason(r) or "当前不可用"
-        if self.extensionNotice and reason=="未检测到 SuperWoW" then reason=nil end
-        return unavailable(self,r,y,reason,"查看分组",function() S:Jump(r) end)
+    if r.field and not S:CanEditPlate(r) or not r.field and not r.widget then
+        local reason=self.homeToolbar and S:Reason(r) or (r.field and "需启用完整模式" or "当前不可用")
+        y=self:Line(y,S:Title(r).."  ·  "..DFUI.L(reason),r.field and "查看模式" or "查看分组",function()
+            if r.field then W:Open("姓名板") else S:Jump(r) end
+        end)
+        if self.homeToolbar then
+            local row=self.visible[table.getn(self.visible)]
+            row.linkEntry=r
+            row:EnableMouse(true)
+            row:SetScript("OnEnter",function() S:SettingTip(row,row.linkEntry) end)
+            row:SetScript("OnLeave",T.LeavePanelTip)
+            row:SetScript("OnHide",T.LeavePanelTip)
+        end
+        return y
     end
     return self:Row(r,y)
 end
@@ -1082,13 +1069,14 @@ function W:RecentLine(r,y)
     if G.HomeLabel then title=title.."  ·  "..G.HomeLabel("无法单独撤销") end
     return self:Line(y,title,localized("定位"),locate)
 end
+local hudNames={classic="经典旧世",expedition="巨龙时代"}
 function W:Dashboard()
     if not self.dashboard then
         local panel=CreateFrame("Frame",nil,self.content)
         self.dashboard=panel
         skin.Divider(panel,8,0)
         panel.links={}
-        self:PageText(panel,localized("快捷入口"),7,12,DFUI.Typography.style.groupTitle.size,200,DFUI.Typography.white)
+        self:PageText(panel,localized("快捷入口"),10,12,DFUI.Typography.style.groupTitle.size,200,DFUI.Typography.white)
         for i,item in ipairs(shortcuts) do
             local target,key=item[3],item[4]
             local title,scope=localized(item[1]),localized(item[2])
@@ -1113,6 +1101,7 @@ function W:Dashboard()
         local state=k:State()
         local selected=state.hudLayout or state.selection and state.selection.layout
         local layout=selected and k:Text(selected) or k.L("当前布局")
+        if hudNames[state.hudLayout] then layout=k.L(hudNames[state.hudLayout]) end
         self.viewTop=y
         y=self:LayoutBanner(y,layout,selected)
         if state.owned and next(state.owned) then
@@ -1395,7 +1384,6 @@ function W:Results(keep,offset,reveal)
     if self.grid then self.grid:Hide() end
     if self.originalSize then self.originalSize:Hide() end
     if self.singleButton then self.singleButton:Hide() end
-    if self.homeFavorites then self.homeFavorites:Hide() end
     self.body:Show()
     for _,child in pairs(b.scrollChildren) do child:Hide() end
     for _,f in ipairs({self.tabStrip,self.styles,self.historyButton,self.modeButton,self.reviewBack,sample.toggle,
@@ -1462,11 +1450,10 @@ function W:Results(keep,offset,reveal)
         y=self:Line(y,string.format(DFUI.L("还有 %d 项"),n-count),"显示更多",function() W.limit=count+24 W:Results(true) end)
     end
     if n==0 then
-        y=self:Line(y,"无匹配项","清除筛选",function()
-            local filtered=S.recent or S.changed or S.pendingOnly
+        y=self:Line(y,"没有匹配项，可清空关键词或返回设置。","清除筛选",function()
             S.recent,S.changed,S.pendingOnly=nil,nil,nil
-            W:Search(filtered and S.edit:GetText() or "")
-        end,localized("设置目录"),function() W:Directory() end)
+            W:Search("")
+        end,"返回",function() W:ExitSearch() end)
     end
     self:EndList(y,pos)
     self:Footer()
@@ -1640,14 +1627,6 @@ local function reload()
         ReloadUI()
     end)
 end
-function W:ReviewReload()
-    if next(self.pending) then
-        S.recent,S.changed,S.pendingOnly=nil,nil,true
-        self:Search("")
-    else
-        reload()
-    end
-end
 local function cancel()
     P:CancelStyle()
     W:LeaveReview()
@@ -1734,8 +1713,6 @@ function W:ShowSaveDialog()
         self:Font(title,16,400)
         self.saveHint=self:PageText(dialog,"",24,55,13,400)
         self:PageText(dialog,"样式名称",24,105,13,80)
-        self.saveHelp=T.HelpButton(dialog,DFUI.L("账号共享"),DFUI.L("保存当前生效的姓名板设置，供账号下其他角色载入。").."\n"..DFUI.L("载入账号样式将完整替换角色姓名板配置。"))
-        self.saveHelp:SetPoint("TOPRIGHT",dialog,"TOPRIGHT",-23,-50)
         self.saveBox=T.CreateEditBox(dialog,306,28,false,false,64)
         self:Field(self.saveBox)
         at(self.saveBox,dialog,112,99)
@@ -1748,9 +1725,9 @@ function W:ShowSaveDialog()
             shade.source=nil
         end)
     end
-    self.saveHint:SetText(DFUI.L("账号共享"))
+    self.saveHint:SetText(DFUI.L("保存当前生效的姓名板设置，供账号下其他角色载入。"))
     self.saveHint:SetTextColor(unpack(DFUI.Typography.white))
-    self:Font(self.saveHint,13,364)
+    self:Font(self.saveHint,13,400)
     self.saveShade.source=DFUI.Tweaks.Clone(DFUI_PlatesCharacter.config)
     self.saveBox:SetText("")
     self.saveShade:Show()
@@ -1761,7 +1738,7 @@ function W:SaveStyle()
     local function warn(text)
         W.saveHint:SetText(DFUI.L(text))
         W.saveHint:SetTextColor(1, .4, .4)
-        W:Font(W.saveHint,13,364)
+        W:Font(W.saveHint,13,400)
     end
     local name=string.gsub(self.saveBox:GetText(),"^%s*(.-)%s*$","%1")
     if name=="" or string.find(name,"[%c|]") then return warn("请输入有效的样式名称，例如「副本治疗」。") end
@@ -1791,6 +1768,13 @@ local function describe(r,v)
     end
     return tostring(v)
 end
+local sceneNotes={
+    dragonflight="撤销职责预设的调整，保留手动修改。",
+    sceneTank="突出非目标血条，开启攻击标记和非目标施法条。",
+    sceneDamage="显示减益倒计时和非目标施法条。",
+    sceneHeal="友方只显示姓名，生命值按百分比显示。",
+    scenePvP="突出职业颜色、图腾和非目标施法条。",
+}
 -- Separate columns keep localized values aligned and allow long values to wrap.
 function W:Difference(y,index,label,old,value)
     self.differences=self.differences or {}
@@ -1827,31 +1811,16 @@ function W:ReviewRows()
         local title=y==0
         y=W:Line(y,text,caption,fn,second,other,title)
         local row=W.visible[table.getn(W.visible)]
-        if title and (self.review=="history" or self.review=="styles" and not (self.candidate and self.candidate.groups)) then
-            local history=self.review=="history"
-            if not row.contextHelp then
-                row.contextHelp=T.HelpButton(row)
-                row.contextHelp:SetPoint("RIGHT",row,"RIGHT",-4,0)
-            end
-            row.contextHelp:SetHelp(DFUI.L(history and "恢复记录" or "账号共享"),
-                DFUI.L(history and "恢复前会自动备份。首次记录独立保留，最近记录最多 10 条。" or "我的样式  ·  账号共享，载入时仅替换当前角色的姓名板。"))
-            local w=self.listWidth-48
-            row.text:SetWidth(w)
-            local h=self:TextHeight(row.text,w)
-            local height=math.max(row:GetHeight(),h+12)
-            y=y+height-row:GetHeight()
-            row:SetHeight(height)
-            at(row.text,row,10,(height-h)/2)
-        end
         if not title and not caption then row.text:SetTextColor(unpack(DFUI.Typography.hint)) end
         if second then T.ButtonRole(row.other,"danger") end
     end
     local plan=self.candidate
     if plan then
         line(plan.label.."  ·  "..DFUI.L("差异").." "..table.getn(plan.rows).."  ·  "..DFUI.L("角色独立设置"))
-        if self.review=="history" then line("恢复前会自动备份。") end
+        if self.review=="history" then line("恢复前会自动备份。首次记录独立保留，最近记录最多 10 条。") end
         if plan.named then line("载入账号样式将完整替换角色姓名板配置。") end
         if plan.edits then line("保存时将一并应用草稿，手动修改优先。") end
+        if plan.groups then line(DFUI.L(sceneNotes[plan.scene] or "").." "..DFUI.L("未列出的设置保留原值。")) end
         if plan.roleOnly then line("仅更改职责，设置值保持不变。")
         elseif not plan.rows[1] then line("与当前生效值相同，无需保存。")
         else y=self:Difference(y,1,"设置","当前","调整后") end
@@ -1860,7 +1829,7 @@ function W:ReviewRows()
             y=self:Difference(y,i+1,D:Label(D:SceneLanguage(),change.field.def),describe(r,change.old),describe(r,change.value))
         end
     elseif self.review=="styles" then
-        line(DFUI.L("我的样式").."  ·  "..DFUI.L("账号共享"))
+        line("我的样式  ·  账号共享，载入时仅替换当前角色的姓名板。")
         local profiles=DFUI_PlatesAccount.profiles
         local names={}
         for name,value in pairs(profiles) do
@@ -1887,8 +1856,9 @@ function W:ReviewRows()
             end)
         end
     elseif self.review=="history" then
-        line(DFUI.L("角色独立设置").."  ·  "..DFUI.L("恢复前会自动备份。"))
-        if not c.initialStyle then line("暂无记录") end
+        line("当前角色  ·  恢复前会再次备份。首次记录独立保留，最近记录最多 10 条。")
+        if not c.initialStyle then line("暂时没有首次记录。首次应用后自动保留调整前的样式。") end
+        line("从左侧选择还原点，预览后再决定是否保存。")
     else line("无法载入待重载内容，请取消后重新选择。") end
     self:EndList(y)
 end

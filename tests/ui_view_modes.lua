@@ -18,7 +18,7 @@ local function forbidden() error("view invoked a setting handler") end
 for _,name in ipairs({"ReloadUI","SetCVar","SetBinding","SaveBindings"}) do setglobal(name,forbidden) end
 S.Write,S.Shortcut,S.Reset,S.ResetPlate=forbidden,forbidden,forbidden,forbidden
 local index=W:DirectoryIndex()
-assert(index.total==698 and index.pages==95 and table.getn(index)==13)
+assert(index.total==698 and index.pages==91 and table.getn(index)==14)
 local seen,count={},0
 for _,folder in ipairs(index) do
     assert(W.objectButtons[folder.key])
@@ -31,17 +31,26 @@ end
 assert(count==698)
 for name in pairs(W.objects) do assert(seen[name],name) end
 for id in pairs(S.entries) do assert(seen[W.routes[id].object.name],id) end
-local function checkBar()
-    local edge=0
-    for _,b in ipairs({S.edit,W.commonTab,W.allTab,W.libraryButton,W.importButton,W.editor,W.binding}) do
-        assert(b.x>=edge and b.x+b:GetWidth()<=920)
-        edge=b.x+b:GetWidth()
+local function sharedWindow()
+    for _,fill in ipairs({base.titleFill,base.leftTex}) do
+        local c=fill.rgb
+        assert(c[1]==32/255 and c[2]==29/255 and c[3]==30/255 and c[4]==.86)
     end
-    local top=0
-    for _,b in pairs(W.objectButtons) do top=math.max(top,-b.y+b:GetHeight()) end
-    for _,b in ipairs({W.settingsTab,S.recentButton,S.changedButton,W.directoryButton}) do
-        assert(-b.y>=top and -b.y+b:GetHeight()<=W.rail:GetHeight())
-        top=-b.y+b:GetHeight()
+    for _,item in ipairs({{W.settingsTab,32,27,72,37},{S.recentButton,110,27,88,37},
+        {S.changedButton,204,27,134,37},{W.editor,350,34,96,22},{W.binding,451,34,94,22},
+        {W.back,451,34,94,22},{S.edit,552,34,350,22}}) do
+        local b=item[1]
+        assert(b:GetParent()==base.titleFrame and b.x==item[2] and -b.y==item[3])
+        assert(b:GetWidth()==item[4] and b:GetHeight()==item[5])
+    end
+end
+local function checkBar()
+    sharedWindow()
+    local edge=W.objectTitle.x+86
+    for _,b in ipairs({W.commonTab,W.allTab,W.libraryButton,W.importButton,W.directoryButton,W.homeFavorites}) do
+        assert(b:IsShown() and b:GetParent()==W.body)
+        assert(b.x>=edge and b.x+b:GetWidth()<=645 and -b.y==10 and -b.y+b:GetHeight()<50)
+        edge=b.x+b:GetWidth()
     end
 end
 checkBar()
@@ -62,53 +71,63 @@ end
 switch(true)
 assert(table.getn(W.homePicks)==8 and W.homePicks[1]=="HealPredict.enabled")
 switch(false)
-assert(W.overviewLinks:IsShown() and table.getn(W.overviewLinks.links)==10)
+assert(W.overviewLinks:IsShown() and table.getn(W.overviewLinks.links)==11)
+click(W.overviewLinks.links[10])
+assert(W.current.name=="SuperWoW" and W.objectButtons.SuperWoW.marker:IsShown())
+W:Open("概览")
 click(W.overviewLinks.links[3])
 assert(W.current.name=="动作条")
-for n=1,3 do
-    switch(true)
-    local fold=W.restLines.more
-    assert(W.basicPage and fold and not W.rows[fold.first]:IsShown())
-    click(fold.row.open)
-    assert(W.basicPage and W.rows[fold.first]:IsShown())
-    for _,id in ipairs({"Bars.mainBarScale","Bars.mainBarSpacing","Bars.mainBarGrid"}) do
-        assert(W.rows[id]:IsShown(),id)
-    end
-    switch(false)
-    assert(not W.basicPage)
-    local n=0
-    for _,row in ipairs(W.visible) do if row.id then n=n+1 end end
-    assert(n==8,n)
+local function classic()
+    sharedWindow()
+    assert(not W.homeToolbar and not W.layoutBanner:IsShown())
+    for _,b in ipairs(W.homeActions) do assert(not b:IsShown()) end
 end
-W:Open("面板皮肤")
-switch(true)
-assert(table.getn(W.restLines.more.parts)==5 and W.restLines.more.n==22)
-for _,group in ipairs(W.restLines.more.parts) do click(group.row.button) end
-local n=0
-for _,row in ipairs(W.visible) do if row.id then n=n+1 end end
-assert(n==27,n)
--- A detour via search must preserve the user's expanded groups.
-W:Search("Bars.mainBarSpacing")
-W:Locate(S.entries["Bars.mainBarSpacing"])
-W:Escape()
-W:Escape()
-assert(W.current.name=="面板皮肤" and not W.searching)
-n=0
-for _,row in ipairs(W.visible) do if row.id then n=n+1 end end
-assert(n==27,n)
-switch(false)
--- Native tabs use a different scroll child. Check the actual list, not just its flag.
-for _,key in ipairs({"档案","关于","团队工具","玩家"}) do
+local function home()
+    W:Open("概览")
+    assert(W.homeToolbar and W.layoutBanner:IsShown())
+    checkBar()
+end
+classic()
+for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
+    for _,scale in ipairs({.8,1}) do
+        home()
+        viewport(size[1],size[2],scale)
+        switch(true)
+        checkBar()
+        W:Open("动作条")
+        classic()
+        local fold=assert(W.restLines.edit)
+        assert(W.basicPage and (not W.rows[fold.first] or not W.rows[fold.first]:IsShown()))
+        click(fold.row.open)
+        assert(not W.basicPage and W.rows[fold.first]:IsShown())
+        W:Search("Bars.mainBarSpacing")
+        classic()
+        W:ExitSearch()
+        assert(W.current.name=="动作条" and not W.basicPage and not W.searching)
+        home()
+        switch(false)
+    end
+end
+-- Native tabs swap the scroll child; a return to the dashboard must
+-- restore the dashboard buttons and the directory's own scroll child.
+for _,key in ipairs({"档案","关于","团队工具","玩家","辅助功能","模块开关","完整姓名板","我的收藏"}) do
     W:Open(key)
-    click(W.directoryButton)
-    fire(S.edit,"OnTextChanged")
-    assert(W.directory and W.content:IsShown() and base.scrollFrame.child==W.content,key)
-    assert(W.content:GetWidth()==645 and W.placeholder:IsShown())
+    classic()
+    W:Search("Bars.mainBarSpacing")
+    assert(W.content:IsShown() and base.scrollFrame.child==W.content,key)
     click(W.resultBack)
     assert(not W.searching and W.current.name==key,key)
+    classic()
+    home()
 end
 click(W.directoryButton)
-assert(W.directory and table.getn(W.visible)==14)
+fire(S.edit,"OnTextChanged")
+assert(W.directory and table.getn(W.visible)==15)
+click(W.visible[14].button)
+assert(W.current.name=="SuperWoW" and not W.categories:IsShown())
+click(W.back)
+assert(W.directory and not W.directoryGroup)
+classic()
 click(W.visible[7].button)
 assert(W.directoryGroup=="动作条")
 local child=W.visible[8]
@@ -123,7 +142,8 @@ assert(not W.directory and table.getn(S.results)==698)
 click(W.resultBack)
 assert(W.directory and W.directoryGroup=="动作条" and base.scrollFrame:GetVerticalScroll()==offset)
 click(W.resultBack)
-assert(W.current.name=="玩家" and not W.searching)
+assert(W.current.name=="概览" and not W.searching)
+checkBar()
 -- A migration opened from the list is a destination. A sheet that was
 -- already open before a search is the origin and retains the same plan.
 for _,escape in ipairs({true,false}) do
@@ -133,7 +153,7 @@ for _,escape in ipairs({true,false}) do
     if escape then W:Escape() else click(W.back) end
     assert(W.directory and not W.sheet)
     click(W.resultBack)
-    assert(W.current.name=="玩家" and not W.searching)
+    assert(W.current.name=="概览" and not W.searching)
 end
 W:Open("迁移与恢复")
 local sheet,plan=W.sheet,W.sheet.plan
@@ -142,9 +162,8 @@ W:ExitSearch()
 assert(W.sheet==sheet and sheet:IsShown() and sheet.plan==plan)
 W:Escape()
 assert(W.current.name=="档案" and not W.sheet)
-W:Search(DFUI.Presets.L("设置目录"))
-assert(S.results[1].action=="directory")
-click(W.resultRows[1].button)
+home()
+click(W.directoryButton)
 assert(W.directory)
 click(W.visible[1].button)
 assert(not W.directory and table.getn(S.results)==698)
@@ -154,40 +173,66 @@ for _,r in ipairs(S.results) do
     found[r.id]=true
 end
 for id in pairs(S.entries) do assert(found[id],id) end
+W:ExitSearch()
 W:Search("DFUI-no-such-option")
 click(W.visible[1].other)
-assert(W.directory)
-W:ExitSearch()
-S.recent=true
+assert(not W.searching and W.homeToolbar)
 W:Search("Bars.mainBarSpacing")
-assert(not S.results[1])
-click(W.visible[1].button)
-assert(not S.recent and S.results[1].id=="Bars.mainBarSpacing")
-if GetLocale()=="zhCN" then
-    for _,key in ipairs({"主动作条","面板皮肤"}) do
-        W:Search(key)
-        assert(S.results[1].action=="page",key)
-        click(W.resultRows[1].open)
-        assert(not W.searching and W.back:IsShown())
-        click(W.back)
-        assert(W.searching and S.edit:GetText()==key)
-    end
-    base:SyncScrollRange(245)
-    offset=base.scrollFrame:GetVerticalScroll()
-    W:Locate(S.entries["Mail.enabled"])
-    click(W.back)
-    assert(offset>0 and base.scrollFrame:GetVerticalScroll()==offset)
-    assert(S:Find("自动攻击")[1].id=="Assist.autoAttack")
-    assert(S:Find("治疗预读")[1].id=="HealPredict.enabled")
-end
-W:Search("Bars.mainBarSpacing")
-switch(true)
 assert(S.edit:GetText()=="Bars.mainBarSpacing" and S.results[1].id=="Bars.mainBarSpacing")
-switch(false)
 W:ExitSearch()
-for _,name in ipairs({"玩家","团队","辅助功能","模块开关","完整姓名板","概览"}) do
-    W:Open(name)
-    switch(true)
-    switch(false)
+checkBar()
+assert(same(before,snapshot()))
+-- All extension settings share one destination, even before detection.
+local sw=DFUI.gui.SuperWoW
+local function checkExtension(ready)
+    click(W.objectButtons.SuperWoW)
+    assert(W.current.name=="SuperWoW" and W.objectTitle:GetText()=="SuperWoW")
+    assert(W.objectButtons.SuperWoW.marker:IsShown() and not W.objectButtons["模块开关"].marker:IsShown())
+    assert(not W.categories:IsShown() and not W.folders.SuperWoW and base.selectedTab==6)
+    assert(W.visible[1].text:GetText()==sw.status:GetText())
+    assert(table.getn(W.current.groups)==3)
+    local n=0
+    for id,r in pairs(S.entries) do
+        if r.m=="SuperWoW" then
+            n=n+1
+            assert(W.routes[id].object==W.current and W.rows[id]:IsShown(),id)
+            if ready then
+                assert(r.widget and W.rows[id].input==r.widget,id)
+            else
+                assert(not W.rows[id].input and not W.rows[id].action:IsShown(),id)
+                assert(W.rows[id].hint:GetText()=="",id)
+            end
+        end
+    end
+    assert(n==13)
+    local bottom=0
+    for _,row in ipairs(W.visible) do
+        assert(row.yTop>=bottom and row.x+row:GetWidth()<=W.listWidth)
+        bottom=row.yTop+row:GetHeight()
+    end
+    assert(bottom<=W.content:GetHeight())
+    click(W.visible[1].button)
+    assert(W.current==W.routes["Loot.autoloot"].object)
 end
-print("PASS settings directory, in-place folds, view-only switching",GetLocale(),index.total,index.pages)
+for _,ready in ipairs({false,true}) do
+    if ready then SUPERWOW_VERSION="1.5" end
+    for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
+        for _,scale in ipairs({.8,.87,1}) do
+            viewport(size[1],size[2],scale)
+            checkExtension(ready)
+            local z=base.mainFrame:GetScale()
+            print("EXT",size[1],size[2],GetLocale(),arg[2],scale,z,z*UIParent:GetEffectiveScale(),ready and "enhanced" or "normal")
+        end
+    end
+    if ready then
+        assert(sw.init and not sw.warning:IsShown() and string.find(sw.status:GetText(),"1.5",1,true))
+    else assert(not sw.init and sw.warning) end
+end
+home()
+switch(true)
+checkExtension(true)
+W:Search("SuperWoW.fov")
+S:Jump(S.entries["SuperWoW.fov"])
+assert(W.current.name=="SuperWoW" and W.rows["SuperWoW.fov"]:IsShown() and S.selected.id=="SuperWoW.fov")
+assert(same(before,snapshot()))
+print("PASS home, classic tabs, directory, advanced pages and view switching",GetLocale(),index.total,index.pages)

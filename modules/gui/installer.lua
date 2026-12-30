@@ -111,12 +111,11 @@ local function zoom(f,on)
         at(f.zoom,f,815,603,193,32)
         at(f.compare,f,603,603,198,32)
         at(f.caption,f,32,603,424,32)
-        at(f.bags,f,466,603,127,32)
+        if K.step~="welcome" then at(f.bags,f,466,603,127,32) end
     elseif K.step=="welcome" then
         f.shade:Hide()
         at(f.hud,f,275,112,736,414)
         at(f.caption,f,275,38,164,38)
-        at(f.bags,f,275,535,180,32)
         at(f.zoom,f,844,39,167,32)
     else
         f.shade:Hide()
@@ -126,15 +125,9 @@ local function zoom(f,on)
         at(f.caption,f,454,88,181,30)
         at(f.bags,f,640,88,102,30)
     end
-    if f.welcome then
-        if K.step=="welcome" and not on then
-            f.welcome.bagBox:Show()
-            if K.showBags then f.welcome.bagCheck:Show() else f.welcome.bagCheck:Hide() end
-        else f.welcome.bagBox:Hide() f.welcome.bagCheck:Hide() end
-    end
-    f.bags.text:SetWidth(f.bags:GetWidth()-14)
     f.zoom.text:SetWidth(f.zoom:GetWidth()-14)
     f.compare.text:SetWidth(f.compare:GetWidth()-14)
+    f.bags.text:SetWidth(f.bags:GetWidth()-14)
     for _,label in ipairs({f.caption,f.compare.text,f.bags.text}) do
         text(label,label.dfFullCaption or label:GetText(),label==f.caption and 17 or 16)
     end
@@ -142,25 +135,6 @@ local function zoom(f,on)
     at(f.noParts,f.hud,0,0,f.hud:GetWidth(),f.hud:GetHeight())
     if on then f.box:ClearFocus() elseif f.field:IsShown() and f:IsShown() then f.box:SetFocus() end
     V:Resize(f.scene)
-end
-local function choiceButton(parent,x,y,w,h)
-    local b=at(T.CreateButton(parent,"",w,h,true),parent,x,y,w,h)
-    S.Navigation(b)
-    S.Inset(b,.11)
-    at(b.text,b,5,1,w-10,30)
-    b.text:SetJustifyH("CENTER")
-    tip(b)
-    return b
-end
-local function mark(b,on)
-    T.ButtonRole(b,"button",on)
-    if on then
-        b.marker:Show()
-        b:SetBackdropBorderColor(1,.76,.36,1)
-    else
-        b.marker:Hide()
-        b:SetBackdropBorderColor(.235,.215,.205,1)
-    end
 end
 local function closeLayer(f)
     if f.welcome then f.welcome.review:Hide() end
@@ -189,13 +163,12 @@ local function buildWelcome(f)
     f.welcome=w
     w.cards={}
     image(w,253,88,2,497,"gui\\settings\\inner-rule")
-    local scenes={"human","orc","dwarf"}
     for i,id in ipairs(K.layouts) do
         local key=id
-        local b=choiceButton(w,26,100+(i-1)*94,210,82)
-        local art=image(b,2,2,206,78,"character\\doll-scene-"..scenes[i]..".tga","BACKGROUND")
-        art:SetTexCoord(.01,.88,.12,.41)
-        art:SetVertexColor(.42,.37,.32,1)
+        local b=at(T.CreateButton(w,"",210,82,true),w,26,100+(i-1)*94,210,82)
+        S.ListEntry(b)
+        S.Inset(b,.11)
+        tip(b)
         at(b.text,b,14,1,157,80)
         b.text:SetJustifyH("LEFT")
         b.check=image(b,175,28,25,25,"gui\\settings\\check","OVERLAY")
@@ -207,8 +180,6 @@ local function buildWelcome(f)
     w.description=label(w,"note",449,40,380,32)
     fullCaption(w.description)
     S.Divider(w,275,91,29)
-    w.bagBox=image(f.bags,6,3,26,26,"gui\\settings\\box")
-    w.bagCheck=image(f.bags,6,3,26,26,"gui\\settings\\check.tga","OVERLAY")
     w.section=label(w,"groupTitle",30,399,200,34)
     text(w.section,L("我的配置"))
     S.Divider(w,26,435,804)
@@ -369,7 +340,8 @@ local function build()
     f:SetWidth(1040) f:SetHeight(654)
     f:SetPoint("CENTER",UIParent,"CENTER",0,0)
     f:SetFrameStrata("DIALOG") f:SetToplevel(true) f:EnableMouse(true)
-    S.Background(f,f):SetVertexColor(32/255,29/255,30/255,.97)
+    f.fill=S.Background(f,f)
+    f.fill:SetVertexColor(32/255,29/255,30/255,1)
     S.Window({},f,f,nil,566)
     S.Divider(f,20,81) S.Divider(f,20,594)
     f.rule=image(f,440,86,2,503,"gui\\settings\\inner-rule")
@@ -776,8 +748,17 @@ local function renderLayout(f,o)
     local env=plan and plan.env or K:Environment()
     for i,b in ipairs(w.cards) do
         local active=o.layout==K.layouts[i]
-        mark(b,active)
-        if active then b.check:Show() else b.check:Hide() end
+        S.LayoutArt(b,K.layouts[i],206,78,active)
+        T.ButtonRole(b,"subTab",active)
+        if active then
+            b:SetBackdropColor(.24,.14,.045,1)
+            b:SetBackdropBorderColor(1,.76,.36,1)
+            b.check:Show()
+        else
+            b:SetBackdropColor(.07,.06,.055,1)
+            b:SetBackdropBorderColor(.36,.31,.24,1)
+            b.check:Hide()
+        end
     end
     text(f.title,"DFUI  "..L("安装向导"),17)
     text(f.prompt,L("选择布局"))
@@ -785,13 +766,8 @@ local function renderLayout(f,o)
     text(f.caption,K:Text(o.layout),19)
     text(w.description,L(summaries[o.layout]),14)
     text(w.profile,L("账号档案").."   "..env.profile,15)
-    local inventory=plan and plan.after.profile.Bags.enabled and (not env.bag or plan.after.owners.bags)
-    if K.showBags and not f.expanded then w.bagCheck:Show() else w.bagCheck:Hide() end
-    local bagsLabel=GetLocale()=="zhCN" and "显示背包" or L("背包")
-    bind(f.bags,inventory and (f.expanded and L(K.showBags and "收起背包" or "查看背包") or bagsLabel),function()
-        K.showBags=not K.showBags K:Render()
-    end)
-    if plan then V:Draw(f.scene,plan.after,env,display,inventory and K.showBags,plan)
+    bind(f.bags,nil)
+    if plan then V:Draw(f.scene,plan.after,env,display,false,plan)
     else V:Clear(f.scene) end
     if plan and next(f.scene.parts) then f.noParts:Hide() else f.noParts:Show() end
     local note=f.notes[6]

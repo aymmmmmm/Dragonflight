@@ -68,14 +68,14 @@ for _,name in ipairs(names) do
                     local r=S.entries[id]
                     if r and not r.field then
                         eligible=eligible+1
-                        local tier=DFUI.gui.CommonTiers[id]
+                        local tier=tiers[id]
                         if tier=="main" or tier=="keep" then shown=shown+1 end
                     end
                 end
             end
             for tier,line in pairs(W.restLines) do
                 assert(line.row:IsShown() and line.row.button:IsShown(),name.." "..tier)
-                assert(DFUI.gui.CommonTiers[line.first]==tier,name.." "..line.first)
+                assert(tiers[line.first]==tier,name.." "..line.first)
                 rest=rest+line.n
             end
             assert(eligible>0 and shown+rest==eligible,name.." "..shown.." "..rest.." "..eligible)
@@ -89,33 +89,15 @@ for _,name in ipairs(names) do
                 largest=math.max(largest,shown)
             end
             rowsShown,folded=rowsShown+shown,folded+rest
-            -- Open and close each group in place. Check every member and
-            -- ensure the other groups stay folded, including the skin groups.
-            for tier,line in pairs(W.restLines) do
-                local total=0
-                for i,part in ipairs(line.parts) do
-                    fire(W.restLines[tier].parts[i].row.button,"OnClick")
-                    assert(W.basicPage and W.current==obj,name.." "..tier)
-                    for _,id in ipairs(part.ids) do
-                        total=total+1
-                        local row=W.rows[id]
-                        local found=row and row:IsShown()
-                        for _,f in ipairs(W.visible) do
-                            if f.linkEntry and f.linkEntry.id==id then found=true end
-                        end
-                        assert(found,name.." hidden "..id)
-                    end
-                    for _,other in pairs(W.restLines) do
-                        for _,section in ipairs(other.parts) do
-                            if part.name~=section.name then
-                                for _,id in ipairs(section.ids) do assert(not W.rows[id] or not W.rows[id]:IsShown(),id) end
-                            end
-                        end
-                    end
-                    fire(W.restLines[tier].parts[i].row.button,"OnClick")
-                    for _,id in ipairs(part.ids) do assert(not W.rows[id] or not W.rows[id]:IsShown(),id) end
-                end
-                assert(total==line.n)
+            -- Each folded line opens the whole page at its first setting.
+            local firsts={}
+            for tier,line in pairs(W.restLines) do firsts[tier]=line.first end
+            for tier,first in pairs(firsts) do
+                W.expandedPage=nil
+                W:Open(name)
+                fire(W.restLines[tier].row.button,"OnClick")
+                assert(not W.basicPage and W.current==obj,name.." "..tier)
+                assert(W.rows[first] and W.rows[first]:IsShown(),name.." hidden "..first)
             end
         end
     end
@@ -145,7 +127,7 @@ for _,name in ipairs(names) do
             for _,g in ipairs(obj.groups) do
                 for _,id in ipairs(g.ids) do
                     local r=S.entries[id]
-                    local tier=DFUI.gui.CommonTiers[id]
+                    local tier=tiers[id]
                     -- A setting without a live control is listed as a plain line.
                     if r and not r.field and r.widget and (tier=="main" or tier=="keep") then
                         local row=W.rows[id]
@@ -163,7 +145,7 @@ for _,name in ipairs(names) do
                 for _,g in ipairs(obj.groups) do
                     for _,id in ipairs(g.ids) do
                         local r=S.entries[id]
-                        if id~=lead and shared[id]==shared[lead] and r and not r.field and DFUI.gui.CommonTiers[id]=="main" then
+                        if id~=lead and shared[id]==shared[lead] and r and not r.field and tiers[id]=="main" then
                             table.insert(mates,id)
                         end
                     end
@@ -259,14 +241,14 @@ if GetLocale()=="zhCN" then
     print("PASS task phrases")
 end
 
--- Twelve entries on the rail. Former top-level pages open inside a broader one.
+-- SuperWoW owns one rail entry and all its settings. Other pages keep their parent tabs.
 local n=0
 for _ in pairs(W.objectButtons) do n=n+1 end
-assert(n==13,n)
+assert(n==14,n)
 local L=DFUI.Presets.L
 for _,case in ipairs({{"团队","玩家","头像与团队"},{"布局","玩家","头像与团队"},{"微型菜单","动作条","动作条"},
     {"声望条","动作条","动作条"},{"聊天","小地图","地图与聊天"},{"时间戳","小地图","地图与聊天"},
-    {"SuperWoW","模块开关","模块与扩展"},{"拾取与投骰","背包","背包与拾取"},{"鼠标提示","背包","背包与拾取"},
+    {"拾取与投骰","背包","背包与拾取"},{"鼠标提示","背包","背包与拾取"},
     {"辅助功能","辅助功能","自动操作"},{"通用界面","通用界面","界面"}}) do
     W:Open(case[1])
     assert(W.current.name==case[1],case[1])

@@ -299,7 +299,7 @@ function P:Tips(mode)
         if mode==i then box(x-4,4,44,44,1,.81,.22,1,"BORDER") end
         local tex=item(t[1],x,0,36,42,t[3])
         if i>1 then label(t[7],x,-20,34,nil,"RIGHT",12,true) end
-        self:Hit(tex,i,selectMode,"点击图标切换物品")
+        self:Hit(tex,i,selectMode)
     end
     local lines={}
     local function add(title,value,color)
@@ -323,7 +323,7 @@ function P:Tips(mode)
         label(row[1],15,y,95,gold)
         label(tostring(row[2]),112,y,143,row[3],"RIGHT")
     end
-    return d.enabled and v[2] or "物品增强已关闭"
+    return d.enabled and "点击图标切换物品" or "物品增强已关闭"
 end
 
 local rings={
@@ -420,7 +420,7 @@ local function characterGear()
         local q=borders and slot[3]>0 and (math.mod(i,2)==1 and 4 or 3) or 1
         if idx==i and not P.hideGearFocus then box(x-3,y+3,30,30,1,.84,.22,1,"BORDER") end
         local art=item("INV_"..slot[2],x,y,24,28,q)
-        P:Hit(art,i,gearPick,"选择装备预览")
+        P:Hit(art,i,gearPick)
         if levels and slot[3]>0 then label(slot[3],x,y-10,23,nil,"RIGHT",10,true) end
     end
     if not P.hideGearStats then

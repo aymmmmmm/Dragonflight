@@ -47,6 +47,43 @@ function skin.Background(parent,bounds)
     return fill
 end
 
+-- Scenic rows from the same 512px sheets as the character panel. Keep the
+-- gutters out of the crop and use BORDER above the opaque inset backdrop.
+local layoutRows={classic=2,expedition=0,compact=3}
+function skin.LayoutArt(parent,key,w,h,selected)
+    local t=parent.art
+    if not t then
+        t=parent:CreateTexture(nil,"BORDER")
+        t:SetPoint("RIGHT",parent,"RIGHT",-2,0)
+        t:SetWidth(w) t:SetHeight(h)
+        parent.art=t
+    end
+    local row=layoutRows[key]
+    local page=row and 3 or 2
+    if t.page~=page then
+        local prefix=root.."character\\doll-"
+        t.page=nil
+        if DFUI.TrySetTexture(t,prefix.."rep"..page..".tga") or
+            DFUI.TrySetTexture(t,prefix.."r"..page..".blp") then
+            t.page=page
+        else
+            -- Never leave the last layout's art on a failed bind. Retry on
+            -- the next render, including after reopening the same dialog.
+            t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        end
+    end
+    local scale=math.min(335/w,115/h)
+    local x,y=170,60+(row or 0)*120
+    t:SetTexCoord((x-w*scale/2)/512,(x+w*scale/2)/512,(y-h*scale/2)/512,(y+h*scale/2)/512)
+    if not t.page then
+        t:SetGradientAlpha("HORIZONTAL",.12,.09,.06,0,.37,.26,.14,.8)
+    elseif selected then
+        t:SetGradientAlpha("HORIZONTAL",.6,.42,.24,.1,1,.91,.75,1)
+    else
+        t:SetGradientAlpha("HORIZONTAL",.33,.32,.31,0,.86,.88,.94,.88)
+    end
+end
+
 -- The title can stay visible while minimized. Keep the top corners on it,
 -- independent of the lower frame. The inner separator belongs to the rail.
 -- Transient zoom only. The settings title is a sibling, the HUD manager

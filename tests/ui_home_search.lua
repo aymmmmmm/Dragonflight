@@ -61,14 +61,14 @@ local history=S:HistoryCopy()
 -- Every page owns its common rows. An all-folded tab must still be usable.
 local pages,foldOnly=0,0
 for name,obj in pairs(W.objects) do
-    if not obj.tab and obj.groups[1] and name~="姓名板" and name~="完整姓名板" and name~="模块开关" then
+    if not obj.tab and obj.groups[1] and name~="姓名板" and name~="完整姓名板" and name~="模块开关" and name~="SuperWoW" then
         W:Open(name)
         assert(W.current==obj and W.basicPage and W.otherRows==0,name)
         local expected={edit=0,more=0,global=0}
         local main=0
         for _,g in ipairs(obj.groups) do
             for _,id in ipairs(g.ids) do
-                local tier=DFUI.gui.CommonTiers[id]
+                local tier=DFUI.gui.SettingTiers[id]
                 if expected[tier] then expected[tier]=expected[tier]+1 else main=main+1 end
             end
         end
@@ -78,7 +78,7 @@ for name,obj in pairs(W.objects) do
         end
         for _,f in ipairs(W.visible) do
             if f.id then
-                local tier=DFUI.gui.CommonTiers[f.id]
+                local tier=DFUI.gui.SettingTiers[f.id]
                 assert(W.routes[f.id].object==obj and (tier=="main" or tier=="keep"),name.." "..f.id)
             end
         end
@@ -86,24 +86,34 @@ for name,obj in pairs(W.objects) do
         pages=pages+1
     end
 end
-assert(pages>=70 and foldOnly==0)
+assert(pages>=70 and foldOnly>0)
 click(W.objectButtons["玩家"])
 local bar=W.categories
-assert(bar.buttons[5].target=="宠物" and bar.buttons[5].x+bar.buttons[5]:GetWidth()<=bar.menu.x)
+assert(bar.previous.x+bar.previous:GetWidth()<bar.buttons[1].x)
+assert(bar.buttons[5].target=="宠物" and bar.buttons[5].x+bar.buttons[5]:GetWidth()<bar.next.x)
+assert(bar.next.x+bar.next:GetWidth()<bar.menu.x)
 click(bar.buttons[2])
 assert(W.current.name=="目标" and row("Target.textShow") and not W.rows["Player.textShow"]:IsShown())
 click(bar.buttons[5])
 assert(W.current.name=="宠物" and not W.rows["Target.textShow"]:IsShown())
-bar.menu:StepChoice(1)
+click(bar.next)
 assert(W.current.name=="目标的目标" and bar.buttons[5].target==W.current.name)
+assert(bar.buttons[1].target=="目标" and bar.menu.selectedValue==W.current.name)
+click(bar.previous)
+assert(W.current.name=="宠物" and bar.buttons[4].target==W.current.name)
+click(bar.buttons[1])
+assert(W.current.name=="目标" and bar.buttons[1].target=="目标")
+click(bar.previous)
+assert(W.current.name=="玩家" and bar.buttons[1].target=="玩家")
 click(W.objectButtons["动作条"])
-assert(row("Bars.mainBarScale") and row("Bars.mainBarSpacing") and row("Bars.mainBarGrid"))
+local pages=W.folders["动作条"]
+click(bar.previous)
+assert(W.current.name==pages[table.getn(pages)] and bar.buttons[5].dfSelected)
+click(bar.next)
+assert(W.current.name=="动作条" and bar.buttons[1].dfSelected and bar.menu.selectedValue=="动作条")
 local link=assert(W.restLines.edit)
 click(link.row.button)
-assert(W.current.name=="动作条" and W.basicPage and row(link.first))
-assert(not W.rows["Bars.mainBarBG"] or not W.rows["Bars.mainBarBG"]:IsShown())
-click(W.restLines.edit.row.button)
-assert(W.basicPage and not W.rows[link.first]:IsShown())
+assert(W.current.name=="动作条" and not W.basicPage and row(link.first))
 assert(W.SameSnapshot(initial,DFUI.tempDB) and W.SameSnapshot(history,S:HistoryCopy()))
 print("PASS object tabs, fold-only pages, full view",GetLocale(),pages,foldOnly)
 

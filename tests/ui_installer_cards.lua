@@ -128,11 +128,50 @@ local originalProfile=DFUI:ProfileSnapshot()
 K:Open("welcome",true)
 local f=K.frame
 local w=f.welcome
+local function checkLayoutPreview()
+    assert(not f.bags:IsShown() and not f.bags:GetScript("OnClick"))
+    assert(not f.scene.parts.bags and f.scene.parts.bars)
+end
+assert(f.fill.rgb[4]==1 and not w.bagBox and not w.bagCheck)
+checkLayoutPreview()
+-- A failed load on 1.12 may leave the last texture assigned. Try the BLP
+-- copy, clear stale scenery if both fail, and retry on the next paint.
+do
+    local b=w.cards[1]
+    local t=b.art
+    local normal=t.SetTexture
+    function t:SetTexture(path)
+        if not string.find(path,"%.tga$") then normal(self,path) end
+    end
+    t.page=nil
+    normal(t,"stale")
+    K:Render()
+    assert(string.find(t.path,"doll%-r3%.blp$"))
+    function t:SetTexture(path)
+        if not string.find(path,"doll%-") then normal(self,path) end
+    end
+    t.page=nil
+    normal(t,"stale")
+    K:Render()
+    assert(not t.page and t.path=="Interface\\Buttons\\WHITE8X8")
+    t.SetTexture=normal
+    K:Render()
+    assert(t.page==3 and string.find(t.path,"doll%-rep3%.tga$"))
+end
 assert(not w.roles and not K.options.role and not K.options.class and K.plan.layout=="compact")
 assert(K.plan.moveChat and chat.y==38)
 local r=w.review
 for i,key in ipairs(K.layouts) do
     click(w.cards[i]) caption(w.cards[i].text,K:Text(key))
+    for j,b in ipairs(w.cards) do
+        assert(b.check:IsShown()==(i==j))
+        local t=b.art
+        local u=t.uv
+        assert(t.page==3 and t:IsShown() and string.find(t.path,"doll%-rep3%.tga$"))
+        assert(u[1]>0 and u[2]<1 and u[3]>0 and u[4]<1)
+        near((u[2]-u[1])/(u[4]-u[3]),t.w/t.h)
+        for k=1,j-1 do assert(w.cards[k].art.uv[3]~=u[3]) end
+    end
     assert(K.plan and K.plan.layout==key and not K.plan.conflict)
     stable(K.plan)
     local p=f.scene.parts
@@ -155,7 +194,9 @@ for i,key in ipairs(K.layouts) do
         near(pos.PlayerFrame.ox,-pos.TargetFrame.ox)
         assert(a.Auras.targetAuraY>0 and a.Auras.playerAuraY>0)
     end
-    click(f.bags) assert(f.scene.parts.bags) click(f.zoom) click(f.zoom) click(f.bags)
+    checkLayoutPreview()
+    click(f.zoom) assert(f.expanded) checkLayoutPreview()
+    click(f.zoom) assert(not f.expanded) checkLayoutPreview()
     click(f.go)
     for j,b in ipairs(r.items) do
         assert(b:IsShown())
@@ -170,8 +211,10 @@ for i,key in ipairs(K.layouts) do
     click(r.back)
     assert(equal(initial,saved()) and chat.y==38)
 end
-bounds(f,{f.hud,f.bags,f.zoom,f.go,f.cancel,f.skip})
-click(w.import) assert(K.step=="import" and not K.options.hudOnly) click(f.back)
+bounds(f,{f.hud,f.zoom,f.go,f.cancel,f.skip})
+click(w.import) assert(K.step=="import" and not K.options.hudOnly)
+click(f.bags) assert(f.scene.parts.bags)
+click(f.back) checkLayoutPreview()
 click(w.library) assert(K.step=="library") click(f.back)
 assert(K.step=="welcome" and K.options.layout=="compact")
 level,watched=60,false K:Render()
