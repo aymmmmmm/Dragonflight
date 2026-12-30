@@ -979,7 +979,7 @@ task("团框大小 团队框体大小 团队框架大小 团框血条 团队血�
 task("团队排序 团框排序 合并小队 组内排序 团队成员顺序 职责排序 姓名排序","Raid.combineGroups Raid.groupSortBy Raid.sortBy")
 task("团框缩放 团队缩放","Raid.scale")
 task("小队转团队 小队用团框 团队模式","Raid.partyMode Raid.hideParty")
-task("治疗预读 预估治疗","HealPredict.enabled Raid.prediction Raid.healDisplay")
+task("治疗预读 预估治疗 治疗预测","HealPredict.enabled Raid.prediction Raid.healDisplay")
 task("护盾条 护盾值","Shield.shieldShowBar Shield.shieldShowText")
 task("低血量 低血量报警 残血提示","Ui.lowHpWarn Ui.lowHpThreshold Assist.safeHealth Orbs.lowHealthAlert")
 
@@ -1011,7 +1011,7 @@ task("施法条大小 读条大小 读条长度","Cast.barWidth Cast.barHeight")
 task("目标读条 目标施法条","TargetCast.showBar")
 task("怪物读条 敌人读条 怪物施法条","Nameplates.castbar full.nameplates.showcastbar TargetCast.showBar")
 task("团队框体宽度 团框宽度","Raid.width")
-task("只看能驱散 只显示可驱散 可驱散","Raid.dispel")
+task("只看能驱散 只显示可驱散 可驱散 团队驱散 驱散提示","Raid.dispel")
 task("宏增强 宏命令","MacroTools.commands")
 task("血球与蓝球 血球蓝球","Orbs.showOrbs")
 task("姓名板读条 姓名板施法条","Nameplates.castbar full.nameplates.showcastbar")
@@ -1090,6 +1090,16 @@ task("目标箭头","Assist.uiTargetArrow Assist.targetArrowStyle")
 task("技能施法追踪","SuperWoW.castTracking")
 task("插件错误记录 错误日志","Errors.bugOnlyDFUI Errors.bugAutoToast")
 
+task("窗口大小 "..compactLabel(L("窗口大小")),"GUI-Dragonflight.smallerFrame")
+task("字体大小 "..compactLabel(L("字体大小")),"GUI-Dragonflight.guiFontScale")
+task("自动攻击","Assist.autoAttack")
+task("聊天字体 聊天字号 聊天字体大小","Chat.largeChat Chat.outline")
+task("团队掉血 团队缺血","Raid.deficit")
+task("仇恨提示","Raid.aggro full.nameplates.barcombatstate")
+task("团框 团队框架","Raid.enabled Raid.partyMode Raid.width Raid.height")
+task("声望条","Xprep.showRepText Xprep.autoTrack Xprep.showRepOnGain")
+task("隐藏动作条","Bars.multiBarOneShow Bars.multiBarTwoShow Bars.multiBarThreeShow Bars.multiBarFourShow")
+
 local verbs={"关闭","关掉","开启","打开","调整","修改","改","设置","显示","隐藏"}
 local function taskOrder(query)
     if tasks[query] then return tasks[query] end
@@ -1139,14 +1149,69 @@ local function appearanceResult(workspace,query)
         end
     end
 end
+-- Index the exact captions players see, including translated multi-word
+-- labels. These destinations are search-only, never settings or home rows.
+local destinations
+local function destinationFor(work,query)
+    if not (work and work.v2 and DFUI.Presets and DFUI.Presets.Open) then return end
+    if not destinations then
+        destinations={}
+        local function add(key,action,target,aliases)
+            local title=L(key)
+            local item={id="open."..(target or action),action=action,target=target,
+                title=key,path="快捷操作",topic="快捷操作"}
+            if action=="move" then
+                item.title=L("编辑模式").."  ·  "..title
+            else
+                destinations[compactLabel(title)]=item
+                destinations[compactLabel(key)]=item
+            end
+            for alias in string.gfind(aliases or "","%S+") do
+                destinations[compactLabel(alias)]=item
+            end
+        end
+        add("安装向导","installer","welcome")
+        add("选择布局","installer","welcome")
+        for _,layout in ipairs(DFUI.Presets.layouts) do
+            add(DFUI.Presets.names[layout][1],"layout",layout)
+        end
+        add("我的预设","installer","library","预设")
+        add("切换预设","installer","library")
+        add("导入配置","installer","import","导入 分享码")
+        add("导出配置","installer","export","导出")
+        add("恢复配置","installer","restore","恢复默认 回滚")
+        add("兼容检查","installer","compat","插件冲突")
+        add("最近修改","recent",nil,"上次修改")
+        add("撤销","overview","recentTop")
+        add("显示全部","overview","viewTop")
+        add("只看常用","overview","viewTop")
+        add("重载界面","reload",nil,"重载")
+        add("模块开关","page","模块开关","开关模块")
+        add("自动操作","page","辅助功能")
+        add("我的收藏","page","我的收藏")
+        add("经验条","move","经验与声望","经验条位置 移动经验条")
+        add("声望条","move","声望条","声望条位置 移动声望条")
+        add("施法条","move","施法条","移动施法条 施法条位置")
+        add("快捷绑定","binding")
+    end
+    if query=="界面缩放" or query=="ui缩放" or query=="uiscale" then
+        local env=DFUI.Presets:Environment()
+        return {id="open.scale",action="overview",target="environmentTop",
+            title=string.format(L("界面缩放 %.2f   /   设置字号 %.1f"),env.uiScale,env.fonts)}
+    end
+    return destinations[query]
+end
 function S:Find(query)
     self:PrepareFilter()
+    local typed=compactLabel(query or "")
     query=topicQuery(query)
     local words,found={},{}
     for word in string.gfind(string.lower(query or ""),"%S+") do table.insert(words,word) end
     local phrase=table.concat(words," ")
     local compact=table.concat(words,"")
     local joined=spoken(compact)
+    local named=compact~="" and not self.changed and not self.recent and not self.pendingOnly
+    local shortcut=named and destinationFor(self.base.workspace,compact)
     local order=taskOrder(compact) or (joined~=compact and taskOrder(joined))
     local prefix=string.find(phrase,"^[%a%d_%-]+%.$")
     local priority
@@ -1168,7 +1233,10 @@ function S:Find(query)
         local position=order and order[r.id] or r.comboOrder and r.comboOrder[compact]
         local combined=joined~="" and string.find(r.joined,joined,1,true)
         if prefix then match,position,combined=string.find(string.lower(r.id),phrase,1,true)==1,nil,nil end
-        if (match or position or combined) and self:Include(r) then
+        -- Localized module titles can also be topic aliases (e.g. Zielzauber).
+        -- Keep the exact title even if topicQuery changed the search words.
+        local moduleTitle=named and r.k=="enabled" and compactLabel(r.localized)==typed
+        if (match or position or combined or moduleTitle) and self:Include(r) then
             r.taskPosition=position and (r.id==priority and 0 or position) or nil
             r.rank=0
             if phrase~="" then
@@ -1186,14 +1254,21 @@ function S:Find(query)
         end
     end
     -- Prefer the daily control on a named search. Keep management, key and change queries intact.
-    if compact~="" and not prefix and not self.changed and not self.recent and not self.pendingOnly then
+    if named and not prefix then
         local daily={}
         for _,r in ipairs(found) do
-            if r.k and mainSwitch[r.m]==r.k and (r.taskPosition or r.lower==phrase) then daily[r.m]=true end
+            if r.k and mainSwitch[r.m]==r.k and (r.taskPosition or r.lower==phrase) then daily[r.m]=r end
         end
         for i=table.getn(found),1,-1 do
             local r=found[i]
-            if r.k=="enabled" and daily[r.m] and string.lower(r.id)~=phrase then table.remove(found,i) end
+            if r.k=="enabled" and daily[r.m] and string.lower(r.id)~=phrase then
+                -- Keep exact module titles reachable after the daily controls.
+                if r.lower==phrase or r.lower==compact or compactLabel(r.localized)==typed then
+                    local child=daily[r.m]
+                    child.taskPosition=child.taskPosition or 1
+                    r.taskPosition=child.taskPosition+.5
+                else table.remove(found,i) end
+            end
         end
     end
     table.sort(found,function(a,b)
@@ -1209,16 +1284,18 @@ function S:Find(query)
         if (a.listOrder or 0)~=(b.listOrder or 0) then return (a.listOrder or 0)<(b.listOrder or 0) end
         return a.id<b.id
     end)
-    if compact~="" and not self.changed and not self.recent and not self.pendingOnly then
+    if named then
         local destination=appearanceResult(self.base.workspace,compact)
         if destination then table.insert(found,1,destination) end
         for i=table.getn(interactions),1,-1 do
             local r=interactions[i]
-            if r.title==compact or r.localized==compact or string.find(r.keywords," "..compact.." ",1,true) then
+            if (not shortcut or r.action~=shortcut.action) and
+                (r.title==compact or r.localized==compact or string.find(r.keywords," "..compact.." ",1,true)) then
                 r.topic="快捷操作"
                 table.insert(found,1,r)
             end
         end
+        if shortcut and (compact~="插件冲突" or not found[1]) then table.insert(found,1,shortcut) end
     end
     return found
 end
@@ -1399,7 +1476,7 @@ function S:RequiredSetting(r)
         if not parent then break end
         local row=self.entries[r.m.."."..parent]
         if not row then break end
-        if not DFUI:GetTempDB(r.m,parent) then first=row end
+        if not DFUI:ControlValue(r.m,parent) then first=row end
         parent=row.dep
     end
     return first
@@ -1548,6 +1625,8 @@ brief["Assist.autoQuestTurnin"]="Alt 暂停 · 奖励自选"
 brief["Assist.linkPfQuest"]="需 pfQuest"
 
 function S:RowHint(r,why,pending,extensionNotice)
+    local w=self.base and self.base.workspace
+    if w and w.failed and w.failed[r.id] then return L("应用失败，请重载重试") end
     local mode=modes[r.id]
     local hint=""
     local passing=not why and r.m=="Assist" and string.find(r.k,"^roll") and self:Values(r)==0
@@ -1564,7 +1643,8 @@ function S:RowHint(r,why,pending,extensionNotice)
             -- LootStatus reports effective overrides, including paused automation.
             if not self:LootStatus(r.k) then hint=self:ValueText(r) end
         else
-            hint=L(brief[r.id] or r.status or "")
+            local label=brief[r.id] or r.status or ""
+            if not pending or (label~="需重载" and label~="切换需重载") then hint=L(label) end
         end
     end
     local function append(value)
@@ -1573,6 +1653,7 @@ function S:RowHint(r,why,pending,extensionNotice)
         end
     end
     if why and why~="角色独立设置" and not (r.tab==4 and why==self.reasonText.reload) then append(L(why)) end
+    if r.id=="Bars.showGryphoon" and DFUI.Presets:State().plainBar then append(L("紧凑布局已隐藏装饰")) end
     if pending then append(L(self.reasonText.reload)) end
     return hint,passing
 end
@@ -1730,6 +1811,27 @@ end
 
 function S:Jump(r)
     if not r then return end
+    local work=self.base and self.base.workspace
+    if r.action=="installer" or r.action=="layout" then
+        self.edit:ClearFocus()
+        if r.action=="layout" then return DFUI.Presets:Open("welcome",false,r.target) end
+        return DFUI.Presets:Open(r.target)
+    elseif r.action=="page" then
+        return work:Open(r.target)
+    elseif r.action=="overview" then
+        work:Open("概览")
+        return self.base:SyncScrollRange(work[r.target] or 0)
+    elseif r.action=="recent" then
+        self.recent,self.changed,self.pendingOnly=true,nil,nil
+        return work:Search("")
+    elseif r.action=="reload" then
+        return work:ReviewReload()
+    elseif r.action=="move" then
+        local frame=work:PageFrame(r.target)
+        if not frame then return work:Open(r.target) end
+        self.edit:ClearFocus()
+        return DFUI.Interaction:OpenAt(frame)
+    end
     if r.action=="appearance" then
         local w=self.base.workspace
         w.locating=true
@@ -1924,9 +2026,7 @@ function S:Draw()
     if n==0 then
         local message="未找到符合条件的设置"
         local query=string.gsub(topicQuery(self.edit:GetText()),"%s+","")
-        if query=="聊天字体" or query=="聊天字号" or query=="聊天字体大小" then
-            message="DFUI 可调整聊天文字描边，未提供聊天字体或字号设置。"
-        elseif (ownershipQuery(topicQuery(query)))
+        if ownershipQuery(topicQuery(query))
             and not self.changed and not self.recent and not self.pendingOnly then
             message="未检测到由其他插件接管的设置。"
         elseif query=="小地图坐标" then

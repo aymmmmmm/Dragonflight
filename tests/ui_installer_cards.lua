@@ -214,8 +214,10 @@ db.Raid.compact=true
 local grid=raid:Plan(db.Raid,raid:SampleGroups(40),true,true,false)
 assert(table.getn(grid.cells)==40 and grid.width<1366 and grid.height<500)
 for _,key in ipairs({"classic","expedition","compact"}) do
+    DFUI_CUR_PROFILE.__simple=key=="expedition"
     local plan=assert(K:LayoutPlan(key))
     assert(K:ApplyLayout(plan))
+    assert(DFUI_CUR_PROFILE.__simple==(key=="expedition"))
     db=DFUI.tempDB
     local box=raid:Plan(db.Raid,raid:SampleGroups(40),db.Raid.compact,true,false)
     local pos=DFUI_FRAMEPOS.DFUIRaidFrame
@@ -249,4 +251,24 @@ db.Mini.enabled=false db.Player.enabled=false db.Target.frameHide=true db.Cast.e
 db.Bars.enabled=false db.Chat.enabled=false
 local off=assert(K:LayoutPlan("classic"))
 assert(not off.changed and not next(off.groups))
+-- A first compact layout suppresses decoration without changing the preference.
+-- The controls and preview must show the effective value before the first click.
+db=DFUI.tempDB
+db.Bars.enabled=true db.Bars.showGryphoon=true
+K.freshBar=true
+local hidden=assert(K:LayoutPlan("compact"))
+assert(hidden.plainBar and K:ApplyLayout(hidden))
+base:OpenConfig()
+local art=S.entries["Bars.showGryphoon"]
+W:Locate(art)
+local check=W.rows[art.id].input
+assert(DFUI.tempDB.Bars.showGryphoon and not S:Values(art) and not check:GetChecked())
+assert(S:RequiredSetting(S.entries["Bars.gryphoonScale"])==art)
+assert(string.find(W.rows[art.id].hint:GetText(),DFUI.L("紧凑布局已隐藏装饰"),1,true))
+check:SetChecked(true) click(check) fire(W.body,"OnUpdate")
+assert(check:GetChecked() and S:Values(art) and not K:State().plainBar)
+assert(not S:RequiredSetting(S.entries["Bars.gryphoonScale"]))
+assert(not K:LayoutPlan("compact").plainBar)
+W:Undo()
+assert(K:State().plainBar and K:State().autoBar and DFUI.tempDB.Bars.showGryphoon and not S:Values(art))
 log("PASS layout cards, projection, six exclusions, stale state, combat, chat rollback and profile invariants",GetLocale())

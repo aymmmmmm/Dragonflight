@@ -288,7 +288,8 @@ do
         ["宏命令"]="MacroTools.commands",["血球与蓝球"]="Orbs.showOrbs",["冷却数字"]="Cooldowns.showText"}) do
         local daily=results(DFUI.L(query))
         local id=S.entries[child].m..".enabled"
-        assert(daily[child] and not daily[id],child)
+        assert(daily[child] and S:Find(DFUI.L(query))[1].id==child,child)
+        if S:Title(S.entries[id])==DFUI.L(query) then assert(daily[id],id) end
         assert(results(id)[id],id)
     end
     local alerts=results(DFUI.L("低血量"))

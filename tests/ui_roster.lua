@@ -537,6 +537,31 @@ near(m.value,37/36)
 local old=DFUI.tempDB.Bars.showGryphoon
 click(E.decor) assert(E.prefs.Bars.showGryphoon~=old and old==DFUI.tempDB.Bars.showGryphoon)
 I:Close() near(bar:GetScale(),1)
+do
+    local saved=DFUI_CUR_PROFILE.__presets
+    local name=DFUI_CUR_PROFILE[UnitName("player")] or "Default"
+    DFUI_CUR_PROFILE.__presets={[name]={plainBar=true,autoBar=true}}
+    open() E:Select(E.byId.DFUI_MainBar)
+    assert(not E.prefs.Bars.showGryphoon and not E.decor:GetChecked())
+    click(E.decor) I:Close()
+    assert(DFUI.Presets:State().plainBar and DFUI.tempDB.Bars.showGryphoon)
+    open() E:Select(E.byId.DFUI_MainBar)
+    click(E.decor)
+    local oldTrigger,attempts=DFUI.TriggerCallback,0
+    function DFUI:TriggerCallback(key,value)
+        if key=="Bars_showGryphoon_changed" then
+            attempts=attempts+1
+            return attempts>1
+        end
+        return oldTrigger(self,key,value)
+    end
+    E:Commit()
+    DFUI.TriggerCallback=oldTrigger
+    assert(attempts==2 and DFUI.tempDB.Bars.showGryphoon and DFUI.Presets:State().plainBar)
+    assert(DFUI.Presets:State().autoBar and not DFUI:ControlValue("Bars","showGryphoon"))
+    if I.mode then I:Close() end
+    DFUI_CUR_PROFILE.__presets=saved
+end
 log("PASS: six grid choices, single step, preserved custom neighbour, staged decoration")
 local count=0
 for i,v in ipairs(mates) do

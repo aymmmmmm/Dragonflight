@@ -156,6 +156,30 @@ for tier,ids in pairs(tiers) do
     for id in string.gfind(ids,"%S+") do DFUI.gui.SettingTiers[id]=tier end
 end
 
+-- Visibility overrides for common pages only. Keep the original tiers
+-- for editor ownership, appearance links and the page reset allowlist.
+local common=setmetatable({},{__index=DFUI.gui.SettingTiers})
+DFUI.gui.CommonTiers=common
+for id in string.gfind([[
+    Assist.guildCombatAlert Assist.linkItemEnUS Bags.bagScale Bars.mainBarGrid
+    Bars.mainBarScale Bars.mainBarSpacing Bars.multiBarOneScale Bars.multiBarTwoScale
+    Bars.petbarScale Bars.shapeshiftScale Chat.centerInput Chat.chatURLDetect
+    Chat.history Chat.richLinks ComboPoints.scale Cooldowns.fontSize
+    Focus.focusFrameScale HealPredict.predictOverheal Map.mapSize Micro.microScale
+    Micro.microSpacing Mini.partyFrameScale Mini.petFrameScale Raid.clickOnDown
+    Raid.clique Raid.height Raid.scale Raid.width
+    RangeIndicator.indicatorFade RangeIndicator.indicatorSimple Shield.shieldOverlay Xprep.bgAlpha
+    Xprep.repBarTextSize Xprep.xpBarTextSize
+]],"%S+") do common[id]="main" end
+for id in string.gfind([[
+    Bank.enabled Battlegrounds.enabled DressUp.enabled Gossip.enabled
+    GuildRegistrar.enabled Help.enabled Inspect.enabled ItemText.enabled
+    KeyBinding.enabled Macros.enabled OpenMail.enabled Petition.enabled
+    QuestDialog.enabled QuestLogXP.enabled Scrollbar.enabled Social.enabled
+    Tabard.enabled Talents.enabled Taxi.enabled Trade.enabled
+    TradeSkill.enabled Trainer.enabled
+]],"%S+") do common[id]="more" end
+
 -- Main-tier settings that answer one question share a row: the first one on
 -- the page stays visible and the others open beneath it. Display only.
 local rows={

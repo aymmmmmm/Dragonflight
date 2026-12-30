@@ -960,16 +960,32 @@ function W:Combo(row,spec,toggle)
 end
 -- Curated rows of one page for the common-options view. `rest` collects what
 -- stays folded. `section` names another page whose rows are shown here.
+local panelFrames={
+    DressUp="DressUpFrame",Inspect="InspectFrame",Talents="TalentFrame",KeyBinding="KeyBindingFrame",
+    Macros="MacroFrame",Bank="BankFrame",OpenMail="OpenMailFrame",Trade="TradeFrame",ItemText="ItemTextFrame",
+    Gossip="GossipFrame",QuestDialog="QuestFrame",QuestLogXP="QuestLogFrame",Taxi="TaxiFrame",
+    TradeSkill="TradeSkillFrame",Trainer="ClassTrainerFrame",Battlegrounds="BattlefieldFrame",
+    GuildRegistrar="GuildRegistrarFrame",Help="HelpFrame",Petition="PetitionFrame",Social="FriendsFrame",Tabard="TabardFrame",
+}
 function W:CommonRows(o,page,y,rest,out,section)
-    local tiers,shared=DFUI.gui.SettingTiers,DFUI.gui.SettingRows
+    local tiers,shared=DFUI.gui.CommonTiers,DFUI.gui.SettingRows
     local folded={edit=true,more=true,global=true}
+    -- Resolve optional Blizzard windows on page entry, including load-on-demand panels.
+    -- Both passes use the same snapshot, without changing the shared tier table.
+    local active={}
+    if page=="面板皮肤" then
+        for module,name in pairs(panelFrames) do
+            local frame=getglobal(name)
+            if frame and frame:IsVisible() then active[module..".enabled"]="keep" end
+        end
+    end
     -- Settings that answer one question follow the first of them on this page.
     local members={}
     for _,g in ipairs(o.groups) do
         for _,key in ipairs(g.ids) do
             local r=S.entries[key]
             local i=shared[key]
-            if i and r and not r.field and not folded[tiers[key] or "main"] then
+            if i and r and not r.field and not folded[active[key] or tiers[key] or "main"] then
                 members[i]=members[i] or {}
                 table.insert(members[i],key)
             end
@@ -980,7 +996,7 @@ function W:CommonRows(o,page,y,rest,out,section)
         local count=0
         for _,key in ipairs(g.ids) do
             local r=S.entries[key]
-            local tier=tiers[key] or "main"
+            local tier=active[key] or tiers[key] or "main"
             local set=members[shared[key] or 0]
             if r and not r.field then
                 if folded[tier] then
@@ -1073,7 +1089,7 @@ end
 local function localControl(row,r)
     local entry=S.elements and S.elements.controls[r.id]
     local data=entry and entry.widget==r.widget and entry.data
-    if not data and r.pendingKind and W.current.name=="概览" and W.homeStarter then
+    if not data and r.pendingKind and W.current.name=="概览" and W.starterKeys and W.starterKeys[r.id] then
         data=S.elements.metadata[r.id]
     end
     local kind,spec
@@ -1306,7 +1322,8 @@ function W:Row(r,y,combo,cell)
         end
     end
     local why,conflict=S:Reason(r)
-    local mode=self.v2 and S.hintModes[r.id]
+    local mode=self.v2 and (S.hintModes[r.id] or
+        ((self.failed and self.failed[r.id] or r.id=="Bars.showGryphoon" and DFUI.Presets:State().plainBar) and "effective"))
     local danger=mode=="warning"
     local hint=""
     if mode then
@@ -1746,7 +1763,9 @@ function W:Open(name,id,plan)
                 local first=fold.first
                 local frame=spec[1]=="edit" and self:PageFrame(name)
                 local title=DFUI.Presets.L(spec[2]).."  ·  "..fold.n
-                if foldedOnly or self.unitSide and not frame then
+                if fold.n==1 then
+                    title=S:Title(S.entries[first])
+                elseif foldedOnly or self.unitSide and not frame then
                     local examples=S:Title(S.entries[first])
                     if foldedOnly and fold.second then examples=examples.."  /  "..S:Title(S.entries[fold.second]) end
                     title=title.."\n|cffc7bda6"..examples.."|r"

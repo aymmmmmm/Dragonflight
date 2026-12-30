@@ -1248,7 +1248,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             local parent, enabled = row.data.dependency, true
             local seen = parent and {}
             while parent do
-                if seen[parent] or DFUI:GetTempDB(row.module, parent) ~= true then
+                if seen[parent] or DFUI:ControlValue(row.module, parent) ~= true then
                     enabled = false
                     break
                 end
@@ -1353,7 +1353,7 @@ DFUI:NewMod("Gui-elem", 3, function()
         S.raidCard:Refresh()
         for _, row in pairs(self.controls) do
             local w = row.widget
-            local value = DFUI:GetTempDB(row.module, row.key)
+            local value = DFUI:ControlValue(row.module, row.key)
             if row.data.elementType == "checkbox" then
                 w:SetChecked(value)
             elseif row.data.elementType == "dropdown" then

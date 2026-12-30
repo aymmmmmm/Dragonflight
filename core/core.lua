@@ -639,7 +639,7 @@ end
 
 function DFUI:SetTempDB(mod, key, value)
     self:SetTempDBNoCallback(mod, key, value)
-    self:TriggerCallback(mod .. "_" .. key .. "_changed", self.tempDB[mod][key])
+    return self:TriggerCallback(mod .. "_" .. key .. "_changed", self.tempDB[mod][key])
 end
 
 function DFUI:SetTempDBNoCallback(mod, key, value)
@@ -676,6 +676,12 @@ end
 function DFUI:GetTempDB(mod, key)
     if not self.tempDB[mod] then return nil end
     return self.tempDB[mod][key]
+end
+
+-- Editors display effective visibility. Profiles and exports keep the explicit preference.
+function DFUI:ControlValue(mod,key)
+    if mod=="Bars" and key=="showGryphoon" and self.Presets and self.Presets:State().plainBar then return false end
+    return self:GetTempDB(mod,key)
 end
 
 function DFUI:SaveTempDB()

@@ -21,6 +21,10 @@ local function token(r)
         v.value=S:Values(r)
         if S.GlobalLookOverride then v.look=S:GlobalLookOverride(r.id) end
         if r.field then v.owner=DFUI.Plates.active end
+        if r.id=="Loot.enabled" then
+            v.loot=DFUI.Presets:LootActions(DFUI.tempDB,DFUI:SupportsAutoLoot(),true)
+            v.extension=DFUI:SupportsAutoLoot()
+        end
     end
     return v
 end
@@ -32,6 +36,10 @@ local function valid(v)
         end
         return true
     end
+    if v.loot and (v.extension~=DFUI:SupportsAutoLoot() or
+        not W.SameSnapshot(v.loot,DFUI.Presets:LootActions(DFUI.tempDB,v.extension,true))) then
+        return false
+    end
     return not v.record or (S:Values(v.record)==v.value and
         (not v.owner or (v.owner==DFUI.Plates.active and S:CanEditPlate(v.record))))
 end
@@ -40,8 +48,17 @@ local reload={["GUI-Dragonflight.guiFontScale"]=true,["MacroTools.commands"]=tru
     ["SuperWoW.macroExtend"]=true,["SuperWoW.chatBubbles"]=true,["SuperWoW.castTracking"]=true,
     ["Auras.buffBarMode"]=true}
 local function requires(r)
-    return r.tab==4 or reload[r.id] or (r.m~="full" and
-        (string.find(r.note,"需重载",1,true) or string.find(r.note,"重载生效",1,true)))
+    return r.tab==4 or reload[r.id] or (r.m~="full" and r.status=="需重载")
+end
+-- An explicit listener failure is different from an event-driven setting
+-- with no listener. Retain the requested value and retry on reload.
+function W:Delivery(r,ok)
+    if ok and not (self.failed and self.failed[r.id]) then return end
+    self.failed=self.failed or {}
+    self.failed[r.id]=not ok or nil
+    self.pending[r.id]=not ok or (requires(r) and self.loaded[r.id]~=S:Values(r)) or nil
+    self:ReloadStatus()
+    if not ok then self:Feedback("应用失败，请重载重试","error") end
 end
 function W:Baseline()
     self.loaded={}
@@ -56,7 +73,9 @@ end
 function W:Recount()
     self.pending={}
     for id,r in pairs(S.entries) do
-        if requires(r) and self.loaded[id]~=S:Values(r) then self.pending[id]=true end
+        if (self.failed and self.failed[id]) or (requires(r) and self.loaded[id]~=S:Values(r)) then
+            self.pending[id]=true
+        end
     end
     self:ReloadStatus()
 end
@@ -84,6 +103,7 @@ function W:Feedback(text,status)
     self.notice:SetText(DFUI.TruncateToWidth(DFUI.L(text) or "",width,self.notice))
 end
 function W:ProfileChanged()
+    self.failed=nil
     self.recentChanges=nil
     if self.v2 then self.draft=nil self:LeaveReview() end
     self:Invalidate()
@@ -137,17 +157,18 @@ function W:ApplyCombo(spec,values,item)
         end
     end
     if not changed then return end
-    local batch=self.batch
+    local batch,failed=self.batch,nil
     self.batch,self.comboLead=true,lead
     for _,part in ipairs(change.members) do
         if part.value~=part.before then
             local r=part.record
-            S:Write(r.m,r.k,part.value)
+            if S:Write(r.m,r.k,part.value)==false then failed=true end
             S:Sync(r)
         end
     end
     self.batch,self.comboLead=batch,nil
     S.elements:RefreshDependencies()
+    if failed then return self:Feedback("应用失败，请重载重试","error") end
     if batch or not valid(change) or not self.base.mainFrame:IsShown() then return end
     if single then
         change=change.members[1]
@@ -211,10 +232,10 @@ function W:RecentChange(r)
         (self.draft or self.review or c and (c.pendingStyle or c.pendingScene))
     return v,safe(r,v.before) and not locked and not S:Conflict(r) and not S:ChoiceWarning(r.id,v.before)
 end
-function W:Changed(r,before,after)
+function W:Changed(r,before,after,art)
     if not r then return end
     if r.workspaceControl then S:Sync(r) end
-    if requires(r) then
+    if requires(r) and not (self.failed and self.failed[r.id]) then
         self.pending[r.id]=self.loaded[r.id]~=after and true or nil
         self:ReloadStatus()
     end
@@ -235,7 +256,7 @@ function W:Changed(r,before,after)
         if before~=after and before~=nil and type(before)~="table" then
             local change=token(r)
             if self.drag and self.drag.record==r then change.look=self.drag.look end
-            change.before=before
+            change.before,change.art=before,art
             if safe(r,before) then self.undo=change end
             if self.v2 and not r.field and change.value==after and r.kind~="list" and type(before)==type(after) then
                 self.recentChanges=self.recentChanges or {}
@@ -247,7 +268,8 @@ function W:Changed(r,before,after)
     if row and row:IsShown() then self:Actions(row,r) end
     local reason=S:Reason(r)
     local warning=reason and reason~="角色独立设置" and reason~=S.reasonText.reload and reason
-    if self.pending[r.id] then self:Feedback(DFUI.L("已更改，重载界面后生效"))
+    if self.failed and self.failed[r.id] then self:Feedback("应用失败，请重载重试","error")
+    elseif self.pending[r.id] then self:Feedback(DFUI.L("已更改，重载界面后生效"))
     elseif warning then self:Feedback(warning)
     else self:Feedback(DFUI.L("已更改").."  ·  "..S:Title(r),"ok") end
     if self.batch or r.field then return end
@@ -278,7 +300,7 @@ function W:Undo(change)
             return
         end
     end
-    local previous=self.undo
+    local previous,failed=self.undo,nil
     self.undo=nil
     if not valid(v) or ((v.record.m=="Nameplates" or v.record.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external") then self:Feedback("当前值或档案已变化") return end
     if v.members and not canRestoreGroup(v) then self:Feedback("当前值或档案已变化") return end
@@ -290,7 +312,8 @@ function W:Undo(change)
         for _,part in ipairs(v.members or {v}) do
             local entry=part.record
             if part.before~=part.value then
-                S:Write(entry.m,entry.k,part.before)
+                if S:Write(entry.m,entry.k,part.before)==false then failed=true end
+                if part.art then DFUI.Presets:RestoreBarPreference(part.art) end
                 if part.look~=nil then S:RestoreGlobalLook(entry.id,part.look) end
                 S:Sync(entry)
             end
@@ -300,6 +323,7 @@ function W:Undo(change)
     if change and previous~=change and valid(previous) then self.undo=previous end
     if S.elements then S.elements:RefreshDependencies() end
     self:Refresh()
+    if failed then return self:Feedback("应用失败，请重载重试","error") end
     self:Feedback(DFUI.L("已撤销").."  ·  "..(v.group and DFUI.gui.ComboLabel(v.group) or S:Title(r)),"ok")
 end
 function W:Ask(r,text,action)

@@ -564,7 +564,7 @@ local titles={
 titles.module="恢复单个模块"
 local nextStep={scope="modules",modules="compat",compat="auto",auto="review"}
 local function title(id) return L(titles[id]) end
-function K:Open(page,first)
+function K:Open(page,first,previewLayout)
     if not page or page=="layout" or page=="role" then page="welcome" end
     if UnitAffectingCombat and UnitAffectingCombat("player") then
         if first then self.welcome=true end
@@ -578,7 +578,7 @@ function K:Open(page,first)
     self.first=first or false
     self.libraryKey=nil
     if page=="welcome" then
-        self.options={layout=self:State().hudLayout or "compact",omit={},hudOnly=true}
+        self.options={layout=previewLayout or self:State().hudLayout or "compact",omit={},hudOnly=true}
     else self.options=self:Options(first) end
     self.options.compatOnly=page=="compat"
     self.trail={}
@@ -1020,13 +1020,17 @@ function K:Render(entering)
         end)
         row(L("完整姓名板和窗口仅当前角色"))
         row(L("将备份本次应用前的配置"))
+        -- Newly active policies must be visible on the first confirmation page.
+        local cfg=plan.after.profile
+        local before=self:LootActions(plan.before.profile,plan.env.loot)
+        local after=self:LootActions(cfg,plan.env.loot)
+        for _,label in ipairs(self:LootWarnings(before,after)) do row(label,L("即将启用")) end
         for _,key in ipairs(self.automatic) do
-            local cfg=plan.after.profile
-            local enabled=cfg.Assist[key] and cfg.Assist.enabled and cfg.Assist.masterOn
-            if key=="autoloot" then
-                enabled=(cfg.Loot.enabled and cfg.Loot.autoloot) or (e.loot and (cfg.SuperWoW.autoloot or cfg.SuperWoW.shiftloot))
+            if key~="autoloot" then
+                row(self:Text(key),flag(cfg.Assist[key] and cfg.Assist.enabled and cfg.Assist.masterOn))
+            elseif before.auto or not after.auto then
+                row(self:Text(key),flag(after.auto))
             end
-            row(self:Text(key),flag(enabled))
         end
         bind(f.go,L("确认并重载"),confirm)
         bind(f.skip,L("跳过"),dismiss)

@@ -1091,7 +1091,7 @@ local function decorations(d,width,height,media)
             tint(t,d.barsColor,d.barsDarkMode)
         end
     end
-    if d.showGryphoon then
+    if d.showGryphoon and (d~=DFUI.tempDB.Bars or DFUI:ControlValue("Bars","showGryphoon")) then
         local alliance=UnitFactionGroup("player")=="Alliance"
         local file=alliance and "GryphonNew" or "WyvernNew"
         if d.altGryphoon then file=alliance and "altGyph" or "altWyv" end

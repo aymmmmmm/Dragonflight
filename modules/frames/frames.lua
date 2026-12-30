@@ -3808,6 +3808,12 @@ function E:Commit()
         draft.DFUIPartyGrid=oldRaid and oldRaid.point and oldRaid or {point=v.pin,ox=v.x,oy=-v.y}
     end
     local backup=self:CopyLayout(true)
+    local art
+    for _,v in ipairs(edits) do
+        if v[1]=="Bars" and v[2]=="showGryphoon" then
+            art=DFUI.Presets:BarPreference()
+        end
+    end
     -- A failed attempt must not count as an explicit preference during a
     -- pending legacy migration. Snapshot just the keys in this transaction.
     local migration=DFUI.Tweaks.state
@@ -3860,6 +3866,7 @@ function E:Commit()
     if not ok then
         for id in pairs(draft) do DFUI_FRAMEPOS[id]=old[id] end
         for _,v in ipairs(edits) do DFUI:SetTempDBNoCallback(v[1],v[2],v[4]) end
+        if art then DFUI.Presets:RestoreBarPreference(art) end
         local retry
         for _,v in ipairs(edits) do
             local called,applied=pcall(DFUI.TriggerCallback,DFUI,v[1].."_"..v[2].."_changed",v[4])
@@ -4120,7 +4127,7 @@ function E:BeginOptions()
     self.prefs={}
     for mod,keys in pairs(fields) do
         self.prefs[mod]={}
-        for _,k in ipairs(keys) do self.prefs[mod][k]=DFUI:GetTempDB(mod,k) end
+        for _,k in ipairs(keys) do self.prefs[mod][k]=DFUI:ControlValue(mod,k) end
     end
     self.basePrefs=self:CloneOptions(self.prefs)
     self.party,self.single,self.samples,self.muted=false,false,{},{}
@@ -4153,7 +4160,7 @@ function E:OptionEdits(edits)
         for _,k in ipairs(keys) do
             local old,v=self.basePrefs[mod][k],self.prefs[mod][k]
             if v~=old then
-                if not valid(mod,k,v) or DFUI:GetTempDB(mod,k)~=old then return end
+                if not valid(mod,k,v) or DFUI:ControlValue(mod,k)~=old then return end
                 table.insert(edits,{mod,k,v,old})
             end
         end

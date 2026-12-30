@@ -63,6 +63,9 @@ def main():
             cases.extend((test, 'zhCN', '1.0', 'orbs') for test in
                          ('ui_settings', 'ui_edit_modes', 'ui_roster', 'ui_interaction', 'native', 'ui_tiers', 'ui_delivery'))
 
+            cases.extend((test, lang, font, 'orbs', toc)
+                         for test in ('ui_delivery_guards','ui_task_paths')
+                         for lang in LANGS for font, toc in (('0.7','main'),('1.5','fix')))
             cases.extend(('ui_combos', lang, '1.0', 'orbs') for lang in LANGS)
             cases.extend(('ui_plate_tiers', lang, '1.0', 'orbs') for lang in LANGS)
             cases.append(('ui_edit_panels','zhCN','1.0','orbs'))

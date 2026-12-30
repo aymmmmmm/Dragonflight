@@ -91,9 +91,10 @@ function S:RestoresScheme(id,value)
 end
 
 local function writeLoot(key,choice)
+    local delivered=true
     local function set(m,k,value)
         if DFUI:GetTempDB(m,k)==value then return false end
-        DFUI:SetTempDB(m,k,value)
+        if DFUI:SetTempDB(m,k,value)==false then delivered=false end
         return true
     end
     if key=="autoloot" then
@@ -109,6 +110,7 @@ local function writeLoot(key,choice)
         set("Assist","autoBoP",choice==bind[3])
         set("Loot",key,choice==bind[2])
     end
+    return delivered
 end
 
 function S:Write(m,k,v,silent)
@@ -118,17 +120,22 @@ function S:Write(m,k,v,silent)
         if self.OnEdit then self:OnEdit(m,k) end
         return
     end
+    local art=m=="Bars" and k=="showGryphoon" and DFUI.Presets:BarPreference()
+    local delivered
     local mode=m=="Loot" and self.lootChoices[k] and type(v)=="string"
-    local before=mode and lootValue(k) or DFUI:GetTempDB(m,k)
+    local before=mode and lootValue(k) or DFUI:ControlValue(m,k)
     if mode then
         local choices=self.lootChoices[k]
         if v~=choices[1] and v~=choices[2] and v~=choices[3] then return end
         if v==before and not needsFallback(m.."."..k,v) then return end
         if v==auto[3] and not DFUI:SupportsAutoLoot() then self:Sync(self.entries[m.."."..k]) return end
-        writeLoot(k,v)
+        delivered=writeLoot(k,v)
     elseif silent then DFUI:SetTempDBNoCallback(m,k,v)
-    else DFUI:SetTempDB(m,k,v) end
-    local after=mode and lootValue(k) or DFUI:GetTempDB(m,k)
+    else delivered=DFUI:SetTempDB(m,k,v) end
+    local after=mode and lootValue(k) or DFUI:ControlValue(m,k)
+    local w=self.base and self.base.workspace
+    local entry=self.entries and self.entries[m.."."..k]
+    if w and entry and delivered~=nil then w:Delivery(entry,delivered) end
     if mode or not same(before,after) then
         if m=="SuperWoW" and DFUI.gui.SuperWoW then DFUI.gui.SuperWoW:ApplySetting(k) end
         DFUI.tools.CloseHelp()
@@ -157,8 +164,7 @@ function S:Write(m,k,v,silent)
         if m=="Colors" and k=="colorScheme" then
             for _,item in pairs(self.entries) do if item.m=="Colors" then self:Sync(item) end end
         end
-        local w=self.base and self.base.workspace
-        if w then w:Changed(self.entries[m.."."..k],before,after) end
+        if w then w:Changed(entry,before,after,art) end
         if self.TrackGlobalLook then self:TrackGlobalLook(m,k) end
         if m=="Nameplates" and (k=="renderMode" or k=="enabled") then self:RefreshPlateButton() end
         -- Both native and workspace controls write here. Update the children
@@ -172,6 +178,7 @@ function S:Write(m,k,v,silent)
         end
         if self.OnEdit then self:OnEdit(m,k) end
     end
+    return delivered
 end
 
 -- Explicit edits from outside the options window also update an existing control.
@@ -188,7 +195,7 @@ function S:Values(r)
         local store,key=self:PlateStore(r)
         return store and store[key],r.default
     end
-    return DFUI:GetTempDB(r.m,r.k),DFUI.defaults[r.m][r.k][1]
+    return DFUI:ControlValue(r.m,r.k),DFUI.defaults[r.m][r.k][1]
 end
 function S:Different(r)
     local value,default=self:Values(r)
@@ -305,7 +312,7 @@ function S:Sync(r)
     -- The raid editor can toggle its module before the switch grid exists.
     -- Its checkbox reads the current profile when first constructed.
     if not w and (r.tab==4 or r.pendingKind~="custom") then return end
-    local v=DFUI:GetTempDB(r.m,r.k)
+    local v=DFUI:ControlValue(r.m,r.k)
     if r.m=="Loot" and self.lootChoices[r.k] then
         w:RefreshChoice(lootValue(r.k))
     elseif r.tab==16 then
@@ -337,6 +344,11 @@ function S:ChoiceWarning(id,value)
     elseif id=="Loot.autopickup_bop" then
         if value==bind[3] then return "组队时也将自动确认拾取绑定。需要开启辅助功能及其总开关。" end
         if value==bind[2] then return "仅在单人时自动确认拾取绑定，不受辅助总开关影响。" end
+    end
+    if id=="Loot.enabled" and value and not DFUI.tempDB.Loot.enabled then
+        local p,sw=DFUI.Presets,DFUI:SupportsAutoLoot()
+        local items=p:LootWarnings(p:LootActions(DFUI.tempDB,sw),p:LootActions(DFUI.tempDB,sw,true))
+        if items[1] then return DFUI.L("重载后将恢复以下操作").."\n"..table.concat(items,"\n") end
     end
     if id=="Chat.history" and not value then return warnings[id] end
     if self:RestoresScheme(id,value) then return warnings[id] end
@@ -377,6 +389,7 @@ function S:ResetOne(r,confirmed)
             warning="恢复默认后将启用这项自动操作"
         end
     end
+    if r.id=="Loot.enabled" then warning=self:ChoiceWarning(r.id,DFUI.defaults.Loot.enabled[1]) end
     if warning and not confirmed then return false,warning end
     if r.m=="full" then return self:ResetPlate(r) end
     local _,default=self:Values(r)

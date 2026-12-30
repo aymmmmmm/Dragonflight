@@ -383,7 +383,7 @@ function P:Copy()
     local m=self.kind=="Unit" and "Auras" or "Bars"
     local keys=m=="Auras" and self.units or self.bars
     local src,dst=keys[self.source],keys[self.mode]
-    local workspace=S.base.workspace
+    local workspace,failed=S.base.workspace,nil
     if workspace then workspace.batch=true workspace:Invalidate() end
     self.source=nil
     self.ask:Hide()
@@ -391,12 +391,13 @@ function P:Copy()
         local k=dst..suffix
         local v=DFUI:GetTempDB(m,src..suffix)
         if v~=nil and DFUI:GetTempDB(m,k)~=v then
-            S:Write(m,k,v)
+            if S:Write(m,k,v)==false then failed=true end
             S:Sync(S.entries[m.."."..k])
         end
     end
     if workspace then workspace.batch=nil end
     refresh()
+    if workspace and failed then workspace:Feedback("应用失败，请重载重试","error") end
 end
 
 local function jumpObject()

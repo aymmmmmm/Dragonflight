@@ -279,7 +279,7 @@ local commonRows=W.CommonRows
 function W:CommonRows(obj,page,y,rest,out,section)
     if self.v2 and section then return y,0 end
     local bottom,shown=commonRows(self,obj,page,y,rest,out,section)
-    -- Pages such as the main bar have folds but no standalone common row.
+    -- Future pages may have folds but no standalone common row.
     -- A fold is still a usable entry, so don't fall back to the full page.
     if self.v2 and rest and shown==0 then
         for _,fold in pairs(rest) do if fold.n>0 then shown=shown+1 end end
@@ -839,6 +839,8 @@ local shortcuts={
 }
 local starter={"GUI-Dragonflight.guiFontScale","Loot.autoloot","Player.textShow","Player.classColor",
     "TargetCast.showBar","Nameplates.classColor","Bags.inventoryMode","Chat.chatTimestamps"}
+W.starterKeys={}
+for _,id in ipairs(starter) do W.starterKeys[id]=true end
 local function recentValue(r,value)
     if type(value)=="boolean" then return DFUI.L(value and "开" or "关") end
     if r.m=="Assist" and string.find(r.k,"^roll") then
@@ -919,61 +921,74 @@ function W:Dashboard()
                 end)
             end
         end
+        self.viewTop=y
         y=self:Line(y,k.L("选择布局"),k.L("安装向导"),open("welcome"),
             DFUI_CUR_PROFILE.__simple and k.L("显示全部") or k.L("只看常用"),function()
                 DFUI_CUR_PROFILE.__simple=not DFUI_CUR_PROFILE.__simple
                 W:Refresh()
             end)
     end
-    -- Settings to change without leaving the page: the player's own picks,
-    -- or a short starter list until they have starred something.
-    local picks={}
+    -- Pin real favorites first. The remaining slots stay useful without
+    -- writing starter IDs into the player's favorites.
+    local picks,seen={},{}
+    local function pick(key)
+        if table.getn(picks)<8 and not seen[key] and S.entries[key] then
+            seen[key]=true
+            table.insert(picks,key)
+        end
+    end
     for _,spec in ipairs(G.SettingsGroups) do
         for key in string.gfind(spec[4],"%S+") do
-            if table.getn(picks)<8 and S:Favorite(key) and S.entries[key] then table.insert(picks,key) end
+            if S:Favorite(key) then pick(key) end
         end
+        if table.getn(picks)==8 then break end
     end
-    self.homeStarter=not picks[1]
-    if self.homeStarter then
-        for _,key in ipairs(starter) do
-            if S.entries[key] then table.insert(picks,key) end
-        end
-        y=self:SectionLine(y,localized("常用选项"))
-    else
-        y=self:SectionLine(y,localized("我的收藏"),localized("查看全部"),function() W:Open("我的收藏") end)
-    end
+    local pinned=table.getn(picks)
+    self.homeStarter=pinned==0
     self.homePicks=picks
-    -- The eight starters have ordinary controls and no parent dependencies.
-    -- Use their indexed definitions without constructing five hidden tabs.
-    -- Pair only the known starter controls. Favorites can include wide
-    -- color editors, missing dependencies and arbitrary combinations.
-    local grid=self.homeStarter and not self.narrow and self.listWidth>=640
+    for _,key in ipairs(starter) do pick(key) end
+    if pinned>0 then
+        y=self:SectionLine(y,localized("我的收藏"),localized("查看全部"),function() W:Open("我的收藏") end)
+        for i=1,pinned do
+            local r=S.entries[picks[i]]
+            if r.pendingKind and i>2 then
+                y=self:Line(y,S:Title(r),localized("定位"),function() W:Locate(r) end)
+            else
+                y=self:Entry(r,y)
+            end
+        end
+    end
+    -- Only the known starter controls fit in two columns. Keep arbitrary
+    -- favorites full width and mount each live input at most once.
+    if pinned<table.getn(picks) then y=self:SectionLine(y,localized("常用选项")) end
+    local grid=not self.narrow and self.listWidth>=640
     local width=math.floor((self.listWidth-15)/2)
     if grid then
-        for _,key in ipairs(picks) do
+        for i=pinned+1,table.getn(picks) do
+            local key=picks[i]
             local r=S.entries[key]
             if not r.widget and not (r.pendingKind and S.elements.metadata[key]) then grid=false break end
         end
     end
     local nextY=y
-    for i,key in ipairs(picks) do
+    for i=pinned+1,table.getn(picks) do
+        local key=picks[i]
         local r=S.entries[key]
         if grid then
-            local col=math.mod(i-1,2)
+            local col=math.mod(i-pinned-1,2)
             local bottom=self:Row(r,y,nil,{x=col*(width+15),width=width})
             nextY=math.max(bottom,nextY)
             if col==1 or i==table.getn(picks) then y=nextY end
-        elseif self.homeStarter and r.pendingKind and S.elements.metadata[key] then
+        elseif r.pendingKind and S.elements.metadata[key] then
             y=self:Row(r,y)
-        elseif r.pendingKind and i>2 then
-            y=self:Line(y,S:Title(r),localized("定位"),function() W:Locate(r) end)
         else
             y=self:Entry(r,y)
         end
-        if self.homeStarter and key=="Chat.chatTimestamps" then
+        if key=="Chat.chatTimestamps" and not seen["Chat.timestampFormat"] then
             self:Partner(r,S.entries["Chat.timestampFormat"])
         end
     end
+    self.recentTop=y
     y=self:SectionLine(y,localized("最近修改"),localized("查看全部"),function() S.recent,S.changed,S.pendingOnly=true,nil,nil W:Search("") end)
     local count=0
     local simple=DFUI_CUR_PROFILE.__simple
@@ -1004,6 +1019,7 @@ function W:Dashboard()
     y=self:Place(self.dashboard,y,50+step*math.ceil(table.getn(shortcuts)/2))
     if k and k.Open then
         local env=k:Environment()
+        self.environmentTop=y
         local status={}
         if env.bag then table.insert(status,"Bagshui") end
         if env.plates then table.insert(status,env.plates) end
@@ -1414,6 +1430,14 @@ local function reload()
         if UnitAffectingCombat and UnitAffectingCombat("player") then W:Feedback(DFUI.L("请在脱战后重载")) return end
         ReloadUI()
     end)
+end
+function W:ReviewReload()
+    if next(self.pending) then
+        S.recent,S.changed,S.pendingOnly=nil,nil,true
+        self:Search("")
+    else
+        reload()
+    end
 end
 local function cancel()
     P:CancelStyle()

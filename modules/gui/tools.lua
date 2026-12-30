@@ -806,13 +806,13 @@ function DFUI.tools.CreateCheckbox(parent, name, moduleName, key, noCall)
         checkbox.label = label
     end
 
-    local currentValue = DFUI:GetTempDB(moduleName, key)
+    local currentValue = DFUI:ControlValue(moduleName, key)
     checkbox:SetChecked(currentValue)
     if DFUI.gui.SettingsSkin.Contains(parent) then DFUI.gui.SettingsSkin.Checkbox(checkbox) end
 
     checkbox:SetScript("OnClick", function()
         if locked(this) then
-            this:SetChecked(DFUI:GetTempDB(moduleName,key))
+            this:SetChecked(DFUI:ControlValue(moduleName,key))
             return
         end
         local isChecked = this:GetChecked()

@@ -68,14 +68,14 @@ for _,name in ipairs(names) do
                     local r=S.entries[id]
                     if r and not r.field then
                         eligible=eligible+1
-                        local tier=tiers[id]
+                        local tier=DFUI.gui.CommonTiers[id]
                         if tier=="main" or tier=="keep" then shown=shown+1 end
                     end
                 end
             end
             for tier,line in pairs(W.restLines) do
                 assert(line.row:IsShown() and line.row.button:IsShown(),name.." "..tier)
-                assert(tiers[line.first]==tier,name.." "..line.first)
+                assert(DFUI.gui.CommonTiers[line.first]==tier,name.." "..line.first)
                 rest=rest+line.n
             end
             assert(eligible>0 and shown+rest==eligible,name.." "..shown.." "..rest.." "..eligible)
@@ -127,7 +127,7 @@ for _,name in ipairs(names) do
             for _,g in ipairs(obj.groups) do
                 for _,id in ipairs(g.ids) do
                     local r=S.entries[id]
-                    local tier=tiers[id]
+                    local tier=DFUI.gui.CommonTiers[id]
                     -- A setting without a live control is listed as a plain line.
                     if r and not r.field and r.widget and (tier=="main" or tier=="keep") then
                         local row=W.rows[id]
@@ -145,7 +145,7 @@ for _,name in ipairs(names) do
                 for _,g in ipairs(obj.groups) do
                     for _,id in ipairs(g.ids) do
                         local r=S.entries[id]
-                        if id~=lead and shared[id]==shared[lead] and r and not r.field and tiers[id]=="main" then
+                        if id~=lead and shared[id]==shared[lead] and r and not r.field and DFUI.gui.CommonTiers[id]=="main" then
                             table.insert(mates,id)
                         end
                     end

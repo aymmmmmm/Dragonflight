@@ -68,7 +68,7 @@ for name,obj in pairs(W.objects) do
         local main=0
         for _,g in ipairs(obj.groups) do
             for _,id in ipairs(g.ids) do
-                local tier=DFUI.gui.SettingTiers[id]
+                local tier=DFUI.gui.CommonTiers[id]
                 if expected[tier] then expected[tier]=expected[tier]+1 else main=main+1 end
             end
         end
@@ -78,7 +78,7 @@ for name,obj in pairs(W.objects) do
         end
         for _,f in ipairs(W.visible) do
             if f.id then
-                local tier=DFUI.gui.SettingTiers[f.id]
+                local tier=DFUI.gui.CommonTiers[f.id]
                 assert(W.routes[f.id].object==obj and (tier=="main" or tier=="keep"),name.." "..f.id)
             end
         end
@@ -86,7 +86,7 @@ for name,obj in pairs(W.objects) do
         pages=pages+1
     end
 end
-assert(pages>=70 and foldOnly>0)
+assert(pages>=70 and foldOnly==0)
 click(W.objectButtons["玩家"])
 local bar=W.categories
 assert(bar.buttons[5].target=="宠物" and bar.buttons[5].x+bar.buttons[5]:GetWidth()<=bar.menu.x)
@@ -97,6 +97,7 @@ assert(W.current.name=="宠物" and not W.rows["Target.textShow"]:IsShown())
 bar.menu:StepChoice(1)
 assert(W.current.name=="目标的目标" and bar.buttons[5].target==W.current.name)
 click(W.objectButtons["动作条"])
+assert(row("Bars.mainBarScale") and row("Bars.mainBarSpacing") and row("Bars.mainBarGrid"))
 local link=assert(W.restLines.edit)
 click(link.row.button)
 assert(W.current.name=="动作条" and not W.basicPage and row(link.first))

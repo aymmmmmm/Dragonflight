@@ -31,6 +31,9 @@ function K:PrepareLogin(char)
         (type(DFUI_PlatesCharacter)=="table" and next(DFUI_PlatesCharacter)) or
         (type(DFUI_MeterDB)=="table" and next(DFUI_MeterDB)) then return end
     self.welcome=true
+    -- Only an empty account and character get a default view. Layout
+    -- previews, applying a layout and creating alts never set this preference.
+    if not next(DFUI_PROFILES) then DFUI_CUR_PROFILE.__simple=true end
     self.freshBar=not DFUI_PROFILES.Default or nil
     DFUI_CUR_PROFILE.__setupPending=char
     -- A new character can share Default with another player character even
@@ -65,6 +68,18 @@ function K:State(name)
     local s=type(t)=="table" and t[name or current()]
     return type(s)=="table" and s or {}
 end
+-- Undoing an explicit decoration edit must restore both the stored value
+-- and the compact layout's automatic suppression, not persist a false value.
+function K:BarPreference()
+    local state=self:State()
+    return {raw=DFUI.tempDB.Bars.showGryphoon,plain=state.plainBar,auto=state.autoBar,fresh=self.freshBar}
+end
+function K:RestoreBarPreference(art)
+    local state=self:State()
+    state.plainBar,state.autoBar,self.freshBar=art.plain,art.auto,art.fresh
+    DFUI.tempDB.Bars.showGryphoon=art.raw
+end
+
 local function active(id)
     return IsAddOnLoaded and IsAddOnLoaded(id) and true or false
 end
@@ -121,7 +136,7 @@ local protected={Assist=true,SuperWoW=true,KeyBinding=true,MacroTools=true,Macro
 -- Collector order contains local frame names (including third-party add-ons).
 -- Never copy the template author's tray into a different installation.
 local excluded={["Collector.buttonOrder"]=true,["Chat.history"]=true,["Raid.clique"]=true,["Raid.clickOnDown"]=true,
-    ["Loot.autopickup_bop"]=true,["Loot.autoloot"]=true,["Nameplates.rightAttack"]=true,
+    ["Loot.enabled"]=true,["Loot.autopickup_bop"]=true,["Loot.autoloot"]=true,["Nameplates.rightAttack"]=true,
     ["Plate.rightAttack"]=true,["Plate.clickThrough"]=true,["Plate.rightLook"]=true,
     ["Nameplates.clickThrough"]=true,["Nameplates.rightLook"]=true}
 local function allowed(m,k)
@@ -131,6 +146,23 @@ local function allowed(m,k)
     if m=="GUI-Dragonflight" and DFUI.gui.GlobalLook and DFUI.gui.GlobalLook.metadata[k] then return true end
     return DFUI.defaults[m] and DFUI.defaults[m][k]~=nil
 end
+-- A disabled loot module can retain both local policies. The assist module
+-- owns bind confirmations while its independent group policy is active.
+function K:LootActions(db,extension,enable)
+    local loot,assist,sw=db.Loot,db.Assist,db.SuperWoW
+    local active=enable or loot.enabled
+    local group=assist.enabled and assist.masterOn and assist.autoBoP
+    return {auto=active and loot.autoloot or extension and (sw.autoloot or sw.shiftloot) or false,
+        solo=active and loot.autopickup_bop and not group or false,group=group or false}
+end
+function K:LootWarnings(before,after)
+    local warnings={}
+    if after.auto and not before.auto then table.insert(warnings,DFUI.L("自动拾取")) end
+    if after.solo and not before.solo and not before.group then table.insert(warnings,DFUI.L("单人自动确认拾取绑定")) end
+    if after.group and not before.group then table.insert(warnings,DFUI.L("组队自动确认拾取绑定")) end
+    return warnings
+end
+
 function K:ResetModules()
     local list={}
     for m,t in pairs(DFUI.defaults) do
