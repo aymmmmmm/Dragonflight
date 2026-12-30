@@ -1125,6 +1125,11 @@ DFUI:NewMod("Raid",1,function()
                 -- 跳过该格的实时 GUID 校验，尤其在同名换人及旧事件迟到时。
                 local byGuid=R.membersByGuid[unit]
                 if byGuid then
+                    -- 普通血量绘制在 paintCell 内核验身份。重入只排队，仍须先验。
+                    if event=="UNIT_HEALTH" and not byGuid.updating then
+                        R:Update(byGuid)
+                        return
+                    end
                     if not validForUpdate(R,byGuid) then return end
                     b=byGuid
                 end
@@ -1134,7 +1139,13 @@ DFUI:NewMod("Raid",1,function()
                 -- with the same name cannot pass the live token comparison.
                 local candidate=R.membersByName[UnitName(unit)]
                 while candidate do
-                    if UnitIsUnit(candidate.unit,unit) and validForUpdate(R,candidate) then b=candidate break end
+                    if UnitIsUnit(candidate.unit,unit) then
+                        if event=="UNIT_HEALTH" and not candidate.sameName and not candidate.updating then
+                            R:Update(candidate)
+                            return
+                        end
+                        if validForUpdate(R,candidate) then b=candidate break end
+                    end
                     candidate=candidate.sameName
                 end
             end

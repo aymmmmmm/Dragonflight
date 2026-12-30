@@ -218,7 +218,7 @@ DFUI:NewMod("Target", 1, function()
         TargetLevelText:SetTextColor(unpack(DFUI.Typography.gold))
     end
 
-    function Setup:UpdateTexts(health,maxHealth,status)
+    function Setup:UpdateTexts(health,maxHealth,status,mana,maxMana,isDead)
         if not UnitExists("target") then return end
 
         local now = GetTime()
@@ -249,8 +249,8 @@ DFUI:NewMod("Target", 1, function()
             percentText = healthPercentInt .. "%"
         end
 
-        local mana = UnitMana("target")
-        local maxMana = UnitManaMax("target")
+        if maxMana==nil then maxMana=UnitManaMax("target") end
+        if mana==nil then mana=maxMana>0 and UnitMana("target") or 0 end
         local manaPercent = maxMana > 0 and mana / maxMana or 0
         local manaPercentInt = math.floor(manaPercent * 100)
 
@@ -258,7 +258,7 @@ DFUI:NewMod("Target", 1, function()
         local coloringHealthEnabled = configCache.textColoringHealth
         local coloringResourceEnabled = configCache.textColoringResource
 
-        local isDead = U.PendingDeath(self,"target") or UnitIsDead("target") or UnitIsGhost and UnitIsGhost("target")
+        if isDead==nil then isDead=U.PendingDeath(self,"target") or UnitIsDead("target") or UnitIsGhost and UnitIsGhost("target") end
 
         -- reanchor only when layout mode changes
         if configCache.lastLayoutMode ~= noPercentEnabled then
@@ -343,30 +343,16 @@ DFUI:NewMod("Target", 1, function()
         end
     end
 
-    function Setup:CheckTargetTapped()
-        if not UnitExists('target') or not self.healthBar then return end
-
-        if UnitIsPlayer('target') then
-            self.healthBar:SetFillColor(0, 1, 0, 1)
-            return
-        end
-
-        if UnitIsTapped('target') and not UnitIsTappedByPlayer('target') then
-            self.healthBar:SetFillColor(0.5, 0.5, 0.5, 1)
-        else
-            self.healthBar:SetFillColor(0, 1, 0, 1)
-        end
-    end
-
     function Setup:UpdateBarColor()
         if not UnitExists('target') or not self.healthBar then return end
 
-        if not UnitIsPlayer('target') and UnitIsTapped('target') and not UnitIsTappedByPlayer('target') then
+        local player=UnitIsPlayer('target')
+        if not player and UnitIsTapped('target') and not UnitIsTappedByPlayer('target') then
             self.healthBar:SetFillColor(0.5, 0.5, 0.5, 1)
             return
         end
 
-        if self.barColorState.colorClass and UnitIsPlayer('target') then
+        if self.barColorState.colorClass and player then
             local _, class = UnitClass('target')
             local color = DFUI:GetClassColor(class)
             if color then
@@ -582,6 +568,7 @@ DFUI:NewMod("Target", 1, function()
         Setup.manaBar:SetFillColor(r, g, b, 1)
     end
 
+    local barRevision=0
     f:SetScript("OnEvent", function()
         if event == "PLAYER_TARGET_CHANGED" then
             if Setup.healthBar then Setup.healthBar:SuppressCutout() end
@@ -600,12 +587,14 @@ DFUI:NewMod("Target", 1, function()
         local healthEvent=event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" or event=="UNIT_FLAGS"
         if event=="UNIT_FACTION" then
             if arg1=="target" or arg1=="player" then
-                Setup:CheckTargetTapped()
                 Setup:UpdateBarColor()
             end
         elseif rebind or (life and UnitIsUnit("player","target"))
             or arg1=="target" or (healthEvent and arg1 and UnitIsUnit(arg1,"target"))
             or (roster and UnitExists("target") and UnitIsPlayer("target")) then
+            -- 血条或资源条的钩子可能同步触发换目标、死亡或新的血量事件。
+            barRevision=barRevision+1
+            local revision=barRevision
             local hp,mp=Setup.healthBar,Setup.manaBar
             local exists=UnitExists("target")
             local health,maximum,status=0,0,"none"
@@ -616,30 +605,34 @@ DFUI:NewMod("Target", 1, function()
                 if hp.predict and (rebind or dead or missing) then hp:SetPrediction(0) end
                 if missing then
                     hp:SetValue(0,true)
+                    if revision~=barRevision then return end
                     hp:Hide()
                 else
                     hp:Show()
                     hp.max=maximum
                     hp:SetValue(dead and 0 or health,rebind or dead or Setup.resetHealth)
+                    if revision~=barRevision then return end
                     if not dead and (rebind or Setup.resetHealth) and DFUI.RefreshPrediction then
                         DFUI.RefreshPrediction("target")
                     end
                 end
+                if revision~=barRevision then return end
                 Setup.resetHealth=dead or missing
             end
+            local mana,maxMana
             if mp then
-                local maxMana=exists and UnitManaMax("target") or 0
+                maxMana=exists and UnitManaMax("target") or 0
                 if maxMana>0 then
                     mp:Show()
                     mp.max=maxMana
-                    local mana=UnitMana("target")
+                    mana=UnitMana("target")
                     mp:SetValue(mana>0 and mana or .001,rebind)
                     if rebind or event=="UNIT_DISPLAYPOWER" then UpdatePowerColor() end
                 else mp:Hide() end
             end
-            Setup:UpdateTexts(health,maximum,status)
+            if revision~=barRevision then return end
+            Setup:UpdateTexts(health,maximum,status,mana,maxMana,dead and true or false)
             if rebind or event=="UNIT_HEALTH" then
-                Setup:CheckTargetTapped()
                 Setup:UpdateBarColor()
             end
         end

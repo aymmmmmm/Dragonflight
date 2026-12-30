@@ -231,6 +231,42 @@ return function(sw,log,emit,tick,units,hero,select,verify)
     tick()
     verify(R.active and R:Valid(R.units.raid40),"response roster not active")
     do
+        -- A bar hook can deliver a newer event before the original paint returns.
+        local player,target=DFUI.predictBars.player,DFUI.predictBars.target
+        local paint,draw=player.SetValue,DFUI.Typography.Bar
+        local playerText,targetText
+        function DFUI.Typography.Bar(v,p,text,percent,w,h,size,path,preview)
+            if h==30 and w==119 then targetText=text end
+            if v==DFUI.unitTexts.player.healthValue then playerText=text end
+            return draw(v,p,text,percent,w,h,size,path,preview)
+        end
+        local saved=hero.hp
+        function player:SetValue(hp,instant)
+            self.SetValue=paint
+            paint(self,hp,instant)
+            hero.hp=650
+            emit("UNIT_HEALTH","player")
+        end
+        hero.hp=150
+        emit("UNIT_HEALTH","player")
+        verify(player.val==650 and playerText and string.find(playerText,"^650"),"old player paint overwrote nested health")
+        hero.hp=saved
+        emit("UNIT_HEALTH","player")
+        paint=target.SetValue
+        function target:SetValue(hp,instant)
+            self.SetValue=paint
+            paint(self,hp,instant)
+            units.target.dead=true
+            emit("UNIT_FLAGS","target")
+        end
+        emit("UNIT_HEALTH","target")
+        verify(target.val==0 and targetText=="","old target paint overwrote nested death")
+        units.target.dead=nil
+        emit("UNIT_FLAGS","target")
+        DFUI.Typography.Bar=draw
+        tick(.016)
+    end
+    do
         local token="raid12"
         local member,cell=units[token],R.units[token]
         local raw,optional=UnitExists,UnitGUID
@@ -300,9 +336,41 @@ return function(sw,log,emit,tick,units,hero,select,verify)
     local burst=sample("health40")
     verify(burst.Update==40 and not burst.Layout and not burst.Auras and not burst.RangeThreat,
         "single recipient caused collateral raid work")
-    for i=1,40 do
-        units.raid40.hp=500+i
-        emit("UNIT_HEALTH","target")
+    do
+        -- A single read must feed the bar and text. Keep zero distinct from the
+        -- small positive value used by the texture and redraw every transition.
+        local mana,maximum=UnitMana,UnitManaMax
+        local value,reads,limits,tints=0,0,0,0
+        local bar=DFUI.predictBars.target
+        local color=bar.SetFillColor
+        local draw,power=DFUI.Typography.Bar
+        function DFUI.Typography.Bar(v,p,text,percent,w,h,size,path,preview)
+            if w==119 and h==12 then power=text end
+            return draw(v,p,text,percent,w,h,size,path,preview)
+        end
+        function bar:SetFillColor(r,g,b,a)
+            tints=tints+1
+            return color(self,r,g,b,a)
+        end
+        function UnitMana(u)
+            if u=="target" then reads=reads+1 return value end
+            return mana(u)
+        end
+        function UnitManaMax(u)
+            if u=="target" then limits=limits+1 return 600 end
+            return maximum(u)
+        end
+        for i=1,40 do
+            units.raid40.hp=500+i
+            value,power=math.mod(i,2)*i,nil
+            emit("UNIT_HEALTH","target")
+            verify(bar.val==500+i and R.units.raid40.hp.val==500+i and DFUI.predictBars.focus.val==500+i,
+                "late health for selected focus")
+            verify(power==tostring(value) or power==value.."/600","stale target power text")
+        end
+        DFUI.Typography.Bar=draw
+        UnitMana,UnitManaMax,bar.SetFillColor=mana,maximum,color
+        verify(reads==40 and limits==40 and tints==40,"redundant target samples or tint")
     end
     local selected=sample("target40")
     verify(R.units.raid40.hp.val==540 and DFUI.predictBars.focus.val==540 and

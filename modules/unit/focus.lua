@@ -96,21 +96,26 @@ DFUI:NewMod("Focus", 1, function()
         return (not UnitIsPlayer or UnitIsPlayer(t)) and UnitName(t) == state.name
     end
 
-    -- 便宜路径优先：缓存 token → 全池重扫 → GUID 直用（一次 tick 扫完）
+    -- Guid 已核对 UnitExists。原版没有 GUID，仍需单独检查单位是否存在。
+    local function matchesLive(t)
+        return (state.guid or UnitExists(t)) and SameIdentity(t)
+    end
+
+    local extraUnits={"player","target","mouseover","pet"}
     local function ResolveUnit()
         local t = state.token
-        if t and UnitExists(t) and SameIdentity(t) then return t end
+        if t and matchesLive(t) then return t end
         for i = 1, 4 do
             t = "party" .. i
-            if UnitExists(t) and SameIdentity(t) then state.token = t; return t end
+            if matchesLive(t) then state.token = t; return t end
         end
         local n = GetNumRaidMembers()
         for i = 1, n do
             t = "raid" .. i
-            if UnitExists(t) and SameIdentity(t) then state.token = t; return t end
+            if matchesLive(t) then state.token = t; return t end
         end
-        for _, extra in ipairs({"player", "target", "mouseover", "pet"}) do
-            if UnitExists(extra) and SameIdentity(extra) then state.token = extra; return extra end
+        for _, extra in ipairs(extraUnits) do
+            if matchesLive(extra) then state.token = extra; return extra end
         end
         state.token = nil
         if state.guid and UnitExists(state.guid) then return state.guid end
@@ -308,7 +313,7 @@ DFUI:NewMod("Focus", 1, function()
     end
 
     function DFUI.Focus:PredictionUnit()
-        if curUnit and state.name and UnitExists(curUnit) and SameIdentity(curUnit) then return curUnit end
+        if curUnit and state.name and matchesLive(curUnit) then return curUnit end
     end
 
     local function ResetPrediction()

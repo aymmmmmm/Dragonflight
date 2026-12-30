@@ -82,12 +82,12 @@ fallback 为 `Fonts\FRIZQT__.TTF`。
 ### 4. 反应与职业着色（血条 fill 颜色）
 
 - **玩家**（`player.lua` callbacks.classColor:520）：`classColor` 开 → `DFUI:GetClassColor(class)`，否则绿(0,1,0)。
-- **目标**（`target.lua` Setup:UpdateBarColor:371）优先级：
+- **目标**的颜色由 `target.lua` 中的 `Setup:UpdateBarColor` 按以下优先级决定。
   1. 被他人 tap 的非玩家 → 灰(0.5,0.5,0.5)
   2. `colorClass` 且目标是玩家 → 职业色
   3. `colorReaction` → `UnitReaction('player','target')`：`<=2` 红 / `3-4` 黄 / 其他绿
   4. 兜底绿
-  另有 `Setup:CheckTargetTapped`（`target.lua:356`）专管 tap 灰条。
+  目标切换、血量和阵营变化时，`Setup:UpdateBarColor` 一次确定最终颜色，避免先把职业色或反应色重置为绿色。
 - **ToT/小队**（`mini.lua` Setup:StateManagement:522）：ToT 反应阈值与 target 略不同——`>=5` 绿 / `==4` 黄 / `<=3` 红（`mini.lua:550-558`）；小队只走 `colorClass`(开)或绿。
 - **法力条颜色**：统一 `GetPowerColor(UnitPowerType(unit))`（`core/tools.lua:200`，0 蓝/1 红/2、3 黄）。
 

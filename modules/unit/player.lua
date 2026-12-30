@@ -450,10 +450,10 @@ DFUI:NewMod("Player", 1, function()
         callbacks.textShow(DFUI:GetTempDB("Player", "textShow"))
     end
 
-    local function updateHealth()
+    local function updateHealth(hp,maxHP)
         local t = Setup.texts
-        local hp, maxHP = UnitHealth("player"), UnitHealthMax("player")
-        if Setup.playerDead then hp=0 end
+        if Setup.playerDead then hp=0 elseif hp==nil then hp=UnitHealth("player") end
+        if maxHP==nil then maxHP=UnitHealthMax("player") end
         local pct = maxHP > 0 and math.floor(hp / maxHP * 100) or 0
         local suffix = not Setup.playerDead and t.shieldSuffix and t.shieldSuffix() or ""
         local value = hp .. (t.showMaxValues and "/" .. maxHP or "") .. suffix
@@ -462,11 +462,12 @@ DFUI:NewMod("Player", 1, function()
     end
     Setup.texts.refreshHealth = updateHealth
 
-    callbacks.textShow = function(value)
+    callbacks.textShow = function(value,hp,maxHP,mana,maxMana)
         if value then
-            updateHealth()
+            updateHealth(hp,maxHP)
             local t = Setup.texts
-            local mana, maxMana = UnitMana("player"), UnitManaMax("player")
+            if mana==nil then mana=UnitMana("player") end
+            if maxMana==nil then maxMana=UnitManaMax("player") end
             local pct = maxMana > 0 and math.floor(mana / maxMana * 100) or 0
             DFUI.Typography.Bar(t.manaValue, t.manaPercent, mana .. (t.showMaxValues and "/" .. maxMana or ""),
                 t.manaPercentShow and pct .. "%" or "", 120, 12, t.config.manaFontSize, t.config.font)
@@ -514,9 +515,10 @@ DFUI:NewMod("Player", 1, function()
         callbacks.textShow(DFUI:GetTempDB("Player", "textShow"))
     end
 
-    callbacks.textColoringHealth  = function(value)
+    callbacks.textColoringHealth = function(value,hp,maxHP)
         if value then
-            local healthPercent = UnitHealthMax("player") > 0 and (UnitHealth("player") / UnitHealthMax("player")) or 1
+            maxHP=maxHP or UnitHealthMax("player")
+            local healthPercent = maxHP > 0 and (hp or UnitHealth("player")) / maxHP or 1
             Setup.texts.healthValue:SetTextColor(1, healthPercent, healthPercent)
             Setup.texts.healthPercent:SetTextColor(1, healthPercent, healthPercent)
         else
@@ -527,9 +529,10 @@ DFUI:NewMod("Player", 1, function()
         DFUI.Tweaks:TextColors("player",Setup.texts)
     end
 
-    callbacks.textColoringResource = function(value)
+    callbacks.textColoringResource = function(value,mana,maxMana)
         if value then
-            local manaPercent = UnitManaMax("player") > 0 and (UnitMana("player") / UnitManaMax("player")) or 1
+            maxMana=maxMana or UnitManaMax("player")
+            local manaPercent = maxMana > 0 and (mana or UnitMana("player")) / maxMana or 1
             Setup.texts.manaValue:SetTextColor(1, manaPercent, manaPercent)
             Setup.texts.manaPercent:SetTextColor(1, manaPercent, manaPercent)
         else
@@ -797,7 +800,13 @@ DFUI:NewMod("Player", 1, function()
     end
 
     -- 把血/蓝条的取值刷新独立出来, 供事件处理器和重试帧共用
+    local barRevision=0
     local function RefreshPlayerBars(entering)
+        -- SetValue 的同步钩子可能已处理更新的事件，旧调用不能再回填旧值。
+        barRevision=barRevision+1
+        local revision=barRevision
+        -- 仅供本次文字与着色使用。死亡置零和空蓝条的 .001 都不是原始采样。
+        local rawHP,rawMax,rawMana,rawMPMax
         if Setup.healthBar then
             local bar=Setup.healthBar
             local dead=U.PendingDeath(Setup,"player") or UnitIsDeadOrGhost("player")
@@ -806,7 +815,10 @@ DFUI:NewMod("Player", 1, function()
             bar.max=UnitHealthMax('player')
             if (dead or bar.max<=0) and bar.predict then bar:SetPrediction(0) end
             local health=dead and 0 or UnitHealth('player')
+            rawMax=bar.max
+            if not dead then rawHP=health end
             bar:SetValue(health,instant or bar.max<=0)
+            if revision~=barRevision then return end
             if Setup.frameHide then
                 Setup:PlayerVisibility(health,bar.max,dead,entering or event=="PLAYER_REGEN_ENABLED"
                     or event=="PLAYER_REGEN_DISABLED")
@@ -815,10 +827,12 @@ DFUI:NewMod("Player", 1, function()
         if Setup.manaBar then
             Setup.manaBar.max = UnitManaMax('player')
             local mana = UnitMana('player')
+            rawMana,rawMPMax=mana,Setup.manaBar.max
             Setup.manaBar:SetValue(mana > 0 and mana or 0.001,entering)
             local r, g, b = GetPowerColor(UnitPowerType('player'))
             Setup.manaBar:SetFillColor(r, g, b, 1)
         end
+        if revision==barRevision then return rawHP,rawMax,rawMana,rawMPMax end
     end
 
     -- 进图/reload 后单位上限是延迟可用的。站桩时血蓝数值都不变, 不会有任何
@@ -833,10 +847,10 @@ DFUI:NewMod("Player", 1, function()
         if this.elapsed < this.nextAt then return end
         this.nextAt = this.elapsed + 0.5
 
-        RefreshPlayerBars()
-        callbacks.textShow(DFUI:GetTempDB("Player","textShow"))
+        local hp,maxHP,mana,maxMana=RefreshPlayerBars()
+        callbacks.textShow(DFUI:GetTempDB("Player","textShow"),hp,maxHP,mana,maxMana)
 
-        if UnitHealthMax('player') > 0 or this.elapsed > 8 then
+        if (maxHP or UnitHealthMax('player')) > 0 or this.elapsed > 8 then
             this:Hide()
             DFUI.activeScripts["PlayerBarRetry"] = false
         end
@@ -923,10 +937,10 @@ DFUI:NewMod("Player", 1, function()
         event == "PLAYER_REGEN_DISABLED" or
         arg1 == "player" or (arg1 and (event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH"
             or event=="UNIT_FLAGS") and UnitIsUnit(arg1,"player")) then
-            RefreshPlayerBars(entering)
-            callbacks.textShow(DFUI:GetTempDB("Player", "textShow"))
-            callbacks.textColoringHealth(DFUI:GetTempDB("Player", "textColoringHealth"))
-            callbacks.textColoringResource(DFUI:GetTempDB("Player", "textColoringResource"))
+            local hp,maxHP,mana,maxMana=RefreshPlayerBars(entering)
+            callbacks.textShow(DFUI:GetTempDB("Player", "textShow"),hp,maxHP,mana,maxMana)
+            callbacks.textColoringHealth(DFUI:GetTempDB("Player", "textColoringHealth"),hp,maxHP)
+            callbacks.textColoringResource(DFUI:GetTempDB("Player", "textColoringResource"),mana,maxMana)
             -- classColor only changes on login/settings, not per health/mana tick
             if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_REGEN_DISABLED" then
                 callbacks.classColor(DFUI:GetTempDB("Player", "classColor"))
