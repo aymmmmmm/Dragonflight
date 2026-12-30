@@ -171,6 +171,53 @@ check("first paint on the next frame and one draw per burst",function()
     DFUI.Raid.Predict=draw
     assert(calls==1 and amount==400 and bars.target.amount==400 and raid.amount==400,"late or duplicate paint")
 end)
+check("skip unrelated life checks and retain every healing and resurrection caster",function()
+    reset()
+    incoming("Heal/Tank/150/1200/","Rogue")
+    local life,connected=UnitIsDeadOrGhost,UnitIsConnected
+    local checks=0
+    UnitIsDeadOrGhost=function(u) checks=checks+1 return life(u) end
+    UnitIsConnected=function(u) checks=checks+1 return connected(u) end
+    for i=1,40 do
+        names.raid1="Spare"..i
+        emit("UNIT_HEALTH","raid1")
+    end
+    names.raid1=nil
+    UnitIsDeadOrGhost,UnitIsConnected=life,connected
+    assert(checks==0 and L:UnitGetIncomingHeals("party1")==150)
+    dead.Rogue=true
+    emit("UNIT_FLAGS","party2") -- before the first poll
+    dead.Rogue=nil
+    assert(not L:HasAny())
+    dead.Tank=true
+    incoming("Resurrection/Tank/","Rogue")
+    tick()
+    assert(L:UnitHasIncomingResurrection("party1"))
+    offline.Rogue=true
+    emit("UNIT_HEALTH","party2") -- after Sweep rebuilt the index
+    offline.Rogue,dead.Tank=nil,nil
+    assert(not L:HasAny() and not DFUI.activeScripts.HealPredictPoller)
+end)
+check("replace amount and expiry together, hide unavailable maxima and redraw immediately on rebind",function()
+    reset()
+    incoming("Heal/Tank/140/50/")
+    tick(.005)
+    incoming("Heal/Tank/300/500/")
+    local maximum=UnitHealthMax
+    local reads=0
+    UnitHealthMax=function(u)
+        reads=reads+1
+        if u=="target" then return 0 end
+        return maximum(u)
+    end
+    tick(.11)
+    UnitHealthMax=maximum
+    assert(reads==2 and bars.target.amount==0 and bars.party1.amount==300)
+    DFUI.RefreshPrediction("target")
+    assert(bars.target.amount==300)
+    tick(.4)
+    assert(bars.target.amount==0 and bars.party1.amount==0 and not L:HasAny())
+end)
 check("a new complete group list retires recipients missing from the next cast",function()
     reset()
     incoming("GrpHeal/270/5000/Tank/Rogue/")

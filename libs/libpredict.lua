@@ -21,6 +21,9 @@ DFUI_Libs = DFUI_Libs or {}
 if DFUI_Libs.libpredict then return end
 
 local heals, ress = {}, {}
+-- 受法者已是账本的键。施法者只作排除无关血量事件的提示，新增即时登记，
+-- 删除后允许暂时多核验旧姓名，轮询清理时按仍然有效的记录重建。
+local casters = {}
 local spell_queue = {}
 local away
 local realm = GetRealmName()
@@ -197,7 +200,8 @@ end
 
 -- 独立使用记账 API 时也回收过期数据，无需常驻计时器。
 local nextCleanup=0
-local function added(self)
+local function added(self,sender)
+    casters[sender]=true
     if self.OnHealAdded then self.OnHealAdded() return end
     local now=GetTime()
     if now>=nextCleanup then
@@ -220,11 +224,15 @@ function libpredict:Heal(sender, target, amount, duration)
     amount,duration=tonumber(amount),tonumber(duration)
     if not sender or not target or not validHeal(amount,duration) then return end
 
-    heals[target] = heals[target] or {}
-    heals[target][sender] = { amount, duration / 1000 + GetTime() }
+    local expires=duration / 1000 + GetTime()
+    local senders=heals[target]
+    if not senders then senders={} heals[target]=senders end
+    local entry=senders[sender]
+    if entry then entry[1],entry[2]=amount,expires
+    else senders[sender]={amount,expires} end
 
     -- 唤醒轮询器 (它在没有任何预读时会自己睡掉)
-    added(self)
+    added(self,sender)
 end
 
 local function removeSender(records, sender, keep)
@@ -265,9 +273,10 @@ function libpredict:HealDelay(sender, delay)
     delay = tonumber(delay)
     if not delay or delay <= 0 or delay > 60000 then return end
     delay = delay / 1000
-    for target in pairs(heals) do
-        local entry = heals[target][sender]
-        if entry and entry[2] > GetTime() then entry[2] = math.min(entry[2] + delay, GetTime()+60) end
+    local now = GetTime()
+    for _,senders in pairs(heals) do
+        local entry = senders[sender]
+        if entry and entry[2] > now then entry[2] = math.min(entry[2] + delay, now+60) end
     end
 end
 
@@ -275,7 +284,7 @@ function libpredict:Ress(sender, target)
     if not sender or not target then return end
     ress[target] = ress[target] or {}
     ress[target][sender] = GetTime()+12
-    added(self)
+    added(self,sender)
 end
 
 function libpredict:RessStop(sender)
@@ -344,11 +353,14 @@ end
 -- recipients in this draw before the last active poller goes to sleep.
 function libpredict:Sweep(targets)
     local now = GetTime()
+    for sender in pairs(casters) do casters[sender]=nil end
     for name, senders in pairs(ress) do
         for sender,expires in pairs(senders) do
             if expires<=now then
                 senders[sender]=nil
                 if targets then targets[name]=true end
+            else
+                casters[sender]=true
             end
         end
         if not next(senders) then ress[name]=nil end
@@ -361,6 +373,7 @@ function libpredict:Sweep(targets)
                 if targets then targets[name]=true end
             else
                 any = true
+                casters[s]=true
             end
         end
         if not any then
@@ -827,7 +840,7 @@ roster:SetScript("OnEvent",function()
     if event=="PLAYER_LEAVING_WORLD" then
         away,calling=true,nil
         local active=libpredict:HasAny()
-        heals,ress,spell_queue={},{},{}
+        heals,ress,casters,spell_queue={},{},{},{}
         libpredict.sender.healing,libpredict.sender.due=nil,nil
         UnlockCast()
         if active then removed(libpredict) end
@@ -853,6 +866,8 @@ roster:SetScript("OnEvent",function()
         if not unit or not UnitExists(unit) or UnitCanAttack and UnitCanAttack("player",unit) then return end
         local name=UnitName(unit)
         if not name then return end
+        if not libpredict.deathHP and name~=player and not heals[name] and not ress[name]
+            and not casters[name] then return end
         local offline=UnitIsConnected and not UnitIsConnected(unit)
         local dead=deadOrGhost(unit)
         if not offline and not dead and not ress[name] then return end

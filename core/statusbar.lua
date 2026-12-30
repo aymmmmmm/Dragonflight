@@ -211,6 +211,39 @@ function DFUI:InitUnitBars(mod,setup,callbacks,driver,...)
     return nil,err
 end
 
+-- 预读的两段纹理均由此处定位。按最终几何去重，血条动画、上限和方向变化
+-- 仍逐帧参与计算。IsShown 检查纹理自身，父框暂时隐藏不影响之后重显。
+local function hidePrediction(t)
+    if t and t:IsShown() then t:Hide() end
+end
+
+local function placePrediction(bar,t,offset,w,h,a,b)
+    local dir,uv=bar.fillDirection,bar.fillUV
+    -- 仅对纹理尺寸回读容许很小的舍入误差，起点和采样区间仍按原值比较。
+    if t.predictDir==dir and t.predictUV==uv and t.predictOffset==offset
+        and t.predictA==a and t.predictB==b and t:IsShown() then
+        local width,height=t:GetWidth(),t:GetHeight()
+        if width and height and math.abs(width-w)<.0001 and math.abs(height-h)<.0001 then return end
+    end
+    -- 写入中断时不得把部分成功的几何当成下一轮可复用的结果。
+    t.predictDir=nil
+    t:ClearAllPoints()
+    t:SetWidth(w)
+    t:SetHeight(h)
+    if dir=='BOTTOM_TO_TOP' then
+        t:SetPoint('BOTTOMLEFT',bar,'BOTTOMLEFT',0,offset)
+        t:SetTexCoord(0,1,a,b)
+    elseif dir=='RIGHT_TO_LEFT' then
+        t:SetPoint('TOPRIGHT',bar,'TOPRIGHT',-offset,0)
+        t:SetTexCoord(1-b,1-a,0,1)
+    else
+        t:SetPoint('TOPLEFT',bar,'TOPLEFT',offset,0)
+        if uv then uv(t,a,b) else t:SetTexCoord(a,b,0,1) end
+    end
+    t:Show()
+    t.predictDir,t.predictUV,t.predictOffset,t.predictA,t.predictB=dir,uv,offset,a,b
+end
+
 function CreateStatusBar(parent, width, height, animConfig)
     local bar = CreateFrame('Frame', nil, parent)
     bar:SetWidth(width or 200)
@@ -266,8 +299,8 @@ function CreateStatusBar(parent, width, height, animConfig)
         if self.max <= 0 then
             self.fill:SetWidth(0)
             self.fill:SetHeight(self:GetHeight())
-            if self.predict then self.predict:Hide() end
-            if self.predictCap then self.predictCap:Hide() end
+            hidePrediction(self.predict)
+            hidePrediction(self.predictCap)
             if self.absorb then self:HideAbsorb() end
             return
         end
@@ -448,11 +481,13 @@ function CreateStatusBar(parent, width, height, animConfig)
         self.cutoutTexture = fillTex
         -- 预读层复用血条同一张真实素材, 仅靠 vertexColor 染绿
         if self.predict then
+            self.predict.predictDir=nil
             self.predict:SetTexture(fillTex)
             self.predict:SetVertexColor(self.predictColor[1], self.predictColor[2],
                 self.predictColor[3], self.predictColor[4])
         end
         if self.predictCap then
+            self.predictCap.predictDir=nil
             self.predictCap:SetTexture(fillTex)
             self.predictCap:SetVertexColor(self.predictColor[1], self.predictColor[2],
                 self.predictColor[3], self.predictColor[4])
@@ -527,8 +562,8 @@ function CreateStatusBar(parent, width, height, animConfig)
 
         local amount = self.predictAmount or 0
         if amount <= 0 or self.max <= 0 then
-            tex:Hide()
-            if cap then cap:Hide() end
+            hidePrediction(tex)
+            hidePrediction(cap)
             return
         end
 
@@ -540,14 +575,9 @@ function CreateStatusBar(parent, width, height, animConfig)
         -- Vertical raid cells must not paint incoming healing over the next member.
         if self.fillDirection == 'BOTTOM_TO_TOP' then
             local gain=math.min(1-hpPct,amount/self.max)
-            if cap then cap:Hide() end
-            if gain<=0 then tex:Hide() return end
-            tex:ClearAllPoints()
-            tex:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",0,H*hpPct)
-            tex:SetWidth(W)
-            tex:SetHeight(H*gain)
-            tex:SetTexCoord(0,1,1-hpPct-gain,1-hpPct)
-            tex:Show()
+            hidePrediction(cap)
+            if gain<=0 then hidePrediction(tex) return end
+            placePrediction(self,tex,H*hpPct,W,H*gain,1-hpPct-gain,1-hpPct)
             return
         end
 
@@ -561,26 +591,9 @@ function CreateStatusBar(parent, width, height, animConfig)
         end
 
         if incWidth <= 0 then
-            tex:Hide()
-            if cap then cap:Hide() end
+            hidePrediction(tex)
+            hidePrediction(cap)
             return
-        end
-
-        local mirror = (self.fillDirection == 'RIGHT_TO_LEFT')
-        -- 把一段贴到"距离血条起始端 offset 处、宽 w"的位置, 采样区间 u1..u2
-        local function place(t, offset, w, u1, u2)
-            t:ClearAllPoints()
-            t:SetWidth(w)
-            t:SetHeight(H)
-            if mirror then
-                t:SetPoint('TOPRIGHT', self, 'TOPRIGHT', -offset, 0)
-                t:SetTexCoord(1 - u2, 1 - u1, 0, 1)
-            else
-                t:SetPoint('TOPLEFT', self, 'TOPLEFT', offset, 0)
-                if self.fillUV then self.fillUV(t,u1,u2)
-                else t:SetTexCoord(u1, u2, 0, 1) end
-            end
-            t:Show()
         end
 
         local capW = W * PREDICT_CAP
@@ -589,8 +602,8 @@ function CreateStatusBar(parent, width, height, animConfig)
             -- 太短了放不下"中段+帽子", 整段当帽子用(圆角会被压窄一点, 可接受)
             local frac = incWidth / W
             if frac > 1 then frac = 1 end
-            place(tex, healthWidth, incWidth, 1 - frac, 1)
-            if cap then cap:Hide() end
+            placePrediction(self,tex,healthWidth,incWidth,H,1-frac,1)
+            hidePrediction(cap)
 
         else
             -- 中段接着血条末端继续采样(亮度平滑接续) + 右缘一顶圆角帽。
@@ -611,14 +624,13 @@ function CreateStatusBar(parent, width, height, animConfig)
                 bodyU1 = BODY_MAX - 0.05
                 bodyU2 = BODY_MAX
             end
-            place(tex, healthWidth, bodyW, bodyU1, bodyU2)
-            place(cap, healthWidth + bodyW, capW, 1 - PREDICT_CAP, 1)
+            placePrediction(self,tex,healthWidth,bodyW,H,bodyU1,bodyU2)
+            placePrediction(self,cap,healthWidth+bodyW,capW,H,1-PREDICT_CAP,1)
         end
     end
 
     -- amount 为绝对治疗量; 0/nil 表示隐藏
-    -- 刻意不做"amount 没变就 return"的短路: 切目标时治疗量可能不变但 self.max 变了,
-    -- 短路会让几何继续用旧 max 算。UpdatePrediction 只是几次算术, 每 tick 重算无妨。
+    -- 换目标时相同的治疗量可能对应不同的上限，护盾起点也可能随之变化。
     function bar:SetPrediction(amount)
         self.predictAmount = amount or 0
         self:UpdatePrediction()

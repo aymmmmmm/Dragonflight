@@ -60,23 +60,10 @@ DFUI:NewMod("HealPredict", 2, function()
         -- 的 UnitHealth 才是绝对值, 其余单位返回的是 0-100 百分比。
         -- 不守就会用 amount/100 算出爆炸宽度。
         local trueUnit = DFUI.ResolveToTrueUnit and DFUI.ResolveToTrueUnit(unit)
-        if not trueUnit then
-            bar:SetPrediction(0)
-            return
-        end
-
-        if UnitIsDeadOrGhost(trueUnit) or not UnitIsConnected(trueUnit) then
-            bar:SetPrediction(0)
-            return
-        end
-
-        local maxHP = UnitHealthMax(trueUnit)
-        if not maxHP or maxHP <= 0 then
-            bar:SetPrediction(0)
-            return
-        end
-
-        bar:SetPrediction(lib:UnitGetIncomingHeals(trueUnit) or 0)
+        -- 查询已核验受法者、死亡和连接状态。只有非零预读才需要确认分母。
+        local amount = trueUnit and lib:UnitGetIncomingHeals(trueUnit) or 0
+        if amount > 0 and (UnitHealthMax(trueUnit) or 0) <= 0 then amount = 0 end
+        bar:SetPrediction(amount)
     end
 
     -- ═══ 轮询器 ═══
@@ -85,8 +72,8 @@ DFUI:NewMod("HealPredict", 2, function()
     poller:Hide()
     -- An optional view must not interrupt a Healstop broadcast or prevent
     -- the other bars from clearing before the poller goes back to sleep.
-    local function paint(view,fn,...)
-        local ok,err=pcall(fn,unpack(arg))
+    -- Lua 5.0 的可变参数会为每个视图构造 arg 表。直接传递 pcall 的结果。
+    local function painted(view,ok,err)
         if not ok then DFUI:ReportError("HealPredict/"..view,err) end
     end
     local function ApplyFocus()
@@ -96,11 +83,11 @@ DFUI:NewMod("HealPredict", 2, function()
         ApplyOne(bars.focus, unit)
     end
     local function ApplySlot(slot,targets)
-        if slot=="focus" then paint(slot,ApplyFocus)
+        if slot=="focus" then painted(slot,pcall(ApplyFocus))
         elseif slot=="Raid" then
-            if DFUI.Raid then paint(slot,DFUI.Raid.Predict,DFUI.Raid,lib,EnsureLayer,targets) end
+            if DFUI.Raid then painted(slot,pcall(DFUI.Raid.Predict,DFUI.Raid,lib,EnsureLayer,targets)) end
         elseif slotEnabled[slot] and bars[slot] then
-            paint(slot,ApplyOne,bars[slot],slot)
+            painted(slot,pcall(ApplyOne,bars[slot],slot))
         end
     end
     local function Refresh(targets)

@@ -125,6 +125,59 @@ do
  checkBand(a.glow)
  assert(not a.fill:IsShown() and not a.stripes[1]:IsShown())
 end
+do
+ local hp=DFUI.env.CreateStatusBar(root,200,16,{pulse=false,cutout=false})
+ local body=hp:EnablePrediction()
+ local cap,writes=hp.predictCap,0
+ local function observe(t)
+  local set=t.SetPoint
+  t.SetPoint=function(...) writes=writes+1 return set(unpack(arg)) end
+ end
+ observe(body) observe(cap)
+ hp.max=1000 hp:SetValue(400,true) hp:SetPrediction(200)
+ assert(writes==2 and body.x==80 and body:GetWidth()+cap:GetWidth()==40)
+ for i=1,20 do hp:SetPrediction(200) end
+ assert(writes==2,"stable prediction reanchored")
+ hp.max=2000 hp:SetPrediction(200)
+ assert(body.x==40 and body:GetWidth()+cap:GetWidth()==20)
+ body:Hide() cap:SetHeight(4) hp:SetPrediction(200)
+ assert(body:IsShown() and cap:GetHeight()==16)
+ root:Hide() hp:SetWidth(300) hp:SetHeight(24) hp:SetPrediction(200) root:Show()
+ assert(body:IsVisible() and body.x==60 and body:GetHeight()==24)
+ hp:SetFillDirection("RIGHT_TO_LEFT")
+ assert(body.x==-60 and body.anchorPoint=="TOPRIGHT")
+ hp:SetFillDirection("BOTTOM_TO_TOP")
+ assert(body.y==24*.2 and body:GetHeight()==24*.1 and not cap:IsShown())
+ hp:SetValue(1950,true)
+ assert(math.abs(body:GetHeight()-.6)<.001)
+ hp:SetFillDirection("LEFT_TO_RIGHT") hp:SetPredictionOverheal(0)
+ assert(math.abs(body:GetWidth()+cap:GetWidth()-7.5)<.001)
+ hp:SetPredictionOverheal(20)
+ assert(body:GetWidth()+cap:GetWidth()==30)
+ hp:SetValue(500,false)
+ now=now+.02 call(clock,"OnUpdate",.02)
+ assert(hp.val_>500 and hp.val_<1950 and math.abs(body.x-300*hp.val_/2000)<.001)
+ hp:SetValue(500,true)
+ hp.max=0 hp:Update()
+ assert(not body:IsShown() and not cap:IsShown())
+ hp.max=2000 hp:SetPrediction(200)
+ assert(body:IsShown() and cap:IsShown() and body.x==75)
+ local previous=writes
+ hp:SetTextures("health") hp:SetPrediction(200)
+ assert(writes==previous+2)
+ hp.fillUV=function(t,a,b) t:SetTexCoord(a,b,.1,.9) end
+ hp:SetPrediction(200)
+ assert(body.uv[3]==.1 and cap.uv[4]==.9)
+ local set=body.SetPoint
+ body.SetPoint=function() error("injected prediction failure") end
+ local ok=pcall(hp.SetPrediction,hp,100)
+ body.SetPoint=set
+ previous=writes
+ hp:SetPrediction(200)
+ assert(not ok and writes>previous,"incomplete placement must be retried")
+ hp:SetPrediction(0)
+ assert(not body:IsShown() and not cap:IsShown())
+end
 log("status OK")
 DFUI.tempDB.Scrollbar.enabled=true
 run("Scrollbar")
