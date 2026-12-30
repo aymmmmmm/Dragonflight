@@ -1170,21 +1170,23 @@ local function destinationFor(work,query)
                 destinations[compactLabel(alias)]=item
             end
         end
+        add("设置目录","directory",nil,"目录")
+        add("全部设置","browse",nil,"逐项查看")
         add("安装向导","installer","welcome")
-        add("选择布局","installer","welcome")
+        add("选择布局","installer","welcome","切换布局")
         for _,layout in ipairs(DFUI.Presets.layouts) do
             add(DFUI.Presets.names[layout][1],"layout",layout)
         end
         add("我的预设","installer","library","预设")
         add("切换预设","installer","library")
-        add("导入配置","installer","import","导入 分享码")
-        add("导出配置","installer","export","导出")
+        add("导入配置","installer","import","导入 分享码 导入预设")
+        add("导出配置","installer","export","导出 导出预设")
         add("恢复配置","installer","restore","恢复默认 回滚")
         add("兼容检查","installer","compat","插件冲突")
         add("最近修改","recent",nil,"上次修改")
         add("撤销","overview","recentTop")
-        add("显示全部","overview","viewTop")
-        add("只看常用","overview","viewTop")
+        add("显示全部","overview","viewTop","全部模式 查看全部")
+        add("只看常用","overview","viewTop","常用模式")
         add("重载界面","reload",nil,"重载")
         add("模块开关","page","模块开关","开关模块")
         add("自动操作","page","辅助功能")
@@ -1296,6 +1298,26 @@ function S:Find(query)
             end
         end
         if shortcut and (compact~="插件冲突" or not found[1]) then table.insert(found,1,shortcut) end
+        -- Promote exact page names above incidental matches. Keep deliberate
+        -- actions, task shortcuts and exact settings ahead of navigation.
+        local work=self.base.workspace
+        if work and work.v2 and work.catalog and not shortcut and not prefix then
+            local pos=1
+            for _,folder in ipairs(work.catalog) do
+                for i,item in ipairs(folder) do
+                    local byTitle=typed==compactLabel(item.title) or i==1 and typed==compactLabel(folder.title)
+                    if byTitle or typed==compactLabel(item.key) then
+                        local title=folder.title==item.title and item.title or folder.title.." / "..item.title
+                        item.link=item.link or {id="page."..item.key,action="page",target=item.key,
+                            title=title,topic="快捷操作",path=title}
+                        while found[pos] and (found[pos].action or found[pos].taskPosition or found[pos].rank==0
+                            or not byTitle and pos==1) do pos=pos+1 end
+                        table.insert(found,pos,item.link)
+                        pos=pos+1
+                    end
+                end
+            end
+        end
     end
     return found
 end
@@ -1812,11 +1834,14 @@ end
 function S:Jump(r)
     if not r then return end
     local work=self.base and self.base.workspace
-    if r.action=="installer" or r.action=="layout" then
+    if r.action=="directory" then return work:Directory()
+    elseif r.action=="browse" then return work:AllSettings()
+    elseif r.action=="installer" or r.action=="layout" then
         self.edit:ClearFocus()
         if r.action=="layout" then return DFUI.Presets:Open("welcome",false,r.target) end
         return DFUI.Presets:Open(r.target)
     elseif r.action=="page" then
+        if work.v2 and work.searching and not work.sheet then return work:OpenFromResults(r.target) end
         return work:Open(r.target)
     elseif r.action=="overview" then
         work:Open("概览")

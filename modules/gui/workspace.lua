@@ -193,6 +193,7 @@ function W:ShowSheet(f)
     f:Show()
 end
 function W:ReturnToProfiles()
+    if self.resultReturn and self.resultReturn.migration then return self:Search(nil,true) end
     self:Open("档案")
 end
 function W:ToggleSample()
@@ -967,6 +968,61 @@ local panelFrames={
     TradeSkill="TradeSkillFrame",Trainer="ClassTrainerFrame",Battlegrounds="BattlefieldFrame",
     GuildRegistrar="GuildRegistrarFrame",Help="HelpFrame",Petition="PetitionFrame",Social="FriendsFrame",Tabard="TabardFrame",
 }
+-- Group only the remaining skins. Active Blizzard panels were already
+-- promoted by CommonRows; their live checkbox must never be mounted twice.
+local skinGroups={
+    {"角色与技能","Character DressUp Inspect SpellBook Talents KeyBinding Macros"},
+    {"银行与交易","Bank Mail Merchant OpenMail Trade"},
+    {"任务与对话","ItemText Gossip QuestDialog QuestLog QuestLogXP"},
+    {"专业与出行","TradeSkill Trainer Taxi"},
+    {"公会、社交与其他",""},
+}
+local skinGroup={}
+for i,spec in ipairs(skinGroups) do
+    for module in string.gfind(spec[2],"%S+") do skinGroup[module..".enabled"]=i end
+end
+local function skinFolds(ids)
+    local groups={}
+    for i,spec in ipairs(skinGroups) do groups[i]={name=spec[1],ids={}} end
+    for _,id in ipairs(ids) do table.insert(groups[skinGroup[id] or table.getn(groups)].ids,id) end
+    local parts={}
+    for _,g in ipairs(groups) do
+        if g.ids[1] then table.insert(parts,g) end
+    end
+    return parts
+end
+function W:FoldRows(name,y,tier,title,fold,foldedOnly)
+    if fold.n==0 then return y end
+    local frame=tier=="edit" and self:PageFrame(name)
+    local parts=name=="面板皮肤" and tier=="more" and skinFolds(fold.ids) or {{name=title,ids=fold.ids}}
+    for _,part in ipairs(parts) do
+        local group=part
+        local n=table.getn(group.ids)
+        local key=tier..":"..group.name
+        local open=self.openFolds[key]
+        local text=DFUI.Presets.L(group.name).."  ·  "..n
+        if n==1 and name~="面板皮肤" then
+            text=S:Title(S.entries[group.ids[1]])
+        elseif foldedOnly or self.unitSide and not frame then
+            local examples=S:Title(S.entries[group.ids[1]])
+            if foldedOnly and group.ids[2] then examples=examples.."  /  "..S:Title(S.entries[group.ids[2]]) end
+            text=text.."\n|cffc7bda6"..examples.."|r"
+        end
+        y=self:Line(y,text,open and "收起" or "展开",function()
+            W.openFolds[key]=not W.openFolds[key]
+            W.keepScroll=W.base.scrollFrame:GetVerticalScroll()
+            W:Open(name)
+        end,frame and DFUI.Presets.L("编辑模式"),frame and function() DFUI.Interaction:OpenAt(frame) end)
+        group.row=self.visible[table.getn(self.visible)]
+        if open then
+            for _,id in ipairs(group.ids) do y=self:Entry(S.entries[id],y) end
+        end
+    end
+    self.restLines[tier]={row=parts[1].row,n=fold.n,first=parts[1].ids[1],frame=frame,parts=parts}
+    return y
+end
+
+
 function W:CommonRows(o,page,y,rest,out,section)
     local tiers,shared=DFUI.gui.CommonTiers,DFUI.gui.SettingRows
     local folded={edit=true,more=true,global=true}
@@ -1001,9 +1057,10 @@ function W:CommonRows(o,page,y,rest,out,section)
             if r and not r.field then
                 if folded[tier] then
                     if rest then
-                        rest[tier].n=rest[tier].n+1
-                        rest[tier].first=rest[tier].first or key
-                        if rest[tier].n==2 then rest[tier].second=key end
+                        local group=rest[tier]
+                        group.n=group.n+1
+                        group.ids=group.ids or {}
+                        table.insert(group.ids,key)
                     end
                 elseif not set or set[1]==key then
                     if section then
@@ -1673,6 +1730,11 @@ function W:Open(name,id,plan)
     end
     if self.v2 and not full then self:LeaveReview() end
     self:DropSheet()
+    if self.v2 and self.searching and self.locating then
+        self.resultReturn={offset=b.scrollFrame:GetVerticalScroll(),directory=self.directory,
+            migration=name=="迁移与恢复" and not self.sheet}
+        self.directory=nil
+    end
     if self.typing and not self.origin or self.origin and not self.locating and (self.searching or obj~=self.current) then self:ClearQuery() end
     self:StopTyping()
     self.searching=nil
@@ -1680,13 +1742,21 @@ function W:Open(name,id,plan)
     self:UpdateTabs()
     self.body:Show()
     self.modal:Hide()
-    if self.origin then self.back:Show() end
+    if self.origin then
+        if self.v2 then
+            local directory=self.resultReturn and self.resultReturn.directory
+            self.back.text:SetText(DFUI.Presets.L(directory and "返回目录" or "返回结果"))
+            self:Font(self.back.text,13,76)
+        end
+        self.back:Show()
+    end
     S:Dismiss() T.CloseDropDown() b:StopScroll()
     self:Clear()
     for _,child in pairs(b.scrollChildren) do child:Hide() end
     self.current=obj
     self.basicPage=nil
     if name~=self.expandedPage then self.expandedPage=nil end
+    if self.v2 and name~=self.foldPage then self.foldPage,self.openFolds=name,{} end
     self.last[obj.section]=name
     if name~="概览" then self.previous=name end
     if blocked then
@@ -1758,24 +1828,7 @@ function W:Open(name,id,plan)
         end
         self.restLines={}
         for _,spec in ipairs({{"edit","大小与位置"},{"more","更多选项"},{"global","单独配色与字体"}}) do
-            local fold=rest[spec[1]]
-            if fold.n>0 then
-                local first=fold.first
-                local frame=spec[1]=="edit" and self:PageFrame(name)
-                local title=DFUI.Presets.L(spec[2]).."  ·  "..fold.n
-                if fold.n==1 then
-                    title=S:Title(S.entries[first])
-                elseif foldedOnly or self.unitSide and not frame then
-                    local examples=S:Title(S.entries[first])
-                    if foldedOnly and fold.second then examples=examples.."  /  "..S:Title(S.entries[fold.second]) end
-                    title=title.."\n|cffc7bda6"..examples.."|r"
-                end
-                y=self:Line(y,title,"展开",function()
-                    W.expandedPage=name
-                    W:Open(name,first)
-                end,frame and DFUI.Presets.L("编辑模式"),frame and function() DFUI.Interaction:OpenAt(frame) end)
-                self.restLines[spec[1]]={row=self.lines[table.getn(self.visible)],n=fold.n,first=first,frame=frame}
-            end
+            y=self:FoldRows(name,y,spec[1],spec[2],rest[spec[1]],foldedOnly)
         end
         -- Keep every setting on its source page. Related tabs are direct
         -- links, so reset and editor actions always apply to the visible page.

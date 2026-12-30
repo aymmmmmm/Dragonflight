@@ -89,15 +89,33 @@ for _,name in ipairs(names) do
                 largest=math.max(largest,shown)
             end
             rowsShown,folded=rowsShown+shown,folded+rest
-            -- Each folded line opens the whole page at its first setting.
-            local firsts={}
-            for tier,line in pairs(W.restLines) do firsts[tier]=line.first end
-            for tier,first in pairs(firsts) do
-                W.expandedPage=nil
-                W:Open(name)
-                fire(W.restLines[tier].row.button,"OnClick")
-                assert(not W.basicPage and W.current==obj,name.." "..tier)
-                assert(W.rows[first] and W.rows[first]:IsShown(),name.." hidden "..first)
+            -- Open and close each group in place. Check every member and
+            -- ensure the other groups stay folded, including the skin groups.
+            for tier,line in pairs(W.restLines) do
+                local total=0
+                for i,part in ipairs(line.parts) do
+                    fire(W.restLines[tier].parts[i].row.button,"OnClick")
+                    assert(W.basicPage and W.current==obj,name.." "..tier)
+                    for _,id in ipairs(part.ids) do
+                        total=total+1
+                        local row=W.rows[id]
+                        local found=row and row:IsShown()
+                        for _,f in ipairs(W.visible) do
+                            if f.linkEntry and f.linkEntry.id==id then found=true end
+                        end
+                        assert(found,name.." hidden "..id)
+                    end
+                    for _,other in pairs(W.restLines) do
+                        for _,section in ipairs(other.parts) do
+                            if part.name~=section.name then
+                                for _,id in ipairs(section.ids) do assert(not W.rows[id] or not W.rows[id]:IsShown(),id) end
+                            end
+                        end
+                    end
+                    fire(W.restLines[tier].parts[i].row.button,"OnClick")
+                    for _,id in ipairs(part.ids) do assert(not W.rows[id] or not W.rows[id]:IsShown(),id) end
+                end
+                assert(total==line.n)
             end
         end
     end

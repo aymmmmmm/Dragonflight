@@ -269,15 +269,15 @@ if arg[2]=="1.0" or arg[1]=="enUS" and arg[2]=="1.5" then
     log("FIELDS",table.getn(names))
 end
 -- Home shortcuts, beginner mode and direct advanced jumps.
-click(W.lines[1].button) expect("library") click(f.cancel)
-click(W.lines[2].button) expect("welcome") click(f.cancel)
-click(W.lines[2].other) assert(DFUI_CUR_PROFILE.__simple)
+click(W.libraryButton) expect("library") click(f.cancel)
+click(W.layoutBanner.wizard) expect("welcome") click(f.cancel)
+click(W.commonTab) assert(DFUI_CUR_PROFILE.__simple)
 click(W.dashboard.links[1]) assert(W.basicPage)
 local advanced=W.lines[1].button
 click(advanced) assert(not W.basicPage and W.current.name=="玩家")
 W:Refresh() assert(not W.basicPage)
 click(W.lines[1].button) assert(W.basicPage)
-W:Open("概览") click(W.lines[2].other)
+W:Open("概览") click(W.allTab)
 assert(not DFUI_CUR_PROFILE.__simple)
 DFUI_CUR_PROFILE.__simple=nil
 K:Open("scope",true)

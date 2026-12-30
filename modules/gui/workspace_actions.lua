@@ -452,6 +452,7 @@ function W:Actions(row,r)
     end
 end
 function W:UpdateTabs()
+    if self.v2 then self:ViewTabs() end
     for key,title in pairs(S.tabLabels) do
         local b=key=="settings" and self.settingsTab or S[key.."Button"]
         local active=key=="settings" and not self.searching or S[key]
@@ -491,7 +492,7 @@ end
 function W:CancelTyping()
     if self.origin then self:ExitSearch() else self:ClearQuery() end
 end
-function W:Search(query,keep)
+function W:Search(query,keep,directory,directoryOffset)
     self:StopTyping()
     if self.modal:IsShown() then return end
     if self.v2 and self.review then self:Review() end
@@ -503,10 +504,19 @@ function W:Search(query,keep)
         self.origin=self.current.name
         local p=DFUI.gui.Samples
         self.originView={shown=p.shown,kind=p.kind,mode=p.mode,key=p.editKey,large=p.large,hidden=self.hideSample,
-            styles=self.styleBar and self.styleBar:IsShown(),expanded=self.expandedPage}
+            styles=self.styleBar and self.styleBar:IsShown(),expanded=self.expandedPage,
+            foldPage=self.foldPage,folds=self.openFolds}
         self.originPosition=self.positions[self.origin] or {scroll=self.base.scrollFrame:GetVerticalScroll()}
     end
-    if not keep then S.selected=nil end
+    local restore=keep and query==nil and self.resultReturn
+    if restore then
+        directory=restore.directory
+        -- Close only a migration preview opened from the list. An import
+        -- that was already open when searching still belongs to ExitSearch.
+        if restore.migration then self:DropSheet() end
+    end
+    self.resultReturn=nil
+    if not keep then S.selected,self.directoryOffset=nil,directoryOffset end
     if query~=nil then
         self.settingText=true
         S.edit:SetText(query)
@@ -514,11 +524,12 @@ function W:Search(query,keep)
     end
     b:StopScroll()
     self.searching=true
+    self.directory=directory
     self.searched=S.edit:GetText()
     self:UpdateTabs()
     self.back:Hide()
     self.placeholder:Hide()
-    if self.v2 then return self:Results(keep) end
+    if self.v2 then return self:Results(keep,restore and restore.offset) end
     self.body:Hide()
     DFUI.gui.Samples:Close()
     b.scrollFrame:Hide() b.slider:Hide()
@@ -536,6 +547,7 @@ function W:Search(query,keep)
         (S.pendingOnly and "重载界面后，以下更改将生效" or "按回车查看第一项，按 Esc 返回"))
 end
 function W:ClearQuery()
+    self.directory,self.directoryOffset,self.resultReturn=nil,nil,nil
     self:StopTyping()
     self.origin,self.searching,self.originPosition,self.originView=nil,nil,nil,nil
     S.selected=nil
@@ -571,6 +583,7 @@ function W:ExitSearch()
     if view then
         self.hideSample,p.large=view.hidden,view.large
         self.expandedPage=view.expanded
+        self.foldPage,self.openFolds=view.foldPage,view.folds
         if self.styleBar then
             if view.styles then self.styleBar:Show() else self.styleBar:Hide() end
         end
@@ -589,6 +602,7 @@ function W:Escape()
         DFUI.gui.GlobalLook.colors=nil
         self:Refresh()
     elseif self.typing then self:CancelTyping()
+    elseif self.searching and self.v2 then self:ReturnFromResults()
     elseif self.searching then self:ExitSearch()
     elseif self.review then self:Review()
     elseif self.sheet then self:ReturnToProfiles()
@@ -627,7 +641,7 @@ function W:InitActions()
     local edit=S.edit
     if self.v2 then
         edit:SetScript("OnEnter",function()
-            T.ShowPanelTip(edit,"ANCHOR_LEFT",DFUI.L("搜索设置名称或设置键"),DFUI.L("按回车查看第一项，按 Esc 返回"))
+            T.ShowPanelTip(edit,"ANCHOR_LEFT",DFUI.Presets.L("搜索设置、页面或布局"),DFUI.L("按回车查看第一项，按 Esc 返回"))
         end)
         edit:SetScript("OnLeave",T.LeavePanelTip)
         edit:SetScript("OnHide",T.LeavePanelTip)
@@ -668,6 +682,11 @@ function W:InitActions()
     edit:SetScript("OnTextChanged",function()
         updateSearchIcon()
         if not W.settingText then
+            -- 1.12 can deliver SetText("") after the directory is already open.
+            if W.v2 and W.searching and W.searched=="" and edit:GetText()=="" then
+                W:StopTyping()
+                return
+            end
             S.pendingOnly=nil
             if W.v2 and edit:GetText()=="" and not S.recent and not S.changed then
                 if W.origin then W:ExitSearch() else W:StopTyping() end

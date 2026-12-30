@@ -55,7 +55,7 @@ function W:SizeWindow(x,y)
     self.width,self.room,self.left=920,665,233
     at(self.body,main,233,12,665,600)
     at(self.rail,main,18,12,199,602)
-    at(S.edit,title,552,34,350,22)
+    at(S.edit,title,26,34,350,22)
     S.edit.center:SetWidth(339)
 end
 
@@ -248,8 +248,8 @@ function W:Categories(name)
         end
         bar.menu=at(names.menu,bar,480,0)
         bar.menu.selectedValue=name
-        bar.menu.text:SetText(DFUI.L("全部分类"))
-        skin.ChoiceLabel(bar.menu,DFUI.L("全部分类"))
+        local text=DFUI.L("全部分类").."  ·  "..n
+        skin.ChoiceLabel(bar.menu,text)
         bar.menu:Show()
     end
     bar:Show()
@@ -287,6 +287,182 @@ function W:CommonRows(obj,page,y,rest,out,section)
     return bottom,shown
 end
 
+-- A view is only a preference. Never run a preset, reset a page, sync
+-- widgets into the database or discard an in-progress plan here.
+function W:ViewTabs()
+    if not self.commonTab then return end
+    skin.Tab(self.commonTab,DFUI_CUR_PROFILE.__simple)
+    skin.Tab(self.allTab,not DFUI_CUR_PROFILE.__simple)
+end
+function W:SetView(simple)
+    if self.modal:IsShown() or (not not DFUI_CUR_PROFILE.__simple)==simple then return end
+    DFUI_CUR_PROFILE.__simple=simple
+    self.expandedPage,self.foldPage,self.keepScroll=nil,nil,nil
+    if self.originView then
+        self.originView.expanded,self.originView.foldPage,self.originView.folds=nil,nil,nil
+    end
+    self:ViewTabs()
+    -- Drafts, open import sheets and review screens own their own controls.
+    if self.review or self.draft or self.sheet or self.typing then return end
+    if self.searching then return self:Results(true) end
+    if self.current and not self.current.tab then self:Open(self.current.name) end
+end
+
+-- Derive the directory from the same translated folders and stable routes
+-- as the sidebar. Full and basic plates share a tab but have separate keys.
+function W:DirectoryIndex()
+    if self.catalog then return self.catalog end
+    local catalog={total=0,pages=0}
+    local counts={}
+    for id,g in pairs(self.routes) do
+        if S.entries[id] then
+            local key=g.object.name
+            counts[key]=(counts[key] or 0)+1
+            catalog.total=catalog.total+1
+        end
+    end
+    for _,block in ipairs(nav) do
+        for i=2,table.getn(block) do
+            local root=block[i]
+            local folder={key=root,title=localized(labels[root] or root),count=0}
+            local function page(key)
+                local n=counts[key] or 0
+                table.insert(folder,{key=key,title=tabLabel(key),count=n})
+                catalog.pages=catalog.pages+1
+                folder.count=folder.count+n
+            end
+            for _,key in ipairs(self.folders[root] or {root}) do
+                page(key)
+                if key=="姓名板" then page("完整姓名板") end
+            end
+            table.insert(catalog,folder)
+        end
+    end
+    self.catalog=catalog
+    return catalog
+end
+function W:AllSettings()
+    S.changed,S.recent,S.pendingOnly=nil,nil,nil
+    local from=self.directory and self.base.scrollFrame:GetVerticalScroll()
+    self:Search("",nil,nil,from)
+end
+function W:ReturnFromResults()
+    if not self.directoryOffset then return self:ExitSearch() end
+    local pos=self.directoryOffset
+    self:Directory()
+    self.base:SyncScrollRange(pos)
+end
+function W:OpenFromResults(key)
+    self.locating=true
+    self:Open(key)
+    self.locating=nil
+end
+function W:Directory()
+    if self.modal:IsShown() then return end
+    if self.draft then return self:Feedback(DFUI.L("请先应用或放弃当前草稿")) end
+    if self.review or self.sheet then return self:Feedback(localized("请先完成或退出当前操作。")) end
+    S.changed,S.recent,S.pendingOnly=nil,nil,nil
+    self:Search("",nil,true)
+end
+function W:DirectoryRows(pos,reveal)
+    S.edit:ClearFocus()
+    self.placeholder:Show()
+    local index=self:DirectoryIndex()
+    self.objectTitle:SetText(localized("设置目录").."  ·  "..index.total)
+    self:Font(self.objectTitle,DFUI.Typography.style.headline.size,390)
+    self:ScrollArea(56,48)
+    S.results,self.resultRows,self.resultIndex={},{},nil
+    sample:Close()
+    local y=self:SectionLine(0,localized("全部设置").."  ·  "..index.total,localized("逐项查看"),function() W:AllSettings() end)
+    for _,folder in ipairs(index) do
+        local group=folder
+        local open=self.directoryGroup==group.key
+        local title=group.title
+        if group.count>0 then title=title.."  ·  "..group.count end
+        if table.getn(group)==1 then
+            y=self:Line(y,title,"打开",function() W:OpenFromResults(group.key) end)
+        else
+            y=self:Line(y,title,open and "收起" or "展开",function()
+                W.directoryGroup=nil
+                if not open then W.directoryGroup=group.key end
+                W:Results(true,nil,not open)
+            end)
+            if open then
+                if reveal then pos=math.max(0,self.visible[table.getn(self.visible)].yTop-4) end
+                for _,item in ipairs(group) do
+                    local child=item
+                    local text="    "..child.title
+                    if child.count>0 then text=text.."  ·  "..child.count end
+                    y=self:Line(y,text,"打开",function() W:OpenFromResults(child.key) end)
+                end
+            end
+        end
+    end
+    self:EndList(y,pos)
+    self:Footer()
+end
+
+-- Full-view landing page. Reuse real page links; don't instantiate 698
+-- controls, including those owned by load-on-demand modules, on login.
+function W:OverviewLinks(y)
+    local index=self:DirectoryIndex()
+    y=self:SectionLine(y,localized("全部设置").."  ·  "..index.total,localized("逐项查看"),function() W:AllSettings() end)
+    if not self.overviewLinks then
+        local panel=CreateFrame("Frame",nil,self.content)
+        panel.links={}
+        self.overviewLinks=panel
+        for i=4,table.getn(index) do
+            local group=index[i]
+            local title=group.title
+            if group.count>0 then title=title.."  ·  "..group.count end
+            local b=T.CreateButton(panel,title,304,32,true,DFUI.Typography.gold)
+            skin.ListEntry(b)
+            b.text:ClearAllPoints()
+            b.text:SetPoint("LEFT",b,"LEFT",12,0)
+            b:SetScript("OnClick",function() W:Open(group.key) end)
+            table.insert(panel.links,b)
+        end
+    end
+    local panel=self.overviewLinks
+    local step=math.max(34,T.ScaledSize(DFUI.Typography.style.rowMain.size)+14)
+    local width=math.floor(self.listWidth/2)
+    for i,b in ipairs(panel.links) do
+        at(b,panel,4+math.mod(i-1,2)*width,math.floor((i-1)/2)*step,width-8,step-2)
+        self:Font(b.text,DFUI.Typography.style.rowMain.size,width-32)
+    end
+    return self:Place(panel,y,step*math.ceil(table.getn(panel.links)/2))
+end
+
+function W:LayoutBanner(y,layout,selected)
+    if not self.layoutBanner then
+        local frame=CreateFrame("Frame",nil,self.content)
+        self.layoutBanner=frame
+        skin.Inset(frame,.08)
+        frame.art=frame:CreateTexture(nil,"BACKGROUND")
+        frame.art:SetPoint("TOPLEFT",frame,"TOPLEFT",2,-2)
+        frame.art:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-2,2)
+        frame.art:SetTexCoord(.01,.88,.13,.32)
+        frame.art:SetVertexColor(.44,.39,.34,1)
+        frame.profile=self:PageText(frame,"",16,9,12,368)
+        frame.name=self:PageText(frame,"",16,31,18,368,DFUI.Typography.gold)
+        frame.wizard=action(frame,localized("安装向导"),0,18,130,function() DFUI.Presets:Open("welcome") end)
+        frame.wizard:SetHeight(32)
+        self:Font(frame.wizard.text,13,114)
+    end
+    local frame=self.layoutBanner
+    local scene=selected=="compact" and "dwarf" or selected=="expedition" and "orc" or "human"
+    frame.art:SetTexture(DFUI:GetInfoOrCons("tex").."character\\doll-scene-"..scene..".tga")
+    frame.profile:SetText(G.HomeLabel("当前方案").."  ·  "..(DFUI_CUR_PROFILE[UnitName("player")] or "Default"))
+    frame.name:SetText(layout)
+    frame.profile:SetWidth(self.listWidth-188)
+    frame.name:SetWidth(self.listWidth-188)
+    self:Font(frame.profile,12,self.listWidth-188)
+    self:Font(frame.name,18,self.listWidth-188)
+    at(frame.wizard,frame,self.listWidth-146,18)
+    return self:Place(frame,y,68)
+end
+
+
 function W:InitV2(home)
     local b=self.base
     local title=b.titleFrame
@@ -308,13 +484,49 @@ function W:InitV2(home)
         W.zoom,W.width=nil,nil
         W:SizeWindow()
     end)
-    at(self.settingsTab,title,32,27,72,37)
-    at(S.recentButton,title,110,27,88,37)
-    at(S.changedButton,title,204,27,134,37)
-    self.editor=action(title,localized("编辑模式"),350,34,96,function() S:Jump({action="editor"}) end,true)
-    at(self.back,title,451,34,94,22)
-    self.binding=action(title,localized("快捷绑定"),451,34,94,function() S:Jump({action="binding"}) end,true)
-    self:Font(self.binding.text,13,80)
+    -- Keep filters accessible without reducing the search field or covering
+    -- the layout editor. The last navigation block ends at 418.
+    local rail=self.rail
+    for i,b in ipairs({self.settingsTab,S.recentButton,S.changedButton}) do
+        b:SetParent(rail)
+        at(b,rail,9,438+(i-1)*32,181,28)
+    end
+    self.directoryButton=toolbarAction(rail,"",9,181,function() W:Directory() end)
+    at(self.directoryButton,rail,9,548)
+    self.directoryButton.text:SetText(localized("设置目录").."  ·  "..self:DirectoryIndex().total)
+    self:Font(self.directoryButton.text,13,165)
+    local function view(key,x,simple)
+        local b=at(T.CreateButton(title,localized(key),64,28,true),title,x,27)
+        b:SetScript("OnClick",function() W:SetView(simple) end)
+        b:SetScript("OnEnter",function()
+            T.ShowPanelTip(b,"ANCHOR_LEFT",localized(key),localized("只改变设置的显示范围，不会更改功能。"))
+        end)
+        b:SetScript("OnLeave",T.LeavePanelTip)
+        b:SetScript("OnHide",T.LeavePanelTip)
+        self:Font(b.text,13,56)
+        return b
+    end
+    self.commonTab=view("常用",389,true)
+    self.allTab=view("全部",455,false)
+    self:ViewTabs()
+    local function shortcut(key,x,step)
+        local b=toolbarAction(title,localized(key),x,92,function()
+            if W.modal:IsShown() then return end
+            if W.review then return W:Feedback(localized("请先完成或退出当前操作。")) end
+            DFUI.Presets:Open(step)
+        end)
+        at(b,title,x,29)
+        self:Font(b.text,13,82)
+        return b
+    end
+    self.libraryButton=shortcut("我的预设",530,"library")
+    self.importButton=shortcut("导入配置",626,"import")
+    self.editor=action(title,localized("编辑模式"),727,34,84,function() S:Jump({action="editor"}) end,true)
+    self:Font(self.editor.text,13,74)
+    at(self.back,title,816,34,86,22)
+    self:Font(self.back.text,13,76)
+    self.binding=action(title,localized("快捷绑定"),816,34,86,function() S:Jump({action="binding"}) end,true)
+    self:Font(self.binding.text,13,76)
     -- 10.1 UIPanelCloseButtonNoScripts uses a 24-unit square.
     self.titleClose=home.closeBtn
     self.titleClose:SetWidth(24) self.titleClose:SetHeight(24)
@@ -377,7 +589,7 @@ function W:InitV2(home)
     self.pendingStrip=strip
     strip:Hide()
     self.lines={}
-    self.resultBack=action(self.body,"返回设置",541,12,108,function() W:ExitSearch() end)
+    self.resultBack=action(self.body,"返回设置",541,12,108,function() W:ReturnFromResults() end)
     self.resultBack:Hide()
 end
 local reviewTitles={styles="预设与样式",history="恢复记录",pending="待重载",draft="检查改动"}
@@ -794,7 +1006,7 @@ function W:Line(y,text,caption,fn,second,other,section)
     if section or fold then row.rule:Show() else row.rule:Hide() end
     if caption then set(row.button,caption,fn) else row.button:Hide() end
     if second then set(row.other,second,other,second==G.HomeLabel("本页恢复默认")) else row.other:Hide() end
-    if fold or section and fn then
+    if fold or fn and (section or caption=="打开") then
         at(row.open,row,5,2,space+indent,h-4)
         row.open:SetScript("OnClick",fn)
         row.open:Show()
@@ -876,7 +1088,7 @@ function W:Dashboard()
         self.dashboard=panel
         skin.Divider(panel,8,0)
         panel.links={}
-        self:PageText(panel,localized("常用设置"),7,12,DFUI.Typography.style.groupTitle.size,200,DFUI.Typography.white)
+        self:PageText(panel,localized("快捷入口"),7,12,DFUI.Typography.style.groupTitle.size,200,DFUI.Typography.white)
         for i,item in ipairs(shortcuts) do
             local target,key=item[3],item[4]
             local title,scope=localized(item[1]),localized(item[2])
@@ -901,14 +1113,8 @@ function W:Dashboard()
         local state=k:State()
         local selected=state.hudLayout or state.selection and state.selection.layout
         local layout=selected and k:Text(selected) or k.L("当前布局")
-        local function open(id) return function() k:Open(id) end end
-        y=self:SectionLine(y,G.HomeLabel("当前方案").."  ·  "..(DFUI_CUR_PROFILE[UnitName("player")] or "Default").."   /   "..layout,
-            k.L("我的预设"),open("library"))
-        local summary=self.visible[table.getn(self.visible)]
-        skin.Inset(summary,.075)
-        summary:SetBackdropBorderColor(.38,.29,.1,1)
-        summary.trim=true
-        summary.text:SetTextColor(unpack(DFUI.Typography.gold))
+        self.viewTop=y
+        y=self:LayoutBanner(y,layout,selected)
         if state.owned and next(state.owned) then
             local edited=0
             for id in pairs(self.routes) do
@@ -921,13 +1127,8 @@ function W:Dashboard()
                 end)
             end
         end
-        self.viewTop=y
-        y=self:Line(y,k.L("选择布局"),k.L("安装向导"),open("welcome"),
-            DFUI_CUR_PROFILE.__simple and k.L("显示全部") or k.L("只看常用"),function()
-                DFUI_CUR_PROFILE.__simple=not DFUI_CUR_PROFILE.__simple
-                W:Refresh()
-            end)
     end
+    if not DFUI_CUR_PROFILE.__simple then y=self:OverviewLinks(y) end
     -- Pin real favorites first. The remaining slots stay useful without
     -- writing starter IDs into the player's favorites.
     local picks,seen={},{}
@@ -1181,10 +1382,10 @@ function W:HighlightResult(row)
     frame:Show()
 end
 -- Reuse the actual widgets even when the result is in a different object.
-function W:Results(keep)
+function W:Results(keep,offset,reveal)
     local b=self.base
     if sample.shown and sample.kind=="Plate" then self.plateMode=sample.mode end
-    local pos=keep and b.scrollFrame:GetVerticalScroll() or 0
+    local pos=offset or keep and b.scrollFrame:GetVerticalScroll() or 0
     self:Clear()
     S:Dismiss()
     self.pendingStrip:Hide()
@@ -1205,17 +1406,22 @@ function W:Results(keep)
     self.side,self.unitSide,self.plateSide=false,false,false
     if self.unitGrid then self.unitGrid:Hide() end
     self.listWidth=645
+    -- Native tabs install their own scroll child. Both lists own this one.
+    self.content:SetWidth(645) self.content:Show()
+    b.scrollFrame:SetScrollChild(self.content)
+    at(self.objectTitle,self.body,7,15)
+    self.castResults=nil
+    self.resultBack.text:SetText(localized(self.directoryOffset and "返回目录" or "返回设置"))
+    self:Font(self.resultBack.text,13,96)
+    if self.directory then return self:DirectoryRows(pos,reveal) end
     local selected=keep and self.resultIndex and S.results[self.resultIndex]
     S.results=S:Find(S.edit:GetText())
     if selected and selected~=S.results[self.resultIndex] then self.resultIndex=nil end
     local n=table.getn(S.results)
-    at(self.objectTitle,self.body,7,15)
-    self.objectTitle:SetText(localized(S.recent and DFUI.L("最近修改") or S.changed=="personal" and G.HomeLabel("方案内个人改动") or S.changed and DFUI.L("已更改项") or S.pendingOnly and DFUI.L("需重载") or DFUI.L("搜索结果")).."  ·  "..n)
+    local heading=S.edit:GetText()=="" and localized("全部设置") or DFUI.L("搜索结果")
+    self.objectTitle:SetText(localized(S.recent and DFUI.L("最近修改") or S.changed=="personal" and G.HomeLabel("方案内个人改动") or S.changed and DFUI.L("已更改项") or S.pendingOnly and DFUI.L("需重载") or heading).."  ·  "..n)
     self:Font(self.objectTitle,DFUI.Typography.style.headline.size,370)
-    self.content:SetWidth(645) self.content:Show()
-    b.scrollFrame:SetScrollChild(self.content)
     local top=68
-    self.castResults=nil
     if DFUI_CUR_PROFILE.__simple and not self.sheet then
         local plate,target
         for _,r in ipairs(S.results) do
@@ -1257,9 +1463,10 @@ function W:Results(keep)
     end
     if n==0 then
         y=self:Line(y,"无匹配项","清除筛选",function()
+            local filtered=S.recent or S.changed or S.pendingOnly
             S.recent,S.changed,S.pendingOnly=nil,nil,nil
-            W:Search("")
-        end)
+            W:Search(filtered and S.edit:GetText() or "")
+        end,localized("设置目录"),function() W:Directory() end)
     end
     self:EndList(y,pos)
     self:Footer()
@@ -1302,6 +1509,7 @@ end
 function W:CaptureEditorOrigin(origin)
     origin.scroll=self.base.scrollFrame:GetVerticalScroll()
     origin.limit=self.limit
+    origin.directory,origin.directoryOffset=self.directory,self.directoryOffset
     origin.page=self.current and self.current.name
     origin.expanded=self.expandedPage
     origin.tab=self.plateTab
@@ -1321,7 +1529,8 @@ function W:RestoreEditorOrigin(origin)
     if origin.query then
         S.recent,S.changed,S.pendingOnly=origin.recent,origin.changed,origin.pendingOnly
         self.limit=origin.limit
-        self:Search(origin.query,true)
+        self.directoryOffset=origin.directoryOffset
+        self:Search(origin.query,true,origin.directory)
         S.edit:ClearFocus()
     elseif origin.review then
         local kind,plan=origin.review,origin.plan

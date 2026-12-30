@@ -104,7 +104,7 @@ fullView()
 local saved=DFUI.Tweaks.Clone(DFUI_PlatesCharacter)
 local live=DFUI.Tweaks.Clone(P.active.config)
 W:Open("概览")
-click(W.lines[2].other)
+click(W.commonTab)
 assert(DFUI_CUR_PROFILE.__simple)
 -- native.lua stubs GetChildren with a no-op. Give the real popup buttons
 -- the same parent enumeration as the client for the disabled-entry checks.
@@ -516,7 +516,7 @@ do
     print("PASS plate combo diff, confirmation and apply",4)
 end
 W:Open("概览")
-click(W.lines[2].other)
+click(W.allTab)
 assert(not DFUI_CUR_PROFILE.__simple)
 fullView()
 print("PASS full view before and after",table.getn(original),"tabs")
