@@ -1,68 +1,32 @@
-# 发版流程
+# DFUI 版本封装与发布
 
-> 优先级：P2
-> 最后更新：2026-06-01
+## 版本来源
 
-## 概览
+2.2 使用同一个安装包支持 `Dragonflight` 与 `Dragonflight-Fix` 两种目录。分别核对 [普通清单](../Dragonflight.toc) 和 [Fix 清单](../Dragonflight-Fix.toc) 中的 `## Version: 2.2`。游戏通过当前加载的清单读取插件版本。
 
-Dragonflight 是纯 Lua/XML 客户端插件，由游戏直接加载，**无构建步骤、无 CI/CD**（仓库内无 `.github/`、`.pkgmeta`、任何 `*.yml`/`*.yaml`）。发版完全手工：改版本号 → 提交 → 打语义化 git tag → 推送 → 在 GitHub 建 Release。分发渠道为 GitHub，非 CurseForge。
+`core/core.lua` 中的 `DFUI.DBversion` 是独立的数据库标识，2.2 封装沿用 `2.0`。不要用它判断玩家是否升级成功。旧版本的标签和历史清单保持原样。
 
-版本号采用两段式语义化 tag（`v2.0` / `v2.1` …）。当前仓库已有 tag：`v2.0`、`v2.1`；远端 `origin = https://github.com/aymmmmmm/Dragonflight.git`，分支 `main`。
+## 准备可复现的输入
 
-## 关键文件
+1. 在仓库核对分支、提交与工作区。核对上一版本到本次基线的提交记录、合并、删除和重命名。将最终可用的变化写入[版本说明](changes-2.2.md)，避免把过渡方案写成正式入口。
+2. 复核 [README](../README.md)、[设置指南](settings-guide.md)、[安装向导](p1-presets.md)和[升级说明](upgrade.md)。安装说明必须区分安装包和主分支源码包。检查两份清单、许可文件和 `tests/release_media.txt`。新增或删除运行素材时同步更新清单。
+3. 从核对过的文件准备独立副本。包含本版本新增的文档，同时排除 `.git`、真实存档、备份和系统附属文件。源码 ZIP 会按 `.gitattributes` 排除测试，不能直接用于验收。工作区如有未提交变动，保留其基线、补丁和文件摘要。
+4. 在副本根目录执行以下命令。输出到插件目录之外，使用独立的新目录。Python 需要能导入贴图检查脚本使用的 Pillow。
 
-| 文件 | 作用 |
-| --- | --- |
-| `Dragonflight.toc` | 第 6 行 `## Version: 2.1` —— **发版号唯一权威来源** |
-| `core/core.lua` | 第 23 行 `DFUI.DBversion = "2.0"` —— 与发版号解耦的另一标识（见下） |
-| `.gitattributes` | `export-ignore` 规则，把开发资料踢出 release/源码 zip |
-| `.gitignore` | 忽略 `*.bak`/`*.swp`/`*~`/`Thumbs.db`/`.DS_Store` |
-
-## 核心实现
-
-### 发版号唯一来源：`.toc ## Version:`
-
-`Dragonflight.toc:6` 的 `## Version: 2.1` 是发版号的唯一权威值。运行期通过 `DFUI:GetInfoOrCons("version")`（`core/core.lua:33-34`，内部调 `GetAddOnMetadata(name, "Version")`）读出，显示在 GUI「关于」面板的「插件版本」行（`modules/gui/info.lua:43-44`）。
-
-### `DFUI.DBversion` 与发版号解耦
-
-`core/core.lua:23` 定义 `DFUI.DBversion = "2.0"`，是一个独立于发版号的字符串常量：
-
-- 它在 GUI「关于」面板单独显示为「数据库版本」行（`modules/gui/info.lua:45-46`），与上面的「插件版本」是两个不同字段。当前实证：插件版本 `2.1`（来自 `.toc`），数据库版本 `2.0`（来自 `DFUI.DBversion`）—— 二者不同，即为解耦的直接证据。
-- 它**只用于显示**，未参与任何 SavedVariables 版本比对/迁移逻辑。配置迁移由 `DFUI:SyncProfiles()`（结构 diff 自动合并/清理，`core/core.lua` 内）承担，跨命名空间一次性迁移另由 `migrate()` 处理。`DFUI.DBversion` 不在这些路径里被读取（全仓引用点仅 `core/core.lua:23` 赋值 + `modules/gui/info.lua:46` 显示）。
-- **发版时不要改 `DFUI.DBversion`** —— 它不随发版号走，改它无功能收益且会与「关于」面板既有展示语义错位。
-
-### `export-ignore`：开发资料不进发布 zip
-
-`.gitattributes` 内容：
-
-```
-tests/** export-ignore
-*.bak export-ignore
+```sh
+python -B tests/package_addon.py ../v2.2/Dragonflight.zip
 ```
 
-- `tests/**` 只保留在 Git 工作副本中。旧版设计参考图已从主线移出，仍可从[清理前的 art 目录](https://github.com/aymmmmmm/Dragonflight/tree/6b3adf30335d842db580ba200fad6f858295cbe6/art)获取。运行素材见 `media/`。
-- `*.bak export-ignore` 同理把备份文件踢出 zip；`.gitignore` 则从源头阻止 `*.bak` 被提交。
+`tests/package_addon.py` 读取加载清单、运行素材、许可及玩家文档。它解压核对每个文件的 SHA-256，验证物品贴图与纹理大小。`PLAYER_DOCS` 是四份离线文档的清单，供打包和全量测试副本共用。截图与专题资料保留在线，安装包内的入门说明可独立阅读。
 
-### 手工发版 SOP
+## 验收与交付
 
-先运行安装包检查，再按下列步骤发布。发布附件使用生成的 Dragonflight.zip。Git 源码归档会跳过未跟踪的脚本和贴图。
+- **安装包**　只允许一个 `Dragonflight/` 根目录。分别解析两份 TOC 的非注释加载行，逐一确认文件存在且大小写正确。检查本地 Markdown 链接、锚点和各语言标题。排除测试文件、脚本工具、存档、重复路径和系统附属文件。
+- **校验值**　`Dragonflight.sha256` 包含解压后的逐文件摘要。另对整个 ZIP 计算 SHA-256，写入 `Dragonflight.zip.sha256`。两份清单用途不同。可在压缩包目录用 `shasum -a 256 -c Dragonflight.zip.sha256`，也可在 PowerShell 用 `Get-FileHash .\Dragonflight.zip -Algorithm SHA256` 比对整包值。逐文件验证要在原样解压的父目录运行，先不要改名为 Fix。
+- **离线回归**　同一份输入配合 Lua 5.0.3 执行 [统一回归](../tests/run_p0.py)。六组为启动、战斗、存档、设置、面板和原生脚本。按历史样本清单提供完整参考脚本，核对 `skipped`、失败项、前后文件摘要和矩阵。分批执行时编译和清单各计一次，子套件单列。改动安装包中的内容后需重新封装和验证。
+- **实机与 Windows**　用隔离环境检查同名升级、回滚和两种目录加载。核对首次安装、退出向导、三套布局、导入确认、按键、字体、跨角色档案、重登与真实战斗。参考[升级验收](upgrade-acceptance.md)。离线通过和实机待验分别记录。
+- **留存**　保留安装包、两种校验值、版本说明、回归明细和未验证项。确认后清理专属的可重建副本，保留参考原件。
 
-在插件目录运行 `py -X utf8 tests/package_addon.py ..\Dragonflight.zip`。脚本读取 TOC 和当前工作副本中的运行素材，验证解压后的逐文件 SHA-256 和物品贴图，输出安装包和同名校验清单。安装包只包含 Dragonflight 目录。
+## 公开发布
 
-`tests/release_media.txt` 记录贴图与字体相对路径。添加或删除运行素材时同步更新清单。缺少文件、意外新增素材、大小写冲突或贴图检查失败时停止打包。转换前的 `_orig512` 和 `_origtga` 目录仅保留在本地。提交发版前检查 `git status --short`，确保新增脚本和运行素材已纳入版本控制。
-
-手工发版步骤如下。
-
-1. 改 `Dragonflight.toc:6` 的 `## Version:` 为新版本号。
-2. `git commit`（约定 message 形如 `chore(release): 升级至 vX.Y`）。
-3. `git tag -a vX.Y -m "..."` 打附注 tag。
-4. `git push origin main --follow-tags` 推送提交与 tag。
-5. 在 GitHub 建 Release（`gh release create vX.Y ...` 或网页手动建）。
-
-## 已知坑或限制
-
-- **`gh` CLI 需先 `gh auth login`**（交互式），未登录无法用 `gh release create`。首批 v2.0/v2.1 的 Release 由用户在网页手动创建（凭据/浏览器登录均未走通）。是否能在本机非交互发版 —— **待实证**。
-- **v2.0 的源码 zip 仍含 `art/`**：该 tag 对应提交早于 `.gitattributes` 落地，回溯 tag 沿用历史 attributes，属固有现象，对历史版本无害，**不要改写历史/force-push** 去修。
-- 回溯 tag 名（`vX.Y`）与该 tag 时点 `.toc` 内的版本字符串可能小幅不一致，属预期，不追溯改写。
-- 无 CI 即无自动化校验：tag 与 `.toc ## Version:` 是否对齐、Release 是否漏建，全靠人工，发版前需逐项核对。
+本地封装与公开发布分开进行。只有在明确要求发布时，才提交确认后的版本文件、创建对应附注标签、推送并在 GitHub 发布 Release。先核对远程分支、历史标签和已验收的文件树，不重写已有标签。发布附件使用通过验证的安装包及校验值。发布后从远程回读标签和附件摘要，区分 GitHub 自动生成的源码包与安装包。

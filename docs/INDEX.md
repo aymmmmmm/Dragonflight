@@ -2,6 +2,12 @@
 
 [安装、升级和常用命令](../README.md) · [加载清单](../Dragonflight.toc) · [离线测试入口](https://github.com/aymmmmmm/Dragonflight/blob/main/tests/run_native.py)
 
+## 2.2 快速入口
+
+[本版变化](changes-2.2.md) · [安装、Fix 升级与回退](upgrade.md) · [布局、预设与导入](p1-presets.md) · [常用与全部设置](settings-guide.md) · [封装与验收](release-workflow.md)
+
+按日期保存的设计、审计和验收文档记录当时的实现。当前安装向导按布局选择。旧文档中的职业、职责与场景步骤不再是安装流程。
+
 ## 按使用场景查找
 
 | 想做什么 | 推荐阅读 |
@@ -91,7 +97,7 @@
 - [config-system.md](config-system.md) — 配置系统总架构：`DFUI.defaults` / `tempDB` / SavedVariables 三层数据流
 - [profile-export-import-lessons.md](profile-export-import-lessons.md) — 档案导入导出经验：setfenv 影子变量导致 `_FramePos` 不生效根因（`core.lua` RunMods/GetEnv）
 - [frame-position-export-design.md](frame-position-export-design.md) — 框架位置导出设计（**未实现的设计方案**，AbsToRel/RelToAbs 待落地）
-- [release-workflow.md](release-workflow.md) — 发版流程：纯手工，无 CI，语义化 git tag + GitHub Release
+- [版本封装与发布](release-workflow.md) · [升级验收记录](upgrade-acceptance.md)
 
 ## 八、工厂与范式
 

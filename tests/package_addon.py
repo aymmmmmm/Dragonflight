@@ -9,6 +9,10 @@ from item_art import check_item_art
 from texture_sizes import check_texture_sizes
 
 
+# Keep the offline guide and its linked pages in the verified archive.
+PLAYER_DOCS = ("docs/changes-2.2.md", "docs/settings-guide.md", "docs/p1-presets.md", "docs/upgrade.md")
+
+
 def runtime_media(root):
     # The original, pre-conversion artwork is not loaded by the addon.
     return {p.relative_to(root).as_posix() for p in (root/"media").rglob("*")
@@ -28,6 +32,7 @@ def contents(root):
         raise ValueError("Check Dragonflight.toc")
     files = scripts + sorted(media) + ["Dragonflight.toc", "Dragonflight-Fix.toc", "core/fix.lua", "README.md",
         "licenses/PlateLabels.txt", "licenses/ShaguPlates.txt", "licenses/ShaguTweaks.txt", "licenses/ShaguTweaks-extras.txt"]
+    files.extend(PLAYER_DOCS)
     if len(files) != len({x.casefold() for x in files}):
         raise ValueError("Duplicate addon paths")
     for name in files:

@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 sys.dont_write_bytecode = True
-from package_addon import contents, runtime_media
+from package_addon import PLAYER_DOCS, contents, runtime_media
 from run_character import FONTS, LANGS, SCALES, SIZES
 from run_panels import ROOT, changed, manifest, snapshot
 
@@ -30,7 +30,7 @@ STOCK = {
     "ah": ("Blizzard_AuctionUI",),
     "trainer": ("Blizzard_TrainerUI",),
 }
-EXTRA = ("tests/release_media.txt", "README.md", "Upgrade.ps1", "docs/p0-modules.md")
+EXTRA = ("tests/release_media.txt", "README.md", "Upgrade.ps1", "docs/p0-modules.md") + PLAYER_DOCS
 GRID = set(itertools.product(SIZES, LANGS, FONTS, map(float, SCALES)))
 
 
