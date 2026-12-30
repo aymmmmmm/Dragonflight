@@ -305,6 +305,37 @@ return function(sw,log,emit,tick,units,hero,select,verify)
         bar.fill.SetVertexColor,bar.Update=tint,paint
         tick(.016)
     end
+    do
+        -- A new event must rescan every slot even at the same timestamp.
+        -- Additional readers may share that event's rows, never the next one's.
+        local D=DFUI_Libs.libdebuff
+        local original,snapshot=UnitDebuff,D.Snapshot
+        local stack,forced,lookups,slots=0,0,0,0
+        function UnitDebuff(u,i,filter)
+            if u=="target" and i<=16 then
+                slots=slots+1
+                return "Test"..i,stack,"Magic"
+            end
+            return original(u,i,filter)
+        end
+        function D:Snapshot(u,id,force,fresh)
+            if u=="target" then
+                lookups=lookups+1
+                if force then forced=forced+1 end
+            end
+            return snapshot(self,u,id,force,fresh)
+        end
+        for i=1,10 do
+            stack=i
+            emit("UNIT_AURA","target")
+            local rows=snapshot(D,"target",DFUI_Libs.libunitscan:Guid("target"))
+            verify(rows[16] and rows[16].stacks==i,"stale stack in shared snapshot")
+        end
+        UnitDebuff,D.Snapshot=original,snapshot
+        verify(forced==10 and slots==160 and lookups<=30,"missed rescan or per-slot snapshot lookup")
+        emit("UNIT_AURA","target")
+        tick(.016)
+    end
     local counters,undo,order={},{},{}
     local function watch(owner,name)
         local original=assert(owner[name])

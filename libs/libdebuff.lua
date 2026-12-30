@@ -443,6 +443,8 @@ end
 
 -- UNIT_AURA invalidates on change. A low-rate fallback covers GUIDs that
 -- receive no unit-token events. The target frame and plates read the same rows.
+-- 仅复用未对外发布的索引。扫描期间摘下备用表，避免嵌套扫描互相覆盖。
+local spareOld,spareSeen
 function libdebuff:Snapshot(unit,guid,force,fresh)
     local now=GetTime()
     sweep(now)
@@ -465,7 +467,8 @@ function libdebuff:Snapshot(unit,guid,force,fresh)
         return previous
     end
     local rows={time=now,name=name}
-    local old,seen={},{}
+    local old,seen=spareOld or {},spareSeen or {}
+    spareOld,spareSeen=nil,nil
     if previous then
         for _,row in ipairs(previous) do
             if row.effect then old[row.effect]=row end
@@ -526,6 +529,9 @@ function libdebuff:Snapshot(unit,guid,force,fresh)
     rows.effects=effects
     if unit=="target" or (previous and self.targetEffects==previous.effects) then self.targetEffects=effects end
     snapshots[key]=rows
+    for k in pairs(old) do old[k]=nil end
+    for k in pairs(seen) do seen[k]=nil end
+    spareOld,spareSeen=old,seen
     return rows
 end
 
@@ -887,19 +893,20 @@ function libdebuff:TargetTimer(texture,observed)
     if left>0 then return record.duration,left end
 end
 
-function libdebuff:UnitDebuff(unit, id)
-    local unitName = UnitName(unit)
-    local unitLevel = UnitLevel(unit)
-    local texture,stacks,dtype,effect,record,rank,ambiguous=self:Slot(unit,id)
+function libdebuff:UnitDebuff(unit, id,rows)
+    local texture,stacks,dtype,effect,record,rank,ambiguous=self:Slot(unit,id,rows)
     local duration,timeleft,caster=nil,-1,nil
     if record and record.start and record.start+record.duration>GetTime() then
         return effect,record.rank,texture,stacks,dtype,record.duration,record.start+record.duration-GetTime(),record.caster
     end
 
+    if not effect or ambiguous then return effect,rank,texture,stacks,dtype,duration,timeleft,caster end
+    local unitName = UnitName(unit)
+    local unitLevel = UnitLevel(unit)
     local data = self.debuffs[unitName] and self.debuffs[unitName][unitLevel]
     data = data or self.debuffs[unitName] and self.debuffs[unitName][0]
 
-    if not ambiguous and data and data[effect]
+    if data and data[effect]
         and (not forgotten[unit] or (data[effect].application or 0)>forgotten[unit])
         and DFUI_Libs.libunitscan:Unique(unitName)
         and data[effect].guid==DFUI_Libs.libunitscan:Guid(unit) then
@@ -936,8 +943,10 @@ function libdebuff:UnitOwnDebuff(unit, id)
     for k in pairs(cache) do cache[k] = nil end
 
     local count = 1
+    local rows=self:Snapshot(unit,DFUI_Libs.libunitscan:Guid(unit))
     for i = 1, 16 do
-        local effect, rank, texture, stacks, dtype, duration, timeleft, caster = self:UnitDebuff(unit, i)
+        local effect, rank, texture, stacks, dtype, duration, timeleft, caster = self:UnitDebuff(unit, i,rows)
+        if not texture then break end
         if effect and not cache[effect] and caster and caster == 'player' then
             cache[effect] = true
 

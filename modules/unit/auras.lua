@@ -974,9 +974,11 @@ local function buildAuras(roots)
                 local tex = UnitBuff(unit, i)
                 if tex then texSnap[NormalizeTexture(tex)] = true end
             end
+            local sampled=libdebuff:Snapshot(unit,DFUI_Libs.libunitscan:Guid(unit))
             for i = 1, 16 do
-                local tex,_,_,effect = libdebuff:Slot(unit,i)
-                if tex then texSnap[NormalizeTexture(tex)] = true end
+                local tex = libdebuff:Slot(unit,i,sampled)
+                if not tex then break end
+                texSnap[NormalizeTexture(tex)] = true
             end
             -- The same token may now be a different player. Compare this
             -- GUID to its own previous sample, even after a target switch.
@@ -1057,8 +1059,9 @@ local function buildAuras(roots)
                 end
             end
             -- Scan the same rows as the plate and target frame.
+            local sampled=libdebuff:Snapshot(unit,DFUI_Libs.libunitscan:Guid(unit))
             for i = 1, 16 do
-                local tex,_,_,effect,record=libdebuff:Slot(unit,i)
+                local tex,_,_,effect,record=libdebuff:Slot(unit,i,sampled)
                 if not tex then break end
                 local normTex = NormalizeTexture(tex)
                 newTexSnap[normTex] = true
@@ -1594,7 +1597,7 @@ local function buildAuras(roots)
                     end
                     -- 3) libdebuff name-based tracking (player/pet only)
                     if not timeleft and libdebuff and (data.unit == "player" or data.unit == "pet") then
-                        local _, _, _, _, _, dur, tl = libdebuff:UnitDebuff(data.unit, i)
+                        local _, _, _, _, _, dur, tl = libdebuff:UnitDebuff(data.unit, i,rows)
                         if tl and tl > 0 then
                             duration = dur
                             timeleft = tl
@@ -1783,9 +1786,10 @@ local function buildAuras(roots)
         end
         local target = DFUI_Libs.libunitscan:Guid("target")
         if target ~= guid then return end
+        local sampled=libdebuff:Snapshot("target",target)
         for i = 1, 16 do
             local btn = unitData.target.debuffs[i]
-            local _, _, _, effect = libdebuff:Slot("target", i)
+            local _, _, _, effect = libdebuff:Slot("target", i,sampled)
             if btn and effect == name then btn.timerStart, btn.timerDuration = nil, nil end
         end
         libdebuff.targetTimerChanged = true
@@ -1905,6 +1909,7 @@ local function buildAuras(roots)
         end
         local function collect(unit,guid)
             local rows,dispels={},{}
+            local sampled
             for i=1,16 do
                 local tex,_,kind=UnitDebuff(unit,i,1)
                 if not tex then break end
@@ -1917,7 +1922,8 @@ local function buildAuras(roots)
             for i=1,16 do
                 local tex,stacks,kind=UnitDebuff(unit,i)
                 if not tex then break end
-                local cached,_,_,name,record,_,ambiguous=libdebuff:Slot(unit,i)
+                sampled=sampled or libdebuff:Snapshot(unit,DFUI_Libs.libunitscan:Guid(unit))
+                local cached,_,_,name,record,_,ambiguous=libdebuff:Slot(unit,i,sampled)
                 if cached~=tex then record,name=nil,nil end
                 local priority=class=="PALADIN" and ((record and record.id==25771)
                     or (name and name==CachedGetSpellName(25771)))
