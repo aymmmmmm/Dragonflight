@@ -12,6 +12,7 @@ function frame:RegisterEvent(e)
 end
 function frame:SetScript(k,f) self[k]=f end
 function frame:Show() self.visible=true end
+function frame:IsShown() return self.visible end
 function frame:Hide() self.visible=false end
 function frame:SetValue(v) self.value=v end
 function frame:GetValue() return self.value end
@@ -23,11 +24,12 @@ function frame:GetFrameLevel() return 3 end
 function frame:SetText(v) self.text=v end
 function frame:SetFont(path,size,style) self.font,self.fontSize,self.fontStyle=path,size,style end
 function frame:SetTexture(v) self.texture=v end
+function frame:GetTexture() return self.texture end
 function frame:SetTexCoord(...) self.uv=arg end
 function frame:CreateTexture() return CreateFrame() end
 function frame:CreateFontString() return CreateFrame() end
 function CreateFrame()
-    return setmetatable({},{__index=function(t,k)
+    return setmetatable({visible=true},{__index=function(t,k)
         if frame[k] then return frame[k] end
         if string.find(k,"^Set") or k=="ClearAllPoints" then return noop end
     end})
@@ -802,6 +804,49 @@ for i=1,16 do D:Slot("target",i) end
 P:UpdateCombat(d,c)
 assert(scans==1 and d.visibleDebuffs==3 and d.combatIcons[2].stack.text=="2")
 assert(swipes==0 and d.combatIcons[1].timer.text=="12" and d.combatIcons[3].timer.text=="")
+do
+    local icon=d.combatIcons[2]
+    local colors=0
+    function icon.timer:SetTextColor(r,g,b,a)
+        colors=colors+1
+        self.opacity=a
+    end
+    P:UpdateCombat(d,c)
+    assert(colors==0 and icon.timer.text=="10")
+    c.timerSecondsAlpha=.4
+    P:UpdateCombat(d,c)
+    assert(colors==1 and icon.timer.opacity==.4 and icon.timer.text=="10")
+    c.timerSecondsAlpha=nil
+    local old=UnitDebuff
+    UnitDebuff=function(unit,i)
+        if i==2 then return "icon2",4,"Magic" end
+        return old(unit,i)
+    end
+    D:Snapshot("target","A",true)
+    P:UpdateCombat(d,c)
+    assert(icon.stack.text=="4" and icon.icon.texture=="icon2" and icon.timer.opacity==1)
+    c.showDebuffs=false
+    P:UpdateCombat(d,c)
+    assert(not icon.visible and icon.timer.text=="" and icon.stack.text=="" and not icon.icon.texture)
+    UnitDebuff=old
+    c.showDebuffs=true
+    D:Snapshot("target","A",true)
+    P:UpdateCombat(d,c)
+    assert(d.combatIcons[2]==icon and icon.visible and icon.icon.texture=="icon2")
+    local texture=icon.icon
+    local attempts=0
+    icon.texturePath,texture.texture=nil,nil
+    function texture:SetTexture(path)
+        attempts=attempts+1
+        if attempts==1 then return false end
+        self.texture=path
+    end
+    for i=1,3 do P:UpdateCombat(d,c) end
+    assert(attempts==2 and texture.texture=="icon2","failed plate icon was cached or repainted")
+    texture.SetTexture=nil
+    assert(icon.timer.text=="10" and icon.stack.text=="2")
+    icon.timer.SetTextColor=nil
+end
 c.debuffTimers=false
 d.view.path,d.view.fontSize,d.view.style="menu",13,"THICKOUTLINE"
 P:UpdateCombat(d,c)

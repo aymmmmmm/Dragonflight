@@ -41,12 +41,22 @@
             assert(marked==1 and scans-initial==40)
         end
         for i=1,40 do cycle(i) end
-        local warmed=n
+        local warmed=table.getn(created)
         for round=1,3 do
             for i=40,1,-1 do cycle(i) end
-            assert(n==warmed,"new frames or regions after warmup")
+            assert(table.getn(created)==warmed,"new frames or regions after warmup")
+        end
+        -- The injected scenario ends here. A frozen clock should still poll
+        -- every unit and verify its effects, but must not repaint a settled UI.
+        local function rejectWrite() error("redundant plate write in steady state") end
+        for _,obj in ipairs(created) do
+            obj.Show,obj.Hide,obj.SetTexture=rejectWrite,rejectWrite,rejectWrite
+            obj.SetText,obj.SetTextColor,obj.SetFont=rejectWrite,rejectWrite,rejectWrite
+            obj.SetPoint,obj.ClearAllPoints,obj.SetFrameLevel=rejectWrite,rejectWrite,rejectWrite
+            obj.SetWidth,obj.SetHeight,obj.SetAlpha=rejectWrite,rejectWrite,rejectWrite
+            obj.SetTexCoord,obj.SetStatusBarTexture,obj.SetStatusBarColor=rejectWrite,rejectWrite,rejectWrite
         end
         for i=1,50 do cycle(1) end
-        assert(n==warmed,"allocation in steady state")
-        log("PASS: 40 identical names, 4 cast types, 16 effects each, 160 swaps + 50 steady refreshes, one snapshot request per plate per refresh, no new UI objects after warmup",locale)
+        assert(table.getn(created)==warmed,"allocation in steady state")
+        log("PASS: 40 identical names, 4 cast types, 16 effects each, 160 swaps + 50 steady refreshes, one snapshot request per plate per refresh, no new UI objects after warmup, no steady redraws",locale)
     end

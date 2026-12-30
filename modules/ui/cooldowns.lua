@@ -54,8 +54,15 @@ local function secondsLabel(seconds,db)
     return tostring(math.ceil(seconds))
 end
 
-function P:Timer(text,remaining,c,iconSize,requestedSize,stackFontSize,cooldownDB)
-    if not remaining or remaining<=0 then text:SetText("") return end
+-- 只有姓名板的实时光环控件传入 plateIcon。预览及通用冷却文字可能被其他调用方改写。
+local function timerText(text,label,plateIcon)
+    if plateIcon and plateIcon.timerText==label then return end
+    text:SetText(label)
+    if plateIcon then plateIcon.timerText=label end
+end
+
+function P:Timer(text,remaining,c,iconSize,requestedSize,stackFontSize,cooldownDB,plateIcon)
+    if not remaining or remaining<=0 then timerText(text,"",plateIcon) return end
     local key,value,unit
     if remaining>356400 then key,value,unit="timerDays",remaining/86400,"d"
     elseif remaining>5940 then key,value,unit="timerHours",remaining/3600,"h"
@@ -84,14 +91,24 @@ function P:Timer(text,remaining,c,iconSize,requestedSize,stackFontSize,cooldownD
         if label=="" and unit=="h" and remaining>=86400 and size>=5 then
             label,size=DFUI.FitDebuffText(text,math.ceil(remaining/86400).."d",iconSize,font,size,"OUTLINE")
         end
-        if label=="" then text:SetText("") return end
+        if label=="" then timerText(text,"",plateIcon) return end
     end
     if text.dfSize~=size or text.dfFont~=font then
         text:SetFont(font,size,"OUTLINE")
         text.dfSize,text.dfFont=size,font
+        if plateIcon then plateIcon.timerR=nil end
     end
-    text:SetTextColor(rgb[1],rgb[2],rgb[3],c[key.."Alpha"] or 1)
-    text:SetText(label)
+    local r,g,b,a=rgb[1],rgb[2],rgb[3],c[key.."Alpha"] or 1
+    if not plateIcon then
+        text:SetTextColor(r,g,b,a)
+        text:SetText(label)
+        return
+    end
+    if plateIcon.timerR~=r or plateIcon.timerG~=g or plateIcon.timerB~=b or plateIcon.timerA~=a then
+        text:SetTextColor(r,g,b,a)
+        plateIcon.timerR,plateIcon.timerG,plateIcon.timerB,plateIcon.timerA=r,g,b,a
+    end
+    timerText(text,label,plateIcon)
 end
 
 local function detect(cd)

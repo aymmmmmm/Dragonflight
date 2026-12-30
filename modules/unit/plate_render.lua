@@ -315,7 +315,7 @@ local function text(d,v,c)
     local path,fs,style,levelSize,guildSize=settings:TextStyle(c)
     if v.path~=path or v.fontSize~=fs or v.style~=style then
         v.path,v.fontSize,v.style=path,fs,style
-        v.name.plateR,v.level.plateR=nil,nil
+        v.name.plateR,v.level.plateR,v.guild.plateR=nil,nil,nil
         v.name:SetFont(path,fs,v.style)
         v.level:SetFont(path,levelSize,v.style)
         v.guild:SetFont(path,guildSize,v.style)
@@ -356,7 +356,7 @@ local function text(d,v,c)
             v.guild:SetText(DFUI.TruncateToWidth(guild,c.width,v.guild))
             v.guildText,v.guildWidth=guild,c.width
         end
-        v.guild:SetTextColor(settings:GuildColor(GetGuildInfo("player")==guild))
+        tint(v.guild,v.guild.SetTextColor,settings:GuildColor(GetGuildInfo("player")==guild))
     end
 end
 
@@ -407,8 +407,8 @@ local function combo(d,v,c)
                 t:SetVertexColor(i<4 and 1 or .3,i>2 and 1 or .3,.3,.75)
                 size(t,5,5)
             end
-            t:Show()
-        elseif t then t:Hide() end
+            shown(t,true)
+        elseif t then shown(t,false) end
     end
 end
 local resolution,pixelBase
@@ -480,7 +480,7 @@ end
 local function attackMarker(d,v,c)
     local state=d.attackState
     if not state or v.totemIcon or v.nameOnly then
-        if v.attacker then v.attacker:Hide() v.attackShape:Hide() end
+        if v.attacker then shown(v.attacker,false) shown(v.attackShape,false) end
         return
     end
     if not v.attacker then
@@ -496,16 +496,20 @@ local function attackMarker(d,v,c)
         anchor(label,"LEFT",ref,"RIGHT",12,0)
         v.attackRef=ref
     end
-    if v.attackKey~=state or v.attackPath~=v.path or v.attackSize~=v.fontSize then
-        v.attackKey,v.attackPath,v.attackSize=state,v.path,v.fontSize
+    if v.attackPath~=v.path or v.attackSize~=v.fontSize then
+        v.attackPath,v.attackSize=v.path,v.fontSize
         label:SetFont(v.path,math.min(DFUI.Typography.style.alert.size,v.fontSize),"OUTLINE")
+        v.attackKey=nil
+    end
+    if v.attackKey~=state then
+        v.attackKey=state
         label:SetText(settings:Text(GetLocale(),state))
         local color=me and DFUI.Typography.gold or DFUI.Typography.orange
         label:SetTextColor(unpack(color))
         v.attackShape:SetTexture(color[1],color[2],color[3],1)
         size(v.attackShape,me and 4 or 8,me and 8 or 4)
     end
-    label:Show() v.attackShape:Show()
+    shown(label,true) shown(v.attackShape,true)
 end
 local function paint(d,v,c)
     local combatEdge,fill=P:CombatColors(d,c)
@@ -657,16 +661,20 @@ end
 function P:ClassicDecorations(d,casting,count)
     local v=d.view
     local g=v.classic
-    if g.rowsValid and g.casting==casting and g.count==count then return end
+    local reflow=not g.rowsValid or g.casting~=casting
+    if not reflow and g.count==count then return end
     g.rowsValid,g.casting,g.count=true,casting,count
     self:ClassicRows(g,casting,count)
     v.arrowRise=g.highest-g.hitTop
     v.topGap,v.bottomGap=g.upper,g.lower-g.height
-    local align=g.hpAlign
-    local x=align=="LEFT" and -g.width/2 or align=="RIGHT" and g.width/2 or 0
-    anchor(v.hp,align,v,"TOP",x,g.hpTop-g.hitTop-(settings:HealthTextSize(g.fs)+2)/2)
-    anchor(v.guild,"TOP",v,"TOP",0,g.guildTop-g.hitTop)
-    if casting and d.combatCast then
+    -- 光环数量变化只移动图标和目标箭头，不改变血量、施法条和公会行的位置。
+    if reflow then
+        local align=g.hpAlign
+        local x=align=="LEFT" and -g.width/2 or align=="RIGHT" and g.width/2 or 0
+        anchor(v.hp,align,v,"TOP",x,g.hpTop-g.hitTop-(settings:HealthTextSize(g.fs)+2)/2)
+        anchor(v.guild,"TOP",v,"TOP",0,g.guildTop-g.hitTop)
+    end
+    if reflow and casting and d.combatCast then
         local b=d.combatCast
         size(b,g.width,g.castH)
         anchor(b,"TOP",v,"TOP",0,-g.hitTop-g.height-g.castGap)
@@ -895,7 +903,7 @@ function P:Release(d,keepArt)
     releaseArt(d,v,keepArt)
     if p:GetWidth()==v.actualW then p:SetWidth(d.w) end
     if p:GetHeight()==v.actualH then p:SetHeight(d.h) end
-    v.name.plateR,v.level.plateR,v.health.plateR=nil,nil,nil
+    v.name.plateR,v.level.plateR,v.health.plateR,v.guild.plateR=nil,nil,nil,nil
     v.background.plateR,v.glow.plateR,v.outline.plateR=nil,nil,nil
     v.config,v.savedMouse,v.previous,v.hooked,v.look=nil,nil,nil,nil,nil
     v.pw,v.ph,v.scale,v.zoom,v.width=nil,nil,nil,0,nil

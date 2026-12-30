@@ -104,11 +104,16 @@ end
 function P:ClassicCastText(b,v)
     local g=v.classic
     local name=b.cast.name
-    if b.dfName~=name or b.dfWidth~=g.labelWidth or b.dfPath~=v.path or b.dfSize~=g.castFont then
-        b.dfName,b.dfWidth,b.dfPath,b.dfSize=name,g.labelWidth,v.path,g.castFont
+    local fontChanged=b.dfPath~=v.path or b.dfSize~=g.castFont
+    if fontChanged then
+        b.dfPath,b.dfSize=v.path,g.castFont
         b.label:SetFont(v.path,g.castFont,"OUTLINE")
         b.clock:SetFont(v.path,g.castFont,"OUTLINE")
-        b.label:SetText(DFUI.TruncateToWidth(name,g.labelWidth,b.label))
+    end
+    if fontChanged or b.dfName~=name or b.dfWidth~=g.labelWidth then
+        local label=DFUI.TruncateToWidth(name,g.labelWidth,b.label)
+        if b.dfName~=name or b.dfLabel~=label then b.label:SetText(label) end
+        b.dfName,b.dfWidth,b.dfLabel=name,g.labelWidth,label
     end
 end
 function P:VisibleCast(d,c)
@@ -117,11 +122,16 @@ function P:VisibleCast(d,c)
         (priority.importantSpells[tonumber(cast.id)] or priority.importantSpells[cast.name])
     return cast,important or false
 end
+local function shown(obj,on)
+    if on then
+        if not obj:IsShown() then obj:Show() end
+    elseif obj:IsShown() then obj:Hide() end
+end
 local function castBar(d,c)
     local v,b=d.view,d.combatCast
     local cast,important=P:VisibleCast(d,c)
     if not cast then
-        if b then b:Bind(nil) end
+        if b and b.cast then b:Bind(nil) end
         return 0
     end
     local h,w=important and math.max(12,c.castHeight) or c.castHeight,v.width
@@ -141,10 +151,10 @@ local function castBar(d,c)
         end
         if b.cast~=cast then b:Bind(cast) b.dfName=nil end
         P:ClassicCastText(b,v)
-        if important or c.castSpellName and d.target then b.label:Show() else b.label:Hide() end
+        shown(b.label,important or c.castSpellName and d.target)
         return v.classic.castH+v.classic.castGap
     elseif b.classic then
-        b.classic,b.w,b.font,b.dfName=nil,nil,nil,nil
+        b.classic,b.w,b.font,b.dfName,b.dfPath=nil,nil,nil,nil,nil
         b.clock:ClearAllPoints()
         b.clock:SetPoint("RIGHT",b,"LEFT",-4,0)
         b.label:SetText(cast.name)
@@ -171,7 +181,7 @@ local function castBar(d,c)
         b.label:SetHeight(math.max(h,v.fontSize+2))
         b.label:SetWidth(math.max(1,w-2))
     end
-    if important or c.castSpellName then b.label:Show() else b.label:Hide() end
+    shown(b.label,important or c.castSpellName)
     if b.cast~=cast then b:Bind(cast) end
     return h+gap-v.bottomGap
 end
@@ -218,8 +228,11 @@ local function hideUnused(d,count)
     local icons=d.combatIcons
     for i=count+1,d.visibleDebuffs or 0 do
         local f=icons[i]
-        f.stack:SetText("") f.timer:SetText("")
-        f.icon:SetTexture(nil) f.ring:Hide()
+        if f.stackText~="" then f.stack:SetText("") end
+        if f.timerText~="" then f.timer:SetText("") end
+        f.stackText,f.timerText,f.timerR,f.texturePath="","",nil,nil
+        f.icon:SetTexture(nil)
+        shown(f.ring,false)
         f:Hide()
     end
     d.visibleDebuffs=count
@@ -251,15 +264,25 @@ local function display(f,c,row,size,v,highlight,now)
         f.font,f.fontSize,f.style=v.path,countSize,v.style
         f.stack:SetFont(v.path,math.max(5,countSize),v.style)
     end
-    f.icon:SetTexture(row.texture)
-    if highlight then f.ring:Show() else f.ring:Hide() end
-    f.stack:SetText(stackText)
-    if timed then
-        P:Timer(f.timer,left,c,size,nil,both and fs or 0)
-    else
-        f.timer:SetText("")
+    -- 只缓存控件的绘制结果。相同图标仍要重新判断层数、计时和优先级。
+    if f.texturePath~=row.texture then
+        -- 老客户端有时不返回成功标记。无法确认时下轮重试，避免永久空图。
+        local ok=f.icon:SetTexture(row.texture)
+        if ok==nil and f.icon.GetTexture then ok=f.icon:GetTexture()==row.texture end
+        f.texturePath=ok and ok~=0 and row.texture or nil
     end
-    f:Show()
+    shown(f.ring,highlight)
+    if f.stackText~=stackText then
+        f.stack:SetText(stackText)
+        f.stackText=stackText
+    end
+    if timed then
+        P:Timer(f.timer,left,c,size,nil,both and fs or 0,nil,f)
+    elseif f.timerText~="" then
+        f.timer:SetText("")
+        f.timerText=""
+    end
+    shown(f,true)
 end
 
 local function prepareDebuffs(d,c)
@@ -341,7 +364,7 @@ end
 
 function P:ClearCombat(d)
     d.sortedRows,d.ranks,d.castSpace,d.auraColumns=nil,nil,nil,nil
-    if d.combatCast then d.combatCast:Bind(nil) end
+    if d.combatCast and d.combatCast.cast then d.combatCast:Bind(nil) end
     hideUnused(d,0)
     d.combatRows,d.combatSerial,d.combatGuid,d.combatName=nil,nil,nil,nil
     if d.view and d.view.classic then self:ClassicDecorations(d,false,0) end
@@ -369,11 +392,11 @@ function P:UpdateCombat(d,c)
         self:ClearDead(d)
         return
     end
+    if d.view.nameOnly then self:ClearCombat(d) return end
     if d.combatSerial~=d.serial or d.combatName~=d.name or (d.guid and d.guid~=d.combatGuid) then
         self:ClearCombat(d)
         d.combatSerial,d.combatName,d.combatGuid=d.serial,d.name,d.guid
     end
-    if d.view.nameOnly then self:ClearCombat(d) return end
     d.castSpace=castBar(d,c)
     prepareDebuffs(d,c)
     self:LayoutDebuffs(d,c,d.castSpace)
